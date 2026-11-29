@@ -217,9 +217,22 @@ struct BrewAktualisierer: Aktualisierer {
         // Casks mit `auto_updates true` (Android Studio, JetBrains): Homebrew 7 vergleicht vor dem
         // upgrade die Bundle-Version der App. Nennt die Info.plist mehrere Patch-Staende gleich
         // („2026.2“), meldet brew „no newer app version was detected“ mit Exit 0 und tut nichts,
-        // obwohl das Cask eine neuere Version anbietet. Dann direkt ueber die App installieren.
+        // obwohl das Cask eine neuere Version anbietet. `install --force` hilft nicht: es leitet ein
+        // installiertes Cask durch dieselbe Pruefung. Nur `reinstall` installiert ohne Bundle-Vergleich
+        // die aktuelle Cask-Definition (Einstellungen bleiben, `zap` laeuft nicht).
+        // Die Warnung bedeutet fuer brew „die App hat sich selbst aktualisiert“. Stimmt das (App-Buendel
+        // nach der brew-Installation geaendert), waere `reinstall` ein Downgrade: dann nichts tun.
+        var ausgabe = lauf.ausgabe
         if ueberBrew, !lauf.abgelaufen, Self.ueberspringtSelbstUpdater(lauf.ausgabe) {
-            let ersatz = ["install", "--cask", "--force", cask]
+            let appPfad = Pfade.aufloesen(eintrag.appPfad)
+            if !appPfad.isEmpty, Self.appNachBrewGeaendert(cask: cask, appPfad: appPfad) {
+                let stand = await fingerabdruck(eintrag)
+                return PruefErgebnis(zustand: .fehler, installierteVersion: stand,
+                                     meldung: "Die App hat sich nach der Homebrew-Installation selbst aktualisiert; "
+                                        + "brew kann ihre Fassung nicht lesen. Kein reinstall, um kein Downgrade zu riskieren.",
+                                     protokoll: ausgabe)
+            }
+            let ersatz = ["reinstall", "--cask", cask]
             protokoll.berichte("brew erkennt keine neuere App-Fassung – stattdessen: brew " + ersatz.joined(separator: " "))
             lauf = await Self.mitNetzWiederholung(protokoll) {
                 await Kommandozeile.ausfuehren(
@@ -227,26 +240,32 @@ struct BrewAktualisierer: Aktualisierer {
                     lebenszeichen: Self.downloadGroesse)
             }
             protokoll.berichte(lauf.ausgabe)
+            ausgabe += "\n--- Ersatzlauf: brew " + ersatz.joined(separator: " ") + " ---\n" + lauf.ausgabe
+            if !lauf.abgelaufen, lauf.exitCode == 0, Self.ueberspringtSelbstUpdater(lauf.ausgabe) {
+                return PruefErgebnis(zustand: .fehler, installierteVersion: await fingerabdruck(eintrag),
+                                     meldung: "brew hat auch reinstall übersprungen („no newer app version was detected“).",
+                                     protokoll: ausgabe)
+            }
         }
 
         if lauf.abgelaufen {
-            return PruefErgebnis(zustand: .fehler, meldung: "Zeitlimit überschritten.", protokoll: lauf.ausgabe)
+            return PruefErgebnis(zustand: .fehler, meldung: "Zeitlimit überschritten.", protokoll: ausgabe)
         }
 
         if istBereitsAktuell(lauf.ausgabe) {
             let stand = await fingerabdruck(eintrag)
             return PruefErgebnis(zustand: .aktuell, installierteVersion: stand,
-                                 meldung: "War bereits aktuell.", protokoll: lauf.ausgabe)
+                                 meldung: "War bereits aktuell.", protokoll: ausgabe)
         }
 
         if lauf.exitCode != 0 {
             return PruefErgebnis(zustand: .fehler, meldung: fehlergrund(lauf.ausgabe, exitCode: lauf.exitCode),
-                                 protokoll: lauf.ausgabe)
+                                 protokoll: ausgabe)
         }
 
         let neu = await fingerabdruck(eintrag)
         return PruefErgebnis(zustand: .fertig, installierteVersion: neu,
-                             meldung: "Update installiert.", protokoll: lauf.ausgabe)
+                             meldung: "Update installiert.", protokoll: ausgabe)
     }
 
     // MARK: - Fingerabdruck
@@ -521,6 +540,19 @@ struct BrewAktualisierer: Aktualisierer {
     /// der App nicht neuer aussieht (Homebrew 7, cask/upgrade.rb). Gilt fuer alle `auto_updates`-Casks.
     static func ueberspringtSelbstUpdater(_ ausgabe: String) -> Bool {
         ausgabe.localizedCaseInsensitiveContains("no newer app version was detected")
+    }
+
+    /// Wurde das App-Buendel nach der letzten brew-Installation veraendert (Selbst-Update der App)?
+    /// brew verschiebt die App unveraendert aus dem DMG, ihre Info.plist ist also aelter als der
+    /// Installationsbeleg im Caskroom. Ein Selbst-Update schreibt die Info.plist neu. Unlesbar: nein.
+    static func appNachBrewGeaendert(cask: String, appPfad: String) -> Bool {
+        let caskroom = ((Pfade.brew as NSString).deletingLastPathComponent as NSString)
+            .deletingLastPathComponent + "/Caskroom/\(cask)/.metadata/INSTALL_RECEIPT.json"
+        let plist = (appPfad as NSString).appendingPathComponent("Contents/Info.plist")
+        let fm = FileManager.default
+        guard let beleg = (try? fm.attributesOfItem(atPath: caskroom))?[.modificationDate] as? Date,
+              let app = (try? fm.attributesOfItem(atPath: plist))?[.modificationDate] as? Date else { return false }
+        return app.timeIntervalSince(beleg) > 60
     }
 
     private func istBereitsAktuell(_ ausgabe: String) -> Bool {
