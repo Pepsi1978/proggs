@@ -405,6 +405,8 @@ import Observation
             if begonnen {
                 if let stilleSek, jetzt.timeIntervalSince(letzte) >= stilleSek { abgeschlossen = true; break }
             } else if let wartenSek, jetzt.timeIntervalSince(start) >= wartenSek {
+                // Messwert für Franks Prüfung (Gegenstück zum Handy-Logbuch ab 1.8.965, am Mac ab Piepton-Beginn gemessen): Stille gegen die feste Wartezeit dieser Runde.
+                log("sprache", "Aufnahme beendet: nichts gehört (Gesprächsmodus), Stille seit Piepton-Beginn \(Int(jetzt.timeIntervalSince(start) * 1000)) ms, feste Wartezeit \(Int(wartenSek * 1000)) ms")
                 break
             }
         }

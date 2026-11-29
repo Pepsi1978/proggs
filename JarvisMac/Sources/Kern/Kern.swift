@@ -307,7 +307,7 @@ final class Einstellungen {
     var stilleInAppSek: Double { didSet { d.set(stilleInAppSek, forKey: "stilleInAppSek"); Logbuch.shared.einstellung("stilleInAppSek", "\(stilleInAppSek)", wo: "Einstellungen") } }
     var stilleAussenSek: Double { didSet { d.set(stilleAussenSek, forKey: "stilleAussenSek"); Logbuch.shared.einstellung("stilleAussenSek", "\(stilleAussenSek)", wo: "Einstellungen") } }
     static let stilleBereich = 1.0...15.0
-    static let stilleStandard = 4.5
+    static let stilleStandard = 4.0
     /// Sekunden aus Text („2,5“, „2.5 Sekunden“, „Maximum“), auf eine Kommastelle gerundet. nil bei allem anderen,
     /// auch bei anderer Einheit oder Vorzeichen: „2 Minuten“ darf nie still 2 Sekunden werden.
     static func stilleAus(_ text: String) -> Double? {
