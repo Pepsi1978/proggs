@@ -982,6 +982,7 @@
     {"versionCode": 973, "versionName": "1.8.962", "stand": "25.11.2026, 10:52 Uhr", "notiz": "Die Mac-Zentrale-Karte bleibt auch mit einer älteren Mac-App ehrlich: Knöpfe zählen nur, was dort wirklich installiert wird."},
     {"versionCode": 974, "versionName": "1.8.963", "stand": "25.11.2026, 22:17 Uhr", "notiz": "Mentalität hat einen Sleep-Timer: Schalter und Minutenregler im Zahnrad-Menü beenden das Vorlesen nach der gewählten Dauer still, auch per Sprache einstellbar."},
     {"versionCode": 975, "versionName": "1.8.964", "stand": "25.11.2026, 22:21 Uhr", "notiz": "Der Sleep-Timer bei Mentalität endet jetzt auch bei gesperrtem, pausiertem Handy pünktlich, und der Minutenregler übernimmt den Wert erst beim Loslassen."},
-    {"versionCode": 976, "versionName": "1.8.965", "stand": "29.11.2026, 17:28 Uhr", "notiz": "Beide Stillezeiten stehen einmalig auf 4 Sekunden, auch außerhalb der App, wo bisher 2,7 Sekunden galten, und das Logbuch zeigt die gemessene Stille nach dem Piepton."}
+    {"versionCode": 976, "versionName": "1.8.965", "stand": "29.11.2026, 17:28 Uhr", "notiz": "Beide Stillezeiten stehen einmalig auf 4 Sekunden, auch außerhalb der App, wo bisher 2,7 Sekunden galten, und das Logbuch zeigt die gemessene Stille nach dem Piepton."},
+    {"versionCode": 977, "versionName": "1.8.966", "stand": "29.11.2026, 17:32 Uhr", "notiz": "Die Hilfe zur Stillezeit erklärt jetzt genau, wann welcher Regler gilt, der Standard ist 4 Sekunden, und das Logbuch zeigt die Stille seit dem Piepton und die gewertete Zeit."}
 ]
 }

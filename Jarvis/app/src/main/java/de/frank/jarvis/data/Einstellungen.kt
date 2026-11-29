@@ -598,7 +598,7 @@ class Einstellungen private constructor(context: Context) {
     var promptsNachQuelle: Boolean get() = prefs.getBoolean("prompts_nach_quelle", false); set(v) = put { putBoolean("prompts_nach_quelle", v) }
 
     companion object {
-        const val STILLE_STANDARD_MS = 4_500
+        const val STILLE_STANDARD_MS = 4_000
         const val STILLE_MIN_MS = 1_000
         const val STILLE_MAX_MS = 15_000
         const val STILLE_AUSSEN_MAX_MS = 120_000

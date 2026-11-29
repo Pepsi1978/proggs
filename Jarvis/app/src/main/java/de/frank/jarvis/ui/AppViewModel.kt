@@ -2859,7 +2859,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             !nimmtAuf -> return de.frank.module.transkriptionsmodul.SprechEnde.Lage.FERTIG // Frank hat selbst auf Stopp getippt: Das Abschicken läuft schon.
             lage == de.frank.module.transkriptionsmodul.SprechEnde.Lage.NICHTS_GEHOERT -> {
                 // Messwert für Franks Prüfung: Stille vom hörbaren Piepton-Ende bis jetzt (der Endton folgt erst danach) gegen die Einstellung.
-                Logbuch.sprache("Aufnahme beendet", "nichts gehört (Gesprächsmodus), Stille seit Piepton-Ende ${System.currentTimeMillis() - basis} ms, eingestellt $stilleMs ms")
+                val jetztEnde = System.currentTimeMillis()
+                Logbuch.sprache("Aufnahme beendet", "nichts gehört (Gesprächsmodus), ${if (mitPiep) "seit Piepton-Ende" else "seit Rundenbeginn (ohne Piepton)"} ${jetztEnde - start} ms, davon gewertet ${jetztEnde - basis} ms, eingestellt $stilleMs ms")
                 nimmtAuf = false
                 piepAbBytes = PIEP_KEINER
                 mikro.stop()
