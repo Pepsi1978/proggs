@@ -137,6 +137,8 @@ class Einstellungen private constructor(context: Context) {
         }.apply()
         // Franks Wunsch ab 1.8.596: „Heute“ einmalig ganz nach oben, auch über einer früher gezogenen Reihe; danach gilt wieder seine.
         if (!roh.getBoolean("start_heute_zuerst_umgestellt", false)) roh.edit().remove("start_reihenfolge").putBoolean("start_heute_zuerst_umgestellt", true).apply()
+        // Franks Wunsch ab 1.8.965 (Auftrag MS7YZ): beide Stillezeiten einmalig auf 4 s, auf Handy und Tablet; danach gilt wieder seine Wahl.
+        if (!roh.getBoolean("stille_4s_umgestellt", false)) roh.edit().putInt("weckwort_stille_app_ms", 4_000).putInt("weckwort_stille_aussen_ms", 4_000).putBoolean("stille_4s_umgestellt", true).apply()
         // Freibetrag der früheren Guthaben-Abfrage (bis 1.8.221); den gewährten Betrag nennt jetzt Anthropic selbst.
         if (roh.contains("anthropic_freibetrag")) roh.edit().remove("anthropic_freibetrag").apply()
         // Gestört: Zugangsdaten, die eine ältere Fassung im Klartext-Ersatz abgelegt hat, für diese Sitzung übernehmen und

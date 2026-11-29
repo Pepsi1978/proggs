@@ -668,7 +668,7 @@ private fun StillezeitKarte(vm: AppViewModel) {
     val f = LocalFarben.current
     val e = vm.einstellungen
     Bereich("Stillezeit: Wie lange das Mikrofon offen bleibt") {
-        Text("So lange bleibt das Mikrofon nach deinem letzten Wort offen: in der App 1 bis 15 Sekunden, außerhalb bis 2 Minuten. Eine Frage darf das Fünffache der Stillezeit dauern, mindestens 2 Minuten, höchstens knapp 10. Sagst du nach dem Piepton gar nichts, schließt es nach 7 Sekunden, nach einer Antwort nach 9. Gilt nicht im Live-Modus.", color = f.textSchwach, fontSize = 13.sp)
+        Text("So lange bleibt das Mikrofon nach deinem letzten Wort offen: in der App 1 bis 15 Sekunden, außerhalb bis 2 Minuten. Eine Frage darf das Fünffache der Stillezeit dauern, mindestens 2 Minuten, höchstens knapp 10. Sagst du nach dem Piepton gar nichts, schließt es nach derselben Stillezeit, gezählt ab dem hörbaren Ende des Pieptons. Außerhalb der App (Hintergrund oder Bildschirm aus) gilt der zweite Regler. Gilt nicht im Live-Modus.", color = f.textSchwach, fontSize = 13.sp)
         if (!e.weckwortAn) Text("Das Weckwort ist gerade aus; du schaltest es weiter unten unter „Hey Jarvis“ ein.", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         StillezeitRegler("Stillezeit in der App", Einstellungen.STILLE_MAX_MS, { e.stilleInAppMs }, vm) { e.stilleInAppMs = it }
         StillezeitRegler("Stillezeit außerhalb der App (Hintergrund oder Bildschirm aus)", Einstellungen.STILLE_AUSSEN_MAX_MS, { e.stilleAussenMs }, vm) { e.stilleAussenMs = it }
