@@ -207,12 +207,27 @@ struct BrewAktualisierer: Aktualisierer {
             : ["install", "--cask", "--force", cask]
 
         protokoll.berichte("brew " + argumente.joined(separator: " "))
-        let lauf = await Self.mitNetzWiederholung(protokoll) {
+        var lauf = await Self.mitNetzWiederholung(protokoll) {
             await Kommandozeile.ausfuehren(
                 Pfade.brew, argumente, zeitlimit: TimeInterval(eintrag.zeitlimitMinuten * 60),
                 lebenszeichen: Self.downloadGroesse)
         }
         protokoll.berichte(lauf.ausgabe)
+
+        // Casks mit `auto_updates true` (Android Studio, JetBrains): Homebrew 7 vergleicht vor dem
+        // upgrade die Bundle-Version der App. Nennt die Info.plist mehrere Patch-Staende gleich
+        // („2026.2“), meldet brew „no newer app version was detected“ mit Exit 0 und tut nichts,
+        // obwohl das Cask eine neuere Version anbietet. Dann direkt ueber die App installieren.
+        if ueberBrew, !lauf.abgelaufen, Self.ueberspringtSelbstUpdater(lauf.ausgabe) {
+            let ersatz = ["install", "--cask", "--force", cask]
+            protokoll.berichte("brew erkennt keine neuere App-Fassung – stattdessen: brew " + ersatz.joined(separator: " "))
+            lauf = await Self.mitNetzWiederholung(protokoll) {
+                await Kommandozeile.ausfuehren(
+                    Pfade.brew, ersatz, zeitlimit: TimeInterval(eintrag.zeitlimitMinuten * 60),
+                    lebenszeichen: Self.downloadGroesse)
+            }
+            protokoll.berichte(lauf.ausgabe)
+        }
 
         if lauf.abgelaufen {
             return PruefErgebnis(zustand: .fehler, meldung: "Zeitlimit überschritten.", protokoll: lauf.ausgabe)
@@ -500,6 +515,12 @@ struct BrewAktualisierer: Aktualisierer {
         let neu = await fingerabdruck(eintrag)
         return PruefErgebnis(zustand: .fertig, installierteVersion: neu,
                              meldung: "Update installiert.", protokoll: lauf.ausgabe)
+    }
+
+    /// `brew upgrade --cask` hat ein Cask mit Selbst-Updater uebersprungen, weil die Bundle-Version
+    /// der App nicht neuer aussieht (Homebrew 7, cask/upgrade.rb). Gilt fuer alle `auto_updates`-Casks.
+    static func ueberspringtSelbstUpdater(_ ausgabe: String) -> Bool {
+        ausgabe.localizedCaseInsensitiveContains("no newer app version was detected")
     }
 
     private func istBereitsAktuell(_ ausgabe: String) -> Bool {
