@@ -520,7 +520,7 @@ public sealed class Einstellungen : Beobachtbar
     private string _transkription = Vorgaben.Text("transkription") ?? (ParakeetLocalClient.IsInstalled ? "parakeet" : "groq");
     /// <summary>parakeet | groq | windows (die Mac-Fassung hat statt windows apple).</summary>
     public string Transkription { get => _transkription; set => Merke(ref _transkription, value); }
-    public const double StilleMin = 1.0, StilleMax = 15.0, StilleStandard = 4.5;
+    public const double StilleMin = 1.0, StilleMax = 15.0, StilleStandard = 4.0;
     private static double StilleGeladen(string k) => Math.Clamp(Vorgaben.Zahl(k, StilleStandard), StilleMin, StilleMax);
     private double _stilleInAppSek = StilleGeladen("stilleInAppSek");
     /// <summary>Stille nach dem letzten Wort in Sekunden, bis das Mikrofon schließt, bei Jarvis vorn.</summary>

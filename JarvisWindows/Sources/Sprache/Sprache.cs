@@ -776,6 +776,11 @@ public sealed class Diktat : Beobachtbar
             }
             else if (wartenSek is double w && (jetzt - start).TotalSeconds >= w)
             {
+                // Messwert für Franks Prüfung (Gegenstück zum Handy-Logbuch ab 1.8.965, am PC ab Piepton-Beginn gemessen): abgelaufene Wartezeit
+                // dieser Runde und wie viel Stimme über der Schwelle trotzdem kam (unter 0,18 s zählt noch nicht als Beginn, ist also keine echte Stille).
+                double stimme;
+                lock (messung) stimme = messung.SprachZeit;
+                Log("sprache", $"Aufnahme beendet: nichts gehört (Gesprächsmodus), seit Piepton-Beginn {(int)((jetzt - start).TotalMilliseconds)} ms, feste Wartezeit {(int)(w * 1000)} ms, Stimme über der Schwelle {(int)(stimme * 1000)} ms");
                 break;
             }
         }
