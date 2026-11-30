@@ -617,7 +617,7 @@ object Kaffeemaschine {
                 // Von selbst geht sie bei regelmäßigem Signal nicht aus: Lag das letzte bestätigte Signal deutlich unter der Abschaltzeit zurück, hat Frank
                 // sie am Gerät ausgeschaltet. Nur nach langer Signalpause (Handy aus, kein Netz) oder zum Fensterstart weckt Jarvis.
                 val aus = when (einstellungLesen(app, EINSTELLUNGEN[0])) { 0 -> 15; 1 -> 30; 2 -> 60; else -> 180 }
-                p.edit().putInt("abschaltMin", aus).apply()
+                p.edit().putInt("abschaltMin", aus).putBoolean("schlafGesehen", true).apply()
                 val seitSignal = System.currentTimeMillis() - p.getLong("signalOk", 0L)
                 // Das Signal setzt die Abschaltzeit der Maschine nicht verlässlich zurück (30.11.2026: freier Tag, 08:01 geweckt, gegen 12 Uhr von selbst
                 // in Standby, als „am Gerät aus“ gedeutet und nicht wieder geweckt). An freien Tagen gilt deshalb: Lag der letzte sichere Neustart der
@@ -643,9 +643,10 @@ object Kaffeemaschine {
             } else if (m.frisch) {
                 befehl(app, 0xa9, 0xf0, byteArrayOf(1))
                 val jetztMs = System.currentTimeMillis()
-                // Neustart der Abschaltzeit: erstes Wach-Sehen nach Standby oder Pause (etwa am Gerät eingeschaltet) und jede gesehene Zubereitung.
-                val neu = p.getLong("signalOk", 0L) == 0L || jetztMs - p.getLong("signalOk", 0L) > 2 * signalAbstandMs(abschaltMin) || m.status != 7 || m.aktion != 0
-                val ed = p.edit().putLong("signalOk", jetztMs)
+                // Neustart der Abschaltzeit: erstes Wach-Sehen nach gesehenem Standby oder nach dem Wecken (etwa am Gerät eingeschaltet) und jede
+                // gesehene Zubereitung. Ausgefallene Runden (Timeout, offline) zählen nicht, sonst rückte der Neustart ohne echtes Ereignis vor.
+                val neu = p.getLong("signalOk", 0L) == 0L || p.getBoolean("schlafGesehen", false) || m.status != 7 || m.aktion != 0
+                val ed = p.edit().putLong("signalOk", jetztMs).putBoolean("schlafGesehen", false)
                 if (neu) ed.putLong("neustart", jetztMs)
                 ed.apply()
             }
