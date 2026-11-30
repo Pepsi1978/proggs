@@ -1,0 +1,13 @@
+{
+ "quelle": "768d7484b52a44dae9f2a8019115de23fd402177",
+ "plattform": "mac",
+ "titel": "Jarvis: kaffeemaschine an freien tagen nach eigenem standby wieder wecken statt als manuelles aus zu deuten (1.8.967)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-11-30T12:35:13+01:00",
+ "versuch": 1
+}
