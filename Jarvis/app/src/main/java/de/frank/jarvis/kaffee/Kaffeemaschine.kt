@@ -349,6 +349,7 @@ object Kaffeemaschine {
             val m = monitor(context)
             if (m.frisch && !m.schlaeft()) return@withLock "Die Kaffeemaschine ist schon an (${zustandName(m.status)})."
             wecken(context)
+            neustartMerken(context)
             "Die Kaffeemaschine wacht auf und spült kurz, dann ist sie bereit."
         }
     }
@@ -432,7 +433,7 @@ object Kaffeemaschine {
             if (!m.bereit() && !kuerzlichBereit) {
                 // Nur Schlafen, Aufwachen und Spülen enden von selbst in „bereit“; alles andere (Entkalken, Dampf, Reinigen) nennt Jarvis beim Namen.
                 if (m.frisch && m.status !in setOf(0, 1, 2, 8)) throw Fehler("Die Maschine ist gerade beschäftigt: ${zustandName(m.status)}.")
-                if (!m.frisch || m.schlaeft()) { fortschritt("Weckt die Maschine auf …"); wecken(context) }
+                if (!m.frisch || m.schlaeft()) { fortschritt("Weckt die Maschine auf …"); wecken(context); neustartMerken(context) }
                 aufBereitMelden(context.applicationContext, g)
                 return@withLock "Die Maschine wacht auf und spült zuerst heißes Wasser durch. Bitte noch keine Tasse drunter, sonst verdünnt das Spülwasser den Kaffee. " +
                     "In etwa einer Minute ist sie bereit, dann sage ich Bescheid: Tasse unterstellen und ${g.name} noch einmal bestellen."
@@ -440,6 +441,7 @@ object Kaffeemaschine {
             bereitMeldung = null
             fortschritt("Holt das Rezept …")
             befehl(context, 0x83, 0xf0, rezept(context, g, profil))
+            neustartMerken(context)
             fortschritt("${g.name} läuft …")
             "${g.name} läuft."
         }
@@ -488,7 +490,8 @@ object Kaffeemaschine {
 
     /**
      * Signalabstand: höchstens 10 Minuten, bei kurzer Abschaltzeit ein Drittel davon. Ein Test am 18.11.2026 zeigte, dass das Signal die Abschaltzeit
-     * zurücksetzt, aber nicht jedes zählt (bei 15 Minuten ging sie 15 Minuten nach einem Signal trotz späterer aus).
+     * zurücksetzt, aber nicht jedes zählt (bei 15 Minuten ging sie 15 Minuten nach einem Signal trotz späterer aus). Am 30.11.2026 ging sie trotz Signal
+     * nach ihrer Abschaltzeit (3 Stunden) aus; verlassen kann sich Jarvis darauf also nicht (siehe Gerätestandby in [wachHalten]).
      */
     private fun signalAbstandMs(abschaltMin: Int) = minOf(10L, abschaltMin / 3L).coerceAtLeast(3L) * 60_000L
 
@@ -500,6 +503,17 @@ object Kaffeemaschine {
     private fun dienstArt(app: Context, tag: java.time.LocalDate): String? = runCatching {
         de.frank.jarvis.faehigkeit.Register.alle(app).filterIsInstance<de.frank.jarvis.faehigkeit.KalenderFaehigkeit>().firstOrNull()?.schichten(tag, 1)?.get(tag)?.first
     }.getOrNull()
+
+    /** Nur wenn der Kalender lesbar ist und keinen Dienst nennt; unlesbar zählt nicht als frei (dann gilt die alte Regel). */
+    private fun sicherFrei(app: Context, tag: java.time.LocalDate): Boolean = runCatching {
+        val s = de.frank.jarvis.faehigkeit.Register.alle(app).filterIsInstance<de.frank.jarvis.faehigkeit.KalenderFaehigkeit>().firstOrNull()?.schichten(tag, 1)
+        s != null && s[tag] == null
+    }.getOrDefault(false)
+
+    /** Wecken oder Brühen über Jarvis startet die Abschaltzeit der Maschine neu. */
+    private fun neustartMerken(context: Context) {
+        context.applicationContext.getSharedPreferences(WACH_PREFS, Context.MODE_PRIVATE).edit().putLong("neustart", System.currentTimeMillis()).apply()
+    }
 
     /**
      * Der Wecker, der heute klingelt und eingeschaltet ist. Tagschicht: der Tagschicht-Wecker, Nachtschicht: der Nachtschicht-Wecker, sonst der früheste
@@ -567,6 +581,8 @@ object Kaffeemaschine {
      * Stunde; sie spült dabei ins Abtropfgitter) und hält sie bis zum Ende mit einem Signal (höchstens alle 10 Minuten) an, wie es die Coffee-Link-App
      * beim Verbinden schickt (Profil 1 wählen). Läuft nur am Handy und über die Cloud, also auch unterwegs mit mobilen Daten. Geht sie aus, obwohl das
      * letzte bestätigte Signal frisch war, hat Frank sie am Gerät ausgeschaltet: dann im Fenster nicht wieder wecken (ebenso nach „Ausschalten“ über Jarvis).
+     * Ausnahme an sicher freien Tagen: Liegt der letzte bekannte Neustart ihrer Abschaltzeit so lange zurück, dass ihr eigener Standby gegriffen haben
+     * kann, weckt Jarvis sie wieder (höchstens [WACH_MAX_WECKEN]-mal je Fenster). An Diensttagen bleibt es bewusst bei der alten Regel (Frank, 30.11.2026).
      */
     suspend fun wachHalten(context: Context) = withContext(Dispatchers.IO) {
         val app = context.applicationContext
@@ -582,7 +598,8 @@ object Kaffeemaschine {
             // Neues Fenster: alte Merker (weg, Weckzähler, letztes Signal) gelten nicht mehr; ob Frank weg ist, misst zuhausePruefen neu.
             // Mit System-Umkreis ist „weg“ der echte Stand von Android und bleibt; nur die eigene Ortung fängt neu an.
             p.edit().putString("fenster", fenster.first.zeit.toString()).putString("ende", fenster.second.toString()).putLong("zuletzt", 0L)
-                .putInt("draussen", 0).putLong("ortZuletzt", 0L).putInt("weckAnzahl", 0).putLong("signalOk", 0L).apply()
+                .putInt("draussen", 0).putLong("ortZuletzt", 0L).putInt("weckAnzahl", 0).putLong("signalOk", 0L)
+                .putLong("neustart", 0L).putBoolean("schlafGesehen", false).apply()
             if (!systemUmkreis) p.edit().putBoolean("weg", false).apply()
         }
         val ende = runCatching { java.time.LocalDateTime.parse(p.getString("ende", "")) }.getOrNull() ?: return@withContext
@@ -614,20 +631,20 @@ object Kaffeemaschine {
             val m = monitor(app)
             val fensterKennung = p.getString("fenster", "").orEmpty()
             if (m.schlaeft()) {
-                // Von selbst geht sie bei regelmäßigem Signal nicht aus: Lag das letzte bestätigte Signal deutlich unter der Abschaltzeit zurück, hat Frank
-                // sie am Gerät ausgeschaltet. Nur nach langer Signalpause (Handy aus, kein Netz) oder zum Fensterstart weckt Jarvis.
+                // Lag das letzte bestätigte Signal deutlich unter der Abschaltzeit zurück, gilt sie als am Gerät ausgeschaltet, außer an freien Tagen
+                // nach Ablauf ihrer eigenen Abschaltzeit (unten). Sonst weckt Jarvis nur nach langer Signalpause (Handy aus, kein Netz) oder zum Fensterstart.
                 val aus = when (einstellungLesen(app, EINSTELLUNGEN[0])) { 0 -> 15; 1 -> 30; 2 -> 60; else -> 180 }
                 p.edit().putInt("abschaltMin", aus).putBoolean("schlafGesehen", true).apply()
                 val seitSignal = System.currentTimeMillis() - p.getLong("signalOk", 0L)
                 // Das Signal setzt die Abschaltzeit der Maschine nicht verlässlich zurück (30.11.2026: freier Tag, 08:01 geweckt, gegen 12 Uhr von selbst
                 // in Standby, als „am Gerät aus“ gedeutet und nicht wieder geweckt). An freien Tagen gilt deshalb: Lag der letzte sichere Neustart der
-                // Abschaltzeit (Wecken, als wach oder beschäftigt gesehen) mindestens die Abschaltzeit abzüglich Puffer zurück, war es der Standby der Maschine.
+                // Abschaltzeit (Wecken, Brühen über Jarvis, nach Standby wach oder beschäftigt gesehen) mindestens die Abschaltzeit abzüglich eines
+                // Signalabstands (so spät kann das Wach-Sehen nach dem Einschalten kommen) und 2 Minuten zurück, war es der Standby der Maschine.
+                // Neustart 0 = unbekannt (sie war schon vor dem Fenster an): dann gilt es ebenfalls als Gerätestandby.
                 val seitNeustart = System.currentTimeMillis() - p.getLong("neustart", 0L)
-                val geraeteStandby = dienstArt(app, fensterTag) == null && seitNeustart !in 0 until aus * 60_000L - 2 * signalAbstandMs(aus)
+                val geraeteStandby = sicherFrei(app, fensterTag) && seitNeustart !in 0 until aus * 60_000L - signalAbstandMs(aus) - 2 * 60_000L
                 val signalFrisch = seitSignal in 0 until aus * 60_000L - signalAbstandMs(aus)
                 val amGeraetAus = signalFrisch && !geraeteStandby
-                if (signalFrisch && geraeteStandby && p.getString("aus", "") != fensterKennung)
-                    de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "von selbst in Standby (Abschaltzeit der Maschine), freier Tag: wieder wecken")
                 if (amGeraetAus && p.getString("aus", "") != fensterKennung) {
                     manuellAus(app)
                     de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "am Gerät ausgeschaltet, in diesem Fenster nicht wieder wecken")
@@ -638,14 +655,16 @@ object Kaffeemaschine {
                     wecken(app)
                     p.edit().putInt("weckAnzahl", geweckt + 1).putLong("signalOk", 0L).putLong("neustart", System.currentTimeMillis())
                         .putLong("zuletzt", System.currentTimeMillis() - signalAbstandMs(aus) + 2 * 60_000L).apply()
-                    de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "geweckt (${geweckt + 1}. Mal in diesem Fenster)")
+                    de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "geweckt (${geweckt + 1}. Mal in diesem Fenster)" +
+                        if (signalFrisch && geraeteStandby) ", war von selbst in Standby (Abschaltzeit der Maschine, freier Tag)" else "")
                 }
             } else if (m.frisch) {
                 befehl(app, 0xa9, 0xf0, byteArrayOf(1))
                 val jetztMs = System.currentTimeMillis()
                 // Neustart der Abschaltzeit: erstes Wach-Sehen nach gesehenem Standby oder nach dem Wecken (etwa am Gerät eingeschaltet) und jede
                 // gesehene Zubereitung. Ausgefallene Runden (Timeout, offline) zählen nicht, sonst rückte der Neustart ohne echtes Ereignis vor.
-                val neu = p.getLong("signalOk", 0L) == 0L || p.getBoolean("schlafGesehen", false) || m.status != 7 || m.aktion != 0
+                // Fehlt der Merker ganz (erste Runde nach dem Update), zählt jetzt als Neustart: im Zweifel gilt ein Aus als am Gerät.
+                val neu = !p.contains("neustart") || p.getBoolean("schlafGesehen", false) || m.status != 7 || m.aktion != 0
                 val ed = p.edit().putLong("signalOk", jetztMs).putBoolean("schlafGesehen", false)
                 if (neu) ed.putLong("neustart", jetztMs)
                 ed.apply()

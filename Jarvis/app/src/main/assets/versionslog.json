@@ -985,6 +985,7 @@
     {"versionCode": 976, "versionName": "1.8.965", "stand": "29.11.2026, 17:28 Uhr", "notiz": "Beide Stillezeiten stehen einmalig auf 4 Sekunden, auch außerhalb der App, wo bisher 2,7 Sekunden galten, und das Logbuch zeigt die gemessene Stille nach dem Piepton."},
     {"versionCode": 977, "versionName": "1.8.966", "stand": "29.11.2026, 17:32 Uhr", "notiz": "Die Hilfe zur Stillezeit erklärt jetzt genau, wann welcher Regler gilt, der Standard ist 4 Sekunden, und das Logbuch zeigt die Stille seit dem Piepton und die gewertete Zeit."},
     {"versionCode": 978, "versionName": "1.8.967", "stand": "30.11.2026, 12:22 Uhr", "notiz": "Geht die Kaffeemaschine an einem freien Tag vor 14 Uhr von selbst in Standby, weckt Jarvis sie wieder, statt das als Ausschalten am Gerät zu deuten."},
-    {"versionCode": 979, "versionName": "1.8.968", "stand": "30.11.2026, 12:27 Uhr", "notiz": "Der Neustart der Abschaltzeit rückt nur noch bei echtem Einschalten oder Kaffeebezug vor, damit ausgefallene Abfragen das Wiederwecken an freien Tagen nicht verhindern."}
+    {"versionCode": 979, "versionName": "1.8.968", "stand": "30.11.2026, 12:27 Uhr", "notiz": "Der Neustart der Abschaltzeit rückt nur noch bei echtem Einschalten oder Kaffeebezug vor, damit ausgefallene Abfragen das Wiederwecken an freien Tagen nicht verhindern."},
+    {"versionCode": 980, "versionName": "1.8.969", "stand": "30.11.2026, 12:33 Uhr", "notiz": "Die Kaffeemaschine erkennt ihren eigenen Standby an freien Tagen genauer, auch nach Kaffee über Jarvis, bei kurzer Abschaltzeit und wenn sie schon vor dem Fenster an war."}
 ]
 }
