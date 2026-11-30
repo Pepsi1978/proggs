@@ -429,7 +429,8 @@
       "fehler_regex": "Could not find a part of the path|Syntax für den Dateinamen, Verzeichnisnamen",
       "aufruf_regex": "\\[IO\\.File\\]::",
       "pruefung": "Fehler mit [IO.File] und falschem Pfad in späteren Sitzungen zählen",
-      "ruecknahme": "Absatz, der mit '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' beginnt, aus lange-skripte-per-write.md entfernen.",
+      "ruecknahme": "Absatz, der mit '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' beginnt, aus lange-skripte-per-write.md entfernen; in MEMORY.md den Zusatz '; [IO.File] nur mit absoluten Pfaden' der Zeile [Lange Skripte] entfernen.",
+ "nachtrag_2026-11-30T09:15": "Sitzung aceecb77: erneut 1 Fehler (relativer Pfad nach Set-Location); Absatz stand nur in der Bedarfsdatei, nicht in der Indexzeile → Zusatz in MEMORY.md-Zeile [Lange Skripte].",
       "kosten": "eine Zeile in einer Bedarfsdatei",
       "plattform": [
         "windows"

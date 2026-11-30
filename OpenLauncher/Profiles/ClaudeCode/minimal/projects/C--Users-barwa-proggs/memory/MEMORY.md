@@ -1,7 +1,7 @@
 ## Arbeitsweise
 - [Commit](commit-nur-mit-pfaden.md): fremde Änderungen in der Datei → eigenen Teil vormerken, `git commit` ohne Pfade
 - [Parallele Sitzungen](parallele-sitzung-nimmt-dateien-mit.md): neue Pakete zuerst committen; Löschungen danach prüfen
-- [Lange Skripte](lange-skripte-per-write.md): >30 Zeilen nie als Bash-Heredoc, per Write in den Scratchpad; PowerShell: „“ brechen jeden Befehl → Edit/Write
+- [Lange Skripte](lange-skripte-per-write.md): >30 Zeilen nie als Bash-Heredoc, per Write in den Scratchpad; PowerShell: „“ brechen jeden Befehl → Edit/Write; [IO.File] nur mit absoluten Pfaden
 - [Rückfrage](jarvis-rueckfrage-nie-stehen-bleiben.md): PC + Jarvis je 5 min, dann selbst entscheiden (auch Review)
 - [HTML](html-immer-in-chrome-oeffnen.md): sofort per Start-Process chrome öffnen
 - [Grafik](grafik-erst-selbst-ansehen.md): Animation/Optik nie ungesehen ausliefern: Skizze + Tablet-Foto zuerst
