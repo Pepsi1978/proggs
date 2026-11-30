@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Kaffee-Wachhalte-Automatik läuft nur in der Handy-App (Kaffeemaschine.kt); JarvisMac hat keinen eigenen Kaffee-Code und nutzt die Maschine über das Handy-Relay, Änderung wirkt dort automatisch mit",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-11-30T12:35:13+01:00",
- "versuch": 1
+ "zeit": "2026-11-30T12:35:55+01:00"
 }
