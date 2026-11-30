@@ -619,7 +619,15 @@ object Kaffeemaschine {
                 val aus = when (einstellungLesen(app, EINSTELLUNGEN[0])) { 0 -> 15; 1 -> 30; 2 -> 60; else -> 180 }
                 p.edit().putInt("abschaltMin", aus).apply()
                 val seitSignal = System.currentTimeMillis() - p.getLong("signalOk", 0L)
-                val amGeraetAus = seitSignal in 0 until aus * 60_000L - signalAbstandMs(aus)
+                // Das Signal setzt die Abschaltzeit der Maschine nicht verlässlich zurück (30.11.2026: freier Tag, 08:01 geweckt, gegen 12 Uhr von selbst
+                // in Standby, als „am Gerät aus“ gedeutet und nicht wieder geweckt). An freien Tagen gilt deshalb: Lag der letzte sichere Neustart der
+                // Abschaltzeit (Wecken, als wach oder beschäftigt gesehen) mindestens die Abschaltzeit abzüglich Puffer zurück, war es der Standby der Maschine.
+                val seitNeustart = System.currentTimeMillis() - p.getLong("neustart", 0L)
+                val geraeteStandby = dienstArt(app, fensterTag) == null && seitNeustart !in 0 until aus * 60_000L - 2 * signalAbstandMs(aus)
+                val signalFrisch = seitSignal in 0 until aus * 60_000L - signalAbstandMs(aus)
+                val amGeraetAus = signalFrisch && !geraeteStandby
+                if (signalFrisch && geraeteStandby && p.getString("aus", "") != fensterKennung)
+                    de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "von selbst in Standby (Abschaltzeit der Maschine), freier Tag: wieder wecken")
                 if (amGeraetAus && p.getString("aus", "") != fensterKennung) {
                     manuellAus(app)
                     de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "am Gerät ausgeschaltet, in diesem Fenster nicht wieder wecken")
@@ -628,12 +636,18 @@ object Kaffeemaschine {
                 if (p.getString("aus", "") != fensterKennung && geweckt < WACH_MAX_WECKEN) {
                     // signalOk erst setzen, wenn sie wirklich bereit gemeldet hat (nächstes Signal), sonst hielte ein verlorener Weckbefehl sie für „am Gerät aus“.
                     wecken(app)
-                    p.edit().putInt("weckAnzahl", geweckt + 1).putLong("signalOk", 0L).putLong("zuletzt", System.currentTimeMillis() - signalAbstandMs(aus) + 2 * 60_000L).apply()
+                    p.edit().putInt("weckAnzahl", geweckt + 1).putLong("signalOk", 0L).putLong("neustart", System.currentTimeMillis())
+                        .putLong("zuletzt", System.currentTimeMillis() - signalAbstandMs(aus) + 2 * 60_000L).apply()
                     de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "geweckt (${geweckt + 1}. Mal in diesem Fenster)")
                 }
             } else if (m.frisch) {
                 befehl(app, 0xa9, 0xf0, byteArrayOf(1))
-                p.edit().putLong("signalOk", System.currentTimeMillis()).apply()
+                val jetztMs = System.currentTimeMillis()
+                // Neustart der Abschaltzeit: erstes Wach-Sehen nach Standby oder Pause (etwa am Gerät eingeschaltet) und jede gesehene Zubereitung.
+                val neu = p.getLong("signalOk", 0L) == 0L || jetztMs - p.getLong("signalOk", 0L) > 2 * signalAbstandMs(abschaltMin) || m.status != 7 || m.aktion != 0
+                val ed = p.edit().putLong("signalOk", jetztMs)
+                if (neu) ed.putLong("neustart", jetztMs)
+                ed.apply()
             }
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
