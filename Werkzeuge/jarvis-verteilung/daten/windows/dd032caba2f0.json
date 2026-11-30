@@ -1,0 +1,13 @@
+{
+ "quelle": "dd032caba2f0177720f6504e8a4c46205cadef06",
+ "plattform": "windows",
+ "titel": "Jarvis: neustart der kaffee-abschaltzeit nur bei echtem einschalten oder bezug, ausgefallene abfragen zählen nicht (1.8.968)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-11-30T12:50:04+01:00",
+ "versuch": 1
+}
