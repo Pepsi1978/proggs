@@ -25,6 +25,10 @@ import de.frank.stacklabor.werftstudio.domain.model.DosisVariante
 import de.frank.stacklabor.werftstudio.domain.model.EigeneFrage
 import de.frank.stacklabor.werftstudio.domain.model.Einheit
 import de.frank.stacklabor.werftstudio.domain.model.FrequenzTyp
+import de.frank.stacklabor.werftstudio.domain.model.TAEGLICH_TEXTE
+import de.frank.stacklabor.werftstudio.domain.model.intervallText
+import de.frank.stacklabor.werftstudio.domain.model.istNachBedarf
+import de.frank.stacklabor.werftstudio.domain.model.bedarfBedingung
 import de.frank.stacklabor.werftstudio.ui.model.MedicineFrequencyUi
 import de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX
 import de.frank.stacklabor.werftstudio.domain.model.Loeslichkeit
@@ -220,10 +224,18 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             is StackLaborEvent.UpdateGoalDraft -> updateGoalDraft(event.text)
             StackLaborEvent.CancelGoalDraft -> cancelGoalDraft()
             StackLaborEvent.ToggleGoalRecording -> toggleGoalRecording()
-            is StackLaborEvent.SetMedicineFrequencyMode -> updateFrequencyDraft { it.copy(asNeeded = event.asNeeded) }
+            // Während eines Diktats bleibt der Modus, sonst verschwände der Stopp-Knopf und Sichern bliebe gesperrt.
+            is StackLaborEvent.SetMedicineFrequencyMode -> if (mutableState.value.medicineFrequency.conditionInput == GoalInputState.Idle) {
+                updateFrequencyDraft { it.copy(asNeeded = event.asNeeded) }
+            }
             is StackLaborEvent.SetMedicineEveryDays -> updateFrequencyDraft {
-                // Der Regler ersetzt einen bisher frei formulierten Wert.
-                it.copy(everyDays = event.days.coerceAtLeast(1), legacyFrequencyText = "")
+                val days = event.days.coerceAtLeast(1)
+                // Der Regler ersetzt einen frei formulierten Wert; zurück auf dem geladenen Wert bleibt
+                // ein gleichbedeutender Standardtext („Täglich“, „Alle 3 Tage“) erhalten.
+                val original = it.originalLegacyText
+                val keep = days == it.originalEveryDays && original.isNotBlank() &&
+                    (original.equals(intervallText(days), ignoreCase = true) || (days == 1 && original.lowercase() in TAEGLICH_TEXTE))
+                it.copy(everyDays = days, legacyFrequencyText = if (keep) original else "")
             }
             is StackLaborEvent.UpdateMedicineCondition -> updateFrequencyDraft { it.copy(condition = event.text.take(FREQUENZ_TEXT_MAX)) }
             StackLaborEvent.ToggleConditionRecording -> toggleConditionRecording()
@@ -807,8 +819,11 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             } catch (error: Exception) {
                 message("Die Transkription ist fehlgeschlagen (${error.message ?: "unbekannter Fehler"}). Die Bedingung kannst du eintippen.")
             } finally {
-                conditionInputJob = null
-                setConditionInput(GoalInputState.Idle)
+                // Nur der eigene Lauf räumt auf; ein abgebrochener alter Lauf darf einen neueren nicht zurücksetzen.
+                if (conditionInputJob === coroutineContext[Job]) {
+                    conditionInputJob = null
+                    setConditionInput(GoalInputState.Idle)
+                }
             }
         }
     }
@@ -1161,6 +1176,16 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
         val entry = medicineId?.let { id -> currentEntries.firstOrNull { it.stackId == stackId && it.mittelId == id } }
         val free = entry?.dosen?.firstOrNull { it.variante == DosisVariante.FREI }
         val duty = entry?.dosen?.firstOrNull { it.variante == DosisVariante.DIENST }
+        // Alte Einträge mit „nach/bei Bedarf“ als Freitext öffnen als Nach Bedarf (Bedingung = Rest des Textes).
+        val rawText = entry?.frequenzText?.trim().orEmpty()
+        val legacyCondition = if (entry?.frequenzTyp == FrequenzTyp.TAEGLICH) bedarfBedingung(rawText) else null
+        val asNeeded = entry?.frequenzTyp == FrequenzTyp.NACH_BEDARF || legacyCondition != null
+        val everyDays = if (entry?.frequenzTyp == FrequenzTyp.ALLE_N_TAGE) entry.alleNTage ?: 2 else 1
+        val legacyText = if (asNeeded) "" else rawText
+        val condition = when {
+            entry?.frequenzTyp == FrequenzTyp.NACH_BEDARF -> rawText
+            else -> legacyCondition.orEmpty()
+        }
         medicineDraft = MedicineDraft(
             medicineId = medicine?.id,
             name = medicine?.name.orEmpty(),
@@ -1174,11 +1199,13 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             amount = free?.mengeJeStueck,
             unit = free?.einheitAnzeige().orEmpty(),
             secondDose = duty != null,
-            asNeeded = entry?.frequenzTyp == FrequenzTyp.NACH_BEDARF,
+            asNeeded = asNeeded,
             // Rohwerte übernehmen, nichts begrenzen: ein unberührtes Mittel wird genau so zurückgeschrieben.
-            everyDays = if (entry?.frequenzTyp == FrequenzTyp.ALLE_N_TAGE) entry.alleNTage ?: 2 else 1,
-            legacyFrequencyText = entry?.takeIf { it.frequenzTyp != FrequenzTyp.NACH_BEDARF }?.frequenzText?.trim().orEmpty(),
-            condition = entry?.takeIf { it.frequenzTyp == FrequenzTyp.NACH_BEDARF }?.frequenzText?.trim().orEmpty(),
+            everyDays = everyDays,
+            legacyFrequencyText = legacyText,
+            condition = condition,
+            originalEveryDays = everyDays,
+            originalLegacyText = legacyText,
             together = entry?.gruppeId != null,
             note = entry?.zusatztext.orEmpty(),
             alternates = entry?.alternationsPartnerMittelIds?.joinToString(", ") { id -> medicines.firstOrNull { it.id == id }?.name ?: id }.orEmpty(),
@@ -1929,6 +1956,9 @@ private data class MedicineDraft(
     /** Unveränderter Freitext einer regelmäßigen Frequenz; leer, sobald der Regler bewegt wurde. */
     val legacyFrequencyText: String = "",
     val condition: String = "",
+    /** Geladene Werte: kehrt der Regler dorthin zurück, bleibt ein gleichbedeutender Standardtext erhalten (keine Scheinänderung). */
+    val originalEveryDays: Int = 1,
+    val originalLegacyText: String = "",
     val together: Boolean = false,
     val note: String = "",
     val alternates: String = "",
@@ -2022,7 +2052,7 @@ private fun dailyDoses(entries: List<StackEintrag>, medicines: List<Mittel>, sta
     val medicineById = medicines.associateBy { it.id }
     val stackById = stacks.associateBy { it.id }
     // Nach Bedarf zählt nicht zur Tagesmenge: die Bedingung ist ein Hinweis, kein Einnahmetermin.
-    return entries.filter { it.aktiv && it.frequenzTyp != FrequenzTyp.NACH_BEDARF }.groupBy { it.mittelId }.mapNotNull { (medicineId, grouped) ->
+    return entries.filter { it.aktiv && !it.istNachBedarf() }.groupBy { it.mittelId }.mapNotNull { (medicineId, grouped) ->
         val medicine = medicineById[medicineId] ?: return@mapNotNull null
         val doses = grouped.mapNotNull { entry -> entry.dosen.firstOrNull { it.variante == variant } ?: entry.dosen.firstOrNull() }
         val unit = doses.map { it.einheitAnzeige() }.filter(String::isNotBlank).distinct().singleOrNull()

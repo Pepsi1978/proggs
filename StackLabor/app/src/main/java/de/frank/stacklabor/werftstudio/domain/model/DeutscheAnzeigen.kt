@@ -50,6 +50,19 @@ fun StackEintrag.frequenzAnzeige(): String {
 /** Höchstlänge einer frei formulierten Frequenz bzw. Bedarfsbedingung. */
 const val FREQUENZ_TEXT_MAX = 200
 
+private val BEDARF_MUSTER = Regex(
+    "^(nach|bei)\\s+bedarf\\b\\s*[:,–-]?\\s*(.*)$",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+
+/** Bedingung aus einem Text wie „nach Bedarf: nur wenn ich erkältet bin“ ("" ohne Bedingung), sonst null. */
+fun bedarfBedingung(text: String): String? = BEDARF_MUSTER.find(text.trim())?.groupValues?.get(2)?.trim()
+
+/** Nach Bedarf, auch bei alten Einträgen, die „nach/bei Bedarf“ als Freitext mit Typ TAEGLICH tragen. */
+fun StackEintrag.istNachBedarf(): Boolean =
+    frequenzTyp == FrequenzTyp.NACH_BEDARF ||
+        (frequenzTyp == FrequenzTyp.TAEGLICH && frequenzText?.let(::bedarfBedingung) != null)
+
 /** Anzeige des regelmäßigen Intervalls: 1 = Täglich, sonst „Alle X Tage“. */
 fun intervallText(tage: Int): String = if (tage <= 1) "Täglich" else "Alle $tage Tage"
 
@@ -64,7 +77,7 @@ fun String.istTaeglichText(): Boolean = trim().lowercase(Locale.GERMAN) in TAEGL
  */
 fun StackEintrag.intervallHinweis(): String? {
     // Kurz in der Dosiszeile; die volle Bedingung steht im Editor und in der Auswertung.
-    if (frequenzTyp == FrequenzTyp.NACH_BEDARF) return "nach Bedarf"
+    if (istNachBedarf()) return "nach Bedarf"
     val text = frequenzText?.trim().orEmpty()
     val taeglich = if (text.isBlank()) frequenzTyp == FrequenzTyp.TAEGLICH else text.istTaeglichText()
     if (taeglich) return null

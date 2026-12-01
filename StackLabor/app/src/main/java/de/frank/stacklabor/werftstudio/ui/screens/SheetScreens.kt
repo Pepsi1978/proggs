@@ -1041,10 +1041,12 @@ private fun RegularFrequency(frequency: de.frank.stacklabor.werftstudio.ui.model
     val colors = StackLaborTheme.colors
     val typography = androidx.compose.material3.MaterialTheme.typography
     val days = frequency.everyDays.coerceAtLeast(1)
+    // Reglerbereich 1–30, bei einem größeren gespeicherten Wert (etwa über Jarvis) bis zu diesem.
+    val maxDays = maxOf(30, days)
     val standard = de.frank.stacklabor.werftstudio.domain.model.intervallText(days)
     val legacy = frequency.legacyText.trim().takeIf { it.isNotEmpty() && !it.equals(standard, ignoreCase = true) }
     fun setDays(value: Int) {
-        val clamped = value.coerceIn(1, 30)
+        val clamped = value.coerceIn(1, maxDays)
         if (clamped != days || legacy != null) callbacks.onEvent(StackLaborEvent.SetMedicineEveryDays(clamped))
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1063,13 +1065,13 @@ private fun RegularFrequency(frequency: de.frank.stacklabor.werftstudio.ui.model
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
-        StepButton("+", "Einen Tag mehr", enabled = days < 30 || legacy != null) { setDays(days + 1) }
+        StepButton("+", "Einen Tag mehr", enabled = days < maxDays || legacy != null) { setDays(days + 1) }
     }
     androidx.compose.material3.Slider(
-        value = days.coerceIn(1, 30).toFloat(),
+        value = days.toFloat(),
         onValueChange = { setDays(kotlin.math.round(it).toInt()) },
-        valueRange = 1f..30f,
-        steps = 28,
+        valueRange = 1f..maxDays.toFloat(),
+        steps = maxDays - 2,
         modifier = Modifier.fillMaxWidth().height(44.dp),
         colors = androidx.compose.material3.SliderDefaults.colors(
             thumbColor = colors.accent,
@@ -1081,7 +1083,7 @@ private fun RegularFrequency(frequency: de.frank.stacklabor.werftstudio.ui.model
     )
     Row(Modifier.fillMaxWidth()) {
         Text("täglich", Modifier.weight(1f), style = typography.bodySmall, color = colors.textMuted)
-        Text("alle 30 Tage", style = typography.bodySmall, color = colors.textMuted)
+        Text("alle $maxDays Tage", style = typography.bodySmall, color = colors.textMuted)
     }
 }
 

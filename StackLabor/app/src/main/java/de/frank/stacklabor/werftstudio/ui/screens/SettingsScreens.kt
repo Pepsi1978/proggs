@@ -110,6 +110,19 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
     var parakeetActive by androidx.compose.runtime.remember {
         mutableStateOf(de.frank.module.transkriptionsmodul.ParakeetUeberJarvis.gewaehlt(context))
     }
+    // Beim Zurückkehren neu lesen: Parakeet kann inzwischen in Jarvis umgeschaltet worden sein.
+    var resumeTick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                parakeetActive = de.frank.module.transkriptionsmodul.ParakeetUeberJarvis.gewaehlt(context)
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val colors = StackLaborTheme.colors
     WerftScreen {
         Column(Modifier.fillMaxSize()) {
@@ -200,7 +213,9 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
                             color = StackLaborTheme.colors.textMuted,
                         )
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                            de.frank.module.transkriptionsmodul.ParakeetEinstellungen(geaendert = { parakeetActive = it })
+                            androidx.compose.runtime.key(resumeTick) {
+                                de.frank.module.transkriptionsmodul.ParakeetEinstellungen(geaendert = { parakeetActive = it })
+                            }
                         }
                         SettingsItem(
                             "Whisper-Modell",

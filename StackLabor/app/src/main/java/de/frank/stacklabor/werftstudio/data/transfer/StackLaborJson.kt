@@ -87,7 +87,7 @@ class StackLaborJson(
             requireImport(it.reihenfolge >= 1, "Eintragsposition muss mindestens 1 sein: ${it.id}")
             requireImport(it.zusatztext.length <= 300, "Zusatztext ist zu lang: ${it.id}")
             requireImport(it.frequenzTyp in FREQUENZTYPEN, "Ungültiger Frequenztyp: ${it.frequenzTyp}")
-            requireImport(it.frequenzText == null || it.frequenzText.isNotBlank() && it.frequenzText.length <= 200, "Ungültiger Frequenztext: ${it.id}")
+            requireImport(it.frequenzText == null || it.frequenzText.isNotBlank() && it.frequenzText.length <= de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX, "Ungültiger Frequenztext: ${it.id}")
             if (it.frequenzTyp == "ALLE_N_TAGE") {
                 requireImport((it.alleNTage ?: 0) >= 2, "alle_n_tage muss mindestens 2 sein: ${it.id}")
             }

@@ -360,15 +360,14 @@ class JarvisStackDienst(
         val roh = a.optString("frequenz").trim()
         if (roh.isEmpty() || roh.istTaeglichText()) return Triple(FrequenzTyp.TAEGLICH, null, null)
         // „nach Bedarf“ bzw. „bei Bedarf“, optional mit Bedingung („nach Bedarf: nur wenn ich erkältet bin“).
-        Regex("^(nach|bei) bedarf\\s*[:,–-]?\\s*(.*)$", RegexOption.IGNORE_CASE).find(roh)?.let { treffer ->
-            val bedingung = treffer.groupValues[2].trim()
+        de.frank.stacklabor.werftstudio.domain.model.bedarfBedingung(roh)?.let { bedingung ->
             return if (bedingung.length <= de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX) {
                 Triple(FrequenzTyp.NACH_BEDARF, null, bedingung.takeIf(String::isNotBlank))
             } else null
         }
         val tage = Regex("\\d+").find(roh)?.value?.toIntOrNull() ?: DosisEingabe.zahl(roh.lowercase(Locale.GERMAN).removePrefix("alle").removeSuffix("tage").trim())?.toInt()
         if (roh.contains("alle", true) && tage != null && tage >= 2) return Triple(FrequenzTyp.ALLE_N_TAGE, tage, "Alle $tage Tage")
-        return if (roh.length in 1..60) Triple(FrequenzTyp.TAEGLICH, null, roh) else null
+        return if (roh.length in 1..de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX) Triple(FrequenzTyp.TAEGLICH, null, roh) else null
     }
 
     private suspend fun verschiebe(stackId: String, eintragId: String, position: Int) {
