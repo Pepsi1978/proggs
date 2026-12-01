@@ -74,7 +74,18 @@ ein_geraet() {
   local G=$1 A=$2; shift 2
   local GUT=0 SCHLECHT=0 APK AUS ERG NR=0
   if [ -z "$A" ]; then echo "$G: nicht erreichbar"; echo "ZAEHLER 0 $#"; return; fi
-  AUS=$(ADB="$ADB" JARVIS_INSTALL_OHNE_WLAN_NEU=1 bash "$HIER/../jarvis-install/jarvis-install.sh" "$@" --ziel "$G" -s "$A" </dev/null 2>&1 | tr -d '\r' | grep -v '^[[:space:]]*$')
+  # Live mit Geräte-Präfix auf die echte Ausgabe (fd 3), damit der Lauf-Wächter „Overlay geöffnet …“ sofort sieht;
+  # gesammelt nur für die Auswertung je APK.
+  AUS=""
+  while IFS= read -r Z; do
+    Z="${Z%$'\r'}"
+    case "$Z" in *[![:space:]]*) ;; *) continue ;; esac
+    echo "$G: $Z" >&3
+    AUS="$AUS$Z
+"
+  done < <(ADB="$ADB" JARVIS_INSTALL_OHNE_WLAN_NEU=1 bash "$HIER/../jarvis-install/jarvis-install.sh" "$@" --ziel "$G" -s "$A" </dev/null 2>&1)
+  AUS="${AUS%
+}"
   for APK in "$@"; do
     NR=$((NR + 1))
     if [ $# -eq 1 ]; then
@@ -94,6 +105,7 @@ ein_geraet() {
   echo "ZAEHLER $GUT $SCHLECHT"
 }
 ZWISCHEN=$(mktemp -d)
+exec 3>&1
 ein_geraet handy "$ADR_handy" "$@" > "$ZWISCHEN/handy" 2>&1 &
 ein_geraet tablet "$ADR_tablet" "$@" > "$ZWISCHEN/tablet" 2>&1 &
 wait

@@ -25,6 +25,9 @@
 # ist nur dann installiert, wenn alle gelungen sind.
 # Bash 3.2 (Mac): keine leeren Arrays mit "${a[@]}" unter set -u, keine assoziativen Arrays.
 set -u
+# Git Bash (Windows): Pfade am Gerät (/data/local/tmp/…, /sdcard/…) nie in Windows-Pfade umschreiben lassen; lokale Dateien
+# gehen dafür ausdrücklich per cygpath -m an adb.exe.
+export MSYS_NO_PATHCONV=1
 # Mac: zusätzlich den adb-Schlüssel des Servers anbieten. Das Tablet zeigt über den Tunnel keine Freigabefrage für neue Rechner,
 # kennt aber den Server-Schlüssel (13.11.2026). Wirkt beim Start des adb-Servers; fehlt die Datei, ändert sich nichts.
 [ -f "$HOME/SK/Android/adbkey-server" ] && export ADB_VENDOR_KEYS="${ADB_VENDOR_KEYS:-$HOME/SK/Android/adbkey-server}"
@@ -94,7 +97,7 @@ while [ $I -lt "$N" ]; do
     case "$ARG" in
       */Jarvis/app/*|*\\Jarvis\\app\\*|[Jj]arvis*.apk|*/[Jj]arvis*.apk) P=$JARVIS; NAME=Jarvis ;;
       *) [ -z "$SAMMEL" ] && ende fehler "Paket der APK nicht lesbar (aapt2 fehlt oder scheitert): $ARG"
-         STAND=fehler; GRUND="Paket der APK nicht lesbar (aapt2 fehlt oder scheitert)"; P="?" ;;
+         STAND=fehler; GRUND="Paket der APK nicht lesbar (aapt2 fehlt oder scheitert)"; P="?"; NAME="${ARG##*[/\\]}" ;;
     esac
   fi
   [ -n "$NAME" ] || NAME="$P"
@@ -256,6 +259,7 @@ bereite_vor() {
   # Ältere Jarvis-APKs haben den Teil noch nicht und brauchen ihn auch nicht.
   if [ "$paket" = "$JARVIS" ] && unzip -l "$apk" "$TEIL_IM_APK" >/dev/null 2>&1; then
     teil=$(mktemp) || { GRUND="Keine Temp-Datei für den Pflicht-Teil"; return 1; }
+    command -v cygpath >/dev/null 2>&1 && teil="$(cygpath -m "$teil")"
     TEIL_I[$i]="$teil"
     unzip -p "$apk" "$TEIL_IM_APK" > "$teil" || { GRUND="Pflicht-Teil ließ sich nicht aus der APK holen"; return 1; }
     teil_groesse=$(wc -c < "$teil" | tr -d ' ')
@@ -356,14 +360,21 @@ JV="$(handy dumpsys package "$JARVIS" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/
 # mit der bisherigen Einzelfrage, statt alle Namen in einen Einzelsatz zu zwängen.
 if [ -n "$SAMMEL" ] && [ -n "$JV" ] && [ "$JV" -lt "$SAMMEL_AB" ]; then
   echo "Jarvis am Gerät ($JV) kennt die Sammelfrage noch nicht, frage je App einzeln."
-  I=0
-  while [ $I -lt "$N" ]; do
+  # Jarvis zuletzt: Sein Update beendet Jarvis und damit das Fenster für die übrigen Apps.
+  # Die Sperre nimmt jeder Einzellauf selbst; zwischen zwei Apps kann eine andere Sitzung dazwischenkommen (wartet dann nur).
+  REIHE=""
+  I=0; while [ $I -lt "$N" ]; do [ "${PAKET_I[$I]}" != "$JARVIS" ] && REIHE="$REIHE $I"; I=$((I + 1)); done
+  I=0; while [ $I -lt "$N" ]; do [ "${PAKET_I[$I]}" = "$JARVIS" ] && REIHE="$REIHE $I"; I=$((I + 1)); done
+  for I in $REIHE; do
     if [ "${STAND_I[$I]}" = bereit ]; then
-      AUS=$(bash "$0" "${ARG_I[$I]}" --ziel "$ZIEL" -s "$GERAET" </dev/null 2>&1 | tr -d '\r' | grep -v '^[[:space:]]*$')
-      # Die Statuszeile des Einzellaufs wird zur Ergebniszeile; „JARVIS_INSTALL_STATUS=fehler“ mitten im Lauf hielte der
-      # Lauf-Wächter sonst für das Ende dieses Laufs.
-      echo "$AUS" | grep -v '^JARVIS_INSTALL_STATUS='
-      AUS=$(echo "$AUS" | tail -1)
+      # Zeile für Zeile durchreichen (der Lauf-Wächter erkennt „Overlay geöffnet …“ als absichtliches Warten). Die Statuszeile
+      # des Einzellaufs wird zur Ergebniszeile: „JARVIS_INSTALL_STATUS=fehler“ mitten im Lauf hielte er für dessen Ende.
+      AUS=""
+      while IFS= read -r ZEILE; do
+        ZEILE="${ZEILE%$'\r'}"
+        case "$ZEILE" in JARVIS_INSTALL_STATUS=*) AUS="$ZEILE" ;; *[![:space:]]*) echo "$ZEILE" ;; esac
+      # Der Schnappschuss vom Start, nicht der Baupfad: Ein paralleler Bau hat sonst minutenlang Zeit, ihn auszutauschen.
+      done < <(bash "$0" "${APK_I[$I]}" --ziel "$ZIEL" -s "$GERAET" </dev/null 2>&1)
       case "$AUS" in
         JARVIS_INSTALL_STATUS=installiert*) STAND_I[$I]=installiert ;;
         *) STAND_I[$I]=fehler; GRUND_I[$I]="$(echo "$AUS" | sed -n 's/^JARVIS_INSTALL_STATUS=fehler (\(.*\))$/\1/p')"; [ -n "${GRUND_I[$I]}" ] || GRUND_I[$I]="Lauf abgebrochen" ;;
@@ -371,7 +382,6 @@ if [ -n "$SAMMEL" ] && [ -n "$JV" ] && [ "$JV" -lt "$SAMMEL_AB" ]; then
       # Die Einzelläufe können die Adresse gewechselt haben.
       verbinde >/dev/null 2>&1
     fi
-    I=$((I + 1))
   done
   sammel_ende
 fi
@@ -445,13 +455,27 @@ fi
 echo "$START" | grep -q "^Error" && ende fehler "Overlay ließ sich nicht öffnen: $(echo "$START" | grep -m1 '^Error')"
 FRAGE_OFFEN=1
 
-MELDUNG_BIS=$(( $(date +%s) + MELDEFRIST_S ))
+START_T=$(date +%s)
+MELDUNG_BIS=$(( START_T + MELDEFRIST_S ))
 BIS=""
 WAHL=""
 while :; do
   JETZT=$(date +%s)
   [ -n "$BIS" ] && [ "$JETZT" -ge "$BIS" ] && break
   if [ -z "$BIS" ] && [ "$JETZT" -ge "$MELDUNG_BIS" ]; then
+    # Erst neu verbinden und die Datei noch einmal lesen: Ein kurzer Abriss sähe sonst aus wie ein fehlendes Fenster,
+    # und andere Apps würden ohne Frage installiert, obwohl das Fenster offen ist und vielleicht schon eine Zeit gewählt wurde.
+    verbinde_geduldig || ende fehler "Gerät nach dem Öffnen der Frage nicht mehr erreichbar, nicht installiert"
+    ZEILE=$(handy cat "$ANTWORT")
+    case "$ZEILE" in
+      "$KENNUNG offen")
+        # Das Fenster öffnete frühestens mit dem Start: Seine Frist endet spätestens WARTEZEIT_S danach.
+        BIS=$(( START_T + WARTEZEIT_S ))
+        [ "$BIS" -gt "$(date +%s)" ] || BIS=$(date +%s)
+        echo "Overlay geöffnet, warte auf Antwort ..."
+        continue ;;
+      "$KENNUNG "[0-5]) WAHL="${ZEILE#* }"; FRAGE_OFFEN=""; break ;;
+    esac
     # Andere Apps dürfen nicht an einem hängenden Jarvis scheitern (abgeglichene Apps brauchen gleiche Fassungen).
     [ -n "$NUR_ANDERE" ] || [ -n "$SAMMEL" ] || ende fehler "Overlay hat sich nicht gemeldet, nicht installiert"
     echo "Jarvis-Fenster hat sich nicht gemeldet, installiere $(ohne_frage_namen) ohne Rückfrage."

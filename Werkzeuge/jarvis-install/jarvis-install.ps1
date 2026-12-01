@@ -276,13 +276,24 @@ try {
     if ($start -match "(?m)^Error.*") { Ende fehler "Overlay ließ sich nicht öffnen: $($Matches[0])" }
     $frageOffen = $true
 
-    $meldungBis = (Get-Date).AddSeconds($meldefristS)
+    $startZeit = Get-Date
+    $meldungBis = $startZeit.AddSeconds($meldefristS)
     $bis = $null
     $wahl = ""
     while ($true) {
         $jetzt = Get-Date
         if ($bis -and $jetzt -ge $bis) { break }
         if (-not $bis -and $jetzt -ge $meldungBis) {
+            # Erst neu verbinden und die Datei noch einmal lesen: Ein kurzer Abriss sähe sonst aus wie ein fehlendes Fenster.
+            if (-not (Verbinde-Geduldig)) { Ende fehler "Gerät nach dem Öffnen der Frage nicht mehr erreichbar, nicht installiert" }
+            $zeile = Handy cat $antwort
+            if ($zeile -eq "$kennung offen") {
+                # Das Fenster öffnete frühestens mit dem Start: Seine Frist endet spätestens $warteS Sekunden danach.
+                $bis = $startZeit.AddSeconds($warteS)
+                "Overlay geöffnet, warte auf Antwort ..."
+                continue
+            }
+            if ($zeile -match "^$([regex]::Escape($kennung)) ([0-5])$") { $wahl = $Matches[1]; $frageOffen = $false; break }
             # Andere Apps dürfen nicht an einem hängenden Jarvis scheitern (abgeglichene Apps brauchen gleiche Fassungen).
             if ($istJarvis) { Ende fehler "Overlay hat sich nicht gemeldet, nicht installiert" }
             "Jarvis-Fenster hat sich nicht gemeldet, installiere $appName ohne Rückfrage."

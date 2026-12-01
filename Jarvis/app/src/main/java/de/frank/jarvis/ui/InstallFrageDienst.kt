@@ -102,10 +102,9 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val neueKennung = intent?.getStringExtra(EXTRA_KENNUNG).orEmpty()
         // Doppelt zugestellt, nachdem schon geantwortet wurde: nicht erneut fragen, sonst überschriebe „offen“ die Antwort.
-        if (ansicht == null && beantwortet(neueKennung)) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        // Beendet wird erst nach startForeground: Ein per startForegroundService gestarteter Dienst ohne diesen Aufruf
+        // riss sonst den ganzen Jarvis-Prozess samt laufender Aufnahme mit.
+        val schonBeantwortet = beantwortet(neueKennung)
         val neueFrage = ansicht == null || neueKennung != kennung
         kennung = neueKennung
         appName = intent?.getStringExtra(EXTRA_APP)?.trim()?.takeIf { it.isNotEmpty() } ?: "Jarvis"
@@ -116,15 +115,21 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
             namen.mapIndexedNotNull { i, n -> n.takeIf { it.isNotEmpty() }?.let { it to (erste.getOrNull(i) == '1') } }
         } else emptyList()
         if (neueFrage) fristEnde = SystemClock.elapsedRealtime() + FRIST_S * 1_000L
-        // Ein abgelehnter Vordergrundstart darf nie den Prozess und damit eine laufende Aufnahme mitreißen.
+        // Ein abgelehnter Vordergrundstart darf nie den Prozess und damit eine laufende Aufnahme mitreißen. Ein per
+        // startForegroundService gestarteter Dienst, der ohne startForeground endet, bringt Android zum Absturz des ganzen
+        // Prozesses; deshalb ein zweiter Versuch mit schlichter Benachrichtigung und den Typen aus dem Manifest.
         val gestartet = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(BENACHRICHTIGUNG, hinweis(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
             } else {
                 startForeground(BENACHRICHTIGUNG, hinweis())
             }
+        }.recoverCatching { erster ->
+            Logbuch.fehler("Installationsfrage: Vordergrundstart abgelehnt, zweiter Versuch", erster)
+            startForeground(BENACHRICHTIGUNG, Notification.Builder(this, KANAL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("Installationsfrage").build())
         }.onFailure { Logbuch.fehler("Installationsfrage: Vordergrundstart abgelehnt", it) }.isSuccess
         when {
+            schonBeantwortet -> stopSelf()
             !gestartet -> scheitere()
             !SprachBlase.darf(this) -> {
                 Logbuch.fehler("Installationsfrage: Overlay-Recht fehlt", null)
@@ -175,7 +180,7 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@InstallFrageDienst))
             setContent {
                 JarvisTheme(einst.modus, einst.design) {
-                    Frage(kennung, onWahl = ::antworte, onFristAbgelaufen = ::stopSelf)
+                    Frage(kennung, onWahl = ::antworte, onFristAbgelaufen = { erledigt(kennung); stopSelf() })
                 }
             }
         }
@@ -262,11 +267,20 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
     private fun aufzaehlung(namen: List<String>) =
         if (namen.size <= 1) namen.joinToString() else namen.dropLast(1).joinToString(", ") + " und " + namen.last()
 
-    /** Steht für diese Kennung schon eine Antwort (Minuten) in der Datei? */
-    private fun beantwortet(k: String): Boolean = k.isNotEmpty() && runCatching {
+    /**
+     * Ist diese Frage schon erledigt (beantwortet oder abgelaufen)? Im Speicher, solange der Prozess lebt (das Skript löscht die
+     * Datei am Ende), sonst an einer Minuten-Antwort in der Datei.
+     */
+    private fun beantwortet(k: String): Boolean = k.isNotEmpty() && (k in ERLEDIGT || runCatching {
         val zeile = File(checkNotNull(getExternalFilesDir(null)), DATEI).takeIf { it.exists() }?.readText()?.trim().orEmpty()
         zeile.startsWith("$k ") && zeile.removePrefix("$k ").toIntOrNull() != null
-    }.getOrDefault(false)
+    }.getOrDefault(false))
+
+    private fun erledigt(k: String) {
+        if (k.isEmpty()) return
+        ERLEDIGT.add(k)
+        while (ERLEDIGT.size > 20) ERLEDIGT.remove(ERLEDIGT.first())
+    }
 
     private fun sollSprechen() = Meldungen.vorlesenAn(this, Meldungsarten.INSTALLFRAGE) && !GespraechsFokus.aufnahme && !GespraechsFokus.stilleHinweise
 
@@ -277,10 +291,13 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
      */
     private fun antworte(minuten: Int) {
         if (SystemClock.elapsedRealtime() >= fristEnde) {
+            erledigt(kennung)
             stopSelf()
             return
         }
-        if (schreibe("$minuten")) stopSelf()
+        // Vor dem Schreiben als erledigt merken: Ein doppelt zugestellter Start bis zum onDestroy schriebe sonst „offen“ über die Wahl.
+        erledigt(kennung)
+        if (schreibe("$minuten")) stopSelf() else ERLEDIGT.remove(kennung)
     }
 
     /** Erst vollständig schreiben, dann umbenennen: Das Skript fragt laufend ab und darf nie eine halbe Zeile lesen. */
@@ -312,6 +329,8 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
         const val BENACHRICHTIGUNG = 4310
         const val ANSAGE_NUMMER = 4492
         const val FRIST_S = 30
+        /** Zuletzt erledigte Kennungen (älteste zuerst); nur im Hauptthread benutzt. */
+        val ERLEDIGT = LinkedHashSet<String>()
     }
 
     @Composable
