@@ -478,7 +478,8 @@ class Relay:
             geraet.meldungen = [m for m in geraet.meldungen
                                 if not (m.get("art") == "sitzung" and (m.get("auftrag_id"), m.get("gespraech") or "") == schluessel)]
             daten = {**daten, "_groesse": len(json.dumps(daten, ensure_ascii=False))}
-        geraet.meldungen.append(daten)
+        # Nachgereicht statt live: Jarvis verbucht sie mit relay_ms und wertet sie nicht als Beweis, dass die Sitzung jetzt laeuft.
+        geraet.meldungen.append({**daten, "nachgereicht": True})
         _SCHLANGEN_GEAENDERT[0] = True
         gross = [m for m in geraet.meldungen if m.get("art") == "sitzung"]
         while gross and (len(gross) > 40 or sum(m.get("_groesse", 0) for m in gross) > 12_000_000):
@@ -1032,6 +1033,7 @@ class PcBruecke:
         self.nachtraege = {}  # AUFTRAG-ID -> [{"nachtrag_id", "text", "zeit"}], aelteste zuerst
         self.erledigt = {}    # nachtrag_id -> Zeit der Zustellung (Schutz gegen doppelte Zustellung)
         self.kontakt = {}     # AUFTRAG-ID -> monotonic der letzten Meldung der Sitzung (Schritt, Puls): Zeichen, dass sie arbeitet
+        self.kontakt_rechner = {}  # AUFTRAG-ID -> Rechner aus der letzten Hook-Meldung (Jarvis prueft damit, ob genau dieser erreichbar ist)
         self.warter = {}      # AUFTRAG-ID -> monotonic der letzten Nachtrags-Abfrage des Warters
         self.neu_da = {}      # AUFTRAG-ID -> asyncio.Event: ein Nachtrag kam dazu
         self.bruecke_anmeldung = {}  # Rechner -> {"stand": lokal|abgemeldet|unbekannt, "geprueft": Sekunden seit 1970 (0 = nie)}
@@ -1625,6 +1627,8 @@ class PcBruecke:
             # In Jarvis entfernt: nicht mehr ans Handy (sonst erschiene sie sofort wieder); der Hook schweigt danach.
             return web.json_response({"zugestellt": False, "entfernt": True})
         self.kontakt[auftrag_id] = time.monotonic()
+        if daten.get("rechner"):
+            self.kontakt_rechner[auftrag_id] = str(daten["rechner"])[:60]
         self._anmeldung_aus_meldung(auftrag_id, daten)
         if daten.get("stand") == "nachtrag" and isinstance(daten.get("nachtrag_ids"), list):
             self._quittiert(auftrag_id, daten["nachtrag_ids"])
@@ -1767,7 +1771,8 @@ class PcBruecke:
             kontakt, warter = self.kontakt.get(auftrag_id), self.warter.get(auftrag_id)
             if max(kontakt or 0, warter or 0) > jetzt - 86_400:
                 sitzungen[auftrag_id] = {"kontakt_vor_s": int(jetzt - kontakt) if kontakt else None,
-                                         "warter_vor_s": int(jetzt - warter) if warter else None, "lebt": self._wartet(auftrag_id)}
+                                         "warter_vor_s": int(jetzt - warter) if warter else None, "lebt": self._wartet(auftrag_id),
+                                         "rechner": self.kontakt_rechner.get(auftrag_id, "")}
         return web.json_response({"pc": self.da(), "server": self._rechner_da("server"), "naechster": naechster, "rechner": aktiv, "zuletzt_vor_s": vor,
                                   "rechner_alle": rechner, "sitzungen": sitzungen,
                                   # Seit wann der Relay laeuft: Lebenszeichen in „sitzungen“ kennt er erst seit diesem Start.

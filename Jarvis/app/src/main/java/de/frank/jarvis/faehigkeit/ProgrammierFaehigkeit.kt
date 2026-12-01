@@ -248,6 +248,15 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     /** Lebenszeichen der PC-Sitzungen je Auftrag vom Jarvis-Server (kontakt = letzte Arbeit, warter = Sitzung lebt), oder null. */
     private suspend fun sitzungsLage(): JSONObject? = pcLage()?.optJSONObject("sitzungen")
 
+    /**
+     * Eingang beim Relay, wenn die Meldung aus seiner Warteschlange nachgereicht wurde (Marke „nachgereicht“; ältere Warteschlangen
+     * ohne Marke: über zehn Minuten alt), sonst 0 = live.
+     */
+    private fun nachgereichtUm(daten: JSONObject): Long {
+        val zeit = daten.optLong("relay_ms")
+        return if (zeit > 0 && (daten.optBoolean("nachgereicht") || System.currentTimeMillis() - zeit > 10 * 60_000L)) zeit else 0L
+    }
+
     /** Die ganze Antwort von /geraet/pc (Rechner, Sitzungen, Laufzeit des Relays), oder null = Jarvis-Server nicht erreichbar. */
     private suspend fun pcLage(): JSONObject? = withContext(Dispatchers.IO) {
         if (e.serverToken.isBlank()) return@withContext null
@@ -1386,7 +1395,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             // „Anmeldung erforderlich“ wird still durch den neuen Stand ersetzt.
             // Ohne Sperre in Jarvis (deren Meldung kam nie an) gibt es nichts aufzuheben.
             if (Auftragsbuch.finde(app, auftragId)?.optString("stand") !in GESPERRT) return
-            Auftragsbuch.melde(app, auftragId, "laeuft", ProgrammierAbschluss.kuerzen(daten.optString("schritt"), ProgrammierAbschluss.MAX_MELDUNG), "")?.let { verteile(it, null); benachrichtige(it, vorlesen = it.optString("gespiegeltVon").isEmpty()) }
+            Auftragsbuch.melde(app, auftragId, "laeuft", ProgrammierAbschluss.kuerzen(daten.optString("schritt"), ProgrammierAbschluss.MAX_MELDUNG), "", relayZeit = nachgereichtUm(daten))?.let { verteile(it, null); benachrichtige(it, vorlesen = it.optString("gespiegeltVon").isEmpty()) }
             return
         }
         if (daten.optString("stand") == "nachtrag") {
@@ -1396,7 +1405,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             // Der Hook hat Nachträge in die Sitzung gegeben: zugestellt, die Sitzung arbeitet wieder. Eine Nachquittung für
             // schon Zugestelltes ändert nichts und erscheint nicht noch einmal im Gespräch.
             val ids = daten.optJSONArray("nachtrag_ids")?.let { l -> (0 until l.length()).map { l.optString(it) }.toSet() } ?: return
-            alsZugestellt(daten.optString("auftrag_id"), ids, daten.optString("schritt"))
+            alsZugestellt(daten.optString("auftrag_id"), ids, daten.optString("schritt"), nachgereichtUm(daten))
             return
         }
         if (daten.optString("stand") == "frage_status") {
@@ -1424,7 +1433,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val grenze = if (daten.optString("stand") == "info") ProgrammierAbschluss.MAX_BERICHT else ProgrammierAbschluss.MAX_MELDUNG
         val eintrag = Auftragsbuch.melde(app, auftragId, stand, ProgrammierAbschluss.kuerzen(daten.optString("schritt"), grenze), "", frage,
             sperrSeit = if (daten.optString("stand") in GESPERRT) daten.optLong("seit", System.currentTimeMillis() / 1000) else 0L,
-            leerlauf = daten.optBoolean("leerlauf"), hookBeginn = daten.optLong("hook_beginn"), relayZeit = daten.optLong("relay_ms"))
+            leerlauf = daten.optBoolean("leerlauf"), hookBeginn = daten.optLong("hook_beginn"), relayZeit = nachgereichtUm(daten), rechner = daten.optString("rechner"))
         if (eintrag == null) {
             // Unbekannter Auftrag: nie still verwerfen, sondern sichtbar im Logbuch (Grund für „Frage kam nicht an“). Kommt der Auftrag
             // gleich vom anderen Gerät (Spiegel „sitzung“ ist per HTTP oft langsamer als die Meldung), wird sie dann nachgereicht.
@@ -1560,7 +1569,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             knopfStarts.entries.removeIf { it.value.nummer.equals(auftragId, ignoreCase = true) }
             vorwahlRunden.values.filter { it.start?.nummer.equals(auftragId, ignoreCase = true) }.forEach { it.start = null }
         }
-        val eintrag = Auftragsbuch.melde(app, auftragId, stand, ProgrammierAbschluss.kuerzen(daten.optString("schritt"), ProgrammierAbschluss.MAX_MELDUNG), "") ?: return
+        val eintrag = Auftragsbuch.melde(app, auftragId, stand, ProgrammierAbschluss.kuerzen(daten.optString("schritt"), ProgrammierAbschluss.MAX_MELDUNG), "",
+            relayZeit = nachgereichtUm(daten)) ?: return
         verteile(eintrag, null, von = ProgrammierChat.VON_JARVIS)
     }
 
@@ -1705,7 +1715,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         statusZeile(e, "⚠️ $wort ${eigene.joinToString(", ") { it.optString("id") }} nicht zugestellt: $grund")
     }
 
-    private fun alsZugestellt(auftragId: String, ids: Set<String>, schritt: String) {
+    private fun alsZugestellt(auftragId: String, ids: Set<String>, schritt: String, relayZeit: Long = 0L) {
         val neu = Auftragsbuch.setzeNachtraege(app, auftragId, ids, setOf("angenommen", "fehler", "nicht_zustellbar"), "zugestellt")
         if (neu.isEmpty()) return
         val text = schritt.ifBlank {
@@ -1713,7 +1723,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             else "📨 Nachtrag${vonGeraet(neu)} in der Sitzung angekommen: " + neu.joinToString(" · ") { anzeige(it).replace('\n', ' ').take(300) }
         }
         // Den Satz des Hooks meldet der Programmierer; ohne ihn schreibt Jarvis selbst, dass der Nachtrag angekommen ist.
-        Auftragsbuch.melde(app, auftragId, "laeuft", ProgrammierAbschluss.kuerzen(text, ProgrammierAbschluss.MAX_MELDUNG), "")
+        Auftragsbuch.melde(app, auftragId, "laeuft", ProgrammierAbschluss.kuerzen(text, ProgrammierAbschluss.MAX_MELDUNG), "", relayZeit = relayZeit)
             ?.let { verteile(it, null, von = if (schritt.isBlank()) ProgrammierChat.VON_JARVIS else ProgrammierChat.VON_PROGRAMMIERER) }
     }
 
@@ -2121,15 +2131,19 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private fun lageAbgleichStarten() {
         if (!ABGLEICH_LAEUFT.compareAndSet(false, true)) return
         baubereich.launch {
+            var regulaer = false
             try {
                 while (true) {
-                    if (!Auftragsbuch.abgleichNoetig(app)) break
-                    Auftragsbuch.lageAbgleichen(app, pcLage()).forEach { aktivitaetMelden(it) }
+                    if (!Auftragsbuch.abgleichNoetig(app)) { regulaer = true; break }
+                    // Die Anzeige gilt je Gespräch: Ein älterer Auftrag darf die des jüngeren, laufenden nicht überschreiben.
+                    Auftragsbuch.lageAbgleichen(app, pcLage()).filter { Auftragsbuch.juengsterImGespraech(app, it) }.forEach { aktivitaetMelden(it) }
                     kotlinx.coroutines.delay(ABGLEICH_TAKT_MS)
                 }
             } finally {
                 ABGLEICH_LAEUFT.set(false)
             }
+            // Kam zwischen dem letzten Blick und dem Freigeben eine neue arbeitende Sitzung dazu, gleich weiter abgleichen.
+            if (regulaer && Auftragsbuch.abgleichNoetig(app)) lageAbgleichStarten()
         }
     }
 
@@ -2601,14 +2615,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
         @Synchronized
         fun melde(context: Context, id: String, stand: String, schritt: String, link: String, frage: JSONObject? = null, sperrSeit: Long = 0L,
-                  leerlauf: Boolean = false, hookBeginn: Long = 0L, relayZeit: Long = 0L): JSONObject? {
+                  leerlauf: Boolean = false, hookBeginn: Long = 0L, relayZeit: Long = 0L, rechner: String = ""): JSONObject? {
             val liste = lies(context)
             val eintrag = (0 until liste.length()).map { liste.getJSONObject(it) }.lastOrNull { it.optString("id").equals(id, ignoreCase = true) } ?: return null
             val empfangen = System.currentTimeMillis()
-            // Aus der Warteschlange des Relays nachgereicht (Gerät war offline): mit der Zeit des Eingangs beim Relay verbuchen, nicht
-            // als frisch. Sonst stand nach Tagen Funkstille jede alte Sitzung wieder als „arbeitet gerade“ da (Tablet, 01.12.2026).
-            val nachgereicht = relayZeit in 1 until empfangen - NACHGEREICHT_MS
-            val jetzt = if (nachgereicht) relayZeit else empfangen
+            // Aus der Warteschlange des Relays nachgereicht (Gerät war offline, [relayZeit] > 0 nur dann): mit der Zeit des Eingangs
+            // beim Relay verbuchen, nicht als frisch. Sonst stand nach Tagen Funkstille jede alte Sitzung wieder als „arbeitet gerade“ da
+            // (Tablet, 01.12.2026). Nie später als jetzt (Uhren von Server und Gerät weichen ab).
+            val nachgereicht = relayZeit > 0
+            val jetzt = if (nachgereicht) minOf(relayZeit, empfangen) else empfangen
+            if (rechner.isNotEmpty() && eintrag.optString("rechner").isEmpty()) eintrag.put("rechner", rechner)
             val gueltig = if (stand in listOf("laeuft", "frage", "fertig", "fehler", "info", STAND_ANMELDUNG, STAND_STOERUNG)) stand else "laeuft"
             // „info“ (Zwischenstand am Zugende) ändert den Stand nicht: Ein fertiger Auftrag bleibt fertig.
             if (gueltig != "info") eintrag.put("stand", gueltig)
@@ -2621,8 +2637,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 // Arbeitet die Sitzung? Nicht nach dem Zugende (info), am Ende, solange sie auf Frank wartet und nach einer
                 // Leerlauf-Meldung einer Sitzung vom PC (Anmeldung in Jarvis, wartet auf Eingabe, beendet).
                 .put("arbeitet", gueltig == "laeuft" && !leerlauf)
-            // Eine frische Meldung der Sitzung bestätigt sie selbst: Ein früherer Abgleich (beendet, nicht prüfbar) gilt nicht mehr.
-            if (!nachgereicht) eintrag.remove("lage")
+            // Eine frische Meldung der Sitzung bestätigt sie selbst, ein echter Stand (fertig, Rückfrage, Zugende …) ersetzt das Urteil
+            // des Abgleichs auch nachgereicht: Ein früheres „beendet“ oder „nicht prüfbar“ gilt dann nicht mehr.
+            if (!nachgereicht || gueltig != "laeuft") eintrag.remove("lage")
             // Seit wann ruht die Sitzung (Sekunden, Uhr des Hooks): Ein später eintreffender Puls, dessen Hook davor begann, weckt sie nicht.
             if (!eintrag.optBoolean("arbeitet")) eintrag.put("ruheSeit", maxOf(eintrag.optLong("ruheSeit"), if (hookBeginn > 0) hookBeginn else jetzt / 1000))
             if (frage != null) {
@@ -2779,10 +2796,18 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         }
 
         /** Wird eine PC-Sitzung als arbeitend oder „nicht überprüfbar“ geführt (dann muss der Abgleich laufen)? */
-        private fun abzugleichen(e: JSONObject) =
-            e.optString("ziel") == ZIEL_PC && e.optString("lage") != LAGE_BEENDET && (e.optBoolean("arbeitet") || e.optString("lage") == LAGE_UNKLAR)
+        private fun abzugleichen(e: JSONObject, jetzt: Long = System.currentTimeMillis()) = e.optString("ziel") == ZIEL_PC && when (e.optString("lage")) {
+            LAGE_UNKLAR -> true
+            // Noch 20 Minuten nachprüfen: Ein Irrtum (Rechner kurz weg, langer Werkzeugaufruf) hebt sich so von selbst wieder auf.
+            LAGE_BEENDET -> jetzt - e.optLong("lageSeit") < ProgrammierChat.STILL_MS
+            else -> e.optBoolean("arbeitet")
+        }
 
         fun abgleichNoetig(context: Context): Boolean = alle(context).any { abzugleichen(it) }
+
+        /** Ist [e] der jüngste Auftrag seines Gesprächs (nur der bestimmt dessen Laufanzeige)? */
+        fun juengsterImGespraech(context: Context, e: JSONObject): Boolean =
+            alleImGespraech(context, e.optString("gespraech")).lastOrNull()?.optString("id").equals(e.optString("id"), ignoreCase = true)
 
         /**
          * Gleicht die als arbeitend geführten PC-Sitzungen mit dem Jarvis-Server ab ([pc] = Antwort von /geraet/pc, null = nicht
@@ -2803,17 +2828,23 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             val geaendert = mutableListOf<JSONObject>()
             for (i in 0 until liste.length()) {
                 val e = liste.optJSONObject(i) ?: continue
-                if (!abzugleichen(e)) continue
+                if (!abzugleichen(e, jetzt)) continue
                 val s = sitzungen?.optJSONObject(e.optString("id").uppercase(Locale.ROOT))
                 fun sekunden(feld: String) = if (s == null || s.isNull(feld)) -1L else s.optLong(feld, -1L)
                 val kontakt = sekunden("kontakt_vor_s")
                 val warter = sekunden("warter_vor_s")
                 // Der Warter fragte nach der letzten Arbeit noch ab und schweigt jetzt: Die Sitzung ist weg.
                 val warterWeg = warter >= 0 && (kontakt < 0 || warter < kontakt)
-                val lebt = s != null && (s.optBoolean("lebt") || (kontakt in 0 until still && !warterWeg))
-                val name = e.optString("rechner")
-                val rechnerDa = (rechner.firstOrNull { name.isNotEmpty() && it.optString("rechner") == name }?.let { listOf(it) } ?: rechner).any { it.optBoolean("da") }
-                val verwaist = jetzt - maxOf(e.optLong("zeit"), e.optLong("aktiv")) >= VERWAIST_MS
+                // Eigenes frisches Lebenszeichen (Puls, Meldung über den Tunnel, eben gestartet): Der Server kennt eine neue Sitzung erst
+                // nach ihrem ersten Hook-Aufruf, und während der Abfrage Eingetroffenes darf das alte Bild nicht überschreiben.
+                val eigenes = jetzt - maxOf(e.optLong("aktiv"), e.optLong("start"))
+                val lebt = eigenes < EIGEN_FRISCH_MS || (s == null && eigenes < ProgrammierChat.STILL_MS) ||
+                    (s != null && (s.optBoolean("lebt") || (kontakt in 0 until still && !warterWeg)))
+                // Der Rechner der Sitzung (aus ihren Hook-Meldungen); unbekannt nur dann „erreichbar“, wenn jede Brücke abfragt.
+                val name = s?.optString("rechner").orEmpty().ifEmpty { e.optString("rechner") }
+                val eigener = rechner.firstOrNull { name.isNotEmpty() && it.optString("rechner") == name }
+                val rechnerDa = eigener?.optBoolean("da") ?: (rechner.isNotEmpty() && rechner.all { it.optBoolean("da") })
+                val verwaist = eigenes >= VERWAIST_MS && jetzt - e.optLong("zeit") >= VERWAIST_MS
                 val neu = when {
                     lebt -> ""
                     verwaist -> LAGE_BEENDET
@@ -2822,9 +2853,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     else -> LAGE_BEENDET
                 }
                 if (neu == e.optString("lage")) continue
+                // Ein Irrtum („beendet“) wird zurückgenommen: Die Sitzung arbeitet wieder, sofern sie nicht inzwischen anderes meldete.
+                if (neu.isEmpty() && e.optString("lage") == LAGE_BEENDET && e.optString("stand") == "laeuft") e.put("arbeitet", true)
                 if (neu.isEmpty()) e.remove("lage") else e.put("lage", neu).put("lageSeit", jetzt)
-                // Beendet: keine Laufanzeige mehr. Ein späterer Puls eines Hooks, der davor begann, weckt sie nicht; echte neue Arbeit schon.
-                if (neu == LAGE_BEENDET) e.put("arbeitet", false).put("ruheSeit", maxOf(e.optLong("ruheSeit"), jetzt / 1000))
+                // Beendet: keine Laufanzeige mehr. ruheSeit bleibt (Uhr des Hooks): Jeder neue Puls der Sitzung hebt das Urteil auf.
+                if (neu == LAGE_BEENDET) e.put("arbeitet", false)
                 geaendert += e
             }
             if (geaendert.isNotEmpty()) {
@@ -3733,8 +3766,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         /** Ergebnis des Sitzungsabgleichs mit dem Server (Feld „lage“, getrennt vom Stand): am Rechner beendet bzw. gerade nicht überprüfbar. */
         const val LAGE_BEENDET = "beendet"
         const val LAGE_UNKLAR = "unklar"
-        /** Älter beim Relay eingegangen: nachgereicht aus seiner Warteschlange, keine Bestätigung, dass die Sitzung jetzt läuft. */
-        const val NACHGEREICHT_MS = 60_000L
+        /** So frisch belegt das eigene Lebenszeichen (Puls, Meldung) die Sitzung, auch ohne Antwort oder gegen ein älteres Bild des Servers. */
+        const val EIGEN_FRISCH_MS = 2 * 60_000L
         /** So lange ohne jedes Lebenszeichen gilt eine nie beendete Sitzung als verwaist (der Server kennt sie dann auch nicht mehr). */
         const val VERWAIST_MS = 24 * 3_600_000L
         private const val ABGLEICH_TAKT_MS = 60_000L

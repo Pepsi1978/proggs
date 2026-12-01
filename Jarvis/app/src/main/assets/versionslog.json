@@ -990,6 +990,7 @@
     {"versionCode": 981, "versionName": "1.8.970", "stand": "01.12.2026, 11:27 Uhr", "notiz": "Das Aufräumen der Programmier-CLI in der Mac-Zentrale beendet jetzt auch ruhende Antigravity-Sitzungen und Claude-Sitzungen mit längst ausgelöstem Termin, und eine bloße Terminal-Berührung gilt nicht mehr als Aktivität."},
     {"versionCode": 982, "versionName": "1.8.971", "stand": "01.12.2026, 11:36 Uhr", "notiz": "Das Aufräumen der Programmier-CLI wertet bei Antigravity nur echte Fertig-Meldungen, lässt Sitzungen mit laufendem Werkzeug offen und begrenzt geplante Einmal-Termine sauber."},
     {"versionCode": 983, "versionName": "1.8.972", "stand": "01.12.2026, 12:09 Uhr", "notiz": "Unter Programmierung erscheinen nur noch Sitzungen als laufend, die am Rechner bestätigt laufen; beendete verlieren die Animation, nicht prüfbare zeigen einen Hinweis."},
-    {"versionCode": 984, "versionName": "1.8.973", "stand": "01.12.2026, 12:15 Uhr", "notiz": "Das Aufräumen der Programmier-CLI erkennt Fokuswechsel, Statuszeile und ausgefallene Termine richtig und beendet nur, was nachweislich ruht."}
+    {"versionCode": 984, "versionName": "1.8.973", "stand": "01.12.2026, 12:15 Uhr", "notiz": "Das Aufräumen der Programmier-CLI erkennt Fokuswechsel, Statuszeile und ausgefallene Termine richtig und beendet nur, was nachweislich ruht."},
+    {"versionCode": 985, "versionName": "1.8.974", "stand": "01.12.2026, 12:21 Uhr", "notiz": "Ein neu gestarteter Auftrag bleibt sofort als laufend sichtbar, ein schlafender Rechner gilt als nicht überprüfbar statt beendet, und ein Irrtum hebt sich beim nächsten Abgleich von selbst auf."}
 ]
 }
