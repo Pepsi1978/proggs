@@ -491,8 +491,8 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             if (snapshot.evaluation.third.ansicht == Sortieransicht.LOESLICHKEIT) {
                 sortiereNachLoeslichkeit(list, snapshot.settings.loeslichkeitFettZuerst)
             } else if (!snapshot.evaluation.third.manuelleReihenfolge) {
-                list.sortedBy { it.name.lowercase(Locale.GERMAN) }
-            } else list
+                list.sortedBy { it.name.lowercase(Locale.GERMAN) }.sortedBy { !it.active }
+            } else list.sortedBy { !it.active }
         }
         val usageByGoal = stackGoals.groupingBy { it.zielId }.eachCount()
         val goalUi = goals.map { goal ->

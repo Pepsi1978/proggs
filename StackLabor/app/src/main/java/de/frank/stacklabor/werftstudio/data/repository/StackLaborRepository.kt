@@ -33,6 +33,7 @@ import de.frank.stacklabor.werftstudio.domain.model.StackEintrag
 import de.frank.stacklabor.werftstudio.domain.model.StackInhalt
 import de.frank.stacklabor.werftstudio.domain.model.StackZiel
 import de.frank.stacklabor.werftstudio.domain.model.Ziel
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -305,8 +306,49 @@ class RoomStackLaborRepository(
         }
     }
 
-    override suspend fun setzeEintragAktiv(eintragId: String, aktiv: Boolean): Unit = stackDao.setzeAktiv(eintragId, aktiv)
-    override suspend fun schalteEintragAktivUm(eintragId: String): Unit = stackDao.schalteAktivUm(eintragId)
+    override suspend fun setzeEintragAktiv(eintragId: String, aktiv: Boolean) {
+        database.withTransaction {
+            val eintrag = stackDao.holeEintragEntity(eintragId) ?: return@withTransaction
+            if (eintrag.aktiv == aktiv) return@withTransaction
+            stackDao.setzeAktiv(eintragId, aktiv)
+            ordneNachAktivierung(eintrag.stackId, eintragId)
+        }
+    }
+
+    override suspend fun schalteEintragAktivUm(eintragId: String) {
+        // In einer Transaktion: zwei schnelle Taps heben sich weiterhin korrekt auf.
+        database.withTransaction {
+            val eintrag = stackDao.holeEintragEntity(eintragId) ?: return@withTransaction
+            stackDao.setzeAktiv(eintragId, !eintrag.aktiv)
+            ordneNachAktivierung(eintrag.stackId, eintragId)
+        }
+    }
+
+    /**
+     * Aktive Einträge stehen vor allen inaktiven, in der Reihenfolge, in der sie angehakt wurden:
+     * Ein neu aktivierter Eintrag rückt ans Ende der aktiven Gruppe, ein deaktivierter an den
+     * Anfang der inaktiven. Die übrigen Einträge behalten ihre relative Reihenfolge.
+     */
+    private suspend fun ordneNachAktivierung(stackId: String, eintragId: String) {
+        val bisher = stackDao.holeSortieransicht(stackId)
+        val eintraege = stackDao.holeEintraege(stackId).map { it.eintrag }
+        // Ohne manuelle Reihenfolge zeigt die Ansicht alphabetisch: davon ausgehen, damit nichts springt.
+        val alle = if (bisher?.manuelleReihenfolge == false) {
+            val namen = katalogDao.holeAlleEntities().associate { it.id to it.name.lowercase(Locale.GERMAN) }
+            eintraege.sortedWith(compareBy({ namen[it.mittelId].orEmpty() }, { it.id }))
+        } else eintraege.sortedWith(compareBy({ it.reihenfolge }, { it.id }))
+        val geaendert = alle.firstOrNull { it.id == eintragId } ?: return
+        val uebrige = alle.filter { it.id != eintragId }
+        // Neu aktiviert: ans Ende der aktiven Gruppe. Deaktiviert: an den Anfang der inaktiven.
+        val neu = uebrige.filter { it.aktiv } + geaendert + uebrige.filterNot { it.aktiv }
+        neu.forEachIndexed { index, e -> if (e.reihenfolge != index + 1) stackDao.setzeEintragPosition(e.id, index + 1) }
+        if (bisher?.manuelleReihenfolge != true) {
+            stackDao.speichereSortieransicht(
+                bisher?.copy(manuelleReihenfolge = true)
+                    ?: StackSortieransichtEntity(stackId, Sortieransicht.EINNAHME, manuelleReihenfolge = true),
+            )
+        }
+    }
     override suspend fun setzeOffenenHinweis(eintragId: String, hinweis: String?): Unit = stackDao.setzeOffenenHinweis(eintragId, hinweis)
 
     override suspend fun speichereZiel(ziel: Ziel) {
