@@ -2840,10 +2840,13 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 val eigenes = jetzt - maxOf(e.optLong("aktiv"), e.optLong("start"))
                 val lebt = eigenes < EIGEN_FRISCH_MS || (s == null && eigenes < ProgrammierChat.STILL_MS) ||
                     (s != null && (s.optBoolean("lebt") || (kontakt in 0 until still && !warterWeg)))
-                // Der Rechner der Sitzung (aus ihren Hook-Meldungen); unbekannt nur dann „erreichbar“, wenn jede Brücke abfragt.
+                // Der Rechner der Sitzung (aus ihren Hook-Meldungen). Unbekannt: Kennt der Server sie gar nicht (seit über 20 Minuten Laufzeit),
+                // genügt eine erreichbare Brücke; kennt er sie, muss jede abfragen (sonst schläft vielleicht genau ihr Rechner). Ein Irrtum
+                // hebt sich mit ihrem nächsten Puls auf.
                 val name = s?.optString("rechner").orEmpty().ifEmpty { e.optString("rechner") }
                 val eigener = rechner.firstOrNull { name.isNotEmpty() && it.optString("rechner") == name }
-                val rechnerDa = eigener?.optBoolean("da") ?: (rechner.isNotEmpty() && rechner.all { it.optBoolean("da") })
+                val rechnerDa = eigener?.optBoolean("da")
+                    ?: if (s == null) rechner.any { it.optBoolean("da") } else rechner.isNotEmpty() && rechner.all { it.optBoolean("da") }
                 val verwaist = eigenes >= VERWAIST_MS && jetzt - e.optLong("zeit") >= VERWAIST_MS
                 val neu = when {
                     lebt -> ""
