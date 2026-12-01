@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Eigene Vorleselautstärke der Android-Mentalität (Regler, Hörprobe, Einstellung); JarvisMac hat keine Mentalität-Funktion",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-01T20:36:59+01:00",
- "versuch": 1
+ "zeit": "2026-12-01T20:37:33+01:00"
 }
