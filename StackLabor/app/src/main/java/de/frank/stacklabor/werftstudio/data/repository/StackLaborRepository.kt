@@ -328,15 +328,19 @@ class RoomStackLaborRepository(
      * Aktive Einträge stehen vor allen inaktiven, in der Reihenfolge, in der sie angehakt wurden:
      * Ein neu aktivierter Eintrag rückt ans Ende der aktiven Gruppe, ein deaktivierter an den
      * Anfang der inaktiven. Die übrigen Einträge behalten ihre relative Reihenfolge.
+     * Danach gilt die Reihenfolge des Stacks bewusst als manuell (Franks Wunsch vom 01.12.2026):
+     * Die Anhak-Reihenfolge soll gespeichert bleiben statt alphabetisch neu sortiert zu werden.
      */
     private suspend fun ordneNachAktivierung(stackId: String, eintragId: String) {
         val bisher = stackDao.holeSortieransicht(stackId)
         val eintraege = stackDao.holeEintraege(stackId).map { it.eintrag }
         // Ohne manuelle Reihenfolge zeigt die Ansicht alphabetisch: davon ausgehen, damit nichts springt.
-        val alle = if (bisher?.manuelleReihenfolge == false) {
+        // Fehlt der Sortierstatus, zeigt die Ansicht ebenfalls alphabetisch (siehe beobachteSortieransicht).
+        val gespeichert = eintraege.sortedWith(compareBy({ it.reihenfolge }, { it.id }))
+        val alle = if (bisher?.manuelleReihenfolge != true) {
             val namen = katalogDao.holeAlleEntities().associate { it.id to it.name.lowercase(Locale.GERMAN) }
-            eintraege.sortedWith(compareBy({ namen[it.mittelId].orEmpty() }, { it.id }))
-        } else eintraege.sortedWith(compareBy({ it.reihenfolge }, { it.id }))
+            gespeichert.sortedBy { namen[it.mittelId].orEmpty() }
+        } else gespeichert
         val geaendert = alle.firstOrNull { it.id == eintragId } ?: return
         val uebrige = alle.filter { it.id != eintragId }
         // Neu aktiviert: ans Ende der aktiven Gruppe. Deaktiviert: an den Anfang der inaktiven.
@@ -414,9 +418,11 @@ class RoomStackLaborRepository(
 
     override suspend fun sortiereEintraege(stackId: String, eintragIds: List<String>) {
         database.withTransaction {
-            val vorhanden = stackDao.holeEintraege(stackId).map { it.eintrag.id }
-            requirePermutation(vorhanden, eintragIds, "Stack-Einträge")
-            eintragIds.forEachIndexed { index, id -> stackDao.setzeEintragPosition(id, index + 1) }
+            val eintraege = stackDao.holeEintraege(stackId).map { it.eintrag }
+            requirePermutation(eintraege.map { it.id }, eintragIds, "Stack-Einträge")
+            // Aktive Einträge bleiben immer vor den inaktiven, wie in der Anzeige.
+            val aktiv = eintraege.associate { it.id to it.aktiv }
+            eintragIds.sortedBy { aktiv[it] != true }.forEachIndexed { index, id -> stackDao.setzeEintragPosition(id, index + 1) }
             val bisher = stackDao.holeSortieransicht(stackId)
             stackDao.speichereSortieransicht(
                 bisher?.copy(manuelleReihenfolge = true)

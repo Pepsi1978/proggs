@@ -198,8 +198,8 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             }
             is StackLaborEvent.ChangeSearch -> mutableState.update { it.copy(searchQuery = event.query) }
             is StackLaborEvent.ToggleMedicine -> if (!gesperrtGemeldet(event.stackId)) launchAction {
-                // Atomar in der Datenbank umschalten statt gelesen-negiert zu schreiben:
-                // zwei schnelle Taps heben sich sonst nicht auf (beide lesen denselben Stand).
+                // Das Repository liest und schreibt in einer Transaktion: zwei schnelle Taps heben
+                // sich auf, und der Eintrag wird nach der Anhak-Reihenfolge einsortiert.
                 currentEntries.firstOrNull { it.stackId == event.stackId && it.mittelId == event.medicineId }?.let {
                     repository.schalteEintragAktivUm(it.id)
                 }
@@ -1968,7 +1968,7 @@ private fun stackEvaluationGroups(
             goals = stackGoals.filter { it.stackId == stack.id }.sortedBy { it.rang }.mapNotNull { assignment ->
                 goalById[assignment.zielId]?.let { StackEvaluationGoalUi(assignment.rang, it.text) }
             },
-            entries = entries.filter { it.stackId == stack.id }.sortedBy { it.reihenfolge }.mapNotNull { entry ->
+            entries = entries.filter { it.stackId == stack.id }.sortedWith(compareBy({ !it.aktiv }, { it.reihenfolge })).mapNotNull { entry ->
                 val medicine = medicineById[entry.mittelId] ?: return@mapNotNull null
                 val medicineUi = medicine.toUi(entry, Ampel.GRAU, variant)
                 StackEvaluationEntryUi(

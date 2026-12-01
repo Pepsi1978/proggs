@@ -74,7 +74,7 @@ class JarvisStackDienst(
         val ziele: Map<String, Ziel>,
         val stackZiele: List<StackZiel>,
     ) {
-        fun eintraegeVon(stackId: String) = eintraege.filter { it.stackId == stackId }.sortedWith(compareBy({ it.reihenfolge }, { it.id }))
+        fun eintraegeVon(stackId: String) = eintraege.filter { it.stackId == stackId }.sortedWith(compareBy({ !it.aktiv }, { it.reihenfolge }, { it.id }))
         fun zieleVon(stackId: String) = stackZiele.filter { it.stackId == stackId }.sortedBy { it.rang }
         fun position(stack: Stack) = stacks.indexOfFirst { it.id == stack.id } + 1
     }
@@ -364,7 +364,7 @@ class JarvisStackDienst(
     }
 
     private suspend fun verschiebe(stackId: String, eintragId: String, position: Int) {
-        val liste = repository.beobachteAlleEintraege().first().filter { it.stackId == stackId }.sortedWith(compareBy({ it.reihenfolge }, { it.id })).toMutableList()
+        val liste = repository.beobachteAlleEintraege().first().filter { it.stackId == stackId }.sortedWith(compareBy({ !it.aktiv }, { it.reihenfolge }, { it.id })).toMutableList()
         val e = liste.firstOrNull { it.id == eintragId } ?: return
         liste.remove(e)
         liste.add((position - 1).coerceIn(0, liste.size), e)
