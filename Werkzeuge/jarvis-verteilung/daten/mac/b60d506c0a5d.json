@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Nachbesserung am Sitzungsabgleich des Handy-Auftragsbuchs; Grundfunktion fehlt in JarvisMac",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-01T12:36:13+01:00",
- "versuch": 1
+ "zeit": "2026-12-01T12:37:03+01:00"
 }
