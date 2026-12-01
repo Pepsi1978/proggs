@@ -1,0 +1,13 @@
+{
+ "quelle": "0a78b5255f94509a69f5b59c75d9d52efea97432",
+ "plattform": "mac",
+ "titel": "Jarvis: sehr gründliches review prüft die commit-liste des auftrags statt eines bereichs mit fremden commits (1.8.984)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-01T14:06:39+01:00"
+}
