@@ -121,6 +121,14 @@ def _sekunden(text: str) -> float:
     return tage * 86400 + s
 
 
+def agy_helfer(befehl: str) -> bool:
+    """Hilfsprozesse einer agy-Sitzung, die kein Werkzeug sind: die Statuszeile und ihr Abruf „agy -p /usage“."""
+    teile = befehl.split()
+    if "statusline" in befehl:
+        return True
+    return bool(teile) and cli_name(befehl) == "antigravity" and any(x in ("-p", "--print") for x in teile[1:])
+
+
 def cli_name(befehl: str) -> str | None:
     teile = befehl.split()
     if not teile:
@@ -277,32 +285,44 @@ def merkmale(pfad: Path) -> dict:
     try:
         with open(pfad, "rb") as f:
             for zeile in f:
-                if b'"tool_use"' not in zeile or not any(w in zeile for w in (b"programmier_fortschritt", b"CronCreate", b"CronDelete", b"ScheduleWakeup")):
+                ergebnis_zeile = b"nextFireAt" in zeile
+                if not ergebnis_zeile and (b'"tool_use"' not in zeile or not any(
+                        w in zeile for w in (b"programmier_fortschritt", b"CronCreate", b"CronDelete", b"ScheduleWakeup"))):
                     continue
                 try:
                     eintrag = json.loads(zeile)
                     inhalt = (eintrag.get("message") or {}).get("content") or []
                 except Exception:
                     continue
+                if not isinstance(eintrag, dict) or not isinstance(inhalt, list):
+                    continue
                 for blk in inhalt:
+                    # Ergebnis von CronCreate: Kennung und echter Auslösezeitpunkt (toolUseResult id, nextFireAt in ms).
+                    if isinstance(blk, dict) and blk.get("type") == "tool_result" and isinstance(eintrag.get("toolUseResult"), dict):
+                        erg = eintrag["toolUseResult"]
+                        for c in crons:
+                            if c["use"] == blk.get("tool_use_id"):
+                                c["id"] = str(erg.get("id") or "") or None
+                                if c["einmal"] and isinstance(erg.get("nextFireAt"), (int, float)) and erg["nextFireAt"] > 0:
+                                    c["ausloesung"] = erg["nextFireAt"] / 1000
+                        continue
                     if not isinstance(blk, dict) or blk.get("type") != "tool_use":
                         continue
                     name, eingabe = str(blk.get("name") or ""), blk.get("input") or {}
+                    if not isinstance(eingabe, dict):
+                        eingabe = {}
                     if "programmier_fortschritt" in name:
                         stand = eingabe.get("stand", stand)
                     elif name == "CronCreate":
-                        # Einmal-Crons (recurring: false) löschen sich nach dem Auslösen selbst: bis zum Auslösen plus Spielraum,
-                        # ohne bestimmbaren Zeitpunkt höchstens einen Tag (Vorfall WUG8D: ausgelöster Cron hielt die Sitzung 24 h).
-                        erstellt = _zeit(eintrag)
-                        if eingabe.get("recurring") is not False:
-                            crons.append(erstellt + CRON_HOECHSTENS_S)
-                        else:
-                            ausloesung = einmal_ausloesung(str(eingabe.get("cron") or ""), erstellt)
-                            crons.append(min(ausloesung + WECKRUF_SPIEL_S, erstellt + CRON_HOECHSTENS_S) if ausloesung
-                                         else erstellt + CRON_EINMAL_S)
+                        erstellt, einmal = _zeit(eintrag), eingabe.get("recurring") is False
+                        crons.append({"use": blk.get("id"), "id": None, "erstellt": erstellt, "einmal": einmal,
+                                      "ausloesung": einmal_ausloesung(str(eingabe.get("cron") or ""), erstellt) if einmal else None})
                     elif name == "CronDelete":
-                        if crons:
-                            crons.pop(0)
+                        # Genau den gelöschten Cron entfernen; ist seine Kennung unbekannt, den ältesten ohne bekannte Kennung.
+                        ziel = str(eingabe.get("id") or "")
+                        treffer = [c for c in crons if ziel and c["id"] == ziel] or [c for c in crons if c["id"] is None][:1]
+                        if treffer:
+                            crons.remove(treffer[0])
                     elif name == "ScheduleWakeup":
                         if eingabe.get("stop") is True:
                             weckruf_bis = 0.0
@@ -332,7 +352,7 @@ def einmal_ausloesung(ausdruck: str, erstellt: float) -> float | None:
         try:
             zeit = datetime(jahr, monat, tag, stunde, minute).timestamp()
         except ValueError:
-            return None
+            continue
         if zeit >= erstellt - 60:
             return zeit if zeit <= erstellt + CRON_HOECHSTENS_S or jahr == ab.year else None
     return None
@@ -343,10 +363,26 @@ def jarvis_abgeschlossen(pfad: Path) -> bool:
     return merkmale(pfad)["stand"] in ("fertig", "fehler")
 
 
+def cron_bis(c: dict, letzter_eintrag: float) -> float:
+    """Bis wann ein Sitzungs-Cron die Sitzung offen hält. Wiederkehrend: sieben Tage (so lange hält Claude Code ihn). Einmal-Cron
+    (löscht sich nach dem Auslösen selbst): mit bekanntem Zeitpunkt erledigt, sobald danach etwas im Transkript steht (er hat
+    ausgelöst, Vorfall WUG8D); sonst bis einen Tag nach dem Zeitpunkt (Mac schlief, er holt ihn nach dem Aufwachen nach).
+    Ohne bestimmbaren Zeitpunkt einen Tag ab dem Anlegen."""
+    if not c["einmal"]:
+        return c["erstellt"] + CRON_HOECHSTENS_S
+    ausloesung = c.get("ausloesung")
+    if not ausloesung:
+        return c["erstellt"] + CRON_EINMAL_S
+    return ausloesung if letzter_eintrag >= ausloesung - 60 else ausloesung + CRON_EINMAL_S
+
+
 def plant_weiter(pfad: Path) -> bool:
     """Bestehen Sitzungs-Crons oder ein geplanter Weckruf? Dann ruht die Sitzung absichtlich: nicht eindeutig inaktiv."""
     m, jetzt = merkmale(pfad), time.time()
-    return m["weckruf_bis"] > jetzt or any(bis > jetzt for bis in m["crons"])
+    if m["weckruf_bis"] > jetzt:
+        return True
+    letzter = letzter_zug(pfad)[1] if m["crons"] else 0.0
+    return any(cron_bis(c, letzter) > jetzt for c in m["crons"])
 
 
 def hook_zustand(nummer: str) -> dict:
@@ -402,7 +438,7 @@ def _ruhezeit(s: dict, jetzt: float) -> tuple[str, str]:
     if jetzt - letzte <= INAKTIV_S:
         return "kuerzlich", "in der letzten Stunde genutzt"
     terminal = s.get("terminal")
-    if not isinstance(terminal, (int, float)):
+    if not isinstance(terminal, (int, float)) or terminal < 0:
         return "unklar", "Terminal nicht lesbar"
     if jetzt - terminal <= INAKTIV_S:
         return "kuerzlich", "Terminal in der letzten Stunde berührt"
@@ -424,7 +460,9 @@ def _bewerte_agy(s: dict, jetzt: float) -> tuple[str, str]:
     if s.get("frage_offen"):
         return "wartet", "Rückfrage oder Nachtrag offen"
     if not s.get("ruht"):
-        return "aktiv", "Zug nicht abgeschlossen"
+        return "unklar", "Zugende nicht belegt"
+    if s.get("verlauf_fehlt"):
+        return "unklar", "Verlauf nicht lesbar"
     if not s.get("auftrag_fertig"):
         return "aktiv", "Jarvis-Auftrag läuft noch"
     return _ruhezeit(s, jetzt)
@@ -435,6 +473,12 @@ def sammle(pid: int, liste: dict[int, dict], vorher: dict[int, float] | None, na
     d = liste[pid]
     s: dict = {"pid": pid, "cli": cli_name(d["befehl"]), "start": startzeit(pid), "name": cli_name(d["befehl"]) or "CLI"}
     baum = [pid] + nachfahren(pid, liste)
+    if s["cli"] == "antigravity":
+        # Statuszeile (statusline.sh, jq) und ihr „agy -p /usage“ laufen auch im Ruhezustand kurz: weder Werkzeug noch Arbeit.
+        helfer = {k for k in baum[1:] if k in liste and agy_helfer(liste[k]["befehl"])}
+        for k in list(helfer):
+            helfer.update(nachfahren(k, liste))
+        baum = [k for k in baum if k not in helfer]
     s["werkzeug_laeuft"] = any("shell-snapshots/snapshot-" in liste[k]["befehl"] for k in baum[1:] if k in liste)
     if vorher is not None:
         s["cpu_delta"] = sum(nachher.get(k, {}).get("cpu", 0.0) for k in baum) - sum(vorher.get(k, 0.0) for k in baum)
@@ -474,14 +518,31 @@ def sammle(pid: int, liste: dict[int, dict], vorher: dict[int, float] | None, na
     return s
 
 
+GLEICHZEITIG_S = 3.0
+
+
 def terminal_zeit(tty: str) -> float | None:
+    """Lesezeit des Terminals als Schutz für Tippen ohne Enter. Wurden mehrere Terminals im selben Augenblick gelesen
+    (Fokuswechsel zwischen Fenstern, neue Sitzung, Aufwachen: Vorfall WUG8D), war das nicht Frank in dieser Sitzung:
+    dann zählt die Berührung nicht (0). None = nicht lesbar."""
     try:
-        return os.stat("/dev/" + tty).st_atime
+        eigen = os.stat("/dev/" + tty).st_atime
     except OSError:
         return None
+    for andere in Path("/dev").glob("ttys[0-9]*"):
+        if andere.name == tty:
+            continue
+        try:
+            if abs(andere.stat().st_atime - eigen) <= GLEICHZEITIG_S:
+                return 0.0
+        except OSError:
+            continue
+    return eigen
 
 
-AGY_MELDUNG = re.compile(r"jarvis_hook\.py\W*\s+melde\s+(laeuft|fertig|fehler)\b")
+# Nur ein Aufruf, der selbst mit python3 …/jarvis_hook.py melde beginnt (nicht „build && melde“, nicht echo '… melde fertig').
+AGY_MELDUNG = re.compile(r'^\s*"?\s*python3?\s+\\?"?[^\s"\\;&|]*jarvis_hook\.py\\?"?\s+melde\s+(laeuft|fertig|fehler)\b')
+VERLAUF_FEHLT = "fehlt"
 _AGY_STAND: dict[str, tuple[float, int, str | None]] = {}
 
 
@@ -491,7 +552,7 @@ def agy_meldung(verlauf: Path) -> str | None:
     try:
         st = verlauf.stat()
     except OSError:
-        return None
+        return VERLAUF_FEHLT
     alt = _AGY_STAND.get(str(verlauf))
     if alt and alt[0] == st.st_mtime and alt[1] == st.st_size:
         return alt[2]
@@ -505,16 +566,22 @@ def agy_meldung(verlauf: Path) -> str | None:
                     e = json.loads(zeile)
                 except Exception:
                     continue
-                if e.get("source") != "MODEL":
+                if not isinstance(e, dict) or e.get("source") != "MODEL" or not isinstance(e.get("tool_calls"), list):
                     continue
-                for aufruf in e.get("tool_calls") or []:
+                for aufruf in e["tool_calls"]:
                     if not isinstance(aufruf, dict) or aufruf.get("name") != "run_command":
                         continue
-                    treffer = AGY_MELDUNG.search(str((aufruf.get("args") or {}).get("CommandLine") or ""))
+                    args = aufruf.get("args")
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except Exception:
+                            args = {}
+                    treffer = AGY_MELDUNG.match(str(args.get("CommandLine") or "") if isinstance(args, dict) else "")
                     if treffer:
                         stand = treffer.group(1)
     except OSError:
-        return None
+        return VERLAUF_FEHLT
     _AGY_STAND[str(verlauf)] = (st.st_mtime, st.st_size, stand)
     return stand
 
@@ -562,6 +629,7 @@ def _sammle_agy(s: dict, pid: int, d: dict) -> dict:
         isinstance(v, dict) and v.get("status") in WARTENDE_FRAGEN for v in (hz.get("fragen") or {}).values())
     ordner = Path.home() / ".gemini" / "antigravity-cli" / "brain" / gespraech
     stand, zeit = agy_stand(ordner)
+    s["verlauf_fehlt"] = stand == VERLAUF_FEHLT
     s["auftrag_fertig"] = stand in ("fertig", "fehler")
     s["letzte"] = max(zeiten + [zeit])
     return s
@@ -580,9 +648,11 @@ def unter_cli(pid: int, liste: dict[int, dict]) -> bool:
 
 
 def kandidaten(liste: dict[int, dict]) -> list[int]:
-    """CLI-Prozesse mit Terminal, deren direkter Elternprozess keine CLI ist (Hilfsprozesse einer CLI fallen weg)."""
+    """CLI-Prozesse mit Terminal, deren direkter Elternprozess keine CLI ist (Hilfsprozesse einer CLI fallen weg, auch der
+    abgekoppelte Statuszeilen-Abruf „agy -p /usage“, der sonst minutenweise als eigene Sitzung erschien)."""
     return [p for p, d in liste.items()
-            if cli_name(d["befehl"]) and d["tty"] not in ("??", "") and not cli_name(liste.get(d["ppid"], {}).get("befehl", ""))]
+            if cli_name(d["befehl"]) and d["tty"] not in ("??", "") and not agy_helfer(d["befehl"])
+            and not cli_name(liste.get(d["ppid"], {}).get("befehl", ""))]
 
 
 def zaehlbar(liste: dict[int, dict]) -> frozenset[int]:

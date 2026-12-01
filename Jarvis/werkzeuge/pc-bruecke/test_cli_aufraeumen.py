@@ -78,6 +78,24 @@ class Antigravity(unittest.TestCase):
         with open(p, "a") as f:
             f.write(json.dumps({"source": "MODEL", "tool_calls": [{"name": "run_command", "args": {"CommandLine": 'python3 "/x/jarvis_hook.py" melde fertig "b"'}}]}) + "\n")
         self.assertEqual(a.agy_meldung(p), "fertig")
+        # Nur als eigener Aufruf: nicht hinter einem Bau, nicht als echo; ungewohnte Zeilen stören nicht; fehlender Verlauf.
+        with open(p, "a") as f:
+            for cl in ('./gradlew build && python3 "/x/jarvis_hook.py" melde laeuft "c"', "echo 'python3 /x/jarvis_hook.py melde laeuft'"):
+                f.write(json.dumps({"source": "MODEL", "tool_calls": [{"name": "run_command", "args": {"CommandLine": cl}}]}) + "\n")
+            f.write(json.dumps(["melde", "run_command"]) + "\n")
+            f.write(json.dumps({"source": "MODEL", "tool_calls": [{"name": "run_command", "args": "kein json melde"}]}) + "\n")
+        self.assertEqual(a.agy_meldung(p), "fertig")
+        self.assertEqual(a.agy_meldung(p.parent / "fehlt.jsonl"), a.VERLAUF_FEHLT)
+        self.assertNotEqual(a.bewerte(self.agy(verlauf_fehlt=True), JETZT)[0], "inaktiv")
+
+    def test_helfer_sind_kein_werkzeug(self):
+        self.assertTrue(a.agy_helfer("bash /Users/frank/proggs/claude-code-setup/hooks/statusline.sh"))
+        self.assertTrue(a.agy_helfer("/Users/frank/.local/bin/agy -p /usage"))
+        self.assertFalse(a.agy_helfer("/Users/frank/.local/bin/agy --model x -i Auftrag"))
+        self.assertFalse(a.agy_helfer("/bin/zsh -c ./gradlew build"))
+        liste = {1: {"ppid": 0, "tty": "ttys003", "befehl": "/Users/frank/.local/bin/agy -i x"},
+                 2: {"ppid": 1, "tty": "ttys003", "befehl": "/Users/frank/.local/bin/agy -p /usage"}}
+        self.assertEqual(a.kandidaten(liste), [1])
 
 
 class Terminal(unittest.TestCase):
@@ -114,13 +132,36 @@ class Transkript(unittest.TestCase):
         vor_einem_tag = datetime.datetime.now() - datetime.timedelta(hours=21)
         frueh = vor_einem_tag + datetime.timedelta(hours=2)
         ausdruck = f"{frueh.minute} {frueh.hour} {frueh.day} {frueh.month} *"
-        self.assertFalse(a.plant_weiter(self.schreib([("CronCreate", {"cron": ausdruck, "recurring": False})],
-                                                     zeit=vor_einem_tag.astimezone(datetime.timezone.utc).isoformat())))
+        pfad = self.schreib([("CronCreate", {"cron": ausdruck, "recurring": False})],
+                            zeit=vor_einem_tag.astimezone(datetime.timezone.utc).isoformat())
+        # Ohne Spur des Auslösens (Mac schlief): noch einen Tag offen lassen.
+        self.assertTrue(a.plant_weiter(pfad))
+        import json
+        ausgeloest = (frueh + datetime.timedelta(seconds=5)).astimezone(datetime.timezone.utc).isoformat()
+        with open(pfad, "a") as f:
+            f.write(json.dumps({"type": "user", "timestamp": ausgeloest, "message": {"content": "Prüfung 14 Uhr"}}, separators=(",", ":")) + "\n")
+            f.write(json.dumps({"type": "assistant", "timestamp": ausgeloest, "message": {"content": [{"type": "text", "text": "ok"}]}}, separators=(",", ":")) + "\n")
+        self.assertFalse(a.plant_weiter(pfad))
         spaeter = datetime.datetime.now() + datetime.timedelta(hours=3)
         jetzt_utc = datetime.datetime.now(datetime.timezone.utc).isoformat()
         self.assertTrue(a.plant_weiter(self.schreib([("CronCreate", {"cron": f"{spaeter.minute} {spaeter.hour} {spaeter.day} {spaeter.month} *",
                                                                      "recurring": False})], zeit=jetzt_utc)))
         self.assertTrue(a.plant_weiter(self.schreib([("CronCreate", {"cron": "*/5 * * * *"})], zeit=jetzt_utc)))
+        # CronDelete entfernt genau den Cron mit dieser Kennung (Kennung aus toolUseResult), nicht den ältesten.
+        import json, tempfile, pathlib
+        d = pathlib.Path(tempfile.mkdtemp()) / "c.jsonl"
+        def nutz(i, name, eingabe):
+            return {"type": "assistant", "timestamp": jetzt_utc, "message": {"content": [{"type": "tool_use", "id": i, "name": name, "input": eingabe}]}}
+        def erg(i, kennung):
+            return {"type": "user", "timestamp": jetzt_utc, "toolUseResult": {"id": kennung, "nextFireAt": 0},
+                    "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": "ok"}]}}
+        bald = datetime.datetime.now() + datetime.timedelta(minutes=1)
+        zeilen = [nutz("u1", "CronCreate", {"cron": "*/30 * * * *"}), erg("u1", "aaa"),
+                  nutz("u2", "CronCreate", {"cron": f"{bald.minute} {bald.hour} {bald.day} {bald.month} *", "recurring": False}), erg("u2", "bbb"),
+                  nutz("u3", "CronDelete", {"id": "bbb"})]
+        d.write_text("\n".join(json.dumps(z) for z in zeilen) + "\n")
+        self.assertEqual([c["id"] for c in a.merkmale(d)["crons"]], ["aaa"])
+        self.assertTrue(a.plant_weiter(d))
         # Schon vergangener Zeitpunkt (sonst nächstes Jahr) und Wochentag: nur die Tagesgrenze, nie ein Jahr lang.
         erstellt = datetime.datetime(2026, 12, 1, 10, 5).timestamp()
         self.assertIsNone(a.einmal_ausloesung("0 10 1 12 *", erstellt))
