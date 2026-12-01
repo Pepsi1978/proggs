@@ -702,7 +702,7 @@ class JarvisStackDienst(
         if (m.loeslichkeitKiErmittelt) append(" (von der KI bestimmt)")
         append('\n')
         if (m.hersteller.isNotBlank()) append("Hersteller: ").append(m.hersteller).append('\n')
-        if (m.beistoffe.isNotBlank()) append("Beistoffe: ").append(m.beistoffe).append('\n')
+        if (m.beistoffe.isNotBlank()) append("Beistoffe: ").append(de.frank.stacklabor.werftstudio.domain.model.beistoffListe(m.beistoffe).joinToString(", ")).append('\n')
         if (m.durchfallrisiko) append("Durchfallrisiko: ja\n")
         if (m.wirkstoffkomponenten.isNotEmpty()) append("Wirkstoffe: ").append(m.wirkstoffkomponenten.joinToString(", ") { k ->
             listOfNotNull(k.name, k.menge?.let { "${DosisEingabe.schoen(it)} ${DosisEingabe.anzeige(k.einheit)}".trim() }).joinToString(" ")

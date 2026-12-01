@@ -765,7 +765,7 @@ class RoomStackLaborRepository(
     private fun validiereMittel(mittel: Mittel) {
         require(mittel.id.isNotBlank()) { "Mittel-ID fehlt." }
         require(mittel.name.isNotBlank() && mittel.name.length <= 80) { "Der Mittelname muss 1 bis 80 Zeichen haben." }
-        require(mittel.hersteller.length <= 80 && mittel.beistoffe.length <= 200) { "Mittel-Stammdaten sind zu lang." }
+        require(mittel.hersteller.length <= 80 && mittel.beistoffe.length <= 2000) { "Mittel-Stammdaten sind zu lang." }
         require(mittel.darreichungsformText == null || mittel.darreichungsformText.isNotBlank() && mittel.darreichungsformText.length <= 60) { "Die Darreichungsform ist ungültig." }
         require(mittel.wirkstoffkomponenten.all { it.mittelId == mittel.id && it.name.isNotBlank() }) { "Ungültige Wirkstoffkomponente." }
         require(mittel.wirkstoffkomponenten.all { it.menge == null || it.menge.signum() > 0 }) { "Wirkstoffmengen müssen positiv sein." }

@@ -139,7 +139,7 @@ object StackTextExport {
             zeile("Darreichung", mittel?.darreichungsformText?.trim().orEmpty().ifBlank { mittel?.darreichungsform?.anzeige().orEmpty() })
             zeile("Hersteller", mittel?.hersteller)
             zeile("Durchfallrisiko", if (mittel?.durchfallrisiko == true) "ja" else null)
-            zeile("Beistoffe", mittel?.beistoffe)
+            zeile("Beistoffe", mittel?.beistoffe?.let { de.frank.stacklabor.werftstudio.domain.model.beistoffListe(it).joinToString(", ") })
             if (mittel?.wirkstoffkomponenten?.isNotEmpty() == true) {
                 zeile(
                     "Wirkstoffe",

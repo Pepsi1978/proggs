@@ -28,6 +28,7 @@
     {"versionCode": 79, "versionName": "0.3.61", "stand": "01.12.2026, 12:57 Uhr", "notiz": "Aufgeklappt zeigt das Fold jetzt dieselbe einspaltige Ansicht wie zugeklappt, ohne Zweiteilung."},
     {"versionCode": 80, "versionName": "0.3.62", "stand": "01.12.2026, 13:01 Uhr", "notiz": "Intervalle wie 1x wöchentlich erscheinen jetzt auch, das Intervall wird nie abgeschnitten, die Gesamtauswertung zeigt es nicht mehr doppelt und der Auswertungsstatus mit Neu anmelden ist wieder sichtbar."},
     {"versionCode": 81, "versionName": "0.3.63", "stand": "01.12.2026, 13:11 Uhr", "notiz": "Die Einnahme hat jetzt die Modi Regelmäßig mit Tagesregler und Nach Bedarf mit eintippbarer oder diktierbarer Bedingung, Auswahlmenüs öffnen beim ersten Tippen und die Einstellungen sind übersichtlicher gruppiert und nicht mehr abgeschnitten."},
-    {"versionCode": 82, "versionName": "0.3.64", "stand": "01.12.2026, 13:16 Uhr", "notiz": "Sichern wartet jetzt auf ein laufendes Diktat der Bedingung, und in der Stackliste steht bei Bedarfsmitteln kurz nach Bedarf statt der ganzen Bedingung."}
+    {"versionCode": 82, "versionName": "0.3.64", "stand": "01.12.2026, 13:16 Uhr", "notiz": "Sichern wartet jetzt auf ein laufendes Diktat der Bedingung, und in der Stackliste steht bei Bedarfsmitteln kurz nach Bedarf statt der ganzen Bedingung."},
+    {"versionCode": 83, "versionName": "0.3.65", "stand": "01.12.2026, 13:21 Uhr", "notiz": "Pro Mittel lassen sich über ein Plus mehrere Beistoffe erfassen, und alle erscheinen auf dem Hauptbildschirm mit eigenem Plus hinter der Dosis."}
 ]
 }

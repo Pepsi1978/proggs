@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
@@ -307,7 +308,29 @@ fun MedicineEditSheet(
                 item { CompactField("Darreichungsform", form, options = MedicineFormOptions, editableOptions = true, onValueChange = { form = it; callbacks.onEvent(StackLaborEvent.UpdateMedicineField("form", it)) }) }
                 item { CompactField("Hersteller", manufacturer, onValueChange = { manufacturer = it; callbacks.onEvent(StackLaborEvent.UpdateMedicineField("manufacturer", it)) }) }
                 item { CompactToggleRow("Durchfallrisiko", diarrheaRisk, smallSwitch = true) { diarrheaRisk = it; callbacks.onEvent(StackLaborEvent.UpdateMedicineField("diarrheaRisk", it.toString())) } }
-                item { CompactField("Beistoffe", excipients, onValueChange = { excipients = it; callbacks.onEvent(StackLaborEvent.UpdateMedicineField("excipients", it)) }) }
+                // Jeder Beistoff hat ein eigenes Feld; intern zeilenweise gespeichert, das Plus fügt darunter ein neues Feld an.
+                val excipientFields = excipients.split('\n')
+                excipientFields.forEachIndexed { index, value ->
+                    item(key = "beistoff-$index") {
+                        CompactField(if (index == 0) "Beistoffe" else "Weiterer Beistoff", value, onValueChange = { neu ->
+                            val list = excipients.split('\n').toMutableList()
+                            list[index] = neu.replace('\n', ' ')
+                            excipients = list.joinToString("\n")
+                            callbacks.onEvent(StackLaborEvent.UpdateMedicineField("excipients", excipients))
+                        })
+                    }
+                }
+                item(key = "beistoff-plus") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.IconButton(onClick = {
+                            excipients = excipients + "\n"
+                            callbacks.onEvent(StackLaborEvent.UpdateMedicineField("excipients", excipients))
+                        }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Add, "Weiteren Beistoff hinzufügen", Modifier.size(28.dp), tint = StackLaborTheme.colors.accent)
+                        }
+                        Text("Weiteren Beistoff hinzufügen", style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = StackLaborTheme.colors.textMuted)
+                    }
+                }
                 item { FormSectionHeader("In diesem Stack") }
                 item {
                     Column(Modifier.fillMaxWidth().height(72.dp).padding(start = 12.dp, top = 4.dp, end = 12.dp)) {

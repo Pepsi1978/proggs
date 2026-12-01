@@ -1265,7 +1265,7 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                     ?: medicineDraft.formText.trim().mitDeutschenUmlauten().takeIf(String::isNotBlank),
                 hersteller = medicineDraft.manufacturer.trim(),
                 durchfallrisiko = medicineDraft.diarrheaRisk,
-                beistoffe = medicineDraft.excipients.trim(),
+                beistoffe = de.frank.stacklabor.werftstudio.domain.model.beistoffeBereinigt(medicineDraft.excipients),
                 loeslichkeitKiErmittelt = medicineDraft.solubilityAiDetermined,
             ),
         )

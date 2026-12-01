@@ -191,3 +191,18 @@ data class StackInhalt(
     val ziele: List<StackZiel>,
     val fragen: List<EigeneFrage>,
 )
+
+
+/** Beistoffe liegen zeilenweise im Feld `beistoffe`, in der eingegebenen Reihenfolge; leere Zeilen zählen nicht. */
+fun beistoffListe(beistoffe: String): List<String> = beistoffe.split('\n').map(String::trim).filter(String::isNotEmpty)
+
+/** Bereinigt die Beistoffe zum Speichern: ohne leere Zeilen, jede Zeile getrimmt. */
+fun beistoffeBereinigt(beistoffe: String): String = beistoffListe(beistoffe).joinToString("\n")
+
+/** Hängt jeden Beistoff mit eigenem Plus an die Dosisangabe an; ohne Beistoff bleibt die Dosis unverändert. */
+fun dosisMitBeistoffen(dosis: String, beistoffe: String): String {
+    val liste = beistoffListe(beistoffe)
+    if (liste.isEmpty()) return dosis
+    val zusatz = liste.joinToString(" + ")
+    return if (dosis.isBlank()) "+ $zusatz" else "$dosis + $zusatz"
+}

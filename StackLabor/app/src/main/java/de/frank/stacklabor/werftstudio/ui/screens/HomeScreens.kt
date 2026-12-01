@@ -782,7 +782,7 @@ private fun StackMedicineRow(
                             SolubilityLabel(medicine.solubility)
                         }
                         Row(Modifier.fillMaxWidth()) {
-                            Text(medicine.dose, Modifier.weight(1f, fill = false), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(de.frank.stacklabor.werftstudio.domain.model.dosisMitBeistoffen(medicine.dose, medicine.excipients), Modifier.weight(1f, fill = false), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = colors.textMuted)
                             if (medicine.interval.isNotEmpty()) {
                                 Text(
                                     (if (medicine.dose.isNotEmpty()) " · " else "") + medicine.interval,
