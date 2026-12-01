@@ -7,7 +7,12 @@ Kandidat ist eine Sitzung nur, wenn ALLES eindeutig feststeht (sonst gilt „off
 - letzte tatsächliche Aktivität (Register, Transkript, Jarvis-Hook) mehr als eine Stunde her,
 - kein laufendes Werkzeug (Shell-Kindprozess) und kaum CPU im ganzen Prozessbaum,
 - keine offene Rückfrage an Frank (Jarvis-Hook-Zustand), ein Jarvis-Auftrag ist mit „fertig“ oder „fehler“ abgeschlossen.
-Andere CLIs (Codex, OpenCode, Kimi, Antigravity als „agy“) werden gezählt, haben aber kein Statusregister: nicht bestimmbar, bleiben offen.
+Antigravity („agy“) mit Jarvis-Auftrag: bestimmbar über die Dateien des agy-Hooks (jarvis_agy_hook.py): Sitzungsdatei nennt genau
+diesen Prozess, „ruht“ besteht (Zugende, der nächste Modellaufruf löscht es), kein Nachtrag im Eingang, Auftrag mit „fertig“/„fehler“
+gemeldet, letzte Aktivität (ruht, Hook, Verlauf im brain-Ordner) mehr als eine Stunde her.
+Andere CLIs (Codex, OpenCode, Kimi, agy ohne Jarvis-Auftrag) werden gezählt, haben aber kein Statusregister: bleiben offen.
+Die Terminal-Lesezeit (Tippen ohne Enter) schützt eine Stunde lang, zählt aber nicht als letzte Aktivität: Sie ändert sich auch
+ohne Frank (Fokuswechsel, neue Fenster), Vorfall WUG8D vom 01.12.2026.
 
 Schließen: älteste zuerst, unmittelbar vorher die volle Prüfung noch einmal, dann SIGTERM (nach 20 s SIGKILL) nur an den
 CLI-Prozess, danach SIGHUP an die Shells seines Terminal-Reiters, damit Terminal den Reiter schließt. Erst wenn der Prozess nachweislich weg ist, gilt die Sitzung als beendet; ihr Registereintrag (die Liste der
@@ -19,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -285,8 +291,14 @@ def merkmale(pfad: Path) -> dict:
                     if "programmier_fortschritt" in name:
                         stand = eingabe.get("stand", stand)
                     elif name == "CronCreate":
-                        # Einmal-Crons (recurring: false) löschen sich nach dem Auslösen selbst: höchstens einen Tag werten.
-                        crons.append(_zeit(eintrag) + (CRON_HOECHSTENS_S if eingabe.get("recurring") is not False else CRON_EINMAL_S))
+                        # Einmal-Crons (recurring: false) löschen sich nach dem Auslösen selbst: bis zum Auslösen plus Spielraum,
+                        # ohne bestimmbaren Zeitpunkt höchstens einen Tag (Vorfall WUG8D: ausgelöster Cron hielt die Sitzung 24 h).
+                        erstellt = _zeit(eintrag)
+                        if eingabe.get("recurring") is not False:
+                            crons.append(erstellt + CRON_HOECHSTENS_S)
+                        else:
+                            ausloesung = einmal_ausloesung(str(eingabe.get("cron") or ""), erstellt)
+                            crons.append(ausloesung + WECKRUF_SPIEL_S if ausloesung else erstellt + CRON_EINMAL_S)
                     elif name == "CronDelete":
                         if crons:
                             crons.pop(0)
@@ -304,6 +316,24 @@ def merkmale(pfad: Path) -> dict:
     wert = {"stand": stand, "crons": crons, "weckruf_bis": weckruf_bis}
     _MERKMALE[str(pfad)] = (st.st_mtime, st.st_size, wert)
     return wert
+
+
+def einmal_ausloesung(ausdruck: str, erstellt: float) -> float | None:
+    """Auslösezeit eines Einmal-Crons mit festen Feldern „M H T Mo *“ (Ortszeit, erste Gelegenheit nach dem Anlegen); sonst None."""
+    from datetime import datetime
+    teile = ausdruck.split()
+    if len(teile) != 5 or not all(x.isdigit() for x in teile[:4]):
+        return None
+    minute, stunde, tag, monat = (int(x) for x in teile[:4])
+    ab = datetime.fromtimestamp(erstellt)
+    for jahr in (ab.year, ab.year + 1):
+        try:
+            zeit = datetime(jahr, monat, tag, stunde, minute).timestamp()
+        except ValueError:
+            return None
+        if zeit >= erstellt - 60:
+            return zeit
+    return None
 
 
 def jarvis_abgeschlossen(pfad: Path) -> bool:
@@ -329,6 +359,8 @@ def hook_zustand(nummer: str) -> dict:
 def bewerte(s: dict, jetzt: float) -> tuple[str, str]:
     """Reine Entscheidung aus gesammelten Angaben. Ergebnis (zustand, grund); nur zustand „inaktiv“ darf geschlossen werden.
     Zustände: aktiv, wartet, kuerzlich, unklar, inaktiv."""
+    if s.get("cli") == "antigravity":
+        return _bewerte_agy(s, jetzt)
     if s.get("cli") != "claude":
         return "unklar", "kein Statusregister (nicht bestimmbar)"
     r = s.get("register")
@@ -358,12 +390,40 @@ def bewerte(s: dict, jetzt: float) -> tuple[str, str]:
         return "aktiv", "Jarvis-Auftrag läuft noch"
     if s.get("plant_weiter"):
         return "unklar", "hat einen späteren Lauf geplant"
+    return _ruhezeit(s, jetzt)
+
+
+def _ruhezeit(s: dict, jetzt: float) -> tuple[str, str]:
     letzte = s.get("letzte")
     if not isinstance(letzte, (int, float)) or letzte <= 0:
         return "unklar", "letzte Aktivität unbekannt"
     if jetzt - letzte <= INAKTIV_S:
         return "kuerzlich", "in der letzten Stunde genutzt"
+    terminal = s.get("terminal")
+    if not isinstance(terminal, (int, float)):
+        return "unklar", "Terminal nicht lesbar"
+    if jetzt - terminal <= INAKTIV_S:
+        return "kuerzlich", "Terminal in der letzten Stunde berührt"
     return "inaktiv", "seit mehr als einer Stunde inaktiv"
+
+
+def _bewerte_agy(s: dict, jetzt: float) -> tuple[str, str]:
+    """Antigravity: nur mit Jarvis-Auftrag bestimmbar (Dateien des agy-Hooks), sonst bleibt die Sitzung offen."""
+    if not s.get("auftrag"):
+        return "unklar", "Antigravity ohne Jarvis-Auftrag (kein Status)"
+    if not s.get("start"):
+        return "unklar", "Prozess nicht lesbar"
+    if not s.get("agy_eigen"):
+        return "unklar", "Sitzungsdatei passt nicht zum Prozess"
+    if s.get("cpu_delta") is None or s["cpu_delta"] > CPU_GRENZE_S:
+        return ("aktiv", "rechnet gerade") if s.get("cpu_delta") is not None else ("unklar", "CPU nicht messbar")
+    if s.get("frage_offen"):
+        return "wartet", "Rückfrage oder Nachtrag offen"
+    if not s.get("ruht"):
+        return "aktiv", "Zug nicht abgeschlossen"
+    if not s.get("auftrag_fertig"):
+        return "aktiv", "Jarvis-Auftrag läuft noch"
+    return _ruhezeit(s, jetzt)
 
 
 def sammle(pid: int, liste: dict[int, dict], vorher: dict[int, float] | None, nachher: dict[int, dict]) -> dict:
@@ -374,6 +434,8 @@ def sammle(pid: int, liste: dict[int, dict], vorher: dict[int, float] | None, na
     s["werkzeug_laeuft"] = any("shell-snapshots/snapshot-" in liste[k]["befehl"] for k in baum[1:] if k in liste)
     if vorher is not None:
         s["cpu_delta"] = sum(nachher.get(k, {}).get("cpu", 0.0) for k in baum) - sum(vorher.get(k, 0.0) for k in baum)
+    if s["cli"] == "antigravity":
+        return _sammle_agy(s, pid, d)
     if s["cli"] != "claude":
         return s
     env = umgebung(pid)
@@ -392,12 +454,8 @@ def sammle(pid: int, liste: dict[int, dict], vorher: dict[int, float] | None, na
         s["zug"], zeit = letzter_zug(pfad)
         zeiten += [zeit, nebenarbeit_zeit(pfad)]
         s["plant_weiter"] = plant_weiter(pfad)
-    # Tippt Frank gerade (noch ohne Enter), ändert sich nur die Lesezeit des Terminals.
-    try:
-        zeiten.append(os.stat("/dev/" + d["tty"]).st_atime)
-    except OSError:
-        s["letzte"] = None
-        return s
+    # Tippt Frank gerade (noch ohne Enter), ändert sich nur die Lesezeit des Terminals: eigener Schutz, keine Aktivität.
+    s["terminal"] = terminal_zeit(d["tty"])
     nummer = env.get("JARVIS_AUFTRAG_ID") or (h.lokale_nummer(sitzung) if sitzung else "")
     hz = hook_zustand(nummer) if nummer else {}
     zeiten.append(float(hz.get("zuletzt") or 0))
@@ -407,6 +465,68 @@ def sammle(pid: int, liste: dict[int, dict], vorher: dict[int, float] | None, na
         s["auftrag"] = env["JARVIS_AUFTRAG_ID"]
         s["auftrag_fertig"] = bool(pfad) and jarvis_abgeschlossen(pfad)
     s["letzte"] = max(zeiten)
+    return s
+
+
+def terminal_zeit(tty: str) -> float | None:
+    try:
+        return os.stat("/dev/" + tty).st_atime
+    except OSError:
+        return None
+
+
+AGY_MELDUNG = re.compile(rb"melde (laeuft|fertig|fehler)\b")
+
+
+def agy_stand(ordner: Path) -> tuple[str | None, float]:
+    """Letzte Meldung (jarvis_hook.py melde …) im agy-Verlauf und die jüngste Änderung im brain-Ordner der Sitzung."""
+    stand, zeit = None, 0.0
+    for p in ordner.glob("**/*"):
+        try:
+            if p.is_file():
+                zeit = max(zeit, p.stat().st_mtime)
+        except OSError:
+            continue
+    try:
+        with open(ordner / ".system_generated" / "logs" / "transcript.jsonl", "rb") as f:
+            for treffer in AGY_MELDUNG.finditer(f.read()):
+                stand = treffer.group(1).decode()
+    except OSError:
+        pass
+    return stand, zeit
+
+
+def _sammle_agy(s: dict, pid: int, d: dict) -> dict:
+    auftrag = umgebung(pid).get("JARVIS_AUFTRAG_ID", "").strip()
+    s["terminal"] = terminal_zeit(d["tty"])
+    if not auftrag or not re.fullmatch(r"[A-Z0-9]{3,12}", auftrag):
+        return s
+    s["auftrag"], s["name"] = auftrag, f"Antigravity {auftrag}"
+    o = h.ORDNER
+    try:
+        agy_pid, _, gespraech = (o / f"agy-sitzung-{auftrag}").read_text("utf-8").strip().partition(" ")
+    except OSError:
+        return s
+    s["agy_eigen"] = agy_pid == str(pid) and bool(gespraech) and gespraech != "-fremd-"
+    hz = hook_zustand(auftrag)
+    zeiten = [float(hz.get("zuletzt") or 0)]
+    try:
+        zeiten.append((o / f"agy-ruht-{auftrag}").stat().st_mtime)
+        s["ruht"] = True
+    except OSError:
+        s["ruht"] = False
+    try:
+        eingang = json.loads((o / f"agy-eingang.json-{auftrag}").read_text("utf-8"))
+    except FileNotFoundError:
+        eingang = []
+    except Exception:
+        eingang = ["unlesbar"]
+    s["frage_offen"] = bool(eingang) or bool(hz.get("frei_offen")) or any(
+        isinstance(v, dict) and v.get("status") in WARTENDE_FRAGEN for v in (hz.get("fragen") or {}).values())
+    ordner = Path.home() / ".gemini" / "antigravity-cli" / "brain" / gespraech
+    stand, zeit = agy_stand(ordner)
+    s["auftrag_fertig"] = stand in ("fertig", "fehler")
+    s["letzte"] = max(zeiten + [zeit])
     return s
 
 

@@ -10,7 +10,8 @@ START = "Sat Nov 21 08:12:00 2026"
 
 def sitzung(**neu):
     s = {"cli": "claude", "start": START, "register": {"kind": "interactive", "procStart": START, "status": "idle"},
-         "werkzeug_laeuft": False, "cpu_delta": 0.0, "frage_offen": False, "zug": "fertig", "letzte": JETZT - 2 * 3600}
+         "werkzeug_laeuft": False, "cpu_delta": 0.0, "frage_offen": False, "zug": "fertig", "letzte": JETZT - 2 * 3600,
+         "terminal": JETZT - 2 * 3600}
     for k, v in neu.items():
         if k == "status":
             s["register"] = {**s["register"], "status": v}
@@ -45,6 +46,33 @@ class Bewertung(unittest.TestCase):
         self.assertEqual(a.bewerte(sitzung(auftrag="WA99R", auftrag_fertig=True), JETZT)[0], "inaktiv")
 
 
+class Antigravity(unittest.TestCase):
+    """Vorfall WUG8D (01.12.2026): ruhende agy-Sitzungen von Jarvis-Aufträgen galten für immer als „nicht bestimmbar“."""
+
+    def agy(self, **neu):
+        s = {"cli": "antigravity", "start": START, "auftrag": "N7RGY", "agy_eigen": True, "cpu_delta": 0.0, "frage_offen": False,
+             "ruht": True, "auftrag_fertig": True, "letzte": JETZT - 13 * 3600, "terminal": JETZT - 13 * 3600}
+        s.update(neu)
+        return s
+
+    def test_ruhend_seit_ueber_einer_stunde(self):
+        self.assertEqual(a.bewerte(self.agy(), JETZT)[0], "inaktiv")
+
+    def test_bleibt_offen(self):
+        for s in (self.agy(auftrag=None), self.agy(agy_eigen=False), self.agy(ruht=False), self.agy(frage_offen=True),
+                  self.agy(auftrag_fertig=False), self.agy(cpu_delta=2.0), self.agy(cpu_delta=None), self.agy(start=""),
+                  self.agy(letzte=JETZT - 30 * 60), self.agy(terminal=JETZT - 30 * 60), self.agy(terminal=None)):
+            self.assertNotEqual(a.bewerte(s, JETZT)[0], "inaktiv", s)
+
+
+class Terminal(unittest.TestCase):
+    def test_terminal_schuetzt_zaehlt_aber_nicht_als_aktivitaet(self):
+        s = sitzung(terminal=JETZT - 10 * 60)
+        self.assertEqual(a.bewerte(s, JETZT), ("kuerzlich", "Terminal in der letzten Stunde berührt"))
+        self.assertEqual(a.kurz({**s, "zustand": "kuerzlich"}, JETZT)["inaktiv_min"], 120)
+        self.assertNotEqual(a.bewerte(sitzung(terminal=None), JETZT)[0], "inaktiv")
+
+
 class Transkript(unittest.TestCase):
     def schreib(self, namen_und_eingaben, zeit=None):
         import json, tempfile, pathlib
@@ -67,6 +95,17 @@ class Transkript(unittest.TestCase):
         vor_zwei_tagen = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)).isoformat()
         self.assertFalse(a.plant_weiter(self.schreib([("CronCreate", {"recurring": False})], zeit=vor_zwei_tagen)))
         self.assertTrue(a.plant_weiter(self.schreib([("CronCreate", {})], zeit=vor_zwei_tagen)))
+        # Einmal-Cron mit festem Zeitpunkt: gilt nur bis zum Auslösen plus Spielraum (Vorfall WUG8D).
+        vor_einem_tag = datetime.datetime.now() - datetime.timedelta(hours=21)
+        frueh = vor_einem_tag + datetime.timedelta(hours=2)
+        ausdruck = f"{frueh.minute} {frueh.hour} {frueh.day} {frueh.month} *"
+        self.assertFalse(a.plant_weiter(self.schreib([("CronCreate", {"cron": ausdruck, "recurring": False})],
+                                                     zeit=vor_einem_tag.astimezone(datetime.timezone.utc).isoformat())))
+        spaeter = datetime.datetime.now() + datetime.timedelta(hours=3)
+        jetzt_utc = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        self.assertTrue(a.plant_weiter(self.schreib([("CronCreate", {"cron": f"{spaeter.minute} {spaeter.hour} {spaeter.day} {spaeter.month} *",
+                                                                     "recurring": False})], zeit=jetzt_utc)))
+        self.assertTrue(a.plant_weiter(self.schreib([("CronCreate", {"cron": "*/5 * * * *"})], zeit=jetzt_utc)))
         self.assertTrue(a.jarvis_abgeschlossen(self.schreib([("mcp__jarvis__programmier_fortschritt", {"stand": "fertig"})])))
         self.assertFalse(a.jarvis_abgeschlossen(self.schreib([("mcp__jarvis__programmier_fortschritt", {"stand": "laeuft"})])))
 
