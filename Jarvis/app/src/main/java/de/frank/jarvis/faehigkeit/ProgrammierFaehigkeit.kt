@@ -246,9 +246,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     /** Lebenszeichen der PC-Sitzungen je Auftrag vom Jarvis-Server (kontakt = letzte Arbeit, warter = Sitzung lebt), oder null. */
-    private suspend fun sitzungsLage(): JSONObject? = withContext(Dispatchers.IO) {
+    private suspend fun sitzungsLage(): JSONObject? = pcLage()?.optJSONObject("sitzungen")
+
+    /** Die ganze Antwort von /geraet/pc (Rechner, Sitzungen, Laufzeit des Relays), oder null = Jarvis-Server nicht erreichbar. */
+    private suspend fun pcLage(): JSONObject? = withContext(Dispatchers.IO) {
         if (e.serverToken.isBlank()) return@withContext null
-        runCatching { SITZUNGS_HTTP.newCall(pcAnfrage()).execute().use { a -> if (!a.isSuccessful) null else JSONObject(a.body?.string().orEmpty()).also { merkeFaehigkeiten(it) }.optJSONObject("sitzungen") } }.getOrNull()
+        runCatching { SITZUNGS_HTTP.newCall(pcAnfrage()).execute().use { a -> if (!a.isSuccessful) null else JSONObject(a.body?.string().orEmpty()).also { merkeFaehigkeiten(it) } } }.getOrNull()
     }
 
     /** Kennt der Relay das Feld reihenfolge (faehigkeiten.reihenfolge)? Aus der letzten erfolgreichen Statusabfrage; null = noch unbekannt. */
@@ -1421,7 +1424,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val grenze = if (daten.optString("stand") == "info") ProgrammierAbschluss.MAX_BERICHT else ProgrammierAbschluss.MAX_MELDUNG
         val eintrag = Auftragsbuch.melde(app, auftragId, stand, ProgrammierAbschluss.kuerzen(daten.optString("schritt"), grenze), "", frage,
             sperrSeit = if (daten.optString("stand") in GESPERRT) daten.optLong("seit", System.currentTimeMillis() / 1000) else 0L,
-            leerlauf = daten.optBoolean("leerlauf"), hookBeginn = daten.optLong("hook_beginn"))
+            leerlauf = daten.optBoolean("leerlauf"), hookBeginn = daten.optLong("hook_beginn"), relayZeit = daten.optLong("relay_ms"))
         if (eintrag == null) {
             // Unbekannter Auftrag: nie still verwerfen, sondern sichtbar im Logbuch (Grund für „Frage kam nicht an“). Kommt der Auftrag
             // gleich vom anderen Gerät (Spiegel „sitzung“ ist per HTTP oft langsamer als die Meldung), wird sie dann nachgereicht.
@@ -2095,14 +2098,40 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 "Der Programmierer antwortet: $antwort", "gespraech-$nummer")
     }
 
-    private fun aktivitaetMelden(eintrag: JSONObject) = ProgrammierChat.setze(
-        eintrag.optString("gespraech"),
-        ProgrammierChat.Aktivitaet(eintrag.optString("app"), eintrag.optBoolean("arbeitet"), eintrag.optLong("aktiv", eintrag.optLong("zeit")), eintrag.optString("schritt"), eintrag.optLong("start"),
-            lokal = eintrag.optBoolean("lokal")),
-    )
+    private fun aktivitaetMelden(eintrag: JSONObject) {
+        ProgrammierChat.setze(
+            eintrag.optString("gespraech"),
+            ProgrammierChat.Aktivitaet(eintrag.optString("app"), eintrag.optBoolean("arbeitet"), eintrag.optLong("aktiv", eintrag.optLong("zeit")), eintrag.optString("schritt"), eintrag.optLong("start"),
+                lokal = eintrag.optBoolean("lokal"), lage = eintrag.optString("lage")),
+        )
+        if (eintrag.optBoolean("arbeitet") && eintrag.optString("ziel") == ZIEL_PC) lageAbgleichStarten()
+    }
 
-    /** Beim Start der App: die drehende Anzeige für Aufträge, die noch arbeiten, aus dem Auftragsbuch herstellen. */
-    fun aktivitaetLaden() = Auftragsbuch.juengste(app).forEach { aktivitaetMelden(it) }
+    /** Beim Start der App: die drehende Anzeige für Aufträge, die noch arbeiten, aus dem Auftragsbuch herstellen, danach mit dem Server abgleichen. */
+    fun aktivitaetLaden() {
+        Auftragsbuch.juengste(app).forEach { aktivitaetMelden(it) }
+        lageAbgleichStarten()
+    }
+
+    /**
+     * Abgleich mit dem Jarvis-Server, ob die als arbeitend geführten PC-Sitzungen am Rechner wirklich noch laufen: sofort und dann
+     * jede Minute, solange eine als arbeitend oder „nicht überprüfbar“ geführt wird. Ist Server oder Rechner wieder da, klärt der
+     * nächste Takt den Stand (Wiederverbindung). Nur Anzeige: Keine Sitzung wird dadurch angehalten oder beendet.
+     */
+    private fun lageAbgleichStarten() {
+        if (!ABGLEICH_LAEUFT.compareAndSet(false, true)) return
+        baubereich.launch {
+            try {
+                while (true) {
+                    if (!Auftragsbuch.abgleichNoetig(app)) break
+                    Auftragsbuch.lageAbgleichen(app, pcLage()).forEach { aktivitaetMelden(it) }
+                    kotlinx.coroutines.delay(ABGLEICH_TAKT_MS)
+                }
+            } finally {
+                ABGLEICH_LAEUFT.set(false)
+            }
+        }
+    }
 
     /**
      * Wird der Abschluss dieses Auftrags gleich vorgelesen? Liefert den Sprachweg, sonst null: nicht im Sprachgespräch gestellt,
@@ -2572,10 +2601,14 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
         @Synchronized
         fun melde(context: Context, id: String, stand: String, schritt: String, link: String, frage: JSONObject? = null, sperrSeit: Long = 0L,
-                  leerlauf: Boolean = false, hookBeginn: Long = 0L): JSONObject? {
+                  leerlauf: Boolean = false, hookBeginn: Long = 0L, relayZeit: Long = 0L): JSONObject? {
             val liste = lies(context)
             val eintrag = (0 until liste.length()).map { liste.getJSONObject(it) }.lastOrNull { it.optString("id").equals(id, ignoreCase = true) } ?: return null
-            val jetzt = System.currentTimeMillis()
+            val empfangen = System.currentTimeMillis()
+            // Aus der Warteschlange des Relays nachgereicht (Gerät war offline): mit der Zeit des Eingangs beim Relay verbuchen, nicht
+            // als frisch. Sonst stand nach Tagen Funkstille jede alte Sitzung wieder als „arbeitet gerade“ da (Tablet, 01.12.2026).
+            val nachgereicht = relayZeit in 1 until empfangen - NACHGEREICHT_MS
+            val jetzt = if (nachgereicht) relayZeit else empfangen
             val gueltig = if (stand in listOf("laeuft", "frage", "fertig", "fehler", "info", STAND_ANMELDUNG, STAND_STOERUNG)) stand else "laeuft"
             // „info“ (Zwischenstand am Zugende) ändert den Stand nicht: Ein fertiger Auftrag bleibt fertig.
             if (gueltig != "info") eintrag.put("stand", gueltig)
@@ -2583,12 +2616,15 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             if (sperrSeit > 0) eintrag.put("gesperrtSeit", sperrSeit)
             // Gespeichert gekürzt (das Auftragsbuch wird bei jedem Lebenszeichen gelesen und geschrieben); der volle Text geht
             // mit dem zurückgegebenen Eintrag ins Gespräch (verteile) und steht dort vollständig.
-            eintrag.put("letzterStand", gueltig).put("schritt", ProgrammierAbschluss.kuerzen(schritt, ProgrammierAbschluss.MAX_MELDUNG)).put("zeit", jetzt).put("aktiv", jetzt)
+            eintrag.put("letzterStand", gueltig).put("schritt", ProgrammierAbschluss.kuerzen(schritt, ProgrammierAbschluss.MAX_MELDUNG))
+                .put("zeit", maxOf(jetzt, eintrag.optLong("zeit"))).put("aktiv", maxOf(jetzt, eintrag.optLong("aktiv")))
                 // Arbeitet die Sitzung? Nicht nach dem Zugende (info), am Ende, solange sie auf Frank wartet und nach einer
                 // Leerlauf-Meldung einer Sitzung vom PC (Anmeldung in Jarvis, wartet auf Eingabe, beendet).
                 .put("arbeitet", gueltig == "laeuft" && !leerlauf)
+            // Eine frische Meldung der Sitzung bestätigt sie selbst: Ein früherer Abgleich (beendet, nicht prüfbar) gilt nicht mehr.
+            if (!nachgereicht) eintrag.remove("lage")
             // Seit wann ruht die Sitzung (Sekunden, Uhr des Hooks): Ein später eintreffender Puls, dessen Hook davor begann, weckt sie nicht.
-            if (!eintrag.optBoolean("arbeitet")) eintrag.put("ruheSeit", if (hookBeginn > 0) hookBeginn else jetzt / 1000)
+            if (!eintrag.optBoolean("arbeitet")) eintrag.put("ruheSeit", maxOf(eintrag.optLong("ruheSeit"), if (hookBeginn > 0) hookBeginn else jetzt / 1000))
             if (frage != null) {
                 // Eingang: Reihenfolge der offenen Rückfragen über alle Sessions (die älteste steht vorn).
                 if (!frage.has("eingang")) frage.put("eingang", jetzt)
@@ -2698,6 +2734,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             val eintrag = (0 until liste.length()).map { liste.getJSONObject(it) }.lastOrNull { it.optString("id").equals(id, ignoreCase = true) } ?: return null
             if (eintrag.optString("stand") == "frage" || (hookBeginn > 0 && hookBeginn <= eintrag.optLong("ruheSeit"))) return null
             eintrag.put("aktiv", System.currentTimeMillis()).put("arbeitet", eintrag.optString("stand") !in GESPERRT)
+            eintrag.remove("lage")
             schreib(context, liste)
             return eintrag
         }
@@ -2726,7 +2763,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     }
                     AuftragsLage(
                         app = massgeblich.optString("app").substringBefore(" (").trim(),
-                        stand = massgeblich.optString("stand"),
+                        stand = if (massgeblich.optString("lage") == LAGE_BEENDET) LAGE_BEENDET else massgeblich.optString("stand"),
                         aktiv = maxOf(massgeblich.optLong("aktiv"), massgeblich.optLong("zeit")),
                         inhalt = inhalt,
                     )
@@ -2737,7 +2774,65 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         fun juengste(context: Context): List<JSONObject> {
             val liste = lies(context)
             val grenze = System.currentTimeMillis() - 2 * 3_600_000L
-            return (0 until liste.length()).map { liste.getJSONObject(it) }.filter { it.optString("gespraech").isNotEmpty() && it.optLong("zeit") >= grenze }
+            return (0 until liste.length()).map { liste.getJSONObject(it) }
+                .filter { it.optString("gespraech").isNotEmpty() && (it.optLong("zeit") >= grenze || it.optString("lage") == LAGE_UNKLAR) }
+        }
+
+        /** Wird eine PC-Sitzung als arbeitend oder „nicht überprüfbar“ geführt (dann muss der Abgleich laufen)? */
+        private fun abzugleichen(e: JSONObject) =
+            e.optString("ziel") == ZIEL_PC && e.optString("lage") != LAGE_BEENDET && (e.optBoolean("arbeitet") || e.optString("lage") == LAGE_UNKLAR)
+
+        fun abgleichNoetig(context: Context): Boolean = alle(context).any { abzugleichen(it) }
+
+        /**
+         * Gleicht die als arbeitend geführten PC-Sitzungen mit dem Jarvis-Server ab ([pc] = Antwort von /geraet/pc, null = nicht
+         * erreichbar) und liefert die geänderten Einträge. Läuft: Der Warter fragt gerade ab oder die Sitzung hat in den letzten
+         * 20 Minuten gearbeitet (Meldung, Puls). Beendet: über 24 Stunden ohne Lebenszeichen (verwaist), oder Server und Rechner
+         * sind erreichbar und die Sitzung meldet sich nicht mehr. Nicht überprüfbar: Server oder Rechner fehlen, oder der Server ist
+         * so frisch gestartet, dass er die Sitzung noch nicht kennen kann. Der Gesprächsverlauf bleibt unberührt.
+         */
+        @Synchronized
+        fun lageAbgleichen(context: Context, pc: JSONObject?): List<JSONObject> {
+            val liste = lies(context)
+            val jetzt = System.currentTimeMillis()
+            val sitzungen = pc?.optJSONObject("sitzungen")
+            val rechner = pc?.optJSONArray("rechner_alle")?.let { l -> (0 until l.length()).mapNotNull { l.optJSONObject(it) } }.orEmpty()
+            val still = ProgrammierChat.STILL_MS / 1000
+            // Ohne Feld (älterer Relay) unbekannt: dann nicht als frisch gestartet werten.
+            val relayFrisch = pc != null && pc.has("relay_laeuft_s") && pc.optLong("relay_laeuft_s") < still
+            val geaendert = mutableListOf<JSONObject>()
+            for (i in 0 until liste.length()) {
+                val e = liste.optJSONObject(i) ?: continue
+                if (!abzugleichen(e)) continue
+                val s = sitzungen?.optJSONObject(e.optString("id").uppercase(Locale.ROOT))
+                fun sekunden(feld: String) = if (s == null || s.isNull(feld)) -1L else s.optLong(feld, -1L)
+                val kontakt = sekunden("kontakt_vor_s")
+                val warter = sekunden("warter_vor_s")
+                // Der Warter fragte nach der letzten Arbeit noch ab und schweigt jetzt: Die Sitzung ist weg.
+                val warterWeg = warter >= 0 && (kontakt < 0 || warter < kontakt)
+                val lebt = s != null && (s.optBoolean("lebt") || (kontakt in 0 until still && !warterWeg))
+                val name = e.optString("rechner")
+                val rechnerDa = (rechner.firstOrNull { name.isNotEmpty() && it.optString("rechner") == name }?.let { listOf(it) } ?: rechner).any { it.optBoolean("da") }
+                val verwaist = jetzt - maxOf(e.optLong("zeit"), e.optLong("aktiv")) >= VERWAIST_MS
+                val neu = when {
+                    lebt -> ""
+                    verwaist -> LAGE_BEENDET
+                    pc == null || !rechnerDa -> LAGE_UNKLAR
+                    s == null && relayFrisch -> LAGE_UNKLAR
+                    else -> LAGE_BEENDET
+                }
+                if (neu == e.optString("lage")) continue
+                if (neu.isEmpty()) e.remove("lage") else e.put("lage", neu).put("lageSeit", jetzt)
+                // Beendet: keine Laufanzeige mehr. Ein späterer Puls eines Hooks, der davor begann, weckt sie nicht; echte neue Arbeit schon.
+                if (neu == LAGE_BEENDET) e.put("arbeitet", false).put("ruheSeit", maxOf(e.optLong("ruheSeit"), jetzt / 1000))
+                geaendert += e
+            }
+            if (geaendert.isNotEmpty()) {
+                schreib(context, liste)
+                Logbuch.system("Sitzungsabgleich", geaendert.joinToString { it.optString("id") + "=" + it.optString("lage").ifEmpty { "läuft" } } +
+                    if (pc == null) " (Server nicht erreichbar)" else "")
+            }
+            return geaendert
         }
 
         /** Der Auftrag, zu dem diese Rückfrage gehört (auch nach ihrem Ausgang), oder null. */
@@ -3634,6 +3729,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         const val STAND_ANMELDUNG = "anmeldung"
         const val STAND_STOERUNG = "stoerung"
         val GESPERRT = listOf(STAND_ANMELDUNG, STAND_STOERUNG)
+
+        /** Ergebnis des Sitzungsabgleichs mit dem Server (Feld „lage“, getrennt vom Stand): am Rechner beendet bzw. gerade nicht überprüfbar. */
+        const val LAGE_BEENDET = "beendet"
+        const val LAGE_UNKLAR = "unklar"
+        /** Älter beim Relay eingegangen: nachgereicht aus seiner Warteschlange, keine Bestätigung, dass die Sitzung jetzt läuft. */
+        const val NACHGEREICHT_MS = 60_000L
+        /** So lange ohne jedes Lebenszeichen gilt eine nie beendete Sitzung als verwaist (der Server kennt sie dann auch nicht mehr). */
+        const val VERWAIST_MS = 24 * 3_600_000L
+        private const val ABGLEICH_TAKT_MS = 60_000L
+        private val ABGLEICH_LAEUFT = java.util.concurrent.atomic.AtomicBoolean(false)
 
         /**
          * Lief das Zeitlimit ab, bevor die Anfrage gesendet war? OkHttp meldet auch den Verbindungsaufbau („failed to connect … after“,

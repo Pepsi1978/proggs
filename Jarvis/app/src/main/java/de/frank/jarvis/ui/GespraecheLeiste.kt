@@ -416,6 +416,8 @@ private fun SitzungEintrag(
     ) {
         val codet = s.id in arbeitende
         val denkt = vm.laufende.containsKey(s.id)
+        // Als arbeitend geführt, Abgleich gerade unmöglich: ohne Laufanimation, mit Hinweis statt „Programmiert …“.
+        val unklar = !codet && programmiert[s.id]?.nichtPruefbar() == true
         // Am PC direkt gestartet (nicht über Jarvis): Kennzeichen „Gestartet auf dem PC“ und alles in Lila statt Orange.
         val vomPc = s.programmierung && (s.id in lokale || de.frank.jarvis.faehigkeit.ProgrammierChat.istLokal(s.titel))
         val claudeFarbe = if (vomPc) PC_LILA else CLAUDE_ORANGE
@@ -438,6 +440,7 @@ private fun SitzungEintrag(
                     codet && denkt -> "Programmiert · Jarvis arbeitet …"
                     codet -> "Programmiert …" + (programmiert[s.id]?.app?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
                     denkt -> "Jarvis arbeitet …"
+                    unklar -> "⚠️ " + de.frank.jarvis.faehigkeit.ProgrammierChat.NICHT_PRUEFBAR
                     // Mit Startzeit davor: „zuletzt“ unterscheidet die letzte Änderung vom Start.
                     else -> (if (start.isNotEmpty()) "zuletzt " else "") + zeitKurz(s.geaendert) + " · " + if (s.anzahl == 1) "1 Nachricht" else "${s.anzahl} Nachrichten"
                 },

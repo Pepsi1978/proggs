@@ -100,6 +100,8 @@ TAGEBUCH_ORDNER = Path(os.environ.get("JARVIS_TAGEBUCH", "/data/tagebuch"))
 TAGEBUCH_ABSTAND_S = 120   # hoechstens alle zwei Minuten bei Google nachfragen
 
 log = logging.getLogger("jarvis-relay")
+# Start des Relays (monotonic): /geraet/pc meldet die Laufzeit, damit Jarvis „seit dem Neustart unbekannt“ nicht als „beendet“ liest.
+RELAY_START = time.monotonic()
 _KEINE = object()   # der Aufruf hat das Handy nie erreicht: nichts wurde geaendert
 _UNKLAR = object()  # der Aufruf war beim Handy, die Antwort kam aber nicht an: ob er ausgefuehrt wurde, ist offen
 
@@ -452,7 +454,9 @@ class Relay:
     async def programmier_meldung(self, daten: dict, ausser: "Geraet | None" = None) -> bool:
         """Reicht eine Programmier-Meldung an Handy und Tablet: Frank will jede Sitzung auf beiden Geraeten gleich und live sehen
         (21.11.2026); _ziele bleibt fuer die Zuordnung lokaler Sitzungen. Ohne Verbindung kommt sie in die Warteschlange des
-        Geraets. True = mindestens einem Geraet sofort zugestellt. [ausser]: dieses Geraet hat sie schon (Spiegel, MCP)."""
+        Geraets. True = mindestens einem Geraet sofort zugestellt. [ausser]: dieses Geraet hat sie schon (Spiegel, MCP).
+        relay_ms = Eingang beim Relay: Aus der Warteschlange nachgereichte Meldungen verbucht Jarvis mit dieser Zeit, nicht als frisch."""
+        daten.setdefault("relay_ms", int(time.time() * 1000))
         self._ziele(daten)
         zugestellt = False
         for geraet in [g for g in self.geraete.values() if g is not ausser]:
@@ -1766,6 +1770,8 @@ class PcBruecke:
                                          "warter_vor_s": int(jetzt - warter) if warter else None, "lebt": self._wartet(auftrag_id)}
         return web.json_response({"pc": self.da(), "server": self._rechner_da("server"), "naechster": naechster, "rechner": aktiv, "zuletzt_vor_s": vor,
                                   "rechner_alle": rechner, "sitzungen": sitzungen,
+                                  # Seit wann der Relay laeuft: Lebenszeichen in „sitzungen“ kennt er erst seit diesem Start.
+                                  "relay_laeuft_s": int(jetzt - RELAY_START),
                                   # Woran das Handy einen Relay erkennt, der reihenfolge, Einzelziele und den Power-PC kennt.
                                   "faehigkeiten": {"reihenfolge": True, "einzelziel": True, "power": True,
                                                    "kennungen": list(KENNUNG_PLATZ)}})

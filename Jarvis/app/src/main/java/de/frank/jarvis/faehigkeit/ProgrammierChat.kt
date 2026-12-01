@@ -171,10 +171,20 @@ object ProgrammierChat {
     }
 
     /** Ob die Sitzung eines Auftrags gerade arbeitet, je Gespräch: für die drehende Anzeige unter der letzten Nachricht. [lokal]: am PC gestartet (lila). */
-    data class Aktivitaet(val app: String, val arbeitet: Boolean, val zuletzt: Long, val schritt: String, val start: Long = 0L, val lokal: Boolean = false) {
-        /** Arbeitet sie noch? Ohne Lebenszeichen seit [STILL_MS] nicht mehr: eine geschlossene Sitzung meldet kein Zugende. */
-        fun arbeitetJetzt(jetzt: Long = System.currentTimeMillis()) = arbeitet && jetzt - zuletzt < STILL_MS
+    data class Aktivitaet(val app: String, val arbeitet: Boolean, val zuletzt: Long, val schritt: String, val start: Long = 0L, val lokal: Boolean = false,
+                          val lage: String = "") {
+        /**
+         * Arbeitet sie noch? Ohne Lebenszeichen seit [STILL_MS] nicht mehr: eine geschlossene Sitzung meldet kein Zugende. Auch nicht,
+         * wenn der Abgleich mit dem Server sie als beendet oder nicht überprüfbar führt ([lage]).
+         */
+        fun arbeitetJetzt(jetzt: Long = System.currentTimeMillis()) = arbeitet && lage.isEmpty() && jetzt - zuletzt < STILL_MS
+
+        /** Als arbeitend geführt, aber Server oder Rechner gerade nicht erreichbar: weder „läuft“ noch „beendet“ zeigen. */
+        fun nichtPruefbar() = arbeitet && lage == ProgrammierFaehigkeit.LAGE_UNKLAR
     }
+
+    /** Hinweis für eine Sitzung, deren Stand der Abgleich gerade nicht prüfen kann. */
+    const val NICHT_PRUEFBAR = "Status nicht überprüfbar, Rechner oder Server gerade nicht erreichbar"
 
     /** Länger als der längste Werkzeugaufruf ohne Puls (Bash bis 10 min). */
     const val STILL_MS = 20 * 60_000L
