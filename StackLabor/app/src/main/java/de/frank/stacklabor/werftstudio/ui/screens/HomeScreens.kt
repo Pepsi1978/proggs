@@ -88,7 +88,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.frank.stacklabor.werftstudio.ui.components.AdaptiveSplit
 import de.frank.stacklabor.werftstudio.ui.components.AnimatedGradientHeader
 import de.frank.stacklabor.werftstudio.ui.components.BreathingFab
 import de.frank.stacklabor.werftstudio.ui.components.GlassHeader
@@ -191,24 +190,7 @@ fun HomeScreen(state: StackLaborUiState, animationsEnabled: Boolean, callbacks: 
                 Text(state.evaluationMeta, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = StackLaborTheme.colors.textMuted, maxLines = 1)
             }
             Box(Modifier.weight(1f)) {
-                AdaptiveSplit(
-                    narrow = {
-                        StackList(state, animationsEnabled, callbacks, Modifier.fillMaxSize())
-                    },
-                    primary = {
-                        StackList(state, animationsEnabled, callbacks, Modifier.fillMaxSize())
-                    },
-                    secondary = {
-                        Column(Modifier.fillMaxSize().padding(12.dp)) {
-                            SectionTitle("Gesamtauswertung")
-                            EvaluationSummaryCard(
-                                title = "Alle Stacks im Blick",
-                                body = state.evaluationMeta,
-                                action = "Gesamtauswertung öffnen",
-                            ) { callbacks.onNavigate(StackLaborRoute.AllStacks) }
-                        }
-                    },
-                )
+                StackList(state, animationsEnabled, callbacks, Modifier.fillMaxSize())
                 BreathingFab(
                     description = "Stack anlegen",
                     animationsEnabled = animationsEnabled,
@@ -350,41 +332,17 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
             AnimatedVisibility(searchOpen) {
                 SearchField(state.searchQuery, "Mittel suchen", { callbacks.onEvent(StackLaborEvent.ChangeSearch(it)) }, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
             }
-            AdaptiveSplit(
-                narrow = {
-                    Box(Modifier.fillMaxSize()) {
-                        MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, modifier = Modifier.fillMaxSize().padding(bottom = if (state.evaluationState == EvaluationState.Running) 148.dp else 52.dp), onRequestTransfer = requestTransfer)
-                        EvaluateFooter(
-                            callbacks = callbacks,
-                            running = state.evaluationState == EvaluationState.Running,
-                            stage = state.streamedEvaluationText.lines().lastOrNull { it.isNotBlank() }.orEmpty(),
-                            animationsEnabled = animationsEnabled,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
-                        BreathingFab("Mittel hinzufügen", animationsEnabled, { if (state.stackLocked) callbacks.onEvent(StackLaborEvent.ReportStackLocked) else callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stackId, Origin.StackDetail)) }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 68.dp))
-                    }
-                },
-                primary = {
-                    Box(Modifier.fillMaxSize()) {
-                        MedicineList(stackId, filtered, state.sortMode, state.solubilityFatFirst, state.latestEvaluationId, state.evaluationMeta, state.stackLocked, callbacks, { deleteCandidateId = it.id }, Modifier.fillMaxSize().padding(bottom = 68.dp), requestTransfer)
-                        BreathingFab("Mittel hinzufügen", animationsEnabled, { if (state.stackLocked) callbacks.onEvent(StackLaborEvent.ReportStackLocked) else callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stackId, Origin.StackDetail)) }, Modifier.align(Alignment.BottomEnd).padding(12.dp))
-                    }
-                },
-                secondary = {
-                    Column(Modifier.fillMaxSize().padding(12.dp)) {
-                        SectionTitle("Auswertungsstatus")
-                        EvaluationStateCard(state.evaluationState, callbacks, withoutGoals = state.goals.none { it.selected })
-                        Spacer(Modifier.height(8.dp))
-                        EvaluationSummaryCard(
-                            "Auswertung im Vollbild",
-                            state.evaluationMeta,
-                            "Öffnen",
-                        ) { state.latestEvaluationId?.let { callbacks.onNavigate(StackLaborRoute.Evaluation(it, Origin.StackDetail)) } }
-                        Spacer(Modifier.weight(1f))
-                        PrimaryAction("Diesen Stack auswerten", { callbacks.onEvent(StackLaborEvent.EvaluateStack) }, Modifier.fillMaxWidth())
-                    }
-                },
-            )
+            Box(Modifier.fillMaxSize()) {
+                MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, modifier = Modifier.fillMaxSize().padding(bottom = if (state.evaluationState == EvaluationState.Running) 148.dp else 52.dp), onRequestTransfer = requestTransfer)
+                EvaluateFooter(
+                    callbacks = callbacks,
+                    running = state.evaluationState == EvaluationState.Running,
+                    stage = state.streamedEvaluationText.lines().lastOrNull { it.isNotBlank() }.orEmpty(),
+                    animationsEnabled = animationsEnabled,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                BreathingFab("Mittel hinzufügen", animationsEnabled, { if (state.stackLocked) callbacks.onEvent(StackLaborEvent.ReportStackLocked) else callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stackId, Origin.StackDetail)) }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 68.dp))
+            }
         }
         if (menuOpen) {
             val menuShape = RoundedCornerShape(16.dp)

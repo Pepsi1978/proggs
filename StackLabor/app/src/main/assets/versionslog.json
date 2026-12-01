@@ -24,6 +24,7 @@
     {"versionCode": 75, "versionName": "0.3.57", "stand": "18.11.2026, 08:45 Uhr", "notiz": "Die OpenAI-Modellwahl bietet jetzt die neuen Modelle GPT-6.2 Sol und GPT-6.2 Astra statt GPT-6.1 Sol und GPT-6 Astra; gespeicherte Auswahlen wechseln automatisch mit."},
     {"versionCode": 76, "versionName": "0.3.58", "stand": "01.12.2026, 12:15 Uhr", "notiz": "In jedem Stack stehen aktive Mittel jetzt oben, in der Reihenfolge, in der du sie anhakst; abgehakte rutschen in die inaktive Gruppe."},
     {"versionCode": 77, "versionName": "0.3.59", "stand": "01.12.2026, 12:19 Uhr", "notiz": "Review-Korrekturen: Neue Stacks springen beim ersten Häkchen nicht mehr um, und Verschieben per Ziehen oder Jarvis hält aktive Mittel immer oben."},
-    {"versionCode": 78, "versionName": "0.3.60", "stand": "01.12.2026, 12:54 Uhr", "notiz": "In der Stack-Ansicht steht bei nicht täglich geplanten Mitteln jetzt das Einnahmeintervall direkt hinter Dosis und Kapselanzahl, etwa alle 2 Tage."}
+    {"versionCode": 78, "versionName": "0.3.60", "stand": "01.12.2026, 12:54 Uhr", "notiz": "In der Stack-Ansicht steht bei nicht täglich geplanten Mitteln jetzt das Einnahmeintervall direkt hinter Dosis und Kapselanzahl, etwa alle 2 Tage."},
+    {"versionCode": 79, "versionName": "0.3.61", "stand": "01.12.2026, 12:57 Uhr", "notiz": "Aufgeklappt zeigt das Fold jetzt dieselbe einspaltige Ansicht wie zugeklappt, ohne Zweiteilung."}
 ]
 }

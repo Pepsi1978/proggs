@@ -19,7 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -742,22 +741,6 @@ fun BottomSheetFrame(
                     content()
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun AdaptiveSplit(
-    narrow: @Composable () -> Unit,
-    primary: @Composable RowScope.() -> Unit,
-    secondary: @Composable RowScope.() -> Unit,
-) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth < 600.dp) narrow()
-        else Row(Modifier.fillMaxSize()) {
-            Row(Modifier.weight(0.42f).fillMaxHeight(), content = primary)
-            Box(Modifier.width(1.dp).fillMaxHeight().background(StackLaborTheme.colors.border))
-            Row(Modifier.weight(0.58f).fillMaxHeight(), content = secondary)
         }
     }
 }
