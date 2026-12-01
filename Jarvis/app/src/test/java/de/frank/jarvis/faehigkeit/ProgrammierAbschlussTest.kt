@@ -66,6 +66,18 @@ class ProgrammierAbschlussTest {
         assertEquals("Tunnel", f.weg)
     }
 
+    @Test fun installMeldungenMitAppUndGeraet() {
+        // Seit 1.8.981 nennt der Hook App, Version und Gerät hinter dem bekannten Anfang.
+        val ok = ProgrammierAbschluss.fakten(listOf("📲 Auf dem Handy installiert (WLAN): Kimi Kompass 1.0.12 (Update)"))
+        assertEquals(Stand.JA, ok.installiert)
+        assertEquals("WLAN", ok.weg)
+        val fehl = ProgrammierAbschluss.fakten(listOf("📲 Auf dem Handy installiert (WLAN): A", "🔴 Installation fehlgeschlagen: B auf dem Handy: Gerät nicht erreichbar"))
+        assertEquals(Stand.FEHLGESCHLAGEN, fehl.installiert)
+        // Nur aufs Tablet installiert heißt nicht „auf dem Handy installiert“.
+        assertEquals(Stand.UNBEKANNT, ProgrammierAbschluss.fakten(listOf("📲 Auf dem Tablet installiert (WLAN): A")).installiert)
+        assertEquals(Stand.UNBEKANNT, ProgrammierAbschluss.fakten(listOf("⏳ Installation läuft im Hintergrund: A → Handy")).installiert)
+    }
+
     @Test fun fertigIstKeineInstallation() {
         // Nur „fertig“ ohne Belege: nichts wird als erledigt angesagt.
         val f = ProgrammierAbschluss.fakten(listOf("Gestartet: PC.", "Jarvis 1.8.200 ist fertig."))

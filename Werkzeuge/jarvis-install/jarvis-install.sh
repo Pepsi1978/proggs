@@ -67,7 +67,7 @@ for A in "${ARG_I[@]}"; do [ -f "$A" ] || ende fehler "APK nicht gefunden: $A"; 
 SAMMEL=""; [ "$N" -gt 1 ] && SAMMEL=1
 
 # Je APK: Schnappschuss, Paket, Name, versionCode, Erstinstallation, Sitzung, Pflicht-Teil, Stand und Grund.
-APK_I=(); PAKET_I=(); NAME_I=(); CODE_I=(); ERST_I=(); SITZ_I=(); TEIL_I=(); STAND_I=(); GRUND_I=()
+APK_I=(); PAKET_I=(); NAME_I=(); CODE_I=(); VNAME_I=(); ERST_I=(); SITZ_I=(); TEIL_I=(); STAND_I=(); GRUND_I=()
 # Bis aufraeumen die Falle übernimmt, räumt diese die Kopien bei jedem frühen Ende weg.
 weg_mit_kopien() { local i=0; while [ $i -lt ${#APK_I[@]} ]; do rm -f "${APK_I[$i]}"; i=$((i + 1)); done; }
 trap weg_mit_kopien EXIT
@@ -84,11 +84,12 @@ while [ $I -lt "$N" ]; do
   # Git Bash (Windows, über auf-beide.sh): adb.exe versteht /tmp/… nicht, deshalb in Windows-Form.
   command -v cygpath >/dev/null 2>&1 && K="$(cygpath -m "$K")"
   # Paket und Name der App aus der APK. Ohne lesbares Paket gilt nur eine Jarvis-APK als Jarvis, alles andere scheitert.
-  P=""; NAME=""; CODE=""
+  P=""; NAME=""; CODE=""; VNAME=""
   if [ -n "$AAPT2" ]; then
     BADGING="$("$AAPT2" dump badging "$K" 2>/dev/null | tr -d '\r')"
     P="$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
     CODE="$(echo "$BADGING" | head -1 | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")"
+    VNAME="$(echo "$BADGING" | head -1 | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
     # „|“ trennt die Namen der Sammelfrage, Anführungszeichen und Shell-Zeichen würden den Aufruf am Gerät brechen.
     NAME="$(echo "$BADGING" | sed -n "s/^application-label:'\(.*\)'$/\1/p" | head -1 | tr -d "'\"\\\\\$\`|")"
   fi
@@ -101,7 +102,7 @@ while [ $I -lt "$N" ]; do
     esac
   fi
   [ -n "$NAME" ] || NAME="$P"
-  APK_I[$I]="$K"; PAKET_I[$I]="$P"; NAME_I[$I]="$NAME"; CODE_I[$I]="$CODE"; ERST_I[$I]=false
+  APK_I[$I]="$K"; PAKET_I[$I]="$P"; NAME_I[$I]="$NAME"; CODE_I[$I]="$CODE"; VNAME_I[$I]="$VNAME"; ERST_I[$I]=false
   SITZ_I[$I]=""; TEIL_I[$I]=""; STAND_I[$I]="$STAND"; GRUND_I[$I]="$GRUND"
   I=$((I + 1))
 done
@@ -336,9 +337,12 @@ installiere_alle() {
 sammel_ende() {
   local i=0 gut=0 fehlt=""
   while [ $i -lt "$N" ]; do
+    # „Ergebnis: …“ für Menschen und den Jarvis-Hook, JARVIS_INSTALL_ERGEBNIS für auf-beide.sh.
     if [ "${STAND_I[$i]}" = installiert ]; then
+      echo "Ergebnis: ${NAME_I[$i]}${VNAME_I[$i]:+ ${VNAME_I[$i]}} installiert"
       echo "JARVIS_INSTALL_ERGEBNIS $((i + 1)) installiert"; gut=$((gut + 1))
     else
+      echo "Ergebnis: ${NAME_I[$i]}${VNAME_I[$i]:+ ${VNAME_I[$i]}} nicht installiert (${GRUND_I[$i]:-ohne Grund})"
       echo "JARVIS_INSTALL_ERGEBNIS $((i + 1)) fehler (${GRUND_I[$i]:-nicht installiert})"
       fehlt="${fehlt:+$fehlt, }${NAME_I[$i]}"
     fi
@@ -391,7 +395,8 @@ while [ $I -lt "$N" ]; do
   if [ "${STAND_I[$I]}" = bereit ]; then
     # Erstinstallation oder Update: Nur so nennt das Fenster den richtigen Satz.
     handy pm path "${PAKET_I[$I]}" | grep -q '^package:' || ERST_I[$I]=true
-    echo "App: ${NAME_I[$I]} (${PAKET_I[$I]}), $([ "${ERST_I[$I]}" = true ] && echo Erstinstallation || echo Update)"
+    # Diese Zeile liest auch der Jarvis-Hook (Meldung „📲 Auf dem Handy installiert …: <Name> <Version>“).
+    echo "App: ${NAME_I[$I]}${VNAME_I[$I]:+ ${VNAME_I[$I]}} (${PAKET_I[$I]}), $([ "${ERST_I[$I]}" = true ] && echo Erstinstallation || echo Update)"
   fi
   I=$((I + 1))
 done

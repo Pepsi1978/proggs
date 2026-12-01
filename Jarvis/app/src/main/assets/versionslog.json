@@ -997,6 +997,7 @@
     {"versionCode": 988, "versionName": "1.8.977", "stand": "01.12.2026, 12:29 Uhr", "notiz": "Das Installationsfenster für andere Apps zeigt und sagt jetzt wörtlich dieselben Sätze wie bei Jarvis, nur mit dem Namen der App statt Jarvis."},
     {"versionCode": 989, "versionName": "1.8.978", "stand": "01.12.2026, 12:31 Uhr", "notiz": "Andere Apps werden auch dann installiert, wenn das Installationsfenster nicht erscheinen kann, und parallele Installationen auf Handy und Tablet stören sich nicht mehr."},
     {"versionCode": 990, "versionName": "1.8.979", "stand": "01.12.2026, 12:46 Uhr", "notiz": "Mehrere Apps auf einmal kommen mit einer gemeinsamen Installationsfrage samt allen App-Namen, und auch vom Windows-PC und vom Server nennt das Fenster den richtigen App-Namen."},
-    {"versionCode": 991, "versionName": "1.8.980", "stand": "01.12.2026, 12:56 Uhr", "notiz": "Die Installationsfrage ist robuster: ein kurzer Verbindungsabbruch überspringt keine gewählte Zeit mehr, und eine doppelt ankommende Frage erscheint nicht ein zweites Mal."}
+    {"versionCode": 991, "versionName": "1.8.980", "stand": "01.12.2026, 12:56 Uhr", "notiz": "Die Installationsfrage ist robuster: ein kurzer Verbindungsabbruch überspringt keine gewählte Zeit mehr, und eine doppelt ankommende Frage erscheint nicht ein zweites Mal."},
+    {"versionCode": 992, "versionName": "1.8.981", "stand": "01.12.2026, 13:28 Uhr", "notiz": "Die Programmier-Sitzung meldet Installationen, Bauten und Pushes nur noch, wenn sie wirklich gelaufen sind, und nennt dabei App, Version, Gerät und Grund."}
 ]
 }

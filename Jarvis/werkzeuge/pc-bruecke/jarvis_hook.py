@@ -1391,6 +1391,412 @@ def lokal(art: str) -> int:
         return 0
 
 
+# ---------------------------------------------------------------- Befehle auswerten (Bau, Git, Installation, APK-Update)
+#
+# Gemeldet wird nur, was ein Befehl wirklich getan hat (01.12.2026). Früher reichte „jarvis-install“ irgendwo im Befehl und
+# „…STATUS=fehler“ irgendwo im Text: Jedes Lesen eines Installationsskripts meldete „🔴 Installation fehlgeschlagen“, jeder
+# Hintergrundstart sofort „📲 Auf dem Handy installiert“. Jetzt:
+#   - Die Befehlszeile wird wie von der Shell zerlegt (Anführungszeichen, Heredocs, Zeilenfortsetzungen); gezählt wird nur ein
+#     Programm an Befehlsposition, auch hinter bash, timeout, nohup, env, ssh …, su -c, pwsh -File oder & "…bash.exe".
+#   - Ergebnisse nur aus Statuszeilen am Zeilenanfang der echten Ausgabe (oder der Datei, in die der Schritt schreibt).
+#   - Jeder Schritt wird für sich bewertet; der Exit-Status der ganzen Zeile zählt nur für ihren letzten Schritt.
+#   - Läuft ein Schritt im Hintergrund, kommt „⏳ … läuft im Hintergrund“ und das Ergebnis, sobald es in seiner Ausgabe steht
+#     (beim nächsten Werkzeug oder spätestens am Zugende).
+# Die Präfixe „📲 Auf dem Handy installiert (WLAN)“, „🔴 Installation fehlgeschlagen“, „📦 Committet“ … liest
+# ProgrammierAbschluss.kt; Tablet-Meldungen haben bewusst einen eigenen Anfang, sie gelten dort nicht als Handy-Ergebnis.
+
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+_STATUS = re.compile(r"(?m)^(JARVIS_INSTALL_STATUS|APK_INSTALL_STATUS|AUF_BEIDE_STATUS)=(\w+)(?: \((.*)\))?[ \t]*$")
+_WRAPPER = {"time", "nohup", "env", "exec", "command", "builtin", "caffeinate", "sudo"}
+_SHELLS = {"bash", "sh", "zsh", "bash.exe", "sh.exe"}
+_PWSH = {"pwsh", "pwsh.exe", "powershell", "powershell.exe"}
+
+
+def befehlsteile(befehl: str) -> list[tuple[str, bool]]:
+    """Zerlegt eine Befehlszeile an ;, &&, ||, |, & und Zeilenumbrüchen, aber nie innerhalb von Anführungszeichen.
+    Liefert (Teil, im_hintergrund); im_hintergrund = der Teil endet mit einem einzelnen &."""
+    text = _HEREDOC.sub("<<TEXT", befehl).replace("\\\n", " ")
+    teile: list[tuple[str, bool]] = []
+    aktuell, quote, i = [], "", 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            aktuell.append(c)
+            if c == "\\" and quote == '"' and i + 1 < len(text):
+                aktuell.append(text[i + 1]); i += 2; continue
+            if c == quote:
+                quote = ""
+            i += 1; continue
+        if c in "'\"":
+            quote = c; aktuell.append(c); i += 1; continue
+        zwei = text[i:i + 2]
+        if zwei in ("&&", "||"):
+            teile.append(("".join(aktuell), False)); aktuell = []; i += 2; continue
+        if c == "&" and (i == 0 or text[i - 1] not in "<>") and not text[i + 1:i + 2] in (">",):
+            teile.append(("".join(aktuell), True)); aktuell = []; i += 1; continue
+        if c in ";\n" or (c == "|" and text[i - 1:i] != ">"):
+            teile.append(("".join(aktuell), False)); aktuell = []; i += 1; continue
+        aktuell.append(c); i += 1
+    teile.append(("".join(aktuell), False))
+    return [(t.strip(), bg) for t, bg in teile if t.strip()]
+
+
+def _woerter(teil: str) -> list[str]:
+    """Wörter eines Teils mit Anführungszeichen entfernt, Backslashes bleiben (Windows-Pfade)."""
+    try:
+        import shlex
+        roh = shlex.split(teil, posix=False)
+    except ValueError:
+        roh = teil.split()
+    return [w[1:-1] if len(w) >= 2 and w[0] == w[-1] and w[0] in "'\"" else w for w in roh]
+
+
+def _name(pfad: str) -> str:
+    return re.split(r"[\\/]", pfad)[-1].lower()
+
+
+def aufrufe(befehl: str, tiefe: int = 0) -> list[dict]:
+    """Die tatsächlich ausgeführten Programme einer Befehlszeile: je {prog, args, teil, letzter, bg}. Verschachtelte Aufrufe
+    (bash -c, ssh host '…', su … -c '…') werden aufgelöst."""
+    teile = befehlsteile(befehl)
+    raus: list[dict] = []
+    for n, (teil, bg) in enumerate(teile):
+        w = _woerter(teil)
+        while w and (w[0] in ("(", "{", "!") or re.match(r"^(?:export\s+)?\w+=", w[0]) or w[0] == "export"):
+            w = w[1:]
+        innen = None
+        while w:
+            k = _name(w[0])
+            if k in _WRAPPER:
+                w = w[1:]
+                while w and (w[0].startswith("-") or re.match(r"^\w+=", w[0])):
+                    w = w[1:]
+            elif k in ("timeout", "gtimeout"):
+                w = w[1:]
+                while w and w[0].startswith("-"):
+                    w = w[1:]
+                w = w[1:]  # die Dauer
+            elif k == "&":
+                w = w[1:]
+            elif k in _SHELLS:
+                if len(w) > 2 and w[1] == "-c":
+                    innen = w[2]; break
+                if len(w) > 1 and w[1].startswith("-"):
+                    w = []; break   # bash -n, bash -x … : Prüfung, kein Lauf
+                w = w[1:]
+            elif k in _PWSH:
+                datei = [i for i, x in enumerate(w) if x.lower() in ("-file", "-f")]
+                befehl_arg = [i for i, x in enumerate(w) if x.lower() in ("-command", "-c")]
+                if datei and datei[0] + 1 < len(w):
+                    w = w[datei[0] + 1:]
+                elif befehl_arg and befehl_arg[0] + 1 < len(w):
+                    innen = " ".join(w[befehl_arg[0] + 1:]); break
+                else:
+                    w = []
+                break
+            elif k == "su":
+                c = [i for i, x in enumerate(w) if x == "-c"]
+                innen = w[c[0] + 1] if c and c[0] + 1 < len(w) else None
+                break
+            elif k == "ssh":
+                # ssh [Optionen] host Befehl …: Optionen mit Wert überspringen, dann der Host, dann der Befehl bis zur Umleitung.
+                i = 1
+                while i < len(w) and w[i].startswith("-"):
+                    i += 2 if w[i] in ("-i", "-p", "-o", "-l", "-F", "-J", "-b", "-c", "-E", "-L", "-R", "-D", "-W") else 1
+                befehl_teile = []
+                for x in w[i + 1:]:
+                    if re.match(r"^\d?>", x):
+                        break
+                    befehl_teile.append(x)
+                innen = " ".join(befehl_teile) or None
+                break
+            else:
+                break
+        if innen and tiefe < 3:
+            for a in aufrufe(innen, tiefe + 1):
+                raus.append(dict(a, teil=teil, letzter=a["letzter"] and n == len(teile) - 1, bg=a["bg"] or bg))
+            continue
+        if w:
+            raus.append({"prog": _name(w[0]), "args": w[1:], "teil": teil, "letzter": n == len(teile) - 1, "bg": bg})
+    return raus
+
+
+def roh_ausgabe(aus, eingabe: dict) -> str:
+    """Die echte Ausgabe mit Zeilenumbrüchen (nicht das JSON darum, sonst greift kein Zeilenanfang)."""
+    if isinstance(aus, dict):
+        text = "\n".join(str(aus.get(k) or "") for k in ("stdout", "stderr", "output"))
+    elif isinstance(aus, list):
+        text = "\n".join(str(t.get("text", "")) if isinstance(t, dict) else str(t) for t in aus)
+    else:
+        text = str(aus or "")
+    if eingabe.get("error"):
+        text += "\n" + str(eingabe.get("error"))
+    # Eigene Zeitstempel („12:47:28 JARVIS_…“) wie die echte Ausgabe lesen.
+    return re.sub(r"(?m)^\d{2}:\d{2}:\d{2} ", "", text.replace("\r", ""))
+
+
+def _kurz(text: str, n: int = 160) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+def _projekt(pfad: str) -> str:
+    """…/<Projekt>/app/build/… → Projekt, sonst der Dateiname."""
+    p = pfad.replace("\\", "/").strip("'\"")
+    if "/app/build/" in p:
+        return p.split("/app/build/")[0].rstrip("/").split("/")[-1]
+    return p.split("/")[-1]
+
+
+def _apks(args: list[str]) -> str:
+    return ", ".join(_projekt(a) for a in args if a.lower().endswith(".apk")) or "App"
+
+
+def _ziel(args: list[str]) -> str:
+    for i, a in enumerate(args[:-1]):
+        if a.lower() in ("--ziel", "-ziel") and args[i + 1].lower() == "tablet":
+            return "Tablet"
+    return "Handy"
+
+
+def _geraet_von_adresse(adresse: str) -> str:
+    """Handy oder Tablet zu einer adb-Adresse: Tunnel-IP oder Seriennummer aus Werkzeuge/adb-wlan/geraete.json."""
+    try:
+        geraete = json.loads((Path(__file__).resolve().parents[3] / "Werkzeuge" / "adb-wlan" / "geraete.json").read_text(encoding="utf-8"))
+        host = adresse.rsplit(":", 1)[0]
+        for name, g in geraete.items():
+            if host in (g.get("tunnelIp"), g.get("serial")) or adresse == g.get("serial"):
+                return "Tablet" if name == "tablet" else "Handy"
+    except Exception:
+        pass
+    return "Handy"
+
+
+def _fehl_meldung(geraet: str, rest: str) -> str:
+    """Handy: der Anfang, den ProgrammierAbschluss als Handy-Ergebnis liest; Tablet: eigener Anfang."""
+    return ("🔴 Installation fehlgeschlagen" if geraet == "Handy" else "🔴 Installation auf dem Tablet fehlgeschlagen") + rest
+
+
+def _ausgabe_je_lauf(text: str) -> list[str]:
+    """Teilt die Ausgabe nach Statuszeilen: je beendetem Installationslauf ein Abschnitt (mehrere Läufe in einer Zeile)."""
+    abschnitte, start = [], 0
+    for m in _STATUS.finditer(text):
+        abschnitte.append(text[start:m.end()])
+        start = m.end()
+    return abschnitte
+
+
+def install_ergebnis(text: str, prog: str, args: list[str]) -> list[str] | None:
+    """Meldungen zu einem beendeten Lauf von jarvis-install, apk-install oder auf-beide; None, solange keine Statuszeile da ist."""
+    status = _STATUS.findall(text)
+    if not status:
+        return None
+    if prog == "auf-beide.sh":
+        gut: dict[str, list[str]] = {}
+        weg_je: dict[str, str] = {}
+        schlecht: dict[str, list[str]] = {}
+        for g, adresse, app, erg in re.findall(r"(?m)^(handy|tablet) \(([^)]+)\): (.+?) → (.*)$", text):
+            name = g.capitalize()
+            if erg.startswith("installiert") or erg.startswith("JARVIS_INSTALL_STATUS=installiert"):
+                gut.setdefault(name, []).append(app)
+                weg_je[name] = installweg(f"adb -s {adresse}")
+            else:
+                grund = re.sub(r"^(?:\w+_STATUS=)?fehler \((.*)\)$", r"\1", erg)
+                schlecht.setdefault(name, []).append(f"{app} ({_kurz(grund, 120)})")
+        for g in re.findall(r"(?m)^(handy|tablet): nicht erreichbar$", text):
+            schlecht.setdefault(g.capitalize(), []).append("Gerät nicht erreichbar")
+        raus = [f"📲 Auf dem {g} installiert{weg_je.get(g, '')}: {', '.join(apps)}" for g, apps in gut.items()]
+        raus += [_fehl_meldung(g, f" auf dem {g}: " + "; ".join(f)) for g, f in schlecht.items()]
+        return raus or [_fehl_meldung("Handy", ": " + _kurz(status[-1][2] or "kein Ergebnis", 160))]
+    geraet = _ziel(args)
+    art, wert, rest = status[-1]
+    weg = installweg(f"adb -s {rest}") if wert == "installiert" and rest else ""
+    # Sammelinstallation: je App eine Zeile „Ergebnis: <Name> installiert | nicht installiert (<Grund>)“.
+    ok = re.findall(r"(?m)^Ergebnis: (.+?) installiert$", text)
+    nein = re.findall(r"(?m)^Ergebnis: (.+?) nicht installiert \((.*)\)$", text)
+    if ok or nein:
+        if not weg:
+            m = re.search(r"über (\S+:\d+) \.\.\.", text)
+            weg = installweg(f"adb -s {m.group(1)}") if m else ""
+        raus = [f"📲 Auf dem {geraet} installiert{weg}: {', '.join(ok)}"] if ok else []
+        if nein:
+            raus.append(_fehl_meldung(geraet, f" auf dem {geraet}: " + "; ".join(f"{n} ({_kurz(g, 100)})" for n, g in nein)))
+        return raus
+    apps = re.findall(r"(?m)^App: (.+?) \([^()]*\), (Update|Erstinstallation)$", text)
+    was = f"{apps[-1][0]} ({apps[-1][1]})" if apps else _apks(args)
+    if wert == "installiert":
+        return [f"📲 Auf dem {geraet} installiert{weg}: {was}"]
+    return [_fehl_meldung(geraet, f": {was} auf dem {geraet}: {_kurz(rest or 'ohne Grund', 160)}")]
+
+
+def _art(a: dict) -> str:
+    """Welche Art Schritt: install, apk-update, bau, commit, push, adb-install oder leer."""
+    prog, args = a["prog"], a["args"]
+    if prog in ("jarvis-install.sh", "jarvis-install.ps1", "auf-beide.sh", "apk-install.sh"):
+        return "install"
+    if prog == "apk-update.ps1":
+        return "apk-update"
+    if prog in ("gradlew", "gradlew.bat") and _bau_tasks(args):
+        return "bau"
+    if prog in ("git", "git.exe"):
+        rest = list(args)
+        while rest and rest[0] in ("-C", "-c"):
+            rest = rest[2:]
+        if rest and rest[0] == "commit" and not {"--dry-run"} & set(rest):
+            return "commit"
+        if rest and rest[0] == "push" and not {"-n", "--dry-run"} & set(rest):
+            return "push"
+        return ""
+    if prog in ("adb", "adb.exe") and any(x in ("install", "install-multiple") for x in args):
+        return "adb-install"
+    return ""
+
+
+def _bau_tasks(args: list[str]) -> list[str]:
+    return [x for x in args if not x.startswith("-") and re.match(r"^(?::?[\w-]+:)*(assemble\w*|install\w*|bundle\w*|build)$", x)]
+
+
+def _umleitung(teil: str) -> str:
+    """Die Datei, in die dieser Teil seine Ausgabe schreibt (> datei), sonst leer."""
+    for _, ziel in reversed(re.findall(r"(?:^|\s)\d?>>?\s*(['\"]?)([^\s'\";|&]+)\1", teil)):
+        if ziel not in ("/dev/null",) and not ziel.startswith("&"):
+            return os.path.expanduser(ziel)
+    return ""
+
+
+def _claude_ausgabe(aus) -> str:
+    """Die Ausgabedatei, in die Claude Code einen in den Hintergrund geschobenen Befehl schreibt."""
+    kennung = aus.get("backgroundTaskId") if isinstance(aus, dict) else ""
+    if not kennung:
+        return ""
+    import glob
+    import tempfile
+    for basis in {tempfile.gettempdir(), "/tmp", "/private/tmp"}:
+        treffer = glob.glob(os.path.join(basis, "claude*", "*", "*", "tasks", f"{kennung}.output"))
+        if treffer:
+            return treffer[0]
+    return ""
+
+
+def _lies(datei: str) -> str:
+    try:
+        return roh_ausgabe(Path(datei).read_text(encoding="utf-8", errors="replace"), {})
+    except OSError:
+        return ""
+
+
+def schritt_ergebnis(art: str, a: dict, text: str, gescheitert: bool) -> list[str] | None:
+    """Meldungen zu einem beendeten Schritt; None = (noch) kein Ergebnis erkennbar. [gescheitert] = Exit-Status ungleich 0,
+    nur für den letzten Schritt einer Zeile bekannt."""
+    args = a["args"]
+    if art == "install":
+        return install_ergebnis(text, a["prog"], args)
+    if art == "apk-update":
+        m = re.search(r"(?m)^APK_UPDATE_STATUS=(\w[\w-]*)", text)
+        projekt = next((args[i + 1] for i, x in enumerate(args[:-1]) if x.lower() == "-projekt"), "")
+        name = f" ({projekt})" if projekt else ""
+        if not m:
+            return [f"🔴 APK-Update fehlgeschlagen{name}: abgebrochen ohne Ergebnis"] if gescheitert else None
+        s = m.group(1)
+        if s == "fehler":
+            grund = re.search(r"(?m)^APK_UPDATE_FEHLER=(.*)$", text)
+            return [f"🔴 APK-Update fehlgeschlagen{name}" + (f": {_kurz(grund.group(1), 140)}" if grund else "")]
+        return [{"gestartet": f"☁️ APK-Update gestartet{name}, Upload läuft im Hintergrund",
+                 "laeuft": f"☁️ APK-Update gestartet{name}, Upload läuft im Hintergrund",
+                 "ok": f"☁️ APK-Update für UpdateStation bereit{name}",
+                 "already-current": f"☁️ APK-Update für UpdateStation bereit{name}",
+                 "ausgesetzt": f"⏸️ APK-Update ausgesetzt, kein Upload{name}",
+                 "vorbereitet": f"📝 APK-Update vorbereitet{name}: Versionslog ergänzt, noch nichts hochgeladen"}.get(s, f"APK-Update{name}: {s}")]
+    if art == "bau":
+        tasks = ", ".join(_bau_tasks(args))
+        if re.search(r"(?m)^BUILD FAILED", text) or gescheitert:
+            return [f"🔴 Bau fehlgeschlagen ({tasks})"]
+        if re.search(r"(?m)^BUILD SUCCESSFUL", text) or not a["bg"]:
+            return [f"🔨 Bau erfolgreich ({tasks})"]
+        return None
+    if art == "push":
+        if re.search(r"! \[(?:rejected|remote rejected)\]|error: failed to push|fatal: ", text) or gescheitert:
+            return ["🔴 Push fehlgeschlagen"]
+        if re.search(r"->|Everything up-to-date", text) or not a["bg"]:
+            return ["⬆️ Gepusht"]
+        return None
+    if art == "commit":
+        if re.search(r"nothing to commit|no changes added to commit|nichts zu committen", text) or gescheitert:
+            return ["🔴 Commit fehlgeschlagen"]
+        return ["📦 Committet"]
+    if art == "adb-install":
+        s = next((args[i + 1] for i, x in enumerate(args[:-1]) if x == "-s"), "")
+        geraet = _geraet_von_adresse(s) if s else "Handy"
+        weg = installweg(f"adb -s {s}") if s else ""
+        if re.search(r"(?m)^Success", text) and not gescheitert:
+            return [f"📲 Auf dem {geraet} installiert{weg}: {_apks(args)}"]
+        fehler = re.search(r"(?m)^(?:Failure|adb: failed).*$|INSTALL_FAILED_\w+", text)
+        if fehler or gescheitert:
+            return [_fehl_meldung(geraet, f": {_apks(args)}" + (f": {_kurz(fehler.group(0), 140)}" if fehler else ""))]
+        return None
+    return None
+
+
+_LAEUFT = {"install": "Installation", "apk-update": "APK-Update", "bau": "Bau", "push": "Push", "commit": "Commit", "adb-install": "Installation"}
+
+
+def befehl_meldungen(befehl: str, aus, eingabe: dict, z: dict) -> list[str]:
+    """Was dieser Befehl tatsächlich getan hat, als lesbare Meldungen für Jarvis (leer = nichts Meldenswertes)."""
+    text = roh_ausgabe(aus, eingabe)
+    gescheitert = eingabe.get("hook_event_name") == "PostToolUseFailure" or (isinstance(aus, dict) and bool(aus.get("interrupted")))
+    claude_hg = isinstance(aus, dict) and bool(aus.get("backgroundTaskId"))
+    schritte = [(a, _art(a)) for a in aufrufe(befehl)]
+    schritte = [(a, art) for a, art in schritte if art]
+    installs = [a for a, art in schritte if art == "install"]
+    abschnitte = _ausgabe_je_lauf(text)
+    raus: list[str] = []
+    # Leitet die Zeile die Ausgabe am Ende um („… | while …; done > lauf.log“), gilt diese Datei für Installationen ohne eigene.
+    zeilen_datei = _umleitung(befehlsteile(befehl)[-1][0]) if befehlsteile(befehl) else ""
+    for a, art in schritte:
+        hintergrund = a["bg"] or claude_hg
+        a = dict(a, bg=hintergrund)
+        datei = _umleitung(a["teil"]) or (zeilen_datei if art == "install" else "")
+        # Was dieser Schritt geschrieben hat: seine Umleitungsdatei, sonst die gemeinsame Ausgabe (je Lauf ein Abschnitt).
+        if datei and not hintergrund:
+            eigen = _lies(datei)
+        elif art == "install" and len(installs) > 1 and installs.index(a) < len(abschnitte):
+            eigen = abschnitte[installs.index(a)]
+        else:
+            eigen = text
+        ergebnis = schritt_ergebnis(art, a, eigen, gescheitert and a["letzter"] and not hintergrund)
+        if ergebnis is not None:
+            raus += ergebnis
+            continue
+        if hintergrund:
+            quelle = datei or _claude_ausgabe(aus)
+            ziel = ("Handy und Tablet" if a["prog"] == "auf-beide.sh" else _ziel(a["args"])) if art == "install" else ""
+            was = f": {_apks(a['args'])} → {ziel}" if art == "install" else ""
+            raus.append(f"⏳ {_LAEUFT[art]} läuft im Hintergrund{was}")
+            if quelle:
+                z.setdefault("installationen", []).append({"datei": quelle, "art": art, "aufruf": a, "seit": time.time()})
+    return raus
+
+
+def hintergrund_ergebnisse(z: dict) -> list[str]:
+    """Meldungen zu Schritten, die im Hintergrund liefen und jetzt ein Ergebnis in ihrer Ausgabe haben. Nach 3 Stunden ohne
+    Ergebnis eine ehrliche Meldung statt stillem Verwerfen."""
+    raus, bleibt = [], []
+    for lauf in z.get("installationen", []):
+        a = lauf.get("aufruf")
+        if not isinstance(a, dict):   # Eintrag aus einer älteren Fassung
+            continue
+        a = dict(a, bg=True)
+        ergebnis = schritt_ergebnis(lauf.get("art", "install"), a, _lies(lauf["datei"]), False)
+        if ergebnis is not None:
+            raus += ergebnis
+        elif time.time() - lauf.get("seit", 0) < 3 * 3600:
+            bleibt.append(lauf)
+        else:
+            raus.append(f"⚠️ {_LAEUFT.get(lauf.get('art', 'install'), 'Lauf')} im Hintergrund ohne Ergebnis nach 3 Stunden: {_apks(a.get('args', []))}")
+    z["installationen"] = bleibt
+    return raus
+
+
 # ---------------------------------------------------------------- Ereignisse
 
 def post(eingabe: dict) -> None:
@@ -1411,6 +1817,9 @@ def post(eingabe: dict) -> None:
             erledigt = [(v["frage_id"], "beantwortet_am_pc", antwort_text(aus)) for _, v in offene_am_pc(z, str(eingabe.get("tool_use_id") or ""))]
         else:
             erledigt = [(v["frage_id"], v.get("ausgang") or "erledigt", v.get("text", "")) for _, v in offene_am_pc(z)]
+        # Im Hintergrund gestartete Installationen, deren Ergebnis inzwischen in ihrer Ausgabedatei steht: sofort melden.
+        nachgereicht = hintergrund_ergebnisse(z)
+        z["offen"] += nachgereicht
         if werkzeug in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
             pfad = ein.get("file_path") or ein.get("notebook_path") or ""
             if pfad:
@@ -1418,40 +1827,13 @@ def post(eingabe: dict) -> None:
             raus += sammel(z, None)
         elif werkzeug in ("Bash", "PowerShell"):
             befehl = str(ein.get("command", ""))
-            text = json.dumps(aus, ensure_ascii=False) if not isinstance(aus, str) else aus
-            # Ein Exit-Code ungleich 0 kommt nur als PostToolUseFailure an; dazu Fehler, die mit Exit 0 enden.
-            fehlgeschlagen = eingabe.get("hook_event_name") == "PostToolUseFailure" or \
-                bool(re.search(r"BUILD FAILED|INSTALL_FAILED|! \[rejected\]|APK_UPDATE_STATUS=fehler|JARVIS_INSTALL_STATUS=fehler", text)) or \
-                (isinstance(aus, dict) and bool(aus.get("interrupted")))
-            if re.search(r"gradlew(\.bat)?\b.*\b(assemble|install|build|bundle)", befehl):
-                raus += sammel(z, "🔴 Bau fehlgeschlagen" if fehlgeschlagen else "🔨 Bau erfolgreich", sofort=True)
-            elif re.search(r"\bgit\b.*\bpush\b", befehl):
-                raus += sammel(z, "🔴 Push fehlgeschlagen" if fehlgeschlagen else "⬆️ Gepusht", sofort=True)
-            elif re.search(r"\bgit\b.*\bcommit\b", befehl):
-                raus += sammel(z, "🔴 Commit fehlgeschlagen" if fehlgeschlagen else "📦 Committet", sofort=True)
-            elif "jarvis-install" in befehl:
-                # Das Skript wählt das Gerät selbst und nennt es erst in seiner Rückmeldung.
-                m = re.search(r"JARVIS_INSTALL_STATUS=installiert \(([^)]+)\)", text)
-                weg = installweg(f"adb -s {m.group(1)}") if m else ""
-                raus += sammel(z, "🔴 Installation fehlgeschlagen" if fehlgeschlagen else "📲 Auf dem Handy installiert" + weg, sofort=True)
-            elif re.search(r"\badb\b.*\binstall\b", befehl):
-                raus += sammel(z, "🔴 Installation fehlgeschlagen" if fehlgeschlagen else "📲 Auf dem Handy installiert" + installweg(befehl), sofort=True)
-            elif re.search(r"apk-update", befehl):
-                # „bereit“ nur mit Beleg: Ein Befehl, der den Skill bloß nennt, oder ein Lauf im Hintergrund meldet hier nichts.
-                if fehlgeschlagen:
-                    raus += sammel(z, "🔴 APK-Update fehlgeschlagen", sofort=True)
-                elif re.search(r"APK_UPDATE_STATUS=(gestartet|laeuft)", text):
-                    raus += sammel(z, "☁️ APK-Update gestartet, Upload läuft im Hintergrund", sofort=True)
-                elif re.search(r"APK_UPDATE_STATUS=(ok|already-current)", text):
-                    raus += sammel(z, "☁️ APK-Update für UpdateStation bereit", sofort=True)
-                elif "APK_UPDATE_STATUS=ausgesetzt" in text:
-                    raus += sammel(z, "⏸️ APK-Update ausgesetzt, kein Upload", sofort=True)
-                else:
-                    raus += sammel(z, None)
-            else:
-                raus += sammel(z, None)
+            for meldung in befehl_meldungen(befehl, aus, eingabe, z):
+                raus += sammel(z, meldung)
+            raus += sammel(z, None, sofort=bool(z["offen"]))
         else:
             raus += sammel(z, None)
+        if nachgereicht and z["offen"]:
+            raus += sammel(z, None, sofort=True)
         schreib_zustand(z)
     sende_sperre(sperr)
     sende(raus)
@@ -1981,6 +2363,8 @@ def stop(eingabe: dict) -> None:
             # Transkript und wird dabei als gesehen markiert: Sie kommt trotzdem gleich gesondert (Fehler vom 15.10.2026).
             texte = neue_texte(eingabe, z)
             raus = [("laeuft", "💬 " + text) for text in texte if text != letzte]
+            # Im Hintergrund fertig gewordene Installationen, Bauten, Pushes: am Zugende nicht verlieren.
+            z["offen"] += hintergrund_ergebnisse(z)
             raus += sammel(z, None, sofort=True)
             neu = bool(letzte) and (letzte in texte or not schon_gesehen(z, letzte))
             dauer = dauer_text(time.time() - z["beginn"])

@@ -63,6 +63,7 @@ if (-not $adb) { Ende fehler "adb nicht gefunden" }
 $aapt2 = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools\*\aapt2.exe", "$env:ANDROID_HOME\build-tools\*\aapt2.exe" -ErrorAction SilentlyContinue |
     Sort-Object { try { [version]$_.Directory.Name } catch { [version]"0.0" } } | Select-Object -Last 1
 $apkCode = 0
+$apkVersion = ""
 $gelesen = $false
 if ($aapt2) {
     $altKodierung = [Console]::OutputEncoding
@@ -74,6 +75,7 @@ if ($aapt2) {
     $kopf = $badging | Select-Object -First 1
     if ($kopf -match "^package: name='([^']+)'") { $paket = $Matches[1]; $appName = $paket; $gelesen = $true }
     if ($kopf -match "versionCode='(\d+)'") { $apkCode = [int]$Matches[1] }
+    if ($kopf -match "versionName='([^']*)'") { $apkVersion = $Matches[1] }
     $label = $badging | Where-Object { $_ -match "^application-label:'(.*)'$" } | Select-Object -First 1
     if ($label -and $label -match "^application-label:'(.*)'$") {
         # Anführungszeichen und Shell-Zeichen würden den Aufruf am Gerät brechen; „|“ trennt dort Namen der Sammelfrage.
@@ -186,7 +188,8 @@ try {
     $serie = Handy getprop ro.serialno
     # Erstinstallation oder Update: Nur so nennt das Fenster den richtigen Satz.
     $erst = -not ((Handy pm path $paket) -match "(?m)^package:")
-    "App: $appName ($paket), $(if ($erst) { 'Erstinstallation' } else { 'Update' })"
+    # Diese Zeile liest auch der Jarvis-Hook (Meldung „📲 Auf dem Handy installiert …: <Name> <Version>“).
+    "App: $appName$(if ($apkVersion) { " $apkVersion" }) ($paket), $(if ($erst) { 'Erstinstallation' } else { 'Update' })"
     Nimm-Sperre
 
     # Vor dem minutenlangen Hochladen: Ist am Gerät schon eine neuere Fassung (eine parallele Sitzung hat installiert), lehnt
