@@ -51,7 +51,7 @@ class Antigravity(unittest.TestCase):
 
     def agy(self, **neu):
         s = {"cli": "antigravity", "start": START, "auftrag": "N7RGY", "agy_eigen": True, "cpu_delta": 0.0, "frage_offen": False,
-             "ruht": True, "auftrag_fertig": True, "letzte": JETZT - 13 * 3600, "terminal": JETZT - 13 * 3600}
+             "ruht": True, "auftrag_fertig": True, "kinder": 0, "letzte": JETZT - 13 * 3600, "terminal": JETZT - 13 * 3600}
         s.update(neu)
         return s
 
@@ -61,8 +61,23 @@ class Antigravity(unittest.TestCase):
     def test_bleibt_offen(self):
         for s in (self.agy(auftrag=None), self.agy(agy_eigen=False), self.agy(ruht=False), self.agy(frage_offen=True),
                   self.agy(auftrag_fertig=False), self.agy(cpu_delta=2.0), self.agy(cpu_delta=None), self.agy(start=""),
+                  self.agy(kinder=1), self.agy(kinder=None),
                   self.agy(letzte=JETZT - 30 * 60), self.agy(terminal=JETZT - 30 * 60), self.agy(terminal=None)):
             self.assertNotEqual(a.bewerte(s, JETZT)[0], "inaktiv", s)
+
+
+    def test_nur_echte_meldungen(self):
+        import json, tempfile, pathlib
+        p = pathlib.Path(tempfile.mkdtemp()) / "transcript.jsonl"
+        rahmen = 'melde mit python3 "/x/jarvis_hook.py" melde fertig "<Sätze>"'
+        zeilen = [{"source": "MODEL", "tool_calls": [{"name": "run_command", "args": {"CommandLine": 'python3 "/x/jarvis_hook.py" melde laeuft "a"'}}]},
+                  {"source": "SYSTEM_SDK", "type": "USER_INPUT", "content": rahmen},
+                  {"source": "MODEL", "content": "ich melde fertig", "tool_calls": [{"name": "run_command", "args": {"CommandLine": "grep melde jarvis_hook.py"}}]}]
+        p.write_text("\n".join(json.dumps(z) for z in zeilen) + "\n")
+        self.assertEqual(a.agy_meldung(p), "laeuft")
+        with open(p, "a") as f:
+            f.write(json.dumps({"source": "MODEL", "tool_calls": [{"name": "run_command", "args": {"CommandLine": 'python3 "/x/jarvis_hook.py" melde fertig "b"'}}]}) + "\n")
+        self.assertEqual(a.agy_meldung(p), "fertig")
 
 
 class Terminal(unittest.TestCase):
@@ -106,6 +121,12 @@ class Transkript(unittest.TestCase):
         self.assertTrue(a.plant_weiter(self.schreib([("CronCreate", {"cron": f"{spaeter.minute} {spaeter.hour} {spaeter.day} {spaeter.month} *",
                                                                      "recurring": False})], zeit=jetzt_utc)))
         self.assertTrue(a.plant_weiter(self.schreib([("CronCreate", {"cron": "*/5 * * * *"})], zeit=jetzt_utc)))
+        # Schon vergangener Zeitpunkt (sonst nächstes Jahr) und Wochentag: nur die Tagesgrenze, nie ein Jahr lang.
+        erstellt = datetime.datetime(2026, 12, 1, 10, 5).timestamp()
+        self.assertIsNone(a.einmal_ausloesung("0 10 1 12 *", erstellt))
+        self.assertIsNone(a.einmal_ausloesung("0 9 15 12 1", erstellt))
+        self.assertEqual(a.einmal_ausloesung("0 9 2 1 *", datetime.datetime(2026, 12, 31, 10, 0).timestamp()),
+                         datetime.datetime(2027, 1, 2, 9, 0).timestamp())
         self.assertTrue(a.jarvis_abgeschlossen(self.schreib([("mcp__jarvis__programmier_fortschritt", {"stand": "fertig"})])))
         self.assertFalse(a.jarvis_abgeschlossen(self.schreib([("mcp__jarvis__programmier_fortschritt", {"stand": "laeuft"})])))
 

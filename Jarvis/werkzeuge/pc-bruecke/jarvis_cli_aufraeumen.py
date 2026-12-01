@@ -298,7 +298,8 @@ def merkmale(pfad: Path) -> dict:
                             crons.append(erstellt + CRON_HOECHSTENS_S)
                         else:
                             ausloesung = einmal_ausloesung(str(eingabe.get("cron") or ""), erstellt)
-                            crons.append(ausloesung + WECKRUF_SPIEL_S if ausloesung else erstellt + CRON_EINMAL_S)
+                            crons.append(min(ausloesung + WECKRUF_SPIEL_S, erstellt + CRON_HOECHSTENS_S) if ausloesung
+                                         else erstellt + CRON_EINMAL_S)
                     elif name == "CronDelete":
                         if crons:
                             crons.pop(0)
@@ -319,10 +320,11 @@ def merkmale(pfad: Path) -> dict:
 
 
 def einmal_ausloesung(ausdruck: str, erstellt: float) -> float | None:
-    """Auslösezeit eines Einmal-Crons mit festen Feldern „M H T Mo *“ (Ortszeit, erste Gelegenheit nach dem Anlegen); sonst None."""
+    """Auslösezeit eines Einmal-Crons mit festen Feldern „M H T Mo *“ (Ortszeit, erste Gelegenheit nach dem Anlegen); sonst None.
+    Liegt der Zeitpunkt beim Anlegen schon zurück (Tippfehler), gilt er nur im Jahreswechsel binnen sieben Tagen als nächster."""
     from datetime import datetime
     teile = ausdruck.split()
-    if len(teile) != 5 or not all(x.isdigit() for x in teile[:4]):
+    if len(teile) != 5 or not all(x.isdigit() for x in teile[:4]) or teile[4] != "*":
         return None
     minute, stunde, tag, monat = (int(x) for x in teile[:4])
     ab = datetime.fromtimestamp(erstellt)
@@ -332,7 +334,7 @@ def einmal_ausloesung(ausdruck: str, erstellt: float) -> float | None:
         except ValueError:
             return None
         if zeit >= erstellt - 60:
-            return zeit
+            return zeit if zeit <= erstellt + CRON_HOECHSTENS_S or jahr == ab.year else None
     return None
 
 
@@ -415,6 +417,8 @@ def _bewerte_agy(s: dict, jetzt: float) -> tuple[str, str]:
         return "unklar", "Prozess nicht lesbar"
     if not s.get("agy_eigen"):
         return "unklar", "Sitzungsdatei passt nicht zum Prozess"
+    if s.get("kinder") is None or s["kinder"]:
+        return ("aktiv", "ein Werkzeug läuft") if s.get("kinder") else ("unklar", "Prozessbaum nicht lesbar")
     if s.get("cpu_delta") is None or s["cpu_delta"] > CPU_GRENZE_S:
         return ("aktiv", "rechnet gerade") if s.get("cpu_delta") is not None else ("unklar", "CPU nicht messbar")
     if s.get("frage_offen"):
@@ -435,6 +439,8 @@ def sammle(pid: int, liste: dict[int, dict], vorher: dict[int, float] | None, na
     if vorher is not None:
         s["cpu_delta"] = sum(nachher.get(k, {}).get("cpu", 0.0) for k in baum) - sum(vorher.get(k, 0.0) for k in baum)
     if s["cli"] == "antigravity":
+        # agy hat im Ruhezustand keine Kindprozesse: Jeder Nachfahr ist ein laufendes Werkzeug oder ein Hintergrundbefehl.
+        s["kinder"] = len(baum) - 1
         return _sammle_agy(s, pid, d)
     if s["cli"] != "claude":
         return s
@@ -475,25 +481,54 @@ def terminal_zeit(tty: str) -> float | None:
         return None
 
 
-AGY_MELDUNG = re.compile(rb"melde (laeuft|fertig|fehler)\b")
+AGY_MELDUNG = re.compile(r"jarvis_hook\.py\W*\s+melde\s+(laeuft|fertig|fehler)\b")
+_AGY_STAND: dict[str, tuple[float, int, str | None]] = {}
+
+
+def agy_meldung(verlauf: Path) -> str | None:
+    """Letzte echte Meldung im agy-Verlauf: nur run_command-Aufrufe des Modells mit jarvis_hook.py melde …, nie eingefügte Texte
+    (der Nachtrags-Rahmen enthält selbst „melde fertig“), Ausgaben oder Freitext. Zwischengespeichert nach Größe und Zeit."""
+    try:
+        st = verlauf.stat()
+    except OSError:
+        return None
+    alt = _AGY_STAND.get(str(verlauf))
+    if alt and alt[0] == st.st_mtime and alt[1] == st.st_size:
+        return alt[2]
+    stand = None
+    try:
+        with open(verlauf, "rb") as f:
+            for zeile in f:
+                if b"melde" not in zeile or b"run_command" not in zeile:
+                    continue
+                try:
+                    e = json.loads(zeile)
+                except Exception:
+                    continue
+                if e.get("source") != "MODEL":
+                    continue
+                for aufruf in e.get("tool_calls") or []:
+                    if not isinstance(aufruf, dict) or aufruf.get("name") != "run_command":
+                        continue
+                    treffer = AGY_MELDUNG.search(str((aufruf.get("args") or {}).get("CommandLine") or ""))
+                    if treffer:
+                        stand = treffer.group(1)
+    except OSError:
+        return None
+    _AGY_STAND[str(verlauf)] = (st.st_mtime, st.st_size, stand)
+    return stand
 
 
 def agy_stand(ordner: Path) -> tuple[str | None, float]:
-    """Letzte Meldung (jarvis_hook.py melde …) im agy-Verlauf und die jüngste Änderung im brain-Ordner der Sitzung."""
-    stand, zeit = None, 0.0
+    """Letzte echte Meldung im agy-Verlauf und die jüngste Änderung im brain-Ordner der Sitzung."""
+    zeit = 0.0
     for p in ordner.glob("**/*"):
         try:
             if p.is_file():
                 zeit = max(zeit, p.stat().st_mtime)
         except OSError:
             continue
-    try:
-        with open(ordner / ".system_generated" / "logs" / "transcript.jsonl", "rb") as f:
-            for treffer in AGY_MELDUNG.finditer(f.read()):
-                stand = treffer.group(1).decode()
-    except OSError:
-        pass
-    return stand, zeit
+    return agy_meldung(ordner / ".system_generated" / "logs" / "transcript.jsonl"), zeit
 
 
 def _sammle_agy(s: dict, pid: int, d: dict) -> dict:
@@ -507,7 +542,9 @@ def _sammle_agy(s: dict, pid: int, d: dict) -> dict:
         agy_pid, _, gespraech = (o / f"agy-sitzung-{auftrag}").read_text("utf-8").strip().partition(" ")
     except OSError:
         return s
-    s["agy_eigen"] = agy_pid == str(pid) and bool(gespraech) and gespraech != "-fremd-"
+    s["agy_eigen"] = agy_pid == str(pid) and bool(re.fullmatch(r"[0-9a-f-]{8,}", gespraech))
+    if not s["agy_eigen"]:
+        return s
     hz = hook_zustand(auftrag)
     zeiten = [float(hz.get("zuletzt") or 0)]
     try:
