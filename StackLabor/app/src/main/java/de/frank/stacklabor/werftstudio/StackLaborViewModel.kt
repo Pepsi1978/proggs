@@ -1891,7 +1891,9 @@ private fun Mittel.toUi(entry: StackEintrag, signal: Ampel, variant: DosisVarian
         val form = darreichungsformAnzeige(it.stueckzahl)
         val amount = it.mengeJeStueck?.multiply(it.stueckzahl)?.stripTrailingZeros()?.toPlainString()
         val unit = it.einheitAnzeige().ifBlank { "Stück" }
-        if (amount == null) "$pieces $form" else "$amount $unit · $pieces $form"
+        val base = if (amount == null) "$pieces $form" else "$amount $unit · $pieces $form"
+        if (entry.frequenzTyp == FrequenzTyp.TAEGLICH) base
+        else "$base · ${entry.frequenzAnzeige().replaceFirstChar { c -> c.lowercase(Locale.GERMANY) }}"
     }.orEmpty()
     return MedicineUi(
         id = id,
