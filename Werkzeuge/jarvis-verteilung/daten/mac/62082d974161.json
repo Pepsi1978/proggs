@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Fixes zum Sitzungsabgleich des Handy-Auftragsbuchs; Grundfunktion fehlt in JarvisMac, Relay-Teil serverseitig",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-01T12:36:13+01:00",
- "versuch": 1
+ "zeit": "2026-12-01T12:36:58+01:00"
 }
