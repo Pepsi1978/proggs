@@ -1,0 +1,13 @@
+{
+ "quelle": "4383858aa9581be3edd70397ecdd90d67be150e2",
+ "plattform": "mac",
+ "titel": "Jarvis: cli-aufräumen beendet ruhende antigravity-auftragssitzungen, ausgelöste einmal-crons halten nicht mehr, terminal-berührung zählt nicht als aktivität (1.8.970)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-01T11:35:56+01:00"
+}
