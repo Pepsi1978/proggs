@@ -890,7 +890,9 @@ if (-not $OhneBuild) {
     try {
         # Unter Linux über sh: gradlew ist in Git oft nicht als ausführbar markiert, und chmod
         # würde git status verändern (siehe Prüfung auf offene Änderungen oben).
-        if ($aufUnix) { & sh ./gradlew ":app:$gradleTask" --console=plain } else { & .\gradlew.bat ":app:$gradleTask" --console=plain }
+        # --no-configuration-cache: build.gradle.kts liest den Versionslog per JsonSlurper, den der Cache nicht verfolgt;
+        # nach einem Eintrag ohne eintrag.py baute der Cache sonst die alte versionCode (StackLabor, 01.12.2026).
+        if ($aufUnix) { & sh ./gradlew ":app:$gradleTask" --console=plain --no-configuration-cache } else { & .\gradlew.bat ":app:$gradleTask" --console=plain --no-configuration-cache }
         $exit = $LASTEXITCODE
     } finally { Pop-Location }
     if ($exit -ne 0) { Fehler "Gradle-Build :app:$gradleTask ist fehlgeschlagen (Exit $exit)." }

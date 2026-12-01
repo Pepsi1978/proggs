@@ -430,7 +430,7 @@
       "aufruf_regex": "\\[IO\\.File\\]::",
       "pruefung": "Fehler mit [IO.File] und falschem Pfad in späteren Sitzungen zählen",
       "ruecknahme": "Absatz, der mit '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' beginnt, aus lange-skripte-per-write.md entfernen; in MEMORY.md den Zusatz '; [IO.File] nur mit absoluten Pfaden' der Zeile [Lange Skripte] entfernen.",
- "nachtrag_2026-11-30T09:15": "Sitzung aceecb77: erneut 1 Fehler (relativer Pfad nach Set-Location); Absatz stand nur in der Bedarfsdatei, nicht in der Indexzeile → Zusatz in MEMORY.md-Zeile [Lange Skripte].",
+      "nachtrag_2026-11-30T09:15": "Sitzung aceecb77: erneut 1 Fehler (relativer Pfad nach Set-Location); Absatz stand nur in der Bedarfsdatei, nicht in der Indexzeile → Zusatz in MEMORY.md-Zeile [Lange Skripte].",
       "kosten": "eine Zeile in einer Bedarfsdatei",
       "plattform": [
         "windows"
@@ -953,6 +953,22 @@
       "pruefung": "Beim nächsten Helferbau mit Bild oder Binärdatei: kein Lesen von HelferLauf.kt/ChatDateien.kt mehr nötig, um die Binärgrenze zu erkennen.",
       "ruecknahme": "In JarvisHelfer/README.md die zwei Zeilen ab ‚Bilder im Chat: Jede Datei eines Helfers‘ entfernen.",
       "kosten": "zwei Zeilen in einer Bedarfsdatei (nur beim Helferbau gelesen)",
+      "status": "aktiv"
+    },
+    {
+      "id": "M53",
+      "titel": "apk-update baut ohne Configuration Cache",
+      "datum": "2026-12-01T13:03",
+      "beleg": "Sitzung 80eb36b7: Versionslog per Hand ergänzt, apk-update meldete 'Build-Ausgabe hat versionCode 77, Versionslog 78', Cache löschen, neu bauen, neu installieren (~1,5 min)",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/scripts/apk-update.ps1"
+      ],
+      "werkzeug": "Bash|PowerShell",
+      "fehler_regex": "Build-Ausgabe hat versionCode \\d+, Versionslog \\d+",
+      "aufruf_regex": "apk-update\\.ps1",
+      "pruefung": "Kein 'Build-Ausgabe hat versionCode … Versionslog …' mehr bei apk-update.",
+      "ruecknahme": "In apk-update.ps1 die beiden Kommentarzeilen ab '# --no-configuration-cache: build.gradle.kts liest' entfernen und ' --no-configuration-cache' aus dem gradlew-Aufruf streichen.",
+      "kosten": "einige Sekunden Konfigurationsphase je apk-update-Bau bei Projekten mit Configuration Cache, kein Kontext",
       "status": "aktiv"
     }
   ]
