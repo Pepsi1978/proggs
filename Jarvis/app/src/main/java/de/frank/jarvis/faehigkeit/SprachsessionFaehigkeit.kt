@@ -6,6 +6,8 @@ package de.frank.jarvis.faehigkeit
  */
 object Sprachsession {
     @Volatile var beenden: (() -> Boolean)? = null
+    /** Nur das Wiederöffnen des Mikrofons nach der Antwort unterdrücken (etwa weil gleich Mentalität vorliest); kein bewusstes Ende, späte Ergebnisse werden weiter vorgelesen. */
+    @Volatile var mikrofonNichtWiederOeffnen: (() -> Unit)? = null
     /** Die laufende Runde ist der erste Satz nach „Hey Jarvis“ von außerhalb der App: Ende still, nur die Aufgabe bestätigen. */
     @Volatile var einzelauftrag = false
 }

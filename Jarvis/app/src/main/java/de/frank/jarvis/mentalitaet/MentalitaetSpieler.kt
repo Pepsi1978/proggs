@@ -476,28 +476,45 @@ object MentalitaetSpieler {
         sprachStartJob?.cancel()
         sprachStartJob = bereich.launch {
             val gewartet = warteBisJarvisStill()
-            if (aktiv) return@launch
+            if (gewartet == null) {
+                Logbuch.sprache("Mentalität: Start per Sprache abgebrochen", "Jarvis war nach 2 min noch nicht still")
+                return@launch
+            }
+            // Eine (etwa vom Weckwort) angehaltene Session läuft an ihrer Stelle weiter, statt neu zu beginnen.
+            if (aktiv) {
+                if (_stand.value.pausiert) {
+                    Logbuch.sprache("Mentalität: per Sprache fortgesetzt", "nach ${gewartet / 1000} s Warten")
+                    fortsetzen()
+                }
+                return@launch
+            }
             MentalitaetSpeicher.sicher(app)
             Logbuch.sprache("Mentalität: Start per Sprache", "nach ${gewartet / 1000} s Warten, lautstärke=${Einstellungen.get(app).mentalitaetLautstaerke}%")
             starten(app, MentalitaetSpeicher.stand.value)
         }
     }
 
-    /** Wartet, bis Jarvis' Antwort zu Ende gesprochen und das Mikrofon frei ist (2 s Ruhe, höchstens 2 Minuten); liefert die Wartezeit in ms. */
-    private suspend fun warteBisJarvisStill(): Long {
+    private fun jarvisLaut(): Boolean =
+        vorleserAktiv() || runCatching { jarvisBeschaeftigt() }.getOrDefault(true) || runCatching { mikrofonBelegt() }.getOrDefault(true)
+
+    /**
+     * Wartet, bis Jarvis' Antwort zu Ende gesprochen und das Mikrofon frei ist (2 s Ruhe); liefert die Wartezeit in ms,
+     * oder null, wenn nach 2 Minuten noch gesprochen oder aufgenommen wird (dann nichts dazwischen abspielen).
+     */
+    private suspend fun warteBisJarvisStill(): Long? {
         val beginn = SystemClock.elapsedRealtime()
         var stillSeit = 0L
         while (SystemClock.elapsedRealtime() - beginn < SPRACHSTART_MAX_MS) {
             delay(SPRACHSTART_TAKT_MS)
             val jetzt = SystemClock.elapsedRealtime()
-            if (vorleserAktiv() || jarvisBeschaeftigt() || mikrofonBelegt()) {
+            if (jarvisLaut()) {
                 stillSeit = 0L
             } else {
                 if (stillSeit == 0L) stillSeit = jetzt
-                if (jetzt - stillSeit >= SPRACHSTART_STILL_MS) break
+                if (jetzt - stillSeit >= SPRACHSTART_STILL_MS) return jetzt - beginn
             }
         }
-        return SystemClock.elapsedRealtime() - beginn
+        return null
     }
 
     /** Standardsatz der Hörprobe (Knopf „Lautstärke testen“ und Sprachbefehl). */
@@ -514,6 +531,7 @@ object MentalitaetSpieler {
 
     /** Regler bewegt: neue Lautstärke sofort auch am gerade gespielten Satz (und an einer laufenden Hörprobe). */
     fun lautstaerkeAnwenden(prozent: Int) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { haupt.post { lautstaerkeAnwenden(prozent) }; return }
         aktiverSpieler?.mp?.let { pegelSetzen(it, prozent) }
         probeSpieler?.mp?.let { pegelSetzen(it, prozent) }
     }
@@ -526,11 +544,16 @@ object MentalitaetSpieler {
         val app = context.applicationContext
         probeJob?.cancel()
         probeJob = bereich.launch {
-            _probeLaeuft.value = true
+            val eigen = coroutineContext[Job]
             val spieler = AktiverSpieler(MediaPlayer())
             try {
-                if (nachAntwort) warteBisJarvisStill()
-                if (aktiv) return@launch
+                if (nachAntwort && warteBisJarvisStill() == null) return@launch
+                // Nichts über eine laufende Ansage oder Wiedergabe legen; eine pausierte Session stört nicht.
+                if ((aktiv && !_stand.value.pausiert) || jarvisLaut()) {
+                    Logbuch.sprache("Mentalität: Hörprobe ausgelassen", "gerade läuft eine andere Ausgabe")
+                    return@launch
+                }
+                _probeLaeuft.value = true
                 Logbuch.sprache("Mentalität: Hörprobe", "lautstärke=$prozent%")
                 val datei = synthese(app).synthetisiere(PROBE_SATZ)
                 withContext(Dispatchers.IO) {
@@ -554,7 +577,7 @@ object MentalitaetSpieler {
             } finally {
                 spieler.schliessen()
                 if (probeSpieler === spieler) probeSpieler = null
-                _probeLaeuft.value = false
+                if (probeJob === eigen) _probeLaeuft.value = false
             }
         }
     }
@@ -804,6 +827,7 @@ object MentalitaetSpieler {
      */
     fun zurueckstellen() {
         if (Looper.myLooper() != Looper.getMainLooper()) { haupt.post { zurueckstellen() }; return }
+        probeJob?.cancel()
         if (aktiv) pausieren()
     }
 
@@ -834,6 +858,9 @@ object MentalitaetSpieler {
 
     private fun stoppIntern(fehler: String?, dienstBeenden: Boolean) {
         val warAktiv = aktiv || job != null || aktiverSpieler != null || fokusAnfrage != null
+        // Ein noch wartender Start per Sprache darf eine gestoppte Session nicht wieder anwerfen.
+        sprachStartJob?.cancel()
+        probeJob?.cancel()
         laufNummer.incrementAndGet()
         job?.cancel()
         job = null

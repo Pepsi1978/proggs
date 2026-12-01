@@ -2448,6 +2448,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lief
     }
 
+    /** Mentalität startet nach der Antwort: Mikrofon nicht wieder öffnen, aber ohne „bewusst beendet“ (späte Ergebnisse kommen weiter). */
+    private val mikrofonNichtWiederOeffnen: () -> Unit = {
+        sprachsitzungBeendet = true
+        Logbuch.sprache("Sprachsitzung endet nach der Antwort", "Mentalität spielt danach")
+    }
+    /** Ein Mentalität-Start per Sprache wartet, solange irgendeine Runde arbeitet oder eine Zustellung offen ist. */
+    private val jarvisBeschaeftigtFuerMentalitaet: () -> Boolean = { laufende.isNotEmpty() || zustellungenOffen > 0 }
+
     /** Was gerade passiert, für die Anzeige auch im gesperrten Zustand ([liestVor]: der Vorleser spricht). */
     fun sprachStatus(liestVor: Boolean): String? = when {
         nimmtAuf && wartetAufPiep -> "Einen Moment …"
@@ -3436,6 +3444,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         de.frank.jarvis.abgleich.GedaechtnisAbgleich.beiGespraechen = gespraecheVomAbgleich
         de.frank.jarvis.faehigkeit.ProgrammierChat.aendern = programmierAendern
         de.frank.jarvis.faehigkeit.Sprachsession.beenden = sprachsessionBeenden
+        de.frank.jarvis.faehigkeit.Sprachsession.mikrofonNichtWiederOeffnen = mikrofonNichtWiederOeffnen
     }
 
     /** Steht die Karte mit der wahl_id aus [kontext] schon im offenen Gespräch? */
@@ -3541,11 +3550,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Das Aufnahme-Signal gehört zu diesem ViewModel: Endet es mitten in einer Aufnahme, blieben Ansagen sonst für immer still.
         de.frank.jarvis.speech.GespraechsFokus.aufnahme = false
         de.frank.jarvis.mentalitaet.MentalitaetSpieler.mikrofonBelegt = { false }
-        de.frank.jarvis.mentalitaet.MentalitaetSpieler.jarvisBeschaeftigt = { false }
+        if (de.frank.jarvis.mentalitaet.MentalitaetSpieler.jarvisBeschaeftigt === jarvisBeschaeftigtFuerMentalitaet) de.frank.jarvis.mentalitaet.MentalitaetSpieler.jarvisBeschaeftigt = { false }
         if (de.frank.jarvis.faehigkeit.ProgrammierChat.empfaenger === programmierEmpfaenger) de.frank.jarvis.faehigkeit.ProgrammierChat.empfaenger = null
         if (de.frank.jarvis.abgleich.GedaechtnisAbgleich.beiGespraechen === gespraecheVomAbgleich) de.frank.jarvis.abgleich.GedaechtnisAbgleich.beiGespraechen = null
         if (de.frank.jarvis.faehigkeit.ProgrammierChat.aendern === programmierAendern) de.frank.jarvis.faehigkeit.ProgrammierChat.aendern = null
         if (de.frank.jarvis.faehigkeit.Sprachsession.beenden === sprachsessionBeenden) de.frank.jarvis.faehigkeit.Sprachsession.beenden = null
+        if (de.frank.jarvis.faehigkeit.Sprachsession.mikrofonNichtWiederOeffnen === mikrofonNichtWiederOeffnen) de.frank.jarvis.faehigkeit.Sprachsession.mikrofonNichtWiederOeffnen = null
         // Das Aufräumen liefe über den schon beendeten viewModelScope: Mikrofon hier direkt freigeben.
         if (nimmtAuf || holtMikro || mikroGeteilt) de.frank.jarvis.weckwort.Weckwort.mikrofonFreigeben()
         // Sonst bliebe der Konferenz-Lautsprecher auf Telefonqualität, bis der Prozess endet.
@@ -3749,7 +3759,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Weiter in der Mentalität wartet, solange eine Aufnahme oder ein Gespräch das Mikrofon nutzt.
     init { de.frank.jarvis.mentalitaet.MentalitaetSpieler.mikrofonBelegt = { nimmtAuf || schreibtMit || holtMikro || mikroGeteilt } }
     // Ein Mentalität-Start per Sprache wartet, bis Jarvis mit Denken und Antworten fertig ist.
-    init { de.frank.jarvis.mentalitaet.MentalitaetSpieler.jarvisBeschaeftigt = { denkt } }
+    init { de.frank.jarvis.mentalitaet.MentalitaetSpieler.jarvisBeschaeftigt = jarvisBeschaeftigtFuerMentalitaet }
     /** Byte-Stelle, ab der die laufende Aufnahme aus dem Strom der mitgenommenen schneidet; -1 = eigene Aufnahme. */
     private var abzweigAb = -1
     /** Abzweige, die ihren Teil noch nicht herausgeschnitten haben; so lange bleibt das Mikrofon an. */

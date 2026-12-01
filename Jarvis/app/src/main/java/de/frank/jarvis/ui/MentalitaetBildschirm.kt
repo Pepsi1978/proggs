@@ -527,7 +527,7 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                 },
                 probeLaeuft = probeLaeuft,
                 testen = {
-                    if (spielStand.laeuft) vm.meldung = "Während des Vorlesens hörst du die Lautstärke direkt."
+                    if (spielStand.laeuft && !spielStand.pausiert) vm.meldung = "Während des Vorlesens hörst du die Lautstärke direkt."
                     else MentalitaetSpieler.hoerprobe(appContext, einstellungen.mentalitaetLautstaerke)
                 },
                 schliessen = { einstellungenOffen = false },
@@ -847,7 +847,9 @@ private fun MentalitaetEinstellungenEbene(
 private fun LautstaerkeBereich(prozent: Int, beiAendern: (Int) -> Unit, probeLaeuft: Boolean, testen: () -> Unit) {
     val f = LocalFarben.current
     val haptik = LocalHapticFeedback.current
-    val wert = prozent.coerceIn(0, 100)
+    // Beim Ziehen nur anzeigen und am laufenden Satz anwenden; gespeichert wird beim Loslassen (kein Schreiben je Schritt).
+    var ziehWert by remember { mutableStateOf<Int?>(null) }
+    val wert = (ziehWert ?: prozent).coerceIn(0, 100)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Vorleselautstärke",
@@ -879,8 +881,13 @@ private fun LautstaerkeBereich(prozent: Int, beiAendern: (Int) -> Unit, probeLae
             val neu = it.roundToInt().coerceIn(0, 100)
             if (neu != wert) {
                 if (neu % 10 == 0) haptik.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                beiAendern(neu)
+                ziehWert = neu
+                MentalitaetSpieler.lautstaerkeAnwenden(neu)
             }
+        },
+        onValueChangeFinished = {
+            ziehWert?.let(beiAendern)
+            ziehWert = null
         },
         valueRange = 0f..100f,
         modifier = Modifier
