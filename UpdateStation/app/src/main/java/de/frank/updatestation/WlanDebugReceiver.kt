@@ -179,6 +179,10 @@ class WlanDebugReceiver : BroadcastReceiver() {
             val cm = app.getSystemService(ConnectivityManager::class.java) ?: return Stand.FERTIG
             val wlan = wlanNetz(cm) ?: return Stand.KEIN_WLAN
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            // Alte Schlüssel (nur Netzkennung, bis 1.0.39) sind wertlos: einmal wegräumen.
+            if (prefs.contains("letztes_netz") || prefs.contains("pruef_netz") || prefs.contains("abgelehnt_netz")) {
+                prefs.edit().remove("letztes_netz").remove("pruef_netz").remove("abgelehnt_netz").apply()
+            }
             val kennung = netzKennung(app, wlan)
             if (prefs.getString(LETZTES_NETZ, null) == kennung) return Stand.FERTIG
             return try {
@@ -203,8 +207,12 @@ class WlanDebugReceiver : BroadcastReceiver() {
         }
 
         /** Eindeutig über Neustarts hinweg: Bootzähler + Netzkennung (die Netzkennung allein wiederholt sich nach jedem Start). */
-        private fun netzKennung(app: Context, n: Network): String =
-            "${Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0)}:${n.networkHandle}"
+        /** Fehlt der Bootzähler (manche ROMs), zählt die Startzeit in 10-Minuten-Stufen. Sonst kehrte der alte Fehler still zurück. */
+        private fun netzKennung(app: Context, n: Network): String {
+            val boot = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1).takeIf { it >= 0 }?.toString()
+                ?: "t${(System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()) / 600_000L}"
+            return "$boot:${n.networkHandle}"
+        }
 
         /** WLAN mit zugewiesener IPv4-Adresse – vorher hält Android WLAN-Debugging nicht an. */
         private fun istWlan(cm: ConnectivityManager, n: Network): Boolean =

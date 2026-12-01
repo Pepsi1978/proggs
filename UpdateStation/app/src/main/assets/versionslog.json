@@ -42,6 +42,7 @@
     {"versionCode": 38, "versionName": "1.0.37", "stand": "13.11.2026, 19:14 Uhr", "notiz": "Debugging über WLAN wird nach einem Neustart in jedem WLAN eingeschaltet, auch im Handy-Hotspot unterwegs, damit der Server die Verbindung zum Gerät selbst wiederherstellen kann."},
     {"versionCode": 39, "versionName": "1.0.38", "stand": "13.11.2026, 19:50 Uhr", "notiz": "Geht die Android-Nachfrage für Debugging über WLAN in einem neuen WLAN ungesehen verloren, bleibt eine Benachrichtigung stehen, bis du sie antippst und das Netzwerk zulässt."},
     {"versionCode": 40, "versionName": "1.0.39", "stand": "13.11.2026, 20:05 Uhr", "notiz": "Review-Befunde behoben: Die Benachrichtigung zu Debugging über WLAN erscheint nur noch nach einer offenen Android-Nachfrage, nicht nach eigenem Ausschalten, hat „Nicht in diesem Netz“ und lässt sich von keiner fremden App auslösen."},
-    {"versionCode": 41, "versionName": "1.0.40", "stand": "01.12.2026, 11:36 Uhr", "notiz": "Debugging über WLAN geht nach jedem Neustart und nach dem Einschalten wieder von selbst an, weil UpdateStation das WLAN eines früheren Starts nicht mehr für schon bedient hält."}
+    {"versionCode": 41, "versionName": "1.0.40", "stand": "01.12.2026, 11:36 Uhr", "notiz": "Debugging über WLAN geht nach jedem Neustart und nach dem Einschalten wieder von selbst an, weil UpdateStation das WLAN eines früheren Starts nicht mehr für schon bedient hält."},
+    {"versionCode": 42, "versionName": "1.0.41", "stand": "01.12.2026, 12:01 Uhr", "notiz": "Review-Befunde behoben: Debugging über WLAN kommt auch auf Geräten ohne Startzähler nach jedem Neustart zurück, alte Netzdaten werden aufgeräumt."}
 ]
 }

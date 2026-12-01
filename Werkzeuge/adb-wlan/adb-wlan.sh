@@ -202,6 +202,7 @@ tunnel_umsteigen() {
 TLS_PORTS_DATEI="$HOME/.adb-wlan${ZUSATZ}-tls-ports"
 TLS_SUCHE_MARKE="$HOME/.adb-wlan${ZUSATZ}-tls-suche"
 TLS_ABSTAND_DATEI="$HOME/.adb-wlan${ZUSATZ}-tls-abstand"
+TUNNEL_WEG_DATEI="$HOME/.adb-wlan${ZUSATZ}-tunnel-weg"
 tls_ports_versuchen() { # $1 Ports; 0 = verbunden, 1 = keiner antwortet, 2 = tcpip lief, 5555 kam nicht (alte Ports sind dann ungültig)
   local p
   for p in $1; do
@@ -363,11 +364,20 @@ for RUNDE in 1 2; do
     [ "$NUR_TUNNEL" = 1 ] || tunnel_umsteigen
     break
   fi
-  # Gerät im Tunnel gar nicht da (aus, leerer Akku, kein Netz; „refused“ hieße: an, nur Port zu): Der Abstand der TLS-Suche
-  # beginnt wieder bei 2 Minuten. Sonst wartete die erste Suche nach dem Einschalten bis zu 60 Minuten (01.12.2026).
-  if [ -n "$TUNNEL_IP" ] && ! echo "${VERBINDE_AUSGABE:-}" | grep -qi "refused"; then
-    [ -f "$TLS_ABSTAND_DATEI" ] && melde "Tunnel $TUNNEL_IP: Gerät nicht erreichbar – TLS-Suche startet beim Wiederkommen sofort"
-    rm -f "$TLS_ABSTAND_DATEI" "$TLS_SUCHE_MARKE"
+  # Gerät im Tunnel gar nicht da (aus, leerer Akku, kein Netz): Nach 3 Läufen in Folge ohne jede Antwort beginnt der Abstand
+  # der TLS-Suche wieder bei 2 Minuten, sonst wartete die erste Suche nach dem Einschalten bis zu 60 Minuten (01.12.2026).
+  # Nur bei Folgen: Ein einzelnes verlorenes Paket im Tunnel soll den Abstand nicht zurücksetzen (Review 01.12.2026).
+  # „refused“ (an, Port zu) und „connected“ (an, nur nicht freigegeben) zählen als erreichbar.
+  if [ -n "$TUNNEL_IP" ]; then
+    TUNNEL_AUSGABE=${VERBINDE_AUSGABE:-}
+    if echo "$TUNNEL_AUSGABE" | grep -qiE "refused|connected"; then rm -f "$TUNNEL_WEG_DATEI"
+    else
+      WEG=$(tr -dc '0-9' 2>/dev/null <"$TUNNEL_WEG_DATEI"); WEG=$(( ${WEG:-0} + 1 )); echo "$WEG" > "$TUNNEL_WEG_DATEI"
+      if [ "$WEG" -eq 3 ] && [ -f "$TLS_ABSTAND_DATEI" ]; then
+        melde "Tunnel $TUNNEL_IP: Gerät seit 3 Läufen nicht erreichbar – TLS-Suche startet beim Wiederkommen sofort"
+        rm -f "$TLS_ABSTAND_DATEI" "$TLS_SUCHE_MARKE"
+      fi
+    fi
   fi
 
   # 3c. Gerät neu gestartet: Im Tunnel ist nur noch „Debugging über WLAN“ (TLS) auf einem Zufallsport offen
@@ -410,7 +420,7 @@ if [ -n "$FERTIG" ]; then
   rm -f "$WEG_MARKE"
   # Verbunden (egal auf welchem Weg): Der nächste Ausfall beginnt wieder mit kurzen Suchabständen. Ein Neustart ist oft schneller
   # vorbei als der Wachhund-Takt; ohne diesen Rücksetzer bliebe ein alter Abstand von bis zu 60 Minuten stehen.
-  rm -f "$TLS_ABSTAND_DATEI" "$TLS_SUCHE_MARKE"
+  tls_erfolg; rm -f "$TUNNEL_WEG_DATEI"
   pflege "$FERTIG"
   [ $LEISE -eq 0 ] && adb devices -l
   exit 0
