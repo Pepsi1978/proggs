@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Nur Android-Oberfläche (Hervorhebungs-Regex in ProgrammierText.kt, Abschlussfakten-Test); JarvisMac hat keine solche Hervorhebung, der geänderte Hook jarvis_hook.py wirkt bereits auch am Mac",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-01T13:36:32+01:00",
- "versuch": 1
+ "zeit": "2026-12-01T13:37:03+01:00"
 }
