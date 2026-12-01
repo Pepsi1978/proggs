@@ -333,21 +333,24 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
             AnimatedVisibility(searchOpen) {
                 SearchField(state.searchQuery, "Mittel suchen", { callbacks.onEvent(StackLaborEvent.ChangeSearch(it)) }, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
             }
-            if (state.evaluationState != EvaluationState.Valid && state.evaluationState != EvaluationState.Running) {
+            // „Stand veraltet“ steht unten direkt über dem Auswerten-Knopf (EvaluateFooter), nicht über den Mitteln.
+            val stale = state.evaluationState == EvaluationState.Stale
+            if (state.evaluationState != EvaluationState.Valid && state.evaluationState != EvaluationState.Running && !stale) {
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                     EvaluationStateCard(state.evaluationState, callbacks, withoutGoals = state.goals.none { it.selected })
                 }
             }
             Box(Modifier.fillMaxSize()) {
-                MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, modifier = Modifier.fillMaxSize().padding(bottom = if (state.evaluationState == EvaluationState.Running) 148.dp else 52.dp), onRequestTransfer = requestTransfer)
+                MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, modifier = Modifier.fillMaxSize().padding(bottom = if (state.evaluationState == EvaluationState.Running) 148.dp else if (stale) 52.dp + StaleBandHeight else 52.dp), onRequestTransfer = requestTransfer)
                 EvaluateFooter(
                     callbacks = callbacks,
                     running = state.evaluationState == EvaluationState.Running,
+                    stale = stale,
                     stage = state.streamedEvaluationText.lines().lastOrNull { it.isNotBlank() }.orEmpty(),
                     animationsEnabled = animationsEnabled,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
-                BreathingFab("Mittel hinzufügen", animationsEnabled, { if (state.stackLocked) callbacks.onEvent(StackLaborEvent.ReportStackLocked) else callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stackId, Origin.StackDetail)) }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 68.dp))
+                BreathingFab("Mittel hinzufügen", animationsEnabled, { if (state.stackLocked) callbacks.onEvent(StackLaborEvent.ReportStackLocked) else callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stackId, Origin.StackDetail)) }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (stale) 68.dp + StaleBandHeight else 68.dp))
             }
         }
         if (menuOpen) {
@@ -513,6 +516,9 @@ private fun ToolsRow(state: StackLaborUiState, searchOpen: Boolean, onSearch: ()
 
 /** Höhe einer Mittel-Zeile samt Abstand — Maß für das Umsortieren per Ziehen. */
 private val MedicineRowHeight = 88.dp
+
+/** Höhe der Zeile „Stand veraltet“ über dem Auswerten-Knopf. */
+private val StaleBandHeight = 28.dp
 
 @Composable
 private fun MedicineList(
@@ -795,10 +801,11 @@ private fun StackMedicineRow(
                             if (medicine.interval.isNotEmpty()) {
                                 Text(
                                     (if (doseShown.isNotEmpty()) " · " else "") + medicine.interval,
+                                    Modifier.weight(1f, fill = false),
                                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                     color = colors.textMuted,
                                     maxLines = 1,
-                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -832,11 +839,24 @@ private fun EvaluationLink(meta: String, onClick: () -> Unit) {
 private fun EvaluateFooter(
     callbacks: StackLaborCallbacks,
     running: Boolean,
+    stale: Boolean,
     stage: String,
     animationsEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth().background(StackLaborTheme.colors.glass)) {
+        if (stale && !running) {
+            Row(Modifier.fillMaxWidth().height(StaleBandHeight).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Stand veraltet", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = StackLaborTheme.colors.yellowText, maxLines = 1)
+                Text(
+                    " · Die zuletzt gültigen Ampeln bleiben sichtbar.",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = StackLaborTheme.colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         // Solange die KI arbeitet, zeigt ein laufendes Band ueber dem Knopf, dass etwas passiert —
         // ohne das wirkte der Knopf wie tot.
         AnimatedVisibility(running) {
@@ -846,7 +866,7 @@ private fun EvaluateFooter(
             if (running) {
                 EvaluationAction("Auswertung läuft — Abbrechen", { callbacks.onEvent(StackLaborEvent.CancelEvaluation) })
             } else {
-                EvaluationAction("Diesen Stack auswerten", { callbacks.onEvent(StackLaborEvent.EvaluateStack) })
+                EvaluationAction(if (stale) "Neu auswerten" else "Diesen Stack auswerten", { callbacks.onEvent(StackLaborEvent.EvaluateStack) })
             }
         }
     }

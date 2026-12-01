@@ -76,8 +76,12 @@ fun String.istTaeglichText(): Boolean = trim().lowercase(Locale.GERMAN) in TAEGL
  * Freitext wie „1x wöchentlich“ zählt als nicht täglich, auch wenn der Typ TAEGLICH ist.
  */
 fun StackEintrag.intervallHinweis(): String? {
-    // Kurz in der Dosiszeile; die volle Bedingung steht im Editor und in der Auswertung.
-    if (istNachBedarf()) return "nach Bedarf"
+    // Nach Bedarf zeigt die Dosiszeile die Bedingung selbst („nur bei Erkältung“), ohne Bedingung „nach Bedarf“.
+    if (istNachBedarf()) {
+        val text = frequenzText?.trim().orEmpty()
+        val bedingung = (bedarfBedingung(text) ?: text).trim().mitDeutschenUmlauten()
+        return bedingung.ifBlank { "nach Bedarf" }
+    }
     val text = frequenzText?.trim().orEmpty()
     val taeglich = if (text.isBlank()) frequenzTyp == FrequenzTyp.TAEGLICH else text.istTaeglichText()
     if (taeglich) return null
