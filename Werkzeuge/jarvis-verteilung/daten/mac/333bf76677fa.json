@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Fixes am Android-Mentalitätsspieler und -Sprachstart; JarvisMac hat keine Mentalität-Funktion",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-01T20:36:59+01:00",
- "versuch": 1
+ "zeit": "2026-12-01T20:37:38+01:00"
 }
