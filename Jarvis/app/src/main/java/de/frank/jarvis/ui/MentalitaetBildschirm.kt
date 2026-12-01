@@ -100,6 +100,7 @@ import de.frank.jarvis.mentalitaet.MentalSatz
 import de.frank.jarvis.mentalitaet.MentalitaetSpeicher
 import de.frank.jarvis.mentalitaet.MentalitaetSpieler
 import de.frank.jarvis.mentalitaet.STANDARD_PAUSE_SEKUNDEN
+import de.frank.jarvis.mentalitaet.STANDARD_MENTAL_LAUTSTAERKE
 import de.frank.jarvis.mentalitaet.ordneNachIds
 import de.frank.jarvis.ui.theme.LocalBewegung
 import de.frank.jarvis.ui.theme.LocalFarben
@@ -138,6 +139,8 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     val pauseSekunden = einstellungen.mentalitaetPauseSekunden
     val sleepAn = einstellungen.mentalitaetSleepTimer
     val sleepMinuten = einstellungen.mentalitaetSleepMinuten
+    val lautstaerke = einstellungen.mentalitaetLautstaerke
+    val probeLaeuft by MentalitaetSpieler.probeLaeuft.collectAsState()
     val saetze by MentalitaetSpeicher.stand.collectAsState()
     val speicherHinweis by MentalitaetSpeicher.hinweis.collectAsState()
     val spielStand by MentalitaetSpieler.stand.collectAsState()
@@ -517,6 +520,16 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                 beiSleepAn = { einstellungen.mentalitaetSleepTimer = it },
                 sleepMinuten = sleepMinuten,
                 beiSleepMinuten = { einstellungen.mentalitaetSleepMinuten = it },
+                lautstaerke = lautstaerke,
+                beiLautstaerke = {
+                    einstellungen.mentalitaetLautstaerke = it
+                    MentalitaetSpieler.lautstaerkeAnwenden(it)
+                },
+                probeLaeuft = probeLaeuft,
+                testen = {
+                    if (spielStand.laeuft) vm.meldung = "Während des Vorlesens hörst du die Lautstärke direkt."
+                    else MentalitaetSpieler.hoerprobe(appContext, einstellungen.mentalitaetLautstaerke)
+                },
                 schliessen = { einstellungenOffen = false },
             )
         }
@@ -676,6 +689,10 @@ private fun MentalitaetEinstellungenEbene(
     beiSleepAn: (Boolean) -> Unit,
     sleepMinuten: Int,
     beiSleepMinuten: (Int) -> Unit,
+    lautstaerke: Int,
+    beiLautstaerke: (Int) -> Unit,
+    probeLaeuft: Boolean,
+    testen: () -> Unit,
     schliessen: () -> Unit,
 ) {
     val f = LocalFarben.current
@@ -816,11 +833,72 @@ private fun MentalitaetEinstellungenEbene(
                 )
             }
 
+            LautstaerkeBereich(lautstaerke, beiLautstaerke, probeLaeuft, testen)
+
             SleepTimerBereich(sleepAn, beiSleepAn, sleepMinuten, beiSleepMinuten)
 
             Knopf("Fertig", Modifier.fillMaxWidth(), farbe = MENTAL_AKZENT, aktion = schliessen)
         }
     }
+}
+
+/** Vorleselautstärke nur für Mentalität: Regler 0–100 % (speichert sofort) und Knopf „Lautstärke testen“. */
+@Composable
+private fun LautstaerkeBereich(prozent: Int, beiAendern: (Int) -> Unit, probeLaeuft: Boolean, testen: () -> Unit) {
+    val f = LocalFarben.current
+    val haptik = LocalHapticFeedback.current
+    val wert = prozent.coerceIn(0, 100)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Vorleselautstärke",
+            color = f.text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+        )
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.linearGradient(listOf(MENTAL_AKZENT, MENTAL_AKZENT_HELL)))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("$wert %", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    Text(
+        "Gilt nur für das Vorlesen hier, nicht für die Systemlautstärke oder andere Ansagen (Standard: $STANDARD_MENTAL_LAUTSTAERKE %).",
+        color = f.textLeise,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+    Slider(
+        value = wert.toFloat(),
+        onValueChange = {
+            val neu = it.roundToInt().coerceIn(0, 100)
+            if (neu != wert) {
+                if (neu % 10 == 0) haptik.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                beiAendern(neu)
+            }
+        },
+        valueRange = 0f..100f,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .semantics { contentDescription = "Vorleselautstärke: $wert Prozent, von 0 bis 100 Prozent" },
+        colors = SliderDefaults.colors(
+            thumbColor = MENTAL_AKZENT,
+            activeTrackColor = MENTAL_AKZENT,
+            inactiveTrackColor = f.flaecheStark,
+        ),
+    )
+    Knopf(
+        if (probeLaeuft) "Probe läuft …" else "Lautstärke testen",
+        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp),
+        haupt = false,
+        aktion = { if (!probeLaeuft) testen() },
+    )
 }
 
 /** Sleep-Timer: Schalter mit klarer An/Aus-Anzeige, direkt darunter der Regler für die Dauer in Minuten. */

@@ -580,6 +580,10 @@ class Einstellungen private constructor(context: Context) {
                 v.coerceIn(de.frank.jarvis.mentalitaet.MIN_PAUSE_SEKUNDEN, de.frank.jarvis.mentalitaet.MAX_PAUSE_SEKUNDEN),
             )
         }
+    /** Vorleselautstärke nur für das Vorlesen bei „Mentalität“ (0 bis 100 Prozent, Standard 50); nicht System- oder andere Ansagen. */
+    var mentalitaetLautstaerke: Int
+        get() = prefs.getInt("mentalitaet_lautstaerke", de.frank.jarvis.mentalitaet.STANDARD_MENTAL_LAUTSTAERKE).coerceIn(0, 100)
+        set(v) = put { putInt("mentalitaet_lautstaerke", v.coerceIn(0, 100)) }
     /** Sleep-Timer für das Vorlesen bei „Mentalität“: beendet die Endlosschleife nach [mentalitaetSleepMinuten] ab Vorlesestart. */
     var mentalitaetSleepTimer: Boolean get() = prefs.getBoolean("mentalitaet_sleep_timer", false); set(v) = put { putBoolean("mentalitaet_sleep_timer", v) }
     /** Dauer des Sleep-Timers in Minuten (1 bis 120, Standard 30). */

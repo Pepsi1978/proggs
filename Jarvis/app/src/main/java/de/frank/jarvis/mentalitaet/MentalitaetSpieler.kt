@@ -475,22 +475,87 @@ object MentalitaetSpieler {
         val app = context.applicationContext
         sprachStartJob?.cancel()
         sprachStartJob = bereich.launch {
-            val bis = SystemClock.elapsedRealtime() + SPRACHSTART_MAX_MS
-            var stillSeit = 0L
-            while (SystemClock.elapsedRealtime() < bis) {
-                delay(SPRACHSTART_TAKT_MS)
-                val jetzt = SystemClock.elapsedRealtime()
-                if (vorleserAktiv() || jarvisBeschaeftigt() || mikrofonBelegt()) {
-                    stillSeit = 0L
-                } else {
-                    if (stillSeit == 0L) stillSeit = jetzt
-                    if (jetzt - stillSeit >= SPRACHSTART_STILL_MS) break
-                }
-            }
+            val gewartet = warteBisJarvisStill()
             if (aktiv) return@launch
             MentalitaetSpeicher.sicher(app)
-            Logbuch.sprache("Mentalität: Start per Sprache", "nach ${(SystemClock.elapsedRealtime() - bis + SPRACHSTART_MAX_MS) / 1000} s Warten")
+            Logbuch.sprache("Mentalität: Start per Sprache", "nach ${gewartet / 1000} s Warten, lautstärke=${Einstellungen.get(app).mentalitaetLautstaerke}%")
             starten(app, MentalitaetSpeicher.stand.value)
+        }
+    }
+
+    /** Wartet, bis Jarvis' Antwort zu Ende gesprochen und das Mikrofon frei ist (2 s Ruhe, höchstens 2 Minuten); liefert die Wartezeit in ms. */
+    private suspend fun warteBisJarvisStill(): Long {
+        val beginn = SystemClock.elapsedRealtime()
+        var stillSeit = 0L
+        while (SystemClock.elapsedRealtime() - beginn < SPRACHSTART_MAX_MS) {
+            delay(SPRACHSTART_TAKT_MS)
+            val jetzt = SystemClock.elapsedRealtime()
+            if (vorleserAktiv() || jarvisBeschaeftigt() || mikrofonBelegt()) {
+                stillSeit = 0L
+            } else {
+                if (stillSeit == 0L) stillSeit = jetzt
+                if (jetzt - stillSeit >= SPRACHSTART_STILL_MS) break
+            }
+        }
+        return SystemClock.elapsedRealtime() - beginn
+    }
+
+    /** Standardsatz der Hörprobe (Knopf „Lautstärke testen“ und Sprachbefehl). */
+    const val PROBE_SATZ = "So klingt das Vorlesen deiner mentalen Sätze bei dieser Lautstärke."
+    private var probeJob: Job? = null
+    private var probeSpieler: AktiverSpieler? = null
+    private val _probeLaeuft = MutableStateFlow(false)
+    val probeLaeuft: StateFlow<Boolean> = _probeLaeuft.asStateFlow()
+
+    private fun pegelSetzen(mp: MediaPlayer, prozent: Int) {
+        val pegel = mentalitaetPegel(prozent)
+        runCatching { mp.setVolume(pegel, pegel) }
+    }
+
+    /** Regler bewegt: neue Lautstärke sofort auch am gerade gespielten Satz (und an einer laufenden Hörprobe). */
+    fun lautstaerkeAnwenden(prozent: Int) {
+        aktiverSpieler?.mp?.let { pegelSetzen(it, prozent) }
+        probeSpieler?.mp?.let { pegelSetzen(it, prozent) }
+    }
+
+    /**
+     * Hörprobe: liest [PROBE_SATZ] einmal mit [prozent] vor, ohne den gespeicherten Wert zu ändern.
+     * [nachAntwort] = per Sprache, erst nach Jarvis' Antwort. Läuft gerade das Vorlesen, gibt es keine Probe (der Regler wirkt dort direkt).
+     */
+    fun hoerprobe(context: Context, prozent: Int, nachAntwort: Boolean = false) {
+        val app = context.applicationContext
+        probeJob?.cancel()
+        probeJob = bereich.launch {
+            _probeLaeuft.value = true
+            val spieler = AktiverSpieler(MediaPlayer())
+            try {
+                if (nachAntwort) warteBisJarvisStill()
+                if (aktiv) return@launch
+                Logbuch.sprache("Mentalität: Hörprobe", "lautstärke=$prozent%")
+                val datei = synthese(app).synthetisiere(PROBE_SATZ)
+                withContext(Dispatchers.IO) {
+                    spieler.mp.setAudioAttributes(SpeechLoudness.attributes)
+                    spieler.mp.setDataSource(datei.absolutePath)
+                    spieler.mp.prepare()
+                }
+                probeSpieler = spieler
+                suspendCancellableCoroutine { fortsetzung ->
+                    spieler.mp.setOnCompletionListener { if (fortsetzung.isActive) fortsetzung.resume(Unit) }
+                    spieler.mp.setOnErrorListener { _, _, _ -> if (fortsetzung.isActive) fortsetzung.resume(Unit); true }
+                    SpeechLoudness.boost(spieler.mp)
+                    pegelSetzen(spieler.mp, prozent)
+                    runCatching { spieler.mp.start() }.onFailure { if (fortsetzung.isActive) fortsetzung.resume(Unit) }
+                    fortsetzung.invokeOnCancellation { spieler.schliessen() }
+                }
+            } catch (abbruch: CancellationException) {
+                throw abbruch
+            } catch (fehler: Exception) {
+                Logbuch.fehler("Mentalität: Hörprobe gescheitert", fehler)
+            } finally {
+                spieler.schliessen()
+                if (probeSpieler === spieler) probeSpieler = null
+                _probeLaeuft.value = false
+            }
         }
     }
 
@@ -520,6 +585,7 @@ object MentalitaetSpieler {
 
         val app = context.applicationContext
         appContext = app
+        probeJob?.cancel()
         stoppIntern(fehler = null, dienstBeenden = false)
         manuellPausiert.value = false
         internetProbleme = false
@@ -956,6 +1022,7 @@ object MentalitaetSpieler {
                     true
                 }
                 SpeechLoudness.boost(lokal.mp)
+                pegelSetzen(lokal.mp, Einstellungen.get(app).mentalitaetLautstaerke)
                 if (laufNummer.get() != meinLauf) {
                     if (fortsetzung.isActive) fortsetzung.resume(true)
                 } else if (darfSpielen()) {

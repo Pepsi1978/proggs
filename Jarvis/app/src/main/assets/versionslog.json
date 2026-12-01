@@ -1003,6 +1003,7 @@
     {"versionCode": 994, "versionName": "1.8.983", "stand": "01.12.2026, 13:42 Uhr", "notiz": "Das sehr gründliche Code-Review läuft jetzt nachweislich mit Effort Max, auch in allen Prüf-Agenten, und meldet klar, falls Max nicht wirksam ist."},
     {"versionCode": 995, "versionName": "1.8.984", "stand": "01.12.2026, 13:45 Uhr", "notiz": "Das sehr gründliche Code-Review prüft genau die Commits des Auftrags und nicht mehr versehentlich fremde Commits anderer Sitzungen."},
     {"versionCode": 996, "versionName": "1.8.985", "stand": "01.12.2026, 14:08 Uhr", "notiz": "Das sehr gründliche Code-Review läuft wieder wie gewohnt in der Sitzung mit /code-review Stufe max, jetzt mit Zusatzvorgaben: zusätzlich Logikfehler, alle Commits des Auftrags, höchstens 100 Befunde."},
-    {"versionCode": 997, "versionName": "1.8.986", "stand": "01.12.2026, 20:11 Uhr", "notiz": "Das Vorlesen der mentalen Sätze lässt sich jetzt per Sprache starten, etwa mit „Lies mir meine mentalen Sätze vor“, mit gespeicherter Pause und Sleep-Timer."}
+    {"versionCode": 997, "versionName": "1.8.986", "stand": "01.12.2026, 20:11 Uhr", "notiz": "Das Vorlesen der mentalen Sätze lässt sich jetzt per Sprache starten, etwa mit „Lies mir meine mentalen Sätze vor“, mit gespeicherter Pause und Sleep-Timer."},
+    {"versionCode": 998, "versionName": "1.8.987", "stand": "01.12.2026, 20:16 Uhr", "notiz": "Unter Mentalität gibt es eine eigene Vorleselautstärke von 0 bis 100 Prozent mit Testknopf, die sich auch per Sprache einstellen und probehören lässt."}
 ]
 }

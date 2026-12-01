@@ -28,6 +28,12 @@ const val MIN_SLEEP_MINUTEN = 1
 const val MAX_SLEEP_MINUTEN = 120
 const val STANDARD_SLEEP_MINUTEN = 30
 
+/** Vorleselautstärke nur für „Mentalität“ in Prozent (0 = stumm). */
+const val STANDARD_MENTAL_LAUTSTAERKE = 50
+
+/** Prozent → Player-Pegel, gehörrichtig (quadratisch): 50 % klingt etwa halb so laut wie 100 %. */
+fun mentalitaetPegel(prozent: Int): Float = (prozent.coerceIn(0, 100) / 100f).let { it * it }
+
 /**
  * Parst eine Sprach- oder Textangabe für die Pause zwischen Sätzen (3 bis 30 Sekunden).
  * Akzeptiert ganze Zahlen mit optionaler Einheit („10“, „10 s“, „10 Sekunden“), „standard“/„zurücksetzen“ sowie „minimal“/„maximal“.

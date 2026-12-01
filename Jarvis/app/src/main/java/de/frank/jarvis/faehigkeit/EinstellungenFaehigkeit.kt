@@ -42,6 +42,7 @@ class EinstellungenFaehigkeit(private val context: Context) : Faehigkeit {
                 "„Was hast du beim Vorlesen für Einstellungen?“ → lesen, bereich Vorlesen. „Lies schneller vor“ → aendern, kennung vorlese_tempo_<Anbieter>, wert Zügig. " +
                 "„Stelle die Pause bei Mentalität auf 10 Sekunden“ → aendern, kennung mentalitaet_pause_sekunden, wert 10. " +
                 "„Sleep-Timer bei Mentalität auf 20 Minuten“ → aenderungen mentalitaet_sleep_timer an und mentalitaet_sleep_minuten 20. " +
+                "„Stell die Vorleselautstärke in Mentalität auf 25 Prozent“ → aendern, kennung mentalitaet_lautstaerke, wert 25 (mit „und lies vor“ stattdessen mentalitaet_vorlesen mit lautstaerke). " +
                 "„Stelle den Gemini-Schlüssel auf nur bezahlt“ → aendern, kennung gemini_tts_schluessel, wert Nur bezahlt. „Nimm die Stimme Katja“ → aendern, kennung vorlese_stimme, wert Katja. " +
                 "Zugangsschlüssel und Passwörter gehen hier bewusst nicht.",
             schema = schema(
@@ -568,6 +569,7 @@ class EinstellungsKatalog(context: Context) {
             ) { w ->
                 e.mentalitaetPauseSekunden = de.frank.jarvis.mentalitaet.parseMentalitaetPauseSekunden(w)
             },
+            zahl("mentalitaet_lautstaerke", "Mentalität", "Vorleselautstärke", "Lautstärke nur für das Vorlesen der mentalen Sätze in „Mentalität“ (Standard: ${de.frank.jarvis.mentalitaet.STANDARD_MENTAL_LAUTSTAERKE} Prozent, 0 = stumm); ändert weder die Systemlautstärke noch andere Ansagen und gilt ab dem nächsten Satz.", 0, 100, "Prozent", { e.mentalitaetLautstaerke }) { e.mentalitaetLautstaerke = it },
             schalter("mentalitaet_sleep_timer", "Mentalität", "Sleep-Timer", "Beendet das kontinuierliche Vorlesen der mentalen Sätze nach der eingestellten Dauer ab Vorlesestart automatisch und ohne Ton, auch im Hintergrund und bei gesperrtem Bildschirm; aus = Endlosschleife wie bisher.", { e.mentalitaetSleepTimer }) { e.mentalitaetSleepTimer = it },
             zahl("mentalitaet_sleep_minuten", "Mentalität", "Dauer des Sleep-Timers", "Nach so vielen Minuten ab Vorlesestart endet das Vorlesen bei „Mentalität“, wenn der Sleep-Timer an ist (Standard: ${de.frank.jarvis.mentalitaet.STANDARD_SLEEP_MINUTEN} Minuten, gilt auch für eine laufende Session).", de.frank.jarvis.mentalitaet.MIN_SLEEP_MINUTEN, de.frank.jarvis.mentalitaet.MAX_SLEEP_MINUTEN, "Minuten", { e.mentalitaetSleepMinuten }) { e.mentalitaetSleepMinuten = it },
             schalter("prompts_nach_quelle", "Ablage", "Prompts nach Quelle sortieren", "Zeigt die Prompts nach ihrer Jarvis-Version sortiert statt in der eigenen Reihenfolge.", { e.promptsNachQuelle }) { e.promptsNachQuelle = it },
