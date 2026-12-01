@@ -66,14 +66,14 @@ done
 # Nach den Neuverbindungen alle Adressen frisch lesen (ein Server-Neustart kann auch das erste Gerät neu verbunden haben).
 ADR_handy=$(adresse "$(serie handy)")
 ADR_tablet=$(adresse "$(serie tablet)")
-# Beide Geräte gleichzeitig: Die Installationen laufen über getrennte Verbindungen und halbieren so die Wartezeit
-# (gemessen 10.11.2026: fünf APKs nacheinander auf beide Geräte 3 bis 6 Minuten).
+# Beide Geräte gleichzeitig über getrennte Verbindungen. Seit Jarvis 1.8.976 fragt jede APK am Gerät nach dem Zeitpunkt:
+# je APK mindestens bis zur Antwort, ohne Antwort 30 Sekunden, mit gewählter Zeit bis zu 5 Minuten länger.
 ein_geraet() {
   local G=$1 A=$2; shift 2
   local GUT=0 SCHLECHT=0 APK AUS
   if [ -z "$A" ]; then echo "$G: nicht erreichbar"; echo "ZAEHLER 0 $#"; return; fi
   for APK in "$@"; do
-    AUS=$(ADB="$ADB" bash "$HIER/../jarvis-install/jarvis-install.sh" "$APK" --ziel "$G" -s "$A" </dev/null 2>&1 | tr -d '\r' | grep -v '^[[:space:]]*$' | tail -1)
+    AUS=$(ADB="$ADB" JARVIS_INSTALL_OHNE_WLAN_NEU=1 bash "$HIER/../jarvis-install/jarvis-install.sh" "$APK" --ziel "$G" -s "$A" </dev/null 2>&1 | tr -d '\r' | grep -v '^[[:space:]]*$' | tail -1)
     echo "$G ($A): $(bezeichnung "$APK") → $AUS"
     case "$AUS" in
       JARVIS_INSTALL_STATUS=installiert*) GUT=$((GUT + 1)) ;;

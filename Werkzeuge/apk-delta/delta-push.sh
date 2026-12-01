@@ -23,7 +23,8 @@ delta_merken() {  # <apk> <paket>: die installierte APK als Basis merken, höchs
   if [ -f "$ordner/$sha.apk" ]; then
     touch "$ordner/$sha.apk"
   else
-    cp "$1" "$ordner/$sha.apk.teil" 2>/dev/null && mv "$ordner/$sha.apk.teil" "$ordner/$sha.apk" || rm -f "$ordner/$sha.apk.teil"
+    # Eigener Zwischenname je Prozess: auf-beide merkt dieselbe APK für Handy und Tablet gleichzeitig.
+    cp "$1" "$ordner/$sha.apk.teil.$$" 2>/dev/null && mv "$ordner/$sha.apk.teil.$$" "$ordner/$sha.apk" || rm -f "$ordner/$sha.apk.teil.$$"
   fi
   ls -t "$ordner"/*.apk 2>/dev/null | tail -n +4 | while read -r alt; do rm -f "$alt"; done
 }

@@ -46,6 +46,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -f "$APK" ] || ende fehler "APK nicht gefunden: $APK"
+ARG_APK="$APK"
 # Schnappschuss: Ein paralleler Bau überschreibt app/build/… sonst mitten im Lauf (Basis und Pflicht-Teil aus zwei Bauten:
 # INSTALL_FAILED_INVALID_APK „version code … inconsistent“, 21.11.2026).
 # mktemp mit XXXXXX: So geht es mit BSD (Mac) und GNU (Server); ohne X lehnt GNU-mktemp die Vorlage ab.
@@ -53,14 +54,20 @@ SCHNAPP=$(mktemp "${TMPDIR:-/tmp}/jarvis-install-XXXXXX") || ende fehler "APK li
 # Bis aufraeumen die Falle übernimmt, räumt diese die Kopie bei jedem frühen Ende weg.
 trap 'rm -f "$SCHNAPP"' EXIT
 cp "$APK" "$SCHNAPP" && APK="$SCHNAPP" || ende fehler "APK ließ sich nicht sichern"
-# Paket und Name der App aus der APK; ohne aapt2 gilt wie früher Jarvis.
-AAPT2="$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/*/aapt2 "$HOME/Android/Sdk"/build-tools/*/aapt2 2>/dev/null | sort | tail -1)"
+# Git Bash (Windows, über auf-beide.sh): adb.exe versteht /tmp/… nicht, deshalb in Windows-Form.
+command -v cygpath >/dev/null 2>&1 && APK="$(cygpath -m "$APK")"
+# Paket und Name der App aus der APK. Ohne lesbares Paket gilt nur eine Jarvis-APK als Jarvis, alles andere bricht ab.
+AAPT2="$(ls -d "${ANDROID_HOME:-/nirgends}"/build-tools/*/aapt2* "$HOME/Library/Android/sdk"/build-tools/*/aapt2 "$HOME/Android/Sdk"/build-tools/*/aapt2 "${LOCALAPPDATA:-/nirgends}"/Android/Sdk/build-tools/*/aapt2.exe 2>/dev/null | sort -V | tail -1)"
+P=""
 if [ -n "$AAPT2" ]; then
-  BADGING="$("$AAPT2" dump badging "$APK" 2>/dev/null)"
+  BADGING="$("$AAPT2" dump badging "$APK" 2>/dev/null | tr -d '\r')"
   P="$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
-  [ -n "$P" ] && PAKET="$P"
+  [ -n "$P" ] && { PAKET="$P"; APP_NAME="$P"; }
   N="$(echo "$BADGING" | sed -n "s/^application-label:'\(.*\)'$/\1/p" | head -1 | tr -d "'\"\\\\\$\`")"
   [ -n "$N" ] && APP_NAME="$N"
+fi
+if [ -z "$P" ]; then
+  case "$ARG_APK" in */Jarvis/app/*|*\\Jarvis\\app\\*|[Jj]arvis*.apk|*/[Jj]arvis*.apk) APP_NAME=Jarvis ;; *) ende fehler "Paket der APK nicht lesbar (aapt2 fehlt oder scheitert): $ARG_APK" ;; esac
 fi
 # Feste Seriennummer des Zielgeräts: Ohne sie (Datei fehlt, altes Repo) gilt wie früher das erste verbundene Gerät.
 GERAETE_DATEI="$(cd "$(dirname "$0")/.." && pwd)/adb-wlan/geraete.json"
@@ -91,10 +98,13 @@ verbinde() {
   GERAET=""
   GERAET=$(waehle_geraet)
   [ -n "$GERAET" ] && return 0
-  "$WLAN_SKRIPT" --geraet "$ZIEL" >/dev/null 2>&1
+  wlan_neu
   GERAET=$(waehle_geraet)
   [ -n "$GERAET" ]
 }
+# auf-beide.sh setzt JARVIS_INSTALL_OHNE_WLAN_NEU: adb-wlan kann den adb-Server neu starten und bräche dann die parallele
+# Installation am anderen Gerät ab. Dort wird nur über die bestehenden Verbindungen erneut gesucht.
+wlan_neu() { [ -n "${JARVIS_INSTALL_OHNE_WLAN_NEU:-}" ] || "$WLAN_SKRIPT" --geraet "$ZIEL" >/dev/null 2>&1; }
 handy() { "$ADB_BIN" -s "$GERAET" shell "$@" 2>&1 | tr -d '\r'; }
 
 SITZUNG=""
@@ -165,7 +175,7 @@ echo "Lade die APK vorab aufs Handy über $GERAET ..."
     # Hängender Tunnel: Das WLAN-Werkzeug verbindet neu, oft direkt im LAN; dann ein zweiter Versuch am selben Gerät.
     # Wie jarvis-install.ps1 (M4).
     local alte="$GERAET"
-    "$WLAN_SKRIPT" --geraet "$ZIEL" >/dev/null 2>&1
+    wlan_neu
     GERAET=$(waehle_geraet)
     if [ -n "$GERAET" ] && [ "$(handy getprop ro.serialno)" = "$SERIE" ]; then
       echo "Neuer Versuch über $GERAET ..."
@@ -222,13 +232,22 @@ verbinde || ende fehler "Gerät ($ZIEL) nicht erreichbar"
 SERIE=$(handy getprop ro.serialno)
 # Erstinstallation oder Update: Nur so nennt das Fenster den richtigen Satz.
 ERST=false
-[ -z "$(handy pm path "$PAKET")" ] && ERST=true
+handy pm path "$PAKET" | grep -q '^package:' || ERST=true
 echo "App: $APP_NAME ($PAKET), $([ $ERST = true ] && echo Erstinstallation || echo Update)"
 nimm_sperre
 bereite_vor
 
 KENNUNG="$(date +%s)-$$"
 handy rm -f "$ANTWORT" >/dev/null
+# Für andere Apps braucht es Jarvis ab 1.8.977 (versionCode 988): Ältere Fassungen nennten sonst „Jarvis“ statt der App.
+if [ "$PAKET" != "$JARVIS" ]; then
+  JV="$(handy dumpsys package "$JARVIS" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
+  if [ -z "$JV" ] || [ "$JV" -lt 988 ]; then
+    echo "Jarvis am Gerät ist zu alt oder fehlt (${JV:-keins}), installiere $APP_NAME ohne Rückfrage."
+    installiere
+  fi
+fi
+
 START=$(handy am start-foreground-service -n "$FENSTER" --es kennung "$KENNUNG" --es app "'$APP_NAME'" --ez erst "$ERST")
 if echo "$START" | grep -q "Not found"; then
   # Jarvis fehlt am Gerät oder kennt das Overlay noch nicht: nur dann ohne Rückfrage.
@@ -243,7 +262,11 @@ WAHL=""
 while :; do
   JETZT=$(date +%s)
   [ -n "$BIS" ] && [ "$JETZT" -ge "$BIS" ] && break
-  [ -z "$BIS" ] && [ "$JETZT" -ge "$MELDUNG_BIS" ] && ende fehler "Overlay hat sich nicht gemeldet, nicht installiert"
+  if [ -z "$BIS" ] && [ "$JETZT" -ge "$MELDUNG_BIS" ]; then
+    # Andere Apps dürfen nicht an einem hängenden Jarvis scheitern (abgeglichene Apps brauchen gleiche Fassungen).
+    [ "$PAKET" != "$JARVIS" ] && { echo "Jarvis-Fenster hat sich nicht gemeldet, installiere $APP_NAME ohne Rückfrage."; installiere; }
+    ende fehler "Overlay hat sich nicht gemeldet, nicht installiert"
+  fi
   ZEILE=$(handy cat "$ANTWORT")
   case "$ZEILE" in
     "$KENNUNG offen")
@@ -251,7 +274,9 @@ while :; do
         BIS=$(( JETZT + WARTEZEIT_S ))
         echo "Overlay geöffnet, warte auf Antwort ..."
       fi ;;
-    "$KENNUNG fehler") ende fehler "Overlay konnte nicht erscheinen, nicht installiert" ;;
+    "$KENNUNG fehler")
+      [ "$PAKET" != "$JARVIS" ] && { echo "Jarvis-Fenster konnte nicht erscheinen, installiere $APP_NAME ohne Rückfrage."; installiere; }
+      ende fehler "Overlay konnte nicht erscheinen, nicht installiert" ;;
     "$KENNUNG "*) WAHL="${ZEILE#* }"; break ;;
   esac
   sleep 0.2
