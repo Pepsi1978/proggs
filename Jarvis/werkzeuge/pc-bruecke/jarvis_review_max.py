@@ -8,7 +8,7 @@ review_max_antwort(): Die Sitzung startet dann genau dieses Skript. Es ruft Clau
 /code-review max --max-findings 100 samt allen Vorgaben. Kennt das CLI Max nicht, bricht es mit klarer Meldung ab,
 statt still eine niedrigere Stufe zu nehmen.
 
-Aufruf: python jarvis_review_max.py --von <Commit vor dem ersten Commit des Auftrags> [--bis HEAD]
+Aufruf: python jarvis_review_max.py --commits <alle Commits des Auftrags, kommagetrennt> [--zusatz "<Franks Freitext>"]
 Letzte Zeile: REVIEW_MAX_STATUS=fertig | nicht_unterstuetzt | fehler, davor der Bericht.
 """
 import argparse
@@ -40,22 +40,23 @@ def review_max_antwort(antwort: str) -> str:
     Weicht Franks Antwort vom Optionstext ab (Freitext, etwa ein Schwerpunkt), geht sie als --zusatz mit."""
     zusatz = "" if re.fullmatch(r"(?i)ja,?\s*sehr ausführlich(?:\s*\(bis 100 befunde\))?", antwort.strip()) else \
         ' --zusatz "' + antwort.replace('"', "'").replace("\n", " ")[:500] + '"'
-    befehl = f'"{sys.executable}" -X utf8 "{SKRIPT}" --von <SHA>{zusatz}'
+    befehl = f'"{sys.executable}" -X utf8 "{SKRIPT}" --commits <SHAS>{zusatz}'
     return (f"{antwort} → VERBINDLICH (ersetzt für dieses Review die Profilregel „nur die in dieser Sitzung geänderten Stellen“): "
             f"Starte das Review NICHT selbst mit /code-review, sondern im Hintergrund genau mit: {befehl} "
-            "(<SHA> = der Commit direkt vor dem ersten Commit dieses Programmierauftrags, so dass alle Commits des Auftrags geprüft "
-            "werden). Das Skript startet Claude Code mit Effort Max (Hauptlauf und Subagenten) und /code-review max --max-findings 100 "
+            "(<SHAS> = alle Commit-Hashes dieses Programmierauftrags, kommagetrennt; nur die eigenen, nie fremde Commits "
+            "paralleler Sitzungen dazwischen). Das Skript startet Claude Code mit Effort Max (Hauptlauf und Subagenten) und /code-review max --max-findings 100 "
             "samt allen Vorgaben. Lauf jede Minute mit minute.py prüfen. Endet es mit REVIEW_MAX_STATUS=fertig: die Befunde aus dem "
             "Bericht beheben und den Pflicht-Abschluss wiederholen. Bei REVIEW_MAX_STATUS=nicht_unterstuetzt, =nicht_wirksam oder "
             "=fehler: Frank das mit dem Grund klar melden (programmier_fortschritt) und KEIN Review mit niedrigerer Stufe als Ersatz starten.")
 
 
-def schwerpunkt(von: str, bis: str, commits: list[str], zusatz: str = "") -> str:
-    """Alle Vorgaben aus Franks Auftrag, als Argument von /code-review (bis zum tatsächlichen CLI-Aufruf übergeben)."""
-    letzter = commits[0] if commits else bis
+def schwerpunkt(commits: list[str], zusatz: str = "") -> str:
+    """Alle Vorgaben aus Franks Auftrag, als Argument von /code-review (bis zum tatsächlichen CLI-Aufruf übergeben).
+    commits: neuester zuerst. Im Monorepo liegen fremde Commits paralleler Sitzungen dazwischen: deshalb eine Liste, kein Bereich."""
     liste = ", ".join(commits[:40]) + (" …" if len(commits) > 40 else "")
-    return (f"Prüfbereich: der gesamte Commit-Bereich {von}..{bis} dieses Programmierauftrags ({len(commits)} Commits: {liste}), "
-            f"Schwerpunkt auf dem letzten Commit {letzter}. "
+    return (f"Prüfbereich: alle {len(commits)} Commits dieses Programmierauftrags ({liste}), zusammen als ein Änderungsstand; "
+            "Commits anderer Sitzungen dazwischen gehören nicht dazu. "
+            f"Schwerpunkt auf dem letzten Commit {commits[0]}. "
             "Prüftiefe: sehr gründliches, ausführliches Code-Review mit Effort Max. Vollständiges normales Code-Review aller "
             "Fehlerarten (Code- und Korrektheitsfehler, Abstürze, Nebenläufigkeit, Sicherheit, Datenverlust, Ressourcen, falsche "
             "API-Nutzung, Verstöße gegen CLAUDE.md und AGENTS.md) und ZUSÄTZLICH ausdrücklich Logikfehler: fachliche Logik, "
@@ -114,15 +115,16 @@ def gesendete_stufen(sitzung: str) -> dict:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--von", required=True)
-    p.add_argument("--bis", default="HEAD")
+    p.add_argument("--commits", required=True)
     p.add_argument("--zusatz", default="")
     a = p.parse_args(argv)
     repo = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or ".")
-    log = subprocess.run(["git", "-C", str(repo), "log", "--format=%h", f"{a.von}..{a.bis}"], capture_output=True, text=True)
+    angegeben = [c for c in re.split(r"[\s,]+", a.commits) if c]
+    # Neuester zuerst, damit der Schwerpunkt sicher auf dem letzten Commit liegt; unbekannte Hashes brechen ab.
+    log = subprocess.run(["git", "-C", str(repo), "log", "--no-walk=sorted", "--format=%h", *angegeben], capture_output=True, text=True)
     commits = log.stdout.split()
-    if log.returncode != 0 or not commits:
-        print(f"Kein Commit im Bereich {a.von}..{a.bis}: {log.stderr.strip()[:200]}")
+    if log.returncode != 0 or not commits or len(commits) != len(set(angegeben)):
+        print(f"Commits nicht eindeutig gefunden ({a.commits}): {log.stderr.strip()[:200]}")
         print("REVIEW_MAX_STATUS=fehler")
         return 1
     claude = shutil.which("claude")
@@ -135,7 +137,7 @@ def main(argv=None) -> int:
         print(f"Effort Max nicht verfügbar: {grund}. Kein Review mit niedrigerer Stufe gestartet.")
         print("REVIEW_MAX_STATUS=nicht_unterstuetzt")
         return 2
-    befehl = aufruf(claude, schwerpunkt(a.von, a.bis, commits, a.zusatz))
+    befehl = aufruf(claude, schwerpunkt(commits, a.zusatz))
     # Der Nachweis: genau diese Argumente gehen an das CLI.
     print("REVIEW_MAX_AUFRUF=" + " ".join(befehl[:-1]) + " " + repr(befehl[-1]), flush=True)
     sitzung, bericht = "", ""

@@ -45,14 +45,14 @@ class ReviewMax(unittest.TestCase):
         self.assertFalse(rm.ist_sehr_ausfuehrlich("Ja, sehr ausführlich (automatisch von Jarvis entschieden)"))
 
     def test_cli_aufruf_traegt_effort_max_und_vorgaben(self):
-        befehl = rm.aufruf("claude", rm.schwerpunkt("abc1234", "HEAD", ["fff0001", "eee0002"]))
+        befehl = rm.aufruf("claude", rm.schwerpunkt(["fff0001", "eee0002"]))
         self.assertEqual(befehl[befehl.index("--effort") + 1], "max")
         # Vorrang vor ~/proggs/.claude/settings.json (env CLAUDE_CODE_EFFORT_LEVEL=high), auch für Subagenten.
         self.assertIn('"CLAUDE_CODE_EFFORT_LEVEL": "max"', befehl[befehl.index("--settings") + 1])
         self.assertIn('"CLAUDE_CODE_SUBAGENT_EFFORT": "max"', befehl[befehl.index("--settings") + 1])
         text = befehl[-1]
         self.assertTrue(text.startswith("/code-review max --max-findings 100 "))
-        for teil in ("abc1234..HEAD", "Schwerpunkt auf dem letzten Commit fff0001", "ZUSÄTZLICH ausdrücklich Logikfehler",
+        for teil in ("fff0001, eee0002", "anderer Sitzungen", "Schwerpunkt auf dem letzten Commit fff0001", "ZUSÄTZLICH ausdrücklich Logikfehler",
                      "aller Fehlerarten", "Zustandsübergänge", "Randfälle", "Fehlerpfade", "frühere Commits", "Höchstgrenze, kein Soll",
                      "ohne Dopplungen", "Schweregrad", "Fundstelle", "Auswirkung", "Begründung"):
             self.assertIn(teil, text)
@@ -60,7 +60,7 @@ class ReviewMax(unittest.TestCase):
     def test_freitext_geht_als_zusatz_mit(self):
         a = self.antwort("Ja, sehr gründlich, vor allem die Datei X")
         self.assertIn('--zusatz "Ja, sehr gründlich, vor allem die Datei X"', a[REVIEW])
-        self.assertIn("Franks Zusatz", rm.schwerpunkt("a", "HEAD", ["b"], "vor allem X"))
+        self.assertIn("Franks Zusatz", rm.schwerpunkt(["b"], "vor allem X"))
 
     def test_max_fehlt_klare_meldung(self):
         hilfe = mock.Mock(stdout="  --effort <level>   Effort level (low, medium, high)\n")
