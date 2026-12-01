@@ -1,0 +1,13 @@
+{
+ "quelle": "8f1d10e9e5d25ff8527f926ca51d8ebee1b375f3",
+ "plattform": "mac",
+ "titel": "Jarvis: installationsfenster für jede app über tunnel oder wlan, mit echtem app-namen, erstinstallation und automatischem start nach 30 sekunden (1.8.976)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-01T12:36:13+01:00",
+ "versuch": 1
+}
