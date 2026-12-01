@@ -197,10 +197,10 @@ object Meldungsarten {
         alt = mapOf("an" to "ansage_vorlesen", "stimme" to "ansage_stimme", "tempo" to "ansage_tempo", "lautstaerke" to "ansage_lautstaerke"),
     )
     val INSTALLFRAGE = Meldungsart(
-        "installfrage", "Installationsfrage ansagen", "Jarvis sagt an, wenn eine neue Jarvis-Version installiert werden kann und das Fenster auf deine Antwort wartet.",
+        "installfrage", "Installationsfrage ansagen", "Jarvis sagt an, wenn eine App (Jarvis oder eine andere über Tunnel oder WLAN) installiert werden kann und das Fenster auf deine Antwort wartet.",
         "Wenn die Frage zur Installation erscheint, außer während einer Aufnahme oder eines Gesprächs.", ALLTAG, null,
         vorlesenStandard = true, ruhezeit = true, lautStandard = 100, tonStandard = false,
-        eigenerTextStandard = "Eine neue Jarvis-Version ist für das {geraet} verfügbar. Bitte wähle im Jarvis-Fenster, wann sie installiert werden soll. Ohne Antwort startet sie gleich von selbst.",
+        eigenerTextStandard = "Eine neue Version von {name} ist verfügbar. Wann wollen Sie sie installieren?",
     )
     val WECKWORT_HOERT = Meldungsart(
         "weckwort", "Jarvis hört zu", "Zeigt, dass Jarvis auf dein Weckwort lauscht, auch bei gesperrtem Handy.",

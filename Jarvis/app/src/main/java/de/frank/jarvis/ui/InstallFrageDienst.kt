@@ -75,6 +75,10 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
     private val speicher = SavedStateRegistryController.create(this)
     private var ansicht: ComposeView? = null
     private var kennung by mutableStateOf("")
+    /** Name der App, die installiert werden soll (vom Skript aus der APK gelesen); ältere Skripte schicken keinen: dann Jarvis. */
+    private var appName by mutableStateOf("Jarvis")
+    /** true = die App ist auf diesem Gerät noch nicht installiert. */
+    private var erstinstallation by mutableStateOf(false)
     private var ansage: Job? = null
     /** Ende der Frist auf der Uhr, die auch im Tiefschlaf weiterläuft; eine neue Anfrage (andere Kennung) beginnt von vorn. */
     private var fristEnde = 0L
@@ -94,6 +98,8 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
         val neueKennung = intent?.getStringExtra(EXTRA_KENNUNG).orEmpty()
         val neueFrage = ansicht == null || neueKennung != kennung
         kennung = neueKennung
+        appName = intent?.getStringExtra(EXTRA_APP)?.trim()?.takeIf { it.isNotEmpty() } ?: "Jarvis"
+        erstinstallation = intent?.getBooleanExtra(EXTRA_ERST, false) ?: false
         if (neueFrage) fristEnde = SystemClock.elapsedRealtime() + FRIST_S * 1_000L
         // Ein abgelehnter Vordergrundstart darf nie den Prozess und damit eine laufende Aufnahme mitreißen.
         val gestartet = runCatching {
@@ -124,7 +130,7 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
         nm.createNotificationChannel(NotificationChannel(KANAL, "Installationsfrage", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this, KANAL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Neue Jarvis-Version wartet auf deine Antwort")
+            .setContentTitle(if (erstinstallation) "$appName wartet auf deine Antwort zur Installation" else "Neue Version von $appName wartet auf deine Antwort")
             .setContentText("Ohne Antwort startet die Installation, wenn die Zeit abgelaufen ist.")
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setWhen(System.currentTimeMillis() + (fristEnde - SystemClock.elapsedRealtime()).coerceAtLeast(0))
@@ -179,13 +185,15 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
             val art = Meldungsarten.INSTALLFRAGE
             if (!Meldungen.an(this, art) || GespraechsFokus.aufnahme || GespraechsFokus.stilleHinweise || Meldungen.inRuhe(this, art) || ansage?.isActive == true) return
             val profil = Meldungen.profil(this, art)
-            val satz = profil.sprechtext("")
-            Meldungen.ereignis(this, art, ANSAGE_NUMMER, "Jarvis-Update", satz, vorlesen = false)
+            // Ohne eigenen Vorlesetext genau der Satz aus dem Fenster; ein eigener Text bekommt den App-Namen über „{name}“.
+            val satz = if (profil.vorlesetext.isBlank()) frageSatz() else profil.sprechtext(appName)
+            val titel = if (erstinstallation) "$appName installieren" else "$appName-Update"
+            Meldungen.ereignis(this, art, ANSAGE_NUMMER, titel, satz, vorlesen = false)
             ansage = lifecycleScope.launch {
                 val stimme = launch {
                     while (de.frank.jarvis.meldung.WeckerTon.klingelt(ANSAGE_NUMMER)) delay(200L)
                     if (!sollSprechen()) return@launch
-                    runCatching { Ansage.sprichUndWarte(this@InstallFrageDienst, "ansage", "Jarvis-Update", satz, profil.lautstaerke, profil.stimmWahl) }
+                    runCatching { Ansage.sprichUndWarte(this@InstallFrageDienst, "ansage", titel, satz, profil.lautstaerke, profil.stimmWahl) }
                         .onFailure { if (it !is CancellationException) Logbuch.fehler("Installationsfrage: Ansage gescheitert", it) }
                 }
                 while (stimme.isActive) {
@@ -195,6 +203,11 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
             }
         }.onFailure { Logbuch.fehler("Installationsfrage: Ansage gescheitert", it) }
     }
+
+    /** Frage im Fenster und in der Ansage, mit dem echten App-Namen. */
+    private fun frageSatz() =
+        if (erstinstallation) "$appName kann jetzt neu installiert werden. Wann wollen Sie die App installieren?"
+        else "Eine neue Version von $appName ist verfügbar. Wann wollen Sie sie installieren?"
 
     private fun sollSprechen() = Meldungen.vorlesenAn(this, Meldungsarten.INSTALLFRAGE) && !GespraechsFokus.aufnahme && !GespraechsFokus.stilleHinweise
 
@@ -223,6 +236,8 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
 
     private companion object {
         const val EXTRA_KENNUNG = "kennung"
+        const val EXTRA_APP = "app"
+        const val EXTRA_ERST = "erst"
         const val DATEI = "install-antwort.txt"
         const val KANAL = "jarvis_installationsfrage"
         const val BENACHRICHTIGUNG = 4310
@@ -256,7 +271,7 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Eine neue Jarvis-Version kann installiert werden. Jetzt installieren?", color = f.text)
+                Text(frageSatz(), color = f.text)
                 Text("Ohne Antwort startet die Installation in $rest Sekunden.", color = f.textLeise)
                 (0..5).chunked(2).forEach { reihe ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

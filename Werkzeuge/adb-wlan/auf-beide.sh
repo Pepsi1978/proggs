@@ -4,6 +4,8 @@
 # genauso fürs Tablet, UpdateStation ist nur der Rückweg. Die abgeglichenen Apps brauchen ohnehin auf beiden Geräten
 # dieselbe Fassung. Nicht für Jarvis selbst (dafür jarvis-install mit --ziel); Jarvis-APKs werden abgelehnt.
 # Windows: mit Git Bash starten ("C:\Program Files\Git\bin\bash.exe"), nie mit WSL-bash.
+# Jede Installation läuft über Werkzeuge/jarvis-install: Vor dem Abschluss fragt am jeweiligen Gerät das Jarvis-Fenster mit
+# dem App-Namen, wann installiert werden soll (sofort, in 1 bis 5 Minuten, ohne Antwort nach 30 Sekunden).
 # Aufruf: auf-beide.sh <apk> [<apk> …]     Ein nicht erreichbares Gerät wird gemeldet, das andere trotzdem bedient.
 # Letzte Zeile AUF_BEIDE_STATUS: fertig (alle Installationen gelungen), teilweise oder fehler.
 set -u
@@ -71,10 +73,10 @@ ein_geraet() {
   local GUT=0 SCHLECHT=0 APK AUS
   if [ -z "$A" ]; then echo "$G: nicht erreichbar"; echo "ZAEHLER 0 $#"; return; fi
   for APK in "$@"; do
-    AUS=$("$ADB" -s "$A" install -r "$APK" </dev/null 2>&1 | tr -d '\r' | tail -1)
+    AUS=$(ADB="$ADB" bash "$HIER/../jarvis-install/jarvis-install.sh" "$APK" --ziel "$G" -s "$A" </dev/null 2>&1 | tr -d '\r' | grep -v '^[[:space:]]*$' | tail -1)
     echo "$G ($A): $(bezeichnung "$APK") → $AUS"
     case "$AUS" in
-      Success*) GUT=$((GUT + 1)) ;;
+      JARVIS_INSTALL_STATUS=installiert*) GUT=$((GUT + 1)) ;;
       *INSTALL_FAILED_UPDATE_INCOMPATIBLE*) SCHLECHT=$((SCHLECHT + 1)); echo "$G: andere Signatur installiert – NIE deinstallieren (Datenverlust), siehe best-practices/android/debug-signing.md" ;;
       *) SCHLECHT=$((SCHLECHT + 1)) ;;
     esac

@@ -5,6 +5,9 @@
 # Handy, damit „Sofort“ wirklich sofort installiert: Nach der Antwort fehlt nur noch das Abschließen der Sitzung.
 # Jarvis verlangt seinen Pflicht-Teil (assets/freigabe-teil.apk in der APK): Nacktes adb install lehnt Android deshalb
 # mit INSTALL_FAILED_MISSING_SPLIT ab, nur dieses Skript und UpdateStation installieren ihn mit und stellen die Frage.
+# Seit Jarvis 1.8.976 auch für jede andere App (auf-beide.sh ruft es je Gerät auf): Paket und App-Name kommen aus der APK,
+# das Jarvis-Fenster nennt den echten Namen und unterscheidet Update und Erstinstallation. Ohne Antwort installiert es
+# nach 30 Sekunden, eine gewählte Zeit gilt stattdessen. Pflicht-Teil, Stand-Prüfung gegen origin/main und Aufwecken nur bei Jarvis.
 # Aufruf: jarvis-install.sh <apk> [--ziel handy|tablet] [-s <adb-Adresse>]
 # --ziel wählt das Gerät über seine feste Seriennummer aus Werkzeuge/adb-wlan/geraete.json (Vorgabe handy = Fold 8,
 # tablet = Tab S9 „Jarvis Tablet“). Sind beide verbunden, landet die APK nie auf dem falschen Gerät.
@@ -14,9 +17,11 @@ set -u
 # Mac: zusätzlich den adb-Schlüssel des Servers anbieten. Das Tablet zeigt über den Tunnel keine Freigabefrage für neue Rechner,
 # kennt aber den Server-Schlüssel (13.11.2026). Wirkt beim Start des adb-Servers; fehlt die Datei, ändert sich nichts.
 [ -f "$HOME/SK/Android/adbkey-server" ] && export ADB_VENDOR_KEYS="${ADB_VENDOR_KEYS:-$HOME/SK/Android/adbkey-server}"
-PAKET=de.frank.jarvis
-FENSTER=$PAKET/.ui.InstallFrageDienst
-ANTWORT=/sdcard/Android/data/$PAKET/files/install-antwort.txt
+JARVIS=de.frank.jarvis
+PAKET=$JARVIS
+FENSTER=$JARVIS/.ui.InstallFrageDienst
+ANTWORT=/sdcard/Android/data/$JARVIS/files/install-antwort.txt
+APP_NAME=Jarvis
 # Am Handy immer nur ein Lauf: Zwischendatei, Antwortdatei und Overlay gibt es dort je nur einmal, auch über mehrere Rechner hinweg.
 SPERRE=/data/local/tmp/jarvis-install.sperre
 SPERRE_FRIST_S=900
@@ -48,6 +53,15 @@ SCHNAPP=$(mktemp "${TMPDIR:-/tmp}/jarvis-install-XXXXXX") || ende fehler "APK li
 # Bis aufraeumen die Falle übernimmt, räumt diese die Kopie bei jedem frühen Ende weg.
 trap 'rm -f "$SCHNAPP"' EXIT
 cp "$APK" "$SCHNAPP" && APK="$SCHNAPP" || ende fehler "APK ließ sich nicht sichern"
+# Paket und Name der App aus der APK; ohne aapt2 gilt wie früher Jarvis.
+AAPT2="$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/*/aapt2 "$HOME/Android/Sdk"/build-tools/*/aapt2 2>/dev/null | sort | tail -1)"
+if [ -n "$AAPT2" ]; then
+  BADGING="$("$AAPT2" dump badging "$APK" 2>/dev/null)"
+  P="$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
+  [ -n "$P" ] && PAKET="$P"
+  N="$(echo "$BADGING" | sed -n "s/^application-label:'\(.*\)'$/\1/p" | head -1 | tr -d "'\"\\\\\$\`")"
+  [ -n "$N" ] && APP_NAME="$N"
+fi
 # Feste Seriennummer des Zielgeräts: Ohne sie (Datei fehlt, altes Repo) gilt wie früher das erste verbundene Gerät.
 GERAETE_DATEI="$(cd "$(dirname "$0")/.." && pwd)/adb-wlan/geraete.json"
 ZIEL_SERIE=$(awk -v g="\"$ZIEL\":" '$1==g {drin=1; next} drin && /}/ {exit} drin && $1=="\"serial\":" {gsub(/[",\r]/,"",$2); print $2; exit}' "$GERAETE_DATEI" 2>/dev/null)
@@ -129,17 +143,18 @@ nimm_sperre() {
 bereite_vor() {
   # Vor dem minutenlangen Hochladen: Ist am Gerät schon eine neuere Fassung (parallele Sitzung), lehnte Android am Ende mit
 # INSTALL_FAILED_VERSION_DOWNGRADE ab. Dann sofort mit klarem Hinweis abbrechen.
-AAPT2="$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/*/aapt2 "$HOME/Android/Sdk"/build-tools/*/aapt2 2>/dev/null | sort | tail -1)"
 if [ -n "$AAPT2" ]; then
   APK_CODE="$("$AAPT2" dump badging "$APK" 2>/dev/null | head -1 | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")"
-  AM_GERAET="$(handy dumpsys package de.frank.jarvis | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
+  AM_GERAET="$(handy dumpsys package "$PAKET" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
   if [ -n "$APK_CODE" ] && [ -n "$AM_GERAET" ] && [ "$AM_GERAET" -gt "$APK_CODE" ]; then
     ende fehler "Am Gerät ist schon versionCode $AM_GERAET, die APK hat erst $APK_CODE (vermutlich hat eine parallele Sitzung installiert): Stand holen, Version anheben, neu bauen"
   fi
   # Liegt auf origin/main schon eine neuere Fassung (parallele Sitzung baut und installiert sie), wäre das Hochladen vergeudet.
   REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+  [ "$PAKET" = "$JARVIS" ] || MAIN_CODE=""
+  [ "$PAKET" = "$JARVIS" ] && \
   git -C "$REPO" fetch -q origin main 2>/dev/null
-  MAIN_CODE="$(git -C "$REPO" show origin/main:Jarvis/app/src/main/assets/versionslog.json 2>/dev/null | grep -o '"versionCode": *[0-9]*' | tail -1 | grep -o '[0-9]*$')"
+  [ "$PAKET" = "$JARVIS" ] && MAIN_CODE="$(git -C "$REPO" show origin/main:Jarvis/app/src/main/assets/versionslog.json 2>/dev/null | grep -o '"versionCode": *[0-9]*' | tail -1 | grep -o '[0-9]*$')"
   if [ -n "$APK_CODE" ] && [ -n "$MAIN_CODE" ] && [ "$MAIN_CODE" -gt "$APK_CODE" ]; then
     ende fehler "Auf origin/main liegt schon Jarvis versionCode $MAIN_CODE, die APK hat erst $APK_CODE (parallele Sitzung): nicht hochladen; Stand holen und neu bauen oder die andere Sitzung installieren lassen"
   fi
@@ -163,7 +178,7 @@ echo "Lade die APK vorab aufs Handy über $GERAET ..."
   local groesse ausgabe teil_groesse=0
   groesse=$(wc -c < "$APK" | tr -d ' ')
   # Ältere Jarvis-APKs haben den Teil noch nicht und brauchen ihn auch nicht.
-  if unzip -l "$APK" "$TEIL_IM_APK" >/dev/null 2>&1; then
+  if [ "$PAKET" = "$JARVIS" ] && unzip -l "$APK" "$TEIL_IM_APK" >/dev/null 2>&1; then
     TEIL_DATEI=$(mktemp) || ende fehler "Keine Temp-Datei für den Pflicht-Teil"
     unzip -p "$APK" "$TEIL_IM_APK" > "$TEIL_DATEI" || ende fehler "Pflicht-Teil ließ sich nicht aus der APK holen"
     teil_groesse=$(wc -c < "$TEIL_DATEI" | tr -d ' ')
@@ -193,7 +208,7 @@ installiere() {
     delta_merken "$APK" "$PAKET"
     # Samsung startet Jarvis nach dem Update nicht immer von selbst (war die App vorn, fehlten Dienst und Verbindung bis zum
     # nächsten Öffnen): den Prozess wecken. Ältere Fassungen kennen die Aktion nicht, dann passiert nichts.
-    handy am broadcast -a de.frank.jarvis.AUFWACHEN -p "$PAKET" >/dev/null
+    [ "$PAKET" = "$JARVIS" ] && handy am broadcast -a de.frank.jarvis.AUFWACHEN -p "$PAKET" >/dev/null
     ende installiert "$GERAET"
   fi
   ende fehler "Installation gescheitert: $(echo "$ausgabe" | tail -1)"
@@ -205,15 +220,19 @@ if [ -n "$GERAET" ] && [ -n "$ZIEL_SERIE" ] && [ "$("$ADB_BIN" -s "$GERAET" get-
 fi
 verbinde || ende fehler "Gerät ($ZIEL) nicht erreichbar"
 SERIE=$(handy getprop ro.serialno)
+# Erstinstallation oder Update: Nur so nennt das Fenster den richtigen Satz.
+ERST=false
+[ -z "$(handy pm path "$PAKET")" ] && ERST=true
+echo "App: $APP_NAME ($PAKET), $([ $ERST = true ] && echo Erstinstallation || echo Update)"
 nimm_sperre
 bereite_vor
 
 KENNUNG="$(date +%s)-$$"
 handy rm -f "$ANTWORT" >/dev/null
-START=$(handy am start-foreground-service -n "$FENSTER" --es kennung "$KENNUNG")
+START=$(handy am start-foreground-service -n "$FENSTER" --es kennung "$KENNUNG" --es app "'$APP_NAME'" --ez erst "$ERST")
 if echo "$START" | grep -q "Not found"; then
-  # Die installierte Version kennt das Overlay noch nicht: nur dann ohne Rückfrage.
-  echo "Installierte Jarvis-Version hat das Overlay noch nicht, installiere ohne Rückfrage."
+  # Jarvis fehlt am Gerät oder kennt das Overlay noch nicht: nur dann ohne Rückfrage.
+  echo "Jarvis am Gerät hat das Installationsfenster nicht, installiere ohne Rückfrage."
   installiere
 fi
 echo "$START" | grep -q "^Error" && ende fehler "Overlay ließ sich nicht öffnen: $(echo "$START" | grep -m1 '^Error')"
@@ -237,6 +256,22 @@ while :; do
   esac
   sleep 0.2
 done
+
+# Keine Antwort gelesen: Ein Verbindungsabriss während der Frist darf eine gewählte Zeit nie überspringen. Deshalb vor dem
+# automatischen Start neu verbinden und die Antwortdatei noch einmal lesen (das Fenster schreibt sie, auch wenn wir gerade
+# nichts lesen konnten). Erst wenn sie wirklich nichts enthält, gilt „keine Antwort“.
+if [ -z "$WAHL" ]; then
+  NACH_BIS=$(( $(date +%s) + 30 ))
+  while :; do
+    if verbinde && [ "$(handy getprop ro.serialno)" = "$SERIE" ]; then
+      ZEILE=$(handy cat "$ANTWORT")
+      case "$ZEILE" in "$KENNUNG "[0-5]) WAHL="${ZEILE#* }" ;; esac
+      break
+    fi
+    [ "$(date +%s)" -ge "$NACH_BIS" ] && ende fehler "Gerät nach der Frage nicht mehr erreichbar, nicht installiert"
+    sleep 2
+  done
+fi
 
 case "$WAHL" in
   "") echo "Keine Antwort: installiere jetzt." ;;
