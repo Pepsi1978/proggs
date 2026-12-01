@@ -79,6 +79,11 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
     private var appName by mutableStateOf("Jarvis")
     /** true = die App ist auf diesem Gerät noch nicht installiert. */
     private var erstinstallation by mutableStateOf(false)
+    /**
+     * Sammelfrage (ab 1.8.979): mehrere APKs desselben Laufs, je Name mit true = Erstinstallation. Leer = Einzelfrage mit
+     * [appName] und den bisherigen Sätzen. Eine Antwort gilt für alle Apps dieses Laufs.
+     */
+    private var sammlung by mutableStateOf(emptyList<Pair<String, Boolean>>())
     private var ansage: Job? = null
     /** Ende der Frist auf der Uhr, die auch im Tiefschlaf weiterläuft; eine neue Anfrage (andere Kennung) beginnt von vorn. */
     private var fristEnde = 0L
@@ -96,10 +101,20 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val neueKennung = intent?.getStringExtra(EXTRA_KENNUNG).orEmpty()
+        // Doppelt zugestellt, nachdem schon geantwortet wurde: nicht erneut fragen, sonst überschriebe „offen“ die Antwort.
+        if (ansicht == null && beantwortet(neueKennung)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val neueFrage = ansicht == null || neueKennung != kennung
         kennung = neueKennung
         appName = intent?.getStringExtra(EXTRA_APP)?.trim()?.takeIf { it.isNotEmpty() } ?: "Jarvis"
         erstinstallation = intent?.getBooleanExtra(EXTRA_ERST, false) ?: false
+        val namen = intent?.getStringExtra(EXTRA_APPS).orEmpty().split('|').map { it.trim() }
+        val erste = intent?.getStringExtra(EXTRA_ERST_JE).orEmpty()
+        sammlung = if (namen.count { it.isNotEmpty() } > 1) {
+            namen.mapIndexedNotNull { i, n -> n.takeIf { it.isNotEmpty() }?.let { it to (erste.getOrNull(i) == '1') } }
+        } else emptyList()
         if (neueFrage) fristEnde = SystemClock.elapsedRealtime() + FRIST_S * 1_000L
         // Ein abgelehnter Vordergrundstart darf nie den Prozess und damit eine laufende Aufnahme mitreißen.
         val gestartet = runCatching {
@@ -130,7 +145,13 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
         nm.createNotificationChannel(NotificationChannel(KANAL, "Installationsfrage", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this, KANAL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(if (erstinstallation) "$appName wartet auf deine Antwort zur Installation" else "Neue $appName-Version wartet auf deine Antwort")
+            .setContentTitle(
+                when {
+                    sammlung.isNotEmpty() -> "${sammlung.size} Apps warten auf deine Antwort zur Installation"
+                    erstinstallation -> "$appName wartet auf deine Antwort zur Installation"
+                    else -> "Neue $appName-Version wartet auf deine Antwort"
+                },
+            )
             .setContentText("Ohne Antwort startet die Installation, wenn die Zeit abgelaufen ist.")
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setWhen(System.currentTimeMillis() + (fristEnde - SystemClock.elapsedRealtime()).coerceAtLeast(0))
@@ -186,12 +207,21 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
             if (!Meldungen.an(this, art) || GespraechsFokus.aufnahme || GespraechsFokus.stilleHinweise || Meldungen.inRuhe(this, art) || ansage?.isActive == true) return
             val profil = Meldungen.profil(this, art)
             // Derselbe Satz wie bisher bei Jarvis, nur mit dem Namen der App statt „Jarvis“ (Franks Vorgabe, wörtlich).
-            val satz = if (erstinstallation) {
+            // Die Sammelfrage hat eigene Sätze in der Mehrzahl; ein eigener Einzeltext mit „{name}“ passt dort grammatisch nicht.
+            val satz = if (sammlung.isNotEmpty()) {
+                "${sammelTeil(gross = true)} sind für das ${de.frank.jarvis.data.Geraet.wort} " +
+                    (if (sammlung.all { it.second }) "zur Installation verfügbar" else "verfügbar") +
+                    ". Bitte wähle im Jarvis-Fenster, wann sie installiert werden sollen. Ohne Antwort startet die Installation gleich von selbst."
+            } else if (erstinstallation) {
                 "$appName ist für das ${de.frank.jarvis.data.Geraet.wort} zur Installation verfügbar. Bitte wähle im Jarvis-Fenster, wann sie installiert werden soll. Ohne Antwort startet sie gleich von selbst."
             } else {
                 profil.sprechtext(appName).replace("Jarvis-Version", "$appName-Version")
             }
-            val titel = if (erstinstallation) "$appName installieren" else "$appName-Update"
+            val titel = when {
+                sammlung.isNotEmpty() -> "${sammlung.size} Apps installieren"
+                erstinstallation -> "$appName installieren"
+                else -> "$appName-Update"
+            }
             Meldungen.ereignis(this, art, ANSAGE_NUMMER, titel, satz, vorlesen = false)
             ansage = lifecycleScope.launch {
                 val stimme = launch {
@@ -208,15 +238,48 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
         }.onFailure { Logbuch.fehler("Installationsfrage: Ansage gescheitert", it) }
     }
 
-    /** Frage im Fenster: wörtlich wie bisher bei Jarvis, nur mit dem echten App-Namen. */
-    private fun frageSatz() =
-        if (erstinstallation) "$appName kann neu installiert werden. Jetzt installieren?"
-        else "Eine neue $appName-Version kann installiert werden. Jetzt installieren?"
+    /** Frage im Fenster: wörtlich wie bisher bei Jarvis, nur mit dem echten App-Namen; mehrere Apps in einer Sammelfrage. */
+    private fun frageSatz() = when {
+        sammlung.isNotEmpty() ->
+            if (sammlung.all { it.second }) "${aufzaehlung(sammlung.map { it.first })} können neu installiert werden. Jetzt installieren?"
+            else "${sammelTeil(gross = true)} können installiert werden. Jetzt installieren?"
+        erstinstallation -> "$appName kann neu installiert werden. Jetzt installieren?"
+        else -> "Eine neue $appName-Version kann installiert werden. Jetzt installieren?"
+    }
+
+    /**
+     * „Neue Versionen von A und B“, nur Erstinstallationen „A und B“, gemischt „Neue Versionen von A und die neue App C“.
+     */
+    private fun sammelTeil(gross: Boolean): String {
+        val updates = sammlung.filter { !it.second }.map { it.first }
+        val neue = sammlung.filter { it.second }.map { it.first }
+        if (updates.isEmpty()) return aufzaehlung(neue)
+        val teil = "${if (gross) "Neue" else "neue"} Versionen von ${aufzaehlung(updates)}"
+        if (neue.isEmpty()) return teil
+        return "$teil und ${if (neue.size == 1) "die neue App" else "die neuen Apps"} ${aufzaehlung(neue)}"
+    }
+
+    private fun aufzaehlung(namen: List<String>) =
+        if (namen.size <= 1) namen.joinToString() else namen.dropLast(1).joinToString(", ") + " und " + namen.last()
+
+    /** Steht für diese Kennung schon eine Antwort (Minuten) in der Datei? */
+    private fun beantwortet(k: String): Boolean = k.isNotEmpty() && runCatching {
+        val zeile = File(checkNotNull(getExternalFilesDir(null)), DATEI).takeIf { it.exists() }?.readText()?.trim().orEmpty()
+        zeile.startsWith("$k ") && zeile.removePrefix("$k ").toIntOrNull() != null
+    }.getOrDefault(false)
 
     private fun sollSprechen() = Meldungen.vorlesenAn(this, Meldungsarten.INSTALLFRAGE) && !GespraechsFokus.aufnahme && !GespraechsFokus.stilleHinweise
 
-    /** Das Fenster bleibt offen, wenn die Antwort nicht ankäme: Sonst installierte das Skript trotz gewählter Verzögerung. */
+    /**
+     * Das Fenster bleibt offen, wenn die Antwort nicht ankäme: Sonst installierte das Skript trotz gewählter Verzögerung.
+     * Nach Ablauf der Frist zählt kein Tipp mehr (etwa wenn das Fenster im Tiefschlaf zu spät schließt): Das Skript hat dann
+     * schon „keine Antwort“ gewertet und installiert, eine noch geschriebene Wahl würde nur scheinbar gelten.
+     */
     private fun antworte(minuten: Int) {
+        if (SystemClock.elapsedRealtime() >= fristEnde) {
+            stopSelf()
+            return
+        }
         if (schreibe("$minuten")) stopSelf()
     }
 
@@ -242,6 +305,8 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
         const val EXTRA_KENNUNG = "kennung"
         const val EXTRA_APP = "app"
         const val EXTRA_ERST = "erst"
+        const val EXTRA_APPS = "apps"
+        const val EXTRA_ERST_JE = "erst_je"
         const val DATEI = "install-antwort.txt"
         const val KANAL = "jarvis_installationsfrage"
         const val BENACHRICHTIGUNG = 4310

@@ -995,6 +995,7 @@
     {"versionCode": 986, "versionName": "1.8.975", "stand": "01.12.2026, 12:23 Uhr", "notiz": "Alte, über Jarvis gestartete Programmier-Sitzungen gelten als beendet, sobald der Server sie nachweislich nicht mehr kennt, statt lange als nicht überprüfbar zu stehen."},
     {"versionCode": 987, "versionName": "1.8.976", "stand": "01.12.2026, 12:25 Uhr", "notiz": "Das Installationsfenster erscheint jetzt vor jeder App-Installation über Tunnel oder WLAN auf Handy und Tablet, nennt und liest den echten App-Namen vor und installiert ohne Antwort nach 30 Sekunden automatisch."},
     {"versionCode": 988, "versionName": "1.8.977", "stand": "01.12.2026, 12:29 Uhr", "notiz": "Das Installationsfenster für andere Apps zeigt und sagt jetzt wörtlich dieselben Sätze wie bei Jarvis, nur mit dem Namen der App statt Jarvis."},
-    {"versionCode": 989, "versionName": "1.8.978", "stand": "01.12.2026, 12:31 Uhr", "notiz": "Andere Apps werden auch dann installiert, wenn das Installationsfenster nicht erscheinen kann, und parallele Installationen auf Handy und Tablet stören sich nicht mehr."}
+    {"versionCode": 989, "versionName": "1.8.978", "stand": "01.12.2026, 12:31 Uhr", "notiz": "Andere Apps werden auch dann installiert, wenn das Installationsfenster nicht erscheinen kann, und parallele Installationen auf Handy und Tablet stören sich nicht mehr."},
+    {"versionCode": 990, "versionName": "1.8.979", "stand": "01.12.2026, 12:46 Uhr", "notiz": "Mehrere Apps auf einmal kommen mit einer gemeinsamen Installationsfrage samt allen App-Namen, und auch vom Windows-PC und vom Server nennt das Fenster den richtigen App-Namen."}
 ]
 }

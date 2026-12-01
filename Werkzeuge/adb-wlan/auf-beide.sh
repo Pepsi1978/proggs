@@ -6,6 +6,8 @@
 # Windows: mit Git Bash starten ("C:\Program Files\Git\bin\bash.exe"), nie mit WSL-bash.
 # Jede Installation läuft über Werkzeuge/jarvis-install: Vor dem Abschluss fragt am jeweiligen Gerät das Jarvis-Fenster mit
 # dem App-Namen, wann installiert werden soll (sofort, in 1 bis 5 Minuten, ohne Antwort nach 30 Sekunden).
+# Mehrere APKs gehen je Gerät in einem Lauf an jarvis-install: eine gemeinsame Frage mit allen Namen (ab Jarvis 1.8.979),
+# die gewählte Zeit gilt für dieses Paket; das Ergebnis wird je APK gemeldet.
 # Aufruf: auf-beide.sh <apk> [<apk> …]     Ein nicht erreichbares Gerät wird gemeldet, das andere trotzdem bedient.
 # Letzte Zeile AUF_BEIDE_STATUS: fertig (alle Installationen gelungen), teilweise oder fehler.
 set -u
@@ -14,7 +16,7 @@ set -u
 [ -f "$HOME/SK/Android/adbkey-server" ] && export ADB_VENDOR_KEYS="${ADB_VENDOR_KEYS:-$HOME/SK/Android/adbkey-server}"
 export MSYS_NO_PATHCONV=1
 HIER="$(cd "$(dirname "$0")" && pwd)"
-for K in "${ADB:-}" "${ANDROID_HOME:-}/platform-tools/adb" "$HOME/Library/Android/sdk/platform-tools/adb" "$HOME/Android/Sdk/platform-tools/adb" "${LOCALAPPDATA:-}/Android/Sdk/platform-tools/adb.exe" "$(command -v adb 2>/dev/null)"; do
+for K in "${ADB:-}" "${ANDROID_HOME:-}/platform-tools/adb" "$HOME/android-sdk/platform-tools/adb" "$HOME/Library/Android/sdk/platform-tools/adb" "$HOME/Android/Sdk/platform-tools/adb" "${LOCALAPPDATA:-}/Android/Sdk/platform-tools/adb.exe" "$(command -v adb 2>/dev/null)"; do
   [ -n "$K" ] && [ -x "$K" ] && { ADB="$K"; break; }
 done
 [ -n "${ADB:-}" ] || { echo "AUF_BEIDE_STATUS=fehler (adb nicht gefunden)"; exit 1; }
@@ -66,17 +68,25 @@ done
 # Nach den Neuverbindungen alle Adressen frisch lesen (ein Server-Neustart kann auch das erste Gerät neu verbunden haben).
 ADR_handy=$(adresse "$(serie handy)")
 ADR_tablet=$(adresse "$(serie tablet)")
-# Beide Geräte gleichzeitig über getrennte Verbindungen. Seit Jarvis 1.8.976 fragt jede APK am Gerät nach dem Zeitpunkt:
-# je APK mindestens bis zur Antwort, ohne Antwort 30 Sekunden, mit gewählter Zeit bis zu 5 Minuten länger.
+# Beide Geräte gleichzeitig über getrennte Verbindungen. Je Gerät ein Lauf für alle APKs mit einer Frage am Gerät:
+# mindestens bis zur Antwort, ohne Antwort 30 Sekunden, mit gewählter Zeit bis zu 5 Minuten länger.
 ein_geraet() {
   local G=$1 A=$2; shift 2
-  local GUT=0 SCHLECHT=0 APK AUS
+  local GUT=0 SCHLECHT=0 APK AUS ERG NR=0
   if [ -z "$A" ]; then echo "$G: nicht erreichbar"; echo "ZAEHLER 0 $#"; return; fi
+  AUS=$(ADB="$ADB" JARVIS_INSTALL_OHNE_WLAN_NEU=1 bash "$HIER/../jarvis-install/jarvis-install.sh" "$@" --ziel "$G" -s "$A" </dev/null 2>&1 | tr -d '\r' | grep -v '^[[:space:]]*$')
   for APK in "$@"; do
-    AUS=$(ADB="$ADB" JARVIS_INSTALL_OHNE_WLAN_NEU=1 bash "$HIER/../jarvis-install/jarvis-install.sh" "$APK" --ziel "$G" -s "$A" </dev/null 2>&1 | tr -d '\r' | grep -v '^[[:space:]]*$' | tail -1)
-    echo "$G ($A): $(bezeichnung "$APK") → $AUS"
-    case "$AUS" in
-      JARVIS_INSTALL_STATUS=installiert*) GUT=$((GUT + 1)) ;;
+    NR=$((NR + 1))
+    if [ $# -eq 1 ]; then
+      ERG=$(echo "$AUS" | tail -1)
+    else
+      # Je APK eine Ergebniszeile; fehlt sie (Lauf früh abgebrochen), gilt die Gesamtzeile.
+      ERG=$(echo "$AUS" | sed -n "s/^JARVIS_INSTALL_ERGEBNIS $NR //p" | tail -1)
+      [ -n "$ERG" ] || ERG=$(echo "$AUS" | tail -1)
+    fi
+    echo "$G ($A): $(bezeichnung "$APK") → $ERG"
+    case "$ERG" in
+      JARVIS_INSTALL_STATUS=installiert*|installiert*) GUT=$((GUT + 1)) ;;
       *INSTALL_FAILED_UPDATE_INCOMPATIBLE*) SCHLECHT=$((SCHLECHT + 1)); echo "$G: andere Signatur installiert – NIE deinstallieren (Datenverlust), siehe best-practices/android/debug-signing.md" ;;
       *) SCHLECHT=$((SCHLECHT + 1)) ;;
     esac

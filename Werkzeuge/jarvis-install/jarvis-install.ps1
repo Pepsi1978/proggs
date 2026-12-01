@@ -7,13 +7,26 @@
 # Aufruf: jarvis-install.ps1 <apk> [-Ziel handy|tablet] [-Geraet <adb-Adresse>]
 # -Ziel wählt das Gerät über seine feste Seriennummer aus Werkzeuge/adb-wlan/geraete.json (Vorgabe handy = Fold 8,
 # tablet = Tab S9 „Jarvis Tablet“). Sind beide verbunden, landet die APK nie auf dem falschen Gerät.
-# Kann das Overlay nicht erscheinen, wird nicht installiert.
+# Seit 1.8.979 wie jarvis-install.sh für jede App: Paket und App-Name kommen aus der APK (aapt2), das Fenster und die Ansage
+# nennen den echten Namen und unterscheiden Update und Erstinstallation. Pflicht-Teil, Stand-Prüfung gegen origin/main und
+# Aufwecken nur bei Jarvis. Mehrere APKs gemeinsam (eine Sammelfrage) gehen über jarvis-install.sh bzw. auf-beide.sh.
+# Was ohne Antwort passiert:
+#   - Fenster erscheint, niemand tippt: Es schließt nach 30 Sekunden, das Skript liest die Antwortdatei noch einmal
+#     (nach einem Verbindungsabriss erst neu verbinden, bis zu 30 Sekunden) und installiert dann sofort.
+#   - Gerät danach nicht mehr erreichbar: nichts installiert, Status fehler.
+#   - Fenster kann nicht erscheinen oder meldet sich nicht binnen 20 Sekunden: andere Apps ohne Frage installieren, Jarvis nicht;
+#     fehlt Jarvis am Gerät ganz oder ist es älter als 1.8.977, andere Apps ebenfalls ohne Frage.
 # Letzte Zeile JARVIS_INSTALL_STATUS: installiert oder fehler.
 param([Parameter(Mandatory)][string]$Apk, [string]$Geraet = "", [string]$Ziel = "handy")
 
-$paket = "de.frank.jarvis"
-$fenster = "$paket/.ui.InstallFrageDienst"
-$antwort = "/sdcard/Android/data/$paket/files/install-antwort.txt"
+$jarvis = "de.frank.jarvis"
+$paket = $jarvis
+$appName = "Jarvis"
+$fenster = "$jarvis/.ui.InstallFrageDienst"
+$antwort = "/sdcard/Android/data/$jarvis/files/install-antwort.txt"
+# Fenster mit App-Namen ab Jarvis 1.8.977 (versionCode 988).
+$fensterNameAb = 988
+$frageOffen = $false
 # Am Handy immer nur ein Lauf: Zwischendatei, Antwortdatei und Overlay gibt es dort je nur einmal, auch über mehrere Rechner hinweg.
 $sperre = "/data/local/tmp/jarvis-install.sperre"
 $sperreFristS = 900
@@ -39,12 +52,41 @@ function Ende([string]$status, [string]$text = "") {
 }
 
 if (-not (Test-Path $Apk)) { Ende fehler "APK nicht gefunden: $Apk" }
+$argApk = $Apk
 # Schnappschuss: Ein paralleler Bau überschreibt app\build\… sonst mitten im Lauf (Basis und Pflicht-Teil aus zwei Bauten, 21.11.2026).
 $schnapp = Join-Path ([IO.Path]::GetTempPath()) ("jarvis-install-" + [guid]::NewGuid().ToString("N") + ".apk")
 try { Copy-Item $Apk $schnapp -ErrorAction Stop; $Apk = $schnapp } catch { Ende fehler "APK ließ sich nicht sichern" }
 $adb = @($env:ADB, "$env:ANDROID_HOME\platform-tools\adb.exe", "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe", (Get-Command adb -ErrorAction SilentlyContinue).Source) |
     Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $adb) { Ende fehler "adb nicht gefunden" }
+# Paket, Name und versionCode der App aus der APK. aapt2 schreibt UTF-8: sonst würden Umlaute im Namen verstümmelt.
+$aapt2 = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools\*\aapt2.exe", "$env:ANDROID_HOME\build-tools\*\aapt2.exe" -ErrorAction SilentlyContinue |
+    Sort-Object { try { [version]$_.Directory.Name } catch { [version]"0.0" } } | Select-Object -Last 1
+$apkCode = 0
+$gelesen = $false
+if ($aapt2) {
+    $altKodierung = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        $badging = @(& $aapt2.FullName dump badging $Apk 2>$null)
+    }
+    finally { [Console]::OutputEncoding = $altKodierung }
+    $kopf = $badging | Select-Object -First 1
+    if ($kopf -match "^package: name='([^']+)'") { $paket = $Matches[1]; $appName = $paket; $gelesen = $true }
+    if ($kopf -match "versionCode='(\d+)'") { $apkCode = [int]$Matches[1] }
+    $label = $badging | Where-Object { $_ -match "^application-label:'(.*)'$" } | Select-Object -First 1
+    if ($label -and $label -match "^application-label:'(.*)'$") {
+        # Anführungszeichen und Shell-Zeichen würden den Aufruf am Gerät brechen; „|“ trennt dort Namen der Sammelfrage.
+        $name = $Matches[1] -replace '[''"\\$`|]', ''
+        if ($name.Trim()) { $appName = $name.Trim() }
+    }
+}
+if (-not $gelesen) {
+    # Ohne lesbares Paket gilt nur eine Jarvis-APK als Jarvis, alles andere bricht ab.
+    if ($argApk -match '[\\/]Jarvis[\\/]app[\\/]' -or (Split-Path $argApk -Leaf) -match '^[Jj]arvis.*\.apk$') { $paket = $jarvis; $appName = "Jarvis" }
+    else { Ende fehler "Paket der APK nicht lesbar (aapt2 fehlt oder scheitert): $argApk" }
+}
+$istJarvis = $paket -eq $jarvis
 # Delta wie am Mac (Werkzeuge/apk-delta, braucht Git Bash mit python3): nur geänderte Einträge statt 136 MB über die Leitung.
 $gitBash = "C:\Program Files\Git\bin\bash.exe"
 $deltaSh = (Join-Path (Split-Path $PSScriptRoot) "apk-delta\delta-push.sh").Replace('\', '/')
@@ -81,6 +123,18 @@ function Verbinde {
     return [bool]$script:Geraet
 }
 function Handy { (& $adb -s $script:Geraet shell @args 2>&1 | Out-String).Trim() }
+# Nach einer Wartezeit (Frist, gewählte Minuten) kann der Tunnel kurz weg sein: bis zu 30 Sekunden neu verbinden,
+# aber nur zurück zum selben Gerät, denn die Sitzung gilt nur dort.
+function Verbinde-Geduldig {
+    $bis = (Get-Date).AddSeconds(30)
+    while ($true) {
+        if ((Verbinde) -and (Handy getprop ro.serialno) -eq $script:serie) { return $true }
+        if ((Get-Date) -ge $bis) { return $false }
+        Start-Sleep -Seconds 2
+    }
+}
+# Lange Läufe (Upload durch den Tunnel, dann bis zu 5 Minuten Wartezeit) dürfen nie als verwaist gelten.
+function Frische-Sperre { if ($script:sperreMein) { Handy touch $sperre | Out-Null } }
 function Nimm-Sperre {
     $bis = [DateTimeOffset]::Now.ToUnixTimeSeconds() + $sperreFristS + 60
     $gemeldet = $false
@@ -103,9 +157,11 @@ function Nimm-Sperre {
     Handy rm -f "/data/local/tmp/jarvis-install*.apk" | Out-Null
 }
 function Installiere {
-    if (-not (Verbinde)) { Ende fehler "Gerät ($Ziel) nicht erreichbar" }
-    # Nach einem Verbindungsabriss kann die Adresse wechseln (WLAN, Tunnel); die Sitzung gilt aber nur auf diesem Handy.
-    if ((Handy getprop ro.serialno) -ne $script:serie) { Ende fehler "anderes Gerät verbunden, Sitzung gehört zu $script:serie" }
+    # Nach einem Verbindungsabriss kann die Adresse wechseln (WLAN, Tunnel); die Sitzung gilt aber nur auf diesem Gerät.
+    if (-not (Verbinde-Geduldig)) {
+        if (Verbinde) { Ende fehler "anderes Gerät verbunden, Sitzung gehört zu $script:serie" }
+        Ende fehler "Gerät ($Ziel) nicht erreichbar"
+    }
     $ausgabe = Handy pm install-commit $script:sitzung
     $ausgabe
     if ($ausgabe -match "(?m)^Success") {
@@ -114,7 +170,7 @@ function Installiere {
         if (Test-Path $gitBash) { & $gitBash -c "export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'; source '$deltaSh' && delta_merken '$apkUnix' '$paket'" *> $null }
         # Samsung startet Jarvis nach dem Update nicht immer von selbst (war die App vorn, fehlten Dienst und Verbindung bis zum
         # nächsten Öffnen): den Prozess wecken. Ältere Fassungen kennen die Aktion nicht, dann passiert nichts.
-        Handy am broadcast -a de.frank.jarvis.AUFWACHEN -p $paket | Out-Null
+        if ($istJarvis) { Handy am broadcast -a de.frank.jarvis.AUFWACHEN -p $jarvis | Out-Null }
         Ende installiert $script:Geraet
     }
     Ende fehler "Installation gescheitert: $ausgabe"
@@ -128,27 +184,28 @@ if ($Geraet -and $zielSerie -and (& $adb -s $Geraet get-state 2>$null) -eq "devi
 try {
     if (-not (Verbinde)) { Ende fehler "Gerät ($Ziel) nicht erreichbar" }
     $serie = Handy getprop ro.serialno
+    # Erstinstallation oder Update: Nur so nennt das Fenster den richtigen Satz.
+    $erst = -not ((Handy pm path $paket) -match "(?m)^package:")
+    "App: $appName ($paket), $(if ($erst) { 'Erstinstallation' } else { 'Update' })"
     Nimm-Sperre
 
     # Vor dem minutenlangen Hochladen: Ist am Gerät schon eine neuere Fassung (eine parallele Sitzung hat installiert), lehnt
     # Android am Ende mit INSTALL_FAILED_VERSION_DOWNGRADE ab. Dann sofort mit klarem Hinweis abbrechen.
-    $aapt2 = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools\*\aapt2.exe", "$env:ANDROID_HOME\build-tools\*\aapt2.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
-    if ($aapt2) {
-        $apkCode = 0; if ((& $aapt2.FullName dump badging $Apk 2>$null | Select-Object -First 1) -match "versionCode='(\d+)'") { $apkCode = [int]$Matches[1] }
+    if ($apkCode -gt 0) {
         $amGeraet = 0; if ((Handy dumpsys package $paket) -match "versionCode=(\d+)") { $amGeraet = [int]$Matches[1] }
         if ($apkCode -gt 0 -and $amGeraet -gt $apkCode) {
             Ende fehler "Am Gerät ist schon versionCode $amGeraet, die APK hat erst $apkCode (vermutlich hat eine parallele Sitzung installiert): Stand holen, Version anheben, neu bauen"
         }
-        # Liegt auf origin/main schon eine neuere Fassung (parallele Sitzung baut und installiert sie), wäre das Hochladen vergeudet.
+        # Liegt auf origin/main schon eine neuere Jarvis-Fassung (parallele Sitzung baut und installiert sie), wäre das Hochladen vergeudet.
         $repo = Split-Path (Split-Path $PSScriptRoot)
-        git -C $repo fetch -q origin main 2>$null
-        $mainCode = 0; try { $mainCode = [int]((git -C $repo show origin/main:Jarvis/app/src/main/assets/versionslog.json 2>$null | Out-String | ConvertFrom-Json).eintraege[-1].versionCode) } catch { }
+        if ($istJarvis) { git -C $repo fetch -q origin main 2>$null }
+        $mainCode = 0; if ($istJarvis) { try { $mainCode = [int]((git -C $repo show origin/main:Jarvis/app/src/main/assets/versionslog.json 2>$null | Out-String | ConvertFrom-Json).eintraege[-1].versionCode) } catch { } }
         if ($apkCode -gt 0 -and $mainCode -gt $apkCode) {
             Ende fehler "Auf origin/main liegt schon Jarvis versionCode $mainCode, die APK hat erst $apkCode (parallele Sitzung): nicht hochladen; Stand holen und neu bauen oder die andere Sitzung installieren lassen"
         }
     }
 
-    "Lade die APK vorab aufs Handy über $Geraet ..."
+    "Lade $appName vorab aufs Gerät über $Geraet ..."
     $global:LASTEXITCODE = 1
     # MSYS_NO_PATHCONV: Sonst macht Git Bash aus /data/local/tmp/… beim Aufruf von adb.exe „C:/Program Files/Git/data/local/tmp/…“.
     # delta_push überträgt bei fehlendem Delta schon selbst die ganze APK (lz4, dann ohne): Ohne Git Bash hier dasselbe.
@@ -175,7 +232,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $Apk).Path)
     try {
-        $eintrag = $zip.GetEntry($teilImApk)
+        $eintrag = if ($istJarvis) { $zip.GetEntry($teilImApk) } else { $null }
         if ($eintrag) {
             $teilDatei = [System.IO.Path]::GetTempFileName()
             [System.IO.Compression.ZipFileExtensions]::ExtractToFile($eintrag, $teilDatei, $true)
@@ -200,13 +257,24 @@ try {
 
     $kennung = "$([DateTimeOffset]::Now.ToUnixTimeSeconds())-$PID"
     Handy rm -f $antwort | Out-Null
-    $start = Handy am start-foreground-service -n $fenster --es kennung $kennung
+    Frische-Sperre
+    # Für andere Apps braucht es Jarvis ab 1.8.977: Ältere Fassungen nennten sonst „Jarvis“ statt der App.
+    if (-not $istJarvis) {
+        $jv = 0; if ((Handy dumpsys package $jarvis) -match "versionCode=(\d+)") { $jv = [int]$Matches[1] }
+        if ($jv -lt $fensterNameAb) {
+            "Jarvis am Gerät ist zu alt oder fehlt ($(if ($jv) { $jv } else { 'keins' })), installiere $appName ohne Rückfrage."
+            Installiere
+        }
+    }
+    # Einfache Anführungszeichen für die Shell am Gerät: Namen mit Leerzeichen bleiben ein Wert.
+    $start = Handy am start-foreground-service -n $fenster --es kennung $kennung --es app "'$appName'" --ez erst $(if ($erst) { 'true' } else { 'false' })
     if ($start -cmatch "Not found") {
-        # Die installierte Version kennt das Overlay noch nicht: nur dann ohne Rückfrage.
-        "Installierte Jarvis-Version hat das Overlay noch nicht, installiere ohne Rückfrage."
+        # Jarvis fehlt am Gerät oder kennt das Overlay noch nicht: nur dann ohne Rückfrage.
+        "Jarvis am Gerät hat das Installationsfenster nicht, installiere ohne Rückfrage."
         Installiere
     }
     if ($start -match "(?m)^Error.*") { Ende fehler "Overlay ließ sich nicht öffnen: $($Matches[0])" }
+    $frageOffen = $true
 
     $meldungBis = (Get-Date).AddSeconds($meldefristS)
     $bis = $null
@@ -214,7 +282,12 @@ try {
     while ($true) {
         $jetzt = Get-Date
         if ($bis -and $jetzt -ge $bis) { break }
-        if (-not $bis -and $jetzt -ge $meldungBis) { Ende fehler "Overlay hat sich nicht gemeldet, nicht installiert" }
+        if (-not $bis -and $jetzt -ge $meldungBis) {
+            # Andere Apps dürfen nicht an einem hängenden Jarvis scheitern (abgeglichene Apps brauchen gleiche Fassungen).
+            if ($istJarvis) { Ende fehler "Overlay hat sich nicht gemeldet, nicht installiert" }
+            "Jarvis-Fenster hat sich nicht gemeldet, installiere $appName ohne Rückfrage."
+            Installiere
+        }
         $zeile = Handy cat $antwort
         if ($zeile -eq "$kennung offen") {
             if (-not $bis) {
@@ -222,15 +295,35 @@ try {
                 "Overlay geöffnet, warte auf Antwort ..."
             }
         }
-        elseif ($zeile -eq "$kennung fehler") { Ende fehler "Overlay konnte nicht erscheinen, nicht installiert" }
-        elseif ($zeile.StartsWith("$kennung ")) { $wahl = $zeile.Substring($kennung.Length + 1); break }
+        elseif ($zeile -eq "$kennung fehler") {
+            $frageOffen = $false
+            if ($istJarvis) { Ende fehler "Overlay konnte nicht erscheinen, nicht installiert" }
+            "Jarvis-Fenster konnte nicht erscheinen, installiere $appName ohne Rückfrage."
+            Installiere
+        }
+        elseif ($zeile.StartsWith("$kennung ")) { $wahl = $zeile.Substring($kennung.Length + 1); $frageOffen = $false; break }
         Start-Sleep -Milliseconds 200
+    }
+
+    # Keine Antwort gelesen: Ein Verbindungsabriss während der Frist darf eine gewählte Zeit nie überspringen. Deshalb vor dem
+    # automatischen Start neu verbinden und die Antwortdatei noch einmal lesen. Erst wenn sie nichts enthält, gilt „keine Antwort“.
+    if (-not $wahl) {
+        if (-not (Verbinde-Geduldig)) { Ende fehler "Gerät nach der Frage nicht mehr erreichbar, nicht installiert" }
+        $zeile = Handy cat $antwort
+        if ($zeile -match "^$([regex]::Escape($kennung)) ([0-5])$") { $wahl = $Matches[1] }
+        # Das Fenster schließt sich mit der Frist selbst; ein Tipp danach zählt dort nicht mehr.
+        $frageOffen = $false
     }
 
     switch -Regex ($wahl) {
         "^$" { "Keine Antwort: installiere jetzt."; break }
         "^0$" { "Gewählt: Sofort"; break }
-        "^[1-5]$" { "Gewählt: in $wahl Minute(n), Installation um $((Get-Date).AddMinutes([int]$wahl).ToString('HH:mm')) Uhr"; Start-Sleep -Seconds ([int]$wahl * 60); break }
+        "^[1-5]$" {
+            "Gewählt: in $wahl Minute(n), Installation um $((Get-Date).AddMinutes([int]$wahl).ToString('HH:mm')) Uhr"
+            # In Schritten warten und dabei die Sperre frisch halten; ein kurzer Abriss währenddessen ist kein Fehler.
+            for ($m = 0; $m -lt [int]$wahl; $m++) { Start-Sleep -Seconds 60; if (Verbinde) { Frische-Sperre } }
+            break
+        }
         default { Ende fehler "unbekannte Antwort: $wahl" }
     }
     Installiere
@@ -242,6 +335,8 @@ finally {
     # Nach einem Verbindungsabriss erst neu verbinden; auf einem anderen Gerät gehört uns dort nichts.
     if ($sperreMein -and (Verbinde) -and (Handy getprop ro.serialno) -eq $serie) {
         if ($sitzung -and -not $abgeschlossen) { Handy pm install-abandon $sitzung | Out-Null }
+        # Abbruch während der Frage: Das Fenster soll nicht weiter fragen, wenn niemand mehr wartet.
+        if ($frageOffen) { Handy am stop-service -n $fenster | Out-Null }
         Handy rm -f $zwischenlager $antwort | Out-Null
         Handy rm -rf $sperre | Out-Null
     }

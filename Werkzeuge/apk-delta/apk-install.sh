@@ -1,12 +1,13 @@
 #!/bin/bash
 # Installiert eine App-APK per adb (Tunnel/WLAN vor Kabel) wie `adb install -r`, überträgt aber nur die geänderten
 # Einträge gegenüber der installierten Fassung (SHA-256 geprüft, sonst die ganze APK mit lz4).
-# Nicht für Jarvis: dafür immer Werkzeuge/jarvis-install/jarvis-install.sh.
+# Seit Jarvis 1.8.979 läuft jede App mit lesbarem Paket über Werkzeuge/jarvis-install/jarvis-install.sh: Vor dem Abschluss
+# fragt am Gerät das Jarvis-Fenster mit dem App-Namen (Ansage wie bei Jarvis), wann installiert werden soll; so verhält sich
+# der Server wie Mac und Windows. Jarvis-APKs geben dessen Statuszeile unverändert weiter, andere Apps als APK_INSTALL_STATUS.
 # Aufruf: apk-install.sh <apk> [--ziel handy|tablet] [-s <gerät>]   (Vorgabe handy, Seriennummer aus adb-wlan/geraete.json)
 # Letzte Zeile APK_INSTALL_STATUS: installiert oder fehler. Bei INSTALL_FAILED_UPDATE_INCOMPATIBLE nie deinstallieren.
 set -u
 HIER="$(cd "$(dirname "$0")" && pwd)"
-source "$HIER/delta-push.sh"
 ende() { echo "APK_INSTALL_STATUS=$1${2:+ ($2)}"; [ "$1" = fehler ] && exit 1; exit 0; }
 
 APK=""; GERAET=""; ZIELNAME=handy
@@ -58,6 +59,14 @@ AAPT2=$(ls -d "${ANDROID_HOME:-$HOME/android-sdk}"/build-tools/*/aapt2 "$HOME/Li
 PAKET=""
 [ -n "$AAPT2" ] && PAKET=$("$AAPT2" dump packagename "$APK" 2>/dev/null | head -1)
 [ "$PAKET" = de.frank.jarvis ] && exec "$HIER/../jarvis-install/jarvis-install.sh" "$APK" --ziel "$ZIELNAME" -s "$GERAET"
+if [ -n "$PAKET" ]; then
+  # Zeile für Zeile durchreichen (der Lauf-Wächter liest mit), nur die Statuszeile in die dieses Skripts übersetzen.
+  "$HIER/../jarvis-install/jarvis-install.sh" "$APK" --ziel "$ZIELNAME" -s "$GERAET" 2>&1 | while IFS= read -r ZEILE; do
+    case "$ZEILE" in JARVIS_INSTALL_STATUS=*) echo "APK_INSTALL_STATUS=${ZEILE#JARVIS_INSTALL_STATUS=}" ;; *) echo "$ZEILE" ;; esac
+  done
+  exit "${PIPESTATUS[0]}"
+fi
+# Ohne lesbares Paket (aapt2 fehlt) kein Fenster möglich: der normale Weg ohne Delta.
 if [ -z "$PAKET" ]; then
   echo "Paketname nicht lesbar (aapt2 fehlt?), installiere ohne Delta per adb install."
   AUSGABE=$("$ADB_BIN" -s "$GERAET" install -r "$APK" 2>&1)
@@ -66,12 +75,3 @@ if [ -z "$PAKET" ]; then
   ende fehler "$(echo "$AUSGABE" | tail -1)"
 fi
 
-ZIEL=/data/local/tmp/apk-install-$PAKET-$$.apk
-trap '"$ADB_BIN" -s "$GERAET" shell rm -f "$ZIEL" >/dev/null 2>&1' EXIT
-trap 'exit 130' INT TERM
-delta_push "$ADB_BIN" "$GERAET" "$APK" "$ZIEL" "$PAKET" || ende fehler "APK ließ sich nicht aufs Handy laden"
-AUSGABE=$("$ADB_BIN" -s "$GERAET" shell pm install -r "$ZIEL" 2>&1 | tr -d '\r')
-"$ADB_BIN" -s "$GERAET" shell rm -f "$ZIEL" >/dev/null 2>&1
-echo "$AUSGABE" | tail -1
-echo "$AUSGABE" | grep -q '^Success' && { delta_merken "$APK" "$PAKET"; ende installiert "$GERAET"; }
-ende fehler "$(echo "$AUSGABE" | tail -1)"
