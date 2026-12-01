@@ -43,6 +43,23 @@ fun StackEintrag.frequenzAnzeige(): String =
         if (frequenzTyp == FrequenzTyp.TAEGLICH) "Täglich" else "Alle ${alleNTage ?: 2} Tage"
     }
 
+/** Freitexte, die „täglich“ bedeuten – gemeinsam für Jarvis-Brücke, Editor und Anzeige. */
+val TAEGLICH_TEXTE: Set<String> = setOf("täglich", "taeglich", "jeden tag", "1x täglich", "1 x täglich", "einmal täglich")
+
+fun String.istTaeglichText(): Boolean = trim().lowercase(Locale.GERMAN) in TAEGLICH_TEXTE
+
+/**
+ * Einnahmeintervall für die Dosiszeile, oder null bei täglicher Einnahme.
+ * Freitext wie „1x wöchentlich“ zählt als nicht täglich, auch wenn der Typ TAEGLICH ist.
+ */
+fun StackEintrag.intervallHinweis(): String? {
+    val text = frequenzText?.trim().orEmpty()
+    val taeglich = if (text.isBlank()) frequenzTyp == FrequenzTyp.TAEGLICH else text.istTaeglichText()
+    if (taeglich) return null
+    val anzeige = frequenzAnzeige()
+    return if (anzeige.startsWith("Alle ")) "alle" + anzeige.removePrefix("Alle") else anzeige
+}
+
 fun Loeslichkeit.anzeige(): String = when (this) {
     Loeslichkeit.WASSER -> "wasserlöslich"
     Loeslichkeit.FETT -> "fettlöslich"

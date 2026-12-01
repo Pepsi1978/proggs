@@ -37,6 +37,8 @@ import de.frank.stacklabor.werftstudio.domain.model.anzeige
 import de.frank.stacklabor.werftstudio.domain.model.darreichungsformAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.einheitAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.frequenzAnzeige
+import de.frank.stacklabor.werftstudio.domain.model.intervallHinweis
+import de.frank.stacklabor.werftstudio.domain.model.istTaeglichText
 import de.frank.stacklabor.werftstudio.domain.model.mitDeutschenUmlauten
 import de.frank.stacklabor.werftstudio.domain.model.toDarreichungsformOrNull
 import de.frank.stacklabor.werftstudio.domain.model.toEinheitOrNull
@@ -1858,8 +1860,11 @@ private data class MedicineDraft(
             val tage = Regex("\\d+").find(value)?.value?.toIntOrNull()
             when {
                 value.contains("alle", true) && tage != null -> copy(frequencyType = FrequenzTyp.ALLE_N_TAGE, everyDays = tage.coerceAtLeast(2), frequencyText = value)
-                value.equals("Täglich", true) -> copy(frequencyType = FrequenzTyp.TAEGLICH, everyDays = null, frequencyText = value)
-                else -> copy(frequencyText = value)
+                value.istTaeglichText() -> copy(frequencyType = FrequenzTyp.TAEGLICH, everyDays = null, frequencyText = value)
+                // „alle zwei Tage“ ohne Ziffer: bisherigen Typ behalten, nur den Text übernehmen.
+                value.contains("alle", true) -> copy(frequencyText = value)
+                // Sonstiger Freitext („1x wöchentlich“) wird wie in der Jarvis-Brücke als Text mit Typ TAEGLICH gespeichert.
+                else -> copy(frequencyType = FrequenzTyp.TAEGLICH, everyDays = null, frequencyText = value)
             }
         }
         "alternates" -> copy(alternates = value)
@@ -1891,9 +1896,7 @@ private fun Mittel.toUi(entry: StackEintrag, signal: Ampel, variant: DosisVarian
         val form = darreichungsformAnzeige(it.stueckzahl)
         val amount = it.mengeJeStueck?.multiply(it.stueckzahl)?.stripTrailingZeros()?.toPlainString()
         val unit = it.einheitAnzeige().ifBlank { "Stück" }
-        val base = if (amount == null) "$pieces $form" else "$amount $unit · $pieces $form"
-        if (entry.frequenzTyp == FrequenzTyp.TAEGLICH) base
-        else "$base · ${entry.frequenzAnzeige().replaceFirstChar { c -> c.lowercase(Locale.GERMANY) }}"
+        if (amount == null) "$pieces $form" else "$amount $unit · $pieces $form"
     }.orEmpty()
     return MedicineUi(
         id = id,
@@ -1911,6 +1914,7 @@ private fun Mittel.toUi(entry: StackEintrag, signal: Ampel, variant: DosisVarian
         amount = dose?.mengeJeStueck?.stripTrailingZeros()?.toPlainString().orEmpty(),
         unit = dose?.einheitAnzeige().orEmpty(),
         frequency = entry.frequenzAnzeige(),
+        interval = entry.intervallHinweis().orEmpty(),
         secondDose = entry.dosen.any { it.variante == DosisVariante.DIENST },
         together = entry.gruppeId != null,
         note = entry.zusatztext,

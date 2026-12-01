@@ -59,6 +59,8 @@ data class MedicineUi(
     val amount: String = "",
     val unit: String = "",
     val frequency: String = "Täglich",
+    /** Einnahmeintervall für die Stack-Ansicht, leer bei täglicher Einnahme. */
+    val interval: String = "",
     val secondDose: Boolean = false,
     val together: Boolean = false,
     val note: String = "",

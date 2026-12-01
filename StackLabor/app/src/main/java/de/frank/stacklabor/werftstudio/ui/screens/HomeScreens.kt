@@ -332,6 +332,11 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
             AnimatedVisibility(searchOpen) {
                 SearchField(state.searchQuery, "Mittel suchen", { callbacks.onEvent(StackLaborEvent.ChangeSearch(it)) }, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
             }
+            if (state.evaluationState != EvaluationState.Valid && state.evaluationState != EvaluationState.Running) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    EvaluationStateCard(state.evaluationState, callbacks, withoutGoals = state.goals.none { it.selected })
+                }
+            }
             Box(Modifier.fillMaxSize()) {
                 MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, modifier = Modifier.fillMaxSize().padding(bottom = if (state.evaluationState == EvaluationState.Running) 148.dp else 52.dp), onRequestTransfer = requestTransfer)
                 EvaluateFooter(
@@ -776,7 +781,18 @@ private fun StackMedicineRow(
                             Spacer(Modifier.width(16.dp))
                             SolubilityLabel(medicine.solubility)
                         }
-                        Text(medicine.dose, Modifier.fillMaxWidth(), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(medicine.dose, Modifier.weight(1f, fill = false), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (medicine.interval.isNotEmpty()) {
+                                Text(
+                                    (if (medicine.dose.isNotEmpty()) " · " else "") + medicine.interval,
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    color = colors.textMuted,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
                     IconTouchButton(if (medicine.active) "${medicine.name} deaktivieren" else "${medicine.name} aktivieren", onToggle) {
                         WerftCheckbox(medicine.active)

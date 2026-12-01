@@ -16,6 +16,7 @@ import de.frank.stacklabor.werftstudio.domain.model.anzeige
 import de.frank.stacklabor.werftstudio.domain.model.darreichungsformAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.einheitAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.frequenzAnzeige
+import de.frank.stacklabor.werftstudio.domain.model.istTaeglichText
 import de.frank.stacklabor.werftstudio.domain.model.toDarreichungsformOrNull
 import java.math.BigDecimal
 import java.time.Instant
@@ -357,7 +358,7 @@ class JarvisStackDienst(
 
     private fun frequenz(a: JSONObject): Triple<FrequenzTyp, Int?, String?>? {
         val roh = a.optString("frequenz").trim()
-        if (roh.isEmpty() || roh.lowercase(Locale.GERMAN) in setOf("täglich", "taeglich", "jeden tag", "1x täglich")) return Triple(FrequenzTyp.TAEGLICH, null, null)
+        if (roh.isEmpty() || roh.istTaeglichText()) return Triple(FrequenzTyp.TAEGLICH, null, null)
         val tage = Regex("\\d+").find(roh)?.value?.toIntOrNull() ?: DosisEingabe.zahl(roh.lowercase(Locale.GERMAN).removePrefix("alle").removeSuffix("tage").trim())?.toInt()
         if (roh.contains("alle", true) && tage != null && tage >= 2) return Triple(FrequenzTyp.ALLE_N_TAGE, tage, "Alle $tage Tage")
         return if (roh.length in 1..60) Triple(FrequenzTyp.TAEGLICH, null, roh) else null
