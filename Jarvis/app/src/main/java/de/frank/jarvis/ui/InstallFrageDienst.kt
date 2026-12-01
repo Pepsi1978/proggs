@@ -130,7 +130,7 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
         nm.createNotificationChannel(NotificationChannel(KANAL, "Installationsfrage", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this, KANAL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(if (erstinstallation) "$appName wartet auf deine Antwort zur Installation" else "Neue Version von $appName wartet auf deine Antwort")
+            .setContentTitle(if (erstinstallation) "$appName wartet auf deine Antwort zur Installation" else "Neue $appName-Version wartet auf deine Antwort")
             .setContentText("Ohne Antwort startet die Installation, wenn die Zeit abgelaufen ist.")
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setWhen(System.currentTimeMillis() + (fristEnde - SystemClock.elapsedRealtime()).coerceAtLeast(0))
@@ -185,8 +185,12 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
             val art = Meldungsarten.INSTALLFRAGE
             if (!Meldungen.an(this, art) || GespraechsFokus.aufnahme || GespraechsFokus.stilleHinweise || Meldungen.inRuhe(this, art) || ansage?.isActive == true) return
             val profil = Meldungen.profil(this, art)
-            // Ohne eigenen Vorlesetext genau der Satz aus dem Fenster; ein eigener Text bekommt den App-Namen über „{name}“.
-            val satz = if (profil.vorlesetext.isBlank()) frageSatz() else profil.sprechtext(appName)
+            // Derselbe Satz wie bisher bei Jarvis, nur mit dem Namen der App statt „Jarvis“ (Franks Vorgabe, wörtlich).
+            val satz = if (erstinstallation) {
+                "$appName ist für das ${de.frank.jarvis.data.Geraet.wort} zur Installation verfügbar. Bitte wähle im Jarvis-Fenster, wann sie installiert werden soll. Ohne Antwort startet sie gleich von selbst."
+            } else {
+                profil.sprechtext(appName).replace("Jarvis-Version", "$appName-Version")
+            }
             val titel = if (erstinstallation) "$appName installieren" else "$appName-Update"
             Meldungen.ereignis(this, art, ANSAGE_NUMMER, titel, satz, vorlesen = false)
             ansage = lifecycleScope.launch {
@@ -204,10 +208,10 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
         }.onFailure { Logbuch.fehler("Installationsfrage: Ansage gescheitert", it) }
     }
 
-    /** Frage im Fenster und in der Ansage, mit dem echten App-Namen. */
+    /** Frage im Fenster: wörtlich wie bisher bei Jarvis, nur mit dem echten App-Namen. */
     private fun frageSatz() =
-        if (erstinstallation) "$appName kann jetzt neu installiert werden. Wann wollen Sie die App installieren?"
-        else "Eine neue Version von $appName ist verfügbar. Wann wollen Sie sie installieren?"
+        if (erstinstallation) "$appName kann neu installiert werden. Jetzt installieren?"
+        else "Eine neue $appName-Version kann installiert werden. Jetzt installieren?"
 
     private fun sollSprechen() = Meldungen.vorlesenAn(this, Meldungsarten.INSTALLFRAGE) && !GespraechsFokus.aufnahme && !GespraechsFokus.stilleHinweise
 

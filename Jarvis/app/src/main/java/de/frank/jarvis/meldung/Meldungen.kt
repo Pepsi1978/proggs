@@ -200,7 +200,7 @@ object Meldungsarten {
         "installfrage", "Installationsfrage ansagen", "Jarvis sagt an, wenn eine App (Jarvis oder eine andere über Tunnel oder WLAN) installiert werden kann und das Fenster auf deine Antwort wartet.",
         "Wenn die Frage zur Installation erscheint, außer während einer Aufnahme oder eines Gesprächs.", ALLTAG, null,
         vorlesenStandard = true, ruhezeit = true, lautStandard = 100, tonStandard = false,
-        eigenerTextStandard = "Eine neue Version von {name} ist verfügbar. Wann wollen Sie sie installieren?",
+        eigenerTextStandard = "Eine neue {name}-Version ist für das {geraet} verfügbar. Bitte wähle im Jarvis-Fenster, wann sie installiert werden soll. Ohne Antwort startet sie gleich von selbst.",
     )
     val WECKWORT_HOERT = Meldungsart(
         "weckwort", "Jarvis hört zu", "Zeigt, dass Jarvis auf dein Weckwort lauscht, auch bei gesperrtem Handy.",

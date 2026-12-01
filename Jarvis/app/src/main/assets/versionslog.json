@@ -993,6 +993,7 @@
     {"versionCode": 984, "versionName": "1.8.973", "stand": "01.12.2026, 12:15 Uhr", "notiz": "Das Aufräumen der Programmier-CLI erkennt Fokuswechsel, Statuszeile und ausgefallene Termine richtig und beendet nur, was nachweislich ruht."},
     {"versionCode": 985, "versionName": "1.8.974", "stand": "01.12.2026, 12:21 Uhr", "notiz": "Ein neu gestarteter Auftrag bleibt sofort als laufend sichtbar, ein schlafender Rechner gilt als nicht überprüfbar statt beendet, und ein Irrtum hebt sich beim nächsten Abgleich von selbst auf."},
     {"versionCode": 986, "versionName": "1.8.975", "stand": "01.12.2026, 12:23 Uhr", "notiz": "Alte, über Jarvis gestartete Programmier-Sitzungen gelten als beendet, sobald der Server sie nachweislich nicht mehr kennt, statt lange als nicht überprüfbar zu stehen."},
-    {"versionCode": 987, "versionName": "1.8.976", "stand": "01.12.2026, 12:25 Uhr", "notiz": "Das Installationsfenster erscheint jetzt vor jeder App-Installation über Tunnel oder WLAN auf Handy und Tablet, nennt und liest den echten App-Namen vor und installiert ohne Antwort nach 30 Sekunden automatisch."}
+    {"versionCode": 987, "versionName": "1.8.976", "stand": "01.12.2026, 12:25 Uhr", "notiz": "Das Installationsfenster erscheint jetzt vor jeder App-Installation über Tunnel oder WLAN auf Handy und Tablet, nennt und liest den echten App-Namen vor und installiert ohne Antwort nach 30 Sekunden automatisch."},
+    {"versionCode": 988, "versionName": "1.8.977", "stand": "01.12.2026, 12:29 Uhr", "notiz": "Das Installationsfenster für andere Apps zeigt und sagt jetzt wörtlich dieselben Sätze wie bei Jarvis, nur mit dem Namen der App statt Jarvis."}
 ]
 }
