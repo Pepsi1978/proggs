@@ -71,9 +71,9 @@ class WlanDebugReceiver : BroadcastReceiver() {
             val cr = app.contentResolver
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val cm = app.getSystemService(ConnectivityManager::class.java)
-            val netz = cm?.let { wlanNetz(it) }?.networkHandle
+            val netz = cm?.let { wlanNetz(it) }?.let { netzKennung(app, it) }
             val stufe = inputData.getInt(STUFE, 0)
-            val zustaendig = netz != null && netz == prefs.getLong(PRUEF_NETZ, 0L) && netz != prefs.getLong(ABGELEHNT_NETZ, 0L) &&
+            val zustaendig = netz != null && netz == prefs.getString(PRUEF_NETZ, null) && netz != prefs.getString(ABGELEHNT_NETZ, null) &&
                 darfSchreiben(app) && Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0) == 1
             if (!zustaendig || Settings.Global.getInt(cr, "adb_wifi_enabled", 0) == 1) {
                 if (zustaendig) prefs.edit().remove(PRUEF_NETZ).apply()
@@ -104,9 +104,12 @@ class WlanDebugReceiver : BroadcastReceiver() {
         private const val PRUEFEN = "wlan-debug-pruefen"
         private const val STUFE = "stufe"
         private const val PREFS = "wlan_debug"
-        private const val LETZTES_NETZ = "letztes_netz"
-        private const val PRUEF_NETZ = "pruef_netz"
-        private const val ABGELEHNT_NETZ = "abgelehnt_netz"
+        // Neue Schlüssel (Text „Bootzähler:Netzkennung“): Die alten hielten nur die Netzkennung, und die vergibt Android nach
+        // jedem Neustart wieder gleich (netId ab 100). Nach dem Start galt das WLAN dann als „schon bedient“, und Debugging
+        // über WLAN blieb aus (Fold 8, 01.12.2026 nach leerem Akku).
+        private const val LETZTES_NETZ = "letztes_netz_boot"
+        private const val PRUEF_NETZ = "pruef_netz_boot"
+        private const val ABGELEHNT_NETZ = "abgelehnt_netz_boot"
         const val AKTION_BESTAETIGEN = "de.frank.updatestation.WLAN_DEBUG_BESTAETIGEN"
         const val AKTION_ABLEHNEN = "de.frank.updatestation.WLAN_DEBUG_NICHT_HIER"
 
@@ -149,7 +152,7 @@ class WlanDebugReceiver : BroadcastReceiver() {
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             Benachrichtigungen.entferneWlanDebug(app)
             if (aktion == AKTION_ABLEHNEN) {
-                prefs.edit().putLong(ABGELEHNT_NETZ, prefs.getLong(PRUEF_NETZ, 0L)).remove(PRUEF_NETZ).apply()
+                prefs.edit().putString(ABGELEHNT_NETZ, prefs.getString(PRUEF_NETZ, null)).remove(PRUEF_NETZ).apply()
                 return
             }
             if (aktion != AKTION_BESTAETIGEN || !darfSchreiben(app)) return
@@ -176,12 +179,12 @@ class WlanDebugReceiver : BroadcastReceiver() {
             val cm = app.getSystemService(ConnectivityManager::class.java) ?: return Stand.FERTIG
             val wlan = wlanNetz(cm) ?: return Stand.KEIN_WLAN
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val kennung = wlan.networkHandle
-            if (prefs.getLong(LETZTES_NETZ, 0L) == kennung) return Stand.FERTIG
+            val kennung = netzKennung(app, wlan)
+            if (prefs.getString(LETZTES_NETZ, null) == kennung) return Stand.FERTIG
             return try {
                 val cr = app.contentResolver
                 if (Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0) != 1) return Stand.FERTIG
-                prefs.edit().putLong(LETZTES_NETZ, kennung).apply()
+                prefs.edit().putString(LETZTES_NETZ, kennung).apply()
                 if (Settings.Global.getInt(cr, "adb_wifi_enabled", 0) == 1) return Stand.FERTIG
                 Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
                 Thread.sleep(3000)
@@ -190,7 +193,7 @@ class WlanDebugReceiver : BroadcastReceiver() {
                     Stand.FERTIG
                 } else {
                     Log.w(TAG, "Android hat Debugging über WLAN nicht eingeschaltet (Nachfrage offen?) – Prüfung folgt")
-                    prefs.edit().putLong(PRUEF_NETZ, kennung).apply()
+                    prefs.edit().putString(PRUEF_NETZ, kennung).apply()
                     Stand.NACHFRAGE
                 }
             } catch (e: Exception) {
@@ -198,6 +201,10 @@ class WlanDebugReceiver : BroadcastReceiver() {
                 Stand.FERTIG
             }
         }
+
+        /** Eindeutig über Neustarts hinweg: Bootzähler + Netzkennung (die Netzkennung allein wiederholt sich nach jedem Start). */
+        private fun netzKennung(app: Context, n: Network): String =
+            "${Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0)}:${n.networkHandle}"
 
         /** WLAN mit zugewiesener IPv4-Adresse – vorher hält Android WLAN-Debugging nicht an. */
         private fun istWlan(cm: ConnectivityManager, n: Network): Boolean =

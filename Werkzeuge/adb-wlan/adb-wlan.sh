@@ -109,7 +109,7 @@ netz_verbunden() {
 
 verbinde() {
   local out z i
-  out=$(adbzeit 15 connect "$1"); melde "adb connect $1: $out"
+  out=$(adbzeit 15 connect "$1"); melde "adb connect $1: $out"; VERBINDE_AUSGABE=$out
   echo "$out" | grep -q "connected to" || return 1
   # "connected" heißt noch nicht freigegeben: auf Autorisierung warten und Identität prüfen
   for i in 1 2 3 4 5; do
@@ -362,6 +362,12 @@ for RUNDE in 1 2; do
     melde "Verbunden über WireGuard-Tunnel $TUNNEL_IP:$PORT"
     [ "$NUR_TUNNEL" = 1 ] || tunnel_umsteigen
     break
+  fi
+  # Gerät im Tunnel gar nicht da (aus, leerer Akku, kein Netz; „refused“ hieße: an, nur Port zu): Der Abstand der TLS-Suche
+  # beginnt wieder bei 2 Minuten. Sonst wartete die erste Suche nach dem Einschalten bis zu 60 Minuten (01.12.2026).
+  if [ -n "$TUNNEL_IP" ] && ! echo "${VERBINDE_AUSGABE:-}" | grep -qi "refused"; then
+    [ -f "$TLS_ABSTAND_DATEI" ] && melde "Tunnel $TUNNEL_IP: Gerät nicht erreichbar – TLS-Suche startet beim Wiederkommen sofort"
+    rm -f "$TLS_ABSTAND_DATEI" "$TLS_SUCHE_MARKE"
   fi
 
   # 3c. Gerät neu gestartet: Im Tunnel ist nur noch „Debugging über WLAN“ (TLS) auf einem Zufallsport offen
