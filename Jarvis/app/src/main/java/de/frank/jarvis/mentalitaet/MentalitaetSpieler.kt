@@ -460,6 +460,40 @@ object MentalitaetSpieler {
     /** Von der App gesetzt: läuft gerade eine Aufnahme oder ein Gespräch? Dann setzt Weiter nicht fort. */
     @Volatile var mikrofonBelegt: () -> Boolean = { false }
 
+    /** Von der App gesetzt: denkt Jarvis gerade (Antwort entsteht)? Ein Start per Sprache wartet dann. */
+    @Volatile var jarvisBeschaeftigt: () -> Boolean = { false }
+    private var sprachStartJob: Job? = null
+    private const val SPRACHSTART_TAKT_MS = 250L
+    private const val SPRACHSTART_STILL_MS = 2_000L
+    private const val SPRACHSTART_MAX_MS = 120_000L
+
+    /**
+     * Start per Sprache (Werkzeug `mentalitaet_vorlesen`): dieselbe Schleife wie der Lautsprecher-Knopf mit den gespeicherten
+     * Einstellungen, aber erst wenn Jarvis' Antwort zu Ende gesprochen und das Mikrofon frei ist (2 s Ruhe, höchstens 2 Minuten warten).
+     */
+    fun startenNachAntwort(context: Context) {
+        val app = context.applicationContext
+        sprachStartJob?.cancel()
+        sprachStartJob = bereich.launch {
+            val bis = SystemClock.elapsedRealtime() + SPRACHSTART_MAX_MS
+            var stillSeit = 0L
+            while (SystemClock.elapsedRealtime() < bis) {
+                delay(SPRACHSTART_TAKT_MS)
+                val jetzt = SystemClock.elapsedRealtime()
+                if (vorleserAktiv() || jarvisBeschaeftigt() || mikrofonBelegt()) {
+                    stillSeit = 0L
+                } else {
+                    if (stillSeit == 0L) stillSeit = jetzt
+                    if (jetzt - stillSeit >= SPRACHSTART_STILL_MS) break
+                }
+            }
+            if (aktiv) return@launch
+            MentalitaetSpeicher.sicher(app)
+            Logbuch.sprache("Mentalität: Start per Sprache", "nach ${(SystemClock.elapsedRealtime() - bis + SPRACHSTART_MAX_MS) / 1000} s Warten")
+            starten(app, MentalitaetSpeicher.stand.value)
+        }
+    }
+
     private fun vorleserAktiv(): Boolean =
         Vorleser.aktuell()?.stand?.value?.zustand.let { it != null && it != VorleseZustand.AUS }
 

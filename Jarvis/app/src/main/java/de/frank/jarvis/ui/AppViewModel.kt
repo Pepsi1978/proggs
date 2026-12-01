@@ -3541,6 +3541,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Das Aufnahme-Signal gehört zu diesem ViewModel: Endet es mitten in einer Aufnahme, blieben Ansagen sonst für immer still.
         de.frank.jarvis.speech.GespraechsFokus.aufnahme = false
         de.frank.jarvis.mentalitaet.MentalitaetSpieler.mikrofonBelegt = { false }
+        de.frank.jarvis.mentalitaet.MentalitaetSpieler.jarvisBeschaeftigt = { false }
         if (de.frank.jarvis.faehigkeit.ProgrammierChat.empfaenger === programmierEmpfaenger) de.frank.jarvis.faehigkeit.ProgrammierChat.empfaenger = null
         if (de.frank.jarvis.abgleich.GedaechtnisAbgleich.beiGespraechen === gespraecheVomAbgleich) de.frank.jarvis.abgleich.GedaechtnisAbgleich.beiGespraechen = null
         if (de.frank.jarvis.faehigkeit.ProgrammierChat.aendern === programmierAendern) de.frank.jarvis.faehigkeit.ProgrammierChat.aendern = null
@@ -3747,6 +3748,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Weiter in der Mentalität wartet, solange eine Aufnahme oder ein Gespräch das Mikrofon nutzt.
     init { de.frank.jarvis.mentalitaet.MentalitaetSpieler.mikrofonBelegt = { nimmtAuf || schreibtMit || holtMikro || mikroGeteilt } }
+    // Ein Mentalität-Start per Sprache wartet, bis Jarvis mit Denken und Antworten fertig ist.
+    init { de.frank.jarvis.mentalitaet.MentalitaetSpieler.jarvisBeschaeftigt = { denkt } }
     /** Byte-Stelle, ab der die laufende Aufnahme aus dem Strom der mitgenommenen schneidet; -1 = eigene Aufnahme. */
     private var abzweigAb = -1
     /** Abzweige, die ihren Teil noch nicht herausgeschnitten haben; so lange bleibt das Mikrofon an. */
