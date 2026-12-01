@@ -2070,13 +2070,13 @@ def antwort_aus_jarvis(antwort: dict, fragen: list) -> dict:
 
 
 def review_max(antworten: dict, fragen: list) -> dict:
-    """Franks Vorgabe vom 01.12.2026 (SAX7L): Nur Franks eigene Wahl „Ja, sehr ausführlich“ in Jarvis (Handy wie Tablet, beide
-    über /pc/antwort) startet das Review über jarvis_review_max.py mit --effort max; Nein und Standard bleiben unverändert."""
+    """Franks Vorgabe vom 01.12.2026 (SAX7L, N7F895): Nur Franks eigene Wahl „Ja, sehr ausführlich“ in Jarvis (Handy wie Tablet,
+    beide über /pc/antwort) bekommt die Zusatzvorgaben für /code-review max (jarvis_review_max.py); Nein und Standard bleiben unverändert."""
     import jarvis_review_max
     review_texte = {str(f.get("question", "")) for f in fragen if isinstance(f, dict) and ist_review_frage(f)}
     for frage_text, antwort in list(antworten.items()):
         if frage_text in review_texte and jarvis_review_max.ist_sehr_ausfuehrlich(antwort):
-            antworten[frage_text] = jarvis_review_max.review_max_antwort(antwort)
+            antworten[frage_text] = jarvis_review_max.review_max_antwort(antwort, FREMDE_CLI)
     return antworten
 
 
