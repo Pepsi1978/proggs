@@ -12,6 +12,7 @@ Aufruf: python jarvis_review_max.py --von <Commit vor dem ersten Commit des Auft
 Letzte Zeile: REVIEW_MAX_STATUS=fertig | nicht_unterstuetzt | fehler, davor der Bericht.
 """
 import argparse
+import json
 import os
 import re
 import shutil
@@ -35,18 +36,21 @@ def ist_sehr_ausfuehrlich(antwort: str) -> bool:
 
 
 def review_max_antwort(antwort: str) -> str:
-    """Die Antwort an die Sitzung: knapp, die vollständigen Vorgaben stecken im Skript und gehen von dort an das CLI."""
-    befehl = f'"{sys.executable}" -X utf8 "{SKRIPT}" --von <SHA>'
+    """Die Antwort an die Sitzung: knapp, die vollständigen Vorgaben stecken im Skript und gehen von dort an das CLI.
+    Weicht Franks Antwort vom Optionstext ab (Freitext, etwa ein Schwerpunkt), geht sie als --zusatz mit."""
+    zusatz = "" if re.fullmatch(r"(?i)ja,?\s*sehr ausführlich(?:\s*\(bis 100 befunde\))?", antwort.strip()) else \
+        ' --zusatz "' + antwort.replace('"', "'").replace("\n", " ")[:500] + '"'
+    befehl = f'"{sys.executable}" -X utf8 "{SKRIPT}" --von <SHA>{zusatz}'
     return (f"{antwort} → VERBINDLICH (ersetzt für dieses Review die Profilregel „nur die in dieser Sitzung geänderten Stellen“): "
             f"Starte das Review NICHT selbst mit /code-review, sondern im Hintergrund genau mit: {befehl} "
             "(<SHA> = der Commit direkt vor dem ersten Commit dieses Programmierauftrags, so dass alle Commits des Auftrags geprüft "
-            "werden). Das Skript startet Claude Code mit --effort max und /code-review max --max-findings 100 samt allen Vorgaben. "
-            "Lauf jede Minute mit minute.py prüfen. Endet es mit REVIEW_MAX_STATUS=fertig: die Befunde aus dem Bericht beheben und "
-            "den Pflicht-Abschluss wiederholen. Bei REVIEW_MAX_STATUS=nicht_unterstuetzt oder =fehler: Frank das mit dem Grund "
-            "klar melden (programmier_fortschritt) und KEIN Review mit niedrigerer Stufe als Ersatz starten.")
+            "werden). Das Skript startet Claude Code mit Effort Max (Hauptlauf und Subagenten) und /code-review max --max-findings 100 "
+            "samt allen Vorgaben. Lauf jede Minute mit minute.py prüfen. Endet es mit REVIEW_MAX_STATUS=fertig: die Befunde aus dem "
+            "Bericht beheben und den Pflicht-Abschluss wiederholen. Bei REVIEW_MAX_STATUS=nicht_unterstuetzt, =nicht_wirksam oder "
+            "=fehler: Frank das mit dem Grund klar melden (programmier_fortschritt) und KEIN Review mit niedrigerer Stufe als Ersatz starten.")
 
 
-def schwerpunkt(von: str, bis: str, commits: list[str]) -> str:
+def schwerpunkt(von: str, bis: str, commits: list[str], zusatz: str = "") -> str:
     """Alle Vorgaben aus Franks Auftrag, als Argument von /code-review (bis zum tatsächlichen CLI-Aufruf übergeben)."""
     letzter = commits[0] if commits else bis
     liste = ", ".join(commits[:40]) + (" …" if len(commits) > 40 else "")
@@ -60,7 +64,8 @@ def schwerpunkt(von: str, bis: str, commits: list[str]) -> str:
             "betroffenen Bereiche, ihre Abhängigkeiten oder mögliche Regressionen relevant sind. "
             f"Obergrenze: insgesamt höchstens {MAX_BEFUNDE} Befunde; die {MAX_BEFUNDE} sind eine Höchstgrenze, kein Soll. Nur "
             "konkrete, nachvollziehbare Befunde, nach Schweregrad priorisiert, ohne Dopplungen. "
-            "Pro Befund: Fundstelle (Datei:Zeile), konkrete Auswirkung und nachvollziehbare Begründung. Nichts am Code ändern.")
+            "Pro Befund: Fundstelle (Datei:Zeile), konkrete Auswirkung und nachvollziehbare Begründung. Nichts am Code ändern."
+            + (f" Franks Zusatz zur Auswahl: „{zusatz}“." if zusatz else ""))
 
 
 def effort_max_unterstuetzt(claude: str) -> tuple[bool, str]:
@@ -76,23 +81,42 @@ def effort_max_unterstuetzt(claude: str) -> tuple[bool, str]:
     return (EFFORT in stufen), f"Claude Code kennt nur die Effort-Stufen {', '.join(stufen)}, nicht {EFFORT}"
 
 
+# ~/proggs/.claude/settings.json setzt per „env“ CLAUDE_CODE_EFFORT_LEVEL=high für jede Sitzung im Repo; das überstimmt --effort und
+# die Prozessumgebung (Messung 01.12.2026: an die API ging „high“, auch Subagenten). Erst --settings (Vorrang vor Projekt-Settings)
+# setzt Max wirksam für Hauptlauf und Subagenten.
+EFFORT_SETTINGS = json.dumps({"env": {"CLAUDE_CODE_EFFORT_LEVEL": EFFORT, "CLAUDE_CODE_SUBAGENT_EFFORT": EFFORT}})
+
+
 def aufruf(claude: str, text: str) -> list[str]:
-    return [claude, "-p", "--effort", EFFORT, "--model", MODELL, "--dangerously-skip-permissions", "--output-format", "text",
-            f"/code-review {EFFORT} --max-findings {MAX_BEFUNDE} {text}"]
+    return [claude, "-p", "--effort", EFFORT, "--settings", EFFORT_SETTINGS, "--model", MODELL, "--dangerously-skip-permissions",
+            "--output-format", "stream-json", "--verbose", f"/code-review {EFFORT} --max-findings {MAX_BEFUNDE} {text}"]
 
 
 def umgebung() -> dict:
     """Der Review-Lauf ist keine eigene Jarvis-Sitzung: ohne Auftragsnummer und als SDK-Lauf, damit der Jarvis-Hook weder an
     Jarvis meldet noch eine eigene Review-Frage stellt (lokal() endet bei CLAUDE_CODE_ENTRYPOINT != cli)."""
-    env = {k: v for k, v in os.environ.items() if k not in ("JARVIS_AUFTRAG_ID", "JARVIS_CLI", "JARVIS_ELTERN_PID", "CLAUDE_PID")}
+    env = {k: v for k, v in os.environ.items() if k not in ("JARVIS_AUFTRAG_ID", "JARVIS_CLI", "JARVIS_ELTERN_PID", "CLAUDE_PID", "CLAUDE_EFFORT")}
     env["CLAUDE_CODE_ENTRYPOINT"] = "sdk-cli"
+    env["CLAUDE_CODE_EFFORT_LEVEL"] = EFFORT
+    env["CLAUDE_CODE_SUBAGENT_EFFORT"] = EFFORT
     return env
+
+
+def gesendete_stufen(sitzung: str) -> dict:
+    """Nachweis aus dem Transkript des Laufs: welche Effort-Stufen wirklich an die API gingen (Hauptlauf und Subagenten)."""
+    basis = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    zaehler: dict = {}
+    for datei in list(basis.glob(f"*/{sitzung}.jsonl")) + list(basis.glob(f"*/{sitzung}/subagents/*.jsonl")):
+        for stufe in re.findall(r'"output_config":\{"effort":"(\w+)"', datei.read_text(encoding="utf-8", errors="replace")):
+            zaehler[stufe] = zaehler.get(stufe, 0) + 1
+    return zaehler
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--von", required=True)
     p.add_argument("--bis", default="HEAD")
+    p.add_argument("--zusatz", default="")
     a = p.parse_args(argv)
     repo = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or ".")
     log = subprocess.run(["git", "-C", str(repo), "log", "--format=%h", f"{a.von}..{a.bis}"], capture_output=True, text=True)
@@ -111,12 +135,34 @@ def main(argv=None) -> int:
         print(f"Effort Max nicht verfügbar: {grund}. Kein Review mit niedrigerer Stufe gestartet.")
         print("REVIEW_MAX_STATUS=nicht_unterstuetzt")
         return 2
-    befehl = aufruf(claude, schwerpunkt(a.von, a.bis, commits))
+    befehl = aufruf(claude, schwerpunkt(a.von, a.bis, commits, a.zusatz))
     # Der Nachweis: genau diese Argumente gehen an das CLI.
     print("REVIEW_MAX_AUFRUF=" + " ".join(befehl[:-1]) + " " + repr(befehl[-1]), flush=True)
-    ergebnis = subprocess.run(befehl, cwd=str(repo), env=umgebung(), text=True, encoding="utf-8", errors="replace")
-    print("REVIEW_MAX_STATUS=" + ("fertig" if ergebnis.returncode == 0 else f"fehler (Exit {ergebnis.returncode})"), flush=True)
-    return ergebnis.returncode
+    sitzung, bericht = "", ""
+    lauf = subprocess.Popen(befehl, cwd=str(repo), env=umgebung(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace")
+    for zeile in lauf.stdout:
+        try:
+            ereignis = json.loads(zeile)
+        except ValueError:
+            continue
+        sitzung = ereignis.get("session_id") or sitzung
+        if ereignis.get("type") == "result":
+            bericht = str(ereignis.get("result") or "")
+        elif ereignis.get("type") == "assistant":
+            # Sichtbarer Fortschritt für minute.py: je Werkzeugschritt eine Zeile.
+            for teil in (ereignis.get("message") or {}).get("content") or []:
+                if isinstance(teil, dict) and teil.get("type") == "tool_use":
+                    print(f"… Review: {teil.get('name')}", flush=True)
+    lauf.wait()
+    print(bericht, flush=True)
+    stufen = gesendete_stufen(sitzung) if sitzung else {}
+    print(f"REVIEW_MAX_EFFORT_GESENDET={stufen}", flush=True)
+    if stufen and set(stufen) != {EFFORT}:
+        print(f"REVIEW_MAX_STATUS=nicht_wirksam (an die API ging nicht nur {EFFORT}: {stufen})", flush=True)
+        return 3
+    print("REVIEW_MAX_STATUS=" + ("fertig" if lauf.returncode == 0 and bericht else f"fehler (Exit {lauf.returncode})"), flush=True)
+    return lauf.returncode or (0 if bericht else 1)
 
 
 if __name__ == "__main__":
