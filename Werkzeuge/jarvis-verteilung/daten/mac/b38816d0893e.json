@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "rein mobil: Installationsfrage-Overlay (InstallFrageDienst) für adb-Installationen am Handy/Tablet, in JarvisMac kein Gegenstück",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-01T13:06:20+01:00",
- "versuch": 1
+ "zeit": "2026-12-01T13:06:44+01:00"
 }
