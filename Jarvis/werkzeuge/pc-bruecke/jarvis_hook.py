@@ -2061,11 +2061,22 @@ def antwort_aus_jarvis(antwort: dict, fragen: list) -> dict:
                 if ist_tablet_frage(frage_text):
                     antworten[frage_text] = (f"Frank sagte per Sprache für die ganze Runde: „{zusatz}“. Nur wenn er darin das Tablet "
                                              "ausdrücklich bejaht, gilt Ja; sonst Nein, ohne Tablet-Versuch.")
-        return antworten
+        return review_max(antworten, fragen)
     # Auch eine Auswahl gilt fürs Tablet nur als ausdrückliches Ja (etwa falsch zugeordnet: „Ja, Standard“ war fürs Review).
     for frage_text in list(antworten):
         if ist_tablet_frage(frage_text):
             antworten[frage_text] = tablet_antwort(antworten[frage_text])
+    return review_max(antworten, fragen)
+
+
+def review_max(antworten: dict, fragen: list) -> dict:
+    """Franks Vorgabe vom 01.12.2026 (SAX7L): Nur Franks eigene Wahl „Ja, sehr ausführlich“ in Jarvis (Handy wie Tablet, beide
+    über /pc/antwort) startet das Review über jarvis_review_max.py mit --effort max; Nein und Standard bleiben unverändert."""
+    import jarvis_review_max
+    review_texte = {str(f.get("question", "")) for f in fragen if isinstance(f, dict) and ist_review_frage(f)}
+    for frage_text, antwort in list(antworten.items()):
+        if frage_text in review_texte and jarvis_review_max.ist_sehr_ausfuehrlich(antwort):
+            antworten[frage_text] = jarvis_review_max.review_max_antwort(antwort)
     return antworten
 
 
