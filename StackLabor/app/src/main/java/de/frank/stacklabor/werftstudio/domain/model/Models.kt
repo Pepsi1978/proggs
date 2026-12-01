@@ -194,7 +194,7 @@ data class StackInhalt(
 
 
 /** Beistoffe liegen zeilenweise im Feld `beistoffe`, in der eingegebenen Reihenfolge; leere Zeilen zählen nicht. */
-fun beistoffListe(beistoffe: String): List<String> = beistoffe.split('\n').map(String::trim).filter(String::isNotEmpty)
+fun beistoffListe(beistoffe: String): List<String> = beistoffe.split('\n', '\r').map(String::trim).filter(String::isNotEmpty)
 
 /** Bereinigt die Beistoffe zum Speichern: ohne leere Zeilen, jede Zeile getrimmt. */
 fun beistoffeBereinigt(beistoffe: String): String = beistoffListe(beistoffe).joinToString("\n")
@@ -204,5 +204,8 @@ fun dosisMitBeistoffen(dosis: String, beistoffe: String): String {
     val liste = beistoffListe(beistoffe)
     if (liste.isEmpty()) return dosis
     val zusatz = liste.joinToString(" + ")
-    return if (dosis.isBlank()) "+ $zusatz" else "$dosis + $zusatz"
+    return if (dosis.isBlank()) zusatz else "$dosis + $zusatz"
 }
+
+/** Beistoffe von außen (Jarvis): Semikolon oder Zeilenumbruch trennen einzelne Beistoffe; Kommas bleiben (z. B. „1,5 mg“). */
+fun beistoffeAusText(text: String): String = beistoffeBereinigt(text.replace(';', '\n'))

@@ -505,7 +505,7 @@ class JarvisStackDienst(
         }
         if (a.gesetzt("loeslichkeit")) neu = neu.copy(loeslichkeit = loeslichkeit(a.optString("loeslichkeit")) ?: return fehler("Löslichkeit: wasser, fett oder beides."), loeslichkeitKiErmittelt = false)
         a.textOderLeer("hersteller")?.let { neu = neu.copy(hersteller = it) }
-        a.textOderLeer("beistoffe")?.let { neu = neu.copy(beistoffe = it) }
+        a.textOderLeer("beistoffe")?.let { neu = neu.copy(beistoffe = de.frank.stacklabor.werftstudio.domain.model.beistoffeAusText(it)) }
         if (a.has("durchfallrisiko")) neu = neu.copy(durchfallrisiko = a.optBoolean("durchfallrisiko"))
         if (neu == m) return ok("Nichts geändert, ${m.name} war schon so.\n" + mittelText(b, m))
         repository.speichereMittel(neu)
@@ -532,7 +532,7 @@ class JarvisStackDienst(
             darreichungsform = form ?: Darreichungsform.SONSTIGE,
             darreichungsformText = form?.let { if (it == Darreichungsform.SONSTIGE) formText.ifEmpty { null } else it.anzeige() },
             hersteller = a.optString("hersteller").trim(),
-            beistoffe = a.optString("beistoffe").trim(),
+            beistoffe = de.frank.stacklabor.werftstudio.domain.model.beistoffeAusText(a.optString("beistoffe")),
             durchfallrisiko = a.optBoolean("durchfallrisiko", false),
         )
         repository.speichereMittel(m)

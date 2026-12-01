@@ -2,6 +2,7 @@ package de.frank.stacklabor.werftstudio.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -782,10 +783,18 @@ private fun StackMedicineRow(
                             SolubilityLabel(medicine.solubility)
                         }
                         Row(Modifier.fillMaxWidth()) {
-                            Text(de.frank.stacklabor.werftstudio.domain.model.dosisMitBeistoffen(medicine.dose, medicine.excipients), Modifier.weight(1f, fill = false), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                            // Feste Zeilenhöhe (Ziehen zum Sortieren): lange Beistofflisten laufen als Laufschrift durch statt abgeschnitten zu werden.
+                            val doseShown = de.frank.stacklabor.werftstudio.domain.model.dosisMitBeistoffen(medicine.dose, medicine.excipients)
+                            Text(
+                                doseShown,
+                                Modifier.weight(1f, fill = false).basicMarquee(iterations = Int.MAX_VALUE),
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted,
+                                maxLines = 1,
+                            )
                             if (medicine.interval.isNotEmpty()) {
                                 Text(
-                                    (if (medicine.dose.isNotEmpty()) " · " else "") + medicine.interval,
+                                    (if (doseShown.isNotEmpty()) " · " else "") + medicine.interval,
                                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                     color = colors.textMuted,
                                     maxLines = 1,

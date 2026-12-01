@@ -30,6 +30,7 @@
     {"versionCode": 81, "versionName": "0.3.63", "stand": "01.12.2026, 13:11 Uhr", "notiz": "Die Einnahme hat jetzt die Modi Regelmäßig mit Tagesregler und Nach Bedarf mit eintippbarer oder diktierbarer Bedingung, Auswahlmenüs öffnen beim ersten Tippen und die Einstellungen sind übersichtlicher gruppiert und nicht mehr abgeschnitten."},
     {"versionCode": 82, "versionName": "0.3.64", "stand": "01.12.2026, 13:16 Uhr", "notiz": "Sichern wartet jetzt auf ein laufendes Diktat der Bedingung, und in der Stackliste steht bei Bedarfsmitteln kurz nach Bedarf statt der ganzen Bedingung."},
     {"versionCode": 83, "versionName": "0.3.65", "stand": "01.12.2026, 13:21 Uhr", "notiz": "Pro Mittel lassen sich über ein Plus mehrere Beistoffe erfassen, und alle erscheinen auf dem Hauptbildschirm mit eigenem Plus hinter der Dosis."},
-    {"versionCode": 84, "versionName": "0.3.66", "stand": "01.12.2026, 13:22 Uhr", "notiz": "Review-Fehler behoben: Während eines Diktats lässt sich der Modus nicht mehr wechseln, alte Einträge mit nach Bedarf öffnen als Nach Bedarf und zählen nicht zur Tagesmenge, und lange Intervalle über 30 Tage bleiben beim Verstellen erhalten."}
+    {"versionCode": 84, "versionName": "0.3.66", "stand": "01.12.2026, 13:22 Uhr", "notiz": "Review-Fehler behoben: Während eines Diktats lässt sich der Modus nicht mehr wechseln, alte Einträge mit nach Bedarf öffnen als Nach Bedarf und zählen nicht zur Tagesmenge, und lange Intervalle über 30 Tage bleiben beim Verstellen erhalten."},
+    {"versionCode": 85, "versionName": "0.3.67", "stand": "01.12.2026, 13:25 Uhr", "notiz": "Lange Beistofflisten laufen in der Stackliste als Laufschrift durch, weitere Beistoffe lassen sich einzeln entfernen, und Jarvis trennt Beistoffe per Semikolon."}
 ]
 }

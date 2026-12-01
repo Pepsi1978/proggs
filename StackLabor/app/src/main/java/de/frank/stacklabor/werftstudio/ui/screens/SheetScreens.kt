@@ -312,17 +312,32 @@ fun MedicineEditSheet(
                 val excipientFields = excipients.split('\n')
                 excipientFields.forEachIndexed { index, value ->
                     item(key = "beistoff-$index") {
-                        CompactField(if (index == 0) "Beistoffe" else "Weiterer Beistoff", value, onValueChange = { neu ->
-                            val list = excipients.split('\n').toMutableList()
-                            list[index] = neu.replace('\n', ' ')
-                            excipients = list.joinToString("\n")
-                            callbacks.onEvent(StackLaborEvent.UpdateMedicineField("excipients", excipients))
-                        })
+                        Box(Modifier.fillMaxWidth()) {
+                            CompactField(if (index == 0) "Beistoffe" else "Weiterer Beistoff", value, onValueChange = { neu ->
+                                val list = excipients.split('\n').toMutableList()
+                                list[index] = neu.replace('\n', ' ')
+                                excipients = list.joinToString("\n")
+                                callbacks.onEvent(StackLaborEvent.UpdateMedicineField("excipients", excipients))
+                            })
+                            if (index > 0) {
+                                Text(
+                                    "Entfernen",
+                                    Modifier.align(Alignment.TopEnd).padding(end = 12.dp).clickable {
+                                        excipients = excipients.split('\n').toMutableList().also { it.removeAt(index) }.joinToString("\n")
+                                        callbacks.onEvent(StackLaborEvent.UpdateMedicineField("excipients", excipients))
+                                    }.padding(horizontal = 6.dp, vertical = 4.dp),
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    color = StackLaborTheme.colors.red,
+                                )
+                            }
+                        }
                     }
                 }
                 item(key = "beistoff-plus") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.IconButton(onClick = {
+                            // Nur ein leeres Feld zur Zeit: solange das letzte leer ist, fügt das Plus nichts an.
+                            if (excipients.substringAfterLast('\n').isBlank()) return@IconButton
                             excipients = excipients + "\n"
                             callbacks.onEvent(StackLaborEvent.UpdateMedicineField("excipients", excipients))
                         }, modifier = Modifier.size(48.dp)) {
