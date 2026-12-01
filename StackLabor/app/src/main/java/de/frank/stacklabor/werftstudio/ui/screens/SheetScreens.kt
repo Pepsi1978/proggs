@@ -225,6 +225,7 @@ fun MedicineEditSheet(
     var alternates by rememberSaveable(medicineId) { mutableStateOf(source?.alternates.orEmpty()) }
     var saveAttempted by rememberSaveable(medicineId) { mutableStateOf(false) }
     val solubilityAiState = state.medicineSolubilityAiState
+    val dictationBusy = state.medicineFrequency.conditionInput != GoalInputState.Idle
     LaunchedEffect(solubilityAiState, name) {
         val result = solubilityAiState as? MedicineSolubilityAiState.Success
         if (result != null && result.name == name.trim()) solubility = result.solubility
@@ -364,10 +365,15 @@ fun MedicineEditSheet(
                     }.padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 PrimaryAction(
-                    if (solubilityAiState is MedicineSolubilityAiState.Loading) "Löslichkeit wird bestimmt …" else "Sichern",
+                    when {
+                        solubilityAiState is MedicineSolubilityAiState.Loading -> "Löslichkeit wird bestimmt …"
+                        dictationBusy -> "Diktat läuft …"
+                        else -> "Sichern"
+                    },
                     {
                         saveAttempted = true
-                        if (name.isNotBlank() && solubilityAiState !is MedicineSolubilityAiState.Loading) {
+                        // Während Aufnahme oder Transkription nicht schließen, sonst ginge das Diktat verloren.
+                        if (name.isNotBlank() && solubilityAiState !is MedicineSolubilityAiState.Loading && !dictationBusy) {
                             callbacks.onEvent(StackLaborEvent.SaveMedicine(medicineId, stackId))
                             callbacks.onBack()
                         }
