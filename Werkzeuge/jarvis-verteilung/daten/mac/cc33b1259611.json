@@ -1,0 +1,13 @@
+{
+ "quelle": "cc33b125961161832b6f03367814c65344234d61",
+ "plattform": "mac",
+ "titel": "Jarvis: befunde des zweiten cli-aufräum-reviews beheben (crons nach kennung und auslösung, statuszeile unter agy ignorieren, nur eigene melde-aufrufe werten, fokuswechsel nicht als tippen zählen) (1.8.973)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-01T12:36:08+01:00"
+}

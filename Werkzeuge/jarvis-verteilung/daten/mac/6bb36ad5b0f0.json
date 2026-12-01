@@ -1,0 +1,13 @@
+{
+ "quelle": "6bb36ad5b0f0e32d9eccad8d5c43a630aac371b7",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde der app-installationsfrage beheben (windows-pfade, kein adb-neustart im parallellauf, rückfall ohne fenster, paket nie geraten) (1.8.978)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-01T12:36:08+01:00"
+}
