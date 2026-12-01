@@ -1,0 +1,13 @@
+{
+ "quelle": "65f29c184ec9475887693ed531b4d7d7b9449ca3",
+ "plattform": "mac",
+ "titel": "Jarvis: schritt-meldungen nur für wirklich gelaufene befehle, mit app, version, gerät und grund (hook zerlegt befehle wie die shell, hintergrundläufe mit nachgereichtem ergebnis) (1.8.981)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-01T13:36:32+01:00",
+ "versuch": 1
+}
