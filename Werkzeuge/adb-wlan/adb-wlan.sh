@@ -408,6 +408,9 @@ FERTIG=$(netz_verbunden | head -1)
 WEG_MARKE="$HOME/.adb-wlan${ZUSATZ}-nicht-erreichbar"
 if [ -n "$FERTIG" ]; then
   rm -f "$WEG_MARKE"
+  # Verbunden (egal auf welchem Weg): Der nächste Ausfall beginnt wieder mit kurzen Suchabständen. Ein Neustart ist oft schneller
+  # vorbei als der Wachhund-Takt; ohne diesen Rücksetzer bliebe ein alter Abstand von bis zu 60 Minuten stehen.
+  rm -f "$TLS_ABSTAND_DATEI" "$TLS_SUCHE_MARKE"
   pflege "$FERTIG"
   [ $LEISE -eq 0 ] && adb devices -l
   exit 0

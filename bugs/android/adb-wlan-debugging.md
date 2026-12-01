@@ -101,3 +101,15 @@ Quelle der Einträge: eigene Messungen am Gerät (23.09.2026) + Sonnet-5-Recherc
 - **Symptom:** WLAN am Handy per Tunnel eingeschaltet; ein späterer Lauf von `adb-wlan`/`jarvis-install` hängt das Handy unter seiner WLAN-Adresse (`192.168.0.x:5555`) an, der Tunnel-Eintrag verschwindet, `svc wifi disable` über 10.8.0.7 geht ins Leere.
 - **Fix:** Vor dem Zurückschalten `adb devices` lesen, die Adresse per `getprop ro.serialno` gegen `geraete.json` prüfen und darüber schalten; danach `adb disconnect <WLAN-Adresse>`, `adb connect 10.8.0.7:5555`.
 - **Quelle:** eigene Messung 20.11.2026 (Fold 8, Tenda-Auftrag ECU4X)
+
+## 17. `Network.networkHandle` wiederholt sich nach jedem Neustart
+- **Symptom:** Nach Neustart oder Kaltstart bleibt „Debugging über WLAN“ aus, obwohl das Gerät im WLAN ist; UpdateStation meldet nichts. Im Tunnel: `Connection refused`, TLS-Suche findet keinen Port (Fold 8 und Tab S9, 01.12.2026).
+- **Ursache:** `networkHandle` = `(netId << 32) | 0xCAFED00D`, und netIds beginnen nach jedem Boot wieder bei 100. UpdateStation merkte sich das „schon bediente“ WLAN nur per Handle → nach dem Neustart bekam das WLAN dieselbe Kennung (gemessen: 441492361229 = netId 102 vor und nach dem Neustart) und wurde übersprungen.
+- **Fix:** Kennung mit `Settings.Global.BOOT_COUNT` koppeln („Bootzähler:Handle“, UpdateStation 1.0.40). Gegenprobe: nach `adb reboot` war der Mac nach ~1 min ohne Zutun wieder verbunden.
+- **Grenze bleibt:** Nur Mobilfunk nach einem Neustart → kein adbd-Port offen, auch nicht im Tunnel. Einmal irgendein WLAN ist Pflicht (ohne Root kein `persist.adb.tcp.port`).
+- **Quelle:** eigene Messung 01.12.2026 · AOSP `Network.getNetworkHandle()`
+
+## 18. Wachhund trennt den Tunnel mitten in einer Installation
+- **Symptom:** `adb -s 10.8.0.8:5555 install` bricht ab mit „device '10.8.0.8:5555' not found“.
+- **Ursache:** Der Wachhund sieht das Gerät im Heim-WLAN (mDNS), steigt auf die direkte Adresse um und trennt die Tunnelverbindung.
+- **Fix:** Unmittelbar vor der Installation die Adresse aus `adb devices` neu lesen; bei diesem Fehler über die WLAN-Adresse wiederholen.
