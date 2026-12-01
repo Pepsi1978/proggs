@@ -19,3 +19,4 @@
 | 6 | user-level rules `paths:` | nie user-level (ignoriert) — nur projektweit | .claude/rules paths: |
 | 7 | env-Vars | `NO_COLOR`/`FORCE_COLOR` wirken nur fuer Subprozesse (ab v2.1.143) | Umgebungsvariablen |
 | 8 | `CLAUDE_CONFIG_DIR` gesetzt | eigener Login je Ordner (macOS: Schluesselbund-Hash) — spiegeln statt neu anmelden | CLAUDE_CONFIG_DIR |
+| 9 | Effort wirkt nicht | `~/proggs/.claude/settings.json` setzt `env` CLAUDE_CODE_EFFORT_LEVEL=high: überstimmt `--effort`, `effortLevel` und Prozess-Env im ganzen Repo (gemessen 01.12.2026). Wirksame Stufe steht im Transkript als `output_config.effort`; übersteuern nur per `--settings '{"env":{…}}'`. „Effort Max“ fürs Review heißt `/code-review max`, nicht Sitzungs-Effort | effortLevel |
