@@ -25,6 +25,8 @@ import de.frank.stacklabor.werftstudio.domain.model.DosisVariante
 import de.frank.stacklabor.werftstudio.domain.model.EigeneFrage
 import de.frank.stacklabor.werftstudio.domain.model.Einheit
 import de.frank.stacklabor.werftstudio.domain.model.FrequenzTyp
+import de.frank.stacklabor.werftstudio.ui.model.MedicineFrequencyUi
+import de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX
 import de.frank.stacklabor.werftstudio.domain.model.Loeslichkeit
 import de.frank.stacklabor.werftstudio.domain.model.Mittel
 import de.frank.stacklabor.werftstudio.domain.model.Sortieransicht
@@ -38,7 +40,6 @@ import de.frank.stacklabor.werftstudio.domain.model.darreichungsformAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.einheitAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.frequenzAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.intervallHinweis
-import de.frank.stacklabor.werftstudio.domain.model.istTaeglichText
 import de.frank.stacklabor.werftstudio.domain.model.mitDeutschenUmlauten
 import de.frank.stacklabor.werftstudio.domain.model.toDarreichungsformOrNull
 import de.frank.stacklabor.werftstudio.domain.model.toEinheitOrNull
@@ -144,6 +145,7 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
     private var codexLoginJob: Job? = null
     private var clonedVoicesJob: Job? = null
     private var goalInputJob: Job? = null
+    private var conditionInputJob: Job? = null
     private var solubilityJob: Job? = null
     private var solubilityGeneration: Long = 0L
     private val micRecorder = MicRecorder(container.applicationContext)
@@ -218,6 +220,13 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             is StackLaborEvent.UpdateGoalDraft -> updateGoalDraft(event.text)
             StackLaborEvent.CancelGoalDraft -> cancelGoalDraft()
             StackLaborEvent.ToggleGoalRecording -> toggleGoalRecording()
+            is StackLaborEvent.SetMedicineFrequencyMode -> updateFrequencyDraft { it.copy(asNeeded = event.asNeeded) }
+            is StackLaborEvent.SetMedicineEveryDays -> updateFrequencyDraft {
+                // Der Regler ersetzt einen bisher frei formulierten Wert.
+                it.copy(everyDays = event.days.coerceAtLeast(1), legacyFrequencyText = "")
+            }
+            is StackLaborEvent.UpdateMedicineCondition -> updateFrequencyDraft { it.copy(condition = event.text.take(FREQUENZ_TEXT_MAX)) }
+            StackLaborEvent.ToggleConditionRecording -> toggleConditionRecording()
             is StackLaborEvent.MicrophonePermissionResult -> microphonePermissionResult(event.granted)
             StackLaborEvent.ImproveGoalDraft -> improveGoalDraft()
             StackLaborEvent.UndoGoalImprovement -> undoGoalImprovement()
@@ -600,7 +609,10 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
     private fun routeChanged(route: StackLaborRoute) {
         if (route != currentRoute) mutableState.update { it.copy(searchQuery = "") }
         if (currentRoute is StackLaborRoute.GoalCatalog && route !is StackLaborRoute.GoalCatalog) cancelGoalDraft()
-        if (currentRoute is StackLaborRoute.MedicineEdit && route !is StackLaborRoute.MedicineEdit) cancelSolubilityDetermination()
+        if (currentRoute is StackLaborRoute.MedicineEdit && route !is StackLaborRoute.MedicineEdit) {
+            cancelSolubilityDetermination()
+            cancelConditionRecording()
+        }
         if (currentRoute == StackLaborRoute.AllStacks && route != StackLaborRoute.AllStacks) dismissAllStacksSetup()
         currentRoute = route
         val stackId = route.stackIdOrNull()
@@ -667,13 +679,18 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
         val target = pendingSpeechTarget.also { pendingSpeechTarget = null } ?: return
         if (!granted) {
             return message(
-                if (target == SpeechInputTarget.Goal) "Ohne Mikrofonberechtigung kann kein Ziel aufgenommen werden."
-                else "Ohne Mikrofonberechtigung können keine Zusatzinformationen aufgenommen werden.",
+                when (target) {
+                    SpeechInputTarget.Goal -> "Ohne Mikrofonberechtigung kann kein Ziel aufgenommen werden."
+                    SpeechInputTarget.AllStacks -> "Ohne Mikrofonberechtigung können keine Zusatzinformationen aufgenommen werden."
+                    SpeechInputTarget.Condition -> "Ohne Mikrofonberechtigung kein Diktat. Die Bedingung kannst du weiter eintippen."
+                },
             )
         }
         val canStart = when (target) {
             SpeechInputTarget.Goal -> mutableState.value.goalDraftActive && mutableState.value.goalInputState == GoalInputState.Idle
             SpeechInputTarget.AllStacks -> mutableState.value.allStacksSetupOpen && mutableState.value.allStacksInputState == GoalInputState.Idle
+            SpeechInputTarget.Condition -> currentRoute is StackLaborRoute.MedicineEdit && medicineDraft.asNeeded &&
+                mutableState.value.medicineFrequency.conditionInput == GoalInputState.Idle
         }
         if (!canStart) return
         if (!micRecorder.start(viewModelScope)) {
@@ -684,6 +701,7 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             when (target) {
                 SpeechInputTarget.Goal -> it.copy(goalInputState = GoalInputState.Recording)
                 SpeechInputTarget.AllStacks -> it.copy(allStacksInputState = GoalInputState.Recording)
+                SpeechInputTarget.Condition -> it.copy(medicineFrequency = it.medicineFrequency.copy(conditionInput = GoalInputState.Recording))
             }
         }
     }
@@ -736,6 +754,73 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                 mutableState.update { it.copy(goalInputState = GoalInputState.Idle) }
             }
         }
+    }
+
+    private fun updateFrequencyDraft(change: (MedicineDraft) -> MedicineDraft) {
+        medicineDraft = change(medicineDraft)
+        mutableState.update { it.copy(medicineFrequency = medicineDraft.frequencyUi(it.medicineFrequency.conditionInput)) }
+    }
+
+    private fun setConditionInput(input: GoalInputState) =
+        mutableState.update { it.copy(medicineFrequency = it.medicineFrequency.copy(conditionInput = input)) }
+
+    /** Diktat der Bedarfsbedingung: gleiches Transkriptionsmodell wie überall (Parakeet über Jarvis oder Groq-Whisper). */
+    private fun toggleConditionRecording() {
+        if (currentRoute !is StackLaborRoute.MedicineEdit || !medicineDraft.asNeeded) return
+        when (mutableState.value.medicineFrequency.conditionInput) {
+            GoalInputState.Idle -> {
+                if (container.groqSchluesselAktiv().isBlank() && !ParakeetUeberJarvis.gewaehlt(container.applicationContext)) {
+                    message("Für das Diktat fehlt unter Einstellungen der Groq-Schlüssel. Die Bedingung kannst du eintippen.")
+                } else {
+                    pendingSpeechTarget = SpeechInputTarget.Condition
+                    sendEffect(StackLaborUiEffect.RequestMicrophonePermission)
+                }
+            }
+            GoalInputState.Recording -> stopAndTranscribeCondition()
+            GoalInputState.Transcribing, GoalInputState.Improving -> Unit
+        }
+    }
+
+    private fun stopAndTranscribeCondition() {
+        if (conditionInputJob?.isActive == true) return
+        conditionInputJob = viewModelScope.launch {
+            setConditionInput(GoalInputState.Transcribing)
+            try {
+                val wav = micRecorder.stop()
+                if (wav == null) {
+                    message("Ich habe nichts verstanden.")
+                    return@launch
+                }
+                val transcript = transcribeGroq(wav).trim()
+                if (transcript.isBlank()) {
+                    message("Ich habe nichts verstanden.")
+                } else if (currentRoute is StackLaborRoute.MedicineEdit) {
+                    updateFrequencyDraft { draft ->
+                        draft.copy(
+                            condition = listOf(draft.condition.trim(), transcript).filter(String::isNotBlank)
+                                .joinToString(" ").take(FREQUENZ_TEXT_MAX),
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                message("Die Transkription ist fehlgeschlagen (${error.message ?: "unbekannter Fehler"}). Die Bedingung kannst du eintippen.")
+            } finally {
+                conditionInputJob = null
+                setConditionInput(GoalInputState.Idle)
+            }
+        }
+    }
+
+    /** Beendet ein laufendes Bedingungs-Diktat, wenn der Editor geschlossen oder neu geöffnet wird. */
+    private fun cancelConditionRecording() {
+        if (pendingSpeechTarget == SpeechInputTarget.Condition) pendingSpeechTarget = null
+        val input = mutableState.value.medicineFrequency.conditionInput
+        conditionInputJob?.cancel()
+        conditionInputJob = null
+        if (input == GoalInputState.Recording) micRecorder.release()
+        if (input != GoalInputState.Idle) setConditionInput(GoalInputState.Idle)
     }
 
     private fun improveGoalDraft() {
@@ -1089,15 +1174,18 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             amount = free?.mengeJeStueck,
             unit = free?.einheitAnzeige().orEmpty(),
             secondDose = duty != null,
-            frequencyType = entry?.frequenzTyp ?: FrequenzTyp.TAEGLICH,
-            everyDays = entry?.alleNTage,
-            frequencyText = entry?.frequenzAnzeige() ?: "Täglich",
+            asNeeded = entry?.frequenzTyp == FrequenzTyp.NACH_BEDARF,
+            // Rohwerte übernehmen, nichts begrenzen: ein unberührtes Mittel wird genau so zurückgeschrieben.
+            everyDays = if (entry?.frequenzTyp == FrequenzTyp.ALLE_N_TAGE) entry.alleNTage ?: 2 else 1,
+            legacyFrequencyText = entry?.takeIf { it.frequenzTyp != FrequenzTyp.NACH_BEDARF }?.frequenzText?.trim().orEmpty(),
+            condition = entry?.takeIf { it.frequenzTyp == FrequenzTyp.NACH_BEDARF }?.frequenzText?.trim().orEmpty(),
             together = entry?.gruppeId != null,
             note = entry?.zusatztext.orEmpty(),
             alternates = entry?.alternationsPartnerMittelIds?.joinToString(", ") { id -> medicines.firstOrNull { it.id == id }?.name ?: id }.orEmpty(),
             solubilityAiDetermined = medicine?.loeslichkeitKiErmittelt ?: false,
         )
-        mutableState.update { it.copy(medicineName = medicineDraft.name) }
+        cancelConditionRecording()
+        mutableState.update { it.copy(medicineName = medicineDraft.name, medicineFrequency = medicineDraft.frequencyUi()) }
         if (medicineDraft.solubilityAiDetermined && medicineDraft.name.isNotBlank()) {
             mutableState.update {
                 it.copy(
@@ -1199,9 +1287,9 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                     id = entryId,
                     stackId = stackId,
                     mittelId = id,
-                    frequenzTyp = medicineDraft.frequencyType,
-                    alleNTage = medicineDraft.everyDays,
-                    frequenzText = medicineDraft.frequencyText.trim().takeIf(String::isNotBlank),
+                    frequenzTyp = medicineDraft.frequenzTyp(),
+                    alleNTage = medicineDraft.everyDays.takeIf { !medicineDraft.asNeeded && it >= 2 },
+                    frequenzText = medicineDraft.frequenzTextZumSpeichern(),
                     aktiv = existing?.aktiv ?: true,
                     reihenfolge = existing?.reihenfolge ?: ((currentEntries.maxOfOrNull { it.reihenfolge } ?: 0) + 1),
                     gruppeId = if (medicineDraft.together) existing?.gruppeId ?: UUID.randomUUID().toString() else null,
@@ -1810,7 +1898,7 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
         val medicines: List<Mittel>,
     )
 
-    private enum class SpeechInputTarget { Goal, AllStacks }
+    private enum class SpeechInputTarget { Goal, AllStacks, Condition }
 }
 
 class StackLaborViewModelFactory(private val container: AppContainer) : ViewModelProvider.Factory {
@@ -1836,9 +1924,11 @@ private data class MedicineDraft(
     val amount: BigDecimal? = null,
     val unit: String = "",
     val secondDose: Boolean = false,
-    val frequencyType: FrequenzTyp = FrequenzTyp.TAEGLICH,
-    val everyDays: Int? = null,
-    val frequencyText: String = "Täglich",
+    val asNeeded: Boolean = false,
+    val everyDays: Int = 1,
+    /** Unveränderter Freitext einer regelmäßigen Frequenz; leer, sobald der Regler bewegt wurde. */
+    val legacyFrequencyText: String = "",
+    val condition: String = "",
     val together: Boolean = false,
     val note: String = "",
     val alternates: String = "",
@@ -1856,23 +1946,29 @@ private data class MedicineDraft(
         "amount" -> copy(amount = value.replace(',', '.').toBigDecimalOrNull()?.takeIf { it > BigDecimal.ZERO })
         "unit" -> copy(unit = value)
         "secondDose" -> copy(secondDose = value.toBoolean())
-        "frequency" -> {
-            val tage = Regex("\\d+").find(value)?.value?.toIntOrNull()
-            when {
-                value.contains("alle", true) && tage != null -> copy(frequencyType = FrequenzTyp.ALLE_N_TAGE, everyDays = tage.coerceAtLeast(2), frequencyText = value)
-                value.istTaeglichText() -> copy(frequencyType = FrequenzTyp.TAEGLICH, everyDays = null, frequencyText = value)
-                // „alle zwei Tage“ ohne Ziffer: bisherigen Typ behalten, nur den Text übernehmen.
-                value.contains("alle", true) -> copy(frequencyText = value)
-                // Sonstiger Freitext („1x wöchentlich“) wird wie in der Jarvis-Brücke als Text mit Typ TAEGLICH gespeichert.
-                else -> copy(frequencyType = FrequenzTyp.TAEGLICH, everyDays = null, frequencyText = value)
-            }
-        }
         "alternates" -> copy(alternates = value)
         "together" -> copy(together = value.toBoolean())
         "ai-note" -> copy(note = value)
         else -> this
     }
 }
+
+private fun MedicineDraft.frequenzTyp(): FrequenzTyp = when {
+    asNeeded -> FrequenzTyp.NACH_BEDARF
+    everyDays >= 2 -> FrequenzTyp.ALLE_N_TAGE
+    else -> FrequenzTyp.TAEGLICH
+}
+
+private fun MedicineDraft.frequenzTextZumSpeichern(): String? =
+    (if (asNeeded) condition else legacyFrequencyText).trim().take(FREQUENZ_TEXT_MAX).takeIf(String::isNotBlank)
+
+private fun MedicineDraft.frequencyUi(input: GoalInputState = GoalInputState.Idle) = MedicineFrequencyUi(
+    asNeeded = asNeeded,
+    everyDays = everyDays,
+    legacyText = legacyFrequencyText,
+    condition = condition,
+    conditionInput = input,
+)
 
 private fun StackLaborRoute.stackIdOrNull(): String? = when (this) {
     is StackLaborRoute.StackDetail -> stackId
@@ -1925,7 +2021,8 @@ private fun Mittel.toUi(entry: StackEintrag, signal: Ampel, variant: DosisVarian
 private fun dailyDoses(entries: List<StackEintrag>, medicines: List<Mittel>, stacks: List<Stack>, variant: DosisVariante): List<DoseSummaryUi> {
     val medicineById = medicines.associateBy { it.id }
     val stackById = stacks.associateBy { it.id }
-    return entries.filter { it.aktiv }.groupBy { it.mittelId }.mapNotNull { (medicineId, grouped) ->
+    // Nach Bedarf zählt nicht zur Tagesmenge: die Bedingung ist ein Hinweis, kein Einnahmetermin.
+    return entries.filter { it.aktiv && it.frequenzTyp != FrequenzTyp.NACH_BEDARF }.groupBy { it.mittelId }.mapNotNull { (medicineId, grouped) ->
         val medicine = medicineById[medicineId] ?: return@mapNotNull null
         val doses = grouped.mapNotNull { entry -> entry.dosen.firstOrNull { it.variante == variant } ?: entry.dosen.firstOrNull() }
         val unit = doses.map { it.einheitAnzeige() }.filter(String::isNotBlank).distinct().singleOrNull()

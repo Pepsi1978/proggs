@@ -106,6 +106,10 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
     var selectionId by rememberSaveable { mutableStateOf<String?>(null) }
     var keyEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var vocabularyOpen by rememberSaveable { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var parakeetActive by androidx.compose.runtime.remember {
+        mutableStateOf(de.frank.module.transkriptionsmodul.ParakeetUeberJarvis.gewaehlt(context))
+    }
     val colors = StackLaborTheme.colors
     WerftScreen {
         Column(Modifier.fillMaxSize()) {
@@ -117,7 +121,7 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
             ) {
                 item {
                     SettingsGroup("Vorlesen", Icons.AutoMirrored.Filled.VolumeUp) {
-                        SettingsItem("Anbieter", state.ttsProviderLabel, selected = true) { selectionId = "tts-provider" }
+                        SettingsItem("Anbieter", state.ttsProviderLabel) { selectionId = "tts-provider" }
                         SettingsDivider()
                         SettingsItem("Stimme", state.ttsVoiceLabel) { selectionId = "tts-voice" }
                         SettingsDivider()
@@ -154,11 +158,11 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
                         SettingsDivider()
                         SettingsItem("Automatische Abschaltung", state.ttsTimeoutLabel) { selectionId = "tts-timeout" }
                         SettingsDivider()
-                        SettingsItem("Verbrauch", state.ttsUsageLabel) { callbacks.onEvent(StackLaborEvent.SelectSetting("tts-usage")) }
+                        SettingsItem("Verbrauch", state.ttsUsageLabel, trailing = {}) { callbacks.onEvent(StackLaborEvent.SelectSetting("tts-usage")) }
                     }
                 }
                 item {
-                    SettingsGroup("API-Schlüssel", Icons.Default.Key) {
+                    SettingsGroup("Schlüssel · Vorlesen", Icons.Default.Key) {
                         SettingsItem("Alibaba (eigene Stimme)", state.qwenApiKeyLabel) { keyEntryId = "qwen-api-key" }
                         SettingsDivider()
                         SettingsItem("Alibaba-Stimmen-ID", state.qwenVoiceIdLabel) { keyEntryId = "qwen-voice-id" }
@@ -173,10 +177,6 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
                         SettingsDivider()
                         SettingsItem("Azure-Region", state.azureRegionValue) { keyEntryId = "azure-region" }
                         SettingsDivider()
-                        SettingsItem("Groq Whisper", state.groqApiKeyLabel) { keyEntryId = "groq-api-key" }
-                        SettingsDivider()
-                        SettingsItem("Anthropic (Claude-Modelle)", state.anthropicApiKeyLabel) { keyEntryId = "anthropic-api-key" }
-                        SettingsDivider()
                         SettingsItem(
                             "Eigene Stimmen aus dem Konto laden",
                             if (state.clonedVoicesLoading) "Lädt …" else state.clonedVoicesHint,
@@ -184,15 +184,28 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
                     }
                 }
                 item {
-                    SettingsGroup("Spracheingabe · Offline", Icons.Default.Mic) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            de.frank.module.transkriptionsmodul.ParakeetEinstellungen()
-                        }
+                    SettingsGroup("Schlüssel · Spracheingabe und KI", Icons.Default.Key) {
+                        SettingsItem("Groq (Whisper-Spracheingabe)", state.groqApiKeyLabel) { keyEntryId = "groq-api-key" }
+                        SettingsDivider()
+                        SettingsItem("Anthropic (Claude-Modelle)", state.anthropicApiKeyLabel) { keyEntryId = "anthropic-api-key" }
                     }
                 }
                 item {
                     SettingsGroup("Spracheingabe", Icons.Default.Mic) {
-                        SettingsItem("Whisper-Modell", state.whisperModelLabel) { selectionId = "whisper-model" }
+                        Text(
+                            if (parakeetActive) "Diktate laufen offline über Parakeet in Jarvis. Whisper ist dann nicht aktiv."
+                            else "Diktate laufen über Groq-Whisper mit dem gewählten Modell.",
+                            Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StackLaborTheme.colors.textMuted,
+                        )
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            de.frank.module.transkriptionsmodul.ParakeetEinstellungen(geaendert = { parakeetActive = it })
+                        }
+                        SettingsItem(
+                            "Whisper-Modell",
+                            if (parakeetActive) "${state.whisperModelLabel} · nicht aktiv" else state.whisperModelLabel,
+                        ) { selectionId = "whisper-model" }
                         SettingsDivider()
                         SettingsItem(
                             "Persönliches Wörterbuch",
@@ -241,6 +254,7 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
                         SettingsDivider()
                         SettingsItem(
                             "Bewegung reduzieren",
+                            if (state.reducedMotion) "Eingeschaltet" else "Ausgeschaltet",
                             trailing = {
                                 SettingsToggle(state.reducedMotion)
                             },
@@ -309,9 +323,22 @@ fun SettingsScreen(state: StackLaborUiState, callbacks: StackLaborCallbacks) {
                 onDismissRequest = { selectionId = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .clickable(
+                            interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { selectionId = null }
+                        .padding(12.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
                     Surface(
-                        Modifier.fillMaxWidth().heightIn(max = 640.dp)
+                        Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 640.dp)
+                            // Tipps auf das Fenster selbst schließen es nicht.
+                            .clickable(
+                                interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                            ) {}
                             .depthShadow(RoundedCornerShape(20.dp), 30.dp, strength = 1.5f),
                         shape = RoundedCornerShape(20.dp),
                         color = StackLaborTheme.colors.surface.copy(alpha = 0.97f),
@@ -714,7 +741,7 @@ private fun SettingsItem(
 ) {
     val colors = StackLaborTheme.colors
     RaisedPanel(
-        Modifier.fillMaxWidth().height(64.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp),
         rimAlpha = if (selected) 1f else 0.6f,
         background = if (selected) {
             Brush.verticalGradient(listOf(colors.accent.copy(alpha = 0.18f), colors.accent.copy(alpha = 0.05f)))
@@ -722,13 +749,13 @@ private fun SettingsItem(
         onClick = onClick,
     ) {
     Row(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .drawBehind {
                 if (selected) drawRect(colors.accent, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height))
-            }.padding(start = 12.dp, end = 8.dp),
+            }.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(48.dp).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterStart) {
             Box(
                 Modifier.depthShadow(RoundedCornerShape(18.dp), 6.dp)
                     .size(36.dp)
@@ -744,17 +771,24 @@ private fun SettingsItem(
                 Icon(LocalSettingsIcon.current, null, Modifier.size(22.dp), tint = iconTint)
             }
         }
-        Text(
-            label,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = if (selected) StackLaborTheme.colors.accent else StackLaborTheme.colors.textStrong,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (value.isNotEmpty()) {
-            Spacer(Modifier.width(8.dp))
-            Text(value, Modifier.widthIn(max = 148.dp), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = if (selected) StackLaborTheme.colors.accent else StackLaborTheme.colors.textMuted, maxLines = 1)
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = if (selected) StackLaborTheme.colors.accent else StackLaborTheme.colors.textStrong,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // Der Wert steht unter der Beschriftung und bricht um, statt rechts abgeschnitten zu werden.
+            if (value.isNotEmpty()) {
+                Text(
+                    value,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = if (selected) StackLaborTheme.colors.accent else StackLaborTheme.colors.textMuted,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))

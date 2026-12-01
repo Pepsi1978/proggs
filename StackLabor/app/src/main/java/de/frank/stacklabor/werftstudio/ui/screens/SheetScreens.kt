@@ -30,6 +30,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -75,6 +77,7 @@ import de.frank.stacklabor.werftstudio.ui.model.SignalState
 import de.frank.stacklabor.werftstudio.ui.model.RelationshipUi
 import de.frank.stacklabor.werftstudio.ui.model.Solubility
 import de.frank.stacklabor.werftstudio.ui.model.StackLaborCallbacks
+import de.frank.stacklabor.werftstudio.ui.model.GoalInputState
 import de.frank.stacklabor.werftstudio.ui.model.StackLaborEvent
 import de.frank.stacklabor.werftstudio.ui.model.StackLaborUiState
 import de.frank.stacklabor.werftstudio.ui.navigation.Origin
@@ -214,7 +217,6 @@ fun MedicineEditSheet(
     var amount by rememberSaveable(medicineId) { mutableStateOf(source?.amount.orEmpty()) }
     var pieces by rememberSaveable(medicineId) { mutableStateOf(source?.pieces ?: "1") }
     var unit by rememberSaveable(medicineId) { mutableStateOf(source?.unit.orEmpty()) }
-    var frequency by rememberSaveable(medicineId) { mutableStateOf(source?.frequency ?: "Täglich") }
     var secondDose by rememberSaveable(medicineId) { mutableStateOf(source?.secondDose ?: false) }
     var diarrheaRisk by rememberSaveable(medicineId) { mutableStateOf(source?.diarrheaRisk ?: false) }
     var excipients by rememberSaveable(medicineId) { mutableStateOf(source?.excipients.orEmpty()) }
@@ -336,7 +338,7 @@ fun MedicineEditSheet(
                         callbacks.onEvent(StackLaborEvent.UpdateMedicineField("secondDose", it.toString()))
                     }
                 }
-                item { CompactField("Frequenz", frequency, options = MedicineFrequencyOptions, editableOptions = true, onValueChange = { frequency = it; callbacks.onEvent(StackLaborEvent.UpdateMedicineField("frequency", it)) }) }
+                item(key = "frequenz") { FrequencySection(state.medicineFrequency, callbacks) }
                 item { CompactField("alterniert mit", alternates, onValueChange = { alternates = it; callbacks.onEvent(StackLaborEvent.UpdateMedicineField("alternates", it)) }) }
                 item {
                     CompactToggleRow("Kombi-Gruppe „zusammen einnehmen“", together, smallSwitch = true) {
@@ -924,10 +926,9 @@ private fun CompactInput(
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxSize()
                 .bringIntoViewRequester(bringIntoViewRequester)
-                .onFocusChanged {
-                    focused = it.isFocused
-                    if (!it.isFocused) expanded = false
-                }
+                // Kein Schließen bei Fokusverlust: das Menü-Popup holt sich selbst den Fokus und
+                // würde sich sonst sofort wieder schließen (öffnete nicht beim ersten Tippen).
+                .onFocusChanged { focused = it.isFocused }
                 .depthShadow(RoundedCornerShape(16.dp), 14.dp)
                 .clip(RoundedCornerShape(16.dp)).background(StackLaborTheme.colors.surface)
                 .border(1.dp, if (invalid) StackLaborTheme.colors.red else StackLaborTheme.colors.border, RoundedCornerShape(16.dp)),
@@ -948,7 +949,7 @@ private fun CompactInput(
                     }
                     if (editableOptions) {
                         Box(
-                            Modifier.size(36.dp).clip(CircleShape).clickable { expanded = !expanded },
+                            Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Auswahl öffnen") { expanded = !expanded },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("⌄", color = StackLaborTheme.colors.textMuted, fontSize = 16.sp)
@@ -982,7 +983,185 @@ private fun CompactInput(
 
 private val MedicineFormOptions = listOf("Kapsel", "Tablette", "Löffel", "Tasse", "Pulver", "Tropfen", "Sonstige")
 private val MedicineUnitOptions = listOf("mg", "µg", "g", "ml", "Liter", "IE", "Stück", "Tasse")
-private val MedicineFrequencyOptions = listOf("Täglich", "Alle 2 Tage", "Alle 3 Tage", "Alle 7 Tage")
+/**
+ * Einnahmefrequenz direkt im Editor statt als Klappmenü: zwei Modi, ein Regler bzw. ein Bedingungsfeld mit Diktat.
+ * Nichts muss sich erst öffnen, deshalb reagiert alles beim ersten Tippen.
+ */
+@Composable
+private fun FrequencySection(frequency: de.frank.stacklabor.werftstudio.ui.model.MedicineFrequencyUi, callbacks: StackLaborCallbacks) {
+    val colors = StackLaborTheme.colors
+    val typography = androidx.compose.material3.MaterialTheme.typography
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text("Einnahme", style = typography.bodySmall, color = colors.textMuted)
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectionPill("Regelmäßig", !frequency.asNeeded, Modifier.weight(1f)) {
+                callbacks.onEvent(StackLaborEvent.SetMedicineFrequencyMode(false))
+            }
+            SelectionPill("Nach Bedarf", frequency.asNeeded, Modifier.weight(1f)) {
+                callbacks.onEvent(StackLaborEvent.SetMedicineFrequencyMode(true))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (!frequency.asNeeded) RegularFrequency(frequency, callbacks) else AsNeededFrequency(frequency, callbacks)
+    }
+}
+
+@Composable
+private fun RegularFrequency(frequency: de.frank.stacklabor.werftstudio.ui.model.MedicineFrequencyUi, callbacks: StackLaborCallbacks) {
+    val colors = StackLaborTheme.colors
+    val typography = androidx.compose.material3.MaterialTheme.typography
+    val days = frequency.everyDays.coerceAtLeast(1)
+    val standard = de.frank.stacklabor.werftstudio.domain.model.intervallText(days)
+    val legacy = frequency.legacyText.trim().takeIf { it.isNotEmpty() && !it.equals(standard, ignoreCase = true) }
+    fun setDays(value: Int) {
+        val clamped = value.coerceIn(1, 30)
+        if (clamped != days || legacy != null) callbacks.onEvent(StackLaborEvent.SetMedicineEveryDays(clamped))
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        StepButton("−", "Einen Tag weniger", enabled = days > 1 || legacy != null) { setDays(days - 1) }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                legacy ?: standard,
+                style = typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textStrong,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Text(
+                if (legacy != null) "Bisherige Angabe · Regler oder −/+ ersetzt sie" else if (days == 1) "Jeden Tag" else "Einmal in $days Tagen",
+                style = typography.bodySmall,
+                color = colors.textMuted,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+        StepButton("+", "Einen Tag mehr", enabled = days < 30 || legacy != null) { setDays(days + 1) }
+    }
+    androidx.compose.material3.Slider(
+        value = days.coerceIn(1, 30).toFloat(),
+        onValueChange = { setDays(kotlin.math.round(it).toInt()) },
+        valueRange = 1f..30f,
+        steps = 28,
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+        colors = androidx.compose.material3.SliderDefaults.colors(
+            thumbColor = colors.accent,
+            activeTrackColor = colors.accent,
+            inactiveTrackColor = colors.border,
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent,
+        ),
+    )
+    Row(Modifier.fillMaxWidth()) {
+        Text("täglich", Modifier.weight(1f), style = typography.bodySmall, color = colors.textMuted)
+        Text("alle 30 Tage", style = typography.bodySmall, color = colors.textMuted)
+    }
+}
+
+@Composable
+private fun AsNeededFrequency(frequency: de.frank.stacklabor.werftstudio.ui.model.MedicineFrequencyUi, callbacks: StackLaborCallbacks) {
+    val colors = StackLaborTheme.colors
+    val typography = androidx.compose.material3.MaterialTheme.typography
+    val input = frequency.conditionInput
+    // Lokale Kopie fürs flüssige Tippen; ein fertiges Diktat aus dem ViewModel wird übernommen.
+    var text by rememberSaveable { mutableStateOf(frequency.condition) }
+    LaunchedEffect(frequency.condition) { if (frequency.condition != text) text = frequency.condition }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (focused) {
+            delay(250L)
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
+    Text("Bedingung", style = typography.bodySmall, color = colors.textMuted)
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicTextField(
+            value = text,
+            onValueChange = { value ->
+                text = value.take(de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX)
+                callbacks.onEvent(StackLaborEvent.UpdateMedicineCondition(text))
+            },
+            modifier = Modifier.weight(1f).heightIn(min = 88.dp)
+                .bringIntoViewRequester(bringIntoViewRequester)
+                .onFocusChanged { focused = it.isFocused }
+                .depthShadow(RoundedCornerShape(16.dp), 14.dp)
+                .clip(RoundedCornerShape(16.dp)).background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(16.dp)),
+            textStyle = typography.bodyLarge.copy(color = colors.textStrong, fontSize = 16.sp),
+            cursorBrush = SolidColor(colors.accent),
+            decorationBox = { inner ->
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    if (text.isEmpty()) {
+                        Text("z. B. Nur wenn ich erkältet bin", style = typography.bodyLarge, color = colors.textMuted, fontSize = 16.sp)
+                    }
+                    inner()
+                }
+            },
+        )
+        val recording = input == GoalInputState.Recording
+        Box(
+            Modifier.size(52.dp).clip(CircleShape)
+                .background(if (recording) colors.red.copy(alpha = 0.14f) else colors.accent.copy(alpha = 0.12f))
+                .border(1.dp, if (recording) colors.red else colors.border, CircleShape)
+                .clickable(
+                    enabled = input == GoalInputState.Idle || recording,
+                    onClickLabel = if (recording) "Diktat beenden" else "Bedingung diktieren",
+                ) { callbacks.onEvent(StackLaborEvent.ToggleConditionRecording) },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (input == GoalInputState.Transcribing) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.accent)
+            } else {
+                Icon(
+                    if (recording) Icons.Default.Stop else Icons.Default.Mic,
+                    if (recording) "Diktat beenden" else "Bedingung diktieren",
+                    Modifier.size(24.dp),
+                    tint = if (recording) colors.red else colors.accent,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth()) {
+        Text(
+            when (input) {
+                GoalInputState.Recording -> "Aufnahme läuft · zum Beenden das Mikrofon antippen"
+                GoalInputState.Transcribing, GoalInputState.Improving -> "Transkribiert … danach kannst du den Text korrigieren"
+                GoalInputState.Idle -> "Eintippen oder diktieren; das Diktat landet hier und bleibt änderbar."
+            },
+            Modifier.weight(1f),
+            style = typography.bodySmall,
+            color = if (input == GoalInputState.Recording) colors.red else colors.textMuted,
+        )
+        Text(
+            "${text.length}/${de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX}",
+            Modifier.padding(start = 8.dp),
+            style = typography.bodySmall,
+            color = colors.textMuted,
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(
+        "Persönlicher Hinweis für dich: Die App erkennt den Anlass nicht selbst und plant keinen Termin. " +
+            "Nach Bedarf zählt nicht zur Tagesmenge.",
+        style = typography.bodySmall,
+        color = colors.textMuted,
+    )
+}
+
+@Composable
+private fun StepButton(label: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = StackLaborTheme.colors
+    Box(
+        Modifier.size(48.dp).clip(CircleShape)
+            .background(colors.surface)
+            .border(1.dp, if (enabled) colors.border else colors.border.copy(alpha = 0.4f), CircleShape)
+            .clickable(enabled = enabled, onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 22.sp, color = if (enabled) colors.accent else colors.disabled)
+    }
+}
 
 @Composable
 private fun SelectionPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {

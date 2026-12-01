@@ -775,7 +775,7 @@ class RoomStackLaborRepository(
         require(eintrag.id.isNotBlank() && eintrag.stackId.isNotBlank() && eintrag.mittelId.isNotBlank()) { "Eintrags-IDs fehlen." }
         require(eintrag.reihenfolge >= 1) { "Die Eintragsposition muss mindestens 1 sein." }
         require(eintrag.zusatztext.length <= 300) { "Der Zusatztext darf höchstens 300 Zeichen haben." }
-        require(eintrag.frequenzText == null || eintrag.frequenzText.isNotBlank() && eintrag.frequenzText.length <= 60) { "Die Frequenz ist ungültig." }
+        require(eintrag.frequenzText == null || eintrag.frequenzText.isNotBlank() && eintrag.frequenzText.length <= de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX) { "Die Frequenz ist ungültig." }
         require(eintrag.frequenzTyp.name != "ALLE_N_TAGE" || (eintrag.alleNTage ?: 0) >= 2) { "Das Frequenzintervall muss mindestens 2 Tage sein." }
         require(eintrag.dosen.count { it.variante == DosisVariante.FREI } == 1) { "Genau eine freie Dosis ist erforderlich." }
         require(eintrag.dosen.distinctBy { it.variante }.size == eintrag.dosen.size) { "Dosisvarianten dürfen nicht doppelt sein." }

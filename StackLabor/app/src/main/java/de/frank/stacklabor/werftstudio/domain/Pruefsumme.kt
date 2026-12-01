@@ -74,7 +74,11 @@ object Pruefsumme {
                 token(eintrag.mittel.id)
                 token(eintrag.mittel.loeslichkeit.code.toString())
                 token(eintrag.mittel.darreichungsformText?.trim()?.takeIf(String::isNotBlank) ?: eintrag.mittel.darreichungsform.code.toString())
-                token(eintrag.frequenzText?.trim()?.takeIf(String::isNotBlank) ?: eintrag.frequenzTyp.code.toString())
+                // Nach Bedarf mit Präfix, damit ein Wechsel von gleichem Freitext zum Bedarf die Auswertung veraltet; bestehende Summen bleiben gleich.
+                token(
+                    (eintrag.frequenzText?.trim()?.takeIf(String::isNotBlank) ?: eintrag.frequenzTyp.code.toString())
+                        .let { if (eintrag.frequenzTyp == FrequenzTyp.NACH_BEDARF) "bedarf:$it" else it },
+                )
                 token(eintrag.alleNTage?.toString().orEmpty())
                 token(eintrag.gruppeId.orEmpty())
                 token(eintrag.zusatztext)

@@ -36,6 +36,8 @@ enum class DosisVariante(val code: Int) {
 enum class FrequenzTyp(val code: Int) {
     TAEGLICH(0),
     ALLE_N_TAGE(1),
+    /** Nach Bedarf: frequenzText trägt die persönliche Bedingung (kein automatischer Auslöser, kein Termin). */
+    NACH_BEDARF(2),
 }
 
 enum class BewertungsBereich(val code: Int) {

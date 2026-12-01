@@ -180,10 +180,12 @@ object StackTextExport {
         return "$stueck × ${menge.schoen()} $einheit = ${gesamt.schoen()} $einheit".trim()
     }
 
-    private fun frequenzText(eintrag: StackEintrag): String = eintrag.frequenzText?.trim().orEmpty().ifBlank {
-        when (eintrag.frequenzTyp) {
-            FrequenzTyp.TAEGLICH -> "täglich"
-            FrequenzTyp.ALLE_N_TAGE -> "alle ${eintrag.alleNTage ?: 2} Tage"
+    private fun frequenzText(eintrag: StackEintrag): String {
+        val text = eintrag.frequenzText?.trim().orEmpty()
+        return when (eintrag.frequenzTyp) {
+            FrequenzTyp.NACH_BEDARF -> if (text.isBlank()) "nach Bedarf" else "nach Bedarf: $text"
+            FrequenzTyp.TAEGLICH -> text.ifBlank { "täglich" }
+            FrequenzTyp.ALLE_N_TAGE -> text.ifBlank { "alle ${eintrag.alleNTage ?: 2} Tage" }
         }
     }
 

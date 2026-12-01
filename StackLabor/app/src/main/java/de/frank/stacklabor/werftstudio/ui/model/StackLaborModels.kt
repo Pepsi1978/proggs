@@ -42,6 +42,19 @@ data class StackSummaryUi(
     val locked: Boolean = false,
 )
 
+/**
+ * Einnahmefrequenz im Mittel-Editor. Regelmäßig: [everyDays] 1 = täglich, sonst alle X Tage;
+ * [legacyText] ist ein bisher frei formulierter Wert (etwa „1x wöchentlich“), der bleibt, bis der Regler bewegt wird.
+ * Nach Bedarf: [condition] ist ein persönlicher Hinweis, kein automatischer Auslöser und kein Termin.
+ */
+data class MedicineFrequencyUi(
+    val asNeeded: Boolean = false,
+    val everyDays: Int = 1,
+    val legacyText: String = "",
+    val condition: String = "",
+    val conditionInput: GoalInputState = GoalInputState.Idle,
+)
+
 data class MedicineUi(
     val id: String,
     val name: String,
@@ -171,6 +184,7 @@ data class StackLaborUiState(
     val appLocked: Boolean = false,
     val medicineName: String = "",
     val medicineSolubilityAiState: MedicineSolubilityAiState = MedicineSolubilityAiState.Idle,
+    val medicineFrequency: MedicineFrequencyUi = MedicineFrequencyUi(),
     val evaluationParagraphs: List<String> = emptyList(),
     val streamedEvaluationText: String = "",
     val evaluationMeta: String = "Noch nicht ausgewertet",
@@ -282,6 +296,10 @@ sealed interface StackLaborEvent {
     data class UpdateGoalDraft(val text: String) : StackLaborEvent
     data object CancelGoalDraft : StackLaborEvent
     data object ToggleGoalRecording : StackLaborEvent
+    data class SetMedicineFrequencyMode(val asNeeded: Boolean) : StackLaborEvent
+    data class SetMedicineEveryDays(val days: Int) : StackLaborEvent
+    data class UpdateMedicineCondition(val text: String) : StackLaborEvent
+    data object ToggleConditionRecording : StackLaborEvent
     data class MicrophonePermissionResult(val granted: Boolean) : StackLaborEvent
     data object ImproveGoalDraft : StackLaborEvent
     data object UndoGoalImprovement : StackLaborEvent

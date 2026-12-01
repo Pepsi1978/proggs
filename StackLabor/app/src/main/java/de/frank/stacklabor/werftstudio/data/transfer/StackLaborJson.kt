@@ -87,7 +87,7 @@ class StackLaborJson(
             requireImport(it.reihenfolge >= 1, "Eintragsposition muss mindestens 1 sein: ${it.id}")
             requireImport(it.zusatztext.length <= 300, "Zusatztext ist zu lang: ${it.id}")
             requireImport(it.frequenzTyp in FREQUENZTYPEN, "Ungültiger Frequenztyp: ${it.frequenzTyp}")
-            requireImport(it.frequenzText == null || it.frequenzText.isNotBlank() && it.frequenzText.length <= 60, "Ungültiger Frequenztext: ${it.id}")
+            requireImport(it.frequenzText == null || it.frequenzText.isNotBlank() && it.frequenzText.length <= 200, "Ungültiger Frequenztext: ${it.id}")
             if (it.frequenzTyp == "ALLE_N_TAGE") {
                 requireImport((it.alleNTage ?: 0) >= 2, "alle_n_tage muss mindestens 2 sein: ${it.id}")
             }
@@ -214,7 +214,7 @@ class StackLaborJson(
         private val DARREICHUNGSFORMEN = setOf("KAPSEL", "TABLETTE", "LOEFFEL", "TASSE", "PULVER", "TROPFEN", "SONSTIGE")
         private val EINHEITEN = setOf("MG", "UG", "G", "ML", "IE", "STUECK", "TASSE")
         private val DOSIS_VARIANTEN = setOf("FREI", "DIENST")
-        private val FREQUENZTYPEN = setOf("TAEGLICH", "ALLE_N_TAGE")
+        private val FREQUENZTYPEN = setOf("TAEGLICH", "ALLE_N_TAGE", "NACH_BEDARF")
         private val BEREICHE = setOf("STACK", "TAG")
         private val WIRKUNGEN = setOf("STUETZT", "STOERT")
         private val KONKURRENZ_ARTEN = setOf("AUFNAHME", "WIRKUNG", "ZEITPUNKT")

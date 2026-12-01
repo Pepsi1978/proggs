@@ -262,7 +262,7 @@ class JarvisStackDienst(
         val id = neueId()
         val dosen = dosenFuer(id, a.optString("variante", "frei"), dosis ?: Dosis(BigDecimal.ONE, null, null), alt = emptyList())
             ?: return fehler("Variante „${a.optString("variante")}“ geht so nicht: erlaubt sind frei, dienst und beide; für „dienst“ allein fehlt die Dosis an freien Tagen.", rueckfrage = true)
-        val frequenz = frequenz(a) ?: return fehler("Die Frequenz „${a.optString("frequenz")}“ verstehe ich nicht (täglich oder alle N Tage).", rueckfrage = true)
+        val frequenz = frequenz(a) ?: return fehler("Die Frequenz „${a.optString("frequenz")}“ verstehe ich nicht (täglich, alle N Tage oder nach Bedarf mit Bedingung).", rueckfrage = true)
         val eintraege = b.eintraegeVon(s.id)
         repository.speichereEintrag(
             StackEintrag(
@@ -311,7 +311,7 @@ class JarvisStackDienst(
             }
             dosen = dosenFuer(alt.id, variante, d, alt.dosen) ?: return fehler("Unbekannte Variante „$variante“ (frei, dienst oder beide).", rueckfrage = true)
         }
-        val frequenz = if (a.gesetzt("frequenz")) frequenz(a) ?: return fehler("Die Frequenz „${a.optString("frequenz")}“ verstehe ich nicht (täglich oder alle N Tage).", rueckfrage = true)
+        val frequenz = if (a.gesetzt("frequenz")) frequenz(a) ?: return fehler("Die Frequenz „${a.optString("frequenz")}“ verstehe ich nicht (täglich, alle N Tage oder nach Bedarf mit Bedingung).", rueckfrage = true)
         else Triple(alt.frequenzTyp, alt.alleNTage, alt.frequenzText)
         val neu = alt.copy(
             dosen = dosen,
@@ -359,6 +359,13 @@ class JarvisStackDienst(
     private fun frequenz(a: JSONObject): Triple<FrequenzTyp, Int?, String?>? {
         val roh = a.optString("frequenz").trim()
         if (roh.isEmpty() || roh.istTaeglichText()) return Triple(FrequenzTyp.TAEGLICH, null, null)
+        // „nach Bedarf“ bzw. „bei Bedarf“, optional mit Bedingung („nach Bedarf: nur wenn ich erkältet bin“).
+        Regex("^(nach|bei) bedarf\\s*[:,–-]?\\s*(.*)$", RegexOption.IGNORE_CASE).find(roh)?.let { treffer ->
+            val bedingung = treffer.groupValues[2].trim()
+            return if (bedingung.length <= de.frank.stacklabor.werftstudio.domain.model.FREQUENZ_TEXT_MAX) {
+                Triple(FrequenzTyp.NACH_BEDARF, null, bedingung.takeIf(String::isNotBlank))
+            } else null
+        }
         val tage = Regex("\\d+").find(roh)?.value?.toIntOrNull() ?: DosisEingabe.zahl(roh.lowercase(Locale.GERMAN).removePrefix("alle").removeSuffix("tage").trim())?.toInt()
         if (roh.contains("alle", true) && tage != null && tage >= 2) return Triple(FrequenzTyp.ALLE_N_TAGE, tage, "Alle $tage Tage")
         return if (roh.length in 1..60) Triple(FrequenzTyp.TAEGLICH, null, roh) else null

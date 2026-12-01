@@ -38,10 +38,20 @@ fun Einheit.anzeige(): String = when (this) {
 fun StackEintragDosis.einheitAnzeige(): String =
     einheitText?.trim().orEmpty().mitDeutschenUmlauten().ifBlank { einheit?.anzeige().orEmpty() }
 
-fun StackEintrag.frequenzAnzeige(): String =
-    frequenzText?.trim().orEmpty().mitDeutschenUmlauten().ifBlank {
-        if (frequenzTyp == FrequenzTyp.TAEGLICH) "Täglich" else "Alle ${alleNTage ?: 2} Tage"
+fun StackEintrag.frequenzAnzeige(): String {
+    val text = frequenzText?.trim().orEmpty().mitDeutschenUmlauten()
+    return when (frequenzTyp) {
+        FrequenzTyp.NACH_BEDARF -> if (text.isBlank()) "Nach Bedarf" else "Nach Bedarf: $text"
+        FrequenzTyp.TAEGLICH -> text.ifBlank { "Täglich" }
+        FrequenzTyp.ALLE_N_TAGE -> text.ifBlank { "Alle ${alleNTage ?: 2} Tage" }
     }
+}
+
+/** Höchstlänge einer frei formulierten Frequenz bzw. Bedarfsbedingung. */
+const val FREQUENZ_TEXT_MAX = 200
+
+/** Anzeige des regelmäßigen Intervalls: 1 = Täglich, sonst „Alle X Tage“. */
+fun intervallText(tage: Int): String = if (tage <= 1) "Täglich" else "Alle $tage Tage"
 
 /** Freitexte, die „täglich“ bedeuten – gemeinsam für Jarvis-Brücke, Editor und Anzeige. */
 val TAEGLICH_TEXTE: Set<String> = setOf("täglich", "taeglich", "jeden tag", "1x täglich", "1 x täglich", "einmal täglich")
@@ -53,6 +63,7 @@ fun String.istTaeglichText(): Boolean = trim().lowercase(Locale.GERMAN) in TAEGL
  * Freitext wie „1x wöchentlich“ zählt als nicht täglich, auch wenn der Typ TAEGLICH ist.
  */
 fun StackEintrag.intervallHinweis(): String? {
+    if (frequenzTyp == FrequenzTyp.NACH_BEDARF) return frequenzAnzeige()
     val text = frequenzText?.trim().orEmpty()
     val taeglich = if (text.isBlank()) frequenzTyp == FrequenzTyp.TAEGLICH else text.istTaeglichText()
     if (taeglich) return null

@@ -3,6 +3,7 @@ package de.frank.stacklabor.werftstudio.service.codex
 import de.frank.stacklabor.werftstudio.domain.model.darreichungsformAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.einheitAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.frequenzAnzeige
+import de.frank.stacklabor.werftstudio.domain.model.FrequenzTyp
 import de.frank.stacklabor.werftstudio.domain.model.anzeige
 import de.frank.stacklabor.werftstudio.domain.model.mitDeutschenUmlauten
 
@@ -249,6 +250,12 @@ class PersistedCodexEvaluator(
                         .put("frequenz", eintrag.frequenzAnzeige())
                         .put("frequenz_typ", eintrag.frequenzTyp.name)
                         .put("alle_n_tage", eintrag.alleNTage)
+                        .put(
+                            "nach_bedarf",
+                            if (eintrag.frequenzTyp == FrequenzTyp.NACH_BEDARF) {
+                                "Persönlicher Hinweis, wann Frank das Mittel bei Bedarf nimmt; kein fester Einnahmetermin und nicht in der Tagesmenge enthalten."
+                            } else null,
+                        )
                         .put("reihenfolge", eintrag.reihenfolge)
                         .put("gruppe_id", eintrag.gruppeId)
                         .put("zusatztext", eintrag.zusatztext)
