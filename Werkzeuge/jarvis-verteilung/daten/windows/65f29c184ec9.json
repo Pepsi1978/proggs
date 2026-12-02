@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Hervorhebung im Programmiertext und Abschluss-Ansage gibt es nur am Handy; jarvis_hook.py und jarvis-install.ps1 sind plattformübergreifend schon im Ursprungscommit enthalten",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-02T08:33:53+01:00",
- "versuch": 1
+ "zeit": "2026-12-02T08:37:12+01:00"
 }
