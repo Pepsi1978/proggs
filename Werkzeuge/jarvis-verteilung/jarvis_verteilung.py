@@ -5,7 +5,7 @@ Gemeinsame Logik für beide Update-Zentralen (Windows: UpdateZentrale, Mac: Upda
 origin/main des Monorepos: Jeder Rechner holt dort den neuen Stand, darum holt ein Rechner, der offline war, alles beim
 nächsten Lauf nach.
 
-Ablauf je Lauf (`auto`, alle 30 Minuten als Hintergrundaufgabe und bei jeder Prüfung der Karte):
+Ablauf je Lauf (nur bei der Prüfung der Karte in der geöffneten Update-Zentrale; kein Zeitplan, kein Anmelde-Auslöser):
 1. Repo holen und (nur vorspulend) angleichen.
 2. Portierungsbedarf für die Plattform dieses Rechners bestimmen: jeder Commit seit `basis`, der eine andere
    Jarvis-Plattform ändert (Handy/Tablet `Jarvis/app`, Windows `JarvisWindows`, Mac `JarvisMac`), aber nicht diese.
@@ -607,7 +607,7 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"5. Bleibt das Review oder ein Test rot, NICHT pushen und die eigene Änderung vollständig verwerfen mit genau `git reset --soft origin/main` (nur falls du lokal committet hast) und `git restore --source=origin/main --staged --worktree -- {ordner}`; NIE `git reset --hard` (fremde Änderungen im Arbeitsbaum), sonst blockiert der abweichende Arbeitsbaum jede spätere Installation; dann melden: `{melden} --quelle <sha> --ergebnis blockiert --review <ok|fehler> --tests <ok|fehler> --grund \"<Grund>\"`. "
         "Die Verteilung blockiert dann diese Änderung, die letzte funktionierende Version bleibt installiert.",
         "6. Jeder aufgeführte Commit braucht genau eine Meldung. Installiert wird nicht von dir, sondern von der Verteilung "
-        f"(`{skript} Werkzeuge/jarvis-verteilung/jarvis_verteilung.py auto` darfst du am Ende einmal starten).",
+        f"(`{skript} Werkzeuge/jarvis-verteilung/jarvis_verteilung.py auto --jetzt` darfst du am Ende einmal starten).",
         "7. Keine fremden geänderten Dateien mitcommitten, nur die eigenen Pfade stagen. Kein Android-Bau, kein APK-Update: diese Sitzung ändert nur "
         + ordner + ". Neustart-Hinweise und Freigaben für CLI-kritische Updates nicht anfassen.",
     ]
@@ -856,8 +856,24 @@ def befehl_auto(args) -> int:
     if ziel not in K["ziele"]:
         print("JARVIS_VERTEILUNG_STATUS=fehler Unbekannter Rechner")
         return 2
+    uebergabe = zustand_ordner() / "uebergabe"
+    if args.befehl == "auto" and not args.jetzt:
+        # Plain `auto` comes from the task "JarvisVerteilung" (or an old 30-minute/logon trigger that could not be removed
+        # without admin rights). It may only run right after the update center handed its run over; otherwise do nothing.
+        try:
+            frisch = time.time() - uebergabe.stat().st_mtime < 600
+        except OSError:
+            frisch = False
+        if not frisch:
+            print("JARVIS_VERTEILUNG_STATUS=ruht nur mit geöffneter Update-Zentrale")
+            return 0
+        try:
+            uebergabe.unlink(missing_ok=True)
+        except OSError:
+            pass
     if ist_erhoeht():
         # Erhöht gestartet (Update-Zentrale als Administrator): Sitzungen und Jarvis sollen nicht erhöht laufen.
+        uebergabe.write_text(jetzt(), encoding="utf-8")
         r = subprocess.run(["schtasks", "/Run", "/TN", "JarvisVerteilung"], capture_output=True, text=True, creationflags=OHNE_FENSTER)
         lokal = {"meldungen": ["an die Hintergrundaufgabe übergeben" if r.returncode == 0 else "Hintergrundaufgabe fehlt, bitte einrichten"]}
         holen()
@@ -949,45 +965,35 @@ def befehl_zuruecksetzen(args) -> int:
 
 
 def befehl_einrichten(args) -> int:
-    """Hintergrundlauf alle 30 Minuten und bei der Anmeldung: Windows-Aufgabe ohne erhöhte Rechte, Mac-LaunchAgent."""
+    """Frank's rule: the distribution runs only when the update center is opened, never on its own at logon or on a timer.
+    Windows keeps one task WITHOUT a trigger (an elevated update center hands its run over to it, so sessions and Jarvis do
+    not run elevated) and removes the old 30-minute and logon triggers; the Mac removes its LaunchAgent."""
     skript = str(Path(__file__).resolve())
     if IST_WINDOWS:
         py = Path(sys.executable)
         pyw = py.with_name("pythonw.exe")
         exe = str(pyw if pyw.exists() else py)
-        r = subprocess.run(["schtasks", "/Create", "/F", "/TN", "JarvisVerteilung", "/SC", "MINUTE", "/MO", "30", "/RL", "LIMITED",
-                            "/TR", f'"{exe}" "{skript}" auto'], capture_output=True, text=True, creationflags=OHNE_FENSTER)
+        q = lambda s: "'" + s.replace("'", "''") + "'"
+        r = pwsh(
+            f"$a=New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(chr(34) + skript + chr(34) + ' auto')};"
+            "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3);"
+            "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited;"
+            "Register-ScheduledTask -TaskName JarvisVerteilung -Action $a -Settings $s -Principal $p -Force -ErrorAction Stop | Out-Null;"
+            "'Aufgabe JarvisVerteilung: ohne Auslöser (nur Übergabe aus der Update-Zentrale)'", zeit=60)
         print((r.stdout or r.stderr).strip())
-        benutzer = f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}"
-        a = subprocess.run(["schtasks", "/Create", "/F", "/TN", "JarvisVerteilung-Anmeldung", "/SC", "ONLOGON", "/DELAY", "0002:00",
-                            "/RL", "LIMITED", "/RU", benutzer, "/IT", "/TR", f'"{exe}" "{skript}" auto'],
-                           capture_output=True, text=True, creationflags=OHNE_FENSTER)
-        print("Anmelde-Auslöser: " + ("eingerichtet" if a.returncode == 0 else "nicht eingerichtet (braucht Administratorrechte), der 30-Minuten-Lauf holt nach"))
+        a = pwsh("$t=Get-ScheduledTask -TaskName JarvisVerteilung-Anmeldung -ErrorAction SilentlyContinue;"
+                 "if(-not $t){'Anmelde-Auslöser: keiner'}else{Unregister-ScheduledTask -TaskName JarvisVerteilung-Anmeldung -Confirm:$false -ErrorAction Stop;"
+                 "'Anmelde-Auslöser: entfernt'}", zeit=60)
+        print((a.stdout or a.stderr).strip() or "Anmelde-Auslöser: nicht entfernt")
         print("JARVIS_VERTEILUNG_STATUS=" + ("eingerichtet" if r.returncode == 0 else "fehler"))
         return r.returncode
     if sys.platform == "darwin":
         name = "de.frank.jarvis-verteilung"
         plist = Path.home() / f"Library/LaunchAgents/{name}.plist"
-        inhalt = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>{name}</string>
-<key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>{skript}</string><string>auto</string></array>
-<key>StartInterval</key><integer>1800</integer>
-<key>RunAtLoad</key><true/>
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-<key>DEVELOPER_DIR</key><string>/Library/Developer/CommandLineTools</string></dict>
-<key>StandardOutPath</key><string>{zustand_ordner() / 'hintergrund.log'}</string>
-<key>StandardErrorPath</key><string>{zustand_ordner() / 'hintergrund.log'}</string>
-</dict></plist>
-"""
-        alt = plist.read_text() if plist.exists() else ""
-        if alt != inhalt:
-            plist.parent.mkdir(parents=True, exist_ok=True)
-            plist.write_text(inhalt)
-            uid = str(os.getuid())
-            subprocess.run(["launchctl", "bootout", f"gui/{uid}", str(plist)], capture_output=True)
-            subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True)
+        if plist.exists():
+            subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}", str(plist)], capture_output=True)
+            plist.unlink(missing_ok=True)
+            print("Hintergrundlauf (LaunchAgent) entfernt: Verteilung läuft nur noch mit der Update-Zentrale")
         print("JARVIS_VERTEILUNG_STATUS=eingerichtet")
         return 0
     print("JARVIS_VERTEILUNG_STATUS=fehler Plattform")
@@ -1001,8 +1007,10 @@ def main() -> int:
     a.add_argument("--json", action="store_true")
     a.add_argument("--ohne-installation", action="store_true")
     a.add_argument("--ohne-sitzung", action="store_true")
+    a.add_argument("--jetzt", action="store_true", help="bewusster Start (Portierungssitzung, Hand); sonst nur nach Übergabe der Update-Zentrale")
     p = sub.add_parser("pruefen")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--ohne-sitzung", action="store_true")
     i = sub.add_parser("installieren")
     i.add_argument("--json", action="store_true")
     s = sub.add_parser("status")
@@ -1021,7 +1029,7 @@ def main() -> int:
     sub.add_parser("einrichten")
     args = ap.parse_args()
     if args.befehl == "pruefen":
-        args.ohne_installation, args.ohne_sitzung = True, False
+        args.ohne_installation = True
         return befehl_auto(args)
     if args.befehl == "installieren":
         args.ohne_installation, args.ohne_sitzung = False, True

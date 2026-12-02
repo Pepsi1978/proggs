@@ -77,9 +77,16 @@ public partial class App : Application
 
     private bool _gezeigt;
 
+    /// <summary>
+    /// True once the window was shown (start by hand, or the hidden logon check made visible). Until then the hidden
+    /// logon check must not start anything on its own -- e.g. no Jarvis porting sessions.
+    /// </summary>
+    public static volatile bool FensterSichtbar;
+
     private void FensterZeigen(Window fenster)
     {
         _gezeigt = true;
+        FensterSichtbar = true;
         fenster.Show();
         if (fenster.WindowState == WindowState.Minimized) fenster.WindowState = WindowState.Maximized;
         fenster.Activate();
