@@ -9,6 +9,7 @@
 - [HTTP-Timeout](http-timeouts-fallback-wartezeit.md): scheitert genau am Limit → curl -4 gegen -6, IPv4 zuerst
 - [Agenten-Pipe](gestartetes-programm-erbt-agenten-pipe.md): „started“, Tool wartet bis Timeout = Handle-Vererbung
 - [Fenster-Aktivierung](aktivierung-erfolg-nur-mit-isiconic.md): Erfolg nur mit IsIconic prüfen
+- [Adminrechte](adminrechte-uac-abfragen.md): „Zugriff verweigert“ → selbst per RunAs starten, UAC ankündigen; nie drumherum bauen
 
 ## Claude Code, Launcher, Konten
 - [Config-Ordner](aktiver-config-ordner-openlauncher-profil.md): OpenLauncher-Profil, nicht ~/.claude
