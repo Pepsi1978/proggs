@@ -1,0 +1,13 @@
+{
+ "quelle": "edc18e0902a36614c712f4a9ad1cf8fc8da7baad",
+ "plattform": "windows",
+ "titel": "Jarvis: eigene vorleselautstärke für mentalität mit regler, hörprobe und sprachbefehlen (1.8.987)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-02T08:40:25+01:00",
+ "versuch": 1
+}
