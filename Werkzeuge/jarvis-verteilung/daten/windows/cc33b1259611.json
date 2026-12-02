@@ -1,0 +1,13 @@
+{
+ "quelle": "cc33b125961161832b6f03367814c65344234d61",
+ "plattform": "windows",
+ "titel": "Jarvis: befunde des zweiten cli-aufräum-reviews beheben (crons nach kennung und auslösung, statuszeile unter agy ignorieren, nur eigene melde-aufrufe werten, fokuswechsel nicht als tippen zählen) (1.8.973)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-02T08:33:42+01:00"
+}

@@ -1,0 +1,13 @@
+{
+ "quelle": "34c37e7a5db038516765ebb157519849ae2bb96f",
+ "plattform": "windows",
+ "titel": "Jarvis: review-befunde des cli-aufräumens beheben (nur echte agy-meldungen, laufendes werkzeug unter agy hält offen, einmal-crons höchstens sieben tage, kein brain-scan fremder sitzungen) (1.8.971)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-02T08:33:42+01:00"
+}
