@@ -23,6 +23,7 @@ import tempfile
 
 # almanach-relpath -> (Anzeigename, [Mehrwort-/eindeutige Stichwoerter, lowercase])
 AREAS = {
+    "peripherie/govee": ("Govee-Lampen ohne App (BLE V1, LAN, Cloud)", ["govee", "schlafzimmerlampe", "h6022", "table lamp 2", "table-lamp-2", "makinglifesmarte"]),
     "peripherie/switchbot": ("SwitchBot Cloud-API und Bluetooth", ["switchbot", "switch bot", "switch-bot", "meter pro", "meter-pro", "co2-monitor", "co2 monitor", "hub mini", "hub-mini"]),
     "peripherie/delonghi-coffeelink": ("De'Longhi Coffee Link (Kaffeemaschine)", ["kaffeemaschine", "kaffee maschine", "kaffee-maschine", "delonghi", "de'longhi", "de longhi", "de-longhi", "coffee link", "coffee-link", "coffeelink", "primadonna", "prima donna", "prima-donna", "long black", "long-black", "ecam", "aylanetworks", "ayla cloud", "ayla-cloud"]),
     "peripherie/3d-drucker": ("3D-Drucker (FDM) für die Wohnung", ["3d-drucker", "3d drucker", "3d-druck", "3d druck", "bambu lab", "bambu-lab", "bambulab", "prusa", "core one", "core-one", "qidi", "creality", "tpu 85a", "tpu-85a", "tpu 95a", "tpu-95a", "asa-filament", "asa filament"]),
