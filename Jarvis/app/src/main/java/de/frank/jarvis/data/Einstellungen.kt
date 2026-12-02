@@ -31,10 +31,10 @@ private val RECHNER = RECHNER_NAMEN.keys.toList()
  * Ein neuer Bereich kommt hier hinten dazu und bekommt in StartBildschirm seinen Zweig; er erscheint dann von selbst
  * und lässt sich wie die anderen verschieben.
  */
-val START_BEREICHE = listOf("heute_aufgaben", "auswertung", "schnellstart", "biomarker", "raumklima", "victron", "staubsauger", "kaffee", "licht", "tenda", "wichtige_mails", "mac_update")
+val START_BEREICHE = listOf("heute_aufgaben", "auswertung", "schnellstart", "biomarker", "raumklima", "victron", "staubsauger", "kaffee", "licht", "govee", "tenda", "wichtige_mails", "mac_update")
 
 /** Anzeigenamen der Startbereiche, etwa für die Sprachsteuerung der Reihenfolge. */
-val START_BEREICH_NAMEN = mapOf("auswertung" to "Tagesauswertung", "schnellstart" to "Schnellstart", "heute_aufgaben" to "Heutige Aufgaben", "biomarker" to "Biomarker", "raumklima" to "Raumklima", "victron" to "Solarbatterie", "staubsauger" to "Staubsauger", "kaffee" to "Kaffeemaschine", "licht" to "LED-Licht", "tenda" to "Tenda Internet", "wichtige_mails" to "Wichtige E-Mails", "mac_update" to "Mac-Zentrale")
+val START_BEREICH_NAMEN = mapOf("auswertung" to "Tagesauswertung", "schnellstart" to "Schnellstart", "heute_aufgaben" to "Heutige Aufgaben", "biomarker" to "Biomarker", "raumklima" to "Raumklima", "victron" to "Solarbatterie", "staubsauger" to "Staubsauger", "kaffee" to "Kaffeemaschine", "licht" to "LED-Licht", "govee" to "Schlafzimmerlampe", "tenda" to "Tenda Internet", "wichtige_mails" to "Wichtige E-Mails", "mac_update" to "Mac-Zentrale")
 
 /** Die eingebauten Werkzeuge im Reiter „Tools“ in ihrer Grundreihenfolge (Kennungen für [Einstellungen.toolsReihenfolge]). */
 val TOOLS_REIHENFOLGE = listOf("atem", "mentalitaet", "listen", "veraenderungen")
@@ -292,6 +292,21 @@ class Einstellungen private constructor(context: Context) {
     /** Licht aus, wenn Frank das Haus verlässt; die Automatik schaltet nur ein, wenn er zu Hause ist. */
     var lichtNurZuhause: Boolean get() = prefs.getBoolean("licht_nur_zuhause", true); set(v) = put { putBoolean("licht_nur_zuhause", v) }
     var lichtRadius: Int get() = prefs.getInt("licht_radius", 150).coerceIn(100, 500); set(v) = put { putInt("licht_radius", v.coerceIn(100, 500)) }
+    // ---- Schlafzimmerlampe (Govee H6022) ----
+    /** Täglicher Timer: Lampe zur Uhrzeit an bzw. aus (Zeitzone des Handys). */
+    var goveeTimerAnAktiv: Boolean get() = prefs.getBoolean("govee_timer_an_aktiv", false); set(v) = put { putBoolean("govee_timer_an_aktiv", v) }
+    var goveeTimerAn: String get() = s("govee_timer_an", "18:00"); set(v) = put { putString("govee_timer_an", v) }
+    var goveeTimerAusAktiv: Boolean get() = prefs.getBoolean("govee_timer_aus_aktiv", false); set(v) = put { putBoolean("govee_timer_aus_aktiv", v) }
+    var goveeTimerAus: String get() = s("govee_timer_aus", "23:00"); set(v) = put { putString("govee_timer_aus", v) }
+    /** Lampe aus, wenn Frank den Umkreis um Zuhause verlässt (wie LED-Licht und Kaffeemaschine). */
+    var goveeNurZuhause: Boolean get() = prefs.getBoolean("govee_nur_zuhause", true); set(v) = put { putBoolean("govee_nur_zuhause", v) }
+    var goveeRadius: Int get() = prefs.getInt("govee_radius", 150).coerceIn(100, 500); set(v) = put { putInt("govee_radius", v.coerceIn(100, 500)) }
+    /** Wecklicht: mit dem Wecker aus Genialer Wecker sanft heller werden (Sonnenaufgang). */
+    var goveeWecklicht: Boolean get() = prefs.getBoolean("govee_wecklicht", true); set(v) = put { putBoolean("govee_wecklicht", v) }
+    /** Beginn relativ zum Wecker in Minuten: −30 = eine halbe Stunde vorher, +30 = danach. */
+    var goveeWeckVersatz: Int get() = prefs.getInt("govee_weck_versatz", 0).coerceIn(-30, 30); set(v) = put { putInt("govee_weck_versatz", v.coerceIn(-30, 30)) }
+    /** Dauer des Sonnenaufgangs bis zur vollen Helligkeit, in Minuten. */
+    var goveeWeckDauer: Int get() = prefs.getInt("govee_weck_dauer", 15).coerceIn(1, 60); set(v) = put { putInt("govee_weck_dauer", v.coerceIn(1, 60)) }
     /** Darf Jarvis fehlende Helfer selbst bauen lassen? Aus = pausiert; fertige Helfer bleiben nutzbar. */
     var helferAutomatik: Boolean get() = prefs.getBoolean("helfer_automatik", true); set(v) = put { putBoolean("helfer_automatik", v) }
     var helferParallel: Int get() = prefs.getInt("helfer_parallel", 2).coerceIn(1, 5); set(v) = put { putInt("helfer_parallel", v.coerceIn(1, 5)) }
@@ -502,7 +517,9 @@ class Einstellungen private constructor(context: Context) {
             val gespeichert = (prefs.getString("start_reihenfolge", null)?.split(',') ?: emptyList()).filter { it in START_BEREICHE }
             // Raumklima (ab 1.8.649) kommt in einer schon gespeicherten Reihenfolge direkt über die Solarbatterie (Franks Wunsch), nicht ans Ende.
             val mitRaumklima = if ("raumklima" in gespeichert) gespeichert else gespeichert.flatMap { if (it == "victron") listOf("raumklima", it) else listOf(it) }
-            return (mitRaumklima + START_BEREICHE).distinct()
+            // Schlafzimmerlampe (Govee, ab 02.12.2026) kommt direkt unter das LED-Licht.
+            val mitGovee = if ("govee" in mitRaumklima) mitRaumklima else mitRaumklima.flatMap { if (it == "licht") listOf(it, "govee") else listOf(it) }
+            return (mitGovee + START_BEREICHE).distinct()
         }
         set(v) = put { putString("start_reihenfolge", (v.filter { it in START_BEREICHE } + START_BEREICHE).distinct().joinToString(",")) }
     /** Von Frank per Drag-and-drop gewählte Reihenfolge der Werkzeuge im Reiter „Tools“; neue Werkzeuge hängen sich hinten an. */

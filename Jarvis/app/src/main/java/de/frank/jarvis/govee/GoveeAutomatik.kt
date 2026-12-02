@@ -1,0 +1,183 @@
+package de.frank.jarvis.govee
+
+import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.google.android.gms.location.Geofence
+import com.google.android.gms.location.GeofencingEvent
+import com.google.android.gms.location.GeofencingRequest
+import com.google.android.gms.location.LocationServices
+import de.frank.jarvis.data.Einstellungen
+import de.frank.jarvis.data.Geraet
+import de.frank.jarvis.observability.Logbuch
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.launch
+
+/**
+ * Automatik der Schlafzimmerlampe, nur am Handy (das Tablet plant nie, sonst schaltet es doppelt), aus der Minutenrunde des Wächters:
+ * - Timer: täglich zur eingestellten Uhrzeit an bzw. aus (einmal je Tag; „aus“ wird bis 3 Stunden später nachgeholt, „an“ nur 30 Minuten).
+ * - Wecklicht: Start = heutiger Wecker aus Genialer Wecker (nach Dienst gewählt, wie bei der Kaffeemaschine) + Versatz (−30 bis +30 Minuten);
+ *   dann Sonnenaufgang von 1 % warm bis 100 % in der eingestellten Dauer. Ändert Frank den Wecker, wandert der Start mit (der Wecker wird
+ *   höchstens alle 10 Minuten neu gelesen). Nur wenn Frank zu Hause ist.
+ * - Umkreis (eigener Geofence wie beim LED-Licht): beim Verlassen nach 3 Minuten Bestätigung aus, über den Mac (das Handy ist dann außer Reichweite).
+ */
+object GoveeAutomatik {
+    private const val PREFS = "govee_automatik"
+    private const val ID = "govee_zuhause"
+    private val laeuft = AtomicBoolean(false)
+
+    private fun p(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun zeit(text: String): LocalTime? = runCatching { LocalTime.parse(text.trim().padStart(5, '0')) }.getOrNull()
+
+    /** Ist Frank laut Umkreis zu Hause? Ohne eingerichteten Umkreis immer ja. */
+    fun zuHause(c: Context): Boolean = !Einstellungen.get(c).goveeNurZuhause || eingerichtet.isEmpty() || !p(c).getBoolean("weg", false)
+
+    /** Nächster Start des Wecklichts heute (oder null), für Karte und Sprache. */
+    suspend fun wecklichtStart(c: Context): Pair<LocalDateTime, String>? {
+        val e = Einstellungen.get(c)
+        if (!e.goveeWecklicht) return null
+        val w = runCatching { de.frank.jarvis.kaffee.Kaffeemaschine.weckerStart(c) }.getOrNull() ?: return null
+        return w.zeit.plusMinutes(e.goveeWeckVersatz.toLong()) to w.grund
+    }
+
+    suspend fun pruefen(context: Context) {
+        if (Geraet.istTablet) return
+        val c = context.applicationContext
+        runCatching { umkreisAbgleichen(c) }
+        if (!laeuft.compareAndSet(false, true)) return
+        try {
+            val e = Einstellungen.get(c)
+            val pr = p(c)
+            val jetzt = LocalDateTime.now()
+            val heute = jetzt.toLocalDate().toString()
+
+            // Umkreis: Aus nach bestätigtem Verlassen.
+            val faellig = pr.getLong("wegAusFaellig", 0L)
+            if (faellig > 0L && System.currentTimeMillis() >= faellig) {
+                pr.edit().putLong("wegAusFaellig", 0L).apply()
+                if (pr.getBoolean("weg", false)) {
+                    GoveeLampe.rampeAbbrechen()
+                    val b = GoveeLampe.aus(c, nurMac = true)
+                    Logbuch.system("Govee Umkreis", "Frank ist weg: ${b.text}")
+                }
+            }
+
+            // Timer aus (bis 3 Stunden nachholen, auch über Mitternacht).
+            if (e.goveeTimerAusAktiv) zeit(e.goveeTimerAus)?.let { t ->
+                for (tag in listOf(jetzt.toLocalDate().minusDays(1), jetzt.toLocalDate())) {
+                    val ziel = tag.atTime(t)
+                    if (jetzt >= ziel && jetzt < ziel.plusHours(3) && pr.getString("ausTag", "") != tag.toString()) {
+                        pr.edit().putString("ausTag", tag.toString()).apply()
+                        GoveeLampe.rampeAbbrechen()
+                        Logbuch.system("Govee Timer", "Aus um ${e.goveeTimerAus}: ${GoveeLampe.aus(c).text}")
+                    }
+                }
+            }
+            // Timer an (nur innerhalb von 30 Minuten, nur zu Hause).
+            if (e.goveeTimerAnAktiv) zeit(e.goveeTimerAn)?.let { t ->
+                val ziel = jetzt.toLocalDate().atTime(t)
+                if (jetzt >= ziel && jetzt < ziel.plusMinutes(30) && pr.getString("anTag", "") != heute) {
+                    pr.edit().putString("anTag", heute).apply()
+                    if (zuHause(c)) Logbuch.system("Govee Timer", "An um ${e.goveeTimerAn}: ${GoveeLampe.an(c).text}")
+                    else Logbuch.system("Govee Timer", "An um ${e.goveeTimerAn}: Frank ist nicht zu Hause, Lampe bleibt aus")
+                }
+            }
+            // Wecklicht.
+            wecklichtStart(c)?.let { (start, grund) ->
+                if (jetzt >= start && jetzt < start.plusMinutes(10) && pr.getString("weckTag", "") != start.toLocalDate().toString()) {
+                    pr.edit().putString("weckTag", start.toLocalDate().toString()).apply()
+                    if (zuHause(c)) GoveeLampe.sonnenaufgang(c, e.goveeWeckDauer, grund)
+                    else Logbuch.system("Govee Wecklicht", "$grund: Frank ist nicht zu Hause, kein Wecklicht")
+                }
+            }
+        } catch (x: Exception) {
+            Logbuch.fehler("Govee-Automatik", x)
+        } finally { laeuft.set(false) }
+    }
+
+    // ------------------------------------------------------------------ Umkreis
+
+    private fun absicht(c: Context): PendingIntent = PendingIntent.getBroadcast(
+        c, 4713, Intent(c, GoveeUmkreisEmpfaenger::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+    )
+
+    @Volatile private var eingerichtet = ""
+    @Volatile private var entferntInDiesemLauf = false
+    @Volatile private var zuhauseFehlerBis = 0L
+
+    @SuppressLint("MissingPermission")
+    private suspend fun umkreisAbgleichen(c: Context) {
+        val e = Einstellungen.get(c)
+        val gewuenscht = e.goveeNurZuhause && de.frank.jarvis.fahrt.Standort.immerErlaubt(c)
+        if (!gewuenscht) {
+            if (eingerichtet.isNotEmpty() || !entferntInDiesemLauf) {
+                runCatching { LocationServices.getGeofencingClient(c).removeGeofences(absicht(c)) }
+                eingerichtet = ""; entferntInDiesemLauf = true
+            }
+            return
+        }
+        entferntInDiesemLauf = false
+        if (System.currentTimeMillis() < zuhauseFehlerBis) return
+        val heim = de.frank.jarvis.kaffee.Kaffeemaschine.zuhause(c) ?: run { zuhauseFehlerBis = System.currentTimeMillis() + 3_600_000L; return }
+        val kennung = "${heim.first},${heim.second},${e.goveeRadius}"
+        if (eingerichtet == kennung) return
+        eingerichtet = kennung
+        val anfrage = GeofencingRequest.Builder()
+            .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER or GeofencingRequest.INITIAL_TRIGGER_EXIT)
+            .addGeofence(
+                Geofence.Builder().setRequestId(ID).setCircularRegion(heim.first, heim.second, e.goveeRadius.toFloat())
+                    .setExpirationDuration(Geofence.NEVER_EXPIRE).setNotificationResponsiveness(60_000)
+                    .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT).build(),
+            ).build()
+        runCatching {
+            LocationServices.getGeofencingClient(c).addGeofences(anfrage, absicht(c))
+                .addOnSuccessListener { Logbuch.system("Govee Umkreis", "eingerichtet (${e.goveeRadius} m)") }
+                .addOnFailureListener { f -> eingerichtet = ""; Logbuch.system("Govee Umkreis", "nicht eingerichtet: ${f.message}") }
+        }.onFailure { eingerichtet = "" }
+    }
+
+    fun verlassen(c: Context) {
+        if (p(c).getBoolean("weg", false)) return
+        val faellig = if (Einstellungen.get(c).goveeNurZuhause) System.currentTimeMillis() + 3 * 60_000L else 0L
+        p(c).edit().putBoolean("weg", true).putLong("wegAusFaellig", faellig).apply()
+        if (faellig > 0L) Logbuch.system("Govee Umkreis", "Frank verlässt das Haus: Lampe geht in 3 Minuten aus, falls er nicht zurückkommt")
+    }
+
+    fun betreten(c: Context) { p(c).edit().putBoolean("weg", false).putLong("wegAusFaellig", 0L).apply() }
+
+    /** Für die Karte: heutiger Stand des Wecklichts als Satz. */
+    suspend fun wecklichtText(c: Context): String {
+        val e = Einstellungen.get(c)
+        if (!e.goveeWecklicht) return "Wecklicht ist aus."
+        val s = wecklichtStart(c) ?: return "Heute klingelt kein Wecker mehr, deshalb kein Wecklicht."
+        val uhr = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+        val ende = s.first.plusMinutes(e.goveeWeckDauer.toLong())
+        val vorbei = LocalDateTime.now() > ende
+        return if (vorbei) "Heute schon vorbei (${s.first.format(uhr)} Uhr, ${s.second})."
+        else "Heute ab ${s.first.format(uhr)} Uhr heller, volle Helligkeit um ${ende.format(uhr)} Uhr (${s.second})."
+    }
+
+}
+
+/** Empfängt Betreten und Verlassen des Umkreises der Schlafzimmerlampe. */
+class GoveeUmkreisEmpfaenger : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val ereignis = GeofencingEvent.fromIntent(intent) ?: return
+        if (ereignis.hasError()) return
+        val app = context.applicationContext
+        val uebergang = ereignis.geofenceTransition
+        GoveeLampe.bereich.launch {
+            runCatching {
+                when (uebergang) {
+                    Geofence.GEOFENCE_TRANSITION_EXIT -> GoveeAutomatik.verlassen(app)
+                    Geofence.GEOFENCE_TRANSITION_ENTER -> GoveeAutomatik.betreten(app)
+                }
+            }.onFailure { Logbuch.fehler("Govee Umkreis", it) }
+        }
+    }
+}

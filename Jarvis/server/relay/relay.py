@@ -1833,6 +1833,8 @@ class AgentenKanal:
         self.licht_warten = {}               # Kennung -> Future der wartenden Anfrage (/geraet/licht)
         self.licht_bestaetigt = {}           # Kennung -> True, sobald die Brücke den Auftrag angenommen hat (/pc/licht mit „angenommen“)
         self.licht_letzter_echter = 0        # „erstellt“ (ms) des letzten echten Licht-Befehls
+        self.govee_auftrag = None            # Govee-Lampe schalten, den der Mac per Bluetooth ausführt (/geraet/govee)
+        self.govee_warten = {}               # Kennung -> Future der wartenden Anfrage (/geraet/govee)
         self.tenda_auftraege = []            # Aufträge für den Tenda-Router (TendaStand.befehl), die der Mac abholt; nur im Speicher
         self.tenda_ausgegeben = set()        # Kennungen, die die Brücke tatsächlich abgeholt hat (sonst „nie zugestellt“)
         self.uz_auftraege = []               # Aufträge für die Updater-Zentrale am Mac (UpdateZentraleStand.befehl), nur im Speicher
@@ -2107,6 +2109,58 @@ class AgentenKanal:
         zukunft.set_result({"ergebnis": "abgeloest" if daten.get("abgebrochen") else "fertig", **ergebnis})
         return web.json_response({"ok": True})
 
+    # ---------------------------------------------------------------- Govee-Lampe ueber den Mac
+
+    async def govee(self, request: web.Request) -> web.Response:
+        """POST /geraet/govee (Handy): Der Mac schaltet die Govee-Lampe per Bluetooth (jarvis_govee.py). Antwort: sein Ergebnis
+        ({"ok", "an", "hell", "modus", …}), bei einer Rampe (Wecklicht) schon nach der Annahme ({"ergebnis": "angenommen"})."""
+        if not darf_handy(request):
+            return web.Response(status=404, text="Not found")
+        try:
+            daten = json.loads((await request.read()).decode("utf-8"))
+            auftrag = daten.get("auftrag")
+            if not isinstance(auftrag, dict) or not isinstance(auftrag.get("frames", []), list):
+                raise ValueError("auftrag fehlt")
+        except Exception:
+            return web.Response(status=400, text="ungueltig")
+        if not self.bruecke.da():
+            return web.json_response({"ergebnis": "mac_nicht_verbunden"})
+        meine = f"{time.time():.6f}"
+        for alte in list(self.govee_warten.values()):
+            if not alte.done():
+                alte.set_result({"ergebnis": "abgeloest"})
+        zukunft = asyncio.get_running_loop().create_future()
+        self.govee_warten[meine] = zukunft
+        self.govee_auftrag = {"auftrag": auftrag, "kennung": meine}
+        self.befehl.set()
+        try:
+            return web.json_response(await asyncio.wait_for(asyncio.shield(zukunft), 40))
+        except asyncio.TimeoutError:
+            if self.govee_auftrag is not None and self.govee_auftrag.get("kennung") == meine:
+                self.govee_auftrag = None
+            return web.json_response({"ergebnis": "keine_rueckmeldung"})
+        finally:
+            self.govee_warten.pop(meine, None)
+
+    async def govee_melden(self, request: web.Request) -> web.Response:
+        """POST /pc/govee (Mac-Bruecke): Ergebnis bzw. Annahme einer Rampe, je Kennung an die wartende Anfrage."""
+        if not darf_pc(request):
+            return web.Response(status=404, text="Not found")
+        try:
+            daten = json.loads((await request.read()).decode("utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError
+        except Exception:
+            return web.Response(status=400, text="ungueltig")
+        zukunft = self.govee_warten.get(daten.get("kennung") or "")
+        if zukunft is None or zukunft.done():
+            return web.json_response({"ok": True, "veraltet": True})
+        if daten.get("angenommen"):
+            zukunft.set_result({"ergebnis": "angenommen"})
+        else:
+            zukunft.set_result({"ergebnis": "fertig", **{k: daten.get(k) for k in ("ok", "gesehen", "an", "hell", "modus", "rssi", "fehler") if k in daten}})
+        return web.json_response({"ok": True})
+
     # ---------------------------------------------------------------- Mac-Bruecke
 
     async def bruecke_abfrage(self, request: web.Request) -> web.Response:
@@ -2118,7 +2172,7 @@ class AgentenKanal:
             if self.start_vorn is None and self._frage_liegt() and time.monotonic() - self.geweckt >= MAC_WECKEN_ABSTAND_S:
                 self.geweckt = time.monotonic()
                 self.start_vorn = False
-            if self.start_vorn is None and not self.switchbot_lesen and self.licht_auftrag is None and not self.tenda_auftraege \
+            if self.start_vorn is None and not self.switchbot_lesen and self.licht_auftrag is None and self.govee_auftrag is None and not self.tenda_auftraege \
                     and not self.uz_auftraege:
                 self.befehl.clear()
                 try:
@@ -2128,6 +2182,9 @@ class AgentenKanal:
             if self.licht_auftrag is not None:
                 auftrag, self.licht_auftrag = self.licht_auftrag, None
                 return web.json_response({"befehl": "licht", **auftrag})
+            if self.govee_auftrag is not None:
+                auftrag, self.govee_auftrag = self.govee_auftrag, None
+                return web.json_response({"befehl": "govee", **auftrag})
             if self.tenda_auftraege:
                 auftrag = self.tenda_auftraege.pop(0)
                 self.tenda_ausgegeben.add(auftrag.get("kennung"))
@@ -2922,6 +2979,8 @@ def app() -> web.Application:
     anwendung.router.add_get("/pc/mac-befehl", kanal.bruecke_abfrage)
     anwendung.router.add_post("/geraet/licht", kanal.licht)
     anwendung.router.add_post("/pc/licht", kanal.licht_melden)
+    anwendung.router.add_post("/geraet/govee", kanal.govee)
+    anwendung.router.add_post("/pc/govee", kanal.govee_melden)
     anwendung.router.add_get("/j/{geheimnis}/kanal", kanal.mac_abfrage)
     anwendung.router.add_post("/j/{geheimnis}/kanal", kanal.mac_sendet)
     anwendung.router.add_post("/j/{geheimnis}/kanal/quittung", kanal.mac_quittiert)

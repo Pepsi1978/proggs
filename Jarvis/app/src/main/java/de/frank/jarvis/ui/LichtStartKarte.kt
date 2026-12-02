@@ -372,7 +372,7 @@ private fun MikrofonTeil() {
  * [ziehen] bei jeder Bewegung (live), [los] beim Loslassen. Die Bewegung wird verbraucht, damit die Startseite dabei nicht scrollt.
  */
 @Composable
-private fun Farbkreis(rgb: String, modifier: Modifier, ziehen: (String) -> Unit, los: (String) -> Unit) {
+internal fun Farbkreis(rgb: String, modifier: Modifier, ziehen: (String) -> Unit, los: (String) -> Unit) {
     val f = LocalFarben.current
     val aktZiehen by androidx.compose.runtime.rememberUpdatedState(ziehen)
     val aktLos by androidx.compose.runtime.rememberUpdatedState(los)
@@ -470,7 +470,7 @@ private fun AutomatikTeil() {
 }
 
 @Composable
-private fun SchalterReihe(titel: String, text: String, an: Boolean, setze: (Boolean) -> Unit) {
+internal fun SchalterReihe(titel: String, text: String, an: Boolean, setze: (Boolean) -> Unit) {
     val f = LocalFarben.current
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).antippen { setze(!an) }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -493,7 +493,7 @@ private fun Stunden(titel: String, wert: Int, setze: (Int) -> Unit) {
 }
 
 @Composable
-private fun Aufklapper(titel: String, offen: Boolean, umschalten: () -> Unit) {
+internal fun Aufklapper(titel: String, offen: Boolean, umschalten: () -> Unit) {
     val f = LocalFarben.current
     Row(Modifier.padding(top = 10.dp).fillMaxWidth().antippen { umschalten() }, verticalAlignment = Alignment.CenterVertically) {
         Text(titel, color = f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -502,7 +502,7 @@ private fun Aufklapper(titel: String, offen: Boolean, umschalten: () -> Unit) {
 }
 
 @Composable
-private fun LichtKnopf(text: String, modifier: Modifier = Modifier, aktiv: Boolean = false, toenung: Color? = null, gross: Boolean = false, aktion: () -> Unit) {
+internal fun LichtKnopf(text: String, modifier: Modifier = Modifier, aktiv: Boolean = false, toenung: Color? = null, gross: Boolean = false, aktion: () -> Unit) {
     val f = LocalFarben.current
     Box(
         modifier.height(if (gross) 50.dp else 40.dp).glas(f, 14.dp, erhoeht = 0.5f, toenung = toenung ?: if (aktiv) f.primaer else null).antippen { aktion() }.padding(horizontal = 4.dp),

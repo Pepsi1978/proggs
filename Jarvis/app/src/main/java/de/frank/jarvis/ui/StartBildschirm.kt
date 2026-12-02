@@ -413,6 +413,8 @@ fun StartBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: Component
                 "kaffee" -> KaffeeStartKarte(griff)
                 // LED-Streifen (KS Lite) direkt per Bluetooth: an/aus, Farbe, Helligkeit, Szenen, Mikrofon-Modi und die Automatik.
                 "licht" -> LichtStartKarte(griff)
+                // Schlafzimmerlampe (Govee H6022) per Bluetooth, sonst über den Mac: an/aus, Farbe, Weiß, Szenen, Musik, Wecklicht, Timer, Umkreis.
+                "govee" -> GoveeStartKarte(griff)
                 // Tenda-Mobilfunkrouter: Modus, Multiplayer-Einschätzung, Empfangswerte, Moduswechsel, Neuverbinden, Neustart.
                 "tenda" -> TendaStartKarte(griff)
                 // Wichtige E-Mails aus dem ganzen Gmail-Posteingang: Anzahl, aufklappbare Einträge (öffnen direkt in Gmail), Aktualisieren.

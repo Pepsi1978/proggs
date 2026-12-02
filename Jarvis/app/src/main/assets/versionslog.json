@@ -1005,6 +1005,7 @@
     {"versionCode": 996, "versionName": "1.8.985", "stand": "01.12.2026, 14:08 Uhr", "notiz": "Das sehr gründliche Code-Review läuft wieder wie gewohnt in der Sitzung mit /code-review Stufe max, jetzt mit Zusatzvorgaben: zusätzlich Logikfehler, alle Commits des Auftrags, höchstens 100 Befunde."},
     {"versionCode": 997, "versionName": "1.8.986", "stand": "01.12.2026, 20:11 Uhr", "notiz": "Das Vorlesen der mentalen Sätze lässt sich jetzt per Sprache starten, etwa mit „Lies mir meine mentalen Sätze vor“, mit gespeicherter Pause und Sleep-Timer."},
     {"versionCode": 998, "versionName": "1.8.987", "stand": "01.12.2026, 20:16 Uhr", "notiz": "Unter Mentalität gibt es eine eigene Vorleselautstärke von 0 bis 100 Prozent mit Testknopf, die sich auch per Sprache einstellen und probehören lässt."},
-    {"versionCode": 999, "versionName": "1.8.988", "stand": "01.12.2026, 20:32 Uhr", "notiz": "Sprachstart und Lautstärke in Mentalität sind robuster: eine angehaltene Session läuft per Sprache weiter, nichts schneidet Antworten ab, und späte Ergebnisse werden weiter vorgelesen."}
+    {"versionCode": 999, "versionName": "1.8.988", "stand": "01.12.2026, 20:32 Uhr", "notiz": "Sprachstart und Lautstärke in Mentalität sind robuster: eine angehaltene Session läuft per Sprache weiter, nichts schneidet Antworten ab, und späte Ergebnisse werden weiter vorgelesen."},
+    {"versionCode": 1000, "versionName": "1.8.989", "stand": "02.12.2026, 19:48 Uhr", "notiz": "Neue Karte Schlafzimmerlampe: Jarvis steuert die Govee-Lampe ohne Govee-App per Bluetooth (Handy, sonst Mac) mit Farbe, Weißton, Szenen, Musikmodus, Wecklicht mit Genialer Wecker, Timer und Aus beim Verlassen des Hauses."}
 ]
 }

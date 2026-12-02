@@ -252,6 +252,18 @@ class EinstellungsKatalog(context: Context) {
         NEBENHER.launch { runCatching { Register.alle(app).filterIsInstance<WetterFaehigkeit>().firstOrNull()?.synchronisiere() } }
     }
 
+    private fun goveeEintraege(): List<Eintrag> = listOf(
+        schalter("govee_wecklicht", "Schlafzimmerlampe", "Wecklicht", "Die Schlafzimmerlampe geht mit dem heutigen Wecker aus Genialer Wecker sanft an und wird bis zur vollen Helligkeit heller (Sonnenaufgang); ändert sich der Wecker, wandert sie mit.", { e.goveeWecklicht }) { e.goveeWecklicht = it },
+        zahl("govee_weck_versatz", "Schlafzimmerlampe", "Wecklicht-Beginn zum Wecker", "Minuten vor (negativ) oder nach (positiv) dem Wecker, zu denen das Wecklicht beginnt; 0 = gleichzeitig mit dem Wecker.", -30, 30, "Minuten", { e.goveeWeckVersatz }) { e.goveeWeckVersatz = it },
+        zahl("govee_weck_dauer", "Schlafzimmerlampe", "Dauer des Sonnenaufgangs", "So viele Minuten dauert es von ganz schwach warm bis zur vollen Helligkeit.", 1, 60, "Minuten", { e.goveeWeckDauer }) { e.goveeWeckDauer = it },
+        schalter("govee_timer_an_aktiv", "Schlafzimmerlampe", "Timer: täglich an", "Die Schlafzimmerlampe geht jeden Tag zur eingestellten Uhrzeit an, wenn du zu Hause bist.", { e.goveeTimerAnAktiv }) { e.goveeTimerAnAktiv = it },
+        uhrzeit("govee_timer_an", "Schlafzimmerlampe", "Timer: an um", "Uhrzeit, zu der die Schlafzimmerlampe täglich angeht.", { e.goveeTimerAn }) { e.goveeTimerAn = it },
+        schalter("govee_timer_aus_aktiv", "Schlafzimmerlampe", "Timer: täglich aus", "Die Schlafzimmerlampe geht jeden Tag zur eingestellten Uhrzeit aus.", { e.goveeTimerAusAktiv }) { e.goveeTimerAusAktiv = it },
+        uhrzeit("govee_timer_aus", "Schlafzimmerlampe", "Timer: aus um", "Uhrzeit, zu der die Schlafzimmerlampe täglich ausgeht.", { e.goveeTimerAus }) { e.goveeTimerAus = it },
+        schalter("govee_nur_zuhause", "Schlafzimmerlampe", "Lampe aus, wenn ich weg bin", "Verlässt du den Umkreis um dein Zuhause, geht die Schlafzimmerlampe aus (über den Mac); Timer und Wecklicht schalten nur ein, wenn du zu Hause bist.", { e.goveeNurZuhause }) { e.goveeNurZuhause = it },
+        zahl("govee_radius", "Schlafzimmerlampe", "Umkreis um Zuhause für die Lampe", "Ab diesem Abstand vom Zuhause gilt: Du bist weg, die Schlafzimmerlampe geht aus.", 100, 500, "Meter", { e.goveeRadius }) { e.goveeRadius = it },
+    )
+
     private fun lichtEintraege(): List<Eintrag> = listOf(
         schalter("licht_automatik", "LED-Licht", "Licht-Automatik", "Jarvis schaltet die LED-Streifen abends von selbst an und zur Ausschaltzeit aus; mit dem Umkreis auch aus, wenn du das Haus verlässt.", { e.lichtAutomatik }) { e.lichtAutomatik = it },
         schalter("licht_auto_frei", "LED-Licht", "Automatik an freien Tagen", "An freien Tagen (frei, krank, Urlaub, Freischicht) geht das Licht abends an und um die Ausschaltzeit für freie Tage aus.", { e.lichtAutoFrei }) { e.lichtAutoFrei = it },
@@ -518,6 +530,7 @@ class EinstellungsKatalog(context: Context) {
             *helferEintraege().toTypedArray(),
             *kaffeeEintraege().toTypedArray(),
             *lichtEintraege().toTypedArray(),
+            *goveeEintraege().toTypedArray(),
             schalter("meldung_ruhe_an", "Benachrichtigungen", "Ruhezeit", "In der Ruhezeit kommen Agenten, Ablage, Programmieraufträge und Update-Ansagen lautlos, ohne Vorlesen und Wecker.", { e.meldungRuheAn }) { e.meldungRuheAn = it },
             uhrzeit("meldung_ruhe_von", "Benachrichtigungen", "Ruhezeit beginnt", "Ab dieser Uhrzeit gilt die Ruhezeit.", { e.meldungRuheVon }) { e.meldungRuheVon = it },
             uhrzeit("meldung_ruhe_bis", "Benachrichtigungen", "Ruhezeit endet", "Bis zu dieser Uhrzeit gilt die Ruhezeit.", { e.meldungRuheBis }) { e.meldungRuheBis = it },

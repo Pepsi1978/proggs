@@ -591,6 +591,52 @@ def licht_schalten(befehle: dict, kennung: str = "") -> None:
         schreib(f"Licht melden: {fehler}")
 
 
+GOVEE_LAUF = {"prozess": None}
+GOVEE_SPERRE = threading.Lock()
+
+
+def govee_schalten(auftrag: dict, kennung: str = "") -> None:
+    """Govee-Lampe auf Zuruf des Handys (POST /geraet/govee) per Bluetooth schalten (jarvis_govee.py) und das Ergebnis an POST /pc/govee melden.
+    Eine Rampe (Wecklicht, bis zu einer Stunde) wird sofort als angenommen gemeldet und läuft dann im eigenen Prozess weiter.
+    Ein neuer Auftrag beendet einen laufenden (die Lampe nimmt nur eine Verbindung an)."""
+    skript = Path(__file__).resolve().with_name("jarvis_govee.py")
+    rampe = bool(auftrag.get("rampe"))
+    zugang = None
+    try:
+        zugang = lies_zugang()
+        with GOVEE_SPERRE:
+            alt = GOVEE_LAUF["prozess"]
+            if alt is not None and alt.poll() is None:
+                alt.kill()
+            prozess = subprocess.Popen([sys.executable, str(skript), json.dumps(auftrag)], cwd=str(skript.parent),
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            GOVEE_LAUF["prozess"] = prozess
+        if rampe:
+            rufe(f"https://{zugang['host']}/pc/govee", zugang["token"], 10, {"angenommen": True, "kennung": kennung})
+        letzte = auftrag.get("rampe") or [{}]
+        frist = 60 + (float(letzte[-1].get("nach", 0)) if rampe else 0)
+        try:
+            ausgabe, fehlertext = prozess.communicate(timeout=frist)
+        except subprocess.TimeoutExpired:
+            prozess.kill()
+            ausgabe, fehlertext = prozess.communicate()
+        if prozess.returncode in (-9, -15) and GOVEE_LAUF["prozess"] is not prozess:
+            return  # von einem neueren Auftrag abgelöst
+        ergebnis = json.loads(ausgabe.strip().splitlines()[-1]) if prozess.returncode == 0 and ausgabe.strip() else \
+            {"ok": False, "fehler": (fehlertext.strip() or f"Exit {prozess.returncode}")[-300:]}
+    except Exception as fehler:
+        ergebnis = {"ok": False, "fehler": str(fehler)[:300]}
+    schreib(f"Govee: {'ok' if ergebnis.get('ok') else 'gescheitert'}" + (" (Rampe)" if rampe else "") +
+            (f" ({ergebnis['fehler']})" if ergebnis.get("fehler") else ""))
+    if rampe:
+        return
+    try:
+        zugang = zugang or lies_zugang()
+        rufe(f"https://{zugang['host']}/pc/govee", zugang["token"], 15, {**ergebnis, "kennung": kennung})
+    except Exception as fehler:
+        schreib(f"Govee melden: {fehler}")
+
+
 def jarvis_mac_faden() -> None:
     """Startet Jarvis Mac OS auf Zuruf des Relays. Eigener Faden: Der Start darf die Abfrage der Programmieraufträge nie aufhalten."""
     pause = 2
@@ -608,6 +654,8 @@ def jarvis_mac_faden() -> None:
             befehl = json.loads(roh.decode("utf-8"))
             if befehl.get("befehl") == "licht":
                 threading.Thread(target=licht_schalten, args=(befehl.get("befehle") or {}, str(befehl.get("kennung") or "")), daemon=True).start()
+            elif befehl.get("befehl") == "govee":
+                threading.Thread(target=govee_schalten, args=(befehl.get("auftrag") or {}, str(befehl.get("kennung") or "")), daemon=True).start()
             elif befehl.get("befehl") == "tenda":
                 threading.Thread(target=tenda_befehl, args=(befehl,), daemon=True).start()
             elif befehl.get("befehl") == "updatezentrale":
