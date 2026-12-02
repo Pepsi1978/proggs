@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Rein mobil: Android-Installationsfenster (InstallFrageDienst, Meldungsart installfrage); jarvis-install.ps1/auf-beide.sh wurden im Ursprungscommit plattformübergreifend mitgeändert",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-02T08:33:53+01:00",
- "versuch": 1
+ "zeit": "2026-12-02T08:36:57+01:00"
 }
