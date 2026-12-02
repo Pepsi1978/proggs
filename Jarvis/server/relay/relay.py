@@ -1835,6 +1835,7 @@ class AgentenKanal:
         self.licht_letzter_echter = 0        # „erstellt“ (ms) des letzten echten Licht-Befehls
         self.govee_auftrag = None            # Govee-Lampe schalten, den der Mac per Bluetooth ausführt (/geraet/govee)
         self.govee_warten = {}               # Kennung -> Future der wartenden Anfrage (/geraet/govee)
+        self.govee_bestaetigt = {}           # Kennung -> True, sobald die Brücke den Auftrag angenommen hat
         self.tenda_auftraege = []            # Aufträge für den Tenda-Router (TendaStand.befehl), die der Mac abholt; nur im Speicher
         self.tenda_ausgegeben = set()        # Kennungen, die die Brücke tatsächlich abgeholt hat (sonst „nie zugestellt“)
         self.uz_auftraege = []               # Aufträge für die Updater-Zentrale am Mac (UpdateZentraleStand.befehl), nur im Speicher
@@ -2134,13 +2135,28 @@ class AgentenKanal:
         self.govee_auftrag = {"auftrag": auftrag, "kennung": meine}
         self.befehl.set()
         try:
-            return web.json_response(await asyncio.wait_for(asyncio.shield(zukunft), 40))
+            # Wie beim Licht: Ging die Antwort an die Brücke verloren, den Auftrag nach 8 s ohne Annahme erneut ausgeben
+            # (die Brücke erkennt dieselbe Kennung). Gesamtfrist 80 s: Suche, zwei Verbindungsversuche und Lesen der Brücke.
+            ende = time.monotonic() + 80
+            while True:
+                rest = ende - time.monotonic()
+                if rest <= 0:
+                    raise asyncio.TimeoutError
+                try:
+                    return web.json_response(await asyncio.wait_for(asyncio.shield(zukunft), min(rest, 8)))
+                except asyncio.TimeoutError:
+                    if zukunft.done():
+                        continue
+                    if self.govee_auftrag is None and not self.govee_bestaetigt.get(meine):
+                        self.govee_auftrag = {"auftrag": auftrag, "kennung": meine}
+                        self.befehl.set()
         except asyncio.TimeoutError:
             if self.govee_auftrag is not None and self.govee_auftrag.get("kennung") == meine:
                 self.govee_auftrag = None
             return web.json_response({"ergebnis": "keine_rueckmeldung"})
         finally:
             self.govee_warten.pop(meine, None)
+            self.govee_bestaetigt.pop(meine, None)
 
     async def govee_melden(self, request: web.Request) -> web.Response:
         """POST /pc/govee (Mac-Bruecke): Ergebnis bzw. Annahme einer Rampe, je Kennung an die wartende Anfrage."""
@@ -2152,11 +2168,14 @@ class AgentenKanal:
                 raise ValueError
         except Exception:
             return web.Response(status=400, text="ungueltig")
-        zukunft = self.govee_warten.get(daten.get("kennung") or "")
+        kennung = daten.get("kennung") or ""
+        zukunft = self.govee_warten.get(kennung)
         if zukunft is None or zukunft.done():
             return web.json_response({"ok": True, "veraltet": True})
         if daten.get("angenommen"):
-            zukunft.set_result({"ergebnis": "angenommen"})
+            self.govee_bestaetigt[kennung] = True
+            if daten.get("rampe"):
+                zukunft.set_result({"ergebnis": "angenommen"})
         else:
             zukunft.set_result({"ergebnis": "fertig", **{k: daten.get(k) for k in ("ok", "gesehen", "an", "hell", "modus", "rssi", "fehler") if k in daten}})
         return web.json_response({"ok": True})

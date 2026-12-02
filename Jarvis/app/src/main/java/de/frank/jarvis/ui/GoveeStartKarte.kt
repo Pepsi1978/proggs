@@ -144,8 +144,8 @@ fun GoveeStartKarte(griff: Modifier = Modifier) {
             Modifier.padding(top = 10.dp).fillMaxWidth().glas(f, 18.dp, erhoeht = 0.6f, toenung = leuchtfarbe(z)).padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LichtKnopf("An", Modifier.weight(1f), gross = true, aktiv = z?.an == true) { GoveeLampe.rampeAbbrechen(); s.tun(c) { GoveeLampe.an(c) } }
-            LichtKnopf("Aus", Modifier.weight(1f), gross = true, aktiv = z?.an == false) { GoveeLampe.rampeAbbrechen(); s.tun(c) { GoveeLampe.aus(c) } }
+            LichtKnopf("An", Modifier.weight(1f), gross = true, aktiv = z?.an == true) { s.tun(c) { GoveeLampe.an(c) } }
+            LichtKnopf("Aus", Modifier.weight(1f), gross = true, aktiv = z?.an == false) { s.tun(c) { GoveeLampe.aus(c) } }
             Box(Modifier.size(44.dp).antippen { s.offen = !s.offen }, contentAlignment = Alignment.Center) {
                 Icon(if (s.offen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (s.offen) "Lampen-Einstellungen zuklappen" else "Lampen-Einstellungen zeigen", tint = f.text, modifier = Modifier.size(30.dp))
             }
@@ -289,7 +289,7 @@ private fun WeckTeil() {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); stand++ } }
     Column(Modifier.padding(top = 6.dp)) {
         androidx.compose.runtime.key(stand) {
-            SchalterReihe("Wecklicht", "Geht mit deinem Wecker aus Genialer Wecker sanft an und wird heller bis zum Maximum", e.goveeWecklicht) { e.goveeWecklicht = it; stand++ }
+            SchalterReihe("Wecklicht", "Geht mit deinem Wecker aus Genialer Wecker sanft an und wird heller bis zum Maximum", e.goveeWecklicht) { e.goveeWecklicht = it; if (!it) GoveeLampe.rampeAbbrechen(c); stand++ }
             if (e.goveeWecklicht) {
                 var versatz by remember { mutableFloatStateOf(e.goveeWeckVersatz.toFloat()) }
                 val v = versatz.toInt()
@@ -306,12 +306,12 @@ private fun WeckTeil() {
                 }
                 var dauer by remember { mutableFloatStateOf(e.goveeWeckDauer.toFloat()) }
                 Text("Bis zur vollen Helligkeit: ${dauer.toInt()} Minuten", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
-                Slider(value = dauer, onValueChange = { dauer = it.toInt().toFloat() }, valueRange = 5f..30f, steps = 24, onValueChangeFinished = { e.goveeWeckDauer = dauer.toInt(); stand++ })
+                Slider(value = dauer, onValueChange = { dauer = it.toInt().toFloat() }, valueRange = 1f..60f, steps = 58, onValueChangeFinished = { e.goveeWeckDauer = dauer.toInt(); stand++ })
                 val heute by produceState("Lese deinen Wecker …", stand) { value = withContext(Dispatchers.IO) { runCatching { GoveeAutomatik.wecklichtText(c) }.getOrDefault("Wecker nicht lesbar.") } }
                 Text(heute, color = f.primaer, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LichtKnopf("Jetzt testen (1 Minute)", Modifier.weight(1f)) { GoveeLampe.sonnenaufgang(c, 1, "Test von der Karte") }
-                    if (GoveeLampe.rampeLaeuft) LichtKnopf("Abbrechen", Modifier.weight(1f)) { GoveeLampe.rampeAbbrechen() }
+                    if (GoveeLampe.rampeLaeuft) LichtKnopf("Abbrechen", Modifier.weight(1f)) { GoveeLampe.rampeAbbrechen(c) }
                 }
             }
         }

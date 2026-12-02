@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -147,10 +148,13 @@ object GoveeLampe {
     // ------------------------------------------------------------------ Kern: Handy zuerst, sonst Mac
 
     private suspend fun schalten(c: Context, rahmen: List<ByteArray>, wort: String, nurMac: Boolean = false, neu: (Zustand) -> Zustand): Bericht {
-        // Läuft das Wecklicht, hält es die einzige Verbindung: Lesen zeigt den gemerkten Stand, jeder echte Befehl beendet erst die Rampe.
+        // Läuft das Wecklicht, hält es die einzige Verbindung: Lesen zeigt den Stand der Rampe ohne Verbindung, jeder echte Befehl beendet erst die Rampe.
         if (rampeLaeuft) {
-            if (rahmen.isEmpty()) return Bericht(true, "Die $ANZEIGE_NAME ist ${gemerkt(c).text()}; das Wecklicht läuft gerade.").also { letzterBericht = it }
-            rampeAbbrechen(); delay(500)
+            if (rahmen.isEmpty()) return Bericht(true, "Die $ANZEIGE_NAME ist an, das Wecklicht läuft gerade (etwa ${rampeHell} Prozent).").also { letzterBericht = it }
+            val amMac = macRampeAktiv()
+            rampeBeenden(c, macAbbrechen = false)
+            // Läuft die Rampe am Mac, beendet dessen Brücke sie mit dem neuen Auftrag; das Handy käme ohnehin nicht an die Lampe.
+            return schaltenGesperrt(c, rahmen, wort, nurMac || amMac, neu)
         }
         return schaltenGesperrt(c, rahmen, wort, nurMac, neu)
     }
@@ -171,7 +175,7 @@ object GoveeLampe {
                     z = when (m.modus) {
                         Modus.FARBE -> z.copy(modus = m.modus, rgb = m.rgb)
                         Modus.WEISS -> z.copy(modus = m.modus, kelvin = m.kelvin)
-                        Modus.SZENE -> z.copy(modus = m.modus, szene = m.szene, szeneName = if (m.szene == z.szene) z.szeneName else GoveeProtokoll.szenen(app).firstOrNull { it.code == m.szene }?.name.orEmpty())
+                        Modus.SZENE -> z.copy(modus = m.modus, szene = m.szene, szeneName = if (m.szene == z.szene) z.szeneName else GoveeProtokoll.szenen(app, ohneNetz = true).firstOrNull { it.code == m.szene }?.name.orEmpty())
                         Modus.MUSIK -> z.copy(modus = m.modus, musik = m.musik)
                         Modus.ANDERS -> z.copy(modus = m.modus)
                     }
@@ -211,7 +215,7 @@ object GoveeLampe {
     /** Während ein Regler gezogen wird: Verbindung halten und nur den jüngsten Wunsch senden. Kein Mac-Weg (zu träge), am Ende [liveEnde]. */
     fun live(c: Context, rahmen: List<ByteArray>) {
         val app = c.applicationContext
-        if (!erlaubt(app) || Geraet.istTablet) return
+        if (!erlaubt(app) || Geraet.istTablet || rampeLaeuft) return
         liveWunsch.trySend(rahmen)
         if (liveJob?.isActive == true) return
         liveJob = bereich.launch {
@@ -233,68 +237,119 @@ object GoveeLampe {
     /** Regler losgelassen: endgültig setzen (auch über den Mac) und merken. */
     fun liveEnde(c: Context, arbeit: suspend () -> Bericht) { bereich.launch { delay(120); runCatching { arbeit() } } }
 
+    /** Für Karte und Lesen: läuft gerade ein Wecklicht (am Handy oder am Mac)? */
     var rampeLaeuft by mutableStateOf(false)
+    /** Ungefähre Helligkeit der laufenden Rampe in Prozent. */
+    @Volatile var rampeHell = 1
     @Volatile private var rampeJob: Job? = null
+    @Volatile private var macRampeBis = 0L
+    @Volatile private var app: Context? = null
+
+    private fun macRampeAktiv() = System.currentTimeMillis() < macRampeBis
 
     /**
      * Sonnenaufgang: von 1 % warm (2700 K) in [minuten] gleichmäßig wahrgenommen heller bis 100 % und neutralweiß (4500 K). Ein Schritt etwa alle 10 s.
-     * Läuft am Handy über eine gehaltene Verbindung; ist die Lampe nicht erreichbar, bekommt der Mac die ganze Rampe auf einmal.
+     * Läuft am Handy über eine gehaltene Verbindung (mit WakeLock, damit Doze die Schritte nicht verschluckt). Ist die Lampe nicht erreichbar oder reißt
+     * die Verbindung ab, bekommt der Mac den Rest der Rampe ab der erreichten Stufe auf einmal; bis zu ihrem Ende gilt das Wecklicht als laufend.
      */
     fun sonnenaufgang(c: Context, minuten: Int, grund: String) {
-        val app = c.applicationContext
-        if (rampeJob?.isActive == true) return
-        rampeJob = bereich.launch {
+        val a = c.applicationContext.also { app = it }
+        if (rampeJob?.isActive == true || macRampeAktiv()) return
+        val job = bereich.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val ich = kotlin.coroutines.coroutineContext[Job]
             rampeLaeuft = true
+            rampeHell = 1
+            val dauerS = minuten.coerceIn(1, 60) * 60
+            val schritte = (dauerS / 10).coerceAtLeast(6)
+            val wach = a.getSystemService(android.os.PowerManager::class.java)
+                ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "jarvis:wecklicht")?.apply { setReferenceCounted(false); acquire((dauerS + 300) * 1000L) }
+            fun hellBei(i: Int) = (1 + 99 * (i / schritte.toDouble()) * (i / schritte.toDouble())).toInt().coerceIn(1, 100)
+            fun stufe(i: Int): List<ByteArray> = listOf(GoveeProtokoll.weiss((2700 + (4500 - 2700) * i / schritte) / 100 * 100), GoveeProtokoll.helligkeit(hellBei(i)))
+            var erreicht = 0
+            val start = System.currentTimeMillis()
             try {
-                val dauerS = minuten.coerceIn(1, 60) * 60
-                val schritte = (dauerS / 10).coerceAtLeast(6)
-                fun stufe(i: Int): List<ByteArray> {
-                    val u = i / schritte.toDouble()
-                    val hell = (1 + 99 * u * u).toInt().coerceIn(1, 100)
-                    val kelvin = (2700 + (4500 - 2700) * u).toInt() / 100 * 100
-                    return listOf(GoveeProtokoll.weiss(kelvin), GoveeProtokoll.helligkeit(hell))
-                }
                 Logbuch.system("Govee Wecklicht", "$grund: Sonnenaufgang über $minuten Minuten")
-                val handy = if (erlaubt(app) && !Geraet.istTablet) sperre.withLock { sitzungOeffnen(app) } else null
+                merken(a, gemerkt(a).copy(an = true, hell = 1, modus = Modus.WEISS, kelvin = 2700))
+                val handy = if (erlaubt(a) && !Geraet.istTablet) sperre.withLock { sitzungOeffnen(a) } else null
                 if (handy != null) {
                     try {
-                        val start = System.currentTimeMillis()
                         for (r in startRahmen()) { handy.senden(r); delay(60) }
                         for (i in 1..schritte) {
                             val ziel = start + i * dauerS * 1000L / schritte
-                            while (System.currentTimeMillis() < ziel) { delay(minOf(2_000L, ziel - System.currentTimeMillis()).coerceAtLeast(10)); if (System.currentTimeMillis() < ziel && !handy.senden(GoveeProtokoll.keepalive())) error("Verbindung verloren") }
-                            stufe(i).forEach { handy.senden(it); delay(60) }
+                            while (System.currentTimeMillis() < ziel) {
+                                delay(minOf(2_000L, ziel - System.currentTimeMillis()).coerceAtLeast(10))
+                                if (System.currentTimeMillis() < ziel && !handy.senden(GoveeProtokoll.keepalive())) error("Verbindung verloren")
+                            }
+                            stufe(i).forEach { if (!handy.senden(it)) error("Verbindung verloren"); delay(60) }
+                            erreicht = i; rampeHell = hellBei(i)
                         }
-                        merken(app, gemerkt(app).copy(an = true, hell = 100, modus = Modus.WEISS, kelvin = 4500))
+                        merken(a, gemerkt(a).copy(an = true, hell = 100, modus = Modus.WEISS, kelvin = 4500))
                         Logbuch.system("Govee Wecklicht", "fertig (Handy)")
                         return@launch
+                    } catch (x: kotlinx.coroutines.CancellationException) {
+                        throw x
                     } catch (x: Exception) {
                         Logbuch.fehler("Govee Wecklicht: Handy", x)
                     } finally { handy.schliessen() }
                 }
-                // Mac: die ganze Rampe auf einmal (er hält die Verbindung selbst).
-                val rampe = JSONArray()
-                for (i in 1..schritte) rampe.put(JSONObject().put("nach", i * dauerS.toDouble() / schritte).put("frames", JSONArray(stufe(i).map { hex(it) })))
-                val e = macAusfuehren(app, startRahmen().map { hex(it) }, (0 until rampe.length()).map { rampe.getJSONObject(it) })
-                Logbuch.system("Govee Wecklicht", if (e.ok) "an den Mac übergeben" else "gescheitert: ${e.grund}")
-                if (e.ok) merken(app, gemerkt(app).copy(an = true, hell = 100, modus = Modus.WEISS, kelvin = 4500))
-            } finally { rampeLaeuft = false }
+                // Mac: der Rest der Rampe ab der erreichten Stufe (er hält die Verbindung selbst); die Zeiten zählen ab jetzt.
+                val vergangen = (System.currentTimeMillis() - start) / 1000.0
+                val rampe = ((erreicht + 1)..schritte).map { i ->
+                    JSONObject().put("nach", (i * dauerS.toDouble() / schritte - vergangen).coerceAtLeast(0.0)).put("frames", JSONArray(stufe(i).map { hex(it) }))
+                }
+                if (rampe.isEmpty()) return@launch
+                val anfang = if (erreicht == 0) startRahmen() else listOf(GoveeProtokoll.an(true)) + stufe(erreicht)
+                val e = macAusfuehren(a, anfang.map { hex(it) }, rampe)
+                Logbuch.system("Govee Wecklicht", if (e.ok) "an den Mac übergeben (ab Stufe $erreicht von $schritte)" else "gescheitert: ${e.grund}")
+                if (e.ok) {
+                    val restMs = ((dauerS - vergangen) * 1000).toLong().coerceAtLeast(0)
+                    macRampeBis = System.currentTimeMillis() + restMs + 30_000L
+                    // Anzeige mitführen, bis der Mac fertig ist (die Brücke meldet das Ende nicht).
+                    while (System.currentTimeMillis() < macRampeBis && isActive) {
+                        val i = (schritte * ((System.currentTimeMillis() - start) / 1000.0) / dauerS).toInt().coerceIn(0, schritte)
+                        rampeHell = hellBei(i)
+                        delay(10_000)
+                    }
+                    if (isActive) merken(a, gemerkt(a).copy(an = true, hell = 100, modus = Modus.WEISS, kelvin = 4500))
+                }
+            } finally {
+                runCatching { if (wach?.isHeld == true) wach.release() }
+                // Nur den eigenen Lauf zurücksetzen: ein neu gestarteter darf nicht vom alten Ende überschrieben werden.
+                if (rampeJob === ich) { rampeLaeuft = false; rampeJob = null; macRampeBis = 0L }
+            }
         }
+        rampeJob = job
+        job.start()
     }
 
     /** Erst dimmen, dann an, dann noch einmal dimmen: ob die Lampe die Helligkeit im ausgeschalteten Zustand übernimmt, ist nicht gemessen. */
     private fun startRahmen() = listOf(GoveeProtokoll.helligkeit(1), GoveeProtokoll.weiss(2700), GoveeProtokoll.an(true), GoveeProtokoll.helligkeit(1), GoveeProtokoll.weiss(2700))
 
-    fun rampeAbbrechen() { rampeJob?.cancel(); rampeJob = null; rampeLaeuft = false }
+    /** Wecklicht beenden und warten, bis die Verbindung frei ist; läuft es am Mac und [macAbbrechen], dort mit einem leeren Auftrag beenden. */
+    suspend fun rampeBeenden(c: Context, macAbbrechen: Boolean = true) {
+        val amMac = macRampeAktiv()
+        rampeJob?.let { runCatching { it.cancelAndJoin() } }
+        rampeJob = null; rampeLaeuft = false; macRampeBis = 0L
+        if (amMac && macAbbrechen) runCatching { macAusfuehren(c.applicationContext, emptyList(), emptyList(), lesen = false) }
+        // Android trennt asynchron; kurz warten, damit die Lampe wieder für eine neue Verbindung frei ist.
+        delay(1_500)
+    }
+
+    /** Für Oberfläche und Einstellungen (ohne Warten). */
+    fun rampeAbbrechen(c: Context? = null) {
+        val ctx = c ?: app ?: return
+        if (rampeJob?.isActive == true || macRampeAktiv()) bereich.launch { rampeBeenden(ctx) }
+    }
 
     // ------------------------------------------------------------------ Mac
 
-    private val CLIENT = OkHttpClient.Builder().readTimeout(45, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS).build()
+    // Der Relay wartet bis 80 s auf die Brücke (Suche, zwei Verbindungsversuche, Lesen); das Handy etwas länger.
+    private val CLIENT = OkHttpClient.Builder().readTimeout(90, TimeUnit.SECONDS).callTimeout(95, TimeUnit.SECONDS).build()
 
-    private suspend fun macAusfuehren(c: Context, frames: List<String>, rampe: List<JSONObject>): Ergebnis = withContext(Dispatchers.IO) {
+    private suspend fun macAusfuehren(c: Context, frames: List<String>, rampe: List<JSONObject>, lesen: Boolean = rampe.isEmpty()): Ergebnis = withContext(Dispatchers.IO) {
         val e = Einstellungen.get(c)
         if (e.serverToken.isBlank()) return@withContext Ergebnis(false, "Mac", "der Mac-Weg ist nicht eingerichtet und das Handy ist nicht in Reichweite")
-        val auftrag = JSONObject().put("name", NAME_VORSATZ).put("frames", JSONArray(frames)).put("lesen", rampe.isEmpty())
+        val auftrag = JSONObject().put("name", NAME_VORSATZ).put("frames", JSONArray(frames)).put("lesen", lesen)
         if (rampe.isNotEmpty()) auftrag.put("rampe", JSONArray(rampe))
         val anfrage = Request.Builder().url("https://${e.serverHost}/geraet/govee").header("X-Jarvis-Token", e.serverToken).header(Geraet.KOPFZEILE, Geraet.kennung)
             .post(JSONObject().put("auftrag", auftrag).toString().toRequestBody("application/json".toMediaType())).build()
@@ -343,9 +398,8 @@ object GoveeLampe {
             catch (x: kotlinx.coroutines.CancellationException) { s.schliessen(); throw x }
             catch (x: Exception) { Logbuch.fehler("Govee: Verbindung", x); false }
         if (!ok) {
+            // Die Adresse bleibt: Ein Zeitlimit heißt meist nur „außer Reichweite“ oder „gerade belegt“ (Govee-App, Mac, Wecklicht).
             s.schliessen()
-            // Gemerkte Adresse kann veraltet sein (Lampe neu eingerichtet): beim nächsten Mal neu suchen.
-            p(c).edit().remove("adresse").apply()
             return null
         }
         return s

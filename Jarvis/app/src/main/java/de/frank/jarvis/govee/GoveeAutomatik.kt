@@ -61,7 +61,6 @@ object GoveeAutomatik {
             if (faellig > 0L && System.currentTimeMillis() >= faellig) {
                 pr.edit().putLong("wegAusFaellig", 0L).apply()
                 if (pr.getBoolean("weg", false)) {
-                    GoveeLampe.rampeAbbrechen()
                     val b = GoveeLampe.aus(c, nurMac = true)
                     Logbuch.system("Govee Umkreis", "Frank ist weg: ${b.text}")
                 }
@@ -73,18 +72,19 @@ object GoveeAutomatik {
                     val ziel = tag.atTime(t)
                     if (jetzt >= ziel && jetzt < ziel.plusHours(3) && pr.getString("ausTag", "") != tag.toString()) {
                         pr.edit().putString("ausTag", tag.toString()).apply()
-                        GoveeLampe.rampeAbbrechen()
                         Logbuch.system("Govee Timer", "Aus um ${e.goveeTimerAus}: ${GoveeLampe.aus(c).text}")
                     }
                 }
             }
-            // Timer an (nur innerhalb von 30 Minuten, nur zu Hause).
+            // Timer an (nur innerhalb von 30 Minuten, nur zu Hause; auch über Mitternacht, etwa 23:50 erst um 00:05 erreicht).
             if (e.goveeTimerAnAktiv) zeit(e.goveeTimerAn)?.let { t ->
-                val ziel = jetzt.toLocalDate().atTime(t)
-                if (jetzt >= ziel && jetzt < ziel.plusMinutes(30) && pr.getString("anTag", "") != heute) {
-                    pr.edit().putString("anTag", heute).apply()
+                for (tag in listOf(jetzt.toLocalDate().minusDays(1), jetzt.toLocalDate())) {
+                val ziel = tag.atTime(t)
+                if (jetzt >= ziel && jetzt < ziel.plusMinutes(30) && pr.getString("anTag", "") != tag.toString()) {
+                    pr.edit().putString("anTag", tag.toString()).apply()
                     if (zuHause(c)) Logbuch.system("Govee Timer", "An um ${e.goveeTimerAn}: ${GoveeLampe.an(c).text}")
                     else Logbuch.system("Govee Timer", "An um ${e.goveeTimerAn}: Frank ist nicht zu Hause, Lampe bleibt aus")
+                }
                 }
             }
             // Wecklicht.
@@ -142,7 +142,7 @@ object GoveeAutomatik {
     }
 
     fun verlassen(c: Context) {
-        if (p(c).getBoolean("weg", false)) return
+        // Auch wenn „weg“ schon steht (ein Heimkommen kann Android verschlucken): jedes Verlassen plant das Ausschalten neu.
         val faellig = if (Einstellungen.get(c).goveeNurZuhause) System.currentTimeMillis() + 3 * 60_000L else 0L
         p(c).edit().putBoolean("weg", true).putLong("wegAusFaellig", faellig).apply()
         if (faellig > 0L) Logbuch.system("Govee Umkreis", "Frank verlässt das Haus: Lampe geht in 3 Minuten aus, falls er nicht zurückkommt")

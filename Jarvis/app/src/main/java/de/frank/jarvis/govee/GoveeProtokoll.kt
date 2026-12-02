@@ -142,10 +142,11 @@ object GoveeProtokoll {
     private fun katalogDatei(c: Context, sku: String) = File(c.applicationContext.filesDir, "govee_szenen_$sku.json")
 
     /** Katalog der Szenen (frei abrufbar bei Govee, ohne Anmeldung), einmal geladen und gespeichert. */
-    fun szenen(c: Context, sku: String = "H6022", neu: Boolean = false): List<Szene> {
+    fun szenen(c: Context, sku: String = "H6022", neu: Boolean = false, ohneNetz: Boolean = false): List<Szene> {
         if (!neu) katalogCache?.let { return it }
         val datei = katalogDatei(c, sku)
         var text = if (!neu && datei.exists()) runCatching { datei.readText() }.getOrNull() else null
+        if (text == null && ohneNetz) return emptyList()
         if (text == null) {
             text = runCatching {
                 OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(40)).build().newCall(

@@ -606,15 +606,21 @@ def govee_schalten(auftrag: dict, kennung: str = "") -> None:
         zugang = lies_zugang()
         with GOVEE_SPERRE:
             alt = GOVEE_LAUF["prozess"]
+            if kennung and kennung == GOVEE_LAUF.get("kennung"):
+                return  # derselbe Auftrag kam erneut (verlorene Antwort am Relay): er läuft schon
             if alt is not None and alt.poll() is None:
                 alt.kill()
+            GOVEE_LAUF["kennung"] = kennung
             prozess = subprocess.Popen([sys.executable, str(skript), json.dumps(auftrag)], cwd=str(skript.parent),
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             GOVEE_LAUF["prozess"] = prozess
-        if rampe:
-            rufe(f"https://{zugang['host']}/pc/govee", zugang["token"], 10, {"angenommen": True, "kennung": kennung})
+        # Annahme melden: Der Relay gibt den Auftrag sonst nach 8 s erneut aus; bei einer Rampe ist das schon die Antwort ans Handy.
+        try:
+            rufe(f"https://{zugang['host']}/pc/govee", zugang["token"], 10, {"angenommen": True, "rampe": rampe, "kennung": kennung})
+        except Exception as fehler:
+            schreib(f"Govee annehmen: {fehler}")
         letzte = auftrag.get("rampe") or [{}]
-        frist = 60 + (float(letzte[-1].get("nach", 0)) if rampe else 0)
+        frist = 90 + (float(letzte[-1].get("nach", 0)) if rampe else 0)
         try:
             ausgabe, fehlertext = prozess.communicate(timeout=frist)
         except subprocess.TimeoutExpired:

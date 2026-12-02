@@ -30,7 +30,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 SCHREIB = "00010203-0405-0607-0809-0a0b0c0d2b11"
 MELDE = "00010203-0405-0607-0809-0a0b0c0d2b10"
 APP_SCHLUESSEL = b"MakingLifeSmarte"
-SUCHE_S = 12.0
+SUCHE_S = 10.0
 
 
 def _rc4(daten: bytes, schluessel: bytes) -> bytes:
@@ -76,6 +76,8 @@ class Sitzung:
 
     def _melde(self, _, daten):
         roh = bytes(daten)
+        if len(roh) < 3:
+            return  # zu kurz für einen Govee-Rahmen
         try:
             klar = entschluesseln(roh, self.schluessel) if len(roh) == 20 else roh
         except Exception:
@@ -112,7 +114,7 @@ class Sitzung:
                 a = await asyncio.wait_for(self.q.get(), max(0.05, ende - time.monotonic()))
             except asyncio.TimeoutError:
                 return None
-            if a[0] == 0xAA and a[1] == werte[1]:
+            if len(a) >= 3 and a[0] == 0xAA and a[1] == werte[1]:
                 return a
         return None
 
@@ -132,17 +134,27 @@ async def ausfuehren(auftrag: dict) -> dict:
     if geraet is None:
         return {"ok": False, "gesehen": False, "fehler": "Lampe nicht in Reichweite"}
     letzter_fehler = ""
+    beginn = time.monotonic()  # Rampenzeit zählt ab dem ersten Versuch, auch nach einem Abbruch
     for versuch in range(2):
         try:
             async with BleakClient(geraet, timeout=12.0) as client:
                 s = Sitzung(client)
                 await s.oeffnen()
-                for hexwert in auftrag.get("frames") or []:
-                    await s.senden(bytes.fromhex(hexwert))
-                    await asyncio.sleep(0.06)
+                if not (auftrag.get("rampe") and versuch > 0):
+                    for hexwert in auftrag.get("frames") or []:
+                        await s.senden(bytes.fromhex(hexwert))
+                        await asyncio.sleep(0.06)
                 rampe = auftrag.get("rampe") or []
+                if rampe and versuch > 0:
+                    # Nach einem Abbruch: zuletzt fällige Stufe sofort setzen, dann ab der nächsten weiter (nicht wieder bei 1 %).
+                    verstrichen = time.monotonic() - beginn
+                    faellig = [r for r in rampe if float(r.get("nach", 0)) <= verstrichen]
+                    if faellig:
+                        for hexwert in faellig[-1].get("frames") or []:
+                            await s.senden(bytes.fromhex(hexwert))
+                            await asyncio.sleep(0.06)
+                    rampe = [r for r in rampe if float(r.get("nach", 0)) > verstrichen]
                 if rampe:
-                    beginn = time.monotonic()
                     naechster_puls = time.monotonic() + 2
                     for schritt in rampe:
                         ziel = beginn + float(schritt.get("nach", 0))
