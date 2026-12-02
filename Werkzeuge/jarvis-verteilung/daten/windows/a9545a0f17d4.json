@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Sitzungsabgleich der Laufanzeige für PC-Programmier-Sitzungen: JarvisWindows führt keine solche Sitzungsaktivität (oranger Punkt nur für eigene Modellarbeit); Relay-Teil ist serverseitig schon enthalten",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-02T08:33:53+01:00",
- "versuch": 1
+ "zeit": "2026-12-02T08:36:23+01:00"
 }
