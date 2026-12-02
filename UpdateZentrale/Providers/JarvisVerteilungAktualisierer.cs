@@ -10,9 +10,9 @@ namespace UpdateZentrale.Providers;
 /// <c>Werkzeuge/jarvis-verteilung/jarvis_verteilung.py</c> (dieselbe Datei nutzt die Mac-Zentrale).
 /// Prüfen = Repo holen, Portierungsbedarf bestimmen und nötige Portierungssitzungen im Hintergrund starten (nie bei einem
 /// gewöhnlichen Update ohne Portierungsbedarf), Aktualisieren = nur geprüfte, freigegebene Stände mit Sicherung und
-/// Wiederherstellung installieren. Beim ersten Prüfen richtet sie die Aufgabe „JarvisVerteilung“ OHNE Auslöser ein (nur
-/// Übergabe, wenn die Zentrale erhöht läuft) und entfernt alte Zeitplan-/Anmelde-Auslöser: Portierung und Installation
-/// laufen nur, wenn Frank die Zentrale öffnet; der versteckte Windows-Start liest nur den Stand.
+/// Wiederherstellung installieren. On the first check it registers the task "JarvisVerteilung" WITHOUT a trigger (hand-over
+/// only, when the center runs elevated) and removes old timer/logon triggers: porting and installation run only when Frank
+/// opens the center; the hidden Windows-logon check only reads the state.
 /// </summary>
 public sealed class JarvisVerteilungAktualisierer : IAktualisierer
 {
@@ -153,8 +153,9 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
             protokoll.Report(e.Ausgabe);
             _eingerichtet = e.ExitCode == 0;
         }
-        // Hidden logon check: only read the state. Porting sessions start only when Frank opens the update center.
-        var (lauf, daten) = await LaufAsync(App.FensterSichtbar ? "pruefen" : "pruefen --ohne-sitzung", TimeSpan.FromMinutes(6), abbruch);
+        // Hidden logon check: `status` only fetches and reads (no fast-forward, no ledger writes, no hand-over, no session).
+        // Porting sessions start only when Frank opens the update center.
+        var (lauf, daten) = await LaufAsync(App.FensterSichtbar ? "pruefen" : "status", TimeSpan.FromMinutes(6), abbruch);
         protokoll.Report(lauf.Ausgabe);
         return Einordnen(daten, lauf, nachInstallation: false);
     }

@@ -60,7 +60,10 @@ def commit(name, dateien, nachricht):
 def motor(ziel, *args):
     env = {**os.environ, "JARVIS_VERTEILUNG_REPO": str(TMP / ziel), "JARVIS_VERTEILUNG_SIM": str(TMP / f"sim-{ziel}"),
            "JARVIS_VERTEILUNG_ZIEL": ziel, "JARVIS_VERTEILUNG_HOST": ziel, "JARVIS_VERTEILUNG_BASIS": BASIS}
-    r = subprocess.run([sys.executable, str(MOTOR), *args, "--json"] if args[0] in ("auto", "status") else
+    # `auto` runs only when started on purpose (--jetzt) or after an update-center hand-over; tests start it on purpose.
+    extra = ["--json", "--jetzt"] if args[0] == "auto" and "--ohne-jetzt" not in args else ["--json"]
+    args = tuple(a for a in args if a != "--ohne-jetzt")
+    r = subprocess.run([sys.executable, str(MOTOR), *args, *extra] if args[0] in ("auto", "status") else
                        [sys.executable, str(MOTOR), *args], capture_output=True, text=True, env=env)
     zeilen = r.stdout.strip().splitlines()
     status = zeilen[-1].split("=", 1)[1] if zeilen and zeilen[-1].startswith("JARVIS_VERTEILUNG_STATUS=") else "?"
@@ -108,6 +111,17 @@ for z in ("hp", "power", "mac"):
     sh(TMP / z, "git", "config", "user.name", z)
     (TMP / f"sim-{z}").mkdir()
     (TMP / f"sim-{z}" / f"{z}-installiert.txt").write_text("1.0.1")
+
+# ------------------------------------------------------------------ 0. auto only after a hand-over (no timer/logon runs)
+print("0. auto ohne Übergabe ruht, Übergabe wird verbraucht und ihr Modus gilt")
+st, _, _ = motor("power", "auto", "--ohne-jetzt")
+pruefe(st.startswith("ruht"), f"auto ohne --jetzt und ohne Übergabe ruht (Status {st})")
+uebergabe = TMP / "sim-power" / "zustand" / "power" / "uebergabe"
+uebergabe.parent.mkdir(parents=True, exist_ok=True)
+uebergabe.write_text(json.dumps({"zeit": "x", "ohne_installation": True, "ohne_sitzung": True}), encoding="utf-8")
+st, _, _ = motor("power", "auto", "--ohne-jetzt")
+pruefe(st == "geprueft", f"frische Übergabe läuft im übergebenen Modus ohne Installation (Status {st})")
+pruefe(not uebergabe.exists(), "Übergabe wird verbraucht")
 
 # ------------------------------------------------------------------ 1. Windows-Update vom HP auf Power-PC und Mac
 print("1. Windows-Update vom HP → Power-PC und (kompatibel) Mac")

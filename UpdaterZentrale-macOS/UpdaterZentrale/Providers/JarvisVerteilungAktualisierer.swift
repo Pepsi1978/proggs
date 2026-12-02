@@ -4,8 +4,8 @@ import Foundation
 /// `Werkzeuge/jarvis-verteilung/jarvis_verteilung.py` (dieselbe Datei nutzt die Windows-Zentrale, Port von
 /// Providers/JarvisVerteilungAktualisierer.cs). Pruefen = Repo holen, Portierungsbedarf bestimmen und noetige
 /// Portierungssitzungen im Hintergrund starten (nie bei einem gewoehnlichen Update ohne Portierungsbedarf),
-/// Aktualisieren = nur gepruefte, freigegebene Staende mit Sicherung und Wiederherstellung installieren. Beim ersten
-/// Pruefen richtet sie den LaunchAgent `de.frank.jarvis-verteilung` ein (alle 30 Minuten und bei der Anmeldung).
+/// Aktualisieren = nur gepruefte, freigegebene Staende mit Sicherung und Wiederherstellung installieren. On the first
+/// check, `einrichten` removes the old LaunchAgent `de.frank.jarvis-verteilung`: the distribution runs only while the center is open.
 struct JarvisVerteilungAktualisierer: Aktualisierer {
     let art = "jarvisverteilung"
 

@@ -5,7 +5,7 @@ Gemeinsame Logik für beide Update-Zentralen (Windows: UpdateZentrale, Mac: Upda
 origin/main des Monorepos: Jeder Rechner holt dort den neuen Stand, darum holt ein Rechner, der offline war, alles beim
 nächsten Lauf nach.
 
-Ablauf je Lauf (nur bei der Prüfung der Karte in der geöffneten Update-Zentrale; kein Zeitplan, kein Anmelde-Auslöser):
+Run (`auto`/`pruefen`) only when the card is checked in the opened update center -- no timer, no logon trigger:
 1. Repo holen und (nur vorspulend) angleichen.
 2. Portierungsbedarf für die Plattform dieses Rechners bestimmen: jeder Commit seit `basis`, der eine andere
    Jarvis-Plattform ändert (Handy/Tablet `Jarvis/app`, Windows `JarvisWindows`, Mac `JarvisMac`), aber nicht diese.
@@ -683,7 +683,7 @@ def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_sta
         meldungen.append(f"{len(offen)} Änderung(en) warten, Portierungssitzung läuft bereits auf {laufend[0].get('host')}")
         return meldungen
     if not darf_starten:
-        meldungen.append(f"{len(offen)} Änderung(en) brauchen eine Portierungsprüfung (Start im Hintergrundlauf)")
+        meldungen.append(f"{len(offen)} Änderung(en) brauchen eine Portierungsprüfung (Start beim nächsten Prüfen in der geöffneten Update-Zentrale)")
         return meldungen
     if (live := live_aktiv()):
         meldungen.append(f"{len(offen)} Änderung(en) brauchen eine Portierungsprüfung, Start wartet: {live}")
@@ -860,21 +860,34 @@ def befehl_auto(args) -> int:
     if args.befehl == "auto" and not args.jetzt:
         # Plain `auto` comes from the task "JarvisVerteilung" (or an old 30-minute/logon trigger that could not be removed
         # without admin rights). It may only run right after the update center handed its run over; otherwise do nothing.
+        # The hand-over carries the requested mode, so a Prüfen hand-over never installs and an Installieren one never
+        # starts sessions.
         try:
-            frisch = time.time() - uebergabe.stat().st_mtime < 600
-        except OSError:
-            frisch = False
-        if not frisch:
-            print("JARVIS_VERTEILUNG_STATUS=ruht nur mit geöffneter Update-Zentrale")
-            return 0
+            modus = json.loads(uebergabe.read_text(encoding="utf-8")) if time.time() - uebergabe.stat().st_mtime < 600 else None
+        except (OSError, ValueError):
+            modus = None
         try:
             uebergabe.unlink(missing_ok=True)
         except OSError:
             pass
+        if not isinstance(modus, dict):
+            print("JARVIS_VERTEILUNG_STATUS=ruht nur mit geöffneter Update-Zentrale")
+            return 0
+        args.ohne_installation = bool(modus.get("ohne_installation"))
+        args.ohne_sitzung = bool(modus.get("ohne_sitzung"))
     if ist_erhoeht():
         # Erhöht gestartet (Update-Zentrale als Administrator): Sitzungen und Jarvis sollen nicht erhöht laufen.
-        uebergabe.write_text(jetzt(), encoding="utf-8")
-        r = subprocess.run(["schtasks", "/Run", "/TN", "JarvisVerteilung"], capture_output=True, text=True, creationflags=OHNE_FENSTER)
+        try:
+            uebergabe.write_text(json.dumps({"zeit": jetzt(), "ohne_installation": args.ohne_installation,
+                                             "ohne_sitzung": args.ohne_sitzung}), encoding="utf-8")
+            r = subprocess.run(["schtasks", "/Run", "/TN", "JarvisVerteilung"], capture_output=True, text=True, creationflags=OHNE_FENSTER)
+        except OSError as e:
+            r = subprocess.CompletedProcess([], 1, "", str(e))
+        if r.returncode != 0:
+            try:
+                uebergabe.unlink(missing_ok=True)
+            except OSError:
+                pass
         lokal = {"meldungen": ["an die Hintergrundaufgabe übergeben" if r.returncode == 0 else "Hintergrundaufgabe fehlt, bitte einrichten"]}
         holen()
         alle, buch = commits(), buch_lesen()
@@ -974,19 +987,26 @@ def befehl_einrichten(args) -> int:
         pyw = py.with_name("pythonw.exe")
         exe = str(pyw if pyw.exists() else py)
         q = lambda s: "'" + s.replace("'", "''") + "'"
-        r = pwsh(
-            f"$a=New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(chr(34) + skript + chr(34) + ' auto')};"
-            "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3);"
-            "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited;"
-            "Register-ScheduledTask -TaskName JarvisVerteilung -Action $a -Settings $s -Principal $p -Force -ErrorAction Stop | Out-Null;"
-            "'Aufgabe JarvisVerteilung: ohne Auslöser (nur Übergabe aus der Update-Zentrale)'", zeit=60)
-        print((r.stdout or r.stderr).strip())
-        a = pwsh("$t=Get-ScheduledTask -TaskName JarvisVerteilung-Anmeldung -ErrorAction SilentlyContinue;"
-                 "if(-not $t){'Anmelde-Auslöser: keiner'}else{Unregister-ScheduledTask -TaskName JarvisVerteilung-Anmeldung -Confirm:$false -ErrorAction Stop;"
-                 "'Anmelde-Auslöser: entfernt'}", zeit=60)
-        print((a.stdout or a.stderr).strip() or "Anmelde-Auslöser: nicht entfernt")
-        print("JARVIS_VERTEILUNG_STATUS=" + ("eingerichtet" if r.returncode == 0 else "fehler"))
-        return r.returncode
+        utf8 = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+        try:
+            r = pwsh(
+                utf8 + f"$a=New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(chr(34) + skript + chr(34) + ' auto')};"
+                "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3);"
+                "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited;"
+                "Register-ScheduledTask -TaskName JarvisVerteilung -Action $a -Settings $s -Principal $p -Force -ErrorAction Stop | Out-Null", zeit=120)
+            print("Aufgabe JarvisVerteilung: ohne Auslöser (nur Übergabe aus der Update-Zentrale)" if r.returncode == 0
+                  else "Aufgabe JarvisVerteilung nicht geändert: " + (r.stderr or r.stdout).strip()[:300])
+            a = pwsh(utf8 + "$t=Get-ScheduledTask -TaskName JarvisVerteilung-Anmeldung -ErrorAction SilentlyContinue;"
+                     "if(-not $t){'keiner'}else{Unregister-ScheduledTask -TaskName JarvisVerteilung-Anmeldung -Confirm:$false -ErrorAction Stop;'entfernt'}",
+                     zeit=120)
+            print("Anmelde-Auslöser: " + ((a.stdout or "").strip() if a.returncode == 0
+                                          else "nicht entfernt: " + (a.stderr or a.stdout).strip()[:300]))
+        except subprocess.TimeoutExpired:
+            print("JARVIS_VERTEILUNG_STATUS=fehler Aufgabenplanung antwortet nicht")
+            return 1
+        ok = r.returncode == 0 and a.returncode == 0
+        print("JARVIS_VERTEILUNG_STATUS=" + ("eingerichtet" if ok else "fehler"))
+        return 0 if ok else 1
     if sys.platform == "darwin":
         name = "de.frank.jarvis-verteilung"
         plist = Path.home() / f"Library/LaunchAgents/{name}.plist"
@@ -1010,7 +1030,6 @@ def main() -> int:
     a.add_argument("--jetzt", action="store_true", help="bewusster Start (Portierungssitzung, Hand); sonst nur nach Übergabe der Update-Zentrale")
     p = sub.add_parser("pruefen")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--ohne-sitzung", action="store_true")
     i = sub.add_parser("installieren")
     i.add_argument("--json", action="store_true")
     s = sub.add_parser("status")
@@ -1029,7 +1048,7 @@ def main() -> int:
     sub.add_parser("einrichten")
     args = ap.parse_args()
     if args.befehl == "pruefen":
-        args.ohne_installation = True
+        args.ohne_installation, args.ohne_sitzung = True, False
         return befehl_auto(args)
     if args.befehl == "installieren":
         args.ohne_installation, args.ohne_sitzung = False, True
