@@ -254,7 +254,13 @@ class EinstellungsKatalog(context: Context) {
 
     private fun goveeEintraege(): List<Eintrag> = listOf(
         schalter("govee_wecklicht", "Schlafzimmerlampe", "Wecklicht", "Die Schlafzimmerlampe geht mit dem heutigen Wecker aus Genialer Wecker sanft an und wird bis zur vollen Helligkeit heller (Sonnenaufgang); ändert sich der Wecker, wandert sie mit.", { e.goveeWecklicht }) { e.goveeWecklicht = it },
-        zahl("govee_weck_versatz", "Schlafzimmerlampe", "Wecklicht-Beginn zum Wecker", "Minuten vor (negativ) oder nach (positiv) dem Wecker, zu denen das Wecklicht beginnt; 0 = gleichzeitig mit dem Wecker.", -30, 30, "Minuten", { e.goveeWeckVersatz }) { e.goveeWeckVersatz = it },
+        zahl("govee_weck_versatz", "Schlafzimmerlampe", "Wecklicht-Beginn zum Wecker", "Minuten vor (negativ) oder nach (positiv) dem Wecker, zu denen das Wecklicht beginnt; 0 = gleichzeitig mit dem Wecker.", -30, 30, "Minuten", { e.goveeWeckVersatz }) { e.goveeWeckVersatz = it }
+            .let { roh -> Eintrag(roh.kennung, roh.bereich, roh.titel, roh.beschreibung, roh.werte, roh.lesen) { w ->
+                // „15 Minuten vor dem Wecker“ = −15, „10 danach“ = +10; eine Zahl mit Vorzeichen gilt wie angegeben.
+                val t = norm(w)
+                val vorher = Regex("\\bvor(her)?\\b|früher|frueher").containsMatchIn(t) && !t.contains("-")
+                roh.setzen(if (vorher) "-" + (Regex("\\d+").find(t)?.value ?: t) else w)
+            } },
         zahl("govee_weck_dauer", "Schlafzimmerlampe", "Dauer des Sonnenaufgangs", "So viele Minuten dauert es von ganz schwach warm bis zur vollen Helligkeit.", 1, 60, "Minuten", { e.goveeWeckDauer }) { e.goveeWeckDauer = it },
         schalter("govee_timer_an_aktiv", "Schlafzimmerlampe", "Timer: täglich an", "Die Schlafzimmerlampe geht jeden Tag zur eingestellten Uhrzeit an, wenn du zu Hause bist.", { e.goveeTimerAnAktiv }) { e.goveeTimerAnAktiv = it },
         uhrzeit("govee_timer_an", "Schlafzimmerlampe", "Timer: an um", "Uhrzeit, zu der die Schlafzimmerlampe täglich angeht.", { e.goveeTimerAn }) { e.goveeTimerAn = it },

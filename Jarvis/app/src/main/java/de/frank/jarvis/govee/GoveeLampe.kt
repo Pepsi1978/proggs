@@ -146,7 +146,16 @@ object GoveeLampe {
 
     // ------------------------------------------------------------------ Kern: Handy zuerst, sonst Mac
 
-    private suspend fun schalten(c: Context, rahmen: List<ByteArray>, wort: String, nurMac: Boolean = false, neu: (Zustand) -> Zustand): Bericht = sperre.withLock {
+    private suspend fun schalten(c: Context, rahmen: List<ByteArray>, wort: String, nurMac: Boolean = false, neu: (Zustand) -> Zustand): Bericht {
+        // Läuft das Wecklicht, hält es die einzige Verbindung: Lesen zeigt den gemerkten Stand, jeder echte Befehl beendet erst die Rampe.
+        if (rampeLaeuft) {
+            if (rahmen.isEmpty()) return Bericht(true, "Die $ANZEIGE_NAME ist ${gemerkt(c).text()}; das Wecklicht läuft gerade.").also { letzterBericht = it }
+            rampeAbbrechen(); delay(500)
+        }
+        return schaltenGesperrt(c, rahmen, wort, nurMac, neu)
+    }
+
+    private suspend fun schaltenGesperrt(c: Context, rahmen: List<ByteArray>, wort: String, nurMac: Boolean, neu: (Zustand) -> Zustand): Bericht = sperre.withLock {
         val app = c.applicationContext
         liveBeenden()
         laeuft = true
@@ -250,7 +259,7 @@ object GoveeLampe {
                 if (handy != null) {
                     try {
                         val start = System.currentTimeMillis()
-                        for (r in listOf(GoveeProtokoll.helligkeit(1), GoveeProtokoll.weiss(2700), GoveeProtokoll.an(true))) { handy.senden(r); delay(60) }
+                        for (r in startRahmen()) { handy.senden(r); delay(60) }
                         for (i in 1..schritte) {
                             val ziel = start + i * dauerS * 1000L / schritte
                             while (System.currentTimeMillis() < ziel) { delay(minOf(2_000L, ziel - System.currentTimeMillis()).coerceAtLeast(10)); if (System.currentTimeMillis() < ziel && !handy.senden(GoveeProtokoll.keepalive())) error("Verbindung verloren") }
@@ -266,12 +275,15 @@ object GoveeLampe {
                 // Mac: die ganze Rampe auf einmal (er hält die Verbindung selbst).
                 val rampe = JSONArray()
                 for (i in 1..schritte) rampe.put(JSONObject().put("nach", i * dauerS.toDouble() / schritte).put("frames", JSONArray(stufe(i).map { hex(it) })))
-                val e = macAusfuehren(app, listOf(GoveeProtokoll.helligkeit(1), GoveeProtokoll.weiss(2700), GoveeProtokoll.an(true)).map { hex(it) }, (0 until rampe.length()).map { rampe.getJSONObject(it) })
+                val e = macAusfuehren(app, startRahmen().map { hex(it) }, (0 until rampe.length()).map { rampe.getJSONObject(it) })
                 Logbuch.system("Govee Wecklicht", if (e.ok) "an den Mac übergeben" else "gescheitert: ${e.grund}")
                 if (e.ok) merken(app, gemerkt(app).copy(an = true, hell = 100, modus = Modus.WEISS, kelvin = 4500))
             } finally { rampeLaeuft = false }
         }
     }
+
+    /** Erst dimmen, dann an, dann noch einmal dimmen: ob die Lampe die Helligkeit im ausgeschalteten Zustand übernimmt, ist nicht gemessen. */
+    private fun startRahmen() = listOf(GoveeProtokoll.helligkeit(1), GoveeProtokoll.weiss(2700), GoveeProtokoll.an(true), GoveeProtokoll.helligkeit(1), GoveeProtokoll.weiss(2700))
 
     fun rampeAbbrechen() { rampeJob?.cancel(); rampeJob = null; rampeLaeuft = false }
 
@@ -327,7 +339,9 @@ object GoveeLampe {
         val adapter = c.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled } ?: return null
         val geraet = suchen(c, adapter) ?: return null
         val s = Sitzung()
-        val ok = withTimeoutOrNull(10_000) { s.oeffnen(c, geraet) } == true
+        val ok = try { withTimeoutOrNull(10_000) { s.oeffnen(c, geraet) } == true }
+            catch (x: kotlinx.coroutines.CancellationException) { s.schliessen(); throw x }
+            catch (x: Exception) { Logbuch.fehler("Govee: Verbindung", x); false }
         if (!ok) {
             s.schliessen()
             // Gemerkte Adresse kann veraltet sein (Lampe neu eingerichtet): beim nächsten Mal neu suchen.
