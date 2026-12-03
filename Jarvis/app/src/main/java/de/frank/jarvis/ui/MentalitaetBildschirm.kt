@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,7 +41,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -95,7 +98,11 @@ import de.frank.jarvis.mentalitaet.MIN_SLEEP_MINUTEN
 import de.frank.jarvis.mentalitaet.MAX_WIEDERHOLUNGEN
 import de.frank.jarvis.mentalitaet.MIN_PAUSE_SEKUNDEN
 import de.frank.jarvis.mentalitaet.MIN_WIEDERHOLUNGEN
+import de.frank.jarvis.mentalitaet.MentalModus
 import de.frank.jarvis.mentalitaet.MentalPhase
+import de.frank.jarvis.mentalitaet.MentalReiter
+import de.frank.jarvis.mentalitaet.reiterNamePruefen
+import de.frank.jarvis.mentalitaet.saetzeImReiter
 import de.frank.jarvis.mentalitaet.MentalSatz
 import de.frank.jarvis.mentalitaet.MentalitaetSpeicher
 import de.frank.jarvis.mentalitaet.MentalitaetSpieler
@@ -121,6 +128,9 @@ private val MENTAL_AKZENT_HELL = Color(0xFFB98CFF)
 
 /**
  * Vollbildansicht „Mentalität“ (auf Handy und Tablet, ohne untere Leiste):
+ * - Unter der Überschrift waagerechte Reiter (Standard Allgemein, Arbeit, Menschen), daneben Plus für einen neuen Reiter;
+ *   oben rechts Minus zum Löschen des geöffneten Reiters (nach Bestätigung, mit Hinweis auf enthaltene Sätze).
+ * - Unten zwei Lautsprecher: links nur der geöffnete Reiter in Reihenfolge, rechts mit Zufallszeichen alle Reiter zufällig.
  * - Oben eine scrollbare, per Drag-and-Drop sortierbare Liste persönlicher mentaler Sätze.
  * - Rechts neben jedem Satz nur seine Wiederholungszahl (1–10); Tipp auf die Zahl öffnet den Schieberegler.
  * - Unten rechts Plus zum Einsprechen eines neuen Satzes (mit Jarvis' Transkriptionsmodell),
@@ -141,13 +151,20 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     val sleepMinuten = einstellungen.mentalitaetSleepMinuten
     val lautstaerke = einstellungen.mentalitaetLautstaerke
     val probeLaeuft by MentalitaetSpieler.probeLaeuft.collectAsState()
-    val saetze by MentalitaetSpeicher.stand.collectAsState()
+    val alleSaetze by MentalitaetSpeicher.stand.collectAsState()
+    val reiterListe by MentalitaetSpeicher.reiter.collectAsState()
+    val gewaehltRoh by MentalitaetSpeicher.gewaehlterReiter.collectAsState()
+    val gewaehlt = if (reiterListe.any { it.id == gewaehltRoh }) gewaehltRoh else reiterListe.first().id
+    val gewaehlterReiter = reiterListe.first { it.id == gewaehlt }
+    val saetze = remember(alleSaetze, reiterListe, gewaehlt) { saetzeImReiter(alleSaetze, reiterListe, gewaehlt) }
     val speicherHinweis by MentalitaetSpeicher.hinweis.collectAsState()
     val spielStand by MentalitaetSpieler.stand.collectAsState()
 
     var reglerSatzId by remember { mutableStateOf<Long?>(null) }
     var bearbeiteSatzId by remember { mutableStateOf<Long?>(null) }
     var einstellungenOffen by remember { mutableStateOf(false) }
+    var reiterAnlegenOffen by remember { mutableStateOf(false) }
+    var reiterLoeschenId by remember { mutableStateOf<Long?>(null) }
     var ziehReihe by remember { mutableStateOf<List<Long>?>(null) }
 
     LaunchedEffect(Unit) { MentalitaetSpeicher.sicher(appContext) }
@@ -191,8 +208,18 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    fun reiterWaehlen(id: Long) {
+        if (id == gewaehlt) return
+        ziehReihe = null
+        reglerSatzId = null
+        bearbeiteSatzId = null
+        MentalitaetSpeicher.gewaehlterReiter.value = id
+    }
+
     BackHandler {
         when {
+            reiterAnlegenOffen -> reiterAnlegenOffen = false
+            reiterLoeschenId != null -> reiterLoeschenId = null
             einstellungenOffen -> einstellungenOffen = false
             reglerSatzId != null -> reglerSatzId = null
             bearbeiteSatzId != null -> bearbeiteSatzId = null
@@ -207,12 +234,30 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
         if (reorder.dragging) haptik.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     var vorherAnzahl by remember { mutableIntStateOf(saetze.size) }
-    LaunchedEffect(saetze.size) {
-        if (vorherAnzahl > 0 && saetze.size > vorherAnzahl) {
+    var vorherReiter by remember { mutableStateOf(gewaehlt) }
+    LaunchedEffect(gewaehlt, saetze.size) {
+        if (vorherReiter != gewaehlt) {
+            // Reiterwechsel: oben beginnen, nicht zum Ende springen.
+            listState.scrollToItem(0)
+        } else if (vorherAnzahl > 0 && saetze.size > vorherAnzahl) {
             listState.animateScrollToItem(saetze.lastIndex)
         }
+        vorherReiter = gewaehlt
         vorherAnzahl = saetze.size
     }
+    val reiterScroll = rememberScrollState()
+    var vorherReiterZahl by remember { mutableIntStateOf(reiterListe.size) }
+    LaunchedEffect(reiterListe.size) {
+        // Ein neuer Reiter kommt hinten an: sichtbar machen.
+        if (reiterListe.size > vorherReiterZahl) reiterScroll.animateScrollTo(reiterScroll.maxValue)
+        vorherReiterZahl = reiterListe.size
+    }
+    val laufModus = spielStand.modus.takeIf { spielStand.laeuft }
+    val laufHinweis = when (laufModus) {
+        MentalModus.Zufall -> "Zufall · "
+        is MentalModus.Reiter -> if (laufModus.id != gewaehlt) reiterListe.firstOrNull { it.id == laufModus.id }?.let { "„${it.name}“ · " } else null
+        null -> null
+    }.orEmpty()
 
     val nimmtAuf = vm.mentalitaetNimmtAuf
     val schreibtMit = vm.mentalitaetSchreibtMit
@@ -250,7 +295,7 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                             }
                         }
                         Text(
-                            untertitel,
+                            if (spielStand.laeuft) laufHinweis + untertitel else untertitel,
                             color = when {
                                 spielStand.laeuft && !spielStand.pausiert && spielStand.internetProbleme -> f.gefahr
                                 spielStand.laeuft -> MENTAL_AKZENT
@@ -261,6 +306,69 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    // Minus: geöffneten Reiter löschen (nach Bestätigung); der letzte Reiter bleibt.
+                    val loeschbar = reiterListe.size > 1
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .glas(f, 22.dp, erhoeht = if (loeschbar) 0.8f else 0.3f, fuellung = f.flaecheStark)
+                            .alpha(if (loeschbar) 1f else 0.45f)
+                            .antippen {
+                                if (loeschbar) {
+                                    einstellungenOffen = false
+                                    reglerSatzId = null
+                                    bearbeiteSatzId = null
+                                    reiterLoeschenId = gewaehlt
+                                } else {
+                                    vm.meldung = "Der letzte Reiter bleibt erhalten."
+                                }
+                            }
+                            .semantics { contentDescription = "Reiter „${gewaehlterReiter.name}“ löschen" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Remove, null, tint = if (loeschbar) f.text else f.textSchwach, modifier = Modifier.size(24.dp))
+                    }
+                }
+
+                // ---- Reiter (Kategorien), waagerecht scrollbar, daneben Plus für einen neuen Reiter
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        Modifier.weight(1f, fill = false).horizontalScroll(reiterScroll).padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        reiterListe.forEach { r ->
+                            val aktiv = r.id == gewaehlt
+                            val anzahl = saetzeImReiter(alleSaetze, reiterListe, r.id).size
+                            val spielt = laufModus is MentalModus.Reiter && laufModus.id == r.id
+                            ReiterChip(
+                                reiter = r,
+                                anzahl = anzahl,
+                                aktiv = aktiv,
+                                spielt = spielt,
+                                beiTippen = { reiterWaehlen(r.id) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .glas(f, 20.dp, erhoeht = 0.9f, fuellung = f.flaecheStark, toenung = MENTAL_AKZENT)
+                            .antippen {
+                                einstellungenOffen = false
+                                reglerSatzId = null
+                                bearbeiteSatzId = null
+                                reiterAnlegenOffen = true
+                            }
+                            .semantics { contentDescription = "Neuen Reiter anlegen" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = MENTAL_AKZENT, modifier = Modifier.size(22.dp))
                     }
                 }
 
@@ -299,9 +407,12 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                     if (gezeigt.isEmpty()) {
                         item(key = -1L) {
                             Karte(Modifier.padding(top = 6.dp)) {
-                                Text("Deine mentalen Sätze", color = f.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "Tippe unten rechts auf Plus, um deinen ersten Satz einzusprechen. Rechts daneben legst du später fest, wie oft er wiederholt wird.",
+                                    if (alleSaetze.isEmpty()) "Deine mentalen Sätze" else "„${gewaehlterReiter.name}“ ist noch leer",
+                                    color = f.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    "Tippe unten rechts auf Plus, um einen Satz in diesen Reiter einzusprechen. Rechts daneben legst du später fest, wie oft er wiederholt wird.",
                                     color = f.textLeise,
                                     fontSize = 14.sp,
                                     lineHeight = 20.sp,
@@ -413,8 +524,9 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                     )
                 }
 
-                val kannVorlesen = gezeigt.isNotEmpty() || spielStand.laeuft
                 val laeuft = spielStand.laeuft
+                val kannVorlesen = gezeigt.isNotEmpty() || laeuft
+                val kannZufall = alleSaetze.isNotEmpty()
 
                 // Pause/Weiter: nur sichtbar, solange eine Session läuft; hält genau an der aktuellen Stelle an und setzt dort fort.
                 if (laeuft) {
@@ -441,39 +553,79 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                         )
                     }
                 }
-                Box(
-                    Modifier
-                        .size(62.dp)
-                        .then(
-                            when {
-                                laeuft -> Modifier.knopf3d(f.gefahr, f.gefahr.copy(alpha = 0.82f), 31.dp, f.dunkel)
-                                kannVorlesen -> Modifier.glas(f, 31.dp, erhoeht = 1.2f, fuellung = f.flaecheStark, toenung = MENTAL_AKZENT)
-                                else -> Modifier.glas(f, 31.dp, erhoeht = 0.3f, fuellung = f.flaeche).alpha(0.45f)
-                            },
-                        )
-                        .antippen(haptik = kannVorlesen) {
-                            if (laeuft) {
-                                MentalitaetSpieler.stopp()
-                            } else if (gezeigt.isNotEmpty()) {
-                                if (diktatAktiv) {
-                                    vm.meldung = "Bitte erst das Einsprechen beenden."
-                                } else {
-                                    MentalitaetSpieler.starten(appContext, gezeigt)
+                if (laeuft) {
+                    // Stopp beendet die laufende Session, egal ob Reiter oder Zufall.
+                    Box(
+                        Modifier
+                            .size(62.dp)
+                            .knopf3d(f.gefahr, f.gefahr.copy(alpha = 0.82f), 31.dp, f.dunkel)
+                            .antippen { MentalitaetSpieler.stopp() }
+                            .semantics { contentDescription = "Vorlesen stoppen" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Stop, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                    }
+                } else {
+                    // Lautsprecher: nur die Sätze des geöffneten Reiters in ihrer Reihenfolge.
+                    Box(
+                        Modifier
+                            .size(62.dp)
+                            .then(
+                                if (kannVorlesen) Modifier.glas(f, 31.dp, erhoeht = 1.2f, fuellung = f.flaecheStark, toenung = MENTAL_AKZENT)
+                                else Modifier.glas(f, 31.dp, erhoeht = 0.3f, fuellung = f.flaeche).alpha(0.45f),
+                            )
+                            .antippen(haptik = kannVorlesen) {
+                                when {
+                                    gezeigt.isEmpty() -> vm.meldung = "Im Reiter „${gewaehlterReiter.name}“ sind noch keine Sätze."
+                                    diktatAktiv -> vm.meldung = "Bitte erst das Einsprechen beenden."
+                                    else -> MentalitaetSpieler.starten(appContext, MentalModus.Reiter(gewaehlt))
                                 }
                             }
-                        }
-                        .semantics { contentDescription = if (laeuft) "Vorlesen stoppen" else "Vorlesen starten" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (laeuft) {
-                        Icon(Icons.Rounded.Stop, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                    } else {
+                            .semantics { contentDescription = "Reiter „${gewaehlterReiter.name}“ vorlesen" },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.VolumeUp,
                             null,
                             tint = if (kannVorlesen) f.text else f.textSchwach,
                             modifier = Modifier.size(28.dp),
                         )
+                    }
+                    // Zufalls-Lautsprecher: alle Sätze aller Reiter in zufälligen Durchläufen (Zufallszeichen unten rechts).
+                    Box(
+                        Modifier
+                            .size(62.dp)
+                            .then(
+                                if (kannZufall) Modifier.glas(f, 31.dp, erhoeht = 1.2f, fuellung = f.flaecheStark, toenung = MENTAL_AKZENT_HELL)
+                                else Modifier.glas(f, 31.dp, erhoeht = 0.3f, fuellung = f.flaeche).alpha(0.45f),
+                            )
+                            .antippen(haptik = kannZufall) {
+                                when {
+                                    !kannZufall -> vm.meldung = "Es gibt noch keine Sätze für die Zufallswiedergabe."
+                                    diktatAktiv -> vm.meldung = "Bitte erst das Einsprechen beenden."
+                                    else -> MentalitaetSpieler.starten(appContext, MentalModus.Zufall)
+                                }
+                            }
+                            .semantics { contentDescription = "Zufallswiedergabe aller Reiter starten" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.VolumeUp,
+                            null,
+                            tint = if (kannZufall) f.text else f.textSchwach,
+                            modifier = Modifier.size(26.dp).padding(end = 4.dp, bottom = 4.dp),
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 9.dp, bottom = 9.dp)
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(if (kannZufall) MENTAL_AKZENT_HELL else f.textSchwach),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        }
                     }
                 }
 
@@ -532,6 +684,38 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                 },
                 schliessen = { einstellungenOffen = false },
             )
+        }
+
+        // ---- Neuer Reiter
+        if (reiterAnlegenOffen) {
+            ReiterAnlegenEbene(
+                pruefen = { name -> reiterNamePruefen(name, reiterListe) },
+                beiAnlegen = { name ->
+                    reiterAnlegenOffen = false
+                    ToolsAnsicht.hintergrund.launch {
+                        MentalitaetSpeicher.reiterAnlegen(appContext, name) { grund -> vm.meldung = grund }
+                    }
+                },
+                schliessen = { reiterAnlegenOffen = false },
+            )
+        }
+
+        // ---- Reiter löschen: Bestätigung mit Anzahl der enthaltenen Sätze
+        reiterLoeschenId?.let { id ->
+            val r = reiterListe.firstOrNull { it.id == id }
+            if (r == null) {
+                LaunchedEffect(id) { reiterLoeschenId = null }
+            } else {
+                ReiterLoeschenEbene(
+                    reiter = r,
+                    anzahl = saetzeImReiter(alleSaetze, reiterListe, id).size,
+                    beiLoeschen = {
+                        reiterLoeschenId = null
+                        ToolsAnsicht.hintergrund.launch { MentalitaetSpeicher.reiterLoeschen(appContext, id) }
+                    },
+                    schliessen = { reiterLoeschenId = null },
+                )
+            }
         }
 
         // ---- Wiederholungszahl-Schieberegler (1 bis 10), bequem unten am Daumen
@@ -1272,6 +1456,181 @@ private fun SatzBearbeitenEbene(
                 Knopf("Abbrechen", Modifier.weight(1f), haupt = false, aktion = ::zu)
                 Knopf("Speichern", Modifier.weight(1f), icon = Icons.Rounded.Check, farbe = MENTAL_AKZENT, aktion = ::sichern)
             }
+        }
+    }
+}
+
+/** Ein Reiter als Glas-Pille: geöffnet getönt und fett, mit Anzahl der Sätze; ein Punkt zeigt, dass er gerade vorgelesen wird. */
+@Composable
+private fun ReiterChip(reiter: MentalReiter, anzahl: Int, aktiv: Boolean, spielt: Boolean, beiTippen: () -> Unit) {
+    val f = LocalFarben.current
+    Row(
+        Modifier
+            .heightIn(min = 40.dp)
+            .glas(
+                f,
+                20.dp,
+                erhoeht = if (aktiv) 1.2f else 0.5f,
+                fuellung = if (aktiv) f.flaecheStark else f.flaeche,
+                toenung = if (aktiv) MENTAL_AKZENT else null,
+            )
+            .antippen { beiTippen() }
+            .semantics { contentDescription = "Reiter ${reiter.name}, $anzahl " + (if (anzahl == 1) "Satz" else "Sätze") + if (aktiv) ", geöffnet" else "" }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (spielt) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(MENTAL_AKZENT))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            reiter.name,
+            color = if (aktiv) MENTAL_AKZENT else f.text,
+            fontSize = 15.sp,
+            fontWeight = if (aktiv) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+        )
+        if (anzahl > 0) {
+            Text(
+                " $anzahl",
+                color = if (aktiv) MENTAL_AKZENT.copy(alpha = 0.75f) else f.textLeise,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Gemeinsamer Rahmen der Reiter-Ebenen: abgedunkelter Hintergrund, Glaskarte unten (über der Tastatur). */
+@Composable
+private fun MentalEbene(schliessen: () -> Unit, inhalt: @Composable () -> Unit) {
+    val f = LocalFarben.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = if (f.dunkel) 0.58f else 0.34f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = schliessen,
+            ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .glas(f, 26.dp, erhoeht = 1.6f, fuellung = menueFlaeche(f).copy(alpha = 0.98f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+        ) { inhalt() }
+    }
+}
+
+@Composable
+private fun ReiterAnlegenEbene(pruefen: (String) -> String?, beiAnlegen: (String) -> Unit, schliessen: () -> Unit) {
+    val f = LocalFarben.current
+    val fokus = remember { FocusRequester() }
+    val tastatur = LocalSoftwareKeyboardController.current
+    var name by remember { mutableStateOf("") }
+    var fehler by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { fokus.requestFocus() }
+        tastatur?.show()
+    }
+    DisposableEffect(Unit) { onDispose { tastatur?.hide() } }
+    fun zu() {
+        tastatur?.hide()
+        schliessen()
+    }
+    fun anlegen() {
+        val grund = pruefen(name)
+        if (grund != null) {
+            fehler = grund
+            return
+        }
+        tastatur?.hide()
+        beiAnlegen(name.trim())
+    }
+    MentalEbene(::zu) {
+        Text("Neuer Reiter", color = f.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it.take(MAX_REITER_NAME_EINGABE); fehler = null },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).focusRequester(fokus),
+            placeholder = { Text("Name, z. B. Sport", color = f.textSchwach) },
+            singleLine = true,
+            isError = fehler != null,
+            shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            textStyle = TextStyle(color = f.text, fontSize = 16.sp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = f.text,
+                unfocusedTextColor = f.text,
+                cursorColor = MENTAL_AKZENT,
+                focusedBorderColor = MENTAL_AKZENT,
+                unfocusedBorderColor = f.rand,
+                focusedContainerColor = f.flaecheStark,
+                unfocusedContainerColor = f.flaecheStark,
+            ),
+        )
+        fehler?.let { Text(it, Modifier.padding(top = 6.dp), color = f.gefahr, fontSize = 13.sp) }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Knopf("Abbrechen", Modifier.weight(1f), haupt = false, aktion = ::zu)
+            Knopf("Anlegen", Modifier.weight(1f), icon = Icons.Rounded.Check, farbe = MENTAL_AKZENT, aktion = ::anlegen)
+        }
+    }
+}
+
+private const val MAX_REITER_NAME_EINGABE = 40
+
+@Composable
+private fun ReiterLoeschenEbene(reiter: MentalReiter, anzahl: Int, beiLoeschen: () -> Unit, schliessen: () -> Unit) {
+    val f = LocalFarben.current
+    MentalEbene(schliessen) {
+        Text("Möchtest du diesen Reiter wirklich löschen?", color = f.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Reiter „${reiter.name}“",
+            Modifier.padding(top = 6.dp),
+            color = MENTAL_AKZENT,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (anzahl > 0) {
+            Row(
+                Modifier
+                    .padding(top = 12.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(f.gefahr.copy(alpha = 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Delete, null, tint = f.gefahr, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    (if (anzahl == 1) "Darin ist noch 1 mentaler Satz. Er wird" else "Darin sind noch $anzahl mentale Sätze. Sie werden") +
+                        " mit dem Reiter endgültig gelöscht und lassen sich nicht wiederherstellen.",
+                    color = f.gefahr,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        } else {
+            Text("Der Reiter ist leer.", Modifier.padding(top = 8.dp), color = f.textLeise, fontSize = 14.sp)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Knopf("Abbrechen", Modifier.weight(1f), haupt = false, aktion = schliessen)
+            Knopf("Löschen", Modifier.weight(1f), icon = Icons.Rounded.Delete, farbe = f.gefahr, aktion = beiLoeschen)
         }
     }
 }

@@ -1669,9 +1669,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> {
                 de.frank.jarvis.mentalitaet.MentalitaetSpieler.zurueckstellen()
                 mentalitaetStartAbbrechen = false
+                // Der beim Tippen geöffnete Reiter bekommt den Satz, auch wenn Frank vor dem Erkennen wechselt.
+                val reiterId = de.frank.jarvis.mentalitaet.MentalitaetSpeicher.gewaehlterReiter.value
                 diktatZiel = { text ->
                     viewModelScope.launch {
-                        de.frank.jarvis.mentalitaet.MentalitaetSpeicher.hinzufuegen(getApplication(), text)
+                        de.frank.jarvis.mentalitaet.MentalitaetSpeicher.hinzufuegen(getApplication(), text, reiterId = reiterId)
                     }
                 }
                 mentalitaetDiktat = true

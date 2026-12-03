@@ -62,24 +62,108 @@ fun parseMentalitaetPauseSekunden(eingabe: String): Int {
     return wert
 }
 
+/** Fester Reiter „Allgemein“: seine Sätze liegen wie bisher in `mentalitaet/saetze.json` (verlustfrei, auch für ältere Fassungen lesbar). */
+const val ALLGEMEIN_ID = 1L
+const val ARBEIT_ID = 2L
+const val MENSCHEN_ID = 3L
+const val MAX_REITER_NAME = 30
+
+/** Ein Reiter (Kategorie) unter Tools → Mentalität. */
+data class MentalReiter(val id: Long, val name: String) {
+    fun json(): JSONObject = JSONObject().put("id", id).put("name", name)
+
+    companion object {
+        fun aus(o: JSONObject): MentalReiter? {
+            val id = o.optLong("id", 0L)
+            val name = o.optString("name").trim()
+            if (id <= 0L || name.isEmpty()) return null
+            return MentalReiter(id, name)
+        }
+    }
+}
+
+/** Die drei Reiter, solange Frank nichts daran geändert hat (feste ids, damit Handy und Tablet dieselben haben). */
+val STANDARD_REITER = listOf(
+    MentalReiter(ALLGEMEIN_ID, "Allgemein"),
+    MentalReiter(ARBEIT_ID, "Arbeit"),
+    MentalReiter(MENSCHEN_ID, "Menschen"),
+)
+
+/** Vergleichsform eines Reiternamens: klein, Umlaute ausgeschrieben, nur Buchstaben und Ziffern. */
+fun reiterNormiert(name: String): String = name.trim().lowercase(Locale.GERMAN)
+    .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+    .replace(Regex("[^a-z0-9]"), "")
+
+private val ZUFALL_WOERTER = setOf(
+    "random", "randomplay", "randommodus", "zufall", "zufaellig", "zufallswiedergabe", "zufallsmodus",
+    "zufaelligewiedergabe", "shuffle", "zufallsplay", "allezufaellig",
+)
+
+/** Ergebnis der Reiterwahl per Sprache. */
+sealed class ReiterWahl {
+    data object Zufall : ReiterWahl()
+    data class Gefunden(val reiter: MentalReiter) : ReiterWahl()
+    data object Unbekannt : ReiterWahl()
+}
+
 /**
- * Ein persönlicher mentaler Satz mit seiner Wiederholungszahl (1 bis 10).
- * Die [id] ist ein stabiler positiver Long-Wert (direkt passend für Drag-and-Drop und Abgleich).
+ * Ordnet eine gesprochene Angabe einem Reiter oder der Zufallswiedergabe zu: nur bei genau gleichem Namen
+ * (Groß-/Kleinschreibung, Umlautschreibweise und Satzzeichen egal, „Reiter“/„Kategorie“ davor oder danach erlaubt),
+ * nie ein ähnlicher Reiter als Ersatz.
+ */
+fun reiterWaehlen(eingabe: String, liste: List<MentalReiter>): ReiterWahl {
+    val roh = reiterNormiert(eingabe)
+    val kandidaten = listOf(
+        roh,
+        roh.removePrefix("reiter").removePrefix("kategorie"),
+        roh.removeSuffix("reiter").removeSuffix("kategorie"),
+    ).filter { it.isNotEmpty() }.distinct()
+    for (k in kandidaten) liste.firstOrNull { reiterNormiert(it.name) == k }?.let { return ReiterWahl.Gefunden(it) }
+    if (kandidaten.any { it in ZUFALL_WOERTER }) return ReiterWahl.Zufall
+    return ReiterWahl.Unbekannt
+}
+
+/** Prüft einen neuen Reiternamen; liefert den Grund, wenn er nicht geht, sonst null. */
+fun reiterNamePruefen(name: String, liste: List<MentalReiter>): String? {
+    val sauber = name.trim()
+    val norm = reiterNormiert(sauber)
+    return when {
+        norm.isEmpty() -> "Der Name braucht mindestens einen Buchstaben oder eine Ziffer."
+        sauber.length > MAX_REITER_NAME -> "Der Name darf höchstens $MAX_REITER_NAME Zeichen haben."
+        norm in ZUFALL_WOERTER -> "„$sauber“ ist für die Zufallswiedergabe reserviert."
+        liste.any { reiterNormiert(it.name) == norm } -> "Einen Reiter „$sauber“ gibt es schon."
+        else -> null
+    }
+}
+
+/** Reiter, unter dem ein Satz erscheint: sein eigener, oder der erste, falls seiner nicht (mehr) existiert. */
+fun effektiverReiter(satz: MentalSatz, liste: List<MentalReiter>): Long =
+    if (liste.any { it.id == satz.reiter }) satz.reiter else liste.firstOrNull()?.id ?: ALLGEMEIN_ID
+
+/** Sätze eines Reiters in ihrer Reihenfolge. */
+fun saetzeImReiter(saetze: List<MentalSatz>, liste: List<MentalReiter>, reiterId: Long): List<MentalSatz> =
+    saetze.filter { effektiverReiter(it, liste) == reiterId }
+
+/**
+ * Ein persönlicher mentaler Satz mit seiner Wiederholungszahl (1 bis 10) und seinem Reiter.
+ * Die [id] ist ein stabiler positiver Long-Wert, eindeutig über alle Reiter (direkt passend für Drag-and-Drop und Abgleich).
  */
 data class MentalSatz(
     val id: Long,
     val text: String,
     val wiederholungen: Int = MIN_WIEDERHOLUNGEN,
+    val reiter: Long = ALLGEMEIN_ID,
 ) {
     fun bereinigt(): MentalSatz = copy(
         text = text.trim(),
         wiederholungen = wiederholungen.coerceIn(MIN_WIEDERHOLUNGEN, MAX_WIEDERHOLUNGEN),
     )
 
-    fun json(): JSONObject = JSONObject()
+    fun json(mitReiter: Boolean = false): JSONObject = JSONObject()
         .put("id", id)
         .put("text", text)
         .put("wiederholungen", wiederholungen.coerceIn(MIN_WIEDERHOLUNGEN, MAX_WIEDERHOLUNGEN))
+        .apply { if (mitReiter) put("reiter", reiter) }
 
     companion object {
         fun aus(o: JSONObject): MentalSatz? {
@@ -88,21 +172,35 @@ data class MentalSatz(
             if (id <= 0L || text.isEmpty()) return null
             val wiederholungen = o.optInt("wiederholungen", MIN_WIEDERHOLUNGEN)
                 .coerceIn(MIN_WIEDERHOLUNGEN, MAX_WIEDERHOLUNGEN)
-            return MentalSatz(id = id, text = text, wiederholungen = wiederholungen)
+            val reiter = o.optLong("reiter", ALLGEMEIN_ID).takeIf { it > 0L } ?: ALLGEMEIN_ID
+            return MentalSatz(id = id, text = text, wiederholungen = wiederholungen, reiter = reiter)
         }
     }
 }
 
 /**
- * Dauerhafter Speicher für Franks mentale Sätze in `files/mentalitaet/saetze.json`.
+ * Dauerhafter Speicher für Franks mentale Sätze und Reiter:
+ * - `files/mentalitaet/saetze.json`: Sätze des Reiters „Allgemein“ (unverändertes Format wie vor den Reitern).
+ * - `files/mentalitaet/reiter.json`: Reiter samt Reihenfolge (fehlt sie, gelten [STANDARD_REITER]).
+ * - `files/mentalitaet/reiter-saetze.json`: Sätze aller anderen Reiter (mit Feld `reiter`).
  * Text, Reihenfolge und Wiederholungszahl überleben Schließen der Ansicht und Neustart der App
  * und werden über [de.frank.jarvis.abgleich.GedaechtnisAbgleich] zwischen Handy und Tablet abgeglichen.
  */
 object MentalitaetSpeicher {
     const val DATEI = "mentalitaet/saetze.json"
+    const val REITER_DATEI = "mentalitaet/reiter.json"
+    const val REITER_SAETZE_DATEI = "mentalitaet/reiter-saetze.json"
+    val DATEIEN = listOf(DATEI, REITER_DATEI, REITER_SAETZE_DATEI)
 
+    /** Alle Sätze: zuerst „Allgemein“, dann die übrigen; innerhalb eines Reiters in Franks Reihenfolge. */
     private val _stand = MutableStateFlow<List<MentalSatz>>(emptyList())
     val stand: StateFlow<List<MentalSatz>> = _stand
+
+    private val _reiter = MutableStateFlow(STANDARD_REITER)
+    val reiter: StateFlow<List<MentalReiter>> = _reiter
+
+    /** Der in der Ansicht geöffnete Reiter (bleibt beim Schließen und Wiederöffnen erhalten). */
+    val gewaehlterReiter = MutableStateFlow(ALLGEMEIN_ID)
 
     private val _hinweis = MutableStateFlow<String?>(null)
     val hinweis: StateFlow<String?> = _hinweis
@@ -111,7 +209,7 @@ object MentalitaetSpeicher {
     private val sperre = Mutex()
     private val zufall = SecureRandom()
 
-    private fun datei(context: Context) = File(context.filesDir, DATEI)
+    private fun datei(context: Context, pfad: String = DATEI) = File(context.filesDir, pfad)
 
     /** Für den Abgleich: Schreiben von außen unter derselben Sperre wie eigene Änderungen. */
     fun vonAussen(block: () -> Unit) = runBlocking {
@@ -133,20 +231,25 @@ object MentalitaetSpeicher {
         liveAuffrischen(context, "Abgleich Mentalität")
     }
 
-    /** Für das Live-Gedächtnis: die aktuell hinterlegten Sätze frisch aus der Datei, in ihrer Reihenfolge. */
+    /** Für das Live-Gedächtnis: die aktuell hinterlegten Sätze je Reiter, frisch aus den Dateien, in ihrer Reihenfolge. */
     fun gedaechtnis(context: Context): String {
-        // Geladen gilt der Stand im Speicher (kein Lesen mitten im Ersetzen der Datei); nach einem Abgleich frisch aus der Datei.
-        val liste = if (geladen) _stand.value else {
-            val d = datei(context.applicationContext)
-            if (!d.exists()) {
-                if (File(d.parentFile, "saetze.json.tmp").exists()) return "NICHT VERFÜGBAR: Mentalität wird gerade gespeichert"
-                return "Frank hat noch keine mentalen Sätze hinterlegt."
+        // Geladen gilt der Stand im Speicher (kein Lesen mitten im Ersetzen der Datei); nach einem Abgleich frisch aus den Dateien.
+        val (liste, reiterListe) = if (geladen) _stand.value to _reiter.value else {
+            val app = context.applicationContext
+            val d = datei(app)
+            if (File(d.parentFile, "saetze.json.tmp").exists() || File(d.parentFile, "reiter-saetze.json.tmp").exists()) {
+                return "NICHT VERFÜGBAR: Mentalität wird gerade gespeichert"
             }
-            runCatching { parseListe(d.readText()) }.getOrElse { return "NICHT VERFÜGBAR: Mentalität-Datei nicht lesbar" }
+            runCatching { liesDateien(app) }.getOrElse { return "NICHT VERFÜGBAR: Mentalität-Datei nicht lesbar" }
         }
-        if (liste.isEmpty()) return "Frank hat noch keine mentalen Sätze hinterlegt."
+        val namen = reiterListe.joinToString(", ") { it.name }
+        if (liste.isEmpty()) return "Frank hat noch keine mentalen Sätze hinterlegt (Reiter: $namen)."
         // Die id hält einen Satz beim Bearbeiten als dasselbe Element (keine Meldung „entfernt“ und „neu“).
-        return liste.joinToString("\n") { "- " + it.text.replace(Regex("\\s+"), " ") + " [id ${it.id}]" }
+        return reiterListe.joinToString("\n") { r ->
+            val darin = saetzeImReiter(liste, reiterListe, r.id)
+            if (darin.isEmpty()) "Reiter „${r.name}“: leer"
+            else "Reiter „${r.name}“:\n" + darin.joinToString("\n") { "- " + it.text.replace(Regex("\\s+"), " ") + " [id ${it.id}]" }
+        }
     }
 
     private fun liveAuffrischen(context: Context, anlass: String) {
@@ -154,23 +257,36 @@ object MentalitaetSpeicher {
     }
 
     /**
-     * Drei-Wege-Zusammenführung für den Abgleich bei gleichzeitiger Änderung auf Handy und Tablet.
-     * Je Satz (nach [MentalSatz.id]): nur eine Seite geändert → deren Fassung; beide geändert → jüngere;
+     * Drei-Wege-Zusammenführung für den Abgleich bei gleichzeitiger Änderung auf Handy und Tablet (für alle drei Dateien;
+     * [pfad] wählt Pflichtfeld und verglichene Felder).
+     * Je Eintrag (nach id): nur eine Seite geändert → deren Fassung; beide geändert → jüngere;
      * auf einer Seite gelöscht und auf der anderen unverändert → weg; neu auf einer Seite → bleibt.
      * Reihenfolge: hat nur eine Seite umsortiert, gilt deren Reihenfolge, sonst die der jüngeren.
      */
-    fun fuehreZusammen(basisText: String, lokalText: String, fernText: String, fernGewinnt: Boolean): String {
+    fun fuehreZusammen(basisText: String, lokalText: String, fernText: String, fernGewinnt: Boolean, pfad: String = DATEI): String {
+        val pflicht = if (pfad == REITER_DATEI) "name" else "text"
+        val felder = when (pfad) {
+            REITER_DATEI -> listOf("name")
+            REITER_SAETZE_DATEI -> listOf("text", "wiederholungen", "reiter")
+            else -> listOf("text", "wiederholungen")
+        }
         fun liste(t: String): List<JSONObject> = JSONArray(t).let { a ->
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }
-                .filter { it.optLong("id", 0L) > 0L && it.optString("text").isNotBlank() }
+                .filter { it.optLong("id", 0L) > 0L && it.optString(pflicht).isNotBlank() }
+        }
+        fun wert(o: JSONObject?, k: String): String? = o?.let {
+            when (k) {
+                "wiederholungen" -> it.optInt(k, 1).toString()
+                "reiter" -> it.optLong(k, ALLGEMEIN_ID).toString()
+                else -> it.optString(k)
+            }
         }
         val b = liste(basisText).associateBy { it.optLong("id") }
         val l = liste(lokalText)
         val f = liste(fernText)
         val lm = l.associateBy { it.optLong("id") }
         val fm = f.associateBy { it.optLong("id") }
-        fun gleich(x: JSONObject?, y: JSONObject?) =
-            x?.optString("text") == y?.optString("text") && x?.optInt("wiederholungen", 1) == y?.optInt("wiederholungen", 1)
+        fun gleich(x: JSONObject?, y: JSONObject?) = felder.all { wert(x, it) == wert(y, it) }
 
         val ergebnis = LinkedHashMap<Long, JSONObject>()
         for (id in (lm.keys + fm.keys)) {
@@ -212,19 +328,37 @@ object MentalitaetSpeicher {
         sperre.withLock { laden(context.applicationContext) }
     }
 
+    /** Liest alle drei Dateien (wirft bei beschädigtem Inhalt). */
+    private fun liesDateien(context: Context): Pair<List<MentalSatz>, List<MentalReiter>> {
+        val allgemein = datei(context).takeIf { it.exists() }?.let { parseListe(it.readText()) }.orEmpty()
+            .map { it.copy(reiter = ALLGEMEIN_ID) }
+        val andere = datei(context, REITER_SAETZE_DATEI).takeIf { it.exists() }?.let { parseListe(it.readText()) }.orEmpty()
+        val reiterListe = datei(context, REITER_DATEI).takeIf { it.exists() }?.let { parseReiter(it.readText()) } ?: STANDARD_REITER
+        val gesehen = HashSet<Long>()
+        return (allgemein + andere).filter { gesehen.add(it.id) } to reiterListe
+    }
+
     private suspend fun laden(context: Context) {
         if (geladen) return
         withContext(Dispatchers.IO) {
-            val d = datei(context)
-            val liste = if (d.exists()) runCatching {
-                parseListe(d.readText())
-            }.getOrElse {
-                val sicherung = File(d.parentFile, "saetze.defekt-${System.currentTimeMillis()}.json")
-                d.renameTo(sicherung)
-                _hinweis.value = "Die Mentalität-Datei war beschädigt und liegt als ${sicherung.name} beiseite. Neue Sätze werden frisch gespeichert."
-                emptyList()
-            } else emptyList()
-            _stand.value = liste
+            fun <T> lies(pfad: String, leer: T, parse: (String) -> T): T {
+                val d = datei(context, pfad)
+                if (!d.exists()) return leer
+                return runCatching { parse(d.readText()) }.getOrElse {
+                    val name = pfad.substringAfterLast('/').removeSuffix(".json")
+                    val sicherung = File(d.parentFile, "$name.defekt-${System.currentTimeMillis()}.json")
+                    d.renameTo(sicherung)
+                    _hinweis.value = "Eine Mentalität-Datei war beschädigt und liegt als ${sicherung.name} beiseite. Neue Sätze werden frisch gespeichert."
+                    leer
+                }
+            }
+            val allgemein = lies(DATEI, emptyList()) { parseListe(it) }.map { it.copy(reiter = ALLGEMEIN_ID) }
+            val andere = lies(REITER_SAETZE_DATEI, emptyList()) { parseListe(it) }
+            val reiterListe = lies(REITER_DATEI, STANDARD_REITER) { parseReiter(it) }
+            val gesehen = HashSet<Long>()
+            _reiter.value = reiterListe
+            _stand.value = (allgemein + andere).filter { gesehen.add(it.id) }
+            if (reiterListe.none { it.id == gewaehlterReiter.value }) gewaehlterReiter.value = reiterListe.first().id
             geladen = true
         }
     }
@@ -240,31 +374,65 @@ object MentalitaetSpeicher {
         return aus
     }
 
-    internal fun serialisiereListe(liste: List<MentalSatz>): String =
-        JSONArray().apply { liste.forEach { put(it.bereinigt().json()) } }.toString(2)
+    /** Reiterliste; leer oder unlesbar ergibt mindestens „Allgemein“. */
+    internal fun parseReiter(jsonText: String): List<MentalReiter> {
+        val a = JSONArray(jsonText)
+        val gesehen = HashSet<Long>()
+        val aus = (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(MentalReiter::aus) }.filter { gesehen.add(it.id) }
+        return aus.ifEmpty { listOf(STANDARD_REITER.first()) }
+    }
+
+    /** Format von saetze.json (ohne Reiterfeld, wie vor den Reitern). */
+    internal fun serialisiereListe(liste: List<MentalSatz>, mitReiter: Boolean = false): String =
+        JSONArray().apply { liste.forEach { put(it.bereinigt().json(mitReiter)) } }.toString(2)
+
+    internal fun serialisiereReiter(liste: List<MentalReiter>): String =
+        JSONArray().apply { liste.forEach { put(it.json()) } }.toString(2)
 
     private fun neueId(bestehend: Set<Long>): Long {
         while (true) {
-            val kandidat = (zufall.nextLong() and Long.MAX_VALUE).coerceAtLeast(1L)
+            val kandidat = (zufall.nextLong() and Long.MAX_VALUE).coerceAtLeast(1_000L)
             if (kandidat !in bestehend) return kandidat
         }
     }
 
-    private fun schreibe(context: Context, liste: List<MentalSatz>) {
-        val d = datei(context).apply { parentFile?.mkdirs() }
-        val tmp = File(d.parentFile, "saetze.json.tmp")
-        tmp.writeText(serialisiereListe(liste))
+    private fun schreibeDatei(context: Context, pfad: String, text: String) {
+        val d = datei(context, pfad).apply { parentFile?.mkdirs() }
+        val tmp = File(d.parentFile, d.name + ".tmp")
+        tmp.writeText(text)
         if (!tmp.renameTo(d)) {
             d.delete()
             check(tmp.renameTo(d)) { "Mentalität-Datei ließ sich nicht ersetzen" }
         }
-        _stand.value = liste
+    }
+
+    /** Schreibt nur die Dateien, deren Inhalt sich wirklich ändert (sonst gäbe es unnötige Abgleiche). */
+    private fun schreibe(context: Context, liste: List<MentalSatz>, reiterListe: List<MentalReiter> = _reiter.value) {
+        val alt = _stand.value
+        val allgemeinNeu = liste.filter { it.reiter == ALLGEMEIN_ID }
+        val andereNeu = liste.filter { it.reiter != ALLGEMEIN_ID }
+        if (allgemeinNeu != alt.filter { it.reiter == ALLGEMEIN_ID } || !datei(context).exists()) {
+            schreibeDatei(context, DATEI, serialisiereListe(allgemeinNeu))
+        }
+        if (andereNeu != alt.filter { it.reiter != ALLGEMEIN_ID }) {
+            schreibeDatei(context, REITER_SAETZE_DATEI, serialisiereListe(andereNeu, mitReiter = true))
+        }
+        if (reiterListe != _reiter.value) {
+            schreibeDatei(context, REITER_DATEI, serialisiereReiter(reiterListe))
+        }
+        _stand.value = allgemeinNeu + andereNeu
+        _reiter.value = reiterListe
         _hinweis.value = null
         runCatching { de.frank.jarvis.abgleich.GedaechtnisAbgleich.anstossen() }
         liveAuffrischen(context, "Mentalität geändert")
     }
 
-    suspend fun hinzufuegen(context: Context, text: String, wiederholungen: Int = MIN_WIEDERHOLUNGEN): MentalSatz? {
+    suspend fun hinzufuegen(
+        context: Context,
+        text: String,
+        wiederholungen: Int = MIN_WIEDERHOLUNGEN,
+        reiterId: Long = gewaehlterReiter.value,
+    ): MentalSatz? {
         val sauber = text.trim()
         if (sauber.isEmpty()) return null
         val app = context.applicationContext
@@ -272,10 +440,12 @@ object MentalitaetSpeicher {
             laden(app)
             withContext(Dispatchers.IO + NonCancellable) {
                 val alt = _stand.value
+                val ziel = reiterId.takeIf { id -> _reiter.value.any { it.id == id } } ?: _reiter.value.first().id
                 val neuSatz = MentalSatz(
                     id = neueId(alt.map { it.id }.toSet()),
                     text = sauber,
                     wiederholungen = wiederholungen.coerceIn(MIN_WIEDERHOLUNGEN, MAX_WIEDERHOLUNGEN),
+                    reiter = ziel,
                 )
                 runCatching {
                     schreibe(app, alt + neuSatz)
@@ -334,18 +504,61 @@ object MentalitaetSpeicher {
         }
     }
 
-    /** Neue Reihenfolge nach Drag-and-Drop; fehlende Kennungen bleiben hinten in alter Reihenfolge. */
+    /**
+     * Neue Reihenfolge nach Drag-and-Drop innerhalb eines Reiters: [ids] sind die Sätze dieses Reiters;
+     * Sätze anderer Reiter bleiben unberührt, nicht genannte Sätze des Reiters hinten in alter Reihenfolge.
+     */
     suspend fun reihenfolge(context: Context, ids: List<Long>) {
         val app = context.applicationContext
         sperre.withLock {
             laden(app)
             withContext(Dispatchers.IO + NonCancellable) {
                 val alt = _stand.value
-                val neu = ordneNachIds(alt, ids)
+                val neu = ordneInReiter(alt, ids)
                 if (neu.map { it.id } != alt.map { it.id }) {
                     runCatching { schreibe(app, neu) }
                         .onFailure { _hinweis.value = "Die neue Reihenfolge ließ sich nicht speichern (Speicher voll?)." }
                 }
+            }
+        }
+    }
+
+    /** Legt einen Reiter hinten an. Liefert ihn, oder null mit dem Grund in [grund]. */
+    suspend fun reiterAnlegen(context: Context, name: String, grund: (String) -> Unit = {}): MentalReiter? {
+        val app = context.applicationContext
+        return sperre.withLock {
+            laden(app)
+            withContext(Dispatchers.IO + NonCancellable) {
+                val alt = _reiter.value
+                reiterNamePruefen(name, alt)?.let { grund(it); return@withContext null }
+                val neu = MentalReiter(neueId(alt.map { it.id }.toSet() + _stand.value.map { it.id }), name.trim())
+                runCatching {
+                    schreibe(app, _stand.value, alt + neu)
+                    gewaehlterReiter.value = neu.id
+                    neu
+                }.onFailure { grund("Der Reiter ließ sich nicht speichern (Speicher voll?).") }.getOrNull()
+            }
+        }
+    }
+
+    /** Löscht einen Reiter samt aller seiner Sätze. Der letzte verbleibende Reiter bleibt erhalten. */
+    suspend fun reiterLoeschen(context: Context, id: Long): Boolean {
+        val app = context.applicationContext
+        return sperre.withLock {
+            laden(app)
+            withContext(Dispatchers.IO + NonCancellable) {
+                val alt = _reiter.value
+                if (alt.size <= 1 || alt.none { it.id == id }) return@withContext false
+                val saetze = _stand.value.filterNot { effektiverReiter(it, alt) == id }
+                val rest = alt.filterNot { it.id == id }
+                runCatching {
+                    schreibe(app, saetze, rest)
+                    if (gewaehlterReiter.value == id) {
+                        val i = alt.indexOfFirst { it.id == id }
+                        gewaehlterReiter.value = rest[(i - 1).coerceIn(0, rest.lastIndex)].id
+                    }
+                    true
+                }.onFailure { _hinweis.value = "Der Reiter ließ sich nicht löschen (Speicher voll?)." }.getOrDefault(false)
             }
         }
     }
@@ -355,4 +568,11 @@ object MentalitaetSpeicher {
 fun ordneNachIds(liste: List<MentalSatz>, ids: List<Long>): List<MentalSatz> {
     val rang = ids.withIndex().associate { (i, id) -> id to i }
     return liste.withIndex().sortedBy { (i, s) -> rang[s.id] ?: (ids.size + i) }.map { it.value }
+}
+
+/** Ordnet nur die in [ids] genannten Sätze an ihren bisherigen Plätzen um; alle anderen bleiben, wo sie sind. */
+fun ordneInReiter(liste: List<MentalSatz>, ids: List<Long>): List<MentalSatz> {
+    val menge = ids.toHashSet()
+    val geordnet = ordneNachIds(liste.filter { it.id in menge }, ids).iterator()
+    return liste.map { if (it.id in menge) geordnet.next() else it }
 }

@@ -455,4 +455,69 @@ class MentalitaetTest {
         assertTrue(internet.contains(true))
         assertEquals(false, internet.last())
     }
+
+    @Test
+    fun zufallLiestJedenSatzJeDurchlaufGenauEinmalMitSeinerWiederholungszahl() {
+        val saetze = (1L..6L).map { MentalSatz(it, "Satz $it", wiederholungen = (it % 4 + 1).toInt(), reiter = if (it < 3) ALLGEMEIN_ID else ARBEIT_ID) }
+        val z = MentalZufall(java.util.Random(7))
+        var plan = z.plan(saetze)
+        repeat(50) {
+            // Ein Durchlauf: jeder Satz genau einmal, Wiederholungen direkt hintereinander.
+            assertEquals(saetze.sumOf { it.wiederholungen }, plan.size)
+            val folge = plan.map { it.satzId }.distinct()
+            assertEquals(saetze.map { it.id }.toSet(), folge.toSet())
+            assertEquals(saetze.size, folge.size)
+            for (s in saetze) {
+                val stellen = plan.withIndex().filter { it.value.satzId == s.id }.map { it.index }
+                assertEquals(s.wiederholungen, stellen.size)
+                assertEquals(stellen.last() - stellen.first() + 1, stellen.size)
+            }
+            val naechster = z.naechsterPlan(saetze)
+            // Kein unmittelbar wiederholter Satz am Übergang.
+            assertTrue(naechster.first().satzId != plan.last().satzId)
+            assertEquals(naechster, z.naechsterPlan(saetze))
+            z.durchlaufBeginnt(saetze, naechster.first().satzId)
+            plan = z.plan(saetze)
+            assertEquals(naechster, plan)
+        }
+    }
+
+    @Test
+    fun zufallMitEinemOderKeinemSatz() {
+        val z = MentalZufall(java.util.Random(1))
+        assertTrue(z.plan(emptyList()).isEmpty())
+        val einer = listOf(MentalSatz(5L, "A", wiederholungen = 4))
+        assertEquals(4, z.plan(einer).size)
+        assertEquals(4, z.naechsterPlan(einer).size)
+    }
+
+    @Test
+    fun reiterWahlNurBeiGleichemNamenOderZufall() {
+        val liste = STANDARD_REITER + MentalReiter(5000L, "Sport & Fitness")
+        assertEquals(ReiterWahl.Gefunden(STANDARD_REITER[1]), reiterWaehlen("arbeit", liste))
+        assertEquals(ReiterWahl.Gefunden(STANDARD_REITER[1]), reiterWaehlen("Reiter Arbeit", liste))
+        assertEquals(ReiterWahl.Gefunden(liste[3]), reiterWaehlen("sport fitness", liste))
+        assertEquals(ReiterWahl.Zufall, reiterWaehlen("Random Play", liste))
+        assertEquals(ReiterWahl.Zufall, reiterWaehlen("Zufallswiedergabe", liste))
+        assertEquals(ReiterWahl.Unbekannt, reiterWaehlen("Arbeiten", liste))
+        assertEquals(ReiterWahl.Unbekannt, reiterWaehlen("Familie", liste))
+        assertTrue(reiterNamePruefen("Random", liste) != null)
+        assertTrue(reiterNamePruefen("ARBEIT", liste) != null)
+        assertEquals(null, reiterNamePruefen("Familie", liste))
+    }
+
+    @Test
+    fun alteSaetzeLandenVerlustfreiInAllgemeinUndUmsortierenBleibtImReiter() {
+        val alt = """[{"id":11,"text":"Ich schaffe das","wiederholungen":4},{"id":12,"text":"Ruhe","wiederholungen":2}]"""
+        val saetze = MentalitaetSpeicher.parseListe(alt)
+        assertEquals(listOf(11L, 12L), saetze.map { it.id })
+        assertEquals(listOf(4, 2), saetze.map { it.wiederholungen })
+        assertTrue(saetze.all { it.reiter == ALLGEMEIN_ID })
+        assertEquals(saetze, saetzeImReiter(saetze, STANDARD_REITER, ALLGEMEIN_ID))
+        assertTrue(saetzeImReiter(saetze, STANDARD_REITER, ARBEIT_ID).isEmpty())
+        // saetze.json behält sein bisheriges Format (ohne Reiterfeld).
+        assertFalse(MentalitaetSpeicher.serialisiereListe(saetze).contains("reiter"))
+        val gemischt = listOf(MentalSatz(1, "a"), MentalSatz(2, "b", reiter = ARBEIT_ID), MentalSatz(3, "c"), MentalSatz(4, "d", reiter = ARBEIT_ID))
+        assertEquals(listOf(3L, 2L, 1L, 4L), ordneInReiter(gemischt, listOf(3L, 1L)).map { it.id })
+    }
 }

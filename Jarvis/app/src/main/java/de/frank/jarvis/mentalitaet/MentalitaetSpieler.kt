@@ -64,9 +64,17 @@ data class MentalSchritt(
     val wiederholungenGesamt: Int,
 )
 
+/** Was vorgelesen wird: die Sätze eines Reiters in Reihenfolge oder alle Reiter zufällig. */
+sealed class MentalModus {
+    data class Reiter(val id: Long) : MentalModus()
+    data object Zufall : MentalModus()
+}
+
 /** Beobachtbarer Zustand für die Oberfläche. */
 data class MentalSpielStand(
     val phase: MentalPhase = MentalPhase.AUS,
+    /** Modus der laufenden Session (null = keine). */
+    val modus: MentalModus? = null,
     val aktiverSatzId: Long? = null,
     val wiederholung: Int = 0,
     val wiederholungenGesamt: Int = 0,
@@ -94,6 +102,57 @@ fun mentalitaetPlan(saetze: List<MentalSatz>): List<MentalSchritt> = buildList {
         for (w in 1..anzahl) {
             add(MentalSchritt(satz.id, text, w, anzahl))
         }
+    }
+}
+
+/**
+ * Zufallswiedergabe über alle Reiter: Jeder Durchlauf ist eine neue zufällige Folge aller Sätze, jeder Satz genau einmal
+ * (mit seiner eigenen Wiederholungszahl direkt hintereinander). Die Folge des nächsten Durchlaufs steht schon fest, bevor
+ * der aktuelle endet (damit die Vorbereitung des nächsten Satzes stimmt), und beginnt bei zwei oder mehr Sätzen nie mit
+ * dem Satz, der den aktuellen beendet. Während eines Durchlaufs neu angelegte Sätze kommen hinten an, gelöschte fallen weg.
+ */
+internal class MentalZufall(private val zufall: java.util.Random = java.security.SecureRandom()) {
+    private var folge: MutableList<Long>? = null
+    private var naechste: List<Long>? = null
+
+    private fun verfuegbar(saetze: List<MentalSatz>) = saetze.filter { it.text.isNotBlank() }
+
+    /** Plan des laufenden Durchlaufs. */
+    fun plan(saetze: List<MentalSatz>): List<MentalSchritt> {
+        val da = verfuegbar(saetze)
+        val nachId = da.associateBy { it.id }
+        val f = folge ?: da.map { it.id }.shuffled(zufall).toMutableList().also { folge = it }
+        f.retainAll { it in nachId }
+        val drin = f.toHashSet()
+        f.addAll(da.map { it.id }.filter { it !in drin }.shuffled(zufall))
+        return mentalitaetPlan(f.map { nachId.getValue(it) })
+    }
+
+    /** Plan des nächsten Durchlaufs (bleibt gleich, solange sich die Satzmenge nicht ändert). */
+    fun naechsterPlan(saetze: List<MentalSatz>): List<MentalSchritt> {
+        plan(saetze)
+        val da = verfuegbar(saetze)
+        val nachId = da.associateBy { it.id }
+        val letzte = folge?.lastOrNull()
+        val n = naechste
+        val gueltig = n != null && n.size == nachId.size && n.all { it in nachId } && (n.size < 2 || n.first() != letzte)
+        val neu = if (gueltig) n!! else da.map { it.id }.shuffled(zufall).toMutableList().also { l ->
+            if (l.size >= 2 && l[0] == letzte) {
+                val j = 1 + zufall.nextInt(l.size - 1)
+                l[0] = l[j].also { l[j] = l[0] }
+            }
+        }
+        naechste = neu
+        return mentalitaetPlan(neu.map { nachId.getValue(it) })
+    }
+
+    /** Der nächste Durchlauf beginnt wirklich (mit [erste] vorn, so wie er vorbereitet und gesprochen wurde). */
+    fun durchlaufBeginnt(saetze: List<MentalSatz>, erste: Long) {
+        naechsterPlan(saetze)
+        val neu = naechste!!.toMutableList()
+        if (neu.remove(erste)) neu.add(0, erste)
+        folge = neu
+        naechste = null
     }
 }
 
@@ -152,6 +211,10 @@ internal fun mentalitaetNaechster(
 internal suspend fun mentalitaetSchleife(
     plan: List<MentalSchritt> = emptyList(),
     planAbrufen: () -> List<MentalSchritt> = { plan },
+    /** Plan des nächsten Durchlaufs (Zufall: neue Folge); Vorgabe = derselbe Plan wie bisher. */
+    naechsterPlanAbrufen: () -> List<MentalSchritt> = planAbrufen,
+    /** Ein neuer Durchlauf beginnt wirklich mit diesem Schritt (Zufall: neue Folge festschreiben). */
+    durchlaufBeginnt: (MentalSchritt) -> Unit = {},
     pauseMs: Long = MentalitaetSpieler.PAUSE_MS,
     pauseMsAbrufen: () -> Long = { pauseMs },
     pausenTaktMs: Long = Long.MAX_VALUE,
@@ -219,11 +282,19 @@ internal suspend fun mentalitaetSchleife(
             return kandidatMs >= stabilMs
         }
 
+        /** Nächster Schritt: Plan, Index darin und ob dabei ein neuer Durchlauf (mit dessen eigenem Plan) beginnt. */
+        fun ziel(plan: List<MentalSchritt>): Triple<List<MentalSchritt>, Int, Boolean> {
+            val (i, neu) = mentalitaetNaechster(plan, letzterPlan, letzter)
+            if (!neu) return Triple(plan, i, false)
+            val naechster = naechsterPlanAbrufen().ifEmpty { plan }
+            return Triple(naechster, 0, true)
+        }
+
         /** Hält die Vorbereitung passend zum aktuellen Plan (nach Drag-and-drop, Zahl- oder Textänderung). */
         fun vorabAbgleichen(vergangenMs: Long) {
             val aktuell = planAbrufen()
             if (aktuell.isEmpty()) return
-            val soll = aktuell[mentalitaetNaechster(aktuell, letzterPlan, letzter).first]
+            val soll = ziel(aktuell).let { (p, i, _) -> p[i] }
             val v = vorab
             if (v != null && !stabilGeaendert(soll, v.schritt, vergangenMs)) return
             v?.let(::verwerfe)
@@ -241,9 +312,9 @@ internal suspend fun mentalitaetSchleife(
             var durchlauf = 1
             while (isActive) {
                 vorSchritt()
-                var aktPlan = planAbrufen()
-                if (aktPlan.isEmpty()) break
-                var (index, neuerDurchlauf) = mentalitaetNaechster(aktPlan, letzterPlan, letzter)
+                val erstPlan = planAbrufen()
+                if (erstPlan.isEmpty()) break
+                var (aktPlan, index, neuerDurchlauf) = ziel(erstPlan)
                 var schritt = aktPlan[index]
 
                 var v = vorab
@@ -275,13 +346,13 @@ internal suspend fun mentalitaetSchleife(
                     if (geladenMs >= langsamMs) beiInternet(true)
                     val neuPlan = planAbrufen()
                     if (neuPlan.isEmpty()) continue
-                    val (i2, n2) = mentalitaetNaechster(neuPlan, letzterPlan, letzter)
-                    if (stabilGeaendert(neuPlan[i2], v!!.schritt, takt)) {
+                    val (p2, i2, n2) = ziel(neuPlan)
+                    if (stabilGeaendert(p2[i2], v!!.schritt, takt)) {
                         verwerfe(v!!)
-                        aktPlan = neuPlan
+                        aktPlan = p2
                         index = i2
                         neuerDurchlauf = n2
-                        schritt = neuPlan[i2]
+                        schritt = p2[i2]
                         v = starteVorab(schritt)
                         vorab = v
                         kandidat = null
@@ -325,7 +396,10 @@ internal suspend fun mentalitaetSchleife(
                             )
                         }
                         // Nur diesen Schritt auslassen, die Session läuft mit dem nächsten weiter.
-                        if (neuerDurchlauf) durchlauf++
+                        if (neuerDurchlauf) {
+                            durchlauf++
+                            durchlaufBeginnt(schritt)
+                        }
                         letzter = schritt
                         letzterPlan = aktPlan
                         versuchSchritt = null
@@ -347,13 +421,16 @@ internal suspend fun mentalitaetSchleife(
                 }
                 val nachWarten = planAbrufen()
                 if (nachWarten.isNotEmpty() &&
-                    !gleicheAusgabe(nachWarten[mentalitaetNaechster(nachWarten, letzterPlan, letzter).first], schritt)
+                    !gleicheAusgabe(ziel(nachWarten).let { (p, i, _) -> p[i] }, schritt)
                 ) {
                     runCatching { loesche(datei) }
                     continue
                 }
                 fehlerInFolge = 0
-                if (neuerDurchlauf) durchlauf++
+                if (neuerDurchlauf) {
+                    durchlauf++
+                    durchlaufBeginnt(schritt)
+                }
                 letzter = schritt
                 letzterPlan = aktPlan
                 try {
@@ -471,7 +548,7 @@ object MentalitaetSpieler {
      * Start per Sprache (Werkzeug `mentalitaet_vorlesen`): dieselbe Schleife wie der Lautsprecher-Knopf mit den gespeicherten
      * Einstellungen, aber erst wenn Jarvis' Antwort zu Ende gesprochen und das Mikrofon frei ist (2 s Ruhe, höchstens 2 Minuten warten).
      */
-    fun startenNachAntwort(context: Context) {
+    fun startenNachAntwort(context: Context, modus: MentalModus) {
         val app = context.applicationContext
         sprachStartJob?.cancel()
         sprachStartJob = bereich.launch {
@@ -480,8 +557,8 @@ object MentalitaetSpieler {
                 Logbuch.sprache("Mentalität: Start per Sprache abgebrochen", "Jarvis war nach 2 min noch nicht still")
                 return@launch
             }
-            // Eine (etwa vom Weckwort) angehaltene Session läuft an ihrer Stelle weiter, statt neu zu beginnen.
-            if (aktiv) {
+            // Eine (etwa vom Weckwort) angehaltene Session desselben Modus läuft an ihrer Stelle weiter, statt neu zu beginnen.
+            if (aktiv && _stand.value.modus == modus) {
                 if (_stand.value.pausiert) {
                     Logbuch.sprache("Mentalität: per Sprache fortgesetzt", "nach ${gewartet / 1000} s Warten")
                     fortsetzen()
@@ -489,8 +566,8 @@ object MentalitaetSpieler {
                 return@launch
             }
             MentalitaetSpeicher.sicher(app)
-            Logbuch.sprache("Mentalität: Start per Sprache", "nach ${gewartet / 1000} s Warten, lautstärke=${Einstellungen.get(app).mentalitaetLautstaerke}%")
-            starten(app, MentalitaetSpeicher.stand.value)
+            Logbuch.sprache("Mentalität: Start per Sprache", "nach ${gewartet / 1000} s Warten, modus=$modus, lautstärke=${Einstellungen.get(app).mentalitaetLautstaerke}%")
+            starten(app, modus)
         }
     }
 
@@ -593,17 +670,37 @@ object MentalitaetSpieler {
             syntheseInstanz ?: Synthese(app, SecureSettings.get(app)).also { syntheseInstanz = it }
         }
 
-    fun umschalten(context: Context, saetze: List<MentalSatz>) {
-        if (aktiv) stopp() else starten(context, saetze)
+    /** Lautsprecher-Knopf: stoppt eine laufende Session dieses Modus, sonst startet er ihn (eine andere Session endet dabei). */
+    fun umschalten(context: Context, modus: MentalModus) {
+        if (aktiv && _stand.value.modus == modus) stopp() else starten(context, modus)
     }
 
     /**
-     * Startet die Vorleseschleife mit der aktuellen Listenreihenfolge.
-     * Bei leerer Liste startet keine Wiedergabe.
+     * Startet die Vorleseschleife: [MentalModus.Reiter] liest nur die Sätze dieses Reiters in ihrer Reihenfolge,
+     * [MentalModus.Zufall] alle Sätze aller Reiter in zufälligen Durchläufen ([MentalZufall]).
+     * Ohne Sätze startet keine Wiedergabe.
      */
-    fun starten(context: Context, saetze: List<MentalSatz>) {
-        // Die Schleife liest live aus dem Speicher; der Start zeigt deshalb denselben Stand (Rückfall: übergebene Liste).
-        val plan = mentalitaetPlan(MentalitaetSpeicher.stand.value).ifEmpty { mentalitaetPlan(saetze) }
+    fun starten(context: Context, modus: MentalModus) {
+        // Die Schleife liest live aus dem Speicher: Änderungen greifen ab dem nächsten Schritt, nie Sätze anderer Reiter.
+        val zufall = MentalZufall()
+        var planQuelle: List<MentalSatz>? = null
+        var reiterQuelle: List<MentalReiter>? = null
+        var planCache: List<MentalSchritt> = emptyList()
+        fun saetzeFuerModus(): List<MentalSatz> = when (modus) {
+            is MentalModus.Reiter -> saetzeImReiter(MentalitaetSpeicher.stand.value, MentalitaetSpeicher.reiter.value, modus.id)
+            MentalModus.Zufall -> MentalitaetSpeicher.stand.value
+        }
+        fun planJetzt(): List<MentalSchritt> {
+            val quelle = MentalitaetSpeicher.stand.value
+            val reiter = MentalitaetSpeicher.reiter.value
+            // Reihenfolge-Modus: nur neu bauen, wenn sich Liste oder Reiter wirklich geändert haben (Pausentakt alle 200 ms).
+            if (modus is MentalModus.Reiter && quelle === planQuelle && reiter === reiterQuelle) return planCache
+            planQuelle = quelle
+            reiterQuelle = reiter
+            planCache = if (modus == MentalModus.Zufall) zufall.plan(quelle) else mentalitaetPlan(saetzeFuerModus())
+            return planCache
+        }
+        val plan = planJetzt()
         if (plan.isEmpty()) return
 
         val app = context.applicationContext
@@ -625,6 +722,7 @@ object MentalitaetSpieler {
         val erster = plan.first()
         _stand.value = MentalSpielStand(
             phase = MentalPhase.LAEDT,
+            modus = modus,
             aktiverSatzId = erster.satzId,
             wiederholung = erster.wiederholung,
             wiederholungenGesamt = erster.wiederholungenGesamt,
@@ -643,27 +741,26 @@ object MentalitaetSpieler {
         val syn = synthese(app)
         Logbuch.sprache(
             "Mentalität gestartet",
-            "schritte=${plan.size}, pause=${aktuellePauseSekunden}s, sleep=" +
+            "modus=$modus, schritte=${plan.size}, pause=${aktuellePauseSekunden}s, sleep=" +
                 if (einstellungen.mentalitaetSleepTimer) "${einstellungen.mentalitaetSleepMinuten}min" else "aus",
         )
         val startMs = SystemClock.elapsedRealtime()
         _startZeit.value = startMs
         sleepJob = bereich.launch { sleepWachen(app, meinLauf) }
 
-        var planQuelle: List<MentalSatz>? = null
-        var planCache: List<MentalSchritt> = plan
         job = bereich.launch {
             try {
                 mentalitaetSchleife(
                     // Live: jede Änderung an Liste, Reihenfolge oder Wiederholungszahl greift ab dem nächsten Schritt.
-                    planAbrufen = {
-                        // Nur neu bauen, wenn sich die Liste wirklich geändert hat (Pausentakt alle 200 ms).
-                        val quelle = MentalitaetSpeicher.stand.value
-                        if (quelle !== planQuelle) {
-                            planQuelle = quelle
-                            planCache = mentalitaetPlan(quelle)
+                    planAbrufen = { planJetzt() },
+                    naechsterPlanAbrufen = {
+                        if (modus == MentalModus.Zufall) zufall.naechsterPlan(MentalitaetSpeicher.stand.value) else planJetzt()
+                    },
+                    durchlaufBeginnt = { schritt ->
+                        if (modus == MentalModus.Zufall) {
+                            zufall.durchlaufBeginnt(MentalitaetSpeicher.stand.value, schritt.satzId)
+                            planQuelle = null
                         }
-                        planCache
                     },
                     pauseMsAbrufen = {
                         val sek = einstellungen.mentalitaetPauseSekunden
@@ -706,6 +803,7 @@ object MentalitaetSpieler {
                         if (laufNummer.get() == meinLauf) {
                             _stand.value = MentalSpielStand(
                                 phase = phase,
+                                modus = modus,
                                 aktiverSatzId = schritt.satzId,
                                 wiederholung = schritt.wiederholung,
                                 wiederholungenGesamt = schritt.wiederholungenGesamt,

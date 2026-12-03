@@ -86,6 +86,9 @@ object GedaechtnisAbgleich {
         Quelle("gedaechtnis", de.frank.jarvis.atem.AtemSatzVerlauf.DATEI),
         // Mentalität (Reiter Tools): persönliche mentale Sätze samt Reihenfolge und Wiederholungszahl (1–10).
         Quelle("gedaechtnis", de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEI),
+        // Mentalität: Reiter samt Reihenfolge und die Sätze aller Reiter außer „Allgemein“.
+        Quelle("gedaechtnis", de.frank.jarvis.mentalitaet.MentalitaetSpeicher.REITER_DATEI),
+        Quelle("gedaechtnis", de.frank.jarvis.mentalitaet.MentalitaetSpeicher.REITER_SAETZE_DATEI),
         // Urteile der wichtigen E-Mails: je Nachricht eine Datei, damit Handy und Tablet dieselben Mails als wichtig zeigen.
         Quelle("gedaechtnis", de.frank.jarvis.faehigkeit.WichtigeMails.ORDNER, ordner = true, endung = ".json", loeschbar = true),
         // Franks Wichtig/Unwichtig-Bewertungen je Nachricht (nur Richtung und Lernmerkmale): zuletzt geändert gewinnt, nie gelöscht (neutral = r 0).
@@ -102,6 +105,8 @@ object GedaechtnisAbgleich {
         de.frank.jarvis.atem.AtemProfile.DATEI,
         de.frank.jarvis.atem.AtemSatzVerlauf.DATEI,
         de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEI,
+        de.frank.jarvis.mentalitaet.MentalitaetSpeicher.REITER_DATEI,
+        de.frank.jarvis.mentalitaet.MentalitaetSpeicher.REITER_SAETZE_DATEI,
     )
 
     /** Setzt die Oberfläche: Der Abgleich hat Gespräche oder Projekte eingespielt, die Seitenleiste soll neu lesen. */
@@ -442,7 +447,7 @@ object GedaechtnisAbgleich {
 
     /** Dateien mit Einträgen und ids, die bei beidseitiger Änderung zusammengeführt statt ganz ersetzt werden. */
     private fun zusammenfuehrbar(pfad: String): Boolean =
-        pfad == "gespraechsnotizen.json" || pfad == de.frank.jarvis.atem.AtemProfile.DATEI || pfad == de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEI || de.frank.jarvis.faehigkeit.merkdateien().any { it.name == pfad }
+        pfad == "gespraechsnotizen.json" || pfad == de.frank.jarvis.atem.AtemProfile.DATEI || pfad in de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEIEN || de.frank.jarvis.faehigkeit.merkdateien().any { it.name == pfad }
 
     private fun basisDatei(app: Context, pfad: String) = File(File(app.filesDir, BASIS), pfad)
 
@@ -481,7 +486,7 @@ object GedaechtnisAbgleich {
                 val text = runCatching {
                     when (pfad) {
                         de.frank.jarvis.atem.AtemProfile.DATEI -> de.frank.jarvis.atem.AtemProfile.fuehreZusammen(basisKopie.readText(), datei.readText(), neu.readText(), fernGewinnt = datei.lastModified() <= fern.optLong("geaendert"))
-                        de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEI -> de.frank.jarvis.mentalitaet.MentalitaetSpeicher.fuehreZusammen(basisKopie.readText(), datei.readText(), neu.readText(), fernGewinnt = datei.lastModified() <= fern.optLong("geaendert"))
+                        in de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEIEN -> de.frank.jarvis.mentalitaet.MentalitaetSpeicher.fuehreZusammen(basisKopie.readText(), datei.readText(), neu.readText(), fernGewinnt = datei.lastModified() <= fern.optLong("geaendert"), pfad = pfad)
                         else -> fuehreZusammen(basisKopie.readText(), datei.readText(), neu.readText(), fernGewinnt = datei.lastModified() <= fern.optLong("geaendert"), notizen = notizen,
                             mindestId = (notizPrefs?.getInt("hoechsteId", 0) ?: 0) + 1,
                             beiVerworfen = { e -> Logbuch.system("Gedächtnis-Abgleich", "$pfad: Fassung von [${e.optInt("id")}] verworfen, weil Franks eigene Fassung gilt: ${e.optString("text").take(200)}") })
@@ -592,7 +597,7 @@ object GedaechtnisAbgleich {
             quelle.pfad == de.frank.jarvis.veraenderung.Veraenderungen.ORDNER -> de.frank.jarvis.veraenderung.Veraenderungen.vonAussen(schreiben)
             quelle.pfad == de.frank.jarvis.atem.AtemProfile.DATEI -> de.frank.jarvis.atem.AtemProfile.vonAussen(schreiben)
             quelle.pfad == de.frank.jarvis.atem.AtemSatzVerlauf.DATEI -> de.frank.jarvis.atem.AtemSatzVerlauf.vonAussen(schreiben)
-            quelle.pfad == de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEI -> de.frank.jarvis.mentalitaet.MentalitaetSpeicher.vonAussen(schreiben)
+            quelle.pfad in de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEIEN -> de.frank.jarvis.mentalitaet.MentalitaetSpeicher.vonAussen(schreiben)
             else -> schreiben()
         }
     }
@@ -622,7 +627,7 @@ object GedaechtnisAbgleich {
         if (bewertungenNeu) runCatching { de.frank.jarvis.gedaechtnis.Lagebild.anstossen(app, listOf(de.frank.jarvis.gedaechtnis.Bereich.MAIL_LERNEN), "Geräteabgleich") }
         if (de.frank.jarvis.atem.AtemProfile.DATEI in pfade) runCatching { de.frank.jarvis.atem.AtemProfile.neuLaden(app) }
         if (de.frank.jarvis.atem.AtemSatzVerlauf.DATEI in pfade) runCatching { de.frank.jarvis.atem.AtemSatzVerlauf.neuLaden(app) }
-        if (de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEI in pfade) runCatching { de.frank.jarvis.mentalitaet.MentalitaetSpeicher.neuLaden(app) }
+        if (pfade.any { it in de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEIEN }) runCatching { de.frank.jarvis.mentalitaet.MentalitaetSpeicher.neuLaden(app) }
     }
 
     private fun loesche(app: Context, quelle: Quelle, datei: File) {
