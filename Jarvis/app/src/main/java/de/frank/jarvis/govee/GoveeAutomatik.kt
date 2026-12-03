@@ -94,9 +94,10 @@ object GoveeAutomatik {
                 if (jetzt >= start && jetzt < start.plusMinutes(10) && pr.getString("weckTag", "") != start.toLocalDate().toString()) {
                     pr.edit().putString("weckTag", start.toLocalDate().toString()).apply()
                     if (zuHause(c)) {
-                        GoveeLampe.sonnenaufgang(c, e.goveeWeckDauer, grund)
-                        pr.edit().putLong("weckStartMs", System.currentTimeMillis()).apply()
-                        ausPlanen(c)
+                        if (GoveeLampe.sonnenaufgang(c, e.goveeWeckDauer, grund)) {
+                            pr.edit().putLong("weckStartMs", System.currentTimeMillis()).putLong("ausNaechsterVersuch", 0L).apply()
+                            ausPlanen(c)
+                        }
                     }
                     else Logbuch.system("Govee Wecklicht", "$grund: Frank ist nicht zu Hause, kein Wecklicht")
                 }
@@ -112,11 +113,24 @@ object GoveeAutomatik {
         c, 4714, Intent(c, GoveeAusEmpfaenger::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** Zeitpunkt (ms) der automatischen Ausschaltung des laufenden Wecklichts, 0 = keine. */
+    private val ausLaeuft = AtomicBoolean(false)
+
+    /** Leuchtdauer in Minuten, nie kürzer als der Sonnenaufgang (sonst ginge die Lampe vor der vollen Helligkeit aus). */
+    fun ausMinuten(c: Context): Int = Einstellungen.get(c).let { maxOf(it.goveeWeckAusMinuten, it.goveeWeckDauer) }
+
+    /** Zeitpunkt (ms) der automatischen Ausschaltung des laufenden Wecklichts (nach einem Fehlversuch der nächste Versuch), 0 = keine. */
     fun ausFaellig(c: Context): Long {
-        val e = Einstellungen.get(c)
         val start = p(c).getLong("weckStartMs", 0L)
-        return if (e.goveeWeckAusAktiv && start > 0L) start + e.goveeWeckAusMinuten * 60_000L else 0L
+        if (!Einstellungen.get(c).goveeWeckAusAktiv || start <= 0L) return 0L
+        return maxOf(start + ausMinuten(c) * 60_000L, p(c).getLong("ausNaechsterVersuch", 0L))
+    }
+
+    /** Frank (oder Timer, Umkreis) hat die Lampe selbst geschaltet: keine automatische Ausschaltung mehr für dieses Wecklicht. */
+    fun ausVerwerfen(context: Context) {
+        val c = context.applicationContext
+        if (p(c).getLong("weckStartMs", 0L) <= 0L) return
+        p(c).edit().putLong("weckStartMs", 0L).putLong("ausNaechsterVersuch", 0L).apply()
+        ausPlanen(c)
     }
 
     /** Stellt den Systemwecker für die Ausschaltung neu (nach Start des Wecklichts und bei jeder Änderung der Einstellung); er weckt die App auch im Ruhemodus. */
@@ -132,21 +146,35 @@ object GoveeAutomatik {
         }.onFailure { Logbuch.fehler("Govee: Ausschaltung planen", it) }
     }
 
-    /** Schaltet aus, wenn die Leuchtdauer abgelaufen ist (vom Systemwecker und aus der Minutenrunde). */
+    /**
+     * Schaltet aus, wenn die Leuchtdauer abgelaufen ist (vom Systemwecker und aus der Minutenrunde, nie doppelt).
+     * Erst ein bestätigtes Aus beendet die Aufgabe; scheitert es, folgt alle 5 Minuten ein neuer Versuch, längstens 6 Stunden.
+     */
     suspend fun ausFaelligPruefen(context: Context) {
         val c = context.applicationContext
         if (Geraet.istTablet) return
-        val pr = p(c)
-        val start = pr.getLong("weckStartMs", 0L)
-        if (start <= 0L) return
-        if (!Einstellungen.get(c).goveeWeckAusAktiv) return
-        val faellig = ausFaellig(c)
-        val jetzt = System.currentTimeMillis()
-        if (jetzt < faellig) return
-        pr.edit().putLong("weckStartMs", 0L).apply()
-        if (jetzt > faellig + 6 * 3_600_000L) return
-        val minuten = Einstellungen.get(c).goveeWeckAusMinuten
-        Logbuch.system("Govee Wecklicht", "Nach $minuten Minuten Leuchtdauer automatisch aus: ${GoveeLampe.aus(c).text}")
+        if (!ausLaeuft.compareAndSet(false, true)) return
+        try {
+            val pr = p(c)
+            val start = pr.getLong("weckStartMs", 0L)
+            if (start <= 0L) return
+            val soll = start + ausMinuten(c) * 60_000L
+            val jetzt = System.currentTimeMillis()
+            if (jetzt > soll + 6 * 3_600_000L || (!Einstellungen.get(c).goveeWeckAusAktiv && jetzt >= soll)) {
+                // Zu spät oder zum Fälligkeitszeitpunkt abgeschaltet: verwerfen, damit späteres Einschalten nicht sofort ausschaltet.
+                pr.edit().putLong("weckStartMs", 0L).putLong("ausNaechsterVersuch", 0L).apply(); ausPlanen(c); return
+            }
+            if (jetzt < ausFaellig(c) || !Einstellungen.get(c).goveeWeckAusAktiv) return
+            val b = GoveeLampe.aus(c, vonAusschaltung = true)
+            if (b.ok) {
+                pr.edit().putLong("weckStartMs", 0L).putLong("ausNaechsterVersuch", 0L).apply()
+                Logbuch.system("Govee Wecklicht", "Nach ${ausMinuten(c)} Minuten Leuchtdauer automatisch aus: ${b.text}")
+            } else {
+                pr.edit().putLong("ausNaechsterVersuch", System.currentTimeMillis() + 5 * 60_000L).apply()
+                Logbuch.system("Govee Wecklicht", "Automatisch aus gescheitert, neuer Versuch in 5 Minuten: ${b.text}")
+            }
+            ausPlanen(c)
+        } finally { ausLaeuft.set(false) }
     }
 
     // ------------------------------------------------------------------ Umkreis
@@ -207,8 +235,10 @@ object GoveeAutomatik {
         val uhr = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
         val ende = s.first.plusMinutes(e.goveeWeckDauer.toLong())
         val vorbei = LocalDateTime.now() > ende
-        val aus = if (e.goveeWeckAusAktiv) " Automatisch aus um ${s.first.plusMinutes(e.goveeWeckAusMinuten.toLong()).format(uhr)} Uhr." else " Bleibt an, bis du sie ausschaltest."
-        return if (vorbei) "Heute schon vorbei (${s.first.format(uhr)} Uhr, ${s.second})." + (if (ausFaellig(c) > System.currentTimeMillis()) aus else "")
+        val geplant = ausFaellig(c)
+        val ausUm = if (geplant > 0L) java.time.Instant.ofEpochMilli(geplant).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() else s.first.plusMinutes(ausMinuten(c).toLong())
+        val aus = if (e.goveeWeckAusAktiv) " Automatisch aus um ${ausUm.format(uhr)} Uhr." else " Bleibt an, bis du sie ausschaltest."
+        return if (vorbei) "Heute schon vorbei (${s.first.format(uhr)} Uhr, ${s.second})." + (if (geplant > System.currentTimeMillis()) aus else "")
         else "Heute ab ${s.first.format(uhr)} Uhr heller, volle Helligkeit um ${ende.format(uhr)} Uhr (${s.second})." + aus
     }
 
@@ -237,10 +267,12 @@ class GoveeAusEmpfaenger : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         val fertig = goAsync()
+        // Die Arbeit läuft im eigenen Rahmen weiter; der Empfänger gibt nach höchstens 50 s frei (Android-Frist), damit kein ANR den Befehl abwürgt.
+        val arbeit = GoveeLampe.bereich.launch {
+            runCatching { GoveeAutomatik.ausFaelligPruefen(app) }.onFailure { Logbuch.fehler("Govee: automatisch aus", it) }
+        }
         GoveeLampe.bereich.launch {
-            try {
-                runCatching { GoveeAutomatik.ausFaelligPruefen(app) }.onFailure { Logbuch.fehler("Govee: automatisch aus", it) }
-            } finally { fertig.finish() }
+            try { kotlinx.coroutines.withTimeoutOrNull(50_000L) { arbeit.join() } } finally { fertig.finish() }
         }
     }
 }

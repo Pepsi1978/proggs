@@ -113,7 +113,9 @@ object GoveeLampe {
     }
 
     /** [nurMac]: Frank ist weg (Umkreis), das Handy erreicht die Lampe sicher nicht; gleich den Mac nehmen statt 10 s zu warten. */
-    suspend fun aus(c: Context, nurMac: Boolean = false): Bericht = schalten(c, listOf(GoveeProtokoll.an(false)), "aus", nurMac) { it.copy(an = false) }
+    /** [vonAusschaltung]: die automatische Ausschaltung nach dem Wecklicht selbst; jeder andere Befehl hebt diese auf. */
+    suspend fun aus(c: Context, nurMac: Boolean = false, vonAusschaltung: Boolean = false): Bericht =
+        schalten(c, listOf(GoveeProtokoll.an(false)), "aus", nurMac, vonAusschaltung) { it.copy(an = false) }
 
     suspend fun helligkeit(c: Context, prozent: Int): Bericht {
         val h = prozent.coerceIn(1, 100)
@@ -147,7 +149,9 @@ object GoveeLampe {
 
     // ------------------------------------------------------------------ Kern: Handy zuerst, sonst Mac
 
-    private suspend fun schalten(c: Context, rahmen: List<ByteArray>, wort: String, nurMac: Boolean = false, neu: (Zustand) -> Zustand): Bericht {
+    private suspend fun schalten(c: Context, rahmen: List<ByteArray>, wort: String, nurMac: Boolean = false, vonAusschaltung: Boolean = false, neu: (Zustand) -> Zustand): Bericht {
+        // Ein echter Befehl (Frank, Timer, Umkreis) übernimmt die Lampe: die geplante Ausschaltung nach dem Wecklicht entfällt.
+        if (rahmen.isNotEmpty() && !vonAusschaltung) GoveeAutomatik.ausVerwerfen(c)
         // Läuft das Wecklicht, hält es die einzige Verbindung: Lesen zeigt den Stand der Rampe ohne Verbindung, jeder echte Befehl beendet erst die Rampe.
         if (rampeLaeuft) {
             if (rahmen.isEmpty()) return Bericht(true, "Die $ANZEIGE_NAME ist an, das Wecklicht läuft gerade (etwa ${rampeHell} Prozent).").also { letzterBericht = it }
@@ -252,9 +256,10 @@ object GoveeLampe {
      * Läuft am Handy über eine gehaltene Verbindung (mit WakeLock, damit Doze die Schritte nicht verschluckt). Ist die Lampe nicht erreichbar oder reißt
      * die Verbindung ab, bekommt der Mac den Rest der Rampe ab der erreichten Stufe auf einmal; bis zu ihrem Ende gilt das Wecklicht als laufend.
      */
-    fun sonnenaufgang(c: Context, minuten: Int, grund: String) {
+    /** true = gestartet; false = es läuft schon ein Wecklicht (etwa ein Test). */
+    fun sonnenaufgang(c: Context, minuten: Int, grund: String): Boolean {
         val a = c.applicationContext.also { app = it }
-        if (rampeJob?.isActive == true || macRampeAktiv()) return
+        if (rampeJob?.isActive == true || macRampeAktiv()) return false
         val job = bereich.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val ich = kotlin.coroutines.coroutineContext[Job]
             rampeLaeuft = true
@@ -320,6 +325,7 @@ object GoveeLampe {
         }
         rampeJob = job
         job.start()
+        return true
     }
 
     /** Erst dimmen, dann an, dann noch einmal dimmen: ob die Lampe die Helligkeit im ausgeschalteten Zustand übernimmt, ist nicht gemessen. */

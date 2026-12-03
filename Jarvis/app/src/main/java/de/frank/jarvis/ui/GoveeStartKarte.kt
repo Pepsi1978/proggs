@@ -287,7 +287,9 @@ private fun WeckTeil() {
     val c = LocalContext.current.applicationContext
     val e = remember { Einstellungen.get(c) }
     var stand by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); stand++ } }
+    // Der 30-s-Takt frischt nur den Text auf; die Regler stehen in key(stand) und verlören sonst eine laufende Geste.
+    var takt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); takt++ } }
     Column(Modifier.padding(top = 6.dp)) {
         androidx.compose.runtime.key(stand) {
             SchalterReihe("Wecklicht", "Geht mit deinem Wecker aus Genialer Wecker sanft an und wird heller bis zum Maximum", e.goveeWecklicht) { e.goveeWecklicht = it; if (!it) GoveeLampe.rampeAbbrechen(c); stand++ }
@@ -313,11 +315,11 @@ private fun WeckTeil() {
                 }
                 if (e.goveeWeckAusAktiv) {
                     var ausMin by remember { mutableFloatStateOf(e.goveeWeckAusMinuten.toFloat()) }
-                    Text("Aus nach ${ausMin.toInt()} Minuten Leuchtdauer", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                    Text("Aus nach ${ausMin.toInt()} Minuten Leuchtdauer" + if (ausMin.toInt() < e.goveeWeckDauer) " (frühestens nach dem Sonnenaufgang, ${e.goveeWeckDauer} Minuten)" else "", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                     Slider(value = ausMin, onValueChange = { ausMin = ((it / 5f).roundToInt() * 5).toFloat() }, valueRange = 5f..240f, steps = 46,
                         onValueChangeFinished = { e.goveeWeckAusMinuten = ausMin.toInt(); GoveeAutomatik.ausPlanen(c); stand++ })
                 }
-                val heute by produceState("Lese deinen Wecker …", stand) { value = withContext(Dispatchers.IO) { runCatching { GoveeAutomatik.wecklichtText(c) }.getOrDefault("Wecker nicht lesbar.") } }
+                val heute by produceState("Lese deinen Wecker …", stand, takt) { value = withContext(Dispatchers.IO) { runCatching { GoveeAutomatik.wecklichtText(c) }.getOrDefault("Wecker nicht lesbar.") } }
                 Text(heute, color = f.primaer, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LichtKnopf("Jetzt testen (1 Minute)", Modifier.weight(1f)) { GoveeLampe.sonnenaufgang(c, 1, "Test von der Karte") }
