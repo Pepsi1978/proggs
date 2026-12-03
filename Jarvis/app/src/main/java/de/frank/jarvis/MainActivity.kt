@@ -73,6 +73,8 @@ class MainActivity : FragmentActivity() {
         geteilt = isInMultiWindowMode
         de.frank.jarvis.ui.SprachBlase.abgleichen(this)
         vm.sichtbarMerken(true)
+        // Raumklima bei jedem Öffnen prüfen: nur bei über einer Stunde alten oder fehlenden Messwerten im Hintergrund lesen (Frank, 03.12.2026).
+        de.frank.jarvis.ui.raumklimaVorladen(applicationContext)
         // Die Rückkehr aus dem Hintergrund zeigt denselben Bildschirm samt Gespräch wie beim Verlassen (Franks Wunsch vom
         // 22.10.2026; früher begann sie mit dem Startbildschirm neu). Nur „Hey Jarvis“ aus dem Hintergrund beginnt ein neues
         // Gespräch auf dem Hauptbildschirm (AppViewModel.weckwortStart mit fortsetzen=false).
@@ -184,8 +186,6 @@ class MainActivity : FragmentActivity() {
         if (vm.ueberSperre) ueberSperreZeigen(true)
         if (savedInstanceState == null) vm.hinweiseAnfragen()
         JarvisDienst.abgleichen(this)
-        // Raumklima schon jetzt im Hintergrund lesen, damit der Startbildschirm beim ersten Wechsel Werte zeigt (Frank, 15.11.2026).
-        de.frank.jarvis.ui.raumklimaVorladen(applicationContext)
         setContent { JarvisApp(vm, this) }
         if (savedInstanceState == null) weckwortPruefen(intent, neu = true)
         if (savedInstanceState == null) rueckfragePruefen(intent)
