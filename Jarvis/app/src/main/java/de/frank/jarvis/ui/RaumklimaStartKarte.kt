@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +32,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import android.os.SystemClock
+import de.frank.jarvis.MainActivity
 import de.frank.jarvis.speech.GespraechsFokus
 import kotlinx.coroutines.launch
 
@@ -46,51 +48,74 @@ private object RaumklimaStartStand {
     private var abgerufenMs = 0L
     /** Ein automatisches Lesen wartet schon (Startaufschub oder laufendes Gespräch): kein zweites planen. */
     private var autoGeplant = false
-    /** Beginn des letzten automatischen Lesens (ms): Liefert es nichts Neueres, nicht bei jedem Öffnen erneut. */
+    /** Beginn des letzten automatischen Lesens (elapsedRealtime, unabhängig von Uhrsprüngen); 0 = noch keins. */
     private var letzterAutoVersuch = 0L
+    /** Läuft das automatische Lesen? Ein Knopfdruck währenddessen wird danach mit Sofort-Scan nachgeholt. */
+    private var autoLaeuft = false
+    private var knopfNachholen = false
     val bereich = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /**
      * Mac-Werte gehen immer vor, die Cloud ist Rückfall (Frank, 16.11.2026). [macJetzt] (Aktualisieren-Knopf): Der Mac liest die Sensoren
-     * dafür sofort, bis zu 40 s; das automatische Lesen beim Öffnen nimmt seinen letzten Stand und bleibt schnell.
+     * dafür sofort, bis zu 40 s; das automatische Lesen beim Öffnen ([automatisch]) nimmt seinen letzten Stand und bleibt schnell.
+     * Scheitert ein automatisches Lesen, bleiben die zuletzt angezeigten Werte stehen (nur ohne Werte erscheint der Fehler).
      */
-    fun lesen(faehigkeit: SwitchbotFaehigkeit, macJetzt: Boolean = false) {
-        if (laeuft) return
+    fun lesen(faehigkeit: SwitchbotFaehigkeit, macJetzt: Boolean = false, automatisch: Boolean = false) {
+        if (laeuft) {
+            // Knopf während des automatischen Lesens: nicht verwerfen, danach mit Sofort-Scan nachholen.
+            if (macJetzt && autoLaeuft) knopfNachholen = true
+            return
+        }
         laeuft = true
+        autoLaeuft = automatisch
         macLiest = macJetzt && faehigkeit.mitServer()
         bereich.launch {
-            try { ergebnis = runCatching { faehigkeit.abrufen(macJetzt = macJetzt) }.getOrElse { Ergebnis("Die Sensoren ließen sich nicht lesen.", fehler = true) } } finally { abgerufenMs = System.currentTimeMillis(); laeuft = false; macLiest = false }
+            try {
+                val neu = runCatching { faehigkeit.abrufen(macJetzt = macJetzt) }.getOrElse { Ergebnis("Die Sensoren ließen sich nicht lesen.", fehler = true) }
+                if (!automatisch || neu.struktur != null || ergebnis?.struktur == null) { ergebnis = neu; abgerufenMs = System.currentTimeMillis() }
+            } finally {
+                laeuft = false; macLiest = false; autoLaeuft = false
+                if (knopfNachholen) { knopfNachholen = false; lesen(faehigkeit, macJetzt = true) }
+            }
         }
     }
 
-    /** Jüngste Messzeit aller angezeigten Werte (ms, auch „letzter_wert“ nicht erreichbarer Sensoren); null = kein Messwert da. */
+    /**
+     * Jüngste Messzeit (ms) der Wohnungssensoren, auch „letzter_wert“ nicht erreichbarer; null = kein Messwert da. Das Auto (unterwegs per
+     * Handy gelesen) und Werte ohne Messzeit belegen keine Frische, solange ein Wohnungssensor eine Messzeit hat; Zeiten in der Zukunft
+     * (vorgehende Uhr am Mac) zählen als jetzt.
+     */
     private fun letzteMessungMs(): Long? {
         val sensoren = ergebnis?.struktur?.optJSONArray("sensoren") ?: return null
-        return (0 until sensoren.length()).mapNotNull { i ->
-            val z = sensoren.optJSONObject(i) ?: return@mapNotNull null
+        val jetzt = System.currentTimeMillis()
+        var mitZeit: Long? = null
+        var ohneZeit = false
+        for (i in 0 until sensoren.length()) {
+            val z = sensoren.optJSONObject(i) ?: continue
             val w = z.optJSONObject("letzter_wert") ?: z
-            when {
-                w.optLong("gemessen") > 0 -> w.optLong("gemessen") * 1000
-                w.has("temperatur_c") || w.has("co2_ppm") -> abgerufenMs
-                else -> null
-            }
-        }.maxOrNull()
+            if (!w.has("temperatur_c") && !w.has("co2_ppm")) continue
+            val ms = w.optLong("gemessen") * 1000
+            if (ms > 0 && !z.optString("name").equals("Auto", ignoreCase = true)) mitZeit = maxOf(mitZeit ?: 0L, ms.coerceAtMost(jetzt))
+            else ohneZeit = true
+        }
+        return mitZeit ?: if (ohneZeit) abgerufenMs.takeIf { it > 0 } else null
     }
 
     /**
      * Beim Öffnen von Jarvis (Frank, 03.12.2026): nur lesen, wenn der jüngste Messwert älter als eine Stunde ist oder keiner da ist.
      * Nicht während ein Lesen läuft oder schon geplant ist, nicht öfter als alle [AUTO_PAUSE_MS] (liefert ein Abruf nichts Neueres,
-     * liest nicht jedes Öffnen erneut), erst [START_AUFSCHUB_MS] nach dem Öffnen und nie während eines Sprachgesprächs (wartet dessen Ende ab).
+     * liest nicht jedes Öffnen erneut), erst [START_AUFSCHUB_MS] nach dem Öffnen und nicht, solange ein Sprachgespräch läuft (wartet
+     * dessen Ende höchstens [GESPRAECH_WARTEN_MS] ab). Ist Jarvis bis dahin wieder zu, entfällt das Lesen bis zum nächsten Öffnen.
      */
     fun automatischPruefen(faehigkeit: SwitchbotFaehigkeit) {
         if (autoGeplant || laeuft || !veraltet()) return
-        if (System.currentTimeMillis() - letzterAutoVersuch < AUTO_PAUSE_MS) return
+        if (letzterAutoVersuch > 0 && SystemClock.elapsedRealtime() - letzterAutoVersuch < AUTO_PAUSE_MS) return
         autoGeplant = true
         bereich.launch {
             try {
                 delay(START_AUFSCHUB_MS)
-                while (gespraechLaeuft()) delay(5_000)
-                if (!laeuft && veraltet()) { letzterAutoVersuch = System.currentTimeMillis(); lesen(faehigkeit) }
+                withTimeoutOrNull(GESPRAECH_WARTEN_MS) { while (gespraechLaeuft()) delay(5_000) } ?: return@launch
+                if (MainActivity.sichtbar && !laeuft && veraltet()) { letzterAutoVersuch = SystemClock.elapsedRealtime(); lesen(faehigkeit, automatisch = true) }
             } finally { autoGeplant = false }
         }
     }
@@ -99,6 +124,7 @@ private object RaumklimaStartStand {
 
     private fun gespraechLaeuft() = GespraechsFokus.sprachmodus || GespraechsFokus.aufnahme || GespraechsFokus.stilleHinweise
 
+    private const val GESPRAECH_WARTEN_MS = 30 * 60_000L
     private const val MAX_ALTER_MS = 60 * 60_000L
     private const val AUTO_PAUSE_MS = 10 * 60_000L
     private const val START_AUFSCHUB_MS = 2_000L
@@ -122,7 +148,6 @@ fun RaumklimaStartKarte(griff: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val faehigkeit = remember(context) { Register.alle(context).filterIsInstance<SwitchbotFaehigkeit>().first() }
     val s = RaumklimaStartStand
-    LaunchedEffect(Unit) { s.automatischPruefen(faehigkeit) }
     val e = s.ergebnis
     val struktur = e?.struktur
     val sensoren = struktur?.optJSONArray("sensoren")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
