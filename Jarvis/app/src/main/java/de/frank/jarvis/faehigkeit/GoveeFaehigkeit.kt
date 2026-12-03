@@ -20,7 +20,7 @@ class GoveeFaehigkeit(private val context: Context) : Faehigkeit {
         "Sagt Frank „Schlafzimmerlampe an/aus“, „mach die Lampe im Schlafzimmer an“, „Nachttischlampe“ oder „Govee-Lampe“, nimm schlafzimmerlampe (nicht licht: das sind die LED-Streifen). " +
             "„Schlafzimmerlampe rot“ → aktion farbe; „warmweiß“, „kaltweiß“, „3000 Kelvin“ → aktion weiss mit kelvin (2700 bis 6500); „auf 30 Prozent“ → aktion helligkeit; " +
             "„Szene Sonnenaufgang/Kerzenlicht/Sternenhimmel“ → aktion szene mit szene (Name aus dem Govee-Katalog, auch englisch); „Lampe nach Musik“ → aktion musik mit modus; " +
-            "„Ist die Schlafzimmerlampe an?“ → aktion zustand. Wecklicht (geht mit dem Wecker aus Genialer Wecker sanft an), Timer (täglich an/aus) und „aus, wenn ich weg bin“ " +
+            "„Ist die Schlafzimmerlampe an?“ → aktion zustand. Wecklicht (geht mit dem Wecker aus Genialer Wecker sanft an; „nach 45 Minuten automatisch aus“ → govee_weck_aus_minuten, „nicht mehr automatisch ausschalten“ → govee_weck_aus_aktiv aus), Timer (täglich an/aus) und „aus, wenn ich weg bin“ " +
             "stellst du über das Werkzeug einstellungen, Bereich Schlafzimmerlampe; aktion zustand nennt den heutigen Stand. Melde danach kurz das Ergebnis; nennt es einen Grund, sag ihn genau so."
 
     override fun stoerung(): String? = if (!GoveeLampe.erlaubt(context)) "Für die Schlafzimmerlampe fehlt Jarvis am Handy das Recht „Geräte in der Nähe“ (der Mac kann sie trotzdem schalten)." else null

@@ -1,5 +1,6 @@
 package de.frank.jarvis.ui
 
+import kotlin.math.roundToInt
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -307,6 +308,15 @@ private fun WeckTeil() {
                 var dauer by remember { mutableFloatStateOf(e.goveeWeckDauer.toFloat()) }
                 Text("Bis zur vollen Helligkeit: ${dauer.toInt()} Minuten", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 Slider(value = dauer, onValueChange = { dauer = it.toInt().toFloat() }, valueRange = 1f..60f, steps = 58, onValueChangeFinished = { e.goveeWeckDauer = dauer.toInt(); stand++ })
+                SchalterReihe("Automatisch ausschalten", "Die Lampe geht nach der eingestellten Leuchtdauer ab Beginn des Wecklichts von selbst aus", e.goveeWeckAusAktiv) {
+                    e.goveeWeckAusAktiv = it; GoveeAutomatik.ausPlanen(c); stand++
+                }
+                if (e.goveeWeckAusAktiv) {
+                    var ausMin by remember { mutableFloatStateOf(e.goveeWeckAusMinuten.toFloat()) }
+                    Text("Aus nach ${ausMin.toInt()} Minuten Leuchtdauer", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                    Slider(value = ausMin, onValueChange = { ausMin = ((it / 5f).roundToInt() * 5).toFloat() }, valueRange = 5f..240f, steps = 46,
+                        onValueChangeFinished = { e.goveeWeckAusMinuten = ausMin.toInt(); GoveeAutomatik.ausPlanen(c); stand++ })
+                }
                 val heute by produceState("Lese deinen Wecker …", stand) { value = withContext(Dispatchers.IO) { runCatching { GoveeAutomatik.wecklichtText(c) }.getOrDefault("Wecker nicht lesbar.") } }
                 Text(heute, color = f.primaer, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

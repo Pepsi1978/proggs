@@ -307,6 +307,9 @@ class Einstellungen private constructor(context: Context) {
     var goveeWeckVersatz: Int get() = prefs.getInt("govee_weck_versatz", 0).coerceIn(-30, 30); set(v) = put { putInt("govee_weck_versatz", v.coerceIn(-30, 30)) }
     /** Dauer des Sonnenaufgangs bis zur vollen Helligkeit, in Minuten. */
     var goveeWeckDauer: Int get() = prefs.getInt("govee_weck_dauer", 15).coerceIn(1, 60); set(v) = put { putInt("govee_weck_dauer", v.coerceIn(1, 60)) }
+    /** Wecklicht automatisch aus: so viele Minuten nach dem Beginn des Wecklichts geht die Lampe von selbst wieder aus (5 bis 240). */
+    var goveeWeckAusAktiv: Boolean get() = prefs.getBoolean("govee_weck_aus_aktiv", true); set(v) = put { putBoolean("govee_weck_aus_aktiv", v) }
+    var goveeWeckAusMinuten: Int get() = prefs.getInt("govee_weck_aus_minuten", 60).coerceIn(5, 240); set(v) = put { putInt("govee_weck_aus_minuten", v.coerceIn(5, 240)) }
     /** Darf Jarvis fehlende Helfer selbst bauen lassen? Aus = pausiert; fertige Helfer bleiben nutzbar. */
     var helferAutomatik: Boolean get() = prefs.getBoolean("helfer_automatik", true); set(v) = put { putBoolean("helfer_automatik", v) }
     var helferParallel: Int get() = prefs.getInt("helfer_parallel", 2).coerceIn(1, 5); set(v) = put { putInt("helfer_parallel", v.coerceIn(1, 5)) }

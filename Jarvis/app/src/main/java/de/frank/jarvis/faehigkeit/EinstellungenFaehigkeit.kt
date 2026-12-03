@@ -263,6 +263,8 @@ class EinstellungsKatalog(context: Context) {
                 roh.setzen(if (vorher) "-" + (Regex("\\d+").find(t)?.value ?: t) else t)
             } },
         zahl("govee_weck_dauer", "Schlafzimmerlampe", "Dauer des Sonnenaufgangs", "So viele Minuten dauert es von ganz schwach warm bis zur vollen Helligkeit.", 1, 60, "Minuten", { e.goveeWeckDauer }) { e.goveeWeckDauer = it },
+        schalter("govee_weck_aus_aktiv", "Schlafzimmerlampe", "Wecklicht automatisch aus", "Die Schlafzimmerlampe geht nach der eingestellten Leuchtdauer (gezählt ab Beginn des Wecklichts) von selbst wieder aus, auch wenn Jarvis im Hintergrund ist.", { e.goveeWeckAusAktiv }) { e.goveeWeckAusAktiv = it; de.frank.jarvis.govee.GoveeAutomatik.ausPlanen(app) },
+        zahl("govee_weck_aus_minuten", "Schlafzimmerlampe", "Leuchtdauer bis zur Ausschaltung", "Nach so vielen Minuten ab Beginn des Wecklichts geht die Schlafzimmerlampe automatisch aus.", 5, 240, "Minuten", { e.goveeWeckAusMinuten }) { e.goveeWeckAusMinuten = it; de.frank.jarvis.govee.GoveeAutomatik.ausPlanen(app) },
         schalter("govee_timer_an_aktiv", "Schlafzimmerlampe", "Timer: täglich an", "Die Schlafzimmerlampe geht jeden Tag zur eingestellten Uhrzeit an, wenn du zu Hause bist.", { e.goveeTimerAnAktiv }) { e.goveeTimerAnAktiv = it },
         uhrzeit("govee_timer_an", "Schlafzimmerlampe", "Timer: an um", "Uhrzeit, zu der die Schlafzimmerlampe täglich angeht.", { e.goveeTimerAn }) { e.goveeTimerAn = it },
         schalter("govee_timer_aus_aktiv", "Schlafzimmerlampe", "Timer: täglich aus", "Die Schlafzimmerlampe geht jeden Tag zur eingestellten Uhrzeit aus.", { e.goveeTimerAusAktiv }) { e.goveeTimerAusAktiv = it },
