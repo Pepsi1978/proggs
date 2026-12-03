@@ -1014,6 +1014,7 @@
     {"versionCode": 1005, "versionName": "1.8.994", "stand": "03.12.2026, 10:29 Uhr", "notiz": "Raumklima: Die Startkarte liest beim Öffnen von Jarvis von selbst neu, wenn der letzte Messwert älter als eine Stunde ist oder noch keiner da ist, ohne Mehrfachabruf und nie während eines Sprachgesprächs."},
     {"versionCode": 1006, "versionName": "1.8.995", "stand": "03.12.2026, 10:34 Uhr", "notiz": "Raumklima: Scheitert das automatische Lesen, bleiben die alten Werte stehen, ein Tipp auf Aktualisieren währenddessen wird nachgeholt, und das Lesen beim Öffnen achtet auf die Wohnungssensoren statt aufs Auto."},
     {"versionCode": 1007, "versionName": "1.8.996", "stand": "03.12.2026, 15:53 Uhr", "notiz": "Mentalität: Reiter Allgemein, Arbeit und Menschen plus eigene Reiter, Lautsprecher liest nur den geöffneten Reiter, ein zweiter Lautsprecher spielt alle Sätze zufällig, und per Sprache fragt Jarvis nach dem Reiter."},
-    {"versionCode": 1008, "versionName": "1.8.997", "stand": "03.12.2026, 16:02 Uhr", "notiz": "Mentalität: Antworten wie „Aus Arbeit“ werden erkannt, beim ersten Abgleich mit dem Tablet gehen keine Reiter verloren, und eine Lautstärke per Sprache gilt auch bei laufender Wiedergabe sofort."}
+    {"versionCode": 1008, "versionName": "1.8.997", "stand": "03.12.2026, 16:02 Uhr", "notiz": "Mentalität: Antworten wie „Aus Arbeit“ werden erkannt, beim ersten Abgleich mit dem Tablet gehen keine Reiter verloren, und eine Lautstärke per Sprache gilt auch bei laufender Wiedergabe sofort."},
+    {"versionCode": 1009, "versionName": "1.8.998", "stand": "03.12.2026, 16:06 Uhr", "notiz": "Mentalität: Der Zufalls-Lautsprecher hat jetzt dieselbe Farbe wie der normale und zeigt Lautsprecher, Bruchstrich und Zufallszeichen untereinander."}
 ]
 }

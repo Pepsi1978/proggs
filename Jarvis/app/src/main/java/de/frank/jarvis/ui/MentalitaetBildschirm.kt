@@ -591,12 +591,14 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                             modifier = Modifier.size(28.dp),
                         )
                     }
-                    // Zufalls-Lautsprecher: alle Sätze aller Reiter in zufälligen Durchläufen (Zufallszeichen unten rechts).
+                    // Zufalls-Lautsprecher: alle Sätze aller Reiter in zufälligen Durchläufen. Gleiche Farbe wie der normale Lautsprecher;
+                    // darin oben der Lautsprecher, ein Bruchstrich und darunter das Zufallszeichen.
+                    val zufallFarbe = if (kannZufall) f.text else f.textSchwach
                     Box(
                         Modifier
                             .size(62.dp)
                             .then(
-                                if (kannZufall) Modifier.glas(f, 31.dp, erhoeht = 1.2f, fuellung = f.flaecheStark, toenung = MENTAL_AKZENT_HELL)
+                                if (kannZufall) Modifier.glas(f, 31.dp, erhoeht = 1.2f, fuellung = f.flaecheStark, toenung = MENTAL_AKZENT)
                                 else Modifier.glas(f, 31.dp, erhoeht = 0.3f, fuellung = f.flaeche).alpha(0.45f),
                             )
                             .antippen(haptik = kannZufall) {
@@ -609,22 +611,16 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                             .semantics { contentDescription = "Zufallswiedergabe aller Reiter starten" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.VolumeUp,
-                            null,
-                            tint = if (kannZufall) f.text else f.textSchwach,
-                            modifier = Modifier.size(26.dp).padding(end = 4.dp, bottom = 4.dp),
-                        )
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 9.dp, bottom = 9.dp)
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(if (kannZufall) MENTAL_AKZENT_HELL else f.textSchwach),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.Shuffle, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = zufallFarbe, modifier = Modifier.size(19.dp))
+                            Box(
+                                Modifier
+                                    .padding(vertical = 2.dp)
+                                    .size(width = 22.dp, height = 1.5.dp)
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(zufallFarbe),
+                            )
+                            Icon(Icons.Rounded.Shuffle, null, tint = zufallFarbe, modifier = Modifier.size(17.dp))
                         }
                     }
                 }
