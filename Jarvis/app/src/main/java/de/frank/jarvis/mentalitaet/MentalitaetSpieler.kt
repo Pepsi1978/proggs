@@ -670,11 +670,6 @@ object MentalitaetSpieler {
             syntheseInstanz ?: Synthese(app, SecureSettings.get(app)).also { syntheseInstanz = it }
         }
 
-    /** Lautsprecher-Knopf: stoppt eine laufende Session dieses Modus, sonst startet er ihn (eine andere Session endet dabei). */
-    fun umschalten(context: Context, modus: MentalModus) {
-        if (aktiv && _stand.value.modus == modus) stopp() else starten(context, modus)
-    }
-
     /**
      * Startet die Vorleseschleife: [MentalModus.Reiter] liest nur die Sätze dieses Reiters in ihrer Reihenfolge,
      * [MentalModus.Zufall] alle Sätze aller Reiter in zufälligen Durchläufen ([MentalZufall]).

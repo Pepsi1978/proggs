@@ -692,8 +692,9 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                 pruefen = { name -> reiterNamePruefen(name, reiterListe) },
                 beiAnlegen = { name ->
                     reiterAnlegenOffen = false
+                    // hintergrund läuft auf Main: die Meldung setzt die Oberfläche im richtigen Thread.
                     ToolsAnsicht.hintergrund.launch {
-                        MentalitaetSpeicher.reiterAnlegen(appContext, name) { grund -> vm.meldung = grund }
+                        MentalitaetSpeicher.reiterAnlegen(appContext, name)?.let { grund -> vm.meldung = grund }
                     }
                 },
                 schliessen = { reiterAnlegenOffen = false },
@@ -708,7 +709,8 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
             } else {
                 ReiterLoeschenEbene(
                     reiter = r,
-                    anzahl = saetzeImReiter(alleSaetze, reiterListe, id).size,
+                    // Gelöscht werden genau die Sätze dieses Reiters (siehe reiterLoeschen).
+                    anzahl = alleSaetze.count { it.reiter == id },
                     beiLoeschen = {
                         reiterLoeschenId = null
                         ToolsAnsicht.hintergrund.launch { MentalitaetSpeicher.reiterLoeschen(appContext, id) }

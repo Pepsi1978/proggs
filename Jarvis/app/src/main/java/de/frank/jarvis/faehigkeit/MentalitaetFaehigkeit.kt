@@ -57,7 +57,7 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
                 "Die Wiedergabe beginnt, sobald deine Antwort zu Ende gesprochen ist; das Mikrofon öffnet danach nicht wieder. " +
                 "Ändert keine Einstellungen außer einer ausdrücklich genannten Lautstärke.",
             schema = schema(
-                "reiter" to text("Reiter, aus dem vorgelesen wird, genau wie Frank ihn nennt (z. B. „Arbeit“), oder „Zufall“ für Random Play über alle Reiter. Weglassen, wenn Frank keinen genannt hat."),
+                "reiter" to text("Nur der Name des Reiters, aus dem vorgelesen wird, wie Frank ihn nennt (z. B. „Arbeit“, nicht „aus Arbeit“), oder „Zufall“ für Random Play über alle Reiter. Weglassen, wenn Frank keinen genannt hat."),
                 "lautstaerke" to zahl("Nur wenn Frank ausdrücklich eine Lautstärke nennt: 0 bis 100 Prozent. Wird gespeichert und gilt ab dem ersten Satz. Sonst weglassen."),
             ),
             nurLesen = false,
@@ -70,20 +70,33 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
             val reiterListe = MentalitaetSpeicher.reiter.value
             val namen = reiterListe.joinToString(", ") { it.name } + " oder Zufallswiedergabe"
             val reiterAngabe = a.optString("reiter").trim().takeIf { a.has("reiter") && !a.isNull("reiter") && it.isNotEmpty() }
-            val laufend = MentalitaetSpieler.stand.value
+            var laufend = MentalitaetSpieler.stand.value
+            // Eine angehaltene Session, deren Reiter es nicht mehr gibt (gelöscht, auch per Abgleich), läuft nicht weiter: beenden, neu fragen.
+            val laufModus = laufend.modus
+            if (laufend.laeuft && laufModus is MentalModus.Reiter && reiterListe.none { it.id == laufModus.id }) {
+                withContext(Dispatchers.Main) { MentalitaetSpieler.stopp() }
+                laufend = de.frank.jarvis.mentalitaet.MentalSpielStand()
+            }
             if (reiterAngabe == null) {
+                if (laufend.laeuft && !laufend.pausiert) {
+                    // Läuft schon: eine genannte Lautstärke gilt sofort (gespeichert und auf die laufende Ansage angewandt).
+                    if (lautstaerke != null) {
+                        Einstellungen.get(context).mentalitaetLautstaerke = lautstaerke
+                        MentalitaetSpieler.lautstaerkeAnwenden(lautstaerke)
+                    }
+                    return@Werkzeug Ergebnis("Das Vorlesen der mentalen Sätze läuft bereits" + (lautstaerke?.let { ", Lautstärke jetzt $it Prozent" } ?: "") + ". Sag Frank das kurz.")
+                }
                 // Eine angehaltene Session läuft wie bisher an ihrer Stelle weiter; ein neuer Start braucht den Reiter.
                 if (!(laufend.laeuft && laufend.pausiert && laufend.modus != null)) {
                     if (mentalitaetPlan(alle).isEmpty()) {
                         return@Werkzeug Ergebnis("Unter Tools → Mentalität sind noch keine Sätze gespeichert, es gibt nichts vorzulesen. Sag Frank das kurz.", fehler = true)
                     }
-                    if (laufend.laeuft) return@Werkzeug Ergebnis("Das Vorlesen der mentalen Sätze läuft bereits. Sag Frank das kurz.")
-                    // Eine genannte Lautstärke gilt schon jetzt (gespeichert), damit sie nach der Rückfrage ab dem ersten Satz greift.
-                    if (lautstaerke != null) Einstellungen.get(context).mentalitaetLautstaerke = lautstaerke
+                    // Nichts speichern, solange nichts startet; die Lautstärke kommt mit dem zweiten Aufruf.
                     return@Werkzeug Ergebnis(
                         "Noch nichts gestartet: Frank hat keinen Reiter genannt. Frag ihn jetzt genau: „Aus welchem Reiter möchtest du deine mentalen Sätze vorgelesen haben?“ " +
-                            "(Reiter: $namen). Rufe mentalitaet_vorlesen nach seiner Antwort erneut auf, mit seiner Antwort als reiter" +
-                            (lautstaerke?.let { " und lautstaerke $it" } ?: "") + ".",
+                            "(Reiter: $namen). Rufe mentalitaet_vorlesen nach seiner Antwort erneut auf, mit nur dem Reiternamen aus seiner Antwort als reiter " +
+                            "(oder „Zufall“, wenn er Random, Random Play, Zufall oder alle meint)" +
+                            (lautstaerke?.let { " und mit lautstaerke $it" } ?: "") + ".",
                     )
                 }
             }

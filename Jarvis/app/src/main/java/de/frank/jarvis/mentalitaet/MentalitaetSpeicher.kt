@@ -96,8 +96,12 @@ fun reiterNormiert(name: String): String = name.trim().lowercase(Locale.GERMAN)
 
 private val ZUFALL_WOERTER = setOf(
     "random", "randomplay", "randommodus", "zufall", "zufaellig", "zufallswiedergabe", "zufallsmodus",
-    "zufaelligewiedergabe", "shuffle", "zufallsplay", "allezufaellig",
+    "zufaelligewiedergabe", "shuffle", "zufallsplay", "allezufaellig", "alle", "allereiter", "allereiterzufaellig",
+    "ausallen", "ausallenreitern", "allezufall",
 )
+
+/** Füllwörter einer gesprochenen Antwort („Aus Arbeit“, „Die Arbeit bitte“), die nicht zum Reiternamen gehören. */
+private val FUELLWOERTER = setOf("aus", "dem", "der", "die", "das", "den", "von", "im", "in", "bitte", "reiter", "kategorie", "mit", "mal")
 
 /** Ergebnis der Reiterwahl per Sprache. */
 sealed class ReiterWahl {
@@ -113,10 +117,15 @@ sealed class ReiterWahl {
  */
 fun reiterWaehlen(eingabe: String, liste: List<MentalReiter>): ReiterWahl {
     val roh = reiterNormiert(eingabe)
+    val woerter = eingabe.trim().split(Regex("[\\s,.!?;:]+")).filter { it.isNotEmpty() }
+    // Füllwörter nur am Anfang und Ende abstreifen; ein Reitername darf sie in der Mitte enthalten.
+    val ohneFuell = woerter.dropWhile { reiterNormiert(it) in FUELLWOERTER }.dropLastWhile { reiterNormiert(it) in FUELLWOERTER }
+        .joinToString(" ").let(::reiterNormiert)
     val kandidaten = listOf(
         roh,
         roh.removePrefix("reiter").removePrefix("kategorie"),
         roh.removeSuffix("reiter").removeSuffix("kategorie"),
+        ohneFuell,
     ).filter { it.isNotEmpty() }.distinct()
     for (k in kandidaten) liste.firstOrNull { reiterNormiert(it.name) == k }?.let { return ReiterWahl.Gefunden(it) }
     if (kandidaten.any { it in ZUFALL_WOERTER }) return ReiterWahl.Zufall
@@ -237,7 +246,7 @@ object MentalitaetSpeicher {
         val (liste, reiterListe) = if (geladen) _stand.value to _reiter.value else {
             val app = context.applicationContext
             val d = datei(app)
-            if (File(d.parentFile, "saetze.json.tmp").exists() || File(d.parentFile, "reiter-saetze.json.tmp").exists()) {
+            if (DATEIEN.any { File(app.filesDir, "$it.tmp").exists() }) {
                 return "NICHT VERFÜGBAR: Mentalität wird gerade gespeichert"
             }
             runCatching { liesDateien(app) }.getOrElse { return "NICHT VERFÜGBAR: Mentalität-Datei nicht lesbar" }
@@ -245,11 +254,11 @@ object MentalitaetSpeicher {
         val namen = reiterListe.joinToString(", ") { it.name }
         if (liste.isEmpty()) return "Frank hat noch keine mentalen Sätze hinterlegt (Reiter: $namen)."
         // Die id hält einen Satz beim Bearbeiten als dasselbe Element (keine Meldung „entfernt“ und „neu“).
-        return reiterListe.joinToString("\n") { r ->
-            val darin = saetzeImReiter(liste, reiterListe, r.id)
-            if (darin.isEmpty()) "Reiter „${r.name}“: leer"
-            else "Reiter „${r.name}“:\n" + darin.joinToString("\n") { "- " + it.text.replace(Regex("\\s+"), " ") + " [id ${it.id}]" }
-        }
+        val leer = reiterListe.filter { r -> saetzeImReiter(liste, reiterListe, r.id).isEmpty() }
+        return reiterListe.filter { it !in leer }.joinToString("\n") { r ->
+            "Reiter „${r.name}“:\n" + saetzeImReiter(liste, reiterListe, r.id)
+                .joinToString("\n") { "- " + it.text.replace(Regex("\\s+"), " ") + " [id ${it.id}]" }
+        } + if (leer.isEmpty()) "" else "\nLeere Reiter: " + leer.joinToString(", ") { it.name }
     }
 
     private fun liveAuffrischen(context: Context, anlass: String) {
@@ -335,7 +344,23 @@ object MentalitaetSpeicher {
         val andere = datei(context, REITER_SAETZE_DATEI).takeIf { it.exists() }?.let { parseListe(it.readText()) }.orEmpty()
         val reiterListe = datei(context, REITER_DATEI).takeIf { it.exists() }?.let { parseReiter(it.readText()) } ?: STANDARD_REITER
         val gesehen = HashSet<Long>()
-        return (allgemein + andere).filter { gesehen.add(it.id) } to reiterListe
+        return vereinigeGleichnamige((allgemein + andere).filter { gesehen.add(it.id) }, reiterListe)
+    }
+
+    /**
+     * Legten Handy und Tablet ohne Abgleich je einen Reiter mit gleichem Namen an, bleiben nach dem Zusammenführen beide stehen:
+     * Hier zählt der erste, die Sätze des zweiten gehören ab dann zu ihm (gleich auf beiden Geräten, da dieselbe Reihenfolge).
+     */
+    internal fun vereinigeGleichnamige(saetze: List<MentalSatz>, reiterListe: List<MentalReiter>): Pair<List<MentalSatz>, List<MentalReiter>> {
+        val erster = HashMap<String, Long>()
+        val umzug = HashMap<Long, Long>()
+        val rest = reiterListe.filter { r ->
+            val behalten = erster.getOrPut(reiterNormiert(r.name)) { r.id }
+            if (behalten != r.id) umzug[r.id] = behalten
+            behalten == r.id
+        }
+        if (umzug.isEmpty()) return saetze to reiterListe
+        return saetze.map { s -> umzug[s.reiter]?.let { s.copy(reiter = it) } ?: s } to rest
     }
 
     private suspend fun laden(context: Context) {
@@ -356,9 +381,10 @@ object MentalitaetSpeicher {
             val andere = lies(REITER_SAETZE_DATEI, emptyList()) { parseListe(it) }
             val reiterListe = lies(REITER_DATEI, STANDARD_REITER) { parseReiter(it) }
             val gesehen = HashSet<Long>()
-            _reiter.value = reiterListe
-            _stand.value = (allgemein + andere).filter { gesehen.add(it.id) }
-            if (reiterListe.none { it.id == gewaehlterReiter.value }) gewaehlterReiter.value = reiterListe.first().id
+            val (saetze, reiterVereint) = vereinigeGleichnamige((allgemein + andere).filter { gesehen.add(it.id) }, reiterListe)
+            _reiter.value = reiterVereint
+            _stand.value = saetze
+            if (reiterVereint.none { it.id == gewaehlterReiter.value }) gewaehlterReiter.value = reiterVereint.first().id
             geladen = true
         }
     }
@@ -411,14 +437,25 @@ object MentalitaetSpeicher {
         val alt = _stand.value
         val allgemeinNeu = liste.filter { it.reiter == ALLGEMEIN_ID }
         val andereNeu = liste.filter { it.reiter != ALLGEMEIN_ID }
-        if (allgemeinNeu != alt.filter { it.reiter == ALLGEMEIN_ID } || !datei(context).exists()) {
-            schreibeDatei(context, DATEI, serialisiereListe(allgemeinNeu))
-        }
-        if (andereNeu != alt.filter { it.reiter != ALLGEMEIN_ID }) {
-            schreibeDatei(context, REITER_SAETZE_DATEI, serialisiereListe(andereNeu, mitReiter = true))
-        }
-        if (reiterListe != _reiter.value) {
-            schreibeDatei(context, REITER_DATEI, serialisiereReiter(reiterListe))
+        try {
+            // Reiter zuerst: Scheitert danach ein Satz-Schreiben, bleiben Sätze schlimmstenfalls ohne Reiter (sichtbar im ersten), nie weg.
+            if (reiterListe != _reiter.value) {
+                schreibeDatei(context, REITER_DATEI, serialisiereReiter(reiterListe))
+            }
+            if (allgemeinNeu != alt.filter { it.reiter == ALLGEMEIN_ID } || !datei(context).exists()) {
+                schreibeDatei(context, DATEI, serialisiereListe(allgemeinNeu))
+            }
+            if (andereNeu != alt.filter { it.reiter != ALLGEMEIN_ID }) {
+                schreibeDatei(context, REITER_SAETZE_DATEI, serialisiereListe(andereNeu, mitReiter = true))
+            }
+        } catch (fehler: Exception) {
+            // Teilweise geschrieben: Speicher und Ansicht auf den wirklichen Stand der Dateien bringen, damit kein Vergleich danach daneben liegt.
+            runCatching { liesDateien(context) }.onSuccess { (saetze, reiter) ->
+                _stand.value = saetze
+                _reiter.value = reiter
+            }
+            runCatching { de.frank.jarvis.abgleich.GedaechtnisAbgleich.anstossen() }
+            throw fehler
         }
         _stand.value = allgemeinNeu + andereNeu
         _reiter.value = reiterListe
@@ -523,20 +560,20 @@ object MentalitaetSpeicher {
         }
     }
 
-    /** Legt einen Reiter hinten an. Liefert ihn, oder null mit dem Grund in [grund]. */
-    suspend fun reiterAnlegen(context: Context, name: String, grund: (String) -> Unit = {}): MentalReiter? {
+    /** Legt einen Reiter hinten an und öffnet ihn. Liefert null bei Erfolg, sonst den Grund. */
+    suspend fun reiterAnlegen(context: Context, name: String): String? {
         val app = context.applicationContext
         return sperre.withLock {
             laden(app)
             withContext(Dispatchers.IO + NonCancellable) {
                 val alt = _reiter.value
-                reiterNamePruefen(name, alt)?.let { grund(it); return@withContext null }
+                reiterNamePruefen(name, alt)?.let { return@withContext it }
                 val neu = MentalReiter(neueId(alt.map { it.id }.toSet() + _stand.value.map { it.id }), name.trim())
                 runCatching {
                     schreibe(app, _stand.value, alt + neu)
                     gewaehlterReiter.value = neu.id
-                    neu
-                }.onFailure { grund("Der Reiter ließ sich nicht speichern (Speicher voll?).") }.getOrNull()
+                    null
+                }.getOrElse { "Der Reiter ließ sich nicht speichern (Speicher voll?)." }
             }
         }
     }
@@ -549,7 +586,8 @@ object MentalitaetSpeicher {
             withContext(Dispatchers.IO + NonCancellable) {
                 val alt = _reiter.value
                 if (alt.size <= 1 || alt.none { it.id == id }) return@withContext false
-                val saetze = _stand.value.filterNot { effektiverReiter(it, alt) == id }
+                // Nur die eigenen Sätze; Sätze ohne gültigen Reiter (nach einem Abgleich) wandern in den nächsten ersten Reiter statt mit zu verschwinden.
+                val saetze = _stand.value.filterNot { it.reiter == id }
                 val rest = alt.filterNot { it.id == id }
                 runCatching {
                     schreibe(app, saetze, rest)

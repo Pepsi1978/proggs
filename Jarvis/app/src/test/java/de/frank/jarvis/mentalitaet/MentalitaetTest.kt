@@ -520,4 +520,15 @@ class MentalitaetTest {
         val gemischt = listOf(MentalSatz(1, "a"), MentalSatz(2, "b", reiter = ARBEIT_ID), MentalSatz(3, "c"), MentalSatz(4, "d", reiter = ARBEIT_ID))
         assertEquals(listOf(3L, 2L, 1L, 4L), ordneInReiter(gemischt, listOf(3L, 1L)).map { it.id })
     }
+
+    @Test
+    fun reiterWahlStreiftFuellwoerterAbUndVereintGleichnamige() {
+        assertEquals(ReiterWahl.Gefunden(STANDARD_REITER[1]), reiterWaehlen("Aus Arbeit.", STANDARD_REITER))
+        assertEquals(ReiterWahl.Gefunden(STANDARD_REITER[2]), reiterWaehlen("die Menschen bitte", STANDARD_REITER))
+        assertEquals(ReiterWahl.Zufall, reiterWaehlen("alle", STANDARD_REITER))
+        val doppelt = STANDARD_REITER + MentalReiter(5000L, "Sport") + MentalReiter(6000L, "sport")
+        val (saetze, reiter) = MentalitaetSpeicher.vereinigeGleichnamige(listOf(MentalSatz(9, "x", reiter = 6000L)), doppelt)
+        assertEquals(4, reiter.size)
+        assertEquals(5000L, saetze.single().reiter)
+    }
 }

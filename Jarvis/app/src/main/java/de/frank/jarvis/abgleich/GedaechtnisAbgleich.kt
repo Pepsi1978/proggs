@@ -324,7 +324,10 @@ object GedaechtnisAbgleich {
         if (fernSha.isEmpty()) return false
         if (lokal == fernSha) { merkeBasis(app, pfad, datei, fernSha); s.put("basis", fernSha).put("weg", false); return false }
         // Beide Geräte haben geändert: Merkdateien und Notizen eintragsweise zusammenführen statt eine Fassung zu verwerfen.
-        if (datei.isFile && lokalGeaendert && gemerkt.isNotEmpty() && zusammenfuehrbar(pfad)) {
+        // Mentalität-Reiter: Auch beim ersten Kontakt (beide Geräte legten die neue Datei an) eintragsweise zusammenführen, mit leerer Grundlage,
+        // damit kein Reiter und kein Satz eines Geräts verloren geht.
+        val ersterKontaktZusammen = gemerkt.isEmpty() && (pfad == de.frank.jarvis.mentalitaet.MentalitaetSpeicher.REITER_DATEI || pfad == de.frank.jarvis.mentalitaet.MentalitaetSpeicher.REITER_SAETZE_DATEI)
+        if (datei.isFile && lokalGeaendert && (gemerkt.isNotEmpty() || ersterKontaktZusammen) && zusammenfuehrbar(pfad)) {
             zusammenfuehren(app, basis, pfad, quelle, datei, s, fern, fernSha, gemerkt)?.let { return it }
         }
         val nimmFern = when {
@@ -468,7 +471,9 @@ object GedaechtnisAbgleich {
      */
     private fun zusammenfuehren(app: Context, basis: String, pfad: String, quelle: Quelle, datei: File, s: JSONObject, fern: JSONObject, fernSha: String, gemerkt: String): Boolean? {
         val basisKopie = basisDatei(app, pfad)
-        if (!basisKopie.isFile || sha256(basisKopie) != gemerkt) return null
+        val leereBasis = gemerkt.isEmpty()
+        if (!leereBasis && (!basisKopie.isFile || sha256(basisKopie) != gemerkt)) return null
+        val basisText = if (leereBasis) "[]" else basisKopie.readText()
         val neu = File(app.cacheDir, "gedaechtnis-fern.teil")
         try {
             netz.newCall(Request.Builder().url("$basis/blob/$fernSha").build()).execute().use { r ->
@@ -486,7 +491,7 @@ object GedaechtnisAbgleich {
                 val text = runCatching {
                     when (pfad) {
                         de.frank.jarvis.atem.AtemProfile.DATEI -> de.frank.jarvis.atem.AtemProfile.fuehreZusammen(basisKopie.readText(), datei.readText(), neu.readText(), fernGewinnt = datei.lastModified() <= fern.optLong("geaendert"))
-                        in de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEIEN -> de.frank.jarvis.mentalitaet.MentalitaetSpeicher.fuehreZusammen(basisKopie.readText(), datei.readText(), neu.readText(), fernGewinnt = datei.lastModified() <= fern.optLong("geaendert"), pfad = pfad)
+                        in de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEIEN -> de.frank.jarvis.mentalitaet.MentalitaetSpeicher.fuehreZusammen(basisText, datei.readText(), neu.readText(), fernGewinnt = datei.lastModified() <= fern.optLong("geaendert"), pfad = pfad)
                         else -> fuehreZusammen(basisKopie.readText(), datei.readText(), neu.readText(), fernGewinnt = datei.lastModified() <= fern.optLong("geaendert"), notizen = notizen,
                             mindestId = (notizPrefs?.getInt("hoechsteId", 0) ?: 0) + 1,
                             beiVerworfen = { e -> Logbuch.system("Gedächtnis-Abgleich", "$pfad: Fassung von [${e.optInt("id")}] verworfen, weil Franks eigene Fassung gilt: ${e.optString("text").take(200)}") })
