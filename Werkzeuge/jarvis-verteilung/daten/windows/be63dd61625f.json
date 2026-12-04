@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Mentalität-Reiter gibt es nur in der Handy-App (Speicher, Spieler, Bildschirm, Gedächtnisabgleich); JarvisWindows hat keinen Mentalität-Bereich und nutzt Handy-Werkzeuge über MCP",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T15:16:57+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T15:21:35+01:00"
 }
