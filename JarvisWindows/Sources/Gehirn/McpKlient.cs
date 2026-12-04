@@ -258,6 +258,19 @@ public sealed class McpKlient
     }
 
     public async Task<WerkzeugErgebnis> Rufe(string name, JSONObjekt argumente, double sekunden = 150, CancellationToken ct = default)
+        => (await RufeMitStruktur(name, argumente, sekunden, ct)).Ergebnis;
+
+    /// <summary>Werkzeuge, die am Handy selbst lange rechnen (KI-Aufbereitung des Nachtrags): nie nur kurz probieren, auch wenn das Handy als weg gilt.</summary>
+    private static readonly HashSet<string> OhneKurzprobe = new() { "programmier_nachtrag" };
+
+    /// <summary>Anfang der Relay-Meldung, wenn der Aufruf beim Handy war, die Antwort aber ausblieb (relay.py, _UNKLAR).</summary>
+    private const string RelayAntwortAusgeblieben = "Jarvis hat den Auftrag erhalten, aber die Antwort kam nicht an.";
+
+    /// <summary>
+    /// Wie <see cref="Rufe"/>, dazu das strukturierte Ergebnis des Handys (structuredContent, auch bei einem Fehler, z. B. rueckfrage von
+    /// programmier_nachtrag) und ob der Ausgang offen ist: Die Verbindung brach ab oder die Antwort blieb aus, der Aufruf kann trotzdem gewirkt haben.
+    /// </summary>
+    public async Task<(WerkzeugErgebnis Ergebnis, JSONObjekt? Struktur, bool Offen)> RufeMitStruktur(string name, JSONObjekt argumente, double sekunden = 150, CancellationToken ct = default)
     {
         var start = DateTime.Now;
         // Ablage und Prompts liegen auf dem Server: Der Laptop schreibt selbst dorthin, auch wenn das Handy aus ist.
@@ -269,7 +282,7 @@ public sealed class McpKlient
                 if (!NurLesend(name)) await KontextVerwerfen();
                 Log("werkzeug", $"Ablage-Werkzeug {name}: {(lokal.Fehler ? "Fehler" : "ok")}", wo: "Server", werkzeug: name, fehler: lokal.Fehler ? lokal.Text : null,
                     dauerMs: (int)(DateTime.Now - start).TotalMilliseconds);
-                return lokal;
+                return (lokal, null, false);
             }
         }
         var args = new JSONObjekt(argumente);
@@ -279,7 +292,8 @@ public sealed class McpKlient
         // Das Handy gilt als weg: kurz probieren, ob es zurück ist, statt die Wartezeit des Relays abzusitzen.
         bool weg;
         lock (schloss) weg = handyWeg;
-        var e = await RufeOhneLog(name, args, nurListe ? 3 : weg ? Math.Min(sekunden, 2.5) : sekunden, ct);
+        var (e, struktur, abbruch) = await RufeOhneLog(name, args, nurListe ? 3 : weg && !OhneKurzprobe.Contains(name) ? Math.Min(sekunden, 2.5) : sekunden, ct);
+        var offen = abbruch || (e.Fehler && e.Text.StartsWith(RelayAntwortAusgeblieben, StringComparison.Ordinal));
         if (weg && e.Fehler && !NurLesend(name)) e = e with { Text = e.Text + " Ob der Aufruf das Handy noch erreicht, ist offen: Vor einer Wiederholung prüfen." };
         // Die Liste kommt vom Handy, weil sie auch Vorläufiges zeigt. Ist es aus, reicht die eigene Kopie der Ablage.
         if (nurListe) e = AblageAbgleich.Shared.ListeMit(e);
@@ -293,10 +307,11 @@ public sealed class McpKlient
                 eingabe: privat ? null : JSON.Text(args), ergebnis: e.Fehler ? null : (privat ? $"({e.Text.Length} Zeichen)" : e.Text),
                 fehler: e.Fehler ? e.Text : null, dauerMs: ms);
         }
-        return e;
+        return (e, struktur, offen);
     }
 
-    private async Task<WerkzeugErgebnis> RufeOhneLog(string name, JSONObjekt argumente, double sekunden, CancellationToken ct)
+    /// <summary>Ein Aufruf beim Handy; Abbruch = keine Antwort (Verbindung, Zeitlimit), der Ausgang ist dann offen.</summary>
+    private async Task<(WerkzeugErgebnis Ergebnis, JSONObjekt? Struktur, bool Abbruch)> RufeOhneLog(string name, JSONObjekt argumente, double sekunden, CancellationToken ct)
     {
         try
         {
@@ -310,11 +325,11 @@ public sealed class McpKlient
                 try { bild = Convert.FromBase64String(s); } catch (FormatException) { }
             }
             if (text.Length == 0 && r.TryGetValue("structuredContent", out var sc) && sc != null) text = JSON.Text(sc);
-            return new WerkzeugErgebnis(text.Length == 0 ? "(leer)" : text, r.Wahr("isError") ?? false, bild);
+            return (new WerkzeugErgebnis(text.Length == 0 ? "(leer)" : text, r.Wahr("isError") ?? false, bild), r.Obj("structuredContent"), false);
         }
         catch (Exception ex)
         {
-            return new WerkzeugErgebnis($"Handy-Jarvis nicht erreichbar: {GehirnNetz.Beschreibung(ex)}", true);
+            return (new WerkzeugErgebnis($"Handy-Jarvis nicht erreichbar: {GehirnNetz.Beschreibung(ex)}", true), null, true);
         }
     }
 

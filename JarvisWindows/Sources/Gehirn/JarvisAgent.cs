@@ -118,7 +118,7 @@ public sealed class JarvisAgent
                 inhalt.Add(new JSONObjekt
                 {
                     ["type"] = "text",
-                    ["text"] = "(Frank hat inzwischen per Knopf diese Nachträge in die Programmier-Sitzung dieses Gesprächs geschickt:\n" + string.Join("\n", g.GesendeteNachtraege.Select(n => $"- {n}")) + ")",
+                    ["text"] = "(Frank hat inzwischen per Knopf diese Nachträge in die Programmier-Sitzung dieses Gesprächs geschickt, hier in seinen Worten; die Sitzung bekam die vom Handy aufbereitete Fassung:\n" + string.Join("\n", g.GesendeteNachtraege.Select(n => $"- {n}")) + ")",
                 });
                 g.GesendeteNachtraege = new List<string>();
             }

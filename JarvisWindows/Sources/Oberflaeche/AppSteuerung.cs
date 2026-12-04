@@ -281,7 +281,9 @@ public sealed class AppSteuerung : Beobachtbar
         ZurBlase();
     }
 
-    /// <summary>„Nachtrag:“ vorn: Der Text geht ohne Modell in genau die Sitzung dieses Gesprächs. Geht er nicht raus und das Gespräch ist noch offen, kommt er in die Blase zurück.</summary>
+    /// <summary>„Nachtrag:“ vorn: Der Text geht ohne das Gesprächsmodell des Laptops in genau die Sitzung dieses Gesprächs; das Handy bereitet ihn vorher
+    /// mit der KI auf (ab Jarvis 1.8.1003, mit eigenem Zeitlimit). Ging sicher nichts raus (auch bei einer Rückfrage der Aufbereitung) und das Gespräch
+    /// ist noch offen, kommt er zum erneuten Senden in die Blase zurück. Nachtrag und Antwort bleiben im Gespräch stehen, damit die Antwort ihren Bezug behält.</summary>
     public void NachtragSenden(Gespraech g, string id, string text)
     {
         var roh = EingabeText;
@@ -294,24 +296,29 @@ public sealed class AppSteuerung : Beobachtbar
         g.Speichern();
         Ui.Starte(async () =>
         {
-            var r = await McpKlient.Shared.Rufe("programmier_nachtrag", new JSONObjekt { ["auftrag_id"] = id, ["text"] = text, ["franks_worte"] = $"Nachtrag in die gleiche Session {id}" });
+            var (r, struktur, offen) = await McpKlient.Shared.RufeMitStruktur("programmier_nachtrag",
+                new JSONObjekt { ["auftrag_id"] = id, ["text"] = text, ["franks_worte"] = $"Nachtrag in die gleiche Session {id}" });
             Log("gespraech", "Nachtrag per Knopf", wo: "Schwebeknöpfe", fehler: r.Fehler ? r.Text : null);
-            var antwort = McpKlient.OhneKontextHinweis(r.Text).Trim();
+            var rueckfrage = (struktur?.Text("rueckfrage") ?? "").Trim();
+            // Fehler, aber am Handy gespeichert: Jarvis schickt ihn von selbst nach, er gilt als gesendet.
+            var nachgeschickt = r.Fehler && struktur?.Wahr("gespeichert") == true;
+            // Die Rückfrage der Aufbereitung richtet sich an Frank (wie am Handy), nicht der Text ans Modell.
+            var antwort = rueckfrage.Length > 0
+                ? $"❓ Vor der Übergabe des Nachtrags: {rueckfrage}\n\nErgänze den Nachtrag im Eingabefeld und sende ihn erneut."
+                : offen
+                    ? "Ob der Nachtrag angekommen ist, ist offen: Das Handy hat nicht rechtzeitig geantwortet, während es ihn aufbereitet und sendet. Bitte erst im Gespräch der Session am Handy nachsehen, bevor du ihn erneut sendest."
+                    : McpKlient.OhneKontextHinweis(r.Text).Trim();
             if (g.Nachrichten.Contains(antwortFeld))
             {
                 antwortFeld.Text = antwort.Length == 0 ? (r.Fehler ? "Der Nachtrag ging nicht raus." : "Nachtrag übergeben.") : antwort;
                 antwortFeld.Laeuft = false;
             }
-            if (r.Fehler)
+            if (r.Fehler && !offen && !nachgeschickt)
             {
-                // Noch im selben Gespräch und die Blase ist frei: zum erneuten Senden zurück; sonst bleibt der Text im Gespräch stehen.
-                if (ReferenceEquals(Gespraech, g) && EingabeText.Length == 0)
-                {
-                    g.Nachrichten.Remove(gesendet);
-                    EingabeText = roh;
-                }
+                // Sicher nichts gesendet: Noch im selben Gespräch und die Blase ist frei, dann zum erneuten Senden zurück; sonst bleibt der Text im Gespräch stehen.
+                if (ReferenceEquals(Gespraech, g) && EingabeText.Length == 0) EingabeText = roh;
             }
-            else
+            else if (!offen)
             {
                 // Der Verlauf ans Modell darf hier nicht wachsen, er könnte gerade zwischen tool_use und tool_result stehen: Die nächste Frage bringt den Nachtrag mit.
                 g.GesendeteNachtraege.Add(text);
