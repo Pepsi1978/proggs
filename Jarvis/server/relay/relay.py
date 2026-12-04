@@ -1539,8 +1539,12 @@ class PcBruecke:
                 for feld in ("slug", "anbieter", "name", "effort", "profil", "modus"):
                     eintrag[feld] = str(daten.get(feld, ""))[:80]
                 eintrag["cli"] = daten.get("cli") if daten.get("cli") in ("claude", "codex", "opencode", "kimi", "antigravity") else "claude"
-                if daten.get("review_umfang") in ("standard", "sehr_ausfuehrlich"):
-                    eintrag["review_umfang"] = daten["review_umfang"]
+            # Vorabfrage fuer CLIs ohne Rueckfrageweg (Codex, Kimi, Antigravity; Franks Wunsch vom 04.12.2026): Review-Umfang auch bei
+            # Sol im Codex CLI, dazu die Tablet-Wahl (nur Jarvis). Fehlt tablet, fragt die Sitzung nicht und es gibt kein Tablet.
+            if daten.get("review_umfang") in ("standard", "sehr_ausfuehrlich"):
+                eintrag["review_umfang"] = daten["review_umfang"]
+            if isinstance(daten.get("tablet"), bool):
+                eintrag["tablet"] = daten["tablet"]
             self.auftraege.append(eintrag)
             self.neuer_auftrag.set()
             log.info("Programmierauftrag an den PC: %s", daten["app"][:40])

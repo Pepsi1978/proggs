@@ -44,7 +44,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from jarvis_review import antigravity_review_zeile
+from jarvis_review import review_zeile, tablet_zeile
 
 
 PROFIL = "minimal"
@@ -322,7 +322,7 @@ def auftragstext(auftrag: dict) -> str:
     """Die erste Nachricht der Sitzung. Der Auftrag geht zeilengenau hinein: keine Umbrüche ergänzen oder entfernen (Absätze,
     Listen, Codeblöcke und „ ; “-Trenner bleiben, wie Jarvis sie geschickt hat; test_auftragstext.py). Nur CRLF/CR werden LF:
     Ein nacktes CR setzt im Terminal den Cursor an den Zeilenanfang."""
-    # Ohne REVIEW-Zeile (Franks Wahl vom 22.10.2026): Claude Code fragt am Ende selbst, ob ein Review laufen soll.
+    # Ohne REVIEW-Zeile (Franks Wahl vom 22.10.2026): Claude Code und OpenCode fragen nach Commit und Push selbst (Review, bei Jarvis Tablet).
     app = auftrag.get("app") or ""
     text = (auftrag.get("auftrag") or "").replace("\r\n", "\n").replace("\r", "\n")
     cli = katalog_cli(auftrag)
@@ -330,6 +330,8 @@ def auftragstext(auftrag: dict) -> str:
     unklar1 = "Nicht eindeutig: Frank mit AskUserQuestion fragen und die Kandidaten nennen."
     unklar2 = "2. Wesentliche Unklarheiten mit AskUserQuestion klären, Kleinigkeiten selbst entscheiden."
     review = ""
+    abschluss = ("die Abschlussrunde: Review-Frage, bei Jarvis im selben Fragenblock zuerst die Tablet-Frage; das gewählte Review "
+                 "samt Fix-Commit und Push")
     if cli == "opencode":
         # OpenCode: Rückfragen über das Werkzeug question; das Plugin jarvis-auftrag.js bringt sie aufs Handy und die Antwort zurück.
         kopf = "Programmierauftrag von Frank über Jarvis (Sprachassistent auf seinem Handy); Frank verfolgt die Schritte in Jarvis."
@@ -342,10 +344,9 @@ def auftragstext(auftrag: dict) -> str:
                 f'MELDEN (statt programmier_fortschritt, das es hier nicht gibt): python3 "{HOOK}" melde <laeuft|fertig|fehler> "<ein Satz>"')
         unklar1 = "Nicht eindeutig: die wahrscheinlichste App nehmen und das in der ersten Meldung nennen."
         unklar2 = "2. Niemand antwortet in dieser Sitzung: Unklarheiten selbst sinnvoll entscheiden und in der Meldung nennen, nie auf eine Antwort warten."
-        review = ("REVIEW: Ja (vor dem Abschluss den gesamten Diff gründlich selbst auf Fehler prüfen und Befunde beheben)\n"
-                  if auftrag.get("review") else "REVIEW: Nein\n")
-        if cli == "antigravity":
-            review = antigravity_review_zeile(auftrag)
+        # Kein Rückfrageweg: Frank hat Review und (bei Jarvis) Tablet vor dem Start in Jarvis gewählt.
+        review = review_zeile(auftrag) + tablet_zeile(auftrag)
+        abschluss = "ohne Rückfrage nach den Zeilen REVIEW und TABLET oben: gegebenenfalls das Review samt Fix-Commit und Push"
     return f"""{kopf}
 
 APP: {app}
@@ -355,7 +356,7 @@ APP: {app}
 VORGEHEN
 1. App im Repo finden. Bekannt: Geniale Aufgaben = Aufgaben, Genialer Wecker = GenialerWecker (die Store-Fassung GenialerWeckerAndroid nur, wenn Frank sie ausdrücklich meint), Geniale Ideen = GenialeIdeen, Entropie Reductor = EntropieReductor, Jarvis = Jarvis, UpdateStation = UpdateStation. {unklar1}
 {unklar2}
-3. Nach den Profilregeln vollständig abschließen: bauen, Version, Commit, Push, Installation per WLAN (die App Jarvis nie mit nacktem adb install, sondern immer über Werkzeuge/jarvis-install, das vorher per Overlay nach dem Zeitpunkt fragt), bei Android-Apps Skill apk-update. Abschlussmeldung auf Deutsch.
+3. Nach den Profilregeln vollständig abschließen, in dieser Reihenfolge (Regel „Abschlussrunde vor Bau und Installation“): Version, Commit, Push; dann {abschluss}; erst danach genau einmal bauen und per WLAN installieren (die App Jarvis nie mit nacktem adb install, sondern immer über Werkzeuge/jarvis-install, das vorher per Overlay nach dem Zeitpunkt fragt), bei Android-Apps Skill apk-update. Vor dem Review nichts installieren. Abschlussmeldung auf Deutsch.
 """
 
 

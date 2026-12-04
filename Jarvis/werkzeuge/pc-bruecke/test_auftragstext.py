@@ -35,7 +35,7 @@ class AuftragstextTest(unittest.TestCase):
                 self.assertNotIn("\r", text)
 
     def test_ohne_review_zeile(self):
-        # Claude Code fragt am Ende selbst nach dem Review: Der Kopf nennt es nie, auch nicht mit review=true.
+        # Claude Code fragt nach Commit und Push selbst nach dem Review: Der Kopf nennt es nie, auch nicht mit review=true.
         self.assertNotIn("REVIEW", auftragstext({"app": "X", "review": True, "auftrag": "a"}))
 
     def test_antigravity_review_verbindlich(self):
@@ -45,10 +45,28 @@ class AuftragstextTest(unittest.TestCase):
         self.assertIn("REVIEW: Ja, sehr ausführlich (", auftragstext({**basis, "review": True, "review_umfang": "sehr_ausfuehrlich"}))
         self.assertIn("Umfang nicht übermittelt", auftragstext({**basis, "review": True}))
 
-    def test_codex_review_unveraendert(self):
-        basis = {"app": "X", "auftrag": "a", "modell": "katalog", "cli": "codex", "slug": "s", "anbieter": "openai"}
-        self.assertIn("REVIEW: Nein\n", auftragstext({**basis, "review": False}))
-        self.assertIn("REVIEW: Ja (vor dem Abschluss", auftragstext({**basis, "review": True, "review_umfang": "sehr_ausfuehrlich"}))
+    def test_vorabfrage_sechs_kombinationen(self):
+        # Franks Wunsch vom 04.12.2026: Codex, Kimi und Antigravity bekommen Review (Nein, Standard, sehr ausführlich) und bei Jarvis
+        # das Tablet verbindlich; das Review läuft nach Commit und Push, gebaut und installiert wird erst danach, genau einmal.
+        for cli in ("codex", "kimi", "antigravity"):
+            basis = {"app": "Jarvis", "auftrag": "a", "modell": "katalog", "cli": cli, "slug": "s", "anbieter": "x"}
+            for review, umfang, erwartet in ((False, None, "REVIEW: Nein ("), (True, "standard", "REVIEW: Ja, Standard ("),
+                                             (True, "sehr_ausfuehrlich", "REVIEW: Ja, sehr ausführlich (")):
+                for tablet in (True, False):
+                    with self.subTest(cli=cli, review=erwartet, tablet=tablet):
+                        text = auftragstext({**basis, "review": review, "review_umfang": umfang, "tablet": tablet})
+                        self.assertIn(erwartet, text)
+                        self.assertIn("TABLET: Ja (" if tablet else "TABLET: Nein (", text)
+                        self.assertIn("Vor dem Review nichts installieren.", text)
+                        self.assertLess(text.index("Commit, Push"), text.index("genau einmal bauen"))
+            # Andere Apps: keine Tablet-Zeile (sie gehen ohnehin auf beide Geräte); Jarvis ohne Wahl: Nein.
+            self.assertNotIn("TABLET:", auftragstext({**basis, "app": "Aufgaben", "review": False, "tablet": True}))
+            self.assertIn("TABLET: Nein (nicht gewählt", auftragstext({**basis, "review": False}))
+
+    def test_claude_fragt_nach_push(self):
+        text = auftragstext({"app": "Jarvis", "auftrag": "a"})
+        self.assertIn("dann die Abschlussrunde: Review-Frage, bei Jarvis im selben Fragenblock zuerst die Tablet-Frage", text)
+        self.assertNotIn("TABLET:", text)
 
     def test_null_wird_nicht_zu_none(self):
         text = auftragstext({"app": None, "auftrag": None})

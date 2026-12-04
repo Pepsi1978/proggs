@@ -69,6 +69,12 @@ object ModellGehoert {
                     "ausführlich", "ausführliches", "gründlich", "100", "hundert" -> "sehr_ausfuehrlich"
                     else -> null
                 }
+                // Tablet-Frage der Vorabfrage (nur Jarvis, CLIs ohne Rückfrageweg): nur ein klares Ja oder Nein.
+                "tablet" -> when (w) {
+                    "ja", "jo", "jawohl", "gerne", "gern", "mit" -> "ja"
+                    "nein", "nee", "ne", "nicht", "ohne", "nur" -> "nein"
+                    else -> null
+                }
                 "review_umfang" -> when (w) {
                     "standard", "normal", "normales" -> "standard"
                     "ausführlich", "ausführliches", "gründlich", "100", "hundert", "sehr" -> "sehr_ausfuehrlich"
@@ -80,6 +86,7 @@ object ModellGehoert {
                 wert != null -> treffer += wert
                 w in FUELLWOERTER || w.all { it.isDigit() } -> Unit
                 stufe == "review" || stufe == "review_umfang" -> if (w !in setOf("review", "reviews", "code", "bitte", "sehr", "machen", "mach")) return ""
+                stufe == "tablet" -> if (w !in setOf("tablet", "tablett", "auch", "aufs", "auf", "das", "dem", "installieren", "bitte", "handy")) return ""
                 stufe == "modell" || stufe.isEmpty() -> unbekannt++
                 else -> return ""
             }
@@ -87,6 +94,7 @@ object ModellGehoert {
         }
         // Ein einziges unverständliches Wort neben der Versionsnummer („Hoppers 5.5“) ist noch eine Antwort, sonst nicht.
         if (unbekannt > 0) return if (unbekannt == 1 && treffer.isEmpty()) zahlModell(t).orEmpty() else ""
+        if (stufe == "tablet" && treffer.size > 1) return ""
         if (stufe == "review") {
             // „Ja, sehr ausführlich“: der Umfang zählt; „Ja“ und „Nein“ zugleich ist keine Antwort.
             treffer.remove("ja").let { if (it && treffer.isEmpty()) treffer += "ja" }

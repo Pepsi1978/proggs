@@ -812,9 +812,11 @@ def uebergib(neu: list[dict], bilder_einfuegen: bool = True) -> str:
     # Nachrichten aus dem Gespräch mit Jarvis (programmierer_sprechen, Nummer „G…“) tragen ihre Anleitung selbst: Frage beantworten
     # bzw. Wunsch bestätigen und umsetzen, danach weiterarbeiten. Sie sind kein Nachtrag mit Abschlusspflicht.
     gespraech = all(n["nachtrag_id"].startswith("G") for n in neu)
-    kurz = " · ".join((n["text"].split("\n\n")[0] if n["nachtrag_id"].startswith("G") else n["text"].split("\n\nANHÄNGE VON FRANK")[0]).replace("\n", " ")[:300] for n in neu)
+    # Nur die Nummern: Den vollständigen Wortlaut zeigt Jarvis selbst („📨 Nachtrag … an den Programmierer:“). Früher stand hier der
+    # Text auf 300 Zeichen gekappt, mitten im Wort, und Jarvis zeigte genau das (Franks Nachtrag NTHHG5).
+    kurz = ", ".join(n["nachtrag_id"] for n in neu) + "."
     if fehlend:
-        kurz += " ⚠️ Nicht übertragen: " + ", ".join(fehlend)[:200]
+        kurz += " ⚠️ Nicht übertragen: " + ", ".join(fehlend)
     try:
         melde("nachtrag", "✓ Beim Programmierer angekommen." if gespraech else "📨 Nachtrag in der Sitzung angekommen: " + kurz,
               nachtrag_ids=[n["nachtrag_id"] for n in neu])
@@ -843,7 +845,9 @@ def auftrag_rahmen(anzahl: int, teile: str, vorspann: str = "") -> str:
     """Der Rahmen, mit dem Nachträge in eine Auftrags-Sitzung gehen (Zugehörigkeit, Abschlusspflicht, Meldung, Zitat)."""
     return (f"{vorspann}Frank hat über Jarvis {'einen Nachtrag' if anzahl == 1 else str(anzahl) + ' Nachträge'} zu diesem Programmierauftrag "
             f"(AUFTRAG-ID {AUFTRAG}) geschickt. Er gehört zu genau diesem Auftrag und dieser Sitzung: Setze ihn hier um, als Teil des "
-            f"Auftrags, und schließe danach wieder nach den Profilregeln ab (bauen, Version, Commit, Push, Installation) und melde "
+            f"Auftrags, und schließe danach wieder nach den Profilregeln ab (Version, Commit, Push; dann die Abschlussrunde vor Bau und "
+            f"Installation, war sie in dieser Sitzung schon, ohne erneute Review- oder Tablet-Frage, die Tablet-Wahl gilt weiter; erst danach einmal "
+            f"bauen und installieren) und melde "
             f"{melde_weg()}. "
             f"{'Ist er unklar, entscheide selbst sinnvoll und nenne das in der Meldung (Rückfragen gehen in dieser Sitzung nicht). ' if FREMDE_CLI == 'antigravity' else 'Ist er unklar, frag mit ' + ('dem Werkzeug question' if FREMDE_CLI else 'AskUserQuestion') + '. '}"
             f"{ZITAT_ANWEISUNG}\n\n{teile}")

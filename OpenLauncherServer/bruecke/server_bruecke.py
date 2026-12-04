@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "kern"))
 import launcher  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Jarvis" / "werkzeuge" / "pc-bruecke"))
-from jarvis_review import antigravity_review_zeile  # noqa: E402
+from jarvis_review import review_zeile, tablet_zeile  # noqa: E402
 
 ORDNER = Path.home() / "JarvisPcBruecke"
 PROTOKOLL = ORDNER / "bruecke.log"
@@ -106,16 +106,17 @@ def auftragstext(auftrag: dict, cli: str) -> str:
     unklar1 = "Nicht eindeutig: Frank mit AskUserQuestion fragen und die Kandidaten nennen."
     unklar2 = "2. Wesentliche Unklarheiten mit AskUserQuestion klären, Kleinigkeiten selbst entscheiden."
     review = ""
+    abschluss = ("die Abschlussrunde: Review-Frage, bei Jarvis im selben Fragenblock zuerst die Tablet-Frage; das gewählte Review "
+                 "samt Fix-Commit und Push")
     if cli == "opencode":
         unklar1 = "Nicht eindeutig: Frank mit dem Werkzeug question fragen und die Kandidaten nennen."
         unklar2 = "2. Wesentliche Unklarheiten mit dem Werkzeug question klären, Kleinigkeiten selbst entscheiden."
     elif cli in ("codex", "kimi", "antigravity"):
         unklar1 = "Nicht eindeutig: die wahrscheinlichste App nehmen und das in der ersten Meldung nennen."
         unklar2 = "2. Niemand antwortet in dieser Sitzung: Unklarheiten selbst sinnvoll entscheiden und in der Meldung nennen, nie auf eine Antwort warten."
-        review = ("REVIEW: Ja (vor dem Abschluss den gesamten Diff gründlich selbst auf Fehler prüfen und Befunde beheben)\n"
-                  if auftrag.get("review") else "REVIEW: Nein\n")
-        if cli == "antigravity":
-            review = antigravity_review_zeile(auftrag)
+        # Kein Rückfrageweg: Frank hat Review und (bei Jarvis) Tablet vor dem Start in Jarvis gewählt.
+        review = review_zeile(auftrag) + tablet_zeile(auftrag)
+        abschluss = "ohne Rückfrage nach den Zeilen REVIEW und TABLET oben: gegebenenfalls das Review samt Fix-Commit und Push"
     return f"""{kopf}
 
 APP: {auftrag.get("app") or ""}
@@ -125,7 +126,7 @@ APP: {auftrag.get("app") or ""}
 VORGEHEN
 1. App im Repo finden. Bekannt: Geniale Aufgaben = Aufgaben, Genialer Wecker = GenialerWecker (die Store-Fassung GenialerWeckerAndroid nur, wenn Frank sie ausdrücklich meint), Geniale Ideen = GenialeIdeen, Entropie Reductor = EntropieReductor, Jarvis = Jarvis, UpdateStation = UpdateStation. {unklar1}
 {unklar2}
-3. Nach den Profilregeln und den Server-Regeln vollständig abschließen: bauen, Version, Commit, Push, Installation über den Tunnel (die App Jarvis nie mit nacktem adb install, sondern immer über Werkzeuge/jarvis-install). Den Skill apk-update hier nicht starten: Der Push vom Server löst den Android-Cloud-Bau aus, der die APK in den Drive-Ordner legt. Abschlussmeldung auf Deutsch.
+3. Nach den Profilregeln und den Server-Regeln vollständig abschließen, in dieser Reihenfolge (Regel „Abschlussrunde vor Bau und Installation“): Version, Commit, Push; dann {abschluss}; erst danach genau einmal bauen und über den Tunnel installieren (die App Jarvis nie mit nacktem adb install, sondern immer über Werkzeuge/jarvis-install). Vor dem Review nichts installieren. Den Skill apk-update hier nicht starten: Der Push vom Server löst den Android-Cloud-Bau aus, der die APK in den Drive-Ordner legt. Abschlussmeldung auf Deutsch.
 """
 
 

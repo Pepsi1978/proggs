@@ -182,16 +182,28 @@ function Pruefe-Anmeldung-Jetzt {
     return $stand
 }
 
-# Wie antigravity_review_zeile in jarvis_review.py: Frank hat vor dem Start gewählt, die Sitzung darf am Ende nie danach fragen.
-function Antigravity-ReviewZeile($auftrag) {
-    if (-not $auftrag.review) { return "REVIEW: Nein (von Frank vor dem Start in Jarvis entschieden, verbindlich: kein Review, und frag am Ende nicht nach einem Review)`r`n" }
+# Wie review_zeile und tablet_zeile in jarvis_review.py (Franks Wunsch vom 04.12.2026): CLIs ohne Rückfrageweg (Codex, Kimi, Antigravity)
+# bekommen Franks Vorabwahl verbindlich; Review nach Commit und Push, erst danach ein Bau und eine Installation je Gerät.
+function Review-Zeile($auftrag) {
+    $ablauf = 'nach Commit und Push, vor dem einen Bau und der Installation'
+    if (-not $auftrag.review) { return "REVIEW: Nein (von Frank vor dem Start in Jarvis entschieden, verbindlich: kein Review und keine Review-Frage; nach Commit und Push direkt einmal bauen und installieren)`r`n" }
     if ("$($auftrag.review_umfang)" -eq 'sehr_ausfuehrlich') {
-        return "REVIEW: Ja, sehr ausführlich (von Frank vor dem Start in Jarvis gewählt, verbindlich: nach der Programmierung automatisch die Änderungen dieser Sitzung " +
-            "sehr gründlich auf Fehler prüfen, mit bis zu 100 Befunden, die Befunde beheben und den Pflicht-Abschluss damit abschließen; frag nicht nach einem Review)`r`n"
+        return "REVIEW: Ja, sehr ausführlich (von Frank vor dem Start in Jarvis gewählt, verbindlich: $ablauf die Änderungen dieser Sitzung " +
+            "sehr gründlich auf Fehler prüfen, mit bis zu 100 Befunden, die Befunde beheben, committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)`r`n"
     }
     $herkunft = if ("$($auftrag.review_umfang)" -eq 'standard') { 'von Frank vor dem Start in Jarvis gewählt' } else { 'Umfang nicht übermittelt, nenne das in der Fertig-Meldung' }
-    return "REVIEW: Ja, Standard ($herkunft, verbindlich: nach der Programmierung automatisch den gesamten Diff " +
-        "gründlich auf Fehler prüfen, die Befunde beheben und den Pflicht-Abschluss damit abschließen; frag nicht nach einem Review)`r`n"
+    return "REVIEW: Ja, Standard ($herkunft, verbindlich: $ablauf den gesamten Diff " +
+        "gründlich auf Fehler prüfen, die Befunde beheben, committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)`r`n"
+}
+
+function Tablet-Zeile($auftrag) {
+    $wort = ("$($auftrag.app)" -replace '[(/]', ' ').Trim() -split '\s+' | Select-Object -First 1
+    if ("$wort" -ne 'Jarvis') { return '' }
+    if ($auftrag.tablet -eq $true) {
+        return "TABLET: Ja (von Frank vor dem Start in Jarvis gewählt, verbindlich: dieselbe endgültige APK nach Handy auch aufs Tablet, mit Werkzeuge/jarvis-install und Ziel tablet; frag nicht danach)`r`n"
+    }
+    $grund = if ($auftrag.tablet -eq $false) { 'von Frank vor dem Start in Jarvis entschieden' } else { 'nicht gewählt' }
+    return "TABLET: Nein ($grund, verbindlich: nur aufs Handy, kein Verbindungs- oder Installationsversuch am Tablet; frag nicht danach)`r`n"
 }
 
 function Starte-Sitzung($auftrag) {
@@ -218,8 +230,9 @@ function Starte-Sitzung($auftrag) {
         if (-not $modellName) { $modellName = ("$($auftrag.slug)" -replace '[^\p{L}\p{N} ._()-]', '').Trim() }
         $name += " ($modellName$(if ($katalogCli -ne 'claude') { ", $katalogCli" }))"
     }
-    # Opus und OpenCode fragen am Ende selbst nach dem Review: Der Kopf nennt es dann nicht (Franks Wahl vom 22.10.2026).
+    # Opus und OpenCode fragen nach Commit und Push selbst (Review, bei Jarvis Tablet): Der Kopf nennt es dann nicht (Franks Wahl vom 22.10.2026).
     $reviewZeile = ''
+    $abschluss = 'die Abschlussrunde: Review-Frage, bei Jarvis im selben Fragenblock zuerst die Tablet-Frage; das gewählte Review samt Fix-Commit und Push'
     $kopf = 'Programmierauftrag von Frank über Jarvis (Sprachassistent auf seinem Handy); Frank verfolgt die Sitzung per Remote Control.'
     $unklar1 = 'Nicht eindeutig: Frank mit AskUserQuestion fragen und die Kandidaten nennen.'
     $unklar2 = '2. Wesentliche Unklarheiten mit AskUserQuestion klären, Kleinigkeiten selbst entscheiden.'
@@ -233,8 +246,8 @@ function Starte-Sitzung($auftrag) {
         # Codex CLI: keine Rückfragen und kein /code-review, und niemand antwortet im Terminal. Das Review hat Frank in Jarvis gewählt.
         $unklar1 = 'Nicht eindeutig: die wahrscheinlichste App nehmen und das in der ersten Meldung nennen.'
         $unklar2 = '2. Niemand antwortet in dieser Sitzung: Unklarheiten selbst sinnvoll entscheiden und in der Meldung nennen, nie auf eine Antwort warten.'
-        $reviewZeile = if ($katalogCli -eq 'antigravity') { Antigravity-ReviewZeile $auftrag }
-            elseif ($auftrag.review) { "REVIEW: Ja (vor dem Abschluss den gesamten Diff gründlich selbst auf Fehler prüfen und Befunde beheben)`r`n" } else { "REVIEW: Nein`r`n" }
+        $reviewZeile = (Review-Zeile $auftrag) + (Tablet-Zeile $auftrag)
+        $abschluss = 'ohne Rückfrage nach den Zeilen REVIEW und TABLET oben: gegebenenfalls das Review samt Fix-Commit und Push'
         $hook =(Join-Path $proggs 'Jarvis\werkzeuge\pc-bruecke\jarvis_hook.py').Replace('\', '/')
         $kopf = "Programmierauftrag von Frank über Jarvis (Sprachassistent auf seinem Handy); Frank verfolgt die Schritte in Jarvis.`r`n" +
             "MELDEN (statt programmier_fortschritt, das es hier nicht gibt): python `"$hook`" melde <laeuft|fertig|fehler> `"<ein Satz>`""
@@ -263,7 +276,7 @@ $($auftrag.auftrag)$anhangText
 VORGEHEN
 1. App im Repo finden. Bekannt: Geniale Aufgaben = Aufgaben, Genialer Wecker = GenialerWecker (die Store-Fassung GenialerWeckerAndroid nur, wenn Frank sie ausdrücklich meint), Geniale Ideen = GenialeIdeen, Entropie Reductor = EntropieReductor, Jarvis = Jarvis, UpdateStation = UpdateStation. $unklar1
 $unklar2
-3. Nach den Profilregeln vollständig abschließen: bauen, Version, Commit, Push, Installation per WLAN (die App Jarvis nie mit nacktem adb install, sondern immer über Werkzeuge/jarvis-install, das vorher per Overlay nach dem Zeitpunkt fragt), bei Android-Apps Skill apk-update. Abschlussmeldung auf Deutsch.
+3. Nach den Profilregeln vollständig abschließen, in dieser Reihenfolge (Regel „Abschlussrunde vor Bau und Installation“): Version, Commit, Push; dann $abschluss; erst danach genau einmal bauen und per WLAN installieren (die App Jarvis nie mit nacktem adb install, sondern immer über Werkzeuge/jarvis-install, das vorher per Overlay nach dem Zeitpunkt fragt), bei Android-Apps Skill apk-update. Vor dem Review nichts installieren. Abschlussmeldung auf Deutsch.
 "@
     # Die Brücke läuft tagelang und behielte sonst die Umgebung von ihrem Start: Nach einem JDK-Update zeigte
     # JAVA_HOME in jeder neuen Sitzung auf den gelöschten Ordner, und gradlew brach ab. Darum vor jedem Auftrag

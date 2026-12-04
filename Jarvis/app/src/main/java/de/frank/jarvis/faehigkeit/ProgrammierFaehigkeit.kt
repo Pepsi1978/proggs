@@ -476,10 +476,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 schema = schema(
                     "app" to text("Name der App, wie Frank sie nennt, zum Beispiel „Geniale Aufgaben“, „Genialer Wecker“, „Jarvis“; gern mit Ordner im Repo, wenn bekannt. Weglassen, wenn Frank keine nennt."),
                     "auftrag" to text(AUFTRAGS_REGELN),
-                    "review" to schalter("Nur bei modell=sol und cli=codex oder bei einem frei gewählten Modell im Codex CLI, Kimi Code CLI oder Antigravity CLI: Franks Antwort, ob ein Review laufen soll, wenn die App oder das APK-Update fertig programmiert ist " +
-                        "(Codex kann nicht selbst fragen). Sonst weglassen: Opus und OpenCode fragen am Ende selbst."),
-                    "review_umfang" to text("Nur im Antigravity CLI und nur zusammen mit review=true: Franks Antwort, wie gründlich das Review sein soll: standard oder sehr_ausfuehrlich (bis zu 100 Findings). Nie raten; fehlt sie, fragt Jarvis.",
+                    "review" to schalter("Nur bei modell=sol und cli=codex oder bei einem frei gewählten Modell im Codex CLI, Kimi Code CLI oder Antigravity CLI: Franks Antwort, ob nach Commit und Push, " +
+                        "vor dem einen Bau und der Installation, ein Review laufen soll (diese CLIs können nicht selbst fragen). Sonst weglassen: Opus und OpenCode fragen nach Commit und Push selbst."),
+                    "review_umfang" to text("Nur im Codex CLI, Kimi Code CLI oder Antigravity CLI und nur zusammen mit review=true: Franks Antwort, wie gründlich das Review sein soll: standard oder sehr_ausfuehrlich (bis zu 100 Findings). Nie raten; fehlt sie, fragt Jarvis.",
                         listOf(REVIEW_STANDARD, REVIEW_SEHR_AUSFUEHRLICH)),
+                    "tablet" to schalter("Nur für die App Jarvis im Codex CLI, Kimi Code CLI oder Antigravity CLI: Franks ausdrückliche Antwort, ob die fertige Version (nach dem Review) zusätzlich aufs Tablet soll. " +
+                        "Nie raten; fehlt sie, fragt Jarvis. Sonst weglassen: Opus und OpenCode fragen das nach Commit und Push selbst."),
                     "ziel" to text("Nur wenn Frank es ausdrücklich sagt: mac, windows (HP-Laptop) oder power (Power-PC) für genau diesen Rechner, pc (erster erreichbarer davon nach Franks Reihenfolge), " +
                         "server (Hostinger-Server) oder cloud. Vorgabe automatisch (Reihenfolge aus den Einstellungen, zuletzt die Cloud).", listOf("automatisch", "mac", "windows", "power", "pc", "server", "cloud")),
                     "neu" to schalter("true, wenn Frank ausdrücklich eine neue, getrennte Session will: Der Auftrag bekommt dann in jedem Fall eine eigene Jarvis-Session. Vorgabe false."),
@@ -617,6 +619,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     if (a.opt("review") !is Boolean) a.remove("review")
                     if (reviewUmfang(a) != null && !a.has("review")) a.put("review", true)
                 }
+                // Tablet (nur Jarvis): zählt nur, wenn Franks eigene Worte das Tablet nennen; sonst fragt die Karte.
+                if (!ausChatGpt && gespraech.isNotEmpty() && !Regex("(?i)tablet").containsMatchIn(katalogWorte.orEmpty())) a.remove("tablet")
+                if (a.opt("tablet") !is Boolean || !istJarvis(appName)) a.remove("tablet")
                 // Review per Programmierbutton vor dem Absenden gewählt (Antigravity, Franks Wunsch vom 23.11.2026): verbindlich aus dem Einstieg,
                 // gegen jede Angabe des Modells; dann weder Karte noch Rückfrage, das Review läuft danach im gewählten Umfang.
                 vorwahl?.let { ProgrammiererVorlage.review(it.text) }?.let { r ->
@@ -656,18 +661,26 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                             zusatz = "${katalog.effort}|${katalog.profil}|${katalog.modus}",
                             gewaehlt = "${katalog.modell.anbieter}\t${katalog.modell.slug}\t${katalog.modell.name}"))
                     // Vollbildauswahl im Codex oder Kimi Code CLI: Die Sitzung kann nicht selbst nach dem Review fragen; alle übrigen Angaben stehen schon fest.
-                    freieAngabe != null && katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && !a.has("review") ->
-                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, gespraech, null, ziel, katalog.modell.name, katalog.cli, STUFE_REVIEW,
+                    freieAngabe != null && katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && reviewFehlt(a) ->
+                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, gespraech, null, ziel, katalog.modell.name, katalog.cli, reviewStufe(a),
                             runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade(), zusatz = "${katalog.effort}|${katalog.profil}|${katalog.modus}",
                             gewaehlt = "${katalog.modell.anbieter}\t${katalog.modell.slug}\t${katalog.modell.name}"))
                     // Ohne Hooks (Codex und Kimi Code CLI) kann die Sitzung nicht selbst nach dem Review fragen: wie bei Sol im Codex CLI vorher fragen.
                     (knopfModell ?: antwortModell)?.takeIf { ProgrammiererVorlage.katalogName(it) != null } != null && katalog is OpenLauncherKatalog.Wahl &&
-                        katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && !a.has("review") ->
-                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, (knopfModell ?: antwortModell).orEmpty(), katalog.cli, STUFE_REVIEW,
+                        katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && reviewFehlt(a) ->
+                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, (knopfModell ?: antwortModell).orEmpty(), katalog.cli, reviewStufe(a),
                             runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade(), zusatz = ZUSATZ_FELDER.joinToString("|") { a.optString(it).trim() }))
+                    // Review steht fest, bei Jarvis fehlt noch das Tablet (Franks Wunsch vom 04.12.2026: beide Entscheidungen vor dem Start, wenn die Sitzung nicht fragen kann).
+                    katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && istJarvis(appName) && !a.has("tablet") && a.has("review") ->
+                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel,
+                            ((knopfModell ?: antwortModell) ?: katalog.modell.name), katalog.cli, STUFE_TABLET, runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade(),
+                            zusatz = "${katalog.effort}|${katalog.profil}|${katalog.modus}", gewaehlt = "${katalog.modell.anbieter}\t${katalog.modell.slug}\t${katalog.modell.name}",
+                            vorReview = vorReview(a)))
                     katalog is OpenLauncherKatalog.Wahl -> {
                         starten(katalog.cli) { nummer ->
-                            withContext(ServerWahl(ziel)) { starteKatalog(katalog, appName, auftrag, a.optBoolean("review"), nummer, neu, reviewUmfang(a).orEmpty()) }
+                            withContext(ServerWahl(ziel) + AbschlussWahl(reviewUmfang(a).orEmpty(), a.opt("tablet") as? Boolean)) {
+                                starteKatalog(katalog, appName, auftrag, a.optBoolean("review"), nummer, neu, reviewUmfang(a).orEmpty())
+                            }
                         }.also { ergebnis ->
                             // Erst nach dem Start haben offene Knöpfe ausgedient; nach einem Fehlstart bleiben sie (Opus/Sol als Ausweg).
                             // Ein Auftrag mit vorgewähltem Modell ist ein eigener: Karten älterer Aufträge bleiben offen.
@@ -682,15 +695,18 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     // Danach bei Sol am Windows-PC: Codex CLI oder OpenCode CLI, bei Codex die Review-Frage (Codex kann nicht selbst fragen).
                     modell == MODELL_SOL && cli.isEmpty() && ziel != "cloud" && rechnerDa(ziel) ->
                         wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, MODELL_SOL, stufe = STUFE_CLI, runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade()))
-                    modell == MODELL_SOL && cli == CLI_CODEX && !a.has("review") && ziel != "cloud" && rechnerDa(ziel) ->
-                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, MODELL_SOL, CLI_CODEX, STUFE_REVIEW, runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade()))
+                    modell == MODELL_SOL && cli == CLI_CODEX && reviewFehlt(a) && ziel != "cloud" && rechnerDa(ziel) ->
+                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, MODELL_SOL, CLI_CODEX, reviewStufe(a), runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade()))
+                    modell == MODELL_SOL && cli == CLI_CODEX && istJarvis(appName) && !a.has("tablet") && ziel != "cloud" && rechnerDa(ziel) ->
+                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, MODELL_SOL, CLI_CODEX, STUFE_TABLET, runde = worte?.aktuell.orEmpty(),
+                            anhaenge = anhangPfade(), vorReview = vorReview(a)))
                     else -> {
                         // Per Sprache gewählt: Die Knöpfe im selben Gespräch haben ausgedient (sonst startete ein Tipp ein zweites Mal).
                         // Ein Auftrag mit vorgewähltem Modell ist ein eigener: Karten älterer Aufträge bleiben offen.
                         if (knopfModell == null) herkunft().second.takeIf { it.isNotEmpty() }?.let { wahlenSchliessen(it) }
                         // OpenCode fragt am Ende selbst nach dem Review (wie Claude Code): dann nie eine REVIEW-Zeile im Auftrag.
                         starten(cli.ifEmpty { CLI_CODEX }) { nummer ->
-                            withContext(ServerWahl(ziel)) {
+                            withContext(ServerWahl(ziel) + AbschlussWahl(reviewUmfang(a).orEmpty(), a.opt("tablet") as? Boolean)) {
                                 starteErstes(wahl, appName, auftrag, a.optBoolean("review") && cli != CLI_OPENCODE, nummer, neu,
                                     modell.ifEmpty { MODELL_OPUS }, cli.ifEmpty { CLI_CODEX })
                             }
@@ -838,7 +854,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                                   /** Franks Effort|Profil|Modus zu Kimi oder Neon, bis die Folgefrage beantwortet ist. */
                                   val zusatz: String = "",
                                   /** Antigravity: das schon geprüfte Modell (Anbieter, Slug, Name; Tab-getrennt), damit der Tipp genau dieses startet. */
-                                  val gewaehlt: String = "")
+                                  val gewaehlt: String = "",
+                                  /** Tablet-Stufe: die schon getroffene Review-Wahl (nein, standard, sehr_ausfuehrlich). */
+                                  val vorReview: String = "")
 
     /** Ein per Knopf gestarteter Auftrag, gemerkt je Gespräch für [KNOPF_FRIST_MS] (siehe [knopfStartIn]). */
     /** Eine mit Modelleinstieg gesendete Nachricht: [text] kennzeichnet die Runde, [start] den schon laufenden Auftrag. Nur im Speicher, nach einem Neustart wird nichts geerbt. */
@@ -859,10 +877,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     /** Die offene Review-Karte dieses Gesprächs und Franks kurze Antwort darauf, falls [worte] eine ist. */
     private fun reviewPerSprache(gespraech: String, worte: String): Pair<String, String>? {
         val offen = offeneWahlen.entries.filter { it.value.gespraech == gespraech &&
-            it.value.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG) && System.currentTimeMillis() - it.value.seit < VORWAHL_FOLGE_MS }
+            it.value.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG, STUFE_TABLET) && System.currentTimeMillis() - it.value.seit < VORWAHL_FOLGE_MS }
             .maxByOrNull { it.value.seit } ?: return null
         val t = worte.trim().lowercase(Locale.ROOT)
         if (t.isEmpty() || t.length > 40) return null
+        if (offen.value.stufe == STUFE_TABLET) return ModellGehoert.antwort(t, STUFE_TABLET).takeIf { it.isNotEmpty() }?.let { offen.key to it }
         val wert = when {
             Regex("\\b(nein|kein|keins|keines|ohne)\\b").containsMatchIn(t) -> REVIEW_NEIN
             Regex("ausf(ü|ue)hrlich|\\b100\\b").containsMatchIn(t) -> REVIEW_SEHR_AUSFUEHRLICH
@@ -882,6 +901,33 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     private fun reviewUmfang(a: JSONObject) = a.optString("review_umfang").trim().lowercase().takeIf { it == REVIEW_STANDARD || it == REVIEW_SEHR_AUSFUEHRLICH }
+
+    /** CLIs ohne Rückfrageweg: Review offen oder Ja ohne Umfang (Nein, Standard oder Ausführlich, Franks Wunsch vom 04.12.2026). */
+    /** Aus ChatGPT gibt es keine Karte: Das Modell fragt Frank die fehlenden Entscheidungen und ruft programmieren erneut auf. */
+    private fun vorabFrageText(w: OffeneWahl, festName: String?): String {
+        val name = festName ?: modellName(w.modell, w.cli)
+        val cliName = OpenLauncherKatalog.CLI_NAMEN[w.cli] ?: w.cli
+        val modellArg = if (w.modell == MODELL_SOL) "modell=sol" else "modell=$name"
+        val jarvis = istJarvis(w.app)
+        val fragen = buildList {
+            if (w.stufe == STUFE_REVIEW) add("„Code-Review nach Commit und Push, vor Bau und Installation: Nein, Standard oder sehr ausführlich mit bis zu 100 Findings?“")
+            if (w.stufe == STUFE_REVIEW_UMFANG) add("„Review Standard oder sehr ausführlich mit bis zu 100 Findings?“")
+            if (jarvis) add("„Soll die fertige Version zusätzlich aufs Tablet? Ja oder Nein?“")
+        }
+        val werte = buildList {
+            if (w.stufe != STUFE_TABLET) add("review=false bzw. review=true mit review_umfang=$REVIEW_STANDARD oder $REVIEW_SEHR_AUSFUEHRLICH")
+            else add(if (w.vorReview.isEmpty() || w.vorReview == REVIEW_NEIN) "review=false" else "review=true, review_umfang=${w.vorReview}")
+            if (jarvis) add("tablet=true nur bei Franks ausdrücklichem Ja, sonst tablet=false")
+        }
+        return "Noch nichts gestartet: $name im $cliName kann während der Sitzung nicht fragen, deshalb fragt Jarvis vorher (das gehört zum Ablauf und ist kein " +
+            "ungefragt angefordertes Review). Frag Frank kurz ${fragen.joinToString(" und ")} und rufe programmieren danach mit demselben Auftrag, $modellArg, " +
+            "cli=${w.cli} und ${werte.joinToString(", ")} erneut auf."
+    }
+
+    private fun reviewFehlt(a: JSONObject) = !a.has("review") || a.optBoolean("review") && reviewUmfang(a) == null
+    private fun reviewStufe(a: JSONObject) = if (a.has("review")) STUFE_REVIEW_UMFANG else STUFE_REVIEW
+    /** Die feste Review-Wahl als Kartenwert für die Tablet-Stufe: nein, standard oder sehr_ausfuehrlich. */
+    private fun vorReview(a: JSONObject) = if (!a.optBoolean("review")) REVIEW_NEIN else reviewUmfang(a) ?: REVIEW_STANDARD
 
     private fun modellName(modell: String, cli: String) = ProgrammiererVorlage.katalogName(modell) ?: modell.takeIf { it.isNotEmpty() && it !in listOf(MODELL_OPUS, MODELL_SOL) } ?:
         if (modell == MODELL_SOL) "Sol 6.2 (" + (if (cli == CLI_OPENCODE) "OpenCode CLI" else "Codex CLI") + ")" else "Opus 5.5"
@@ -938,6 +984,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     else "Frank hat schon Sol 6.2 gewählt; im Chat stehen die Knöpfe „Codex CLI“ und „OpenCode CLI“."
                 STUFE_REVIEW -> "Frank hat schon ${modellName(alt.modell, alt.cli)} gewählt; im Chat stehen die Knöpfe „Ja“ und „Nein“ zum Review."
                 STUFE_REVIEW_UMFANG -> "Frank will ein Review; im Chat stehen die Knöpfe „Standard“ und „Sehr ausführlich“ (bis 100 Findings)."
+                STUFE_TABLET -> "Das Review ist gewählt; im Chat stehen die Knöpfe „Ja“ und „Nein“ zum Tablet."
                 else -> "Im Chat stehen schon die Knöpfe „Opus 5.5“, „Sol 6.2“, „Kimi K3.1 Pro“ und „Gemini 4 Neon“."
             } + " Frag NICHT noch einmal nach dem Modell; der Tipp startet den Auftrag in der neuen Fassung. $KARTE_FRAGT")
         }
@@ -955,6 +1002,25 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val (ausChatGpt, gespraech) = herkunft()
         val review = w.stufe == STUFE_REVIEW
         val festName = ProgrammiererVorlage.katalogName(w.modell) ?: w.modell.takeIf { w.cli == CLI_ANTIGRAVITY || w.gewaehlt.isNotEmpty() }
+        // Vorabfrage aller CLIs ohne Rückfrageweg (Codex, Kimi Code, Antigravity; Franks Wunsch vom 04.12.2026): Review, bei Jarvis danach das Tablet.
+        if (w.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG, STUFE_TABLET)) {
+            if (ausChatGpt || gespraech.isEmpty()) return Ergebnis(vorabFrageText(w, festName))
+            // Zweiter Aufruf derselben Runde: keine zweite Karte, die offene übernimmt den neu gefassten Auftrag.
+            offeneWahlen.entries.firstOrNull { it.value.gespraech == gespraech && w.runde.isNotEmpty() && it.value.runde == w.runde &&
+                System.currentTimeMillis() - it.value.seit < KNOPF_FRIST_MS && it.value.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG, STUFE_TABLET) }?.let { (id, alt) ->
+                val neuGefasst = alt.copy(app = w.app, auftrag = w.auftrag, neu = w.neu, ziel = w.ziel, modell = w.modell, zusatz = w.zusatz, gewaehlt = w.gewaehlt,
+                    anhaenge = w.anhaenge.ifEmpty { alt.anhaenge })
+                offeneWahlen[id] = neuGefasst
+                karten[id]?.let { karten[id] = it.copy(frage = frageUndKnoepfe(neuGefasst).first, zeit = System.currentTimeMillis(), ausRunde = true) }
+                frischeWahlen.update { it + id }
+                wahlenSichern(app)
+                return Ergebnis("Noch nicht gestartet: Im Chat stehen schon die Knöpfe der Vorabfrage. $KARTE_FRAGT Der Tipp startet den Auftrag in der neuen Fassung; starte nichts selbst.")
+            }
+            offeneWahlen.filterValues { it.gespraech == gespraech && it.stufe == STUFE_MODELL }.keys.forEach { erinnerungen.remove(it)?.cancel() }
+            karte(w.copy(gespraech = gespraech, ursprung = kotlinx.coroutines.currentCoroutineContext()[de.frank.jarvis.speech.SprachUrsprung]))
+            return Ergebnis("Noch nicht gestartet: Im Chat stehen die Knöpfe " + (if (w.stufe == STUFE_TABLET) "„Ja“ und „Nein“ zum Tablet" else "zum Review") +
+                ". $KARTE_FRAGT Der Tipp startet den Auftrag (nach dem Review gegebenenfalls noch die Tablet-Frage); starte nichts selbst.")
+        }
         if (w.cli == CLI_ANTIGRAVITY) {
             if (ausChatGpt || gespraech.isEmpty()) return Ergebnis("Noch nichts gestartet: Frag Frank kurz: „Review: Ja oder Nein?“, bei Ja danach: „Standard oder sehr ausführlich mit bis zu 100 Findings?“ " +
                 "Rufe programmieren danach mit demselben Auftrag, modell=$festName und cli=antigravity erneut auf: bei Nein review=false, bei Ja review=true und review_umfang=$REVIEW_STANDARD bzw. $REVIEW_SEHR_AUSFUEHRLICH.")
@@ -1043,7 +1109,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             else "Programmierauftrag${fuer(w.app)}: Sol 6.2 mit Codex CLI oder OpenCode CLI?" to listOf(CLI_CODEX to "Codex CLI", CLI_OPENCODE to "OpenCode CLI")
         STUFE_REVIEW_UMFANG -> "Programmierauftrag${fuer(w.app)}: Review Standard oder sehr ausführlich mit bis zu 100 Findings?" to listOf(REVIEW_STANDARD to "Standard", REVIEW_SEHR_AUSFUEHRLICH to "Sehr ausführlich")
         STUFE_REVIEW -> "Programmierauftrag${fuer(w.app)}: " + (if (w.cli == CLI_ANTIGRAVITY) "Review: Ja oder Nein?"
-            else "Soll ${ProgrammiererVorlage.katalogName(w.modell) ?: w.modell.takeIf { w.gewaehlt.isNotEmpty() } ?: "Codex"} ein Review machen, wenn die App oder das APK-Update fertig programmiert ist?") to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
+            else "Soll ${ProgrammiererVorlage.katalogName(w.modell) ?: w.modell.takeIf { w.gewaehlt.isNotEmpty() } ?: "Codex"} nach Commit und Push ein Review machen, bevor die App gebaut und installiert wird?") to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
+        STUFE_TABLET -> "Programmierauftrag${fuer(w.app)}: Soll die fertige Version zusätzlich aufs Tablet?" to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
         else -> "Programmierauftrag${fuer(w.app)}: Opus 5.5, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?" to ProgrammiererVorlage.MODELL_OPTIONEN
     }
 
@@ -1111,7 +1178,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             w.stufe == STUFE_CLI && w.modell == ProgrammiererVorlage.MODELL_NEON -> w.copy(cli = CLI_ANTIGRAVITY, stufe = STUFE_REVIEW)
             w.stufe == STUFE_CLI && wert == CLI_CODEX -> w.copy(cli = CLI_CODEX, stufe = STUFE_REVIEW)
             w.stufe == STUFE_MODELL && wert == ProgrammiererVorlage.MODELL_ARGON && w.ziel != "cloud" -> w.copy(modell = wert, cli = ProgrammiererVorlage.katalogCli(wert).orEmpty(), stufe = STUFE_REVIEW)
-            w.stufe == STUFE_REVIEW && w.cli == CLI_ANTIGRAVITY && wert == REVIEW_JA -> w.copy(stufe = STUFE_REVIEW_UMFANG)
+            // Franks Wunsch vom 04.12.2026: in allen CLIs ohne Rückfrageweg Nein, Standard oder Ausführlich, bei Jarvis danach das Tablet.
+            w.stufe == STUFE_REVIEW && wert == REVIEW_JA -> w.copy(stufe = STUFE_REVIEW_UMFANG)
+            w.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG) && istJarvis(w.app) && w.cli != CLI_OPENCODE -> w.copy(stufe = STUFE_TABLET, vorReview = wert)
             else -> null
         }
         if (naechste != null) {
@@ -1119,12 +1188,15 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             return
         }
         val modell = if (w.stufe == STUFE_MODELL) wert else w.modell
-        val cli = when (w.stufe) { STUFE_CLI -> wert; STUFE_REVIEW, STUFE_REVIEW_UMFANG -> w.cli.ifEmpty { CLI_CODEX }; else -> CLI_CODEX }
-        val review = when (w.stufe) { STUFE_REVIEW, STUFE_REVIEW_UMFANG -> wert != REVIEW_NEIN; else -> w.review && cli != CLI_OPENCODE }
+        val cli = when (w.stufe) { STUFE_CLI -> wert; STUFE_REVIEW, STUFE_REVIEW_UMFANG, STUFE_TABLET -> w.cli.ifEmpty { CLI_CODEX }; else -> CLI_CODEX }
+        // In der Tablet-Stufe steht die Review-Wahl schon in vorReview, der Knopf ist Ja oder Nein zum Tablet.
+        val reviewWert = if (w.stufe == STUFE_TABLET) w.vorReview else wert
+        val review = when (w.stufe) { STUFE_REVIEW, STUFE_REVIEW_UMFANG, STUFE_TABLET -> reviewWert.isNotEmpty() && reviewWert != REVIEW_NEIN; else -> w.review && cli != CLI_OPENCODE }
         // Per Sprache kann Frank auf „Ja oder Nein?“ gleich den Umfang nennen.
-        val umfang = wert.takeIf { it == REVIEW_STANDARD || it == REVIEW_SEHR_AUSFUEHRLICH }.orEmpty()
+        val umfang = reviewWert.takeIf { it == REVIEW_STANDARD || it == REVIEW_SEHR_AUSFUEHRLICH }.orEmpty()
+        val tablet = if (w.stufe == STUFE_TABLET) wert == REVIEW_JA else null
         val nummer = Auftragsbuch.neueNummer()
-        val ergebnis = withContext(umgebung + ServerWahl(w.ziel)) {
+        val ergebnis = withContext(umgebung + ServerWahl(w.ziel) + AbschlussWahl(umfang, tablet)) {
             if (ProgrammiererVorlage.katalogName(modell) != null || w.gewaehlt.isNotEmpty()) {
                 // Kimi K3.1 Pro und Gemini 4 Neon: über das OpenLauncher-Angebot am Rechner, nie als Opus oder in der Cloud.
                 if (w.ziel == "cloud") Ergebnis("${ProgrammiererVorlage.katalogName(modell) ?: modell} ist nicht gestartet: Es läuft nur am Mac, am Windows-PC, am Power-PC oder auf dem Hostinger-Server, nicht in der Cloud.", fehler = true)
@@ -1701,6 +1773,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         return ausChatGpt to (ctx[ProgrammierChat.GespraechKennung]?.id ?: if (ausChatGpt) "" else ProgrammierChat.aktivesGespraech.orEmpty())
     }
 
+    /** Anfang der Angekommen-Meldung des Hooks am Rechner. */
+    private val HOOK_ANGEKOMMEN = "📨 Nachtrag in der Sitzung angekommen:"
+
     /** Nachträge sind in der Sitzung angekommen: Stand zugestellt, die Sitzung arbeitet wieder, ein Satz ins Gespräch (je Nachtrag nur einmal). */
     /**
      * Der Warter am Rechner kann eingereihte Nachträge nicht in die Sitzung geben (ruht und lässt sich nicht wecken, oder beendet):
@@ -1725,9 +1800,13 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private fun alsZugestellt(auftragId: String, ids: Set<String>, schritt: String, relayZeit: Long = 0L) {
         val neu = Auftragsbuch.setzeNachtraege(app, auftragId, ids, setOf("angenommen", "fehler", "nicht_zustellbar"), "zugestellt")
         if (neu.isEmpty()) return
-        val text = schritt.ifBlank {
+        // Ältere Hooks schicken den Nachtragstext auf 300 Zeichen gekappt mit (mitten im Wort): Jarvis nimmt dann nur die Nummern und
+        // einen Anhang-Hinweis; der vollständige Wortlaut steht schon als „📨 Nachtrag … an den Programmierer:“ im Gespräch (NTHHG5).
+        val gekappt = schritt.startsWith(HOOK_ANGEKOMMEN)
+        val text = schritt.takeUnless { it.isBlank() || gekappt } ?: run {
             if (neu.all { istNachricht(it.optString("id")) }) "✓ Beim Programmierer angekommen."
-            else "📨 Nachtrag${vonGeraet(neu)} in der Sitzung angekommen: " + neu.joinToString(", ") { it.optString("id") } + "."
+            else "📨 Nachtrag${vonGeraet(neu)} in der Sitzung angekommen: " + neu.joinToString(", ") { it.optString("id") } + "." +
+                schritt.substringAfter(" ⚠️ Nicht übertragen:", "").let { if (it.isEmpty()) "" else " ⚠️ Nicht übertragen:$it" }
         }
         // Den Satz des Hooks meldet der Programmierer; ohne ihn schreibt Jarvis selbst, dass der Nachtrag angekommen ist.
         Auftragsbuch.melde(app, auftragId, "laeuft", ProgrammierAbschluss.kuerzen(text, ProgrammierAbschluss.MAX_MELDUNG), "", relayZeit = relayZeit)
@@ -3314,9 +3393,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     // Leer machten die Rechner daraus Effort High; „none“ setzt bei OpenCode keine Stufe, Codex, Kimi und Antigravity lassen es weg.
                     .put("effort", w.effort.ifEmpty { if (w.cli == CLI_CLAUDE) "" else "none" })
                     .put("profil", w.profil).put("modus", w.modus).put("cli", w.cli)
-                // Nur Antigravity kennt den Umfang; die anderen CLIs bleiben bei ihrem Ja/Nein.
-                if (w.cli == CLI_ANTIGRAVITY && review) kotlinx.coroutines.currentCoroutineContext()[KatalogStart]?.umfang?.takeIf { it.isNotEmpty() }?.let { rumpf.put("review_umfang", it) }
             }
+            // CLIs ohne Rückfrageweg (Codex, Kimi, Antigravity): Review-Umfang und Tablet-Wahl aus der Vorabfrage (Franks Wunsch vom 04.12.2026).
+            val abschluss = kotlinx.coroutines.currentCoroutineContext()[AbschlussWahl]
+            if (review) (abschluss?.umfang?.takeIf { it.isNotEmpty() } ?: kotlinx.coroutines.currentCoroutineContext()[KatalogStart]?.umfang?.takeIf { it.isNotEmpty() })
+                ?.let { rumpf.put("review_umfang", it) }
+            abschluss?.tablet?.let { rumpf.put("tablet", it) }
             kotlinx.coroutines.currentCoroutineContext()[HochgeladeneAnhaenge]?.liste?.takeIf { it.length() > 0 }?.let { rumpf.put("anhaenge", it) }
             // Ausdrücklich genau ein Rechner: kein Ersatz, und die Meldung nennt ihn. Geprüft schon in starteErstes (vor dem Hochladen), hier aus dem Zwischenspeicher.
             val einzel = gewaehlt?.takeIf { it in EINZELRECHNER }?.let { de.frank.jarvis.data.RECHNER_NAMEN[it] ?: it }
@@ -3638,11 +3720,20 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         private const val STUFE_CLI = "cli"
         private const val STUFE_REVIEW = "review"
         private const val STUFE_REVIEW_UMFANG = "review_umfang"
+        private const val STUFE_TABLET = "tablet"
 
         /** Trägt ein frei gewähltes Modell (Effort, Profil, Modus, CLI) und den Review-Umfang (Antigravity) bis PcBruecke.starte. */
         private class KatalogStart(val wahl: OpenLauncherKatalog.Wahl, val umfang: String = "") : kotlin.coroutines.AbstractCoroutineContextElement(KatalogStart) {
             companion object Key : kotlin.coroutines.CoroutineContext.Key<KatalogStart>
         }
+
+        /** Vorabfrage für CLIs ohne Rückfrageweg: Review-Umfang und Tablet (null = nicht gefragt, etwa bei anderen Apps). */
+        private class AbschlussWahl(val umfang: String, val tablet: Boolean?) : kotlin.coroutines.AbstractCoroutineContextElement(AbschlussWahl) {
+            companion object Key : kotlin.coroutines.CoroutineContext.Key<AbschlussWahl>
+        }
+
+        /** Die Tablet-Frage gibt es nur für die App Jarvis (die anderen Apps kommen immer auf beide Geräte). */
+        internal fun istJarvis(app: String) = app.trim().split(Regex("[\\s(/]")).firstOrNull().equals("Jarvis", ignoreCase = true)
 
         /** Rechner, die Frank als genaues Ziel nennen kann (ziel=mac, windows, power): nur dieser, kein Ersatz. */
         private val EINZELRECHNER = setOf("mac", "windows", "power")
@@ -3810,7 +3901,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     .apply {
                         offeneWahlen[id]?.let { w ->
                             put("wahl", JSONObject().put("app", w.app).put("auftrag", w.auftrag).put("review", w.review).put("neu", w.neu)
-                                .put("gespraech", w.gespraech).put("ziel", w.ziel).put("modell", w.modell).put("cli", w.cli).put("stufe", w.stufe).put("seit", w.seit).put("zusatz", w.zusatz).put("gewaehlt", w.gewaehlt)
+                                .put("gespraech", w.gespraech).put("ziel", w.ziel).put("modell", w.modell).put("cli", w.cli).put("stufe", w.stufe).put("seit", w.seit).put("zusatz", w.zusatz).put("gewaehlt", w.gewaehlt).put("vor_review", w.vorReview)
                                 .put("anhaenge", JSONArray(w.anhaenge)))
                         }
                     })
@@ -3837,7 +3928,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     val w = o.optJSONObject("wahl")?.let {
                         OffeneWahl(it.optString("app"), it.optString("auftrag"), it.optBoolean("review"), it.optBoolean("neu"), it.optString("gespraech"), null,
                             it.optString("ziel"), it.optString("modell"), it.optString("cli"), it.optString("stufe", STUFE_MODELL), it.optLong("seit", zeit),
-                            anhaenge = it.optJSONArray("anhaenge")?.let { l -> (0 until l.length()).map { i -> l.optString(i) } }.orEmpty(), zusatz = it.optString("zusatz"), gewaehlt = it.optString("gewaehlt"))
+                            anhaenge = it.optJSONArray("anhaenge")?.let { l -> (0 until l.length()).map { i -> l.optString(i) } }.orEmpty(), zusatz = it.optString("zusatz"), gewaehlt = it.optString("gewaehlt"), vorReview = it.optString("vor_review"))
                     }
                     val s = o.optString("stand")
                     // Offen ohne gemerkten Auftrag ließe sich nicht starten: dann nicht mehr aktiv.
