@@ -1338,32 +1338,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tastaturWeg++
     }
 
-    /** Senden mit „Nachtrag:“ vorn: Der Text (ohne den Vorspann) geht direkt als Nachtrag in die Sitzung dieses Gesprächs, ohne Modell. */
+    /** Läuft gerade die KI-Aufbereitung eines Nachtrags? Dann sendet ein zweites Antippen nicht noch einmal. */
+    var nachtragInArbeit by mutableStateOf(false)
+        private set
+
+    /**
+     * Senden mit „Nachtrag:“ vorn: Jarvis bereitet den Text (ohne den Vorspann) mit der KI auf und schickt ihn dann in die Sitzung dieses
+     * Gesprächs (Auftrag ZL6E4). Im Gespräch erscheint nur die gesendete Fassung, nie die Mitschrift. Bis dahin bleibt die Mitschrift im
+     * Eingabefeld; scheitert die Aufbereitung oder fragt sie zurück, steht sie dort weiter zum erneuten Senden.
+     */
     private fun nachtragSenden() {
         val id = sitzungId ?: return
-        if (nimmtAuf || schreibtMit) return
+        if (nimmtAuf || schreibtMit || nachtragInArbeit) return
         val anh = anhaenge.toList()
-        val text = DiktatTrenner.ohneSchluss(entwurf).removePrefix(NACHTRAG_VORSPANN).trim().ifEmpty { if (anh.isNotEmpty()) "Siehe die Anhänge." else "" }
+        val text = DiktatTrenner.ohneSchluss(entwurf).removePrefix(NACHTRAG_VORSPANN).trim().ifEmpty { if (anh.isNotEmpty()) de.frank.jarvis.faehigkeit.NachtragsAufbereitung.NUR_ANHAENGE else "" }
         if (text.isEmpty()) { meldung = "Bitte den Nachtrag hinter dem Doppelpunkt ergänzen."; return }
         val roh = entwurf
-        entwurf = ""
-        anhaenge.clear()
-        entwurfDiktiert = false
+        nachtragInArbeit = true
         knoepfeAus()
-        gespraech += Nachricht(true, "$NACHTRAG_VORSPANN $text", anhaenge = anh.map { it.pfad })
-        sitzungSichern()
-        eingabeKompakt = true
+        val hinweis = "Jarvis bereitet den Nachtrag auf …"
+        meldung = hinweis
         viewModelScope.launch {
             val faehigkeit = de.frank.jarvis.faehigkeit.Register.alle(getApplication()).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().firstOrNull()
-            val ergebnis = runCatching { faehigkeit?.nachtragPerKnopf(id, text, anh) ?: throw IllegalStateException("Programmieren ist nicht verfügbar.") }
-                .getOrElse { de.frank.jarvis.faehigkeit.Ergebnis(it.message ?: "Der Nachtrag ging nicht raus.", fehler = true) }
-            // Die Annahme steht schon unten im Gespräch; oben erscheint nur ein Fehler, und nur dessen erster Satz (der Rest richtet sich ans Modell).
-            if (ergebnis.fehler) {
-                meldung = ergebnis.text.substringBefore(". ").trimEnd('.') + "."
-                if (entwurf.isEmpty()) entwurf = roh
-                // Zurück in den Entwurf, auch wenn Frank inzwischen schon Neues angehängt hat.
-                anhaenge.addAll(0, anh.filterNot { it in anhaenge })
+            val ergebnis = try { faehigkeit?.nachtragPerKnopf(id, text, anh) ?: de.frank.jarvis.faehigkeit.Ergebnis("Programmieren ist nicht verfügbar.", fehler = true) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { de.frank.jarvis.faehigkeit.Ergebnis(e.message ?: "Der Nachtrag ging nicht raus.", fehler = true) }
+                finally { nachtragInArbeit = false }
+            if (meldung == hinweis) meldung = null
+            val rueckfrage = ergebnis.struktur?.optString("rueckfrage").orEmpty()
+            if (!ergebnis.fehler) {
+                // Gesendet: Die Mitschrift verschwindet aus dem Feld; was Frank inzwischen dazu gesprochen hat, bleibt als neuer Nachtrag stehen.
+                if (sitzungId == id && entwurf.startsWith(roh)) {
+                    val rest = entwurf.removePrefix(roh).trim()
+                    entwurf = if (rest.isEmpty()) "" else "$NACHTRAG_VORSPANN $rest"
+                    if (rest.isEmpty()) entwurfDiktiert = false
+                    anhaenge.removeAll(anh)
+                    eingabeKompakt = true
+                }
+                return@launch
             }
+            if (rueckfrage.isNotEmpty()) {
+                // Unklar: Jarvis fragt im Gespräch nach; die Mitschrift bleibt im Feld, Frank ergänzt sie und sendet erneut.
+                de.frank.jarvis.faehigkeit.ProgrammierChat.poste(getApplication(), id, "❓ Vor der Übergabe des Nachtrags: $rueckfrage\n\nErgänze den Nachtrag im Eingabefeld und sende ihn erneut.", "antwort")
+                meldung = "Rückfrage zum Nachtrag, er wurde noch nicht gesendet."
+            } else meldung = ergebnis.text.substringBefore(". ").trimEnd('.') + "."
+            // Die Mitschrift bleibt erhalten: im Feld, sonst (anderes Gespräch offen, Feld inzwischen anders) als Hinweis im Gespräch.
+            if (sitzungId == id && entwurf.isEmpty()) { entwurf = roh; anhaenge.addAll(0, anh.filterNot { it in anhaenge }) }
+            else if (sitzungId != id || !entwurf.startsWith(roh))
+                de.frank.jarvis.faehigkeit.ProgrammierChat.poste(getApplication(), id, "⚠️ Nachtrag nicht gesendet, deine Mitschrift zum erneuten Senden:\n\n" +
+                    roh.removePrefix(NACHTRAG_VORSPANN).trim(), de.frank.jarvis.faehigkeit.ProgrammierChat.ART_STATUS)
         }
     }
 

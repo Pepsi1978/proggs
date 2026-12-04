@@ -1019,6 +1019,7 @@
     {"versionCode": 1010, "versionName": "1.8.999", "stand": "04.12.2026, 01:52 Uhr", "notiz": "Mentalität: Neuer Pfeil an jedem Satz kopiert oder verschiebt ihn in einen anderen Reiter, und Jarvis bedient Sätze, Reiter und Wiedergabe jetzt vollständig per Sprache."},
     {"versionCode": 1011, "versionName": "1.8.1000", "stand": "04.12.2026, 02:02 Uhr", "notiz": "Mentalität: Review-Befunde behoben, etwa Sleep-Dauer per Sprache ab jetzt, „auf Platz 3“ als feste Stelle, Rückfrage vor unscharfem Löschen und „dieser Satz“ als zuletzt gehörter."},
     {"versionCode": 1012, "versionName": "1.8.1001", "stand": "04.12.2026, 02:07 Uhr", "notiz": "Genialer Wecker per Sprache: „Weck mich in 10 Stunden“ stellt den Wecker ab genau jetzt, mit deiner Standard-MP3 Frei wie Morgenlicht."},
-    {"versionCode": 1013, "versionName": "1.8.1002", "stand": "04.12.2026, 02:12 Uhr", "notiz": "Das Wecklicht der Schlafzimmerlampe geht nur noch bei Weckern nach dem Schlaf an: Tagschicht, Nachtschicht, Sonnenaufgang, Schlafzeitwecker oder ausdrücklich so eingestellte Wecker."}
+    {"versionCode": 1013, "versionName": "1.8.1002", "stand": "04.12.2026, 02:12 Uhr", "notiz": "Das Wecklicht der Schlafzimmerlampe geht nur noch bei Weckern nach dem Schlaf an: Tagschicht, Nachtschicht, Sonnenaufgang, Schlafzeitwecker oder ausdrücklich so eingestellte Wecker."},
+    {"versionCode": 1014, "versionName": "1.8.1003", "stand": "04.12.2026, 02:24 Uhr", "notiz": "Jeder Nachtrag wird vor dem Senden von der KI zu einer präzisen Programmieranweisung aufbereitet, und im Gespräch stehen Nachtrag und gestarteter Auftrag vollständig so, wie sie gesendet wurden."}
 ]
 }
