@@ -1021,6 +1021,7 @@
     {"versionCode": 1012, "versionName": "1.8.1001", "stand": "04.12.2026, 02:07 Uhr", "notiz": "Genialer Wecker per Sprache: „Weck mich in 10 Stunden“ stellt den Wecker ab genau jetzt, mit deiner Standard-MP3 Frei wie Morgenlicht."},
     {"versionCode": 1013, "versionName": "1.8.1002", "stand": "04.12.2026, 02:12 Uhr", "notiz": "Das Wecklicht der Schlafzimmerlampe geht nur noch bei Weckern nach dem Schlaf an: Tagschicht, Nachtschicht, Sonnenaufgang, Schlafzeitwecker oder ausdrücklich so eingestellte Wecker."},
     {"versionCode": 1014, "versionName": "1.8.1003", "stand": "04.12.2026, 02:24 Uhr", "notiz": "Jeder Nachtrag wird vor dem Senden von der KI zu einer präzisen Programmieranweisung aufbereitet, und im Gespräch stehen Nachtrag und gestarteter Auftrag vollständig so, wie sie gesendet wurden."},
-    {"versionCode": 1015, "versionName": "1.8.1004", "stand": "04.12.2026, 02:28 Uhr", "notiz": "Wecklicht: Schichtwecker wieder passend zum Dienst, ein kurz vorher ausgeschalteter Wecker schaltet die Lampe nicht mehr ein, und die Karte zeigt das laufende Licht richtig."}
+    {"versionCode": 1015, "versionName": "1.8.1004", "stand": "04.12.2026, 02:28 Uhr", "notiz": "Wecklicht: Schichtwecker wieder passend zum Dienst, ein kurz vorher ausgeschalteter Wecker schaltet die Lampe nicht mehr ein, und die Karte zeigt das laufende Licht richtig."},
+    {"versionCode": 1016, "versionName": "1.8.1005", "stand": "04.12.2026, 02:35 Uhr", "notiz": "Die Nachtrags-Aufbereitung nutzt jetzt Franks eigene Worte, fragt bei Unklarheit sauber nach, zeigt ihren Fortschritt und läuft auch nach dem Schließen der App weiter."}
 ]
 }

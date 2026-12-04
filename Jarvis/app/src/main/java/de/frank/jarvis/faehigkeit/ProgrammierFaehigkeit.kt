@@ -1282,7 +1282,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             // zweites Mal). Meldet sich die Sitzung oder reicht der Relay die Quittung nach, wird daraus ein normaler Auftrag.
             suspend fun unklarEintragen(schritt: String) {
                 if (eigenes) gespraech = withContext(Dispatchers.IO) { runCatching { ProgrammierChat.neuesGespraech(app, appName, auftrag, ueberPlugin = ausChatGpt, ausGespraech = aufrufGespraech) }.getOrDefault("") }
-                else auftragZeigen(gespraech, appName, auftrag)
+                else auftragZeigen(gespraech, appName, auftrag, bestaetigt = false)
                 val eintrag = Auftragsbuch.neu(app, nummer, appName, ziel.name, "", schritt, gespraech, auftrag, stand = STAND_UNKLAR, ursprung = ursprung)
                 if (eigenes) Auftragsbuch.herkunftMerken(app, nummer, aufrufGespraech)
                 verteile(eintrag, null, von = ProgrammierChat.VON_JARVIS)
@@ -1739,6 +1739,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
      * ([NachtragsAufbereitung]) und geht dann als Nachtrag in die Sitzung dieses Gesprächs. Der Knopf ist Franks ausdrücklicher Wunsch;
      * Ziel ist der noch laufende Auftrag, sonst der jüngste. Bei einer Rückfrage der Aufbereitung trägt das Ergebnis sie in struktur.rueckfrage.
      */
+    /** [nachtragPerKnopf] im App-weiten Bereich: Schließt Frank die App während der Aufbereitung, geht der Nachtrag trotzdem raus. */
+    fun nachtragPerKnopfStarten(gespraech: String, text: String, anhaenge: List<de.frank.jarvis.data.Anhang>): kotlinx.coroutines.Deferred<Ergebnis> =
+        baubereich.async { runCatching { nachtragPerKnopf(gespraech, text, anhaenge) }.getOrElse { Ergebnis(it.message ?: "Der Nachtrag ging nicht raus.", fehler = true) } }
+
     suspend fun nachtragPerKnopf(gespraech: String, text: String, anhaenge: List<de.frank.jarvis.data.Anhang> = emptyList()): Ergebnis {
         val auftraege = Auftragsbuch.alleImGespraech(app, gespraech)
         val id = (auftraege.lastOrNull { it.optString("stand") in listOf("laeuft", "frage") } ?: auftraege.lastOrNull())?.optString("id")
@@ -1768,8 +1772,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         }
         val imGespraech = if (gespraech.isEmpty()) emptyList() else Auftragsbuch.alleImGespraech(app, gespraech)
         val gestartet = if (gespraech.isEmpty()) emptyList() else Auftragsbuch.gestartetAus(app, gespraech)
-        val ziel = NachtragsRegel.ziel(auftragId, pruefWorte, Auftragsbuch.alleIds(app), imGespraech.map { it.optString("id") },
-            imGespraech.filter { it.optString("stand") in listOf("laeuft", "frage") }.map { it.optString("id") }, gestartet.map { it.optString("id") })
+        // Antwortet Frank auf eine Rückfrage der Nachtrags-Aufbereitung, ist seine Antwort Teil genau dieses Nachtrags (sonst sperrte
+        // die Regel sie mangels „Nachtrag“ und Jarvis fragte im Kreis). Nur im selben Gespräch, binnen zehn Minuten, gleiche Sitzung.
+        val offen = if (roh == null && gespraech.isNotEmpty()) offeneAufbereitungsFrage(gespraech, auftragId) else null
+        val ziel = if (offen != null) NachtragsRegel.Ziel.Auftrag(offen.auftragId)
+            else NachtragsRegel.ziel(auftragId, pruefWorte, Auftragsbuch.alleIds(app), imGespraech.map { it.optString("id") },
+                imGespraech.filter { it.optString("stand") in listOf("laeuft", "frage") }.map { it.optString("id") }, gestartet.map { it.optString("id") })
         if (ziel is NachtragsRegel.Ziel.Nachfrage) {
             Logbuch.system("programmier_nachtrag nicht gesendet", "${ziel.grund}, auftrag_id „$auftragId“")
             val auswahl = (imGespraech + gestartet).reversed().joinToString("\n") { "- " + Auftragsbuch.kurzZeile(it) }
@@ -1809,8 +1817,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // KI-Aufbereitung (Auftrag ZL6E4): Gesendet und im Gespräch angezeigt wird nur die aufbereitete Fassung. Scheitert sie,
         // geht nichts raus und Franks Worte bleiben erhalten. Über den Knopf zählt die Mitschrift [roh]; im Gespräch Franks aktuelle
         // Nachricht mit der Fassung des Modells als Entwurf; über ChatGPT/MCP dessen Text.
-        val franksRoh = roh ?: franks?.takeIf { !it.streng }?.aktuell?.takeIf { it.isNotBlank() }
-        val rohText = franksRoh ?: text
+        // Im Gespräch setzt Jarvis FranksWorte immer streng; den Knopf erkennt man an [roh], nicht daran.
+        val franksRoh = roh ?: franks?.aktuell?.takeIf { it.isNotBlank() }
+        val rohText = (offen?.let { it.roh + "\n\nFranks Antwort auf die Rückfrage „" + it.frage + "“: " } ?: "") + (franksRoh ?: text)
         val entwurf = if (roh == null && franksRoh != null) text else null
         val anzahlAnhaenge = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.AuftragsAnhaenge]?.takeIf { !it.verbraucht }?.liste?.size ?: 0
         return nachtragSperre(id).withLock {
@@ -1820,11 +1829,17 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 else when (val a = nachtragAufbereiten(eintrag, rohText, entwurf, gespraech, anzahlAnhaenge)) {
                     null -> return@withLock Ergebnis("Der Nachtrag wurde nicht gesendet: Die KI-Aufbereitung ist gescheitert (Modell nicht erreichbar, Zeitlimit oder " +
                         "unbrauchbare Antwort). Franks Worte sind erhalten; bitte noch einmal senden. Ungeprüft geht nichts an die Sitzung.", fehler = true)
-                    is NachtragsAufbereitung.Antwort.Rueckfrage -> return@withLock Ergebnis("Nichts wurde gesendet: Vor der Übergabe ist unklar, was Frank meint. " +
-                        "Frag ihn genau das: ${a.frage} Schick den Nachtrag danach mit seiner Antwort erneut.", fehler = true,
-                        struktur = JSONObject().put("rueckfrage", a.frage))
-                    is NachtragsAufbereitung.Antwort.Text -> DiktatTrenner.auftrag(a.text).take(NachtragsAufbereitung.HOECHSTENS)
+                    is NachtragsAufbereitung.Antwort.Rueckfrage -> {
+                        if (gespraech.isNotEmpty()) aufbereitungsFragen[gespraech] = AufbereitungsFrage(id, rohText, a.frage, System.currentTimeMillis())
+                        return@withLock Ergebnis("Nichts wurde gesendet: Vor der Übergabe ist unklar, was Frank meint. " +
+                            "Frag ihn genau das: ${a.frage} Gib seine Antwort danach mit programmier_nachtrag weiter; sie gehört zu genau diesem Nachtrag.", fehler = true,
+                            struktur = JSONObject().put("rueckfrage", a.frage))
+                    }
+                    is NachtragsAufbereitung.Antwort.Text -> DiktatTrenner.auftrag(a.text).takeIf { it.length <= NachtragsAufbereitung.HOECHSTENS }
+                        ?: return@withLock Ergebnis("Der Nachtrag wurde nicht gesendet: Aufbereitet ist er länger als ${NachtragsAufbereitung.HOECHSTENS} Zeichen und " +
+                            "würde gekürzt. Bitte in zwei Nachträge teilen.", fehler = true)
                 }
+            if (gespraech.isNotEmpty()) aufbereitungsFragen.remove(gespraech)
             Logbuch.system("Nachtrag aufbereitet", "Auftrag $id\nROH: ${rohText.take(2_000)}\nGESENDET: ${fertig.take(2_000)}")
             nachtragAnlegen(eintrag, fertig, rohSchluessel, cloud, ausChatGpt, gespraech)
         }
@@ -1834,10 +1849,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
      * Läuft ein Auftrag im Gespräch, aus dem er kam (kein eigenes Gespräch), steht der gesendete Auftrag dort vollständig und wörtlich
      * (Franks Wunsch, Nachtrag NBEJKZ): Im eigenen Gespräch ist er ohnehin die erste Nachricht.
      */
-    private fun auftragZeigen(gespraech: String, appName: String, auftrag: String) {
+    private fun auftragZeigen(gespraech: String, appName: String, auftrag: String, bestaetigt: Boolean = true) {
         if (gespraech.isEmpty()) return
-        ProgrammierChat.poste(app, gespraech, "📤 An den Programmierer ($appName), vollständig:\n\n$auftrag", "antwort")
+        ProgrammierChat.poste(app, gespraech, "📤 An den Programmierer ($appName)" + (if (bestaetigt) "" else ", Start noch nicht bestätigt") + ", vollständig:\n\n$auftrag", "antwort")
     }
+
+    /** Offene Rückfrage der Nachtrags-Aufbereitung je Gespräch: Franks nächste Antwort gehört zu genau diesem Nachtrag. */
+    private class AufbereitungsFrage(val auftragId: String, val roh: String, val frage: String, val zeit: Long)
+    private val aufbereitungsFragen = java.util.concurrent.ConcurrentHashMap<String, AufbereitungsFrage>()
+    private fun offeneAufbereitungsFrage(gespraech: String, auftragId: String): AufbereitungsFrage? =
+        aufbereitungsFragen[gespraech]?.takeIf { System.currentTimeMillis() - it.zeit < 10 * 60_000L && (auftragId.isEmpty() || it.auftragId.equals(auftragId, ignoreCase = true)) }
 
     /** Je Auftrag nur ein Nachtrag gleichzeitig in Aufbereitung und Anlage: sonst zwei Fassungen derselben Worte, der Doppelschutz griffe nicht. */
     private val nachtragSperren = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
@@ -1862,13 +1883,17 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 zeilen(sitzung), if (aufrufGespraech != sitzung) zeilen(aufrufGespraech) else emptyList(), anhaenge)
         }
         val e = de.frank.jarvis.data.Einstellungen.get(app)
+        // Höchstens mittlere Denkstufe: Eine hohe Chat-Stufe liefe regelmäßig ins Zeitlimit, und dann ginge kein Nachtrag mehr raus.
+        val stufe = minOf(e.denkstufe, de.frank.jarvis.auth.ReasoningEffort.MEDIUM)
         val beginn = System.currentTimeMillis()
         val antwort = kotlinx.coroutines.withTimeoutOrNull(NachtragsAufbereitung.ZEITLIMIT_MS) {
-            runCatching { agent.auth.streamChat(NachtragsAufbereitung.ANWEISUNG, listOf(de.frank.jarvis.auth.ChatTurn("user", eingabe)), e.modell, e.denkstufe) }
+            runCatching { agent.auth.streamChat(NachtragsAufbereitung.ANWEISUNG, listOf(de.frank.jarvis.auth.ChatTurn("user", eingabe)), e.modell, stufe) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Logbuch.fehler("Nachtrag aufbereiten", it) }.getOrNull()
         }
-        Logbuch.dauer("Nachtrag aufbereitet", System.currentTimeMillis() - beginn, "$id, ${e.modell.label}")
-        return NachtragsAufbereitung.auswerten(antwort)
+        val ergebnis = NachtragsAufbereitung.auswerten(antwort)
+        Logbuch.dauer(if (ergebnis == null) "Nachtrag-Aufbereitung gescheitert" else "Nachtrag aufbereitet", System.currentTimeMillis() - beginn,
+            "$id, ${e.modell.label}, ${stufe.label}" + if (antwort == null) ", keine Antwort (Zeitlimit oder Modellfehler)" else "")
+        return ergebnis
     }
 
     /** Legt den fertig aufbereiteten Nachtrag [text] an und stellt ihn zu; im Gespräch der Session steht genau dieser Text. */
@@ -1887,7 +1912,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             ?: return Ergebnis("Den Auftrag $id gibt es nicht mehr im Auftragsbuch. Nichts wurde gesendet.", fehler = true)
         val nummer = n.optString("id")
         if (doppelt && n.optString("stand") !in listOf("angenommen", "fehler")) {
-            return Ergebnis("Diesen Nachtrag hat Auftrag $id ($appName) schon (Nachtrag $nummer, ${n.optString("stand")}). Nichts wurde doppelt gesendet.")
+            return Ergebnis("Diesen Nachtrag hat Auftrag $id ($appName) schon (Nachtrag $nummer, ${n.optString("stand")}). Nichts wurde doppelt gesendet.",
+                struktur = JSONObject().put("doppelt", true))
         }
         val zielGespraech = eintrag.optString("gespraech")
         // Das andere Gerät kennt den Nachtrag danach unter derselben Nummer: Die Quittung des Hooks passt dort ebenso.
@@ -1895,12 +1921,13 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // Im Gespräch der Session steht genau der gesendete Text, vollständig (Auftrag ZL6E4), nie Franks unbearbeitete Mitschrift.
         if (!doppelt && zielGespraech.isNotEmpty()) {
             val herkunft = if (zielGespraech == gespraech) "" else if (ausChatGpt) " (über ChatGPT/MCP)" else " (aus einem anderen Gespräch)"
-            val zeile = "Nachtrag $nummer$herkunft an den Programmierer:\n\n$text"
-            val pfade = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.AuftragsAnhaenge]?.liste.orEmpty().map { it.pfad }
+            // Als Jarvis-Zeile, nicht als Franks Nachricht: Die Auswertung seiner Worte (Nachtragswunsch, „Ja“) darf sie nie für seine halten.
+            val mit = anhaenge.length().takeIf { it > 0 }?.let { " (mit $it Anhang/Anhängen)" }.orEmpty()
+            val zeile = "📨 Nachtrag $nummer$herkunft an den Programmierer$mit:\n\n$text"
             // Offenes Gespräch: Das Speichern spiegelt die Zeile selbst aufs andere Gerät; sonst hier.
-            if (!ProgrammierChat.poste(app, zielGespraech, zeile, "antwort", anhaenge = pfade, vonMir = true))
+            if (!ProgrammierChat.poste(app, zielGespraech, zeile, "antwort"))
                 ProgrammierSpiegel.senden(app, JSONObject().put("art", "zeile").put("auftrag_id", id).put("gespraech", zielGespraech)
-                    .put("nachricht", JSONObject().put("mir", true).put("text", zeile).put("art", "antwort").put("anhaenge", org.json.JSONArray(pfade))))
+                    .put("nachricht", JSONObject().put("mir", false).put("text", zeile).put("art", "antwort")))
         }
         // Vollständig merken (Text ohne Kürzung, Anhänge): Scheitert das Senden, schickt der Abgleich beim nächsten Verbinden genau das nach.
         if (!cloud) Auftragsbuch.nutzlastMerken(app, id, nummer, text, anhaenge)
@@ -1914,7 +1941,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             nachsendenPlanen()
             return Ergebnis("Noch NICHT zugestellt: Nachtrag $nummer ist nicht beim Jarvis-Server angekommen (${fehler.message ?: fehler.javaClass.simpleName}). " +
                 "Er ist im Auftrag $id gespeichert, und Jarvis schickt ihn von selbst nach, sobald die Verbindung wieder steht (genau einmal, nur in diese Sitzung). " +
-                "Sag Frank das kurz; er muss ihn nicht noch einmal sprechen.", fehler = true)
+                "Sag Frank das kurz; er muss ihn nicht noch einmal sprechen.", fehler = true, struktur = JSONObject().put("gespeichert", true))
         }
         anhaengeVerbraucht()
         if (antwort.optBoolean("zugestellt")) {
@@ -3087,14 +3114,15 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             return n to false
         }
 
-        /** Die schon aufbereitete Fassung derselben Worte [roh] (Schlüssel) an Auftrag [id] binnen 30 Minuten, sonst null. */
+        /** Die schon aufbereitete Fassung derselben Worte [roh] (Schlüssel) an Auftrag [id] binnen 30 Minuten, nur solange sie noch nicht zugestellt ist (erneutes Senden). */
         @Synchronized
         fun aufbereitetZu(context: Context, id: String, roh: String): String? {
             val eintrag = lies(context).let { l -> (0 until l.length()).map { l.getJSONObject(it) } }.lastOrNull { it.optString("id").equals(id, ignoreCase = true) } ?: return null
             val l = eintrag.optJSONArray("nachtraege") ?: return null
             val jetzt = System.currentTimeMillis()
             return (l.length() - 1 downTo 0).mapNotNull { l.optJSONObject(it) }
-                .firstOrNull { it.optString("roh") == roh && jetzt - it.optLong("zeit") < 30 * 60_000L }?.optString("aufbereitet")?.takeIf { it.isNotBlank() }
+                .firstOrNull { it.optString("roh") == roh && jetzt - it.optLong("zeit") < 30 * 60_000L && it.optString("stand") in listOf("angenommen", "fehler") }
+                ?.optString("aufbereitet")?.takeIf { it.isNotBlank() }
         }
 
         /** Antwort des Programmierers auf die Gesprächsnachricht [nachricht] von Jarvis: Stand beantwortet, Antwort am Nachtrag. */

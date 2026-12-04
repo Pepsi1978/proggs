@@ -440,6 +440,7 @@ fun StartBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: Component
                 }, verticalArrangement = Arrangement.spacedBy(LISTEN_ABSTAND)) {
                     ProgrammierAktivitaet(vm)
                     if (vm.denkt) TaetigkeitsZeile(vm)
+                    if (vm.nachtragSeit > 0) NachtragsZeile(vm.nachtragSeit)
                     else vm.sitzungId?.let { vm.abschluss[it] }?.let { a ->
                         Text((if (a.fehler) "✕ " else "✓ ") + a.text, color = if (a.fehler) f.gefahr else f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
                     }
@@ -833,6 +834,20 @@ private fun AgentenZeile() {
 }
 
 private val AGENTEN_PUNKTE = listOf("•  ", "•• ", "•••", " ••", "  •", "   ")
+
+/** Solange Jarvis einen Nachtrag mit der KI aufbereitet: sichtbar, mit mitlaufenden Sekunden (bis zu 40 s). */
+@Composable
+private fun NachtragsZeile(seit: Long) {
+    val f = LocalFarben.current
+    var jetzt by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(seit) { while (true) { jetzt = System.currentTimeMillis(); kotlinx.coroutines.delay(1_000) } }
+    val sekunden = ((jetzt - seit) / 1_000).coerceAtLeast(0)
+    Row(Modifier.padding(start = 4.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Kern(30.dp, f.primaer, aktiv = true)
+        Text("Bereitet den Nachtrag auf" + (if (sekunden >= 5) " · " + de.frank.jarvis.agent.Taetigkeit.dauer(sekunden) else " …"), color = f.textLeise, fontSize = 14.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+    }
+}
 
 /** Was Jarvis gerade tut, mit kleinem Leuchtkern; ab 5 Sekunden zählt die Zeile mit, damit ein Hänger sichtbar wird. */
 @Composable

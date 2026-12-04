@@ -6,11 +6,11 @@ import org.json.JSONObject
  * KI-Aufbereitung jedes Nachtrags vor der Übermittlung (Franks Auftrag ZL6E4, 04.12.2026): Aus Franks eingesprochenen oder getippten
  * Worten wird eine präzise, vollständige, professionell formulierte Programmieranweisung auf Deutsch, in derselben Qualität wie ein
  * neuer Auftrag ([ProgrammierFaehigkeit.AUFTRAGS_REGELN]). Grundlage sind der ursprüngliche Auftrag, frühere Nachträge und das Gespräch.
- * Gesendet und angezeigt wird nur das Ergebnis; scheitert die Aufbereitung, geht nichts raus. Rein und ohne Android (NachtragsAufbereitungTest).
+ * Gesendet und angezeigt wird nur das Ergebnis; scheitert die Aufbereitung, geht nichts raus. Rein und ohne Android.
  */
 object NachtragsAufbereitung {
     /** So lange darf die Aufbereitung höchstens dauern; danach gilt sie als gescheitert und nichts wird gesendet. */
-    const val ZEITLIMIT_MS = 60_000L
+    const val ZEITLIMIT_MS = 40_000L
 
     /** Höchstlänge eines Nachtrags (wie im Auftragsbuch): Angezeigt und gesendet wird genau dieser Text. */
     const val HOECHSTENS = 4_000
@@ -92,9 +92,11 @@ object NachtragsAufbereitung {
         val a = t.indexOf('{')
         val b = t.lastIndexOf('}')
         val j = if (a >= 0 && b > a) runCatching { JSONObject(t.substring(a, b + 1)) }.getOrNull() else null
-        if (j == null) return if (a < 0 && t.length >= 3) Antwort.Text(t.take(HOECHSTENS)) else null
+        // Ohne gültiges JSON gilt die Aufbereitung als gescheitert: Erklärungen oder Fragen des Modells gehen nie als Nachtrag raus.
+        if (j == null) return null
         j.optString("rueckfrage").trim().takeIf { it.length >= 3 }?.let { return Antwort.Rueckfrage(it) }
-        return j.optString("nachtrag").trim().takeIf { it.length >= 3 }?.let { Antwort.Text(it.take(HOECHSTENS)) }
+        // Nie still kürzen: Ist die Fassung zu lang, entscheidet der Aufrufer (Fehler statt fehlender Anforderungen).
+        return j.optString("nachtrag").trim().takeIf { it.length >= 3 }?.let { Antwort.Text(it) }
     }
 
     /** Vergleichsschlüssel der Rohfassung: Dieselben Worte binnen 30 Minuten werden nicht neu aufbereitet, sondern wie zuvor gesendet (kein Doppel). */
