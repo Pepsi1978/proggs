@@ -19,7 +19,7 @@ class WeckerFaehigkeit(private val context: Context) : Faehigkeit {
         "Genialer Wecker ist Franks Wecker-App. Ein Wecker hat einen Namen, eine Uhrzeit, eine Wiederholung (einmalig, täglich, Wochentage, alle X Tage, monatlich, jährlich) " +
             "und einen Weckablauf aus Schritten in fester Reihenfolge: ton (kurzes Klingelzeichen, der Standard-Piepton), aufgaben (liest die Aufgaben des Tages vor), " +
             "ideen (liest offene Ideen vor), text (liest einen eigenen Text vor), musik (Weckton oder die in der App gewählte MP3). " +
-            "Nennt Frank beim Stellen keinen Weckablauf, frage kurz nach und schlage „Klingelzeichen und danach die Aufgaben vorlesen“ vor; fragt er nach den Möglichkeiten, zähle die fünf Schritte auf. " +
+            "„In X Stunden wecken“: in_minuten statt uhrzeit, dann nicht nach dem Weckablauf fragen (Standard-MP3). Nennt Frank sonst beim Stellen keinen Weckablauf, frage kurz nach und schlage seine Standard-MP3 (ablauf musik) vor; fragt er nach den Möglichkeiten, zähle die fünf Schritte auf. " +
             "Eine MP3 wählt Frank in der App selbst aus. Wecker sind etwas anderes als Aufgaben-Erinnerungen: Sagt Frank „Wecker“, gehört es hierher."
 
     override fun stoerung(): String? = rufeDirekt("optionen", JSONObject()).optString("fehler").takeIf { it.isNotEmpty() }
@@ -50,7 +50,7 @@ class WeckerFaehigkeit(private val context: Context) : Faehigkeit {
                 "Mögliche Schritte im Weckablauf (in beliebiger Reihenfolge kombinierbar):\n" +
                     (0 until schritte.length()).joinToString("\n") { n -> schritte.getJSONObject(n).let { "- ${it.optString("id")}: ${it.optString("name")} – ${it.optString("beschreibung")}" } } +
                     "\nWiederholungen: einmalig (auch an einem bestimmten Datum), täglich, werktags, bestimmte Wochentage, alle X Tage, monatlich, jährlich." +
-                    "\nÜblicher Ablauf: Klingelzeichen, danach die Aufgaben vorlesen."
+                    "\nÜblicher Ablauf: Franks Standard-MP3 (musik)." + (o.optString("standard_musik").takeIf { it.isNotBlank() && it != "null" }?.let { " Datei: $it." } ?: "")
             } else rufe("lesen", JSONObject()).fehlerOder(::liste)
         },
         Werkzeug(

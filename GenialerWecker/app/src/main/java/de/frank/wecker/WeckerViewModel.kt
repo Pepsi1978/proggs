@@ -166,7 +166,10 @@ class WeckerViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun save(notificationsDenied: Boolean = false, done: () -> Unit) {
         val source = _draft.value ?: return
-        val alarm = source.copy(enabled = true)
+        // Ein abgelaufener Schlafzeitwecker wird beim normalen Speichern zur festen Uhrzeit, statt am alten Zeitpunkt zu scheitern.
+        val alarm = source.copy(enabled = true).let {
+            if (it.schlafzeitBis in 1..System.currentTimeMillis()) it.copy(schlafzeitBis = 0) else it
+        }
         val create = draftIsNew
         runAction("Wecker speichern …") {
             val planned = try { withContext(Dispatchers.IO) { scheduler.save(alarm, create = create) } }
@@ -200,10 +203,12 @@ class WeckerViewModel(application: Application) : AndroidViewModel(application) 
      * gestellt und auf demselben Weg gespeichert und geplant wie mit „Wecker speichern“. Die Bestätigung kommt nur, wenn er
      * wirklich geplant ist.
      */
-    fun schlafzeitStellen(minuten: Int) {
+    fun schlafzeitStellen(minuten: Int, notificationsDenied: Boolean = false) {
         val a = _draft.value ?: return
+        // Läuft schon etwas (Doppeltipp, MP3-Import), bleibt der Entwurf unverändert statt halb gestellt.
+        if (busy.value.isNotBlank()) return
         change(Schlafzeit.stelle(a, minuten, System.currentTimeMillis()))
-        save {
+        save(notificationsDenied) {
             val g = store.get(a.id)
             if (g != null && g.enabled && g.schlafzeitAktiv && g.nextAt == g.schlafzeitBis && store.issues.value[a.id].isNullOrBlank())
                 schlafzeitBestaetigung.value = Schlafzeit.bestaetigung(minuten, g.schlafzeitBis)

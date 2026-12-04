@@ -500,7 +500,7 @@ object Kaffeemaschine {
 
     @Volatile private var weckerCache: Triple<Long, java.time.LocalDate, WachStart?>? = null
 
-    private fun dienstArt(app: Context, tag: java.time.LocalDate): String? = runCatching {
+    internal fun dienstArt(app: Context, tag: java.time.LocalDate): String? = runCatching {
         de.frank.jarvis.faehigkeit.Register.alle(app).filterIsInstance<de.frank.jarvis.faehigkeit.KalenderFaehigkeit>().firstOrNull()?.schichten(tag, 1)?.get(tag)?.first
     }.getOrNull()
 

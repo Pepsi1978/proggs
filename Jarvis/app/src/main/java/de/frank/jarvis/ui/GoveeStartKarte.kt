@@ -292,7 +292,7 @@ private fun WeckTeil() {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); takt++ } }
     Column(Modifier.padding(top = 6.dp)) {
         androidx.compose.runtime.key(stand) {
-            SchalterReihe("Wecklicht", "Geht mit deinem Wecker aus Genialer Wecker sanft an und wird heller bis zum Maximum", e.goveeWecklicht) { e.goveeWecklicht = it; if (!it) GoveeLampe.rampeAbbrechen(c); stand++ }
+            SchalterReihe("Wecklicht", "Geht mit deinen Weckern nach dem Schlaf (Schicht, Sonnenaufgang, Schlafzeit) sanft an und wird heller bis zum Maximum", e.goveeWecklicht) { e.goveeWecklicht = it; if (!it) GoveeLampe.rampeAbbrechen(c); stand++ }
             if (e.goveeWecklicht) {
                 var versatz by remember { mutableFloatStateOf(e.goveeWeckVersatz.toFloat()) }
                 val v = versatz.toInt()

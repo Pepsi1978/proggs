@@ -99,7 +99,9 @@ data class Alarm(
      * Ob die Schlafzimmerlampe mit diesem Wecker angeht: nur bei Weckern nach dem Schlaf. Ohne eigene Wahl automatisch
      * bei Tagschicht, Frühschicht, Nachtschicht, Sonnenaufgang und dem Schlafzeitwecker.
      */
-    val lampe: Boolean get() = wecklicht ?: (schlafzeit || sunMode.isNotBlank() ||
+    val lampe: Boolean get() = wecklicht ?: lampeAutomatisch
+    /** Automatische Lampenwahl ohne eigene Einstellung. */
+    val lampeAutomatisch: Boolean get() = (schlafzeitAktiv || sunMode.isNotBlank() ||
         LAMPEN_NAMEN.any { name.lowercase(java.util.Locale.GERMAN).contains(it) })
     /** Ein gestellter Schlafzeitwecker: einmalig, mit exaktem Zeitpunkt statt Wanduhrzeit. */
     val schlafzeitAktiv: Boolean get() = schlafzeit && schlafzeitBis > 0 && !repeats && sunMode.isBlank()
@@ -107,7 +109,8 @@ data class Alarm(
      * Feste Uhrzeit oder, beim Sonnenwecker, die frisch berechnete Uhrzeit des nächsten Termins. Bewusst nicht das
      * gespeicherte nextAt: Im Editor ist es nach einem Wechsel von Sonnenzeitpunkt oder Versatz noch veraltet.
      */
-    val timeLabel: String get() = if (sunMode.isBlank()) "%02d:%02d".format(hour, minute) else
+    val timeLabel: String get() = if (schlafzeitAktiv) Instant.ofEpochMilli(schlafzeitBis).atZone(ZoneId.systemDefault()).let { "%02d:%02d".format(it.hour, it.minute) }
+        else if (sunMode.isBlank()) "%02d:%02d".format(hour, minute) else
         sonnenMinute()?.let { "%02d:%02d".format(it / 60, it % 60) } ?: "%02d:%02d".format(hour, minute)
 
     /** Minute ab Mitternacht des nächsten Sonnentermins, null ohne berechenbaren Termin. */
@@ -127,7 +130,7 @@ data class Alarm(
      * A one-off alarm on a fixed date whose time has already passed; it cannot be switched on unchanged.
      * Only a genuinely one-off alarm can expire; monthly and yearly alarms repeat from their anchor.
      */
-    fun isExpiredOnce(now: Instant = Instant.now()): Boolean = startDate.isNotBlank() && intervalDays == 0 && repeatUnit.isBlank() &&
+    fun isExpiredOnce(now: Instant = Instant.now()): Boolean = (schlafzeitAktiv && schlafzeitBis <= now.toEpochMilli()) || startDate.isNotBlank() && intervalDays == 0 && repeatUnit.isBlank() &&
         runCatching { AlarmTime.next(this, now) }.isFailure
     fun sameSpeechAs(other: Alarm): Boolean = text == other.text && steps == other.steps &&
         voiceProvider == other.voiceProvider && voiceId == other.voiceId && speechRate == other.speechRate

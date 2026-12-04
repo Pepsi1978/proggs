@@ -64,18 +64,26 @@ class JarvisBruecke : ContentProvider() {
                 // 0 oder leer heißt bei vielen Modellen „nicht angegeben“.
                 val inMinuten = a.optInt("in_minuten", 0).takeIf { it > 0 }?.also { if (it > IN_MINUTEN_MAX) return fehler("in_minuten darf höchstens $IN_MINUTEN_MAX sein.") }
                 if (inMinuten != null && a.optString("uhrzeit").isNotBlank()) return fehler("Entweder uhrzeit oder in_minuten angeben, nicht beides.")
-                // Ohne eigenen Namen nimmt „in X Stunden“ den bisherigen Schlafzeitwecker wieder, statt die Liste zu füllen.
-                val wiederverwendet = if (alt == null && inMinuten != null && !a.has("name"))
-                    store.all().firstOrNull { it.name == SCHLAF_NAME && it.schlafzeit && it.id !in store.ringing() } else null
+                // Einen wiederholenden oder Sonnenwecker nie still zum einmaligen umbauen: dafür gibt es den eigenen Schlafzeitwecker.
+                if (inMinuten != null && alt != null && (alt.repeats || alt.sunMode.isNotBlank()))
+                    return fehler("„${alt.name}“ wiederholt sich und bliebe danach dauerhaft einmalig. Für „in X Stunden“ ohne id und suche aufrufen, dann stellt die App den eigenen Schlafzeitwecker.")
+                // Kurze Dauern (Nickerchen) bekommen einen eigenen Wecker ohne Lampe und überschreiben nie den nächtlichen Schlafzeitwecker.
+                val kurz = inMinuten != null && inMinuten < Schlafzeit.MIN
+                val eigenerName = if (inMinuten != null) (if (kurz) KURZ_NAME else SCHLAF_NAME) else null
+                val nameFrei = !a.has("name") || a.optString("name").isBlank() || a.optString("name").trim() == eigenerName
+                // Ohne eigenen Namen nimmt „in X Stunden“ den bisherigen Wecker gleicher Art wieder, statt die Liste zu füllen.
+                val wiederverwendet = if (alt == null && eigenerName != null && nameFrei)
+                    store.all().firstOrNull { it.name == eigenerName && it.schlafzeit && it.id !in store.ringing() } else null
+                val ersetzt = wiederverwendet?.takeIf { it.enabled && it.schlafzeitAktiv && it.schlafzeitBis > System.currentTimeMillis() }
                 val vorhanden = alt ?: wiederverwendet
                 val standard = standardMusik(store)
                 // Neue Wecker per Sprache wecken mit Franks Standard-MP3 (die des Sonnenaufgangsweckers); ohne sie wie bisher.
                 val basis = vorhanden ?: Alarm(steps = if (standard != null) listOf(Step.MUSIC) else listOf(Step.TONE, Step.TASKS)).let { neu ->
                     standard?.let { neu.copy(music = it.music, musicName = it.musicName, musicQuelle = it.musicQuelle) } ?: neu
-                }.let { if (inMinuten != null) it.copy(name = SCHLAF_NAME) else it }
+                }.let { if (eigenerName != null) it.copy(name = eigenerName, wecklicht = if (kurz) false else null) else it }
                 var w = basis
 
-                if (a.has("name")) w = w.copy(name = a.optString("name").trim().take(60).ifEmpty { basis.name })
+                if (a.has("name") && !(eigenerName != null && nameFrei)) w = w.copy(name = a.optString("name").trim().take(60).ifEmpty { basis.name })
                 if (a.optString("uhrzeit").isNotBlank()) {
                     val treffer = Regex("^\\s*([01]?\\d|2[0-3])[:.]([0-5]\\d)").find(a.optString("uhrzeit")) ?: return fehler("Uhrzeit nicht verstanden: ${a.optString("uhrzeit")}. Format HH:MM.")
                     // Eine feste Uhrzeit beendet einen Sonnenwecker.
@@ -128,7 +136,10 @@ class JarvisBruecke : ContentProvider() {
                 val gespeichert = store.get(w.id) ?: return fehler("Speichern fehlgeschlagen.")
                 if (gespeichert.needsSpeech) runCatching { PreparationWorker.enqueue(ctx) }
                 JSONObject().put("wecker", alsJson(gespeichert, store)).put("geplant", geplant)
-                    .put("hinweis", if (gespeichert.needsSpeech) "Die Sprachfassungen für den Weckablauf werden im Hintergrund vorbereitet." else "")
+                    .put("hinweis", listOfNotNull(
+                        ersetzt?.let { "Der bisher gestellte „${it.name}“ (${Instant.ofEpochMilli(it.schlafzeitBis).atZone(ZoneId.systemDefault()).toLocalDateTime().toString().take(16).replace('T', ' ')}) wurde ersetzt." },
+                        if (gespeichert.needsSpeech) "Die Sprachfassungen für den Weckablauf werden im Hintergrund vorbereitet." else null,
+                    ).joinToString(" "))
             }
 
             "schalten" -> {
@@ -222,6 +233,7 @@ class JarvisBruecke : ContentProvider() {
 
     private companion object {
         const val SCHLAF_NAME = "Schlafzeitwecker"
+        const val KURZ_NAME = "Kurzwecker"
         const val IN_MINUTEN_MAX = 2880
         val TAGE = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 

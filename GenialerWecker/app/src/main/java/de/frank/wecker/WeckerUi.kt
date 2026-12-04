@@ -2342,7 +2342,8 @@ private fun AlarmEditor(vm: WeckerViewModel, alarm: Alarm, activity: ComponentAc
             SonnenWahl(alarm) { neu -> vm.change(if (neu.sunMode.isNotBlank()) neu.copy(schlafzeit = false, schlafzeitBis = 0) else neu) }
             SchlafzeitWahl(alarm, vm)
             // Schlafzimmerlampe über Jarvis: nur bei Weckern nach dem Schlaf, automatisch bei Schicht, Sonne und Schlafzeit.
-            Toggle("Schlafzimmerlampe beim Wecken", alarm.lampe) { vm.change(alarm.copy(wecklicht = it)) }
+            // Entspricht die Wahl der Automatik, bleibt es automatisch (null), damit spätere Umstellungen (etwa Schlafzeit) mitgehen.
+            Toggle("Schlafzimmerlampe beim Wecken", alarm.lampe) { vm.change(alarm.copy(wecklicht = if (it == alarm.lampeAutomatisch) null else it)) }
             HorizontalDivider(Modifier.padding(vertical = 2.dp), color = gold.rahmen)
             // Wiederholung direkt nach der Uhrzeit — die zweithäufigste Einstellung ohne Scrollen erreichbar.
             RepeatEditor(alarm, activity, gemerktesDatum, { gemerktesDatum = it }, vm::change)
@@ -4229,12 +4230,23 @@ private fun SchlafzeitWahl(alarm: Alarm, vm: WeckerViewModel) {
     }
     if (alarm.repeats) Text("Der Schlafzeitwecker klingelt einmalig; die Wiederholung dieses Weckers entfällt dabei.",
         style = MaterialTheme.typography.bodySmall, color = LocalSemantisch.current.warnung)
+    val activity = LocalContext.current as? android.app.Activity
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val recording by vm.recording.collectAsStateWithLifecycle()
+    // Wie „Wecker speichern“: ab Android 13 zuerst die Benachrichtigungen erlauben lassen (Vollbild und Sperrbildschirm-Tasten).
+    val freigabe = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { erlaubt -> vm.schlafzeitStellen(dauer, notificationsDenied = !erlaubt) }
     GoldKnopf("Schlafzeitwecker stellen", {
-        vm.schlafzeitStellen(dauer)
-    }, Modifier.fillMaxWidth(), hauptKnopf = true, symbol = { Icon(Icons.Default.Bedtime, null) })
-    if (alarm.schlafzeitAktiv && alarm.schlafzeitBis > System.currentTimeMillis())
-        Text("Gestellt: " + Schlafzeit.bestaetigung(alarm.schlafzeitMinuten.takeIf { it > 0 } ?: dauer, alarm.schlafzeitBis).removePrefix("Dein Wecker "),
+        if (Build.VERSION.SDK_INT >= 33 && activity != null && ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            freigabe.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else vm.schlafzeitStellen(dauer)
+    }, Modifier.fillMaxWidth(), aktiviert = busy.isBlank() && !recording, hauptKnopf = true, symbol = { Icon(Icons.Default.Bedtime, null) })
+    val jetzt = rememberNow(60_000)
+    if (alarm.schlafzeitAktiv && alarm.schlafzeitBis > jetzt) {
+        val rest = ((alarm.schlafzeitBis - jetzt) / 60_000L).toInt()
+        Text("Gestellt: " + Schlafzeit.bestaetigung(rest, alarm.schlafzeitBis, jetzt).removePrefix("Dein Wecker "),
             style = MaterialTheme.typography.bodySmall, color = gold.textGedaempft)
+    } else Text("Erst „Schlafzeitwecker stellen“ startet die Dauer ab jetzt; „Wecker speichern“ behält die feste Uhrzeit.",
+        style = MaterialTheme.typography.bodySmall, color = gold.textGedaempft)
 }
 
 /**

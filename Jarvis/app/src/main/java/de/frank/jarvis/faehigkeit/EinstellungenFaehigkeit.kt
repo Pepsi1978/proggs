@@ -253,7 +253,7 @@ class EinstellungsKatalog(context: Context) {
     }
 
     private fun goveeEintraege(): List<Eintrag> = listOf(
-        schalter("govee_wecklicht", "Schlafzimmerlampe", "Wecklicht", "Die Schlafzimmerlampe geht mit dem heutigen Wecker aus Genialer Wecker sanft an und wird bis zur vollen Helligkeit heller (Sonnenaufgang); ändert sich der Wecker, wandert sie mit.", { e.goveeWecklicht }) { e.goveeWecklicht = it; if (!it) de.frank.jarvis.govee.GoveeLampe.rampeAbbrechen() },
+        schalter("govee_wecklicht", "Schlafzimmerlampe", "Wecklicht", "Die Schlafzimmerlampe geht mit jedem Wecker nach dem Schlaf aus Genialer Wecker sanft an (Tagschicht und Nachtschicht passend zum Dienst, Sonnenaufgang, Schlafzeitwecker oder ausdrücklich mit Lampe gestellte Wecker) und wird bis zur vollen Helligkeit heller; ändert sich der Wecker, wandert sie mit.", { e.goveeWecklicht }) { e.goveeWecklicht = it; if (!it) de.frank.jarvis.govee.GoveeLampe.rampeAbbrechen() },
         zahl("govee_weck_versatz", "Schlafzimmerlampe", "Wecklicht-Beginn zum Wecker", "Minuten vor (negativ) oder nach (positiv) dem Wecker, zu denen das Wecklicht beginnt; 0 = gleichzeitig mit dem Wecker.", -30, 30, "Minuten", { e.goveeWeckVersatz }) { e.goveeWeckVersatz = it }
             .let { roh -> Eintrag(roh.kennung, roh.bereich, roh.titel, roh.beschreibung, roh.werte, roh.lesen) { w ->
                 // „15 Minuten vor dem Wecker“ = −15, „10 danach“ = +10; eine Zahl mit Vorzeichen gilt wie angegeben.

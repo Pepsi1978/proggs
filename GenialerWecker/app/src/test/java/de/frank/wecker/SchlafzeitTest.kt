@@ -67,4 +67,12 @@ class SchlafzeitTest {
         assertFalse(Alarm(name = "Tagschicht", wecklicht = false).lampe)
         assertEquals(false, Alarm.from(Alarm(name = "Tagschicht", wecklicht = false).json()).wecklicht)
     }
+
+    @Test fun abgelaufenErkannt() {
+        val jetzt = LocalDateTime.of(2026, 12, 4, 23, 0).atZone(berlin).toInstant().toEpochMilli()
+        val a = Schlafzeit.stelle(Alarm(), 540, jetzt, berlin)
+        assertFalse(a.isExpiredOnce(Instant.ofEpochMilli(jetzt)))
+        assertTrue(a.isExpiredOnce(Instant.ofEpochMilli(a.schlafzeitBis + 1000)))
+        assertFalse(Alarm(name = "Medikamente", schlafzeit = true, days = setOf(1)).lampe)
+    }
 }
