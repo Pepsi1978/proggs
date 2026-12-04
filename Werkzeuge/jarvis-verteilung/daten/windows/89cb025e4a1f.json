@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Reine Android-Oberfläche (Zufalls-Lautsprecher-Symbol im Mentalität-Bildschirm); kein Windows-Gegenstück",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T15:16:57+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T15:21:41+01:00"
 }
