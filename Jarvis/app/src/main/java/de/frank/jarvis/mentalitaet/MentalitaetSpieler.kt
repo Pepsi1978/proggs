@@ -518,6 +518,27 @@ object MentalitaetSpieler {
 
     /** Vorlesestart der laufenden Session (elapsedRealtime, zählt auch im Tiefschlaf); null = keine Session. */
     private val _startZeit = MutableStateFlow<Long?>(null)
+
+    /** Zuletzt wirklich gesprochener Satz (ab SPRICHT); beim Laden des nächsten zeigt [MentalSpielStand.aktiverSatzId] schon auf diesen. */
+    @Volatile private var zuletztGesprochenId: Long? = null
+
+    /**
+     * Satz, den Frank mit „dieser Satz“ meint: der gerade gesprochene, in der Pause danach derselbe;
+     * während der nächste lädt, der zuletzt gehörte. null, wenn nichts läuft oder noch keiner gesprochen wurde.
+     */
+    fun gemeinterSatzId(): Long? {
+        val s = _stand.value
+        if (!s.laeuft) return null
+        return if (s.phase == MentalPhase.LAEDT) zuletztGesprochenId else s.aktiverSatzId
+    }
+
+    /** Sleep-Dauer neu ab jetzt zählen (per Sprache „… beende nach 20 Minuten“ bei laufender oder angehaltener Session). */
+    fun sleepAbJetzt() {
+        if (_stand.value.laeuft) _startZeit.value = SystemClock.elapsedRealtime()
+    }
+
+    /** Ist der Sleep-Timer einer angehaltenen Session schon abgelaufen (Weiter würde sie sofort beenden)? */
+    fun sleepSchonAbgelaufen(context: Context): Boolean = sleepAbgelaufen(context.applicationContext)
     val startZeit: StateFlow<Long?> = _startZeit.asStateFlow()
     private var appContext: Context? = null
     @Volatile private var syntheseInstanz: Synthese? = null
@@ -808,6 +829,7 @@ object MentalitaetSpieler {
                                 internetProbleme = internetProbleme,
                             )
                             if (phase == MentalPhase.SPRICHT) {
+                                zuletztGesprochenId = schritt.satzId
                                 letzteNummer = schrittIndex + 1
                                 letzteGesamt = planGroesse.coerceAtLeast(schrittIndex + 1)
                                 VorleseDienst.aktualisiere(
@@ -960,6 +982,7 @@ object MentalitaetSpieler {
         sleepJob?.cancel()
         sleepJob = null
         _startZeit.value = null
+        zuletztGesprochenId = null
         sleepWeckerAbbrechen()
         pausiertDurchFokus = false
         manuellPausiert.value = false

@@ -66,8 +66,16 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
     private fun lautstaerkeAus(a: org.json.JSONObject): Int? =
         if (a.has("lautstaerke") && !a.isNull("lautstaerke")) a.optInt("lautstaerke", -1) else null
 
-    private fun zahlAus(a: JSONObject, k: String): Int? =
-        if (a.has(k) && !a.isNull(k)) a.optString(k).trim().let { t -> t.toIntOrNull() ?: t.toDoubleOrNull()?.toInt() ?: WORT_ZAHLEN[satzNormiert(t)] ?: -1 } else null
+    /** Zahl aus einer Angabe („5“, „5 mal“, „fünfmal“, „zwanzig Minuten“); [UNVERSTANDEN], wenn keine erkennbar ist, null ohne Angabe. */
+    private fun zahlAus(a: JSONObject, k: String): Int? {
+        if (!a.has(k) || a.isNull(k)) return null
+        val t = a.optString(k).trim()
+        t.toIntOrNull()?.let { return it }
+        t.toDoubleOrNull()?.let { return it.toInt() }
+        val n = satzNormiert(t)
+        Regex("\\d+").find(n)?.let { return it.value.toInt() }
+        return WORT_ZAHLEN[n] ?: n.split(' ').firstNotNullOfOrNull { WORT_ZAHLEN[it] ?: WORT_ZAHLEN[it.removeSuffix("mal")] } ?: UNVERSTANDEN
+    }
 
     private fun textAus(a: JSONObject, k: String): String? =
         if (a.has(k) && !a.isNull(k)) a.optString(k).trim().takeIf { it.isNotEmpty() } else null
@@ -99,8 +107,7 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
         val text = textAus(a, "satz")
         // „dieser Satz“ während (oder nach angehaltenem) Vorlesen: der gerade vorgelesene.
         if (id == null && text != null && satzNormiert(text) in AKTUELL_WOERTER) {
-            val sp = MentalitaetSpieler.stand.value
-            val aktiv = sp.aktiverSatzId?.takeIf { sp.laeuft }?.let { aid -> alle.firstOrNull { it.id == aid } }
+            val aktiv = MentalitaetSpieler.gemeinterSatzId()?.let { aid -> alle.firstOrNull { it.id == aid } }
             return if (aktiv != null) aktiv to null else null to Ergebnis(
                 "Gerade wird kein mentaler Satz vorgelesen, „dieser Satz“ ist also nicht eindeutig; nichts geändert. Frag Frank, welchen Satz er meint.",
                 fehler = true,
@@ -146,14 +153,20 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
             val lautstaerke = lautstaerkeAus(a)
             if (lautstaerke != null && lautstaerke !in 0..100) return@Werkzeug Ergebnis("Die Lautstärke muss zwischen 0 und 100 Prozent liegen.", fehler = true)
             val sleepMinuten = zahlAus(a, "sleep_minuten")
+            if (sleepMinuten == UNVERSTANDEN) return@Werkzeug Ergebnis("Nichts gestartet: Die Dauer für den Sleep-Timer war nicht verständlich. Frag Frank nach der Minutenzahl.", fehler = true)
             if (sleepMinuten != null && sleepMinuten !in MIN_SLEEP_MINUTEN..MAX_SLEEP_MINUTEN) {
-                return@Werkzeug Ergebnis("Der Sleep-Timer geht von $MIN_SLEEP_MINUTEN bis $MAX_SLEEP_MINUTEN Minuten; nichts gestartet. Sag Frank das kurz.", fehler = true)
+                return@Werkzeug Ergebnis(
+                    "Der Sleep-Timer geht von $MIN_SLEEP_MINUTEN bis $MAX_SLEEP_MINUTEN Minuten; nichts gestartet (ausschalten: einstellungen, mentalitaet_sleep_timer aus). Sag Frank das kurz.",
+                    fehler = true,
+                )
             }
             fun sleepSpeichern() {
                 if (sleepMinuten == null) return
                 val e = Einstellungen.get(context)
                 e.mentalitaetSleepMinuten = sleepMinuten
                 e.mentalitaetSleepTimer = true
+                // Läuft (oder ruht) schon eine Session, zählen die genannten Minuten ab jetzt, nicht ab ihrem alten Start.
+                MentalitaetSpieler.sleepAbJetzt()
             }
             MentalitaetSpeicher.sicher(context)
             val alle = MentalitaetSpeicher.stand.value
@@ -292,7 +305,7 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
                     null -> "?"
                 }
                 (if (sp.pausiert) "angehalten" else "läuft") + ", $was" +
-                    (sp.aktiverSatzId?.let { aid -> alle.firstOrNull { it.id == aid } }?.let { ", gerade: „${it.text}“ [satz_id ${it.id}]" } ?: "")
+                    (MentalitaetSpieler.gemeinterSatzId()?.let { aid -> alle.firstOrNull { it.id == aid } }?.let { ", zuletzt gehört: „${it.text}“ [satz_id ${it.id}]" } ?: "")
             }
             val kopf = "Reiter: " + liste.joinToString(", ") { r -> "${r.name} (${saetzeImReiter(alle, liste, r.id).size})" } +
                 ". Geöffnet: ${reiterName(MentalitaetSpeicher.gewaehlterReiter.value, liste)}. Wiedergabe: $wiedergabe. " +
@@ -304,7 +317,13 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
                         val n = satzNormiert(suche)
                         val woerter = n.split(' ').filter { it.length > 2 }
                         pool.filter { s -> satzNormiert(s.text).let { t -> t.contains(n) || (woerter.isNotEmpty() && woerter.all { w -> t.contains(w) }) } }
-                            .ifEmpty { (satzFinden(suche, null, filter?.id, alle, liste) as? SatzSuche.Keiner)?.aehnlich.orEmpty() }
+                            .ifEmpty {
+                                when (val r = satzFinden(suche, null, filter?.id, alle, liste)) {
+                                    is SatzSuche.Gefunden -> listOf(r.satz)
+                                    is SatzSuche.Mehrdeutig -> r.kandidaten
+                                    is SatzSuche.Keiner -> r.aehnlich
+                                }
+                            }
                     }
                 }
             val rumpf = if (gezeigt.isEmpty()) "Keine passenden Sätze." else gezeigt.joinToString("\n") { "- " + zeile(it, alle, liste) }
@@ -328,9 +347,11 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
                 "wiederholungen" to zahl("Bei wiederholungen (und optional anlegen): $MIN_WIEDERHOLUNGEN bis $MAX_WIEDERHOLUNGEN."),
                 "position" to text("Bei position: oben, unten, hoch, runter, „zwei nach oben“ oder die Stelle als Zahl (1 = ganz oben)."),
                 "trotzdem" to schalter("Nur true, wenn Frank ausdrücklich ein zweites gleichlautendes Exemplar im selben Reiter will."),
+                "bestaetigt" to schalter("Nur bei loeschen, nachdem Frank auf die Rückfrage des Werkzeugs ausdrücklich Ja gesagt hat."),
                 pflicht = listOf("aktion"),
             ),
             nurLesen = false,
+            loeschend = true,
             taetigkeit = "ändert deine mentalen Sätze",
         ) { a ->
             MentalitaetSpeicher.sicher(context)
@@ -347,6 +368,7 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
             }
             fun wdh(): Pair<Int?, Ergebnis?> {
                 val w = zahlAus(a, "wiederholungen") ?: return null to null
+                if (w == UNVERSTANDEN) return null to Ergebnis("Nichts geändert: Die Zahl der Wiederholungen war nicht verständlich. Frag Frank, wie oft ($MIN_WIEDERHOLUNGEN bis $MAX_WIEDERHOLUNGEN).", fehler = true)
                 return if (w in MIN_WIEDERHOLUNGEN..MAX_WIEDERHOLUNGEN) w to null
                 else null to Ergebnis("Nichts geändert: Wiederholungen gehen von $MIN_WIEDERHOLUNGEN bis $MAX_WIEDERHOLUNGEN. Sag Frank das kurz.", fehler = true)
             }
@@ -385,6 +407,16 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
                     gespeichert("geänderter Satz", satz.id)
                 }
                 "loeschen" -> {
+                    // Nur ohne Rückfrage, wenn der Satz zweifelsfrei benannt ist (satz_id oder vollständiger Wortlaut); sonst erst nachfragen.
+                    val angegebeneId = textAus(a, "satz_id")?.filter(Char::isDigit)?.toLongOrNull()
+                    val wortlaut = textAus(a, "satz")?.let(::satzNormiert)
+                    val eindeutig = angegebeneId == satz.id || (wortlaut != null && wortlaut == satzNormiert(satz.text))
+                    if (!eindeutig && !a.optBoolean("bestaetigt", false)) {
+                        return@Werkzeug Ergebnis(
+                            "Noch nichts gelöscht. Frag Frank: „Soll ich den Satz ‚${satz.text}‘ aus ${reiterName(quelleId, liste)} löschen?“ " +
+                                "Nur nach seinem Ja erneut mit satz_id ${satz.id} und bestaetigt=true.",
+                        )
+                    }
                     MentalitaetSpeicher.loeschen(context, satz.id)?.let { return@Werkzeug Ergebnis("$it Sag Frank das.", fehler = true) }
                     Ergebnis("Gelöscht: „${satz.text}“ aus Reiter „${reiterName(quelleId, liste)}“. Bestätige Frank das kurz.")
                 }
@@ -412,7 +444,8 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
                     if (!kopieren && zielReiter.id == quelleId) {
                         return@Werkzeug Ergebnis("Nichts geändert: „${satz.text}“ liegt schon im Reiter „${zielReiter.name}“. Sag Frank das kurz.")
                     }
-                    val schonDa = saetzeImReiter(alle, liste, zielReiter.id).firstOrNull { it.id != satz.id && satzNormiert(it.text) == satzNormiert(satz.text) }
+                    // Beim Kopieren zählt auch das Original selbst (Kopie in den eigenen Reiter = Duplikat), beim Verschieben nur andere Sätze.
+                    val schonDa = saetzeImReiter(alle, liste, zielReiter.id).firstOrNull { (kopieren || it.id != satz.id) && satzNormiert(it.text) == satzNormiert(satz.text) }
                     if (schonDa != null && !trotzdem) {
                         return@Werkzeug Ergebnis(
                             "Nichts geändert: Im Reiter „${zielReiter.name}“ steht dieser Satz schon: ${zeile(schonDa, alle, liste)}. " +
@@ -500,6 +533,22 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
                     when {
                         !sp.laeuft || m == null -> Ergebnis("Es gibt keine angehaltene Wiedergabe. Frag Frank, aus welchem Reiter (oder zufällig) du vorlesen sollst, und nimm dann mentalitaet_vorlesen.", fehler = true)
                         !sp.pausiert -> Ergebnis("Das Vorlesen läuft bereits. Sag Frank das kurz.")
+                        MentalitaetSpieler.sleepSchonAbgelaufen(context) -> {
+                            withContext(Dispatchers.Main) { MentalitaetSpieler.stopp() }
+                            Ergebnis("Der Sleep-Timer ist während der Pause abgelaufen, die Wiedergabe ist damit beendet. Sag Frank das und frag, ob du neu starten sollst (mentalitaet_vorlesen).")
+                        }
+                        run {
+                            MentalitaetSpeicher.sicher(context)
+                            val alle = MentalitaetSpeicher.stand.value
+                            val liste = MentalitaetSpeicher.reiter.value
+                            val quelle = if (m is MentalModus.Reiter) {
+                                if (liste.none { it.id == m.id }) emptyList() else saetzeImReiter(alle, liste, m.id)
+                            } else alle
+                            mentalitaetPlan(quelle).isEmpty()
+                        } -> {
+                            withContext(Dispatchers.Main) { MentalitaetSpieler.stopp() }
+                            Ergebnis("Die angehaltene Wiedergabe hat keine Sätze mehr (Reiter gelöscht oder leer) und ist beendet. Sag Frank das und frag, was du vorlesen sollst.", fehler = true)
+                        }
                         else -> {
                             mikrofonZuLassen()
                             withContext(Dispatchers.Main) { MentalitaetSpieler.startenNachAntwort(context, m) }
@@ -517,6 +566,7 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
     )
 
     private companion object {
+        const val UNVERSTANDEN = Int.MIN_VALUE
         val AKTUELL_WOERTER = setOf("aktuell", "aktueller", "aktueller satz", "dieser", "dieser satz", "diesen satz", "diesen", "der satz", "gerade", "jetzt")
         val WORT_ZAHLEN = mapOf("eins" to 1, "ein" to 1, "einmal" to 1, "zwei" to 2, "zweimal" to 2, "drei" to 3, "dreimal" to 3, "vier" to 4, "viermal" to 4,
             "fuenf" to 5, "fuenfmal" to 5, "sechs" to 6, "sechsmal" to 6, "sieben" to 7, "siebenmal" to 7, "acht" to 8, "achtmal" to 8,

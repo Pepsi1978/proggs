@@ -1556,7 +1556,6 @@ private fun ReiterChip(reiter: MentalReiter, anzahl: Int, aktiv: Boolean, spielt
     }
 }
 
-/** Gemeinsamer Rahmen der Reiter-Ebenen: abgedunkelter Hintergrund, Glaskarte unten (über der Tastatur). */
 /** Dicker Pfeil nach rechts mit runden Enden (gut erkennbar auch klein). */
 @Composable
 private fun VerschiebePfeil(farbe: Color, modifier: Modifier) {
@@ -1630,6 +1629,7 @@ private fun SatzUmzugEbene(
     }
 }
 
+/** Gemeinsamer Rahmen der Reiter-Ebenen: abgedunkelter Hintergrund, Glaskarte unten (über der Tastatur). */
 @Composable
 private fun MentalEbene(schliessen: () -> Unit, inhalt: @Composable () -> Unit) {
     val f = LocalFarben.current

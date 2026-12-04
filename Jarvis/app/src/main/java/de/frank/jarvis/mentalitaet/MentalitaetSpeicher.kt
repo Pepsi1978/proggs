@@ -215,6 +215,9 @@ object MentalitaetSpeicher {
     val hinweis: StateFlow<String?> = _hinweis
 
     @Volatile private var geladen = false
+
+    /** Steht eine id in saetze.json UND reiter-saetze.json (abgebrochener Umzug, Abgleich): beim nächsten Speichern beide Dateien neu schreiben. */
+    @Volatile private var dateienDoppelt = false
     private val sperre = Mutex()
     private val zufall = SecureRandom()
 
@@ -382,6 +385,8 @@ object MentalitaetSpeicher {
             }
             val allgemein = lies(DATEI, emptyList()) { parseListe(it) }.map { it.copy(reiter = ALLGEMEIN_ID) }
             val andere = lies(REITER_SAETZE_DATEI, emptyList()) { parseListe(it) }
+            val allgemeinIds = allgemein.map { it.id }.toHashSet()
+            dateienDoppelt = andere.any { it.id in allgemeinIds }
             val reiterListe = lies(REITER_DATEI, STANDARD_REITER) { parseReiter(it) }
             val gesehen = HashSet<Long>()
             val (saetze, reiterVereint) = vereinigeGleichnamige((allgemein + andere).filter { gesehen.add(it.id) }, reiterListe)
@@ -445,15 +450,19 @@ object MentalitaetSpeicher {
             if (reiterListe != _reiter.value) {
                 schreibeDatei(context, REITER_DATEI, serialisiereReiter(reiterListe))
             }
-            val allgemeinSchreiben = allgemeinNeu != alt.filter { it.reiter == ALLGEMEIN_ID } || !datei(context).exists()
-            val andereSchreiben = andereNeu != alt.filter { it.reiter != ALLGEMEIN_ID }
+            // Lag eine id in beiden Dateien, sieht der Speicher nur eine davon: beide neu schreiben, sonst lebt die verborgene Kopie weiter.
+            val doppelt = dateienDoppelt
+            val allgemeinSchreiben = doppelt || allgemeinNeu != alt.filter { it.reiter == ALLGEMEIN_ID } || !datei(context).exists()
+            val andereSchreiben = doppelt || andereNeu != alt.filter { it.reiter != ALLGEMEIN_ID }
             fun allgemeinDatei() { if (allgemeinSchreiben) schreibeDatei(context, DATEI, serialisiereListe(allgemeinNeu)) }
             fun andereDatei() { if (andereSchreiben) schreibeDatei(context, REITER_SAETZE_DATEI, serialisiereListe(andereNeu, mitReiter = true)) }
             // Wandert ein Satz zwischen „Allgemein“ und einem anderen Reiter, zuerst die Datei schreiben, die ihn bekommt:
-            // Bricht es dazwischen ab, steht er kurz doppelt (beim Lesen nach id zusammengefasst), geht aber nie verloren.
+            // Bricht es dazwischen ab, steht er in beiden Dateien (beim Lesen nach id zusammengefasst, beim nächsten Speichern bereinigt), geht aber nie verloren.
             val altAllgemein = alt.filter { it.reiter == ALLGEMEIN_ID }.map { it.id }.toHashSet()
             if (allgemeinNeu.any { it.id !in altAllgemein }) { allgemeinDatei(); andereDatei() } else { andereDatei(); allgemeinDatei() }
+            dateienDoppelt = false
         } catch (fehler: Exception) {
+            dateienDoppelt = true
             // Teilweise geschrieben: Speicher und Ansicht auf den wirklichen Stand der Dateien bringen, damit kein Vergleich danach daneben liegt.
             runCatching { liesDateien(context) }.onSuccess { (saetze, reiter) ->
                 _stand.value = saetze
