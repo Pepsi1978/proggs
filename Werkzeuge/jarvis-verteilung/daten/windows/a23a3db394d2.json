@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Mentalität-Sätze, Pfeile und Sprachsteuerung laufen in der Handy-App (MentalitaetFaehigkeit, KontextWahl); JarvisWindows hat keinen Mentalität-Bereich, Werkzeuge kommen über MCP vom Handy",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T15:16:57+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T15:21:49+01:00"
 }
