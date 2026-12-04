@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "freigegeben",
+ "grund": "",
+ "review": "ok",
+ "tests": "ok",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T15:16:57+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T15:26:30+01:00"
 }
