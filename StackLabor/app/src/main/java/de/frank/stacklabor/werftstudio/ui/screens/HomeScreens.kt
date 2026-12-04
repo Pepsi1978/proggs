@@ -316,6 +316,9 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
         }
     }
     val filtered = state.medicines.filter { it.name.contains(state.searchQuery, ignoreCase = true) }
+    // Nur Mittel dieses Stacks zählen: Während eines Stackwechsels kann state noch den alten zeigen.
+    val anyActive = state.selectedStackId == stackId && state.medicines.any { it.active }
+    var uncheckUndoVisible by remember(stackId) { mutableStateOf(false) }
     val deleteCandidate = deleteCandidateId?.let { id -> state.medicines.firstOrNull { it.id == id } }
     WerftScreen {
         Column(Modifier.fillMaxSize()) {
@@ -325,7 +328,15 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                 onBack = callbacks.onBack,
                 onOverflow = { menuOpen = !menuOpen },
                 trailing = {
-                    StackUncheckAllButton(state.medicines.any { it.active }) { callbacks.onEvent(StackLaborEvent.DeactivateAllMedicines(stackId)) }
+                    StackUncheckAllButton(anyActive, state.stackLocked) {
+                        when {
+                            state.stackLocked -> callbacks.onEvent(StackLaborEvent.ReportStackLocked)
+                            anyActive -> {
+                                callbacks.onEvent(StackLaborEvent.DeactivateAllMedicines(stackId))
+                                uncheckUndoVisible = true
+                            }
+                        }
+                    }
                     StackLockButton(state.stackLocked) { callbacks.onEvent(StackLaborEvent.ToggleStackLock(stackId)) }
                 },
             )
@@ -350,6 +361,12 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                     stage = state.streamedEvaluationText.lines().lastOrNull { it.isNotBlank() }.orEmpty(),
                     animationsEnabled = animationsEnabled,
                     modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                UncheckAllUndoBar(
+                    visible = uncheckUndoVisible,
+                    onUndo = { callbacks.onEvent(StackLaborEvent.Undo); uncheckUndoVisible = false },
+                    onTimeout = { uncheckUndoVisible = false },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = if (stale) 68.dp + StaleBandHeight else 68.dp),
                 )
                 BreathingFab("Mittel hinzufügen", animationsEnabled, { if (state.stackLocked) callbacks.onEvent(StackLaborEvent.ReportStackLocked) else callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stackId, Origin.StackDetail)) }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (stale) 68.dp + StaleBandHeight else 68.dp))
             }
@@ -461,11 +478,16 @@ private fun StackLockButton(locked: Boolean, onToggle: () -> Unit) {
  * angehakt ist. Ein Tippen nimmt alle Häkchen weg; wieder angehakt wird nur einzeln.
  */
 @Composable
-private fun StackUncheckAllButton(anyActive: Boolean, onUncheckAll: () -> Unit) {
+private fun StackUncheckAllButton(anyActive: Boolean, locked: Boolean, onUncheckAll: () -> Unit) {
     val colors = StackLaborTheme.colors
-    val tint = if (anyActive) colors.green else colors.textMuted
+    // Gesperrt: gedämpft, weil ein Tippen nur den Sperrhinweis bringt.
+    val tint = if (anyActive && !locked) colors.green else colors.textMuted
     IconTouchButton(
-        if (anyActive) "Mittel angehakt — zum Entfernen aller Häkchen tippen" else "Kein Mittel angehakt",
+        when {
+            locked -> if (anyActive) "Mittel angehakt — Stack ist gesperrt" else "Kein Mittel angehakt — Stack ist gesperrt"
+            anyActive -> "Mittel angehakt — zum Entfernen aller Häkchen tippen"
+            else -> "Kein Mittel angehakt"
+        },
         onUncheckAll,
     ) {
         Box(
@@ -486,6 +508,35 @@ private fun StackUncheckAllButton(anyActive: Boolean, onUncheckAll: () -> Unit) 
             ) {
                 if (anyActive) Icon(Icons.Default.Check, null, Modifier.size(13.dp), tint = colors.surface)
             }
+        }
+    }
+}
+
+/** Kurze Leiste nach „alle Häkchen entfernen“, damit ein Fehltipp neben dem Schloss nichts kostet. */
+@Composable
+private fun UncheckAllUndoBar(visible: Boolean, onUndo: () -> Unit, onTimeout: () -> Unit, modifier: Modifier) {
+    LaunchedEffect(visible) {
+        if (visible) {
+            kotlinx.coroutines.delay(6_000)
+            onTimeout()
+        }
+    }
+    AnimatedVisibility(visible, modifier) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(end = 68.dp)
+                .height(48.dp)
+                .depthShadow(RoundedCornerShape(16.dp), 14.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(StackLaborTheme.colors.elevated)
+                .border(1.dp, metalRim(0.7f), RoundedCornerShape(16.dp))
+                .padding(start = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Alle Häkchen entfernt")
+            TextButton(onClick = onUndo) { Text("Rückgängig") }
         }
     }
 }

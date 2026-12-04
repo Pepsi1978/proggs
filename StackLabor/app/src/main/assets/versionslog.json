@@ -33,6 +33,7 @@
     {"versionCode": 84, "versionName": "0.3.66", "stand": "01.12.2026, 13:22 Uhr", "notiz": "Review-Fehler behoben: Während eines Diktats lässt sich der Modus nicht mehr wechseln, alte Einträge mit nach Bedarf öffnen als Nach Bedarf und zählen nicht zur Tagesmenge, und lange Intervalle über 30 Tage bleiben beim Verstellen erhalten."},
     {"versionCode": 85, "versionName": "0.3.67", "stand": "01.12.2026, 13:25 Uhr", "notiz": "Lange Beistofflisten laufen in der Stackliste als Laufschrift durch, weitere Beistoffe lassen sich einzeln entfernen, und Jarvis trennt Beistoffe per Semikolon."},
     {"versionCode": 86, "versionName": "0.3.68", "stand": "01.12.2026, 13:37 Uhr", "notiz": "Bei Mitteln nach Bedarf zeigt der Hauptbildschirm jetzt die Bedingung wie nur bei Erkältung, und Stand veraltet steht unten direkt über dem Knopf Neu auswerten statt über den Mitteln."},
-    {"versionCode": 87, "versionName": "0.3.69", "stand": "04.12.2026, 01:55 Uhr", "notiz": "Neben dem Schloss jedes Stacks zeigt ein rundes Kontrollkästchen, ob Mittel angehakt sind, und nimmt mit einem Tippen alle Häkchen des Stacks weg, ohne die Mittel zu verändern."}
+    {"versionCode": 87, "versionName": "0.3.69", "stand": "04.12.2026, 01:55 Uhr", "notiz": "Neben dem Schloss jedes Stacks zeigt ein rundes Kontrollkästchen, ob Mittel angehakt sind, und nimmt mit einem Tippen alle Häkchen des Stacks weg, ohne die Mittel zu verändern."},
+    {"versionCode": 88, "versionName": "0.3.70", "stand": "04.12.2026, 02:00 Uhr", "notiz": "Nach dem Entfernen aller Häkchen erscheint kurz eine Leiste mit Rückgängig, und bei gesperrtem Stack ist der neue Knopf gedämpft."}
 ]
 }

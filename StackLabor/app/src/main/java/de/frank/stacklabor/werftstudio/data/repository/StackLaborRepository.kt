@@ -83,8 +83,10 @@ interface StackLaborRepository {
     suspend fun uebertrageMittel(quellStackId: String, zielStackId: String, mittelId: String, verschieben: Boolean)
     suspend fun setzeEintragAktiv(eintragId: String, aktiv: Boolean)
     suspend fun schalteEintragAktivUm(eintragId: String)
-    /** Hakt alle Mittel eines Stacks ab (nie an); liefert die Zahl der abgehakten Einträge. */
-    suspend fun deaktiviereAlleEintraege(stackId: String): Int
+    /** Hakt alle Mittel eines Stacks ab (nie an); liefert die Ids der abgehakten Einträge. */
+    suspend fun deaktiviereAlleEintraege(stackId: String): List<String>
+    /** Rückgängig zu [deaktiviereAlleEintraege]: hakt genau diese Einträge wieder an. */
+    suspend fun aktiviereEintraegeWieder(stackId: String, eintragIds: List<String>)
     suspend fun setzeOffenenHinweis(eintragId: String, hinweis: String?)
     suspend fun speichereZiel(ziel: Ziel)
     suspend fun loescheZiel(zielId: String)
@@ -317,7 +319,21 @@ class RoomStackLaborRepository(
         }
     }
 
-    override suspend fun deaktiviereAlleEintraege(stackId: String): Int = stackDao.deaktiviereAlle(stackId)
+    override suspend fun deaktiviereAlleEintraege(stackId: String): List<String> = database.withTransaction {
+        // Die Sperre gilt auch hier, nicht nur im ViewModel: dessen Stack-Liste kann kurz veraltet sein.
+        check(stackDao.holeStack(stackId)?.gesperrt != true) { "Der Stack ist gesperrt. Öffne zuerst das Schloss." }
+        val ids = stackDao.holeAktiveEintragIds(stackId)
+        if (ids.isNotEmpty()) stackDao.deaktiviereAlle(stackId)
+        ids
+    }
+
+    override suspend fun aktiviereEintraegeWieder(stackId: String, eintragIds: List<String>) {
+        if (eintragIds.isEmpty()) return
+        database.withTransaction {
+            check(stackDao.holeStack(stackId)?.gesperrt != true) { "Der Stack ist gesperrt. Öffne zuerst das Schloss." }
+            eintragIds.chunked(500).forEach { stackDao.aktiviereEintraege(stackId, it) }
+        }
+    }
 
     override suspend fun schalteEintragAktivUm(eintragId: String) {
         // In einer Transaktion: zwei schnelle Taps heben sich weiterhin korrekt auf.

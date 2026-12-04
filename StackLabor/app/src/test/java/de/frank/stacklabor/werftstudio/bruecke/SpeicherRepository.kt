@@ -119,10 +119,14 @@ class SpeicherRepository : StackLaborRepository {
         eintraege.replaceAll { if (it.id == eintragId) it.copy(aktiv = aktiv) else it }
     }
 
-    override suspend fun deaktiviereAlleEintraege(stackId: String): Int {
-        val anzahl = eintraege.count { it.stackId == stackId && it.aktiv }
+    override suspend fun deaktiviereAlleEintraege(stackId: String): List<String> {
+        val ids = eintraege.filter { it.stackId == stackId && it.aktiv }.map { it.id }
         eintraege.replaceAll { if (it.stackId == stackId) it.copy(aktiv = false) else it }
-        return anzahl
+        return ids
+    }
+
+    override suspend fun aktiviereEintraegeWieder(stackId: String, eintragIds: List<String>) {
+        eintraege.replaceAll { if (it.stackId == stackId && it.id in eintragIds) it.copy(aktiv = true) else it }
     }
 
     override suspend fun schalteEintragAktivUm(eintragId: String) {

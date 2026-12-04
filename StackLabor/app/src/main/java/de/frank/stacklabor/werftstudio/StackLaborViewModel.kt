@@ -213,8 +213,12 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             is StackLaborEvent.DeactivateAllMedicines -> if (!gesperrtGemeldet(event.stackId)) launchAction {
-                val anzahl = repository.deaktiviereAlleEintraege(event.stackId)
-                message(if (anzahl == 0) "Es ist kein Mittel angehakt." else "Alle Häkchen entfernt")
+                // Keine Erfolgsmeldung: Die Stack-Ansicht zeigt selbst eine Leiste mit „Rückgängig“.
+                // Ein zweiter Tipp findet nichts mehr und bleibt still, statt zu widersprechen.
+                // Ein älteres Rückgängig darf die Leiste dieser Aktion nie auslösen, auch wenn sie scheitert.
+                undoAction = null
+                val ids = repository.deaktiviereAlleEintraege(event.stackId)
+                if (ids.isNotEmpty()) undoAction = { repository.aktiviereEintraegeWieder(event.stackId, ids) }
             }
             is StackLaborEvent.RemoveMedicineFromStack -> if (!gesperrtGemeldet(event.stackId)) removeMedicineFromStack(event.stackId, event.medicineId)
             is StackLaborEvent.TransferMedicine -> launchAction(if (event.move) "Mittel verschoben" else "Mittel kopiert") {

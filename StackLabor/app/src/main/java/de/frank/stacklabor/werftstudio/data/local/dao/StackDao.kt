@@ -98,6 +98,13 @@ interface StackDao {
     @Query("UPDATE stack_eintrag SET aktiv = 0 WHERE stackId = :stackId AND aktiv = 1")
     suspend fun deaktiviereAlle(stackId: String): Int
 
+    @Query("SELECT id FROM stack_eintrag WHERE stackId = :stackId AND aktiv = 1")
+    suspend fun holeAktiveEintragIds(stackId: String): List<String>
+
+    /** Hakt genau die genannten Einträge wieder an, ohne die Reihenfolge anzufassen. */
+    @Query("UPDATE stack_eintrag SET aktiv = 1 WHERE stackId = :stackId AND id IN (:eintragIds)")
+    suspend fun aktiviereEintraege(stackId: String, eintragIds: List<String>)
+
     @Query("UPDATE stack_eintrag SET offenerHinweis = :hinweis WHERE id = :eintragId")
     suspend fun setzeOffenenHinweis(eintragId: String, hinweis: String?)
 
