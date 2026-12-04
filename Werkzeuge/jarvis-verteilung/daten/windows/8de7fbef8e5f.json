@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Govee-Schlafzimmerlampe läuft per Bluetooth am Handy (Rückfall Mac-Brücke); JarvisWindows hat keine Lampen-/Licht-Karte wie bei Kaffeemaschine und LED-Licht, Chat und Sprache erreichen schlafzimmerlampe schon über die Handy-Werkzeuge",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T14:53:22+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T14:56:14+01:00"
 }
