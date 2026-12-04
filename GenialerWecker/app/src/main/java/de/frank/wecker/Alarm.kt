@@ -83,7 +83,18 @@ data class Alarm(
     val sunMode: String = "",
     /** Versatz zum Sonnenzeitpunkt in Minuten (−90 bis +90), nur mit [sunMode]. */
     val sunOffsetMinutes: Int = 0,
+    /** Schlafzeit-Schalter im Editor: schließt den Sonnenaufgangswecker aus. */
+    val schlafzeit: Boolean = false,
+    /** Am Regler gewählte Schlafdauer in Minuten (360 bis 720 in 15er-Schritten); 0 = noch keine Wahl. */
+    val schlafzeitMinuten: Int = 0,
+    /**
+     * Exakter Weckzeitpunkt (Epoch-Millis) des einmaligen Schlafzeitweckers, gesetzt beim Druck auf „Schlafzeitwecker stellen“
+     * bzw. per Jarvis „in X Stunden“. Echte verstrichene Zeit ab dem Knopfdruck, unabhängig von Datum und Zeitumstellung.
+     */
+    val schlafzeitBis: Long = 0,
 ) {
+    /** Ein gestellter Schlafzeitwecker: einmalig, mit exaktem Zeitpunkt statt Wanduhrzeit. */
+    val schlafzeitAktiv: Boolean get() = schlafzeit && schlafzeitBis > 0 && !repeats && sunMode.isBlank()
     /**
      * Feste Uhrzeit oder, beim Sonnenwecker, die frisch berechnete Uhrzeit des nächsten Termins. Bewusst nicht das
      * gespeicherte nextAt: Im Editor ist es nach einem Wechsel von Sonnenzeitpunkt oder Versatz noch veraltet.
@@ -128,6 +139,7 @@ data class Alarm(
         require(startDate.isBlank() || days.isEmpty()) { "Wähle entweder Wochentage oder einen Datumsplan." }
         if (startDate.isNotBlank()) LocalDate.parse(startDate)
         require(sunMode.isBlank() || SonnenWecker.Ereignis.von(sunMode) != null) { "Unbekannter Sonnenzeitpunkt." }
+        require(schlafzeitMinuten == 0 || (schlafzeitMinuten in Schlafzeit.MIN..Schlafzeit.MAX && schlafzeitMinuten % Schlafzeit.SCHRITT == 0)) { "Die Schlafzeit muss zwischen 6 und 12 Stunden liegen." }
         require(sunOffsetMinutes in SonnenWecker.VERSATZ_MIN..SonnenWecker.VERSATZ_MAX) { "Der Versatz zur Sonne muss zwischen −90 und +90 Minuten liegen." }
         require(Schlaf.valid(sleepMinutes)) { "Die Schlafdauer muss zwischen 30 Minuten und 24 Stunden liegen." }
         require(volume in 1..100) { "Die Wecklautstärke muss größer als null sein." }
@@ -161,6 +173,7 @@ data class Alarm(
         put("repeatUnit", repeatUnit); put("repeatEvery", repeatEvery)
         put("ideasRepeats", ideasRepeats); put("tasksRepeats", tasksRepeats)
         put("sunMode", sunMode); put("sunOffsetMinutes", sunOffsetMinutes)
+        put("schlafzeit", schlafzeit); put("schlafzeitMinuten", schlafzeitMinuten); put("schlafzeitBis", schlafzeitBis)
     }
     companion object {
         const val MONTHLY = "month"
@@ -229,6 +242,9 @@ data class Alarm(
             // Ältere Einträge haben kein Feld: feste Uhrzeit wie bisher; Unbekanntes fällt ebenso auf die feste Uhrzeit zurück.
             sunMode = j.optString("sunMode", "").takeIf { it.isBlank() || SonnenWecker.Ereignis.von(it) != null } ?: "",
             sunOffsetMinutes = j.optInt("sunOffsetMinutes", 0).coerceIn(SonnenWecker.VERSATZ_MIN, SonnenWecker.VERSATZ_MAX),
+            schlafzeit = j.optBoolean("schlafzeit", false),
+            schlafzeitMinuten = j.optInt("schlafzeitMinuten", 0).takeIf { it == 0 || (it in Schlafzeit.MIN..Schlafzeit.MAX && it % Schlafzeit.SCHRITT == 0) } ?: 0,
+            schlafzeitBis = j.optLong("schlafzeitBis", 0L).coerceAtLeast(0L),
         )
     }
 }
@@ -262,6 +278,11 @@ object AlarmTime {
         else day.atTime(LocalTime.of(alarm.hour, alarm.minute)).atZone(zone).toInstant()
 
     private fun nextOhneEnde(alarm: Alarm, now: Instant, zone: ZoneId): Long {
+        // Schlafzeitwecker: genau der beim Stellen berechnete Zeitpunkt, auch nach Uhr- oder Zonenwechsel.
+        if (alarm.schlafzeitAktiv) {
+            require(alarm.schlafzeitBis > now.toEpochMilli()) { "Dieser Schlafzeitwecker ist abgelaufen. Stelle ihn neu." }
+            return alarm.schlafzeitBis
+        }
         val today = now.atZone(zone).toLocalDate()
         if (alarm.startDate.isNotBlank()) {
             val first = LocalDate.parse(alarm.startDate)
@@ -321,4 +342,55 @@ object AlarmTime {
 
     /** Local calendar date of an instant, used to set the skip mark. */
     fun localDate(time: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
+}
+
+/** Schlafzeitwecker: Dauer ab dem Knopfdruck, 6 bis 12 Stunden in Viertelstunden. */
+object Schlafzeit {
+    const val MIN = 360
+    const val MAX = 720
+    const val SCHRITT = 15
+    const val STANDARD = 540
+
+    /** Weckzeitpunkt: jetzt plus Dauer, auf die nächste volle Minute aufgerundet (nie kürzer als gewählt, Anzeige minutengenau). */
+    fun ziel(jetzt: Long, minuten: Int): Long {
+        val roh = jetzt + minuten * 60_000L
+        return Math.floorDiv(roh + 59_999L, 60_000L) * 60_000L
+    }
+
+    /** „9 Stunden“, „9 Stunden 15 Minuten“; mit [und] „9 Stunden und 15 Minuten“. */
+    fun dauer(minuten: Int, und: Boolean = false): String {
+        val h = minuten / 60; val m = minuten % 60
+        val stunden = if (h == 1) "1 Stunde" else "$h Stunden"
+        val min = if (m == 1) "1 Minute" else "$m Minuten"
+        return when {
+            h == 0 -> min
+            m == 0 -> stunden
+            else -> stunden + (if (und) " und " else " ") + min
+        }
+    }
+
+    /** Stellt [alarm] als einmaligen Schlafzeitwecker [minuten] ab [jetzt]; Wiederholung und Sonne entfallen. */
+    fun stelle(alarm: Alarm, minuten: Int, jetzt: Long, zone: ZoneId = ZoneId.systemDefault()): Alarm {
+        val bis = ziel(jetzt, minuten)
+        val z = Instant.ofEpochMilli(bis).atZone(zone)
+        return alarm.copy(
+            schlafzeit = true,
+            schlafzeitMinuten = minuten.takeIf { it in MIN..MAX && it % SCHRITT == 0 } ?: alarm.schlafzeitMinuten,
+            schlafzeitBis = bis, hour = z.hour, minute = z.minute, startDate = z.toLocalDate().toString(),
+            days = emptySet(), intervalDays = 0, repeatUnit = "", repeatEvery = 0, endDate = "", skippedThrough = "",
+            sunMode = "", sunOffsetMinutes = 0, enabled = true,
+        )
+    }
+
+    /** „Dein Wecker klingelt in 9 Stunden und 30 Minuten, morgen um 08:47 Uhr.“ */
+    fun bestaetigung(minuten: Int, bis: Long, jetzt: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
+        val z = Instant.ofEpochMilli(bis).atZone(zone)
+        val heute = Instant.ofEpochMilli(jetzt).atZone(zone).toLocalDate()
+        val tag = when (z.toLocalDate()) {
+            heute -> "heute"
+            heute.plusDays(1) -> "morgen"
+            else -> "am " + z.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd.MM.", java.util.Locale.GERMAN))
+        }
+        return "Dein Wecker klingelt in ${dauer(minuten, und = true)}, $tag um ${"%02d:%02d".format(z.hour, z.minute)} Uhr."
+    }
 }

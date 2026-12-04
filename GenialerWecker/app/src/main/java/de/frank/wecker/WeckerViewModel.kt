@@ -192,6 +192,24 @@ class WeckerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+    /** Bestätigungstext des zuletzt gestellten Schlafzeitweckers; leer = kein Fenster. */
+    val schlafzeitBestaetigung = MutableStateFlow("")
+
+    /**
+     * „Schlafzeitwecker stellen“: Die Dauer beginnt genau jetzt. Der bearbeitete Wecker wird einmalig auf jetzt plus Dauer
+     * gestellt und auf demselben Weg gespeichert und geplant wie mit „Wecker speichern“. Die Bestätigung kommt nur, wenn er
+     * wirklich geplant ist.
+     */
+    fun schlafzeitStellen(minuten: Int) {
+        val a = _draft.value ?: return
+        change(Schlafzeit.stelle(a, minuten, System.currentTimeMillis()))
+        save {
+            val g = store.get(a.id)
+            if (g != null && g.enabled && g.schlafzeitAktiv && g.nextAt == g.schlafzeitBis && store.issues.value[a.id].isNullOrBlank())
+                schlafzeitBestaetigung.value = Schlafzeit.bestaetigung(minuten, g.schlafzeitBis)
+        }
+    }
+
     /** Clears only the event of this generation; an older confirmation ending never removes a newer one. */
     fun consumeSaved(generation: Long) { if (lastSaved.value?.generation == generation) lastSaved.value = null }
     fun toggle(alarm: Alarm, enabled: Boolean) = runAction("Weckzeit ändern …", silent = true) {

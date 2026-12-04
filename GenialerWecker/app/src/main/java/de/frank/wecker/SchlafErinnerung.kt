@@ -55,7 +55,8 @@ object SchlafPlan {
 
     /** Wake times from the stored nextAt (which already reflects a skipped occurrence) onwards. */
     fun wakeTimes(alarm: Alarm, zone: ZoneId = ZoneId.systemDefault()): List<Long> {
-        if (!alarm.enabled || alarm.sleepMinutes <= 0 || alarm.nextAt <= 0) return emptyList()
+        // Ein Schlafzeitwecker wird beim Schlafengehen gestellt: keine Schlafenszeit-Erinnerung dafür.
+        if (!alarm.enabled || alarm.sleepMinutes <= 0 || alarm.nextAt <= 0 || alarm.schlafzeitAktiv) return emptyList()
         val result = mutableListOf(alarm.nextAt)
         if (!alarm.repeats) return result
         while (result.size < MAX_OCCURRENCES) {

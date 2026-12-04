@@ -155,6 +155,18 @@ fun WeckerApp(vm: WeckerViewModel, activity: ComponentActivity) {
         vm.save(notificationsDenied = !allowed) { page = "alarms" }
     }
     var leaveEditor by remember { mutableStateOf(false) }
+    // Schlafzeitwecker gestellt: Editor ist zu, die Liste zeigt ihn; dazu ein eindeutiges Bestätigungsfenster.
+    val schlafzeitText by vm.schlafzeitBestaetigung.collectAsStateWithLifecycle()
+    if (schlafzeitText.isNotBlank()) {
+        LaunchedEffect(schlafzeitText) { if (vm.draft.value == null) page = "alarms" }
+        DesignDialog(
+            titel = "Schlafzeitwecker gestellt",
+            aufSchliessen = { vm.schlafzeitBestaetigung.value = "" },
+            bestaetigung = { GoldKnopf("Gute Nacht", { vm.schlafzeitBestaetigung.value = "" }, hauptKnopf = true) },
+        ) {
+            Text(schlafzeitText, style = MaterialTheme.typography.titleMedium, color = LocalGold.current.textPrimaer)
+        }
+    }
     var settingsFrom by rememberSaveable { mutableStateOf("alarms") }
     var pendingOpen by remember { mutableStateOf<(() -> Unit)?>(null) }
     /** Opening another draft while unsaved changes exist asks first instead of overwriting them. */
@@ -2241,7 +2253,7 @@ private fun AlarmEditor(vm: WeckerViewModel, alarm: Alarm, activity: ComponentAc
                 stunde = (alarm.sonnenMinute()?.takeIf { alarm.sunMode.isNotBlank() } ?: (alarm.hour * 60 + alarm.minute)) / 60,
                 minute = (alarm.sonnenMinute()?.takeIf { alarm.sunMode.isNotBlank() } ?: (alarm.hour * 60 + alarm.minute)) % 60,
                 aufAbbruch = { zeitWahlOffen = false },
-                aufWahl = { stunde, minuteWahl -> zeitWahlOffen = false; vm.change(alarm.copy(hour = stunde, minute = minuteWahl, sunMode = "")) },
+                aufWahl = { stunde, minuteWahl -> zeitWahlOffen = false; vm.change(alarm.copy(hour = stunde, minute = minuteWahl, sunMode = "", schlafzeit = false, schlafzeitBis = 0)) },
             )
             val pickTime = {
                 haptikEditor.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2249,7 +2261,7 @@ private fun AlarmEditor(vm: WeckerViewModel, alarm: Alarm, activity: ComponentAc
             }
             fun verschiebeMinuten(delta: Int) {
                 val gesamt = ((alarm.hour * 60 + alarm.minute + delta) % 1440 + 1440) % 1440
-                vm.change(alarm.copy(hour = gesamt / 60, minute = gesamt % 60, sunMode = ""))
+                vm.change(alarm.copy(hour = gesamt / 60, minute = gesamt % 60, sunMode = "", schlafzeit = false, schlafzeitBis = 0))
             }
             // Plastische 3D-Zeitbühne: große, direkt antippbare Uhrzeit mit Live-Restzeit und ±15-Minuten-Schnelltasten.
             val zeitForm = RoundedCornerShape(LocalDesignTokens.current.karteRadius.coerceAtMost(22.dp))
@@ -2324,7 +2336,9 @@ private fun AlarmEditor(vm: WeckerViewModel, alarm: Alarm, activity: ComponentAc
                     }
                 }
             }
-            SonnenWahl(alarm, vm::change)
+            // Sonnenaufgang und Schlafzeit schließen sich aus: Wer die Sonne einschaltet, schaltet die Schlafzeit ab.
+            SonnenWahl(alarm) { neu -> vm.change(if (neu.sunMode.isNotBlank()) neu.copy(schlafzeit = false, schlafzeitBis = 0) else neu) }
+            SchlafzeitWahl(alarm, vm)
             HorizontalDivider(Modifier.padding(vertical = 2.dp), color = gold.rahmen)
             // Wiederholung direkt nach der Uhrzeit — die zweithäufigste Einstellung ohne Scrollen erreichbar.
             RepeatEditor(alarm, activity, gemerktesDatum, { gemerktesDatum = it }, vm::change)
@@ -4175,6 +4189,48 @@ private fun SonnenWahl(alarm: Alarm, change: (Alarm) -> Unit) {
         StillerKnopf("Ungefähren Standort erlauben", { freigabe.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION) }, hervorgehoben = true)
     Text("Wiederholung, Schlafdauer und Schlafzeiterinnerung richten sich automatisch nach der jeweils berechneten Weckzeit.",
         style = MaterialTheme.typography.bodySmall, color = gold.textGedaempft)
+}
+
+/**
+ * Schlafzeitwecker: Schalter direkt unter dem Sonnenaufgangswecker, Regler 6 bis 12 Stunden in Viertelstunden und der
+ * Knopf, der den einmaligen Wecker genau ab diesem Moment stellt und speichert. Schließt den Sonnenaufgangswecker aus.
+ */
+@Composable
+private fun SchlafzeitWahl(alarm: Alarm, vm: WeckerViewModel) {
+    val gold = LocalGold.current
+    val an = alarm.schlafzeit
+    Row(Modifier.heightIn(min = 48.dp).toggleable(an, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+        indication = null, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = { ein ->
+            if (ein) {
+                // Wie beim Ausschalten der Sonne: die zuletzt berechnete Sonnen-Uhrzeit bleibt als feste Uhrzeit stehen.
+                val m = if (alarm.sunMode.isNotBlank()) alarm.sonnenMinute() ?: (alarm.hour * 60 + alarm.minute) else alarm.hour * 60 + alarm.minute
+                vm.change(alarm.copy(schlafzeit = true, sunMode = "", sunOffsetMinutes = 0, hour = m / 60, minute = m % 60,
+                    schlafzeitMinuten = alarm.schlafzeitMinuten.takeIf { it > 0 } ?: Schlafzeit.STANDARD))
+            } else vm.change(alarm.copy(schlafzeit = false, schlafzeitBis = 0))
+        }), verticalAlignment = Alignment.CenterVertically) {
+        Text("Schlafzeit"); Spacer(Modifier.width(16.dp)); Schalter3D(an, null)
+    }
+    if (!an) return
+    var dauer by remember(alarm.id, alarm.schlafzeitMinuten) { mutableIntStateOf(alarm.schlafzeitMinuten.takeIf { it > 0 } ?: Schlafzeit.STANDARD) }
+    Text(Schlafzeit.dauer(dauer), Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.headlineSmall, fontFamily = zahlSchrift(), color = gold.primaer)
+    Regler3D(dauer.toFloat(), { dauer = ((it / Schlafzeit.SCHRITT).roundToInt() * Schlafzeit.SCHRITT).coerceIn(Schlafzeit.MIN, Schlafzeit.MAX) },
+        Modifier.semantics { contentDescription = "Schlafdauer"; stateDescription = Schlafzeit.dauer(dauer) },
+        bereich = Schlafzeit.MIN.toFloat()..Schlafzeit.MAX.toFloat(),
+        stufen = (Schlafzeit.MAX - Schlafzeit.MIN) / Schlafzeit.SCHRITT - 1,
+        aufAenderungFertig = { vm.change(alarm.copy(schlafzeitMinuten = dauer)) })
+    Row(Modifier.fillMaxWidth()) {
+        Text("6 Stunden", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = gold.textGedaempft)
+        Text("12 Stunden", style = MaterialTheme.typography.bodySmall, color = gold.textGedaempft)
+    }
+    if (alarm.repeats) Text("Der Schlafzeitwecker klingelt einmalig; die Wiederholung dieses Weckers entfällt dabei.",
+        style = MaterialTheme.typography.bodySmall, color = LocalSemantisch.current.warnung)
+    GoldKnopf("Schlafzeitwecker stellen", {
+        vm.schlafzeitStellen(dauer)
+    }, Modifier.fillMaxWidth(), hauptKnopf = true, symbol = { Icon(Icons.Default.Bedtime, null) })
+    if (alarm.schlafzeitAktiv && alarm.schlafzeitBis > System.currentTimeMillis())
+        Text("Gestellt: " + Schlafzeit.bestaetigung(alarm.schlafzeitMinuten.takeIf { it > 0 } ?: dauer, alarm.schlafzeitBis).removePrefix("Dein Wecker "),
+            style = MaterialTheme.typography.bodySmall, color = gold.textGedaempft)
 }
 
 /**

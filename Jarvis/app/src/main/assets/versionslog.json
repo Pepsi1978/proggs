@@ -1017,6 +1017,7 @@
     {"versionCode": 1008, "versionName": "1.8.997", "stand": "03.12.2026, 16:02 Uhr", "notiz": "Mentalität: Antworten wie „Aus Arbeit“ werden erkannt, beim ersten Abgleich mit dem Tablet gehen keine Reiter verloren, und eine Lautstärke per Sprache gilt auch bei laufender Wiedergabe sofort."},
     {"versionCode": 1009, "versionName": "1.8.998", "stand": "03.12.2026, 16:06 Uhr", "notiz": "Mentalität: Der Zufalls-Lautsprecher hat jetzt dieselbe Farbe wie der normale und zeigt Lautsprecher, Bruchstrich und Zufallszeichen untereinander."},
     {"versionCode": 1010, "versionName": "1.8.999", "stand": "04.12.2026, 01:52 Uhr", "notiz": "Mentalität: Neuer Pfeil an jedem Satz kopiert oder verschiebt ihn in einen anderen Reiter, und Jarvis bedient Sätze, Reiter und Wiedergabe jetzt vollständig per Sprache."},
-    {"versionCode": 1011, "versionName": "1.8.1000", "stand": "04.12.2026, 02:02 Uhr", "notiz": "Mentalität: Review-Befunde behoben, etwa Sleep-Dauer per Sprache ab jetzt, „auf Platz 3“ als feste Stelle, Rückfrage vor unscharfem Löschen und „dieser Satz“ als zuletzt gehörter."}
+    {"versionCode": 1011, "versionName": "1.8.1000", "stand": "04.12.2026, 02:02 Uhr", "notiz": "Mentalität: Review-Befunde behoben, etwa Sleep-Dauer per Sprache ab jetzt, „auf Platz 3“ als feste Stelle, Rückfrage vor unscharfem Löschen und „dieser Satz“ als zuletzt gehörter."},
+    {"versionCode": 1012, "versionName": "1.8.1001", "stand": "04.12.2026, 02:07 Uhr", "notiz": "Genialer Wecker per Sprache: „Weck mich in 10 Stunden“ stellt den Wecker ab genau jetzt, mit deiner Standard-MP3 Frei wie Morgenlicht."}
 ]
 }

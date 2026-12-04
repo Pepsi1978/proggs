@@ -55,25 +55,38 @@ class JarvisBruecke : ContentProvider() {
                 .put("ablauf", JSONArray(SCHRITTE.map { (kurz, schritt) -> JSONObject().put("id", kurz).put("name", schritt.title).put("beschreibung", BESCHREIBUNG.getValue(schritt)) }))
                 .put("toene", JSONArray(Tones.names.map { (id, name) -> JSONObject().put("id", id).put("name", name) }))
                 .put("wiederholung", JSONArray(listOf("einmalig", "taeglich", "wochentage (Liste)", "alle X Tage ab einem Startdatum", "monatlich", "jaehrlich")))
-                .put("vorgabe_ablauf", JSONArray(listOf("ton", "aufgaben")))
+                .put("vorgabe_ablauf", JSONArray(if (standardMusik(store) != null) listOf("musik") else listOf("ton", "aufgaben")))
+                .put("standard_musik", standardMusik(store)?.musicName ?: JSONObject.NULL)
 
             "stellen" -> {
                 val alt = a.optString("id").takeIf { it.isNotBlank() }?.let { store.get(it) ?: return fehler("Keinen Wecker mit dieser id gefunden.") }
-                val basis = alt ?: Alarm(steps = listOf(Step.TONE, Step.TASKS))
+                // „In X Stunden wecken“: Dauer ab genau jetzt, als einmaliger Schlafzeitwecker.
+                // 0 oder leer heißt bei vielen Modellen „nicht angegeben“.
+                val inMinuten = a.optInt("in_minuten", 0).takeIf { it > 0 }?.also { if (it > IN_MINUTEN_MAX) return fehler("in_minuten darf höchstens $IN_MINUTEN_MAX sein.") }
+                if (inMinuten != null && a.has("uhrzeit")) return fehler("Entweder uhrzeit oder in_minuten angeben, nicht beides.")
+                // Ohne eigenen Namen nimmt „in X Stunden“ den bisherigen Schlafzeitwecker wieder, statt die Liste zu füllen.
+                val wiederverwendet = if (alt == null && inMinuten != null && !a.has("name"))
+                    store.all().firstOrNull { it.name == SCHLAF_NAME && it.schlafzeit && it.id !in store.ringing() } else null
+                val vorhanden = alt ?: wiederverwendet
+                val standard = standardMusik(store)
+                // Neue Wecker per Sprache wecken mit Franks Standard-MP3 (die des Sonnenaufgangsweckers); ohne sie wie bisher.
+                val basis = vorhanden ?: Alarm(steps = if (standard != null) listOf(Step.MUSIC) else listOf(Step.TONE, Step.TASKS)).let { neu ->
+                    standard?.let { neu.copy(music = it.music, musicName = it.musicName, musicQuelle = it.musicQuelle) } ?: neu
+                }.let { if (inMinuten != null) it.copy(name = SCHLAF_NAME) else it }
                 var w = basis
 
                 if (a.has("name")) w = w.copy(name = a.optString("name").trim().take(60).ifEmpty { basis.name })
                 if (a.has("uhrzeit")) {
                     val treffer = Regex("^\\s*([01]?\\d|2[0-3])[:.]([0-5]\\d)").find(a.optString("uhrzeit")) ?: return fehler("Uhrzeit nicht verstanden: ${a.optString("uhrzeit")}. Format HH:MM.")
                     // Eine feste Uhrzeit beendet einen Sonnenwecker.
-                    w = w.copy(hour = treffer.groupValues[1].toInt(), minute = treffer.groupValues[2].toInt(), sunMode = "", sunOffsetMinutes = 0)
-                } else if (alt == null) return fehler("Für einen neuen Wecker fehlt die Uhrzeit.")
+                    w = w.copy(hour = treffer.groupValues[1].toInt(), minute = treffer.groupValues[2].toInt(), sunMode = "", sunOffsetMinutes = 0, schlafzeit = false, schlafzeitBis = 0)
+                } else if (vorhanden == null && inMinuten == null) return fehler("Für einen neuen Wecker fehlt die Uhrzeit (oder in_minuten).")
 
                 // Wiederholung: Wird eine der Angaben gemacht, ersetzt sie den bisherigen Rhythmus vollständig.
                 if (a.has("wiederholung") || a.has("wochentage") || a.has("datum") || a.has("intervall_tage")) {
                     val art = a.optString("wiederholung", if (a.has("wochentage")) "wochentage" else if (a.has("intervall_tage")) "intervall" else "einmalig").lowercase(Locale.GERMAN)
                     val datum = if (a.has("datum")) (datumAus(a.optString("datum")) ?: return fehler("Datum nicht verstanden: ${a.optString("datum")}.")) else null
-                    w = w.copy(days = emptySet(), startDate = "", endDate = "", intervalDays = 0, repeatUnit = "", repeatEvery = 0)
+                    w = w.copy(days = emptySet(), startDate = "", endDate = "", intervalDays = 0, repeatUnit = "", repeatEvery = 0, schlafzeit = false, schlafzeitBis = 0)
                     w = when (art) {
                         "einmalig", "einmal", "" -> w.copy(startDate = datum?.toString().orEmpty())
                         "taeglich", "täglich" -> w.copy(days = (1..7).toSet())
@@ -95,6 +108,9 @@ class JarvisBruecke : ContentProvider() {
                     }.distinct()
                     if (schritte.isEmpty()) return fehler("Der Weckablauf braucht mindestens einen Schritt.")
                     w = w.copy(steps = schritte)
+                    // Musik ohne eigene Datei: Franks Standard-MP3 statt des klassischen Wecktons.
+                    if (Step.MUSIC in schritte && standard != null && (w.music.isBlank() || !java.io.File(w.music).exists()))
+                        w = w.copy(music = standard.music, musicName = standard.musicName, musicQuelle = standard.musicQuelle)
                 }
                 if (a.has("text")) w = w.copy(text = a.optString("text").trim(), originalText = "")
                 if (Step.TEXT in w.steps && w.text.isBlank()) return fehler("Für den Schritt „Eigener Text“ fehlt der Text, den der Wecker vorlesen soll.")
@@ -103,9 +119,11 @@ class JarvisBruecke : ContentProvider() {
                 if (a.has("vibration")) w = w.copy(vibrate = a.optBoolean("vibration"))
                 if (a.has("schlummer_minuten")) w = w.copy(snoozeMinutes = a.optInt("schlummer_minuten", w.snoozeMinutes).coerceIn(1, 60))
                 // Ein neuer Wecker ist an. Beim Ändern bleibt der Zustand, außer aktiv wird ausdrücklich genannt.
-                w = w.copy(enabled = if (a.has("aktiv")) a.optBoolean("aktiv") else alt?.enabled ?: true)
+                // Zuletzt, damit Wiederholung und Uhrzeit oben den einmaligen Zeitpunkt nicht überschreiben.
+                if (inMinuten != null) w = Schlafzeit.stelle(w, inMinuten, System.currentTimeMillis())
+                w = w.copy(enabled = if (a.has("aktiv")) a.optBoolean("aktiv") else if (inMinuten != null) true else alt?.enabled ?: true)
 
-                val geplant = planer.save(w, create = alt == null)
+                val geplant = planer.save(w, create = vorhanden == null)
                 val gespeichert = store.get(w.id) ?: return fehler("Speichern fehlgeschlagen.")
                 if (gespeichert.needsSpeech) runCatching { PreparationWorker.enqueue(ctx) }
                 JSONObject().put("wecker", alsJson(gespeichert, store)).put("geplant", geplant)
@@ -144,6 +162,7 @@ class JarvisBruecke : ContentProvider() {
         .put("uhrzeit", w.timeLabel)
         .put("weckzeit_nach_sonne", if (w.sunMode.isBlank()) JSONObject.NULL else "${SonnenWecker.bezeichnung(w)} am Standort des Handys, täglich angepasst")
         .put("aktiv", w.enabled)
+        .put("schlafzeitwecker", w.schlafzeitAktiv)
         .put("naechstes_klingeln", if (w.enabled && w.nextAt > 0) Instant.ofEpochMilli(w.nextAt).atZone(ZoneId.systemDefault()).toLocalDateTime().toString().take(16) else JSONObject.NULL)
         .put("wiederholung", wiederholung(w))
         .put("ablauf", JSONArray(w.steps.map { it.title }))
@@ -185,6 +204,14 @@ class JarvisBruecke : ContentProvider() {
 
     private fun fehler(text: String) = JSONObject().put("fehler", text)
 
+    /** Franks Standard-MP3: die Datei des Sonnenaufgangsweckers („Frei wie Morgenlicht“), sonst null. */
+    private fun standardMusik(store: AlarmStore): Alarm? {
+        val alle = store.all().filter { Step.MUSIC in it.steps && it.music.isNotBlank() && java.io.File(it.music).exists() }
+        return alle.firstOrNull { it.sunMode.isNotBlank() && it.musicName.contains("Morgenlicht", ignoreCase = true) }
+            ?: alle.firstOrNull { it.musicName.contains("Frei wie Morgenlicht", ignoreCase = true) }
+            ?: alle.firstOrNull { it.sunMode.isNotBlank() }
+    }
+
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
     override fun getType(uri: Uri): String? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
@@ -192,6 +219,8 @@ class JarvisBruecke : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     private companion object {
+        const val SCHLAF_NAME = "Schlafzeitwecker"
+        const val IN_MINUTEN_MAX = 2880
         val TAGE = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 
         /** Kurzname für Jarvis → Weckschritt. Die Reihenfolge der Liste ist die Reihenfolge im Weckablauf. */

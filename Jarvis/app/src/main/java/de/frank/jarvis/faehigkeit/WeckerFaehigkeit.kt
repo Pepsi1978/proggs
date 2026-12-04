@@ -58,13 +58,15 @@ class WeckerFaehigkeit(private val context: Context) : Faehigkeit {
             titel = "Wecker stellen oder ändern",
             beschreibung = "Jarvis: stellt einen neuen Wecker in Genialer Wecker oder ändert einen vorhandenen (dann mit id oder suche; nur die genannten Felder ändern sich). " +
                 "Beispiele: „Stelle einen Wecker ‚Erinnerung an Manu‘ für morgen 8:30 Uhr“ → name, uhrzeit 08:30, datum morgen. „Jeden Tag um 7:30 Uhr“ → wiederholung taeglich. " +
+                "„Weck mich in 10 Stunden“ oder „Wecker in 9 Stunden 30“ → nur in_minuten (600 bzw. 570), keine uhrzeit: Die App rechnet ab genau jetzt und stellt einen einmaligen Schlafzeitwecker mit Franks Standard-MP3; dafür NICHT nach dem Weckablauf fragen. " +
                 "Zum Aus- oder Einschalten nur aktiv angeben, zum Auslassen des nächsten Termins naechsten_auslassen. " +
-                "WICHTIG bei einem NEUEN Wecker: Nennt Frank keinen Weckablauf, frage zuerst nach („Wie soll der Wecker dich wecken? Üblich ist Klingelzeichen und danach die Aufgaben vorlesen.“) und rufe erst dann auf.",
+                "WICHTIG bei einem NEUEN Wecker mit uhrzeit: Nennt Frank keinen Weckablauf, frage zuerst nach („Wie soll der Wecker dich wecken? Üblich ist deine Standard-MP3.“ → ablauf [\"musik\"]) und rufe erst dann auf.",
             schema = schema(
                 "id" to text("Nur beim Ändern: id des Weckers aus wecker_lesen."),
                 "suche" to text("Nur beim Ändern, statt id: Wort aus dem Namen des Weckers."),
                 "name" to text("Name des Weckers, zum Beispiel „Erinnerung an Manu“."),
-                "uhrzeit" to text("Weckzeit als HH:MM (24 Stunden). Pflicht bei einem neuen Wecker."),
+                "uhrzeit" to text("Weckzeit als HH:MM (24 Stunden). Pflicht bei einem neuen Wecker, außer mit in_minuten."),
+                "in_minuten" to zahl("Für „in X Stunden/Minuten wecken“: Dauer ab jetzt in Minuten (zum Beispiel 10 Stunden = 600). Statt uhrzeit; die App berechnet die Weckzeit selbst."),
                 "datum" to text("Für einen einmaligen Wecker an einem bestimmten Tag: heute, morgen, uebermorgen oder JJJJ-MM-TT. Auch Startdatum bei intervall, monatlich, jaehrlich."),
                 "wiederholung" to text("einmalig (Vorgabe), taeglich, werktags, wochenende, wochentage, intervall, monatlich, jaehrlich.", listOf("einmalig", "taeglich", "werktags", "wochenende", "wochentage", "intervall", "monatlich", "jaehrlich")),
                 "wochentage" to textListe("Bei wiederholung=wochentage: Montag, Dienstag, … (oder 1 bis 7, 1 = Montag)."),
@@ -81,7 +83,7 @@ class WeckerFaehigkeit(private val context: Context) : Faehigkeit {
             // id 0 oder leer heißt bei vielen Modellen „nicht angegeben“: dann ein neuer Wecker.
             val aendert = a.idGesetzt() || a.optString("suche").isNotBlank()
             if (!aendert) {
-                val schluessel = listOf(a.optString("name").trim().lowercase(), a.optString("uhrzeit"), a.optString("datum"), a.optString("wiederholung"), a.optJSONArray("wochentage")?.toString().orEmpty()).joinToString("|")
+                val schluessel = listOf(a.optString("name").trim().lowercase(), a.optString("uhrzeit"), a.optString("datum"), a.optString("wiederholung"), a.optJSONArray("wochentage")?.toString().orEmpty(), a.optInt("in_minuten", 0).toString()).joinToString("|")
                 // Gesperrt, weil der Tunnel Aufrufe parallel abarbeitet: Ein wiederholter Aufruf wartet, bis der erste fertig ist.
                 return@Werkzeug anlageSperre.withLock {
                     letzteAnlage?.let { (alt, zeit, antwort) ->
