@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "nur die Aufbereitungs-Anweisung am Handy; Windows bereitet Nachträge nicht selbst auf und nutzt sie über programmier_nachtrag automatisch",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T15:26:38+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T15:34:29+01:00"
 }
