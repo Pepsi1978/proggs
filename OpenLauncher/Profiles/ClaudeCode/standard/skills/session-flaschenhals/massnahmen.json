@@ -159,8 +159,8 @@
       "id": "M7",
       "titel": "Versionslog-Eintrag per Skript statt handgesetzter Nummer",
       "datum": "2026-11-10T16:33",
-      "status": "wirkt",
-      "beleg": "Sitzung b4be088d: versionCode 620 von Hand gesetzt, eine parallele Sitzung hatte 620 schon vergeben; Build rot, aber im selben Befehl committet und gepusht, Korrektur-Commit nötig (~2 min).",
+      "status": {"windows": "wirkt", "mac": "aktiv"},
+      "beleg": "Sitzung b4be088d: versionCode 620 von Hand gesetzt, eine parallele Sitzung hatte 620 schon vergeben; Build rot, aber im selben Befehl committet und gepusht, Korrektur-Commit nötig (~2 min). | 04.12.2026 Mac, Sitzung 0619b414: Jarvis 1014 von Hand per python-Heredoc gesetzt, parallele Sitzung hatte 1014 vergeben; Gradle-Prüfung rot nach 0,4 s, ~1 min. Ursache: Hinweis auf eintrag.py steht nur im apk-update-Skill, der erst nach dem Bump gelesen wird; Profilregel 19 nennt das Skript nicht (Vorschlag an Frank).",
       "ort": [
         "Werkzeuge/versionslog/eintrag.py",
         "skills/apk-update/SKILL.md (Abschnitt Versionslog)"
