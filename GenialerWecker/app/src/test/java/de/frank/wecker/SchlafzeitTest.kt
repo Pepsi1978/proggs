@@ -48,4 +48,15 @@ class SchlafzeitTest {
         assertEquals(jetzt + 540 * 60_000L, AlarmTime.next(a, Instant.ofEpochMilli(jetzt), berlin))
         assertEquals(a, Alarm.from(a.json()))
     }
+
+    @Test fun lampeNurNachDemSchlaf() {
+        assertTrue(Alarm(name = "Tagschicht").lampe)
+        assertTrue(Alarm(name = "Nachtschicht").lampe)
+        assertTrue(Alarm(name = "Sonnenaufgang", sunMode = "aufgang").lampe)
+        assertTrue(Schlafzeit.stelle(Alarm(name = "Irgendwas"), 540, 0L, berlin).lampe)
+        assertFalse(Alarm(name = "Mülltonne rausstellen").lampe)
+        assertTrue(Alarm(name = "Mülltonne", wecklicht = true).lampe)
+        assertFalse(Alarm(name = "Tagschicht", wecklicht = false).lampe)
+        assertEquals(false, Alarm.from(Alarm(name = "Tagschicht", wecklicht = false).json()).wecklicht)
+    }
 }

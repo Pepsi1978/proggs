@@ -116,6 +116,7 @@ class JarvisBruecke : ContentProvider() {
                 if (Step.TEXT in w.steps && w.text.isBlank()) return fehler("Für den Schritt „Eigener Text“ fehlt der Text, den der Wecker vorlesen soll.")
                 if (a.has("ton")) w = w.copy(tone = a.optString("ton").takeIf { it in Tones.names } ?: return fehler("Unbekannter Ton. Möglich: ${Tones.names.keys.joinToString()}."))
                 if (a.has("lautstaerke")) w = w.copy(volume = a.optInt("lautstaerke", w.volume).coerceIn(1, 100))
+                if (a.has("lampe")) w = w.copy(wecklicht = a.optBoolean("lampe"))
                 if (a.has("vibration")) w = w.copy(vibrate = a.optBoolean("vibration"))
                 if (a.has("schlummer_minuten")) w = w.copy(snoozeMinutes = a.optInt("schlummer_minuten", w.snoozeMinutes).coerceIn(1, 60))
                 // Ein neuer Wecker ist an. Beim Ändern bleibt der Zustand, außer aktiv wird ausdrücklich genannt.
@@ -163,6 +164,7 @@ class JarvisBruecke : ContentProvider() {
         .put("weckzeit_nach_sonne", if (w.sunMode.isBlank()) JSONObject.NULL else "${SonnenWecker.bezeichnung(w)} am Standort des Handys, täglich angepasst")
         .put("aktiv", w.enabled)
         .put("schlafzeitwecker", w.schlafzeitAktiv)
+        .put("lampe", w.lampe)
         .put("naechstes_klingeln", if (w.enabled && w.nextAt > 0) Instant.ofEpochMilli(w.nextAt).atZone(ZoneId.systemDefault()).toLocalDateTime().toString().take(16) else JSONObject.NULL)
         .put("wiederholung", wiederholung(w))
         .put("ablauf", JSONArray(w.steps.map { it.title }))

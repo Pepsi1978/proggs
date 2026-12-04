@@ -73,6 +73,7 @@ class WeckerFaehigkeit(private val context: Context) : Faehigkeit {
                 "intervall_tage" to zahl("Bei wiederholung=intervall: alle wie viele Tage."),
                 "ablauf" to textListe("Weckablauf in der gewünschten Reihenfolge aus: ton, aufgaben, ideen, text, musik. Beispiel: [\"ton\", \"aufgaben\"]."),
                 "text" to text("Nur für den Schritt text: was der Wecker vorlesen soll."),
+                "lampe" to schalter("true = beim Klingeln geht die Schlafzimmerlampe mit dem Wecklicht an, false = nie. Nur wenn Frank es ausdrücklich sagt; Tagschicht, Nachtschicht, Sonnenaufgang und Schlafzeitwecker haben es automatisch, andere Wecker nicht."),
                 "lautstaerke" to zahl("Lautstärke 1 bis 100, nur wenn genannt."),
                 "schlummer_minuten" to zahl("Länge der Schlummerpause in Minuten, nur wenn genannt."),
                 "aktiv" to schalter("false = ausschalten, true = einschalten. Beim Stellen ist er an."),
@@ -182,6 +183,7 @@ class WeckerFaehigkeit(private val context: Context) : Faehigkeit {
     private fun satz(w: JSONObject): String = buildString {
         append("„").append(w.optString("name")).append("“ um ").append(w.optString("uhrzeit")).append(" Uhr, ").append(w.optString("wiederholung"))
         append(if (w.optBoolean("aktiv")) ", eingeschaltet" else ", AUSGESCHALTET")
+        if (w.optBoolean("lampe")) append(", mit Schlafzimmerlampe")
         if (!w.isNull("naechstes_klingeln")) append(", klingelt als Nächstes ").append(w.optString("naechstes_klingeln").replace('T', ' '))
         val ablauf = w.optJSONArray("ablauf")
         if (ablauf != null && ablauf.length() > 0) append(", Ablauf: ").append((0 until ablauf.length()).joinToString(" → ") { ablauf.optString(it) })

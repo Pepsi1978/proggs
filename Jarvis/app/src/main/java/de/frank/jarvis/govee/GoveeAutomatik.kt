@@ -20,7 +20,8 @@ import kotlinx.coroutines.launch
 /**
  * Automatik der Schlafzimmerlampe, nur am Handy (das Tablet plant nie, sonst schaltet es doppelt), aus der Minutenrunde des Wächters:
  * - Timer: täglich zur eingestellten Uhrzeit an bzw. aus (einmal je Tag; „aus“ wird bis 3 Stunden später nachgeholt, „an“ nur 30 Minuten).
- * - Wecklicht: Start = heutiger Wecker aus Genialer Wecker (nach Dienst gewählt, wie bei der Kaffeemaschine) + Versatz (−30 bis +30 Minuten);
+ * - Wecklicht: Start = jeder Wecker nach dem Schlaf aus Genialer Wecker (Einstellung „lampe“: Tagschicht, Nachtschicht, Sonnenaufgang,
+ *   Schlafzeitwecker oder ausdrücklich gewählt) + Versatz (−30 bis +30 Minuten);
  *   dann Sonnenaufgang von 1 % warm bis 100 % in der eingestellten Dauer. Ändert Frank den Wecker, wandert der Start mit (der Wecker wird
  *   höchstens alle 10 Minuten neu gelesen). Nur wenn Frank zu Hause ist.
  * - Umkreis (eigener Geofence wie beim LED-Licht): beim Verlassen nach 3 Minuten Bestätigung aus, über den Mac (das Handy ist dann außer Reichweite).
@@ -37,12 +38,52 @@ object GoveeAutomatik {
     /** Ist Frank laut Umkreis zu Hause? Ohne eingerichteten Umkreis immer ja. */
     fun zuHause(c: Context): Boolean = !Einstellungen.get(c).goveeNurZuhause || eingerichtet.isEmpty() || !p(c).getBoolean("weg", false)
 
-    /** Nächster Start des Wecklichts heute (oder null), für Karte und Sprache. */
+    /**
+     * Laufender oder nächster Start des Wecklichts (oder null), für Karte, Sprache und Automatik. Nur Wecker nach dem Schlaf
+     * schalten die Lampe (Franks Vorgabe vom 04.12.2026): die Genialer-Wecker-Einstellung „lampe“, automatisch Tagschicht,
+     * Frühschicht, Nachtschicht, Sonnenaufgang und Schlafzeitwecker; alle anderen Wecker nie.
+     */
     suspend fun wecklichtStart(c: Context): Pair<LocalDateTime, String>? {
         val e = Einstellungen.get(c)
         if (!e.goveeWecklicht) return null
-        val w = runCatching { de.frank.jarvis.kaffee.Kaffeemaschine.weckerStart(c) }.getOrNull() ?: return null
-        return w.zeit.plusMinutes(e.goveeWeckVersatz.toLong()) to w.grund
+        val jetzt = LocalDateTime.now()
+        val starts = lichtWecker(c).map { (w, grund) -> w.plusMinutes(e.goveeWeckVersatz.toLong()) to grund }.sortedBy { it.first }
+        return starts.firstOrNull { jetzt >= it.first && jetzt < it.first.plusMinutes(10) }
+            ?: starts.firstOrNull { it.first > jetzt }
+            ?: starts.lastOrNull { it.first.toLocalDate() == jetzt.toLocalDate() }
+    }
+
+    private val LAMPEN_NAMEN = listOf("tagschicht", "frühschicht", "nachtschicht", "sonnenaufgang", "schlafzeit")
+
+    /**
+     * Weckzeiten der Lampen-Wecker (Klingelzeit, Grund). Höchstens alle 5 Minuten neu gelesen; schon geklingelte Termine
+     * der letzten 2 Stunden bleiben gemerkt, weil der Wecker danach schon auf den nächsten Termin zeigt (Versatz bis +30 Minuten).
+     */
+    private suspend fun lichtWecker(c: Context): List<Pair<LocalDateTime, String>> {
+        val pr = p(c)
+        val jetzt = LocalDateTime.now()
+        fun lesen(): List<Pair<LocalDateTime, String>> = runCatching {
+            val a = org.json.JSONArray(pr.getString("lichtWecker", "[]"))
+            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { o ->
+                runCatching { LocalDateTime.parse(o.getString("w")) to o.optString("g") }.getOrNull() } }
+        }.getOrDefault(emptyList())
+        val gemerkt = lesen()
+        if (System.currentTimeMillis() - pr.getLong("lichtGelesen", 0L) < 5 * 60_000L) return gemerkt
+        val liste = de.frank.jarvis.faehigkeit.Register.alle(c).filterIsInstance<de.frank.jarvis.faehigkeit.WeckerFaehigkeit>().firstOrNull()?.weckerRoh()
+            ?: return gemerkt
+        val frisch = (0 until liste.length()).mapNotNull { i ->
+            val w = liste.optJSONObject(i) ?: return@mapNotNull null
+            if (!w.optBoolean("aktiv") || w.isNull("naechstes_klingeln")) return@mapNotNull null
+            val name = w.optString("name")
+            val lampe = if (w.has("lampe")) w.optBoolean("lampe") else LAMPEN_NAMEN.any { name.lowercase(java.util.Locale.GERMANY).contains(it) }
+            if (!lampe) return@mapNotNull null
+            val z = runCatching { LocalDateTime.parse(w.optString("naechstes_klingeln").take(16)) }.getOrNull() ?: return@mapNotNull null
+            z to "Wecker „$name“"
+        }
+        val neu = (gemerkt.filter { it.first <= jetzt && it.first > jetzt.minusHours(2) } + frisch.filter { it.first > jetzt }).distinct()
+        pr.edit().putString("lichtWecker", org.json.JSONArray(neu.map { org.json.JSONObject().put("w", it.first.toString()).put("g", it.second) }).toString())
+            .putLong("lichtGelesen", System.currentTimeMillis()).apply()
+        return neu
     }
 
     suspend fun pruefen(context: Context) {
@@ -91,8 +132,9 @@ object GoveeAutomatik {
             ausFaelligPruefen(c)
             // Wecklicht.
             wecklichtStart(c)?.let { (start, grund) ->
-                if (jetzt >= start && jetzt < start.plusMinutes(10) && pr.getString("weckTag", "") != start.toLocalDate().toString()) {
-                    pr.edit().putString("weckTag", start.toLocalDate().toString()).apply()
+                // Je Weckzeit einmal (mehrere Lampen-Wecker am Tag möglich, etwa Schlafzeitwecker und Nachtschicht).
+                if (jetzt >= start && jetzt < start.plusMinutes(10) && pr.getString("weckStart", "") != start.toString()) {
+                    pr.edit().putString("weckStart", start.toString()).apply()
                     if (zuHause(c)) {
                         if (GoveeLampe.sonnenaufgang(c, e.goveeWeckDauer, grund)) {
                             pr.edit().putLong("weckStartMs", System.currentTimeMillis()).putLong("ausNaechsterVersuch", 0L).apply()
@@ -231,7 +273,7 @@ object GoveeAutomatik {
     suspend fun wecklichtText(c: Context): String {
         val e = Einstellungen.get(c)
         if (!e.goveeWecklicht) return "Wecklicht ist aus."
-        val s = wecklichtStart(c) ?: return "Heute klingelt kein Wecker mehr, deshalb kein Wecklicht."
+        val s = wecklichtStart(c) ?: return "Kein Wecker nach dem Schlaf geplant, deshalb kein Wecklicht."
         val uhr = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
         val ende = s.first.plusMinutes(e.goveeWeckDauer.toLong())
         val vorbei = LocalDateTime.now() > ende
@@ -239,7 +281,7 @@ object GoveeAutomatik {
         val ausUm = if (geplant > 0L) java.time.Instant.ofEpochMilli(geplant).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() else s.first.plusMinutes(ausMinuten(c).toLong())
         val aus = if (e.goveeWeckAusAktiv) " Automatisch aus um ${ausUm.format(uhr)} Uhr." else " Bleibt an, bis du sie ausschaltest."
         return if (vorbei) "Heute schon vorbei (${s.first.format(uhr)} Uhr, ${s.second})." + (if (geplant > System.currentTimeMillis()) aus else "")
-        else "Heute ab ${s.first.format(uhr)} Uhr heller, volle Helligkeit um ${ende.format(uhr)} Uhr (${s.second})." + aus
+        else (if (s.first.toLocalDate() == LocalDateTime.now().toLocalDate()) "Heute" else if (s.first.toLocalDate() == LocalDateTime.now().toLocalDate().plusDays(1)) "Morgen" else "Am ${s.first.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM."))}") + " ab ${s.first.format(uhr)} Uhr heller, volle Helligkeit um ${ende.format(uhr)} Uhr (${s.second})." + aus
     }
 
 }

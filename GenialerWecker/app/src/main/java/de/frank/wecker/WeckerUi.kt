@@ -2339,6 +2339,8 @@ private fun AlarmEditor(vm: WeckerViewModel, alarm: Alarm, activity: ComponentAc
             // Sonnenaufgang und Schlafzeit schließen sich aus: Wer die Sonne einschaltet, schaltet die Schlafzeit ab.
             SonnenWahl(alarm) { neu -> vm.change(if (neu.sunMode.isNotBlank()) neu.copy(schlafzeit = false, schlafzeitBis = 0) else neu) }
             SchlafzeitWahl(alarm, vm)
+            // Schlafzimmerlampe über Jarvis: nur bei Weckern nach dem Schlaf, automatisch bei Schicht, Sonne und Schlafzeit.
+            Toggle("Schlafzimmerlampe beim Wecken", alarm.lampe) { vm.change(alarm.copy(wecklicht = it)) }
             HorizontalDivider(Modifier.padding(vertical = 2.dp), color = gold.rahmen)
             // Wiederholung direkt nach der Uhrzeit — die zweithäufigste Einstellung ohne Scrollen erreichbar.
             RepeatEditor(alarm, activity, gemerktesDatum, { gemerktesDatum = it }, vm::change)

@@ -92,7 +92,15 @@ data class Alarm(
      * bzw. per Jarvis „in X Stunden“. Echte verstrichene Zeit ab dem Knopfdruck, unabhängig von Datum und Zeitumstellung.
      */
     val schlafzeitBis: Long = 0,
+    /** Schlafzimmerlampe (Wecklicht in Jarvis) bei diesem Wecker; null = automatisch, siehe [lampe]. */
+    val wecklicht: Boolean? = null,
 ) {
+    /**
+     * Ob die Schlafzimmerlampe mit diesem Wecker angeht: nur bei Weckern nach dem Schlaf. Ohne eigene Wahl automatisch
+     * bei Tagschicht, Frühschicht, Nachtschicht, Sonnenaufgang und dem Schlafzeitwecker.
+     */
+    val lampe: Boolean get() = wecklicht ?: (schlafzeit || sunMode.isNotBlank() ||
+        LAMPEN_NAMEN.any { name.lowercase(java.util.Locale.GERMAN).contains(it) })
     /** Ein gestellter Schlafzeitwecker: einmalig, mit exaktem Zeitpunkt statt Wanduhrzeit. */
     val schlafzeitAktiv: Boolean get() = schlafzeit && schlafzeitBis > 0 && !repeats && sunMode.isBlank()
     /**
@@ -174,8 +182,10 @@ data class Alarm(
         put("ideasRepeats", ideasRepeats); put("tasksRepeats", tasksRepeats)
         put("sunMode", sunMode); put("sunOffsetMinutes", sunOffsetMinutes)
         put("schlafzeit", schlafzeit); put("schlafzeitMinuten", schlafzeitMinuten); put("schlafzeitBis", schlafzeitBis)
+        wecklicht?.let { put("wecklicht", it) }
     }
     companion object {
+        val LAMPEN_NAMEN = listOf("tagschicht", "frühschicht", "nachtschicht", "sonnenaufgang", "schlafzeit")
         const val MONTHLY = "month"
         const val YEARLY = "year"
         const val MAX_REPEATS = VoiceVariations.COUNT
@@ -245,6 +255,7 @@ data class Alarm(
             schlafzeit = j.optBoolean("schlafzeit", false),
             schlafzeitMinuten = j.optInt("schlafzeitMinuten", 0).takeIf { it == 0 || (it in Schlafzeit.MIN..Schlafzeit.MAX && it % Schlafzeit.SCHRITT == 0) } ?: 0,
             schlafzeitBis = j.optLong("schlafzeitBis", 0L).coerceAtLeast(0L),
+            wecklicht = if (j.has("wecklicht")) j.optBoolean("wecklicht") else null,
         )
     }
 }
