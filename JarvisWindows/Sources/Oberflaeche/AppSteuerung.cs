@@ -284,6 +284,9 @@ public sealed class AppSteuerung : Beobachtbar
     /// <summary>„Nachtrag:“ vorn: Der Text geht ohne das Gesprächsmodell des Laptops in genau die Sitzung dieses Gesprächs; das Handy bereitet ihn vorher
     /// mit der KI auf (ab Jarvis 1.8.1003, mit eigenem Zeitlimit). Ging sicher nichts raus (auch bei einer Rückfrage der Aufbereitung) und das Gespräch
     /// ist noch offen, kommt er zum erneuten Senden in die Blase zurück. Nachtrag und Antwort bleiben im Gespräch stehen, damit die Antwort ihren Bezug behält.</summary>
+    /// <summary>Anfang der Antwort, wenn die Wiederholungssperre des Handys denselben Aufruf abfängt (McpServer.kt).</summary>
+    private const string WiederholungErkannt = "WIEDERHOLUNG ERKANNT";
+
     public void NachtragSenden(Gespraech g, string id, string text)
     {
         var roh = EingabeText;
@@ -302,12 +305,18 @@ public sealed class AppSteuerung : Beobachtbar
             var rueckfrage = (struktur?.Text("rueckfrage") ?? "").Trim();
             // Fehler, aber am Handy gespeichert: Jarvis schickt ihn von selbst nach, er gilt als gesendet.
             var nachgeschickt = r.Fehler && struktur?.Wahr("gespeichert") == true;
+            // Nichts Neues gesendet: Die Sitzung hat genau diesen Nachtrag schon (Handy ab 1.8.1005, Feld doppelt; der Text nennt Nummer und Stand)
+            // oder die Wiederholungssperre des Handys fing denselben Aufruf ab (Text des ersten Aufrufs, ohne Feld).
+            var wiederholt = r.Text.StartsWith(WiederholungErkannt, StringComparison.Ordinal);
+            var doppelt = !r.Fehler && (struktur?.Wahr("doppelt") == true || wiederholt);
             // Die Rückfrage der Aufbereitung richtet sich an Frank (wie am Handy), nicht der Text ans Modell.
             var antwort = rueckfrage.Length > 0
                 ? $"❓ Vor der Übergabe des Nachtrags: {rueckfrage}\n\nErgänze den Nachtrag im Eingabefeld und sende ihn erneut."
                 : offen
                     ? "Ob der Nachtrag angekommen ist, ist offen: Das Handy hat nicht rechtzeitig geantwortet, während es ihn aufbereitet und sendet. Bitte erst im Gespräch der Session am Handy nachsehen, bevor du ihn erneut sendest."
-                    : McpKlient.OhneKontextHinweis(r.Text).Trim();
+                    : doppelt && wiederholt
+                        ? "Diesen Nachtrag hat die Sitzung schon, nichts wurde doppelt gesendet."
+                        : McpKlient.OhneKontextHinweis(r.Text).Trim();
             if (g.Nachrichten.Contains(antwortFeld))
             {
                 antwortFeld.Text = antwort.Length == 0 ? (r.Fehler ? "Der Nachtrag ging nicht raus." : "Nachtrag übergeben.") : antwort;
@@ -318,9 +327,10 @@ public sealed class AppSteuerung : Beobachtbar
                 // Sicher nichts gesendet: Noch im selben Gespräch und die Blase ist frei, dann zum erneuten Senden zurück; sonst bleibt der Text im Gespräch stehen.
                 if (ReferenceEquals(Gespraech, g) && EingabeText.Length == 0) EingabeText = roh;
             }
-            else if (!offen)
+            else if (!offen && !(doppelt && g.GesendeteNachtraege.Contains(text)))
             {
                 // Der Verlauf ans Modell darf hier nicht wachsen, er könnte gerade zwischen tool_use und tool_result stehen: Die nächste Frage bringt den Nachtrag mit.
+                // Ein Doppel nur dann nicht, wenn er schon zur Meldung ansteht: Kam der erste Versuch offen oder von woanders, erfährt das Modell sonst nie davon.
                 g.GesendeteNachtraege.Add(text);
             }
             g.Speichern();
