@@ -1027,6 +1027,7 @@
     {"versionCode": 1018, "versionName": "1.8.1007", "stand": "04.12.2026, 02:50 Uhr", "notiz": "Nachträge erscheinen im Gespräch nur noch vollständig: Die gekürzte Angekommen-Meldung vom Rechner zeigt jetzt nur die Nummer statt eines abgeschnittenen Texts."},
     {"versionCode": 1019, "versionName": "1.8.1008", "stand": "04.12.2026, 02:52 Uhr", "notiz": "Die Nachtrags-Aufbereitung kennt Franks Programmiermodelle und macht aus Sol nicht mehr Sonnet."},
     {"versionCode": 1020, "versionName": "1.8.1009", "stand": "04.12.2026, 03:01 Uhr", "notiz": "Die Vorabfrage für Codex, Kimi und Antigravity greift jetzt auf allen Wegen, und aufs Tablet geht Jarvis nur noch nach einem ausdrücklichen Ja."},
-    {"versionCode": 1021, "versionName": "1.8.1010", "stand": "04.12.2026, 16:50 Uhr", "notiz": "Scheitert eine Vorlese-Stimme, liest Jarvis automatisch mit Google Chirp 3 HD weiter, und jeder Fehler erscheint als sichtbare Benachrichtigung mit Ursache."}
+    {"versionCode": 1021, "versionName": "1.8.1010", "stand": "04.12.2026, 16:50 Uhr", "notiz": "Scheitert eine Vorlese-Stimme, liest Jarvis automatisch mit Google Chirp 3 HD weiter, und jeder Fehler erscheint als sichtbare Benachrichtigung mit Ursache."},
+    {"versionCode": 1022, "versionName": "1.8.1011", "stand": "04.12.2026, 16:59 Uhr", "notiz": "Die Chirp-Rückfallebene versucht bei Netzaussetzern erst die eigene Stimme erneut, wartet höchstens 25 Sekunden, und Fehlermeldungen sind genauer und stören Timer und Stoppuhr nicht mehr."}
 ]
 }

@@ -83,10 +83,13 @@ object Logbuch {
     fun netz(ereignis: String, details: String = "") = schreibe(Art.NETZ, ereignis, details)
     fun sprache(ereignis: String, details: String = "", ms: Long? = null) = schreibe(Art.SPRACHE, ereignis, details, ms)
     fun system(ereignis: String, details: String = "") = schreibe(Art.SYSTEM, ereignis, details)
-    /** Schreibt den Fehler und zeigt ihn Frank zusätzlich als sichtbare Benachrichtigung ([FehlerMelder]). */
-    fun fehler(ereignis: String, fehler: Throwable? = null, details: String = "") {
+    /**
+     * Schreibt den Fehler und zeigt ihn Frank zusätzlich als sichtbare Benachrichtigung ([FehlerMelder]).
+     * [melden] = false nur für erwartete, sofort selbst behobene Fälle (etwa ein gelungener Wiederholversuch).
+     */
+    fun fehler(ereignis: String, fehler: Throwable? = null, details: String = "", melden: Boolean = true) {
         schreibe(Art.FEHLER, ereignis, listOfNotNull(details.takeIf { it.isNotEmpty() }, fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" + (it.stackTrace.firstOrNull()?.let { s -> " @ $s" } ?: "") }).joinToString(" | "))
-        FehlerMelder.melde(ereignis, listOfNotNull(fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }, details.takeIf { it.isNotEmpty() }).joinToString(" | ").ifEmpty { ereignis })
+        if (melden) FehlerMelder.melde(ereignis, listOfNotNull(fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }, details.takeIf { it.isNotEmpty() }).joinToString(" | ").ifEmpty { ereignis })
     }
 
     /** Misst die Dauer eines Blocks und schreibt sie als Art „dauer“. */

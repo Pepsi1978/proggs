@@ -838,7 +838,7 @@ object MentalitaetSpieler {
                             }
                         }
                     },
-                    beiFehler = { fehler -> Logbuch.fehler("Mentalität-Ausgabe wird erneut angefragt", fehler) },
+                    beiFehler = { fehler -> Logbuch.fehler("Mentalität-Ausgabe wird erneut angefragt", fehler, melden = false) },
                 )
             } catch (abbruch: CancellationException) {
                 throw abbruch

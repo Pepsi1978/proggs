@@ -125,7 +125,7 @@ class InstallFrageDienst : Service(), SavedStateRegistryOwner {
                 startForeground(BENACHRICHTIGUNG, hinweis())
             }
         }.recoverCatching { erster ->
-            Logbuch.fehler("Installationsfrage: Vordergrundstart abgelehnt, zweiter Versuch", erster)
+            Logbuch.fehler("Installationsfrage: Vordergrundstart abgelehnt, zweiter Versuch", erster, melden = false)
             startForeground(BENACHRICHTIGUNG, Notification.Builder(this, KANAL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("Installationsfrage").build())
         }.onFailure { Logbuch.fehler("Installationsfrage: Vordergrundstart abgelehnt", it) }.isSuccess
         when {

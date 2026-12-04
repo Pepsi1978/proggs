@@ -659,7 +659,7 @@ class WeckwortDienst : Service() {
             }
         } catch (fehler: Exception) {
             Log.w(TAG, "Lauschen unterbrochen", fehler)
-            if (lauschFehler++ % 100 == 0) Logbuch.fehler("Weckwort: Lauschen unterbrochen", fehler)
+            if (lauschFehler++ % 100 == 0) Logbuch.fehler("Weckwort: Lauschen unterbrochen", fehler, melden = false)
             // Scheiterte es über den Anker, eine Weile am Handy lauschen.
             if (ueberAnker) ankerSperreBis = SystemClock.elapsedRealtime() + 60_000L
             // Nach einem Fehler (Mikrofon belegt, Lesefehler) nach einer Pause neu versuchen.

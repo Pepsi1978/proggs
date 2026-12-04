@@ -113,7 +113,9 @@ object AtemStimme {
             val ergebnis = runCatching {
                 val roh = synthese(app).synthetisiere(text)
                 withContext(Dispatchers.IO) {
-                    val ziel = zielFuer?.invoke(roh) ?: File(ordner(app), schluessel(text, stimmKennung(s)) + "." + roh.extension.ifBlank { "mp3" })
+                    // Ein Rückfall-Ton (fremde Stimme) kommt nur in den Frisch-Ordner, nie dauerhaft unter die Kennung der gewählten Stimme.
+                    val ziel = zielFuer?.invoke(roh) ?: if (de.frank.jarvis.speech.istRueckfallTon(roh)) File(File(app.filesDir, "atem/frisch").apply { mkdirs() }, java.util.UUID.randomUUID().toString() + "." + roh.extension.ifBlank { "mp3" })
+                        else File(ordner(app), schluessel(text, stimmKennung(s)) + "." + roh.extension.ifBlank { "mp3" })
                     // Erst unter Zwischennamen, dann umbenennen: Ein abgebrochenes Kopieren hinterlässt nie einen halben Clip.
                     val tmp = File(ziel.parentFile, ziel.name + ".tmp")
                     roh.copyTo(tmp, overwrite = true); roh.delete()

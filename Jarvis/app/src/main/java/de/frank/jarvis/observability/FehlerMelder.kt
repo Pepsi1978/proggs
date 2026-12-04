@@ -8,80 +8,97 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /**
  * Zeigt Frank jeden Fehler von Jarvis als sichtbare, stille Benachrichtigung (Kanal „Jarvis-Fehler“), dauerhaft auf Handy und
  * Tablet: welche Funktion, welcher Fehler, bekannte Ursache, ob eine Rückfallebene gegriffen hat. Gespeist aus [Logbuch.fehler]
  * und gezielt aus der Sprachausgabe (auch wenn der Rückfall gelang). Bewusst ohne Ton und ohne Vorlesen: Eine Fehlermeldung
  * erzeugt so nie selbst eine Sprachausgabe, und Ruhezeiten und Lautstärken bleiben unberührt.
- * Schutz vor Schleifen: Eigene Fehler gehen nur ins Android-Log, nie zurück ins Logbuch; je Fehlerart höchstens eine Meldung
- * in [SPERRE_MS], insgesamt höchstens [HOECHSTENS_JE_STUNDE] je Stunde.
+ * Schutz vor Schleifen und Flut: läuft auf eigenem Faden, eigene Fehler gehen nur ins Android-Log (nie zurück ins Logbuch);
+ * je Funktion, Fehlerart und Ausgang höchstens eine Meldung in [SPERRE_MS]; je Stunde höchstens [HOECHSTENS_JE_STUNDE],
+ * mit eigenem Kontingent für Vorrang-Meldungen (Sprachausgabe), damit häufige andere Fehler sie nicht verdrängen.
  */
 object FehlerMelder {
     private const val TAG = "JarvisFehlerMelder"
     private const val KANAL = "jarvis_fehler"
-    private const val ID_BASIS = 7_400
+    private const val GRUPPE = "jarvis_fehler"
+    /** Eigenes Tag: Die Nummern stoßen so nie mit Timer-, Stoppuhr- oder Dienst-Meldungen zusammen. */
+    private const val MELDE_TAG = "jarvis_fehler"
     private const val SPERRE_MS = 30 * 60_000L
+    private const val STUNDE_MS = 3_600_000L
     private const val HOECHSTENS_JE_STUNDE = 12
 
     @Volatile private var app: Context? = null
-    private val zuletzt = ConcurrentHashMap<String, Long>()
-    private val stunde = ArrayDeque<Long>()
-    private val aktiv = ThreadLocal<Boolean>()
+    private val faden = Executors.newSingleThreadExecutor { r -> Thread(r, "jarvis-fehlermelder").apply { isDaemon = true } }
+    // Nur auf [faden] benutzt.
+    private val zuletzt = HashMap<String, Long>()
+    private val stunde = HashMap<Boolean, ArrayDeque<Long>>()
+    @Volatile private var amMelden = false
 
     fun starte(context: Context) { if (app == null) app = context.applicationContext }
 
     /**
      * [funktion]: betroffene Funktion für Menschen („Sprachausgabe“). [fehler]: was passiert ist. [rueckfall]: null = keine
-     * Rückfallebene beteiligt, sonst ein Satz, ob und womit sie gegriffen hat.
+     * Rückfallebene beteiligt oder unbekannt, sonst ein Satz, ob und womit sie gegriffen hat. [stimme]: bei der Sprachausgabe der
+     * Anbieter der gescheiterten Stimme. [vorrang]: eigenes Stundenkontingent.
      */
-    fun melde(funktion: String, fehler: String, rueckfall: String? = null) {
-        if (aktiv.get() == true) return
-        aktiv.set(true)
+    fun melde(funktion: String, fehler: String, rueckfall: String? = null, stimme: String? = null, vorrang: Boolean = false) {
+        // Ein Fehler beim Melden selbst (etwa über das Logbuch) löst nie eine weitere Meldung aus.
+        if (amMelden || Thread.currentThread().name == "jarvis-fehlermelder") return
+        val ctx = app ?: return
+        runCatching { faden.execute { zeigeWennFaellig(ctx, funktion, fehler, rueckfall, stimme, vorrang) } }
+    }
+
+    private fun zeigeWennFaellig(ctx: Context, funktion: String, fehler: String, rueckfall: String?, stimme: String?, vorrang: Boolean) {
+        amMelden = true
         try {
-            val ctx = app ?: return
-            val schluessel = funktion.take(60) + "|" + art(fehler) + "|" + (rueckfall != null)
-            val jetzt = System.currentTimeMillis()
-            synchronized(stunde) {
-                if ((zuletzt[schluessel] ?: 0L) > jetzt - SPERRE_MS) return
-                while (stunde.isNotEmpty() && stunde.first() < jetzt - 3_600_000L) stunde.removeFirst()
-                if (stunde.size >= HOECHSTENS_JE_STUNDE) return
-                stunde.addLast(jetzt)
-                zuletzt[schluessel] = jetzt
-            }
+            val schluessel = funktion.take(60) + "|" + art(fehler) + "|" + art(rueckfall.orEmpty())
+            val jetzt = SystemClock.elapsedRealtime()
+            zuletzt.entries.removeAll { it.value <= jetzt - SPERRE_MS }
+            if (zuletzt.containsKey(schluessel)) return
+            val liste = stunde.getOrPut(vorrang) { ArrayDeque() }
+            while (liste.isNotEmpty() && liste.first() <= jetzt - STUNDE_MS) liste.removeFirst()
+            if (liste.size >= HOECHSTENS_JE_STUNDE) return
+            liste.addLast(jetzt)
+            zuletzt[schluessel] = jetzt
             val text = buildString {
+                if (stimme != null) append("Stimme: ").append(stimme).append('\n')
                 append("Fehler: ").append(fehler.replace('\n', ' ').take(300)).append('\n')
                 append("Ursache: ").append(ursache(fehler)).append('\n')
-                append("Rückfallebene: ").append(rueckfall ?: "keine für diese Funktion")
+                append("Rückfallebene: ").append(rueckfall ?: "nicht beteiligt oder unbekannt").append('\n')
+                append("Einzelheiten: Einstellungen → Logbuch.")
             }
             zeige(ctx, schluessel.hashCode(), "Jarvis-Fehler: $funktion", text)
             Logbuch.system("Fehlermeldung angezeigt", "$funktion | ${fehler.take(120)} | ${rueckfall ?: "-"}")
         } catch (t: Throwable) {
             Log.w(TAG, "Fehlermeldung nicht möglich", t)
         } finally {
-            aktiv.remove()
+            amMelden = false
         }
     }
 
-    /** Grobe Fehlerart, damit dieselbe Störung nicht bei jeder Wiederholung neu meldet, verschiedene aber schon. */
-    private fun art(fehler: String): String = fehler.replace(Regex("[0-9]+"), "#").take(80)
+    /** Grobe Fehlerart: ohne Zahlen und Anführungen, damit dieselbe Störung nicht bei jeder Wiederholung neu meldet. */
+    private fun art(text: String): String =
+        text.replace(Regex("„[^“]*“|\"[^\"]*\"|'[^']*'"), "…").replace(Regex("[0-9]+"), "#").take(60)
 
     /** Bekannte Ursache in Worten; sonst ein Hinweis aufs Logbuch. */
     fun ursache(fehler: String): String {
         val f = fehler.lowercase()
+        fun code(vararg c: Int) = c.any { Regex("(fehler|code|http|status)\\s*:?\\s*$it\\b").containsMatchIn(f) || Regex("\\b$it\\b(?=\\s*\\))").containsMatchIn(f) }
         return when {
-            "schlüssel" in f || "api key" in f || "api_key" in f || "apikey" in f -> "API-Schlüssel fehlt oder ist ungültig."
-            "401" in f || "403" in f || "abgelehnt" in f -> "Der Anbieter hat den Zugang abgelehnt (Schlüssel, Rechte oder Region prüfen)."
-            "429" in f || "kontingent" in f || "quota" in f || "ratenlimit" in f -> "Kontingent oder Ratenlimit des Anbieters erschöpft."
-            "timeout" in f || "zeitlimit" in f || "zeitüberschreitung" in f || "nicht rechtzeitig" in f -> "Zeitüberschreitung: Der Dienst hat nicht rechtzeitig geantwortet."
-            "unknownhost" in f || "unable to resolve" in f || "connect" in f || "netz" in f -> "Keine oder gestörte Netzverbindung."
-            Regex("\\b5[0-9][0-9]\\b").containsMatchIn(f) -> "Störung beim Anbieter (Serverfehler)."
-            "stimme" in f || "voice" in f -> "Die gewählte Stimme ist nicht verfügbar oder falsch eingestellt."
+            "pausiert" in f || code(429) || "kontingent" in f || "quota" in f || "ratenlimit" in f || "rate limit" in f -> "Kontingent oder Ratenlimit des Anbieters erschöpft."
+            ("schlüssel" in f || "api key" in f || "api_key" in f || "apikey" in f) && ("fehlt" in f || "kein" in f || "missing" in f) -> "API-Schlüssel fehlt."
+            code(401, 403) || ("abgelehnt" in f && ("schlüssel" in f || "zugang" in f || "region" in f)) || "invalid api key" in f -> "Der Anbieter hat Schlüssel oder Zugang abgelehnt (Schlüssel, Rechte oder Region prüfen)."
+            "zeitlimit" in f || "timeout" in f || "zeitüberschreitung" in f || "nicht rechtzeitig" in f || "nicht binnen" in f -> "Zeitüberschreitung: Der Dienst hat nicht rechtzeitig geantwortet."
+            "unknownhost" in f || "unable to resolve" in f || "connectexception" in f || "kein netz" in f || "no route" in f -> "Keine oder gestörte Netzverbindung."
+            Regex("(fehler|code|http|status)\\s*:?\\s*5[0-9][0-9]\\b").containsMatchIn(f) -> "Störung beim Anbieter (Serverfehler)."
+            ("stimme" in f || "voice" in f) && ("unbekannt" in f || "nicht verfügbar" in f || "not found" in f || "invalid" in f) -> "Die gewählte Stimme ist nicht verfügbar oder falsch eingestellt."
             else -> "Nicht eindeutig; Einzelheiten stehen im Logbuch."
         }
     }
@@ -103,15 +120,24 @@ object FehlerMelder {
             )
         }
         val oeffnen = Intent(ctx, de.frank.jarvis.MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }
+        val tippen = PendingIntent.getActivity(ctx, 7_400, oeffnen, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // Auf dem Sperrbildschirm nur der Titel: Fehlertexte können Inhalte aus Werkzeugen oder Antworten der Anbieter enthalten.
+        val oeffentlich = NotificationCompat.Builder(ctx, KANAL)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(titel.take(80))
+            .build()
         val meldung = NotificationCompat.Builder(ctx, KANAL)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(titel.take(80))
-            .setContentText(text.substringBefore('\n'))
+            .setContentText(text.substringAfter("Fehler: ").substringBefore('\n'))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(oeffentlich)
+            .setGroup(GRUPPE)
             .setSilent(true)
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(ctx, ID_BASIS, oeffnen, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(tippen)
             .build()
-        NotificationManagerCompat.from(ctx).notify(ID_BASIS + (id and 0x3FF), meldung)
+        NotificationManagerCompat.from(ctx).notify(MELDE_TAG, id, meldung)
     }
 }

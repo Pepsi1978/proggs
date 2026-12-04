@@ -354,12 +354,19 @@ object ErinnerungStimme {
 
     private val erzeugung = Mutex()
 
-    private suspend fun erzeuge(app: Context, kurz: String, alsWecker: Boolean, ort: Boolean = false): File = erzeugung.withLock {
+    /** [rueckfall] = false für die Vorbereitung im Hintergrund: nur die gewählte Stimme, nie ein Rückfall-Ton im Zwischenspeicher. */
+    private suspend fun erzeuge(app: Context, kurz: String, alsWecker: Boolean, ort: Boolean = false, rueckfall: Boolean = true): File = erzeugung.withLock {
         datei(app, kurz, alsWecker, ort)?.let { return@withLock it }
         val s = SecureSettings(app)
         // Die Kennung muss vor der Netzarbeit feststehen; eine inzwischen andere Stimme darf den alten Ton nicht übernehmen.
         val k = schluessel(app, kurz, alsWecker, ort)
-        val roh = Synthese(app, s).synthetisiere(kurz, Meldungen.profil(app, Meldungen.erinnerungsArt(alsWecker, ort)).stimmWahl)
+        val roh = Synthese(app, s).synthetisiere(kurz, Meldungen.profil(app, Meldungen.erinnerungsArt(alsWecker, ort)).stimmWahl, rueckfall = rueckfall)
+        // Ein Rückfall-Ton (Chirp statt der gewählten Stimme) wird nur einmal gespielt, nie unter der Kennung der gewählten Stimme abgelegt.
+        if (de.frank.jarvis.speech.istRueckfallTon(roh)) {
+            val einmal = File(app.cacheDir, "erinnerung_" + roh.name)
+            roh.copyTo(einmal, overwrite = true); roh.delete()
+            return@withLock einmal
+        }
         val ziel = File(ordner(app), k + "." + roh.extension.ifBlank { "audio" })
         // Erst fertig unter dem richtigen Namen: Eine halbe Datei gälte sonst dauerhaft als bereit.
         val teil = File(ordner(app), "teil-$k-" + System.nanoTime())
@@ -377,7 +384,7 @@ object ErinnerungStimme {
         val gebraucht = offen.map { schluessel(app, it.kurz, it.wecker, it.ortsgebunden && !it.wecker) }.toSet()
         erzeugung.withLock { ordner(app).listFiles()?.filter { it.nameWithoutExtension !in gebraucht }?.forEach { it.delete() } }
         for (e in offen) if (Meldungen.vorlesenAn(app, Meldungen.erinnerungsArt(e.wecker, e.ortsgebunden)) && datei(app, e.kurz, e.wecker, e.ortsgebunden && !e.wecker) == null) {
-            try { erzeuge(app, e.kurz, e.wecker, e.ortsgebunden && !e.wecker) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (f: Exception) { Logbuch.netz("Erinnerung Stimme", "noch nicht erzeugt: ${f.message}"); return }
+            try { erzeuge(app, e.kurz, e.wecker, e.ortsgebunden && !e.wecker, rueckfall = false) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (f: Exception) { Logbuch.netz("Erinnerung Stimme", "noch nicht erzeugt: ${f.message}"); return }
         }
     }
 
@@ -421,6 +428,7 @@ object ErinnerungStimme {
                         val tempo = Meldungen.profil(app, art).tempo.takeIf { it > 0f } ?: s.ttsTempo(s.ttsProvider)
                         systemstimme(app, kurz, attribute, tempo)
                     }
+                    if (f != null && f.parentFile == app.cacheDir) f.delete()
                 }
             }
         } finally { runCatching { if (wach.isHeld) wach.release() } }

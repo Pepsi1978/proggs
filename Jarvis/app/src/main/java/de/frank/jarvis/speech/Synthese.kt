@@ -59,6 +59,9 @@ class SyntheseFehler(message: String, cause: Throwable? = null) : Exception(mess
  */
 class SyntheseZeitlimit(message: String) : Exception(message)
 
+/** Ob [datei] von einer Rückfallstufe statt von der gewählten Stimme stammt: nicht als Ton der gewählten Stimme zwischenspeichern. */
+fun istRueckfallTon(datei: File): Boolean = datei.name.startsWith("rueckfall_")
+
 /**
  * Gemini hat einen frisch erzeugten kurzen Satz abgeschnitten (meldet trotzdem STOP). Kein Schlüssel- oder Dienstfehler:
  * sperrt keinen Schlüssel und läuft nicht durch die Rückfallkette; der Aufrufer fragt denselben Satz einfach neu an.
@@ -114,11 +117,11 @@ class Synthese(context: Context, private val settings: SecureSettings) {
      * Mit [frisch] = true wird jeder Zwischenspeicher (etwa der Gemini-Tonvorrat für kurze Texte) umgangen,
      * sodass jede Ausgabe neu vom Vorlesemodell erzeugt wird.
      */
-    suspend fun synthetisiere(text: String, wahl: StimmWahl? = null, frisch: Boolean = false): File = gleichzeitig.withPermit {
+    suspend fun synthetisiere(text: String, wahl: StimmWahl? = null, frisch: Boolean = false, rueckfall: Boolean = true): File = gleichzeitig.withPermit {
         // Der Platz wird noch auf dem Faden des Aufrufers geholt (der Vorleser startet die Teile sofort in Lesereihenfolge), gearbeitet wird auf IO.
         // Der kostenlose Gemini-Weg arbeitet nacheinander; auch dort steht der erste Satz so vorn.
-        if (nacheinander(wahl)) freiReihe.withPermit { withContext(Dispatchers.IO) { erzeugeMitRueckfall(text, wahl, frisch) } }
-        else withContext(Dispatchers.IO) { erzeugeMitRueckfall(text, wahl, frisch) }
+        if (nacheinander(wahl)) freiReihe.withPermit { withContext(Dispatchers.IO) { erzeugeMitRueckfall(text, wahl, frisch, rueckfall) } }
+        else withContext(Dispatchers.IO) { erzeugeMitRueckfall(text, wahl, frisch, rueckfall) }
     }
 
     /** Wie [synthetisiere], aber vor der Warteschlange: Die Ansage einer Rückfrage wartet nicht hinter vorausgeschickten Absätzen. */
@@ -129,23 +132,36 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         return (a == TtsProvider.GEMINI_FLASH.id || a == TtsProvider.GEMINI_LITE.id) && settings.geminiTtsSchluesselWahl != SecureSettings.GEMINI_TTS_NUR_BEZAHLT
     }
 
-    private suspend fun erzeugeMitRueckfall(text: String, wahl: StimmWahl?, frisch: Boolean = false): File {
+    /**
+     * [rueckfall] = false: nur die gewählte Stimme, ohne Kette und ohne Chirp-Rückfallebene (Hintergrund-Vorbereitung, die
+     * nicht mit einer fremden Stimme zwischenspeichern soll). Eine per Rückfall erzeugte Datei erkennt [istRueckfall].
+     */
+    private suspend fun erzeugeMitRueckfall(text: String, wahl: StimmWahl?, frisch: Boolean = false, rueckfall: Boolean = true): File {
         val sonder = wahl?.stimme?.takeIf { TtsCatalog.anbieterZu(it) != null }
         // Jede Stimme mit ihrem eigenen Tempo, auch als Rückfallstufe; ein Sondertempo der Meldung gilt für alle.
         fun tempo(anbieter: String) = wahl?.tempo ?: settings.ttsTempo(anbieter)
         val haupt = anbieter(wahl)
         // Eine Stufe ohne eigenen Schlüssel ist dieselbe Stimme wie die Hauptstimme und brächte nichts; Stufen ohne Schlüssel laufen gar nicht erst.
-        val kette = settings.ttsRueckfallKette.mapNotNull(TtsCatalog::rueckfallStufe)
+        val kette = if (!rueckfall) emptyList() else settings.ttsRueckfallKette.mapNotNull(TtsCatalog::rueckfallStufe)
             .filterNot { it.anbieter.id == haupt && it.schluessel == null }
             .filter(settings::rueckfallBereit)
         // Feste Rückfallebene Chirp 3 HD (bezahlter Google-Cloud-Schlüssel): immer aktiv, nicht abschaltbar, zuletzt nach der Kette.
-        val chirpNetz = haupt != TtsProvider.GOOGLE_CLOUD.id && kette.none { it.anbieter == TtsProvider.GOOGLE_CLOUD }
+        val chirpNetz = rueckfall && haupt != TtsProvider.GOOGLE_CLOUD.id && kette.none { it.anbieter == TtsProvider.GOOGLE_CLOUD }
+        // Der Ausweg (kein Warten bei 429) richtet sich weiter nur nach der eingestellten Kette: Die Schlüsselwahl bei Gemini bleibt so unverändert.
+        suspend fun hauptVersuch() = erzeuge(haupt, text, sonder, tempo(haupt), null, mitAusweg = kette.isNotEmpty(), frisch = frisch)
         val hauptFehler = try {
-            return erzeuge(haupt, text, sonder, tempo(haupt), null, mitAusweg = kette.isNotEmpty() || chirpNetz, frisch = frisch)
+            return try {
+                hauptVersuch()
+            } catch (netz: IOException) {
+                if (!chirpNetz) throw netz
+                // Ein kurzer Netzaussetzer: erst die gewählte Stimme noch einmal, erst danach die Rückfallebene.
+                kotlinx.coroutines.delay(NETZ_ZWEITER_VERSUCH_MS)
+                hauptVersuch()
+            }
         } catch (fehler: Exception) {
             if (fehler is kotlinx.coroutines.CancellationException) throw fehler
-            // Netzfehler und Zeitüberschreitungen der Hauptstimme: nur die feste Rückfallebene; scheitert auch sie, wiederholt der Vorleser wie bisher.
-            if (fehler is IOException) return chirpRueckfall(text, haupt, sonder, wahl?.tempo, fehler) ?: throw fehler
+            // Netzfehler der Hauptstimme (auch nach dem zweiten Versuch): nur die feste Rückfallebene; scheitert auch sie, wiederholt der Vorleser wie bisher.
+            if (fehler is IOException) return (if (chirpNetz) chirpRueckfall(text, haupt, sonder, wahl?.tempo, fehler) else null) ?: throw fehler
             if (!rueckfallFaehig(fehler)) throw fehler
             fehler
         }
@@ -154,8 +170,8 @@ class Synthese(context: Context, private val settings: SecureSettings) {
             try {
                 val datei = erzeuge(stufe.anbieter.id, text, null, tempo(stufe.anbieter.id), stufe.schluessel, mitAusweg = i < kette.lastIndex, frisch = frisch)
                 Logbuch.sprache("Vorlese-Rückfall", "stufe=${stufe.id} haupt=$haupt grund=${hauptFehler.message?.take(80)}")
-                FehlerMelder.melde(SPRACHAUSGABE, "Stimme ${anbieterName(haupt)}: ${hauptFehler.message.orEmpty()}", "Ja, vorgelesen mit ${stufe.titel}.")
-                return datei
+                FehlerMelder.melde(SPRACHAUSGABE, hauptFehler.message.orEmpty(), "Ja, vorgelesen mit ${stufe.titel}.", stimme = anbieterName(haupt), vorrang = true)
+                return alsRueckfall(datei)
             } catch (fehler: Exception) {
                 // Auch Netzfehler einer Stufe führen zur nächsten: Sonst wiederholte der Vorleser die ganze Kette samt Hauptstimme.
                 if (!rueckfallFaehig(fehler) && fehler !is IOException) throw fehler
@@ -164,41 +180,54 @@ class Synthese(context: Context, private val settings: SecureSettings) {
             }
         }
         if (chirpNetz) chirpRueckfall(text, haupt, sonder, wahl?.tempo, hauptFehler)?.let { return it }
+        else if (rueckfall && kette.isEmpty()) FehlerMelder.melde(SPRACHAUSGABE, hauptFehler.message.orEmpty(), "Keine verfügbar (die gewählte Stimme ist selbst Google Chirp 3 HD).", stimme = anbieterName(haupt), vorrang = true)
         // Hat eine Stufe schon ihre Frist abgewartet, wird der Teil übersprungen statt halbiert und die Kette erneut abgewartet.
         throw if (hauptFehler is SyntheseFehler) zeitlimit ?: hauptFehler else hauptFehler
     }
 
     /**
-     * Feste Rückfallebene: liest den ganzen Absatz mit Google Chirp 3 HD (nur bezahlter Google-Cloud-Schlüssel).
+     * Feste Rückfallebene: liest den ganzen Absatz mit Google Chirp 3 HD (nur bezahlter Google-Cloud-Schlüssel), mit kurzer
+     * Frist ([CHIRP_FRIST_MS]), damit ein Ausfall Vorlesen und Weckwort nicht noch länger aufhält.
      * Bei einer Gemini-Hauptstimme dieselbe Stimme bei Chirp, sonst die eingestellte Google-Stimme. null = gescheitert.
      */
     private suspend fun chirpRueckfall(text: String, haupt: String, sonder: String?, sonderTempo: Float?, grund: Exception): File? {
         val g = TtsProvider.GOOGLE_CLOUD.id
-        if (haupt == g) return null
         val gemini = haupt == TtsProvider.GEMINI_FLASH.id || haupt == TtsProvider.GEMINI_LITE.id
         val stimme = when {
             gemini -> TtsCatalog.chirpZu(sonder ?: if (haupt == TtsProvider.GEMINI_FLASH.id) settings.geminiFlashTtsVoice else settings.geminiLiteTtsVoice)
             else -> settings.googleTtsVoice
         }.takeIf { it.contains("Chirp3-HD") } ?: TtsCatalog.DEFAULT_GOOGLE_VOICE
         val anlass = "haupt=$haupt grund=${grund.javaClass.simpleName}: ${grund.message?.take(100)}"
+        val name = anbieterName(haupt)
         Logbuch.sprache("Rückfallebene Chirp 3 HD ausgelöst", anlass)
         if (settings.googleTtsApiKey.isBlank()) {
             Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "kein Google-Cloud-Schlüssel hinterlegt; $anlass")
-            FehlerMelder.melde(SPRACHAUSGABE, "Stimme ${anbieterName(haupt)}: ${grund.message.orEmpty()}", "Nein: Für Google Chirp 3 HD ist kein Google-Cloud-Schlüssel hinterlegt.")
+            FehlerMelder.melde(SPRACHAUSGABE, grund.message.orEmpty(), "Nein: Für Google Chirp 3 HD ist kein Google-Cloud-Schlüssel hinterlegt.", stimme = name, vorrang = true)
             return null
         }
-        return try {
-            google(text, stimme, sonderTempo ?: settings.ttsTempo(g)).also {
+        val fehler: Exception = try {
+            val datei = withTimeoutOrNull(CHIRP_FRIST_MS) { google(text, stimme, sonderTempo ?: settings.ttsTempo(g), ohneWarten = true) }
+            if (datei != null) {
                 Logbuch.sprache("Rückfallebene Chirp 3 HD genutzt", "stimme=$stimme zeichen=${text.length} $anlass")
-                FehlerMelder.melde(SPRACHAUSGABE, "Stimme ${anbieterName(haupt)}: ${grund.message.orEmpty()}", "Ja, vollständig mit Google Chirp 3 HD vorgelesen.")
+                FehlerMelder.melde(SPRACHAUSGABE, grund.message.orEmpty(), "Ja, vollständig mit Google Chirp 3 HD vorgelesen.", stimme = name, vorrang = true)
+                return alsRueckfall(datei)
             }
+            SyntheseZeitlimit("Google Chirp 3 HD hat nicht binnen ${CHIRP_FRIST_MS / 1000} s geantwortet.")
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
-        } catch (fehler: Exception) {
-            Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "${fehler.javaClass.simpleName}: ${fehler.message?.take(120)}")
-            FehlerMelder.melde(SPRACHAUSGABE, "Stimme ${anbieterName(haupt)}: ${grund.message.orEmpty()}", "Nein, auch Google Chirp 3 HD scheiterte: ${fehler.message?.take(120)}")
-            null
+        } catch (f: Exception) {
+            f
         }
+        Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "${fehler.javaClass.simpleName}: ${fehler.message?.take(120)}")
+        // Reine Netzfehler (kein Netz) meldet der Vorleser selbst, wenn auch sein Wiederholversuch scheitert.
+        if (fehler !is IOException) FehlerMelder.melde(SPRACHAUSGABE, grund.message.orEmpty(), "Nein, auch Google Chirp 3 HD scheiterte: ${fehler.message?.take(120)}", stimme = name, vorrang = true)
+        return null
+    }
+
+    /** Benennt eine per Rückfall erzeugte Datei um, damit Zwischenspeicher sie nicht als Ton der gewählten Stimme ablegen. */
+    private fun alsRueckfall(datei: File): File {
+        val ziel = File(datei.parentFile, RUECKFALL_PRAEFIX + datei.name)
+        return if (datei.renameTo(ziel)) ziel else datei
     }
 
     private fun anbieterName(id: String) = TtsProvider.entries.firstOrNull { it.id == id }?.label ?: id
@@ -286,7 +315,7 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         }
     }
 
-    private suspend fun google(text: String, sonderStimme: String?, tempo: Float): File {
+    private suspend fun google(text: String, sonderStimme: String?, tempo: Float, ohneWarten: Boolean = false): File {
         val schluessel = settings.googleTtsApiKey.trim()
         if (schluessel.isBlank()) {
             throw SyntheseAbbruch(
@@ -302,15 +331,15 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         val aussprachen = if (!alsSsml && stimme.contains("Chirp")) chirpAussprachen(text) else null
         if (aussprachen != null) {
             try {
-                return googleAnfrage(text, stimme, schluessel, alsSsml, aussprachen, tempo)
+                return googleAnfrage(text, stimme, schluessel, alsSsml, aussprachen, tempo, ohneWarten)
             } catch (fehler: SyntheseFehler) {
                 if (fehler.message?.contains("Fehler 400") != true) throw fehler
             }
         }
-        return googleAnfrage(text, stimme, schluessel, alsSsml, null, tempo)
+        return googleAnfrage(text, stimme, schluessel, alsSsml, null, tempo, ohneWarten)
     }
 
-    private suspend fun googleAnfrage(text: String, stimme: String, schluessel: String, alsSsml: Boolean, aussprachen: JSONObject?, tempo: Float): File {
+    private suspend fun googleAnfrage(text: String, stimme: String, schluessel: String, alsSsml: Boolean, aussprachen: JSONObject?, tempo: Float, ohneWarten: Boolean = false): File {
         val koerper = JSONObject()
             .put(
                 "input",
@@ -334,7 +363,7 @@ class Synthese(context: Context, private val settings: SecureSettings) {
             .url(adresse)
             .post(koerper.toString().toRequestBody(JSON_TYP))
             .build()
-        val antwort = fuehreAus(anfrage)
+        val antwort = fuehreAus(anfrage, warteBei429 = !ohneWarten)
         val json = JSONObject(antwort)
         val audio = json.optString("audioContent")
         if (audio.isBlank()) throw SyntheseFehler("Google hat kein Audio geliefert.")
@@ -856,6 +885,9 @@ class Synthese(context: Context, private val settings: SecureSettings) {
 
     private companion object {
         const val SPRACHAUSGABE = "Sprachausgabe"
+        const val RUECKFALL_PRAEFIX = "rueckfall_"
+        const val CHIRP_FRIST_MS = 25_000L
+        const val NETZ_ZWEITER_VERSUCH_MS = 1_500L
         const val GOOGLE_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
         const val GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
         const val GEMINI_FLASH_MODELL = "gemini-3.8-flash-tts"
