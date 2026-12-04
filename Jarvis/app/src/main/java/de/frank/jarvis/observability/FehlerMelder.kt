@@ -36,10 +36,9 @@ object FehlerMelder {
 
     @Volatile private var app: Context? = null
     private val faden = Executors.newSingleThreadExecutor { r -> Thread(r, "jarvis-fehlermelder").apply { isDaemon = true } }
-    // Nur auf [faden] benutzt.
+    // Auf [faden] benutzt (beim Absturz einmalig vom abstürzenden Faden), darum synchronisiert.
     private val zuletzt = HashMap<String, Long>()
     private val stunde = HashMap<Boolean, ArrayDeque<Long>>()
-    @Volatile private var amMelden = false
 
     fun starte(context: Context) { if (app == null) app = context.applicationContext }
 
@@ -50,13 +49,19 @@ object FehlerMelder {
      */
     fun melde(funktion: String, fehler: String, rueckfall: String? = null, stimme: String? = null, vorrang: Boolean = false) {
         // Ein Fehler beim Melden selbst (etwa über das Logbuch) löst nie eine weitere Meldung aus.
-        if (amMelden || Thread.currentThread().name == "jarvis-fehlermelder") return
+        if (Thread.currentThread().name == "jarvis-fehlermelder") return
         val ctx = app ?: return
         runCatching { faden.execute { zeigeWennFaellig(ctx, funktion, fehler, rueckfall, stimme, vorrang) } }
     }
 
+    /** Für den Absturz: sofort auf dem abstürzenden Faden, denn danach läuft kein Melde-Faden mehr. */
+    fun meldeAbsturz(faden: String, fehler: Throwable) {
+        val ctx = app ?: return
+        runCatching { zeigeWennFaellig(ctx, "Absturz von Jarvis ($faden)", "${fehler.javaClass.simpleName}: ${fehler.message.orEmpty()}", null, null, vorrang = true) }
+    }
+
+    @Synchronized
     private fun zeigeWennFaellig(ctx: Context, funktion: String, fehler: String, rueckfall: String?, stimme: String?, vorrang: Boolean) {
-        amMelden = true
         try {
             val schluessel = funktion.take(60) + "|" + art(fehler) + "|" + art(rueckfall.orEmpty())
             val jetzt = SystemClock.elapsedRealtime()
@@ -78,8 +83,6 @@ object FehlerMelder {
             Logbuch.system("Fehlermeldung angezeigt", "$funktion | ${fehler.take(120)} | ${rueckfall ?: "-"}")
         } catch (t: Throwable) {
             Log.w(TAG, "Fehlermeldung nicht möglich", t)
-        } finally {
-            amMelden = false
         }
     }
 

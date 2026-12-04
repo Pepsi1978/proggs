@@ -48,6 +48,7 @@ object Logbuch {
                 Thread.setDefaultUncaughtExceptionHandler { faden, fehler ->
                     // Synchron schreiben: Nach dem Absturz gibt es keinen Schreibfaden mehr.
                     runCatching { zeile(o, Art.FEHLER, "Absturz in ${faden.name}", Log.getStackTraceString(fehler).take(6_000), null) }
+                    runCatching { FehlerMelder.meldeAbsturz(faden.name, fehler) }
                     vorher?.uncaughtException(faden, fehler)
                 }
             }

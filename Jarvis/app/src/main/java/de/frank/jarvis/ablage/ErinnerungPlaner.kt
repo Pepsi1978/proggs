@@ -384,7 +384,12 @@ object ErinnerungStimme {
         val gebraucht = offen.map { schluessel(app, it.kurz, it.wecker, it.ortsgebunden && !it.wecker) }.toSet()
         erzeugung.withLock { ordner(app).listFiles()?.filter { it.nameWithoutExtension !in gebraucht }?.forEach { it.delete() } }
         for (e in offen) if (Meldungen.vorlesenAn(app, Meldungen.erinnerungsArt(e.wecker, e.ortsgebunden)) && datei(app, e.kurz, e.wecker, e.ortsgebunden && !e.wecker) == null) {
-            try { erzeuge(app, e.kurz, e.wecker, e.ortsgebunden && !e.wecker, rueckfall = false) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (f: Exception) { Logbuch.netz("Erinnerung Stimme", "noch nicht erzeugt: ${f.message}"); return }
+            try { erzeuge(app, e.kurz, e.wecker, e.ortsgebunden && !e.wecker, rueckfall = false) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (f: Exception) {
+                Logbuch.netz("Erinnerung Stimme", "noch nicht erzeugt: ${f.message}")
+                // Ein Einstellungsfehler (etwa fehlender Schlüssel) zeigt sich sofort, nicht erst bei der fälligen Erinnerung; Netzfehler nicht.
+                if (f is de.frank.jarvis.speech.SyntheseAbbruch) de.frank.jarvis.observability.FehlerMelder.melde("Erinnerungsstimme vorbereiten", f.message.orEmpty(), "Beim Vorlesen der fälligen Erinnerung greift die Rückfallebene Google Chirp 3 HD.")
+                return
+            }
         }
     }
 

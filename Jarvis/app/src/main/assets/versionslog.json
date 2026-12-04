@@ -1028,6 +1028,7 @@
     {"versionCode": 1019, "versionName": "1.8.1008", "stand": "04.12.2026, 02:52 Uhr", "notiz": "Die Nachtrags-Aufbereitung kennt Franks Programmiermodelle und macht aus Sol nicht mehr Sonnet."},
     {"versionCode": 1020, "versionName": "1.8.1009", "stand": "04.12.2026, 03:01 Uhr", "notiz": "Die Vorabfrage für Codex, Kimi und Antigravity greift jetzt auf allen Wegen, und aufs Tablet geht Jarvis nur noch nach einem ausdrücklichen Ja."},
     {"versionCode": 1021, "versionName": "1.8.1010", "stand": "04.12.2026, 16:50 Uhr", "notiz": "Scheitert eine Vorlese-Stimme, liest Jarvis automatisch mit Google Chirp 3 HD weiter, und jeder Fehler erscheint als sichtbare Benachrichtigung mit Ursache."},
-    {"versionCode": 1022, "versionName": "1.8.1011", "stand": "04.12.2026, 16:59 Uhr", "notiz": "Die Chirp-Rückfallebene versucht bei Netzaussetzern erst die eigene Stimme erneut, wartet höchstens 25 Sekunden, und Fehlermeldungen sind genauer und stören Timer und Stoppuhr nicht mehr."}
+    {"versionCode": 1022, "versionName": "1.8.1011", "stand": "04.12.2026, 16:59 Uhr", "notiz": "Die Chirp-Rückfallebene versucht bei Netzaussetzern erst die eigene Stimme erneut, wartet höchstens 25 Sekunden, und Fehlermeldungen sind genauer und stören Timer und Stoppuhr nicht mehr."},
+    {"versionCode": 1023, "versionName": "1.8.1012", "stand": "04.12.2026, 17:02 Uhr", "notiz": "Nach einer Zeitüberschreitung liest Jarvis sofort mit Chirp weiter, und auch Abstürze sowie fehlende Schlüssel für Erinnerungsstimmen erscheinen als Fehlerbenachrichtigung."}
 ]
 }

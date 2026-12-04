@@ -153,7 +153,8 @@ class Synthese(context: Context, private val settings: SecureSettings) {
             return try {
                 hauptVersuch()
             } catch (netz: IOException) {
-                if (!chirpNetz) throw netz
+                // Eine Zeitüberschreitung hat ihre Frist schon abgewartet: direkt zur Rückfallebene, kein zweites Warten.
+                if (!chirpNetz || netz is java.io.InterruptedIOException) throw netz
                 // Ein kurzer Netzaussetzer: erst die gewählte Stimme noch einmal, erst danach die Rückfallebene.
                 kotlinx.coroutines.delay(NETZ_ZWEITER_VERSUCH_MS)
                 hauptVersuch()
