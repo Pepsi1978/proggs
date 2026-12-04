@@ -1,0 +1,13 @@
+{
+ "quelle": "fc466764ac8673ac48c7686e9b01d3b35de1306c",
+ "plattform": "windows",
+ "titel": "systemweiter Programmierabschluss: erst Commit und Push, dann Review- und Tablet-Frage, danach genau ein Bau und eine Installation (Jarvis 1.8.1006)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-04T15:26:38+01:00",
+ "versuch": 1
+}
