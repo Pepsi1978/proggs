@@ -3,7 +3,7 @@
 > **Nur der Kurzcheck (Stufe A).** Treffen Punkte auf deine konkrete Aufgabe zu — oder tritt in
 > diesem Bereich ein Fehler auf — dann lies den ENTSCHEIDENDEN Abschnitt im VOLLTEXT (gleicher
 > Titel ohne "Kurzcheck"), nicht nur diese Kurzfassung.
-> Stand: 2026-10-16 · Volltext: `bugs/apis/openai-live-realtime.md`
+> Stand: 2026-12-04 · Volltext: `bugs/apis/openai-live-realtime.md`
 
 ## ⚡ Kurzcheck (Stufe A — vor der Arbeit lesen)
 
@@ -30,3 +30,7 @@
 | 15 | Altmodelle | `gpt-realtime`/`-mini` Abschaltung 20.01.2027; `gpt-4o-*-transcribe`/`whisper-1` 26.02.2027 | E3, E4 |
 | 16 | GPT-Live hackt (Wortanfang, Lücken im Satz) / „spricht" hängt | Live liefert Stille in Echtzeit: Sprechen nur per Pegel; Füll-Stille nur nach Füllstand; Polster nur hinter Stille in Pausen; Logcat-Prüfung Best Practice §14.6 | F13, F15, F16, F17 |
 | 17 | Telefonklang / Hinweiston über Live-Stimme | Medienweg statt Telefonmodus; Hinweise im Gespräch `setSilent` | F18, F19 |
+| 19 | 429 `credit_balance_exhausted` trotz „100 USD im Abo“ | Abo-Guthaben greift erst nach Verknüpfen; Credit grants der Organisation prüfen; verfällt monatlich | H1, H2 |
+| 20 | Guthaben nach Organisationswechsel weg | Entknüpfen löscht ungenutztes Abo-Guthaben sofort; Organisation vor dem Bestätigen prüfen | H3 |
+| 21 | Realtime/Audio über „Sign in with ChatGPT“ scheitert | SIWC erlaubt nur `/v1/responses` ohne Audio-Eingabe → Realtime nur mit API-Organisation | H4 |
+| 22 | Live-Sitzung „kennt“ ChatGPT-Erinnerungen nicht | Keine Memory-API; Kontext selbst per Tool/MCP/`instructions` liefern | H5 |

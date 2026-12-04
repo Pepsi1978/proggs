@@ -6,6 +6,7 @@
 > **Versions-Anker:** OpenAI API Stand 16.10.2026, gpt-live-1 GA 10.09.2026, gpt-realtime-2.1 06.07.2026,
 > openai-python Stand 16.10.2026.
 > **Anker:** openai-api=2026-10-16
+> Ergänzt 04.12.2026, 13:05: Abschnitt H (Abo-Guthaben, Sign in with ChatGPT, ChatGPT-Kontext).
 > Ergänzt 28.10.2026, 15:35: A13 um die 9 Sprachstimmen und den SDK-Rückstand erweitert, A17 (ChatGPT-Stimmennamen als voice-ID).
 > Zweite Seite (wie macht man es richtig): `best-practices/apis/openai-live-realtime.md`.
 > Allgemeine OpenAI-Fehler (Responses/Chat, 429, Structured Outputs): `bugs/apis/openai-api.md`.
@@ -41,6 +42,10 @@
 | 16 | GPT-Live hackt (Wortanfang, Lücken im Satz) / „spricht" hängt | Live liefert Stille in Echtzeit: Sprechen nur per Pegel; Füll-Stille nur nach Füllstand; Polster nur hinter Stille in Pausen; Logcat-Prüfung Best Practice §14.6 | F13, F15, F16, F17 |
 | 17 | Telefonklang / Hinweiston über Live-Stimme | Medienweg statt Telefonmodus; Hinweise im Gespräch `setSilent` | F18, F19 |
 | 18 | Stimme „Miko“/„Sonna“ (ChatGPT) gewünscht / SDK meckert über `nuri` | App-Namen sind keine API-IDs: für Deutsch `nuri`/`juni`/`flitz` als freien String senden | A13, A17 |
+| 19 | 429 `credit_balance_exhausted` trotz „100 USD im Abo“ | Abo-Guthaben greift erst nach Verknüpfen; Credit grants der Organisation prüfen; verfällt monatlich | H1, H2 |
+| 20 | Guthaben nach Organisationswechsel weg | Entknüpfen löscht ungenutztes Abo-Guthaben sofort; Organisation vor dem Bestätigen prüfen | H3 |
+| 21 | Realtime/Audio über „Sign in with ChatGPT“ scheitert | SIWC erlaubt nur `/v1/responses` ohne Audio-Eingabe → Realtime nur mit API-Organisation | H4 |
+| 22 | Live-Sitzung „kennt“ ChatGPT-Erinnerungen nicht | Keine Memory-API; Kontext selbst per Tool/MCP/`instructions` liefern | H5 |
 
 ---
 
@@ -642,6 +647,34 @@
 
 ---
 
+## H) Abrechnung über ChatGPT-Abo und ChatGPT-Kontext (Stand 04.12.2026, 13:05)
+
+### H1. Abo-Guthaben wird nicht automatisch gutgeschrieben
+- **Symptom:** API-Aufrufe (auch Realtime/GPT-Live) laufen auf eigenes Guthaben oder enden mit 429, obwohl das Pro-Abo „100 USD API-Credits“ bewirbt.
+- **Ursache:** Opt-in. Erst „Organisation verknüpfen“ in ChatGPT → Billing erzeugt den Credit grant. Voraussetzung gleiche E-Mail beider Konten, Owner beider Seiten, Abo ≥ 7 Tage bezahlt.
+- **Betroffen:** Pro 100/200/500, Business (Stand 04.12.2026).
+- **Fix:** Verknüpfen (durch den Kontoinhaber selbst), danach platform.openai.com → Billing → Credit grants prüfen. **[offiziell]** https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+
+### H2. Guthaben verfällt monatlich, erstes anteilig
+- **Symptom:** Weniger Guthaben als erwartet bzw. Rest am Monatsende weg.
+- **Ursache:** „The first grant is prorated for the time remaining in the current billing cycle and expires when that cycle ends.“ Kein Übertrag.
+- **Fix:** Verknüpfen kurz nach der Abo-Verlängerung; Verbrauch nicht als Vorrat planen. **[offiziell]** https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+
+### H3. Entknüpfen löscht Guthaben sofort
+- **Symptom:** Nach Wechsel der API-Organisation ist das ungenutzte Abo-Guthaben verschwunden.
+- **Ursache:** „Unlinking immediately removes any unused credits from this benefit.“ Neu verknüpfen erst nach der Verlängerung; Gutschriften nicht übertragbar.
+- **Fix:** Organisationsname und -ID vor dem Bestätigen prüfen; Wechsel nur kurz vor der Verlängerung. **[offiziell]** https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+
+### H4. „Sign in with ChatGPT“ deckt kein Realtime
+- **Symptom:** Plan-Usage per SIWC für ein Sprach-Live-Gespräch geplant, Audio/Realtime nicht möglich.
+- **Ursache:** SIWC erlaubt nur `POST /v1/responses` (`store:false`, `stream:true`), Audio-Eingabe ausgeschlossen, abgerechnet über das ChatGPT-Planlimit (nicht das API-Guthaben aus H1).
+- **Fix:** Realtime/GPT-Live nur über eine API-Organisation mit Schlüssel bzw. ephemerem Client-Secret. **[offiziell]** https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+
+### H5. ChatGPT-Erinnerungen sind in der API nicht verfügbar
+- **Symptom:** Eigene Realtime-/GPT-Live-Sitzung weiß nichts von dem, was ChatGPT über den Nutzer gespeichert hat.
+- **Ursache:** ChatGPT-Produkt (Memory, Chat-Verlauf, Custom Instructions) und API sind getrennt; keine Memory-Lese-API, SIWC gibt „no access to … ChatGPT conversations or other account context“.
+- **Fix:** Eigenes Gedächtnis per Function Calling/Remote-MCP oder `instructions`; ChatGPT-Erinnerungen nur bewusst manuell übernehmen (Settings → Personalization → Memory). **[offiziell]/[Schluss]**
+
 ## 🔗 Bezug: Bug-Abschnitt ↔ Best-Practice (`best-practices/apis/openai-live-realtime.md`)
 
 | Bug-Abschnitt | Best-Practice |
@@ -657,3 +690,4 @@
 | F1–F12 | §11 Android |
 | F13–F19 | §14 Praxis Jarvis (Wiedergabe, Rückfall-Prüfung) |
 | G1–G8 | §8 Preise, §9 Kostenhebel |
+| H1–H5 | §15 Abo-Guthaben, SIWC, ChatGPT-Kontext |

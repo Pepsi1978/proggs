@@ -3,7 +3,7 @@
 > **Nur der Kurzcheck (Stufe A).** Treffen Punkte auf deine konkrete Aufgabe zu — oder tritt in
 > diesem Bereich ein Fehler auf — dann lies den ENTSCHEIDENDEN Abschnitt im VOLLTEXT (gleicher
 > Titel ohne "Kurzcheck"), nicht nur diese Kurzfassung.
-> Stand: 2026-10-16 (§14 Praxis-Erkenntnisse Jarvis 19:23) · Volltext: `best-practices/apis/openai-live-realtime.md`
+> Stand: 2026-12-04 (§15 Abo-Guthaben/SIWC/ChatGPT-Kontext; §14 Praxis Jarvis 16.10.2026) · Volltext: `best-practices/apis/openai-live-realtime.md`
 
 ## ⚡ Kurzcheck (Stufe A — vor der Arbeit lesen)
 
@@ -26,3 +26,6 @@
 | 11 | API-Schlüssel | Standard-Key gehört auf einen Server; in einer verteilten App nur Ephemeral-Key — private Eigen-App mit eigenem Key ist bewusstes Restrisiko | §12 |
 | 12 | GPT-Live flüssig abspielen | Live liefert auch in Pausen Stille-Audio in Echtzeit → „spricht" nur per Pegel erkennen; Puffer wächst nie von selbst → Polster **in Pausen hinter Stille** aufbauen, Füll-Stille nur bei fast leerem Puffer, nie mitten in die Rede; Medienton statt Telefonmodus; Rückfall-Prüfung per Logcat-Tag `JarvisLiveRouting` | §14 |
 | 13 | Live vor Hintergrundarbeit | Ton-/Mikro-Faden `URGENT_AUDIO`, Socket-Lesefaden `AUDIO`; eigene Hinweise im Gespräch stumm (`GespraechsFokus.stilleHinweise`); nichts Blockierendes zwischen Füllstandsmessung und `write()` | §14.2 Nr. 9 |
+| 14 | Abrechnung über ChatGPT-Abo | Pro 100/200/500 und Business bringen monatlich API-Guthaben (100/200/500 USD), das **GPT-Live und Realtime** deckt — aber erst nach Opt-in „Organisation verknüpfen“ (gleiche E-Mail, Owner beider Seiten); verfällt zum Zyklusende | §15.1 |
+| 15 | „Sign in with ChatGPT“ als Abrechnungsweg | Nur `POST /v1/responses` (`store:false`, `stream:true`) über das ChatGPT-Planlimit; **kein Realtime, keine Audio-Eingabe, kein Hosted MCP** → für Sprach-Live untauglich | §15.2 |
+| 16 | ChatGPT-Erinnerungen in eigener App | Es gibt **keine** offizielle Lese-API für Memory/Chats; Realtime-Sitzung startet leer → eigenes Gedächtnis per Tool/Remote-MCP oder `instructions` einspeisen | §15.3 |

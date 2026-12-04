@@ -9,6 +9,7 @@
 > **Versions-Anker:** OpenAI API Stand 16.10.2026, gpt-live-1 GA 10.09.2026, gpt-realtime-2.1 06.07.2026,
 > openai-python Stand 16.10.2026.
 > **Anker:** openai-api=2026-10-16
+> Ergänzt 04.12.2026, 13:05 (research-Skill, Sonnet-Schwarm, 5 Researcher): **§15** API-Guthaben aus ChatGPT-Abo, Sign in with ChatGPT, ChatGPT-Kontext, gpt-live-1.1 in der API.
 > Ergänzt 28.10.2026, 15:35 (research-Skill, Sonnet-Schwarm, 3 Researcher): Modellstand (kein Nachfolger von gpt-live-1 in der API),
 > Sprachzuordnung der 9 Stimmen vom 16.10.2026, ChatGPT-Stimmen Miko/Sonna (GPT-Live-1.1) nur in der App.
 > Ergänzt 16.10.2026, 19:23: **§14 Praxis-Erkenntnisse aus Jarvis 1.8.100–1.8.108** (eigener Code, Commits, Logcat-Messung
@@ -42,6 +43,9 @@
 | 11 | API-Schlüssel | Standard-Key gehört auf einen Server; in einer verteilten App nur Ephemeral-Key — private Eigen-App mit eigenem Key ist bewusstes Restrisiko | §12 |
 | 12 | GPT-Live flüssig abspielen | Live liefert auch in Pausen Stille-Audio in Echtzeit → „spricht" nur per Pegel erkennen; Puffer wächst nie von selbst → Polster **in Pausen hinter Stille** aufbauen, Füll-Stille nur bei fast leerem Puffer, nie mitten in die Rede; Medienton statt Telefonmodus; Rückfall-Prüfung per Logcat-Tag `JarvisLiveRouting` | §14 |
 | 13 | Live vor Hintergrundarbeit | Ton-/Mikro-Faden `URGENT_AUDIO`, Socket-Lesefaden `AUDIO`; eigene Hinweise im Gespräch stumm (`GespraechsFokus.stilleHinweise`); nichts Blockierendes zwischen Füllstandsmessung und `write()` | §14.2 Nr. 9 |
+| 14 | Abrechnung über ChatGPT-Abo | Pro 100/200/500 und Business bringen monatlich API-Guthaben (100/200/500 USD), das **GPT-Live und Realtime** deckt — aber erst nach Opt-in „Organisation verknüpfen“ (gleiche E-Mail, Owner beider Seiten); verfällt zum Zyklusende | §15.1 |
+| 15 | „Sign in with ChatGPT“ als Abrechnungsweg | Nur `POST /v1/responses` (`store:false`, `stream:true`) über das ChatGPT-Planlimit; **kein Realtime, keine Audio-Eingabe, kein Hosted MCP** → für Sprach-Live untauglich | §15.2 |
+| 16 | ChatGPT-Erinnerungen in eigener App | Es gibt **keine** offizielle Lese-API für Memory/Chats; Realtime-Sitzung startet leer → eigenes Gedächtnis per Tool/Remote-MCP oder `instructions` einspeisen | §15.3 |
 
 ---
 
@@ -430,6 +434,37 @@ Bauregeln, die sich daraus ergeben:
 
 5. Hörprobe durch Frank (Satzanfänge vollständig, kein Stottern, kein Telefonklang). Ergänzend, ersetzt die Zahlen nicht.
 
+## 15. Abrechnung über ChatGPT-Abo, Sign in with ChatGPT und ChatGPT-Kontext (Stand 04.12.2026, 13:05)
+
+> Recherche 04.12.2026 (research-Skill, Engine C, 5 Sonnet-Researcher). Kernzitate des Hilfeartikels im Original-HTML
+> gegengeprüft; übrige OpenAI-Seiten per WebFetch (zusammenfassend) gelesen.
+
+### 15.1 API-Guthaben aus berechtigten ChatGPT-Abos
+- **[offiziell]** Berechtigt: „Pro 100, Pro 200, Pro 500, and eligible Business workspaces with paid Standard or Premium seats“; Plus, Testabos, Enterprise, Edu ausgeschlossen. Guthaben = Abo-Stufe (Pro 100 → 100 USD/Monat). Quelle: https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+- **[offiziell]** Deckung: „Responses and Chat Completions, Agents, Decisions, **GPT-Live and Realtime**, Images, and built-in tools“; **nicht**: „Codex usage through API keys“. Quelle: https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+- **[offiziell]** Opt-in: In ChatGPT unter Settings → Billing „Organisation verknüpfen“ (oder auf platform.openai.com). „Use the same email address for the ChatGPT account and the API account used to link.“ Pro: Abo-Inhaber **und** Owner der API-Organisation. Eine Organisation kann nur einen aktiven Link haben. Quelle: https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+- **[offiziell]** Erstes Guthaben anteilig für den Rest des laufenden Abrechnungszeitraums, verfällt am Zyklusende, kein Übertrag, nicht auf andere Organisationen übertragbar. Kontrolle: platform.openai.com → Billing → Credit grants. Quelle: https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+- **[offiziell]** „Availability also depends on the enabled cohort and country.“ → Ob es im eigenen Konto angeboten wird, zeigt nur die Billing-Seite. (Am 04.12.2026 in einem deutschen Pro-100-Konto sichtbar.) Quelle: https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+- **[offiziell]** Ist das Guthaben leer → HTTP 429 `credit_balance_exhausted`; Karte nur bei eigenem Auto-Recharge/Kauf belastet. Rate-, Spend- und Credit-Limits sind getrennt. Quelle: https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+- **[offiziell]** ChatGPT- und API-Abrechnung bleiben getrennt; das Guthaben erhöht keine ChatGPT-Limits. Quelle: https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions
+
+### 15.2 Sign in with ChatGPT (SIWC) / „ChatGPT plan usage“
+- **[offiziell]** Erlaubt nur `POST /v1/responses` mit `store:false`, `stream:true`, clientseitigen Function-/Custom-Tools. Ausgeschlossen: Hosted MCP/Connectors, `tool_search`, Bildgenerierung, File Search, Code Interpreter, Audio-/Video-Eingabe, Files- und Transkriptions-API. Realtime/WebRTC wird nicht genannt → **[Schluss]** nicht nutzbar („support for another … route is not permission to use it here“). Quelle: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+- **[offiziell]** Abrechnung über das ChatGPT-Planlimit, nicht über das API-Guthaben aus 15.1. Flow: Authorization Code + PKCE mit Loopback-Redirect `http://127.0.0.1:<port>/auth/callback`; Android-Eignung nicht belegt. Quelle: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+- **[offiziell]** „This does not grant access to their ChatGPT conversations or other account context.“ Quelle: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+
+### 15.3 ChatGPT-Kontext (Memory, Personalisierung, frühere Chats)
+- **[offiziell]** Keine Schnittstelle, mit der eine eigene App ChatGPT-Memory oder Chats liest; SIWC liefert nur Identität. **[Schluss]** Eine Realtime-/GPT-Live-API-Sitzung kennt nur `instructions`, eigene Eingaben und Tools — ChatGPT-Memory fließt nicht ein (für die Realtime-API nicht wörtlich belegt, für SIWC/Subscription-Sharing schon).
+- **[offiziell]** Gegenrichtung funktioniert: ChatGPT Voice (GPT-Live) nutzt Memory („Live can also use web search and memory.“, https://help.openai.com/en/articles/8400625-voice-mode-faq) und seit 23.09.2026 Plugins in Voice auf Web, iOS, Android (Release Notes https://help.openai.com/en/articles/6825453-chatgpt-release-notes). Custom-MCP-Verbindung: Pro „can connect custom MCP servers with read/fetch permissions“ (https://help.openai.com/en/articles/12584461-apps-in-chatgpt).
+- **[offiziell]** Realtime-API kann eigene Remote-MCP-Server (`type:"mcp"`, `server_url`, `allowed_tools`, `require_approval`) und Function Calling → eigenes Gedächtnis anbindbar; nach MCP-Aufrufen selbst `response.create` senden.
+- **[offiziell]** Memory-Export: Kein eigener Memory-Export/-Import; Erinnerungen unter Settings → Personalization → Memory ansehen und bewusst von Hand übernehmen. Der Datenexport (Data controls → Export) liefert Chats; ob gespeicherte Erinnerungen enthalten sind, ist **[unbestätigt]** (Quellen widersprechen sich). DSGVO-Auskunft über das Privacy Portal.
+- **[offiziell]** Advanced/Standard Voice in ChatGPT wird am 11.12.2026 abgeschaltet; GPT-Live ist der ChatGPT-Sprachmodus.
+
+### 15.4 Preise und Datenschutz Realtime (Nachtrag zu §8)
+- **[offiziell]** gpt-live-1.1 steht inzwischen in der API-Preisliste (0,05 USD/Min aktiv, 0,02 USD/Min Standby nur WebRTC, Backend extra); Realtime 2.1 Audio 32/64 USD je 1 Mio Token (Cache 0,40), mini 10/20. Quelle: https://developers.openai.com/api/docs/pricing
+- **[Schluss]** Grob gerechnet: 1 h Realtime 2.1 ≈ 13 USD mit gutem Cache, ≈ 94 USD ohne; GPT-Live ≈ 3 USD/h plus Backend → 100 USD/Monat reichen für GPT-Live deutlich länger.
+- **[offiziell]** API-Daten nicht fürs Training, 30 Tage Abuse-Monitoring; ZDR für `/v1/realtime` nur nach Freigabe; EU-Residenz (`eu.api.openai.com`) nur für freigeschaltete Organisationen.
+
 ## 🔗 Bezug zum Bug-Almanach
 
 | Best-Practice | Bug-Abschnitt (`bugs/apis/openai-live-realtime.md`) |
@@ -446,3 +481,4 @@ Bauregeln, die sich daraus ergeben:
 | §12 Sicherheit | D6 |
 | §13 Optionskataloge | A13, E1, E2 |
 | §14 Praxis Jarvis (Wiedergabe) | F13–F19 |
+| §15 Abo-Guthaben, SIWC, ChatGPT-Kontext | H1–H5 |
