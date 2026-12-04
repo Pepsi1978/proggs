@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Nachbesserung der Handy-Govee-Lampe und der Mac-Brücke; JarvisWindows hat keine Govee-Anbindung",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T14:53:22+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T14:56:30+01:00"
 }
