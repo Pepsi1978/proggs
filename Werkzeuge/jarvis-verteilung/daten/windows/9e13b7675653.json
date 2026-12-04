@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Automatisches Lesen der Raumklima-Startkarte des Handys; JarvisWindows hat keine Raumklima-Karte (auch JarvisMac nicht), raumklima_lesen steht Chat und Sprache über die Handy-Werkzeuge zur Verfügung",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T14:53:22+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T14:57:00+01:00"
 }
