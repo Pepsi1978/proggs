@@ -36,6 +36,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -165,6 +171,7 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     var einstellungenOffen by remember { mutableStateOf(false) }
     var reiterAnlegenOffen by remember { mutableStateOf(false) }
     var reiterLoeschenId by remember { mutableStateOf<Long?>(null) }
+    var umzugSatzId by remember { mutableStateOf<Long?>(null) }
     var ziehReihe by remember { mutableStateOf<List<Long>?>(null) }
 
     LaunchedEffect(Unit) { MentalitaetSpeicher.sicher(appContext) }
@@ -194,6 +201,13 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(bearbeiteSatzId, bearbeiteSatz) {
         if (bearbeiteSatzId != null && bearbeiteSatz == null) bearbeiteSatzId = null
     }
+    val umzugSatz = remember(saetze, umzugSatzId) {
+        umzugSatzId?.let { id -> saetze.firstOrNull { it.id == id } }
+    }
+    LaunchedEffect(umzugSatzId, umzugSatz) {
+        // Satz inzwischen gelöscht oder woanders (auch per Abgleich): Auswahl schließen, ohne etwas zu ändern.
+        if (umzugSatzId != null && umzugSatz == null) umzugSatzId = null
+    }
 
     fun schliessen() {
         vm.mentalitaetAufnahmeBeenden()
@@ -213,6 +227,7 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
         ziehReihe = null
         reglerSatzId = null
         bearbeiteSatzId = null
+        umzugSatzId = null
         MentalitaetSpeicher.gewaehlterReiter.value = id
     }
 
@@ -220,6 +235,7 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
         when {
             reiterAnlegenOffen -> reiterAnlegenOffen = false
             reiterLoeschenId != null -> reiterLoeschenId = null
+            umzugSatzId != null -> umzugSatzId = null
             einstellungenOffen -> einstellungenOffen = false
             reglerSatzId != null -> reglerSatzId = null
             bearbeiteSatzId != null -> bearbeiteSatzId = null
@@ -438,12 +454,14 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                                 customActions = listOfNotNull(
                                     CustomAccessibilityAction("Nach oben verschieben") { speichereReihenfolge(schiebe(index - 1)); true }.takeIf { index > 0 },
                                     CustomAccessibilityAction("Nach unten verschieben") { speichereReihenfolge(schiebe(index + 1)); true }.takeIf { index < alleIds.lastIndex },
+                                    CustomAccessibilityAction("In anderen Reiter kopieren oder verschieben") { einstellungenOffen = false; reglerSatzId = null; bearbeiteSatzId = null; umzugSatzId = satz.id; true },
                                 )
                             },
                             griffModifier = reorderHandle(reorder, satz.id),
                             unterdrueckeKlick = { reorder.dragging || reorder.draggedId != null },
                             beiSatzTippen = { einstellungenOffen = false; reglerSatzId = null; bearbeiteSatzId = satz.id },
                             beiZahlTippen = { einstellungenOffen = false; bearbeiteSatzId = null; reglerSatzId = satz.id },
+                            beiPfeilTippen = { einstellungenOffen = false; bearbeiteSatzId = null; reglerSatzId = null; umzugSatzId = satz.id },
                         )
                     }
                 }
@@ -729,6 +747,28 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
             )
         }
 
+        // ---- Satz in einen anderen Reiter kopieren oder verschieben (Abbrechen ändert nichts)
+        umzugSatz?.let { satz ->
+            SatzUmzugEbene(
+                satz = satz,
+                quelleId = gewaehlt,
+                reiterListe = reiterListe,
+                beiAuswahl = { kopieren, zielId ->
+                    umzugSatzId = null
+                    val zielName = reiterListe.firstOrNull { it.id == zielId }?.name ?: "?"
+                    ToolsAnsicht.hintergrund.launch {
+                        val ergebnis = if (kopieren) MentalitaetSpeicher.kopieren(appContext, satz.id, zielId)
+                        else MentalitaetSpeicher.verschieben(appContext, satz.id, zielId)
+                        vm.meldung = ergebnis.fold(
+                            { if (kopieren) "Satz nach „$zielName“ kopiert." else "Satz nach „$zielName“ verschoben." },
+                            { it.message ?: "Das hat nicht geklappt." },
+                        )
+                    }
+                },
+                schliessen = { umzugSatzId = null },
+            )
+        }
+
         // ---- Satz bearbeiten oder löschen (Wurzelebene über der Tastatur statt Dialog-Fenster)
         bearbeiteSatz?.let { satz ->
             SatzBearbeitenEbene(
@@ -763,6 +803,7 @@ private fun MentalSatzKarte(
     unterdrueckeKlick: () -> Boolean,
     beiSatzTippen: () -> Unit,
     beiZahlTippen: () -> Unit,
+    beiPfeilTippen: () -> Unit,
 ) {
     val f = LocalFarben.current
     val form = RoundedCornerShape(20.dp)
@@ -831,7 +872,22 @@ private fun MentalSatzKarte(
             }
         }
 
-        // Rechts neben jedem Satz: NUR die Wiederholungszahl (kein Lautsprechersymbol).
+        // Großer, dicker Verschiebepfeil: Satz in einen anderen Reiter kopieren oder verschieben.
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MENTAL_AKZENT.copy(alpha = 0.16f))
+                .border(1.dp, MENTAL_AKZENT.copy(alpha = 0.55f), CircleShape)
+                .antippen(aktion = beiPfeilTippen)
+                .semantics { contentDescription = "In anderen Reiter kopieren oder verschieben" },
+            contentAlignment = Alignment.Center,
+        ) {
+            VerschiebePfeil(MENTAL_AKZENT, Modifier.size(28.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+
+        // Rechts neben jedem Satz: die Wiederholungszahl (kein Lautsprechersymbol).
         Box(
             Modifier
                 .size(48.dp)
@@ -1501,6 +1557,79 @@ private fun ReiterChip(reiter: MentalReiter, anzahl: Int, aktiv: Boolean, spielt
 }
 
 /** Gemeinsamer Rahmen der Reiter-Ebenen: abgedunkelter Hintergrund, Glaskarte unten (über der Tastatur). */
+/** Dicker Pfeil nach rechts mit runden Enden (gut erkennbar auch klein). */
+@Composable
+private fun VerschiebePfeil(farbe: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val strich = Stroke(width = w * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val pfad = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.14f, h * 0.5f); lineTo(w * 0.80f, h * 0.5f)
+            moveTo(w * 0.50f, h * 0.20f); lineTo(w * 0.82f, h * 0.5f); lineTo(w * 0.50f, h * 0.80f)
+        }
+        drawPath(pfad, farbe, style = strich)
+    }
+}
+
+/**
+ * Auswahl für den Pfeil an einem Satz: erst „Kopieren“ oder „Verschieben“ (untereinander), dann der Zielreiter aus dem
+ * aktuellen Bestand (Allgemein, Arbeit, Menschen und alle eigenen). Abbrechen, Zurück oder Tipp daneben ändern nichts.
+ */
+@Composable
+private fun SatzUmzugEbene(
+    satz: MentalSatz,
+    quelleId: Long,
+    reiterListe: List<MentalReiter>,
+    beiAuswahl: (kopieren: Boolean, zielId: Long) -> Unit,
+    schliessen: () -> Unit,
+) {
+    val f = LocalFarben.current
+    var kopieren by remember(satz.id) { mutableStateOf<Boolean?>(null) }
+    MentalEbene(schliessen) {
+        Text(
+            when (kopieren) {
+                null -> "Was möchtest du mit dem Satz tun?"
+                true -> "In welchen Reiter kopieren?"
+                false -> "In welchen Reiter verschieben?"
+            },
+            color = f.text, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+        )
+        Text(
+            "„${satz.text}“",
+            Modifier.padding(top = 6.dp),
+            color = MENTAL_AKZENT, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        )
+        val modus = kopieren
+        if (modus == null) {
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Knopf("Kopieren", Modifier.fillMaxWidth(), icon = Icons.Rounded.ContentCopy, farbe = MENTAL_AKZENT) { kopieren = true }
+                Knopf("Verschieben", Modifier.fillMaxWidth(), farbe = MENTAL_AKZENT) { kopieren = false }
+                Knopf("Abbrechen", Modifier.fillMaxWidth(), haupt = false, aktion = schliessen)
+            }
+        } else {
+            // Verschieben in den eigenen Reiter ergibt nichts; Kopieren dorthin legt ein Duplikat an und bleibt möglich.
+            val ziele = if (modus) reiterListe else reiterListe.filter { it.id != quelleId }
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (ziele.isEmpty()) {
+                    Text("Es gibt keinen anderen Reiter. Lege zuerst mit Plus einen an.", color = f.textLeise, fontSize = 14.sp)
+                }
+                ziele.forEach { r ->
+                    Knopf(
+                        if (r.id == quelleId) "${r.name} (dieser Reiter)" else r.name,
+                        Modifier.fillMaxWidth(),
+                        haupt = false,
+                    ) { beiAuswahl(modus, r.id) }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Knopf("Zurück", Modifier.weight(1f), haupt = false) { kopieren = null }
+                    Knopf("Abbrechen", Modifier.weight(1f), haupt = false, icon = Icons.Rounded.Close, aktion = schliessen)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MentalEbene(schliessen: () -> Unit, inhalt: @Composable () -> Unit) {
     val f = LocalFarben.current

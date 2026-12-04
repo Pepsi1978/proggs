@@ -218,6 +218,9 @@ object MentalitaetSpeicher {
     private val sperre = Mutex()
     private val zufall = SecureRandom()
 
+    const val SATZ_FEHLT = "Diesen mentalen Satz gibt es nicht mehr (gerade gelöscht oder per Abgleich geändert)."
+    const val REITER_FEHLT = "Diesen Reiter gibt es nicht (mehr)."
+
     private fun datei(context: Context, pfad: String = DATEI) = File(context.filesDir, pfad)
 
     /** Für den Abgleich: Schreiben von außen unter derselben Sperre wie eigene Änderungen. */
@@ -442,12 +445,14 @@ object MentalitaetSpeicher {
             if (reiterListe != _reiter.value) {
                 schreibeDatei(context, REITER_DATEI, serialisiereReiter(reiterListe))
             }
-            if (allgemeinNeu != alt.filter { it.reiter == ALLGEMEIN_ID } || !datei(context).exists()) {
-                schreibeDatei(context, DATEI, serialisiereListe(allgemeinNeu))
-            }
-            if (andereNeu != alt.filter { it.reiter != ALLGEMEIN_ID }) {
-                schreibeDatei(context, REITER_SAETZE_DATEI, serialisiereListe(andereNeu, mitReiter = true))
-            }
+            val allgemeinSchreiben = allgemeinNeu != alt.filter { it.reiter == ALLGEMEIN_ID } || !datei(context).exists()
+            val andereSchreiben = andereNeu != alt.filter { it.reiter != ALLGEMEIN_ID }
+            fun allgemeinDatei() { if (allgemeinSchreiben) schreibeDatei(context, DATEI, serialisiereListe(allgemeinNeu)) }
+            fun andereDatei() { if (andereSchreiben) schreibeDatei(context, REITER_SAETZE_DATEI, serialisiereListe(andereNeu, mitReiter = true)) }
+            // Wandert ein Satz zwischen „Allgemein“ und einem anderen Reiter, zuerst die Datei schreiben, die ihn bekommt:
+            // Bricht es dazwischen ab, steht er kurz doppelt (beim Lesen nach id zusammengefasst), geht aber nie verloren.
+            val altAllgemein = alt.filter { it.reiter == ALLGEMEIN_ID }.map { it.id }.toHashSet()
+            if (allgemeinNeu.any { it.id !in altAllgemein }) { allgemeinDatei(); andereDatei() } else { andereDatei(); allgemeinDatei() }
         } catch (fehler: Exception) {
             // Teilweise geschrieben: Speicher und Ansicht auf den wirklichen Stand der Dateien bringen, damit kein Vergleich danach daneben liegt.
             runCatching { liesDateien(context) }.onSuccess { (saetze, reiter) ->
@@ -494,51 +499,126 @@ object MentalitaetSpeicher {
         }
     }
 
-    suspend fun wiederholungenSetzen(context: Context, id: Long, wert: Int) {
+    /** Liefert null bei Erfolg (auch wenn sich nichts ändern musste), sonst den Grund. */
+    suspend fun wiederholungenSetzen(context: Context, id: Long, wert: Int): String? {
         val clamped = wert.coerceIn(MIN_WIEDERHOLUNGEN, MAX_WIEDERHOLUNGEN)
         val app = context.applicationContext
-        sperre.withLock {
+        return sperre.withLock {
             laden(app)
             withContext(Dispatchers.IO + NonCancellable) {
                 val alt = _stand.value
-                val vorhanden = alt.firstOrNull { it.id == id } ?: return@withContext
-                if (vorhanden.wiederholungen == clamped) return@withContext
+                val vorhanden = alt.firstOrNull { it.id == id } ?: return@withContext SATZ_FEHLT
+                if (vorhanden.wiederholungen == clamped) return@withContext null
                 val neu = alt.map { if (it.id == id) it.copy(wiederholungen = clamped) else it }
-                runCatching { schreibe(app, neu) }
-                    .onFailure { _hinweis.value = "Die Wiederholungszahl ließ sich nicht speichern (Speicher voll?)." }
+                runCatching { schreibe(app, neu); null }
+                    .getOrElse { "Die Wiederholungszahl ließ sich nicht speichern (Speicher voll?).".also { g -> _hinweis.value = g } }
             }
         }
     }
 
-    suspend fun textAendern(context: Context, id: Long, neuerText: String) {
+    suspend fun textAendern(context: Context, id: Long, neuerText: String): String? {
         val sauber = neuerText.trim()
-        if (sauber.isEmpty()) return
+        if (sauber.isEmpty()) return "Der Satz darf nicht leer sein."
         val app = context.applicationContext
-        sperre.withLock {
+        return sperre.withLock {
             laden(app)
             withContext(Dispatchers.IO + NonCancellable) {
                 val alt = _stand.value
-                val vorhanden = alt.firstOrNull { it.id == id } ?: return@withContext
-                if (vorhanden.text == sauber) return@withContext
+                val vorhanden = alt.firstOrNull { it.id == id } ?: return@withContext SATZ_FEHLT
+                if (vorhanden.text == sauber) return@withContext null
                 val neu = alt.map { if (it.id == id) it.copy(text = sauber) else it }
-                runCatching { schreibe(app, neu) }
-                    .onFailure { _hinweis.value = "Die Änderung ließ sich nicht speichern (Speicher voll?)." }
+                runCatching { schreibe(app, neu); null }
+                    .getOrElse { "Die Änderung ließ sich nicht speichern (Speicher voll?).".also { g -> _hinweis.value = g } }
             }
         }
     }
 
-    suspend fun loeschen(context: Context, id: Long) {
+    suspend fun loeschen(context: Context, id: Long): String? {
         val app = context.applicationContext
-        sperre.withLock {
+        return sperre.withLock {
             laden(app)
             withContext(Dispatchers.IO + NonCancellable) {
                 val alt = _stand.value
-                if (alt.none { it.id == id }) return@withContext
+                if (alt.none { it.id == id }) return@withContext SATZ_FEHLT
                 val neu = alt.filterNot { it.id == id }
-                runCatching { schreibe(app, neu) }
-                    .onFailure { _hinweis.value = "Der Satz ließ sich nicht löschen (Speicher voll?)." }
+                runCatching { schreibe(app, neu); null }
+                    .getOrElse { "Der Satz ließ sich nicht löschen (Speicher voll?).".also { g -> _hinweis.value = g } }
             }
         }
+    }
+
+    /**
+     * Kopiert einen Satz ans Ende von Reiter [zielId]: neuer Eintrag mit eigener id, gleichem Text und gleicher Wiederholungszahl;
+     * das Original bleibt unverändert. Ein unbekannter Zielreiter ist ein Fehler (nie Ersatz durch einen anderen).
+     */
+    suspend fun kopieren(context: Context, id: Long, zielId: Long): Result<MentalSatz> {
+        val app = context.applicationContext
+        return sperre.withLock {
+            laden(app)
+            withContext(Dispatchers.IO + NonCancellable) {
+                val alt = _stand.value
+                if (_reiter.value.none { it.id == zielId }) return@withContext Result.failure(IllegalStateException(REITER_FEHLT))
+                if (alt.none { it.id == id }) return@withContext Result.failure(IllegalStateException(SATZ_FEHLT))
+                val neu = kopiereSatz(alt, id, zielId, neueId(alt.map { it.id }.toSet() + _reiter.value.map { it.id }))
+                runCatching {
+                    schreibe(app, neu)
+                    neu.last()
+                }.onFailure { _hinweis.value = "Der Satz ließ sich nicht kopieren (Speicher voll?)." }
+            }
+        }
+    }
+
+    /**
+     * Verschiebt einen Satz ans Ende von Reiter [zielId]: dieselbe id, derselbe Text, dieselbe Wiederholungszahl,
+     * danach nicht mehr im bisherigen Reiter. Liegt er schon dort, ändert sich nichts.
+     */
+    suspend fun verschieben(context: Context, id: Long, zielId: Long): Result<MentalSatz> {
+        val app = context.applicationContext
+        return sperre.withLock {
+            laden(app)
+            withContext(Dispatchers.IO + NonCancellable) {
+                val alt = _stand.value
+                val reiterListe = _reiter.value
+                if (reiterListe.none { it.id == zielId }) return@withContext Result.failure(IllegalStateException(REITER_FEHLT))
+                val satz = alt.firstOrNull { it.id == id } ?: return@withContext Result.failure(IllegalStateException(SATZ_FEHLT))
+                if (effektiverReiter(satz, reiterListe) == zielId) return@withContext Result.success(satz)
+                val neu = verschiebeSatz(alt, id, zielId)
+                runCatching {
+                    schreibe(app, neu)
+                    neu.first { it.id == id }
+                }.onFailure { _hinweis.value = "Der Satz ließ sich nicht verschieben (Speicher voll?)." }
+            }
+        }
+    }
+
+    /** Setzt einen Satz innerhalb seines Reiters an Stelle [ziel] (0 = ganz oben, über das Ende hinaus = ganz unten); liefert die neue Stelle. */
+    suspend fun positionSetzen(context: Context, id: Long, ziel: Int): Result<Int> {
+        val app = context.applicationContext
+        return sperre.withLock {
+            laden(app)
+            withContext(Dispatchers.IO + NonCancellable) {
+                val alt = _stand.value
+                val reiterListe = _reiter.value
+                val satz = alt.firstOrNull { it.id == id } ?: return@withContext Result.failure(IllegalStateException(SATZ_FEHLT))
+                val ids = saetzeImReiter(alt, reiterListe, effektiverReiter(satz, reiterListe)).map { it.id }.toMutableList()
+                val stelle = ziel.coerceIn(0, ids.lastIndex)
+                ids.remove(id)
+                ids.add(stelle, id)
+                val neu = ordneInReiter(alt, ids)
+                if (neu.map { it.id } == alt.map { it.id }) return@withContext Result.success(stelle)
+                runCatching {
+                    schreibe(app, neu)
+                    stelle
+                }.onFailure { _hinweis.value = "Die neue Reihenfolge ließ sich nicht speichern (Speicher voll?)." }
+            }
+        }
+    }
+
+    /** Öffnet einen Reiter in der Ansicht (wie ein Tipp auf ihn). */
+    fun reiterOeffnen(id: Long): Boolean {
+        if (_reiter.value.none { it.id == id }) return false
+        gewaehlterReiter.value = id
+        return true
     }
 
     /**
@@ -613,4 +693,16 @@ fun ordneInReiter(liste: List<MentalSatz>, ids: List<Long>): List<MentalSatz> {
     val menge = ids.toHashSet()
     val geordnet = ordneNachIds(liste.filter { it.id in menge }, ids).iterator()
     return liste.map { if (it.id in menge) geordnet.next() else it }
+}
+
+/** Hängt eine Kopie von Satz [id] mit der id [neueId] ans Ende von Reiter [zielId]; alles andere bleibt unverändert. */
+fun kopiereSatz(liste: List<MentalSatz>, id: Long, zielId: Long, neueId: Long): List<MentalSatz> {
+    val satz = liste.first { it.id == id }
+    return liste + satz.copy(id = neueId, reiter = zielId)
+}
+
+/** Nimmt Satz [id] aus seiner Stelle und hängt ihn mit Reiter [zielId] ans Ende (dieselbe id, Text und Wiederholungszahl). */
+fun verschiebeSatz(liste: List<MentalSatz>, id: Long, zielId: Long): List<MentalSatz> {
+    val satz = liste.first { it.id == id }
+    return liste.filterNot { it.id == id } + satz.copy(reiter = zielId)
 }
