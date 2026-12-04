@@ -26,7 +26,9 @@ object NachtragsAufbereitung {
         "1. Franks eigene Worte sind maßgeblich. Ein ENTWURF des Gesprächsmodells ist nur Hilfe; widerspricht er Franks Worten, gelten Franks Worte. " +
         "Sind Franks Worte nur eine Bestätigung („ja, mach das“), gilt der Inhalt aus Entwurf und Gespräch.\n" +
         "2. Nutze URSPRÜNGLICHEN AUFTRAG, FRÜHERE NACHTRÄGE und GESPRÄCH, um Bezüge aufzulösen („das da“, „wie vorhin“, „der Knopf“) und eindeutige " +
-        "Spracherkennungsfehler zu korrigieren (falsch gehörte App-, Funktions- und Fachbegriffe, die aus dem Kontext eindeutig sind).\n" +
+        "Spracherkennungsfehler zu korrigieren (falsch gehörte App-, Funktions- und Fachbegriffe, die aus dem Kontext eindeutig sind). Eigennamen " +
+        "nie durch ähnlich klingende ersetzen; Franks Programmiermodelle heißen ${ProgrammiererVorlage.MODELL_OPTIONEN.joinToString(", ") { it.second }} " +
+        "(„Sol“ ist Sol 6.2, nie „Sonnet“).\n" +
         "3. Erhalte jede Anforderung, jeden Wunsch, jedes Detail, jede Einschränkung, jede Zahl, jeden Namen und jeden genannten Zusammenhang. " +
         "Lass nichts Inhaltliches weg, auch keine Nebenbemerkung, die das Ergebnis beeinflusst.\n" +
         "4. Ergänze nur, was sich aus dem Kontext eindeutig ergibt. Erfinde keine Anforderungen, ändere Franks Absicht nicht, gib keine Lösungswege, " +
