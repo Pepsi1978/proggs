@@ -1,0 +1,13 @@
+{
+ "quelle": "57db53f1864be6cb6c122ebcf1b0e8d48b9b0cac",
+ "plattform": "windows",
+ "titel": "Jarvis: nachträge im gespräch nie mehr gekürzt anzeigen, angekommen-meldung des hooks nur mit nummer (1.8.1007)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-04T14:53:14+01:00"
+}
