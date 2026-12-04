@@ -25,10 +25,11 @@ gefunden" und installiert nur, wenn der `versionCode` wirklich höher ist als de
 ## Nie auf den Upload warten
 
 Das APK-Update ist Franks Rückfallebene, entscheidend ist die Installation auf dem Handy. Reihenfolge am Ende einer
-Aufgabe: Bauen, Version, Commit, Push, Installation, dann dieser Skill, und danach **sofort** die Abschlussmeldung und die
-Code-Review-Frage. Am Mac baut und prüft das Skript, übergibt das Ablegen und das Warten auf Google Drive an einen
+Aufgabe (Profilregel „Abschlussrunde vor Bau und Installation“): Version, Commit, Push, Review- und Tablet-Frage, gewähltes
+Review samt Fix-Commit und Push, genau ein Bau, Installation, dann dieser Skill als letzter Schritt und **sofort** die
+Abschlussmeldung, ohne erneute Review-Frage. Am Mac baut und prüft das Skript, übergibt das Ablegen und das Warten auf Google Drive an einen
 eigenständigen Prozess und endet mit `APK_UPDATE_STATUS=gestartet`. Dieser Prozess überlebt das Schließen der Sitzung.
-Liefert das Code-Review Änderungen, den Skill danach erneut starten: Der neue Lauf bricht einen noch laufenden Upload ab, nimmt
+Ändert ein späterer Nachtrag die App, den Skill danach erneut starten: Der neue Lauf bricht einen noch laufenden Upload ab, nimmt
 dessen APK aus dem Ordner und lädt die neue hoch. Unter Windows entfällt das Warten, weil das Skript dort keinen Upload-Beleg abfragt.
 
 ## Bauen aus der Cloud

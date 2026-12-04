@@ -611,7 +611,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     return ausweg(e)
                 }
                 // Sol im per Knopf gewählten Codex CLI genauso: Nur Frank entscheidet das Review, nicht das Modell.
-                if (vorwahlCli == CLI_CODEX && !Regex("(?i)review").containsMatchIn(katalogWorte.orEmpty())) a.remove("review")
+                if (vorwahlCli == CLI_CODEX && !Regex("(?i)review").containsMatchIn(katalogWorte.orEmpty())) { a.remove("review"); a.remove("review_umfang") }
+                // Sol im Codex CLI per Sprache genauso (der Umfang geht seit 04.12.2026 als Franks Wahl an die Sitzung).
+                if (modell == MODELL_SOL && cli == CLI_CODEX && !ausChatGpt && gespraech.isNotEmpty() && !Regex("(?i)review").containsMatchIn(katalogWorte.orEmpty())) {
+                    a.remove("review"); a.remove("review_umfang")
+                }
                 // Alle CLIs ohne eigene Review-Frage (Antigravity, Codex, Kimi Code).
                 if (katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE)) {
                     // Wie beim Modell: In der App zählt eine Review-Angabe nur, wenn Franks eigene Worte sie enthalten. Die Brücke nennt sie verbindlich seine Wahl.
@@ -620,8 +624,15 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     if (reviewUmfang(a) != null && !a.has("review")) a.put("review", true)
                 }
                 // Tablet (nur Jarvis): zählt nur, wenn Franks eigene Worte das Tablet nennen; sonst fragt die Karte.
-                if (!ausChatGpt && gespraech.isNotEmpty() && !Regex("(?i)tablet").containsMatchIn(katalogWorte.orEmpty())) a.remove("tablet")
+                // Ja nur mit ausdrücklichem Installationswunsch („auch aufs Tablet“, „aufs Tablet installieren“), nie wegen „Tablet-Layout“ o. Ä.
+                if (!ausChatGpt && gespraech.isNotEmpty()) {
+                    val w = katalogWorte.orEmpty()
+                    if (a.opt("tablet") == true && (!TABLET_JA.containsMatchIn(w) || TABLET_NEIN.containsMatchIn(w))) a.remove("tablet")
+                    if (a.opt("tablet") == false && !Regex("(?i)tablet").containsMatchIn(w)) a.remove("tablet")
+                }
                 if (a.opt("tablet") !is Boolean || !istJarvis(appName)) a.remove("tablet")
+                // Eine schon bekannte Tablet-Wahl reist mit den Review-Karten mit (sonst fragte die Tablet-Karte noch einmal).
+                suspend fun vorab(w: OffeneWahl) = wahlAnbieten(w.copy(vorTablet = when (a.opt("tablet")) { true -> REVIEW_JA; false -> REVIEW_NEIN; else -> "" }))
                 // Review per Programmierbutton vor dem Absenden gewählt (Antigravity, Franks Wunsch vom 23.11.2026): verbindlich aus dem Einstieg,
                 // gegen jede Angabe des Modells; dann weder Karte noch Rückfrage, das Review läuft danach im gewählten Umfang.
                 vorwahl?.let { ProgrammiererVorlage.review(it.text) }?.let { r ->
@@ -656,22 +667,27 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                         ausweg(Ergebnis("${katalog.modell.name} ist nicht gestartet: Das Antigravity CLI läuft nur am Mac, am Windows-PC, am Power-PC oder auf dem Hostinger-Server, nicht in der Cloud.", fehler = true))
                     // Antigravity, auch frei genannt: vor jedem Start „Review: Ja oder Nein?“, bei Ja danach der Umfang (Franks Wahl vom 31.10.2026).
                     katalog is OpenLauncherKatalog.Wahl && katalog.cli == CLI_ANTIGRAVITY && (!a.has("review") || a.optBoolean("review") && reviewUmfang(a) == null) ->
-                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, gespraech, null, ziel, (knopfModell ?: antwortModell) ?: katalog.modell.name, CLI_ANTIGRAVITY,
+                        vorab(OffeneWahl(appName, auftrag, false, neu, gespraech, null, ziel, (knopfModell ?: antwortModell) ?: katalog.modell.name, CLI_ANTIGRAVITY,
                             if (a.has("review")) STUFE_REVIEW_UMFANG else STUFE_REVIEW, runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade(),
                             zusatz = "${katalog.effort}|${katalog.profil}|${katalog.modus}",
                             gewaehlt = "${katalog.modell.anbieter}\t${katalog.modell.slug}\t${katalog.modell.name}"))
                     // Vollbildauswahl im Codex oder Kimi Code CLI: Die Sitzung kann nicht selbst nach dem Review fragen; alle übrigen Angaben stehen schon fest.
                     freieAngabe != null && katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && reviewFehlt(a) ->
-                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, gespraech, null, ziel, katalog.modell.name, katalog.cli, reviewStufe(a),
+                        vorab(OffeneWahl(appName, auftrag, false, neu, gespraech, null, ziel, katalog.modell.name, katalog.cli, reviewStufe(a),
                             runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade(), zusatz = "${katalog.effort}|${katalog.profil}|${katalog.modus}",
                             gewaehlt = "${katalog.modell.anbieter}\t${katalog.modell.slug}\t${katalog.modell.name}"))
                     // Ohne Hooks (Codex und Kimi Code CLI) kann die Sitzung nicht selbst nach dem Review fragen: wie bei Sol im Codex CLI vorher fragen.
                     (knopfModell ?: antwortModell)?.takeIf { ProgrammiererVorlage.katalogName(it) != null } != null && katalog is OpenLauncherKatalog.Wahl &&
                         katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && reviewFehlt(a) ->
-                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, (knopfModell ?: antwortModell).orEmpty(), katalog.cli, reviewStufe(a),
+                        vorab(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, (knopfModell ?: antwortModell).orEmpty(), katalog.cli, reviewStufe(a),
                             runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade(), zusatz = ZUSATZ_FELDER.joinToString("|") { a.optString(it).trim() }))
                     // Review steht fest, bei Jarvis fehlt noch das Tablet (Franks Wunsch vom 04.12.2026: beide Entscheidungen vor dem Start, wenn die Sitzung nicht fragen kann).
-                    katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && istJarvis(appName) && !a.has("tablet") && a.has("review") ->
+                    // Alle übrigen Wege in diese CLIs (per Sprache, aus ChatGPT): ebenfalls erst Review, dann bei Jarvis das Tablet.
+                    katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && reviewFehlt(a) ->
+                        vorab(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, ((knopfModell ?: antwortModell) ?: katalog.modell.name), katalog.cli,
+                            reviewStufe(a), runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade(), zusatz = "${katalog.effort}|${katalog.profil}|${katalog.modus}",
+                            gewaehlt = "${katalog.modell.anbieter}\t${katalog.modell.slug}\t${katalog.modell.name}"))
+                    katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE) && istJarvis(appName) && !a.has("tablet") ->
                         wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel,
                             ((knopfModell ?: antwortModell) ?: katalog.modell.name), katalog.cli, STUFE_TABLET, runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade(),
                             zusatz = "${katalog.effort}|${katalog.profil}|${katalog.modus}", gewaehlt = "${katalog.modell.anbieter}\t${katalog.modell.slug}\t${katalog.modell.name}",
@@ -696,7 +712,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     modell == MODELL_SOL && cli.isEmpty() && ziel != "cloud" && rechnerDa(ziel) ->
                         wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, MODELL_SOL, stufe = STUFE_CLI, runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade()))
                     modell == MODELL_SOL && cli == CLI_CODEX && reviewFehlt(a) && ziel != "cloud" && rechnerDa(ziel) ->
-                        wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, MODELL_SOL, CLI_CODEX, reviewStufe(a), runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade()))
+                        vorab(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, MODELL_SOL, CLI_CODEX, reviewStufe(a), runde = worte?.aktuell.orEmpty(), anhaenge = anhangPfade()))
                     modell == MODELL_SOL && cli == CLI_CODEX && istJarvis(appName) && !a.has("tablet") && ziel != "cloud" && rechnerDa(ziel) ->
                         wahlAnbieten(OffeneWahl(appName, auftrag, false, neu, herkunft().second, null, ziel, MODELL_SOL, CLI_CODEX, STUFE_TABLET, runde = worte?.aktuell.orEmpty(),
                             anhaenge = anhangPfade(), vorReview = vorReview(a)))
@@ -856,7 +872,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                                   /** Antigravity: das schon geprüfte Modell (Anbieter, Slug, Name; Tab-getrennt), damit der Tipp genau dieses startet. */
                                   val gewaehlt: String = "",
                                   /** Tablet-Stufe: die schon getroffene Review-Wahl (nein, standard, sehr_ausfuehrlich). */
-                                  val vorReview: String = "")
+                                  val vorReview: String = "",
+                                  /** Schon bekannte Tablet-Wahl (ja, nein) aus Franks Worten; leer = die Tablet-Karte fragt. */
+                                  val vorTablet: String = "")
 
     /** Ein per Knopf gestarteter Auftrag, gemerkt je Gespräch für [KNOPF_FRIST_MS] (siehe [knopfStartIn]). */
     /** Eine mit Modelleinstieg gesendete Nachricht: [text] kennzeichnet die Runde, [start] den schon laufenden Auftrag. Nur im Speicher, nach einem Neustart wird nichts geerbt. */
@@ -912,12 +930,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val fragen = buildList {
             if (w.stufe == STUFE_REVIEW) add("„Code-Review nach Commit und Push, vor Bau und Installation: Nein, Standard oder sehr ausführlich mit bis zu 100 Findings?“")
             if (w.stufe == STUFE_REVIEW_UMFANG) add("„Review Standard oder sehr ausführlich mit bis zu 100 Findings?“")
-            if (jarvis) add("„Soll die fertige Version zusätzlich aufs Tablet? Ja oder Nein?“")
+            if (jarvis && w.vorTablet.isEmpty()) add("„Soll die fertige Version zusätzlich aufs Tablet? Ja oder Nein?“")
         }
         val werte = buildList {
             if (w.stufe != STUFE_TABLET) add("review=false bzw. review=true mit review_umfang=$REVIEW_STANDARD oder $REVIEW_SEHR_AUSFUEHRLICH")
             else add(if (w.vorReview.isEmpty() || w.vorReview == REVIEW_NEIN) "review=false" else "review=true, review_umfang=${w.vorReview}")
-            if (jarvis) add("tablet=true nur bei Franks ausdrücklichem Ja, sonst tablet=false")
+            if (jarvis) add(if (w.vorTablet.isNotEmpty()) "tablet=${w.vorTablet == REVIEW_JA}" else "tablet=true nur bei Franks ausdrücklichem Ja, sonst tablet=false")
         }
         return "Noch nichts gestartet: $name im $cliName kann während der Sitzung nicht fragen, deshalb fragt Jarvis vorher (das gehört zum Ablauf und ist kein " +
             "ungefragt angefordertes Review). Frag Frank kurz ${fragen.joinToString(" und ")} und rufe programmieren danach mit demselben Auftrag, $modellArg, " +
@@ -1008,8 +1026,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             // Zweiter Aufruf derselben Runde: keine zweite Karte, die offene übernimmt den neu gefassten Auftrag.
             offeneWahlen.entries.firstOrNull { it.value.gespraech == gespraech && w.runde.isNotEmpty() && it.value.runde == w.runde &&
                 System.currentTimeMillis() - it.value.seit < KNOPF_FRIST_MS && it.value.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG, STUFE_TABLET) }?.let { (id, alt) ->
-                val neuGefasst = alt.copy(app = w.app, auftrag = w.auftrag, neu = w.neu, ziel = w.ziel, modell = w.modell, zusatz = w.zusatz, gewaehlt = w.gewaehlt,
-                    anhaenge = w.anhaenge.ifEmpty { alt.anhaenge })
+                val neuGefasst = alt.copy(app = w.app, auftrag = w.auftrag, neu = w.neu, ziel = w.ziel, modell = w.modell, cli = w.cli, zusatz = w.zusatz, gewaehlt = w.gewaehlt,
+                    vorTablet = w.vorTablet.ifEmpty { alt.vorTablet }, anhaenge = w.anhaenge.ifEmpty { alt.anhaenge })
                 offeneWahlen[id] = neuGefasst
                 karten[id]?.let { karten[id] = it.copy(frage = frageUndKnoepfe(neuGefasst).first, zeit = System.currentTimeMillis(), ausRunde = true) }
                 frischeWahlen.update { it + id }
@@ -1180,7 +1198,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             w.stufe == STUFE_MODELL && wert == ProgrammiererVorlage.MODELL_ARGON && w.ziel != "cloud" -> w.copy(modell = wert, cli = ProgrammiererVorlage.katalogCli(wert).orEmpty(), stufe = STUFE_REVIEW)
             // Franks Wunsch vom 04.12.2026: in allen CLIs ohne Rückfrageweg Nein, Standard oder Ausführlich, bei Jarvis danach das Tablet.
             w.stufe == STUFE_REVIEW && wert == REVIEW_JA -> w.copy(stufe = STUFE_REVIEW_UMFANG)
-            w.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG) && istJarvis(w.app) && w.cli != CLI_OPENCODE -> w.copy(stufe = STUFE_TABLET, vorReview = wert)
+            w.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG) && istJarvis(w.app) && w.cli != CLI_OPENCODE && w.vorTablet.isEmpty() -> w.copy(stufe = STUFE_TABLET, vorReview = wert)
             else -> null
         }
         if (naechste != null) {
@@ -1194,7 +1212,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val review = when (w.stufe) { STUFE_REVIEW, STUFE_REVIEW_UMFANG, STUFE_TABLET -> reviewWert.isNotEmpty() && reviewWert != REVIEW_NEIN; else -> w.review && cli != CLI_OPENCODE }
         // Per Sprache kann Frank auf „Ja oder Nein?“ gleich den Umfang nennen.
         val umfang = reviewWert.takeIf { it == REVIEW_STANDARD || it == REVIEW_SEHR_AUSFUEHRLICH }.orEmpty()
-        val tablet = if (w.stufe == STUFE_TABLET) wert == REVIEW_JA else null
+        val tablet = if (w.stufe == STUFE_TABLET) wert == REVIEW_JA else w.vorTablet.takeIf { it.isNotEmpty() && istJarvis(w.app) }?.let { it == REVIEW_JA }
         val nummer = Auftragsbuch.neueNummer()
         val ergebnis = withContext(umgebung + ServerWahl(w.ziel) + AbschlussWahl(umfang, tablet)) {
             if (ProgrammiererVorlage.katalogName(modell) != null || w.gewaehlt.isNotEmpty()) {
@@ -2184,7 +2202,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         else
             "$WUNSCH_KOPF (Nachricht $nummer): $text\n\nEr gehört zu dieser Sitzung und ihrem Auftrag. Bestätige sofort in einem kurzen, gut " +
                 "vorlesbaren Satz ohne Markdown mit ${antworten}was du jetzt tust (ist er unklar, stell stattdessen dort deine Gegenfrage). Setze ihn dann hier um, " +
-                "schließe danach wieder nach den Profilregeln ab (bauen, Version, Commit, Push, Installation) und melde stand=fertig."
+                "schließe danach wieder nach den Profilregeln ab (Version, Commit, Push; dann die Abschlussrunde vor Bau und Installation, war sie in dieser Sitzung schon, ohne erneute Review- oder Tablet-Frage, die Tablet-Wahl gilt weiter; erst danach einmal bauen und installieren) und melde stand=fertig."
     }
 
     /**
@@ -3721,6 +3739,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         private const val STUFE_REVIEW = "review"
         private const val STUFE_REVIEW_UMFANG = "review_umfang"
         private const val STUFE_TABLET = "tablet"
+        /** Franks ausdrücklicher Wunsch, die App auch aufs Tablet zu installieren (nicht bloß „Tablet“ im Auftrag). */
+        private val TABLET_JA = Regex("(?i)\\b(?:aufs|auf\\s+(?:das|dem))\\s+tablett?\\b|\\btablett?\\w*\\s+(?:\\w+\\s+){0,2}installier")
+        private val TABLET_NEIN = Regex("(?i)\\b(?:nicht|kein\\w*|ohne|nur)\\s+(?:\\w+\\s+){0,2}tablett?\\b")
 
         /** Trägt ein frei gewähltes Modell (Effort, Profil, Modus, CLI) und den Review-Umfang (Antigravity) bis PcBruecke.starte. */
         private class KatalogStart(val wahl: OpenLauncherKatalog.Wahl, val umfang: String = "") : kotlin.coroutines.AbstractCoroutineContextElement(KatalogStart) {
@@ -3901,7 +3922,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     .apply {
                         offeneWahlen[id]?.let { w ->
                             put("wahl", JSONObject().put("app", w.app).put("auftrag", w.auftrag).put("review", w.review).put("neu", w.neu)
-                                .put("gespraech", w.gespraech).put("ziel", w.ziel).put("modell", w.modell).put("cli", w.cli).put("stufe", w.stufe).put("seit", w.seit).put("zusatz", w.zusatz).put("gewaehlt", w.gewaehlt).put("vor_review", w.vorReview)
+                                .put("gespraech", w.gespraech).put("ziel", w.ziel).put("modell", w.modell).put("cli", w.cli).put("stufe", w.stufe).put("seit", w.seit).put("zusatz", w.zusatz).put("gewaehlt", w.gewaehlt).put("vor_review", w.vorReview).put("vor_tablet", w.vorTablet)
                                 .put("anhaenge", JSONArray(w.anhaenge)))
                         }
                     })
@@ -3928,7 +3949,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     val w = o.optJSONObject("wahl")?.let {
                         OffeneWahl(it.optString("app"), it.optString("auftrag"), it.optBoolean("review"), it.optBoolean("neu"), it.optString("gespraech"), null,
                             it.optString("ziel"), it.optString("modell"), it.optString("cli"), it.optString("stufe", STUFE_MODELL), it.optLong("seit", zeit),
-                            anhaenge = it.optJSONArray("anhaenge")?.let { l -> (0 until l.length()).map { i -> l.optString(i) } }.orEmpty(), zusatz = it.optString("zusatz"), gewaehlt = it.optString("gewaehlt"), vorReview = it.optString("vor_review"))
+                            anhaenge = it.optJSONArray("anhaenge")?.let { l -> (0 until l.length()).map { i -> l.optString(i) } }.orEmpty(), zusatz = it.optString("zusatz"), gewaehlt = it.optString("gewaehlt"), vorReview = it.optString("vor_review"), vorTablet = it.optString("vor_tablet"))
                     }
                     val s = o.optString("stand")
                     // Offen ohne gemerkten Auftrag ließe sich nicht starten: dann nicht mehr aktiv.

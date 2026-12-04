@@ -67,7 +67,8 @@ HINWEIS_BUMP = (
     "In {app} gibt es Aenderungen, aber {log} ist noch unveraendert. Ein Bau jetzt "
     "bekaeme die alte versionCode und muesste nach dem Bump wiederholt werden.\n\n"
     "Reihenfolge: Code aendern -> Versionslog-Eintrag anhaengen (versionCode +1, Systemzeit per "
-    "Befehl) -> bauen -> committen -> pushen -> installieren.\n"
+    "Befehl) -> Pruefbau ohne Installation -> committen -> pushen -> Abschlussrunde (Review, bei Jarvis Tablet) "
+    "-> genau einmal bauen -> installieren.\n"
     "Geaenderte Dateien: {dateien}\n\n"
     + NOTAUS_ZEILE
 )

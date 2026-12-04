@@ -71,8 +71,8 @@ object ModellGehoert {
                 }
                 // Tablet-Frage der Vorabfrage (nur Jarvis, CLIs ohne Rückfrageweg): nur ein klares Ja oder Nein.
                 "tablet" -> when (w) {
-                    "ja", "jo", "jawohl", "gerne", "gern", "mit" -> "ja"
-                    "nein", "nee", "ne", "nicht", "ohne", "nur" -> "nein"
+                    "ja", "jo", "jawohl", "gerne", "gern" -> "ja"
+                    "nein", "nee", "ne", "nö", "nicht", "ohne", "nur", "kein", "keins", "keines", "keinen" -> "nein"
                     else -> null
                 }
                 "review_umfang" -> when (w) {

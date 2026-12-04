@@ -38,7 +38,8 @@ def review_max_antwort(antwort: str, fremde_cli: str = "") -> str:
     zusatz = "" if standard else f" Franks Zusatz: „{antwort.strip()[:500]}“."
     # Der Prüfbereich gilt statt „nur die in dieser Sitzung geänderten Stellen“ aus Profilregel 22.
     bereich = "(der Prüfbereich unten ersetzt für dieses Review „nur die in dieser Sitzung geänderten Stellen“ aus Profilregel 22) "
-    abschluss = (" Danach wie bisher Befundzahl melden, die Befunde beheben und den Pflicht-Abschluss wiederholen.")
+    abschluss = (" Danach wie bisher Befundzahl melden, die Befunde beheben, Version, Commit, Push; erst danach genau einmal bauen und "
+                 "installieren (ohne erneute Review- oder Tablet-Frage).")
     if fremde_cli:
         # OpenCode und andere CLIs haben kein /code-review und keine Review-Stufe max: nie still niedriger, sondern melden.
         return (f"{antwort} → In dieser CLI ({fremde_cli}) gibt es /code-review mit Stufe max nicht. Melde Frank das zuerst klar "
