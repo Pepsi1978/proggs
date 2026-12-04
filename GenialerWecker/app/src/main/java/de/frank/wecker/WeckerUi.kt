@@ -155,6 +155,8 @@ fun WeckerApp(vm: WeckerViewModel, activity: ComponentActivity) {
         vm.save(notificationsDenied = !allowed) { page = "alarms" }
     }
     var leaveEditor by remember { mutableStateOf(false) }
+    // Editor von innen geschlossen (etwa nach „Schlafzeitwecker stellen“): keine leere Bearbeiten-Seite stehen lassen.
+    LaunchedEffect(draft) { if (draft == null && page == "edit") page = "alarms" }
     // Schlafzeitwecker gestellt: Editor ist zu, die Liste zeigt ihn; dazu ein eindeutiges Bestätigungsfenster.
     val schlafzeitText by vm.schlafzeitBestaetigung.collectAsStateWithLifecycle()
     if (schlafzeitText.isNotBlank()) {

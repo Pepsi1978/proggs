@@ -51,6 +51,7 @@
     {"versionCode": 136, "versionName": "1.1.141", "stand": "25.11.2026, 19:57 Uhr", "notiz": "Der Dialog „Änderungen speichern?“ mit Verwerfen, Weiter bearbeiten und Speichern hat jetzt immer einen deckenden Hintergrund und ist gut lesbar, auch bei niedriger Kartendeckkraft."},
     {"versionCode": 137, "versionName": "1.1.142", "stand": "25.11.2026, 20:07 Uhr", "notiz": "Auch die Auswahl des Sonnenzeitpunkts wird jetzt immer vollständig deckend mit Schatten und Kante gezeichnet, unabhängig von der Kartendeckkraft."},
     {"versionCode": 138, "versionName": "1.1.143", "stand": "04.12.2026, 02:07 Uhr", "notiz": "Neuer Schalter „Schlafzeit“ unter dem Sonnenaufgangswecker: Schlafdauer von 6 bis 12 Stunden in Viertelstunden wählen und mit „Schlafzeitwecker stellen“ genau ab jetzt wecken lassen; Jarvis kann den Wecker per Sprache in X Stunden stellen, mit deiner Standard-MP3."},
-    {"versionCode": 139, "versionName": "1.1.144", "stand": "04.12.2026, 02:12 Uhr", "notiz": "Neuer Schalter „Schlafzimmerlampe beim Wecken“ je Wecker: automatisch an bei Tagschicht, Nachtschicht, Sonnenaufgang und Schlafzeitwecker, bei allen anderen nur, wenn du ihn einschaltest."}
+    {"versionCode": 139, "versionName": "1.1.144", "stand": "04.12.2026, 02:12 Uhr", "notiz": "Neuer Schalter „Schlafzimmerlampe beim Wecken“ je Wecker: automatisch an bei Tagschicht, Nachtschicht, Sonnenaufgang und Schlafzeitwecker, bei allen anderen nur, wenn du ihn einschaltest."},
+    {"versionCode": 140, "versionName": "1.1.145", "stand": "04.12.2026, 02:18 Uhr", "notiz": "Nach dem Ausschalten der Schlafzeit bleibt kein altes Datum mehr am Wecker hängen, und die Seite springt nach dem Stellen sicher zur Weckerliste zurück."}
 ]
 }

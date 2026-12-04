@@ -387,7 +387,8 @@ object Schlafzeit {
         return alarm.copy(
             schlafzeit = true,
             schlafzeitMinuten = minuten.takeIf { it in MIN..MAX && it % SCHRITT == 0 } ?: alarm.schlafzeitMinuten,
-            schlafzeitBis = bis, hour = z.hour, minute = z.minute, startDate = z.toLocalDate().toString(),
+            // Kein Datum: schlafzeitBis bestimmt den Termin; ein altes Datum bliebe sonst nach dem Zurückschalten als „vergangen“ stehen.
+            schlafzeitBis = bis, hour = z.hour, minute = z.minute, startDate = "",
             days = emptySet(), intervalDays = 0, repeatUnit = "", repeatEvery = 0, endDate = "", skippedThrough = "",
             sunMode = "", sunOffsetMinutes = 0, enabled = true,
         )

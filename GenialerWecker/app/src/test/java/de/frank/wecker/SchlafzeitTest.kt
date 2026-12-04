@@ -34,11 +34,19 @@ class SchlafzeitTest {
         val jetzt = LocalDateTime.of(2026, 12, 4, 23, 17, 42).atZone(berlin).toInstant().toEpochMilli()
         val a = Schlafzeit.stelle(Alarm(days = setOf(1, 2, 3), sunMode = "aufgang"), 570, jetzt, berlin)
         assertFalse(a.repeats); assertTrue(a.schlafzeitAktiv)
-        assertEquals("2026-12-05", a.startDate); assertEquals(8, a.hour); assertEquals(48, a.minute)
+        assertEquals("", a.startDate); assertEquals(8, a.hour); assertEquals(48, a.minute)
         val ziel = AlarmTime.next(a, Instant.ofEpochMilli(jetzt), berlin)
         assertEquals(LocalDateTime.of(2026, 12, 5, 8, 48, 0), Instant.ofEpochMilli(ziel).atZone(berlin).toLocalDateTime())
         assertTrue(ziel - jetzt >= 570 * 60_000L && ziel - jetzt < 571 * 60_000L)
         assertEquals("Dein Wecker klingelt in 9 Stunden und 30 Minuten, morgen um 08:48 Uhr.", Schlafzeit.bestaetigung(570, ziel, jetzt, berlin))
+    }
+
+    @Test fun zurueckschaltenOhneAltesDatum() {
+        val jetzt = LocalDateTime.of(2026, 12, 4, 23, 0).atZone(berlin).toInstant().toEpochMilli()
+        val a = Schlafzeit.stelle(Alarm(), 570, jetzt, berlin).copy(schlafzeit = false, schlafzeitBis = 0)
+        val spaeter = Instant.ofEpochMilli(jetzt + 2 * 86_400_000L)
+        assertFalse(a.isExpiredOnce(spaeter))
+        assertTrue(AlarmTime.next(a, spaeter, berlin) > spaeter.toEpochMilli())
     }
 
     @Test fun echteDauerUeberZeitumstellung() {

@@ -63,7 +63,7 @@ class JarvisBruecke : ContentProvider() {
                 // „In X Stunden wecken“: Dauer ab genau jetzt, als einmaliger Schlafzeitwecker.
                 // 0 oder leer heißt bei vielen Modellen „nicht angegeben“.
                 val inMinuten = a.optInt("in_minuten", 0).takeIf { it > 0 }?.also { if (it > IN_MINUTEN_MAX) return fehler("in_minuten darf höchstens $IN_MINUTEN_MAX sein.") }
-                if (inMinuten != null && a.has("uhrzeit")) return fehler("Entweder uhrzeit oder in_minuten angeben, nicht beides.")
+                if (inMinuten != null && a.optString("uhrzeit").isNotBlank()) return fehler("Entweder uhrzeit oder in_minuten angeben, nicht beides.")
                 // Ohne eigenen Namen nimmt „in X Stunden“ den bisherigen Schlafzeitwecker wieder, statt die Liste zu füllen.
                 val wiederverwendet = if (alt == null && inMinuten != null && !a.has("name"))
                     store.all().firstOrNull { it.name == SCHLAF_NAME && it.schlafzeit && it.id !in store.ringing() } else null
@@ -76,7 +76,7 @@ class JarvisBruecke : ContentProvider() {
                 var w = basis
 
                 if (a.has("name")) w = w.copy(name = a.optString("name").trim().take(60).ifEmpty { basis.name })
-                if (a.has("uhrzeit")) {
+                if (a.optString("uhrzeit").isNotBlank()) {
                     val treffer = Regex("^\\s*([01]?\\d|2[0-3])[:.]([0-5]\\d)").find(a.optString("uhrzeit")) ?: return fehler("Uhrzeit nicht verstanden: ${a.optString("uhrzeit")}. Format HH:MM.")
                     // Eine feste Uhrzeit beendet einen Sonnenwecker.
                     w = w.copy(hour = treffer.groupValues[1].toInt(), minute = treffer.groupValues[2].toInt(), sunMode = "", sunOffsetMinutes = 0, schlafzeit = false, schlafzeitBis = 0)
