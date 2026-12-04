@@ -83,6 +83,8 @@ interface StackLaborRepository {
     suspend fun uebertrageMittel(quellStackId: String, zielStackId: String, mittelId: String, verschieben: Boolean)
     suspend fun setzeEintragAktiv(eintragId: String, aktiv: Boolean)
     suspend fun schalteEintragAktivUm(eintragId: String)
+    /** Hakt alle Mittel eines Stacks ab (nie an); liefert die Zahl der abgehakten Einträge. */
+    suspend fun deaktiviereAlleEintraege(stackId: String): Int
     suspend fun setzeOffenenHinweis(eintragId: String, hinweis: String?)
     suspend fun speichereZiel(ziel: Ziel)
     suspend fun loescheZiel(zielId: String)
@@ -314,6 +316,8 @@ class RoomStackLaborRepository(
             ordneNachAktivierung(eintrag.stackId, eintragId)
         }
     }
+
+    override suspend fun deaktiviereAlleEintraege(stackId: String): Int = stackDao.deaktiviereAlle(stackId)
 
     override suspend fun schalteEintragAktivUm(eintragId: String) {
         // In einer Transaktion: zwei schnelle Taps heben sich weiterhin korrekt auf.

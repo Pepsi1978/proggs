@@ -325,6 +325,7 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                 onBack = callbacks.onBack,
                 onOverflow = { menuOpen = !menuOpen },
                 trailing = {
+                    StackUncheckAllButton(state.medicines.any { it.active }) { callbacks.onEvent(StackLaborEvent.DeactivateAllMedicines(stackId)) }
                     StackLockButton(state.stackLocked) { callbacks.onEvent(StackLaborEvent.ToggleStackLock(stackId)) }
                 },
             )
@@ -451,6 +452,40 @@ private fun StackLockButton(locked: Boolean, onToggle: () -> Unit) {
                 Modifier.size(20.dp),
                 tint = tint,
             )
+        }
+    }
+}
+
+/**
+ * Rundes Kontrollkästchen neben dem Schloss: mit Häkchen, solange im Stack mindestens ein Mittel
+ * angehakt ist. Ein Tippen nimmt alle Häkchen weg; wieder angehakt wird nur einzeln.
+ */
+@Composable
+private fun StackUncheckAllButton(anyActive: Boolean, onUncheckAll: () -> Unit) {
+    val colors = StackLaborTheme.colors
+    val tint = if (anyActive) colors.green else colors.textMuted
+    IconTouchButton(
+        if (anyActive) "Mittel angehakt — zum Entfernen aller Häkchen tippen" else "Kein Mittel angehakt",
+        onUncheckAll,
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(tint.copy(alpha = 0.14f))
+                .border(1.dp, tint.copy(alpha = 0.65f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(16.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (anyActive) tint else Color.Transparent)
+                    .border(1.5.dp, tint, RoundedCornerShape(3.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (anyActive) Icon(Icons.Default.Check, null, Modifier.size(13.dp), tint = colors.surface)
+            }
         }
     }
 }

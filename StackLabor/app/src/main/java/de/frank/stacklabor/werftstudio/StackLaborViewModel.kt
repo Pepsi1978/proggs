@@ -212,6 +212,10 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                     repository.schalteEintragAktivUm(it.id)
                 }
             }
+            is StackLaborEvent.DeactivateAllMedicines -> if (!gesperrtGemeldet(event.stackId)) launchAction {
+                val anzahl = repository.deaktiviereAlleEintraege(event.stackId)
+                message(if (anzahl == 0) "Es ist kein Mittel angehakt." else "Alle Häkchen entfernt")
+            }
             is StackLaborEvent.RemoveMedicineFromStack -> if (!gesperrtGemeldet(event.stackId)) removeMedicineFromStack(event.stackId, event.medicineId)
             is StackLaborEvent.TransferMedicine -> launchAction(if (event.move) "Mittel verschoben" else "Mittel kopiert") {
                 repository.uebertrageMittel(event.stackId, event.targetStackId, event.medicineId, event.move)

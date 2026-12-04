@@ -94,6 +94,10 @@ interface StackDao {
     @Query("UPDATE stack_eintrag SET aktiv = :aktiv WHERE id = :eintragId")
     suspend fun setzeAktiv(eintragId: String, aktiv: Boolean)
 
+    /** Nimmt alle Häkchen eines Stacks weg; Einträge, Dosen und Reihenfolge bleiben unberührt. */
+    @Query("UPDATE stack_eintrag SET aktiv = 0 WHERE stackId = :stackId AND aktiv = 1")
+    suspend fun deaktiviereAlle(stackId: String): Int
+
     @Query("UPDATE stack_eintrag SET offenerHinweis = :hinweis WHERE id = :eintragId")
     suspend fun setzeOffenenHinweis(eintragId: String, hinweis: String?)
 
