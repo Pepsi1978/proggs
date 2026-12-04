@@ -1,0 +1,13 @@
+{
+ "quelle": "9e13b7675653c1e5016500ca2de0bf26c2695131",
+ "plattform": "windows",
+ "titel": "Jarvis: Raumklima beim Öffnen automatisch lesen, wenn der letzte Messwert älter als eine Stunde ist (1.8.994)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-04T14:53:22+01:00",
+ "versuch": 1
+}
