@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Fixes der Mentalität-Sprachsteuerung, nur Handy-Code; kein Mentalität-Bereich in JarvisWindows",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T15:16:57+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T15:21:56+01:00"
 }
