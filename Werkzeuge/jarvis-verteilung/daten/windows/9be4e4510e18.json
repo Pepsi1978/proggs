@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Wecklicht-Steuerung (Beenden, gedimmter Start, Verschiebung) lebt in GoveeLampe/Einstellungen des Handys; JarvisWindows hat keine Govee-Anbindung, Sprachbefehle laufen über die Handy-Werkzeuge",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-04T14:53:22+01:00",
- "versuch": 1
+ "zeit": "2026-12-04T14:56:21+01:00"
 }
