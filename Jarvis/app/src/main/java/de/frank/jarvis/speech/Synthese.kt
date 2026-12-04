@@ -3,6 +3,7 @@ package de.frank.jarvis.speech
 import android.content.Context
 import android.util.Base64
 import de.frank.jarvis.data.settings.SecureSettings
+import de.frank.jarvis.observability.FehlerMelder
 import de.frank.jarvis.observability.Logbuch
 import de.frank.jarvis.tts.EdgeTtsPlayer
 import de.frank.jarvis.tts.RueckfallStufe
@@ -137,9 +138,14 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         val kette = settings.ttsRueckfallKette.mapNotNull(TtsCatalog::rueckfallStufe)
             .filterNot { it.anbieter.id == haupt && it.schluessel == null }
             .filter(settings::rueckfallBereit)
+        // Feste Rückfallebene Chirp 3 HD (bezahlter Google-Cloud-Schlüssel): immer aktiv, nicht abschaltbar, zuletzt nach der Kette.
+        val chirpNetz = haupt != TtsProvider.GOOGLE_CLOUD.id && kette.none { it.anbieter == TtsProvider.GOOGLE_CLOUD }
         val hauptFehler = try {
-            return erzeuge(haupt, text, sonder, tempo(haupt), null, mitAusweg = kette.isNotEmpty(), frisch = frisch)
+            return erzeuge(haupt, text, sonder, tempo(haupt), null, mitAusweg = kette.isNotEmpty() || chirpNetz, frisch = frisch)
         } catch (fehler: Exception) {
+            if (fehler is kotlinx.coroutines.CancellationException) throw fehler
+            // Netzfehler und Zeitüberschreitungen der Hauptstimme: nur die feste Rückfallebene; scheitert auch sie, wiederholt der Vorleser wie bisher.
+            if (fehler is IOException) return chirpRueckfall(text, haupt, sonder, wahl?.tempo, fehler) ?: throw fehler
             if (!rueckfallFaehig(fehler)) throw fehler
             fehler
         }
@@ -148,6 +154,7 @@ class Synthese(context: Context, private val settings: SecureSettings) {
             try {
                 val datei = erzeuge(stufe.anbieter.id, text, null, tempo(stufe.anbieter.id), stufe.schluessel, mitAusweg = i < kette.lastIndex, frisch = frisch)
                 Logbuch.sprache("Vorlese-Rückfall", "stufe=${stufe.id} haupt=$haupt grund=${hauptFehler.message?.take(80)}")
+                FehlerMelder.melde(SPRACHAUSGABE, "Stimme ${anbieterName(haupt)}: ${hauptFehler.message.orEmpty()}", "Ja, vorgelesen mit ${stufe.titel}.")
                 return datei
             } catch (fehler: Exception) {
                 // Auch Netzfehler einer Stufe führen zur nächsten: Sonst wiederholte der Vorleser die ganze Kette samt Hauptstimme.
@@ -156,9 +163,45 @@ class Synthese(context: Context, private val settings: SecureSettings) {
                 Logbuch.netz("Vorlese-Rückfall: Stufe gescheitert", "stufe=${stufe.id} ${fehler.message?.take(120)}")
             }
         }
+        if (chirpNetz) chirpRueckfall(text, haupt, sonder, wahl?.tempo, hauptFehler)?.let { return it }
         // Hat eine Stufe schon ihre Frist abgewartet, wird der Teil übersprungen statt halbiert und die Kette erneut abgewartet.
         throw if (hauptFehler is SyntheseFehler) zeitlimit ?: hauptFehler else hauptFehler
     }
+
+    /**
+     * Feste Rückfallebene: liest den ganzen Absatz mit Google Chirp 3 HD (nur bezahlter Google-Cloud-Schlüssel).
+     * Bei einer Gemini-Hauptstimme dieselbe Stimme bei Chirp, sonst die eingestellte Google-Stimme. null = gescheitert.
+     */
+    private suspend fun chirpRueckfall(text: String, haupt: String, sonder: String?, sonderTempo: Float?, grund: Exception): File? {
+        val g = TtsProvider.GOOGLE_CLOUD.id
+        if (haupt == g) return null
+        val gemini = haupt == TtsProvider.GEMINI_FLASH.id || haupt == TtsProvider.GEMINI_LITE.id
+        val stimme = when {
+            gemini -> TtsCatalog.chirpZu(sonder ?: if (haupt == TtsProvider.GEMINI_FLASH.id) settings.geminiFlashTtsVoice else settings.geminiLiteTtsVoice)
+            else -> settings.googleTtsVoice
+        }.takeIf { it.contains("Chirp3-HD") } ?: TtsCatalog.DEFAULT_GOOGLE_VOICE
+        val anlass = "haupt=$haupt grund=${grund.javaClass.simpleName}: ${grund.message?.take(100)}"
+        Logbuch.sprache("Rückfallebene Chirp 3 HD ausgelöst", anlass)
+        if (settings.googleTtsApiKey.isBlank()) {
+            Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "kein Google-Cloud-Schlüssel hinterlegt; $anlass")
+            FehlerMelder.melde(SPRACHAUSGABE, "Stimme ${anbieterName(haupt)}: ${grund.message.orEmpty()}", "Nein: Für Google Chirp 3 HD ist kein Google-Cloud-Schlüssel hinterlegt.")
+            return null
+        }
+        return try {
+            google(text, stimme, sonderTempo ?: settings.ttsTempo(g)).also {
+                Logbuch.sprache("Rückfallebene Chirp 3 HD genutzt", "stimme=$stimme zeichen=${text.length} $anlass")
+                FehlerMelder.melde(SPRACHAUSGABE, "Stimme ${anbieterName(haupt)}: ${grund.message.orEmpty()}", "Ja, vollständig mit Google Chirp 3 HD vorgelesen.")
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (fehler: Exception) {
+            Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "${fehler.javaClass.simpleName}: ${fehler.message?.take(120)}")
+            FehlerMelder.melde(SPRACHAUSGABE, "Stimme ${anbieterName(haupt)}: ${grund.message.orEmpty()}", "Nein, auch Google Chirp 3 HD scheiterte: ${fehler.message?.take(120)}")
+            null
+        }
+    }
+
+    private fun anbieterName(id: String) = TtsProvider.entries.firstOrNull { it.id == id }?.label ?: id
 
     private fun rueckfallFaehig(fehler: Exception) = fehler is SyntheseAbbruch || fehler is SyntheseFehler || fehler is SyntheseZeitlimit
 
@@ -812,6 +855,7 @@ class Synthese(context: Context, private val settings: SecureSettings) {
     }
 
     private companion object {
+        const val SPRACHAUSGABE = "Sprachausgabe"
         const val GOOGLE_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
         const val GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
         const val GEMINI_FLASH_MODELL = "gemini-3.8-flash-tts"

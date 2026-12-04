@@ -41,6 +41,7 @@ object Logbuch {
             if (ordner != null) return
             val o = File(context.applicationContext.filesDir, "logbuch").apply { mkdirs() }
             ordner = o
+            FehlerMelder.starte(context)
             if (!abstuerzeAngemeldet) {
                 abstuerzeAngemeldet = true
                 val vorher = Thread.getDefaultUncaughtExceptionHandler()
@@ -82,8 +83,11 @@ object Logbuch {
     fun netz(ereignis: String, details: String = "") = schreibe(Art.NETZ, ereignis, details)
     fun sprache(ereignis: String, details: String = "", ms: Long? = null) = schreibe(Art.SPRACHE, ereignis, details, ms)
     fun system(ereignis: String, details: String = "") = schreibe(Art.SYSTEM, ereignis, details)
-    fun fehler(ereignis: String, fehler: Throwable? = null, details: String = "") =
+    /** Schreibt den Fehler und zeigt ihn Frank zusätzlich als sichtbare Benachrichtigung ([FehlerMelder]). */
+    fun fehler(ereignis: String, fehler: Throwable? = null, details: String = "") {
         schreibe(Art.FEHLER, ereignis, listOfNotNull(details.takeIf { it.isNotEmpty() }, fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" + (it.stackTrace.firstOrNull()?.let { s -> " @ $s" } ?: "") }).joinToString(" | "))
+        FehlerMelder.melde(ereignis, listOfNotNull(fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }, details.takeIf { it.isNotEmpty() }).joinToString(" | ").ifEmpty { ereignis })
+    }
 
     /** Misst die Dauer eines Blocks und schreibt sie als Art „dauer“. */
     inline fun <T> messe(ereignis: String, details: String = "", block: () -> T): T {
