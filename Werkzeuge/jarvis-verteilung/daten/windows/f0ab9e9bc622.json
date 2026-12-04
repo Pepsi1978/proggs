@@ -1,0 +1,13 @@
+{
+ "quelle": "f0ab9e9bc6223dca5d914fc420f66585fffc8220",
+ "plattform": "windows",
+ "titel": "Jarvis: nach Zeitüberschreitung sofort Chirp nutzen, Abstürze und fehlende Erinnerungs-Schlüssel melden (1.8.1012)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Supi",
+ "ziel": "hp",
+ "zeit": "2026-12-04T22:57:45+01:00",
+ "versuch": 1
+}
