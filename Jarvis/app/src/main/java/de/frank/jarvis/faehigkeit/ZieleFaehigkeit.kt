@@ -13,11 +13,12 @@ import org.json.JSONObject
 class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
     override val id = "ziele"
     override val name = "Ziele"
-    override val beschreibung = "Franks Ziele lesen und pflegen, auswerten lassen (Recherche + Aufgabenvorschläge), Vorschläge in Geniale Aufgaben übernehmen, Kontextdatei, Einstellungen."
+    override val beschreibung = "Franks Ziele lesen und pflegen, auswerten lassen (Recherche + Aufgabenvorschläge), nachfüllen, Rückmeldung an den Aufgaben-Agenten, Vorschläge übernehmen, annehmen, ausblenden oder ablehnen, Kontextdatei, Einstellungen."
     override val hinweise =
         "Ziele ist Franks App für seine persönlichen Ziele. Ein Ziel hat Titel, Beschreibung (möglichst messbar), Warum, optional eine Frist und den Status aktiv, pausiert oder erreicht. " +
             "Die Auswertung (ziel_auswerten) recherchiert im Hintergrund, wie das Ziel am besten erreicht wird, und schlägt Aufgaben vor, getrennt in notwendig und unterstützend, " +
-            "mit Wichtigkeit (1 bis 5), Aufwand, Phase und Voraussetzungen. Mit ziel_vorschlag übernimmst du einen Vorschlag als Aufgabe in Geniale Aufgaben. " +
+            "mit Wichtigkeit (1 bis 5), Aufwand, Phase und Voraussetzungen. Mit ziel_vorschlag übernimmst du einen Vorschlag als Aufgabe in Geniale Aufgaben, nimmst ihn an oder blendest ihn aus; ziel_vorschlag_ablehnen entfernt ihn endgültig. " +
+            "ziel_auswerten mit modus nachfuellen füllt freie Plätze auf, mit rueckmeldung antwortet der Aufgaben-Agent (Antwort unter GESPRÄCH in ziele_lesen mit id). " +
             "Will Frank ein Ziel ausarbeiten oder planen, gehört es hierher (ziel_speichern); jarvis_merken mit art ziel ist nur die kurze Notiz für dein Gedächtnis. " +
             "Nennt Frank ein neues ernsthaftes Ziel, biete an, es in der Ziele-App anzulegen und auswerten zu lassen. Vor dem Löschen kurz bestätigen lassen."
 
@@ -54,7 +55,7 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                 titel = "Ziele lesen",
                 beschreibung = "Jarvis: liest Franks Ziele aus der App Ziele. Ohne id die Liste (Vorgabe aktive Ziele) mit Frist, Strategie und Fortschritt der notwendigen Aufgaben. " +
                     "Mit id ein Ziel vollständig: Recherche-Bericht, alle Aufgabenvorschläge (notwendig und unterstützend, in der gewählten Sortierung) mit ids, " +
-                    "ob sie schon in Geniale Aufgaben stehen oder dort erledigt sind. Nutze es für „Welche Ziele habe ich?“, „Wie stehe ich bei meinem Ziel …?“, „Was sollte ich als Nächstes für … tun?“.",
+                    "ob sie schon in Geniale Aufgaben stehen, erledigt oder angenommen sind, dazu ausgeblendete und abgelehnte Vorschläge und das Gespräch mit dem Aufgaben-Agenten. Nutze es für „Welche Ziele habe ich?“, „Wie stehe ich bei meinem Ziel …?“, „Was sollte ich als Nächstes für … tun?“.",
                 schema = schema(
                     "id" to zahl("id eines Ziels: dann dieses vollständig mit allen Vorschlägen."),
                     "status" to text("Ohne id: aktiv (Vorgabe), pausiert, erreicht oder alle.", listOf("aktiv", "pausiert", "erreicht", "alle")),
@@ -105,7 +106,7 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                     "wunsch" to text("Optional: besonderer Schwerpunkt für diese Auswertung, z. B. „nur Aufgaben für zu Hause“."),
                     "nur_stand" to schalter("Nur den Stand der laufenden Auswertung abfragen."),
                     "modus" to text("neu (Vorgabe, ganze Auswertung) oder nachfuellen (nur freie Plätze mit neuen Vorschlägen füllen).", listOf("neu", "nachfuellen")),
-                    "rueckmeldung" to text("Franks Rückmeldung zum Ziel oder den Vorschlägen in seinen Worten; startet die Antwort des Aufgaben-Agenten."),
+                    "rueckmeldung" to text("Franks Rückmeldung zum Ziel oder den Vorschlägen in seinen Worten; startet die Antwort des Aufgaben-Agenten. Nicht zusammen mit modus: erst die Rückmeldung, später nachfüllen."),
                 ),
                 nurLesen = false,
             ) { a ->
@@ -114,22 +115,28 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                         when {
                             s.optBoolean("laeuft") -> "Die Auswertung läuft noch: ${s.optString("schritt")}"
                             !s.isNull("letzter_fehler") -> "Die letzte Auswertung ist gescheitert: ${s.optString("letzter_fehler")}"
-                            s.isNull("ausgewertet_am") -> "Dieses Ziel wurde noch nicht ausgewertet."
-                            else -> "Die Auswertung ist fertig. Die Vorschläge liefert ziele_lesen mit id $id."
+                            s.isNull("ausgewertet_am") -> "Dieses Ziel wurde noch nicht ausgewertet. Eine Antwort des Aufgaben-Agenten auf eine Rückmeldung steht unter GESPRÄCH in ziele_lesen mit id $id."
+                            else -> "Fertig, es läuft nichts mehr. Vorschläge und Antworten des Aufgaben-Agenten liefert ziele_lesen mit id $id."
                         }
-                    } else if (a.gesetzt("rueckmeldung")) rufe("rueckmeldung", JSONObject().put("id", id).put("text", a.optString("rueckmeldung"))).fehlerOder { it.optString("hinweis") }
+                    } else if (a.gesetzt("rueckmeldung")) {
+                        val text = a.optString("rueckmeldung").trim() + (a.optString("wunsch").trim().takeIf { it.isNotEmpty() }?.let { "\nSchwerpunkt: $it" } ?: "")
+                        rufe("rueckmeldung", JSONObject().put("id", id).put("text", text)).fehlerOder { r ->
+                            r.optString("hinweis") + (if (a.optString("modus") == "nachfuellen") " Das Nachfüllen lief dabei nicht mit; danach eigens mit modus nachfuellen anstoßen." else "")
+                        }
+                    }
                     else rufe(if (a.optString("modus") == "nachfuellen") "neue_aufgaben" else "auswerten", JSONObject().put("id", id).put("wunsch", a.optString("wunsch"))).fehlerOder { it.optString("hinweis") }
                 }
             },
             Werkzeug(
                 name = "ziel_vorschlag",
-                titel = "Vorschlag übernehmen oder ausblenden",
+                titel = "Vorschlag übernehmen, annehmen oder ausblenden",
                 beschreibung = "Jarvis: übernimmt einen Aufgabenvorschlag aus der App Ziele als Aufgabe in Geniale Aufgaben (aktion uebernehmen, wie das Plus in der App) " +
                     "oder blendet ihn aus (ausblenden) bzw. wieder ein (einblenden), markiert ihn als angenommen (annehmen, ohne Übernahme; zurücknehmen mit nicht_annehmen) " +
-                    "oder lehnt ihn endgültig ab (ablehnen: verschwindet, künftige Auswertungen schlagen ihn nicht mehr vor; nur wenn Frank das will). vorschlag_id aus ziele_lesen mit id.",
+                    "oder hebt eine Ablehnung auf (ablehnung_aufheben mit der id aus der Liste ABGELEHNT: das Thema darf wieder vorgeschlagen werden). " +
+                    "Endgültig ablehnen nur mit ziel_vorschlag_ablehnen. vorschlag_id aus ziele_lesen mit id.",
                 schema = schema(
                     "vorschlag_id" to zahl("id des Vorschlags aus ziele_lesen mit id."),
-                    "aktion" to text("uebernehmen (Vorgabe), ausblenden, einblenden, annehmen, nicht_annehmen oder ablehnen.", listOf("uebernehmen", "ausblenden", "einblenden", "annehmen", "nicht_annehmen", "ablehnen")),
+                    "aktion" to text("uebernehmen (Vorgabe), ausblenden, einblenden, annehmen, nicht_annehmen oder ablehnung_aufheben.", listOf("uebernehmen", "ausblenden", "einblenden", "annehmen", "nicht_annehmen", "ablehnung_aufheben")),
                     pflicht = listOf("vorschlag_id"),
                 ),
                 nurLesen = false,
@@ -140,11 +147,23 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                         .fehlerOder { "${if (a.optString("aktion") == "ausblenden") "Ausgeblendet" else "Wieder eingeblendet"}: „${it.getJSONObject("vorschlag").optString("titel")}“." }
                     "annehmen", "nicht_annehmen" -> rufe("annehmen", JSONObject().put("vorschlag_id", vid).put("angenommen", a.optString("aktion") == "annehmen"))
                         .fehlerOder { "${if (a.optString("aktion") == "annehmen") "Angenommen" else "Nicht mehr angenommen"}: „${it.getJSONObject("vorschlag").optString("titel")}“." }
-                    "ablehnen" -> rufe("ablehnen", JSONObject().put("vorschlag_id", vid))
-                        .fehlerOder { "Abgelehnt: „${it.getJSONObject("abgelehnt").optString("titel")}“." }
+                    "ablehnung_aufheben" -> rufe("ablehnung_aufheben", JSONObject().put("abgelehnt_id", vid))
+                        .fehlerOder { "Ablehnung aufgehoben: „${it.getJSONObject("aufgehoben").optString("titel")}“ darf wieder vorgeschlagen werden." }
                     else -> rufe("uebernehmen", JSONObject().put("vorschlag_id", vid))
                         .fehlerOder { "In Geniale Aufgaben übernommen: „${it.getJSONObject("vorschlag").optString("titel")}“ (Aufgabe id ${it.optLong("aufgabe_id")})." }
                 }
+            },
+            Werkzeug(
+                name = "ziel_vorschlag_ablehnen",
+                titel = "Vorschlag endgültig ablehnen",
+                beschreibung = "Jarvis: lehnt einen Aufgabenvorschlag der App Ziele endgültig ab: Er verschwindet, und künftige Auswertungen schlagen ihn nicht mehr vor " +
+                    "(rückgängig nur als ziel_vorschlag mit ablehnung_aufheben, der Vorschlag selbst kommt nicht zurück). Nur wenn Frank das eindeutig will; Ausblenden ist die sanfte Variante.",
+                schema = schema("vorschlag_id" to zahl("id des Vorschlags aus ziele_lesen mit id."), pflicht = listOf("vorschlag_id")),
+                nurLesen = false,
+                loeschend = true,
+            ) { a ->
+                rufe("ablehnen", JSONObject().put("vorschlag_id", a.optLong("vorschlag_id", -1)))
+                    .fehlerOder { "Abgelehnt: „${it.getJSONObject("abgelehnt").optString("titel")}“ (Ablehnung id ${it.getJSONObject("abgelehnt").optLong("id")})." }
             },
             Werkzeug(
                 name = "ziele_kontextdatei",
@@ -252,9 +271,18 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                     append('\n')
                 }
             }
+            listOf("verworfen" to "AUSGEBLENDET (vorschlag_id, einblenden mit ziel_vorschlag)", "abgelehnt" to "ABGELEHNT (Ablehnung id, aufheben mit ziel_vorschlag ablehnung_aufheben)").forEach { (feld, titel) ->
+                val v = z.optJSONArray(feld) ?: return@forEach
+                if (v.length() == 0) return@forEach
+                append('\n').append(titel).append(":\n")
+                for (i in 0 until v.length()) v.getJSONObject(i).let { append("- [").append(it.optLong("id")).append("] ").append(it.optString("titel")).append('\n') }
+            }
             z.optJSONArray("gespraech")?.takeIf { it.length() > 0 }?.let { g ->
-                append("\nGESPRÄCH MIT DEM AUFGABEN-AGENTEN:\n")
-                for (i in 0 until g.length()) g.getJSONObject(i).let { append(if (it.optString("von") == "frank") "Frank: " else "Agent: ").append(it.optString("text").replace('\n', ' ').take(600)).append('\n') }
+                append("\nGESPRÄCH MIT DEM AUFGABEN-AGENTEN (neueste ").append(minOf(g.length(), 8)).append("):\n")
+                for (i in maxOf(0, g.length() - 8) until g.length()) g.getJSONObject(i).let {
+                    val text = it.optString("text").replace('\n', ' ')
+                    append(if (it.optString("von") == "frank") "Frank: " else "Agent: ").append(if (text.length > 1_200) text.take(1_200) + " … (gekürzt)" else text).append('\n')
+                }
             }
             z.optString("bericht").takeIf { it.isNotBlank() }?.let { append("\nRECHERCHE-BERICHT:\n").append(it.take(8_000)) }
         }.trim()

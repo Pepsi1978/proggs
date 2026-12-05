@@ -18,7 +18,9 @@ import org.json.JSONObject
  *
  * - Unstabiler Client: Stürzt die Partner-App mitten im Aufruf ab, beendet Android nicht auch Jarvis.
  * - Ein zweiter Versuch fängt den Moment ab, in dem Android die Partner-App gerade beendet oder kalt startet.
- *   Schreibende Methoden nur, wenn die App sicher noch nichts getan hat („App nicht bereit.“) — sonst entstünde ein Doppel.
+ *   Schreibende Methoden nur, wenn die App sicher noch nichts getan hat („App nicht bereit.“ oder kein Client trotz installierter
+ *   Brücke, etwa weil Samsung die App eingefroren hat) — sonst entstünde ein Doppel.
+ * - „Nicht installiert“ nur, wenn das System die Brücke wirklich nicht kennt (`resolveContentProvider`).
  * - Mehrere Adressen: Ist eine Variante nicht installiert, kommt die nächste dran.
  * - Zeitlimit: Der Aufruf läuft auf einem eigenen Faden (lesend 6 s, schreibend 25 s, bei `warte_ms` entsprechend länger).
  *   Hängt die Partner-App, kommt der Aufrufer trotzdem frei; der hängende Binder-Aufruf läuft im Hintergrund aus.
@@ -44,12 +46,18 @@ object AppBruecke {
         val erste = rufeEinmal(context, app, adressen, methode, anfrage, grenze, lesend)
         // Nicht bei warte_ms: Die Partner-App hat womöglich schon lange gearbeitet oder etwas angestoßen (etwa eine bezahlte
         // Recherche bei epigenetik_lesen); ein zweiter Durchgang stieße es noch einmal an.
-        // NICHT_GESTARTET auch schreibend: Ohne Client hat die Partner-App sicher noch nichts getan.
-        val nochmal = erste.optString("fehler") == NICHT_BEREIT || erste.optBoolean(NICHT_GESTARTET) ||
+        // NICHT_GESTARTET auch schreibend: Ohne Client hat die Partner-App sicher noch nichts getan. Nicht bei warte_ms und nur,
+        // wenn der erste Versuch schnell scheiterte: Ein gescheiterter Kaltstart kann ~20 s dauern, zweimal sprengte das die Relay-Grenze.
+        val schnell = System.currentTimeMillis() - beginn < 2_000
+        val nochmal = erste.optString("fehler") == NICHT_BEREIT ||
+            (erste.optBoolean(NICHT_GESTARTET) && schnell && anfrage.optLong("warte_ms", 0L) <= 0L) ||
             (lesend && anfrage.optLong("warte_ms", 0L) <= 0L && erste.optBoolean(VORUEBERGEHEND))
         if (!nochmal) return erste.ohneMarken().also { gemessen(app, methode, beginn) }
         Thread.sleep(1_500)
-        return rufeEinmal(context, app, adressen, methode, anfrage, grenze, lesend).ohneMarken().also { gemessen(app, methode, beginn) }
+        val zweite = rufeEinmal(context, app, adressen, methode, anfrage, grenze, lesend)
+        // Auch der zweite Versuch ohne Client: Das ist kein kurzer Moment mehr, Frank soll es sehen.
+        if (zweite.optBoolean(NICHT_GESTARTET)) Logbuch.fehler("Brücke $app.$methode", null, "installiert, startet aber auch beim zweiten Versuch nicht")
+        return zweite.ohneMarken().also { gemessen(app, methode, beginn) }
     }
 
     fun rufe(context: Context, app: String, adresse: Uri, methode: String, anfrage: JSONObject, lesend: Boolean): JSONObject =
@@ -128,7 +136,7 @@ object AppBruecke {
                 // beides „nicht installiert“ ohne zweiten Versuch (05.12.2026: Ziele lesen, 3 ms, Ziele war installiert).
                 if (installiert(context, adresse)) {
                     Logbuch.fehler("Brücke $app.$methode", null, "installiert, aber kein Client (${adresse.authority})", melden = false)
-                    if (genauer == null) genauer = fehler("$app ist installiert, aber Android hat die Brücke gerade nicht gestartet. Bitte gleich noch einmal versuchen.")
+                    if (genauer?.optBoolean(NICHT_GESTARTET) != true) genauer = fehler("$app ist installiert, aber Android startet die App gerade nicht. Hält das an: $app einmal öffnen und in den Akku-Einstellungen aus „Apps im Tiefschlaf“ nehmen.")
                         .put(VORUEBERGEHEND, true).put(NICHT_GESTARTET, true)
                 }
             } catch (e: SecurityException) {
@@ -138,9 +146,13 @@ object AppBruecke {
                 return fehler(verweigert(context, app, adresse, e.message.orEmpty()))
             } catch (e: IllegalArgumentException) {
                 // Diese Variante kennt die Brücke nicht: nächste Adresse versuchen. Nie wiederholen, der Aufruf lief womöglich an.
-                if (installiert(context, adresse)) {
-                    Logbuch.fehler("Brücke $app.$methode abgelehnt", e)
-                    genauer = fehler("$app ist installiert, aber die Brücke lehnt „$methode“ ab (${e.message ?: "veraltete Fassung"}). $app aktualisieren.")
+                // „Nicht gestartet“ behält Vorrang (dort folgt der zweite Versuch). Keine Benachrichtigung je Aufruf.
+                if (installiert(context, adresse) && genauer?.optBoolean(NICHT_GESTARTET) != true) {
+                    Logbuch.fehler("Brücke $app.$methode abgelehnt", e, melden = false)
+                    val grund = e.message.orEmpty()
+                    genauer = fehler(if (grund.isBlank() || Regex("unknown|unbekannt|method", RegexOption.IGNORE_CASE).containsMatchIn(grund))
+                        "$app ist installiert, kennt „$methode“ aber nicht. $app aktualisieren."
+                    else "$app lehnt „$methode“ ab: ${grund.take(200)}")
                 }
             } catch (_: InterruptedException) {
                 // Der Aufrufer wurde abgebrochen: nicht weiter warten.

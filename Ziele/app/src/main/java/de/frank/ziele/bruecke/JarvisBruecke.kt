@@ -34,7 +34,7 @@ import org.json.JSONObject
  * Antwort im Bundle unter "json". Fachliche Fehler kommen als `{"fehler": "..."}` zurück, nie als Ausnahme.
  *
  * Methoden: info, lesen, anlegen, aendern, loeschen, auswerten, auswertung_stand, uebernehmen, verwerfen, annehmen, ablehnen,
- * neue_aufgaben, rueckmeldung, kontext_lesen, kontext_ergaenzen, kontext_ersetzen, einstellungen (dazu abgleich_* für den Geräteabgleich).
+ * ablehnung_aufheben, neue_aufgaben, rueckmeldung, kontext_lesen, kontext_ergaenzen, kontext_ersetzen, einstellungen (dazu abgleich_* für den Geräteabgleich).
  */
 class JarvisBruecke : ContentProvider() {
     /** Abgleich mit Franks anderem Gerät (Handy ↔ Tablet) über Jarvis, siehe [GeraeteAbgleich]. */
@@ -46,9 +46,9 @@ class JarvisBruecke : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor = abgleich.oeffne(uri, mode)
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        // Nie eine Ausnahme über den Binder: Jarvis läse sie als „Brücke fehlt“ (05.12.2026).
-        runCatching { abgleich.rufe(method, extras) }.getOrElse { f -> return Bundle().apply { putString("json", JSONObject().put("fehler", f.message ?: f.javaClass.simpleName).toString()) } }
-            ?.let { return it }
+        // Ohne Kontext (Provider noch nicht fertig) „App nicht bereit.“: Darauf wiederholt Jarvis den Aufruf einmal.
+        if (context == null) return Bundle().apply { putString("json", fehler("App nicht bereit.").toString()) }
+        abgleich.rufe(method, extras)?.let { return it }
         val antwort = runCatching {
             val anfrage = extras?.getString("json")?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
             runBlocking(Dispatchers.IO) { verarbeite(method, anfrage) }
@@ -81,7 +81,7 @@ class JarvisBruecke : ContentProvider() {
                 if (id >= 0) {
                     val z = repo.ziel(id) ?: return fehler("Kein Ziel mit dieser id.")
                     val zj = zielJson(z, alleV[z.id].orEmpty(), voll = true, sortierung = sortierungAus(a, e))
-                        .put("abgelehnt", JSONArray(repo.abgelehnt(z.id).map { JSONObject().put("titel", it.titel) }))
+                        .put("abgelehnt", JSONArray(repo.abgelehnt(z.id).map { JSONObject().put("id", it.id).put("titel", it.titel) }))
                         .put("gespraech", JSONArray(repo.rueckmeldungen(z.id).takeLast(20).map { JSONObject().put("von", if (it.vonFrank) "frank" else "agent").put("text", it.text) }))
                     return JSONObject().put("ziel", zj)
                 }
@@ -189,11 +189,24 @@ class JarvisBruecke : ContentProvider() {
                 val v = repo.vorschlag(a.optLong("vorschlag_id", -1)) ?: return fehler("Kein Vorschlag mit dieser id.")
                 val abgelehnt = Abgleich.gesperrt { repo.vorschlag(v.id)?.takeIf { it.aufgabeId == null && !it.angenommen }?.also { repo.ablehnen(it) } }
                     ?: return fehler("Dieser Vorschlag steht schon in Geniale Aufgaben oder ist angenommen und kann nicht abgelehnt werden.")
-                JSONObject().put("abgelehnt", JSONObject().put("id", v.id).put("titel", v.titel))
+                // id der Ablehnung (nicht des gelöschten Vorschlags): damit hebt Jarvis sie bei Bedarf wieder auf.
+                val sperre = repo.abgelehnt(v.zielId).lastOrNull { it.schluessel == v.schluessel && it.titel == v.titel }
+                JSONObject().put("abgelehnt", JSONObject().put("id", sperre?.id ?: JSONObject.NULL).put("vorschlag_id", v.id).put("titel", v.titel))
+            }
+
+            "ablehnung_aufheben" -> {
+                val id = a.optLong("abgelehnt_id", -1)
+                val ab = repo.zieleEinmal().firstNotNullOfOrNull { z -> repo.abgelehnt(z.id).firstOrNull { it.id == id } }
+                    ?: return fehler("Keine Ablehnung mit dieser id.")
+                Abgleich.gesperrt { repo.ablehnungAufheben(ab) }
+                JSONObject().put("aufgehoben", JSONObject().put("id", ab.id).put("titel", ab.titel))
             }
 
             "neue_aufgaben" -> {
                 val z = repo.ziel(a.optLong("id", -1)) ?: return fehler("Kein Ziel mit dieser id.")
+                // Alles belegt: sofort sagen, statt einen Lauf zu melden, der ohne neue Vorschläge endet.
+                if (Auswertung.freiePlaetze(repo.vorschlaege(z.id)).values.sum() <= 0)
+                    return fehler("Alle ${Auswertung.PLAETZE_JE_KATEGORIE} notwendigen und ${Auswertung.PLAETZE_JE_KATEGORIE} unterstützenden Plätze sind belegt. Erst Vorschläge ablehnen, ausblenden, annehmen oder erledigen, dann füllt das Nachfüllen genau diese Lücken.")
                 val gestartet = Auswertung.starte(ctx, z.id, a.optString("wunsch"), Auswertung.Modus.NACHFUELLEN)
                 JSONObject().put("gestartet", gestartet)
                     .put("hinweis", if (gestartet) "Ergänzende Recherche und neue Vorschläge für die freien Plätze (je Ziel ${Auswertung.PLAETZE_JE_KATEGORIE} notwendige und ${Auswertung.PLAETZE_JE_KATEGORIE} unterstützende) laufen im Hintergrund, Rückmeldungen fließen ein. Danach mit lesen und id abrufen."
