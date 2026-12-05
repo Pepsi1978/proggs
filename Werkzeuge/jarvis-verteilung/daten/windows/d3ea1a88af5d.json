@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Befunde der Android-App-Brücke und Ziele-Fähigkeit; rein Android, in JarvisWindows kein Gegenstück",
+ "review": "",
+ "tests": "",
  "host": "Supi",
- "ziel": "hp",
- "zeit": "2026-12-05T18:44:19+01:00",
- "versuch": 1
+ "zeit": "2026-12-05T22:44:18+01:00"
 }
