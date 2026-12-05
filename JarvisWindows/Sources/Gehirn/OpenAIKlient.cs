@@ -89,7 +89,7 @@ public sealed class OpenAIKlient : ModellAnbieter
             catch (AnbieterFehler f) when (f.Art == AnbieterFehlerArt.Http && (f.Code == 408 || f.Code >= 500) && versuch < 2 && !gesendet)
             {
                 versuch += 1;
-                Log("fehler", $"OpenAI {f.Code}, neuer Versuch {versuch}: {f.Text.Kappe(120)}");
+                Log("fehler", $"OpenAI {f.Code}, neuer Versuch {versuch}: {f.Text.Kappe(120)}", melden: false);
                 await Task.Delay(TimeSpan.FromSeconds(versuch == 1 ? 1 : 3), ct);
             }
         }

@@ -76,6 +76,9 @@ public sealed class AppSteuerung : Beobachtbar
         {
             if (!Setze(ref _eingabeText, value)) return;
             if (value.Length > 0) { GeleerterText = null; BlaseKompakt = false; }
+            // Nach dem Senden eines Reparaturauftrags kommt der zurückgelegte Entwurf zurück: echt verschoben, damit der Aufrufer
+            // (Senden, Gesprächswechsel) erst fertig wird.
+            else if (zurueckgelegt != null && !fehlerAuftragSetzt) Ui.Spaeter(ZurueckgelegtHolen);
             Melde(nameof(ProgrammiererAktiv));
             Melde(nameof(NachtragAktiv));
         }
@@ -223,6 +226,69 @@ public sealed class AppSteuerung : Beobachtbar
         ProgrammierVorwahlSchliessen();
         StartOeffnen();
         BlaseKompakt = true;
+    }
+
+    // MARK: Reparaturauftrag aus einer Fehlermeldung (wie AppViewModel.fehlerAuftragOeffnen am Handy)
+
+    /// <summary>Entwurf, der vor dem Reparaturauftrag im Feld stand; er kommt nach dessen Senden oder Verwerfen zurück.</summary>
+    private string? zurueckgelegt;
+    /// <summary>Der zuletzt eingesetzte Reparaturauftrag: Steht er unverändert im Feld, ersetzt ihn ein weiterer Klick, ohne ihn zurückzulegen.</summary>
+    private string? fehlerAuftragText;
+    private bool fehlerAuftragSetzt;
+    private CancellationTokenSource? fehlerAuftragWarten;
+
+    /// <summary>
+    /// Klick auf eine Fehlermeldung: Fenster nach vorn, neues Gespräch, Eingabeblase mit Einstieg Opus 5.5 und dem Auftrag darunter.
+    /// Nichts wird gesendet. Läuft gerade eine Aufnahme, ein Sprachgespräch oder eine Vorlesung, wartet die Vorbereitung, bis es still ist.
+    /// </summary>
+    public void FehlerAuftragOeffnen(string auftrag) => Haupt.Post(() =>
+    {
+        if (auftrag.Trim().Length == 0) return;
+        FensterZeigen();
+        fehlerAuftragWarten?.Cancel();
+        if (FehlerAuftragFrei()) { FehlerAuftragEinsetzen(auftrag); return; }
+        Log("oberflaeche", "Reparaturauftrag wartet", ergebnis: "Aufnahme, Sprachgespräch oder Vorlesen läuft");
+        var warten = fehlerAuftragWarten = new CancellationTokenSource();
+        Ui.Starte(async () =>
+        {
+            while (!FehlerAuftragFrei()) await Task.Delay(500, warten.Token);
+            if (!warten.IsCancellationRequested) FehlerAuftragEinsetzen(auftrag);
+        });
+    });
+
+    /// <summary>Keine Aufnahme, kein Sprachgespräch und kein Vorlesen: Der Wechsel ins neue Gespräch stört nichts.</summary>
+    private static bool FehlerAuftragFrei()
+        => SprachSchleife.Shared.Zustand == SprachZustand.Aus && !Diktat.Shared.Aktiv && !Stimme.Shared.Spricht;
+
+    private void FehlerAuftragEinsetzen(string auftrag)
+    {
+        // Vorhandene Eingabe geht nie verloren: zurücklegen (ein unveränderter früherer Reparaturauftrag wird einfach ersetzt).
+        var text = EingabeText == fehlerAuftragText ? "" : EingabeText;
+        if (text.Trim().Length > 0) zurueckgelegt = zurueckgelegt is { Length: > 0 } alt ? alt + "\n\n" + text : text;
+        fehlerAuftragSetzt = true;
+        try
+        {
+            ProgrammierVorwahlSchliessen();
+            EingabeText = "";
+            // Neues, leeres Gespräch: Der Auftrag wird ein neuer Programmierauftrag, nie ein Nachtrag zu einer offenen Sitzung.
+            StartOeffnen(spracheBeenden: false);
+            fehlerAuftragText = auftrag;
+            EingabeText = auftrag;
+        }
+        finally { fehlerAuftragSetzt = false; }
+        ZurBlase();
+        Log("oberflaeche", "Reparaturauftrag vorbereitet", ergebnis: auftrag.Split('\n').Skip(1).FirstOrDefault()?.Schnitt(160));
+    }
+
+    /// <summary>Nach dem Senden: den zurückgelegten Entwurf wieder ins Feld, nur wenn es leer ist. Hat der Papierkorb geleert, bleibt er
+    /// zurückgelegt, damit „Rückgängig“ den Reparaturauftrag zurückholen kann; er kommt beim nächsten Leeren nach dem Senden.</summary>
+    private void ZurueckgelegtHolen()
+    {
+        var z = zurueckgelegt;
+        if (z == null || EingabeText.Length > 0 || Diktat.Shared.Aktiv || GeleerterText != null) return;
+        fehlerAuftragText = null;
+        zurueckgelegt = null;
+        EingabeText = z;
     }
 
     // MARK: Programmierung und Nachtrag (Bedienlogik wie ProgrammierSchweber und AppViewModel am Handy)

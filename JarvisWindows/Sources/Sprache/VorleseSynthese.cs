@@ -71,9 +71,13 @@ public static class VorleseSynthese
             }
         }
         var haupt = s.Anbieter;
+        // Feste Rückfallebene Chirp 3 HD (bezahlter Google-Cloud-Schlüssel, wie Synthese.kt ab 1.8.1010): immer aktiv, nicht abschaltbar,
+        // nach der Kette und vor Edge. Nur wenn die Hauptstimme nicht selbst Chirp ist und die Kette kein Chirp enthält.
+        var chirpNetz = haupt != VorleseAnbieter.Google && !s.Kette.Any(k => k.Anbieter == VorleseAnbieter.Google);
         Exception hauptFehler;
         try
         {
+            // Der Ausweg (kein Warten bei 429) richtet sich weiter nur nach der eingestellten Kette: Die Schlüsselwahl bei Gemini bleibt so unverändert.
             return (await Mit(haupt, null, s.Kette.Count > 0).ConfigureAwait(false), haupt);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -87,15 +91,30 @@ public static class VorleseSynthese
             {
                 var ton = await Mit(stufe.Anbieter, stufe.Schluessel, i < s.Kette.Count - 1).ConfigureAwait(false);
                 Log("sprache", $"Vorlese-Rückfall: {stufe.Titel} statt {haupt.Titel} ({hauptFehler.Message.Schnitt(80)})");
+                FehlerMelder.Melde(Sprachausgabe, hauptFehler.Message, $"Ja, vorgelesen mit {stufe.Titel}.", stimme: haupt.Titel, vorrang: true);
                 return (ton, stufe.Anbieter);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 versucht.Add(stufe.Anbieter);
-                Log("fehler", $"Vorlese-Rückfall {stufe.Titel} gescheitert: {ex.Message.Schnitt(120)}");
+                // Erwartet: Die nächste Stufe springt ein; gemeldet wird einmal am Ende mit dem tatsächlichen Ausgang.
+                Log("fehler", $"Vorlese-Rückfall {stufe.Titel} gescheitert: {ex.Message.Schnitt(120)}", melden: false);
             }
         }
+        string? rueckfall = null;
+        if (chirpNetz)
+        {
+            var (ton, ausgang) = await ChirpRueckfall(text, s, haupt, hauptFehler, frist, ct).ConfigureAwait(false);
+            if (ton != null)
+            {
+                FehlerMelder.Melde(Sprachausgabe, hauptFehler.Message, ausgang, stimme: haupt.Titel, vorrang: true);
+                return (ton, VorleseAnbieter.Google);
+            }
+            versucht.Add(VorleseAnbieter.Google);
+            rueckfall = ausgang;
+        }
+        else if (haupt == VorleseAnbieter.Google) rueckfall = "Chirp-Rückfallebene nicht genutzt (die gewählte Stimme ist selbst Google).";
         // Edge braucht keinen Schlüssel und ist der garantierte Rückfall.
         if (!versucht.Contains(VorleseAnbieter.Edge))
         {
@@ -103,12 +122,58 @@ public static class VorleseSynthese
             {
                 var ton = await Mit(VorleseAnbieter.Edge, null, false).ConfigureAwait(false);
                 Log("sprache", $"Vorlese-Rückfall: Microsoft Edge statt {haupt.Titel}");
+                FehlerMelder.Melde(Sprachausgabe, hauptFehler.Message, (rueckfall == null ? "" : rueckfall + " ") + "Stattdessen vorgelesen mit Microsoft Edge.", stimme: haupt.Titel, vorrang: true);
                 return (ton, VorleseAnbieter.Edge);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { }
         }
+        // Immer melden: Hier hat keine Stimme vorgelesen; der Vorleser protokolliert das danach nur noch still.
+        FehlerMelder.Melde(Sprachausgabe, hauptFehler.Message, rueckfall == null ? "Nein, keine Stimme verfügbar." : rueckfall + " Keine weitere Stimme verfügbar.", stimme: haupt.Titel, vorrang: true);
         throw hauptFehler;
+    }
+
+    private const string Sprachausgabe = "Sprachausgabe";
+    /// <summary>Frist der festen Rückfallebene: Ein Ausfall soll Vorlesen und Weckwort nicht noch länger aufhalten.</summary>
+    private const double ChirpFrist = 25;
+
+    /// <summary>
+    /// Feste Rückfallebene: liest den ganzen Absatz mit Google Chirp 3 HD (nur bezahlter Google-Cloud-Schlüssel), höchstens 25 s
+    /// (bzw. die kürzere Frist des ersten Stücks) und ohne Warten bei 429. Bei einer Gemini-Hauptstimme dieselbe Stimme bei Chirp,
+    /// sonst die eingestellte Google-Stimme. Liefert den Ton oder null, dazu den Satz zum Ausgang für die Fehlermeldung.
+    /// </summary>
+    private static async Task<(VorleseTon?, string)> ChirpRueckfall(string text, VorleseStand s, VorleseAnbieter haupt, Exception grund, double? frist, CancellationToken ct)
+    {
+        var stimme = (haupt.IstGemini ? VorleseKatalog.ChirpZu(s.Stimme(haupt)) : s.Stimme(VorleseAnbieter.Google)) is var v && v.Contains("Chirp3-HD", StringComparison.Ordinal)
+            ? v : VorleseKatalog.StandardGoogle;
+        var anlass = $"haupt={haupt.Titel} grund={grund.GetType().Name}: {grund.Message.Schnitt(100)}";
+        Log("sprache", "Rückfallebene Chirp 3 HD ausgelöst", ergebnis: anlass);
+        if (s.Zugang.Google.Trim().Length == 0)
+        {
+            Log("sprache", "Rückfallebene Chirp 3 HD gescheitert", ergebnis: $"kein Google-Cloud-Schlüssel hinterlegt; {anlass}");
+            return (null, "Nein: Für Google Chirp 3 HD ist kein Google-Cloud-Schlüssel hinterlegt.");
+        }
+        var sek = Math.Min(frist ?? ChirpFrist, ChirpFrist);
+        Exception fehler;
+        try
+        {
+            using var uhr = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            uhr.CancelAfter(TimeSpan.FromSeconds(sek));
+            try
+            {
+                var ton = await Google(text, stimme, s, uhr.Token).ConfigureAwait(false);
+                Log("sprache", "Rückfallebene Chirp 3 HD genutzt", ergebnis: $"stimme={stimme} zeichen={text.Length} {anlass}");
+                return (ton, "Ja, vollständig mit Google Chirp 3 HD vorgelesen.");
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw VorleseFehler.Zeitlimit($"Google Chirp 3 HD hat nicht binnen {sek:0} s geantwortet.");
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception f) { fehler = f; }
+        Log("sprache", "Rückfallebene Chirp 3 HD gescheitert", ergebnis: $"{fehler.GetType().Name}: {fehler.Message.Schnitt(120)}");
+        return (null, $"Nein, auch Google Chirp 3 HD scheiterte: {fehler.Message.Schnitt(120)}");
     }
 
     public static Task<VorleseTon> Erzeuge(VorleseAnbieter a, string text, VorleseStand s, string? schluesselStufe, bool mitAusweg, CancellationToken ct = default) => a switch
@@ -280,7 +345,7 @@ public static class VorleseSynthese
                 {
                     fehlerFrei = f;
                     if (ausweg) GeminiTor.Shared.SperreFrei(modell);
-                    Log("fehler", $"Gemini-Stimme: kostenloser Schlüssel gescheitert ({modell}): {f.Message.Schnitt(120)}");
+                    Log("fehler", $"Gemini-Stimme: kostenloser Schlüssel gescheitert ({modell}): {f.Message.Schnitt(120)}", melden: false);
                 }
             }
             else if (frei.Length > 0 && wahl == VorleseEinstellungen.GeminiNurFrei)

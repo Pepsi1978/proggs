@@ -368,14 +368,25 @@ public sealed class Stimme : Beobachtbar
 
         Task<float[]?> Erzeuge(string text, bool erstes) => Task.Run(async () =>
         {
+            VorleseTon ton;
+            VorleseAnbieter anbieter;
             try
             {
-                var (ton, anbieter) = await VorleseSynthese.Synthetisiere(text, stand, ct, erstes ? ErstesStueckFrist : null).ConfigureAwait(false);
+                (ton, anbieter) = await VorleseSynthese.Synthetisiere(text, stand, ct, erstes ? ErstesStueckFrist : null).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
+            catch (Exception ex)
+            {
+                // Die Sprachausgabe hat das Scheitern samt Rückfallebene schon gemeldet (FehlerMelder in VorleseSynthese).
+                Log("fehler", $"Vorlesen: {ex.Message}", melden: false);
+                return null;
+            }
+            try
+            {
                 // Gemini kennt kein Sprechtempo: der fertige Ton wird gestreckt (Tonhöhe bleibt).
                 var strecken = anbieter.IstGemini ? stand.Tempo(anbieter) : 1;
                 return VorleseSynthese.Puffer(ton, strecken);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
             catch (Exception ex)
             {
                 Log("fehler", $"Vorlesen: {ex.Message}");

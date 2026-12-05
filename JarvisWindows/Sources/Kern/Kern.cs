@@ -288,6 +288,8 @@ public sealed class LogEintrag
     public string Text { get; set; } = "";
     public string? Wo, Werkzeug, Eingabe, Ergebnis, Fehler;
     public int? DauerMs;
+    /// <summary>false nur für erwartete, sofort selbst behobene Fehler (wie `melden = false` am Handy): keine Fehlermeldung (FehlerMelder).</summary>
+    public bool Melden = true;
     public string Anzeige
     {
         get
@@ -323,12 +325,12 @@ public sealed class Logbuch : Beobachtbar
         return t.Length > grenze ? t[..grenze] : t;
     }
 
-    public void Schreib(string art, string text, string? wo = null, string? werkzeug = null, string? eingabe = null, string? ergebnis = null, string? fehler = null, int? dauerMs = null)
+    public void Schreib(string art, string text, string? wo = null, string? werkzeug = null, string? eingabe = null, string? ergebnis = null, string? fehler = null, int? dauerMs = null, bool melden = true)
     {
         var e = new LogEintrag
         {
             Art = art, Text = Sauber(text, 4000) ?? "", Wo = wo, Werkzeug = werkzeug, Eingabe = Sauber(eingabe, 2000),
-            Ergebnis = Sauber(ergebnis, 4000), Fehler = Sauber(fehler, 2000), DauerMs = dauerMs,
+            Ergebnis = Sauber(ergebnis, 4000), Fehler = Sauber(fehler, 2000), DauerMs = dauerMs, Melden = melden,
         };
         Haupt.Post(() =>
         {
@@ -385,8 +387,9 @@ public sealed class Logbuch : Beobachtbar
 public static partial class Globale
 {
     /// <summary>log(...) der Mac-Fassung.</summary>
-    public static void Log(string art, string text, string? wo = null, string? werkzeug = null, string? eingabe = null, string? ergebnis = null, string? fehler = null, int? dauerMs = null)
-        => Logbuch.Shared.Schreib(art, text, wo, werkzeug, eingabe, ergebnis, fehler, dauerMs);
+    /// <summary>melden = false nur für erwartete, sofort selbst behobene Fehler: dann ohne Fehlermeldung (FehlerMelder).</summary>
+    public static void Log(string art, string text, string? wo = null, string? werkzeug = null, string? eingabe = null, string? ergebnis = null, string? fehler = null, int? dauerMs = null, bool melden = true)
+        => Logbuch.Shared.Schreib(art, text, wo, werkzeug, eingabe, ergebnis, fehler, dauerMs, melden);
 
     /// <summary>Wie String.prefix: schneidet nie mitten in ein Ersatzzeichenpaar. Ein halbes Emoji ließe sonst das Schreiben des ganzen JSON scheitern.</summary>
     public static string Schnitt(this string s, int n)

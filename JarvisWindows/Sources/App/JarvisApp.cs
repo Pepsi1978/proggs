@@ -99,8 +99,13 @@ public static class JarvisApp
             e.Handled = true;
         };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log("fehler", "Unbeobachtete Aufgabe: " + e.Exception.GetBaseException().Message, wo: "App"); e.SetObserved(); };
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log("fehler", "Absturz: " + e.ExceptionObject, wo: "App");
-        app.Startup += (_, _) => FertigGestartet(hintergrund);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            // Danach läuft nichts mehr: Die Mitteilung kommt sofort von hier, nicht über das Logbuch.
+            Log("fehler", "Absturz: " + e.ExceptionObject, wo: "App", melden: false);
+            FehlerMelder.MeldeAbsturz(e.ExceptionObject);
+        };
+        app.Startup += (_, _) => { FehlerMelder.Starte(); FertigGestartet(hintergrund); };
         app.Exit += (_, _) => Abschluss();
         // Beim Abmelden kann noch abgebrochen werden: Dann nur sichern. Symbol und Abschluss erst, wenn es wirklich endet.
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => Sichern();

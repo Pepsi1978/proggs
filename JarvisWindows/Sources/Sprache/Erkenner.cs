@@ -590,7 +590,7 @@ public sealed class ParakeetWeckErkenner : ISprachErkenner
             }
             catch (Exception ex)
             {
-                Log("fehler", $"Weckwort: {ex.Message}");
+                Log("fehler", $"Weckwort: {ex.Message}", melden: false);
             }
         }
     }
