@@ -56,6 +56,8 @@ public sealed class AppSteuerung : Beobachtbar
             Anhang = null;
             ProgrammierVorwahlSchliessen();
             if (NachtragAktiv) EingabeText = ProgrammierVorspann.OhneNachtrag(EingabeText);
+            // Zurück in einem Gespräch mit zurückgelegtem Entwurf und leerem Feld: Er kommt wieder.
+            ZurueckgelegtNachher();
         }
     }
     private void GespraechGeaendert(object? s, EventArgs e)
@@ -76,9 +78,6 @@ public sealed class AppSteuerung : Beobachtbar
         {
             if (!Setze(ref _eingabeText, value)) return;
             if (value.Length > 0) { GeleerterText = null; BlaseKompakt = false; }
-            // Nach dem Senden eines Reparaturauftrags kommt der zurückgelegte Entwurf zurück: echt verschoben, damit der Aufrufer
-            // (Senden, Gesprächswechsel) erst fertig wird.
-            else if (zurueckgelegt != null && !fehlerAuftragSetzt) Ui.Spaeter(ZurueckgelegtHolen);
             Melde(nameof(ProgrammiererAktiv));
             Melde(nameof(NachtragAktiv));
         }
@@ -145,6 +144,8 @@ public sealed class AppSteuerung : Beobachtbar
         else if (Einstellungen.Shared.Transkription == "parakeet") ParakeetLocalClient.Shared.Preload();
         if (Einstellungen.Shared.GlobalesKuerzel) KuerzelRegistrieren();
         AgentenKanal.Shared.Starten();
+        // Angeklickte, noch nicht eingesetzte Reparaturaufträge (Jarvis wurde beim Warten beendet): weiter vorbereiten, sobald es still ist.
+        FehlerAuftraegeNachholen();
         Ui.Starte(async () =>
         {
             while (true)
@@ -218,6 +219,8 @@ public sealed class AppSteuerung : Beobachtbar
         Bereich = Bereich.Start;
         BlaseKompakt = false;
         BlaseFokus += 1;
+        // Auch wenn schon kein Gespräch offen war: Ein für den Startbildschirm zurückgelegter Entwurf kommt zurück.
+        ZurueckgelegtNachher();
     }
 
     /// <summary>„Neue Session“ der schwebenden Knöpfe, wie am Handy: leeres Gespräch, die Blase klappt ohne Text ein.</summary>
@@ -230,65 +233,184 @@ public sealed class AppSteuerung : Beobachtbar
 
     // MARK: Reparaturauftrag aus einer Fehlermeldung (wie AppViewModel.fehlerAuftragOeffnen am Handy)
 
-    /// <summary>Entwurf, der vor dem Reparaturauftrag im Feld stand; er kommt nach dessen Senden oder Verwerfen zurück.</summary>
-    private string? zurueckgelegt;
-    /// <summary>Der zuletzt eingesetzte Reparaturauftrag: Steht er unverändert im Feld, ersetzt ihn ein weiterer Klick, ohne ihn zurückzulegen.</summary>
-    private string? fehlerAuftragText;
+    /// <summary>Eingabe (samt Bild), die vor einem Reparaturauftrag im Feld stand, mit ihrem Gespräch (Sitzung null = Startbildschirm, neues
+    /// Gespräch). Sie kommt zurück, sobald Frank wieder in diesem Gespräch ist und das Feld leer ist (nach Senden oder Verwerfen des
+    /// Auftrags); jüngste zuerst.</summary>
+    private sealed record Zurueckgelegt(Guid? Sitzung, string Text, byte[]? Bild);
+    private readonly List<Zurueckgelegt> zurueckgelegt = new();
+    /// <summary>Während des Einsetzens: Der Wechsel ins neue Gespräch holt dabei nichts Zurückgelegtes zurück.</summary>
     private bool fehlerAuftragSetzt;
-    private CancellationTokenSource? fehlerAuftragWarten;
+    /// <summary>Die Abarbeitung der angeklickten Aufträge läuft (auch während sie wartet, bis es still ist).</summary>
+    private bool fehlerAuftragLaeuft;
+    /// <summary>Mindestens einer der wartenden Aufträge kam von einem Klick: Beim Einsetzen kommt das Fenster nach vorn (nach einem Neustart nicht).</summary>
+    private bool fehlerAuftragZeigen;
+    /// <summary>Angeklickte, noch nicht eingesetzte Reparaturaufträge, älteste zuerst: übersteht einen Neustart von Jarvis.</summary>
+    private static readonly string FehlerAuftragWartendDatei = Path.Combine(Pfade.Unterstuetzung, "fehler-auftraege-wartend.json");
+    private const int FehlerAuftragHoechstens = 40;
+    private readonly List<WartenderAuftrag> wartendeAuftraege = new();
+    private static readonly TimeSpan FehlerAuftragHoechstensAlt = TimeSpan.FromDays(1);
 
     /// <summary>
-    /// Klick auf eine Fehlermeldung: Fenster nach vorn, neues Gespräch, Eingabeblase mit Einstieg Opus 5.5 und dem Auftrag darunter.
-    /// Nichts wird gesendet. Läuft gerade eine Aufnahme, ein Sprachgespräch oder eine Vorlesung, wartet die Vorbereitung, bis es still ist.
+    /// Klick auf eine Fehlermeldung: neues Gespräch, Eingabeblase mit Einstieg Opus 5.5 und dem Auftrag darunter. Nichts wird gesendet.
+    /// Läuft gerade eine Aufnahme, ihre Mitschrift, ein Sprachgespräch oder ein Vorlesen, wartet die Vorbereitung ohne jeden Eingriff, bis
+    /// es still ist, auch über einen Neustart hinweg; mehrere Klicks werden der Reihe nach eingesetzt, der letzte steht danach im Feld.
     /// </summary>
     public void FehlerAuftragOeffnen(string auftrag) => Haupt.Post(() =>
     {
         if (auftrag.Trim().Length == 0) return;
-        FensterZeigen();
-        fehlerAuftragWarten?.Cancel();
-        if (FehlerAuftragFrei()) { FehlerAuftragEinsetzen(auftrag); return; }
-        Log("oberflaeche", "Reparaturauftrag wartet", ergebnis: "Aufnahme, Sprachgespräch oder Vorlesen läuft");
-        var warten = fehlerAuftragWarten = new CancellationTokenSource();
-        Ui.Starte(async () =>
+        // Im Speicher zuerst, die Datei sichert nur für einen Neustart: Scheitert das Sichern, geht der Klick trotzdem nicht verloren.
+        wartendeAuftraege.Add(new WartenderAuftrag(auftrag, DateTime.UtcNow));
+        FehlerAuftraegeWartendSichern(wartendeAuftraege);
+        if (!FehlerAuftragFrei())
         {
-            while (!FehlerAuftragFrei()) await Task.Delay(500, warten.Token);
-            if (!warten.IsCancellationRequested) FehlerAuftragEinsetzen(auftrag);
-        });
+            Log("oberflaeche", "Reparaturauftrag wartet", ergebnis: "Aufnahme, Sprachgespräch oder Vorlesen läuft");
+            FehlerSymbol.Hinweis("Jarvis-Fehler: Reparaturauftrag wartet, bis es still ist");
+            // Ein Sprachgespräch richtet seine Stillezeit danach, ob Jarvis vorn ist: das Fenster dann erst holen, wenn es still ist.
+            if (SprachSchleife.Shared.Zustand == SprachZustand.Aus) FensterZeigen();
+        }
+        FehlerAuftragAbarbeiten(zeigen: true);
     });
 
-    /// <summary>Keine Aufnahme, kein Sprachgespräch und kein Vorlesen: Der Wechsel ins neue Gespräch stört nichts.</summary>
-    private static bool FehlerAuftragFrei()
-        => SprachSchleife.Shared.Zustand == SprachZustand.Aus && !Diktat.Shared.Aktiv && !Stimme.Shared.Spricht;
-
-    private void FehlerAuftragEinsetzen(string auftrag)
+    /// <summary>Beim Start: Aufträge, die vor dem Beenden noch auf Stille warteten, weiter vorbereiten, ohne das Fenster nach vorn zu holen.</summary>
+    private void FehlerAuftraegeNachholen()
     {
-        // Vorhandene Eingabe geht nie verloren: zurücklegen (ein unveränderter früherer Reparaturauftrag wird einfach ersetzt).
-        var text = EingabeText == fehlerAuftragText ? "" : EingabeText;
-        if (text.Trim().Length > 0) zurueckgelegt = zurueckgelegt is { Length: > 0 } alt ? alt + "\n\n" + text : text;
+        wartendeAuftraege.InsertRange(0, FehlerAuftraegeLaden().Where(a => !wartendeAuftraege.Any(w => w.Text == a.Text)).ToList());
+        if (wartendeAuftraege.Count > 0) FehlerAuftragAbarbeiten(zeigen: false);
+    }
+
+    /// <summary>Setzt alle angeklickten Aufträge der Reihe nach ein, sobald es still ist; der zuletzt angeklickte steht danach im Feld, frühere sind zurückgelegt.</summary>
+    private void FehlerAuftragAbarbeiten(bool zeigen)
+    {
+        if (zeigen) fehlerAuftragZeigen = true;
+        if (fehlerAuftragLaeuft) return;
+        fehlerAuftragLaeuft = true;
+        Ui.Starte(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    while (!FehlerAuftragFrei()) await Task.Delay(500);
+                    var wartend = wartendeAuftraege;
+                    if (wartend.Count == 0) break;
+                    var auftrag = wartend[0].Text;
+                    // Erst austragen, dann einsetzen: Scheitert das Einsetzen, kommt derselbe Auftrag nicht in einer Schleife immer wieder,
+                    // und die übrigen werden trotzdem vorbereitet.
+                    wartend.RemoveAt(0);
+                    FehlerAuftraegeWartendSichern(wartend);
+                    try { FehlerAuftragEinsetzen(auftrag, fehlerAuftragZeigen); }
+                    catch (Exception ex) { Log("oberflaeche", "Reparaturauftrag nicht vorbereitet", fehler: ex.Message); }
+                }
+            }
+            finally
+            {
+                fehlerAuftragLaeuft = false;
+                fehlerAuftragZeigen = false;
+                FehlerSymbol.Hinweis("Jarvis-Fehler");
+                // Wartete die Abarbeitung, während Frank ein leeres Feld in einem Gespräch mit Zurückgelegtem hatte: jetzt nachsehen.
+                if (zurueckgelegt.Count > 0) Ui.Spaeter(ZurueckgelegtPruefen);
+            }
+        });
+    }
+
+    /// <summary>Still genug zum Wechsel: keine Aufnahme, keine Mitschrift, kein Sprachgespräch, kein Vorlesen.</summary>
+    private static bool FehlerAuftragFrei()
+        => SprachSchleife.Shared.Zustand == SprachZustand.Aus && !Diktat.Shared.Aktiv && !Diktat.Shared.SchreibtMit && !Stimme.Shared.Spricht;
+
+    private void FehlerAuftragEinsetzen(string auftrag, bool zeigen)
+    {
+        // Erst jetzt, nicht schon beim Klick: Fenster nach vorn, Startbildschirm.
+        if (zeigen) FensterZeigen();
+        // Vorhandene Eingabe geht nie verloren, auch kein früherer Reparaturauftrag: zurücklegen, mit ihrem Gespräch.
+        var zurueck = EingabeText.Trim().Length > 0 || Anhang != null;
+        // Ein leeres, nie gespeichertes Gespräch ist nach dem Wechsel nicht mehr erreichbar: Sein Entwurf gehört zum Startbildschirm.
+        if (zurueck) zurueckgelegt.Add(new Zurueckgelegt(Erreichbar(Gespraech) ? Gespraech!.Id : null, EingabeText, Anhang));
         fehlerAuftragSetzt = true;
         try
         {
             ProgrammierVorwahlSchliessen();
+            Anhang = null;
             EingabeText = "";
             // Neues, leeres Gespräch: Der Auftrag wird ein neuer Programmierauftrag, nie ein Nachtrag zu einer offenen Sitzung.
             StartOeffnen(spracheBeenden: false);
-            fehlerAuftragText = auftrag;
             EingabeText = auftrag;
         }
         finally { fehlerAuftragSetzt = false; }
         ZurBlase();
-        Log("oberflaeche", "Reparaturauftrag vorbereitet", ergebnis: auftrag.Split('\n').Skip(1).FirstOrDefault()?.Schnitt(160));
+        Log("oberflaeche", "Reparaturauftrag vorbereitet", ergebnis: auftrag.Split('\n').Skip(1).FirstOrDefault()?.Schnitt(160)
+            + (zurueck ? " | Dein bisheriger Entwurf ist zurückgelegt. Er kommt zurück, sobald du wieder in seinem Gespräch bist und das Feld leer ist." : ""));
     }
 
-    /// <summary>Nach dem Senden: den zurückgelegten Entwurf wieder ins Feld, nur wenn es leer ist. Hat der Papierkorb geleert, bleibt er
-    /// zurückgelegt, damit „Rückgängig“ den Reparaturauftrag zurückholen kann; er kommt beim nächsten Leeren nach dem Senden.</summary>
-    private void ZurueckgelegtHolen()
+    /// <summary>Gespeichertes Gespräch mit Nachrichten, das Frank wieder öffnen kann.</summary>
+    private static bool Erreichbar(Gespraech? g) => g != null && g.Nachrichten.Count > 0 && GespraechsSpeicher.Shared.Alle.Contains(g);
+
+    /// <summary>Nach Senden und beim Wechsel in ein Gespräch (nicht bei jedem Leeren des Felds, damit Rückgängig des Papierkorbs und Tippen
+    /// unberührt bleiben): Ist das Feld leer, kommt der jüngste hier zurückgelegte Entwurf samt Bild zurück. Entwürfe eines inzwischen
+    /// gelöschten Gesprächs gehören zum Startbildschirm.</summary>
+    private void ZurueckgelegtPruefen() => ZurueckgelegtPruefen(vomStart: false);
+
+    /// <summary>vomStart: gerade vom Startbildschirm gesendet (etwa der Reparaturauftrag): Dessen Entwurf kommt gleich hier zurück, statt
+    /// nur im Speicher zu warten, bis Frank wieder auf „Start“ geht.</summary>
+    private void ZurueckgelegtPruefen(bool vomStart)
     {
-        var z = zurueckgelegt;
-        if (z == null || EingabeText.Length > 0 || Diktat.Shared.Aktiv || GeleerterText != null) return;
-        fehlerAuftragText = null;
-        zurueckgelegt = null;
-        EingabeText = z;
+        // Ein Bild in der Blase gehört nie zu einem fremden Text; ein geleerter Text behält sein „Rückgängig“.
+        if (fehlerAuftragSetzt || fehlerAuftragLaeuft || EingabeText.Length > 0 || Anhang != null || GeleerterText != null
+            || Diktat.Shared.Aktiv || Diktat.Shared.SchreibtMit) return;
+        var sitzung = vomStart ? null : Gespraech?.Id;
+        bool Hier(Zurueckgelegt z) => z.Sitzung == sitzung || (sitzung == null && z.Sitzung is { } id && !GespraechsSpeicher.Shared.Alle.Any(g => g.Id == id));
+        var i = zurueckgelegt.FindLastIndex(Hier);
+        if (i < 0) return;
+        var z = zurueckgelegt[i];
+        zurueckgelegt.RemoveAt(i);
+        EingabeText = z.Text;
+        if (z.Bild != null) Anhang = z.Bild;
+        Log("oberflaeche", "Zurückgelegter Entwurf wieder da", ergebnis: "Dein zurückgelegter Entwurf ist wieder da.");
+    }
+
+    /// <summary>Nach dem Senden aus der Blase: Ein hier zurückgelegter Entwurf kommt zurück (verschoben, damit der Aufrufer erst fertig wird).</summary>
+    private void ZurueckgelegtNachher(bool vomStart = false)
+    {
+        if (zurueckgelegt.Count > 0 && !fehlerAuftragSetzt) Ui.Spaeter(() => ZurueckgelegtPruefen(vomStart));
+    }
+
+    /// <summary>Ein angeklickter, noch nicht eingesetzter Auftrag mit dem Zeitpunkt des Klicks.</summary>
+    private sealed record WartenderAuftrag(string Text, DateTime Zeit);
+
+    /// <summary>Die wartenden Aufträge, älteste zuerst. Die Datei ist per DPAPI versiegelt (nur dieses Benutzerkonto), und es zählen nur
+    /// Aufträge mit dem Einstieg des Reparaturauftrags aus den letzten 24 Stunden: Ein alter oder fremder Text erscheint so nie im Feld.</summary>
+    private static List<WartenderAuftrag> FehlerAuftraegeLaden()
+    {
+        try
+        {
+            if (!File.Exists(FehlerAuftragWartendDatei)) return new();
+            var o = JSON.Objekt(Tresor.Oeffnen(File.ReadAllBytes(FehlerAuftragWartendDatei)));
+            var grenze = DateTime.UtcNow - FehlerAuftragHoechstensAlt;
+            return (o?.Objekte("auftraege") ?? new())
+                .Select(a => (Text: a.Text("text"), Zeit: a.Ganz("zeit")))
+                .Where(a => a.Text is { Length: > 0 } t && ProgrammierVorspann.HatAuftrag(t) && t.Contains(FehlerAuftrag.DatenBeginn, StringComparison.Ordinal) && a.Zeit is { } z
+                    && DateTimeOffset.FromUnixTimeMilliseconds(z).UtcDateTime is var zeit && zeit > grenze && zeit <= DateTime.UtcNow.AddMinutes(5))
+                .Select(a => new WartenderAuftrag(a.Text!, DateTimeOffset.FromUnixTimeMilliseconds(a.Zeit!.Value).UtcDateTime))
+                .TakeLast(FehlerAuftragHoechstens).ToList();
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Reparaturaufträge nicht lesbar: " + ex.Message); return new(); }
+    }
+
+    private static void FehlerAuftraegeWartendSichern(List<WartenderAuftrag> liste)
+    {
+        try
+        {
+            if (liste.Count == 0) { File.Delete(FehlerAuftragWartendDatei); return; }
+            var o = new JSONObjekt
+            {
+                ["auftraege"] = liste.TakeLast(FehlerAuftragHoechstens).Select(a => (object?)new JSONObjekt
+                {
+                    ["text"] = a.Text, ["zeit"] = new DateTimeOffset(a.Zeit).ToUnixTimeMilliseconds(),
+                }).ToList(),
+            };
+            File.WriteAllBytes(FehlerAuftragWartendDatei + ".teil", Tresor.Versiegeln(System.Text.Encoding.UTF8.GetBytes(JSON.Text(o))));
+            File.Move(FehlerAuftragWartendDatei + ".teil", FehlerAuftragWartendDatei, true);
+        }
+        catch (Exception ex) { Log("oberflaeche", "Wartende Reparaturaufträge nicht gesichert (gelten bis zum Beenden)", fehler: ex.Message); }
     }
 
     // MARK: Programmierung und Nachtrag (Bedienlogik wie ProgrammierSchweber und AppViewModel am Handy)
@@ -441,6 +563,7 @@ public sealed class AppSteuerung : Beobachtbar
         var t = text.Trim();
         if (t.Length == 0 && bild == null) return;
         Log("gespraech", "Frage an Jarvis: " + t.Schnitt(500), wo: gesprochen ? "Sprache" : "Texteingabe");
+        var vomStart = Gespraech == null;
         var g = Gespraech ?? GespraechsSpeicher.Shared.Neu();
         Gespraech = g;
         Bereich = Bereich.Gespraech;
@@ -449,6 +572,8 @@ public sealed class AppSteuerung : Beobachtbar
         var abbruch = new CancellationTokenSource();
         fragen[nr] = (g.Id, abbruch);
         Melde(nameof(Fragen));
+        // Gesendet (etwa ein Reparaturauftrag vom Startbildschirm): Ein dort zurückgelegter Entwurf kommt gleich ins leere Feld zurück.
+        ZurueckgelegtNachher(vomStart);
         Ui.Starte(async () =>
         {
             try
