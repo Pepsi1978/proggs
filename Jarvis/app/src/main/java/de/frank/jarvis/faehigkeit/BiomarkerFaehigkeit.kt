@@ -26,7 +26,7 @@ class BiomarkerFaehigkeit(private val context: Context) : Faehigkeit {
             "nicht jede Zahl, und leite eine kurze, konkrete Empfehlung ab. Messwerte sind nur lesbar: Du änderst, ergänzt oder erfindest nie Messwerte. Du stellst keine medizinischen Diagnosen. " +
             "WICHTIG: Beginnt eine Antwort dieser Werkzeuge mit „ACHTUNG“, dann ist der Abruf einer Quelle gestört (zum Beispiel eine abgelaufene Whoop-Anmeldung) " +
             "oder eine Quelle liefert seit Tagen nichts Neues. Sag Frank das von dir aus und ZUERST: welche Quelle betroffen ist, seit wann, und was er tun muss. " +
-            "Zeilen mit „Hinweis“ (etwa die Waage, die zu Hause ohne WLAN nicht liefert) nennst du nur, wenn es um diese Werte geht. " +
+            "Zeilen mit „Hinweis“ (etwa die Waage) nennst du nur, wenn es um diese Werte geht. Eine alte Waagenmessung ist normal (Frank wiegt sich nur etwa monatlich): nenne ihr Datum, ohne Warnung und ohne Aufforderung, sich zu wiegen. " +
             "Gib alte Werte nie als aktuelle aus, sondern nenne ihr Datum; „abgerufen, keine neue Messung“ heißt: der Abruf klappte, aber es gibt nichts Neueres. " +
             "Frische Daten holt Jarvis nur in zwei Fällen: vor jeder Tagesauswertung und auf Franks ausdrücklichen Wunsch (Aktualisieren-Knopf im Biomarker-Bereich oder per Sprache); das Öffnen des Bereichs ruft nichts ab. " +
             "biomarker_aktualisieren also nur, wenn Frank ausdrücklich um frische Daten bittet, nie von dir aus. Belastung und Energie von heute sind Zwischenstände; nenne ihre Uhrzeit. " +

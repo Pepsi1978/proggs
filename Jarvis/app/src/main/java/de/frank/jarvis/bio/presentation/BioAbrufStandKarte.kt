@@ -70,7 +70,12 @@ private fun QuellenZeile(q: QuellenStand) {
             (if (q.zuletztOkMs > 0L) ", letzter Erfolg am ${ApiSyncBericht.uhr(q.zuletztOkMs)} Uhr" else "") +
             (if (q.eingriffNoetig) " – neu anmelden" else "")) to cosmos.crit
     }
-    val messung = if (q.neuesteMessungMs > 0L) " · neueste Messung ${ApiSyncBericht.uhr(q.neuesteMessungMs)} Uhr" else ""
+    // Die Waage kennt nur den Messtag (gespeichert als Mitternacht UTC): Datum ohne erfundene Uhrzeit.
+    val messung = when {
+        q.neuesteMessungMs <= 0L -> ""
+        q.id == de.frank.jarvis.bio.domain.usecase.ForegroundSyncManager.QUELLE_WAAGE -> " · letzte Messung vom ${de.frank.jarvis.bio.WaagenRegeln.messdatum(q.neuesteMessungMs)}"
+        else -> " · neueste Messung ${ApiSyncBericht.uhr(q.neuesteMessungMs)} Uhr"
+    }
     Text(
         "${q.name}: $text$messung",
         color = farbe,

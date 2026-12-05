@@ -251,8 +251,8 @@ class BioAuswertung(context: Context) {
     /**
      * Zustand der Quellen (an JEDER Lese-Antwort): Abrufzeit, Störungen, ob der letzte Abruf neue Messwerte brachte und bis
      * wann jede Quelle Daten hat. Störungen von Whoop, Oura und Trainings stehen unter `probleme` (Jarvis nennt sie zuerst);
-     * die Waage ist ein zulässiger Ausnahmefall (zu Hause ohne WLAN): Ihr Ausfall und ihr Datenalter stehen nur unter
-     * `hinweise`, mit Datum, und verhindern nichts. Pausierte Quellen melden nichts.
+     * die Waage steht nur unter `hinweise`: ein technischer Ausfall mit Grund, sonst nur das Datum der letzten Messung. Ihr Alter
+     * ist nie eine Störung (Frank wiegt sich etwa monatlich, [WaagenRegeln]). Pausierte Quellen melden nichts.
      */
     private suspend fun stand(ctx: android.content.Context, reihen: Map<String, TreeMap<LocalDate, Double>>): JSONObject {
         val bericht = runCatching { BioModul.sync.letzterStand() }.getOrNull()
@@ -271,7 +271,7 @@ class BioAuswertung(context: Context) {
         } else {
             bericht.quellen.filter { it.verbunden && !it.ok && !it.pausiert }.forEach { q ->
                 val zeile = "${q.name}: ${q.fehler ?: "Fehler"}" + (if (q.zuletztOkMs > 0L) ", letzter geglückter Abruf am ${de.frank.jarvis.bio.domain.usecase.ApiSyncBericht.uhr(q.zuletztOkMs)} Uhr" else "")
-                if (q.id == "waage") hinweise.put("$zeile (bekannter Ausnahmefall, die anderen Quellen sind davon nicht betroffen)") else probleme.put(zeile)
+                if (q.id == "waage") hinweise.put("$zeile (technische Störung nur der Waage, die anderen Quellen sind davon nicht betroffen)") else probleme.put(zeile)
             }
             eingriff = bericht.quellen.any { it.verbunden && !it.ok && it.eingriffNoetig && !it.pausiert }
         }
@@ -292,19 +292,11 @@ class BioAuswertung(context: Context) {
             )
             // Band und Ring messen täglich: Tage ohne neue Werte trotz geglücktem Abruf heißt, dass die Quelle selbst
             // nichts hochgeladen hat.
-            if ((id == "whoop" || id == "oura") && q?.verbunden == true && q.ok && !q.pausiert && letzterTag != null) {
-                val tageAlt = ChronoUnit.DAYS.between(letzterTag, heute)
-                if (tageAlt >= veraltetTage) {
-                    probleme.put(
-                        "$quelle: Der Abruf klappt, aber $quelle hat seit dem $letzterTag ($tageAlt Tage) keine neuen Werte geliefert. " +
-                            "Vermutlich wurde ${if (id == "oura") "der Ring" else "das Band"} nicht mit der $quelle-App abgeglichen: $quelle-App öffnen.",
-                    )
-                }
+            if (q?.verbunden == true && !q.pausiert) {
+                WaagenRegeln.veraltetProblem(id, quelle, q.ok, letzterTag, heute, veraltetTage)?.let { probleme.put(it) }
             }
-            if (id == "waage" && q?.pausiert != true && letzterTag != null) {
-                val tageAlt = ChronoUnit.DAYS.between(letzterTag, heute)
-                if (tageAlt >= 7) hinweise.put("Waage: letzte Messung vom $letzterTag ($tageAlt Tage alt); Körperwerte nur mit diesem Datum nennen.")
-            }
+            // Waage: Frank wiegt sich nur etwa monatlich. Alter ist nie eine Störung, nur das Messdatum wird genannt.
+            if (id == "waage" && q?.pausiert != true) WaagenRegeln.hinweisLetzteMessung(letzterTag, heute)?.let { hinweise.put(it) }
         }
         val whoop = runCatching { BioModul.sync.whoopUebersicht() }.getOrNull()
         fun zeit(ms: Long): Any = if (ms > 0L) Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime().toString().take(16) else JSONObject.NULL

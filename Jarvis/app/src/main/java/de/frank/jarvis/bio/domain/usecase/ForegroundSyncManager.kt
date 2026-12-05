@@ -336,6 +336,7 @@ data class ApiSyncBericht(val versuchMs: Long, val anlass: String, val quellen: 
             !q.verbunden -> "nicht verbunden"
             !q.gefragt -> "nicht gefragt"
             q.ok && q.neueWerte -> "neu"
+            q.ok && q.id == ForegroundSyncManager.QUELLE_WAAGE && q.neuesteMessungMs > 0L -> "ohne neue Messung (letzte vom ${de.frank.jarvis.bio.WaagenRegeln.messdatum(q.neuesteMessungMs)})"
             q.ok -> "ohne neue Messung"
             q.eingriffNoetig -> "⚠ neu anmelden"
             else -> "⚠ " + (q.fehler ?: "Fehler")

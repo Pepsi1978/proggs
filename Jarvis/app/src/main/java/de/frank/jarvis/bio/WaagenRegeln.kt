@@ -1,0 +1,151 @@
+package de.frank.jarvis.bio
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+
+/**
+ * Regeln der Waage (Zepp), ohne Android, damit sie Unit-Tests direkt prüfen (2026-12-05).
+ *
+ * Frank wiegt sich nur etwa einmal im Monat, oft seltener. Darum gilt für die Waage anders als für Whoop und Oura:
+ *  - Ein geglückter Abruf ohne neue Messung ist nie eine Störung, egal wie alt die letzte Messung ist. Es gibt keine
+ *    Alters-Warnung, nur das tatsächliche Messdatum.
+ *  - Eine Störung ist nur, was technisch scheitert: Zepp fehlt, antwortet nicht, liefert eine Fehlerantwort oder Unbrauchbares.
+ *    Vorübergehende Fehlantworten („Schnittstelle nicht bereit“) werden vorher kurz wiederholt ([wiederholbar]).
+ */
+object WaagenRegeln {
+
+    /** Ergebnis einer Zepp-Antwort. */
+    sealed class Antwort {
+        /** Letzte Körpermessung mit ihrem Datum und den gültigen Werten (Kennung ohne Präfix → Wert). */
+        data class Messung(val datum: LocalDate, val werte: Map<String, Double>) : Antwort()
+
+        /** Zepp hat sauber geantwortet, kennt aber noch keine Körpermessung: kein Fehler. */
+        object OhneMessung : Antwort()
+
+        /** Technischer Fehler. [wiederholbar] = kann beim nächsten Versuch von selbst weg sein. [zeppGrund] = Zepps eigene Angabe, gekürzt. */
+        data class Fehler(val text: String, val wiederholbar: Boolean, val zeppGrund: String? = null) : Antwort()
+    }
+
+    const val ZEITLIMIT_ERSTER_MS = 20_000L
+    const val ZEITLIMIT_WIEDERHOLUNG_MS = 15_000L
+    /** Wartezeit vor dem 2. und 3. Versuch. Alles zusammen bleibt unter dem Quellenlimit des Abgleichs (75 s). */
+    val WARTEN_VOR_VERSUCH_MS = listOf(3_000L, 6_000L)
+    val VERSUCHE = WARTEN_VOR_VERSUCH_MS.size + 1
+
+    const val METRIC_WEIGHT = "weight"
+    const val METRIC_BODY_FAT = "body_fat"
+    const val METRIC_LEAN = "lean_body_mass"
+    const val METRIC_WATER = "body_water"
+    const val METRIC_BONE = "bone_mass"
+    const val METRIC_MUSCLE = "muscle_mass"
+    const val METRIC_SKELETAL_MUSCLE = "skeletal_muscle_mass"
+    const val METRIC_VISCERAL_FAT = "visceral_fat"
+    const val METRIC_PROTEIN = "protein_percent"
+    const val METRIC_WATER_PERCENT = "body_water_percent"
+
+    /** Prüft die Antwort von Zepps Export-Schnittstelle. Loggt nie die Profilantwort (enthält weitere Gesundheitsdaten). */
+    fun auswerten(reply: String?, requestId: String, heute: LocalDate): Antwort {
+        if (reply.isNullOrBlank()) return Antwort.Fehler("Zepp antwortet nicht. Zepp öffnen und erneut aktualisieren.", wiederholbar = true)
+        val response = runCatching { org.json.JSONObject(reply) }.getOrNull()
+            ?: return Antwort.Fehler("Zepp ist noch nicht bereit. Zepp öffnen und erneut aktualisieren.", wiederholbar = true)
+        if (response.optString("id") != requestId || response.optString("jsonrpc") != "2.0") {
+            return Antwort.Fehler("Zepp hat keine passende Exportantwort geliefert. Zepp öffnen und erneut aktualisieren.", wiederholbar = true)
+        }
+        response.optJSONObject("error")?.let { e ->
+            val grund = listOfNotNull(e.opt("code")?.toString()?.takeIf { it.isNotBlank() && it != "null" }, e.optString("message").takeIf { it.isNotBlank() })
+                .joinToString(" ").take(120).ifBlank { null }
+            return Antwort.Fehler("Die Zepp-Schnittstelle ist nicht bereit. Zepp öffnen und erneut aktualisieren.", wiederholbar = true, zeppGrund = grund)
+        }
+        val result = response.optJSONObject("result")
+        if (result == null || result.optBoolean("isError")) return Antwort.Fehler("Zepp hat den Körperdaten-Export abgelehnt.", wiederholbar = false)
+        val text = result.optJSONArray("content")?.optJSONObject(0)?.optString("text")
+        if (text.isNullOrBlank()) return Antwort.Fehler("Zepp hat keine Körperdaten geliefert.", wiederholbar = true)
+        val profil = runCatching { org.json.JSONObject(text) }.getOrNull()
+            ?: return Antwort.Fehler("Zepp hat unlesbare Körperdaten geliefert.", wiederholbar = true)
+        // Noch nie gewogen (oder Waage nicht gekoppelt): sauberer Abruf ohne Messung, kein Fehler.
+        val body = profil.optJSONObject("lastBodyMeasurement") ?: return Antwort.OhneMessung
+        val datum = runCatching { LocalDate.parse(body.optString("date")) }.getOrNull()
+            ?: return Antwort.Fehler("Der Zepp-Messung fehlt ein gültiges Datum.", wiederholbar = false)
+        if (datum.isAfter(heute.plusDays(1))) return Antwort.Fehler("Das Zepp-Messdatum liegt in der Zukunft.", wiederholbar = false)
+        val werte = linkedMapOf<String, Double>()
+        fun read(field: String, key: String, range: ClosedFloatingPointRange<Double>, mass: Boolean = false): Double? {
+            val value = zahl(body.opt(field), mass)?.takeIf { it.isFinite() && it in range }
+            if (value != null) werte[key] = value
+            return value
+        }
+        val weight = read("weight", METRIC_WEIGHT, 1.0..700.0, mass = true)
+            ?: return Antwort.Fehler("Zepp hat kein gültiges Messgewicht geliefert.", wiederholbar = false)
+        val lean = read("leanBodyMass", METRIC_LEAN, 0.1..weight, mass = true)
+        if (lean != null) werte[METRIC_BODY_FAT] = kotlin.math.round((1.0 - lean / weight) * 1000.0) / 10.0
+        read("muscle", METRIC_MUSCLE, 0.1..weight, mass = true)
+        read("skeletalMuscle", METRIC_SKELETAL_MUSCLE, 0.1..weight, mass = true)
+        read("boneMass", METRIC_BONE, 0.1..weight, mass = true)
+        read("visceralFat", METRIC_VISCERAL_FAT, 0.0..100.0)
+        read("proteinRate", METRIC_PROTEIN, 0.0..100.0)
+        read("moisture", METRIC_WATER_PERCENT, 0.0..100.0)?.let { werte[METRIC_WATER] = kotlin.math.round(weight * it) / 100.0 }
+        return Antwort.Messung(datum, werte)
+    }
+
+    /** Noch ein Versuch? Nein = echte technische Störung, die gemeldet wird. */
+    fun nochmal(fehler: Antwort.Fehler, versuch: Int): Boolean = fehler.wiederholbar && versuch < VERSUCHE
+
+    /** Zepp schreibt das Messdatum als Tag; gespeichert wird Mitternacht UTC dieses Tags. */
+    fun zeitstempel(datum: LocalDate): Long = datum.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    /** Messdatum aus dem gespeicherten Zeitstempel, als „TT.MM.JJJJ“ (ohne erfundene Uhrzeit). */
+    fun messdatum(zeitstempelMs: Long): String {
+        val d = Instant.ofEpochMilli(zeitstempelMs).atZone(ZoneOffset.UTC).toLocalDate()
+        return "%02d.%02d.%04d".format(d.dayOfMonth, d.monthValue, d.year)
+    }
+
+    /**
+     * Neutrale Angabe zur letzten Messung für Jarvis' Antworten: nur das Datum, nie eine Warnung oder Aufforderung.
+     * null = heute gemessen oder keine Messung.
+     */
+    fun hinweisLetzteMessung(letzterTag: LocalDate?, heute: LocalDate): String? {
+        if (letzterTag == null) return null
+        val tage = ChronoUnit.DAYS.between(letzterTag, heute)
+        if (tage <= 0) return null
+        return "Waage: letzte Messung vom $letzterTag ($tage Tage her). Frank wiegt sich nur etwa monatlich, das ist normal und " +
+            "keine Störung: Körperwerte mit diesem Datum nennen, nicht zum Wiegen oder Öffnen von Zepp auffordern."
+    }
+
+    /**
+     * Störung „liefert seit Tagen nichts Neues“ trotz geglücktem Abruf: nur für Whoop und Oura (messen täglich), nie für
+     * die Waage oder Trainings. Text für Whoop und Oura unverändert gegenüber vorher.
+     */
+    fun veraltetProblem(id: String, quelle: String, abrufOk: Boolean, letzterTag: LocalDate?, heute: LocalDate, veraltetTage: Int): String? {
+        if (id != "whoop" && id != "oura") return null
+        if (!abrufOk || letzterTag == null) return null
+        val tageAlt = ChronoUnit.DAYS.between(letzterTag, heute)
+        if (tageAlt < veraltetTage) return null
+        return "$quelle: Der Abruf klappt, aber $quelle hat seit dem $letzterTag ($tageAlt Tage) keine neuen Werte geliefert. " +
+            "Vermutlich wurde ${if (id == "oura") "der Ring" else "das Band"} nicht mit der $quelle-App abgeglichen: $quelle-App öffnen."
+    }
+
+    private fun zahl(raw: Any?, mass: Boolean): Double? {
+        if (raw is Number) return raw.toDouble()
+        if (raw !is String) return null
+        val normalized = buildString {
+            raw.trim().lowercase(java.util.Locale.ROOT).forEach { ch ->
+                when {
+                    Character.digit(ch, 10) >= 0 -> append(Character.digit(ch, 10))
+                    ch == ',' || ch == '٫' -> append('.')
+                    ch == '٪' -> append('%')
+                    else -> append(ch)
+                }
+            }
+        }
+        val match = Regex("^([+-]?[0-9]+(?:\\.[0-9]+)?)\\s*(kg|lbs?|%)?$").matchEntire(normalized) ?: return null
+        val value = match.groupValues[1].toDoubleOrNull() ?: return null
+        return when (match.groupValues[2]) {
+            "" -> value // Zepp 10.8.1 serializes Mass in kilograms without a unit suffix.
+            "kg" -> if (mass) value else null
+            "lb", "lbs" -> if (mass) value * 0.45359237 else null
+            "%" -> if (!mass) value else null
+            else -> null
+        }
+    }
+}

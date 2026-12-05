@@ -369,7 +369,7 @@ object Tagesauswertung {
         buildString {
             append("STAND: ").append(jetzt.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy, HH:mm 'Uhr'", Locale.GERMAN))).append('\n')
             append(bioZeile.ifEmpty { "Biodaten: gespeicherter Stand ohne neuen Abruf." }).append(' ')
-            append("Wie alt die Whoop-Daten sind, steht bei den Biomarkern (Zeile „Whoop-Stand“); Belastung und Energie von heute sind Zwischenstände mit dieser Uhrzeit. Steht dort „ACHTUNG“, ist der Abruf einer Quelle gestört: das gehört an den Anfang der Auswertung, mit Quelle und Datum. „Hinweis“-Zeilen (etwa die Waage ohne WLAN) nur kurz bei den Körperwerten nennen. Werte ohne neue Messung nie als von heute ausgeben, sondern mit ihrem Datum.").append("\n\n")
+            append("Wie alt die Whoop-Daten sind, steht bei den Biomarkern (Zeile „Whoop-Stand“); Belastung und Energie von heute sind Zwischenstände mit dieser Uhrzeit. Steht dort „ACHTUNG“, ist der Abruf einer Quelle gestört: das gehört an den Anfang der Auswertung, mit Quelle und Datum. „Hinweis“-Zeilen (etwa die Waage) nur kurz bei den Körperwerten nennen; eine alte Waagenmessung ist normal (Frank wiegt sich etwa monatlich), also nur mit Datum nennen, nie als Störung und ohne Aufforderung zum Wiegen oder Zepp-Öffnen. Werte ohne neue Messung nie als von heute ausgeben, sondern mit ihrem Datum.").append("\n\n")
 
             append("== RAHMEN DER NÄCHSTEN TAGE (fest gerechnet, verbindlich) ==\n")
             append(rahmen.await()).append("\n\n")
