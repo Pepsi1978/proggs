@@ -1,0 +1,13 @@
+{
+ "quelle": "ffe5d68d3b0a0c291d94514ded62aa3e960fa7d3",
+ "plattform": "windows",
+ "titel": "Jarvis: Waage meldet nur echte Zepp-Abruffehler, alte Messung mit Datum statt Warnung, Wiederholversuch und Tests (1.8.1019)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Supi",
+ "ziel": "hp",
+ "zeit": "2026-12-06T00:10:05+01:00",
+ "versuch": 1
+}
