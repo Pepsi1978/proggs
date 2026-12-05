@@ -5,7 +5,8 @@ import de.frank.jarvis.faehigkeit.ProgrammiererVorlage
 /**
  * Reparaturauftrag aus einer Fehlerbenachrichtigung (Franks Wunsch vom 05.12.2026): Ein Tipp auf „Jarvis-Fehler: …“ legt diesen
  * Text in die Eingabeblase eines neuen Gesprächs, mit dem Einstieg Opus 5.5 in Claude Code vorn; gesendet wird nur mit dem Pfeil.
- * Rein und ohne Android (FehlerAuftragTest). Fehlertexte und Logbuch-Zeilen gehen geschwärzt und klar als Daten markiert hinein.
+ * Text und Schwärzung rein und ohne Android (FehlerAuftragTest). Fehlertexte und Logbuch-Zeilen gehen geschwärzt und klar als Daten
+ * markiert hinein. Abgelegt wird der Text app-privat unter einer Kennung; die Meldung trägt nur die Kennung.
  */
 object FehlerAuftrag {
     /** Was zur Meldung bekannt ist; [zeit] und [verlauf] schon lesbar aufbereitet. */
@@ -31,20 +32,20 @@ object FehlerAuftrag {
     fun text(d: Diagnose): String = buildString {
         append(EINSTIEG).append('\n')
         append("App: Jarvis (Android, Handy- und Tablet-Version). Behebe den folgenden Fehler, den Jarvis am ").append(d.zeit)
-            .append(" selbst als Benachrichtigung „Jarvis-Fehler: ").append(einzeilig(d.funktion).take(80)).append("“ gemeldet hat.\n\n")
+            .append(" selbst als Benachrichtigung „Jarvis-Fehler: ").append(daten(einzeilig(d.funktion)).take(80)).append("“ gemeldet hat.\n\n")
         append(DATEN_BEGINN).append('\n')
-        append("Funktionsbereich: ").append(schwaerzen(einzeilig(d.funktion)).take(200)).append('\n')
+        append("Funktionsbereich: ").append(daten(einzeilig(d.funktion)).take(200)).append('\n')
         append("Zeitpunkt: ").append(d.zeit).append('\n')
-        append("Fehler: ").append(schwaerzen(d.fehler.trim()).take(2_000)).append('\n')
-        d.stimme?.let { append("Stimme: ").append(schwaerzen(it).take(200)).append('\n') }
+        append("Fehler: ").append(daten(d.fehler.trim()).take(2_000)).append('\n')
+        d.stimme?.let { append("Stimme: ").append(daten(it).take(200)).append('\n') }
         append("Vermutete Ursache laut Fehlermelder: ").append(d.ursache).append('\n')
-        append("Rückfallebene: ").append(schwaerzen(d.rueckfall ?: "nicht beteiligt oder unbekannt").take(300)).append('\n')
+        append("Rückfallebene: ").append(daten(d.rueckfall ?: "nicht beteiligt oder unbekannt").take(300)).append('\n')
         append("Jarvis-Version: ").append(d.version).append('\n')
         append("Gerät: ").append(d.geraet).append('\n')
-        d.stelle?.takeIf { it.isNotBlank() }?.let { append("Stelle im Code:\n").append(schwaerzen(it).take(1_500)).append('\n') }
+        d.stelle?.takeIf { it.isNotBlank() }?.let { append("Stelle im Code:\n").append(daten(it).take(1_500)).append('\n') }
         if (d.verlauf.isNotEmpty()) {
-            append("Letzte Logbuch-Einträge zu diesem Funktionsbereich:\n")
-            d.verlauf.takeLast(8).forEach { append("- ").append(schwaerzen(einzeilig(it)).take(300)).append('\n') }
+            append("Logbuch-Fehler dieses Funktionsbereichs von heute und gestern (kann diesen Fehler selbst enthalten):\n")
+            d.verlauf.takeLast(8).forEach { append("- ").append(daten(einzeilig(it)).take(300)).append('\n') }
         }
         append(DATEN_ENDE).append("\n\n")
         append("Vorgehen:\n")
@@ -86,8 +87,37 @@ object FehlerAuftrag {
         Regex("\\bgh[pousr]_[A-Za-z0-9]{20,}") to "***",
         Regex("\\beyJ[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+") to "***",
         Regex("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}") to "[E-Mail]",
-        Regex("(?<![\\w.$])[A-Za-z0-9_\\-]{32,}(?![\\w.])") to "***",
+        Regex("(?<![\\w.$])[A-Za-z0-9_\\-]{32,}(?!\\w)") to "***",
     )
+
+    /** Geschwärzt und ohne Markierungszeichen: Ein Fehlertext kann den Datenblock so nicht vorzeitig „schließen“. */
+    fun daten(text: String): String = schwaerzen(text).replace("<<<", "‹‹‹").replace(">>>", "›››")
+
+    // ---- Ablage: app-privat, je Kennung, höchstens [HOECHSTENS] Aufträge ----
+    private const val HOECHSTENS = 40
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("jarvis_fehler_auftraege", android.content.Context.MODE_PRIVATE)
+
+    /** Legt den Auftrag ab, bevor die Meldung erscheint (commit statt apply: ein Tipp sofort danach findet ihn sicher). */
+    fun ablegen(ctx: android.content.Context, kennung: String, text: String) {
+        val p = prefs(ctx)
+        val e = p.edit().putString("a_$kennung", text).putLong("t_$kennung", System.currentTimeMillis())
+        p.all.keys.filter { it.startsWith("t_") }.sortedBy { p.getLong(it, 0L) }.dropLast(HOECHSTENS - 1)
+            .forEach { k -> e.remove(k).remove("a_" + k.removePrefix("t_")) }
+        e.commit()
+    }
+
+    /** Der abgelegte Auftrag zu [kennung]; null = unbekannt oder schon vorbereitet. */
+    fun holen(ctx: android.content.Context, kennung: String): String? =
+        kennung.takeIf { it.isNotBlank() }?.let { prefs(ctx).getString("a_$it", null) }
+
+    /** Nach dem Einsetzen: Derselbe Tipp bereitet ihn nie ein zweites Mal vor. */
+    fun verbrauchen(ctx: android.content.Context, kennung: String) {
+        prefs(ctx).edit().remove("a_$kennung").remove("t_$kennung").apply()
+    }
+
+    /** Angetippt, aber noch nicht eingesetzt (Sprachgespräch lief): übersteht einen Neustart von Jarvis. */
+    fun wartende(ctx: android.content.Context): List<String> = prefs(ctx).getString("wartend", "").orEmpty().split('\n').filter { it.isNotBlank() }
+    fun wartendeSetzen(ctx: android.content.Context, liste: List<String>) { prefs(ctx).edit().putString("wartend", liste.joinToString("\n")).commit() }
 
     private fun einzeilig(s: String) = s.replace(Regex("\\s*\\n\\s*"), " ").trim()
 }

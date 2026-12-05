@@ -108,7 +108,8 @@ object Logbuch {
     /** Die letzten [hoechstens] Fehler mit genau dem Ereignis [ereignis] aus heute und gestern (für den Reparaturauftrag), älteste zuerst. */
     fun letzteFehler(ereignis: String, hoechstens: Int): List<String> {
         val treffer = ArrayDeque<String>()
-        dateien().take(2).reversed().forEach { f ->
+        val ab = LocalDate.now().minusDays(1)
+        dateien().filter { runCatching { !LocalDate.parse(it.name.take(10)).isBefore(ab) }.getOrDefault(false) }.take(2).reversed().forEach { f ->
             runCatching {
                 f.useLines { zeilen ->
                     zeilen.forEach { roh ->

@@ -212,12 +212,11 @@ class MainActivity : FragmentActivity() {
      * Nie beim Öffnen aus der Übersicht der letzten Apps (dort hinge noch der alte Intent); gesendet wird nur mit dem Pfeil.
      */
     private fun fehlerAuftragPruefen(intent: Intent?) {
-        val auftrag = intent?.getStringExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AUFTRAG) ?: return
-        val kennung = intent.getStringExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_KENNUNG).orEmpty()
-        intent.removeExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AUFTRAG)
+        val kennung = intent?.getStringExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_KENNUNG) ?: return
         intent.removeExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_KENNUNG)
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        vm.fehlerAuftragOeffnen(auftrag, kennung)
+        // Nur Kennungen, die Jarvis selbst abgelegt hat, zählen (der Text kommt nie aus dem Intent).
+        vm.fehlerAuftragOeffnen(kennung)
     }
 
     /** Tipp im Listen-Widget (Liste oder „+“): die Liste in Jarvis öffnen, mit „+“ gleich zum Eintippen. */

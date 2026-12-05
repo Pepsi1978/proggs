@@ -1324,86 +1324,99 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Reparaturauftrag aus einer Fehlerbenachrichtigung (Frank, 05.12.2026) ----
 
-    /** Entwurf und Anhänge, die vor dem Reparaturauftrag im Feld standen; sie kommen nach dessen Senden oder Verwerfen zurück. */
-    private class Zurueckgelegt(val text: String, val diktiert: Boolean, val anhaenge: List<de.frank.jarvis.data.Anhang>)
-    private var zurueckgelegt: Zurueckgelegt? = null
-    /** Der zuletzt eingesetzte Reparaturauftrag: Steht er unverändert im Feld, ersetzt ihn ein weiterer Tipp, ohne ihn zurückzulegen. */
-    private var fehlerAuftragText: String? = null
+    /**
+     * Eingabe, die vor einem Reparaturauftrag im Feld stand, mit ihrem Gespräch ([sitzung], null = neues Gespräch). Sie kommt zurück,
+     * sobald Frank wieder in diesem Gespräch ist und das Feld leer ist (nach Senden oder Verwerfen des Auftrags); jüngste zuerst.
+     */
+    private class Zurueckgelegt(val sitzung: String?, val text: String, val diktiert: Boolean, val anhaenge: List<de.frank.jarvis.data.Anhang>, val erledigt: EntwurfNotiz?)
+    private val zurueckgelegt = mutableListOf<Zurueckgelegt>()
     private var fehlerAuftragWarten: kotlinx.coroutines.Job? = null
+    /** Während des Einsetzens: Der Wechsel ins neue Gespräch holt dabei nichts Zurückgelegtes zurück. */
+    private var fehlerAuftragSetzt = false
 
     /**
      * Tipp auf eine Fehlerbenachrichtigung: Startbildschirm, neues Gespräch, Eingabeblase offen mit Einstieg Opus 5.5 in Claude Code
-     * (Programmierknopf leuchtet, keine Modellfrage) und dem Auftrag darunter. Nichts wird gesendet. Läuft gerade eine Aufnahme,
-     * ein Sprachgespräch oder eine Vorlesung, wartet die Vorbereitung, bis es still ist, statt es zu stören. [kennung]: derselbe
-     * Tipp (Neuaufbau der Activity, Neustart) bereitet nie ein zweites Mal vor; der zuletzt angetippte Fehler gilt.
+     * (Programmierknopf leuchtet, keine Modellfrage) und dem Auftrag darunter. Nichts wird gesendet. Läuft gerade eine Aufnahme
+     * (auch mitgenommen), ihre Mitschrift, ein Sprachgespräch oder ein Vorlesen, wartet die Vorbereitung ohne jeden Eingriff, bis es still
+     * ist. [kennung] stammt aus der Meldung; der Text liegt app-privat, eine unbekannte Kennung bewirkt nichts.
      */
-    fun fehlerAuftragOeffnen(auftrag: String, kennung: String) {
-        if (auftrag.isBlank()) return
-        if (kennung.isNotEmpty()) {
-            val prefs = getApplication<Application>().getSharedPreferences("jarvis_fehler_auftrag", Context.MODE_PRIVATE)
-            val bekannt = prefs.getString("kennungen", "").orEmpty().split('\n').filter { it.isNotBlank() }
-            if (kennung in bekannt) return
-            prefs.edit().putString("kennungen", (bekannt.takeLast(29) + kennung).joinToString("\n")).apply()
+    fun fehlerAuftragOeffnen(kennung: String) {
+        val app = getApplication<Application>()
+        if (de.frank.jarvis.observability.FehlerAuftrag.holen(app, kennung) == null) return
+        val wartend = de.frank.jarvis.observability.FehlerAuftrag.wartende(app)
+        if (kennung !in wartend) de.frank.jarvis.observability.FehlerAuftrag.wartendeSetzen(app, wartend + kennung)
+        if (!fehlerAuftragFrei()) {
+            meldung = "Ein Gespräch läuft gerade. Der Reparaturauftrag steht bereit, sobald es still ist."
+            Logbuch.aktion("Reparaturauftrag wartet", "Aufnahme, Sprachgespräch oder Vorlesen läuft")
         }
+        fehlerAuftragAbarbeiten()
+    }
+
+    /** Setzt alle angetippten Aufträge der Reihe nach ein, sobald es still ist; der zuletzt angetippte steht danach im Feld, frühere sind zurückgelegt. */
+    private fun fehlerAuftragAbarbeiten() {
+        if (fehlerAuftragWarten?.isActive == true) return
+        fehlerAuftragWarten = viewModelScope.launch {
+            val app = getApplication<Application>()
+            while (true) {
+                while (!fehlerAuftragFrei()) kotlinx.coroutines.delay(500)
+                val kennung = de.frank.jarvis.observability.FehlerAuftrag.wartende(app).firstOrNull() ?: break
+                de.frank.jarvis.observability.FehlerAuftrag.holen(app, kennung)?.let { fehlerAuftragEinsetzen(it) }
+                de.frank.jarvis.observability.FehlerAuftrag.verbrauchen(app, kennung)
+                de.frank.jarvis.observability.FehlerAuftrag.wartendeSetzen(app, de.frank.jarvis.observability.FehlerAuftrag.wartende(app) - kennung)
+            }
+        }
+    }
+
+    /** Still genug zum Wechsel: keine Aufnahme, keine Mitschrift, keine mitgenommene Aufnahme, kein Sprachgespräch, kein laufendes Vorlesen (pausiert zählt nicht). */
+    private fun fehlerAuftragFrei() = !sprachwegAktiv() && mitnahme?.let { it.laeuft || it.schreibt } != true &&
+        vorleser.stand.value.zustand.let { it == de.frank.jarvis.speech.VorleseZustand.AUS || it == de.frank.jarvis.speech.VorleseZustand.PAUSIERT }
+
+    private fun fehlerAuftragEinsetzen(auftrag: String) {
+        // Erst jetzt, nicht schon beim Tipp: Startbildschirm, alle Ansichten darüber zu.
         reiter = Reiter.JARVIS
         if (merkOffen != null) merkSchliessen()
         GedaechtnisAnsicht.offen = false
         FunktionenAnsicht.offen = false
+        if (ListenAnsicht.offen) ListenAnsicht.schliessen()
+        if (de.frank.jarvis.bio.presentation.BioAnsicht.offen) de.frank.jarvis.bio.presentation.BioAnsicht.schliessen()
         if (openLauncherWahlOffen) { openLauncherWahlOffen = false; favoritPlatz = null }
-        fehlerAuftragWarten?.cancel()
-        if (fehlerAuftragFrei()) { fehlerAuftragEinsetzen(auftrag); return }
-        meldung = "Ein Gespräch läuft gerade. Der Reparaturauftrag steht bereit, sobald es still ist."
-        Logbuch.aktion("Reparaturauftrag wartet", "Aufnahme, Sprachgespräch oder Vorlesen läuft")
-        fehlerAuftragWarten = viewModelScope.launch {
-            while (!fehlerAuftragFrei()) kotlinx.coroutines.delay(500)
-            fehlerAuftragEinsetzen(auftrag)
-        }
-    }
-
-    /** Keine Aufnahme, keine Mitschrift, kein Sprachgespräch und kein Vorlesen: Der Wechsel ins neue Gespräch stört nichts. */
-    private fun fehlerAuftragFrei() = !sprachwegAktiv() && vorleser.stand.value.zustand == de.frank.jarvis.speech.VorleseZustand.AUS
-
-    private fun fehlerAuftragEinsetzen(auftrag: String) {
-        // Vorhandene Eingabe geht nie verloren: zurücklegen (ein unveränderter früherer Reparaturauftrag wird einfach ersetzt).
-        val text = entwurf.takeUnless { it == fehlerAuftragText }.orEmpty()
-        if (text.isNotBlank() || anhaenge.isNotEmpty()) {
-            val alt = zurueckgelegt
-            zurueckgelegt = Zurueckgelegt(
-                listOfNotNull(alt?.text?.takeIf { it.isNotBlank() }, text.takeIf { it.isNotBlank() }).joinToString("\n\n"),
-                alt?.diktiert == true || (text.isNotBlank() && entwurfDiktiert),
-                alt?.anhaenge.orEmpty() + anhaenge.toList(),
-            )
+        // Vorhandene Eingabe geht nie verloren, auch kein früherer Reparaturauftrag: zurücklegen, mit ihrem Gespräch.
+        if (entwurf.isNotBlank() || anhaenge.isNotEmpty()) {
+            zurueckgelegt += Zurueckgelegt(sitzungId, entwurf, entwurfDiktiert, anhaenge.toList(), entwurfErledigt)
         }
         anhaenge.clear()
-        entwurf = ""
-        entwurfDiktiert = false
-        // Neues, leeres Gespräch: Der Auftrag wird ein neuer Programmierauftrag, nie ein Nachtrag zu einer offenen Sitzung.
-        neuesGespraech("Reparaturauftrag aus Fehlerbenachrichtigung")
-        vorwahlFrist?.cancel()
-        programmierVorwahlOffen = false
-        programmierVorwahlModell = null
-        programmierReviewFrage = null
-        vorwahlEinstieg = null
-        vorwahlVorher = null
-        sitzungProgrammierung = true
-        entwurf = auftrag
-        fehlerAuftragText = auftrag
+        fehlerAuftragSetzt = true
+        try {
+            entwurf = ""
+            entwurfDiktiert = false
+            // Neues, leeres Gespräch: Der Auftrag wird ein neuer Programmierauftrag, nie ein Nachtrag zu einer offenen Sitzung.
+            neuesGespraech("Reparaturauftrag aus Fehlerbenachrichtigung")
+            vorwahlFrist?.cancel()
+            programmierVorwahlOffen = false
+            programmierVorwahlModell = null
+            programmierReviewFrage = null
+            vorwahlEinstieg = null
+            vorwahlVorher = null
+            sitzungProgrammierung = true
+            entwurf = auftrag
+        } finally { fehlerAuftragSetzt = false }
         // Die Tastatur öffnet sich nicht von selbst (wie beim Programmierknopf).
         tastaturWeg++
-        if (zurueckgelegt != null) meldung = "Dein bisheriger Entwurf ist zurückgelegt und kommt nach dem Senden oder Verwerfen des Reparaturauftrags zurück."
+        if (zurueckgelegt.isNotEmpty()) meldung = "Dein bisheriger Entwurf ist zurückgelegt. Er kommt zurück, sobald du wieder in seinem Gespräch bist und das Feld leer ist."
         Logbuch.aktion("Reparaturauftrag vorbereitet", auftrag.lineSequence().drop(1).firstOrNull().orEmpty().take(160))
     }
 
-    /** Nach Senden oder Leeren: den zurückgelegten Entwurf samt Anhängen wieder ins Feld, nur wenn es leer ist. */
-    private fun zurueckgelegtHolen() {
-        fehlerAuftragText = null
-        val z = zurueckgelegt ?: return
-        if (entwurf.isNotEmpty() || nimmtAuf || schreibtMit) return
-        zurueckgelegt = null
+    /** Leeres Feld im Gespräch eines zurückgelegten Entwurfs: den jüngsten davon samt Anhängen zurück. */
+    private fun zurueckgelegtPruefen() {
+        if (fehlerAuftragSetzt || fehlerAuftragWarten?.isActive == true || entwurf.isNotEmpty() || nimmtAuf || schreibtMit) return
+        val z = zurueckgelegt.lastOrNull { it.sitzung == sitzungId } ?: return
+        zurueckgelegt.remove(z)
         entwurf = z.text
         entwurfDiktiert = z.diktiert
         anhaenge.addAll(z.anhaenge.filterNot { it in anhaenge })
+        if (z.erledigt != null && z.erledigt.sitzung == sitzungId) entwurfErledigt = z.erledigt
         tastaturWeg++
+        meldung = "Dein zurückgelegter Entwurf ist wieder da."
     }
 
     /** Ist das offene Gespräch ein Programmiergespräch? Dann zeigt das Plus-Menü neben „Programmierer“ den Knopf „+ Nachtrag“. */
@@ -1493,8 +1506,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         entwurfErledigt = null
         if (neu) sitzungProgrammierung = false
         geleert = sicherung
-        // Verworfener Reparaturauftrag: Der zurückgelegte Entwurf kommt zurück (das Rückgängig des Papierkorbs entfällt dann).
-        if (zurueckgelegt != null) zurueckgelegtHolen() else fehlerAuftragText = null
+        // Verworfener Reparaturauftrag: Ein in diesem Gespräch zurückgelegter Entwurf kommt zurück (das Rückgängig des Papierkorbs entfällt dann).
+        zurueckgelegtPruefen()
     }
 
     /** Holt den zuletzt geleerten Text zurück, solange das Feld leer geblieben ist. */
@@ -1525,7 +1538,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!sende(text, anh, diktiert)) {
             if (entwurf.isEmpty()) { entwurf = roh; entwurfDiktiert = diktiert }
             anhaenge.addAll(0, anh)
-        } else { entwurfDiktiert = false; knoepfeAus(); eingabeKompakt = true; zurueckgelegtHolen() }
+        } else { entwurfDiktiert = false; knoepfeAus(); eingabeKompakt = true; zurueckgelegtPruefen() }
     }
 
     /** Der aktuelle Entwurf enthält Text vom Diktier-Mikrofon; gilt nur für das nächste Absenden. */
@@ -3735,6 +3748,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sitzungenLaden()
         // Nach der Sicherung und dem wiederhergestellten Gespräch: erst jetzt sind alle Felder dafür angelegt.
         kartenNachtragen()
+        // Angetippte, noch nicht eingesetzte Reparaturaufträge (Jarvis wurde beim Warten beendet): weiter vorbereiten, sobald es still ist.
+        if (de.frank.jarvis.observability.FehlerAuftrag.wartende(app).isNotEmpty()) fehlerAuftragAbarbeiten()
         // Das Stimmprofil braucht erst „Hey Jarvis“ (und der Weckwort-Dienst lädt es selbst): nicht den ersten Frame aufhalten.
         viewModelScope.launch(Dispatchers.IO) { de.frank.jarvis.weckwort.Stimmprofil.laden(app) }
     }
@@ -4075,6 +4090,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sitzungProjekt = ""
         sitzungProgrammierung = false
         offenesGespraechVergessen()
+        zurueckgelegtPruefen()
     }
 
     // Zuletzt offenes Gespräch; „Hey Jarvis“ führt nur das Gespräch einer schon sichtbaren App fort, nie ein gespeichertes.
@@ -4208,6 +4224,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         offenesGespraechMerken(id, letzteAktivitaet)
         if (mitnahme?.sitzung == id && mitnahme?.text != null) mitnahmeAbholen()
         geretteteAbholen()
+        zurueckgelegtPruefen()
         return true
     }
 
