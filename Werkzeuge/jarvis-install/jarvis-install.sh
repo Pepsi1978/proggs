@@ -145,8 +145,19 @@ verbinde() {
 }
 # auf-beide.sh setzt JARVIS_INSTALL_OHNE_WLAN_NEU: adb-wlan kann den adb-Server neu starten und bräche dann die parallele
 # Installation am anderen Gerät ab. Dort wird nur die zuletzt genutzte Adresse neu verbunden (adb connect, kein Neustart).
+# Läuft auf diesem Rechner gleichzeitig ein zweites jarvis-install (Handy und Tablet parallel gestartet), gilt dasselbe:
+# Ein adb-Neustart würde dessen Übertragung abbrechen (Sitzung 05.12.2026: ganze APK ein zweites Mal übertragen).
+andere_installation() {
+  local pid
+  for pid in $(pgrep -f "jarvis-install/jarvis-install.sh" 2>/dev/null); do
+    [ "$pid" = "$$" ] && continue
+    [ "$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$$" ] && continue
+    return 0
+  done
+  return 1
+}
 wlan_neu() {
-  if [ -n "${JARVIS_INSTALL_OHNE_WLAN_NEU:-}" ]; then
+  if [ -n "${JARVIS_INSTALL_OHNE_WLAN_NEU:-}" ] || andere_installation; then
     case "$LETZTE" in *:[0-9]*) "$ADB_BIN" connect "$LETZTE" >/dev/null 2>&1 ;; esac
   else
     "$WLAN_SKRIPT" --geraet "$ZIEL" >/dev/null 2>&1
@@ -205,7 +216,7 @@ nimm_sperre() {
     [ "$(date +%s)" -ge "$bis" ] && ende fehler "Eine andere Jarvis-Installation blockiert das Handy"
     [ -z "${SPERRE_GEMELDET:-}" ] && { echo "Eine andere Jarvis-Installation läuft, warte ..."; SPERRE_GEMELDET=1; }
     sleep 3
-    verbinde || ende fehler "Gerät ($ZIEL) nicht erreichbar"
+    verbinde || ende fehler "Gerät ($ZIEL) nicht erreichbar, adb-wlan schon versucht"
   done
   SPERRE_MEIN=1
   handy "echo '$(hostname) $$' > $SPERRE/eigner" >/dev/null
@@ -356,7 +367,7 @@ sammel_ende() {
 if [ -n "$GERAET" ] && [ -n "$ZIEL_SERIE" ] && [ "$("$ADB_BIN" -s "$GERAET" get-state 2>/dev/null)" = device ] && ! ist_ziel "$GERAET"; then
   ende fehler "Die Adresse $GERAET gehört laut geraete.json nicht zum Ziel '$ZIEL'. Das gemeinte Gerät mit --ziel handy oder --ziel tablet nennen."
 fi
-verbinde || ende fehler "Gerät ($ZIEL) nicht erreichbar"
+verbinde || ende fehler "Gerät ($ZIEL) nicht erreichbar, adb-wlan schon versucht"
 SERIE=$(handy getprop ro.serialno)
 JV="$(handy dumpsys package "$JARVIS" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
 

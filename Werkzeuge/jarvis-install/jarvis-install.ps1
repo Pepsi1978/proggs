@@ -120,9 +120,17 @@ function Verbinde {
     $script:Geraet = ""
     $script:Geraet = Waehle-Geraet
     if ($script:Geraet) { return $true }
-    & $psExe -NoProfile -ExecutionPolicy Bypass -File $wlanSkript -Geraet $Ziel *> $null
+    # Läuft gleichzeitig ein zweites jarvis-install (Handy und Tablet parallel), bräche ein adb-Neustart durch das
+    # WLAN-Werkzeug dessen Übertragung ab (Sitzung 05.12.2026): dann nur neu verbinden lassen, nicht neu starten.
+    if (-not (Andere-Installation)) { & $psExe -NoProfile -ExecutionPolicy Bypass -File $wlanSkript -Geraet $Ziel *> $null }
     $script:Geraet = Waehle-Geraet
     return [bool]$script:Geraet
+}
+function Andere-Installation {
+    try {
+        return [bool](Get-CimInstance Win32_Process -Filter "Name LIKE 'p%sh%.exe'" -ErrorAction Stop |
+            Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*jarvis-install.ps1*' })
+    } catch { return $false }
 }
 function Handy { (& $adb -s $script:Geraet shell @args 2>&1 | Out-String).Trim() }
 # Nach einer Wartezeit (Frist, gewählte Minuten) kann der Tunnel kurz weg sein: bis zu 30 Sekunden neu verbinden,

@@ -159,7 +159,10 @@
       "id": "M7",
       "titel": "Versionslog-Eintrag per Skript statt handgesetzter Nummer",
       "datum": "2026-11-10T16:33",
-      "status": {"windows": "wirkt", "mac": "aktiv"},
+      "status": {
+        "windows": "wirkt",
+        "mac": "aktiv"
+      },
       "beleg": "Sitzung b4be088d: versionCode 620 von Hand gesetzt, eine parallele Sitzung hatte 620 schon vergeben; Build rot, aber im selben Befehl committet und gepusht, Korrektur-Commit nötig (~2 min). | 04.12.2026 Mac, Sitzung 0619b414: Jarvis 1014 von Hand per python-Heredoc gesetzt, parallele Sitzung hatte 1014 vergeben; Gradle-Prüfung rot nach 0,4 s, ~1 min. Ursache: Hinweis auf eintrag.py steht nur im apk-update-Skill, der erst nach dem Bump gelesen wird; Profilregel 19 nennt das Skript nicht (Vorschlag an Frank).",
       "ort": [
         "Werkzeuge/versionslog/eintrag.py",
@@ -969,6 +972,25 @@
       "pruefung": "Kein 'Build-Ausgabe hat versionCode … Versionslog …' mehr bei apk-update.",
       "ruecknahme": "In apk-update.ps1 die beiden Kommentarzeilen ab '# --no-configuration-cache: build.gradle.kts liest' entfernen und ' --no-configuration-cache' aus dem gradlew-Aufruf streichen.",
       "kosten": "einige Sekunden Konfigurationsphase je apk-update-Bau bei Projekten mit Configuration Cache, kein Kontext",
+      "status": "aktiv"
+    },
+    {
+      "id": "M54",
+      "titel": "jarvis-install: paralleler Lauf (Handy+Tablet) startet adb nicht neu",
+      "datum": "2026-12-05T14:33",
+      "beleg": "Sitzung 5c0844c6: Handy- und Tablet-Installation parallel gestartet, adb-wlan des Tablet-Laufs brach die Handy-Übertragung ab (Delta verworfen, ganze APK erneut, ca. 2-3 min); danach redundanter adb-wlan-Versuch (60 s), obwohl das Skript ihn schon gemacht hatte.",
+      "ort": [
+        "Werkzeuge/jarvis-install/jarvis-install.sh",
+        "Werkzeuge/jarvis-install/jarvis-install.ps1"
+      ],
+      "werkzeug": "Bash|PowerShell",
+      "aufruf_regex": "jarvis-install\\.(sh|ps1)",
+      "fehler_regex": "Neuer Versuch über",
+      "auch_ohne_fehlerstatus": true,
+      "messbar": false,
+      "pruefung": "Von Hand: in Sitzungen mit parallelem Handy- und Tablet-jarvis-install darf im Handy-Log kein 'Neuer Versuch über' nach einem adb-Neustart stehen.",
+      "ruecknahme": "Funktion andere_installation und den Zusatz '|| andere_installation' in wlan_neu (sh) sowie Andere-Installation in Verbinde (ps1) entfernen; Meldungszusatz ', adb-wlan schon versucht' darf bleiben.",
+      "kosten": "keine Kontextkosten, ein pgrep je fehlender Verbindung",
       "status": "aktiv"
     }
   ]
