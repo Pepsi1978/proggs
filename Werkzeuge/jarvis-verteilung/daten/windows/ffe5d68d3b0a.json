@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Zepp-Abruf und Waagen-Regeln laufen nur am Handy; JarvisWindows spiegelt dessen Biomarker-Auswertung und übernimmt die neuen Hinweistexte ohne eigene Änderung",
+ "review": "",
+ "tests": "",
  "host": "Supi",
- "ziel": "hp",
- "zeit": "2026-12-06T00:10:05+01:00",
- "versuch": 1
+ "zeit": "2026-12-06T00:11:54+01:00"
 }
