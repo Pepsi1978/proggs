@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Befunde des Zepp-Abrufs am Handy (Wiederholversuch, Störungsmeldung); JarvisWindows ruft die Waage nicht selbst ab, sondern spiegelt die Handy-Auswertung",
+ "review": "",
+ "tests": "",
  "host": "Supi",
- "ziel": "hp",
- "zeit": "2026-12-06T00:10:05+01:00",
- "versuch": 1
+ "zeit": "2026-12-06T00:12:06+01:00"
 }
