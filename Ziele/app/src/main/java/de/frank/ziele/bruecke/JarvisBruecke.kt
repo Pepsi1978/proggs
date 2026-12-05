@@ -33,8 +33,8 @@ import org.json.JSONObject
  * Aufruf über `ContentResolver.call(content://de.frank.ziele.jarvis, methode, null, Bundle("json" → Anfrage))`,
  * Antwort im Bundle unter "json". Fachliche Fehler kommen als `{"fehler": "..."}` zurück, nie als Ausnahme.
  *
- * Methoden: info, lesen, anlegen, aendern, loeschen, auswerten, auswertung_stand, uebernehmen, verwerfen,
- * kontext_lesen, kontext_ergaenzen, kontext_ersetzen, einstellungen.
+ * Methoden: info, lesen, anlegen, aendern, loeschen, auswerten, auswertung_stand, uebernehmen, verwerfen, annehmen, ablehnen,
+ * neue_aufgaben, rueckmeldung, kontext_lesen, kontext_ergaenzen, kontext_ersetzen, einstellungen (dazu abgleich_* für den Geräteabgleich).
  */
 class JarvisBruecke : ContentProvider() {
     /** Abgleich mit Franks anderem Gerät (Handy ↔ Tablet) über Jarvis, siehe [GeraeteAbgleich]. */
@@ -46,7 +46,9 @@ class JarvisBruecke : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor = abgleich.oeffne(uri, mode)
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        abgleich.rufe(method, extras)?.let { return it }
+        // Nie eine Ausnahme über den Binder: Jarvis läse sie als „Brücke fehlt“ (05.12.2026).
+        runCatching { abgleich.rufe(method, extras) }.getOrElse { f -> return Bundle().apply { putString("json", JSONObject().put("fehler", f.message ?: f.javaClass.simpleName).toString()) } }
+            ?.let { return it }
         val antwort = runCatching {
             val anfrage = extras?.getString("json")?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
             runBlocking(Dispatchers.IO) { verarbeite(method, anfrage) }

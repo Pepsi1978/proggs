@@ -44,11 +44,12 @@ object AppBruecke {
         val erste = rufeEinmal(context, app, adressen, methode, anfrage, grenze, lesend)
         // Nicht bei warte_ms: Die Partner-App hat womöglich schon lange gearbeitet oder etwas angestoßen (etwa eine bezahlte
         // Recherche bei epigenetik_lesen); ein zweiter Durchgang stieße es noch einmal an.
-        val nochmal = erste.optString("fehler") == NICHT_BEREIT ||
+        // NICHT_GESTARTET auch schreibend: Ohne Client hat die Partner-App sicher noch nichts getan.
+        val nochmal = erste.optString("fehler") == NICHT_BEREIT || erste.optBoolean(NICHT_GESTARTET) ||
             (lesend && anfrage.optLong("warte_ms", 0L) <= 0L && erste.optBoolean(VORUEBERGEHEND))
-        if (!nochmal) return erste.apply { remove(VORUEBERGEHEND) }.also { gemessen(app, methode, beginn) }
+        if (!nochmal) return erste.ohneMarken().also { gemessen(app, methode, beginn) }
         Thread.sleep(1_500)
-        return rufeEinmal(context, app, adressen, methode, anfrage, grenze, lesend).apply { remove(VORUEBERGEHEND) }.also { gemessen(app, methode, beginn) }
+        return rufeEinmal(context, app, adressen, methode, anfrage, grenze, lesend).ohneMarken().also { gemessen(app, methode, beginn) }
     }
 
     fun rufe(context: Context, app: String, adresse: Uri, methode: String, anfrage: JSONObject, lesend: Boolean): JSONObject =
@@ -86,8 +87,14 @@ object AppBruecke {
         return "$app verweigert den Zugriff: ${grund.ifBlank { "ohne Begründung" }.take(200)}"
     }
 
+    /** Ist unter dieser Adresse eine Brücke installiert? (Paket sichtbar über `<queries>` im Manifest.) */
+    private fun installiert(context: Context, adresse: Uri): Boolean =
+        runCatching { context.packageManager.resolveContentProvider(adresse.authority.orEmpty(), 0) != null }.getOrDefault(false)
+
     private fun rufeEinmal(context: Context, app: String, adressen: List<Uri>, methode: String, anfrage: JSONObject, grenze: Long, lesend: Boolean): JSONObject {
         var letzter = fehler("$app ist nicht installiert oder zu alt (die Jarvis-Brücke fehlt).")
+        // Vorrang der Meldungen: „nicht gestartet“ und „kennt den Aufruf nicht“ schlagen das pauschale „nicht installiert“.
+        var genauer: JSONObject? = null
         for (adresse in adressen) {
             try {
                 // Auch das Holen des Clients gehört in den Faden: Beim Kaltstart der Partner-App blockiert schon das.
@@ -116,14 +123,25 @@ object AppBruecke {
                 }
                 return antwort?.getString("json")?.let(::JSONObject) ?: fehler("$app hat nicht geantwortet.").put(VORUEBERGEHEND, true)
             } catch (_: KeineBruecke) {
-                // null: Unter dieser Adresse ist keine Brücke installiert.
+                // null: Entweder ist hier keine Brücke installiert, oder Android hat den Prozess der Partner-App gerade nicht
+                // gestartet (Samsung friert Apps im Hintergrund ein, Prozess stirbt gerade, Paket wird ersetzt). Früher hieß
+                // beides „nicht installiert“ ohne zweiten Versuch (05.12.2026: Ziele lesen, 3 ms, Ziele war installiert).
+                if (installiert(context, adresse)) {
+                    Logbuch.fehler("Brücke $app.$methode", null, "installiert, aber kein Client (${adresse.authority})", melden = false)
+                    if (genauer == null) genauer = fehler("$app ist installiert, aber Android hat die Brücke gerade nicht gestartet. Bitte gleich noch einmal versuchen.")
+                        .put(VORUEBERGEHEND, true).put(NICHT_GESTARTET, true)
+                }
             } catch (e: SecurityException) {
                 // Die Brücke hatte noch keinen Kontext: wie „App nicht bereit.“ behandeln, dann greift der zweite Versuch.
                 if (e.message == NICHT_BEREIT) return fehler(NICHT_BEREIT)
                 Logbuch.fehler("Brücke $app.$methode verweigert", e)
                 return fehler(verweigert(context, app, adresse, e.message.orEmpty()))
-            } catch (_: IllegalArgumentException) {
-                // Diese Variante kennt die Brücke nicht: nächste Adresse versuchen.
+            } catch (e: IllegalArgumentException) {
+                // Diese Variante kennt die Brücke nicht: nächste Adresse versuchen. Nie wiederholen, der Aufruf lief womöglich an.
+                if (installiert(context, adresse)) {
+                    Logbuch.fehler("Brücke $app.$methode abgelehnt", e)
+                    genauer = fehler("$app ist installiert, aber die Brücke lehnt „$methode“ ab (${e.message ?: "veraltete Fassung"}). $app aktualisieren.")
+                }
             } catch (_: InterruptedException) {
                 // Der Aufrufer wurde abgebrochen: nicht weiter warten.
                 Thread.currentThread().interrupt()
@@ -134,10 +152,16 @@ object AppBruecke {
                 letzter = fehler("$app ist nicht erreichbar: ${e.message ?: e.javaClass.simpleName}").put(VORUEBERGEHEND, true)
             }
         }
-        return letzter
+        // Ein echter Verbindungsfehler (letzter mit VORUEBERGEHEND) wiegt schwerer als ein fehlender Client unter einer anderen Adresse.
+        return if (letzter.optBoolean(VORUEBERGEHEND)) letzter else genauer ?: letzter
     }
 
+    private fun JSONObject.ohneMarken() = apply { remove(VORUEBERGEHEND); remove(NICHT_GESTARTET) }
+
     private const val VORUEBERGEHEND = "_voruebergehend"
+
+    /** Kein Client trotz installierter Brücke: Es lief sicher nichts, ein zweiter Versuch ist auch schreibend unbedenklich. */
+    private const val NICHT_GESTARTET = "_nicht_gestartet"
 
     /** Schreibender Aufruf lief ins Zeitlimit: Er kam womöglich trotzdem an (bleibt in der Antwort stehen). */
     const val ZEITLIMIT = "_zeitlimit"

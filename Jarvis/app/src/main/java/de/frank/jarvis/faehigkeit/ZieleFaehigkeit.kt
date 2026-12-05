@@ -97,12 +97,15 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                 titel = "Ziel auswerten",
                 beschreibung = "Jarvis: startet in der App Ziele die Auswertung eines Ziels: Recherche, wie es am besten erreicht wird, danach notwendige und unterstützende Aufgabenvorschläge, " +
                     "zugeschnitten auf Frank (Kontextdatei und dein Live-Gedächtnis). Läuft im Hintergrund, meist zwei bis acht Minuten; übernommene und ausgeblendete Vorschläge bleiben. " +
-                    "nur_stand=true fragt nur ab, ob sie noch läuft. Danach mit ziele_lesen und id die Vorschläge holen.",
+                    "nur_stand=true fragt nur ab, ob sie noch läuft. modus nachfuellen recherchiert ergänzend und füllt nur freie Vorschlagsplätze auf; " +
+                    "rueckmeldung schickt Franks Rückmeldung an den Aufgaben-Agenten, der darauf antwortet und die Vorschläge anpasst. Danach mit ziele_lesen und id die Vorschläge holen.",
                 schema = schema(
                     "id" to zahl("id aus ziele_lesen."),
                     "suche" to text("Statt id: Wort aus dem Titel."),
                     "wunsch" to text("Optional: besonderer Schwerpunkt für diese Auswertung, z. B. „nur Aufgaben für zu Hause“."),
                     "nur_stand" to schalter("Nur den Stand der laufenden Auswertung abfragen."),
+                    "modus" to text("neu (Vorgabe, ganze Auswertung) oder nachfuellen (nur freie Plätze mit neuen Vorschlägen füllen).", listOf("neu", "nachfuellen")),
+                    "rueckmeldung" to text("Franks Rückmeldung zum Ziel oder den Vorschlägen in seinen Worten; startet die Antwort des Aufgaben-Agenten."),
                 ),
                 nurLesen = false,
             ) { a ->
@@ -114,17 +117,19 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                             s.isNull("ausgewertet_am") -> "Dieses Ziel wurde noch nicht ausgewertet."
                             else -> "Die Auswertung ist fertig. Die Vorschläge liefert ziele_lesen mit id $id."
                         }
-                    } else rufe("auswerten", JSONObject().put("id", id).put("wunsch", a.optString("wunsch"))).fehlerOder { it.optString("hinweis") }
+                    } else if (a.gesetzt("rueckmeldung")) rufe("rueckmeldung", JSONObject().put("id", id).put("text", a.optString("rueckmeldung"))).fehlerOder { it.optString("hinweis") }
+                    else rufe(if (a.optString("modus") == "nachfuellen") "neue_aufgaben" else "auswerten", JSONObject().put("id", id).put("wunsch", a.optString("wunsch"))).fehlerOder { it.optString("hinweis") }
                 }
             },
             Werkzeug(
                 name = "ziel_vorschlag",
                 titel = "Vorschlag übernehmen oder ausblenden",
                 beschreibung = "Jarvis: übernimmt einen Aufgabenvorschlag aus der App Ziele als Aufgabe in Geniale Aufgaben (aktion uebernehmen, wie das Plus in der App) " +
-                    "oder blendet ihn aus (ausblenden) bzw. wieder ein (einblenden). vorschlag_id aus ziele_lesen mit id.",
+                    "oder blendet ihn aus (ausblenden) bzw. wieder ein (einblenden), markiert ihn als angenommen (annehmen, ohne Übernahme; zurücknehmen mit nicht_annehmen) " +
+                    "oder lehnt ihn endgültig ab (ablehnen: verschwindet, künftige Auswertungen schlagen ihn nicht mehr vor; nur wenn Frank das will). vorschlag_id aus ziele_lesen mit id.",
                 schema = schema(
                     "vorschlag_id" to zahl("id des Vorschlags aus ziele_lesen mit id."),
-                    "aktion" to text("uebernehmen (Vorgabe), ausblenden oder einblenden.", listOf("uebernehmen", "ausblenden", "einblenden")),
+                    "aktion" to text("uebernehmen (Vorgabe), ausblenden, einblenden, annehmen, nicht_annehmen oder ablehnen.", listOf("uebernehmen", "ausblenden", "einblenden", "annehmen", "nicht_annehmen", "ablehnen")),
                     pflicht = listOf("vorschlag_id"),
                 ),
                 nurLesen = false,
@@ -133,6 +138,10 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                 when (a.optString("aktion", "uebernehmen")) {
                     "ausblenden", "einblenden" -> rufe("verwerfen", JSONObject().put("vorschlag_id", vid).put("verworfen", a.optString("aktion") == "ausblenden"))
                         .fehlerOder { "${if (a.optString("aktion") == "ausblenden") "Ausgeblendet" else "Wieder eingeblendet"}: „${it.getJSONObject("vorschlag").optString("titel")}“." }
+                    "annehmen", "nicht_annehmen" -> rufe("annehmen", JSONObject().put("vorschlag_id", vid).put("angenommen", a.optString("aktion") == "annehmen"))
+                        .fehlerOder { "${if (a.optString("aktion") == "annehmen") "Angenommen" else "Nicht mehr angenommen"}: „${it.getJSONObject("vorschlag").optString("titel")}“." }
+                    "ablehnen" -> rufe("ablehnen", JSONObject().put("vorschlag_id", vid))
+                        .fehlerOder { "Abgelehnt: „${it.getJSONObject("abgelehnt").optString("titel")}“." }
                     else -> rufe("uebernehmen", JSONObject().put("vorschlag_id", vid))
                         .fehlerOder { "In Geniale Aufgaben übernommen: „${it.getJSONObject("vorschlag").optString("titel")}“ (Aufgabe id ${it.optLong("aufgabe_id")})." }
                 }
@@ -158,20 +167,20 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                 name = "ziele_einstellungen",
                 titel = "Einstellungen der Ziele-App",
                 beschreibung = "Jarvis: liest oder ändert die Einstellungen der App Ziele: KI-Modell (OpenAI GPT oder Claude), Denkstufe, Websuche bei der Auswertung, " +
-                    "dein Live-Gedächtnis als Kontext, Sortierung der Vorschläge, Menge der Vorschläge und Hell/Dunkel/Automatik. Ohne Angaben kommt der Stand mit allen möglichen Werten.",
+                    "dein Live-Gedächtnis als Kontext, die Kontextdatei als Kontext, Sortierung der Vorschläge und Hell/Dunkel/Automatik (die Menge der Vorschläge ist fest). Ohne Angaben kommt der Stand mit allen möglichen Werten.",
                 schema = schema(
                     "modell" to text("z. B. GPT-6.2 Sol oder Claude Opus 5.5."),
                     "denkstufe" to text("Niedrig, Mittel, Hoch, Sehr hoch, Maximal (Ultra nur bei manchen GPT-Modellen)."),
                     "recherche" to schalter("Vor den Vorschlägen im Internet recherchieren."),
                     "jarvis_kontext" to schalter("Dein Live-Gedächtnis als Kontext mitschicken."),
                     "sortierung" to text("Sortierung der Vorschläge.", listOf("wichtigkeit", "reihenfolge", "aufwand", "hebel", "phase")),
-                    "menge" to text("Wie viele Vorschläge eine Auswertung liefert.", listOf("knapp", "normal", "ausfuehrlich")),
+                    "kontext_nutzen" to schalter("Die Kontextdatei bei Auswertungen mitlesen."),
                     "modus" to text("Darstellung.", listOf("hell", "dunkel", "automatisch")),
                 ),
                 nurLesen = false,
             ) { a ->
                 rufe("einstellungen", a).fehlerOder { e ->
-                    "Ziele-App: Modell ${e.optString("modell")}, Denkstufe ${e.optString("denkstufe")}, Recherche ${an(e.optBoolean("recherche"))}, Jarvis-Kontext ${an(e.optBoolean("jarvis_kontext"))}, " +
+                    "Ziele-App: Modell ${e.optString("modell")}, Denkstufe ${e.optString("denkstufe")}, Recherche ${an(e.optBoolean("recherche"))}, Jarvis-Kontext ${an(e.optBoolean("jarvis_kontext"))}, Kontextdatei ${an(e.optBoolean("kontext_nutzen"))}, " +
                         "Sortierung ${e.optString("sortierung")}, Menge ${e.optString("menge")}, Darstellung ${e.optString("modus")}.\n" +
                         "Mögliche Modelle: ${e.optJSONArray("modelle")?.join(", ")?.replace("\"", "")}. Denkstufen: ${e.optJSONArray("denkstufen")?.join(", ")?.replace("\"", "")}."
                 }
@@ -237,11 +246,15 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                     val o = v.getJSONObject(i)
                     append("- [vorschlag_id ").append(o.optLong("id")).append("] ").append(o.optString("titel"))
                     append(" (Wichtigkeit ").append(o.optInt("wichtigkeit")).append("/5, ").append(o.optString("aufwand")).append(", ").append(o.optInt("minuten")).append(" Min.")
-                    append(when { o.optBoolean("erledigt") -> ", erledigt"; o.optBoolean("in_aufgaben") -> ", steht in Geniale Aufgaben"; else -> ", offen" })
+                    append(when { o.optBoolean("erledigt") -> ", erledigt"; o.optBoolean("in_aufgaben") -> ", steht in Geniale Aufgaben"; o.optBoolean("angenommen") -> ", angenommen"; else -> ", offen" })
                     append("): ").append(o.optString("text").replace('\n', ' '))
                     o.optString("begruendung").takeIf { it.isNotBlank() }?.let { append(" Warum: ").append(it) }
                     append('\n')
                 }
+            }
+            z.optJSONArray("gespraech")?.takeIf { it.length() > 0 }?.let { g ->
+                append("\nGESPRÄCH MIT DEM AUFGABEN-AGENTEN:\n")
+                for (i in 0 until g.length()) g.getJSONObject(i).let { append(if (it.optString("von") == "frank") "Frank: " else "Agent: ").append(it.optString("text").replace('\n', ' ').take(600)).append('\n') }
             }
             z.optString("bericht").takeIf { it.isNotBlank() }?.let { append("\nRECHERCHE-BERICHT:\n").append(it.take(8_000)) }
         }.trim()
