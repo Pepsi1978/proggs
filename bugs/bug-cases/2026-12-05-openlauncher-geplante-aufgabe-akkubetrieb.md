@@ -16,8 +16,10 @@ Gebaut war die neue Fassung, es lief aber kein OpenLauncher mehr. Am 05.11.2026 
 
 ## Vorbeugung (ganze Fehlerart: Aufgabenplaner startet die einmalige Aufgabe nicht)
 
-1. Die Aufgabe bekommt eigene Einstellungen: `New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0`.
-2. Startet sie trotzdem nichts, liest das Skript `LastTaskResult` (fürs Protokoll) und startet die Exe über `explorer.exe` (läuft ohne Admin-Rechte, keine geerbte Pipe). Erst wenn auch das scheitert, endet es mit Exit 1 und nennt `LastTaskResult`.
+1. Die Aufgabe bekommt eigene Einstellungen: `New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -Priority 4`. Priorität 4 statt des Standards 7: Sonst laufen der Launcher und jede von ihm gestartete CLI mit „unter normal“.
+2. Die Aktion startet die Exe über `cmd /c "set __COMPAT_LAYER=RunAsInvoker&& start "" "<exe>""`. Steht OpenLauncher.exe auf RUNASADMIN, scheitert der direkte Start sonst mit 740, also mit demselben Symptom aus einem anderen Grund.
+3. Das Skript wartet bis zu 20 s auf einen neuen, noch laufenden Prozess. Danach meldet es `LastTaskResult` hexadezimal (z. B. `0x800710E0` = vom Aufgabenplaner verweigert).
+4. Einen Rückfall über `explorer.exe` gibt es bewusst nicht (im Review verworfen). Der Explorer beachtet RUNASADMIN, dann kommt eine UAC-Abfrage. Läuft keine Shell, wird das erhöhte explorer.exe selbst zur Shell und startet den Launcher erhöht. Und ein verspäteter Start aus der Aufgabe ergäbe eine zweite Instanz.
 
 ## Merksatz
 
