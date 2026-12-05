@@ -217,20 +217,39 @@ if ($istErhoeht) {
     $vorher = @(Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue | ForEach-Object Id)
     $action = New-ScheduledTaskAction -Execute $launcherExe -WorkingDirectory $projectRoot
     $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-    Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Force | Out-Null
+    # Ohne eigene Einstellungen gilt der Windows-Standard "Nur starten, wenn an Netzstrom": im
+    # Akkubetrieb verweigert der Aufgabenplaner den Start still (05.12.2026, Laptop nach dem
+    # Aufklappen noch ohne Netzteil). Almanach: bugs/bug-cases/2026-12-05-openlauncher-geplante-aufgabe-akkubetrieb.md
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+    Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+    function Find-NeuerLauncher([int]$Versuche) {
+        for ($i = 0; $i -lt $Versuche; $i++) {
+            Start-Sleep -Milliseconds 250
+            $gefunden = Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue |
+                Where-Object { $vorher -notcontains $_.Id } | Select-Object -First 1
+            if ($gefunden) { return $gefunden }
+        }
+        return $null
+    }
+    $taskErgebnis = $null
     try {
         Start-ScheduledTask -TaskName $taskName
-        $newLauncher = $null
-        for ($i = 0; $i -lt 40 -and -not $newLauncher; $i++) {
-            Start-Sleep -Milliseconds 250
-            $newLauncher = Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue |
-                Where-Object { $vorher -notcontains $_.Id } | Select-Object -First 1
+        $newLauncher = Find-NeuerLauncher 40
+        if (-not $newLauncher) {
+            $taskErgebnis = (Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue).LastTaskResult
         }
     } finally {
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     }
     if (-not $newLauncher) {
-        throw 'Der aktualisierte Launcher wurde ueber die geplante Aufgabe (ohne Admin-Rechte) nicht gestartet.'
+        # Rueckfallweg fuer jede andere Verweigerung des Aufgabenplaners: der Explorer laeuft ohne
+        # Admin-Rechte und startet die Exe mit seinen Rechten -- ebenfalls ohne geerbte Pipe.
+        Write-Output "LAUNCHER_UPDATE_INFO=geplante Aufgabe startete den Launcher nicht (LastTaskResult=$taskErgebnis) -- Start ueber den Explorer."
+        Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList "`"$launcherExe`""
+        $newLauncher = Find-NeuerLauncher 60
+    }
+    if (-not $newLauncher) {
+        throw "Der aktualisierte Launcher wurde weder ueber die geplante Aufgabe (LastTaskResult=$taskErgebnis) noch ueber den Explorer ohne Admin-Rechte gestartet."
     }
     Write-Output 'Hinweis: Skript lief mit Admin-Rechten -- Launcher bewusst ohne Admin-Rechte gestartet (sonst tippen TVO/CVO nicht in die CLI).'
 } elseif (Test-Path -LiteralPath $startHelfer) {
