@@ -45,10 +45,12 @@ internal fun CloudSicherungKarte() {
             if (stand.laeuft) "Läuft gerade …" else if (stand.letzteErfolg == 0L) "Noch keine" else SimpleDateFormat("dd.MM.yyyy, HH:mm 'Uhr'", Locale.GERMAN).format(Date(stand.letzteErfolg)),
             if (alt) f.gefahr else f.erfolg,
         )
-        stand.letzterFehler?.let { Text("Zuletzt gescheitert: $it", color = f.gefahr, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+        stand.letzteName?.let { Text("Zuletzt geprüft in Drive: $it", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+        stand.letzterFehler?.let { Text("Zuletzt gescheitert: $it Die letzte geprüfte Sicherung bleibt erhalten.", color = f.gefahr, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+        stand.wiederherstellung?.let { Text("Letzte Wiederherstellung: $it", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
         Text(
             "Jarvis sichert einmal am Tag alles, was er weiß und gelernt hat: Gedächtnis, Gespräche, Tagebuch-Kurzfassungen, Tagesauswertungen, Listen, Ablage, Biomarker und alle Einstellungen. " +
-                "Ziel: Meine Ablage › Dokumente › Apps Backup › Jarvis. Die letzten 14 Sicherungen bleiben. API-Schlüssel, Passwörter und Anmeldungen sind bewusst nicht dabei, die trägst du nach einer Wiederherstellung selbst ein.",
+                "Ziel: Meine Ablage › Dokumente › Apps Backup › Jarvis. Jede Sicherung wird nach dem Hochladen aus Drive zurückgelesen und mit Prüfsummen verglichen; erst dann werden alte aufgeräumt, die letzten 14 bleiben. API-Schlüssel, Passwörter und Anmeldungen sind bewusst nicht dabei, die trägst du nach einer Wiederherstellung selbst ein.",
             color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
         )
         // Am Tablet nur Wiederherstellen: Gesichert wird von der Erstquelle, dem Handy.
@@ -59,7 +61,7 @@ internal fun CloudSicherungKarte() {
             CloudSicherung.jetzt(c) { meldung = it }
         }
         Unterzeile("Wiederherstellen")
-        Text("Nach einem neuen Handy: Jarvis installieren, hier die Sicherung aus Drive wählen. Jarvis spielt sie ein und startet neu.", color = f.textSchwach, fontSize = 13.sp)
+        Text("Nach einem neuen Handy: Jarvis installieren, hier die Sicherung aus Drive wählen. Jarvis prüft sie vollständig, bevor etwas ersetzt wird, spielt sie beim Neustart ein und holt bei einem Fehler den bisherigen Stand zurück.", color = f.textSchwach, fontSize = 13.sp)
         val wahl = gewaehlt
         if (wahl == null) Knopf("Sicherung wählen", Modifier.padding(top = 8.dp).fillMaxWidth(), haupt = false) { dateiwahl.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/x-zip", "application/octet-stream")) }
         else {
