@@ -296,7 +296,7 @@ class BioAuswertung(context: Context) {
                 WaagenRegeln.veraltetProblem(id, quelle, q.ok, letzterTag, heute, veraltetTage)?.let { probleme.put(it) }
             }
             // Waage: Frank wiegt sich nur etwa monatlich. Alter ist nie eine Störung, nur das Messdatum wird genannt.
-            if (id == "waage" && q?.pausiert != true) WaagenRegeln.hinweisLetzteMessung(letzterTag, heute)?.let { hinweise.put(it) }
+            if (id == "waage" && q?.pausiert != true) WaagenRegeln.hinweisLetzteMessung(letzterTag, heute, abrufOk = q?.ok == true)?.let { hinweise.put(it) }
         }
         val whoop = runCatching { BioModul.sync.whoopUebersicht() }.getOrNull()
         fun zeit(ms: Long): Any = if (ms > 0L) Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime().toString().take(16) else JSONObject.NULL

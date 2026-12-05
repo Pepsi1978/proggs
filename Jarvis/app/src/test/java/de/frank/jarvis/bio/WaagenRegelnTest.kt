@@ -56,7 +56,7 @@ class WaagenRegelnTest {
             assertFalse("kein Warnzeichen bei $tage Tagen: $kurz", "⚠" in kurz)
             assertTrue("Messdatum bleibt sichtbar: $kurz", WaagenRegeln.messdatum(WaagenRegeln.zeitstempel(letzte)) in kurz)
             assertNull(WaagenRegeln.veraltetProblem("waage", "Waage", true, letzte, heute, veraltetTage = 2))
-            val hinweis = WaagenRegeln.hinweisLetzteMessung(letzte, heute)
+            val hinweis = WaagenRegeln.hinweisLetzteMessung(letzte, heute, abrufOk = true)
             assertNotNull(hinweis)
             assertTrue(hinweis!!.contains(letzte.toString()) && hinweis.contains("keine Störung"))
         }
@@ -71,7 +71,38 @@ class WaagenRegelnTest {
         assertTrue(a is WaagenRegeln.Antwort.OhneMessung)
     }
 
+    @Test fun hinweisNachStoerungOhneEntwarnungUndMitEinzahl() {
+        assertEquals("Waage: letzte Messung vom 2026-09-29 (67 Tage her).", WaagenRegeln.hinweisLetzteMessung(LocalDate.of(2026, 9, 29), heute, abrufOk = false))
+        assertEquals("Waage: letzte Messung vom 2026-12-04 (1 Tag her), normal, keine Störung.", WaagenRegeln.hinweisLetzteMessung(heute.minusDays(1), heute, abrufOk = true))
+        assertNull(WaagenRegeln.hinweisLetzteMessung(heute, heute, abrufOk = true))
+    }
+
     // ---- Echte technische Fehler: werden erkannt und gemeldet ----
+
+    @Test fun zeppOhneMessungTrotzFruehererWerteIstStoerung() {
+        val a = WaagenRegeln.auswerten(antwort("r6", JSONObject().put("age", 48)), "r6", heute, hatSchonMessungen = true)
+        assertTrue(a is WaagenRegeln.Antwort.Fehler)
+        assertFalse((a as WaagenRegeln.Antwort.Fehler).wiederholbar)
+    }
+
+    @Test fun unbekannteMethodeIstDauerhafteStoerung() {
+        val reply = JSONObject().put("jsonrpc", "2.0").put("id", "r7").put("error", JSONObject().put("code", -32601).put("message", "Method not found")).toString()
+        val a = WaagenRegeln.auswerten(reply, "r7", heute) as WaagenRegeln.Antwort.Fehler
+        assertFalse(a.wiederholbar)
+        assertFalse(a.text.contains("Zepp öffnen"))
+    }
+
+    @Test fun zeitueberschreitungWirdNichtWiederholtUndGemeldet() {
+        val a = WaagenRegeln.auswerten(null, "r8", heute) as WaagenRegeln.Antwort.Fehler
+        assertTrue(WaagenRegeln.nochmal(a, 1, zeitUeberschritten = false))
+        assertFalse(WaagenRegeln.nochmal(a, 1, zeitUeberschritten = true))
+    }
+
+    @Test fun zeppTextWirdGesaeubert() {
+        val reply = JSONObject().put("jsonrpc", "2.0").put("id", "r9").put("error", JSONObject().put("code", -32603).put("message", "nicht\nbereit <script>\"x\"")).toString()
+        val a = WaagenRegeln.auswerten(reply, "r9", heute) as WaagenRegeln.Antwort.Fehler
+        assertEquals("-32603 nicht bereit script x", a.zeppGrund)
+    }
 
     @Test fun fehlerantwortVonZeppIstStoerungUndWirdWiederholt() {
         val reply = JSONObject().put("jsonrpc", "2.0").put("id", "r3")

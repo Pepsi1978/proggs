@@ -28,8 +28,7 @@ object WaagenRegeln {
         data class Fehler(val text: String, val wiederholbar: Boolean, val zeppGrund: String? = null) : Antwort()
     }
 
-    const val ZEITLIMIT_ERSTER_MS = 20_000L
-    const val ZEITLIMIT_WIEDERHOLUNG_MS = 15_000L
+    const val ZEITLIMIT_MS = 20_000L
     /** Wartezeit vor dem 2. und 3. Versuch. Alles zusammen bleibt unter dem Quellenlimit des Abgleichs (75 s). */
     val WARTEN_VOR_VERSUCH_MS = listOf(3_000L, 6_000L)
     val VERSUCHE = WARTEN_VOR_VERSUCH_MS.size + 1
@@ -46,7 +45,11 @@ object WaagenRegeln {
     const val METRIC_WATER_PERCENT = "body_water_percent"
 
     /** Prüft die Antwort von Zepps Export-Schnittstelle. Loggt nie die Profilantwort (enthält weitere Gesundheitsdaten). */
-    fun auswerten(reply: String?, requestId: String, heute: LocalDate): Antwort {
+    /**
+     * [hatSchonMessungen] = Jarvis hat schon Körperwerte aus Zepp. Meldet Zepp dann plötzlich gar keine Messung mehr (abgemeldet,
+     * anderes Konto, Waage entkoppelt), ist das eine Störung und kein „ohne neue Messung“.
+     */
+    fun auswerten(reply: String?, requestId: String, heute: LocalDate, hatSchonMessungen: Boolean = false): Antwort {
         if (reply.isNullOrBlank()) return Antwort.Fehler("Zepp antwortet nicht. Zepp öffnen und erneut aktualisieren.", wiederholbar = true)
         val response = runCatching { org.json.JSONObject(reply) }.getOrNull()
             ?: return Antwort.Fehler("Zepp ist noch nicht bereit. Zepp öffnen und erneut aktualisieren.", wiederholbar = true)
@@ -54,8 +57,14 @@ object WaagenRegeln {
             return Antwort.Fehler("Zepp hat keine passende Exportantwort geliefert. Zepp öffnen und erneut aktualisieren.", wiederholbar = true)
         }
         response.optJSONObject("error")?.let { e ->
-            val grund = listOfNotNull(e.opt("code")?.toString()?.takeIf { it.isNotBlank() && it != "null" }, e.optString("message").takeIf { it.isNotBlank() })
-                .joinToString(" ").take(120).ifBlank { null }
+            val code = e.optInt("code", 0)
+            // Zepps Text nur gesäubert und kurz: Er landet in Benachrichtigung, Reparaturauftrag und Modellkontext.
+            val meldung = e.optString("message").replace(Regex("[^\\p{L}\\p{N} .,:_-]"), " ").replace(Regex("\\s+"), " ").trim().take(60)
+            val grund = listOfNotNull(code.takeIf { it != 0 }?.toString(), meldung.ifBlank { null }).joinToString(" ").ifBlank { null }
+            // Methode oder Parameter unbekannt (etwa nach einem Zepp-Update): dauerhaft, Wiederholen und Zepp-Öffnen helfen nicht.
+            if (code == -32601 || code == -32602) {
+                return Antwort.Fehler("Zepp kennt die Export-Abfrage nicht (mehr), vermutlich nach einem Zepp-Update. Jarvis muss angepasst werden.", wiederholbar = false, zeppGrund = grund)
+            }
             return Antwort.Fehler("Die Zepp-Schnittstelle ist nicht bereit. Zepp öffnen und erneut aktualisieren.", wiederholbar = true, zeppGrund = grund)
         }
         val result = response.optJSONObject("result")
@@ -64,8 +73,12 @@ object WaagenRegeln {
         if (text.isNullOrBlank()) return Antwort.Fehler("Zepp hat keine Körperdaten geliefert.", wiederholbar = true)
         val profil = runCatching { org.json.JSONObject(text) }.getOrNull()
             ?: return Antwort.Fehler("Zepp hat unlesbare Körperdaten geliefert.", wiederholbar = true)
-        // Noch nie gewogen (oder Waage nicht gekoppelt): sauberer Abruf ohne Messung, kein Fehler.
-        val body = profil.optJSONObject("lastBodyMeasurement") ?: return Antwort.OhneMessung
+        // Noch nie gewogen: sauberer Abruf ohne Messung, kein Fehler. Waren schon Messungen da, ist Zepp abgemeldet oder entkoppelt.
+        val body = profil.optJSONObject("lastBodyMeasurement") ?: return if (hatSchonMessungen) {
+            Antwort.Fehler("Zepp meldet keine Körpermessung mehr. In Zepp prüfen, ob du angemeldet und die Waage gekoppelt ist.", wiederholbar = false)
+        } else {
+            Antwort.OhneMessung
+        }
         val datum = runCatching { LocalDate.parse(body.optString("date")) }.getOrNull()
             ?: return Antwort.Fehler("Der Zepp-Messung fehlt ein gültiges Datum.", wiederholbar = false)
         if (datum.isAfter(heute.plusDays(1))) return Antwort.Fehler("Das Zepp-Messdatum liegt in der Zukunft.", wiederholbar = false)
@@ -88,8 +101,12 @@ object WaagenRegeln {
         return Antwort.Messung(datum, werte)
     }
 
-    /** Noch ein Versuch? Nein = echte technische Störung, die gemeldet wird. */
-    fun nochmal(fehler: Antwort.Fehler, versuch: Int): Boolean = fehler.wiederholbar && versuch < VERSUCHE
+    /**
+     * Noch ein Versuch? Nein = echte technische Störung, die gemeldet wird. Nach einer Zeitüberschreitung nie: sonst hielte eine
+     * hängende Zepp den ganzen Abgleich (und Whoop/Oura) bis zu einer Minute fest. Nur schnelle Fehlantworten werden wiederholt.
+     */
+    fun nochmal(fehler: Antwort.Fehler, versuch: Int, zeitUeberschritten: Boolean = false): Boolean =
+        fehler.wiederholbar && !zeitUeberschritten && versuch < VERSUCHE
 
     /** Zepp schreibt das Messdatum als Tag; gespeichert wird Mitternacht UTC dieses Tags. */
     fun zeitstempel(datum: LocalDate): Long = datum.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -101,15 +118,16 @@ object WaagenRegeln {
     }
 
     /**
-     * Neutrale Angabe zur letzten Messung für Jarvis' Antworten: nur das Datum, nie eine Warnung oder Aufforderung.
-     * null = heute gemessen oder keine Messung.
+     * Knappe Angabe zur letzten Messung für Jarvis' Antworten: das Datum. Nach geglücktem Abruf ([abrufOk]) mit „normal“, damit
+     * kein Modell Alter für eine Störung hält; nach einer Störung nur das Datum (die Störung steht in ihrer eigenen Zeile).
+     * Wie mit alten Werten umzugehen ist, steht in der Werkzeugbeschreibung, nicht hier. null = heute gemessen oder keine Messung.
      */
-    fun hinweisLetzteMessung(letzterTag: LocalDate?, heute: LocalDate): String? {
+    fun hinweisLetzteMessung(letzterTag: LocalDate?, heute: LocalDate, abrufOk: Boolean): String? {
         if (letzterTag == null) return null
         val tage = ChronoUnit.DAYS.between(letzterTag, heute)
         if (tage <= 0) return null
-        return "Waage: letzte Messung vom $letzterTag ($tage Tage her). Frank wiegt sich nur etwa monatlich, das ist normal und " +
-            "keine Störung: Körperwerte mit diesem Datum nennen, nicht zum Wiegen oder Öffnen von Zepp auffordern."
+        val alter = if (tage == 1L) "1 Tag" else "$tage Tage"
+        return "Waage: letzte Messung vom $letzterTag ($alter her)" + if (abrufOk) ", normal, keine Störung." else "."
     }
 
     /**

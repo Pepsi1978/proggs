@@ -64,21 +64,21 @@ class ZeppBodyRepository constructor(
 
     /**
      * Liest die letzte Körpermessung aus Zepp. Ein geglückter Abruf ohne neue Messung ist nie ein Fehler, egal wie alt die
-     * Messung ist (Frank wiegt sich nur etwa monatlich). Vorübergehende Fehlantworten von Zepp („nicht bereit“, keine Antwort)
-     * werden bis zu [WaagenRegeln.VERSUCHE]-mal kurz wiederholt; erst wenn alle scheitern, ist es eine echte Störung (wirft).
+     * Messung ist (Frank wiegt sich nur etwa monatlich). Schnelle Fehlantworten von Zepp („nicht bereit“, leere Antwort) bekommen
+     * bis zu [WaagenRegeln.VERSUCHE] Versuche insgesamt, eine Zeitüberschreitung keinen weiteren; erst dann ist es eine echte
+     * Störung (wirft, einmal gemeldet).
      */
     suspend fun syncToCache(): Int = mutex.withLock {
         mutableStatus.value = mutableStatus.value.copy(isLoading = true, error = null)
         try {
             check(isAvailable()) { "Zepp ist nicht installiert oder die direkte Schnittstelle fehlt." }
-            var versuch = 0
-            while (true) {
-                versuch++
+            val hatSchonMessungen = dao.getAll().any { it.metric.startsWith(SOURCE_PREFIX) }
+            for (versuch in 1..WaagenRegeln.VERSUCHE) {
                 val requestId = UUID.randomUUID().toString()
-                val reply = anfragen(requestId, if (versuch == 1) WaagenRegeln.ZEITLIMIT_ERSTER_MS else WaagenRegeln.ZEITLIMIT_WIEDERHOLUNG_MS)
+                val (reply, zeitUeberschritten) = anfragen(requestId)
                 val now = System.currentTimeMillis()
                 // Never log the profile response: it also contains unrelated personal health data.
-                when (val antwort = withContext(Dispatchers.Default) { WaagenRegeln.auswerten(reply, requestId, LocalDate.now()) }) {
+                when (val antwort = withContext(Dispatchers.Default) { WaagenRegeln.auswerten(reply, requestId, LocalDate.now(), hatSchonMessungen) }) {
                     is WaagenRegeln.Antwort.Messung -> return@withLock speichern(antwort, now, versuch)
                     is WaagenRegeln.Antwort.OhneMessung -> {
                         settings.setLastZeppBodySync(now)
@@ -88,8 +88,9 @@ class ZeppBodyRepository constructor(
                     }
                     is WaagenRegeln.Antwort.Fehler -> {
                         val grund = antwort.zeppGrund?.let { " (Zepp: $it)" }.orEmpty()
-                        if (!WaagenRegeln.nochmal(antwort, versuch)) {
-                            throw IllegalStateException(antwort.text + if (versuch > 1) " ($versuch Versuche)$grund" else grund)
+                        if (!WaagenRegeln.nochmal(antwort, versuch, zeitUeberschritten)) {
+                            val zeit = if (zeitUeberschritten) " (keine Antwort binnen ${WaagenRegeln.ZEITLIMIT_MS / 1000} s)" else ""
+                            throw IllegalStateException(antwort.text + zeit + (if (versuch > 1) " ($versuch Versuche)" else "") + grund)
                         }
                         // Nur ins Android-Log: Ein Zwischenversuch ist keine Störung und löst keine Fehlermeldung aus.
                         diagnostics.info(DiagnosticArea.BIOMARKER, "Zepp direkt: Versuch $versuch gescheitert, wiederhole: ${antwort.text}$grund")
@@ -97,7 +98,8 @@ class ZeppBodyRepository constructor(
                     }
                 }
             }
-            @Suppress("UNREACHABLE_CODE") 0
+            // Die Schleife endet immer mit return oder throw; hier ankommen wäre ein Programmfehler.
+            throw IllegalStateException("Zepp-Abruf ohne Ergebnis beendet.")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -113,22 +115,26 @@ class ZeppBodyRepository constructor(
         }
     }
 
-    private suspend fun anfragen(requestId: String, zeitlimitMs: Long): String? {
+    /** Antwort von Zepp und ob die Zeit überschritten wurde (dann ist die Antwort null). */
+    private suspend fun anfragen(requestId: String): Pair<String?, Boolean> {
         val request = JSONObject()
             .put("jsonrpc", "2.0")
             .put("id", requestId)
             .put("method", "tools/call")
             .put("params", JSONObject().put("name", "getProfile").put("arguments", JSONObject()))
-        return withTimeoutOrNull(zeitlimitMs) {
+        var fertig = false
+        val antwort = withTimeoutOrNull(WaagenRegeln.ZEITLIMIT_MS) {
             suspendCancellableCoroutine<String?> { continuation ->
                 val resultReceiver = object : BroadcastReceiver() {
                     override fun onReceive(context: Context?, intent: Intent?) {
+                        fertig = true
                         if (continuation.isActive) continuation.resume(resultData)
                     }
                 }
                 context.sendOrderedBroadcast(
+                    // Auch an eine von Android gestoppte Zepp zustellen (Energiesparen, nach Update), sonst kommt nur eine leere Antwort.
                     Intent(ACTION).setComponent(ComponentName(PACKAGE, RECEIVER))
-                        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                         .putExtra("mcpRequest", request.toString()),
                     null,
                     resultReceiver,
@@ -139,6 +145,7 @@ class ZeppBodyRepository constructor(
                 )
             }
         }
+        return antwort to (antwort == null && !fertig)
     }
 
     private suspend fun speichern(messung: WaagenRegeln.Antwort.Messung, now: Long, versuch: Int): Int {

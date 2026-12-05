@@ -220,8 +220,13 @@ class ForegroundSyncManager(
         runCatchingCancellable { appSettings.setBiomarkerSyncStatus(bericht.alsJson().toString()) }
             .onFailure { Diag.w(DiagnosticArea.APP, "BioAbgleich", "Abgleich-Stand nicht gespeichert", it) }
         runCatchingCancellable { appSettings.setLastRefreshFooter(bericht.kurzfassung(), jetzt) }
-        if (bericht.probleme.isEmpty()) Diag.i(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG ($reason): ${bericht.kurzfassung()}")
-        else Diag.w(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG mit Problemen ($reason): ${bericht.probleme.joinToString(" | ")}")
+        // Eine Waagen-Störung meldet ZeppBodyRepository schon selbst (eine Fehlermeldung); hier nicht ein zweites Mal als Fehler.
+        val ohneWaage = bericht.copy(quellen = bericht.quellen.filter { it.id != QUELLE_WAAGE }).probleme
+        when {
+            bericht.probleme.isEmpty() -> Diag.i(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG ($reason): ${bericht.kurzfassung()}")
+            ohneWaage.isEmpty() -> Diag.i(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG, nur Waage gestört ($reason): ${bericht.probleme.joinToString(" | ")}")
+            else -> Diag.w(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG mit Problemen ($reason): ${bericht.probleme.joinToString(" | ")}")
+        }
         return bericht
     }
 
