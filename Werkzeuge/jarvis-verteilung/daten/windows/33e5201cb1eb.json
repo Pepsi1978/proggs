@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Cloud-Sicherung der Android-App (Drive-ZIP, Journal-Wiederherstellung) hat in JarvisWindows kein Gegenstück; täglich nur vom Handy",
+ "review": "",
+ "tests": "",
  "host": "Supi",
- "ziel": "hp",
- "zeit": "2026-12-05T18:44:19+01:00",
- "versuch": 1
+ "zeit": "2026-12-05T22:43:53+01:00"
 }
