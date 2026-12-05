@@ -1024,6 +1024,22 @@
       "ruecknahme": "Zeile mit 'cmd statusbar expand-notifications' in handy-use/SKILL.md entfernen",
       "kosten": "1 Zeile in Bedarfsdatei",
       "status": "aktiv"
+    },
+    {
+      "id": "M57",
+      "titel": "PowerShell: Commit-Nachricht nie per -F - mit Here-String, sondern -F <datei>",
+      "datum": "2026-12-06T00:30",
+      "beleg": "Sitzung 45e9f1a8: git commit -q -F - @'...'@ im PowerShell-Tool -> pathspec did not match; pull/push liefen per ; trotzdem weiter, ein Zusatzlauf",
+      "ort": ["OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/bash-commit-heredoc-syntax.md"],
+      "werkzeug": "PowerShell",
+      "aufruf_regex": "git commit[^\\n]*-F -",
+      "fehler_regex": "error: pathspec '[^']*' did not match any file",
+      "fehler_am_aufruf": true,
+      "pruefung": "Nach 10 Sitzungen: kein pathspec-Fehler mehr an git commit -F - im PowerShell-Tool",
+      "ruecknahme": "Zeile 'PowerShell: nie `git commit -F - @' in bash-commit-heredoc-syntax.md entfernen und description zurücksetzen",
+      "kosten": "1 Zeile in Bedarfsdatei (Memory, nur bei Bedarf gelesen)",
+      "status": "aktiv",
+      "plattform": ["windows"]
     }
   ]
 }
