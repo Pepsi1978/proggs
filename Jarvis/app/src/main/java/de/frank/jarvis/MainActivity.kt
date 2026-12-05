@@ -192,6 +192,8 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) erinnerungPruefen(intent)
         if (savedInstanceState == null) biomarkerPruefen(intent)
         if (savedInstanceState == null) listePruefen(intent)
+        // Auch nach einem Neuaufbau aus gesichertem Zustand: Die Kennung sorgt dafür, dass derselbe Tipp nur einmal vorbereitet wird.
+        fehlerAuftragPruefen(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -202,6 +204,20 @@ class MainActivity : FragmentActivity() {
         erinnerungPruefen(intent)
         biomarkerPruefen(intent)
         listePruefen(intent)
+        fehlerAuftragPruefen(intent)
+    }
+
+    /**
+     * Tipp auf eine Fehlerbenachrichtigung: Startbildschirm mit dem Reparaturauftrag genau dieser Meldung in der Eingabeblase.
+     * Nie beim Öffnen aus der Übersicht der letzten Apps (dort hinge noch der alte Intent); gesendet wird nur mit dem Pfeil.
+     */
+    private fun fehlerAuftragPruefen(intent: Intent?) {
+        val auftrag = intent?.getStringExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AUFTRAG) ?: return
+        val kennung = intent.getStringExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_KENNUNG).orEmpty()
+        intent.removeExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AUFTRAG)
+        intent.removeExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_KENNUNG)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        vm.fehlerAuftragOeffnen(auftrag, kennung)
     }
 
     /** Tipp im Listen-Widget (Liste oder „+“): die Liste in Jarvis öffnen, mit „+“ gleich zum Eintippen. */

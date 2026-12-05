@@ -1322,6 +1322,90 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         entwurf = ProgrammiererVorlage.einsetzen(ohneNachtragVorspann(entwurf), vorspann)
     }
 
+    // ---- Reparaturauftrag aus einer Fehlerbenachrichtigung (Frank, 05.12.2026) ----
+
+    /** Entwurf und Anhänge, die vor dem Reparaturauftrag im Feld standen; sie kommen nach dessen Senden oder Verwerfen zurück. */
+    private class Zurueckgelegt(val text: String, val diktiert: Boolean, val anhaenge: List<de.frank.jarvis.data.Anhang>)
+    private var zurueckgelegt: Zurueckgelegt? = null
+    /** Der zuletzt eingesetzte Reparaturauftrag: Steht er unverändert im Feld, ersetzt ihn ein weiterer Tipp, ohne ihn zurückzulegen. */
+    private var fehlerAuftragText: String? = null
+    private var fehlerAuftragWarten: kotlinx.coroutines.Job? = null
+
+    /**
+     * Tipp auf eine Fehlerbenachrichtigung: Startbildschirm, neues Gespräch, Eingabeblase offen mit Einstieg Opus 5.5 in Claude Code
+     * (Programmierknopf leuchtet, keine Modellfrage) und dem Auftrag darunter. Nichts wird gesendet. Läuft gerade eine Aufnahme,
+     * ein Sprachgespräch oder eine Vorlesung, wartet die Vorbereitung, bis es still ist, statt es zu stören. [kennung]: derselbe
+     * Tipp (Neuaufbau der Activity, Neustart) bereitet nie ein zweites Mal vor; der zuletzt angetippte Fehler gilt.
+     */
+    fun fehlerAuftragOeffnen(auftrag: String, kennung: String) {
+        if (auftrag.isBlank()) return
+        if (kennung.isNotEmpty()) {
+            val prefs = getApplication<Application>().getSharedPreferences("jarvis_fehler_auftrag", Context.MODE_PRIVATE)
+            val bekannt = prefs.getString("kennungen", "").orEmpty().split('\n').filter { it.isNotBlank() }
+            if (kennung in bekannt) return
+            prefs.edit().putString("kennungen", (bekannt.takeLast(29) + kennung).joinToString("\n")).apply()
+        }
+        reiter = Reiter.JARVIS
+        if (merkOffen != null) merkSchliessen()
+        GedaechtnisAnsicht.offen = false
+        FunktionenAnsicht.offen = false
+        if (openLauncherWahlOffen) { openLauncherWahlOffen = false; favoritPlatz = null }
+        fehlerAuftragWarten?.cancel()
+        if (fehlerAuftragFrei()) { fehlerAuftragEinsetzen(auftrag); return }
+        meldung = "Ein Gespräch läuft gerade. Der Reparaturauftrag steht bereit, sobald es still ist."
+        Logbuch.aktion("Reparaturauftrag wartet", "Aufnahme, Sprachgespräch oder Vorlesen läuft")
+        fehlerAuftragWarten = viewModelScope.launch {
+            while (!fehlerAuftragFrei()) kotlinx.coroutines.delay(500)
+            fehlerAuftragEinsetzen(auftrag)
+        }
+    }
+
+    /** Keine Aufnahme, keine Mitschrift, kein Sprachgespräch und kein Vorlesen: Der Wechsel ins neue Gespräch stört nichts. */
+    private fun fehlerAuftragFrei() = !sprachwegAktiv() && vorleser.stand.value.zustand == de.frank.jarvis.speech.VorleseZustand.AUS
+
+    private fun fehlerAuftragEinsetzen(auftrag: String) {
+        // Vorhandene Eingabe geht nie verloren: zurücklegen (ein unveränderter früherer Reparaturauftrag wird einfach ersetzt).
+        val text = entwurf.takeUnless { it == fehlerAuftragText }.orEmpty()
+        if (text.isNotBlank() || anhaenge.isNotEmpty()) {
+            val alt = zurueckgelegt
+            zurueckgelegt = Zurueckgelegt(
+                listOfNotNull(alt?.text?.takeIf { it.isNotBlank() }, text.takeIf { it.isNotBlank() }).joinToString("\n\n"),
+                alt?.diktiert == true || (text.isNotBlank() && entwurfDiktiert),
+                alt?.anhaenge.orEmpty() + anhaenge.toList(),
+            )
+        }
+        anhaenge.clear()
+        entwurf = ""
+        entwurfDiktiert = false
+        // Neues, leeres Gespräch: Der Auftrag wird ein neuer Programmierauftrag, nie ein Nachtrag zu einer offenen Sitzung.
+        neuesGespraech("Reparaturauftrag aus Fehlerbenachrichtigung")
+        vorwahlFrist?.cancel()
+        programmierVorwahlOffen = false
+        programmierVorwahlModell = null
+        programmierReviewFrage = null
+        vorwahlEinstieg = null
+        vorwahlVorher = null
+        sitzungProgrammierung = true
+        entwurf = auftrag
+        fehlerAuftragText = auftrag
+        // Die Tastatur öffnet sich nicht von selbst (wie beim Programmierknopf).
+        tastaturWeg++
+        if (zurueckgelegt != null) meldung = "Dein bisheriger Entwurf ist zurückgelegt und kommt nach dem Senden oder Verwerfen des Reparaturauftrags zurück."
+        Logbuch.aktion("Reparaturauftrag vorbereitet", auftrag.lineSequence().drop(1).firstOrNull().orEmpty().take(160))
+    }
+
+    /** Nach Senden oder Leeren: den zurückgelegten Entwurf samt Anhängen wieder ins Feld, nur wenn es leer ist. */
+    private fun zurueckgelegtHolen() {
+        fehlerAuftragText = null
+        val z = zurueckgelegt ?: return
+        if (entwurf.isNotEmpty() || nimmtAuf || schreibtMit) return
+        zurueckgelegt = null
+        entwurf = z.text
+        entwurfDiktiert = z.diktiert
+        anhaenge.addAll(z.anhaenge.filterNot { it in anhaenge })
+        tastaturWeg++
+    }
+
     /** Ist das offene Gespräch ein Programmiergespräch? Dann zeigt das Plus-Menü neben „Programmierer“ den Knopf „+ Nachtrag“. */
     val nachtragMoeglich: Boolean get() = sitzungId?.let { id -> sitzungen.any { it.id == id && it.programmierung } } == true
 
@@ -1409,6 +1493,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         entwurfErledigt = null
         if (neu) sitzungProgrammierung = false
         geleert = sicherung
+        // Verworfener Reparaturauftrag: Der zurückgelegte Entwurf kommt zurück (das Rückgängig des Papierkorbs entfällt dann).
+        if (zurueckgelegt != null) zurueckgelegtHolen() else fehlerAuftragText = null
     }
 
     /** Holt den zuletzt geleerten Text zurück, solange das Feld leer geblieben ist. */
@@ -1439,7 +1525,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!sende(text, anh, diktiert)) {
             if (entwurf.isEmpty()) { entwurf = roh; entwurfDiktiert = diktiert }
             anhaenge.addAll(0, anh)
-        } else { entwurfDiktiert = false; knoepfeAus(); eingabeKompakt = true }
+        } else { entwurfDiktiert = false; knoepfeAus(); eingabeKompakt = true; zurueckgelegtHolen() }
     }
 
     /** Der aktuelle Entwurf enthält Text vom Diktier-Mikrofon; gilt nur für das nächste Absenden. */

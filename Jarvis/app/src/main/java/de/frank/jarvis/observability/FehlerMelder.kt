@@ -47,21 +47,33 @@ object FehlerMelder {
      * Rückfallebene beteiligt oder unbekannt, sonst ein Satz, ob und womit sie gegriffen hat. [stimme]: bei der Sprachausgabe der
      * Anbieter der gescheiterten Stimme. [vorrang]: eigenes Stundenkontingent.
      */
-    fun melde(funktion: String, fehler: String, rueckfall: String? = null, stimme: String? = null, vorrang: Boolean = false) {
+    fun melde(funktion: String, fehler: String, rueckfall: String? = null, stimme: String? = null, vorrang: Boolean = false, stelle: String? = null) {
         // Ein Fehler beim Melden selbst (etwa über das Logbuch) löst nie eine weitere Meldung aus.
         if (Thread.currentThread().name == "jarvis-fehlermelder") return
         val ctx = app ?: return
-        runCatching { faden.execute { zeigeWennFaellig(ctx, funktion, fehler, rueckfall, stimme, vorrang) } }
+        // Zeitpunkt des Fehlers, nicht der Anzeige: Er steht im vorbereiteten Reparaturauftrag.
+        val zeit = System.currentTimeMillis()
+        runCatching { faden.execute { zeigeWennFaellig(ctx, funktion, fehler, rueckfall, stimme, vorrang, stelle, zeit) } }
     }
 
     /** Für den Absturz: sofort auf dem abstürzenden Faden, denn danach läuft kein Melde-Faden mehr. */
     fun meldeAbsturz(faden: String, fehler: Throwable) {
         val ctx = app ?: return
-        runCatching { zeigeWennFaellig(ctx, "Absturz von Jarvis ($faden)", "${fehler.javaClass.simpleName}: ${fehler.message.orEmpty()}", null, null, vorrang = true) }
+        runCatching {
+            zeigeWennFaellig(ctx, "Absturz von Jarvis ($faden)", "${fehler.javaClass.simpleName}: ${fehler.message.orEmpty()}", null, null, vorrang = true,
+                stelle = runCatching { FehlerAuftrag.stelle(fehler) }.getOrNull(), zeit = System.currentTimeMillis(), mitVerlauf = false)
+        }
     }
 
+    /** Extras der Fehlerbenachrichtigung: der fertige Reparaturauftrag und eine einmalige Kennung (ein Tipp bereitet ihn genau einmal vor). */
+    const val EXTRA_AUFTRAG = "de.frank.jarvis.fehler_auftrag"
+    const val EXTRA_KENNUNG = "de.frank.jarvis.fehler_auftrag_kennung"
+
     @Synchronized
-    private fun zeigeWennFaellig(ctx: Context, funktion: String, fehler: String, rueckfall: String?, stimme: String?, vorrang: Boolean) {
+    private fun zeigeWennFaellig(
+        ctx: Context, funktion: String, fehler: String, rueckfall: String?, stimme: String?, vorrang: Boolean,
+        stelle: String? = null, zeit: Long = System.currentTimeMillis(), mitVerlauf: Boolean = true,
+    ) {
         try {
             val schluessel = funktion.take(60) + "|" + art(fehler) + "|" + art(rueckfall.orEmpty())
             val jetzt = SystemClock.elapsedRealtime()
@@ -79,7 +91,10 @@ object FehlerMelder {
                 append("Rückfallebene: ").append(rueckfall ?: "nicht beteiligt oder unbekannt").append('\n')
                 append("Einzelheiten: Einstellungen → Logbuch.")
             }
-            zeige(ctx, schluessel.hashCode(), "Jarvis-Fehler: $funktion", text)
+            // Scheitert der Auftrag, bleibt die Meldung wie bisher (Tipp öffnet nur Jarvis).
+            val auftrag = runCatching { reparaturAuftrag(ctx, funktion, fehler, rueckfall, stimme, stelle, zeit, mitVerlauf) }
+                .onFailure { Log.w(TAG, "Reparaturauftrag nicht möglich", it) }.getOrNull()
+            zeige(ctx, schluessel.hashCode(), "Jarvis-Fehler: $funktion", text, auftrag)
             Logbuch.system("Fehlermeldung angezeigt", "$funktion | ${fehler.take(120)} | ${rueckfall ?: "-"}")
         } catch (t: Throwable) {
             Log.w(TAG, "Fehlermeldung nicht möglich", t)
@@ -106,7 +121,21 @@ object FehlerMelder {
         }
     }
 
-    private fun zeige(ctx: Context, id: Int, titel: String, text: String) {
+    /** Der Reparaturauftrag für den Tipp auf die Meldung: alles Bekannte, geschwärzt (auch hinterlegte Zugangswerte der Helfer). */
+    private fun reparaturAuftrag(ctx: Context, funktion: String, fehler: String, rueckfall: String?, stimme: String?, stelle: String?, zeit: Long, mitVerlauf: Boolean): String {
+        val version = runCatching { "${de.frank.jarvis.BuildConfig.VERSION_NAME} (versionCode ${de.frank.jarvis.BuildConfig.VERSION_CODE})" }.getOrDefault("unbekannt")
+        val breite = ctx.resources.configuration.smallestScreenWidthDp
+        val geraet = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), " +
+            (if (breite >= 600) "Tablet bzw. aufgeklappt" else "Handy") + " ($breite dp)"
+        val uhr = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm:ss 'Uhr'")
+            .format(java.time.Instant.ofEpochMilli(zeit).atZone(java.time.ZoneId.systemDefault()))
+        // Nur die letzten Fehler dieses Funktionsbereichs; der Absturz liest keine Dateien mehr.
+        val verlauf = if (mitVerlauf) runCatching { Logbuch.letzteFehler(funktion, 8) }.getOrDefault(emptyList()) else emptyList()
+        val roh = FehlerAuftrag.text(FehlerAuftrag.Diagnose(funktion, fehler, ursache(fehler), rueckfall, stimme, uhr, version, geraet, stelle, verlauf))
+        return runCatching { de.frank.jarvis.helfer.KontenRegister.schwaerzen(ctx, roh) }.getOrDefault(roh)
+    }
+
+    private fun zeige(ctx: Context, id: Int, titel: String, text: String, auftrag: String? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -122,8 +151,13 @@ object FehlerMelder {
                 },
             )
         }
-        val oeffnen = Intent(ctx, de.frank.jarvis.MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }
-        val tippen = PendingIntent.getActivity(ctx, 7_400, oeffnen, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // Tipp: Jarvis öffnet den Startbildschirm mit genau diesem Reparaturauftrag in der Eingabeblase (gesendet wird nur mit dem Pfeil).
+        // Eigener requestCode je Meldung, sonst öffnete jede Meldung den Auftrag der zuletzt gezeigten.
+        val oeffnen = Intent(ctx, de.frank.jarvis.MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (auftrag != null) putExtra(EXTRA_AUFTRAG, auftrag).putExtra(EXTRA_KENNUNG, java.util.UUID.randomUUID().toString())
+        }
+        val tippen = PendingIntent.getActivity(ctx, id, oeffnen, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // Auf dem Sperrbildschirm nur der Titel: Fehlertexte können Inhalte aus Werkzeugen oder Antworten der Anbieter enthalten.
         val oeffentlich = NotificationCompat.Builder(ctx, KANAL)
             .setSmallIcon(android.R.drawable.stat_notify_error)

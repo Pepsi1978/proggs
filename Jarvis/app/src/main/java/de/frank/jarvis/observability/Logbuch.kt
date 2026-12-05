@@ -95,13 +95,33 @@ object Logbuch {
      */
     fun fehler(ereignis: String, fehler: Throwable? = null, details: String = "", melden: Boolean = true) {
         schreibe(Art.FEHLER, ereignis, listOfNotNull(details.takeIf { it.isNotEmpty() }, fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" + (it.stackTrace.firstOrNull()?.let { s -> " @ $s" } ?: "") }).joinToString(" | "))
-        if (melden) FehlerMelder.melde(ereignis, listOfNotNull(fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }, details.takeIf { it.isNotEmpty() }).joinToString(" | ").ifEmpty { ereignis })
+        if (melden) FehlerMelder.melde(ereignis, listOfNotNull(fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }, details.takeIf { it.isNotEmpty() }).joinToString(" | ").ifEmpty { ereignis },
+            stelle = fehler?.let { runCatching { FehlerAuftrag.stelle(it) }.getOrNull() })
     }
 
     /** Misst die Dauer eines Blocks und schreibt sie als Art „dauer“. */
     inline fun <T> messe(ereignis: String, details: String = "", block: () -> T): T {
         val beginn = System.currentTimeMillis()
         try { return block() } finally { dauer(ereignis, System.currentTimeMillis() - beginn, details) }
+    }
+
+    /** Die letzten [hoechstens] Fehler mit genau dem Ereignis [ereignis] aus heute und gestern (für den Reparaturauftrag), älteste zuerst. */
+    fun letzteFehler(ereignis: String, hoechstens: Int): List<String> {
+        val treffer = ArrayDeque<String>()
+        dateien().take(2).reversed().forEach { f ->
+            runCatching {
+                f.useLines { zeilen ->
+                    zeilen.forEach { roh ->
+                        if (!roh.contains("\"fehler\"")) return@forEach
+                        val j = runCatching { JSONObject(roh) }.getOrNull() ?: return@forEach
+                        if (j.optString("k") != "fehler" || j.optString("e") != ereignis.take(200)) return@forEach
+                        treffer.addLast(j.optString("z") + " " + j.optString("e") + j.optString("d").takeIf { it.isNotEmpty() }?.let { ": $it" }.orEmpty())
+                        if (treffer.size > hoechstens) treffer.removeFirst()
+                    }
+                }
+            }
+        }
+        return treffer.toList()
     }
 
     /** Alle Tagesdateien, neueste zuerst. */
