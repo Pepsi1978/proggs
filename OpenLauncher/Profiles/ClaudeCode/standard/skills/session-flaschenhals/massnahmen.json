@@ -1010,6 +1010,20 @@
       "ruecknahme": "Zeile mit 'Diagnose über WLAN am Samsung' aus dem Kurzcheck entfernen",
       "kosten": "eine Zeile in einer Bedarfsdatei",
       "status": "aktiv"
+    },
+    {
+      "id": "M56",
+      "titel": "Handy-Use: Benachrichtigung antippen und Bilder nur über H",
+      "datum": "2026-12-05T14:43",
+      "beleg": "Sitzung dff91b91: nacktes adb screencap am Fold (zwei Displays) lieferte Text statt Bild, uiautomator dump hing; 4 Fehlschritte",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md"
+      ],
+      "messbar": false,
+      "pruefung": "Von Hand: Gerätetests mit Benachrichtigungen nutzen H sh expand-notifications + H tree statt screencap/uiautomator dump",
+      "ruecknahme": "Zeile mit 'cmd statusbar expand-notifications' in handy-use/SKILL.md entfernen",
+      "kosten": "1 Zeile in Bedarfsdatei",
+      "status": "aktiv"
     }
   ]
 }

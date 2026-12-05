@@ -25,6 +25,7 @@ H start -a android.settings.WIFI_SETTINGS       Einstellungsseite oder anderes Z
 H long 12 700           lang drücken: Nummer oder Text, optional Dauer; Koordinaten nur als H long x y ms
 H wait 3000 "Fertig"    wartet auf Text; H wait wartet auf Ruhe; Zahlen als Text: H wait text:100
 H shot                  Bild, gibt den Pfad aus; Datei danach lesen
+H sh "cmd statusbar expand-notifications"     Benachrichtigungen zeigen; Gruppe per Tipp auf ihren Text aufklappen, dann die Meldung tippen
 H sh "settings get global airplane_mode_on"     Shell zum Lesen und für Einstellungen, oft der schnellste Weg
 H info                  Modell, Display, Sperre, Fold-Zustand, Akku
 H wake                  Display wecken (geht immer)
