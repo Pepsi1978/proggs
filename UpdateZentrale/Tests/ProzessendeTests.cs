@@ -123,6 +123,52 @@ public sealed class ProzessendeTests : IDisposable
         Assert.False(ProzessbaumTests.Lebt(kind.Value));
     }
 
+    /// <summary>
+    /// Sammellauf 05.12.2026: Die Prüfungen starten vom UI-Thread, der beim Anlegen von ~40
+    /// Karten Sekunden lang belegt war. Die Pipe-Leser setzten ihre Schleife über dessen
+    /// SynchronizationContext fort, kamen erst nach der Auslaufzeit dran, und die Ausgabe wurde
+    /// als "gehalten" verworfen -- claude/codex/bun ohne Versionsnummer.
+    /// </summary>
+    [Fact]
+    public async Task Belegter_UI_Thread_verliert_keine_Ausgabe()
+    {
+        var kontext = new StauKontext();
+        Task<BefehlErgebnis>? lauf = null;
+        Exception? fehler = null;
+        var ui = new Thread(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(kontext);
+                lauf = Kommandozeile.AusfuehrenAsync("cmd.exe", "/c echo 1.2.3", TimeSpan.FromSeconds(60));
+                lauf.ContinueWith(_ => kontext.Schlange.CompleteAdding(), TaskContinuationOptions.ExecuteSynchronously);
+                Thread.Sleep(Kommandozeile.Auslaufzeit * 2);   // the "UI" is busy well past the drain time
+                foreach (var (rueckruf, zustand) in kontext.Schlange.GetConsumingEnumerable()) rueckruf(zustand);
+            }
+            catch (Exception ex) { fehler = ex; }
+        }) { IsBackground = true };
+        ui.Start();
+        var beendet = await Task.Run(() => ui.Join(TimeSpan.FromSeconds(60)));
+
+        Assert.True(beendet, "UI-Pumpe endete nicht");
+        Assert.Null(fehler);
+        Assert.NotNull(lauf);
+        var ergebnis = await lauf!;
+        Assert.Contains("1.2.3", ergebnis.Ausgabe);
+        Assert.False(ergebnis.PipeGehalten, ergebnis.Ausgabe);
+    }
+
+    /// <summary>Single-threaded context like WPF's Dispatcher: posts wait until the owner pumps.</summary>
+    private sealed class StauKontext : SynchronizationContext
+    {
+        public readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> Schlange = new();
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            try { Schlange.Add((d, state)); }
+            catch (InvalidOperationException) { d(state); }   // pump finished: run inline
+        }
+    }
+
     // 4
     [Fact]
     public async Task Kurzer_Prozess_liefert_stdout_stderr_und_Exitcode()

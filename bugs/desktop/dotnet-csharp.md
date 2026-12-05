@@ -444,6 +444,7 @@ Alternativ einzelne Stellen voll qualifizieren (`System.Windows.MessageBox.Show`
 **Ursache:** Ohne `ConfigureAwait(false)` springt jede Continuation auf den Originalkontext.
 **Versionen:** per Design (Desktop hat SyncContext, ASP.NET Core nicht).
 **FIX:** In Service-/Library-Code (HTTP zu Whisper/Gemini, Audio-Pipeline) durchgehend `.ConfigureAwait(false)`; in direktem UI-Event-Code weglassen.
+**Fall (UpdateZentrale, 05.12.2026):** Prozess-Pipe-Leser (`await StandardOutput.ReadAsync` ohne `ConfigureAwait(false)`) hingen am belegten WPF-Dispatcher; eine 2-s-Auslauffrist hielt das für „Pipe gehalten“ und verwarf die Ausgabe → keine Versionsnummer. Pipe-Leser auf eigene Threads (`LongRunning`, blockierendes `Read`). Tests ohne SynchronizationContext finden das nicht. Details: `bug-cases/2026-12-05-updatezentrale-pipe-leser-ui-thread-ausgabe-verworfen.md`.
 **Quelle:** https://devblogs.microsoft.com/dotnet/configureawait-faq/
 
 ### 7.4 Fire-and-forget ohne Fehlerbehandlung

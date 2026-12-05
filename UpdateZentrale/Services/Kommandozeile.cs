@@ -93,7 +93,7 @@ public static class Kommandozeile
         try
         {
             var lauf = await AusfuehrenKernAsync(datei, argumente, zeitlimit, arbeitsverzeichnis, abbruch, alsAufrufer,
-                baumBeenden, einzelnBeenden, lebenszeichen, zusatzUmgebung);
+                baumBeenden, einzelnBeenden, lebenszeichen, zusatzUmgebung).ConfigureAwait(false);
             BefehlEnde(befehlId, datei, lauf, uhr);
             return lauf;
         }
@@ -226,8 +226,20 @@ public static class Kommandozeile
         // only comes when the user closes that app -- the update run never ends.
         var fehlerPuffer = new StringBuilder();
         var lesen = new Lesezustand();
-        var ausgabe = MitlesenAsync(prozess.StandardOutput, puffer, lesen);
-        var fehler = MitlesenAsync(prozess.StandardError, fehlerPuffer, lesen);
+        Task ausgabe, fehler;
+        try
+        {
+            ausgabe = MitlesenAsync(prozess.StandardOutput, puffer, lesen);
+            fehler = MitlesenAsync(prozess.StandardError, fehlerPuffer, lesen);
+        }
+        catch
+        {
+            // No reader thread (out of threads/memory): never leave the started tool unsupervised.
+            lesen.Aus = true;
+            try { prozess.Kill(entireProcessTree: true); }
+            catch (Exception diagAusnahme) { Diagnose.Gefangen(diagAusnahme, "kommandozeile", Schwere.Warnung); }
+            throw;
+        }
 
         using var zeitgeber = new CancellationTokenSource(zeitlimit);
         using var deckel = new CancellationTokenSource(lebenszeichen is null ? Timeout.InfiniteTimeSpan
@@ -259,19 +271,19 @@ public static class Kommandozeile
             // Off the UI thread: a cancel or timeout ends the whole process tree in the catch below.
             await prozess.WaitForExitAsync(verbund.Token).ConfigureAwait(false);
             waechterEnde.Cancel();
-            await waechter;
+            await waechter.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             waechterEnde.Cancel();
-            await waechter;
+            await waechter.ConfigureAwait(false);
             // The caller wins over the timer when both fired: a cancel is never reported as a
             // time limit.
             var vomAufrufer = abbruch.IsCancellationRequested;
             var problem = await BaumBeendenAsync(prozess,
                 baumBeenden ?? (p => p.Kill(entireProcessTree: true)),
-                einzelnBeenden ?? (p => { p.Kill(); return true; }));
-            if (!await AuslaufenLassenAsync(ausgabe, fehler)) lesen.Aus = true;
+                einzelnBeenden ?? (p => { p.Kill(); return true; })).ConfigureAwait(false);
+            if (!await AuslaufenLassenAsync(ausgabe, fehler).ConfigureAwait(false)) lesen.Aus = true;
 
             var text = Zusammenfuegen(puffer, fehlerPuffer)
                        + Environment.NewLine + "[UpdateZentrale] "
@@ -282,7 +294,7 @@ public static class Kommandozeile
         }
 
         // The tool itself has exited; give the pipes a moment to drain, then stop waiting.
-        var gehalten = !await AuslaufenLassenAsync(ausgabe, fehler);
+        var gehalten = !await AuslaufenLassenAsync(ausgabe, fehler).ConfigureAwait(false);
         if (gehalten)
         {
             // The orphaned readers end when the holding child exits (measured: nothing piles up
@@ -298,7 +310,7 @@ public static class Kommandozeile
         return new BefehlErgebnis(prozess.ExitCode, Saeubern(Zusammenfuegen(puffer, fehlerPuffer)), false, gehalten);
     }
 
-    private static readonly TimeSpan Auslaufzeit = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan Auslaufzeit = TimeSpan.FromSeconds(2);
 
     private sealed class Lesezustand
     {
@@ -339,12 +351,12 @@ public static class Kommandozeile
             }
 
             var frist = DateTime.UtcNow + Beendefrist;
-            if (!await BeendetBisAsync(prozess, frist))
+            if (!await BeendetBisAsync(prozess, frist).ConfigureAwait(false))
                 probleme.Add("Prozess " + ProzessId(prozess) + " lief " + Beendefrist.TotalSeconds + " s nach dem Beenden noch.");
 
             var ueberlebende = new List<Process>();
             foreach (var kind in kinder)
-                if (!await BeendetBisAsync(kind, frist)) ueberlebende.Add(kind);
+                if (!await BeendetBisAsync(kind, frist).ConfigureAwait(false)) ueberlebende.Add(kind);
 
             foreach (var kind in ueberlebende)
             {
@@ -356,7 +368,7 @@ public static class Kommandozeile
             var nachfrist = DateTime.UtcNow + Nachfrist;
             var bleiben = new List<string>();
             foreach (var kind in ueberlebende)
-                if (!await BeendetBisAsync(kind, nachfrist)) bleiben.Add(Beschreiben(kind));
+                if (!await BeendetBisAsync(kind, nachfrist).ConfigureAwait(false)) bleiben.Add(Beschreiben(kind));
             if (bleiben.Count > 0)
                 probleme.Add("Kindprozess(e) liefen nach dem Beenden weiter: " + string.Join(", ", bleiben) + ".");
 
@@ -375,7 +387,7 @@ public static class Kommandozeile
         try
         {
             using var zeit = new CancellationTokenSource(rest);
-            await prozess.WaitForExitAsync(zeit.Token);
+            await prozess.WaitForExitAsync(zeit.Token).ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException)
@@ -438,14 +450,35 @@ public static class Kommandozeile
         catch { return 0; }
     }
 
-    private static async Task MitlesenAsync(StreamReader leser, StringBuilder ziel, Lesezustand zustand)
+    /// <summary>
+    /// Reads on a dedicated thread with blocking reads -- never as async continuations. The runs
+    /// are started from the UI thread; continuations used to be posted to its Dispatcher, and while
+    /// it was busy starting ~40 checks the readers missed the drain time: the output was dropped as
+    /// "pipe held" and claude/codex/bun showed no version (05.12.2026). Anonymous pipes are
+    /// synchronous on Windows anyway, so ReadAsync only parked a pool thread per read.
+    /// </summary>
+    private static Task MitlesenAsync(StreamReader leser, StringBuilder ziel, Lesezustand zustand)
     {
-        var block = new char[4096];
         Interlocked.Increment(ref _aktiveLeser);
         try
         {
+            return Task.Factory.StartNew(() => Mitlesen(leser, ziel, zustand), CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+        catch
+        {
+            Interlocked.Decrement(ref _aktiveLeser);   // no thread: the reader never ran
+            throw;
+        }
+    }
+
+    private static void Mitlesen(StreamReader leser, StringBuilder ziel, Lesezustand zustand)
+    {
+        var block = new char[4096];
+        try
+        {
             int gelesen;
-            while ((gelesen = await leser.ReadAsync(block, 0, block.Length)) > 0)
+            while ((gelesen = leser.Read(block, 0, block.Length)) > 0)
             {
                 if (zustand.Aus) break;
                 lock (ziel) ziel.Append(block, 0, gelesen);
@@ -466,7 +499,7 @@ public static class Kommandozeile
     private static async Task<bool> AuslaufenLassenAsync(Task ausgabe, Task fehler)
     {
         var beide = Task.WhenAll(ausgabe, fehler);
-        return await Task.WhenAny(beide, Task.Delay(Auslaufzeit)) == beide;
+        return await Task.WhenAny(beide, Task.Delay(Auslaufzeit)).ConfigureAwait(false) == beide;
     }
 
     private static string Zusammenfuegen(StringBuilder ausgabe, StringBuilder fehler)
