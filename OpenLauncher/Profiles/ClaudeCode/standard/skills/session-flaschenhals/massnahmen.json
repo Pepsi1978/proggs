@@ -992,6 +992,24 @@
       "ruecknahme": "Funktion andere_installation und den Zusatz '|| andere_installation' in wlan_neu (sh) sowie Andere-Installation in Verbinde (ps1) entfernen; Meldungszusatz ', adb-wlan schon versucht' darf bleiben.",
       "kosten": "keine Kontextkosten, ein pgrep je fehlender Verbindung",
       "status": "aktiv"
+    },
+    {
+      "id": "M55",
+      "titel": "Samsung-Diagnose per adb gezielt statt dumpsys/logcat -b all",
+      "datum": "2026-12-05T14:41",
+      "beleg": "Sitzung d3487344: dumpsys ohne Dienst und logcat -d -b all je >60 s ins Zeitlimit, ohne Ergebnis",
+      "ort": [
+        "bugs/android/adb-wlan-debugging-kurzcheck.md"
+      ],
+      "werkzeug": "Bash",
+      "aufruf_regex": "adb .*(shell \"?dumpsys \\|\\s*grep|logcat -d -b all)",
+      "fehler_regex": "Command did not complete within its 60s timeout",
+      "fehler_am_aufruf": true,
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Treffer von aufruf_regex mit Zeitlimit-Meldung zählen",
+      "ruecknahme": "Zeile mit 'Diagnose über WLAN am Samsung' aus dem Kurzcheck entfernen",
+      "kosten": "eine Zeile in einer Bedarfsdatei",
+      "status": "aktiv"
     }
   ]
 }

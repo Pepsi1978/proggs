@@ -10,3 +10,4 @@ Volltext: `bugs/android/adb-wlan-debugging.md`
 - Nie aus einem Netz-Empfänger heraus neu anmelden (Endlosschleife); kein `unregister` direkt vor `register`.
 - 7-Tage-Autorisierung → „ADB-Autorisierungstimeout deaktivieren“.
 - Gäste-WLAN/Client-Isolation → kein mDNS → Mesh-VPN.
+- Diagnose über WLAN am Samsung: `dumpsys` ohne Dienstnamen und `logcat -d -b all` (riesiger radio-Puffer) brauchen >60 s → gezielt `dumpsys <dienst>`, `logcat -d -b main,system,events`; Logcat reicht nur ~1–2 h zurück, älteres steht nur im App-Logbuch (05.12.2026).
