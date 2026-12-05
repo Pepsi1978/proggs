@@ -78,6 +78,11 @@ object Logbuch {
         f.appendText(json.toString() + "\n")
     }
 
+    /** Wartet kurz, bis alles bisher Gemeldete geschrieben ist (vor einem gewollten Prozessende). */
+    fun leeren(ms: Long = 1_500) {
+        runCatching { schreiber.submit {}.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) }
+    }
+
     fun aktion(ereignis: String, details: String = "") = schreibe(Art.AKTION, ereignis, details)
     fun dauer(ereignis: String, ms: Long, details: String = "") = schreibe(Art.DAUER, ereignis, details, ms)
     fun gedaechtnis(ereignis: String, details: String = "", ms: Long? = null) = schreibe(Art.GEDAECHTNIS, ereignis, details, ms)

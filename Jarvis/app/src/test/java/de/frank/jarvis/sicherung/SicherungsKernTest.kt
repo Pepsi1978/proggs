@@ -289,7 +289,44 @@ class SicherungsKernTest {
             assertEquals("Schritt $schritt", schritt == "vor-abschluss", r.neustartNoetig)
             assertFalse(File(app.arbeit, "wiederherstellung-tausch").exists())
             assertFalse(File(app.arbeit, "wiederherstellung-alt").exists())
+            // Der abgelehnte Zwischenstand darf nie später doch noch eingespielt werden.
+            assertFalse("Schritt $schritt", app.einspielung().bereit())
+            assertEquals(Einspielung.Ausgang.NICHTS, app.einspielung().beimStart(app.einstellungen).ausgang)
+            assertEquals("Schritt $schritt", vorher, app.stand())
         }
+    }
+
+    @Test fun geraetelokaleDateienBleibenUndAenderungszeitKommtAusDerSicherung() {
+        val app = App("lokal")
+        schreibe(File(app.dateien, "zugang.json"), "lokaler Zugang")
+        val zip = File(wurzel, "zeit.zip")
+        SicherungsArchiv.Schreiber(zip.outputStream()).use { s ->
+            s.text(SicherungsArchiv.KOPF, "{}")
+            val quelle = File(wurzel, "q.md").apply { writeText("alt"); setLastModified(1_700_000_000_000L) }
+            s.datei("files/merk.md", quelle)
+            s.text(SicherungsArchiv.EINSTELLUNGEN, "{\"jarvis\":{}}")
+            s.abschliessen()
+        }
+        val e = Einspielung(app.dateien, app.db, app.prefs, app.arbeit, bleibt = setOf("logbuch", "zugang.json"))
+        SicherungsArchiv.entpacke(zip, e.neu, SicherungsArchiv.pruefe(zip))
+        e.alsBereitMarkieren("x")
+        assertEquals(Einspielung.Ausgang.EINGESPIELT, e.beimStart(app.einstellungen).ausgang)
+        assertEquals("lokaler Zugang", File(app.dateien, "zugang.json").readText())
+        assertEquals(1_700_000_000_000L / 2000, File(app.dateien, "merk.md").lastModified() / 2000)
+    }
+
+    @Test fun verworfeneDateiMitNeuerKennungWirdUeberDenNamenGefunden() {
+        val o = ordnerMitVierzehn(); val m = Merker()
+        val id = o.anlegen(neuerName); o.dateien[id] = neuerName to ByteArray(10)
+        // Anbieter vergibt nach dem Hochladen eine andere Kennung.
+        o.dateien["umbenannt"] = o.dateien.remove(id)!!
+        m.verworfen = setOf(Ablageordner.Datei(id, neuerName))
+        Hochladen.aufraeumen(o, o.liste(), 14, m, null, ::gehoert)
+        assertFalse(o.dateien.containsKey("umbenannt"))
+        // Die halbe Datei zählt nicht mit: Es bleiben die 13 neuesten geprüften (Platz 14 gehört der neuen Sicherung).
+        assertEquals(13, o.liste().count { gehoert(it.name) })
+        assertTrue(o.liste().any { it.name == "Jarvis-Sicherung-2026-11-14_03-00.zip" })
+        assertTrue(m.verworfen.isEmpty())
     }
 
     @Test fun absturzAnJedemSchrittWirdBeimNaechstenStartZurueckgerollt() {
@@ -300,6 +337,12 @@ class SicherungsKernTest {
             bereitlegen(app)
             try { app.einspielung { if (it == schritt) throw Absturz(it) }.beimStart(app.einstellungen); fail() } catch (_: Absturz) {}
             val r = app.einspielung().beimStart(app.einstellungen)
+            if (schritt == "vor-journal") {
+                // Absturz, bevor irgendetwas angefasst wurde: Der nächste Start spielt wie gewünscht ein.
+                assertEquals(Einspielung.Ausgang.EINGESPIELT, r.ausgang)
+                assertEquals(erwartetNeu, app.stand())
+                continue
+            }
             if (schritt == "nach-abschluss") {
                 assertEquals(erwartetNeu, app.stand())
                 assertEquals(Einspielung.Ausgang.NICHTS, r.ausgang)
@@ -373,8 +416,8 @@ class SicherungsKernTest {
     }
 
     private class Merker : Hochlademerker {
-        override var offen: String? = null
-        override var verworfen: Set<String> = emptySet()
+        override var offen: Ablageordner.Datei? = null
+        override var verworfen: Set<Ablageordner.Datei> = emptySet()
     }
 
     private fun ordnerMitVierzehn(): FalscherOrdner = FalscherOrdner().apply {
@@ -389,7 +432,7 @@ class SicherungsKernTest {
         Hochladen.liegengebliebenVerwerfen(m)
         val vorher = o.liste()
         return runCatching { Hochladen.hochladenUndPruefen(o, neueSicherung(), neuerName, m, warte = {}) }
-            .onSuccess { Hochladen.aufraeumen(o, vorher, 14, m, ::gehoert) }
+            .onSuccess { Hochladen.aufraeumen(o, vorher, 14, m, it, ::gehoert) }
     }
 
     @Test fun erfolgreichesHochladenBereinigtErstDanachAufVierzehn() {
@@ -436,11 +479,11 @@ class SicherungsKernTest {
         assertEquals(1, m.verworfen.size)
         // Nächster Lauf gelingt: die ungeprüfte Datei wird entfernt und nie als Sicherung mitgezählt.
         o.kippen = false; o.loeschenGeht = true
-        val vorherigeGute = o.liste().filter { gehoert(it.name) && it.id !in m.verworfen }.map { it.name }.sortedDescending()
+        val vorherigeGute = o.liste().filter { gehoert(it.name) && m.verworfen.none { v -> v.id == it.id } }.map { it.name }.sortedDescending()
         assertTrue(runCatching {
             val vorher = o.liste()
-            Hochladen.hochladenUndPruefen(o, neueSicherung(), "Jarvis-Sicherung-2026-12-06_03-00.zip", m, warte = {})
-            Hochladen.aufraeumen(o, vorher, 14, m, ::gehoert)
+            val id = Hochladen.hochladenUndPruefen(o, neueSicherung(), "Jarvis-Sicherung-2026-12-06_03-00.zip", m, warte = {})
+            Hochladen.aufraeumen(o, vorher, 14, m, id, ::gehoert)
         }.isSuccess)
         val jetzt = o.liste().filter { gehoert(it.name) }.map { it.name }.sortedDescending()
         assertEquals(14, jetzt.size)
@@ -451,7 +494,7 @@ class SicherungsKernTest {
     @Test fun absturzWaehrendDesHochladensWirdBeimNaechstenLaufVerworfen() {
         val o = ordnerMitVierzehn(); val m = Merker()
         // Lauf stirbt nach dem Anlegen: Merker steht, Datei halb in Drive.
-        val id = o.anlegen(neuerName); m.offen = id
+        val id = o.anlegen(neuerName); m.offen = Ablageordner.Datei(id, neuerName)
         o.dateien[id] = neuerName to ByteArray(10)
         assertTrue(lauf(o, m).isSuccess)
         assertFalse("halbe Datei muss weg", o.dateien.containsKey(id))

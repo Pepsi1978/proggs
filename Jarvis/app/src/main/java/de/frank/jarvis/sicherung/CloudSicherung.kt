@@ -164,12 +164,12 @@ object CloudSicherung {
                 val bericht = SicherungsArchiv.pruefe(zip)
                 check(bericht.mitPruefliste) { "Die frische Sicherung hat keine Prüfliste." }
                 val name = VORSILBE + ZonedDateTime.now().format(NAMENSFORM) + ".zip"
-                Hochladen.hochladenUndPruefen(ordner, zip, name, merker)
+                val neueId = Hochladen.hochladenUndPruefen(ordner, zip, name, merker)
                 val mb = "%.1f".format(zip.length() / 1_048_576.0)
                 p.edit().putLong(K_ERFOLG, System.currentTimeMillis()).putString(K_LETZTE, name).remove(K_FEHLER).commit()
-                if (vorher != null) runCatching { Hochladen.aufraeumen(ordner, vorher, BEHALTEN, merker, ::istSicherung) }
+                if (vorher != null) runCatching { Hochladen.aufraeumen(ordner, vorher, BEHALTEN, merker, neueId, ::istSicherung) }
                     .onFailure { Logbuch.fehler("Cloud-Sicherung: alte Sicherungen löschen", it) }
-                Logbuch.system("Cloud-Sicherung", "$anlass: $name, $anzahl Dateien, $mb MB, zurückgelesen und geprüft")
+                Logbuch.system("Cloud-Sicherung", "$anlass: $name, $anzahl Dateien, $mb MB, über den Drive-Anbieter zurückgelesen und geprüft")
                 "Gesichert und geprüft: $name ($anzahl Dateien, $mb MB)."
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -177,7 +177,7 @@ object CloudSicherung {
                 val text = e.message ?: e.javaClass.simpleName
                 p.edit().putString(K_FEHLER, text).commit()
                 Logbuch.fehler("Cloud-Sicherung", e, anlass)
-                "Sicherung fehlgeschlagen: $text Die letzte geprüfte Sicherung bleibt erhalten."
+                "Sicherung fehlgeschlagen: ${text.trimEnd('.')}." + if (p.getLong(K_ERFOLG, 0L) > 0L) " Die vorhandenen Sicherungen bleiben erhalten." else ""
             } finally {
                 zip.delete()
             }
@@ -221,12 +221,14 @@ object CloudSicherung {
 
     /** Hochlade-Merker dauerhaft (commit), damit ein abgebrochener Lauf beim nächsten erkannt wird. */
     private class PrefsMerker(private val p: SharedPreferences) : Hochlademerker {
-        override var offen: String?
-            get() = p.getString(K_OFFEN, null)
-            set(v) { p.edit().apply { if (v == null) remove(K_OFFEN) else putString(K_OFFEN, v) }.commit() }
-        override var verworfen: Set<String>
-            get() = p.getStringSet(K_VERWORFEN, emptySet()).orEmpty().toSet()
-            set(v) { p.edit().putStringSet(K_VERWORFEN, v.toSet()).commit() }
+        private fun ein(t: String) = t.split('\n', limit = 2).let { Ablageordner.Datei(it[0], it.getOrElse(1) { "" }) }
+        private fun aus(d: Ablageordner.Datei) = d.id + "\n" + d.name
+        override var offen: Ablageordner.Datei?
+            get() = p.getString(K_OFFEN, null)?.let(::ein)
+            set(v) { p.edit().apply { if (v == null) remove(K_OFFEN) else putString(K_OFFEN, aus(v)) }.commit() }
+        override var verworfen: Set<Ablageordner.Datei>
+            get() = p.getStringSet(K_VERWORFEN, emptySet()).orEmpty().map(::ein).toSet()
+            set(v) { p.edit().putStringSet(K_VERWORFEN, v.map(::aus).toSet()).commit() }
     }
 
     // ------------------------------------------------------------------ Packen
@@ -235,7 +237,10 @@ object CloudSicherung {
         var anzahl = 0
         SicherungsArchiv.Schreiber(zip.outputStream()).use { z ->
             // Verschwindet eine Datei vor dem Öffnen, fehlt sie eben; bricht das Lesen mittendrin ab, scheitert die Sicherung.
-            fun datei(name: String, f: File) { if (z.datei(name, f)) anzahl++ }
+            fun datei(name: String, f: File) {
+                if (z.datei(name, f)) anzahl++
+                else if (f.exists()) throw SicherungsFehler("${f.name} ist vorhanden, aber nicht lesbar.")
+            }
             fun text(name: String, inhalt: String) = z.text(name, inhalt)
 
             // 0. Kopf zuerst: Die Prüfung vor dem Wiederherstellen muss dann nicht das ganze Archiv entpacken.
@@ -309,6 +314,9 @@ object CloudSicherung {
         datenbanken = c.getDatabasePath("x").parentFile!!,
         einstellungsOrdner = File(c.applicationInfo.dataDir, "shared_prefs"),
         arbeit = c.noBackupFilesDir,
+        // Gerätelokales, das nie in der Sicherung steht (Zugänge, Modelle, Logbuch), bleibt beim Tausch an seinem Platz.
+        // Der Umzug nicht: Er wird beim Einspielen neu geschrieben und muss beim Zurückrollen mit verschwinden.
+        bleibt = NIE_DATEIEN - setOf("umzug.json", "umzug-export.json"),
     )
 
     /**
@@ -320,25 +328,35 @@ object CloudSicherung {
         bereich.launch {
             // Keine Sicherung gleichzeitig: Sie würde den Stand lesen, der gleich ersetzt wird.
             sperre.lock()
-            aktualisiere(app)
-            val zip = File(app.cacheDir, "wiederherstellung.zip")
-            val meldung = runCatching {
-                app.contentResolver.openInputStream(quelle)?.use { ein -> zip.outputStream().use { ein.copyTo(it) } } ?: error("Datei nicht lesbar")
-                "Sicherung vom ${bereitlegen(app, zip)} ist geprüft und wird eingespielt, Jarvis startet neu …"
-            }.getOrElse {
-                einspielung(app).verwerfen()
-                "Wiederherstellen nicht möglich, dein jetziger Stand bleibt unverändert: ${it.message ?: it.javaClass.simpleName}"
+            var neustart = false
+            try {
+                val zip = File(app.cacheDir, "wiederherstellung.zip")
+                val meldung = runCatching {
+                    app.contentResolver.openInputStream(quelle)?.use { ein -> zip.outputStream().use { ein.copyTo(it) } } ?: error("Datei nicht lesbar")
+                    "Sicherung vom ${bereitlegen(app, zip)} ist geprüft und wird eingespielt, Jarvis startet neu …"
+                }.getOrElse {
+                    einspielung(app).verwerfen()
+                    "Wiederherstellen nicht möglich, dein jetziger Stand bleibt unverändert: ${it.message ?: it.javaClass.simpleName}"
+                }
+                zip.delete()
+                runCatching { fertig(meldung) }
+                neustart = einspielung(app).bereit()
+            } finally {
+                if (!neustart) { sperre.unlock(); aktualisiere(app) }
             }
-            zip.delete()
-            fertig(meldung)
-            if (!einspielung(app).bereit()) { sperre.unlock(); aktualisiere(app); return@launch }
+            if (!neustart) return@launch
             delay(2_500)
             Logbuch.system("Cloud-Sicherung", "Wiederherstellung geprüft und bereitgelegt, Neustart")
-            app.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
-                runCatching { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }
-            }
-            android.os.Process.killProcess(android.os.Process.myPid())
+            neuStarten(app)
         }
+    }
+
+    private fun neuStarten(app: Context) {
+        Logbuch.leeren()
+        app.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
+            runCatching { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }
+        }
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     /** Vollprüfung, Kopf- und Einstellungsprüfung, Platzprüfung, Auspacken mit Abgleich. Rückgabe: Datum der Sicherung. */
@@ -372,25 +390,34 @@ object CloudSicherung {
      * zurück (siehe [Einspielung]). Die verschlüsselten Einstellungen gehen danach über [Umzug.uebernimm] (files/umzug.json).
      */
     fun einspielenBeimStart(c: Context) {
-        // Eine von einer älteren Fassung bereitgelegte ZIP erst vollständig prüfen und auspacken, dann wie üblich einspielen.
+        // Eine von einer älteren Fassung bereitgelegte ZIP: im Hintergrund vollständig prüfen und auspacken (nicht auf dem
+        // Hauptfaden), eingespielt wird sie dann beim nächsten Start wie üblich.
         val altBereit = File(c.noBackupFilesDir, BEREIT)
         if (altBereit.exists()) {
-            runCatching { bereitlegen(c, altBereit) }.onFailure {
-                einspielung(c).verwerfen()
-                ergebnisMerken(c, "Wiederherstellung abgelehnt, dein bisheriger Stand ist unverändert: ${it.message}")
-                Logbuch.fehler("Cloud-Sicherung: Wiederherstellen", it, "Sicherung liegt unter no_backup/$GESCHEITERT")
-                File(c.noBackupFilesDir, GESCHEITERT).delete()
-                altBereit.renameTo(File(c.noBackupFilesDir, GESCHEITERT))
+            bereich.launch {
+                sperre.lock()
+                try {
+                    val vom = bereitlegen(c, altBereit)
+                    ergebnisMerken(c, "Sicherung vom $vom ist geprüft und wird beim nächsten Start von Jarvis eingespielt.")
+                } catch (e: Exception) {
+                    einspielung(c).verwerfen()
+                    ergebnisMerken(c, "Wiederherstellung abgelehnt, dein bisheriger Stand ist unverändert: ${e.message}")
+                    Logbuch.fehler("Cloud-Sicherung: Wiederherstellen", e, "Sicherung liegt unter no_backup/$GESCHEITERT")
+                    File(c.noBackupFilesDir, GESCHEITERT).delete()
+                    altBereit.renameTo(File(c.noBackupFilesDir, GESCHEITERT))
+                } finally {
+                    altBereit.delete()
+                    sperre.unlock()
+                    aktualisiere(c)
+                }
             }
-            altBereit.delete()
+            return
         }
         val e = einspielung(c)
         val vom = runCatching { File(e.neu, "bereit").takeIf { it.isFile }?.readText() }.getOrNull()
-        var dateien = 0
-        val ergebnis = e.beimStart { datei ->
-            dateien = File(e.neu, "files").walkTopDown().count { it.isFile } + (File(e.neu, "databases").listFiles()?.size ?: 0)
-            datei?.let { einstellungenSchreiben(c, JSONObject(it.readText())) }
-        }
+        // Vor dem Tausch zählen: danach sind die Dateien aus dem Zwischenstand schon an ihrem Platz.
+        val dateien = if (e.bereit()) File(e.neu, "files").walkTopDown().count { it.isFile } + (File(e.neu, "databases").listFiles()?.size ?: 0) else 0
+        val ergebnis = e.beimStart { datei -> datei?.let { einstellungenSchreiben(c, JSONObject(it.readText())) } }
         when (ergebnis.ausgang) {
             Einspielung.Ausgang.NICHTS -> Unit
             Einspielung.Ausgang.EINGESPIELT -> {
@@ -398,14 +425,18 @@ object CloudSicherung {
                 Logbuch.system("Cloud-Sicherung", "Wiederhergestellt: $dateien Dateien. API-Schlüssel und Zugänge bitte neu eintragen.")
             }
             Einspielung.Ausgang.ZURUECKGEROLLT -> {
-                ergebnisMerken(c, "Wiederherstellung abgebrochen, der bisherige Stand wurde vollständig zurückgeholt: ${ergebnis.fehler?.message ?: "unbekannter Fehler"}")
+                ergebnisMerken(c, "Wiederherstellung abgebrochen, der bisherige Stand ist vollständig erhalten: ${ergebnis.fehler?.message ?: "unbekannter Fehler"}")
                 Logbuch.fehler("Cloud-Sicherung: Wiederherstellen zurückgerollt", ergebnis.fehler)
                 // Einstellungen dieses Vorgangs liegen schon im Speicher: neu starten, damit nur der zurückgeholte Stand gilt.
-                if (ergebnis.neustartNoetig) android.os.Process.killProcess(android.os.Process.myPid())
+                if (ergebnis.neustartNoetig) neuStarten(c)
             }
             Einspielung.Ausgang.UNKLAR -> {
+                // Halb getauschter Stand: Jarvis darf so nicht weiterlaufen (Dienst, Abgleich und Datenbanken würden ihn
+                // benutzen). Beenden; der nächste Start versucht das Zurückrollen erneut, das Journal bleibt dafür liegen.
                 ergebnisMerken(c, "Wiederherstellung unterbrochen, das Zurückholen des alten Stands wird beim nächsten Start erneut versucht: ${ergebnis.fehler?.message}")
                 Logbuch.fehler("Cloud-Sicherung: Zurückrollen gescheitert", ergebnis.fehler)
+                Logbuch.leeren()
+                android.os.Process.killProcess(android.os.Process.myPid())
             }
         }
     }

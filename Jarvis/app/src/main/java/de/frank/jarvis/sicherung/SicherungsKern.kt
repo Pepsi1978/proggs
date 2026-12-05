@@ -56,7 +56,8 @@ object SicherungsArchiv {
      */
     class Schreiber(aus: OutputStream) : Closeable {
         private val roh = aus.buffered()
-        private val zip = ZipOutputStream(roh)
+        private val packer = java.util.zip.Deflater(java.util.zip.Deflater.DEFAULT_COMPRESSION, true)
+        private val zip = object : ZipOutputStream(roh) { init { def = packer } }
         private val liste = LinkedHashMap<String, Eintrag>()
         private var fertig = false
 
@@ -98,7 +99,7 @@ object SicherungsArchiv {
         }
 
         /** Ohne [abschliessen] nur den Strom schließen: kein Inhaltsverzeichnis, damit ein halbes Archiv nie als gültig gilt. */
-        override fun close() { if (!fertig) runCatching { roh.close() } }
+        override fun close() { if (!fertig) { runCatching { roh.close() }; packer.end() } }
     }
 
     private fun pfadOk(name: String) = name.isNotEmpty() && !name.startsWith("/") && '\\' !in name && name.split('/').none { it == ".." || it == "." }
@@ -187,6 +188,8 @@ object SicherungsArchiv {
                     aus.fd.sync()
                 }
                 if (Eintrag(hex(md.digest()), n) != soll) throw SicherungsFehler("${e.name} kam beim Auspacken anders an als geprüft.")
+                // Änderungszeit der Sicherung behalten: Der Geräteabgleich entscheidet nach ihr, welche Fassung jünger ist.
+                if (e.time > 0) datei.setLastModified(e.time)
                 geschrieben += e.name
             }
         }
@@ -210,10 +213,10 @@ interface Ablageordner {
 
 /** Dauerhafte Merker des Hochladens (SharedPreferences mit commit). */
 interface Hochlademerker {
-    /** Kennung einer Datei, deren Hochladen begonnen, aber noch nicht als geprüft abgeschlossen ist. */
-    var offen: String?
-    /** Kennungen ungeprüfter Dateien, die sich nicht sofort löschen ließen; sie zählen nie zu den behaltenen Sicherungen. */
-    var verworfen: Set<String>
+    /** Datei ([Ablageordner.Datei]-Kennung und Name), deren Hochladen begonnen, aber noch nicht als geprüft abgeschlossen ist. */
+    var offen: Ablageordner.Datei?
+    /** Ungeprüfte Dateien, die sich nicht sofort löschen ließen; sie zählen nie zu den behaltenen Sicherungen. */
+    var verworfen: Set<Ablageordner.Datei>
 }
 
 object Hochladen {
@@ -228,7 +231,8 @@ object Hochladen {
     ): String {
         val soll = zip.inputStream().buffered().use { SicherungsArchiv.sha256(it) }
         val id = ordner.anlegen(name)
-        merker.offen = id
+        val neu = Ablageordner.Datei(id, name)
+        merker.offen = neu
         try {
             ordner.schreibe(id, zip)
             var letzter: Exception? = null
@@ -247,7 +251,7 @@ object Hochladen {
             }
             letzter?.let { throw if (it is SicherungsFehler) it else SicherungsFehler("Die Datei in Drive ließ sich nicht zurücklesen (${it.javaClass.simpleName}).", it) }
         } catch (e: Exception) {
-            if (!runCatching { ordner.loesche(id) }.getOrDefault(false)) merker.verworfen = merker.verworfen + id
+            if (!runCatching { ordner.loesche(id) }.getOrDefault(false)) merker.verworfen = merker.verworfen + neu
             merker.offen = null
             throw e
         }
@@ -267,12 +271,20 @@ object Hochladen {
      * Nur nach einer geprüften Sicherung: entfernt verworfene Dateien und behält von den Sicherungen, die VOR dem Hochladen
      * da waren ([vorher]), die neuesten [behalten] − 1, die neue ist die [behalten]-te.
      */
-    fun aufraeumen(ordner: Ablageordner, vorher: List<Ablageordner.Datei>, behalten: Int, merker: Hochlademerker, gehoert: (String) -> Boolean) {
-        val jetzt = runCatching { ordner.liste().map { it.id }.toSet() }.getOrNull()
+    fun aufraeumen(ordner: Ablageordner, vorher: List<Ablageordner.Datei>, behalten: Int, merker: Hochlademerker, gerade: String? = null, gehoert: (String) -> Boolean) {
+        val jetzt = runCatching { ordner.liste() }.getOrNull()
         val verworfen = merker.verworfen
-        val bleibt = verworfen.filter { id -> (jetzt == null || id in jetzt) && !runCatching { ordner.loesche(id) }.getOrDefault(false) }.toSet()
+        // Findet sich die Kennung nicht mehr, aber eine Datei gleichen Namens, die nie geprüft wurde, gilt diese als verworfen
+        // (falls der Anbieter einer frisch angelegten Datei später eine andere Kennung gibt).
+        val ziele = verworfen.associateWith { v -> jetzt?.let { l -> l.firstOrNull { it.id == v.id } ?: l.firstOrNull { it.name == v.name && it.id != gerade } } }
+        val verworfeneIds = verworfen.map { it.id }.toSet() + ziele.values.filterNotNull().map { it.id }
+        val bleibt = verworfen.filter { v ->
+            val ziel = if (jetzt == null) v else ziele[v] ?: return@filter false
+            !runCatching { ordner.loesche(ziel.id) }.getOrDefault(false)
+        }.toSet()
         if (bleibt != verworfen) merker.verworfen = bleibt
-        vorher.filter { gehoert(it.name) && it.id !in verworfen }.sortedByDescending { it.name }.drop(behalten - 1).forEach { runCatching { ordner.loesche(it.id) } }
+        vorher.filter { gehoert(it.name) && it.id !in verworfeneIds && verworfen.none { v -> v.name == it.name } }
+            .sortedByDescending { it.name }.drop(behalten - 1).forEach { runCatching { ordner.loesche(it.id) } }
     }
 }
 
@@ -330,6 +342,12 @@ class Einspielung(
         } catch (e: Exception) {
             // Nach dem Abschluss gilt der neue Stand; Reste räumt der nächste Start weg.
             if (!journal.exists() && !marke.exists()) return Ergebnis(Ausgang.EINGESPIELT)
+            // Gescheitert, bevor das Journal stand: Es wurde nichts angefasst. Zwischenstand verwerfen, damit er nie später
+            // unerwartet doch noch eingespielt wird.
+            if (!journal.exists()) {
+                runCatching { alt.deleteRecursively(); verwerfen() }
+                return Ergebnis(Ausgang.ZURUECKGEROLLT, fehler = e)
+            }
             try {
                 zurueckrollen()
                 Ergebnis(Ausgang.ZURUECKGEROLLT, neustartNoetig = einstellungenBeruehrt, fehler = e)
@@ -343,10 +361,11 @@ class Einspielung(
     private fun tausche(einstellungen: (File?) -> Unit) {
         alt.deleteRecursively()
         if (!alt.mkdirs()) throw IOException("Ordner für den alten Stand nicht anlegbar")
+        stoerung("vor-journal")
         dauerhaftSchreiben(journal, "auslagern")
         stoerung("start")
         altPrefs.mkdirs()
-        einstellungsOrdner.listFiles()?.filter { it.isFile }?.forEach { it.copyTo(File(altPrefs, it.name), overwrite = true) }
+        einstellungsOrdner.listFiles()?.filter { it.isFile }?.forEach { dauerhaftKopieren(it, File(altPrefs, it.name)) }
         dauerhaftSchreiben(altPrefsFertig, "1")
         stoerung("prefs-kopiert")
         val altDateien = File(alt, "files").apply { mkdirs() }
@@ -398,7 +417,7 @@ class Einspielung(
             val namen = gesichert.map { it.name }.toSet()
             einstellungsOrdner.listFiles()?.filter { it.isFile && it.name !in namen }?.forEach { it.delete() }
             einstellungsOrdner.mkdirs()
-            gesichert.forEach { it.copyTo(File(einstellungsOrdner, it.name), overwrite = true) }
+            gesichert.forEach { dauerhaftKopieren(it, File(einstellungsOrdner, it.name)) }
             stoerung("zurueck-einstellungen")
         }
         if (!journal.delete() && journal.exists()) throw IOException("Journal nicht löschbar")
@@ -408,6 +427,13 @@ class Einspielung(
 
     private fun verschiebe(von: File, nach: File) {
         if (!von.renameTo(nach)) throw IOException("${von.name} ließ sich nicht verschieben")
+    }
+
+    /** Kopie über eine .teil-Datei mit fsync und Umbenennen: nach einem Absturz entweder ganz alt oder ganz neu. */
+    private fun dauerhaftKopieren(von: File, nach: File) {
+        val teil = File(nach.path + ".teil")
+        FileOutputStream(teil).use { aus -> von.inputStream().use { it.copyTo(aus) }; aus.fd.sync() }
+        if (!teil.renameTo(nach)) throw IOException("${nach.name} nicht schreibbar")
     }
 
     private fun dauerhaftSchreiben(ziel: File, text: String) {

@@ -1030,6 +1030,7 @@
     {"versionCode": 1021, "versionName": "1.8.1010", "stand": "04.12.2026, 16:50 Uhr", "notiz": "Scheitert eine Vorlese-Stimme, liest Jarvis automatisch mit Google Chirp 3 HD weiter, und jeder Fehler erscheint als sichtbare Benachrichtigung mit Ursache."},
     {"versionCode": 1022, "versionName": "1.8.1011", "stand": "04.12.2026, 16:59 Uhr", "notiz": "Die Chirp-Rückfallebene versucht bei Netzaussetzern erst die eigene Stimme erneut, wartet höchstens 25 Sekunden, und Fehlermeldungen sind genauer und stören Timer und Stoppuhr nicht mehr."},
     {"versionCode": 1023, "versionName": "1.8.1012", "stand": "04.12.2026, 17:02 Uhr", "notiz": "Nach einer Zeitüberschreitung liest Jarvis sofort mit Chirp weiter, und auch Abstürze sowie fehlende Schlüssel für Erinnerungsstimmen erscheinen als Fehlerbenachrichtigung."},
-    {"versionCode": 1024, "versionName": "1.8.1013", "stand": "05.12.2026, 14:18 Uhr", "notiz": "Die Cloud-Sicherung gilt erst nach vollständiger Prüfung und Zurücklesen aus Drive, und eine Wiederherstellung prüft alles vorher und holt bei Fehlern den bisherigen Stand zurück."}
+    {"versionCode": 1024, "versionName": "1.8.1013", "stand": "05.12.2026, 14:18 Uhr", "notiz": "Die Cloud-Sicherung gilt erst nach vollständiger Prüfung und Zurücklesen aus Drive, und eine Wiederherstellung prüft alles vorher und holt bei Fehlern den bisherigen Stand zurück."},
+    {"versionCode": 1025, "versionName": "1.8.1014", "stand": "05.12.2026, 14:27 Uhr", "notiz": "Die Wiederherstellung lässt Zugänge und Modelle des Geräts unberührt, behält die Änderungszeiten und sichert ihre Rückfallebene gegen Stromausfall ab."}
 ]
 }

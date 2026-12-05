@@ -46,11 +46,11 @@ internal fun CloudSicherungKarte() {
             if (alt) f.gefahr else f.erfolg,
         )
         stand.letzteName?.let { Text("Zuletzt geprüft in Drive: $it", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-        stand.letzterFehler?.let { Text("Zuletzt gescheitert: $it Die letzte geprüfte Sicherung bleibt erhalten.", color = f.gefahr, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+        stand.letzterFehler?.let { Text("Zuletzt gescheitert: $it" + if (stand.letzteErfolg > 0L) " Die vorhandenen Sicherungen bleiben erhalten." else "", color = f.gefahr, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
         stand.wiederherstellung?.let { Text("Letzte Wiederherstellung: $it", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
         Text(
             "Jarvis sichert einmal am Tag alles, was er weiß und gelernt hat: Gedächtnis, Gespräche, Tagebuch-Kurzfassungen, Tagesauswertungen, Listen, Ablage, Biomarker und alle Einstellungen. " +
-                "Ziel: Meine Ablage › Dokumente › Apps Backup › Jarvis. Jede Sicherung wird nach dem Hochladen aus Drive zurückgelesen und mit Prüfsummen verglichen; erst dann werden alte aufgeräumt, die letzten 14 bleiben. API-Schlüssel, Passwörter und Anmeldungen sind bewusst nicht dabei, die trägst du nach einer Wiederherstellung selbst ein.",
+                "Ziel: Meine Ablage › Dokumente › Apps Backup › Jarvis. Jede Sicherung wird nach dem Hochladen über den Drive-Anbieter zurückgelesen und mit Prüfsummen verglichen; erst dann werden alte aufgeräumt, die letzten 14 bleiben. API-Schlüssel, Passwörter und Anmeldungen sind bewusst nicht dabei, die trägst du nach einer Wiederherstellung selbst ein.",
             color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
         )
         // Am Tablet nur Wiederherstellen: Gesichert wird von der Erstquelle, dem Handy.
