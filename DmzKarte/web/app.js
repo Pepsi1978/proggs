@@ -500,7 +500,6 @@ function buildTerrain() {
   if (!$('#pZoneRot')) {
     const pat = S('pattern', { id: 'pZoneRot', width: 26, height: 26, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
     S('rect', { width: 26, height: 26, fill: 'rgba(255,70,60,.20)' }, pat);
-    S('line', { x1: 0, y1: 0, x2: 0, y2: 26, stroke: 'rgba(255,70,60,.38)', 'stroke-width': 7 }, pat);
   }
   const gO = S('g', { class: 'origzone keep' }, g);
   const sortiert = (D.origZones || []).slice().sort((a, b) => (a.farbe === 'gelb' ? 0 : 1) - (b.farbe === 'gelb' ? 0 : 1));
