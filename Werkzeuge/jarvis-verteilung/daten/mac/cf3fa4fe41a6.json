@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "freigegeben",
+ "grund": "",
+ "review": "ok",
+ "tests": "ok",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T05:39:34+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T05:51:03+01:00"
 }
