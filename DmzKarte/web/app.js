@@ -976,6 +976,9 @@ function setMode(mode) {
   if (st.mode === 'imgcheck' && mode !== 'imgcheck' && fortRestore !== null) { st.cats.fortress = fortRestore; fortRestore = null; afterFilter(); emptyHint(); }
   st.mode = mode;
   stage.classList.toggle('picking', !!mode && mode !== 'imgcheck');
+  const wasCalib = stage.classList.contains('calib');
+  stage.classList.toggle('calib', mode === 'calib');
+  if (wasCalib !== (mode === 'calib') && baseImg) applyBaseImg();
   $('#measureBtn').classList.toggle('on', mode === 'measure');
   if (mode !== 'measure') measure2 = [];
   renderModeBar(); lastClusterS = 0; recluster(); layoutOverlay();
@@ -1035,7 +1038,7 @@ function modeClick(e, m) {
     const [a, b] = calib, [A, B] = CALIB_PTS.map(c => c.w);
     if (Math.abs(b[0] - a[0]) < 1e-3 || Math.abs(b[1] - a[1]) < 1e-3) { calib = []; renderModeBar(); return; }
     const w = (B[0] - A[0]) / (b[0] - a[0]), h = (B[1] - A[1]) / (b[1] - a[1]);
-    baseImg.frame = { x: A[0] - a[0] * w, y: A[1] - a[1] * h, w, h };
+    baseImg.frame = { x: A[0] - a[0] * w, y: A[1] - a[1] * h, w, h }; baseImg.clip = true;
     calib = []; idbSet('baseImg', baseImg); applyBaseImg(); setMode(null); renderImgCtl(); fitView();
   }
 }
@@ -1281,8 +1284,8 @@ document.addEventListener('keydown', e => {
 
 /* ---------------- Eigenes Kartenbild (Screenshot der Tac-Map) ---------------- */
 const CALIB_PTS = [
-  { label: 'das Festungssymbol der Zitadelle (Gefängnis, Nordwesten)', w: [686, 996] },
-  { label: 'das Festungssymbol der NuriGO Mall (Osten, nördlich der Innenstadt)', w: [2942, 2169] }
+  { label: 'das Festungssymbol (Turm) der Zitadelle – im Gefängnis ganz im Nordwesten', w: [686, 996] },
+  { label: 'das Festungssymbol (Turm) der NuriGO Mall – im Osten, nördlich der Innenstadt', w: [2942, 2169] }
 ];
 let baseImg = null, calib = [];
 let idbConn = null;
@@ -1312,12 +1315,17 @@ function applyBaseImg() {
   if (!baseImg) return;
   const f = baseImg.frame;
   const im = S('image', { id: 'baseImg', class: 'keep', href: baseImg.url, x: f.x, y: f.y, width: f.w, height: f.h, preserveAspectRatio: 'none', opacity: baseImg.op ?? 1 });
+  if (baseImg.clip && st.mode !== 'calib') {
+    if (!$('#cMapRect')) { const cp = S('clipPath', { id: 'cMapRect' }, defs); S('rect', { x: X0, y: Y0, width: WW, height: WH }, cp); }
+    im.setAttribute('clip-path', 'url(#cMapRect)');
+  }
   g.insertBefore(im, $('#zonesG'));
 }
 function renderImgCtl() {
   const el = $('#imgCtl'); if (!el) return; el.innerHTML = '';
-  el.append(H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, baseImg ? 'Anderes Bild laden…' : 'Originalkarte laden…'));
-  if (!baseImg) { el.append(H('p', { class: 'hint' }, 'Bild der Tac-Map auswählen oder auf die Karte ziehen. Es bleibt nur auf diesem PC.')); return; }
+  if (host) el.append(H('button', { class: 'btn primary', onclick: captureFromGame }, baseImg ? 'Neu aus dem Spiel aufnehmen' : 'Aus dem Spiel aufnehmen'));
+  el.append(H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, 'Bilddatei wählen…'));
+  if (!baseImg) { el.append(H('p', { class: 'hint' }, 'Tac-Map im Spiel öffnen, dann „Aus dem Spiel aufnehmen“. Das Bild bleibt nur auf diesem PC.')); return; }
   const op = H('input', { type: 'range', min: 20, max: 100, value: Math.round((baseImg.op ?? 1) * 100), class: 'img-op' });
   op.oninput = () => { baseImg.op = op.value / 100; const im = $('#baseImg'); if (im) im.setAttribute('opacity', baseImg.op); };
   op.onchange = () => idbSet('baseImg', baseImg);
@@ -1334,22 +1342,50 @@ function loadImgFile(f) {
   if (st.mode === 'route' || st.mode === 'measure' || st.mode === 'marker') { alert('Bitte zuerst den laufenden Modus (Route, Messen, Markierung) beenden.'); return; }
   const rd = new FileReader();
   rd.onerror = () => alert('Das Bild konnte nicht gelesen werden.');
-  rd.onload = () => {
-    baseImg = { url: rd.result, frame: IMG_FRAME(), op: 1 };
+  rd.onload = () => useImage(rd.result, false);
+  rd.readAsDataURL(f);
+}
+// Bild übernehmen. Bildschirmaufnahme: Rahmen unbekannt → sofort 2-Klick-Ausrichtung.
+function useImage(url, screenshot) {
+  const probe = new Image();
+  probe.onerror = () => alert('Das Bild konnte nicht gelesen werden.');
+  probe.onload = () => {
+    let frame = IMG_FRAME();
+    if (screenshot) { const w = 5600, h = w * probe.naturalHeight / probe.naturalWidth; frame = { x: 2000 - w / 2, y: 1600 - h / 2, w, h }; }
+    baseImg = { url, frame, op: 1, clip: !screenshot };
     calib = [];
     idbSet('baseImg', baseImg); applyBaseImg(); renderImgCtl(); fitView();
+    if (screenshot) { setMode('calib'); return; }
     // Festungen für die Prüfung zeigen, danach wieder wie vorher
     if (!st.cats.fortress && fortRestore === null) { fortRestore = false; st.cats.fortress = true; afterFilter(); emptyHint(); }
     setMode('imgcheck');
   };
-  rd.readAsDataURL(f);
+  probe.src = url;
 }
+// Aufnahme aus dem laufenden Spiel (nur in der Windows-App; die App fotografiert den Bildschirm, keine Spieldateien)
+const host = window.chrome && window.chrome.webview;
+function captureFromGame() {
+  if (!host) { alert('Die Aufnahme geht nur in der Windows-App.'); return; }
+  if (st.mode === 'route' || st.mode === 'measure' || st.mode === 'marker') { alert('Bitte zuerst den laufenden Modus beenden.'); return; }
+  host.postMessage('capture:6');
+}
+if (host) host.addEventListener('message', ev => {
+  const d = ev.data;
+  if (!d || d.type !== 'capture') return;
+  if (d.err || !d.url) { alert('Aufnahme fehlgeschlagen: ' + (d.err || 'kein Bild') + '\nTipp: Spiel im Modus „Randlos“ oder „Fenster“ laufen lassen.'); return; }
+  useImage(d.url, true);
+});
 function initBaseImg() {
   const lp = H('div', { id: 'loadPanel' },
-    H('h2', {}, 'Originalkarte laden'),
-    H('p', {}, 'Wähle ein Bild der Hajin-Tac-Map (z. B. einen Screenshot der ganzen Karte aus dem Spiel) oder ziehe die Datei hierher. Danach zeigt die App nur noch dieses Original mit allen Markern.'),
-    H('button', { class: 'btn primary', onclick: () => $('#imgFile').click() }, 'Bild auswählen…'),
-    H('p', { class: 'hint' }, 'Oder ein kopiertes Kartenbild mit Strg+V einfügen. Das Bild bleibt nur auf diesem PC und muss nur einmal geladen werden.'));
+    H('h2', {}, 'Originalkarte aus dem Spiel holen'),
+    H('p', {}, 'Die App bringt kein Kartenbild mit – sie holt es einmal aus deinem Spiel:'),
+    H('ol', { class: 'lp-steps' },
+      H('li', {}, 'Spiel starten, in DMZ die Tac-Map von Hajin öffnen und ganz herauszoomen.'),
+      H('li', {}, 'Hier auf „Aus dem Spiel aufnehmen“ klicken. Die App verschwindet für 6 Sekunden – in der Zeit ins Spiel wechseln (Alt+Tab), die Karte muss sichtbar sein.'),
+      H('li', {}, 'Die App kommt zurück: zweimal klicken (Zitadelle, NuriGO Mall), fertig. Ab dann zeigt sie bei jedem Start diese Originalkarte.')),
+    host ? H('button', { class: 'btn primary', onclick: captureFromGame }, 'Aus dem Spiel aufnehmen') : null,
+    H('p', { class: 'hint' }, 'Alternativ: Screenshot mit Win+Umschalt+S und hier Strg+V – oder eine Bilddatei ',
+      H('a', { href: '#', onclick: e => { e.preventDefault(); $('#imgFile').click(); } }, 'auswählen'), ' bzw. hierher ziehen. Spiel am besten im Modus „Randlos“.'));
   stage.append(lp);
   const fi = $('#imgFile');
   if (fi) fi.onchange = e => { loadImgFile(e.target.files[0]); e.target.value = ''; };

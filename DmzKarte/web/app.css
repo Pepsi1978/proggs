@@ -234,3 +234,8 @@ table.keys td { padding: 4px 14px 4px 0; }
 #loadPanel .hint { margin: 12px 0 0; }
 #stage.drop::after { content: 'Bild hier ablegen'; position: absolute; inset: 12px; border: 3px dashed var(--accent); border-radius: 14px;
   display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--accent); background: rgba(0,0,0,.45); z-index: 7; pointer-events: none; }
+
+#loadPanel ol.lp-steps { text-align: left; margin: 0 0 16px; padding-left: 22px; color: #dfe6ea; font-size: 13.5px; line-height: 1.5; }
+#loadPanel ol.lp-steps li { margin-bottom: 6px; }
+#loadPanel .hint a { color: var(--accent); }
+#stage.calib #overlay .mk, #stage.calib #overlay .cluster { opacity: .18; pointer-events: none; }

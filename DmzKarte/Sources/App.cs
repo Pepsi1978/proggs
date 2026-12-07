@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -84,6 +87,17 @@ public sealed class MainWindow : Window
                 }
             };
 
+            // „Aus dem Spiel aufnehmen“: App kurz minimieren, dann den Bildschirm unter dem Mauszeiger fotografieren.
+            // Nur ein normales Bildschirmfoto – keine Spieldateien, kein Zugriff auf den Spielprozess.
+            core.WebMessageReceived += async (_, e) =>
+            {
+                string msg;
+                try { msg = e.TryGetWebMessageAsString(); } catch { return; }
+                if (msg == null || !msg.StartsWith("capture:", StringComparison.Ordinal) || _capturing) return;
+                int.TryParse(msg.AsSpan(8), out var sek);
+                await CaptureAsync(Math.Clamp(sek, 2, 30));
+            };
+
             core.Navigate($"https://dmz.karte/index.html?v={Uri.EscapeDataString(Version)}&b={Uri.EscapeDataString(BuildStamp)}");
         }
         catch (Exception ex)
@@ -94,6 +108,74 @@ public sealed class MainWindow : Window
                 "DMZ-Karte", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
+
+    private bool _capturing;
+
+    private async Task CaptureAsync(int sekunden)
+    {
+        _capturing = true;
+        string url = null, err = null;
+        try
+        {
+            WindowState = WindowState.Minimized;
+            await Task.Delay(sekunden * 1000);
+            try { url = BildschirmAlsDataUrl(); }
+            catch (Exception ex) { err = ex.Message; }
+        }
+        finally
+        {
+            WindowState = WindowState.Maximized;
+            Activate();
+            _capturing = false;
+        }
+        var json = System.Text.Json.JsonSerializer.Serialize(new { type = "capture", url, err });
+        _web.CoreWebView2?.PostWebMessageAsJson(json);
+    }
+
+    // Monitor unter dem Mauszeiger in echten Pixeln aufnehmen (DPI-unabhängig).
+    private static string BildschirmAlsDataUrl()
+    {
+        var alt = SetThreadDpiAwarenessContext(new IntPtr(-4)); // PER_MONITOR_AWARE_V2
+        try
+        {
+            GetCursorPos(out var pt);
+            var mon = MonitorFromPoint(pt, 2);
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(mon, ref mi)) throw new InvalidOperationException("Monitor nicht gefunden");
+            int x = mi.rcMonitor.Left, y = mi.rcMonitor.Top, w = mi.rcMonitor.Right - x, h = mi.rcMonitor.Bottom - y;
+            IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), bmp = CreateCompatibleBitmap(screen, w, h);
+            var old = SelectObject(mem, bmp);
+            try
+            {
+                if (!BitBlt(mem, 0, 0, w, h, screen, x, y, 0x00CC0020 | 0x40000000)) throw new InvalidOperationException("Bildschirm konnte nicht gelesen werden");
+                SelectObject(mem, old);
+                var src = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                var enc = new JpegBitmapEncoder { QualityLevel = 92 };
+                enc.Frames.Add(BitmapFrame.Create(src));
+                using var ms = new MemoryStream();
+                enc.Save(ms);
+                return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
+            }
+            finally { DeleteObject(bmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen); }
+        }
+        finally { if (alt != IntPtr.Zero) SetThreadDpiAwarenessContext(alt); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr mon, ref MONITORINFO mi);
+    [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
 
     private static void OpenExternal(string uri)
     {
