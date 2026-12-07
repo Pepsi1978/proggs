@@ -12,6 +12,8 @@ struct WerkzeugErgebnis {
     var text: String
     var fehler = false
     var bildPNG: Data? = nil
+    /// structuredContent des Handy-Werkzeugs (z. B. rueckfrage, gespeichert, doppelt bei programmier_nachtrag).
+    var struktur: JSONObjekt? = nil
 }
 
 /// Anbindung an das Handy-Jarvis über dessen MCP-Relay (dieselbe Adresse wie das ChatGPT-Plugin und Claude Code).
@@ -219,7 +221,7 @@ actor McpKlient {
                 bild = Data(base64Encoded: s)
             }
             if text.isEmpty, let sc = r["structuredContent"] { text = JSON.text(sc) }
-            return WerkzeugErgebnis(text: text.isEmpty ? "(leer)" : text, fehler: r["isError"] as? Bool ?? false, bildPNG: bild)
+            return WerkzeugErgebnis(text: text.isEmpty ? "(leer)" : text, fehler: r["isError"] as? Bool ?? false, bildPNG: bild, struktur: r["structuredContent"] as? JSONObjekt)
         } catch {
             return WerkzeugErgebnis(text: "Handy-Jarvis nicht erreichbar: \(error.localizedDescription)", fehler: true)
         }

@@ -198,32 +198,46 @@ final class AppSteuerung {
         zurBlase()
     }
 
-    /// „Nachtrag:“ vorn: Der Text geht ohne Modell in genau die Sitzung dieses Gesprächs. Geht er nicht raus und das Gespräch ist noch offen, kommt er in die Blase zurück.
+    /// „Nachtrag:“ vorn: Der Handy-Jarvis bereitet den Text mit der KI auf (ab Handy 1.8.1003, auch über MCP) und schickt ihn dann in genau die
+    /// Sitzung dieses Gesprächs; die gesendete Fassung steht im Gespräch der Session am Handy. Die Blase leert sich sofort (kein zweites Senden).
+    /// Scheitert die Aufbereitung oder fragt sie zurück, geht nichts raus: Die Mitschrift kommt in die Blase zurück, sonst steht sie im Gespräch.
     func nachtragSenden(_ g: Gespraech, id: String, text: String) {
         let roh = eingabeText
         eingabeText = ""
         blaseKompakt = true
         let gesendet = Nachricht(rolle: .frank, text: "\(ProgrammierVorspann.nachtrag) \(text)")
-        let antwortFeld = Nachricht(rolle: .jarvis, text: "", laeuft: true)
+        let antwortFeld = Nachricht(rolle: .jarvis, text: "Jarvis bereitet den Nachtrag auf …", laeuft: true)
         g.nachrichten += [gesendet, antwortFeld]
         g.speichern()
         Task {
-            let r = await McpKlient.shared.rufe("programmier_nachtrag", ["auftrag_id": id, "text": text, "franks_worte": "Nachtrag in die gleiche Session \(id)"])
+            // Bis zu 60 s Aufbereitung am Handy kommen zur Zustellung dazu.
+            let r = await McpKlient.shared.rufe("programmier_nachtrag", ["auftrag_id": id, "text": text, "franks_worte": "Nachtrag in die gleiche Session \(id)"], sekunden: 240)
             log("gespraech", "Nachtrag per Knopf", wo: "Schwebeknöpfe", fehler: r.fehler ? r.text : nil)
             let antwort = McpKlient.ohneKontextHinweis(r.text).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rueckfrage = (r.struktur?["rueckfrage"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+            // Gespeichert und wird von selbst nachgeschickt, oder schon da: nicht noch einmal senden.
+            let unterwegs = r.struktur?["gespeichert"] as? Bool == true || r.struktur?["doppelt"] as? Bool == true
+            let zurueck = r.fehler && !unterwegs && gespraech === g && eingabeText.isEmpty
             if let i = g.nachrichten.firstIndex(where: { $0.id == antwortFeld.id }) {
-                g.nachrichten[i].text = antwort.isEmpty ? (r.fehler ? "Der Nachtrag ging nicht raus." : "Nachtrag übergeben.") : antwort
+                if let rueckfrage {
+                    g.nachrichten[i].text = "❓ Vor der Übergabe des Nachtrags: \(rueckfrage)\n\n" + (zurueck ? "Ergänze den Nachtrag im Eingabefeld und sende ihn erneut."
+                        : "Er wurde noch nicht gesendet. Deine Mitschrift zum Ergänzen und erneuten Senden:\n\n\(text)")
+                } else if r.fehler && !unterwegs && !zurueck {
+                    g.nachrichten[i].text = (antwort.isEmpty ? "Der Nachtrag ging nicht raus." : antwort) + "\n\n⚠️ Nachtrag nicht gesendet, deine Mitschrift zum erneuten Senden:\n\n\(text)"
+                } else {
+                    g.nachrichten[i].text = antwort.isEmpty ? (r.fehler ? "Der Nachtrag ging nicht raus." : "Nachtrag übergeben.") : antwort
+                }
                 g.nachrichten[i].laeuft = false
             }
-            if r.fehler {
-                // Noch im selben Gespräch und die Blase ist frei: zum erneuten Senden zurück; sonst bleibt der Text im Gespräch stehen.
-                if gespraech === g, eingabeText.isEmpty {
+            if r.fehler && !unterwegs {
+                // Nichts ging raus: zum erneuten Senden zurück in die freie Blase; sonst steht die Mitschrift oben in der Antwort.
+                if zurueck {
                     g.nachrichten.removeAll { $0.id == gesendet.id }
                     eingabeText = roh
                 }
             } else {
                 // Der Verlauf ans Modell darf hier nicht wachsen, er könnte gerade zwischen tool_use und tool_result stehen: Die nächste Frage bringt den Nachtrag mit.
-                g.gesendeteNachtraege.append(text)
+                g.gesendeteNachtraege.append("\(text) (Franks Mitschrift; der Handy-Jarvis hat sie vor dem Senden zur Programmieranweisung aufbereitet)")
             }
             g.speichern()
         }
