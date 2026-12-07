@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Tablet-Antwort, Vorabfrage und Helfer-Auftragstext des Handys; Mac-Helferauftrag hat REVIEW fest und keine Tablet-Zeile",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T05:51:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T05:55:50+01:00"
 }
