@@ -1307,6 +1307,7 @@ document.addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'e' && st.sel) { const b = $('[data-act="done"]', detail); if (b) b.click(); }
   else if (e.key.toLowerCase() === 'f' && st.sel) { const b = $('[data-act="fav"]', detail); if (b) b.click(); }
   else if (e.key === '?') openHelp();
+  else if (e.key.toLowerCase() === 'b' && !e.altKey && !e.ctrlKey) setSide(!!$('#app').classList.contains('noside'));
   else if (/^[1-5]$/.test(e.key)) showTab(['layers', 'routes', 'keys', 'missions', 'mine'][+e.key - 1]);
 });
 
@@ -1518,6 +1519,7 @@ function openHelp() {
   <tr><td><kbd>E</kbd> / <kbd>F</kbd></td><td>Ausgewählten Ort erledigt / Favorit</td></tr>
   <tr><td><kbd>M</kbd></td><td>Entfernung messen</td></tr>
   <tr><td><kbd>G</kbd> / <kbd>L</kbd></td><td>Raster / Markernamen umschalten</td></tr>
+  <tr><td><kbd>B</kbd></td><td>Seitenleiste ein-/ausblenden</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Auswahl, Modus oder Route schließen</td></tr></table>`);
 }
 $('#helpBtn').onclick = openHelp;
@@ -1535,6 +1537,17 @@ $('#infoBtn').onclick = () => {
 };
 
 /* ---------------- Start ---------------- */
+/* ---------------- Seitenleiste ein-/ausblenden ---------------- */
+function setSide(show) {
+  st.opts.side = show; save();
+  $('#app').classList.toggle('noside', !show);
+}
+(function initSide() {
+  const hide = H('button', { id: 'sideHide', class: 'side-hide', title: 'Seitenleiste ausblenden (B)', onclick: () => setSide(false) }, '«');
+  $('#side .brand').append(hide);
+  stage.append(H('button', { id: 'sideOpen', title: 'Seitenleiste einblenden (B)', onclick: () => setSide(true) }, '☰'));
+  setSide(st.opts.side !== false);
+})();
 function renderAll() { renderCats(); renderRoutes(); renderMissions(); renderKeys(); renderMine(); emptyHint(); }
 function emptyHint() {
   let h = $('#emptyHint');
