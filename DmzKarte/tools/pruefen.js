@@ -19,13 +19,9 @@ const ids = new Map(); let bad = 0;
 for (const m of all) {
   if (!m.w) { console.log('KEINE POSITION', m.id); bad++; continue; }
   if (ids.has(m.id)) { console.log('DOPPELT', m.id); bad++; } ids.set(m.id, m);
-  const gx = m.w[0] / 400, gy = m.w[1] / 400;
-  const onLand = T.land.some(p => inPoly(gx, gy, p));
-  const inWater = T.water.some(p => inPoly(gx, gy, p));
-  let inRiver = null;
-  for (const r of T.rivers) for (let i = 1; i < r.pts.length; i++) if (segD(gx, gy, r.pts[i - 1], r.pts[i]) * 400 < (r.w || 70) / 2) inRiver = r.name;
-  const water = m.cat === 'gas' && /Boot/.test(m.name);
-  if ((!onLand || inWater || inRiver) && !water && m.cat !== 'portal' && !ERLAUBT.includes(m.id)) { console.log('WASSER/AUSSEN', m.id, m.name, m.w.join(','), inWater ? 'see' : '', inRiver || ''); bad++; }
+  // Hintergrund ist nur die Originalkarte: geprüft wird, ob der Punkt im Kartenraster liegt (A–J, Zeile 0–9).
+  const [x, y] = m.w;
+  if (!(x >= 0 && x <= 4000 && y >= -400 && y <= 3600)) { console.log('AUSSERHALB', m.id, m.name, m.w.join(',')); bad++; }
 }
 for (const k of D.keys) if (k.find && k.find.ref && !ids.has(k.find.ref)) { console.log('REF FEHLT', k.id, k.find.ref); bad++; }
 for (const r of D.routes) for (const s of r.stations) if (s.ref && !ids.has(s.ref)) { console.log('ROUTE REF FEHLT', r.id, s.ref); bad++; }

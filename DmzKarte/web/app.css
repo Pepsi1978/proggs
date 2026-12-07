@@ -227,3 +227,13 @@ table.keys td { padding: 4px 14px 4px 0; }
 
 #emptyHint { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: rgba(11,15,18,.88); border: 1px solid var(--accent);
   color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; z-index: 5; }
+
+#loadPanel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 86%); background: rgba(14,20,24,.96);
+  border: 1px solid var(--accent); border-radius: 12px; padding: 22px 24px; text-align: center; z-index: 6; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+#loadPanel h2 { margin: 0 0 8px; font-size: 20px; }
+#loadPanel p { color: #cfd8dd; font-size: 13.5px; line-height: 1.5; margin: 0 0 14px; }
+#loadPanel .btn.primary { font-size: 15px; padding: 9px 20px; }
+#loadPanel .hint { margin: 12px 0 0; }
+#stage.drop::after { content: 'Bild hier ablegen'; position: absolute; inset: 12px; border: 3px dashed var(--accent); border-radius: 14px;
+  display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--accent); background: rgba(0,0,0,.45); z-index: 7; pointer-events: none; }
+#map.img-on #minimapNone { display: none; }

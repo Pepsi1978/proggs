@@ -94,6 +94,7 @@ const IC = {
   silo: { d: 'M-6 8v-12a6 4 0 0 1 12 0v12 M-6-4h12 M-2.5 8v-5h5v5' },
   portal: { d: 'M-7 8v-10a7 7 0 0 1 14 0v10 M-3.5 8v-8a3.5 3.5 0 0 1 7 0v8' },
   event: { d: 'M2-9l-8 11h6l-2 7 8-11h-6z', fill: true },
+  sam: { d: 'M-7 7h14 M-5 7l3-6h4l3 6 M-1 1l6-9 M1 1l6-9 M4.5-8.5l2.5-.5-.5 2.5' },
   custom: { d: 'M0 8.5c-4-5-6.5-8-6.5-11a6.5 6.5 0 0 1 13 0c0 3-2.5 6-6.5 11z M-2.4-2.5a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0' }
 };
 const CATS = {
@@ -103,7 +104,7 @@ const CATS = {
   keyfind:  { label: 'Schlüssel-Fundorte',    color: '#ff9a2e', icon: 'key',      group: 'Wertvoll' },
   loot:     { label: 'Top-Lootspots',         color: '#3fd8e8', icon: 'loot',     group: 'Wertvoll' },
   secret:   { label: 'Geheime Spots',         color: '#b388ff', icon: 'secret',   group: 'Wertvoll' },
-  silo:     { label: 'Silo-Bunker',           color: '#9c8cff', icon: 'silo',     group: 'Wertvoll' },
+  silo:     { label: 'Bunker & Silos',        color: '#9c8cff', icon: 'silo',     group: 'Wertvoll' },
   hospital: { label: 'Krankenhaus & Kliniken', color: '#46d17d', icon: 'hospital', group: 'Orte' },
   military: { label: 'Militär & Compounds',   color: '#e0524a', icon: 'military', group: 'Orte' },
   fortress: { label: 'Festungen',             color: '#c94f6d', icon: 'fortress', group: 'Orte' },
@@ -113,6 +114,7 @@ const CATS = {
   mission:  { label: 'Nebenmissionen',        color: '#5aa9ff', icon: 'mission',  group: 'Aufträge & Nachschub' },
   supply:   { label: 'Nachschubkisten',       color: '#ffa94d', icon: 'supply',   group: 'Aufträge & Nachschub' },
   drone:    { label: 'Drohnen',               color: '#3dd6a5', icon: 'drone',    group: 'Aufträge & Nachschub' },
+  sam:      { label: 'SAM-Stellungen',        color: '#ff7b54', icon: 'sam',      group: 'Aufträge & Nachschub' },
   event:    { label: 'Weltereignisse',        color: '#ffe066', icon: 'event',    group: 'Aufträge & Nachschub' },
   cache:    { label: 'Munitions-/Westenlager', color: '#a4b0b8', icon: 'cache',   group: 'Aufträge & Nachschub' },
   exfil:    { label: 'Exfil-Punkte',          color: '#8be04e', icon: 'exfil',    group: 'Bewegung & Technik' },
@@ -990,6 +992,10 @@ function renderModeBar() {
     bar.append(H('span', {}, 'Klick auf die Karte setzt eine eigene Markierung.'), H('button', { class: 'btn ghost', onclick: () => setMode(null) }, 'Abbrechen'));
   } else if (st.mode === 'measure') {
     bar.append(H('span', {}, 'Entfernung messen: zwei Punkte anklicken.'), H('button', { class: 'btn ghost', onclick: () => setMode(null) }, 'Fertig'));
+  } else if (st.mode === 'imgcheck') {
+    bar.append(H('span', {}, 'Originalkarte geladen. Liegen die Festungssymbole des Bildes unter den Festungs-Markern?'),
+      H('button', { class: 'btn primary', onclick: () => setMode(null) }, 'Passt'),
+      H('button', { class: 'btn', onclick: startCalib }, 'Ausrichten (2 Klicks)'));
   } else if (st.mode === 'calib') {
     const t = CALIB_PTS[calib.length];
     bar.append(H('span', {}, `Ausrichten ${calib.length + 1}/2: Klicke im Kartenbild genau auf ${t.label}.`), H('button', { class: 'btn ghost', onclick: () => { calib = []; setMode(null); } }, 'Abbrechen'));
@@ -1024,7 +1030,7 @@ function modeClick(e, m) {
     if (Math.abs(b[0] - a[0]) < 1e-3 || Math.abs(b[1] - a[1]) < 1e-3) { calib = []; renderModeBar(); return; }
     const w = (B[0] - A[0]) / (b[0] - a[0]), h = (B[1] - A[1]) / (b[1] - a[1]);
     baseImg.frame = { x: A[0] - a[0] * w, y: A[1] - a[1] * h, w, h };
-    calib = []; idbSet('baseImg', baseImg); applyBaseImg(); setMode(null); renderImgCtl();
+    calib = []; idbSet('baseImg', baseImg); applyBaseImg(); setMode(null); renderImgCtl(); fitView();
   }
 }
 function drawMeasure() {
@@ -1286,46 +1292,71 @@ async function idbSet(k, v) {
     return true;
   } catch (err) { alert('Das Kartenbild konnte nicht dauerhaft gespeichert werden (' + ((err && err.name) || 'Fehler') + '). Es bleibt nur bis zum Schließen sichtbar.'); return false; }
 }
+const IMG_FRAME = () => ({ ...(META.imgFrame || { x: 0, y: 680, w: 3900, h: 2850 }) });
+// Nur die Originalkarte: die eigene Zeichnung bleibt immer ausgeblendet, ohne Bild erscheint das Ladefeld.
 function applyBaseImg() {
   const g = $('#terrain'); if (!g) return;
   const old = $('#baseImg'); if (old) old.remove();
-  const on = !!(baseImg && st.opts.img);
-  svg.classList.toggle('img-on', on);
-  if (!on) return;
+  svg.classList.add('img-on');
+  // Eigene Zeichnung vollständig entfernen (auch aus der Minikarte, die #terrain per <use> spiegelt)
+  [...g.children].forEach(c => { if (!c.classList.contains('keep')) c.remove(); });
+  for (const id of ['#worldLabels', '#vignette']) { const e = $(id); if (e) e.remove(); }
+  const lp = $('#loadPanel'); if (lp) lp.style.display = baseImg ? 'none' : '';
+  if (!baseImg) return;
   const f = baseImg.frame;
   const im = S('image', { id: 'baseImg', class: 'keep', href: baseImg.url, x: f.x, y: f.y, width: f.w, height: f.h, preserveAspectRatio: 'none', opacity: baseImg.op ?? 1 });
   g.insertBefore(im, $('#zonesG'));
 }
 function renderImgCtl() {
   const el = $('#imgCtl'); if (!el) return; el.innerHTML = '';
-  const load = H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, baseImg ? 'Anderes Bild laden…' : 'Eigenes Kartenbild laden…');
-  el.append(load);
-  if (!baseImg) { el.append(H('p', { class: 'hint' }, 'Lade einen Screenshot der Tac-Map aus dem Spiel. Er wird unter die Marker gelegt und mit zwei Klicks ausgerichtet. Das Bild bleibt nur auf diesem PC.')); return; }
-  const tg = H('label', { class: 'toggle' }, H('input', { type: 'checkbox' }), H('span', {}, 'Kartenbild statt Zeichnung zeigen'));
-  const cb = tg.querySelector('input'); cb.checked = !!st.opts.img;
-  cb.onchange = () => { st.opts.img = cb.checked; save(); applyBaseImg(); };
+  el.append(H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, baseImg ? 'Anderes Bild laden…' : 'Originalkarte laden…'));
+  if (!baseImg) { el.append(H('p', { class: 'hint' }, 'Bild der Tac-Map auswählen oder auf die Karte ziehen. Es bleibt nur auf diesem PC.')); return; }
   const op = H('input', { type: 'range', min: 20, max: 100, value: Math.round((baseImg.op ?? 1) * 100), class: 'img-op' });
   op.oninput = () => { baseImg.op = op.value / 100; const im = $('#baseImg'); if (im) im.setAttribute('opacity', baseImg.op); };
   op.onchange = () => idbSet('baseImg', baseImg);
-  el.append(tg, H('div', { class: 'img-row' }, H('span', {}, 'Deckkraft'), op),
+  el.append(H('div', { class: 'img-row' }, H('span', {}, 'Deckkraft'), op),
     H('div', { class: 'img-row' },
-      H('button', { class: 'btn', onclick: () => { st.opts.img = true; save(); applyBaseImg(); calib = []; fitView(); setMode('calib'); } }, 'Ausrichten (2 Klicks)'),
-      H('button', { class: 'btn ghost', onclick: () => { baseImg.frame = { ...(META.imgFrame || { x: 0, y: 680, w: 3900, h: 2850 }) }; idbSet('baseImg', baseImg); applyBaseImg(); } }, 'Standardrahmen'),
-      H('button', { class: 'btn ghost', onclick: () => { baseImg = null; idbSet('baseImg', null); applyBaseImg(); renderImgCtl(); } }, 'Entfernen')));
+      H('button', { class: 'btn', onclick: startCalib }, 'Ausrichten (2 Klicks)'),
+      H('button', { class: 'btn ghost', onclick: () => { baseImg.frame = IMG_FRAME(); idbSet('baseImg', baseImg); applyBaseImg(); } }, 'Standardrahmen'),
+      H('button', { class: 'btn ghost', onclick: () => { if (!confirm('Originalkarte entfernen?')) return; baseImg = null; idbSet('baseImg', null); applyBaseImg(); renderImgCtl(); } }, 'Entfernen')));
+}
+function startCalib() { calib = []; fitView(); setMode('calib'); }
+function loadImgFile(f) {
+  if (!f || !/^image\//.test(f.type)) { alert('Bitte eine Bilddatei (PNG, JPG, WebP) wählen.'); return; }
+  const rd = new FileReader();
+  rd.onload = () => {
+    baseImg = { url: rd.result, frame: IMG_FRAME(), op: 1 };
+    idbSet('baseImg', baseImg); applyBaseImg(); renderImgCtl(); fitView();
+    // Festungen kurz zeigen, damit man sieht, ob das Bild passt
+    if (!st.cats.fortress) { st.cats.fortress = true; afterFilter(); emptyHint(); }
+    setMode('imgcheck');
+  };
+  rd.readAsDataURL(f);
 }
 function initBaseImg() {
+  const lp = H('div', { id: 'loadPanel' },
+    H('h2', {}, 'Originalkarte laden'),
+    H('p', {}, 'Wähle ein Bild der Hajin-Tac-Map (z. B. einen Screenshot der ganzen Karte aus dem Spiel) oder ziehe die Datei hierher. Danach zeigt die App nur noch dieses Original mit allen Markern.'),
+    H('button', { class: 'btn primary', onclick: () => $('#imgFile').click() }, 'Bild auswählen…'),
+    H('p', { class: 'hint' }, 'Oder ein kopiertes Kartenbild mit Strg+V einfügen. Das Bild bleibt nur auf diesem PC und muss nur einmal geladen werden.'));
+  stage.append(lp);
   const fi = $('#imgFile');
-  if (fi) fi.onchange = e => {
-    const f = e.target.files[0]; if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => {
-      baseImg = { url: rd.result, frame: { ...(META.imgFrame || { x: 0, y: 680, w: 3900, h: 2850 }) }, op: 1 };
-      st.opts.img = true; save(); idbSet('baseImg', baseImg); applyBaseImg(); renderImgCtl();
-      fitView(); calib = []; setMode('calib');
-    };
-    rd.readAsDataURL(f); e.target.value = '';
-  };
-  idbGet('baseImg').then(v => { if (v && v.url) { baseImg = v; applyBaseImg(); } renderImgCtl(); });
+  if (fi) fi.onchange = e => { loadImgFile(e.target.files[0]); e.target.value = ''; };
+  stage.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); stage.classList.add('drop'); } });
+  stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
+  stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drop'); loadImgFile(e.dataTransfer.files[0]); });
+  // Strg+V: kopiertes Kartenbild (z. B. Rechtsklick → „Bild kopieren“ im Browser) einfügen
+  document.addEventListener('paste', e => {
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|)$/.test(ae.type || '')))) return;
+    const it = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.kind === 'file' && /^image\//.test(i.type));
+    if (!it) return;
+    e.preventDefault();
+    if (baseImg && !confirm('Die geladene Originalkarte durch das eingefügte Bild ersetzen?')) return;
+    loadImgFile(it.getAsFile());
+  });
+  applyBaseImg();
+  idbGet('baseImg').then(v => { if (v && v.url) baseImg = v; applyBaseImg(); renderImgCtl(); });
 }
 
 /* ---------------- Tabs, Optionen, Suche verdrahten ---------------- */
@@ -1407,7 +1438,7 @@ $('#infoBtn').onclick = () => {
   <p>${esc(META.hint || '')}</p>
   <h3>Wie genau sind die Positionen?</h3>
   <p>Es gibt keine offiziellen Koordinaten. Orte, Festungen, Compounds, Türme, Lager, Wachen, Tankstellen und Exfils (Sicherheit „hoch“) sitzen auf den Koordinaten der Fan-Karten metaradar.gg und dmzmap.com; die Umrechnung trifft alle 138 Rasterangaben dort. „Mittel“ = Gebäude oder Feld belegt, die Stelle darin geschätzt; „niedrig“ = nur das Rasterfeld ist bekannt (gestrichelter Ring). Codes von Banken und Keypads wechseln jede Runde.</p>
-  <p>Die Hintergrundkarte ist eine eigene, schematische Zeichnung: Küste, Flüsse, Straßen und Häuser sind vereinfacht. Über „Eigenes Kartenbild“ (Reiter Ebenen) legst du einen eigenen Screenshot der Tac-Map darunter. Inoffizielles Fan-Werkzeug, nicht mit Activision oder Infinity Ward verbunden.</p>
+  <p>Hintergrund ist ausschließlich die Originalkarte, die du selbst lädst (Reiter Ebenen → Originalkarte). Sie bleibt nur auf diesem PC. Inoffizielles Fan-Werkzeug, nicht mit Activision oder Infinity Ward verbunden.</p>
   <h3>Quellen (${srcs.size})</h3><p>${[...srcs.entries()].sort((a, b) => b[1] - a[1]).map(([h, n]) => esc(h) + ' (' + n + ')').join(' · ')}</p>`);
 };
 

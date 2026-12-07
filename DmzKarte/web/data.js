@@ -23,8 +23,7 @@ window.DMZ_DATA = window.DMZ_DATA || {};
   D.meta = {
     name: 'Hajin', full: 'Hajin Exclusion Zone', game: 'Call of Duty: Modern Warfare 4 · DMZ',
     stand: '07.12.2026', season: 'Season 1', cols: 'ABCDEFGHIJ', rows: 9,
-    hint: 'Inoffizielles Fan-Werkzeug. Die Hintergrundkarte ist eine eigene schematische Zeichnung; ' +
-      'über „Eigenes Kartenbild“ kannst du einen Screenshot der Tac-Map aus dem Spiel darunterlegen. ' +
+    hint: 'Inoffizielles Fan-Werkzeug. Hintergrund ist nur die Originalkarte, die du selbst lädst. ' +
       'Marker mit Sicherheit „hoch“ sitzen auf den Koordinaten der Fan-Karten, „mittel“ = Feld belegt, Stelle im Ort geschätzt, ' +
       '„niedrig“ = nur Rasterfeld bekannt.',
     // Standard-Rahmen eines Tac-Map-Screenshots (Kartenrand bis Kartenrand, wie dmzmap.com)

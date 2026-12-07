@@ -63,7 +63,7 @@
   [[610, 998], [326, 1824], [712, 2481], [1380, 2503], [1420, 3161], [1986, 1427], [2505, 1422], [3015, 1408], [2450, 1951], [2992, 2008],
     [1974, 2383], [2404, 2916], [2927, 2986], [3354, 2666]].forEach(w => M('uav', 'uav-' + gr(w) + '-' + w[0], 'UAV-Turm ' + gr(w), w, {
     desc: 'UAV-Turm: hochfahren, Laptop aktivieren – Nebenauftrag, ca. 2.000 $ und Gegneranzeige auf der Minikarte.', value: 2, risk: 1 }));
-  [[1470, 1019], [557, 2837], [2778, 1563], [2328, 2588], [3141, 2975]].forEach(w => M('tower', 'lt-' + gr(w), 'Lieutenant-Turm ' + gr(w), w, {
+  [[1470, 1019], [557, 2837], [2778, 1563], [2328, 2588], [3141, 2975], [2735, 3298], [3296, 1946]].forEach(w => M('tower', 'lt-' + gr(w), 'Lieutenant-Turm ' + gr(w), w, {
     desc: 'Lieutenant Hunt Tower: Auftrag annehmen, der Turm markiert einen Lieutenant. Lieutenants droppen legendäre (orange) Schlüssel.', value: 4, risk: 3 }));
 
   /* ---------- Munitions-/Westenlager (exakt) ---------- */
@@ -98,11 +98,12 @@
   B('bank-hq', 'Hanex-Zentrale (The Grid)', [2825, 2383], 'hoch', { poi: 'The Grid', threat: 'critical', value: 5, risk: 5,
     desc: 'Hauptgebäude der Hanex Bank: 2 Tastenfelder mit 6-stelligen Codes, 5 Safes, Goldbarren im Wert von 25.000 $.',
     how: 'Codes liegen im Director\'s Office des Design Center und im Netshin Security Office. Beide holen, dann die zwei Tastenfelder.' });
-  B('bank-cheongun', 'Hanex-Filiale Cheongun', [2160, 1490], 'mittel', { poi: 'Cheongun Village', desc: 'Bankfiliale im Dorf, Tresorraum hinter Karten-Tür.', how: bankHow });
-  B('bank-nurigo', 'Hanex-Filiale NuriGO West', [2640, 2140], 'mittel', { poi: 'NuriGO West', threat: 'high', desc: 'Bankfiliale im Westteil des NuriGO-Viertels.', how: bankHow });
-  B('bank-wolves', 'Hanex-Filiale Wolves Stadium', [2440, 2690], 'mittel', { poi: 'Wolves Stadium', desc: 'Bankfiliale am Stadion.', how: bankHow });
-  B('bank-songdo', 'Hanex-Filiale Songdo (Nord)', [3290, 2500], 'mittel', { poi: 'Songdo Wharf', desc: 'Bankfiliale im Norden der Wharf.', how: bankHow });
-  B('vault-casino', 'Casino-Tresor (Counting Room)', [2240, 1420], 'mittel', { poi: 'Heavenly Luck Casino', value: 5, risk: 4,
+  B('bank-cheongun', 'Hanex-Filiale Cheongun', [2169, 1567], 'hoch', { poi: 'Cheongun Village', desc: 'Bankfiliale im Dorf, Tresorraum hinter Karten-Tür.', how: bankHow });
+  B('bank-nurigo', 'Hanex Downtown Branch', [2668, 2190], 'hoch', { poi: 'NuriGO West', threat: 'high', desc: 'Bankfiliale in der Innenstadt (G6), Lobby mit Tresorraum.', how: bankHow });
+  B('bank-g7', 'Hanex-Filiale G7', [2455, 2620], 'hoch', { poi: 'Wolves Stadium Nord', desc: 'Bankfiliale nördlich des Stadions.', how: bankHow });
+  B('bank-wolves', 'Hanex-Filiale Wolves Stadium', [2428, 2936], 'hoch', { poi: 'Wolves Stadium', desc: 'Bankfiliale am Stadion.', how: bankHow });
+  B('bank-songdo', 'Hanex-Filiale Songdo (Nord)', [3360, 2491], 'hoch', { poi: 'Songdo Wharf', desc: 'Bankfiliale im Norden der Wharf.', how: bankHow });
+  B('vault-casino', 'Casino-Tresor (Counting Room)', [2268, 1410], 'hoch', { poi: 'Heavenly Luck Casino', value: 5, risk: 4,
     desc: 'Tresorraum im Hauptgeschoss des Casinos, Teil der Story-Mission Silent Ledger (12 Geldsäcke à 1.500 $).',
     how: 'Epischer Schlüssel „Counting Room Vault“; der Schlüssel kann in der Haksan School Armory (Deadtown) liegen.' });
 
@@ -143,25 +144,36 @@
   M('drone', 'swarm-changsan', 'Drohnenschwarm Chang-san', [480, 2000], { conf: 'mittel', src: [S.ccMap], desc: 'Kampfdrohnen über der Luftwaffenbasis.' });
   M('drone', 'swarm-grid', 'Drohnenschwarm The Grid', [2620, 2360], { conf: 'mittel', src: [S.ccMap], desc: 'Kampfdrohnen über der Innenstadt.' });
 
-  /* ---------- Abgestürzte Drohnen (nur Feld bekannt) ---------- */
-  for (const [g, w] of [['D7', [1400, 2600]], ['E6', [1800, 2200]], ['E4', [1750, 1350]], ['G7', [2600, 2600]], ['I7', [3400, 2560]]])
-    M('drone', 'crash-' + g, 'Abgestürzte Drohne ' + g, w, { conf: 'niedrig', src: [S.ccOrders],
-      desc: 'Nebenauftrag „Crashed Drone“: Drohne bergen, Belohnung + Loot. Feld laut Quelle, Stelle im Feld unbekannt.' });
+  /* ---------- Abgestürzte Drohnen (exakt, dmzcodex.com) ---------- */
+  {
+    const seen = {};
+    [[915, 2820], [932, 2978], [1216, 3246], [1542, 2880], [1500, 2829], [1550, 2664], [1323, 2728], [2318, 2727], [2504, 2723], [2516, 2612],
+      [2820, 2958], [3397, 2806], [3503, 2522], [3005, 2461], [1916, 2188], [2188, 1758], [1591, 1430], [3600, 2739]].forEach(w => {
+      const g = gr(w); seen[g] = (seen[g] || 0) + 1;
+      M('drone', 'crash-' + g + (seen[g] > 1 ? '-' + seen[g] : ''), 'Abgestürzte Drohne ' + g, w, { src: [S.codex, S.ccOrders],
+        desc: 'Mögliche Absturzstelle für den Nebenauftrag „Crashed Drone“: Drohne bergen, Belohnung und Loot. Pro Match ist nur ein Teil davon aktiv.' });
+    });
+  }
 
-  /* ---------- Nachschub (Lost Supply Drop) ---------- */
-  const SD = (g, w, where, conf = 'mittel') => M('supply', 'drop-' + g, 'Verlorener Nachschub ' + g, w, { conf, src: [S.ccOrders, S.gr],
-    desc: 'Nebenauftrag „Lost Supply Drop“: ' + where, how: 'Kiste öffnen und plündern; manche hängen fest und müssen heruntergeholt werden.', value: 3, risk: 2 });
-  SD('B6', [450, 2250], 'südlich des Flugfelds.');
-  SD('C7', [950, 2590], 'unter der blauen Brücke über den Hajin-Fluss.');
-  SD('D4', [1250, 1480], 'im Feld D4.', 'niedrig');
-  SD('E4', [1780, 1480], 'neben dem Panzerwrack.');
-  SD('E7', [1850, 2600], 'im Feld E7.', 'niedrig');
-  SD('E8', [1850, 3000], 'an der Waldstraße.');
-  SD('F4', [2150, 1320], 'nordwestlich des Casinos.');
-  SD('F5', [2400, 1900], 'hängt im Atrium des Krankenhauses – mit einer Granate herunterholen.');
-  SD('F6', [2020, 2090], 'am Mujin Pass.');
-  SD('H5', [3000, 1800], 'im Feld H5.', 'niedrig');
-  SD('I6', [3544, 2010], 'bei den Turtle Islands.');
+  /* ---------- Nachschub (Lost Supply Drop, exakt, dmzcodex.com) ---------- */
+  const SD = (id, w, where) => M('supply', 'drop-' + id, 'Verlorener Nachschub ' + gr(w), w, { src: [S.codex, S.ccOrders],
+    desc: 'Nebenauftrag „Lost Supply Drop“ – mögliche Absturzstelle' + (where ? ': ' + where : '.'), how: 'Kiste öffnen und plündern; manche hängen fest und müssen heruntergeholt werden.', value: 3, risk: 2 });
+  SD('B6', [427, 2267], 'südlich des Flugfelds.');
+  SD('C7', [1006, 2523], 'unter der blauen Brücke über den Hajin-Fluss.');
+  SD('D4', [1468, 1500]);
+  SD('E4', [1622, 1492], 'neben dem Panzerwrack.');
+  SD('E7', [1819, 2666]);
+  SD('E8', [1738, 3197], 'an der Waldstraße.');
+  SD('F4', [2132, 1323], 'nordwestlich des Casinos.');
+  SD('F5', [2325, 1815], 'hängt im Atrium des Krankenhauses – mit einer Granate herunterholen.');
+  SD('F6', [2156, 2277]);
+  SD('H5', [3080, 1824]);
+  SD('H5b', [3184, 1680]);
+  SD('I6', [3491, 2045], 'bei den Turtle Islands.');
+  SD('C5', [756, 1863]);
+  SD('H4', [2875, 1523]);
+  SD('H6', [2856, 2330]);
+  SD('C6', [962, 2086]);
 
   /* ---------- Story-Missionen ---------- */
   const MI = (id, name, w, poi, desc) => M('mission', id, name, w, { poi, desc, conf: 'mittel', src: [S.ccOrders] });
@@ -172,25 +184,57 @@
   MI('ms-citadel', 'Iron Citadel', near([413, 2017], -45, 10), 'Chang-san Air Base', 'Belohnung: Supreme Leader\'s Bunker Access Card.');
   MI('ms-grid', 'Grid Assault', near([2662, 2395], -45, 10), 'The Grid', 'Angriff auf die Innenstadt.');
 
-  /* ---------- Silo-Bunker (nur Feld bekannt) ---------- */
-  for (const [g, w] of [['B2', [600, 600]], ['D3', [1400, 1000]], ['C4', [1000, 1400]], ['A5', [200, 1800]], ['A7', [200, 2600]], ['A8', [200, 3170]]])
-    M('silo', 'silo-' + g, 'Silo-Bunker ' + g, w, { conf: 'niedrig', src: [S.ccLoot, S.gf], value: 4, risk: 2,
-      desc: 'Einer von sechs Raketensilo-Bunkern mit gutem Loot. Feld laut Quelle, genaue Stelle im Feld unbekannt.',
-      how: 'Der Seiteneingang ist immer offen – kein Schlüssel nötig.' });
+  /* ---------- Bunker & Silos (exakt, dmzcodex.com) ---------- */
+  for (const w of [[715, 612], [1235, 896], [1057, 1232], [101, 1859], [237, 2558], [161, 2891]])
+    M('silo', 'silo-' + gr(w), 'Silo-Bunker ' + gr(w), w, { src: [S.codex, S.ccLoot, S.gf], value: 4, risk: 2,
+      desc: 'Raketensilo-Bunker mit Kontrollraum und gutem Loot.', how: 'Der Seiteneingang ist immer offen – kein Schlüssel nötig.' });
+  M('silo', 'bunker-supreme', 'Bunker-Eingang Supreme Leader', [438, 2061], { src: [S.codex], poi: 'Chang-san Air Base', threat: 'extreme', value: 5, risk: 5,
+    desc: 'Eingang zum Supreme Leader\'s Bunker unter der Luftwaffenbasis; drinnen Air Base Armory und DRC Locker.', how: 'Supreme Leader\'s Bunker Access Card (Belohnung Iron Citadel) bzw. Air Base Armory Card.' });
+  M('silo', 'bunker-crawl', 'Bunker-Kriechgang', [447, 1786], { src: [S.codex], poi: 'Chang-san Air Base', value: 3, risk: 4,
+    desc: 'Enger Kriechgang in den Bunkerbereich am Nordrand der Basis.', how: 'Ducken und durchkriechen – leiser Weg an den Wachen vorbei.' });
+  M('silo', 'bunker-ricemill', 'Bunker an der Reismühle', [1438, 3011], { src: [S.codex], poi: 'Rice Mill', value: 4, risk: 3,
+    desc: 'Bunkerbereich unter der Reismühle mit Schlüsselräumen (Foreman\'s Office, Explosives Lab).' });
+
+  /* ---------- SAM-Stellungen (exakt, dmzcodex.com) ---------- */
+  [[428, 2713], [1068, 2902], [3447, 2597], [2460, 2634], [2642, 2467], [2625, 2286], [2801, 2885], [2269, 2902], [2887, 2450], [3159, 3219],
+    [2746, 2020], [3168, 1437], [2117, 1708], [1965, 1232], [318, 1887], [661, 2012], [315, 2076]].forEach((w, i) =>
+    M('sam', 'sam-' + gr(w) + '-' + i, 'SAM-Stellung ' + gr(w), w, { src: [S.codex, S.ccOrders], value: 3, risk: 3,
+      desc: 'Flugabwehrstellung, Ziel des Nebenauftrags „Capture SAM“. Solange sie feindlich ist, sind Luftfahrzeuge in der Nähe gefährdet.',
+      how: 'Stellung räumen und am Terminal übernehmen.' }));
 
   /* ---------- Geheime Spots ---------- */
   M('secret', 'sec-prison-bunker', 'Geheimer Bunker beim Gefängnis', [900, 820], { conf: 'niedrig', src: [S.ath], value: 4, risk: 3,
     desc: 'Bunker mit Drucktür ohne Code; der Schlüssel liegt zufällig darin verteilt.', how: 'Tür öffnet ohne Code, drinnen nach dem Zufallsschlüssel suchen.' });
   M('secret', 'sec-deadtown-roof', 'Raum mit Dachloch (Deadtown)', [720, 2700], { conf: 'niedrig', src: [S.ath], value: 3, risk: 2,
     desc: 'Verschlossener Raum, in den man durch ein Loch im Dach hineinkommt.', how: 'Aufs Nachbardach und durchs Loch springen.' });
-  M('secret', 'sec-hazmat', 'Schutzanzüge Reactor 01', [3300, 1360], { conf: 'mittel', src: [S.ath], value: 3, risk: 4,
-    desc: 'Im Reaktor 01 liegen Schutzanzüge – nötig für den Reactor DRC Locker unter Wasser.' });
+  M('secret', 'sec-hazmat', 'Schutzanzüge (Reaktor)', [3240, 1380], { conf: 'mittel', src: [S.codex, S.ath], value: 3, risk: 4,
+    desc: 'Rund um Reaktor 01 und 02 gibt es 16 mögliche Fundstellen für Schutzanzüge – nötig für den Reactor DRC Locker unter Wasser.' });
   M('secret', 'sec-container', 'Irradiated Container verarbeiten', [3180, 1395], { conf: 'mittel', src: [S.ccKeys], value: 5, risk: 4,
     desc: 'Den Irradiated Container (Ultra-Gegenstand) im Reactor 02 verarbeiten.' });
-  for (const [g, w] of [['B6', [600, 2250]], ['F4', [2150, 1550]], ['G6', [2560, 2200]]])
-    M('secret', 'sec-drops-' + g, 'Verstecke & Dead Drops ' + g, w, { conf: 'niedrig', src: [S.codex],
-      desc: 'Hier häufen sich versteckte Caches und Dead Drops (insgesamt 59 Caches und 42 Dead Drops auf der Karte).' });
-  M('portal', 'x01-entrance', 'Zugang X01 (Osttor)', [620, -180], { conf: 'mittel', src: [S.ccMap, S.ath], value: 5, risk: 5,
+  [[586, 2709, 'Eundeok-Restaurant'], [1858, 1317], [1716, 2577], [3372, 1266], [3367, 2500], [2443, 2936], [2655, 2192], [2163, 1569], [3421, 1398],
+    [2775, 2028], [2687, 2627], [2332, 1856], [1978, 1360, 'Schießstand'], [2292, 1402, 'Casino']].forEach(([x, y, n]) => {
+    const w = [x, y];
+    M('secret', 'keypad-' + gr(w) + '-' + x, 'Tastenfeld-Tür ' + (n ? n + ' ' : '') + gr(w), w, { src: [S.codex], value: 4, risk: 3,
+      desc: 'Tür mit Zahlenschloss. Der Code steht auf einer Notiz in der Nähe und wechselt jedes Match.', how: 'Umgebung nach der Code-Notiz absuchen, dann eintippen.' });
+  });
+  const HE = (id, name, w, desc) => M('secret', 'hidden-' + id, name, w, { src: [S.codex], value: 3, risk: 2, desc });
+  HE('b3n', 'Versteckter Zugang Zitadelle Nord', [671, 846], 'Versteckter Weg an der Nordseite des Gefängnisses.');
+  HE('b3w', 'Versteckter Zugang Gefängnis West', [549, 1131], 'Versteckter Weg an der Westseite des Gefängnisses.');
+  HE('c5', 'Wartungstunnel unter der Schnellstraße', [963, 1766], 'Servicetunnel unter der Schnellstraße bei Pyonghwa.');
+  HE('f4-police', 'Unterirdischer Zugang Polizei Cheongun', [2092, 1292], 'Unterirdischer Weg zur Polizeiwache Cheongun.');
+  HE('f4-casino', 'Unterirdischer Durchbruch Casino', [2157, 1292], 'Unterirdischer Weg ins Casino – an den Wachen am Haupteingang vorbei.');
+  HE('f4-escape', 'Geheimer Fluchtweg Casino', [2360, 1390], 'Fluchtweg aus dem Casino nach Osten.');
+  HE('f6', 'Versteckter Zugang Array', [2075, 2432], 'Versteckter Weg zum Array-Gebäude.');
+  HE('e6', 'Versteckter Zugang Mujin', [1925, 2332], 'Versteckter Weg am Hang des Cheonwang Peak.');
+  HE('b7a', 'Versteckter Zugang Deadtown Nord', [658, 2598], 'Versteckter Weg in Deadtown.');
+  HE('b7b', 'Versteckter Zugang Deadtown West', [571, 2605], 'Versteckter Weg in Deadtown.');
+  HE('d8', 'Versteckter Zugang Reismühle', [1413, 3053], 'Versteckter Weg zum Bunker unter der Reismühle.');
+  [[455, 2173], [343, 2202], [525, 2153], [577, 2077], [227, 2116], [150, 1956], [279, 1785], [430, 1709], [513, 1749]].forEach((w, i) =>
+    HE('cs' + i, 'Mauerdurchbruch Chang-san ' + gr(w), w, 'Lücke in der Mauer der Luftwaffenbasis – Einstieg abseits der Tore.'));
+  [[2828, 3080, 'Hajin River Heights'], [3113, 2144, 'NuriGO Mall'], [823, 479, 'Hanrim Village'], [692, 2397, 'Deadtown'], [2697, 2125, 'NuriGO West'], [2021, 1448, 'Cheongun Village']]
+    .forEach(([x, y, n]) => M('secret', 'deaddrop-' + gr([x, y]), 'Dead Drop ' + n, [x, y], { src: [S.codex], value: 2, risk: 1,
+      desc: 'Toter Briefkasten: Gegenstände einlagern oder abholen.' }));
+  M('portal', 'x01-entrance', 'Zugang X01 Black Site', [703, -398], { src: [S.codex, S.ccMap, S.ath], value: 5, risk: 5,
     desc: 'Eingang zur Zone X01 (eigene Karte) am Nordrand, Feld B0.',
     how: 'Osttor per Wandschalter öffnen, Lastenaufzug nehmen – der ganze Trupp muss mitfahren.' });
 
