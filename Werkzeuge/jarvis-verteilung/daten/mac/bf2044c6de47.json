@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Cloud-Sicherung gibt es nur in der Android-App; JarvisMac hat keine eigene Sicherung (Gedächtnis liegt am Handy)",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T06:05:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T06:09:48+01:00"
 }
