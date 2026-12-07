@@ -550,7 +550,7 @@ let anim = null;
 // Auf Android liegt der Detailbereich über der Karte: Ziel in die freie Fläche schieben
 function detailOffset() {
   if (!window.DMZ_ANDROID) return null;
-  if (window.innerWidth < 700) return [0, Math.min(window.innerHeight * 0.62, 520) / 2];
+  if (window.innerWidth < 700) { const h = detail.classList.contains('on') ? detail.getBoundingClientRect().height : 0; return [0, (h || window.innerHeight * 0.72) / 2]; }
   return [Math.min(380, window.innerWidth * 0.92) / 2, 0];
 }
 function flyTo(p, zoomRel, ms = 550, off) {
@@ -1250,7 +1250,7 @@ $('#miniWrap').addEventListener('click', e => {
 /* ---------------- Eingabe: Ziehen, Zoomen, Tasten ---------------- */
 const ptrs = new Map(); let drag = null, pinch = null, moved = false, pinchAt = 0, lastTap = null;
 // Langes Drücken (Touch/Stift) auf ein Kartensymbol öffnet dessen Infos; Maus bleibt unverändert
-const LP_MS = 480, LP_TOL = 14; let lp = null, lpFired = false;
+const LP_MS = 480, LP_TOL = 10; let lp = null, lpFired = false;
 function lpCancel() { if (lp) { clearTimeout(lp.t); lp = null; } }
 function lpStart(e) {
   lpCancel();
@@ -1259,17 +1259,18 @@ function lpStart(e) {
   const id = g.dataset.id;
   lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => {
     lp = null; lpFired = true;
-    if (drag) { cam.tx = drag.tx; cam.ty = drag.ty; apply(); }   // Fingerzittern zurücknehmen
     drag = null; stage.classList.remove('dragging'); hideTip();
     try { navigator.vibrate && navigator.vibrate(15); } catch { }
     select(id);
+    // schmal: Symbol über das Blatt von unten schieben, ohne Zoom
+    if (window.innerWidth < 700) { const m = byId.get(id); if (m) requestAnimationFrame(() => flyTo(m.p, null, 400, detailOffset())); }
   }, LP_MS) };
 }
 svg.addEventListener('contextmenu', e => { if (lp || lpFired) e.preventDefault(); });
 svg.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  if (ptrs.size === 1) lpFired = false;
+  lpFired = false;
   if (ptrs.size === 1) lpStart(e); else lpCancel();
   if (ptrs.size === 1) { drag = { x: e.clientX, y: e.clientY, tx: cam.tx, ty: cam.ty }; moved = false; }
   if (ptrs.size === 2) { pinchAt = performance.now(); lastTap = null; const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; pinched = true; hideTip(); stopPlay(); }
@@ -1291,7 +1292,8 @@ svg.addEventListener('pointermove', e => {
   }
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!moved && Math.hypot(dx, dy) > 4) { moved = true; stage.classList.add('dragging'); hideTip(); stopPlay(); try { svg.setPointerCapture(e.pointerId); } catch { } }
+    // Touch: 10 px Spielraum, damit ein Tipp auf ein Symbol nicht als Verschieben zählt
+    if (!moved && Math.hypot(dx, dy) > (e.pointerType === 'mouse' ? 4 : LP_TOL)) { moved = true; lpCancel(); stage.classList.add('dragging'); hideTip(); stopPlay(); try { svg.setPointerCapture(e.pointerId); } catch { } }
     if (moved) { cam.tx = drag.tx + dx; cam.ty = drag.ty + dy; apply(); }
   }
 });
@@ -1616,6 +1618,7 @@ function openHelp() {
   <tr><td>Orange Feldnamen</td><td>Rasterfelder wie im Spiel (z. B. F4)</td></tr></table>`);
   openModal(`<h2>Bedienung</h2><table class="keys">
   <tr><td>Mausrad</td><td>Zoomen (um den Mauszeiger)</td></tr>
+  <tr><td>Langes Drücken (Touch/Stift)</td><td>Details eines Markers öffnen</td></tr>
   <tr><td>Ziehen</td><td>Karte verschieben</td></tr>
   <tr><td>Doppelklick</td><td>Hineinzoomen (mit <kbd>Umschalt</kbd>: heraus)</td></tr>
   <tr><td>Maus 1,5 s auf Marker</td><td>Infokarte mit Beschreibung, Zugang und Loot</td></tr>

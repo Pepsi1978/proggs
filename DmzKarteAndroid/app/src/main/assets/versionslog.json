@@ -9,6 +9,7 @@
     { "versionCode": 5, "versionName": "1.0.4", "stand": "07.12.2026, 21:03 Uhr", "notiz": "Gefahrenzonen bleiben über der geladenen Originalkarte sichtbar; Seitenleiste nach Vollbild und Auf-/Zuklappen richtig." },
     { "versionCode": 6, "versionName": "1.0.6", "stand": "07.12.2026, 21:16 Uhr", "notiz": "Zonen ohne Schraffur, damit man die Karte dahinter sieht; Reaktor-Strahlungszone nach der offiziellen Karte genauer." },
     { "versionCode": 7, "versionName": "1.0.7", "stand": "07.12.2026, 21:18 Uhr", "notiz": "Umriss des roten Reaktorkerns geglättet." },
-    { "versionCode": 8, "versionName": "1.0.8", "stand": "07.12.2026, 21:29 Uhr", "notiz": "Langes Drücken auf ein Kartensymbol öffnet dessen Infos, auf dem Handy gut lesbar als Blatt von unten." }
+    { "versionCode": 8, "versionName": "1.0.8", "stand": "07.12.2026, 21:29 Uhr", "notiz": "Langes Drücken auf ein Kartensymbol öffnet dessen Infos, auf dem Handy gut lesbar als Blatt von unten." },
+    { "versionCode": 9, "versionName": "1.0.9", "stand": "07.12.2026, 21:35 Uhr", "notiz": "Antippen von Kartensymbolen klappt zuverlässiger, langes Drücken schiebt das Symbol über das Infoblatt und vibriert kurz, der Schließen-Knopf bleibt beim Blättern sichtbar." }
   ]
 }

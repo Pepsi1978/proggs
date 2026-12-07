@@ -299,10 +299,11 @@ html.android #app:has(#detail.on) #zoomCtl, html.android #app:has(#detail.on) #m
   #side { position: absolute; left: 0; top: 0; bottom: 0; width: min(86vw, 360px); z-index: 30; box-shadow: 10px 0 30px rgba(0,0,0,.6); }
   #app.noside #side { display: none; }
   #app:not(.noside) #sideOpen { display: none; }
-  #detail, html.android #detail { left: 0; right: 0; top: auto; bottom: 0; max-width: none; max-height: 72vh; border-radius: 14px 14px 0 0; overflow-y: auto; }
+  #app { position: relative; }
+  #detail, html.android #detail { position: absolute; z-index: 20; left: 0; right: 0; top: auto; bottom: 0; max-width: none; max-height: 72vh; border-radius: 14px 14px 0 0; overflow-y: auto; }
   #detail:not(.on) { display: none; }
   #detail.on { width: auto; }
-  #detail .dt { width: auto; height: auto; padding: 14px 16px calc(22px + env(safe-area-inset-bottom)); font-size: 15px; line-height: 1.45; }
+  #detail .dt { width: auto; height: auto; overflow: visible; padding: 14px 16px calc(22px + env(safe-area-inset-bottom)); font-size: 15px; line-height: 1.45; }
   #detail .dt-head { position: sticky; top: 0; background: var(--panel); padding: 4px 0 8px; z-index: 1; }
   #miniWrap { width: 120px; height: 120px; }
   #routeBar { left: 8px; right: 8px; max-width: none; transform: none; }
