@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Programmierabschluss und Vorabfrage liegen im Handy-Jarvis, in pc-bruecke und den gemeinsamen CLI-Profilen; JarvisMac ruft programmieren nur per MCP",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T05:51:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T05:55:41+01:00"
 }
