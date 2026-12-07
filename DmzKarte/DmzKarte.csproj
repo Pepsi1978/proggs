@@ -10,7 +10,7 @@
     <RootNamespace>DmzKarte</RootNamespace>
     <Product>DMZ-Karte</Product>
     <!-- Regel 6: Version pro Commit genau einmal erhöhen. Der Zeitstempel kommt beim Bau aus der Systemzeit. -->
-    <Version>1.0.13</Version>
+    <Version>1.0.14</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>

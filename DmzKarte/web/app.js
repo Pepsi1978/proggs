@@ -721,6 +721,7 @@ function placeTip(cx, cy) {
 }
 function hideTip() { tip.style.display = 'none'; clearTimeout(hoverTimer); }
 function hoverStart(m, e) {
+  if (e.pointerType === 'touch') return;   // auf Touch zeigt ein Tipp die Details
   const c = CATS[m.cat] || CATS.custom;
   const rar = m.rarity && RARITY[m.rarity] ? ` · <i style="color:${RARITY[m.rarity].color};font-style:normal">${RARITY[m.rarity].label}</i>` : '';
   showTip(e, `<b>${esc(m.name)}</b><span>${esc(c.label)}${rar} · ${gridRef(m.p[0], m.p[1])}</span><em class="tip-wait">Infokarte gleich …</em>`);
@@ -1205,6 +1206,7 @@ function moveXhair(cx, cy) {
 }
 let lastPtr = null;
 stage.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') { xh.style.display = 'none'; return; }
   lastPtr = [e.clientX, e.clientY];
   if (e.target.closest && !e.target.closest('#map')) { xh.style.display = 'none'; stage.classList.add('no-xh'); return; }
   stage.classList.remove('no-xh'); moveXhair(e.clientX, e.clientY);
@@ -1236,7 +1238,7 @@ svg.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   if (ptrs.size === 1) { drag = { x: e.clientX, y: e.clientY, tx: cam.tx, ty: cam.ty }; moved = false; }
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s }; pinched = true; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; pinched = true; hideTip(); stopPlay(); }
 });
 svg.addEventListener('pointermove', e => {
   const r = stage.getBoundingClientRect();
@@ -1246,7 +1248,10 @@ svg.addEventListener('pointermove', e => {
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   if (pinch && ptrs.size === 2) {
     const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, (pinch.s * d / pinch.d) / cam.s); return;
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    cam.tx += m[0] - pinch.m[0]; cam.ty += m[1] - pinch.m[1];          // mitverschieben
+    zoomAt(m[0] - r.left, m[1] - r.top, d / pinch.d);                    // um die Fingermitte zoomen
+    pinch.d = d; pinch.m = m; return;
   }
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -1276,7 +1281,17 @@ svg.addEventListener('wheel', e => {
   const delta = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
   zoomAt(e.clientX - r.left, e.clientY - r.top, Math.pow(1.0018, -delta));
 }, { passive: false });
-svg.addEventListener('dblclick', e => { const r = stage.getBoundingClientRect(); smoothZoom(e.clientX - r.left, e.clientY - r.top, e.shiftKey ? 1 / 2.2 : 2.2); });
+let lastTap = null;
+svg.addEventListener('pointerup', e => {
+  if (e.pointerType !== 'touch' || pinched || moved) return;
+  const now = performance.now();
+  if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+    const r = stage.getBoundingClientRect(); smoothZoom(e.clientX - r.left, e.clientY - r.top, 2.2); lastTap = null; return;
+  }
+  lastTap = { t: now, x: e.clientX, y: e.clientY };
+});
+svg.addEventListener('dblclick', e => {
+  if (e.pointerType === 'touch' || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return; const r = stage.getBoundingClientRect(); smoothZoom(e.clientX - r.left, e.clientY - r.top, e.shiftKey ? 1 / 2.2 : 2.2); });
 function smoothZoom(px, py, f) {
   const [wx, wy] = toWorld(px, py); const target = clamp(cam.s * f, minS(), maxS());
   const c = toWorld(vw / 2, vh / 2);
@@ -1366,12 +1381,13 @@ function applyBaseImg() {
 }
 function renderImgCtl() {
   const el = $('#imgCtl'); if (!el) return; el.innerHTML = '';
-  if (host) el.append(H('button', { class: 'btn primary', onclick: captureFromGame }, baseImg ? 'Neu aus dem Spiel aufnehmen' : 'Aus dem Spiel aufnehmen'));
-  el.append(H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, 'Bilddatei wählen…'));
-  if (host && baseImg && !calibPending) el.append(H('p', { class: 'hint' }, 'Gesichert auf diesem PC (wird bei Bedarf automatisch neu geladen). ',
-    H('a', { href: '#', onclick: e => { e.preventDefault(); host.postMessage('openImgDir'); } }, 'Ordner öffnen')));
-  if (META.fullMapUrl) el.append(H('p', { class: 'hint' }, 'Volle Auflösung: ', H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Karte' + (META.fullMapLabel ? ' ' + META.fullMapLabel : '') + ' öffnen'), ', Rechtsklick → „Bild kopieren“, hier Strg+V.'));
-  if (!baseImg) { el.append(H('p', { class: 'hint' }, host ? 'Tac-Map im Spiel öffnen, dann „Aus dem Spiel aufnehmen“. Das Bild bleibt nur auf diesem PC.' : 'Screenshot der Tac-Map mit Strg+V einfügen oder Bilddatei wählen.')); return; }
+  if (canCapture) el.append(H('button', { class: 'btn primary', onclick: captureFromGame }, baseImg ? 'Neu aus dem Spiel aufnehmen' : 'Aus dem Spiel aufnehmen'));
+  el.append(H('button', { class: 'btn' + (isAndroid ? ' primary' : ''), onclick: () => $('#imgFile').click() }, isAndroid ? 'Bild auswählen…' : 'Bilddatei wählen…'));
+  if (host && baseImg && !calibPending) el.append(H('p', { class: 'hint' }, isAndroid ? 'Gesichert auf diesem Gerät (wird bei Bedarf automatisch neu geladen).' : 'Gesichert auf diesem PC (wird bei Bedarf automatisch neu geladen). ',
+    isAndroid ? null : H('a', { href: '#', onclick: e => { e.preventDefault(); host.postMessage('openImgDir'); } }, 'Ordner öffnen')));
+  if (META.fullMapUrl) el.append(H('p', { class: 'hint' }, 'Volle Auflösung: ', H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Karte' + (META.fullMapLabel ? ' ' + META.fullMapLabel : '') + ' öffnen'),
+    isAndroid ? ', lange drücken → „Bild herunterladen“, dann hier „Bild auswählen“.' : ', Rechtsklick → „Bild kopieren“, hier Strg+V.'));
+  if (!baseImg) { el.append(H('p', { class: 'hint' }, canCapture ? 'Tac-Map im Spiel öffnen, dann „Aus dem Spiel aufnehmen“. Das Bild bleibt nur auf diesem PC.' : isAndroid ? 'Kartenbild aus der Galerie oder den Downloads wählen.' : 'Screenshot der Tac-Map mit Strg+V einfügen oder Bilddatei wählen.')); return; }
   const op = H('input', { type: 'range', min: 20, max: 100, value: Math.round((baseImg.op ?? 1) * 100), class: 'img-op' });
   op.oninput = () => { baseImg.op = op.value / 100; const im = $('#baseImg'); if (im) im.setAttribute('opacity', baseImg.op); };
   op.onchange = () => idbSet('baseImg', baseImg);
@@ -1420,6 +1436,8 @@ function useFileImage(url, probe) {
 }
 // Aufnahme aus dem laufenden Spiel (nur in der Windows-App; die App fotografiert den Bildschirm, keine Spieldateien)
 const host = window.chrome && window.chrome.webview;
+const isAndroid = !!window.DMZ_ANDROID;
+const canCapture = !!host && !isAndroid;
 function captureFromGame() {
   if (!host) { alert('Die Aufnahme geht nur in der Windows-App.'); return; }
   if (st.mode === 'route' || st.mode === 'measure' || st.mode === 'marker') { alert('Bitte zuerst den laufenden Modus beenden.'); return; }
@@ -1434,17 +1452,25 @@ if (host) host.addEventListener('message', ev => {
 });
 function initBaseImg() {
   const lp = H('div', { id: 'loadPanel' },
-    H('h2', {}, 'Originalkarte aus dem Spiel holen'),
-    H('p', {}, host ? 'Die App bringt kein Kartenbild mit – sie holt es einmal aus deinem Spiel:' : 'Lade ein Bild der Hajin-Tac-Map: Screenshot mit Win+Umschalt+S, dann hier Strg+V.'),
-    !host ? null : H('ol', { class: 'lp-steps' },
+    H('h2', {}, isAndroid ? 'Originalkarte laden' : 'Originalkarte aus dem Spiel holen'),
+    isAndroid ? H('ol', { class: 'lp-steps' },
+      H('li', {}, 'Auf „Karte im Browser öffnen“ tippen.'),
+      H('li', {}, 'Im Browser lange auf die Karte drücken → „Bild herunterladen“.'),
+      H('li', {}, 'Zurück in die App und „Bild auswählen“ → das heruntergeladene Bild wählen. Es sitzt sofort und bleibt gespeichert.')) : null,
+    isAndroid && META.fullMapUrl ? H('div', { class: 'lp-btns' },
+      H('a', { class: 'btn', href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Karte im Browser öffnen'),
+      H('button', { class: 'btn primary', onclick: () => $('#imgFile').click() }, 'Bild auswählen…')) : null,
+    isAndroid ? null : H('p', {}, host ? 'Die App bringt kein Kartenbild mit – sie holt es einmal aus deinem Spiel:' : 'Lade ein Bild der Hajin-Tac-Map: Screenshot mit Win+Umschalt+S, dann hier Strg+V.'),
+    !canCapture ? null : H('ol', { class: 'lp-steps' },
       H('li', {}, 'Spiel starten, in DMZ die Tac-Map von Hajin öffnen und ganz herauszoomen.'),
       H('li', {}, 'Hier auf „Aus dem Spiel aufnehmen“ klicken. Die App verschwindet für 6 Sekunden – in der Zeit ins Spiel wechseln (Alt+Tab), die Karte muss sichtbar sein.'),
       H('li', {}, 'Die App kommt zurück: zweimal klicken (Zitadelle, NuriGO Mall), fertig. Ab dann zeigt sie bei jedem Start diese Originalkarte.')),
-    host ? H('button', { class: 'btn primary', onclick: captureFromGame }, 'Aus dem Spiel aufnehmen') : null,
-    META.fullMapUrl ? H('div', { class: 'lp-full' },
+    canCapture ? H('button', { class: 'btn primary', onclick: captureFromGame }, 'Aus dem Spiel aufnehmen') : null,
+    META.fullMapUrl && !isAndroid ? H('div', { class: 'lp-full' },
       H('b', {}, 'Ganze Karte in voller Auflösung' + (META.fullMapLabel ? ' (' + META.fullMapLabel + ')' : '') + ': '),
       H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Bild im Browser öffnen'),
       ', dort Rechtsklick → „Bild kopieren“, hier Strg+V. Passt sofort, ohne Ausrichten.') : null,
+    isAndroid ? H('p', { class: 'hint' }, 'Das Bild bleibt nur auf diesem Gerät und muss nur einmal geladen werden.') :
     H('p', { class: 'hint' }, 'Alternativ: Screenshot mit Win+Umschalt+S und hier Strg+V – oder eine Bilddatei ',
       H('a', { href: '#', onclick: e => { e.preventDefault(); $('#imgFile').click(); } }, 'auswählen'), ' bzw. hierher ziehen. Spiel am besten im Modus „Randlos“.'));
   stage.append(lp);
@@ -1504,7 +1530,9 @@ $('#newRoute').onclick = () => startDraft();
 $('#newMarker').onclick = () => setMode('marker');
 $('#resetDone').onclick = () => { if (!st.done.size || !confirm(`Alle ${st.done.size} erledigten Markierungen zurücksetzen?`)) return; st.done.clear(); save(); markers.forEach(refreshBadges); renderMine(); layoutOverlay(); if (st.sel) renderDetail(byId.get(st.sel)); };
 $('#exportBtn').onclick = () => {
-  const blob = new Blob([JSON.stringify({ app: 'DmzKarte', v: 1, done: [...st.done], fav: [...st.fav], notes: st.notes, custom, myRoutes }, null, 2)], { type: 'application/json' });
+  const json = JSON.stringify({ app: 'DmzKarte', v: 1, done: [...st.done], fav: [...st.fav], notes: st.notes, custom, myRoutes }, null, 2);
+  if (window.DMZ_ANDROID) { window.chrome.webview.postMessage('saveText:dmz-karte-daten.json\n' + json); return; }
+  const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = H('a', { href: url, download: 'dmz-karte-daten.json' }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -1578,8 +1606,26 @@ function setSide(show) {
   const hide = H('button', { id: 'sideHide', class: 'side-hide', title: 'Seitenleiste ausblenden (B)', onclick: () => setSide(false) }, '«');
   $('#side .brand').append(hide);
   stage.append(H('button', { id: 'sideOpen', title: 'Seitenleiste einblenden (B)', onclick: () => setSide(true) }, '☰'));
-  setSide(st.opts.side !== false);
+  const schmal = () => window.innerWidth < 700;
+  if (schmal()) $('#app').classList.add('noside'); else setSide(st.opts.side !== false);
+  // Schublade schließt beim Tippen auf die Karte (nur schmal)
+  stage.addEventListener('pointerdown', () => { if (schmal() && !$('#app').classList.contains('noside')) $('#app').classList.add('noside'); }, true);
+  // Beim Auf-/Zuklappen: schmal → Schublade zu, breit → gespeicherte Wahl
+  let warSchmal = schmal();
+  window.addEventListener('resize', () => { const jetzt = schmal(); if (jetzt === warSchmal) return; warSchmal = jetzt;
+    $('#app').classList.toggle('noside', jetzt ? true : st.opts.side === false); });
 })();
+// Zurück-Taste (Android): true = in der Karte erledigt
+window.__dmzBack = () => {
+  if (!$('#modal').hidden) { closeModal(); return true; }
+  if (window.innerWidth < 700 && !$('#app').classList.contains('noside')) { $('#app').classList.add('noside'); return true; }
+  if (st.mode) { if (st.mode === 'route') cancelDraft(); else setMode(null); return true; }
+  if (playState) { stopPlay(); return true; }
+  if (st.sel) { select(null); return true; }
+  if (st.route) { showRoute(null); return true; }
+  if (fsOn) { toggleFs(false); return true; }
+  return false;
+};
 /* ---------------- Vollbild: nur die Karte, ohne Titelleiste und Taskleiste ---------------- */
 let fsOn = false;
 function toggleFs(on) {

@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "app": "DmzKarte",
+  "eintraege": [
+    { "versionCode": 1, "versionName": "1.0.0", "stand": "07.12.2026, 20:32 Uhr", "notiz": "Erste Fassung der DMZ-Karte Hajin für das Fold 8 mit allen Markern, Schlüsseln, Routen und eigener Originalkarte." }
+  ]
+}
