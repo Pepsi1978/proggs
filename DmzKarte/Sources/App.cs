@@ -91,6 +91,7 @@ public sealed class MainWindow : Window
             // Nur ein normales Bildschirmfoto – keine Spieldateien, kein Zugriff auf den Spielprozess.
             core.WebMessageReceived += async (_, e) =>
             {
+                if (!e.Source.StartsWith("https://dmz.karte/", StringComparison.OrdinalIgnoreCase)) return;
                 string msg;
                 try { msg = e.TryGetWebMessageAsString(); } catch { return; }
                 if (msg == null || !msg.StartsWith("capture:", StringComparison.Ordinal) || _capturing) return;
@@ -115,16 +116,22 @@ public sealed class MainWindow : Window
     {
         _capturing = true;
         string url = null, err = null;
+        var vorher = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
         try
         {
             WindowState = WindowState.Minimized;
             await Task.Delay(sekunden * 1000);
-            try { url = BildschirmAlsDataUrl(); }
-            catch (Exception ex) { err = ex.Message; }
+            if (WindowState != WindowState.Minimized)
+                err = "Aufnahme abgebrochen – die DMZ-Karte war wieder im Vordergrund. Bitte während der 6 Sekunden ins Spiel wechseln.";
+            else
+            {
+                try { url = BildschirmAlsDataUrl(); }
+                catch (Exception ex) { err = ex.Message; }
+            }
         }
         finally
         {
-            WindowState = WindowState.Maximized;
+            WindowState = vorher;
             Activate();
             _capturing = false;
         }
@@ -147,18 +154,43 @@ public sealed class MainWindow : Window
             var old = SelectObject(mem, bmp);
             try
             {
-                if (!BitBlt(mem, 0, 0, w, h, screen, x, y, 0x00CC0020 | 0x40000000)) throw new InvalidOperationException("Bildschirm konnte nicht gelesen werden");
+                var ok = BitBlt(mem, 0, 0, w, h, screen, x, y, 0x00CC0020 | 0x40000000);
                 SelectObject(mem, old);
+                old = IntPtr.Zero;
+                if (!ok) throw new InvalidOperationException("Bildschirm konnte nicht gelesen werden");
                 var src = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                if (IstEinfarbig(src))
+                    throw new InvalidOperationException("Das Bild ist schwarz bzw. einfarbig – das Spiel läuft vermutlich im exklusiven Vollbild. Bitte im Spiel den Anzeigemodus „Randlos“ wählen.");
                 var enc = new JpegBitmapEncoder { QualityLevel = 92 };
                 enc.Frames.Add(BitmapFrame.Create(src));
                 using var ms = new MemoryStream();
                 enc.Save(ms);
                 return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
             }
-            finally { DeleteObject(bmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen); }
+            finally { if (old != IntPtr.Zero) SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen); }
         }
         finally { if (alt != IntPtr.Zero) SetThreadDpiAwarenessContext(alt); }
+    }
+
+    // Fast alle Stichproben (99 %) gleichfarbig → schwarzer/leerer Bildschirm
+    private static bool IstEinfarbig(BitmapSource src)
+    {
+        var bgra = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+        int w = bgra.PixelWidth, h = bgra.PixelHeight, stride = w * 4;
+        var zeile = new byte[stride];
+        int gleich = 0, gesamt = 0; int r0 = -1, g0 = -1, b0 = -1;
+        for (int y = h / 20; y < h; y += Math.Max(1, h / 24))
+        {
+            bgra.CopyPixels(new Int32Rect(0, y, w, 1), zeile, stride, 0);
+            for (int x = w / 20; x < w; x += Math.Max(1, w / 32))
+            {
+                int b = zeile[x * 4], g = zeile[x * 4 + 1], r = zeile[x * 4 + 2];
+                if (r0 < 0) { r0 = r; g0 = g; b0 = b; }
+                gesamt++;
+                if (Math.Abs(r - r0) + Math.Abs(g - g0) + Math.Abs(b - b0) < 24) gleich++;
+            }
+        }
+        return gesamt > 0 && gleich >= gesamt * 0.99;
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
