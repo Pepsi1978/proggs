@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Nachtrags-Aufbereitung läuft im Handy-Jarvis (programmier_nachtrag per MCP); JarvisMac wertet doppelt/gespeichert/rückfrage schon aus",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T05:51:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T05:55:37+01:00"
 }
