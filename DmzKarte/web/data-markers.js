@@ -170,7 +170,7 @@
   SD('H5', [3080, 1824]);
   SD('H5b', [3184, 1680]);
   SD('I6', [3491, 2045], 'bei den Turtle Islands.');
-  SD('C5', [756, 1863]);
+  SD('B5', [756, 1863]);
   SD('H4', [2875, 1523]);
   SD('H6', [2856, 2330]);
   SD('C6', [962, 2086]);
@@ -198,7 +198,7 @@
   /* ---------- SAM-Stellungen (exakt, dmzcodex.com) ---------- */
   [[428, 2713], [1068, 2902], [3447, 2597], [2460, 2634], [2642, 2467], [2625, 2286], [2801, 2885], [2269, 2902], [2887, 2450], [3159, 3219],
     [2746, 2020], [3168, 1437], [2117, 1708], [1965, 1232], [318, 1887], [661, 2012], [315, 2076]].forEach((w, i) =>
-    M('sam', 'sam-' + gr(w) + '-' + i, 'SAM-Stellung ' + gr(w), w, { src: [S.codex, S.ccOrders], value: 3, risk: 3,
+    M('sam', 'sam-' + gr(w) + '-' + w[0], 'SAM-Stellung ' + gr(w), w, { src: [S.codex, S.ccOrders], value: 3, risk: 3,
       desc: 'Flugabwehrstellung, Ziel des Nebenauftrags „Capture SAM“. Solange sie feindlich ist, sind Luftfahrzeuge in der Nähe gefährdet.',
       how: 'Stellung räumen und am Terminal übernehmen.' }));
 
@@ -209,8 +209,6 @@
     desc: 'Verschlossener Raum, in den man durch ein Loch im Dach hineinkommt.', how: 'Aufs Nachbardach und durchs Loch springen.' });
   M('secret', 'sec-hazmat', 'Schutzanzüge (Reaktor)', [3240, 1380], { conf: 'mittel', src: [S.codex, S.ath], value: 3, risk: 4,
     desc: 'Rund um Reaktor 01 und 02 gibt es 16 mögliche Fundstellen für Schutzanzüge – nötig für den Reactor DRC Locker unter Wasser.' });
-  M('secret', 'sec-container', 'Irradiated Container verarbeiten', [3180, 1395], { conf: 'mittel', src: [S.ccKeys], value: 5, risk: 4,
-    desc: 'Den Irradiated Container (Ultra-Gegenstand) im Reactor 02 verarbeiten.' });
   [[586, 2709, 'Eundeok-Restaurant'], [1858, 1317], [1716, 2577], [3372, 1266], [3367, 2500], [2443, 2936], [2655, 2192], [2163, 1569], [3421, 1398],
     [2775, 2028], [2687, 2627], [2332, 1856], [1978, 1360, 'Schießstand'], [2292, 1402, 'Casino']].forEach(([x, y, n]) => {
     const w = [x, y];

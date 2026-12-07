@@ -73,7 +73,7 @@
       loot: 'Waffen, Platten, Wertsachen.', how: 'K9-Kerne sammeln, dann in den Südblock der Zitadelle.' }),
 
     /* ---------- EPISCH (lila) ---------- */
-    K('ab-access', 'Air Base Access Card', 'epic', { room: 'Zugang Luftwaffenbasis', poi: 'Chang-san Air Base', conf: 'mittel', door: { w: [470, 1935] }, loot: 'Zutritt zu Basisgebäuden; Grundlage für die Armory Card.', how: 'Im Admin Complex aufwerten (siehe Air Base Armory Card).' }),
+    K('ab-access', 'Air Base Access Card', 'epic', { room: 'Zugang Luftwaffenbasis', poi: 'Chang-san Air Base', conf: 'mittel', src: [S.ccKeys, S.dm], door: { w: [470, 1935] }, loot: 'Zutritt zu Basisgebäuden; Grundlage für die Armory Card.', how: 'Im Admin Complex aufwerten (siehe Air Base Armory Card).' }),
     K('commandant', 'Commandant Office', 'epic', { room: 'Kommandantenbüro', poi: 'Chang-san Air Base', door: { w: [463, 2036] }, loot: 'Wertsachen, Intel.' }),
     K('counting', 'Counting Room Vault', 'epic', { room: 'Counting Room (Casino-Tresor)', poi: 'Heavenly Luck Casino', door: { w: [2290, 1393] },
       find: { w: [701, 2519], text: 'Kann in der Haksan School Armory in Deadtown liegen.' }, loot: '12 Geldsäcke à 1.500 $ (Silent Ledger).', how: 'Hauptgeschoss des Casinos.' }),
@@ -88,10 +88,11 @@
 
     /* ---------- SELTEN (blau) ---------- */
     K('bankvault', 'Bank Branch Vault Access', 'rare', { room: 'Tresorraum einer Hanex-Filiale', poi: 'Hanex-Filialen',
-      doors: [{ w: [2169, 1567], name: 'Tresor Filiale Cheongun' }, { w: [2671, 2183], name: 'Tresor Downtown Branch (G6)' }, { w: [2455, 2620], name: 'Tresor Filiale G7' }, { w: [2428, 2936], name: 'Tresor Filiale Wolves Stadium' }, { w: [3360, 2491], name: 'Tresor Filiale Songdo' }],
+      doors: [{ id: 0, w: [2169, 1567], name: 'Tresor Filiale Cheongun' }, { id: 1, w: [2671, 2183], name: 'Tresor Downtown Branch (G6)' }, { id: 'g7', w: [2455, 2620], name: 'Tresor Filiale G7' }, { id: 2, w: [2428, 2936], name: 'Tresor Filiale Wolves Stadium' }, { id: 3, w: [3360, 2491], name: 'Tresor Filiale Songdo' }],
       loot: 'Bargeld, Wertsachen.', how: 'Autobatterie → Sicherungskasten → Karte → 3 Ziffern aus Notiz, 4. raten.' }),
     K('bm-b7', 'Blackmarket (Deadtown)', 'rare', { room: 'Schwarzmarkt', poi: 'Deadtown', door: { w: [544, 2750] }, loot: 'Gemischter Loot.' }),
     K('bm-c2', 'Blackmarket (Hanrim)', 'rare', { room: 'Schwarzmarkt', poi: 'Hanrim Village', door: { w: [1096, 572] }, loot: 'Gemischter Loot.' }),
+    K('bm-c5', 'Blackmarket (Pyonghwa)', 'rare', { room: 'Schwarzmarkt', poi: 'Pyonghwa Village', door: { w: [1119, 1601] }, loot: 'Gemischter Loot.' }),
     K('gun-e4', 'Gun Store (Cheongun Outskirts)', 'rare', { room: 'Waffenladen', poi: 'Cheongun Outskirts', door: { w: [1971, 1354] }, loot: 'Waffen, Aufsätze.' }),
     K('gun-i6', 'Gun Store (Shoreline)', 'rare', { room: 'Waffenladen', poi: 'Shoreline Station', door: { w: [3334, 2381] }, loot: 'Waffen, Aufsätze.' }),
     K('coin', 'Coin Mining Den', 'rare', { room: 'Krypto-Mining-Raum', poi: 'The Grid', door: { w: [2713, 2119] }, loot: 'Elektronik.' }),
@@ -120,7 +121,7 @@
 
     /* ---------- UNGEWÖHNLICH (grün) ---------- */
     K('policearmory', 'Police Station Armory', 'uncommon', { room: 'Waffenkammer der Polizeiwache', poi: 'Polizeiwachen', conf: 'hoch',
-      doors: [{ w: [1372, 752], name: 'Waffenkammer Polizei D3' }, { w: [1021, 1601], name: 'Waffenkammer Polizei Pyonghwa (C5)' }, { w: [2061, 1384], name: 'Waffenkammer Polizei Cheongun (F4)' }, { w: [2978, 2027], name: 'Waffenkammer Polizei Hajin City Ost (H5)' }, { w: [2620, 2777], name: 'Waffenkammer Polizei Süd (G7)' }],
+      doors: [{ id: 0, w: [1372, 752], name: 'Waffenkammer Polizei D3' }, { id: 1, w: [1021, 1601], name: 'Waffenkammer Polizei Pyonghwa (C5)' }, { id: 2, w: [2061, 1384], name: 'Waffenkammer Polizei Cheongun (F4)' }, { id: 3, w: [2978, 2027], name: 'Waffenkammer Polizei Hajin City Ost (H5)' }, { id: 'g7', w: [2620, 2777], name: 'Waffenkammer Polizei Süd (G7)' }],
       loot: 'Waffen, Munition.', how: 'Eine Karte passt an allen fünf Wachen.' }),
     K('firestorage', 'Fire Station Storage', 'uncommon', { room: 'Lager der Feuerwache', poi: 'Feuerwachen', conf: 'hoch',
       doors: [{ w: [1307, 3237], name: 'Lager Feuerwache D8' }, { w: [1980, 1574], name: 'Lager Feuerwache E4' }, { w: [3087, 2209], name: 'Lager Feuerwache H6' }],
@@ -128,12 +129,11 @@
     K('southwing', 'The Citadel South Wing', 'uncommon', { room: 'Südflügel der Zitadelle', poi: '14th Political Prison', door: { w: [633, 1070] }, loot: 'Munition, Vorräte.' }),
     K('maincontrol', 'The Citadel Main Control Room', 'uncommon', { room: 'Hauptkontrollraum', poi: '14th Political Prison', door: { w: [694, 998] }, loot: 'Intel.' }),
     K('seccontrol', 'The Citadel Secondary Control Room', 'uncommon', { room: 'Nebenkontrollraum', poi: '14th Political Prison', door: { w: [691, 1001] }, loot: 'Intel.' }),
-    K('gridside', 'Grid Side Access', 'uncommon', { room: 'Seitenzugang The Grid', poi: 'The Grid', conf: 'mittel', door: { w: [2580, 2390] }, loot: 'Sicherer Weg in die Innenstadt.' }),
+    K('gridside', 'Grid Side Access', 'uncommon', { room: 'Seitenzugang The Grid', poi: 'The Grid', conf: 'mittel', src: [S.ccKeys, S.dm], door: { w: [2580, 2390] }, loot: 'Sicherer Weg in die Innenstadt.' }),
     K('millex', 'Mill Explosives Lab', 'uncommon', { room: 'Sprengstofflabor', poi: 'Rice Mill', door: { w: [1432, 3067] }, loot: 'Sprengstoff.' }),
     K('gangbyeon', 'Gangbyeon Apartment B', 'uncommon', { room: 'Wohnung B (Echo-Stronghold)', poi: 'Compound Echo', door: { w: [2786, 2881] }, loot: 'Gemischter Loot.' }),
 
     /* ---------- UNBEKANNT ---------- */
-    K('bm-c5', 'Blackmarket (Pyonghwa)', 'rare', { room: 'Schwarzmarkt', poi: 'Pyonghwa Village', door: { w: [1119, 1601] }, loot: 'Gemischter Loot.' }),
     K('gangbyeon-a', 'Gangbyeon Apartment A', 'unknown', { room: 'Wohnung A (Echo-Stronghold)', poi: 'Compound Echo', door: { w: [2759, 2897] }, loot: 'Gemischter Loot.' }),
     K('equip', 'Underground Equipment Storage', 'unknown', { room: 'Unterirdisches Ausrüstungslager', poi: 'Deadtown', door: { w: [579, 2581] }, loot: 'Ausrüstung.' }),
     K('designdir', 'Design Center Director\'s Office', 'unknown', { room: 'Direktorenbüro Design Center', poi: 'Hajin City', door: { w: [2826, 2587] }, loot: 'Einer der zwei 6-stelligen Codes für die Hanex-Zentrale.' }),
@@ -141,7 +141,7 @@
     K('eastwing', 'The Citadel East Wing Storehouse', 'unknown', { room: 'Lager Ostflügel', poi: '14th Political Prison', door: { w: [708, 984] }, loot: 'Vorräte.' }),
     K('boathouse', 'Boathouse Key', 'unknown', { room: 'Bootshaus am Reaktor', poi: 'Haneul Nuclear Reactor', door: { w: [3423, 1215] },
       find: { ref: 'boss-colossus', text: 'Drop vom Commander Colossus.' }, loot: 'Zugang zum Bootshaus.' }),
-    K('heli', 'Helicopter Key', 'unknown', { room: 'Hubschrauber (NuriGO)', poi: 'NuriGO Mall', conf: 'niedrig', door: { w: [2895, 2095] }, loot: 'Startet den Hubschrauber.' })
+    K('heli', 'Helicopter Key', 'unknown', { room: 'Hubschrauber (NuriGO)', poi: 'NuriGO Mall', conf: 'niedrig', src: [S.ccKeys], door: { w: [2895, 2095] }, loot: 'Startet den Hubschrauber.' })
   ];
   D.keys = keys;
 })(window.DMZ_DATA);

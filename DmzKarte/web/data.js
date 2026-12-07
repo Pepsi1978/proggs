@@ -1,6 +1,6 @@
 'use strict';
 /* DMZ-Karte – Grunddaten. Positionen: Weltmaß 400 je Rasterfeld (Spalte A = 0…400, Zeile r = (r−1)·400 … r·400).
-   Exakte Positionen (w) stammen aus den Koordinaten der Fan-Karten metaradar.gg und dmzmap.com,
+   Exakte Positionen (w) stammen aus den Koordinaten der Fan-Karten metaradar.gg, dmzmap.com und dmzcodex.com,
    umgerechnet mit einer Kalibrierung, die alle 138 von 138 Rasterangaben trifft (X = 39·x%, Y = 680 + 28,5·y%). */
 window.DMZ_DATA = window.DMZ_DATA || {};
 (function (D) {

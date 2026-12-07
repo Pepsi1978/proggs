@@ -11,7 +11,8 @@ Windows-App (.NET 10 WPF + WebView2): interaktive Karte der MW4-DMZ-Karte Hajin.
 ## Hintergrund: nur die Originalkarte (Wunsch Frank, 07.12.2026)
 - Der Nutzer lädt das Tac-Map-Bild selbst (Datei, Drag & Drop oder Strg+V); gespeichert in IndexedDB, nur lokal. Ausrichtung per Standardrahmen (`meta.imgFrame`) oder 2 Klicks (Zitadelle, NuriGO Mall).
 - Nie ein Spielbild ins Repo oder in die App legen (Urheberrecht, Repo ist auf GitHub).
-- `data-terrain.js` ist die alte schematische Zeichnung; sie wird beim Start aus dem Dokument entfernt und nicht mehr angezeigt.
+- Es gibt keine eigene Geländezeichnung mehr (`data-terrain.js` gelöscht); `buildTerrain` erzeugt nur noch Gefahrenzonen und Raster.
+- Spielinterne Dateien nie auslesen oder entpacken (Anti-Cheat, Nutzungsbedingungen); Weg für das Original: Tac-Map-Screenshot (Win+Umschalt+S) → Strg+V in der App.
 
 ## Daten
 - `web/data.js` Grunddaten + Orte + Zonen, `data-markers.js`, `data-keys.js`, `data-routes.js`.

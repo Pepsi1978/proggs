@@ -219,8 +219,6 @@ table.keys td { padding: 4px 14px 4px 0; }
 @keyframes tipwait { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .hide-grid #gridLabels { display: none; }
 /* Eigenes Kartenbild */
-#map.img-on #terrain > :not(.keep) { display: none; }
-#map.img-on #worldLabels, #map.img-on #vignette { display: none; }
 #imgCtl .btn { margin: 4px 6px 4px 0; }
 .img-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; font-size: 12.5px; }
 .img-op { flex: 1; min-width: 120px; accent-color: var(--accent); }
@@ -236,4 +234,3 @@ table.keys td { padding: 4px 14px 4px 0; }
 #loadPanel .hint { margin: 12px 0 0; }
 #stage.drop::after { content: 'Bild hier ablegen'; position: absolute; inset: 12px; border: 3px dashed var(--accent); border-radius: 14px;
   display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--accent); background: rgba(0,0,0,.45); z-index: 7; pointer-events: none; }
-#map.img-on #minimapNone { display: none; }

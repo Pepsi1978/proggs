@@ -167,7 +167,7 @@ for (const k of keys) {
   const doors = k.doors || (k.door ? [k.door] : []);
   const ids = [];
   doors.forEach((dr, i) => {
-    const doorId = 'door-' + k.id + (doors.length > 1 ? '-' + i : '');
+    const doorId = 'door-' + k.id + (dr.id != null ? '-' + dr.id : (doors.length > 1 ? '-' + i : ''));
     ids.push(doorId);
     addMarker({ id: doorId, cat: 'keyroom', name: dr.name || k.room || k.name, w: dr.w, g: dr.g, d: dr.d, at: dr.at, px: dr.px,
       poi: dr.poi || k.poi, desc: dr.text || k.roomText, how: k.how, loot: k.loot,
@@ -201,14 +201,15 @@ syncCustom();
 (function spread() {
   const groups = new Map();
   for (const m of markers) {
-    if (m.d || m.pFixed) continue;
-    const k = Math.round(m.p[0]) + ',' + Math.round(m.p[1]);
+    if (m.d) continue;
+    // exakte Positionen nur bündeln, wenn sie fast deckungsgleich sind (< ~8 Einheiten)
+    const k = m.pFixed ? 'f' + Math.round(m.p[0] / 8) + ',' + Math.round(m.p[1] / 8) : Math.round(m.p[0]) + ',' + Math.round(m.p[1]);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   }
-  for (const list of groups.values()) {
+  for (const [key, list] of groups) {
     if (list.length < 2) continue;
-    const [cx, cy] = list[0].p, r = 34 + list.length * 6;
+    const [cx, cy] = list[0].p, r = key[0] === 'f' ? 10 + list.length * 3 : 34 + list.length * 6;
     list.forEach((m, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / list.length; m.p = [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
   }
 })();
@@ -221,7 +222,7 @@ function stationPt(s) { if (s.ref && byId.get(s.ref)) return byId.get(s.ref).p; 
 const allCats = Object.keys(CATS);
 const st = {
   cats: Object.assign(Object.fromEntries(allCats.map(c => [c, false])), store.get('cats', {})),
-  opts: Object.assign({ grid: true, poi: true, labels: false, cluster: true, hideDone: false, conf: false, zones: false, img: true }, store.get('opts', {})),
+  opts: Object.assign({ grid: true, poi: true, labels: false, cluster: true, hideDone: false, conf: false, zones: false }, store.get('opts', {})),
   done: new Set(store.get('done', [])),
   fav: new Set(store.get('fav', [])),
   notes: store.get('notes', {}),
@@ -369,7 +370,8 @@ function buildTerrain() {
   // Geländegrund: leichtes Rauschen durch große Flecken
   const noise = S('g', { opacity: .35 }, g);
   const rn = rng(7);
-  for (let i = 0; i < 260; i++) {
+  if (!land.length) noise.remove();
+  for (let i = 0; i < (land.length ? 260 : 0); i++) {
     const x = X0 + rn() * WW, y = Y0 + rn() * WH;
     S('circle', { cx: x, cy: y, r: 40 + rn() * 140, fill: rn() > .5 ? '#46523b' : '#36422f' }, noise);
   }
@@ -593,7 +595,7 @@ function makeMarker(m) {
   const lbl = S('text', { class: 'mk-label', y: 27, 'text-anchor': 'middle' }, g); lbl.textContent = m.name;
   g.addEventListener('pointerenter', e => hoverStart(m, e));
   g.addEventListener('pointerleave', hoverEnd);
-  g.addEventListener('click', e => { e.stopPropagation(); if (st.mode) return modeClick(e, m); select(m.id); });
+  g.addEventListener('click', e => { e.stopPropagation(); if (picking()) return modeClick(e, m); select(m.id); });
   mkEls.set(m.id, { g, badge, lbl });
   return g;
 }
@@ -628,7 +630,7 @@ function recluster() {
   clusters = [];
   const z = cam.s / cam.fit;
   const vis = markers.filter(visible);
-  if (!st.opts.cluster || z >= 3.2 || st.mode === 'calib' || st.mode === 'marker') { vis.forEach(m => (m.cl = null)); return; }
+  if (!st.opts.cluster || z >= 3.2 || st.mode === 'calib' || st.mode === 'marker' || st.mode === 'imgcheck') { vis.forEach(m => (m.cl = null)); return; }
   const cell = 46 / cam.s; const grid = new Map();
   for (const m of vis) {
     if (m.id === st.sel) { m.cl = null; continue; }
@@ -672,7 +674,7 @@ function layoutOverlay() {
     }
     S('circle', { r: r - 4, fill: '#e9edef', stroke: '#0b0f12', 'stroke-width': 1.5 }, g);
     const t = S('text', { 'text-anchor': 'middle', dy: 4 }, g); t.textContent = c.list.length;
-    g.addEventListener('click', e => { e.stopPropagation(); if (st.mode) modeClick(e, null); else flyTo(c.p, Math.min(28, (cam.s / cam.fit) * 2.6)); });
+    g.addEventListener('click', e => { e.stopPropagation(); if (picking()) modeClick(e, null); else flyTo(c.p, Math.min(28, (cam.s / cam.fit) * 2.6)); });
     g.addEventListener('pointerenter', e => showTip(e, `<b>${c.list.length} Orte</b><span>${cats.map(k => (CATS[k] || {}).label).join(', ')}</span>`, true));
     g.addEventListener('pointerleave', hideTip);
   }
@@ -970,12 +972,16 @@ function previewDraft() {
 /* ---------------- Modi: Route, Markierung, Messen ---------------- */
 function setMode(mode) {
   if (st.mode === 'route' && mode !== 'route' && draft) { draft = null; st.route = null; $('#worldRoutes').innerHTML = ''; }
+  // 10) Festungen nach der Bildprüfung wieder wie vorher
+  if (st.mode === 'imgcheck' && mode !== 'imgcheck' && fortRestore !== null) { st.cats.fortress = fortRestore; fortRestore = null; afterFilter(); emptyHint(); }
   st.mode = mode;
-  stage.classList.toggle('picking', !!mode);
+  stage.classList.toggle('picking', !!mode && mode !== 'imgcheck');
   $('#measureBtn').classList.toggle('on', mode === 'measure');
   if (mode !== 'measure') measure2 = [];
-  renderModeBar(); layoutOverlay();
+  renderModeBar(); lastClusterS = 0; recluster(); layoutOverlay();
 }
+let fortRestore = null;
+const picking = () => st.mode && st.mode !== 'imgcheck';
 function renderModeBar() {
   const bar = $('#modeBar'); bar.innerHTML = '';
   if (!st.mode) { bar.classList.remove('on'); return; }
@@ -1220,7 +1226,7 @@ svg.addEventListener('pointerup', e => {
   if (ptrs.size === 0) pinched = false;
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   if (!wasDrag && e.target.closest && !e.target.closest('.mk,.cluster,.station')) {
-    if (st.mode) modeClick(e, null); else if (st.sel) select(null);
+    if (picking()) modeClick(e, null); else if (st.sel) select(null);
   }
 });
 svg.addEventListener('pointercancel', endPtr);
@@ -1292,6 +1298,7 @@ async function idbSet(k, v) {
     return true;
   } catch (err) { alert('Das Kartenbild konnte nicht dauerhaft gespeichert werden (' + ((err && err.name) || 'Fehler') + '). Es bleibt nur bis zum Schließen sichtbar.'); return false; }
 }
+let imgChecked = false;
 const IMG_FRAME = () => ({ ...(META.imgFrame || { x: 0, y: 680, w: 3900, h: 2850 }) });
 // Nur die Originalkarte: die eigene Zeichnung bleibt immer ausgeblendet, ohne Bild erscheint das Ladefeld.
 function applyBaseImg() {
@@ -1301,7 +1308,7 @@ function applyBaseImg() {
   // Eigene Zeichnung vollständig entfernen (auch aus der Minikarte, die #terrain per <use> spiegelt)
   [...g.children].forEach(c => { if (!c.classList.contains('keep')) c.remove(); });
   for (const id of ['#worldLabels', '#vignette']) { const e = $(id); if (e) e.remove(); }
-  const lp = $('#loadPanel'); if (lp) lp.style.display = baseImg ? 'none' : '';
+  const lp = $('#loadPanel'); if (lp) lp.style.display = (imgChecked && !baseImg) ? '' : 'none';
   if (!baseImg) return;
   const f = baseImg.frame;
   const im = S('image', { id: 'baseImg', class: 'keep', href: baseImg.url, x: f.x, y: f.y, width: f.w, height: f.h, preserveAspectRatio: 'none', opacity: baseImg.op ?? 1 });
@@ -1322,13 +1329,17 @@ function renderImgCtl() {
 }
 function startCalib() { calib = []; fitView(); setMode('calib'); }
 function loadImgFile(f) {
-  if (!f || !/^image\//.test(f.type)) { alert('Bitte eine Bilddatei (PNG, JPG, WebP) wählen.'); return; }
+  const isImg = f && (/^image\//.test(f.type) || (!f.type && /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name || '')));
+  if (!isImg) { alert('Bitte eine Bilddatei (PNG, JPG, WebP) wählen.'); return; }
+  if (st.mode === 'route' || st.mode === 'measure' || st.mode === 'marker') { alert('Bitte zuerst den laufenden Modus (Route, Messen, Markierung) beenden.'); return; }
   const rd = new FileReader();
+  rd.onerror = () => alert('Das Bild konnte nicht gelesen werden.');
   rd.onload = () => {
     baseImg = { url: rd.result, frame: IMG_FRAME(), op: 1 };
+    calib = [];
     idbSet('baseImg', baseImg); applyBaseImg(); renderImgCtl(); fitView();
-    // Festungen kurz zeigen, damit man sieht, ob das Bild passt
-    if (!st.cats.fortress) { st.cats.fortress = true; afterFilter(); emptyHint(); }
+    // Festungen für die Prüfung zeigen, danach wieder wie vorher
+    if (!st.cats.fortress && fortRestore === null) { fortRestore = false; st.cats.fortress = true; afterFilter(); emptyHint(); }
     setMode('imgcheck');
   };
   rd.readAsDataURL(f);
@@ -1342,9 +1353,10 @@ function initBaseImg() {
   stage.append(lp);
   const fi = $('#imgFile');
   if (fi) fi.onchange = e => { loadImgFile(e.target.files[0]); e.target.value = ''; };
-  stage.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); stage.classList.add('drop'); } });
-  stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
-  stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drop'); loadImgFile(e.dataTransfer.files[0]); });
+  const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+  document.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); stage.classList.add('drop'); } });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) stage.classList.remove('drop'); });
+  document.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); stage.classList.remove('drop'); loadImgFile(e.dataTransfer.files[0]); });
   // Strg+V: kopiertes Kartenbild (z. B. Rechtsklick → „Bild kopieren“ im Browser) einfügen
   document.addEventListener('paste', e => {
     const ae = document.activeElement;
@@ -1356,7 +1368,7 @@ function initBaseImg() {
     loadImgFile(it.getAsFile());
   });
   applyBaseImg();
-  idbGet('baseImg').then(v => { if (v && v.url) baseImg = v; applyBaseImg(); renderImgCtl(); });
+  idbGet('baseImg').then(v => { if (v && v.url) baseImg = v; imgChecked = true; applyBaseImg(); renderImgCtl(); });
 }
 
 /* ---------------- Tabs, Optionen, Suche verdrahten ---------------- */
@@ -1437,7 +1449,7 @@ $('#infoBtn').onclick = () => {
   <p>Version ${esc(APP_VERSION)}${BUILD ? ' · gebaut ' + esc(BUILD) + ' Uhr' : ''}</p>
   <p>${esc(META.hint || '')}</p>
   <h3>Wie genau sind die Positionen?</h3>
-  <p>Es gibt keine offiziellen Koordinaten. Orte, Festungen, Compounds, Türme, Lager, Wachen, Tankstellen und Exfils (Sicherheit „hoch“) sitzen auf den Koordinaten der Fan-Karten metaradar.gg und dmzmap.com; die Umrechnung trifft alle 138 Rasterangaben dort. „Mittel“ = Gebäude oder Feld belegt, die Stelle darin geschätzt; „niedrig“ = nur das Rasterfeld ist bekannt (gestrichelter Ring). Codes von Banken und Keypads wechseln jede Runde.</p>
+  <p>Es gibt keine offiziellen Koordinaten. Orte, Festungen, Compounds, Türme, Lager, Wachen, Tankstellen und Exfils (Sicherheit „hoch“) sitzen auf den Koordinaten der Fan-Karten metaradar.gg, dmzmap.com und dmzcodex.com (Bunker, Silos, SAM-Stellungen, Schlüsselräume, Tastenfeld-Türen, Nachschub, Drohnen); die Umrechnung trifft alle 138 Rasterangaben und die Compounds auf 0 Einheiten genau. „Mittel“ = Gebäude oder Feld belegt, die Stelle darin geschätzt; „niedrig“ = nur das Rasterfeld ist bekannt (gestrichelter Ring). Codes von Banken und Keypads wechseln jede Runde.</p>
   <p>Hintergrund ist ausschließlich die Originalkarte, die du selbst lädst (Reiter Ebenen → Originalkarte). Sie bleibt nur auf diesem PC. Inoffizielles Fan-Werkzeug, nicht mit Activision oder Infinity Ward verbunden.</p>
   <h3>Quellen (${srcs.size})</h3><p>${[...srcs.entries()].sort((a, b) => b[1] - a[1]).map(([h, n]) => esc(h) + ' (' + n + ')').join(' · ')}</p>`);
 };
