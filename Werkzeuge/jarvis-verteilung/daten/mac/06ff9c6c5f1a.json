@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Wecker- und Govee-Werkzeuge laufen am Handy; JarvisMac nutzt sie unverändert über MCP (neue Parameter kommen automatisch mit)",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T05:39:34+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T05:51:29+01:00"
 }
