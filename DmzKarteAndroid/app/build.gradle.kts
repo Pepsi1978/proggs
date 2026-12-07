@@ -20,8 +20,8 @@ android {
         buildConfigField("String", "VERSION_BUMPED_AT", "\"${versionslogAktuell["stand"]}\"")
     }
 
-    // Die Karten-Oberfläche ist dieselbe wie in der Windows-App: DmzKarte/web wird direkt als Asset eingebunden.
-    sourceSets["main"].assets.srcDirs("src/main/assets", "../../web")
+    // Die Karten-Oberfläche ist dieselbe wie in der Windows-App: ../DmzKarte/web wird direkt als Asset eingebunden.
+    sourceSets["main"].assets.srcDirs("src/main/assets", "../../DmzKarte/web")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
