@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Automatisches Lesen der Handy-Raumklima-Startkarte beim Öffnen; JarvisMac hat keine Raumklima-Karte, Werte per raumklima_lesen über das Relay",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T05:37:44+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T05:39:15+01:00"
 }
