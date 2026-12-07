@@ -75,7 +75,9 @@ public sealed class MainWindow : Window
             };
             core.NavigationStarting += (_, e) =>
             {
-                if (!e.Uri.StartsWith("https://dmz.karte/", StringComparison.OrdinalIgnoreCase))
+                if (!e.Uri.StartsWith("https://dmz.karte/", StringComparison.OrdinalIgnoreCase)
+                    && !e.Uri.StartsWith("blob:", StringComparison.OrdinalIgnoreCase)
+                    && !e.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                 {
                     e.Cancel = true;
                     OpenExternal(e.Uri);

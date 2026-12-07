@@ -224,3 +224,6 @@ table.keys td { padding: 4px 14px 4px 0; }
 #imgCtl .btn { margin: 4px 6px 4px 0; }
 .img-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; font-size: 12.5px; }
 .img-op { flex: 1; min-width: 120px; accent-color: var(--accent); }
+
+#emptyHint { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: rgba(11,15,18,.88); border: 1px solid var(--accent);
+  color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; z-index: 5; }

@@ -14,4 +14,4 @@ Windows-App (.NET 10 WPF + WebView2): interaktive Karte der MW4-DMZ-Karte Hajin.
 - Exakte Positionen (`w`) stammen aus metaradar.gg / dmzmap.com: X = 39·x%, Y = 680 + 28,5·y% (dmzmap-Prozent); metaradar-Pixel: X = 39·(px−758)/25,13, Y = 680 + 28,5·(py−1471)/18,01. Trifft alle 138 Rasterangaben.
 - Sicherheit je Marker: hoch = Fan-Koordinate, mittel = Gebäude/Feld belegt, niedrig = nur Feld.
 - Kein Spielbild im Repo. Der Nutzer kann einen eigenen Tac-Map-Screenshot laden (IndexedDB, nur lokal), Ausrichtung per Zitadelle + NuriGO Mall.
-- Prüfskript: alle Marker auf Land, IDs eindeutig, Verweise gültig (siehe Sitzung 07.12.2026; bei Datenänderungen wiederholen).
+- Nach jeder Datenänderung `node tools/pruefen.js` ausführen (Marker auf Land, IDs eindeutig, Verweise gültig); es muss „Probleme 0“ melden.

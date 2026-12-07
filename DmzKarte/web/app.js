@@ -139,13 +139,14 @@ function iconSvg(cat, size = 24, colorOverride) {
 /* ---------------- Daten aufbereiten ---------------- */
 const markers = [];
 const byId = new Map();
-const CAL = META.pxCal || { x0: 780, sx: 265, y0: 970, sy: 275 };
+// metaradar.gg-Pixel → Welt (trifft 138/138 Rasterangaben), siehe CLAUDE.md
+const CAL = META.pxCal || { ax: 39 / 25.13, bx: -758 * 39 / 25.13, ay: 28.5 / 18.01, by: 680 - 1471 * 28.5 / 18.01 };
 function posOf(o) {
   if (!o) return null;
   if (o.p) return o.p;
   if (o.w) return o.w;
   if (o.at) return gw(o.at);
-  if (o.px) return [(o.px[0] - CAL.x0) / CAL.sx * U, (o.px[1] - CAL.y0) / CAL.sy * U];
+  if (o.px) return [CAL.ax * o.px[0] + CAL.bx, CAL.ay * o.px[1] + CAL.by];
   return cellPt(o.g, o.d);
 }
 function addMarker(m) {
@@ -212,7 +213,7 @@ syncCustom();
 
 const routes = (D.routes || []).map(r => ({ ...r, builtin: true }));
 let myRoutes = store.get('myRoutes', []);
-function stationPt(s) { if (s.ref && byId.get(s.ref)) return byId.get(s.ref).p; return posOf(s); }
+function stationPt(s) { if (s.ref && byId.get(s.ref)) return byId.get(s.ref).p; return s.p || s.w || s.g || s.at ? posOf(s) : null; }
 
 /* ---------------- Zustand ---------------- */
 const allCats = Object.keys(CATS);
@@ -571,6 +572,7 @@ const mkEls = new Map();
 let clusters = [];
 
 function visible(m) {
+  if (m.id === st.sel) return true;
   if (!st.cats[m.cat]) return false;
   if (st.rarOff && m.rarity && st.rarOff.has(m.rarity) && (m.cat === 'keyroom' || m.cat === 'keyfind')) return false;
   if (st.opts.hideDone && st.done.has(m.id) && st.sel !== m.id) return false;
@@ -624,7 +626,7 @@ function recluster() {
   clusters = [];
   const z = cam.s / cam.fit;
   const vis = markers.filter(visible);
-  if (!st.opts.cluster || z >= 3.2) { vis.forEach(m => (m.cl = null)); return; }
+  if (!st.opts.cluster || z >= 3.2 || st.mode === 'calib' || st.mode === 'marker') { vis.forEach(m => (m.cl = null)); return; }
   const cell = 46 / cam.s; const grid = new Map();
   for (const m of vis) {
     if (m.id === st.sel) { m.cl = null; continue; }
@@ -652,6 +654,7 @@ function layoutOverlay() {
     el.lbl.style.display = (showLabels || st.sel === m.id) ? '' : 'none';
     el.g.classList.toggle('sel', st.sel === m.id);
   }
+  if (tipOverlay && tip.style.display !== 'none') hideTip();
   gCl.innerHTML = '';
   for (const c of clusters) {
     const [x, y] = toScreen(c.p);
@@ -667,8 +670,8 @@ function layoutOverlay() {
     }
     S('circle', { r: r - 4, fill: '#e9edef', stroke: '#0b0f12', 'stroke-width': 1.5 }, g);
     const t = S('text', { 'text-anchor': 'middle', dy: 4 }, g); t.textContent = c.list.length;
-    g.addEventListener('click', e => { e.stopPropagation(); flyTo(c.p, Math.min(28, (cam.s / cam.fit) * 2.6)); });
-    g.addEventListener('pointerenter', e => showTip(e, `<b>${c.list.length} Orte</b><span>${cats.map(k => (CATS[k] || {}).label).join(', ')}</span>`));
+    g.addEventListener('click', e => { e.stopPropagation(); if (st.mode) modeClick(e, null); else flyTo(c.p, Math.min(28, (cam.s / cam.fit) * 2.6)); });
+    g.addEventListener('pointerenter', e => showTip(e, `<b>${c.list.length} Orte</b><span>${cats.map(k => (CATS[k] || {}).label).join(', ')}</span>`, true));
     g.addEventListener('pointerleave', hideTip);
   }
   // Ortsnamen
@@ -700,7 +703,9 @@ function drawLinks() {
 /* ---------------- Tooltip + Infokarte nach 1,5 s ---------------- */
 const tip = $('#tooltip');
 let hoverTimer = null;
-function showTip(e, html) {
+let tipOverlay = false;
+function showTip(e, html, fromOverlay) {
+  tipOverlay = !!fromOverlay;
   tip.innerHTML = html; tip.style.display = 'block'; tip.classList.remove('rich'); placeTip(e.clientX, e.clientY);
 }
 function placeTip(cx, cy) {
@@ -746,7 +751,7 @@ function richCard(m) {
 const detail = $('#detail');
 function select(id, fly) {
   st.sel = id; const m = byId.get(id);
-  if (!m) { detail.classList.remove('on'); detail.innerHTML = ''; layoutOverlay(); return; }
+  if (!m) { detail.classList.remove('on'); detail.innerHTML = ''; detail.setAttribute('aria-hidden', 'true'); lastClusterS = 0; recluster(); layoutOverlay(); return; }
   hideTip();
   if (fly) flyTo(m.p, Math.max(cam.s / cam.fit, 5));
   renderDetail(m); lastClusterS = 0; recluster(); layoutOverlay();
@@ -800,7 +805,10 @@ function renderDetail(m) {
       if (a === 'fav') { st.fav.has(m.id) ? st.fav.delete(m.id) : st.fav.add(m.id); }
       if (a === 'center') flyTo(m.p, Math.max(cam.s / cam.fit, 5));
       if (a === 'route') { addToDraft(m); return; }
-      if (a === 'delcustom') { custom = custom.filter(x => x.id !== m.id); save(); syncCustom(); buildMarkers(); select(null); renderMine(); renderCats(); return; }
+      if (a === 'delcustom') {
+        custom = custom.filter(x => x.id !== m.id);
+        for (const r of [...myRoutes, ...(draft ? [draft] : [])]) for (const s of r.stations) if (s.ref === m.id) { s.p = m.p; delete s.ref; }
+        save(); syncCustom(); buildMarkers(); select(null); renderMine(); renderCats(); return; }
       save(); refreshBadges(m); renderDetail(m); renderMine(); layoutOverlay();
     };
   });
@@ -845,7 +853,7 @@ function renderRoutes() {
       r.mine ? H('button', { class: 'del', title: 'Route löschen', onclick: e => { e.stopPropagation(); myRoutes = myRoutes.filter(x => x.id !== r.id); if (st.route && st.route.id === r.id) showRoute(null); save(); renderRoutes(); } }, '×') : null,
       H('h3', {}, H('span', { class: 'swatch', style: `background:${col}` }), r.name),
       H('div', { class: 'meta' },
-        r.kind ? H('span', {}, r.kind) : null, r.duration ? H('span', {}, '⏱ ' + r.duration) : null,
+        r.kind ? H('span', {}, r.kind) : null, (r.time || r.duration) ? H('span', {}, '⏱ ' + (r.time || r.duration)) : null,
         r.risk ? H('span', {}, 'Risiko: ' + r.risk) : null, H('span', {}, (r.stations || []).length + ' Stopps'),
         r.mine ? H('span', { class: 'tag' }, 'eigene') : r.derived ? H('span', { class: 'tag derived', title: 'Aus belegten Lootspots zusammengestellt, kein fertiger Guide' }, 'abgeleitet') : H('span', { class: 'tag src' }, 'aus Guide')),
       r.desc ? H('p', {}, r.desc) : null);
@@ -878,17 +886,19 @@ function showRoute(r) {
   layoutOverlay();
 }
 function focusStation(i) {
-  const r = st.route; if (!r) return; const s = r.stations[i], p = stationPt(s);
+  const r = st.route; if (!r) return; const s = r.stations[i], p = s && stationPt(s);
+  if (!p) return;
+  stopPlay();
   $$('.rb-step').forEach(e => e.classList.toggle('on', +e.dataset.i === i));
   if (s.ref && byId.get(s.ref)) select(s.ref);
   flyTo(p, Math.max(cam.s / cam.fit, 6));
   showStationInfo(i);
 }
 function showStationInfo(i) {
-  const r = st.route, s = r.stations[i]; if (!s.note && !s.label) return;
-  const p = toScreen(stationPt(s));
+  const r = st.route, s = r && r.stations[i]; if (!s || (!s.note && !s.label) || !stationPt(s)) return;
   setTimeout(() => {
-    const q = toScreen(stationPt(s));
+    const sp = stationPt(s); if (!sp) return;
+    const q = toScreen(sp);
     tip.innerHTML = `<b>${i + 1}. ${esc(s.label || '')}</b><span>${esc(s.note || '')}</span>`;
     tip.style.display = 'block'; tip.classList.remove('rich');
     const r2 = stage.getBoundingClientRect(); placeTip(q[0] + r2.left, q[1] + r2.top);
@@ -904,7 +914,7 @@ function drawRouteStations() {
     S('circle', { r: 11, fill: r.color, stroke: '#0b0f12', 'stroke-width': 2.5 }, g);
     const t = S('text', { 'text-anchor': 'middle', dy: 4 }, g); t.textContent = i + 1;
     g.addEventListener('click', e => { e.stopPropagation(); focusStation(i); });
-    g.addEventListener('pointerenter', e => showTip(e, `<b>${i + 1}. ${esc(s.label || '')}</b><span>${esc(s.note || '')}</span>`));
+    g.addEventListener('pointerenter', e => showTip(e, `<b>${i + 1}. ${esc(s.label || '')}</b><span>${esc(s.note || '')}</span>`, true));
     g.addEventListener('pointerleave', hideTip);
   });
   if (playState) {
@@ -937,6 +947,7 @@ function stopPlay() {
 // Eigene Route zeichnen
 let draft = null;
 function startDraft() {
+  showRoute(null);
   draft = { id: 'my-' + Date.now(), name: '', stations: [] };
   setMode('route');
 }
@@ -948,7 +959,7 @@ function addToDraft(m) {
 function previewDraft() {
   const wr = $('#worldRoutes'); wr.innerHTML = '';
   if (!draft || draft.stations.length < 1) return;
-  const pts = draft.stations.map(stationPt);
+  const pts = draft.stations.map(stationPt).filter(Boolean);
   if (pts.length >= 2) { const d = 'M' + pts.map(p => p.join(',')).join('L'); S('path', { d, class: 'route-casing' }, wr); S('path', { d, class: 'route-line', stroke: '#ffffff' }, wr); }
   st.route = { id: draft.id, name: 'Entwurf', color: '#ffffff', stations: draft.stations };
   layoutOverlay();
@@ -956,6 +967,7 @@ function previewDraft() {
 
 /* ---------------- Modi: Route, Markierung, Messen ---------------- */
 function setMode(mode) {
+  if (st.mode === 'route' && mode !== 'route' && draft) { draft = null; st.route = null; $('#worldRoutes').innerHTML = ''; }
   st.mode = mode;
   stage.classList.toggle('picking', !!mode);
   $('#measureBtn').classList.toggle('on', mode === 'measure');
@@ -973,7 +985,7 @@ function renderModeBar() {
       H('button', { class: 'btn', onclick: () => { if (draft) { draft.stations.pop(); renderModeBar(); previewDraft(); } } }, '↶'),
       H('button', { class: 'btn primary', onclick: finishDraft }, 'Speichern'),
       H('button', { class: 'btn ghost', onclick: cancelDraft }, 'Abbrechen'));
-    setTimeout(() => inp.focus(), 0);
+    if (draft && !draft.stations.length) setTimeout(() => inp.focus(), 0);
   } else if (st.mode === 'marker') {
     bar.append(H('span', {}, 'Klick auf die Karte setzt eine eigene Markierung.'), H('button', { class: 'btn ghost', onclick: () => setMode(null) }, 'Abbrechen'));
   } else if (st.mode === 'measure') {
@@ -990,7 +1002,7 @@ function finishDraft() {
   const r = draft; draft = null; setMode(null); renderRoutes(); showTab('routes');
   showRoute({ ...r, color: routeColor(r, routes.length + myRoutes.length - 1), mine: true });
 }
-function cancelDraft() { draft = null; st.route = null; $('#worldRoutes').innerHTML = ''; setMode(null); }
+function cancelDraft() { draft = null; st.route = null; $('#worldRoutes').innerHTML = ''; $('#routeBar').classList.remove('on'); setMode(null); }
 let measure2 = [];
 function modeClick(e, m) {
   const r = stage.getBoundingClientRect();
@@ -1172,7 +1184,7 @@ svg.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   if (ptrs.size === 1) { drag = { x: e.clientX, y: e.clientY, tx: cam.tx, ty: cam.ty }; moved = false; }
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s }; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s }; pinched = true; }
 });
 svg.addEventListener('pointermove', e => {
   const r = stage.getBoundingClientRect();
@@ -1192,11 +1204,15 @@ svg.addEventListener('pointermove', e => {
 });
 const endPtr = e => {
   ptrs.delete(e.pointerId);
-  if (ptrs.size < 2) pinch = null;
+  if (ptrs.size < 2 && pinch) { pinch = null; const rest = [...ptrs.values()][0]; if (rest) drag = { x: rest[0], y: rest[1], tx: cam.tx, ty: cam.ty }; }
   if (ptrs.size === 0) { stage.classList.remove('dragging'); drag = null; }
 };
+let pinched = false;
 svg.addEventListener('pointerup', e => {
-  const wasDrag = moved; endPtr(e);
+  if (!ptrs.has(e.pointerId)) return;
+  const wasDrag = moved || pinched; endPtr(e);
+  if (ptrs.size === 0) pinched = false;
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
   if (!wasDrag && e.target.closest && !e.target.closest('.mk,.cluster,.station')) {
     if (st.mode) modeClick(e, null); else if (st.sel) select(null);
   }
@@ -1221,7 +1237,8 @@ $('#zFit').onclick = () => { measure(); const s0 = fitScale(); flyTo([(X0 + X1) 
 $('#measureBtn').onclick = () => setMode(st.mode === 'measure' ? null : 'measure');
 
 document.addEventListener('keydown', e => {
-  const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  const ae = document.activeElement;
+  const typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|)$/.test(ae.type || '')));
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#search').focus(); $('#search').select(); return; }
   if (e.key === 'Escape') {
     if (!$('#modal').hidden) return closeModal();
@@ -1237,10 +1254,10 @@ document.addEventListener('keydown', e => {
   if (e.key === '+' || e.key === '=') smoothZoom(vw / 2, vh / 2, 1.6);
   else if (e.key === '-') smoothZoom(vw / 2, vh / 2, 1 / 1.6);
   else if (e.key === '0') $('#zFit').click();
-  else if (e.key === 'ArrowLeft') { cam.tx += P; apply(); }
-  else if (e.key === 'ArrowRight') { cam.tx -= P; apply(); }
-  else if (e.key === 'ArrowUp') { cam.ty += P; apply(); }
-  else if (e.key === 'ArrowDown') { cam.ty -= P; apply(); }
+  else if (e.key === 'ArrowLeft') { stopPlay(); cam.tx += P; apply(); }
+  else if (e.key === 'ArrowRight') { stopPlay(); cam.tx -= P; apply(); }
+  else if (e.key === 'ArrowUp') { stopPlay(); cam.ty += P; apply(); }
+  else if (e.key === 'ArrowDown') { stopPlay(); cam.ty -= P; apply(); }
   else if (e.key.toLowerCase() === 'm') $('#measureBtn').click();
   else if (e.key.toLowerCase() === 'g') { $('#optGrid').click(); }
   else if (e.key.toLowerCase() === 'l') { $('#optLabels').click(); }
@@ -1256,11 +1273,19 @@ const CALIB_PTS = [
   { label: 'das Festungssymbol der NuriGO Mall (Osten, nördlich der Innenstadt)', w: [2942, 2169] }
 ];
 let baseImg = null, calib = [];
+let idbConn = null;
 function idb() {
-  return new Promise((res, rej) => { const q = indexedDB.open('dmzkarte', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  if (idbConn) return idbConn;
+  return idbConn = new Promise((res, rej) => { const q = indexedDB.open('dmzkarte', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
 }
 async function idbGet(k) { try { const db = await idb(); return await new Promise(r => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } catch { return null; } }
-async function idbSet(k, v) { try { const db = await idb(); const t = db.transaction('kv', 'readwrite'); if (v == null) t.objectStore('kv').delete(k); else t.objectStore('kv').put(v, k); } catch { } }
+async function idbSet(k, v) {
+  try {
+    const db = await idb();
+    await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); if (v == null) t.objectStore('kv').delete(k); else t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+    return true;
+  } catch (err) { alert('Das Kartenbild konnte nicht dauerhaft gespeichert werden (' + ((err && err.name) || 'Fehler') + '). Es bleibt nur bis zum Schließen sichtbar.'); return false; }
+}
 function applyBaseImg() {
   const g = $('#terrain'); if (!g) return;
   const old = $('#baseImg'); if (old) old.remove();
@@ -1322,16 +1347,23 @@ $('#allOn').onclick = () => { allCats.forEach(k => (st.cats[k] = true)); afterFi
 $('#allOff').onclick = () => { allCats.forEach(k => (st.cats[k] = false)); afterFilter(); };
 $('#newRoute').onclick = () => startDraft();
 $('#newMarker').onclick = () => setMode('marker');
-$('#resetDone').onclick = () => { st.done.clear(); save(); markers.forEach(refreshBadges); renderMine(); layoutOverlay(); if (st.sel) renderDetail(byId.get(st.sel)); };
+$('#resetDone').onclick = () => { if (!st.done.size || !confirm(`Alle ${st.done.size} erledigten Markierungen zurücksetzen?`)) return; st.done.clear(); save(); markers.forEach(refreshBadges); renderMine(); layoutOverlay(); if (st.sel) renderDetail(byId.get(st.sel)); };
 $('#exportBtn').onclick = () => {
   const blob = new Blob([JSON.stringify({ app: 'DmzKarte', v: 1, done: [...st.done], fav: [...st.fav], notes: st.notes, custom, myRoutes }, null, 2)], { type: 'application/json' });
-  const a = H('a', { href: URL.createObjectURL(blob), download: 'dmz-karte-daten.json' }); document.body.append(a); a.click(); a.remove();
+  const url = URL.createObjectURL(blob);
+  const a = H('a', { href: url, download: 'dmz-karte-daten.json' }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 };
 $('#importBtn').onclick = () => $('#importFile').click();
 $('#importFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
+    const arr = v => v == null || Array.isArray(v);
+    const okPt = q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite);
+    if (!j || typeof j !== 'object' || !arr(j.done) || !arr(j.fav) || !arr(j.custom) || !arr(j.myRoutes) || (j.notes != null && typeof j.notes !== 'object')) throw new Error('Form');
+    if ((j.custom || []).some(c => !c || typeof c.id !== 'string' || !okPt(c.p) || (c.src != null && !Array.isArray(c.src)))) throw new Error('Markierung');
+    if ((j.myRoutes || []).some(r => !r || typeof r.id !== 'string' || !Array.isArray(r.stations) || r.stations.some(s => !s || (!s.ref && !okPt(s.p))))) throw new Error('Route');
     (j.done || []).forEach(x => st.done.add(x)); (j.fav || []).forEach(x => st.fav.add(x));
     Object.assign(st.notes, j.notes || {});
     for (const c of (j.custom || [])) if (!custom.some(x => x.id === c.id)) custom.push(c);
@@ -1380,7 +1412,12 @@ $('#infoBtn').onclick = () => {
 };
 
 /* ---------------- Start ---------------- */
-function renderAll() { renderCats(); renderRoutes(); renderMissions(); renderKeys(); renderMine(); }
+function renderAll() { renderCats(); renderRoutes(); renderMissions(); renderKeys(); renderMine(); emptyHint(); }
+function emptyHint() {
+  let h = $('#emptyHint');
+  if (!h) { h = H('div', { id: 'emptyHint' }, 'Links eine Ebene anklicken (z. B. Schlüsselräume), um Orte auf der Karte zu zeigen.'); stage.append(h); }
+  h.style.display = allCats.some(c => st.cats[c]) ? 'none' : '';
+}
 function init() {
   $('#mapTitle').textContent = META.name || 'Hajin';
   $('#mapSub').textContent = (META.full || 'DMZ') + ' · MW4';
@@ -1388,7 +1425,9 @@ function init() {
   document.title = 'DMZ-Karte – ' + (META.name || 'Hajin');
   buildDefs(); buildTerrain(); buildMini(); initBaseImg();
   measure(); fitView(); buildMarkers(); applyOpts(); renderAll();
-  window.addEventListener('resize', () => { const c = toWorld(vw / 2, vh / 2), z = cam.s / cam.fit; measure(); cam.fit = fitScale(); cam.s = cam.fit * z; cam.tx = vw / 2 - c[0] * cam.s; cam.ty = vh / 2 - c[1] * cam.s; apply(); });
+  const remeasure = () => { if (!vw) return; const c = toWorld(vw / 2, vh / 2), z = cam.s / cam.fit; measure(); cam.fit = fitScale(); cam.s = cam.fit * z; cam.tx = vw / 2 - c[0] * cam.s; cam.ty = vh / 2 - c[1] * cam.s; apply(); drawGridLabels(); };
+  window.addEventListener('resize', remeasure);
+  if (window.ResizeObserver) new ResizeObserver(() => { const r = stage.getBoundingClientRect(); if (Math.abs(r.width - vw) > 1 || Math.abs(r.height - vh) > 1) remeasure(); }).observe(stage);
 }
 init();
 })();
