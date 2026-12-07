@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Govee-Lampe: Android-BLE, Startkarte, Wecklicht- und Umkreis-Automatik leben nur am Handy; der Mac-Bluetooth-Teil steckt im Commit selbst in der PC-Brücke (jarvis_govee.py), JarvisMac steuert die Lampe über das Handy-Werkzeug schlafzimmerlampe per Relay und hat keine Licht-Karte",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T05:37:44+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T05:38:47+01:00"
 }
