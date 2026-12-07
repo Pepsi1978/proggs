@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UserNotifications
 
 @main
 struct JarvisApp: App {
@@ -22,6 +23,10 @@ struct JarvisApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Vor dem Ende des Starts (wie Apple verlangt): Ein Klick auf eine Fehlermitteilung, der Jarvis erst startet, kommt so noch an (Reparaturauftrag).
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = MitteilungsEmpfaenger.shared
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         Logbuch.shared.schreib("system", "Jarvis \(AppInfo.version) gestartet")
         // Alle Schlüssel gleich beim Start in den Tresor übernehmen und für das Schwärzen bekannt machen, nicht erst bei der ersten Nutzung.

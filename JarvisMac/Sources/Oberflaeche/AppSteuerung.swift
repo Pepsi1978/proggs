@@ -40,10 +40,11 @@ final class AppSteuerung {
             guard gespraech !== oldValue else { return }
             programmierVorwahlSchliessen()
             if nachtragAktiv { eingabeText = ProgrammierVorspann.ohneNachtrag(eingabeText) }
+            zurueckgelegtVormerken()
         }
     }
     /// Der Text der Sprechblase, wie am Handy einer für alle Ansichten: Er überlebt jeden Ansichtswechsel, und die schwebenden Knöpfe können ihn bearbeiten.
-    var eingabeText = "" { didSet { if !eingabeText.isEmpty { geleerterText = nil; blaseKompakt = false } } }
+    var eingabeText = "" { didSet { if !eingabeText.isEmpty { geleerterText = nil; blaseKompakt = false } else { zurueckgelegtVormerken() } } }
     /// Höhe der Blase samt Rand: Die schwebenden Knöpfe stehen direkt darüber.
     var blaseHoehe: CGFloat = 96
     /// Eingeklappt zeigt die Blase nur ihre untere Zeile; mit Text bleibt sie immer offen.
@@ -88,6 +89,8 @@ final class AppSteuerung {
         if Einstellungen.shared.weckwortAn { Weckwort.shared.starten() }
         if Einstellungen.shared.globalesKuerzel { kuerzelRegistrieren() }
         AgentenKanal.shared.starten()
+        // Angeklickte, noch nicht eingesetzte Reparaturaufträge (Jarvis wurde beim Warten beendet): weiter vorbereiten, sobald es still ist.
+        if !FehlerAuftrag.wartende().isEmpty { fehlerAuftragAbarbeiten() }
         Task {
             while true {
                 // Frisch im Hintergrund: Die Liste ist warm und der Stand stimmt, wenn Frank fragt.
@@ -241,6 +244,92 @@ final class AppSteuerung {
             }
             g.speichern()
         }
+    }
+
+    // MARK: Reparaturauftrag aus einer Fehlermitteilung (wie AppViewModel.fehlerAuftragOeffnen am Handy ab 1.8.1016/1.8.1018)
+
+    /// Eingaben, die vor einem Reparaturauftrag in der Blase standen, mit ihrem Gespräch. Sie kommen zurück, sobald Frank wieder in diesem
+    /// Gespräch ist und die Blase leer ist (nach Senden oder Verwerfen des Auftrags); jüngste zuerst. Liegen app-privat und überstehen einen Neustart.
+    @ObservationIgnored private lazy var zurueckgelegt: [FehlerAuftrag.Zurueckgelegt] = FehlerAuftrag.zurueckgelegt() {
+        didSet { FehlerAuftrag.zurueckgelegtSetzen(zurueckgelegt) }
+    }
+    @ObservationIgnored private var fehlerAuftragWarten: Task<Void, Never>?
+    /// Der zuletzt eingesetzte Auftrag: Wirft Frank ihn weg und kommt dafür ein zurückgelegter Entwurf zurück (das „Rückgängig“ entfällt dann),
+    /// wird er unter seiner Kennung wieder abgelegt, damit ein erneuter Klick auf die Mitteilung ihn zurückholt.
+    @ObservationIgnored private var eingesetzt: (kennung: String, text: String)?
+
+    /// Klick auf eine Fehlermitteilung: Startbildschirm mit dem Reparaturauftrag genau dieser Meldung in der Blase, Programmierknopf leuchtet
+    /// (Opus 5.5, keine Modellfrage). Nichts wird gesendet. Laufen Diktat, Mitschrift, Sprachgespräch oder Vorlesen, wartet die Vorbereitung
+    /// ohne jeden Eingriff, bis es still ist. `kennung` stammt aus der Mitteilung; der Text liegt app-privat, eine unbekannte Kennung öffnet nur Jarvis.
+    func fehlerAuftragOeffnen(_ kennung: String) {
+        guard FehlerAuftrag.holen(kennung) != nil else {
+            fensterZeigen()
+            log("oberflaeche", "Reparaturauftrag nicht mehr vorhanden", wo: "Fehlermitteilung", ergebnis: "Schon vorbereitet oder aufgeräumt; Jarvis nur geöffnet.")
+            return
+        }
+        let wartend = FehlerAuftrag.wartende()
+        if !wartend.contains(kennung) { FehlerAuftrag.wartendeSetzen(wartend + [kennung]) }
+        if !fehlerAuftragFrei { log("oberflaeche", "Reparaturauftrag wartet", wo: "Fehlermitteilung", ergebnis: "Diktat, Sprachgespräch oder Vorlesen läuft") }
+        fehlerAuftragAbarbeiten()
+    }
+
+    /// Setzt alle angeklickten Aufträge der Reihe nach ein, sobald es still ist; der zuletzt angeklickte steht danach in der Blase, frühere sind zurückgelegt.
+    func fehlerAuftragAbarbeiten() {
+        guard fehlerAuftragWarten == nil else { return }
+        fehlerAuftragWarten = Task {
+            while true {
+                while !fehlerAuftragFrei { try? await Task.sleep(for: .milliseconds(500)) }
+                guard let kennung = FehlerAuftrag.wartende().first else { break }
+                if let auftrag = FehlerAuftrag.holen(kennung) { fehlerAuftragEinsetzen(auftrag, kennung: kennung) }
+                FehlerAuftrag.verbrauchen(kennung)
+                FehlerAuftrag.wartendeSetzen(FehlerAuftrag.wartende().filter { $0 != kennung })
+            }
+            fehlerAuftragWarten = nil
+            zurueckgelegtVormerken()
+        }
+    }
+
+    /// Still genug zum Wechsel: kein Diktat, keine Mitschrift, kein Sprachgespräch, kein Vorlesen.
+    private var fehlerAuftragFrei: Bool {
+        SprachSchleife.shared.zustand == .aus && !Diktat.shared.aktiv && !Diktat.shared.schreibtMit && !Stimme.shared.spricht
+    }
+
+    private func fehlerAuftragEinsetzen(_ auftrag: String, kennung: String) {
+        fensterZeigen()
+        // Vorhandene Eingabe geht nie verloren, auch kein früherer Reparaturauftrag: zurücklegen, mit ihrem Gespräch.
+        if !eingabeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { zurueckgelegt.append(.init(sitzung: gespraech?.id, text: eingabeText)) }
+        // Ein offenes „Rückgängig“ bleibt: Es erscheint wieder, sobald die Blase leer ist.
+        let rueckgaengig = geleerterText
+        eingabeText = ""
+        programmierVorwahlSchliessen()
+        // Neues, leeres Gespräch: Der Auftrag wird ein neuer Programmierauftrag, nie ein Nachtrag zu einer offenen Sitzung.
+        startOeffnen(spracheBeenden: false)
+        eingabeText = auftrag
+        geleerterText = rueckgaengig
+        eingesetzt = (kennung, auftrag)
+        log("oberflaeche", "Reparaturauftrag vorbereitet", wo: "Fehlermitteilung",
+            ergebnis: zurueckgelegt.isEmpty ? nil : "Bisheriger Entwurf zurückgelegt; er kommt zurück, sobald Frank wieder in seinem Gespräch ist und die Blase leer ist.")
+    }
+
+    /// Nach jeder Änderung: erst wenn der Wechsel fertig ist (nie innerhalb der Beobachter der Blase selbst).
+    private func zurueckgelegtVormerken() {
+        guard !zurueckgelegt.isEmpty else { return }
+        Task { zurueckgelegtPruefen() }
+    }
+
+    /// Leere Blase im Gespräch eines zurückgelegten Entwurfs: den jüngsten davon zurück.
+    private func zurueckgelegtPruefen() {
+        guard fehlerAuftragWarten == nil, eingabeText.isEmpty, !Diktat.shared.aktiv, !Diktat.shared.schreibtMit else { return }
+        guard let i = zurueckgelegt.lastIndex(where: { $0.sitzung == gespraech?.id }) else { return }
+        // Eben weggeworfener Auftrag: Sein „Rückgängig“ entfällt gleich, darum bleibt er über die Mitteilung erreichbar.
+        if let e = eingesetzt, geleerterText == e.text {
+            FehlerAuftrag.ablegen(e.kennung, e.text)
+            log("oberflaeche", "Verworfener Reparaturauftrag bleibt über die Mitteilung erreichbar", wo: "Fehlermitteilung")
+        }
+        eingesetzt = nil
+        let z = zurueckgelegt.remove(at: i)
+        eingabeText = z.text
+        log("oberflaeche", "Zurückgelegter Entwurf wieder da", wo: "Fehlermitteilung")
     }
 
     private func entwurfOderNeu() -> Gespraech {

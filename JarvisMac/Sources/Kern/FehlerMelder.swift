@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 /// Zeigt Frank jeden Fehler von Jarvis als sichtbare, stille Mitteilung „Jarvis-Fehler: <Funktion>“ (wie FehlerMelder.kt am Handy
 /// ab 1.8.1010): welche Funktion, welcher Fehler, bekannte Ursache, ob eine Rückfallebene gegriffen hat. Gespeist aus `log("fehler", …)`
@@ -6,6 +7,8 @@ import Foundation
 /// selbst eine Sprachausgabe. Schutz vor Schleifen und Flut: Das Melden schreibt selbst nie einen Fehler ins Logbuch (nur NSLog);
 /// je Funktion, Fehlerart und Ausgang höchstens eine Mitteilung in 30 Minuten; je Stunde höchstens 12, mit eigenem Kontingent für
 /// Vorrang-Meldungen (Sprachausgabe), damit häufige andere Fehler sie nicht verdrängen.
+/// Ab 1.0.87 wie am Handy (1.8.1016/1.8.1018): Ein Klick auf die Mitteilung bereitet einen Reparaturauftrag an Opus 5.5 vor (FehlerAuftrag).
+/// Dafür erscheint sie über UNUserNotificationCenter; ohne Erlaubnis oder wenn das scheitert, wie bisher per osascript ohne Auftrag.
 @MainActor final class FehlerMelder {
     static let shared = FehlerMelder()
     nonisolated static let sperre: TimeInterval = 30 * 60
@@ -19,7 +22,9 @@ import Foundation
     /// beteiligt oder unbekannt, sonst ein Satz, ob und womit sie gegriffen hat. `stimme`: bei der Sprachausgabe der Anbieter der
     /// gescheiterten Stimme. `vorrang`: eigenes Stundenkontingent. Kehrt sofort zurück; gezeigt wird im Hintergrund.
     nonisolated static func melde(_ funktion: String, _ fehler: String, rueckfall: String? = nil, stimme: String? = nil, vorrang: Bool = false) {
-        Task { @MainActor in shared.zeigeWennFaellig(funktion, fehler, rueckfall: rueckfall, stimme: stimme, vorrang: vorrang) }
+        // Zeitpunkt des Fehlers, nicht der Anzeige: Er steht im vorbereiteten Reparaturauftrag.
+        let zeit = Date()
+        Task { @MainActor in shared.zeigeWennFaellig(funktion, fehler, rueckfall: rueckfall, stimme: stimme, vorrang: vorrang, zeit: zeit) }
     }
 
     /// Funktion aus einem Logbuch-Text: der Teil vor dem ersten Doppelpunkt („Diktat: …“ → „Diktat“), sonst der Text selbst.
@@ -28,7 +33,7 @@ import Foundation
         return String(kopf.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
     }
 
-    private func zeigeWennFaellig(_ funktion: String, _ roh: String, rueckfall rueckfallRoh: String?, stimme: String?, vorrang: Bool) {
+    private func zeigeWennFaellig(_ funktion: String, _ roh: String, rueckfall rueckfallRoh: String?, stimme: String?, vorrang: Bool, zeit: Date) {
         // Geschwärzt wie im Logbuch: Mitteilungen bleiben in der Mitteilungszentrale stehen.
         let fehler = Geheimnisse.schwaerzen(roh)
         let rueckfall = rueckfallRoh.map(Geheimnisse.schwaerzen)
@@ -48,13 +53,48 @@ import Foundation
         text += "Rückfallebene: \(rueckfall ?? "nicht beteiligt oder unbekannt")\n"
         text += "Einzelheiten: Einstellungen → Logbuch."
         let titel = String("Jarvis-Fehler: \(funktion)".prefix(80))
+        let ursache = Self.ursache(fehler)
+        let version = AppInfo.stand.isEmpty || AppInfo.stand.hasPrefix("__") ? AppInfo.version : "\(AppInfo.version) (Stand \(AppInfo.stand))"
         Task.detached {
+            // Mit Erlaubnis: Auftrag ablegen und die Mitteilung mit seiner Kennung zeigen; ein Klick bereitet ihn vor.
+            if await Self.mitteilungErlaubt() {
+                let kennung = UUID().uuidString
+                let verlauf = FehlerAuftrag.letzteFehler(funktion, hoechstens: 8)
+                let auftrag = FehlerAuftrag.text(FehlerAuftrag.Diagnose(funktion: funktion, fehler: fehler, ursache: ursache, rueckfall: rueckfall, stimme: stimme,
+                    zeit: FehlerAuftrag.zeit(zeit), version: version, geraet: FehlerAuftrag.geraet, verlauf: verlauf))
+                FehlerAuftrag.ablegen(kennung, auftrag)
+                if await Self.zeige(titel, text, kennung: kennung) { return }
+                FehlerAuftrag.verbrauchen(kennung)
+            }
             let r = await Shell.mitteilung(titel, text)
             if r.code != 0 { NSLog("JarvisFehlerMelder: Mitteilung nicht möglich: %@", String((r.fehler.isEmpty ? r.ausgabe : r.fehler).prefix(200))) }
         }
         // Art „system“: Das Eintragen der Meldung löst nie eine weitere Meldung aus.
         log("system", "Fehlermeldung angezeigt", ergebnis: "\(funktion) | \(fehler.prefix(120)) | \(rueckfall ?? "-")")
     }
+
+    nonisolated static func mitteilungErlaubt() async -> Bool {
+        let s = await UNUserNotificationCenter.current().notificationSettings()
+        return s.authorizationStatus == .authorized || s.authorizationStatus == .provisional
+    }
+
+    /// Still (ohne Ton) über die Mitteilungszentrale; die Kennung führt beim Klick zum abgelegten Reparaturauftrag.
+    nonisolated static func zeige(_ titel: String, _ text: String, kennung: String) async -> Bool {
+        let inhalt = UNMutableNotificationContent()
+        inhalt.title = titel
+        inhalt.body = text
+        inhalt.threadIdentifier = "jarvis-fehler"
+        inhalt.userInfo = [kennungSchluessel: kennung]
+        do {
+            try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "jarvis-fehler-\(kennung)", content: inhalt, trigger: nil))
+            return true
+        } catch {
+            NSLog("JarvisFehlerMelder: Mitteilung über die Mitteilungszentrale nicht möglich: %@", error.localizedDescription)
+            return false
+        }
+    }
+
+    nonisolated static let kennungSchluessel = "fehler_auftrag_kennung"
 
     /// Grobe Fehlerart: ohne lange Zahlen (Kennungen, Zeiten) und Anführungen, damit dieselbe Störung nicht bei jeder Wiederholung neu meldet.
     /// Statuscodes (bis drei Ziffern) bleiben: Ein 401 nach einem 529 ist eine andere Störung.
@@ -91,5 +131,21 @@ import Foundation
             return "Die gewählte Stimme ist nicht verfügbar oder falsch eingestellt."
         }
         return "Nicht eindeutig; Einzelheiten stehen im Logbuch."
+    }
+}
+
+/// Empfänger der Mitteilungen von Jarvis: zeigt sie auch, solange Jarvis vorn ist, und führt den Klick auf eine Fehlermitteilung
+/// zum Reparaturauftrag (AppSteuerung.fehlerAuftragOeffnen). Wird gleich beim Start gesetzt, damit auch ein Klick, der Jarvis startet, ankommt.
+final class MitteilungsEmpfaenger: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = MitteilungsEmpfaenger()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let kennung = response.notification.request.content.userInfo[FehlerMelder.kennungSchluessel] as? String else { return }
+        await MainActor.run { AppSteuerung.shared.fehlerAuftragOeffnen(kennung) }
     }
 }
