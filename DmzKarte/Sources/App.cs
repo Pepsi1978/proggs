@@ -94,6 +94,7 @@ public sealed class MainWindow : Window
                 if (!e.Source.StartsWith("https://dmz.karte/", StringComparison.OrdinalIgnoreCase)) return;
                 string msg;
                 try { msg = e.TryGetWebMessageAsString(); } catch { return; }
+                if (msg == "fullscreen:1" || msg == "fullscreen:0") { SetVollbild(msg == "fullscreen:1"); return; }
                 if (msg == null || !msg.StartsWith("capture:", StringComparison.Ordinal) || _capturing) return;
                 int.TryParse(msg.AsSpan(8), out var sek);
                 await CaptureAsync(Math.Clamp(sek, 2, 30));
@@ -110,7 +111,30 @@ public sealed class MainWindow : Window
         }
     }
 
-    private bool _capturing;
+    private bool _capturing, _vollbild;
+    private WindowState _vorVollbild = WindowState.Maximized;
+
+    // Vollbild ohne Titelleiste: rahmenloses, maximiertes Fenster deckt auch die Windows-Taskleiste ab.
+    private void SetVollbild(bool an)
+    {
+        if (an == _vollbild) return;
+        _vollbild = an;
+        if (an)
+        {
+            _vorVollbild = WindowState == WindowState.Minimized ? WindowState.Maximized : WindowState;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Normal;   // erst Normal, sonst übernimmt Windows die alte Maximiert-Fläche ohne Taskleiste
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanResize;
+            WindowState = WindowState.Normal;
+            WindowState = _vorVollbild;
+        }
+    }
 
     private async Task CaptureAsync(int sekunden)
     {

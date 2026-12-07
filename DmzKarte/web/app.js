@@ -1278,13 +1278,16 @@ $('#zIn').onclick = () => smoothZoom(vw / 2, vh / 2, 1.8);
 $('#zOut').onclick = () => smoothZoom(vw / 2, vh / 2, 1 / 1.8);
 $('#zFit').onclick = () => { measure(); const s0 = fitScale(); flyTo([(X0 + X1) / 2, (Y0 + Y1) / 2], s0 / cam.fit, 450); };
 $('#measureBtn').onclick = () => setMode(st.mode === 'measure' ? null : 'measure');
+$('#fsBtn').onclick = () => toggleFs();
 
 document.addEventListener('keydown', e => {
+  if ((e.altKey && e.key.toLowerCase() === 'm') || e.key === 'F11') { e.preventDefault(); toggleFs(); return; }
   const ae = document.activeElement;
   const typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|)$/.test(ae.type || '')));
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#search').focus(); $('#search').select(); return; }
   if (e.key === 'Escape') {
     if (!$('#modal').hidden) return closeModal();
+    if (fsOn) return toggleFs(false);
     if (typing) { document.activeElement.blur(); $('#searchResults').classList.remove('on'); return; }
     if (st.mode) { if (st.mode === 'route') cancelDraft(); else setMode(null); return; }
     if (playState) return stopPlay();
@@ -1520,6 +1523,7 @@ function openHelp() {
   <tr><td><kbd>M</kbd></td><td>Entfernung messen</td></tr>
   <tr><td><kbd>G</kbd> / <kbd>L</kbd></td><td>Raster / Markernamen umschalten</td></tr>
   <tr><td><kbd>B</kbd></td><td>Seitenleiste ein-/ausblenden</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>M</kbd> / <kbd>F11</kbd></td><td>Vollbild: nur die Karte (<kbd>Esc</kbd> beendet)</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Auswahl, Modus oder Route schließen</td></tr></table>`);
 }
 $('#helpBtn').onclick = openHelp;
@@ -1548,6 +1552,18 @@ function setSide(show) {
   stage.append(H('button', { id: 'sideOpen', title: 'Seitenleiste einblenden (B)', onclick: () => setSide(true) }, '☰'));
   setSide(st.opts.side !== false);
 })();
+/* ---------------- Vollbild: nur die Karte, ohne Titelleiste und Taskleiste ---------------- */
+let fsOn = false;
+function toggleFs(on) {
+  fsOn = on === undefined ? !fsOn : !!on;
+  $('#app').classList.toggle('fs', fsOn);
+  const b = $('#fsBtn'); if (b) b.classList.toggle('on', fsOn);
+  const wv = window.chrome && window.chrome.webview;
+  if (wv) wv.postMessage('fullscreen:' + (fsOn ? 1 : 0));
+  else if (fsOn && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { });
+  else if (!fsOn && document.fullscreenElement) document.exitFullscreen().catch(() => { });
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsOn && !(window.chrome && window.chrome.webview)) toggleFs(false); });
 function renderAll() { renderCats(); renderRoutes(); renderMissions(); renderKeys(); renderMine(); emptyHint(); }
 function emptyHint() {
   let h = $('#emptyHint');
