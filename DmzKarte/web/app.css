@@ -89,9 +89,9 @@ button.wide:hover { background: #24362c; }
 .bar > div { height: 100%; background: var(--accent2); }
 
 /* ---------- Karte ---------- */
-#stage { position: relative; overflow: hidden; background: #0e2230; cursor: grab; }
-#stage.dragging { cursor: grabbing; }
-#stage.picking { cursor: crosshair; }
+#stage { position: relative; overflow: hidden; background: #0e2230; cursor: none; }
+#stage.dragging { cursor: none; }
+#stage.picking { cursor: none; }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .area-label { font-family: "Bahnschrift", "Segoe UI", sans-serif; font-weight: 600; letter-spacing: .25em; text-transform: uppercase; fill: rgba(235, 240, 230, .55); paint-order: stroke; stroke: rgba(0,0,0,.35); stroke-width: 3; pointer-events: none; transition: opacity .25s; }
@@ -100,12 +100,13 @@ button.wide:hover { background: #24362c; }
 .area-label.minor { opacity: 0; }
 [data-z="2"] .area-label.minor, [data-z="3"] .area-label.minor, [data-z="4"] .area-label.minor { opacity: 1; }
 
-.gridline { stroke: rgba(255,255,255,.13); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gridline { stroke: rgba(255,140,0,.55); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .hide-grid .gridline, .hide-grid #gridLabels { display: none; }
 .hide-zones .zone { display: none; }
 
-#gridLabels { position: absolute; inset: 0; pointer-events: none; font: 600 11px "Bahnschrift", sans-serif; color: rgba(255,255,255,.55); }
-#gridLabels span { position: absolute; transform: translate(-50%, -50%); text-shadow: 0 1px 2px #000; }
+#gridLabels { position: absolute; inset: 0; pointer-events: none; font: 700 13px "Bahnschrift", sans-serif; color: #ff8c00; }
+#gridLabels span { position: absolute; transform: translate(-50%, -50%); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+#gridLabels b.cell { position: absolute; font: 700 12px "Bahnschrift", sans-serif; color: #ff8c00; text-shadow: 0 0 3px #000, 0 0 2px #000; }
 
 /* Overlay-Elemente (Bildschirmkoordinaten) */
 .mk { cursor: pointer; }
@@ -242,3 +243,12 @@ table.keys td { padding: 4px 14px 4px 0; }
 
 #loadPanel .lp-full { background: rgba(232,178,58,.1); border: 1px solid rgba(232,178,58,.4); border-radius: 8px; padding: 9px 12px; margin: 14px 0 4px; font-size: 13px; line-height: 1.5; text-align: left; }
 #loadPanel .lp-full a, #imgCtl a { color: var(--accent); }
+
+/* Fadenkreuz am Mauszeiger */
+#xhair { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 8; display: none; }
+#xhair i { position: absolute; background: #ff8c00; box-shadow: 0 0 2px #000; }
+#xhair i.h { left: -13px; top: -0.5px; width: 26px; height: 1px; }
+#xhair i.v { left: -0.5px; top: -13px; width: 1px; height: 26px; }
+#xhair span { position: absolute; left: 12px; top: 10px; font: 700 15px "Bahnschrift", sans-serif; color: #ff8c00; white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 2px #000, 0 1px 2px #000; }
+#zoomCtl, #modeBar, #routeBar, #miniWrap, #detail, #loadPanel, #compass, #status { cursor: default; }

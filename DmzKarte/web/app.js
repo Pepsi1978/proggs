@@ -1179,7 +1179,29 @@ function drawGridLabels() {
     const [, y] = toScreen([0, (r - .5) * U]); if (y < 0 || y > vh) continue;
     gl.append(H('span', { style: `left:${leftX}px;top:${y}px` }, r));
   }
+  // Feldname oben links in jeder sichtbaren Zelle, sobald die Zellen groß genug sind
+  if (U * cam.s < 46) return;
+  for (let i = 0; i < COLS.length; i++) for (let r = 0; r <= (META.rows || 9); r++) {
+    const [x, y] = toScreen([i * U, (r - 1) * U]);
+    if (x > vw || y > vh || x + U * cam.s < 0 || y + U * cam.s < 0) continue;
+    gl.append(H('b', { class: 'cell', style: `left:${x + 5}px;top:${y + 4}px` }, COLS[i] + r));
+  }
 }
+// Fadenkreuz am Mauszeiger mit Rasterfeld daneben
+const xh = H('div', { id: 'xhair' }, H('i', { class: 'h' }), H('i', { class: 'v' }), H('span', {}));
+stage.append(xh);
+function moveXhair(cx, cy) {
+  const r = stage.getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
+  const [wx, wy] = toWorld(x, y);
+  xh.style.transform = `translate(${x}px,${y}px)`; xh.style.display = 'block';
+  const g = gridRef(wx, wy);
+  // Feinposition im Feld (wie Ziffernblock 1–9: 7 8 9 oben, 1 2 3 unten) hilft beim Finden im Spiel
+  const fx = ((wx % U) + U) % U / U, fy = ((wy % U) + U) % U / U;
+  const sub = [7, 8, 9, 4, 5, 6, 1, 2, 3][Math.min(2, Math.floor(fy * 3)) * 3 + Math.min(2, Math.floor(fx * 3))];
+  xh.lastChild.textContent = g === '–' ? '' : g + ' · ' + sub;
+}
+stage.addEventListener('pointermove', e => moveXhair(e.clientX, e.clientY));
+stage.addEventListener('pointerleave', () => (xh.style.display = 'none'));
 const mini = $('#mini'); let miniView;
 function buildMini() {
   mini.setAttribute('viewBox', `${X0} ${Y0} ${WW} ${WH}`);
