@@ -496,17 +496,13 @@ function buildTerrain() {
     S('path', { d: smooth(b.pts.map(gw), false, 1), fill: 'none', stroke: b.color || '#d9463b', 'stroke-width': b.w || 12, 'stroke-dasharray': b.dash || '50 26', opacity: .85 }, g);
   }
 
-  // Gefahrenzonen wie im Spiel: genaue Umrandung, hell durchsichtig gefüllt (rot schraffiert wie das Original)
-  if (!$('#pZoneRot')) {
-    const pat = S('pattern', { id: 'pZoneRot', width: 26, height: 26, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
-    S('rect', { width: 26, height: 26, fill: 'rgba(255,70,60,.20)' }, pat);
-  }
+  // Gefahrenzonen wie im Spiel: genaue Umrandung, hell durchsichtig gefüllt (ohne Schraffur, damit die Karte durchscheint)
   const gO = S('g', { class: 'origzone keep' }, g);
   const sortiert = (D.origZones || []).slice().sort((a, b) => (a.farbe === 'gelb' ? 0 : 1) - (b.farbe === 'gelb' ? 0 : 1));
   for (const z of sortiert) {
     const rot = z.farbe !== 'gelb';
-    const d = z.cw ? circlePath(z.cw, z.rw) : poly(z.pw);
-    S('path', { d, fill: rot ? 'url(#pZoneRot)' : 'rgba(245,220,70,.22)', stroke: rot ? '#ff3b30' : '#f0d23c', 'stroke-width': 2.2,
+    const d = poly(z.pw);
+    S('path', { d, fill: rot ? 'rgba(255,70,60,.20)' : 'rgba(245,220,70,.22)', stroke: rot ? '#ff3b30' : '#f0d23c', 'stroke-width': 2.2,
       'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }, gO);
   }
   const gZ = S('g', { class: 'zone keep', id: 'zonesG' }, g);

@@ -7,6 +7,7 @@
     { "versionCode": 3, "versionName": "1.0.2", "stand": "07.12.2026, 20:47 Uhr", "notiz": "Die App erscheint jetzt in UpdateStation und bekommt Updates von dort." },
     { "versionCode": 4, "versionName": "1.0.3", "stand": "07.12.2026, 21:00 Uhr", "notiz": "Gefahrenzonen wie im Spiel (rot und gelb) eingezeichnet; im Vollbild lässt sich die Seitenleiste ein- und ausblenden." },
     { "versionCode": 5, "versionName": "1.0.4", "stand": "07.12.2026, 21:03 Uhr", "notiz": "Gefahrenzonen bleiben über der geladenen Originalkarte sichtbar; Seitenleiste nach Vollbild und Auf-/Zuklappen richtig." },
-    { "versionCode": 6, "versionName": "1.0.6", "stand": "07.12.2026, 21:16 Uhr", "notiz": "Zonen ohne Schraffur, damit man die Karte dahinter sieht; Reaktor-Strahlungszone nach der offiziellen Karte genauer." }
+    { "versionCode": 6, "versionName": "1.0.6", "stand": "07.12.2026, 21:16 Uhr", "notiz": "Zonen ohne Schraffur, damit man die Karte dahinter sieht; Reaktor-Strahlungszone nach der offiziellen Karte genauer." },
+    { "versionCode": 7, "versionName": "1.0.7", "stand": "07.12.2026, 21:18 Uhr", "notiz": "Umriss des roten Reaktorkerns geglättet." }
   ]
 }
