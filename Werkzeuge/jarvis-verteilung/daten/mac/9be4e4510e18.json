@@ -1,0 +1,13 @@
+{
+ "quelle": "9be4e4510e18ff0914de35989a61e0089cca7a8f",
+ "plattform": "mac",
+ "titel": "Jarvis: Wecklicht bei Befehl beenden, gedimmter Start, Verschiebung vor/nach dem Wecker per Sprache (1.8.990)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-07T05:37:44+01:00",
+ "versuch": 1
+}
