@@ -222,7 +222,7 @@ function stationPt(s) { if (s.ref && byId.get(s.ref)) return byId.get(s.ref).p; 
 const allCats = Object.keys(CATS);
 const st = {
   cats: Object.assign(Object.fromEntries(allCats.map(c => [c, false])), store.get('cats', {})),
-  opts: Object.assign({ grid: true, poi: true, labels: false, cluster: true, hideDone: false, conf: false, zones: false }, store.get('opts', {})),
+  opts: Object.assign({ grid: true, poi: true, labels: false, cluster: true, hideDone: false, conf: false, zones: false, origZones: true }, store.get('opts', {})),
   done: new Set(store.get('done', [])),
   fav: new Set(store.get('fav', [])),
   notes: store.get('notes', {}),
@@ -497,6 +497,21 @@ function buildTerrain() {
   }
 
   // Gefahrenzonen (umschaltbar)
+  // Gefahrenzonen wie im Spiel: genaue Umrandung, hell durchsichtig gefüllt (rot schraffiert wie das Original)
+  if (!$('#pZoneRot')) {
+    const pat = S('pattern', { id: 'pZoneRot', width: 26, height: 26, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+    S('rect', { width: 26, height: 26, fill: 'rgba(255,70,60,.20)' }, pat);
+    S('line', { x1: 0, y1: 0, x2: 0, y2: 26, stroke: 'rgba(255,70,60,.38)', 'stroke-width': 7 }, pat);
+  }
+  const gO = S('g', { class: 'origzone keep' }, g);
+  const sortiert = (D.origZones || []).slice().sort((a, b) => (a.farbe === 'gelb' ? 0 : 1) - (b.farbe === 'gelb' ? 0 : 1));
+  for (const z of sortiert) {
+    const rot = z.farbe !== 'gelb';
+    const d = z.cw ? circlePath(z.cw, z.rw) : poly(z.pw);
+    const el = S('path', { d, fill: rot ? 'url(#pZoneRot)' : 'rgba(245,220,70,.22)', stroke: rot ? '#ff3b30' : '#f0d23c', 'stroke-width': 2.2,
+      'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }, gO);
+    S('title', {}, el).textContent = z.name;
+  }
   const gZ = S('g', { class: 'zone keep', id: 'zonesG' }, g);
   for (const z of (D.zones || [])) {
     const t = THREAT[z.threat]; if (!t) continue;
@@ -1522,14 +1537,14 @@ function showTab(t) {
   $$('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
 }
 $$('.tabs button').forEach(b => (b.onclick = () => showTab(b.dataset.tab)));
-const optMap = { optGrid: 'grid', optPoi: 'poi', optLabels: 'labels', optCluster: 'cluster', optHideDone: 'hideDone', optConf: 'conf', optZones: 'zones' };
+const optMap = { optGrid: 'grid', optPoi: 'poi', optLabels: 'labels', optCluster: 'cluster', optHideDone: 'hideDone', optConf: 'conf', optZones: 'zones', optOrigZones: 'origZones' };
 for (const [id, k] of Object.entries(optMap)) {
   const el = document.getElementById(id); el.checked = !!st.opts[k];
   el.onchange = () => { st.opts[k] = el.checked; applyOpts(); save(); lastClusterS = 0; recluster(); layoutOverlay(); drawGridLabels(); };
 }
 function applyOpts() {
   svg.classList.toggle('hide-grid', !st.opts.grid); stage.classList.toggle('hide-grid', !st.opts.grid);
-  svg.classList.toggle('hide-poi', !st.opts.poi); svg.classList.toggle('hide-zones', !st.opts.zones);
+  svg.classList.toggle('hide-poi', !st.opts.poi); svg.classList.toggle('hide-zones', !st.opts.zones); svg.classList.toggle('hide-origzones', !st.opts.origZones);
 }
 $('#allOn').onclick = () => { allCats.forEach(k => (st.cats[k] = true)); afterFilter(); };
 $('#allOff').onclick = () => { allCats.forEach(k => (st.cats[k] = false)); afterFilter(); };
@@ -1616,7 +1631,7 @@ $('#infoBtn').onclick = () => {
 /* ---------------- Start ---------------- */
 /* ---------------- Seitenleiste ein-/ausblenden ---------------- */
 function setSide(show) {
-  if (window.innerWidth >= 700) { st.opts.side = show; save(); }
+  if (window.innerWidth >= 700 && !$('#app').classList.contains('fs')) { st.opts.side = show; save(); }
   $('#app').classList.toggle('noside', !show);
 }
 (function initSide() {
@@ -1644,9 +1659,11 @@ window.__dmzBack = () => {
   return false;
 };
 /* ---------------- Vollbild: nur die Karte, ohne Titelleiste und Taskleiste ---------------- */
-let fsOn = false;
+let fsOn = false, fsSideVorher = null;
 function toggleFs(on) {
   fsOn = on === undefined ? !fsOn : !!on;
+  if (fsOn) { fsSideVorher = !$('#app').classList.contains('noside'); $('#app').classList.add('noside'); }
+  else if (fsSideVorher !== null) { $('#app').classList.toggle('noside', !fsSideVorher); fsSideVorher = null; }
   $('#app').classList.toggle('fs', fsOn);
   const b = $('#fsBtn'); if (b) b.classList.toggle('on', fsOn);
   const wv = window.chrome && window.chrome.webview;

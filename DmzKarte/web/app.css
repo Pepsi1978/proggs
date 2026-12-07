@@ -267,8 +267,7 @@ table.keys td { padding: 4px 14px 4px 0; }
 #app.noside #sideOpen { display: block; }
 
 /* Vollbild: Seitenleiste weg, nur die Karte */
-#app.fs { grid-template-columns: 0 1fr auto; }
-#app.fs #side, #app.fs #sideOpen { display: none !important; }
+/* Vollbild: Leiste startet eingeklappt, ☰ bleibt sichtbar und klappt sie bei Bedarf auf */
 #fsBtn.on { border-color: var(--accent); color: var(--accent); }
 
 /* feste Spalten, damit die Karte beim Ausblenden der Leiste nicht in Spalte 1 rutscht */
@@ -307,3 +306,6 @@ html.android #app:has(#detail.on) #zoomCtl, html.android #app:has(#detail.on) #m
   #routeBar { left: 8px; right: 8px; max-width: none; transform: none; }
   html.android #app:has(#detail.on) #zoomCtl, html.android #app:has(#detail.on) #miniWrap, html.android #app:has(#detail.on) #compass { right: 14px; }
 }
+
+.hide-origzones .origzone { display: none; }
+.origzone path { pointer-events: none; }
