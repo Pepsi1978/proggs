@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Zepp-Waagenabruf und Abrufstand-Karte laufen nur am Handy; der Mac spiegelt die Biomarker über das Relay und bekommt die neuen Hinweise automatisch",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T06:05:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T06:10:01+01:00"
 }
