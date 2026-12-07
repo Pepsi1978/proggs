@@ -266,7 +266,6 @@ table.keys td { padding: 4px 14px 4px 0; }
   background: rgba(14,20,24,.9); color: var(--text); font-size: 18px; cursor: pointer; }
 #app.noside #sideOpen { display: block; }
 
-/* Vollbild: Seitenleiste weg, nur die Karte */
 /* Vollbild: Leiste startet eingeklappt, ☰ bleibt sichtbar und klappt sie bei Bedarf auf */
 #fsBtn.on { border-color: var(--accent); color: var(--accent); }
 

@@ -496,7 +496,6 @@ function buildTerrain() {
     S('path', { d: smooth(b.pts.map(gw), false, 1), fill: 'none', stroke: b.color || '#d9463b', 'stroke-width': b.w || 12, 'stroke-dasharray': b.dash || '50 26', opacity: .85 }, g);
   }
 
-  // Gefahrenzonen (umschaltbar)
   // Gefahrenzonen wie im Spiel: genaue Umrandung, hell durchsichtig gefüllt (rot schraffiert wie das Original)
   if (!$('#pZoneRot')) {
     const pat = S('pattern', { id: 'pZoneRot', width: 26, height: 26, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
@@ -508,9 +507,8 @@ function buildTerrain() {
   for (const z of sortiert) {
     const rot = z.farbe !== 'gelb';
     const d = z.cw ? circlePath(z.cw, z.rw) : poly(z.pw);
-    const el = S('path', { d, fill: rot ? 'url(#pZoneRot)' : 'rgba(245,220,70,.22)', stroke: rot ? '#ff3b30' : '#f0d23c', 'stroke-width': 2.2,
+    S('path', { d, fill: rot ? 'url(#pZoneRot)' : 'rgba(245,220,70,.22)', stroke: rot ? '#ff3b30' : '#f0d23c', 'stroke-width': 2.2,
       'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }, gO);
-    S('title', {}, el).textContent = z.name;
   }
   const gZ = S('g', { class: 'zone keep', id: 'zonesG' }, g);
   for (const z of (D.zones || [])) {
@@ -1399,7 +1397,7 @@ function applyBaseImg() {
     if (!$('#cMapRect')) { const cp = S('clipPath', { id: 'cMapRect' }, defs); S('rect', { x: X0, y: Y0, width: WW, height: WH }, cp); }
     im.setAttribute('clip-path', 'url(#cMapRect)');
   }
-  g.insertBefore(im, $('#zonesG'));
+  g.insertBefore(im, $('.origzone') || $('#zonesG'));
 }
 function renderImgCtl() {
   const el = $('#imgCtl'); if (!el) return; el.innerHTML = '';
@@ -1645,6 +1643,7 @@ function setSide(show) {
   // Beim Auf-/Zuklappen: schmal → Schublade zu, breit → gespeicherte Wahl
   let warSchmal = schmal();
   window.addEventListener('resize', () => { const jetzt = schmal(); if (jetzt === warSchmal) return; warSchmal = jetzt;
+    if ($('#app').classList.contains('fs')) return;   // im Vollbild entscheidet der Nutzer per ☰
     $('#app').classList.toggle('noside', jetzt ? true : st.opts.side === false); });
 })();
 // Zurück-Taste (Android): true = in der Karte erledigt
@@ -1662,8 +1661,13 @@ window.__dmzBack = () => {
 let fsOn = false, fsSideVorher = null;
 function toggleFs(on) {
   fsOn = on === undefined ? !fsOn : !!on;
-  if (fsOn) { fsSideVorher = !$('#app').classList.contains('noside'); $('#app').classList.add('noside'); }
-  else if (fsSideVorher !== null) { $('#app').classList.toggle('noside', !fsSideVorher); fsSideVorher = null; }
+  if (fsOn) { fsSideVorher = { offen: !$('#app').classList.contains('noside'), schmal: window.innerWidth < 700 }; $('#app').classList.add('noside'); }
+  else if (fsSideVorher !== null) {
+    const schmalJetzt = window.innerWidth < 700;
+    // Breite hat sich im Vollbild geändert (Fold auf-/zugeklappt, Fenster) → Standard der neuen Breite statt des alten Zustands
+    const offen = schmalJetzt !== fsSideVorher.schmal ? (!schmalJetzt && st.opts.side !== false) : fsSideVorher.offen;
+    $('#app').classList.toggle('noside', !offen); fsSideVorher = null;
+  }
   $('#app').classList.toggle('fs', fsOn);
   const b = $('#fsBtn'); if (b) b.classList.toggle('on', fsOn);
   const wv = window.chrome && window.chrome.webview;

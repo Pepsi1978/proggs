@@ -11,7 +11,6 @@ def hexagon(cx, cy, r):
 
 def zeichne(n):
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
     # Grund: abgerundetes dunkles Quadrat mit leichtem Verlauf
     grund = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     gd = ImageDraw.Draw(grund)
