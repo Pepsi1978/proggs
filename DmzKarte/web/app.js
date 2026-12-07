@@ -1330,6 +1330,8 @@ async function idbSet(k, v) {
   try {
     const db = await idb();
     await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); if (v == null) t.objectStore('kv').delete(k); else t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+    const wv = window.chrome && window.chrome.webview;
+    if (k === 'baseImg' && wv) wv.postMessage('saveImg:' + JSON.stringify(v == null ? null : v));
     return true;
   } catch (err) { alert('Das Kartenbild konnte nicht dauerhaft gespeichert werden (' + ((err && err.name) || 'Fehler') + '). Es bleibt nur bis zum Schließen sichtbar.'); return false; }
 }
@@ -1357,6 +1359,8 @@ function renderImgCtl() {
   const el = $('#imgCtl'); if (!el) return; el.innerHTML = '';
   if (host) el.append(H('button', { class: 'btn primary', onclick: captureFromGame }, baseImg ? 'Neu aus dem Spiel aufnehmen' : 'Aus dem Spiel aufnehmen'));
   el.append(H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, 'Bilddatei wählen…'));
+  if (host && baseImg) el.append(H('p', { class: 'hint' }, 'Gesichert auf diesem PC (wird bei Bedarf automatisch neu geladen). ',
+    H('a', { href: '#', onclick: e => { e.preventDefault(); host.postMessage('openImgDir'); } }, 'Ordner öffnen')));
   if (META.fullMapUrl) el.append(H('p', { class: 'hint' }, 'Volle Auflösung: ', H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Karte' + (META.fullMapLabel ? ' ' + META.fullMapLabel : '') + ' öffnen'), ', Rechtsklick → „Bild kopieren“, hier Strg+V.'));
   if (!baseImg) { el.append(H('p', { class: 'hint' }, host ? 'Tac-Map im Spiel öffnen, dann „Aus dem Spiel aufnehmen“. Das Bild bleibt nur auf diesem PC.' : 'Screenshot der Tac-Map mit Strg+V einfügen oder Bilddatei wählen.')); return; }
   const op = H('input', { type: 'range', min: 20, max: 100, value: Math.round((baseImg.op ?? 1) * 100), class: 'img-op' });
@@ -1452,7 +1456,21 @@ function initBaseImg() {
     loadImgFile(it.getAsFile());
   });
   applyBaseImg();
-  idbGet('baseImg').then(v => { if (v && v.url) baseImg = v; imgChecked = true; applyBaseImg(); renderImgCtl(); });
+  idbGet('baseImg').then(v => {
+    if (v && v.url) { baseImg = v; imgChecked = true; applyBaseImg(); renderImgCtl(); return; }
+    if (!host) { imgChecked = true; applyBaseImg(); renderImgCtl(); return; }
+    // Sicherung auf dem PC fragen; ohne Antwort nach 2 s das Ladefeld zeigen
+    const fallback = setTimeout(() => { imgChecked = true; applyBaseImg(); renderImgCtl(); }, 2000);
+    const onMsg = ev => {
+      const d = ev.data; if (!d || d.type !== 'savedImg') return;
+      host.removeEventListener('message', onMsg); clearTimeout(fallback);
+      let saved = null; try { saved = d.data ? JSON.parse(d.data) : null; } catch { }
+      if (saved && saved.url && saved.frame) { baseImg = saved; idbSet('baseImg', saved); }
+      imgChecked = true; applyBaseImg(); renderImgCtl();
+    };
+    host.addEventListener('message', onMsg);
+    host.postMessage('loadImg');
+  });
 }
 
 /* ---------------- Tabs, Optionen, Suche verdrahten ---------------- */

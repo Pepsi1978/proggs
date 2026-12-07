@@ -95,6 +95,14 @@ public sealed class MainWindow : Window
                 string msg;
                 try { msg = e.TryGetWebMessageAsString(); } catch { return; }
                 if (msg == "fullscreen:1" || msg == "fullscreen:0") { SetVollbild(msg == "fullscreen:1"); return; }
+                if (msg != null && msg.StartsWith("saveImg:", StringComparison.Ordinal)) { var j = msg.Substring(8); await Task.Run(() => KarteSichern(j)); return; }
+                if (msg == "loadImg")
+                {
+                    var text = await Task.Run(KarteLaden);
+                    _web.CoreWebView2?.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new { type = "savedImg", data = text }));
+                    return;
+                }
+                if (msg == "openImgDir") { Directory.CreateDirectory(KartenOrdner); Process.Start(new ProcessStartInfo("explorer.exe", $"\"{KartenOrdner}\"") { UseShellExecute = true }); return; }
                 if (msg == null || !msg.StartsWith("capture:", StringComparison.Ordinal) || _capturing) return;
                 int.TryParse(msg.AsSpan(8), out var sek);
                 await CaptureAsync(Math.Clamp(sek, 2, 30));
@@ -109,6 +117,42 @@ public sealed class MainWindow : Window
                 "Download: https://developer.microsoft.com/microsoft-edge/webview2/\n\nDetails: " + ex.Message,
                 "DMZ-Karte", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    // Sicherung der Originalkarte auf diesem PC (nicht im Repo): JSON mit Bild + Rahmen und das Bild als Datei
+    private static readonly string KartenOrdner = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DmzKarte", "Originalkarte");
+
+    private static void KarteSichern(string json)
+    {
+        try
+        {
+            Directory.CreateDirectory(KartenOrdner);
+            var jsonPfad = Path.Combine(KartenOrdner, "originalkarte.json");
+            foreach (var alt in Directory.GetFiles(KartenOrdner, "Originalkarte.*")) File.Delete(alt);
+            if (string.IsNullOrWhiteSpace(json) || json == "null") { if (File.Exists(jsonPfad)) File.Delete(jsonPfad); return; }
+            File.WriteAllText(jsonPfad + ".tmp", json);
+            File.Move(jsonPfad + ".tmp", jsonPfad, true);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("url", out var u)) return;
+            var url = u.GetString() ?? "";
+            var komma = url.IndexOf(',');
+            if (!url.StartsWith("data:image/", StringComparison.Ordinal) || komma < 0) return;
+            var mime = url.Substring(11, url.IndexOf(';') - 11);
+            var ext = mime switch { "jpeg" => "jpg", "png" => "png", "webp" => "webp", "gif" => "gif", "bmp" => "bmp", _ => "img" };
+            File.WriteAllBytes(Path.Combine(KartenOrdner, "Originalkarte." + ext), Convert.FromBase64String(url.Substring(komma + 1)));
+        }
+        catch { /* Sicherung ist nur ein Zusatz – Fehler nie an die Oberfläche */ }
+    }
+
+    private static string KarteLaden()
+    {
+        try
+        {
+            var jsonPfad = Path.Combine(KartenOrdner, "originalkarte.json");
+            return File.Exists(jsonPfad) ? File.ReadAllText(jsonPfad) : null;
+        }
+        catch { return null; }
     }
 
     private bool _capturing, _vollbild;

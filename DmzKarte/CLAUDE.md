@@ -11,6 +11,7 @@ Windows-App (.NET 10 WPF + WebView2): interaktive Karte der MW4-DMZ-Karte Hajin.
 ## Hintergrund: nur die Originalkarte (Wunsch Frank, 07.12.2026)
 - Hauptweg: Knopf „Aus dem Spiel aufnehmen“ – die App minimiert sich 6 s und fotografiert per BitBlt den Monitor unter dem Mauszeiger (nur Bildschirmfoto, kein Zugriff auf Spielprozess oder -dateien); gespeichert wird erst nach der 2-Klick-Ausrichtung. Daneben Datei, Drag & Drop oder Strg+V. Gespeichert in IndexedDB, nur lokal. Bekannte Kartenbilder (Seitenverhältnis + Pixelbreite, `meta.imgFrames`) sitzen sofort, der Knopf „Standardrahmen“ stellt deren Rahmen wieder her; alle anderen Bilder (Aufnahmen, Screenshots) werden immer per 2 Klicks (Zitadelle, NuriGO Mall) ausgerichtet und erst danach gespeichert.
 - Nie ein Spielbild ins Repo oder in die App legen (Urheberrecht, Repo ist auf GitHub).
+- Sicherung nur lokal: `%LOCALAPPDATA%\DmzKarte\Originalkarte\originalkarte.json` (+ Bilddatei). Ist IndexedDB leer, lädt die App von dort (Nachrichten `saveImg:`/`loadImg`/`openImgDir`).
 - Volle Auflösung: Link auf `meta.fullMapUrl` (dmzcodex 4096×4096); der Nutzer kopiert das Bild selbst (Strg+V). Bekannte Bildformate werden am Seitenverhältnis erkannt (`meta.imgFrames`) und sitzen ohne Ausrichten.
 - Es gibt keine eigene Geländezeichnung mehr (`data-terrain.js` gelöscht); `buildTerrain` erzeugt nur noch Gefahrenzonen und Raster.
 - Spielinterne Dateien nie auslesen oder entpacken (Anti-Cheat, Nutzungsbedingungen); das Original kommt nur über Bildschirmaufnahme bzw. Screenshot.
