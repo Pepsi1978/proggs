@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Wecklicht-Steuerung (Beenden, gedimmter Start, Verschiebung) lebt in GoveeLampe/Einstellungen des Handys; JarvisMac hat keine Govee-Anbindung, Sprachbefehle laufen über die Handy-Werkzeuge",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T05:37:44+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T05:38:52+01:00"
 }
