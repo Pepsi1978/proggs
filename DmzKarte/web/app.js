@@ -1331,6 +1331,7 @@ function renderImgCtl() {
   const el = $('#imgCtl'); if (!el) return; el.innerHTML = '';
   if (host) el.append(H('button', { class: 'btn primary', onclick: captureFromGame }, baseImg ? 'Neu aus dem Spiel aufnehmen' : 'Aus dem Spiel aufnehmen'));
   el.append(H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, 'Bilddatei wählen…'));
+  if (META.fullMapUrl) el.append(H('p', { class: 'hint' }, 'Volle Auflösung: ', H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Karte 4096 px öffnen'), ', Rechtsklick → „Bild kopieren“, hier Strg+V.'));
   if (!baseImg) { el.append(H('p', { class: 'hint' }, host ? 'Tac-Map im Spiel öffnen, dann „Aus dem Spiel aufnehmen“. Das Bild bleibt nur auf diesem PC.' : 'Screenshot der Tac-Map mit Strg+V einfügen oder Bilddatei wählen.')); return; }
   const op = H('input', { type: 'range', min: 20, max: 100, value: Math.round((baseImg.op ?? 1) * 100), class: 'img-op' });
   op.oninput = () => { baseImg.op = op.value / 100; const im = $('#baseImg'); if (im) im.setAttribute('opacity', baseImg.op); };
@@ -1366,7 +1367,11 @@ function useImage(url, screenshot) {
       applyBaseImg(); renderImgCtl(); fitView(); setMode('calib');
       return;
     }
-    baseImg = { url, frame, op: 1, clip: true };
+    const asp = probe.naturalWidth / probe.naturalHeight;
+    const known = (META.imgFrames || []).find(k => Math.abs(asp - k.aspect) < 0.02);
+    if (!known) { useImage(url, true); return; } // unbekanntes Format → wie Aufnahme ausrichten
+    frame = { ...known.frame };
+    baseImg = { url, frame, op: 1, clip: false };
     idbSet('baseImg', baseImg); applyBaseImg(); renderImgCtl(); fitView();
     // Festungen für die Prüfung zeigen, danach wieder wie vorher
     if (!st.cats.fortress && fortRestore === null) { fortRestore = false; st.cats.fortress = true; afterFilter(); emptyHint(); }
@@ -1397,6 +1402,10 @@ function initBaseImg() {
       H('li', {}, 'Hier auf „Aus dem Spiel aufnehmen“ klicken. Die App verschwindet für 6 Sekunden – in der Zeit ins Spiel wechseln (Alt+Tab), die Karte muss sichtbar sein.'),
       H('li', {}, 'Die App kommt zurück: zweimal klicken (Zitadelle, NuriGO Mall), fertig. Ab dann zeigt sie bei jedem Start diese Originalkarte.')),
     host ? H('button', { class: 'btn primary', onclick: captureFromGame }, 'Aus dem Spiel aufnehmen') : null,
+    META.fullMapUrl ? H('div', { class: 'lp-full' },
+      H('b', {}, 'Ganze Karte in voller Auflösung (4096 × 4096): '),
+      H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Bild im Browser öffnen'),
+      ', dort Rechtsklick → „Bild kopieren“, hier Strg+V. Passt sofort, ohne Ausrichten.') : null,
     H('p', { class: 'hint' }, 'Alternativ: Screenshot mit Win+Umschalt+S und hier Strg+V – oder eine Bilddatei ',
       H('a', { href: '#', onclick: e => { e.preventDefault(); $('#imgFile').click(); } }, 'auswählen'), ' bzw. hierher ziehen. Spiel am besten im Modus „Randlos“.'));
   stage.append(lp);

@@ -239,3 +239,6 @@ table.keys td { padding: 4px 14px 4px 0; }
 #loadPanel ol.lp-steps li { margin-bottom: 6px; }
 #loadPanel .hint a { color: var(--accent); }
 #stage.calib #overlay .mk, #stage.calib #overlay .cluster { opacity: .18; pointer-events: none; }
+
+#loadPanel .lp-full { background: rgba(232,178,58,.1); border: 1px solid rgba(232,178,58,.4); border-radius: 8px; padding: 9px 12px; margin: 14px 0 4px; font-size: 13px; line-height: 1.5; text-align: left; }
+#loadPanel .lp-full a, #imgCtl a { color: var(--accent); }
