@@ -72,7 +72,7 @@ final class Guthaben {
                 macFehler = ConsoleSitzung.Fehler.abgelaufen.errorDescription   // Das Handy kann vielleicht noch antworten.
             } catch {
                 guard nr == ConsoleSitzung.nummer else { return }
-                log("fehler", "Anthropic-Guthaben nicht abrufbar", wo: "Guthaben", fehler: error.localizedDescription)
+                log("fehler", "Anthropic-Guthaben nicht abrufbar", wo: "Guthaben", fehler: error.localizedDescription, melden: false)
                 macFehler = error.localizedDescription   // Das Handy kann vielleicht noch antworten.
             }
         }
@@ -115,7 +115,7 @@ final class Guthaben {
                 googleAbgelaufen = true
                 log("guthaben", GoogleSitzung.Fehler.abgelaufen.localizedDescription, wo: "Konsolen")
             } catch {
-                log("fehler", "Google-Guthaben am Mac nicht abrufbar", wo: "Konsolen", fehler: error.localizedDescription)
+                log("fehler", "Google-Guthaben am Mac nicht abrufbar", wo: "Konsolen", fehler: error.localizedDescription, melden: false)
             }
         } else { googleAbgelaufen = false }
         let r = await McpKlient.shared.rufe("google_guthaben", frisch ? ["frisch": true] : [:], sekunden: 60)

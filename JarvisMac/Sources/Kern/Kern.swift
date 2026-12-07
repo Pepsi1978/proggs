@@ -232,9 +232,12 @@ final class Logbuch {
     }
 }
 
+/// Art „fehler“ zeigt Frank den Fehler zusätzlich als sichtbare Mitteilung (FehlerMelder, wie am Handy ab 1.8.1010).
+/// `melden` = false nur für erwartete, sofort selbst behobene Fälle (etwa ein gelungener Wiederholversuch).
 func log(_ art: String, _ text: String, wo: String? = nil, werkzeug: String? = nil, eingabe: String? = nil,
-         ergebnis: String? = nil, fehler: String? = nil, dauerMs: Int? = nil) {
+         ergebnis: String? = nil, fehler: String? = nil, dauerMs: Int? = nil, melden: Bool = true) {
     Task { @MainActor in Logbuch.shared.schreib(art, text, wo: wo, werkzeug: werkzeug, eingabe: eingabe, ergebnis: ergebnis, fehler: fehler, dauerMs: dauerMs) }
+    if art == "fehler" && melden { FehlerMelder.melde(FehlerMelder.funktion(text), fehler.map { "\(text) | \($0)" } ?? text) }
 }
 
 // MARK: - Einstellungen

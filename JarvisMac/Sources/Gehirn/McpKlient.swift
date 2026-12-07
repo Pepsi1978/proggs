@@ -144,7 +144,8 @@ actor McpKlient {
             fehlschlaegeInFolge += 1
             if fehlschlaegeInFolge >= 2 { werkzeugCache = [] }
             letzterFehlschlag = Date()
-            log("fehler", "Handy-Jarvis nicht erreichbar: \(error.localizedDescription)")
+            // Gemeldet wird nur der Übergang zum zweiten Fehlschlag in Folge: ein Aussetzer oder ein ausgeschaltetes Handy flutet nicht.
+            log("fehler", "Handy-Jarvis nicht erreichbar: \(error.localizedDescription)", melden: fehlschlaegeInFolge == 2)
         }
         return werkzeugCache
     }

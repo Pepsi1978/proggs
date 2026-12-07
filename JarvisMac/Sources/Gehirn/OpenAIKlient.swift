@@ -63,7 +63,7 @@ struct OpenAIKlient: ModellAnbieter {
                 return try await Self.stream(req, onText: onText)
             } catch AnbieterFehler.http(let code, let t) where (code == 408 || code >= 500) && versuch < 2 {
                 versuch += 1
-                log("fehler", "OpenAI \(code), neuer Versuch \(versuch): \(t.prefix(120))")
+                log("fehler", "OpenAI \(code), neuer Versuch \(versuch): \(t.prefix(120))", melden: false)
                 try? await Task.sleep(for: .seconds(versuch == 1 ? 1 : 3))
             }
         }

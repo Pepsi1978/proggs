@@ -66,7 +66,8 @@ import Observation
         }
         let rest = await sprichKette(SprechText.stuecke(sauber), stand: stand, generation: meine)
         guard generation == meine, !rest.isEmpty else { return }
-        log("fehler", "Vorlesen: Stimmen oder Wiedergabe gescheitert – Rückfall auf die Systemstimme")
+        // Die Ursache melden schon die Sprachausgabe (FehlerMelder) bzw. die Wiedergabe-Fehler: hier keine zweite Mitteilung.
+        log("fehler", "Vorlesen: Stimmen oder Wiedergabe gescheitert – Rückfall auf die Systemstimme", melden: false)
         await sprichSystem(rest.joined(separator: " "), tempo: stand.tempo(.system), generation: meine)
     }
 
@@ -130,7 +131,8 @@ import Observation
             }
             let rest = await sprichKette(quelle, stand: stand, generation: meine, beiErsterTon: ton)
             guard generation == meine, !rest.isEmpty else { return }
-            log("fehler", "Vorlesen: Stimmen oder Wiedergabe gescheitert – Rückfall auf die Systemstimme")
+            // Die Ursache melden schon die Sprachausgabe (FehlerMelder) bzw. die Wiedergabe-Fehler: hier keine zweite Mitteilung.
+        log("fehler", "Vorlesen: Stimmen oder Wiedergabe gescheitert – Rückfall auf die Systemstimme", melden: false)
             ton()
             await sprichSystem(rest.joined(separator: " "), tempo: stand.tempo(.system), generation: meine)
         }
@@ -157,7 +159,7 @@ import Observation
                     let strecken = anbieter.istGemini ? stand.tempo(anbieter) : 1
                     return VorleseSynthese.puffer(ton, format: fmt, strecken: strecken)
                 } catch {
-                    if !(error is CancellationError) { log("fehler", "Vorlesen: \(error.localizedDescription)") }
+                    if !(error is CancellationError) { log("fehler", "Vorlesen: \(error.localizedDescription)", melden: false) }
                     return nil
                 }
             }

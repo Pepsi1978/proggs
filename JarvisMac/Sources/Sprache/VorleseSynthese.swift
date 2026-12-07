@@ -46,7 +46,13 @@ enum VorleseSynthese {
     static let geminiURL = "https://generativelanguage.googleapis.com/v1beta/models/"
     static let qwenURL = "https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
 
+    static let sprachausgabe = "Sprachausgabe"
+    /// Frist der festen Rückfallebene: Ein Ausfall soll das Vorlesen nicht noch länger aufhalten (Synthese.kt CHIRP_FRIST_MS).
+    static let chirpFrist: Double = 25
+
     /// Ton für einen Absatz samt dem Anbieter, der ihn tatsächlich erzeugt hat (für das Tempo-Strecken bei Gemini).
+    /// Reihenfolge nach einem Fehler der gewählten Stimme: einstellbare Rückfallkette, feste Rückfallebene Google Chirp 3 HD
+    /// (wie am Handy ab 1.8.1010), danach Edge. Jedes Scheitern der gewählten Stimme erscheint als Fehlerbenachrichtigung (FehlerMelder).
     static func synthetisiere(_ text: String, _ s: VorleseStand) async throws -> (VorleseTon, VorleseAnbieter) {
         let haupt = s.anbieter
         let hauptFehler: Error
@@ -62,20 +68,85 @@ enum VorleseSynthese {
             do {
                 let ton = try await erzeuge(stufe.anbieter, text, s, schluesselStufe: stufe.schluessel, mitAusweg: i < s.kette.count - 1)
                 log("sprache", "Vorlese-Rückfall: \(stufe.titel) statt \(haupt.titel) (\(hauptFehler.localizedDescription.prefix(80)))")
+                FehlerMelder.melde(sprachausgabe, hauptFehler.localizedDescription, rueckfall: "Ja, vorgelesen mit \(stufe.titel).", stimme: haupt.titel, vorrang: true)
                 return (ton, stufe.anbieter)
             } catch {
+                if error is CancellationError { throw error }
                 versucht.insert(stufe.anbieter)
-                log("fehler", "Vorlese-Rückfall \(stufe.titel) gescheitert: \(error.localizedDescription.prefix(120))")
+                log("fehler", "Vorlese-Rückfall \(stufe.titel) gescheitert: \(error.localizedDescription.prefix(120))", melden: false)
             }
         }
-        // Edge braucht keinen Schlüssel und ist der garantierte Rückfall.
+        // Nach einem Stopp kein Rückfall: fuehreAus meldet einen Abbruch im letzten Versuch sonst als gewöhnlichen Fehler.
+        if Task.isCancelled { throw CancellationError() }
+        // Feste Rückfallebene Chirp 3 HD (bezahlter Google-Cloud-Schlüssel): immer aktiv, nicht abschaltbar, zuletzt nach der Kette.
+        let chirpNetz = haupt != .google && !s.kette.contains { $0.anbieter == .google }
+        var ausgang: String
+        if chirpNetz {
+            let (ton, satz) = try await chirpRueckfall(text, haupt: haupt, s, grund: hauptFehler)
+            if let ton {
+                FehlerMelder.melde(sprachausgabe, hauptFehler.localizedDescription, rueckfall: satz, stimme: haupt.titel, vorrang: true)
+                return (ton, .google)
+            }
+            versucht.insert(.google)
+            ausgang = satz
+        } else if s.kette.isEmpty {
+            ausgang = "Keine verfügbar (die gewählte Stimme ist selbst Google Chirp 3 HD)."
+        } else {
+            ausgang = "Nein, auch die Rückfall-Reihenfolge scheiterte."
+        }
+        // Edge braucht keinen Schlüssel und ist am Mac der garantierte letzte Rückfall.
         if !versucht.contains(.edge) {
+            if Task.isCancelled { throw CancellationError() }
             if let ton = try? await erzeuge(.edge, text, s, schluesselStufe: nil, mitAusweg: false) {
                 log("sprache", "Vorlese-Rückfall: Microsoft Edge statt \(haupt.titel)")
+                FehlerMelder.melde(sprachausgabe, hauptFehler.localizedDescription, rueckfall: ausgang + " Vorgelesen mit Microsoft Edge.", stimme: haupt.titel, vorrang: true)
                 return (ton, .edge)
             }
         }
+        if Task.isCancelled { throw CancellationError() }
+        FehlerMelder.melde(sprachausgabe, hauptFehler.localizedDescription, rueckfall: ausgang + " Danach liest die Systemstimme.", stimme: haupt.titel, vorrang: true)
         throw hauptFehler
+    }
+
+    /// Feste Rückfallebene: liest den ganzen Absatz mit Google Chirp 3 HD (nur bezahlter Google-Cloud-Schlüssel), mit kurzer Frist
+    /// (`chirpFrist`) und ohne Warten bei Ratenlimit. Bei einer Gemini-Hauptstimme dieselbe Stimme bei Chirp, sonst die eingestellte
+    /// Google-Stimme. Liefert den Ton (nil = gescheitert) und den Satz für die Fehlerbenachrichtigung.
+    private static func chirpRueckfall(_ text: String, haupt: VorleseAnbieter, _ s: VorleseStand, grund: Error) async throws -> (VorleseTon?, String) {
+        let gewaehlt = haupt.istGemini ? VorleseKatalog.chirpZu(s.stimme(haupt)) : s.stimme(.google)
+        let stimme = gewaehlt.contains("Chirp3-HD") ? gewaehlt : VorleseKatalog.standardGoogle
+        let anlass = "haupt=\(haupt.rawValue) grund=\(grund.localizedDescription.prefix(100))"
+        log("sprache", "Rückfallebene Chirp 3 HD ausgelöst", ergebnis: anlass)
+        if s.zugang.google.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            log("netz", "Rückfallebene Chirp 3 HD gescheitert", ergebnis: "kein Google-Cloud-Schlüssel hinterlegt; \(anlass)")
+            return (nil, "Nein: Für Google Chirp 3 HD ist kein Google-Cloud-Schlüssel hinterlegt.")
+        }
+        do {
+            let ton = try await mitFrist(chirpFrist, "Google Chirp 3 HD hat nicht binnen \(Int(chirpFrist)) s geantwortet.") {
+                // Bei Gemini mit dessen Tempo: Der Chirp-Absatz klingt so schnell wie die übrigen der Antwort.
+                try await google(text, stimme: stimme, s, tempo: haupt.istGemini ? s.tempo(haupt) : nil)
+            }
+            log("sprache", "Rückfallebene Chirp 3 HD genutzt", ergebnis: "stimme=\(stimme) zeichen=\(text.count) \(anlass)")
+            return (ton, "Ja, vollständig mit Google Chirp 3 HD vorgelesen.")
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            log("netz", "Rückfallebene Chirp 3 HD gescheitert", ergebnis: String(error.localizedDescription.prefix(120)))
+            return (nil, "Nein, auch Google Chirp 3 HD scheiterte: \(error.localizedDescription.prefix(120))")
+        }
+    }
+
+    /// Führt `arbeit` mit Frist aus: Nach `sekunden` wird sie abgebrochen und `.zeitlimit(meldung)` geworfen. Ein Abbruch von außen bleibt ein Abbruch.
+    static func mitFrist<T: Sendable>(_ sekunden: Double, _ meldung: String, _ arbeit: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T?.self) { gruppe in
+            gruppe.addTask { try await arbeit() }
+            gruppe.addTask { try await Task.sleep(for: .seconds(sekunden)); return nil }
+            defer { gruppe.cancelAll() }
+            guard let erstes = try await gruppe.next(), let wert = erstes else {
+                try Task.checkCancellation()
+                throw VorleseFehler.zeitlimit(meldung)
+            }
+            return wert
+        }
     }
 
     static func erzeuge(_ a: VorleseAnbieter, _ text: String, _ s: VorleseStand, schluesselStufe: String?, mitAusweg: Bool) async throws -> VorleseTon {
@@ -127,6 +198,8 @@ enum VorleseSynthese {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                // Eine Zeitüberschreitung hat ihre Frist schon abgewartet: direkt zur Rückfallebene, kein zweites Warten (Synthese.kt 1.8.1012).
+                if (error as? URLError)?.code == .timedOut { throw VorleseFehler.zeitlimit("\(name) hat nicht rechtzeitig geantwortet (Zeitüberschreitung).") }
                 if versuch < wartezeiten.count - 1 { try await Task.sleep(for: .seconds(wartezeiten[versuch])); versuch += 1; continue }
                 throw VorleseFehler.fehler("\(name) nicht erreichbar: \(error.localizedDescription)")
             }
@@ -146,17 +219,18 @@ enum VorleseSynthese {
     /// Feste deutsche Aussprachen (IPA) für Wörter, die Chirp sonst englisch spricht (DeutscheAussprache.kt).
     private static let aussprachen: [(String, String)] = [("Frank", "fʁaŋk"), ("Franks", "fʁaŋks")]
 
-    static func google(_ text: String, stimme: String, _ s: VorleseStand) async throws -> VorleseTon {
+    static func google(_ text: String, stimme: String, _ s: VorleseStand, tempo sonderTempo: Double? = nil) async throws -> VorleseTon {
+        let tempo = sonderTempo ?? s.tempo(.google)
         let schluessel = s.zugang.google.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !schluessel.isEmpty else { throw VorleseFehler.abbruch("Es ist kein Google-Schlüssel hinterlegt.") }
         let liste = aussprachen.filter { text.range(of: "\\b\($0.0)\\b", options: .regularExpression) != nil }
             .map { ["phrase": $0.0, "phoneticEncoding": "PHONETIC_ENCODING_IPA", "pronunciation": $0.1] }
         // Chirp versteht kein SSML: Aussprachen als customPronunciations; lehnt Google sie ab (400), ohne sie erneut.
         if !liste.isEmpty {
-            do { return try await googleAnfrage(text, stimme: stimme, schluessel: schluessel, aussprachen: liste, tempo: s.tempo(.google)) }
+            do { return try await googleAnfrage(text, stimme: stimme, schluessel: schluessel, aussprachen: liste, tempo: tempo) }
             catch VorleseFehler.fehler(let t) where t.contains("Fehler 400") {}
         }
-        return try await googleAnfrage(text, stimme: stimme, schluessel: schluessel, aussprachen: nil, tempo: s.tempo(.google))
+        return try await googleAnfrage(text, stimme: stimme, schluessel: schluessel, aussprachen: nil, tempo: tempo)
     }
 
     private static func googleAnfrage(_ text: String, stimme: String, schluessel: String, aussprachen: [[String: String]]?, tempo: Double) async throws -> VorleseTon {
@@ -202,7 +276,7 @@ enum VorleseSynthese {
                 } catch let f as VorleseFehler {
                     fehlerFrei = f
                     if ausweg { await GeminiTor.shared.sperreFrei(modell) }
-                    log("fehler", "Gemini-Stimme: kostenloser Schlüssel gescheitert (\(modell)): \(f.localizedDescription.prefix(120))")
+                    log("fehler", "Gemini-Stimme: kostenloser Schlüssel gescheitert (\(modell)): \(f.localizedDescription.prefix(120))", melden: false)
                 }
             } else if !frei.isEmpty && wahl == VorleseEinstellungen.geminiNurFrei {
                 fehlerFrei = VorleseFehler.abbruch("Der kostenlose Gemini-Schlüssel pausiert nach einem Fehler.")

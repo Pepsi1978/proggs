@@ -105,7 +105,7 @@ final class Kontingente {
                 }
             } else {
                 if hier.isEmpty { fehler = text.isEmpty ? "Das Handy antwortet gerade nicht." : text }
-                log("fehler", "Kontingente vom Handy nicht abrufbar", wo: "Kontingente", fehler: text)
+                log("fehler", "Kontingente vom Handy nicht abrufbar", wo: "Kontingente", fehler: text, melden: false)
             }
         }
         zeige()
@@ -153,7 +153,7 @@ final class Kontingente {
                 }
             } else {
                 if neu == nil { meldung = "Aktualisierung fehlgeschlagen: " + (liste != nil || text.isEmpty ? "Das Handy antwortet gerade nicht." : text) }
-                log("fehler", "Kontingent vom Handy nicht abrufbar", wo: "Kontingente", fehler: text)
+                log("fehler", "Kontingent vom Handy nicht abrufbar", wo: "Kontingente", fehler: text, melden: false)
             }
         }
         if let neu {
