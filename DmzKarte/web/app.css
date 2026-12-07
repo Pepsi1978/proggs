@@ -268,3 +268,8 @@ table.keys td { padding: 4px 14px 4px 0; }
 #app.fs { grid-template-columns: 0 1fr auto; }
 #app.fs #side, #app.fs #sideOpen { display: none !important; }
 #fsBtn.on { border-color: var(--accent); color: var(--accent); }
+
+/* feste Spalten, damit die Karte beim Ausblenden der Leiste nicht in Spalte 1 rutscht */
+#side { grid-column: 1; grid-row: 1; }
+#stage { grid-column: 2; grid-row: 1; }
+#detail { grid-column: 3; grid-row: 1; }

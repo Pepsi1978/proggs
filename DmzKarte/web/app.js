@@ -1170,6 +1170,7 @@ const gl = $('#gridLabels');
 function drawGridLabels() {
   gl.innerHTML = '';
   if (!st.opts.grid) return;
+  if (U * cam.s >= 46) { drawCellLabels(); return; } // Feldnamen in den Zellen ersetzen die Randbeschriftung
   const topY = clamp(toScreen([0, Y0])[1] + 12, 12, vh - 12), leftX = clamp(toScreen([X0, 0])[0] + 12, 12, vw - 12);
   for (let i = 0; i < COLS.length; i++) {
     const [x] = toScreen([(i + .5) * U, 0]); if (x < 0 || x > vw) continue;
@@ -1179,8 +1180,9 @@ function drawGridLabels() {
     const [, y] = toScreen([0, (r - .5) * U]); if (y < 0 || y > vh) continue;
     gl.append(H('span', { style: `left:${leftX}px;top:${y}px` }, r));
   }
-  // Feldname oben links in jeder sichtbaren Zelle, sobald die Zellen groß genug sind
-  if (U * cam.s < 46) return;
+}
+// Feldname oben links in jeder sichtbaren Zelle, sobald die Zellen groß genug sind
+function drawCellLabels() {
   for (let i = 0; i < COLS.length; i++) for (let r = 0; r <= (META.rows || 9); r++) {
     const [x, y] = toScreen([i * U, (r - 1) * U]);
     if (x > vw || y > vh || x + U * cam.s < 0 || y + U * cam.s < 0) continue;
