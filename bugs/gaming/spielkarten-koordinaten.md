@@ -22,5 +22,10 @@
 - Claude in Chrome öffnet keine `file://`-Adressen. Stattdessen `Start-Process python -ArgumentList '-m','http.server','<port>','--bind','127.0.0.1','--directory','<web>'` starten und `http://127.0.0.1:<port>/` öffnen.
 - Zum Beenden die PID mit dem Muster `[h]ttp\.server` ermitteln und dann `Stop-Process -Id <pid>` ausführen. Ein Muster mit dem Befehlstext würde die eigene Shell treffen, das blockt der Hook.
 
+## 7. Karte schwarz nach dem Ausblenden der Seitenleiste (CSS-Grid)
+- **Symptom:** Ist die Seitenleiste per `display: none` ausgeblendet, bleibt die Kartenfläche schwarz (Breite 0).
+- **Ursache:** Grid-Elemente ohne feste Spalte rutschen nach, die Karte landet in Spalte 1 mit 0 px.
+- **Fix:** Jedem Element seine Spalte fest zuweisen (`grid-column: 1/2/3`).
+
 ## 5. `e.currentTarget` ist in einem späteren Callback null
 - **Fix:** Das Element vorher in eine Konstante legen (`const el = e.currentTarget`).
