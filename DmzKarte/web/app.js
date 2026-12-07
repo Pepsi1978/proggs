@@ -539,9 +539,16 @@ function zoomAt(px, py, f) {
 const toScreen = ([x, y]) => [x * cam.s + cam.tx, y * cam.s + cam.ty];
 const toWorld = (sx, sy) => [(sx - cam.tx) / cam.s, (sy - cam.ty) / cam.s];
 let anim = null;
-function flyTo(p, zoomRel, ms = 550) {
+// Auf Android liegt der Detailbereich über der Karte: Ziel in die freie Fläche schieben
+function detailOffset() {
+  if (!window.DMZ_ANDROID) return null;
+  if (window.innerWidth < 700) return [0, Math.min(window.innerHeight * 0.62, 520) / 2];
+  return [Math.min(380, window.innerWidth * 0.92) / 2, 0];
+}
+function flyTo(p, zoomRel, ms = 550, off) {
   if (anim) cancelAnimationFrame(anim);
   const s0 = cam.s, s1 = clamp(zoomRel ? cam.fit * zoomRel : cam.s, minS(), maxS());
+  if (off) p = [p[0] + off[0] / s1, p[1] + off[1] / s1];
   const c0 = toWorld(vw / 2, vh / 2), t0 = performance.now();
   const step = now => {
     const t = clamp((now - t0) / ms, 0, 1), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -758,7 +765,7 @@ function select(id, fly) {
   st.sel = id; const m = byId.get(id);
   if (!m) { detail.classList.remove('on'); detail.innerHTML = ''; detail.setAttribute('aria-hidden', 'true'); lastClusterS = 0; recluster(); layoutOverlay(); return; }
   hideTip();
-  if (fly) flyTo(m.p, Math.max(cam.s / cam.fit, 5));
+  if (fly) flyTo(m.p, Math.max(cam.s / cam.fit, 5), 550, detailOffset());
   renderDetail(m); lastClusterS = 0; recluster(); layoutOverlay();
 }
 function renderDetail(m) {
@@ -808,7 +815,7 @@ function renderDetail(m) {
     else e.onclick = () => {
       if (a === 'done') { st.done.has(m.id) ? st.done.delete(m.id) : st.done.add(m.id); }
       if (a === 'fav') { st.fav.has(m.id) ? st.fav.delete(m.id) : st.fav.add(m.id); }
-      if (a === 'center') flyTo(m.p, Math.max(cam.s / cam.fit, 5));
+      if (a === 'center') flyTo(m.p, Math.max(cam.s / cam.fit, 5), 550, detailOffset());
       if (a === 'route') { addToDraft(m); return; }
       if (a === 'delcustom') {
         custom = custom.filter(x => x.id !== m.id);
@@ -1233,12 +1240,12 @@ $('#miniWrap').addEventListener('click', e => {
 });
 
 /* ---------------- Eingabe: Ziehen, Zoomen, Tasten ---------------- */
-const ptrs = new Map(); let drag = null, pinch = null, moved = false;
+const ptrs = new Map(); let drag = null, pinch = null, moved = false, pinchAt = 0, lastTap = null;
 svg.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   if (ptrs.size === 1) { drag = { x: e.clientX, y: e.clientY, tx: cam.tx, ty: cam.ty }; moved = false; }
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; pinched = true; hideTip(); stopPlay(); }
+  if (ptrs.size === 2) { pinchAt = performance.now(); lastTap = null; const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; pinched = true; hideTip(); stopPlay(); }
 });
 svg.addEventListener('pointermove', e => {
   const r = stage.getBoundingClientRect();
@@ -1251,7 +1258,7 @@ svg.addEventListener('pointermove', e => {
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     cam.tx += m[0] - pinch.m[0]; cam.ty += m[1] - pinch.m[1];          // mitverschieben
     zoomAt(m[0] - r.left, m[1] - r.top, d / pinch.d);                    // um die Fingermitte zoomen
-    pinch.d = d; pinch.m = m; return;
+    pinch.d = d; pinch.m = m; pinchAt = performance.now(); return;
   }
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -1281,10 +1288,10 @@ svg.addEventListener('wheel', e => {
   const delta = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
   zoomAt(e.clientX - r.left, e.clientY - r.top, Math.pow(1.0018, -delta));
 }, { passive: false });
-let lastTap = null;
 svg.addEventListener('pointerup', e => {
   if (e.pointerType !== 'touch' || pinched || moved) return;
   const now = performance.now();
+  if (picking() || now - pinchAt < 450) { lastTap = null; return; }
   if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
     const r = stage.getBoundingClientRect(); smoothZoom(e.clientX - r.left, e.clientY - r.top, 2.2); lastTap = null; return;
   }
@@ -1565,6 +1572,16 @@ function openModal(html) { $('#modalBody').innerHTML = html; $('#modal').hidden 
 function closeModal() { $('#modal').hidden = true; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.classList.contains('modal-x')) closeModal(); });
 function openHelp() {
+  if (window.DMZ_ANDROID) return openModal(`<h2>Bedienung</h2><table class="keys">
+  <tr><td>Zwei Finger</td><td>Zoomen und gleichzeitig verschieben</td></tr>
+  <tr><td>Ein Finger ziehen</td><td>Karte verschieben</td></tr>
+  <tr><td>Doppeltipp</td><td>Hineinzoomen</td></tr>
+  <tr><td>Tipp auf Marker</td><td>Details, Notiz, erledigt, Favorit, Schlüssel-Verbindung</td></tr>
+  <tr><td>☰ / «</td><td>Seitenleiste ein-/ausblenden</td></tr>
+  <tr><td>⛶</td><td>Vollbild ohne Statusleiste</td></tr>
+  <tr><td>◎</td><td>Ganze Karte zeigen</td></tr>
+  <tr><td>Zurück-Taste</td><td>Auswahl, Modus, Schublade oder Vollbild schließen</td></tr>
+  <tr><td>Orange Feldnamen</td><td>Rasterfelder wie im Spiel (z. B. F4)</td></tr></table>`);
   openModal(`<h2>Bedienung</h2><table class="keys">
   <tr><td>Mausrad</td><td>Zoomen (um den Mauszeiger)</td></tr>
   <tr><td>Ziehen</td><td>Karte verschieben</td></tr>
@@ -1592,14 +1609,14 @@ $('#infoBtn').onclick = () => {
   <p>${esc(META.hint || '')}</p>
   <h3>Wie genau sind die Positionen?</h3>
   <p>Es gibt keine offiziellen Koordinaten. Orte, Festungen, Compounds, Türme, Lager, Wachen, Tankstellen und Exfils (Sicherheit „hoch“) sitzen auf den Koordinaten der Fan-Karten metaradar.gg, dmzmap.com und dmzcodex.com (Bunker, Silos, SAM-Stellungen, Schlüsselräume, Tastenfeld-Türen, Nachschub, Drohnen); die Umrechnung trifft alle 138 Rasterangaben und die Compounds auf 0 Einheiten genau. „Mittel“ = Gebäude oder Feld belegt, die Stelle darin geschätzt; „niedrig“ = nur das Rasterfeld ist bekannt (gestrichelter Ring). Codes von Banken und Keypads wechseln jede Runde.</p>
-  <p>Hintergrund ist ausschließlich die Originalkarte, die du selbst lädst (Reiter Ebenen → Originalkarte). Sie bleibt nur auf diesem PC. Inoffizielles Fan-Werkzeug, nicht mit Activision oder Infinity Ward verbunden.</p>
+  <p>Hintergrund ist ausschließlich die Originalkarte, die du selbst lädst (Reiter Ebenen → Originalkarte). Sie bleibt nur auf diesem ${window.DMZ_ANDROID ? 'Gerät' : 'PC'}. Inoffizielles Fan-Werkzeug, nicht mit Activision oder Infinity Ward verbunden.</p>
   <h3>Quellen (${srcs.size})</h3><p>${[...srcs.entries()].sort((a, b) => b[1] - a[1]).map(([h, n]) => esc(h) + ' (' + n + ')').join(' · ')}</p>`);
 };
 
 /* ---------------- Start ---------------- */
 /* ---------------- Seitenleiste ein-/ausblenden ---------------- */
 function setSide(show) {
-  st.opts.side = show; save();
+  if (window.innerWidth >= 700) { st.opts.side = show; save(); }
   $('#app').classList.toggle('noside', !show);
 }
 (function initSide() {

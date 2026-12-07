@@ -11,6 +11,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -34,9 +35,14 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
-    private val io = Executors.newSingleThreadExecutor()   // Sicherungen strikt nacheinander
     private var dateiRueckruf: ValueCallback<Array<Uri>>? = null
     private var exportText: String? = null
+    private var startUrl = ""
+
+    companion object {
+        // Ein Speicher-Thread für den ganzen Prozess: Sicherungen strikt nacheinander, auch über Aktivitäts-Neustarts
+        private val io = Executors.newSingleThreadExecutor()
+    }
 
     private val dateiWahl = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         dateiRueckruf?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
@@ -45,9 +51,13 @@ class MainActivity : ComponentActivity() {
 
     private val exportZiel = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val text = exportText; exportText = null
-        if (uri == null || text == null) return@registerForActivityResult
+        if (uri == null) return@registerForActivityResult
+        if (text == null) { Toast.makeText(this, "Export abgebrochen – bitte erneut exportieren.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
         io.execute {
-            val ok = runCatching { contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } }.isSuccess
+            val ok = runCatching {
+                val out = contentResolver.openOutputStream(uri) ?: error("kein Ausgabestrom")
+                out.use { it.write(text.toByteArray()) }
+            }.isSuccess
             runOnUiThread { Toast.makeText(this, if (ok) "Exportiert." else "Export fehlgeschlagen.", Toast.LENGTH_SHORT).show() }
         }
     }
@@ -65,13 +75,16 @@ class MainActivity : ComponentActivity() {
 
         web = WebView(this)
         web.setBackgroundColor(0xFF0B0F12.toInt())
-        setContentView(web)
+        // WebView ignoriert eigenes Padding – darum ein Rahmen, der die Ränder freihält
+        val rahmen = FrameLayout(this).apply { setBackgroundColor(0xFF0B0F12.toInt()); addView(web, FrameLayout.LayoutParams(-1, -1)) }
+        setContentView(rahmen)
 
-        // Ränder für Statusleiste, Navigationsleiste und Kamera-Aussparung (Android 15 zeichnet randlos)
-        ViewCompat.setOnApplyWindowInsetsListener(web) { v, insets ->
+        // Ränder für Statusleiste, Navigationsleiste, Kamera-Aussparung und Tastatur (Android 15 zeichnet randlos)
+        ViewCompat.setOnApplyWindowInsetsListener(rahmen) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(b.left, b.top, b.right, b.bottom)
-            insets
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(b.left, b.top, b.right, maxOf(b.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
         }
 
         with(web.settings) {
@@ -102,8 +115,15 @@ class MainActivity : ComponentActivity() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 dateiRueckruf?.onReceiveValue(null)
                 dateiRueckruf = callback
+                // „.json“ ist kein MIME-Typ: für Import eine eigene Auswahl, die auch application/octet-stream zeigt
+                val istJson = params.acceptTypes.any { it.startsWith(".") || it.contains("json") }
+                val intent = if (istJson) Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+                } else params.createIntent()
                 return try {
-                    dateiWahl.launch(params.createIntent())
+                    dateiWahl.launch(intent)
                     true
                 } catch (e: ActivityNotFoundException) {
                     dateiRueckruf = null
@@ -127,22 +147,23 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        if (savedInstanceState == null) {
-            val v = URLEncoder.encode(BuildConfig.VERSION_NAME, "UTF-8")
-            val b = URLEncoder.encode(BuildConfig.VERSION_BUMPED_AT.removeSuffix(" Uhr"), "UTF-8")
-            web.loadUrl("https://appassets.androidplatform.net/assets/index.html?v=$v&b=$b")
-        } else {
-            web.restoreState(savedInstanceState)
-        }
+        val v = URLEncoder.encode(BuildConfig.VERSION_NAME, "UTF-8")
+        val b = URLEncoder.encode(BuildConfig.VERSION_BUMPED_AT.removeSuffix(" Uhr"), "UTF-8")
+        startUrl = "https://appassets.androidplatform.net/assets/index.html?v=$v&b=$b"
+        exportText = savedInstanceState?.getString("exportText")
+        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(startUrl)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
+        exportText?.let { if (it.length < 400_000) outState.putString("exportText", it) }
     }
 
     override fun onDestroy() {
-        io.shutdown()
+        web.removeJavascriptInterface("AndroidHost")
+        (web.parent as? FrameLayout)?.removeView(web)
+        web.destroy()
         super.onDestroy()
     }
 
@@ -153,7 +174,7 @@ class MainActivity : ComponentActivity() {
 
     /** Antwort an die Seite: entspricht window.chrome.webview „message“ in der Windows-App. */
     private fun antworte(obj: JSONObject) {
-        runOnUiThread { web.evaluateJavascript("window.__dmzHost && window.__dmzHost(${obj})", null) }
+        runOnUiThread { if (!isDestroyed) web.evaluateJavascript("window.__dmzHost && window.__dmzHost(${obj})", null) }
     }
 
     private fun vollbild(an: Boolean) {
@@ -189,6 +210,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun post(msg: String) {
             runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
                 when {
                     msg == "fullscreen:1" -> vollbild(true)
                     msg == "fullscreen:0" -> vollbild(false)
