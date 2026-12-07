@@ -1,0 +1,13 @@
+{
+ "quelle": "33e5201cb1eb4f8302373ebc64d8f32706390d28",
+ "plattform": "mac",
+ "titel": "Jarvis: Cloud-Sicherung erst nach Prüfung und Zurücklesen gültig, Wiederherstellung geprüft mit Journal und Rückrollen (1.8.1013)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-07T05:51:41+01:00",
+ "versuch": 1
+}

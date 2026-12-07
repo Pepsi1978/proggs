@@ -1,0 +1,13 @@
+{
+ "quelle": "fc466764ac8673ac48c7686e9b01d3b35de1306c",
+ "plattform": "mac",
+ "titel": "systemweiter Programmierabschluss: erst Commit und Push, dann Review- und Tablet-Frage, danach genau ein Bau und eine Installation (Jarvis 1.8.1006)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-07T05:51:41+01:00",
+ "versuch": 1
+}
