@@ -1331,7 +1331,7 @@ function renderImgCtl() {
   const el = $('#imgCtl'); if (!el) return; el.innerHTML = '';
   if (host) el.append(H('button', { class: 'btn primary', onclick: captureFromGame }, baseImg ? 'Neu aus dem Spiel aufnehmen' : 'Aus dem Spiel aufnehmen'));
   el.append(H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, 'Bilddatei wählen…'));
-  if (META.fullMapUrl) el.append(H('p', { class: 'hint' }, 'Volle Auflösung: ', H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Karte 4096 px öffnen'), ', Rechtsklick → „Bild kopieren“, hier Strg+V.'));
+  if (META.fullMapUrl) el.append(H('p', { class: 'hint' }, 'Volle Auflösung: ', H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Karte' + (META.fullMapLabel ? ' ' + META.fullMapLabel : '') + ' öffnen'), ', Rechtsklick → „Bild kopieren“, hier Strg+V.'));
   if (!baseImg) { el.append(H('p', { class: 'hint' }, host ? 'Tac-Map im Spiel öffnen, dann „Aus dem Spiel aufnehmen“. Das Bild bleibt nur auf diesem PC.' : 'Screenshot der Tac-Map mit Strg+V einfügen oder Bilddatei wählen.')); return; }
   const op = H('input', { type: 'range', min: 20, max: 100, value: Math.round((baseImg.op ?? 1) * 100), class: 'img-op' });
   op.oninput = () => { baseImg.op = op.value / 100; const im = $('#baseImg'); if (im) im.setAttribute('opacity', baseImg.op); };
@@ -1339,7 +1339,7 @@ function renderImgCtl() {
   el.append(H('div', { class: 'img-row' }, H('span', {}, 'Deckkraft'), op),
     H('div', { class: 'img-row' },
       H('button', { class: 'btn', onclick: startCalib }, 'Ausrichten (2 Klicks)'),
-      baseImg.screenshot ? null : H('button', { class: 'btn ghost', onclick: () => { baseImg.frame = IMG_FRAME(); baseImg.clip = true; idbSet('baseImg', baseImg); applyBaseImg(); } }, 'Standardrahmen'),
+      !baseImg.std ? null : H('button', { class: 'btn ghost', title: 'Rahmen des erkannten Kartenbilds wiederherstellen', onclick: () => { baseImg.frame = { ...baseImg.std }; baseImg.clip = false; idbSet('baseImg', baseImg); applyBaseImg(); } }, 'Standardrahmen'),
       H('button', { class: 'btn ghost', onclick: () => { if (!confirm('Originalkarte entfernen?')) return; baseImg = null; idbSet('baseImg', null); applyBaseImg(); renderImgCtl(); } }, 'Entfernen')));
 }
 function startCalib() { calib = []; fitView(); setMode('calib'); }
@@ -1356,28 +1356,28 @@ function loadImgFile(f) {
 function useImage(url, screenshot) {
   const probe = new Image();
   probe.onerror = () => alert('Das Bild konnte nicht gelesen werden.');
-  probe.onload = () => {
-    let frame = IMG_FRAME();
-    calib = [];
-    if (screenshot) {
-      const w = 5600, h = w * probe.naturalHeight / probe.naturalWidth; frame = { x: 2000 - w / 2, y: 1600 - h / 2, w, h };
-      if (!calibPending) prevImg = baseImg;
-      baseImg = { url, frame, op: 1, clip: false, screenshot: true };
-      calibPending = true;
-      applyBaseImg(); renderImgCtl(); fitView(); setMode('calib');
-      return;
-    }
-    const asp = probe.naturalWidth / probe.naturalHeight;
-    const known = (META.imgFrames || []).find(k => Math.abs(asp - k.aspect) < 0.02);
-    if (!known) { useImage(url, true); return; } // unbekanntes Format → wie Aufnahme ausrichten
-    frame = { ...known.frame };
-    baseImg = { url, frame, op: 1, clip: false };
-    idbSet('baseImg', baseImg); applyBaseImg(); renderImgCtl(); fitView();
-    // Festungen für die Prüfung zeigen, danach wieder wie vorher
-    if (!st.cats.fortress && fortRestore === null) { fortRestore = false; st.cats.fortress = true; afterFilter(); emptyHint(); }
-    setMode('imgcheck');
-  };
+  probe.onload = () => { calib = []; if (screenshot) startScreenshotCalib(url, probe); else useFileImage(url, probe); };
   probe.src = url;
+}
+// Bildschirmaufnahme oder unbekanntes Format: Rahmen geschätzt, Speichern erst nach der 2-Klick-Ausrichtung
+function startScreenshotCalib(url, probe) {
+  const w = 5600, h = w * probe.naturalHeight / probe.naturalWidth;
+  if (!calibPending) prevImg = baseImg;
+  baseImg = { url, frame: { x: 2000 - w / 2, y: 1600 - h / 2, w, h }, op: 1, clip: false, screenshot: true };
+  calibPending = true;
+  applyBaseImg(); renderImgCtl(); fitView(); setMode('calib');
+}
+// Bekanntes Kartenbild (Seitenverhältnis UND Pixelbreite) → sitzt sofort
+function useFileImage(url, probe) {
+  const nw = probe.naturalWidth, nh = probe.naturalHeight, asp = nw / nh;
+  const known = (META.imgFrames || []).find(k => Math.abs(asp - k.aspect) < 0.01 && (!k.widths || k.widths.includes(nw)));
+  if (!known) { startScreenshotCalib(url, probe); return; }
+  calibPending = false; prevImg = null; calib = [];
+  baseImg = { url, frame: { ...known.frame }, std: { ...known.frame }, op: 1, clip: false };
+  idbSet('baseImg', baseImg); applyBaseImg(); renderImgCtl(); fitView();
+  // Festungen für die Prüfung zeigen, danach wieder wie vorher
+  if (!st.cats.fortress && fortRestore === null) { fortRestore = false; st.cats.fortress = true; afterFilter(); emptyHint(); }
+  setMode('imgcheck');
 }
 // Aufnahme aus dem laufenden Spiel (nur in der Windows-App; die App fotografiert den Bildschirm, keine Spieldateien)
 const host = window.chrome && window.chrome.webview;
@@ -1403,7 +1403,7 @@ function initBaseImg() {
       H('li', {}, 'Die App kommt zurück: zweimal klicken (Zitadelle, NuriGO Mall), fertig. Ab dann zeigt sie bei jedem Start diese Originalkarte.')),
     host ? H('button', { class: 'btn primary', onclick: captureFromGame }, 'Aus dem Spiel aufnehmen') : null,
     META.fullMapUrl ? H('div', { class: 'lp-full' },
-      H('b', {}, 'Ganze Karte in voller Auflösung (4096 × 4096): '),
+      H('b', {}, 'Ganze Karte in voller Auflösung' + (META.fullMapLabel ? ' (' + META.fullMapLabel + ')' : '') + ': '),
       H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Bild im Browser öffnen'),
       ', dort Rechtsklick → „Bild kopieren“, hier Strg+V. Passt sofort, ohne Ausrichten.') : null,
     H('p', { class: 'hint' }, 'Alternativ: Screenshot mit Win+Umschalt+S und hier Strg+V – oder eine Bilddatei ',

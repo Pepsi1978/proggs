@@ -30,10 +30,11 @@ window.DMZ_DATA = window.DMZ_DATA || {};
     imgFrame: { x: 0, y: 680, w: 3900, h: 2850 },
     // Bekannte Kartenbilder, erkannt am Seitenverhältnis (Breite/Höhe) → Rahmen ohne Ausrichten
     imgFrames: [
-      { name: 'dmzcodex 4096/2048 (quadratisch)', aspect: 1, frame: { x: -1176.03, y: -1647.04, w: 6356.02, h: 6480.43 } },
-      { name: 'dmzmap 1600×1147', aspect: 1600 / 1147, frame: { x: 0, y: 680, w: 3900, h: 2850 } }
+      { name: 'dmzcodex 4096/2048 (quadratisch)', aspect: 1, widths: [4096, 2048], frame: { x: -1176.03, y: -1647.04, w: 6356.02, h: 6480.43 } },
+      { name: 'dmzmap 1600×1147', aspect: 1600 / 1147, widths: [1600, 800], frame: { x: 0, y: 680, w: 3900, h: 2850 } }
     ],
-    fullMapUrl: 'https://dmzcodex.com/images/map/hajin-4096.webp'
+    fullMapUrl: 'https://dmzcodex.com/images/map/hajin-4096.webp',
+    fullMapLabel: '4096 × 4096'
   };
 
   // 13 Hauptorte + benannte Gebiete (w = exakt, metaradar.gg)
