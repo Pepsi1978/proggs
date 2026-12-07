@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Befunde der Android-App-Brücke (Ziele); plattformfremd, Mac nutzt die Werkzeuge über das MCP-Relay",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T06:05:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T06:09:57+01:00"
 }
