@@ -27,5 +27,10 @@
 - **Ursache:** Grid-Elemente ohne feste Spalte rutschen nach, die Karte landet in Spalte 1 mit 0 px.
 - **Fix:** Jedem Element seine Spalte fest zuweisen (`grid-column: 1/2/3`).
 
+## 8. Ordner verschieben schlägt fehl, Aufräumen löscht halb (Windows)
+- **Symptom:** `git mv <ordner>` meldet „Permission denied“, ein folgendes `Remove-Item -Recurse` löscht einen Teil der Dateien und bricht dann ab.
+- **Ursache:** Ein Prozess hält den Ordner offen (Gradle-/Kotlin-Daemon, Shell mit Arbeitsordner darin).
+- **Fix:** Nie im selben Befehl nach einem fehlgeschlagenen Verschieben löschen. `gradlew --stop`, Arbeitsordner wechseln, Dateien einzeln per `git mv` verschieben (geht auch bei offenem Ordner); Verlorenes mit `git checkout -- <pfad>` zurückholen.
+
 ## 5. `e.currentTarget` ist in einem späteren Callback null
 - **Fix:** Das Element vorher in eine Konstante legen (`const el = e.currentTarget`).

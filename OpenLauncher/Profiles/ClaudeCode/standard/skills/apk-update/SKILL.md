@@ -161,7 +161,9 @@ separate Skill `apk-update-cloud` nutzt einen `claude/…`-Branch mit Pull Reque
      Variante in `projekte.json`, roter Build, offene Änderungen, nicht gepusht, anderer Lauf
      aktiv), erneut starten. Nie eine APK von Hand in den Ordner kopieren — ohne passende
      `update.json` sieht die Handy-App sie nicht.
-5. **Neues Projekt?** Das Skript veröffentlicht es auch ohne Eintrag in `projekte.json`
+5. **Neues Projekt?** Die App muss direkt unter `~/proggs/<Projekt>/app` liegen; eine Android-App in einem Unterordner
+   (z. B. `DmzKarte/android`) findet das Skript nicht – dann als eigenes Projekt daneben anlegen und gemeinsame Teile per
+   `../Gemeinsam/…` in `build.gradle.kts` einbinden (zählt dann automatisch zum App-Stand). Das Skript veröffentlicht es auch ohne Eintrag in `projekte.json`
    (Standard `assembleDebug`, Paket = die eine `applicationId`) in einen eigenen Unterordner.
    Fehlt der Versionslog, stellt es nur das eindeutige Standardmuster um (genau eine Zeile
    `versionCode = <Zahl>` und `versionName = "x.y.z"`, genau ein `android {`); alles andere bricht
