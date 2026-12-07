@@ -1040,6 +1040,20 @@
       "kosten": "1 Zeile in Bedarfsdatei (Memory, nur bei Bedarf gelesen)",
       "status": "aktiv",
       "plattform": ["windows"]
+    },
+    {
+      "id": "M58",
+      "titel": "Lokale HTML-Oberfläche im Chrome-Werkzeug: http.server statt file://, Beenden per PID",
+      "datum": "2026-12-07T19:23",
+      "status": "aktiv",
+      "beleg": "Sitzung 82113f4f: navigate auf file:// abgelehnt, danach Kill per Befehlsmuster vom Hook geblockt; 4 Zusatzaufrufe, ca. 1 min.",
+      "ort": ["bugs/gaming/spielkarten-koordinaten.md (Abschnitt '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen')"],
+      "werkzeug": "mcp__claude-in-chrome__navigate",
+      "aufruf_regex": "file:///",
+      "fehler_regex": "Can't interact with browser-internal or unparseable URLs",
+      "pruefung": "Nach 10 Sitzungen mit lokalen HTML-Tests: keine file://-Ablehnung mehr -> wirkt.",
+      "ruecknahme": "Abschnitt, der mit '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen' beginnt, aus bugs/gaming/spielkarten-koordinaten.md entfernen.",
+      "kosten": "kein Dauerkontext, 3 Zeilen in Bedarfsdatei"
     }
   ]
 }

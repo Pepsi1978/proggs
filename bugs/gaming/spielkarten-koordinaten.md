@@ -18,5 +18,9 @@
 - **Ursache:** `setPointerCapture` schon bei `pointerdown` lenkt `pointerup` und `click` auf das SVG um.
 - **Fix:** Den Pointer erst fangen, wenn die Ziehschwelle (4 px) überschritten ist.
 
+## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen
+- Claude in Chrome öffnet keine `file://`-Adressen. Stattdessen `Start-Process python -ArgumentList '-m','http.server','<port>','--bind','127.0.0.1','--directory','<web>'` starten und `http://127.0.0.1:<port>/` öffnen.
+- Zum Beenden die PID mit dem Muster `[h]ttp\.server` ermitteln und dann `Stop-Process -Id <pid>` ausführen. Ein Muster mit dem Befehlstext würde die eigene Shell treffen, das blockt der Hook.
+
 ## 5. `e.currentTarget` ist in einem späteren Callback null
 - **Fix:** Das Element vorher in eine Konstante legen (`const el = e.currentTarget`).
