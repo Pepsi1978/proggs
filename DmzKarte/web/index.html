@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>DMZ-Karte – Hajin</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <header class="brand">
+      <div class="logo">
+        <svg viewBox="-12 -12 24 24"><path d="M0-10l8.7 5v10L0 10l-8.7-5v-10z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M-4 0h8M0-4v8" stroke="currentColor" stroke-width="1.6"/></svg>
+      </div>
+      <div class="brand-text">
+        <h1 id="mapTitle">Hajin</h1>
+        <div class="sub" id="mapSub">DMZ · Modern Warfare 4</div>
+      </div>
+    </header>
+
+    <div class="search">
+      <input id="search" type="search" placeholder="Suchen … (Strg+F)" autocomplete="off" spellcheck="false">
+      <div id="searchResults"></div>
+    </div>
+
+    <nav class="tabs">
+      <button data-tab="layers" class="on">Ebenen</button>
+      <button data-tab="routes">Routen</button>
+      <button data-tab="keys">Schlüssel</button>
+      <button data-tab="missions">Aufträge</button>
+      <button data-tab="mine">Meine</button>
+    </nav>
+
+    <section id="tab-layers" class="tab on">
+      <div class="row-actions">
+        <button id="allOn" class="mini">Alle an</button>
+        <button id="allOff" class="mini">Alle aus</button>
+      </div>
+      <div id="catList"></div>
+      <div class="sep">Darstellung</div>
+      <label class="toggle"><input type="checkbox" id="optGrid" checked><span>Raster</span></label>
+      <label class="toggle"><input type="checkbox" id="optPoi" checked><span>Ortsnamen</span></label>
+      <label class="toggle"><input type="checkbox" id="optLabels"><span>Markernamen immer zeigen</span></label>
+      <label class="toggle"><input type="checkbox" id="optCluster" checked><span>Marker bündeln beim Rauszoomen</span></label>
+      <label class="toggle"><input type="checkbox" id="optHideDone"><span>Erledigte ausblenden</span></label>
+      <label class="toggle"><input type="checkbox" id="optConf"><span>Nur gesicherte Positionen</span></label>
+      <label class="toggle"><input type="checkbox" id="optZones"><span>Gefahrenzonen einfärben</span></label>
+      <div class="sep">Eigenes Kartenbild</div>
+      <div id="imgCtl"></div>
+      <input type="file" id="imgFile" accept="image/*" hidden>
+    </section>
+
+    <section id="tab-keys" class="tab">
+      <p class="hint">Alle Schlüssel nach Seltenheit. Klick zeigt die Tür auf der Karte; die Linie verbindet Fundort bzw. Boss und Tür. Maus 1,5 s auf einen Marker zeigt die Infokarte.</p>
+      <div id="keyList"></div>
+    </section>
+
+    <section id="tab-routes" class="tab">
+      <p class="hint">Route wählen, um sie auf der Karte zu zeigen. Mit ▶ läuft die Kamera die Strecke ab.</p>
+      <div id="routeList"></div>
+      <button id="newRoute" class="wide">+ Eigene Lootroute zeichnen</button>
+    </section>
+
+    <section id="tab-missions" class="tab">
+      <div id="missionList"></div>
+    </section>
+
+    <section id="tab-mine" class="tab">
+      <button id="newMarker" class="wide">+ Eigene Markierung setzen</button>
+      <div class="sep">Favoriten</div>
+      <div id="favList"></div>
+      <div class="sep">Eigene Markierungen</div>
+      <div id="customList"></div>
+      <div class="sep">Fortschritt</div>
+      <div id="progress"></div>
+      <div class="row-actions">
+        <button id="exportBtn" class="mini">Exportieren</button>
+        <button id="importBtn" class="mini">Importieren</button>
+        <button id="resetDone" class="mini danger">Erledigt zurücksetzen</button>
+      </div>
+      <input id="importFile" type="file" accept=".json" hidden>
+    </section>
+
+    <footer class="side-foot">
+      <span id="stand"></span>
+      <button id="helpBtn" class="mini" title="Tastenkürzel (?)">?</button>
+      <button id="infoBtn" class="mini">Info</button>
+    </footer>
+  </aside>
+
+  <main id="stage">
+    <svg id="map" xmlns="http://www.w3.org/2000/svg">
+      <defs id="defs"></defs>
+      <g id="world"></g>
+      <g id="overlay"></g>
+    </svg>
+    <div id="gridLabels"></div>
+    <div id="tooltip"></div>
+
+    <div id="zoomCtl">
+      <button id="zIn" title="Hineinzoomen (+)">+</button>
+      <button id="zOut" title="Herauszoomen (−)">−</button>
+      <button id="zFit" title="Ganze Karte (0)">⤢</button>
+      <button id="measureBtn" title="Entfernung messen (M)">
+        <svg viewBox="-12 -12 24 24"><path d="M-9 5L5-9l4 4L-5 9z M-5 1l2 2 M-2-2l2 2 M1-5l2 2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+    </div>
+
+    <div id="modeBar"></div>
+    <div id="routeBar"></div>
+    <div id="status"><span id="stGrid">–</span><span id="stZoom">100 %</span></div>
+    <div id="miniWrap"><svg id="mini"></svg></div>
+    <div id="compass"><svg viewBox="-20 -20 40 40"><circle r="18" fill="rgba(10,14,17,.75)" stroke="#5d6b73"/><path d="M0-15l5 15h-10z" fill="#e8b23a"/><path d="M0 15l5-15h-10z" fill="#6c7a82"/><text y="-5" text-anchor="middle" font-size="7" fill="#0b0f12" font-weight="700">N</text></svg></div>
+  </main>
+
+  <aside id="detail" aria-hidden="true"></aside>
+</div>
+
+<div id="modal" hidden><div class="modal-box"><button class="modal-x" title="Schließen">×</button><div id="modalBody"></div></div></div>
+
+<script src="data.js"></script>
+<script src="data-terrain.js"></script>
+<script src="data-markers.js"></script>
+<script src="data-keys.js"></script>
+<script src="data-routes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
