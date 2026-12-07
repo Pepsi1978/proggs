@@ -251,7 +251,9 @@ table.keys td { padding: 4px 14px 4px 0; }
 #xhair i.v { left: -0.5px; top: -13px; width: 1px; height: 26px; }
 #xhair span { position: absolute; left: 12px; top: 10px; font: 700 15px "Bahnschrift", sans-serif; color: #ff8c00; white-space: nowrap;
   text-shadow: 0 0 3px #000, 0 0 2px #000, 0 1px 2px #000; }
-#zoomCtl, #modeBar, #routeBar, #miniWrap, #detail, #loadPanel, #compass, #status { cursor: default; }
+#zoomCtl, #modeBar, #routeBar, #detail, #loadPanel, #compass, #status { cursor: default; }
+#miniWrap { cursor: pointer; }
+#stage.no-xh { cursor: default; }
 
 /* Seitenleiste ausblendbar */
 #app.noside { grid-template-columns: 0 1fr auto; }

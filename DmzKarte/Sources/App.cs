@@ -95,14 +95,25 @@ public sealed class MainWindow : Window
                 string msg;
                 try { msg = e.TryGetWebMessageAsString(); } catch { return; }
                 if (msg == "fullscreen:1" || msg == "fullscreen:0") { SetVollbild(msg == "fullscreen:1"); return; }
-                if (msg != null && msg.StartsWith("saveImg:", StringComparison.Ordinal)) { var j = msg.Substring(8); await Task.Run(() => KarteSichern(j)); return; }
+                if (msg != null && msg.StartsWith("saveImg:", StringComparison.Ordinal))
+                {
+                    var j = msg.Substring(8);
+                    await _sicherSperre.WaitAsync();
+                    try { await Task.Run(() => KarteSichern(j)); } finally { _sicherSperre.Release(); }
+                    return;
+                }
                 if (msg == "loadImg")
                 {
                     var text = await Task.Run(KarteLaden);
                     _web.CoreWebView2?.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new { type = "savedImg", data = text }));
                     return;
                 }
-                if (msg == "openImgDir") { Directory.CreateDirectory(KartenOrdner); Process.Start(new ProcessStartInfo("explorer.exe", $"\"{KartenOrdner}\"") { UseShellExecute = true }); return; }
+                if (msg == "openImgDir")
+                {
+                    try { Directory.CreateDirectory(KartenOrdner); Process.Start(new ProcessStartInfo("explorer.exe", $"\"{KartenOrdner}\"") { UseShellExecute = true }); }
+                    catch (Exception ex) { MessageBox.Show(this, "Ordner konnte nicht geöffnet werden: " + ex.Message, "DMZ-Karte"); }
+                    return;
+                }
                 if (msg == null || !msg.StartsWith("capture:", StringComparison.Ordinal) || _capturing) return;
                 int.TryParse(msg.AsSpan(8), out var sek);
                 await CaptureAsync(Math.Clamp(sek, 2, 30));
@@ -129,18 +140,30 @@ public sealed class MainWindow : Window
         {
             Directory.CreateDirectory(KartenOrdner);
             var jsonPfad = Path.Combine(KartenOrdner, "originalkarte.json");
-            foreach (var alt in Directory.GetFiles(KartenOrdner, "Originalkarte.*")) File.Delete(alt);
-            if (string.IsNullOrWhiteSpace(json) || json == "null") { if (File.Exists(jsonPfad)) File.Delete(jsonPfad); return; }
-            File.WriteAllText(jsonPfad + ".tmp", json);
-            File.Move(jsonPfad + ".tmp", jsonPfad, true);
+            string[] endungen = { "jpg", "png", "webp", "gif", "bmp", "img" };
+            void BilderLoeschen(string ausser)
+            {
+                foreach (var e in endungen)
+                    if (e != ausser) { var f = Path.Combine(KartenOrdner, "Originalkarte." + e); if (File.Exists(f)) File.Delete(f); }
+            }
+            if (string.IsNullOrWhiteSpace(json) || json == "null") { if (File.Exists(jsonPfad)) File.Delete(jsonPfad); BilderLoeschen(null); return; }
+            var tmp = jsonPfad + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, jsonPfad, true);   // ersetzt atomar; die alte Sicherung bleibt bis hierhin erhalten
             using var doc = System.Text.Json.JsonDocument.Parse(json);
             if (!doc.RootElement.TryGetProperty("url", out var u)) return;
             var url = u.GetString() ?? "";
             var komma = url.IndexOf(',');
             if (!url.StartsWith("data:image/", StringComparison.Ordinal) || komma < 0) return;
-            var mime = url.Substring(11, url.IndexOf(';') - 11);
+            var kopf = url.Substring(11, komma - 11);              // z. B. "webp;base64"
+            if (!kopf.EndsWith(";base64", StringComparison.Ordinal)) return;
+            var mime = kopf.Substring(0, kopf.Length - 7);
             var ext = mime switch { "jpeg" => "jpg", "png" => "png", "webp" => "webp", "gif" => "gif", "bmp" => "bmp", _ => "img" };
-            File.WriteAllBytes(Path.Combine(KartenOrdner, "Originalkarte." + ext), Convert.FromBase64String(url.Substring(komma + 1)));
+            var bildPfad = Path.Combine(KartenOrdner, "Originalkarte." + ext);
+            var bildTmp = bildPfad + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllBytes(bildTmp, Convert.FromBase64String(url.Substring(komma + 1)));
+            File.Move(bildTmp, bildPfad, true);
+            BilderLoeschen(ext);
         }
         catch { /* Sicherung ist nur ein Zusatz – Fehler nie an die Oberfläche */ }
     }
@@ -155,6 +178,7 @@ public sealed class MainWindow : Window
         catch { return null; }
     }
 
+    private readonly SemaphoreSlim _sicherSperre = new(1, 1);
     private bool _capturing, _vollbild;
     private WindowState _vorVollbild = WindowState.Maximized;
 

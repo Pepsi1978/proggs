@@ -1169,6 +1169,7 @@ function goResult(r) {
 const gl = $('#gridLabels');
 function drawGridLabels() {
   gl.innerHTML = '';
+  if (typeof refreshXhair === 'function') refreshXhair();
   if (!st.opts.grid) return;
   if (U * cam.s >= 46) { drawCellLabels(); return; } // Feldnamen in den Zellen ersetzen die Randbeschriftung
   const topY = clamp(toScreen([0, Y0])[1] + 12, 12, vh - 12), leftX = clamp(toScreen([X0, 0])[0] + 12, 12, vw - 12);
@@ -1202,8 +1203,14 @@ function moveXhair(cx, cy) {
   const sub = [7, 8, 9, 4, 5, 6, 1, 2, 3][Math.min(2, Math.floor(fy * 3)) * 3 + Math.min(2, Math.floor(fx * 3))];
   xh.lastChild.textContent = g === '–' ? '' : g + ' · ' + sub;
 }
-stage.addEventListener('pointermove', e => moveXhair(e.clientX, e.clientY));
-stage.addEventListener('pointerleave', () => (xh.style.display = 'none'));
+let lastPtr = null;
+stage.addEventListener('pointermove', e => {
+  lastPtr = [e.clientX, e.clientY];
+  if (e.target.closest && !e.target.closest('#map')) { xh.style.display = 'none'; stage.classList.add('no-xh'); return; }
+  stage.classList.remove('no-xh'); moveXhair(e.clientX, e.clientY);
+});
+stage.addEventListener('pointerleave', () => { xh.style.display = 'none'; lastPtr = null; });
+function refreshXhair() { if (lastPtr && xh.style.display !== 'none') moveXhair(lastPtr[0], lastPtr[1]); }
 const mini = $('#mini'); let miniView;
 function buildMini() {
   mini.setAttribute('viewBox', `${X0} ${Y0} ${WW} ${WH}`);
@@ -1286,15 +1293,15 @@ document.addEventListener('keydown', e => {
   if ((e.altKey && e.key.toLowerCase() === 'm') || e.key === 'F11') { e.preventDefault(); toggleFs(); return; }
   const ae = document.activeElement;
   const typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|)$/.test(ae.type || '')));
-  if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#search').focus(); $('#search').select(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); if (fsOn) toggleFs(false); setSide(true); setTimeout(() => { $('#search').focus(); $('#search').select(); }, 0); return; }
   if (e.key === 'Escape') {
     if (!$('#modal').hidden) return closeModal();
-    if (fsOn) return toggleFs(false);
     if (typing) { document.activeElement.blur(); $('#searchResults').classList.remove('on'); return; }
     if (st.mode) { if (st.mode === 'route') cancelDraft(); else setMode(null); return; }
     if (playState) return stopPlay();
     if (st.sel) return select(null);
     if (st.route) return showRoute(null);
+    if (fsOn) return toggleFs(false);
     return;
   }
   if (typing) return;
@@ -1361,7 +1368,7 @@ function renderImgCtl() {
   const el = $('#imgCtl'); if (!el) return; el.innerHTML = '';
   if (host) el.append(H('button', { class: 'btn primary', onclick: captureFromGame }, baseImg ? 'Neu aus dem Spiel aufnehmen' : 'Aus dem Spiel aufnehmen'));
   el.append(H('button', { class: 'btn', onclick: () => $('#imgFile').click() }, 'Bilddatei wählen…'));
-  if (host && baseImg) el.append(H('p', { class: 'hint' }, 'Gesichert auf diesem PC (wird bei Bedarf automatisch neu geladen). ',
+  if (host && baseImg && !calibPending) el.append(H('p', { class: 'hint' }, 'Gesichert auf diesem PC (wird bei Bedarf automatisch neu geladen). ',
     H('a', { href: '#', onclick: e => { e.preventDefault(); host.postMessage('openImgDir'); } }, 'Ordner öffnen')));
   if (META.fullMapUrl) el.append(H('p', { class: 'hint' }, 'Volle Auflösung: ', H('a', { href: META.fullMapUrl, target: '_blank', rel: 'noopener' }, 'Karte' + (META.fullMapLabel ? ' ' + META.fullMapLabel : '') + ' öffnen'), ', Rechtsklick → „Bild kopieren“, hier Strg+V.'));
   if (!baseImg) { el.append(H('p', { class: 'hint' }, host ? 'Tac-Map im Spiel öffnen, dann „Aus dem Spiel aufnehmen“. Das Bild bleibt nur auf diesem PC.' : 'Screenshot der Tac-Map mit Strg+V einfügen oder Bilddatei wählen.')); return; }
@@ -1462,10 +1469,11 @@ function initBaseImg() {
     if (v && v.url) { baseImg = v; imgChecked = true; applyBaseImg(); renderImgCtl(); return; }
     if (!host) { imgChecked = true; applyBaseImg(); renderImgCtl(); return; }
     // Sicherung auf dem PC fragen; ohne Antwort nach 2 s das Ladefeld zeigen
-    const fallback = setTimeout(() => { imgChecked = true; applyBaseImg(); renderImgCtl(); }, 2000);
+    const fallback = setTimeout(() => { host.removeEventListener('message', onMsg); imgChecked = true; applyBaseImg(); renderImgCtl(); }, 2000);
     const onMsg = ev => {
       const d = ev.data; if (!d || d.type !== 'savedImg') return;
       host.removeEventListener('message', onMsg); clearTimeout(fallback);
+      if (baseImg || calibPending) return;
       let saved = null; try { saved = d.data ? JSON.parse(d.data) : null; } catch { }
       if (saved && saved.url && saved.frame) { baseImg = saved; idbSet('baseImg', saved); }
       imgChecked = true; applyBaseImg(); renderImgCtl();
@@ -1583,6 +1591,7 @@ function toggleFs(on) {
   else if (fsOn && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { });
   else if (!fsOn && document.fullscreenElement) document.exitFullscreen().catch(() => { });
 }
+if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage('fullscreen:0');
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsOn && !(window.chrome && window.chrome.webview)) toggleFs(false); });
 function renderAll() { renderCats(); renderRoutes(); renderMissions(); renderKeys(); renderMine(); emptyHint(); }
 function emptyHint() {
@@ -1597,7 +1606,7 @@ function init() {
   document.title = 'DMZ-Karte – ' + (META.name || 'Hajin');
   buildDefs(); buildTerrain(); buildMini(); initBaseImg();
   measure(); fitView(); buildMarkers(); applyOpts(); renderAll();
-  const remeasure = () => { if (!vw) return; const c = toWorld(vw / 2, vh / 2), z = cam.s / cam.fit; measure(); cam.fit = fitScale(); cam.s = cam.fit * z; cam.tx = vw / 2 - c[0] * cam.s; cam.ty = vh / 2 - c[1] * cam.s; apply(); drawGridLabels(); };
+  const remeasure = () => { if (!vw) return; const c = toWorld(vw / 2, vh / 2), z = cam.s / cam.fit; measure(); cam.fit = fitScale(); cam.s = cam.fit * z; cam.tx = vw / 2 - c[0] * cam.s; cam.ty = vh / 2 - c[1] * cam.s; apply(); drawGridLabels(); refreshXhair(); };
   window.addEventListener('resize', remeasure);
   if (window.ResizeObserver) new ResizeObserver(() => { const r = stage.getBoundingClientRect(); if (Math.abs(r.width - vw) > 1 || Math.abs(r.height - vh) > 1) remeasure(); }).observe(stage);
 }
