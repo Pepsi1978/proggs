@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "App-Brücke zwischen Android-Apps (Ziele); der Mac nutzt die Ziele-Werkzeuge über das MCP-Relay des Handys und profitiert ohne Port",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-07T06:05:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-07T06:09:52+01:00"
 }
