@@ -1249,9 +1249,28 @@ $('#miniWrap').addEventListener('click', e => {
 
 /* ---------------- Eingabe: Ziehen, Zoomen, Tasten ---------------- */
 const ptrs = new Map(); let drag = null, pinch = null, moved = false, pinchAt = 0, lastTap = null;
+// Langes Drücken (Touch/Stift) auf ein Kartensymbol öffnet dessen Infos; Maus bleibt unverändert
+const LP_MS = 480, LP_TOL = 14; let lp = null, lpFired = false;
+function lpCancel() { if (lp) { clearTimeout(lp.t); lp = null; } }
+function lpStart(e) {
+  lpCancel();
+  if (e.pointerType === 'mouse' || ptrs.size !== 1 || picking()) return;
+  const g = e.target && e.target.closest && e.target.closest('.mk'); if (!g || !byId.get(g.dataset.id)) return;
+  const id = g.dataset.id;
+  lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => {
+    lp = null; lpFired = true;
+    if (drag) { cam.tx = drag.tx; cam.ty = drag.ty; apply(); }   // Fingerzittern zurücknehmen
+    drag = null; stage.classList.remove('dragging'); hideTip();
+    try { navigator.vibrate && navigator.vibrate(15); } catch { }
+    select(id);
+  }, LP_MS) };
+}
+svg.addEventListener('contextmenu', e => { if (lp || lpFired) e.preventDefault(); });
 svg.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (ptrs.size === 1) lpFired = false;
+  if (ptrs.size === 1) lpStart(e); else lpCancel();
   if (ptrs.size === 1) { drag = { x: e.clientX, y: e.clientY, tx: cam.tx, ty: cam.ty }; moved = false; }
   if (ptrs.size === 2) { pinchAt = performance.now(); lastTap = null; const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; pinched = true; hideTip(); stopPlay(); }
 });
@@ -1261,6 +1280,8 @@ svg.addEventListener('pointermove', e => {
   $('#stGrid').textContent = gridRef(wx, wy);
   if (!ptrs.has(e.pointerId)) return;
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > LP_TOL) lpCancel();
+  if (lpFired) return;
   if (pinch && ptrs.size === 2) {
     const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -1282,14 +1303,16 @@ const endPtr = e => {
 let pinched = false;
 svg.addEventListener('pointerup', e => {
   if (!ptrs.has(e.pointerId)) return;
+  lpCancel();
   const wasDrag = moved || pinched; endPtr(e);
   if (ptrs.size === 0) pinched = false;
+  if (lpFired) return;
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   if (!wasDrag && e.target.closest && !e.target.closest('.mk,.cluster,.station')) {
     if (picking()) modeClick(e, null); else if (st.sel) select(null);
   }
 });
-svg.addEventListener('pointercancel', endPtr);
+svg.addEventListener('pointercancel', e => { lpCancel(); endPtr(e); });
 svg.addEventListener('wheel', e => {
   e.preventDefault(); stopPlay();
   const r = stage.getBoundingClientRect();
@@ -1298,6 +1321,7 @@ svg.addEventListener('wheel', e => {
 }, { passive: false });
 svg.addEventListener('pointerup', e => {
   if (e.pointerType !== 'touch' || pinched || moved) return;
+  if (lpFired) { lastTap = null; return; }
   const now = performance.now();
   if (picking() || now - pinchAt < 450) { lastTap = null; return; }
   if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
@@ -1584,7 +1608,7 @@ function openHelp() {
   <tr><td>Zwei Finger</td><td>Zoomen und gleichzeitig verschieben</td></tr>
   <tr><td>Ein Finger ziehen</td><td>Karte verschieben</td></tr>
   <tr><td>Doppeltipp</td><td>Hineinzoomen</td></tr>
-  <tr><td>Tipp auf Marker</td><td>Details, Notiz, erledigt, Favorit, Schlüssel-Verbindung</td></tr>
+  <tr><td>Tipp oder langes Drücken auf Marker</td><td>Details, Notiz, erledigt, Favorit, Schlüssel-Verbindung</td></tr>
   <tr><td>☰ / «</td><td>Seitenleiste ein-/ausblenden</td></tr>
   <tr><td>⛶</td><td>Vollbild ohne Statusleiste</td></tr>
   <tr><td>◎</td><td>Ganze Karte zeigen</td></tr>
