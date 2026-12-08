@@ -135,7 +135,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
                                     && DateTime.Now - am < Providers.OpenCodeSitzungAktualisierer.Sperrzeit;
 
     /// <summary>Not for the OpenCode card: its normal update already is such a session, with its own lock.</summary>
-    public bool KannAnCliUebergeben => AktionBetont && !Eintrag.Art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase);
+    public bool KannAnCliUebergeben => HatUpdate && !UebernahmeOffen && !Eintrag.Art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase);
 
     private void UebergabeMerken(DateTime? zeitpunkt)
     {
@@ -279,12 +279,12 @@ public sealed partial class ProgrammViewModel : ObservableObject
             UpdateZustand.Aktuell => "Aktuell",
             UpdateZustand.UpdateVerfuegbar => UpdateUebergeben ? "Sitzung läuft" : "Aktualisieren",
             UpdateZustand.Pruefe => "Prüft …",
-            UpdateZustand.NichtInstalliert => "Nicht installiert",
+            UpdateZustand.NichtInstalliert => "Installieren",
             _ => "Aktualisieren"
         };
 
     /// <summary>Only a real update gets the accent button; everything else stays calm.</summary>
-    public bool AktionBetont => HatUpdate && !UebernahmeOffen;
+    public bool AktionBetont => (HatUpdate || Zustand == UpdateZustand.NichtInstalliert) && !UebernahmeOffen;
 
     public bool KannPruefen => _aktualisierer is not null && !IstBeschaeftigt && !_koordination.Belegt;
 
@@ -707,6 +707,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
     [RelayCommand]
     private Task AktualisierenAsync()
     {
+        if (Zustand == UpdateZustand.NichtInstalliert) return InstallierenAsync();
+
         // A single click on a risky card gets the same warning the batch gives by holding it back.
         if (KannCliBeenden && !Dialoge.Fragen(
                 Name + " kann laufende CLI-Sitzungen beenden:\n\n" + Eintrag.CliRisiko
@@ -724,6 +726,71 @@ public sealed partial class ProgrammViewModel : ObservableObject
             UebergabeMerken(null);
         }
         return AktualisierenKernAsync(null);
+    }
+
+    /// <summary>
+    /// The card's button for a program the check did not find. Only on this click, never in a batch:
+    /// winget and npm install here, repo scripts build through their update, the rest goes to a CLI session.
+    /// The result is confirmed by a real check afterwards, not by the installer's exit code.
+    /// </summary>
+    private async Task InstallierenAsync()
+    {
+        if (_aktualisierer is null) return;
+        if (IstBeschaeftigt) { Doppelt("installation"); return; }
+        var weg = Installation.WegFuer(Eintrag);
+
+        if (weg == Installation.Weg.UpdateWeg)
+        {
+            await AktualisierenKernAsync(null);
+            return;
+        }
+
+        if (weg == Installation.Weg.CliSitzung)
+        {
+            if (_uebergabeLaeuft || !Dialoge.Fragen(Name + " ist nicht installiert, und die UpdateZentrale hat dafür keinen eigenen Installationsweg."
+                                                    + "\n\nEine neue Claude-Code-Sitzung installieren lassen?", Name + " installieren?"))
+                return;
+            if (!Erwerben(null, out var besitz, "installation")) return;
+            _uebergabeLaeuft = true;
+            try
+            {
+                Melde("Übergebe die Installation von " + Name + " an Claude Code …");
+                var (problem, _) = await ClaudeUebergabe.InstallationStartenAsync(Eintrag);
+                Melde(problem ?? "Installation von " + Name + " an Claude Code übergeben – die Sitzung läuft im Terminal. Danach bestätigt „Prüfen“ den neuen Stand.");
+            }
+            finally
+            {
+                _uebergabeLaeuft = false;
+                besitz?.Dispose();
+            }
+            return;
+        }
+
+        if (!Dialoge.Fragen(Name + " ist auf diesem Rechner nicht installiert.\n\nJetzt installieren?\n\n" + Installation.Beschreibung(Eintrag),
+                            Name + " installieren?"))
+            return;
+        if (!Erwerben(null, out var eigen, "installation")) return;
+        try
+        {
+            await LaufAsync("installation", async (fortschritt, abbruch) =>
+            {
+                StatusText = "Wird installiert …";
+                Zustand = UpdateZustand.Laeuft;
+                var lauf = await Installation.AusfuehrenAsync(Eintrag, fortschritt, abbruch);
+                if (lauf.Zustand == UpdateZustand.Fehler) return lauf;
+
+                fortschritt.Report("Prüft, ob " + Name + " jetzt gefunden wird …");
+                var neu = await _aktualisierer.PruefenAsync(Eintrag, fortschritt, abbruch);
+                return neu.Zustand == UpdateZustand.NichtInstalliert
+                    ? neu with { Zustand = UpdateZustand.Fehler, Meldung = "Der Installer meldete Erfolg, aber " + Name
+                                 + " wird noch nicht gefunden (evtl. erst nach Neuanmeldung im PATH). " + neu.Meldung }
+                    : neu with { Meldung = "Installiert. " + neu.Meldung };
+            });
+        }
+        finally
+        {
+            eigen?.Dispose();
+        }
     }
 
     /// <summary>An update driven by "install all", inside the batch's exclusive ownership.</summary>

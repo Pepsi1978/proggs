@@ -169,6 +169,34 @@ public static class ClaudeUebergabe
         }
     }
 
+    /// <summary>Installs a program the check did not find, for mechanisms without an installer of their own here.</summary>
+    public static Task<(string? Problem, bool Vielleicht)> InstallationStartenAsync(ProgrammEintrag eintrag)
+        => SitzungStartenAsync("installation-" + eintrag.Id, "UpdateZentrale: Installation " + eintrag.Id,
+                               () => InstallationAuftragText(eintrag));
+
+    private static string InstallationAuftragText(ProgrammEintrag eintrag)
+    {
+        var projekt = Path.Combine(Pfade.RepoWurzel, "UpdateZentrale");
+        var sb = new StringBuilder();
+        sb.AppendLine("Auftrag von der UpdateZentrale (Windows): Installiere " + eintrag.Name + ". Die letzte Prüfung hat es nicht gefunden"
+                      + " (erwartet unter " + Pfade.Aufloesen(eintrag.ExePfadWirksam) + ").");
+        sb.AppendLine();
+        sb.AppendLine("Gehe so vor:");
+        sb.AppendLine("1. Prüfe zuerst frisch, ob " + eintrag.Name + " wirklich fehlt. Ist es doch da (anderer Pfad), installiere nichts, sondern trag den richtigen Pfad im Katalog ein.");
+        sb.AppendLine("2. Installiere es auf dem offiziellen Weg des Herstellers (winget, offizieller Installer oder der Weg, den der Katalogeintrag unten nahelegt), still und ohne fremde Oberfläche, wo möglich.");
+        sb.AppendLine("3. Sorge dafür, dass die UpdateZentrale es danach findet (Katalog-Pfad, PATH). " + RueckfrageHinweis);
+        sb.AppendLine("4. Prüfe am Ende die installierte Version nach und melde das Ergebnis. Fehlt der UpdateZentrale dafür ein eigener Installationsweg, bau ihn dauerhaft ein (" + projekt + ").");
+        sb.AppendLine();
+        sb.AppendLine(OhneAdminHinweis);
+        sb.AppendLine(BeendenHinweis);
+        sb.AppendLine();
+        sb.AppendLine("Katalogeintrag:");
+        sb.AppendLine("----");
+        sb.AppendLine(JsonSerializer.Serialize(eintrag, KatalogOptionen));
+        sb.AppendLine("----");
+        return sb.ToString();
+    }
+
     internal const string OhneAdminHinweis = "Diese Sitzung läuft ohne Administratorrechte. Eine Windows-Rechteabfrage bei Installern unter „Program Files“ ist deshalb normal und kein Fehler des Update-Wegs.";
     internal const string BeendenHinweis ="Beende andere laufende Programme nicht ohne Rückfrage.";
     internal const string RueckfrageHinweis = "Ein Nein oder keine Antwort in einem Rückfragefenster (cancelled, no-answer) ist kein Klemmen: nicht erneut starten, sondern melden.";
