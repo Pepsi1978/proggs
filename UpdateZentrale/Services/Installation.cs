@@ -99,7 +99,6 @@ public static class Installation
                     return new PruefErgebnis(UpdateZustand.Fehler,
                         Meldung: "npm.cmd wurde nicht gefunden – zuerst Node.js installieren.");
                 var args = NpmGlobal.WiederherstellArgumente(eintrag);
-                var standVorher = NpmGlobal.PaketStand(eintrag);
                 protokoll.Report("npm " + args);
                 var lauf = await Kommandozeile.AusfuehrenAsync(npm, args, zeitlimit, Path.GetDirectoryName(npm), abbruch,
                                                                alsAufrufer: true, lebenszeichen: NpmGlobal.DownloadLebenszeichen());
@@ -109,7 +108,7 @@ public static class Installation
 
                 // ~/.npmrc sets ignore-scripts=true: without its install scripts claude-code stays a placeholder exe.
                 // Not cancellable -- a half-done rebuild must not leave the tool broken.
-                if (await NpmGlobal.SkripteNachholenAsync(eintrag, standVorher, protokoll, CancellationToken.None) is { } problem)
+                if ((await NpmGlobal.PlatzhalterReparierenAsync(eintrag, protokoll, CancellationToken.None))?.Fehler is { } problem)
                     return new PruefErgebnis(UpdateZustand.Fehler, Meldung: problem, Protokoll: lauf.Ausgabe);
                 return urteil;
             }
