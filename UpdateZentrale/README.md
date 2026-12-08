@@ -302,3 +302,8 @@ pwsh -File .\create_shortcut.ps1
 ```
 
 Läuft die UpdateZentrale, sperrt sie `bin\Release\…\UpdateZentrale.exe` (MSB3021). Ein Probebau geht dann nur in einen eigenen Ordner, etwa `dotnet build -c Release -o $env:TEMP\uz-build-check`. Die neue Fassung kommt nur über `update-zentrale.ps1` auf den Rechner.
+
+## Prüfbau und Tests neben parallelen Sitzungen
+
+- Baut die Arbeitskopie wegen fremder halbfertiger Änderungen nicht: `git worktree add --detach <scratchpad>/wt origin/main`, nur die eigenen Dateien hineinkopieren, dort bauen. Die volle Testsuite braucht über 60 s, deshalb `dotnet test --filter` auf die betroffenen Klassen.
+- Stand 08.12.2026 scheitern auf `main` schon vorher 5 Tests (ProviderZustand Winget, UpdateKette Haengendes_Lesen, EntwicklungsKarten Install, Hinterstand, RepoVorspulen Autostash). Sie gehen nicht auf die eigene Änderung zurück.

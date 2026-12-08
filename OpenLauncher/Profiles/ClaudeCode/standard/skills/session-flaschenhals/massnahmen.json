@@ -1030,7 +1030,9 @@
       "titel": "PowerShell: Commit-Nachricht nie per -F - mit Here-String, sondern -F <datei>",
       "datum": "2026-12-06T00:30",
       "beleg": "Sitzung 45e9f1a8: git commit -q -F - @'...'@ im PowerShell-Tool -> pathspec did not match; pull/push liefen per ; trotzdem weiter, ein Zusatzlauf",
-      "ort": ["OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/bash-commit-heredoc-syntax.md"],
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/bash-commit-heredoc-syntax.md"
+      ],
       "werkzeug": "PowerShell",
       "aufruf_regex": "git commit[^\\n]*-F -",
       "fehler_regex": "error: pathspec '[^']*' did not match any file",
@@ -1039,7 +1041,9 @@
       "ruecknahme": "Zeile 'PowerShell: nie `git commit -F - @' in bash-commit-heredoc-syntax.md entfernen und description zurücksetzen",
       "kosten": "1 Zeile in Bedarfsdatei (Memory, nur bei Bedarf gelesen)",
       "status": "aktiv",
-      "plattform": ["windows"]
+      "plattform": [
+        "windows"
+      ]
     },
     {
       "id": "M58",
@@ -1047,13 +1051,32 @@
       "datum": "2026-12-07T19:23",
       "status": "aktiv",
       "beleg": "Sitzung 82113f4f: navigate auf file:// abgelehnt, danach Kill per Befehlsmuster vom Hook geblockt; 4 Zusatzaufrufe, ca. 1 min.",
-      "ort": ["bugs/gaming/spielkarten-koordinaten.md (Abschnitt '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen')"],
+      "ort": [
+        "bugs/gaming/spielkarten-koordinaten.md (Abschnitt '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen')"
+      ],
       "werkzeug": "mcp__claude-in-chrome__navigate",
       "aufruf_regex": "file:///",
       "fehler_regex": "Can't interact with browser-internal or unparseable URLs",
       "pruefung": "Nach 10 Sitzungen mit lokalen HTML-Tests: keine file://-Ablehnung mehr -> wirkt.",
       "ruecknahme": "Abschnitt, der mit '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen' beginnt, aus bugs/gaming/spielkarten-koordinaten.md entfernen.",
       "kosten": "kein Dauerkontext, 3 Zeilen in Bedarfsdatei"
+    },
+    {
+      "id": "M59",
+      "titel": "UpdateZentrale: isolierter Prüfbau per Worktree, gefilterte Tests, bekannte Test-Altlasten",
+      "datum": "2026-12-08T03:43",
+      "status": "aktiv",
+      "beleg": "Sitzung 9dde83b9: Arbeitskopie baute wegen fremder WIP nicht, volle Suite lief in 60-s-Zeitlimit, 5 vorbestehende Fehlschläge mussten per Gegenlauf geklärt werden; ca. 3 min.",
+      "ort": [
+        "UpdateZentrale/README.md (Abschnitt '## Prüfbau und Tests neben parallelen Sitzungen')"
+      ],
+      "messbar": false,
+      "pruefung": "Von Hand: In späteren UpdateZentrale-Sitzungen kein Gegenlauf mehr nur zur Klärung der Altlasten und kein Zeitlimit-Abbruch der vollen Suite -> wirkt; Altlasten behoben -> Zeile entfernen (überholt).",
+      "ruecknahme": "Abschnitt, der mit '## Prüfbau und Tests neben parallelen Sitzungen' beginnt, aus UpdateZentrale/README.md entfernen.",
+      "kosten": "kein Dauerkontext, 2 Zeilen in Bedarfsdatei",
+      "plattform": [
+        "windows"
+      ]
     }
   ]
 }
