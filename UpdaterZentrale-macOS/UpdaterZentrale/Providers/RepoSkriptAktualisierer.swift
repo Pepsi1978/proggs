@@ -279,10 +279,36 @@ struct RepoSkriptAktualisierer: Aktualisierer {
 
     /// Der Soll-Stand aus der Quelle. Unter Windows das `<Version>`-Element der csproj, auf dem
     /// Mac das CFBundleShortVersionString der Info.plist im Quellordner.
+    ///
+    /// Gelesen aus dem committeten Stand (HEAD), nicht aus der Arbeitskopie: update-zentrale.sh baut
+    /// HEAD, und ein nicht committeter Bump einer parallelen Sitzung boete sonst ein Update an, das
+    /// nie ankommt. Antwortet git nicht, gilt die Arbeitskopie.
+    /// Almanach: bugs/bug-cases/2026-12-08-updatezentrale-selbstupdate-baut-fremde-arbeitskopie.md
     private func quellVersion(_ eintrag: ProgrammEintrag) -> String {
         guard let projektDatei = eintrag.projektDatei, !projektDatei.istLeer else { return "" }
+        if let daten = Self.committeterInhalt(Pfade.repoWurzel, projektDatei),
+           let plist = try? PropertyListSerialization.propertyList(from: daten, options: [], format: nil),
+           let woerterbuch = plist as? [String: Any],
+           let version = woerterbuch["CFBundleShortVersionString"] as? String {
+            return version
+        }
         let datei = (Pfade.repoWurzel as NSString).appendingPathComponent(projektDatei)
         guard FileManager.default.fileExists(atPath: datei) else { return "" }
         return Pfade.plistWert(datei, schluessel: "CFBundleShortVersionString")
+    }
+
+    /// Der Inhalt einer Datei in HEAD (`git show`), nil wenn git scheitert.
+    private static func committeterInhalt(_ repoWurzel: String, _ relativ: String) -> Data? {
+        let prozess = Process()
+        prozess.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        prozess.arguments = ["-C", repoWurzel, "show", "HEAD:" + relativ]
+        prozess.environment = Kommandozeile.umgebung   // DEVELOPER_DIR: sonst Xcode-Lizenzabfrage
+        let ausgabe = Pipe()
+        prozess.standardOutput = ausgabe
+        prozess.standardError = FileHandle.nullDevice
+        do { try prozess.run() } catch { return nil }
+        let daten = ausgabe.fileHandleForReading.readDataToEndOfFile()
+        prozess.waitUntilExit()
+        return prozess.terminationStatus == 0 ? daten : nil
     }
 }

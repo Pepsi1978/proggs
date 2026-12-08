@@ -37,10 +37,15 @@ if (Test-Path $zwischen) { Remove-Item $zwischen -Recurse -Force }
 # halbfertige, nicht committete Aenderungen liegen, die nicht kompilieren (08.12.2026: CS0117/CS0103
 # auf InstallerSperrMarker). git archive in eine Datei, kein Pipe (pwsh-Pipes verfaelschen Binaerdaten),
 # kein worktree (wuerde ganz proggs auschecken). Almanach: bugs/bug-cases/2026-12-08-updatezentrale-selbstupdate-baut-fremde-arbeitskopie.md.
-$repoDir  = git -C $projektDir rev-parse --show-toplevel 2>$null
+# Das tar von Windows (bsdtar) fest: aus Git Bash gestartet fuehrt der PATH sonst zu GNU tar, das
+# "C:\..." als entfernten Rechner "C:" liest (Exit 128).
 $snapshot = Join-Path $projektDir 'obj\selbstupdate-quelle'
 $csproj   = Join-Path $projektDir 'UpdateZentrale.csproj'
-if ($LASTEXITCODE -eq 0 -and $repoDir) {
+$offen    = @()
+$abzugOk  = $false
+try {
+    $repoDir = git -C $projektDir rev-parse --show-toplevel 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $repoDir) { throw 'kein Git-Repo gefunden' }
     $relativ = (git -C $projektDir rev-parse --show-prefix).TrimEnd('/')
     $offen = @(git -C $repoDir status --porcelain -- $relativ)
     if ($offen.Count -gt 0) {
@@ -51,14 +56,24 @@ if ($LASTEXITCODE -eq 0 -and $repoDir) {
     New-Item -ItemType Directory -Path $snapshot -Force | Out-Null
     $archiv = Join-Path $snapshot 'quelle.tar'
     git -C $repoDir archive --format=tar -o $archiv HEAD -- $relativ
-    if ($LASTEXITCODE -eq 0) { tar -xf $archiv -C $snapshot }
+    if ($LASTEXITCODE -ne 0) { throw "git archive Exit $LASTEXITCODE" }
+    $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+    if (-not (Test-Path $tar)) { throw 'System32\tar.exe fehlt' }
+    & $tar -xf $archiv -C $snapshot
+    if ($LASTEXITCODE -ne 0) { throw "tar Exit $LASTEXITCODE" }
     $snapCsproj = Join-Path $snapshot (Join-Path $relativ 'UpdateZentrale.csproj')
-    if ($LASTEXITCODE -eq 0 -and (Test-Path $snapCsproj)) {
-        $csproj = $snapCsproj
-        Write-Output "Baue den committeten Stand $(git -C $repoDir rev-parse --short HEAD)."
-    } else {
-        Write-Output 'Abzug von HEAD fehlgeschlagen -- baue ersatzweise die Arbeitskopie.'
+    if (-not (Test-Path $snapCsproj)) { throw 'csproj fehlt im Abzug' }
+    $csproj = $snapCsproj
+    $abzugOk = $true
+    Write-Output "Baue den committeten Stand $(git -C $repoDir rev-parse --short HEAD)."
+} catch {
+    # Ohne offene Aenderungen ist die Arbeitskopie gleich HEAD: dann darf sie gebaut werden. Mit
+    # offenen Aenderungen waere das genau der Fehler, den der Abzug verhindern soll.
+    if ($offen.Count -gt 0) {
+        Write-Error "Abzug von HEAD fehlgeschlagen ($_), und die Arbeitskopie hat nicht committete Aenderungen -- kein Bau."
+        exit 1
     }
+    Write-Output "Abzug von HEAD fehlgeschlagen ($_) -- die Arbeitskopie ist sauber und wird gebaut."
 }
 dotnet build $csproj -c Release -o $zwischen
 $buildExit = $LASTEXITCODE

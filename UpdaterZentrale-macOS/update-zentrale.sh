@@ -58,12 +58,18 @@ if REPO_DIR="$(git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null)"; th
         echo "$OFFEN" | sed 's/^/  /'
     fi
     SNAPSHOT="$(mktemp -d "${TMPDIR:-/tmp}/updaterzentrale-quelle.XXXXXX")"
+    # Auch bei einem fehlgeschlagenen Bau (set -e) den Abzug wieder entfernen.
+    trap 'if [ -n "$SNAPSHOT" ]; then rm -rf "$SNAPSHOT"; fi' EXIT
     if git -C "$REPO_DIR" archive --format=tar HEAD -- "$RELATIV" | tar -xf - -C "$SNAPSHOT" \
         && [ -f "$SNAPSHOT/$RELATIV/build.sh" ]; then
         BAU_DIR="$SNAPSHOT/$RELATIV"
         echo "Baue den committeten Stand $(git -C "$REPO_DIR" rev-parse --short HEAD)."
+    elif [ -n "$OFFEN" ]; then
+        # Mit offenen Aenderungen waere die Arbeitskopie genau der Fehler, den der Abzug verhindert.
+        echo "Abzug von HEAD fehlgeschlagen, und die Arbeitskopie hat nicht committete Aenderungen -- kein Bau." >&2
+        exit 1
     else
-        echo "Abzug von HEAD fehlgeschlagen -- baue ersatzweise die Arbeitskopie."
+        echo "Abzug von HEAD fehlgeschlagen -- die Arbeitskopie ist sauber und wird gebaut."
     fi
 fi
 BUILD_APP="$BAU_DIR/build/$APP_NAME.app"
@@ -76,6 +82,7 @@ VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$BUILD
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/updaterzentrale-neu.XXXXXX")"
 ditto "$BUILD_APP" "$STAGE/$APP_NAME.app"
 [ -n "$SNAPSHOT" ] && rm -rf "$SNAPSHOT"
+SNAPSHOT=""
 echo "Gebaut: $VERSION ($STAGE)"
 
 if [ -z "$APP_PID" ] && ! pgrep -f "$PROZESS" >/dev/null 2>&1; then

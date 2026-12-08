@@ -332,21 +332,62 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         }
     }
 
-    /// <summary>Reads the csproj Version element -- the single source of truth for these tools.</summary>
+    /// <summary>
+    /// Reads the csproj Version element -- the single source of truth for these tools -- from the
+    /// committed state (HEAD), not the working copy: update-zentrale.ps1 builds HEAD, and an
+    /// uncommitted bump of a parallel session would otherwise offer an update that never arrives.
+    /// Falls back to the working copy when git cannot answer.
+    /// See bugs/bug-cases/2026-12-08-updatezentrale-selbstupdate-baut-fremde-arbeitskopie.md.
+    /// </summary>
     private static string QuellVersion(ProgrammEintrag eintrag)
     {
         if (string.IsNullOrWhiteSpace(eintrag.ProjektDatei)) return "";
         var datei = Path.Combine(Pfade.RepoWurzel, eintrag.ProjektDatei.Replace('/', Path.DirectorySeparatorChar));
-        if (!File.Exists(datei)) return "";
         try
         {
-            var treffer = Regex.Match(File.ReadAllText(datei), @"<Version>\s*([^<\s]+)\s*</Version>");
+            var text = CommitteterInhalt(Pfade.RepoWurzel, eintrag.ProjektDatei.Replace('\\', '/'))
+                       ?? (File.Exists(datei) ? File.ReadAllText(datei) : "");
+            var treffer = Regex.Match(text, @"<Version>\s*([^<\s]+)\s*</Version>");
             return treffer.Success ? treffer.Groups[1].Value : "";
         }
         catch (Exception diagAusnahme)
         {
             Diagnose.Gefangen(diagAusnahme, "provider", Schwere.Debug);
             return "";
+        }
+    }
+
+    /// <summary>The file's content at HEAD (git show), or null when git fails or takes over 10 s.</summary>
+    private static string? CommitteterInhalt(string repoWurzel, string relativ)
+    {
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("git")
+            {
+                WorkingDirectory = repoWurzel,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+            };
+            start.ArgumentList.Add("show");
+            start.ArgumentList.Add("HEAD:" + relativ);
+            using var prozess = System.Diagnostics.Process.Start(start);
+            if (prozess is null) return null;
+            var ausgabe = prozess.StandardOutput.ReadToEndAsync();
+            _ = prozess.StandardError.ReadToEndAsync();
+            if (!prozess.WaitForExit(10_000))
+            {
+                try { prozess.Kill(true); } catch (Exception diagAusnahme) { Diagnose.Gefangen(diagAusnahme, "provider", Schwere.Debug); }
+                return null;
+            }
+            return prozess.ExitCode == 0 ? ausgabe.GetAwaiter().GetResult() : null;
+        }
+        catch (Exception diagAusnahme)
+        {
+            Diagnose.Gefangen(diagAusnahme, "provider", Schwere.Debug);
+            return null;
         }
     }
 }
