@@ -27,7 +27,7 @@
       "neuStartenNachUpdate": false,
       "hinweis": "Laufende Sessions werden nicht beendet; das Update greift beim nächsten Start.",
       "akzent": "#D97757",
-      "parallel": true
+      "parallel": false
     },
     {
       "id": "codex-cli",
@@ -67,7 +67,7 @@
       ],
       "versionsArgumente": "--version",
       "updateExePfad": "C:/Windows/System32/cmd.exe",
-      "updateArgumente": "/d /c %USERPROFILE%\\.kimi-code\\bin\\kimi.exe update --yes || %APPDATA%\\npm\\npm.cmd install -g --ignore-scripts=false --allow-scripts=@moonshot-ai/kimi-code,node-pty @moonshot-ai/kimi-code@latest",
+      "updateArgumente": "/d /c %USERPROFILE%\\.kimi-code\\bin\\kimi.exe update --yes || %APPDATA%\\npm\\npm.cmd install -g --allow-scripts=@moonshot-ai/kimi-code,node-pty @moonshot-ai/kimi-code@latest",
       "versionsUrl": "https://code.kimi.ai/kimi-code/latest",
       "zeitlimitMinuten": 15,
       "prozesse": [
@@ -150,7 +150,7 @@
       "versionsArgumente": "--version",
       "npmPaket": "firebase-tools",
       "updateExePfad": "C:/Program Files/nodejs/npm.cmd",
-      "updateArgumente": "install -g --ignore-scripts=false --allow-scripts=protobufjs,re2 firebase-tools@latest",
+      "updateArgumente": "install -g --allow-scripts=protobufjs,re2 firebase-tools@latest",
       "zeitlimitMinuten": 15,
       "prozesse": [],
       "helferProzesse": [],
