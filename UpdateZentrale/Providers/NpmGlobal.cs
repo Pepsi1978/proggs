@@ -162,6 +162,63 @@ internal static class NpmGlobal
         var katalog = Environment.ExpandEnvironmentVariables(eintrag.UpdateArgumente ?? "");
         return katalog.StartsWith("install ", StringComparison.OrdinalIgnoreCase)
             ? katalog
-            : "install -g " + eintrag.NpmPaket + "@latest --no-audit --no-fund";
+            : "install -g " + SkriptFreigabe(eintrag) + eintrag.NpmPaket + "@latest --no-audit --no-fund";
+    }
+
+    private static List<string> SkriptPakete(ProgrammEintrag eintrag)
+        => eintrag.NpmSkripte.Where(paket => !string.IsNullOrWhiteSpace(paket)).Select(paket => paket.Trim()).ToList();
+
+    /// <summary>
+    /// Die Freigabe fuer die Installationsskripte der Katalog-Pakete (npmSkripte), sonst leer.
+    /// ~/.npmrc setzt ignore-scripts=true; npm 12 fuehrt ein Skript nur mit BEIDEN Schaltern aus,
+    /// --allow-scripts allein bleibt wirkungslos (am 08.12.2026 nachgestellt).
+    /// </summary>
+    internal static string SkriptFreigabe(ProgrammEintrag eintrag)
+    {
+        var pakete = SkriptPakete(eintrag);
+        return pakete.Count == 0 ? "" : "--ignore-scripts=false --allow-scripts=" + string.Join(",", pakete) + " ";
+    }
+
+    /// <summary>Argumente fuer das Nachholen der Installationsskripte (npm rebuild), null ohne npmSkripte.</summary>
+    internal static string? NachholArgumente(ProgrammEintrag eintrag)
+    {
+        var pakete = SkriptPakete(eintrag);
+        return pakete.Count == 0 ? null : "rebuild -g " + SkriptFreigabe(eintrag) + string.Join(" ", pakete);
+    }
+
+    /// <summary>
+    /// Holt nach einem Update die Installationsskripte der Pakete aus npmSkripte nach. Ein Werkzeug,
+    /// das sich selbst ueber npm aktualisiert (claude update), laesst sie wegen ignore-scripts=true aus:
+    /// claude-code behielt dann statt claude.exe nur seinen 500-Byte-Platzhalter ("nicht kompatibel").
+    /// </summary>
+    /// <summary>
+    /// Fingerabdruck der npmSkripte-Pakete (Schreibzeit ihrer package.json). Nur wenn npm sie beim
+    /// Update neu angelegt hat, fehlen ihre Skripte: ein Nachholen ohne Aenderung wuerde die laufende
+    /// claude.exe ersetzen wollen und an EPERM scheitern.
+    /// </summary>
+    internal static string PaketStand(ProgrammEintrag eintrag)
+        => string.Join("|", SkriptPakete(eintrag).Select(paket =>
+        {
+            var datei = Path.Combine(GlobalOrdner, "node_modules", paket.Replace('/', Path.DirectorySeparatorChar), "package.json");
+            return File.Exists(datei) ? File.GetLastWriteTimeUtc(datei).Ticks.ToString() : "-";
+        }));
+
+    /// <returns>Null bei Erfolg, ohne npmSkripte oder ohne Aenderung, sonst die Fehlermeldung.</returns>
+    internal static async Task<string?> SkripteNachholenAsync(ProgrammEintrag eintrag, string standVorher, IProgress<string> protokoll,
+                                                              CancellationToken abbruch)
+    {
+        if (NachholArgumente(eintrag) is not { } argumente) return null;
+        if (PaketStand(eintrag) == standVorher) return null;
+        var npm = NpmDatei();
+        if (npm is null) return "npm.cmd wurde nicht gefunden, die Installationsskripte von " + string.Join(", ", SkriptPakete(eintrag)) + " fehlen.";
+
+        protokoll.Report("npm " + argumente + "  (Installationsskripte nachholen, ~/.npmrc setzt ignore-scripts=true)");
+        var lauf = await Kommandozeile.AusfuehrenAsync(npm, argumente, TimeSpan.FromMinutes(5), Path.GetDirectoryName(npm),
+            abbruch: abbruch, alsAufrufer: true);
+        protokoll.Report(lauf.Ausgabe);
+        if (lauf.Abgelaufen || lauf.Abgebrochen || lauf.ExitCode != 0)
+            return "Die Installationsskripte von " + string.Join(", ", SkriptPakete(eintrag)) + " ließen sich nicht nachholen ("
+                   + (lauf.Abgelaufen ? "Zeitlimit" : lauf.Abgebrochen ? "abgebrochen" : "Code " + lauf.ExitCode) + ").";
+        return null;
     }
 }

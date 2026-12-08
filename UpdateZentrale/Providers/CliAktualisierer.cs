@@ -135,6 +135,7 @@ public sealed class CliAktualisierer : IAktualisierer
         // %USERPROFILE% & Co. as in the paths -- the helper scripts under werkzeuge\ are found that way.
         var args = Environment.ExpandEnvironmentVariables(eintrag.UpdateArgumente ?? "update");
         protokoll.Report($"{Path.GetFileName(exe)} {args}");
+        var paketStand = npmGlobal ? NpmGlobal.PaketStand(eintrag) : "";
 
         // npm.cmd resolves its own modules relative to the working directory; started from the
         // project folder it looks for node_modules there (MODULE_NOT_FOUND). Its own folder is
@@ -177,8 +178,8 @@ public sealed class CliAktualisierer : IAktualisierer
         // of the old process tree survived: two npm runs in the same node_modules make it worse.
         var zerstoert = npmGlobal && NpmGlobal.Zerstoert(eintrag, programmDatei, NpmGlobal.GlobalOrdner);
         if (zerstoert && lauf.BeendenProblem is null && await NpmGlobal.WiederherstellenAsync(eintrag, programmDatei, protokoll))
-            return new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Update abgeschlossen, nachdem npm die Installation unterbrochen hatte.",
-                                     Protokoll: lauf.Ausgabe);
+            return await MitSkriptenAsync(new PruefErgebnis(UpdateZustand.Fertig,
+                Meldung: "Update abgeschlossen, nachdem npm die Installation unterbrochen hatte.", Protokoll: lauf.Ausgabe));
 
         // The tool's own download failed (or the run hung): fetch the file named in the manifest
         // ourselves, IPv4 first. Not while another run of the tool still holds its update lock.
@@ -200,7 +201,15 @@ public sealed class CliAktualisierer : IAktualisierer
         if (lauf.ExitCode != 0)
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: $"Endete mit Code {lauf.ExitCode}.", Protokoll: lauf.Ausgabe);
 
-        return new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Update abgeschlossen.", Protokoll: lauf.Ausgabe);
+        return await MitSkriptenAsync(new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Update abgeschlossen.", Protokoll: lauf.Ausgabe));
+
+        // ~/.npmrc ignore-scripts=true: the tool's own npm run skipped the install scripts the catalog
+        // names (npmSkripte) -- claude-code kept its 500-byte stub instead of claude.exe.
+        async Task<PruefErgebnis> MitSkriptenAsync(PruefErgebnis fertig)
+        {
+            if (!npmGlobal || await NpmGlobal.SkripteNachholenAsync(eintrag, paketStand, protokoll, abbruch) is not { } fehler) return fertig;
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: fehler, Protokoll: fertig.Protokoll);
+        }
     }
 
     /// <summary>

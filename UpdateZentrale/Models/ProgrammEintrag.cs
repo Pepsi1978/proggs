@@ -178,6 +178,15 @@ public sealed class ProgrammEintrag
     public string? UpdateExePfad { get; set; }
 
     public string? NpmPaket { get; set; }
+
+    /// <summary>
+    /// npm packages whose install scripts must run although ~/.npmrc says ignore-scripts=true
+    /// (claude-code places its native claude.exe in postinstall). After every update of a global
+    /// npm install they are rebuilt with --ignore-scripts=false --allow-scripts=&lt;these&gt;; npm 12
+    /// needs both switches, and only the named packages run scripts.
+    /// See bugs/bug-cases/2026-12-08-updatezentrale-npm-ignore-scripts-claude-platzhalter.md.
+    /// </summary>
+    public List<string> NpmSkripte { get; set; } = new();
     /// <summary>Plain-text URL whose body names the newest version (e.g. Kimi Code's CDN "latest").</summary>
     public string? VersionsUrl { get; set; }
     public string? StartArgumente { get; set; }

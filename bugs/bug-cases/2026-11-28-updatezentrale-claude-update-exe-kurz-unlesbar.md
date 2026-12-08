@@ -1,6 +1,8 @@
 # UpdateZentrale: „Nicht verifiziert“ nach `claude update`, weil die neue claude.exe einige Sekunden lang nicht startbar war (28.11.2026)
 
 > Behoben in UpdateZentrale 1.3.98 (`Services/UpdateKette.cs`) und UpdaterZentrale macOS 1.0.62 (`Services/UpdateKette.swift`).
+>
+> **Berichtigung 08.12.2026:** Die Ursache bei Claude Code war nicht eine kurz gesperrte Datei, sondern `ignore-scripts=true` in `~/.npmrc`. Der `postinstall` lief nie, und `bin\claude.exe` blieb ein 500-Byte-Platzhalter. Siehe `2026-12-08-updatezentrale-npm-ignore-scripts-claude-platzhalter.md`. Die Nachfrist bleibt für echte kurze Sperren sinnvoll.
 
 ## Symptom
 
