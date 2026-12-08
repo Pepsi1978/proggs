@@ -32,8 +32,38 @@ if ($antwort -eq -1) { Write-Output 'UPDATEZENTRALE_UPDATE_STATUS=no-answer'; ex
 if ($antwort -ne 6)  { Write-Output 'UPDATEZENTRALE_UPDATE_STATUS=cancelled'; exit 0 }
 
 if (Test-Path $zwischen) { Remove-Item $zwischen -Recurse -Force }
-dotnet build (Join-Path $projektDir 'UpdateZentrale.csproj') -c Release -o $zwischen
-if ($LASTEXITCODE -ne 0) { Write-Error "Build fehlgeschlagen (Exit $LASTEXITCODE)."; exit 1 }
+
+# Aus dem committeten Stand (HEAD) bauen, nie aus der Arbeitskopie: parallele Sitzungen lassen dort
+# halbfertige, nicht committete Aenderungen liegen, die nicht kompilieren (08.12.2026: CS0117/CS0103
+# auf InstallerSperrMarker). git archive in eine Datei, kein Pipe (pwsh-Pipes verfaelschen Binaerdaten),
+# kein worktree (wuerde ganz proggs auschecken). Almanach: bugs/bug-cases/2026-12-08-updatezentrale-selbstupdate-baut-fremde-arbeitskopie.md.
+$repoDir  = git -C $projektDir rev-parse --show-toplevel 2>$null
+$snapshot = Join-Path $projektDir 'obj\selbstupdate-quelle'
+$csproj   = Join-Path $projektDir 'UpdateZentrale.csproj'
+if ($LASTEXITCODE -eq 0 -and $repoDir) {
+    $relativ = (git -C $projektDir rev-parse --show-prefix).TrimEnd('/')
+    $offen = @(git -C $repoDir status --porcelain -- $relativ)
+    if ($offen.Count -gt 0) {
+        Write-Output "Nicht committete Aenderungen in $relativ werden fuer den Bau ignoriert (gebaut wird HEAD):"
+        $offen | ForEach-Object { Write-Output "  $_" }
+    }
+    if (Test-Path $snapshot) { Remove-Item $snapshot -Recurse -Force }
+    New-Item -ItemType Directory -Path $snapshot -Force | Out-Null
+    $archiv = Join-Path $snapshot 'quelle.tar'
+    git -C $repoDir archive --format=tar -o $archiv HEAD -- $relativ
+    if ($LASTEXITCODE -eq 0) { tar -xf $archiv -C $snapshot }
+    $snapCsproj = Join-Path $snapshot (Join-Path $relativ 'UpdateZentrale.csproj')
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $snapCsproj)) {
+        $csproj = $snapCsproj
+        Write-Output "Baue den committeten Stand $(git -C $repoDir rev-parse --short HEAD)."
+    } else {
+        Write-Output 'Abzug von HEAD fehlgeschlagen -- baue ersatzweise die Arbeitskopie.'
+    }
+}
+dotnet build $csproj -c Release -o $zwischen
+$buildExit = $LASTEXITCODE
+if (Test-Path $snapshot) { Remove-Item $snapshot -Recurse -Force -ErrorAction SilentlyContinue }
+if ($buildExit -ne 0) { Write-Error "Build fehlgeschlagen (Exit $buildExit)."; exit 1 }
 
 New-Item -ItemType Directory -Path (Split-Path $helferLog) -Force | Out-Null
 # Als Datei mit -File statt als langer -Command-Text: ein erhoehter Start (RunAs) reicht so nur kurze,

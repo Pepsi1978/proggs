@@ -45,13 +45,37 @@ Jetzt aktualisieren?" with title "Updater-Zentrale aktualisieren" buttons {"Nein
     esac
 fi
 
-bash "$PROJECT_DIR/build.sh"
+# Aus dem committeten Stand (HEAD) bauen, nie aus der Arbeitskopie: parallele Sitzungen lassen dort
+# halbfertige, nicht committete Aenderungen liegen, die nicht kompilieren (Windows 08.12.2026).
+# Almanach: bugs/bug-cases/2026-12-08-updatezentrale-selbstupdate-baut-fremde-arbeitskopie.md. Scheitert der Abzug, wird die Arbeitskopie gebaut.
+BAU_DIR="$PROJECT_DIR"
+SNAPSHOT=""
+if REPO_DIR="$(git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null)"; then
+    RELATIV="$(git -C "$PROJECT_DIR" rev-parse --show-prefix)"; RELATIV="${RELATIV%/}"
+    OFFEN="$(git -C "$REPO_DIR" status --porcelain -- "$RELATIV" || true)"
+    if [ -n "$OFFEN" ]; then
+        echo "Nicht committete Aenderungen in $RELATIV werden fuer den Bau ignoriert (gebaut wird HEAD):"
+        echo "$OFFEN" | sed 's/^/  /'
+    fi
+    SNAPSHOT="$(mktemp -d "${TMPDIR:-/tmp}/updaterzentrale-quelle.XXXXXX")"
+    if git -C "$REPO_DIR" archive --format=tar HEAD -- "$RELATIV" | tar -xf - -C "$SNAPSHOT" \
+        && [ -f "$SNAPSHOT/$RELATIV/build.sh" ]; then
+        BAU_DIR="$SNAPSHOT/$RELATIV"
+        echo "Baue den committeten Stand $(git -C "$REPO_DIR" rev-parse --short HEAD)."
+    else
+        echo "Abzug von HEAD fehlgeschlagen -- baue ersatzweise die Arbeitskopie."
+    fi
+fi
+BUILD_APP="$BAU_DIR/build/$APP_NAME.app"
+
+bash "$BAU_DIR/build.sh"
 [ -x "$BUILD_APP/Contents/MacOS/UpdaterZentrale" ] || { echo "Build ohne Programmdatei." >&2; exit 1; }
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$BUILD_APP/Contents/Info.plist")
 
 # Zwischenkopie: build/ wird beim naechsten Bau geloescht, der Helfer braucht sie aber noch.
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/updaterzentrale-neu.XXXXXX")"
 ditto "$BUILD_APP" "$STAGE/$APP_NAME.app"
+[ -n "$SNAPSHOT" ] && rm -rf "$SNAPSHOT"
 echo "Gebaut: $VERSION ($STAGE)"
 
 if [ -z "$APP_PID" ] && ! pgrep -f "$PROZESS" >/dev/null 2>&1; then
