@@ -23,6 +23,14 @@ public sealed class CliAktualisierer : IAktualisierer
         if (!File.Exists(exe))
             return new PruefErgebnis(UpdateZustand.NichtInstalliert, Meldung: $"Nicht gefunden: {exe}");
 
+        // The npm package's program file is only its stub: an npm run (claude update, Claude's own
+        // background update, npm by hand) skipped the install scripts because ~/.npmrc says
+        // ignore-scripts=true. Restore them first -- otherwise the card stays on "Code 1" until someone
+        // repairs it by hand. Not an update: the installed version stays the same.
+        if (await NpmGlobal.PlatzhalterReparierenAsync(eintrag, exe, protokoll, abbruch) is { Fehler: { } reparaturFehler } reparatur)
+            return new PruefErgebnis(UpdateZustand.Fehler, "", "",
+                "Die installierte Version ließ sich nicht ermitteln – " + reparaturFehler, reparatur.Ausgabe);
+
         var installiert = "";
         if (!string.IsNullOrWhiteSpace(eintrag.VersionsArgumente))
         {
@@ -115,18 +123,36 @@ public sealed class CliAktualisierer : IAktualisierer
         // Captured before the run: afterwards ExePfadWirksam may already have fallen back to another path.
         var programmDatei = Pfade.Aufloesen(eintrag.ExePfadWirksam);
         var npmGlobal = NpmGlobal.Betrifft(eintrag, programmDatei, NpmGlobal.GlobalOrdner);
+        // A stub left by an earlier npm run: "claude update" would only start the stub.
+        if (npmGlobal && await NpmGlobal.PlatzhalterReparierenAsync(eintrag, programmDatei, protokoll, abbruch) is { Fehler: { } vorFehler } vorReparatur)
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: vorFehler, Protokoll: vorReparatur.Ausgabe);
         if (npmGlobal && await NpmGlobal.VorabLadenAsync(eintrag, protokoll, abbruch) is { } vorab) return vorab;
 
+        PruefErgebnis ergebnis;
         try
         {
-            return await UpdateLaufenAsync(eintrag, exe, programmDatei, npmGlobal, protokoll, abbruch);
+            ergebnis = await UpdateLaufenAsync(eintrag, exe, programmDatei, npmGlobal, protokoll, abbruch);
         }
-        catch (OperationCanceledException) when (npmGlobal && NpmGlobal.Zerstoert(eintrag, programmDatei, NpmGlobal.GlobalOrdner))
+        catch (OperationCanceledException) when (npmGlobal)
         {
-            // Cancelled in a retry pause: the removed package must not stay removed.
-            await NpmGlobal.WiederherstellenAsync(eintrag, programmDatei, protokoll);
+            // Cancelled in a retry pause: the removed package must not stay removed, nor a stub in its place.
+            if (NpmGlobal.Zerstoert(eintrag, programmDatei, NpmGlobal.GlobalOrdner))
+                await NpmGlobal.WiederherstellenAsync(eintrag, programmDatei, protokoll);
+            await NpmGlobal.PlatzhalterReparierenAsync(eintrag, programmDatei, protokoll, CancellationToken.None);
             throw;
         }
+        if (!npmGlobal) return ergebnis;
+
+        // After every run, failed ones included: npm may have swapped the package before the run ended.
+        // ~/.npmrc ignore-scripts=true made the tool's own npm run skip the scripts the catalog names
+        // (npmSkripte) -- claude-code kept its 500-byte stub instead of claude.exe.
+        if (await NpmGlobal.PlatzhalterReparierenAsync(eintrag, programmDatei, protokoll, CancellationToken.None) is not { } nachher)
+            return ergebnis;
+        var protokollMitNpm = string.Join(Environment.NewLine,
+            new[] { ergebnis.Protokoll, nachher.Ausgabe }.Where(teil => !string.IsNullOrWhiteSpace(teil)));
+        return nachher.Fehler is { } nachFehler && ergebnis.Zustand == UpdateZustand.Fertig
+            ? new PruefErgebnis(UpdateZustand.Fehler, Meldung: nachFehler, Protokoll: protokollMitNpm)
+            : ergebnis with { Protokoll = protokollMitNpm };
     }
 
     private static async Task<PruefErgebnis> UpdateLaufenAsync(ProgrammEintrag eintrag, string exe, string programmDatei, bool npmGlobal,
@@ -135,7 +161,6 @@ public sealed class CliAktualisierer : IAktualisierer
         // %USERPROFILE% & Co. as in the paths -- the helper scripts under werkzeuge\ are found that way.
         var args = Environment.ExpandEnvironmentVariables(eintrag.UpdateArgumente ?? "update");
         protokoll.Report($"{Path.GetFileName(exe)} {args}");
-        var paketStand = npmGlobal ? NpmGlobal.PaketStand(eintrag) : "";
 
         // npm.cmd resolves its own modules relative to the working directory; started from the
         // project folder it looks for node_modules there (MODULE_NOT_FOUND). Its own folder is
@@ -178,8 +203,8 @@ public sealed class CliAktualisierer : IAktualisierer
         // of the old process tree survived: two npm runs in the same node_modules make it worse.
         var zerstoert = npmGlobal && NpmGlobal.Zerstoert(eintrag, programmDatei, NpmGlobal.GlobalOrdner);
         if (zerstoert && lauf.BeendenProblem is null && await NpmGlobal.WiederherstellenAsync(eintrag, programmDatei, protokoll))
-            return await MitSkriptenAsync(new PruefErgebnis(UpdateZustand.Fertig,
-                Meldung: "Update abgeschlossen, nachdem npm die Installation unterbrochen hatte.", Protokoll: lauf.Ausgabe));
+            return new PruefErgebnis(UpdateZustand.Fertig,
+                Meldung: "Update abgeschlossen, nachdem npm die Installation unterbrochen hatte.", Protokoll: lauf.Ausgabe);
 
         // The tool's own download failed (or the run hung): fetch the file named in the manifest
         // ourselves, IPv4 first. Not while another run of the tool still holds its update lock.
@@ -201,15 +226,7 @@ public sealed class CliAktualisierer : IAktualisierer
         if (lauf.ExitCode != 0)
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: $"Endete mit Code {lauf.ExitCode}.", Protokoll: lauf.Ausgabe);
 
-        return await MitSkriptenAsync(new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Update abgeschlossen.", Protokoll: lauf.Ausgabe));
-
-        // ~/.npmrc ignore-scripts=true: the tool's own npm run skipped the install scripts the catalog
-        // names (npmSkripte) -- claude-code kept its 500-byte stub instead of claude.exe.
-        async Task<PruefErgebnis> MitSkriptenAsync(PruefErgebnis fertig)
-        {
-            if (!npmGlobal || await NpmGlobal.SkripteNachholenAsync(eintrag, paketStand, protokoll, abbruch) is not { } fehler) return fertig;
-            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: fehler, Protokoll: fertig.Protokoll);
-        }
+        return new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Update abgeschlossen.", Protokoll: lauf.Ausgabe);
     }
 
     /// <summary>
@@ -220,6 +237,10 @@ public sealed class CliAktualisierer : IAktualisierer
     {
         var exe = Pfade.Aufloesen(eintrag.ExePfadWirksam);
         if (!File.Exists(exe)) return "";
+
+        // Same stub repair as in PruefenAsync: callers read the fingerprint first (pre-check, after-update loop).
+        if (await NpmGlobal.PlatzhalterReparierenAsync(eintrag, exe, new Progress<string>(_ => { }), abbruch) is { Fehler: { } reparaturFehler })
+            Protokollierung.Schreiben(eintrag.Id, "Platzhalter nicht repariert: " + reparaturFehler);
 
         BefehlErgebnis? versionsLauf = null, planLauf = null;
         if (!string.IsNullOrWhiteSpace(eintrag.VersionsArgumente))

@@ -33,3 +33,27 @@ Meldet eine npm-Programmdatei nach einem Update „nicht kompatibel“ / „not 
 ## macOS
 
 Die Mac-Zentrale aktualisiert Claude Code über den nativen Installer (`~/.local/bin/claude`, `claude update` ohne npm). Die Ursache tritt dort nur auf, wenn Claude Code per npm installiert ist **und** `~/.npmrc` `ignore-scripts=true` setzt. Das ist von hier aus nicht prüfbar. Die Mac-Zentrale kennt `npmSkripte` noch nicht, unbekannte Felder im gemeinsamen Katalogschema ignoriert sie. Falls nötig: dort denselben Nachholschritt einbauen.
+
+## Ergänzung: Die Prüfung repariert den Platzhalter selbst (UpdateZentrale 1.3.109)
+
+Derselbe Platzhalter ließ auch die **Prüfung** scheitern („Die installierte Version ließ sich nicht ermitteln – Versionsabfrage endete mit Code 1“, Startprüfung 08.12.2026, 03:23). Der Nachholschritt aus 1.3.105 griff nur nach einem sauberen Update über die Zentrale. Claudes eigenes Hintergrund-Update, `npm i -g` von Hand oder ein abgebrochener Update-Lauf hinterlassen denselben Platzhalter, und die Karte blieb dann auf „Fehler“, bis jemand `node install.cjs` von Hand ausführte.
+
+Umbau: Der Nachholschritt hängt jetzt am erkannten Zustand, nicht mehr am Update-Weg.
+
+- `NpmGlobal.Platzhalter`: liest das `bin`-Feld der `package.json` jedes `npmSkripte`-Pakets, nur Ziele innerhalb des Paketordners, und meldet jede `.exe`, die kein vollständiges PE-Programm ist. Geprüft werden „MZ“, die „PE“-Signatur und ob ein Abschnitt über das Dateiende hinausreicht (abgebrochene Kopie). Die Prüfung ist strukturell und hängt nicht am lokalisierten Fehlertext, der als Mojibake ankommt.
+- `NpmGlobal.PlatzhalterReparierenAsync` ersetzt den Vergleich über `PaketStand`. `npm rebuild -g --ignore-scripts=false --allow-scripts=…` läuft
+  - abbruchfest mit `CancellationToken.None`, denn ein halber Lauf hinterließe eine abgeschnittene exe,
+  - nur nacheinander (Semaphore),
+  - erst wenn im Paketordner 20 s lang keine Datei mehr geschrieben wurde, weil npm sonst vielleicht noch entpackt,
+  - mit einer Wirkungsprüfung danach („Nachholen ohne Wirkung“).
+  Ein Fehlschlag wird für denselben Paketstand nicht wiederholt. `BeendenProblem` gilt als Fehler, und die npm-Ausgabe kommt ins Protokoll der Karte.
+- Die Reparatur greift an vier Stellen:
+  - in `CliAktualisierer.PruefenAsync` vor der Versionsabfrage,
+  - in `FingerabdruckAsync`, denn Vorprüfung und Nachprüfschleife lesen den Fingerabdruck vor der Prüfung,
+  - **vor** dem Update, sonst startet `claude.cmd update` nur den Platzhalter,
+  - **nach jedem** Update-Lauf, auch nach Fehlschlag oder Abbruch.
+  Das ist kein Update, die installierte Version bleibt gleich.
+- `WiederherstellArgumente` trägt keine Skript-Freigabe mehr. Ein älteres npm ohne `--allow-scripts` würde sonst die Skripte aller Abhängigkeiten ausführen. Die Platzhalter-Reparatur danach holt nur die genannten Pakete nach.
+- Nachgeprüft am 08.12.2026, 03:40: Live-Prüfung `claude-cli` ergibt `Aktuell, 2.1.337`. Unit-Test: Platzhalter-Skript, echtes Programm (`whoami.exe`), halbierte Kopie, nur „MZ“, bin-Ziel außerhalb des Pakets.
+
+Merksatz: Eine Reparatur, die nur im Update-Weg sitzt, deckt Änderungen von außen nicht ab. Sie gehört an den erkannten Zustand und muss auch in Prüfung und Fingerabdruck greifen, und das abbruchfest.

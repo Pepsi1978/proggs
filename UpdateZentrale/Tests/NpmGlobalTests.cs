@@ -22,6 +22,46 @@ public sealed class NpmGlobalTests
         => Assert.False(NpmGlobal.Betrifft(new ProgrammEintrag(), Global + @"\kimi.cmd", Global));
 
     [Fact]
+    public void Platzhalter_ohne_MZ_Kopf_wird_erkannt_echtes_Programm_nicht()
+    {
+        var wurzel = Directory.CreateTempSubdirectory("uz-npmtest-").FullName;
+        try
+        {
+            var paket = Path.Combine(wurzel, "node_modules", "@anthropic-ai", "claude-code");
+            Directory.CreateDirectory(Path.Combine(paket, "bin"));
+            File.WriteAllText(Path.Combine(paket, "package.json"), "{\"bin\":{\"claude\":\"bin/claude.exe\"}}");
+            var exe = Path.Combine(paket, "bin", "claude.exe");
+            File.WriteAllText(exe, "#!/bin/sh\necho \"claude native binary not installed\"\nexit 1\n");
+            var eintrag = new ProgrammEintrag { NpmPaket = "@anthropic-ai/claude-code", NpmSkripte = { "@anthropic-ai/claude-code" } };
+
+            Assert.Equal(new[] { exe }, NpmGlobal.Platzhalter(eintrag, wurzel));
+
+            // Ein echtes Programm zählt nicht, eine abgeschnittene Kopie (MZ-Kopf, Abschnitte fehlen) schon.
+            var echt = File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "whoami.exe"));
+            File.WriteAllBytes(exe, echt);
+            Assert.Empty(NpmGlobal.Platzhalter(eintrag, wurzel));
+            File.WriteAllBytes(exe, echt[..(echt.Length / 2)]);
+            Assert.Equal(new[] { exe }, NpmGlobal.Platzhalter(eintrag, wurzel));
+            File.WriteAllBytes(exe, new byte[] { (byte)'M', (byte)'Z', 0x90, 0 });
+            Assert.Equal(new[] { exe }, NpmGlobal.Platzhalter(eintrag, wurzel));
+
+            // bin-Ziele außerhalb des Paketordners werden nicht angefasst.
+            File.WriteAllText(Path.Combine(paket, "package.json"), "{\"bin\":{\"x\":\"../../../fremd.exe\"}}");
+            File.WriteAllText(Path.Combine(wurzel, "fremd.exe"), "stub");
+            Assert.Empty(NpmGlobal.Platzhalter(eintrag, wurzel));
+            File.WriteAllText(Path.Combine(paket, "package.json"), "{\"bin\":{\"claude\":\"bin/claude.exe\"}}");
+
+            // Ohne npmSkripte wird nichts geprüft und nichts nachgeholt.
+            File.WriteAllText(exe, "stub");
+            Assert.Empty(NpmGlobal.Platzhalter(new ProgrammEintrag { NpmPaket = "@anthropic-ai/claude-code" }, wurzel));
+        }
+        finally
+        {
+            Directory.Delete(wurzel, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Shim_ohne_Paketordner_gilt_als_zerstoert_Umzug_auf_nativen_Pfad_nicht()
     {
         var wurzel = Directory.CreateTempSubdirectory("uz-npmtest-").FullName;
