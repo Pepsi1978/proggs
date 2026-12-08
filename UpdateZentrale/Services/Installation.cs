@@ -8,13 +8,14 @@ namespace UpdateZentrale.Services;
 /// Fresh install of a program the check reported as not installed -- only on an explicit click on
 /// its card, never in a batch run. winget packages go through "winget install", npm tools that live
 /// in the global npm folder through their catalog npm command; repo scripts and the Jarvis
-/// distribution build or install through their normal update. Everything else (native installers
-/// such as Claude Code, Codex, Bun, whose "npmPaket" only serves the version check) has no
-/// installer of its own here and goes to a CLI session.
+/// distribution build or install through their normal update; native CLIs with an auto-updater
+/// manifest (Antigravity) are loaded from it like the vendor's install script. Everything else
+/// (native installers such as Claude Code, Codex, Bun, whose "npmPaket" only serves the version
+/// check) has no installer of its own here and goes to a CLI session.
 /// </summary>
 public static class Installation
 {
-    public enum Weg { Winget, Npm, UpdateWeg, CliSitzung }
+    public enum Weg { Winget, Npm, Manifest, UpdateWeg, CliSitzung }
 
     /// <summary>winget: APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED.</summary>
     private const int WingetSchonInstalliert = unchecked((int)0x8A150061);
@@ -26,6 +27,7 @@ public static class Installation
     {
         "winget" when !string.IsNullOrWhiteSpace(eintrag.WingetId) => Weg.Winget,
         "cli" when NpmGlobal.Betrifft(eintrag, Pfade.Aufloesen(eintrag.ExePfad), NpmGlobal.GlobalOrdner) => Weg.Npm,
+        "cli" when eintrag.ErsatzDownload && !string.IsNullOrWhiteSpace(eintrag.VersionsUrl) => Weg.Manifest,
         "reposkript" or "jarvisverteilung" => Weg.UpdateWeg,
         _ => Weg.CliSitzung
     };
@@ -41,6 +43,8 @@ public static class Installation
     {
         Weg.Winget => "winget " + WingetArgumente(eintrag),
         Weg.Npm => "npm " + NpmGlobal.WiederherstellArgumente(eintrag),
+        Weg.Manifest => "Herstellerdatei laut Manifest laden, Prüfsumme prüfen, nach " + Pfade.Aufloesen(eintrag.ExePfad)
+                        + " legen, danach \"" + Path.GetFileNameWithoutExtension(eintrag.ExePfad) + " install\" (PATH).",
         _ => ""
     };
 
@@ -112,6 +116,8 @@ public static class Installation
                     return new PruefErgebnis(UpdateZustand.Fehler, Meldung: problem, Protokoll: lauf.Ausgabe);
                 return urteil;
             }
+            case Weg.Manifest:
+                return await CliAktualisierer.ManifestInstallierenAsync(eintrag, protokoll, abbruch);
             default:
                 return new PruefErgebnis(UpdateZustand.Fehler,
                     Meldung: "Für " + eintrag.Name + " gibt es hier keinen eigenen Installationsweg.");

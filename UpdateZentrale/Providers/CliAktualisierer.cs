@@ -585,6 +585,96 @@ public sealed class CliAktualisierer : IAktualisierer
         }
     }
 
+    /// <summary>
+    /// Fresh install of a native CLI from its auto-updater manifest -- the same steps as the vendor's
+    /// own install script (Antigravity: install.ps1): load the program file named in the manifest,
+    /// check its hash, place it at the catalog path, let it answer "--version" and run its own
+    /// "install" setup (PATH). An exe that already exists is never overwritten.
+    /// </summary>
+    internal static async Task<PruefErgebnis> ManifestInstallierenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll,
+                                                                     CancellationToken abbruch)
+    {
+        var exe = Pfade.Aufloesen(eintrag.ExePfad);
+        if (File.Exists(exe))
+            return new PruefErgebnis(UpdateZustand.Fertig, Meldung: "War schon installiert: " + exe);
+        if (string.IsNullOrWhiteSpace(eintrag.VersionsUrl))
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Der Katalogeintrag nennt kein Manifest (versionsUrl).");
+
+        (string Version, string Url, string Algorithmus, string Pruefsumme)? manifest;
+        try
+        {
+            protokoll.Report("Manifest: " + eintrag.VersionsUrl);
+            using var antwort = await Netzdienst.HolenAsync(Netz, eintrag.VersionsUrl, abbruch);
+            manifest = antwort.IsSuccessStatusCode ? ManifestAuswerten(await antwort.Content.ReadAsStringAsync(abbruch)) : null;
+        }
+        catch (OperationCanceledException) when (abbruch.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: NetzGestoertMeldung + "Manifest nicht lesbar: " + ex.Message);
+        }
+        if (manifest is not { } m)
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Das Manifest nennt keine Download-Adresse mit Prüfsumme.");
+        if (!string.Equals(Path.GetExtension(new Uri(m.Url).AbsolutePath), Path.GetExtension(exe), StringComparison.OrdinalIgnoreCase))
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Das Manifest nennt keine fertige Programmdatei: " + m.Url);
+
+        var ordner = Path.GetDirectoryName(exe)!;
+        var neu = exe + ".download";
+        try
+        {
+            Directory.CreateDirectory(ordner);
+            protokoll.Report("Lade " + m.Version + ": " + m.Url);
+            var laden = await WingetAktualisierer.CurlLadenAsync(m.Url, neu, eintrag, abbruch);
+            if (laden.Abgebrochen)
+                return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Installation abgebrochen.", Protokoll: laden.Ausgabe);
+            if (laden.ExitCode != 0 || laden.Abgelaufen || laden.BeendenProblem is not null || !File.Exists(neu))
+                return new PruefErgebnis(UpdateZustand.Fehler,
+                    Meldung: NetzGestoertMeldung + "Download gescheitert (curl Code " + laden.ExitCode + ").", Protokoll: laden.Ausgabe);
+
+            string ist;
+            await using (var datei = File.OpenRead(neu))
+                ist = Convert.ToHexString(m.Algorithmus == "SHA512"
+                    ? await System.Security.Cryptography.SHA512.HashDataAsync(datei, abbruch)
+                    : await System.Security.Cryptography.SHA256.HashDataAsync(datei, abbruch)).ToLowerInvariant();
+            if (ist != m.Pruefsumme)
+                return new PruefErgebnis(UpdateZustand.Fehler,
+                    Meldung: "Download verworfen: die " + m.Algorithmus + "-Prüfsumme passt nicht zum Manifest.");
+            protokoll.Report(m.Algorithmus + "-Prüfsumme stimmt.");
+
+            File.Move(neu, exe);
+            var probe = await Kommandozeile.AusfuehrenAsync(exe, eintrag.VersionsArgumente ?? "--version", TimeSpan.FromMinutes(2),
+                                                            ordner, abbruch: abbruch, alsAufrufer: true);
+            if (probe.Abgelaufen || probe.ExitCode != 0)
+            {
+                try { File.Delete(exe); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* left for the next try */ }
+                return new PruefErgebnis(UpdateZustand.Fehler,
+                    Meldung: "Die geladene Datei startete nicht (Code " + probe.ExitCode + ").", Protokoll: probe.Ausgabe);
+            }
+            protokoll.Report("Eingesetzt: " + exe + " – " + probe.Ausgabe.Trim());
+
+            // The tool's own environment setup (PATH); like the vendor script, a failure here is not fatal.
+            var einrichtung = await Kommandozeile.AusfuehrenAsync(exe, "install", TimeSpan.FromMinutes(2), ordner,
+                                                                  abbruch: CancellationToken.None, alsAufrufer: true);
+            protokoll.Report(Path.GetFileName(exe) + " install -> " + einrichtung.Ausgabe.Trim());
+            return new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Installiert (" + m.Version + ").", Protokoll: probe.Ausgabe);
+        }
+        catch (OperationCanceledException) when (abbruch.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Installation ließ sich nicht einsetzen: " + ex.Message);
+        }
+        finally
+        {
+            try { if (File.Exists(neu)) File.Delete(neu); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* next run overwrites it */ }
+        }
+    }
+
     /// <summary>A failed run that ended by itself and names the network as the reason.</summary>
     internal static bool IstNetzfehler(BefehlErgebnis lauf)
         => !lauf.Abgelaufen && !lauf.Abgebrochen && lauf.BeendenProblem is null && lauf.ExitCode != 0
