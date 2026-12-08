@@ -6,21 +6,26 @@ namespace UpdateZentrale.Services;
 
 /// <summary>
 /// Fresh install of a program the check reported as not installed -- only on an explicit click on
-/// its card, never in a batch run. winget packages go through "winget install", npm tools through
-/// their catalog npm command; repo scripts and the Jarvis distribution build or install through
-/// their normal update. Everything else has no installer of its own here and goes to a CLI session.
+/// its card, never in a batch run. winget packages go through "winget install", npm tools that live
+/// in the global npm folder through their catalog npm command; repo scripts and the Jarvis
+/// distribution build or install through their normal update. Everything else (native installers
+/// such as Claude Code, Codex, Bun, whose "npmPaket" only serves the version check) has no
+/// installer of its own here and goes to a CLI session.
 /// </summary>
 public static class Installation
 {
     public enum Weg { Winget, Npm, UpdateWeg, CliSitzung }
 
-    /// <summary>winget: APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED -- nothing to do, the check decides.</summary>
-    private const int WingetSchonInstalliert = unchecked((int)0x8A15002B);
+    /// <summary>winget: APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED.</summary>
+    private const int WingetSchonInstalliert = unchecked((int)0x8A150061);
+
+    /// <summary>A DNS or connection blip fails the download only; it is retried like an update.</summary>
+    private const int NetzVersuche = 3;
 
     public static Weg WegFuer(ProgrammEintrag eintrag) => eintrag.Art.ToLowerInvariant() switch
     {
         "winget" when !string.IsNullOrWhiteSpace(eintrag.WingetId) => Weg.Winget,
-        "cli" when !string.IsNullOrWhiteSpace(eintrag.NpmPaket) => Weg.Npm,
+        "cli" when NpmGlobal.Betrifft(eintrag, Pfade.Aufloesen(eintrag.ExePfad), NpmGlobal.GlobalOrdner) => Weg.Npm,
         "reposkript" or "jarvisverteilung" => Weg.UpdateWeg,
         _ => Weg.CliSitzung
     };
@@ -39,6 +44,7 @@ public static class Installation
         _ => ""
     };
 
+    /// <summary>Same candidates and order as NpmGlobal's own lookup (global npm first, then the one Node.js ships).</summary>
     private static string? NpmDatei()
         => new[]
         {
@@ -60,19 +66,31 @@ public static class Installation
                 if (!File.Exists(Pfade.Winget))
                     return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "winget wurde nicht gefunden.");
                 var args = WingetArgumente(eintrag);
-                protokoll.Report("winget " + args);
                 BefehlErgebnis lauf;
                 try
                 {
-                    lauf = await Kommandozeile.AusfuehrenAsync(Pfade.Winget, args, zeitlimit, abbruch: abbruch);
+                    var versuch = 1;
+                    while (true)
+                    {
+                        protokoll.Report("winget " + args + (versuch > 1 ? "  (Versuch " + versuch + ")" : ""));
+                        lauf = await Kommandozeile.AusfuehrenAsync(Pfade.Winget, args, zeitlimit, abbruch: abbruch);
+                        protokoll.Report(lauf.Ausgabe);
+                        if (versuch >= NetzVersuche || abbruch.IsCancellationRequested || !WingetAktualisierer.IstNetzfehler(lauf)) break;
+                        protokoll.Report("Netzfehler beim Laden – neuer Versuch in 10 Sekunden.");
+                        await Task.Delay(TimeSpan.FromSeconds(10), abbruch);
+                        versuch++;
+                    }
                 }
                 finally
                 {
                     // The cached "winget list" no longer matches the machine.
                     WingetAktualisierer.SammelVerwerfen();
                 }
-                protokoll.Report(lauf.Ausgabe);
-                return Urteil(lauf, lauf.ExitCode == WingetSchonInstalliert);
+                if (WingetAktualisierer.BrauchtNeustart(lauf))
+                    return new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Installiert – wird nach einem Neustart von Windows vollständig.",
+                                             Protokoll: lauf.Ausgabe, ErstNachNeustart: true);
+                var schonDa = lauf.ExitCode == WingetSchonInstalliert || WingetAktualisierer.IstNichtsZuTun(lauf);
+                return Urteil(lauf, schonDa, WingetAktualisierer.Code(lauf.ExitCode));
             }
             case Weg.Npm:
             {
@@ -81,11 +99,19 @@ public static class Installation
                     return new PruefErgebnis(UpdateZustand.Fehler,
                         Meldung: "npm.cmd wurde nicht gefunden – zuerst Node.js installieren.");
                 var args = NpmGlobal.WiederherstellArgumente(eintrag);
+                var standVorher = NpmGlobal.PaketStand(eintrag);
                 protokoll.Report("npm " + args);
                 var lauf = await Kommandozeile.AusfuehrenAsync(npm, args, zeitlimit, Path.GetDirectoryName(npm), abbruch,
                                                                alsAufrufer: true, lebenszeichen: NpmGlobal.DownloadLebenszeichen());
                 protokoll.Report(lauf.Ausgabe);
-                return Urteil(lauf, false);
+                var urteil = Urteil(lauf, false, lauf.ExitCode.ToString());
+                if (urteil.Zustand == UpdateZustand.Fehler) return urteil;
+
+                // ~/.npmrc sets ignore-scripts=true: without its install scripts claude-code stays a placeholder exe.
+                // Not cancellable -- a half-done rebuild must not leave the tool broken.
+                if (await NpmGlobal.SkripteNachholenAsync(eintrag, standVorher, protokoll, CancellationToken.None) is { } problem)
+                    return new PruefErgebnis(UpdateZustand.Fehler, Meldung: problem, Protokoll: lauf.Ausgabe);
+                return urteil;
             }
             default:
                 return new PruefErgebnis(UpdateZustand.Fehler,
@@ -93,8 +119,10 @@ public static class Installation
         }
     }
 
-    private static PruefErgebnis Urteil(BefehlErgebnis lauf, bool schonDa)
+    private static PruefErgebnis Urteil(BefehlErgebnis lauf, bool schonDa, string code)
     {
+        if (lauf.Abgebrochen)
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Installation abgebrochen.", Protokoll: lauf.Ausgabe);
         if (lauf.Abgelaufen)
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Die Installation hat das Zeitlimit überschritten.", Protokoll: lauf.Ausgabe);
         if (lauf.ExitCode == 0 || schonDa)
@@ -102,7 +130,7 @@ public static class Installation
         var letzte = lauf.Ausgabe.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                          .LastOrDefault() ?? "";
         return new PruefErgebnis(UpdateZustand.Fehler,
-            Meldung: "Installation fehlgeschlagen (Code " + lauf.ExitCode + ")" + (letzte.Length > 0 ? ": " + letzte : "."),
+            Meldung: "Installation fehlgeschlagen (Code " + code + ")" + (letzte.Length > 0 ? ": " + letzte : "."),
             Protokoll: lauf.Ausgabe);
     }
 }

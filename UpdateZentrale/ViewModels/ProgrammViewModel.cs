@@ -284,7 +284,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         };
 
     /// <summary>Only a real update gets the accent button; everything else stays calm.</summary>
-    public bool AktionBetont => (HatUpdate || Zustand == UpdateZustand.NichtInstalliert) && !UebernahmeOffen;
+    public bool AktionBetont => HatUpdate && !UebernahmeOffen;
 
     public bool KannPruefen => _aktualisierer is not null && !IstBeschaeftigt && !_koordination.Belegt;
 
@@ -733,11 +733,20 @@ public sealed partial class ProgrammViewModel : ObservableObject
     /// winget and npm install here, repo scripts build through their update, the rest goes to a CLI session.
     /// The result is confirmed by a real check afterwards, not by the installer's exit code.
     /// </summary>
+    private DateTime? _installationUebergebenAm;
+
     private async Task InstallierenAsync()
     {
         if (_aktualisierer is null) return;
         if (IstBeschaeftigt) { Doppelt("installation"); return; }
         var weg = Installation.WegFuer(Eintrag);
+
+        // An installer can end running sessions just like an update (Node.js, Git, pwsh …).
+        if (KannCliBeenden && !Dialoge.Fragen(
+                Name + " kann laufende CLI-Sitzungen beenden:\n\n" + Eintrag.CliRisiko
+                + "\n\nSchließe vorher Claude Code, Codex und alle Terminalfenster. Jetzt trotzdem installieren?",
+                "CLI-Sitzungen in Gefahr"))
+            return;
 
         if (weg == Installation.Weg.UpdateWeg)
         {
@@ -747,15 +756,23 @@ public sealed partial class ProgrammViewModel : ObservableObject
 
         if (weg == Installation.Weg.CliSitzung)
         {
-            if (_uebergabeLaeuft || !Dialoge.Fragen(Name + " ist nicht installiert, und die UpdateZentrale hat dafür keinen eigenen Installationsweg."
-                                                    + "\n\nEine neue Claude-Code-Sitzung installieren lassen?", Name + " installieren?"))
-                return;
+            if (_uebergabeLaeuft) return;
+            var schonUebergeben = _installationUebergebenAm is { } am
+                                  && DateTime.Now - am < Providers.OpenCodeSitzungAktualisierer.Sperrzeit;
+            var frage = schonUebergeben
+                ? "Die Installation von " + Name + " ging schon an eine Claude-Code-Sitzung. Läuft sie noch, kämen sich beide in die Quere."
+                  + "\n\nTrotzdem eine weitere Sitzung starten?"
+                : Name + " ist nicht installiert, und die UpdateZentrale hat dafür keinen eigenen Installationsweg."
+                  + "\n\nEine neue Claude-Code-Sitzung installieren lassen?";
+            if (!Dialoge.Fragen(frage, Name + " installieren?")) return;
             if (!Erwerben(null, out var besitz, "installation")) return;
             _uebergabeLaeuft = true;
             try
             {
                 Melde("Übergebe die Installation von " + Name + " an Claude Code …");
-                var (problem, _) = await ClaudeUebergabe.InstallationStartenAsync(Eintrag);
+                var (problem, vielleicht) = await ClaudeUebergabe.InstallationStartenAsync(Eintrag);
+                // An unanswered launcher usually started the session anyway.
+                if (problem is null || vielleicht) _installationUebergebenAm = DateTime.Now;
                 Melde(problem ?? "Installation von " + Name + " an Claude Code übergeben – die Sitzung läuft im Terminal. Danach bestätigt „Prüfen“ den neuen Stand.");
             }
             finally
@@ -776,13 +793,24 @@ public sealed partial class ProgrammViewModel : ObservableObject
             {
                 StatusText = "Wird installiert …";
                 Zustand = UpdateZustand.Laeuft;
-                var lauf = await Installation.AusfuehrenAsync(Eintrag, fortschritt, abbruch);
-                if (lauf.Zustand == UpdateZustand.Fehler) return lauf;
+                // A failure keeps the card at "not installed", so the button offers the install again.
+                PruefErgebnis lauf;
+                try
+                {
+                    lauf = await Installation.AusfuehrenAsync(Eintrag, fortschritt, abbruch);
+                }
+                catch (OperationCanceledException) when (abbruch.IsCancellationRequested)
+                {
+                    lauf = new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Installation abgebrochen.");
+                }
+                if (lauf.Zustand == UpdateZustand.Fehler) return lauf with { Zustand = UpdateZustand.NichtInstalliert };
+                if (lauf.ErstNachNeustart) return lauf;
 
                 fortschritt.Report("Prüft, ob " + Name + " jetzt gefunden wird …");
-                var neu = await _aktualisierer.PruefenAsync(Eintrag, fortschritt, abbruch);
+                // After the installer ran, the real state is read even if cancel was pressed meanwhile.
+                var neu = await _aktualisierer.PruefenAsync(Eintrag, fortschritt, CancellationToken.None);
                 return neu.Zustand == UpdateZustand.NichtInstalliert
-                    ? neu with { Zustand = UpdateZustand.Fehler, Meldung = "Der Installer meldete Erfolg, aber " + Name
+                    ? neu with { Meldung = "Der Installer meldete Erfolg, aber " + Name
                                  + " wird noch nicht gefunden (evtl. erst nach Neuanmeldung im PATH). " + neu.Meldung }
                     : neu with { Meldung = "Installiert. " + neu.Meldung };
             });
@@ -1234,7 +1262,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         if (IstBeschaeftigt) { Doppelt(art); return; }
         IstBeschaeftigt = true;
         var berichtBeiStart = LetzterBericht;
-        if (art == "update")
+        if (art is "update" or "installation")
         {
             _vomNutzerAbgebrochen = false;
             _updateAbbruch = new CancellationTokenSource();
