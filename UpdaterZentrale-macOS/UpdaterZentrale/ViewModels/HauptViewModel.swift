@@ -480,6 +480,29 @@ final class HauptViewModel {
         return kritisch ? plaene.cli : plaene.sicher
     }
 
+    /// Ein einzelnes Update aus Jarvis (Knopf „Aktualisieren“ je Programm): ein Ein-Schritt-Plan durch denselben Sammellauf.
+    /// Geht auch für ein zuvor gescheitertes Update (erneut versuchen). Sonst ein Grund und ob das Update noch offen ist.
+    func fernEinzelPlan(_ id: String) -> (plan: [Sammelplan.Schritt], kritisch: Bool, name: String, grund: String?, offen: Bool) {
+        guard let p = programme.first(where: { $0.eintrag.id.lowercased() == id.lowercased() }) else {
+            return ([], false, id, "Das Programm steht nicht mehr im Katalog.", false)
+        }
+        guard Self.einzelMoeglich(p) else { return ([], false, p.name, "Kein Update mehr offen.", false) }
+        let offeneIds = Set(programme.filter { $0.hatUpdate && $0.eintrag.id != p.eintrag.id }.map { $0.eintrag.id.lowercased() })
+        if let vor = p.eintrag.nach.first(where: { offeneIds.contains($0.lowercased()) }) {
+            let vorName = programme.first { $0.eintrag.id.lowercased() == vor.lowercased() }?.name ?? vor
+            return ([], false, p.name, "Wartet auf das Update von \(vorName) – das zuerst installieren.", true)
+        }
+        let kritisch = p.eintrag.istCliKritisch || p.eintrag.nach.contains { id in
+            programme.contains { $0.eintrag.id.lowercased() == id.lowercased() && $0.eintrag.istCliKritisch && $0.hatUpdate }
+        }
+        return (Sammelplan.planen([p]), kritisch, p.name, nil, true)
+    }
+
+    /// Offenes Update oder ein gescheitertes, das sich erneut starten lässt.
+    static func einzelMoeglich(_ p: ProgrammViewModel) -> Bool {
+        p.hatUpdate || (p.zustand == .fehler && p.letzterBericht?.istFehler == true && !p.istBeschaeftigt)
+    }
+
     func fernInstallieren(_ plan: [Sammelplan.Schritt], kritisch: Bool) async {
         let stempel = DateFormatter()
         stempel.dateFormat = "yyyyMMdd-HHmmss"
