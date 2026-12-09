@@ -1,0 +1,13 @@
+{
+ "quelle": "b0ff8ff559611569b8d880a14b54dee818958fa6",
+ "plattform": "mac",
+ "titel": "Jarvis: Review-Befunde der Einzel-Updates beheben (Prüfung nicht als Installation, Status bei Mac-Läufen, Sperre auch für Sammelknöpfe, Zähler nur offene Updates) (1.8.1025)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-09T13:27:33+01:00",
+ "versuch": 1
+}

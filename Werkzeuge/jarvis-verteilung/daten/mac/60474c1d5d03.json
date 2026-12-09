@@ -1,0 +1,13 @@
+{
+ "quelle": "60474c1d5d03cf93d26acc7848cc8bfed01d8eac",
+ "plattform": "mac",
+ "titel": "Jarvis: Verbindungsstörungen anhand der Netzlage einordnen, Netzunterbrechung statt Fehlermeldung, E-Mail-Prüfung zurückstellen und nachholen (1.8.1021)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-09T13:27:33+01:00",
+ "versuch": 1
+}

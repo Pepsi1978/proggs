@@ -1,0 +1,13 @@
+{
+ "quelle": "3b4204a93e53620c3a7f97ac2d25869324a9c3ae",
+ "plattform": "mac",
+ "titel": "Jarvis: Review-Befunde der Netzeinordnung beheben, eigene WLAN-Adresse kein Heimnetzziel, Probe schlägt Zählung, unbestätigte Netze per Probe, Anbieterfehler zählen weiter, Nachholen nach Neustart (1.8.1022)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-09T13:27:33+01:00",
+ "versuch": 1
+}

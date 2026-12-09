@@ -1,0 +1,13 @@
+{
+ "quelle": "bb22b83eec7cc4e4391fc7bef42413ea84af10d5",
+ "plattform": "mac",
+ "titel": "Jarvis: Mac-Zentrale mit Aktualisieren-Knopf je Update, Status in der Zeile, Erneut versuchen bei Fehlern (1.8.1024)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-09T13:27:33+01:00",
+ "versuch": 1
+}
