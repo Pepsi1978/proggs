@@ -1108,6 +1108,25 @@
       "ruecknahme": "Zeile '| 9 | `git stash`, `checkout` oder `rebase` im Worktree' in bugs/werkzeuge/git-parallele-sitzungen.md entfernen und M61 aus 'Wirkungsprüfung' streichen",
       "kosten": "1 Zeile in einer Bedarfsdatei, kein Dauer-Kontext",
       "status": "aktiv"
+    },
+    {
+      "id": "M62",
+      "titel": "swiftc meldet 'input file … was modified during the build', obwohl die Datei unverändert ist",
+      "datum": "2026-12-09T14:20",
+      "beleg": "Sitzung 2b9cbfe9 (09.12.2026): JarvisMac build.sh check zweimal rot mit diesem Fehler bei stabiler mtime, erst nach touch der Datei grün; ca. 2 min Agent-Zeit",
+      "ort": [
+        "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23)"
+      ],
+      "werkzeug": "Bash",
+      "fehler_regex": "was modified during the build",
+      "fehler_am_aufruf": true,
+      "pruefung": "Wiederholte Fehlschläge mit 'was modified during the build' je Sitzung zählen; nachher höchstens einer je Sitzung erwartet",
+      "ruecknahme": "Zeile '| 23 | `swiftc`: „input file … was modified during the build“' in bugs/desktop/swift-appkit-kurzcheck.md entfernen und M62 streichen",
+      "kosten": "1 Zeile in einer Bedarfsdatei, kein Dauer-Kontext",
+      "status": "aktiv",
+      "plattform": [
+        "mac"
+      ]
     }
   ]
 }

@@ -34,6 +34,7 @@
 | 20 | Zweiter Recorder-Start, erste Aufnahme leer | `start()` muss bei laufender Aufnahme werfen, nicht überschreiben | §M2 |
 | 21 | Zweite Spracheingabe löscht die erste | Im Eingabefeld anhängen statt `setText` | §M3 |
 | 22 | Test schreibt in `~/Library/Application Support` | Vorher sichern + Hash-Vergleich; nie fremde Einträge löschen | §M4 |
+| 23 | `swiftc`: „input file … was modified during the build“, Datei unverändert | `touch <datei>`, dann erneut bauen; nicht mehrmals blind wiederholen | — |
 
 > **Vor jedem „plattformübergreifend"-Commit:** die andere Plattform WIRKLICH übersetzen.
 > Ein reiner Compile-Check (`swiftc -o /tmp/x <alle Dateien>`) dauert Sekunden und braucht weder
