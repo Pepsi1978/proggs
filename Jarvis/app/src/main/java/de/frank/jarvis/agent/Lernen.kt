@@ -43,12 +43,12 @@ object Lernen {
         if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) { Logbuch.netz("Lernen zurückgestellt", "Kein nutzbares Internet"); return }
         /** true, wenn die letzte Frage am Netz scheiterte (dann zählt sie nicht als Fehlversuch). */
         var netzGescheitert = false
-        suspend fun frage(anweisung: String, text: String, limitMs: Long): String? = withTimeoutOrNull(limitMs) {
+        suspend fun frage(anweisung: String, text: String, limitMs: Long): String? = run { netzGescheitert = false }.let { withTimeoutOrNull(limitMs) {
             runCatching { agent.auth.streamChat(anweisung, listOf(ChatTurn("user", text)), e.modell, e.denkstufe).trim() }
                 .onFailure { if (it is CancellationException) throw it; Logbuch.fehler("Lernen: Modell", it) }
                 .also { netzGescheitert = it.exceptionOrNull()?.let { f -> de.frank.jarvis.observability.NetzEinordnung.internetTransport(f) } == true }
                 .getOrNull()
-        }.also { if (it == null && !de.frank.jarvis.observability.Netzlage.nutzbar(app)) netzGescheitert = true }
+        } }.also { if (it == null && !de.frank.jarvis.observability.Netzlage.nutzbar(app)) netzGescheitert = true }
         var geaendert = false
 
         // 1. Lernen zuerst: Es ist das Wichtigste und läuft nur einmal am Tag.

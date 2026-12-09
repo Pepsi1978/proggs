@@ -354,10 +354,10 @@ object Lernlauf {
 
     // ---------------------------------------------------------------- Der Lauf
 
-    /** Was ein Lauf unterwegs sammelt. */
     /** Ursache des zuletzt beendeten Laufs (nur zwischen [beende] und seiner Meldung). */
     @Volatile private var letzteUrsache: Throwable? = null
 
+    /** Was ein Lauf unterwegs sammelt. */
     private class Sammler {
         val neu = mutableListOf<LernPosten>()
         val aktualisiert = mutableListOf<LernPosten>()

@@ -960,7 +960,8 @@ object MentalitaetSpieler {
     private fun istNetzFehler(fehler: Throwable): Boolean =
         // Ein Stimmen-Zeitlimit nur ohne nutzbares Internet: Bei gutem Netz bleibt es ein Stimmenfehler (übersprungen, nicht endlos wiederholt).
         (fehler is SyntheseZeitlimit && !de.frank.jarvis.observability.Netzlage.nutzbar()) ||
-        (fehler !is SyntheseZeitlimit && de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler)) ||
+        // Verpackte Transportfehler nur ohne nutzbares Internet: Bei gutem Netz ist der Anbieter gestört (überspringen, nicht endlos warten).
+        (fehler !is SyntheseZeitlimit && de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !de.frank.jarvis.observability.Netzlage.nutzbar()) ||
         fehler is java.net.SocketException || fehler is java.net.UnknownHostException ||
             fehler is java.io.InterruptedIOException || fehler is javax.net.ssl.SSLException ||
             fehler is java.io.EOFException || fehler.javaClass.name.startsWith("okhttp3.")

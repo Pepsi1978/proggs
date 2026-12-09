@@ -290,7 +290,8 @@ class McpServer(context: Context) {
                 }
             }
         }
-            .getOrElse { Logbuch.fehler("Plugin-Werkzeug $name", it, melden = false); Ergebnis("Werkzeug fehlgeschlagen: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it) to false }
+            // Gemeldet wird einmal über das Protokoll unten; wo es übersprungen wird (technisch, leise), hier.
+            .getOrElse { Logbuch.fehler("Plugin-Werkzeug $name", it, melden = name in TECHNISCH || leise); Ergebnis("Werkzeug fehlgeschlagen: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it) to false }
         Logbuch.dauer("Plugin: $name", System.currentTimeMillis() - beginn, (if (wiederholt) "Wiederholung, nicht erneut ausgeführt; " else "") + if (r.fehler) "Fehler: " + r.text.take(200) else "${r.text.length} Zeichen")
         if (wiederholt) return inhalt("WIEDERHOLUNG ERKANNT: Derselbe Aufruf wurde gerade schon ausgeführt, es ist nichts doppelt passiert. Ergebnis des ersten Aufrufs:\n" + r.text, r.fehler)
             .apply { r.struktur?.let { put("structuredContent", it) }; r.meta?.let { put("_meta", it) } }

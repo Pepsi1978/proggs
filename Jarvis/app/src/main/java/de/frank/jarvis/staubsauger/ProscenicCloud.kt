@@ -114,8 +114,17 @@ object ProscenicCloud {
      * nur ein darunterliegendes Netz. null = ließ sich nicht prüfen.
      */
     internal fun handyHatInternet(context: Context): Boolean? = runCatching {
-        // Zentrale Prüfung: berücksichtigt auch Sperre im Schlafmodus und Verbindungen ohne Internetzugang.
-        de.frank.jarvis.observability.Netzlage.nutzbar(context)
+        // Zentrale Prüfung (Sperre im Schlafmodus, Verbindung ohne Internetzugang) und zusätzlich ein Netz unter dem VPN: Der
+        // WireGuard-Tunnel allein zählt nicht.
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        @Suppress("DEPRECATION")
+        val unterVpn = cm.allNetworks.any { n ->
+            val c = cm.getNetworkCapabilities(n) ?: return@any false
+            !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) &&
+                c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        unterVpn && de.frank.jarvis.observability.Netzlage.nutzbar(context)
     }.getOrNull()
 
     /**

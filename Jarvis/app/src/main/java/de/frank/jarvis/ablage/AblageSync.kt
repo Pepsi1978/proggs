@@ -589,6 +589,7 @@ object AblageSync {
             val auftrag = warteschlange.receive()
             gespraechAbwarten()
             var nochmal = false
+            var ohneNetz = false
             try {
                 wach(app, "jarvis:ablage-dateien", 30 * 60_000L) { auftrag.arbeit() }
                 versuche.remove(auftrag.marke)
@@ -596,12 +597,21 @@ object AblageSync {
             } catch (f: Spaeter) {
                 nochmal = true
             } catch (f: Exception) {
-                val n = (versuche[auftrag.marke] ?: 0) + 1
-                versuche[auftrag.marke] = n
                 Logbuch.netz("Ablage-Abgleich", "${auftrag.titel}: ${f.message}")
-                if (f is DauerFehler || n >= VERSUCHE) { fehlversuche[auftrag.marke] = VERSUCHE; versuche.remove(auftrag.marke) } else nochmal = true
+                // Netzunterbrechung: nicht als Versuch zählen, sondern warten, bis das Internet wieder da ist (sonst gäbe die Datei nach
+                // wenigen schnellen Fehlschlägen auf und fehlte bis zum Vollabgleich).
+                if (f !is DauerFehler && de.frank.jarvis.observability.NetzEinordnung.internetTransport(f) && !de.frank.jarvis.observability.Netzlage.nutzbar(app)) {
+                    nochmal = true
+                    ohneNetz = true
+                } else {
+                    val n = (versuche[auftrag.marke] ?: 0) + 1
+                    versuche[auftrag.marke] = n
+                    if (f is DauerFehler || n >= VERSUCHE) { fehlversuche[auftrag.marke] = VERSUCHE; versuche.remove(auftrag.marke) } else nochmal = true
+                }
             }
             if (nochmal) {
+                // Ohne Internet ruhig warten (einmal je Minute nachsehen), bis es wieder da ist.
+                if (ohneNetz) while (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) delay(60_000L)
                 // Hinten anstellen: Eine Datei, die gerade nicht will, hält die anderen nicht auf.
                 delay(if (warteschlange.isEmpty) 10_000 else 1_000)
                 warteschlange.trySend(auftrag)

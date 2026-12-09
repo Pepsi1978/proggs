@@ -60,11 +60,19 @@ object Routen {
     fun verbraucht(context: Context): Int = Einstellungen.get(context).let { if (it.routenMonat == YearMonth.now().toString()) it.routenZaehler else 0 }
 
     @Synchronized
-    private fun zaehle(context: Context) {
+    /** Vor dem Senden: Ist das kostenlose Monatskontingent erschöpft, geht keine (bezahlte) Anfrage mehr hinaus. */
+    private fun pruefeKontingent(context: Context) {
         val e = Einstellungen.get(context)
         val monat = YearMonth.now().toString()
         if (e.routenMonat != monat) { e.routenMonat = monat; e.routenZaehler = 0 }
         if (e.routenZaehler >= GRENZE) throw RoutenFehler("Das kostenlose Monatskontingent von Google Maps ist fast aufgebraucht (${e.routenZaehler} von $FREI_IM_MONAT Abfragen). Jarvis fragt erst im nächsten Monat wieder.")
+    }
+
+    /** Nach dem Senden: nur eine hinausgegangene Anfrage zählt. */
+    private fun zaehle(context: Context) {
+        val e = Einstellungen.get(context)
+        val monat = YearMonth.now().toString()
+        if (e.routenMonat != monat) { e.routenMonat = monat; e.routenZaehler = 0 }
         e.routenZaehler += 1
     }
 
@@ -79,6 +87,7 @@ object Routen {
      */
     suspend fun berechne(context: Context, von: Ort, nach: Ort, abfahrt: ZonedDateTime? = null): Route = withContext(Dispatchers.IO) {
         val schluessel = Einstellungen.get(context).mapsSchluessel.ifBlank { throw RoutenFehler("Der Google-Maps-Schlüssel fehlt. In Jarvis unter Einstellungen → Pünktlich losfahren eintragen.") }
+        pruefeKontingent(context)
         val rumpf = JSONObject().put("origin", ort(von)).put("destination", ort(nach)).put("travelMode", "DRIVE")
             .put("routingPreference", "TRAFFIC_AWARE").put("languageCode", "de").put("units", "METRIC")
         abfahrt?.takeIf { it.isAfter(ZonedDateTime.now().plusMinutes(2)) }?.let { rumpf.put("departureTime", DateTimeFormatter.ISO_INSTANT.format(it.toInstant().truncatedTo(ChronoUnit.SECONDS))) }

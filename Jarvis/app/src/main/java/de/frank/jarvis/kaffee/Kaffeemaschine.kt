@@ -614,9 +614,13 @@ object Kaffeemaschine {
                     p.edit().putString("beendet", p.getString("fenster", "")).apply()
                     de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "Fensterende, Maschine aus")
                 } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (f: Exception) {
-                    // Netzunterbrechung: nächste Runde holt nach; anderes wie bisher still (Maschine schaltet sich sonst selbst ab).
-                    de.frank.jarvis.observability.Logbuch.netz("Kaffeemaschine: Ausschalten am Fensterende verschoben", "${f.javaClass.simpleName}: ${f.message.orEmpty()}".take(200))
-                    if (!de.frank.jarvis.observability.NetzEinordnung.internetTransport(f)) p.edit().putString("beendet", p.getString("fenster", "")).apply()
+                    // Netzunterbrechung: nächste Runde holt nach; anderes wie bisher still als erledigt (Maschine schaltet sich sonst selbst ab).
+                    if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(f)) {
+                        de.frank.jarvis.observability.Logbuch.netz("Kaffeemaschine: Ausschalten am Fensterende verschoben", "${f.javaClass.simpleName}: ${f.message.orEmpty()}".take(200))
+                    } else {
+                        de.frank.jarvis.observability.Logbuch.fehler("Kaffeemaschine: Ausschalten am Fensterende", f, melden = false)
+                        p.edit().putString("beendet", p.getString("fenster", "")).apply()
+                    }
                 } finally { sperre.unlock() }
             }
             return@withContext

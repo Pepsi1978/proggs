@@ -615,9 +615,11 @@ constructor(
                 )
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                // Verbindung gestört: Lauf beenden, dieses und die übrigen Trainings bleiben offen (kein Abruf-Zeitstempel).
-                de.frank.jarvis.observability.Logbuch.fehler("Trainings-Wetter", t, "Nachtrag abgebrochen, ${writes.size} geschrieben", melden = false)
-                break
+                de.frank.jarvis.observability.Logbuch.fehler("Trainings-Wetter", t, "${writes.size} geschrieben", melden = false)
+                // Internet weg: Lauf beenden, dieses und die übrigen Trainings bleiben offen (kein Abruf-Zeitstempel). Bei funktionierendem
+                // Internet ist der Anbieter gestört: wie bisher als abgerufen merken, damit ein einzelnes Training die übrigen nicht blockiert.
+                if (!de.frank.jarvis.observability.Netzlage.nutzbar()) break
+                null
             }
             // Auch bei null (API-Fehler/keine Daten): fetchedMs setzen -> kein Dauer-Retry.
             writes.add(WeatherWrite(w.trackId, info?.tempCelsius, info?.condition, now))

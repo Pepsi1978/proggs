@@ -1,6 +1,12 @@
 package de.frank.jarvis.observability
 
 /**
+ * Eine Aufgabe startet bewusst nicht, weil kein nutzbares Internet da ist ([Netzlage.nutzbar] false). Gilt in der Einordnung als
+ * Transportfehler ins Internet: [Logbuch.fehler] trägt sie als Netzunterbrechung ein, ohne Meldung.
+ */
+class KeinInternetException(nachricht: String = "Kein nutzbares Internet") : java.io.IOException(nachricht)
+
+/**
  * Reine Einordnung einer Verbindungsstörung (ohne Android, darum per Unit-Test prüfbar), genutzt von [Netzlage] und [Logbuch.fehler].
  *
  * Nur ein echter Transportfehler (Zeitüberschreitung, Namensauflösung, Verbindungsabbruch) wird überhaupt eingeordnet. Anmelde-, Rechte-,
@@ -8,12 +14,6 @@ package de.frank.jarvis.observability
  * Tenda, Tunnel), denn die hängen nicht am Internet. Als Netzunterbrechung gilt ein Transportfehler nur mit einem Beleg aus der Netzlage;
  * sonst ist der Anbieter gestört und die Meldung bleibt.
  */
-/**
- * Eine Aufgabe startet bewusst nicht, weil kein nutzbares Internet da ist ([Netzlage.nutzbar] false). Gilt in der Einordnung als
- * Transportfehler ins Internet: [Logbuch.fehler] trägt sie als Netzunterbrechung ein, ohne Meldung.
- */
-class KeinInternetException(nachricht: String = "Kein nutzbares Internet") : java.io.IOException(nachricht)
-
 object NetzEinordnung {
     enum class Ursache(val text: String, val netzbedingt: Boolean) {
         /** Kein Transportfehler: Anmeldung, Rechte, Konfiguration oder Programm. Bisheriger Weg mit Meldung. */

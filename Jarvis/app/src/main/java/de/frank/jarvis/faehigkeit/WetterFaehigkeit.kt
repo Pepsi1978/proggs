@@ -92,20 +92,22 @@ class WetterFaehigkeit(private val context: Context) : Faehigkeit {
             }.onFailure {
                 Log.w("JarvisWetter", "Abruf fehlgeschlagen", it)
                 letzterFehler = it
+                letzterFehlerZeit = System.currentTimeMillis()
                 // Zentral eingeordnet: Netzunterbrechung als „netz“; echte Fehler (Antwort 400, unlesbar) als stiller Fehlereintrag wie bisher ohne Meldung.
                 Logbuch.fehler("Wetter-Abruf fehlgeschlagen", it, melden = false)
             }.getOrDefault(false)
         }
     }
 
+    /** Grund des letzten gescheiterten Abrufs (für die Einordnung im Werkzeugergebnis). */
+    @Volatile private var letzterFehler: Throwable? = null
+    @Volatile private var letzterFehlerZeit = 0L
+
     /**
      * Vor dem Lesen nachholen, wenn nichts da ist, der Ort gewechselt hat, der Stand noch nicht vom DWD stammt oder älter
      * als 90 Minuten ist (dann mit Warten). Ist er 45 bis 90 Minuten alt, kommt die Antwort sofort, und aufgefrischt wird im
      * Hintergrund. So gilt immer der neueste DWD-Lauf (ICON-D2 rechnet alle drei Stunden neu).
      */
-    /** Grund des letzten gescheiterten Abrufs (für die Einordnung im Werkzeugergebnis). */
-    @Volatile private var letzterFehler: Throwable? = null
-
     private suspend fun frisch(): JSONObject? {
         val stand = lade()
         // Ohne nutzbares Internet nicht warten: der gespeicherte Stand (mit Alter) gilt, nachgeholt wird mit Netz.
@@ -213,7 +215,7 @@ class WetterFaehigkeit(private val context: Context) : Faehigkeit {
         ) { a ->
             val stand = frisch() ?: return@Werkzeug Ergebnis(
                 if (!de.frank.jarvis.observability.Netzlage.nutzbar(context)) "Die Wettervorhersage ist gerade nicht abrufbar: Das Handy hat kein nutzbares Internet, und es liegt noch kein gespeicherter Stand vor."
-                else "Die Wettervorhersage ließ sich nicht abrufen.", fehler = true, ursache = letzterFehler)
+                else "Die Wettervorhersage ließ sich nicht abrufen.", fehler = true, ursache = letzterFehler?.takeIf { System.currentTimeMillis() - letzterFehlerZeit < 10 * 60_000L })
             val heute = LocalDate.now()
             val tag = datum(a.optString("datum")) ?: heute
             // Gemeinsamer Uhrzeit-Leser: „21:00“ bleibt 21 Uhr (früher wurde daraus 2 Uhr nachts).

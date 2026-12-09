@@ -224,7 +224,7 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         }
         Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "${fehler.javaClass.simpleName}: ${fehler.message?.take(120)}")
         // Reine Netzfehler (kein Netz) meldet der Vorleser selbst, wenn auch sein Wiederholversuch scheitert.
-        if (fehler !is IOException) melde(if (NetzEinordnung.internetTransport(grund)) grund else fehler, "Nein, auch Google Chirp 3 HD scheiterte: ${fehler.message?.take(120)}", name)
+        if (fehler !is IOException) melde(grund, "Nein, auch Google Chirp 3 HD scheiterte: ${fehler.message?.take(120)}", name)
         return null
     }
 
@@ -234,7 +234,10 @@ class Synthese(context: Context, private val settings: SecureSettings) {
      * Alles andere (Schlüssel, Stimme, Kontingent) meldet wie bisher sofort mit Vorrang.
      */
     private fun melde(grund: Throwable, rueckfall: String, stimme: String) {
-        if (NetzEinordnung.internetTransport(grund)) Logbuch.fehler(SPRACHAUSGABE, grund, "Stimme: $stimme | Rückfallebene: $rueckfall")
+        if (NetzEinordnung.internetTransport(grund)) Logbuch.fehlerEingeordnet(SPRACHAUSGABE, grund, "Stimme: $stimme | Rückfallebene: $rueckfall") { zusatz ->
+            // Echte Störung (Anbieter): wie bisher mit Vorrang, Stimme und Rückfallebene, ergänzt um die Netzlage.
+            FehlerMelder.melde(SPRACHAUSGABE, listOf(grund.message.orEmpty(), zusatz).filter { it.isNotEmpty() }.joinToString(" | "), rueckfall, stimme = stimme, vorrang = true)
+        }
         else FehlerMelder.melde(SPRACHAUSGABE, grund.message.orEmpty(), rueckfall, stimme = stimme, vorrang = true)
     }
 

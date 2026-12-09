@@ -1405,8 +1405,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 if (HandyUse.verlangt(auftrag)) return Ergebnis(HandyUse.KEIN_RECHNER, fehler = true, ursache = fehler)
                 // Verbindungsabbruch nach zustande gekommener Verbindung: Der Auftrag kam womöglich an. Wie bei der Zeitüberschreitung nie als
                 // „nicht gestartet“ ausgeben, sonst startete ein zweiter Versuch ihn doppelt.
-                val nieVerbunden = de.frank.jarvis.observability.NetzEinordnung.kette(fehler).any { it is java.net.UnknownHostException || it is java.net.ConnectException || it is java.net.NoRouteToHostException }
-                if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !nieVerbunden) {
+                if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !sicherNichtGesendet(fehler)) {
                     unklarEintragen("Unklar: Die Verbindung zu ${ziel.name} brach beim Start ab. Womöglich läuft der Auftrag trotzdem.")
                     return Ergebnis("Unklar, ob der Auftrag für $appName (Nummer $nummer) gestartet ist: Die Verbindung zu ${ziel.name} brach beim Senden ab, er läuft womöglich trotzdem. " +
                         "Starte ihn NICHT neu: Prüfe erst mit programmierauftraege, ob sich die Sitzung meldet, und sag Frank das so.", fehler = true, ursache = fehler)
@@ -4025,7 +4024,19 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
          * Warten auf die Antwort („timeout“, „Read timed out“) heißt: womöglich angekommen.
          */
         internal fun vorDemSenden(fehler: java.net.SocketTimeoutException): Boolean =
-            fehler.message.orEmpty().lowercase(Locale.ROOT).let { "connect" in it || "handshake" in it }
+            fehler.message.orEmpty().lowercase(Locale.ROOT).let { "connect" in it || "handshake" in it || "vor dem senden" in it }
+
+        /**
+         * Kam bei einem Verbindungsfehler sicher nichts beim Ziel an? Keine Verbindung zustande (Name, Route, Verbindungsaufbau, nicht
+         * erreichbares Netz), Abbruch im TLS-Handshake oder Zeitlimit beim Verbindungsaufbau. Sonst ist der Ausgang unklar.
+         */
+        internal fun sicherNichtGesendet(fehler: Throwable): Boolean = de.frank.jarvis.observability.NetzEinordnung.kette(fehler).any { f ->
+            f is java.net.UnknownHostException || f is java.net.ConnectException || f is java.net.NoRouteToHostException ||
+                f is javax.net.ssl.SSLHandshakeException || (f is java.net.SocketTimeoutException && vorDemSenden(f)) ||
+                (f is java.net.SocketException && f.message.orEmpty().contains("unreachable", ignoreCase = true)) ||
+                (f is javax.net.ssl.SSLException && f.message.orEmpty().contains("handshake", ignoreCase = true)) ||
+                f.stackTrace.any { it.methodName.contains("startHandshake") || it.methodName == "connectSocket" || it.methodName == "connectTls" }
+        }
 
         /**
          * Der Text, den PC und Cloud gleichermaßen bekommen: Auftrag, dann die Fortschritts-Anweisung. Franks Programmierregeln

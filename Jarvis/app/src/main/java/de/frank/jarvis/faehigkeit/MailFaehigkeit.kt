@@ -313,8 +313,10 @@ class MailFaehigkeit(internal val context: Context) : Faehigkeit {
     private fun datum(n: Message): String = (n.receivedDate ?: n.sentDate)?.toInstant()?.atZone(ZoneId.systemDefault())
         ?.format(DateTimeFormatter.ofPattern("d.M.yyyy HH:mm", Locale.GERMAN)) ?: "ohne Datum"
 
-    /** Der lesbare Text einer Nachricht: reiner Text bevorzugt, sonst HTML ohne Auszeichnung. */
-    /** Bricht beim Nachladen die Verbindung ab, geht der Fehler weiter: nie still einen leeren Text als Inhalt ausgeben. */
+    /**
+     * Der lesbare Text einer Nachricht: reiner Text bevorzugt, sonst HTML ohne Auszeichnung. Bricht beim Nachladen die Verbindung ab,
+     * geht der Fehler weiter: nie still einen leeren Text als Inhalt ausgeben.
+     */
     internal fun klartext(teil: Part): String = runCatching {
         when {
             teil.isMimeType("text/plain") -> teil.content as? String ?: ""

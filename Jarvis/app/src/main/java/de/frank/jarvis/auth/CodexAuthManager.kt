@@ -701,6 +701,9 @@ class CodexAuthManager(context: Context) {
      * das auf die Antwort wartet (Fehler als Ausnahme); `initialize` ist schon erledigt. Danach wird die Verbindung geschlossen,
      * ein gestarteter Zug läuft in der Cloud weiter.
      */
+    /** Lesende Methoden vor dem Anlegen eines Threads: Scheitern sie, ist sicher nichts gestartet. */
+    private val VOR_DEM_START = setOf("initialize", "environment/config/list")
+
     suspend fun <T> codexCloudRpc(block: suspend (rpc: suspend (String, JSONObject) -> JSONObject) -> T): T = withContext(Dispatchers.IO) {
         val token = validAccessToken()
         val konto = jwtAccountId(token) ?: accountId
@@ -743,10 +746,12 @@ class CodexAuthManager(context: Context) {
             warten[id] = antwort
             socket.send(JSONObject().put("id", id).put("method", methode).put("params", params).toString())
             // Zeitüberschreitung als SocketTimeoutException: Die zentrale Einordnung erkennt so schwaches oder fehlendes Internet.
-            withTimeoutOrNull(CODEX_CLOUD_TIMEOUT_MS) { antwort.await() } ?: throw java.net.SocketTimeoutException("Codex Cloud antwortet nicht auf $methode.")
+            // Vor thread/start ist noch nichts angelegt: als „vor dem Senden“ markiert, damit der Aufrufer neu starten darf.
+            withTimeoutOrNull(CODEX_CLOUD_TIMEOUT_MS) { antwort.await() } ?: throw java.net.SocketTimeoutException(
+                "Codex Cloud antwortet nicht auf $methode." + if (methode in VOR_DEM_START) " (vor dem Senden, nichts gestartet)" else "")
         }
         try {
-            withTimeoutOrNull(CODEX_CLOUD_TIMEOUT_MS) { offen.await() } ?: throw java.net.SocketTimeoutException("Codex Cloud: Verbindungsaufbau dauerte zu lange.")
+            withTimeoutOrNull(CODEX_CLOUD_TIMEOUT_MS) { offen.await() } ?: throw java.net.SocketTimeoutException("Codex Cloud: Verbindungsaufbau (connect) dauerte zu lange, vor dem Senden.")
             rpc("initialize", JSONObject().put("clientInfo", JSONObject().put("name", "jarvis").put("title", "Jarvis").put("version", CODEX_CLIENT_VERSION)))
             block(rpc)
         } finally {

@@ -272,7 +272,7 @@ class TagebuchFaehigkeit(private val context: Context) : Faehigkeit {
             if (eintraege().isEmpty()) stoerung()?.let { return@Werkzeug Ergebnis(it, fehler = true) }
             frisch()
             val alle = eintraege()
-            if (alle.isEmpty()) return@Werkzeug Ergebnis("Es liegen keine Tagebucheinträge vor. " + (stoerung() ?: "Server oder Drive sind gerade nicht erreichbar."), fehler = true, ursache = abrufFehler)
+            if (alle.isEmpty()) return@Werkzeug Ergebnis("Es liegen keine Tagebucheinträge vor. " + (stoerung() ?: "Server oder Drive sind gerade nicht erreichbar."), fehler = true, ursache = abrufFehler?.takeIf { System.currentTimeMillis() - letzterFehlversuch < 10 * 60_000L })
             val zeitpunkt = if (zuletztGeholt > 0) " (Stand " + java.time.Instant.ofEpochMilli(zuletztGeholt).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d.M. HH:mm")) + " Uhr)" else ""
             val abruf = when {
                 !de.frank.jarvis.observability.Netzlage.nutzbar(context) -> "Das Handy hat gerade kein nutzbares Internet."

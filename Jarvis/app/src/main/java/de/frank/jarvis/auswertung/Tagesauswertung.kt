@@ -273,6 +273,8 @@ object Tagesauswertung {
             // Ohne nutzbares Internet gar nicht erst ans Modell (kein minutenlanges Warten): Datenbericht jetzt, Deutung wird nachgeholt.
             val ohneNetz = deuten && !de.frank.jarvis.observability.Netzlage.nutzbar(app)
             if (ohneNetz) Logbuch.netz("Tagesauswertung: Deutung ohne Internet zurückgestellt", anlass)
+            // Wurde ein Modellfehler schon mit Ursache gemeldet? Dann meldet das Protokoll unten nicht noch einmal.
+            var modellFehlerGemeldet = false
             val antwort: String? = if (!deuten || ohneNetz) null else try {
                 // „Maximal“ denkt mehrere Minuten pro Schritt: dann mehr Zeit, sonst endet der Lauf als reiner Datenbericht.
                 val zeitlimit = if (einstellungen.denkstufe == de.frank.jarvis.auth.ReasoningEffort.MAX) 12 * 60_000L else 5 * 60_000L
@@ -284,6 +286,7 @@ object Tagesauswertung {
             } catch (e: Throwable) {
                 Log.w(TAG, "Modell fehlgeschlagen", e)
                 Logbuch.fehler("Tagesauswertung: Modell fehlgeschlagen", e, anlass)
+                modellFehlerGemeldet = true
                 null
             }
             val text = antwort?.trim()?.takeIf { it.length > 200 }?.let { t ->
@@ -317,7 +320,8 @@ object Tagesauswertung {
                 de.frank.jarvis.gedaechtnis.Bereich.WETTER, de.frank.jarvis.gedaechtnis.Bereich.TAGEBUCH, de.frank.jarvis.gedaechtnis.Bereich.RUECKBLICK, de.frank.jarvis.gedaechtnis.Bereich.WISSEN,
             ), "neue Tagesauswertung")
             // Der Modellfehler ist oben schon mit Ursache eingeordnet gemeldet: hier nur eintragen.
-            Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "$anlass: " + (if (fertig.mitKi) "erstellt mit ${fertig.modell}" else if (deuten) "nur Datenbericht, Modell nicht erreichbar" else "nur Datenbericht, Deutung ausgeschaltet"), fertig.mitKi || !deuten, melden = false)
+            Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "$anlass: " + (if (fertig.mitKi) "erstellt mit ${fertig.modell}" else if (ohneNetz) "nur Datenbericht, Deutung wartet auf Internet" else if (deuten) "nur Datenbericht, Modell nicht erreichbar" else "nur Datenbericht, Deutung ausgeschaltet"),
+                fertig.mitKi || !deuten, melden = !modellFehlerGemeldet && !ohneNetz)
             Logbuch.dauer("Tagesauswertung", System.currentTimeMillis() - beginn, "$anlass, " + if (fertig.mitKi) "mit Deutung" else "nur Datenbericht")
             return fertig
         } catch (e: CancellationException) {

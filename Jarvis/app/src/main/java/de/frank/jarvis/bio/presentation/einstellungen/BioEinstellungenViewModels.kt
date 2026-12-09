@@ -287,8 +287,10 @@ class OuraApiViewModel(
                 runSyncInternal()
             }.onFailure { ex ->
                 if (ex is CancellationException) throw ex
-                // Nur eine echte Ablehnung durch Oura (401/403) verwirft den Token; bei Netz- oder Serverstörung bleibt er gespeichert.
-                val abgelehnt = (ex as? retrofit2.HttpException)?.code() in setOf(401, 403)
+                // Nur bei Netz- oder Serverstörung (Transportfehler, HTTP 5xx) bleibt der Token gespeichert; alles andere (401/403, 400,
+                // unzulässige Zeichen im Token, unlesbare Antwort) verwirft ihn wie bisher.
+                val voruebergehend = de.frank.jarvis.observability.NetzEinordnung.internetTransport(ex) || ((ex as? retrofit2.HttpException)?.code() ?: 0) >= 500
+                val abgelehnt = !voruebergehend
                 if (abgelehnt) {
                     secrets.ouraPersonalAccessToken = null
                     _state.value = _state.value.copy(tokenInput = "", tokenSaved = false, busy = false,

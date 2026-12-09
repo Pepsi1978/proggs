@@ -129,8 +129,6 @@ object GeraeteAbgleich {
     private fun runde(app: Context) {
         val e = Einstellungen.get(app)
         if (!e.geraeteAbgleichAn || e.serverHost.isBlank() || e.serverToken.isBlank()) return
-        // Ohne nutzbares Internet keine Anfrage (Akku, Daten); die nächste Runde mit Netz gleicht ab, lokale Änderungen bleiben.
-        if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) return
         if (pause()) return
         val basisAdresse = "https://${e.serverHost}/j/${e.geheimnis}/abgleich"
         val z = lade(app)
@@ -146,6 +144,8 @@ object GeraeteAbgleich {
             if (stempel.isNotEmpty() && stempel != s.optString("gesehen")) s.put("gesehen", stempel).put("lokal_seit", System.currentTimeMillis())
         }
         // 1. Was liegt am Server Neues? Ohne Netz bleibt alles, wie es ist; lokale Änderungen gehen beim nächsten Mal hoch.
+        // Ohne nutzbares Internet keine Anfrage (Akku, Daten). Schritt 0 lief trotzdem: lokale Änderungen sind mit ihrer Zeit bemerkt.
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) { sichere(app, z); return }
         try { hole(basisAdresse, z, apps) } catch (x: IOException) { return } finally { sichere(app, z) }
         // 2. Je App: einspielen, hochladen oder nichts tun.
         for (a in APPS) {

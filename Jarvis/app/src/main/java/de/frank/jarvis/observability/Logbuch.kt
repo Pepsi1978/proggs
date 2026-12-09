@@ -106,6 +106,20 @@ object Logbuch {
         fehlerEintragen(ereignis, fehler, details, melden, z)
     }
 
+    /**
+     * Wie [fehler], aber die Benachrichtigung baut der Aufrufer selbst ([melde] mit dem Netzlage-Zusatz, etwa mit Vorrang und Stimme).
+     * Ein Transportfehler ins Internet wird vorher eingeordnet: Netzunterbrechung = nur Logbuch, sonst Eintrag und [melde].
+     */
+    fun fehlerEingeordnet(ereignis: String, fehler: Throwable, details: String = "", melde: (zusatz: String) -> Unit) {
+        val z = System.currentTimeMillis()
+        val weiter = { zusatz: String ->
+            fehlerEintragen(ereignis, fehler, listOf(details, zusatz).filter { it.isNotEmpty() }.joinToString(" | "), melden = false, z = z)
+            melde(zusatz)
+        }
+        if (Netzlage.bereit && runCatching { NetzEinordnung.internetTransport(fehler) }.getOrDefault(false)) Netzlage.einordnen(ereignis, fehler, details, z, weiter)
+        else weiter("")
+    }
+
     private fun fehlerEintragen(ereignis: String, fehler: Throwable?, details: String, melden: Boolean, z: Long) {
         schreibe(Art.FEHLER, ereignis, listOfNotNull(details.takeIf { it.isNotEmpty() }, fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" + (it.stackTrace.firstOrNull()?.let { s -> " @ $s" } ?: "") }).joinToString(" | "), zeit = z)
         if (melden) FehlerMelder.melde(ereignis, listOfNotNull(fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }, details.takeIf { it.isNotEmpty() }).joinToString(" | ").ifEmpty { ereignis },
