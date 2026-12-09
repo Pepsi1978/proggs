@@ -28,7 +28,7 @@
 
 ## §3 Eigener MCP-Client
 - Vor dem Bau Metadaten ohne Konto lesen: `https://api.suno.com/.well-known/oauth-protected-resource/mcp` und den dort genannten Authorization-Server (`…/api/v2/external/oauth/.well-known/oauth-authorization-server`). Belegt: Authorization Code + PKCE S256, Dynamic Client Registration, Client-ID-Metadata-Documents, öffentliche Clients, Refresh (`offline_access`), Revocation.
-- Android: AppAuth + Custom Tabs, Redirect per App-Link oder Loopback; erlaubte Redirect-URIs und Token-Laufzeiten sind nicht veröffentlicht → erst mit Testregistrierung klären.
+- **Rücksprungadressen (selbst getestet 09.12.2026 per DCR):** eigene App-Schemata (`de.frank…:/…`, `cursor://…`) lehnt Suno mit `invalid_redirect_uri` ab; Loopback `http://127.0.0.1:<port>/callback`, `http://localhost:<port>/…` und `https://…` werden angenommen. Android-App also per Loopback-Empfänger (RFC 8252) wie in Jarvis (`suno/SunoKonto.kt`), nicht per AppAuth-Schema. Authorize mit allen 8 MCP-Scopes + `resource=https://api.suno.com/mcp` leitet auf `suno.com/link-account` (Freigabeseite). Token-Laufzeiten nicht veröffentlicht.
 - Alternative ohne eigenen Client: ein LLM-Anbieter mit Remote-MCP-Unterstützung (z.B. Anthropic Messages API `mcp_servers`) bekommt das Bearer-Token; OAuth macht dann trotzdem die App.
 
 ## §4 Kosten und Grenzen (offiziell, suno.com/pricing, help.suno.com/en/articles/13614785)
