@@ -1077,6 +1077,22 @@
       "plattform": [
         "windows"
       ]
+    },
+    {
+      "id": "M60",
+      "titel": "Versionslog: doppelter versionCode nach Rebase neben paralleler Sitzung",
+      "datum": "2026-12-09T13:28",
+      "status": "aktiv",
+      "beleg": "Sitzung e95ae708 (Jarvis, 09.12.2026): Eintrag von Hand angehängt, parallele Sitzung bumpte zeitgleich; git pull --rebase ergab zweimal versionCode 1035 -> Bau rot, Berichtigungs-Commit, Neubau (ca. 2 min).",
+      "ort": [
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Zeile 8)"
+      ],
+      "werkzeug": "Bash|PowerShell",
+      "fehler_regex": "muss größer sein als der vorletzte",
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Nach 10 Sitzungen kein Bauabbruch 'muss größer sein als der vorletzte' -> wirkt.",
+      "ruecknahme": "Zeile, die mit '| 8 | Versionslog-Eintrag von Hand geschrieben' beginnt, aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
+      "kosten": "kein Dauerkontext, 1 Zeile in Bedarfsdatei"
     }
   ]
 }
