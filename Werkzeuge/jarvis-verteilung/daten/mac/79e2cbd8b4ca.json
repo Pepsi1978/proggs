@@ -1,0 +1,13 @@
+{
+ "quelle": "79e2cbd8b4cabc83bed1fa8a82f342718361c63f",
+ "plattform": "mac",
+ "titel": "Jarvis: Dialogwächter melden erst nach zehn Sekunden, kurze Terminal-Rückfragen lösen keine Ansage aus (1.8.1032)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-09T14:17:45+01:00"
+}
