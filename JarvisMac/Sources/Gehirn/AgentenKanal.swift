@@ -20,6 +20,8 @@ final class AgentenKanal {
                                                 "programmieren", "programmier_nachtrag", "programmier_antwort", "programmierer_sprechen", "agent_starten", "mac_dialog",
                                                 // Fremde Texte im Kanal lösen keine Helfer aus; ansehen (suchen, info) bleibt erlaubt.
                                                 "mac_helfer_ausfuehren", "mac_helfer_verwalten", "mac_helfer_bauen",
+                                                // Suno nur im Gespräch mit Frank (Kosten und Credits).
+                                                "suno_werkzeuge", "suno_ausfuehren",
                                                 "helfer_ausfuehren", "helfer_verwalten", "helfer_bauen", "helfer_registrieren", "helfer_auftraege"]
     private let eingangDatei = Pfade.unterstuetzung.appendingPathComponent("agentenkanal-eingang.json")
     private let verlaufDatei = Pfade.unterstuetzung.appendingPathComponent("agentenkanal-verlauf.json")

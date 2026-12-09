@@ -235,6 +235,7 @@ struct KontenAnsicht: View {
                     codexStatus = "Angemeldet" + ((await CodexAnmeldung.shared.email).map { " als \($0)" } ?? "") + "."
                 }
             }
+            SunoBereich()
             GlasKarte {
                 VStack(alignment: .leading, spacing: 10) {
                     KartenTitel(symbol: "key.fill", titel: "Konten und APIs", farbe: Farbe.warnung)

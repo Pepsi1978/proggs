@@ -7,6 +7,9 @@ import Foundation
 /// (2) den Mac-Werkzeugen (Befehle, Programme, OpenLauncher, Terminal, Bildschirm …).
 @MainActor
 final class JarvisAgent {
+    /// Nachricht von Frank, zu der ein Werkzeug gerade läuft: Gespräch und laufende Nummer seiner Nachrichten darin (Kostenschutz von Suno).
+    struct FranksNachricht: Sendable, Equatable { let gespraech: UUID; let nummer: Int }
+    @TaskLocal nonisolated static var franksNachricht: FranksNachricht?
     static let shared = JarvisAgent()
     private let e = Einstellungen.shared
 
@@ -74,13 +77,14 @@ final class JarvisAgent {
         let anweisungen = await McpKlient.shared.anweisungen
         let fest = Self.persona + (anweisungen.isEmpty ? "" : "\n\nVORGABEN DES HANDY-JARVIS (gelten auch hier, soweit sie nicht den Mac betreffen):\n" + anweisungen)
             + "\n\nAM MAC NICHT VERFÜGBAR: Die Kanal-Werkzeuge, mit denen Jarvis am Handy die PC-Jarvis-Versionen anspricht (jarvis_mac_*, jarvis_windows_hp_*, jarvis_windows_power_*), gibt es hier nicht; ruf sie nie auf. jarvis_mac_* brauchst du ohnehin nicht, denn du bist selbst der Mac-Jarvis. Den HP-Laptop und den Power-PC erreicht nur Jarvis am Handy. Will Frank sie ansprechen, sag ihm, dass das über Jarvis am Handy geht; ist das Handy gerade nicht erreichbar, sag ihm, dass das erst wieder geht, wenn es erreichbar ist. Kommt die Bitte über den Agentenkanal vom Handy selbst, antworte ihm, dass es das mit seinen eigenen Kanal-Werkzeugen direkt kann."
+        let suno = await SunoWerkzeuge.hinweise()
         let handyDa = await McpKlient.shared.verbunden
         let kontext = g.kontext.isEmpty
             ? (handyDa
                 ? "LIVE-GEDÄCHTNIS: Kam noch nicht rechtzeitig vom Handy. Brauchst du Franks Daten, hol sie dir jetzt mit jarvis_kontext oder den passenden Werkzeugen."
                 : "LIVE-GEDÄCHTNIS: Das Handy-Jarvis ist gerade nicht erreichbar. Sag Frank das kurz, wenn er nach Daten aus seinen Apps fragt.")
             : "LIVE-GEDÄCHTNIS (jarvis_kontext, Stand Gesprächsbeginn):\n" + g.kontext
-        return [fest, kontext]
+        return [fest + "\n\n" + suno, kontext]
     }
 
     /// Gewähltes Modell – fehlt dafür der Zugang, weicht Jarvis auf den anderen Anbieter aus (ChatGPT-Konto oder Claude).
@@ -114,6 +118,8 @@ final class JarvisAgent {
         }
         g.arbeitet = true
         defer { g.arbeitet = false; g.speichern() }
+        // Je Nachricht von Frank neu (nach dem Anhängen gezählt, siehe unten): Kostenpflichtige Suno-Aufrufe brauchen das Ja aus seiner nächsten Nachricht.
+        var nachrichtKennung = FranksNachricht(gespraech: g.id, nummer: 0)
         GespraechsSpeicher.shared.nachOben(g)
 
         let vorigeWahl = ProgrammierVorspann.offeneWahl(in: g.nachrichten)
@@ -127,6 +133,7 @@ final class JarvisAgent {
         inhalt.append(["type": "text", "text": "[\(Self.zeitstempel())\(gesprochen ? ", gesprochen" : "")] \(text)"])
         g.verlauf.append(["role": "user", "content": inhalt])
 
+        nachrichtKennung = FranksNachricht(gespraech: g.id, nummer: g.nachrichten.filter { $0.rolle == .frank }.count)
         let jarvisIndex = g.nachrichten.count
         g.nachrichten.append(Nachricht(rolle: .jarvis, text: "", laeuft: true))
         await Self.verdichte(g)
@@ -230,7 +237,8 @@ final class JarvisAgent {
                         gruppe.addTask { (i, WerkzeugErgebnis(text: "Das Werkzeug \(name) steht hier nicht zur Verfügung.", fehler: true)) }
                         continue
                     }
-                    gruppe.addTask { (i, await Self.fuehreAus(name, args, lokal: lokaleNamen.contains(name))) }
+                    let kennung = nachrichtKennung
+                    gruppe.addTask { (i, await Self.$franksNachricht.withValue(kennung) { await Self.fuehreAus(name, args, lokal: lokaleNamen.contains(name)) }) }
                 }
                 var r = [WerkzeugErgebnis](repeating: WerkzeugErgebnis(text: ""), count: aufrufe.count)
                 for await (i, e) in gruppe { r[i] = e }
