@@ -22,7 +22,7 @@ import CoreGraphics
 import Foundation
 
 let ABSTAND_S: Double = 2
-let VERWEIL_S: Double = 4
+let VERWEIL_S: Double = 10  // Terminal- und Programmrückfragen, die sich selbst erledigen, stehen 4–8 s (gemessen 09.12.2026)
 let PULS_S: Double = 30
 let HINWEIS_MAX = 160
 /// So viele Durchgänge darf ein gemeldeter Dialog fehlen, bevor er als geschlossen gilt: Ein Programm, das einmal nicht binnen 0,4 s

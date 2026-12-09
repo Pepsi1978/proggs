@@ -25,7 +25,7 @@ import urllib.error
 import urllib.request
 
 ABSTAND_S = 2
-VERWEIL_S = 4
+VERWEIL_S = 10  # Rückfragen, die sich selbst erledigen, stehen 4–8 s (gemessen am Mac, 09.12.2026)
 PULS_S = 30
 KARENZ_DURCHGAENGE = 3  # so oft darf ein gemeldeter Dialog fehlen, bevor er als geschlossen gilt
 HINWEIS_MAX = 160
