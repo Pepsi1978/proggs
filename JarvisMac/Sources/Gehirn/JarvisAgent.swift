@@ -189,7 +189,7 @@ final class JarvisAgent {
                     textTeile.append("(abgebrochen)")
                     break
                 }
-                log("fehler", "Gehirn: \(error.localizedDescription)")
+                log("fehler", "Gehirn: \(error.localizedDescription)", ursache: error)
                 textTeile.append("⚠️ \(error.localizedDescription)")
                 // Unbeantwortete Nutzernachricht entfernen wäre falsch; Verlauf bleibt gültig, wenn die letzte Nachricht vom Nutzer ist.
                 break

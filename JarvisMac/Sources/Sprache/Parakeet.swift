@@ -126,7 +126,7 @@ final class ParakeetLocalClient: @unchecked Sendable {
                 self.scheduleUnload()
                 completion(.success(parts.joined(separator: " ")))
             } catch {
-                log("fehler", "Parakeet: \(error.localizedDescription)")
+                log("fehler", "Parakeet: \(error.localizedDescription)", ursache: error)
                 completion(.failure(error))
             }
         }
@@ -156,7 +156,7 @@ final class ParakeetLocalClient: @unchecked Sendable {
                     self.scheduleUnload()
                     k.resume(returning: parts.joined(separator: " "))
                 } catch {
-                    log("fehler", "Parakeet: \(error.localizedDescription)")
+                    log("fehler", "Parakeet: \(error.localizedDescription)", ursache: error)
                     k.resume(throwing: error)
                 }
             }

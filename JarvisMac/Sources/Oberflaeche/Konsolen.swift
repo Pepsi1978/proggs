@@ -287,7 +287,7 @@ enum KontingentQuellen {
             log("guthaben", "Kontingent \(id): \(t)", wo: "Konsolen")
             return aus(altKonto, altLimits, altLimits.isEmpty ? t : "Letzter Stand. " + t, true, altGeholt)
         } catch {
-            log("fehler", "Kontingent \(id) nicht abrufbar", wo: "Konsolen", fehler: error.localizedDescription, melden: false)
+            log("fehler", "Kontingent \(id) nicht abrufbar", wo: "Konsolen", fehler: error.localizedDescription, melden: false, ursache: error)
             return aus(altKonto, altLimits, altLimits.isEmpty ? error.localizedDescription : "Letzter Stand. " + error.localizedDescription, false, altGeholt)
         }
     }

@@ -367,6 +367,7 @@ struct AktivitaetAnsicht: View {
         case "gehirn": return Farbe.haupt
         case "sprache", "live": return Farbe.gruen
         case "tresor": return Farbe.warnung
+        case "netz": return Farbe.text2
         case "ablage", "gedaechtnis", "gespraech": return Farbe.kupfer
         default: return Farbe.text3
         }

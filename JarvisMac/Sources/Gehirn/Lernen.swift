@@ -29,11 +29,28 @@ final class Lernen {
         }
     }
 
+    /// Nach einer Netzunterbrechung: kurz nach der Wiederkehr nachholen (über den normalen Zeitgeber, damit nichts doppelt läuft).
+    func nachholen(_ g: Gespraech) {
+        guard Einstellungen.shared.lernenAn else { return }
+        zeitgeber[g.id]?.cancel()
+        zeitgeber[g.id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            await self?.lerne(aus: g)
+        }
+    }
+
     private func lerne(aus g: Gespraech) async {
         // Läuft gerade etwas, später noch einmal versuchen statt diese Phase zu verlieren.
         if g.arbeitet { merkeAktivitaet(g); return }
         let neu = Array(g.nachrichten.dropFirst(min(g.gelerntBis, g.nachrichten.count)))
         guard neu.contains(where: { $0.rolle == .frank }) else { return }
+        // Ohne nutzbares Internet still zurückstellen und bei Wiederkehr nachholen (wie der Lernlauf am Handy ab 1.8.1023), nie als Fehlversuch.
+        guard await Netzlage.shared.nutzbarGeprueft() else {
+            log("netz", "Lernen am Mac zurückgestellt: kein nutzbares Internet", wo: "Gedächtnis", ergebnis: Netzlage.shared.zustandText())
+            Netzlage.shared.beiWiederkehr { Task { @MainActor in Lernen.shared.nachholen(g) } }
+            return
+        }
         let stand = g.nachrichten.count
         let verlauf = neu.suffix(30).map { "\($0.rolle == .frank ? "Frank" : "Jarvis"): \($0.text.prefix(1500))" }.joined(separator: "\n")
         let bekannt = await McpKlient.shared.text("jarvis_gemerktes_lesen", [:]) ?? ""

@@ -176,11 +176,14 @@ final class Logbuch {
     }
 
     func schreib(_ art: String, _ text: String, wo: String? = nil, werkzeug: String? = nil, eingabe: String? = nil,
-                 ergebnis: String? = nil, fehler: String? = nil, dauerMs: Int? = nil) {
+                 ergebnis: String? = nil, fehler: String? = nil, dauerMs: Int? = nil, zeit: Date = Date()) {
         func sauber(_ s: String?, _ grenze: Int) -> String? { s.map { String(Geheimnisse.schwaerzen($0).prefix(grenze)) } }
-        let e = LogEintrag(art: art, text: sauber(text, 4000) ?? "", wo: wo, werkzeug: werkzeug, eingabe: sauber(eingabe, 2000),
+        let e = LogEintrag(zeit: zeit, art: art, text: sauber(text, 4000) ?? "", wo: wo, werkzeug: werkzeug, eingabe: sauber(eingabe, 2000),
                            ergebnis: sauber(ergebnis, 4000), fehler: sauber(fehler, 2000), dauerMs: dauerMs)
-        eintraege.append(e)
+        // Nach der Nachfrist der Netzeinordnung kommen Einträge mit früherer Zeit: zeitlich richtig einsortieren.
+        if let letzte = eintraege.last, e.zeit < letzte.zeit, let i = eintraege.lastIndex(where: { $0.zeit <= e.zeit }) { eintraege.insert(e, at: i + 1) }
+        else if let letzte = eintraege.last, e.zeit < letzte.zeit { eintraege.insert(e, at: 0) }
+        else { eintraege.append(e) }
         if eintraege.count > 800 { eintraege.removeFirst(eintraege.count - 800) }
         aufraeumen()
         var o: JSONObjekt = ["zeit": zeitFormat.string(from: e.zeit), "art": e.art, "was": e.text, "version": AppInfo.version]
@@ -234,10 +237,30 @@ final class Logbuch {
 
 /// Art „fehler“ zeigt Frank den Fehler zusätzlich als sichtbare Mitteilung (FehlerMelder, wie am Handy ab 1.8.1010).
 /// `melden` = false nur für erwartete, sofort selbst behobene Fälle (etwa ein gelungener Wiederholversuch).
+/// Ab 1.0.88 wie am Handy (1.8.1021–1.8.1024): Zeitüberschreitung, Namensauflösung oder Verbindungsabbruch ins Internet ordnet erst die
+/// `Netzlage` ein. Fehlt das Internet oder ist es instabil, ist das eine Netzunterbrechung (Art „netz“, keine Meldung), kein Jarvis-Fehler.
+/// Anmelde-, Rechte-, Programm- und Heimnetzfehler gehen unverändert den bisherigen Weg. `ursache`: das Fehlerobjekt, falls vorhanden
+/// (genauer als der Text); `zeit`: Zeitpunkt des Ereignisses (Vorgabe jetzt).
 func log(_ art: String, _ text: String, wo: String? = nil, werkzeug: String? = nil, eingabe: String? = nil,
-         ergebnis: String? = nil, fehler: String? = nil, dauerMs: Int? = nil, melden: Bool = true) {
-    Task { @MainActor in Logbuch.shared.schreib(art, text, wo: wo, werkzeug: werkzeug, eingabe: eingabe, ergebnis: ergebnis, fehler: fehler, dauerMs: dauerMs) }
-    if art == "fehler" && melden { FehlerMelder.melde(FehlerMelder.funktion(text), fehler.map { "\(text) | \($0)" } ?? text) }
+         ergebnis: String? = nil, fehler: String? = nil, dauerMs: Int? = nil, melden: Bool = true, ursache: Error? = nil, zeit: Date? = nil) {
+    let z = zeit ?? Date()
+    if art == "fehler", Netzlage.shared.bereit,
+       NetzEinordnung.internetTransport(text: text + " " + (fehler ?? ""), ursache: ursache) {
+        let fehlerText = fehler ?? ursache.map { ($0 as NSError).localizedDescription }
+        Netzlage.shared.einordnen(text, funktion: FehlerMelder.funktion(text), fehler: fehlerText, zeit: z) { zusatz in
+            fehlerEintragen(text, wo: wo, werkzeug: werkzeug, eingabe: eingabe, ergebnis: ergebnis,
+                            fehler: [fehlerText, zusatz.isEmpty ? nil : zusatz].compactMap { $0 }.joined(separator: " | "), dauerMs: dauerMs, melden: melden, zeit: z)
+        }
+        return
+    }
+    let fehlerText = art == "fehler" ? (fehler ?? ursache.map { ($0 as NSError).localizedDescription }) : fehler
+    if art == "fehler" { fehlerEintragen(text, wo: wo, werkzeug: werkzeug, eingabe: eingabe, ergebnis: ergebnis, fehler: fehlerText, dauerMs: dauerMs, melden: melden, zeit: z); return }
+    Task { @MainActor in Logbuch.shared.schreib(art, text, wo: wo, werkzeug: werkzeug, eingabe: eingabe, ergebnis: ergebnis, fehler: fehlerText, dauerMs: dauerMs, zeit: z) }
+}
+
+private func fehlerEintragen(_ text: String, wo: String?, werkzeug: String?, eingabe: String?, ergebnis: String?, fehler: String?, dauerMs: Int?, melden: Bool, zeit: Date) {
+    Task { @MainActor in Logbuch.shared.schreib("fehler", text, wo: wo, werkzeug: werkzeug, eingabe: eingabe, ergebnis: ergebnis, fehler: fehler, dauerMs: dauerMs, zeit: zeit) }
+    if melden { FehlerMelder.melde(FehlerMelder.funktion(text), fehler.map { "\(text) | \($0)" } ?? text, zeit: zeit) }
 }
 
 // MARK: - Einstellungen

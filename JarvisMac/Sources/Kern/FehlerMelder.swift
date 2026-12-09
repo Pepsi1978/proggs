@@ -21,9 +21,8 @@ import UserNotifications
     /// `funktion`: betroffene Funktion für Menschen („Sprachausgabe“). `fehler`: was passiert ist. `rueckfall`: nil = keine Rückfallebene
     /// beteiligt oder unbekannt, sonst ein Satz, ob und womit sie gegriffen hat. `stimme`: bei der Sprachausgabe der Anbieter der
     /// gescheiterten Stimme. `vorrang`: eigenes Stundenkontingent. Kehrt sofort zurück; gezeigt wird im Hintergrund.
-    nonisolated static func melde(_ funktion: String, _ fehler: String, rueckfall: String? = nil, stimme: String? = nil, vorrang: Bool = false) {
-        // Zeitpunkt des Fehlers, nicht der Anzeige: Er steht im vorbereiteten Reparaturauftrag.
-        let zeit = Date()
+    nonisolated static func melde(_ funktion: String, _ fehler: String, rueckfall: String? = nil, stimme: String? = nil, vorrang: Bool = false, zeit: Date = Date()) {
+        // `zeit`: Zeitpunkt des Fehlers, nicht der Anzeige (auch nach der Nachfrist der Netzeinordnung); er steht im Reparaturauftrag.
         Task { @MainActor in shared.zeigeWennFaellig(funktion, fehler, rueckfall: rueckfall, stimme: stimme, vorrang: vorrang, zeit: zeit) }
     }
 
@@ -106,6 +105,9 @@ import UserNotifications
     /// Bekannte Ursache in Worten; sonst ein Hinweis aufs Logbuch.
     nonisolated static func ursache(_ fehler: String) -> String {
         let f = fehler.lowercased()
+        if f.contains("netzlage: internet zum störungszeitpunkt erreichbar") {
+            return "Der Dienst war nicht erreichbar, obwohl das Internet zu diesem Zeitpunkt funktionierte (Störung beim Anbieter oder auf dem Weg dorthin)."
+        }
         func hat(_ muster: String) -> Bool { f.range(of: muster, options: .regularExpression) != nil }
         func code(_ c: Int...) -> Bool { c.contains { hat(#"(fehler|code|http|status)\s*:?\s*\#($0)\b"#) || hat(#"\b\#($0)\b(?=\s*\))"#) } }
         // „Kontingent … nicht abrufbar“ ist kein erschöpftes Kontingent: nur mit erschöpft/überschritten.

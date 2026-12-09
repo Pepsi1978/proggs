@@ -159,7 +159,7 @@ import Observation
                     let strecken = anbieter.istGemini ? stand.tempo(anbieter) : 1
                     return VorleseSynthese.puffer(ton, format: fmt, strecken: strecken)
                 } catch {
-                    if !(error is CancellationError) { log("fehler", "Vorlesen: \(error.localizedDescription)", melden: false) }
+                    if !(error is CancellationError) { log("fehler", "Vorlesen: \(error.localizedDescription)", melden: false, ursache: error) }
                     return nil
                 }
             }

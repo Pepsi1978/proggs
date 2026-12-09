@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         Logbuch.shared.schreib("system", "Jarvis \(AppInfo.version) gestartet")
+        // Netzlage zuerst: Verbindungsstörungen werden ab jetzt vor einer Fehlermeldung eingeordnet (wie am Handy ab 1.8.1021).
+        Netzlage.shared.starte()
         // Alle Schlüssel gleich beim Start in den Tresor übernehmen und für das Schwärzen bekannt machen, nicht erst bei der ersten Nutzung.
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: Pfade.unterstuetzung.path)
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: Pfade.gespraeche.path)

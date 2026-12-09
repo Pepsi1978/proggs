@@ -47,6 +47,16 @@ enum VorleseSynthese {
     static let qwenURL = "https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
 
     static let sprachausgabe = "Sprachausgabe"
+
+    /// Scheitern der gewählten Stimme melden (Vorrang), vorher wie am Handy (1.8.1024) anhand der Netzlage eingeordnet: Eine
+    /// Netzunterbrechung steht nur im Logbuch, sonst die Mitteilung mit Netzlage-Zusatz.
+    private static func meldeStimme(_ hauptFehler: Error, rueckfall: String, stimme: String) {
+        let text = hauptFehler.localizedDescription
+        let zeit = Date()
+        Netzlage.meldeEingeordnet("\(sprachausgabe): \(text)", ursache: hauptFehler, zeit: zeit) { zusatz in
+            FehlerMelder.melde(sprachausgabe, zusatz.isEmpty ? text : "\(text) | \(zusatz)", rueckfall: rueckfall, stimme: stimme, vorrang: true, zeit: zeit)
+        }
+    }
     /// Frist der festen Rückfallebene: Ein Ausfall soll das Vorlesen nicht noch länger aufhalten (Synthese.kt CHIRP_FRIST_MS).
     static let chirpFrist: Double = 25
 
@@ -68,12 +78,12 @@ enum VorleseSynthese {
             do {
                 let ton = try await erzeuge(stufe.anbieter, text, s, schluesselStufe: stufe.schluessel, mitAusweg: i < s.kette.count - 1)
                 log("sprache", "Vorlese-Rückfall: \(stufe.titel) statt \(haupt.titel) (\(hauptFehler.localizedDescription.prefix(80)))")
-                FehlerMelder.melde(sprachausgabe, hauptFehler.localizedDescription, rueckfall: "Ja, vorgelesen mit \(stufe.titel).", stimme: haupt.titel, vorrang: true)
+                meldeStimme(hauptFehler, rueckfall: "Ja, vorgelesen mit \(stufe.titel).", stimme: haupt.titel)
                 return (ton, stufe.anbieter)
             } catch {
                 if error is CancellationError { throw error }
                 versucht.insert(stufe.anbieter)
-                log("fehler", "Vorlese-Rückfall \(stufe.titel) gescheitert: \(error.localizedDescription.prefix(120))", melden: false)
+                log("fehler", "Vorlese-Rückfall \(stufe.titel) gescheitert: \(error.localizedDescription.prefix(120))", melden: false, ursache: error)
             }
         }
         // Nach einem Stopp kein Rückfall: fuehreAus meldet einen Abbruch im letzten Versuch sonst als gewöhnlichen Fehler.
@@ -84,7 +94,7 @@ enum VorleseSynthese {
         if chirpNetz {
             let (ton, satz) = try await chirpRueckfall(text, haupt: haupt, s, grund: hauptFehler)
             if let ton {
-                FehlerMelder.melde(sprachausgabe, hauptFehler.localizedDescription, rueckfall: satz, stimme: haupt.titel, vorrang: true)
+                meldeStimme(hauptFehler, rueckfall: satz, stimme: haupt.titel)
                 return (ton, .google)
             }
             versucht.insert(.google)
@@ -99,12 +109,12 @@ enum VorleseSynthese {
             if Task.isCancelled { throw CancellationError() }
             if let ton = try? await erzeuge(.edge, text, s, schluesselStufe: nil, mitAusweg: false) {
                 log("sprache", "Vorlese-Rückfall: Microsoft Edge statt \(haupt.titel)")
-                FehlerMelder.melde(sprachausgabe, hauptFehler.localizedDescription, rueckfall: ausgang + " Vorgelesen mit Microsoft Edge.", stimme: haupt.titel, vorrang: true)
+                meldeStimme(hauptFehler, rueckfall: ausgang + " Vorgelesen mit Microsoft Edge.", stimme: haupt.titel)
                 return (ton, .edge)
             }
         }
         if Task.isCancelled { throw CancellationError() }
-        FehlerMelder.melde(sprachausgabe, hauptFehler.localizedDescription, rueckfall: ausgang + " Danach liest die Systemstimme.", stimme: haupt.titel, vorrang: true)
+        meldeStimme(hauptFehler, rueckfall: ausgang + " Danach liest die Systemstimme.", stimme: haupt.titel)
         throw hauptFehler
     }
 
