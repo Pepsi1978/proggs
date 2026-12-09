@@ -14,6 +14,8 @@ data class Ergebnis(
     val bilder: List<String> = emptyList(),
     /** Die Ausnahme hinter einem Fehler: Protokoll und Logbuch ordnen sie zentral ein (Netzunterbrechung oder echter Fehler). */
     val ursache: Throwable? = null,
+    /** true = das Werkzeug hat nichts geändert (nur gelesen oder auf Franks Bestätigung zurückgestellt), auch wenn es ändern könnte. */
+    val keineAenderung: Boolean = false,
 )
 
 /**

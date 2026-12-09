@@ -3,8 +3,11 @@ package de.frank.jarvis.suno
 import android.content.Context
 import de.frank.jarvis.observability.Logbuch
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,6 +28,8 @@ object SunoMcp {
     private const val DATEI = "suno_werkzeuge.json"
     /** Nach dieser Zeit liest Jarvis das Werkzeugangebot im Hintergrund neu. */
     private const val FRISCH_MS = 12 * 3_600_000L
+    /** Nach einem gescheiterten Hintergrundabruf so lange nicht erneut versuchen. */
+    private const val PAUSE_NACH_FEHLER_MS = 30 * 60_000L
 
     private val sitzungsSperre = Mutex()
     @Volatile private var sitzung: String? = null
@@ -32,9 +37,17 @@ object SunoMcp {
     @Volatile private var initialisiert = false
     @Volatile private var naechsteId = 1L
     @Volatile private var zwischenspeicher: Liste? = null
+    @Volatile private var anleitung: String = ""
+    @Volatile private var serverName: String = ""
+    @Volatile private var letzteSitzungsAngabe: String = ""
+    private val hintergrundLaeuft = AtomicBoolean(false)
+    @Volatile private var letzterFehlschlag = 0L
 
     /** Das zuletzt gelesene Werkzeugangebot samt Server-Hinweisen. */
-    class Liste(val werkzeuge: List<JSONObject>, val anleitung: String, val server: String, val stand: Long)
+    class Liste(val werkzeuge: List<JSONObject>, val anleitung: String, val server: String, val stand: Long) {
+        /** Ändert sich mit Namen, Beschreibungen, Schemas und Hinweisen: Dann baut die feste Anweisung neu. */
+        val fassung: Int by lazy { (werkzeuge.joinToString("\u0001") { it.toString() } + "\u0002" + anleitung).hashCode() }
+    }
 
     class Fehler(text: String) : Exception(text)
 
@@ -64,9 +77,15 @@ object SunoMcp {
             for (i in 0 until a.length()) alle += a.getJSONObject(i)
             cursor = ergebnis.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
         } while (cursor != null && ++seiten < 50)
+        // Zwischendurch getrennt: nichts mehr speichern.
+        if (!SunoKonto.verbunden(app)) throw SunoKonto.NichtVerbunden("Suno ist nicht verbunden.")
         val neu = Liste(alle, anleitung, serverName, System.currentTimeMillis())
         val j = JSONObject().put("werkzeuge", JSONArray(alle)).put("anleitung", neu.anleitung).put("server", neu.server).put("stand", neu.stand)
-        File(app.filesDir, DATEI).writeText(j.toString())
+        // Atomar: erst eine neue Datei, dann umbenennen, damit ein abgebrochener Lauf nie eine halbe Liste hinterlässt.
+        val ziel = File(app.filesDir, DATEI)
+        val tmp = File(app.filesDir, "$DATEI.neu")
+        tmp.writeText(j.toString())
+        if (!tmp.renameTo(ziel)) { ziel.delete(); tmp.renameTo(ziel) }
         zwischenspeicher = neu
         SunoKonto.stand.value++
         Logbuch.aktion("Suno Werkzeuge", "${alle.size} Werkzeuge: ${alle.joinToString(", ") { it.optString("name") }}")
@@ -76,8 +95,23 @@ object SunoMcp {
     /** Beim Trennen: Angebot und Sitzung vergessen. */
     fun vergessen(c: Context) {
         runCatching { File(c.filesDir, DATEI).delete() }
-        zwischenspeicher = null; sitzung = null; initialisiert = false
+        zwischenspeicher = null
+        sitzungZuruecksetzen()
         SunoKonto.stand.value++
+    }
+
+    /** Nach neuer oder verlorener Anmeldung: nächste Anfrage baut die MCP-Sitzung neu auf. */
+    fun sitzungZuruecksetzen() { sitzung = null; initialisiert = false }
+
+    /** Liest das Angebot neu, wenn es älter als 12 Stunden ist: höchstens ein Lauf gleichzeitig, nach Fehlern 30 Minuten Pause. */
+    suspend fun beiBedarfAktualisieren(c: Context) {
+        if (!SunoKonto.verbunden(c) || !veraltet(c)) return
+        if (System.currentTimeMillis() - letzterFehlschlag < PAUSE_NACH_FEHLER_MS) return
+        if (!hintergrundLaeuft.compareAndSet(false, true)) return
+        try { werkzeugeAktualisieren(c) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { letzterFehlschlag = System.currentTimeMillis(); Logbuch.fehler("Suno Werkzeugliste", e, melden = false) }
+        finally { hintergrundLaeuft.set(false) }
     }
 
     // ------------------------------------------------------------------ Aufruf
@@ -90,9 +124,6 @@ object SunoMcp {
     }
 
     // ------------------------------------------------------------------ Sitzung
-
-    @Volatile private var anleitung: String = ""
-    @Volatile private var serverName: String = ""
 
     private suspend fun sicherInitialisiert(c: Context) {
         if (initialisiert) return
@@ -107,7 +138,9 @@ object SunoMcp {
             protokoll = r.optString("protocolVersion").ifBlank { PROTOKOLL }
             anleitung = r.optString("instructions")
             serverName = r.optJSONObject("serverInfo")?.let { "${it.optString("name")} ${it.optString("version")}".trim() }.orEmpty()
-            Logbuch.aktion("Suno verbunden", "Server $serverName, Protokoll $protokoll, Fähigkeiten ${r.optJSONObject("capabilities")}")
+            val angabe = "Server $serverName, Protokoll $protokoll, Fähigkeiten ${r.optJSONObject("capabilities")}"
+            // Nur wenn sich Server, Protokoll oder Fähigkeiten ändern: sonst stünde es bei jedem Prozessstart im Logbuch.
+            if (angabe != letzteSitzungsAngabe) { letzteSitzungsAngabe = angabe; Logbuch.aktion("Suno-Sitzung", angabe) }
             senden(c, "notifications/initialized", null, mitId = false, imInit = true)
             initialisiert = true
         }
@@ -141,23 +174,27 @@ object SunoMcp {
                 .header("Accept", "application/json, text/event-stream")
                 .apply {
                     sitzung?.let { header("Mcp-Session-Id", it) }
-                    if (!imInit || methode != "initialize") header("MCP-Protocol-Version", protokoll)
+                    if (methode != "initialize") header("MCP-Protocol-Version", protokoll)
                 }.build()
-            val antwort = SunoKonto.http.newCall(anfrage).execute()
-            antwort.use { r ->
-                if (r.code == 401 && !erneuert) { erneuert = true; return@use }
-                if (r.code == 404 && sitzung != null && !imInit) throw SitzungWeg()
-                if (methode == "initialize") r.header("Mcp-Session-Id")?.let { sitzung = it }
-                if (r.code == 401) throw SunoKonto.NichtVerbunden("Suno nimmt die Anmeldung nicht mehr an.")
-                if (r.code == 403) throw Fehler("Suno verweigert diesen Zugriff (403). Vermutlich fehlt dem Konto die Berechtigung oder der Tarif.")
-                if (r.code == 202 || id == null) return null
-                if (!r.isSuccessful) throw Fehler("Der Suno-Server antwortet mit HTTP ${r.code}: ${r.body?.string().orEmpty().take(300)}")
-                val nachricht = lies(r, id) ?: throw Fehler("Der Suno-Server hat auf $methode keine Antwort geschickt.")
-                nachricht.optJSONObject("error")?.let { f ->
-                    throw Fehler("Suno meldet einen Fehler (${f.optInt("code")}): ${f.optString("message")}${f.opt("data")?.let { " · $it" }.orEmpty()}")
+            val antwort = SunoKonto.ausfuehren(anfrage)
+            // Bricht die Koroutine während des Lesens ab (Zeitgrenze, neue Frage), schließt das die Antwort und beendet das Lesen.
+            val abbruch = currentCoroutineContext()[Job]?.invokeOnCompletion { if (it != null) runCatching { antwort.close() } }
+            try {
+                antwort.use { r ->
+                    if (r.code == 401 && !erneuert) { erneuert = true; return@use }
+                    if (r.code == 404 && sitzung != null && !imInit) throw SitzungWeg()
+                    if (methode == "initialize") r.header("Mcp-Session-Id")?.let { sitzung = it }
+                    if (r.code == 401) throw SunoKonto.NichtVerbunden("Suno nimmt die Anmeldung nicht mehr an.")
+                    if (r.code == 403) throw Fehler("Suno verweigert diesen Zugriff (403). Vermutlich fehlt dem Konto die Berechtigung oder der Tarif.")
+                    if (r.code == 202 || id == null) return null
+                    if (!r.isSuccessful) throw Fehler("Der Suno-Server antwortet mit HTTP ${r.code}: ${r.body?.string().orEmpty().take(300)}")
+                    val nachricht = lies(r, id) ?: throw Fehler("Der Suno-Server hat auf $methode keine Antwort geschickt.")
+                    nachricht.optJSONObject("error")?.let { f ->
+                        throw Fehler("Suno meldet einen Fehler (${f.optInt("code")}): ${f.optString("message")}${f.opt("data")?.let { " · $it" }.orEmpty()}")
+                    }
+                    return nachricht.optJSONObject("result") ?: JSONObject()
                 }
-                return nachricht.optJSONObject("result") ?: JSONObject()
-            }
+            } finally { abbruch?.dispose() }
         }
     }
 
@@ -188,15 +225,9 @@ object SunoMcp {
         return runCatching { JSONObject(daten.toString().trim()) }.getOrNull()?.takeIf { it.optLong("id", -1) == id }
     }
 
-    /** Kurzer Status für die Oberfläche und Störungsmeldungen. */
+    /** Kurzer Status für die Oberfläche. */
     fun beschreibung(c: Context): String {
-        val l = liste(c) ?: return "Werkzeugangebot noch nicht gelesen."
+        val l = liste(c) ?: return "Werkzeugangebot noch nicht gelesen"
         return "${l.werkzeuge.size} Suno-Werkzeuge" + (if (l.server.isNotBlank()) " · ${l.server}" else "")
-    }
-
-    /** Liest das Angebot neu, wenn es älter als 12 Stunden ist; Fehler nur ins Logbuch. */
-    suspend fun beiBedarfAktualisieren(c: Context) {
-        if (!SunoKonto.verbunden(c) || !veraltet(c)) return
-        try { werkzeugeAktualisieren(c) } catch (e: CancellationException) { throw e } catch (e: Exception) { Logbuch.fehler("Suno Werkzeugliste", e, melden = false) }
     }
 }
