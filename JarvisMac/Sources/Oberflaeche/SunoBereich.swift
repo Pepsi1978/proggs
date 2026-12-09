@@ -4,6 +4,7 @@ import SwiftUI
 /// offizielle Suno-Anmeldung im Browser. Benutzt werden die Suno-Funktionen danach im normalen Chat, nicht hier.
 struct SunoBereich: View {
     @State private var anzeige = SunoAnzeige.shared
+    @State private var trennenFragen = false
 
     private static let datum: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "dd.MM.yyyy, HH:mm"; return f
@@ -39,21 +40,29 @@ struct SunoBereich: View {
                     }
                 }
                 if let m = anzeige.meldung { Text(m).font(.jarvis(12)).foregroundStyle(Farbe.text) }
+                if anzeige.verbunden && trennenFragen {
+                    Text("Suno wirklich trennen? Jarvis widerruft die Anmeldung bei Suno und löscht sie auf diesem Mac.")
+                        .font(.jarvis(13)).foregroundStyle(Farbe.rot)
+                }
                 HStack(spacing: 10) {
                     if !anzeige.verbunden {
                         KapselKnopf(symbol: "link", titel: anzeige.anmeldungLaeuft ? "Anmeldung läuft im Browser …" : "Mit Suno verbinden", hervorgehoben: true) {
                             anzeige.anmeldungStarten()
                         }
                         if anzeige.anmeldungLaeuft {
-                            KapselKnopf(symbol: "xmark.circle", titel: "Abbrechen") { anzeige.anmeldungAbbrechen() }
+                            KapselKnopf(symbol: "xmark.circle", titel: "Anmeldung abbrechen") { anzeige.anmeldungAbbrechen() }
                         }
+                    } else if trennenFragen {
+                        KapselKnopf(symbol: "xmark.circle", titel: "Ja, trennen") { trennenFragen = false; anzeige.trennenStarten() }
+                        KapselKnopf(symbol: "arrow.uturn.backward", titel: "Abbrechen") { trennenFragen = false }
                     } else {
                         KapselKnopf(symbol: "arrow.clockwise", titel: "Werkzeuge neu lesen") { anzeige.aktualisierenStarten() }
-                        KapselKnopf(symbol: "xmark.circle", titel: "Trennen") { anzeige.trennenStarten() }
+                        KapselKnopf(symbol: "xmark.circle", titel: "Trennen") { trennenFragen = true }
                     }
                 }
             }
         }
         .onAppear { anzeige.auffrischen() }
+        .onChange(of: anzeige.verbunden) { trennenFragen = false }
     }
 }

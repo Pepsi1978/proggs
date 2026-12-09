@@ -21,11 +21,22 @@ enum SunoWerkzeuge {
 
     private static let leseWorte: Set<String> = ["list", "get", "search", "find", "read", "retrieve", "fetch", "show", "describe", "lookup", "query", "info", "status",
         "check", "view", "browse", "whoami", "listen", "play", "playback", "details", "detail", "balance", "credits", "credit", "usage", "quota", "me", "profile", "liked"]
-    /// Verben, die immer Credits oder Kontingent kosten können.
-    private static let kostenStark: Set<String> = ["generate", "generation", "create", "compose", "make", "extend", "remix", "mashup", "upload", "remaster", "replace", "render",
-        "export", "download", "separate", "split", "continue", "buy", "purchase", "subscribe", "upgrade", "spend", "inspire", "regenerate", "redo", "retry"]
-    /// Mehrdeutig (Cover-Song oder Cover-Bild, Stems lesen oder erzeugen): nur ohne Leseverb kostend.
-    private static let kostenSchwach: Set<String> = ["cover", "stem", "stems", "sample", "persona", "voice", "video", "image", "artwork", "midi", "speech", "sound", "sounds", "visual", "visuals"]
+    /// Reine Tätigkeitswörter, die Credits kosten können, auch neben einem Leseverb.
+    private static let kostenVerben: Set<String> = ["generate", "create", "compose", "make", "extend", "remix", "mashup", "remaster", "replace", "render", "separate", "split",
+        "buy", "purchase", "subscribe", "upgrade", "spend", "inspire", "regenerate", "redo", "retry", "continue"]
+    /// Wörter, die als Hauptwort auch lesend vorkommen (generation, upload, export, cover, stems …): nur ohne Leseverb kostend.
+    private static let kostenSchwach: Set<String> = ["generation", "generations", "upload", "uploads", "export", "exports", "cover", "covers", "stem", "stems", "sample", "persona",
+        "voice", "video", "image", "artwork", "midi", "speech", "sound", "sounds", "visual", "visuals"]
+    /// Lesende Download-Werkzeuge (Kontingent, Verlauf) verbrauchen nichts; alles andere mit download zählt gegen das Kontingent.
+    private static let downloadLesend: Set<String> = ["list", "quota", "remaining", "limit", "limits", "usage", "history", "count", "status"]
+    /// Beschreibung spricht vom Verbrauch von Credits oder Kontingent.
+    private static let kostenText = try! NSRegularExpression(
+        pattern: "(costs?|consumes?|spends?|uses?|charges?|deducts?|requires?)\\b[^.]{0,40}\\b(credits?|download quota|downloads? left)|credits?\\b[^.]{0,20}\\b(cost|per|each|charged|deducted|required)",
+        options: [.caseInsensitive])
+    /// Verneinte Kostenangaben („uses no credits“, „free of charge“): kein Hinweis auf Verbrauch.
+    private static let keineKosten = try! NSRegularExpression(
+        pattern: "\\b(no|zero|without( using| spending)?|does not (cost|use|consume)|doesn't (cost|use|consume)|never (costs?|uses?|consumes?))\\b[^.]{0,20}\\bcredits?|free of charge",
+        options: [.caseInsensitive])
     private static let loeschWorte: Set<String> = ["delete", "remove", "trash", "destroy", "purge", "unpublish", "clear", "erase"]
     private static let ordnenWorte: Set<String> = ["playlist", "playlists", "workspace", "workspaces", "folder", "folders", "tag", "tags", "like", "likes", "unlike", "favorite",
         "favourite", "rename", "title", "visibility", "pin", "unpin", "move", "reorder", "metadata"]
@@ -36,29 +47,49 @@ enum SunoWerkzeuge {
         return getrennt.split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) }).map(String.init).filter { $0 != "suno" && $0 != "mcp" }
     }
 
-    /// Lesend, ändernd, kostend oder löschend: zuerst nach den Angaben des Servers, sonst nach den Wortteilen des Namens.
+    /// Sunos eigene Bestätigungsfelder: setzt nie das Modell, sondern Jarvis selbst nach Franks Ja.
+    private static let bestaetigungsfelder = ["confirm", "confirmed", "confirmation"]
+
+    /// Ist das Schema-Feld ein Wahrheitswert (auch als Typliste wie ["boolean", "null"])?
+    private static func istWahrheitswert(_ feld: JSONObjekt?) -> Bool {
+        if let typ = feld?["type"] as? String { return typ == "boolean" }
+        return (feld?["type"] as? [Any])?.contains { ($0 as? String) == "boolean" } ?? false
+    }
+
+    /// Verlangt das Werkzeug selbst eine Bestätigung (boolesches confirm-Feld)? Dann hält Suno es für heikel.
+    private static func mitBestaetigungsfeld(_ t: JSONObjekt) -> Bool {
+        guard let felder = (t["inputSchema"] as? JSONObjekt)?["properties"] as? JSONObjekt else { return false }
+        return bestaetigungsfelder.contains { istWahrheitswert(felder[$0] as? JSONObjekt) }
+    }
+
+    /// Lesend, ändernd, kostend oder löschend: nach Server-Angaben, Bestätigungsfeld, Beschreibung und Wortteilen des Namens.
     /// Was sich nicht sicher einordnen lässt, gilt als kostend und braucht Franks Ja.
     static func klasse(_ t: JSONObjekt) -> Klasse {
         let w = Set(woerter(t["name"] as? String ?? ""))
         let ann = t["annotations"] as? JSONObjekt
         let nurLesen = (ann?["readOnlyHint"] as? Bool) == true
         let zerstoerend = (ann?["destructiveHint"] as? Bool) == true
-        // Downloads zählen gegen das Download-Kontingent, auch wenn der Server sie als lesend markiert; nur Auflisten und Status sind lesend.
-        if w.contains("download") || w.contains("downloads") {
-            return !w.isDisjoint(with: ["list", "status", "history"]) && w.isDisjoint(with: kostenStark.subtracting(["download"])) ? .lesen : .kosten
-        }
-        if nurLesen { return .lesen }
+        let beschreibung = t["description"] as? String ?? ""
         let lesend = !w.isDisjoint(with: leseWorte)
-        let kostet = !w.isDisjoint(with: kostenStark) || (!lesend && !w.isDisjoint(with: kostenSchwach))
-        if !w.isDisjoint(with: loeschWorte) { return .loeschen }
+        let bereich = NSRange(beschreibung.startIndex..., in: beschreibung)
+        // Lesende Werkzeuge („check your remaining credits“) und verneinte Angaben zählen nicht als Kostenhinweis.
+        let beschreibungKostet = !nurLesen && !lesend && kostenText.firstMatch(in: beschreibung, range: bereich) != nil
+            && keineKosten.firstMatch(in: beschreibung, range: bereich) == nil
+        let bestaetigungsfeld = mitBestaetigungsfeld(t)
+        let loescht = !w.isDisjoint(with: loeschWorte)
+        let kostet = beschreibungKostet || bestaetigungsfeld || !w.isDisjoint(with: kostenVerben)
+            || (!lesend && !w.isDisjoint(with: kostenSchwach))
+            || ((w.contains("download") || w.contains("downloads")) && !(lesend && !w.isDisjoint(with: downloadLesend)))
+        // Kostet und löscht zugleich („remove_vocals“, delete mit confirm): als löschend fragen, die Rückfrage nennt dann beides.
         if kostet {
-            // Eine Playlist oder einen Workspace anlegen kostet nichts.
-            if !w.isDisjoint(with: ["create", "make"]) && !w.isDisjoint(with: ["playlist", "playlists", "workspace", "workspaces", "folder", "folders"])
-                && w.isDisjoint(with: kostenStark.subtracting(["create", "make"])) { return .aendern }
-            return .kosten
+            // Eine Playlist oder einen Workspace anlegen kostet nichts, sofern nichts anderes auf Kosten deutet.
+            if !beschreibungKostet && !bestaetigungsfeld && !w.isDisjoint(with: ["create", "make"])
+                && !w.isDisjoint(with: ["playlist", "playlists", "workspace", "workspaces", "folder", "folders"])
+                && w.isDisjoint(with: kostenVerben.subtracting(["create", "make"])) { return loescht ? .loeschen : .aendern }
+            return loescht || zerstoerend ? .loeschen : .kosten
         }
-        if zerstoerend { return .loeschen }
-        if lesend { return .lesen }
+        if loescht || zerstoerend { return .loeschen }
+        if nurLesen || lesend { return .lesen }
         if !w.isDisjoint(with: ordnenWorte) { return .aendern }
         return .kosten
     }
@@ -95,9 +126,9 @@ enum SunoWerkzeuge {
         if await SunoMcp.shared.veraltet() { Task.detached { await SunoMcp.shared.beiBedarfAktualisieren() } }
         var t = "SUNO: Franks Suno-Konto (Musik). Für alles rund um seine Suno-Songs, Playlists, Bibliothek, Songanalyse, Downloads, neue Musik, Credits und sein Konto nutzt du suno_ausfuehren mit dem passenden Suno-Werkzeug. "
         t += "Kennst du die Eingaben eines Werkzeugs nicht genau, lies sie zuerst mit suno_werkzeuge (werkzeug=<name>). "
-        t += "Lesen [lesen] führst du sofort aus. [ändert] ändert die Bibliothek ohne Kosten: ausführen, wenn Frank es verlangt. "
+        t += "[lesen] führst du sofort aus. [ändert] ordnet die Bibliothek ohne Kosten: ausführen, wenn Frank es verlangt. "
         t += "[kostet] verbraucht Credits oder das Download-Kontingent (Free 7 Downloads insgesamt, Pro 20, Premier 60 im Monat; eine Generierung kostet meist 10 Credits für zwei Songs), [löscht] entfernt etwas: "
-        t += "Diese rufst du zuerst ohne bestaetigt auf, nennst Frank dann Kosten und Credit-Stand aus der Antwort und rufst erst nach seinem ausdrücklichen Ja mit denselben Argumenten und bestaetigt=true auf. "
+        t += "Diese rufst du zuerst ohne bestaetigt auf, nennst Frank Kosten und Credit-Stand aus der Antwort, beendest damit deine Antwort und rufst erst nach seinem ausdrücklichen Ja in seiner nächsten Nachricht mit denselben Argumenten und bestaetigt=true auf. "
         t += "Erzeugte Songs brauchen oft etwas Zeit: Meldet Suno einen laufenden Auftrag, frag später mit dem passenden Lese-Werkzeug nach. Links aus Suno gibst du als Link weiter.\n"
         guard let liste = await SunoMcp.shared.liste(), !liste.werkzeuge.isEmpty else {
             return t + "Das Werkzeugangebot ist noch nicht gelesen: rufe suno_werkzeuge mit frisch=true auf."
@@ -124,11 +155,11 @@ enum SunoWerkzeuge {
             name: "suno_ausfuehren",
             beschreibung: "Jarvis: Führt ein Werkzeug von Franks Suno-Konto aus (Bibliothek lesen und suchen, Songs und Playlists verwalten, Songs analysieren, herunterladen, " +
                 "Musik erzeugen, verlängern, covern, remixen, Stems, Credits und Konto). werkzeug = exakter Name aus der Liste, argumente = Eingaben nach dessen Schema. " +
-                "Werkzeuge mit Kosten oder Löschen: erst ohne bestaetigt aufrufen, Frank Kosten und Credit-Stand nennen, nach seinem ausdrücklichen Ja mit denselben Argumenten und bestaetigt=true.",
+                "Werkzeuge mit Kosten oder Löschen: erst ohne bestaetigt aufrufen, Frank Kosten und Credit-Stand nennen, nach seinem ausdrücklichen Ja in seiner nächsten Nachricht mit denselben Argumenten und bestaetigt=true.",
             schema: ["type": "object", "properties": [
                 "werkzeug": ["type": "string", "description": "Exakter Name des Suno-Werkzeugs."],
                 "argumente": ["type": "object", "description": "Eingaben für das Suno-Werkzeug nach seinem Schema; leer, wenn es keine braucht.", "additionalProperties": true] as JSONObjekt,
-                "bestaetigt": ["type": "boolean", "description": "Nur bei Werkzeugen mit Kosten oder Löschen: true erst, nachdem Frank nach der Kostenfrage ausdrücklich Ja gesagt hat."],
+                "bestaetigt": ["type": "boolean", "description": "Nur bei Werkzeugen mit Kosten oder Löschen: true erst, nachdem Frank nach der Kostenfrage in seiner nächsten Nachricht ausdrücklich Ja gesagt hat."],
             ] as JSONObjekt, "required": ["werkzeug"], "additionalProperties": false])) { a in await ausfuehren(a) },
     ]
 
@@ -174,8 +205,6 @@ enum SunoWerkzeuge {
         func mit<T>(_ f: (inout [String: Eintrag]) -> T) -> T { lock.withLock { f(&liste) } }
     }
     private static let ausstehend = Vormerkungen()
-    /// Bestätigungsfelder des Suno-Servers selbst: zählen nicht zum Vergleich und werden nach Franks Ja gesetzt.
-    private static let sunoBestaetigung = ["confirm", "confirmed", "confirmation"]
 
     private static func ausfuehren(_ a: JSONObjekt) async -> WerkzeugErgebnis {
         if let g = nurImGespraech() { return g }
@@ -195,10 +224,15 @@ enum SunoWerkzeuge {
         let k = klasse(t)
         var senden = argumente
         if k.schutz {
+            // Anmeldung und Sitzung vorher sicherstellen: Ein Netzfehler hier ist eindeutig (nichts gesendet) und verbraucht Franks Ja nicht.
+            if (a["bestaetigt"] as? Bool) == true {
+                do { try await SunoMcp.shared.bereit() } catch { return fehler("Suno ist gerade nicht erreichbar, \(echterName) wurde nicht gesendet", error) }
+            }
+            // Sunos eigene Bestätigungsfelder setzt bei geschützten Werkzeugen nie das Modell: Jarvis setzt sie selbst, und nur nach Franks Ja.
             var ohneBestaetigung = argumente
-            for f in sunoBestaetigung { ohneBestaetigung.removeValue(forKey: f) }
+            for f in bestaetigungsfelder { ohneBestaetigung.removeValue(forKey: f) }
             guard let nachricht = JarvisAgent.franksNachricht else {
-                return WerkzeugErgebnis(text: "Kostenpflichtige oder löschende Suno-Werkzeuge laufen nur im Gespräch mit Frank nach seinem ausdrücklichen Ja.", fehler: true)
+                return WerkzeugErgebnis(text: "Nicht ausgeführt: \(echterName) kostet Credits oder löscht etwas und geht nur im Gespräch mit Frank (Chat oder Sprache), nicht im Hintergrund.", fehler: true)
             }
             let schluessel = nachricht.gespraech.uuidString + "|" + echterName + "|" + normiert(ohneBestaetigung)
             let jetzt = Date()
@@ -216,7 +250,7 @@ enum SunoWerkzeuge {
                 return true
             }
             if !freigegeben {
-                var s = "Noch nicht ausgeführt: \(echterName)" + (k == .loeschen ? " löscht etwas in Franks Suno-Konto. " : " verbraucht Suno-Credits oder das Download-Kontingent. ")
+                var s = "Noch nicht ausgeführt: \(echterName)" + (k == .loeschen ? " löscht oder entfernt etwas in Franks Suno-Konto (kann auch Credits kosten). " : " verbraucht Suno-Credits oder das Download-Kontingent. ")
                 s += "Beschreibung: \(kurz(t["description"] as? String ?? "", 400)) "
                 if let stand = await kontostand() { s += "Aktueller Stand des Kontos: \(stand) " }
                 s += "Frag Frank jetzt in einem Satz, ob du das wirklich tun sollst (mit den Kosten, soweit bekannt), beende damit deine Antwort und ruf erst nach seinem ausdrücklichen Ja in seiner nächsten Nachricht suno_ausfuehren mit denselben Argumenten und bestaetigt=true auf."
@@ -224,31 +258,43 @@ enum SunoWerkzeuge {
                 return WerkzeugErgebnis(text: s)
             }
             // Frank hat ja gesagt: Verlangt das Suno-Werkzeug selbst eine Bestätigung, ist sie damit gegeben (keine zweite Rückfrage).
+            // Andere Bestätigungsfelder (Text, Auswahl) behalten den Wert des Modells, sonst fehlte Suno ein Pflichtfeld.
             let felder = (t["inputSchema"] as? JSONObjekt)?["properties"] as? JSONObjekt
-            for f in sunoBestaetigung where ((felder?[f] as? JSONObjekt)?["type"] as? String) == "boolean" { senden[f] = true }
+            senden = ohneBestaetigung
+            for f in bestaetigungsfelder where felder?[f] != nil {
+                if istWahrheitswert(felder?[f] as? JSONObjekt) { senden[f] = true } else if let v = argumente[f] { senden[f] = v }
+            }
         }
         do {
             let r = try await SunoMcp.shared.aufrufen(echterName, senden)
             let istFehler = (r["isError"] as? Bool) == true
             log("werkzeug", "Suno: \(echterName) (\(k.wort))\(istFehler ? " meldet Fehler" : "")", wo: "Suno")
             return WerkzeugErgebnis(text: ergebnisText(r), fehler: istFehler)
+        } catch let e as URLError where k.schutz && e.code != .cancelled {
+            // Netzabbruch nach dem Absenden: Suno kann den Auftrag angenommen und Credits abgebucht haben. Nie blind wiederholen.
+            log("fehler", "Suno: \(echterName) Verbindung abgebrochen", wo: "Suno", fehler: e.localizedDescription, melden: false, ursache: e)
+            return WerkzeugErgebnis(text: "Ergebnis unklar: Die Verbindung zu Suno brach während \(echterName) ab. Suno hat den Auftrag womöglich trotzdem angenommen und Credits verbraucht. " +
+                "Nicht wiederholen, sondern zuerst mit einem Lese-Werkzeug (Bibliothek, letzte Songs, Credits) prüfen, ob er angekommen ist, und Frank das so sagen.", fehler: true)
         } catch { return fehler("Suno-Werkzeug \(echterName) gescheitert", error) }
     }
 
     /// Credit- und Kontingentstand über ein lesendes Konto-Werkzeug ohne Pflichtangaben, falls Suno eins anbietet.
     private static func kontostand() async -> String? {
-        guard let t = await SunoMcp.shared.liste()?.werkzeuge.first(where: { w in
-            let n = (w["name"] as? String ?? "").lowercased()
-            return klasse(w) == .lesen && n.range(of: "credit|usage|balance|billing|quota|account|subscription|plan", options: .regularExpression) != nil
-                && (((w["inputSchema"] as? JSONObjekt)?["required"] as? [Any])?.count ?? 0) == 0
-        }), let name = t["name"] as? String else { return nil }
+        let kandidaten = (await SunoMcp.shared.liste()?.werkzeuge ?? []).filter { w in
+            klasse(w) == .lesen && (((w["inputSchema"] as? JSONObjekt)?["required"] as? [Any])?.count ?? 0) == 0
+        }
+        // Erst Credits und Kontingent, dann allgemeine Konto-Werkzeuge.
+        guard let name = ["credit", "balance", "quota", "usage", "billing", "subscription", "account"].lazy.compactMap({ stichwort in
+            kandidaten.lazy.compactMap { $0["name"] as? String }.first { $0.lowercased().contains(stichwort) && !$0.lowercased().contains("song") }
+        }).first else { return nil }
         // Höchstens 15 s: Wer zuerst fertig ist, gewinnt; ein hängender Aufruf läuft im Hintergrund aus, ohne die Kostenfrage aufzuhalten.
         let r: JSONObjekt? = await withCheckedContinuation { (k: CheckedContinuation<JSONObjekt?, Never>) in
             let einmal = SunoEinmal()
             let aufruf = Task { let x = try? await SunoMcp.shared.aufrufen(name, [:]); if einmal.ausloesen() { k.resume(returning: x) } }
             Task { try? await Task.sleep(for: .seconds(15)); if einmal.ausloesen() { aufruf.cancel(); k.resume(returning: nil) } }
         }
-        return r.map { kurz(ergebnisText($0), 600) }
+        guard let r, (r["isError"] as? Bool) != true else { return nil }
+        return kurz(ergebnisText(r), 600)
     }
 
     /// Das MCP-Ergebnis als Text fürs Modell: Texte, Links, eingebettete Ressourcen, sonst die strukturierte Antwort.

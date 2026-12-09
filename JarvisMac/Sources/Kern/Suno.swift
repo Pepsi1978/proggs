@@ -25,11 +25,22 @@ struct SunoZugang: Codable {
     var seit: Date?
     var liste: SunoMcp.Liste?
 
+    @ObservationIgnored private var ablaufWecker: Task<Void, Never>?
+
     func auffrischen() {
         Task {
-            let z = await SunoKonto.shared.zugang
+            let (z, istVerbunden) = await SunoKonto.shared.stand()
             let l = await SunoMcp.shared.liste()
-            verbunden = z.refresh != nil || z.access != nil
+            verbunden = istVerbunden
+            // Ohne Refresh-Token endet die Verbindung mit dem Zugangstoken: dann neu anzeigen.
+            ablaufWecker?.cancel()
+            if istVerbunden, z.refresh == nil, let ablauf = z.ablauf {
+                // Die Anzeige ist ein dauerhaftes Einzelstück (shared): starke Bindung ist hier unbedenklich.
+                ablaufWecker = Task {
+                    try? await Task.sleep(for: .seconds(max(1, ablauf.timeIntervalSinceNow + 1)))
+                    if !Task.isCancelled { self.auffrischen() }
+                }
+            }
             scopes = z.scope ?? ""
             seit = z.seit
             liste = l
@@ -38,7 +49,7 @@ struct SunoZugang: Codable {
 
     func anmeldungStarten() {
         guard !anmeldungLaeuft else { return }
-        meldung = "Die Suno-Anmeldung ist im Browser geöffnet. Melde dich dort an und erlaube Jarvis den Zugriff."
+        meldung = "Die Suno-Anmeldung ist im Browser geöffnet. Melde dich dort an und erlaube Jarvis den Zugriff (höchstens fünf Minuten)."
         anmeldungLaeuft = true
         Task {
             let grund = await SunoKonto.shared.anmelden()
@@ -64,8 +75,8 @@ struct SunoZugang: Codable {
     func trennenStarten() {
         Task {
             let widerrufen = await SunoKonto.shared.trennen()
-            meldung = widerrufen ? "Suno ist getrennt. Jarvis hat die Anmeldung bei Suno widerrufen und gelöscht."
-                : "Suno ist getrennt und die Anmeldung auf diesem Mac gelöscht. Der Widerruf bei Suno war gerade nicht möglich; sie läuft dort von selbst ab."
+            meldung = widerrufen ? "Suno ist getrennt. Jarvis hat die Anmeldung bei Suno widerrufen und auf diesem Mac gelöscht."
+                : "Suno ist auf diesem Mac getrennt und die Anmeldung gelöscht. Den Widerruf bei Suno konnte Jarvis nicht bestätigen (Netz oder Suno nicht erreichbar)."
             auffrischen()
         }
     }
@@ -76,6 +87,7 @@ struct SunoZugang: Codable {
 /// Anmeldung nach OAuth 2.1 für native Apps (RFC 8252): Jarvis registriert sich einmal selbst als öffentlicher Client
 /// (Dynamic Client Registration, kein Geheimnis), öffnet die Suno-Anmeldung im Browser und nimmt den Code über eine
 /// Loopback-Adresse an (`http://127.0.0.1:<PORT>/callback`). Suno lehnt eigene App-Schemata als Rücksprung ab, Loopback nimmt es an.
+/// Die Registrierung geschieht bei jeder Anmeldung frisch: Ein von Suno abgeräumter alter Client führte sonst ins Leere.
 /// Code-Tausch mit PKCE (S256), Erneuerung über das Refresh-Token (`offline_access`). Eigene Anmeldung nur für diesen Mac: Das Handy bleibt
 /// unabhängig verbunden. Alle Schlüssel liegen nur verschlüsselt im Tresor dieses Macs.
 actor SunoKonto {
@@ -107,7 +119,11 @@ actor SunoKonto {
         zugang = Tresor.lade(SunoZugang.self, name: Self.tresorName, klartext: Pfade.unterstuetzung.appendingPathComponent("suno-alt.json")) ?? SunoZugang()
     }
 
-    var verbunden: Bool { zugang.refresh != nil || zugang.access != nil }
+    /// Verbunden = erneuerbar (Refresh-Token) oder ein noch gültiges Zugangstoken.
+    var verbunden: Bool { zugang.refresh != nil || (zugang.access != nil && (zugang.ablauf ?? .distantPast) > Date()) }
+
+    /// Zugang und Verbindungsstand aus einem Zustand (für die Oberfläche).
+    func stand() -> (SunoZugang, Bool) { (zugang, verbunden) }
 
     private func sichern() {
         Tresor.sichere(zugang, name: Self.tresorName)
@@ -143,14 +159,15 @@ actor SunoKonto {
     /// Bricht eine laufende Anmeldung im Browser ab (der Empfänger gibt den Port sofort frei).
     func anmeldungAbbrechen() { empfaenger?.abbrechen() }
 
-    /// Ganze Anmeldung: Client sicherstellen, Browser öffnen, auf den Rücksprung warten, Code tauschen.
+    /// Ganze Anmeldung: Client registrieren, Browser öffnen, auf den Rücksprung warten, Code tauschen.
     /// Gibt nil zurück, wenn es geklappt hat, sonst den Grund in einem Satz.
     func anmelden() async -> String? {
         guard !anmeldungLaeuft else { return "Die Suno-Anmeldung läuft schon im Browser." }
         anmeldungLaeuft = true
         defer { anmeldungLaeuft = false }
         do {
-            let clientId = try await clientSicherstellen()
+            // Bei jeder Anmeldung frisch registrieren: Ein von Suno abgeräumter alter Client führte sonst ins Leere.
+            let clientId = try await clientRegistrieren()
             let verifier = Self.zufall(48)
             let challenge = Self.b64(Data(SHA256.hash(data: Data(verifier.utf8))))
             let zustand = Self.zufall(24)
@@ -171,7 +188,8 @@ actor SunoKonto {
             let code = try await e.warte(frist: Self.anmeldeZeit)
             try await codeTauschen(clientId: clientId, code: code, verifier: verifier)
             log("werkzeug", "Suno: Konto verbunden (Berechtigungen: \(zugang.scope ?? ""))", wo: "Suno")
-            // Gleich danach das tatsächliche Werkzeugangebot holen: erst dann weiß Jarvis, was dieses Konto kann.
+            // Neue Anmeldung, neue Sitzung; gleich danach das tatsächliche Werkzeugangebot holen: erst dann weiß Jarvis, was dieses Konto kann.
+            await SunoMcp.shared.sitzungZuruecksetzen()
             do { _ = try await SunoMcp.shared.werkzeugeAktualisieren() }
             catch { log("fehler", "Suno Werkzeugliste: \(error.localizedDescription)", wo: "Suno", ursache: error) }
             await MainActor.run { NSApp.activate() }
@@ -180,14 +198,11 @@ actor SunoKonto {
             switch f {
             case .belegt: return "Der Anmelde-Empfänger auf diesem Mac ist belegt (Port \(Self.port)). Bitte gleich noch einmal versuchen."
             case .zeit: return "Die Suno-Anmeldung wurde nicht innerhalb von fünf Minuten abgeschlossen."
-            case .abgelehnt(let grund):
-                // Kennt Suno die registrierte Anwendung nicht mehr, registriert sich Jarvis beim nächsten Versuch neu.
-                if grund.lowercased().contains("client") { clientVergessen() }
-                return "Suno hat die Anmeldung abgelehnt (\(grund))."
-            case .abgebrochen: return "Die Suno-Anmeldung wurde abgebrochen."
+            case .abgelehnt(let grund): return "Suno hat die Anmeldung abgelehnt (\(grund))."
+            case .abgebrochen: return "Die Suno-Anmeldung ist abgebrochen."
             }
         } catch let f as TokenFehler where f.clientUngueltig {
-            clientVergessen()
+            // Betrifft nur den eben registrierten Client; der nächste Versuch registriert ohnehin neu.
             return "\(f.text) Bitte noch einmal verbinden; Jarvis meldet sich dabei neu bei Suno an."
         } catch {
             log("fehler", "Suno Anmeldung: \(error.localizedDescription)", wo: "Suno", ursache: error)
@@ -195,9 +210,8 @@ actor SunoKonto {
         }
     }
 
-    /// Einmalige Selbstregistrierung bei Suno; die Client-Kennung bleibt danach gespeichert.
-    private func clientSicherstellen() async throws -> String {
-        if let id = zugang.clientId, zugang.clientRuecksprung == Self.ruecksprung { return id }
+    /// Selbstregistrierung bei Suno als öffentlicher Client mit Loopback-Rücksprung; gespeichert wird die Kennung erst mit den Tokens.
+    private func clientRegistrieren() async throws -> String {
         let koerper: JSONObjekt = [
             "client_name": "Jarvis", "redirect_uris": [Self.ruecksprung], "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"], "token_endpoint_auth_method": "none", "scope": Self.scopes,
@@ -213,15 +227,15 @@ actor SunoKonto {
             let grund = (j?["error_description"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? String(String(decoding: d, as: UTF8.self).prefix(120))
             throw Fehler(text: "Suno hat Jarvis nicht als Anwendung registriert (\(code): \(grund)).")
         }
-        zugang.clientId = id
-        zugang.clientRuecksprung = Self.ruecksprung
-        sichern()
         return id
     }
 
     private func codeTauschen(clientId: String, code: String, verifier: String) async throws {
         let j = try await tokenAnfrage(["grant_type": "authorization_code", "code": code, "redirect_uri": Self.ruecksprung,
                                         "client_id": clientId, "code_verifier": verifier, "resource": Self.mcpURL])
+        // Neue Anmeldung: alles Alte ersetzen, die frisch registrierte Kennung gehört zu diesen Tokens.
+        generation += 1
+        zugang = SunoZugang(clientId: clientId, clientRuecksprung: Self.ruecksprung)
         speichereTokens(j, neu: true)
     }
 
@@ -246,7 +260,9 @@ actor SunoKonto {
             let art = j?["error"] as? String
             let grund = (j?["error_description"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 ?? (j?["error"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "HTTP \(code)"
-            throw TokenFehler(ungueltig: art == "invalid_grant" || art == "invalid_client", clientUngueltig: art == "invalid_client",
+            // invalid_grant (Token widerrufen) und invalid_client/unauthorized_client (Client von Suno abgeräumt): neu anmelden.
+            let clientWeg = art == "invalid_client" || art == "unauthorized_client"
+            throw TokenFehler(ungueltig: art == "invalid_grant" || clientWeg, clientUngueltig: clientWeg,
                               text: "Suno hat die Anmeldung nicht angenommen (\(grund)).")
         }
         return j
@@ -319,7 +335,7 @@ actor SunoKonto {
 
     @discardableResult
     private func widerrufen(_ paare: [(String, String)], clientId: String? = nil) async -> Bool {
-        var alle = true
+        var alle = !paare.isEmpty
         for (token, art) in paare {
             var werte = ["token": token, "token_type_hint": art]
             if let c = clientId ?? zugang.clientId { werte["client_id"] = c }
@@ -456,23 +472,26 @@ final class SunoRuecksprung: @unchecked Sendable {
         let zeile = anfrage.split(separator: "\r\n", maxSplits: 1).first.map(String.init) ?? ""
         let pfad = zeile.split(separator: " ").dropFirst().first.map(String.init) ?? ""
         guard pfad.hasPrefix("/callback") else { seite(v, 404, "Nicht gefunden."); return }
-        let werte = Dictionary(URLComponents(string: "http://127.0.0.1" + pfad)?.queryItems?.compactMap { q in q.value.map { (q.name, $0) } } ?? [],
-                               uniquingKeysWith: { a, _ in a })
-        if werte["state"] != zustand { seite(v, 400, "Diese Anmeldung gehört nicht zu Jarvis. Bitte in Jarvis neu starten."); return }
-        if let f = werte["error"] {
+        guard let teile = URLComponents(string: "http://127.0.0.1" + pfad) else { seite(v, 400, "Ungültige Anfrage."); return }
+        let werte = Dictionary((teile.queryItems ?? []).compactMap { q in q.value.map { (q.name, $0) } }, uniquingKeysWith: { a, _ in a })
+        let state = werte["state"]
+        // Das Ergebnis steht fest, bevor die Seite geschrieben wird.
+        // Auch eine Ablehnung zählt nur mit unserem state: Sonst könnte jede Webseite die Anmeldung über 127.0.0.1 abbrechen.
+        if let f = werte["error"], state == zustand {
             let grund = werte["error_description"] ?? f
-            seite(v, 400, "Suno hat die Anmeldung abgelehnt: \(grund). Du kannst dieses Fenster schließen.")
             abschliessen(.failure(Fehler.abgelehnt(grund)))
+            seite(v, 400, "Suno hat die Anmeldung abgelehnt: \(grund). Du kannst dieses Fenster schließen.")
             return
         }
+        if state != zustand { seite(v, 400, "Diese Anmeldung gehört nicht zu Jarvis. Bitte in Jarvis neu starten."); return }
         guard let code = werte["code"], !code.isEmpty else { seite(v, 400, "Suno hat keinen Anmeldecode geschickt."); return }
-        seite(v, 200, "Suno ist jetzt mit Jarvis verbunden. Du kannst dieses Fenster schließen und zu Jarvis zurückkehren.")
         abschliessen(.success(code))
+        seite(v, 200, "Suno ist jetzt mit Jarvis verbunden. Du kannst dieses Fenster schließen und zu Jarvis zurückkehren.")
     }
 
     private func seite(_ v: NWConnection, _ code: Int, _ text: String) {
         let html = "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Jarvis · Suno</title></head>" +
-            "<body style=\"font-family:sans-serif;padding:32px;font-size:18px;line-height:1.5\"><h2>Jarvis · Suno</h2><p>\(text.replacingOccurrences(of: "<", with: "&lt;"))</p></body></html>"
+            "<body style=\"font-family:sans-serif;padding:32px;font-size:18px;line-height:1.5\"><h2>Jarvis · Suno</h2><p>\(text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;"))</p></body></html>"
         let rumpf = Data(html.utf8)
         let status = code == 200 ? "200 OK" : (code == 404 ? "404 Not Found" : "400 Bad Request")
         var d = Data("HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(rumpf.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8)
@@ -514,6 +533,11 @@ actor SunoMcp {
     private var zwischenspeicher: Liste?
     private var anleitung = ""
     private var serverName = ""
+    private var letzteSitzungsAngabe = ""
+    /// Nach einem gescheiterten Hintergrundabruf so lange nicht erneut versuchen.
+    private static let pauseNachFehler: TimeInterval = 30 * 60
+    private var hintergrundLaeuft = false
+    private var letzterFehlschlag = Date.distantPast
     /// Zählt jedes Vergessen: Ein Lesen, das vorher begann, schreibt danach nichts mehr.
     private var generation = 0
 
@@ -560,7 +584,17 @@ actor SunoMcp {
     /// Beim Trennen: Angebot und Sitzung vergessen.
     func vergessen() {
         try? FileManager.default.removeItem(at: Self.datei)
-        zwischenspeicher = nil; sitzung = nil; initialisiert = false; generation += 1
+        zwischenspeicher = nil; generation += 1
+        sitzungZuruecksetzen()
+    }
+
+    /// Nach neuer oder verlorener Anmeldung: nächste Anfrage baut die MCP-Sitzung neu auf.
+    func sitzungZuruecksetzen() { sitzung = nil; initialisiert = false }
+
+    /// Anmeldung und MCP-Sitzung sicherstellen, ohne etwas aufzurufen.
+    func bereit() async throws {
+        _ = try await SunoKonto.shared.token()
+        try await sicherInitialisiert()
     }
 
     /// Ruft ein Suno-Werkzeug auf und liefert das rohe MCP-Ergebnis (`content`, `structuredContent`, `isError`).
@@ -571,15 +605,21 @@ actor SunoMcp {
 
     /// Kurzer Status für die Oberfläche.
     func beschreibung() -> String {
-        guard let l = liste() else { return "Werkzeugangebot noch nicht gelesen." }
+        guard let l = liste() else { return "Werkzeugangebot noch nicht gelesen" }
         return "\(l.werkzeuge.count) Suno-Werkzeuge" + (l.server.isEmpty ? "" : " · \(l.server)")
     }
 
-    /// Liest das Angebot neu, wenn es älter als 12 Stunden ist; Fehler nur ins Logbuch.
+    /// Liest das Angebot neu, wenn es älter als 12 Stunden ist: höchstens ein Lauf gleichzeitig, nach Fehlern 30 Minuten Pause.
     func beiBedarfAktualisieren() async {
-        guard await SunoKonto.shared.verbunden, veraltet() else { return }
+        guard !hintergrundLaeuft, veraltet(), Date().timeIntervalSince(letzterFehlschlag) >= Self.pauseNachFehler else { return }
+        hintergrundLaeuft = true
+        defer { hintergrundLaeuft = false }
+        guard await SunoKonto.shared.verbunden else { return }
         do { _ = try await werkzeugeAktualisieren() }
-        catch { log("fehler", "Suno Werkzeugliste: \(error.localizedDescription)", wo: "Suno", melden: false, ursache: error) }
+        catch {
+            letzterFehlschlag = Date()
+            log("fehler", "Suno Werkzeugliste: \(error.localizedDescription)", wo: "Suno", melden: false, ursache: error)
+        }
     }
 
     // MARK: Sitzung
@@ -602,7 +642,9 @@ actor SunoMcp {
         protokoll = (r["protocolVersion"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? Self.protokollVorgabe
         anleitung = r["instructions"] as? String ?? ""
         if let s = r["serverInfo"] as? JSONObjekt { serverName = "\(s["name"] as? String ?? "") \(s["version"] as? String ?? "")".trimmingCharacters(in: .whitespaces) }
-        log("werkzeug", "Suno verbunden: Server \(serverName), Protokoll \(protokoll)", wo: "Suno")
+        let angabe = "Server \(serverName), Protokoll \(protokoll), Fähigkeiten \(JSON.text(r["capabilities"] as? JSONObjekt ?? [:]))"
+        // Nur wenn sich Server, Protokoll oder Fähigkeiten ändern: sonst stünde es bei jedem Start im Logbuch.
+        if angabe != letzteSitzungsAngabe { letzteSitzungsAngabe = angabe; log("werkzeug", "Suno-Sitzung: \(angabe)", wo: "Suno") }
         _ = try await senden("notifications/initialized", nil, mitId: false, imInit: true)
         initialisiert = true
     }
