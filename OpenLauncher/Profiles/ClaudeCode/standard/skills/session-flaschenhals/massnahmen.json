@@ -1093,6 +1093,21 @@
       "pruefung": "Nach 10 Sitzungen kein Bauabbruch 'muss größer sein als der vorletzte' -> wirkt.",
       "ruecknahme": "Zeile, die mit '| 8 | Versionslog-Eintrag von Hand geschrieben' beginnt, aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
       "kosten": "kein Dauerkontext, 1 Zeile in Bedarfsdatei"
+    },
+    {
+      "id": "M61",
+      "titel": "Write nach git stash/checkout/rebase im Worktree scheitert mit 'modified since read'",
+      "datum": "2026-12-09T13:49",
+      "beleg": "Sitzung f63f4bc0 (09.12.2026): 3 Write-Fehler mit je 15-25k Zeichen Inhalt, jeweils erneut gesendet, nach git stash/checkout --detach im Jarvis-Worktree",
+      "ort": [
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 9)"
+      ],
+      "werkzeug": "Write",
+      "fehler_regex": "File has been modified since read",
+      "pruefung": "Write-Fehler 'modified since read' in Sitzungen mit Worktree-Bau zählen; nachher 0 erwartet",
+      "ruecknahme": "Zeile '| 9 | `git stash`, `checkout` oder `rebase` im Worktree' in bugs/werkzeuge/git-parallele-sitzungen.md entfernen und M61 aus 'Wirkungsprüfung' streichen",
+      "kosten": "1 Zeile in einer Bedarfsdatei, kein Dauer-Kontext",
+      "status": "aktiv"
     }
   ]
 }
