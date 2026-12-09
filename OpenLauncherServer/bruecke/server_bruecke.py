@@ -3,6 +3,7 @@
 Gegenstück zu Jarvis/werkzeuge/pc-bruecke/jarvis_pc_bruecke.py (Mac). Meldet sich mit X-Jarvis-Rang: server. Fragt erst ab, wenn der
 Relay /pc/faehigkeiten mit dem Rang server beantwortet: Ein älterer Relay führte die Brücke sonst als Windows-PC und schickte ihr
 dessen Aufträge. Ist der Server ausgelastet, meldet sie X-Jarvis-Belegt: 1, und der Auftrag geht an den nächsten Rechner.
+Ein Faden (dialogwaechter.py) meldet Sitzungen, die an einer interaktiven Abfrage stehen, als Bestätigungsdialog an Jarvis.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "kern"))
 import launcher  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Jarvis" / "werkzeuge" / "pc-bruecke"))
 from jarvis_review import review_zeile, tablet_zeile  # noqa: E402
+import dialogwaechter  # noqa: E402
 
 ORDNER = Path.home() / "JarvisPcBruecke"
 PROTOKOLL = ORDNER / "bruecke.log"
@@ -260,13 +262,16 @@ def main() -> int:
         return 0
     schreib("Brücke gestartet")
     threading.Thread(target=fortschritt_faden, daemon=True).start()
-    stand = launcher.quellstand([Path(__file__)])
+    # Wartende Abfragen in den tmux-Sitzungen an Jarvis melden (dialogwaechter.py); Ja öffnet dort die Server-Konsole.
+    threading.Thread(target=dialogwaechter.faden, args=(lies_zugang, schreib), daemon=True).start()
+    quellen = [Path(__file__), Path(dialogwaechter.__file__)]
+    stand = launcher.quellstand(quellen)
     pause, geprueft = 2, False
     letzter_scan = 0.0
     while True:
         try:
             # Neue Fassung (git pull): beenden, systemd startet die neue.
-            if launcher.quellstand([Path(__file__)]) != stand:
+            if launcher.quellstand(quellen) != stand:
                 schreib("Neue Fassung, Neustart")
                 return 0
             zugang = lies_zugang()
