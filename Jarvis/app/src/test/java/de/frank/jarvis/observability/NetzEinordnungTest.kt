@@ -39,10 +39,14 @@ class NetzEinordnungTest {
 
     @Test fun schwacheVerbindungIstInstabil() {
         assertEquals(Ursache.NETZ_INSTABIL, NetzEinordnung.einordnen(gmailTimeout, Lage(nutzbar = true, sonde = true, signalSchwach = true)))
-        // Mehrere unabhängige Dienste zugleich gestört (Gmail, Google, Anthropic): instabile Verbindung, auch wenn die Probe einmal durchkam.
-        assertEquals(Ursache.NETZ_INSTABIL, NetzEinordnung.einordnen(gmailTimeout, Lage(nutzbar = true, sonde = true, andereGestoert = 2)))
-        // Nur ein weiterer Dienst reicht nicht als Beleg: unklare Ursache wird nicht als Netzproblem ausgegeben.
-        assertEquals(Ursache.ANBIETER, NetzEinordnung.einordnen(gmailTimeout, Lage(nutzbar = true, sonde = true, andereGestoert = 1)))
+        // Mehrere Dienste zugleich gestört, Probe nicht gelaufen (Sprachgespräch): instabile Verbindung.
+        assertEquals(Ursache.NETZ_INSTABIL, NetzEinordnung.einordnen(gmailTimeout, Lage(nutzbar = true, sonde = null, andereGestoert = 2)))
+        // Gelungene Probe schlägt die Zählung (mehrere Funktionen können denselben Anbieter treffen).
+        assertEquals(Ursache.ANBIETER, NetzEinordnung.einordnen(gmailTimeout, Lage(nutzbar = true, sonde = true, andereGestoert = 3)))
+        // Ohne Probe und ohne Beleg: offen, nie als Netzproblem und nie als „Internet erreichbar“ ausgegeben.
+        val offen = NetzEinordnung.einordnen(gmailTimeout, Lage(nutzbar = true, sonde = null, andereGestoert = 1))
+        assertEquals(Ursache.UNGEPRUEFT, offen)
+        assertFalse(offen.netzbedingt)
     }
 
     @Test fun kurzzeitigerAbbruchWaehrendDerAufgabe() {
@@ -78,5 +82,9 @@ class NetzEinordnungTest {
         assertEquals(Ursache.LOKALES_GERAET, NetzEinordnung.einordnen(kaffee, Lage(nutzbar = false)))
         assertEquals(Ursache.LOKALES_GERAET, NetzEinordnung.einordnen(SocketTimeoutException("connect to 10.8.0.1:8090 timed out"), Lage(nutzbar = false)))
         assertFalse(NetzEinordnung.lokalesZiel(UnknownHostException("Unable to resolve host \"imap.gmail.com\"")))
+        // Die eigene Adresse im Heim-WLAN macht ein Internetziel nicht lokal.
+        val openai = SocketTimeoutException("failed to connect to api.openai.com/104.18.7.192 (port 443) from /192.168.178.20 (port 39548) after 10000ms")
+        assertFalse(NetzEinordnung.lokalesZiel(openai))
+        assertEquals(Ursache.NETZ_FEHLT, NetzEinordnung.einordnen(openai, Lage(nutzbar = false)))
     }
 }

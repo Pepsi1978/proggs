@@ -36,18 +36,18 @@ class MailPruefPlanTest {
 
     @Test fun netzbedingteFehlschlaegeMachenMailsNieUnwichtig() {
         var u: JSONObject? = null
-        repeat(10) { MailPruefPlan.nachFehlversuch(u, geantwortet = false)?.let { u = it } }
+        repeat(10) { MailPruefPlan.nachFehlversuch(u, zaehlt = false)?.let { u = it } }
         assertNull(u)
     }
 
     @Test fun echteFehlversucheDesModellsZaehlenWeiterhin() {
         var u: JSONObject? = null
-        repeat(2) { u = MailPruefPlan.nachFehlversuch(u, geantwortet = true) }
+        repeat(2) { u = MailPruefPlan.nachFehlversuch(u, zaehlt = true) }
         assertEquals(2, u!!.optInt("v"))
         assertFalse(u!!.has("w"))
-        // Ein Netzabbruch dazwischen ändert den Zähler nicht.
-        assertNull(MailPruefPlan.nachFehlversuch(u, geantwortet = false))
-        u = MailPruefPlan.nachFehlversuch(u, geantwortet = true)
+        // Ein netzbedingter Fehlschlag dazwischen ändert den Zähler nicht.
+        assertNull(MailPruefPlan.nachFehlversuch(u, zaehlt = false))
+        u = MailPruefPlan.nachFehlversuch(u, zaehlt = true)
         assertTrue(u!!.has("w"))
         assertFalse(u!!.optBoolean("w"))
     }

@@ -16,8 +16,10 @@ object NetzEinordnung {
         LOKALES_GERAET("", false),
         NETZ_FEHLT("Kein nutzbares Internet zum Störungszeitpunkt", true),
         NETZ_INSTABIL("Instabile oder schwache Internetverbindung zum Störungszeitpunkt", true),
-        /** Internet nachweislich erreichbar, nur dieser Dienst nicht: echte Störung, Meldung bleibt. */
+        /** Internet nachweislich erreichbar (Probe gelungen), nur dieser Dienst nicht: echte Störung, Meldung bleibt. */
         ANBIETER("Internet zum Störungszeitpunkt erreichbar, nur dieser Dienst antwortete nicht", false),
+        /** Netz vom System bestätigt, Probe aber nicht gelaufen (Sprachgespräch): Ursache offen, Meldung bleibt, ohne etwas zu behaupten. */
+        UNGEPRUEFT("Netz vom System als verbunden gemeldet, Internetprobe nicht gelaufen; Ursache offen", false),
     }
 
     /**
@@ -54,8 +56,10 @@ object NetzEinordnung {
         lage.abbruchImFenster -> Ursache.NETZ_INSTABIL
         lage.sonde == false -> Ursache.NETZ_FEHLT
         lage.signalSchwach -> Ursache.NETZ_INSTABIL
+        // Die gelungene Probe schlägt die Zählung: Mehrere Funktionen können denselben ausgefallenen Anbieter treffen.
+        lage.sonde == true -> Ursache.ANBIETER
         lage.andereGestoert >= ANDERE_FUER_INSTABIL -> Ursache.NETZ_INSTABIL
-        else -> Ursache.ANBIETER
+        else -> Ursache.UNGEPRUEFT
     }
 
     private val TRANSPORT_KLASSEN = setOf(
@@ -100,6 +104,9 @@ object NetzEinordnung {
         RegexOption.IGNORE_CASE,
     )
 
-    /** Ziel im Heimnetz oder Tunnel (private Adresse, .lan, .local …): steht in den Ausnahmetexten der Kette. */
-    fun lokalesZiel(t: Throwable): Boolean = kette(t).any { LOKAL.containsMatchIn(it.message.orEmpty()) }
+    /** Die eigene Adresse des Geräts („… from /192.168.178.20 (port 39548)“) ist nie das Ziel. */
+    private val EIGENE_ADRESSE = Regex("\\bfrom\\s+/?[0-9a-fA-F:.%\\w-]+(\\s*\\(port\\s*\\d+\\))?", RegexOption.IGNORE_CASE)
+
+    /** Ziel im Heimnetz oder Tunnel (private Adresse, .lan, .local …): steht in den Ausnahmetexten der Kette, ohne die eigene Adresse. */
+    fun lokalesZiel(t: Throwable): Boolean = kette(t).any { LOKAL.containsMatchIn(it.message.orEmpty().replace(EIGENE_ADRESSE, " ")) }
 }

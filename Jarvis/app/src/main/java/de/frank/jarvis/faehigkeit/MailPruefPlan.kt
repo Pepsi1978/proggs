@@ -26,12 +26,12 @@ internal object MailPruefPlan {
     }
 
     /**
-     * Neuer Merkeintrag einer Mail, die dieser Lauf nicht einstufen konnte. Ein Versuch zählt nur, wenn das Modell tatsächlich geantwortet hat
-     * ([geantwortet]); Netzabbruch, Zeitüberschreitung oder ein Anbieterfehler ohne Antwort zählen nie, sonst würden ungeprüfte Mails nach
-     * einem schlechten Netz still unwichtig. Ergebnis null = nichts ändern.
+     * Neuer Merkeintrag einer Mail, die dieser Lauf nicht einstufen konnte. Ein netzbedingter Fehlschlag (Transportfehler oder kein nutzbares
+     * Internet) zählt nie ([zaehlt] false), sonst würden ungeprüfte Mails nach einem schlechten Netz still unwichtig. Andere Fehlschläge zählen,
+     * damit eine Mail, an der das Modell dauerhaft scheitert, den Bestand nicht ewig blockiert. Ergebnis null = nichts ändern.
      */
-    fun nachFehlversuch(alt: JSONObject?, geantwortet: Boolean): JSONObject? {
-        if (!geantwortet) return null
+    fun nachFehlversuch(alt: JSONObject?, zaehlt: Boolean): JSONObject? {
+        if (!zaehlt) return null
         val versuche = (alt?.optInt("v") ?: 0) + 1
         return if (versuche >= HOECHSTENS_VERSUCHE) JSONObject().put("w", false).put("a", false).put("k", "").put("x", true)
         else JSONObject().put("v", versuche)

@@ -56,26 +56,30 @@ object Netzlage {
             app = ctx
             runCatching {
                 ctx.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                    override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = merke(nutzbar(caps) && !blockiert)
-                    override fun onLost(network: Network) = merke(false)
+                    override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                        // Internet gemeldet, aber (noch) nicht bestätigt: offen lassen, das entscheidet [nutzbar] per Probe.
+                        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || blockiert) merke(false, ausSystem = true)
+                        else if (nutzbar(caps)) merke(true, ausSystem = true)
+                    }
+                    override fun onLost(network: Network) = merke(false, ausSystem = true)
                     override fun onBlockedStatusChanged(network: Network, gesperrt: Boolean) {
                         blockiert = gesperrt
-                        merke(!gesperrt && nutzbar(ctx))
+                        merke(!gesperrt && systemNutzbar(ctx) == true, ausSystem = true)
                     }
                 })
             }.onFailure { Log.w(TAG, "Netz-Rückruf nicht möglich", it) }
-            zuletztNutzbar = nutzbar(ctx)
+            zuletztNutzbar = systemNutzbar(ctx) == true
         }
     }
 
     private fun nutzbar(caps: NetworkCapabilities?): Boolean =
         caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 
-    private fun merke(nutzbar: Boolean) {
+    /** [ausSystem]: Wechsel vom System gemeldet (dann gilt eine alte Probe nicht mehr); sonst aus [nutzbar] beobachtet, etwa nach Ablauf einer gescheiterten Probe. */
+    private fun merke(nutzbar: Boolean, ausSystem: Boolean) {
         if (zuletztNutzbar == nutzbar) return
         zuletztNutzbar = nutzbar
-        // Neue Lage: Eine alte Probe gilt nicht mehr.
-        sondeZeit = 0L
+        if (ausSystem) sondeZeit = 0L
         synchronized(wechsel) {
             wechsel.addLast(System.currentTimeMillis() to nutzbar)
             while (wechsel.size > 40) wechsel.removeFirst()
@@ -89,13 +93,28 @@ object Netzlage {
      */
     fun nutzbar(context: Context? = app): Boolean {
         val ctx = context?.applicationContext ?: return true
-        val systemSagt = runCatching {
-            val cm = ctx.getSystemService(ConnectivityManager::class.java)
-            nutzbar(cm.getNetworkCapabilities(cm.activeNetwork)) && !blockiert && !gesperrtAlt(cm)
-        }.getOrDefault(true)
-        if (!systemSagt) return false
-        return !(sondeOk == false && System.currentTimeMillis() - sondeZeit < SONDE_GILT_MS)
+        val ergebnis = when (systemNutzbar(ctx)) {
+            false -> false
+            // Internet gemeldet, aber vom System nicht bestätigt (gesperrte Prüfadresse, Privates DNS, manche VPN): die Probe entscheidet.
+            // Auf dem Hauptfaden und im Sprachgespräch wird nicht geprobt, dann im Zweifel nutzbar wie bisher.
+            null -> if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) true else sonde() != false
+            true -> !(sondeOk == false && System.currentTimeMillis() - sondeZeit < SONDE_GILT_MS)
+        }
+        // Beobachteter Wechsel (etwa Ende einer gescheiterten Probe) zählt fürs Nachholen zurückgestellter Aufgaben.
+        if (app != null) merke(ergebnis, ausSystem = false)
+        return ergebnis
     }
+
+    /** true = Internet vom System bestätigt, null = Internet gemeldet, aber nicht bestätigt, false = kein Internet oder gesperrt. */
+    private fun systemNutzbar(ctx: Context): Boolean? = runCatching {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        when {
+            caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || blockiert || gesperrtAlt(cm) -> false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> true
+            else -> null
+        }
+    }.getOrDefault(true)
 
     @Suppress("DEPRECATION")
     private fun gesperrtAlt(cm: ConnectivityManager): Boolean =
@@ -145,6 +164,7 @@ object Netzlage {
     }
 
     /** Kurze Internetprobe an zwei unabhängige Ziele; eine Minute gemerkt, nie im Sprachgespräch (dann null). Läuft nur auf [faden]. */
+    @Synchronized
     private fun sonde(): Boolean? {
         if (System.currentTimeMillis() - sondeZeit < SONDE_GILT_MS) return sondeOk
         if (de.frank.jarvis.speech.GespraechsFokus.sprachmodus || de.frank.jarvis.speech.GespraechsFokus.aufnahme) return null
@@ -179,7 +199,10 @@ object Netzlage {
                     var ursache = NetzEinordnung.einordnen(sofort)
                     if (ursache == NetzEinordnung.Ursache.ANBIETER) ursache = NetzEinordnung.einordnen(sofort.copy(sonde = sonde()))
                     if (ursache.netzbedingt) return@runCatching abschliessen(funktion, fehler, details, zeit, ursache, zustand, weiter)
-                    // Netz sieht gut aus: kurze Nachfrist, ob andere Dienste mitbetroffen sind oder das Netz doch wegbricht.
+                    // Netz sieht gut aus: kurze Nachfrist, ob andere Dienste mitbetroffen sind oder das Netz doch wegbricht. Vorläufiger
+                    // Eintrag sofort, damit die Störung auch bei einem Prozessende in der Nachfrist im Logbuch steht.
+                    Logbuch.schreibe(Logbuch.Art.NETZ, "Verbindungsstörung, Einordnung folgt: $funktion",
+                        "${fehler.javaClass.simpleName}: ${fehler.message.orEmpty()}".take(300) + " ($zustand)", zeit = zeit)
                     faden.schedule({
                         runCatching {
                             val spaeter = lage(funktion, zeit, sondeOk.takeIf { System.currentTimeMillis() - sondeZeit < SONDE_GILT_MS } ?: sonde())
