@@ -1,0 +1,13 @@
+{
+ "quelle": "109c4b47a309dca665a2120dfe63b76eb4fbfea8",
+ "plattform": "mac",
+ "titel": "Jarvis: Bestätigungsdialoge auf Mac, Windows-Rechnern und Server erkennen, ansagen und per Ja die Fernwartung zum richtigen Rechner öffnen (1.8.1029)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-09T14:17:54+01:00",
+ "versuch": 1
+}
