@@ -169,29 +169,45 @@ object SunoKonto {
         return id
     }
 
-    /** Nimmt den einen Rücksprung des Browsers an, antwortet mit einer kleinen Seite und liefert den Code. */
+    /**
+     * Nimmt den Rücksprung des Browsers an, antwortet mit einer kleinen Seite und liefert den Code. Fremde oder leere
+     * Verbindungen (Browser öffnen gern Sockets auf Vorrat) werden übergangen; nur die Gesamtfrist beendet das Warten.
+     */
     private suspend fun warteAufRuecksprung(server: ServerSocket, zustand: String): String = runInterruptible(Dispatchers.IO) {
-        server.soTimeout = ANMELDE_ZEIT_MS
         val ende = System.currentTimeMillis() + ANMELDE_ZEIT_MS
-        while (true) {
-            if (System.currentTimeMillis() > ende) throw SocketTimeoutException()
-            server.accept().use { s ->
-                s.soTimeout = 10_000
-                val zeile = s.getInputStream().bufferedReader(Charsets.UTF_8).readLine().orEmpty()
-                val pfad = zeile.split(' ').getOrNull(1).orEmpty()
-                if (!pfad.startsWith("/callback")) { seite(s, 404, "Nicht gefunden."); return@use }
-                val werte = pfad.substringAfter('?', "").split('&').filter { it.contains('=') }
-                    .associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
-                val fehler = werte["error"]
-                when {
-                    fehler != null -> { seite(s, 400, "Suno hat die Anmeldung abgelehnt: ${werte["error_description"] ?: fehler}. Du kannst dieses Fenster schließen."); throw IllegalStateException("Suno hat die Anmeldung abgelehnt (${werte["error_description"] ?: fehler}).") }
-                    werte["state"] != zustand -> seite(s, 400, "Diese Anmeldung gehört nicht zu Jarvis. Bitte in Jarvis neu starten.")
-                    werte["code"].isNullOrBlank() -> seite(s, 400, "Suno hat keinen Anmeldecode geschickt.")
-                    else -> { seite(s, 200, "Suno ist jetzt mit Jarvis verbunden. Du kannst dieses Fenster schließen und zu Jarvis zurückkehren."); return@runInterruptible werte.getValue("code") }
-                }
-            }
+        var ergebnis: Result<String>? = null
+        while (ergebnis == null) {
+            val rest = ende - System.currentTimeMillis()
+            if (rest <= 0) throw SocketTimeoutException()
+            server.soTimeout = rest.toInt()
+            val verbindung = server.accept()
+            try { verbindung.use { ergebnis = bearbeite(it, zustand) } } catch (_: java.io.IOException) { /* abgebrochene oder leere Verbindung */ }
         }
-        @Suppress("UNREACHABLE_CODE") ""
+        ergebnis!!.getOrThrow()
+    }
+
+    /** Eine Verbindung: null = nicht unsere Antwort, weiter warten. */
+    private fun bearbeite(s: java.net.Socket, zustand: String): Result<String>? {
+        s.soTimeout = 3_000
+        val leser = s.getInputStream().bufferedReader(Charsets.UTF_8)
+        val zeile = leser.readLine() ?: return null
+        // Kopfzeilen bis zur Leerzeile lesen, sonst setzt das Schließen die Verbindung zurück, bevor die Seite ankommt.
+        var n = 0
+        while (n++ < 100) { val kopf = leser.readLine() ?: break; if (kopf.isEmpty()) break }
+        val pfad = zeile.split(' ').getOrNull(1).orEmpty()
+        if (!pfad.startsWith("/callback")) { seite(s, 404, "Nicht gefunden."); return null }
+        val werte = pfad.substringAfter('?', "").split('&').filter { it.contains('=') }
+            .associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+        val fehler = werte["error"]
+        return when {
+            werte["state"] != zustand -> { seite(s, 400, "Diese Anmeldung gehört nicht zu Jarvis. Bitte in Jarvis neu starten."); null }
+            fehler != null -> {
+                seite(s, 400, "Suno hat die Anmeldung abgelehnt: ${werte["error_description"] ?: fehler}. Du kannst dieses Fenster schließen.")
+                Result.failure(IllegalStateException("Suno hat die Anmeldung abgelehnt (${werte["error_description"] ?: fehler})."))
+            }
+            werte["code"].isNullOrBlank() -> { seite(s, 400, "Suno hat keinen Anmeldecode geschickt."); null }
+            else -> { seite(s, 200, "Suno ist jetzt mit Jarvis verbunden. Du kannst dieses Fenster schließen und zu Jarvis zurückkehren."); Result.success(werte.getValue("code")) }
+        }
     }
 
     private fun seite(s: java.net.Socket, code: Int, text: String) {

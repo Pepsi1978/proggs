@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -34,7 +35,8 @@ class SunoFaehigkeit(private val context: Context) : Faehigkeit {
     private val hintergrund = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun stoerung(): String? {
-        if (!SunoKonto.verbunden(context)) return "Suno ist nicht verbunden: Einstellungen, Reiter Konten, Bereich Suno."
+        // Nicht verbunden ist keine Störung: Die Hinweise sagen dem Modell, wie Frank Suno verbindet.
+        if (!SunoKonto.verbunden(context)) return null
         if (SunoMcp.veraltet(context)) hintergrund.launch { SunoMcp.beiBedarfAktualisieren(context) }
         return null
     }
@@ -102,26 +104,44 @@ class SunoFaehigkeit(private val context: Context) : Faehigkeit {
     enum class Klasse(val wort: String, val schutz: Boolean) { LESEN("lesen", false), AENDERN("ändert", false), KOSTEN("kostet", true), LOESCHEN("löscht", true) }
 
     companion object {
-        private val LESE_ANFANG = Regex("^(list|get|search|find|read|retrieve|fetch|show|describe|lookup|query|info|status|check|view|browse|account|profile|credits?|usage|balance|whoami|me)(_|$)")
-        private val KOSTEN = Regex("generat|create|compose|song_make|make|extend|cover|remix|mashup|stem|upload|remaster|replace|video|visual|image|artwork|midi|speech|sound|persona|inspire|sample|download|separate|continue|render|export")
-        private val LOESCHEN = Regex("delete|remove|trash|destroy|purge|unpublish|clear")
-        private val ORDNEN = Regex("playlist|workspace|folder|tag|like|favorite|rename|title|visibility|public|private|pin|move|reorder|metadata|setting")
+        private val LESEN_WORTE = setOf("list", "get", "search", "find", "read", "retrieve", "fetch", "show", "describe", "lookup", "query", "info", "status",
+            "check", "view", "browse", "whoami", "listen", "play", "playback", "details", "detail", "balance", "credits", "credit", "usage", "quota", "me", "profile", "liked")
+        /** Verben, die immer Credits oder Kontingent kosten können. */
+        private val KOSTEN_STARK = setOf("generate", "generation", "create", "compose", "make", "extend", "remix", "mashup", "upload", "remaster", "replace", "render",
+            "export", "download", "separate", "split", "continue", "buy", "purchase", "subscribe", "upgrade", "spend", "inspire", "regenerate", "redo", "retry")
+        /** Mehrdeutig (Cover-Song oder Cover-Bild, Stems lesen oder erzeugen): nur ohne Leseverb kostend. */
+        private val KOSTEN_SCHWACH = setOf("cover", "stem", "stems", "sample", "persona", "voice", "video", "image", "artwork", "midi", "speech", "sound", "sounds", "visual", "visuals")
+        private val LOESCHEN_WORTE = setOf("delete", "remove", "trash", "destroy", "purge", "unpublish", "clear", "erase")
+        private val ORDNEN_WORTE = setOf("playlist", "playlists", "workspace", "workspaces", "folder", "folders", "tag", "tags", "like", "likes", "unlike", "favorite",
+            "favourite", "rename", "title", "visibility", "pin", "unpin", "move", "reorder", "metadata")
 
-        /** Lesend, ändernd, kostend oder löschend, nach den Angaben des Servers und, wo die fehlen, nach dem Namen. Im Zweifel geschützt. */
+        /** Wortteile eines Werkzeugnamens (snake_case, Punkte, Bindestriche, camelCase). */
+        private fun woerter(name: String): List<String> =
+            name.replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() && it != "suno" && it != "mcp" }
+
+        /**
+         * Lesend, ändernd, kostend oder löschend: zuerst nach den Angaben des Servers, sonst nach den Wortteilen des Namens.
+         * Was sich nicht sicher einordnen lässt, gilt als kostend und braucht Franks Ja.
+         */
         fun klasse(t: JSONObject): Klasse {
-            val n = t.optString("name").lowercase().removePrefix("suno_").removePrefix("suno.")
+            val w = woerter(t.optString("name")).toSet()
             val ann = t.optJSONObject("annotations")
             val nurLesen = ann?.optBoolean("readOnlyHint", false) == true
-            val zerstoerend = ann?.has("destructiveHint") == true && ann.optBoolean("destructiveHint")
-            val beschr = t.optString("description").lowercase()
-            if (n.contains("download")) return Klasse.KOSTEN // zählt gegen das Download-Kontingent, auch wenn der Server es als lesend markiert
+            val zerstoerend = ann?.optBoolean("destructiveHint", false) == true
+            if ("download" in w || "downloads" in w) return Klasse.KOSTEN // zählt gegen das Download-Kontingent, auch wenn der Server es als lesend markiert
             if (nurLesen) return Klasse.LESEN
-            if (LOESCHEN.containsMatchIn(n) || (zerstoerend && !KOSTEN.containsMatchIn(n))) return Klasse.LOESCHEN
-            if (LESE_ANFANG.containsMatchIn(n)) return Klasse.LESEN
-            // Bibliothek ordnen (Playlists, Workspaces, Likes, Titel, Sichtbarkeit) kostet nichts.
-            if (ORDNEN.containsMatchIn(n)) return Klasse.AENDERN
-            if (KOSTEN.containsMatchIn(n) || Regex("\\bcredits?\\b.*\\b(cost|consum|spend|use)|(cost|consum|spend|uses?)\\b.*\\bcredits?\\b").containsMatchIn(beschr)) return Klasse.KOSTEN
-            return Klasse.AENDERN
+            val lesend = w.any { it in LESEN_WORTE }
+            val kostet = w.any { it in KOSTEN_STARK } || (!lesend && w.any { it in KOSTEN_SCHWACH })
+            if (w.any { it in LOESCHEN_WORTE }) return Klasse.LOESCHEN
+            if (kostet) {
+                // Eine Playlist oder einen Workspace anlegen kostet nichts.
+                if (w.any { it in setOf("create", "make") } && w.any { it in setOf("playlist", "playlists", "workspace", "workspaces", "folder", "folders") } && w.none { it in KOSTEN_STARK - setOf("create", "make") }) return Klasse.AENDERN
+                return Klasse.KOSTEN
+            }
+            if (zerstoerend) return Klasse.LOESCHEN
+            if (lesend) return Klasse.LESEN
+            if (w.any { it in ORDNEN_WORTE }) return Klasse.AENDERN
+            return Klasse.KOSTEN
         }
 
         fun kurz(s: String, max: Int): String = s.replace(Regex("\\s+"), " ").trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
@@ -160,8 +180,15 @@ class SunoFaehigkeit(private val context: Context) : Faehigkeit {
         })
     }
 
-    /** Ausstehende Kosten- und Löschaufrufe: erst nach einem ersten Aufruf mit denselben Argumenten gilt ein Ja. */
-    private val ausstehend = ConcurrentHashMap<String, Long>()
+    /**
+     * Ausstehende Kosten- und Löschaufrufe: Ein Ja gilt erst nach einem ersten Aufruf mit denselben Argumenten und, wo bekannt,
+     * erst in einer späteren Nachricht von Frank ([ProgrammierChat.FranksWorte] ist je Nachricht neu): Das Modell kann sich
+     * nicht im selben Zug selbst bestätigen.
+     */
+    private class Vormerkung(val zeit: Long, val worte: ProgrammierChat.FranksWorte?)
+    private val ausstehend = ConcurrentHashMap<String, Vormerkung>()
+    /** Bestätigungsfelder des Suno-Servers selbst: zählen nicht zum Vergleich und werden nach Franks Ja gesetzt. */
+    private val SUNO_BESTAETIGUNG = setOf("confirm", "confirmed", "confirmation")
 
     private suspend fun ausfuehren(a: JSONObject): Ergebnis {
         if (!SunoKonto.verbunden(context)) return Ergebnis(nichtVerbunden(), fehler = true)
@@ -174,25 +201,34 @@ class SunoFaehigkeit(private val context: Context) : Faehigkeit {
         val t = finde(liste.werkzeuge, name) ?: return Ergebnis("Suno hat kein Werkzeug „$name“. Vorhanden: ${liste.werkzeuge.joinToString { it.optString("name") }}.", fehler = true)
         val echterName = t.optString("name")
         val klasse = klasse(t)
+        var senden = argumente
         if (klasse.schutz) {
-            val schluessel = echterName + "|" + normiert(argumente)
+            val ohneBestaetigung = JSONObject(argumente.toString()).apply { SUNO_BESTAETIGUNG.forEach { remove(it) } }
+            val schluessel = echterName + "|" + normiert(ohneBestaetigung)
             val jetzt = System.currentTimeMillis()
-            ausstehend.entries.removeIf { jetzt - it.value > 20 * 60_000L }
-            val vorgemerkt = ausstehend[schluessel] != null
-            if (!a.optBoolean("bestaetigt") || !vorgemerkt) {
-                ausstehend[schluessel] = jetzt
+            val worte = currentCoroutineContext()[ProgrammierChat.FranksWorte]
+            ausstehend.entries.removeIf { jetzt - it.value.zeit > 20 * 60_000L }
+            val vorgemerkt = ausstehend[schluessel]
+            val spaetereNachricht = vorgemerkt != null && (worte == null || vorgemerkt.worte == null || vorgemerkt.worte !== worte)
+            if (!a.optBoolean("bestaetigt") || !spaetereNachricht) {
+                if (vorgemerkt == null || vorgemerkt.worte !== worte) ausstehend[schluessel] = Vormerkung(jetzt, worte)
                 return Ergebnis(buildString {
                     append("Noch nicht ausgeführt: ").append(echterName).append(if (klasse == Klasse.LOESCHEN) " löscht etwas in Franks Suno-Konto. " else " verbraucht Suno-Credits oder das Download-Kontingent. ")
                     append("Beschreibung: ").append(kurz(t.optString("description"), 400)).append(' ')
                     kontostand()?.let { append("Aktueller Stand des Kontos: ").append(it).append(' ') }
-                    append("Frag Frank in einem Satz, ob du das wirklich tun sollst (mit den Kosten, soweit bekannt), und ruf erst nach seinem ausdrücklichen Ja suno_ausfuehren mit denselben Argumenten und bestaetigt=true auf.")
-                    if (a.optBoolean("bestaetigt")) append(" (Die Bestätigung kam ohne vorherige Rückfrage mit diesen Argumenten und gilt deshalb noch nicht.)")
+                    append("Frag Frank jetzt in einem Satz, ob du das wirklich tun sollst (mit den Kosten, soweit bekannt), beende damit deine Antwort und ruf erst nach seinem ausdrücklichen Ja in seiner nächsten Nachricht suno_ausfuehren mit denselben Argumenten und bestaetigt=true auf.")
+                    if (a.optBoolean("bestaetigt")) append(" (Die Bestätigung gilt noch nicht: Sie muss aus Franks nächster Nachricht nach dieser Rückfrage kommen.)")
                 })
             }
             ausstehend.remove(schluessel)
+            // Frank hat ja gesagt: Verlangt das Suno-Werkzeug selbst eine Bestätigung, ist sie damit gegeben (keine zweite Rückfrage).
+            val felder = t.optJSONObject("inputSchema")?.optJSONObject("properties")
+            senden = JSONObject(argumente.toString()).apply {
+                SUNO_BESTAETIGUNG.forEach { f -> if (felder?.optJSONObject(f)?.optString("type") == "boolean") put(f, true) }
+            }
         }
         return try {
-            val r = SunoMcp.aufrufen(context, echterName, argumente)
+            val r = SunoMcp.aufrufen(context, echterName, senden)
             Logbuch.aktion("Suno", "$echterName (${klasse.wort})${if (r.optBoolean("isError")) " meldet Fehler" else ""}")
             Ergebnis(ergebnisText(r), fehler = r.optBoolean("isError"))
         } catch (e: CancellationException) { throw e } catch (e: Exception) { fehler("Suno-Werkzeug $echterName gescheitert", e) }

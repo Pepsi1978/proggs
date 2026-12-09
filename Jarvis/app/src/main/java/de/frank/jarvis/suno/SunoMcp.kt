@@ -107,6 +107,7 @@ object SunoMcp {
             protokoll = r.optString("protocolVersion").ifBlank { PROTOKOLL }
             anleitung = r.optString("instructions")
             serverName = r.optJSONObject("serverInfo")?.let { "${it.optString("name")} ${it.optString("version")}".trim() }.orEmpty()
+            Logbuch.aktion("Suno verbunden", "Server $serverName, Protokoll $protokoll, Fähigkeiten ${r.optJSONObject("capabilities")}")
             senden(c, "notifications/initialized", null, mitId = false, imInit = true)
             initialisiert = true
         }

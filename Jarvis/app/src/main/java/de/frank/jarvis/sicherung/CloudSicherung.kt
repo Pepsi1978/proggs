@@ -78,7 +78,7 @@ object CloudSicherung {
     private val NEBENDATEI = listOf(".teil", ".tmp", ".neu", ".new")
 
     /** Einstellungsspeicher, die nie mitgehen: Konten-Register und verschlüsselte Geheimnis-Speicher anderer Bereiche. */
-    private val NIE_SPEICHER = setOf("jarvis_konten", "bio_encrypted_secrets", "codex_oauth", "staubsauger_cloud", PREFS,
+    private val NIE_SPEICHER = setOf("jarvis_konten", "jarvis_suno", "bio_encrypted_secrets", "codex_oauth", "staubsauger_cloud", PREFS,
         "WebViewChromiumPrefs", "AwOriginVisitLoggerPrefs", "android.app.ActivityThread.IDS")
     private val VERSCHLUESSELT = listOf(Einstellungen.NAME, SecureSettings.STORE_NAME)
 
