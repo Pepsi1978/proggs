@@ -17,7 +17,7 @@ Sol 6.2 (seit 13.11.2026): mit X-Jarvis-Sol: 1 springt der Mac ein, wenn der Win
 (gpt-6.2-sol im Codex CLI oder OpenCode). Beim Auftragsstart baut Werkzeuge/vorwaermen die Auftrags-App vor (wie am PC).
 Victron: Ein Faden scannt jede Minute die Solarbatterie per Bluetooth (jarvis_victron.py) und meldet sie an den Relay,
 danach den SwitchBot-CO2-Monitor (jarvis_switchbot.py).
-Mac-Update-Zentrale: Aufträge des Handys (prüfen, unkritische oder kritische Updates installieren) über /pc/mac-befehl an die
+Mac-Update-Zentrale: Aufträge des Handys (prüfen, unkritische, kritische oder ein einzelnes Update installieren) über /pc/mac-befehl an die
 Updater-Zentrale macOS (Dateien in ~/Library/Application Support/UpdaterZentrale/fern), ihr Stand geht an POST /pc/updatezentrale.
 Programmier-CLI aufräumen: Auf Franks Ja (Mac-Zentrale) oder geplant (Schalter und Intervall 1–24 h in
 ~/Library/Application Support/JarvisPcBruecke/cli-aufraeumen.json) beendet jarvis_cli_aufraeumen.py nur eindeutig seit mehr als
@@ -770,7 +770,7 @@ def uz_befehl(befehl: dict) -> None:
     if art in ("cli_aufraeumen", "cli_einstellung"):
         cli_befehl(kennung, art, befehl)
         return
-    if art not in ("pruefen", "unkritisch", "kritisch"):
+    if art not in ("pruefen", "unkritisch", "kritisch", "einzeln"):
         uz_melden({"kennung": kennung, "fehler": "Diese Mac-Brücke kennt den Auftrag nicht; bitte die Brücke aktualisieren."}, versuche=3)
         return
     try:
@@ -783,7 +783,10 @@ def uz_befehl(befehl: dict) -> None:
                 uz_melden({"kennung": kennung, "fehler": "Die Update-Zentrale ließ sich am Mac nicht starten."}, versuche=3)
                 return
         zwischen = UZ_ORDNER / "auftraege" / f".{kennung}.neu"
-        zwischen.write_text(json.dumps({"kennung": kennung, "art": art}), "utf-8")
+        datei = {"kennung": kennung, "art": art}
+        if art == "einzeln":
+            datei["id"] = str(befehl.get("id") or "")
+        zwischen.write_text(json.dumps(datei), "utf-8")
         os.replace(zwischen, UZ_ORDNER / "auftraege" / f"{kennung}.json")
         schreib(f"Update-Zentrale: Auftrag {art} ({kennung})")
     except Exception as fehler:

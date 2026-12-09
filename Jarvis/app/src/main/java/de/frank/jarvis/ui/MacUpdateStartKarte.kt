@@ -124,6 +124,18 @@ object MacUpdateZentrale {
         }
     }
 
+    /** Programm des letzten Einzel-Updates von diesem Gerät und wann es gesendet wurde (Sperre, bis der Mac den Vorgang zeigt). */
+    val einzelId = MutableStateFlow<String?>(null)
+    var einzelZeit = 0L
+
+    /** Nur dieses eine Programm aktualisieren (Knopf „Aktualisieren“ je Update); derselbe Weg und Schutz wie die Sammelknöpfe. */
+    fun einzeln(context: Context, id: String) {
+        if (sendet.value != null || id.isBlank()) return
+        einzelId.value = id
+        einzelZeit = System.currentTimeMillis()
+        senden(context, "einzeln", JSONObject().put("id", id))
+    }
+
     val cliSendet = MutableStateFlow<String?>(null)
     val cliMeldung = MutableStateFlow<String?>(null)
     /** Kennung des letzten CLI-Auftrags von diesem Gerät (getrennt von der Update-Zentrale, damit Fehler im richtigen Abschnitt stehen). */
@@ -183,7 +195,8 @@ private fun JSONArray?.objekte(): List<JSONObject> = (0 until (this?.length() ?:
 /**
  * Startkarte „Mac-Zentrale“ mit zwei aufklappbaren Abschnitten. „Update-Zentrale“ (der frühere Inhalt): zugeklappt Zahl der Updates, Status und rechts „Aktualisieren“ (frische Prüfung am Mac, installiert
  * nichts). Aufgeklappt oben Grün „Unkritische Updates installieren“ und Rot „Kritische Updates installieren“ (nur nach Ja im Warnfenster),
- * darunter Status, lokale Freigaben, Neustarts, Ergebnis und die Updates in zwei Gruppen. „Programmier-CLI“: [CliAbschnitt].
+ * darunter Status, lokale Freigaben, Neustarts, Ergebnis und die Updates in zwei Gruppen, jedes mit eigenem Knopf „Aktualisieren“
+ * (nur dieses Programm, Status in der Zeile, gescheitert: „Erneut versuchen“). „Programmier-CLI“: [CliAbschnitt].
  */
 @Composable
 fun MacUpdateStartKarte(griff: Modifier = Modifier) {
@@ -196,6 +209,8 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
     var offen by rememberSaveable { mutableStateOf(false) }
     var cliOffen by rememberSaveable { mutableStateOf(false) }
     var kritischFrage by remember { mutableStateOf(false) }
+    var einzelFrage by remember { mutableStateOf<JSONObject?>(null) }
+    val einzelId by MacUpdateZentrale.einzelId.collectAsState()
 
     val s = l.stand
     val vorgang = s?.optJSONObject("vorgang")
@@ -215,15 +230,28 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
     }
 
     val programme = s?.optJSONArray("programme").objekte()
-    val unkritisch = programme.filter { it.optBoolean("update") && !it.optBoolean("kritisch") }
-    val kritisch = programme.filter { it.optBoolean("update") && it.optBoolean("kritisch") }
-    val fehler = programme.filter { it.optBoolean("fehler") }
+    // „erneut“: Das letzte Update scheiterte; es bleibt in seiner Gruppe, mit Grund und „Erneut versuchen“.
+    val offenOderErneut = { p: JSONObject -> p.optBoolean("update") || p.optBoolean("erneut") }
+    val unkritisch = programme.filter { offenOderErneut(it) && !it.optBoolean("kritisch") }
+    val kritisch = programme.filter { offenOderErneut(it) && it.optBoolean("kritisch") }
+    val fehler = programme.filter { it.optBoolean("fehler") && !it.optBoolean("erneut") }
     val neustart = programme.filter { it.optBoolean("neustart") }.map { it.optString("name") }
     // Jedes angezeigte Update gehört zu seinem Knopf, auch ein Hauptversionswechsel; nur eine Mac-Fassung vor 1.0.59 meldet noch „nurKlick“.
-    val installierbarU = unkritisch.count { !it.optBoolean("nurKlick") }
-    val installierbarK = kritisch.count { !it.optBoolean("nurKlick") }
+    val installierbarU = unkritisch.count { it.optBoolean("update") && !it.optBoolean("nurKlick") }
+    val installierbarK = kritisch.count { it.optBoolean("update") && !it.optBoolean("nurKlick") }
     val bedienbar = l.macDa && !laeuft && sendet == null
     val freigabe = s?.optString("freigabe").orEmpty()
+    val abgewiesenEigen = s?.optJSONObject("abgewiesen")?.takeIf { it.optString("kennung") == eigene }
+    // Angenommen, aber noch nicht im Stand des Macs: so lange (höchstens 60 s) bleibt jeder Einzelknopf gesperrt.
+    val einzelUnterwegs = einzelId != null && eigene != null && meldung == null && sendet == null &&
+        System.currentTimeMillis() - MacUpdateZentrale.einzelZeit < 60_000 && vorgang?.optString("kennung") != eigene &&
+        vorgang?.optString("angehaengt") != eigene && abgewiesenEigen == null
+    val zeile = EinzelLage(vorgang = vorgang, laeuftMac = laeuft, abgewiesen = abgewiesenEigen, sendetId = if (sendet == "einzeln") einzelId else null,
+        unterwegsId = if (einzelUnterwegs) einzelId else null, bedienbar = bedienbar && !einzelUnterwegs,
+        fortschritt = s?.optJSONArray("fortschritt"))
+    val einzelTippen = { p: JSONObject ->
+        if (p.optBoolean("kritisch")) einzelFrage = p else MacUpdateZentrale.einzeln(context, p.optString("id"))
+    }
 
     Karte(modifier = griff) {
         val linie = trennlinie(f)
@@ -302,7 +330,7 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
                 s?.optJSONObject("abgewiesen")?.takeIf { it.optString("kennung") == eigene }?.let { Hinweis("Abgewiesen: " + it.optString("text"), Color(0xFFF5A524)) }
                 if (vorgang != null && vorgang.optString("phase") != "laeuft" && vorgang.optString("art") != "pruefen") {
                     val phase = vorgang.optString("phase")
-                    Hinweis((if (vorgang.optString("art") == "kritisch") "Kritische Updates: " else "Unkritische Updates: ") + vorgang.optString("text") +
+                    Hinweis(when (vorgang.optString("art")) { "kritisch" -> "Kritische Updates: "; "einzeln" -> vorgang.optString("name").ifBlank { "Update" } + ": "; else -> "Unkritische Updates: " } + vorgang.optString("text") +
                         vorgang.optDouble("ende").takeIf { !it.isNaN() }?.let { " (" + uhr(it) + ")" }.orEmpty(),
                         when (phase) { "fertig" -> f.erfolg; "teilweise", "unklar" -> Color(0xFFF5A524); else -> f.gefahr })
                     vorgang.optJSONArray("ergebnisse").objekte().forEach { e ->
@@ -311,8 +339,8 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
                     }
                 }
 
-                Gruppe("CLI-unkritische Updates", unkritisch, leer = "Keine")
-                Gruppe("CLI-kritische Updates", kritisch, leer = "Keine", mitGrund = true)
+                Gruppe("CLI-unkritische Updates", unkritisch, leer = "Keine", einzel = zeile, tippen = einzelTippen)
+                Gruppe("CLI-kritische Updates", kritisch, leer = "Keine", mitGrund = true, einzel = zeile, tippen = einzelTippen)
                 if (fehler.isNotEmpty()) Gruppe("Prüfung fehlgeschlagen (geht an Claude Code)", fehler, leer = "")
             }
         }
@@ -328,6 +356,67 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
         confirmButton = { TextButton({ kritischFrage = false; MacUpdateZentrale.senden(context, "kritisch") }) { Text("Ja") } },
         dismissButton = { TextButton({ kritischFrage = false }) { Text("Nein") } },
     )
+    einzelFrage?.let { p ->
+        AlertDialog(
+            onDismissRequest = { einzelFrage = null },
+            title = { Text("Kritisches Update installieren") },
+            text = { Text("Willst du ${p.optString("name")} jetzt wirklich aktualisieren? Es ist CLI-kritisch; laufende Programmierarbeit kann unterbrochen werden.") },
+            confirmButton = { TextButton({ einzelFrage = null; MacUpdateZentrale.einzeln(context, p.optString("id")) }) { Text("Ja") } },
+            dismissButton = { TextButton({ einzelFrage = null }) { Text("Nein") } },
+        )
+    }
+}
+
+/** Was die Zeilen für ihren Einzelknopf brauchen: laufender Vorgang, eigene Abweisung, gerade gesendetes oder unterwegs befindliches Programm. */
+private class EinzelLage(
+    val vorgang: JSONObject?, val laeuftMac: Boolean, val abgewiesen: JSONObject?, val sendetId: String?, val unterwegsId: String?,
+    val bedienbar: Boolean, val fortschritt: JSONArray?,
+)
+
+/**
+ * Status und Knopf eines einzelnen Updates: „Aktualisieren“ installiert nur dieses Programm. Während des Laufs Status und Balken statt Knopf;
+ * gescheitert (Vorgang dieses Programms oder Meldung des Macs) rot mit Grund und „Erneut versuchen“. Gesperrt, solange am Mac irgendein Vorgang läuft.
+ */
+@Composable
+private fun EinzelZeile(p: JSONObject, e: EinzelLage, tippen: (JSONObject) -> Unit) {
+    val f = LocalFarben.current
+    val id = p.optString("id")
+    if (id.isBlank()) return
+    val v = e.vorgang?.takeIf { it.optString("art") == "einzeln" && it.optString("id") == id }
+    val phase = v?.optString("phase").orEmpty()
+    val laeuftHier = (phase == "laeuft" && e.laeuftMac) || (p.optBoolean("laeuft") && e.laeuftMac && e.vorgang?.optString("phase") == "laeuft")
+    val status: String? = when {
+        e.sendetId == id -> "Sendet den Auftrag an das MacBook …"
+        e.unterwegsId == id -> "Auftrag angenommen – wartet auf das MacBook …"
+        laeuftHier -> {
+            val text = p.optString("status").takeIf { p.optBoolean("laeuft") && it.isNotBlank() } ?: v?.optString("text").orEmpty()
+            "Wird aktualisiert: " + text.ifBlank { "läuft …" }
+        }
+        else -> null
+    }
+    if (status != null) {
+        Text(status, color = f.primaer, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp), color = f.primaer, trackColor = f.primaer.copy(alpha = 0.15f))
+        return
+    }
+    val gescheitert = v != null && phase in setOf("fehler", "teilweise", "unklar")
+    val fehlerText = when {
+        gescheitert -> "Fehlgeschlagen: " + v!!.optString("text")
+        p.optBoolean("erneut") -> "Letztes Update fehlgeschlagen: " + p.optString("updateFehler")
+        else -> null
+    }
+    fehlerText?.let { Text("✗ $it", color = f.gefahr, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+    if (v != null && phase == "fertig") Text("✓ " + v.optString("text"), color = f.erfolg, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+    e.abgewiesen?.takeIf { it.optString("id") == id }?.let {
+        Text("Abgewiesen: " + it.optString("text"), color = Color(0xFFF5A524), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    val moeglich = (p.optBoolean("update") || p.optBoolean("erneut")) && !p.optBoolean("nurKlick") && !p.optBoolean("laeuft")
+    val aktiv = e.bedienbar && moeglich
+    Knopf(if (fehlerText != null) "Erneut versuchen" else "Aktualisieren",
+        Modifier.fillMaxWidth().padding(top = 6.dp).alpha(if (aktiv) 1f else 0.4f), haupt = false,
+        farbe = if (fehlerText != null) f.gefahr else null) {
+        if (aktiv) tippen(p)
+    }
 }
 
 @Composable
@@ -338,7 +427,8 @@ private fun Hinweis(text: String, farbe: Color) {
 }
 
 @Composable
-private fun Gruppe(titel: String, liste: List<JSONObject>, leer: String, mitGrund: Boolean = false) {
+private fun Gruppe(titel: String, liste: List<JSONObject>, leer: String, mitGrund: Boolean = false,
+                   einzel: EinzelLage? = null, tippen: (JSONObject) -> Unit = {}) {
     val f = LocalFarben.current
     Text(titel + if (liste.isNotEmpty()) " (${liste.size})" else "", color = f.primaer, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
     if (liste.isEmpty() && leer.isNotEmpty()) Text(leer, color = f.textSchwach, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
@@ -350,13 +440,14 @@ private fun Gruppe(titel: String, liste: List<JSONObject>, leer: String, mitGrun
                 if (verf.isNotBlank()) Text((if (inst.isNotBlank()) "$inst → " else "") + verf, color = f.textLeise, fontSize = 13.sp)
             }
             val zusatz = listOfNotNull(
-                if (p.optBoolean("laeuft")) p.optString("status") else null,
+                if (p.optBoolean("laeuft") && einzel == null) p.optString("status") else null,
                 if (p.optBoolean("hauptversion")) "Neue Hauptversion" else null,
                 if (p.optBoolean("nurKlick")) "Hauptversion: Mac-App veraltet, dort per Klick" else null,
-                if (p.optBoolean("fehler")) p.optString("status") else null,
+                if (p.optBoolean("fehler") && !p.optBoolean("erneut")) p.optString("status") else null,
                 if (mitGrund) p.optString("grund").takeIf { it.isNotBlank() } else null,
             ).filter { it.isNotBlank() }
             zusatz.forEach { Text(it, color = f.textSchwach, fontSize = 12.sp) }
+            if (einzel != null) EinzelZeile(p, einzel, tippen)
         }
     }
 }

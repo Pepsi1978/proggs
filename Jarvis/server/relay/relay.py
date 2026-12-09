@@ -2543,13 +2543,13 @@ class TendaStand:
 
 
 UZ_DATEI = ZUSTAND.with_name("updatezentrale.json")
-UZ_ARTEN = {"pruefen", "unkritisch", "kritisch"}
+UZ_ARTEN = {"pruefen", "unkritisch", "kritisch", "einzeln"}  # einzeln: nur das Programm mit „id“
 CLI_ARTEN = {"cli_aufraeumen", "cli_einstellung"}  # Programmier-CLI aufräumen (Mac-Zentrale), gehen nur an die Brücke
 
 
 class UpdateZentraleStand:
     """Mac-Update-Zentrale (Updater-Zentrale macOS über die Mac-Brücke). POST /geraet/updatezentrale-befehl (Handy, Tablet):
-    pruefen, unkritisch oder kritisch; wartet nur auf die Empfangsquittung der Brücke (ein Lauf dauert Minuten), gibt einen
+    pruefen, unkritisch, kritisch oder einzeln (nur das Programm „id“); wartet nur auf die Empfangsquittung der Brücke (ein Lauf dauert Minuten), gibt einen
     unquittierten Auftrag nach 8 s noch einmal aus (die Brücke führt jede Kennung höchstens einmal aus). Abgeholt ohne Quittung
     heißt „unklar“ und wird nie erneut ausgegeben. Doppelte Installationen weist schon der Relay ab (laufender Vorgang im Stand
     oder ein angenommener, den der Mac noch nicht zeigt), endgültig die App selbst. POST /pc/updatezentrale (Mac): Stand,
@@ -2612,6 +2612,11 @@ class UpdateZentraleStand:
                 if automatik is None and stunden is None:
                     raise ValueError
                 zusatz = {"automatik": automatik, "stunden": stunden}
+            if art == "einzeln":
+                pid = rumpf.get("id")
+                if not isinstance(pid, str) or not pid.strip() or len(pid) > 120:
+                    raise ValueError
+                zusatz = {"id": pid.strip()}
         except Exception:
             return web.Response(status=400, text="ungueltig")
         for _ in range(20):
