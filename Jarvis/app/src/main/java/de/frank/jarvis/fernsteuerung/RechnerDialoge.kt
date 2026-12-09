@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,10 +32,11 @@ import java.util.concurrent.TimeUnit
 
 /** Öffnet die bestehende Fernwartung zu genau diesem Rechner (Bildschirm bzw. Server-Konsole), wie der seitliche Fernwartungsknopf. */
 object Fernwartung {
-    fun oeffnen(context: Context, z: Fernziel) {
+    /** [neueAufgabe]: aus dem Rückfragefenster (eigene Aufgabe, nicht in den letzten Apps) in die normale Jarvis-Aufgabe. */
+    fun oeffnen(context: Context, z: Fernziel, neueAufgabe: Boolean = context !is Activity) {
         val absicht = if (z.konsole) Intent(context, ServerKonsoleActivity::class.java)
             else Intent(context, FernsteuerungActivity::class.java).putExtra(FernsteuerungActivity.EXTRA_ZIEL, z.name)
-        if (context !is Activity) absicht.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (neueAufgabe) absicht.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(absicht)
     }
 }
@@ -64,16 +66,24 @@ data class RechnerLage(
  * Rechner verändert Jarvis nie. Angesagt wird nur ein neuer Dialog; schon gemeldete (auch nach einem Neustart, [DATEI]) bleiben still.
  * Geschlossene Dialoge nehmen Meldung, Vollbild und noch wartendes Vorlesen sofort zurück. Meldet sich ein Rechner nicht mehr, sagt die
  * Meldung das, statt einen Stand zu behaupten. Rechner werden über ihre Tunnel-Adresse dem [Fernziel] zugeordnet, nie über den Namen.
+ * Signale kommen parallel an: Ein Stand mit kleinerer „folge“ als der zuletzt verarbeitete wird verworfen. Franks Antworten bleiben in
+ * [ANTWORTEN] gesichert und werden bei jedem Stand erneut gesendet, bis der Relay sie trägt; bis dahin gelten sie hier schon.
+ * Während die Fernwartung zu genau diesem Rechner vorn ist, und in der Ruhezeit kommt kein Vollbild und keine Ansage.
  */
 object RechnerDialoge {
     val lage = MutableStateFlow<Map<Fernziel, RechnerLage>>(emptyMap())
 
     private const val DATEI = "rechnerdialoge-gemeldet.json"
+    private const val ANTWORTEN = "rechnerdialoge-antworten.json"
+    @Volatile private var letzteFolge = 0L
+    /** Rechner, dessen Fernwartung bzw. Server-Konsole gerade vorn ist (FernsteuerungActivity, ServerKonsoleActivity). */
+    @Volatile var fernwartungVorn: Fernziel? = null
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val NETZ = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     private val sperre = Any()
 
-    fun nummer(z: Fernziel) = 410_000 + z.ordinal
+    /** Benachrichtigungen 440_000 + Fernziel (Belegung siehe RechnerArt in RechnerKanalFaehigkeit.kt), der Hinweis zu fehlenden Rechten + 100. */
+    fun nummer(z: Fernziel) = 440_000 + z.ordinal
 
     /** So heißt der Rechner in Ansage und Fenster: „Auf deinem Mac …“. */
     fun rechnerWort(z: Fernziel) = when (z) {
@@ -86,6 +96,7 @@ object RechnerDialoge {
     /** Signal „rechnerdialoge“ vom Relay (Waechter.serverSignal). */
     fun empfangen(context: Context, nachricht: JSONObject) {
         val app = context.applicationContext
+        val folge = nachricht.optLong("folge")
         val neu = mutableMapOf<Fernziel, RechnerLage>()
         val liste = nachricht.optJSONArray("rechner") ?: JSONArray()
         for (i in 0 until liste.length()) {
@@ -98,13 +109,37 @@ object RechnerDialoge {
             }
             neu[ziel] = RechnerLage(ziel, r.optString("name"), r.optBoolean("gesperrt"), r.optBoolean("erreichbar", true), r.optLong("alter_s"), r.optBoolean("ax", true), dialoge)
         }
+        var nachsenden = false
         synchronized(sperre) {
+            if (folge > 0 && folge < letzteFolge) { Logbuch.netz("Rechnerdialog: älterer Stand verworfen", "$folge < $letzteFolge"); return }
+            if (folge > 0) letzteFolge = folge
+            // Noch nicht beim Relay angekommene Antworten gelten hier schon; erledigte fallen aus der Liste.
+            val offeneAntworten = antwortenLesen(app).filter { a ->
+                val l = neu[a.ziel] ?: return@filter false
+                a.ids.any { id -> l.dialoge.any { it.id == id && it.antwort.isEmpty() } }
+            }
+            for (a in offeneAntworten) neu[a.ziel]?.let { l -> neu[a.ziel] = l.copy(dialoge = l.dialoge.map { if (it.id in a.ids && it.antwort.isEmpty()) it.copy(antwort = a.wahl) else it }) }
+            antwortenSchreiben(app, offeneAntworten)
+            nachsenden = offeneAntworten.isNotEmpty()
             val alt = lage.value
             lage.value = neu
             val gemeldet = gemeldetLesen(app)
             for (ziel in (alt.keys + neu.keys).distinct()) abgleichen(app, ziel, neu[ziel], gemeldet)
+            for ((ziel, l) in neu) rechteHinweis(app, ziel, l, gemeldet)
             gemeldetSchreiben(app, gemeldet)
         }
+        if (nachsenden) bereich.launch { ausstehendSenden(app) }
+    }
+
+    /** Fehlen dem Wächter die Bedienungshilfen, sieht er nur Systemdialoge: einmal je Wechsel melden, nicht vorlesen. */
+    private fun rechteHinweis(app: Context, ziel: Fernziel, l: RechnerLage, gemeldet: MutableMap<String, Set<String>>) {
+        val schluessel = "ax:${ziel.name}"
+        if (l.ax) { gemeldet.remove(schluessel); return }
+        if (gemeldet.containsKey(schluessel)) return
+        gemeldet[schluessel] = setOf("aus")
+        Logbuch.system("Rechnerdialog: ${ziel.name} ohne Bedienungshilfen", "der Wächter sieht nur Systemdialoge")
+        Meldungen.ereignis(app, Meldungsarten.RECHNERDIALOG, nummer(ziel) + 100, "Dialogwächter am ${rechnerWort(ziel)} eingeschränkt",
+            "Der Wächter am ${rechnerWort(ziel)} sieht nur Systemdialoge: Terminal fehlt dort die Freigabe für die Bedienungshilfen.", vorlesen = false)
     }
 
     private fun abgleichen(app: Context, ziel: Fernziel, l: RechnerLage?, gemeldet: MutableMap<String, Set<String>>) {
@@ -120,16 +155,19 @@ object RechnerDialoge {
         val neuGemeldet = ids - bisher
         // Ein nicht erreichbarer Rechner: nichts Neues ansagen, die vorhandene Meldung sagt nur, dass der Stand unklar ist.
         if (!l.erreichbar) {
-            if (bisher.isNotEmpty()) zeigen(app, l, laut = false)
+            if (bisher.isNotEmpty()) zeigen(app, l, lautGewuenscht = false)
             return
         }
         if (neuGemeldet.isNotEmpty()) {
             Logbuch.netz("Rechnerdialog: ${ziel.name} meldet", offen.joinToString { "${it.programm} [${it.schutz.ifEmpty { "frei" }}]" })
-            zeigen(app, l, laut = true)
+            zeigen(app, l, lautGewuenscht = true)
         } else {
-            // Nur weniger oder unveränderte Dialoge: still aktualisieren; ein noch wartendes Vorlesen wäre jetzt veraltet.
-            if (ids != bisher) Meldungen.vorlesenAbbrechen(Meldungsarten.RECHNERDIALOG, nummer(ziel).toString())
-            zeigen(app, l, laut = false)
+            // Nur weniger oder unveränderte Dialoge: still aktualisieren. Wartet die Ansage noch, kommt sie mit dem neuen Stand.
+            val schluessel = nummer(ziel).toString()
+            val nachlesen = ids != bisher && Meldungen.vorlesenWartet(Meldungsarten.RECHNERDIALOG, schluessel)
+            if (ids != bisher) Meldungen.vorlesenAbbrechen(Meldungsarten.RECHNERDIALOG, schluessel)
+            zeigen(app, l, lautGewuenscht = false)
+            if (nachlesen) Meldungen.vorlesenSpaeter(app, Meldungsarten.RECHNERDIALOG, "Bestätigung am ${rechnerWort(ziel)}", satz(l), schluessel)
         }
         gemeldet[ziel.name] = ids
     }
@@ -169,10 +207,12 @@ object RechnerDialoge {
     }
 
     fun unklarSatz(l: RechnerLage): String? = if (l.erreichbar) null
-        else "Der ${rechnerWort(l.ziel)} meldet sich seit ${maxOf(1, l.alterS / 60)} Minuten nicht mehr; ob dort noch etwas wartet, ist unklar."
+        else "Der ${rechnerWort(l.ziel)} meldet sich seit ${(l.alterS / 60).let { if (it <= 1) "einer Minute" else "$it Minuten" }} nicht mehr; ob dort noch etwas wartet, ist unklar."
 
-    private fun zeigen(app: Context, l: RechnerLage, laut: Boolean) {
+    private fun zeigen(app: Context, l: RechnerLage, lautGewuenscht: Boolean) {
         val ziel = l.ziel
+        // Hat Frank diesen Rechner gerade in der Fernwartung vor sich, sieht er den Dialog selbst: nur still melden.
+        val laut = lautGewuenscht && fernwartungVorn != ziel
         val nr = nummer(ziel)
         val titel = "Bestätigung am ${rechnerWort(ziel)}"
         val text = (unklarSatz(l)?.let { "$it " }.orEmpty()) + satz(l)
@@ -185,7 +225,9 @@ object RechnerDialoge {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // Während eines Sprachgesprächs oder einer Aufnahme kein Vollbild: Es nähme der Spracherkennung den Vordergrund. Meldung und Ansage
         // folgen dann den Regeln der Meldungsart (lautlos, Vorlesen wartet das Gespräch ab).
-        val ruhig = GespraechsFokus.sprachmodus || GespraechsFokus.aufnahme || GespraechsFokus.stilleHinweise
+        // In der Ruhezeit (oder abgeschaltet) auch kein Vollbild: Es schaltete nachts den Bildschirm ein.
+        val ruhig = GespraechsFokus.sprachmodus || GespraechsFokus.aufnahme || GespraechsFokus.stilleHinweise ||
+            Meldungen.inRuhe(app, Meldungsarten.RECHNERDIALOG) || !Meldungen.an(app, Meldungsarten.RECHNERDIALOG)
         val bauer = NotificationCompat.Builder(app, "jarvis_ergebnisse").setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle(titel).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -201,28 +243,75 @@ object RechnerDialoge {
 
     /**
      * Franks Antwort: „ja“ (Fernwartung geöffnet) oder „nein“. Schließt die Rückfrage sofort hier und über den Relay auch auf dem anderen
-     * Gerät; der Dialog am Rechner bleibt unverändert.
+     * Gerät; der Dialog am Rechner bleibt unverändert. Die Antwort wird gesichert und bis zum Erfolg erneut gesendet. Fehlt der Stand
+     * (Jarvis wurde neu gestartet, die Benachrichtigung stand noch), holt Jarvis ihn zuerst vom Relay.
      */
     fun antworten(context: Context, ziel: Fernziel, wahl: String) {
         val app = context.applicationContext
-        val ids = lage.value[ziel]?.offen?.map { it.id }.orEmpty()
-        if (ids.isEmpty()) { zuruecknehmen(app, ziel); return }
-        synchronized(sperre) {
-            lage.update { m -> m[ziel]?.let { l -> m + (ziel to l.copy(dialoge = l.dialoge.map { if (it.id in ids) it.copy(antwort = wahl) else it })) } ?: m }
-            zuruecknehmen(app, ziel)
-        }
-        Logbuch.netz("Rechnerdialog: ${ziel.name} $wahl", "${ids.size} Dialog(e)")
+        zuruecknehmen(app, ziel)
         bereich.launch {
-            val e = Einstellungen.get(app)
-            if (e.serverToken.isBlank()) return@launch
-            runCatching {
-                val rumpf = JSONObject().put("adresse", ziel.adresse).put("ids", JSONArray(ids)).put("wahl", wahl).toString()
+            if (lage.value[ziel] == null) laden(app)
+            val ids = lage.value[ziel]?.offen?.map { it.id }.orEmpty()
+            if (ids.isEmpty()) return@launch
+            synchronized(sperre) {
+                lage.update { m -> m[ziel]?.let { l -> m + (ziel to l.copy(dialoge = l.dialoge.map { if (it.id in ids) it.copy(antwort = wahl) else it })) } ?: m }
+                antwortenSchreiben(app, antwortenLesen(app).filter { it.ziel != ziel } + Antwort(ziel, ids, wahl))
+                zuruecknehmen(app, ziel)
+            }
+            Logbuch.netz("Rechnerdialog: ${ziel.name} $wahl", "${ids.size} Dialog(e)")
+            ausstehendSenden(app)
+        }
+    }
+
+    /** Holt den Stand vom Relay (GET /geraet/dialoge), etwa wenn das Vollbild nach einem Neustart von Jarvis ohne Stand öffnet. */
+    suspend fun laden(context: Context) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val e = Einstellungen.get(app)
+        if (e.serverToken.isBlank()) return@withContext
+        runCatching {
+            val anfrage = Request.Builder().url("https://${e.serverHost}/geraet/dialoge").header("X-Jarvis-Token", e.serverToken)
+                .header(Geraet.KOPFZEILE, Geraet.kennung).build()
+            NETZ.newCall(anfrage).execute().use { a ->
+                check(a.isSuccessful) { "HTTP ${a.code}" }
+                empfangen(app, JSONObject(a.body?.string().orEmpty()))
+            }
+        }.onFailure { Logbuch.fehler("Rechnerdialog: Stand holen", it) }
+    }
+
+    private data class Antwort(val ziel: Fernziel, val ids: List<String>, val wahl: String)
+    private val sendeSperre = kotlinx.coroutines.sync.Mutex()
+
+    /** Sendet alle gesicherten Antworten; was der Relay annimmt, fällt aus der Liste, der Rest folgt beim nächsten Stand. */
+    private suspend fun ausstehendSenden(app: Context) = sendeSperre.withLock {
+        val e = Einstellungen.get(app)
+        if (e.serverToken.isBlank()) return@withLock
+        for (a in synchronized(sperre) { antwortenLesen(app) }) {
+            val ok = runCatching {
+                val rumpf = JSONObject().put("adresse", a.ziel.adresse).put("ids", JSONArray(a.ids)).put("wahl", a.wahl).toString()
                     .toRequestBody("application/json; charset=UTF-8".toMediaType())
                 val anfrage = Request.Builder().url("https://${e.serverHost}/geraet/dialog-antwort").header("X-Jarvis-Token", e.serverToken)
                     .header(Geraet.KOPFZEILE, Geraet.kennung).post(rumpf).build()
                 NETZ.newCall(anfrage).execute().use { check(it.isSuccessful) { "HTTP ${it.code}" } }
-            }.onFailure { Logbuch.fehler("Rechnerdialog: Antwort an den Server", it) }
+            }.onFailure { Logbuch.fehler("Rechnerdialog: Antwort an den Server", it) }.isSuccess
+            if (ok) synchronized(sperre) { antwortenSchreiben(app, antwortenLesen(app).filter { it != a }) }
         }
+    }
+
+    private fun antwortenLesen(app: Context): List<Antwort> = runCatching {
+        val liste = JSONArray(File(app.filesDir, ANTWORTEN).readText())
+        (0 until liste.length()).mapNotNull { liste.optJSONObject(it) }.mapNotNull { j ->
+            val ziel = Fernziel.entries.firstOrNull { it.name == j.optString("ziel") } ?: return@mapNotNull null
+            val ids = j.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+            Antwort(ziel, ids, j.optString("wahl"))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun antwortenSchreiben(app: Context, liste: List<Antwort>) {
+        runCatching {
+            val a = JSONArray()
+            liste.forEach { a.put(JSONObject().put("ziel", it.ziel.name).put("ids", JSONArray(it.ids)).put("wahl", it.wahl)) }
+            File(app.filesDir, ANTWORTEN).writeText(a.toString())
+        }.onFailure { Logbuch.fehler("Rechnerdialog: Antworten sichern", it) }
     }
 
     private fun gemeldetLesen(app: Context): MutableMap<String, Set<String>> = runCatching {

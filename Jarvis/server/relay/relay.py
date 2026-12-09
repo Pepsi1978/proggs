@@ -2571,19 +2571,26 @@ class RechnerDialoge:
         self.rechner = {}      # adresse -> {adresse, name, system, gesperrt, ax, puls_s, dialoge, zeit}
         self.antworten = {}    # adresse -> {dialog-id: "ja" | "nein"}
         self.erreichbar = {}   # adresse -> zuletzt gemeldete Erreichbarkeit
+        self._schreibsperre = asyncio.Lock()
         try:
             d = json.loads(datei.read_text("utf-8"))
             self.rechner, self.antworten = d.get("rechner") or {}, d.get("antworten") or {}
         except Exception:
             pass
 
-    def _sichern(self) -> None:
-        try:
+    async def _sichern(self) -> None:
+        """Inhalt in der Ereignisschleife erzeugen (dort ändern sich die Daten), schreiben im Thread, nie zwei Schreiber zugleich."""
+        inhalt = json.dumps({"rechner": self.rechner, "antworten": self.antworten}, ensure_ascii=False)
+
+        def schreiben():
             zwischen = self.datei.with_suffix(".neu")
-            zwischen.write_text(json.dumps({"rechner": self.rechner, "antworten": self.antworten}, ensure_ascii=False), "utf-8")
+            zwischen.write_text(inhalt, "utf-8")
             os.replace(zwischen, self.datei)
-        except Exception as fehler:
-            log.warning("rechnerdialoge.json nicht geschrieben: %s", fehler)
+        async with self._schreibsperre:
+            try:
+                await asyncio.to_thread(schreiben)
+            except Exception as fehler:
+                log.warning("rechnerdialoge.json nicht geschrieben: %s", fehler)
 
     def _ist_erreichbar(self, r: dict, jetzt: float) -> bool:
         return jetzt - float(r.get("zeit") or 0) <= 3 * max(10, int(r.get("puls_s") or 30)) + 5
@@ -2596,7 +2603,8 @@ class RechnerDialoge:
             liste.append({**{k: v for k, v in r.items() if k != "dialoge"}, "alter_s": int(jetzt - float(r.get("zeit") or 0)),
                           "erreichbar": self._ist_erreichbar(r, jetzt),
                           "dialoge": [{**d, **({"antwort": antworten[d["id"]]} if d["id"] in antworten else {})} for d in r.get("dialoge") or []]})
-        return {"signal": "rechnerdialoge", "rechner": liste}
+        # folge: Die Geräte verarbeiten Signale parallel; ein älterer Stand darf einen neueren nicht überschreiben.
+        return {"signal": "rechnerdialoge", "folge": time.time_ns() // 1000, "rechner": liste}
 
     async def _verteilen(self) -> None:
         self.erreichbar = {a: self._ist_erreichbar(r, time.time()) for a, r in self.rechner.items()}
@@ -2630,11 +2638,12 @@ class RechnerDialoge:
                 dialoge.append({"id": self._text(d["id"], 80), "programm": self._text(d.get("programm"), 80),
                                 "titel": self._text(d.get("titel"), 120), "hinweis": self._text(d.get("hinweis"), 200),
                                 "beschreibung": self._text(d.get("beschreibung"), 160), "schutz": schutz if schutz in DIALOG_SCHUTZ else "system"})
+            puls_s = min(300, max(10, int(daten.get("puls_s") or 30)))
         except Exception:
             return web.Response(status=400, text="ungueltig")
         neu = {"adresse": adresse, "name": self._text(daten.get("name"), 60), "system": self._text(daten.get("system"), 20),
                "gesperrt": bool(daten.get("gesperrt")), "ax": daten.get("ax") is not False,
-               "puls_s": min(300, max(10, int(daten.get("puls_s") or 30))), "dialoge": dialoge}
+               "puls_s": puls_s, "dialoge": dialoge}
         alt = self.rechner.get(adresse) or {}
         geaendert = {k: v for k, v in alt.items() if k != "zeit"} != neu or not self.erreichbar.get(adresse, False)
         self.rechner[adresse] = {**neu, "zeit": time.time()}
@@ -2646,7 +2655,7 @@ class RechnerDialoge:
             geaendert = True
         if geaendert:
             log.info("Dialoge %s (%s): %d offen", adresse, neu["name"], len(dialoge))
-            await asyncio.to_thread(self._sichern)
+            await self._sichern()
             await self._verteilen()
         return web.json_response({"ok": True})
 
@@ -2665,7 +2674,7 @@ class RechnerDialoge:
         treffer = [str(i) for i in ids if str(i) in offen]
         if treffer:
             self.antworten.setdefault(adresse, {}).update({i: wahl for i in treffer})
-            await asyncio.to_thread(self._sichern)
+            await self._sichern()
             await self._verteilen()
         return web.json_response({"ok": True, "erledigt": treffer})
 

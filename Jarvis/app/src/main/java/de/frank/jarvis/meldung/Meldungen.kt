@@ -396,6 +396,9 @@ object Meldungen {
     }
 
     /** Noch nicht gesprochenes Vorlesen dieser Art verwerfen (etwa nach „Heute still“); mit [schluessel] nur das einer Meldung. */
+    /** Wartet für diese Meldung noch ein Vorlesen (es hat noch nicht begonnen oder spricht gerade)? */
+    fun vorlesenWartet(art: Meldungsart, schluessel: String): Boolean = wartend.containsKey("${art.id}:$schluessel")
+
     fun vorlesenAbbrechen(art: Meldungsart, schluessel: String? = null) {
         wartend.keys.filter { if (schluessel == null) it.startsWith("${art.id}:") else it == "${art.id}:$schluessel" }.forEach { wartend.remove(it)?.cancel() }
     }

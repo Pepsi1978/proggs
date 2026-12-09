@@ -112,6 +112,9 @@ class FernsteuerungActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); verbinden() }
+    // Solange Frank diesen Rechner vor sich hat, sagt Jarvis dessen Bestätigungsdialoge nicht an (RechnerDialoge).
+    override fun onResume() { super.onResume(); RechnerDialoge.fernwartungVorn = ziel }
+    override fun onPause() { if (RechnerDialoge.fernwartungVorn == ziel) RechnerDialoge.fernwartungVorn = null; super.onPause() }
     // Wer das Fenster verlässt, findet es beim Zurückkehren ohne Tastatur wieder.
     override fun onStop() { super.onStop(); tastaturZu(); trennen() }
 

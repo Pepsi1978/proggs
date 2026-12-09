@@ -55,6 +55,10 @@ import kotlinx.coroutines.launch
 class RechnerDialogActivity : ComponentActivity() {
     private var verbindet by mutableStateOf<Fernziel?>(null)
     private var start: Job? = null
+    /** Nach einem Neustart von Jarvis ist der Stand leer: erst vom Relay holen, dann entscheiden, ob noch etwas offen ist. */
+    private var geladen by mutableStateOf(RechnerDialoge.lage.value.isNotEmpty())
+    /** „Ja, Fernwartung“ aus der Benachrichtigung: erst in onResume ausführen, vorher scheitert das Entsperren (Fenster noch unsichtbar). */
+    private var ausstehendJa: Fernziel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,11 +69,17 @@ class RechnerDialogActivity : ComponentActivity() {
             JarvisTheme(einst.modus, einst.design) {
                 val lage by RechnerDialoge.lage.collectAsState()
                 val offen = lage.values.filter { it.offen.isNotEmpty() }.sortedBy { it.ziel.ordinal }
-                LaunchedEffect(offen.isEmpty(), verbindet) { if (offen.isEmpty() && verbindet == null) finish() }
+                LaunchedEffect(offen.isEmpty(), verbindet, geladen) { if (offen.isEmpty() && verbindet == null && geladen) finish() }
                 Inhalt(offen)
             }
         }
+        if (!geladen) lifecycleScope.launch { RechnerDialoge.laden(this@RechnerDialogActivity); geladen = true }
         wahlAusAbsicht(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ausstehendJa?.let { ausstehendJa = null; ja(it) }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -82,7 +92,7 @@ class RechnerDialogActivity : ComponentActivity() {
     private fun wahlAusAbsicht(intent: android.content.Intent) {
         if (intent.getStringExtra(EXTRA_WAHL) != "ja") return
         intent.removeExtra(EXTRA_WAHL)
-        Fernziel.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_ZIEL) }?.let { ja(it) }
+        ausstehendJa = Fernziel.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_ZIEL) }
     }
 
     private fun ja(ziel: Fernziel) {
@@ -102,11 +112,13 @@ class RechnerDialogActivity : ComponentActivity() {
         verbindet = ziel
         start?.cancel()
         start = lifecycleScope.launch {
+            if (!geladen) { RechnerDialoge.laden(this@RechnerDialogActivity); geladen = true }
             val da = RechnerStatus.schnell()
             verbindet = null
             if (ziel in da) {
                 RechnerDialoge.antworten(this@RechnerDialogActivity, ziel, "ja")
-                Fernwartung.oeffnen(this@RechnerDialogActivity, ziel)
+                // In die normale Jarvis-Aufgabe: Dieses Fenster hat eine eigene, die nicht in den letzten Apps steht.
+                Fernwartung.oeffnen(this@RechnerDialogActivity, ziel, neueAufgabe = true)
                 finish()
             } else hinweis("${ziel.nominativ} ist für die Fernwartung gerade nicht erreichbar. Die Rückfrage bleibt offen.")
         }

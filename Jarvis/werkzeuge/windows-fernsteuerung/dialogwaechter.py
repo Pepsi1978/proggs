@@ -27,6 +27,7 @@ import urllib.request
 ABSTAND_S = 2
 VERWEIL_S = 4
 PULS_S = 30
+KARENZ_DURCHGAENGE = 3  # so oft darf ein gemeldeter Dialog fehlen, bevor er als geschlossen gilt
 HINWEIS_MAX = 160
 DATEI = os.path.abspath(__file__)
 
@@ -180,7 +181,7 @@ def programm_von(hwnd) -> tuple:
 
 SKRIPTE = {"powershell", "pwsh", "wscript", "cscript", "cmd", "conhost", "mshta", "python", "pythonw"}
 PROGRAMMNAMEN = {"msiexec": "Windows Installer", "explorer": "Explorer", "UpdaterZentrale": "Update-Zentrale", "OpenLauncher": "OpenLauncher"}
-UEBERGEHEN = {"dialogwaechter", "fernsteuerung", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "TextInputHost", "LockApp"}
+UEBERGEHEN = {"ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "TextInputHost", "LockApp"}
 DATEIDIALOG = {"DirectUIHWND", "SHELLDLL_DefView", "ComboBoxEx32", "SysTreeView32", "ToolbarWindow32"}
 VERTRAULICH = re.compile(r"(?i)passw|kennwort|\bpin\b|token|geheim|secret|api[- ]?key|zugangsdaten|anmeldedaten|code\s*:|\btan\b|iban")
 
@@ -254,19 +255,21 @@ def erkennen() -> tuple:
             user32.GetWindowRect(h, ctypes.byref(r))
             if r.right - r.left < 120 or r.bottom - r.top < 60:
                 continue
+            pid, exe = programm_von(h)
+            if pid == os.getpid() or exe in UEBERGEHEN:
+                continue
+            # Windows-Anmeldung (Fensterklasse „Credential Dialog Xaml Host“, meist ohne gesperrten Besitzer): vor dem Klassenfilter.
+            if exe.lower() == "credentialuibroker":
+                if not any(d["id"] == "anmeldung" for d in ergebnis):
+                    ergebnis.append({"id": "anmeldung", "programm": "Windows", "titel": "", "hinweis": "", "schutz": "kennwort",
+                                     "beschreibung": "eine Anmeldung oder Kennwortabfrage von Windows"})
+                continue
             k = klasse(h)
             besitzer = user32.GetWindow(h, GW_OWNER)
             modal = bool(besitzer) and not user32.IsWindowEnabled(besitzer)
             if k != "#32770" and not modal:
                 continue
-            pid, exe = programm_von(h)
-            if exe in UEBERGEHEN:
-                continue
             titel = text(h)
-            if exe.lower() == "credentialuibroker":
-                ergebnis.append({"id": f"w{h:x}", "programm": "Windows", "titel": "", "hinweis": "", "schutz": "kennwort",
-                                 "beschreibung": "eine Anmeldung oder Kennwortabfrage von Windows"})
-                continue
             w = inhalt(h) if k == "#32770" else {"knoepfe": [], "texte": [], "geheim": False, "datei": False}
             # Sichern/Öffnen-Fenster und klassische Dialoge ohne Schaltfläche zählen nicht.
             if w["datei"] or (k == "#32770" and not w["knoepfe"]):
@@ -290,14 +293,15 @@ def erkennen() -> tuple:
 
 # ---------------------------------------------------------------- Senden und Schleife
 
-def senden(host: str, token: str, rumpf: dict) -> bool:
+def senden(host: str, token: str, rumpf: dict, still: bool = False) -> bool:
     anfrage = urllib.request.Request(f"https://{host}/pc/dialoge", method="POST", data=json.dumps(rumpf, ensure_ascii=False).encode("utf-8"),
                                      headers={"X-Jarvis-Token": token, "Content-Type": "application/json; charset=utf-8"})
     try:
         with urllib.request.urlopen(anfrage, timeout=10) as antwort:
             return antwort.status == 200
     except (urllib.error.URLError, OSError) as fehler:
-        log(f"Senden gescheitert: {fehler}")
+        if not still:
+            log(f"Senden gescheitert: {fehler}")
         return False
 
 
@@ -316,28 +320,40 @@ def main() -> None:
     name = socket.gethostname()
     log(f"Gestartet, Tunnel: {tunnel_adresse()}")
     erste_sicht, zuletzt_stand, zuletzt_zeit = {}, None, 0.0
+    bekannt = {}  # id -> [Dialog, Durchgänge ohne Sicht] (Karenz gegen kurze Lücken)
+    gesperrt = False
+    gestartet, naechster_versuch, pause, fehler_gemeldet = time.time(), 0.0, 5, False
     while True:
         jetzt = time.time()
         try:
             gefunden, gesperrt = erkennen()
+            ids = {d["id"] for d in gefunden}
+            for d in gefunden:
+                bekannt[d["id"]] = [d, 0]
+            for i in list(bekannt):
+                if i not in ids:
+                    bekannt[i][1] += 1
+                    if bekannt[i][1] > KARENZ_DURCHGAENGE:
+                        del bekannt[i]
         except Exception as fehler:
+            # Ein gescheiterter Durchgang ist kein leerer Stand: Der bisherige gilt weiter.
             log(f"Erkennung gescheitert: {type(fehler).__name__}: {fehler}")
-            gefunden, gesperrt = [], False
-        ids = {d["id"] for d in gefunden}
-        erste_sicht = {i: t for i, t in erste_sicht.items() if i in ids}
-        for d in gefunden:
-            erste_sicht.setdefault(d["id"], jetzt)
-        gemeldet = [d for d in gefunden if jetzt - erste_sicht[d["id"]] >= VERWEIL_S]
+        erste_sicht = {i: t for i, t in erste_sicht.items() if i in bekannt}
+        for i in bekannt:
+            erste_sicht.setdefault(i, jetzt)
+        gemeldet = sorted((e[0] for e in bekannt.values() if jetzt - erste_sicht[e[0]["id"]] >= VERWEIL_S), key=lambda d: d["id"])
         stand = json.dumps([gemeldet, gesperrt], sort_keys=True, ensure_ascii=False)
         adresse = tunnel_adresse()
-        if adresse and (stand != zuletzt_stand or jetzt - zuletzt_zeit >= PULS_S):
-            if stand != zuletzt_stand:
-                log(f"Stand: {len(gemeldet)} Dialog(e) " + ", ".join(f"{d['programm']} [{d['schutz']}]" for d in gemeldet))
+        # Nach dem Start erst senden, wenn offene Dialoge ihre Verweildauer erreicht haben (kein leerer Erststand).
+        eingeschwungen = jetzt - gestartet >= VERWEIL_S + ABSTAND_S * KARENZ_DURCHGAENGE
+        if eingeschwungen and adresse and jetzt >= naechster_versuch and (stand != zuletzt_stand or jetzt - zuletzt_zeit >= PULS_S):
             rumpf = {"adresse": adresse, "name": name, "system": "windows", "gesperrt": gesperrt, "ax": True, "puls_s": PULS_S, "dialoge": gemeldet}
-            if senden(host, token, rumpf):
-                zuletzt_stand, zuletzt_zeit = stand, jetzt
+            if senden(host, token, rumpf, still=fehler_gemeldet):
+                if stand != zuletzt_stand:
+                    log(f"Stand: {len(gemeldet)} Dialog(e) " + ", ".join(f"{d['programm']} [{d['schutz']}]" for d in gemeldet))
+                zuletzt_stand, zuletzt_zeit, pause, fehler_gemeldet = stand, jetzt, 5, False
             else:
-                zuletzt_zeit = jetzt - PULS_S + 5
+                naechster_versuch, pause, fehler_gemeldet = jetzt + pause, min(PULS_S, pause * 2), True
         try:
             if os.path.getmtime(DATEI) != stand_datei:
                 log("Neue Fassung, Neustart")

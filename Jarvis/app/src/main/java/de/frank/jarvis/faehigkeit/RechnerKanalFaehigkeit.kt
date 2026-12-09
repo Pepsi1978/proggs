@@ -379,7 +379,7 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
 /** Was je Rechner anders ist: Name, Wege beim Relay, Speicher. Der Kanal selbst ist für alle gleich.
  *  meldung: Basis der Meldungs-ids, belegt wird meldung + 0..0xFFF. Belegte Bereiche der App: feste ids unter 20_000,
  *  Erinnerungen/Dienst 20_000–119_999, Zeitablauf 140_000–144_095, Ablage 200_000–299_999, Programmieren 300_000–365_535,
- *  Kanäle Mac 400_000, HP 410_000, Power-PC 420_000, Helferablauf 430_000 (je +0xFFF). Neuer Kanal: nächster freier Zehntausender. */
+ *  Kanäle Mac 400_000, HP 410_000, Power-PC 420_000, Helferablauf 430_000 (je +0xFFF), Rechnerdialoge 440_000 (+ Fernziel-Nummer). Neuer Kanal: nächster freier Zehntausender. */
 class RechnerArt(
     val id: String, val name: String, val rechner: String, val speicher: String, val kanalWeg: String, val startWeg: String, val meldung: Int,
     val beschreibung: String, val hinweise: String, val startBeschreibung: String, val helferKatalog: Boolean,

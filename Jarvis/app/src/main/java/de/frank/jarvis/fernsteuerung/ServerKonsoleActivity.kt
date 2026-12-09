@@ -235,7 +235,11 @@ class ServerKonsoleActivity : ComponentActivity() {
         try { ton.startTone(ToneGenerator.TONE_PROP_BEEP, 120); delay(160) } finally { ton.release() }
     }
 
+    // Solange Frank die Konsole vor sich hat, sagt Jarvis die Abfragen des Servers nicht an (RechnerDialoge).
+    override fun onResume() { super.onResume(); RechnerDialoge.fernwartungVorn = Fernziel.SERVER }
+
     override fun onPause() {
+        if (RechnerDialoge.fernwartungVorn == Fernziel.SERVER) RechnerDialoge.fernwartungVorn = null
         // Im Hintergrund nie aufnehmen, auch nicht, wenn die Aufnahme gerade erst vorbereitet wird. Eine laufende Umwandlung darf zu Ende gehen.
         if (haelt) { aufnahmeAbbrechen(); melden("", "Die Aufnahme wurde beendet, weil die Konsole nicht mehr vorn war.") }
         super.onPause()

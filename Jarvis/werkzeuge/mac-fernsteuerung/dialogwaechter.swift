@@ -25,6 +25,10 @@ let ABSTAND_S: Double = 2
 let VERWEIL_S: Double = 4
 let PULS_S: Double = 30
 let HINWEIS_MAX = 160
+/// So viele Durchgänge darf ein gemeldeter Dialog fehlen, bevor er als geschlossen gilt: Ein Programm, das einmal nicht binnen 0,4 s
+/// antwortet, ließe ihn sonst verschwinden, und Franks Antwort fiele weg (danach käme dieselbe Ansage noch einmal).
+let KARENZ_DURCHGAENGE = 3
+let LOG_MAX: UInt64 = 1_000_000
 
 func log(_ s: String) {
     let f = DateFormatter(); f.dateFormat = "dd.MM. HH:mm:ss"
@@ -123,12 +127,6 @@ func ax(_ e: AXUIElement, _ attr: String) -> CFTypeRef? {
 }
 func axText(_ e: AXUIElement, _ attr: String) -> String { (ax(e, attr) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
 func axKinder(_ e: AXUIElement) -> [AXUIElement] { (ax(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
-func axPunkt(_ e: AXUIElement) -> CGPoint {
-    guard let v = ax(e, kAXPositionAttribute), CFGetTypeID(v) == AXValueGetTypeID() else { return .zero }
-    var p = CGPoint.zero
-    AXValueGetValue(v as! AXValue, .cgPoint, &p)
-    return p
-}
 
 /// Stabile Kennung (FNV-1a): Swifts Hasher wechselt je Prozessstart, ein neu gestarteter Wächter meldete sonst alles neu.
 func fnv(_ s: String) -> String {
@@ -196,8 +194,8 @@ func pruefen(_ k: AXUIElement, pid: pid_t, programm: String, skript: Bool, fenst
     if hinweis.count > HINWEIS_MAX { hinweis = String(hinweis.prefix(HINWEIS_MAX - 1)) + "…" }
     let zeigTitel = (inhalt.geheim || VERTRAULICH.firstMatch(in: ueberschrift, range: NSRange(location: 0, length: ueberschrift.utf16.count)) != nil) ? "" : String(ueberschrift.prefix(120))
     let (prog, satz) = beschreibung(programm: programm, skript: skript, titel: zeigTitel, text: hinweis)
-    let p = axPunkt(k)
-    let id = "m\(pid)-" + fnv("\(art)|\(ueberschrift)|\(inhalt.knoepfe.joined(separator: ","))|\(Int(p.x))|\(Int(p.y))")
+    // Ohne Position: Verschiebt Frank den Dialog (etwa per Fernwartung), bleibt es derselbe.
+    let id = "m\(pid)-" + fnv("\(art)|\(ueberschrift)|\(inhalt.knoepfe.joined(separator: ","))")
     return Dialog(id: id, programm: prog, titel: zeigTitel, hinweis: hinweis, beschreibung: satz, schutz: inhalt.geheim ? "kennwort_app" : "")
 }
 
@@ -260,7 +258,7 @@ func senden(_ zugang: (host: String, token: String), _ rumpf: [String: Any]) -> 
     var ok = false
     URLSession.shared.dataTask(with: anfrage) { _, antwort, fehler in
         ok = (antwort as? HTTPURLResponse)?.statusCode == 200
-        if !ok { log("Senden gescheitert: \((antwort as? HTTPURLResponse)?.statusCode ?? 0) \(fehler?.localizedDescription ?? "")") }
+        if !ok && !letzterFehlerGemeldet { log("Senden gescheitert: \((antwort as? HTTPURLResponse)?.statusCode ?? 0) \(fehler?.localizedDescription ?? "")") }
         fertig.signal()
     }.resume()
     _ = fertig.wait(timeout: .now() + 15)
@@ -283,27 +281,55 @@ let eigenerStand = (try? FileManager.default.attributesOfItem(atPath: eigeneDate
 log("Gestartet, Bedienungshilfen: \(AXIsProcessTrusted() ? "ja" : "nein"), Tunnel: \(tunnelAdresse())")
 
 var ersteSicht: [String: Date] = [:]
+/// Zuletzt gesehener Dialog und wie viele Durchgänge er seither fehlt (Karenz).
+var bekannt: [String: (dialog: Dialog, fehlt: Int)] = [:]
 var zuletztZeit = Date.distantPast
 var zuletztStand = ""
+var naechsterVersuch = Date.distantPast
+var fehlerPause: Double = 5
+var letzterFehlerGemeldet = false
+let gestartet = Date()
+
+/// stderr hängt starten.command mit >> an: über LOG_MAX leeren, sonst wächst die Datei ohne Grenze.
+func logBegrenzen() {
+    var st = stat()
+    if fstat(2, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, UInt64(st.st_size) > LOG_MAX { _ = ftruncate(2, 0) }
+}
 
 while true {
     autoreleasepool {
         let jetzt = Date()
         let gefunden = erkennen()
-        // Verweildauer: erst melden, wenn ein Dialog seit VERWEIL_S ununterbrochen offen ist.
+        // Karenz: Ein gesehener Dialog bleibt, bis er KARENZ_DURCHGAENGE Durchgänge in Folge fehlt.
         let ids = Set(gefunden.map { $0.id })
-        ersteSicht = ersteSicht.filter { ids.contains($0.key) }
-        for d in gefunden where ersteSicht[d.id] == nil { ersteSicht[d.id] = jetzt }
-        let gemeldet = gefunden.filter { jetzt.timeIntervalSince(ersteSicht[$0.id]!) >= VERWEIL_S }
+        for d in gefunden { bekannt[d.id] = (d, 0) }
+        for (id, e) in bekannt where !ids.contains(id) { bekannt[id] = (e.dialog, e.fehlt + 1) }
+        bekannt = bekannt.filter { $0.value.fehlt <= KARENZ_DURCHGAENGE }
+        ersteSicht = ersteSicht.filter { bekannt[$0.key] != nil }
+        for id in bekannt.keys where ersteSicht[id] == nil { ersteSicht[id] = jetzt }
+        // Verweildauer: erst melden, wenn ein Dialog seit VERWEIL_S offen ist.
+        let gemeldet = bekannt.values.map { $0.dialog }.filter { jetzt.timeIntervalSince(ersteSicht[$0.id]!) >= VERWEIL_S }.sorted { $0.id < $1.id }
         let istGesperrt = gesperrt()
-        let stand = gemeldet.map { "\($0.id)|\($0.titel)|\($0.hinweis)" }.sorted().joined(separator: "\n") + "|\(istGesperrt)"
-        if stand != zuletztStand || jetzt.timeIntervalSince(zuletztZeit) >= PULS_S {
-            let rumpf: [String: Any] = ["adresse": tunnelAdresse(), "name": rechnerName(), "system": "mac", "gesperrt": istGesperrt,
+        let stand = gemeldet.map { "\($0.id)|\($0.titel)|\($0.hinweis)" }.joined(separator: "\n") + "|\(istGesperrt)"
+        let adresse = tunnelAdresse()
+        // Nach dem Start erst senden, wenn offene Dialoge ihre Verweildauer erreicht haben: Ein leerer Erststand
+        // nähme beim Relay Franks Antworten weg, und dieselben Dialoge würden neu angesagt.
+        let eingeschwungen = jetzt.timeIntervalSince(gestartet) >= VERWEIL_S + ABSTAND_S * Double(KARENZ_DURCHGAENGE)
+        if eingeschwungen, !adresse.isEmpty, jetzt >= naechsterVersuch, stand != zuletztStand || jetzt.timeIntervalSince(zuletztZeit) >= PULS_S {
+            let rumpf: [String: Any] = ["adresse": adresse, "name": rechnerName(), "system": "mac", "gesperrt": istGesperrt,
                                         "ax": AXIsProcessTrusted(), "puls_s": Int(PULS_S), "dialoge": gemeldet.map { $0.json }]
-            if stand != zuletztStand { log("Stand: \(gemeldet.count) Dialog(e)\(gemeldet.isEmpty ? "" : ": " + gemeldet.map { "\($0.programm) [\($0.schutz)]" }.joined(separator: ", "))") }
-            if senden(zugang, rumpf) { zuletztStand = stand; zuletztZeit = jetzt }
-            else { zuletztZeit = jetzt.addingTimeInterval(-PULS_S + 5) }  // in 5 s erneut versuchen
+            if senden(zugang, rumpf) {
+                if stand != zuletztStand { log("Stand: \(gemeldet.count) Dialog(e)\(gemeldet.isEmpty ? "" : ": " + gemeldet.map { "\($0.programm) [\($0.schutz)]" }.joined(separator: ", "))") }
+                if letzterFehlerGemeldet { log("Relay wieder erreichbar") }
+                zuletztStand = stand; zuletztZeit = jetzt; fehlerPause = 5; letzterFehlerGemeldet = false
+            } else {
+                // Wiederholen mit wachsender Pause (5 s bis PULS_S); protokolliert wird nur der erste Fehler einer Reihe.
+                naechsterVersuch = jetzt.addingTimeInterval(fehlerPause)
+                fehlerPause = min(PULS_S, fehlerPause * 2)
+                letzterFehlerGemeldet = true
+            }
         }
+        logBegrenzen()
         // Neue Fassung (bauen.sh): beenden, die Schleife in starten.command startet die neue.
         if let s = eigenerStand, let neu = (try? FileManager.default.attributesOfItem(atPath: eigeneDatei)[.modificationDate] as? Date) ?? nil, neu != s {
             log("Neue Fassung, Neustart"); exit(0)
