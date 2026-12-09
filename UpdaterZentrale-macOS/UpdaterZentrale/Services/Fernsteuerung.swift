@@ -149,7 +149,7 @@ final class Fernsteuerung {
                 abweisen(kennung, art, "Am Mac läuft bereits ein Vorgang – es wird nichts doppelt installiert.")
                 return
             }
-            beginnen(kennung, art, modell.belegt || !modell.erstePruefungFertig ? "Wartet auf das Ende der laufenden Prüfung …" : "Startet …")
+            beginnen(kennung, art, warteText(modell))
             guard await frei(900) else {
                 return setzen(["phase": "fehler", "text": "Am Mac lief nach 15 Minuten immer noch ein anderer Vorgang – nichts installiert.", "ende": jetzt])
             }
@@ -168,14 +168,14 @@ final class Fernsteuerung {
                 return
             }
             let name = modell.programme.first { $0.eintrag.id.lowercased() == id.lowercased() }?.name ?? id
-            beginnen(kennung, art, modell.belegt || !modell.erstePruefungFertig ? "Wartet auf das Ende der laufenden Prüfung …" : "Startet …")
+            beginnen(kennung, art, warteText(modell))
             setzen(["id": id, "name": name])
             guard await frei(900) else {
-                return setzen(["phase": "fehler", "text": "Am Mac lief nach 15 Minuten immer noch ein anderer Vorgang – nichts installiert.", "ende": jetzt])
+                return setzen(["phase": "abgewiesen", "text": "Am Mac lief nach 15 Minuten immer noch ein anderer Vorgang – nichts installiert.", "ende": jetzt])
             }
             let e = modell.fernEinzelPlan(id)
             if let grund = e.grund {
-                return setzen(["phase": e.offen ? "fehler" : "fertig", "ids": [String](), "ergebnisse": [[String: Any]](), "text": grund, "ende": jetzt])
+                return setzen(["phase": e.phase, "ids": [String](), "ergebnisse": [[String: Any]](), "text": grund, "ende": jetzt])
             }
             setzen(["ids": e.plan.map(\.programm.eintrag.id), "kritisch": e.kritisch, "text": "Installiert \(e.name) …"])
             await modell.fernInstallieren(e.plan, kritisch: e.kritisch)
@@ -186,6 +186,11 @@ final class Fernsteuerung {
     }
 
     private var jetzt: Double { Date().timeIntervalSince1970 }
+
+    private func warteText(_ modell: HauptViewModel) -> String {
+        if modell.laufArt == "pruefung" || !modell.erstePruefungFertig { return "Wartet auf das Ende der laufenden Prüfung …" }
+        return modell.belegt ? "Wartet auf das Ende des laufenden Vorgangs am Mac …" : "Startet …"
+    }
 
     /// Wertet die Berichte der Karten aus, die seit Beginn des Vorgangs geschrieben wurden.
     private func abschliessen() {
@@ -211,7 +216,7 @@ final class Fernsteuerung {
             ergebnisse.append(e)
         }
         let phase = ok == ids.count ? "fertig" : (ok > 0 ? "teilweise" : "fehler")
-        let text = ids.count == 1 && phase == "fehler"
+        let text = vorgang?["art"] as? String == "einzeln" && phase == "fehler"
             ? "Nicht installiert: " + (ergebnisse.first?["text"] as? String ?? "Grund unbekannt")
             : phase == "fertig"
             ? (ids.count == 1 ? "Update bestätigt installiert." : "Alle \(ids.count) Updates bestätigt installiert.")
@@ -249,8 +254,9 @@ final class Fernsteuerung {
         guard let modell else { return }
         let liste: [[String: Any]] = modell.programme.compactMap { p in
             let fehler = p.zustand == .fehler
-            let erneut = !p.hatUpdate && HauptViewModel.einzelMoeglich(p)
-            guard p.hatUpdate || fehler || p.istBeschaeftigt || p.uebernahmeOffen else { return nil }
+            let fehlschlag = modell.letzterFehlschlag(p)
+            let erneut = !p.hatUpdate && modell.einzelMoeglich(p)
+            guard p.hatUpdate || fehler || p.istBeschaeftigt || p.uebernahmeOffen || erneut else { return nil }
             var e: [String: Any] = [
                 "id": p.eintrag.id, "name": p.name, "inst": p.installierteVersion, "verf": p.verfuegbareVersion,
                 "kritisch": p.eintrag.istCliKritisch, "update": p.hatUpdate, "fehler": fehler, "laeuft": p.istBeschaeftigt,
@@ -259,10 +265,8 @@ final class Fernsteuerung {
             ]
             if let grund = p.eintrag.cliKritischGrund { e["grund"] = kurz(grund, 140) }
             // Letztes Update gescheitert: Jarvis zeigt es in seiner Gruppe mit Grund und „Erneut versuchen“.
-            if erneut || (p.hatUpdate && p.letzterBericht.map { $0.istFehler && Date().timeIntervalSince($0.zeit) < 86_400 } == true) {
-                e["erneut"] = true
-                e["updateFehler"] = kurz(HauptViewModel.grund(p.letzterBericht), 160)
-            }
+            if erneut { e["erneut"] = true }
+            if let fehlschlag, erneut || p.hatUpdate { e["updateFehler"] = kurz(HauptViewModel.grund(fehlschlag), 160) }
             return e
         }
         let f = modell.fortschritt

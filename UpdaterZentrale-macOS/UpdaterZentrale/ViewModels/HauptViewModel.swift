@@ -481,26 +481,33 @@ final class HauptViewModel {
     }
 
     /// Ein einzelnes Update aus Jarvis (Knopf „Aktualisieren“ je Programm): ein Ein-Schritt-Plan durch denselben Sammellauf.
-    /// Geht auch für ein zuvor gescheitertes Update (erneut versuchen). Sonst ein Grund und ob das Update noch offen ist.
-    func fernEinzelPlan(_ id: String) -> (plan: [Sammelplan.Schritt], kritisch: Bool, name: String, grund: String?, offen: Bool) {
-        guard let p = programme.first(where: { $0.eintrag.id.lowercased() == id.lowercased() }) else {
-            return ([], false, id, "Das Programm steht nicht mehr im Katalog.", false)
+    /// Geht auch für ein eben gescheitertes oder abgebrochenes Update (erneut versuchen). Sonst Phase und Grund:
+    /// „fertig“ (kein Update mehr offen), „abgewiesen“ (wartet auf eine Voraussetzung) oder „fehler“ (nicht im Katalog).
+    func fernEinzelPlan(_ id: String) -> (plan: [Sammelplan.Schritt], kritisch: Bool, name: String, grund: String?, phase: String) {
+        guard !id.isEmpty, let p = programme.first(where: { $0.eintrag.id.lowercased() == id.lowercased() }) else {
+            return ([], false, id, "Das Programm steht nicht mehr im Katalog – nichts installiert.", "fehler")
         }
-        guard Self.einzelMoeglich(p) else { return ([], false, p.name, "Kein Update mehr offen.", false) }
-        let offeneIds = Set(programme.filter { $0.hatUpdate && $0.eintrag.id != p.eintrag.id }.map { $0.eintrag.id.lowercased() })
+        guard einzelMoeglich(p) else { return ([], false, p.name, "Kein Update mehr offen.", "fertig") }
+        let offeneIds = Set(programme.filter { $0.eintrag.id != p.eintrag.id && einzelMoeglich($0) }.map { $0.eintrag.id.lowercased() })
         if let vor = p.eintrag.nach.first(where: { offeneIds.contains($0.lowercased()) }) {
             let vorName = programme.first { $0.eintrag.id.lowercased() == vor.lowercased() }?.name ?? vor
-            return ([], false, p.name, "Wartet auf das Update von \(vorName) – das zuerst installieren.", true)
+            return ([], false, p.name, "Wartet auf das Update von \(vorName) – das zuerst installieren.", "abgewiesen")
         }
-        let kritisch = p.eintrag.istCliKritisch || p.eintrag.nach.contains { id in
-            programme.contains { $0.eintrag.id.lowercased() == id.lowercased() && $0.eintrag.istCliKritisch && $0.hatUpdate }
-        }
-        return (Sammelplan.planen([p]), kritisch, p.name, nil, true)
+        return (Sammelplan.planen([p]), p.eintrag.istCliKritisch, p.name, nil, "")
     }
 
-    /// Offenes Update oder ein gescheitertes, das sich erneut starten lässt.
-    static func einzelMoeglich(_ p: ProgrammViewModel) -> Bool {
-        p.hatUpdate || (p.zustand == .fehler && p.letzterBericht?.istFehler == true && !p.istBeschaeftigt)
+    /// Offenes Update oder ein eben gescheitertes/abgebrochenes, das sich erneut starten lässt.
+    func einzelMoeglich(_ p: ProgrammViewModel) -> Bool {
+        p.hatUpdate || ((p.zustand == .fehler || p.zustand == .abgebrochen) && letzterFehlschlag(p) != nil)
+    }
+
+    /// Der Bericht des letzten Updates, wenn es scheiterte oder abgebrochen wurde und noch zählt: höchstens 24 h alt, nach der
+    /// letzten Gesamtprüfung (sonst gilt deren Befund) und am Mac nicht weggeklickt. Nil während das Programm beschäftigt ist.
+    func letzterFehlschlag(_ p: ProgrammViewModel) -> UpdateBericht? {
+        guard !p.istBeschaeftigt, let b = p.letzterBericht, b.istFehler || b.ergebnis == .abgebrochen,
+              Date().timeIntervalSince(b.zeit) < 86_400, b.zeit > (pruefungEnde ?? .distantPast) else { return nil }
+        if let marke = einstellungen.fuer(p.eintrag.id).fehlerQuittiertBis, marke >= b.zeit { return nil }
+        return b
     }
 
     func fernInstallieren(_ plan: [Sammelplan.Schritt], kritisch: Bool) async {
