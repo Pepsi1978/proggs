@@ -603,6 +603,8 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
                 }
                 Text("Weitere Apps wie das Journal lassen sich hier später andocken.", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
             }
+            // ---------------------------------------------------------------- Suno
+            SunoBereich()
         }
 
         if (reiter == "system") {

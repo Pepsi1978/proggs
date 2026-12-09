@@ -648,7 +648,8 @@ class JarvisAgent(context: Context) {
 
     /** Der gleichbleibende Teil der Anweisung, je Auswahl an Fähigkeiten einmal im Prozess gebaut. */
     private fun festerTeil(faehigkeiten: List<de.frank.jarvis.faehigkeit.Faehigkeit>): String =
-        FESTE_TEILE.getOrPut(faehigkeiten.joinToString(",") { it.id }) {
+        // Suno meldet sein Werkzeugangebot erst nach der Anmeldung: Ändert es sich, baut die feste Anweisung neu.
+        FESTE_TEILE.getOrPut(faehigkeiten.joinToString(",") { if (it is de.frank.jarvis.faehigkeit.SunoFaehigkeit) "${it.id}#${it.fassung}" else it.id }) {
             buildString {
                 append("Du bist Jarvis, Franks persönlicher Assistent auf seinem ${de.frank.jarvis.data.Geraet.wort}. Du sprichst Frank mit „du“ an, antwortest so kurz, wie es die Frage erlaubt, ")
                 append("klar und freundlich in gutem Deutsch, ohne ids.\n")
