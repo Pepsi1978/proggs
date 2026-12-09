@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Handy-Fernsteuerung der Mac-Updater-Zentrale (Android-Karte); am Mac selbst hat die Updater-Zentrale macOS die Einzel-Knöpfe schon (1.0.69/1.0.70), Relay und Brücke sind nicht JarvisMac",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-09T13:27:33+01:00",
- "versuch": 1
+ "zeit": "2026-12-09T13:31:23+01:00"
 }
