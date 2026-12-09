@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "handyseitig: Android-Dialoganzeige, Benachrichtigung und Fernwartung; der Mac-Dialogwächter liegt in Jarvis/werkzeuge/mac-fernsteuerung, nicht in JarvisMac",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-09T14:17:54+01:00",
- "versuch": 1
+ "zeit": "2026-12-09T14:25:45+01:00"
 }
