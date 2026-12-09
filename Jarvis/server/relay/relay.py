@@ -51,6 +51,9 @@ Programmierauftrags gehen an das Geraet, das ihn gestellt hat (/data/auftrag-ger
 Der Geraeteabgleich (/j/<Geheimnis>/abgleich/..., /data/geraeteabgleich) haelt Jarvis' Gedaechtnis und die Daten der angebundenen
 Apps auf Handy und Tablet gleich; er nutzt dieselbe Technik wie die Ablage, die Rechner-Versionen sehen ihn nicht.
 
+Elfte Aufgabe: Bestätigungsdialoge auf Franks Rechnern (Klasse RechnerDialoge): Dialogwächter melden je Rechner den offenen Stand,
+die Geräte bekommen ihn als {"signal": "rechnerdialoge"} und bieten die Fernwartung zu genau diesem Rechner an.
+
 Neunte Aufgabe: die gemeinsame Ablage aller Jarvis-Versionen (Klasse AblageAbgleich). Einträge, Prompts und ihre Reihenfolge liegen als
 Dokumente mit fortlaufendem Stand in /data/ablage/ablage.db, Dateien und Texte nach ihrem SHA-256 unter /data/ablage/blobs. Jede Version
 meldet sich mit dem Geheimnis ihrer MCP-Adresse (/j/<Geheimnis>/ablage/...) und ihrem Namen („Jarvis Handy“, „Jarvis Mac OS“, „Jarvis Windows“).
@@ -213,6 +216,7 @@ class Relay:
         self.geraete = {HAUPTGERAET: Geraet(HAUPTGERAET)}
         self.offen = {}              # Aufruf-id -> (Future, WebSocket, ueber die der Aufruf ging)
         self.kanaele = []            # AgentenKanal je Rechner: reichen beim Verbinden unquittierte Post nach
+        self.dialoge = None          # RechnerDialoge: reicht beim Verbinden den Stand offener Bestätigungsdialoge nach
         # Welches Geraet einen Programmierauftrag gestellt hat: Dorthin gehen seine Meldungen und Rueckfragen.
         # AUFTRAG_ID -> [Kennung oder "*" (am Rechner gestartete Sitzung: alle Geraete), Zeit]
         self.auftrag_geraet = {}
@@ -391,6 +395,8 @@ class Relay:
                 break
         for kanal in self.kanaele:
             await kanal.nachreichen(ws, kennung)
+        if self.dialoge is not None:
+            await self.dialoge.nachreichen(geraet)
         try:
             async for nachricht in ws:
                 if nachricht.type != WSMsgType.TEXT:
@@ -2542,6 +2548,148 @@ class TendaStand:
                                   "aktion": self.aktion, "fehler": self.fehler, "mac_da": self.kanal.bruecke.da()})
 
 
+DIALOGE_DATEI = ZUSTAND.with_name("rechnerdialoge.json")
+DIALOGE_HOECHSTENS = 20
+DIALOG_SCHUTZ = {"", "kennwort", "system", "kennwort_app", "uac"}
+TUNNEL_ADRESSE = re.compile(r"^10\.8\.0\.\d{1,3}$")
+
+
+class RechnerDialoge:
+    """Bestätigungsdialoge auf Franks Rechnern (Elfte Aufgabe). Die Dialogwächter (Mac: werkzeuge/mac-fernsteuerung/dialogwaechter.swift,
+    Windows: werkzeuge/windows-fernsteuerung/dialogwaechter.py, Server: OpenLauncherServer/bruecke/dialogwaechter.py) melden mit
+    POST /pc/dialoge je Rechner den VOLLSTÄNDIGEN Stand (Zustand, keine Ereignisse) samt Lebenszeichen alle puls_s Sekunden. Der Rechner
+    heißt nach seiner Tunnel-Adresse (10.8.0.x): Daran ordnet Jarvis ihn seinem Fernwartungsziel zu. Jede Änderung geht als
+    {"signal": "rechnerdialoge", "rechner": [...]} an alle verbundenen Geräte, beim Verbinden der aktuelle Stand; ohne Warteschlange,
+    sonst sagte ein Gerät nach einem Funkloch einen längst geschlossenen Dialog an. Bleibt das Lebenszeichen über drei Pulse aus,
+    gilt der Rechner als „nicht erreichbar“ (Stand unbekannt, nicht „geschlossen“). POST /geraet/dialog-antwort (Handy, Tablet):
+    Frank hat Ja (Fernwartung geöffnet) oder Nein gewählt; das schließt die Rückfrage auf allen Geräten. Der Dialog am Rechner bleibt
+    davon unberührt. Verschwindet ein Dialog am Rechner, fällt auch seine Antwort weg."""
+
+    def __init__(self, relay, datei: Path = DIALOGE_DATEI):
+        self.relay = relay
+        self.datei = datei
+        self.rechner = {}      # adresse -> {adresse, name, system, gesperrt, ax, puls_s, dialoge, zeit}
+        self.antworten = {}    # adresse -> {dialog-id: "ja" | "nein"}
+        self.erreichbar = {}   # adresse -> zuletzt gemeldete Erreichbarkeit
+        try:
+            d = json.loads(datei.read_text("utf-8"))
+            self.rechner, self.antworten = d.get("rechner") or {}, d.get("antworten") or {}
+        except Exception:
+            pass
+
+    def _sichern(self) -> None:
+        try:
+            zwischen = self.datei.with_suffix(".neu")
+            zwischen.write_text(json.dumps({"rechner": self.rechner, "antworten": self.antworten}, ensure_ascii=False), "utf-8")
+            os.replace(zwischen, self.datei)
+        except Exception as fehler:
+            log.warning("rechnerdialoge.json nicht geschrieben: %s", fehler)
+
+    def _ist_erreichbar(self, r: dict, jetzt: float) -> bool:
+        return jetzt - float(r.get("zeit") or 0) <= 3 * max(10, int(r.get("puls_s") or 30)) + 5
+
+    def stand(self) -> dict:
+        jetzt = time.time()
+        liste = []
+        for adresse, r in sorted(self.rechner.items()):
+            antworten = self.antworten.get(adresse) or {}
+            liste.append({**{k: v for k, v in r.items() if k != "dialoge"}, "alter_s": int(jetzt - float(r.get("zeit") or 0)),
+                          "erreichbar": self._ist_erreichbar(r, jetzt),
+                          "dialoge": [{**d, **({"antwort": antworten[d["id"]]} if d["id"] in antworten else {})} for d in r.get("dialoge") or []]})
+        return {"signal": "rechnerdialoge", "rechner": liste}
+
+    async def _verteilen(self) -> None:
+        self.erreichbar = {a: self._ist_erreichbar(r, time.time()) for a, r in self.rechner.items()}
+        await self.relay.an_alle(self.stand())
+
+    async def nachreichen(self, geraet) -> None:
+        if self.rechner:
+            await geraet.sende(self.stand())
+
+    @staticmethod
+    def _text(wert, laenge: int) -> str:
+        return str(wert or "").replace("\n", " ").strip()[:laenge]
+
+    async def melden(self, request: web.Request) -> web.Response:
+        """POST /pc/dialoge (Dialogwächter): {"adresse", "name", "system", "gesperrt", "ax", "puls_s", "dialoge": [...]}."""
+        if not darf_pc(request):
+            return web.Response(status=404, text="Not found")
+        roh = await request.read()
+        if len(roh) > 64_000:
+            return web.Response(status=413, text="zu gross")
+        try:
+            daten = json.loads(roh.decode("utf-8"))
+            adresse = str(daten.get("adresse") or "")
+            if not TUNNEL_ADRESSE.match(adresse) or not isinstance(daten.get("dialoge"), list):
+                raise ValueError
+            dialoge = []
+            for d in daten["dialoge"][:DIALOGE_HOECHSTENS]:
+                if not isinstance(d, dict) or not str(d.get("id") or "").strip():
+                    raise ValueError
+                schutz = str(d.get("schutz") or "")
+                dialoge.append({"id": self._text(d["id"], 80), "programm": self._text(d.get("programm"), 80),
+                                "titel": self._text(d.get("titel"), 120), "hinweis": self._text(d.get("hinweis"), 200),
+                                "beschreibung": self._text(d.get("beschreibung"), 160), "schutz": schutz if schutz in DIALOG_SCHUTZ else "system"})
+        except Exception:
+            return web.Response(status=400, text="ungueltig")
+        neu = {"adresse": adresse, "name": self._text(daten.get("name"), 60), "system": self._text(daten.get("system"), 20),
+               "gesperrt": bool(daten.get("gesperrt")), "ax": daten.get("ax") is not False,
+               "puls_s": min(300, max(10, int(daten.get("puls_s") or 30))), "dialoge": dialoge}
+        alt = self.rechner.get(adresse) or {}
+        geaendert = {k: v for k, v in alt.items() if k != "zeit"} != neu or not self.erreichbar.get(adresse, False)
+        self.rechner[adresse] = {**neu, "zeit": time.time()}
+        # Antworten nur für Dialoge behalten, die noch offen sind: Ein neu geöffnetes Fenster wird wieder gemeldet.
+        offen = {d["id"] for d in dialoge}
+        antworten = {i: w for i, w in (self.antworten.get(adresse) or {}).items() if i in offen}
+        if antworten != (self.antworten.get(adresse) or {}):
+            self.antworten[adresse] = antworten
+            geaendert = True
+        if geaendert:
+            log.info("Dialoge %s (%s): %d offen", adresse, neu["name"], len(dialoge))
+            await asyncio.to_thread(self._sichern)
+            await self._verteilen()
+        return web.json_response({"ok": True})
+
+    async def antwort(self, request: web.Request) -> web.Response:
+        """POST /geraet/dialog-antwort (Handy, Tablet): {"adresse", "ids": [...], "wahl": "ja" | "nein"}."""
+        if not darf_handy(request):
+            return web.Response(status=404, text="Not found")
+        try:
+            daten = json.loads((await request.read()).decode("utf-8"))
+            adresse, wahl, ids = str(daten.get("adresse") or ""), str(daten.get("wahl") or ""), daten.get("ids")
+            if not TUNNEL_ADRESSE.match(adresse) or wahl not in ("ja", "nein") or not isinstance(ids, list) or len(ids) > DIALOGE_HOECHSTENS:
+                raise ValueError
+        except Exception:
+            return web.Response(status=400, text="ungueltig")
+        offen = {d["id"] for d in (self.rechner.get(adresse) or {}).get("dialoge") or []}
+        treffer = [str(i) for i in ids if str(i) in offen]
+        if treffer:
+            self.antworten.setdefault(adresse, {}).update({i: wahl for i in treffer})
+            await asyncio.to_thread(self._sichern)
+            await self._verteilen()
+        return web.json_response({"ok": True, "erledigt": treffer})
+
+    async def holen(self, request: web.Request) -> web.Response:
+        """GET /geraet/dialoge (Handy, Tablet): der aktuelle Stand, wie ihn das Signal trägt."""
+        if not darf_handy(request):
+            return web.Response(status=404, text="Not found")
+        return web.json_response(self.stand())
+
+    async def waechter(self, _anwendung) -> None:
+        """Erreichbarkeit nachhalten: Bleibt ein Wächter aus, erfahren die Geräte es, ohne dass er sich meldet."""
+        async def runde():
+            while True:
+                await asyncio.sleep(15)
+                try:
+                    jetzt = time.time()
+                    if any(self._ist_erreichbar(r, jetzt) != self.erreichbar.get(a, False) for a, r in self.rechner.items()):
+                        await self._verteilen()
+                except Exception as fehler:
+                    log.warning("Dialog-Wächter: %s", fehler)
+        _aufgaben.add(t := asyncio.create_task(runde()))
+        t.add_done_callback(_aufgaben.discard)
+
+
 UZ_DATEI = ZUSTAND.with_name("updatezentrale.json")
 UZ_ARTEN = {"pruefen", "unkritisch", "kritisch", "einzeln"}  # einzeln: nur das Programm mit „id“
 CLI_ARTEN = {"cli_aufraeumen", "cli_einstellung"}  # Programmier-CLI aufräumen (Mac-Zentrale), gehen nur an die Brücke
@@ -3056,6 +3204,12 @@ def app() -> web.Application:
     anwendung.router.add_post("/geraet/updatezentrale-befehl", updatezentrale.befehl)
     anwendung.router.add_post("/pc/updatezentrale", updatezentrale.melden)
     anwendung.router.add_get("/geraet/updatezentrale", updatezentrale.holen)
+    dialoge = RechnerDialoge(relay)
+    relay.dialoge = dialoge
+    anwendung.on_startup.append(dialoge.waechter)
+    anwendung.router.add_post("/pc/dialoge", dialoge.melden)
+    anwendung.router.add_post("/geraet/dialog-antwort", dialoge.antwort)
+    anwendung.router.add_get("/geraet/dialoge", dialoge.holen)
     anwendung.router.add_post("/switchbot/hook/{geheim}", switchbot.webhook)
     anwendung.router.add_get("/geraet/switchbot-hook", switchbot.hook_adresse)
     anwendung.router.add_route("*", "/j/{geheimnis}/mcp", relay.mcp)

@@ -169,6 +169,18 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode"
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
+        <!-- Bestätigungsdialoge auf Franks Rechnern (fernsteuerung/RechnerDialoge.kt): Vollbild mit Ja/Nein, auch über dem Sperrbildschirm. -->
+        <activity
+            android:name=".fernsteuerung.RechnerDialogActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="de.frank.jarvis.rechnerdialog"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Jarvis" />
+        <receiver android:name=".fernsteuerung.RechnerDialogEmpfaenger" android:exported="false" />
+
         <!-- Hält MCP-Server und Tunnel am Leben, auch bei gesperrtem Handy. -->
         <service
             android:name=".dienst.JarvisDienst"

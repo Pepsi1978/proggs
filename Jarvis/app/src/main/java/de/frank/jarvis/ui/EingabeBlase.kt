@@ -760,11 +760,8 @@ private fun FernwartungsSymbol() {
     val nurKonsole = de.frank.jarvis.fernsteuerung.RechnerStatus.erreichbar.value?.let { da -> da.isNotEmpty() && da.all { it.konsole } } == true
     val bereich = androidx.compose.runtime.rememberCoroutineScope()
     val sucht = start != null
-    val oeffnen = { z: de.frank.jarvis.fernsteuerung.Fernziel ->
-        if (z.konsole) context.startActivity(android.content.Intent(context, de.frank.jarvis.fernsteuerung.ServerKonsoleActivity::class.java))
-        else context.startActivity(android.content.Intent(context, de.frank.jarvis.fernsteuerung.FernsteuerungActivity::class.java)
-            .putExtra(de.frank.jarvis.fernsteuerung.FernsteuerungActivity.EXTRA_ZIEL, z.name))
-    }
+    // Dieselbe Öffnen-Funktion nutzt die Rückfrage „Bestätigung am Rechner“ (RechnerDialogActivity) mit festem Rechner.
+    val oeffnen = { z: de.frank.jarvis.fernsteuerung.Fernziel -> de.frank.jarvis.fernsteuerung.Fernwartung.oeffnen(context, z) }
     auswahl?.let { da -> RechnerAuswahl(da, { auswahl = null }) { auswahl = null; oeffnen(it) } }
     val beschreibung = if (sucht) "Fernwartung wird vorbereitet, erneut tippen bricht ab" else "Fernwartung Mac, Windows, Power-PC oder Server, " + when (rechnerDa) { true -> if (nurKonsole) "nur die Server-Konsole erreichbar" else "Fernwartung möglich"; false -> "kein Rechner für die Fernwartung erreichbar"; null -> "Verbindung wird geprüft" }
     SchwebeSymbol(beschreibung, false, {

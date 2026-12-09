@@ -1,4 +1,4 @@
-# Startet Fernsteuerungs-Dienst und Weiterleitung unsichtbar, falls sie nicht schon laufen. Die Aufgabe
+# Startet Fernsteuerungs-Dienst, Weiterleitung und Dialogwächter unsichtbar, falls sie nicht schon laufen. Die Aufgabe
 # „JarvisFernsteuerung“ (einrichten.ps1) ruft das bei der Anmeldung und danach jede Minute auf; beide Teile
 # erkennen einen zweiten Start selbst am belegten Port und beenden sich dann sofort.
 $ErrorActionPreference = 'SilentlyContinue'
@@ -27,3 +27,8 @@ if (-not (Lauscht 47800)) {
     Start-Process -FilePath $node -ArgumentList "`"$ordner\weiterleitung.js`"" -WindowStyle Hidden `
         -RedirectStandardError (Join-Path $logdir 'weiterleitung.log') -RedirectStandardOutput (Join-Path $logdir 'weiterleitung.out.log')
 }
+# Dialogwächter (dialogwaechter.py): meldet wartende Bestätigungsdialoge an Jarvis. Eine Instanz je Sitzung (benannter Mutex):
+# Läuft er schon, beendet sich der neue Start sofort; nach einer neuen Fassung (git pull) startet ihn dieser Aufruf binnen einer Minute neu.
+$wpy = (Get-Command pythonw.exe).Source
+# Protokoll schreibt er selbst nach %LOCALAPPDATA%\JarvisFernsteuerung\dialogwaechter.log.
+if ($wpy) { Start-Process -FilePath $wpy -ArgumentList "`"$ordner\dialogwaechter.py`"" -WindowStyle Hidden }

@@ -202,6 +202,15 @@ object Meldungsarten {
         vorlesenStandard = true, ruhezeit = true, lautStandard = 100, tonStandard = false,
         eigenerTextStandard = "Eine neue {name}-Version ist für das {geraet} verfügbar. Bitte wähle im Jarvis-Fenster, wann sie installiert werden soll. Ohne Antwort startet sie gleich von selbst.",
     )
+    /**
+     * Franks Auftrag vom 09.12.2026: Wartet auf Mac, HP-Laptop, Power-PC oder Server ein Fenster auf seine Bestätigung, meldet Jarvis
+     * das mit Vollbild (Ja = Fernwartung zu diesem Rechner, Nein = schließen) und liest es vor, auch im Hintergrund und gesperrt.
+     */
+    val RECHNERDIALOG = Meldungsart(
+        "rechnerdialog", "Bestätigung am Rechner", "Meldet, wenn auf einem deiner Rechner ein Fenster auf deine Bestätigung wartet (Installation, Aktualisierung, Systemabfrage), mit Ja für die Fernwartung.",
+        "Sobald ein solches Fenster einige Sekunden offen ist; je Fenster nur einmal, bis es wieder zugeht.", ALLTAG, "jarvis_ergebnisse",
+        ton = true, vorlesen = true, wecker = true, vorlesenStandard = true, ruhezeit = true,
+    )
     val WECKWORT_HOERT = Meldungsart(
         "weckwort", "Jarvis hört zu", "Zeigt, dass Jarvis auf dein Weckwort lauscht, auch bei gesperrtem Handy.",
         "Immer, solange das Weckwort an ist.", WECKWORT, "jarvis_weckwort",
@@ -232,7 +241,7 @@ object Meldungsarten {
         pflicht = true, schaltbar = false,
     )
 
-    val alle = listOf(AGENT, PROGRAMMIEREN, RUECKFRAGE, ABLAGE, GEMINI, KONTINGENT, ABFAHRT, ANKER, TIMER, ERINNERUNG, ERINNERUNG_WECKER, ERINNERUNG_ORT, STOPPUHR, ANSAGE, INSTALLFRAGE, WECKWORT_HOERT, RUF, WECKWORT_AUS, BEREITSCHAFT, AUFNAHME, VORLESEN)
+    val alle = listOf(AGENT, PROGRAMMIEREN, RUECKFRAGE, ABLAGE, GEMINI, KONTINGENT, ABFAHRT, ANKER, TIMER, ERINNERUNG, ERINNERUNG_WECKER, ERINNERUNG_ORT, STOPPUHR, ANSAGE, INSTALLFRAGE, RECHNERDIALOG, WECKWORT_HOERT, RUF, WECKWORT_AUS, BEREITSCHAFT, AUFNAHME, VORLESEN)
     val gruppen = listOf(ERGEBNISSE, ALLTAG, ERINNERUNGEN, WECKWORT, DAUER)
 }
 

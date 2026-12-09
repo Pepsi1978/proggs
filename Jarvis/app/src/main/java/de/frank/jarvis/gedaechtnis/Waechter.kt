@@ -143,6 +143,11 @@ object Waechter {
                 .onFailure { Logbuch.fehler("Signal Programmieren", it) }
             return
         }
+        if (art == "rechnerdialoge") {
+            // Stand der Bestätigungsdialoge auf Franks Rechnern (Dialogwächter über den Relay): Meldung, Vollbild, Vorlesen.
+            runCatching { de.frank.jarvis.fernsteuerung.RechnerDialoge.empfangen(app, nachricht) }.onFailure { Logbuch.fehler("Signal Rechnerdialoge", it) }
+            return
+        }
         if (art == "agentenkanal") {
             // Post von Jarvis Mac OS, Jarvis Windows HP oder Jarvis Windows Power-PC (Feld geraet): kann beim Neuverbinden wiederkommen, die Fähigkeit erkennt das an der id.
             runCatching {
