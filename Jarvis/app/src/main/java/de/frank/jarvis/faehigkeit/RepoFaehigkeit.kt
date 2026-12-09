@@ -66,7 +66,7 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
 
     private suspend fun ausfuehren(arbeit: () -> String): Ergebnis = withContext(Dispatchers.IO) {
         runCatching { Ergebnis(arbeit()) }.getOrElse {
-            Ergebnis(if (it is GithubFehler || it is Abbruch) it.message.orEmpty() else "GitHub ist nicht erreichbar: ${it.message ?: it.javaClass.simpleName}", fehler = true)
+            Ergebnis(if (it is GithubFehler || it is Abbruch) it.message.orEmpty() else "GitHub ist nicht erreichbar: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it)
         }
     }
 

@@ -472,7 +472,8 @@ class JarvisAgent(context: Context) {
         } + (if (letztesWerkzeug.isEmpty()) "" else ", zuletzt: $letztesWerkzeug")
         if (!abschluss || schritte == 0) {
             beiAbbruch(grund)
-            Protokoll.melde(Quelle.JARVIS, "Abbruch", grund, ok = false)
+            // Ein Modellfehler wurde oben schon mit Ursache eingeordnet gemeldet: hier nur eintragen.
+            Protokoll.melde(Quelle.JARVIS, "Abbruch", grund, ok = false, ursache = modellFehler, melden = modellFehler == null)
             return null
         }
         // Nach einem Modellfehler (oft die Kontextlänge) alle Ergebnisse knapp halten, damit der Zwischenstand überhaupt durchgeht.
@@ -486,7 +487,7 @@ class JarvisAgent(context: Context) {
             ?.let { WerkzeugMarkup.entferne(it).ifBlank { null } }
         val endgrund = if (antwort != null) "$grund; Zwischenstand geschrieben" else "$grund; auch der Zwischenstand kam nicht zustande"
         beiAbbruch(endgrund)
-        Protokoll.melde(Quelle.JARVIS, "Abbruch", endgrund, ok = false)
+        Protokoll.melde(Quelle.JARVIS, "Abbruch", endgrund, ok = false, ursache = modellFehler, melden = modellFehler == null)
         return antwort
     }
 
@@ -560,15 +561,16 @@ class JarvisAgent(context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Logbuch.fehler("Werkzeug $name", e)
-            de.frank.jarvis.faehigkeit.Ergebnis("Werkzeug fehlgeschlagen: ${e.message}", fehler = true)
+            // Eingetragen hier, gemeldet (zentral eingeordnet) einmal über das Protokoll unten.
+            Logbuch.fehler("Werkzeug $name", e, melden = false)
+            de.frank.jarvis.faehigkeit.Ergebnis("Werkzeug fehlgeschlagen: ${e.message}", fehler = true, ursache = e)
         } catch (e: Throwable) {
             // Auch ein Error (etwa OutOfMemoryError beim Dekodieren eines großen Bildes) bleibt beim Werkzeug, statt die App zu beenden.
-            Logbuch.fehler("Werkzeug $name", e)
-            de.frank.jarvis.faehigkeit.Ergebnis("Werkzeug fehlgeschlagen: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim(), fehler = true)
+            Logbuch.fehler("Werkzeug $name", e, melden = false)
+            de.frank.jarvis.faehigkeit.Ergebnis("Werkzeug fehlgeschlagen: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim(), fehler = true, ursache = e)
         }
         Logbuch.dauer("Werkzeug: $name", System.currentTimeMillis() - werkzeugBeginn, if (r.fehler) "Fehler: " + r.text.take(160) else "${r.text.length} Zeichen")
-        Protokoll.melde(Quelle.JARVIS, werkzeug.titel, r.text, !r.fehler)
+        Protokoll.melde(Quelle.JARVIS, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache)
         if (!werkzeug.nurLesen && !r.fehler) {
             // Was Jarvis selbst geändert hat, steht sofort im Live-Gedächtnis.
             Lagebild.nachAktion(app, name, "Jarvis")

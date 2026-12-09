@@ -92,6 +92,8 @@ enum class Bereich(
 
     companion object {
         fun von(kennung: String): Bereich? = entries.firstOrNull { it.kennung == kennung }
+        /** Bereiche, die zum Lesen Internet brauchen: Ohne nutzbares Internet überspringt sie der Wächter und holt sie mit dem Netz nach. */
+        val INTERNET: Set<Bereich> by lazy { setOf(KONTINGENTE, WETTER, MAIL, TAGEBUCH, WISSEN) }
     }
 }
 

@@ -140,7 +140,7 @@ class SwitchbotFaehigkeit(private val context: Context) : Faehigkeit {
         val sensoren = coroutineScope {
             val scan = async { runCatching { nahLauschen(nah, stopp) }.onFailure { Logbuch.fehler("SwitchBot: Bluetooth-Scan", null, it.javaClass.simpleName) } }
             val hookArbeit = async { webhookSicherstellen(alle) }
-            val fernArbeit = async { runCatching { relayStand(macJetzt) }.onFailure { Logbuch.netz("SwitchBot-Stand vom Relay", it.message ?: it.javaClass.simpleName) }.getOrDefault(Fern()) }
+            val fernArbeit = async { runCatching { relayStand(macJetzt) }.onFailure { Logbuch.fehler("SwitchBot-Stand vom Relay", it, melden = false) }.getOrDefault(Fern()) }
             val ausCloud = gewaehlt.map { g ->
                 async { runCatching { lesen(g) }.getOrElse { Sensor(g.optString("deviceName"), g.optString("deviceType"), problem = "gerade nicht lesbar (${it.javaClass.simpleName}).") } }
             }.awaitAll()
@@ -259,7 +259,7 @@ class SwitchbotFaehigkeit(private val context: Context) : Faehigkeit {
         }
         val sofort = if (jetzt) runCatching { holen("/geraet/switchbot-jetzt", true, CLIENT_LANG) }
             .onSuccess { Logbuch.netz("SwitchBot sofort vom Mac", it.optString("ergebnis")) }
-            .onFailure { Logbuch.netz("SwitchBot sofort vom Mac", it.message ?: it.javaClass.simpleName) } else null
+            .onFailure { Logbuch.fehler("SwitchBot sofort vom Mac", it, melden = false) } else null
         if (sofort?.exceptionOrNull() is java.io.InterruptedIOException) return Fern()
         val j = sofort?.getOrNull() ?: holen("/geraet/switchbot", false, CLIENT)
         val liste = j.optJSONArray("geraete") ?: return Fern()
@@ -419,7 +419,8 @@ class SwitchbotFaehigkeit(private val context: Context) : Faehigkeit {
      */
     private fun anfrage(pfad: String, status: Boolean = false, rumpf: JSONObject? = null): JSONObject {
         fun problem(sensor: String, liste: String, log: String, code: Int = 0): Problem {
-            Logbuch.netz("SwitchBot $pfad", log)
+            // Abgelehnter Zugang (Token/Secret falsch) ist kein Netzproblem: als stiller Fehlereintrag, nicht als Netz.
+            if (code == 401 || code == 403) Logbuch.fehler("SwitchBot $pfad", null, log, melden = false) else Logbuch.netz("SwitchBot $pfad", log)
             return Problem(if (status) sensor else liste, code)
         }
         val anfrage = try {

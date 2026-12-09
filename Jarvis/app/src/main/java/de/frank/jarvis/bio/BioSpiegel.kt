@@ -80,7 +80,8 @@ object BioSpiegel {
             nachschau = BioModul.bereich.launch {
                 einfrierenAufDemTablet(app)
                 while (isActive) {
-                    if (!GespraechsFokus.sprachmodus) holen(app)
+                    // Ohne nutzbares Internet nicht nachfragen (spart Akku und Daten); die nächste Runde mit Netz holt nach.
+                    if (!GespraechsFokus.sprachmodus && de.frank.jarvis.observability.Netzlage.nutzbar(app)) holen(app)
                     withTimeoutOrNull(NACHSCHAU_MS) { anstoss.receive() }
                 }
             }
@@ -132,11 +133,18 @@ object BioSpiegel {
             anstehend = BioModul.bereich.launch {
                 delay(15_000)
                 while (de.frank.jarvis.speech.GespraechsFokus.sprachmodus) delay(30_000)
-                // Ohne Netz (unterwegs, Tunnel weg) bis zu dreimal im Abstand von fünf Minuten neu versuchen.
-                for (versuch in 1..4) {
+                // Ohne nutzbares Internet gar nicht erst den Schnappschuss bauen: warten (einmal je Minute nachsehen, höchstens 24 Stunden),
+                // bis es wieder da ist. Netzabbrüche zählen nicht als Versuch; andere Störungen bis zu viermal im Abstand von fünf Minuten.
+                val bis = System.currentTimeMillis() + 24 * 3_600_000L
+                var versuch = 0
+                while (System.currentTimeMillis() < bis) {
+                    if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) { delay(60_000L); continue }
                     val fehler = try { hochladen(app); null } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e: Exception) { e } ?: break
                     if (fehler !is IOException) { Logbuch.fehler("Biomarker-Spiegel", fehler, grund); break }
-                    if (versuch == 4) { Logbuch.fehler("Biomarker-Spiegel", fehler, "$grund: nach vier Versuchen kein Netz, nächster Anstoß holt es nach"); break }
+                    if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !de.frank.jarvis.observability.Netzlage.nutzbar(app)) {
+                        Logbuch.netz("Biomarker-Spiegel: Netzunterbrechung", "$grund: wird nachgeholt, sobald Internet da ist"); continue
+                    }
+                    if (++versuch >= 4) { Logbuch.fehler("Biomarker-Spiegel", fehler, "$grund: nach vier Versuchen nicht hochgeladen, nächster Anstoß holt es nach"); break }
                     delay(5 * 60_000L)
                 }
             }

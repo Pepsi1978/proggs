@@ -591,6 +591,11 @@ constructor(
         // = genau 1 Invalidation. Werte/Verhalten identisch, nur atomar statt troepfelnd.
         data class WeatherWrite(val trackId: String, val temp: Int?, val condition: String?, val fetchedMs: Long)
         val writes = ArrayList<WeatherWrite>(minOf(candidates.size, maxPerRun))
+        // Ohne nutzbares Internet nichts abrufen und nichts als abgerufen markieren: der nächste Lauf mit Netz holt nach.
+        if (candidates.isNotEmpty() && !de.frank.jarvis.observability.Netzlage.nutzbar()) {
+            de.frank.jarvis.observability.Logbuch.netz("Trainings-Wetter zurückgestellt", "Kein nutzbares Internet, ${candidates.size} Training(s) offen")
+            return 0
+        }
         for ((processed, w) in candidates.withIndex()) {
             if (processed >= maxPerRun) break
             val now = System.currentTimeMillis()
@@ -600,7 +605,7 @@ constructor(
                 writes.add(WeatherWrite(w.trackId, null, null, now))
                 continue
             }
-            val info =
+            val info = try {
                 weatherRepository.fetchWeatherFor(
                     lat = latLon.first,
                     lon = latLon.second,
@@ -608,6 +613,12 @@ constructor(
                     cityHint = w.city,
                     durationMinutes = w.durationSeconds?.let { it / 60 },
                 )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                // Verbindung gestört: Lauf beenden, dieses und die übrigen Trainings bleiben offen (kein Abruf-Zeitstempel).
+                de.frank.jarvis.observability.Logbuch.fehler("Trainings-Wetter", t, "Nachtrag abgebrochen, ${writes.size} geschrieben", melden = false)
+                break
+            }
             // Auch bei null (API-Fehler/keine Daten): fetchedMs setzen -> kein Dauer-Retry.
             writes.add(WeatherWrite(w.trackId, info?.tempCelsius, info?.condition, now))
             if (info != null) enriched++

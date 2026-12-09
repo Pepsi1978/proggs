@@ -5,6 +5,7 @@ import android.util.Base64
 import de.frank.jarvis.data.settings.SecureSettings
 import de.frank.jarvis.observability.FehlerMelder
 import de.frank.jarvis.observability.Logbuch
+import de.frank.jarvis.observability.NetzEinordnung
 import de.frank.jarvis.tts.EdgeTtsPlayer
 import de.frank.jarvis.tts.RueckfallStufe
 import de.frank.jarvis.tts.TtsCatalog
@@ -57,7 +58,9 @@ class SyntheseFehler(message: String, cause: Throwable? = null) : Exception(mess
  * Ein Zeitlimit wird weder halbiert noch wiederholt, sonst stünde das Vorlesen bei hängender Verbindung
  * minutenlang auf „lädt“ (und das Weckwort bliebe so lange taub). Der Teil wird übersprungen.
  */
-class SyntheseZeitlimit(message: String) : Exception(message)
+class SyntheseZeitlimit(message: String) : Exception(message, java.net.SocketTimeoutException(message))
+// Die Ursache (SocketTimeoutException) lässt die zentrale Netzeinordnung ([de.frank.jarvis.observability.NetzEinordnung]) die
+// Zeitüberschreitung erkennen: bei schwachem oder fehlendem Internet eine Netzunterbrechung, bei gutem Netz eine Anbieterstörung.
 
 /** Ob [datei] von einer Rückfallstufe statt von der gewählten Stimme stammt: nicht als Ton der gewählten Stimme zwischenspeichern. */
 fun istRueckfallTon(datei: File): Boolean = datei.name.startsWith("rueckfall_")
@@ -171,7 +174,7 @@ class Synthese(context: Context, private val settings: SecureSettings) {
             try {
                 val datei = erzeuge(stufe.anbieter.id, text, null, tempo(stufe.anbieter.id), stufe.schluessel, mitAusweg = i < kette.lastIndex, frisch = frisch)
                 Logbuch.sprache("Vorlese-Rückfall", "stufe=${stufe.id} haupt=$haupt grund=${hauptFehler.message?.take(80)}")
-                FehlerMelder.melde(SPRACHAUSGABE, hauptFehler.message.orEmpty(), "Ja, vorgelesen mit ${stufe.titel}.", stimme = anbieterName(haupt), vorrang = true)
+                melde(hauptFehler, "Ja, vorgelesen mit ${stufe.titel}.", anbieterName(haupt))
                 return alsRueckfall(datei)
             } catch (fehler: Exception) {
                 // Auch Netzfehler einer Stufe führen zur nächsten: Sonst wiederholte der Vorleser die ganze Kette samt Hauptstimme.
@@ -181,7 +184,7 @@ class Synthese(context: Context, private val settings: SecureSettings) {
             }
         }
         if (chirpNetz) chirpRueckfall(text, haupt, sonder, wahl?.tempo, hauptFehler)?.let { return it }
-        else if (rueckfall && kette.isEmpty()) FehlerMelder.melde(SPRACHAUSGABE, hauptFehler.message.orEmpty(), "Keine verfügbar (die gewählte Stimme ist selbst Google Chirp 3 HD).", stimme = anbieterName(haupt), vorrang = true)
+        else if (rueckfall && kette.isEmpty()) melde(hauptFehler, "Keine verfügbar (die gewählte Stimme ist selbst Google Chirp 3 HD).", anbieterName(haupt))
         // Hat eine Stufe schon ihre Frist abgewartet, wird der Teil übersprungen statt halbiert und die Kette erneut abgewartet.
         throw if (hauptFehler is SyntheseFehler) zeitlimit ?: hauptFehler else hauptFehler
     }
@@ -203,14 +206,14 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         Logbuch.sprache("Rückfallebene Chirp 3 HD ausgelöst", anlass)
         if (settings.googleTtsApiKey.isBlank()) {
             Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "kein Google-Cloud-Schlüssel hinterlegt; $anlass")
-            FehlerMelder.melde(SPRACHAUSGABE, grund.message.orEmpty(), "Nein: Für Google Chirp 3 HD ist kein Google-Cloud-Schlüssel hinterlegt.", stimme = name, vorrang = true)
+            melde(grund, "Nein: Für Google Chirp 3 HD ist kein Google-Cloud-Schlüssel hinterlegt.", name)
             return null
         }
         val fehler: Exception = try {
             val datei = withTimeoutOrNull(CHIRP_FRIST_MS) { google(text, stimme, sonderTempo ?: settings.ttsTempo(g), ohneWarten = true) }
             if (datei != null) {
                 Logbuch.sprache("Rückfallebene Chirp 3 HD genutzt", "stimme=$stimme zeichen=${text.length} $anlass")
-                FehlerMelder.melde(SPRACHAUSGABE, grund.message.orEmpty(), "Ja, vollständig mit Google Chirp 3 HD vorgelesen.", stimme = name, vorrang = true)
+                melde(grund, "Ja, vollständig mit Google Chirp 3 HD vorgelesen.", name)
                 return alsRueckfall(datei)
             }
             SyntheseZeitlimit("Google Chirp 3 HD hat nicht binnen ${CHIRP_FRIST_MS / 1000} s geantwortet.")
@@ -221,8 +224,18 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         }
         Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "${fehler.javaClass.simpleName}: ${fehler.message?.take(120)}")
         // Reine Netzfehler (kein Netz) meldet der Vorleser selbst, wenn auch sein Wiederholversuch scheitert.
-        if (fehler !is IOException) FehlerMelder.melde(SPRACHAUSGABE, grund.message.orEmpty(), "Nein, auch Google Chirp 3 HD scheiterte: ${fehler.message?.take(120)}", stimme = name, vorrang = true)
+        if (fehler !is IOException) melde(if (NetzEinordnung.internetTransport(grund)) grund else fehler, "Nein, auch Google Chirp 3 HD scheiterte: ${fehler.message?.take(120)}", name)
         return null
+    }
+
+    /**
+     * Meldet das Scheitern einer Stimme. Netzartige Ursachen (Transportfehler, Zeitüberschreitung) gehen über die zentrale Einordnung
+     * ([Logbuch.fehler]): bei fehlendem oder instabilem Internet nur ein Logbuch-Eintrag „Netzunterbrechung“, bei gutem Netz die Meldung.
+     * Alles andere (Schlüssel, Stimme, Kontingent) meldet wie bisher sofort mit Vorrang.
+     */
+    private fun melde(grund: Throwable, rueckfall: String, stimme: String) {
+        if (NetzEinordnung.internetTransport(grund)) Logbuch.fehler(SPRACHAUSGABE, grund, "Stimme: $stimme | Rückfallebene: $rueckfall")
+        else FehlerMelder.melde(SPRACHAUSGABE, grund.message.orEmpty(), rueckfall, stimme = stimme, vorrang = true)
     }
 
     /** Benennt eine per Rückfall erzeugte Datei um, damit Zwischenspeicher sie nicht als Ton der gewählten Stimme ablegen. */

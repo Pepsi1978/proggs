@@ -87,4 +87,22 @@ class NetzEinordnungTest {
         assertFalse(NetzEinordnung.lokalesZiel(openai))
         assertEquals(Ursache.NETZ_FEHLT, NetzEinordnung.einordnen(openai, Lage(nutzbar = false)))
     }
+
+    @Test fun bewussteZurueckstellungOhneInternetIstNetzunterbrechung() {
+        val zurueck = KeinInternetException("Kein nutzbares Internet, Whoop-Abruf zurückgestellt.")
+        assertTrue(NetzEinordnung.internetTransport(zurueck))
+        assertEquals(Ursache.NETZ_FEHLT, NetzEinordnung.einordnen(zurueck, Lage(nutzbar = false)))
+    }
+
+    @Test fun stimmenZeitlimitUndVerpackteUrsachenWerdenErkannt() {
+        // Edge/Chirp antworten bei schwachem 4G nicht rechtzeitig: wird eingeordnet, nicht pauschal gemeldet.
+        val zeitlimit = de.frank.jarvis.speech.SyntheseZeitlimit("Edge hat nicht binnen 12 s geantwortet.")
+        assertTrue(NetzEinordnung.internetTransport(zeitlimit))
+        assertEquals(Ursache.NETZ_INSTABIL, NetzEinordnung.einordnen(zeitlimit, Lage(nutzbar = true, signalSchwach = true)))
+        // Vorlesen kam gar nicht durch: die Ursache des letzten Absatzes reist mit.
+        val vorlesen = IllegalStateException("Das Vorlesen kam nicht durch.", UnknownHostException("Unable to resolve host \"speech.platform.bing.com\""))
+        assertEquals(Ursache.NETZ_FEHLT, NetzEinordnung.einordnen(vorlesen, Lage(nutzbar = false)))
+        // Ohne Ursache bleibt es ein Fehler mit Meldung (nie pauschal unterdrückt).
+        assertEquals(Ursache.KEIN_TRANSPORT, NetzEinordnung.einordnen(IllegalStateException("Das Vorlesen kam nicht durch."), Lage(nutzbar = false)))
+    }
 }

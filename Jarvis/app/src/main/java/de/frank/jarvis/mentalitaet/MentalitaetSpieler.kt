@@ -392,7 +392,7 @@ internal suspend fun mentalitaetSchleife(
                         fehlerInFolge++
                         if (fehlerInFolge >= maxFehlerInFolge) {
                             throw IllegalStateException(
-                                grund?.message ?: "Die Stimme konnte nicht erzeugt werden. Prüf die Internetverbindung.",
+                                grund?.message ?: "Die Stimme konnte nicht erzeugt werden. Prüf die Internetverbindung.", grund,
                             )
                         }
                         // Nur diesen Schritt auslassen, die Session läuft mit dem nächsten weiter.
@@ -956,7 +956,11 @@ object MentalitaetSpieler {
         if (manuellPausiert.value) fortsetzen() else pausieren()
     }
 
+    /** Netzfehler auch in der Ursachenkette (verpackt oder als Stimmen-Zeitlimit), dazu die bisherigen Arten. */
     private fun istNetzFehler(fehler: Throwable): Boolean =
+        // Ein Stimmen-Zeitlimit nur ohne nutzbares Internet: Bei gutem Netz bleibt es ein Stimmenfehler (übersprungen, nicht endlos wiederholt).
+        (fehler is SyntheseZeitlimit && !de.frank.jarvis.observability.Netzlage.nutzbar()) ||
+        (fehler !is SyntheseZeitlimit && de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler)) ||
         fehler is java.net.SocketException || fehler is java.net.UnknownHostException ||
             fehler is java.io.InterruptedIOException || fehler is javax.net.ssl.SSLException ||
             fehler is java.io.EOFException || fehler.javaClass.name.startsWith("okhttp3.")

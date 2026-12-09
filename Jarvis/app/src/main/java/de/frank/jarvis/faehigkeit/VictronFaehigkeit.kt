@@ -104,7 +104,7 @@ class VictronFaehigkeit(private val context: Context) : Faehigkeit {
             if (geraete.isEmpty()) return@withContext Stand(emptyMap(), "", stoerung() ?: "Keine Victron-Geräte eingerichtet.")
             val lokal = runCatching { scannen(geraete) }.onFailure { Log.w(TAG, "Scan", it) }.getOrDefault(emptyMap())
             val fern = if (lokal.size >= geraete.size) emptyMap()
-                else runCatching { relay() }.onFailure { Logbuch.netz("Victron-Stand vom Relay", it.message ?: it.javaClass.simpleName) }.getOrDefault(emptyMap())
+                else runCatching { relay() }.onFailure { Logbuch.fehler("Victron-Stand vom Relay", it, melden = false) }.getOrDefault(emptyMap())
             val alt = letzter()?.werte ?: emptyMap()
             // Je Art der jüngste Wert; bei gleicher Zeit geht direkt vor Rechner vor gespeichert.
             val herkunft = mutableMapOf<String, String>()

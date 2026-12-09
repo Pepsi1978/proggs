@@ -129,6 +129,8 @@ object GeraeteAbgleich {
     private fun runde(app: Context) {
         val e = Einstellungen.get(app)
         if (!e.geraeteAbgleichAn || e.serverHost.isBlank() || e.serverToken.isBlank()) return
+        // Ohne nutzbares Internet keine Anfrage (Akku, Daten); die nächste Runde mit Netz gleicht ab, lokale Änderungen bleiben.
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) return
         if (pause()) return
         val basisAdresse = "https://${e.serverHost}/j/${e.geheimnis}/abgleich"
         val z = lade(app)
@@ -167,6 +169,8 @@ object GeraeteAbgleich {
         while (true) {
             val url = "$basis/aenderungen?seit=${z.optLong("stand")}&geraet=${Uri.encode(Geraet.ablageName)}"
             val antwort = netz.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                // Zugang abgelehnt (falscher Token oder Geheimnis) ist kein Netzproblem: als echter Fehler melden.
+                if (r.code == 401 || r.code == 403) throw Abgelehnt("Der Server lehnt den Abgleich ab (HTTP ${r.code}); Token und Geheimnis in den Einstellungen prüfen.")
                 if (!r.isSuccessful) throw IOException("Server ${r.code}")
                 JSONObject(r.body?.string().orEmpty())
             }

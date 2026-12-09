@@ -73,7 +73,7 @@ import org.json.JSONObject
 object MacUpdateZentrale {
     data class Lage(
         val stand: JSONObject? = null, val app: Boolean = false, val alterS: Long? = null, val macDa: Boolean = false,
-        val geholt: Long = 0, val abrufFehler: Boolean = false,
+        val geholt: Long = 0, val abrufFehler: Boolean = false, val ohneInternet: Boolean = false,
         /** Programmier-CLI aufräumen (vom Mac): automatik, stunden, naechster, laeuft, letzter {art, zeit, text, beendet, offen}, sitzungen. */
         val cli: JSONObject? = null,
         /** Fehler der Brücke zum letzten Auftrag {kennung, text}. */
@@ -108,7 +108,7 @@ object MacUpdateZentrale {
                     j.optBoolean("mac_da"), System.currentTimeMillis(), cli = j.optJSONObject("cli"), fehler = fehler,
                     cliAlterS = if (j.isNull("cli_alter_s")) null else j.optLong("cli_alter_s"))
             }
-        }.onFailure { lage.update { l -> l.copy(abrufFehler = true, geholt = System.currentTimeMillis()) } }
+        }.onFailure { lage.update { l -> l.copy(abrufFehler = true, ohneInternet = !de.frank.jarvis.observability.Netzlage.nutzbar(context), geholt = System.currentTimeMillis()) } }
     }
 
     fun senden(context: Context, art: String, zusatz: JSONObject? = null) {
@@ -170,7 +170,7 @@ object MacUpdateZentrale {
                 } catch (f: Exception) {
                     val nieGesendet = f is ConnectException || f is UnknownHostException ||
                         (f is java.net.SocketTimeoutException && f.message.orEmpty().contains("connect", ignoreCase = true))
-                    if (nieGesendet) "Server nicht erreichbar. Es wurde nichts gestartet."
+                    if (nieGesendet) (if (!de.frank.jarvis.observability.Netzlage.nutzbar(context)) "Das Handy hat gerade kein Internet. Es wurde nichts gestartet." else "Server nicht erreichbar. Es wurde nichts gestartet.")
                     else "Verbindung abgebrochen. Ob der Auftrag ankam, ist unklar – er wird nicht erneut gesendet; die Karte zeigt gleich den Stand des Macs."
                 }
     }
@@ -272,7 +272,7 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
                 s?.optDouble("geprueft")?.takeIf { !it.isNaN() && it > 0 }?.let { "Geprüft " + uhr(it) },
                 s?.optDouble("zeit")?.takeIf { !it.isNaN() && it > 0 }?.let { "Stand " + uhr(it) },
                 if (!l.macDa && s != null) "MacBook nicht erreichbar" else null,
-                if (l.abrufFehler) "Server nicht erreichbar" else null,
+                if (l.abrufFehler) (if (l.ohneInternet) "Handy ohne Internet" else "Server nicht erreichbar") else null,
             ).joinToString(" · ")
             if (zeile.isNotEmpty()) Text(zeile, color = if (!l.macDa || l.abrufFehler) f.gefahr else f.textLeise, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             meldung?.let { Text(it, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }

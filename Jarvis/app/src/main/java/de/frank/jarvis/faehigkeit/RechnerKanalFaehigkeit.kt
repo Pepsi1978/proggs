@@ -132,7 +132,7 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
 
     private suspend fun starten(): Ergebnis = withContext(Dispatchers.IO) {
         val antwort = runCatching { antwortJson(anfrage(ziel.startWeg + "?vorn=1").post(rumpf(JSONObject())).build(), START_HTTP) }
-            .getOrElse { return@withContext Ergebnis("Der Jarvis-Server ist nicht erreichbar (${it.message ?: it.javaClass.simpleName}); nichts wurde gestartet. Sag Frank das kurz.", fehler = true) }
+            .getOrElse { return@withContext Ergebnis("Der Jarvis-Server ist nicht erreichbar (${it.message ?: it.javaClass.simpleName}); nichts wurde gestartet. Sag Frank das kurz.", fehler = true, ursache = it) }
         when (antwort.optString("ergebnis")) {
             "gestartet" -> Ergebnis("${ziel.name} ist gestartet und auf dem Agentenkanal erreichbar.")
             "laeuft_schon" -> Ergebnis("${ziel.name} lief schon und ist auf dem Agentenkanal erreichbar" + if (antwort.optBoolean("nach_vorn")) "; die App kommt am Rechner nach vorn." else ".")
@@ -165,7 +165,7 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
             val stand = withContext(Dispatchers.IO) {
                 runCatching { sende(kennung, art, nachricht, null, versuche = 2) }
             }.getOrElse { fehler ->
-                return Ergebnis("Die Nachricht ist nicht beim Jarvis-Server angekommen (${fehler.message ?: fehler.javaClass.simpleName}); nichts wurde zugestellt. Sag Frank das kurz.", fehler = true)
+                return Ergebnis("Die Nachricht ist nicht beim Jarvis-Server angekommen (${fehler.message ?: fehler.javaClass.simpleName}); nichts wurde zugestellt. Sag Frank das kurz.", fehler = true, ursache = fehler)
             }
             ins(GESPRAECH_JARVIS, "📱", nachricht)
             if (wartend == null) return Ergebnis("Mitteilung an ${ziel.name} abgelegt." + if (stand.optBoolean("mac_app")) "" else " Der ${ziel.rechner} liest sie, sobald die App läuft.")
@@ -251,11 +251,20 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
 
     private suspend fun stelleZu(kennung: String, antwort: String) {
         // Dieselbe Kennung bei jedem Versuch: Der Relay legt die Antwort nicht doppelt ab. Unquittiert käme die Frage beim nächsten Verbinden wieder; dann geht nur die gesicherte Antwort noch einmal raus.
-        repeat(SENDE_RUNDEN) { runde ->
-            if (runCatching { sende("antwort-$kennung", "antwort", antwort, kennung, versuche = 3) }.isSuccess) return
-            if (runde < SENDE_RUNDEN - 1) delay(60_000L)
+        // Ohne nutzbares Internet keine Runde verbrauchen: warten, bis es wieder da ist (höchstens 12 Stunden), dann zustellen.
+        var letzter: Throwable? = null
+        var runde = 0
+        val bis = System.currentTimeMillis() + 12 * 3_600_000L
+        while (runde < SENDE_RUNDEN && System.currentTimeMillis() < bis) {
+            if (!de.frank.jarvis.observability.Netzlage.nutzbar()) { delay(60_000L); continue }
+            val versuch = runCatching { sende("antwort-$kennung", "antwort", antwort, kennung, versuche = 3) }
+            if (versuch.isSuccess) return
+            letzter = versuch.exceptionOrNull()
+            runde++
+            if (runde < SENDE_RUNDEN) delay(60_000L)
         }
-        error("Antwort nicht zugestellt")
+        // Mit Ursache: Die zentrale Einordnung unterscheidet Netzunterbrechung und echte Störung.
+        throw IllegalStateException("Antwort nicht zugestellt", letzter)
     }
 
     private fun fertigeAntwort(kennung: String): String? =

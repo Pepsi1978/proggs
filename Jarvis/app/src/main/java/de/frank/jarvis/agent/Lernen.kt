@@ -39,10 +39,16 @@ object Lernen {
         val agent = JarvisAgent(app)
         if (!agent.verbunden) return
         val tagebuch = Register.alle(app).filterIsInstance<TagebuchFaehigkeit>().firstOrNull() ?: return
+        // Ohne nutzbares Internet nichts anfangen: kein Modellaufruf, nichts als Fehlversuch gezählt; der nächste Lauf mit Netz holt nach.
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) { Logbuch.netz("Lernen zurückgestellt", "Kein nutzbares Internet"); return }
+        /** true, wenn die letzte Frage am Netz scheiterte (dann zählt sie nicht als Fehlversuch). */
+        var netzGescheitert = false
         suspend fun frage(anweisung: String, text: String, limitMs: Long): String? = withTimeoutOrNull(limitMs) {
             runCatching { agent.auth.streamChat(anweisung, listOf(ChatTurn("user", text)), e.modell, e.denkstufe).trim() }
-                .onFailure { if (it is CancellationException) throw it; Logbuch.fehler("Lernen: Modell", it) }.getOrNull()
-        }
+                .onFailure { if (it is CancellationException) throw it; Logbuch.fehler("Lernen: Modell", it) }
+                .also { netzGescheitert = it.exceptionOrNull()?.let { f -> de.frank.jarvis.observability.NetzEinordnung.internetTransport(f) } == true }
+                .getOrNull()
+        }.also { if (it == null && !de.frank.jarvis.observability.Netzlage.nutzbar(app)) netzGescheitert = true }
         var geaendert = false
 
         // 1. Lernen zuerst: Es ist das Wichtigste und läuft nur einmal am Tag.
@@ -104,6 +110,9 @@ object Lernen {
                 runCatching { versuche.delete() }
                 Protokoll.melde(Quelle.JARVIS, "Tagebuch verdichtet", "Monat $monat liegt jetzt als Kurzfassung im Gedächtnis.")
                 geaendert = true
+            } else if (netzGescheitert && !de.frank.jarvis.observability.Netzlage.nutzbar(app)) {
+                // Netzunterbrechung: kein Fehlversuch, nächster Lauf mit Netz verdichtet (sonst entstünde nach drei Funklöchern die Notfassung).
+                Logbuch.netz("Tagebuch verdichten zurückgestellt", "Monat $monat: Netzunterbrechung")
             } else {
                 // Ein Monat, der sich nicht verdichten lässt, darf die späteren nicht für immer blockieren: ab dem dritten Fehlschlag eine Notfassung.
                 val n = (runCatching { versuche.readText().trim().toInt() }.getOrDefault(0)) + 1

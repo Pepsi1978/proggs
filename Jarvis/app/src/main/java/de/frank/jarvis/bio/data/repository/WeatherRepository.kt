@@ -147,6 +147,8 @@ constructor(
             WeatherInfo(tempCelsius = temp.toInt(), condition = condition)
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
+            // Verbindungsstörung: an den Aufrufer weiterreichen, damit er das Training nicht als „Wetter abgerufen“ markiert.
+            if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(t)) throw t
             Diag.w(
                 DiagnosticArea.BIOMARKER,
                 TAG,

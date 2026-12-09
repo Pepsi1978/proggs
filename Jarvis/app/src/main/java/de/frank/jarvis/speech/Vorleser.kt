@@ -431,7 +431,8 @@ class Vorleser(
         }
         // Kam kein einziger Absatz durch, darf das nicht als stilles „fertig“ enden.
         if (fehlgeschlagen == absaetze.size) {
-            error("Das Vorlesen kam nicht durch. Prüf die Internetverbindung.")
+            // Mit Ursache: Die zentrale Einordnung erkennt so einen Netzausfall (keine Fehlermeldung) und meldet echte Stimmenfehler.
+            throw IllegalStateException("Das Vorlesen kam nicht durch. Prüf die Internetverbindung.", letzterGrund)
         }
     }
 
@@ -444,6 +445,7 @@ class Vorleser(
         val erstes = auftrag.ergebnis.await()
         erstes.getOrNull()?.let { return it }
         val grund = erstes.exceptionOrNull()
+        letzterGrund = grund
         if (grund is SyntheseAbbruch) throw grund
         // Ein Zeitlimit hat schon seine volle Frist gewartet: kein zweiter Versuch, sonst stünde das
         // Vorlesen (und mit ihm das Weckwort) noch einmal so lange still.
@@ -465,6 +467,7 @@ class Vorleser(
                 "Absatz übersprungen",
                 mapOf("art" to zweiter.javaClass.simpleName, "chars" to auftrag.text.length),
             )
+            letzterGrund = zweiter
             Logbuch.fehler("Vorlese-Absatz übersprungen", zweiter, "zeichen=${auftrag.text.length}")
             emptyList()
         }
@@ -505,6 +508,9 @@ class Vorleser(
         while (pausiert || unterbrochen) delay(PAUSE_PRUEF_MS)
     }
 
+    /** Letzte Ursache eines übersprungenen Absatzes: Ursache der Meldung, wenn gar nichts durchkam. */
+    @Volatile private var letzterGrund: Throwable? = null
+
     /** Rückfall für Stimmen ohne Vorab-Erzeugung: Absatz für Absatz über den vorhandenen Player. */
     private suspend fun reihum(absaetze: List<String>, pauseMs: Long) {
         // Auch hier den Tonfokus holen — sonst liest die Stimme während eines Anrufs einfach weiter.
@@ -526,6 +532,7 @@ class Vorleser(
                     onComplete = { if (fortsetzung.isActive) fortsetzung.resume(Unit) },
                     onError = { fehler ->
                         if (fortsetzung.isActive) {
+                            (fehler as? Throwable)?.let { letzterGrund = it }
                             fehlgeschlagen++
                             fortsetzung.resume(Unit)
                             IdeenLog.warn("Vorleser", "reihum", "Absatz übersprungen", mapOf("art" to fehler.javaClass.simpleName))
@@ -537,7 +544,8 @@ class Vorleser(
         }
         // Kam kein einziger Absatz durch, darf das nicht als stilles „fertig“ enden.
         if (fehlgeschlagen == absaetze.size) {
-            error("Das Vorlesen kam nicht durch. Prüf die Internetverbindung.")
+            // Mit Ursache: Die zentrale Einordnung erkennt so einen Netzausfall (keine Fehlermeldung) und meldet echte Stimmenfehler.
+            throw IllegalStateException("Das Vorlesen kam nicht durch. Prüf die Internetverbindung.", letzterGrund)
         }
     }
 

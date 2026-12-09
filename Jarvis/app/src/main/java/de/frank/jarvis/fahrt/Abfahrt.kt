@@ -170,7 +170,9 @@ object Abfahrt {
             val von = standort?.let { Ort.Punkt(it.latitude, it.longitude) } ?: Ort.Adresse(e.adresseZuhause)
             val nach = Ort.Adresse(e.adresseArbeit)
             z.versuch = System.currentTimeMillis()
-            val ergebnis = runCatching {
+            // Ohne nutzbares Internet keine aussichtslose Anfrage (spart Zeit und Kontingent); die Rückfallwege unten greifen trotzdem.
+            val ergebnis = if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) Result.failure(de.frank.jarvis.observability.KeinInternetException("Das Handy hat gerade kein nutzbares Internet."))
+            else runCatching {
                 if (z.gemeldet) Routen.berechne(app, von, nach).let { it to f.ankunft.minusSeconds(it.sekunden.toLong()) }
                 else Routen.fuerAnkunft(app, von, nach, f.ankunft, if (z.sekunden > 0) (z.sekunden + 59) / 60 else 55)
             }
@@ -180,7 +182,8 @@ object Abfahrt {
                 Log.w(TAG, "Prüfung fehlgeschlagen: ${z.fehler}")
                 Logbuch.fehler("Abfahrt-Prüfung", fehler, "Dienst ${f.tag}")
                 when {
-                    z.gemeldet -> z.erledigt = true
+                    // Nach der Meldung nur eine echte Störung beenden lassen: Eine Netzunterbrechung holt die nächste Prüfung nach.
+                    z.gemeldet -> if (!(de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !de.frank.jarvis.observability.Netzlage.nutzbar(app))) z.erledigt = true
                     // Kein frischer Stand, aber ein früherer: lieber mit dem melden als gar nicht.
                     geplant != null && !jetzt.isBefore(geplant.minusMinutes(vorlauf).minusSeconds(90)) -> {
                         melde(app, f, Route(z.sekunden, z.sekunden, 0, ""), geplant, jetzt, veraltet = true)

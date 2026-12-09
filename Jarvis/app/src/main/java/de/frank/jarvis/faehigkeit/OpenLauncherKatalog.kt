@@ -135,14 +135,20 @@ object OpenLauncherKatalog {
             }
         }
         val (neueGruppen, neueStufen) = kotlinx.coroutines.coroutineScope {
-            val anordnung = async { runCatching { lies("OpenLauncher/model-layout.json") }.getOrNull() }
+            val anordnung = async { runCatching { lies("OpenLauncher/model-layout.json") } }
             val modelle = async { runCatching { lies("OpenLauncher/models.json") } }
-            val g = async { modelle.await().mapCatching { gruppenAus(it, anordnung.await()) } }
+            // Scheitert nur die Anordnung an einer Verbindungsstörung, zählt der ganze Lauf als Teilausfall (letzter Stand bleibt).
+            val g = async {
+                val a = anordnung.await()
+                val fehler = a.exceptionOrNull()
+                if (fehler != null && de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && zwischen != null) Result.failure(fehler)
+                else modelle.await().mapCatching { gruppenAus(it, a.getOrNull()) }
+            }
             val s = async { runCatching { stufenAus(lies("OpenLauncher/effort-stufen.json")) } }
             g.await() to s.await()
         }
         val alt = zwischen?.second
-        val gruppen = neueGruppen.getOrElse { fehler -> alt?.gruppen ?: throw IllegalStateException("Das Angebot von OpenLauncher ist gerade nicht lesbar (${fehler.message}).") }
+        val gruppen = neueGruppen.getOrElse { fehler -> alt?.gruppen ?: throw IllegalStateException("Das Angebot von OpenLauncher ist gerade nicht lesbar (${fehler.message}).", fehler) }
         // Ohne Datei gilt der letzte Stand, sonst die feste Tabelle von OpenLauncher.
         val gemerkt = neueStufen.getOrElse { alt?.gemerkt ?: emptyMap() }
         // Ein Teilausfall hält nicht zehn Minuten: In einer Minute wird neu gelesen.

@@ -146,13 +146,17 @@ class ForegroundSyncManager(
                 heute = java.time.LocalDate.now().toString(), hinweisSchlafEndeMs = ouraSchlafEndeMs(), anmeldungAbgelaufen = whoopReauth,
             )
         } else null
-        val whoopAbfragen = whoopEntscheidung?.abrufen == true
+        // Ohne nutzbares Internet Whoop und Oura nicht fragen: alter Stand bleibt, nachgeholt beim nächsten Abgleich mit Netz.
+        val internet = de.frank.jarvis.observability.Netzlage.nutzbar()
+        if (!internet) de.frank.jarvis.observability.Logbuch.netz("Biomarker: Cloud-Abruf zurückgestellt", "Kein nutzbares Internet; Waage und Trainings laufen lokal weiter")
+        val whoopAbfragen = whoopEntscheidung?.abrufen == true && internet
         Diag.i(
             DiagnosticArea.WHOOP, "BioAbgleich",
             if (whoopEntscheidung == null) "Whoop nicht verbunden oder pausiert"
             else "Whoop ${if (whoopAbfragen) "abfragen" else "übersprungen"} ($anlass): ${whoopEntscheidung.grund}",
         )
-        val ouraVerbunden = aktiv(QUELLE_OURA) && oura.isTokenConfigured()
+        val ouraEingerichtet = aktiv(QUELLE_OURA) && oura.isTokenConfigured()
+        val ouraVerbunden = ouraEingerichtet && internet
         val waageAktiv = aktiv(QUELLE_WAAGE)
         val trainingAktiv = aktiv(QUELLE_TRAINING)
         val ergebnisse = coroutineScope {
@@ -201,7 +205,7 @@ class ForegroundSyncManager(
                     else -> null
                 },
                 zuletztOkMs = maxOf(alt?.zuletztOkMs ?: 0L, letzterWhoopOkMs), eingriffNoetig = whoopReauth,
-                gefragt = false, nichtGefragtGrund = whoopEntscheidung?.grund,
+                gefragt = false, nichtGefragtGrund = if (!internet && whoopEntscheidung?.abrufen == true) "kein nutzbares Internet" else whoopEntscheidung?.grund,
                 neuesteMessungMs = fingerNachher[QUELLE_WHOOP]?.second ?: alt?.neuesteMessungMs ?: 0L,
                 zuletztNeuMs = alt?.zuletztNeuMs ?: 0L,
             )
@@ -210,7 +214,16 @@ class ForegroundSyncManager(
         }
         val quellen = listOf(
             whoopStand,
-            stand(QUELLE_OURA, "Oura", ergebnisse[1], secrets.ouraLastSyncEpochMs),
+            if (ouraEingerichtet && !internet) {
+                // Ohne Internet nicht gefragt: letzten Stand weiterführen, nicht als „nicht verbunden“ oder gestört zeigen.
+                val alt = vorher?.quellen?.firstOrNull { it.id == QUELLE_OURA }
+                QuellenStand(
+                    id = QUELLE_OURA, name = "Oura", verbunden = true, ok = alt?.ok ?: true, anzahl = 0, fehler = alt?.fehler,
+                    zuletztOkMs = maxOf(alt?.zuletztOkMs ?: 0L, secrets.ouraLastSyncEpochMs), eingriffNoetig = alt?.eingriffNoetig ?: false,
+                    gefragt = false, nichtGefragtGrund = "kein nutzbares Internet",
+                    neuesteMessungMs = fingerNachher[QUELLE_OURA]?.second ?: alt?.neuesteMessungMs ?: 0L, zuletztNeuMs = alt?.zuletztNeuMs ?: 0L,
+                )
+            } else stand(QUELLE_OURA, "Oura", ergebnisse[1], secrets.ouraLastSyncEpochMs),
             stand(QUELLE_WAAGE, "Waage (Zepp)", ergebnisse[2], 0L),
             stand(QUELLE_TRAINING, "Trainings (Health Connect)", ergebnisse[3], 0L),
         )
@@ -225,6 +238,10 @@ class ForegroundSyncManager(
         when {
             bericht.probleme.isEmpty() -> Diag.i(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG ($reason): ${bericht.kurzfassung()}")
             ohneWaage.isEmpty() -> Diag.i(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG, nur Waage gestört ($reason): ${bericht.probleme.joinToString(" | ")}")
+            // Nur Verbindungsstörungen: mit der Ursache an die zentrale Einordnung (Netzunterbrechung ohne Meldung, Anbieterstörung mit Meldung).
+            ergebnisse.filterNotNull().mapNotNull { it.exceptionOrNull() }.let { f -> f.isNotEmpty() && f.all { de.frank.jarvis.observability.NetzEinordnung.internetTransport(it) } } ->
+                de.frank.jarvis.observability.Logbuch.fehler("Biomarker ${DiagnosticArea.APP.displayName}", ergebnisse.filterNotNull().firstNotNullOf { it.exceptionOrNull() },
+                    "BioAbgleich: Abgleich FERTIG mit Problemen ($reason): ${bericht.probleme.joinToString(" | ")}")
             else -> Diag.w(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG mit Problemen ($reason): ${bericht.probleme.joinToString(" | ")}")
         }
         return bericht
@@ -257,7 +274,7 @@ class ForegroundSyncManager(
 
     private suspend fun quelle(block: suspend () -> Result<Int>): Result<Int> =
         withTimeoutOrNull(QUELLEN_ZEITLIMIT_MS) { block() }
-            ?: Result.failure(java.io.IOException("Zeitüberschreitung nach ${QUELLEN_ZEITLIMIT_MS / 1000} Sekunden"))
+            ?: Result.failure(java.io.IOException("Zeitüberschreitung nach ${QUELLEN_ZEITLIMIT_MS / 1000} Sekunden", java.net.SocketTimeoutException("Quelle antwortete nicht")))
 
     private fun rang(a: WhoopAbrufPlan.Anlass?): Int = when (a) {
         WhoopAbrufPlan.Anlass.OHNE_WHOOP, null -> 0

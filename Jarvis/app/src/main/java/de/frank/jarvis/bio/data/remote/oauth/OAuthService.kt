@@ -277,12 +277,15 @@ constructor(
                     failure,
                 )
                 if (failure is AuthorizationException) {
-                    Diag.e(DiagnosticArea.OAUTH, 
+                    Diag.i(DiagnosticArea.OAUTH, 
                         TAG,
                         "Whoop: AuthException-Details — type=${failure.type} code=${failure.code} error=${failure.error} desc=${failure.errorDescription} uri=${failure.errorUri}",
                     )
                 }
-                clearWhoopAuthState()
+                // Ein Netzabbruch beim Tausch lässt den bisherigen Zugang stehen; jede echte Ablehnung verwirft ihn wie bisher.
+                val netzAbbruch = (failure as? AuthorizationException)?.let { it.type == AuthorizationException.TYPE_GENERAL_ERROR && it.code == AuthorizationException.GeneralErrors.NETWORK_ERROR.code } == true ||
+                    de.frank.jarvis.observability.NetzEinordnung.internetTransport(failure)
+                if (!netzAbbruch) clearWhoopAuthState()
             }
             .map { Unit }
     }
@@ -352,14 +355,16 @@ constructor(
             throw WhoopReauthRequiredException()
         }
         if (!netzBereit()) {
-            Diag.w(DiagnosticArea.OAUTH, TAG, "Whoop-Refresh verschoben: kein geprüftes Netz — Refresh-Token bleibt unangetastet")
-            throw java.io.IOException("Kein funktionierendes Netz, Whoop-Abruf verschoben.")
+            // Netzunterbrechung, kein Fehler: nur ins Logbuch (Art „netz“), der Abruf holt nach, sobald Internet da ist.
+            de.frank.jarvis.observability.Logbuch.netz("Whoop-Refresh verschoben", "Kein nutzbares Internet, Refresh-Token bleibt unangetastet")
+            throw de.frank.jarvis.observability.KeinInternetException("Kein funktionierendes Netz, Whoop-Abruf verschoben.")
         }
         if (reauthSince > 0L) lastWhoopReauthProbeMs = nowMs
 
         val offenSeit = secrets.whoopRefreshUnterwegsSeitMs
         if (offenSeit > 0L) {
-            Diag.w(
+            // Nur Hinweis: Folgt daraus eine Ablehnung, meldet markWhoopReauthNeeded sie eigens.
+            Diag.i(
                 DiagnosticArea.OAUTH,
                 TAG,
                 "Whoop-Refresh: Die Antwort des Refreshs von ${java.time.Instant.ofEpochMilli(offenSeit)} wurde nie gespeichert — Whoop hat den Refresh-Token dabei womöglich schon getauscht",
@@ -386,14 +391,19 @@ constructor(
             }
             lastError = error
             val art = WhoopRefreshFehler.art(error.type, error.code, error.error)
+            // Netzfehler mit weiterem Versuch nur als Hinweis; der endgültige Fehlschlag geht mit Ursache an den Aufrufer (eingeordnet).
+            if (art == WhoopRefreshFehler.Art.NETZ) {
+                Diag.i(DiagnosticArea.OAUTH, TAG, "Whoop-Token-Refresh: Netzfehler (Versuch ${attempt + 1}) — code=${error.code} desc=${error.errorDescription}")
+                netzfehlerDavor = true
+                continue
+            }
             Diag.e(DiagnosticArea.OAUTH,
                 TAG,
                 "Whoop-Token-Refresh fehlgeschlagen (Versuch ${attempt + 1}, $art) — type=${error.type} code=${error.code} error=${error.error} desc=${error.errorDescription}",
                 error,
             )
             // Nur ohne Antwort lohnt eine Wiederholung; alles andere ist eine Antwort von Whoop.
-            if (art != WhoopRefreshFehler.Art.NETZ) break
-            netzfehlerDavor = true
+            break
         }
         val art = lastError?.let { WhoopRefreshFehler.art(it.type, it.code, it.error) }
         if (art == WhoopRefreshFehler.Art.ANMELDUNG_UNGUELTIG) {
@@ -406,7 +416,8 @@ constructor(
             throw WhoopReauthRequiredException()
         }
         if (art == WhoopRefreshFehler.Art.VORUEBERGEHEND) secrets.whoopRefreshUnterwegsSeitMs = 0L
-        throw java.io.IOException("Whoop ist gerade nicht erreichbar (${lastError?.errorDescription ?: "Netzwerkfehler"}).")
+        // Ursache mitgeben: Die zentrale Einordnung unterscheidet so Netzunterbrechung und Anbieterstörung.
+        throw java.io.IOException("Whoop ist gerade nicht erreichbar (${lastError?.errorDescription ?: "Netzwerkfehler"}).", lastError)
     }
 
     /** Ein einzelner Refresh-Versuch. Liefert (Token, null) oder (null, Fehler). */
@@ -442,13 +453,8 @@ constructor(
         }
     }
 
-    /** true = es gibt ein Netz, das Android als funktionierend geprueft hat. */
-    private fun netzBereit(): Boolean = runCatching {
-        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
-        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }.getOrDefault(true)
+    /** true = tatsächlich nutzbares Internet (vom System geprüft oder per Probe, nicht im Schlafmodus gesperrt). */
+    private fun netzBereit(): Boolean = de.frank.jarvis.observability.Netzlage.nutzbar(context)
 
     /** Zeitpunkt des letzten geglueckten Refreshs in diesem Prozess (ms), 0 = keiner. */
     @Volatile
@@ -490,6 +496,7 @@ constructor(
                 Diag.e(DiagnosticArea.OAUTH, 
                     TAG,
                     "exchangeToken FAIL — type=${ex?.type} code=${ex?.code} error=${ex?.error} desc=${ex?.errorDescription} uri=${ex?.errorUri}",
+                    ex,
                 )
                 cont.resume(
                     Result.failure(ex ?: IllegalStateException("Token-Exchange fehlgeschlagen"))

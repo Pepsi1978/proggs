@@ -149,7 +149,7 @@ class Uebertragungen(private val speicher: AblageSpeicher, private val auftragsD
             }
             aktualisiere(id) { it.copy(zustand = UebertragungsZustand.FEHLER, fehler = text) }
             synchronized(sperre) { sichern() }
-            throw AblageFehler(text)
+            throw AblageFehler(text, e)
         }
     }
 

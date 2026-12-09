@@ -61,8 +61,9 @@ object DriveFreigabe {
                 var abgelehnt: String? = null
                 while (code == null && abgelehnt == null) {
                     lauscher.soTimeout = (frist - System.currentTimeMillis()).coerceAtLeast(1L).toInt()
-                    // Läuft hier die Zeit ab, ist die Gesamtfrist um: das darf die Freigabe beenden.
-                    val neu = lauscher.accept()
+                    // Läuft hier die Zeit ab, ist die Gesamtfrist um: das darf die Freigabe beenden. Kein Netzfehler (lokaler Socket),
+                    // sondern Frank hat die Freigabe nicht abgeschlossen: eigene Ausnahme, damit die Einordnung es nicht als Internetausfall zählt.
+                    val neu = try { lauscher.accept() } catch (zeit: java.net.SocketTimeoutException) { throw FreigabeNichtAbgeschlossen() }
                     try { neu.use { verbindung ->
                         verbindung.soTimeout = 3_000
                         val zeile = verbindung.getInputStream().bufferedReader().readLine().orEmpty()
@@ -106,10 +107,17 @@ object DriveFreigabe {
                 true to "Berechtigung erneuert. Das Tagebuch wird wieder gelesen."
             }
         }.getOrElse { fehler ->
+            if (fehler is FreigabeNichtAbgeschlossen) {
+                Logbuch.system("Drive-Freigabe", "Nicht abgeschlossen (Zeit abgelaufen)")
+                return@getOrElse false to "Die Freigabe wurde nicht abgeschlossen (Zeit abgelaufen)."
+            }
             Logbuch.fehler("Drive-Freigabe", fehler)
             false to (if (fehler is java.net.SocketTimeoutException) "Die Freigabe wurde nicht abgeschlossen (Zeit abgelaufen)." else "Erneuern fehlgeschlagen: ${fehler.message ?: fehler.javaClass.simpleName}")
         }
     }
+
+    /** Frank hat die Freigabe im Browser nicht rechtzeitig abgeschlossen (kein Netz- oder Programmfehler). */
+    private class FreigabeNichtAbgeschlossen : Exception("Freigabe nicht abgeschlossen")
 
     private fun kodiert(text: String): String = URLEncoder.encode(text, "UTF-8")
 }

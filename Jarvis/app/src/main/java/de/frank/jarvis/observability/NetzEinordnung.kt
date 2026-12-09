@@ -8,6 +8,12 @@ package de.frank.jarvis.observability
  * Tenda, Tunnel), denn die hängen nicht am Internet. Als Netzunterbrechung gilt ein Transportfehler nur mit einem Beleg aus der Netzlage;
  * sonst ist der Anbieter gestört und die Meldung bleibt.
  */
+/**
+ * Eine Aufgabe startet bewusst nicht, weil kein nutzbares Internet da ist ([Netzlage.nutzbar] false). Gilt in der Einordnung als
+ * Transportfehler ins Internet: [Logbuch.fehler] trägt sie als Netzunterbrechung ein, ohne Meldung.
+ */
+class KeinInternetException(nachricht: String = "Kein nutzbares Internet") : java.io.IOException(nachricht)
+
 object NetzEinordnung {
     enum class Ursache(val text: String, val netzbedingt: Boolean) {
         /** Kein Transportfehler: Anmeldung, Rechte, Konfiguration oder Programm. Bisheriger Weg mit Meldung. */
@@ -64,7 +70,7 @@ object NetzEinordnung {
 
     private val TRANSPORT_KLASSEN = setOf(
         "java.net.SocketTimeoutException", "java.net.UnknownHostException", "java.net.ConnectException", "java.net.NoRouteToHostException",
-        "java.net.PortUnreachableException", "java.net.SocketException", "java.io.InterruptedIOException", "java.io.EOFException",
+        "java.net.PortUnreachableException", "de.frank.jarvis.observability.KeinInternetException", "java.net.SocketException", "java.io.InterruptedIOException", "java.io.EOFException",
         "javax.mail.FolderClosedException", "javax.mail.StoreClosedException", "com.sun.mail.iap.ConnectionException",
         "com.sun.mail.util.SocketConnectException", "com.sun.mail.util.MailConnectException",
         "android.system.ErrnoException",

@@ -125,6 +125,8 @@ object CloudSicherung {
     private fun faellig(c: Context): Boolean {
         val p = prefs(c)
         if (p.getString(K_ORDNER, null) == null || de.frank.jarvis.speech.GespraechsFokus.sprachmodus) return false
+        // Ohne nutzbares Internet nicht packen und nicht versuchen (kein verbrauchter Versuch); die nächste Runde mit Netz sichert.
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(c)) return false
         val jetzt = System.currentTimeMillis()
         return jetzt - p.getLong(K_ERFOLG, 0L) > ABSTAND_MS && jetzt - p.getLong(K_VERSUCH, 0L) > NEUVERSUCH_MS
     }

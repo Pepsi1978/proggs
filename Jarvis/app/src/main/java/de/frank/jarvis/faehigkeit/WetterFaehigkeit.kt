@@ -89,7 +89,12 @@ class WetterFaehigkeit(private val context: Context) : Faehigkeit {
                 if (!neu.renameTo(datei)) { datei.writeText(inhalt); neu.delete() }
                 Logbuch.dauer("Wetter abgerufen", System.currentTimeMillis() - beginn)
                 true
-            }.onFailure { Log.w("JarvisWetter", "Abruf fehlgeschlagen", it); Logbuch.netz("Wetter-Abruf fehlgeschlagen", it.message ?: it.javaClass.simpleName) }.getOrDefault(false)
+            }.onFailure {
+                Log.w("JarvisWetter", "Abruf fehlgeschlagen", it)
+                letzterFehler = it
+                // Zentral eingeordnet: Netzunterbrechung als „netz“; echte Fehler (Antwort 400, unlesbar) als stiller Fehlereintrag wie bisher ohne Meldung.
+                Logbuch.fehler("Wetter-Abruf fehlgeschlagen", it, melden = false)
+            }.getOrDefault(false)
         }
     }
 
@@ -98,8 +103,13 @@ class WetterFaehigkeit(private val context: Context) : Faehigkeit {
      * als 90 Minuten ist (dann mit Warten). Ist er 45 bis 90 Minuten alt, kommt die Antwort sofort, und aufgefrischt wird im
      * Hintergrund. So gilt immer der neueste DWD-Lauf (ICON-D2 rechnet alle drei Stunden neu).
      */
+    /** Grund des letzten gescheiterten Abrufs (für die Einordnung im Werkzeugergebnis). */
+    @Volatile private var letzterFehler: Throwable? = null
+
     private suspend fun frisch(): JSONObject? {
         val stand = lade()
+        // Ohne nutzbares Internet nicht warten: der gespeicherte Stand (mit Alter) gilt, nachgeholt wird mit Netz.
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(context)) return stand
         val alter = System.currentTimeMillis() - (stand?.optLong("geholt") ?: 0L)
         when {
             stand == null || stand.optString("ort") != e.wetterOrt || stand.optString("quelle") != QUELLE || alter >= 90 * 60_000L -> synchronisiere()
@@ -201,7 +211,9 @@ class WetterFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = true,
         ) { a ->
-            val stand = frisch() ?: return@Werkzeug Ergebnis("Die Wettervorhersage ließ sich nicht abrufen (kein Internet?).", fehler = true)
+            val stand = frisch() ?: return@Werkzeug Ergebnis(
+                if (!de.frank.jarvis.observability.Netzlage.nutzbar(context)) "Die Wettervorhersage ist gerade nicht abrufbar: Das Handy hat kein nutzbares Internet, und es liegt noch kein gespeicherter Stand vor."
+                else "Die Wettervorhersage ließ sich nicht abrufen.", fehler = true, ursache = letzterFehler)
             val heute = LocalDate.now()
             val tag = datum(a.optString("datum")) ?: heute
             // Gemeinsamer Uhrzeit-Leser: „21:00“ bleibt 21 Uhr (früher wurde daraus 2 Uhr nachts).

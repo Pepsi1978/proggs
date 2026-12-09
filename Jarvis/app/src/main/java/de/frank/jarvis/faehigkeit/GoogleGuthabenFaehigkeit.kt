@@ -5,6 +5,7 @@ import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import de.frank.jarvis.observability.Logbuch
+import de.frank.jarvis.observability.NetzEinordnung
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -226,17 +227,19 @@ class GoogleGuthabenFaehigkeit(private val context: Context) : Faehigkeit {
          */
         private fun ausgaben(ua: String): Pair<Double, Double?>? {
             val projekte = linkedSetOf<String>()
-            runCatching { rpc("ListCloudProjects", "[]", ua).optJSONArray(0) }.getOrNull()?.let { l ->
+            // Eine Verbindungsstörung bricht die Summe ab (null = letzter Stand bleibt); sonst entstünde eine zu niedrige Teilsumme.
+            fun <T> abfrage(block: () -> T): T? = runCatching(block).onFailure { if (NetzEinordnung.internetTransport(it)) throw it }.getOrNull()
+            abfrage { rpc("ListCloudProjects", "[]", ua).optJSONArray(0) }?.let { l ->
                 for (i in 0 until l.length()) l.optJSONArray(i)?.optString(0)?.takeIf { it.startsWith("projects/") }?.let(projekte::add)
             }
-            runCatching { rpc("ListImportedProjects", "[]", ua).optJSONArray(4) }.getOrNull()?.let { l ->
+            abfrage { rpc("ListImportedProjects", "[]", ua).optJSONArray(4) }?.let { l ->
                 for (i in 0 until l.length()) l.optJSONArray(i)?.optString(0)?.takeIf { it.startsWith("projects/") }?.let(projekte::add)
             }
             var summe = 0.0
             var limit = 0.0
             var gefunden = false
             projekte.forEach { p ->
-                val z = runCatching { rpc("GetProjectUsageLimit", JSONArray().put(p).toString(), ua) }.getOrNull() ?: return@forEach
+                val z = abfrage { rpc("GetProjectUsageLimit", JSONArray().put(p).toString(), ua) } ?: return@forEach
                 val ausgegeben = z.optJSONArray(2) ?: return@forEach
                 gefunden = true
                 summe += geld(ausgegeben)
@@ -292,6 +295,7 @@ class GoogleGuthabenFaehigkeit(private val context: Context) : Faehigkeit {
                         Gutschrift(geld(z.optJSONArray(2)), geld(z.optJSONArray(3)), geld(z.optJSONArray(4)), ende)
                     }
                     // Die monatlichen Gewährungen: jeweils Beginn (Index 5) und Betrag (Index 3); die jüngste zählt.
+                    // Scheitert nur dieser Abruf (etwa Funkloch), bleibt die zuletzt bestätigte Gewährung statt 0 zu speichern.
                     var letzte = 0L
                     var letzterBetrag: Double? = null
                     runCatching {
@@ -301,7 +305,7 @@ class GoogleGuthabenFaehigkeit(private val context: Context) : Faehigkeit {
                             val beginn = b.optJSONArray(5)?.optString(0)?.toLongOrNull() ?: continue
                             if (beginn > letzte) { letzte = beginn; letzterBetrag = geld(b.optJSONArray(3)) }
                         }
-                    }.onFailure { Log.w(TAG, "Gewährungen nicht lesbar", it) }
+                    }.onFailure { Log.w(TAG, "Gewährungen nicht lesbar", it); letzte = alt?.letzteGewaehrung ?: 0L; letzterBetrag = alt?.letzterBetrag }
                     // Die Vorauszahlung: Scheitert nur sie, bleibt der letzte Betrag mit Hinweis, das Guthaben zählt trotzdem.
                     val jetztMs = System.currentTimeMillis()
                     var hinweis: String? = null
@@ -322,7 +326,8 @@ class GoogleGuthabenFaehigkeit(private val context: Context) : Faehigkeit {
                         .also { schreib(app, it); _frisch.value = it }
                 } catch (f: Exception) { // no-cancellation-rethrow
                     Log.w(TAG, "Abfrage fehlgeschlagen", f)
-                    Logbuch.netz("Google-Guthaben nicht abrufbar", f.message ?: f.javaClass.simpleName)
+                    // Zentral eingeordnet: Netzunterbrechung als „netz“, alles andere als stiller Fehlereintrag (wie bisher ohne Meldung).
+                    Logbuch.fehler("Google-Guthaben nicht abrufbar", f, melden = false)
                     val grund = f.message ?: "Abfrage gerade nicht möglich (${f.javaClass.simpleName})."
                     if (alt != null) Stand(alt.gutschriften, alt.waehrung, alt.letzteGewaehrung, alt.letzterBetrag, alt.geholt, "Neue Abfrage gescheitert, das ist der letzte Stand: $grund",
                         alt.vorauszahlung, alt.vorauszahlungSeit, alt.vorauszahlungVorher, alt.ausgabenMonat, alt.ausgabenLimit, alt.vorauszahlungGelesen, abfrageGescheitert = true)

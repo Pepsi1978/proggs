@@ -81,6 +81,11 @@ class OAuthViewModel(
                     _state.update { it.copy(message = "Abruf nicht möglich: Die Übernahme der Biodaten nach Jarvis ist nicht abgeschlossen.") }
                     return@launch
                 }
+                // Ohne Internet nichts zurücksetzen: Sonst stünde „nie abgeglichen“ da, und der nächste Abruf lüde alles neu.
+                if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) {
+                    _state.update { it.copy(message = "Gerade kein nutzbares Internet: „Alles neu laden“ geht nur mit Netz. Die bisherigen Werte bleiben.") }
+                    return@launch
+                }
                 // Den Whoop-Zeitstempel NICHT zurücksetzen: Die Whoop-Steuerung liest ihn (Mindestabstände, letzter Erfolg),
                 // und Whoop lädt ohnehin immer 365 Tage.
                 secrets.ouraLastSyncEpochMs = 0L
@@ -282,9 +287,17 @@ class OuraApiViewModel(
                 runSyncInternal()
             }.onFailure { ex ->
                 if (ex is CancellationException) throw ex
-                secrets.ouraPersonalAccessToken = null
-                _state.value = _state.value.copy(tokenInput = "", tokenSaved = false, busy = false,
-                    message = "Verbindung fehlgeschlagen: ${ex.message ?: ex.javaClass.simpleName}")
+                // Nur eine echte Ablehnung durch Oura (401/403) verwirft den Token; bei Netz- oder Serverstörung bleibt er gespeichert.
+                val abgelehnt = (ex as? retrofit2.HttpException)?.code() in setOf(401, 403)
+                if (abgelehnt) {
+                    secrets.ouraPersonalAccessToken = null
+                    _state.value = _state.value.copy(tokenInput = "", tokenSaved = false, busy = false,
+                        message = "Verbindung fehlgeschlagen: ${ex.message ?: ex.javaClass.simpleName}")
+                } else {
+                    _state.value = _state.value.copy(tokenInput = MASKED_TOKEN, tokenSaved = true, busy = false,
+                        message = if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(ex)) "Token gespeichert. Gerade kein Internet, der Test folgt beim nächsten Abgleich."
+                            else "Token gespeichert, Oura antwortete aber nicht: ${ex.message ?: ex.javaClass.simpleName}")
+                }
             }
         }
     }

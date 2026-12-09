@@ -270,7 +270,10 @@ object Tagesauswertung {
             if (deuten) schritt("Auswertung schreiben")
             // Zählt die Tokens aller Modellanfragen dieser Auswertung; sie stehen danach unter dem Text.
             val zaehler = de.frank.jarvis.auth.TokenZaehler()
-            val antwort: String? = if (!deuten) null else try {
+            // Ohne nutzbares Internet gar nicht erst ans Modell (kein minutenlanges Warten): Datenbericht jetzt, Deutung wird nachgeholt.
+            val ohneNetz = deuten && !de.frank.jarvis.observability.Netzlage.nutzbar(app)
+            if (ohneNetz) Logbuch.netz("Tagesauswertung: Deutung ohne Internet zurückgestellt", anlass)
+            val antwort: String? = if (!deuten || ohneNetz) null else try {
                 // „Maximal“ denkt mehrere Minuten pro Schritt: dann mehr Zeit, sonst endet der Lauf als reiner Datenbericht.
                 val zeitlimit = if (einstellungen.denkstufe == de.frank.jarvis.auth.ReasoningEffort.MAX) 12 * 60_000L else 5 * 60_000L
                 kotlinx.coroutines.withContext(zaehler) {
@@ -313,7 +316,8 @@ object Tagesauswertung {
                 de.frank.jarvis.gedaechtnis.Bereich.AUSWERTUNG, de.frank.jarvis.gedaechtnis.Bereich.BIODATEN, de.frank.jarvis.gedaechtnis.Bereich.TRAININGS,
                 de.frank.jarvis.gedaechtnis.Bereich.WETTER, de.frank.jarvis.gedaechtnis.Bereich.TAGEBUCH, de.frank.jarvis.gedaechtnis.Bereich.RUECKBLICK, de.frank.jarvis.gedaechtnis.Bereich.WISSEN,
             ), "neue Tagesauswertung")
-            Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "$anlass: " + (if (fertig.mitKi) "erstellt mit ${fertig.modell}" else if (deuten) "nur Datenbericht, Modell nicht erreichbar" else "nur Datenbericht, Deutung ausgeschaltet"), fertig.mitKi || !deuten)
+            // Der Modellfehler ist oben schon mit Ursache eingeordnet gemeldet: hier nur eintragen.
+            Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "$anlass: " + (if (fertig.mitKi) "erstellt mit ${fertig.modell}" else if (deuten) "nur Datenbericht, Modell nicht erreichbar" else "nur Datenbericht, Deutung ausgeschaltet"), fertig.mitKi || !deuten, melden = false)
             Logbuch.dauer("Tagesauswertung", System.currentTimeMillis() - beginn, "$anlass, " + if (fertig.mitKi) "mit Deutung" else "nur Datenbericht")
             return fertig
         } catch (e: CancellationException) {
@@ -324,7 +328,7 @@ object Tagesauswertung {
         } catch (e: Exception) {
             Log.e(TAG, "Auswertung fehlgeschlagen", e)
             Logbuch.fehler("Tagesauswertung fehlgeschlagen", e, anlass)
-            Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "Fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}", ok = false)
+            Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "Fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}", ok = false, ursache = e, melden = false)
             _stand.value = _stand.value.copy(laeuft = false, schritt = "")
             return null
         } finally {

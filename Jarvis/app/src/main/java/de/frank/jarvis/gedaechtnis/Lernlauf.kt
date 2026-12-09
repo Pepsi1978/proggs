@@ -355,6 +355,9 @@ object Lernlauf {
     // ---------------------------------------------------------------- Der Lauf
 
     /** Was ein Lauf unterwegs sammelt. */
+    /** Ursache des zuletzt beendeten Laufs (nur zwischen [beende] und seiner Meldung). */
+    @Volatile private var letzteUrsache: Throwable? = null
+
     private class Sammler {
         val neu = mutableListOf<LernPosten>()
         val aktualisiert = mutableListOf<LernPosten>()
@@ -363,6 +366,8 @@ object Lernlauf {
         val bestaetigen = mutableListOf<LernPosten>()
         val hinweise = mutableListOf<String>()
         val fehler = mutableListOf<String>()
+        /** Die Ausnahme hinter dem ersten Fehler (schon mit Ursache gemeldet): für Einordnung und gegen eine zweite Meldung. */
+        var ursache: Throwable? = null
         var nummer = 0
         fun schluessel() = "p" + (++nummer)
         fun bericht(b: Lernbericht) = b.copy(neu = neu.toList(), aktualisiert = aktualisiert.toList(), entfernt = entfernt.toList(), geprueft = geprueft.toList(),
@@ -402,7 +407,7 @@ object Lernlauf {
             val pruefliste = lerneUndSichte(app, agent, e, mitPruefung, s)
             if (pruefliste == null) {
                 // Ohne Modellantwort: nichts ist gelernt oder geprüft; der nächste Lauf liest dieselben Wechsel erneut.
-                return beende(app, s.bericht(b).copy(zustand = FEHLER, grund = s.fehler.firstOrNull() ?: "Das Modell hat nicht geantwortet."))
+                return beende(app, s.bericht(b).copy(zustand = FEHLER, grund = s.fehler.firstOrNull() ?: "Das Modell hat nicht geantwortet."), s.ursache)
             }
             if (mitPruefung) {
                 val vollstaendig = pruefeImCode(app, agent, e, ausloeser, pruefliste, s) { schritt(it) }
@@ -420,7 +425,7 @@ object Lernlauf {
             throw ex
         } catch (ex: Exception) {
             Logbuch.fehler("Lernlauf", ex)
-            return beende(app, s.bericht(b).copy(zustand = FEHLER, grund = ex.message ?: ex.javaClass.simpleName))
+            return beende(app, s.bericht(b).copy(zustand = FEHLER, grund = ex.message ?: ex.javaClass.simpleName), ex)
         } finally {
             runCatching { if (wach.isHeld) wach.release() }
             sperre.unlock()
@@ -428,16 +433,21 @@ object Lernlauf {
         }
     }
 
-    private fun beende(app: Context, b: Lernbericht): Lernbericht {
+    /** [ursache]: die schon mit Ursache gemeldete Ausnahme eines Fehlers (keine zweite Meldung im Protokoll). */
+    private fun beende(app: Context, b: Lernbericht, ursache: Throwable? = null): Lernbericht {
         val fertig = b.copy(ende = System.currentTimeMillis(), schritt = "")
-        if (fertig.zustand == FEHLER) merkeAusgang(app, gescheitert = true) else if (fertig.zustand == FERTIG) merkeAusgang(app, gescheitert = false)
+        // Eine Netzunterbrechung verlängert die Wartezeit der Automatik nicht: Mit Netz läuft der nächste Lauf wie geplant.
+        val netz = ursache != null && de.frank.jarvis.observability.NetzEinordnung.internetTransport(ursache) && !netzDa(app)
+        if (fertig.zustand == FEHLER && !netz) merkeAusgang(app, gescheitert = true) else if (fertig.zustand == FERTIG) merkeAusgang(app, gescheitert = false)
+        letzteUrsache = ursache
         veroeffentliche(app, fertig)
         val zeile = fertig.zusammenfassung()
         Logbuch.gedaechtnis("Lernlauf ${fertig.ausloeser}", zeile)
         // In die Aktivität nur, was Frank angeht: Änderungen, Bestätigungen, Fehler und alles von Hand Ausgelöste.
         if (fertig.ausloeser == VON_HAND || fertig.aenderungen > 0 || fertig.bestaetigen.isNotEmpty() || fertig.zustand == FEHLER) {
             val einzeln = (fertig.neu.map { "Neu: ${it.text}" } + fertig.aktualisiert.map { "Aktualisiert: ${it.text}" } + fertig.entfernt.map { "Entfernt: ${it.text} (${it.grund})" }).take(8)
-            Protokoll.melde(Quelle.JARVIS, "Lernlauf (${fertig.ausloeser})", (listOf(zeile) + einzeln).joinToString(" · "), ok = fertig.zustand != FEHLER)
+            Protokoll.melde(Quelle.JARVIS, "Lernlauf (${fertig.ausloeser})", (listOf(zeile) + einzeln).joinToString(" · "), ok = fertig.zustand != FEHLER,
+                ursache = letzteUrsache, melden = letzteUrsache == null)
         }
         if (fertig.aenderungen > 0) Lagebild.anstossen(app, listOf(Bereich.GEMERKT, Bereich.GESPRAECHE), "Lernlauf")
         return fertig
@@ -535,7 +545,7 @@ object Lernlauf {
         val beginn = System.currentTimeMillis()
         val antwort = withTimeoutOrNull(150_000L) {
             runCatching { agent.auth.streamChat(if (mitPruefung) ANWEISUNG + "\n" + ANWEISUNG_PRUEFUNG else ANWEISUNG, listOf(ChatTurn("user", eingabe.toString())), e.modell, e.denkstufe).trim() }
-                .onFailure { if (it is CancellationException) throw it; Logbuch.fehler("Lernlauf: Modell", it); s.fehler += "Das Modell war nicht erreichbar: ${it.message ?: it.javaClass.simpleName}" }.getOrNull()
+                .onFailure { if (it is CancellationException) throw it; Logbuch.fehler("Lernlauf: Modell", it); if (s.ursache == null) s.ursache = it; s.fehler += "Das Modell war nicht erreichbar: ${it.message ?: it.javaClass.simpleName}" }.getOrNull()
         }
         if (antwort == null) { if (s.fehler.isEmpty()) s.fehler += "Das Modell hat nicht rechtzeitig geantwortet (Zeitlimit 150 Sekunden)."; return null }
         Logbuch.dauer("Lernlauf: Sichten", System.currentTimeMillis() - beginn, "Eingabe ${eingabe.length} Zeichen, ${gelesenBis.size} Gespräch(e)" + if (mitPruefung) ", mit Prüfung" else "")
@@ -666,9 +676,20 @@ object Lernlauf {
                 if (ausloeser == AUTOMATISCH && de.frank.jarvis.speech.GespraechsFokus.sprachmodus) { vollstaendig = false; s.hinweise += "Codeprüfung angehalten, weil ein Sprachgespräch begann; der Rest folgt beim nächsten Lauf."; break }
                 schritt("prüft im Code (${i + 1} von ${liste.size}): ${kurz(p.wunsch.ifEmpty { p.text })}")
                 geprueft++
-                val u = runCatching { pruefe(app, agent, e, p, auftraege) }.getOrElse {
+                val versuch = runCatching { pruefe(app, agent, e, p, auftraege) }
+                // Netzunterbrechung: kein Urteil „ungeprüft“ speichern (es gälte 12 Stunden), sondern beim nächsten Lauf mit Netz prüfen.
+                val netzWeg = versuch.exceptionOrNull()?.let { it !is CancellationException && de.frank.jarvis.observability.NetzEinordnung.internetTransport(it) && !netzDa(app) } == true
+                if (netzWeg) {
+                    Logbuch.fehler("Lernlauf: Codeprüfung", versuch.exceptionOrNull())
+                    if (s.ursache == null) s.ursache = versuch.exceptionOrNull()
+                    vollstaendig = false
+                    s.hinweise += "„${kurz(p.text)}“ wird nach der Netzunterbrechung beim nächsten Lauf geprüft."
+                    continue
+                }
+                val u = versuch.getOrElse {
                     if (it is CancellationException) throw it
                     Logbuch.fehler("Lernlauf: Codeprüfung", it)
+                    if (s.ursache == null) s.ursache = it
                     s.fehler += "Codeprüfung von „${kurz(p.text)}“: ${it.message ?: it.javaClass.simpleName}"
                     JSONObject().put("stand", "ungeprueft").put("grund", "Prüfung fehlgeschlagen: ${it.message ?: it.javaClass.simpleName}")
                 }

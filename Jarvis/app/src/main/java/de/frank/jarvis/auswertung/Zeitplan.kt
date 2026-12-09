@@ -158,6 +158,12 @@ object Zeitplan {
     fun nachModellausfall(context: Context, anlass: String) {
         val app = context.applicationContext
         val e = Einstellungen.get(app)
+        // Kein nutzbares Internet: keine Wiederholung verbrauchen, sondern nachholen, sobald es wieder da ist ([beiNetzNachholen]).
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) {
+            app.getSharedPreferences(NETZ_PREFS, Context.MODE_PRIVATE).edit().putLong("seit", System.currentTimeMillis()).apply()
+            Logbuch.netz("Zeitplan: Deutung wartet auf Internet", "Wird nachgeholt, sobald das Netz wieder da ist")
+            return
+        }
         val bisher = if (anlass == ANLASS_WIEDERHOLUNG) e.auswertungWiederholungen else 0
         if (bisher >= WIEDERHOLUNGEN) {
             if (e.auswertungWiederholungen != bisher) e.auswertungWiederholungen = bisher
@@ -174,9 +180,30 @@ object Zeitplan {
         }.onFailure { Logbuch.fehler("Zeitplan: Wiederholung ließ sich nicht stellen", it) }
     }
 
+    private const val NETZ_PREFS = "zeitplan_netz"
+    /** Länger als das wartet eine Deutung nicht auf das Netz: Danach übernimmt der nächste reguläre Lauf. */
+    private const val NETZ_HOECHSTENS_MS = 6 * 3_600_000L
+
+    /**
+     * Aus der Minutenrunde des Wächters: Wartet eine Deutung auf das Internet und ist es wieder nutzbar, einmal nachholen (wie eine
+     * Wiederholung). Kostet nichts, solange nichts wartet.
+     */
+    fun beiNetzNachholen(context: Context) {
+        val app = context.applicationContext
+        val p = app.getSharedPreferences(NETZ_PREFS, Context.MODE_PRIVATE)
+        val seit = p.getLong("seit", 0L)
+        if (seit == 0L) return
+        if (System.currentTimeMillis() - seit > NETZ_HOECHSTENS_MS) { p.edit().remove("seit").apply(); return }
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(app) || de.frank.jarvis.speech.GespraechsFokus.sprachmodus) return
+        p.edit().remove("seit").apply()
+        Logbuch.netz("Zeitplan: Deutung nachgeholt", "Internet wieder nutzbar")
+        runCatching { wiederholungsAbsicht(app).send() }.onFailure { Logbuch.fehler("Zeitplan: Nachholen ließ sich nicht starten", it) }
+    }
+
     /** Eine Deutung ist gelungen: offene Wiederholung absagen und den Zähler zurücksetzen. */
     fun deutungGelungen(context: Context) {
         val app = context.applicationContext
+        app.getSharedPreferences(NETZ_PREFS, Context.MODE_PRIVATE).edit().remove("seit").apply()
         val e = Einstellungen.get(app)
         if (e.auswertungWiederholungen == 0) return
         e.auswertungWiederholungen = 0

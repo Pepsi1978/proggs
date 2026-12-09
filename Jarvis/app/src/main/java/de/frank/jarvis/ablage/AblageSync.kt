@@ -143,7 +143,9 @@ object AblageSync {
                     _status.update { it.copy(laeuft = false) }
                     5_000L
                 } catch (e: Exception) {
-                    Logbuch.netz("Ablage-Abgleich", "unterbrochen: ${e.message}")
+                    // Verbindungsfehler als Netz; alles andere (etwa unlesbare Antwort, Programmfehler) als stiller Fehlereintrag.
+                    if (e is IOException) Logbuch.netz("Ablage-Abgleich", "unterbrochen: ${e.message}")
+                    else Logbuch.fehler("Ablage-Abgleich", e, melden = e is ServerAbgelehnt)
                     fehlerFolge++
                     _status.update { it.copy(laeuft = false, hinweis = hinweisText(if (fehlerFolge >= 3) "Die Ablage gleicht sich gerade nicht ab, Jarvis versucht es weiter." else null)) }
                     (NACH_FEHLER_MS shl (fehlerFolge - 1).coerceAtMost(4)).coerceAtMost(ZYKLUS_MS)
@@ -289,6 +291,8 @@ object AblageSync {
         val lebend = HashSet<String>()
         while (true) {
             val antwort = schnell.newCall(Request.Builder().url("$basis/aenderungen?seit=$seit").build()).execute().use { r ->
+                // Zugang abgelehnt ist kein Netzproblem: als echter Fehler melden (falscher Token, falsche Adresse).
+                if (r.code == 401 || r.code == 403) throw ServerAbgelehnt(r.code)
                 if (!r.isSuccessful) throw IOException("Server antwortet mit ${r.code}")
                 JSONObject(r.body?.string().orEmpty())
             }
@@ -317,6 +321,12 @@ object AblageSync {
                 } catch (f: Spaeter) {
                     alleGut = false
                 } catch (f: Exception) {
+                    // Netzunterbrechung: offen lassen, aber nicht als Fehlversuch zählen (sonst liefe der Zeiger nach fünf Funklöchern daran vorbei).
+                    if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(f) && !de.frank.jarvis.observability.Netzlage.nutzbar(app)) {
+                        alleGut = false
+                        Logbuch.netz("Ablage-Abgleich", "$marke: Netzunterbrechung, später")
+                        continue
+                    }
                     // Das Dokument bleibt offen und wird wiederholt. Lässt es sich auch dann nicht holen, hält es den Rest nicht länger auf.
                     val versuche = (fehlversuche[marke] ?: 0) + 1
                     fehlversuche[marke] = versuche
@@ -444,7 +454,9 @@ object AblageSync {
                 while (true) {
                     val neuester = offeneDocs.remove(id) ?: break
                     val frisch = Bestand(app, speicher).apply { aktuell() }
-                    eintragHolen(app, basis, speicher, z, neuester, frisch, imHintergrund = true)
+                    // Bricht das Laden ab (etwa Netz weg), bleibt der Auftrag offen: Der nächste Lauf der Warteschlange holt ihn nach.
+                    try { eintragHolen(app, basis, speicher, z, neuester, frisch, imHintergrund = true) }
+                    catch (f: Exception) { offeneDocs.putIfAbsent(id, neuester); throw f }
                 }
                 z.sichere()
             }
@@ -836,3 +848,6 @@ object AblageSync {
         )
     }
 }
+
+/** Der Ablage-Server lehnt den Zugang ab (401/403): Konfiguration, kein Netzproblem. */
+private class ServerAbgelehnt(code: Int) : Exception("Der Ablage-Server lehnt den Zugang ab (HTTP $code). Token oder Adresse in den Einstellungen prüfen.")

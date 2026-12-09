@@ -59,14 +59,18 @@ object Protokoll {
         if (_eintraege.value.size != geladen.size) planeSchreiben()
     }
 
-    fun melde(quelle: Quelle, werkzeug: String, text: String, ok: Boolean = true) {
+    /**
+     * [ursache]: die Ausnahme hinter einem Fehler; mit ihr ordnet [Logbuch.fehler] Netzunterbrechungen ein (keine Meldung).
+     * [melden] = false, wenn derselbe Fehler schon mit Ursache gemeldet wurde (keine zweite Benachrichtigung).
+     */
+    fun melde(quelle: Quelle, werkzeug: String, text: String, ok: Boolean = true, ursache: Throwable? = null, melden: Boolean = true) {
         // Ganzer Text für die Vollbildansicht; nur Riesenergebnisse werden begrenzt, damit 200 Einträge die Datei nicht aufblähen.
         val gespeichert = if (text.length <= MAX_TEXT) text else text.take(MAX_TEXT) + "\n\n[Beim Aufzeichnen nach $MAX_TEXT von ${text.length} Zeichen gekürzt]"
         val neu = Eintrag(System.currentTimeMillis(), quelle, werkzeug, gespeichert, ok)
         _eintraege.update { (listOf(neu) + it).take(MAX) }
         // Spiegel ins Logbuch, gekürzt: Das Protokoll enthält nur Kurzbeschreibungen, keine Inhalte.
         val ereignis = "${quelle.anzeige}: $werkzeug"
-        if (ok) Logbuch.aktion(ereignis, text.take(300)) else Logbuch.fehler(ereignis, null, text.take(300))
+        if (ok) Logbuch.aktion(ereignis, text.take(300)) else Logbuch.fehler(ereignis, ursache, text.take(300), melden = melden)
         planeSchreiben()
     }
 

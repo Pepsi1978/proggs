@@ -221,8 +221,10 @@ object SaugerLive {
                     throw e
                 } catch (e: Exception) {
                     Logbuch.netz("Staubsauger live: Verbindung unterbrochen", e.toString().take(200))
-                    melde(gen, "Verbindung zur Proscenic-Cloud unterbrochen, verbinde neu …")
-                    warte = 3_000
+                    val ohneNetz = !de.frank.jarvis.observability.Netzlage.nutzbar(c)
+                    melde(gen, if (ohneNetz) "Das Handy hat gerade kein Internet, verbinde neu, sobald es wieder da ist …" else "Verbindung zur Proscenic-Cloud unterbrochen, verbinde neu …")
+                    // Ohne Internet seltener neu versuchen (Akku, Daten).
+                    warte = if (ohneNetz) 15_000 else 3_000
                 } finally { verbindet = false }
                 delay(if (fremde.get() > 0) 300 else warte)
             }

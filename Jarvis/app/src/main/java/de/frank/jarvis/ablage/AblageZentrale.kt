@@ -140,8 +140,8 @@ object AblageZentrale {
                 } catch (e: Exception) {
                     val text = fehlerText(e)
                     _arbeiten.update { l -> l.map { if (it.kennung == kennung) it.copy(fehler = text) else it } }
-                    Protokoll.melde(Quelle.JARVIS, art, text, ok = false)
-                    throw AblageFehler(text)
+                    Protokoll.melde(Quelle.JARVIS, art, text, ok = false, ursache = e)
+                    throw AblageFehler(text, e)
                 } finally {
                     runCatching { if (wach.isHeld) wach.release() }
                     synchronized(laufend) { laufend.remove(kennung) }

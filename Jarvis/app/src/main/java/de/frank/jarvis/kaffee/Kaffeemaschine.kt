@@ -605,12 +605,18 @@ object Kaffeemaschine {
         val ende = runCatching { java.time.LocalDateTime.parse(p.getString("ende", "")) }.getOrNull() ?: return@withContext
         if (!jetzt.isBefore(ende)) {
             // Fensterende (an freien Tagen etwa 14 Uhr): einmal ausschalten, statt sie noch bis zu 3 Stunden von selbst laufen zu lassen.
-            if (p.getString("beendet", "") != p.getString("fenster", "") && jetzt.isBefore(ende.plusHours(3)) && sperre.tryLock()) {
+            // Die Maschine hängt an der De'Longhi-Cloud: ohne nutzbares Internet nicht versuchen, sondern in der nächsten Runde nachholen
+            // (Ausschalten ist wiederholbar). Erst nach dem gelungenen Versuch als erledigt merken.
+            if (p.getString("beendet", "") != p.getString("fenster", "") && jetzt.isBefore(ende.plusHours(3)) &&
+                de.frank.jarvis.observability.Netzlage.nutzbar(app) && sperre.tryLock()) {
                 try {
-                    p.edit().putString("beendet", p.getString("fenster", "")).apply()
                     if (online(app)) { val m = monitor(app); if (m.frisch && m.status == 7 && m.aktion == 0) ausBefehl(app) }
+                    p.edit().putString("beendet", p.getString("fenster", "")).apply()
                     de.frank.jarvis.observability.Logbuch.system("Kaffeemaschine wach halten", "Fensterende, Maschine aus")
-                } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) {
+                } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (f: Exception) {
+                    // Netzunterbrechung: nächste Runde holt nach; anderes wie bisher still (Maschine schaltet sich sonst selbst ab).
+                    de.frank.jarvis.observability.Logbuch.netz("Kaffeemaschine: Ausschalten am Fensterende verschoben", "${f.javaClass.simpleName}: ${f.message.orEmpty()}".take(200))
+                    if (!de.frank.jarvis.observability.NetzEinordnung.internetTransport(f)) p.edit().putString("beendet", p.getString("fenster", "")).apply()
                 } finally { sperre.unlock() }
             }
             return@withContext

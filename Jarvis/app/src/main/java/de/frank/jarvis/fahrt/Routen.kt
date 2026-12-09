@@ -43,7 +43,7 @@ class Route(val sekunden: Int, val ohneVerkehr: Int, val meter: Int, val ueber: 
 }
 
 /** Ein Grund in einem Satz, den Jarvis Frank so sagen kann. */
-class RoutenFehler(grund: String) : Exception(grund)
+class RoutenFehler(grund: String, ursache: Throwable? = null) : Exception(grund, ursache)
 
 /**
  * Fahrzeiten mit Verkehr von der Google Routes API (computeRoutes, Auto, TRAFFIC_AWARE). Diese Stufe hat bei Google
@@ -79,7 +79,6 @@ object Routen {
      */
     suspend fun berechne(context: Context, von: Ort, nach: Ort, abfahrt: ZonedDateTime? = null): Route = withContext(Dispatchers.IO) {
         val schluessel = Einstellungen.get(context).mapsSchluessel.ifBlank { throw RoutenFehler("Der Google-Maps-Schlüssel fehlt. In Jarvis unter Einstellungen → Pünktlich losfahren eintragen.") }
-        zaehle(context)
         val rumpf = JSONObject().put("origin", ort(von)).put("destination", ort(nach)).put("travelMode", "DRIVE")
             .put("routingPreference", "TRAFFIC_AWARE").put("languageCode", "de").put("units", "METRIC")
         abfahrt?.takeIf { it.isAfter(ZonedDateTime.now().plusMinutes(2)) }?.let { rumpf.put("departureTime", DateTimeFormatter.ISO_INSTANT.format(it.toInstant().truncatedTo(ChronoUnit.SECONDS))) }
@@ -90,8 +89,11 @@ object Routen {
         val antwort = try {
             CLIENT.newCall(anfrage).execute().use { a -> a.code to JSONObject(a.body?.string().orEmpty().ifBlank { "{}" }) }
         } catch (f: Exception) {
-            throw RoutenFehler("Google Maps ist nicht erreichbar (kein Internet?).")
+            // Mit Ursache: Die zentrale Einordnung unterscheidet fehlendes Internet und eine Störung bei Google.
+            throw RoutenFehler(if (!de.frank.jarvis.observability.Netzlage.nutzbar(context)) "Das Handy hat gerade kein nutzbares Internet." else "Google Maps ist nicht erreichbar.", f)
         }
+        // Erst eine angekommene Anfrage zählt gegen das Monatskontingent.
+        zaehle(context)
         val (code, json) = antwort
         json.optJSONObject("error")?.let { fehler ->
             val text = fehler.optString("message")

@@ -182,7 +182,13 @@ object Waechter {
             // und nie über einen Tageswechsel: Sonst stützten sich die Antworten eines langen Gesprächs auf veraltete Live-Bereiche.
             if (!de.frank.jarvis.speech.GespraechsFokus.sprachmodus) sprachSeit = 0L else if (sprachSeit == 0L) sprachSeit = jetzt
             val sprachePlatz = sprachSeit != 0L && !neuerTag && jetzt - sprachSeit < 10 * 60_000L
-            val faellig = if (sprachePlatz) emptyList() else if (neuerTag) Bereich.entries.toList() else Bereich.entries.filter { b -> abschnitte[b]?.let { jetzt - it.zuletzt >= b.abstandMs } ?: true }
+            // Internet-Bereiche ohne nutzbares Internet auslassen (kein aussichtsloses Warten bis zum Zeitlimit, alter Stand bleibt) und nach der
+            // Wiederkehr sofort nachholen, wenn ihr letzter Versuch während der Unterbrechung scheiterte.
+            val internet = de.frank.jarvis.observability.Netzlage.nutzbar(app)
+            val wiederDa = de.frank.jarvis.observability.Netzlage.wiederDaSeit()
+            val faellig = (if (sprachePlatz) emptyList() else if (neuerTag) Bereich.entries.toList() else Bereich.entries.filter { b ->
+                abschnitte[b]?.let { jetzt - it.zuletzt >= b.abstandMs || (b in Bereich.INTERNET && it.fehler.isNotEmpty() && it.versucht in 1 until wiederDa) } ?: true
+            }).filter { internet || it !in Bereich.INTERNET }
             if (faellig.isNotEmpty()) {
                 val beginn = System.currentTimeMillis()
                 runCatching { Lagebild.auffrischen(app, faellig, if (neuerTag) "neuer Tag" else "regelmäßig") }
@@ -196,6 +202,8 @@ object Waechter {
             bereich.launch { runCatching { de.frank.jarvis.ablage.ErinnerungHinweis.pruefen(app) }.onFailure { Logbuch.fehler("Erinnerungshinweis", it) } }
             // Wichtige E-Mails: alle drei Stunden still im Hintergrund, nie während eines Sprachgesprächs.
             bereich.launch { runCatching { de.frank.jarvis.faehigkeit.WichtigeMails.automatisch(app) }.onFailure { Logbuch.fehler("Wichtige E-Mails", it) } }
+            // Tagesauswertung: eine wegen fehlenden Internets zurückgestellte Deutung nachholen, sobald es wieder da ist.
+            runCatching { de.frank.jarvis.auswertung.Zeitplan.beiNetzNachholen(app) }.onFailure { Logbuch.fehler("Zeitplan: Nachholen", it) }
             bereich.launch { runCatching { de.frank.jarvis.ablage.HausmuellPlaner.pruefen(app) }.onFailure { Logbuch.fehler("Hausmüll-Erinnerungen", it) } }
             // Kaffeemaschine wach halten: Signal höchstens alle 10 Minuten, nur am Handy und nur, wenn der Schalter an ist.
             bereich.launch { runCatching { de.frank.jarvis.kaffee.Kaffeemaschine.wachHalten(app) }.onFailure { Logbuch.fehler("Kaffeemaschine wach halten", it) } }

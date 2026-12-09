@@ -2,6 +2,7 @@ package de.frank.jarvis.faehigkeit
 
 import android.content.Context
 import android.util.Log
+import de.frank.jarvis.observability.Logbuch
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -86,12 +87,15 @@ class WissenFaehigkeit(private val context: Context) : Faehigkeit {
             zuletztErfolgreich = System.currentTimeMillis()
             letzteAnzahl = anzahl
             anzahl
-        }.onFailure { Log.w("JarvisWissen", "Synchronisierung fehlgeschlagen", it) }.getOrNull().also { neu.deleteRecursively(); File(context.filesDir, "wissen_neu").deleteRecursively() }
+        }.onFailure { Log.w("JarvisWissen", "Synchronisierung fehlgeschlagen", it); letzterFehler = it; Logbuch.fehler("Wissen synchronisieren", it, melden = false) }
+            .onSuccess { letzterFehler = null }.getOrNull().also { neu.deleteRecursively(); File(context.filesDir, "wissen_neu").deleteRecursively() }
         }
     }
 
     private val sperre = kotlinx.coroutines.sync.Mutex()
     @Volatile private var zuletztErfolgreich = 0L
+    /** Grund des letzten gescheiterten Abgleichs: im Werkzeugtext der echte Grund statt einer Vermutung. */
+    @Volatile private var letzterFehler: Throwable? = null
     @Volatile private var letzteAnzahl: Int? = null
 
     private fun hole(adresse: String): String =
@@ -135,7 +139,11 @@ class WissenFaehigkeit(private val context: Context) : Faehigkeit {
             stelleSicher()
             val thema = a.optString("ordner").trim()
             val alle = dateien()
-            if (alle.isEmpty()) return@Werkzeug Ergebnis("Die Wissens-Datenbank ließ sich nicht laden (kein Internet?).", fehler = true)
+            if (alle.isEmpty()) return@Werkzeug Ergebnis("Die Wissens-Datenbank ließ sich nicht laden: " + when {
+                !de.frank.jarvis.observability.Netzlage.nutzbar(context) -> "Das Handy hat gerade kein nutzbares Internet."
+                letzterFehler != null -> letzterFehler?.message ?: letzterFehler?.javaClass?.simpleName
+                else -> "Grund unbekannt."
+            }, fehler = true, ursache = letzterFehler)
             if (thema.isEmpty()) return@Werkzeug Ergebnis(ueberblick())
             val treffer = alle.filter { pfad(it).lowercase(Locale.GERMAN).startsWith(thema.lowercase(Locale.GERMAN)) || thema.lowercase(Locale.GERMAN) in pfad(it).substringBeforeLast('/').lowercase(Locale.GERMAN) }
             if (treffer.isEmpty()) return@Werkzeug Ergebnis("Keinen Ordner „$thema“ gefunden. Vorhanden:\n" + ueberblick(), fehler = true)

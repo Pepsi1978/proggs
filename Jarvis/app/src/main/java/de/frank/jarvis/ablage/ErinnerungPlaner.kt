@@ -104,7 +104,8 @@ object ErinnerungPlaner {
         bereich.launch { while (true) { delay(60_000L); if (benutzt(app)) ziel(app); runCatching { OrtErinnerungen.abgleichen(app) }.onFailure { Logbuch.fehler("Standort-Erinnerungen", it) } } }
         // Ein einziger Arbeiter: Eine laufende Sprachausgabe wird nie abgebrochen und nie doppelt bezahlt.
         // Das Tablet spricht keine Erinnerungen: dort nichts vorab erzeugen (kostet sonst jede Sprachausgabe doppelt).
-        if (!de.frank.jarvis.data.Geraet.istTablet) bereich.launch { while (true) { runCatching { ErinnerungStimme.vorbereiten(app) }.onFailure { Logbuch.fehler("Erinnerung Stimme vorbereiten", it) }; withTimeoutOrNull(10 * 60_000L) { stimmAnstoss.receive() } } }
+        // Ohne Internet zurückgestellt: jede Minute nachsehen (billig), damit die Stimme bald nach der Wiederkehr bereitliegt.
+        if (!de.frank.jarvis.data.Geraet.istTablet) bereich.launch { while (true) { runCatching { ErinnerungStimme.vorbereiten(app) }.onFailure { Logbuch.fehler("Erinnerung Stimme vorbereiten", it) }; withTimeoutOrNull(if (ErinnerungStimme.ohneNetz) 60_000L else 10 * 60_000L) { stimmAnstoss.receive() } } }
     }
 
     fun anstossen(context: Context) { val app = context.applicationContext; bereich.launch { runCatching { pruefen(app) }.onFailure { Logbuch.fehler("Erinnerung prüfen", it) } } }
@@ -335,6 +336,9 @@ class ErinnerungEmpfaenger : BroadcastReceiver() {
  * Jede Änderung von Text oder Stimme ergibt einen neuen Dateinamen. Die Stimmen selbst bleiben unberührt.
  */
 object ErinnerungStimme {
+    /** Letzte Vorbereitung wegen fehlenden Internets zurückgestellt: der Arbeiter schaut dann jede Minute nach. */
+    @Volatile var ohneNetz = false
+
     private val attributeMeldung = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val attributeWecker = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
@@ -383,6 +387,9 @@ object ErinnerungStimme {
         val offen = Erinnerungen.alle(app).filter { e -> e.erledigt == 0L && (e.allgemein || e.ort != null || e.termine().any { it.quittung !in quittungen && jetzt - it.zeit < Erinnerungen.VERPASST_NACH_MS }) }
         val gebraucht = offen.map { schluessel(app, it.kurz, it.wecker, it.ortsgebunden && !it.wecker) }.toSet()
         erzeugung.withLock { ordner(app).listFiles()?.filter { it.nameWithoutExtension !in gebraucht }?.forEach { it.delete() } }
+        // Erzeugen braucht Internet: ohne nutzbares Netz zurückstellen, kein aussichtsloser Versuch.
+        ohneNetz = !de.frank.jarvis.observability.Netzlage.nutzbar(app)
+        if (ohneNetz) return
         for (e in offen) if (Meldungen.vorlesenAn(app, Meldungen.erinnerungsArt(e.wecker, e.ortsgebunden)) && datei(app, e.kurz, e.wecker, e.ortsgebunden && !e.wecker) == null) {
             try { erzeuge(app, e.kurz, e.wecker, e.ortsgebunden && !e.wecker, rueckfall = false) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (f: Exception) {
                 Logbuch.netz("Erinnerung Stimme", "noch nicht erzeugt: ${f.message}")

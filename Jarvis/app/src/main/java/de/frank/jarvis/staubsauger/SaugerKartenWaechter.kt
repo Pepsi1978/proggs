@@ -34,6 +34,8 @@ object SaugerKartenWaechter {
             var runde = 0
             var plaene = emptyList<ProscenicMehr.Zeitplan>(); var plaeneUm = 0L
             while (true) {
+                // Ohne nutzbares Internet keine Cloud-Abfragen (Akku, Daten); die Runde mit Netz holt nach.
+                if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) { delay(2 * 60_000L); continue }
                 val zehn = runde++ % 5 == 0
                 // Zeitpläne aus der gespeicherten Karte, höchstens alle 30 Minuten neu gelesen (die Datei trägt das Kartenbild).
                 if (System.currentTimeMillis() - plaeneUm > 30 * 60_000L) {

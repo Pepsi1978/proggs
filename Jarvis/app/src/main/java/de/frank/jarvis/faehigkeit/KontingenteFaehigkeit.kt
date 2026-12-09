@@ -94,7 +94,7 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         val s = neu ?: gespeichert(context.applicationContext) ?: Stand(emptyList(), 0L)
         // Der letzte Stand nach Fristende sieht aus wie ein Erfolg: Der gezielte Abruf sagt deshalb ausdrücklich, ob er fertig wurde.
         val text = if (a.optBoolean("json")) s.alsJson().also { if (ziel != null) it.put("ziel", ziel).put("aktualisiert", neu != null) }.toString()
-        else (if (ziel != null && neu == null) "Der frische Abruf wurde nicht rechtzeitig fertig, das ist der letzte Stand.\n" else "") + s.text()
+        else (if (frisch && neu == null) "Der frische Abruf wurde nicht rechtzeitig fertig, das ist der letzte Stand.\n" else "") + s.text()
         return Ergebnis(text, fehler = s.anbieter.all { it.limits.isEmpty() })
     }
 
@@ -338,6 +338,8 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
             sperre.withLock {
                 val alt = gespeichert(app)
                 if (!erzwingen && GespraechsFokus.stilleHinweise) return@withLock alt ?: Stand(emptyList(), 0L)
+                // Ohne nutzbares Internet nicht abfragen und den Termin nicht als erledigt merken: der nächste Lauf mit Netz holt nach.
+                if (!erzwingen && !de.frank.jarvis.observability.Netzlage.nutzbar(app)) return@withLock alt ?: Stand(emptyList(), 0L)
                 if (!erzwingen && alt != null) {
                     if (!faellig(alt)) return@withLock alt
                 }
@@ -438,7 +440,7 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
                                     .setContentIntent(PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)),
                                 titel, sprechtext = "${a.titel}: ${l.name}. $text")
                         }.getOrDefault(false)
-                        if (gezeigt) { gewarnt.put(schluessel, l.reset); Logbuch.netz(titel, text) }
+                        if (gezeigt) { gewarnt.put(schluessel, l.reset); Logbuch.system(titel, text) }
                     }
                 }
             }
@@ -576,7 +578,7 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
                     return "Antigravity-CLI" to (0 until l.length()).map { i -> l.getJSONObject(i).let { Limit(it.getString("name"), it.getDouble("genutzt"), it.getLong("fenster"), it.getLong("reset")) } }
                 } finally { abruf.disconnect() }
             } catch (f: java.io.IOException) {
-                throw IllegalStateException("Der Server antwortet gerade nicht (Tunnel?).")
+                throw IllegalStateException("Der Server antwortet gerade nicht (Tunnel?).", f)
             }
         }
 

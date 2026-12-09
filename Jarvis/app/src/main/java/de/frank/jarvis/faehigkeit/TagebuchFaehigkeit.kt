@@ -88,12 +88,25 @@ class TagebuchFaehigkeit(private val context: Context) : Faehigkeit {
             zuletztGeholt = System.currentTimeMillis()
             driveFehler = antwort.optString("fehler")
             if (driveFehler.isNotEmpty()) Log.w("JarvisTagebuch", driveFehler)
+            abrufFehler = null
             eintraege().size
-        }.onFailure { Log.w("JarvisTagebuch", "Synchronisierung fehlgeschlagen", it) }.getOrNull()
+        }.onFailure {
+            Log.w("JarvisTagebuch", "Synchronisierung fehlgeschlagen", it)
+            abrufFehler = it
+            letzterFehlversuch = System.currentTimeMillis()
+        }.getOrNull()
     }
 
+    /** Letzter gescheiterter Abruf: Das Werkzeug sagt dann, dass der lokale Stand womöglich nicht aktuell ist. */
+    @Volatile private var abrufFehler: Throwable? = null
+    @Volatile private var letzterFehlversuch = 0L
+
     /** Vor dem Lesen kurz nachholen, wenn der Bestand leer oder älter als 20 Minuten ist. */
-    private suspend fun frisch() = abrufSperre.withLock { if (eintraege().isEmpty() || System.currentTimeMillis() - zuletztGeholt > 20 * 60_000L) synchronisiereGesperrt(4000) }
+    private suspend fun frisch() = abrufSperre.withLock {
+        // Ohne nutzbares Internet und kurz nach einem Fehlschlag (2 Minuten) nicht erneut warten: der lokale Stand gilt mit Hinweis.
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(context) || System.currentTimeMillis() - letzterFehlversuch < 2 * 60_000L) return@withLock null
+        if (eintraege().isEmpty() || System.currentTimeMillis() - zuletztGeholt > 20 * 60_000L) synchronisiereGesperrt(4000) else null
+    }
 
     /** Die letzten Tage im Volltext (begrenzt), für Tagesdatenbank und Tagesauswertung. */
     fun rueckblick(tage: Int = 7, zeichenJeTag: Int = 2500): String {
@@ -259,8 +272,14 @@ class TagebuchFaehigkeit(private val context: Context) : Faehigkeit {
             if (eintraege().isEmpty()) stoerung()?.let { return@Werkzeug Ergebnis(it, fehler = true) }
             frisch()
             val alle = eintraege()
-            if (alle.isEmpty()) return@Werkzeug Ergebnis("Es liegen keine Tagebucheinträge vor. " + (stoerung() ?: "Server oder Drive sind gerade nicht erreichbar."), fehler = true)
-            val hinweis = stoerung()?.let { "HINWEIS: Das ist der zuletzt geholte Stand auf dem Handy, neuere Einträge fehlen womöglich. $it\n\n" }.orEmpty()
+            if (alle.isEmpty()) return@Werkzeug Ergebnis("Es liegen keine Tagebucheinträge vor. " + (stoerung() ?: "Server oder Drive sind gerade nicht erreichbar."), fehler = true, ursache = abrufFehler)
+            val zeitpunkt = if (zuletztGeholt > 0) " (Stand " + java.time.Instant.ofEpochMilli(zuletztGeholt).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d.M. HH:mm")) + " Uhr)" else ""
+            val abruf = when {
+                !de.frank.jarvis.observability.Netzlage.nutzbar(context) -> "Das Handy hat gerade kein nutzbares Internet."
+                abrufFehler != null -> "Der Abruf vom Server ist gerade nicht möglich."
+                else -> null
+            }
+            val hinweis = (stoerung() ?: abruf)?.let { "HINWEIS: Das ist der zuletzt geholte Stand auf dem Handy$zeitpunkt, neuere Einträge fehlen womöglich. $it\n\n" }.orEmpty()
             val heute = LocalDate.now()
             val suche = a.optString("suche").trim().lowercase(Locale.GERMAN)
             val einzeln = datum(a.optString("datum"))

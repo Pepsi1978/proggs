@@ -148,16 +148,18 @@ class AnthropicGuthabenFaehigkeit(private val context: Context) : Faehigkeit {
         fun nachAufgabeHolen(context: Context) {
             val app = context.applicationContext
             hintergrund.launch {
+                // Ohne nutzbares Internet nicht fragen: der letzte Stand bleibt, der nächste Anlass holt nach.
+                if (!de.frank.jarvis.observability.Netzlage.nutzbar(app)) return@launch
                 stand(app, erzwingen = true)
                 kotlinx.coroutines.delay(60_000L)
-                stand(app, erzwingen = true)
+                if (de.frank.jarvis.observability.Netzlage.nutzbar(app)) stand(app, erzwingen = true)
             }
         }
 
         /** Hält die Sitzung ohne Aufgabe mit einem Claude-Modell am Leben: Jede Antwort der Console kann sie verlängern. */
         fun frischHalten(context: Context) {
             val app = context.applicationContext
-            hintergrund.launch { stand(app) }
+            hintergrund.launch { if (de.frank.jarvis.observability.Netzlage.nutzbar(app)) stand(app) }
         }
 
         private fun datei(context: Context) = File(context.filesDir, "anthropic_guthaben.json")
@@ -344,13 +346,13 @@ class AnthropicGuthabenFaehigkeit(private val context: Context) : Faehigkeit {
                         abobetragUsd = abobetrag.takeIf { it > 0 }, freiVerbrauchtUsd = aboVerbraucht).also { _frisch.value = it }
                 } catch (f: SitzungAbgelehnt) {
                     if (nr != anmeldungNr) return@withLock Stand(null, null, "", null, "", 0, "Die Anmeldung wurde gerade geändert; bitte gleich noch einmal abfragen.")
-                    Logbuch.netz("Claude Console lehnt die Anmeldung ab", f.message.orEmpty())
+                    Logbuch.fehler("Claude Console lehnt die Anmeldung ab", f, melden = false)
                     ablehnungSetzen(app, true)
                     if (alt != null) Stand(alt.restUsd, alt.gewaehrtUsd, alt.verfaellt, alt.kurs, alt.kursDatum, alt.geholt, "Letzter Stand. ${f.message}", alt.gewaehrtAm, alt.eigenesUsd, alt.abobetragUsd, alt.freiVerbrauchtUsd)
                     else Stand(null, null, "", null, "", 0, f.message)
                 } catch (f: Exception) { // no-cancellation-rethrow
                     Log.w(TAG, "Abfrage fehlgeschlagen", f)
-                    Logbuch.netz("Anthropic-Guthaben nicht abrufbar", f.message ?: f.javaClass.simpleName)
+                    Logbuch.fehler("Anthropic-Guthaben nicht abrufbar", f, melden = false)
                     val grund = f.message ?: "Abfrage gerade nicht möglich (${f.javaClass.simpleName})."
                     if (alt != null) Stand(alt.restUsd, alt.gewaehrtUsd, alt.verfaellt, alt.kurs, alt.kursDatum, alt.geholt, "Neue Abfrage gescheitert, das ist der letzte Stand: $grund", alt.gewaehrtAm, alt.eigenesUsd, alt.abobetragUsd, alt.freiVerbrauchtUsd)
                     else Stand(null, null, "", null, "", 0, grund)

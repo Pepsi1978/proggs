@@ -84,6 +84,11 @@ constructor(
         if (vorher.gesperrtBisMs > versuchMs) {
             return Result.failure(WhoopAbruflimitException(vorher.gesperrtBisMs))
         }
+        // Ohne nutzbares Internet gar nicht erst versuchen: kein Versuch, kein Fehlversuch, alte Werte bleiben (Netzunterbrechung).
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar()) {
+            de.frank.jarvis.observability.Logbuch.netz("Whoop-Abruf zurückgestellt", "Kein nutzbares Internet")
+            return Result.failure(de.frank.jarvis.observability.KeinInternetException("Kein nutzbares Internet, Whoop-Abruf zurückgestellt."))
+        }
         runCatchingCancellable {
             settings.aendereWhoopAbrufStand { WhoopAbrufPlan.nachVersuch(it, versuchMs) }
             settings.setLastWhoopAttempt(versuchMs)
@@ -259,7 +264,9 @@ constructor(
             .onFailure { fehler ->
                 // Eine abgelaufene Anmeldung ist kein voruebergehender Fehler: die Pause davor regelt
                 // OAuthService. Netz, Server und Abruflimit verlaengern dagegen den Abstand.
-                if (fehler !is WhoopReauthRequiredException) {
+                // Netzunterbrechung (Transportfehler ohne nutzbares Internet) zählt nicht als Fehlversuch.
+                val netz = de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !de.frank.jarvis.observability.Netzlage.nutzbar()
+                if (fehler !is WhoopReauthRequiredException && !netz) {
                     runCatchingCancellable {
                         settings.aendereWhoopAbrufStand {
                             WhoopAbrufPlan.nachFehler(it, (fehler as? WhoopAbruflimitException)?.bisMs ?: 0L)
@@ -268,7 +275,8 @@ constructor(
                 }
             }
             .onFailure {
-                Diag.e(DiagnosticArea.WHOOP, TAG, "Whoop-Sync fehlgeschlagen", it)
+                // Einmal ins Logbuch (zentral eingeordnet), nicht doppelt über Diag und diagnostics.
+                android.util.Log.w(TAG, "Whoop-Sync fehlgeschlagen", it)
                 diagnostics.error(
                     DiagnosticArea.WHOOP,
                     "Sync fehlgeschlagen: ${it.message ?: it::class.java.simpleName}",

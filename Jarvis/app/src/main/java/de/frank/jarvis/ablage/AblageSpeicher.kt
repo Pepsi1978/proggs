@@ -59,7 +59,7 @@ data class Eintrag(
 /** Was eine Übernahme ergibt. [neu] = false, wenn genau diese Datei schon da war (wiederholte Zustellung). */
 data class Uebernahme(val eintrag: Eintrag, val anhang: Anhang, val neu: Boolean)
 
-class AblageFehler(meldung: String) : Exception(meldung)
+class AblageFehler(meldung: String, ursache: Throwable? = null) : Exception(meldung, ursache)
 
 /**
  * Die Jarvis-Versionen und ihre Reihenfolge beim Sortieren nach Quelle. Außerdem: Ein Aufruf von Jarvis Mac OS über MCP nennt seine Quelle (_quelle);

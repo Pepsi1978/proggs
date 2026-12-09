@@ -742,10 +742,11 @@ class CodexAuthManager(context: Context) {
             val antwort = kotlinx.coroutines.CompletableDeferred<JSONObject>()
             warten[id] = antwort
             socket.send(JSONObject().put("id", id).put("method", methode).put("params", params).toString())
-            withTimeoutOrNull(CODEX_CLOUD_TIMEOUT_MS) { antwort.await() } ?: throw IOException("Codex Cloud antwortet nicht auf $methode.")
+            // Zeitüberschreitung als SocketTimeoutException: Die zentrale Einordnung erkennt so schwaches oder fehlendes Internet.
+            withTimeoutOrNull(CODEX_CLOUD_TIMEOUT_MS) { antwort.await() } ?: throw java.net.SocketTimeoutException("Codex Cloud antwortet nicht auf $methode.")
         }
         try {
-            withTimeoutOrNull(CODEX_CLOUD_TIMEOUT_MS) { offen.await() } ?: throw IOException("Codex Cloud: Verbindungsaufbau dauerte zu lange.")
+            withTimeoutOrNull(CODEX_CLOUD_TIMEOUT_MS) { offen.await() } ?: throw java.net.SocketTimeoutException("Codex Cloud: Verbindungsaufbau dauerte zu lange.")
             rpc("initialize", JSONObject().put("clientInfo", JSONObject().put("name", "jarvis").put("title", "Jarvis").put("version", CODEX_CLIENT_VERSION)))
             block(rpc)
         } finally {

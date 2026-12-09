@@ -736,7 +736,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     /** Der Einstieg der Vollbildauswahl als geprüfte Wahl: [OpenLauncherKatalog.Wahl] oder [Ergebnis] mit dem Grund. */
     private suspend fun freieKatalogWahl(f: ProgrammiererVorlage.FreieWahl): Any {
         val angebot = try { OpenLauncherKatalog.angebot(app) } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
-            return Ergebnis("${f.modell} ist nicht gestartet: ${fehler.message}", fehler = true)
+            return Ergebnis("${f.modell} ist nicht gestartet: ${fehler.message}", fehler = true, ursache = fehler)
         }
         return angebot.wahlAus(f) ?: Ergebnis("${f.modell} ist nicht gestartet: Die Angaben im Einstieg passen nicht zum Angebot von OpenLauncher.", fehler = true)
     }
@@ -786,7 +786,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         if (!ausChatGpt && !worte.isNullOrBlank() && !OpenLauncherKatalog.textGenannt(modellText, worte)) return null
         val suche = when (klein) { MODELL_OPUS -> "Claude Opus 5.5"; MODELL_SOL -> "GPT-6.2 Sol"; else -> modellText }
         val alle = try { OpenLauncherKatalog.modelle(app) } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
-            return Ergebnis("Noch nichts gestartet: ${fehler.message} Sag Frank das und biete an, mit Opus 5.5 oder Sol 6.2 zu starten (programmieren ohne modell).", fehler = true)
+            return Ergebnis("Noch nichts gestartet: ${fehler.message} Sag Frank das und biete an, mit Opus 5.5 oder Sol 6.2 zu starten (programmieren ohne modell).", fehler = true, ursache = fehler)
         }
         return when (val l = OpenLauncherKatalog.aufloesen(alle, suche, a.optString("effort"), a.optString("profil"), a.optString("modus"), cliText)) {
             // Auch die CLI-Frage nur zu einem Modell, das Frank selbst genannt hat (sonst wie bisher die Knöpfe).
@@ -954,7 +954,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private suspend fun festeKatalogWahl(wert: String, cli: String, zusatz: String): Any {
         val name = ProgrammiererVorlage.katalogName(wert) ?: return Ergebnis("Noch nichts gestartet: Unbekanntes Modell $wert.", fehler = true)
         val alle = try { OpenLauncherKatalog.modelle(app) } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
-            return Ergebnis("Noch nichts gestartet: ${fehler.message}", fehler = true)
+            return Ergebnis("Noch nichts gestartet: ${fehler.message}", fehler = true, ursache = fehler)
         }
         val z = zusatz.split("|") + listOf("", "", "")
         val c = cli.ifEmpty { ProgrammiererVorlage.katalogCli(wert).orEmpty() }
@@ -1252,7 +1252,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         einzelzielFehlt()?.let { return Ergebnis(it, fehler = true) }
         // Erst vollständig beim Relay, dann der Start: Nie eine Sitzung, der Franks Bilder oder Dateien fehlen.
         val anhaenge = try { anhaengeHochladen() } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
-            return Ergebnis("Der Auftrag ist NICHT gestartet: ${fehler.message} Sag Frank das und bitte ihn, noch einmal zu senden.", fehler = true)
+            return Ergebnis("Der Auftrag ist NICHT gestartet: ${fehler.message} Sag Frank das und bitte ihn, noch einmal zu senden.", fehler = true, ursache = fehler)
         }
         val ergebnis = withContext(HochgeladeneAnhaenge(anhaenge)) { starteErstesOhneUpload(wahl, appName, auftrag, review, nummer, neu, modell, cli, nurFuerSitzung) }
         if (!ergebnis.fehler || ergebnis.text.startsWith("Unklar")) anhaengeVerbraucht()
@@ -1402,8 +1402,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "(Zeitüberschreitung), er läuft womöglich trotzdem. Starte ihn NICHT neu: Prüfe erst mit programmierauftraege, ob sich die Sitzung meldet, und sag Frank das so.", fehler = true)
             } catch (fehler: Exception) {
                 // Die Meldungen der Brücke empfehlen teils die Cloud, die für Handy-Use nicht in Frage kommt.
-                if (HandyUse.verlangt(auftrag)) return Ergebnis(HandyUse.KEIN_RECHNER, fehler = true)
-                return Ergebnis("Der Auftrag ist nicht gestartet (${ziel.name}): ${fehler.message ?: fehler.javaClass.simpleName}", fehler = true)
+                if (HandyUse.verlangt(auftrag)) return Ergebnis(HandyUse.KEIN_RECHNER, fehler = true, ursache = fehler)
+                // Verbindungsabbruch nach zustande gekommener Verbindung: Der Auftrag kam womöglich an. Wie bei der Zeitüberschreitung nie als
+                // „nicht gestartet“ ausgeben, sonst startete ein zweiter Versuch ihn doppelt.
+                val nieVerbunden = de.frank.jarvis.observability.NetzEinordnung.kette(fehler).any { it is java.net.UnknownHostException || it is java.net.ConnectException || it is java.net.NoRouteToHostException }
+                if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !nieVerbunden) {
+                    unklarEintragen("Unklar: Die Verbindung zu ${ziel.name} brach beim Start ab. Womöglich läuft der Auftrag trotzdem.")
+                    return Ergebnis("Unklar, ob der Auftrag für $appName (Nummer $nummer) gestartet ist: Die Verbindung zu ${ziel.name} brach beim Senden ab, er läuft womöglich trotzdem. " +
+                        "Starte ihn NICHT neu: Prüfe erst mit programmierauftraege, ob sich die Sitzung meldet, und sag Frank das so.", fehler = true, ursache = fehler)
+                }
+                return Ergebnis("Der Auftrag ist nicht gestartet (${ziel.name}): ${fehler.message ?: fehler.javaClass.simpleName}", fehler = true, ursache = fehler)
             }
             // Erst jetzt, nach dem gelungenen Start: Bei „nicht erreichbar“ bliebe sonst eine leere Session zurück.
             if (eigenes) gespraech = withContext(Dispatchers.IO) { runCatching { ProgrammierChat.neuesGespraech(app, appName, auftrag, ueberPlugin = ausChatGpt, ausGespraech = aufrufGespraech) }.getOrDefault("") }
@@ -1999,7 +2007,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val appName = eintrag.optString("app")
         // Erst vollständig beim Relay, dann der Nachtrag: Nie ein Nachtrag, dessen Bilder fehlen.
         val anhaenge = try { anhaengeHochladen() } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
-            return Ergebnis("Der Nachtrag wurde nicht gesendet: ${fehler.message} Bitte noch einmal senden.", fehler = true)
+            return Ergebnis("Der Nachtrag wurde nicht gesendet: ${fehler.message} Bitte noch einmal senden.", fehler = true, ursache = fehler)
         }
         // Die Prüfsummen gehören in den Vergleich: Gleicher Text mit anderem Anhang („Siehe die Anhänge.“) ist ein neuer Nachtrag, kein doppelter.
         val schluessel = (0 until anhaenge.length()).joinToString(",") { anhaenge.getJSONObject(it).optString("sha") }

@@ -114,14 +114,8 @@ object ProscenicCloud {
      * nur ein darunterliegendes Netz. null = ließ sich nicht prüfen.
      */
     internal fun handyHatInternet(context: Context): Boolean? = runCatching {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        @Suppress("DEPRECATION")
-        cm.allNetworks.any { n ->
-            val c = cm.getNetworkCapabilities(n) ?: return@any false
-            !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) &&
-                c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        }
+        // Zentrale Prüfung: berücksichtigt auch Sperre im Schlafmodus und Verbindungen ohne Internetzugang.
+        de.frank.jarvis.observability.Netzlage.nutzbar(context)
     }.getOrNull()
 
     /**
@@ -352,7 +346,8 @@ object ProscenicCloud {
      * wartet der Aufrufer vorher mit [roboterBereit]. Lehnt die Cloud ab, klärt eine Online-Abfrage die Ursache.
      */
     internal fun senden(s: Sitzung, pfad: String, body: RequestBody) {
-        val a = post(pfad, s.token, body)
+        // Befehle nie blind wiederholen: Kam die Antwort nicht an, lief der Befehl womöglich schon (nur bei sicher Nichtgesendetem neu).
+        val a = post(pfad, s.token, body, wiederholen = false)
         val code = if (a.has("roh") || !a.has("code")) null else a.optInt("code")
         Logbuch.netz("Proscenic: Befehl", "${pfad.substringBefore('?')} → Code $code ${a.optString("msg")}".take(300))
         if (code == 102 || code == 401 || code == 403) throw TokenUngueltig()
@@ -362,7 +357,7 @@ object ProscenicCloud {
         throw Abgewiesen("Die Proscenic-Cloud hat den Befehl abgelehnt (Code $code: ${a.optString("msg").ifBlank { "ohne Grund" }}).")
     }
 
-    internal fun post(pfad: String, token: String?, body: RequestBody, ios: Boolean = false): JSONObject {
+    internal fun post(pfad: String, token: String?, body: RequestBody, ios: Boolean = false, wiederholen: Boolean = true): JSONObject {
         val r = Request.Builder().url(HOST + pfad).post(body)
             .header("User-Agent", "ProscenicHome/1.7.8 (iPhone; iOS 14.2.1; Scale/3.00)")
             .apply { if (ios) { header("os", "i"); header("c", "338"); header("lan", "en"); header("v", "1.7.8") } }
@@ -379,6 +374,9 @@ object ProscenicCloud {
                 }
             } catch (e: java.io.IOException) {
                 letzter = e
+                // Ohne [wiederholen] nur, wenn die Anfrage sicher nie ankam (keine Verbindung, Name nicht auflösbar).
+                val sicherNichtGesendet = e is java.net.ConnectException || e is java.net.UnknownHostException
+                if (!wiederholen && !sicherNichtGesendet) throw e
                 if (versuch == 0) Thread.sleep(1500)
             }
         }

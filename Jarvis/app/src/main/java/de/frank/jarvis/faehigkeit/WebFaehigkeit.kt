@@ -118,7 +118,7 @@ class WebFaehigkeit(private val context: Context) : Faehigkeit {
                     val inhalt = antwort.body?.string().orEmpty()
                     if (!antwort.isSuccessful) Ergebnis("Die Suche antwortet mit Fehler ${antwort.code}.", fehler = true) else Ergebnis(text(JSONObject(inhalt)))
                 }
-            }.getOrElse { Ergebnis("Die Suche ist nicht erreichbar: ${it.message ?: it.javaClass.simpleName}", fehler = true) }
+            }.getOrElse { Ergebnis("Die Suche ist nicht erreichbar: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it) }
         }
     }
 
@@ -135,7 +135,7 @@ class WebFaehigkeit(private val context: Context) : Faehigkeit {
             // Auch das Zeitlimit im Gespräch (withTimeoutOrNull) kommt hier an: weiterreichen, nicht als Fehlertext verschlucken.
             throw e
         } catch (e: Exception) {
-            Ergebnis("Die Websuche des Modells ist fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}", fehler = true)
+            Ergebnis("Die Websuche des Modells ist fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}", fehler = true, ursache = e)
         }
     }
 
@@ -152,7 +152,7 @@ class WebFaehigkeit(private val context: Context) : Faehigkeit {
                 if (text.isBlank()) Ergebnis("Die Seite enthält keinen lesbaren Text.", fehler = true)
                 else Ergebnis("Inhalt von ${antwort.request.url}:\n\n" + text.take(14_000))
             }
-        }.getOrElse { Ergebnis("Die Seite ließ sich nicht lesen: ${it.message ?: it.javaClass.simpleName}", fehler = true) }
+        }.getOrElse { Ergebnis("Die Seite ließ sich nicht lesen: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it) }
     }
 
     companion object {

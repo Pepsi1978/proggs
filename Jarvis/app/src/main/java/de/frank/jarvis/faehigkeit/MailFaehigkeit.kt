@@ -84,7 +84,7 @@ class MailFaehigkeit(internal val context: Context) : Faehigkeit {
             ),
             nurLesen = false,
         ) { a ->
-            mitMail {
+            mitMail(senden = true) {
                 val an = a.optString("an").trim().ifEmpty { e.mailAdresse }
                 val erlaubt = (e.mailEmpfaenger.split(",", ";", " ", "\n") + e.mailAdresse).map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }
                 if (an.lowercase(Locale.ROOT) !in erlaubt) return@mitMail Ergebnis("An $an darf Jarvis nicht senden. Frank kann die Adresse in Jarvis unter Einstellungen → E-Mail freigeben.", fehler = true)
@@ -185,6 +185,8 @@ class MailFaehigkeit(internal val context: Context) : Faehigkeit {
      */
     suspend fun ungelesenKurz(): String {
         if (stoerung() != null) return "E-Mail ist in Jarvis nicht eingerichtet."
+        // Ohne nutzbares Internet kein aussichtsloser Verbindungsaufbau (bis 15 Sekunden je Aufruf).
+        if (!de.frank.jarvis.observability.Netzlage.nutzbar(context)) return "NICHT VERFÜGBAR: Das Handy hat gerade kein nutzbares Internet."
         return mitMail {
             mitPosteingang { ordner ->
                 val seit = java.util.Date(System.currentTimeMillis() - 3 * 24 * 3_600_000L)
@@ -203,19 +205,29 @@ class MailFaehigkeit(internal val context: Context) : Faehigkeit {
         }.let { if (it.fehler) "NICHT VERFÜGBAR: ${it.text}" else it.text }
     }
 
-    internal suspend fun mitMail(block: () -> Ergebnis): Ergebnis {
+    /** [senden]: beim Versand nie blind wiederholen lassen, wenn unklar ist, ob die E-Mail schon hinausging. */
+    internal suspend fun mitMail(senden: Boolean = false, block: () -> Ergebnis): Ergebnis {
         stoerung()?.let { return Ergebnis(it, fehler = true) }
         return withContext(Dispatchers.IO) {
             runCatching(block).getOrElse { fehler ->
                 val text = generateSequence(fehler) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
+                val kette = de.frank.jarvis.observability.NetzEinordnung.kette(fehler)
+                val transport = de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler)
+                // Sicher nicht gesendet: keine Verbindung zustande gekommen.
+                val nieVerbunden = kette.any { it is java.net.UnknownHostException || it is java.net.ConnectException || it is com.sun.mail.util.MailConnectException }
+                val ohneNetz = transport && !de.frank.jarvis.observability.Netzlage.nutzbar(context)
                 Ergebnis(
                     when {
                         fehler is javax.mail.AuthenticationFailedException || "Username and Password not accepted" in text ->
                             "Gmail lehnt die Anmeldung ab. Das App-Passwort in Jarvis unter Einstellungen → E-Mail prüfen (16 Zeichen, aus dem Google-Konto, nicht das normale Passwort)."
-                        "UnknownHost" in text || "timed out" in text || "connect" in text.lowercase() -> "Gmail ist gerade nicht erreichbar (kein Internet?)."
+                        senden && transport && !nieVerbunden ->
+                            "Die Verbindung brach beim Senden ab: Unklar, ob die E-Mail hinausging. Nicht erneut senden, sondern Frank fragen oder erst im Posteingang bzw. Gesendet nachsehen."
+                        ohneNetz -> "Das Handy hat gerade kein nutzbares Internet; Gmail ist darum nicht erreichbar." + if (senden) " Die E-Mail wurde nicht gesendet." else ""
+                        transport || "UnknownHost" in text || "timed out" in text || "connect" in text.lowercase() -> "Gmail ist gerade nicht erreichbar." + if (senden && nieVerbunden) " Die E-Mail wurde nicht gesendet." else ""
                         else -> "E-Mail fehlgeschlagen: ${text.take(200)}"
                     },
                     fehler = true,
+                    ursache = fehler,
                 )
             }
         }
@@ -302,6 +314,7 @@ class MailFaehigkeit(internal val context: Context) : Faehigkeit {
         ?.format(DateTimeFormatter.ofPattern("d.M.yyyy HH:mm", Locale.GERMAN)) ?: "ohne Datum"
 
     /** Der lesbare Text einer Nachricht: reiner Text bevorzugt, sonst HTML ohne Auszeichnung. */
+    /** Bricht beim Nachladen die Verbindung ab, geht der Fehler weiter: nie still einen leeren Text als Inhalt ausgeben. */
     internal fun klartext(teil: Part): String = runCatching {
         when {
             teil.isMimeType("text/plain") -> teil.content as? String ?: ""
@@ -313,5 +326,5 @@ class MailFaehigkeit(internal val context: Context) : Faehigkeit {
             }
             else -> ""
         }
-    }.getOrDefault("").trim()
+    }.getOrElse { if (de.frank.jarvis.observability.NetzEinordnung.transportfehler(it) || it is javax.mail.FolderClosedException) throw it else "" }.trim()
 }

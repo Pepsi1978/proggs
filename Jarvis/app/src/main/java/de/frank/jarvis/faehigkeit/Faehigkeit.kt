@@ -12,6 +12,8 @@ data class Ergebnis(
     val text: String, val fehler: Boolean = false, val struktur: JSONObject? = null, val meta: JSONObject? = null,
     /** Bilder als data-URL, die das eigene Modell von Jarvis mit dem Ergebnis sieht (Screenshots); das Plugin bekommt sie nicht. */
     val bilder: List<String> = emptyList(),
+    /** Die Ausnahme hinter einem Fehler: Protokoll und Logbuch ordnen sie zentral ein (Netzunterbrechung oder echter Fehler). */
+    val ursache: Throwable? = null,
 )
 
 /**

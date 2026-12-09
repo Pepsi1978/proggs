@@ -333,7 +333,7 @@ object Agenten {
             if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e(TAG, "Agent fehlgeschlagen", e)
             val text = AblageZentrale.fehlerText(e)
-            Protokoll.melde(Quelle.JARVIS, "Agent ${plan.name}", "Fehlgeschlagen: $text", ok = false)
+            Protokoll.melde(Quelle.JARVIS, "Agent ${plan.name}", "Fehlgeschlagen: $text", ok = false, ursache = e)
             return AgentenErgebnis(null, text)
         }
     }
