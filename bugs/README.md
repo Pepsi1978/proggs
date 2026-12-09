@@ -234,6 +234,7 @@ unbemerkt ohne Erzwingung bleibt. Details in [`SYSTEM.md`](SYSTEM.md).
 | **STT-Provider** (Speech-to-Text Deutsch: Groq, Gemini Transcribe, OpenAI, Deepgram, AssemblyAI, Scribe, Voxtral, lokal) | [`apis/stt-provider.md`](apis/stt-provider.md) | 2026-10-21 | 11 | „STT“, „Speech-to-Text“, „Spracherkennung“, „Transkription Anbieter“, „Wortfehlerrate“, „gemini-3.5-transcribe“, „25 requests per day“, „model_permission_blocked_org“, „keyterm“, „Prompt bei Stille“, „gpt-transcribe“ |
 | **Firecrawl** (Web-Scrape/Search-API, Recherche-Pipeline) | [`apis/firecrawl.md`](apis/firecrawl.md) | 2026-06-20 | ~6 (Free-Limits + Integration) | „Firecrawl", „firecrawl.dev", „/v1/search", „/v1/scrape", „1000 Credits", „2 concurrent", „5 search/min", „error code 1010", „mm-research", „Recherche-Pipeline" |
 | **Strava API** (Workout-Sync, OAuth, Abo-Pflicht) | [`apis/strava-api.md`](apis/strava-api.md) | 2026-07-03 | 4 (Kurzcheck + Fix-Status) | „Strava", „strava.com/api", „athlete/activities", „Application Status Inactive", „403 Forbidden Strava", „activity:read_all", „X-ReadRateLimit", „Strava-Abo API", „Trainings werden nicht synchronisiert" |
+| **Suno MCP** (offizieller Remote-MCP api.suno.com/mcp, OAuth, Download-Kontingent, inoffizielle Endpunkte) | [`apis/suno-mcp.md`](apis/suno-mcp.md) | 2026-12-09 | 6 (Kurzcheck) | „Suno", „Suno MCP", „api.suno.com", „suno.com/mcp", „SunoDownload", „studio-api-prod", „Download-Kontingent Suno", „SUNO_MCP_" |
 
 ---
 
