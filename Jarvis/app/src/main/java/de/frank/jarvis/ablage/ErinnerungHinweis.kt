@@ -1,8 +1,6 @@
 package de.frank.jarvis.ablage
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import de.frank.jarvis.agent.JarvisAgent
 import de.frank.jarvis.auth.ChatTurn
 import de.frank.jarvis.auth.ReasoningEffort
@@ -36,7 +34,8 @@ object ErinnerungHinweis {
         Im Zweifel kein Hinweis. Antworte nur mit JSON: {"id":"<id>"} oder {"id":null}.
     """.trimIndent()
 
-    private fun netzDa(app: Context) = app.getSystemService(ConnectivityManager::class.java).let { c -> c.getNetworkCapabilities(c.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }
+    /** Tatsächlich nutzbares Internet (geprüft, nicht gesperrt), nicht nur eingeschaltetes Netz. */
+    private fun netzDa(app: Context) = de.frank.jarvis.observability.Netzlage.nutzbar(app)
 
     /** Aus der Minutenrunde des Wächters; kostet nichts, solange nichts ansteht. */
     suspend fun pruefen(context: Context) {

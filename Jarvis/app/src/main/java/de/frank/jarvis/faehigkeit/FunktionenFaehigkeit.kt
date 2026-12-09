@@ -1,8 +1,6 @@
 package de.frank.jarvis.faehigkeit
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.PowerManager
 import de.frank.jarvis.BuildConfig
 import de.frank.jarvis.ablage.AblageSpeicher
@@ -248,10 +246,7 @@ object Funktionen {
     private fun hindernis(app: Context, agent: JarvisAgent): String? {
         if (de.frank.jarvis.speech.GespraechsFokus.sprachmodus) return "ein Sprachgespräch (Live-Modus) läuft"
         if (!agent.verbunden) return "Jarvis ist nicht mit ChatGPT angemeldet"
-        val netz = runCatching {
-            val cm = app.getSystemService(ConnectivityManager::class.java)
-            cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-        }.getOrDefault(true)
+        val netz = de.frank.jarvis.observability.Netzlage.nutzbar(app)
         return if (!netz) "kein Netz" else null
     }
 

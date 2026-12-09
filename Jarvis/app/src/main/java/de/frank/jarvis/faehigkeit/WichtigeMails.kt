@@ -10,6 +10,8 @@ import de.frank.jarvis.auth.ChatTurn
 import de.frank.jarvis.auth.ReasoningEffort
 import de.frank.jarvis.data.Einstellungen
 import de.frank.jarvis.observability.Logbuch
+import de.frank.jarvis.observability.NetzEinordnung
+import de.frank.jarvis.observability.Netzlage
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -98,10 +100,8 @@ object WichtigeMails {
     const val BEWERTUNGEN_ORDNER = "mail_bewertungen"
     /** Urteile zu Nachrichten außerhalb des Posteingangs bleiben so lange liegen: Ein Gerät mit älterem Posteingangsstand löscht nie ein frisches Urteil. */
     private const val URTEIL_AUFHEBEN_MS = 2 * 86_400_000L
-    private const val AUTO_ABSTAND_MS = 3 * 3_600_000L
     /** Mindestabstand der Abrufe, die ein Abgleich mit dem anderen Gerät anstößt. */
     private const val ABGLEICH_ABSTAND_MS = 5 * 60_000L
-    private const val FEHLER_ABSTAND_MS = 30 * 60_000L
     private const val JE_ANFRAGE = 20
     private const val TEXT_ZEICHEN = 1_500
     private const val MAX_NEU = 60
@@ -139,6 +139,10 @@ object WichtigeMails {
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var geladen = false
     @Volatile private var letzterVersuch = 0L
+    /** Der letzte Lauf scheiterte an einer Verbindungsstörung: nachholen, sobald das Internet wieder nutzbar ist. */
+    @Volatile private var netzFehler = false
+    /** Automatik wegen fehlenden Internets zurückgestellt (nur fürs Logbuch, damit es je Unterbrechung einmal dasteht). */
+    @Volatile private var zurueckgestellt = false
     /** Gespeicherte Urteile je Gmail-Kennung: w, a, h, t, z, b, s, k. */
     private val urteile = HashMap<Long, JSONObject>()
     /** Franks Bewertungen je Gmail-Kennung: r (1/-1/0), zeit, Merkmale. */
@@ -479,9 +483,16 @@ object WichtigeMails {
         val jetzt = System.currentTimeMillis()
         val stunde = java.time.LocalTime.now().hour
         if (stunde < 6) return
-        val faellig = if (_stand.value.fehler != null) jetzt - letzterVersuch >= FEHLER_ABSTAND_MS else jetzt - maxOf(_stand.value.geprueft, letzterVersuch) >= AUTO_ABSTAND_MS
+        val faellig = MailPruefPlan.faellig(jetzt, _stand.value.geprueft, letzterVersuch, _stand.value.fehler != null, netzFehler, Netzlage.wiederDaSeit())
         if (!faellig) return
         if (de.frank.jarvis.speech.GespraechsFokus.sprachmodus || de.frank.jarvis.speech.GespraechsFokus.aufnahme) return
+        // Ohne nutzbares Internet schonend zurückstellen: kein Verbindungsversuch, Bestand und Versuchszeit bleiben; die nächste Minutenrunde
+        // mit Internet holt nach.
+        if (!Netzlage.nutzbar(app)) {
+            if (!zurueckgestellt) { zurueckgestellt = true; Logbuch.netz("Wichtige E-Mails: zurückgestellt", "Kein nutzbares Internet (${Netzlage.zustandText(app)}); Prüfung folgt, sobald es wieder da ist.") }
+            return
+        }
+        if (zurueckgestellt) { zurueckgestellt = false; Logbuch.netz("Wichtige E-Mails: nachgeholt", "Internet wieder nutzbar.") }
         pruefen(app, manuell = false)
     }
 
@@ -551,31 +562,26 @@ object WichtigeMails {
             val mail = mail(app)
             var fehler: String? = null
             var neu: Lauf? = null
+            netzFehler = false
             try {
                 mail.stoerung()?.let { throw IllegalStateException(it) }
-                neu = withContext(Dispatchers.IO) { lauf(app, mail, manuell) { fehler = it } }
+                // Ohne nutzbares Internet gar nicht erst verbinden: der Bestand bleibt, nachgeholt wird mit dem Netz.
+                if (!Netzlage.nutzbar(app)) {
+                    netzFehler = true
+                    fehler = OHNE_NETZ
+                    Logbuch.netz("Wichtige E-Mails: ohne Internet", Netzlage.zustandText(app))
+                } else neu = withContext(Dispatchers.IO) { lauf(app, mail, manuell) { fehler = it } }
             } catch (t: Throwable) {
                 if (t is CancellationException) { _stand.update { it.copy(laeuft = false) }; throw t }
-                fehler = fehlerText(t)
+                val transport = runCatching { NetzEinordnung.internetTransport(t) }.getOrDefault(false)
+                netzFehler = transport
+                fehler = if (transport && !Netzlage.nutzbar(app)) OHNE_NETZ else fehlerText(t)
+                // Die zentrale Einordnung entscheidet, ob das eine Netzunterbrechung (nur Logbuch) oder ein echter Fehler (mit Meldung) ist.
                 Logbuch.fehler("Wichtige E-Mails: Prüfung", t)
             }
             neu?.let { beantwortet = it.beantwortet; beantwortetGeprueft = it.geprueft }
             bewertungenEinlesen(app)
-            _stand.update { alt ->
-                // Während der Prüfung geöffnete Einträge bleiben ausgeblendet, auch beim manuellen Aktualisieren.
-                val waehrenddessen = alt.ausgeblendet - ausgeblendetVorher
-                val ausgeblendet = if (manuell && neu != null) waehrenddessen else alt.ausgeblendet
-                neuBilden(
-                    alt.copy(
-                        posteingang = neu?.posteingang ?: alt.posteingang,
-                        geprueft = if (neu != null && fehler == null) System.currentTimeMillis() else alt.geprueft,
-                        fehler = fehler,
-                        laeuft = false,
-                        // Nur nach einer Prüfung kürzen: Mails, die nicht mehr im Posteingang liegen, brauchen keine Ausblendung mehr.
-                        ausgeblendet = neu?.posteingang?.map { it.msgId }?.toSet()?.let { ids -> ausgeblendet.filter { it in ids }.toSet() } ?: ausgeblendet,
-                    ),
-                )
-            }
+            _stand.update { alt -> neuBilden(MailPruefPlan.nachLauf(alt, neu?.posteingang, fehler, manuell, ausgeblendetVorher, System.currentTimeMillis())) }
             val liste = _stand.value.eintraege
             speichern(app)
             Logbuch.system("Wichtige E-Mails geprüft", "${liste.size} wichtig von ${_stand.value.posteingang.size}" + (fehler?.let { ", Fehler: $it" } ?: "") + if (manuell) ", manuell" else "")
@@ -585,6 +591,8 @@ object WichtigeMails {
             if (nochmal) { val m = nochmalManuell; nochmal = false; nochmalManuell = false; bereich.launch { runCatching { pruefen(app, manuell = m) } } }
         }
     }
+
+    private const val OHNE_NETZ = "Kein nutzbares Internet; der letzte Stand bleibt, die Prüfung wird nachgeholt, sobald das Netz wieder da ist."
 
     private class Lauf(val posteingang: List<Eintrag>, val beantwortet: Set<Long>, val geprueft: Set<Long>)
 
@@ -660,7 +668,10 @@ object WichtigeMails {
                 val fest = festeMuster(aktiveBewertungen())
                 val anweisung = if (gelernt.isEmpty()) ANWEISUNG else ANWEISUNG + "\n\n" + gelernt
                 var fehlgeschlagen = 0
+                // Antwortet das Modell nicht (Netz, Zeitüberschreitung, Anbieter), bleiben die übrigen Stücke für den nächsten Lauf: keine aussichtslosen Anfragen.
+                var abgebrochen = false
                 neueTexte.entries.chunked(JE_ANFRAGE).forEach { stueck ->
+                    if (abgebrochen) { fehlgeschlagen += stueck.size; return@forEach }
                     // Im Hintergrund nie neben einem Sprachgespräch ans Modell: Den Rest holt der nächste Lauf nach.
                     if (!manuell && (de.frank.jarvis.speech.GespraechsFokus.sprachmodus || de.frank.jarvis.speech.GespraechsFokus.aufnahme)) { fehlgeschlagen += stueck.size; return@forEach }
                     val eingabe = buildString {
@@ -669,8 +680,13 @@ object WichtigeMails {
                     }
                     val antwort = withTimeoutOrNull(90_000L) {
                         runCatching { agent.auth.streamChat(anweisung, listOf(ChatTurn("user", eingabe)), e.modell, ReasoningEffort.LOW) }
-                            .onFailure { if (it is CancellationException) throw it; Logbuch.fehler("Wichtige E-Mails: Modell", it) }.getOrNull()
+                            .onFailure {
+                                if (it is CancellationException) throw it
+                                if (runCatching { NetzEinordnung.internetTransport(it) }.getOrDefault(false)) netzFehler = true
+                                Logbuch.fehler("Wichtige E-Mails: Modell", it)
+                            }.getOrNull()
                     }
+                    if (antwort == null) { abgebrochen = true; if (!Netzlage.nutzbar(app)) netzFehler = true }
                     val liste = antwort?.let { a -> runCatching { JSONArray(a.substring(a.indexOf('['), a.lastIndexOf(']') + 1)) }.getOrNull() }
                     if (liste != null) for (i in 0 until liste.length()) {
                         val o = liste.optJSONObject(i) ?: continue
@@ -689,20 +705,21 @@ object WichtigeMails {
                         fest[muster(urteil)]?.let { w -> if (w != urteil.optBoolean("w") && (w || !muss)) urteil.put("w", w).put("gelernt", true) }
                         synchronized(urteile) { urteile[id] = urteil }
                     }
-                    // Nicht eingestuft: Versuche zählen. Nach drei Fehlversuchen gilt die Mail als unwichtig, damit eine einzelne Mail den
-                    // Bestand nicht dauerhaft im Fehlerzustand hält.
+                    // Nicht eingestuft: Versuche zählen nur, wenn das Modell geantwortet hat. Nach drei solchen Fehlversuchen gilt die Mail als
+                    // unwichtig, damit eine einzelne Mail den Bestand nicht dauerhaft im Fehlerzustand hält; Netzabbrüche zählen nie.
                     stueck.forEach { (id, _) ->
                         synchronized(urteile) {
                             val u = urteile[id]
                             if (u == null || !u.has("w")) {
-                                val versuche = (u?.optInt("v") ?: 0) + 1
-                                if (versuche >= 3) urteile[id] = JSONObject().put("w", false).put("a", false).put("k", "").put("x", true)
-                                else { urteile[id] = JSONObject().put("v", versuche); fehlgeschlagen++ }
+                                val neu = MailPruefPlan.nachFehlversuch(u, geantwortet = antwort != null)
+                                if (neu != null) urteile[id] = neu
+                                if (neu?.has("w") != true) fehlgeschlagen++
                             }
                         }
                     }
                 }
-                if (fehlgeschlagen > 0) unvollstaendig("$fehlgeschlagen neue E-Mail(s) ließen sich nicht einstufen.")
+                if (fehlgeschlagen > 0) unvollstaendig(if (netzFehler) "$fehlgeschlagen neue E-Mail(s) wegen einer Netzstörung noch nicht eingestuft; die Prüfung holt das nach, sobald das Netz wieder da ist."
+                    else "$fehlgeschlagen neue E-Mail(s) ließen sich nicht einstufen.")
                 // Neue Urteile als gemeinsame Dateien ablegen und gleich zum anderen Gerät schicken.
                 neueTexte.keys.forEach { id -> synchronized(urteile) { urteile[id]?.takeIf { it.has("w") } }?.let { urteilSchreiben(app, id, it) } }
                 de.frank.jarvis.abgleich.GedaechtnisAbgleich.anstossen()
@@ -839,7 +856,11 @@ object WichtigeMails {
         val alt = System.currentTimeMillis() - s0.geprueft > 3_600_000L
         // Warten nur, wenn Frank es frisch will oder es noch gar keinen Stand gibt; sonst antwortet Jarvis sofort aus dem Bestand
         // und prüft im Hintergrund nach. Die Prüfung läuft im eigenen Bereich weiter, auch wenn die Antwort nicht wartet.
-        val s = if (a.optBoolean("frisch") || s0.geprueft == 0L) {
+        val s = if (!Netzlage.nutzbar(app)) {
+            // Ohne Internet sofort aus dem letzten Stand antworten (mit Zeitstempel und Hinweis), statt aussichtslos zu warten.
+            Logbuch.netz("Wichtige E-Mails: Abfrage ohne Internet", Netzlage.zustandText(app))
+            return@Werkzeug antwortText(s0.copy(fehler = OHNE_NETZ), a.optString("zeitraum").ifBlank { "alle" })
+        } else if (a.optBoolean("frisch") || s0.geprueft == 0L) {
             val lauf = bereich.async { pruefen(app, manuell = false) }
             withTimeoutOrNull(if (s0.geprueft == 0L) 45_000L else 25_000L) { lauf.await() } ?: _stand.value
         } else {

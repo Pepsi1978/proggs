@@ -42,6 +42,7 @@ object Logbuch {
             val o = File(context.applicationContext.filesDir, "logbuch").apply { mkdirs() }
             ordner = o
             FehlerMelder.starte(context)
+            Netzlage.starte(context)
             if (!abstuerzeAngemeldet) {
                 abstuerzeAngemeldet = true
                 val vorher = Thread.getDefaultUncaughtExceptionHandler()
@@ -61,9 +62,9 @@ object Logbuch {
         }
     }
 
-    fun schreibe(art: Art, ereignis: String, details: String = "", ms: Long? = null) {
+    fun schreibe(art: Art, ereignis: String, details: String = "", ms: Long? = null, zeit: Long? = null) {
         val o = ordner ?: return
-        val z = System.currentTimeMillis()
+        val z = zeit ?: System.currentTimeMillis()
         runCatching { schreiber.execute { runCatching { zeile(o, art, ereignis, details, ms, z) } } }
     }
 
@@ -94,9 +95,21 @@ object Logbuch {
      * [melden] = false nur für erwartete, sofort selbst behobene Fälle (etwa ein gelungener Wiederholversuch).
      */
     fun fehler(ereignis: String, fehler: Throwable? = null, details: String = "", melden: Boolean = true) {
-        schreibe(Art.FEHLER, ereignis, listOfNotNull(details.takeIf { it.isNotEmpty() }, fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" + (it.stackTrace.firstOrNull()?.let { s -> " @ $s" } ?: "") }).joinToString(" | "))
+        val z = System.currentTimeMillis()
+        // Zeitüberschreitung, Namensauflösung oder Verbindungsabbruch ins Internet: erst anhand der Netzlage einordnen ([Netzlage]).
+        // Fehlt das Internet oder ist es instabil, ist das eine Netzunterbrechung (Art „netz“, keine Meldung), kein Jarvis-Fehler.
+        // Anmelde-, Rechte-, Programm- und Heimnetzfehler gehen unverändert den bisherigen Weg.
+        if (fehler != null && Netzlage.bereit && runCatching { NetzEinordnung.internetTransport(fehler) }.getOrDefault(false)) {
+            Netzlage.einordnen(ereignis, fehler, details, z) { zusatz -> fehlerEintragen(ereignis, fehler, listOf(details, zusatz).filter { it.isNotEmpty() }.joinToString(" | "), melden, z) }
+            return
+        }
+        fehlerEintragen(ereignis, fehler, details, melden, z)
+    }
+
+    private fun fehlerEintragen(ereignis: String, fehler: Throwable?, details: String, melden: Boolean, z: Long) {
+        schreibe(Art.FEHLER, ereignis, listOfNotNull(details.takeIf { it.isNotEmpty() }, fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" + (it.stackTrace.firstOrNull()?.let { s -> " @ $s" } ?: "") }).joinToString(" | "), zeit = z)
         if (melden) FehlerMelder.melde(ereignis, listOfNotNull(fehler?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }, details.takeIf { it.isNotEmpty() }).joinToString(" | ").ifEmpty { ereignis },
-            stelle = fehler?.let { runCatching { FehlerAuftrag.stelle(it) }.getOrNull() })
+            stelle = fehler?.let { runCatching { FehlerAuftrag.stelle(it) }.getOrNull() }, zeit = z)
     }
 
     /** Misst die Dauer eines Blocks und schreibt sie als Art „dauer“. */

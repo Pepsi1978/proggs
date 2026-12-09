@@ -47,12 +47,11 @@ object FehlerMelder {
      * Rückfallebene beteiligt oder unbekannt, sonst ein Satz, ob und womit sie gegriffen hat. [stimme]: bei der Sprachausgabe der
      * Anbieter der gescheiterten Stimme. [vorrang]: eigenes Stundenkontingent.
      */
-    fun melde(funktion: String, fehler: String, rueckfall: String? = null, stimme: String? = null, vorrang: Boolean = false, stelle: String? = null) {
+    fun melde(funktion: String, fehler: String, rueckfall: String? = null, stimme: String? = null, vorrang: Boolean = false, stelle: String? = null, zeit: Long = System.currentTimeMillis()) {
         // Ein Fehler beim Melden selbst (etwa über das Logbuch) löst nie eine weitere Meldung aus.
         if (Thread.currentThread().name == "jarvis-fehlermelder") return
         val ctx = app ?: return
-        // Zeitpunkt des Fehlers, nicht der Anzeige: Er steht im vorbereiteten Reparaturauftrag.
-        val zeit = System.currentTimeMillis()
+        // [zeit]: Zeitpunkt des Fehlers, nicht der Anzeige (auch nach der Nachfrist der Netzeinordnung); er steht im Reparaturauftrag.
         runCatching { faden.execute { zeigeWennFaellig(ctx, funktion, fehler, rueckfall, stimme, vorrang, stelle, zeit) } }
     }
 
@@ -123,6 +122,7 @@ object FehlerMelder {
     /** Bekannte Ursache in Worten; sonst ein Hinweis aufs Logbuch. */
     fun ursache(fehler: String): String {
         val f = fehler.lowercase()
+        if ("netzlage: internet zum störungszeitpunkt erreichbar" in f) return "Der Dienst war nicht erreichbar, obwohl das Internet zu diesem Zeitpunkt funktionierte (Störung beim Anbieter oder auf dem Weg dorthin)."
         fun code(vararg c: Int) = c.any { Regex("(fehler|code|http|status)\\s*:?\\s*$it\\b").containsMatchIn(f) || Regex("\\b$it\\b(?=\\s*\\))").containsMatchIn(f) }
         return when {
             "pausiert" in f || code(429) || "kontingent" in f || "quota" in f || "ratenlimit" in f || "rate limit" in f -> "Kontingent oder Ratenlimit des Anbieters erschöpft."

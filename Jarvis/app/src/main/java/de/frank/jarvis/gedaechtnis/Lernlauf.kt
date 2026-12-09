@@ -5,8 +5,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -314,10 +312,8 @@ object Lernlauf {
         return null
     }
 
-    private fun netzDa(app: Context): Boolean = runCatching {
-        val cm = app.getSystemService(ConnectivityManager::class.java)
-        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    }.getOrDefault(true)
+    /** Tatsächlich nutzbares Internet (geprüft, nicht gesperrt), nicht nur eingeschaltetes Netz. */
+    private fun netzDa(app: Context): Boolean = de.frank.jarvis.observability.Netzlage.nutzbar(app)
 
     /** Für den Bildschirm: Ist die Automatik an, wann wurde zuletzt vollständig geprüft, was kam heraus, was hält sie gerade auf? */
     fun automatikText(context: Context): String {
