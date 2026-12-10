@@ -546,7 +546,11 @@ public sealed class WingetAktualisierer : IAktualisierer
             {
                 protokoll.Report("winget lehnt das Benutzer-Paket aus dem Administratorkontext ab – wiederhole ohne Administratorrechte …");
                 ohneErhoehung = true;
-                if (!string.IsNullOrWhiteSpace(eintrag.WingetId)) BenutzerbereichGemerkt.TryAdd(eintrag.WingetId, true);
+                if (!string.IsNullOrWhiteSpace(eintrag.WingetId))
+                {
+                    BenutzerbereichGemerkt.TryAdd(eintrag.WingetId, true);
+                    ErhoehungGemerkt.TryRemove(eintrag.WingetId, out _);
+                }
                 lauf = await Starten();
                 protokoll.Report(lauf.Ausgabe);
             }
@@ -556,8 +560,15 @@ public sealed class WingetAktualisierer : IAktualisierer
                                        || (Kommandozeile.UnsauberesEnde(lauf) is null && StoreAktualisierer.BrauchtRechte(lauf.Ausgabe))))
             {
                 protokoll.Report("Ohne Administratorrechte ging es nicht – wiederhole mit Administratorrechten …");
+                // Only a real "needs rights" answer says something about the package; a start
+                // failure (no shell) does not, so it must not pin the package to the elevated path.
+                var brauchtRechte = !OhneErhoehungNichtGestartet(lauf);
                 ohneErhoehung = false;
-                if (!string.IsNullOrWhiteSpace(eintrag.WingetId)) BenutzerbereichGemerkt.TryRemove(eintrag.WingetId, out _);
+                if (!string.IsNullOrWhiteSpace(eintrag.WingetId))
+                {
+                    BenutzerbereichGemerkt.TryRemove(eintrag.WingetId, out _);
+                    if (brauchtRechte) ErhoehungGemerkt.TryAdd(eintrag.WingetId, true);
+                }
                 lauf = await Starten();
                 protokoll.Report(lauf.Ausgabe);
             }
@@ -807,17 +818,29 @@ public sealed class WingetAktualisierer : IAktualisierer
     /// %LOCALAPPDATA%\Microsoft\WinGet\Packages\&lt;Id&gt;_&lt;Source&gt;.
     /// </summary>
     /// <remarks>
-    /// The single source for both the start path and the card badge, so the card never claims a
-    /// different path than the run takes. <paramref name="frisch"/> re-reads the folder (start
-    /// decision); the cards may use a listing up to <see cref="OrdnerCacheDauer"/> old.
+    /// The same predicate decides the start path and the card badge. <paramref name="frisch"/>
+    /// re-reads the folder (start decision); the cards may use a listing up to
+    /// <see cref="OrdnerCacheDauer"/> old and are refreshed after each check and run.
     /// </remarks>
     internal static bool IstBenutzerPaket(ProgrammEintrag eintrag, bool frisch = true)
         => !string.IsNullOrWhiteSpace(eintrag.WingetId)
-           && IstBenutzerPaket(eintrag.WingetId, BenutzerbereichGemerkt.ContainsKey(eintrag.WingetId), PaketOrdner(frisch));
+           && IstBenutzerPaket(eintrag.WingetId,
+                               BenutzerbereichGemerkt.ContainsKey(eintrag.WingetId),
+                               ErhoehungGemerkt.ContainsKey(eintrag.WingetId),
+                               () => PaketOrdner(frisch));
 
-    /// <summary>Pure decision: remembered refusal, or a folder named "&lt;Id&gt;_&lt;Source&gt;" (case-insensitive).</summary>
-    internal static bool IstBenutzerPaket(string wingetId, bool gemerkt, IEnumerable<string> ordnerNamen)
-        => gemerkt || ordnerNamen.Any(n => n.StartsWith(wingetId + "_", StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// Pure decision: a remembered "needs elevation" beats everything (a leftover folder of a
+    /// machine-scope package); then a remembered refusal; only then the folder listing, read lazily.
+    /// </summary>
+    internal static bool IstBenutzerPaket(string wingetId, bool gemerkt, bool erhoehungGemerkt,
+                                          Func<IEnumerable<string>> ordnerNamen)
+        => !erhoehungGemerkt
+           && (gemerkt || ordnerNamen().Any(n => n.StartsWith(wingetId + "_", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Packages that failed unelevated with "needs rights" and then ran elevated -- for the rest of this app run.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> ErhoehungGemerkt
+        = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly TimeSpan OrdnerCacheDauer = TimeSpan.FromSeconds(30);
     private static readonly object OrdnerSperre = new();

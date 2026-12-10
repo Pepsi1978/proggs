@@ -72,9 +72,11 @@ public sealed partial class ProgrammViewModel : ObservableObject
     /// <summary>
     /// winget updates this package without administrator rights although the app runs elevated:
     /// it lies in the user scope, where winget refuses the admin context (0x8A15007D). Same
-    /// predicate as the start path. Not elevated, everything runs that way, so no badge then.
+    /// predicate as the start path. Not elevated, everything runs that way, so no badge then;
+    /// none either while the action is "Installieren", which always runs elevated (Installation).
     /// </summary>
     public bool OhneAdminrechte => Rechte.IstErhoeht
+                                   && Zustand != UpdateZustand.NichtInstalliert
                                    && Eintrag.Art.Equals("winget", StringComparison.OrdinalIgnoreCase)
                                    && WingetAktualisierer.IstBenutzerPaket(Eintrag, frisch: false);
 
@@ -678,6 +680,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         OnPropertyChanged(nameof(AktionsText));
         OnPropertyChanged(nameof(AktionBetont));
         OnPropertyChanged(nameof(KannAnCliUebergeben));
+        OnPropertyChanged(nameof(OhneAdminrechte));   // "Installieren" never runs unelevated; a check may reveal a new folder
         if (value == UpdateZustand.Aktuell && _einstellungen.Fuer(Eintrag.Id).UpdateUebergebenAm is not null) UebergabeMerken(null);
     }
 

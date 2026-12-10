@@ -25,11 +25,16 @@ public class BenutzerbereichTests
     [InlineData("sharkdp", false)]             // prefix of another id is not a match
     [InlineData("Git.Git", false)]
     public void OrdnerEntscheidet(string id, bool erwartet)
-        => Assert.Equal(erwartet, WingetAktualisierer.IstBenutzerPaket(id, gemerkt: false, Ordner));
+        => Assert.Equal(erwartet, WingetAktualisierer.IstBenutzerPaket(id, gemerkt: false, erhoehungGemerkt: false, () => Ordner));
 
     [Fact]
     public void GemerkteAblehnungZaehltOhneOrdner()
-        => Assert.True(WingetAktualisierer.IstBenutzerPaket("MoonshotAI.Kimi", gemerkt: true, Array.Empty<string>()));
+        => Assert.True(WingetAktualisierer.IstBenutzerPaket("MoonshotAI.Kimi", gemerkt: true, erhoehungGemerkt: false,
+            () => throw new InvalidOperationException("folder must not be read when the refusal decides")));
+
+    [Fact]
+    public void BrauchtRechteSchlaegtRestOrdner()
+        => Assert.False(WingetAktualisierer.IstBenutzerPaket("sharkdp.bat", gemerkt: true, erhoehungGemerkt: true, () => Ordner));
 
     [Fact]
     public void KeineWingetIdIstNieBenutzerPaket()
