@@ -1,0 +1,13 @@
+{
+ "quelle": "a656beaa75110718bc38efbf42cadec5782b3059",
+ "plattform": "windows",
+ "titel": "Jarvis: Zepp bei abgeschalteter Datenschnittstelle kurz öffnen und Waagenwerte neu abrufen (1.8.1033)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-10T15:24:50+01:00",
+ "versuch": 1
+}
