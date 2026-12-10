@@ -51,12 +51,12 @@ public static class FehlerMelder
             // Melden = false: erwartet und sofort selbst behoben (wie `melden = false` am Handy).
             if (o is not LogEintrag e || e.Art != "fehler" || !e.Melden) continue;
             var fehler = e.Fehler != null && e.Fehler != e.Text ? $"{e.Text}: {e.Fehler}" : e.Text;
-            Melde(e.Wo ?? Bereich(e.Text), fehler, ereignis: e.Text);
+            Melde(e.Wo ?? Bereich(e.Text), fehler, ereignis: e.Text, zeit: e.Zeit);
         }
     }
 
     /// <summary>Der Funktionsbereich eines Logbuch-Texts ohne Ort: der Teil vor dem ersten Doppelpunkt („Parakeet: …“ → „Parakeet“).</summary>
-    private static string Bereich(string text)
+    public static string Bereich(string text)
     {
         var i = text.IndexOf(": ", StringComparison.Ordinal);
         return i is > 0 and <= 60 ? text[..i] : text.Schnitt(60);
@@ -66,12 +66,14 @@ public static class FehlerMelder
     /// funktion: betroffene Funktion für Menschen („Sprachausgabe“). fehler: was passiert ist. rueckfall: null = keine Rückfallebene
     /// beteiligt oder unbekannt, sonst ein Satz, ob und womit sie gegriffen hat. stimme: bei der Sprachausgabe der Anbieter der
     /// gescheiterten Stimme. vorrang: eigenes Stundenkontingent. ereignis: genauer Logbuch-Text für den Verlauf im Reparaturauftrag.
+    /// zeit: Zeitpunkt des Fehlers, nicht der Anzeige (auch nach der Nachfrist der Netzeinordnung); er steht im Reparaturauftrag.
     /// Kehrt sofort zurück: Aufbau und Anzeige laufen im Hintergrund, der Sprachfaden wartet nie.
     /// </summary>
-    public static void Melde(string funktion, string fehler, string? rueckfall = null, string? stimme = null, bool vorrang = false, string? stelle = null, string? ereignis = null)
+    public static void Melde(string funktion, string fehler, string? rueckfall = null, string? stimme = null, bool vorrang = false, string? stelle = null, string? ereignis = null,
+        DateTime? zeit = null)
     {
-        var zeit = DateTime.Now;
-        try { Task.Run(() => ZeigeWennFaellig(funktion, fehler, rueckfall, stimme, vorrang, stelle, zeit, ereignis, mitVerlauf: true)); }
+        var z = zeit ?? DateTime.Now;
+        try { Task.Run(() => ZeigeWennFaellig(funktion, fehler, rueckfall, stimme, vorrang, stelle, z, ereignis, mitVerlauf: true)); }
         catch (Exception ex) { Debug.WriteLine("FehlerMelder: " + ex.Message); }
     }
 
@@ -171,6 +173,8 @@ public static class FehlerMelder
     public static string Ursache(string fehler)
     {
         var f = fehler.ToLowerInvariant();
+        if (f.Contains("netzlage: internet zum störungszeitpunkt erreichbar", StringComparison.Ordinal))
+            return "Der Dienst war nicht erreichbar, obwohl das Internet zu diesem Zeitpunkt funktionierte (Störung beim Anbieter oder auf dem Weg dorthin).";
         bool Code(params int[] c) => c.Any(n => Regex.IsMatch(f, $@"(fehler|code|http|status)\s*:?\s*{n}\b") || Regex.IsMatch(f, $@"\b{n}\b(?=\s*\))"));
         bool Hat(params string[] w) => w.Any(x => f.Contains(x, StringComparison.Ordinal));
         if (Hat("pausiert", "kontingent", "quota", "ratenlimit", "rate limit") || Code(429)) return "Kontingent oder Ratenlimit des Anbieters erschöpft.";

@@ -139,7 +139,7 @@ public sealed class ErinnerungPlaner : Beobachtbar
                 await Lauf();
             } while (nochmal);
         }
-        catch (Exception ex) { Log("fehler", "Erinnerungen prüfen gescheitert", wo: "Erinnerungen", fehler: ex.Message); }
+        catch (Exception ex) { Log("fehler", "Erinnerungen prüfen gescheitert", wo: "Erinnerungen", fehler: ex.Message, ursache: ex); }
         finally { pruefLaeuft = false; }
     }
 

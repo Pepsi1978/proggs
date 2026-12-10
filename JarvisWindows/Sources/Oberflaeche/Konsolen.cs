@@ -329,7 +329,7 @@ public static class KontingentQuellen
         }
         catch (Exception f)
         {
-            Log("fehler", $"Kontingent {id} nicht abrufbar", wo: "Konsolen", fehler: f.Message);
+            Log("fehler", $"Kontingent {id} nicht abrufbar", wo: "Konsolen", fehler: f.Message, ursache: f);
             return Aus(altKonto, altLimits, altLimits.Count > 0 ? "Letzter Stand. " + f.Message : f.Message, false, altGeholt);
         }
     }

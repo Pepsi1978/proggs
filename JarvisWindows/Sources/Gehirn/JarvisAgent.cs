@@ -204,7 +204,7 @@ public sealed class JarvisAgent
                         textTeile.Add("(abgebrochen)");
                         break;
                     }
-                    Log("fehler", $"Gehirn: {ex.Message}");
+                    Log("fehler", $"Gehirn: {ex.Message}", ursache: ex);
                     if (puffer.Text.Length > 0) textTeile.Add(puffer.Text);
                     textTeile.Add($"⚠️ {ex.Message}");
                     // Unbeantwortete Nutzernachricht entfernen wäre falsch; Verlauf bleibt gültig, wenn die letzte Nachricht vom Nutzer ist.

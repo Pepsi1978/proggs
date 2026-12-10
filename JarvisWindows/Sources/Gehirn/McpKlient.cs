@@ -182,7 +182,7 @@ public sealed class McpKlient
                 if (fehlschlaegeInFolge >= 2) werkzeugCache = new();
                 letzterFehlschlag = DateTime.Now;
             }
-            Log("fehler", $"Handy-Jarvis nicht erreichbar: {GehirnNetz.Beschreibung(ex)}");
+            Log("fehler", $"Handy-Jarvis nicht erreichbar: {GehirnNetz.Beschreibung(ex)}", ursache: ex);
         }
         lock (schloss) return werkzeugCache;
     }

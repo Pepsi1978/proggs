@@ -105,7 +105,7 @@ public sealed class Guthaben : Beobachtbar
             catch (Exception ex)
             {
                 if (nr != ConsoleSitzung.Nummer) return;
-                Log("fehler", "Anthropic-Guthaben nicht abrufbar", wo: "Guthaben", fehler: ex.Message);
+                Log("fehler", "Anthropic-Guthaben nicht abrufbar", wo: "Guthaben", fehler: ex.Message, ursache: ex);
                 pcFehler = ex.Message;   // Das Handy kann vielleicht noch antworten.
             }
         }
@@ -163,7 +163,7 @@ public sealed class Guthaben : Beobachtbar
             }
             catch (Exception ex)
             {
-                Log("fehler", "Google-Guthaben am Laptop nicht abrufbar", wo: "Konsolen", fehler: ex.Message);
+                Log("fehler", "Google-Guthaben am Laptop nicht abrufbar", wo: "Konsolen", fehler: ex.Message, ursache: ex);
             }
         }
         else GoogleAbgelaufen = false;

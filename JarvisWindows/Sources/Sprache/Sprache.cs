@@ -378,7 +378,7 @@ public sealed class Stimme : Beobachtbar
             catch (Exception ex)
             {
                 // Die Sprachausgabe hat das Scheitern samt Rückfallebene schon gemeldet (FehlerMelder in VorleseSynthese).
-                Log("fehler", $"Vorlesen: {ex.Message}", melden: false);
+                Log("fehler", $"Vorlesen: {ex.Message}", melden: false, ursache: ex);
                 return null;
             }
             try

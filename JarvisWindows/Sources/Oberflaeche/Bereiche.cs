@@ -412,7 +412,10 @@ public sealed class AktivitaetAnsicht : Decorator
         // Nur das Neue: Sonst baute jedes Ereignis bis zu 800 Zeilen neu.
         private void Geaendert(object? s, NotifyCollectionChangedEventArgs a)
         {
-            if (a.Action == NotifyCollectionChangedAction.Add) foreach (LogEintrag e in a.NewItems!) liste.Children.Insert(0, Zeile(e));
+            // Neueste oben; ein zeitlich einsortierter Eintrag (Netzeinordnung) kommt an seine Stelle statt nach ganz oben.
+            if (a.Action == NotifyCollectionChangedAction.Add && a.NewItems!.Count == 1 && a.NewStartingIndex >= 0 && a.NewStartingIndex <= liste.Children.Count)
+                liste.Children.Insert(liste.Children.Count - a.NewStartingIndex, Zeile((LogEintrag)a.NewItems[0]!));
+            else if (a.Action == NotifyCollectionChangedAction.Add) foreach (LogEintrag e in a.NewItems!) liste.Children.Insert(0, Zeile(e));
             else if (a.Action == NotifyCollectionChangedAction.Remove && liste.Children.Count > 0) liste.Children.RemoveAt(liste.Children.Count - 1);
             else Neu();
         }
@@ -430,6 +433,7 @@ public sealed class AktivitaetAnsicht : Decorator
             "gehirn" => Farbe.Haupt,
             "sprache" or "live" => Farbe.Gruen,
             "tresor" => Farbe.Warnung,
+            "netz" => Farbe.Text2,
             "ablage" or "gedaechtnis" or "gespraech" => Farbe.Kupfer,
             _ => Farbe.Text3,
         };

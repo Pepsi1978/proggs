@@ -35,16 +35,29 @@ public sealed class Lernen
         });
     }
 
-    private async Task Warte(Gespraech g, CancellationToken ct)
+    /// <summary>Nach einer Netzunterbrechung: kurz nach der Wiederkehr nachholen (über den normalen Zeitgeber, damit nichts doppelt läuft).</summary>
+    public void Nachholen(Gespraech g)
+    {
+        Haupt.Post(() =>
+        {
+            if (!Einstellungen.Shared.LernenAn) return;
+            if (zeitgeber.TryGetValue(g.Id, out var alt)) alt.Cancel();
+            var neu = new CancellationTokenSource();
+            zeitgeber[g.Id] = neu;
+            _ = Warte(g, neu.Token, 20);
+        });
+    }
+
+    private async Task Warte(Gespraech g, CancellationToken ct, int sekunden = 600)
     {
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(600), ct);
+            await Task.Delay(TimeSpan.FromSeconds(sekunden), ct);
             zeitgeber.Remove(g.Id);
             await Haupt.Auf(() => Lerne(g));
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Log("fehler", "Lernen gescheitert", wo: "Lernen", fehler: ex.Message); }
+        catch (Exception ex) { Log("fehler", "Lernen gescheitert", wo: "Lernen", fehler: ex.Message, ursache: ex); }
     }
 
     private async Task Lerne(Gespraech g)
@@ -55,6 +68,13 @@ public sealed class Lernen
         if (g.Arbeitet) { MerkeAktivitaet(g); return; }
         var neu = g.Nachrichten.Skip(Math.Min(g.GelerntBis, g.Nachrichten.Count)).ToList();
         if (!neu.Any(n => n.Rolle == Rolle.Frank)) return;
+        // Ohne nutzbares Internet still zurückstellen und bei Wiederkehr nachholen (wie der Lernlauf am Handy ab 1.8.1023), nie als Fehlversuch.
+        if (!await Netzlage.Shared.NutzbarGeprueft())
+        {
+            Log("netz", $"Lernen am {AppInfo.Kurz} zurückgestellt: kein nutzbares Internet", wo: "Gedächtnis", ergebnis: Netzlage.Shared.ZustandText());
+            Netzlage.Shared.BeiWiederkehr(() => Lernen.Shared.Nachholen(g));
+            return;
+        }
         var stand = g.Nachrichten.Count;
         var verlauf = string.Join("\n", neu.TakeLast(30).Select(n => $"{(n.Rolle == Rolle.Frank ? "Frank" : "Jarvis")}: {n.Text.Kappe(1500)}"));
         var bekannt = await McpKlient.Shared.Text("jarvis_gemerktes_lesen", new JSONObjekt()) ?? "";

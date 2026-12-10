@@ -325,16 +325,20 @@ public sealed class Logbuch : Beobachtbar
         return t.Length > grenze ? t[..grenze] : t;
     }
 
-    public void Schreib(string art, string text, string? wo = null, string? werkzeug = null, string? eingabe = null, string? ergebnis = null, string? fehler = null, int? dauerMs = null, bool melden = true)
+    public void Schreib(string art, string text, string? wo = null, string? werkzeug = null, string? eingabe = null, string? ergebnis = null, string? fehler = null, int? dauerMs = null, bool melden = true, DateTime? zeit = null)
     {
         var e = new LogEintrag
         {
+            Zeit = zeit ?? DateTime.Now,
             Art = art, Text = Sauber(text, 4000) ?? "", Wo = wo, Werkzeug = werkzeug, Eingabe = Sauber(eingabe, 2000),
             Ergebnis = Sauber(ergebnis, 4000), Fehler = Sauber(fehler, 2000), DauerMs = dauerMs, Melden = melden,
         };
         Haupt.Post(() =>
         {
-            Eintraege.Add(e);
+            // Nach der Nachfrist der Netzeinordnung kommen Einträge mit früherer Zeit: zeitlich richtig einsortieren.
+            var i = Eintraege.Count;
+            while (i > 0 && Eintraege[i - 1].Zeit > e.Zeit) i--;
+            Eintraege.Insert(i, e);
             while (Eintraege.Count > 800) Eintraege.RemoveAt(0);
         });
         var o = new JSONObjekt { ["zeit"] = e.Zeit.ToString("o"), ["art"] = e.Art, ["was"] = e.Text, ["version"] = AppInfo.Version, ["wo"] = e.Wo ?? Ort(art) };
@@ -386,10 +390,31 @@ public sealed class Logbuch : Beobachtbar
 
 public static partial class Globale
 {
-    /// <summary>log(...) der Mac-Fassung.</summary>
-    /// <summary>melden = false nur für erwartete, sofort selbst behobene Fehler: dann ohne Fehlermeldung (FehlerMelder).</summary>
-    public static void Log(string art, string text, string? wo = null, string? werkzeug = null, string? eingabe = null, string? ergebnis = null, string? fehler = null, int? dauerMs = null, bool melden = true)
-        => Logbuch.Shared.Schreib(art, text, wo, werkzeug, eingabe, ergebnis, fehler, dauerMs, melden);
+    /// <summary>
+    /// log(...) der Mac-Fassung. melden = false nur für erwartete, sofort selbst behobene Fehler: dann ohne Fehlermeldung (FehlerMelder).
+    /// Ab 1.0.41 wie am Handy (1.8.1021–1.8.1024) und am Mac (1.0.88): Zeitüberschreitung, Namensauflösung oder Verbindungsabbruch ins Internet
+    /// ordnet erst die Netzlage ein. Fehlt das Internet oder ist es instabil, ist das eine Netzunterbrechung (Art „netz“, keine Meldung), kein
+    /// Jarvis-Fehler. Anmelde-, Rechte-, Programm- und Heimnetzfehler gehen unverändert den bisherigen Weg. ursache: die Ausnahme, falls
+    /// vorhanden (genauer als der Text); zeit: Zeitpunkt des Ereignisses (Vorgabe jetzt).
+    /// </summary>
+    public static void Log(string art, string text, string? wo = null, string? werkzeug = null, string? eingabe = null, string? ergebnis = null, string? fehler = null, int? dauerMs = null, bool melden = true,
+        Exception? ursache = null, DateTime? zeit = null)
+    {
+        var z = zeit ?? DateTime.Now;
+        if (art != "fehler") { Logbuch.Shared.Schreib(art, text, wo, werkzeug, eingabe, ergebnis, fehler, dauerMs, melden, z); return; }
+        // Die Meldung der Ausnahme nur, wenn sie nicht schon im Text steht („Gehirn: …“): sonst stünde sie in der Mitteilung doppelt.
+        var fehlerText = fehler ?? (ursache != null && !text.Contains(ursache.Message, StringComparison.Ordinal) ? ursache.Message : null);
+        // Erwartete, sofort selbst behobene Fehler (melden = false, etwa eine einzelne Rückfallstufe) werden nicht eingeordnet: Sie melden
+        // ohnehin nichts und zählten sonst als weitere gestörte Dienste, die eine echte Anbieterstörung als Netzunterbrechung verdecken.
+        if (melden && Netzlage.Shared.Bereit && NetzEinordnung.InternetTransport(text + " " + (fehler ?? ""), ursache))
+        {
+            Netzlage.Shared.Einordnen(text, wo ?? FehlerMelder.Bereich(text), fehlerText, z, zusatz =>
+                Logbuch.Shared.Schreib("fehler", text, wo, werkzeug, eingabe, ergebnis,
+                    zusatz.Length == 0 ? fehlerText : fehlerText == null ? zusatz : $"{fehlerText} | {zusatz}", dauerMs, melden, z));
+            return;
+        }
+        Logbuch.Shared.Schreib(art, text, wo, werkzeug, eingabe, ergebnis, fehlerText, dauerMs, melden, z);
+    }
 
     /// <summary>Wie String.prefix: schneidet nie mitten in ein Ersatzzeichenpaar. Ein halbes Emoji ließe sonst das Schreiben des ganzen JSON scheitern.</summary>
     public static string Schnitt(this string s, int n)

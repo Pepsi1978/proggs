@@ -75,7 +75,7 @@ public sealed class AgentenKanal
             }
             if (File.Exists(verlaufDatei) && JSON.Objekt(File.ReadAllBytes(verlaufDatei)) is { } v) verlauf = v.Objekte("verlauf").ToList();
         }
-        catch (Exception ex) { Log("fehler", "Agentenkanal: Stand nicht gelesen", wo: "Agentenkanal", fehler: ex.Message); }
+        catch (Exception ex) { Log("fehler", "Agentenkanal: Stand nicht gelesen", wo: "Agentenkanal", fehler: ex.Message, ursache: ex); }
     }
 
     public void Starten()
@@ -190,7 +190,7 @@ public sealed class AgentenKanal
     {
         var ok = false;
         try { ok = await Bearbeite(n); }
-        catch (Exception ex) { Log("fehler", "Agentenkanal: Nachricht gescheitert", wo: "Agentenkanal", fehler: ex.Message); }
+        catch (Exception ex) { Log("fehler", "Agentenkanal: Nachricht gescheitert", wo: "Agentenkanal", fehler: ex.Message, ursache: ex); }
         // Antwort nicht zugestellt (Laptop ohne Netz): Sie bleibt im Eingang, später erneut senden.
         if (!ok) await Task.Delay(TimeSpan.FromSeconds(30));
         arbeitet = false;
@@ -291,7 +291,7 @@ public sealed class AgentenKanal
                 try { antwort = await lauf; }
                 catch (Exception ex)
                 {
-                    Log("fehler", "Agentenkanal: Lauf gescheitert", wo: "Agentenkanal", fehler: ex.Message);
+                    Log("fehler", "Agentenkanal: Lauf gescheitert", wo: "Agentenkanal", fehler: ex.Message, ursache: ex);
                     antwort = $"⚠️ {ex.Message}";
                 }
                 if (abbruch.IsCancellationRequested) return gestoppt;

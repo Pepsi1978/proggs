@@ -126,7 +126,7 @@ public sealed class Kontingente : Beobachtbar
         }
         catch (Exception f)
         {
-            Log("fehler", $"Kontingent {id} nicht aktualisiert", wo: "Kontingente", fehler: f.Message);
+            Log("fehler", $"Kontingent {id} nicht aktualisiert", wo: "Kontingente", fehler: f.Message, ursache: f);
             fehler = "Aktualisierung fehlgeschlagen: " + f.Message;
         }
         finally { _einzeln--; }

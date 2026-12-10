@@ -91,7 +91,7 @@ public static class VorleseSynthese
             {
                 var ton = await Mit(stufe.Anbieter, stufe.Schluessel, i < s.Kette.Count - 1).ConfigureAwait(false);
                 Log("sprache", $"Vorlese-Rückfall: {stufe.Titel} statt {haupt.Titel} ({hauptFehler.Message.Schnitt(80)})");
-                FehlerMelder.Melde(Sprachausgabe, hauptFehler.Message, $"Ja, vorgelesen mit {stufe.Titel}.", stimme: haupt.Titel, vorrang: true);
+                MeldeStimme(hauptFehler, $"Ja, vorgelesen mit {stufe.Titel}.", haupt.Titel);
                 return (ton, stufe.Anbieter);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -99,7 +99,7 @@ public static class VorleseSynthese
             {
                 versucht.Add(stufe.Anbieter);
                 // Erwartet: Die nächste Stufe springt ein; gemeldet wird einmal am Ende mit dem tatsächlichen Ausgang.
-                Log("fehler", $"Vorlese-Rückfall {stufe.Titel} gescheitert: {ex.Message.Schnitt(120)}", melden: false);
+                Log("fehler", $"Vorlese-Rückfall {stufe.Titel} gescheitert: {ex.Message.Schnitt(120)}", melden: false, ursache: ex);
             }
         }
         string? rueckfall = null;
@@ -108,7 +108,7 @@ public static class VorleseSynthese
             var (ton, ausgang) = await ChirpRueckfall(text, s, haupt, hauptFehler, frist, ct).ConfigureAwait(false);
             if (ton != null)
             {
-                FehlerMelder.Melde(Sprachausgabe, hauptFehler.Message, ausgang, stimme: haupt.Titel, vorrang: true);
+                MeldeStimme(hauptFehler, ausgang, haupt.Titel);
                 return (ton, VorleseAnbieter.Google);
             }
             versucht.Add(VorleseAnbieter.Google);
@@ -122,18 +122,29 @@ public static class VorleseSynthese
             {
                 var ton = await Mit(VorleseAnbieter.Edge, null, false).ConfigureAwait(false);
                 Log("sprache", $"Vorlese-Rückfall: Microsoft Edge statt {haupt.Titel}");
-                FehlerMelder.Melde(Sprachausgabe, hauptFehler.Message, (rueckfall == null ? "" : rueckfall + " ") + "Stattdessen vorgelesen mit Microsoft Edge.", stimme: haupt.Titel, vorrang: true);
+                MeldeStimme(hauptFehler, (rueckfall == null ? "" : rueckfall + " ") + "Stattdessen vorgelesen mit Microsoft Edge.", haupt.Titel);
                 return (ton, VorleseAnbieter.Edge);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { }
         }
-        // Immer melden: Hier hat keine Stimme vorgelesen; der Vorleser protokolliert das danach nur noch still.
-        FehlerMelder.Melde(Sprachausgabe, hauptFehler.Message, rueckfall == null ? "Nein, keine Stimme verfügbar." : rueckfall + " Keine weitere Stimme verfügbar.", stimme: haupt.Titel, vorrang: true);
+        // Immer melden: Hier hat keine Stimme vorgelesen; der Vorleser protokolliert das danach nur noch still. Ausnahme wie am Handy (1.8.1024)
+        // und am Mac: Ist die Ursache eine Netzunterbrechung, steht sie nur im Logbuch (Art „netz“), keine Mitteilung.
+        MeldeStimme(hauptFehler, rueckfall == null ? "Nein, keine Stimme verfügbar." : rueckfall + " Keine weitere Stimme verfügbar.", haupt.Titel);
         throw hauptFehler;
     }
 
     private const string Sprachausgabe = "Sprachausgabe";
+
+    /// <summary>Scheitern der gewählten Stimme melden (Vorrang), vorher wie am Handy (1.8.1024) anhand der Netzlage eingeordnet: Eine
+    /// Netzunterbrechung steht nur im Logbuch, sonst die Mitteilung mit Netzlage-Zusatz.</summary>
+    private static void MeldeStimme(Exception hauptFehler, string rueckfall, string stimme)
+    {
+        var text = hauptFehler.Message;
+        var zeit = DateTime.Now;
+        Netzlage.MeldeEingeordnet($"{Sprachausgabe}: {text}", hauptFehler, zeit, zusatz =>
+            FehlerMelder.Melde(Sprachausgabe, zusatz.Length == 0 ? text : $"{text} | {zusatz}", rueckfall, stimme: stimme, vorrang: true, zeit: zeit));
+    }
     /// <summary>Frist der festen Rückfallebene: Ein Ausfall soll Vorlesen und Weckwort nicht noch länger aufhalten.</summary>
     private const double ChirpFrist = 25;
 

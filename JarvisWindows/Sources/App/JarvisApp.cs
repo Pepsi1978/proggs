@@ -105,7 +105,8 @@ public static class JarvisApp
             Log("fehler", "Absturz: " + e.ExceptionObject, wo: "App", melden: false);
             FehlerMelder.MeldeAbsturz(e.ExceptionObject);
         };
-        app.Startup += (_, _) => { FehlerMelder.Starte(); FertigGestartet(hintergrund); };
+        // Netzlage zuerst: Verbindungsstörungen werden ab jetzt vor einer Fehlermeldung eingeordnet (wie am Handy ab 1.8.1021).
+        app.Startup += (_, _) => { Netzlage.Shared.Starte(); FehlerMelder.Starte(); FertigGestartet(hintergrund); };
         app.Exit += (_, _) => Abschluss();
         // Beim Abmelden kann noch abgebrochen werden: Dann nur sichern. Symbol und Abschluss erst, wenn es wirklich endet.
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => Sichern();
