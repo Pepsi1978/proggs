@@ -1,0 +1,13 @@
+{
+ "quelle": "765011e107df53bd1d3ac23b0fb73de94fe30189",
+ "plattform": "windows",
+ "titel": "Jarvis: doppelten versionCode 1035 nach paralleler Sitzung auf 1036 berichtigen (1.8.1025)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-10T14:45:17+01:00"
+}

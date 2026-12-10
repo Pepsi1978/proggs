@@ -1,0 +1,13 @@
+{
+ "quelle": "79e2cbd8b4cabc83bed1fa8a82f342718361c63f",
+ "plattform": "windows",
+ "titel": "Jarvis: Dialogwächter melden erst nach zehn Sekunden, kurze Terminal-Rückfragen lösen keine Ansage aus (1.8.1032)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-10T14:45:17+01:00"
+}
