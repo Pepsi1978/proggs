@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "handyseitig: Android-Vollbild, Benachrichtigung und Fernwartung vom Handy; die Dialogwächter liegen in Jarvis/werkzeuge, nicht in JarvisWindows (Mac ebenso übersprungen)",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-10T15:24:50+01:00",
- "versuch": 1
+ "zeit": "2026-12-10T15:25:43+01:00"
 }
