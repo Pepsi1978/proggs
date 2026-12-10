@@ -61,7 +61,7 @@ public sealed class HelferKatalog : Beobachtbar
     /// Der Relay nimmt höchstens 1 MB je Nachricht (MAX_RUMPF), Base64 macht daraus ein Drittel mehr.</summary>
     private const int KanalDateien = 700_000;
     private const string OhneVollzugriff = "Der Vollzugriff ist am Laptop ausgeschaltet; Helfer laufen dort gerade nicht (Einstellungen → Laptop).";
-    private static readonly Regex GesperrteWerkzeuge = new(@"^(programmier.*|helfer_.*|windows_helfer_.*|agent_starten|mail_senden|.*loeschen|.*einstellungen.*|windows_.*|openlauncher_sitzung|terminal_befehl|chatgpt_app|screenshot_ins_cli|updater_zentrale|cli_frage|handy_jarvis_.*)\z", RegexOptions.Compiled);
+    private static readonly Regex GesperrteWerkzeuge = new(@"^(programmier.*|helfer_.*|windows_helfer_.*|agent_starten|mail_senden|.*loeschen|.*einstellungen.*|windows_.*|openlauncher_sitzung|terminal_befehl|chatgpt_app|screenshot_ins_cli|updater_zentrale|cli_frage|handy_jarvis_.*|suno_.*)\z", RegexOptions.Compiled);
 
     private ObservableCollection<HelferEintrag> _eintraege = new();
     public ObservableCollection<HelferEintrag> Eintraege { get => _eintraege; private set => Setze(ref _eintraege, value); }

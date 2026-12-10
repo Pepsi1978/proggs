@@ -17,6 +17,18 @@ public sealed class TextPuffer
 /// Läuft auf dem Hauptfaden; `Frage` geht von jedem Faden aus dorthin.</summary>
 public sealed class JarvisAgent
 {
+    /// <summary>Nachricht von Frank, zu der ein Werkzeug gerade läuft: Gespräch und laufende Nummer seiner Nachrichten darin (Kostenschutz von Suno).</summary>
+    public readonly record struct FranksNachricht(Guid Gespraech, int Nummer);
+    private static readonly AsyncLocal<FranksNachricht?> franksNachrichtWert = new();
+    /// <summary>`franksNachricht` (@TaskLocal) am Mac; eigener Name, weil der Typ schon FranksNachricht heißt.</summary>
+    public static FranksNachricht? AktuelleFranksNachricht => franksNachrichtWert.Value;
+    /// <summary>withValue(kennung): Gilt für f und alles, was daraus startet, nicht für den Aufrufer.</summary>
+    private static async Task<T> MitFranksNachricht<T>(FranksNachricht kennung, Func<Task<T>> f)
+    {
+        franksNachrichtWert.Value = kennung;
+        return await f();
+    }
+
     public static JarvisAgent Shared { get; } = new();
     private readonly Einstellungen e = Einstellungen.Shared;
 
@@ -58,17 +70,19 @@ public sealed class JarvisAgent
     - „ ; “ in Franks Text ist nur ein Trenner aus dem Diktat; bei ausdrücklichen Programmierübergaben trennt er Aufgaben derselben Sitzung.
     """.Replace("{{NAME}}", AppInfo.Name).Replace("{{RECHNER}}", AppInfo.Rechner).Replace("{{KURZ}}", AppInfo.Kurz).Replace("{{GESCHWISTER}}", AppInfo.Geschwister);
 
-    private async Task<List<string>> SystemTeile(Gespraech g)
+    private async Task<List<string>> SystemTeile(Gespraech g, bool mitSuno = true)
     {
         var anweisungen = await McpKlient.Shared.Anweisungen();
         var fest = Persona + (anweisungen.Length == 0 ? "" : "\n\nVORGABEN DES HANDY-JARVIS (gelten auch hier, soweit sie nicht den " + AppInfo.Kurz + " betreffen):\n" + anweisungen);
+        // Nur wo Suno erlaubt ist: Im Agentenkanal und in Helfern ist es gesperrt, der Hinweis führte dort ins Leere.
+        var suno = mitSuno ? await SunoWerkzeuge.Hinweise() : "";
         var handyDa = await McpKlient.Shared.Verbunden();
         var kontext = g.Kontext.Length == 0
             ? (handyDa
                 ? "LIVE-GEDÄCHTNIS: Kam noch nicht rechtzeitig vom Handy. Brauchst du Franks Daten, hol sie dir jetzt mit jarvis_kontext oder den passenden Werkzeugen."
                 : "LIVE-GEDÄCHTNIS: Das Handy-Jarvis ist gerade nicht erreichbar. Sag Frank das kurz, wenn er nach Daten aus seinen Apps fragt.")
             : "LIVE-GEDÄCHTNIS (jarvis_kontext, Stand Gesprächsbeginn):\n" + g.Kontext;
-        return new List<string> { fest, kontext };
+        return new List<string> { suno.Length == 0 ? fest : fest + "\n\n" + suno, kontext };
     }
 
     /// <summary>Gewähltes Modell – fehlt dafür der Zugang, weicht Jarvis auf den anderen Anbieter aus (ChatGPT-Konto oder Claude).</summary>
@@ -130,6 +144,8 @@ public sealed class JarvisAgent
             }
             inhalt.Add(new JSONObjekt { ["type"] = "text", ["text"] = $"[{Zeitstempel()}{(gesprochen ? ", gesprochen" : "")}] {text}" });
             g.Verlauf.Add(new JSONObjekt { ["role"] = "user", ["content"] = inhalt });
+            // Je Nachricht von Frank neu (nach dem Anhängen gezählt): Kostenpflichtige Suno-Aufrufe brauchen das Ja aus seiner nächsten Nachricht.
+            var nachrichtKennung = new FranksNachricht(g.Id, g.Nachrichten.Count(n => n.Rolle == Rolle.Frank));
 
             var jarvis = new Nachricht(Rolle.Jarvis, "", laeuft: true);
             g.Nachrichten.Add(jarvis);
@@ -147,7 +163,7 @@ public sealed class JarvisAgent
                 .Where(w => ohneWerkzeuge?.Contains(w.Name) != true && nurWerkzeuge?.Contains(w.Name) != false)
                 .ToList();
             var erlaubteNamen = alleWerkzeuge.Select(w => w.Name).ToHashSet();
-            var system = await SystemTeile(g);
+            var system = await SystemTeile(g, erlaubteNamen.Contains("suno_ausfuehren"));
             var (a, modell) = await AnbieterWahl();
             var effort = gesprochen ? e.SprachEffort : e.Effort;
             var limit = e.SchrittLimit;
@@ -252,7 +268,8 @@ public sealed class JarvisAgent
                     var lokal = lokaleNamen.Contains(name);
                     // Angeboten heißt nicht erlaubt: Auch ein erfundener oder eingeschleuster Aufruf eines gesperrten Werkzeugs läuft nicht.
                     if (!erlaubteNamen.Contains(name)) return Task.FromResult(new WerkzeugErgebnis($"Das Werkzeug {name} steht in diesem Lauf nicht zur Verfügung.", true));
-                    return Task.Run(() => FuehreAus(name, args, lokal, ct));
+                    var kennung = nachrichtKennung;
+                    return Task.Run(() => MitFranksNachricht(kennung, () => FuehreAus(name, args, lokal, ct)));
                 }).ToList();
                 var ergebnisse = await Task.WhenAll(aufgaben);
                 var resultate = new List<JSONObjekt>();

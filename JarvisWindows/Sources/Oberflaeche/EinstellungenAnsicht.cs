@@ -250,6 +250,7 @@ public sealed class KontenAnsicht : UserControl
                     Spacer()),
                 codexCode,
                 codexStatus)),
+            new SunoBereich(),
             Karte(V(10,
                 Titel("key.fill", "Konten und APIs", Farbe.Warnung),
                 T("Verschlüsselt im Tresor, gebunden an deinen Windows-Benutzer auf diesem PC. Anzeigen und Ändern nur nach Windows Hello. Das schützt den Speicher, nicht vor Missbrauch durch ein bereits laufendes Programm unter deinem Benutzer.", 12, null, Farbe.Text2),

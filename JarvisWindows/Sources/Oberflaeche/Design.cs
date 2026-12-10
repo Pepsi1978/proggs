@@ -103,7 +103,7 @@ public static class Sym
         ["gauge.with.dots.needle.67percent"] = "", ["gearshape.fill"] = "", ["hand.raised.fill"] = "", ["hand.thumbsdown"] = "", ["hand.thumbsdown.fill"] = "",
         ["hand.thumbsup"] = "", ["hand.thumbsup.fill"] = "", ["house.fill"] = "", ["info.circle.fill"] = "", ["iphone"] = "", ["iphone.radiowaves.left.and.right"] = "",
         ["key.fill"] = "", ["key.horizontal.fill"] = "", ["link"] = "", ["list.bullet"] = "", ["list.bullet.rectangle.portrait.fill"] = "", ["lock.fill"] = "",
-        ["lock.open.fill"] = "", ["macbook"] = "", ["magnifyingglass"] = "", ["magnifyingglass.circle.fill"] = "", ["mic.fill"] = "", ["moon.fill"] = "",
+        ["music.note"] = "", ["lock.open.fill"] ="", ["macbook"] = "", ["magnifyingglass"] = "", ["magnifyingglass.circle.fill"] = "", ["mic.fill"] = "", ["moon.fill"] = "",
         ["paperplane.fill"] = "", ["pause.fill"] = "", ["person.badge.key.fill"] = "", ["person.badge.shield.checkmark.fill"] = "", ["person.wave.2.fill"] = "",
         ["photo"] = "", ["photo.fill"] = "", ["play.fill"] = "", ["minus"] = "", ["plus"] = "", ["plus.bubble"] = "", ["plus.bubble.fill"] = "", ["plus.circle.fill"] = "",
         ["questionmark.circle"] = "", ["rectangle.on.rectangle.angled"] = "", ["rectangle.portrait.and.arrow.right"] = "", ["sparkles"] = "", ["speaker.wave.2"] = "",

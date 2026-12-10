@@ -38,6 +38,8 @@ public sealed class AgentenKanal
         "windows_einstellungen", "chatgpt_app",
         // Fremde Texte im Kanal lösen keine Helfer aus; ansehen (suchen, info) bleibt erlaubt.
         "windows_helfer_ausfuehren", "windows_helfer_verwalten", "windows_helfer_bauen",
+        // Suno nur im Gespräch mit Frank (Kosten und Credits).
+        "suno_werkzeuge", "suno_ausfuehren",
         "helfer_ausfuehren", "helfer_verwalten", "helfer_bauen", "helfer_registrieren", "helfer_auftraege",
     };
     private readonly string eingangDatei = Path.Combine(Pfade.Unterstuetzung, "agentenkanal-eingang.json");

@@ -230,5 +230,5 @@ public static partial class WinWerkzeuge
             _ => Task.FromResult(new WerkzeugErgebnis(Pfade.Mitgeliefert("funktionen") + "\n\n" + Pfade.Mitgeliefert("jarvis-wissen")))),
     };
 
-    public static IEnumerable<LokalesWerkzeug> AlleLokal => Alle.Concat(Weitere).Concat(WinDialoge.Werkzeuge).Concat(RepoWerkzeuge.Alle).Concat(AgentenKanal.Werkzeuge).Concat(HelferWerkzeuge.Alle);
+    public static IEnumerable<LokalesWerkzeug> AlleLokal => Alle.Concat(Weitere).Concat(WinDialoge.Werkzeuge).Concat(RepoWerkzeuge.Alle).Concat(AgentenKanal.Werkzeuge).Concat(HelferWerkzeuge.Alle).Concat(SunoWerkzeuge.Alle);
 }
