@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "handyseitig: Review-Befunde der Android-Rechnerdialoge, Fernwartung und Relay; kein JarvisWindows-Gegenstück",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-10T15:24:50+01:00",
- "versuch": 1
+ "zeit": "2026-12-10T15:25:55+01:00"
 }
