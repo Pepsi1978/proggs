@@ -541,12 +541,23 @@ public sealed class WingetAktualisierer : IAktualisierer
             lauf = await Starten();
             protokoll.Report(lauf.Ausgabe);
 
-            // Exactly one retry, never a loop: a second refusal ends with a plain message below.
+            // Exactly one switch, never a loop: a second refusal ends with a plain message below.
             if (!ohneErhoehung && Rechte.IstErhoeht && NurImBenutzerbereich(lauf))
             {
                 protokoll.Report("winget lehnt das Benutzer-Paket aus dem Administratorkontext ab – wiederhole ohne Administratorrechte …");
                 ohneErhoehung = true;
                 if (!string.IsNullOrWhiteSpace(eintrag.WingetId)) BenutzerbereichGemerkt.TryAdd(eintrag.WingetId, true);
+                lauf = await Starten();
+                protokoll.Report(lauf.Ausgabe);
+            }
+            // The other direction: a leftover Packages folder made a machine-scope package run
+            // unelevated, or the unelevated start itself failed -- the elevated run is tried once.
+            else if (ohneErhoehung && (OhneErhoehungNichtGestartet(lauf)
+                                       || (Kommandozeile.UnsauberesEnde(lauf) is null && StoreAktualisierer.BrauchtRechte(lauf.Ausgabe))))
+            {
+                protokoll.Report("Ohne Administratorrechte ging es nicht – wiederhole mit Administratorrechten …");
+                ohneErhoehung = false;
+                if (!string.IsNullOrWhiteSpace(eintrag.WingetId)) BenutzerbereichGemerkt.TryRemove(eintrag.WingetId, out _);
                 lauf = await Starten();
                 protokoll.Report(lauf.Ausgabe);
             }
@@ -635,10 +646,18 @@ public sealed class WingetAktualisierer : IAktualisierer
                          + NetzVersuche + " Versuche). Die installierte Version bleibt unverändert – später oder in einem anderen Netz erneut versuchen.",
                 Protokoll: lauf.Ausgabe);
 
+        // Before BrauchtRechte: its "Administratorrechte" would match and wrongly advise elevating.
+        if (OhneErhoehungNichtGestartet(lauf))
+            return new PruefErgebnis(UpdateZustand.Fehler,
+                Meldung: "winget ließ sich nicht ohne Administratorrechte starten: "
+                         + lauf.Ausgabe[Kommandozeile.OhneErhoehungStartFehler.Length..].Trim()
+                         + " Die Zentrale ohne „Immer als Administrator“ starten oder winget im normalen Terminal ausführen.",
+                Protokoll: lauf.Ausgabe);
+
         if (NurImBenutzerbereich(lauf))
             return new PruefErgebnis(UpdateZustand.Fehler,
-                Meldung: eintrag.Name + " liegt im Benutzerbereich, winget lehnt das Update aus dem Administratorkontext ab ("
-                         + Code(lauf.ExitCode) + ") und der Start ohne Administratorrechte gelang nicht – die Zentrale ohne "
+                Meldung: eintrag.Name + " liegt im Benutzerbereich, und winget lehnte das Update aus dem Administratorkontext ab ("
+                         + Code(lauf.ExitCode) + "), auch nach dem Wechsel des Startwegs – die Zentrale ohne "
                          + "„Immer als Administrator“ starten oder winget im normalen Terminal ausführen.",
                 Protokoll: lauf.Ausgabe);
 
@@ -778,6 +797,10 @@ public sealed class WingetAktualisierer : IAktualisierer
            && (lauf.ExitCode == AdminKontextBenutzerbereich
                || lauf.Ausgabe.Contains("admin context for packages installed in user scope", StringComparison.OrdinalIgnoreCase)
                || lauf.Ausgabe.Contains("Administratorkontext für Pakete nicht zulässig", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The unelevated child never started (no shell, seclogon off, cmd-sensitive arguments).</summary>
+    internal static bool OhneErhoehungNichtGestartet(BefehlErgebnis lauf)
+        => lauf.ExitCode == -1 && lauf.Ausgabe.StartsWith(Kommandozeile.OhneErhoehungStartFehler, StringComparison.Ordinal);
 
     /// <summary>
     /// Installed in user scope: refused once before, or a portable package winget unpacked into

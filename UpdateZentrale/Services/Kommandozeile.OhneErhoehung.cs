@@ -24,19 +24,33 @@ public static partial class Kommandozeile
         if (abbruch.IsCancellationRequested)
             return new BefehlErgebnis(-1, "[UpdateZentrale] Abgebrochen – nicht gestartet.", false, Abgebrochen: true);
 
-        var ausgabeDatei = Path.Combine(Path.GetTempPath(), "UpdateZentrale-ohne-admin-" + Guid.NewGuid().ToString("N") + ".log");
-        var befehlszeile = "\"" + Path.Combine(Environment.SystemDirectory, "cmd.exe") + "\" /d /s /c \"\""
+        // cmd would expand %VAR% and split on & | < > ^ -- the normal path passes them literally.
+        if ((datei + argumente).IndexOfAny(CmdSonderzeichen) >= 0)
+            return new BefehlErgebnis(-1, OhneErhoehungStartFehler + "der Befehl enthält Zeichen, die cmd umdeuten würde ("
+                                          + new string(CmdSonderzeichen) + ").", false);
+
+        AlteAusgabenLoeschen();
+        var ausgabeDatei = Path.Combine(Path.GetTempPath(), AusgabePraefix + Guid.NewGuid().ToString("N") + ".log");
+        // chcp 65001: cmd's own messages (e.g. 9009 "not found") are UTF-8 too, like winget's output.
+        var befehlszeile = "\"" + Path.Combine(Environment.SystemDirectory, "cmd.exe") + "\" /d /s /c \"chcp 65001>nul & \""
                            + datei + "\" " + argumente + " > \"" + ausgabeDatei + "\" 2>&1\"";
 
         var (prozess, nativ, problem) = BenutzerProzessStarten(befehlszeile, arbeitsverzeichnis);
         if (prozess is null)
-            return new BefehlErgebnis(-1, "[UpdateZentrale] Start ohne Administratorrechte fehlgeschlagen: " + problem, false);
+            return new BefehlErgebnis(-1, OhneErhoehungStartFehler + problem, false);
 
         try
         {
             try
             {
                 await AufEndeWartenAsync(prozess, zeitlimit, lebenszeichen, abbruch).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Never leave the started tool running unsupervised.
+                await BaumBeendenAsync(prozess, p => p.Kill(entireProcessTree: true),
+                    p => { p.Kill(); return true; }).ConfigureAwait(false);
+                throw;
             }
             catch (OperationCanceledException)
             {
@@ -61,6 +75,30 @@ public static partial class Kommandozeile
             try { File.Delete(ausgabeDatei); }
             catch (Exception diagAusnahme) { Diagnose.Gefangen(diagAusnahme, "kommandozeile", Schwere.Debug); }
         }
+    }
+
+    /// <summary>Start of the output when the unelevated child could not be started at all.</summary>
+    public const string OhneErhoehungStartFehler = "[UpdateZentrale] Start ohne Administratorrechte fehlgeschlagen: ";
+
+    private const string AusgabePraefix = "UpdateZentrale-ohne-admin-";
+    private static readonly char[] CmdSonderzeichen = ['%', '&', '|', '<', '>', '^'];
+
+    /// <summary>
+    /// A grandchild (installer) can inherit the redirected handle and keep the file locked past the
+    /// run's own cleanup; files older than a day are removed on the next unelevated run.
+    /// </summary>
+    private static void AlteAusgabenLoeschen()
+    {
+        try
+        {
+            foreach (var alt in Directory.EnumerateFiles(Path.GetTempPath(), AusgabePraefix + "*.log"))
+            {
+                try { if (File.GetLastWriteTimeUtc(alt) < DateTime.UtcNow.AddDays(-1)) File.Delete(alt); }
+                catch (IOException) { }                    // still held: next time
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception diagAusnahme) { Diagnose.Gefangen(diagAusnahme, "kommandozeile", Schwere.Debug); }
     }
 
     /// <summary>The redirected output; a grandchild may still hold the file, so it is shared.</summary>
@@ -104,8 +142,10 @@ public static partial class Kommandozeile
                 if (identitaet.User is null || ich.User is null || !identitaet.User.Equals(ich.User))
                     return (null, IntPtr.Zero, "die Windows-Shell gehört einem anderen Benutzerkonto.");
             }
-            if (GetTokenInformation(token, TokenElevation, out var erhoeht, sizeof(int), out _) && erhoeht != 0)
-                return (null, IntPtr.Zero, "auch die Windows-Shell läuft mit Administratorrechten.");
+            if (!GetTokenInformation(token, TokenElevation, out var erhoeht, sizeof(int), out _))
+                return (null, IntPtr.Zero, "Erhöhung des Shell-Tokens nicht prüfbar (Win32 " + Marshal.GetLastWin32Error() + ").");
+            if (erhoeht != 0)
+                return (null, IntPtr.Zero, "auch die Windows-Shell läuft mit Administratorrechten (Benutzerkontensteuerung aus?).");
 
             var start = new Startinfo
             {

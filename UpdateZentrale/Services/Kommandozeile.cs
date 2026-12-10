@@ -47,10 +47,10 @@ public static partial class Kommandozeile
     /// haengender schon. Hoechstens <see cref="Hoechstdauer"/> insgesamt.
     /// </param>
     /// <param name="ohneErhoehung">
-    /// Läuft die Zentrale erhöht, startet das Werkzeug mit dem nicht erhöhten Token des
-    /// angemeldeten Benutzers (siehe Kommandozeile.OhneErhoehung.cs). Ohne Erhöhung wirkungslos.
-    /// <paramref name="alsAufrufer"/> und <paramref name="zusatzUmgebung"/> gelten dort nicht:
-    /// das Kind bekommt die frische Umgebung aus dem Benutzerprofil.
+    /// When the app runs elevated, the tool starts with the signed-in user's unelevated token
+    /// (see Kommandozeile.OhneErhoehung.cs); no effect otherwise. <paramref name="alsAufrufer"/> and
+    /// <paramref name="zusatzUmgebung"/> do not apply there: the child gets the fresh environment
+    /// of the user profile.
     /// </param>
     public static Task<BefehlErgebnis> AusfuehrenAsync(
         string datei,
