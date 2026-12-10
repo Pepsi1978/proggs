@@ -182,7 +182,7 @@ class ZeppBodyRepository constructor(
 
     /**
      * Wohin nach dem Öffnen zurück? Jarvis, wenn es vorn war; bei ausgeschaltetem Bildschirm die zuletzt vorn gewesene App
-     * (auch Jarvis selbst), sonst der Startbildschirm.
+     * (auch Jarvis selbst; war es der Startbildschirm, hat er keinen Starteintrag und es geht dorthin), sonst der Startbildschirm.
      */
     private fun rueckziel(): Intent {
         val pm = context.packageManager

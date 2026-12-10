@@ -57,8 +57,15 @@ class ProscenicBedienung : AccessibilityService() {
             return
         }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        if (startbar.getOrPut(paket) { packageManager.getLaunchIntentForPackage(paket) != null }) zuletztVorn = paket
+        // Auch der Startbildschirm zählt als „vorn“ (er hat keinen Startbildschirm-Eintrag): Sonst bliebe nach dem Wechsel dorthin
+        // die zuvor genutzte App gemerkt, und eine Rückkehr (Staubsauger, Zepp-Öffnen) landete in ihr statt auf dem Startbildschirm.
+        if (startbar.getOrPut(paket) { packageManager.getLaunchIntentForPackage(paket) != null || paket == startbildschirm() }) zuletztVorn = paket
     }
+
+    private var startbildschirmPaket: String? = null
+    private fun startbildschirm(): String? = startbildschirmPaket ?: runCatching {
+        packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+    }.getOrNull()?.also { startbildschirmPaket = it }
 
     override fun onInterrupt() {}
 
