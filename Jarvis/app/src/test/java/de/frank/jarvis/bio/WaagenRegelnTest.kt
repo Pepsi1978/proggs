@@ -117,6 +117,55 @@ class WaagenRegelnTest {
         assertFalse(WaagenRegeln.nochmal(a, WaagenRegeln.VERSUCHE))
     }
 
+    // ---- 2026-12-10: „callTool was null“ = Zepps Export-Client fehlt, nur Öffnen von Zepp hilft ----
+
+    /** Zepps echte Antwort vom 10.12.2026, 09:00 (Zepp 10.11.2.). */
+    private fun clientFehlt(id: String) = JSONObject().put("jsonrpc", "2.0").put("id", id)
+        .put("error", JSONObject().put("code", -32000).put("message", "Internal error, callTool was null")).toString()
+
+    @Test fun fehlenderExportClientVerlangtOeffnenStattWarten() {
+        val a = WaagenRegeln.auswerten(clientFehlt("c1"), "c1", heute) as WaagenRegeln.Antwort.Fehler
+        assertTrue(a.zeppOeffnen)
+        // Warten hilft hier nicht (am Gerät 50 s ohne Besserung): kein blindes Wiederholen.
+        assertFalse(a.wiederholbar)
+        assertFalse(WaagenRegeln.nochmal(a, 1))
+        // Meldungstext und Zepp-Grund bleiben wie bisher, damit Fehlermelder und Logbuch dasselbe sehen.
+        assertEquals("Die Zepp-Schnittstelle ist nicht bereit. Zepp öffnen und erneut aktualisieren.", a.text)
+        assertEquals("-32000 Internal error, callTool was null", a.zeppGrund)
+    }
+
+    @Test fun andereInterneFehlerBleibenWiederholbarOhneOeffnen() {
+        val reply = JSONObject().put("jsonrpc", "2.0").put("id", "c2")
+            .put("error", JSONObject().put("code", -32000).put("message", "JSONRPCError(code=InternalError, message=Tool not found: getProfile)")).toString()
+        val a = WaagenRegeln.auswerten(reply, "c2", heute) as WaagenRegeln.Antwort.Fehler
+        assertFalse(a.zeppOeffnen)
+        assertTrue(a.wiederholbar)
+    }
+
+    @Test fun nachDemOeffnenGiltDieNormaleAuswertung() {
+        // Steht der Client wieder, liefert dieselbe Anfrage die Messung: kein Fehler, echtes Messdatum.
+        val a = WaagenRegeln.auswerten(antwort("c3", profil(heute.minusDays(72))), "c3", heute)
+        assertTrue(a is WaagenRegeln.Antwort.Messung)
+        assertEquals(heute.minusDays(72), (a as WaagenRegeln.Antwort.Messung).datum)
+    }
+
+    @Test fun zeppWirdNurOhneGespraechUndTelefonatUndNurEinmalGeoeffnet() {
+        assertNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = false, gespraech = false, telefonat = false, rueckwegBekannt = true))
+        // Der Live-Sprachmodus hat Vorrang: nie eine fremde App nach vorn holen, Fehler bleibt gemeldet.
+        assertNotNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = false, gespraech = true, telefonat = false, rueckwegBekannt = true))
+        assertNotNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = false, gespraech = false, telefonat = true, rueckwegBekannt = true))
+        assertNotNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = true, gespraech = false, telefonat = false, rueckwegBekannt = true))
+        assertNotNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = false, gespraech = false, telefonat = false, rueckwegBekannt = false))
+        assertTrue(WaagenRegeln.oeffnenErlaubt(false, gespraech = true, telefonat = true, rueckwegBekannt = true)!!.contains("Gespräch"))
+    }
+
+    @Test fun nichtGeoeffneterClientBleibtGemeldeteStoerung() {
+        val bericht = ApiSyncBericht(jetzt, "Test", listOf(waage(ok = false, messung = heute.minusDays(72),
+            fehler = "Die Zepp-Schnittstelle ist nicht bereit. Zepp öffnen und erneut aktualisieren. (Zepp nicht automatisch geöffnet, weil ein Gespräch mit Jarvis läuft)")))
+        assertEquals(1, bericht.probleme.size)
+        assertTrue("⚠" in bericht.kurzfassung())
+    }
+
     @Test fun keineOderKaputteAntwortIstStoerung() {
         for (reply in listOf(null, "", "kein json", JSONObject().put("jsonrpc", "2.0").put("id", "fremd").toString())) {
             val a = WaagenRegeln.auswerten(reply, "r4", heute)

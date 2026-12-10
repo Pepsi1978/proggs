@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.PowerManager
 import android.os.Handler
 import android.os.Looper
 import de.frank.jarvis.bio.WaagenRegeln
@@ -22,6 +24,7 @@ import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,24 +69,39 @@ class ZeppBodyRepository constructor(
      * Liest die letzte Körpermessung aus Zepp. Ein geglückter Abruf ohne neue Messung ist nie ein Fehler, egal wie alt die
      * Messung ist (Frank wiegt sich nur etwa monatlich). Schnelle Fehlantworten von Zepp („nicht bereit“, leere Antwort) bekommen
      * bis zu [WaagenRegeln.VERSUCHE] Versuche insgesamt, eine Zeitüberschreitung keinen weiteren; erst dann ist es eine echte
-     * Störung (wirft, einmal gemeldet).
+     * Störung (wirft, einmal gemeldet). Fehlt Zepps Export-Client („callTool was null“), öffnet Jarvis Zepp einmal kurz, wartet,
+     * bis der Client wieder steht, und kehrt zurück ([zeppKurzOeffnen]); hilft das nicht oder darf Jarvis nicht öffnen, bleibt
+     * es eine gemeldete Störung.
      */
     suspend fun syncToCache(): Int = mutex.withLock {
         mutableStatus.value = mutableStatus.value.copy(isLoading = true, error = null)
         try {
             check(isAvailable()) { "Zepp ist nicht installiert oder die direkte Schnittstelle fehlt." }
             val hatSchonMessungen = dao.getAll().any { it.metric.startsWith(SOURCE_PREFIX) }
+            var geoeffnet = false
             for (versuch in 1..WaagenRegeln.VERSUCHE) {
-                val requestId = UUID.randomUUID().toString()
-                val (reply, zeitUeberschritten) = anfragen(requestId)
+                var (antwort, zeitUeberschritten) = fragen(hatSchonMessungen)
+                if (antwort is WaagenRegeln.Antwort.Fehler && antwort.zeppOeffnen) {
+                    val grund = antwort.zeppGrund?.let { " (Zepp: $it)" }.orEmpty()
+                    val hindernis = WaagenRegeln.oeffnenErlaubt(geoeffnet, gespraechLaeuft(), telefonat(), rueckwegBekannt())
+                    if (hindernis != null) throw IllegalStateException("${antwort.text} ($hindernis)" + (if (versuch > 1) " ($versuch Versuche)" else "") + grund)
+                    geoeffnet = true
+                    diagnostics.info(DiagnosticArea.BIOMARKER, "Zepp direkt: Export-Client fehlt$grund, öffne Zepp kurz")
+                    val nachher = zeppKurzOeffnen(hatSchonMessungen)
+                        ?: throw IllegalStateException("${antwort.text} (Zepp ließ sich nicht automatisch öffnen)$grund")
+                    antwort = nachher.first
+                    zeitUeberschritten = nachher.second
+                    if (antwort is WaagenRegeln.Antwort.Fehler && antwort.zeppOeffnen) {
+                        throw IllegalStateException("${antwort.text} (Zepp wurde automatisch geöffnet, die Schnittstelle kam binnen ${WaagenRegeln.NACH_OEFFNEN_FRIST_MS / 1000} s nicht zurück)$grund")
+                    }
+                }
                 val now = System.currentTimeMillis()
-                // Never log the profile response: it also contains unrelated personal health data.
-                when (val antwort = withContext(Dispatchers.Default) { WaagenRegeln.auswerten(reply, requestId, LocalDate.now(), hatSchonMessungen) }) {
-                    is WaagenRegeln.Antwort.Messung -> return@withLock speichern(antwort, now, versuch)
+                when (antwort) {
+                    is WaagenRegeln.Antwort.Messung -> return@withLock speichern(antwort, now, versuch, geoeffnet)
                     is WaagenRegeln.Antwort.OhneMessung -> {
                         settings.setLastZeppBodySync(now)
                         mutableStatus.value = ZeppBodySyncStatus(lastReadAtMs = now)
-                        diagnostics.success(DiagnosticArea.BIOMARKER, "Zepp direkt: abgerufen, in Zepp ist noch keine Körpermessung")
+                        diagnostics.success(DiagnosticArea.BIOMARKER, "Zepp direkt: abgerufen, in Zepp ist noch keine Körpermessung" + if (geoeffnet) " (nach kurzem Öffnen von Zepp)" else "")
                         return@withLock 0
                     }
                     is WaagenRegeln.Antwort.Fehler -> {
@@ -112,6 +130,61 @@ class ZeppBodyRepository constructor(
             throw IllegalStateException(message)
         } finally {
             mutableStatus.value = mutableStatus.value.copy(isLoading = false)
+        }
+    }
+
+    /** Eine Anfrage an Zepp samt Auswertung. Never log the profile response: it also contains unrelated personal health data. */
+    private suspend fun fragen(hatSchonMessungen: Boolean): Pair<WaagenRegeln.Antwort, Boolean> {
+        val requestId = UUID.randomUUID().toString()
+        val (reply, zeitUeberschritten) = anfragen(requestId)
+        val antwort = withContext(Dispatchers.Default) { WaagenRegeln.auswerten(reply, requestId, LocalDate.now(), hatSchonMessungen) }
+        return antwort to zeitUeberschritten
+    }
+
+    /** Läuft ein Gespräch mit Jarvis (Live- oder Gesprächsmodus, Sprachaufnahme)? Dann öffnet Jarvis keine fremde App. */
+    private fun gespraechLaeuft(): Boolean =
+        de.frank.jarvis.speech.GespraechsFokus.stilleHinweise || de.frank.jarvis.speech.GespraechsFokus.sprachmodus || de.frank.jarvis.speech.GespraechsFokus.aufnahme
+
+    private fun telefonat(): Boolean {
+        val mode = context.getSystemService(AudioManager::class.java)?.mode ?: return false
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_RINGTONE
+    }
+
+    /** Bildschirm aus (niemand sieht es), Jarvis vorn oder die vorher offene App bekannt: dorthin kann Jarvis zurück. */
+    private fun rueckwegBekannt(): Boolean =
+        context.getSystemService(PowerManager::class.java)?.isInteractive == false || de.frank.jarvis.MainActivity.sichtbar || vorherigeApp() != null
+
+    private fun vorherigeApp(): String? = de.frank.jarvis.staubsauger.ProscenicBedienung.zuletztVorn
+        ?.takeIf { de.frank.jarvis.staubsauger.ProscenicBedienung.instanz != null && it != PACKAGE && it != context.packageName }
+
+    /**
+     * Zepp baut seinen Export-Client erst wieder auf, wenn die App geöffnet wird (am Gerät gemessen, 2026-12-10). Öffnet Zepp,
+     * fragt im Takt von [WaagenRegeln.NACH_OEFFNEN_TAKT_MS] neu, bis der Client steht oder [WaagenRegeln.NACH_OEFFNEN_FRIST_MS]
+     * um sind, und kehrt danach zur vorher offenen App zurück (Jarvis, die bekannte App, sonst Startbildschirm bei
+     * ausgeschaltetem Bildschirm). null = Zepp ließ sich nicht öffnen.
+     */
+    private suspend fun zeppKurzOeffnen(hatSchonMessungen: Boolean): Pair<WaagenRegeln.Antwort, Boolean>? {
+        val start = context.packageManager.getLaunchIntentForPackage(PACKAGE) ?: return null
+        val zurueck = when {
+            de.frank.jarvis.MainActivity.sichtbar -> context.packageManager.getLaunchIntentForPackage(context.packageName)
+            else -> vorherigeApp()?.let { context.packageManager.getLaunchIntentForPackage(it) }
+        } ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        if (runCatching { context.startActivity(Intent(start).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }.isFailure) return null
+        try {
+            var letzte: Pair<WaagenRegeln.Antwort, Boolean>? = null
+            val ende = System.currentTimeMillis() + WaagenRegeln.NACH_OEFFNEN_FRIST_MS
+            while (System.currentTimeMillis() < ende) {
+                delay(WaagenRegeln.NACH_OEFFNEN_TAKT_MS)
+                val r = fragen(hatSchonMessungen)
+                letzte = r
+                val a = r.first
+                if (!(a is WaagenRegeln.Antwort.Fehler && a.zeppOeffnen)) break
+            }
+            return letzte
+        } finally {
+            withContext(NonCancellable) {
+                runCatching { context.startActivity(zurueck.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+            }
         }
     }
 
@@ -148,7 +221,7 @@ class ZeppBodyRepository constructor(
         return antwort to (antwort == null && !fertig)
     }
 
-    private suspend fun speichern(messung: WaagenRegeln.Antwort.Messung, now: Long, versuch: Int): Int {
+    private suspend fun speichern(messung: WaagenRegeln.Antwort.Messung, now: Long, versuch: Int, geoeffnet: Boolean = false): Int {
         val timestamp = WaagenRegeln.zeitstempel(messung.datum)
         val rows = messung.werte.map { (metric, value) -> HealthConnectValueEntity(SOURCE_PREFIX + metric, timestamp, value, now) }
         val existing = dao.getAll().associateBy { it.metric to it.timestampMs }
@@ -164,7 +237,8 @@ class ZeppBodyRepository constructor(
         }
         diagnostics.success(
             DiagnosticArea.BIOMARKER,
-            "Zepp direkt: ${rows.size} Körperwerte gelesen, ${changed.size} aktualisiert, Messung vom ${messung.datum}" + if (versuch > 1) " (im $versuch. Versuch)" else "",
+            "Zepp direkt: ${rows.size} Körperwerte gelesen, ${changed.size} aktualisiert, Messung vom ${messung.datum}" +
+                (if (versuch > 1) " (im $versuch. Versuch)" else "") + (if (geoeffnet) " (nach kurzem Öffnen von Zepp)" else ""),
         )
         return rows.size
     }

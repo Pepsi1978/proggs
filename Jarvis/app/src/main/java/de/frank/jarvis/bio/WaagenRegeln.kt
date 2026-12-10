@@ -13,6 +13,10 @@ import java.time.temporal.ChronoUnit
  *    Alters-Warnung, nur das tatsächliche Messdatum.
  *  - Eine Störung ist nur, was technisch scheitert: Zepp fehlt, antwortet nicht, liefert eine Fehlerantwort oder Unbrauchbares.
  *    Vorübergehende Fehlantworten („Schnittstelle nicht bereit“) werden vorher kurz wiederholt ([wiederholbar]).
+ *  - „callTool was null“ (2026-12-10): Zepp hat seinen internen Export-Client abgebaut (nach einem Abmelde-Ereignis wie einer
+ *    abgelaufenen Anmeldung, oder Zepp wurde nur im Hintergrund gestartet). Er kommt erst wieder, wenn Zepp selbst geöffnet wird;
+ *    Warten und Wiederholen helfen nicht (am Gerät gemessen: 50 s ohne Besserung, nach dem Öffnen sofort bereit). Darum
+ *    [Antwort.Fehler.zeppOeffnen]: Jarvis öffnet Zepp einmal kurz und fragt dann neu ([oeffnenErlaubt]).
  */
 object WaagenRegeln {
 
@@ -25,13 +29,20 @@ object WaagenRegeln {
         object OhneMessung : Antwort()
 
         /** Technischer Fehler. [wiederholbar] = kann beim nächsten Versuch von selbst weg sein. [zeppGrund] = Zepps eigene Angabe, gekürzt. */
-        data class Fehler(val text: String, val wiederholbar: Boolean, val zeppGrund: String? = null) : Antwort()
+        data class Fehler(val text: String, val wiederholbar: Boolean, val zeppGrund: String? = null, val zeppOeffnen: Boolean = false) : Antwort()
     }
 
     const val ZEITLIMIT_MS = 20_000L
     /** Wartezeit vor dem 2. und 3. Versuch. Alles zusammen bleibt unter dem Quellenlimit des Abgleichs (75 s). */
     val WARTEN_VOR_VERSUCH_MS = listOf(3_000L, 6_000L)
     val VERSUCHE = WARTEN_VOR_VERSUCH_MS.size + 1
+
+    /** Nach dem Öffnen von Zepp: so lange (und in diesem Takt) neu fragen, bis Zepps Export-Client wieder steht. */
+    const val NACH_OEFFNEN_FRIST_MS = 15_000L
+    const val NACH_OEFFNEN_TAKT_MS = 1_000L
+
+    /** Zepps eigener Text, wenn sein Export-Client fehlt (Zepp 10.11.2, McpBroadcastReceiver). */
+    private const val CLIENT_FEHLT = "callTool was null"
 
     const val METRIC_WEIGHT = "weight"
     const val METRIC_BODY_FAT = "body_fat"
@@ -62,6 +73,10 @@ object WaagenRegeln {
             val meldung = e.optString("message").replace(Regex("[^\\p{L}\\p{N} .,:_-]"), " ").replace(Regex("\\s+"), " ").trim().take(60)
             val grund = listOfNotNull(code.takeIf { it != 0 }?.toString(), meldung.ifBlank { null }).joinToString(" ").ifBlank { null }
             // Methode oder Parameter unbekannt (etwa nach einem Zepp-Update): dauerhaft, Wiederholen und Zepp-Öffnen helfen nicht.
+            // Export-Client abgebaut: nur Öffnen von Zepp hilft, kein Warten. Text bleibt wie bisher, Zusatz in [zeppOeffnen].
+            if (CLIENT_FEHLT in e.optString("message")) {
+                return Antwort.Fehler("Die Zepp-Schnittstelle ist nicht bereit. Zepp öffnen und erneut aktualisieren.", wiederholbar = false, zeppGrund = grund, zeppOeffnen = true)
+            }
             if (code == -32601 || code == -32602) {
                 return Antwort.Fehler("Zepp kennt die Export-Abfrage nicht (mehr), vermutlich nach einem Zepp-Update. Jarvis muss angepasst werden.", wiederholbar = false, zeppGrund = grund)
             }
@@ -107,6 +122,21 @@ object WaagenRegeln {
      */
     fun nochmal(fehler: Antwort.Fehler, versuch: Int, zeitUeberschritten: Boolean = false): Boolean =
         fehler.wiederholbar && !zeitUeberschritten && versuch < VERSUCHE
+
+    /**
+     * Darf Jarvis Zepp jetzt kurz öffnen, um den Export-Client wieder aufzubauen? Nur einmal je Abruf und nie, solange ein
+     * Gespräch (Live- oder Gesprächsmodus, Sprachaufnahme) oder ein Telefonat läuft: Der Sprachmodus hat Vorrang (Franks Regel).
+ * [rueckwegBekannt] = Bildschirm aus, Jarvis vorn oder die vorher offene App bekannt: Jarvis kann danach dorthin zurück.
+     * null = ja, sonst der Grund, warum nicht (steht dann in der Fehlermeldung).
+     */
+    fun oeffnenErlaubt(schonGeoeffnet: Boolean, gespraech: Boolean, telefonat: Boolean, rueckwegBekannt: Boolean): String? = when {
+        schonGeoeffnet -> "Zepp wurde schon geöffnet, half aber nicht"
+        gespraech -> "Zepp nicht automatisch geöffnet, weil ein Gespräch mit Jarvis läuft"
+        telefonat -> "Zepp nicht automatisch geöffnet, weil ein Telefonat läuft"
+        // Bildschirm an, eine andere App vorn und Jarvis weiß nicht, welche: Frank nicht aus seiner App reißen.
+        !rueckwegBekannt -> "Zepp nicht automatisch geöffnet, weil gerade eine andere App vorn ist"
+        else -> null
+    }
 
     /** Zepp schreibt das Messdatum als Tag; gespeichert wird Mitternacht UTC dieses Tags. */
     fun zeitstempel(datum: LocalDate): Long = datum.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
