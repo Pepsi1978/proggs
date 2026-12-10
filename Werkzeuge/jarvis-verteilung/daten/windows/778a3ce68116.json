@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "handyseitig: Android-Startbildschirm als zuletzt offene App erkennen (Zepp, Proscenic-Bedienung)",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-10T15:24:50+01:00",
- "versuch": 1
+ "zeit": "2026-12-10T15:26:26+01:00"
 }
