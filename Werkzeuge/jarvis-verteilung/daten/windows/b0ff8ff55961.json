@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Android-Karte MacUpdateStartKarte zur Fernsteuerung der Mac-Updater-Zentrale samt Review-Fixes; plattformfremd, JarvisWindows hat keine Mac-Updater-Fernsteuerung",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-10T14:45:24+01:00",
- "versuch": 1
+ "zeit": "2026-12-10T14:53:04+01:00"
 }
