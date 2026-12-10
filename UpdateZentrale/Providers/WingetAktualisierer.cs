@@ -806,20 +806,45 @@ public sealed class WingetAktualisierer : IAktualisierer
     /// Installed in user scope: refused once before, or a portable package winget unpacked into
     /// %LOCALAPPDATA%\Microsoft\WinGet\Packages\&lt;Id&gt;_&lt;Source&gt;.
     /// </summary>
-    private static bool IstBenutzerPaket(ProgrammEintrag eintrag)
+    /// <remarks>
+    /// The single source for both the start path and the card badge, so the card never claims a
+    /// different path than the run takes. <paramref name="frisch"/> re-reads the folder (start
+    /// decision); the cards may use a listing up to <see cref="OrdnerCacheDauer"/> old.
+    /// </remarks>
+    internal static bool IstBenutzerPaket(ProgrammEintrag eintrag, bool frisch = true)
+        => !string.IsNullOrWhiteSpace(eintrag.WingetId)
+           && IstBenutzerPaket(eintrag.WingetId, BenutzerbereichGemerkt.ContainsKey(eintrag.WingetId), PaketOrdner(frisch));
+
+    /// <summary>Pure decision: remembered refusal, or a folder named "&lt;Id&gt;_&lt;Source&gt;" (case-insensitive).</summary>
+    internal static bool IstBenutzerPaket(string wingetId, bool gemerkt, IEnumerable<string> ordnerNamen)
+        => gemerkt || ordnerNamen.Any(n => n.StartsWith(wingetId + "_", StringComparison.OrdinalIgnoreCase));
+
+    private static readonly TimeSpan OrdnerCacheDauer = TimeSpan.FromSeconds(30);
+    private static readonly object OrdnerSperre = new();
+    private static string[] _ordnerNamen = Array.Empty<string>();
+    private static DateTime _ordnerGelesen = DateTime.MinValue;
+
+    /// <summary>Folder names under %LOCALAPPDATA%\Microsoft\WinGet\Packages; empty when unreadable.</summary>
+    private static string[] PaketOrdner(bool frisch)
     {
-        if (string.IsNullOrWhiteSpace(eintrag.WingetId)) return false;
-        if (BenutzerbereichGemerkt.ContainsKey(eintrag.WingetId)) return true;
-        try
+        lock (OrdnerSperre)
         {
-            var pakete = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                      "Microsoft", "WinGet", "Packages");
-            return Directory.Exists(pakete) && Directory.EnumerateDirectories(pakete, eintrag.WingetId + "_*").Any();
-        }
-        catch (Exception diagAusnahme)
-        {
-            Diagnose.Gefangen(diagAusnahme, "winget", Schwere.Debug);
-            return false;   // the refusal still triggers the unelevated retry
+            if (!frisch && DateTime.UtcNow - _ordnerGelesen < OrdnerCacheDauer) return _ordnerNamen;
+            try
+            {
+                var pakete = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                          "Microsoft", "WinGet", "Packages");
+                _ordnerNamen = Directory.Exists(pakete)
+                    ? Directory.EnumerateDirectories(pakete).Select(Path.GetFileName).OfType<string>().ToArray()
+                    : Array.Empty<string>();
+            }
+            catch (Exception diagAusnahme)
+            {
+                Diagnose.Gefangen(diagAusnahme, "winget", Schwere.Debug);
+                _ordnerNamen = Array.Empty<string>();   // the refusal still triggers the unelevated retry
+            }
+            _ordnerGelesen = DateTime.UtcNow;
+            return _ordnerNamen;
         }
     }
 

@@ -250,6 +250,16 @@
                                                    Foreground="{DynamicResource PinselTextLeise}" />
                                     </Border>
 
+                                    <!-- Benutzerbereich: winget läuft für dieses Paket ohne Administratorrechte -->
+                                    <Border Margin="6,1,0,0" Padding="7,2" CornerRadius="6" VerticalAlignment="Center"
+                                            Background="{DynamicResource PinselPlaketteFlaeche}"
+                                            BorderBrush="{DynamicResource PinselPlaketteRand}" BorderThickness="1"
+                                            Cursor="Help" ToolTip="{Binding OhneAdminrechteTipp}" ToolTipService.InitialShowDelay="150"
+                                            Visibility="{Binding OhneAdminrechte, Converter={StaticResource BoolSichtbar}}">
+                                        <TextBlock Text="ohne Adminrechte" FontSize="10.5"
+                                                   Foreground="{DynamicResource PinselTextLeise}" />
+                                    </Border>
+
                                     <Border Margin="6,1,0,0" Padding="7,2" CornerRadius="6" VerticalAlignment="Center"
                                             Background="{DynamicResource PinselLaeuftFlaeche}"
                                             BorderBrush="{DynamicResource PinselLaeuftRand}" BorderThickness="1"

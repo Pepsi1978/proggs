@@ -69,6 +69,19 @@ public sealed partial class ProgrammViewModel : ObservableObject
         _ => Eintrag.Art
     };
 
+    /// <summary>
+    /// winget updates this package without administrator rights although the app runs elevated:
+    /// it lies in the user scope, where winget refuses the admin context (0x8A15007D). Same
+    /// predicate as the start path. Not elevated, everything runs that way, so no badge then.
+    /// </summary>
+    public bool OhneAdminrechte => Rechte.IstErhoeht
+                                   && Eintrag.Art.Equals("winget", StringComparison.OrdinalIgnoreCase)
+                                   && WingetAktualisierer.IstBenutzerPaket(Eintrag, frisch: false);
+
+    public string OhneAdminrechteTipp =>
+        "Liegt in deinem Benutzerprofil. winget lehnt Updates solcher Pakete aus einem Administratorfenster ab, "
+        + "deshalb startet die UpdateZentrale dieses Update mit deinen normalen Rechten.";
+
     public string? Hinweis => Eintrag.Hinweis;
     public bool HatHinweis => !string.IsNullOrWhiteSpace(Eintrag.Hinweis);
 
@@ -342,6 +355,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         OnPropertyChanged(nameof(AktionsText));
         OnPropertyChanged(nameof(AktionBetont));
         OnPropertyChanged(nameof(KannAnCliUebergeben));
+        OnPropertyChanged(nameof(OhneAdminrechte));   // a retry may have learned or unlearned the scope
     }
 
     /// <summary>Opens the log of the run that is shown on the card.</summary>
