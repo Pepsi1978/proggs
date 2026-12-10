@@ -386,6 +386,51 @@ def stream_groesse():
     return w & ~1, h & ~1
 
 
+def _kodierer_teile(art: str, w: int, h: int) -> tuple:
+    """(Geräte-Optionen, Filterkette, Kodierer-Optionen) je Kodierer. qsv: Intel-Grafik (HP-Laptop); nvenc: NVIDIA (Power-PC,
+    ohne Intel-Grafik scheitert QuickSync mit „Error creating a MFX session“); x264: Prozessor als Notnagel."""
+    if art == "qsv":
+        return (["-init_hw_device", "d3d11va=d3d:0", "-init_hw_device", "qsv=q@d3d", "-filter_hw_device", "q"],
+                f"hwmap=derive_device=qsv,scale_qsv=w={w}:h={h}:format=nv12",
+                ["-c:v", "h264_qsv", "-profile:v", "high", "-preset", "veryfast", "-low_delay_brc", "1", "-async_depth", "1"])
+    if art == "nvenc":
+        return ([], f"hwdownload,format=bgra,scale={w}:{h},format=nv12",
+                ["-c:v", "h264_nvenc", "-profile:v", "high", "-preset", "p1", "-tune", "ull", "-zerolatency", "1", "-delay", "0"])
+    return ([], f"hwdownload,format=bgra,scale={w}:{h},format=yuv420p",
+            ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency"])
+
+
+KODIERER_REIHE = ("qsv", "nvenc", "x264")
+_kodierer = None
+_kodierer_sperre = threading.Lock()
+
+
+def kodierer() -> str:
+    """Der erste Kodierer, der auf diesem Rechner eine kurze Probeaufnahme schafft; einmal geprüft, dann gemerkt.
+    Scheitern alle (etwa Anzeige aus), bleibt die Wahl offen und die nächste Verbindung prüft erneut."""
+    global _kodierer
+    with _kodierer_sperre:
+        if _kodierer:
+            return _kodierer
+        for art in KODIERER_REIHE:
+            geraet, kette, kod = _kodierer_teile(art, 640, 360)
+            befehl = [FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", *geraet,
+                      "-f", "lavfi", "-i", "ddagrab=output_idx=0:framerate=10:draw_mouse=0", "-t", "0.5",
+                      "-vf", kette, *kod, "-f", "null", "-"]
+            try:
+                r = subprocess.run(befehl, capture_output=True, timeout=15, creationflags=0x08000000)
+                ok = r.returncode == 0
+                grund = r.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] if not ok else []
+            except (OSError, subprocess.TimeoutExpired) as e:
+                ok, grund = False, [str(e)]
+            if ok:
+                _kodierer = art
+                log(f"Kodierer: {art}")
+                return art
+            log(f"Kodierer {art} nicht nutzbar: {grund[0] if grund else 'unbekannt'}")
+        return KODIERER_REIHE[0]
+
+
 class Aufnahme:
     """ffmpeg-Prozess je Verbindung. Liefert vollständige Bilder (alle NAL-Einheiten eines Bildes, Annex B mit
     4-Byte-Startcodes, ohne AUD/SEI), SPS und PPS stehen vor jedem Schlüsselbild."""
@@ -397,13 +442,11 @@ class Aufnahme:
         self.gestoppt = False
 
     def start(self):
-        filter_kette = f"hwmap=derive_device=qsv,scale_qsv=w={self.w}:h={self.h}:format=nv12"
+        geraet, filter_kette, kod = _kodierer_teile(kodierer(), self.w, self.h)
         befehl = [
-            FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin",
-            "-init_hw_device", "d3d11va=d3d:0", "-init_hw_device", "qsv=q@d3d", "-filter_hw_device", "q",
+            FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", *geraet,
             "-fflags", "nobuffer", "-f", "lavfi", "-i", f"ddagrab=output_idx=0:framerate={BILDER_PRO_SEKUNDE}:draw_mouse=1",
-            "-vf", filter_kette,
-            "-c:v", "h264_qsv", "-profile:v", "high", "-preset", "veryfast", "-low_delay_brc", "1", "-async_depth", "1",
+            "-vf", filter_kette, *kod,
             "-b:v", BITRATE, "-maxrate", "8M", "-bufsize", "4M", "-bf", "0", "-g", str(SCHLUESSEL_ABSTAND),
             "-bsf:v", "dump_extra=freq=keyframe,h264_metadata=aud=insert",
             "-flush_packets", "1", "-f", "h264", "pipe:1",
