@@ -528,14 +528,28 @@ public sealed class WingetAktualisierer : IAktualisierer
 
         SammelVerwerfen();
         BefehlErgebnis lauf;
+        // winget refuses user-scope packages from an elevated app (0x8A15007D): those run with the
+        // user's own unelevated token. See bugs/bug-cases/2026-12-10-*-0x8A15007D-*.
+        var ohneErhoehung = Rechte.IstErhoeht && IstBenutzerPaket(eintrag);
+        if (ohneErhoehung) protokoll.Report("Paket liegt im Benutzerbereich – winget läuft ohne Administratorrechte.");
         try
         {
             Task<BefehlErgebnis> Starten() => Kommandozeile.AusfuehrenAsync(
                 Pfade.Winget, args, TimeSpan.FromMinutes(eintrag.ZeitlimitMinuten), abbruch: abbruch,
-                lebenszeichen: () => DownloadGroesse(eintrag.WingetId));
+                lebenszeichen: () => DownloadGroesse(eintrag.WingetId), ohneErhoehung: ohneErhoehung);
 
             lauf = await Starten();
             protokoll.Report(lauf.Ausgabe);
+
+            // Exactly one retry, never a loop: a second refusal ends with a plain message below.
+            if (!ohneErhoehung && Rechte.IstErhoeht && NurImBenutzerbereich(lauf))
+            {
+                protokoll.Report("winget lehnt das Benutzer-Paket aus dem Administratorkontext ab – wiederhole ohne Administratorrechte …");
+                ohneErhoehung = true;
+                if (!string.IsNullOrWhiteSpace(eintrag.WingetId)) BenutzerbereichGemerkt.TryAdd(eintrag.WingetId, true);
+                lauf = await Starten();
+                protokoll.Report(lauf.Ausgabe);
+            }
 
             // A failed download changed nothing yet; a DNS or connection blip (hotel WLAN, VPN
             // switching over) is usually gone a little later. See bugs/bug-cases/2026-11-02-*.
@@ -619,6 +633,13 @@ public sealed class WingetAktualisierer : IAktualisierer
             return new PruefErgebnis(UpdateZustand.Fehler,
                 Meldung: CliAktualisierer.NetzGestoertMeldung + eintrag.Name + " ließ sich nicht laden (" + Code(lauf.ExitCode) + ", "
                          + NetzVersuche + " Versuche). Die installierte Version bleibt unverändert – später oder in einem anderen Netz erneut versuchen.",
+                Protokoll: lauf.Ausgabe);
+
+        if (NurImBenutzerbereich(lauf))
+            return new PruefErgebnis(UpdateZustand.Fehler,
+                Meldung: eintrag.Name + " liegt im Benutzerbereich, winget lehnt das Update aus dem Administratorkontext ab ("
+                         + Code(lauf.ExitCode) + ") und der Start ohne Administratorrechte gelang nicht – die Zentrale ohne "
+                         + "„Immer als Administrator“ starten oder winget im normalen Terminal ausführen.",
                 Protokoll: lauf.Ausgabe);
 
         if (lauf.ExitCode != 0)
@@ -739,6 +760,44 @@ public sealed class WingetAktualisierer : IAktualisierer
         if (lauf.ExitCode != 0) return ("", "winget list endete mit Code " + Code(lauf.ExitCode) + ".");
         var installiert = TabellenZeile(lauf.Ausgabe, id)?.Installiert ?? "";
         return string.IsNullOrWhiteSpace(installiert) ? ("", "winget list lieferte keine lesbare Version.") : (installiert, null);
+    }
+
+    /// <summary>
+    /// winget: "The requested operation is not allowed from an admin context for packages installed
+    /// in user scope" -- an elevated app touching a user-scope package (bat, shellcheck, 10.12.2026).
+    /// </summary>
+    internal const int AdminKontextBenutzerbereich = unchecked((int)0x8A15007D);
+
+    /// <summary>Packages winget refused from the admin context -- start unelevated for the rest of this app run.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> BenutzerbereichGemerkt
+        = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The run was refused only because it ran elevated on a user-scope package (code or words, EN/DE).</summary>
+    internal static bool NurImBenutzerbereich(BefehlErgebnis lauf)
+        => !lauf.Abgelaufen && !lauf.Abgebrochen && lauf.BeendenProblem is null
+           && (lauf.ExitCode == AdminKontextBenutzerbereich
+               || lauf.Ausgabe.Contains("admin context for packages installed in user scope", StringComparison.OrdinalIgnoreCase)
+               || lauf.Ausgabe.Contains("Administratorkontext für Pakete nicht zulässig", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Installed in user scope: refused once before, or a portable package winget unpacked into
+    /// %LOCALAPPDATA%\Microsoft\WinGet\Packages\&lt;Id&gt;_&lt;Source&gt;.
+    /// </summary>
+    private static bool IstBenutzerPaket(ProgrammEintrag eintrag)
+    {
+        if (string.IsNullOrWhiteSpace(eintrag.WingetId)) return false;
+        if (BenutzerbereichGemerkt.ContainsKey(eintrag.WingetId)) return true;
+        try
+        {
+            var pakete = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                      "Microsoft", "WinGet", "Packages");
+            return Directory.Exists(pakete) && Directory.EnumerateDirectories(pakete, eintrag.WingetId + "_*").Any();
+        }
+        catch (Exception diagAusnahme)
+        {
+            Diagnose.Gefangen(diagAusnahme, "winget", Schwere.Debug);
+            return false;   // the refusal still triggers the unelevated retry
+        }
     }
 
     /// <summary>winget: the install finished but needs a reboot to complete (MSI 3010).</summary>

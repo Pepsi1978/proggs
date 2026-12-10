@@ -25,7 +25,7 @@ public sealed record BefehlErgebnis(int ExitCode, string Ausgabe, bool Abgelaufe
 /// Runs console tools and returns their whole output. winget and the PowerShell update scripts
 /// paint progress with control characters -- those are stripped so the log stays readable.
 /// </summary>
-public static class Kommandozeile
+public static partial class Kommandozeile
 {
     private static readonly Regex Steuerzeichen =
         new(@"\x1B\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0B\x0C\x0E-\x1F]", RegexOptions.Compiled);
@@ -46,6 +46,12 @@ public static class Kommandozeile
     /// wenn der Installer haengt. Ein langsamer, aber laufender Download wird so nie abgewuergt, ein
     /// haengender schon. Hoechstens <see cref="Hoechstdauer"/> insgesamt.
     /// </param>
+    /// <param name="ohneErhoehung">
+    /// Läuft die Zentrale erhöht, startet das Werkzeug mit dem nicht erhöhten Token des
+    /// angemeldeten Benutzers (siehe Kommandozeile.OhneErhoehung.cs). Ohne Erhöhung wirkungslos.
+    /// <paramref name="alsAufrufer"/> und <paramref name="zusatzUmgebung"/> gelten dort nicht:
+    /// das Kind bekommt die frische Umgebung aus dem Benutzerprofil.
+    /// </param>
     public static Task<BefehlErgebnis> AusfuehrenAsync(
         string datei,
         string argumente,
@@ -54,9 +60,11 @@ public static class Kommandozeile
         CancellationToken abbruch = default,
         bool alsAufrufer = false,
         Func<long>? lebenszeichen = null,
-        IReadOnlyDictionary<string, string>? zusatzUmgebung = null)
+        IReadOnlyDictionary<string, string>? zusatzUmgebung = null,
+        bool ohneErhoehung = false)
         => AusfuehrenInternAsync(datei, argumente, zeitlimit, arbeitsverzeichnis, abbruch, alsAufrufer,
-                                 lebenszeichen: lebenszeichen, zusatzUmgebung: zusatzUmgebung);
+                                 lebenszeichen: lebenszeichen, zusatzUmgebung: zusatzUmgebung,
+                                 ohneErhoehung: ohneErhoehung);
 
     /// <summary>Obergrenze eines Laufs mit Ruhezeit, egal wie viel er noch tut.</summary>
     public static readonly TimeSpan Hoechstdauer = TimeSpan.FromHours(8);
@@ -73,10 +81,12 @@ public static class Kommandozeile
         Action<Process>? baumBeenden = null,
         Func<Process, bool>? einzelnBeenden = null,
         Func<long>? lebenszeichen = null,
-        IReadOnlyDictionary<string, string>? zusatzUmgebung = null)
+        IReadOnlyDictionary<string, string>? zusatzUmgebung = null,
+        bool ohneErhoehung = false)
     {
         // Every external command of the app passes here, so this is where it is recorded -- with
         // the ambient operation (see Diagnose), whichever provider or feature started it.
+        var alsBenutzer = ohneErhoehung && Rechte.IstErhoeht;
         var befehlId = Guid.NewGuid().ToString("N")[..12];
         var uhr = Stopwatch.StartNew();
         Diagnose.Ereignis(Schwere.Info, "kommando", "befehl.beginn", Path.GetFileName(datei) + " gestartet", "befehl",
@@ -88,12 +98,15 @@ public static class Kommandozeile
                 ["verzeichnis"] = arbeitsverzeichnis,
                 ["zeitlimitSek"] = (long)zeitlimit.TotalSeconds,
                 ["ruhezeit"] = lebenszeichen is not null,
-                ["alsAufrufer"] = alsAufrufer
+                ["alsAufrufer"] = alsAufrufer,
+                ["ohneErhoehung"] = alsBenutzer
             });
         try
         {
-            var lauf = await AusfuehrenKernAsync(datei, argumente, zeitlimit, arbeitsverzeichnis, abbruch, alsAufrufer,
-                baumBeenden, einzelnBeenden, lebenszeichen, zusatzUmgebung).ConfigureAwait(false);
+            var lauf = alsBenutzer
+                ? await OhneErhoehungKernAsync(datei, argumente, zeitlimit, arbeitsverzeichnis, abbruch, lebenszeichen).ConfigureAwait(false)
+                : await AusfuehrenKernAsync(datei, argumente, zeitlimit, arbeitsverzeichnis, abbruch, alsAufrufer,
+                    baumBeenden, einzelnBeenden, lebenszeichen, zusatzUmgebung).ConfigureAwait(false);
             BefehlEnde(befehlId, datei, lauf, uhr);
             return lauf;
         }
@@ -241,42 +254,13 @@ public static class Kommandozeile
             throw;
         }
 
-        using var zeitgeber = new CancellationTokenSource(zeitlimit);
-        using var deckel = new CancellationTokenSource(lebenszeichen is null ? Timeout.InfiniteTimeSpan
-                                                       : (zeitlimit > Hoechstdauer ? zeitlimit : Hoechstdauer));
-        using var verbund = CancellationTokenSource.CreateLinkedTokenSource(zeitgeber.Token, deckel.Token, abbruch);
-        using var waechterEnde = new CancellationTokenSource();
-        var waechter = lebenszeichen is null ? Task.CompletedTask : Task.Run(async () =>
-        {
-            // Nur echtes Wachstum stellt die Ruhezeit-Uhr zurueck: Loeschen, Messfehler (0) oder ein
-            // Zurueckspringen zaehlen nicht.
-            var hoechstes = SicherLesen(lebenszeichen);
-            try
-            {
-                while (!waechterEnde.IsCancellationRequested && !verbund.IsCancellationRequested)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(5), waechterEnde.Token);
-                    var zeichen = SicherLesen(lebenszeichen);
-                    if (zeichen <= hoechstes) continue;
-                    hoechstes = zeichen;
-                    zeitgeber.CancelAfter(zeitlimit);
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (ObjectDisposedException) { }
-        });
-
         try
         {
             // Off the UI thread: a cancel or timeout ends the whole process tree in the catch below.
-            await prozess.WaitForExitAsync(verbund.Token).ConfigureAwait(false);
-            waechterEnde.Cancel();
-            await waechter.ConfigureAwait(false);
+            await AufEndeWartenAsync(prozess, zeitlimit, lebenszeichen, abbruch).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            waechterEnde.Cancel();
-            await waechter.ConfigureAwait(false);
             // The caller wins over the timer when both fired: a cancel is never reported as a
             // time limit.
             var vomAufrufer = abbruch.IsCancellationRequested;
@@ -308,6 +292,49 @@ public static class Kommandozeile
         }
 
         return new BefehlErgebnis(prozess.ExitCode, Saeubern(Zusammenfuegen(puffer, fehlerPuffer)), false, gehalten);
+    }
+
+    /// <summary>
+    /// Waits for the process to end. Throws OperationCanceledException on the caller's cancel, on
+    /// the time limit, or -- with <paramref name="lebenszeichen"/> -- after that long without growth.
+    /// </summary>
+    private static async Task AufEndeWartenAsync(Process prozess, TimeSpan zeitlimit, Func<long>? lebenszeichen,
+                                                 CancellationToken abbruch)
+    {
+        using var zeitgeber = new CancellationTokenSource(zeitlimit);
+        using var deckel = new CancellationTokenSource(lebenszeichen is null ? Timeout.InfiniteTimeSpan
+                                                       : (zeitlimit > Hoechstdauer ? zeitlimit : Hoechstdauer));
+        using var verbund = CancellationTokenSource.CreateLinkedTokenSource(zeitgeber.Token, deckel.Token, abbruch);
+        using var waechterEnde = new CancellationTokenSource();
+        var waechter = lebenszeichen is null ? Task.CompletedTask : Task.Run(async () =>
+        {
+            // Nur echtes Wachstum stellt die Ruhezeit-Uhr zurueck: Loeschen, Messfehler (0) oder ein
+            // Zurueckspringen zaehlen nicht.
+            var hoechstes = SicherLesen(lebenszeichen);
+            try
+            {
+                while (!waechterEnde.IsCancellationRequested && !verbund.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), waechterEnde.Token);
+                    var zeichen = SicherLesen(lebenszeichen);
+                    if (zeichen <= hoechstes) continue;
+                    hoechstes = zeichen;
+                    zeitgeber.CancelAfter(zeitlimit);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+        });
+
+        try
+        {
+            await prozess.WaitForExitAsync(verbund.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            waechterEnde.Cancel();
+            await waechter.ConfigureAwait(false);
+        }
     }
 
     internal static readonly TimeSpan Auslaufzeit = TimeSpan.FromSeconds(2);
