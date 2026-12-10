@@ -28,8 +28,18 @@ object WaagenRegeln {
         /** Zepp hat sauber geantwortet, kennt aber noch keine Körpermessung: kein Fehler. */
         object OhneMessung : Antwort()
 
-        /** Technischer Fehler. [wiederholbar] = kann beim nächsten Versuch von selbst weg sein. [zeppGrund] = Zepps eigene Angabe, gekürzt. */
-        data class Fehler(val text: String, val wiederholbar: Boolean, val zeppGrund: String? = null, val zeppOeffnen: Boolean = false) : Antwort()
+        /**
+         * Technischer Fehler. [wiederholbar] = kann beim nächsten Versuch von selbst weg sein. [zeppGrund] = Zepps eigene Angabe, gekürzt.
+         * [zeppOeffnen] = Zepps Export-Client fehlt, nur Öffnen hilft. [frischGestartet] = kann direkt nach dem Öffnen von Zepp noch
+         * vorläufig sein (Profil noch nicht geladen), dort also weiter abwarten.
+         */
+        data class Fehler(
+            val text: String,
+            val wiederholbar: Boolean,
+            val zeppGrund: String? = null,
+            val zeppOeffnen: Boolean = false,
+            val frischGestartet: Boolean = false,
+        ) : Antwort()
     }
 
     const val ZEITLIMIT_MS = 20_000L
@@ -55,8 +65,8 @@ object WaagenRegeln {
     const val METRIC_PROTEIN = "protein_percent"
     const val METRIC_WATER_PERCENT = "body_water_percent"
 
-    /** Prüft die Antwort von Zepps Export-Schnittstelle. Loggt nie die Profilantwort (enthält weitere Gesundheitsdaten). */
     /**
+     * Prüft die Antwort von Zepps Export-Schnittstelle. Loggt nie die Profilantwort (enthält weitere Gesundheitsdaten).
      * [hatSchonMessungen] = Jarvis hat schon Körperwerte aus Zepp. Meldet Zepp dann plötzlich gar keine Messung mehr (abgemeldet,
      * anderes Konto, Waage entkoppelt), ist das eine Störung und kein „ohne neue Messung“.
      */
@@ -72,11 +82,11 @@ object WaagenRegeln {
             // Zepps Text nur gesäubert und kurz: Er landet in Benachrichtigung, Reparaturauftrag und Modellkontext.
             val meldung = e.optString("message").replace(Regex("[^\\p{L}\\p{N} .,:_-]"), " ").replace(Regex("\\s+"), " ").trim().take(60)
             val grund = listOfNotNull(code.takeIf { it != 0 }?.toString(), meldung.ifBlank { null }).joinToString(" ").ifBlank { null }
-            // Methode oder Parameter unbekannt (etwa nach einem Zepp-Update): dauerhaft, Wiederholen und Zepp-Öffnen helfen nicht.
             // Export-Client abgebaut: nur Öffnen von Zepp hilft, kein Warten. Text bleibt wie bisher, Zusatz in [zeppOeffnen].
             if (CLIENT_FEHLT in e.optString("message")) {
                 return Antwort.Fehler("Die Zepp-Schnittstelle ist nicht bereit. Zepp öffnen und erneut aktualisieren.", wiederholbar = false, zeppGrund = grund, zeppOeffnen = true)
             }
+            // Methode oder Parameter unbekannt (etwa nach einem Zepp-Update): dauerhaft, Wiederholen und Zepp-Öffnen helfen nicht.
             if (code == -32601 || code == -32602) {
                 return Antwort.Fehler("Zepp kennt die Export-Abfrage nicht (mehr), vermutlich nach einem Zepp-Update. Jarvis muss angepasst werden.", wiederholbar = false, zeppGrund = grund)
             }
@@ -90,7 +100,7 @@ object WaagenRegeln {
             ?: return Antwort.Fehler("Zepp hat unlesbare Körperdaten geliefert.", wiederholbar = true)
         // Noch nie gewogen: sauberer Abruf ohne Messung, kein Fehler. Waren schon Messungen da, ist Zepp abgemeldet oder entkoppelt.
         val body = profil.optJSONObject("lastBodyMeasurement") ?: return if (hatSchonMessungen) {
-            Antwort.Fehler("Zepp meldet keine Körpermessung mehr. In Zepp prüfen, ob du angemeldet und die Waage gekoppelt ist.", wiederholbar = false)
+            Antwort.Fehler("Zepp meldet keine Körpermessung mehr. In Zepp prüfen, ob du angemeldet und die Waage gekoppelt ist.", wiederholbar = false, frischGestartet = true)
         } else {
             Antwort.OhneMessung
         }
@@ -123,19 +133,51 @@ object WaagenRegeln {
     fun nochmal(fehler: Antwort.Fehler, versuch: Int, zeitUeberschritten: Boolean = false): Boolean =
         fehler.wiederholbar && !zeitUeberschritten && versuch < VERSUCHE
 
+    /** Nach einem vergeblichen Öffnen öffnet Jarvis Zepp so lange nicht wieder von selbst (etwa bei abgelaufener Zepp-Anmeldung). */
+    const val VERGEBLICH_PAUSE_MS = 6 * 60 * 60_000L
+
+    /** Lage auf dem Gerät, wenn Jarvis Zepp öffnen will. */
+    data class Lage(
+        val gespraech: Boolean,
+        val telefonat: Boolean,
+        /** Bildschirm aus: niemand sieht Zepp kurz aufgehen (am Gerät geprüft: Zepp baut den Client auch dann auf). */
+        val bildschirmAus: Boolean,
+        /** Bildschirm an, aber gesperrt: Zepp liefe hinter der Sperre und Frank sähe beim Entsperren eine fremde App. */
+        val gesperrt: Boolean,
+        val jarvisVorn: Boolean,
+        /** Jarvis im geteilten Bildschirm oder als Pop-up: Zepp ersetzte die andere Hälfte. */
+        val geteilt: Boolean,
+        /** Darf Jarvis aus dem Hintergrund eine App starten (Overlay-Recht oder Bedienungshilfe)? Sonst blockt Android still. */
+        val startErlaubt: Boolean,
+    )
+
     /**
-     * Darf Jarvis Zepp jetzt kurz öffnen, um den Export-Client wieder aufzubauen? Nur einmal je Abruf und nie, solange ein
-     * Gespräch (Live- oder Gesprächsmodus, Sprachaufnahme) oder ein Telefonat läuft: Der Sprachmodus hat Vorrang (Franks Regel).
- * [rueckwegBekannt] = Bildschirm aus, Jarvis vorn oder die vorher offene App bekannt: Jarvis kann danach dorthin zurück.
-     * null = ja, sonst der Grund, warum nicht (steht dann in der Fehlermeldung).
+     * Darf Jarvis Zepp jetzt kurz öffnen, um den Export-Client wieder aufzubauen? Nur einmal je Abruf, nie während eines Gesprächs
+     * (Live- oder Gesprächsmodus, Sprachaufnahme) oder Telefonats (der Sprachmodus hat Vorrang, Franks Regel) und nie über eine
+     * andere App, die Frank gerade nutzt: nur bei ausgeschaltetem Bildschirm oder wenn Jarvis allein vorn ist. Nach einem
+     * vergeblichen Öffnen ([zuletztVergeblichMs]) für [VERGEBLICH_PAUSE_MS] nicht wieder. null = ja, sonst der Grund.
      */
-    fun oeffnenErlaubt(schonGeoeffnet: Boolean, gespraech: Boolean, telefonat: Boolean, rueckwegBekannt: Boolean): String? = when {
+    fun oeffnenErlaubt(schonGeoeffnet: Boolean, lage: Lage, zuletztVergeblichMs: Long, jetztMs: Long): String? = when {
         schonGeoeffnet -> "Zepp wurde schon geöffnet, half aber nicht"
-        gespraech -> "Zepp nicht automatisch geöffnet, weil ein Gespräch mit Jarvis läuft"
-        telefonat -> "Zepp nicht automatisch geöffnet, weil ein Telefonat läuft"
-        // Bildschirm an, eine andere App vorn und Jarvis weiß nicht, welche: Frank nicht aus seiner App reißen.
-        !rueckwegBekannt -> "Zepp nicht automatisch geöffnet, weil gerade eine andere App vorn ist"
+        lage.gespraech -> "Zepp nicht automatisch geöffnet, weil ein Gespräch mit Jarvis läuft"
+        lage.telefonat -> "Zepp nicht automatisch geöffnet, weil ein Telefonat oder Sprachanruf läuft"
+        zuletztVergeblichMs > 0L && jetztMs - zuletztVergeblichMs in 0 until VERGEBLICH_PAUSE_MS ->
+            "Zepp nicht erneut automatisch geöffnet, das half vorhin schon nicht; Zepp selbst öffnen und prüfen, ob du angemeldet bist"
+        !lage.startErlaubt -> "Zepp nicht automatisch geöffnet, weil Jarvis das Recht „Über anderen Apps anzeigen“ fehlt"
+        lage.bildschirmAus -> null
+        lage.gesperrt -> "Zepp nicht automatisch geöffnet, weil das Gerät gesperrt ist"
+        !lage.jarvisVorn -> "Zepp nicht automatisch geöffnet, weil gerade eine andere App vorn ist"
+        lage.geteilt -> "Zepp nicht automatisch geöffnet, weil Jarvis im geteilten Bildschirm läuft"
         else -> null
+    }
+
+    /**
+     * Nach dem Öffnen von Zepp: Ist diese Antwort endgültig, oder weiter abwarten? Weiter bei fehlendem Client, bei schnellen
+     * Fehlantworten einer noch startenden Zepp (leer, kein JSON, „nicht bereit“) und bei einem noch nicht geladenen Profil.
+     */
+    fun nachOeffnenFertig(antwort: Antwort): Boolean = when (antwort) {
+        is Antwort.Messung, Antwort.OhneMessung -> true
+        is Antwort.Fehler -> !(antwort.zeppOeffnen || antwort.wiederholbar || antwort.frischGestartet)
     }
 
     /** Zepp schreibt das Messdatum als Tag; gespeichert wird Mitternacht UTC dieses Tags. */

@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.app.KeyguardManager
 import android.content.pm.PackageManager
+import android.provider.Settings
 import android.media.AudioManager
 import android.os.PowerManager
 import android.os.Handler
@@ -21,6 +23,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +58,8 @@ class ZeppBodyRepository constructor(
     private val syncCoordinator: Lazy<SyncCoordinator>,
 ) {
     private val mutex = Mutex()
+    /** Wann Jarvis Zepp zuletzt vergeblich geöffnet hat (0 = nie oder danach geglückt); bremst das Öffnen bei echter Abmeldung. */
+    @Volatile private var zuletztVergeblichMs = 0L
     private val mutableStatus = MutableStateFlow(ZeppBodySyncStatus())
     val status: StateFlow<ZeppBodySyncStatus> = mutableStatus.asStateFlow()
 
@@ -83,17 +88,23 @@ class ZeppBodyRepository constructor(
                 var (antwort, zeitUeberschritten) = fragen(hatSchonMessungen)
                 if (antwort is WaagenRegeln.Antwort.Fehler && antwort.zeppOeffnen) {
                     val grund = antwort.zeppGrund?.let { " (Zepp: $it)" }.orEmpty()
-                    val hindernis = WaagenRegeln.oeffnenErlaubt(geoeffnet, gespraechLaeuft(), telefonat(), rueckwegBekannt())
+                    val urText = antwort.text
+                    val hindernis = WaagenRegeln.oeffnenErlaubt(geoeffnet, lage(), zuletztVergeblichMs, System.currentTimeMillis())
                     if (hindernis != null) throw IllegalStateException("${antwort.text} ($hindernis)" + (if (versuch > 1) " ($versuch Versuche)" else "") + grund)
                     geoeffnet = true
-                    diagnostics.info(DiagnosticArea.BIOMARKER, "Zepp direkt: Export-Client fehlt$grund, öffne Zepp kurz")
+                    de.frank.jarvis.observability.Logbuch.system("Biomarker Zepp", "Zepp-Exportschnittstelle abgeschaltet$grund, Jarvis öffnet Zepp kurz")
                     val nachher = zeppKurzOeffnen(hatSchonMessungen)
                         ?: throw IllegalStateException("${antwort.text} (Zepp ließ sich nicht automatisch öffnen)$grund")
-                    antwort = nachher.first
-                    zeitUeberschritten = nachher.second
-                    if (antwort is WaagenRegeln.Antwort.Fehler && antwort.zeppOeffnen) {
-                        throw IllegalStateException("${antwort.text} (Zepp wurde automatisch geöffnet, die Schnittstelle kam binnen ${WaagenRegeln.NACH_OEFFNEN_FRIST_MS / 1000} s nicht zurück)$grund")
+                    antwort = nachher.antwort
+                    zeitUeberschritten = nachher.zeitUeberschritten
+                    if (nachher.abgebrochen && !WaagenRegeln.nachOeffnenFertig(antwort)) {
+                        throw IllegalStateException("$urText (Öffnen von Zepp abgebrochen, weil ein Gespräch oder Telefonat begann)$grund")
                     }
+                    if (antwort is WaagenRegeln.Antwort.Fehler && antwort.zeppOeffnen) {
+                        zuletztVergeblichMs = System.currentTimeMillis()
+                        throw IllegalStateException("${antwort.text} (Zepp wurde automatisch geöffnet, die Schnittstelle kam binnen ${WaagenRegeln.NACH_OEFFNEN_FRIST_MS / 1000} s nicht zurück; Zepp selbst öffnen und prüfen, ob du angemeldet bist)$grund")
+                    }
+                    zuletztVergeblichMs = 0L
                 }
                 val now = System.currentTimeMillis()
                 when (antwort) {
@@ -108,7 +119,8 @@ class ZeppBodyRepository constructor(
                         val grund = antwort.zeppGrund?.let { " (Zepp: $it)" }.orEmpty()
                         if (!WaagenRegeln.nochmal(antwort, versuch, zeitUeberschritten)) {
                             val zeit = if (zeitUeberschritten) " (keine Antwort binnen ${WaagenRegeln.ZEITLIMIT_MS / 1000} s)" else ""
-                            throw IllegalStateException(antwort.text + zeit + (if (versuch > 1) " ($versuch Versuche)" else "") + grund)
+                            val offen = if (geoeffnet) " (nach automatischem Öffnen von Zepp)" else ""
+                            throw IllegalStateException(antwort.text + zeit + offen + (if (versuch > 1) " ($versuch Versuche)" else "") + grund)
                         }
                         // Nur ins Android-Log: Ein Zwischenversuch ist keine Störung und löst keine Fehlermeldung aus.
                         diagnostics.info(DiagnosticArea.BIOMARKER, "Zepp direkt: Versuch $versuch gescheitert, wiederhole: ${antwort.text}$grund")
@@ -134,9 +146,9 @@ class ZeppBodyRepository constructor(
     }
 
     /** Eine Anfrage an Zepp samt Auswertung. Never log the profile response: it also contains unrelated personal health data. */
-    private suspend fun fragen(hatSchonMessungen: Boolean): Pair<WaagenRegeln.Antwort, Boolean> {
+    private suspend fun fragen(hatSchonMessungen: Boolean, limitMs: Long = WaagenRegeln.ZEITLIMIT_MS): Pair<WaagenRegeln.Antwort, Boolean> {
         val requestId = UUID.randomUUID().toString()
-        val (reply, zeitUeberschritten) = anfragen(requestId)
+        val (reply, zeitUeberschritten) = anfragen(requestId, limitMs)
         val antwort = withContext(Dispatchers.Default) { WaagenRegeln.auswerten(reply, requestId, LocalDate.now(), hatSchonMessungen) }
         return antwort to zeitUeberschritten
     }
@@ -145,62 +157,103 @@ class ZeppBodyRepository constructor(
     private fun gespraechLaeuft(): Boolean =
         de.frank.jarvis.speech.GespraechsFokus.stilleHinweise || de.frank.jarvis.speech.GespraechsFokus.sprachmodus || de.frank.jarvis.speech.GespraechsFokus.aufnahme
 
+    /** Telefonat, Klingeln oder Sprachanruf (Audio-Modus); dann bleibt jede fremde App zu. */
     private fun telefonat(): Boolean {
         val mode = context.getSystemService(AudioManager::class.java)?.mode ?: return false
         return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_RINGTONE
     }
 
-    /** Bildschirm aus (niemand sieht es), Jarvis vorn oder die vorher offene App bekannt: dorthin kann Jarvis zurück. */
-    private fun rueckwegBekannt(): Boolean =
-        context.getSystemService(PowerManager::class.java)?.isInteractive == false || de.frank.jarvis.MainActivity.sichtbar || vorherigeApp() != null
+    private fun lage(): WaagenRegeln.Lage {
+        val bildschirmAus = context.getSystemService(PowerManager::class.java)?.isInteractive == false
+        return WaagenRegeln.Lage(
+            gespraech = gespraechLaeuft(),
+            telefonat = telefonat(),
+            bildschirmAus = bildschirmAus,
+            gesperrt = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true,
+            jarvisVorn = de.frank.jarvis.MainActivity.sichtbar,
+            geteilt = de.frank.jarvis.MainActivity.geteilt,
+            startErlaubt = Settings.canDrawOverlays(context) || de.frank.jarvis.staubsauger.ProscenicBedienung.instanz != null,
+        )
+    }
 
-    private fun vorherigeApp(): String? = de.frank.jarvis.staubsauger.ProscenicBedienung.zuletztVorn
-        ?.takeIf { de.frank.jarvis.staubsauger.ProscenicBedienung.instanz != null && it != PACKAGE && it != context.packageName }
+    /** Paket der App, die gerade vorn ist, über die Bedienungshilfe; null = unbekannt (Dienst aus oder Systemfenster). */
+    private fun vornePaket(): String? =
+        runCatching { de.frank.jarvis.staubsauger.ProscenicBedienung.instanz?.rootInActiveWindow?.packageName?.toString() }.getOrNull()
 
     /**
-     * Zepp baut seinen Export-Client erst wieder auf, wenn die App geöffnet wird (am Gerät gemessen, 2026-12-10). Öffnet Zepp,
-     * fragt im Takt von [WaagenRegeln.NACH_OEFFNEN_TAKT_MS] neu, bis der Client steht oder [WaagenRegeln.NACH_OEFFNEN_FRIST_MS]
-     * um sind, und kehrt danach zur vorher offenen App zurück (Jarvis, die bekannte App, sonst Startbildschirm bei
-     * ausgeschaltetem Bildschirm). null = Zepp ließ sich nicht öffnen.
+     * Wohin nach dem Öffnen zurück? Jarvis, wenn es vorn war; bei ausgeschaltetem Bildschirm die zuletzt vorn gewesene App
+     * (auch Jarvis selbst), sonst der Startbildschirm.
      */
-    private suspend fun zeppKurzOeffnen(hatSchonMessungen: Boolean): Pair<WaagenRegeln.Antwort, Boolean>? {
+    private fun rueckziel(): Intent {
+        val pm = context.packageManager
+        val paket = when {
+            de.frank.jarvis.MainActivity.sichtbar -> context.packageName
+            else -> (vornePaket()?.takeIf { pm.getLaunchIntentForPackage(it) != null } ?: de.frank.jarvis.staubsauger.ProscenicBedienung.zuletztVorn)
+                ?.takeIf { it != PACKAGE }
+        }
+        return paket?.let { pm.getLaunchIntentForPackage(it) } ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    }
+
+    /**
+     * Zepp baut seinen Export-Client erst wieder auf, wenn die App geöffnet wird (am Gerät gemessen, 2026-12-10, auch bei
+     * ausgeschaltetem Bildschirm). Öffnet Zepp, fragt im Takt von [WaagenRegeln.NACH_OEFFNEN_TAKT_MS] neu, bis eine endgültige
+     * Antwort kommt ([WaagenRegeln.nachOeffnenFertig]) oder [WaagenRegeln.NACH_OEFFNEN_FRIST_MS] um sind (jede Anfrage höchstens
+     * bis zur Frist), und kehrt dann zurück ([rueckziel]). Beginnt währenddessen ein Gespräch oder Telefonat, bricht es sofort ab
+     * und lässt den Bildschirm, wie er ist; ebenso, wenn Zepp nicht mehr vorn ist (Frank hat selbst gewechselt).
+     * null = Zepp ließ sich nicht öffnen.
+     */
+    private class NachOeffnen(val antwort: WaagenRegeln.Antwort, val zeitUeberschritten: Boolean, val abgebrochen: Boolean)
+
+    private suspend fun zeppKurzOeffnen(hatSchonMessungen: Boolean): NachOeffnen? {
         val start = context.packageManager.getLaunchIntentForPackage(PACKAGE) ?: return null
-        val zurueck = when {
-            de.frank.jarvis.MainActivity.sichtbar -> context.packageManager.getLaunchIntentForPackage(context.packageName)
-            else -> vorherigeApp()?.let { context.packageManager.getLaunchIntentForPackage(it) }
-        } ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val zurueck = rueckziel()
         if (runCatching { context.startActivity(Intent(start).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }.isFailure) return null
+        var gestoert = false
         try {
             var letzte: Pair<WaagenRegeln.Antwort, Boolean>? = null
             val ende = System.currentTimeMillis() + WaagenRegeln.NACH_OEFFNEN_FRIST_MS
-            while (System.currentTimeMillis() < ende) {
+            while (System.currentTimeMillis() + WaagenRegeln.NACH_OEFFNEN_TAKT_MS < ende) {
                 delay(WaagenRegeln.NACH_OEFFNEN_TAKT_MS)
-                val r = fragen(hatSchonMessungen)
+                if (gespraechLaeuft() || telefonat()) { gestoert = true; break }
+                val r = fragen(hatSchonMessungen, limitMs = (ende - System.currentTimeMillis()).coerceAtLeast(1_000L))
                 letzte = r
-                val a = r.first
-                if (!(a is WaagenRegeln.Antwort.Fehler && a.zeppOeffnen)) break
+                if (WaagenRegeln.nachOeffnenFertig(r.first)) break
             }
-            return letzte
+            val (a, zeit) = letzte ?: (WaagenRegeln.Antwort.Fehler("Die Zepp-Schnittstelle ist nicht bereit. Zepp öffnen und erneut aktualisieren.", wiederholbar = false, zeppOeffnen = true) to false)
+            return NachOeffnen(a, zeit, gestoert)
         } finally {
             withContext(NonCancellable) {
-                runCatching { context.startActivity(zurueck.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+                val vorn = vornePaket()
+                val bildschirmAn = context.getSystemService(PowerManager::class.java)?.isInteractive != false
+                // Nur zurück, wenn Frank nicht selbst gewechselt hat und nichts dazwischenkam. Unbekannt: zurück, außer er ist schon in
+                // Jarvis. Bei Bildschirm aus liegt oft die Sperre vorn (kein Startbildschirm-Eintrag): dann trotzdem zurück.
+                val zeppNochVorn = when {
+                    vorn == null -> !de.frank.jarvis.MainActivity.sichtbar
+                    vorn == PACKAGE -> true
+                    bildschirmAn -> false
+                    else -> context.packageManager.getLaunchIntentForPackage(vorn) == null
+                }
+                if (!gestoert && zeppNochVorn && !gespraechLaeuft() && !telefonat()) {
+                    runCatching { context.startActivity(zurueck.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+                }
             }
         }
     }
 
     /** Antwort von Zepp und ob die Zeit überschritten wurde (dann ist die Antwort null). */
-    private suspend fun anfragen(requestId: String): Pair<String?, Boolean> {
+    private suspend fun anfragen(requestId: String, limitMs: Long = WaagenRegeln.ZEITLIMIT_MS): Pair<String?, Boolean> {
         val request = JSONObject()
             .put("jsonrpc", "2.0")
             .put("id", requestId)
             .put("method", "tools/call")
             .put("params", JSONObject().put("name", "getProfile").put("arguments", JSONObject()))
-        var fertig = false
-        val antwort = withTimeoutOrNull(WaagenRegeln.ZEITLIMIT_MS) {
+        // Setzt der Empfänger auf dem Hauptfaden, gelesen wird auf einem anderen: atomar, sonst zählt eine Antwort genau an der Grenze als Zeitüberschreitung.
+        val fertig = AtomicBoolean(false)
+        val antwort = withTimeoutOrNull(limitMs.coerceAtMost(WaagenRegeln.ZEITLIMIT_MS)) {
             suspendCancellableCoroutine<String?> { continuation ->
                 val resultReceiver = object : BroadcastReceiver() {
                     override fun onReceive(context: Context?, intent: Intent?) {
-                        fertig = true
+                        fertig.set(true)
                         if (continuation.isActive) continuation.resume(resultData)
                     }
                 }
@@ -218,7 +271,7 @@ class ZeppBodyRepository constructor(
                 )
             }
         }
-        return antwort to (antwort == null && !fertig)
+        return antwort to (antwort == null && !fertig.get())
     }
 
     private suspend fun speichern(messung: WaagenRegeln.Antwort.Messung, now: Long, versuch: Int, geoeffnet: Boolean = false): Int {

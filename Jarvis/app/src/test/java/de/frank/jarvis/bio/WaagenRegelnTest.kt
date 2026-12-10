@@ -149,14 +149,47 @@ class WaagenRegelnTest {
         assertEquals(heute.minusDays(72), (a as WaagenRegeln.Antwort.Messung).datum)
     }
 
-    @Test fun zeppWirdNurOhneGespraechUndTelefonatUndNurEinmalGeoeffnet() {
-        assertNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = false, gespraech = false, telefonat = false, rueckwegBekannt = true))
-        // Der Live-Sprachmodus hat Vorrang: nie eine fremde App nach vorn holen, Fehler bleibt gemeldet.
-        assertNotNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = false, gespraech = true, telefonat = false, rueckwegBekannt = true))
-        assertNotNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = false, gespraech = false, telefonat = true, rueckwegBekannt = true))
-        assertNotNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = true, gespraech = false, telefonat = false, rueckwegBekannt = true))
-        assertNotNull(WaagenRegeln.oeffnenErlaubt(schonGeoeffnet = false, gespraech = false, telefonat = false, rueckwegBekannt = false))
-        assertTrue(WaagenRegeln.oeffnenErlaubt(false, gespraech = true, telefonat = true, rueckwegBekannt = true)!!.contains("Gespräch"))
+    private val frei = WaagenRegeln.Lage(gespraech = false, telefonat = false, bildschirmAus = false, gesperrt = false, jarvisVorn = true, geteilt = false, startErlaubt = true)
+    private val t = 1_000_000_000L
+    private fun darf(lage: WaagenRegeln.Lage, schon: Boolean = false, vergeblich: Long = 0L) = WaagenRegeln.oeffnenErlaubt(schon, lage, vergeblich, t)
+
+    @Test fun zeppWirdNurGeoeffnetWennNiemandGestoertWird() {
+        assertNull(darf(frei))
+        // Bildschirm aus: niemand sieht es, am Gerät geprüft, dass Zepp den Client dann auch aufbaut.
+        assertNull(darf(frei.copy(bildschirmAus = true, jarvisVorn = false, gesperrt = true)))
+        // Der Live-Sprachmodus hat Vorrang, auch bei Bildschirm aus.
+        assertTrue(darf(frei.copy(gespraech = true))!!.contains("Gespräch"))
+        assertTrue(darf(frei.copy(gespraech = true, bildschirmAus = true))!!.contains("Gespräch"))
+        assertNotNull(darf(frei.copy(telefonat = true)))
+        assertNotNull(darf(frei, schon = true))
+        // Nie über eine andere App, die Frank gerade nutzt, nie hinter der Sperre bei Bildschirm an, nie im geteilten Bildschirm.
+        assertTrue(darf(frei.copy(jarvisVorn = false))!!.contains("andere App"))
+        assertTrue(darf(frei.copy(gesperrt = true))!!.contains("gesperrt"))
+        assertNotNull(darf(frei.copy(geteilt = true)))
+        // Ohne Recht zum Starten aus dem Hintergrund blockte Android still: dann gar nicht erst „geöffnet“ melden.
+        assertTrue(darf(frei.copy(startErlaubt = false))!!.contains("Recht"))
+    }
+
+    @Test fun nachVergeblichemOeffnenSechsStundenPause() {
+        assertTrue(darf(frei, vergeblich = t - 60_000L)!!.contains("angemeldet"))
+        assertNotNull(darf(frei, vergeblich = t - WaagenRegeln.VERGEBLICH_PAUSE_MS + 1))
+        assertNull(darf(frei, vergeblich = t - WaagenRegeln.VERGEBLICH_PAUSE_MS))
+    }
+
+    @Test fun nachDemOeffnenWirdBeiStartfehlernWeitergewartet() {
+        // Noch startende Zepp: leer, kein JSON, fehlender Client, „nicht bereit“ → weiter abwarten.
+        for (reply in listOf(null, "", "kein json", clientFehlt("w1"))) {
+            assertFalse("„$reply“ ist nach dem Öffnen nicht endgültig", WaagenRegeln.nachOeffnenFertig(WaagenRegeln.auswerten(reply, "w1", heute)))
+        }
+        // Profil noch nicht geladen, obwohl es Messungen gab: vorläufig, weiter abwarten.
+        val leer = WaagenRegeln.auswerten(antwort("w2", null), "w2", heute, hatSchonMessungen = true)
+        assertTrue(leer is WaagenRegeln.Antwort.Fehler)
+        assertFalse(WaagenRegeln.nachOeffnenFertig(leer))
+        // Endgültig: Messung, sauber ohne Messung, dauerhafte Fehler.
+        assertTrue(WaagenRegeln.nachOeffnenFertig(WaagenRegeln.auswerten(antwort("w3", profil(heute)), "w3", heute)))
+        assertTrue(WaagenRegeln.nachOeffnenFertig(WaagenRegeln.Antwort.OhneMessung))
+        val abgelehnt = JSONObject().put("jsonrpc", "2.0").put("id", "w4").put("result", JSONObject().put("isError", true)).toString()
+        assertTrue(WaagenRegeln.nachOeffnenFertig(WaagenRegeln.auswerten(abgelehnt, "w4", heute)))
     }
 
     @Test fun nichtGeoeffneterClientBleibtGemeldeteStoerung() {
