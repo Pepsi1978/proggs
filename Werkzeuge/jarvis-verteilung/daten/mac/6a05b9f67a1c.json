@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Befunde der Android-Biomarker-Karte (Compose-Skala), am Mac nicht vorhanden",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-12T00:30:42+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T00:31:46+01:00"
 }
