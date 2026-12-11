@@ -19,10 +19,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import de.frank.jarvis.ui.theme.LocalFarben
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,7 +48,7 @@ object A2uiJarvisKatalog {
         override fun A2uiComponentScope.TypedContent(url: String, description: String?, fit: A2uiBasicCatalogV1.Image.Fit, variant: A2uiBasicCatalogV1.Image.Variant,
                                                      accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?, modifier: Modifier) {
             // Die Adresse ist schon geprüft (https, öffentlicher Host, aus einem Werkzeug-Ergebnis); trotzdem nur https zeichnen.
-            if (!url.startsWith("https://")) return
+            if (!url.startsWith("https://", ignoreCase = true)) return
             val art = when (variant) {
                 A2uiBasicCatalogV1.Image.Variant.Icon -> A2uiLayout.BildArt.ICON
                 A2uiBasicCatalogV1.Image.Variant.Avatar -> A2uiLayout.BildArt.AVATAR
@@ -113,7 +112,8 @@ object A2uiJarvisKatalog {
                     this@Eigener.properties.forEach { p -> wert(properties, p)?.let { put(p.key, json(it)) } }
                 }
             }
-            val k = remember(werte.toString()) { A2uiLayout.lesen(JSONObject().put("components", JSONArray().put(werte)).toString()) } ?: return
+            val k = remember(werte.toString()) { A2uiLayout.lesen(JSONObject().put("components", JSONArray().put(werte)).toString()) }
+            if (k == null) { val melde = LocalA2uiFehler.current; LaunchedEffect(Unit) { melde("Baustein $name ungültig") }; return }
             Blatt(k, LocalFarben.current)
         }
 
@@ -152,94 +152,107 @@ object A2uiJarvisKatalog {
     val namen: Set<String> get() = (listOf(TEXT, BILD, ZEILE, SPALTE, LISTE, KARTE, TRENNER) + EIGENE).map { it.name }.toSet()
 }
 
-/** Ein Kind über die Bibliothek: nur ein fertig gebundener Baustein wird gezeichnet, Laden und Fehler zeichnen nichts. */
+/** Meldet einen Fehler eines Bausteins an die Fläche; die zeigt dann den eigenen Weg statt eines Layouts mit Lücken. */
+private val LocalA2uiFehler = androidx.compose.runtime.staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** Ein Kind über die Bibliothek: nur ein fertig gebundener Baustein wird gezeichnet; ein Fehler schaltet die ganze Fläche um. */
 @Composable
 private fun A2uiComponentScope.Kind(ref: A2uiComponentReference) {
     when (val st = observeA2uiComponentState(ref)) {
         is A2uiComponentState.Success -> A2uiComponent(st.component, Modifier)
-        else -> {}
+        is A2uiComponentState.Error -> { val melde = LocalA2uiFehler.current; LaunchedEffect(st) { melde("Baustein ${ref.id}: ${st.exception.message.orEmpty()}") } }
+        A2uiComponentState.Loading -> {}
     }
 }
 
 /**
- * Zeichnet ein kanonisches Layout über die A2UI-Laufzeit. [ersatz] steht da, bis die Fläche bereit ist, und bleibt bei einem
- * Fehler der Bibliothek stehen; eine Nachricht, die sich nicht lesen lässt, zeigt ebenfalls nur [ersatz].
+ * Zeichnet ein kanonisches Layout über die A2UI-Laufzeit. [ersatz] (dieselben Bausteine auf dem eigenen Weg) steht da, solange
+ * die Nachrichten abseits des Hauptfadens gelesen werden und die Fläche lädt, und dauerhaft nach einem Fehler der Bibliothek.
  */
 @Composable
 fun A2uiBibliothekFlaeche(layout: String, ersatz: @Composable () -> Unit) {
-    val context = LocalContext.current.applicationContext
-    val verarbeiter = remember(layout) {
-        runCatching {
-            val parser = A2uiMessageParser()
-            val nachrichten = JSONArray(layout).let { a -> (0 until a.length()).map { parser.parse(a.getJSONObject(it).toString()) } }
-            A2uiMessageProcessor(listOf(A2uiJarvisKatalog.katalog)).also { p -> nachrichten.forEach(p::processMessage) }
-        }.onFailure { de.frank.jarvis.observability.Logbuch.fehler("A2UI: Nachricht", it) }.getOrNull()
+    val verarbeiter by androidx.compose.runtime.produceState<androidx.a2ui.model.processor.A2uiMessageProcessor?>(null, layout) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                val parser = A2uiMessageParser()
+                val nachrichten = JSONArray(layout).let { a -> (0 until a.length()).map { parser.parse(a.getJSONObject(it).toString()) } }
+                A2uiMessageProcessor(listOf(A2uiJarvisKatalog.katalog)).also { p -> nachrichten.forEach(p::processMessage) }
+            }.onFailure { de.frank.jarvis.observability.Logbuch.fehler("A2UI: Nachricht", it) }.getOrNull()
+        }
     }
-    if (verarbeiter == null) { ersatz(); return }
+    var fehler by androidx.compose.runtime.saveable.rememberSaveable(layout) { androidx.compose.runtime.mutableStateOf(false) }
+    val v = verarbeiter
+    if (v == null || fehler) { ersatz(); return }
     // Die Laufzeit arbeitet ihre Nachrichten in dieser Koroutine ab; verlässt die Antwort den Bildschirm, räumt sie ihre Fläche auf.
-    LaunchedEffect(verarbeiter) { runCatching { verarbeiter.collectMessages() } }
-    val flaechen by verarbeiter.activeSurfaces.collectAsState()
+    LaunchedEffect(v) {
+        try { v.collectMessages() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            de.frank.jarvis.observability.Logbuch.fehler("A2UI: Verarbeitung", e); fehler = true
+        }
+    }
+    val flaechen by v.activeSurfaces.collectAsState()
     val flaeche = flaechen.firstOrNull { it.id == A2uiLayout.FLAECHE }
     if (flaeche == null) { ersatz(); return }
-    // Absturzschutz: Marke vor dem ersten Zeichnen, weg nach dem ersten fertigen Bild. Steht sie beim nächsten Start noch da,
-    // hat genau dieses Layout die App beendet; es läuft dann nur noch über den eigenen Weg.
-    remember(layout) { A2uiSchutz.beginnt(context, layout) }
-    LaunchedEffect(layout) { withFrameNanos { }; A2uiSchutz.gezeichnet(context, layout) }
-    CompositionLocalProvider(LocalA2uiReadinessEvaluator provides A2uiJarvisKatalog.katalog.asReadinessEvaluator()) {
+    // Absturzschutz: Solange diese Fläche in der Komposition ist, gilt ihr Layout als aktiv (nur im Speicher, ohne Plattenzugriff).
+    val schluessel = remember(layout) { A2uiSchutz.schluessel(layout) }
+    remember(schluessel) { A2uiSchutz.aktiv(schluessel) }
+    androidx.compose.runtime.DisposableEffect(schluessel) { onDispose { A2uiSchutz.inaktiv(schluessel) } }
+    val bereit = remember { A2uiJarvisKatalog.katalog.asReadinessEvaluator() }
+    val melde: (String) -> Unit = remember(layout) { { grund -> if (!fehler) { de.frank.jarvis.observability.Logbuch.aktion("A2UI: Rückfall auf eigenen Weg", grund); fehler = true } } }
+    CompositionLocalProvider(LocalA2uiReadinessEvaluator provides bereit, LocalA2uiFehler provides melde) {
         when (val st = observeA2uiComponentState(flaeche)) {
             is A2uiComponentState.Success -> A2uiComponent(st.component, Modifier)
-            is A2uiComponentState.Error -> { de.frank.jarvis.observability.Logbuch.aktion("A2UI: Fehler der Fläche", st.exception.message.orEmpty()); ersatz() }
+            is A2uiComponentState.Error -> { LaunchedEffect(st) { melde("Fläche: ${st.exception.message.orEmpty()}") }; ersatz() }
             A2uiComponentState.Loading -> ersatz()
         }
     }
 }
 
 /**
- * Absturzschutz für die Alpha-Bibliothek. Fehler beim Zeichnen lassen sich in Compose nicht abfangen; deshalb merkt sich Jarvis,
- * welches Layout gerade zum ersten Mal gezeichnet wird. Stürzt die App dabei ab, zeigt dieses Layout danach den eigenen Weg;
- * nach drei solchen Abstürzen nutzt Jarvis die Bibliothek gar nicht mehr (bis zum nächsten Update).
+ * Absturzschutz für die Alpha-Bibliothek. Fehler beim Zeichnen lassen sich in Compose nicht abfangen. Deshalb hängt sich Jarvis
+ * vor den Absturz-Behandler: Stammt ein Absturz aus androidx.a2ui, werden alle Layouts gesperrt, die gerade über die Bibliothek
+ * gezeichnet werden (gilt für jedes Zeichnen, auch nach Aufklappen oder Drehen). Gesperrte zeigen danach den eigenen Weg;
+ * nach drei Abstürzen nutzt Jarvis die Bibliothek bis zum nächsten Update gar nicht mehr.
  */
 object A2uiSchutz {
     private const val PREFS = "jarvis_a2ui"
-    private val gut = java.util.Collections.synchronizedSet(HashSet<Int>())
-    @Volatile private var gesperrt: Set<Int>? = null
+    private val aktive = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+    @Volatile private var gesperrt: Set<String> = emptySet()
     @Volatile private var ganzAus = false
+    @Volatile private var eingerichtet = false
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private fun schluessel(layout: String) = layout.hashCode()
 
-    /** Beim Start: eine stehengebliebene Marke heißt Absturz beim Zeichnen genau dieses Layouts. */
+    /** Stabiler Schlüssel je Layout (SHA-256, nicht hashCode: keine Kollisionen, kein Sonderwert). */
+    fun schluessel(layout: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(layout.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+
+    fun aktiv(k: String) { aktive += k }
+    fun inaktiv(k: String) { aktive -= k }
+
     fun beimStart(c: Context) {
-        val p = prefs(c)
+        val app = c.applicationContext
+        val p = prefs(app)
         val version = de.frank.jarvis.BuildConfig.VERSION_CODE
         if (p.getInt("version", 0) != version) p.edit().clear().putInt("version", version).apply()
-        val offen = p.getInt("zeichnet", 0)
-        val liste = p.getStringSet("gesperrt", emptySet()).orEmpty().toMutableSet()
-        if (offen != 0) {
-            liste += offen.toString()
-            p.edit().remove("zeichnet").putStringSet("gesperrt", liste).commit()
-            de.frank.jarvis.observability.Logbuch.aktion("A2UI: Layout nach Absturz gesperrt", "$offen")
+        val liste = p.getStringSet("gesperrt", emptySet()).orEmpty()
+        gesperrt = liste.toSet()
+        ganzAus = p.getInt("abstuerze", 0) >= 3
+        if (eingerichtet) return
+        eingerichtet = true
+        val vorher = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                val ausA2ui = generateSequence(e) { it.cause }.take(8).any { x -> x.stackTrace.any { it.className.startsWith("androidx.a2ui") } }
+                val betroffen = synchronized(aktive) { aktive.toSet() }
+                if (ausA2ui && betroffen.isNotEmpty()) {
+                    val pp = prefs(app)
+                    pp.edit().putStringSet("gesperrt", pp.getStringSet("gesperrt", emptySet()).orEmpty() + betroffen)
+                        .putInt("abstuerze", pp.getInt("abstuerze", 0) + 1).commit()
+                }
+            }
+            vorher?.uncaughtException(t, e)
         }
-        gesperrt = liste.mapNotNull { it.toIntOrNull() }.toSet()
-        ganzAus = liste.size >= 3
     }
 
-    fun bibliothekErlaubt(layout: String): Boolean {
-        if (ganzAus) return false
-        return schluessel(layout) !in (gesperrt ?: emptySet())
-    }
-
-    fun beginnt(c: Context, layout: String) {
-        val k = schluessel(layout)
-        if (k in gut) return
-        if (gesperrt == null) beimStart(c)
-        prefs(c).edit().putInt("zeichnet", k).commit()
-    }
-
-    fun gezeichnet(c: Context, layout: String) {
-        val k = schluessel(layout)
-        if (!gut.add(k)) return
-        val p = prefs(c)
-        if (p.getInt("zeichnet", 0) == k) p.edit().remove("zeichnet").apply()
-    }
+    fun bibliothekErlaubt(layout: String): Boolean = !ganzAus && schluessel(layout) !in gesperrt
 }

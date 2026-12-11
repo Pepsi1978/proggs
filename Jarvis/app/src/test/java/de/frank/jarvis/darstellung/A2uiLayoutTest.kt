@@ -117,3 +117,19 @@ class A2uiLayoutSchutzTest {
         assertEquals(A2uiLayout.ERLAUBT, A2uiJarvisKatalog.namen)
     }
 }
+
+class A2uiLayoutGespeichertTest {
+    @Test fun nurKanonischeFormWirdGezeichnet() {
+        val roh = """{"version":"v0.9","updateComponents":{"surfaceId":"antwort","components":[{"id":"root","component":"Text","text":"x"}]}}"""
+        assertNull(A2uiLayout.lesenGespeichert(roh))
+        assertNotNull(A2uiLayout.lesenGespeichert(A2uiLayout.kanonisch(A2uiLayout.lesen(roh)!!)))
+    }
+
+    @Test fun antwortVorDarstellungTrotzUnmaskiertemAnfuehrungszeichen() {
+        assertEquals("Das Projekt heißt \"Alpha\" und kostet 5 €.", A2uiLayout.antwortVorDarstellung("""{"antwort": "Das Projekt heißt "Alpha" und kostet 5 €.", "darstellung": {"version""""))
+    }
+
+    @Test fun leeresOptionalesLiteralIstErlaubt() {
+        assertNotNull(A2uiLayout.lesen("""{"components":[{"id":"root","component":"Metric","value":"1","caption":{"literalString":""}}]}"""))
+    }
+}

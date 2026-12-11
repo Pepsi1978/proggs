@@ -1055,6 +1055,7 @@
     {"versionCode": 1046, "versionName": "1.8.1035", "stand": "10.12.2026, 15:01 Uhr", "notiz": "Nach dem kurzen Öffnen von Zepp oder der Staubsauger-App kehrt Jarvis auch dann richtig zurück, wenn vorher der Startbildschirm offen war."},
     {"versionCode": 1047, "versionName": "1.8.1036", "stand": "11.12.2026, 11:27 Uhr", "notiz": "Neues experimentelles dynamisches Antwortdesign: Getippte Antworten zeigen auf Wunsch Karten, Bilder, Tabellen, Diagramme und Vergleiche, umschaltbar in den Einstellungen und per Sprache."},
     {"versionCode": 1048, "versionName": "1.8.1037", "stand": "11.12.2026, 11:44 Uhr", "notiz": "Jarvis baut jetzt mit Android SDK 37.1, Gradle-Plugin 9.5, Gradle 9.6, Kotlin 2.2.20 und Compose 1.13 als Grundlage für die offizielle A2UI-Bibliothek."},
-    {"versionCode": 1049, "versionName": "1.8.1038", "stand": "11.12.2026, 11:44 Uhr", "notiz": "Das dynamische Antwortdesign zeichnet jetzt über die offizielle A2UI-Bibliothek von Google, lädt Bilder nur noch von Adressen aus echten Suchergebnissen und rettet Antworten auch bei fehlerhaftem Layout."}
+    {"versionCode": 1049, "versionName": "1.8.1038", "stand": "11.12.2026, 11:44 Uhr", "notiz": "Das dynamische Antwortdesign zeichnet jetzt über die offizielle A2UI-Bibliothek von Google, lädt Bilder nur noch von Adressen aus echten Suchergebnissen und rettet Antworten auch bei fehlerhaftem Layout."},
+    {"versionCode": 1050, "versionName": "1.8.1039", "stand": "11.12.2026, 11:56 Uhr", "notiz": "Das dynamische Antwortdesign fällt bei jedem Fehler der A2UI-Bibliothek sauber auf die eigene Darstellung zurück und lädt Bilder nie aus dem Heim- oder VPN-Netz."}
 ]
 }

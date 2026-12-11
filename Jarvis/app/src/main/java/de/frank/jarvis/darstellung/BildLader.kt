@@ -9,6 +9,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
@@ -32,8 +33,12 @@ object BildLader {
     }
 
     private val client by lazy {
+        // Weiterleitungen nur selbst geprüft (siehe holen) und nur zu öffentlichen Adressen: Auch ein Name, der auf eine Adresse im
+        // Heim-, VPN- oder Mobilfunknetz zeigt, wird nicht angefragt.
         OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
-            .followRedirects(true).followSslRedirects(false).build()
+            .followRedirects(false).followSslRedirects(false)
+            .dns(NurOeffentlich)
+            .build()
     }
     private val raum = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val laufend = ConcurrentHashMap<String, Deferred<Ergebnis>>()
@@ -51,16 +56,34 @@ object BildLader {
 
     suspend fun laden(url: String): Stand {
         stand(url).let { if (it != Stand.Laedt) return it }
-        val auftrag = laufend.computeIfAbsent(url) { raum.async { holen(url) }.also { d -> d.invokeOnCompletion { laufend.remove(url, d) } } }
-        val e = auftrag.await()
+        // Erst eintragen, dann starten: Ein sofort fertiger Download räumt so nie mitten in computeIfAbsent auf.
+        val auftrag = laufend.computeIfAbsent(url) { raum.async(start = kotlinx.coroutines.CoroutineStart.LAZY) { holen(url) } }
+        auftrag.start()
+        val e = try { auftrag.await() } finally { if (auftrag.isCompleted) laufend.remove(url, auftrag) }
         val bild = e.bild
         if (bild != null) { speicher.put(url, bild); gescheitert.remove(url); return Stand.Fertig(bild) }
         gescheitert[url] = if (e.dauerhaft) Long.MAX_VALUE else System.currentTimeMillis() + NETZFEHLER_MS
         return Stand.Fehler
     }
 
-    private fun holen(url: String): Ergebnis = try {
+    /** Folgt höchstens drei Weiterleitungen, jede nur zu https auf einem öffentlichen Host. */
+    private fun holen(url: String): Ergebnis {
+        var ziel = url
+        repeat(4) {
+            val r = holenEinmal(ziel)
+            if (r is Ergebnis) return r
+            val weiter = r as? String ?: return Ergebnis(null, dauerhaft = true)
+            val u = weiter.toHttpUrlOrNull()
+            if (u == null || !u.isHttps || !A2uiLayout.oeffentlich(u.host)) return Ergebnis(null, dauerhaft = true)
+            ziel = u.toString()
+        }
+        return Ergebnis(null, dauerhaft = true)
+    }
+
+    /** Ein Abruf: das Ergebnis oder (als String) die Adresse einer Weiterleitung. */
+    private fun holenEinmal(url: String): Any = try {
         client.newCall(Request.Builder().url(url).header("Accept", "image/*").build()).execute().use { r ->
+            if (r.isRedirect) return@use r.header("Location")?.let { r.request.url.resolve(it)?.toString() } ?: Ergebnis(null, dauerhaft = true)
             val body = r.body
             when {
                 r.code >= 500 -> Ergebnis(null, dauerhaft = false)
@@ -79,6 +102,20 @@ object BildLader {
         Ergebnis(null, dauerhaft = true)
     } catch (e: OutOfMemoryError) {
         Ergebnis(null, dauerhaft = true)
+    }
+
+    private object NurOeffentlich : okhttp3.Dns {
+        override fun lookup(hostname: String): List<java.net.InetAddress> =
+            okhttp3.Dns.SYSTEM.lookup(hostname).filter { oeffentlicheAdresse(it) }.ifEmpty { throw java.net.UnknownHostException("$hostname ist nicht öffentlich") }
+    }
+
+    /** Keine Adressen aus Loopback, privaten, link-lokalen, CGNAT- (100.64/10) oder ULA-Netzen (fc00::/7). */
+    private fun oeffentlicheAdresse(a: java.net.InetAddress): Boolean {
+        if (a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress) return false
+        val b = a.address
+        if (b.size == 4 && (b[0].toInt() and 0xFF) == 100 && (b[1].toInt() and 0xC0) == 64) return false
+        if (b.size == 16 && (b[0].toInt() and 0xFE) == 0xFC) return false
+        return true
     }
 
     private fun dekodieren(bytes: ByteArray): ImageBitmap? {

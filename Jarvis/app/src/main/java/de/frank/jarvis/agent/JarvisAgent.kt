@@ -349,7 +349,10 @@ class JarvisAgent(context: Context) {
                 }
                 if (schritt == null || aufrufe.isEmpty()) {
                     // Mit Darstellung: Ist das JSON kaputt (etwa ein abgeschnittenes Layout), zählt der vollständige "antwort"-Text davor, nie Roh-JSON.
-                    val gerettet = if (darstellung && schritt == null) de.frank.jarvis.darstellung.A2uiLayout.antwortRetten(roh) else null
+                    val gerettet = if (darstellung && schritt == null) de.frank.jarvis.darstellung.A2uiLayout.antwortRetten(roh)
+                        ?: de.frank.jarvis.darstellung.A2uiLayout.antwortVorDarstellung(roh)
+                        // Nichts lesbar, aber erkennbar Antwort-JSON mit Layout: lieber der Ersatzsatz als Roh-JSON im Chat.
+                        ?: (if (roh.contains("\"darstellung\"")) MARKUP_ERSATZ else null) else null
                     // Darstellung prüfen: nur Freigegebenes, Bilder und Quellen nur mit Adressen aus Werkzeug-Ergebnissen oder Franks Worten.
                     val layout = if (darstellung && schritt != null) darstellungAus(schritt, zuege) else null
                     val antwort = schritt?.optString("antwort")?.takeIf { it.isNotBlank() } ?: gerettet

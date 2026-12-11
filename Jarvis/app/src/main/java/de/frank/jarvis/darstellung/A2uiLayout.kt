@@ -200,7 +200,7 @@ object A2uiLayout {
                 null, JSONObject.NULL -> if (pflicht) throw Ungueltig("$feld fehlt") else return ""
                 is String -> v
                 is Number, is Boolean -> v.toString()
-                is JSONObject -> v.optString("literalString").ifEmpty { throw Ungueltig("$feld ist keine feste Zeichenkette") }
+                is JSONObject -> if (v.has("literalString")) v.optString("literalString") else throw Ungueltig("$feld ist keine feste Zeichenkette")
                 else -> throw Ungueltig("$feld unklar")
             }
             val t = roh.trim()
@@ -370,6 +370,26 @@ object A2uiLayout {
         }
         return null
     }
+
+    /**
+     * Nachsichtiger als [antwortRetten], nur für die Darstellung: Steht ein unmaskiertes " im Text, endet die Antwort vor
+     * `", "darstellung":`. null = auch so nichts Lesbares.
+     */
+    fun antwortVorDarstellung(roh: String): String? {
+        val anfang = Regex("""^\s*(?:```(?:json)?\s*)?\{\s*"antwort"\s*:\s*"""").find(roh) ?: return null
+        val ende = Regex(""""\s*,\s*"darstellung"\s*:""").find(roh, anfang.range.last + 1) ?: return null
+        val t = roh.substring(anfang.range.last + 1, ende.range.first)
+        return t.replace("\\n", "\n").replace("\\t", "\t").replace("\\\"", "\"").replace("\\\\", "\\").trim().takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Ein gespeichertes Layout zum Zeichnen: nur die kanonische Form (createSurface mit dem Jarvis-Katalog), die beim Entstehen
+     * gefiltert wurde. Frühere, ungefilterte Rohformen (nur 1.8.1036) zeigen wieder den Text.
+     */
+    fun lesenGespeichert(roh: String): Knoten? = if (istKanonisch(roh)) lesenGemerkt(roh) else null
+
+    private fun istKanonisch(roh: String): Boolean = roh.trimStart().startsWith("[") && roh.contains("\"createSurface\"") && roh.contains(KATALOG.replace("/", "\\/")) ||
+        roh.trimStart().startsWith("[") && roh.contains("\"createSurface\"") && roh.contains(KATALOG)
 
     /**
      * Die Anleitung ans Modell, nur im getippten Chat mit eingeschaltetem dynamischem Design (nie beim Vorlesen, nie für Agenten).
