@@ -215,11 +215,18 @@ class AgentenFaehigkeit(private val context: Context) : Faehigkeit {
         return ctx[ProgrammierChat.GespraechKennung]?.id ?: if (ctx[ProgrammierChat.AusChatGpt] != null) "" else ProgrammierChat.aktivesGespraech.orEmpty()
     }
 
-    private fun vorgaenge(a: org.json.JSONObject): Ergebnis {
+    /** Die Programmier-Fähigkeit: Die Vorgangsliste zeigt auch Programmieraufträge, also müssen lesen, mitgeteilt und abbrechen ihre Kennungen kennen. */
+    private fun programmieren(): ProgrammierFaehigkeit? = runCatching { Register.alle(app).filterIsInstance<ProgrammierFaehigkeit>().firstOrNull() }.getOrNull()
+
+    private suspend fun vorgaenge(a: org.json.JSONObject): Ergebnis {
         val buch = Vorgaenge.buch(app)
         return when (a.optString("aktion", "liste").lowercase()) {
             "lesen" -> {
-                val v = buch.finde(a.optString("id")) ?: return Ergebnis("Einen Vorgang „${a.optString("id")}“ gibt es nicht (oder er ist älter als ${VorgangsBuch.TAGE} Tage). Liste mit vorgaenge.", fehler = true)
+                val id = a.optString("id").trim()
+                if (id.isEmpty()) return Ergebnis("Es fehlt die Kennung (id). Liste mit vorgaenge.", fehler = true)
+                val v = buch.finde(id) ?: return programmieren()?.auftragLesen(id)?.let {
+                    Ergebnis("Programmierauftrag (kein Agent; aktion mitgeteilt ist dafür nicht nötig):\n" + it)
+                } ?: Ergebnis("Einen Vorgang „$id“ gibt es nicht (oder er ist älter als ${VorgangsBuch.TAGE} Tage). Liste mit vorgaenge.", fehler = true)
                 if (!v.offen) buch.abgerufen(listOf(v.id))
                 val bericht = when {
                     v.ergebnis.isNotEmpty() -> Ablage.finde(app, v.ergebnis)?.let { runCatching { it.readText() }.getOrNull() }?.let { text ->
@@ -246,12 +253,19 @@ class AgentenFaehigkeit(private val context: Context) : Faehigkeit {
                 val ids = (0 until (liste?.length() ?: 0)).map { liste!!.optString(it).trim() }.filter { it.isNotEmpty() } + listOfNotNull(a.optString("id").trim().takeIf { it.isNotEmpty() })
                 if (ids.isEmpty()) return Ergebnis("Es fehlen die Kennungen (ids).", fehler = true)
                 val bestaetigt = buch.mitgeteilt(ids)
-                val rest = ids.filter { id -> bestaetigt.none { it.id.equals(id, ignoreCase = true) } }
+                val offen = ids.filter { id -> bestaetigt.none { it.id.equals(id, ignoreCase = true) } }
+                // Programmieraufträge stehen in der Liste, brauchen aber keine Bestätigung: kein Fehler, nur ein Hinweis.
+                val p = programmieren()
+                val auftraege = offen.filter { id -> buch.finde(id) == null && p?.kenntAuftrag(id) == true }
+                val rest = offen - auftraege.toSet()
                 Ergebnis((if (bestaetigt.isEmpty()) "Nichts bestätigt." else "Als mitgeteilt vermerkt: " + bestaetigt.joinToString { it.id } + ".") +
-                    (if (rest.isEmpty()) "" else " Nicht bestätigt (unbekannt oder noch offen): " + rest.joinToString() + "."), fehler = bestaetigt.isEmpty())
+                    (if (auftraege.isEmpty()) "" else " Programmieraufträge brauchen keine Bestätigung: " + auftraege.joinToString() + ".") +
+                    (if (rest.isEmpty()) "" else " Nicht bestätigt (unbekannt oder noch offen): " + rest.joinToString() + "."), fehler = bestaetigt.isEmpty() && auftraege.isEmpty())
             }
             "abbrechen" -> {
-                val v = buch.finde(a.optString("id")) ?: return Ergebnis("Einen Vorgang „${a.optString("id")}“ gibt es nicht.", fehler = true)
+                val v = buch.finde(a.optString("id")) ?: return Ergebnis(
+                    if (programmieren()?.kenntAuftrag(a.optString("id")) == true) "„${a.optString("id").trim()}“ ist ein Programmierauftrag, kein Agent; vorgang_abbrechen beendet nur Agenten-Aufträge."
+                    else "Einen Vorgang „${a.optString("id")}“ gibt es nicht.", fehler = true)
                 when {
                     !v.offen -> Ergebnis("Vorgang ${v.id} ist schon beendet: ${Vorgang.standText(v.stand)}.")
                     Agenten.wartet(v.id) && Agenten.brichAb(v.id) -> Ergebnis("Vorgang ${v.id} wird beendet; der Agent schreibt jetzt einen Zwischenstand aus dem bisher Erarbeiteten, er kommt wie ein Ergebnis.")

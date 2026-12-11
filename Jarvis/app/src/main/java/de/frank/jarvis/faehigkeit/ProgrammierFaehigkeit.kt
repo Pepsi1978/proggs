@@ -2635,6 +2635,18 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     /** Offene und zuletzt beendete Programmieraufträge als Zeilen für vorgaenge und den Startkontext. */
     fun vorgangsZeilen(alle: Boolean = false): List<String> = Auftragsbuch.vorgangsZeilen(app, alle)
 
+    /**
+     * Ein einzelner Programmierauftrag wie bei programmierauftraege, oder null, wenn die Kennung keinem gehört. Für vorgaenge lesen:
+     * Die Vorgangsliste zeigt Programmieraufträge mit ihrer Kennung, also muss lesen sie auch finden. Den Server nur bei offenem PC-Auftrag fragen.
+     */
+    fun kenntAuftrag(id: String): Boolean = id.isNotBlank() && Auftragsbuch.finde(app, id.trim()) != null
+
+    suspend fun auftragLesen(id: String): String? {
+        val e = Auftragsbuch.finde(app, id.trim()) ?: return null
+        val sitzungen = if (Auftragsbuch.offen(e) && e.optString("ziel") == ZIEL_PC) sitzungsLage() else null
+        return Auftragsbuch.eintragText(e, sitzungen, System.currentTimeMillis())
+    }
+
     /** Die letzten Programmieraufträge mit Stand, letztem Schritt und Auftragstext (für die Aktualitätsprüfung des Lernlaufs; nur lesen). */
     fun auftragsUebersicht(anzahl: Int = 20): String = Auftragsbuch.uebersicht(app, anzahl)
 
@@ -3174,7 +3186,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
         private fun alle(context: Context): List<JSONObject> = lies(context).let { l -> (0 until l.length()).map { l.getJSONObject(it) } }
 
-        private fun offen(e: JSONObject) = e.optString("stand") in listOf("laeuft", "frage") + GESPERRT
+        fun offen(e: JSONObject) = e.optString("stand") in listOf("laeuft", "frage") + GESPERRT
 
         private fun zuletzt(e: JSONObject) = maxOf(e.optLong("zeit"), e.optLong("aktiv"))
 
@@ -3376,10 +3388,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             return buildString {
                 append("Programmieraufträge, neueste zuerst:\n")
                 (liste.length() - 1 downTo maxOf(0, liste.length() - anzahl)).forEach { i ->
-                    val e = liste.getJSONObject(i)
+                    append("- ").append(eintragText(liste.getJSONObject(i), sitzungen, jetzt)).append('\n')
+                }
+            }.trim()
+        }
+
+        /** Ein Auftrag mit Stand, Schritt, Lebenszeichen, Kurzfassung, Rückfrage und Nachträgen (für programmierauftraege und vorgaenge lesen). */
+        fun eintragText(e: JSONObject, sitzungen: JSONObject?, jetzt: Long): String = buildString {
                     val standText = standText(e.optString("stand"))
                     val minuten = (jetzt - e.optLong("zeit")) / 60_000
-                    append("- [auftrag_id ").append(e.optString("id")).append("] ").append(e.optString("app")).append(" (").append(e.optString("ziel"))
+                    append("[auftrag_id ").append(e.optString("id")).append("] ").append(e.optString("app")).append(" (").append(e.optString("ziel"))
                         .append(", gestartet ").append(ZEIT.format(Instant.ofEpochMilli(e.optLong("start")).atZone(ZoneId.systemDefault())))
                         .append(if (e.optString("gespraech").isNotEmpty()) ", eigene Jarvis-Session" else "").append("): ")
                         .append(standText).append(". Zuletzt vor ").append(minuten).append(" Minuten: ").append(e.optString("schritt").take(600))
@@ -3406,9 +3424,6 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     append("\n  Nachträge möglich: ").append(
                         if (inDerCloud(e.optString("ziel")) && e.optString("stand") in listOf("fertig", "fehler")) "nein, die Cloud-Sitzung ist beendet"
                         else "ja, aber nur auf Franks ausdrücklichen Wunsch (programmier_nachtrag)")
-                    append('\n')
-                }
-            }.trim()
         }
     }
 
