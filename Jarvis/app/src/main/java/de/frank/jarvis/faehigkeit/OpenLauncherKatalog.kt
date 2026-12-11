@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -126,12 +125,10 @@ object OpenLauncherKatalog {
         zwischen?.takeIf { System.currentTimeMillis() - it.first < HALTEN_MS }?.let { return@withContext it.second }
         val e = Einstellungen.get(context.applicationContext)
         fun lies(pfad: String): String {
-            val anfrage = Request.Builder().url("https://api.github.com/repos/${e.repoName}/contents/$pfad?ref=main")
-                .header("Accept", "application/vnd.github.raw+json").header("X-GitHub-Api-Version", "2022-11-28").header("User-Agent", "Jarvis")
-                .apply { if (e.githubToken.isNotBlank()) header("Authorization", "Bearer ${e.githubToken}") }.get().build()
-            HTTP.newCall(anfrage).execute().use { a ->
-                if (!a.isSuccessful) throw IllegalStateException("GitHub antwortet mit HTTP ${a.code} für $pfad")
-                return a.body?.string().orEmpty()
+            try {
+                return GithubAbfrage.abfragen(HTTP, "/repos/${e.repoName}/contents/$pfad?ref=main", e.githubToken, GithubAbfrage.ROH)
+            } catch (f: GithubAbfrage.GithubFehler) {
+                throw IllegalStateException("GitHub antwortet mit HTTP ${f.code} für $pfad: ${f.message}", f)
             }
         }
         val (neueGruppen, neueStufen) = kotlinx.coroutines.coroutineScope {

@@ -8,7 +8,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -66,7 +65,7 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
 
     private suspend fun ausfuehren(arbeit: () -> String): Ergebnis = withContext(Dispatchers.IO) {
         runCatching { Ergebnis(arbeit()) }.getOrElse {
-            Ergebnis(if (it is GithubFehler || it is Abbruch) it.message.orEmpty() else "GitHub ist nicht erreichbar: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it)
+            Ergebnis(if (it is GithubAbfrage.GithubFehler || it is Abbruch) it.message.orEmpty() else "GitHub ist nicht erreichbar: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it)
         }
     }
 
@@ -137,30 +136,11 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
 
     // ---- GitHub ----
 
-    private class GithubFehler(val code: Int, text: String) : Exception(text)
     private class Abbruch(text: String) : Exception(text)
 
     /** Einzige Verbindung zu GitHub, und sie kann nur abfragen (GET): Jarvis schreibt nie ins Repo. */
-    private fun ruf(pfad: String, roh: Boolean = false, akzeptiere: String? = null): String {
-        val anfrage = Request.Builder().url("https://api.github.com$pfad")
-            .header("Accept", akzeptiere ?: if (roh) "application/vnd.github.raw+json" else "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28").header("User-Agent", "Jarvis")
-            .apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") }
-            .get().build()
-        CLIENT.newCall(anfrage).execute().use { antwort ->
-            val text = antwort.body?.string().orEmpty()
-            if (antwort.isSuccessful) return text
-            val grund = runCatching { JSONObject(text).optString("message") }.getOrDefault("").take(200)
-            throw GithubFehler(antwort.code, when {
-                antwort.code == 401 -> "Der GitHub-Schlüssel von Jarvis ist ungültig oder abgelaufen. Frank muss ihn in den Einstellungen erneuern."
-                (antwort.code == 403 || antwort.code == 429) && antwort.header("x-ratelimit-remaining") == "0" ->
-                    "Die Abfragegrenze von GitHub ist erreicht" + (if (token.isBlank()) " (ohne Schlüssel 60 Abfragen je Stunde; mit GitHub-Schlüssel in den Einstellungen sind es 5000)." else ". In einigen Minuten erneut versuchen.")
-                antwort.code == 403 -> "GitHub verweigert das; dem Schlüssel fehlt vermutlich die Berechtigung ($grund)."
-                antwort.code == 404 ->"Auf GitHub nicht gefunden (Pfad oder Zweig prüfen)."
-                else -> "GitHub meldet Fehler ${antwort.code}: $grund"
-            })
-        }
-    }
+    private fun ruf(pfad: String, roh: Boolean = false, akzeptiere: String? = null): String =
+        GithubAbfrage.abfragen(CLIENT, pfad, token, akzeptiere ?: if (roh) GithubAbfrage.ROH else GithubAbfrage.JSON)
 
     private fun pfad(roh: String): String {
         val p = roh.trim().replace('\\', '/').trim('/')
