@@ -71,6 +71,8 @@ Eine einzelne Aktion liefert danach von selbst den neuen Baum. In `do` holst du 
 
 Paket `de.frank.jarvis`, Einstieg `H open de.frank.jarvis`. Jarvis ist eine Compose-App mit Dauer-Animationen: `uiautomator dump` und `android layout` hängen dort, der Helfer nicht. Prüfe Jarvis wie jede App über Baum und `wait "Text"`. Keine Eingaben während eines Live-Gesprächs oder einer laufenden Aufnahme: Das bricht die Sprache ab. Jarvis wird nie hierüber installiert, sondern nur mit `jarvis-install`.
 
+Jarvis-Tests (11.12.2026): Chat senden mit `tap "Senden"` und danach kein `key back` (führt aus dem Gespräch). Gesprächsleiste per `swipe 150 1100 1000 1100`, ab x < 50 löst der Wisch System-Zurück aus. Vor `SPRACH_MESSLAUF` nach `key home` erst `tree` (Vordergrund), sonst „abgelehnt: Jarvis ist vorn“. Logbuch gezielt: `adb shell "run-as de.frank.jarvis grep -E 'Muster' files/logbuch/<JJJJ-MM-TT>.jsonl"` statt `logbuch_lesen` (rund 35k Zeichen samt Regeln).
+
 ## Abschluss
 
 Beende den Helfer mit `H stop`: Solange er läuft, sehen Apps eine aktive Bedienungshilfe. Der nächste Start dauert nur ein paar Sekunden.

@@ -1144,6 +1144,23 @@
       "ruecknahme": "Abschnitt '### 10.11 Material3 1.3 → 1.5' in bugs/android/jetpack-compose.md entfernen",
       "kosten": "0 (Bedarfsdatei)",
       "status": "aktiv"
+    },
+    {
+      "id": "M64",
+      "titel": "Jarvis-Gerätetest per handy-use: Senden, Leiste, Messlauf und Logbuch ohne Umwege",
+      "datum": "2026-12-11T12:39",
+      "beleg": "Sitzung eb64fcd0: erstes Senden ging verloren (Tipp auf Elternknoten + key back), Randwisch x=20 schaltete auf ChatGPT, Messlauf direkt nach Home abgelehnt, logbuch_lesen lieferte 35k Zeichen; zusammen ca. 4 min",
+      "ort": [
+        "handy-use/SKILL.md §Jarvis"
+      ],
+      "fehler_regex": "abgelehnt: Jarvis ist vorn",
+      "aufruf_regex": "SPRACH_MESSLAUF",
+      "werkzeug": "Bash",
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Kommen in Jarvis-Gerätetests weitere verlorene Sendungen, Randwisch-Fehltritte oder abgelehnte Messläufe vor?",
+      "ruecknahme": "Absatz 'Jarvis-Tests (11.12.2026):' in handy-use/SKILL.md entfernen",
+      "kosten": "0 (Bedarfsdatei)",
+      "status": "aktiv"
     }
   ]
 }
