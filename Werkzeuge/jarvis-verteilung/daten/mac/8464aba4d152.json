@@ -1,0 +1,13 @@
+{
+ "quelle": "8464aba4d1527d6d66e63191e8fdecf5ad042d22",
+ "plattform": "mac",
+ "titel": "ergänze gpt-6.3 astra in jarvis (standard im chat, 1.8.1054) und openlauncher (1.24.138, Mac 1.24.74), codex-client-kennung 0.177.1",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-12T00:30:42+01:00",
+ "versuch": 1
+}
