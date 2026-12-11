@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Ja-mit-Zusätzen-Erkennung lebt in der Handy-VorschlagRegel; der Mac nutzt programmieren per MCP mit vorschlag=true",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-12T00:14:51+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T00:30:35+01:00"
 }
