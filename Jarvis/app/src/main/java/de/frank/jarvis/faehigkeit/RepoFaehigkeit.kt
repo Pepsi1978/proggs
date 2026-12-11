@@ -2,6 +2,7 @@ package de.frank.jarvis.faehigkeit
 
 import android.content.Context
 import de.frank.jarvis.data.Einstellungen
+import de.frank.jarvis.observability.Logbuch
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -64,7 +65,17 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
     )
 
     private suspend fun ausfuehren(arbeit: () -> String): Ergebnis = withContext(Dispatchers.IO) {
-        runCatching { Ergebnis(arbeit()) }.getOrElse {
+        abgelehnt.set(null)
+        runCatching {
+            val text = arbeit()
+            // Ohne Schlüssel gelesen, weil GitHub ihn abgelehnt hat: Ergebnis liefern, den Schlüsselfehler aber melden und davor nennen.
+            val f = abgelehnt.get()?.also { abgelehnt.set(null) }
+            if (f == null) Ergebnis(text) else {
+                Logbuch.fehler("Repo lesen: GitHub-Schlüssel", f, "ohne Schlüssel gelesen")
+                Ergebnis("ACHTUNG: ${f.message} Gelesen wurde deshalb ohne Schlüssel (öffentliches Repo, höchstens 60 Abfragen je Stunde, keine Code-Suche).\n\n$text")
+            }
+        }.getOrElse {
+            abgelehnt.set(null)
             Ergebnis(if (it is GithubAbfrage.GithubFehler || it is Abbruch) it.message.orEmpty() else "GitHub ist nicht erreichbar: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it)
         }
     }
@@ -102,7 +113,7 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
                 "$pfad (Zweig $zweig), Zeilen $von bis $bis von ${zeilen.size}" + (if (bis < zeilen.size) "; weiter mit von_zeile=${bis + 1}" else "") + ":\n\n" + teil.joinToString("\n")
             }
             "suche" -> {
-                if (token.isBlank()) throw Abbruch("Die Code-Suche braucht den GitHub-Schlüssel (in Jarvis unter Einstellungen → GitHub-Repo). Ohne ihn: mit aktion=dateien und datei selbst nachlesen.")
+                if (token.isBlank()) throw Abbruch("Die Code-Suche braucht den GitHub-Schlüssel (in Jarvis unter Einstellungen → Konten und APIs → GitHub). Ohne ihn: mit aktion=dateien und datei selbst nachlesen.")
                 val anfrage = a.optString("anfrage").trim().ifEmpty { throw Abbruch("Bitte anfrage angeben.") }
                 val q = URLEncoder.encode(anfrage + " repo:$repo" + (if (pfad.isNotEmpty()) " path:$pfad" else ""), "UTF-8")
                 val treffer = JSONObject(ruf("/search/code?q=$q&per_page=20", akzeptiere = "application/vnd.github.text-match+json")).optJSONArray("items") ?: JSONArray()
@@ -140,7 +151,12 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
 
     /** Einzige Verbindung zu GitHub, und sie kann nur abfragen (GET): Jarvis schreibt nie ins Repo. */
     private fun ruf(pfad: String, roh: Boolean = false, akzeptiere: String? = null): String =
-        GithubAbfrage.abfragen(CLIENT, pfad, token, akzeptiere ?: if (roh) GithubAbfrage.ROH else GithubAbfrage.JSON)
+        GithubAbfrage.abfragen(CLIENT, pfad, token, akzeptiere ?: if (roh) GithubAbfrage.ROH else GithubAbfrage.JSON,
+            // Die Code-Suche geht nur mit gültigem Schlüssel: dort kein Lesen ohne Schlüssel, der Fehler kommt direkt.
+            ohneSchluessel = if (pfad.startsWith("/search/")) null else { f -> abgelehnt.set(f) })
+
+    /** Schlüsselfehler, nach dem in diesem Aufruf ohne Schlüssel gelesen wurde (je Thread, Aufrufe laufen parallel). */
+    private val abgelehnt = ThreadLocal<GithubAbfrage.GithubFehler?>()
 
     private fun pfad(roh: String): String {
         val p = roh.trim().replace('\\', '/').trim('/')

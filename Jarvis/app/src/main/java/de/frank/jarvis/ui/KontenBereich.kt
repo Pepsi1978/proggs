@@ -114,7 +114,10 @@ private fun KontoZeile(vm: AppViewModel, k: KontoEintrag, offen: Boolean, umscha
         }
         if (neu.isNotBlank()) {
             if (helfer.isNotEmpty() && da) Text("Der Austausch gilt sofort auch für: ${helfer.joinToString(", ")}.", color = f.text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-            Knopf("Speichern", Modifier.padding(top = 8.dp).fillMaxWidth()) { k.schreiben(neu.trim()); neu = ""; sichtbar = null; KontenRegister.stand.value++; vm.kontoGeaendert(k.id); vm.meldung = "Gespeichert." }
+            Knopf("Speichern", Modifier.padding(top = 8.dp).fillMaxWidth()) {
+                // Bleibt nach dem Bereinigen nichts übrig, nichts überschreiben: sonst wäre der bisherige Schlüssel still weg.
+                if (k.id == "github" && de.frank.jarvis.data.GithubSchluessel.bereinigt(neu).isEmpty()) { vm.meldung = "Das ist kein GitHub-Schlüssel; nichts geändert."; return@Knopf }
+                k.schreiben(neu.trim()); neu = ""; sichtbar = null; KontenRegister.stand.value++; vm.kontoGeaendert(k.id); vm.meldung = "Gespeichert." }
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (da && sichtbar == null) Knopf("Anzeigen", Modifier.weight(1f), haupt = false) {

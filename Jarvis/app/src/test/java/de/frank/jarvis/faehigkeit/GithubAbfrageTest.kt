@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import de.frank.jarvis.data.GithubSchluessel
 
 /** Regression zum 401 bei „Repo lesen“ (11.12.2026): Schlüssel bereinigen, Fehler weiterhin richtig einordnen. Die Testschlüssel sind bewusst keine echten Token. */
 class GithubAbfrageTest {
@@ -30,21 +31,28 @@ class GithubAbfrageTest {
 
     private fun abfrage(token: String) = GithubAbfrage.abfragen(client, "/repos/a/b/contents", token, basis = basis)
 
+    private fun z(code: Int) = Char(code).toString()
+
     @Test fun bereinigtBeiwerkAusDerZwischenablage() {
         val erwartet = klassisch
+        val nbsp = z(0xA0)
         listOf(
-            erwartet, " $erwartet\n", "\"$erwartet\"", "„$erwartet“", "Bearer $erwartet", "token $erwartet", "Authorization: Bearer $erwartet",
-            "​$erwartet﻿", "${erwartet.take(10)}\n${erwartet.drop(10)}", " $erwartet ",
-        ).forEach { assertEquals("Eingabe: ${it.length} Zeichen", erwartet, GithubAbfrage.schluessel(it)) }
-        assertEquals(fein, GithubAbfrage.schluessel("  'Bearer $fein'  "))
-        assertEquals("", GithubAbfrage.schluessel("  \n "))
+            erwartet, " $erwartet\n", "\"$erwartet\"", "${z(0x201E)}$erwartet${z(0x201C)}", "Bearer $erwartet", "token $erwartet", "Authorization: Bearer $erwartet",
+            z(0x200B) + erwartet + z(0xFEFF), "${erwartet.take(10)}\n${erwartet.drop(10)}", nbsp + erwartet + nbsp, "Bearer$nbsp$erwartet",
+            z(0x200E) + erwartet + z(0x202C) + z(0x2063), "GITHUB_TOKEN=$erwartet", "token: $erwartet,",
+        ).forEach { assertEquals("Eingabe: ${it.length} Zeichen", erwartet, GithubSchluessel.bereinigt(it)) }
+        assertEquals(fein, GithubSchluessel.bereinigt("  'Bearer $fein'  "))
+        assertEquals(fein, GithubSchluessel.bereinigt("GH_TOKEN=$fein"))
+        assertEquals("", GithubSchluessel.bereinigt("  \n "))
+        assertEquals("", GithubSchluessel.bereinigt("\"\"" + z(0x200B)))
     }
 
     @Test fun erkenntDieFormEchterSchluessel() {
-        assertTrue(GithubAbfrage.formPasst(klassisch))
-        assertTrue(GithubAbfrage.formPasst(fein))
-        assertFalse(GithubAbfrage.formPasst("ghp_kurz"))
-        assertFalse(GithubAbfrage.formPasst("mein-passwort"))
+        assertTrue(GithubSchluessel.formPasst(klassisch))
+        assertTrue(GithubSchluessel.formPasst(fein))
+        assertTrue("alter Schlüssel ohne Kennung", GithubSchluessel.formPasst("0123456789abcdef".repeat(3).take(40)))
+        assertFalse(GithubSchluessel.formPasst("ghp_kurz"))
+        assertFalse(GithubSchluessel.formPasst("mein-passwort"))
     }
 
     @Test fun sendetBereinigtenSchluesselAlsBearer() {
@@ -80,7 +88,7 @@ class GithubAbfrageTest {
     }
 
     @Test fun nichtSendbareZeichenWerdenAlsSchluesselfehlerGemeldetOhneWert() {
-        val f = fehler { abfrage("ghp_ä€wert") }
+        val f = fehler { abfrage("ghp_" + z(0xE4) + "wert") }
         assertEquals(0, f.code)
         assertEquals(GithubAbfrage.NICHT_SENDBAR, f.message)
         assertEquals("nichts gesendet", 0, server.requestCount)
@@ -102,6 +110,51 @@ class GithubAbfrageTest {
     @Test fun verbindungsabbruchBleibtNetzfehler() {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         try { abfrage(klassisch); fail("IOException erwartet") } catch (e: IOException) { /* zentral als Netzunterbrechung eingeordnet */ }
+    }
+
+    @Test fun abgelehnterSchluesselLiestOhneSchluesselUndMeldetDenFehler() {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("{\"message\":\"Bad credentials\"}"))
+        server.enqueue(MockResponse().setBody("[1]"))
+        var gemeldet: GithubAbfrage.GithubFehler? = null
+        assertEquals("[1]", GithubAbfrage.abfragen(client, "/repos/a/b/contents", klassisch, basis = basis, ohneSchluessel = { gemeldet = it }))
+        assertEquals(401, gemeldet!!.code)
+        assertTrue(gemeldet!!.message!!.startsWith(GithubAbfrage.UNGUELTIG))
+        assertEquals("Bearer $klassisch", server.takeRequest().getHeader("Authorization"))
+        assertNull("zweiter Versuch ohne Schlüssel", server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test fun scheitertAuchOhneSchluesselKommtDerUrspruenglicheFehler() {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("{\"message\":\"Bad credentials\"}"))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("{\"message\":\"Not Found\"}"))
+        var gemeldet = false
+        val f = fehler { GithubAbfrage.abfragen(client, "/repos/a/privat", klassisch, basis = basis, ohneSchluessel = { gemeldet = true }) }
+        assertEquals(401, f.code)
+        assertFalse(gemeldet)
+    }
+
+    @Test fun nichtSendbarerSchluesselLiestOhneSchluessel() {
+        server.enqueue(MockResponse().setBody("{}"))
+        var gemeldet: GithubAbfrage.GithubFehler? = null
+        assertEquals("{}", GithubAbfrage.abfragen(client, "/x", "ghp_" + z(0xE4) + "wert", basis = basis, ohneSchluessel = { gemeldet = it }))
+        assertEquals(0, gemeldet!!.code)
+        assertNull(server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test fun andereFehlerOhneZweitenVersuch() {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
+        fehler { GithubAbfrage.abfragen(client, "/x", klassisch, basis = basis, ohneSchluessel = { fail("kein Zweitversuch") }) }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun zweiteAbfragegrenzeUndLeererGrund() {
+        server.enqueue(MockResponse().setResponseCode(403).setBody("{\"message\":\"You have exceeded a secondary rate limit.\"}"))
+        assertTrue(fehler { abfrage(klassisch) }.message!!.startsWith("Die Abfragegrenze von GitHub ist erreicht"))
+        server.enqueue(MockResponse().setResponseCode(429).setBody(""))
+        assertTrue(fehler { abfrage(klassisch) }.message!!.startsWith("Die Abfragegrenze von GitHub ist erreicht"))
+        server.enqueue(MockResponse().setResponseCode(502).setBody("<html>"))
+        assertEquals("GitHub meldet Fehler 502.", fehler { abfrage(klassisch) }.message)
+        server.enqueue(MockResponse().setResponseCode(403).setBody(""))
+        assertEquals("GitHub verweigert das; dem Schlüssel fehlt vermutlich die Berechtigung.", fehler { abfrage(klassisch) }.message)
     }
 
     private fun fehler(block: () -> Unit): GithubAbfrage.GithubFehler =

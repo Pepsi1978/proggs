@@ -572,7 +572,9 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
             // ---------------------------------------------------------------- GitHub
             Bereich("GitHub-Repo") {
                 val mitSchluessel = e.githubToken.isNotBlank()
-                Zeile("Nur lesen", if (mitSchluessel) "Mit Code-Suche" else "Ohne Schlüssel", if (mitSchluessel) f.erfolg else f.textLeise)
+                val formOk = !mitSchluessel || de.frank.jarvis.data.GithubSchluessel.formPasst(e.githubToken)
+                Zeile("Nur lesen", when { !mitSchluessel -> "Ohne Schlüssel"; !formOk -> "Schlüssel hat keine gültige Form"; else -> "Mit Code-Suche" },
+                    when { !mitSchluessel -> f.textLeise; !formOk -> f.gefahr; else -> f.erfolg })
                 Text("Jarvis liest dein ganzes Repo und wertet es aus, ändert dort aber nie etwas. Das geht ohne Schlüssel (60 Abfragen je Stunde). Für die Code-Suche und mehr Abfragen: " +
                     "GitHub → Settings → Developer settings → Fine-grained tokens, Zugriff „Public repositories (read-only)“ genügt.",
                     color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))

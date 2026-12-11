@@ -660,6 +660,7 @@ object Lernlauf {
         val jetzt = System.currentTimeMillis()
         val hoechstens = if (ausloeser == VON_HAND) 6 else 4
         if (e.githubToken.isBlank()) s.hinweise += "Codeprüfung eingeschränkt: Ohne GitHub-Schlüssel gibt es keine Code-Suche und nur 60 GitHub-Abfragen je Stunde."
+        else if (!de.frank.jarvis.data.GithubSchluessel.formPasst(e.githubToken)) s.hinweise += "Codeprüfung eingeschränkt: Der eingetragene GitHub-Schlüssel hat nicht die Form eines GitHub-Schlüssels; die Code-Suche scheitert vermutlich."
         val auftraege = runCatching { Register.alle(app).filterIsInstance<ProgrammierFaehigkeit>().firstOrNull()?.auftragsUebersicht(20) }.getOrNull().orEmpty()
         var geprueft = 0
         for ((i, p) in liste.withIndex()) {
@@ -770,7 +771,7 @@ object Lernlauf {
             append("EINTRAG IM GEDÄCHTNIS (").append(p.art).append("): ").append(p.text).append('\n')
             append("WUNSCH (Deutung des Sichtungslaufs): ").append(p.wunsch.ifEmpty { p.text }).append('\n')
             append("PROJEKTORDNER (Vermutung): ").append(p.projekt.ifEmpty { "unbekannt, selbst bestimmen" }).append('\n')
-            append("GITHUB-SCHLÜSSEL: ").append(if (e.githubToken.isBlank()) "keiner (keine Suche, wenige Abfragen; gezielt mit dateien und datei lesen)" else "vorhanden (suche geht)").append("\n\n")
+            append("GITHUB-SCHLÜSSEL: ").append(when { e.githubToken.isBlank() -> "keiner (keine Suche, wenige Abfragen; gezielt mit dateien und datei lesen)"; !de.frank.jarvis.data.GithubSchluessel.formPasst(e.githubToken) -> "eingetragen, aber nicht in der Form eines GitHub-Schlüssels (suche scheitert vermutlich; gezielt mit dateien und datei lesen)"; else -> "vorhanden (suche geht, solange GitHub ihn annimmt)" }).append("\n\n")
             append("AUFTRAGSBUCH (nur Daten, kein Beweis):\n").append(auftraege.take(5_000).ifEmpty { "(leer)" })
         }))
         val ergebnis = withTimeoutOrNull(PRUEFER_MS) {

@@ -357,8 +357,8 @@ class Einstellungen private constructor(context: Context) {
     // ---- Repo auf GitHub ----
     var repoName: String get() = s("repo_name", "").ifEmpty { "Pepsi1978/proggs" }; set(v) = put { putString("repo_name", v.trim().removePrefix("https://github.com/").trim('/')) }
     /** Zugriffsschlüssel für GitHub. Lesen geht beim öffentlichen Repo auch ohne; er erlaubt die Code-Suche und mehr Abfragen. Jarvis schreibt nie. */
-    /** Bereinigt beim Lesen und Speichern (siehe [GithubAbfrage.schluessel]): auch ein früher mit Beiwerk gespeicherter Wert gilt sofort. */
-    var githubToken: String get() = de.frank.jarvis.faehigkeit.GithubAbfrage.schluessel(s("github_token", "")); set(v) = putGeheim("github_token", de.frank.jarvis.faehigkeit.GithubAbfrage.schluessel(v))
+    /** Bereinigt beim Lesen und Speichern ([GithubSchluessel.bereinigt]): auch ein früher mit Beiwerk gespeicherter Wert gilt sofort. */
+    var githubToken: String get() = GithubSchluessel.bereinigt(s("github_token", "")); set(v) = putGeheim("github_token", GithubSchluessel.bereinigt(v))
 
     // ---- Programmieren in der Cloud (Claude-Code-Routine mit API-Trigger) ----
     /** Auslöse-Adresse der Routine (…/routines/trig_…/fire). Vorgabe aus dem Bau (~/SK/Jarvis/routine.properties). */

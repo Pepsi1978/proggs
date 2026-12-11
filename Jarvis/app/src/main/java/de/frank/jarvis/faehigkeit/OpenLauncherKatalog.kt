@@ -126,9 +126,11 @@ object OpenLauncherKatalog {
         val e = Einstellungen.get(context.applicationContext)
         fun lies(pfad: String): String {
             try {
-                return GithubAbfrage.abfragen(HTTP, "/repos/${e.repoName}/contents/$pfad?ref=main", e.githubToken, GithubAbfrage.ROH)
+                return GithubAbfrage.abfragen(HTTP, "/repos/${e.repoName}/contents/$pfad?ref=main", e.githubToken, GithubAbfrage.ROH,
+                    // Abgelehnter Schlüssel: das öffentliche Angebot ohne Schlüssel lesen, den Schlüsselfehler aber melden.
+                    ohneSchluessel = { f -> de.frank.jarvis.observability.Logbuch.fehler("OpenLauncher-Angebot: GitHub-Schlüssel", f, "ohne Schlüssel gelesen: $pfad") })
             } catch (f: GithubAbfrage.GithubFehler) {
-                throw IllegalStateException("GitHub antwortet mit HTTP ${f.code} für $pfad: ${f.message}", f)
+                throw IllegalStateException(if (f.code == 0) "${f.message} ($pfad nicht abgefragt)" else "GitHub antwortet mit HTTP ${f.code} für $pfad: ${f.message}", f)
             }
         }
         val (neueGruppen, neueStufen) = kotlinx.coroutines.coroutineScope {
