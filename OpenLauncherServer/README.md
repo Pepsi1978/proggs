@@ -20,6 +20,7 @@ Programmieraufträge von Jarvis auf dem Hostinger-Server: dieselben CLIs, Modell
 
 **Fallen auf dem Server:**
 - `/etc/hosts` zeigte den eigenen Namen auf 127.0.1.1, die Brücke kam nicht zum Relay. Geändert in `/etc/hosts` und `/etc/cloud/templates/hosts.debian.tmpl`.
+- Tests per `ssh … sudo -iu jarvis bash -lc` spiegeln nicht die Umgebung der Sitzungen (11.12.2026: Codex „nicht angemeldet“, OpenCode „UnknownError“, beides falsch). Prüfen über `programmieren` mit `ziel=server` oder `tmux -L jarvis capture-pane`.
 - tmux meldet für ein laufendes Startskript immer `bash`. Das Ende einer CLI steht deshalb in `~/.openlauncher/sitzungen/<name>.fertig`.
 - Mehrere Sitzungen teilen sich `~/proggs` und die eine `AGENTS.md` (im Repo ignoriert), wie am Mac: Startet eine andere CLI mit anderem Profil, gilt für eine neu lesende Sitzung dessen Fassung.
 

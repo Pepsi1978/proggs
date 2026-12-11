@@ -1192,6 +1192,35 @@
       "ruecknahme": "Zeile '| 11 | Gemeinsame Datei (etwa `AppViewModel.kt`)' aus dem Kurzcheck von bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
       "kosten": "0 (Bedarfsdatei)",
       "status": "aktiv"
+    },
+    {
+      "id": "M67",
+      "titel": "Python: Datei nie im selben Ausdruck lesen und mit 'w' überschreiben",
+      "datum": "2026-12-11T23:56",
+      "status": "aktiv",
+      "messbar": false,
+      "beleg": "Sitzung 6b1e24b2: open(p,'w').write(f(open(p).read())) leerte OpenLauncher/models.json samt fremder Laufzeitänderungen; Rettung aus dem Autostash kostete ~2 min.",
+      "ort": [
+        "bugs/claude-tooling/python-windows-kurzcheck.md Nr. 17",
+        "bugs/claude-tooling/python-windows.md Nr. 17"
+      ],
+      "pruefung": "Von Hand: in künftigen Sitzungen keine geleerte Datei nach Inline-Python-Ersetzungen.",
+      "ruecknahme": "Zeile '| 17 | Datei in einem Ausdruck lesen und überschreiben' in beiden Dateien entfernen.",
+      "kosten": "eine Zeile in einer Bedarfsdatei"
+    },
+    {
+      "id": "M68",
+      "titel": "Server-Prüfungen nicht per ssh+sudo, sondern über den Sitzungsweg",
+      "datum": "2026-12-11T23:56",
+      "status": "aktiv",
+      "messbar": false,
+      "beleg": "Sitzung 6b1e24b2: ssh+sudo -iu jarvis meldete Codex nicht angemeldet und OpenCode UnknownError; echte Server-Sitzungen liefen fehlerfrei. Falschmeldung an Frank und ~3 min Nachprüfung.",
+      "ort": [
+        "OpenLauncherServer/README.md (Fallen auf dem Server)"
+      ],
+      "pruefung": "Von Hand: keine widerlegten Server-Befunde aus ssh-Tests in späteren Sitzungen.",
+      "ruecknahme": "Zeile '- Tests per `ssh … sudo -iu jarvis bash -lc`' in OpenLauncherServer/README.md entfernen.",
+      "kosten": "eine Zeile in einer Bedarfsdatei"
     }
   ]
 }
