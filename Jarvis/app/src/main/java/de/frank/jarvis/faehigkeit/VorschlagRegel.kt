@@ -50,6 +50,13 @@ object VorschlagRegel {
         return w.none { it in vorbehalt } && !eigeneVorgabe(t) && !eigenerInhalt(t)
     }
 
+    /**
+     * Zustimmung auch mit Zusätzen: Ist der erste Satz eine knappe Zustimmung („Ja, das kannst du bitte übergeben. Außerdem fehlt …“),
+     * gilt das Ganze als Ja zum Angebot; die Zusätze gehören in den Auftrag.
+     */
+    fun zustimmungMitZusatz(zeile: String): Boolean =
+        zustimmung(zeile) || zustimmung(normiert(zeile).split(Regex("(?<=[.!])\\s")).first())
+
     /** Absage auf das Angebot („Nein“, „Vergiss es“, „Lass es sein“). */
     fun absage(zeile: String): Boolean {
         val t = normiert(zeile)
@@ -109,7 +116,7 @@ object VorschlagRegel {
                 val vorige = antworten.dropLast(1).lastOrNull() ?: return KEIN
                 if (!angebot(vorige.value.text)) return KEIN
                 val antwort = davor.subList(vorige.index + 1, letzte.index).lastOrNull { it.vonMir } ?: return KEIN
-                if (!zustimmung(antwort.text) || direkterAuftrag(aktuell.text)) return KEIN
+                if (!zustimmungMitZusatz(antwort.text) || direkterAuftrag(aktuell.text) || absage(aktuell.text)) return KEIN
                 vorige.index to antwort.text
             }
             else -> return KEIN
@@ -121,7 +128,7 @@ object VorschlagRegel {
         val seitStart = davor.take(angebotIndex).let { l -> l.drop(l.indexOfLast { !it.vonMir && it.art in verbrauchend } + 1) }
         if (seitStart.filter { it.vonMir }.takeLast(4).any { direkterAuftrag(it.text) }) return KEIN
         if (absage(zustimmungsText) || eigeneVorgabe(zustimmungsText) || eigenerInhalt(zustimmungsText)) return KEIN
-        if (Regex("\\b(stattdessen|statt|außerdem|zusätzlich)\\b").containsMatchIn(normiert(zustimmungsText))) return KEIN
-        return if (zustimmung(zustimmungsText)) ZUGESTIMMT else OFFEN
+        if (Regex("\\b(stattdessen|statt)\\b").containsMatchIn(normiert(zustimmungsText))) return KEIN
+        return if (zustimmungMitZusatz(zustimmungsText)) ZUGESTIMMT else OFFEN
     }
 }

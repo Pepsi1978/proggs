@@ -1064,6 +1064,7 @@
     {"versionCode": 1055, "versionName": "1.8.1044", "stand": "11.12.2026, 12:47 Uhr", "notiz": "Stimmst du einem von Jarvis vorgeschlagenen Programmierauftrag zu, startet er ohne Modellauswahl direkt mit Opus 5.5."},
     {"versionCode": 1056, "versionName": "1.8.1045", "stand": "11.12.2026, 12:49 Uhr", "notiz": "Das dynamische Antwortdesign entsteht jetzt in Echtzeit: Die Oberfläche startet schon beim Schreiben der Antwort und wächst Baustein für Baustein sichtbar mit Fortschrittsanzeige, statt nachträglich hineinzuspringen."},
     {"versionCode": 1057, "versionName": "1.8.1046", "stand": "11.12.2026, 12:57 Uhr", "notiz": "Die Erkennung bestätigter Jarvis-Vorschläge ist genauer: Eigene Aufträge, genannte Modelle und Absagen behalten die Modellauswahl, ein zweites Ja startet keinen doppelten Auftrag."},
-    {"versionCode": 1058, "versionName": "1.8.1047", "stand": "11.12.2026, 12:58 Uhr", "notiz": "Die Echtzeit-Oberfläche zeigt früh gestartet nur Daten ohne eigene Bewertung, startet neu bei neuen Werkzeug-Ergebnissen, beendet ihre Fortschrittsanzeige sauber und sperrt nach einem Zeichenfehler keine fremden Antworten mehr."}
+    {"versionCode": 1058, "versionName": "1.8.1047", "stand": "11.12.2026, 12:58 Uhr", "notiz": "Die Echtzeit-Oberfläche zeigt früh gestartet nur Daten ohne eigene Bewertung, startet neu bei neuen Werkzeug-Ergebnissen, beendet ihre Fortschrittsanzeige sauber und sperrt nach einem Zeichenfehler keine fremden Antworten mehr."},
+    {"versionCode": 1059, "versionName": "1.8.1048", "stand": "11.12.2026, 13:03 Uhr", "notiz": "Ein Ja mit Zusätzen auf einen Vorschlag von Jarvis, etwa „Ja, übergib das. Außerdem …“, startet ebenfalls direkt mit Opus 5.5."}
 ]
 }

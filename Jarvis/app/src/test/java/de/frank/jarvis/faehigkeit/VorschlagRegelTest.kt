@@ -73,4 +73,9 @@ class VorschlagRegelReviewTest {
         assertEquals(VorschlagRegel.KEIN, stand(jarvis("Soll ich das als Nachtrag an den Programmierer schicken?"), frank("Ja")))
         assertEquals(VorschlagRegel.KEIN, stand(jarvis("Soll ich den Programmierer fragen, wie der Stand ist?"), frank("Ja")))
     }
+
+    @Test fun zustimmungMitZusaetzen() {
+        assertEquals(VorschlagRegel.ZUGESTIMMT, stand(jarvis(angebot), frank("Ja, das kannst du bitte übergeben an den Programmierer als Auftrag. Außerdem finde ich die Einstellung nirgendwo.")))
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja. Aber programmiere stattdessen in Aufgaben einen Filter.")))
+    }
 }
