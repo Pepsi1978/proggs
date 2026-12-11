@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Bereits in JarvisMac 1.0.91 (afff71e06): 6.2 Astra wird automatisch zu 6.3 Astra in allen Modellauswahlen",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-12T00:30:42+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T00:32:06+01:00"
 }
