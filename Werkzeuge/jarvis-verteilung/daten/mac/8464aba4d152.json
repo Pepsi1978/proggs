@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Bereits in JarvisMac 1.0.91 (afff71e06): GPT-6.3 Astra, Vorgabe im Chat, Codex-Client 0.177.1",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-12T00:30:42+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T00:31:55+01:00"
 }
