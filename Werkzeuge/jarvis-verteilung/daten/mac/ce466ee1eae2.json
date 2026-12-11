@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Logik liegt im Handy-Werkzeug programmieren; der Mac ruft es per MCP (ChatGPT-Weg), dort genügt vorschlag=true, keine Mac-Änderung nötig",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-12T00:14:51+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T00:30:26+01:00"
 }
