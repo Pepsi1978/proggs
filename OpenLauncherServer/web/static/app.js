@@ -535,7 +535,8 @@ document.addEventListener("visibilitychange", () => {
 
 // ---- Sprache (TVO): Nur in Jarvis, das Handy nimmt auf und wandelt um. Erscheint von selbst, sobald ein Terminal offen ist, wie das Overlay an den Rechnern.
 const SPRACHE = window.JarvisSprache;
-let automatisch = false, diktatSitzung = null, meldeZeit = null;
+let automatisch = false, diktatSitzung = null, diktatOffen = false, meldeZeit = null;
+const ENTER_NACH_DIKTAT_MS = 500;
 function stimmeZeigen() { if (SPRACHE) $("stimme").hidden = !aktuell; }
 function stimmeMelden(text) {
   const m = $("stimme-meldung");
@@ -556,8 +557,11 @@ function mikroStand(stand) {
 }
 window.stimmeFertig = (text, fehler) => {
   mikroStand("bereit");
+  // Jedes Diktat liefert genau einmal: Ein zweiter Rückruf zum selben Lauf schickt nichts mehr ab.
+  const offen = diktatOffen;
+  diktatOffen = false;
   if (fehler) { stimmeMelden(fehler); return; }
-  if (!text) return;
+  if (!text || !offen) return;
   // Das Diktat gehört zu der Sitzung, in der es begann: nie mit automatischem Absenden in eine andere.
   if (diktatSitzung !== aktuell || !ws || ws.readyState !== 1) { stimmeMelden(`Nicht eingefügt, die Sitzung hat gewechselt: ${text.slice(0, 120)}`); return; }
   // Jedes Diktat endet mit dem Aufgabentrenner " ; " wie am Rechner (TVO, auch mit automatischem Absenden): Die CLI erkennt daran mehrere Aufgaben, die nächste Ansage schließt direkt an.
@@ -565,13 +569,15 @@ window.stimmeFertig = (text, fehler) => {
   if (!kern) return;
   schicke(kern + " ; ");
   const sitzung = aktuell;
-  if (automatisch) setTimeout(() => { if (sitzung === aktuell) schicke("\r"); }, 60);
+  // Das Enter erst deutlich nach dem Text: Codex, Claude Code und die übrigen CLIs halten Eingaben, die so schnell wie eingefügt ankommen, für ein
+  // Einfügen und werten ein Enter kurz danach als Zeilenumbruch. Nach 60 ms blieb das Diktat deshalb stehen; ein späteres Enter (Senden) schickt immer ab.
+  if (automatisch) setTimeout(() => { if (sitzung === aktuell) schicke("\r"); }, ENTER_NACH_DIKTAT_MS);
 };
 if (SPRACHE) {
   $("stimme-mikro").addEventListener("click", () => {
     const stand = $("stimme-mikro").dataset.stand;
     if (stand === "wandelt") return;
-    if (stand === "nimmt") { mikroStand("wandelt"); SPRACHE.stop(); } else { diktatSitzung = aktuell; mikroStand("nimmt"); SPRACHE.start(); }
+    if (stand === "nimmt") { mikroStand("wandelt"); SPRACHE.stop(); } else { diktatSitzung = aktuell; diktatOffen = true; mikroStand("nimmt"); SPRACHE.start(); }
   });
   $("stimme-zeile").addEventListener("click", () => schicke("\u0015"));
   try { automatisch = localStorage.getItem("stimme-auto") === "1"; } catch { /* nur Komfort */ }
