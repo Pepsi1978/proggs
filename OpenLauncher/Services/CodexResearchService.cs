@@ -166,7 +166,9 @@ public sealed class CodexResearchService
             if (string.IsNullOrWhiteSpace(model.Slug) || string.IsNullOrWhiteSpace(model.ProviderId) || string.IsNullOrWhiteSpace(cliTarget))
                 return ReportNull(key, "Modell, Provider oder Zugangsweg fehlt.");
             var models = await GetModelsAsync(ct).ConfigureAwait(false);
-            var selected = models.FirstOrDefault(x => x.Id == settings.Model);
+            // GPT-6.3 Astra ersetzt 6.2 Astra und 6 Astra: ein so gespeichertes Recherche-Modell gilt als 6.3 Astra.
+            var researchModel = settings.Model is "gpt-6.2-astra" or "gpt-6-astra" ? "gpt-6.3-astra" : settings.Model;
+            var selected = models.FirstOrDefault(x => x.Id == researchModel);
             if (selected == null || !selected.Efforts.Contains(settings.Effort))
                 return ReportNull(key, "Bitte ein verfügbares Recherche-Modell und dessen Effort auswählen.");
             Attempts[key] = DateTimeOffset.UtcNow;

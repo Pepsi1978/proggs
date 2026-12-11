@@ -206,7 +206,9 @@ final class CodexResearchService {
             throw ResearchFailure.message("Modell, Provider oder Zugangsweg fehlt.")
         }
         let available = try await models()
-        guard let selected = available.first(where: { $0.id == settings.model }), selected.efforts.contains(settings.effort) else {
+        // GPT-6.3 Astra ersetzt 6.2 Astra und 6 Astra: ein so gespeichertes Recherche-Modell gilt als 6.3 Astra.
+        let researchModel = ["gpt-6.2-astra", "gpt-6-astra"].contains(settings.model) ? "gpt-6.3-astra" : settings.model
+        guard let selected = available.first(where: { $0.id == researchModel }), selected.efforts.contains(settings.effort) else {
             throw ResearchFailure.message("Bitte ein verfügbares Recherche-Modell und dessen Effort speichern.")
         }
         var catalogLevels: [String]?

@@ -1073,6 +1073,7 @@
     {"versionCode": 1064, "versionName": "1.8.1053", "stand": "11.12.2026, 17:46 Uhr", "notiz": "Die Abfrage der Hintergrundaufträge findet jetzt auch Programmieraufträge und meldet dafür keinen falschen Fehler mehr."},
     {"versionCode": 1065, "versionName": "1.8.1054", "stand": "11.12.2026, 23:27 Uhr", "notiz": "GPT-6.3 Astra ist neues Standardmodell für Chats und für Programmieraufträge über OpenLauncher wählbar; GPT-6.2 Astra bleibt wählbar."},
     {"versionCode": 1066, "versionName": "1.8.1055", "stand": "11.12.2026, 23:33 Uhr", "notiz": "Ein Programmierauftrag mit bloß „Astra“ startet wieder direkt, jetzt mit GPT-6.3 Astra; Bilder und Websuche bleiben ohne OpenAI-Wahl bei Terra."},
-    {"versionCode": 1067, "versionName": "1.8.1056", "stand": "11.12.2026, 23:36 Uhr", "notiz": "GPT-6.3 Astra ersetzt GPT-6.2 Astra vollständig: 6.2 Astra steht in keiner Modellauswahl mehr, eine alte Wahl wechselt automatisch auf 6.3 Astra."}
+    {"versionCode": 1067, "versionName": "1.8.1056", "stand": "11.12.2026, 23:36 Uhr", "notiz": "GPT-6.3 Astra ersetzt GPT-6.2 Astra vollständig: 6.2 Astra steht in keiner Modellauswahl mehr, eine alte Wahl wechselt automatisch auf 6.3 Astra."},
+    {"versionCode": 1068, "versionName": "1.8.1057", "stand": "11.12.2026, 23:49 Uhr", "notiz": "Wer vorher GPT-6.2 Astra gewählt hatte und zwischendurch Claude nutzt, landet beim Wechsel zurück zu OpenAI jetzt auf GPT-6.3 Astra statt auf Terra."}
 ]
 }

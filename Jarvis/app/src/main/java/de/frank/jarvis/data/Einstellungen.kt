@@ -238,7 +238,8 @@ class Einstellungen private constructor(context: Context) {
     /** Zuletzt gewähltes Modell je Anbieter, für den Wechsel zwischen OpenAI und Anthropic. */
     fun letztesModell(anbieter: KiAnbieter): CodexModel =
         if (modell.anbieter == anbieter) modell
-        else CodexModel.von(anbieter).firstOrNull { it.name == s(if (anbieter == KiAnbieter.ANTHROPIC) "model_anthropic" else "model_openai", "") }
+        // „ASTRA_62“ (1.8.1054/1055) ist durch GPT-6.3 Astra ersetzt und zählt als ASTRA.
+        else CodexModel.von(anbieter).firstOrNull { it.name == s(if (anbieter == KiAnbieter.ANTHROPIC) "model_anthropic" else "model_openai", "").replace("ASTRA_62", "ASTRA") }
             ?: if (anbieter == KiAnbieter.ANTHROPIC) CodexModel.OPUS else CodexModel.TERRA
     var denkstufe: ReasoningEffort
         get() = ReasoningEffort.entries.firstOrNull { it.name == s("reasoning", "") } ?: ReasoningEffort.LOW

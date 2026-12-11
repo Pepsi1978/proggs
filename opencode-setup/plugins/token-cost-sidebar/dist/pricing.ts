@@ -347,7 +347,8 @@ export function withOpenAIPriorityPricing(model: any, providerID: string, modelI
     }
   }
   // Official OpenAI tariffs, 2026-09-04: keep Astra usable before models.dev catches up.
-  if (baseID === "gpt-6-astra" || baseID === "gpt-6.2-astra") {
+  // GPT-6.3 Astra (11.12.2026): Tarif wie 6.2 Astra angenommen, bis OpenAI oder models.dev einen eigenen nennt.
+  if (baseID === "gpt-6-astra" || baseID === "gpt-6.2-astra" || baseID === "gpt-6.3-astra") {
     const multiplier = serviceTier === "priority" || serviceTier === "fast" ? 2
       : serviceTier === "batch" || serviceTier === "flex" ? 0.5 : 1
     return {
