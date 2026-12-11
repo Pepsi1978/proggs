@@ -1127,6 +1127,23 @@
       "plattform": [
         "mac"
       ]
+    },
+    {
+      "id": "M63",
+      "titel": "AndroidX-API-Änderungen über -sources.jar klären statt javap über alle Klassen",
+      "datum": "2026-12-11T12:00",
+      "beleg": "Sitzung 6cc9219b: javap-Schleife über material3-Klassen lief 60 s ins Zeitlimit und wurde abgebrochen; sources.jar + grep fand die Antwort in 2 s",
+      "ort": [
+        "bugs/android/jetpack-compose.md §10.11"
+      ],
+      "fehler_regex": "for c in .*\\.class.*javap",
+      "aufruf_regex": "javap",
+      "werkzeug": "Bash",
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Kommen weitere javap-Schleifen über ganze Paketordner vor?",
+      "ruecknahme": "Abschnitt '### 10.11 Material3 1.3 → 1.5' in bugs/android/jetpack-compose.md entfernen",
+      "kosten": "0 (Bedarfsdatei)",
+      "status": "aktiv"
     }
   ]
 }

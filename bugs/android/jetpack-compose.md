@@ -829,6 +829,13 @@ SearchBar-Modell (`SearchBarState` + `ExpandedFullScreenSearchBar`).
 **Grenze:** Animierte Eingaben nicht versehentlich einfrieren; hochfrequente Reads möglichst im Zeichenblock belassen. Caching ist keine Erlaubnis, Clipping oder Alpha-Komposition zu verändern.
 **Quelle:** Eigener statischer Fund, `Experimente/ui/theme/Effekte.kt`, 07.09.2026; Build und Update auf SM_F971B erfolgreich, keine visuelle oder Performance-Verifikation. Prävention: Best Practices §11.
 
+---
+
+### 10.11 Material3 1.3 → 1.5: `ExposedDropdownMenu` und `MenuAnchorType` „Unresolved reference“
+**Symptom:** Nach BOM-Sprung (2025.01 → 2026.12) kompiliert `menuAnchor(MenuAnchorType.PrimaryNotEditable)` und `ExposedDropdownMenu(…)` im `ExposedDropdownMenuBox`-Block nicht mehr.
+**Fix:** `ExposedDropdownMenuAnchorType.PrimaryNotEditable`; `ExposedDropdownMenu` ist jetzt Erweiterung `ExposedDropdownMenuBoxScope.ExposedDropdownMenu` → `import androidx.compose.material3.ExposedDropdownMenu` (Member ist `HIDDEN`).
+**Schneller finden:** API-Änderungen über das `-sources.jar` von dl.google.com (`…/material3-android/<v>/material3-android-<v>-sources.jar`) per grep klären, nie `javap` über alle Klassen (>60 s). Quelle: Jarvis 1.8.1037, 11.12.2026.
+
 ## 11. Fix-Status — was belegt behoben ist und was offen bleibt
 
 > **Ehrlichkeits-Pflicht (Skill-Vorgabe):** Strikt getrennt nach Beleg-Staerke. Compose-Bugs
