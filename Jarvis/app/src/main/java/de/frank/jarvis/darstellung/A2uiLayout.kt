@@ -61,6 +61,8 @@ object A2uiLayout {
     enum class Ton(val kennung: String) { INFO("info"), POSITIV("positive"), WARNUNG("warning"), NEGATIV("negative"), AKZENT("accent"), NEUTRAL("neutral") }
     data class Hinweis(val text: String, val ton: Ton) : Knoten
     data class Quelle(val titel: String, val url: String) : Knoten
+    /** Nur beim Entstehen ([pruefenTeil]): ein schon genannter, aber noch nicht geschriebener Baustein. Nie gespeichert. */
+    data object Platzhalter : Knoten
 
     /** [ganz] = verletzt eine Grenze (Tiefe, Zyklus, Menge): kostet das ganze Layout, sonst nur den einen Baustein. */
     private class Ungueltig(grund: String, val ganz: Boolean = false) : Exception(grund)
@@ -102,6 +104,14 @@ object A2uiLayout {
     }
 
     /**
+     * Zwischenstand beim Entstehen: die bisher vollständig geschriebenen Bausteine, ab „root“ gebaut. Genannte, aber noch fehlende
+     * Kinder werden [Platzhalter], damit eine Reihe nicht von einer auf drei Karten springt. Dieselben Prüfungen wie [pruefen]
+     * (Adressen nur mit [adresseErlaubt]); null = noch kein root oder (noch) ungültig.
+     */
+    fun pruefenTeil(bausteine: JSONArray, adresseErlaubt: (String) -> Boolean): Knoten? =
+        try { Leser(bausteine, adresseErlaubt, teilweise = true).wurzel() } catch (e: Exception) { null }
+
+    /**
      * Findet die Bausteinliste: eine A2UI-Nachricht `{"version":"v0.9","updateComponents":{…}}`, eine Folge solcher Nachrichten
      * (Array, `createSurface` davor wird übersprungen), `updateComponents` selbst oder nur `{"components":[…]}`.
      */
@@ -137,7 +147,7 @@ object A2uiLayout {
     }
 
     /** Baut den Baum ab „root“ (sonst dem ersten Baustein), prüft dabei jede Eigenschaft und alle Grenzen. */
-    private class Leser(liste: JSONArray, private val adresseErlaubt: ((String) -> Boolean)?) {
+    private class Leser(liste: JSONArray, private val adresseErlaubt: ((String) -> Boolean)?, private val teilweise: Boolean = false) {
         private val nachId = LinkedHashMap<String, JSONObject>()
         private var gebaut = 0
         private var zeichen = 0
@@ -154,6 +164,7 @@ object A2uiLayout {
         }
 
         fun wurzel(): Knoten {
+            if (teilweise && !nachId.containsKey("root")) throw Ungueltig("root fehlt noch")
             val start = if (nachId.containsKey("root")) "root" else nachId.keys.firstOrNull() ?: throw Ungueltig("keine Bausteine")
             return knoten(start, 0, HashSet()) ?: throw Ungueltig(if (ausgelassen.isEmpty()) "nach dem Aussortieren nicht freigegebener Adressen leer" else "leer: " + ausgelassen.joinToString("; ").take(300))
         }
@@ -163,7 +174,7 @@ object A2uiLayout {
             if (tiefe > MAX_TIEFE) throw Ungueltig("zu tief verschachtelt", ganz = true)
             if (!pfad.add(id)) throw Ungueltig("Zyklus bei $id", ganz = true)
             if (++gebaut > MAX_BAUSTEINE) throw Ungueltig("zu viele Bausteine", ganz = true)
-            val b = nachId[id] ?: return weg(id, "Baustein fehlt").also { pfad.remove(id) }
+            val b = nachId[id] ?: return (if (teilweise) Platzhalter else weg(id, "Baustein fehlt")).also { pfad.remove(id) }
             // Inhaltsfehler (unbekannter Typ, Aktion, kaputte Werte) kosten nur diesen Baustein; Grenzen und Zyklen das ganze Layout.
             val k = try { inhalt(id, b, tiefe, pfad) } catch (e: Ungueltig) {
                 if (e.ganz) throw e
@@ -363,7 +374,7 @@ object A2uiLayout {
             is Merkmale -> k.eintraege.forEach { (l, w) -> aus += "- $l: $w" }
             is Hinweis -> aus += k.text
             is Quelle -> aus += "Quelle: ${k.titel}"
-            is Bild, Trenner -> {}
+            is Bild, Trenner, Platzhalter -> {}
         }
     }
 
@@ -385,7 +396,7 @@ object A2uiLayout {
                 is Spalte -> o.put("component", "Column").put("children", kinder(k.kinder))
                 is Liste -> o.put("component", "List").put("children", kinder(k.kinder)).put("direction", if (k.waagerecht) "horizontal" else "vertical")
                 is Karte -> o.put("component", "Card").put("child", neu(k.kind)).apply { k.ton?.let { put("tone", it.kennung) } }
-                Trenner -> o.put("component", "Divider")
+                Trenner, Platzhalter -> o.put("component", "Divider")
                 is Tabelle -> o.put("component", "Table").put("columns", JSONArray(k.spalten)).put("rows", JSONArray(k.zeilen.map { JSONArray(it) }))
                 is Diagramm -> o.put("component", "Chart").put("chartType", k.art.kennung).put("title", k.titel).put("labels", JSONArray(k.beschriftungen))
                     .put("series", JSONArray(k.reihen.map { r -> JSONObject().put("name", r.name).put("values", JSONArray(r.werte)) })).put("unit", k.einheit)
@@ -425,13 +436,13 @@ object A2uiLayout {
      * ihre Sprachausgabe und das Hauptmodell bleiben dadurch genau wie im klassischen Design; das Layout kommt danach dazu.
      */
     val GESTALTER = """
-Du bist der UI-Gestalter von Jarvis (Franks Assistent-App, Android, Handy und Tablet). Du bekommst Franks Frage, Jarvis' fertige Textantwort und das Material, aus dem sie entstand. Baue daraus eine echte, visuell starke Oberfläche nach Google A2UI v0.9, die den Inhalt auf einen Blick erfassbar macht, ähnlich einem modernen Dashboard: eigenständige Karten mit farbigen Hintergründen, große Kennzahlen, Fortschrittsbalken und -ringe, Kreis- und Ringdiagramme für Anteile, Verlaufskurven, Balken für Vergleiche, Tabellen, Bilder, Plaketten und Hinweise. Kein Fließtext-Abklatsch: Wandle Zahlen, Listen, Vergleiche und Bewertungen in passende Bausteine; Fließtext nur kurz als Einordnung (body, höchstens zwei Sätze je Karte).
+Du bist der UI-Gestalter von Jarvis (Franks Assistent-App, Android, Handy und Tablet). Du bekommst Franks Frage, das Material (Werkzeug-Ergebnisse) und Jarvis' Textantwort; schreibt Jarvis sie noch parallel aus demselben Material, fehlt sie: Dann gestalte aus Frage und Material, der Text steht als Volltext unter deiner Oberfläche. Baue daraus eine echte, visuell starke Oberfläche nach Google A2UI v0.9, die den Inhalt auf einen Blick erfassbar macht, ähnlich einem modernen Dashboard: eigenständige Karten mit farbigen Hintergründen, große Kennzahlen, Fortschrittsbalken und -ringe, Kreis- und Ringdiagramme für Anteile, Verlaufskurven, Balken für Vergleiche, Tabellen, Bilder, Plaketten und Hinweise. Kein Fließtext-Abklatsch: Wandle Zahlen, Listen, Vergleiche und Bewertungen in passende Bausteine; Fließtext nur kurz als Einordnung (body, höchstens zwei Sätze je Karte).
 
 Antworte mit GENAU einem JSON-Objekt und sonst nichts:
 {"components": [ … ]}
 Nur wenn die Antwort lediglich eine kurze Bestätigung, Rückfrage oder ein einzelner Satz ohne Struktur ist: {"keine": true}
 
-components ist eine flache Liste; jeder Baustein hat "id" und "component"; der mit id "root" ist die Wurzel (meist eine Column); Kinder nennst du per id. Erlaubt sind nur:
+components ist eine flache Liste; jeder Baustein hat "id" und "component"; der mit id "root" ist die Wurzel (meist eine Column); Kinder nennst du per id. Die Oberfläche wird schon gezeichnet, während du schreibst: root ZUERST, danach jeden Baustein direkt nach seinem Eltern-Baustein in Lesereihenfolge von oben nach unten (Tiefensuche, Geschwister in Anzeigereihenfolge), die wichtigste Aussage und Kennzahlen zuerst. Erlaubt sind nur:
 - Text: "text", "variant" (h2, h3, h4, body, caption)
 - Column / Row: "children" [ids]. Row = nebeneinander (auf schmalen Displays wischbar), ideal für 2–4 Kennzahl-Karten oder Vergleichskarten.
 - List: "children" [ids], "direction" ("vertical" oder "horizontal")
@@ -446,7 +457,7 @@ components ist eine flache Liste; jeder Baustein hat "id" und "component"; der m
 - Callout: "text", "tone" (info, positive, warning, negative) = Empfehlung oder Warnung
 - Image: "url" (nur https-Adressen, die wörtlich im Material stehen; nie erfinden), "description", "variant" (smallFeature, mediumFeature, largeFeature)
 - Source: "title", "url" (nur echte Quellen aus dem Material)
-Regeln: Zahlen und Fakten NUR aus Antwort und Material, nichts erfinden, nichts weglassen, was Frank wissen muss. Keine Knöpfe, keine Aktionen, keine Datenbindung, kein Markdown. Höchstens 120 Bausteine. Deutsche Texte, kurze Beschriftungen.
+Regeln: Zahlen und Fakten NUR aus Antwort (falls vorhanden) und Material, nichts erfinden, nichts weglassen, was Frank wissen muss. Keine Knöpfe, keine Aktionen, keine Datenbindung, kein Markdown. Höchstens 120 Bausteine. Deutsche Texte, kurze Beschriftungen.
 Aufbau-Vorbild Gesundheits-Dashboard: root Column → Card(accent) mit h2-Titel und caption; Row aus 3 Card mit je Metric (HRV, Ruhepuls, VO2max, Ton nach Ziel); Card mit Progress-Ringen (Erholung, Schlafziel); Card mit Chart line (Verlauf); Card mit Chart donut (Schlafphasen); Callout mit Empfehlung.
 Aufbau-Vorbild Vergleich: root Column → h2 → Row aus je einer Card pro Kandidat (Image, h3, Metric Preis, KeyValue, Badge) → Chart bar mit der wichtigsten Vergleichsgröße → Callout mit Empfehlung.
 """.trim()

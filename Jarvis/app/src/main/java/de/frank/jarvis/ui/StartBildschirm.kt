@@ -438,6 +438,10 @@ fun StartBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: Component
                     val extra = if (vonUnten && p.height > 0) LISTEN_ABSTAND.roundToPx() else 0
                     layout(p.width, p.height + extra) { p.place(0, 0) }
                 }, verticalArrangement = Arrangement.spacedBy(LISTEN_ABSTAND)) {
+                    // Dynamisches Design: Die Oberfläche wächst schon, während Jarvis die Antwort noch schreibt.
+                    if (vm.einstellungen.dynamischesDesign) vm.laufenderEntwurf?.let { e ->
+                        Box(Modifier.fillMaxWidth().widthIn(max = 720.dp).padding(start = 2.dp, end = 4.dp, top = 2.dp)) { de.frank.jarvis.darstellung.EntstehendeFlaeche(e) }
+                    }
                     ProgrammierAktivitaet(vm)
                     if (vm.denkt) TaetigkeitsZeile(vm)
                     if (vm.nachtragSeit > 0) NachtragsZeile(vm.nachtragSeit)
@@ -585,15 +589,10 @@ private fun Blase(vm: AppViewModel, nummer: Int, n: Nachricht) {
                         // Ausgeschaltet oder ohne Layout (alte Chats, kurze Antworten, Fehler) bleibt alles wie im klassischen Design.
                         val dynamisch = vm.einstellungen.dynamischesDesign
                         val layout = if (dynamisch && n.darstellung.isNotEmpty()) remember(n.darstellung) { de.frank.jarvis.darstellung.A2uiLayout.lesenGespeichert(n.darstellung) } else null
-                        if (layout != null) de.frank.jarvis.darstellung.DynamischeAntwort(n.darstellung, layout, n.text, form)
-                        else Column(form) {
-                            AntwortText(n.text)
-                            // Der Gestalter baut das Layout gerade (nach der Antwort, getippt wie gesprochen).
-                            if (dynamisch && n.darstellung.isEmpty() && n.text in vm.gestaltetGerade) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = f.primaer, strokeWidth = 2.dp)
-                                Text("Jarvis gestaltet die Antwort …", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
-                            }
-                        }
+                        // Die Oberfläche entsteht gerade (Gestalter streamt): dieselbe Antwort-Fläche vom ersten Baustein bis zum Endlayout.
+                        val entwurf = if (dynamisch && layout == null) vm.entwuerfe[n.text] else null
+                        if (layout != null || entwurf != null) de.frank.jarvis.darstellung.DynamischeAntwort(n.darstellung, layout, n.text, form, entwurf)
+                        else AntwortText(n.text, form)
                     }
                 }
             }

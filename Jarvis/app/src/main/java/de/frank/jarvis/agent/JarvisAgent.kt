@@ -183,12 +183,18 @@ class JarvisAgent(context: Context) {
          * (Franks Frage und die Werkzeug-Ergebnisse dieses Laufs). Die Antwort selbst und die Anweisung ans Modell ändern sich dadurch nicht.
          */
         fuerGestaltung: ((String) -> Unit)? = null,
+        /**
+         * Dynamisches Design in Echtzeit: Beginnt ein Modellschritt erkennbar mit der fertigen Antwort ({"antwort": …}) und hat
+         * dieser Lauf Werkzeug-Ergebnisse, bekommt dieser Rückruf sofort deren Stoff, damit der Gestalter parallel zum Schreiben startet.
+         * Darf nicht blockieren (läuft im Strom des Modells).
+         */
+        beiAntwortBeginn: ((String) -> Unit)? = null,
     ): String? =
         // Nie auf dem Hauptfaden: Anweisung bauen, JSON lesen und Werkzeuge ließen sonst die Oberfläche ruckeln.
         withContext(Dispatchers.Default) {
             val gespraech = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung]?.id
             versucheIntern(auftrag, verlauf, zeitlimitMs, maxSchritte, beiSchritt, rolle, mitInternet, ablageTitel, ablageDauerhaft, lernen, abschluss, beiAenderung, bilder,
-                modell ?: einstellungen.modell, denkstufe ?: einstellungen.denkstufe, schnell, beiAbbruch, beiZeitablauf, beiTokenlimit, beiErstemSatz, beiDenken, fuerGestaltung)
+                modell ?: einstellungen.modell, denkstufe ?: einstellungen.denkstufe, schnell, beiAbbruch, beiZeitablauf, beiTokenlimit, beiErstemSatz, beiDenken, fuerGestaltung, beiAntwortBeginn)
                 // Nur die Antwort an Frank (Chat, Sprache): Welche abgerufenen News-Kompass-Meldungen sie nennt, gilt ab jetzt als genannt.
                 .also { if (lernen && rolle == null && it != null && gespraech != null) runCatching { de.frank.jarvis.news.NewsGedaechtnis.antwortGegeben(app, it, gespraech) } }
         }
@@ -216,6 +222,7 @@ class JarvisAgent(context: Context) {
         beiErstemSatz: ((String) -> Unit)?,
         beiDenken: () -> Unit,
         fuerGestaltung: ((String) -> Unit)?,
+        beiAntwortBeginn: ((String) -> Unit)?,
     ): String? {
         if (!auth.kannDenken(modell)) { beiAbbruch(if (modell.istAnthropic) "Für ${modell.label} fehlt der Anthropic-API-Schlüssel" else "Jarvis ist nicht mit ChatGPT angemeldet"); return null }
         // Regeln und Notizen über Frank schreibt Jarvis nur im Gespräch mit Frank. Agenten und die Tagesauswertung lesen fremde Texte (Internet, Mails) und haben beides nur vor Augen.
@@ -315,10 +322,12 @@ class JarvisAgent(context: Context) {
                 beiDenken()
                 var erstesZeichen = 0L
                 val strom = beiErstemSatz?.let { AntwortStrom() }
+                val antwortBeginn = if (beiAntwortBeginn != null && rolle == null) AntwortBeginn() else null
                 val eingabeVorher = zaehler?.eingabe ?: 0L
                 val roh = try { auth.streamChat(anweisungText, zuege, modell, denkstufe, onUsage = { verbraucht += it }, onDelta = { d ->
                     if (erstesZeichen == 0L) { erstesZeichen = System.currentTimeMillis() - modellBeginn; if (messen) Antwortkette.punkt(if (schritte == 1) "Denken" else "Denken $schritte") }
                     strom?.neu(d)?.let { satz -> beiErstemSatz?.invoke(satz) }
+                    if (antwortBeginn?.neu(d) == true) gestaltungsStoff(zuege, laufAb).takeIf { it.isNotBlank() }?.let { beiAntwortBeginn?.invoke(it) }
                 }) } finally {
                     // Anteil des Gedächtnisses an dieser Eingabe, nach Zeichen geschätzt (Gesamtbild und Nachgeladenes gegen alles Gesendete).
                     zaehler?.let { z ->
@@ -707,35 +716,72 @@ class JarvisAgent(context: Context) {
     private fun gestaltungsStoff(zuege: List<ChatTurn>, laufAb: Int): String =
         zuege.drop(laufAb).filter { it.role == "user" && it.text.startsWith("WERKZEUG-ERGEBNIS") }.joinToString(STOFF_TRENNER) { it.text }.takeLast(STOFF_ZEICHEN)
 
-    /** Ergebnis von [gestalten]: das kanonische Layout oder warum es keins gibt (fürs Logbuch). */
-    data class Gestaltung(val layout: String?, val grund: String)
+    /** Ergebnis von [gestalten]: das kanonische Layout oder warum es keins gibt (fürs Logbuch), dazu die Zeiten fürs Messen. */
+    data class Gestaltung(val layout: String?, val grund: String, val erstesZeichenMs: Long = 0L, val ersterBausteinMs: Long = 0L)
+
+    /** Erkennt am Anfang eines Modellschritts, ob er die fertige Antwort ist ({"antwort": …}), genau einmal je Schritt. */
+    private class AntwortBeginn {
+        private val anfang = StringBuilder()
+        private var fertig = false
+        fun neu(d: String): Boolean {
+            if (fertig) return false
+            anfang.append(d)
+            val doppelpunkt = anfang.indexOf(":")
+            if (doppelpunkt < 0 && anfang.length < 80) return false
+            fertig = true
+            return ANTWORT_ANFANG.containsMatchIn(if (doppelpunkt >= 0) anfang.substring(0, doppelpunkt + 1) else anfang)
+        }
+    }
 
     /**
-     * Dynamisches Antwortdesign: Ein eigener, kurzer Modellschritt NACH der fertigen Antwort baut daraus eine A2UI-Oberfläche.
-     * Die Antwort und ihre Sprachausgabe sind dann schon unterwegs; das Layout kommt nur dazu. Bilder und Quellen bleiben nur,
-     * wenn ihre Adresse wörtlich im Stoff (Franks Worte, Werkzeug-Ergebnisse) oder in der Antwort stand.
+     * Dynamisches Antwortdesign: Ein eigener, kurzer Modellschritt baut eine A2UI-Oberfläche, früh parallel zur Antwort ([antwort]
+     * null, nur Frage und Werkzeug-Ergebnisse) oder nach ihr. Er streamt: Jeder fertige Baustein geht geprüft als Zwischenstand an
+     * [zwischenstand] (höchstens alle [ZWISCHEN_MS]), damit die Oberfläche sichtbar wächst. Bilder und Quellen bleiben nur, wenn
+     * ihre Adresse wörtlich im Stoff (Franks Worte, Werkzeug-Ergebnisse) stand, auch in jedem Zwischenstand.
      */
-    suspend fun gestalten(frage: String, antwort: String, stoff: String): Gestaltung = withContext(Dispatchers.Default) {
+    suspend fun gestalten(frage: String, antwort: String?, stoff: String, zwischenstand: ((de.frank.jarvis.darstellung.A2uiLayout.Knoten, Int) -> Unit)? = null): Gestaltung = withContext(Dispatchers.Default) {
         val beginn = System.currentTimeMillis()
-        val auftrag = "FRAGE VON FRANK:\n${frage.take(2_000)}\n\nJARVIS' ANTWORT (Text, wird vorgelesen):\n${antwort.take(8_000)}\n\nMATERIAL (Werkzeug-Ergebnisse dieses Laufs):\n${stoff.ifBlank { "(keins)" }}"
-        val roh = withTimeoutOrNull(GESTALTEN_MS) {
-            try { auth.streamChat(de.frank.jarvis.darstellung.A2uiLayout.GESTALTER, listOf(ChatTurn("user", auftrag)), einstellungen.modell, de.frank.jarvis.auth.ReasoningEffort.LOW) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { Logbuch.fehler("A2UI: Gestalter", e); null }
-        } ?: return@withContext Gestaltung(null, "Gestalter ohne Ergebnis (Zeitlimit von ${GESTALTEN_MS / 1000} s oder Modellfehler)")
-        val start = roh.indexOf('{')
-        val ende = roh.lastIndexOf('}')
-        val json = (if (start >= 0 && ende > start) runCatching { JSONObject(roh.substring(start, ende + 1)) }.getOrNull() else null)
-            ?: return@withContext Gestaltung(null, "Gestalter lieferte kein JSON")
-        if (json.optBoolean("keine")) return@withContext Gestaltung(null, "keine passende Darstellung für diese Antwort")
+        val antwortTeil = if (antwort != null) "JARVIS' ANTWORT (Text, wird vorgelesen):\n${antwort.take(8_000)}"
+            else "JARVIS' ANTWORT: wird gerade parallel aus demselben Material geschrieben und steht als Volltext unter deiner Oberfläche."
+        val auftrag = "FRAGE VON FRANK:\n${frage.take(2_000)}\n\n$antwortTeil\n\nMATERIAL (Werkzeug-Ergebnisse dieses Laufs):\n${stoff.ifBlank { "(keins)" }}"
         // Bild- und Quelladressen nur aus Franks Frage und aus Werkzeug-Ergebnissen, nie aus der Antwort des Modells und nie aus
         // Fremdinhalten (Mails): sonst lüde die App erfundene Adressen oder Tracking-Pixel.
         val erlaubt = stoff.split(STOFF_TRENNER).filterNot { teil -> FREMDINHALT.any { teil.contains(it) } } + frage
-        val p = de.frank.jarvis.darstellung.A2uiLayout.pruefen(json.toString()) { url -> erlaubt.any { t -> t.contains(url) || t.contains(url.replace("/", "\\/")) } }
-        val w = p.wurzel ?: return@withContext Gestaltung(null, "verworfen: ${p.grund}")
+        val frei = { url: String -> erlaubt.any { t -> t.contains(url) || t.contains(url.replace("/", "\\/")) } }
+        val strom = de.frank.jarvis.darstellung.A2uiStrom()
+        var erstesZeichen = 0L
+        var ersterBaustein = 0L
+        var zuletzt = 0L
+        val roh = withTimeoutOrNull(GESTALTEN_MS) {
+            try {
+                auth.streamChat(de.frank.jarvis.darstellung.A2uiLayout.GESTALTER, listOf(ChatTurn("user", auftrag)), einstellungen.modell, de.frank.jarvis.auth.ReasoningEffort.LOW, onDelta = { d ->
+                    if (erstesZeichen == 0L) erstesZeichen = System.currentTimeMillis() - beginn
+                    if (zwischenstand != null && strom.neu(d)) {
+                        val jetzt = System.currentTimeMillis()
+                        if (ersterBaustein == 0L || jetzt - zuletzt >= ZWISCHEN_MS) {
+                            de.frank.jarvis.darstellung.A2uiLayout.pruefenTeil(strom.bausteine, frei)?.let { w ->
+                                zuletzt = jetzt
+                                if (ersterBaustein == 0L) ersterBaustein = jetzt - beginn
+                                zwischenstand(w, strom.bausteine.length())
+                            }
+                        }
+                    }
+                })
+            }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { Logbuch.fehler("A2UI: Gestalter", e); null }
+        } ?: return@withContext Gestaltung(null, "Gestalter ohne Ergebnis (Zeitlimit von ${GESTALTEN_MS / 1000} s oder Modellfehler)", erstesZeichen, ersterBaustein)
+        val start = roh.indexOf('{')
+        val ende = roh.lastIndexOf('}')
+        val json = (if (start >= 0 && ende > start) runCatching { JSONObject(roh.substring(start, ende + 1)) }.getOrNull() else null)
+            ?: return@withContext Gestaltung(null, "Gestalter lieferte kein JSON", erstesZeichen, ersterBaustein)
+        if (json.optBoolean("keine")) return@withContext Gestaltung(null, "keine passende Darstellung für diese Antwort", erstesZeichen, ersterBaustein)
+        val p = de.frank.jarvis.darstellung.A2uiLayout.pruefen(json.toString(), frei)
+        val w = p.wurzel ?: return@withContext Gestaltung(null, "verworfen: ${p.grund}", erstesZeichen, ersterBaustein)
         val layout = de.frank.jarvis.darstellung.A2uiLayout.kanonisch(w)
-        Logbuch.dauer("A2UI: Gestalter", System.currentTimeMillis() - beginn, "${layout.length} Zeichen" + (if (p.ausgelassen.isEmpty()) "" else ", ausgelassen: " + p.ausgelassen.joinToString("; ").take(300)))
-        Gestaltung(layout, "")
+        Logbuch.dauer("A2UI: Gestalter", System.currentTimeMillis() - beginn, "${layout.length} Zeichen, " + (if (antwort == null) "früh parallel zur Antwort" else "nach der Antwort") +
+            ", erstes Zeichen nach $erstesZeichen ms, erster Baustein nach $ersterBaustein ms" + (if (p.ausgelassen.isEmpty()) "" else ", ausgelassen: " + p.ausgelassen.joinToString("; ").take(300)))
+        Gestaltung(layout, "", erstesZeichen, ersterBaustein)
     }
 
     /** Holt das JSON-Objekt aus der Modellantwort, auch wenn es in Text oder Codezäune eingepackt ist. */
@@ -765,6 +811,10 @@ class JarvisAgent(context: Context) {
         /** Dynamisches Design: so viel Stoff (Frage und Werkzeug-Ergebnisse) bekommt der Gestalter, und so lange darf er brauchen. */
         private const val STOFF_ZEICHEN = 24_000
         private const val GESTALTEN_MS = 90_000L
+        /** Höchstens so oft zeichnet die entstehende Oberfläche einen neuen Zwischenstand (der erste Baustein kommt sofort). */
+        private const val ZWISCHEN_MS = 250L
+        /** Ein Modellschritt, der so beginnt, ist die fertige Antwort (auch in einem Codezaun). */
+        private val ANTWORT_ANFANG = Regex("^\\s*(```(json)?\\s*)?\\{\\s*\"antwort\"\\s*:")
         private const val STOFF_TRENNER = "\n\n═══\n\n"
         /** Ergebnisse mit Mail-Inhalten (Fremde, mögliche Tracking-Pixel): deren Adressen gibt der Gestalter nie frei. */
         private val FREMDINHALT = listOf("Inhalt von Fremden", "mail_lesen", "mail_details", "wichtige_mails")

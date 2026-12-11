@@ -1,6 +1,7 @@
 package de.frank.jarvis.darstellung
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,21 +68,18 @@ import de.frank.jarvis.ui.theme.glas
  * Eine Antwort im dynamischen Design: oben die geprüfte Darstellung [wurzel], darunter aufklappbar der vollständige Text
  * (derselbe wie im klassischen Design; Kopieren und Vorlesen nutzen ihn unverändert). Die Breite entscheidet, nicht das Gerät:
  * Außendisplay schmal (Vergleiche wischbar), geöffnetes Fold und Tablet breit (Vergleiche nebeneinander).
+ * Entsteht die Oberfläche noch ([entwurf], [wurzel] null), wächst sie hier Baustein für Baustein; das Endlayout ersetzt sie an
+ * derselben Stelle, ohne Umbau. Kam der Text vor dem ersten Baustein, bleibt er offen und klappt nicht von selbst zu.
  */
 @Composable
-fun DynamischeAntwort(layout: String, wurzel: Knoten, text: String, modifier: Modifier = Modifier) {
+fun DynamischeAntwort(layout: String, wurzel: Knoten?, text: String, modifier: Modifier = Modifier, entwurf: A2uiEntwurf? = null) {
     val f = LocalFarben.current
     // Ist genau dieses Layout schon einmal beim Zeichnen abgestürzt, bleibt die Antwort klassisch (Grund steht im Logbuch).
-    if (A2uiSchutz.gesperrt(layout)) { AntwortText(text, modifier); return }
-    var textOffen by rememberSaveable(text) { mutableStateOf(false) }
-    // Absturzschutz: Solange diese Antwort gezeichnet wird, gilt ihr Layout als aktiv (nur im Speicher, ohne Plattenzugriff).
-    val schluessel = remember(layout) { A2uiSchutz.schluessel(layout) }
-    remember(schluessel) { A2uiSchutz.aktiv(schluessel) }
-    androidx.compose.runtime.DisposableEffect(schluessel) { onDispose { A2uiSchutz.inaktiv(schluessel) } }
+    if (wurzel != null && A2uiSchutz.gesperrt(layout)) { AntwortText(text, modifier); return }
+    var textOffen by rememberSaveable(text) { mutableStateOf(entwurf != null && entwurf.wurzel == null) }
     Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Gezeichnet über die offizielle A2UI-Laufzeit (androidx.a2ui.compose); bis die Fläche bereit ist und nach einem Fehler
-        // der Bibliothek zeichnet der eigene Weg dieselben Bausteine.
-        A2uiBibliothekFlaeche(layout) { Baustein(wurzel, f) }
+        if (wurzel != null) FertigeFlaeche(layout, wurzel, f)
+        else if (entwurf != null) EntstehendeFlaeche(entwurf)
         Row(
             Modifier.clip(RoundedCornerShape(12.dp))
                 .semantics { contentDescription = if (textOffen) "Volltext ausblenden" else "Volltext anzeigen" }
@@ -93,6 +91,49 @@ fun DynamischeAntwort(layout: String, wurzel: Knoten, text: String, modifier: Mo
         }
         if (textOffen) AntwortText(text)
     }
+}
+
+/** Das geprüfte Endlayout, mit Absturzschutz über die offizielle A2UI-Laufzeit gezeichnet. */
+@Composable
+private fun FertigeFlaeche(layout: String, wurzel: Knoten, f: Farben) {
+    // Absturzschutz: Solange diese Antwort gezeichnet wird, gilt ihr Layout als aktiv (nur im Speicher, ohne Plattenzugriff).
+    val schluessel = remember(layout) { A2uiSchutz.schluessel(layout) }
+    remember(schluessel) { A2uiSchutz.aktiv(schluessel) }
+    androidx.compose.runtime.DisposableEffect(schluessel) { onDispose { A2uiSchutz.inaktiv(schluessel) } }
+    // Gezeichnet über die offizielle A2UI-Laufzeit (androidx.a2ui.compose); bis die Fläche bereit ist und nach einem Fehler
+    // der Bibliothek zeichnet der eigene Weg dieselben Bausteine.
+    A2uiBibliothekFlaeche(layout) { Baustein(wurzel, f) }
+}
+
+/**
+ * Die Oberfläche, während der Gestalter sie schreibt: Fortschrittszeile (Bausteine, Sekunden) und darunter, was schon fertig ist,
+ * über den eigenen Zeichenweg (Zwischenstände gehen nie an die Bibliothek und werden nie gespeichert). Noch fehlende, schon
+ * genannte Bausteine stehen als pulsierende Platzhalter da.
+ */
+@Composable
+fun EntstehendeFlaeche(entwurf: A2uiEntwurf) {
+    val f = LocalFarben.current
+    var jetzt by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(entwurf) { while (true) { jetzt = System.currentTimeMillis(); kotlinx.coroutines.delay(1_000) } }
+    val sekunden = ((jetzt - entwurf.beginn) / 1_000).coerceAtLeast(0)
+    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = f.primaer, strokeWidth = 2.dp)
+            val n = entwurf.bausteine
+            Text((if (n == 0) "Jarvis gestaltet die Oberfläche" else "Oberfläche entsteht · $n Bausteine") + (if (sekunden >= 2) " · $sekunden s" else " …"),
+                color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+        }
+        entwurf.wurzel?.let { Baustein(it, f) }
+    }
+}
+
+/** Ein schon genannter, noch nicht geschriebener Baustein: ruhig pulsierende Fläche, bis er da ist. */
+@Composable
+private fun PlatzhalterBaustein(f: Farben) {
+    val puls = androidx.compose.animation.core.rememberInfiniteTransition(label = "platzhalter")
+    val alpha by puls.animateFloat(0.04f, 0.12f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900),
+        androidx.compose.animation.core.RepeatMode.Reverse), label = "puls")
+    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(f.text.copy(alpha = alpha)))
 }
 
 private fun Modifier.tippbar(aktion: () -> Unit): Modifier = this.clickable(onClick = aktion)
@@ -149,6 +190,7 @@ internal fun Blatt(k: Knoten, f: Farben) {
     when (k) {
         is A2uiLayout.Text -> TextBaustein(k, f)
         is A2uiLayout.Spalte, is A2uiLayout.Liste, is A2uiLayout.Zeile, is A2uiLayout.Karte -> Baustein(k, f)
+        A2uiLayout.Platzhalter -> PlatzhalterBaustein(f)
         A2uiLayout.Trenner -> Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(1.dp).background(f.textLeise.copy(alpha = 0.25f)))
         is A2uiLayout.Bild -> BildBaustein(k, f)
         is A2uiLayout.Tabelle -> TabellenBaustein(k, f)
