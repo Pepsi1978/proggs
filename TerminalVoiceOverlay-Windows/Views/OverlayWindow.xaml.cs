@@ -622,7 +622,14 @@ namespace TerminalVoiceOverlay.Views
             // dass die Pille dabei den Fokus klaut. Kein Sichtbarwerden,
             // kein Aufflackern, kein Klau von Tastatur-Fokus — nur Z-Order.
             _topmostAssertTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
-            _topmostAssertTimer.Tick += (_, _) => ReassertTopmostIfVisible();
+            // Flicker fix 2026-12-11: only re-assert when a foreign window really
+            // covers the visible pill. A blind SetWindowPos(HWND_TOPMOST) every
+            // 2.5 s (also while hidden) re-sorted the topmost band above GPU-
+            // composed apps like Claude Desktop and made the screen flicker.
+            _topmostAssertTimer.Tick += (_, _) =>
+            {
+                if (IsVisible && IsCoveredByForeignWindow()) ReassertTopmostIfVisible();
+            };
             _topmostAssertTimer.Start();
 
             // ── Foreground-Reclaim-Timer (Frank-Wunsch 2026-07-14) ──
@@ -2465,6 +2472,8 @@ namespace TerminalVoiceOverlay.Views
         /// </summary>
         private void ReassertTopmostIfVisible()
         {
+            // A hidden overlay must never touch the z-order (screen flicker over Claude Desktop).
+            if (!IsVisible) return;
             try
             {
                 ForceTopmost(this);
@@ -2482,6 +2491,37 @@ namespace TerminalVoiceOverlay.Views
             catch (Exception ex)
             {
                 Console.WriteLine($"ReassertTopmost: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// True if a visible window of another process lies above the pill in the
+        /// z-order and overlaps it. Only then is a topmost re-assert needed
+        /// (bug almanac windows-overlay A6/A18: never re-assert blindly on a timer).
+        /// </summary>
+        private bool IsCoveredByForeignWindow()
+        {
+            try
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero || !Win32.GetWindowRect(hwnd, out var me)) return false;
+                uint ownPid = (uint)Environment.ProcessId;
+                IntPtr above = Win32.GetWindow(hwnd, Win32.GW_HWNDPREV);
+                for (int i = 0; i < 512 && above != IntPtr.Zero; i++)
+                {
+                    if (Win32.IsWindowVisible(above)
+                        && Win32.GetWindowThreadProcessId(above, out uint pid) != 0 && pid != ownPid
+                        && Win32.GetWindowRect(above, out var r)
+                        && r.Left < me.Right && r.Right > me.Left && r.Top < me.Bottom && r.Bottom > me.Top)
+                        return true;
+                    above = Win32.GetWindow(above, Win32.GW_HWNDPREV);
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"IsCoveredByForeignWindow: {ex.Message}");
+                return true; // fail-safe: behave like before (re-assert)
             }
         }
 

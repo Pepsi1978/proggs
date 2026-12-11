@@ -288,6 +288,12 @@ namespace TerminalVoiceOverlay.NativeMethods
         [DllImport("user32.dll")]
         public static extern bool IsIconic(IntPtr hWnd);
 
+        // Z-order walk: GW_HWNDPREV returns the window directly ABOVE hWnd.
+        public const uint GW_HWNDPREV = 3;
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
         // ── Minimize / Restore Events ──
         public const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
         public const uint EVENT_SYSTEM_MINIMIZEEND   = 0x0017;
