@@ -1178,6 +1178,20 @@
       "plattform": [
         "mac"
       ]
+    },
+    {
+      "id": "M66",
+      "titel": "Eigene Hunks gemeinsamer Dateien aus dem geprüften Worktree-Diff vormerken",
+      "datum": "2026-12-11T13:05",
+      "beleg": "Sitzung fd205b32: git add AppViewModel.kt nahm Sekunden nach sauberer Diff-Prüfung fremde A2UI-Hunks mit; Commit ce466ee1e baute allein nicht, Review-Befund 1, ca. 3 min Nacharbeit",
+      "ort": [
+        "bugs/werkzeuge/git-parallele-sitzungen.md Kurzcheck Zeile 11"
+      ],
+      "messbar": false,
+      "pruefung": "Enthält ein Commit neben paralleler Sitzung fremde Hunks (Review-Befund ‚baut nicht allein‘ oder fremde Änderungen im eigenen Commit)? Dann wirkungslos.",
+      "ruecknahme": "Zeile '| 11 | Gemeinsame Datei (etwa `AppViewModel.kt`)' aus dem Kurzcheck von bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
+      "kosten": "0 (Bedarfsdatei)",
+      "status": "aktiv"
     }
   ]
 }
