@@ -34,13 +34,6 @@
         "Ausgeblendet": false
       },
       {
-        "Slug": "claude-sonnet-5-5[1m]",
-        "Name": "Claude Sonnet 5.5",
-        "EigenerName": true,
-        "Eigen": true,
-        "Ausgeblendet": false
-      },
-      {
         "Slug": "claude-haiku-5-5",
         "Name": "Claude Haiku 5.5",
         "EigenerName": false,
@@ -49,6 +42,13 @@
       }
     ],
     "openai": [
+      {
+        "Slug": "claude-sonnet-5-5[1m]",
+        "Name": "Claude Sonnet 5.5",
+        "EigenerName": true,
+        "Eigen": true,
+        "Ausgeblendet": false
+      },
       {
         "Slug": "gpt-6.3-astra",
         "Name": "GPT-6.3 Astra",
@@ -3907,7 +3907,8 @@
       "claude-opus-4-6",
       "claude-sonnet-4-6",
       "claude-opus-4-5",
-      "claude-sonnet-4-5"
+      "claude-sonnet-4-5",
+      "claude-sonnet-5-5[1m]"
     ],
     "openai": [
       "gpt-6.2-sol"
