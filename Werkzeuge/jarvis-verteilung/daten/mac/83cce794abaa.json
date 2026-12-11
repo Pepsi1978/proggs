@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Befunde zum Zepp-Öffnen am Android-Handy (Bildschirm, Vordergrund-App): rein mobil",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-11T23:54:38+01:00",
- "versuch": 1
+ "zeit": "2026-12-11T23:55:16+01:00"
 }
