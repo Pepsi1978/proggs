@@ -1,5 +1,5 @@
 #Requires -Version 7
-# Version 1.8.1 - 01.11.2026, 12:27 Uhr
+# Version 1.9.0 - 11.12.2026, 14:53 Uhr
 <#
 .SYNOPSIS
     Baut ein Voice-Overlay (CVO/TVO) sauber neu und startet es neu — in EINEM Schritt.
@@ -20,7 +20,9 @@
     ein CommandLine-Filter wuerde die eigene pwsh-Shell matchen und sie killen, Exit 255).
 
 .PARAMETER Target
-    Welches Overlay neu gebaut werden soll: CVO, TVO oder Both (beide nacheinander).
+    TVO baut das TerminalVoiceOverlay neu; Both ist seit 11.12.2026 dasselbe wie TVO.
+    CVO baut nichts mehr, sondern legt das stillgelegte ClaudeVoiceOverlay still
+    (Prozesse beenden, Autostart entfernen) und meldet OVERLAY_UPDATE_STATUS=removed.
 
 .PARAMETER NoStart
     Nur killen + bauen, NICHT neu starten (z.B. wenn man danach manuell etwas pruefen will).
@@ -31,8 +33,6 @@
     pwsh -File rebuild-overlay.ps1 TVO
 .EXAMPLE
     pwsh -File rebuild-overlay.ps1 Both
-.EXAMPLE
-    pwsh -File rebuild-overlay.ps1 CVO -NoStart
 
 .NOTES
     Vor jedem Update erscheint ein Ja/Nein-Fenster (wie bei update-launcher.ps1). Ohne Klick
@@ -391,15 +391,38 @@ function Show-UpdateDialog {
 
 # --- Hauptablauf ---
 # CVO was retired on 11.12.2026 (Frank only uses TVO via the CLI): never build or start it again.
+# "CVO" is a one-shot, idempotent decommission: stop it, drop every autostart path, build nothing.
 if ($Target -eq 'CVO') {
-    Write-Host 'CVO wurde am 11.12.2026 entfernt (nur noch TVO im Einsatz) - nichts gebaut, nichts gestartet.'
-    Write-Host 'OVERLAY_UPDATE_STATUS=removed'
+    Write-Head 'CVO stilllegen (entfernt am 11.12.2026, nur noch TVO im Einsatz)'
+    $cvoProblems = @()
+    try { Stop-Overlay -O $Overlays.CVO } catch { $cvoProblems += "Beenden: $($_.Exception.Message)" }
+    # Own logon task plus the elevated variant the UpdateZentrale may have created for id "cvo".
+    foreach ($taskName in @($Overlays.CVO.Task, 'UpdateZentrale - cvo')) {
+        if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+            try { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction Stop; Write-Ok "Geplante Aufgabe entfernt: $taskName" }
+            catch { $cvoProblems += "Aufgabe '$taskName': $($_.Exception.Message) (ggf. als Administrator erneut ausfuehren)" }
+        }
+    }
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    if ($null -ne (Get-ItemProperty -Path $runKey -Name $Overlays.CVO.Task -ErrorAction SilentlyContinue)) {
+        try { Remove-ItemProperty -Path $runKey -Name $Overlays.CVO.Task -ErrorAction Stop; Write-Ok "Autostart-Eintrag entfernt: $($Overlays.CVO.Task)" }
+        catch { $cvoProblems += "Run-Eintrag: $($_.Exception.Message)" }
+    }
+    foreach ($link in @('ClaudeVoiceOverlay.lnk', 'Spracheingabe - Claude Desktop.lnk')) {
+        $linkPath = Join-Path ([Environment]::GetFolderPath('Startup')) $link
+        if (Test-Path -LiteralPath $linkPath) { Remove-Item -LiteralPath $linkPath -Force; Write-Ok "Verknuepfung entfernt: $link" }
+    }
+    if ($cvoProblems.Count -gt 0) {
+        $cvoProblems | ForEach-Object { Write-Err $_ }
+        Write-Host 'OVERLAY_UPDATE_STATUS=failed (CVO nicht vollstaendig stillgelegt)'
+        exit 1
+    }
+    Write-Host 'OVERLAY_UPDATE_STATUS=removed (CVO stillgelegt, nichts gebaut)'
     exit 0
 }
 $targets = @('TVO')   # "Both" now means TVO only
-$failed = @()
 
-# A rejected target stays running and untouched; with "Both" the other one still gets its update.
+# A rejected target stays running and untouched.
 $failed = @($targets | Where-Object { -not (Test-OverlayPreflight -T $_) })
 $targets = @($targets | Where-Object { $failed -notcontains $_ })
 if ($targets.Count -eq 0) {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version 1.4.0 - 21.09.2026, 11:37 Uhr
+# Version 1.5.0 - 11.12.2026, 14:53 Uhr
 #
 # macOS-Pendant zu rebuild-overlay.ps1: baut ein Voice-Overlay sauber neu und
 # startet es neu — in EINEM Schritt, inklusive Verifikation, dass hinterher
@@ -18,8 +18,8 @@
 #
 # Nutzung:
 #   bash rebuild-overlay.sh TVO        # nur TerminalVoiceOverlay
-#   bash rebuild-overlay.sh CVO        # nur ClaudeCodexVoiceOverlay
-#   bash rebuild-overlay.sh Both       # beide nacheinander
+#   bash rebuild-overlay.sh Both       # seit 11.12.2026 dasselbe wie TVO
+#   bash rebuild-overlay.sh CVO        # CVO stilllegen (Autostart weg, App beenden), baut nichts
 #   bash rebuild-overlay.sh TVO --no-start   # nur beenden + bauen
 #
 # Freigabe per Klick (wie rebuild-overlay.ps1): Vor JEDEM Update erscheint ein Ja/Nein-Fenster.
@@ -43,7 +43,7 @@ done
 DIALOG_TIMEOUT="${OVERLAY_UPDATE_DIALOG_TIMEOUT:-240}"
 
 usage() {
-    echo "Nutzung: bash rebuild-overlay.sh {TVO|CVO|Both} [--no-start]" >&2
+    echo "Nutzung: bash rebuild-overlay.sh {TVO|Both} [--no-start]  (CVO = nur stilllegen)" >&2
     exit 2
 }
 [[ -z "$TARGET" ]] && usage
@@ -282,8 +282,20 @@ case "$TARGET" in
     # CVO was retired on 11.12.2026 (Frank only uses TVO via the CLI): never build or start it again.
     TVO|Both) TARGETS=("TVO") ;;
     CVO)
-        echo "CVO wurde am 11.12.2026 entfernt (nur noch TVO im Einsatz) - nichts gebaut, nichts gestartet."
-        echo "OVERLAY_UPDATE_STATUS=removed"
+        # One-shot decommission (idempotent): unload the KeepAlive agent, park its plist outside
+        # LaunchAgents so it never loads again at login, then quit the app. Never builds anything.
+        head_ "CVO stilllegen (entfernt am 11.12.2026, nur noch TVO im Einsatz)"
+        overlay_config CVO
+        stop_launch_agent "$AGENT"
+        CVO_PLIST="$HOME/Library/LaunchAgents/$AGENT.plist"
+        if [[ -f "$CVO_PLIST" ]]; then
+            mkdir -p "$HOME/Library/LaunchAgents-disabled"
+            mv -f "$CVO_PLIST" "$HOME/Library/LaunchAgents-disabled/" && ok "Autostart entfernt (plist nach ~/Library/LaunchAgents-disabled verschoben)."
+        else
+            step "Kein CVO-Autostart vorhanden."
+        fi
+        stop_overlay "$NAME" || { echo "OVERLAY_UPDATE_STATUS=failed (CVO laesst sich nicht beenden)"; exit 1; }
+        echo "OVERLAY_UPDATE_STATUS=removed (CVO stillgelegt, nichts gebaut)"
         exit 0 ;;
     *)       usage ;;
 esac
@@ -319,22 +331,6 @@ AS
         *) echo "OVERLAY_UPDATE_STATUS=cancelled (nichts geaendert)"; exit 0 ;;
     esac
 }
-
-# Bei "Both" ZUERST beide anhalten, dann erst bauen. Grund: die beiden Overlays
-# haben je einen eigenen Status-Port (TVO 5723, CVO 5724) — eine ALTE Fassung
-# der Schwester-App kann aber noch den falschen Port belegen. Baut man
-# nacheinander und laesst die andere laufen, bindet die frisch gestartete App
-# ihren Port nicht, und die Verifikation wartet auf einen Status, den nie
-# jemand liefert. Erst alles anhalten heisst: kein Squatter mehr da.
-if (( ${#TARGETS[@]} > 1 )); then
-    head_ "Vorbereitung: alle Ziele anhalten"
-    for t in "${TARGETS[@]}"; do
-        overlay_config "$t" || continue
-        wait_until_idle "$NAME" "$PORT" || exit 1
-        stop_launch_agent "$AGENT"
-        stop_overlay "$NAME" || exit 1
-    done
-fi
 
 FAILED=()
 for t in "${TARGETS[@]}"; do
