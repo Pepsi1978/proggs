@@ -67,7 +67,7 @@ object BauStand {
 
 /** Modelle für die gründliche Recherche. Bewusst ohne Luna und Haiku; nur was die App wirklich anbietet. */
 object RechercheModelle {
-    val ERLAUBT = listOf(CodexModel.SOL, CodexModel.ASTRA, CodexModel.ASTRA_62, CodexModel.TERRA, CodexModel.SONNET, CodexModel.OPUS, CodexModel.FABLE)
+    val ERLAUBT = listOf(CodexModel.SOL, CodexModel.ASTRA, CodexModel.TERRA, CodexModel.SONNET, CodexModel.OPUS, CodexModel.FABLE)
     fun aus(wert: String): CodexModel = ERLAUBT.firstOrNull { it.apiId == wert } ?: CodexModel.SOL
 }
 

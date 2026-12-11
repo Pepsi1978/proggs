@@ -49,7 +49,8 @@ object OpenLauncherKatalog {
         /** Prüft den Einstieg der Vollbildauswahl genau gegen das Angebot; null, wenn etwas nicht (mehr) passt. */
         fun wahlAus(f: ProgrammiererVorlage.FreieWahl): Wahl? {
             // Über den Slug: Anzeigenamen können sich beim Abgleich ändern oder doppelt vorkommen. Gleiche Slugs gibt es nur bei verschiedenen Anbietern.
-            val m = modelle.firstOrNull { it.slug == f.slug && it.anbieterName == f.anbieter } ?: return null
+            val slug = if (f.slug == "gpt-6.2-astra") "gpt-6.3-astra" else f.slug
+            val m = modelle.firstOrNull { it.slug == slug && it.anbieterName == f.anbieter } ?: return null
             val stufen = efforts(m)
             val effort = if (f.effort == ProgrammiererVorlage.OHNE_EFFORT) "".takeIf { stufen.isEmpty() } else stufen.firstOrNull { OpenLauncherEfforts.name(it) == f.effort }
             val profil = OpenLauncherEfforts.PROFILE.firstOrNull { it.name == f.profil }?.wert
@@ -59,6 +60,10 @@ object OpenLauncherKatalog {
             return Wahl(m, effort ?: return null, profil ?: return null, modus ?: return null, cli ?: return null)
         }
     }
+
+    /** Modelle, die Jarvis nicht mehr anbietet, auch wenn OpenLauncher sie noch führt: GPT-6.2 Astra ist durch 6.3 ersetzt (Frank, 11.12.2026). */
+    private val ERSETZT = setOf("openai/gpt-6.2-astra")
+    private fun ersetzt(anbieter: String, slug: String) = "${anbieter.lowercase(Locale.ROOT)}/${slug.lowercase(Locale.ROOT)}" in ERSETZT
 
     /** Die Gruppen in Franks Reihenfolge: Anthropic, OpenAI, Moonshot, Google, danach die übrigen wie im OpenLauncher. */
     fun sortiert(gruppen: List<Gruppe>) =
@@ -181,7 +186,7 @@ object OpenLauncherKatalog {
                 val m = modelle.optJSONObject(i) ?: continue
                 val anbieter = m.optString("ProviderId")
                 val slug = m.optString("Slug")
-                if (anbieter.isBlank() || slug.isBlank()) continue
+                if (anbieter.isBlank() || slug.isBlank() || ersetzt(anbieter, slug)) continue
                 // Doppelte Slugs oder Gruppen ließen das Raster der Auswahl abstürzen.
                 alle.getOrPut(slug.lowercase(Locale.ROOT)) {
                     Modell(anbieter, slug, m.optString("DisplayName").ifBlank { slug }, m.optString("ProviderName").ifBlank { anbieter }) to m.optBoolean("IsHidden")
@@ -199,7 +204,7 @@ object OpenLauncherKatalog {
                     val e = eintraege.optJSONObject(i) ?: continue
                     val slug = e.optString("Slug")
                     val schluessel = slug.lowercase(Locale.ROOT)
-                    if (slug.isBlank() || !bekannt.add(schluessel)) continue
+                    if (slug.isBlank() || ersetzt(gruppenAnbieter, slug) || !bekannt.add(schluessel)) continue
                     val name = e.optString("Name")
                     val modell = alle[schluessel]?.first
                         ?: if (e.optBoolean("Eigen") && gruppenAnbieter.isNotBlank()) Modell(gruppenAnbieter, slug, name.ifBlank { slug }, gruppenAnbieterName) else null
