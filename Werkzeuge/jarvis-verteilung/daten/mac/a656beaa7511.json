@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Zepp-App am Android-Handy öffnen (Datenschnittstelle der Waage): rein mobil, Mac liest Biomarker vom Handy",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-11T23:54:38+01:00",
- "versuch": 1
+ "zeit": "2026-12-11T23:55:10+01:00"
 }
