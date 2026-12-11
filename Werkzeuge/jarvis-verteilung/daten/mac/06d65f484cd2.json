@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "schon vorhanden: ModellWahl.aktuell in Kern.swift ersetzt gpt-6.2-astra durch gpt-6.3-astra; eigene Anbieter-Modellwahl gibt es auf dem Mac nicht",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-12T00:56:14+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T00:56:36+01:00"
 }
