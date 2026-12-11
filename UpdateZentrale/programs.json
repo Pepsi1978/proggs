@@ -493,28 +493,6 @@
       "akzent": "#22C55E"
     },
     {
-      "id": "cvo",
-      "name": "ClaudeVoiceOverlay (CVO)",
-      "gruppe": "Eigene Werkzeuge",
-      "beschreibung": "Spracheingabe für Claude Desktop. Update nur über rebuild-overlay.ps1 CVO.",
-      "art": "reposkript",
-      "repoOrdner": "ClaudeVoiceOverlay-Windows",
-      "skript": "rebuild-overlay.ps1",
-      "skriptArgumente": "CVO",
-      "statusPraefix": "OVERLAY_UPDATE_STATUS=",
-      "projektDatei": "ClaudeVoiceOverlay-Windows/ClaudeVoiceOverlay.csproj",
-      "exePfad": "%USERPROFILE%/proggs/ClaudeVoiceOverlay-Windows/publish/ClaudeVoiceOverlay.exe",
-      "prozesse": [
-        "ClaudeVoiceOverlay"
-      ],
-      "helferProzesse": [],
-      "beendenVorUpdate": false,
-      "neuStartenNachUpdate": false,
-      "dialogWartezeitSekunden": 360,
-      "hinweis": "Prozesse werden NIE von Hand beendet – das erledigt allein das Skript.",
-      "akzent": "#22C55E"
-    },
-    {
       "id": "jarvis",
       "name": "Jarvis (HP, Power-PC, Mac)",
       "gruppe": "Eigene Werkzeuge",

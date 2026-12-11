@@ -390,7 +390,13 @@ function Show-UpdateDialog {
 }
 
 # --- Hauptablauf ---
-$targets = if ($Target -eq 'Both') { @('CVO', 'TVO') } else { @($Target) }
+# CVO was retired on 11.12.2026 (Frank only uses TVO via the CLI): never build or start it again.
+if ($Target -eq 'CVO') {
+    Write-Host 'CVO wurde am 11.12.2026 entfernt (nur noch TVO im Einsatz) - nichts gebaut, nichts gestartet.'
+    Write-Host 'OVERLAY_UPDATE_STATUS=removed'
+    exit 0
+}
+$targets = @('TVO')   # "Both" now means TVO only
 $failed = @()
 
 # A rejected target stays running and untouched; with "Both" the other one still gets its update.

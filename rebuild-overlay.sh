@@ -279,8 +279,12 @@ rebuild_one() {
 }
 
 case "$TARGET" in
-    TVO|CVO) TARGETS=("$TARGET") ;;
-    Both)    TARGETS=("TVO" "CVO") ;;
+    # CVO was retired on 11.12.2026 (Frank only uses TVO via the CLI): never build or start it again.
+    TVO|Both) TARGETS=("TVO") ;;
+    CVO)
+        echo "CVO wurde am 11.12.2026 entfernt (nur noch TVO im Einsatz) - nichts gebaut, nichts gestartet."
+        echo "OVERLAY_UPDATE_STATUS=removed"
+        exit 0 ;;
     *)       usage ;;
 esac
 

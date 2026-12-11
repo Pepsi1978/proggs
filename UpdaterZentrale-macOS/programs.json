@@ -474,28 +474,6 @@
       "akzent": "#22C55E"
     },
     {
-      "id": "cvo",
-      "name": "ClaudeCodexVoiceOverlay (CVO)",
-      "gruppe": "Eigene Werkzeuge",
-      "beschreibung": "Spracheingabe für Claude und Codex. Update nur über rebuild-overlay.sh CVO.",
-      "art": "reposkript",
-      "repoOrdner": "ClaudeCodexVoiceOverlay-macOS",
-      "skript": "rebuild-overlay.sh",
-      "skriptArgumente": "CVO",
-      "statusPraefix": "",
-      "projektDatei": "ClaudeCodexVoiceOverlay-macOS/ClaudeCodexVoiceOverlay/Info.plist",
-      "appPfad": "~/proggs/ClaudeCodexVoiceOverlay-macOS/build/ClaudeCodexVoiceOverlay.app",
-      "exePfad": "~/proggs/ClaudeCodexVoiceOverlay-macOS/build/ClaudeCodexVoiceOverlay.app/Contents/MacOS/ClaudeCodexVoiceOverlay",
-      "prozesse": [],
-      "helferProzesse": [],
-      "beendenVorUpdate": false,
-      "neuStartenNachUpdate": false,
-      "dialogWartezeitSekunden": 360,
-      "zeitlimitMinuten": 25,
-      "hinweis": "Prozesse werden NIE von Hand beendet – das erledigt allein das Skript. Die Rückfrage stellt die Updater-Zentrale, weil das Mac-Skript keine eigene hat.",
-      "akzent": "#22C55E"
-    },
-    {
       "id": "jarvis",
       "name": "Jarvis (HP, Power-PC, Mac)",
       "gruppe": "Eigene Werkzeuge",
