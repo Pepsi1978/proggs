@@ -58,7 +58,6 @@ public sealed class ModelRegistry
     private static readonly (string Slug, string DisplayName)[] Gpt56Models =
     [
         ("gpt-6.3-astra", "GPT-6.3 Astra"),
-        ("gpt-6.2-astra", "GPT-6.2 Astra"),
         ("gpt-6.2-sol", "GPT-6.2 Sol"),
         ("gpt-6.1-terra", "GPT-6.1 Terra"),
         (Gpt56TerraSlug, "GPT-5.6 Terra"),
@@ -67,7 +66,7 @@ public sealed class ModelRegistry
 
     /// <summary>
     /// GPT-6-Modelle, die einmalig nachgetragen werden. Sie stehen (noch) nicht nativ im
-    /// OpenCode-Katalog und laufen deshalb wie GPT-6.2 Astra als Direktmodell (IsUserDefined),
+    /// OpenCode-Katalog und laufen deshalb wie GPT-6.3 Astra als Direktmodell (IsUserDefined),
     /// damit ConfigureProvider den provider.openai.models-Eintrag schreibt.
     /// </summary>
     private static readonly (string Slug, string DisplayName)[] Gpt6Models =
@@ -85,7 +84,9 @@ public sealed class ModelRegistry
     [
         ("gpt-6-sol", "gpt-6.2-sol", "GPT-6.2 Sol"),
         ("gpt-6.1-sol", "gpt-6.2-sol", "GPT-6.2 Sol"),
-        ("gpt-6-astra", "gpt-6.2-astra", "GPT-6.2 Astra"),
+        // GPT-6.3 Astra ersetzt 6.2 Astra (Frank, 11.12.2026); ein Eintrag behaelt so Platz und eigenen Namen.
+        ("gpt-6-astra", "gpt-6.3-astra", "GPT-6.3 Astra"),
+        ("gpt-6.2-astra", "gpt-6.3-astra", "GPT-6.3 Astra"),
     ];
 
     /// <summary>
@@ -1059,7 +1060,6 @@ public sealed class ModelRegistry
         CreateGroup("openai", "OpenAI", "openai", "OpenAI", new[]
         {
             Model("gpt-6.3-astra", "GPT-6.3 Astra", "openai", "OpenAI"),
-            Model("gpt-6.2-astra", "GPT-6.2 Astra", "openai", "OpenAI"),
             Model("gpt-6.2-sol", "GPT-6.2 Sol", "openai", "OpenAI"),
             Model("gpt-6.1-terra", "GPT-6.1 Terra", "openai", "OpenAI"),
             Model(Gpt56TerraSlug, "GPT-5.6 Terra", "openai", "OpenAI"),

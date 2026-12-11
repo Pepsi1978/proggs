@@ -44,7 +44,6 @@ final class ModelRegistry {
 
     private static let gpt56Models: [(slug: String, displayName: String)] = [
         ("gpt-6.3-astra", "GPT-6.3 Astra"),
-        ("gpt-6.2-astra", "GPT-6.2 Astra"),
         ("gpt-6.2-sol", "GPT-6.2 Sol"),
         ("gpt-6.1-terra", "GPT-6.1 Terra"),
         (gpt56TerraSlug, "GPT-5.6 Terra"),
@@ -52,7 +51,7 @@ final class ModelRegistry {
     ]
 
     /// GPT-6-Modelle, die einmalig nachgetragen werden. Sie stehen (noch) nicht nativ im
-    /// OpenCode-Katalog und laufen deshalb wie GPT-6.2 Astra als Direktmodell (isUserDefined),
+    /// OpenCode-Katalog und laufen deshalb wie GPT-6.3 Astra als Direktmodell (isUserDefined),
     /// damit configureProvider den provider.openai.models-Eintrag schreibt.
     private static let gpt6Models: [(slug: String, displayName: String)] = [
         ("gpt-6.2-sol", "GPT-6.2 Sol"),
@@ -65,7 +64,9 @@ final class ModelRegistry {
     private static let gpt6Migrations: [(oldSlug: String, newSlug: String, displayName: String)] = [
         ("gpt-6-sol", "gpt-6.2-sol", "GPT-6.2 Sol"),
         ("gpt-6.1-sol", "gpt-6.2-sol", "GPT-6.2 Sol"),
-        ("gpt-6-astra", "gpt-6.2-astra", "GPT-6.2 Astra")
+        // GPT-6.3 Astra ersetzt 6.2 Astra (Frank, 11.12.2026); ein Eintrag behaelt so Platz und eigenen Namen.
+        ("gpt-6-astra", "gpt-6.3-astra", "GPT-6.3 Astra"),
+        ("gpt-6.2-astra", "gpt-6.3-astra", "GPT-6.3 Astra")
     ]
 
     static let moonshotGroupId = "moonshot"
@@ -863,7 +864,6 @@ final class ModelRegistry {
             ]),
             createGroup("openai", "OpenAI", "openai", "OpenAI", [
                 model("gpt-6.3-astra", "GPT-6.3 Astra", "openai", "OpenAI"),
-                model("gpt-6.2-astra", "GPT-6.2 Astra", "openai", "OpenAI"),
                 model("gpt-6.2-sol", "GPT-6.2 Sol", "openai", "OpenAI"),
                 model("gpt-6.1-terra", "GPT-6.1 Terra", "openai", "OpenAI"),
                 model(gpt56TerraSlug, "GPT-5.6 Terra", "openai", "OpenAI"),

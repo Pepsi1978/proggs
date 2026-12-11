@@ -167,28 +167,6 @@
                                           "max",
                                           "ultra"
                                       ],
-    "openai/gpt-6.2-astra":  [
-                               "low",
-                               "medium",
-                               "high",
-                               "xhigh",
-                               "max"
-                           ],
-    "openai/gpt-6.2-astra [codex]":  [
-                                       "low",
-                                       "medium",
-                                       "high",
-                                       "xhigh",
-                                       "max",
-                                       "ultra"
-                                   ],
-    "openai/gpt-6.2-astra [opencode]":  [
-                                          "low",
-                                          "medium",
-                                          "high",
-                                          "xhigh",
-                                          "max"
-                                      ],
     "openai/gpt-6-luna [opencode]":  [
                                          "none",
                                          "low",

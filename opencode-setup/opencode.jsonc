@@ -162,7 +162,7 @@
     // Astra fehlt die automatische Reasoning-Erkennung im OpenCode-Katalog.
     // Nur die aktuellen vier Familien, Stufen aus dem Codex-Kontokatalog vom 22.10.2026.
     "openai": {
-      "whitelist": ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna"],
+      "whitelist": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna"],
       "models": {
         "gpt-6.1-terra": {
           "name": "GPT-6.1 Terra", "reasoning": true,
@@ -200,17 +200,13 @@
             "max": { "reasoningEffort": "max" }
           }
         },
-        "gpt-6.2-astra": {
-          "name": "GPT-6.2 Astra",
-          "reasoning": true,
+        "gpt-6.3-astra": {
+          "name": "GPT-6.3 Astra", "reasoning": true,
           "variants": {
             "none": { "disabled": true }, "minimal": { "disabled": true },
-            "low": { "reasoningEffort": "low" },
-            "medium": { "reasoningEffort": "medium" },
-            "high": { "reasoningEffort": "high" },
-            "xhigh": { "reasoningEffort": "xhigh" },
-            "max": { "reasoningEffort": "max" },
-            "ultra": { "reasoningEffort": "ultra" }
+            "low": { "reasoningEffort": "low" }, "medium": { "reasoningEffort": "medium" },
+            "high": { "reasoningEffort": "high" }, "xhigh": { "reasoningEffort": "xhigh" },
+            "max": { "reasoningEffort": "max" }, "ultra": { "reasoningEffort": "ultra" }
           }
         }
       }

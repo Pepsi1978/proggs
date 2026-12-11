@@ -76,15 +76,6 @@
         "IsUserDefined": true,
         "ProviderId": "openai",
         "ProviderName": "OpenAI",
-        "Slug": "gpt-6.2-astra",
-        "DisplayName": "GPT-6.2 Astra",
-        "IsHidden": false
-      },
-      {
-        "HasCustomDisplayName": false,
-        "IsUserDefined": true,
-        "ProviderId": "openai",
-        "ProviderName": "OpenAI",
         "Slug": "gpt-6.2-sol",
         "DisplayName": "GPT-6.2 Sol",
         "IsHidden": false
