@@ -350,11 +350,12 @@ class JarvisAgent(context: Context) {
                 if (schritt == null || aufrufe.isEmpty()) {
                     // Mit Darstellung: Ist das JSON kaputt (etwa ein abgeschnittenes Layout), zählt der vollständige "antwort"-Text davor, nie Roh-JSON.
                     val gerettet = if (darstellung && schritt == null) de.frank.jarvis.darstellung.A2uiLayout.antwortRetten(roh) else null
-                    val antwort = schritt?.optString("antwort")?.takeIf { it.isNotBlank() } ?: gerettet ?: roh.trim()
-                    if (darstellung && schritt != null) schritt.opt("darstellung")?.takeIf { it is JSONObject || it is org.json.JSONArray }?.toString()?.let { layout ->
-                        val p = de.frank.jarvis.darstellung.A2uiLayout.pruefen(layout)
-                        if (p.wurzel != null) beiDarstellung?.invoke(layout) else Logbuch.aktion("Antwort: Darstellung verworfen", p.grund)
-                    }
+                    // Darstellung prüfen: nur Freigegebenes, Bilder und Quellen nur mit Adressen aus Werkzeug-Ergebnissen oder Franks Worten.
+                    val layout = if (darstellung && schritt != null) darstellungAus(schritt, zuege) else null
+                    val antwort = schritt?.optString("antwort")?.takeIf { it.isNotBlank() } ?: gerettet
+                        // Nur Layout ohne Text: der Text der Bausteine, nie das Roh-JSON samt Layout.
+                        ?: layout?.let { de.frank.jarvis.darstellung.A2uiLayout.klartext(it).ifBlank { null } }
+                        ?: (if (darstellung && schritt != null && schritt.has("darstellung")) MARKUP_ERSATZ else roh.trim())
                     // Rohtext mit Markup ohne ausführbaren Aufruf: einmal um eine saubere Antwort bitten; die Runde zählt nicht als Schritt.
                     if (schritt == null && WerkzeugMarkup.enthaelt(antwort) && !formNachgefragt) {
                         formNachgefragt = true
@@ -374,6 +375,8 @@ class JarvisAgent(context: Context) {
                     }
                     // Ersatzsatz nur, wenn die Antwort aus nichts als Markup bestand; eine leere Antwort bleibt leer, wie die Aufrufer es erwarten.
                     val sauber = WerkzeugMarkup.entferne(antwort)
+                    // Das Layout gehört nur zu einer echten Antwort, nie zur Fehlermeldung.
+                    if (layout != null && sauber.isNotBlank() && sauber != MARKUP_ERSATZ) beiDarstellung?.invoke(de.frank.jarvis.darstellung.A2uiLayout.kanonisch(layout))
                     return@withTimeoutOrNull if (sauber.isBlank() && antwort.isNotBlank()) MARKUP_ERSATZ else sauber
                 }
                 // Mehrere voneinander unabhängige lesende Werkzeuge laufen gleichzeitig; sobald eines schreibt, alle der Reihe nach.
@@ -497,7 +500,10 @@ class JarvisAgent(context: Context) {
         val ende = withTimeoutOrNull(reserve) {
             runCatching { auth.streamChat(anweisungText, zuege, modell, denkstufe) }.getOrNull()
         }
-        val antwort = ende?.let { roh -> lies(roh)?.optString("antwort")?.takeIf { it.isNotBlank() } ?: roh.trim().takeIf { it.isNotEmpty() && !it.trimStart().startsWith("{") } }
+        val antwort = ende?.let { roh -> lies(roh)?.optString("antwort")?.takeIf { it.isNotBlank() }
+            // Mit Darstellungs-Anleitung: ein kaputtes Layout hinter dem Text kostet nicht den ganzen Zwischenstand.
+            ?: (if (darstellung) de.frank.jarvis.darstellung.A2uiLayout.antwortRetten(roh) else null)
+            ?: roh.trim().takeIf { it.isNotEmpty() && !it.trimStart().startsWith("{") } }
             ?.let { WerkzeugMarkup.entferne(it).ifBlank { null } }
         val endgrund = if (antwort != null) "$grund; Zwischenstand geschrieben" else "$grund; auch der Zwischenstand kam nicht zustande"
         beiAbbruch(endgrund)
@@ -703,6 +709,23 @@ class JarvisAgent(context: Context) {
                 append("Die Ergebnisse bekommst du als nächste Nachricht, die mit WERKZEUG-ERGEBNIS beginnt.")
             }
         }
+
+    /**
+     * Das Layout aus "darstellung" (Objekt, Nachrichtenfolge oder doppelt kodiert als Zeichenkette), geprüft. Bilder und Quellen
+     * bleiben nur, wenn ihre Adresse wörtlich in Franks Nachrichten oder einem Werkzeug-Ergebnis dieses Laufs steht.
+     */
+    private fun darstellungAus(schritt: JSONObject, zuege: List<ChatTurn>): de.frank.jarvis.darstellung.A2uiLayout.Knoten? {
+        val roh = when (val d = schritt.opt("darstellung")) {
+            null, JSONObject.NULL -> return null
+            is JSONObject, is org.json.JSONArray -> d.toString()
+            is String -> d
+            else -> { Logbuch.aktion("Antwort: Darstellung verworfen", "kein Objekt"); return null }
+        }
+        val quellen = zuege.filter { it.role == "user" }.map { it.text }
+        val p = de.frank.jarvis.darstellung.A2uiLayout.pruefen(roh) { url -> quellen.any { t -> t.contains(url) || t.contains(url.replace("/", "\\/")) } }
+        if (p.wurzel == null) Logbuch.aktion("Antwort: Darstellung verworfen", p.grund)
+        return p.wurzel
+    }
 
     /** Holt das JSON-Objekt aus der Modellantwort, auch wenn es in Text oder Codezäune eingepackt ist. */
     private fun lies(roh: String): JSONObject? {

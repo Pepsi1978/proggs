@@ -583,8 +583,8 @@ private fun Blase(vm: AppViewModel, nummer: Int, n: Nachricht) {
                     else -> {
                         // Dynamisches Design (experimentell): nur mit gültigem Layout an der Antwort, sonst der bisherige Text.
                         // Ausgeschaltet oder ohne Layout (alte Chats, Sprache) bleibt alles wie im klassischen Design.
-                        val layout = if (vm.einstellungen.dynamischesDesign && n.darstellung.isNotEmpty()) remember(n.darstellung) { de.frank.jarvis.darstellung.A2uiLayout.lesen(n.darstellung) } else null
-                        if (layout != null) de.frank.jarvis.darstellung.DynamischeAntwort(layout, n.text, form) else AntwortText(n.text, form)
+                        val layout = if (vm.einstellungen.dynamischesDesign && n.darstellung.isNotEmpty()) remember(n.darstellung) { de.frank.jarvis.darstellung.A2uiLayout.lesenGemerkt(n.darstellung) } else null
+                        if (layout != null) de.frank.jarvis.darstellung.DynamischeAntwort(n.darstellung, layout, n.text, form) else AntwortText(n.text, form)
                     }
                 }
             }

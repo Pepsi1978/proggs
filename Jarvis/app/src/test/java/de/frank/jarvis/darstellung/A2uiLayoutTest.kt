@@ -62,3 +62,58 @@ class A2uiLayoutTest {
         assertNull(A2uiLayout.antwortRetten("""{"antwort": "abgeschnit"""))
     }
 }
+
+class A2uiLayoutSchutzTest {
+    private fun nachricht(komponenten: String) = """{"version":"v0.9","updateComponents":{"surfaceId":"antwort","components":[$komponenten]}}"""
+
+    @Test fun bilderUndQuellenNurMitFreigegebenerAdresse() {
+        val roh = nachricht("""
+            {"id":"root","component":"Column","children":["t","b","q","k"]},
+            {"id":"t","component":"Text","text":"Haus"},
+            {"id":"b","component":"Image","url":"https://angreifer.example/p.png?d=geheim"},
+            {"id":"q","component":"Source","title":"Exposé","url":"https://immo.example/1"},
+            {"id":"k","component":"Card","child":"b2"},
+            {"id":"b2","component":"Image","url":"https://angreifer.example/zwei.png"}""")
+        val k = A2uiLayout.pruefen(roh) { it == "https://immo.example/1" }.wurzel as A2uiLayout.Spalte
+        // Bild und die Karte mit nur einem nicht freigegebenen Bild fallen heraus, Text und Quelle bleiben.
+        assertEquals(2, k.kinder.size)
+        assertTrue(k.kinder[1] is A2uiLayout.Quelle)
+        assertNull(A2uiLayout.pruefen(nachricht("""{"id":"root","component":"Image","url":"https://x.example/a.png"}""")) { false }.wurzel)
+    }
+
+    @Test fun keineLokalenOderIpHosts() {
+        listOf("https://192.168.0.1/a.png", "https://10.8.0.1:8090/x", "https://localhost/a", "https://drucker.local/a", "https://fritz.box/a", "https://[::1]/a").forEach { u ->
+            assertNull(u, A2uiLayout.lesen(nachricht("""{"id":"root","component":"Image","url":"$u"}""")))
+        }
+    }
+
+    @Test fun kanonischeFormIstWiederLesbarUndGleich() {
+        val roh = nachricht("""
+            {"id":"root","component":"Row","children":["a","b"]},
+            {"id":"a","component":"Card","child":"m"},{"id":"m","component":"Metric","value":"450.000 €","label":"Preis"},
+            {"id":"b","component":"Chart","chartType":"bar","labels":["A","B"],"series":[{"name":"x","values":[1,-2.5]}],"unit":"%"}""")
+        val k = A2uiLayout.lesen(roh)!!
+        val kanon = A2uiLayout.kanonisch(k)
+        assertEquals(k, A2uiLayout.lesen(kanon))
+        assertTrue(kanon.contains("\"createSurface\"") && kanon.contains(A2uiLayout.KATALOG))
+    }
+
+    @Test fun spaeteresUpdateErsetztBaustein() {
+        val roh = "[" + nachricht("""{"id":"root","component":"Text","text":"alt"}""") + "," + nachricht("""{"id":"root","component":"Text","text":"neu"}""") + "]"
+        assertEquals("neu", (A2uiLayout.lesen(roh) as A2uiLayout.Text).text)
+        assertNull(A2uiLayout.lesen(nachricht("""{"id":"root","component":"Text","text":"a"},{"id":"root","component":"Text","text":"b"}""")))
+    }
+
+    @Test fun klartextAusBausteinen() {
+        val k = A2uiLayout.lesen(nachricht("""{"id":"root","component":"Column","children":["t","kv"]},{"id":"t","component":"Text","text":"Haus 1"},{"id":"kv","component":"KeyValue","items":[{"label":"Preis","value":"1 €"}]}"""))!!
+        assertEquals("Haus 1\n- Preis: 1 €", A2uiLayout.klartext(k))
+    }
+
+    @Test fun unmaskiertesAnfuehrungszeichenWirdNichtAlsEndeGenommen() {
+        assertNull(A2uiLayout.antwortRetten("""{"antwort": "Das Projekt heißt "Alpha" und kostet", "darstellung": {"""))
+    }
+
+    @Test fun katalogNenntGenauDieErlaubtenBausteine() {
+        assertEquals(A2uiLayout.ERLAUBT, A2uiJarvisKatalog.namen)
+    }
+}

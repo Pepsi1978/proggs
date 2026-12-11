@@ -20,6 +20,8 @@ class JarvisApplication : Application(), ViewModelStoreOwner {
         // Cloud-Sicherung: eine bereitgelegte Wiederherstellung vor jedem anderen Zugriff auf Daten und Einstellungen einspielen
         // (nach dem Logbuch, damit Erfolg und Fehler dort stehen; das Logbuch selbst gehört nicht zur Sicherung).
         de.frank.jarvis.sicherung.CloudSicherung.einspielenBeimStart(this)
+        // Dynamisches Antwortdesign: Ist die A2UI-Bibliothek beim letzten Mal mitten im Zeichnen abgestürzt, dieses Layout künftig ohne sie.
+        runCatching { de.frank.jarvis.darstellung.A2uiSchutz.beimStart(this) }
         // Biomarker-Bereich: nur einrichten, gebaut wird alles erst beim ersten Zugriff.
         de.frank.jarvis.bio.BioModul.einrichten(this)
         // Einstellungs-Umzug vom anderen Gerät (Handy → Tablet): vor allem anderen, damit Dienst und Tunnel gleich mit den neuen Werten starten.

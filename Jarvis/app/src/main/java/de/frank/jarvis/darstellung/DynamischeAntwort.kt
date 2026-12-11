@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -63,11 +62,13 @@ import de.frank.jarvis.ui.theme.glas
  * Außendisplay schmal (Vergleiche wischbar), geöffnetes Fold und Tablet breit (Vergleiche nebeneinander).
  */
 @Composable
-fun DynamischeAntwort(wurzel: Knoten, text: String, modifier: Modifier = Modifier) {
+fun DynamischeAntwort(layout: String, wurzel: Knoten, text: String, modifier: Modifier = Modifier) {
     val f = LocalFarben.current
     var textOffen by rememberSaveable(text) { mutableStateOf(false) }
     Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Baustein(wurzel, f)
+        // Gezeichnet über die offizielle A2UI-Laufzeit (androidx.a2ui.compose); bis die Fläche bereit ist, nach einem Fehler oder
+        // wenn die Bibliothek mit genau diesem Layout schon einmal abgestürzt ist, zeichnet der eigene Weg dieselben Bausteine.
+        if (A2uiSchutz.bibliothekErlaubt(layout)) A2uiBibliothekFlaeche(layout) { Baustein(wurzel, f) } else Baustein(wurzel, f)
         Row(
             Modifier.clip(RoundedCornerShape(12.dp))
                 .semantics { contentDescription = if (textOffen) "Volltext ausblenden" else "Volltext anzeigen" }
@@ -83,14 +84,34 @@ fun DynamischeAntwort(wurzel: Knoten, text: String, modifier: Modifier = Modifie
 
 private fun Modifier.tippbar(aktion: () -> Unit): Modifier = this.clickable(onClick = aktion)
 
+/** Ein Baustein samt Kindern, ohne Bibliothek (Rückfall und Platzhalter, solange die A2UI-Fläche lädt). */
 @Composable
-private fun Baustein(k: Knoten, f: Farben) {
+internal fun Baustein(k: Knoten, f: Farben) {
+    when (k) {
+        is A2uiLayout.Spalte -> Untereinander(k.kinder.size) { Baustein(k.kinder[it], f) }
+        is A2uiLayout.Liste -> if (k.waagerecht) Nebeneinander(k.kinder.size) { Baustein(k.kinder[it], f) } else Untereinander(k.kinder.size) { Baustein(k.kinder[it], f) }
+        is A2uiLayout.Zeile -> Nebeneinander(k.kinder.size) { Baustein(k.kinder[it], f) }
+        is A2uiLayout.Karte -> KartenRahmen(f) { Baustein(k.kind, f) }
+        else -> Blatt(k, f)
+    }
+}
+
+@Composable
+internal fun Untereinander(anzahl: Int, kind: @Composable (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { repeat(anzahl) { kind(it) } }
+}
+
+@Composable
+internal fun KartenRahmen(f: Farben, inhalt: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().glas(f, 16.dp, erhoeht = 0.35f).padding(14.dp)) { inhalt() }
+}
+
+/** Bausteine ohne Kinder; beide Wege (Bibliothek und Rückfall) zeichnen sie mit genau dieser Funktion. */
+@Composable
+internal fun Blatt(k: Knoten, f: Farben) {
     when (k) {
         is A2uiLayout.Text -> TextBaustein(k, f)
-        is A2uiLayout.Spalte -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { k.kinder.forEach { Baustein(it, f) } }
-        is A2uiLayout.Liste -> if (k.waagerecht) Nebeneinander(k.kinder, f) else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { k.kinder.forEach { Baustein(it, f) } }
-        is A2uiLayout.Zeile -> Nebeneinander(k.kinder, f)
-        is A2uiLayout.Karte -> Box(Modifier.fillMaxWidth().glas(f, 16.dp, erhoeht = 0.35f).padding(14.dp)) { Baustein(k.kind, f) }
+        is A2uiLayout.Spalte, is A2uiLayout.Liste, is A2uiLayout.Zeile, is A2uiLayout.Karte -> Baustein(k, f)
         A2uiLayout.Trenner -> Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(1.dp).background(f.textLeise.copy(alpha = 0.25f)))
         is A2uiLayout.Bild -> BildBaustein(k, f)
         is A2uiLayout.Tabelle -> TabellenBaustein(k, f)
@@ -139,19 +160,19 @@ private fun TextBaustein(k: A2uiLayout.Text, f: Farben) {
  * Reihe fester Breite (Außendisplay), damit Vergleichskarten lesbar bleiben statt zu schmalen Streifen zu werden.
  */
 @Composable
-private fun Nebeneinander(kinder: List<Knoten>, f: Farben) {
-    if (kinder.size == 1) { Baustein(kinder.first(), f); return }
+internal fun Nebeneinander(anzahl: Int, kind: @Composable (Int) -> Unit) {
+    if (anzahl == 1) { kind(0); return }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val passt = maxWidth >= MIN_SPALTE * kinder.size + 10.dp * (kinder.size - 1)
+        val passt = maxWidth >= MIN_SPALTE * anzahl + 10.dp * (anzahl - 1)
         if (passt) {
             // Ohne IntrinsicSize: Verschachtelte Reihen messen per BoxWithConstraints, das verträgt keine Intrinsic-Messung.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                kinder.forEach { Box(Modifier.weight(1f)) { Baustein(it, f) } }
+                repeat(anzahl) { Box(Modifier.weight(1f)) { kind(it) } }
             }
         } else {
             val breite = minOf(maxWidth * 0.86f, 340.dp)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                kinder.forEach { Box(Modifier.width(breite)) { Baustein(it, f) } }
+                repeat(anzahl) { Box(Modifier.width(breite)) { kind(it) } }
             }
         }
     }
@@ -161,9 +182,9 @@ private val MIN_SPALTE = 230.dp
 
 @Composable
 private fun BildBaustein(k: A2uiLayout.Bild, f: Farben) {
-    val bild by produceState<ImageBitmap?>(BildLader.ausSpeicher(k.url), k.url) { if (value == null) value = BildLader.laden(k.url) }
+    val stand by produceState(BildLader.stand(k.url), k.url) { if (value == BildLader.Stand.Laedt) value = BildLader.laden(k.url) }
     // Kein Bild (Ladefehler, kein Bildtyp): Das Element verschwindet, die Beschreibung steht als kleine Zeile da.
-    if (bild == null && BildLader.scheitert(k.url)) {
+    if (stand == BildLader.Stand.Fehler) {
         if (k.beschreibung.isNotEmpty()) Text(k.beschreibung, color = f.textSchwach, fontSize = 12.5.sp)
         return
     }
@@ -179,8 +200,10 @@ private fun BildBaustein(k: A2uiLayout.Bild, f: Farben) {
     val form = if (k.art == A2uiLayout.BildArt.AVATAR) CircleShape else RoundedCornerShape(12.dp)
     val m = (if (klein) Modifier.size(hoehe) else Modifier.fillMaxWidth().height(hoehe)).clip(form)
         .semantics { contentDescription = k.beschreibung.ifEmpty { "Bild" } }
-    val b = bild
-    if (b == null) Box(m.background(f.flaeche)) else Image(b, k.beschreibung.ifEmpty { null }, m, contentScale = ContentScale.Crop)
+    when (val st = stand) {
+        is BildLader.Stand.Fertig -> Image(st.bild, k.beschreibung.ifEmpty { null }, m, contentScale = ContentScale.Crop)
+        else -> Box(m.background(f.flaeche))
+    }
 }
 
 @Composable
@@ -223,6 +246,8 @@ private fun Legende(k: A2uiLayout.Diagramm, f: Farben) {
 @Composable
 private fun BalkenDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
     val max = k.reihen.flatMap { it.werte }.maxOf { kotlin.math.abs(it) }.takeIf { it > 0 } ?: 1.0
+    // Mit negativen Werten zweiseitig um eine Nulllinie, sonst von links; 0 bekommt keinen Balken.
+    val zweiseitig = k.reihen.any { r -> r.werte.any { it < 0 } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (k.titel.isNotEmpty()) Text(k.titel, color = f.text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
         Legende(k, f)
@@ -232,9 +257,14 @@ private fun BalkenDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
                 k.reihen.forEachIndexed { r, reihe ->
                     val w = reihe.werte[i]
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f).height(12.dp)) {
-                            Box(Modifier.fillMaxWidth((kotlin.math.abs(w) / max).toFloat().coerceIn(0.01f, 1f)).height(12.dp).clip(RoundedCornerShape(6.dp)).background(reihenFarben(f)[r % 5]))
-                        }
+                        val anteil = (kotlin.math.abs(w) / max).toFloat().coerceIn(0f, 1f)
+                        val farbe = reihenFarben(f)[r % 5]
+                        @Composable fun Balken(m: Modifier) { if (anteil > 0f) Box(m.fillMaxWidth(anteil).height(12.dp).clip(RoundedCornerShape(6.dp)).background(farbe)) }
+                        if (zweiseitig) Row(Modifier.weight(1f).height(12.dp)) {
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { if (w < 0) Balken(Modifier) }
+                            Box(Modifier.width(1.dp).height(12.dp).background(f.textLeise.copy(alpha = 0.5f)))
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { if (w > 0) Balken(Modifier) }
+                        } else Box(Modifier.weight(1f).height(12.dp)) { Balken(Modifier) }
                         Text(zahl(w, k.einheit), Modifier.padding(start = 8.dp).width(88.dp), color = f.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                     }
                 }
@@ -247,8 +277,12 @@ private fun BalkenDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
 @Composable
 private fun LinienDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
     val alle = k.reihen.flatMap { it.werte }
-    val min = alle.min()
-    val max = alle.max().let { if (it == min) min + 1 else it }
+    val echtMin = alle.min()
+    val echtMax = alle.max()
+    // Gleichbleibende Werte: Bereich nur intern weiten, beschriftet werden nur echte Werte.
+    val rand = if (echtMax == echtMin) maxOf(kotlin.math.abs(echtMin) * 0.1, 1.0) else 0.0
+    val min = echtMin - rand
+    val max = echtMax + rand
     val farben = reihenFarben(f)
     val raster = f.textLeise.copy(alpha = 0.2f)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -256,8 +290,8 @@ private fun LinienDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
         Legende(k, f)
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.height(160.dp).padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Text(zahl(max, k.einheit), color = f.textLeise, fontSize = 11.5.sp)
-                Text(zahl(min, k.einheit), color = f.textLeise, fontSize = 11.5.sp)
+                Text(zahl(echtMax, k.einheit), color = f.textLeise, fontSize = 11.5.sp)
+                if (echtMin != echtMax) Text(zahl(echtMin, k.einheit), color = f.textLeise, fontSize = 11.5.sp)
             }
             Canvas(Modifier.weight(1f).height(160.dp).semantics { contentDescription = k.titel.ifEmpty { "Liniendiagramm" } }) {
                 val n = k.beschriftungen.size
