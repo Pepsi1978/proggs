@@ -20,6 +20,13 @@
         "Ausgeblendet": false
       },
       {
+        "Slug": "gpt-6.2-sol",
+        "Name": "GPT-6.2 Sol",
+        "EigenerName": false,
+        "Eigen": true,
+        "Ausgeblendet": false
+      },
+      {
         "Slug": "claude-opus-5-5[1m]",
         "Name": "Claude Opus 5.5",
         "EigenerName": true,
@@ -45,13 +52,6 @@
       {
         "Slug": "gpt-6.3-astra",
         "Name": "GPT-6.3 Astra",
-        "EigenerName": false,
-        "Eigen": true,
-        "Ausgeblendet": false
-      },
-      {
-        "Slug": "gpt-6.2-sol",
-        "Name": "GPT-6.2 Sol",
         "EigenerName": false,
         "Eigen": true,
         "Ausgeblendet": false
@@ -215,6 +215,13 @@
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
+      },
+      {
+        "Slug": "nemotron-3-ultra-free",
+        "Name": "Nemotron 3 Ultra Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
       }
     ],
     "openrouter-free": [
@@ -282,6 +289,41 @@
         "Ausgeblendet": false
       },
       {
+        "Slug": "liquid/lfm-3-1.7b:free",
+        "Name": "LiquidAI LFM3-1.7B Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "meta/muse-ember-1.1:free",
+        "Name": "Meta Muse Ember 1.1 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "recursive/flint-v1.1:free",
+        "Name": "Recursive Flint 1.1 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "~recursive/flint-latest:free",
+        "Name": "Recursive Flint Latest Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "scaledown/toolcall:free",
+        "Name": "ScaleDown Toolcall Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
         "Slug": "recursive/flint-v1.0:free",
         "Name": "Recursive Flint Free",
         "EigenerName": false,
@@ -298,13 +340,6 @@
       {
         "Slug": "inclusionai/ling-3.2-flash:free",
         "Name": "inclusionAI Ling 3.2 Flash Free",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": false
-      },
-      {
-        "Slug": "liquid/lfm-3-1.7b:free",
-        "Name": "LiquidAI LFM3-1.7B Free",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
@@ -3371,6 +3406,111 @@
         "Ausgeblendet": false
       },
       {
+        "Slug": "arcee-ai/trinity-large-thinking",
+        "Name": "Arcee AI: Trinity Large Thinking",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "ibm-granite/granite-4.0-h-micro",
+        "Name": "IBM: Granite 4.0 Micro",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "openai/gpt-4-turbo",
+        "Name": "OpenAI: GPT-4 Turbo",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "openai/o1",
+        "Name": "OpenAI: o1",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "openai/o1-pro",
+        "Name": "OpenAI: o1-pro",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "openai/o3-mini",
+        "Name": "OpenAI: o3 Mini",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "openai/o3-mini-high",
+        "Name": "OpenAI: o3 Mini High",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "openai/o4-mini",
+        "Name": "OpenAI: o4 Mini",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "openai/o4-mini-high",
+        "Name": "OpenAI: o4 Mini High",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "qwen/qwen3-next-80b-a3b-thinking",
+        "Name": "Qwen: Qwen3 Next 80B A3B Thinking",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mistralai/codestral-2508:batch",
+        "Name": "Mistral: Codestral 2508 (batch)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mistralai/ministral-8b-2512:batch",
+        "Name": "Mistral: Ministral 3 8B 2512 (batch)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mistralai/mistral-large-2512:batch",
+        "Name": "Mistral: Mistral Large 3 2512 (batch)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mistralai/mistral-medium-3.1:batch",
+        "Name": "Mistral: Mistral Medium 3.1 (batch)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mistralai/mistral-small-2603:batch",
+        "Name": "Mistral: Mistral Small 4 (batch)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
         "Slug": "openai/gpt-6.1-terra",
         "Name": "OpenAI: GPT-6.1 Terra",
         "EigenerName": false,
@@ -3635,14 +3775,98 @@
     "lmstudio": [
       {
         "Slug": "qwen3.8-27b@iq3_xxs",
-        "Name": "Qwen3.8 27B UD - unsloth (lokal)",
+        "Name": "Qwen3.8 27b@iq3_xxs (lokal)",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
       },
       {
         "Slug": "qwen/qwen3.8-27b",
-        "Name": "Qwen3.8 27B - qwen (lokal)",
+        "Name": "Qwen3.8 27b (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "google/gemma-4-e4b",
+        "Name": "Gemma 4 E4b (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "medgemma-1.5-4b-it",
+        "Name": "Medgemma 1.5 4b It (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mistralai/ministral-3-14b-reasoning",
+        "Name": "Ministral 3 14b Reasoning (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "meta/muse-glimmer",
+        "Name": "Muse Glimmer (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "qwen3.8-27b@iq2_xxs",
+        "Name": "Qwen3.8 27b@iq2_xxs (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mimo-v2.5",
+        "Name": "Mimo V2.5 (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "google/gemma-4-31b",
+        "Name": "Gemma 4 31b (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "google/gemma-4-26b-a4b",
+        "Name": "Gemma 4 26b A4b (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "nvidia/nemotron-3-super",
+        "Name": "Nemotron 3 Super (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mistralai/devstral-small-2-2512",
+        "Name": "Devstral Small 2 2512 (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "gpt-oss-20b",
+        "Name": "Gpt Oss 20b (lokal)",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "gpt-oss-120b",
+        "Name": "Gpt Oss 120b (lokal)",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
@@ -3655,29 +3879,8 @@
         "Ausgeblendet": false
       },
       {
-        "Slug": "google/gemma-4-e4b",
-        "Name": "Gemma 4 E4B - google (lokal)",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": false
-      },
-      {
         "Slug": "qwen/qwen3.5-9b",
         "Name": "Qwen3.5 9B - qwen (lokal)",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": false
-      },
-      {
-        "Slug": "medgemma-1.5-4b-it",
-        "Name": "Medgemma 1.5 4B Instruct - mradermacher (lokal)",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": false
-      },
-      {
-        "Slug": "mistralai/ministral-3-14b-reasoning",
-        "Name": "Ministral 3 14B Reasoning - mistralai (lokal)",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
@@ -3706,7 +3909,9 @@
       "claude-opus-4-5",
       "claude-sonnet-4-5"
     ],
-    "openai": [],
+    "openai": [
+      "gpt-6.2-sol"
+    ],
     "google": [],
     "moonshot": [],
     "opencode-zen-free": [],
