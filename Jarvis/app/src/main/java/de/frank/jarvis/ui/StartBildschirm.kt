@@ -590,7 +590,7 @@ private fun Blase(vm: AppViewModel, nummer: Int, n: Nachricht) {
                         val dynamisch = vm.einstellungen.dynamischesDesign
                         val layout = if (dynamisch && n.darstellung.isNotEmpty()) remember(n.darstellung) { de.frank.jarvis.darstellung.A2uiLayout.lesenGespeichert(n.darstellung) } else null
                         // Die Oberfläche entsteht gerade (Gestalter streamt): dieselbe Antwort-Fläche vom ersten Baustein bis zum Endlayout.
-                        val entwurf = if (dynamisch && layout == null) vm.entwuerfe[n.text] else null
+                        val entwurf = if (dynamisch && layout == null) vm.entwurfZu(n.text) else null
                         if (layout != null || entwurf != null) de.frank.jarvis.darstellung.DynamischeAntwort(n.darstellung, layout, n.text, form, entwurf)
                         else AntwortText(n.text, form)
                     }

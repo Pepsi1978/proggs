@@ -76,7 +76,8 @@ fun DynamischeAntwort(layout: String, wurzel: Knoten?, text: String, modifier: M
     val f = LocalFarben.current
     // Ist genau dieses Layout schon einmal beim Zeichnen abgestürzt, bleibt die Antwort klassisch (Grund steht im Logbuch).
     if (wurzel != null && A2uiSchutz.gesperrt(layout)) { AntwortText(text, modifier); return }
-    var textOffen by rememberSaveable(text) { mutableStateOf(entwurf != null && entwurf.wurzel == null) }
+    // Früh gestaltete Oberflächen zeigen nur Daten (Jarvis' Bewertung steht im Text): Text dann offen lassen, ebenso wenn er vor dem ersten Baustein kam.
+    var textOffen by rememberSaveable(text) { mutableStateOf(entwurf != null && (entwurf.wurzel == null || entwurf.frueh)) }
     Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (wurzel != null) FertigeFlaeche(layout, wurzel, f)
         else if (entwurf != null) EntstehendeFlaeche(entwurf)
@@ -113,11 +114,15 @@ private fun FertigeFlaeche(layout: String, wurzel: Knoten, f: Farben) {
 @Composable
 fun EntstehendeFlaeche(entwurf: A2uiEntwurf) {
     val f = LocalFarben.current
+    // Absturzschutz: Stürzt ein Zwischenstand ab, zählt das als Absturz, ohne fremde, schon gespeicherte Layouts zu sperren.
+    val schluessel = remember { A2uiSchutz.ENTWURF + System.nanoTime() }
+    remember(schluessel) { A2uiSchutz.aktiv(schluessel) }
+    androidx.compose.runtime.DisposableEffect(schluessel) { onDispose { A2uiSchutz.inaktiv(schluessel) } }
     var jetzt by remember { mutableStateOf(System.currentTimeMillis()) }
     androidx.compose.runtime.LaunchedEffect(entwurf) { while (true) { jetzt = System.currentTimeMillis(); kotlinx.coroutines.delay(1_000) } }
     val sekunden = ((jetzt - entwurf.beginn) / 1_000).coerceAtLeast(0)
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!entwurf.fertig) Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = f.primaer, strokeWidth = 2.dp)
             val n = entwurf.bausteine
             Text((if (n == 0) "Jarvis gestaltet die Oberfläche" else "Oberfläche entsteht · $n Bausteine") + (if (sekunden >= 2) " · $sekunden s" else " …"),

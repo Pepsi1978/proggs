@@ -719,17 +719,26 @@ class JarvisAgent(context: Context) {
     /** Ergebnis von [gestalten]: das kanonische Layout oder warum es keins gibt (fürs Logbuch), dazu die Zeiten fürs Messen. */
     data class Gestaltung(val layout: String?, val grund: String, val erstesZeichenMs: Long = 0L, val ersterBausteinMs: Long = 0L)
 
-    /** Erkennt am Anfang eines Modellschritts, ob er die fertige Antwort ist ({"antwort": …}), genau einmal je Schritt. */
+    /**
+     * Erkennt am Anfang eines Modellschritts, ob er die fertige Antwort ist ({"antwort": …}), und meldet das genau einmal je Schritt,
+     * sobald die Antwort absehbar lang wird ([FRUEH_AB] Zeichen nach dem Doppelpunkt): Kurze Bestätigungen kosten keinen Gestalter.
+     */
     private class AntwortBeginn {
         private val anfang = StringBuilder()
+        private var textAb = -1
         private var fertig = false
         fun neu(d: String): Boolean {
             if (fertig) return false
             anfang.append(d)
-            val doppelpunkt = anfang.indexOf(":")
-            if (doppelpunkt < 0 && anfang.length < 80) return false
+            if (textAb < 0) {
+                val doppelpunkt = anfang.indexOf(":")
+                if (doppelpunkt < 0) { if (anfang.length >= 80) fertig = true; return false }
+                if (!ANTWORT_ANFANG.containsMatchIn(anfang.substring(0, doppelpunkt + 1))) { fertig = true; return false }
+                textAb = doppelpunkt + 1
+            }
+            if (anfang.length - textAb < FRUEH_AB) return false
             fertig = true
-            return ANTWORT_ANFANG.containsMatchIn(if (doppelpunkt >= 0) anfang.substring(0, doppelpunkt + 1) else anfang)
+            return true
         }
     }
 
@@ -779,6 +788,8 @@ class JarvisAgent(context: Context) {
         val p = de.frank.jarvis.darstellung.A2uiLayout.pruefen(json.toString(), frei)
         val w = p.wurzel ?: return@withContext Gestaltung(null, "verworfen: ${p.grund}", erstesZeichen, ersterBaustein)
         val layout = de.frank.jarvis.darstellung.A2uiLayout.kanonisch(w)
+        // Endstand sofort zeigen (die letzten Bausteine kamen womöglich innerhalb der Drosselung), dann endet die Fortschrittsanzeige.
+        zwischenstand?.invoke(w, strom.bausteine.length())
         Logbuch.dauer("A2UI: Gestalter", System.currentTimeMillis() - beginn, "${layout.length} Zeichen, " + (if (antwort == null) "früh parallel zur Antwort" else "nach der Antwort") +
             ", erstes Zeichen nach $erstesZeichen ms, erster Baustein nach $ersterBaustein ms" + (if (p.ausgelassen.isEmpty()) "" else ", ausgelassen: " + p.ausgelassen.joinToString("; ").take(300)))
         Gestaltung(layout, "", erstesZeichen, ersterBaustein)
@@ -813,6 +824,8 @@ class JarvisAgent(context: Context) {
         private const val GESTALTEN_MS = 90_000L
         /** Höchstens so oft zeichnet die entstehende Oberfläche einen neuen Zwischenstand (der erste Baustein kommt sofort). */
         private const val ZWISCHEN_MS = 250L
+        /** Früher Start erst, wenn so viele Zeichen der Antwort geschrieben sind (etwas über der Grenze, ab der überhaupt gestaltet wird). */
+        private const val FRUEH_AB = 100
         /** Ein Modellschritt, der so beginnt, ist die fertige Antwort (auch in einem Codezaun). */
         private val ANTWORT_ANFANG = Regex("^\\s*(```(json)?\\s*)?\\{\\s*\"antwort\"\\s*:")
         private const val STOFF_TRENNER = "\n\n═══\n\n"

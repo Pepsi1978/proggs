@@ -68,9 +68,20 @@ class A2uiEntwurf(val beginn: Long, val frueh: Boolean) {
     @Volatile var ersterBausteinAm = 0L
         private set
 
+    /** Der Gestalter ist fertig (mit Endstand) oder ohne Layout geendet: keine Fortschrittsanzeige mehr. */
+    var fertig by mutableStateOf(false)
+        private set
+    var ohneLayout by mutableStateOf(false)
+        private set
+
     fun zeige(w: A2uiLayout.Knoten, anzahl: Int) {
         if (ersterBausteinAm == 0L) ersterBausteinAm = System.currentTimeMillis()
         wurzel = w
         bausteine = anzahl
+    }
+
+    fun abschliessen(endstand: A2uiLayout.Knoten?, anzahl: Int) {
+        if (endstand != null) zeige(endstand, anzahl) else ohneLayout = true
+        fertig = true
     }
 }

@@ -248,6 +248,9 @@ object A2uiSchutz {
     fun schluessel(layout: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(layout.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
 
+    /** Schlüssel-Vorsatz einer entstehenden Oberfläche (Zwischenstände des Gestalters). */
+    const val ENTWURF = "entwurf:"
+
     fun aktiv(k: String) { aktive += k }
     fun inaktiv(k: String) { aktive -= k }
 
@@ -274,7 +277,10 @@ object A2uiSchutz {
                 val betroffen = synchronized(aktive) { aktive.toSet() }
                 if (ausA2ui && betroffen.isNotEmpty()) {
                     val pp = prefs(app)
-                    pp.edit().putStringSet("gesperrt", pp.getStringSet("gesperrt", emptySet()).orEmpty() + betroffen)
+                    // Zeichnete gerade eine entstehende Oberfläche, war sie es (sie ist neu, die anderen liefen schon): keine fremden
+                    // Layouts sperren, nur mitzählen; Entwürfe selbst werden nie gespeichert.
+                    val sperren = if (betroffen.any { it.startsWith(ENTWURF) }) emptySet() else betroffen
+                    pp.edit().putStringSet("gesperrt", pp.getStringSet("gesperrt", emptySet()).orEmpty() + sperren)
                         .putInt("abstuerze", pp.getInt("abstuerze", 0) + 1)
                         .putString("grund", (e.javaClass.simpleName + ": " + e.message.orEmpty()).take(300)).commit()
                 }
