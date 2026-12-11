@@ -9,6 +9,8 @@
 #   3. doctor-lite       — Cloud-MCP, .mcp.json, sequential-thinking
 #   5. mcp-auth-check    — MCP-Server-Authentifizierung pruefen
 #   6. mirror-check      — Mirror-Ledger ausstehende Eintraege
+#   7. hook-paths        — registrierte Hook-Pfade existieren (Poka-Yoke, s. u.)
+#   8. mcp-paths         — MCP-Server-Befehle und -Skriptpfade existieren (Poka-Yoke, s. u.)
 #
 # Jede Pruefung ist eine eigenstaendige Funktion die unabhaengig von den anderen laeuft.
 # Wenn eine Pruefung fehlschlaegt, laufen die restlichen trotzdem weiter.
@@ -235,6 +237,211 @@ function Check-MirrorLedger {
 }
 
 # ============================================================
+# Gemeinsame Helfer fuer CHECK 7 + 8 (gleich zu PY_GEMEINSAM in startup-checks.sh)
+# ============================================================
+$script:UnixPfad = '^/(Users|opt|usr|home|Applications|Library)/'
+
+# $HOME / ~ / $USERPROFILE / %VAR% / $CLAUDE_PROJECT_DIR aufloesen, wie es die Shell tun wuerde.
+# $HOME nur als ganzes Wort ersetzen, sonst wuerde $HOMEDRIVE zerstoert.
+function Resolve-ConfigPath {
+    param([string]$Pfad, [string]$Projekt)
+    $heim = ($env:USERPROFILE -replace '\\', '/')
+    $p = $Pfad.Trim('"', "'")
+    $p = $p.Replace('${CLAUDE_PROJECT_DIR}', $Projekt).Replace('$CLAUDE_PROJECT_DIR', $Projekt)
+    $p = $p -replace '\$\{HOME\}|\$HOME(?!\w)|\$USERPROFILE(?!\w)', $heim.Replace('$', '$$')
+    $p = [Environment]::ExpandEnvironmentVariables($p)
+    if ($p -eq '~') { $p = $heim }
+    elseif ($p.StartsWith('~/') -or $p.StartsWith('~\')) { $p = $heim + $p.Substring(1) }
+    return $p
+}
+
+# Fremde Plattform klar benennen — sonst sucht man an der falschen Stelle.
+function Get-PathFailureKind {
+    param([string]$Pfad, [string]$Standard)
+    if ($Pfad -cmatch $script:UnixPfad) { return 'macOS/Linux-Pfad auf dieser Plattform' }
+    return $Standard
+}
+
+function ConvertTo-Dict {
+    param($Wert)
+    if ($Wert -is [System.Collections.IDictionary]) { return $Wert }
+    return @{}
+}
+
+function ConvertTo-List {
+    param($Wert)
+    if ($null -eq $Wert) { return }
+    if ($Wert -is [System.Collections.IList] -and $Wert -isnot [string]) { foreach ($x in $Wert) { , $x } }
+    else { , $Wert }
+}
+
+function Get-Entries {
+    param($Wert)
+    if ($Wert -is [System.Collections.IDictionary]) {
+        foreach ($k in @($Wert.Keys)) { [pscustomobject]@{ Key = [string]$k; Value = $Wert[$k] } }
+    }
+}
+
+# Liegt das Projekt im Home-Ordner, waeren Quellen doppelt -> doppelte Meldungen.
+# Windows-Pfade sind gross/klein-unabhaengig, also auch so vergleichen.
+function Get-UniqueSources {
+    param([string[]]$Pfade)
+    $gesehen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $Pfade) {
+        $voll = [IO.Path]::GetFullPath($p)
+        if ($gesehen.Add($voll)) { $voll }
+    }
+}
+
+# Config-JSON laden: BOM-tolerant, leer = Fehler, Wurzel muss ein JSON-Objekt sein.
+# -AsHashtable: Keys, die sich nur in Gross/Klein unterscheiden (z. B. C:/ und c:/ in
+# .claude.json "projects"), wuerden ConvertFrom-Json sonst die ganze Datei verwerfen lassen.
+function Read-ConfigJson {
+    param([string]$Pfad)
+    $raw = Get-Content -LiteralPath $Pfad -Raw -Encoding UTF8 -ErrorAction Stop
+    if ([string]::IsNullOrWhiteSpace($raw)) { throw 'leere Datei' }
+    $daten = $raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    if ($daten -isnot [System.Collections.IDictionary]) { throw 'keine JSON-Objekt-Wurzel' }
+    return $daten
+}
+
+# Jede Quelle einzeln pruefen; ein Fehler in einer Datei kostet nie die Funde der anderen.
+function Invoke-ConfigPathCheck {
+    param([string]$Label, [string]$OkText, [string[]]$Quellen, [scriptblock]$PruefeDatei, [string]$Lesefehler)
+    $probleme = [System.Collections.Generic.List[string]]::new()
+    $zaehler = @{ n = 0 }
+    try {
+        foreach ($q in (Get-UniqueSources $Quellen)) {
+            if (-not (Test-Path -LiteralPath $q -PathType Leaf)) { continue }
+            $datei = Split-Path $q -Leaf
+            try { $daten = Read-ConfigJson $q }
+            catch { $probleme.Add("$datei ist nicht lesbar/valide — $Lesefehler"); continue }
+            try { & $PruefeDatei $datei $daten $probleme $zaehler }
+            catch { $probleme.Add("$Label-Check: interner Fehler bei $datei ($($_.Exception.GetType().Name))") }
+        }
+    } catch {
+        $probleme.Add("$Label-Check: interner Fehler ($($_.Exception.GetType().Name))")
+    }
+    foreach ($p in $probleme) { $script:warnings += $p }
+    if ($probleme.Count -eq 0 -and $zaehler.n -gt 0) {
+        $script:okChecks += "${OkText}: $($zaehler.n)/$($zaehler.n) vorhanden"
+    }
+}
+
+function Get-ProjectDir {
+    $projekt = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).Path }
+    return ($projekt -replace '\\', '/')
+}
+
+# ============================================================
+# CHECK 7: Hook-Pfade existieren (Poka-Yoke, 2026-08-26 / Windows-Port 2026-12-11)
+# ============================================================
+# Ausloeser: In proggs/.claude/settings.json stand ein PreToolUse-Hook mit einem
+# Pfad, der auf der anderen Plattform nicht existiert -> der Interpreter brach mit
+# einem Usage-Banner auf stdout ab, bei JEDEM Tool-Aufruf. Almanach-Fall
+# bugs/claude-tooling/claude-hooks.md §16.5. Niemand hat es gemeldet, weil kein
+# Mechanismus die registrierten Pfade prueft. Dieser Check faengt die Fehlerklasse ab.
+# Funktional identisch zu check_hook_paths in startup-checks.sh.
+function Check-HookPaths {
+    $projekt = Get-ProjectDir
+    $quellen = @(
+        (Join-Path $env:USERPROFILE '.claude/settings.json'),
+        (Join-Path $env:USERPROFILE '.claude/settings.local.json'),
+        (Join-Path $projekt '.claude/settings.json'),
+        (Join-Path $projekt '.claude/settings.local.json')
+    )
+    # Dateiendungen, die auf ein Hook-Skript hindeuten.
+    $skript = [regex]'[^\s"'']+\.(?:sh|ps1|py|ts|js|cjs|mjs)\b'
+    $pruefe = {
+        param($Datei, $Daten, $Probleme, $Zaehler)
+        foreach ($ev in (Get-Entries $Daten['hooks'])) {
+            foreach ($gruppe in (ConvertTo-List $ev.Value)) {
+                foreach ($hookRoh in (ConvertTo-List (ConvertTo-Dict $gruppe)['hooks'])) {
+                    $hook = ConvertTo-Dict $hookRoh
+                    $cmd = [string]$hook['command']
+                    $teile = @($cmd) + @(ConvertTo-List $hook['args'] | ForEach-Object { [string]$_ })
+                    # Enthaelt der Command eine Plattform-Weiche (uname), ist der Zweig der
+                    # ANDEREN Plattform hier absichtlich tot — kein Fehler, sondern die richtige
+                    # Loesung fuer eine geteilte settings.json im Repo.
+                    $weiche = $cmd -cmatch 'uname'   # -cmatch: gross/klein wie in Python
+                    foreach ($teil in $teile) {
+                        foreach ($m in $skript.Matches($teil)) {
+                            $treffer = $m.Value
+                            if ($weiche -and -not ($treffer -match '^[A-Za-z]:[\\/]')) { continue }
+                            $Zaehler.n++
+                            if (Test-Path -LiteralPath (Resolve-ConfigPath $treffer $projekt)) { continue }
+                            $Probleme.Add("Hook-Pfad tot ($($ev.Key), $Datei): $treffer — $(Get-PathFailureKind $treffer 'Datei fehlt')")
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Invoke-ConfigPathCheck 'Hook-Pfad' 'Hook-Pfade' $quellen $pruefe 'eine kaputte Settings-Datei killt ALLE Hooks still'
+}
+
+# ============================================================
+# CHECK 8: MCP-Pfade existieren (Poka-Yoke, 2026-12-11)
+# ============================================================
+# Ausloeser: In claude_desktop_config.json stand ein MCP-Server (elgato), dessen
+# node-Skript laengst deinstalliert war. Folge bei JEDEM Session-Start: "An MCP server
+# did not start" — ohne Hinweis, WELCHE Datei den toten Eintrag traegt. Dieser Check
+# liest alle MCP-Quellen (Claude Code UND Desktop-App), prueft Befehl + Skript-Argumente
+# auf Existenz und nennt Server, Quelldatei und Pfad. Almanach bugs/claude-tooling/mcp-server.md §5.8.
+# Funktional identisch zu check_mcp_paths in startup-checks.sh.
+
+# Befehl vorhanden? Pfad -> Datei muss existieren; sonst/zusaetzlich PATH-Suche.
+# Get-Command als zweite Chance: Windows haengt fehlende Endungen (.exe/.cmd) selbst an.
+function Test-McpCommand {
+    param([string]$Befehl, [string]$Projekt)
+    $ziel = Resolve-ConfigPath $Befehl $Projekt
+    if ($Befehl -match '[\\/]' -and (Test-Path -LiteralPath $ziel -PathType Leaf)) { return $true }
+    return [bool](Get-Command $ziel -CommandType Application -ErrorAction SilentlyContinue)
+}
+
+function Check-McpPaths {
+    $projekt = Get-ProjectDir
+    $quellen = @(
+        (Join-Path $env:USERPROFILE '.claude.json'),
+        (Join-Path $env:USERPROFILE '.claude/settings.json'),
+        (Join-Path $env:USERPROFILE '.mcp.json'),
+        (Join-Path $projekt '.mcp.json')
+    )
+    if ($env:APPDATA) { $quellen += (Join-Path $env:APPDATA 'Claude/claude_desktop_config.json') }
+    # Argumente, die wie ein Dateipfad aussehen. Ein fuehrender "/" zaehlt nur mit mindestens zwei
+    # Segmenten, sonst waere der Windows-Schalter "/c" (cmd /c npx ...) ein vermeintlicher Pfad.
+    $pfadArg = [regex]'^(?:[A-Za-z]:[\\/]|/[^/\s]+/|~[\\/]|\$\{HOME\}|\$HOME(?!\w)|\$USERPROFILE(?!\w)|%[A-Za-z_]+%)'
+    $pruefe = {
+        param($Datei, $Daten, $Probleme, $Zaehler)
+        # Server einsammeln: global (mcpServers) + projektweise (.claude.json: projects.*.mcpServers)
+        $server = [System.Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+        foreach ($e in (Get-Entries $Daten['mcpServers'])) { $server[$e.Key] = $e.Value }
+        foreach ($pr in (Get-Entries $Daten['projects'])) {
+            foreach ($e in (Get-Entries (ConvertTo-Dict $pr.Value)['mcpServers'])) {
+                $server["$($e.Key) [Projekt $($pr.Key)]"] = $e.Value
+            }
+        }
+        foreach ($sname in @($server.Keys)) {
+            $s = ConvertTo-Dict $server[$sname]
+            $cmd = ([string]$s['command']).Trim()
+            if (-not $cmd) { continue }   # http/sse-Server: kein lokaler Pfad
+            $Zaehler.n++
+            if (-not (Test-McpCommand $cmd $projekt)) {
+                $Probleme.Add("MCP-Pfad tot ($sname, $Datei): Befehl '$cmd' — $(Get-PathFailureKind $cmd 'Befehl nicht gefunden (weder Datei noch im PATH)')")
+            }
+            foreach ($a in (ConvertTo-List $s['args'])) {
+                $arg = [string]$a
+                if (-not $pfadArg.IsMatch($arg)) { continue }
+                $Zaehler.n++
+                if (Test-Path -LiteralPath (Resolve-ConfigPath $arg $projekt)) { continue }
+                $Probleme.Add("MCP-Pfad tot ($sname, $Datei): $arg — $(Get-PathFailureKind $arg 'Datei fehlt')")
+            }
+        }
+    }
+    Invoke-ConfigPathCheck 'MCP-Pfad' 'MCP-Pfade' $quellen $pruefe 'MCP-Server daraus werden still ignoriert'
+}
+
+# ============================================================
 # MAIN: Alle Checks ausfuehren
 # ============================================================
 
@@ -245,6 +452,8 @@ Check-PathHealth
 Check-PythonStub
 Check-DoctorLite
 Check-MirrorLedger
+Check-HookPaths
+Check-McpPaths
 Check-McpAuth  # LETZTER Check — ruft claude mcp list auf (kann bis zu 5s dauern)
 
 # ============================================================

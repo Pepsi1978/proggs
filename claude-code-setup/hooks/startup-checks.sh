@@ -11,6 +11,7 @@
 #   5. mcp-auth-check    — MCP-Server-Authentifizierung pruefen
 #   6. mirror-check      — Mirror-Ledger ausstehende Eintraege
 #   7. hook-paths        — registrierte Hook-Pfade existieren (Poka-Yoke, s. u.)
+#   8. mcp-paths         — MCP-Server-Befehle und -Skriptpfade existieren (Poka-Yoke, s. u.)
 #
 # ROBUSTNESS: Non-critical. Jeder Fehler → weitermachen. Am Ende immer exit 0.
 
@@ -157,6 +158,134 @@ check_mirror_ledger() {
 }
 
 # ============================================================
+# Gemeinsame Python-Helfer fuer CHECK 7 + 8
+# ============================================================
+# Beide Checks laufen als python3-Skript (kein jq, siehe claude-hooks.md §13.2). Dieser Block
+# wird jedem Pruefskript vorangestellt, damit Laden, Pfad-Aufloesung, Fehlerarten und der
+# Absturzschutz in beiden Checks gleich sind — und gleich zu den Helfern in startup-checks.ps1.
+IFS= read -r -d '' PY_GEMEINSAM <<'PY_GEMEINSAM_EOF' || true
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+PROJEKT = Path(os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd())
+WINDOWS = os.name == 'nt'
+WIN_PFAD = re.compile(r'^[A-Za-z]:[\\/]')
+UNIX_PFAD = re.compile(r'^/(Users|opt|usr|home|Applications|Library)/')
+
+
+def eindeutig(quellen):
+    """Liegt das Projekt im Home-Ordner, waeren Quellen doppelt -> doppelte Meldungen."""
+    gesehen, ergebnis = set(), []
+    for q in quellen:
+        try:
+            schluessel = os.path.normcase(str(q.resolve()))
+        except OSError:
+            schluessel = os.path.normcase(str(q))
+        if schluessel not in gesehen:
+            gesehen.add(schluessel)
+            ergebnis.append(q)
+    return ergebnis
+
+
+def entfalten(pfad):
+    """$HOME / ~ / $USERPROFILE / %VAR% / $CLAUDE_PROJECT_DIR aufloesen wie die Shell.
+    $HOME nur als ganzes Wort ersetzen, sonst wuerde $HOMEDRIVE zerstoert."""
+    p = str(pfad).strip('"\'')
+    p = p.replace('${CLAUDE_PROJECT_DIR}', PROJEKT.as_posix()).replace('$CLAUDE_PROJECT_DIR', PROJEKT.as_posix())
+    p = re.sub(r'\$\{HOME\}|\$HOME(?!\w)|\$USERPROFILE(?!\w)', lambda m: HOME.as_posix(), p)
+    return Path(os.path.expanduser(os.path.expandvars(p)))
+
+
+def fehlerart(pfad, standard):
+    """Fremde Plattform klar benennen - sonst sucht man an der falschen Stelle."""
+    if not WINDOWS and WIN_PFAD.match(pfad):
+        return 'WINDOWS-Pfad auf dieser Plattform'
+    if WINDOWS and UNIX_PFAD.match(pfad):
+        return 'macOS/Linux-Pfad auf dieser Plattform'
+    return standard
+
+
+def als_dict(wert):
+    return wert if isinstance(wert, dict) else {}
+
+
+def als_liste(wert):
+    if wert is None:
+        return []
+    return wert if isinstance(wert, list) else [wert]
+
+
+def laden(quelle):
+    """Config-JSON laden: BOM-tolerant (UTF-8 und UTF-16 wie PowerShell), leer = Fehler,
+    Wurzel muss ein JSON-Objekt sein."""
+    roh = quelle.read_bytes()
+    if roh.startswith((b'\xff\xfe', b'\xfe\xff')):
+        text = roh.decode('utf-16')
+    else:
+        text = roh.decode('utf-8-sig')
+    daten = json.loads(text)
+    if not isinstance(daten, dict):
+        raise ValueError('keine JSON-Objekt-Wurzel')
+    return daten
+
+
+def ausfuehren(label, quellen, pruefe_datei, lesefehler):
+    """Jede Quelle einzeln pruefen; ein Fehler in einer Datei kostet nie die Funde der anderen."""
+    probleme, zaehler = [], [0]
+    try:
+        for quelle in eindeutig(quellen):
+            if not quelle.is_file():
+                continue
+            try:
+                daten = laden(quelle)
+            except Exception:
+                probleme.append(f"{quelle.name} ist nicht lesbar/valide — {lesefehler}")
+                continue
+            try:
+                pruefe_datei(quelle.name, daten, probleme, zaehler)
+            except Exception as e:
+                probleme.append(f"{label}-Check: interner Fehler bei {quelle.name} ({type(e).__name__})")
+    except Exception as e:
+        probleme.append(f"{label}-Check: interner Fehler ({type(e).__name__})")
+    for p in probleme:
+        print(p)
+    print(f"__GEPRUEFT__{zaehler[0]}")
+    sys.stdout.flush()
+PY_GEMEINSAM_EOF
+
+# Fuehrt ein Pruefskript (stdin) mit PY_GEMEINSAM davor aus und wertet die Ausgabe aus.
+# $1 = Name fuer Meldungen, $2 = Text der OK-Zeile. Ein Python-Absturz wird gemeldet, nie verschluckt.
+run_py_check() {
+    local label="$1" ok_text="$2" out="" rc=0 anzahl=0 funde=0 zeile
+    if ! command -v python3 >/dev/null 2>&1; then
+        warnings+=("${label}-Check übersprungen: python3 fehlt")
+        cat >/dev/null
+        return 0
+    fi
+    out=$({ printf '%s\n' "$PY_GEMEINSAM"; cat; } | PYTHONIOENCODING=utf-8 python3 - 2>/dev/null) || rc=$?
+    # Ein abgestuerztes python3 kann beliebigen Text ausgegeben haben -> nur bei rc=0 auswerten.
+    [ "$rc" -ne 0 ] && out=""
+    while IFS= read -r zeile; do
+        case "$zeile" in
+            __GEPRUEFT__*) anzahl="${zeile#__GEPRUEFT__}" ;;
+            "") ;;
+            *) warnings+=("$zeile"); funde=$((funde + 1)) ;;
+        esac
+    done <<< "$out"
+    if [ "$rc" -ne 0 ]; then
+        warnings+=("${label}-Check fehlgeschlagen (python3 rc=$rc)")
+    elif [ "$funde" -eq 0 ] && [ "$anzahl" -gt 0 ] 2>/dev/null; then
+        ok_checks+=("${ok_text}: $anzahl/$anzahl vorhanden")
+    fi
+    return 0
+}
+
+# ============================================================
 # CHECK 7: Hook-Pfade existieren (Poka-Yoke, 2026-08-26)
 # ============================================================
 # Ausloeser: In proggs/.claude/settings.json stand ein PreToolUse-Hook mit dem
@@ -165,17 +294,9 @@ check_mirror_ledger() {
 # Bash-Aufruf. Das ist der Almanach-Fall bugs/claude-tooling/claude-hooks.md §16.5.
 # Niemand hat es gemeldet, weil kein Mechanismus die registrierten Pfade prueft.
 # Dieser Check macht genau das: er faengt die ganze Fehlerklasse ab, nicht nur den Fall.
+# Funktional identisch zu Check-HookPaths in startup-checks.ps1.
 check_hook_paths() {
-    local out
-    out=$(python3 <<'HOOKPATHS_PY' 2>/dev/null
-import json
-import os
-import re
-from pathlib import Path
-
-HOME = Path.home()
-PROJEKT = Path(os.environ.get('CLAUDE_PROJECT_DIR', os.getcwd()))
-
+    run_py_check "Hook-Pfad" "Hook-Pfade" <<'HOOKPATHS_PY'
 # Alle Settings-Dateien, aus denen Claude Code Hooks laedt.
 QUELLEN = [
     HOME / '.claude' / 'settings.json',
@@ -188,77 +309,100 @@ QUELLEN = [
 SKRIPT = re.compile(r'[^\s"\']+\.(?:sh|ps1|py|ts|js|cjs|mjs)\b')
 
 
-def entfalten(pfad: str) -> Path:
-    """$HOME / ~ / $CLAUDE_PROJECT_DIR aufloesen, wie es die Shell tun wuerde."""
-    p = pfad.strip('"\'')
-    p = p.replace('$CLAUDE_PROJECT_DIR', PROJEKT.as_posix())
-    p = p.replace('${CLAUDE_PROJECT_DIR}', PROJEKT.as_posix())
-    p = p.replace('$HOME', HOME.as_posix()).replace('${HOME}', HOME.as_posix())
-    p = p.replace('$USERPROFILE', HOME.as_posix())
-    return Path(os.path.expanduser(p))
-
-
-probleme = []
-geprueft = 0
-
-for quelle in QUELLEN:
-    if not quelle.is_file():
-        continue
-    try:
-        # utf-8-sig: eine BOM-behaftete settings.json wuerde sonst hier scheitern.
-        daten = json.loads(quelle.read_text(encoding='utf-8-sig'))
-    except (json.JSONDecodeError, OSError) as e:
-        probleme.append(f"{quelle.name} ist nicht lesbar/valide ({type(e).__name__}) "
-                        f"— eine kaputte Settings-Datei killt ALLE Hooks still")
-        continue
-
-    for event, gruppen in (daten.get('hooks') or {}).items():
-        for gruppe in gruppen or []:
-            for hook in gruppe.get('hooks') or []:
-                teile = [hook.get('command') or '']
-                teile += [str(a) for a in (hook.get('args') or [])]
+def pruefe(name, daten, probleme, zaehler):
+    for event, gruppen in als_dict(daten.get('hooks')).items():
+        for gruppe in als_liste(gruppen):
+            for hook in als_liste(als_dict(gruppe).get('hooks')):
+                hook = als_dict(hook)
+                cmd = str(hook.get('command') or '')
+                teile = [cmd] + [str(a) for a in als_liste(hook.get('args'))]
                 # Enthaelt der Command eine Plattform-Weiche (uname), ist der Zweig der
                 # ANDEREN Plattform hier absichtlich tot — das ist kein Fehler, sondern
                 # genau die richtige Loesung fuer eine geteilte settings.json im Repo.
-                weiche = 'uname' in (hook.get('command') or '')
+                weiche = 'uname' in cmd
                 for teil in teile:
                     for treffer in SKRIPT.findall(teil):
-                        windows = bool(re.match(r'^[A-Za-z]:[\\/]', treffer))
-                        if weiche and windows and os.name != 'nt':
+                        if weiche and bool(WIN_PFAD.match(treffer)) != WINDOWS:
                             continue
-                        if weiche and not windows and os.name == 'nt':
+                        zaehler[0] += 1
+                        if entfalten(treffer).exists():
                             continue
-                        geprueft += 1
-                        ziel = entfalten(treffer)
-                        if ziel.exists():
-                            continue
-                        # Windows-Pfad auf macOS/Linux ist der haeufigste Fall —
-                        # klar benennen, sonst sucht man an der falschen Stelle.
-                        art = "WINDOWS-Pfad auf dieser Plattform" if windows else "Datei fehlt"
-                        probleme.append(f"Hook-Pfad tot ({event}, {quelle.name}): "
-                                        f"{treffer} — {art}")
+                        probleme.append(f"Hook-Pfad tot ({event}, {name}): {treffer} — "
+                                        f"{fehlerart(treffer, 'Datei fehlt')}")
 
-for p in probleme:
-    print(p)
-print(f"__GEPRUEFT__{geprueft}")
+
+ausfuehren('Hook-Pfad', QUELLEN, pruefe, 'eine kaputte Settings-Datei killt ALLE Hooks still')
 HOOKPATHS_PY
-    ) || out=""
+    return 0
+}
 
-    local anzahl=0
-    while IFS= read -r zeile; do
-        case "$zeile" in
-            __GEPRUEFT__*) anzahl="${zeile#__GEPRUEFT__}" ;;
-            "") ;;
-            *) warnings+=("$zeile") ;;
-        esac
-    done <<< "$out"
+# ============================================================
+# CHECK 8: MCP-Pfade existieren (Poka-Yoke, 2026-12-11)
+# ============================================================
+# Ausloeser: In claude_desktop_config.json stand ein MCP-Server (elgato), dessen
+# node-Skript laengst deinstalliert war. Folge bei JEDEM Session-Start: "An MCP server
+# did not start" — ohne Hinweis, WELCHE Datei den toten Eintrag traegt. Dieser Check
+# liest alle MCP-Quellen (Claude Code UND Desktop-App), prueft Befehl + Skript-Argumente
+# auf Existenz und nennt Server, Quelldatei und Pfad. Almanach bugs/claude-tooling/mcp-server.md §5.8.
+# Funktional identisch zu Check-McpPaths in startup-checks.ps1.
+check_mcp_paths() {
+    run_py_check "MCP-Pfad" "MCP-Pfade" <<'MCPPATHS_PY'
+# Alle Dateien, aus denen Claude Code bzw. die Desktop-App MCP-Server laedt.
+QUELLEN = [
+    HOME / '.claude.json',
+    HOME / '.claude' / 'settings.json',
+    HOME / '.mcp.json',
+    PROJEKT / '.mcp.json',
+]
+if sys.platform == 'darwin':
+    QUELLEN.append(HOME / 'Library' / 'Application Support' / 'Claude' / 'claude_desktop_config.json')
+elif WINDOWS:
+    if os.environ.get('APPDATA'):
+        QUELLEN.append(Path(os.environ['APPDATA']) / 'Claude' / 'claude_desktop_config.json')
+else:
+    QUELLEN.append(HOME / '.config' / 'Claude' / 'claude_desktop_config.json')
 
-    if [ -n "$anzahl" ] && [ "$anzahl" -gt 0 ] 2>/dev/null; then
-        case "$out" in
-            *"Hook-Pfad tot"*|*"nicht lesbar"*) ;;
-            *) ok_checks+=("Hook-Pfade: $anzahl/$anzahl vorhanden") ;;
-        esac
-    fi
+# Argumente, die wie ein Dateipfad aussehen. Ein fuehrender "/" zaehlt nur mit mindestens zwei
+# Segmenten, sonst waere der Windows-Schalter "/c" (cmd /c npx ...) ein vermeintlicher Pfad.
+PFAD_ARG = re.compile(r'^(?:[A-Za-z]:[\\/]|/[^/\s]+/|~[\\/]|\$\{HOME\}|\$HOME(?!\w)|\$USERPROFILE(?!\w)|%[A-Za-z_]+%)')
+BEFEHL_FEHLT = 'Befehl nicht gefunden (weder Datei noch im PATH)'
+
+
+def befehl_vorhanden(cmd):
+    """Pfad -> Datei muss existieren; sonst/zusaetzlich PATH-Suche.
+    Windows haengt fehlende Endungen (.exe/.cmd) selbst an -> which als zweite Chance."""
+    ziel = entfalten(cmd)
+    if re.search(r'[\\/]', cmd) and ziel.is_file():
+        return True
+    return shutil.which(str(ziel)) is not None
+
+
+def pruefe(name, daten, probleme, zaehler):
+    # Server einsammeln: global (mcpServers) + projektweise (.claude.json: projects.*.mcpServers)
+    server = dict(als_dict(daten.get('mcpServers')))
+    for projekt, pdaten in als_dict(daten.get('projects')).items():
+        for sname, s in als_dict(als_dict(pdaten).get('mcpServers')).items():
+            server[f"{sname} [Projekt {projekt}]"] = s
+    for sname, s in server.items():
+        s = als_dict(s)
+        cmd = str(s.get('command') or '').strip()
+        if not cmd:
+            continue  # http/sse-Server: kein lokaler Pfad
+        zaehler[0] += 1
+        if not befehl_vorhanden(cmd):
+            probleme.append(f"MCP-Pfad tot ({sname}, {name}): Befehl '{cmd}' — {fehlerart(cmd, BEFEHL_FEHLT)}")
+        for a in als_liste(s.get('args')):
+            arg = str(a)
+            if not PFAD_ARG.match(arg):
+                continue
+            zaehler[0] += 1
+            if entfalten(arg).exists():
+                continue
+            probleme.append(f"MCP-Pfad tot ({sname}, {name}): {arg} — {fehlerart(arg, 'Datei fehlt')}")
+
+
+ausfuehren('MCP-Pfad', QUELLEN, pruefe, 'MCP-Server daraus werden still ignoriert')
+MCPPATHS_PY
     return 0
 }
 
@@ -272,6 +416,7 @@ check_path_health
 check_doctor_lite
 check_mirror_ledger
 check_hook_paths
+check_mcp_paths
 check_mcp_auth  # LETZTER Check — ruft claude mcp list auf (kann bis zu 5s dauern)
 
 # ============================================================

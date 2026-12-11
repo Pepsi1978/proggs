@@ -59,6 +59,7 @@
 | 16 | Python-FastMCP: `TypeError: issubclass()` beim ersten `@mcp.tool()` | KEIN `from __future__ import annotations` (macht Annotationen zu Strings → FastMCP-Introspektion bricht). Issue #1129 | §3.11 |
 | 17 | Python-FastMCP: `lifespan`-Init laeuft mehrfach | FastMCP-`lifespan` ist PRO Client-Session, nicht pro Server. App-weite Init via ASGI-Lifespan (#1115) | §3.12 |
 | 18 | Python-FastMCP: HTTP 421 / DNS-Rebinding | `host` IM Konstruktor setzen (nachtraegliches `settings.host` greift nicht → 421). Auto-Schutz erst ab SDK v1.23.0+ (CVE-2025-66416); Anker 1.12.4 davor → `transport_security`+`allowed_hosts` explizit | §3.13 |
+| 19 | Session-Start meldet „MCP server did not start" | Toter Pfad in einer der MCP-Quellen, oft `claude_desktop_config.json` der Desktop-App. `startup-checks` nennt Server + Datei | §5.8 |
 
 ---
 
@@ -467,6 +468,24 @@ bestaetigen; ggf. Scope wechseln. Konfig-Details: `best-practices/claude-tooling
 **Symptom:** Server haengt am interaktiven Prompt oder scheitert beim ersten Start (leerer Cache).
 **Ursache:** `npx`/`bunx` fragt ohne `-y` interaktiv nach.
 **FIX:** Immer `-y` setzen (`["/c","npx","-y","<paket>"]`).
+
+### 5.8 Toter MCP-Eintrag in der Desktop-App-Konfiguration → „An MCP server did not start" bei jedem Start  🆕 (eigener Vorfall 2026-12-11)
+**Symptom:** Jede neue Code-Session in der Claude-Desktop-App meldet `An MCP server did not start: elgato`.
+In `~/.claude.json`, `~/.claude/settings.json` und den `.mcp.json`-Dateien steht der Server gar nicht.
+**Ursache:** Die Desktop-App laedt MCP-Server ZUSAETZLICH aus ihrer eigenen Datei
+`claude_desktop_config.json` (Windows `%APPDATA%/Claude/`, macOS `~/Library/Application Support/Claude/`).
+Dort zeigte `elgato` per `node` auf `…/npm/node_modules/@elgato/mcp-server/bin/index.js`, das npm-Paket
+war aber laengst deinstalliert. Die Startmeldung nennt nur den Servernamen, nicht die Datei — man sucht
+in den Claude-Code-Dateien und findet nichts.
+**Versionen:** Claude-Desktop-App (Code-Tab), per Design.
+**FIX (funktionserhaltend):** Eintrag aus `claude_desktop_config.json` entfernen (Backup + JSON-Validierung),
+Desktop-App neu starten. Nie die ganze Datei neu schreiben — sie enthaelt auch alle App-Einstellungen.
+**PRAEVENTION (Poka-Yoke Stufe 2):** `startup-checks.{ps1,sh}` Check 8 liest beim Session-Start ALLE
+MCP-Quellen (`~/.claude.json` global + projektweise, `~/.claude/settings.json`, `~/.mcp.json`,
+Projekt-`.mcp.json`, `claude_desktop_config.json`), prueft den Befehl (Datei oder im PATH, Windows-Endungen
+wie `.exe` inklusive) und jedes Pfad-Argument und meldet `MCP-Pfad tot (<server>, <datei>): <pfad>`.
+HTTP-Server (nur `url`) werden uebersprungen. Verifiziert mit dem Original-Eintrag: wird erkannt.
+**Stand:** 11.12.2026, 14.55 Uhr.
 
 ---
 

@@ -119,6 +119,7 @@ Selbst gebaute Claude-Code-Hooks, jeweils als `.ps1` (Windows) **und** `.sh` (ma
 |---|---|---|
 | `bug-almanac-index` | SessionStart | Blendet die Liste der vorhandenen Bug-Almanache (`~/proggs/bugs/`) ein (Schicht 1 des Bug-Almanach-Systems) |
 | `bug-almanac-guard` | PreToolUse (Edit/Write) | Erinnert beim Anfassen bereichstypischer Dateien an den passenden Almanach (Schicht 2) |
+| `startup-checks` | SessionStart | Sammel-Gesundheitscheck: Speicherplatz, PATH, Python-Stubs, Mirror-Ledger, tote Hook-Pfade und tote MCP-Server-Pfade (inklusive `claude_desktop_config.json`) |
 
 **Einspielen:** Hooks nach `~/.claude/hooks/` kopieren und in `~/.claude/settings.json` registrieren
 (Befehlsformat und macOS-Pfade siehe `claude-code-setup/settings.json`):

@@ -30,3 +30,4 @@
 | 16 | Python-FastMCP: `TypeError: issubclass()` beim ersten `@mcp.tool()` | KEIN `from __future__ import annotations` (macht Annotationen zu Strings → FastMCP-Introspektion bricht). Issue #1129 | §3.11 |
 | 17 | Python-FastMCP: `lifespan`-Init laeuft mehrfach | FastMCP-`lifespan` ist PRO Client-Session, nicht pro Server. App-weite Init via ASGI-Lifespan (#1115) | §3.12 |
 | 18 | Python-FastMCP: HTTP 421 / DNS-Rebinding | `host` IM Konstruktor setzen (nachtraegliches `settings.host` greift nicht → 421). Auto-Schutz erst ab SDK v1.23.0+ (CVE-2025-66416); Anker 1.12.4 davor → `transport_security`+`allowed_hosts` explizit | §3.13 |
+| 19 | Session-Start meldet „MCP server did not start" | Toter Pfad in einer der MCP-Quellen, oft `claude_desktop_config.json` der Desktop-App. `startup-checks` nennt Server + Datei | §5.8 |
