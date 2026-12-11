@@ -26,4 +26,4 @@
 | 12 | JVM-Target inkonsistent | `kotlin { jvmToolchain(17) }` statt source/targetCompatibility | §10.4 |
 | 13 | `x in concurrentHashMap` bricht den Build (KT-18053, ruft containsValue) | `map.containsKey(x)` schreiben | – |
 | 14 | `Unclosed comment` / `Missing '}'` am Dateiende | `/*` in KDoc oder Kommentar (etwa `files/x/*.pcm`) öffnet einen verschachtelten Kommentar: Pfad ohne `/*` schreiben | – |
-| 15 | `​`-Escapes im Kotlin-Quelltext werden beim Schreiben über das Write/Edit-Werkzeug zu unsichtbaren Literalen | Code-Punkte schreiben: `Char(0x200B)`, für Formatzeichen `Character.getType(c) == Character.FORMAT.toInt()` | – |
+| 15 | Backslash-u-Escapes (etwa für U+200B) im Kotlin-Quelltext werden beim Schreiben über das Write/Edit-Werkzeug zu unsichtbaren Literalen | Code-Punkte schreiben: `Char(0x200B)`, für Formatzeichen `Character.getType(c) == Character.FORMAT.toInt()` | – |
