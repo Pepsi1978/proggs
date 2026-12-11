@@ -1,0 +1,13 @@
+{
+ "quelle": "778a3ce6811667f8338d0a69a5fe5f3245484f18",
+ "plattform": "mac",
+ "titel": "Jarvis: Startbildschirm als zuletzt offene App erkennen, damit die Rückkehr nach Zepp-Öffnen stimmt (1.8.1035)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-11T23:54:38+01:00",
+ "versuch": 1
+}

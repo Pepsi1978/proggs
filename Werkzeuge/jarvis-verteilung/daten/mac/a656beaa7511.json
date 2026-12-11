@@ -1,0 +1,13 @@
+{
+ "quelle": "a656beaa75110718bc38efbf42cadec5782b3059",
+ "plattform": "mac",
+ "titel": "Jarvis: Zepp bei abgeschalteter Datenschnittstelle kurz öffnen und Waagenwerte neu abrufen (1.8.1033)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-11T23:54:38+01:00",
+ "versuch": 1
+}

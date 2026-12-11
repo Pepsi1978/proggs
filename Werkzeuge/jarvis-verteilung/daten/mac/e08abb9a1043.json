@@ -1,0 +1,13 @@
+{
+ "quelle": "e08abb9a1043df93216a0c29839c8fd350073cb6",
+ "plattform": "mac",
+ "titel": "Jarvis: bauumgebung auf SDK 37.1, AGP 9.5.3, Gradle 9.6.1, Kotlin 2.2.20 und Compose 1.13 heben, A2UI-Bibliothek einbinden (1.8.1037)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-11T23:54:38+01:00",
+ "versuch": 1
+}
