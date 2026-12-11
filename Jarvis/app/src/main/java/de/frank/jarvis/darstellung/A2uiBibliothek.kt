@@ -100,7 +100,7 @@ object A2uiJarvisKatalog {
         @Composable
         override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
             val kind = properties[KIND] ?: return
-            val ton = properties[TON]?.takeIf { it.isNotEmpty() }?.let(A2uiLayout::ton)
+            val ton = properties[TON]?.let(A2uiLayout::kartenTon)
             KartenRahmen(LocalFarben.current, ton) { Kind(A2uiComponentReference(kind)) }
         }
     }
@@ -142,7 +142,7 @@ object A2uiJarvisKatalog {
 
     private val EIGENE = listOf(
         Eigener("Table", "Tabelle mit Kopfzeile.", listOf(A2uiProperty.stringList("columns", required = true), A2uiProperty.anyList("rows", required = true))),
-        Eigener("Chart", "Balken- oder Liniendiagramm.", listOf(A2uiProperty.string("chartType"), A2uiProperty.string("title"), A2uiProperty.stringList("labels", required = true),
+        Eigener("Chart", "Balken-, Linien-, Kreis- oder Ringdiagramm.", listOf(A2uiProperty.string("chartType"), A2uiProperty.string("title"), A2uiProperty.stringList("labels", required = true),
             A2uiProperty.anyList("series", required = true), A2uiProperty.string("unit"))),
         Eigener("Metric", "Eine Kennzahl groß.", listOf(A2uiProperty.string("value", required = true), A2uiProperty.string("label"), A2uiProperty.string("caption"),
             A2uiProperty.string("trend"), A2uiProperty.string("tone"))),
@@ -237,7 +237,9 @@ object A2uiSchutz {
     private const val PREFS = "jarvis_a2ui"
     private val aktive = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
     @Volatile private var gesperrt: Set<String> = emptySet()
-    @Volatile private var ganzAus = false
+    /** Nach drei Abstürzen: dynamisches Design bis zum nächsten Update aus (Antworten klassisch, kein Gestalter-Aufruf). */
+    @Volatile var ganzAus = false
+        private set
     @Volatile private var eingerichtet = false
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

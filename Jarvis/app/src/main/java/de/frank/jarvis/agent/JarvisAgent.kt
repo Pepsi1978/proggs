@@ -246,6 +246,8 @@ class JarvisAgent(context: Context) {
             .map { if (it is de.frank.jarvis.faehigkeit.HelferFaehigkeit) it.ohneRegistrieren() else it }
         val werkzeuge = faehigkeiten.flatMap { it.werkzeuge }
         val zuege = (gekuerzt(verlauf) + ChatTurn("user", auftrag, bilder)).toMutableList()
+        // Ab hier gehören die Züge zu diesem Lauf (für den Gestalter: nur seine Werkzeug-Ergebnisse, nie der ältere Verlauf).
+        val laufAb = zuege.size
         val beginn = System.currentTimeMillis()
         // Im Gespräch und bei Agenten denkt Jarvis mit dem ganzen Gesamtbild aus dem Live-Gedächtnis (liegt fertig bereit,
         // nur die schnellen Bereiche werden höchstens 2,5 Sekunden nachgelesen). Beim Schreiben der Tagesauswertung selbst
@@ -368,7 +370,7 @@ class JarvisAgent(context: Context) {
                     // Ersatzsatz nur, wenn die Antwort aus nichts als Markup bestand; eine leere Antwort bleibt leer, wie die Aufrufer es erwarten.
                     val sauber = WerkzeugMarkup.entferne(antwort)
                     // Stoff für das dynamische Design nur zu einer echten Antwort, nie zur Fehlermeldung.
-                    if (fuerGestaltung != null && rolle == null && sauber.isNotBlank() && sauber != MARKUP_ERSATZ) fuerGestaltung(gestaltungsStoff(zuege))
+                    if (fuerGestaltung != null && rolle == null && sauber.isNotBlank() && sauber != MARKUP_ERSATZ) fuerGestaltung(gestaltungsStoff(zuege, laufAb))
                     return@withTimeoutOrNull if (sauber.isBlank() && antwort.isNotBlank()) MARKUP_ERSATZ else sauber
                 }
                 // Mehrere voneinander unabhängige lesende Werkzeuge laufen gleichzeitig; sobald eines schreibt, alle der Reihe nach.
@@ -698,9 +700,12 @@ class JarvisAgent(context: Context) {
             }
         }
 
-    /** Franks Nachrichten und die Werkzeug-Ergebnisse dieses Laufs, jüngste zuletzt, gekürzt auf das, was der Gestalter braucht. */
-    private fun gestaltungsStoff(zuege: List<ChatTurn>): String =
-        zuege.filter { it.role == "user" }.joinToString("\n\n") { it.text }.takeLast(STOFF_ZEICHEN)
+    /**
+     * Nur die Werkzeug-Ergebnisse dieses Laufs (ab [laufAb]), jüngste zuletzt, gekürzt auf das, was der Gestalter braucht.
+     * Franks Frage bekommt er getrennt; älterer Verlauf, Hinweise und Anweisungen an das Hauptmodell gehören nicht hinein.
+     */
+    private fun gestaltungsStoff(zuege: List<ChatTurn>, laufAb: Int): String =
+        zuege.drop(laufAb).filter { it.role == "user" && it.text.startsWith("WERKZEUG-ERGEBNIS") }.joinToString(STOFF_TRENNER) { it.text }.takeLast(STOFF_ZEICHEN)
 
     /** Ergebnis von [gestalten]: das kanonische Layout oder warum es keins gibt (fürs Logbuch). */
     data class Gestaltung(val layout: String?, val grund: String)
@@ -714,15 +719,18 @@ class JarvisAgent(context: Context) {
         val beginn = System.currentTimeMillis()
         val auftrag = "FRAGE VON FRANK:\n${frage.take(2_000)}\n\nJARVIS' ANTWORT (Text, wird vorgelesen):\n${antwort.take(8_000)}\n\nMATERIAL (Werkzeug-Ergebnisse dieses Laufs):\n${stoff.ifBlank { "(keins)" }}"
         val roh = withTimeoutOrNull(GESTALTEN_MS) {
-            runCatching { auth.streamChat(de.frank.jarvis.darstellung.A2uiLayout.GESTALTER, listOf(ChatTurn("user", auftrag)), einstellungen.modell, de.frank.jarvis.auth.ReasoningEffort.LOW) }
-                .onFailure { Logbuch.fehler("A2UI: Gestalter", it) }.getOrNull()
-        } ?: return@withContext Gestaltung(null, "Gestalter ohne Ergebnis (Zeitlimit oder Modellfehler)")
+            try { auth.streamChat(de.frank.jarvis.darstellung.A2uiLayout.GESTALTER, listOf(ChatTurn("user", auftrag)), einstellungen.modell, de.frank.jarvis.auth.ReasoningEffort.LOW) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { Logbuch.fehler("A2UI: Gestalter", e); null }
+        } ?: return@withContext Gestaltung(null, "Gestalter ohne Ergebnis (Zeitlimit von ${GESTALTEN_MS / 1000} s oder Modellfehler)")
         val start = roh.indexOf('{')
         val ende = roh.lastIndexOf('}')
         val json = (if (start >= 0 && ende > start) runCatching { JSONObject(roh.substring(start, ende + 1)) }.getOrNull() else null)
             ?: return@withContext Gestaltung(null, "Gestalter lieferte kein JSON")
         if (json.optBoolean("keine")) return@withContext Gestaltung(null, "keine passende Darstellung für diese Antwort")
-        val erlaubt = listOf(stoff, frage, antwort)
+        // Bild- und Quelladressen nur aus Franks Frage und aus Werkzeug-Ergebnissen, nie aus der Antwort des Modells und nie aus
+        // Fremdinhalten (Mails): sonst lüde die App erfundene Adressen oder Tracking-Pixel.
+        val erlaubt = stoff.split(STOFF_TRENNER).filterNot { teil -> FREMDINHALT.any { teil.contains(it) } } + frage
         val p = de.frank.jarvis.darstellung.A2uiLayout.pruefen(json.toString()) { url -> erlaubt.any { t -> t.contains(url) || t.contains(url.replace("/", "\\/")) } }
         val w = p.wurzel ?: return@withContext Gestaltung(null, "verworfen: ${p.grund}")
         val layout = de.frank.jarvis.darstellung.A2uiLayout.kanonisch(w)
@@ -757,6 +765,9 @@ class JarvisAgent(context: Context) {
         /** Dynamisches Design: so viel Stoff (Frage und Werkzeug-Ergebnisse) bekommt der Gestalter, und so lange darf er brauchen. */
         private const val STOFF_ZEICHEN = 24_000
         private const val GESTALTEN_MS = 90_000L
+        private const val STOFF_TRENNER = "\n\n═══\n\n"
+        /** Ergebnisse mit Mail-Inhalten (Fremde, mögliche Tracking-Pixel): deren Adressen gibt der Gestalter nie frei. */
+        private val FREMDINHALT = listOf("Inhalt von Fremden", "mail_lesen", "mail_details", "wichtige_mails")
         private const val VERLAUF_ZUEGE = 40
         /**
          * Länger wartet eine Frage nicht auf das Gesamtbild. Liegt über der Erstlade-Wartezeit im Lagebild (12 s, wenn

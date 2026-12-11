@@ -136,7 +136,8 @@ internal fun KartenRahmen(f: Farben, ton: A2uiLayout.Ton? = null, inhalt: @Compo
 internal fun tonFarbe(f: Farben, ton: A2uiLayout.Ton): Color = when (ton) {
     A2uiLayout.Ton.POSITIV -> f.erfolg
     A2uiLayout.Ton.NEGATIV -> f.gefahr
-    A2uiLayout.Ton.WARNUNG -> Color(0xFFF59E0B)
+    // Im hellen Design dunkleres Bernstein, damit Text in Warnfarbe genug Kontrast hat.
+    A2uiLayout.Ton.WARNUNG -> if (f.dunkel) Color(0xFFF59E0B) else Color(0xFFB45309)
     A2uiLayout.Ton.INFO -> f.primaer
     A2uiLayout.Ton.AKZENT -> f.tertiaer
     A2uiLayout.Ton.NEUTRAL -> f.textLeise
@@ -186,16 +187,20 @@ internal fun Blatt(k: Knoten, f: Farben) {
 @Composable
 private fun KennzahlBaustein(k: A2uiLayout.Kennzahl, f: Farben) {
     val farbe = k.ton?.let { tonFarbe(f, it) } ?: f.primaer
+    // Schmale Karten (drei nebeneinander) bekommen eine kleinere Zahl statt einer abgeschnittenen.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val gross = when { maxWidth < 150.dp -> 22.sp; maxWidth < 200.dp -> 26.sp; else -> 32.sp }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (k.bezeichnung.isNotEmpty()) Text(k.bezeichnung.uppercase(), color = f.textLeise, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(k.wert, color = farbe, fontSize = 32.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(k.wert, color = farbe, fontSize = gross, fontWeight = FontWeight.Bold, lineHeight = gross * 1.15f, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
             k.trend?.let { t ->
                 val icon = when (t) { A2uiLayout.Trend.HOCH -> Icons.Rounded.TrendingUp; A2uiLayout.Trend.RUNTER -> Icons.Rounded.TrendingDown; A2uiLayout.Trend.GLEICH -> Icons.Rounded.TrendingFlat }
                 Icon(icon, when (t) { A2uiLayout.Trend.HOCH -> "steigend"; A2uiLayout.Trend.RUNTER -> "fallend"; A2uiLayout.Trend.GLEICH -> "gleichbleibend" }, tint = farbe, modifier = Modifier.padding(start = 6.dp).size(26.dp))
             }
         }
         if (k.zusatz.isNotEmpty()) Text(k.zusatz, color = f.textLeise, fontSize = 13.sp, lineHeight = 17.sp)
+    }
     }
 }
 
@@ -254,8 +259,8 @@ private fun KreisDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
                     val dicke = 22.dp.toPx()
                     werte.forEachIndexed { i, w ->
                         val bogen = (w / summe * 360.0).toFloat()
-                        if (ring) drawArc(farben[i % farben.size], winkel, bogen - 1.5f, false, Offset(dicke / 2, dicke / 2), Size(size.width - dicke, size.height - dicke), style = Stroke(dicke))
-                        else drawArc(farben[i % farben.size], winkel, bogen, true)
+                        if (ring) { if (bogen > 1.5f) drawArc(farben[i % farben.size], winkel, bogen - 1.5f, false, Offset(dicke / 2, dicke / 2), Size(size.width - dicke, size.height - dicke), style = Stroke(dicke)) }
+                        else if (bogen > 0f) drawArc(farben[i % farben.size], winkel, bogen, true)
                         winkel += bogen
                     }
                 }
@@ -312,7 +317,7 @@ internal fun Nebeneinander(anzahl: Int, kind: @Composable (Int) -> Unit) {
     }
 }
 
-private val MIN_SPALTE = 150.dp
+private val MIN_SPALTE = 160.dp
 
 @Composable
 private fun BildBaustein(k: A2uiLayout.Bild, f: Farben) {

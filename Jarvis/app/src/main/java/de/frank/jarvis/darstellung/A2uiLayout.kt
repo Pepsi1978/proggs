@@ -9,8 +9,9 @@ import org.json.JSONObject
  * Prüfer ist die Schranke davor; gespeichert wird nur die geprüfte, kanonische Form ([kanonisch]) an der Nachricht, nie ein
  * Bibliothekstyp. Gezeichnet wird über die offizielle A2UI-Laufzeit (`androidx.a2ui.compose`, siehe A2uiBibliothek.kt).
  *
- * Sicherheit: nur die Bausteine aus [ERLAUBT], reine Anzeige ohne Knöpfe, Aktionen, Datenbindung oder Code. Alles Unbekannte,
- * Zyklen, fehlende Kinder oder überschrittene Grenzen machen das ganze Layout ungültig; die App zeigt dann den bisherigen Text.
+ * Sicherheit: nur die Bausteine aus [ERLAUBT], reine Anzeige ohne Knöpfe, Aktionen, Datenbindung oder Code. Unbekannte oder
+ * fehlerhafte Bausteine und fehlende Kinder fallen einzeln heraus ([Pruefung.ausgelassen]); Zyklen, überschrittene Grenzen oder
+ * ein danach leeres Layout machen es ganz ungültig, die App zeigt dann den bisherigen Text.
  */
 object A2uiLayout {
     const val PROTOKOLL = "v0.9"
@@ -61,7 +62,8 @@ object A2uiLayout {
     data class Hinweis(val text: String, val ton: Ton) : Knoten
     data class Quelle(val titel: String, val url: String) : Knoten
 
-    private class Ungueltig(grund: String) : Exception(grund)
+    /** [ganz] = verletzt eine Grenze (Tiefe, Zyklus, Menge): kostet das ganze Layout, sonst nur den einen Baustein. */
+    private class Ungueltig(grund: String, val ganz: Boolean = false) : Exception(grund)
 
     /** Ergebnis von [pruefen]: das Layout oder der Grund, warum es nicht gezeichnet wird; [ausgelassen] = einzeln verworfene Bausteine. */
     data class Pruefung(val wurzel: Knoten?, val grund: String, val ausgelassen: List<String> = emptyList())
@@ -158,13 +160,13 @@ object A2uiLayout {
 
         /** null = Baustein fällt heraus (Bild oder Quelle mit nicht freigegebener Adresse, danach leerer Container). */
         private fun knoten(id: String, tiefe: Int, pfad: HashSet<String>): Knoten? {
-            if (tiefe > MAX_TIEFE) throw Ungueltig("zu tief verschachtelt")
-            if (!pfad.add(id)) throw Ungueltig("Zyklus bei $id")
-            if (++gebaut > MAX_BAUSTEINE) throw Ungueltig("zu viele Bausteine")
+            if (tiefe > MAX_TIEFE) throw Ungueltig("zu tief verschachtelt", ganz = true)
+            if (!pfad.add(id)) throw Ungueltig("Zyklus bei $id", ganz = true)
+            if (++gebaut > MAX_BAUSTEINE) throw Ungueltig("zu viele Bausteine", ganz = true)
             val b = nachId[id] ?: return weg(id, "Baustein fehlt").also { pfad.remove(id) }
             // Inhaltsfehler (unbekannter Typ, Aktion, kaputte Werte) kosten nur diesen Baustein; Grenzen und Zyklen das ganze Layout.
             val k = try { inhalt(id, b, tiefe, pfad) } catch (e: Ungueltig) {
-                if (e.message.orEmpty().let { m -> GRENZEN.any { m.contains(it) } }) throw e
+                if (e.ganz) throw e
                 weg(id, e.message.orEmpty())
             }
             pfad.remove(id)
@@ -184,7 +186,7 @@ object A2uiLayout {
                 "Row" -> kinder(b, tiefe, pfad)?.let { Zeile(it) }
                 "Column" -> kinder(b, tiefe, pfad)?.let { Spalte(it) }
                 "List" -> kinder(b, tiefe, pfad)?.let { Liste(it, b.optString("direction") == "horizontal") }
-                "Card" -> b.optString("child").ifEmpty { throw Ungueltig("Card ohne child") }.let { knoten(it, tiefe + 1, pfad) }?.let { Karte(it, b.optString("tone").takeIf { t -> t.isNotEmpty() }?.let(::ton)) }
+                "Card" -> b.optString("child").ifEmpty { throw Ungueltig("Card ohne child") }.let { knoten(it, tiefe + 1, pfad) }?.let { Karte(it, kartenTon(b.optString("tone"))) }
                 "Divider" -> Trenner
                 "Table" -> tabelle(b)
                 "Chart" -> diagramm(b)
@@ -249,7 +251,7 @@ object A2uiLayout {
             if (pflicht && t.isEmpty()) throw Ungueltig("$feld leer")
             if (t.length > MAX_TEXT) throw Ungueltig("$feld zu lang")
             zeichen += t.length
-            if (zeichen > MAX_ZEICHEN_GESAMT) throw Ungueltig("zu viel Text")
+            if (zeichen > MAX_ZEICHEN_GESAMT) throw Ungueltig("zu viel Text", ganz = true)
             return t
         }
 
@@ -271,7 +273,7 @@ object A2uiLayout {
                 val t = when (v) { is String -> v; is Number, is Boolean -> v.toString(); null, JSONObject.NULL -> ""; else -> throw Ungueltig("$was: Zelle unklar") }.trim()
                 if (t.length > MAX_TEXT) throw Ungueltig("$was: Zelle zu lang")
                 zeichen += t.length
-                if (zeichen > MAX_ZEICHEN_GESAMT) throw Ungueltig("zu viel Text")
+                if (zeichen > MAX_ZEICHEN_GESAMT) throw Ungueltig("zu viel Text", ganz = true)
                 t
             }
         }
@@ -323,8 +325,8 @@ object A2uiLayout {
         private fun bildArt(v: String) = when (v) { "icon" -> BildArt.ICON; "avatar" -> BildArt.AVATAR; "smallFeature" -> BildArt.KLEIN; "largeFeature" -> BildArt.GROSS; "header" -> BildArt.KOPF; else -> BildArt.MITTEL }
     }
 
-    /** Fehler, die das ganze Layout ungültig machen (statt nur eines Bausteins). */
-    private val GRENZEN = listOf("zu tief", "Zyklus", "zu viele Bausteine", "mehr als", "zu viel Text")
+    /** Ton einer Karte: leer, „neutral“ oder unbekannt = die neutrale Glaskarte (null), sonst farbig. */
+    internal fun kartenTon(v: String): Ton? = ton(v).takeIf { it != Ton.NEUTRAL }
 
     internal fun ton(v: String): Ton = when (v.lowercase()) {
         "positive", "success", "good", "gut" -> Ton.POSITIV

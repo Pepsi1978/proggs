@@ -798,10 +798,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun gestaltungStarten(runde: Runde, neu: Nachricht) {
         val stoff = runde.stoff ?: return
         if (neu.art != "antwort") return
+        // Nach drei Abstürzen zeigt Jarvis bis zum nächsten Update ohnehin nur Text: dann auch keinen Gestalter-Aufruf bezahlen.
+        if (de.frank.jarvis.darstellung.A2uiSchutz.ganzAus) return
         if (neu.text.length < GESTALTEN_AB) { Logbuch.aktion("A2UI: keine Darstellung, Antwort bleibt klassisch", "zu kurz (${neu.text.length} Zeichen)"); return }
         val sitzung = runde.sitzung
         gestaltetGerade += neu.text
-        viewModelScope.launch {
+        // Mit dem Tokenzähler der Runde: Was der Gestalter verbraucht, zählt zu dieser Antwort und steht an ihr.
+        viewModelScope.launch(runde.tokens) {
             val g = try { agent.gestalten(runde.frageText, neu.text, stoff) } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 JarvisAgent.Gestaltung(null, "Fehler: " + (e.message ?: e.javaClass.simpleName))
             } finally { gestaltetGerade.remove(neu.text) }
@@ -817,7 +820,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (!offen) return@launch
             val i = gespraech.indexOfLast { !it.vonMir && it.text == neu.text && it.darstellung.isEmpty() }
             if (i < 0) { Logbuch.aktion("A2UI: Darstellung nicht angehängt", "Antwort nicht mehr im offenen Gespräch"); return@launch }
-            gespraech[i] = gespraech[i].copy(darstellung = layout)
+            gespraech[i] = gespraech[i].copy(darstellung = layout, tokens = runde.tokens.tokens, gedaechtnis = runde.tokens.gedaechtnis, ausgabe = runde.tokens.ausgabe)
             sitzungSichern()
         }
     }

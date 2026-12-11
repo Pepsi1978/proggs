@@ -282,10 +282,6 @@ object Gespraeche {
         }.onFailure { Log.w(TAG, "KI-Titel nicht gespeichert", it) }.getOrNull()
     }
 
-    /**
-     * Hängt eine Nachricht an ein gespeichertes Gespräch, das gerade nicht in der App offen ist (Meldungen eines
-     * Programmierauftrags). Gibt es das Gespräch nicht mehr, passiert nichts.
-     */
     /** Dynamisches Design: hängt das nachgereichte Layout an die jüngste Antwort mit genau diesem Text (Gespräch gerade nicht offen). */
     fun darstellungSetzen(context: Context, id: String, text: String, layout: String): Boolean = synchronized(sperre) {
         runCatching {
@@ -305,6 +301,10 @@ object Gespraeche {
         }.onFailure { Log.w(TAG, "Darstellung nicht angehängt", it) }.getOrDefault(false)
     }
 
+    /**
+     * Hängt eine Nachricht an ein gespeichertes Gespräch, das gerade nicht in der App offen ist (Meldungen eines
+     * Programmierauftrags). Gibt es das Gespräch nicht mehr, passiert nichts.
+     */
     fun anhaengen(context: Context, id: String, n: GespeicherteNachricht) {
         synchronized(sperre) {
             runCatching {
