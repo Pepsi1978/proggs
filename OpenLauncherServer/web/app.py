@@ -381,6 +381,11 @@ async def terminal(request: web.Request) -> web.WebSocketResponse:
                     GEROLLT.discard(name)
                     await _tmux_versuchen(launcher.verlauf_ende, name)
                 await schreiben(str(d.get("d", "")).encode("utf-8"))
+                if d.get("enter") is True:
+                    # Diktat mit automatischem Absenden: Die Pause gilt hier am Terminal, nicht im Browser, damit ein Stau im Tunnel Text und Enter
+                    # nie wieder zusammenschiebt. CLIs werten ein Enter direkt nach eingefügtem Text als Zeilenumbruch statt als Absenden.
+                    await asyncio.sleep(0.5)
+                    await schreiben(b"\r")
             elif d.get("t") == "s":
                 GEROLLT.add(name)
                 await _tmux_versuchen(launcher.rollen, name, max(-500, min(500, int(d.get("n", 0)))))

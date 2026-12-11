@@ -242,11 +242,12 @@ function wischenEinrichten() {
     if (markiert) { markiert = false; term.clearSelection(); }
   }, { passive: true });
 }
-function schicke(d, schliessen = true) {
+// enter: Der Server schreibt den Text, wartet kurz und schickt dann selbst die Eingabetaste ab (Diktat mit automatischem Absenden).
+function schicke(d, schliessen = true, enter = false) {
   rollenStoppen();
   if (schliessen) waehle("");
   $("nach-unten").hidden = true;
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "i", d }));
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(enter ? { t: "i", d, enter: true } : { t: "i", d }));
   // Sonst sieht ein Strg+C im Funkloch aus, als wäre es angekommen.
   // Bleibt bei einer offenen Sitzung stehen, bis die Verbindung wieder da ist.
   else { hinweis("Keine Verbindung, Eingabe nicht gesendet."); if (aktuell) clearTimeout(hinweisZeit); }
@@ -536,7 +537,6 @@ document.addEventListener("visibilitychange", () => {
 // ---- Sprache (TVO): Nur in Jarvis, das Handy nimmt auf und wandelt um. Erscheint von selbst, sobald ein Terminal offen ist, wie das Overlay an den Rechnern.
 const SPRACHE = window.JarvisSprache;
 let automatisch = false, diktatSitzung = null, diktatOffen = false, meldeZeit = null;
-const ENTER_NACH_DIKTAT_MS = 500;
 function stimmeZeigen() { if (SPRACHE) $("stimme").hidden = !aktuell; }
 function stimmeMelden(text) {
   const m = $("stimme-meldung");
@@ -561,17 +561,18 @@ window.stimmeFertig = (text, fehler) => {
   const offen = diktatOffen;
   diktatOffen = false;
   if (fehler) { stimmeMelden(fehler); return; }
-  if (!text || !offen) return;
+  if (!text) return;
+  // Ohne offenen Lauf (etwa nach einem Neuladen der Seite während der Umwandlung) nie still verwerfen: Frank sieht den Text und kann ihn neu eingeben.
+  if (!offen) { stimmeMelden(`Nicht eingefügt, das Diktat gehört zu keiner Aufnahme dieser Seite: ${text.slice(0, 120)}`); return; }
   // Das Diktat gehört zu der Sitzung, in der es begann: nie mit automatischem Absenden in eine andere.
   if (diktatSitzung !== aktuell || !ws || ws.readyState !== 1) { stimmeMelden(`Nicht eingefügt, die Sitzung hat gewechselt: ${text.slice(0, 120)}`); return; }
   // Jedes Diktat endet mit dem Aufgabentrenner " ; " wie am Rechner (TVO, auch mit automatischem Absenden): Die CLI erkennt daran mehrere Aufgaben, die nächste Ansage schließt direkt an.
   const kern = text.trim().replace(/\s*;$/, "");
   if (!kern) return;
-  schicke(kern + " ; ");
-  const sitzung = aktuell;
-  // Das Enter erst deutlich nach dem Text: Codex, Claude Code und die übrigen CLIs halten Eingaben, die so schnell wie eingefügt ankommen, für ein
-  // Einfügen und werten ein Enter kurz danach als Zeilenumbruch. Nach 60 ms blieb das Diktat deshalb stehen; ein späteres Enter (Senden) schickt immer ab.
-  if (automatisch) setTimeout(() => { if (sitzung === aktuell) schicke("\r"); }, ENTER_NACH_DIKTAT_MS);
+  // Text und Enter in einer Nachricht: Die Pause legt der Server zwischen die beiden Schreibvorgänge am Terminal. Codex, Claude Code und die übrigen
+  // CLIs halten Eingaben, die so schnell wie eingefügt ankommen, für ein Einfügen und werten ein Enter kurz danach als Zeilenumbruch. Eine Pause nur
+  // im Browser schützt nicht davor: Staut der Tunnel, kämen Text und Enter wieder direkt hintereinander am Terminal an.
+  schicke(kern + " ; ", true, automatisch);
 };
 if (SPRACHE) {
   $("stimme-mikro").addEventListener("click", () => {
