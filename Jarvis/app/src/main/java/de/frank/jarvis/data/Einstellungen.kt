@@ -215,7 +215,7 @@ class Einstellungen private constructor(context: Context) {
 
     // ---- Das eigene Modell von Jarvis ----
     var modell: CodexModel
-        get() = CodexModel.entries.firstOrNull { it.name == s("model", "") } ?: CodexModel.TERRA
+        get() = CodexModel.entries.firstOrNull { it.name == s("model", "") } ?: CodexModel.ASTRA
         set(v) {
             // Beim Anbieterwechsel das bisherige Modell festhalten (vor 1.8.212 stand es nur unter „model“).
             val alt = modell
@@ -239,7 +239,7 @@ class Einstellungen private constructor(context: Context) {
     fun letztesModell(anbieter: KiAnbieter): CodexModel =
         if (modell.anbieter == anbieter) modell
         else CodexModel.von(anbieter).firstOrNull { it.name == s(if (anbieter == KiAnbieter.ANTHROPIC) "model_anthropic" else "model_openai", "") }
-            ?: if (anbieter == KiAnbieter.ANTHROPIC) CodexModel.OPUS else CodexModel.TERRA
+            ?: if (anbieter == KiAnbieter.ANTHROPIC) CodexModel.OPUS else CodexModel.ASTRA
     var denkstufe: ReasoningEffort
         get() = ReasoningEffort.entries.firstOrNull { it.name == s("reasoning", "") } ?: ReasoningEffort.LOW
         set(v) = put { putString("reasoning", v.name); putString("reasoning_${modell.name}", v.name) }

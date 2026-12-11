@@ -4,7 +4,9 @@ package de.frank.jarvis.auth
 enum class KiAnbieter(val label: String) { OPENAI("OpenAI"), ANTHROPIC("Anthropic") }
 
 enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbieter = KiAnbieter.OPENAI) {
-    ASTRA("GPT-6.2 Astra", "gpt-6.2-astra"),
+    // Enum-Name ASTRA bleibt beim neuesten Astra: Wer bisher Astra gewählt hatte, denkt damit ab 6.3 automatisch mit GPT-6.3 Astra.
+    ASTRA("GPT-6.3 Astra", "gpt-6.3-astra"),
+    ASTRA_62("GPT-6.2 Astra", "gpt-6.2-astra"),
     SOL("GPT-6.2 Sol", "gpt-6.2-sol"),
     LUNA("GPT-6 Luna", "gpt-6-luna"),
     TERRA("GPT-6.1 Terra", "gpt-6.1-terra"),
@@ -19,7 +21,7 @@ enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbi
     /** Anthropic kennt die Stufen low bis max, aber kein Ultra. */
     val supportedEfforts: List<ReasoningEffort>
         get() = when (this) {
-            ASTRA, SOL, TERRA -> ReasoningEffort.entries.toList()
+            ASTRA, ASTRA_62, SOL, TERRA -> ReasoningEffort.entries.toList()
             LUNA, OPUS, FABLE, SONNET, HAIKU -> ReasoningEffort.entries.filter { it != ReasoningEffort.ULTRA }
         }
 
@@ -38,6 +40,7 @@ enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbi
         fun fromLabel(value: String): CodexModel = entries.firstOrNull {
             it.label.equals(value.trim(), ignoreCase = true) || it.apiId.equals(value.trim(), ignoreCase = true)
         } ?: when {
+            value.contains("astra", ignoreCase = true) && value.contains("6.2") -> ASTRA_62
             value.contains("sol", ignoreCase = true) -> SOL
             value.contains("luna", ignoreCase = true) -> LUNA
             value.contains("astra", ignoreCase = true) -> ASTRA

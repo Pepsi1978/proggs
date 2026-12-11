@@ -1070,6 +1070,7 @@
     {"versionCode": 1061, "versionName": "1.8.1050", "stand": "11.12.2026, 14:07 Uhr", "notiz": "Lehnt GitHub den Schlüssel ab, liest Jarvis das öffentliche Repo und das OpenLauncher-Angebot trotzdem ohne Schlüssel und meldet den abgelehnten Schlüssel weiterhin; die Bereinigung erkennt mehr mitkopiertes Beiwerk."},
     {"versionCode": 1062, "versionName": "1.8.1051", "stand": "11.12.2026, 14:36 Uhr", "notiz": "Die Ruhepuls-Skala auf der Biomarker-Karte zeigt niedrige Werte jetzt links in Grün und hohe rechts in Rot, ein sinkender Ruhepuls wandert also in den grünen Bereich."},
     {"versionCode": 1063, "versionName": "1.8.1052", "stand": "11.12.2026, 14:38 Uhr", "notiz": "Die Biomarker-Karte stürzt bei sehr schmaler Darstellung nicht mehr ab und meldet, wenn die Werte nicht gelesen werden konnten."},
-    {"versionCode": 1064, "versionName": "1.8.1053", "stand": "11.12.2026, 17:46 Uhr", "notiz": "Die Abfrage der Hintergrundaufträge findet jetzt auch Programmieraufträge und meldet dafür keinen falschen Fehler mehr."}
+    {"versionCode": 1064, "versionName": "1.8.1053", "stand": "11.12.2026, 17:46 Uhr", "notiz": "Die Abfrage der Hintergrundaufträge findet jetzt auch Programmieraufträge und meldet dafür keinen falschen Fehler mehr."},
+    {"versionCode": 1065, "versionName": "1.8.1054", "stand": "11.12.2026, 23:27 Uhr", "notiz": "GPT-6.3 Astra ist neues Standardmodell für Chats und für Programmieraufträge über OpenLauncher wählbar; GPT-6.2 Astra bleibt wählbar."}
 ]
 }

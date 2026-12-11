@@ -121,7 +121,7 @@ public sealed class CodexResearchService
     {
         if (!await IsConnectedAsync(ct).ConfigureAwait(false)) return [];
         // Version is a backend protocol parameter, not a hardcoded model inventory.
-        using var request = await AuthorizedAsync(HttpMethod.Get, Backend + "models?client_version=0.169.0", ct).ConfigureAwait(false);
+        using var request = await AuthorizedAsync(HttpMethod.Get, Backend + "models?client_version=0.177.1", ct).ConfigureAwait(false);
         using var response = await Http.SendAsync(request, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
@@ -132,7 +132,7 @@ public sealed class CodexResearchService
             if (model.TryGetProperty("visibility", out var visibility) && visibility.GetString() == "hide") continue;
             var id = model.GetProperty("slug").GetString();
             if (string.IsNullOrWhiteSpace(id)) continue;
-            if (id is not ("gpt-6.2-astra" or "gpt-6.2-sol" or "gpt-6.1-terra" or "gpt-5.6-terra" or "gpt-6-luna")) continue;
+            if (id is not ("gpt-6.3-astra" or "gpt-6.2-astra" or "gpt-6.2-sol" or "gpt-6.1-terra" or "gpt-5.6-terra" or "gpt-6-luna")) continue;
             var efforts = new List<string>();
             if (model.TryGetProperty("supported_reasoning_levels", out var levels))
                 foreach (var level in levels.EnumerateArray())
@@ -443,7 +443,7 @@ public sealed class CodexResearchService
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Access);
             request.Headers.Add("ChatGPT-Account-ID", account);
             request.Headers.Add("originator", "codex_cli_rs");
-            request.Headers.UserAgent.ParseAdd("codex_cli_rs/0.169.0 (OpenLauncher)");
+            request.Headers.UserAgent.ParseAdd("codex_cli_rs/0.177.1 (OpenLauncher)");
             return request;
         }
         finally { AuthGate.Release(); }

@@ -143,6 +143,30 @@
                                             "max",
                                             "ultra"
                                         ],
+    "openai/gpt-6.3-astra":  [
+                               "low",
+                               "medium",
+                               "high",
+                               "xhigh",
+                               "max",
+                               "ultra"
+                           ],
+    "openai/gpt-6.3-astra [codex]":  [
+                                       "low",
+                                       "medium",
+                                       "high",
+                                       "xhigh",
+                                       "max",
+                                       "ultra"
+                                   ],
+    "openai/gpt-6.3-astra [opencode]":  [
+                                          "low",
+                                          "medium",
+                                          "high",
+                                          "xhigh",
+                                          "max",
+                                          "ultra"
+                                      ],
     "openai/gpt-6.2-astra":  [
                                "low",
                                "medium",

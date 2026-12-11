@@ -43,6 +43,7 @@ final class ModelRegistry {
     }
 
     private static let gpt56Models: [(slug: String, displayName: String)] = [
+        ("gpt-6.3-astra", "GPT-6.3 Astra"),
         ("gpt-6.2-astra", "GPT-6.2 Astra"),
         ("gpt-6.2-sol", "GPT-6.2 Sol"),
         ("gpt-6.1-terra", "GPT-6.1 Terra"),
@@ -861,6 +862,7 @@ final class ModelRegistry {
                 model("north-mini-code-free", "North Mini Code Free", "opencode", "OpenCode Zen")
             ]),
             createGroup("openai", "OpenAI", "openai", "OpenAI", [
+                model("gpt-6.3-astra", "GPT-6.3 Astra", "openai", "OpenAI"),
                 model("gpt-6.2-astra", "GPT-6.2 Astra", "openai", "OpenAI"),
                 model("gpt-6.2-sol", "GPT-6.2 Sol", "openai", "OpenAI"),
                 model("gpt-6.1-terra", "GPT-6.1 Terra", "openai", "OpenAI"),

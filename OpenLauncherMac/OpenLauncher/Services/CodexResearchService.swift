@@ -169,13 +169,13 @@ final class CodexResearchService {
         request.setValue("Bearer " + tokens.access, forHTTPHeaderField: "Authorization")
         request.setValue(account, forHTTPHeaderField: "ChatGPT-Account-ID")
         request.setValue("codex_cli_rs", forHTTPHeaderField: "originator")
-        request.setValue("codex_cli_rs/0.169.0 (OpenLauncherMac)", forHTTPHeaderField: "User-Agent")
+        request.setValue("codex_cli_rs/0.177.1 (OpenLauncherMac)", forHTTPHeaderField: "User-Agent")
         return request
     }
 
     func models() async throws -> [CodexResearchModel] {
         guard try isConnected() else { return [] }
-        let request = try await authorized("models?client_version=0.169.0")
+        let request = try await authorized("models?client_version=0.177.1")
         let json = try await object(request)
         guard let items = json["models"] as? [[String: Any]] else {
             throw ResearchFailure.message("Kontokatalog wird nicht unterstützt.")
@@ -184,7 +184,7 @@ final class CodexResearchService {
         let sorted = items.sorted { ($0["priority"] as? Int ?? Int.max) < ($1["priority"] as? Int ?? Int.max) }
         return sorted.compactMap { item in
             guard item["supported_in_api"] as? Bool != false, item["visibility"] as? String != "hide", let id = item["slug"] as? String, !id.isEmpty else { return nil }
-            guard ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna"].contains(id) else { return nil }
+            guard ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna"].contains(id) else { return nil }
             let values = (item["supported_reasoning_levels"] as? [Any] ?? []).compactMap {
                 ($0 as? String) ?? (($0 as? [String: Any])?["effort"] as? String)
             }

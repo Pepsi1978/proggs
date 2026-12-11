@@ -57,6 +57,7 @@ public sealed class ModelRegistry
 
     private static readonly (string Slug, string DisplayName)[] Gpt56Models =
     [
+        ("gpt-6.3-astra", "GPT-6.3 Astra"),
         ("gpt-6.2-astra", "GPT-6.2 Astra"),
         ("gpt-6.2-sol", "GPT-6.2 Sol"),
         ("gpt-6.1-terra", "GPT-6.1 Terra"),
@@ -1057,6 +1058,7 @@ public sealed class ModelRegistry
         }),
         CreateGroup("openai", "OpenAI", "openai", "OpenAI", new[]
         {
+            Model("gpt-6.3-astra", "GPT-6.3 Astra", "openai", "OpenAI"),
             Model("gpt-6.2-astra", "GPT-6.2 Astra", "openai", "OpenAI"),
             Model("gpt-6.2-sol", "GPT-6.2 Sol", "openai", "OpenAI"),
             Model("gpt-6.1-terra", "GPT-6.1 Terra", "openai", "OpenAI"),

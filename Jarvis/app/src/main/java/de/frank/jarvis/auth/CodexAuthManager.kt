@@ -776,7 +776,7 @@ class CodexAuthManager(context: Context) {
             .header("Accept", "text/event-stream")
             .header("Authorization", "Bearer $token")
             .header("originator", "codex_cli_rs")
-            // Neue Modelle (z. B. GPT-6.2 Sol) schaltet das Codex-Backend erst ab Client-Kennung 0.169 frei, sonst HTTP 400.
+            // Neue Modelle schaltet das Codex-Backend erst ab einer Client-Kennung frei, sonst HTTP 400 (GPT-6.3 Astra: 0.177.1, live geprüft am 11.12.2026).
             .header("version", CODEX_CLIENT_VERSION)
             .header("User-Agent", "codex_cli_rs/$CODEX_CLIENT_VERSION (Aufgaben)")
             .header("ChatGPT-Account-ID", requestAccountId)
@@ -1041,7 +1041,7 @@ class CodexAuthManager(context: Context) {
         private const val ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
         private const val STORE_NAME = "codex_oauth"
         private const val TAG = "CodexAuth"
-        private const val CODEX_CLIENT_VERSION = "0.169.0"
+        private const val CODEX_CLIENT_VERSION = "0.177.1"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val AUTH_HTTP_CLIENT = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)

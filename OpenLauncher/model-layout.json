@@ -43,6 +43,13 @@
     ],
     "openai": [
       {
+        "Slug": "gpt-6.3-astra",
+        "Name": "GPT-6.3 Astra",
+        "EigenerName": false,
+        "Eigen": true,
+        "Ausgeblendet": false
+      },
+      {
         "Slug": "gpt-6.2-astra",
         "Name": "GPT-6.2 Astra",
         "EigenerName": false,
