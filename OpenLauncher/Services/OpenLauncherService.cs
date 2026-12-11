@@ -212,6 +212,8 @@ $env:Path = $pathEntries -join ';'
             {
                 var root = ReadConfig();
                 root = PatchDirectModel(root, model.ProviderId, model.Slug, model.DisplayName, thinkingLevel);
+                // Abgeloeste Modelle (GPT-6.2 Astra -> 6.3 Astra) auch aus der OpenCode-eigenen Modellwahl nehmen.
+                RemoveLegacyGpt56Overrides(root);
                 WriteConfig(root);
                 if (!string.IsNullOrWhiteSpace(thinkingLevel)) PatchModelVariantState(modelString, thinkingLevel);
                 log.Info("OpenLauncherService", "ConfigureProvider", "Direktmodell-Variante gesetzt", new
@@ -2053,7 +2055,9 @@ if (-not $env:NVIDIA_API_KEY) {
         {
             Gpt56SolSlug, Gpt56SolFastSlug,
             Gpt56TerraFastSlug,
-            Gpt56LunaSlug, Gpt56LunaFastSlug
+            Gpt56LunaSlug, Gpt56LunaFastSlug,
+            // GPT-6.3 Astra ersetzt 6.2 Astra (Frank, 11.12.2026).
+            "gpt-6.2-astra"
         })
         {
             changed |= models.Remove(slug);

@@ -182,6 +182,8 @@ final class OpenLauncherService {
                 let root = Self.readConfig()
                 let patched = Self.patchDirectModel(root, providerId: model.providerId, slug: model.slug,
                                                     displayName: model.displayName)
+                // Abgeloeste Modelle (GPT-6.2 Astra -> 6.3 Astra) auch aus der OpenCode-eigenen Modellwahl nehmen.
+                _ = Self.removeLegacyGpt56Overrides(patched)
                 try Self.writeConfig(patched)
                 if let thinkingLevel { Self.patchModelVariantState(modelString: modelString, thinkingLevel: thinkingLevel) }
                 Logger.shared.info("OpenLauncherService", "configureProvider", "Direktmodell-Variante gesetzt", [
@@ -1553,8 +1555,9 @@ final class OpenLauncherService {
               let models = openAi["models"], models.isObject else { return false }
 
         var changed = false
+        // GPT-6.3 Astra ersetzt 6.2 Astra (Frank, 11.12.2026).
         for slug in [gpt56SolSlug, gpt56SolFastSlug, gpt56TerraFastSlug,
-                     gpt56LunaSlug, gpt56LunaFastSlug] {
+                     gpt56LunaSlug, gpt56LunaFastSlug, "gpt-6.2-astra"] {
             if models.remove(slug) { changed = true }
         }
         return changed
