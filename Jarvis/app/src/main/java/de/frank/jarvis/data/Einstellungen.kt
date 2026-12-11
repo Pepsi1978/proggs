@@ -239,7 +239,7 @@ class Einstellungen private constructor(context: Context) {
     fun letztesModell(anbieter: KiAnbieter): CodexModel =
         if (modell.anbieter == anbieter) modell
         else CodexModel.von(anbieter).firstOrNull { it.name == s(if (anbieter == KiAnbieter.ANTHROPIC) "model_anthropic" else "model_openai", "") }
-            ?: if (anbieter == KiAnbieter.ANTHROPIC) CodexModel.OPUS else CodexModel.ASTRA
+            ?: if (anbieter == KiAnbieter.ANTHROPIC) CodexModel.OPUS else CodexModel.TERRA
     var denkstufe: ReasoningEffort
         get() = ReasoningEffort.entries.firstOrNull { it.name == s("reasoning", "") } ?: ReasoningEffort.LOW
         set(v) = put { putString("reasoning", v.name); putString("reasoning_${modell.name}", v.name) }

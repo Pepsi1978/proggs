@@ -266,9 +266,26 @@ object OpenLauncherKatalog {
             if (treffer.isEmpty()) continue
             val auswahl = treffer.filter(::direkt).ifEmpty { treffer }
             val grundform = auswahl.filter { g -> auswahl.all { m -> teile(m.name).containsAll(teile(g.name)) } }
-            return if (auswahl.size > 1 && grundform.size == 1) grundform else auswahl
+            if (auswahl.size > 1 && grundform.size == 1) return grundform
+            return neuesteFassung(auswahl, qTeile)?.let { listOf(it) } ?: auswahl
         }
         return emptyList()
+    }
+
+    /**
+     * Nennt Frank keine Versionsnummer („Starte Astra“) und unterscheiden sich die Treffer nur in ihr (GPT-6.3 Astra, GPT-6.2 Astra),
+     * gilt die neueste Fassung, wie CodexModel.fromLabel ein bloßes „Astra“ auf das neueste Astra legt. Sonst null (mehrdeutig).
+     */
+    private fun neuesteFassung(auswahl: List<Modell>, qTeile: List<String>): Modell? {
+        if (auswahl.size < 2 || qTeile.any { t -> t.first().isDigit() }) return null
+        fun woerter(m: Modell) = teile(m.name).filter { !it.first().isDigit() }
+        fun nummern(m: Modell) = teile(m.name).filter { it.first().isDigit() }.map { it.toIntOrNull() ?: 0 }
+        if (auswahl.map(::woerter).distinct().size != 1) return null
+        val vergleich = Comparator<List<Int>> { a, b ->
+            a.zip(b).firstOrNull { (x, y) -> x != y }?.let { (x, y) -> x.compareTo(y) } ?: a.size.compareTo(b.size)
+        }
+        val sortiert = auswahl.sortedWith(compareByDescending(vergleich) { nummern(it) })
+        return sortiert.first().takeIf { vergleich.compare(nummern(it), nummern(sortiert[1])) != 0 }
     }
 
     /** Ob Franks eigene Worte das Modell nennen (ein unterscheidender Namensteil wie „astra“, „kimi“, „fable“). */
