@@ -248,7 +248,7 @@ private fun FortschrittRing(k: A2uiLayout.Fortschritt, f: Farben) {
 private fun KreisDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
     val werte = k.reihen.first().werte
     val summe = werte.sum().takeIf { it > 0 } ?: 1.0
-    val farben = reihenFarben(f) + listOf(Color(0xFFF59E0B), Color(0xFF8B5CF6), Color(0xFF14B8A6))
+    val farben = reihenFarben(f)
     val ring = k.art == A2uiLayout.DiagrammArt.RING
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (k.titel.isNotEmpty()) Text(k.titel, color = f.text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
@@ -363,7 +363,11 @@ private fun TabellenBaustein(k: A2uiLayout.Tabelle, f: Farben) {
     }
 }
 
-private fun reihenFarben(f: Farben) = listOf(f.primaer, f.erfolg, f.tertiaer, f.gefahr, f.sekundaer)
+/**
+ * Reihen- und Segmentfarben: Designfarbe zuerst, danach feste, klar unterscheidbare Farben. Primär, Sekundär und Tertiär liegen
+ * im Gold-Design zu nah beieinander (zwei braune Kreissegmente sahen gleich aus).
+ */
+private fun reihenFarben(f: Farben) = listOf(f.primaer, f.erfolg, Color(0xFF3B82F6), f.gefahr, Color(0xFF8B5CF6), Color(0xFFF59E0B), Color(0xFF14B8A6))
 
 private val ZAHL = java.text.NumberFormat.getNumberInstance(java.util.Locale.GERMANY).apply { maximumFractionDigits = 2 }
 private fun zahl(d: Double, einheit: String) = ZAHL.format(d) + if (einheit.isEmpty()) "" else " $einheit"
@@ -374,7 +378,7 @@ private fun Legende(k: A2uiLayout.Diagramm, f: Farben) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         k.reihen.forEachIndexed { i, r ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(reihenFarben(f)[i % 5]))
+                Box(Modifier.size(10.dp).clip(CircleShape).background(reihenFarben(f).let { it[i % it.size] }))
                 Text(r.name.ifEmpty { "Reihe ${i + 1}" }, Modifier.padding(start = 5.dp), color = f.textLeise, fontSize = 12.5.sp)
             }
         }
@@ -397,7 +401,7 @@ private fun BalkenDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
                     val w = reihe.werte[i]
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val anteil = (kotlin.math.abs(w) / max).toFloat().coerceIn(0f, 1f)
-                        val farbe = reihenFarben(f)[r % 5]
+                        val farbe = reihenFarben(f).let { it[r % it.size] }
                         @Composable fun Balken(m: Modifier) { if (anteil > 0f) Box(m.fillMaxWidth(anteil).height(12.dp).clip(RoundedCornerShape(6.dp)).background(farbe)) }
                         if (zweiseitig) Row(Modifier.weight(1f).height(12.dp)) {
                             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { if (w < 0) Balken(Modifier) }
@@ -440,8 +444,8 @@ private fun LinienDiagramm(k: A2uiLayout.Diagramm, f: Farben) {
                 k.reihen.forEachIndexed { r, reihe ->
                     val pfad = Path()
                     reihe.werte.forEachIndexed { i, v -> if (i == 0) pfad.moveTo(x(i), y(v)) else pfad.lineTo(x(i), y(v)) }
-                    drawPath(pfad, farben[r % 5], style = Stroke(width = 3.dp.toPx()))
-                    reihe.werte.forEachIndexed { i, v -> drawCircle(farben[r % 5], 3.5.dp.toPx(), Offset(x(i), y(v))) }
+                    drawPath(pfad, farben[r % farben.size], style = Stroke(width = 3.dp.toPx()))
+                    reihe.werte.forEachIndexed { i, v -> drawCircle(farben[r % farben.size], 3.5.dp.toPx(), Offset(x(i), y(v))) }
                 }
             }
         }
