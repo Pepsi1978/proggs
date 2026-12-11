@@ -568,7 +568,7 @@ class EinstellungsKatalog(context: Context) {
             zahl("leiste_wischen", "System", "Wischempfindlichkeit der Seitenleiste", "Wie weit man von links nach rechts wischen muss, damit sich die Gesprächsleiste öffnet; 0 = leicht (kurzer Wisch), 100 = schwer (langer Wisch).", 0, 100, "Prozent", { e.leistenWischen }) { e.leistenWischen = it },
             auswahl("design", "Darstellung", "Farbdesign", "Blau (Jarvis) oder Gold (wie Geniale Ideen).",
                 { listOf("blau" to "Blau", "gold" to "Gold") }, { e.design }) { e.design = it },
-            auswahl("antwort_design", "Darstellung", "Antwortdesign",
+            auswahl("antwort_design", "UI", "Antwortdesign",
                 "Klassisch zeigt Antworten im Chat als Text wie bisher. Dynamisch (Google A2UI) baut nach jeder längeren Antwort, getippt wie gesprochen, eine eigene Oberfläche mit farbigen Karten, großen Kennzahlen, Fortschrittsbalken und -ringen, Kreis- und Verlaufsdiagrammen, Tabellen, Bildern und Vergleichen; der vollständige Text bleibt aufklappbar. Die Sprachausgabe bleibt in beiden Designs gleich. Umschalten wirkt sofort, auch auf alte Antworten mit Layout.",
                 { listOf("klassisch" to "Klassisch", "dynamisch" to "Dynamisch") }, { e.antwortDesign },
                 { listOf("dynamisch" to "Dynamisch (Google A2UI)", "dynamisch" to "A2UI", "dynamisch" to "Google A2UI", "dynamisch" to "Dynamisches Design", "klassisch" to "Klassisches Design", "klassisch" to "Text", "klassisch" to "Jarvis klassisch") }) { e.antwortDesign = it },

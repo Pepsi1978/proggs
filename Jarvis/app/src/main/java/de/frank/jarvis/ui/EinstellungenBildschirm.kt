@@ -111,13 +111,15 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
             verlauf = if (reiter == "jarvis") emptyList() else verlauf.dropLast(1)
         }
         FlowRow(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("jarvis" to "Jarvis", "tools" to "Eigene Tools", "meldungen" to "Benachrichtigungen", "stimme" to "Stimme", "alltag" to "Alltag und Timer", "biomarker" to "Biomarker", "konten" to "Konten und APIs", "guthaben" to "Guthaben", "kontingente" to "Kontingente", "archiv" to "Archiv", "system" to "System").sortedWith { x, y -> java.text.Collator.getInstance(java.util.Locale.GERMAN).compare(x.second, y.second) }.forEach { (id, name) ->
+            // „UI“ (Antwortdesign) steht fest vorn, damit Frank es sofort findet; die übrigen alphabetisch.
+            (listOf("ui" to "UI") + listOf("jarvis" to "Jarvis", "tools" to "Eigene Tools", "meldungen" to "Benachrichtigungen", "stimme" to "Stimme", "alltag" to "Alltag und Timer", "biomarker" to "Biomarker", "konten" to "Konten und APIs", "guthaben" to "Guthaben", "kontingente" to "Kontingente", "archiv" to "Archiv", "system" to "System").sortedWith { x, y -> java.text.Collator.getInstance(java.util.Locale.GERMAN).compare(x.second, y.second) }).forEach { (id, name) ->
                 Chip(name, aktiv = reiter == id) {
                     if (id != reiter) { verlauf = if (id == "jarvis") emptyList() else (verlauf - id) + reiter; reiter = id }
                 }
             }
         }
 
+        if (reiter == "ui") UiReiter(vm)
         if (reiter == "guthaben") GuthabenReiter(vm)
         if (reiter == "kontingente") KontingenteReiter(vm)
         if (reiter == "archiv") ArchivReiter(vm)
@@ -634,11 +636,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
                     listOf("system" to "Automatisch", "hell" to "Hell", "dunkel" to "Dunkel").forEach { (id, name) -> Chip(name, aktiv = e.modus == id) { e.modus = id } }
                 }
                 Unterzeile("Antwortdesign")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("klassisch" to "Klassisch", "dynamisch" to "Dynamisch").forEach { (id, name) -> Chip(name, aktiv = e.antwortDesign == id) { e.antwortDesign = id } }
-                }
-                Text("Dynamisch (experimentell): Getippte Antworten zeigen, wo es passt, zusätzlich Karten, Bilder, Tabellen, Diagramme und Vergleiche; der ganze Text bleibt aufklappbar. Gesprochene Antworten bleiben unverändert, alte Chats lesbar.",
-                    color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("Klassisch oder dynamisch (Google A2UI) wählst du jetzt im Reiter „UI“, mit Vorschau.", color = f.textSchwach, fontSize = 13.sp)
                 Unterzeile("Seitenleiste öffnen")
                 // Während des Ziehens nur hier merken, gespeichert wird beim Loslassen.
                 var wischen by remember(e.leistenWischen) { mutableFloatStateOf(e.leistenWischen.toFloat()) }
