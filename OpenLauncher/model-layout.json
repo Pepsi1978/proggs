@@ -20,15 +20,15 @@
         "Ausgeblendet": false
       },
       {
-        "Slug": "claude-sonnet-5-5[1m]",
-        "Name": "Claude Sonnet 5.5",
+        "Slug": "claude-opus-5-5[1m]",
+        "Name": "Claude Opus 5.5",
         "EigenerName": true,
         "Eigen": true,
         "Ausgeblendet": false
       },
       {
-        "Slug": "claude-opus-5-5[1m]",
-        "Name": "Claude Opus 5.5",
+        "Slug": "claude-sonnet-5-5[1m]",
+        "Name": "Claude Sonnet 5.5",
         "EigenerName": true,
         "Eigen": true,
         "Ausgeblendet": false
