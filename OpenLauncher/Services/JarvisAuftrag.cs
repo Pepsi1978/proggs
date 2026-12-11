@@ -44,6 +44,8 @@ public static class JarvisAuftrag
             var profil = Wert("--profil", "minimal");
             var modus = Wert("--modus", "schnell");
             var modell = Wert("--modell", "claude-opus-5-5[1m]");
+            // GPT-6.3 Astra ersetzt 6.2 und 6 Astra: aeltere Jarvis-Fassungen schicken noch die alte Kennung.
+            if (modell is "gpt-6.2-astra" or "gpt-6-astra") modell = "gpt-6.3-astra";
             var effort = Wert("--effort", "high");
             var name = Wert("--name", "Jarvis");
             var ordner = Wert("--ordner", Path.Combine(home, "proggs"));

@@ -35,7 +35,9 @@ enum JarvisAuftrag {
             if !sync.ok { Logger.shared.warn("JarvisAuftrag", "verarbeite", "Repo-Abgleich: \(sync.message)") }
             let profil = wert("--profil", "minimal")
             let modus = wert("--modus", "schnell")
-            let modell = wert("--modell", "claude-opus-5-5[1m]")
+            // GPT-6.3 Astra ersetzt 6.2 und 6 Astra: aeltere Jarvis-Fassungen schicken noch die alte Kennung.
+            let roh = wert("--modell", "claude-opus-5-5[1m]")
+            let modell = ["gpt-6.2-astra", "gpt-6-astra"].contains(roh) ? "gpt-6.3-astra" : roh
             let effort = wert("--effort", "high")
             let name = wert("--name", "Jarvis")
             let ordner = wert("--ordner", (Paths.home as NSString).appendingPathComponent("proggs"))
