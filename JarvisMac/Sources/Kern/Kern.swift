@@ -370,6 +370,9 @@ final class Einstellungen {
     /// Solarbatterie einmal je App-Start von selbst lesen, wenn die Zentrale aufgeht (wie am Handy).
     var solarBeimStart: Bool { didSet { d.set(solarBeimStart, forKey: "solarBeimStart"); Logbuch.shared.einstellung("solarBeimStart", "\(solarBeimStart)", wo: "Einstellungen") } }
     /// Solarbatterie zusätzlich alle so vielen Minuten lesen, 0 = nur beim Start und per Knopf.
+    /// Antwortdesign im Chat: „klassisch“ (Text wie bisher, Vorgabe) oder „dynamisch“ (Google A2UI, Layout vom Gestalter nach der Antwort).
+    var antwortDesign: String { didSet { d.set(antwortDesign, forKey: "antwortDesign"); Logbuch.shared.einstellung("antwortDesign", antwortDesign, wo: "Einstellungen") } }
+    var dynamischesDesign: Bool { antwortDesign == "dynamisch" }
     var solarTaktMinuten: Int { didSet { d.set(solarTaktMinuten, forKey: "solarTaktMinuten"); Logbuch.shared.einstellung("solarTaktMinuten", "\(solarTaktMinuten)", wo: "Einstellungen") } }
 
     init() {
@@ -402,6 +405,7 @@ final class Einstellungen {
         biomarkerBeimStart = b("biomarkerBeimStart", true)
         solarBeimStart = b("solarBeimStart", true)
         solarTaktMinuten = d.object(forKey: "solarTaktMinuten") as? Int ?? 0
+        antwortDesign = s("antwortDesign", "klassisch") == "dynamisch" ? "dynamisch" : "klassisch"
     }
 
     /// Hat Jarvis überhaupt einen Kopf? (Claude-Schlüssel, ChatGPT-Anmeldung oder OpenAI-Schlüssel)

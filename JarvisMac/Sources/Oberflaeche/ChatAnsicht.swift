@@ -107,6 +107,7 @@ struct NachrichtAnsicht: View, Equatable {
     /// Beim Streamen ändert sich nur die letzte Nachricht: Die übrigen rechnen ihr Markdown nicht bei jedem Textstück neu.
     nonisolated static func == (a: NachrichtAnsicht, b: NachrichtAnsicht) -> Bool {
         a.n.id == b.n.id && a.n.text == b.n.text && a.n.laeuft == b.n.laeuft && a.n.schritte == b.n.schritte && a.n.gesprochen == b.n.gesprochen
+            && a.n.darstellung == b.n.darstellung
     }
 
     let n: Nachricht
@@ -151,7 +152,7 @@ struct NachrichtAnsicht: View, Equatable {
                 if n.text.isEmpty && n.laeuft {
                     DenkPunkte()
                 } else {
-                    MarkdownText(text: n.text, groesse: 15)
+                    antwortText
                 }
                 if !n.laeuft && !n.text.isEmpty {
                     HStack(spacing: 6) {
@@ -185,6 +186,25 @@ struct NachrichtAnsicht: View, Equatable {
             Spacer(minLength: 40)
         }
         .onHover { schwebt = $0 }
+    }
+
+    /// Dynamisches Design (Einstellungen → Jarvis' Kopf): nur mit gültigem Layout an der Antwort, sonst der bisherige Text.
+    /// Ausgeschaltet oder ohne Layout (alte Gespräche, kurze Antworten, Fehler) bleibt alles wie im klassischen Design.
+    @ViewBuilder private var antwortText: some View {
+        let dynamisch = !n.laeuft && Einstellungen.shared.dynamischesDesign
+        if dynamisch, let roh = n.darstellung, let wurzel = A2uiLayout.lesenGespeichert(roh) {
+            DynamischeAntwort(wurzel: wurzel, text: n.text)
+        } else {
+            MarkdownText(text: n.text, groesse: 15)
+            // Der Gestalter baut das Layout gerade (nach der Antwort, getippt wie gesprochen).
+            if dynamisch, n.darstellung == nil, A2uiGestaltung.shared.gerade.contains(n.id) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.mini)
+                    Text("Jarvis gestaltet die Antwort …").font(.jarvis(13)).foregroundStyle(Farbe.text2)
+                }
+                .padding(.top, 2)
+            }
+        }
     }
 
     private var schritteAnsicht: some View {

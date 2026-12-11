@@ -132,6 +132,8 @@ final class JarvisAgent {
         }
         inhalt.append(["type": "text", "text": "[\(Self.zeitstempel())\(gesprochen ? ", gesprochen" : "")] \(text)"])
         g.verlauf.append(["role": "user", "content": inhalt])
+        // Ab hier gehört der Verlauf zu diesem Lauf (für den Gestalter: nur seine Werkzeug-Ergebnisse, nie der ältere Verlauf).
+        let laufAb = g.verlauf.count
 
         nachrichtKennung = FranksNachricht(gespraech: g.id, nummer: g.nachrichten.filter { $0.rolle == .frank }.count)
         let jarvisIndex = g.nachrichten.count
@@ -164,6 +166,8 @@ final class JarvisAgent {
 
         var schritt = 0
         var zuletztGezeigt = Date.distantPast
+        /// Die Schleife endete mit einer echten Antwort (kein Abbruch, Fehler, Schrittlimit oder Ablehnung).
+        var echteAntwort = false
         while true {
             if Task.isCancelled { textTeile.append("(abgebrochen)"); break }
             schritt += 1
@@ -217,7 +221,7 @@ final class JarvisAgent {
             if antwort.stopGrund == "pause_turn" { continue }
             if antwort.stopGrund == "refusal" { textTeile.append("(Die Anfrage wurde vom Modell abgelehnt.)"); break }
             let aufrufe = antwort.inhalt.filter { ($0["type"] as? String) == "tool_use" }
-            if aufrufe.isEmpty { break }
+            if aufrufe.isEmpty { echteAntwort = true; break }
 
             // Werkzeuge parallel ausführen, alle Ergebnisse in EINER Nutzernachricht zurück.
             var indizes: [Int] = []
@@ -272,9 +276,115 @@ final class JarvisAgent {
             g.nachrichten[jarvisIndex].laeuft = false
             g.nachrichten[jarvisIndex].gesprochen = gesprochen
         }
+        // Dynamisches Antwortdesign, getippt wie gesprochen: Das Layout baut danach ein eigener Schritt; die Antwort und ihre
+        // Sprachausgabe sind schon unterwegs und bleiben genau wie im klassischen Design. Nie für Kanal- und Helferläufe.
+        if echteAntwort, e.dynamischesDesign, !AgentenKanal.imLauf, !Task.isCancelled, jarvisIndex < g.nachrichten.count {
+            let (stoff, adressQuellen) = Self.gestaltungsStoff(g.verlauf, ab: laufAb)
+            gestaltungStarten(g, nachricht: g.nachrichten[jarvisIndex].id, frage: text, antwort: endtext, stoff: stoff, adressQuellen: adressQuellen)
+        }
         if g.titel == "Neues Gespräch" { Task { await titelVergeben(g) } }
         Lernen.shared.merkeAktivitaet(g)
         return endtext
+    }
+
+    // MARK: - Dynamisches Antwortdesign (A2UI)
+
+    /// Kürzere Antworten (Bestätigungen, ein Satz) bekommen keinen Gestalter-Schritt.
+    static let gestaltenAb = 80
+    /// So viel Stoff (Werkzeug-Ergebnisse) bekommt der Gestalter, und so lange darf er brauchen.
+    private static let stoffZeichen = 24_000
+    private static let gestaltenSek: Double = 90
+    private static let stoffTrenner = "\n\n═══\n\n"
+    /// Ergebnisse mit Mail-Inhalten (Fremde, mögliche Tracking-Pixel): deren Adressen gibt der Gestalter nie frei.
+    private static let fremdinhalt = ["Inhalt von Fremden", "mail_lesen", "mail_details", "wichtige_mails"]
+
+    /// Nur die Werkzeug-Ergebnisse dieses Laufs (ab dem Index ab), jüngste zuletzt, gekürzt auf das, was der Gestalter braucht.
+    /// Franks Frage bekommt er getrennt; älterer Verlauf und Anweisungen an das Hauptmodell gehören nicht hinein. Die Websuche
+    /// läuft als Server-Werkzeug, ihre Treffer stehen in den Blöcken des Modells.
+    /// adressQuellen: die ungekürzten Teile ohne Fremdinhalte (Mails), aus denen Bild- und Quelladressen stammen dürfen. Vor dem
+    /// Kürzen bestimmt, damit ein abgeschnittener Kopf einen Mail-Teil nie zur Adressquelle macht.
+    static func gestaltungsStoff(_ verlauf: [JSONObjekt], ab: Int) -> (stoff: String, adressQuellen: [String]) {
+        var namen: [String: String] = [:]
+        var teile: [String] = []
+        for eintrag in verlauf.dropFirst(ab) {
+            for b in eintrag["content"] as? [JSONObjekt] ?? [] {
+                switch b["type"] as? String {
+                case "tool_use":
+                    if let id = b["id"] as? String { namen[id] = b["name"] as? String ?? "?" }
+                case "tool_result":
+                    let text = (b["content"] as? [JSONObjekt] ?? []).compactMap { ($0["type"] as? String) == "text" ? $0["text"] as? String : nil }.joined(separator: "\n")
+                    if !text.isEmpty { teile.append("WERKZEUG-ERGEBNIS \(namen[b["tool_use_id"] as? String ?? ""] ?? "?"):\n" + text) }
+                case "web_search_tool_result":
+                    let treffer = (b["content"] as? [JSONObjekt] ?? []).compactMap { t -> String? in
+                        guard let url = t["url"] as? String else { return nil }
+                        return "- \(t["title"] as? String ?? ""): \(url)"
+                    }
+                    if !treffer.isEmpty { teile.append("WERKZEUG-ERGEBNIS web_search:\n" + treffer.joined(separator: "\n")) }
+                default: break
+                }
+            }
+        }
+        let adressQuellen = teile.filter { teil in !fremdinhalt.contains { teil.contains($0) } }
+        return (String(teile.joined(separator: stoffTrenner).suffix(stoffZeichen)), adressQuellen)
+    }
+
+    /// Startet nach der fertigen Antwort den Gestalter und hängt sein Layout danach an die Nachricht. Die Antwort steht und wird
+    /// vorgelesen, bevor das Layout fertig ist; scheitert es, bleibt sie klassisch (Grund im Logbuch).
+    private func gestaltungStarten(_ g: Gespraech, nachricht: UUID, frage: String, antwort: String, stoff: String, adressQuellen: [String]) {
+        guard antwort.count >= Self.gestaltenAb else {
+            log("a2ui", "A2UI: keine Darstellung, Antwort bleibt klassisch", ergebnis: "zu kurz (\(antwort.count) Zeichen)")
+            return
+        }
+        A2uiGestaltung.shared.gerade.insert(nachricht)
+        Task { @MainActor in
+            let beginn = Date()
+            let (layout, grund) = await gestalten(frage: frage, antwort: antwort, stoff: stoff, adressQuellen: adressQuellen)
+            A2uiGestaltung.shared.gerade.remove(nachricht)
+            guard let layout else { log("a2ui", "A2UI: keine Darstellung, Antwort bleibt klassisch", ergebnis: grund); return }
+            guard !g.geloescht, let i = g.nachrichten.firstIndex(where: { $0.id == nachricht }) else {
+                log("a2ui", "A2UI: Darstellung nicht angehängt", ergebnis: "Gespräch oder Antwort nicht mehr da"); return
+            }
+            g.nachrichten[i].darstellung = layout
+            g.speichern()
+            log("a2ui", "A2UI: Gestalter", ergebnis: "\(layout.count) Zeichen" + (grund.isEmpty ? "" : ", ausgelassen: " + grund), dauerMs: Int(Date().timeIntervalSince(beginn) * 1000))
+        }
+    }
+
+    /// Eigener, kurzer Modellschritt mit dem gewählten Modell (Denkstufe niedrig): baut aus Frage, Antwort und Material eine A2UI-Oberfläche.
+    /// Ergebnis: kanonisches Layout (dann im zweiten Teil die ausgelassenen Bausteine) oder nil mit dem Grund.
+    private func gestalten(frage: String, antwort: String, stoff: String, adressQuellen: [String]) async -> (String?, String) {
+        let auftrag = "FRAGE VON FRANK:\n\(frage.prefix(2_000))\n\nJARVIS' ANTWORT (Text, wird vorgelesen):\n\(antwort.prefix(8_000))\n\nMATERIAL (Werkzeug-Ergebnisse dieses Laufs):\n\(stoff.isEmpty ? "(keins)" : stoff)"
+        let (a, modell) = await anbieter()
+        let verlauf: [JSONObjekt] = [["role": "user", "content": [["type": "text", "text": auftrag]]]]
+        let roh: String? = await withTaskGroup(of: String?.self) { gruppe in
+            gruppe.addTask {
+                do {
+                    let r = try await a.antworte(system: [A2uiLayout.gestalter], werkzeuge: [], websuche: false, verlauf: verlauf, modell: modell, effort: "low", onText: { _ in })
+                    return r.inhalt.compactMap { ($0["type"] as? String) == "text" ? $0["text"] as? String : nil }.joined()
+                } catch {
+                    if !Task.isCancelled { await MainActor.run { log("fehler", "A2UI: Gestalter: \(error.localizedDescription)", ursache: error) } }
+                    return nil
+                }
+            }
+            gruppe.addTask { try? await Task.sleep(for: .seconds(Self.gestaltenSek)); return nil }
+            let erstes = await gruppe.next() ?? nil
+            gruppe.cancelAll()
+            return erstes
+        }
+        guard let roh else { return (nil, "Gestalter ohne Ergebnis (Zeitlimit von \(Int(Self.gestaltenSek)) s oder Modellfehler)") }
+        // Bild- und Quelladressen nur aus Franks Frage und aus Werkzeug-Ergebnissen, nie aus der Antwort des Modells und nie aus
+        // Fremdinhalten (Mails): sonst lüde die App erfundene Adressen oder Tracking-Pixel.
+        let erlaubt = adressQuellen + [frage]
+        return await Task.detached(priority: .utility) { () -> (String?, String) in
+            guard let start = roh.firstIndex(of: "{"), let ende = roh.lastIndex(of: "}"), start < ende else { return (nil, "Gestalter lieferte kein JSON") }
+            let json = String(roh[start...ende])
+            guard let objekt = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return (nil, "Gestalter lieferte kein JSON") }
+            if (objekt["keine"] as? Bool) == true { return (nil, "keine passende Darstellung für diese Antwort") }
+            let p = A2uiLayout.pruefen(json) { url in erlaubt.contains { $0.contains(url) || $0.contains(url.replacingOccurrences(of: "/", with: "\\/")) } }
+            guard let w = p.wurzel else { return (nil, "verworfen: \(p.grund)") }
+            let layout = A2uiLayout.kanonisch(w)
+            return layout.isEmpty ? (nil, "Layout nicht schreibbar") : (layout, String(p.ausgelassen.joined(separator: "; ").prefix(300)))
+        }.value
     }
 
     nonisolated static func fuehreAus(_ name: String, _ args: JSONObjekt, lokal: Bool) async -> WerkzeugErgebnis {

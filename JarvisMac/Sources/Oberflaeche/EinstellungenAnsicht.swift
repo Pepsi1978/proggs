@@ -99,6 +99,13 @@ struct EinstellungenAnsicht: View {
                 zeile("Lernen am Mac", "Ruht ein Gespräch 10 Minuten, gibt Jarvis neue dauerhafte Angaben von dir ins gemeinsame Gedächtnis.") {
                     Toggle("", isOn: $einst.lernenAn).toggleStyle(.switch)
                 }
+                zeile("Antwortdesign", "Dynamisch (experimentell, Google A2UI): Nach jeder längeren Antwort, getippt wie gesprochen, baut Jarvis eine eigene Oberfläche mit farbigen Karten, Kennzahlen, Fortschritt, Kreis- und Verlaufsdiagrammen, Tabellen, Bildern und Vergleichen; der ganze Text bleibt aufklappbar. Die Sprachausgabe bleibt gleich, alte Gespräche lesbar.") {
+                    Picker("", selection: $einst.antwortDesign) {
+                        Text("Klassisch").tag("klassisch")
+                        Text("Dynamisch").tag("dynamisch")
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                }
             }
         }
     }

@@ -12,6 +12,10 @@ enum Farbe {
     static var gruen: Color { d ? c(0.30, 0.92, 0.58) : c(0.09, 0.58, 0.30) }
     static var warnung: Color { d ? c(1.0, 0.82, 0.28) : c(0.70, 0.42, 0.0) }
     static var rot: Color { d ? c(1.0, 0.36, 0.40) : c(0.80, 0.15, 0.17) }
+    /// Bedeutungs- und Diagrammfarben des dynamischen Antwortdesigns (Ton „info“, weitere Reihen), hell wie dunkel lesbar.
+    static var blau: Color { d ? c(0.38, 0.66, 1.0) : c(0.10, 0.42, 0.85) }
+    static var violett: Color { d ? c(0.72, 0.56, 1.0) : c(0.45, 0.28, 0.82) }
+    static var tuerkis: Color { d ? c(0.30, 0.85, 0.82) : c(0.05, 0.55, 0.53) }
     /// Das Orange der Live-Blase wie am Handy (EingabeBlase.kt LIVE_ORANGE, 0xF0876A), hell und dunkel gleich.
     static var liveOrange: Color { c(0xF0 / 255.0, 0x87 / 255.0, 0x6A / 255.0) }
     /// Schrift und Zeichen auf Orange-Flächen (Akzent, Live-Kugel): in jedem Design dunkel.

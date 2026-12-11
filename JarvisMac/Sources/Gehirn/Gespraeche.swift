@@ -19,6 +19,8 @@ struct Nachricht: Codable, Identifiable, Hashable {
     var gesprochen = false
     var bild: Data? = nil
     var laeuft = false
+    /// Dynamisches Antwortdesign: kanonisches A2UI-JSON zur Antwort (nil = nur Text; alte Gespräche haben nie eins).
+    var darstellung: String? = nil
 }
 
 private struct GespraechsDatei: Codable {

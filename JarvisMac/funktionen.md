@@ -1,4 +1,4 @@
-<!-- stand: JarvisMac 1.0.69 -->
+<!-- stand: JarvisMac 1.0.92 -->
 Was Jarvis für macOS kann (geprüft am Code).
 
 ## Gehirn und Gedächtnis
@@ -6,6 +6,7 @@ Was Jarvis für macOS kann (geprüft am Code).
 - Alle Werkzeuge des Handy-Jarvis über dessen MCP-Relay (Aufgaben, Wecker, Ideen, Kalender, Dienstplan, Biodaten, Stack-Labor, Epigenetik, Ablage, Prompts, Mail, Tagebuch, Wissen, Tagesauswertung, Agenten, Vorgänge, Programmieraufträge, Timer, Wetter, Fahrzeit, Handy-Einstellungen …). Ist das Handy aus, sagt Jarvis das.
 - Gemeinsames Gedächtnis: Live-Gedächtnis (`jarvis_kontext`) zu jedem Gesprächsbeginn, Neues mit `jarvis_merken`; „Lernen am Mac“ gibt nach 10 Minuten Ruhe neue Angaben aus Mac-Gesprächen zurück (abschaltbar), geschrieben nach der Regel des Handys „so knapp wie möglich, so vollständig wie nötig“ (`Merkregel.knapp`, Wortlaut wie `Merkdatei.KNAPP`), mit Anlass. Gedächtnis → „Gedächtnis verdichten“: Vorschläge je Art (knapper fassen, Dubletten zusammenlegen) mit Alt und Neu; erst „Übernehmen“ ruft `jarvis_gemerktes_verdichten` am Handy.
 - Gespräche lokal gespeichert, durchsuchbar, automatischer Titel; Bilder (Datei, Ziehen, Bildschirmfoto) anhängbar.
+- Antwortdesign (ab 1.0.92, wie am Handy 1.8.1036–1.8.1040, experimentell): Einstellungen → Jarvis' Kopf „Klassisch“ (Vorgabe) oder „Dynamisch“ (Google A2UI), per Sprache `mac_einstellungen` Kennung `antwort_design`. Dynamisch baut nach jeder echten Antwort ab 80 Zeichen, getippt wie gesprochen, ein eigener Gestalter-Schritt (gewähltes Modell, Denkstufe low, höchstens 90 s) eine Oberfläche: farbige Karten, Kennzahlen mit Trend, Fortschrittsbalken und -ringe, Linien-, Balken-, Kreis- und Ringdiagramme, Tabellen, Merkmale, Plaketten, Hinweise, Bilder und Quellen; der Volltext bleibt aufklappbar, Antwort und Sprachausgabe bleiben unverändert, bis dahin „Jarvis gestaltet die Antwort …“. Geprüft und nur kanonisch gespeichert (Grenzen, nur Anzeige, fehlerhafte Bausteine fallen einzeln heraus); Bild- und Quelladressen nur aus Franks Frage und Werkzeug-Ergebnissen, nie aus Mails; Bilder nur https, öffentliche Hosts, höchstens 8 MB. Nie im Agentenkanal oder in Helfern; scheitert es, bleibt die Antwort klassisch (Grund im Logbuch).
 
 ## Agentenkanal mit Jarvis am Handy
 - Allgemeiner Kanal über den Relay in beide Richtungen, solange der Mac verbunden ist: `handy_jarvis_sprechen` (frage, info), `handy_jarvis_lesen`. Nachrichten überstehen Abwesenheit und Neustarts (Quittung, id gegen Doppel, Eingang auf der Platte).
