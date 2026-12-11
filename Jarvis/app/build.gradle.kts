@@ -48,7 +48,8 @@ val routine = Properties().apply {
 
 android {
     namespace = "de.frank.jarvis"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "de.frank.jarvis"
@@ -153,7 +154,8 @@ val freigabeTeil = tasks.register<FreigabeTeilBauen>("baueFreigabeTeil") {
     versionName = versionslogAktuell["versionName"] as String
     schluessel = android.signingConfigs.getByName("debug").storeFile?.path ?: "${System.getProperty("user.home")}/.android/debug.keystore"
     sdk = androidComponents.sdkComponents.sdkDirectory.map { it.asFile.path }
-    plattform = "android-${android.compileSdk}"
+    // Für den Pflicht-Teil genügt jede Plattform; Unterversionen (android-37.1) liegen in eigenen Ordnern.
+    plattform = "android-${android.compileSdk}" + (android.compileSdkMinor?.takeIf { it > 0 }?.let { ".$it" } ?: "")
     ausgabe = layout.buildDirectory.dir("generated/freigabeTeil")
 }
 
@@ -185,6 +187,8 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
 
     implementation(libs.okhttp)
+    implementation(libs.a2ui.compose.runtime)
+    implementation(libs.a2ui.compose.ui)
     // Biomarker-Bereich (aus Entropie Reductor): eigene Datenbank, Whoop/Oura-Schnittstellen, Health Connect, Karten.
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

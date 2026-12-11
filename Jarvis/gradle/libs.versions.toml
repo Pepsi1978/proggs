@@ -1,10 +1,11 @@
 [versions]
-agp = "8.7.3"
-kotlin = "2.1.0"
-composeBom = "2025.01.01"
+a2ui = "1.0.0-alpha03"
+agp = "9.5.3"
+kotlin = "2.2.20"
+composeBom = "2026.12.00"
 coreKtx = "1.15.0"
 activityCompose = "1.9.3"
-lifecycle = "2.8.7"
+lifecycle = "2.10.0"
 okhttp = "4.12.0"
 securityCrypto = "1.1.0-alpha06"
 coroutines = "1.9.0"
@@ -16,7 +17,7 @@ ssiv = "3.10.0"
 junit = "4.13.2"
 orgJson = "20240303"
 onnxruntime = "1.31.0"
-ksp = "2.1.0-1.0.29"
+ksp = "2.2.20-2.0.4"
 room = "2.7.0"
 retrofit = "2.11.0"
 serialization = "1.7.3"
@@ -29,6 +30,8 @@ playServicesMaps = "19.0.0"
 playServicesLocation = "21.3.0"
 
 [libraries]
+a2ui-compose-runtime = { group = "androidx.a2ui.compose", name = "compose-runtime", version.ref = "a2ui" }
+a2ui-compose-ui = { group = "androidx.a2ui.compose", name = "compose-ui", version.ref = "a2ui" }
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }

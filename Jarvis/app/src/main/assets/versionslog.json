@@ -1053,6 +1053,7 @@
     {"versionCode": 1044, "versionName": "1.8.1033", "stand": "10.12.2026, 14:47 Uhr", "notiz": "Hat Zepp seine Datenschnittstelle abgeschaltet, öffnet Jarvis Zepp kurz, holt die Waagenwerte und kehrt zurück, statt nur einen Fehler zu melden."},
     {"versionCode": 1045, "versionName": "1.8.1034", "stand": "10.12.2026, 14:56 Uhr", "notiz": "Zepp wird nur noch bei dunklem Bildschirm oder offenem Jarvis kurz geöffnet, nie während eines Gesprächs, und Jarvis wartet, bis Zepp wirklich bereit ist."},
     {"versionCode": 1046, "versionName": "1.8.1035", "stand": "10.12.2026, 15:01 Uhr", "notiz": "Nach dem kurzen Öffnen von Zepp oder der Staubsauger-App kehrt Jarvis auch dann richtig zurück, wenn vorher der Startbildschirm offen war."},
-    {"versionCode": 1047, "versionName": "1.8.1036", "stand": "11.12.2026, 11:27 Uhr", "notiz": "Neues experimentelles dynamisches Antwortdesign: Getippte Antworten zeigen auf Wunsch Karten, Bilder, Tabellen, Diagramme und Vergleiche, umschaltbar in den Einstellungen und per Sprache."}
+    {"versionCode": 1047, "versionName": "1.8.1036", "stand": "11.12.2026, 11:27 Uhr", "notiz": "Neues experimentelles dynamisches Antwortdesign: Getippte Antworten zeigen auf Wunsch Karten, Bilder, Tabellen, Diagramme und Vergleiche, umschaltbar in den Einstellungen und per Sprache."},
+    {"versionCode": 1048, "versionName": "1.8.1037", "stand": "11.12.2026, 11:44 Uhr", "notiz": "Jarvis baut jetzt mit Android SDK 37.1, Gradle-Plugin 9.5, Gradle 9.6, Kotlin 2.2.20 und Compose 1.13 als Grundlage für die offizielle A2UI-Bibliothek."}
 ]
 }

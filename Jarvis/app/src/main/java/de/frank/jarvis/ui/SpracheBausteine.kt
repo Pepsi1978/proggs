@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -358,7 +359,7 @@ private fun Auswahlfeld(titel: String, unter: String = "", inhalt: @Composable C
     var offen by remember { mutableStateOf(false) }
     androidx.compose.material3.ExposedDropdownMenuBox(offen, { offen = it }, Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable)
+            Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .background(if (offen) f.primaer.copy(alpha = 0.14f) else f.flaeche, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
