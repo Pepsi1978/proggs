@@ -156,6 +156,11 @@ final class JarvisAgent {
         let istClaude = a is AnthropicKlient
         var kosten = 0.0
         if istClaude { Guthaben.shared.kosten = nil }
+        Self.kostenRunde += 1
+        Self.gestalterKosten = 0
+        // Dynamisches Design in Echtzeit: früher Gestalter-Start nur in Franks Gesprächen, nie für Kanal- und Helferläufe.
+        let gestaltenErlaubt = e.dynamischesDesign && !AgentenKanal.imLauf
+        let antwortId = g.nachrichten[jarvisIndex].id
 
         var textTeile: [String] = []
         let puffer = TextPuffer()
@@ -183,6 +188,8 @@ final class JarvisAgent {
                 // Text aus einer früheren Runde (vor einem Werkzeugschritt) bekommt wie im Endtext einen Absatz davor, sonst liest die
                 // Stimme „nachDas Wetter“ zusammen und erkennt kein Satzende.
                 let absatz = textTeile.contains { !$0.isEmpty }
+                // Erst ab dem zweiten Schritt gibt es Werkzeug-Ergebnisse dieses Laufs, aus denen der Gestalter früh bauen kann.
+                let fruehMoeglich = gestaltenErlaubt && schritt > 1
                 antwort = try await a.antworte(system: system, werkzeuge: alleWerkzeuge, websuche: true, verlauf: g.verlauf,
                                                modell: modell, effort: effort) { stueck in
                     Task { @MainActor in
@@ -192,6 +199,11 @@ final class JarvisAgent {
                         // Höchstens 20-mal je Sekunde neu darstellen: Die Stücke kommen schneller, als es jemand lesen kann.
                         let jetzt = Date()
                         if jetzt.timeIntervalSince(zuletztGezeigt) > 0.05 { zuletztGezeigt = jetzt; zeige() }
+                        // Echtzeit: Schreibt das Modell nach Werkzeug-Ergebnissen absehbar die Antwort (100 Zeichen), startet der
+                        // Gestalter sofort parallel dazu, einmal je Runde. Folgt doch noch ein Werkzeug, verwirft ihn das Ende.
+                        if fruehMoeglich, puffer.text.count >= Self.fruehAb, A2uiGestaltung.shared.entwuerfe[antwortId] == nil, self.laufend[antwortId] == nil {
+                            self.gestaltungFrueh(g, nachricht: antwortId, frage: text, laufAb: laufAb)
+                        }
                     }
                 }
             } catch {
@@ -215,13 +227,17 @@ final class JarvisAgent {
             g.verlauf.append(["role": "assistant", "content": antwort.inhalt])
             if istClaude {
                 kosten += ClaudePreis.dollar(modell: modell, antwort)
-                Guthaben.shared.kosten = kosten
+                // Ein früh fertiger Gestalter hat seine Kosten schon beigetragen: nie überschreiben, sondern dazurechnen.
+                Guthaben.shared.kosten = kosten + Self.gestalterKosten
             }
 
-            if antwort.stopGrund == "pause_turn" { continue }
+            // Folgt doch noch ein (Server-)Werkzeug, war der früh gestartete Gestalter zu früh: abbrechen, damit die echte letzte
+            // Runde wieder früh starten kann und kein veralteter Entwurf über der Antwort stehen bleibt.
+            if antwort.stopGrund == "pause_turn" { fruehAbbrechen(antwortId, grund: "es folgte noch ein Werkzeugschritt"); continue }
             if antwort.stopGrund == "refusal" { textTeile.append("(Die Anfrage wurde vom Modell abgelehnt.)"); break }
             let aufrufe = antwort.inhalt.filter { ($0["type"] as? String) == "tool_use" }
             if aufrufe.isEmpty { echteAntwort = true; break }
+            fruehAbbrechen(antwortId, grund: "es folgte noch ein Werkzeugschritt")
 
             // Werkzeuge parallel ausführen, alle Ergebnisse in EINER Nutzernachricht zurück.
             var indizes: [Int] = []
@@ -279,8 +295,10 @@ final class JarvisAgent {
         // Dynamisches Antwortdesign, getippt wie gesprochen: Das Layout baut danach ein eigener Schritt; die Antwort und ihre
         // Sprachausgabe sind schon unterwegs und bleiben genau wie im klassischen Design. Nie für Kanal- und Helferläufe.
         if echteAntwort, e.dynamischesDesign, !AgentenKanal.imLauf, !Task.isCancelled, jarvisIndex < g.nachrichten.count {
-            let (stoff, adressQuellen) = Self.gestaltungsStoff(g.verlauf, ab: laufAb)
-            gestaltungStarten(g, nachricht: g.nachrichten[jarvisIndex].id, frage: text, antwort: endtext, stoff: stoff, adressQuellen: adressQuellen)
+            let (stoff, adressQuellen, kern) = Self.gestaltungsStoff(g.verlauf, ab: laufAb)
+            gestaltungStarten(g, nachricht: antwortId, frage: text, antwort: endtext, stoff: stoff, kern: kern, adressQuellen: adressQuellen, gesprochen: gesprochen)
+        } else {
+            fruehAbbrechen(antwortId)
         }
         if g.titel == "Neues Gespräch" { Task { await titelVergeben(g) } }
         Lernen.shared.merkeAktivitaet(g)
@@ -295,6 +313,7 @@ final class JarvisAgent {
     private static let stoffZeichen = 24_000
     private static let gestaltenSek: Double = 90
     private static let stoffTrenner = "\n\n═══\n\n"
+    private static let webSucheKopf = "WERKZEUG-ERGEBNIS web_search:\n"
     /// Ergebnisse mit Mail-Inhalten (Fremde, mögliche Tracking-Pixel): deren Adressen gibt der Gestalter nie frei.
     private static let fremdinhalt = ["Inhalt von Fremden", "mail_lesen", "mail_details", "wichtige_mails"]
 
@@ -303,7 +322,9 @@ final class JarvisAgent {
     /// läuft als Server-Werkzeug, ihre Treffer stehen in den Blöcken des Modells.
     /// adressQuellen: die ungekürzten Teile ohne Fremdinhalte (Mails), aus denen Bild- und Quelladressen stammen dürfen. Vor dem
     /// Kürzen bestimmt, damit ein abgeschnittener Kopf einen Mail-Teil nie zur Adressquelle macht.
-    static func gestaltungsStoff(_ verlauf: [JSONObjekt], ab: Int) -> (stoff: String, adressQuellen: [String]) {
+    /// kern: dieselben Teile ohne die Treffer der Server-Websuche. Die stehen erst nach dem Modellschritt im Verlauf, in dem auch die
+    /// Antwort beginnt; ein früher Gestalter gilt deshalb weiter, solange nur sie dazukamen (sonst würde er fast immer doppelt bezahlt).
+    static func gestaltungsStoff(_ verlauf: [JSONObjekt], ab: Int) -> (stoff: String, adressQuellen: [String], kern: String) {
         var namen: [String: String] = [:]
         var teile: [String] = []
         for eintrag in verlauf.dropFirst(ab) {
@@ -319,48 +340,159 @@ final class JarvisAgent {
                         guard let url = t["url"] as? String else { return nil }
                         return "- \(t["title"] as? String ?? ""): \(url)"
                     }
-                    if !treffer.isEmpty { teile.append("WERKZEUG-ERGEBNIS web_search:\n" + treffer.joined(separator: "\n")) }
+                    if !treffer.isEmpty { teile.append(webSucheKopf + treffer.joined(separator: "\n")) }
                 default: break
                 }
             }
         }
         let adressQuellen = teile.filter { teil in !fremdinhalt.contains { teil.contains($0) } }
-        return (String(teile.joined(separator: stoffTrenner).suffix(stoffZeichen)), adressQuellen)
+        let kern = teile.filter { !$0.hasPrefix(webSucheKopf) }.joined(separator: stoffTrenner)
+        return (String(teile.joined(separator: stoffTrenner).suffix(stoffZeichen)), adressQuellen, kern)
     }
 
-    /// Startet nach der fertigen Antwort den Gestalter und hängt sein Layout danach an die Nachricht. Die Antwort steht und wird
-    /// vorgelesen, bevor das Layout fertig ist; scheitert es, bleibt sie klassisch (Grund im Logbuch).
-    private func gestaltungStarten(_ g: Gespraech, nachricht: UUID, frage: String, antwort: String, stoff: String, adressQuellen: [String]) {
+    /// Früher Start erst, wenn so viele Zeichen der Antwort geschrieben sind (etwas über der Grenze, ab der überhaupt gestaltet wird).
+    private static let fruehAb = 100
+    /// Höchstens so oft zeichnet die entstehende Oberfläche einen neuen Zwischenstand (der erste Baustein kommt sofort).
+    private static let zwischenSek = 0.25
+    /// Zählt die Anfragen: Die Kosten des Gestalters zählen nur zur Anzeige der Aufgabe, zu der er gehört.
+    private static var kostenRunde = 0
+    /// Kosten der Gestalter dieser Aufgabe (zählen in der Anzeige „Letzte Aufgabe“ mit, auch wenn die Hauptschleife danach neu setzt).
+    private static var gestalterKosten = 0.0
+
+    /// Ergebnis eines Gestalter-Laufs: kanonisches Layout (oder nil mit Grund), dazu die Zeiten fürs Messen.
+    struct Gestaltung: Sendable {
+        var layout: String?
+        var grund: String
+        var ausgelassen = ""
+        var wurzel: A2uiLayout.Knoten?
+        var anzahl = 0
+        var erstesZeichenMs = 0
+        var ersterBausteinMs = 0
+    }
+
+    /// Ein laufender Gestalter: seine wachsende Oberfläche, seine Aufgabe und der Stoff, mit dem er gestartet ist.
+    private struct LaufendeGestaltung {
+        let entwurf: A2uiEntwurf
+        let aufgabe: Task<Gestaltung, Never>
+        /// Stoff ohne Websuche-Treffer, mit dem er gestartet ist (Vergleich beim Übernehmen).
+        let kern: String
+    }
+    /// Laufende Gestalter je Antwort (Nachrichten-id).
+    private var laufend: [UUID: LaufendeGestaltung] = [:]
+
+    /// Startet den Gestalter (gestreamt); antwort nil = früh, parallel zum Schreiben der Antwort.
+    private func gestalterStarten(nachricht: UUID, frage: String, antwort: String?, stoff: String, kern: String, adressQuellen: [String]) -> LaufendeGestaltung {
+        let entwurf = A2uiEntwurf(frueh: antwort == nil)
+        A2uiGestaltung.shared.entwuerfe[nachricht] = entwurf
+        let runde = Self.kostenRunde
+        let aufgabe = Task { @MainActor [weak self] () -> Gestaltung in
+            guard let self else { return Gestaltung(layout: nil, grund: "Jarvis beendet") }
+            let g = await self.gestalten(frage: frage, antwort: antwort, stoff: stoff, adressQuellen: adressQuellen, kostenRunde: runde) { w, n in entwurf.zeige(w, n) }
+            entwurf.abschliessen(g.layout != nil ? g.wurzel : nil, g.anzahl)
+            return g
+        }
+        let l = LaufendeGestaltung(entwurf: entwurf, aufgabe: aufgabe, kern: kern)
+        laufend[nachricht] = l
+        return l
+    }
+
+    /// Die fertige Antwort beginnt gerade: Gestalter sofort aus Frage und Werkzeug-Ergebnissen starten (einmal je Antwort).
+    private func gestaltungFrueh(_ g: Gespraech, nachricht: UUID, frage: String, laufAb: Int) {
+        let (stoff, adressQuellen, kern) = Self.gestaltungsStoff(g.verlauf, ab: laufAb)
+        guard !stoff.isEmpty, e.dynamischesDesign else { return }
+        _ = gestalterStarten(nachricht: nachricht, frage: frage, antwort: nil, stoff: stoff, kern: kern, adressQuellen: adressQuellen)
+    }
+
+    /// Ein früh gestarteter Gestalter, den keine fertige Antwort übernommen hat (Fehler, Abbruch, Schrittlimit, Ablehnung, zu kurz): abbrechen.
+    private func fruehAbbrechen(_ nachricht: UUID, grund: String = "keine passende Antwort zum Gestalten (Fehler, Abbruch, Schrittlimit, Ablehnung oder zu kurz)") {
+        guard let l = laufend.removeValue(forKey: nachricht) else { return }
+        l.aufgabe.cancel()
+        if A2uiGestaltung.shared.entwuerfe[nachricht] === l.entwurf { A2uiGestaltung.shared.entwuerfe[nachricht] = nil }
+        log("a2ui", "A2UI: früher Gestalter abgebrochen", ergebnis: grund)
+    }
+
+    /// Zur fertigen Antwort: übernimmt den früh gestarteten Gestalter oder startet ihn jetzt und hängt sein Layout danach an die
+    /// Nachricht. Die Antwort steht und wird vorgelesen, bevor das Layout fertig ist; scheitert es, bleibt sie klassisch (Grund im Logbuch).
+    private func gestaltungStarten(_ g: Gespraech, nachricht: UUID, frage: String, antwort: String, stoff: String, kern: String, adressQuellen: [String], gesprochen: Bool) {
         guard antwort.count >= Self.gestaltenAb else {
+            fruehAbbrechen(nachricht)
             log("a2ui", "A2UI: keine Darstellung, Antwort bleibt klassisch", ergebnis: "zu kurz (\(antwort.count) Zeichen)")
             return
         }
-        A2uiGestaltung.shared.gerade.insert(nachricht)
+        // Kamen nach dem frühen Start noch Werkzeug-Ergebnisse dazu (weitere Schritte), passt seine Oberfläche nicht mehr: neu mit Text.
+        let frueh = laufend[nachricht]
+        if let frueh, frueh.kern != kern {
+            frueh.aufgabe.cancel()
+            log("a2ui", "A2UI: früher Gestalter verworfen", ergebnis: "nach seinem Start kamen weitere Werkzeug-Ergebnisse; neu mit der fertigen Antwort")
+        }
+        let l = frueh.flatMap { $0.kern == kern ? $0 : nil } ?? gestalterStarten(nachricht: nachricht, frage: frage, antwort: antwort, stoff: stoff, kern: kern, adressQuellen: adressQuellen)
+        let textEnde = Date()
         Task { @MainActor in
-            let beginn = Date()
-            let (layout, grund) = await gestalten(frage: frage, antwort: antwort, stoff: stoff, adressQuellen: adressQuellen)
-            A2uiGestaltung.shared.gerade.remove(nachricht)
-            guard let layout else { log("a2ui", "A2UI: keine Darstellung, Antwort bleibt klassisch", ergebnis: grund); return }
+            let ergebnis = await l.aufgabe.value
+            if self.laufend[nachricht]?.aufgabe == l.aufgabe { self.laufend[nachricht] = nil }
+            func rel(_ d: Date?) -> String { d.map { String(format: "%+.1f s", locale: Locale(identifier: "de_DE"), $0.timeIntervalSince(textEnde)) } ?? "–" }
+            log("a2ui", "A2UI: Messung", ergebnis: "Eingabe \(gesprochen ? "gesprochen" : "getippt"), " + (l.entwurf.frueh ? "früh parallel zur Antwort" : "nach der Antwort") +
+                "; relativ zum Textende: Start \(rel(l.entwurf.beginn)), erster Baustein \(rel(l.entwurf.ersterBausteinAm)), fertig \(rel(Date()))" + (ergebnis.layout == nil ? " (ohne Layout)" : ""))
+            @MainActor func entwurfWeg() { if A2uiGestaltung.shared.entwuerfe[nachricht] === l.entwurf { A2uiGestaltung.shared.entwuerfe[nachricht] = nil } }
+            guard let layout = ergebnis.layout else { entwurfWeg(); log("a2ui", "A2UI: keine Darstellung, Antwort bleibt klassisch", ergebnis: ergebnis.grund); return }
             guard !g.geloescht, let i = g.nachrichten.firstIndex(where: { $0.id == nachricht }) else {
-                log("a2ui", "A2UI: Darstellung nicht angehängt", ergebnis: "Gespräch oder Antwort nicht mehr da"); return
+                entwurfWeg(); log("a2ui", "A2UI: Darstellung nicht angehängt", ergebnis: "Gespräch oder Antwort nicht mehr da"); return
             }
+            // Endlayout und Ende des Entwurfs im selben Schritt: Die Antwort wechselt nicht erst zurück auf Text.
             g.nachrichten[i].darstellung = layout
+            entwurfWeg()
             g.speichern()
-            log("a2ui", "A2UI: Gestalter", ergebnis: "\(layout.count) Zeichen" + (grund.isEmpty ? "" : ", ausgelassen: " + grund), dauerMs: Int(Date().timeIntervalSince(beginn) * 1000))
+            log("a2ui", "A2UI: Gestalter", ergebnis: "\(layout.count) Zeichen, " + (antwort.isEmpty || l.entwurf.frueh ? "früh parallel zur Antwort" : "nach der Antwort") +
+                ", erstes Zeichen nach \(ergebnis.erstesZeichenMs) ms, erster Baustein nach \(ergebnis.ersterBausteinMs) ms" + (ergebnis.ausgelassen.isEmpty ? "" : ", ausgelassen: " + ergebnis.ausgelassen),
+                dauerMs: Int(Date().timeIntervalSince(l.entwurf.beginn) * 1000))
         }
     }
 
-    /// Eigener, kurzer Modellschritt mit dem gewählten Modell (Denkstufe niedrig): baut aus Frage, Antwort und Material eine A2UI-Oberfläche.
-    /// Ergebnis: kanonisches Layout (dann im zweiten Teil die ausgelassenen Bausteine) oder nil mit dem Grund.
-    private func gestalten(frage: String, antwort: String, stoff: String, adressQuellen: [String]) async -> (String?, String) {
-        let auftrag = "FRAGE VON FRANK:\n\(frage.prefix(2_000))\n\nJARVIS' ANTWORT (Text, wird vorgelesen):\n\(antwort.prefix(8_000))\n\nMATERIAL (Werkzeug-Ergebnisse dieses Laufs):\n\(stoff.isEmpty ? "(keins)" : stoff)"
+    /// Zeiten und Drosselung des streamenden Gestalters (läuft im Strom des Modells, deshalb mit Sperre).
+    private final class GestaltMessung: @unchecked Sendable {
+        let sperre = NSLock()
+        let beginn = Date()
+        var erstesZeichenMs = 0
+        var ersterBausteinMs = 0
+        var zuletzt: Date?
+    }
+
+    /// Eigener, kurzer Modellschritt mit dem gewählten Modell (Denkstufe niedrig): baut aus Frage, Material und (falls schon da) der
+    /// Antwort eine A2UI-Oberfläche. Er streamt: Jeder fertige Baustein geht geprüft als Zwischenstand an zwischenstand (höchstens
+    /// alle 250 ms), damit die Oberfläche sichtbar wächst. Bilder und Quellen bleiben nur, wenn ihre Adresse wörtlich in Franks Frage
+    /// oder einem Werkzeug-Ergebnis (nie aus Mails) stand, auch in jedem Zwischenstand.
+    private func gestalten(frage: String, antwort: String?, stoff: String, adressQuellen: [String], kostenRunde: Int,
+                           zwischenstand: @escaping @MainActor (A2uiLayout.Knoten, Int) -> Void) async -> Gestaltung {
+        let antwortTeil = antwort.map { "JARVIS' ANTWORT (Text, wird vorgelesen):\n\($0.prefix(8_000))" }
+            ?? "JARVIS' ANTWORT: wird gerade parallel aus demselben Material geschrieben und steht als Volltext unter deiner Oberfläche."
+        let auftrag = "FRAGE VON FRANK:\n\(frage.prefix(2_000))\n\n\(antwortTeil)\n\nMATERIAL (Werkzeug-Ergebnisse dieses Laufs):\n\(stoff.isEmpty ? "(keins)" : stoff)"
         let (a, modell) = await anbieter()
         let verlauf: [JSONObjekt] = [["role": "user", "content": [["type": "text", "text": auftrag]]]]
-        let roh: String? = await withTaskGroup(of: String?.self) { gruppe in
+        // Bild- und Quelladressen nur aus Franks Frage und aus Werkzeug-Ergebnissen, nie aus der Antwort des Modells und nie aus
+        // Fremdinhalten (Mails): sonst lüde die App erfundene Adressen oder Tracking-Pixel.
+        let erlaubt = adressQuellen + [frage]
+        let frei: @Sendable (String) -> Bool = { url in erlaubt.contains { $0.contains(url) || $0.contains(url.replacingOccurrences(of: "/", with: "\\/")) } }
+        let strom = A2uiStrom()
+        let messung = GestaltMessung()
+        let zwischen = Self.zwischenSek
+        let roh: ModellAntwort? = await withTaskGroup(of: ModellAntwort?.self) { gruppe in
             gruppe.addTask {
                 do {
-                    let r = try await a.antworte(system: [A2uiLayout.gestalter], werkzeuge: [], websuche: false, verlauf: verlauf, modell: modell, effort: "low", onText: { _ in })
-                    return r.inhalt.compactMap { ($0["type"] as? String) == "text" ? $0["text"] as? String : nil }.joined()
+                    return try await a.antworte(system: [A2uiLayout.gestalter], werkzeuge: [], websuche: false, verlauf: verlauf, modell: modell, effort: "low", onText: { d in
+                        let jetzt = Date()
+                        messung.sperre.withLock { if messung.erstesZeichenMs == 0 { messung.erstesZeichenMs = Swift.max(1, Int(jetzt.timeIntervalSince(messung.beginn) * 1000)) } }
+                        guard strom.neu(d) else { return }
+                        let dran = messung.sperre.withLock { messung.ersterBausteinMs == 0 || jetzt.timeIntervalSince(messung.zuletzt ?? .distantPast) >= zwischen }
+                        guard dran else { return }
+                        let liste = strom.bausteine
+                        guard let w = A2uiLayout.pruefenTeil(liste, adresseErlaubt: frei) else { return }
+                        messung.sperre.withLock {
+                            messung.zuletzt = jetzt
+                            if messung.ersterBausteinMs == 0 { messung.ersterBausteinMs = Swift.max(1, Int(jetzt.timeIntervalSince(messung.beginn) * 1000)) }
+                        }
+                        let n = liste.count
+                        Task { @MainActor in zwischenstand(w, n) }
+                    })
                 } catch {
                     if !Task.isCancelled { await MainActor.run { log("fehler", "A2UI: Gestalter: \(error.localizedDescription)", ursache: error) } }
                     return nil
@@ -371,20 +503,36 @@ final class JarvisAgent {
             gruppe.cancelAll()
             return erstes
         }
-        guard let roh else { return (nil, "Gestalter ohne Ergebnis (Zeitlimit von \(Int(Self.gestaltenSek)) s oder Modellfehler)") }
-        // Bild- und Quelladressen nur aus Franks Frage und aus Werkzeug-Ergebnissen, nie aus der Antwort des Modells und nie aus
-        // Fremdinhalten (Mails): sonst lüde die App erfundene Adressen oder Tracking-Pixel.
-        let erlaubt = adressQuellen + [frage]
-        return await Task.detached(priority: .utility) { () -> (String?, String) in
-            guard let start = roh.firstIndex(of: "{"), let ende = roh.lastIndex(of: "}"), start < ende else { return (nil, "Gestalter lieferte kein JSON") }
-            let json = String(roh[start...ende])
-            guard let objekt = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return (nil, "Gestalter lieferte kein JSON") }
-            if (objekt["keine"] as? Bool) == true { return (nil, "keine passende Darstellung für diese Antwort") }
-            let p = A2uiLayout.pruefen(json) { url in erlaubt.contains { $0.contains(url) || $0.contains(url.replacingOccurrences(of: "/", with: "\\/")) } }
-            guard let w = p.wurzel else { return (nil, "verworfen: \(p.grund)") }
+        let zeiten = messung.sperre.withLock { (messung.erstesZeichenMs, messung.ersterBausteinMs) }
+        var ergebnis = Gestaltung(layout: nil, grund: "", erstesZeichenMs: zeiten.0, ersterBausteinMs: zeiten.1)
+        guard let roh else {
+            ergebnis.grund = Task.isCancelled ? "abgebrochen" : "Gestalter ohne Ergebnis (Zeitlimit von \(Int(Self.gestaltenSek)) s oder Modellfehler)"
+            return ergebnis
+        }
+        // Was der Gestalter verbraucht hat, zählt zu dieser Aufgabe (Anzeige „Letzte Aufgabe“), solange keine neue begonnen hat.
+        if a is AnthropicKlient, kostenRunde == Self.kostenRunde {
+            let dollar = ClaudePreis.dollar(modell: modell, roh)
+            Self.gestalterKosten += dollar
+            Guthaben.shared.kosten = (Guthaben.shared.kosten ?? 0) + dollar
+        }
+        let text = roh.inhalt.compactMap { ($0["type"] as? String) == "text" ? $0["text"] as? String : nil }.joined()
+        let anzahl = strom.bausteine.count
+        let p: (String?, String, String, A2uiLayout.Knoten?) = await Task.detached(priority: .utility) { () -> (String?, String, String, A2uiLayout.Knoten?) in
+            guard let start = text.firstIndex(of: "{"), let ende = text.lastIndex(of: "}"), start < ende else { return (nil, "Gestalter lieferte kein JSON", "", nil) }
+            let json = String(text[start...ende])
+            guard let objekt = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return (nil, "Gestalter lieferte kein JSON", "", nil) }
+            if (objekt["keine"] as? Bool) == true { return (nil, "keine passende Darstellung für diese Antwort", "", nil) }
+            let p = A2uiLayout.pruefen(json, adresseErlaubt: frei)
+            guard let w = p.wurzel else { return (nil, "verworfen: \(p.grund)", "", nil) }
             let layout = A2uiLayout.kanonisch(w)
-            return layout.isEmpty ? (nil, "Layout nicht schreibbar") : (layout, String(p.ausgelassen.joined(separator: "; ").prefix(300)))
+            return layout.isEmpty ? (nil, "Layout nicht schreibbar", "", nil) : (layout, "", String(p.ausgelassen.joined(separator: "; ").prefix(300)), w)
         }.value
+        ergebnis.layout = p.0
+        ergebnis.grund = p.1
+        ergebnis.ausgelassen = p.2
+        ergebnis.wurzel = p.3
+        ergebnis.anzahl = Swift.max(anzahl, 1)
+        return ergebnis
     }
 
     nonisolated static func fuehreAus(_ name: String, _ args: JSONObjekt, lokal: Bool) async -> WerkzeugErgebnis {

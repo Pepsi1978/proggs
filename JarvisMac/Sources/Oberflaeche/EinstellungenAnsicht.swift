@@ -5,8 +5,9 @@ struct EinstellungenAnsicht: View {
     @State private var reiter = EinstellungenAnsicht.startReiter
     @MainActor static var startReiter = "gehirn"
 
+    // „UI“ (Antwortdesign) steht fest vorn, damit Frank es sofort findet.
     private let reiterListe: [(String, String, String)] = [
-        ("gehirn", "Jarvis' Kopf", "brain"), ("guthaben", "Guthaben", "creditcard.fill"), ("kontingente", "Kontingente", "gauge.with.dots.needle.67percent"), ("konsolen", "Konsolen", "person.badge.key.fill"), ("stimme", "Stimme", "speaker.wave.3.fill"), ("sprache", "Sprache & Weckwort", "mic.fill"), ("bereiche", "Zentrale & Bereiche", "sparkles"),
+        ("ui", "UI", "rectangle.3.group.fill"), ("gehirn", "Jarvis' Kopf", "brain"), ("guthaben", "Guthaben", "creditcard.fill"), ("kontingente", "Kontingente", "gauge.with.dots.needle.67percent"), ("konsolen", "Konsolen", "person.badge.key.fill"), ("stimme", "Stimme", "speaker.wave.3.fill"), ("sprache", "Sprache & Weckwort", "mic.fill"), ("bereiche", "Zentrale & Bereiche", "sparkles"),
         ("mac", "Mac & Rechte", "macbook"), ("tools", "Eigene Tools", "wrench.and.screwdriver.fill"), ("konten", "Konten und APIs", "key.fill"),
         ("gedaechtnis", "Gedächtnis", "brain.head.profile.fill"), ("aktivitaet", "Aktivität", "list.bullet.rectangle.portrait.fill"),
         ("ueber", "Über", "info.circle.fill"),
@@ -32,6 +33,7 @@ struct EinstellungenAnsicht: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
                             switch reiter {
+                            case "ui": UiReiter()
                             case "gehirn": gehirn
                             case "guthaben": GuthabenAnsicht()
                             case "kontingente": KontingenteAnsicht()
@@ -99,13 +101,7 @@ struct EinstellungenAnsicht: View {
                 zeile("Lernen am Mac", "Ruht ein Gespräch 10 Minuten, gibt Jarvis neue dauerhafte Angaben von dir ins gemeinsame Gedächtnis.") {
                     Toggle("", isOn: $einst.lernenAn).toggleStyle(.switch)
                 }
-                zeile("Antwortdesign", "Dynamisch (experimentell, Google A2UI): Nach jeder längeren Antwort, getippt wie gesprochen, baut Jarvis eine eigene Oberfläche mit farbigen Karten, Kennzahlen, Fortschritt, Kreis- und Verlaufsdiagrammen, Tabellen, Bildern und Vergleichen; der ganze Text bleibt aufklappbar. Die Sprachausgabe bleibt gleich, alte Gespräche lesbar.") {
-                    Picker("", selection: $einst.antwortDesign) {
-                        Text("Klassisch").tag("klassisch")
-                        Text("Dynamisch").tag("dynamisch")
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 200)
-                }
+                zeile("Antwortdesign", "Klassisch oder dynamisch (Google A2UI) wählst du jetzt im Reiter „UI“, mit Vorschau.") { EmptyView() }
             }
         }
     }

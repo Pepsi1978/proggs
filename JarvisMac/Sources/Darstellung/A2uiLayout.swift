@@ -38,7 +38,7 @@ enum A2uiLayout {
     struct Reihe: Hashable { let name: String; let werte: [Double] }
 
     /// Ein geprüfter Baustein. Nur diese Typen kann der Renderer zeichnen.
-    indirect enum Knoten: Hashable {
+    indirect enum Knoten: Hashable, Sendable {
         case text(String, TextArt)
         case bild(url: String, beschreibung: String, art: BildArt)
         case zeile([Knoten])
@@ -57,6 +57,8 @@ enum A2uiLayout {
         case merkmale([[String]])
         case hinweis(String, Ton)
         case quelle(titel: String, url: String)
+        /// Nur beim Entstehen (`pruefenTeil`): ein schon genannter, aber noch nicht geschriebener Baustein. Nie gespeichert.
+        case platzhalter
     }
 
     /// ganz = verletzt eine Grenze (Tiefe, Zyklus, Menge): kostet das ganze Layout, sonst nur den einen Baustein.
@@ -91,6 +93,13 @@ enum A2uiLayout {
     private static func istKanonisch(_ roh: String) -> Bool {
         let t = roh.drop { $0.isWhitespace }
         return t.hasPrefix("[") && roh.contains("\"createSurface\"") && (roh.contains(katalog) || roh.contains(katalog.replacingOccurrences(of: "/", with: "\\/")))
+    }
+
+    /// Zwischenstand beim Entstehen: die bisher vollständig geschriebenen Bausteine, ab „root“ gebaut. Genannte, aber noch fehlende
+    /// Kinder werden `.platzhalter`, damit eine Reihe nicht von einer auf drei Karten springt. Dieselben Prüfungen wie `pruefen`
+    /// (Adressen nur mit adresseErlaubt); nil = noch kein root oder (noch) ungültig.
+    static func pruefenTeil(_ bausteine: [Any], adresseErlaubt: @escaping (String) -> Bool) -> Knoten? {
+        try? Leser(bausteine, adresseErlaubt: adresseErlaubt, teilweise: true).wurzel()
     }
 
     /// Prüft ein Layout. adresseErlaubt (nur beim Entstehen der Antwort): Bilder und Quellen, deren Adresse nicht wörtlich in einem
@@ -169,11 +178,13 @@ enum A2uiLayout {
         private var gebaut = 0
         private var zeichen = 0
         private let adresseErlaubt: ((String) -> Bool)?
+        private let teilweise: Bool
         /// Einzelne fehlerhafte Inhaltsbausteine fallen heraus statt des ganzen Layouts; der Grund steht hier fürs Logbuch.
         var ausgelassen: [String] = []
 
-        init(_ liste: [Any], adresseErlaubt: ((String) -> Bool)?) throws {
+        init(_ liste: [Any], adresseErlaubt: ((String) -> Bool)?, teilweise: Bool = false) throws {
             self.adresseErlaubt = adresseErlaubt
+            self.teilweise = teilweise
             if liste.count > A2uiLayout.maxBausteine { throw Ungueltig("mehr als \(A2uiLayout.maxBausteine) Bausteine") }
             for (i, e) in liste.enumerated() {
                 guard let b = e as? [String: Any] else { throw Ungueltig("Baustein \(i) ist kein Objekt") }
@@ -184,6 +195,7 @@ enum A2uiLayout {
         }
 
         func wurzel() throws -> Knoten {
+            if teilweise && nachId["root"] == nil { throw Ungueltig("root fehlt noch") }
             guard let start = nachId["root"] != nil ? "root" : reihenfolge.first else { throw Ungueltig("keine Bausteine") }
             var pfad = Set<String>()
             guard let k = try knoten(start, 0, &pfad) else {
@@ -199,7 +211,7 @@ enum A2uiLayout {
             gebaut += 1
             if gebaut > A2uiLayout.maxBausteine { throw Ungueltig("zu viele Bausteine", ganz: true) }
             defer { pfad.remove(id) }
-            guard let b = nachId[id] else { return weg(id, "Baustein fehlt") }
+            guard let b = nachId[id] else { return teilweise ? .platzhalter : weg(id, "Baustein fehlt") }
             // Inhaltsfehler (unbekannter Typ, Aktion, kaputte Werte) kosten nur diesen Baustein; Grenzen und Zyklen das ganze Layout.
             do { return try inhalt(b, tiefe, &pfad) } catch let u as Ungueltig {
                 if u.ganz { throw u }
@@ -476,7 +488,7 @@ enum A2uiLayout {
             case .spalte(let l): o["component"] = "Column"; o["children"] = kinder(l)
             case .liste(let l, let w): o["component"] = "List"; o["children"] = kinder(l); o["direction"] = w ? "horizontal" : "vertical"
             case .karte(let kind, let ton): o["component"] = "Card"; o["child"] = neu(kind); if let ton { o["tone"] = ton.rawValue }
-            case .trenner: o["component"] = "Divider"
+            case .trenner, .platzhalter: o["component"] = "Divider"
             case .tabelle(let s, let z): o["component"] = "Table"; o["columns"] = s; o["rows"] = z
             case .diagramm(let a, let titel, let l, let r, let e):
                 o["component"] = "Chart"; o["chartType"] = a.rawValue; o["title"] = titel; o["labels"] = l; o["unit"] = e
@@ -505,16 +517,16 @@ enum A2uiLayout {
         return String(decoding: d, as: UTF8.self)
     }
 
-    /// Auftrag an den Gestalter (eigener Modellschritt NACH der fertigen Antwort, getippt wie gesprochen): Die Antwort selbst,
-    /// ihre Sprachausgabe und das Hauptmodell bleiben dadurch genau wie im klassischen Design; das Layout kommt danach dazu.
+    /// Auftrag an den Gestalter (eigener Modellschritt, früh parallel zur Antwort oder nach ihr, getippt wie gesprochen): Die Antwort
+    /// selbst, ihre Sprachausgabe und das Hauptmodell bleiben dadurch genau wie im klassischen Design; das Layout kommt dazu.
     static let gestalter = """
-    Du bist der UI-Gestalter von Jarvis (Franks Assistent-App, hier Jarvis Mac OS auf seinem Mac). Du bekommst Franks Frage, Jarvis' fertige Textantwort und das Material, aus dem sie entstand. Baue daraus eine echte, visuell starke Oberfläche nach Google A2UI v0.9, die den Inhalt auf einen Blick erfassbar macht, ähnlich einem modernen Dashboard: eigenständige Karten mit farbigen Hintergründen, große Kennzahlen, Fortschrittsbalken und -ringe, Kreis- und Ringdiagramme für Anteile, Verlaufskurven, Balken für Vergleiche, Tabellen, Bilder, Plaketten und Hinweise. Kein Fließtext-Abklatsch: Wandle Zahlen, Listen, Vergleiche und Bewertungen in passende Bausteine; Fließtext nur kurz als Einordnung (body, höchstens zwei Sätze je Karte).
+    Du bist der UI-Gestalter von Jarvis (Franks Assistent-App, hier Jarvis Mac OS auf seinem Mac). Du bekommst Franks Frage, das Material (Werkzeug-Ergebnisse) und Jarvis' Textantwort; schreibt Jarvis sie noch parallel aus demselben Material, fehlt sie: Dann gestalte aus Frage und Material, der Text steht als Volltext unter deiner Oberfläche; zeige in diesem Fall nur Daten und Fakten aus dem Material (Kennzahlen, Verläufe, Vergleiche, Tabellen, Anteile), keine eigenen Bewertungen, Empfehlungen, Plaketten mit Urteil oder Callouts, und Töne nur nach Zielwerten, die im Material stehen. Baue daraus eine echte, visuell starke Oberfläche nach Google A2UI v0.9, die den Inhalt auf einen Blick erfassbar macht, ähnlich einem modernen Dashboard: eigenständige Karten mit farbigen Hintergründen, große Kennzahlen, Fortschrittsbalken und -ringe, Kreis- und Ringdiagramme für Anteile, Verlaufskurven, Balken für Vergleiche, Tabellen, Bilder, Plaketten und Hinweise. Kein Fließtext-Abklatsch: Wandle Zahlen, Listen, Vergleiche und Bewertungen in passende Bausteine; Fließtext nur kurz als Einordnung (body, höchstens zwei Sätze je Karte).
 
     Antworte mit GENAU einem JSON-Objekt und sonst nichts:
     {"components": [ … ]}
     Nur wenn die Antwort lediglich eine kurze Bestätigung, Rückfrage oder ein einzelner Satz ohne Struktur ist: {"keine": true}
 
-    components ist eine flache Liste; jeder Baustein hat "id" und "component"; der mit id "root" ist die Wurzel (meist eine Column); Kinder nennst du per id. Erlaubt sind nur:
+    components ist eine flache Liste; jeder Baustein hat "id" und "component"; der mit id "root" ist die Wurzel (meist eine Column); Kinder nennst du per id. Die Oberfläche wird schon gezeichnet, während du schreibst: root ZUERST, danach jeden Baustein direkt nach seinem Eltern-Baustein in Lesereihenfolge von oben nach unten (Tiefensuche, Geschwister in Anzeigereihenfolge), die wichtigste Aussage und Kennzahlen zuerst. Erlaubt sind nur:
     - Text: "text", "variant" (h2, h3, h4, body, caption)
     - Column / Row: "children" [ids]. Row = nebeneinander (in schmalen Fenstern wischbar), ideal für 2–4 Kennzahl-Karten oder Vergleichskarten.
     - List: "children" [ids], "direction" ("vertical" oder "horizontal")
@@ -529,8 +541,46 @@ enum A2uiLayout {
     - Callout: "text", "tone" (info, positive, warning, negative) = Empfehlung oder Warnung
     - Image: "url" (nur https-Adressen, die wörtlich im Material stehen; nie erfinden), "description", "variant" (smallFeature, mediumFeature, largeFeature)
     - Source: "title", "url" (nur echte Quellen aus dem Material)
-    Regeln: Zahlen und Fakten NUR aus Antwort und Material, nichts erfinden, nichts weglassen, was Frank wissen muss. Keine Knöpfe, keine Aktionen, keine Datenbindung, kein Markdown. Höchstens 120 Bausteine. Deutsche Texte, kurze Beschriftungen.
+    Regeln: Zahlen und Fakten NUR aus Antwort (falls vorhanden) und Material, nichts erfinden, nichts weglassen, was Frank wissen muss. Keine Knöpfe, keine Aktionen, keine Datenbindung, kein Markdown. Höchstens 120 Bausteine. Deutsche Texte, kurze Beschriftungen.
     Aufbau-Vorbild Gesundheits-Dashboard: root Column → Card(accent) mit h2-Titel und caption; Row aus 3 Card mit je Metric (HRV, Ruhepuls, VO2max, Ton nach Ziel); Card mit Progress-Ringen (Erholung, Schlafziel); Card mit Chart line (Verlauf); Card mit Chart donut (Schlafphasen); Callout mit Empfehlung.
     Aufbau-Vorbild Vergleich: root Column → h2 → Row aus je einer Card pro Kandidat (Image, h3, Metric Preis, KeyValue, Badge) → Chart bar mit der wichtigsten Vergleichsgröße → Callout mit Empfehlung.
     """
+
+    /// Beispiel für die Vorschau im Reiter UI: ein Gesundheits-Dashboard aus Beispieldaten, so wie der Gestalter es baut.
+    static let beispielGesundheit = #"""
+    {"components":[
+    {"id":"root","component":"Column","children":["kopf","reihe","ziele","verlauf","schlaf","rat"]},
+    {"id":"kopf","component":"Card","tone":"accent","child":"kopfS"},
+    {"id":"kopfS","component":"Column","children":["kopfT","kopfU","kopfB"]},
+    {"id":"kopfT","component":"Text","text":"Dein Gesundheits-Check","variant":"h2"},
+    {"id":"kopfU","component":"Text","text":"Beispieldaten · Donnerstag","variant":"caption"},
+    {"id":"kopfB","component":"Row","children":["b1","b2"]},
+    {"id":"b1","component":"Badge","text":"Erholung niedrig","tone":"warning"},
+    {"id":"b2","component":"Badge","text":"Schlafziel erreicht","tone":"positive"},
+    {"id":"reihe","component":"Row","children":["c1","c2","c3"]},
+    {"id":"c1","component":"Card","tone":"negative","child":"m1"},
+    {"id":"m1","component":"Metric","value":"26 ms","label":"HRV","caption":"Ø 33 ms","trend":"down","tone":"negative"},
+    {"id":"c2","component":"Card","tone":"warning","child":"m2"},
+    {"id":"m2","component":"Metric","value":"66","label":"Ruhepuls","caption":"Ø 60 Schläge","trend":"up","tone":"warning"},
+    {"id":"c3","component":"Card","tone":"positive","child":"m3"},
+    {"id":"m3","component":"Metric","value":"44","label":"VO2max","caption":"Ø 42","trend":"up","tone":"positive"},
+    {"id":"ziele","component":"Card","child":"zS"},
+    {"id":"zS","component":"Column","children":["zT","zR","zB"]},
+    {"id":"zT","component":"Text","text":"Ziele heute","variant":"h3"},
+    {"id":"zR","component":"Row","children":["p1","p2"]},
+    {"id":"p1","component":"Progress","label":"Erholung","value":44,"max":100,"caption":"Ø 61 %","tone":"warning","variant":"ring"},
+    {"id":"p2","component":"Progress","label":"Schlaf","value":10.8,"max":9,"caption":"10,8 von 9 Std.","tone":"positive","variant":"ring"},
+    {"id":"zB","component":"Progress","label":"Tiefschlafanteil","value":16,"max":19,"caption":"16 % statt üblich 19 %","tone":"warning","variant":"bar"},
+    {"id":"verlauf","component":"Card","child":"vS"},
+    {"id":"vS","component":"Column","children":["vC"]},
+    {"id":"vC","component":"Chart","chartType":"line","title":"HRV der Woche","labels":["Fr","Sa","So","Mo","Di","Mi","Do"],"series":[{"name":"HRV","values":[35,34,31,29,30,27,26]}],"unit":"ms"},
+    {"id":"schlaf","component":"Card","child":"sS"},
+    {"id":"sS","component":"Column","children":["sC"]},
+    {"id":"sC","component":"Chart","chartType":"donut","title":"Schlafphasen","labels":["Tiefschlaf","Traumschlaf","Leichtschlaf","Wach"],"series":[{"name":"Minuten","values":[101,155,352,40]}],"unit":"min"},
+    {"id":"rat","component":"Callout","text":"Heute locker bleiben: Spaziergang statt Intervalle, abends Atemübung und früh ins Bett.","tone":"info"}
+    ]}
+    """#
+
+    /// Dieselben Beispieldaten im klassischen Design (Text mit leichtem Markdown), für den Vergleich in der Vorschau.
+    static let beispielText = "### Dein Gesundheits-Check\n\n- ❤️ **HRV 26 ms** (Ø 33 ms), gesunken\n- 💓 **Ruhepuls 66** (Ø 60), gestiegen\n- 🏃 **VO2max 44** (Ø 42)\n- 💤 **Schlaf 10,8 Std.**, Tiefschlafanteil 16 %\n- ⚠️ **Erholung 44 %** (Ø 61 %)\n\nHeute locker bleiben: Spaziergang statt Intervalle, abends Atemübung und früh ins Bett."
 }

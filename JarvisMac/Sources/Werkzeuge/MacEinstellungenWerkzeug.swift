@@ -183,7 +183,7 @@ enum MacEinstellungsKatalog {
                 guard let m = DesignStand.Modus(rawValue: v.lowercased()) else { return "hell, automatik oder dunkel" }
                 DesignStand.shared.modus = m; return nil
             },
-            Eintrag(kennung: "antwort_design", bereich: "Darstellung", titel: "Antwortdesign",
+            Eintrag(kennung: "antwort_design", bereich: "UI", titel: "Antwortdesign",
                     beschreibung: "Klassisch zeigt Antworten im Chat als Text wie bisher. Dynamisch (Google A2UI) baut nach jeder längeren Antwort, getippt wie gesprochen, eine eigene Oberfläche mit farbigen Karten, großen Kennzahlen, Fortschrittsbalken und -ringen, Kreis- und Verlaufsdiagrammen, Tabellen, Bildern und Vergleichen; der vollständige Text bleibt aufklappbar. Die Sprachausgabe bleibt in beiden Designs gleich. Umschalten wirkt sofort, auch auf alte Antworten mit Layout.",
                     werte: "klassisch | dynamisch", lesen: { e.antwortDesign }) { v in
                 let t = v.lowercased()
@@ -204,7 +204,7 @@ extension MacWerkzeuge {
     static let weitere: [LokalesWerkzeug] = [
         LokalesWerkzeug(definition: WerkzeugDefinition(
             name: "mac_einstellungen",
-            beschreibung: "Auch die Darstellung (Kennung darstellung: hell, automatik, dunkel) und das Antwortdesign (Kennung antwort_design: klassisch oder dynamisch nach Google A2UI). Jarvis am Mac: eigene Einstellungen lesen (aktion lesen, optional bereich) oder ändern (aktion aendern mit kennung und wert): Modell, Denkstufe, Denkstufe beim Sprechen, Schrittlimit, Lernen, Vorlesen, Tempo, Stimme, Weckwort, Transkription, Parakeet-Wörterbuch, Tastenkürzel, Zentrale (Reihenfolge, ausgeblendete Karten), Listen-Abgleich, Biomarker (Zeitraum, beim Start), Solarbatterie (beim Start, Takt), Vollzugriff. Für die Einstellungen des Handys bleibt das Werkzeug einstellungen.",
+            beschreibung: "Auch die Darstellung (Kennung darstellung: hell, automatik, dunkel) und das Antwortdesign (Kennung antwort_design, Bereich UI: klassisch oder dynamisch nach Google A2UI). Jarvis am Mac: eigene Einstellungen lesen (aktion lesen, optional bereich) oder ändern (aktion aendern mit kennung und wert): Modell, Denkstufe, Denkstufe beim Sprechen, Schrittlimit, Lernen, Vorlesen, Tempo, Stimme, Weckwort, Transkription, Parakeet-Wörterbuch, Tastenkürzel, Zentrale (Reihenfolge, ausgeblendete Karten), Listen-Abgleich, Biomarker (Zeitraum, beim Start), Solarbatterie (beim Start, Takt), Vollzugriff. Für die Einstellungen des Handys bleibt das Werkzeug einstellungen.",
             schema: ["type": "object", "properties": [
                 "aktion": ["type": "string", "enum": ["lesen", "aendern"]],
                 "bereich": ["type": "string", "description": "optional: nur dieser Bereich"],

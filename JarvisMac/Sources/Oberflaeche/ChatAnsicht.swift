@@ -188,22 +188,17 @@ struct NachrichtAnsicht: View, Equatable {
         .onHover { schwebt = $0 }
     }
 
-    /// Dynamisches Design (Einstellungen → Jarvis' Kopf): nur mit gültigem Layout an der Antwort, sonst der bisherige Text.
-    /// Ausgeschaltet oder ohne Layout (alte Gespräche, kurze Antworten, Fehler) bleibt alles wie im klassischen Design.
+    /// Dynamisches Design (Einstellungen → UI): nur mit gültigem Layout an der Antwort oder einer gerade entstehenden Oberfläche,
+    /// sonst der bisherige Text. Ausgeschaltet oder ohne Layout (alte Gespräche, kurze Antworten, Fehler) bleibt alles klassisch.
+    /// Die entstehende Oberfläche wächst schon, während Jarvis die Antwort noch schreibt, und dann an derselben Stelle weiter.
     @ViewBuilder private var antwortText: some View {
-        let dynamisch = !n.laeuft && Einstellungen.shared.dynamischesDesign
-        if dynamisch, let roh = n.darstellung, let wurzel = A2uiLayout.lesenGespeichert(roh) {
-            DynamischeAntwort(wurzel: wurzel, text: n.text)
+        let dynamisch = Einstellungen.shared.dynamischesDesign
+        let wurzel = dynamisch && !n.laeuft ? n.darstellung.flatMap { A2uiLayout.lesenGespeichert($0) } : nil
+        let entwurf = dynamisch && wurzel == nil ? A2uiGestaltung.shared.entwurf(zu: n.id) : nil
+        if wurzel != nil || entwurf != nil {
+            DynamischeAntwort(wurzel: wurzel, entwurf: entwurf, text: n.text)
         } else {
             MarkdownText(text: n.text, groesse: 15)
-            // Der Gestalter baut das Layout gerade (nach der Antwort, getippt wie gesprochen).
-            if dynamisch, n.darstellung == nil, A2uiGestaltung.shared.gerade.contains(n.id) {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.mini)
-                    Text("Jarvis gestaltet die Antwort …").font(.jarvis(13)).foregroundStyle(Farbe.text2)
-                }
-                .padding(.top, 2)
-            }
         }
     }
 

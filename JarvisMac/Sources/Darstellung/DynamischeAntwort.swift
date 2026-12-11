@@ -2,24 +2,38 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Antworten, deren Layout der Gestalter gerade baut (Nachrichten-ids); der Chat zeigt dazu „Jarvis gestaltet die Antwort …“.
+/// Dynamisches Design: entstehende Oberflächen je Antwort (Nachrichten-id), bis ihr Endlayout an der Nachricht hängt. Nur im
+/// Speicher, nie gespeichert.
 @MainActor @Observable
 final class A2uiGestaltung {
     static let shared = A2uiGestaltung()
-    var gerade: Set<UUID> = []
+    var entwuerfe: [UUID: A2uiEntwurf] = [:]
+
+    /// Die entstehende Oberfläche zu einer Antwort (nil = keine oder ohne Layout geendet).
+    func entwurf(zu id: UUID) -> A2uiEntwurf? { entwuerfe[id].flatMap { $0.ohneLayout ? nil : $0 } }
 }
 
 /// Eine Antwort im dynamischen Design: oben die geprüfte Darstellung, darunter aufklappbar der vollständige Text (derselbe wie im
 /// klassischen Design; Kopieren und Vorlesen nutzen ihn unverändert). Die Breite entscheidet: In schmalen Fenstern werden
 /// Vergleiche wischbar, in breiten stehen sie nebeneinander.
+/// Entsteht die Oberfläche noch (entwurf, wurzel nil), wächst sie hier Baustein für Baustein; das Endlayout ersetzt sie an
+/// derselben Stelle, ohne Umbau. Kam der Text vor dem ersten Baustein oder gestaltet der Gestalter früh (nur Daten), bleibt er offen.
 struct DynamischeAntwort: View {
-    let wurzel: A2uiLayout.Knoten
+    let wurzel: A2uiLayout.Knoten?
+    var entwurf: A2uiEntwurf? = nil
     let text: String
-    @State private var textOffen = false
+    @State private var textOffen: Bool
+
+    init(wurzel: A2uiLayout.Knoten?, entwurf: A2uiEntwurf? = nil, text: String) {
+        self.wurzel = wurzel
+        self.entwurf = entwurf
+        self.text = text
+        _textOffen = State(initialValue: entwurf.map { $0.wurzel == nil || $0.frueh } ?? false)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            A2uiBaustein(k: wurzel)
+            if let wurzel { A2uiBaustein(k: wurzel) } else if let entwurf { EntstehendeFlaeche(entwurf: entwurf) }
             Button { withAnimation(.spring(duration: 0.3)) { textOffen.toggle() } } label: {
                 HStack(spacing: 4) {
                     Image(systemName: textOffen ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .bold))
@@ -30,6 +44,41 @@ struct DynamischeAntwort: View {
             .buttonStyle(.plain)
             if textOffen { MarkdownText(text: text, groesse: 15) }
         }
+    }
+}
+
+/// Die Oberfläche, während der Gestalter sie schreibt: Fortschrittszeile (Bausteine, Sekunden) und darunter, was schon fertig ist.
+/// Noch fehlende, schon genannte Bausteine stehen als pulsierende Platzhalter da.
+struct EntstehendeFlaeche: View {
+    let entwurf: A2uiEntwurf
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !entwurf.fertig {
+                TimelineView(.periodic(from: entwurf.beginn, by: 1)) { kontext in
+                    let sekunden = Swift.max(0, Int(kontext.date.timeIntervalSince(entwurf.beginn)))
+                    let n = entwurf.bausteine
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.mini)
+                        Text((n == 0 ? "Jarvis gestaltet die Oberfläche" : "Oberfläche entsteht · \(n) Bausteine") + (sekunden >= 2 ? " · \(sekunden) s" : " …"))
+                            .font(.jarvis(13)).foregroundStyle(Farbe.text2)
+                    }
+                }
+            }
+            if let w = entwurf.wurzel { A2uiBaustein(k: w) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.spring(duration: 0.3), value: entwurf.bausteine)
+    }
+}
+
+/// Ein schon genannter, noch nicht geschriebener Baustein: ruhig pulsierende Fläche, bis er da ist.
+private struct PlatzhalterBaustein: View {
+    @State private var hell = false
+    var body: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Farbe.glas(hell ? 0.12 : 0.04))
+            .frame(maxWidth: .infinity).frame(height: 44)
+            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { hell = true } }
     }
 }
 
@@ -101,6 +150,7 @@ struct A2uiBaustein: View {
             .background(farbe.opacity(DesignStand.shared.dunkel ? 0.20 : 0.12))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         case .quelle(let titel, let url): QuellenBaustein(titel: titel, url: url)
+        case .platzhalter: PlatzhalterBaustein()
         }
     }
 }
