@@ -581,10 +581,19 @@ private fun Blase(vm: AppViewModel, nummer: Int, n: Nachricht) {
                     }
                     "fehler", "abgebrochen" -> Text(n.text, form, color = f.gefahr, fontSize = 15.sp, lineHeight = 21.sp)
                     else -> {
-                        // Dynamisches Design (experimentell): nur mit gültigem Layout an der Antwort, sonst der bisherige Text.
-                        // Ausgeschaltet oder ohne Layout (alte Chats, Sprache) bleibt alles wie im klassischen Design.
-                        val layout = if (vm.einstellungen.dynamischesDesign && n.darstellung.isNotEmpty()) remember(n.darstellung) { de.frank.jarvis.darstellung.A2uiLayout.lesenGespeichert(n.darstellung) } else null
-                        if (layout != null) de.frank.jarvis.darstellung.DynamischeAntwort(n.darstellung, layout, n.text, form) else AntwortText(n.text, form)
+                        // Dynamisches Design (Reiter UI): nur mit gültigem Layout an der Antwort, sonst der bisherige Text.
+                        // Ausgeschaltet oder ohne Layout (alte Chats, kurze Antworten, Fehler) bleibt alles wie im klassischen Design.
+                        val dynamisch = vm.einstellungen.dynamischesDesign
+                        val layout = if (dynamisch && n.darstellung.isNotEmpty()) remember(n.darstellung) { de.frank.jarvis.darstellung.A2uiLayout.lesenGespeichert(n.darstellung) } else null
+                        if (layout != null) de.frank.jarvis.darstellung.DynamischeAntwort(n.darstellung, layout, n.text, form)
+                        else Column(form) {
+                            AntwortText(n.text)
+                            // Der Gestalter baut das Layout gerade (nach der Antwort, getippt wie gesprochen).
+                            if (dynamisch && n.darstellung.isEmpty() && n.text in vm.gestaltetGerade) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = f.primaer, strokeWidth = 2.dp)
+                                Text("Jarvis gestaltet die Antwort …", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
                     }
                 }
             }

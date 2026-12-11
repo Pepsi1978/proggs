@@ -86,10 +86,22 @@ object A2uiJarvisKatalog {
         }
     }
 
-    private val KARTE = object : A2uiBasicCatalogV1.Card {
+    /**
+     * Card als eigener Baustein: Der Grundkatalog kennt keinen Ton; Jarvis' Karte trägt optional einen farbigen Hintergrund
+     * (Bedeutungsfarbe aus [A2uiLayout.Ton]). Das Kind läuft wie beim Grundkatalog über die Laufzeit.
+     */
+    private object KARTE : A2uiComponent {
+        private val KIND = A2uiProperty.componentId("child", true, "Kind der Karte (id).")
+        private val TON = A2uiProperty.string("tone", false, "accent, positive, warning, negative, info oder neutral.")
+        override val name = "Card"
+        override val description = "Karte, optional farbig hinterlegt."
+        override val properties: List<A2uiProperty<*>> = listOf(KIND, TON)
+
         @Composable
-        override fun A2uiComponentScope.TypedContent(childId: String, accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?, modifier: Modifier) {
-            KartenRahmen(LocalFarben.current) { Kind(A2uiComponentReference(childId)) }
+        override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
+            val kind = properties[KIND] ?: return
+            val ton = properties[TON]?.takeIf { it.isNotEmpty() }?.let(A2uiLayout::ton)
+            KartenRahmen(LocalFarben.current, ton) { Kind(A2uiComponentReference(kind)) }
         }
     }
 
@@ -132,7 +144,11 @@ object A2uiJarvisKatalog {
         Eigener("Table", "Tabelle mit Kopfzeile.", listOf(A2uiProperty.stringList("columns", required = true), A2uiProperty.anyList("rows", required = true))),
         Eigener("Chart", "Balken- oder Liniendiagramm.", listOf(A2uiProperty.string("chartType"), A2uiProperty.string("title"), A2uiProperty.stringList("labels", required = true),
             A2uiProperty.anyList("series", required = true), A2uiProperty.string("unit"))),
-        Eigener("Metric", "Eine Kennzahl groß.", listOf(A2uiProperty.string("value", required = true), A2uiProperty.string("label"), A2uiProperty.string("caption"))),
+        Eigener("Metric", "Eine Kennzahl groß.", listOf(A2uiProperty.string("value", required = true), A2uiProperty.string("label"), A2uiProperty.string("caption"),
+            A2uiProperty.string("trend"), A2uiProperty.string("tone"))),
+        Eigener("Progress", "Fortschritt als Balken oder Ring.", listOf(A2uiProperty.string("label"), A2uiProperty.number("value", required = true), A2uiProperty.number("max"),
+            A2uiProperty.string("caption"), A2uiProperty.string("tone"), A2uiProperty.string("variant"))),
+        Eigener("Badge", "Kleine farbige Marke.", listOf(A2uiProperty.string("text", required = true), A2uiProperty.string("tone"))),
         Eigener("KeyValue", "Merkmale als Bezeichnung und Wert.", listOf(A2uiProperty.anyList("items", required = true))),
         Eigener("Callout", "Hervorgehobener Hinweis.", listOf(A2uiProperty.string("text", required = true), A2uiProperty.string("tone"))),
         Eigener("Source", "Quelle; ein Tipp öffnet sie im Browser.", listOf(A2uiProperty.string("title"), A2uiProperty.string("url", required = true))),
@@ -144,12 +160,16 @@ object A2uiJarvisKatalog {
             components = listOf(TEXT, BILD, ZEILE, SPALTE, LISTE, KARTE, TRENNER) + EIGENE,
             functions = emptyList(),
             title = "Jarvis Antwort",
-            description = "Nur Anzeige: Text, Bild, Reihe, Spalte, Liste, Karte, Trenner, Tabelle, Diagramm, Kennzahl, Merkmale, Hinweis, Quelle.",
+            description = "Nur Anzeige: Text, Bild, Reihe, Spalte, Liste, Karte (farbig), Trenner, Tabelle, Diagramm (Balken, Linie, Kreis, Ring), Kennzahl, Fortschritt, Plakette, Merkmale, Hinweis, Quelle.",
         )
     }
 
     /** Für den Test: Der Katalog nennt genau die Bausteine, die der Prüfer erlaubt. */
     val namen: Set<String> get() = (listOf(TEXT, BILD, ZEILE, SPALTE, LISTE, KARTE, TRENNER) + EIGENE).map { it.name }.toSet()
+
+    /** Für den Test: die Eigenschaften, die der Katalog für einen Baustein kennt (kanonisch darf nur diese schreiben). */
+    internal fun eigenschaften(name: String): Set<String> =
+        (listOf(TEXT, BILD, ZEILE, SPALTE, LISTE, KARTE, TRENNER) + EIGENE).first { it.name == name }.properties.map { it.key }.toSet()
 }
 
 /** Meldet einen Fehler eines Bausteins an die Fläche; die zeigt dann den eigenen Weg statt eines Layouts mit Lücken. */
@@ -192,15 +212,15 @@ fun A2uiBibliothekFlaeche(layout: String, ersatz: @Composable () -> Unit) {
     val flaechen by v.activeSurfaces.collectAsState()
     val flaeche = flaechen.firstOrNull { it.id == A2uiLayout.FLAECHE }
     if (flaeche == null) { ersatz(); return }
-    // Absturzschutz: Solange diese Fläche in der Komposition ist, gilt ihr Layout als aktiv (nur im Speicher, ohne Plattenzugriff).
     val schluessel = remember(layout) { A2uiSchutz.schluessel(layout) }
-    remember(schluessel) { A2uiSchutz.aktiv(schluessel) }
-    androidx.compose.runtime.DisposableEffect(schluessel) { onDispose { A2uiSchutz.inaktiv(schluessel) } }
     val bereit = remember { A2uiJarvisKatalog.katalog.asReadinessEvaluator() }
-    val melde: (String) -> Unit = remember(layout) { { grund -> if (!fehler) { de.frank.jarvis.observability.Logbuch.aktion("A2UI: Rückfall auf eigenen Weg", grund); fehler = true } } }
+    val melde: (String) -> Unit = remember(layout) { { grund -> if (!fehler) { de.frank.jarvis.observability.Logbuch.aktion("A2UI: Bibliothek gescheitert, eigener Zeichenweg", grund); fehler = true } } }
     CompositionLocalProvider(LocalA2uiReadinessEvaluator provides bereit, LocalA2uiFehler provides melde) {
         when (val st = observeA2uiComponentState(flaeche)) {
-            is A2uiComponentState.Success -> A2uiComponent(st.component, Modifier)
+            is A2uiComponentState.Success -> {
+                LaunchedEffect(schluessel) { A2uiSchutz.einmalMelden(schluessel, "A2UI: über die offizielle Laufzeit gezeichnet", "Layout $schluessel".take(40)) }
+                A2uiComponent(st.component, Modifier)
+            }
             is A2uiComponentState.Error -> { LaunchedEffect(st) { melde("Fläche: ${st.exception.message.orEmpty()}") }; ersatz() }
             A2uiComponentState.Loading -> ersatz()
         }
@@ -237,22 +257,35 @@ object A2uiSchutz {
         val liste = p.getStringSet("gesperrt", emptySet()).orEmpty()
         gesperrt = liste.toSet()
         ganzAus = p.getInt("abstuerze", 0) >= 3
+        // Den Absturz beim nächsten Start nachvollziehbar machen: welcher Grund, wie viele Layouts, ob das Design jetzt ganz klassisch bleibt.
+        p.getString("grund", null)?.let { g ->
+            runCatching { de.frank.jarvis.observability.Logbuch.aktion("A2UI: Absturz beim Zeichnen, betroffene Antworten jetzt klassisch",
+                "$g · ${liste.size} Layout(s) gesperrt" + if (ganzAus) " · dynamisches Design bis zum nächsten Update aus" else "") }
+            p.edit().remove("grund").apply()
+        }
         if (eingerichtet) return
         eingerichtet = true
         val vorher = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             runCatching {
-                val ausA2ui = generateSequence(e) { it.cause }.take(8).any { x -> x.stackTrace.any { it.className.startsWith("androidx.a2ui") } }
+                val ausA2ui = generateSequence(e) { it.cause }.take(8).any { x -> x.stackTrace.any { it.className.startsWith("androidx.a2ui") || it.className.startsWith("de.frank.jarvis.darstellung") } }
                 val betroffen = synchronized(aktive) { aktive.toSet() }
                 if (ausA2ui && betroffen.isNotEmpty()) {
                     val pp = prefs(app)
                     pp.edit().putStringSet("gesperrt", pp.getStringSet("gesperrt", emptySet()).orEmpty() + betroffen)
-                        .putInt("abstuerze", pp.getInt("abstuerze", 0) + 1).commit()
+                        .putInt("abstuerze", pp.getInt("abstuerze", 0) + 1)
+                        .putString("grund", (e.javaClass.simpleName + ": " + e.message.orEmpty()).take(300)).commit()
                 }
             }
             vorher?.uncaughtException(t, e)
         }
     }
 
-    fun bibliothekErlaubt(layout: String): Boolean = !ganzAus && schluessel(layout) !in gesperrt
+    /** Ist dieses Layout nach einem Absturz gesperrt (oder nach drei Abstürzen alles)? Dann zeigt die Antwort das klassische Design. */
+    fun gesperrt(layout: String): Boolean = ganzAus || schluessel(layout) in gesperrt
+
+    private val gemeldet = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Ein Logbuch-Eintrag je Layout und Prozess (Scrollen durch den Chat meldet nicht jedes Mal neu). */
+    fun einmalMelden(schluessel: String, titel: String, text: String) { if (gemeldet.add(titel + schluessel)) de.frank.jarvis.observability.Logbuch.aktion(titel, text) }
 }

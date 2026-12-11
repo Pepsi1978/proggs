@@ -16,8 +16,11 @@ object A2uiLayout {
     const val PROTOKOLL = "v0.9"
     const val FLAECHE = "antwort"
 
-    /** Die Bausteine des Jarvis-Katalogs: A2UI-Grundkatalog (nur Anzeige) plus Tabelle, Diagramm, Kennzahl, Merkmale, Hinweis, Quelle. */
-    val ERLAUBT = setOf("Text", "Image", "Row", "Column", "List", "Card", "Divider", "Table", "Chart", "Metric", "KeyValue", "Callout", "Source")
+    /**
+     * Die Bausteine des Jarvis-Katalogs: A2UI-Grundkatalog (nur Anzeige) plus Tabelle, Diagramm (Balken, Linie, Kreis, Ring),
+     * Kennzahl, Fortschritt, Plakette, Merkmale, Hinweis, Quelle; Card trägt optional einen farbigen Ton.
+     */
+    val ERLAUBT = setOf("Text", "Image", "Row", "Column", "List", "Card", "Divider", "Table", "Chart", "Metric", "Progress", "Badge", "KeyValue", "Callout", "Source")
 
     private const val MAX_BAUSTEINE = 300
     private const val MAX_TIEFE = 10
@@ -39,21 +42,29 @@ object A2uiLayout {
     data class Zeile(val kinder: List<Knoten>) : Knoten
     data class Spalte(val kinder: List<Knoten>) : Knoten
     data class Liste(val kinder: List<Knoten>, val waagerecht: Boolean) : Knoten
-    data class Karte(val kind: Knoten) : Knoten
+    /** [ton] null = neutrale Glaskarte, sonst farbig hinterlegt. */
+    data class Karte(val kind: Knoten, val ton: Ton? = null) : Knoten
     data object Trenner : Knoten
     data class Tabelle(val spalten: List<String>, val zeilen: List<List<String>>) : Knoten
     data class Reihe(val name: String, val werte: List<Double>)
-    data class Diagramm(val linie: Boolean, val titel: String, val beschriftungen: List<String>, val reihen: List<Reihe>, val einheit: String) : Knoten
-    data class Kennzahl(val wert: String, val bezeichnung: String, val zusatz: String) : Knoten
+    enum class DiagrammArt(val kennung: String) { BALKEN("bar"), LINIE("line"), KREIS("pie"), RING("donut") }
+    data class Diagramm(val art: DiagrammArt, val titel: String, val beschriftungen: List<String>, val reihen: List<Reihe>, val einheit: String) : Knoten
+    enum class Trend(val kennung: String) { HOCH("up"), RUNTER("down"), GLEICH("flat") }
+    data class Kennzahl(val wert: String, val bezeichnung: String, val zusatz: String, val trend: Trend? = null, val ton: Ton? = null) : Knoten
+    /** Wert von [max] als Balken oder Ring (Zielerreichung, Erholung, Akku …). */
+    data class Fortschritt(val bezeichnung: String, val wert: Double, val max: Double, val zusatz: String, val ton: Ton?, val ring: Boolean) : Knoten
+    /** Kleine farbige Marke („Unter Ziel“, „Gut“). */
+    data class Plakette(val text: String, val ton: Ton) : Knoten
     data class Merkmale(val eintraege: List<Pair<String, String>>) : Knoten
-    enum class Ton { INFO, POSITIV, WARNUNG }
+    /** Bedeutungsfarben statt freier Farbwerte: So passen sie im hellen wie im dunklen Design. */
+    enum class Ton(val kennung: String) { INFO("info"), POSITIV("positive"), WARNUNG("warning"), NEGATIV("negative"), AKZENT("accent"), NEUTRAL("neutral") }
     data class Hinweis(val text: String, val ton: Ton) : Knoten
     data class Quelle(val titel: String, val url: String) : Knoten
 
     private class Ungueltig(grund: String) : Exception(grund)
 
-    /** Ergebnis von [pruefen]: das Layout oder der Grund, warum es nicht gezeichnet wird. */
-    data class Pruefung(val wurzel: Knoten?, val grund: String)
+    /** Ergebnis von [pruefen]: das Layout oder der Grund, warum es nicht gezeichnet wird; [ausgelassen] = einzeln verworfene Bausteine. */
+    data class Pruefung(val wurzel: Knoten?, val grund: String, val ausgelassen: List<String> = emptyList())
 
     /** Liest das gespeicherte Layout; null = nicht vorhanden, ungültig oder nicht unterstützt (dann bleibt es beim Text). */
     fun lesen(roh: String?): Knoten? = pruefen(roh).wurzel
@@ -78,7 +89,9 @@ object A2uiLayout {
         if (roh.isNullOrBlank()) return Pruefung(null, "kein Layout")
         if (roh.length > 200_000) return Pruefung(null, "zu groß")
         return try {
-            Pruefung(Leser(bausteineAus(roh), adresseErlaubt).wurzel(), "")
+            val leser = Leser(bausteineAus(roh), adresseErlaubt)
+            val w = leser.wurzel()
+            Pruefung(w, "", leser.ausgelassen)
         } catch (e: Ungueltig) {
             Pruefung(null, e.message.orEmpty())
         } catch (e: Exception) {
@@ -126,6 +139,8 @@ object A2uiLayout {
         private val nachId = LinkedHashMap<String, JSONObject>()
         private var gebaut = 0
         private var zeichen = 0
+        /** Einzelne fehlerhafte Inhaltsbausteine fallen heraus statt des ganzen Layouts; der Grund steht hier fürs Logbuch. */
+        val ausgelassen = mutableListOf<String>()
 
         init {
             if (liste.length() > MAX_BAUSTEINE) throw Ungueltig("mehr als $MAX_BAUSTEINE Bausteine")
@@ -138,7 +153,7 @@ object A2uiLayout {
 
         fun wurzel(): Knoten {
             val start = if (nachId.containsKey("root")) "root" else nachId.keys.firstOrNull() ?: throw Ungueltig("keine Bausteine")
-            return knoten(start, 0, HashSet()) ?: throw Ungueltig("nach dem Aussortieren nicht freigegebener Adressen leer")
+            return knoten(start, 0, HashSet()) ?: throw Ungueltig(if (ausgelassen.isEmpty()) "nach dem Aussortieren nicht freigegebener Adressen leer" else "leer: " + ausgelassen.joinToString("; ").take(300))
         }
 
         /** null = Baustein fällt heraus (Bild oder Quelle mit nicht freigegebener Adresse, danach leerer Container). */
@@ -146,29 +161,56 @@ object A2uiLayout {
             if (tiefe > MAX_TIEFE) throw Ungueltig("zu tief verschachtelt")
             if (!pfad.add(id)) throw Ungueltig("Zyklus bei $id")
             if (++gebaut > MAX_BAUSTEINE) throw Ungueltig("zu viele Bausteine")
-            val b = nachId[id] ?: throw Ungueltig("Baustein $id fehlt")
+            val b = nachId[id] ?: return weg(id, "Baustein fehlt").also { pfad.remove(id) }
+            // Inhaltsfehler (unbekannter Typ, Aktion, kaputte Werte) kosten nur diesen Baustein; Grenzen und Zyklen das ganze Layout.
+            val k = try { inhalt(id, b, tiefe, pfad) } catch (e: Ungueltig) {
+                if (e.message.orEmpty().let { m -> GRENZEN.any { m.contains(it) } }) throw e
+                weg(id, e.message.orEmpty())
+            }
+            pfad.remove(id)
+            return k
+        }
+
+        private fun weg(id: String, grund: String): Knoten? { if (ausgelassen.size < 20) ausgelassen += "$id: $grund"; return null }
+
+        private fun inhalt(id: String, b: JSONObject, tiefe: Int, pfad: HashSet<String>): Knoten? {
             val art = art(b)
             if (art !in ERLAUBT) throw Ungueltig("Baustein $art nicht erlaubt")
             // Keine Aktionen, keine Bindung an Daten oder Funktionen: reine Anzeige.
             if (b.has("action") || b.has("actions") || b.has("onClick") || b.has("checks")) throw Ungueltig("Aktionen nicht erlaubt")
-            val k = when (art) {
+            return when (art) {
                 "Text" -> Text(text(b, "text", pflicht = true), textArt(b.optString("variant")))
                 "Image" -> url(b, "url").takeIf { frei(it) }?.let { Bild(it, text(b, "description").ifEmpty { text(b, "alt") }, bildArt(b.optString("variant"))) }
                 "Row" -> kinder(b, tiefe, pfad)?.let { Zeile(it) }
                 "Column" -> kinder(b, tiefe, pfad)?.let { Spalte(it) }
                 "List" -> kinder(b, tiefe, pfad)?.let { Liste(it, b.optString("direction") == "horizontal") }
-                "Card" -> b.optString("child").ifEmpty { throw Ungueltig("Card ohne child") }.let { knoten(it, tiefe + 1, pfad) }?.let { Karte(it) }
+                "Card" -> b.optString("child").ifEmpty { throw Ungueltig("Card ohne child") }.let { knoten(it, tiefe + 1, pfad) }?.let { Karte(it, b.optString("tone").takeIf { t -> t.isNotEmpty() }?.let(::ton)) }
                 "Divider" -> Trenner
                 "Table" -> tabelle(b)
                 "Chart" -> diagramm(b)
-                "Metric" -> Kennzahl(text(b, "value", pflicht = true), text(b, "label"), text(b, "caption"))
+                "Metric" -> Kennzahl(text(b, "value", pflicht = true), text(b, "label"), text(b, "caption"),
+                    when (b.optString("trend").lowercase()) { "up", "rising", "hoch" -> Trend.HOCH; "down", "falling", "runter" -> Trend.RUNTER; "flat", "stable", "gleich" -> Trend.GLEICH; else -> null },
+                    b.optString("tone").takeIf { it.isNotEmpty() }?.let(::ton))
+                "Progress" -> fortschritt(b)
+                "Badge" -> Plakette(text(b, "text", pflicht = true).take(40), ton(b.optString("tone")))
                 "KeyValue" -> merkmale(b)
-                "Callout" -> Hinweis(text(b, "text", pflicht = true), when (b.optString("tone")) { "positive", "success" -> Ton.POSITIV; "warning", "negative" -> Ton.WARNUNG; else -> Ton.INFO })
+                "Callout" -> Hinweis(text(b, "text", pflicht = true), ton(b.optString("tone")).let { if (it == Ton.NEUTRAL) Ton.INFO else it })
                 "Source" -> url(b, "url").takeIf { frei(it) }?.let { u -> Quelle(text(b, "title").ifEmpty { u }, u) }
                 else -> throw Ungueltig("Baustein $art nicht erlaubt")
             }
-            pfad.remove(id)
-            return k
+        }
+
+        private fun zahl(b: JSONObject, feld: String): Double? = when (val v = b.opt(feld)) {
+            is Number -> v.toDouble()
+            is String -> v.replace(',', '.').trim().removeSuffix("%").trim().toDoubleOrNull()
+            else -> null
+        }?.takeIf { it.isFinite() }
+
+        private fun fortschritt(b: JSONObject): Fortschritt {
+            val wert = zahl(b, "value") ?: throw Ungueltig("Progress: value keine Zahl")
+            val max = zahl(b, "max") ?: 100.0
+            if (max <= 0) throw Ungueltig("Progress: max nicht positiv")
+            return Fortschritt(text(b, "label"), wert, max, text(b, "caption"), b.optString("tone").takeIf { it.isNotEmpty() }?.let(::ton), b.optString("variant") == "ring")
         }
 
         /** A2UI v0.9 schreibt den Typ als Zeichenkette in „component“; ältere Entwürfe als einziges Schlüsselobjekt. */
@@ -246,11 +288,12 @@ object A2uiLayout {
         }
 
         private fun diagramm(b: JSONObject): Diagramm {
-            val linie = when (b.optString("chartType", "bar")) { "bar", "" -> false; "line" -> true; else -> throw Ungueltig("Diagrammart nicht unterstützt") }
+            val art = when (b.optString("chartType", "bar")) { "bar", "" -> DiagrammArt.BALKEN; "line" -> DiagrammArt.LINIE; "pie" -> DiagrammArt.KREIS; "donut" -> DiagrammArt.RING; else -> throw Ungueltig("Diagrammart nicht unterstützt") }
             val beschriftungen = zellen(b.optJSONArray("labels"), MAX_PUNKTE, "labels")
             if (beschriftungen.isEmpty()) throw Ungueltig("Diagramm ohne labels")
             val series = b.optJSONArray("series") ?: throw Ungueltig("Diagramm ohne series")
             if (series.length() == 0 || series.length() > MAX_REIHEN) throw Ungueltig("Diagramm: Reihenzahl")
+            if ((art == DiagrammArt.KREIS || art == DiagrammArt.RING) && series.length() != 1) throw Ungueltig("Kreisdiagramm: genau eine Reihe")
             val reihen = (0 until series.length()).map { i ->
                 val s = series.optJSONObject(i) ?: throw Ungueltig("Reihe $i unklar")
                 val w = s.optJSONArray("values") ?: throw Ungueltig("Reihe $i ohne values")
@@ -263,7 +306,8 @@ object A2uiLayout {
                 }
                 Reihe(text(s, "name"), werte)
             }
-            return Diagramm(linie, text(b, "title"), beschriftungen, reihen, text(b, "unit"))
+            if ((art == DiagrammArt.KREIS || art == DiagrammArt.RING) && (reihen[0].werte.any { it < 0 } || reihen[0].werte.sum() <= 0)) throw Ungueltig("Kreisdiagramm: nur positive Anteile")
+            return Diagramm(art, text(b, "title"), beschriftungen, reihen, text(b, "unit"))
         }
 
         private fun merkmale(b: JSONObject): Merkmale {
@@ -277,6 +321,18 @@ object A2uiLayout {
 
         private fun textArt(v: String) = when (v.lowercase()) { "h1" -> TextArt.H1; "h2" -> TextArt.H2; "h3" -> TextArt.H3; "h4" -> TextArt.H4; "h5" -> TextArt.H5; "caption" -> TextArt.CAPTION; else -> TextArt.BODY }
         private fun bildArt(v: String) = when (v) { "icon" -> BildArt.ICON; "avatar" -> BildArt.AVATAR; "smallFeature" -> BildArt.KLEIN; "largeFeature" -> BildArt.GROSS; "header" -> BildArt.KOPF; else -> BildArt.MITTEL }
+    }
+
+    /** Fehler, die das ganze Layout ungültig machen (statt nur eines Bausteins). */
+    private val GRENZEN = listOf("zu tief", "Zyklus", "zu viele Bausteine", "mehr als", "zu viel Text")
+
+    internal fun ton(v: String): Ton = when (v.lowercase()) {
+        "positive", "success", "good", "gut" -> Ton.POSITIV
+        "warning", "caution" -> Ton.WARNUNG
+        "negative", "danger", "error", "bad", "critical" -> Ton.NEGATIV
+        "accent", "primary", "highlight", "brand" -> Ton.AKZENT
+        "info" -> Ton.INFO
+        else -> Ton.NEUTRAL
     }
 
     /** Keine IP-Adressen und keine Namen aus Heim-, VPN- oder lokalen Netzen: Bilder lädt die App von selbst. */
@@ -298,6 +354,8 @@ object A2uiLayout {
             is Liste -> k.kinder.forEach { sammeln(it, aus) }
             is Karte -> { sammeln(k.kind, aus); aus += "" }
             is Tabelle -> { aus += k.spalten.joinToString(" · "); k.zeilen.forEach { aus += "- " + it.joinToString(" · ") } }
+            is Fortschritt -> aus += listOf(k.bezeichnung, "${k.wert.toString().removeSuffix(".0")} von ${k.max.toString().removeSuffix(".0")}").filter { it.isNotEmpty() }.joinToString(": ") + (if (k.zusatz.isNotEmpty()) " (${k.zusatz})" else "")
+            is Plakette -> aus += k.text
             is Diagramm -> { if (k.titel.isNotEmpty()) aus += k.titel; k.reihen.forEach { r -> aus += (if (r.name.isNotEmpty()) r.name + ": " else "") + k.beschriftungen.zip(r.werte).joinToString(", ") { (l, w) -> "$l ${w.toString().removeSuffix(".0")}${if (k.einheit.isEmpty()) "" else " " + k.einheit}" } } }
             is Kennzahl -> aus += listOf(k.bezeichnung, k.wert).filter { it.isNotEmpty() }.joinToString(": ") + (if (k.zusatz.isNotEmpty()) " (${k.zusatz})" else "")
             is Merkmale -> k.eintraege.forEach { (l, w) -> aus += "- $l: $w" }
@@ -324,14 +382,18 @@ object A2uiLayout {
                 is Zeile -> o.put("component", "Row").put("children", kinder(k.kinder))
                 is Spalte -> o.put("component", "Column").put("children", kinder(k.kinder))
                 is Liste -> o.put("component", "List").put("children", kinder(k.kinder)).put("direction", if (k.waagerecht) "horizontal" else "vertical")
-                is Karte -> o.put("component", "Card").put("child", neu(k.kind))
+                is Karte -> o.put("component", "Card").put("child", neu(k.kind)).apply { k.ton?.let { put("tone", it.kennung) } }
                 Trenner -> o.put("component", "Divider")
                 is Tabelle -> o.put("component", "Table").put("columns", JSONArray(k.spalten)).put("rows", JSONArray(k.zeilen.map { JSONArray(it) }))
-                is Diagramm -> o.put("component", "Chart").put("chartType", if (k.linie) "line" else "bar").put("title", k.titel).put("labels", JSONArray(k.beschriftungen))
+                is Diagramm -> o.put("component", "Chart").put("chartType", k.art.kennung).put("title", k.titel).put("labels", JSONArray(k.beschriftungen))
                     .put("series", JSONArray(k.reihen.map { r -> JSONObject().put("name", r.name).put("values", JSONArray(r.werte)) })).put("unit", k.einheit)
                 is Kennzahl -> o.put("component", "Metric").put("value", k.wert).put("label", k.bezeichnung).put("caption", k.zusatz)
+                    .apply { k.trend?.let { put("trend", it.kennung) }; k.ton?.let { put("tone", it.kennung) } }
+                is Fortschritt -> o.put("component", "Progress").put("label", k.bezeichnung).put("value", k.wert).put("max", k.max).put("caption", k.zusatz)
+                    .put("variant", if (k.ring) "ring" else "bar").apply { k.ton?.let { put("tone", it.kennung) } }
+                is Plakette -> o.put("component", "Badge").put("text", k.text).put("tone", k.ton.kennung)
                 is Merkmale -> o.put("component", "KeyValue").put("items", JSONArray(k.eintraege.map { (l, w) -> JSONObject().put("label", l).put("value", w) }))
-                is Hinweis -> o.put("component", "Callout").put("text", k.text).put("tone", when (k.ton) { Ton.POSITIV -> "positive"; Ton.WARNUNG -> "warning"; Ton.INFO -> "info" })
+                is Hinweis -> o.put("component", "Callout").put("text", k.text).put("tone", k.ton.kennung)
                 is Quelle -> o.put("component", "Source").put("title", k.titel).put("url", k.url)
             }
             liste.put(o)
@@ -348,41 +410,6 @@ object A2uiLayout {
     const val KATALOG = "https://jarvis.frank.de/a2ui/catalogs/antwort/v1"
 
     /**
-     * Rettet den Antworttext, wenn das JSON der Modellantwort nicht lesbar ist (etwa ein abgeschnittenes Layout hinter einer
-     * vollständigen „antwort“). So landet nie Roh-JSON im Chat oder in der Sprachausgabe. null = keine „antwort“ am Anfang.
-     */
-    fun antwortRetten(roh: String): String? {
-        val m = Regex("""^\s*(?:```(?:json)?\s*)?\{\s*"antwort"\s*:\s*"""").find(roh) ?: return null
-        val sb = StringBuilder()
-        var i = m.range.last + 1
-        while (i < roh.length) {
-            val c = roh[i]
-            // Nur ein echtes Ende zählt (danach Komma oder Klammer): Ein unmaskiertes " mitten im Text ist sonst der häufigste Fehler.
-            if (c == '"') return sb.toString().takeIf { it.isNotBlank() && Regex("""^\s*(,|\})""").containsMatchIn(roh.substring(i + 1)) }
-            if (c != '\\') { sb.append(c); i++; continue }
-            val art = roh.getOrNull(i + 1) ?: return null
-            if (art == 'u') {
-                val code = roh.substring(i + 2, minOf(i + 6, roh.length)).takeIf { it.length == 4 }?.toIntOrNull(16) ?: return null
-                sb.append(code.toChar()); i += 6; continue
-            }
-            sb.append(when (art) { 'n' -> '\n'; 't' -> '\t'; 'r' -> '\r'; 'b' -> '\b'; 'f' -> '\u000C'; else -> art })
-            i += 2
-        }
-        return null
-    }
-
-    /**
-     * Nachsichtiger als [antwortRetten], nur für die Darstellung: Steht ein unmaskiertes " im Text, endet die Antwort vor
-     * `", "darstellung":`. null = auch so nichts Lesbares.
-     */
-    fun antwortVorDarstellung(roh: String): String? {
-        val anfang = Regex("""^\s*(?:```(?:json)?\s*)?\{\s*"antwort"\s*:\s*"""").find(roh) ?: return null
-        val ende = Regex(""""\s*,\s*"darstellung"\s*:""").find(roh, anfang.range.last + 1) ?: return null
-        val t = roh.substring(anfang.range.last + 1, ende.range.first)
-        return t.replace("\\n", "\n").replace("\\t", "\t").replace("\\\"", "\"").replace("\\\\", "\\").trim().takeIf { it.isNotBlank() }
-    }
-
-    /**
      * Ein gespeichertes Layout zum Zeichnen: nur die kanonische Form (createSurface mit dem Jarvis-Katalog), die beim Entstehen
      * gefiltert wurde. Frühere, ungefilterte Rohformen (nur 1.8.1036) zeigen wieder den Text.
      */
@@ -392,27 +419,69 @@ object A2uiLayout {
         roh.trimStart().startsWith("[") && roh.contains("\"createSurface\"") && roh.contains(KATALOG)
 
     /**
-     * Die Anleitung ans Modell, nur im getippten Chat mit eingeschaltetem dynamischem Design (nie beim Vorlesen, nie für Agenten).
-     * Sie steht im wechselnden Teil der Anweisung, damit der gleichbleibende Anfang für den Zwischenspeicher unverändert bleibt.
+     * Auftrag an den Gestalter (eigener Modellschritt NACH der fertigen Antwort, getippt wie gesprochen): Die Antwort selbst,
+     * ihre Sprachausgabe und das Hauptmodell bleiben dadurch genau wie im klassischen Design; das Layout kommt danach dazu.
      */
-    val ANLEITUNG = """
-DYNAMISCHES ANTWORTDESIGN (Frank hat es eingeschaltet): Die App kann deine Antwort zusätzlich mit nativen Bausteinen zeigen. Das Feld "antwort" bleibt IMMER die vollständige, eigenständige Textantwort nach den FORMAT-Regeln (sie wird vorgelesen, kopiert und ist der Rückfall). Nur wenn eine Darstellung dem Inhalt wirklich hilft (Vergleich mehrerer Dinge, mehrere gleichartige Einträge, Zahlenreihen, Tabellenwerte, Kennzahlen, Bilder, Quellen), hängst du NACH "antwort" ein zweites Feld an:
-{"antwort": "…", "darstellung": {"version": "v0.9", "updateComponents": {"surfaceId": "antwort", "components": [ … ]}}}
-Kurze Antworten, Rückfragen, Bestätigungen und Werkzeugaufrufe bekommen KEINE darstellung.
-components ist eine flache Liste; jeder Baustein hat "id" und "component", der Baustein mit id "root" ist die Wurzel, Kinder nennst du per id. Erlaubt sind nur:
+    val GESTALTER = """
+Du bist der UI-Gestalter von Jarvis (Franks Assistent-App, Android, Handy und Tablet). Du bekommst Franks Frage, Jarvis' fertige Textantwort und das Material, aus dem sie entstand. Baue daraus eine echte, visuell starke Oberfläche nach Google A2UI v0.9, die den Inhalt auf einen Blick erfassbar macht, ähnlich einem modernen Dashboard: eigenständige Karten mit farbigen Hintergründen, große Kennzahlen, Fortschrittsbalken und -ringe, Kreis- und Ringdiagramme für Anteile, Verlaufskurven, Balken für Vergleiche, Tabellen, Bilder, Plaketten und Hinweise. Kein Fließtext-Abklatsch: Wandle Zahlen, Listen, Vergleiche und Bewertungen in passende Bausteine; Fließtext nur kurz als Einordnung (body, höchstens zwei Sätze je Karte).
+
+Antworte mit GENAU einem JSON-Objekt und sonst nichts:
+{"components": [ … ]}
+Nur wenn die Antwort lediglich eine kurze Bestätigung, Rückfrage oder ein einzelner Satz ohne Struktur ist: {"keine": true}
+
+components ist eine flache Liste; jeder Baustein hat "id" und "component"; der mit id "root" ist die Wurzel (meist eine Column); Kinder nennst du per id. Erlaubt sind nur:
 - Text: "text", "variant" (h2, h3, h4, body, caption)
-- Column / Row: "children" [ids] (Row = nebeneinander, auf schmalen Displays wischbar; ideal für Vergleiche mit je einer Card)
+- Column / Row: "children" [ids]. Row = nebeneinander (auf schmalen Displays wischbar), ideal für 2–4 Kennzahl-Karten oder Vergleichskarten.
 - List: "children" [ids], "direction" ("vertical" oder "horizontal")
-- Card: "child" (eine id, meist eine Column)
+- Card: "child" (eine id, meist eine Column), "tone" (accent, positive, warning, negative, info, neutral) = farbiger Hintergrund. Nutze Töne bewusst: gut/im Ziel positive, auffällig warning, schlecht negative, Überschrift/Hauptaussage accent.
 - Divider
-- Image: "url" (nur https-Adressen, die wörtlich in einem Werkzeug-Ergebnis standen; nie erfinden), "description", "variant" (smallFeature, mediumFeature, largeFeature)
+- Metric: "value" (groß, mit Einheit, z. B. "26 ms"), "label", "caption" (Vergleich, z. B. "Ø 33 ms"), "trend" (up, down, flat), "tone"
+- Progress: "label", "value" (Zahl), "max" (Zahl, Vorgabe 100), "caption", "tone", "variant" ("bar" oder "ring") = Zielerreichung, Erholung, Score, Anteil vom Ziel
+- Chart: "chartType" ("bar", "line", "pie", "donut"), "title", "labels" [Texte], "series" [{"name", "values" [Zahlen, so viele wie labels]}], "unit". line = Verlauf über Zeit; bar = Vergleich; pie/donut = Anteile eines Ganzen (genau eine Reihe, nur positive Werte).
 - Table: "columns" [Texte], "rows" [[Texte]] (höchstens 12 Spalten, 80 Zeilen)
-- Chart: "chartType" ("bar" oder "line"), "title", "labels" [Texte], "series" [{"name", "values" [Zahlen, so viele wie labels]}], "unit"
-- Metric: "value", "label", "caption" (eine Kennzahl groß)
-- KeyValue: "items" [{"label", "value"}] (Merkmale, z. B. Preis, Fläche, Zimmer)
-- Callout: "text", "tone" ("info", "positive", "warning")
-- Source: "title", "url" (https, nur echte Quellen aus Werkzeug-Ergebnissen)
-Keine Knöpfe, keine Aktionen, keine Datenbindung, kein Markdown in den Bausteinen. Höchstens 120 Bausteine. Zahlen und Fakten nur aus deiner Antwort bzw. den Werkzeug-Ergebnissen.
-Beispiel Vergleich: root=Row mit drei Card; jede Card → Column mit Image, Text (h3), Metric (Preis), KeyValue (Merkmale), Source.
+- KeyValue: "items" [{"label", "value"}]
+- Badge: "text" (1–3 Wörter), "tone"
+- Callout: "text", "tone" (info, positive, warning, negative) = Empfehlung oder Warnung
+- Image: "url" (nur https-Adressen, die wörtlich im Material stehen; nie erfinden), "description", "variant" (smallFeature, mediumFeature, largeFeature)
+- Source: "title", "url" (nur echte Quellen aus dem Material)
+Regeln: Zahlen und Fakten NUR aus Antwort und Material, nichts erfinden, nichts weglassen, was Frank wissen muss. Keine Knöpfe, keine Aktionen, keine Datenbindung, kein Markdown. Höchstens 120 Bausteine. Deutsche Texte, kurze Beschriftungen.
+Aufbau-Vorbild Gesundheits-Dashboard: root Column → Card(accent) mit h2-Titel und caption; Row aus 3 Card mit je Metric (HRV, Ruhepuls, VO2max, Ton nach Ziel); Card mit Progress-Ringen (Erholung, Schlafziel); Card mit Chart line (Verlauf); Card mit Chart donut (Schlafphasen); Callout mit Empfehlung.
+Aufbau-Vorbild Vergleich: root Column → h2 → Row aus je einer Card pro Kandidat (Image, h3, Metric Preis, KeyValue, Badge) → Chart bar mit der wichtigsten Vergleichsgröße → Callout mit Empfehlung.
 """.trim()
+
+    /** Beispiel für die Vorschau im Reiter UI: ein Gesundheits-Dashboard aus Beispieldaten, so wie der Gestalter es baut. */
+    val BEISPIEL_GESUNDHEIT = """{"components":[
+{"id":"root","component":"Column","children":["kopf","reihe","ziele","verlauf","schlaf","rat"]},
+{"id":"kopf","component":"Card","tone":"accent","child":"kopfS"},
+{"id":"kopfS","component":"Column","children":["kopfT","kopfU","kopfB"]},
+{"id":"kopfT","component":"Text","text":"Dein Gesundheits-Check","variant":"h2"},
+{"id":"kopfU","component":"Text","text":"Beispieldaten · Donnerstag","variant":"caption"},
+{"id":"kopfB","component":"Row","children":["b1","b2"]},
+{"id":"b1","component":"Badge","text":"Erholung niedrig","tone":"warning"},
+{"id":"b2","component":"Badge","text":"Schlafziel erreicht","tone":"positive"},
+{"id":"reihe","component":"Row","children":["c1","c2","c3"]},
+{"id":"c1","component":"Card","tone":"negative","child":"m1"},
+{"id":"m1","component":"Metric","value":"26 ms","label":"HRV","caption":"Ø 33 ms","trend":"down","tone":"negative"},
+{"id":"c2","component":"Card","tone":"warning","child":"m2"},
+{"id":"m2","component":"Metric","value":"66","label":"Ruhepuls","caption":"Ø 60 Schläge","trend":"up","tone":"warning"},
+{"id":"c3","component":"Card","tone":"positive","child":"m3"},
+{"id":"m3","component":"Metric","value":"44","label":"VO2max","caption":"Ø 42","trend":"up","tone":"positive"},
+{"id":"ziele","component":"Card","child":"zS"},
+{"id":"zS","component":"Column","children":["zT","zR","zB"]},
+{"id":"zT","component":"Text","text":"Ziele heute","variant":"h3"},
+{"id":"zR","component":"Row","children":["p1","p2"]},
+{"id":"p1","component":"Progress","label":"Erholung","value":44,"max":100,"caption":"Ø 61 %","tone":"warning","variant":"ring"},
+{"id":"p2","component":"Progress","label":"Schlaf","value":10.8,"max":9,"caption":"10,8 von 9 Std.","tone":"positive","variant":"ring"},
+{"id":"zB","component":"Progress","label":"Tiefschlafanteil","value":16,"max":19,"caption":"16 % statt üblich 19 %","tone":"warning","variant":"bar"},
+{"id":"verlauf","component":"Card","child":"vS"},
+{"id":"vS","component":"Column","children":["vC"]},
+{"id":"vC","component":"Chart","chartType":"line","title":"HRV der Woche","labels":["Fr","Sa","So","Mo","Di","Mi","Do"],"series":[{"name":"HRV","values":[35,34,31,29,30,27,26]}],"unit":"ms"},
+{"id":"schlaf","component":"Card","child":"sS"},
+{"id":"sS","component":"Column","children":["sC"]},
+{"id":"sC","component":"Chart","chartType":"donut","title":"Schlafphasen","labels":["Tiefschlaf","Traumschlaf","Leichtschlaf","Wach"],"series":[{"name":"Minuten","values":[101,155,352,40]}],"unit":"min"},
+{"id":"rat","component":"Callout","text":"Heute locker bleiben: Spaziergang statt Intervalle, abends Atemübung und früh ins Bett.","tone":"info"}
+]}"""
+
+    /** Dieselben Beispieldaten im klassischen Design (Text mit leichtem Markdown), für den Vergleich in der Vorschau. */
+    const val BEISPIEL_TEXT = "### Dein Gesundheits-Check\n\n- ❤️ **HRV 26 ms** (Ø 33 ms), gesunken\n- 💓 **Ruhepuls 66** (Ø 60), gestiegen\n- 🏃 **VO2max 44** (Ø 42)\n- 💤 **Schlaf 10,8 Std.**, Tiefschlafanteil 16 %\n- ⚠️ **Erholung 44 %** (Ø 61 %)\n\nHeute locker bleiben: Spaziergang statt Intervalle, abends Atemübung und früh ins Bett."
 }

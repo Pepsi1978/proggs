@@ -286,6 +286,25 @@ object Gespraeche {
      * Hängt eine Nachricht an ein gespeichertes Gespräch, das gerade nicht in der App offen ist (Meldungen eines
      * Programmierauftrags). Gibt es das Gespräch nicht mehr, passiert nichts.
      */
+    /** Dynamisches Design: hängt das nachgereichte Layout an die jüngste Antwort mit genau diesem Text (Gespräch gerade nicht offen). */
+    fun darstellungSetzen(context: Context, id: String, text: String, layout: String): Boolean = synchronized(sperre) {
+        runCatching {
+            val d = datei(context, id)
+            if (!d.exists() && !File(d.path + ".bak").exists()) return@runCatching false
+            val j = lies(d)
+            val liste = j.optJSONArray("nachrichten") ?: return@runCatching false
+            for (i in liste.length() - 1 downTo 0) {
+                val m = liste.optJSONObject(i) ?: continue
+                if (!m.optBoolean("mir") && m.optString("text") == text && !m.has("darstellung")) {
+                    m.put("darstellung", layout)
+                    schreiben(d, j)
+                    return@runCatching true
+                }
+            }
+            false
+        }.onFailure { Log.w(TAG, "Darstellung nicht angehängt", it) }.getOrDefault(false)
+    }
+
     fun anhaengen(context: Context, id: String, n: GespeicherteNachricht) {
         synchronized(sperre) {
             runCatching {

@@ -128,6 +128,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private const val STIMME_VORLAUF_BYTES = 7_040
         /** Mindestdauer einer Tätigkeitszeile, damit Frank sie mitlesen kann (Franks Vorgabe: zwei Sekunden). */
         const val ANZEIGE_MIN_MS = 2_000L
+        /** Dynamisches Design: kürzere Antworten (Bestätigungen, ein Satz) bekommen keinen Gestalter-Schritt. */
+        const val GESTALTEN_AB = 80
         private const val ABGEBROCHEN = "abgebrochen"
         /** Quelle beim Vorleser: „gespraech:“ davor gibt kurze Pausen und exklusiven Tonfokus wie bei Gesprächsantworten. */
         private const val ZUSTELL_QUELLE = "gespraech:zustellung:"
@@ -222,8 +224,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val erledigt: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
         /** Tokens aller Modellanfragen dieser Runde; läuft im Koroutinen-Kontext mit. */
         val tokens = de.frank.jarvis.auth.TokenZaehler()
-        /** Dynamisches Antwortdesign: das geprüfte A2UI-JSON der fertigen Antwort (leer = keins). */
-        @Volatile var darstellung: String = ""
+        /** Dynamisches Antwortdesign: Stoff für den Gestalter (Frage und Werkzeug-Ergebnisse); null = keine Gestaltung. */
+        @Volatile var stoff: String? = null
+        /** Franks Frage dieser Runde, für den Gestalter. */
+        @Volatile var frageText: String = ""
         /** Quelle des schon vorab gesprochenen ersten Satzes; null = noch nichts gesprochen. */
         var vorab: String? = null
         /** Die Auswahlkarte eines Programmierauftrags wurde schon vorgelesen, bevor das Modell fertig war. */
@@ -481,6 +485,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Im Gesprächsmodus gesprochen und mit Vorlesen: Diese Runde (und jeder Agent, den sie startet) trägt den Sprachursprung.
         val ursprung = if (vorlesen && weckwortLauf?.isActive == true) SprachUrsprung(SprachModus.WECKWORT, id) else null
         val runde = Runde(id, frage, ursprung, ProgrammiererVorlage.aktiv(text))
+        runde.frageText = text
         abschluss.remove(id)
         laufende[id] = runde
         // Die Kennung des Gesprächs läuft im Koroutinen-Kontext mit: Startet Jarvis in dieser Runde einen Programmierauftrag,
@@ -522,8 +527,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         if (vorlesen && aenderung.startsWith(de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.WERKZEUG_TITEL)) viewModelScope.launch { karteVorab(runde) }
                     }, bilder = beilage?.bilder.orEmpty(), beiAbbruch = { grund = it },
                     beiErstemSatz = if (!vorlesen || !vorabSatz) null else { satz -> viewModelScope.launch { ersterSatzVorab(runde, satz) } },
-                    // Dynamisches Antwortdesign nur getippt: Beim Vorlesen bliebe sonst der Rest der Antwort hinter dem Layout zurück.
-                    beiDarstellung = if (vorlesen || !einstellungen.dynamischesDesign) null else { layout -> runde.darstellung = layout },
+                    // Dynamisches Antwortdesign, getippt wie gesprochen: Das Layout baut danach ein eigener Schritt (gestaltungStarten),
+                    // die Antwort und ihre Sprachausgabe bleiben dadurch genau wie im klassischen Design.
+                    fuerGestaltung = if (!einstellungen.dynamischesDesign) null else { stoff -> runde.stoff = stoff },
                     beiTokenlimit = { stand -> runde.wartet = true; if (try { tokenlimitFragen(stand) } finally { runde.wartet = false }) null else "Tokenlimit von ${Einstellungen.tokenlimitLabel(stand.tokenGrenze)} erreicht, von Frank abgebrochen" })
                     ?: (if (!agent.verbunden) JarvisAgent.NICHT_VERBUNDEN else agent.ersatzText(grund)).also { art = "fehler" }
             } catch (e: CancellationException) {
@@ -755,8 +761,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Fehlermeldungen gehen nicht ans Modell: Was in der Runde schon erledigt wurde, hängt deshalb an der Frage
         // (wie bei einem Abbruch), sonst führte „versuch es nochmal“ alles ein zweites Mal aus.
         val frageNotiz = if (art == "fehler") erledigtNotiz("Bereits erledigt, bevor die Runde abbrach", runde.erledigt) else ""
-        val neu = Nachricht(false, antwort, art, if (art == "fehler") "" else erledigtNotiz("Erledigt in dieser Antwort", runde.erledigt), tokens = runde.tokens.tokens, gedaechtnis = runde.tokens.gedaechtnis, ausgabe = runde.tokens.ausgabe, bereiche = runde.tokens.bereiche.joinToString(", "),
-            darstellung = if (art == "fehler") "" else runde.darstellung)
+        val neu = Nachricht(false, antwort, art, if (art == "fehler") "" else erledigtNotiz("Erledigt in dieser Antwort", runde.erledigt), tokens = runde.tokens.tokens, gedaechtnis = runde.tokens.gedaechtnis, ausgabe = runde.tokens.ausgabe, bereiche = runde.tokens.bereiche.joinToString(", "))
+        gestaltungStarten(runde, neu)
         if (runde.sitzung == sitzungId) {
             rundeInsOffene(runde, frageNotiz, neu, vorlesen)
             return
@@ -779,6 +785,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (vorlesen && runde.ursprung != null) sprachZustellen(rundenZustellung(runde, ohneVorab(runde, neu.text)))
             sitzungenLaden()
             de.frank.jarvis.gedaechtnis.Lagebild.anstossen(getApplication(), listOf(de.frank.jarvis.gedaechtnis.Bereich.GESPRAECHE), "Gespräch mit Jarvis")
+        }
+    }
+
+    /** Dynamisches Design: Antworten (Text), deren Layout der Gestalter gerade baut; der Chat zeigt dazu „gestaltet …“. */
+    val gestaltetGerade = androidx.compose.runtime.mutableStateListOf<String>()
+
+    /**
+     * Startet nach der fertigen Antwort den Gestalter (eigener Modellschritt) und hängt sein Layout danach an die Nachricht.
+     * Die Antwort steht und wird vorgelesen, bevor das Layout fertig ist; scheitert es, bleibt sie klassisch (Grund im Logbuch).
+     */
+    private fun gestaltungStarten(runde: Runde, neu: Nachricht) {
+        val stoff = runde.stoff ?: return
+        if (neu.art != "antwort") return
+        if (neu.text.length < GESTALTEN_AB) { Logbuch.aktion("A2UI: keine Darstellung, Antwort bleibt klassisch", "zu kurz (${neu.text.length} Zeichen)"); return }
+        val sitzung = runde.sitzung
+        gestaltetGerade += neu.text
+        viewModelScope.launch {
+            val g = try { agent.gestalten(runde.frageText, neu.text, stoff) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                JarvisAgent.Gestaltung(null, "Fehler: " + (e.message ?: e.javaClass.simpleName))
+            } finally { gestaltetGerade.remove(neu.text) }
+            val layout = g.layout
+            if (layout == null) { Logbuch.aktion("A2UI: keine Darstellung, Antwort bleibt klassisch", g.grund); return@launch }
+            val offen = sicherung.withLock {
+                if (sitzung == sitzungId) true else {
+                    val ok = withContext(Dispatchers.IO) { de.frank.jarvis.data.Gespraeche.darstellungSetzen(getApplication(), sitzung, neu.text, layout) }
+                    if (!ok) Logbuch.aktion("A2UI: Darstellung nicht angehängt", "Gespräch geschlossen und Antwort nicht gefunden")
+                    false
+                }
+            }
+            if (!offen) return@launch
+            val i = gespraech.indexOfLast { !it.vonMir && it.text == neu.text && it.darstellung.isEmpty() }
+            if (i < 0) { Logbuch.aktion("A2UI: Darstellung nicht angehängt", "Antwort nicht mehr im offenen Gespräch"); return@launch }
+            gespraech[i] = gespraech[i].copy(darstellung = layout)
+            sitzungSichern()
         }
     }
 

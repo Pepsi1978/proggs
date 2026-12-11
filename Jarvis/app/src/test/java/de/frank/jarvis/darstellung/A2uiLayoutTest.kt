@@ -56,16 +56,6 @@ class A2uiLayoutTest {
         assertNull(A2uiLayout.lesen(nachricht(viele)))
     }
 
-    @Test fun antwortRettenAusAbgeschnittenemJson() {
-        assertEquals("Hier ist dein \"Vergleich\".\nZeile 2", A2uiLayout.antwortRetten("""{"antwort": "Hier ist dein \"Vergleich\".\nZeile 2", "darstellung": {"version": "v0.9", "updateCo"""))
-        assertNull(A2uiLayout.antwortRetten("""{"werkzeug": "x"}"""))
-        assertNull(A2uiLayout.antwortRetten("""{"antwort": "abgeschnit"""))
-    }
-}
-
-class A2uiLayoutSchutzTest {
-    private fun nachricht(komponenten: String) = """{"version":"v0.9","updateComponents":{"surfaceId":"antwort","components":[$komponenten]}}"""
-
     @Test fun bilderUndQuellenNurMitFreigegebenerAdresse() {
         val roh = nachricht("""
             {"id":"root","component":"Column","children":["t","b","q","k"]},
@@ -109,27 +99,70 @@ class A2uiLayoutSchutzTest {
         assertEquals("Haus 1\n- Preis: 1 €", A2uiLayout.klartext(k))
     }
 
-    @Test fun unmaskiertesAnfuehrungszeichenWirdNichtAlsEndeGenommen() {
-        assertNull(A2uiLayout.antwortRetten("""{"antwort": "Das Projekt heißt "Alpha" und kostet", "darstellung": {"""))
-    }
-
     @Test fun katalogNenntGenauDieErlaubtenBausteine() {
         assertEquals(A2uiLayout.ERLAUBT, A2uiJarvisKatalog.namen)
     }
 }
 
 class A2uiLayoutGespeichertTest {
+    private fun nachricht(komponenten: String) = """{"version":"v0.9","updateComponents":{"surfaceId":"antwort","components":[$komponenten]}}"""
+
     @Test fun nurKanonischeFormWirdGezeichnet() {
         val roh = """{"version":"v0.9","updateComponents":{"surfaceId":"antwort","components":[{"id":"root","component":"Text","text":"x"}]}}"""
         assertNull(A2uiLayout.lesenGespeichert(roh))
         assertNotNull(A2uiLayout.lesenGespeichert(A2uiLayout.kanonisch(A2uiLayout.lesen(roh)!!)))
     }
 
-    @Test fun antwortVorDarstellungTrotzUnmaskiertemAnfuehrungszeichen() {
-        assertEquals("Das Projekt heißt \"Alpha\" und kostet 5 €.", A2uiLayout.antwortVorDarstellung("""{"antwort": "Das Projekt heißt "Alpha" und kostet 5 €.", "darstellung": {"version""""))
-    }
-
     @Test fun leeresOptionalesLiteralIstErlaubt() {
         assertNotNull(A2uiLayout.lesen("""{"components":[{"id":"root","component":"Metric","value":"1","caption":{"literalString":""}}]}"""))
+    }
+
+    @Test fun neueBausteineUndToene() {
+        val k = A2uiLayout.lesen(nachricht("""
+            {"id":"root","component":"Column","children":["c","p","r","b","d"]},
+            {"id":"c","component":"Card","tone":"positive","child":"m"},
+            {"id":"m","component":"Metric","value":"44","label":"VO2max","trend":"up","tone":"positive"},
+            {"id":"p","component":"Progress","label":"Erholung","value":"44 %","max":100,"variant":"ring","tone":"warning"},
+            {"id":"r","component":"Chart","chartType":"donut","labels":["Tief","REM"],"series":[{"values":[101,155]}]},
+            {"id":"b","component":"Badge","text":"Gut","tone":"good"},
+            {"id":"d","component":"Callout","text":"Achtung","tone":"negative"}""")) as A2uiLayout.Spalte
+        val karte = k.kinder[0] as A2uiLayout.Karte
+        assertEquals(A2uiLayout.Ton.POSITIV, karte.ton)
+        assertEquals(A2uiLayout.Trend.HOCH, (karte.kind as A2uiLayout.Kennzahl).trend)
+        val p = k.kinder[1] as A2uiLayout.Fortschritt
+        assertEquals(44.0, p.wert, 0.001); assertTrue(p.ring)
+        assertEquals(A2uiLayout.DiagrammArt.RING, (k.kinder[2] as A2uiLayout.Diagramm).art)
+        assertEquals(A2uiLayout.Ton.NEGATIV, (k.kinder[4] as A2uiLayout.Hinweis).ton)
+    }
+
+    @Test fun fehlerhafterBausteinKostetNurIhnSelbst() {
+        val p = A2uiLayout.pruefen(nachricht("""
+            {"id":"root","component":"Column","children":["gut","kaputt","unbekannt"]},
+            {"id":"gut","component":"Text","text":"Hallo"},
+            {"id":"kaputt","component":"Chart","chartType":"pie","labels":["a","b"],"series":[{"values":[1,-2]}]},
+            {"id":"unbekannt","component":"Button","text":"x"}"""))
+        assertEquals(1, (p.wurzel as A2uiLayout.Spalte).kinder.size)
+        assertEquals(2, p.ausgelassen.size)
+    }
+
+    @Test fun beispielDashboardIstVollstaendigGueltig() {
+        val p = A2uiLayout.pruefen(A2uiLayout.BEISPIEL_GESUNDHEIT)
+        assertNotNull(p.grund, p.wurzel)
+        assertTrue(p.ausgelassen.toString(), p.ausgelassen.isEmpty())
+        // Gespeichert wird nur die kanonische Form; sie muss wieder dasselbe ergeben.
+        assertEquals(p.wurzel, A2uiLayout.lesenGespeichert(A2uiLayout.kanonisch(p.wurzel!!)))
+    }
+
+    @Test fun kanonischSchreibtNurKatalogEigenschaften() {
+        val w = A2uiLayout.lesen(A2uiLayout.BEISPIEL_GESUNDHEIT)!!
+        val folge = org.json.JSONArray(A2uiLayout.kanonisch(w))
+        val teile = folge.getJSONObject(1).getJSONObject("updateComponents").getJSONArray("components")
+        for (i in 0 until teile.length()) {
+            val b = teile.getJSONObject(i)
+            val name = b.getString("component")
+            val schluessel = b.keys().asSequence().toSet() - setOf("id", "component")
+            val erlaubt = A2uiJarvisKatalog.eigenschaften(name)
+            assertTrue("$name schreibt ${schluessel - erlaubt}", erlaubt.containsAll(schluessel))
+        }
     }
 }

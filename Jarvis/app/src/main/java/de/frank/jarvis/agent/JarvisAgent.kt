@@ -179,16 +179,16 @@ class JarvisAgent(context: Context) {
         /** Ein Modellschritt beginnt: Es läuft gerade kein Werkzeug (für die Statuszeile der Sprachblase). */
         beiDenken: () -> Unit = {},
         /**
-         * Dynamisches Antwortdesign (nur getippter Chat, nie beim Vorlesen): Das Modell darf neben "antwort" ein A2UI-Layout schreiben.
-         * [beiDarstellung] bekommt es geprüft als JSON, bevor die Antwort zurückkommt; ein ungültiges kommt nie an.
+         * Dynamisches Antwortdesign (getippt wie gesprochen): Bekommt vor der Rückgabe einer echten Antwort den Stoff für [gestalten]
+         * (Franks Frage und die Werkzeug-Ergebnisse dieses Laufs). Die Antwort selbst und die Anweisung ans Modell ändern sich dadurch nicht.
          */
-        beiDarstellung: ((String) -> Unit)? = null,
+        fuerGestaltung: ((String) -> Unit)? = null,
     ): String? =
         // Nie auf dem Hauptfaden: Anweisung bauen, JSON lesen und Werkzeuge ließen sonst die Oberfläche ruckeln.
         withContext(Dispatchers.Default) {
             val gespraech = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung]?.id
             versucheIntern(auftrag, verlauf, zeitlimitMs, maxSchritte, beiSchritt, rolle, mitInternet, ablageTitel, ablageDauerhaft, lernen, abschluss, beiAenderung, bilder,
-                modell ?: einstellungen.modell, denkstufe ?: einstellungen.denkstufe, schnell, beiAbbruch, beiZeitablauf, beiTokenlimit, beiErstemSatz, beiDenken, beiDarstellung)
+                modell ?: einstellungen.modell, denkstufe ?: einstellungen.denkstufe, schnell, beiAbbruch, beiZeitablauf, beiTokenlimit, beiErstemSatz, beiDenken, fuerGestaltung)
                 // Nur die Antwort an Frank (Chat, Sprache): Welche abgerufenen News-Kompass-Meldungen sie nennt, gilt ab jetzt als genannt.
                 .also { if (lernen && rolle == null && it != null && gespraech != null) runCatching { de.frank.jarvis.news.NewsGedaechtnis.antwortGegeben(app, it, gespraech) } }
         }
@@ -215,7 +215,7 @@ class JarvisAgent(context: Context) {
         beiTokenlimit: (suspend (Zeitablauf) -> String?)?,
         beiErstemSatz: ((String) -> Unit)?,
         beiDenken: () -> Unit,
-        beiDarstellung: ((String) -> Unit)?,
+        fuerGestaltung: ((String) -> Unit)?,
     ): String? {
         if (!auth.kannDenken(modell)) { beiAbbruch(if (modell.istAnthropic) "Für ${modell.label} fehlt der Anthropic-API-Schlüssel" else "Jarvis ist nicht mit ChatGPT angemeldet"); return null }
         // Regeln und Notizen über Frank schreibt Jarvis nur im Gespräch mit Frank. Agenten und die Tagesauswertung lesen fremde Texte (Internet, Mails) und haben beides nur vor Augen.
@@ -260,8 +260,7 @@ class JarvisAgent(context: Context) {
             else if (lernen || rolle != null) gesamtbildMitZeitlimit() else withContext(Dispatchers.IO) { merkKontextOhneSymbiose(app) }
         // Die Anweisung einmal bauen statt bei jedem Schritt: Sie ist groß und ändert sich während einer Antwort nicht.
         // Nur im Gespräch mit Frank: Agenten, Tagesauswertung und Helfer bekommen nie eine Darstellungs-Anleitung.
-        val darstellung = beiDarstellung != null && lernen && rolle == null
-        val anweisungText = anweisung(faehigkeiten, rolle, gesamtbild, darstellung)
+        val anweisungText = anweisung(faehigkeiten, rolle, gesamtbild)
         Logbuch.dauer("Antwort: Gesamtbild", System.currentTimeMillis() - beginn, "Anweisung ${anweisungText.length} Zeichen (fest ${festerTeil(faehigkeiten).length}, Gesamtbild ${gesamtbild.length}), Verlauf ${zuege.size} Züge" +
             (wahl?.let { w -> if (w.voll) ", Gedächtnis vollständig" else if (gezielt != null) ", Gedächtnis gezielt: ${w.kennungen.joinToString()} (${w.grund})" else ", Gedächtnis gezielt gescheitert, vollständig" } ?: ""))
         // Für die Anzeige unter der Antwort: welche Bereiche, und welcher Anteil der Eingabe auf das Gedächtnis entfällt.
@@ -348,17 +347,7 @@ class JarvisAgent(context: Context) {
                     }
                 }
                 if (schritt == null || aufrufe.isEmpty()) {
-                    // Mit Darstellung: Ist das JSON kaputt (etwa ein abgeschnittenes Layout), zählt der vollständige "antwort"-Text davor, nie Roh-JSON.
-                    val gerettet = if (darstellung && schritt == null) de.frank.jarvis.darstellung.A2uiLayout.antwortRetten(roh)
-                        ?: de.frank.jarvis.darstellung.A2uiLayout.antwortVorDarstellung(roh)
-                        // Nichts lesbar, aber erkennbar Antwort-JSON mit Layout: lieber der Ersatzsatz als Roh-JSON im Chat.
-                        ?: (if (roh.contains("\"darstellung\"")) MARKUP_ERSATZ else null) else null
-                    // Darstellung prüfen: nur Freigegebenes, Bilder und Quellen nur mit Adressen aus Werkzeug-Ergebnissen oder Franks Worten.
-                    val layout = if (darstellung && schritt != null) darstellungAus(schritt, zuege) else null
-                    val antwort = schritt?.optString("antwort")?.takeIf { it.isNotBlank() } ?: gerettet
-                        // Nur Layout ohne Text: der Text der Bausteine, nie das Roh-JSON samt Layout.
-                        ?: layout?.let { de.frank.jarvis.darstellung.A2uiLayout.klartext(it).ifBlank { null } }
-                        ?: (if (darstellung && schritt != null && schritt.has("darstellung")) MARKUP_ERSATZ else roh.trim())
+                    val antwort = schritt?.optString("antwort")?.takeIf { it.isNotBlank() } ?: roh.trim()
                     // Rohtext mit Markup ohne ausführbaren Aufruf: einmal um eine saubere Antwort bitten; die Runde zählt nicht als Schritt.
                     if (schritt == null && WerkzeugMarkup.enthaelt(antwort) && !formNachgefragt) {
                         formNachgefragt = true
@@ -378,8 +367,8 @@ class JarvisAgent(context: Context) {
                     }
                     // Ersatzsatz nur, wenn die Antwort aus nichts als Markup bestand; eine leere Antwort bleibt leer, wie die Aufrufer es erwarten.
                     val sauber = WerkzeugMarkup.entferne(antwort)
-                    // Das Layout gehört nur zu einer echten Antwort, nie zur Fehlermeldung.
-                    if (layout != null && sauber.isNotBlank() && sauber != MARKUP_ERSATZ) beiDarstellung?.invoke(de.frank.jarvis.darstellung.A2uiLayout.kanonisch(layout))
+                    // Stoff für das dynamische Design nur zu einer echten Antwort, nie zur Fehlermeldung.
+                    if (fuerGestaltung != null && rolle == null && sauber.isNotBlank() && sauber != MARKUP_ERSATZ) fuerGestaltung(gestaltungsStoff(zuege))
                     return@withTimeoutOrNull if (sauber.isBlank() && antwort.isNotBlank()) MARKUP_ERSATZ else sauber
                 }
                 // Mehrere voneinander unabhängige lesende Werkzeuge laufen gleichzeitig; sobald eines schreibt, alle der Reihe nach.
@@ -504,8 +493,6 @@ class JarvisAgent(context: Context) {
             runCatching { auth.streamChat(anweisungText, zuege, modell, denkstufe) }.getOrNull()
         }
         val antwort = ende?.let { roh -> lies(roh)?.optString("antwort")?.takeIf { it.isNotBlank() }
-            // Mit Darstellungs-Anleitung: ein kaputtes Layout hinter dem Text kostet nicht den ganzen Zwischenstand.
-            ?: (if (darstellung) de.frank.jarvis.darstellung.A2uiLayout.antwortRetten(roh) else null)
             ?: roh.trim().takeIf { it.isNotEmpty() && !it.trimStart().startsWith("{") } }
             ?.let { WerkzeugMarkup.entferne(it).ifBlank { null } }
         val endgrund = if (antwort != null) "$grund; Zwischenstand geschrieben" else "$grund; auch der Zwischenstand kam nicht zustande"
@@ -650,7 +637,7 @@ class JarvisAgent(context: Context) {
      * Antwortformat), hinten das, was sich ändert (Uhrzeit, Gesamtbild, Rolle): So kann der Dienst den Anfang
      * über Fragen hinweg aus seinem Prompt-Cache nehmen.
      */
-    private fun anweisung(faehigkeiten: List<de.frank.jarvis.faehigkeit.Faehigkeit>, rolle: String?, gesamtbild: String, darstellung: Boolean = false): String {
+    private fun anweisung(faehigkeiten: List<de.frank.jarvis.faehigkeit.Faehigkeit>, rolle: String?, gesamtbild: String): String {
         val jetzt = LocalDateTime.now()
         val datum = jetzt.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy, HH:mm 'Uhr'", Locale.GERMAN))
         // Vorn, was über viele Fragen gleich bleibt; die Trenner legen fest, wo der Zwischenspeicher von Anthropic greifen kann.
@@ -664,8 +651,6 @@ class JarvisAgent(context: Context) {
             append("Jetzt ist ").append(datum).append(" (ISO-Datum ").append(jetzt.toLocalDate()).append(").\n\n")
             if (wechselnd.isNotEmpty()) append(wechselnd).append('\n')
             if (rolle != null) append('\n').append(rolle).append('\n')
-            // Im wechselnden Teil, damit der gleichbleibende Anfang (Zwischenspeicher) und das klassische Design bytegleich bleiben.
-            if (darstellung) append('\n').append(de.frank.jarvis.darstellung.A2uiLayout.ANLEITUNG).append('\n')
             // Das Antwortformat steht weit oben; am Ende kurz daran erinnern, ohne den gleichbleibenden Anfang zu ändern.
             append("\nAntworte jetzt wie unter ANTWORTFORMAT beschrieben: genau ein JSON-Objekt und sonst nichts.")
         }
@@ -713,21 +698,36 @@ class JarvisAgent(context: Context) {
             }
         }
 
+    /** Franks Nachrichten und die Werkzeug-Ergebnisse dieses Laufs, jüngste zuletzt, gekürzt auf das, was der Gestalter braucht. */
+    private fun gestaltungsStoff(zuege: List<ChatTurn>): String =
+        zuege.filter { it.role == "user" }.joinToString("\n\n") { it.text }.takeLast(STOFF_ZEICHEN)
+
+    /** Ergebnis von [gestalten]: das kanonische Layout oder warum es keins gibt (fürs Logbuch). */
+    data class Gestaltung(val layout: String?, val grund: String)
+
     /**
-     * Das Layout aus "darstellung" (Objekt, Nachrichtenfolge oder doppelt kodiert als Zeichenkette), geprüft. Bilder und Quellen
-     * bleiben nur, wenn ihre Adresse wörtlich in Franks Nachrichten oder einem Werkzeug-Ergebnis dieses Laufs steht.
+     * Dynamisches Antwortdesign: Ein eigener, kurzer Modellschritt NACH der fertigen Antwort baut daraus eine A2UI-Oberfläche.
+     * Die Antwort und ihre Sprachausgabe sind dann schon unterwegs; das Layout kommt nur dazu. Bilder und Quellen bleiben nur,
+     * wenn ihre Adresse wörtlich im Stoff (Franks Worte, Werkzeug-Ergebnisse) oder in der Antwort stand.
      */
-    private fun darstellungAus(schritt: JSONObject, zuege: List<ChatTurn>): de.frank.jarvis.darstellung.A2uiLayout.Knoten? {
-        val roh = when (val d = schritt.opt("darstellung")) {
-            null, JSONObject.NULL -> return null
-            is JSONObject, is org.json.JSONArray -> d.toString()
-            is String -> d
-            else -> { Logbuch.aktion("Antwort: Darstellung verworfen", "kein Objekt"); return null }
-        }
-        val quellen = zuege.filter { it.role == "user" }.map { it.text }
-        val p = de.frank.jarvis.darstellung.A2uiLayout.pruefen(roh) { url -> quellen.any { t -> t.contains(url) || t.contains(url.replace("/", "\\/")) } }
-        if (p.wurzel == null) Logbuch.aktion("Antwort: Darstellung verworfen", p.grund)
-        return p.wurzel
+    suspend fun gestalten(frage: String, antwort: String, stoff: String): Gestaltung = withContext(Dispatchers.Default) {
+        val beginn = System.currentTimeMillis()
+        val auftrag = "FRAGE VON FRANK:\n${frage.take(2_000)}\n\nJARVIS' ANTWORT (Text, wird vorgelesen):\n${antwort.take(8_000)}\n\nMATERIAL (Werkzeug-Ergebnisse dieses Laufs):\n${stoff.ifBlank { "(keins)" }}"
+        val roh = withTimeoutOrNull(GESTALTEN_MS) {
+            runCatching { auth.streamChat(de.frank.jarvis.darstellung.A2uiLayout.GESTALTER, listOf(ChatTurn("user", auftrag)), einstellungen.modell, de.frank.jarvis.auth.ReasoningEffort.LOW) }
+                .onFailure { Logbuch.fehler("A2UI: Gestalter", it) }.getOrNull()
+        } ?: return@withContext Gestaltung(null, "Gestalter ohne Ergebnis (Zeitlimit oder Modellfehler)")
+        val start = roh.indexOf('{')
+        val ende = roh.lastIndexOf('}')
+        val json = (if (start >= 0 && ende > start) runCatching { JSONObject(roh.substring(start, ende + 1)) }.getOrNull() else null)
+            ?: return@withContext Gestaltung(null, "Gestalter lieferte kein JSON")
+        if (json.optBoolean("keine")) return@withContext Gestaltung(null, "keine passende Darstellung für diese Antwort")
+        val erlaubt = listOf(stoff, frage, antwort)
+        val p = de.frank.jarvis.darstellung.A2uiLayout.pruefen(json.toString()) { url -> erlaubt.any { t -> t.contains(url) || t.contains(url.replace("/", "\\/")) } }
+        val w = p.wurzel ?: return@withContext Gestaltung(null, "verworfen: ${p.grund}")
+        val layout = de.frank.jarvis.darstellung.A2uiLayout.kanonisch(w)
+        Logbuch.dauer("A2UI: Gestalter", System.currentTimeMillis() - beginn, "${layout.length} Zeichen" + (if (p.ausgelassen.isEmpty()) "" else ", ausgelassen: " + p.ausgelassen.joinToString("; ").take(300)))
+        Gestaltung(layout, "")
     }
 
     /** Holt das JSON-Objekt aus der Modellantwort, auch wenn es in Text oder Codezäune eingepackt ist. */
@@ -754,6 +754,9 @@ class JarvisAgent(context: Context) {
         /** Auf so viele Zeichen schrumpft ein älteres Ergebnis, wenn das Budget überschritten ist. */
         private const val ALT_ZEICHEN = 2_000
         private const val VERLAUF_ZEICHEN = 24_000
+        /** Dynamisches Design: so viel Stoff (Frage und Werkzeug-Ergebnisse) bekommt der Gestalter, und so lange darf er brauchen. */
+        private const val STOFF_ZEICHEN = 24_000
+        private const val GESTALTEN_MS = 90_000L
         private const val VERLAUF_ZUEGE = 40
         /**
          * Länger wartet eine Frage nicht auf das Gesamtbild. Liegt über der Erstlade-Wartezeit im Lagebild (12 s, wenn
