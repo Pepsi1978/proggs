@@ -54,9 +54,12 @@ private val DETAIL_ZU_ID = mapOf(
     "vo2max" to de.frank.jarvis.bio.presentation.dashboard4.MetricKey.VO2MAX,
 )
 
-/** Farbskala über einen festen Bereich: schlechtes Ende links (rot), gutes rechts (grün), Werte außerhalb am Rand; [schnitt] = langfristiger Durchschnitt. */
-private data class BioSkala(val schlecht: Double, val gut: Double, val aktuell: Double, val schnitt: Double, val schnittText: String) {
-    fun lage(w: Double): Float = if (gut == schlecht) 0.5f else ((w - schlecht) / (gut - schlecht)).toFloat().coerceIn(0f, 1f)
+/**
+ * Farbskala über einen festen Bereich, niedrige Werte immer links, Werte außerhalb am Rand; [schnitt] = langfristiger Durchschnitt.
+ * Sonst rot links, grün rechts; bei [niedrigBesser] (Ruhepuls, ab 1.8.1051) grün links, rot rechts.
+ */
+private data class BioSkala(val tief: Double, val hoch: Double, val aktuell: Double, val schnitt: Double, val schnittText: String, val niedrigBesser: Boolean = false) {
+    fun lage(w: Double): Float = if (hoch == tief) 0.5f else ((w - tief) / (hoch - tief)).toFloat().coerceIn(0f, 1f)
 }
 
 /** Diese Größen zeigen statt des Einordnungstexts die Farbskala, mit festem Anzeigebereich (Franks Vorgabe vom 15.11.2026; Erholung 0–100 % ab 1.8.689, Schlafzeit bis 10 Stunden ab 1.8.742). */
@@ -120,8 +123,7 @@ fun BiomarkerStartVorladen() {
                 // Langfristiger Schnitt samt aktuellem Wert, aus dem Schnitt aller Tage davor.
                 val schnitt = if (tage > 0 && !m.isNull("schnitt_gesamt")) (m.optDouble("schnitt_gesamt") * tage + m.optDouble("aktuell")) / (tage + 1) else m.optDouble("aktuell")
                 val niedrigBesser = m.optString("hoeher_ist") == "schlechter"
-                BioSkala(if (niedrigBesser) hoch else tief, if (niedrigBesser) tief else hoch, m.optDouble("aktuell"), schnitt,
-                    zahl(schnitt))
+                BioSkala(tief, hoch, m.optDouble("aktuell"), schnitt, zahl(schnitt), niedrigBesser)
             } else null
             BioZeile(m.optString("name").substringBefore(" ("), "$wert ${m.optString("einheit")}".trim(), m.optString("datum"), m.optString("einordnung"), skala, m.optString("id"))
         }
@@ -258,7 +260,7 @@ private fun BioBlock(z: BioZeile, modifier: Modifier) {
 private fun zahl(w: Double): String = if (w == Math.floor(w) && kotlin.math.abs(w) < 1e9) w.toLong().toString() else String.format(java.util.Locale.GERMAN, "%.1f", w)
 
 /**
- * Verlauf rot → gelb → grün über den festen Bereich aus SKALA_BEREICH (links schlecht, rechts gut), darauf der aktuelle Wert als
+ * Verlauf rot → gelb → grün über den festen Bereich aus SKALA_BEREICH (niedrig links; bei niedrigBesser grün → gelb → rot), darauf der aktuelle Wert als
  * Strich (ohne Zahl, die steht schon in der Zeile) und der langfristige Durchschnitt als Punkt mit seinem Wert darüber.
  */
 @Composable
@@ -276,7 +278,7 @@ private fun FarbSkala(s: BioSkala) {
         val breite = size.width - 2 * rand
         fun x(w: Double) = rand + breite * s.lage(w)
         drawLine(
-            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(rot, gelb, gruen), startX = rand, endX = rand + breite),
+            androidx.compose.ui.graphics.Brush.horizontalGradient(if (s.niedrigBesser) listOf(gruen, gelb, rot) else listOf(rot, gelb, gruen), startX = rand, endX = rand + breite),
             androidx.compose.ui.geometry.Offset(rand, y), androidx.compose.ui.geometry.Offset(rand + breite, y),
             strokeWidth = dicke, cap = androidx.compose.ui.graphics.StrokeCap.Round,
         )
