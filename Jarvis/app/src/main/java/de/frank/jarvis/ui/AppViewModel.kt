@@ -228,6 +228,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         @Volatile var stoff: String? = null
         /** Franks Frage dieser Runde, für den Gestalter. */
         @Volatile var frageText: String = ""
+        /** Wie Frank gefragt hat (getippt, diktiert, gesprochen): für die Messung des dynamischen Designs im Logbuch. */
+        var eingabeArt = "getippt"
+        /** Dynamisches Design: der Gestalter dieser Runde (früh parallel zur Antwort oder nach ihr) samt entstehender Oberfläche. */
+        var gestaltung by mutableStateOf<LaufendeGestaltung?>(null)
+        /** Die fertige Antwort hat den Gestalter übernommen; sonst bricht das Rundenende ihn ab (Fehler, Auswahlkarte, zu kurz …). */
+        @Volatile var gestaltungUebernommen = false
+        /** Eigener Zähler des Gestalters: Läuft er parallel zum Hauptmodell, verfälschte er sonst dessen Gedächtnisanteil. */
+        val gestaltungsTokens = de.frank.jarvis.auth.TokenZaehler()
         /** Quelle des schon vorab gesprochenen ersten Satzes; null = noch nichts gesprochen. */
         var vorab: String? = null
         /** Die Auswahlkarte eines Programmierauftrags wurde schon vorgelesen, bevor das Modell fertig war. */
@@ -406,6 +414,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 (if (DiktatTrenner.mehrteilig(text)) DiktatTrenner.HINWEIS else "") +
                 (if (einzelauftragPruefen && !programmierer) { de.frank.jarvis.faehigkeit.Sprachsession.einzelauftrag = true; EINZELAUFTRAG_HINWEIS } else "") +
                 if (erledigt.isEmpty()) "" else "\n\n(Diese Frage lief schon einmal. Schon erledigt und NICHT noch einmal ausführen: $erledigt)")
+        sitzungId?.let { laufende[it] }?.eingabeArt = if (vorlesen) "gesprochen" else if (diktiert) "diktiert" else "getippt"
         return true
     }
 
@@ -495,7 +504,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val eigene = gespraech.take(frage + 1).filter { it.vonMir && !de.frank.jarvis.faehigkeit.ProgrammierChat.istAuftragsVorspann(it.text) }
             .takeLast(2).map { it.text }
         val worte = de.frank.jarvis.faehigkeit.ProgrammierChat.FranksWorte(eigene.joinToString("\n"), streng = true,
-            aktuell = text, vorher = eigene.dropLast(1).lastOrNull(), angebot = letzteRueckfrage(gespraech.take(frage)))
+            aktuell = text, vorher = eigene.dropLast(1).lastOrNull(), angebot = letzteRueckfrage(gespraech.take(frage)),
+            // Stimmt Frank einem Programmier-Angebot von Jarvis zu, startet der Auftrag ohne Modellwahl mit Opus 5.5 (Franks Regel vom 11.12.2026).
+            vorschlag = de.frank.jarvis.faehigkeit.VorschlagRegel.stand(
+                gespraech.take(frage).map { de.frank.jarvis.faehigkeit.VorschlagRegel.Zug(it.vonMir, it.art, it.text) } +
+                    de.frank.jarvis.faehigkeit.VorschlagRegel.Zug(true, "antwort", text)))
         // Fragte Jarvis erst zurück, gehören die Anhänge der Nachricht davor weiter zu diesem Auftrag, solange sie noch nicht übertragen sind.
         val mitgehend = anhaenge.ifEmpty {
             gespraech.take(frage).lastOrNull { it.vonMir }?.anhaenge.orEmpty()
@@ -530,6 +543,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Dynamisches Antwortdesign, getippt wie gesprochen: Das Layout baut danach ein eigener Schritt (gestaltungStarten),
                     // die Antwort und ihre Sprachausgabe bleiben dadurch genau wie im klassischen Design.
                     fuerGestaltung = if (!einstellungen.dynamischesDesign) null else { stoff -> runde.stoff = stoff },
+                    // Echtzeit: Beginnt die fertige Antwort und gibt es Werkzeug-Ergebnisse, startet der Gestalter sofort parallel dazu.
+                    beiAntwortBeginn = if (!einstellungen.dynamischesDesign) null else { stoff -> viewModelScope.launch(Dispatchers.Main) { gestaltungFrueh(runde, stoff) } },
                     beiTokenlimit = { stand -> runde.wartet = true; if (try { tokenlimitFragen(stand) } finally { runde.wartet = false }) null else "Tokenlimit von ${Einstellungen.tokenlimitLabel(stand.tokenGrenze)} erreicht, von Frank abgebrochen" })
                     ?: (if (!agent.verbunden) JarvisAgent.NICHT_VERBUNDEN else agent.ersatzText(grund)).also { art = "fehler" }
             } catch (e: CancellationException) {
@@ -544,6 +559,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Endet die Runde ohne Fortsetzung des ersten Satzes, nicht länger Dienst und Fokus halten.
         runde.job.invokeOnCompletion { viewModelScope.launch { runde.vorab?.let(vorleser::vorabAufgeben) } }
+        // Ein früh gestarteter Gestalter, den keine fertige Antwort übernommen hat (Fehler, Abbruch, Auswahlkarte, zu kurz): abbrechen.
+        runde.job.invokeOnCompletion { if (!runde.gestaltungUebernommen) runde.gestaltung?.ergebnis?.cancel() }
         if (einstellungen.modell.istAnthropic) {
             anthropicKostenStart()
             // Ohne Job (sofort beendet) trotzdem abschließen, sonst bliebe der Zähler hängen.
@@ -788,28 +805,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Dynamisches Design: Antworten (Text), deren Layout der Gestalter gerade baut; der Chat zeigt dazu „gestaltet …“. */
-    val gestaltetGerade = androidx.compose.runtime.mutableStateListOf<String>()
+    /** Ein laufender Gestalter: seine wachsende Oberfläche und sein Ergebnis. */
+    class LaufendeGestaltung(val entwurf: de.frank.jarvis.darstellung.A2uiEntwurf, val ergebnis: kotlinx.coroutines.Deferred<JarvisAgent.Gestaltung>)
+
+    /** Dynamisches Design: entstehende Oberflächen je Antwort (Text), bis ihr Endlayout an der Nachricht hängt. */
+    val entwuerfe = androidx.compose.runtime.mutableStateMapOf<String, de.frank.jarvis.darstellung.A2uiEntwurf>()
+
+    /** Die entstehende Oberfläche der laufenden Runde im offenen Gespräch, solange ihre Antwort noch geschrieben wird. */
+    val laufenderEntwurf: de.frank.jarvis.darstellung.A2uiEntwurf? get() = sitzungId?.let { laufende[it] }?.gestaltung?.entwurf
+
+    /** Startet den Gestalter (gestreamt, eigener Tokenzähler); [antwort] null = früh, parallel zum Schreiben der Antwort. */
+    private fun gestalterStarten(runde: Runde, antwort: String?, stoff: String): LaufendeGestaltung {
+        val entwurf = de.frank.jarvis.darstellung.A2uiEntwurf(System.currentTimeMillis(), frueh = antwort == null)
+        val ergebnis = viewModelScope.async(Dispatchers.Default + runde.gestaltungsTokens) {
+            try { agent.gestalten(runde.frageText, antwort, stoff) { w, n -> entwurf.zeige(w, n) } }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { JarvisAgent.Gestaltung(null, "Fehler: " + (e.message ?: e.javaClass.simpleName)) }
+        }
+        return LaufendeGestaltung(entwurf, ergebnis).also { runde.gestaltung = it }
+    }
+
+    /** Die fertige Antwort beginnt gerade: Gestalter sofort aus Frage und Werkzeug-Ergebnissen starten (einmal je Runde). */
+    private fun gestaltungFrueh(runde: Runde, stoff: String) {
+        if (runde.gestaltung != null || runde.job.isCompleted || !einstellungen.dynamischesDesign || de.frank.jarvis.darstellung.A2uiSchutz.ganzAus) return
+        runde.stoff = stoff
+        gestalterStarten(runde, null, stoff)
+    }
 
     /**
-     * Startet nach der fertigen Antwort den Gestalter (eigener Modellschritt) und hängt sein Layout danach an die Nachricht.
-     * Die Antwort steht und wird vorgelesen, bevor das Layout fertig ist; scheitert es, bleibt sie klassisch (Grund im Logbuch).
+     * Zur fertigen Antwort: übernimmt den früh gestarteten Gestalter oder startet ihn jetzt (ohne Werkzeug-Ergebnisse braucht er den
+     * Text). Die Oberfläche wächst in derselben Antwort und wird nach dem Endlayout nicht umgebaut; scheitert er, bleibt der Text
+     * (Grund im Logbuch). Misst, wann Start, erster Baustein und Ende relativ zum Textende lagen.
      */
     private fun gestaltungStarten(runde: Runde, neu: Nachricht) {
-        val stoff = runde.stoff ?: return
-        if (neu.art != "antwort") return
+        val textEnde = System.currentTimeMillis()
+        if (neu.art != "antwort" || !einstellungen.dynamischesDesign) return
         // Nach drei Abstürzen zeigt Jarvis bis zum nächsten Update ohnehin nur Text: dann auch keinen Gestalter-Aufruf bezahlen.
         if (de.frank.jarvis.darstellung.A2uiSchutz.ganzAus) return
+        val stoff = runde.stoff ?: return
         if (neu.text.length < GESTALTEN_AB) { Logbuch.aktion("A2UI: keine Darstellung, Antwort bleibt klassisch", "zu kurz (${neu.text.length} Zeichen)"); return }
+        runde.gestaltungUebernommen = true
+        val laufend = runde.gestaltung ?: gestalterStarten(runde, neu.text, stoff)
+        val entwurf = laufend.entwurf
+        entwuerfe[neu.text] = entwurf
         val sitzung = runde.sitzung
-        gestaltetGerade += neu.text
-        // Mit dem Tokenzähler der Runde: Was der Gestalter verbraucht, zählt zu dieser Antwort und steht an ihr.
-        viewModelScope.launch(runde.tokens) {
-            val g = try { agent.gestalten(runde.frageText, neu.text, stoff) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                JarvisAgent.Gestaltung(null, "Fehler: " + (e.message ?: e.javaClass.simpleName))
-            } finally { gestaltetGerade.remove(neu.text) }
+        // Nicht sofort (Main.immediate): Die Antwort muss erst im offenen Gespräch stehen.
+        viewModelScope.launch(Dispatchers.Main) {
+            val g = try { laufend.ergebnis.await() } catch (e: CancellationException) { entwuerfe.remove(neu.text); throw e }
+            // Was der Gestalter verbraucht hat, zählt zu dieser Antwort und steht an ihr.
+            runde.tokens.dazu(runde.gestaltungsTokens.tokens, runde.gestaltungsTokens.ausgabe)
+            fun rel(t: Long) = if (t <= 0L) "–" else String.format(java.util.Locale.GERMANY, "%+.1f s", (t - textEnde) / 1000.0)
+            Logbuch.dauer("A2UI: Messung", System.currentTimeMillis() - entwurf.beginn,
+                "Eingabe ${runde.eingabeArt}, " + (if (entwurf.frueh) "früh parallel zur Antwort" else "nach der Antwort") + "; relativ zum Textende: Start ${rel(entwurf.beginn)}, " +
+                    "erster Baustein ${rel(entwurf.ersterBausteinAm)}, fertig ${rel(System.currentTimeMillis())}" + if (g.layout == null) " (ohne Layout)" else "")
             val layout = g.layout
-            if (layout == null) { Logbuch.aktion("A2UI: keine Darstellung, Antwort bleibt klassisch", g.grund); return@launch }
+            if (layout == null) { entwuerfe.remove(neu.text); Logbuch.aktion("A2UI: keine Darstellung, Antwort bleibt klassisch", g.grund); return@launch }
             val offen = sicherung.withLock {
                 if (sitzung == sitzungId) true else {
                     val ok = withContext(Dispatchers.IO) { de.frank.jarvis.data.Gespraeche.darstellungSetzen(getApplication(), sitzung, neu.text, layout) }
@@ -817,11 +867,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     false
                 }
             }
-            if (!offen) return@launch
-            val i = gespraech.indexOfLast { !it.vonMir && it.text == neu.text && it.darstellung.isEmpty() }
-            if (i < 0) { Logbuch.aktion("A2UI: Darstellung nicht angehängt", "Antwort nicht mehr im offenen Gespräch"); return@launch }
-            gespraech[i] = gespraech[i].copy(darstellung = layout, tokens = runde.tokens.tokens, gedaechtnis = runde.tokens.gedaechtnis, ausgabe = runde.tokens.ausgabe)
-            sitzungSichern()
+            val i = if (offen) gespraech.indexOfLast { !it.vonMir && it.text == neu.text && it.darstellung.isEmpty() } else -1
+            if (offen && i < 0) Logbuch.aktion("A2UI: Darstellung nicht angehängt", "Antwort nicht mehr im offenen Gespräch")
+            // Endlayout und Ende des Entwurfs im selben Schritt: Die Antwort wechselt nicht erst zurück auf Text.
+            if (i >= 0) gespraech[i] = gespraech[i].copy(darstellung = layout, tokens = runde.tokens.tokens, gedaechtnis = runde.tokens.gedaechtnis, ausgabe = runde.tokens.ausgabe)
+            entwuerfe.remove(neu.text)
+            if (i >= 0) sitzungSichern()
         }
     }
 

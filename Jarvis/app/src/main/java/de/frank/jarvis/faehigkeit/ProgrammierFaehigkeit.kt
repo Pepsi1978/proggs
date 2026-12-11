@@ -85,7 +85,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             "Sagt Frank „programmiere“, „bau in App … ein“, „ändere in … dass …“ oder „mach in … einen Knopf/Filter/…“, rufst du programmieren auf. " +
             "Nennt Frank dabei ein Modell (etwa „GPT-6.2 Astra“, „Kimi K3“), einen Effort, ein Profil, einen Modus oder ein CLI (Claude Code, Codex, OpenCode, Kimi CLI, Antigravity), " +
             "gib genau das in modell, effort, profil, modus und cli mit und lass Fehlendes weg; Jarvis prüft es gegen OpenLauncher und fragt bei Unklarem zurück. " +
-            "Den Auftrag schreibst du nach den Regeln am Feld auftrag. Frag nie nach der App: Nennt Frank keine (etwa bei einem Test), lass app weg; die Modellwahl kommt trotzdem und der Auftrag geht so an den Programmierer. Programmiere nie selbst im Gespräch."
+            "Den Auftrag schreibst du nach den Regeln am Feld auftrag. Frag nie nach der App: Nennt Frank keine (etwa bei einem Test), lass app weg; die Modellwahl kommt trotzdem und der Auftrag geht so an den Programmierer. " +
+            "Hast du selbst die Übergabe an den Programmierer vorgeschlagen und Frank stimmt zu, setze vorschlag=true: Dann startet Jarvis ohne Modellwahl mit Opus 5.5 und den Standardvorgaben. Programmiere nie selbst im Gespräch."
 
     private val app = context.applicationContext
     private val e get() = Einstellungen.get(app)
@@ -465,7 +466,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "(etwa zehn bis zwanzig Minuten, dann meldet UpdateStation die neue Version). Es findet die App in Franks Repo und programmiert die Änderung. Dieser Aufruf kehrt sofort zurück. Die Sitzung kennt nur den Auftragstext (Regeln am Feld auftrag). " +
                     "Franks Programmierregeln sind nur für dich: Richte den Auftrag nach ihnen aus " +
                     "(im Plugin vorher mit jarvis_gemerktes_lesen lesen), schreibe ihren Text aber nicht hinein; Jarvis hängt sie nicht an. Ein fertiger Auftrag vom Agenten Code-Analyse oder aus repo_lesen kann unverändert hinein. " +
-                    "Frag nie nach der App: Nennt Frank keine eindeutige (etwa bei einem Test), lass app weg; der Auftrag geht trotzdem raus, die Modellwahl kommt wie immer. Jeder Aufruf ist ein NEUER Auftrag mit eigener Sitzung, auch wenn zur selben App oder zum selben " +
+                    "Frag nie nach der App: Nennt Frank keine eindeutige (etwa bei einem Test), lass app weg; der Auftrag geht trotzdem raus, die Modellwahl kommt wie immer. Ausnahme (Franks Regel vom 11.12.2026): Hast du selbst die Übergabe " +
+                    "an den Programmierer vorgeschlagen und Frank stimmt zu, setze vorschlag=true; dann startet Jarvis ohne Modellwahl mit Claude Opus 5.5 und allen Standardvorgaben. Jeder Aufruf ist ein NEUER Auftrag mit eigener Sitzung, auch wenn zur selben App oder zum selben " +
                     "Thema schon einer läuft oder gerade fertig wurde; er hängt sich nie an einen alten. Hat das Gespräch schon einen Auftrag, bekommt der neue eine eigene, " +
                     "getrennte Jarvis-Session. In eine bestehende Sitzung geht ein Wunsch nur, wenn Frank ausdrücklich einen Nachtrag dorthin verlangt (programmier_nachtrag) " +
                     "oder den Programmierer der geöffneten Session direkt anspricht („sag ihm, er soll …“: programmierer_sprechen); " +
@@ -484,6 +486,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                         "Nie raten; fehlt sie, fragt Jarvis. Sonst weglassen: Opus und OpenCode fragen das nach Commit und Push selbst."),
                     "ziel" to text("Nur wenn Frank es ausdrücklich sagt: mac, windows (HP-Laptop) oder power (Power-PC) für genau diesen Rechner, pc (erster erreichbarer davon nach Franks Reihenfolge), " +
                         "server (Hostinger-Server) oder cloud. Vorgabe automatisch (Reihenfolge aus den Einstellungen, zuletzt die Cloud).", listOf("automatisch", "mac", "windows", "power", "pc", "server", "cloud")),
+                    "vorschlag" to schalter("true nur, wenn du (Jarvis) diesen Programmierauftrag selbst vorgeschlagen hast (etwa „Soll ich das an den Programmierer übergeben?“) " +
+                        "und Frank gerade zugestimmt hat. Dann startet er ohne Modellwahl mit Claude Opus 5.5 und den Standardvorgaben (modell, cli, effort, profil, modus weglassen). " +
+                        "Bei Franks eigenem, direktem Auftrag weglassen. Nennt Frank selbst ein Modell, gilt seines."),
                     "neu" to schalter("true, wenn Frank ausdrücklich eine neue, getrennte Session will: Der Auftrag bekommt dann in jedem Fall eine eigene Jarvis-Session. Vorgabe false."),
                     "modell" to text("Nur wenn Frank es gewählt oder gesagt hat: opus (Claude Opus 5.5, wie bisher) oder sol (Sol 6.2: am Windows-PC im Codex CLI, " +
                         "ist er aus, in Codex Cloud). Nennt Frank ein anderes Modell aus dem OpenLauncher-Angebot (etwa „GPT-6.2 Astra“, „Kimi K3“, „Claude Fable 5.1“, " +
@@ -552,7 +557,23 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     a.put("modell", ProgrammiererVorlage.katalogName(m))
                     a.put("cli", ProgrammiererVorlage.katalogCliFuer(m, a.optString("cli").trim(), worte?.aktuell.orEmpty()))
                 }
+                // Franks Regel vom 11.12.2026: Jarvis hat die Übergabe selbst vorgeschlagen und Frank stimmt zu: Opus 5.5 mit allen Standardvorgaben,
+                // ohne Karte. In der App entscheidet das gespeicherte Gespräch ([VorschlagRegel.stand]); die Angabe vorschlag des Modells zählt dort nur,
+                // wenn wirklich ein Angebot offen ist. Aus ChatGPT (kein Gespräch in Jarvis) zählt die Angabe allein. Ein von Frank genanntes Modell,
+                // ein Programmierer-Einstieg oder eine Antwort auf eine offene Karte gehen vor.
+                val jarvisVorschlag = knopfModell == null && freieAngabe == null && antwortModell == null && reviewSprache == null &&
+                    !ProgrammiererVorlage.aktiv(aktuell) && !modellGenannt(aktuell) && when {
+                        ausChatGpt || gespraech.isEmpty() || worte == null ->
+                            a.optBoolean("vorschlag") && a.optString("modell").trim().lowercase().let { it.isEmpty() || it == MODELL_OPUS }
+                        else -> worte.vorschlag == VorschlagRegel.ZUGESTIMMT || (worte.vorschlag == VorschlagRegel.OFFEN && a.optBoolean("vorschlag"))
+                    }
+                if (jarvisVorschlag) {
+                    a.put("modell", MODELL_OPUS)
+                    listOf("cli", "effort", "profil", "modus", "review", "review_umfang", "tablet").forEach { a.remove(it) }
+                    Logbuch.aktion("Programmierauftrag: Jarvis-Vorschlag bestätigt", "startet ohne Modellwahl mit Opus 5.5")
+                }
                 val modell = when {
+                    jarvisVorschlag -> MODELL_OPUS
                     knopfModell != null -> knopfModell
                     ausChatGpt || gespraech.isEmpty() -> modellWert
                     // Der Einstieg nennt das Modell selbst; zählte das als Antwort, schlösse ein erneuter Aufruf die Ausweg-Karte nach einem Fehlstart.
@@ -719,12 +740,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     else -> {
                         // Per Sprache gewählt: Die Knöpfe im selben Gespräch haben ausgedient (sonst startete ein Tipp ein zweites Mal).
                         // Ein Auftrag mit vorgewähltem Modell ist ein eigener: Karten älterer Aufträge bleiben offen.
-                        if (knopfModell == null) herkunft().second.takeIf { it.isNotEmpty() }?.let { wahlenSchliessen(it) }
+                        if (knopfModell == null && !jarvisVorschlag) herkunft().second.takeIf { it.isNotEmpty() }?.let { wahlenSchliessen(it) }
                         // OpenCode fragt am Ende selbst nach dem Review (wie Claude Code): dann nie eine REVIEW-Zeile im Auftrag.
                         starten(cli.ifEmpty { CLI_CODEX }) { nummer ->
                             withContext(ServerWahl(ziel) + AbschlussWahl(reviewUmfang(a).orEmpty(), a.opt("tablet") as? Boolean)) {
                                 starteErstes(wahl, appName, auftrag, a.optBoolean("review") && cli != CLI_OPENCODE, nummer, neu,
                                     modell.ifEmpty { MODELL_OPUS }, cli.ifEmpty { CLI_CODEX })
+                            }.also { e ->
+                                // Ruft das Modell in derselben Runde noch einmal auf, gibt es keinen zweiten Auftrag (siehe knopfStartIn).
+                                if (jarvisVorschlag && gespraech.isNotEmpty() && aktuell.isNotEmpty() && (!e.fehler || e.text.startsWith("Unklar")))
+                                    knopfStarts[gespraech] = KnopfStart(nummer, appName, MODELL_OPUS, CLI_CLAUDE, aktuell)
                             }
                         }
                     }
@@ -985,7 +1010,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private suspend fun modellWahlAnbieten(appName: String, auftrag: String, review: Boolean, neu: Boolean, ziel: String, runde: String): Ergebnis {
         val (ausChatGpt, gespraech) = herkunft()
         if (ausChatGpt || gespraech.isEmpty()) return Ergebnis("Noch nichts gestartet: Frank wählt das Modell (Sol 6.2 läuft am Windows-PC, ist der aus, am Mac, sonst in Codex Cloud). Frag ihn kurz: " +
-            "„Opus 5.5, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?“ und rufe programmieren danach mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro mit cli=opencode bzw. modell=Gemini 4 Neon mit cli=antigravity erneut auf.")
+            "„Opus 5.5, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?“ und rufe programmieren danach mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro mit cli=opencode bzw. modell=Gemini 4 Neon mit cli=antigravity erneut auf. " +
+            "Hast du die Übergabe selbst vorgeschlagen und Frank hat zugestimmt, frag nicht, sondern rufe programmieren mit demselben Auftrag und vorschlag=true auf (Opus 5.5).")
         // Ruft das Modell in derselben Runde ([runde] = Franks Nachricht) noch einmal auf, keine zweite Karte: Die frische übernimmt
         // den neu gefassten Auftrag, ein schon per Knopf gewähltes Sol wird nicht noch einmal erfragt. Eine offene Karte aus einer
         // früheren Runde gehört zu einem eigenen Auftrag: Sie bleibt offen, unten kommt eine neue.
