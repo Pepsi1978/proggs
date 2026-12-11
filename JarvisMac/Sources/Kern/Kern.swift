@@ -280,7 +280,7 @@ struct ModellWahl: Identifiable, Hashable {
         .init(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", anbieter: .anthropic),
         .init(id: "claude-haiku-5-5", name: "Claude Haiku 5.5", anbieter: .anthropic),
         .init(id: "claude-fable-5-2", name: "Claude Fable 5.2", anbieter: .anthropic),
-        .init(id: "gpt-6.2-astra", name: "GPT-6.2 Astra", anbieter: .openai),
+        .init(id: "gpt-6.3-astra", name: "GPT-6.3 Astra", anbieter: .openai),
         .init(id: "gpt-6.2-sol", name: "GPT-6.2 Sol", anbieter: .openai),
         .init(id: "gpt-6-luna", name: "GPT-6 Luna", anbieter: .openai),
         .init(id: "gpt-6.1-terra", name: "GPT-6.1 Terra", anbieter: .openai),
@@ -293,7 +293,7 @@ struct ModellWahl: Identifiable, Hashable {
         switch id {
         case "gpt-5.6-terra": return "gpt-6.1-terra"
         case "gpt-6.1-sol", "gpt-6-sol": return "gpt-6.2-sol"
-        case "gpt-6-astra": return "gpt-6.2-astra"
+        case "gpt-6-astra", "gpt-6.2-astra": return "gpt-6.3-astra"
         case "claude-fable-5-1": return "claude-fable-5-2"
         default: return id
         }
@@ -379,7 +379,8 @@ final class Einstellungen {
         helferAutomatik = b("helferAutomatik", true)
         rechercheModell = ModellWahl.aktuell(s("rechercheModell", "gpt-6.2-sol"))
         rechercheEffort = s("rechercheEffort", "high")
-        modell = ModellWahl.aktuell(s("modell", "claude-opus-5-5"))
+        // Vorgabe GPT-6.3 Astra wie auf Handy und Tablet (Frank, 11.12.2026); eine gespeicherte Wahl bleibt, 6.2 Astra wird zu 6.3.
+        modell = ModellWahl.aktuell(s("modell", "gpt-6.3-astra"))
         effort = s("effort", "medium")
         sprachEffort = s("sprachEffort", "low")
         schrittLimit = d.object(forKey: "schrittLimit") as? Int ?? 40
