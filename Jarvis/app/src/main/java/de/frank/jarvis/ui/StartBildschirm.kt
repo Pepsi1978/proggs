@@ -580,7 +580,12 @@ private fun Blase(vm: AppViewModel, nummer: Int, n: Nachricht) {
                         ProgrammierText(n.text, Modifier.weight(1f), farbe = f.text)
                     }
                     "fehler", "abgebrochen" -> Text(n.text, form, color = f.gefahr, fontSize = 15.sp, lineHeight = 21.sp)
-                    else -> AntwortText(n.text, form)
+                    else -> {
+                        // Dynamisches Design (experimentell): nur mit gültigem Layout an der Antwort, sonst der bisherige Text.
+                        // Ausgeschaltet oder ohne Layout (alte Chats, Sprache) bleibt alles wie im klassischen Design.
+                        val layout = if (vm.einstellungen.dynamischesDesign && n.darstellung.isNotEmpty()) remember(n.darstellung) { de.frank.jarvis.darstellung.A2uiLayout.lesen(n.darstellung) } else null
+                        if (layout != null) de.frank.jarvis.darstellung.DynamischeAntwort(layout, n.text, form) else AntwortText(n.text, form)
+                    }
                 }
             }
             // Bilder und PDFs zur Antwort (etwa vom Ergebnis eines Agenten) direkt darunter.

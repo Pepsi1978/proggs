@@ -584,6 +584,9 @@ class Einstellungen private constructor(context: Context) {
 
     /** Farbdesign: blau (Jarvis) oder gold (wie Geniale Ideen); hell oder dunkel regelt [modus]. */
     var design: String get() = s("design", "blau"); set(v) = put { putString("design", v) }
+    /** Antwortdesign im Chat: „klassisch“ (Text wie bisher, Vorgabe) oder „dynamisch“ (experimentell, A2UI-Bausteine zusätzlich zum Text). */
+    var antwortDesign: String get() = s("antwort_design", "klassisch"); set(v) = put { putString("antwort_design", v) }
+    val dynamischesDesign: Boolean get() = antwortDesign == "dynamisch"
     /** Ansicht der Ablage wie im Windows-Explorer: gross, mittel, klein (Kacheln), details oder liste. */
     var ablageAnsicht: String get() = s("ablage_ansicht", "mittel"); set(v) = put { putString("ablage_ansicht", v) }
     /** Sortierung der Ablage: neueste, aelteste, name, groesse oder quelle. */

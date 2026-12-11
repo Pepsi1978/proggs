@@ -65,7 +65,9 @@ enum class Reiter(val anzeige: String, val kurz: String = anzeige) { JARVIS("Jar
  * Eine Nachricht im Gespräch. [art]: „antwort“, „fehler“ (Fehlermeldung statt Antwort, geht nicht ans Modell) oder
  * „abgebrochen“ (Franks Frage blieb unbeantwortet). [kontext] sieht nur das Modell, etwa was in der Runde erledigt wurde.
  */
-data class Nachricht(val vonMir: Boolean, val text: String, val art: String = "antwort", val kontext: String = "", val anhaenge: List<String> = emptyList(), val bewertung: Int = 0, val tokens: Long = 0, val gedaechtnis: Long = 0, val ausgabe: Long = 0, val bereiche: String = "", val mail: String = "")
+data class Nachricht(val vonMir: Boolean, val text: String, val art: String = "antwort", val kontext: String = "", val anhaenge: List<String> = emptyList(), val bewertung: Int = 0, val tokens: Long = 0, val gedaechtnis: Long = 0, val ausgabe: Long = 0, val bereiche: String = "", val mail: String = "",
+    /** Dynamisches Antwortdesign: rohes A2UI-JSON zur Antwort (leer = nur Text; alte Chats haben nie eins). */
+    val darstellung: String = "")
 
 /** Ein Schritt für „Rückgängig“ in einer Merkliste: wie sich die eigene Änderung umkehren lässt, ohne fremde zu berühren. */
 private sealed class MerkSchritt {
@@ -220,6 +222,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val erledigt: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
         /** Tokens aller Modellanfragen dieser Runde; läuft im Koroutinen-Kontext mit. */
         val tokens = de.frank.jarvis.auth.TokenZaehler()
+        /** Dynamisches Antwortdesign: das geprüfte A2UI-JSON der fertigen Antwort (leer = keins). */
+        @Volatile var darstellung: String = ""
         /** Quelle des schon vorab gesprochenen ersten Satzes; null = noch nichts gesprochen. */
         var vorab: String? = null
         /** Die Auswahlkarte eines Programmierauftrags wurde schon vorgelesen, bevor das Modell fertig war. */
@@ -518,6 +522,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         if (vorlesen && aenderung.startsWith(de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.WERKZEUG_TITEL)) viewModelScope.launch { karteVorab(runde) }
                     }, bilder = beilage?.bilder.orEmpty(), beiAbbruch = { grund = it },
                     beiErstemSatz = if (!vorlesen || !vorabSatz) null else { satz -> viewModelScope.launch { ersterSatzVorab(runde, satz) } },
+                    // Dynamisches Antwortdesign nur getippt: Beim Vorlesen bliebe sonst der Rest der Antwort hinter dem Layout zurück.
+                    beiDarstellung = if (vorlesen || !einstellungen.dynamischesDesign) null else { layout -> runde.darstellung = layout },
                     beiTokenlimit = { stand -> runde.wartet = true; if (try { tokenlimitFragen(stand) } finally { runde.wartet = false }) null else "Tokenlimit von ${Einstellungen.tokenlimitLabel(stand.tokenGrenze)} erreicht, von Frank abgebrochen" })
                     ?: (if (!agent.verbunden) JarvisAgent.NICHT_VERBUNDEN else agent.ersatzText(grund)).also { art = "fehler" }
             } catch (e: CancellationException) {
@@ -749,7 +755,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Fehlermeldungen gehen nicht ans Modell: Was in der Runde schon erledigt wurde, hängt deshalb an der Frage
         // (wie bei einem Abbruch), sonst führte „versuch es nochmal“ alles ein zweites Mal aus.
         val frageNotiz = if (art == "fehler") erledigtNotiz("Bereits erledigt, bevor die Runde abbrach", runde.erledigt) else ""
-        val neu = Nachricht(false, antwort, art, if (art == "fehler") "" else erledigtNotiz("Erledigt in dieser Antwort", runde.erledigt), tokens = runde.tokens.tokens, gedaechtnis = runde.tokens.gedaechtnis, ausgabe = runde.tokens.ausgabe, bereiche = runde.tokens.bereiche.joinToString(", "))
+        val neu = Nachricht(false, antwort, art, if (art == "fehler") "" else erledigtNotiz("Erledigt in dieser Antwort", runde.erledigt), tokens = runde.tokens.tokens, gedaechtnis = runde.tokens.gedaechtnis, ausgabe = runde.tokens.ausgabe, bereiche = runde.tokens.bereiche.joinToString(", "),
+            darstellung = if (art == "fehler") "" else runde.darstellung)
         if (runde.sitzung == sitzungId) {
             rundeInsOffene(runde, frageNotiz, neu, vorlesen)
             return
@@ -762,7 +769,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (runde.sitzung == sitzungId) true else {
                     withContext(Dispatchers.IO) {
                         if (frageNotiz.isNotEmpty()) de.frank.jarvis.data.Gespraeche.letzteFrageKontext(getApplication(), runde.sitzung, frageNotiz)
-                        de.frank.jarvis.data.Gespraeche.anhaengen(getApplication(), runde.sitzung, de.frank.jarvis.data.GespeicherteNachricht(false, neu.text, neu.art, neu.kontext, tokens = neu.tokens, gedaechtnis = neu.gedaechtnis, ausgabe = neu.ausgabe, bereiche = neu.bereiche))
+                        de.frank.jarvis.data.Gespraeche.anhaengen(getApplication(), runde.sitzung, de.frank.jarvis.data.GespeicherteNachricht(false, neu.text, neu.art, neu.kontext, tokens = neu.tokens, gedaechtnis = neu.gedaechtnis, ausgabe = neu.ausgabe, bereiche = neu.bereiche, darstellung = neu.darstellung))
                     }
                     false
                 }
@@ -3788,7 +3795,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val id = sitzungId ?: de.frank.jarvis.data.Gespraeche.neueId().also { sitzungId = it; sitzungErstellt = System.currentTimeMillis() }
         val erstellt = sitzungErstellt
         val projekt = sitzungProjekt
-        val stand = gespraech.map { de.frank.jarvis.data.GespeicherteNachricht(it.vonMir, it.text, it.art, it.kontext, it.anhaenge, it.bewertung, it.tokens, it.gedaechtnis, it.ausgabe, it.bereiche, it.mail) }
+        val stand = gespraech.map { de.frank.jarvis.data.GespeicherteNachricht(it.vonMir, it.text, it.art, it.kontext, it.anhaenge, it.bewertung, it.tokens, it.gedaechtnis, it.ausgabe, it.bereiche, it.mail, it.darstellung) }
         offenesGespraechMerken(id, letzteAktivitaet)
         viewModelScope.launch {
             // Nur dieses eine Gespräch schreiben und in der Liste ersetzen, statt alle Dateien neu zu lesen.
@@ -4157,7 +4164,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             programmierGespraech = id
             val geladen = de.frank.jarvis.data.Gespraeche.laden(app, id)
             if (geladen != null) {
-                gespraech.addAll(geladen.second.map { Nachricht(it.vonMir, it.text, it.art, it.kontext, it.anhaenge, it.bewertung, it.tokens, it.gedaechtnis, it.ausgabe, it.bereiche, it.mail) })
+                gespraech.addAll(geladen.second.map { Nachricht(it.vonMir, it.text, it.art, it.kontext, it.anhaenge, it.bewertung, it.tokens, it.gedaechtnis, it.ausgabe, it.bereiche, it.mail, it.darstellung) })
                 sitzungId = id
                 sitzungErstellt = geladen.first.erstellt
                 sitzungProjekt = geladen.first.projekt
@@ -4209,7 +4216,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 sitzungId?.takeIf { it != id }?.let { vorherigeSitzung = it }
                 ansichtStand++
                 gespraech.clear()
-                gespraech.addAll(geladen.second.map { Nachricht(it.vonMir, it.text, it.art, it.kontext, it.anhaenge, it.bewertung, it.tokens, it.gedaechtnis, it.ausgabe, it.bereiche, it.mail) })
+                gespraech.addAll(geladen.second.map { Nachricht(it.vonMir, it.text, it.art, it.kontext, it.anhaenge, it.bewertung, it.tokens, it.gedaechtnis, it.ausgabe, it.bereiche, it.mail, it.darstellung) })
                 sitzungId = id
                 sitzungErstellt = geladen.first.erstellt
                 sitzungProjekt = geladen.first.projekt

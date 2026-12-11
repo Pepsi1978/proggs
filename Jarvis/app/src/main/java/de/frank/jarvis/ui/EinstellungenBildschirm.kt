@@ -633,6 +633,12 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("system" to "Automatisch", "hell" to "Hell", "dunkel" to "Dunkel").forEach { (id, name) -> Chip(name, aktiv = e.modus == id) { e.modus = id } }
                 }
+                Unterzeile("Antwortdesign")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("klassisch" to "Klassisch", "dynamisch" to "Dynamisch").forEach { (id, name) -> Chip(name, aktiv = e.antwortDesign == id) { e.antwortDesign = id } }
+                }
+                Text("Dynamisch (experimentell): Getippte Antworten zeigen, wo es passt, zusätzlich Karten, Bilder, Tabellen, Diagramme und Vergleiche; der ganze Text bleibt aufklappbar. Gesprochene Antworten bleiben unverändert, alte Chats lesbar.",
+                    color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 Unterzeile("Seitenleiste öffnen")
                 // Während des Ziehens nur hier merken, gespeichert wird beim Loslassen.
                 var wischen by remember(e.leistenWischen) { mutableFloatStateOf(e.leistenWischen.toFloat()) }

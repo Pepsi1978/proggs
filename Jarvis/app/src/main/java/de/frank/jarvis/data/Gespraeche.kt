@@ -39,7 +39,9 @@ data class GespeicherteNachricht(val vonMir: Boolean, val text: String, val art:
     /** Davon geschätzt fürs Live-Gedächtnis, vom Modell selbst erzeugt (Denken und Antwort), und die geladenen Gedächtnis-Bereiche. */
     val gedaechtnis: Long = 0, val ausgabe: Long = 0, val bereiche: String = "",
     /** Die E-Mail hinter „Erklären“ (nur Daten fürs Modell, eigenes Feld, damit Notizen in [kontext] sie nie überschreiben). */
-    val mail: String = "")
+    val mail: String = "",
+    /** Dynamisches Antwortdesign: rohes A2UI-JSON (fehlt in alten Dateien, dann bleibt es beim Text). */
+    val darstellung: String = "")
 
 /**
  * Jedes Gespräch mit Jarvis als eigene Datei unter `files/gespraeche/<id>.json`, damit Frank alte Gespräche in der
@@ -151,7 +153,7 @@ object Gespraeche {
         val nachrichten = (0 until a.length()).map {
             a.getJSONObject(it).let { n ->
                 val anh = n.optJSONArray("anhaenge")?.let { l -> (0 until l.length()).map { k -> l.getString(k) } }.orEmpty()
-                GespeicherteNachricht(n.optBoolean("mir"), n.optString("text"), n.optString("art", "antwort"), n.optString("kontext"), anh, n.optInt("bewertung"), n.optLong("tokens"), n.optLong("gedaechtnis"), n.optLong("ausgabe"), n.optString("bereiche"), n.optString("mail"))
+                GespeicherteNachricht(n.optBoolean("mir"), n.optString("text"), n.optString("art", "antwort"), n.optString("kontext"), anh, n.optInt("bewertung"), n.optLong("tokens"), n.optLong("gedaechtnis"), n.optLong("ausgabe"), n.optString("bereiche"), n.optString("mail"), n.optString("darstellung"))
             }
         }
         sitzungAus(j, id) to nachrichten
@@ -207,7 +209,7 @@ object Gespraeche {
                                 if (n.tokens > 0) put("tokens", n.tokens)
                     if (n.gedaechtnis > 0) put("gedaechtnis", n.gedaechtnis)
                     if (n.ausgabe > 0) put("ausgabe", n.ausgabe)
-                    if (n.bereiche.isNotEmpty()) put("bereiche", n.bereiche)
+                    if (n.bereiche.isNotEmpty()) put("bereiche", n.bereiche); if (n.darstellung.isNotEmpty()) put("darstellung", n.darstellung)
                             })
                         }
                     })
@@ -304,7 +306,7 @@ object Gespraeche {
                     if (n.tokens > 0) put("tokens", n.tokens)
                     if (n.gedaechtnis > 0) put("gedaechtnis", n.gedaechtnis)
                     if (n.ausgabe > 0) put("ausgabe", n.ausgabe)
-                    if (n.bereiche.isNotEmpty()) put("bereiche", n.bereiche)
+                    if (n.bereiche.isNotEmpty()) put("bereiche", n.bereiche); if (n.darstellung.isNotEmpty()) put("darstellung", n.darstellung)
                 })
                 j.put("geaendert", System.currentTimeMillis())
                 if (n.art in PROGRAMMIER_ARTEN) j.put("programmierung", true)
