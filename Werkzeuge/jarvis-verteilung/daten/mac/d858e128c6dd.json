@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "JarvisMac liest das Repo lokal aus ~/proggs, ohne GitHub-API und ohne GitHub-Schlüssel; nichts zu bereinigen",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-12T00:30:42+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T00:31:33+01:00"
 }
