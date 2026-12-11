@@ -23,3 +23,5 @@
 | 13 | `/agents` `/doctor` `/config` `/permissions` → "isn't available" | Settings-Datei direkt editieren oder Befehl in der eigenständigen CLI | §J3 |
 | 14 | Skript/CI/Pipe gewünscht (`-p`, `--output-format`) | Geht im Desktop NICHT — bewusst in die CLI/Agent SDK wechseln | §J1 |
 | 15 | macOS: "Claude is damaged" / schwarzer Hauptbereich | Notarisierungs-/Asar-Problem; App updaten, sonst CLI; `xattr` hilft oft nicht | §A8 |
+| 16 | CLI-Verknüpfung nach Windows-Neustart: Fenster blitzt auf + schließt sofort (5-6 Klicks nötig) | NIE per Vorab-Heuristik lösen — Launcher muss NACH dem Start verifizieren + automatisch wiederholen (`Start-WtCliRobust` in `~/start-wt-common.ps1`) | §O1 |
+| 17 | "Wie starte ich Plugin X?" — X taucht in Claude Code nirgends auf (z. B. **Claude Science**) | Prüfen, ob X ein **Chat-Plugin** (claude.ai/Chat-Tab) statt Claude-Code-Plugin ist → dort über **+**-Menü starten, nicht im Code-Tab suchen | §J9 |

@@ -32,6 +32,7 @@
 | 14 | Skript/CI/Pipe gewünscht (`-p`, `--output-format`) | Geht im Desktop NICHT — bewusst in die CLI/Agent SDK wechseln | §J1 |
 | 15 | macOS: "Claude is damaged" / schwarzer Hauptbereich | Notarisierungs-/Asar-Problem; App updaten, sonst CLI; `xattr` hilft oft nicht | §A8 |
 | 16 | CLI-Verknüpfung nach Windows-Neustart: Fenster blitzt auf + schließt sofort (5-6 Klicks nötig) | NIE per Vorab-Heuristik lösen — Launcher muss NACH dem Start verifizieren + automatisch wiederholen (`Start-WtCliRobust` in `~/start-wt-common.ps1`) | §O1 |
+| 17 | "Wie starte ich Plugin X?" — X taucht in Claude Code nirgends auf (z. B. **Claude Science**) | Prüfen, ob X ein **Chat-Plugin** (claude.ai/Chat-Tab) statt Claude-Code-Plugin ist → dort über **+**-Menü starten, nicht im Code-Tab suchen | §J9 |
 
 ---
 
@@ -504,6 +505,18 @@
 **Versionen:** alle.
 **FIX:** Desktop-Shortcuts nutzen (`Cmd/Ctrl+/` zeigt alle; `Cmd/Ctrl+Shift+M` Permission-Mode, `Ctrl+O` View-Modes).
 **Quelle:** code.claude.com/docs/en/desktop (offiziell).
+
+### §J9. Chat-Plugins (z. B. **Claude Science**) gibt es im Code-Tab nicht — "Wie starte ich das Plugin?"  [selbst erlebt 2026-12-11]
+**Symptom:** Ein Anthropic-"Plugin" (aktuell: **Claude Science**) soll gestartet werden, ist aber weder in `~/.claude/plugins/` (installed_plugins/Marketplaces/Directory-Cache) noch per Slash-Befehl oder Skill im Code-Tab/CLI zu finden.
+**Ursache:** Es gibt **zwei getrennte Plugin-Welten**: (1) **Claude-Code-Plugins** (lokal, `~/.claude/plugins`, Skills/Agents/Hooks/MCP — z. B. `bio-research`) und (2) **Chat-Plugins** auf claude.ai, die serverseitig im **Chat** laufen (Web, Chat-Tab der Desktop-App, Mobile). Claude Science gehört zu (2): Code läuft standardmäßig in Anthropics Cloud-Sandbox, nicht lokal. Im Code-Tab/CLI existiert es schlicht nicht.
+**Versionen:** Claude Science in Claude = Beta (Pro/Max/Ultra/Team/Enterprise, schrittweiser Rollout, nicht Free, nicht HIPAA). Die **eigenständige Claude-Science-Desktop-App** (macOS/Windows 11/Linux) wird abgekündigt: kein Download mehr, läuft bis 16.12.2026 (Enterprise 08.01.2027); Umzug via claude.ai/move-claude-science.
+**FIX (Startweg):**
+1. Einmalig **am Computer** auf `https://claude.ai/science` → **"Turn on Claude Science"** (Team/Enterprise: erst Owner unter *Organization settings → Claude Science* → **Set up**, Direktlink `claude.ai/admin-settings/claude-science`).
+2. Plugin-Sets wählen: **"Claude Science: Research and analysis"** (Pflicht) und optional **"Claude Science: Life sciences"** (PubMed/bioRxiv/ChEMBL/Clinical Trials).
+3. Einstellungen an: **"Create and edit files"** (bzw. *Code execution and file creation*), **"Allow plugin-listed web requests"**, **"Use the internet while making files"**.
+4. Neuer Chat (nicht Inkognito, nicht in den neuen Projekten-Beta) → Daten anhängen (Ordner: Desktop-App **+ → Add folder**) → **+ → "Science"** oder im Prompt "Nutze Claude Science …" → Code-Ausführung bestätigen (Manual→Auto reduziert Rückfragen). **Kein Slash-Befehl.**
+**Prävention (Erkennungsregel):** Bei "Wie starte ich Plugin X?" ZUERST lokal prüfen (`grep -i X ~/.claude/plugins/installed_plugins.json plugin-directory-cache-v2.json`); kein Treffer → sehr wahrscheinlich Chat-Plugin/Connector → offizielle Doku `claude.com/docs/...` bzw. `support.claude.com` lesen statt im Harness zu suchen.
+**Quelle:** support.claude.com/en/articles/16563838-get-started-with-claude-science; claude.com/docs/claude-science-in-claude/get-started; claude.com/docs/claude-science-in-claude/whats-different-in-claude (offiziell, gelesen 2026-12-11).
 
 ---
 
