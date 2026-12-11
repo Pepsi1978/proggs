@@ -1068,6 +1068,7 @@
     {"versionCode": 1059, "versionName": "1.8.1048", "stand": "11.12.2026, 13:03 Uhr", "notiz": "Ein Ja mit Zusätzen auf einen Vorschlag von Jarvis, etwa „Ja, übergib das. Außerdem …“, startet ebenfalls direkt mit Opus 5.5."},
     {"versionCode": 1060, "versionName": "1.8.1049", "stand": "11.12.2026, 14:01 Uhr", "notiz": "Der GitHub-Schlüssel wird von mitkopiertem Beiwerk wie Anführungszeichen, „Bearer“, Zeilenumbrüchen oder unsichtbaren Zeichen bereinigt, und bei einer Ablehnung sagt Jarvis genauer, ob der eingetragene Wert überhaupt wie ein GitHub-Schlüssel aussieht."},
     {"versionCode": 1061, "versionName": "1.8.1050", "stand": "11.12.2026, 14:07 Uhr", "notiz": "Lehnt GitHub den Schlüssel ab, liest Jarvis das öffentliche Repo und das OpenLauncher-Angebot trotzdem ohne Schlüssel und meldet den abgelehnten Schlüssel weiterhin; die Bereinigung erkennt mehr mitkopiertes Beiwerk."},
-    {"versionCode": 1062, "versionName": "1.8.1051", "stand": "11.12.2026, 14:36 Uhr", "notiz": "Die Ruhepuls-Skala auf der Biomarker-Karte zeigt niedrige Werte jetzt links in Grün und hohe rechts in Rot, ein sinkender Ruhepuls wandert also in den grünen Bereich."}
+    {"versionCode": 1062, "versionName": "1.8.1051", "stand": "11.12.2026, 14:36 Uhr", "notiz": "Die Ruhepuls-Skala auf der Biomarker-Karte zeigt niedrige Werte jetzt links in Grün und hohe rechts in Rot, ein sinkender Ruhepuls wandert also in den grünen Bereich."},
+    {"versionCode": 1063, "versionName": "1.8.1052", "stand": "11.12.2026, 14:38 Uhr", "notiz": "Die Biomarker-Karte stürzt bei sehr schmaler Darstellung nicht mehr ab und meldet, wenn die Werte nicht gelesen werden konnten."}
 ]
 }

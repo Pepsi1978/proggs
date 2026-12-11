@@ -111,7 +111,10 @@ fun BiomarkerStartVorladen() {
             runCatching {
                 BioAuswertung(context).rufe("auswertung", JSONObject().put("tage", 30).put("metriken", JSONArray(listOf("erholung", "hrv", "ruhepuls", "tiefschlaf_prozent", "schlafdauer", "vo2max"))))
             }.getOrNull()
-        } ?: return@LaunchedEffect
+        } ?: run {
+            if (nummer == s.lesung.get()) s.probleme = listOf("Werte konnten nicht gelesen werden, angezeigt ist der letzte Stand")
+            return@LaunchedEffect
+        }
         if (nummer != s.lesung.get()) return@LaunchedEffect
         val liste = antwort.optJSONArray("metriken") ?: JSONArray()
         s.zeilen = (0 until liste.length()).map { i ->
@@ -287,7 +290,7 @@ private fun FarbSkala(s: BioSkala) {
         drawCircle(f.hgOben, 5.dp.toPx(), androidx.compose.ui.geometry.Offset(sx, y))
         drawCircle(f.text, 3.5.dp.toPx(), androidx.compose.ui.geometry.Offset(sx, y))
         val t = messer.measure("Ø " + s.schnittText, stil)
-        val tx = (sx - t.size.width / 2f).coerceIn(0f, size.width - t.size.width)
+        val tx = (sx - t.size.width / 2f).coerceIn(0f, maxOf(0f, size.width - t.size.width))
         drawText(t, topLeft = androidx.compose.ui.geometry.Offset(tx, y - dicke / 2 - 3.dp.toPx() - t.size.height))
         // Aktueller Wert: kräftiger Strich quer über die Linie.
         val ax = x(s.aktuell)
