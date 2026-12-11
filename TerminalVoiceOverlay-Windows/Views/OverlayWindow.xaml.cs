@@ -616,19 +616,22 @@ namespace TerminalVoiceOverlay.Views
             // waehrend einer Aufnahme sichtbar bleibt und der Show()-Branch
             // uebersprungen wird.
             //
-            // Loesung: Alle 2,5 s die Pille (und sichtbare Children) per
-            // SetWindowPos(HWND_TOPMOST, NOMOVE|NOSIZE|NOACTIVATE) zurueck
-            // auf absolute Topmost-Position kicken. NOACTIVATE verhindert,
-            // dass die Pille dabei den Fokus klaut. Kein Sichtbarwerden,
-            // kein Aufflackern, kein Klau von Tastatur-Fokus — nur Z-Order.
+            // Loesung (Flacker-Fix 2026-12-11): Alle 2,5 s pruefen, und NUR wenn
+            // die Pille sichtbar ist UND ein fremdes sichtbares Fenster eines
+            // unserer sichtbaren Fenster (Pille, Board, Eingabe, Historie,
+            // Titel) ueberlappt, per SetWindowPos(HWND_TOPMOST, NOMOVE|NOSIZE|
+            // NOACTIVATE) zurueck nach oben. Zusaetzlich alle 20 s blind, solange
+            // sichtbar (Win11-24H2-DWM-Bug, Almanach windows-overlay A1: dort
+            // meldet die Z-Order-Liste "oben", obwohl DWM die Pille verdeckt).
+            // Versteckt passiert NIE etwas: das blinde Umsortieren alle 2,5 s
+            // (auch versteckt) liess den Bildschirm ueber GPU-gezeichneten Apps
+            // wie Claude Desktop flackern (Almanach A6/A18).
             _topmostAssertTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
-            // Flicker fix 2026-12-11: only re-assert when a foreign window really
-            // covers the visible pill. A blind SetWindowPos(HWND_TOPMOST) every
-            // 2.5 s (also while hidden) re-sorted the topmost band above GPU-
-            // composed apps like Claude Desktop and made the screen flicker.
+            int topmostTicks = 0;
             _topmostAssertTimer.Tick += (_, _) =>
             {
-                if (IsVisible && IsCoveredByForeignWindow()) ReassertTopmostIfVisible();
+                if (!IsVisible) { topmostTicks = 0; return; }
+                if (++topmostTicks % 8 == 0 || AnyOwnWindowCovered()) ReassertTopmostIfVisible();
             };
             _topmostAssertTimer.Start();
 
@@ -2487,6 +2490,7 @@ namespace TerminalVoiceOverlay.Views
                     // Eingabefenster darueber (Frank-Bug 2026-06-11).
                     iw.ReassertOpenToolTipTopmost();
                 }
+                if (_promptPanel?.HistoryWindow is { IsVisible: true } hw) ForceTopmost(hw);
             }
             catch (Exception ex)
             {
@@ -2494,24 +2498,36 @@ namespace TerminalVoiceOverlay.Views
             }
         }
 
+        /// <summary>True if any of our visible windows (pill, board, input, history, title) is covered.</summary>
+        private bool AnyOwnWindowCovered() =>
+            IsCoveredByForeignWindow(this)
+            || (_promptPanel is { IsVisible: true } pp && IsCoveredByForeignWindow(pp))
+            || (_promptPanel?.InputWindow is { IsVisible: true } iw && IsCoveredByForeignWindow(iw))
+            || (_promptPanel?.HistoryWindow is { IsVisible: true } hw && IsCoveredByForeignWindow(hw))
+            || (_quickTitleWin is { IsVisible: true } qt && IsCoveredByForeignWindow(qt));
+
         /// <summary>
-        /// True if a visible window of another process lies above the pill in the
-        /// z-order and overlaps it. Only then is a topmost re-assert needed
+        /// True if a really drawn window of another process lies above <paramref name="w"/>
+        /// in the z-order and overlaps it. Only then is a topmost re-assert needed
         /// (bug almanac windows-overlay A6/A18: never re-assert blindly on a timer).
+        /// Cloaked and click-through windows draw nothing over us and are ignored.
         /// </summary>
-        private bool IsCoveredByForeignWindow()
+        private static bool IsCoveredByForeignWindow(Window w)
         {
             try
             {
-                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-                if (hwnd == IntPtr.Zero || !Win32.GetWindowRect(hwnd, out var me)) return false;
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+                if (hwnd == IntPtr.Zero || !TryGetVisibleBounds(hwnd, out var me)) return false;
                 uint ownPid = (uint)Environment.ProcessId;
                 IntPtr above = Win32.GetWindow(hwnd, Win32.GW_HWNDPREV);
-                for (int i = 0; i < 512 && above != IntPtr.Zero; i++)
+                for (int i = 0; above != IntPtr.Zero; i++)
                 {
+                    if (i >= 512) return true; // walk cut short: unknown, re-assert to be safe
                     if (Win32.IsWindowVisible(above)
                         && Win32.GetWindowThreadProcessId(above, out uint pid) != 0 && pid != ownPid
-                        && Win32.GetWindowRect(above, out var r)
+                        && !(Win32.DwmGetWindowAttribute(above, Win32.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+                        && (Win32.GetWindowLong(above, Win32.GWL_EXSTYLE) & Win32.WS_EX_TRANSPARENT) == 0
+                        && TryGetVisibleBounds(above, out var r)
                         && r.Left < me.Right && r.Right > me.Left && r.Top < me.Bottom && r.Bottom > me.Top)
                         return true;
                     above = Win32.GetWindow(above, Win32.GW_HWNDPREV);
@@ -2523,6 +2539,15 @@ namespace TerminalVoiceOverlay.Views
                 Console.WriteLine($"IsCoveredByForeignWindow: {ex.Message}");
                 return true; // fail-safe: behave like before (re-assert)
             }
+        }
+
+        /// <summary>Real window rect (DWM frame bounds, without the invisible resize border); falls back to GetWindowRect.</summary>
+        private static bool TryGetVisibleBounds(IntPtr hwnd, out Win32.RECT r)
+        {
+            if (Win32.DwmGetWindowAttribute(hwnd, Win32.DWMWA_EXTENDED_FRAME_BOUNDS, out r,
+                    System.Runtime.InteropServices.Marshal.SizeOf<Win32.RECT>()) == 0)
+                return r.Right > r.Left && r.Bottom > r.Top;
+            return Win32.GetWindowRect(hwnd, out r) && r.Right > r.Left && r.Bottom > r.Top;
         }
 
         private static void ForceTopmost(Window w)

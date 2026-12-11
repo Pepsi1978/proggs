@@ -82,8 +82,8 @@ and its timestamp derive from it at build time.
 ## Sister Project (CRITICAL)
 
 **ClaudeVoiceOverlay-Windows** shares ~80% of the code.
-When changing ANY shared file, ALWAYS apply the same change to:
-`ClaudeVoiceOverlay-Windows/`
+**CVO was retired on 11.12.2026** (Frank only uses TVO; autostart removed, not built anymore):
+do NOT mirror changes into `ClaudeVoiceOverlay-Windows/` anymore. The notes below are history.
 
 ### Shared files (nearly identical):
 Config.cs, AudioRecorder.cs, GroqWhisperClient.cs, GeminiClient.cs,

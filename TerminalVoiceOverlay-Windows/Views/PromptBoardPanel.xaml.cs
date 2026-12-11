@@ -77,6 +77,7 @@ public partial class PromptBoardPanel : Window
     /// fenster muss seinen neuen Andock-Partner kennen).
     /// </summary>
     public PromptInputWindow? InputWindow => _inputWindow;
+    public PromptHistoryWindow? HistoryWindow => _historyWindow;
 
     /// <summary>
     /// Fires while the user right-click drags the panel itself. The
