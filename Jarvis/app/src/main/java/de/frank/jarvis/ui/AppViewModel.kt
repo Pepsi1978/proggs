@@ -508,7 +508,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Stimmt Frank einem Programmier-Angebot von Jarvis zu, startet der Auftrag ohne Modellwahl mit Opus 5.5 (Franks Regel vom 11.12.2026).
             vorschlag = de.frank.jarvis.faehigkeit.VorschlagRegel.stand(
                 gespraech.take(frage).map { de.frank.jarvis.faehigkeit.VorschlagRegel.Zug(it.vonMir, it.art, it.text) } +
-                    de.frank.jarvis.faehigkeit.VorschlagRegel.Zug(true, "antwort", text)))
+                    de.frank.jarvis.faehigkeit.VorschlagRegel.Zug(true, "antwort", text)), frage = frage)
         // Fragte Jarvis erst zurück, gehören die Anhänge der Nachricht davor weiter zu diesem Auftrag, solange sie noch nicht übertragen sind.
         val mitgehend = anhaenge.ifEmpty {
             gespraech.take(frage).lastOrNull { it.vonMir }?.anhaenge.orEmpty()

@@ -6,6 +6,7 @@ import java.util.Locale
  * Franks Regel vom 11.12.2026: Schlägt Jarvis selbst die Übergabe an den Programmierer vor und stimmt Frank zu, startet der Auftrag
  * ohne Modellwahl mit Claude Opus 5.5 und den Standardvorgaben. Direkte Aufträge von Frank behalten die Knöpfe.
  * Entschieden wird am gespeicherten Gespräch (übersteht Neustart und Gesprächsmodell-Wechsel), nicht an der Deutung des Modells.
+ * Im Zweifel KEIN: Dann kommt wie bisher die Karte, nie ein ungewollter Opus-Start.
  */
 object VorschlagRegel {
     /** Kein Angebot von Jarvis im Blick. */
@@ -20,36 +21,74 @@ object VorschlagRegel {
     private fun normiert(text: String) = text.lowercase(Locale.GERMAN).replace(Regex("\\s+"), " ").trim()
     private fun woerter(text: String) = normiert(text).split(Regex("[\\s,.!?;:]+")).filter { it.isNotEmpty() }
 
+    /** Worum es im Angebot geht: Übergabe eines Auftrags, nicht Nachtrag, Rückfrage oder Stand einer laufenden Sitzung. */
+    private val uebergabeWort = Regex("programmier|auftrag|umsetzen lassen|übergeb|claude code|\\bopus\\b")
+    private val keinNeuerAuftrag = Regex("nachtrag|nachfrag|bescheid|\\bstatus|wie weit|\\bstand\\b|fragen, (wie|ob|was|warum)")
+    private val angebotsFrage = Regex("\\b(soll ich|möchtest du|willst du|darf ich|sollen wir|wollen wir)\\b")
+
     /** Bietet Jarvis' Antwort die Übergabe an den Programmierer an („Soll ich das an den Programmierer übergeben als Auftrag?“)? */
     fun angebot(text: String): Boolean {
         val t = normiert(text)
-        // Die Frage selbst muss den Programmierer nennen; ein bloßer Bericht über einen Auftrag ist kein Angebot.
-        return t.split(Regex("(?<=[?.!])\\s|\\n")).any { satz ->
-            Regex("programmier").containsMatchIn(satz) &&
-                (satz.trimEnd().endsWith("?") || Regex("\\b(soll ich|möchtest du|willst du|darf ich|sollen wir)\\b").containsMatchIn(satz))
+        return t.split(Regex("(?<=[?.!])\\s")).any { satz ->
+            uebergabeWort.containsMatchIn(satz) && !keinNeuerAuftrag.containsMatchIn(satz) &&
+                (satz.trimEnd().endsWith("?") || angebotsFrage.containsMatchIn(satz))
         }
     }
 
     private val jaAnfang = setOf("ja", "jo", "jep", "jawohl", "gern", "gerne", "okay", "ok", "klar", "genau", "bitte", "mach", "machs", "mach's",
-        "übergib", "übergebe", "übergeben", "schick", "schicke", "los", "super", "prima", "gut", "einverstanden", "sicher", "unbedingt", "auf jeden fall")
-    private val vorbehalt = setOf("nein", "nee", "nö", "nicht", "kein", "keine", "keinen", "aber", "erst", "später", "warte", "stopp", "stop", "noch nicht", "lieber")
+        "übergib", "übergebe", "übergeben", "schick", "schicke", "los", "super", "prima", "gut", "einverstanden", "sicher", "unbedingt", "lass")
+    private val vorbehalt = setOf("nein", "nee", "nö", "nicht", "kein", "keine", "keinen", "aber", "erst", "später", "warte", "stopp", "stop", "lieber",
+        "sein", "stattdessen", "statt", "anders", "außerdem", "zusätzlich")
+    private val absage = setOf("nein", "nee", "nö", "stopp", "stop", "vergiss", "abbrechen", "nicht")
 
-    /** Knappe, vorbehaltlose Zustimmung („Ja“, „Ja, übergib das bitte“, „Gerne, schick es an den Programmierer“). */
+    /** Knappe, vorbehaltlose Zustimmung („Ja“, „Ja, übergib das bitte“, „Lass das den Programmierer machen“). */
     fun zustimmung(zeile: String): Boolean {
         val t = normiert(zeile)
         val w = woerter(t)
         if (w.isEmpty() || w.size > 12 || '?' in t) return false
         if (w.first() !in jaAnfang && !t.startsWith("auf jeden fall")) return false
-        return w.none { it in vorbehalt } && !t.contains("noch nicht")
+        return w.none { it in vorbehalt } && !eigeneVorgabe(t) && !eigenerInhalt(t)
     }
 
-    /** Ein eigener, direkter Programmierauftrag von Frank („Programmiere in Jarvis …“, „Schick das an den Programmierer“). */
+    /** Absage auf das Angebot („Nein“, „Vergiss es“, „Lass es sein“). */
+    fun absage(zeile: String): Boolean {
+        val t = normiert(zeile)
+        return woerter(t).firstOrNull() in absage || Regex("\\blass (es|das|mal)\\b.*\\bsein\\b|\\bnicht nötig\\b").containsMatchIn(t)
+    }
+
+    /**
+     * Nennt Frank selbst ein anderes Modell, ein CLI, einen Effort, ein Profil, einen Modus oder einen Rechner? Dann gilt seine Angabe
+     * (bisheriger Weg), nicht der Opus-Automatismus. „Opus“ oder „Claude“ zählt nicht: Das ist ja gerade der Standard.
+     */
+    fun eigeneVorgabe(zeile: String): Boolean = Regex(
+        "\\b(sol|gpt|astra|terra|luna|kimi|k3|gemini|neon|argon|hydrogen|fable|sonnet|haiku|codex|opencode|open code|antigravity|effort|profil|modus|" +
+            "minimal|strikt|gründlich|schnellmodus|cloud|server|windows|power-?pc|laptop)\\b"
+    ).containsMatchIn(normiert(zeile))
+
+    private val fuellwort = setOf("das", "es", "ihn", "bitte", "mal", "so", "jetzt", "gleich", "doch", "ruhig", "dann", "auch", "gerne", "gern", "jarvis",
+        "an", "den", "dem", "programmierer", "weiter", "machen", "lassen", "ab", "damit")
+
+    /** Verlangt [zeile] (nach einem führenden „Ja“/„Okay“) selbst einen Inhalt („Okay, programmiere stattdessen in Aufgaben einen Filter“)? */
+    fun eigenerInhalt(zeile: String): Boolean {
+        val t = normiert(zeile).replace(Regex("^((ja|jo|okay|ok|gut|gerne|gern|klar|super|genau|hey|jarvis)[ ,.!]+)+"), "")
+        val m = Regex("^(bitte\\s+)?(programmier(e|t)?|bau(e|t)?|änder(e|t)?|mach(e|t)?|füg(e|t)?|erstell(e|t)?|entfern(e|t)?|ergänz(e|t)?|implementier(e|t)?|" +
+            "korrigier(e|t)?|reparier(e|t)?)\\b").find(t) ?: return false
+        // Was nach dem Verb kommt, ohne Füllwörter und ohne bloße Ortsangabe („in Jarvis“): Bleibt Inhalt, ist es ein eigener Auftrag.
+        val rest = t.substring(m.range.last + 1).replace(Regex("\\b(in|für|bei) [^\\s,.;:!?]+"), " ")
+        return woerter(rest).count { it !in fuellwort } >= 2
+    }
+
+    /** Ein eigener, direkter Programmierauftrag von Frank („Programmiere in Jarvis …“, „Mach in Jarvis einen Knopf“, „Schick das an den Programmierer“). */
     fun direkterAuftrag(zeile: String): Boolean {
         if (ProgrammiererVorlage.aktiv(zeile)) return true
         val t = normiert(zeile).replace(Regex("^(hey |ok |okay )?jarvis[,:]?\\s*"), "").replace(Regex("^bitte\\s+"), "")
-        return Regex("^(programmier(e)?|bau(e)?|änder(e)?|schick(e)?|übergib|gib|lass)\\b").containsMatchIn(t) &&
-            Regex("programmier|\\bbau|änder|\\bein\\b").containsMatchIn(t)
+        if (Regex("^(schick(e)?|übergib|gib|lass)\\b").containsMatchIn(t) && t.contains("programmier")) return true
+        if (Regex("\\b(kannst du|könntest du|ich (hätte gern|will|möchte|wünsche mir))\\b.{0,80}(programmier|einbau|\\bbau|änder|hinzufüg|implementier|ergänz)")
+                .containsMatchIn(t)) return true
+        return eigenerInhalt(t)
     }
+
+    private val verbrauchend = listOf(ProgrammierChat.ART_STATUS, ProgrammierChat.ART_MODELLWAHL, ProgrammierChat.ART_BERICHT)
 
     /**
      * Stand für Franks aktuelle Nachricht (letzter Zug von [zuege], das gespeicherte Gespräch bis dahin): Zählt nur, wenn Jarvis'
@@ -58,7 +97,7 @@ object VorschlagRegel {
      */
     fun stand(zuege: List<Zug>): String {
         val aktuell = zuege.lastOrNull()?.takeIf { it.vonMir } ?: return KEIN
-        if (ProgrammiererVorlage.aktiv(aktuell.text)) return KEIN
+        if (ProgrammiererVorlage.aktiv(aktuell.text) || absage(aktuell.text) || eigeneVorgabe(aktuell.text)) return KEIN
         val davor = zuege.dropLast(1)
         val antworten = davor.withIndex().filter { !it.value.vonMir && it.value.art == "antwort" && !it.value.text.startsWith("🔊") }
         val letzte = antworten.lastOrNull() ?: return KEIN
@@ -76,13 +115,13 @@ object VorschlagRegel {
             else -> return KEIN
         }
         // Seit dem Angebot ein Start, eine Modellkarte oder ein Bericht: verbraucht.
-        val seither = davor.drop(angebotIndex + 1)
-        if (seither.any { !it.vonMir && it.art in listOf(ProgrammierChat.ART_STATUS, ProgrammierChat.ART_MODELLWAHL, ProgrammierChat.ART_BERICHT) }) return KEIN
-        // Hat Frank den Auftrag vor dem Angebot selbst erteilt, ist das Angebot nur die Bestätigung seines eigenen Auftrags.
-        davor.take(angebotIndex).lastOrNull { it.vonMir }?.let { if (direkterAuftrag(it.text)) return KEIN }
-        if (direkterAuftrag(zustimmungsText) && !zustimmung(zustimmungsText)) return KEIN
-        // Eine Absage („Nein, …“, „Stopp“) gibt nie den Opus-Start frei, auch nicht mit vorschlag=true.
-        if (woerter(zustimmungsText).firstOrNull() in setOf("nein", "nee", "nö", "stopp", "stop", "lass", "vergiss", "abbrechen")) return KEIN
+        if (davor.drop(angebotIndex + 1).any { !it.vonMir && it.art in verbrauchend }) return KEIN
+        // Hat Frank den Auftrag vor dem Angebot selbst erteilt (auch mit Rückfragen dazwischen), ist das Angebot nur die Bestätigung
+        // seines eigenen Auftrags. Geprüft werden seine Nachrichten seit dem letzten Start bzw. der letzten Karte, höchstens vier.
+        val seitStart = davor.take(angebotIndex).let { l -> l.drop(l.indexOfLast { !it.vonMir && it.art in verbrauchend } + 1) }
+        if (seitStart.filter { it.vonMir }.takeLast(4).any { direkterAuftrag(it.text) }) return KEIN
+        if (absage(zustimmungsText) || eigeneVorgabe(zustimmungsText) || eigenerInhalt(zustimmungsText)) return KEIN
+        if (Regex("\\b(stattdessen|statt|außerdem|zusätzlich)\\b").containsMatchIn(normiert(zustimmungsText))) return KEIN
         return if (zustimmung(zustimmungsText)) ZUGESTIMMT else OFFEN
     }
 }

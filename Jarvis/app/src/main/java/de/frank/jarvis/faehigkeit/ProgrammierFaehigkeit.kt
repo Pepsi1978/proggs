@@ -562,14 +562,22 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 // wenn wirklich ein Angebot offen ist. Aus ChatGPT (kein Gespräch in Jarvis) zählt die Angabe allein. Ein von Frank genanntes Modell,
                 // ein Programmierer-Einstieg oder eine Antwort auf eine offene Karte gehen vor.
                 val jarvisVorschlag = knopfModell == null && freieAngabe == null && antwortModell == null && reviewSprache == null &&
-                    !ProgrammiererVorlage.aktiv(aktuell) && !modellGenannt(aktuell) && when {
-                        ausChatGpt || gespraech.isEmpty() || worte == null ->
-                            a.optBoolean("vorschlag") && a.optString("modell").trim().lowercase().let { it.isEmpty() || it == MODELL_OPUS }
+                    !ProgrammiererVorlage.aktiv(aktuell) && !VorschlagRegel.eigeneVorgabe(aktuell) && when {
+                        ausChatGpt || gespraech.isEmpty() ->
+                            a.optBoolean("vorschlag") && a.optString("modell").trim().lowercase().let { it.isEmpty() || it.contains(MODELL_OPUS) }
+                        // In der App ohne Franks Worte (kein Gesprächslauf) kein Automatismus: dann wie bisher die Karte.
+                        worte == null -> false
                         else -> worte.vorschlag == VorschlagRegel.ZUGESTIMMT || (worte.vorschlag == VorschlagRegel.OFFEN && a.optBoolean("vorschlag"))
                     }
+                // Kennung der Runde (Franks Nachricht an ihrer Stelle im Gespräch): Ein zweiter Aufruf in derselben Runde startet nichts doppelt.
+                val vorschlagRunde = "${worte?.frage ?: -1}|$aktuell"
+                val vorschlagLaufend = if (jarvisVorschlag && gespraech.isNotEmpty()) vorschlagStarts[gespraech]
+                    ?.takeIf { it.runde == vorschlagRunde && System.currentTimeMillis() - it.zeit < KNOPF_FRIST_MS } else null
                 if (jarvisVorschlag) {
                     a.put("modell", MODELL_OPUS)
                     listOf("cli", "effort", "profil", "modus", "review", "review_umfang", "tablet").forEach { a.remove(it) }
+                    // Auch der Rechner nur, wenn Frank ihn selbst nennt; sonst Franks Reihenfolge.
+                    if (!ausChatGpt && !Regex("(?i)\\b(mac|windows|laptop|power|server|cloud|rechner|pc)\\b").containsMatchIn(worte?.text.orEmpty())) a.remove("ziel")
                     Logbuch.aktion("Programmierauftrag: Jarvis-Vorschlag bestätigt", "startet ohne Modellwahl mit Opus 5.5")
                 }
                 val modell = when {
@@ -673,7 +681,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     auftrag.length < 20 -> Ergebnis("Der Auftrag ist zu knapp. Formuliere ihn vollständig aus.", fehler = true)
                     // Frank hat eben per Knopf gewählt und der Auftrag läuft; schiebt er gleich danach etwas nach, ruft das Modell
                     // programmieren oft noch einmal auf: dann weder die Modellfrage ein zweites Mal noch ein doppelter Auftrag.
-                    knopf != null -> schonPerKnopfGestartet(knopf)
+                    vorschlagLaufend != null -> Ergebnis("Schon gestartet: Frank hat deinem Vorschlag zugestimmt, der Auftrag für ${vorschlagLaufend.app} " +
+                        "(Nummer ${vorschlagLaufend.nummer}) läuft bereits mit Opus 5.5. Starte nichts neu und frag nicht nach dem Modell; sag Frank in einem kurzen Satz, dass er läuft.")
+                    knopf != null && !jarvisVorschlag -> schonPerKnopfGestartet(knopf)
                     katalog is Ergebnis && vorwahl == null -> katalog
                     freieAngabe != null && katalog is Ergebnis -> ausweg(katalog)
                     HandyUse.verlangt(auftrag) && ziel == "cloud" -> ausweg(Ergebnis(HandyUse.NICHT_IN_CLOUD, fehler = true))
@@ -748,8 +758,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                                     modell.ifEmpty { MODELL_OPUS }, cli.ifEmpty { CLI_CODEX })
                             }.also { e ->
                                 // Ruft das Modell in derselben Runde noch einmal auf, gibt es keinen zweiten Auftrag (siehe knopfStartIn).
-                                if (jarvisVorschlag && gespraech.isNotEmpty() && aktuell.isNotEmpty() && (!e.fehler || e.text.startsWith("Unklar")))
-                                    knopfStarts[gespraech] = KnopfStart(nummer, appName, MODELL_OPUS, CLI_CLAUDE, aktuell)
+                                if (jarvisVorschlag && gespraech.isNotEmpty() && (!e.fehler || e.text.startsWith("Unklar"))) {
+                                    vorschlagStarts[gespraech] = KnopfStart(nummer, appName, MODELL_OPUS, CLI_CODEX, vorschlagRunde)
+                                    // Offene Karten älterer Aufträge sähen sonst wie die Frage zu diesem aus (wie beim vorgewählten Modell).
+                                    aeltereKartenZurueckstellen(gespraech)
+                                }
                             }
                         }
                     }
@@ -3812,6 +3825,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         /** Per Knopf gestartete Aufträge je Gespräch (nur im Speicher) und wie lange ein erneuter Aufruf als derselbe Auftrag gilt. */
         private val knopfStarts = java.util.concurrent.ConcurrentHashMap<String, KnopfStart>()
         private val vorwahlRunden = java.util.concurrent.ConcurrentHashMap<String, VorwahlRunde>()
+        /** Per Zustimmung zu Jarvis' Vorschlag gestartete Aufträge je Gespräch, runde = „Index|Franks Nachricht“ (nur im Speicher). */
+        private val vorschlagStarts = java.util.concurrent.ConcurrentHashMap<String, KnopfStart>()
         private const val VORWAHL_FOLGE_MS = 10 * 60 * 1000L
 
         /** Frank hat eine Nachricht neu gesendet (kein erneuter Versuch): Mit Modelleinstieg beginnt eine neue Runde, auch bei gleichem Text. */

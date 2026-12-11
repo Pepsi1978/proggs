@@ -41,3 +41,36 @@ class VorschlagRegelTest {
         assertEquals(VorschlagRegel.KEIN, VorschlagRegel.stand(listOf(jarvis(angebot), frank(ProgrammiererVorlage.VORSPANN_OPUS + " Ja"))))
     }
 }
+
+class VorschlagRegelReviewTest {
+    private fun frank(t: String) = Zug(true, "antwort", t)
+    private fun jarvis(t: String) = Zug(false, "antwort", t)
+    private val angebot = "Soll ich das an den Programmierer übergeben als Auftrag?"
+    private fun stand(vararg z: Zug) = VorschlagRegel.stand(z.toList())
+
+    @Test fun eigenesModellBehaeltWeg() {
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja, mit Kimi")))
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Gerne, schick es an Codex")))
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja, mit Effort Max")))
+        assertEquals(VorschlagRegel.ZUGESTIMMT, stand(jarvis(angebot), frank("Ja, mit Opus 5.5")))
+    }
+
+    @Test fun direkteAuftraegeAuchMitRueckfrage() {
+        assertEquals(VorschlagRegel.KEIN, stand(frank("Mach in Jarvis einen Dunkelmodus-Knopf"), jarvis(angebot), frank("Ja")))
+        assertEquals(VorschlagRegel.KEIN, stand(frank("Bau in Aufgaben einen Filter ein"), jarvis("Für Termine oder Aufgaben?"), frank("Aufgaben"), jarvis(angebot), frank("Ja")))
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Okay Jarvis, programmiere stattdessen in Aufgaben einen Filter")))
+        assertEquals(VorschlagRegel.ZUGESTIMMT, stand(frank("Gib mir ein Beispiel"), jarvis("Hier ist eins. " + angebot), frank("Ja")))
+    }
+
+    @Test fun absageNachRueckfrage() {
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja"), jarvis("Für welche App genau?"), frank("Nein, vergiss es")))
+    }
+
+    @Test fun angebotsFormen() {
+        assertEquals(VorschlagRegel.ZUGESTIMMT, stand(jarvis("Soll ich daraus einen Auftrag machen?"), frank("Ja")))
+        assertEquals(VorschlagRegel.ZUGESTIMMT, stand(jarvis(angebot), frank("Lass das den Programmierer machen")))
+        assertEquals(VorschlagRegel.ZUGESTIMMT, stand(jarvis(angebot), frank("Ja, mach das bitte in Jarvis")))
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis("Soll ich das als Nachtrag an den Programmierer schicken?"), frank("Ja")))
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis("Soll ich den Programmierer fragen, wie der Stand ist?"), frank("Ja")))
+    }
+}

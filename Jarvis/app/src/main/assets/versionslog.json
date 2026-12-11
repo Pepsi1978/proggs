@@ -1062,6 +1062,7 @@
     {"versionCode": 1053, "versionName": "1.8.1042", "stand": "11.12.2026, 12:27 Uhr", "notiz": "Das dynamische Design nutzt nur noch die Daten der aktuellen Frage, lädt Bilder nie aus Mails oder erfundenen Adressen, zählt seine Tokens mit und zeigt große Zahlen auch in schmalen Karten vollständig."},
     {"versionCode": 1054, "versionName": "1.8.1043", "stand": "11.12.2026, 12:30 Uhr", "notiz": "Diagramme im dynamischen Design nutzen klar unterscheidbare Farben, auch im Gold-Design."},
     {"versionCode": 1055, "versionName": "1.8.1044", "stand": "11.12.2026, 12:47 Uhr", "notiz": "Stimmst du einem von Jarvis vorgeschlagenen Programmierauftrag zu, startet er ohne Modellauswahl direkt mit Opus 5.5."},
-    {"versionCode": 1056, "versionName": "1.8.1045", "stand": "11.12.2026, 12:49 Uhr", "notiz": "Das dynamische Antwortdesign entsteht jetzt in Echtzeit: Die Oberfläche startet schon beim Schreiben der Antwort und wächst Baustein für Baustein sichtbar mit Fortschrittsanzeige, statt nachträglich hineinzuspringen."}
+    {"versionCode": 1056, "versionName": "1.8.1045", "stand": "11.12.2026, 12:49 Uhr", "notiz": "Das dynamische Antwortdesign entsteht jetzt in Echtzeit: Die Oberfläche startet schon beim Schreiben der Antwort und wächst Baustein für Baustein sichtbar mit Fortschrittsanzeige, statt nachträglich hineinzuspringen."},
+    {"versionCode": 1057, "versionName": "1.8.1046", "stand": "11.12.2026, 12:57 Uhr", "notiz": "Die Erkennung bestätigter Jarvis-Vorschläge ist genauer: Eigene Aufträge, genannte Modelle und Absagen behalten die Modellauswahl, ein zweites Ja startet keinen doppelten Auftrag."}
 ]
 }

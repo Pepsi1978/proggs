@@ -117,7 +117,7 @@ object ProgrammierChat {
      * von Jarvis zustimmt ([VorschlagRegel.stand], aus dem gespeicherten Gespräch).
      */
     class FranksWorte(val text: String, val streng: Boolean, val aktuell: String = text, val vorher: String? = null, val angebot: String? = null,
-                      val vorschlag: String = VorschlagRegel.KEIN) : kotlin.coroutines.AbstractCoroutineContextElement(FranksWorte) {
+                      val vorschlag: String = VorschlagRegel.KEIN, val frage: Int = -1) : kotlin.coroutines.AbstractCoroutineContextElement(FranksWorte) {
         companion object Key : kotlin.coroutines.CoroutineContext.Key<FranksWorte>
     }
 
