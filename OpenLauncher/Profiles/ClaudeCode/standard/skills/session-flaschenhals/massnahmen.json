@@ -1161,6 +1161,23 @@
       "ruecknahme": "Absatz 'Jarvis-Tests (11.12.2026):' in handy-use/SKILL.md entfernen",
       "kosten": "0 (Bedarfsdatei)",
       "status": "aktiv"
+    },
+    {
+      "id": "M65",
+      "titel": "Gerätetests am Handy nur über handy-use, nie rohes adb",
+      "datum": "2026-12-11T13:05",
+      "beleg": "Sitzung 2747cb2c: screencap ohne Display-ID lieferte Text statt Bild (1 Fehler, 3 Aufrufe), uiautomator-Dump leer, Wisch traf Franks gerade geöffnete App; ca. 2 min",
+      "ort": [
+        "Mac-Gedächtnis: MEMORY.md Zeile 'Gerätetests am Handy' und geraetetests-am-handy.md"
+      ],
+      "messbar": false,
+      "pruefung": "Laufen Gerätetests am Handy über handy-use (Skill-Aufruf vor adb input/screencap)? Rohe adb-Bedienung ohne Skill = wirkungslos.",
+      "ruecknahme": "In MEMORY.md 'nur über Skill handy-use (nie rohes adb)' wieder zu 'per adb' machen und Satz 'Bedienen nur über den Skill handy-use' in geraetetests-am-handy.md entfernen",
+      "kosten": "0 (Zeile gleich lang, Detail in Bedarfsdatei)",
+      "status": "aktiv",
+      "plattform": [
+        "mac"
+      ]
     }
   ]
 }
