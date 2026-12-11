@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "vorgaenge ist ein Handy-Werkzeug, JarvisMac nutzt es über das MCP-Relay und bekommt die Korrektur automatisch",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-12T00:30:42+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T00:31:50+01:00"
 }
