@@ -1,0 +1,9 @@
+{
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "zeit": "2026-12-12T15:13:47+01:00",
+ "versuch": 1,
+ "modell": "claude-opus-5-5[1m]",
+ "basis": "2ffa4d25bb84e2553cf578f77e2fbab43749a500",
+ "grund": ""
+}
