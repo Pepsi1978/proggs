@@ -53,6 +53,12 @@ public sealed class SammelFortsetzung
     public int Versatz { get; set; }
 
     public int PlanGroesse { get; set; }
+
+    /// <summary>
+    /// The run came from the CLI-critical button: the user already confirmed it, so the continuation does not
+    /// ask again. Since the cautious classification (1.3.134) the self-update is CLI-critical too.
+    /// </summary>
+    public bool CliBestaetigt { get; set; }
 }
 
 /// <summary>

@@ -874,7 +874,7 @@ public sealed partial class HauptViewModel : ObservableObject
                     : new SammelFortsetzung
                     {
                         SammelId = sammelId, Zeit = DateTime.Now, Versatz = versatz + 1, PlanGroesse = gesamtZahl,
-                        ProgrammIds = rest.Select(s => s.Programm.Eintrag.Id).ToList()
+                        ProgrammIds = rest.Select(s => s.Programm.Eintrag.Id).ToList(), CliBestaetigt = cliBestaetigt
                     };
                 _einstellungen.Speichern();
                 AusgewaehltesProgramm = selbst.Programm;
@@ -1011,7 +1011,7 @@ public sealed partial class HauptViewModel : ObservableObject
                                                && p.Zustand is UpdateZustand.Fehler or UpdateZustand.Unbekannt)
                                    .Select(p => p.Name).ToList();
         Diagnose.Ereignis(Schwere.Info, "sammel", "sammel.fortsetzung", plan.Count + " Updates nach dem Selbst-Update fortgesetzt.", offen.SammelId);
-        if (plan.Count > 0) await SammelAusfuehrenAsync(plan, offen.SammelId, offen.Versatz, offen.PlanGroesse);
+        if (plan.Count > 0) await SammelAusfuehrenAsync(plan, offen.SammelId, offen.Versatz, offen.PlanGroesse, offen.CliBestaetigt);
         if (ausgefallen.Count > 0)
             KopfStatus += "  ·  Nicht fortgesetzt, Prüfung gescheitert: " + string.Join(", ", ausgefallen);
     }
