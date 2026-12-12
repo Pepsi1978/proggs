@@ -302,6 +302,24 @@ public sealed class RepoVorspulenTests : IDisposable
     }
 
     [Fact]
+    public async Task Bewusst_losgeloester_HEAD_wird_ohne_volle_Wartezeit_verweigert()
+    {
+        var (klon, _) = Aufbauen();
+        Git(klon, "checkout --quiet --detach");
+        var vorher = Git(klon, "rev-parse HEAD");
+        var uhr = Stopwatch.StartNew();
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false,
+            fremdWarten: TimeSpan.FromMinutes(3));
+
+        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(30), "wartete " + uhr.Elapsed);
+        Assert.Equal(1, lauf.ExitCode);
+        Assert.Contains("Branch muss ausgecheckt sein", lauf.Ausgabe);
+        Assert.Equal(vorher, Git(klon, "rev-parse HEAD"));
+        Assert.Empty(Git(klon, "stash list"));
+    }
+
+    [Fact]
     public async Task Nicht_endender_fremder_Rebase_bleibt_unangetastet()
     {
         var (klon, _) = Aufbauen();

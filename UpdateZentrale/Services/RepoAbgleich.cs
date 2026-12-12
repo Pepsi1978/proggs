@@ -92,13 +92,14 @@ public static class RepoAbgleich
         IProgress<string>? protokoll = null, CancellationToken abbruch = default, Func<bool>? gitLaeuft = null,
         TimeSpan? fremdWarten = null)
     {
-        await SperreFreimachenAsync(repoWurzel, protokoll, abbruch, gitLaeuft ?? GitProzessLaeuft);
+        var gitPruefen = gitLaeuft ?? GitProzessLaeuft;
+        await SperreFreimachenAsync(repoWurzel, protokoll, abbruch, gitPruefen);
 
         // Another process (a CLI session, a script) may be in the middle of its own stash/rebase/pop in
         // this shared checkout: HEAD is detached until it finishes, and a merge then fails with
         // "HEAD does not point to a branch" -- or worse, the autostash below runs on its half state
         // (12.12.2026). Wait for it; if it does not end, touch nothing.
-        if (await FremdenVorgangAbwartenAsync(repoWurzel, fremdWarten ?? FremdWartezeit, protokoll, abbruch) is { } fremd)
+        if (await FremdenVorgangAbwartenAsync(repoWurzel, fremdWarten ?? FremdWartezeit, protokoll, abbruch, gitPruefen) is { } fremd)
             return fremd;
 
         // Unresolved conflicts (e.g. a foreign `stash pop` that collided) are someone's open work:
@@ -112,8 +113,10 @@ public static class RepoAbgleich
         // Raced with a foreign operation that started after the check above: wait for it, then once more.
         if (zug.ExitCode != 0 && !zug.Abgelaufen && !zug.Abgebrochen && MeldetLosgeloestenHead(zug.Ausgabe))
         {
-            if (await FremdenVorgangAbwartenAsync(repoWurzel, fremdWarten ?? FremdWartezeit, protokoll, abbruch) is { } nochFremd)
+            if (await FremdenVorgangAbwartenAsync(repoWurzel, fremdWarten ?? FremdWartezeit, protokoll, abbruch, gitPruefen) is { } nochFremd)
                 return nochFremd;
+            // Its last step (stash pop, index refresh) may still hold the lock, even if it ended before the re-check.
+            await SperreFreimachenAsync(repoWurzel, protokoll, abbruch, gitPruefen);
             if (await KonfliktDateienAsync(repoWurzel, abbruch) is { Count: > 0 } danachOffen)
                 return new BefehlErgebnis(1, OffeneKonflikte + string.Join(", ", danachOffen.Take(5))
                                              + (danachOffen.Count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.", false);
@@ -169,6 +172,15 @@ public static class RepoAbgleich
     internal static bool MeldetLosgeloestenHead(string? ausgabe)
         => (ausgabe ?? "").Contains("does not point to a branch", StringComparison.OrdinalIgnoreCase);
 
+    internal const string Losgeloest = "losgelöster HEAD (kein Branch ausgecheckt)";
+
+    /// <summary>
+    /// A detached HEAD without any operation marker may also be left on purpose (a tag checkout, a
+    /// bisect). It counts as a running operation only while something moves: HEAD changes or a git
+    /// holds index.lock. Quiet this long, it is refused at once instead of waiting the full time.
+    /// </summary>
+    internal static readonly TimeSpan LosgeloestRuhe = TimeSpan.FromSeconds(8);
+
     /// <summary>
     /// What git operation is half done in this checkout, read from the git directory itself (no git
     /// call, no lock): a rebase or am, a merge, cherry-pick or revert, or a detached HEAD. Null when none.
@@ -183,8 +195,12 @@ public static class RepoAbgleich
         var head = Path.Combine(gitVerzeichnis, "HEAD");
         try
         {
-            if (File.Exists(head) && !File.ReadAllText(head).TrimStart().StartsWith("ref:", StringComparison.Ordinal))
-                return "losgelöster HEAD (kein Branch ausgecheckt)";
+            if (!File.Exists(head)) return null;
+            // Shared for delete: git replaces HEAD by renaming HEAD.lock over it, and on Windows an open
+            // handle without FileShare.Delete makes exactly that rename -- the other git's step -- fail.
+            using var strom = new FileStream(head, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var leser = new StreamReader(strom);
+            return leser.ReadToEnd().TrimStart().StartsWith("ref:", StringComparison.Ordinal) ? null : Losgeloest;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -192,7 +208,25 @@ public static class RepoAbgleich
             Diagnose.Gefangen(ex, "repo", Schwere.Debug);
             return "HEAD wird gerade geschrieben";
         }
-        return null;
+    }
+
+    private static string Dauer(TimeSpan zeit)
+        => zeit < TimeSpan.FromMinutes(1) ? (int)Math.Ceiling(zeit.TotalSeconds) + " s" : (int)Math.Ceiling(zeit.TotalMinutes) + " min";
+
+    /// <summary>Last write of HEAD plus whether index.lock exists: what changes while a git runs.</summary>
+    private static (DateTime head, bool sperre) Bewegung(string gitVerzeichnis)
+    {
+        try
+        {
+            var head = Path.Combine(gitVerzeichnis, "HEAD");
+            return (File.Exists(head) ? File.GetLastWriteTimeUtc(head) : default,
+                    File.Exists(Path.Combine(gitVerzeichnis, "index.lock")));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Diagnose.Gefangen(ex, "repo", Schwere.Debug);
+            return (DateTime.UtcNow, true);
+        }
     }
 
     /// <summary>
@@ -200,7 +234,7 @@ public static class RepoAbgleich
     /// otherwise a refusal that touches nothing. A worktree's .git file is resolved by git itself.
     /// </summary>
     private static async Task<BefehlErgebnis?> FremdenVorgangAbwartenAsync(string repoWurzel, TimeSpan warten,
-        IProgress<string>? protokoll, CancellationToken abbruch)
+        IProgress<string>? protokoll, CancellationToken abbruch, Func<bool> gitLaeuft)
     {
         var gitVerzeichnis = Path.Combine(repoWurzel, ".git");
         if (!Directory.Exists(gitVerzeichnis))
@@ -213,15 +247,22 @@ public static class RepoAbgleich
 
         var vorgang = LaufenderGitVorgang(gitVerzeichnis);
         if (vorgang is null) return null;
-        Berichten(protokoll, "repo.fremder-vorgang", FremderVorgang + vorgang + " – warte bis zu "
-                                                     + (int)Math.Ceiling(warten.TotalMinutes) + " min, bis er fertig ist.");
+        Berichten(protokoll, "repo.fremder-vorgang", FremderVorgang + vorgang + " – warte bis zu " + Dauer(warten) + ", bis er fertig ist.");
         var bis = DateTime.UtcNow + warten;
+        var zuletzt = Bewegung(gitVerzeichnis);
+        var ruhigSeit = zuletzt.sperre ? DateTime.UtcNow + TimeSpan.FromDays(1) : DateTime.UtcNow;
         try
         {
             while (vorgang is not null && DateTime.UtcNow < bis)
             {
                 await Task.Delay(TimeSpan.FromSeconds(2), abbruch);
                 vorgang = LaufenderGitVorgang(gitVerzeichnis);
+                var jetzt = Bewegung(gitVerzeichnis);
+                if (jetzt.sperre || jetzt.head != zuletzt.head) ruhigSeit = DateTime.UtcNow;
+                zuletzt = jetzt;
+                if (vorgang == Losgeloest && DateTime.UtcNow - ruhigSeit >= LosgeloestRuhe)
+                    return new BefehlErgebnis(1, FremderVorgang + Losgeloest + ", ohne laufenden Rebase oder Merge – "
+                                                 + "ein Branch muss ausgecheckt sein, nichts vorgespult, nichts gestasht.", false);
             }
         }
         catch (OperationCanceledException)
@@ -231,11 +272,11 @@ public static class RepoAbgleich
         if (vorgang is null)
         {
             // Its last step (stash pop, index refresh) may still hold the lock for a moment.
-            await SperreFreimachenAsync(repoWurzel, protokoll, abbruch, GitProzessLaeuft);
+            await SperreFreimachenAsync(repoWurzel, protokoll, abbruch, gitLaeuft);
             return null;
         }
-        return new BefehlErgebnis(1, FremderVorgang + vorgang + " – nach " + (int)Math.Ceiling(warten.TotalMinutes)
-                                     + " min nicht beendet, nichts vorgespult, nichts gestasht.", false);
+        return new BefehlErgebnis(1, FremderVorgang + vorgang + " – nach " + Dauer(warten)
+                                     + " nicht beendet, nichts vorgespult, nichts gestasht.", false);
     }
 
     /// <summary>

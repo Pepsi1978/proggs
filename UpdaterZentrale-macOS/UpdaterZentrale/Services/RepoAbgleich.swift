@@ -88,6 +88,8 @@ actor RepoAbgleich {
         if zug.exitCode != 0, !zug.abgelaufen, meldetLosgeloestenHead(zug.ausgabe) {
             if let fremd = await fremdenVorgangAbwarten(wurzel, fremdWarten, protokoll) { return fremd }
             if let offen = await offeneKonflikte(wurzel) { return offen }
+            // Sein letzter Schritt (stash pop) kann die Sperre noch halten, auch wenn er vor der Pruefung endete.
+            await sperreFreimachen(wurzel, protokoll)
             zug = await Kommandozeile.ausfuehren(git, ["merge", "--ff-only", "--quiet", "@{u}"],
                                                  zeitlimit: vorspulZeitlimit, arbeitsverzeichnis: wurzel)
         }
@@ -141,7 +143,23 @@ actor RepoAbgleich {
         guard fm.fileExists(atPath: head) else { return nil }
         guard let inhalt = try? String(contentsOfFile: head, encoding: .utf8) else { return "HEAD wird gerade geschrieben" }
         return inhalt.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("ref:")
-            ? nil : "losgelöster HEAD (kein Branch ausgecheckt)"
+            ? nil : losgeloest
+    }
+
+    static let losgeloest = "losgelöster HEAD (kein Branch ausgecheckt)"
+    /// Ein losgeloester HEAD ohne Vorgangsmarke kann auch Absicht sein (Tag, bisect). Er gilt nur als laufender
+    /// Vorgang, solange sich etwas bewegt (HEAD aendert sich, index.lock besteht); so lange ruhig: sofort verweigern.
+    static let losgeloestRuhe: TimeInterval = 8
+
+    private static func dauer(_ zeit: TimeInterval) -> String {
+        zeit < 60 ? "\(Int(zeit.rounded(.up))) s" : "\(Int((zeit / 60).rounded(.up))) min"
+    }
+
+    /// Letzte Aenderung von HEAD und ob index.lock besteht: das bewegt sich, solange ein git laeuft.
+    private static func bewegung(_ gitOrdner: String) -> (head: Date?, sperre: Bool) {
+        let fm = FileManager.default
+        let head = (try? fm.attributesOfItem(atPath: (gitOrdner as NSString).appendingPathComponent("HEAD")))?[.modificationDate] as? Date
+        return (head, fm.fileExists(atPath: (gitOrdner as NSString).appendingPathComponent("index.lock")))
     }
 
     /// Wartet, solange ein anderer Git-Vorgang halb fertig im Checkout steht. nil, wenn keiner (mehr);
@@ -160,19 +178,32 @@ actor RepoAbgleich {
         }
         guard var vorgang = laufenderGitVorgang(gitOrdner) else { return nil }
         berichten(protokoll, "repo.fremder-vorgang",
-                  fremderVorgang + vorgang + " – warte bis zu \(Int((warten / 60).rounded(.up))) min, bis er fertig ist.")
+                  fremderVorgang + vorgang + " – warte bis zu \(dauer(warten)), bis er fertig ist.")
         let bis = Date().addingTimeInterval(warten)
+        var zuletzt = bewegung(gitOrdner)
+        var ruhigSeit = zuletzt.sperre ? Date.distantFuture : Date()
         while Date() < bis {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            // Abbruch beendet das Warten sofort: try? schluckte den CancellationError, die Schleife liefe heiss.
+            do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch {
+                return BefehlErgebnis(exitCode: 1, ausgabe: fremderVorgang + vorgang + " – abgebrochen.", abgelaufen: false)
+            }
             guard let noch = laufenderGitVorgang(gitOrdner) else {
                 // Sein letzter Schritt (stash pop) kann die Sperre noch einen Moment halten.
                 await sperreFreimachen(wurzel, protokoll)
                 return nil
             }
             vorgang = noch
+            let jetzt = bewegung(gitOrdner)
+            if jetzt.sperre || jetzt.head != zuletzt.head { ruhigSeit = Date() }
+            zuletzt = jetzt
+            if vorgang == losgeloest, Date().timeIntervalSince(ruhigSeit) >= losgeloestRuhe {
+                return BefehlErgebnis(exitCode: 1, ausgabe: fremderVorgang + losgeloest
+                                      + ", ohne laufenden Rebase oder Merge – ein Branch muss ausgecheckt sein, nichts vorgespult, nichts gestasht.",
+                                      abgelaufen: false)
+            }
         }
         return BefehlErgebnis(exitCode: 1, ausgabe: fremderVorgang + vorgang
-                              + " – nach \(Int((warten / 60).rounded(.up))) min nicht beendet, nichts vorgespult, nichts gestasht.",
+                              + " – nach \(dauer(warten)) nicht beendet, nichts vorgespult, nichts gestasht.",
                               abgelaufen: false)
     }
 

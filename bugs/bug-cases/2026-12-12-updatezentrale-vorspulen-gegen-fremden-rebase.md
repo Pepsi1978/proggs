@@ -1,7 +1,7 @@
 # UpdateZentrale: Vorspulen kollidiert mit fremdem stash → pull --rebase → pop („HEAD does not point to a branch“, 12.12.2026)
 
 > Behoben in UpdateZentrale (Windows) 1.3.140 (`Services/RepoAbgleich.cs`, Tests in `Tests/RepoVorspulenTests.cs`) und
-> Updater-Zentrale macOS 1.0.84 (`Services/RepoAbgleich.swift`, ungebaut, kein Mac verfügbar).
+> Updater-Zentrale macOS 1.0.84 (`Services/RepoAbgleich.swift`, ungebaut, kein Mac verfügbar); Review-Befunde in 1.3.141 / 1.0.85.
 
 ## Symptom
 
@@ -39,6 +39,19 @@ Stash-Eintrag „WIP on main“ da.
 - `VorspulGrund` nennt beide Ursachen im Klartext.
 - Tests mit echtem git: fremder Rebase endet während des Wartens → vorgespult; endet nicht → unangetastet; kollidiertes
   fremdes `stash pop` → nie überrollt, Stash bleibt.
+
+## Review-Befunde (1.3.141 / macOS 1.0.85)
+
+- `.git/HEAD` wird mit `FileShare.ReadWrite | FileShare.Delete` gelesen: Ein Handle ohne Delete-Freigabe lässt unter Windows
+  genau das Umbenennen von `HEAD.lock` über `HEAD` scheitern, also den Schritt des fremden Rebase, auf den gewartet wird.
+- Ein losgelöster HEAD ohne Vorgangsmarke (Tag-Checkout, bisect) gilt nur als laufend, solange sich HEAD ändert oder
+  `index.lock` besteht; nach 8 s Ruhe sofortige Verweigerung „ein Branch muss ausgecheckt sein“ statt 3 min Warten.
+- Vor dem zweiten `merge` immer auf `index.lock` warten (das letzte `stash pop` hält sie noch kurz).
+- macOS: `try? Task.sleep` schluckte den Abbruch, die Warteschleife lief dann heiß; jetzt Abbruch = Verweigerung.
+- Wartezeiten unter einer Minute in Sekunden; Test-Seam `gitLaeuft` durchgereicht.
+- **Offen (bewusst):** Lücken *zwischen* einzelnen fremden Befehlen (`git stash` … `pull --rebase` … `stash pop`) sind von
+  außen nicht sichtbar: HEAD hängt, kein Rebase-Ordner, Baum sauber. Dagegen hilft nur, solche Mehrbefehl-Abläufe
+  nicht zu schreiben (Almanach `werkzeuge/git-parallele-sitzungen.md`, Punkt 15).
 
 ## Reparatur am 12.12.2026
 
