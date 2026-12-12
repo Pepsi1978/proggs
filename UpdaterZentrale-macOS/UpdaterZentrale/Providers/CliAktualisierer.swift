@@ -402,6 +402,10 @@ struct CliAktualisierer: Aktualisierer {
         let fm = FileManager.default
         let neu = exe + ".download", alt = exe + ".alt"
         defer { try? fm.removeItem(atPath: neu) }
+        // Neuinstallation: der Zielordner (~/.local/bin) fehlt womoeglich noch -- vor dem Laden anlegen.
+        if neuinstallation {
+            try? fm.createDirectory(atPath: (exe as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        }
         protokoll.berichte("Lade \(m.url)")
         let laden = await Kommandozeile.ausfuehren("/usr/bin/curl", ["-4", "-sS", "-fL", "--retry", "2", "-o", neu, m.url],
                                                    zeitlimit: TimeInterval(eintrag.zeitlimitMinuten * 60),

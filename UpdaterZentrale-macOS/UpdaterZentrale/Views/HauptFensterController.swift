@@ -705,6 +705,7 @@ final class HauptFensterController: NSWindowController, NSWindowDelegate {
     /// - Parameter fertig: laeuft nach der Anfangspruefung (der versteckte Anmeldestart beendet sich dort).
     func erstePruefungStarten(hintergrund: Bool = false, fertig: (@MainActor () -> Void)? = nil) {
         Task {
+            if hintergrund { await Hintergrund.aufNetzWarten() }
             await modell.erstePruefung(hintergrund: hintergrund)
             fertig?()
         }

@@ -7,7 +7,7 @@ import Foundation
 /// * Homebrew-Cask oder -Formel: `brew install --cask <cask>` bzw. `brew install <formel>` (statt winget)
 /// * npm-Werkzeuge, deren Katalog-Update ohnehin `npm install -g …` ist: genau dieser Befehl
 /// * native CLIs mit Auto-Updater-Manifest (Antigravity): Datei aus dem Manifest laden, Pruefsumme pruefen
-/// * Repo-Skripte und die eigenen Spezial-Karten: ihr normales Update baut bzw. installiert
+/// * Repo-Skripte, OpenCode-Fix-Build und die eigenen Spezial-Karten: ihr normales Update baut bzw. installiert
 /// * alles andere (native Installer wie Claude Code, Codex, Kimi): eine Claude-Code-Sitzung
 ///
 /// Das Ergebnis bestaetigt danach eine echte Pruefung, nicht der Exit-Code des Installers.
@@ -22,7 +22,8 @@ enum Installation {
             if npmInstallBefehl(eintrag) != nil { return .npm }
             if eintrag.ersatzDownload, !(eintrag.versionsUrl ?? "").istLeer, !eintrag.exePfad.istLeer { return .manifest }
             return .cliSitzung
-        case "reposkript", "jarvisverteilung", "kimodelle", "flaschenhals", "uzoptimierer":
+        // opencodesitzung: "installiert" heisst der eigene Mac-Fix-Build, und den baut genau ihre Update-Sitzung.
+        case "reposkript", "jarvisverteilung", "kimodelle", "flaschenhals", "uzoptimierer", "opencodesitzung":
             return .updateWeg
         default:
             return .cliSitzung
@@ -80,8 +81,11 @@ enum Installation {
                 return PruefErgebnis(zustand: .fehler, meldung: "npm wurde nicht gefunden – zuerst Node.js installieren.")
             }
             protokoll.berichte("npm " + befehl.argumente)
+            // Arbeitsverzeichnis = npm-Ordner: der Shim sucht seine Module relativ dazu (sonst MODULE_NOT_FOUND).
             let lauf = await Kommandozeile.ausfuehren(befehl.datei, Kommandozeile.zerlegen(befehl.argumente),
-                                                      zeitlimit: zeitlimit, lebenszeichen: NpmGlobal.downloadGroesse)
+                                                      zeitlimit: zeitlimit,
+                                                      arbeitsverzeichnis: (befehl.datei as NSString).deletingLastPathComponent,
+                                                      lebenszeichen: NpmGlobal.downloadGroesse)
             protokoll.berichte(lauf.ausgabe)
             return urteil(lauf) { "Installation fehlgeschlagen (Code \(lauf.exitCode))" + letzteZeile(lauf.ausgabe) }
         case .manifest:

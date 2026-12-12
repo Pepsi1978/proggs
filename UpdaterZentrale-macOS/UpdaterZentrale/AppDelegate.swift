@@ -18,15 +18,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Ein zweiter versteckter Start tut nichts. Von Hand: die laufende Instanz kann der versteckte
             // Anmeldestart sein, der noch kein Fenster hat -- sie wird gebeten, es zu zeigen.
             if Hintergrund.istHintergrundStart { NSApp.terminate(nil); return }
-            DistributedNotificationCenter.default().postNotificationName(Hintergrund.zeigenNachricht, object: nil,
-                                                                         userInfo: nil, deliverImmediately: true)
-            if #available(macOS 14.0, *) {
-                laufende.activate()
-            } else {
-                laufende.activate(options: [.activateIgnoringOtherApps])
+            // Die Bitte bleibt als Datei bestehen (eine verteilte Nachricht kann zu frueh kommen), dazu die
+            // Nachricht selbst, zweimal mit Abstand (Windows: bleibendes Ereignis und 500 ms Warten).
+            Hintergrund.zeigenAnfordern()
+            let ende = Date().addingTimeInterval(1.5)
+            var gesendet = 0
+            while Date() < ende && !laufende.isTerminated {
+                if gesendet < 2 {
+                    DistributedNotificationCenter.default().postNotificationName(Hintergrund.zeigenNachricht, object: nil,
+                                                                                 userInfo: nil, deliverImmediately: true)
+                    gesendet += 1
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
             }
-            NSApp.terminate(nil)
-            return
+            if !laufende.isTerminated {
+                if #available(macOS 14.0, *) {
+                    laufende.activate()
+                } else {
+                    laufende.activate(options: [.activateIgnoringOtherApps])
+                }
+                NSApp.terminate(nil)
+                return
+            }
+            // Die andere Instanz (der versteckte Anmeldestart) hat sich gerade beendet: normal weiterstarten.
+            Hintergrund.zeigenErledigt()
+        }
+
+        // Zuerst horchen: eine Bitte um das Fenster darf nicht vor dem Aufbau verloren gehen.
+        DistributedNotificationCenter.default().addObserver(forName: Hintergrund.zeigenNachricht, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.zeigenGewuenscht = true
+                self?.fensterZeigen()
+            }
         }
 
         menueBauen()
@@ -36,28 +59,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let fenster = HauptFensterController(modell: modell)
         hauptFenster = fenster
 
-        DistributedNotificationCenter.default().addObserver(forName: Hintergrund.zeigenNachricht, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.fensterZeigen() }
-        }
-
         // Der versteckte Anmeldestart zeigt nichts: er prueft, merkt sich die Antworten und geht wieder.
-        if !Hintergrund.istHintergrundStart { fensterZeigen() }
+        if !Hintergrund.istHintergrundStart || zeigenGewuenscht || Hintergrund.zeigenAngefordert() { fensterZeigen() }
 
         // Die Liste ist erst nuetzlich, wenn jede Karte ihren Zustand kennt -- die erste Pruefung
         // laeuft deshalb von selbst, sobald das Fenster steht.
         fenster.erstePruefungStarten(hintergrund: Hintergrund.istHintergrundStart) { [weak self] in
             // Niemand hat waehrend der versteckten Pruefung nach dem Fenster gefragt: fertig.
-            if Hintergrund.istHintergrundStart, self?.gezeigt == false { NSApp.terminate(nil) }
+            // Vorher die bleibende Bitte lesen: wer gerade die App oeffnete, bekommt das Fenster statt eines Endes.
+            guard Hintergrund.istHintergrundStart, let self, !self.gezeigt else { return }
+            if Hintergrund.zeigenAngefordert() { self.fensterZeigen() } else { NSApp.terminate(nil) }
         }
     }
 
     private var modell: HauptViewModel?
     private var gezeigt = false
+    private var zeigenGewuenscht = false
 
     /// Zeigt das Fenster -- beim normalen Start sofort, beim versteckten Anmeldestart erst auf Wunsch.
     private func fensterZeigen() {
         guard let fenster = hauptFenster else { return }
         Hintergrund.fensterSichtbar = true
+        Hintergrund.zeigenErledigt()
         if !gezeigt, let modell {
             gezeigt = true
             NSApp.setActivationPolicy(.regular)

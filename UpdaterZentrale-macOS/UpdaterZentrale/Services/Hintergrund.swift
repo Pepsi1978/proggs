@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// Pruefung nach der Mac-Anmeldung. Gegenstueck zur geplanten Aufgabe „Hintergrund“ der Windows-Zentrale
 /// (`--hintergrund`, Services/Aufgabenplanung.cs): ein LaunchAgent startet die App nach der Anmeldung
@@ -21,6 +22,54 @@ enum Hintergrund {
 
     /// Bittet eine laufende (womoeglich versteckte) Instanz, ihr Fenster zu zeigen.
     static let zeigenNachricht = Notification.Name("de.frank.updaterzentrale.fensterZeigen")
+
+    /// Startzeit dieser Instanz: nur eine spaetere Bitte zaehlt.
+    static let gestartet = Date()
+
+    /// Bleibende Bitte ums Fenster (Gegenstueck zum Windows-Ereignis, das bestehen bleibt).
+    private static var zeigenDatei: String {
+        (Pfade.benutzerOrdner as NSString).appendingPathComponent("fenster-zeigen")
+    }
+
+    static func zeigenAnfordern() {
+        Pfade.ordnerAnlegen(Pfade.benutzerOrdner)
+        FileManager.default.createFile(atPath: zeigenDatei, contents: Data())
+    }
+
+    static func zeigenAngefordert() -> Bool {
+        guard let zeit = (try? FileManager.default.attributesOfItem(atPath: zeigenDatei))?[.modificationDate] as? Date else { return false }
+        return zeit >= gestartet.addingTimeInterval(-1)
+    }
+
+    static func zeigenErledigt() {
+        try? FileManager.default.removeItem(atPath: zeigenDatei)
+    }
+
+    /// Direkt nach der Anmeldung steht das Netz oft noch nicht (WLAN, VPN). Windows startet die Aufgabe deshalb
+    /// 45 s verzoegert. Hier: warten, bis ein Weg ins Netz besteht, dann 5 s Ruhe, hoechstens 45 s; ein von Hand
+    /// geoeffnetes Fenster beendet das Warten sofort.
+    static func aufNetzWarten() async {
+        let monitor = NWPathMonitor()
+        final class Stand: @unchecked Sendable { var verbunden = false }
+        let stand = Stand()
+        monitor.pathUpdateHandler = { stand.verbunden = $0.status == .satisfied }
+        monitor.start(queue: DispatchQueue(label: "de.frank.updaterzentrale.netz"))
+        defer { monitor.cancel() }
+        let ende = Date().addingTimeInterval(45)
+        var verbundenSeit: Date?
+        while Date() < ende && !fensterSichtbar {
+            if stand.verbunden {
+                if verbundenSeit == nil { verbundenSeit = Date() }
+                if let seit = verbundenSeit, Date().timeIntervalSince(seit) >= 5 { break }
+            } else {
+                verbundenSeit = nil
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        Diagnose.ereignis(.info, "hintergrund", "hintergrund.netz",
+                          stand.verbunden ? "Netz bereit, Prüfung beginnt." : "Kein Netz nach 45 s, Prüfung beginnt trotzdem.",
+                          ["sekunden": Int(Date().timeIntervalSince(gestartet))])
+    }
 
     static var plistPfad: String {
         (Pfade.heim as NSString).appendingPathComponent("Library/LaunchAgents/\(kennung).plist")
@@ -48,11 +97,11 @@ enum Hintergrund {
             "Label": kennung,
             "ProgramArguments": [exe, schalter],
             "RunAtLoad": true,
-            "LimitLoadToSessionType": "Aqua",
-            "ProcessType": "Background"
+            "LimitLoadToSessionType": "Aqua"
+            // Kein ProcessType "Background": launchd drosselte sonst den ganzen Prozess samt brew und git,
+            // auch nachdem das Fenster von Hand geoeffnet wurde.
         ]
-        if let vorhanden = NSDictionary(contentsOfFile: plistPfad) as? [String: Any],
-           (vorhanden["ProgramArguments"] as? [String]) == [exe, schalter] {
+        if let vorhanden = NSDictionary(contentsOfFile: plistPfad), vorhanden.isEqual(to: inhalt) {
             return nil
         }
         do {

@@ -392,3 +392,8 @@ Finder-Umgebung (`PATH=/usr/bin:/bin:/usr/sbin:/sbin`) und liefern ihr JSON.
 * **MSI-/winget-Abbruch abwarten (0xC000013A), `FremdeSperre` (Visual-Studio-Hintergrunddownload), `WindowsInstaller`**: nur Windows-Installer.
 * **`DiagnoseAktualisierer`** (Zeitmessung je Anbieteraufruf): am Mac deckt der Diagnose-Vorgang je Prüfung, Update und Installation (`ProgrammViewModel.lauf`) Beginn, Ende, Dauer und Urteil schon ab.
 * **Microsoft Store, winget, Administrator-Komplex, Startmenü-Verknüpfung, Autostart-Umstellung**: siehe C und F; am Mac durch Homebrew bzw. gar nicht nötig.
+
+Nach dem sehr ausführlichen Review (macOS 1.0.79):
+* Öffnen von Hand während des versteckten Starts: Bitte als bleibende Datei plus zweimal die verteilte Nachricht, Beobachter vor dem Aufbau; endet die versteckte Instanz gerade, startet die neue normal, und die versteckte liest die Bitte vor dem Beenden noch einmal.
+* Versteckte Prüfung wartet auf das Netz (bis 45 s, wie die verzögerte Windows-Aufgabe), LaunchAgent ohne `ProcessType Background` (keine Drosselung nach dem Öffnen).
+* Manifest-Neuinstallation legt `~/.local/bin` vor dem Download an; npm-Installation läuft im npm-Ordner; die OpenCode-Karte installiert über ihre Fix-Build-Sitzung.
