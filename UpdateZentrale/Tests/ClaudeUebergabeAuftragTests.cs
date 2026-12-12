@@ -64,4 +64,19 @@ public sealed class ClaudeUebergabeAuftragTests
 
         Assert.Contains("Schritt 4 entfällt für sie", text);
     }
+    [Fact]
+    public void Protokollauszug_ordnet_die_Trennlinie_vor_einem_Laufkopf_nur_dem_neuen_Lauf_zu()
+    {
+        var zeilen = new[]
+        {
+            "12:00:00  [tvo]  alt", "====", "Update-Lauf: CVO  (cvo, Art reposkript)", "12:00:01  [cvo]  fremd",
+            "====", "Update-Lauf: TVO  (tvo, Art reposkript)", "12:00:02  [tvo]  neu"
+        };
+
+        var tvo = ClaudeUebergabe.ZeilenDesProgramms(zeilen, "tvo");
+        var cvo = ClaudeUebergabe.ZeilenDesProgramms(zeilen, "cvo");
+
+        Assert.Equal(new[] { "12:00:00  [tvo]  alt", "====", "Update-Lauf: TVO  (tvo, Art reposkript)", "12:00:02  [tvo]  neu" }, tvo);
+        Assert.Equal(new[] { "====", "Update-Lauf: CVO  (cvo, Art reposkript)", "12:00:01  [cvo]  fremd" }, cvo);
+    }
 }

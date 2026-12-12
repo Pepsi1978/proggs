@@ -60,7 +60,8 @@ public static class Protokollierung
         // Masked and bounded before anything reaches the disk; one runaway tool output (spinner
         // frames, a whole installer log) must not grow the daily file without limit.
         var zeilen = Bereinigung.Sicher(text, MaxBlockZeichen).Replace("\r\n", "\n").Split('\n');
-        var stempel = DateTime.Now.ToString("HH:mm:ss");
+        // Fixed digits and separator: ClaudeUebergabe recognises the line header by them.
+        var stempel = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         var kennung = Bereinigung.Sicher(programmId, 80);
         var puffer = new StringBuilder();
 

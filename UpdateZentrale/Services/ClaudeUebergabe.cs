@@ -371,6 +371,10 @@ public static class ClaudeUebergabe
         for (var i = 0; i < zeilen.Count; i++)
         {
             var zeile = zeilen[i];
+            // The "=====" line before a run header already belongs to the next run (added below if it is ours):
+            // never to the previous program, and never twice.
+            if (zeile.StartsWith("====", StringComparison.Ordinal) && i + 1 < zeilen.Count
+                && zeilen[i + 1].StartsWith("Update-Lauf: ", StringComparison.Ordinal)) continue;
             var kopf = Zeilenkopf.Match(zeile);
             if (kopf.Success)
                 eigen = kopf.Groups[1].Value == id;
