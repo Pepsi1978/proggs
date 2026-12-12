@@ -125,6 +125,9 @@
 
 ---
 
+### 14a. Codex-Abo-Backend (`chatgpt.com/backend-api/codex/responses`): kein `video_read` (live 12.12.2026, Jarvis)
+- `tools:[{"type":"video_read",…}]` → HTTP 400 „Unsupported tool type: video_read“ (nur API-Schlüssel). Ersatz, live geprüft: eigenes `function`-Werkzeug, `function_call_output.output` als Liste aus `input_text`, `input_image` und `input_audio` mit `audio_url` (data-URL wav/m4a/mp3/ogg/webm; `input_audio.data` → 400). Replay der Items samt `id` bei `store:false` + `include:["reasoning.encrypted_content"]` lief. Umsetzung: `Jarvis/…/video/VideoAnalyse.kt`.
+
 ## E) Auth (401)
 
 ### 15. `mismatched_project` — `OpenAI-Project`-Header passt nicht zum Key
