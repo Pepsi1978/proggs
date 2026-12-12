@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "JarvisWindows nutzt keine GitHub-API und keinen GitHub-Schlüssel, repo_lesen liest das Repo lokal",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-12T12:51:57+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T12:58:31+01:00"
 }
