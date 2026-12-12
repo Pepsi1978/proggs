@@ -7,8 +7,8 @@ namespace UpdateZentrale.Services;
 /// <summary>
 /// Fresh install of a program the check reported as not installed -- only on an explicit click on
 /// its card, never in a batch run. winget packages go through "winget install", npm tools that live
-/// in the global npm folder through their catalog npm command; repo scripts and the Jarvis
-/// distribution build or install through their normal update; native CLIs with an auto-updater
+/// in the global npm folder through their catalog npm command; repo scripts, the OpenCode fix-build
+/// session and the Jarvis distribution build or install through their normal update; native CLIs with an auto-updater
 /// manifest (Antigravity) are loaded from it like the vendor's install script. Everything else
 /// (native installers such as Claude Code, Codex, Bun, whose "npmPaket" only serves the version
 /// check) has no installer of its own here and goes to a CLI session.
@@ -28,7 +28,9 @@ public static class Installation
         "winget" when !string.IsNullOrWhiteSpace(eintrag.WingetId) => Weg.Winget,
         "cli" when NpmGlobal.Betrifft(eintrag, Pfade.Aufloesen(eintrag.ExePfad), NpmGlobal.GlobalOrdner) => Weg.Npm,
         "cli" when eintrag.ErsatzDownload && !string.IsNullOrWhiteSpace(eintrag.VersionsUrl) => Weg.Manifest,
-        "reposkript" or "jarvisverteilung" or "kimodelle" or "flaschenhals" or "uzoptimierer" or "uzportierer" => Weg.UpdateWeg,
+        // opencodesitzung: "installed" means the own fix build, and exactly its update session builds it (as on the Mac).
+        "reposkript" or "jarvisverteilung" or "kimodelle" or "flaschenhals" or "uzoptimierer" or "uzportierer"
+            or "opencodesitzung" => Weg.UpdateWeg,
         _ => Weg.CliSitzung
     };
 
