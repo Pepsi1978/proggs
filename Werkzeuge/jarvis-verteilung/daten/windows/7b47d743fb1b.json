@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Katalog-Auflösung (bloßes Astra = neueste Fassung) und Terra-Rückfall für Bild/Websuche liegen nur im Handy; Windows übergibt Programmieraufträge ans Handy bzw. nutzt Slugs",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-12T13:09:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T13:36:04+01:00"
 }
