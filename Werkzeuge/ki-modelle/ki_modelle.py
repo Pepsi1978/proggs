@@ -661,7 +661,9 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "REVIEW: ja (das Standard-Code-Review ist festgelegt: ohne Rückfrage ausführen, keine Review-Frage stellen)",
         "TABLET: ja",
         "",
-        f"ALS ERSTES, bevor du irgendetwas anderes tust: `{melden} {alle} --ergebnis angefangen` (sonst gibt die Zentrale den Auftrag nach 45 Minuten neu aus).",
+        f"ALS ERSTES, bevor du irgendetwas anderes tust: `{melden} {alle} --ergebnis angefangen` (sonst gibt die Zentrale den Auftrag nach 45 Minuten neu aus). "
+        "Endet es mit Exit 3 (`abgelehnt`), gehört der Auftrag inzwischen einem anderen Rechner: sofort aufhören, nichts ändern, nur das berichten. "
+        "Bei Exit 1 (Buch nicht schreibbar, meist ein abgelehnter Push) einmal wiederholen.",
         "",
         "Neue Modelle. Je Zeile NUR diese Familie und NUR den genannten Vorgänger ersetzen; alle anderen Modelle, Familien und ältere Versionen bleiben genau wie sie sind:",
     ]
@@ -684,15 +686,17 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "Efforts (effort-stufen.json), model-defaults.json, model-layout.json, Tarife der Kostenleiste (opencode-setup/plugins/token-cost-sidebar "
         "mit Test), Codex-Client-Kennungen. Achtung: Dieser Wechsel hat die übrigen Android-Apps NICHT umgestellt – das gehört diesmal dazu. "
         f"Vollständige Fundstellen: `git grep -n -i -E \"{muster}\"`. Ausgenommen sind alte Versionslog-Einträge, bugs/, best-practices/, "
-        "Werkzeuge/*/daten, OpenLauncher/Profiles/, Notizen über die Vergangenheit und absichtliche Umzugstabellen alte→neue Kennung. "
+        "Werkzeuge/*/daten, OpenLauncher/Profiles/ (Ausnahme: modellbezogene Einträge in den Profil-`settings.json`, etwa "
+        "`modelSettings.\"<alter Slug>\"` mit effortLevel, ziehst du auf den neuen Slug um), Notizen über die Vergangenheit und absichtliche Umzugstabellen alte→neue Kennung. "
         "Varianten des alten Modells (`-highspeed`, `[1m]`, Punkt- statt Bindestrich-Schreibweise) ziehst du auf dieselbe Variante des neuen Modells um, wenn es sie gibt.",
         "3. ZUERST Jarvis, damit Frank sofort auf dem Fold 8 damit arbeiten kann: neues Modell in die Modellwahl der Jarvis-Einstellungen und in "
         "die OpenLauncher-Modellwahl beim Programmier-Knopf (u. a. OpenLauncherKatalog.kt, OpenLauncherEfforts.kt, ProgrammierFaehigkeit.kt, "
         "Einstellungen.kt, CodexModels.kt, CodexAuthManager.kt, funktionen.md), altes Modell dort entfernen, eine gespeicherte alte Wahl automatisch "
         "auf das neue Modell umstellen. Im SELBEN Commit dieselbe Änderung in JarvisWindows und JarvisMac (je eigener Versions-Bump), OHNE "
         "Trailer `Jarvis-Portierung:` – ein Commit, der alle drei Jarvis-Plattformen ändert, braucht keine Portierung, ein Trailer würde die "
-        "Installation auf den anderen Rechnern sperren. Versionslog, Prüfbau, Commit, Push, dann sofort bauen und mit jarvis-install aufs Handy "
-        "(Fold 8) und aufs Tablet installieren. Erst danach weiter.",
+        "Installation auf den anderen Rechnern sperren. Versionslog, Prüfbau, Commit, Push, dann das Standard-Review nur über die Pfade "
+        "dieses Commits (`/code-review <Pfade>`), Befunde beheben (Bump, Commit, Push), erst dann genau einmal bauen und mit jarvis-install aufs Handy "
+        "(Fold 8) und aufs Tablet installieren (so bleibt die Reihenfolge der Abschlussrunde: Review vor dem einen Bau). Erst danach weiter.",
         "4. Danach überall sonst, jedes Projekt mit eigenem Versions-Bump und eigenem Commit: OpenLauncher (Windows) und OpenLauncherMac "
         "(ModelRegistry-Umzug, models.json: neuen Slug in Models[] und KnownSyncedModelSlugs, alten Slug in KnownSyncedModelSlugs stehen lassen; "
         "models.json ändert der Launcher laufend selbst – nur den eigenen Hunk stagen, z. B. per `git apply --cached`, nie die ganze Datei), "
