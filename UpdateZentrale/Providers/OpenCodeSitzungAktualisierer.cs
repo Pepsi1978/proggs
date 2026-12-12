@@ -107,6 +107,9 @@ public sealed class OpenCodeSitzungAktualisierer : IAktualisierer
     /// file. No redirected pipes in either way -- the launcher opens a terminal that would inherit
     /// them, and the wait would last until that session ends (memory "erbt Agenten-Pipe").
     /// </summary>
+    /// <summary>Exit code for "the start script never ran": an error, never a running session.</summary>
+    internal const int NichtGestartet = -2;
+
     internal static async Task<int?> LauncherStartenAsync(string args, string ordner, IProgress<string> protokoll, CancellationToken abbruch)
     {
         using var zeit = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
@@ -127,9 +130,11 @@ public sealed class OpenCodeSitzungAktualisierer : IAktualisierer
 
         var kennung = Guid.NewGuid().ToString("N");
         var ergebnis = Path.Combine(ordner, "start-" + kennung + ".code");
+        var begonnen = Path.Combine(ordner, "start-" + kennung + ".laeuft");
         var skript = Path.Combine(ordner, "start-" + kennung + ".cmd");
+        // The mark proves explorer.exe ran the script: without it a timeout is no "session probably runs".
         await File.WriteAllTextAsync(skript,
-            "@echo off\r\ncd /d \"" + Path.GetDirectoryName(LauncherExe) + "\"\r\n\"" + LauncherExe + "\" " + args.Replace("%", "%%")
+            "@echo off\r\n>\"" + begonnen + "\" echo 1\r\ncd /d \"" + Path.GetDirectoryName(LauncherExe) + "\"\r\n\"" + LauncherExe + "\" " + args.Replace("%", "%%")
             + "\r\n>\"" + ergebnis + "\" echo %ERRORLEVEL%\r\n", abbruch);
         protokoll.Report("Läuft als Administrator – Start ohne erhöhte Rechte über explorer.exe.");
         using (Process.Start(new ProcessStartInfo("explorer.exe", "\"" + skript + "\"") { UseShellExecute = true })) { }
@@ -142,11 +147,13 @@ public sealed class OpenCodeSitzungAktualisierer : IAktualisierer
         }
         catch (OperationCanceledException) when (!abbruch.IsCancellationRequested)
         {
-            return null;
+            if (File.Exists(begonnen)) return null;
+            protokoll.Report("explorer.exe hat das Startskript in zwei Minuten nicht ausgeführt – keine Sitzung gestartet.");
+            return NichtGestartet;
         }
         finally
         {
-            try { File.Delete(skript); File.Delete(ergebnis); } catch { /* leftovers in the task folder are harmless */ }
+            try { File.Delete(skript); File.Delete(ergebnis); File.Delete(begonnen); } catch { /* leftovers in the task folder are harmless */ }
         }
     }
 

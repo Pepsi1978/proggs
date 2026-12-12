@@ -111,12 +111,17 @@ public static class RepoAbgleich
         // git reports success here: the tree is at the upstream, the local changes wait in the stash.
         // Decided by the unmerged files, not by git's wording: git 2.56 says "applying them resulted in
         // conflicts" instead of "safe in the stash", and the conflict passed as a clean fast-forward.
-        if (mitStash.ExitCode == 0 && (MeldetStashKonflikt(mitStash.Ausgabe) || await HatKonflikteAsync(repoWurzel, abbruch)))
+        if (mitStash.ExitCode == 0 && (MeldetStashKonflikt(mitStash.Ausgabe) || (await KonfliktDateienAsync(repoWurzel, abbruch)).Count > 0))
         {
             // Only runtime files collided and they are resolved: the stash is fully applied, the
             // fast-forward succeeded and the stash entry would only be a stale duplicate (as on the Mac).
-            if (await LaufzeitdateienEntkonfliktenAsync(repoWurzel, protokoll, abbruch))
+            // Dropped only when the top entry really is this autostash -- otherwise it may hold the only
+            // copy of the local work, or be an older stash of someone else.
+            if (await LaufzeitdateienEntkonfliktenAsync(repoWurzel, protokoll, abbruch) && await AutostashObenAsync(repoWurzel, abbruch))
             {
+                // A conflicted apply leaves the cleanly merged paths staged; a clean autostash leaves them
+                // unstaged. Otherwise a parallel session's `git commit` without paths takes them along.
+                await Kommandozeile.AusfuehrenAsync("git", "reset --quiet", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
                 await Kommandozeile.AusfuehrenAsync("git", "stash drop --quiet", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
                 Berichten(protokoll, "repo.laufzeitdatei", "Nur Laufzeitdateien kollidierten, der Autostash ist vollständig übernommen.");
                 return mitStash;
@@ -140,14 +145,33 @@ public static class RepoAbgleich
     {
         var limit = TimeSpan.FromMinutes(2);
         var stash = await Kommandozeile.AusfuehrenAsync("git", "stash create", limit, repoWurzel, abbruch);
-        var lokal = stash.Ausgabe.Trim();
-        if (stash.ExitCode != 0 || lokal.Length == 0 || lokal.Contains(' ')) return [];
+        // Ausgabe carries stderr too: with core.autocrlf git adds "warning: in the working copy of …" lines.
+        var lokal = GitZeilen(stash.Ausgabe).FirstOrDefault(IstObjektId);
+        if (stash.ExitCode != 0 || lokal is null) return [];
         var probe = await Kommandozeile.AusfuehrenAsync("git",
             "merge-tree --write-tree --name-only --no-messages --merge-base=HEAD " + lokal + " @{u}", limit, repoWurzel, abbruch);
         if (probe.ExitCode != 1) return [];
         // Output: the tree id, then one conflicted path per line.
-        return probe.Ausgabe.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Skip(1).Where(d => !IstLaufzeitdatei(d)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return GitZeilen(probe.Ausgabe).Where(d => !IstObjektId(d) && !IstLaufzeitdatei(d))
+                                       .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>The lines of a git answer without git's own notes (warning/hint/error), which Ausgabe also carries.</summary>
+    internal static IEnumerable<string> GitZeilen(string? ausgabe)
+        => (ausgabe ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                          .Where(z => !z.StartsWith("warning:", StringComparison.OrdinalIgnoreCase)
+                                      && !z.StartsWith("hint:", StringComparison.OrdinalIgnoreCase)
+                                      && !z.StartsWith("error:", StringComparison.OrdinalIgnoreCase)
+                                      && !z.StartsWith("fatal:", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IstObjektId(string z)
+        => z.Length is 40 or 64 && z.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
+    private static async Task<bool> AutostashObenAsync(string repoWurzel, CancellationToken abbruch)
+    {
+        var oben = await Kommandozeile.AusfuehrenAsync("git", "stash list -1 --format=%gs", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
+        return oben.ExitCode == 0 && GitZeilen(oben.Ausgabe).FirstOrDefault() is { } eintrag
+               && eintrag.Contains("autostash", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IstLaufzeitdatei(string pfad)
@@ -158,10 +182,11 @@ public static class RepoAbgleich
     internal static bool MeldetStashKonflikt(string? ausgabe)
         => StashKonflikte.Any(k => (ausgabe ?? "").Contains(k, StringComparison.OrdinalIgnoreCase));
 
-    private static async Task<bool> HatKonflikteAsync(string repoWurzel, CancellationToken abbruch)
+    /// <summary>The unmerged paths; empty when there are none or git cannot tell.</summary>
+    private static async Task<List<string>> KonfliktDateienAsync(string repoWurzel, CancellationToken abbruch)
     {
         var offen = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only --diff-filter=U", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
-        return offen.ExitCode == 0 && !string.IsNullOrWhiteSpace(offen.Ausgabe);
+        return offen.ExitCode == 0 ? GitZeilen(offen.Ausgabe).ToList() : [];
     }
 
     /// <summary>
@@ -181,11 +206,12 @@ public static class RepoAbgleich
                                                                       CancellationToken abbruch)
     {
         var limit = TimeSpan.FromMinutes(2);
-        var offen = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only --diff-filter=U", limit, repoWurzel, abbruch);
-        if (offen.ExitCode != 0) return false;
+        var offen = await KonfliktDateienAsync(repoWurzel, abbruch);
+        // Nothing resolved is no proof the stash was applied (git may keep it after a failed apply): keep it.
+        if (offen.Count == 0) return false;
 
         var alleGeloest = true;
-        foreach (var zeile in offen.Ausgabe.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var zeile in offen)
         {
             if (!IstLaufzeitdatei(zeile)) { alleGeloest = false; continue; }
 

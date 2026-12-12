@@ -247,9 +247,10 @@ public sealed class RepoVorspulenTests : IDisposable
     [Fact]
     public async Task Kollidiert_nur_die_Laufzeitdatei_spult_es_vor_und_der_lokale_Stand_bleibt()
     {
-        var klon = KleinAufbauen(new() { ["OpenLauncher/models.json"] = "alt\n" },
-                                 new() { ["OpenLauncher/models.json"] = "neu\n", ["kam-an.txt"] = "neu" });
+        var klon = KleinAufbauen(new() { ["OpenLauncher/models.json"] = "alt\n", ["fremd.md"] = "a\nb\nc\nd\ne\n" },
+                                 new() { ["OpenLauncher/models.json"] = "neu\n", ["fremd.md"] = "A\nb\nc\nd\ne\n", ["kam-an.txt"] = "neu" });
         File.WriteAllText(Path.Combine(klon, "OpenLauncher", "models.json"), "lokal\n");
+        File.WriteAllText(Path.Combine(klon, "fremd.md"), "a\nb\nc\nd\nE-lokal\n");   // a parallel session's unstaged work
 
         var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
 
@@ -258,7 +259,34 @@ public sealed class RepoVorspulenTests : IDisposable
         Assert.Equal("lokal", File.ReadAllText(Path.Combine(klon, "OpenLauncher", "models.json")).Trim());
         Assert.Empty(Git(klon, "stash list"));
         Assert.Empty(Git(klon, "diff --name-only --diff-filter=U"));
+        // The conflicted apply staged fremd.md; left staged, a `git commit` without paths would take it along.
+        Assert.Empty(Git(klon, "diff --cached --name-only"));
+        Assert.Contains("E-lokal", File.ReadAllText(Path.Combine(klon, "fremd.md")));
     }
+
+    [Fact]
+    public async Task Konflikt_wird_auch_mit_autocrlf_Warnungen_vorhergesagt()
+    {
+        // This checkout runs with core.autocrlf=true: git adds "warning: in the working copy of ..." to the
+        // answer of `git stash create`, which made the prediction give up and the autostash run anyway.
+        var klon = KleinAufbauen(new() { ["d.txt"] = "alt\n" }, new() { ["d.txt"] = "neu\n" });
+        Git(klon, "config core.autocrlf true");
+        File.WriteAllText(Path.Combine(klon, "d.txt"), "lokal\n");
+        var vorher = Git(klon, "rev-parse HEAD");
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
+
+        Assert.NotEqual(0, lauf.ExitCode);
+        Assert.Contains("nichts angefasst", RepoAbgleich.VorspulGrund(lauf));
+        Assert.Equal(vorher, Git(klon, "rev-parse HEAD"));
+        Assert.Equal("lokal\n", File.ReadAllText(Path.Combine(klon, "d.txt")));
+        Assert.Empty(Git(klon, "stash list"));
+    }
+
+    [Fact]
+    public void Git_Hinweise_zaehlen_nie_als_Dateien()
+        => Assert.Equal(new[] { "abc", "OpenLauncher/models.json" },
+            RepoAbgleich.GitZeilen("warning: in the working copy of 'x', LF will be replaced by CRLF\nabc\nhint: y\nOpenLauncher/models.json\n").ToArray());
 
     [Theory]
     [InlineData("Your local changes are stashed, however applying them\nresulted in conflicts.", true)] // git 2.56, wrapped as printed
