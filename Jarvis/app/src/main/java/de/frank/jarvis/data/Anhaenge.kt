@@ -173,12 +173,21 @@ object Anhaenge {
         seitenOrdner.listFiles()?.filter { it.lastModified() < grenze }?.forEach { runCatching { it.delete() } }
         // Ein Video ist nur ein Verweis: Für die Programmier-Sitzung wird die Datei selbst in den Zwischenspeicher gestreamt.
         return anhaenge.filter { it.datei.isFile }.flatMap { a ->
-            if (a.istVideo) return@flatMap listOfNotNull(runCatching {
-                val v = de.frank.jarvis.video.VideoVerweis.lesen(a.datei)!!
-                val ziel = File(seitenOrdner, "${System.currentTimeMillis()}_${v.name}")
-                context.contentResolver.openInputStream(v.uri)!!.use { ein -> ziel.outputStream().use { ein.copyTo(it) } }
-                UebertragDatei(sha256(ziel), v.name, ziel)
-            }.getOrNull())
+            if (a.istVideo) {
+                // Eigener Ordner, der bei jedem Aufruf alles älter als eine Stunde löscht: große Videokopien bleiben nicht liegen.
+                val videoOrdner = File(context.cacheDir, "video-uebergabe").apply { mkdirs() }
+                val frist = System.currentTimeMillis() - 3_600_000
+                videoOrdner.listFiles()?.filter { it.lastModified() < frist }?.forEach { runCatching { it.delete() } }
+                val v = de.frank.jarvis.video.VideoVerweis.lesen(a.datei)
+                val ziel = File(videoOrdner, "${System.currentTimeMillis()}_${v?.name ?: a.name}")
+                return@flatMap listOfNotNull(runCatching {
+                    context.contentResolver.openInputStream(v!!.uri)!!.use { ein -> ziel.outputStream().use { ein.copyTo(it) } }
+                    UebertragDatei(sha256(ziel), v.name, ziel)
+                }.onFailure {
+                    runCatching { ziel.delete() }
+                    de.frank.jarvis.observability.Logbuch.fehler("Video an den Programmierer: „${a.name}“ ließ sich nicht lesen (gelöscht, verschoben oder Zugriff weg)", it)
+                }.getOrNull())
+            }
             val seiten = if (!a.istPdf) emptyList() else runCatching { pdfSeitenDateien(a.datei, seitenOrdner) }.getOrDefault(emptyList())
             listOf(UebertragDatei(sha256(a.datei), a.name, a.datei)) + seiten.mapIndexed { i, f ->
                 UebertragDatei(sha256(f), a.name.substringBeforeLast('.') + "_Seite_${i + 1}.jpg", f)

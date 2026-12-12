@@ -406,7 +406,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 reiter = Reiter.EINSTELLUNGEN
                 return false
             }
-            if (astraEinstellen()) astraWechselOffen = true
+            // Gleich mitteilen (vor der Frage), damit der Hinweis auch bei Abbruch oder Auswahlkarte dasteht.
+            if (astraEinstellen()) gespraech += Nachricht(false, de.frank.jarvis.faehigkeit.AstraPflicht.HINWEIS, de.frank.jarvis.faehigkeit.AstraPflicht.ART)
         }
         if (!modellBereit) {
             meldung = if (einstellungen.modell.istAnthropic) "Bitte zuerst den Anthropic-API-Schlüssel eintragen." else "Bitte zuerst mit ChatGPT verbinden."
@@ -532,11 +533,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Video im Chat: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise), die Modellwahl des Chats bleibt.
         val videoJetzt = if (ProgrammiererVorlage.aktiv(text)) emptyList() else anhaenge.mapNotNull { de.frank.jarvis.video.VideoVerweis.von(it) }
-        val videoVorher = if (videoJetzt.isEmpty() && anhaenge.isEmpty() && !ProgrammiererVorlage.aktiv(text) && agent.auth.isConnected) videoImGespraech(frage) else null
+        // Gesprochen (Live, Hey Jarvis) nur bei erkennbarem Videobezug: Die Sprachreaktion bleibt sonst so schnell wie bisher.
+        val videoVorher = if (videoJetzt.isEmpty() && anhaenge.isEmpty() && !ProgrammiererVorlage.aktiv(text) && agent.auth.isConnected &&
+            (!vorlesen || VIDEO_BEZUG.containsMatchIn(text))) videoImGespraech(frage) else null
         // Video, Suno, CAD Skill: die ganze Runde mit GPT-6.3 Astra, vom Server bestätigt (ModellPflicht); die Anzeige zieht mit.
         val astraPflicht = !ProgrammiererVorlage.aktiv(text) && (videoJetzt.isNotEmpty() || de.frank.jarvis.faehigkeit.AstraPflicht.stichwort(text))
-        if ((astraPflicht && kiVerbunden && astraEinstellen()) or astraWechselOffen) runde.modellHinweis = true
-        astraWechselOffen = false
+        if (astraPflicht && kiVerbunden && astraEinstellen()) runde.modellHinweis = true
         // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und CAD Skill ab und die Runde liefe doppelt).
         val mitAstra = astraPflicht || (!ProgrammiererVorlage.aktiv(text) && einstellungen.modell == CodexModel.ASTRA)
         val astraKontext = (if (mitAstra) de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA) else kotlin.coroutines.EmptyCoroutineContext) +
@@ -567,6 +569,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Ist Astra schon vor dem ersten Schritt nicht verfügbar, antwortet der normale Chat mit Hinweis; scheitert die Analyse später,
                     // ist es ein Fehler (Videoaufgaben nie still mit einem anderen Modell).
                     videoVorher != null -> videoVorher.first.filter { v -> withContext(Dispatchers.IO) { de.frank.jarvis.video.VideoAnalyse.erreichbar(app, v) } }
+                        .also { if (it.isEmpty()) astraHinweis = "Hinweis: Das Video ist auf diesem Gerät nicht lesbar und wurde dafür nicht geprüft." }
                         .takeIf { it.isNotEmpty() }?.let { v ->
                             // Erst nach Astras Annahme umschalten; ohne Videobezug bleibt Franks Modellwahl. Ist Astra schon vor dem ersten
                             // Schritt nicht verfügbar, antwortet der normale Chat mit einem Hinweis (nie still); scheitert es später, Fehler.
@@ -578,6 +581,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     else -> null
                 }
+                var laufAbgebrochen = false
                 val normalLauf: suspend (Boolean, String) -> String = { astra, nachtrag ->
                 // Ein Programmierauftrag muss die Dateien nicht erst durchs Modell schicken (kostet Zeit und Tokens): Sie gehen direkt an die Sitzung.
                 val programmierer = de.frank.jarvis.faehigkeit.ProgrammiererVorlage.aktiv(text)
@@ -602,7 +606,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         runde.erledigt += aenderung
                         // Programmierauftrag mit Auswahlkarte: Deren fester Wortlaut steht jetzt fest, das Modell muss dafür nicht erst fertig schreiben.
                         if (vorlesen && aenderung.startsWith(de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.WERKZEUG_TITEL)) viewModelScope.launch { karteVorab(runde) }
-                    }, bilder = beilage?.bilder.orEmpty(), beiAbbruch = { grund = it },
+                    }, bilder = beilage?.bilder.orEmpty(), beiAbbruch = { grund = it; laufAbgebrochen = true },
                     beiErstemSatz = if (!vorlesen || !vorabSatz) null else { satz -> viewModelScope.launch { ersterSatzVorab(runde, satz) } },
                     // Dynamisches Antwortdesign, getippt wie gesprochen: Das Layout baut danach ein eigener Schritt (gestaltungStarten),
                     // die Antwort und ihre Sprachausgabe bleiben dadurch genau wie im klassischen Design.
@@ -615,7 +619,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 videoText ?: normalLauf(mitAstra, "").let { erste ->
                     // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die erste Antwort entfällt.
                     // Nicht nach Fehler, Limit oder Franks Abbruch; schon Erledigtes läuft nicht doppelt.
-                    if (!runde.astraNeustart || mitAstra || art == "fehler") erste
+                    if (!runde.astraNeustart || mitAstra || art == "fehler" || laufAbgebrochen) erste
                     else if (!agent.auth.isConnected) { art = "fehler"; "Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden." }
                     else {
                         runde.astraNeustart = false
@@ -853,6 +857,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // daneben noch etwas anderes erledigt (Timer, Aufgabe …), bleibt die Antwort des Modells stehen.
         val nurAuftrag = synchronized(runde.erledigt) { runde.erledigt.all { it.startsWith(de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.WERKZEUG_TITEL) } }
         if (karte != null && nurAuftrag) {
+            if (runde.modellHinweis && runde.sitzung == sitzungId) { gespraech += Nachricht(false, de.frank.jarvis.faehigkeit.AstraPflicht.HINWEIS, de.frank.jarvis.faehigkeit.AstraPflicht.ART); sitzungSichern() }
             if (runde.sitzung != sitzungId) sitzungenLaden()
             // Leer: Frank hat schon getippt, der Auftrag startet ohne gesprochene Bestätigung. Schon vorgelesen: nicht ein zweites Mal.
             if (!vorlesen || karte.isBlank() || runde.karteGesprochen) return
@@ -3979,6 +3984,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val id = sitzungId ?: return
         val runde = laufende.remove(id) ?: return
         runde.vorab?.let(vorleser::vorabAbbrechen)
+        if (runde.modellHinweis) gespraech += Nachricht(false, de.frank.jarvis.faehigkeit.AstraPflicht.HINWEIS, de.frank.jarvis.faehigkeit.AstraPflicht.ART)
         // Die Frage bleibt als unbeantwortet im Verlauf, samt dem, was in dieser Runde schon erledigt war.
         frageAbgebrochen(runde)
         abschlussZeigen(runde, de.frank.jarvis.agent.Taetigkeit.Ende.ABGEBROCHEN)
@@ -4730,9 +4736,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (modell.istAnthropic && !anthropicVerbunden) meldung = "Für ${modell.label} bitte unter Einstellungen → Jarvis' Kopf den Anthropic-API-Schlüssel eintragen."
     }
 
-    /** Ein Wechsel auf Astra aus [sende], den die nächste Runde einmal im Chat mitteilt. */
-    private var astraWechselOffen = false
-
     /** Stellt die Modellwahl auf GPT-6.3 Astra (Anzeige unten inklusive); true = es war ein anderes Modell gewählt. Bleibt, bis Frank selbst umstellt. */
     private fun astraEinstellen(): Boolean {
         if (einstellungen.modell == CodexModel.ASTRA) return false
@@ -5229,6 +5232,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Text einer Frage, die nur aus Anhängen besteht. */
 private const val ANHANG_PLATZHALTER = "Schau dir den Anhang an."
+/** Worte, an denen eine gesprochene Anschlussfrage als Frage zum Video erkennbar ist (Video, Szene, Zeitangaben …). */
+private val VIDEO_BEZUG = Regex("""\b(video|clip|film|aufnahme|szene|bild|ton|geräusch|hört|sieht|sekunde|minute|anfang|ende|danach|davor)\w*|\d+:\d{2}""", RegexOption.IGNORE_CASE)
 /**
  * Geht nur mit dem ersten gesprochenen Satz nach „Hey Jarvis“ von außerhalb der App ans Modell: Eine eindeutige Einzelaufgabe
  * beendet danach die Sprachsession (Mikrofon zu), ein offenes Gespräch nicht.

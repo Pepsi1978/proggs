@@ -14,7 +14,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import de.frank.jarvis.auth.TokenZaehler
 import de.frank.jarvis.auth.ModellPflicht
 import org.json.JSONArray
@@ -34,7 +35,11 @@ data class VideoVerweis(val uri: Uri, val name: String, val groesse: Long, val i
 
         fun lesen(datei: File): VideoVerweis? = runCatching {
             val o = JSONObject(datei.readText())
-            VideoVerweis(Uri.parse(o.getString("uri")), o.optString("name", "Video"), o.optLong("groesse"),
+            // Nur fremde content://-Adressen: nie file:// und nie Jarvis' eigener FileProvider (abgeglichene Verweise könnten sonst
+            // App-private Dateien als „Video“ lesen und an den Programmierer hochladen).
+            val uri = Uri.parse(o.getString("uri"))
+            if (uri.scheme != "content" || uri.authority.orEmpty().startsWith("de.frank.jarvis")) return@runCatching null
+            VideoVerweis(uri, o.optString("name", "Video").replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "Video" }, o.optLong("groesse"),
                 VideoInfo(o.getLong("dauer_ms"), o.optInt("breite"), o.optInt("hoehe"), o.optDouble("fps").takeUnless { it.isNaN() }, o.optBoolean("ton"), o.optString("mime")))
         }.getOrNull()
 
@@ -112,8 +117,12 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
         zeige: (String) -> Unit,
     ): String? = withContext(Dispatchers.IO) {
         // Modellpflicht: Jede Anfrage gilt erst, wenn der Server GPT-6.3 Astra bestätigt; sonst Abbruch statt anderem Modell.
-        withTimeoutOrNull(ZEITLIMIT_MS) { withContext(ModellPflicht(CodexModel.ASTRA)) { analyse(context, auth, videos, frage, bisher, beilage, tokenGrenze, beiTokenlimit, zeige) } }
-            ?: throw VideoFehler("Die Videoanalyse hat nach ${ZEITLIMIT_MS / 60_000} Minuten abgebrochen. Bitte die Frage enger fassen (etwa mit Zeitangabe).")
+        // null heißt „kein Videobezug“ (Anschlussfrage); der Zeitablauf ist eine eigene Ausnahme, nicht ebenfalls null.
+        try {
+            withTimeout(ZEITLIMIT_MS) { withContext(ModellPflicht(CodexModel.ASTRA)) { analyse(context, auth, videos, frage, bisher, beilage, tokenGrenze, beiTokenlimit, zeige) } }
+        } catch (e: TimeoutCancellationException) {
+            throw VideoFehler("Die Videoanalyse hat nach ${ZEITLIMIT_MS / 60_000} Minuten abgebrochen. Bitte die Frage enger fassen (etwa mit Zeitangabe).")
+        }
     }
 
     private suspend fun analyse(
@@ -128,7 +137,8 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
         beilage?.bilder?.forEach { erste.put(JSONObject().put("type", "input_image").put("image_url", it)) }
         input.put(JSONObject().put("role", "user").put("content", erste))
         val zaehler = currentCoroutineContext()[TokenZaehler]
-        val tokenStart = zaehler?.tokens ?: 0L
+        // Wie im normalen Chat zählt für Franks Tokenlimit die Ausgabe des Modells (Denken und Antwort), nicht die Bild- und Ton-Eingabe.
+        val tokenStart = zaehler?.ausgabe ?: 0L
         var tokenSchwelle = if (tokenGrenze > 0) tokenStart + tokenGrenze else Long.MAX_VALUE
         var schluss = false
         val gelesen = mutableListOf<Gelesen>()
@@ -162,7 +172,7 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
                 return text.replace(KEIN_BEZUG, "").trim() + "\n\n" + uebersicht(videos, gelesen)
             }
             // Franks Tokenlimit: wie im normalen Chat fragen; ohne Weiter antwortet Astra jetzt mit dem bisher Gelesenen.
-            val verbraucht = (zaehler?.tokens ?: 0L)
+            val verbraucht = (zaehler?.ausgabe ?: 0L)
             if (!schluss && verbraucht >= tokenSchwelle) {
                 if (beiTokenlimit((verbraucht - tokenStart).toInt(), aufrufe)) tokenSchwelle = verbraucht + tokenGrenze else schluss = true
             }
