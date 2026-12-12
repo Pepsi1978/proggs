@@ -68,7 +68,8 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
         return List(anzahl) { naechsterBuchstabe(v).also { v += it } }
     }
 
-    class Ergebnis(val entwurf: Entwurf, val hinweise: List<String>)
+    /** [planNeu]: Astras Bauplan wurde übernommen (nur dann entsteht eine neue Version). */
+    class Ergebnis(val entwurf: Entwurf, val hinweise: List<String>, val planNeu: Boolean = false)
 
     /**
      * Übernimmt Astras Antwort in den Entwurf. Messwerte bleiben, vergebene Buchstaben behalten ihre Bedeutung; Buchstaben eines
@@ -85,8 +86,11 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
         val aktiv = alt.masse.map { it.buchstabe }.toSet()
         // Buchstaben, die früher vergeben, jetzt aber nicht mehr in der Liste sind, dürfen nichts Neues bezeichnen.
         val umlegen = HashMap<String, String>()
-        val belegt = vergebenVorher.toMutableSet()
-        val neueMasse = (o.optJSONArray("masse") ?: JSONArray()).objekte().map { m ->
+        val rohMasse = (o.optJSONArray("masse") ?: JSONArray()).objekte()
+        // Erst alle Buchstaben, die Astra gültig selbst nutzt, als belegt merken: Ein umgelegter Buchstabe darf mit keinem davon kollidieren.
+        val belegt = (vergebenVorher + rohMasse.map { it.optString("buchstabe").trim().uppercase() }
+            .filter { it.isNotEmpty() && !(it in vergebenVorher && it !in aktiv) }).toMutableSet()
+        val neueMasse = rohMasse.map { m ->
             var b = m.optString("buchstabe").trim().uppercase()
             if (b.isEmpty() || (b in vergebenVorher && b !in aktiv)) {
                 val neu = naechsterBuchstabe(belegt); belegt += neu
@@ -100,19 +104,23 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
 
         val planRoh = o.optJSONObject("bauplan")
         var plan = alt.bauplan
+        var planNeu = false
         if (planRoh != null) {
             runCatching { Bauplan.aus(JSONObject(umgelegt(planRoh.toString(), umlegen))) }
                 .onSuccess { neu ->
                     val fehlen = neu.buchstaben().filter { b -> neueMasse.none { it.buchstabe == b } && alt.mass(b) == null }
-                    if (fehlen.isEmpty()) plan = neu else hinweise += "Astras Bauplan nutzt ${fehlen.joinToString()} ohne Erklärung; die Geometrie bleibt unverändert."
+                    if (fehlen.isEmpty()) { plan = neu; planNeu = true } else hinweise += "Astras Bauplan nutzt ${fehlen.joinToString()} ohne Erklärung; die Geometrie bleibt unverändert."
                 }
                 .onFailure { hinweise += "Astras Bauplan war unvollständig (${it.message}); die Geometrie bleibt unverändert." }
         }
 
+        // Ohne übernommenen Bauplan bleiben die Maße zum bisherigen Bauplan: Astras neue Bedeutungen passen nicht dazu.
+        val masseBleiben = !planNeu && alt.bauplan != null
+        if (masseBleiben && neueMasse.isNotEmpty()) hinweise += "Maße und Ansichten bleiben beim bisherigen Bauplan; bitte die Frage beantworten oder erneut auswerten."
         // Zusammenführen: Messwerte bleiben, Bedeutung und Schätzung kommen von Astra.
         val masse = mutableListOf<Mass>()
         val benutzt = plan?.buchstaben().orEmpty()
-        neueMasse.forEach { n ->
+        if (masseBleiben) masse += alt.masse else neueMasse.forEach { n ->
             val a = alt.mass(n.buchstabe)
             masse += n.copy(wert = a?.wert, festgelegt = a?.festgelegt ?: false, name = n.name.ifBlank { a?.name.orEmpty() }, messhinweis = n.messhinweis.ifBlank { a?.messhinweis.orEmpty() })
             if (a?.wert != null && n.schaetzung != null) {
@@ -135,7 +143,7 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
                 bauplan = plan,
                 masse = masse.sortedWith(compareBy({ it.buchstabe.length }, { it.buchstabe })),
                 erkannt = erkannt,
-                annahmen = (o.optJSONArray("annahmen") ?: JSONArray()).strings(),
+                annahmen = if (masseBleiben) alt.annahmen else (o.optJSONArray("annahmen") ?: JSONArray()).strings(),
                 fragen = fragen,
                 nichtAbbildbar = o.optString("nicht_abbildbar"),
                 vergeben = belegt + masse.map { it.buchstabe },
@@ -143,6 +151,7 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
                 geaendert = jetzt,
             ),
             hinweise,
+            planNeu,
         )
     }
 

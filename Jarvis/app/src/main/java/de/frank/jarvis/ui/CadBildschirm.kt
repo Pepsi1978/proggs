@@ -178,7 +178,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     fun aendern(neu: Entwurf) {
         val n = neu.copy(geaendert = System.currentTimeMillis())
         e = n
-        scope.launch(Dispatchers.IO) { CadSpeicher.speichern(app, n) }
+        scope.launch(CadSpeicher.schreiber) { CadSpeicher.speichern(app, n) }
     }
     // Kamera und Galerie liefern in diesen Entwurf, solange er offen ist (nicht in den Chat).
     DisposableEffect(id) {
@@ -263,7 +263,9 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                                     e = neu
                                     withContext(Dispatchers.IO) { CadSpeicher.speichern(app, neu) }
                                 }
-                                CadAuswertung.starten(app, vm.kiZugang, id, text)
+                                // Scheitert die Auswertung, kommt Franks Text ins Feld zurück (sonst wäre seine Antwort verloren).
+                                val lauf = CadAuswertung.starten(app, vm.kiZugang, id, text)
+                                if (lauf.await().isFailure && nachricht.isBlank()) nachricht = text
                             }
                         }
                         if (entwurf.fotos.isEmpty() && entwurf.idee.isBlank()) Text("Fotos aufnehmen oder die Objektidee beschreiben.", color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
@@ -286,7 +288,9 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         Text("Version ${version.nr} vom ${SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(version.zeit))} (${version.anlass}) – nur ansehen. Übergabe und Export nehmen genau diese Version.",
                             color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                         Knopf("Als Arbeitsstand übernehmen", Modifier.padding(top = 6.dp), haupt = false) {
-                            aendern(entwurf.copy(bauplan = version.bauplan, masse = version.masse, annahmen = version.annahmen)); gewaehlt = null
+                            // Der bisherige Arbeitsstand geht nicht verloren: vorher als Version sichern, falls er sich unterscheidet.
+                            val gesichert = entwurf.versionSichern("vor Rückgriff auf V${version.nr}").first
+                            aendern(gesichert.copy(bauplan = version.bauplan, masse = version.masse, annahmen = version.annahmen)); gewaehlt = null
                         }
                     } else if (entwurf.bauplan != null && entwurf.letzteVersionGleich() == null) {
                         Knopf("Als Version sichern", Modifier.padding(top = 6.dp), haupt = false) { aendern(entwurf.versionSichern("von Hand gesichert").first) }
@@ -357,7 +361,13 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
         onDismissRequest = { loeschenFragen = false },
         title = { Text("Entwurf löschen?") },
         text = { Text("„${entwurf.name}“ mit Fotos, Maßen und allen Versionen wird gelöscht. Dateien in der Ablage bleiben.") },
-        confirmButton = { TextButton({ loeschenFragen = false; scope.launch(Dispatchers.IO) { CadSpeicher.loeschen(app, id) }; CadAnsicht.entwurfId = null }) { Text("Löschen") } },
+        confirmButton = { TextButton({
+            loeschenFragen = false
+            // Über denselben Schreiber: Ausstehendes Speichern läuft vorher; danach lädt die Übersicht ohne den Entwurf.
+            CadAuswertung.laeuft.remove(id)
+            scope.launch(CadSpeicher.schreiber) { CadSpeicher.loeschen(app, id); CadAuswertung.geaendert() }
+            CadAnsicht.entwurfId = null
+        }) { Text("Löschen") } },
         dismissButton = { TextButton({ loeschenFragen = false }) { Text("Abbrechen") } },
     )
 

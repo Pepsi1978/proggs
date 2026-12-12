@@ -54,8 +54,16 @@ object CadSpeicher {
         Entwurf.aus(JSONObject(File(ordner(c, id), "entwurf.json").readText()))
     }.getOrNull()
 
+    /** Gelöschte Entwürfe: Ein noch ausstehendes Speichern legt sie nicht wieder an. */
+    private val geloescht = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Ein einziger Schreiber in Aufrufreihenfolge: Bei schnellem Tippen gewinnt immer der neueste Stand. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val schreiber = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
+
     @Synchronized
     fun speichern(c: Context, e: Entwurf) {
+        if (e.id in geloescht) return
         val o = ordner(c, e.id).apply { mkdirs() }
         val tmp = File(o, "entwurf.json.tmp")
         tmp.writeText(e.json().toString())
@@ -64,7 +72,8 @@ object CadSpeicher {
 
     fun neu(c: Context): Entwurf = Entwurf(id = UUID.randomUUID().toString().replace("-", "").take(16)).also { speichern(c, it) }
 
-    fun loeschen(c: Context, id: String) { ordner(c, id).deleteRecursively() }
+    @Synchronized
+    fun loeschen(c: Context, id: String) { geloescht += id; ordner(c, id).deleteRecursively() }
 
     /** Übernimmt ein Foto (aufrecht gedreht, verkleinert wie Chat-Anhänge) in den Fotoordner des Entwurfs; liefert den Dateinamen. */
     fun fotoUebernehmen(c: Context, id: String, uri: Uri): String? {
@@ -215,7 +224,8 @@ object CadExport {
 
     /** Legt die Dateien in der Ablage unter „CAD: <Name> V<n>“ ab; sie gleichen sich mit Mac und Windows ab. */
     fun inAblage(c: Context, p: CadPaket, fotos: List<File> = emptyList()): String {
-        val titel = "CAD: ${p.entwurf.name} V${p.version.nr}"
+        // Mit Kurzkennung des Entwurfs: Zwei Teile gleichen Namens landen nie im selben Ablage-Eintrag.
+        val titel = "CAD: ${p.entwurf.name} V${p.version.nr} (${p.entwurf.id.take(4)})"
         val speicher = de.frank.jarvis.ablage.AblageZentrale.speicher(c)
         (p.dateien + fotos).forEach { f ->
             speicher.uebernimmBytes(titel, f.readBytes(), f.name, mime(f), herkunft = "CAD Skill", beschreibung = "Version ${p.version.nr}, Maße in mm")

@@ -73,4 +73,26 @@ class CadKernTest {
         val (_, v3) = e2.copy(masse = e2.masse.map { if (it.buchstabe == "D") it.copy(wert = 11.0) else it }).versionSichern("z", 3)
         assertEquals(2, v3.nr)
     }
+
+    @Test fun durchgangMitSenkungIstBaubarUndHatRichtigesVolumen() {
+        val plan = Bauplan.Drehteil(listOf(Stufe("A", "B")), listOf(Bohrung("C", DURCH)), listOf(Bohrung("E", "F")))
+        val e = teil(plan, mapOf("A" to 20.0, "B" to 10.0, "C" to 5.0, "E" to 10.0, "F" to 3.0))
+        assertTrue(pruefen(e).widersprueche.map { it.text }.toString(), pruefen(e).exportbereit)
+        assertEquals(PI * (100.0 * 10 - 6.25 * 7 - 25.0 * 3), volumen(geometrie(e)!!), 1e-6)
+    }
+
+    @Test fun platzhalterImFalschenFeldSperrtStattAbzustuerzen() {
+        val plan = Bauplan.Platte("A", "B", "C", listOf(Loch("D", DURCH, MITTE)))
+        val e = teil(plan, mapOf("A" to 60.0, "B" to 20.0, "C" to 5.0, "D" to 4.0))
+        assertTrue(pruefen(e).widersprueche.isNotEmpty())
+        assertNull(geometrie(e))
+    }
+
+    @Test fun platzhalterErzeugtKeinenScheinwiderspruch() {
+        val e = teil(kappe, mapOf("A" to 8.0, "B" to 12.0, "C" to null, "D" to 5.0)).let { t ->
+            t.copy(masse = t.masse.map { if (it.buchstabe == "C") it.copy(schaetzung = null) else it })
+        }
+        assertTrue(pruefen(e).widersprueche.isEmpty())
+        assertNotNull(geometrie(e))
+    }
 }

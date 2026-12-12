@@ -42,8 +42,47 @@ fun pruefen(e: Entwurf): Pruefung {
     val ungemessen = benutzt.filter { e.mass(it)?.wert == null }
     val w = mutableListOf<Befund>()
     benutzt.filter { e.mass(it) == null }.forEach { w += Befund("Der Bauplan nutzt $it, aber es gibt kein Maß $it.", listOf(it)) }
-    if (w.isEmpty()) w += widersprueche(plan, vorschauWerte(e))
+    w += formFehler(plan)
+    if (w.isEmpty()) {
+        // Widersprüche, an denen ein Platzhalter beteiligt ist, sind keine: Dort fehlt nur der Wert.
+        w += widersprueche(plan, vorschauWerte(e)).filter { b -> b.buchstaben.none { it in fehlend } }
+    }
     return Pruefung(w, fehlend, ungemessen)
+}
+
+/** Mindestwandstärke in mm: dünner lässt sich nichts drucken, und eine Wand der Stärke null ergäbe eine kaputte Hülle. */
+const val MIN_WAND = 0.4
+
+/**
+ * Platzhalter im falschen Feld oder leere Verweise (etwa „mitte“ als Durchmesser, „durch“ als Lochlage): Der Bauplan ist dann nicht
+ * baubar. Ohne diese Prüfung würden Geometrie und Export an einem fehlenden Wert abbrechen.
+ */
+fun formFehler(plan: Bauplan): List<Befund> {
+    val w = mutableListOf<Befund>()
+    fun buchstabe(r: String, feld: String) { if (r.isBlank() || r == MITTE || r == DURCH) w += Befund("Bauplan: $feld braucht einen Maßbuchstaben, nicht „$r“.") }
+    when (plan) {
+        is Bauplan.Drehteil -> {
+            if (plan.stufen.isEmpty()) w += Befund("Das Drehteil hat keine Außenstufe.")
+            plan.stufen.forEach { buchstabe(it.d, "Außendurchmesser"); buchstabe(it.h, "Stufenhöhe") }
+            plan.bohrungUnten.forEachIndexed { i, b ->
+                buchstabe(b.d, "Bohrungsdurchmesser")
+                if (b.t == DURCH) { if (i != plan.bohrungUnten.lastIndex) w += Befund("„durch“ geht nur als letzte Bohrung von unten.") } else buchstabe(b.t, "Bohrungstiefe")
+            }
+            plan.bohrungOben.forEach { b ->
+                buchstabe(b.d, "Bohrungsdurchmesser")
+                if (b.t == DURCH) w += Befund("„durch“ geht nur als letzte Bohrung von unten.") else buchstabe(b.t, "Bohrungstiefe")
+            }
+        }
+        is Bauplan.Platte -> {
+            buchstabe(plan.l, "Länge"); buchstabe(plan.b, "Breite"); buchstabe(plan.h, "Höhe")
+            plan.loecher.forEach { lo ->
+                buchstabe(lo.d, "Lochdurchmesser")
+                if (lo.x != MITTE) buchstabe(lo.x, "Lochlage x")
+                if (lo.y != MITTE) buchstabe(lo.y, "Lochlage y")
+            }
+        }
+    }
+    return w
 }
 
 /** Platzhalter für Maße ohne Mess- und Schätzwert: Die Zeichnung zeigt dann schematisch, wo gemessen wird. */
@@ -61,13 +100,25 @@ class Geometrie(val plan: Bauplan, val werte: Map<String, Double>)
 
 fun geometrie(e: Entwurf): Geometrie? {
     val plan = e.bauplan ?: return null
-    if (plan.buchstaben().any { e.mass(it) == null }) return null
+    if (plan.buchstaben().any { e.mass(it) == null } || formFehler(plan).isNotEmpty()) return null
     val werte = vorschauWerte(e)
-    return if (widersprueche(plan, werte).isEmpty()) Geometrie(plan, werte) else null
+    if (widersprueche(plan, werte).isEmpty()) return Geometrie(plan, werte)
+    // Passt der feste Platzhalter nicht zu den bekannten Maßen (Bohrung größer als ein kleines Teil), andere Größen versuchen.
+    val fehlend = plan.buchstaben().filter { e.mass(it)?.wirksam == null }
+    if (fehlend.isEmpty()) return null
+    val bekannt = e.werte.values.filter { it > 0 }.sorted()
+    val basis = if (bekannt.isEmpty()) PLATZHALTER else bekannt[bekannt.size / 2]
+    for (faktor in listOf(0.5, 0.25, 1.0, 0.1, 2.0, 0.05, 4.0)) {
+        val versuch = e.werte.toMutableMap().apply { fehlend.forEach { put(it, basis * faktor) } }
+        if (widersprueche(plan, versuch).isEmpty()) return Geometrie(plan, versuch)
+    }
+    return null
 }
 
 fun widersprueche(plan: Bauplan, v: Map<String, Double>): List<Befund> {
-    val w = mutableListOf<Befund>()
+    val w = formFehler(plan).toMutableList()
+    if (w.isNotEmpty()) return w
+    plan.buchstaben().filter { it !in v }.forEach { w += Befund("Für $it fehlt ein Wert.", listOf(it)) }
     plan.buchstaben().forEach { b -> v[b]?.let { if (it <= 0) w += Befund("Maß $b muss größer als 0 mm sein.", listOf(b)) } }
     if (w.isNotEmpty()) return w
     when (plan) {
@@ -79,7 +130,6 @@ fun widersprueche(plan: Bauplan, v: Map<String, Double>): List<Befund> {
 
 private fun pruefeDrehteil(p: Bauplan.Drehteil, v: Map<String, Double>, w: MutableList<Befund>) {
     if (p.stufen.isEmpty()) { w += Befund("Das Drehteil hat keine Außenstufe."); return }
-    p.stufen.forEach { if (it.d == DURCH || it.h == DURCH) w += Befund("„durch“ gilt nur für Bohrungstiefen.") }
     val gesamt = p.stufen.sumOf { v[it.h] ?: 0.0 }
     val stufenGrenzen = p.stufen.runningFold(0.0) { z, s -> z + (v[s.h] ?: 0.0) }
     fun aussenMin(z1: Double, z2: Double): Pair<Double, String> {
@@ -90,45 +140,44 @@ private fun pruefeDrehteil(p: Bauplan.Drehteil, v: Map<String, Double>, w: Mutab
         }
         return best
     }
-    fun bohrungen(liste: List<Bohrung>, vonUnten: Boolean, seite: String): Double {
+    // „durch“ von unten reicht bis zur Bohrung von oben (Durchgang mit Senkung), sonst bis ganz oben.
+    val tiefeOben = p.bohrungOben.sumOf { v[it.t] ?: 0.0 }
+    fun bohrungen(liste: List<Bohrung>, vonUnten: Boolean): Double {
         var tiefe = 0.0
-        liste.forEachIndexed { i, b ->
-            if (b.d == DURCH || b.d == MITTE) { w += Befund("Bohrung $seite: Durchmesser fehlt."); return tiefe }
-            val t = if (b.t == DURCH) {
-                if (i != liste.lastIndex || !vonUnten) w += Befund("„durch“ geht nur als letzte Bohrung von unten.")
-                gesamt - tiefe
-            } else v[b.t] ?: 0.0
+        liste.forEach { b ->
+            val t = if (b.t == DURCH) gesamt - tiefeOben - tiefe else v[b.t] ?: 0.0
             val z1 = if (vonUnten) tiefe else gesamt - tiefe - t
             val z2 = if (vonUnten) tiefe + t else gesamt - tiefe
             val r = (v[b.d] ?: 0.0) / 2
             val (ra, buchstabe) = aussenMin(max(0.0, z1), min(gesamt, z2))
-            if (r >= ra - EPS) w += Befund("Bohrung ${b.d} (Ø ${mm(2 * r)}) ist nicht kleiner als Außenmaß $buchstabe (Ø ${mm(2 * ra)}).", listOf(b.d, buchstabe))
+            if (r > ra - MIN_WAND + EPS) w += Befund("Bohrung ${b.d} (Ø ${mm(2 * r)}) lässt zum Außenmaß $buchstabe (Ø ${mm(2 * ra)}) keine Wand von mindestens ${mm(MIN_WAND)} mm.", listOf(b.d, buchstabe))
+            if (b.t == DURCH && t <= EPS) w += Befund("Die Bohrung von oben ist schon so tief wie das Teil; „durch“ von unten hat keine Länge mehr.", p.bohrungOben.map { it.t } + p.stufen.map { it.h })
             tiefe += t
         }
         return tiefe
     }
-    val unten = bohrungen(p.bohrungUnten, true, "von unten")
-    val oben = bohrungen(p.bohrungOben, false, "von oben")
+    val unten = bohrungen(p.bohrungUnten, true)
+    val oben = bohrungen(p.bohrungOben, false)
     if (unten > gesamt + EPS) w += Befund("Die Bohrung von unten (${mm(unten)} mm) ist tiefer als das Teil hoch ist (${mm(gesamt)} mm).",
         p.bohrungUnten.map { it.t }.filter { it != DURCH } + p.stufen.map { it.h })
     if (oben > gesamt + EPS) w += Befund("Die Bohrung von oben (${mm(oben)} mm) ist tiefer als das Teil hoch ist (${mm(gesamt)} mm).",
         p.bohrungOben.map { it.t } + p.stufen.map { it.h })
     if (unten <= gesamt + EPS && oben <= gesamt + EPS && unten + oben > gesamt + EPS)
         w += Befund("Bohrungen von unten (${mm(unten)} mm) und oben (${mm(oben)} mm) sind zusammen tiefer als die Höhe (${mm(gesamt)} mm). Gehen sie ineinander über, die Tiefen so angeben, dass sie zusammen genau die Höhe ergeben.",
-            (p.bohrungUnten + p.bohrungOben).map { it.t }.filter { it != DURCH })
+            (p.bohrungUnten + p.bohrungOben).map { it.t }.filter { it != DURCH } + p.stufen.map { it.h })
 }
 
 private fun pruefePlatte(p: Bauplan.Platte, v: Map<String, Double>, w: MutableList<Befund>) {
     val l = v[p.l] ?: return; val b = v[p.b] ?: return
     val loecher = p.loecher.mapNotNull { lo -> lochMitte(lo, l, b, v)?.let { Triple(lo, it, (v[lo.d] ?: 0.0) / 2) } }
     loecher.forEach { (lo, m, r) ->
-        if (m.first - r < -EPS || m.first + r > l + EPS || m.second - r < -EPS || m.second + r > b + EPS)
-            w += Befund("Loch ${lo.d} (Ø ${mm(2 * r)}) ragt mit dieser Lage über den Rand der Platte.", listOfNotNull(lo.d, lo.x.takeIf { it != MITTE }, lo.y.takeIf { it != MITTE }, p.l, p.b))
+        if (m.first - r < MIN_WAND - EPS || m.first + r > l - MIN_WAND + EPS || m.second - r < MIN_WAND - EPS || m.second + r > b - MIN_WAND + EPS)
+            w += Befund("Loch ${lo.d} (Ø ${mm(2 * r)}) lässt mit dieser Lage keinen Rand von mindestens ${mm(MIN_WAND)} mm.", listOfNotNull(lo.d, lo.x.takeIf { it != MITTE }, lo.y.takeIf { it != MITTE }, p.l, p.b))
     }
     for (i in loecher.indices) for (j in i + 1 until loecher.size) {
         val (a, ma, ra) = loecher[i]; val (c, mc, rc) = loecher[j]
-        if (hypot(ma.first - mc.first, ma.second - mc.second) < ra + rc + EPS)
-            w += Befund("Die Löcher ${a.d} und ${c.d} überschneiden sich.", listOf(a.d, a.x, a.y, c.d, c.x, c.y).filter { it != MITTE })
+        if (hypot(ma.first - mc.first, ma.second - mc.second) < ra + rc + MIN_WAND - EPS)
+            w += Befund("Die Löcher ${a.d} und ${c.d} überschneiden sich oder lassen weniger als ${mm(MIN_WAND)} mm Steg.", listOf(a.d, a.x, a.y, c.d, c.x, c.y).filter { it != MITTE })
     }
 }
 
@@ -159,9 +208,11 @@ fun drehprofil(p: Bauplan.Drehteil, v: Map<String, Double>): List<ProfilSeg> {
     val hoehe = grenzen.last()
     // Bohrungen von unten: (Radius, Tiefe kumuliert)
     var t = W.NULL
-    val unten = p.bohrungUnten.map { b -> t = if (b.t == DURCH) hoehe else t + w(b.t); w(b.d).halb() to t }
-    t = W.NULL
     val oben = p.bohrungOben.map { b -> t = t + w(b.t); w(b.d).halb() to t }
+    val obenGesamt = t
+    t = W.NULL
+    // „durch“ von unten endet an der Bohrung von oben (bzw. oben am Teil).
+    val unten = p.bohrungUnten.map { b -> t = if (b.t == DURCH) hoehe - obenGesamt else t + w(b.t); w(b.d).halb() to t }
     val tiefeUnten = unten.lastOrNull()?.second ?: W.NULL
     val tiefeOben = oben.lastOrNull()?.second ?: W.NULL
     val verbunden = tiefeUnten.v + tiefeOben.v >= hoehe.v - EPS
@@ -416,7 +467,7 @@ private fun drehteilAnsichten(p: Bauplan.Drehteil, v: Map<String, Double>): List
             var ebeneU = 0
             p.bohrungUnten.forEachIndexed { i, b ->
                 val r = v.getValue(b.d) / 2
-                val tiefe = if (b.t == DURCH) hoehe - t else v.getValue(b.t)
+                val tiefe = if (b.t == DURCH) hoehe - t - p.bohrungOben.sumOf { o -> v.getValue(o.t) } else v.getValue(b.t)
                 add(Bemassung(b.d, -r, t, r, t, true, Seite.UNTEN, ebeneU++, durchmesser = true))
                 if (b.t != DURCH) add(Bemassung(b.t, -r, t, -r, t + tiefe, false, Seite.LINKS, i))
                 t += tiefe
@@ -447,8 +498,8 @@ private fun drehteilAnsichten(p: Bauplan.Drehteil, v: Map<String, Double>): List
         }
         val obenMin = p.bohrungOben.minOfOrNull { v.getValue(it.d) / 2 }
         p.bohrungOben.forEach { add(Element.Kreis(0.0, 0.0, v.getValue(it.d) / 2)) }
-        val tiefeU = p.bohrungUnten.sumOf { if (it.t == DURCH) hoehe else v.getValue(it.t) }
         val tiefeO = p.bohrungOben.sumOf { v.getValue(it.t) }
+        val tiefeU = if (p.bohrungUnten.any { it.t == DURCH }) hoehe - tiefeO else p.bohrungUnten.sumOf { v.getValue(it.t) }
         val durch = tiefeU + tiefeO >= hoehe - EPS
         p.bohrungUnten.forEach {
             val r = v.getValue(it.d) / 2

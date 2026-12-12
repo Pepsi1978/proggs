@@ -45,7 +45,7 @@ object CadAuswertung {
                 val neu = withContext(Dispatchers.IO) {
                     val akt = CadSpeicher.laden(app, id) ?: error("Den Entwurf gibt es nicht mehr.")
                     val erg = CadAstra.uebernehmen(mitNachricht(akt), antwort)
-                    val e = if (erg.entwurf.bauplan != null) erg.entwurf.versionSichern("Astra-Auswertung").first else erg.entwurf
+                    val e = if (erg.planNeu && erg.entwurf.nichtAbbildbar.isBlank()) erg.entwurf.versionSichern("Astra-Auswertung").first else erg.entwurf
                     CadSpeicher.speichern(app, e)
                     e
                 }
