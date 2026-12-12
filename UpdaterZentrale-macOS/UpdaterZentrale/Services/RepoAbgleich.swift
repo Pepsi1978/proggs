@@ -46,7 +46,8 @@ actor RepoAbgleich {
         }
         // Nur Vorspulen: mit lokalen Aenderungen im Weg oder abweichendem Verlauf verweigert git und
         // aendert nichts. Die Karten zaehlen dann weiter die wartenden Commits.
-        let ziehen = await vorspulen(wurzel, nutzerStart: false)
+        // Die unbeaufsichtigte Pruefung wartet nur kurz auf einen fremden Git-Vorgang, das Update laenger.
+        let ziehen = await vorspulen(wurzel, nutzerStart: false, fremdWarten: 20)
         if ziehen.abgelaufen || ziehen.exitCode != 0 {
             return melden(AbgleichErgebnis(geholtOk: true, gezogenOk: false,
                                            meldung: "Repo ließ sich nicht vorspulen (\(vorspulGrund(ziehen))): "
@@ -69,14 +70,30 @@ actor RepoAbgleich {
     /// `nutzerStart`: Erst ein abgebrochenes Vorspulen vollenden, dann erst der Autostash; umgekehrt
     /// staesche er tausende Scheinaenderungen. 1:1-Port von RepoAbgleich.VorspulenAsync.
     static func vorspulen(_ wurzel: String, nutzerStart: Bool,
-                          protokoll: Fortschritt? = nil) async -> BefehlErgebnis {
+                          protokoll: Fortschritt? = nil,
+                          fremdWarten: TimeInterval = RepoAbgleich.fremdWartezeit) async -> BefehlErgebnis {
         await sperreFreimachen(wurzel, protokoll)
 
+        // Eine andere Sitzung kann mitten in ihrem eigenen stash → pull --rebase → pop stehen: HEAD ist
+        // bis dahin losgeloest, ein merge scheitert mit "HEAD does not point to a branch", oder der
+        // Autostash unten liefe auf ihren halben Stand (Windows 12.12.2026). Abwarten, sonst nichts anfassen.
+        if let fremd = await fremdenVorgangAbwarten(wurzel, fremdWarten, protokoll) { return fremd }
+        // Ungeloeste Konflikte (z. B. ein kollidiertes fremdes stash pop) sind offene Arbeit von jemandem.
+        if let offen = await offeneKonflikte(wurzel) { return offen }
+
         let git = "/usr/bin/git"
-        let zug = await Kommandozeile.ausfuehren(git, ["merge", "--ff-only", "--quiet", "@{u}"],
+        var zug = await Kommandozeile.ausfuehren(git, ["merge", "--ff-only", "--quiet", "@{u}"],
                                                  zeitlimit: vorspulZeitlimit, arbeitsverzeichnis: wurzel)
+        // Wettlauf mit einem fremden Vorgang, der erst nach der Pruefung oben begann: abwarten, einmal neu.
+        if zug.exitCode != 0, !zug.abgelaufen, meldetLosgeloestenHead(zug.ausgabe) {
+            if let fremd = await fremdenVorgangAbwarten(wurzel, fremdWarten, protokoll) { return fremd }
+            if let offen = await offeneKonflikte(wurzel) { return offen }
+            zug = await Kommandozeile.ausfuehren(git, ["merge", "--ff-only", "--quiet", "@{u}"],
+                                                 zeitlimit: vorspulZeitlimit, arbeitsverzeichnis: wurzel)
+        }
         if zug.exitCode == 0 || zug.abgelaufen || !nutzerStart
-            || zug.ausgabe.localizedCaseInsensitiveContains("index.lock") {
+            || zug.ausgabe.localizedCaseInsensitiveContains("index.lock")
+            || meldetLosgeloestenHead(zug.ausgabe) {
             return zug
         }
 
@@ -100,6 +117,76 @@ actor RepoAbgleich {
     }
 
     private static let stashKonflikt = "safe in the stash"
+
+    static let fremderVorgang = "Ein anderer Git-Vorgang läuft noch im Repo: "
+    static let offeneKonflikteText = "Im Arbeitsbaum stehen ungelöste Konflikte: "
+    /// stash → pull --rebase → pop einer CLI-Sitzung dauert Sekunden, ein grosser Rueckstand ein, zwei Minuten.
+    static let fremdWartezeit: TimeInterval = 3 * 60
+
+    static func meldetLosgeloestenHead(_ ausgabe: String) -> Bool {
+        ausgabe.localizedCaseInsensitiveContains("does not point to a branch")
+    }
+
+    /// Welcher Git-Vorgang halb fertig im Checkout steht, direkt aus dem Git-Ordner gelesen (kein git-Aufruf,
+    /// keine Sperre): Rebase/am, Merge, Cherry-Pick, Revert oder losgeloester HEAD. nil, wenn keiner.
+    /// 1:1-Port von RepoAbgleich.LaufenderGitVorgang (Windows 1.3.140).
+    static func laufenderGitVorgang(_ gitOrdner: String) -> String? {
+        let fm = FileManager.default
+        func da(_ name: String) -> Bool { fm.fileExists(atPath: (gitOrdner as NSString).appendingPathComponent(name)) }
+        if da("rebase-merge") || da("rebase-apply") { return "Rebase" }
+        if da("MERGE_HEAD") { return "Merge" }
+        if da("CHERRY_PICK_HEAD") { return "Cherry-Pick" }
+        if da("REVERT_HEAD") { return "Revert" }
+        let head = (gitOrdner as NSString).appendingPathComponent("HEAD")
+        guard fm.fileExists(atPath: head) else { return nil }
+        guard let inhalt = try? String(contentsOfFile: head, encoding: .utf8) else { return "HEAD wird gerade geschrieben" }
+        return inhalt.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("ref:")
+            ? nil : "losgelöster HEAD (kein Branch ausgecheckt)"
+    }
+
+    /// Wartet, solange ein anderer Git-Vorgang halb fertig im Checkout steht. nil, wenn keiner (mehr);
+    /// sonst eine Verweigerung, die nichts anfasst.
+    private static func fremdenVorgangAbwarten(_ wurzel: String, _ warten: TimeInterval,
+                                               _ protokoll: Fortschritt?) async -> BefehlErgebnis? {
+        var gitOrdner = (wurzel as NSString).appendingPathComponent(".git")
+        var istOrdner: ObjCBool = false
+        if !FileManager.default.fileExists(atPath: gitOrdner, isDirectory: &istOrdner) || !istOrdner.boolValue {
+            let frage = await Kommandozeile.ausfuehren("/usr/bin/git", ["rev-parse", "--absolute-git-dir"],
+                                                       zeitlimit: 60, arbeitsverzeichnis: wurzel)
+            let pfad = frage.ausgabe.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                .first { $0.hasPrefix("/") } ?? ""
+            guard frage.exitCode == 0, !pfad.isEmpty else { return nil }
+            gitOrdner = pfad
+        }
+        guard var vorgang = laufenderGitVorgang(gitOrdner) else { return nil }
+        berichten(protokoll, "repo.fremder-vorgang",
+                  fremderVorgang + vorgang + " – warte bis zu \(Int((warten / 60).rounded(.up))) min, bis er fertig ist.")
+        let bis = Date().addingTimeInterval(warten)
+        while Date() < bis {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard let noch = laufenderGitVorgang(gitOrdner) else {
+                // Sein letzter Schritt (stash pop) kann die Sperre noch einen Moment halten.
+                await sperreFreimachen(wurzel, protokoll)
+                return nil
+            }
+            vorgang = noch
+        }
+        return BefehlErgebnis(exitCode: 1, ausgabe: fremderVorgang + vorgang
+                              + " – nach \(Int((warten / 60).rounded(.up))) min nicht beendet, nichts vorgespult, nichts gestasht.",
+                              abgelaufen: false)
+    }
+
+    /// Verweigerung bei ungeloesten Konflikten im Arbeitsbaum; nil, wenn keine offen sind oder git nicht antwortet.
+    private static func offeneKonflikte(_ wurzel: String) async -> BefehlErgebnis? {
+        let offen = await Kommandozeile.ausfuehren("/usr/bin/git", ["diff", "--name-only", "--diff-filter=U"],
+                                                   zeitlimit: 120, arbeitsverzeichnis: wurzel)
+        guard offen.exitCode == 0 else { return nil }
+        let dateien = pfade(offen.ausgabe).sorted()
+        guard !dateien.isEmpty else { return nil }
+        return BefehlErgebnis(exitCode: 1, ausgabe: offeneKonflikteText + dateien.prefix(5).joined(separator: ", ")
+                              + (dateien.count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.",
+                              abgelaufen: false)
+    }
 
     /// Dateien, die der OpenLauncher zur Laufzeit neu schreibt (models.json) und die zugleich versioniert
     /// sind. Kollidiert der Autostash mit ihnen, bleiben Konfliktmarker stehen; der Launcher kann das
@@ -133,6 +220,12 @@ actor RepoAbgleich {
     /// Der echte Grund einer Verweigerung, nicht die uebliche Vermutung.
     static func vorspulGrund(_ lauf: BefehlErgebnis) -> String {
         if lauf.abgelaufen { return "Zeitlimit überschritten" }
+        if lauf.ausgabe.hasPrefix(fremderVorgang) || meldetLosgeloestenHead(lauf.ausgabe) {
+            return "ein anderer Git-Vorgang (Rebase, Merge, Stash einer anderen Sitzung) lief gleichzeitig im Repo – nichts angefasst, später erneut versuchen"
+        }
+        if lauf.ausgabe.hasPrefix(offeneKonflikteText) {
+            return "im Arbeitsbaum stehen ungelöste Konflikte einer anderen Sitzung – erst auflösen, nichts angefasst"
+        }
         if lauf.ausgabe.localizedCaseInsensitiveContains(stashKonflikt) {
             return "lokale Änderungen kollidieren mit den neuen Commits, sie liegen jetzt im Git-Stash"
         }

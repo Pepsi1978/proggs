@@ -52,7 +52,8 @@ public static class RepoAbgleich
 
             // Fast-forward only: with local changes in the way or a diverged history git refuses
             // and changes nothing. The cards then still count the commits that are waiting.
-            var ziehen = await VorspulenAsync(repoWurzel, nutzerStart: false);
+            // The unattended check only waits briefly for a foreign git operation; the update itself longer.
+            var ziehen = await VorspulenAsync(repoWurzel, nutzerStart: false, fremdWarten: TimeSpan.FromSeconds(20));
             if (ziehen.Abgelaufen || ziehen.ExitCode != 0)
                 return Melden(new AbgleichErgebnis(true, false,
                     "Repo ließ sich nicht vorspulen (" + VorspulGrund(ziehen) + "): "
@@ -86,15 +87,42 @@ public static class RepoAbgleich
     /// In that order: an autostash on a half-finished run would stash thousands of pseudo-changes.
     /// </param>
     /// <param name="gitLaeuft">Test seam: is a git process alive on this machine?</param>
+    /// <param name="fremdWarten">Test seam: how long a foreign git operation (rebase, merge) may still run.</param>
     internal static async Task<BefehlErgebnis> VorspulenAsync(string repoWurzel, bool nutzerStart,
-        IProgress<string>? protokoll = null, CancellationToken abbruch = default, Func<bool>? gitLaeuft = null)
+        IProgress<string>? protokoll = null, CancellationToken abbruch = default, Func<bool>? gitLaeuft = null,
+        TimeSpan? fremdWarten = null)
     {
         await SperreFreimachenAsync(repoWurzel, protokoll, abbruch, gitLaeuft ?? GitProzessLaeuft);
 
+        // Another process (a CLI session, a script) may be in the middle of its own stash/rebase/pop in
+        // this shared checkout: HEAD is detached until it finishes, and a merge then fails with
+        // "HEAD does not point to a branch" -- or worse, the autostash below runs on its half state
+        // (12.12.2026). Wait for it; if it does not end, touch nothing.
+        if (await FremdenVorgangAbwartenAsync(repoWurzel, fremdWarten ?? FremdWartezeit, protokoll, abbruch) is { } fremd)
+            return fremd;
+
+        // Unresolved conflicts (e.g. a foreign `stash pop` that collided) are someone's open work:
+        // neither a fast-forward nor an autostash may run over them.
+        if (await KonfliktDateienAsync(repoWurzel, abbruch) is { Count: > 0 } offen)
+            return new BefehlErgebnis(1, OffeneKonflikte + string.Join(", ", offen.Take(5))
+                                         + (offen.Count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.", false);
+
         var zug = await Kommandozeile.AusfuehrenAsync("git", "merge --ff-only --quiet @{u}",
             VorspulZeitlimit, repoWurzel, abbruch);
+        // Raced with a foreign operation that started after the check above: wait for it, then once more.
+        if (zug.ExitCode != 0 && !zug.Abgelaufen && !zug.Abgebrochen && MeldetLosgeloestenHead(zug.Ausgabe))
+        {
+            if (await FremdenVorgangAbwartenAsync(repoWurzel, fremdWarten ?? FremdWartezeit, protokoll, abbruch) is { } nochFremd)
+                return nochFremd;
+            if (await KonfliktDateienAsync(repoWurzel, abbruch) is { Count: > 0 } danachOffen)
+                return new BefehlErgebnis(1, OffeneKonflikte + string.Join(", ", danachOffen.Take(5))
+                                             + (danachOffen.Count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.", false);
+            zug = await Kommandozeile.AusfuehrenAsync("git", "merge --ff-only --quiet @{u}",
+                VorspulZeitlimit, repoWurzel, abbruch);
+        }
         if (zug.ExitCode == 0 || zug.Abgelaufen || zug.Abgebrochen || !nutzerStart
-            || zug.Ausgabe.Contains("index.lock", StringComparison.OrdinalIgnoreCase))
+            || zug.Ausgabe.Contains("index.lock", StringComparison.OrdinalIgnoreCase)
+            || MeldetLosgeloestenHead(zug.Ausgabe))
             return zug;
 
         if (await HalbesVorspulenVollendenAsync(repoWurzel, protokoll, abbruch) is { } repariert) return repariert;
@@ -132,6 +160,83 @@ public static class RepoAbgleich
     }
 
     internal const string Ueberschneidung = "Lokale Änderungen stehen im Konflikt mit den neuen Commits: ";
+    internal const string FremderVorgang = "Ein anderer Git-Vorgang läuft noch im Repo: ";
+    internal const string OffeneKonflikte = "Im Arbeitsbaum stehen ungelöste Konflikte: ";
+
+    /// <summary>A CLI session's stash → pull --rebase → pop takes seconds; a large catch-up a minute or two.</summary>
+    internal static readonly TimeSpan FremdWartezeit = TimeSpan.FromMinutes(3);
+
+    internal static bool MeldetLosgeloestenHead(string? ausgabe)
+        => (ausgabe ?? "").Contains("does not point to a branch", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// What git operation is half done in this checkout, read from the git directory itself (no git
+    /// call, no lock): a rebase or am, a merge, cherry-pick or revert, or a detached HEAD. Null when none.
+    /// </summary>
+    internal static string? LaufenderGitVorgang(string gitVerzeichnis)
+    {
+        if (Directory.Exists(Path.Combine(gitVerzeichnis, "rebase-merge"))
+            || Directory.Exists(Path.Combine(gitVerzeichnis, "rebase-apply"))) return "Rebase";
+        if (File.Exists(Path.Combine(gitVerzeichnis, "MERGE_HEAD"))) return "Merge";
+        if (File.Exists(Path.Combine(gitVerzeichnis, "CHERRY_PICK_HEAD"))) return "Cherry-Pick";
+        if (File.Exists(Path.Combine(gitVerzeichnis, "REVERT_HEAD"))) return "Revert";
+        var head = Path.Combine(gitVerzeichnis, "HEAD");
+        try
+        {
+            if (File.Exists(head) && !File.ReadAllText(head).TrimStart().StartsWith("ref:", StringComparison.Ordinal))
+                return "losgelöster HEAD (kein Branch ausgecheckt)";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Written right now by the other git: it is running.
+            Diagnose.Gefangen(ex, "repo", Schwere.Debug);
+            return "HEAD wird gerade geschrieben";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Waits while another git operation is half done in the checkout. Null when none is (left);
+    /// otherwise a refusal that touches nothing. A worktree's .git file is resolved by git itself.
+    /// </summary>
+    private static async Task<BefehlErgebnis?> FremdenVorgangAbwartenAsync(string repoWurzel, TimeSpan warten,
+        IProgress<string>? protokoll, CancellationToken abbruch)
+    {
+        var gitVerzeichnis = Path.Combine(repoWurzel, ".git");
+        if (!Directory.Exists(gitVerzeichnis))
+        {
+            var frage = await Kommandozeile.AusfuehrenAsync("git", "rev-parse --absolute-git-dir", TimeSpan.FromMinutes(1), repoWurzel, abbruch);
+            var pfad = GitZeilen(frage.Ausgabe).FirstOrDefault();
+            if (frage.ExitCode != 0 || string.IsNullOrWhiteSpace(pfad) || !Directory.Exists(pfad)) return null;
+            gitVerzeichnis = pfad;
+        }
+
+        var vorgang = LaufenderGitVorgang(gitVerzeichnis);
+        if (vorgang is null) return null;
+        Berichten(protokoll, "repo.fremder-vorgang", FremderVorgang + vorgang + " – warte bis zu "
+                                                     + (int)Math.Ceiling(warten.TotalMinutes) + " min, bis er fertig ist.");
+        var bis = DateTime.UtcNow + warten;
+        try
+        {
+            while (vorgang is not null && DateTime.UtcNow < bis)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), abbruch);
+                vorgang = LaufenderGitVorgang(gitVerzeichnis);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return new BefehlErgebnis(1, FremderVorgang + vorgang + " – abgebrochen.", false, Abgebrochen: true);
+        }
+        if (vorgang is null)
+        {
+            // Its last step (stash pop, index refresh) may still hold the lock for a moment.
+            await SperreFreimachenAsync(repoWurzel, protokoll, abbruch, GitProzessLaeuft);
+            return null;
+        }
+        return new BefehlErgebnis(1, FremderVorgang + vorgang + " – nach " + (int)Math.Ceiling(warten.TotalMinutes)
+                                     + " min nicht beendet, nichts vorgespult, nichts gestasht.", false);
+    }
 
     /// <summary>
     /// Files where applying the local changes on top of the incoming commits would really conflict,
@@ -231,6 +336,10 @@ public static class RepoAbgleich
         var ausgabe = lauf.Ausgabe ?? "";
         if (ausgabe.StartsWith(Ueberschneidung, StringComparison.Ordinal))
             return "lokale Änderungen stehen im Konflikt mit den neuen Commits – nichts angefasst";
+        if (ausgabe.StartsWith(FremderVorgang, StringComparison.Ordinal) || MeldetLosgeloestenHead(ausgabe))
+            return "ein anderer Git-Vorgang (Rebase, Merge, Stash einer anderen Sitzung) lief gleichzeitig im Repo – nichts angefasst, später erneut versuchen";
+        if (ausgabe.StartsWith(OffeneKonflikte, StringComparison.Ordinal))
+            return "im Arbeitsbaum stehen ungelöste Konflikte einer anderen Sitzung – erst auflösen, nichts angefasst";
         if (MeldetStashKonflikt(ausgabe))
             return "lokale Änderungen kollidieren mit den neuen Commits, sie liegen jetzt im Git-Stash";
         return ausgabe.Contains("index.lock", StringComparison.OrdinalIgnoreCase)

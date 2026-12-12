@@ -1,6 +1,6 @@
 # Git im gemeinsamen Repo: parallele Sitzungen, Vormerken, Worktree-Bau
 
-Stand: 19.11.2026 (git 2.4x, Windows/macOS/Hostinger-Server; gilt für alle Rechner und CLIs)
+Stand: 12.12.2026 (git 2.4x, Windows/macOS/Hostinger-Server; gilt für alle Rechner und CLIs)
 
 Im Repo `~/proggs` laufen oft mehrere Sitzungen gleichzeitig. Die Fallen hier kosten jeweils einen
 Zusatz-Commit oder einen Fehlbau. Herkunft: Windows-Gedächtnis (`commit-nur-mit-pfaden`,
@@ -24,5 +24,6 @@ Zusatz-Commit oder einen Fehlbau. Herkunft: Windows-Gedächtnis (`commit-nur-mit
 | 12 | Neue Arbeit baut auf einer Vorlage auf (Muster-Provider, gemeinsames Skript), deren Dateien `??`/`M` zeigen | Eine parallele Sitzung baut sie gerade: nie ändern, eigenständig bauen, erst nach ihrem Commit committen (12.12.2026: `ki_modelle.py` überschrieben, ~4 min Umbau) (M69). |
 | 13 | Version (csproj, Info.plist, package.json) gebumpt, parallele Sitzung bumpt zeitgleich auf dieselbe Nummer | `pull --rebase` meldet keinen Konflikt, der eigene Commit landet ohne Versionssprung. Nach dem Rebase `git show --stat HEAD` prüfen, sonst neu bumpen (12.12.2026: 1.3.119 doppelt) (M69). |
 | 14 | `git pull --rebase` meldet „fatal: Cannot rebase onto multiple branches“ | Ein paralleler `git fetch` schreibt gerade `FETCH_HEAD`; ein Pull ohne Ziel liest ihn. Immer `git pull --rebase --autostash origin main`, dann pushen (12.12.2026 zweimal, mit `origin main` sofort durch) (M71). |
+| 15 | Eigenes `git stash` → `pull --rebase` → `stash pop` im gemeinsamen Checkout | Nie selbst stashen: Während des Rebase ist HEAD losgelöst, parallele Werkzeuge (UpdateZentrale) scheitern mit „HEAD does not point to a branch“, und ein kollidiertes `pop` hinterlässt Konfliktmarker in fremden Dateien. Abgleich nur mit einem einzigen `git pull --rebase --autostash` (kurz, eine Sperre); Werkzeuge warten seit UZ 1.3.140 auf so einen Vorgang; vor jedem automatischen merge/stash prüfen: kein `rebase-merge`/`MERGE_HEAD`, HEAD auf Branch, keine `--diff-filter=U`-Dateien (bug-cases/2026-12-12-updatezentrale-vorspulen-gegen-fremden-rebase.md). |
 
 Wirkungsprüfung: Maßnahmen M9, M17, M21, M28, M39, M60, M61, M69 in `skills/session-flaschenhals/massnahmen.json`.

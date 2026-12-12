@@ -283,6 +283,70 @@ public sealed class RepoVorspulenTests : IDisposable
         Assert.Empty(Git(klon, "stash list"));
     }
 
+    // 12.12.2026: a foreign stash → pull --rebase → pop ran while the update fast-forwarded; HEAD was
+    // detached and git answered "HEAD does not point to a branch", read as "local changes".
+    [Fact]
+    public async Task Fremder_Rebase_wird_abgewartet_und_danach_vorgespult()
+    {
+        var (klon, _) = Aufbauen();
+        Git(klon, "checkout --quiet --detach");
+        var fremd = Task.Run(async () => { await Task.Delay(1500); Git(klon, "checkout --quiet main"); });
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false,
+            fremdWarten: TimeSpan.FromSeconds(30));
+        await fremd;
+
+        Assert.Equal(0, lauf.ExitCode);
+        Assert.Equal("refs/heads/main", Git(klon, "symbolic-ref HEAD"));
+        Assert.Equal(Git(klon, "rev-parse origin/main"), Git(klon, "rev-parse HEAD"));
+    }
+
+    [Fact]
+    public async Task Nicht_endender_fremder_Rebase_bleibt_unangetastet()
+    {
+        var (klon, _) = Aufbauen();
+        var vorher = Git(klon, "rev-parse HEAD");
+        Directory.CreateDirectory(Path.Combine(klon, ".git", "rebase-merge"));
+        File.WriteAllText(Path.Combine(klon, "eigen.txt"), "lokal");
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false,
+            fremdWarten: TimeSpan.Zero);
+
+        Assert.Equal(1, lauf.ExitCode);
+        Assert.StartsWith(RepoAbgleich.FremderVorgang + "Rebase", lauf.Ausgabe);
+        Assert.Contains("anderer Git-Vorgang", RepoAbgleich.VorspulGrund(lauf));
+        Assert.Equal(vorher, Git(klon, "rev-parse HEAD"));
+        Assert.Empty(Git(klon, "stash list"));
+    }
+
+    [Fact]
+    public async Task Ungeloeste_Konflikte_einer_anderen_Sitzung_werden_nie_ueberrollt()
+    {
+        var (klon, arbeit) = Aufbauen();
+        // The other session: stash, catch up, pop -- d0 collides and stays unmerged, the stash stays.
+        File.WriteAllText(Path.Combine(klon, "d0.txt"), "lokal");
+        Git(klon, "stash");
+        Git(klon, "merge --ff-only --quiet @{u}");
+        try { Git(klon, "stash pop"); } catch (InvalidOperationException) { }
+        File.WriteAllText(Path.Combine(arbeit, "drei.txt"), "neu");
+        Git(arbeit, "add -A");
+        Git(arbeit, "commit -m drei");
+        Git(arbeit, "push");
+        Git(klon, "fetch");
+        var vorher = Git(klon, "rev-parse HEAD");
+        var markiert = File.ReadAllText(Path.Combine(klon, "d0.txt"));
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false,
+            fremdWarten: TimeSpan.Zero);
+
+        Assert.Equal(1, lauf.ExitCode);
+        Assert.StartsWith(RepoAbgleich.OffeneKonflikte + "d0.txt", lauf.Ausgabe);
+        Assert.Contains("ungelöste Konflikte", RepoAbgleich.VorspulGrund(lauf));
+        Assert.Equal(vorher, Git(klon, "rev-parse HEAD"));
+        Assert.Equal(markiert, File.ReadAllText(Path.Combine(klon, "d0.txt")));
+        Assert.Single(Git(klon, "stash list").Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Fact]
     public void Git_Hinweise_zaehlen_nie_als_Dateien()
         => Assert.Equal(new[] { "abc", "OpenLauncher/models.json" },
@@ -317,6 +381,7 @@ public sealed class RepoVorspulenTests : IDisposable
     [InlineData("error: Your local changes would be overwritten", false, false, "lokale Änderungen")]
     [InlineData("error: Your local changes would be overwritten", true, false, "Zeitlimit")]
     [InlineData("error: Your local changes would be overwritten", false, true, "abgebrochen")]
+    [InlineData("fatal: HEAD does not point to a branch", false, false, "anderer Git-Vorgang")]
     public void Der_Grund_nennt_die_wahre_Ursache(string ausgabe, bool abgelaufen, bool abgebrochen, string erwartet)
         => Assert.Contains(erwartet, RepoAbgleich.VorspulGrund(new BefehlErgebnis(1, ausgabe, abgelaufen, Abgebrochen: abgebrochen)));
 }
