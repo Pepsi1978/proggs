@@ -291,7 +291,30 @@ st, d, _ = motor("mac", "auto")
 pruefe(st == "laeuft_schon" and d.get("ziele"), f"belegte Sperre: Karte bekommt trotzdem den Stand ({st})")
 sperre.write_text("999999")
 st, d, _ = motor("mac", "auto")
-pruefe(st != "laeuft_schon", f"Sperre eines toten Prozesses wird sofort frei ({st})")
+# "fehler"/"?" counted as green before: pid_lebt crashed on the OEM output of tasklist (12.12.2026).
+pruefe(st not in ("laeuft_schon", "fehler", "?") and d.get("ziele"), f"Sperre eines toten Prozesses wird sofort frei ({st})")
+
+# ------------------------------------------------------------------ 9. Übergabe einer erhöhten Update-Zentrale
+print("9. Übergabe")
+uebergabe = sperre.parent / "uebergabe"
+env9 = {**os.environ, "JARVIS_VERTEILUNG_REPO": str(TMP / "mac"), "JARVIS_VERTEILUNG_SIM": str(TMP / "sim-mac"),
+        "JARVIS_VERTEILUNG_ZIEL": "mac", "JARVIS_VERTEILUNG_HOST": "mac", "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS}
+uebergabe.write_text(json.dumps({"ohne_installation": False, "ohne_sitzung": True}))
+r9 = subprocess.run([sys.executable, "-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import jarvis_verteilung as j; "
+                     "j.uebergabe_schreiben(Path(sys.argv[2]), True, True)", str(MOTOR.parent), str(uebergabe)],
+                    capture_output=True, text=True, env=env9)
+modus = json.loads(uebergabe.read_text()) if uebergabe.exists() else {}
+pruefe(r9.returncode == 0 and modus.get("ohne_installation") is False and modus.get("ohne_sitzung") is True,
+       f"Prüf-Übergabe direkt nach einer Installations-Übergabe hebt die Installation nicht auf ({modus or r9.stderr[-200:]})")
+sperre.write_text(str(os.getpid()))
+st, _, _ = motor("mac", "auto", "--ohne-jetzt")
+pruefe(st.startswith("laeuft_schon") and uebergabe.exists(), f"belegte Sperre: Übergabe bleibt liegen statt verloren ({st})")
+sperre.unlink()
+st, d, _ = motor("mac", "auto", "--ohne-jetzt")
+pruefe(st not in ("fehler", "?", "laeuft_schon") and not st.startswith("ruht") and not uebergabe.exists(),
+       f"freie Sperre: Übergabe wird ausgeführt und verbraucht ({st})")
+st, _, _ = motor("mac", "auto", "--ohne-jetzt")
+pruefe(st.startswith("ruht"), f"ohne Übergabe ruht die Aufgabe ({st})")
 
 print()
 if FEHLER:

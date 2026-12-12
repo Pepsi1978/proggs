@@ -312,9 +312,11 @@ def pid_lebt(pid: int) -> bool:
     if pid <= 0:
         return False
     if IST_WINDOWS:
-        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True,
-                           creationflags=OHNE_FENSTER)
-        return str(pid) in r.stdout
+        # tasklist answers in the OEM code page ("ü" = 0x81): under -X utf8 a plain text=True read fails, stdout is None
+        # and the TypeError left lauf.lock of a killed run blocking every later run for good (12.12.2026).
+        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"], capture_output=True, text=True,
+                           encoding="oem", errors="replace", creationflags=OHNE_FENSTER)
+        return f'"{pid}"' in (r.stdout or "")
     try:
         os.kill(pid, 0)
         return True
@@ -535,6 +537,41 @@ def lauf_sperre() -> Path | None:
     return None
 
 
+def lauf_sperre_abwarten(sekunden: float) -> Path | None:
+    """The run lock, waiting while another run holds it (a build takes up to 35 minutes)."""
+    ende = time.time() + (0 if SIM else sekunden)
+    while True:
+        if (s := lauf_sperre()) is not None:
+            return s
+        if time.time() >= ende:
+            return None
+        time.sleep(5)
+
+
+UEBERGABE_FRIST = 600
+
+
+def uebergabe_lesen(datei: Path, frist: float) -> dict | None:
+    """The pending hand-over of an elevated update center, if it is younger than `frist` seconds."""
+    try:
+        if time.time() - datei.stat().st_mtime >= frist:
+            return None
+        d = json.loads(datei.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def uebergabe_schreiben(datei: Path, ohne_installation: bool, ohne_sitzung: bool) -> None:
+    """A second hand-over within seconds (the update chain's pre-check, then its install) must not shrink the first one:
+    whatever either of them asked for runs."""
+    if (alt := uebergabe_lesen(datei, UEBERGABE_FRIST)) is not None:
+        ohne_installation = ohne_installation and bool(alt.get("ohne_installation"))
+        ohne_sitzung = ohne_sitzung and bool(alt.get("ohne_sitzung"))
+    datei.write_text(json.dumps({"zeit": jetzt(), "ohne_installation": ohne_installation, "ohne_sitzung": ohne_sitzung}),
+                     encoding="utf-8")
+
+
 def ist_erhoeht() -> bool:
     if not IST_WINDOWS or SIM:
         return False
@@ -629,7 +666,7 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         "`Jarvis/app/src/main/assets/funktionen.md`, `JarvisMac/funktionen.md` und `JarvisWindows/funktionen.md`; Lücken in "
         f"{ordner} schließt du gleich mit, Lücken anderer Fassungen nennst du im Abschlussbericht.",
         f"3. Plattformtests: {tests}.",
-        f"4. Brückenprüfung (bei jedem Update, auch wenn du nichts portierst), nur lesend: Jarvis auf {K['ziele'][ziel]['name']} muss mit allen Brücken voll funktionieren, "
+        f"4. Brückenprüfung (bei jedem Update, auch wenn du nichts portierst); das Prüfen ist nur lesend, Beheben nur wie am Ende dieses Schritts beschrieben: Jarvis auf {K['ziele'][ziel]['name']} muss mit allen Brücken voll funktionieren, "
         "von außen ansteuerbar sein und selbst in alle Richtungen ansteuern können, wie ein Netzwerk. Zentrale ist das CLI: Von dieser CLI-Sitzung aus muss jede "
         "Jarvis-Fassung erreichbar sein. Prüfe jede Brücke mit kurzen Zeitlimits und miss die Antwortzeit. Schicke dabei keine Nachrichten an andere Rechner "
         "oder ans Handy (kein `…_sprechen`, kein `…_starten`): Das landete in Franks Gesprächen, könnte einen Live-Sprachmodus stören und weckte ausgeschaltete Rechner.",
@@ -639,7 +676,7 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"   b) Handy ⇄ dieser Rechner über das Relay: App-Kanal ({kanal}) und Agentenkanal anhand des Logbuchs der laufenden App (Verbindung, Quittungen, "
         "frische Fehler) und die MCP-Werkzeuge des Handys in der App.",
         f"   c) PC-Brücke für Programmieraufträge vom Handy: läuft sie, und ist `{log_bruecke}` ohne frische Fehler? Dazu {wecker}.",
-        "   d) Hostinger-Server: Relay erreichbar und `ssh root@168.231.83.205 cat /home/jarvis/.openlauncher/repo-status.json` zeigt `\"ok\": true`.",
+        "   d) Hostinger-Server: Relay erreichbar und `ssh -o BatchMode=yes -o ConnectTimeout=10 root@168.231.83.205 cat /home/jarvis/.openlauncher/repo-status.json` (fragt ssh nach Passwort oder Hostschlüssel, ist das ein Befund für den Bericht, kein Grund zu warten) zeigt `\"ok\": true`.",
         "   e) Handy-Jarvis ⇄ seine Apps (Franks Vorgabe vom 12.12.2026: Das Handy ist die Zentrale, von dort müssen alle Brücken in alle Richtungen "
         "einwandfrei laufen; das Tablet trägt dieselbe App): `jarvis_status` muss jede angebundene App als „bereit“ melden. Dann `logbuch_lesen` mit "
         "art=fehler, art=netz und art=dauer (tage=2) auswerten: wiederkehrende Fehler je App oder Werkzeug, abgelehnte Aufrufe (etwa eine Kennung oder ein "
@@ -670,7 +707,7 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"Commit-Nachricht `{ordner}: <was portiert wurde>` und dem Trailer `{TRAILER} <sha12>[, <sha12>]` (12 Zeichen) als eigene letzte Zeile vor Co-Authored-By, "
         f"rebasen, pushen. Dann `{melden} --quelle <sha>[,<sha>] --ergebnis freigegeben --review ok --tests ok`. Korrekturen an der Brückenseite und der Almanach-Eintrag "
         "kommen in einen eigenen Commit ohne Trailer, sobald ihre eigenen Tests grün sind, unabhängig vom Ausgang der Portierung.",
-        f"8. Bleibt das Review oder ein Test der Portierung rot, NICHT pushen und die Änderung in {ordner} vollständig verwerfen mit genau `git reset --soft origin/main` (nur falls du lokal committet hast) und `git restore --source=origin/main --staged --worktree -- {ordner}`; NIE `git reset --hard` (fremde Änderungen im Arbeitsbaum), sonst blockiert der abweichende Arbeitsbaum jede spätere Installation; dann melden: `{melden} --quelle <sha> --ergebnis blockiert --review <ok|fehler> --tests <ok|fehler> --grund \"<Grund>\"`. "
+        f"8. Bleibt das Review oder ein Test der Portierung rot, NICHT pushen und die Änderung in {ordner} vollständig verwerfen: eigene ungepushte Commits mit `git reset --keep HEAD~<Anzahl deiner ungepushten Commits>` zurücknehmen, dann nur die Dateien, die du selbst geändert hast, mit `git restore --source=HEAD --staged --worktree -- <deine Dateien>` zurücksetzen und mit `git status --short -- {ordner}` prüfen, dass von dir nichts übrig ist (ein abweichender Arbeitsbaum blockiert jede spätere Installation). NIE `git reset --hard` oder `git restore` auf den ganzen Ordner (löscht fremde, nicht committete Arbeit) und NIE `git reset --soft origin/main` (ist origin/main inzwischen vorgerückt, bleiben Rücknahmen fremder Commits vorgemerkt); dann melden: `{melden} --quelle <sha> --ergebnis blockiert --review <ok|fehler> --tests <ok|fehler> --grund \"<Grund>\"`. "
         "Die Verteilung blockiert dann diese Änderung, die letzte funktionierende Version bleibt installiert. Grün getestete Brückenkorrekturen aus Schritt 7 bleiben bestehen.",
         "9. Jeder aufgeführte Commit braucht genau eine Meldung. Installiert wird nicht von dir, sondern von der Verteilung "
         f"(`{skript} Werkzeuge/jarvis-verteilung/jarvis_verteilung.py auto --jetzt` darfst du am Ende einmal starten).",
@@ -929,26 +966,39 @@ def befehl_auto(args) -> int:
         # Plain `auto` comes from the task "JarvisVerteilung" (or an old 30-minute/logon trigger that could not be removed
         # without admin rights). It may only run right after the update center handed its run over; otherwise do nothing.
         # The hand-over carries the requested mode, so a Prüfen hand-over never installs and an Installieren one never
-        # starts sessions.
-        try:
-            modus = json.loads(uebergabe.read_text(encoding="utf-8")) if time.time() - uebergabe.stat().st_mtime < 600 else None
-        except (OSError, ValueError):
-            modus = None
-        try:
-            uebergabe.unlink(missing_ok=True)
-        except OSError:
-            pass
-        if not isinstance(modus, dict):
+        # starts sessions. A hand-over is consumed only under the run lock, and one that arrives while this run works
+        # (the update chain's install, seconds after its pre-check) is done right after it: on 10.12. and 12.12.2026 that
+        # second hand-over was dropped (task busy, IgnoreNew) and the Jarvis update silently never ran.
+        if uebergabe_lesen(uebergabe, UEBERGABE_FRIST) is None:
             print("JARVIS_VERTEILUNG_STATUS=ruht nur mit geöffneter Update-Zentrale")
             return 0
-        args.ohne_installation = bool(modus.get("ohne_installation"))
-        args.ohne_sitzung = bool(modus.get("ohne_sitzung"))
+        ergebnis = 0
+        for _ in range(3):
+            sperre = lauf_sperre_abwarten(45 * 60)
+            if sperre is None:
+                print("JARVIS_VERTEILUNG_STATUS=laeuft_schon Übergabe bleibt liegen, ein anderer Lauf hält die Sperre")
+                return 0
+            # Waiting for the lock may outlast the freshness limit; the hand-over was fresh when this run started.
+            modus = uebergabe_lesen(uebergabe, 3 * 3600)
+            if modus is None:
+                sperre.unlink(missing_ok=True)
+                break
+            try:
+                uebergabe.unlink(missing_ok=True)
+            except OSError:
+                pass
+            args.ohne_installation = bool(modus.get("ohne_installation"))
+            args.ohne_sitzung = bool(modus.get("ohne_sitzung"))
+            ergebnis = auto_lauf(args, ziel, sperre)
+            if uebergabe_lesen(uebergabe, UEBERGABE_FRIST) is None:
+                break
+        return ergebnis
     if ist_erhoeht():
         # Erhöht gestartet (Update-Zentrale als Administrator): Sitzungen und Jarvis sollen nicht erhöht laufen.
         try:
-            uebergabe.write_text(json.dumps({"zeit": jetzt(), "ohne_installation": args.ohne_installation,
-                                             "ohne_sitzung": args.ohne_sitzung}), encoding="utf-8")
-            r = subprocess.run(["schtasks", "/Run", "/TN", "JarvisVerteilung"], capture_output=True, text=True, creationflags=OHNE_FENSTER)
+            uebergabe_schreiben(uebergabe, args.ohne_installation, args.ohne_sitzung)
+            r = subprocess.run(["schtasks", "/Run", "/TN", "JarvisVerteilung"], capture_output=True, text=True,
+                               encoding="oem", errors="replace", creationflags=OHNE_FENSTER)
         except OSError as e:
             r = subprocess.CompletedProcess([], 1, "", str(e))
         if r.returncode != 0:
@@ -968,6 +1018,11 @@ def befehl_auto(args) -> int:
         ausgeben(status(buch_lesen(), commits(), {"meldungen": ["ein anderer Lauf der Verteilung arbeitet gerade (etwa ein Bau), Ergebnis folgt"]}),
                  args.json, "laeuft_schon")
         return 0
+    return auto_lauf(args, ziel, sperre)
+
+
+def auto_lauf(args, ziel: str, sperre: Path) -> int:
+    """One run under the held run lock; releases it."""
     try:
         online = holen()
         vorspul = vorspulen()
@@ -1059,7 +1114,8 @@ def befehl_einrichten(args) -> int:
         try:
             r = pwsh(
                 utf8 + f"$a=New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(chr(34) + skript + chr(34) + ' auto')};"
-                "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3);"
+                # Queue: a hand-over while the task still runs starts it again afterwards (IgnoreNew dropped it).
+                "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3) -MultipleInstances Queue;"
                 "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited;"
                 "Register-ScheduledTask -TaskName JarvisVerteilung -Action $a -Settings $s -Principal $p -Force -ErrorAction Stop | Out-Null", zeit=120)
             print("Aufgabe JarvisVerteilung: ohne Auslöser (nur Übergabe aus der Update-Zentrale)" if r.returncode == 0
