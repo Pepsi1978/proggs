@@ -422,6 +422,6 @@ Commits dieser Richtung tragen „(Portierung von Windows)“, damit der Windows
 * Startzeit der versteckten Instanz vom System (`launchDate`), sonst übersah sie eine frühe Bitte ums Fenster (macOS 1.0.81).
 
 Nach dem sehr ausführlichen Review des Portierers (macOS 1.0.82):
-* `starten` und `freigeben` laufen ohne Abbruch-Marke (Windows: `CancellationToken.None`): Ein Abbruch während des Launcher-Starts oder nach dem gelandeten Anspruch lässt keinen Anspruch ohne Sitzung mehr 24 h stehen.
+* `starten` und `freigeben` laufen ohne Abbruch-Marke (Windows: `CancellationToken.None`): Ein Abbruch während des Launcher-Starts oder nach dem gelandeten Anspruch lässt keinen Anspruch ohne Sitzung mehr 24 h stehen. Wurde während `starten` abgebrochen, gibt die Karte den Anspruch danach zurück und startet keine Sitzung (1.0.83).
 * `SitzungsStartSperre`: Optimierer, Konsolidierer und Portierer beanspruchen in der App nacheinander, damit im Sammellauf nicht zwei `starten` zugleich holen und beide eine Sitzung an denselben Dateien starten.
 * `portierer.py host()`: der Rechnername wird je Mac einmal festgehalten (`rechnername.txt` im Zustandsordner), damit `starten` und `melden` denselben Namen tragen, auch wenn `scutil` in einem Prozess scheitert.

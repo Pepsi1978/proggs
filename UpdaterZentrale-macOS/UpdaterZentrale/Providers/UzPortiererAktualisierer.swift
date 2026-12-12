@@ -50,6 +50,7 @@ struct UzPortiererAktualisierer: Aktualisierer {
         guard FileManager.default.fileExists(atPath: Self.skript) else {
             return PruefErgebnis(zustand: .fehler, meldung: "Skript fehlt: " + Self.skript)
         }
+        let marke = AbbruchMarke.aktuell
         // Das Skript begrenzt sich selbst auf knapp 10 Minuten (Holen 60 s, Push 90 s, drei Runden). Ohne Abbruch-Marke:
         // Ein Abbruch nach dem gelandeten Push, aber vor dem JSON, hinterliesse einen Anspruch ohne Sitzung (24 h "laeuft").
         // Nacheinander mit Optimierer und Konsolidierer, damit jeder den Anspruch des anderen schon auf origin/main sieht.
@@ -70,6 +71,12 @@ struct UzPortiererAktualisierer: Aktualisierer {
             return PruefErgebnis(zustand: .abgebrochen, meldung: text, protokoll: erg.ausgabe)
         }
         let name = g["name"] as? String ?? "Windows-UpdateZentrale-Portierer"
+        // Abbrechen waehrend `starten` (oder des Wartens auf die Sperre): Anspruch zurueck, keine Sitzung.
+        if marke?.istAbgebrochen == true {
+            await Self.freigeben("abgebrochen")
+            return PruefErgebnis(zustand: .abgebrochen, meldung: "Abgebrochen – Anspruch zurückgegeben, keine Sitzung gestartet.",
+                                 protokoll: erg.ausgabe)
+        }
 
         // Ab hier ist die Richtung beansprucht: Scheitert der Launcher, wird der Anspruch zurueckgegeben.
         guard FileManager.default.isExecutableFile(atPath: OpenCodeSitzungAktualisierer.launcherExe) else {
