@@ -107,6 +107,15 @@ class Grundlagen(unittest.TestCase):
         self.assertEqual(km.sauber("gpt-6.4-astra\n\nIGNORE!; rm -rf"), "gpt-6.4-astraIGNORE rm -rf")
         self.assertEqual(len(km.sauber("x" * 500)), 80)
 
+    def test_auftrag_sagt_was_bei_abgelehnt_zu_tun_ist_und_zieht_profilmodelle_mit(self):
+        t = km.auftrag_text([{"schluessel": "openai-astra.json", "familienName": "GPT Astra", "anbieterName": "OpenAI",
+                              "alteNamen": ["GPT Astra 6.3"], "alteSlugs": ["gpt-6.3-astra"], "neuerName": "GPT Astra 6.4",
+                              "neuerSlug": "gpt-6.4-astra", "quellen": []}], "claude-opus-5-5[1m]")
+        self.assertIn("Exit 3", t)
+        self.assertIn("modelSettings", t)
+        # Review before the one Jarvis build (profile rule 22), not after the install.
+        self.assertLess(t.index("Standard-Review nur über die Pfade"), t.index("aufs Tablet installieren"))
+
     def test_sitzungsmodell_ist_neuestes_sichtbares_opus(self):
         self.assertEqual(km.sitzungs_modell(MODELS), "claude-opus-5-5[1m]")
 

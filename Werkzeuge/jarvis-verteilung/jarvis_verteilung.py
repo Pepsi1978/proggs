@@ -989,8 +989,10 @@ def befehl_auto(args) -> int:
                 pass
             args.ohne_installation = bool(modus.get("ohne_installation"))
             args.ohne_sitzung = bool(modus.get("ohne_sitzung"))
+            beginn = time.time()
             ergebnis = auto_lauf(args, ziel, sperre)
-            if uebergabe_lesen(uebergabe, UEBERGABE_FRIST) is None:
+            # A hand-over written while this run worked counts however long the run took (a build: up to 35 minutes).
+            if uebergabe_lesen(uebergabe, time.time() - beginn + UEBERGABE_FRIST) is None:
                 break
         return ergebnis
     if ist_erhoeht():

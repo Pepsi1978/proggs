@@ -316,6 +316,16 @@ pruefe(st not in ("fehler", "?", "laeuft_schon") and not st.startswith("ruht") a
 st, _, _ = motor("mac", "auto", "--ohne-jetzt")
 pruefe(st.startswith("ruht"), f"ohne Übergabe ruht die Aufgabe ({st})")
 
+# ------------------------------------------------------------------ 10. Sitzungsauftrag
+print("10. Sitzungsauftrag")
+r10 = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import jarvis_verteilung as j; "
+                      "print(j.auftrag_text('windows', [{'sha': 'a' * 40, 'titel': 'x', 'dateien': ['Jarvis/a.kt'], 'relevant': ['Jarvis/a.kt'], 'quellen': ['handy']}], 'power'))",
+                      str(MOTOR.parent)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env9)
+auftrag = r10.stdout
+pruefe("BatchMode=yes" in auftrag and "ConnectTimeout=" in auftrag, f"ssh kann nicht an einer Passwortfrage hängen ({r10.stderr[-200:]})")
+pruefe("--worktree -- JarvisWindows" not in auftrag and "reset --keep" in auftrag,
+       "Verwerfen nimmt nur eigene Dateien zurück, nie den ganzen Ordner samt fremder Arbeit")
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} FEHLER – Testordner bleibt: {TMP}")
