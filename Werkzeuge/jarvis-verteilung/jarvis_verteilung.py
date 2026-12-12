@@ -14,7 +14,8 @@ Run (`auto`/`pruefen`) only when the card is checked in the opened update center
    Grund übersprungen.
 3. Den Rest beansprucht der Rechner atomar über einen Push ins Verteil-Buch (`daten/`, eine Datei je Quelle und
    Plattform): Wird der Push abgelehnt, hat ein anderer Rechner gewonnen. Danach startet genau eine Claude-Code-Sitzung
-   (OpenLauncher, Opus 5.5, Minimal, Standardmodus, Effort High) mit Prüfung, Portierung, Review und Tests.
+   (OpenLauncher, Opus 5.5, Minimal, Standardmodus, Effort High) mit Prüfung, Portierung, Funktionsgleichstand, Tests,
+   Brückenprüfung (CLI, Handy, Hostinger, andere Rechner), kurzer Optimierungsphase mit Advisor und dem sehr ausführlichen Review.
    Die Sitzung meldet ihr Ergebnis mit `melden` zurück: freigegeben (nur mit Review ok und Tests ok), übersprungen
    (mit Grund) oder blockiert.
 4. Installieren, wenn der Quellstand neuer ist als der installierte und nichts sperrt (laufende oder blockierte
@@ -577,6 +578,10 @@ def installations_sperre(plattform: str, buch: dict, alle: list[dict]) -> str | 
 
 #: Review jedes Jarvis-Updates (Franks Vorgabe vom 12.12.2026): immer das sehr ausführliche statt des Standard-Reviews.
 REVIEW_MAX = "/code-review max --max-findings 100"
+#: Jarvis-Werkzeuge (MCP „Jarvis“), über die das CLI jeden Rechner-Jarvis erreicht; Brückenprüfung jedes Updates (Franks Vorgabe vom 12.12.2026).
+BRUECKEN_WERKZEUG = {"hp": "jarvis_windows_hp", "power": "jarvis_windows_power", "mac": "jarvis_mac"}
+#: Brücken-Bausteine außerhalb der App-Ordner, die eine Portierungssitzung reparieren und optimieren darf (je mit dem Gegenstück der anderen Plattform).
+BRUECKEN_ORDNER = ["Jarvis/werkzeuge/pc-bruecke", "Jarvis/werkzeuge/windows-fernsteuerung", "Jarvis/werkzeuge/mac-fernsteuerung", "Werkzeuge/vorwaermen"]
 
 
 def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
@@ -588,6 +593,16 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
              "(keine zweite App starten: die laufende hält die Einzelinstanz; den Start- und Versionstest mit Rückfall macht die Verteilung beim Installieren)"
              if plattform == "windows" else
              "`bash JarvisMac/build.sh check` und `bash JarvisMac/build.sh` (Bau; keine zweite App starten, den Start- und Versionstest mit Rückfall macht die Verteilung beim Installieren)")
+    if plattform == "windows":
+        kennung = "power" if ziel == "power" else "hp"
+        kanal = f"`<relay>/j/<geheimnis>/{kennung}/kanal`"
+        log_bruecke = r"%LOCALAPPDATA%\JarvisPcBruecke\bruecke.log"
+        wecker = (f"der Wecker (Aufgabe `JarvisWindowsWecker{'Power' if kennung == 'power' else ''}`, Relay `/pc/{kennung}-befehl`) "
+                  "und die Fernsteuerung (`Jarvis/werkzeuge/windows-fernsteuerung`)")
+    else:
+        kanal = "`<relay>/j/<geheimnis>/kanal`"
+        log_bruecke = "~/Library/Logs/JarvisPcBruecke/bruecke.log"
+        wecker = "die Fernsteuerung (`Jarvis/werkzeuge/mac-fernsteuerung`)"
     zeilen = [
         f"Auftrag von der Jarvis-Verteilung der Update-Zentrale ({K['ziele'][ziel]['name']}): Portierungsprüfung für Jarvis {pn} ({ordner}).",
         f"REVIEW: Ja, sehr ausführlich (von Frank für jedes Jarvis-Update festgelegt, verbindlich: am Ende `{REVIEW_MAX}` über alle Änderungen "
@@ -604,18 +619,45 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"1. Lies je Commit den Diff (`git show <sha>`). Entscheide: Hat die Funktion auf {pn} einen Nutzen und ist sie dort umsetzbar? "
         f"Fehlt sie in {ordner} schon oder ist rein mobil/plattformfremd (Sensoren, Android-Oberfläche, Widgets, Health Connect, Handy-Tunnel …), "
         f"dann nicht portieren und melden: `{melden} --quelle <sha> --ergebnis uebersprungen --grund \"<kurzer Grund>\"`.",
-        f"2. Sonst portiere die Funktion nach {ordner} (gleiche Namen und Texte wie im Ursprung). Live-Sprachmodus und bestehende Abläufe dürfen nicht gestört werden.",
-        f"3. Plattformtests: {tests}. Danach, nur wenn du Code geändert hast, das sehr ausführliche Code-Review `{REVIEW_MAX}` über alle Änderungen "
+        f"2. Sonst portiere die Funktion nach {ordner} (gleiche Namen und Texte wie im Ursprung). Live-Sprachmodus und bestehende Abläufe dürfen nicht gestört werden. "
+        "Funktionsgleichstand: Was eine Jarvis-Fassung kann, müssen alle können (Handy, Mac, Windows HP und Power-PC). Vergleiche für die betroffenen Bereiche "
+        "`Jarvis/app/src/main/assets/funktionen.md`, `JarvisMac/funktionen.md` und `JarvisWindows/funktionen.md`; Lücken in "
+        f"{ordner} schließt du gleich mit, Lücken anderer Fassungen nennst du im Abschlussbericht.",
+        f"3. Plattformtests: {tests}.",
+        f"4. Brückenprüfung (bei jedem Update, auch wenn du nichts portierst): Jarvis auf {K['ziele'][ziel]['name']} muss mit allen Brücken voll funktionieren, "
+        "von außen ansteuerbar sein und selbst in alle Richtungen ansteuern können, wie ein Netzwerk. Zentrale ist das CLI: Von dieser CLI-Sitzung aus muss jede "
+        "Jarvis-Fassung erreichbar sein. Prüfe jede Brücke in beiden Richtungen mit kurzen Zeitlimits und miss die Antwortzeit:",
+        "   a) CLI ⇄ Jarvis über die Jarvis-Werkzeuge dieser Sitzung (MCP „Jarvis“, bei Bedarf per Werkzeugsuche laden): `jarvis_status` und `pc_status` (Handy, "
+        f"Relay auf Hostinger), dann je Rechner das Lesewerkzeug ({', '.join(f'`{p}_lesen`' for p in BRUECKEN_WERKZEUG.values())}) und für die anderen Rechner "
+        f"({', '.join(K['ziele'][z]['name'] for z in K['ziele'] if z != ziel)}) je einmal `…_sprechen` mit genau dem Text „Brückentest der Jarvis-Verteilung, "
+        "bitte nur mit OK antworten“. Ein ausgeschalteter Laptop ist kein Brückenfehler; der Mac läuft immer und muss antworten.",
+        f"   b) Handy ⇄ dieser Rechner über das Relay: App-Kanal ({kanal}), Agentenkanal (`handy_jarvis_sprechen`/`handy_jarvis_lesen` aus der laufenden App, "
+        "sonst ihr Logbuch) und die MCP-Werkzeuge des Handys in der App.",
+        f"   c) PC-Brücke für Programmieraufträge vom Handy: läuft sie, und ist `{log_bruecke}` ohne frische Fehler? Neustart nur über ihr Einrichtungsskript "
+        f"in `Jarvis/werkzeuge/pc-bruecke`, nie nur über die Aufgabenplanung. Dazu {wecker}.",
+        "   d) Hostinger-Server: Relay erreichbar und `ssh root@168.231.83.205 cat /home/jarvis/.openlauncher/repo-status.json` zeigt `\"ok\": true`.",
+        "   Ist eine Brücke dieses Rechners gestört: Ursache belegen, dauerhaft beheben (App-Kanal in " + ordner + ", sonst in den Brückenordnern "
+        f"{', '.join(f'`{b}`' for b in BRUECKEN_ORDNER)}, jeweils mit dem Gegenstück der anderen Desktop-Plattform) und im passenden Bug-Almanach unter `bugs/` "
+        "festhalten. Defekte an der Handy-App, am Relay oder auf einem anderen Rechner: dort nicht eingreifen, Ursache und Fundstelle im Abschlussbericht nennen; "
+        "sie blockieren die Freigabe der Portierung nicht. Nichts auf anderen Rechnern installieren oder neu starten, den Live-Sprachmodus und laufende CLI-Sitzungen nicht stören.",
+        "5. Kurze Optimierungsphase der Brücken: Aus den gemessenen Zeiten und den Protokollen den klarsten Flaschenhals finden (Wartezeiten, Zeitlimits, "
+        "Wiederholungen, Abfragetakt, doppelte Anfragen) und höchstens zwei klar belegte Verbesserungen umsetzen, jeweils mit Messung vorher und nachher. "
+        "Vor jeder Änderung den Advisor fragen (Werkzeug `advisor`; die Profile stellen ihn mit dem Alias `fable` immer auf die neueste Fable-Version, heute Fable 5.2). "
+        "Nichts darf langsamer werden, keine Funktion darf verloren gehen; ohne klaren Flaschenhals nichts ändern.",
+        f"6. Danach, nur wenn du in Schritt 2, 4 oder 5 Code geändert hast, das sehr ausführliche Code-Review `{REVIEW_MAX}` über alle Änderungen "
         "dieser Sitzung (Effort des Reviews max, höchstens 100 Befunde als Obergrenze, nur konkrete, nachvollziehbare Befunde), alle Befunde beheben, dann Tests erneut.",
-        "4. Nur wenn Review und Tests grün sind: Version bumpen (echte Systemzeit), funktionen.md der Zielplattform knapp nachziehen, committen mit der "
+        "7. Nur wenn Review und Tests grün sind: Version bumpen (echte Systemzeit), funktionen.md der Zielplattform knapp nachziehen, committen mit der "
         f"Commit-Nachricht `{ordner}: <was portiert wurde>` und dem Trailer `{TRAILER} <sha12>[, <sha12>]` (12 Zeichen) als eigene letzte Zeile vor Co-Authored-By, "
-        f"rebasen, pushen. Dann `{melden} --quelle <sha>[,<sha>] --ergebnis freigegeben --review ok --tests ok`.",
-        f"5. Bleibt das Review oder ein Test rot, NICHT pushen und die eigene Änderung vollständig verwerfen mit genau `git reset --soft origin/main` (nur falls du lokal committet hast) und `git restore --source=origin/main --staged --worktree -- {ordner}`; NIE `git reset --hard` (fremde Änderungen im Arbeitsbaum), sonst blockiert der abweichende Arbeitsbaum jede spätere Installation; dann melden: `{melden} --quelle <sha> --ergebnis blockiert --review <ok|fehler> --tests <ok|fehler> --grund \"<Grund>\"`. "
+        f"rebasen, pushen. Dann `{melden} --quelle <sha>[,<sha>] --ergebnis freigegeben --review ok --tests ok`. Reine Brückenkorrekturen ohne Portierung "
+        "kommen in einen eigenen Commit ohne Trailer.",
+        f"8. Bleibt das Review oder ein Test rot, NICHT pushen und die eigene Änderung vollständig verwerfen mit genau `git reset --soft origin/main` (nur falls du lokal committet hast) und `git restore --source=origin/main --staged --worktree -- {ordner}` (geänderte Dateien in den Brückenordnern einzeln mit demselben Befehl); NIE `git reset --hard` (fremde Änderungen im Arbeitsbaum), sonst blockiert der abweichende Arbeitsbaum jede spätere Installation; dann melden: `{melden} --quelle <sha> --ergebnis blockiert --review <ok|fehler> --tests <ok|fehler> --grund \"<Grund>\"`. "
         "Die Verteilung blockiert dann diese Änderung, die letzte funktionierende Version bleibt installiert.",
-        "6. Jeder aufgeführte Commit braucht genau eine Meldung. Installiert wird nicht von dir, sondern von der Verteilung "
+        "9. Jeder aufgeführte Commit braucht genau eine Meldung. Installiert wird nicht von dir, sondern von der Verteilung "
         f"(`{skript} Werkzeuge/jarvis-verteilung/jarvis_verteilung.py auto --jetzt` darfst du am Ende einmal starten).",
-        "7. Keine fremden geänderten Dateien mitcommitten, nur die eigenen Pfade stagen. Kein Android-Bau, kein APK-Update: diese Sitzung ändert nur "
-        + ordner + ". Neustart-Hinweise und Freigaben für CLI-kritische Updates nicht anfassen.",
+        "10. Keine fremden geänderten Dateien mitcommitten, nur die eigenen Pfade stagen. Kein Android-Bau, kein APK-Update: diese Sitzung ändert nur "
+        + ordner + " und die Brückenordner oben. Neustart-Hinweise und Freigaben für CLI-kritische Updates nicht anfassen.",
+        "11. Abschlussbericht: Portierung je Commit, Brückentabelle (Brücke, Richtung, ok oder Fehler, Antwortzeit), Optimierung mit vorher und nachher, "
+        "offene Lücken im Funktionsgleichstand und Defekte außerhalb dieses Rechners.",
     ]
     return "\n".join(zeilen) + "\n"
 

@@ -135,6 +135,10 @@ pruefe(len(sitzungen("mac")) == 1, "Mac startet genau eine Portierungssitzung")
 auftrag = sitzungen("mac")[0].read_text() if sitzungen("mac") else ""
 pruefe(w1[:12] in auftrag and "REVIEW: Ja, sehr ausführlich" in auftrag and "/code-review max --max-findings 100" in auftrag
        and "Standard-Code-Review" not in auftrag, "Auftrag nennt den Commit und legt das sehr ausführliche Review fest")
+pruefe("Brückenprüfung" in auftrag and "jarvis_windows_power_lesen" in auftrag and "jarvis_mac_lesen" in auftrag and "repo-status.json" in auftrag
+       and "Optimierungsphase" in auftrag and "`advisor`" in auftrag and "`fable`" in auftrag and "Funktionsgleichstand" in auftrag
+       and auftrag.index("Optimierungsphase") < auftrag.index("das sehr ausführliche Code-Review"),
+       "Auftrag prüft Brücken, optimiert mit dem Advisor und reviewt danach sehr ausführlich")
 pruefe(ziel_status(d, "mac")["zustand"] in ("aktuell", "wartet"), "Mac installiert vor der Freigabe nichts Neues")
 st, d, _ = motor("mac", "auto")
 pruefe(len(sitzungen("mac")) == 1, "zweiter Lauf startet keine doppelte Sitzung")
