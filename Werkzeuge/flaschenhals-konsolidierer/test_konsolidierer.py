@@ -115,6 +115,22 @@ class Konsolidierer(unittest.TestCase):
         self.lauf("starten")
         self.assertNotEqual(fk.lage(fk.stand_lesen())["fingerabdruck"], vorher)
 
+    def test_push_zeitueberschreitung_die_doch_ankam_zaehlt_als_gewonnen(self):
+        echt = fk.stand_schreiben
+
+        def schreiben(bauen, nachricht):  # Runde 1 schreibt, meldet aber Zeitüberschreitung; Runde 2 sieht den eigenen Stand
+            erst = bauen(fk.stand_lesen())
+            self.assertIsInstance(erst, dict)
+            self.buch(erst)
+            zweit = bauen(fk.stand_lesen())
+            self.assertEqual(zweit, erst)
+            return True, "unverändert"
+        fk.stand_schreiben = schreiben
+        try:
+            self.assertTrue(self.lauf("starten")["gestartet"]["ok"])
+        finally:
+            fk.stand_schreiben = echt
+
     def test_fremden_anspruch_nie_freigeben(self):
         self.buch({"status": "in_arbeit", "zeit": vor(stunden=1), "host": "MAC", "versuch": 1})
         with redirect_stdout(io.StringIO()):

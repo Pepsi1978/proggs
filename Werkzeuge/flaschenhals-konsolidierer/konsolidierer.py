@@ -186,7 +186,7 @@ def stand_schreiben(bauen, nachricht: str) -> tuple[bool, str]:
                                timeout=PUSH_SEKUNDEN, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         except subprocess.TimeoutExpired:
             log(f"Push ins Buch nach {PUSH_SEKUNDEN} s abgebrochen (Runde {runde + 1})")
-            continue  # ob er doch ankam, zeigt das nächste Holen: bauen() sieht dann den eigenen Stand
+            continue  # kam er doch an, sieht bauen() in der nächsten Runde den eigenen Stand und gibt ihn unverändert zurück
         if r.returncode == 0:
             holen()  # nur für die Anzeige; scheitert es, steht der Stand trotzdem auf origin/main
             return True, "ok"
@@ -357,6 +357,11 @@ def befehl_starten(args) -> int:
     gewonnen: dict = {}
 
     def anspruch(akt: dict):
+        # Ein Push, der in die Zeitüberschreitung lief, aber doch ankam: Die nächste Runde sieht den eigenen Anspruch.
+        # Unverändert zurückgeben (= gewonnen), sonst hielte er sich selbst für "schon vergeben" und blockierte 12 Stunden.
+        if gewonnen.get("zeit") and akt.get("status") == "in_arbeit" and akt.get("host") == host() \
+                and akt.get("zeit") == gewonnen["zeit"]:
+            return akt
         if akt.get("letzteKonsolidierung") != letzte_vorher:
             return "inzwischen von einem anderen Rechner konsolidiert"
         if akt.get("status") == "in_arbeit" and not anspruch_verfallen(akt):
@@ -365,7 +370,8 @@ def befehl_starten(args) -> int:
         if versuch > K["maxVersuche"]:
             return "zu viele Fehlstarts"
         gewonnen["versuch"] = versuch
-        return {**akt, "status": "in_arbeit", "host": host(), "zeit": jetzt(), "versuch": versuch, "modell": modell, "grund": ""}
+        gewonnen["zeit"] = jetzt()
+        return {**akt, "status": "in_arbeit", "host": host(), "zeit": gewonnen["zeit"], "versuch": versuch, "modell": modell, "grund": ""}
 
     ok, grund = stand_schreiben(anspruch, f"Flaschenhals-Konsolidierer: Wochenlauf beansprucht von {host()}")
     if not ok:

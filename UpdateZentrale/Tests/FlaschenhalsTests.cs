@@ -19,7 +19,7 @@ public sealed class FlaschenhalsTests
     [InlineData("aktuell", UpdateZustand.Aktuell)]
     [InlineData("faellig", UpdateZustand.UpdateVerfuegbar)]
     [InlineData("laeuft", UpdateZustand.Aktuell)]
-    [InlineData("blockiert", UpdateZustand.Unbekannt)]
+    [InlineData("blockiert", UpdateZustand.Aktuell)]
     [InlineData("gestartet", UpdateZustand.Fertig)]
     [InlineData("fehler", UpdateZustand.Fehler)]
     [InlineData("unbekannt", UpdateZustand.Unbekannt)]

@@ -17,7 +17,7 @@ Fehlalarme auslösen oder sich widersprechen, werden verbessert, zusammengelegt 
 4. Die Sitzung misst, fragt den Berater (Fable), konsolidiert, schreibt einen Bericht nach `berichte/`, macht ein
    Review mit bis zu 100 Befunden und meldet `konsolidierer.py melden --ergebnis erledigt --zusammenfassung "…"`.
    Erst dann ist die Karte eine Woche lang aktuell; während die Sitzung läuft, zeigt sie auf allen Rechnern „aktuell“
-   mit dem Hinweis, wo und seit wann sie läuft. Pausiert nach zwei Fehlstarts steht sie auf „unbekannt“ (kein Fehler).
+   mit dem Hinweis, wo und seit wann sie läuft. Pausiert nach zwei Fehlstarts steht sie ebenfalls auf „aktuell“, mit dem Zeitpunkt des nächsten Versuchs.
 
 Der versteckte Anmeldestart der Zentrale liest nur, er startet nie eine Sitzung.
 
