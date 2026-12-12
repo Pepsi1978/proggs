@@ -374,8 +374,10 @@ function Show-UpdateDialog {
     $liste = ($Names | ForEach-Object { "• $_" }) -join "`n"
     $text = "Update für:`n$liste`n`nDas Overlay wird beendet, neu gebaut und danach automatisch neu gestartet. Solange ist keine Spracheingabe möglich.`n`nBitte erst bestätigen, wenn du gerade nicht sprichst. Jetzt aktualisieren?"
     $title = 'Spracheingabe aktualisieren'
-    # MB_YESNO | MB_ICONWARNING | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST
-    $flags = 0x4 -bor 0x30 -bor 0x1000 -bor 0x10000 -bor 0x40000
+    # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST
+    # Nein ist vorausgewaehlt: das Fenster holt sich den Vordergrund, ein Enter aus Diktat oder
+    # Tipparbeit darf das Update nicht freigeben (12.12.2026).
+    $flags = 0x4 -bor 0x30 -bor 0x100 -bor 0x1000 -bor 0x10000 -bor 0x40000
     try {
         $result = [OverlayUpdate.NativeDialog]::MessageBoxTimeoutW([IntPtr]::Zero, $text, $title, $flags, 0, [uint32]($DialogTimeoutSeconds * 1000))
         if ($result -eq 32000) { return 'timeout' }

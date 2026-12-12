@@ -40,8 +40,10 @@ function Show-UpdateDialog([bool]$LauncherLaeuft) {
         "Die neue Version des OpenLauncher wird gebaut und danach gestartet.`n`nJetzt aktualisieren?"
     }
     $title = 'OpenLauncher aktualisieren'
-    # MB_YESNO | MB_ICONWARNING | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST
-    $flags = 0x4 -bor 0x30 -bor 0x1000 -bor 0x10000 -bor 0x40000
+    # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST
+    # Nein ist vorausgewaehlt (MB_DEFBUTTON2): das Fenster holt sich den Vordergrund, ein Enter aus
+    # Diktat oder Tipparbeit darf das Update nicht freigeben (12.12.2026).
+    $flags = 0x4 -bor 0x30 -bor 0x100 -bor 0x1000 -bor 0x10000 -bor 0x40000
     try {
         $result = [OpenLauncherUpdate.NativeDialog]::MessageBoxTimeoutW([IntPtr]::Zero, $text, $title, $flags, 0, [uint32]($DialogTimeoutSeconds * 1000))
         if ($result -eq 32000) { return 'timeout' }
