@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if [ \"$(uname -s)\" = \"Darwin\" ] || [ \"$(uname -s)\" = \"Linux\" ]; then bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/openlauncher-deploy-guard.sh\"; else pwsh -NoProfile -File \"C:/Users/barwa/proggs/.claude/hooks/openlauncher-deploy-guard.ps1\"; fi",
+            "command": "i=$(cat); case \"$i\" in *[Oo][Pp][Ee][Nn][Ll][Aa][Uu][Nn][Cc][Hh][Ee][Rr]*) ;; *) exit 0 ;; esac; if [ \"$(uname -s)\" = \"Darwin\" ] || [ \"$(uname -s)\" = \"Linux\" ]; then printf '%s' \"$i\" | bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/openlauncher-deploy-guard.sh\"; else printf '%s' \"$i\" | pwsh -NoProfile -File \"C:/Users/barwa/proggs/.claude/hooks/openlauncher-deploy-guard.ps1\"; fi",
             "timeout": 15,
             "statusMessage": "Prüfe OpenLauncher-Deploy-Weg …"
           }
