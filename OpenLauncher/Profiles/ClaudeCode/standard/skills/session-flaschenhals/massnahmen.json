@@ -1259,6 +1259,23 @@
       "ruecknahme": "Die beiden Zeilen ab '- Vor dem Aufbauen auf einer Vorlage' und '- Nach `pull --rebase` mit `git show --stat HEAD`' in parallele-sitzung-nimmt-dateien-mit.md und die Kurzcheck-Zeilen '| 12 | Neue Arbeit baut auf einer Vorlage auf' und '| 13 | Version (csproj, Info.plist, package.json) gebumpt' in bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
       "kosten": "zwei Zeilen in einer Bedarfsdatei, kein Dauerkontext",
       "konsolidiert_2026-12-12": "Rücknahme um die Kurzcheck-Zeilen ergänzt. Überschneidung mit M60 (Kurzcheck 8, Versionslog) geprüft: gleiche Lage, aber anderer Fix (eintrag.py gegen git show --stat), nicht zusammengelegt."
+    },
+    {
+      "id": "M70",
+      "titel": "git commit im PowerShell-Werkzeug: Nachricht per Datei statt Here-String hinter -F -",
+      "datum": "2026-12-12T14:13",
+      "status": "aktiv",
+      "beleg": "Sitzung 641b52a3: `git commit -q -F - @'…'@` → „pathspec … did not match any file(s)“, nichts committet, Push lief leer; ein zusätzlicher Write+Commit-Durchgang (~1 min), Fehler ohne Fehlerstatus (Exit 0).",
+      "ort": ["OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md"],
+      "werkzeug": "PowerShell",
+      "aufruf_regex": "git commit[^\\n]*-F -",
+      "fehler_regex": "error: pathspec '.*' did not match any file",
+      "fehler_am_aufruf": true,
+      "auch_ohne_fehlerstatus": true,
+      "plattform": ["windows"],
+      "pruefung": "analyse.py --letzte=15: Treffer von M70 mit 0 Fehlern nach dem Datum.",
+      "ruecknahme": "Den Absatz ab '**git commit im PowerShell-Werkzeug' in lange-skripte-per-write.md entfernen.",
+      "kosten": "eine Zeile in einer Bedarfsdatei, kein Dauerkontext"
     }
   ]
 }
