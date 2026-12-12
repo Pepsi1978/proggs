@@ -147,8 +147,13 @@ public sealed class EntwicklungsKartenTests
     [Fact]
     public void Kindprozesse_bekommen_JAVA_HOME_und_PATH_frisch_aus_Windows()
     {
-        var umgebung = new Dictionary<string, string?> { ["JAVA_HOME"] = @"C:\gibt\es\nicht", ["PATH"] = "alt" };
+        var umgebung = new Dictionary<string, string?>
+        {
+            ["JAVA_HOME"] = @"C:\gibt\es\nicht", ["PATH"] = "alt",
+            ["PSModulePath"] = @"C:\Program Files\PowerShell\7\Modules"
+        };
         Kommandozeile.FrischeUmgebung(umgebung);
+        Assert.DoesNotContain(@"PowerShell\7", umgebung.GetValueOrDefault("PSModulePath") ?? "", StringComparison.OrdinalIgnoreCase);
 
         var erwartet = Environment.GetEnvironmentVariable("JAVA_HOME", EnvironmentVariableTarget.User)
                        ?? Environment.GetEnvironmentVariable("JAVA_HOME", EnvironmentVariableTarget.Machine);

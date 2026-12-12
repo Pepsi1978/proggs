@@ -155,6 +155,16 @@ public static partial class Kommandozeile
             if (!string.IsNullOrWhiteSpace(javaHome)) umgebung["JAVA_HOME"] = javaHome;
             else umgebung.Remove("JAVA_HOME");
 
+            // Started from pwsh 7 (update-zentrale.ps1), the app inherits a PSModulePath that lists
+            // pwsh 7's own module folders first. An updater that spawns Windows PowerShell 5.1
+            // (bun upgrade -> Expand-Archive) then loads pwsh 7's Archive module on .NET Framework
+            // and dies with "ExtractToDirectory ... Überladung ... 3". Children get the registry value
+            // a freshly started program sees; without one, each PowerShell builds its own default.
+            var modulPfad = Environment.GetEnvironmentVariable("PSModulePath", EnvironmentVariableTarget.User)
+                            ?? Environment.GetEnvironmentVariable("PSModulePath", EnvironmentVariableTarget.Machine);
+            if (!string.IsNullOrWhiteSpace(modulPfad)) umgebung["PSModulePath"] = Environment.ExpandEnvironmentVariables(modulPfad);
+            else umgebung.Remove("PSModulePath");
+
             var maschine = Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine);
             var benutzer = Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User);
             if (!string.IsNullOrWhiteSpace(maschine))

@@ -25,6 +25,14 @@ public static class Programmpruefung
         {
             var datei = new FileInfo(ziel);
             if (!datei.Exists) return eintrag.Name + " fehlt nach dem Update (" + ziel + ") – bitte neu installieren.";
+            // WinGet\Links holds symbolic links, and a link always reports Length 0: measure its
+            // target instead, or every portable WinGet program counts as "leer" after a failed update.
+            if (datei.LinkTarget is not null)
+            {
+                if (datei.ResolveLinkTarget(returnFinalTarget: true) is not FileInfo echt || !echt.Exists)
+                    return eintrag.Name + " fehlt nach dem Update (" + ziel + " zeigt ins Leere) – bitte neu installieren.";
+                datei = echt;
+            }
             if (datei.Length == 0) return eintrag.Name + " ist nach dem Update unvollständig (" + ziel + " ist leer) – bitte neu installieren.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
