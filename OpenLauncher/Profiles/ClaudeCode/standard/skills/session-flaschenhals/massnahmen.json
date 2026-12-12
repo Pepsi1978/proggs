@@ -19,12 +19,12 @@
       "werkzeug": "Bash",
       "aufruf_regex": "<<\\s*['\"]?[A-Za-z_]+['\"]?",
       "min_zeilen": 31,
-      "fehler_regex": "-c: line ([3-9]\\d|\\d{3,}): unexpected EOF while looking for matching",
-      "pruefung": "Nach 10 weiteren Sitzungen: Fehler M1 nachher = 0 und lange Heredocs nachher deutlich seltener -> status wirkt. Kommen weiter Fehler -> wirkungslos, Ursache neu prüfen. Seit 19.11.2026 zählt nur ein Abbruch ab Zeile 30 (Ende eines langen Heredocs), nicht 'eval: line 1' oder frühe Quoting-Fehler; Subagenten zählen mit.",
+      "fehler_regex": "(-c|eval): line \\d+: unexpected EOF while looking for matching",
+      "pruefung": "Nach 10 weiteren Sitzungen: Fehler M1 nachher = 0 und lange Heredocs nachher deutlich seltener -> status wirkt. Kommen weiter Fehler -> wirkungslos, Ursache neu prüfen. Seit 19.11.2026 zählt nur ein Abbruch ab Zeile 30 (Ende eines langen Heredocs), nicht 'eval: line 1' oder frühe Quoting-Fehler; Subagenten zählen mit. Seit 12.12.2026 zählt jede Zeilennummer (ein Nachspiel scheiterte mit line 1); min_zeilen 31 hält die Messung bei langen Heredocs. Kommt der Fehler nachher in mehr als 1 von 10 langen Heredocs, Sperre neu prüfen.",
       "ruecknahme": "Erledigt 12.12.2026 (Hook-Block und langes_heredoc() entfernt, MEMORY-Zeile ohne Heredoc-Teil). Wiederherstellen: Block aus Commit f3a2813e6^ in build-ablauf-guard.py zurückholen.",
       "kosten": "keine mehr (Sperre und Gedächtnis-Teil entfernt)",
       "fehler_am_aufruf": true,
-      "konsolidiert_2026-12-12": "Windows, 33 Sitzungen: Die Sperre feuerte 14x in 7 Sitzungen (8 davon in Subagenten), jedes Mal musste das ganze Skript neu ausgegeben werden. Ursache belegt: Der Fehler entsteht nur, wenn der Befehlstext über die Windows-Befehlszeile an bash.exe geht (alle 14 geblockten Körper nachgespielt: 4 von 14 scheitern so, 0 von 14 über stdin). Claude Code 2.1.346 reicht Befehle meist per stdin weiter (gelegentlich Rückfall auf eval über die Befehlszeile). Restrisiko grob 4 % je langem Heredoc gegen 100 % Neuausgabe durch die Sperre: Hook-Block entfernt, MEMORY.md-Zeile umbenannt in [PowerShell-Fallen] ohne Heredoc-Teil, Absatz in der Memory-Datei und Almanach §10.1/Kurzcheck 16 auf den Fehlerfall umgestellt. fehler_regex misst weiter: kommen lange Heredocs nachher wieder öfter mit unexpected EOF zurück, Sperre gezielt neu prüfen."
+      "konsolidiert_2026-12-12": "Windows, 33 Sitzungen: Die Sperre feuerte 14x in 7 Sitzungen (8 davon in Subagenten), jedes Mal musste das ganze Skript neu ausgegeben werden. Ursache belegt: Der Fehler entsteht nur, wenn der Befehlstext über die Windows-Befehlszeile an bash.exe geht (alle 14 geblockten Körper nachgespielt: 4 von 14 scheitern so, 0 von 14 über stdin; ein anfälliger Körper mit 93 Zeilen lief fehlerfrei durch das echte Bash-Werkzeug). Claude Code 2.1.346 reicht Befehle meist per stdin weiter (gelegentlich Rückfall auf eval über die Befehlszeile). Restrisiko grob 4 % je langem Heredoc gegen 100 % Neuausgabe durch die Sperre: Hook-Block entfernt, MEMORY.md-Zeile umbenannt in [PowerShell-Fallen] ohne Heredoc-Teil, Absatz in der Memory-Datei und Almanach §10.1/Kurzcheck 16 auf den Fehlerfall umgestellt. fehler_regex misst weiter: kommen lange Heredocs nachher wieder öfter mit unexpected EOF zurück, Sperre gezielt neu prüfen."
     },
     {
       "id": "M2",
@@ -562,10 +562,10 @@
       "aufruf_regex": "\\.openlauncher[\\\\/]",
       "fehler_am_aufruf": true,
       "pruefung": "Nach 10 Sitzungen mit ~/.openlauncher im Befehl: keine Blockade ohne echten Launcher-Bezug; dotnet build/Stop-Process auf OpenLauncher blocken weiter Server: dotnet build -p:EnableWindowsTargeting=true (erlaubte WPF-Fehlerprüfung) wurde mit Windows-Pfad als Hinweis geblockt; dort läuft kein OpenLauncher, der Wächter prüft unter Linux nichts mehr.",
-      "ruecknahme": "In .ps1 und .sh die Entfernung von .openlauncher[\\\\/] vor der Bezugsprüfung (bezug = …) streichen; Mac-Zweig (mac_verbote) bleibt. Vorfilter: in .claude/settings.json den Anfang 'i=$(cat); case \"$i\" in *[Oo][Pp]…*) ;; *) exit 0 ;; esac; ' entfernen und printf '%s' \"$i\" | vor bash/pwsh streichen.",
-      "kosten": "kein Kontext; ~45 ms je Bash/PowerShell-Aufruf (vorher ~260 ms durch pwsh-Start bei jedem Aufruf)",
+      "ruecknahme": "In .ps1 und .sh die Entfernung von .openlauncher[\\\\/] vor der Bezugsprüfung (bezug = …) streichen; Mac-Zweig (mac_verbote) bleibt. Vorfilter: in .claude/settings.json den Anfang 'i=$(cat); j=$(… sed …); case \"$j\" in *[Oo][Pp]…*) ;; *) exit 0 ;; esac; ' entfernen und printf '%s' \"$i\" | vor bash/pwsh streichen.",
+      "kosten": "kein Kontext; ~87 ms je Bash/PowerShell-Aufruf mit echter Hook-Eingabe (vorher ~340 ms durch pwsh-Start bei jedem Aufruf)",
       "status": "aktiv",
-      "konsolidiert_2026-12-12": "Laufzeit: Der Wächter startete bei jedem Bash/PowerShell-Aufruf pwsh (~260 ms gemessen), obwohl er bei fast allen sofort endet. Vorfilter in der Hook-Zeile, Logik bleibt allein in .ps1/.sh (der Filter ist eine Obermenge ihres ersten Ausstiegs). Offen (Profilregel-Konflikt, an Frank): der Wächter blockt auch den Prüfbau dotnet build -o <TEMP> (c44afad1), den Regel 9/22 verlangt; außerdem 1 Fehlalarm bei Stop-Process auf LM Studio in einem Befehl mit OpenLauncher.csproj-Pfad."
+      "konsolidiert_2026-12-12": "Laufzeit: Der Wächter startete bei jedem Bash/PowerShell-Aufruf pwsh (~340 ms mit echter Hook-Eingabe gemessen), obwohl er bei fast allen sofort endet. Vorfilter in der Hook-Zeile (entfernt vorher den Profilpfad OpenLauncher/Profiles, der in transcript_path jeder Eingabe steht), Logik bleibt allein in .ps1/.sh (der Filter ist eine Obermenge ihres ersten Ausstiegs). Offen (Profilregel-Konflikt, an Frank): der Wächter blockt auch den Prüfbau dotnet build -o <TEMP> (c44afad1), den Regel 9/22 verlangt; außerdem 1 Fehlalarm bei Stop-Process auf LM Studio in einem Befehl mit OpenLauncher.csproj-Pfad."
     },
     {
       "id": "M31",
@@ -798,10 +798,10 @@
         "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/scripts/apk-update.ps1"
       ],
       "werkzeug": "Bash|PowerShell",
-      "fehler_regex": "Build veraltet\\?",
-      "aufruf_regex": "apk-update\\.ps1",
+      "fehler_regex": "die APK hat erst \\d+|Build veraltet\\?",
+      "aufruf_regex": "jarvis-install|apk-update\\.ps1",
       "auch_ohne_fehlerstatus": true,
-      "pruefung": "Nach 10 Sitzungen mit apk-update: kein 'Build veraltet?' mehr. Die Jarvis-Meldung 'die APK hat erst N' zählt nicht: sie stammt aus den Parallel-Prüfungen von M14/M16 (beide früheren Treffer waren die origin/main-Meldung).",
+      "pruefung": "Nach 10 Sitzungen mit Android-Bau: keine Meldung 'die APK hat erst N-1' bzw. 'Build veraltet?' mehr, wenn der Eintrag per eintrag.py kam. Treffer von Hand gegen eine parallele Sitzung prüfen: dieselbe Jarvis-Meldung geben auch die Parallel-Prüfungen von M14/M16 aus.",
       "ruecknahme": "eintrag.py: die Zeile shutil.rmtree(... \".gradle\" / \"configuration-cache\" ...) samt Kommentar darüber entfernen; apk-update.ps1: laut zusammengelegt[M53].ruecknahme.",
       "kosten": "keine, Werkzeug-Änderung ohne Kontext",
       "status": "aktiv",
@@ -822,7 +822,7 @@
         }
       ],
       "datum_vorher": "2026-11-19T16:32",
-      "konsolidiert_2026-12-12": "Mit M53 zusammengelegt (gleiche Ursache, Muster M42). fehler_regex enger: zählte bisher die origin/main-Meldung von M16 mit (2 von 2 Treffern). datum = jüngste Teilmaßnahme."
+      "konsolidiert_2026-12-12": "Mit M53 zusammengelegt (gleiche Ursache: Gradle-Konfigurations-Cache sieht den Versionslog nicht; Muster M42). datum = jüngste Teilmaßnahme. fehler_regex bleibt bei der Jarvis-Meldung (beide früheren Treffer liegen vor dem Stichtag, bca5256b ist der Ursprungsfall), ergänzt um Build veraltet? aus apk-update."
     },
     {
       "id": "M43",
@@ -1044,23 +1044,51 @@
     },
     {
       "id": "M57",
-      "titel": "PowerShell: Commit-Nachricht nie per -F - mit Here-String, sondern -F <datei>",
-      "datum": "2026-12-06T00:30",
+      "titel": "PowerShell: git commit -F - mit Here-String scheitert still; Bau-Wächter blockt das Muster",
+      "datum": "2026-12-12T14:30",
       "beleg": "Sitzung 45e9f1a8: git commit -q -F - @'...'@ im PowerShell-Tool -> pathspec did not match; pull/push liefen per ; trotzdem weiter, ein Zusatzlauf",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/bash-commit-heredoc-syntax.md"
+        "claude-code-setup/hooks/build-ablauf-guard.py (PS_COMMIT_HERESTRING)",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/bash-commit-heredoc-syntax.md",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz '**git commit im PowerShell-Werkzeug', M70)"
       ],
       "werkzeug": "PowerShell",
       "aufruf_regex": "git commit[^\\n]*-F -",
       "fehler_regex": "error: pathspec '[^']*' did not match any file",
       "fehler_am_aufruf": true,
-      "pruefung": "Nach 10 Sitzungen: kein pathspec-Fehler mehr an git commit -F - im PowerShell-Tool",
-      "ruecknahme": "Zeile 'PowerShell: nie `git commit -F - @' in bash-commit-heredoc-syntax.md entfernen und description zurücksetzen",
-      "kosten": "1 Zeile in Bedarfsdatei (Memory, nur bei Bedarf gelesen)",
+      "pruefung": "Nach 10 Sitzungen: kein pathspec-Fehler mehr an git commit -F - im PowerShell-Werkzeug (die Sperre greift vorher). Sperren dieser Regel sind keine Fehlalarme: das Muster ist in PowerShell nie richtig.",
+      "ruecknahme": "Hook: PS_COMMIT_HERESTRING und den try-Block mit PS_COMMIT_HERESTRING in main() von build-ablauf-guard.py entfernen. Gedächtnis: laut bisheriger Rücknahme (Zeile 'PowerShell: nie `git commit -F - @' in bash-commit-heredoc-syntax.md) und laut zusammengelegt[M70].ruecknahme.",
+      "kosten": "kein Kontext; eine Regex je PowerShell-Aufruf im ohnehin laufenden Bau-Wächter",
       "status": "aktiv",
       "plattform": [
         "windows"
-      ]
+      ],
+      "zusammengelegt": [
+        {
+          "id": "M70",
+          "titel": "git commit im PowerShell-Werkzeug: Nachricht per Datei statt Here-String hinter -F -",
+          "datum": "2026-12-12T14:13",
+          "status": "aktiv",
+          "beleg": "Sitzung 641b52a3: `git commit -q -F - @'…'@` → „pathspec … did not match any file(s)“, nichts committet, Push lief leer; ein zusätzlicher Write+Commit-Durchgang (~1 min), Fehler ohne Fehlerstatus (Exit 0).",
+          "ort": [
+            "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md"
+          ],
+          "werkzeug": "PowerShell",
+          "aufruf_regex": "git commit[^\\n]*-F -",
+          "fehler_regex": "error: pathspec '.*' did not match any file",
+          "fehler_am_aufruf": true,
+          "auch_ohne_fehlerstatus": true,
+          "plattform": [
+            "windows"
+          ],
+          "pruefung": "analyse.py --letzte=15: Treffer von M70 mit 0 Fehlern nach dem Datum.",
+          "ruecknahme": "Den Absatz ab '**git commit im PowerShell-Werkzeug' in lange-skripte-per-write.md entfernen.",
+          "kosten": "eine Zeile in einer Bedarfsdatei, kein Dauerkontext"
+        }
+      ],
+      "datum_vorher": "2026-12-06T00:30",
+      "auch_ohne_fehlerstatus": true,
+      "konsolidiert_2026-12-12": "Am alten Ort wirkungslos: erneut 12.12.2026 (641b52a3, Commit scheiterte still mit Exit 0, Push lief leer), daraufhin legte eine parallele session-flaschenhals-Sitzung M70 mit gleicher Regex an einer zweiten Gedächtnisstelle an. Zusammengelegt (M70 -> zusammengelegt) und Ursache im Werkzeug abgefangen (Hebel 1): der Bau-Wächter blockt git commit -F - @ im PowerShell-Werkzeug mit Hinweis (getestet: 2 blocken, 4 frei, darunter die Pipe-Form und Bash-Heredocs)."
     },
     {
       "id": "M58",
@@ -1259,23 +1287,6 @@
       "ruecknahme": "Die beiden Zeilen ab '- Vor dem Aufbauen auf einer Vorlage' und '- Nach `pull --rebase` mit `git show --stat HEAD`' in parallele-sitzung-nimmt-dateien-mit.md und die Kurzcheck-Zeilen '| 12 | Neue Arbeit baut auf einer Vorlage auf' und '| 13 | Version (csproj, Info.plist, package.json) gebumpt' in bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
       "kosten": "zwei Zeilen in einer Bedarfsdatei, kein Dauerkontext",
       "konsolidiert_2026-12-12": "Rücknahme um die Kurzcheck-Zeilen ergänzt. Überschneidung mit M60 (Kurzcheck 8, Versionslog) geprüft: gleiche Lage, aber anderer Fix (eintrag.py gegen git show --stat), nicht zusammengelegt."
-    },
-    {
-      "id": "M70",
-      "titel": "git commit im PowerShell-Werkzeug: Nachricht per Datei statt Here-String hinter -F -",
-      "datum": "2026-12-12T14:13",
-      "status": "aktiv",
-      "beleg": "Sitzung 641b52a3: `git commit -q -F - @'…'@` → „pathspec … did not match any file(s)“, nichts committet, Push lief leer; ein zusätzlicher Write+Commit-Durchgang (~1 min), Fehler ohne Fehlerstatus (Exit 0).",
-      "ort": ["OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md"],
-      "werkzeug": "PowerShell",
-      "aufruf_regex": "git commit[^\\n]*-F -",
-      "fehler_regex": "error: pathspec '.*' did not match any file",
-      "fehler_am_aufruf": true,
-      "auch_ohne_fehlerstatus": true,
-      "plattform": ["windows"],
-      "pruefung": "analyse.py --letzte=15: Treffer von M70 mit 0 Fehlern nach dem Datum.",
-      "ruecknahme": "Den Absatz ab '**git commit im PowerShell-Werkzeug' in lange-skripte-per-write.md entfernen.",
-      "kosten": "eine Zeile in einer Bedarfsdatei, kein Dauerkontext"
     }
   ]
 }

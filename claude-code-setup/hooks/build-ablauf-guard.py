@@ -61,6 +61,7 @@ PROJEKT = re.compile(r'(?:-p|--project-dir)[\s=]+(?:"([^"]+)"|\'([^\']+)\'|(\S+)
 # Wert überspringen: Sonst galt "jarvis" als Muster, und pkill -u jarvis -f X beendete die eigene Shell (Server, d6a0f83e: Exit 144).
 PKILL = re.compile(r'\b(pkill|pgrep)\b((?:\s+(?:-[uUgGPstFOdrq]\s+[^\s;&|]+|-[\w-]+(?:\s+\d+)?))*)\s+(?:"([^"]+)"|\'([^\']+)\'|(\S+))')
 WIN_CMDLINE = re.compile(r'CommandLine\s+-(?:like|match)\s+["\']([^"\']+)["\']', re.IGNORECASE)
+PS_COMMIT_HERESTRING = re.compile(r'\bgit\b[^\n|;]*\bcommit\b[^\n|;]*\s-F\s+-\s+@[\'"]')
 # Shell, die ihren Befehl als Text in der eigenen Befehlszeile trägt (pwsh -Command "…", bash -c "…", cmd /c …).
 VERSCHACHTELT = re.compile(r'\b(?:pwsh|powershell|bash|sh|cmd)(?:\.exe)?["\']?\s+(?:-\S+\s+)*?(?:-Command|-c|/c)\b', re.I)
 
@@ -495,6 +496,15 @@ def main():
         k = selbstmord(cmd, ps)
         if k:
             verweigern(HINWEIS_KILL.format(muster=k[0], werkzeug=k[1]))
+            return
+    except Exception:
+        pass
+    try:
+        # PowerShell: Ein Here-String hinter "git commit -F -" ist ein Argument, kein stdin. git hält ihn für einen Pfad, der Commit
+        # scheitert still (Exit 0), ein folgender Push läuft leer (M57, 06.12. und 12.12.2026).
+        if ps and PS_COMMIT_HERESTRING.search(cmd):
+            verweigern("STOPP - in PowerShell landet @'…'@ hinter 'git commit -F -' als Pfad, nicht auf stdin: der Commit scheitert still.\n"
+                       "Stattdessen: Nachricht per Write in eine Datei und 'git commit -F <datei>', oder @'…'@ | git commit -F -")
             return
     except Exception:
         pass

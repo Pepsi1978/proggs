@@ -89,7 +89,7 @@ Ohne prüfbare Regex und ohne Prüfweg von Hand keine Maßnahme. Ähnliche Maßn
 Profilregeln lesen. Eine neue Ausnahme darf die Grundregel nicht aushebeln, ein neuer Ablauf keinem Hook
 widersprechen (12.11.2026: M21 bumpte nach dem Bau, gegen M2/M16). Hook-Sperren, die auf dem Befehlstext in der
 Befehlszeile der eigenen Shell beruhen, erst nach Prüfung des Übergabewegs (PRUEFRUNDEN.md, Windows 12.12.2026: meist stdin bzw.
-Umgebungsvariable; 17 von 21 Sperren waren Fehlalarme). Hook-Änderung: `py_compile` und je eine
+Umgebungsvariable; 17 von 21 Sperren hingen am alten Weg und waren Fehlalarme). Hook-Änderung: `py_compile` und je eine
 Testeingabe, die weiter blocken muss und eine, die frei sein muss (Hook ist fail-open, ein Fehler schaltet ihn stumm).
 
 ## 5. Funktionserhalt und Abschluss
