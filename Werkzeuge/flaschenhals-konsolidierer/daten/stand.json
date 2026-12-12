@@ -1,8 +1,15 @@
 {
- "status": "in_arbeit",
+ "status": "erledigt",
  "host": "Power-PC",
- "zeit": "2026-12-12T13:48:21+01:00",
- "versuch": 1,
+ "zeit": "2026-12-12T14:24:02+01:00",
+ "versuch": 0,
  "modell": "claude-opus-5-5[1m]",
- "grund": ""
+ "grund": "",
+ "gemeldetVon": "Power-PC",
+ "letzteKonsolidierung": {
+  "zeit": "2026-12-12T14:24:02+01:00",
+  "host": "Power-PC",
+  "zusammenfassung": "65 Maßnahmen geprüft (64 + neue M70), 18 geändert, 1 zurückgenommen (M1 Heredoc-Sperre überholt), 2 zusammengelegt (M53→M41, M70→M57 mit Hook-Sperre); 17 von 21 Hook-Sperren waren Fehlalarme und entfallen, Deploy-Wächter 340→87 ms je Shell-Aufruf, git add im Gedächtnisordner repariert; Dauerkontext MEMORY.md 5679→5654 B.",
+  "commit": "ab50bb3c2"
+ }
 }
