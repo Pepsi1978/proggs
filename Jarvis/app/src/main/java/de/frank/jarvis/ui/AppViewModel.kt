@@ -206,6 +206,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         @Volatile var modellHinweis = false
         /** Ein Werkzeug (Suno, CAD Skill) verlangt Astra, die Runde lief aber mit einem anderen Modell: einmal mit Astra wiederholen. */
         @Volatile var astraNeustart = false
+        /** Gezielte Suche: einmal mit Claude Opus 5.5 wiederholen (Ziel und Bestand für Opus); [nadelFehlt] = Opus oder Suchwerkzeug fehlt, Antwort ist dieser Text. */
+        @Volatile var nadelNeustart: Pair<String, String>? = null
+        @Volatile var nadelFehlt: String? = null
         var schritt by mutableStateOf("")
         /** Das Tokenlimit-Fenster dieser Runde wartet auf Franks Entscheidung. */
         var wartet by mutableStateOf(false)
@@ -541,8 +544,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (astraPflicht && kiVerbunden && astraEinstellen()) runde.modellHinweis = true
         // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und CAD Skill ab und die Runde liefe doppelt).
         val mitAstra = astraPflicht || (!ProgrammiererVorlage.aktiv(text) && einstellungen.modell == CodexModel.ASTRA)
+        // Gezielte Suche (Nadel im Heuhaufen): das Werkzeug verlangt Claude Opus 5.5 nur für diese Runde; die Modellwahl bleibt. Astra-Pflicht geht vor.
+        val nadelLauf = if (astraPflicht || ProgrammiererVorlage.aktiv(text)) null else nadelLauf(runde, pflicht = false, bereitsOpus = einstellungen.modell == CodexModel.OPUS)
         val astraKontext = (if (mitAstra) de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA) else kotlin.coroutines.EmptyCoroutineContext) +
-            de.frank.jarvis.auth.AstraAnforderung { runde.astraNeustart = true }
+            de.frank.jarvis.auth.AstraAnforderung { runde.astraNeustart = true } + de.frank.jarvis.auth.ModellMeldung() +
+            (nadelLauf ?: kotlin.coroutines.EmptyCoroutineContext)
         runde.job = viewModelScope.launch(astraKontext + de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
             var art = "antwort"
             val antwort = try {
@@ -582,7 +588,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     else -> null
                 }
                 var laufAbgebrochen = false
-                val normalLauf: suspend (Boolean, String) -> String = { astra, nachtrag ->
+                val normalLauf: suspend (CodexModel?, String) -> String = { laufModell, nachtrag ->
                 // Ein Programmierauftrag muss die Dateien nicht erst durchs Modell schicken (kostet Zeit und Tokens): Sie gehen direkt an die Sitzung.
                 val programmierer = de.frank.jarvis.faehigkeit.ProgrammiererVorlage.aktiv(text)
                 val beilage = if (anhaenge.isEmpty() || programmierer) null else withContext(Dispatchers.IO) { de.frank.jarvis.data.Anhaenge.fuersModell(anhaenge) }
@@ -599,7 +605,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // „Maximal“ denkt mehrere Minuten pro Schritt; sonst endete schon der erste Schritt im Zeitlimit.
                     .let { if (einstellungen.denkstufe == ReasoningEffort.MAX) maxOf(it, 15 * 60_000L) else it }
                 var grund: String? = null
-                agent.versuche(auftrag, verlauf, zeitlimitMs = zeitlimit, maxSchritte = schritte, modell = if (astra) CodexModel.ASTRA else null, beiSchritt = { runde.zeige(it) }, beiDenken = { runde.zeige("") }, lernen = true, abschluss = true,
+                agent.versuche(auftrag, verlauf, zeitlimitMs = zeitlimit, maxSchritte = schritte, modell = laufModell, beiSchritt = { runde.zeige(it) }, beiDenken = { runde.zeige("") }, lernen = true, abschluss = true,
                     // Gesprochen: das Gedächtnis so, wie es bereitliegt, ohne auf Nachlesen zu warten (der Wächter hält es frisch).
                     schnell = vorlesen,
                     beiAenderung = { aenderung ->
@@ -616,10 +622,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     beiTokenlimit = { stand -> runde.wartet = true; if (try { tokenlimitFragen(stand) } finally { runde.wartet = false }) null else "Tokenlimit von ${Einstellungen.tokenlimitLabel(stand.tokenGrenze)} erreicht, von Frank abgebrochen" })
                     ?: (if (!agent.verbunden) JarvisAgent.NICHT_VERBUNDEN else agent.ersatzText(grund)).also { art = "fehler" }
                 }
-                videoText ?: normalLauf(mitAstra, "").let { erste ->
+                videoText ?: normalLauf(if (mitAstra) CodexModel.ASTRA else null, "").let { erste ->
+                    val nadel = runde.nadelNeustart
+                    // Gezielte Suche: Fehlt Opus oder das Suchwerkzeug, sagt Jarvis genau das (nie still mit einem anderen Modell).
+                    if (runde.nadelFehlt != null && !laufAbgebrochen) { art = "antwort"; runde.nadelFehlt!! }
+                    // Das Werkzeug hat Opus verlangt: dieselbe Frage einmal mit Opus, vom Server bestätigt und ohne Ersatzmodell; die erste Antwort entfällt.
+                    else if (nadel != null && !runde.astraNeustart && art != "fehler" && !laufAbgebrochen) {
+                        runde.nadelNeustart = null
+                        art = "antwort"
+                        runde.zeige("wechselt zu Claude Opus 5.5")
+                        val schon = erledigtNotiz("Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen", runde.erledigt)
+                        // Opus kostet über den Anthropic-Schlüssel: der Verbrauch zählt wie bei gewähltem Claude-Modell (dort läuft der Zähler schon).
+                        val zaehlen = !einstellungen.modell.istAnthropic
+                        if (zaehlen) anthropicKostenStart()
+                        try {
+                            withContext(de.frank.jarvis.auth.ModellPflicht(CodexModel.OPUS) + nadelLauf(runde, pflicht = true, bereitsOpus = false)) {
+                                normalLauf(CodexModel.OPUS, de.frank.jarvis.faehigkeit.NadelSuche.auftrag(nadel.first, nadel.second) + if (schon.isEmpty()) "" else "\n\n$schon")
+                            }
+                        } finally { if (zaehlen) anthropicKostenEnde() }
+                    }
                     // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die erste Antwort entfällt.
                     // Nicht nach Fehler, Limit oder Franks Abbruch; schon Erledigtes läuft nicht doppelt.
-                    if (!runde.astraNeustart || mitAstra || art == "fehler" || laufAbgebrochen) erste
+                    else if (!runde.astraNeustart || mitAstra || art == "fehler" || laufAbgebrochen) erste
                     else if (!agent.auth.isConnected) { art = "fehler"; "Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden." }
                     else {
                         runde.astraNeustart = false
@@ -627,7 +651,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         if (astraEinstellen()) runde.modellHinweis = true
                         runde.zeige("wechselt zu GPT-6.3 Astra")
                         val schon = erledigtNotiz("Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen", runde.erledigt)
-                        withContext(de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA)) { normalLauf(true, if (schon.isEmpty()) "" else "\n\n$schon") }
+                        withContext(de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA)) { normalLauf(CodexModel.ASTRA, if (schon.isEmpty()) "" else "\n\n$schon") }
                     }
                 }.let { a -> astraHinweis?.let { "$it\n\n$a" } ?: a }
             } catch (e: CancellationException) {
@@ -655,6 +679,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Ohne Job (sofort beendet) trotzdem abschließen, sonst bliebe der Zähler hängen.
             runde.job.invokeOnCompletion { viewModelScope.launch { anthropicKostenEnde() } }
         }
+    }
+
+    /** Die gezielte Suche dieser Runde (siehe NadelSuche). [pflicht] = Neustart mit Opus. */
+    private fun nadelLauf(runde: Runde, pflicht: Boolean, bereitsOpus: Boolean) = de.frank.jarvis.faehigkeit.NadelSuche.Lauf(pflicht, bereitsOpus,
+        anfordern = { ziel, bestand -> runde.nadelNeustart = ziel to bestand },
+        fehlt = { runde.nadelFehlt = it },
+        ansagen = { nadelAnsagen(runde) })
+
+    /** Schreibt den Hinweis auf Claude Opus 5.5 sofort ins Gespräch der Runde, bevor gesucht wird (nicht vorgelesen, nicht im Verlauf fürs Modell). */
+    private suspend fun nadelAnsagen(runde: Runde) = withContext(Dispatchers.Main) {
+        runde.zeige("sucht gezielt mit Claude Opus 5.5")
+        Logbuch.aktion("Modell", "gezielte Suche mit Claude Opus 5.5 (nur diese Runde)")
+        if (laufende[runde.sitzung] !== runde) return@withContext
+        val hinweis = de.frank.jarvis.faehigkeit.NadelSuche.HINWEIS
+        val art = de.frank.jarvis.faehigkeit.AstraPflicht.ART
+        if (runde.sitzung == sitzungId) { gespraech += Nachricht(false, hinweis, art); sitzungSichern(); return@withContext }
+        val offen = sicherung.withLock {
+            if (runde.sitzung == sitzungId) true
+            else { withContext(Dispatchers.IO) { de.frank.jarvis.data.Gespraeche.anhaengen(getApplication(), runde.sitzung, de.frank.jarvis.data.GespeicherteNachricht(false, hinweis, art)) }; false }
+        }
+        if (offen) { gespraech += Nachricht(false, hinweis, art); sitzungSichern() }
     }
 
     /** Spricht den ersten Satz, während das Modell noch schreibt. Nicht neben einer Karte oder wenn gerade etwas anderes läuft. */

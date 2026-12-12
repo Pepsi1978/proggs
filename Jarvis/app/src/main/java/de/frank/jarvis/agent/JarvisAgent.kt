@@ -574,6 +574,8 @@ class JarvisAgent(context: Context) {
         // Was Jarvis gerade tut, in Worten aus der Tätigkeits-Bibliothek („schaut in die Aufgaben“); das Protokoll behält den Titel.
         beiSchritt(Taetigkeit.werkzeug(app, werkzeug, name, argumente))
         if (werkzeug == null) return Triple(titel, "FEHLER: Das Werkzeug $name gibt es nicht.", emptyList())
+        // Gezielte Suche mit Opus: Hinweis im Chat vor dem ersten Suchzugriff; nach einem verlangten Wechsel sucht kein anderes Modell weiter.
+        kotlinx.coroutines.currentCoroutineContext()[de.frank.jarvis.faehigkeit.NadelSuche.Lauf]?.vorWerkzeug(name)?.let { return Triple(titel, "FEHLER: $it", emptyList()) }
         // Werkzeuge dürfen hier auf lange Arbeit warten (Bild, Download); Dateien ohne Titel gehören zum Agenten-Eintrag.
         // Sie lesen Dateien und Kalender: deshalb auf IO, nie auf dem Hauptfaden.
         val werkzeugBeginn = System.currentTimeMillis()

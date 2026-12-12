@@ -876,11 +876,13 @@ class CodexAuthManager(context: Context) {
             throw CodexAuthException(AuthErrorKind.NETWORK, "Für ${model.label} fehlt der Anthropic-API-Schlüssel. Bitte unter Einstellungen → Jarvis' Kopf eintragen.")
         }
         var attempt = 0
-        var mitFallback = true
+        // Modellpflicht (gezielte Suche mit Opus): kein Ersatzmodell, und der Server muss genau dieses Modell melden.
+        val pflicht = currentCoroutineContext()[ModellPflicht]?.takeIf { it.modell == model }
+        var mitFallback = pflicht == null
         while (true) {
             var deliveredText = false
             try {
-                return requestAnthropicOnce(anthropicChatPayload(instructions, turns, model, reasoningEffort, mitFallback), key, mitFallback && model.mitFallback, onUsage) { delta ->
+                return requestAnthropicOnce(anthropicChatPayload(instructions, turns, model, reasoningEffort, mitFallback), key, mitFallback && model.mitFallback, pflicht, onUsage) { delta ->
                     deliveredText = true
                     onDelta(delta)
                 }
@@ -902,6 +904,7 @@ class CodexAuthManager(context: Context) {
         payload: JSONObject,
         key: String,
         mitFallback: Boolean,
+        pflicht: ModellPflicht?,
         onUsage: (Int) -> Unit,
         onDelta: suspend (String) -> Unit,
     ): String {
@@ -951,6 +954,8 @@ class CodexAuthManager(context: Context) {
         de.frank.jarvis.observability.Logbuch.netz("Anthropic-Zwischenspeicher", accumulator.cacheText)
         // Auch eine abgeschnittene Antwort hat Token gekostet: vor der Vollständigkeitsprüfung melden.
         onUsage(accumulator.ausgabeToken)
+        currentCoroutineContext()[ModellMeldung]?.modell = accumulator.modell
+        if (pflicht != null && !pflicht.bestaetigt(accumulator.modell)) throw pflicht.fehler(accumulator.modell)
         return accumulator.result()
     }
 

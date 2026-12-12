@@ -17,8 +17,8 @@ class ModellPflicht(val modell: CodexModel) : AbstractCoroutineContextElement(Ke
 
     fun fehler(gemeldet: String?): CodexAuthException = CodexAuthException(
         AuthErrorKind.NETWORK,
-        if (gemeldet.isNullOrBlank()) "OpenAI hat nicht bestätigt, dass ${modell.label} antwortet. Die Aufgabe wurde deshalb nicht mit einem anderen Modell ausgeführt; bitte gleich noch einmal versuchen."
-        else "OpenAI hat statt ${modell.label} das Modell „$gemeldet“ geliefert. Die Aufgabe wurde deshalb nicht ausgeführt.",
+        if (gemeldet.isNullOrBlank()) "${modell.anbieter.label} hat nicht bestätigt, dass ${modell.label} antwortet. Die Aufgabe wurde deshalb nicht mit einem anderen Modell ausgeführt; bitte gleich noch einmal versuchen."
+        else "${modell.anbieter.label} hat statt ${modell.label} das Modell „$gemeldet“ geliefert. Die Aufgabe wurde deshalb nicht ausgeführt.",
     )
 }
 
@@ -28,4 +28,13 @@ class ModellPflicht(val modell: CodexModel) : AbstractCoroutineContextElement(Ke
  */
 class AstraAnforderung(val anfordern: () -> Unit) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AstraAnforderung>
+}
+
+/**
+ * Welches Modell der Server zuletzt in dieser Runde gemeldet hat (Anthropic: `message_start.message.model`). Die gezielte Suche
+ * prüft daran, ob eine Runde mit Franks Wahl Claude Opus 5.5 wirklich mit Opus lief und nicht mit einem Ersatzmodell.
+ */
+class ModellMeldung : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ModellMeldung>
+    @Volatile var modell: String? = null
 }

@@ -112,6 +112,9 @@ internal const val ANTHROPIC_FEHLER_PREFIX = "Anthropic-Fehler "
 internal class AnthropicSseAccumulator {
     private val text = StringBuilder()
     private var stopReason: String? = null
+    /** Das Modell, das laut Server antwortet (`message_start.message.model`). */
+    var modell: String? = null
+        private set
     var isCompleted = false
         private set
     private var eingabe = 0L
@@ -133,6 +136,7 @@ internal class AnthropicSseAccumulator {
             "content_block_delta" -> event.optJSONObject("delta")?.takeIf { it.optString("type") == "text_delta" }
                 ?.optString("text")?.takeIf(String::isNotEmpty)?.also(text::append)
             "message_start" -> {
+                event.optJSONObject("message")?.optString("model")?.takeIf(String::isNotBlank)?.let { modell = it }
                 event.optJSONObject("message")?.optJSONObject("usage")?.let { u ->
                     eingabe = u.optLong("input_tokens") + u.optLong("cache_creation_input_tokens") + u.optLong("cache_read_input_tokens")
                     ausgabe = u.optLong("output_tokens")
