@@ -131,6 +131,29 @@ class Konsolidierer(unittest.TestCase):
         finally:
             fk.stand_schreiben = echt
 
+    def test_verspaetete_fehlermeldung_ueberschreibt_keinen_fremden_anspruch(self):
+        self.buch({"status": "in_arbeit", "zeit": vor(stunden=1), "host": "MAC", "versuch": 1})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(fk.main(["melden", "--ergebnis", "fehler", "--grund", "alte Sitzung"]), 1)
+        self.assertEqual(fk.stand_lesen()["status"], "in_arbeit")
+        self.assertEqual(fk.stand_lesen()["host"], "MAC")
+
+    def test_eigene_meldung_bei_eigenem_anspruch_geht_durch(self):
+        self.buch({"status": "in_arbeit", "zeit": vor(stunden=1), "host": "testrechner", "versuch": 1})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(fk.main(["melden", "--ergebnis", "fehler", "--grund", "x"]), 0)
+        self.assertEqual(fk.stand_lesen()["status"], "fehler")
+
+    def test_laufender_optimierer_verhindert_den_start(self):
+        os.environ["FLASCHENHALS_OPTIMIERER_HOST"] = "HP"
+        try:
+            d = self.lauf("starten")
+        finally:
+            del os.environ["FLASCHENHALS_OPTIMIERER_HOST"]
+        self.assertFalse(d["gestartet"]["ok"])
+        self.assertIn("Optimierer", d["gestartet"]["text"])
+        self.assertNotEqual(fk.stand_lesen().get("status"), "in_arbeit")
+
     def test_fremden_anspruch_nie_freigeben(self):
         self.buch({"status": "in_arbeit", "zeit": vor(stunden=1), "host": "MAC", "versuch": 1})
         with redirect_stdout(io.StringIO()):

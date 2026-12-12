@@ -330,11 +330,37 @@ def anspruch_verfallen(stand: dict) -> bool:
     return stand.get("status") == "in_arbeit" and alter_stunden(stand.get("zeit")) >= K["claimStunden"]
 
 
+OPTIMIERER_STAND = "Werkzeuge/updatezentrale-optimierer/daten/stand.json"
+
+
+def optimierer_laeuft() -> str:
+    """Host, auf dem gerade ein UpdateZentrale-Optimierer läuft (nicht verfallener Anspruch), sonst "". Der Optimierer
+    wartet seinerseits auf den Konsolidierer; ohne diese Gegenprüfung beanspruchten am 12.12.2026 beide im selben
+    Sammellauf sechs Sekunden nacheinander und arbeiteten gleichzeitig an denselben Dateien."""
+    if SIM:
+        return os.environ.get("FLASCHENHALS_OPTIMIERER_HOST", "")
+    try:
+        if not git("ls-tree", "--name-only", "origin/main", "--", OPTIMIERER_STAND).split():
+            return ""
+        fremd = json.loads(git("show", f"origin/main:{OPTIMIERER_STAND}"))
+        stunden = json.loads((HIER.parent / "updatezentrale-optimierer" / "konfig.json").read_text(encoding="utf-8"))["claimStunden"]
+    except Exception as e:
+        log(f"Stand des UpdateZentrale-Optimierers nicht lesbar ({e}), starte trotzdem")
+        return ""
+    if fremd.get("status") == "in_arbeit" and alter_stunden(fremd.get("zeit")) < float(stunden):
+        return str(fremd.get("host") or "?")
+    return ""
+
+
 def befehl_starten(args) -> int:
     """Beansprucht den Wochenlauf und schreibt den Auftrag. Den Launcher startet die Zentrale."""
     online = holen()
     stand = stand_lesen()
     l = lage(stand, online)
+    if l["zustand"] == "faellig" and (anderer := optimierer_laeuft()):
+        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der UpdateZentrale-Optimierer läuft gerade auf {anderer}; "
+                                                          "der Konsolidierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
+        return 0
     if l["zustand"] != "faellig":
         grund = {"aktuell": "nicht fällig", "laeuft": "läuft schon", "blockiert": "pausiert nach Fehlstart",
                  "unbekannt": "GitHub nicht erreichbar"}.get(l["zustand"], l["zustand"])
@@ -399,6 +425,14 @@ def befehl_melden(args) -> int:
         commit = ""
 
     def meldung(akt: dict):
+        fremd = akt.get("status") == "in_arbeit" and akt.get("host") not in (None, "", host()) and not anspruch_verfallen(akt)
+        if fremd:
+            # Unser Anspruch ist verfallen, ein anderer Rechner hat neu beansprucht: dessen laufenden Anspruch nicht mit einer
+            # verspäteten Meldung überschreiben (ein "fehler" pausierte sonst seine Woche). Ein erledigter Lauf zählt trotzdem.
+            if args.ergebnis != "erledigt":
+                return "Anspruch inzwischen bei " + str(akt.get("host"))
+            return {**akt, "letzteKonsolidierung": {"zeit": jetzt(), "host": host(), "zusammenfassung": args.zusammenfassung,
+                                                    "commit": commit}}
         neu = {**akt, "status": args.ergebnis, "zeit": jetzt(), "grund": args.grund, "gemeldetVon": host()}
         if args.ergebnis == "erledigt":
             neu["letzteKonsolidierung"] = {"zeit": jetzt(), "host": host(), "zusammenfassung": args.zusammenfassung, "commit": commit}
