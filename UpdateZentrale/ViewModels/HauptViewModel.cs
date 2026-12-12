@@ -444,7 +444,7 @@ public sealed partial class HauptViewModel : ObservableObject
 
             if (Rechte.IstErhoeht)
             {
-                if (_einstellungen.HintergrundEingerichtetFuer == "aufgabe:" + exe
+                if (_einstellungen.HintergrundEingerichtetFuer == Aufgabenplanung.HintergrundMarke + exe
                     && await Aufgabenplanung.ExistiertAsync(Aufgabenplanung.HintergrundId)) return;
 
                 var (erfolg, ausgabe) = await Aufgabenplanung.HintergrundAnlegenAsync(exe);
@@ -455,7 +455,7 @@ public sealed partial class HauptViewModel : ObservableObject
                     return;
                 }
                 Systemdienst.RunEintragEntfernen(HintergrundRunName);
-                Merken("aufgabe:" + exe);
+                Merken(Aufgabenplanung.HintergrundMarke + exe);
             }
             else if (!Rechte.ImmerAlsAdmin)
             {
@@ -463,7 +463,7 @@ public sealed partial class HauptViewModel : ObservableObject
                 if (Systemdienst.RunEintragSchreiben(HintergrundRunName, "\"" + exe + "\" " + App.HintergrundSchalter))
                     Merken("run:" + exe);
             }
-            else if (_einstellungen.HintergrundEingerichtetFuer != "aufgabe:" + exe)
+            else if (!Aufgabenplanung.IstAufgabenMarke(_einstellungen.HintergrundEingerichtetFuer, exe))
             {
                 // Marked "always as administrator" but started without: neither way is open now.
                 const string text = "Die Prüfung beim Windows-Start wird eingerichtet, sobald die UpdateZentrale einmal "

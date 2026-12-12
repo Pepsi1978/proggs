@@ -53,9 +53,22 @@ public static class Aufgabenplanung
     public const string HintergrundId = "Hintergrund";
 
     /// <summary>
+    /// Marker in the settings for a logon task registered with the current settings. A new marker makes every
+    /// PC register its task once more (1.3.136: normal priority instead of the throttling default).
+    /// </summary>
+    public const string HintergrundMarke = "aufgabe-p4:";
+
+    /// <summary>Any marker of a logon task, current or older.</summary>
+    public static bool IstAufgabenMarke(string? marke, string exe)
+        => marke == HintergrundMarke + exe || marke == "aufgabe:" + exe;
+
+    /// <summary>
     /// Logon task for the hidden check: 45 s after logon (the network is up by then), elevated
     /// without a prompt, and -- unlike a task made by schtasks -- also on battery and without the
     /// three-day kill. Registered through PowerShell because schtasks cannot set those.
+    /// Priority 4 (normal): the default 7 runs the whole process below normal, with low I/O priority,
+    /// and winget, git and npm inherit it -- even after the window was opened by hand (as on the Mac,
+    /// 1.0.79: no throttled background start).
     /// </summary>
     public static async Task<(bool Erfolg, string Ausgabe)> HintergrundAnlegenAsync(string exe, CancellationToken abbruch = default)
     {
@@ -66,7 +79,7 @@ public static class Aufgabenplanung
             + "$ich=[Security.Principal.WindowsIdentity]::GetCurrent().Name;"
             + "$a=New-ScheduledTaskAction -Execute " + Q(exe) + " -Argument " + Q(App.HintergrundSchalter) + ";"
             + "$t=New-ScheduledTaskTrigger -AtLogOn -User $ich;$t.Delay='PT45S';"
-            + "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable "
+            + "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -Priority 4 "
             + "-ExecutionTimeLimit (New-TimeSpan -Seconds 0);"
             + "$p=New-ScheduledTaskPrincipal -UserId $ich -LogonType Interactive -RunLevel Highest;"
             + "Register-ScheduledTask -TaskName " + Q(AufgabenName(HintergrundId))
