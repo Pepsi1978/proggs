@@ -63,7 +63,8 @@ public sealed class ProgrammEintrag
     /// build, while its product-info.json says "AndroidStudio2026.2.1". With such a file the offer's extra
     /// build digits ("2026.2.1.8") count as the same release; without one the table is compared as is, so
     /// Git's "2.56.1" against "2.56.1.2" (Git for Windows .windows.2) stays a real update (12.12.2026).
-    /// The same value is the fingerprint, so a patch update is verifiable.
+    /// The same value is the fingerprint, so a new release (2026.2.1 → 2026.2.3) is verifiable; patches
+    /// within one release show in neither source. Named but unreadable: the card is "unknown", never an update.
     /// </summary>
     public string? VersionsDatei { get; set; }
     public string? VersionsDateiMuster { get; set; }

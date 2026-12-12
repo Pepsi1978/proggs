@@ -47,7 +47,8 @@ public sealed class WingetAktualisierer : IAktualisierer
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "winget wurde nicht gefunden.");
 
         var lauf = await ListeAsync(eintrag, protokoll, abbruch);
-        var ergebnis = ListeAuswerten(lauf, eintrag.WingetId ?? "", HierVorhanden(eintrag), DateiVersion(eintrag));
+        var dateiVersion = DateiVersion(eintrag);
+        var ergebnis = MitVersionsdatei(eintrag, ListeAuswerten(lauf, eintrag.WingetId ?? "", HierVorhanden(eintrag), dateiVersion), dateiVersion);
         if (ArpZustaendig(eintrag, ergebnis))
             return await ArpPruefenAsync(eintrag, ergebnis, protokoll, abbruch);
         return ergebnis.Zustand == UpdateZustand.UpdateVerfuegbar && !string.IsNullOrWhiteSpace(eintrag.WingetInstallerTyp)
@@ -811,6 +812,22 @@ public sealed class WingetAktualisierer : IAktualisierer
             return "";
         }
     }
+
+    /// <summary>
+    /// A card that names a version file but cannot read it has no exact state: falling back to the
+    /// coarse table would offer Android Studio's "2026.2" against "2026.2.1.8" as an update forever,
+    /// with an "install --force" in every batch run. Unknown instead -- that also blocks the forced
+    /// reinstall (<see cref="UpdateKette.PerInstallOhneAngebot"/>).
+    /// </summary>
+    internal static PruefErgebnis MitVersionsdatei(ProgrammEintrag eintrag, PruefErgebnis ergebnis, string dateiVersion)
+        => !string.IsNullOrWhiteSpace(eintrag.VersionsDatei) && string.IsNullOrWhiteSpace(dateiVersion)
+           && ergebnis.Zustand is (UpdateZustand.Aktuell or UpdateZustand.UpdateVerfuegbar)
+            ? ergebnis with
+            {
+                Zustand = UpdateZustand.Unbekannt,
+                Meldung = "Versionsdatei " + eintrag.VersionsDatei + " nicht lesbar – der genaue Stand ist unbekannt, es wird nichts installiert."
+            }
+            : ergebnis;
 
     /// <summary>The installed version from a list run -- only from a clean run, never a guess.</summary>
     internal static (string Fingerabdruck, string? Problem) ListenFingerabdruck(BefehlErgebnis lauf, string id)

@@ -89,6 +89,61 @@ public sealed class OptimiererBefundeTests
 
         karte.LetzterBericht = new UpdateBericht { ProgrammId = "test-ausstehend", Ergebnis = LaufErgebnis.Ausstehend };
         Assert.False(karte.HatUpdate);
+
+        // The same offer as the pending target stays out; a newer one goes in again (no seven-day hold).
+        karte.LetzterBericht = new UpdateBericht { ProgrammId = "test-ausstehend", Ergebnis = LaufErgebnis.Ausstehend, AusstehendeVersion = "2.0" };
+        karte.VerfuegbareVersion = "2.0";
+        Assert.False(karte.HatUpdate);
+        karte.VerfuegbareVersion = "2.1";
+        Assert.True(karte.HatUpdate);
+    }
+
+    [Fact]
+    public void Sitzungskarte_mit_eigener_Sperre_bleibt_trotz_ausstehendem_Lauf_planbar()
+    {
+        var karte = new ProgrammViewModel(new ProgrammEintrag { Id = "test-sitzung", Name = "T", Art = "opencodesitzung" }, null,
+                                          new Einstellungen(), new Laufkoordination())
+        {
+            Zustand = UpdateZustand.UpdateVerfuegbar,
+            LetzterBericht = new UpdateBericht { ProgrammId = "test-sitzung", Ergebnis = LaufErgebnis.Ausstehend }
+        };
+        Assert.True(karte.HatUpdate);
+    }
+
+    [Fact]
+    public void Unlesbare_Versionsdatei_ergibt_unbekannt_statt_ewigem_Update()
+    {
+        var karte = new ProgrammEintrag { Id = "android-studio", Art = "winget", VersionsDatei = "C:/fehlt/product-info.json", VersionsDateiMuster = "(x)" };
+        var grob = WingetAktualisierer.ListeAuswerten(Lauf(Kopf + "Android Studio Google.AndroidStudio 2026.2 2026.2.1.8 winget"), "Google.AndroidStudio");
+        Assert.Equal(UpdateZustand.UpdateVerfuegbar, grob.Zustand);
+        Assert.Equal(UpdateZustand.Unbekannt, WingetAktualisierer.MitVersionsdatei(karte, grob, "").Zustand);
+        Assert.Equal(UpdateZustand.UpdateVerfuegbar, WingetAktualisierer.MitVersionsdatei(new ProgrammEintrag { Id = "git" }, grob, "").Zustand);
+        // and the chain then refuses the forced reinstall
+        Assert.NotNull(UpdateKette.PerInstallOhneAngebot(new ProgrammEintrag { Art = "winget", WingetUpdatePerInstall = true }, "",
+            WingetAktualisierer.MitVersionsdatei(karte, grob, "")));
+    }
+
+    [Fact]
+    public void Jeder_unbeaufsichtigte_Auftrag_traegt_eine_REVIEW_Zeile()
+    {
+        // Without it a session that changed code asks for the review and waits (profile rule 22).
+        var eintrag = new ProgrammEintrag { Id = "bat", Name = "bat", Art = "winget", WingetId = "sharkdp.bat" };
+        Assert.Contains("\nREVIEW: ", "\n" + ClaudeUebergabe.InstallationAuftragText(eintrag));
+        Assert.Contains("\nREVIEW: ", "\n" + ClaudeUebergabe.UpdateAuftragText(eintrag, "1", "2", "winget upgrade", false, false));
+        Assert.Contains("\nREVIEW: ", "\n" + OpenCodeSitzungAktualisierer.Auftrag("1.19.7", "1.19.6-windowsfix.23"));
+        var pruef = PruefFehlerUebergabe.AuftragText([new PruefFehlerUebergabe.Fall(eintrag, "kaputt", "", DateTime.Now, () => true, (_, _) => { })]);
+        Assert.Contains("\nREVIEW: ", "\n" + pruef);
+    }
+
+    [Fact]
+    public void Pruefauftrag_committet_und_pusht_vor_dem_Review_und_baut_zuletzt()
+    {
+        var eintrag = new ProgrammEintrag { Id = "bat", Name = "bat", Art = "winget", WingetId = "sharkdp.bat" };
+        var text = PruefFehlerUebergabe.AuftragText([new PruefFehlerUebergabe.Fall(eintrag, "kaputt", "", DateTime.Now, () => true, (_, _) => { })]);
+        var push = text.IndexOf("committen, pushen", StringComparison.Ordinal);
+        var review = text.IndexOf("Code-Review", StringComparison.Ordinal);
+        var bau = text.IndexOf("update-zentrale.ps1", StringComparison.Ordinal);
+        Assert.True(push > 0 && push < review && review < bau, $"push {push}, review {review}, bau {bau}");
     }
 
     private static ProgrammEintrag Katalog(string id)

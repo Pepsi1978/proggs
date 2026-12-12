@@ -189,8 +189,8 @@ public sealed class RepoVorspulenTests : IDisposable
         Assert.Empty(Git(klon, "stash list"));
     }
 
-    [Fact]
-    public async Task Kollidiert_nur_die_Laufzeitdatei_spult_es_vor_und_der_lokale_Stand_bleibt()
+    /// <summary>origin with <paramref name="eins"/>, a clone of it, then <paramref name="zwei"/> pushed and fetched.</summary>
+    private string KleinAufbauen(Dictionary<string, string> eins, Dictionary<string, string> zwei)
     {
         var origin = Path.Combine(_wurzel, "origin.git");
         var arbeit = Path.Combine(_wurzel, "arbeit");
@@ -201,20 +201,54 @@ public sealed class RepoVorspulenTests : IDisposable
         Git(arbeit, "config user.email t@t");
         Git(arbeit, "config user.name t");
         Git(arbeit, "checkout -b main");
-        Directory.CreateDirectory(Path.Combine(arbeit, "OpenLauncher"));
-        File.WriteAllText(Path.Combine(arbeit, "OpenLauncher", "models.json"), "alt\n");
+        void Schreiben(Dictionary<string, string> dateien)
+        {
+            foreach (var (name, inhalt) in dateien)
+            {
+                var pfad = Path.Combine(arbeit, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(pfad)!);
+                File.WriteAllText(pfad, inhalt);
+            }
+        }
+        Schreiben(eins);
         Git(arbeit, "add -A");
         Git(arbeit, "commit -m eins");
         Git(arbeit, "push -u origin main");
         Git(_wurzel, "clone origin.git klon");
         Git(klon, "config user.email t@t");
         Git(klon, "config user.name t");
-        File.WriteAllText(Path.Combine(arbeit, "OpenLauncher", "models.json"), "neu\n");
-        File.WriteAllText(Path.Combine(arbeit, "kam-an.txt"), "neu");
+        Schreiben(zwei);
         Git(arbeit, "add -A");
         Git(arbeit, "commit -m zwei");
         Git(arbeit, "push");
         Git(klon, "fetch");
+        return klon;
+    }
+
+    [Fact]
+    public async Task Gleiche_Datei_an_anderer_Stelle_spult_weiter_mit_Autostash_vor()
+    {
+        // ~/proggs always has shared files changed locally (.claude/agent-memory/shared/*): a clean
+        // three-way merge must keep fast-forwarding, only a real conflict is refused.
+        var klon = KleinAufbauen(new() { ["geteilt.md"] = "a\nb\nc\nd\ne\nf\ng\n" },
+                                 new() { ["geteilt.md"] = "A-oben\nb\nc\nd\ne\nf\ng\n", ["kam-an.txt"] = "neu" });
+        File.WriteAllText(Path.Combine(klon, "geteilt.md"), "a\nb\nc\nd\ne\nf\nG-lokal\n");
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
+
+        Assert.Equal(0, lauf.ExitCode);
+        Assert.Equal(Git(klon, "rev-parse origin/main"), Git(klon, "rev-parse HEAD"));
+        var inhalt = File.ReadAllText(Path.Combine(klon, "geteilt.md"));
+        Assert.Contains("A-oben", inhalt);
+        Assert.Contains("G-lokal", inhalt);
+        Assert.Empty(Git(klon, "stash list"));
+    }
+
+    [Fact]
+    public async Task Kollidiert_nur_die_Laufzeitdatei_spult_es_vor_und_der_lokale_Stand_bleibt()
+    {
+        var klon = KleinAufbauen(new() { ["OpenLauncher/models.json"] = "alt\n" },
+                                 new() { ["OpenLauncher/models.json"] = "neu\n", ["kam-an.txt"] = "neu" });
         File.WriteAllText(Path.Combine(klon, "OpenLauncher", "models.json"), "lokal\n");
 
         var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);

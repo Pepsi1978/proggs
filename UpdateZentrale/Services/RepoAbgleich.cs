@@ -99,7 +99,7 @@ public static class RepoAbgleich
 
         if (await HalbesVorspulenVollendenAsync(repoWurzel, protokoll, abbruch) is { } repariert) return repariert;
 
-        // A colliding autostash leaves conflict markers in the colliding files and parks the local
+        // A conflicting autostash leaves conflict markers in the conflicting files and parks the local
         // work in the stash: in a working tree shared with parallel sessions that is someone else's
         // unfinished file (12.12.2026). Refuse up front instead; runtime files are resolved below.
         if (await UeberschneidungAsync(repoWurzel, abbruch) is { Count: > 0 } kollidiert)
@@ -126,21 +126,28 @@ public static class RepoAbgleich
         return mitStash;
     }
 
-    internal const string Ueberschneidung = "Lokale Änderungen kollidieren mit den neuen Commits: ";
+    internal const string Ueberschneidung = "Lokale Änderungen stehen im Konflikt mit den neuen Commits: ";
 
     /// <summary>
-    /// Local changes (staged or not) to files the incoming commits also change, runtime files
-    /// excepted. Empty when nothing collides or git cannot tell (then git's own answer decides).
+    /// Files where applying the local changes on top of the incoming commits would really conflict,
+    /// runtime files excepted -- the autostash's own three-way merge, predicted without touching the
+    /// working tree or the stash list (`git stash create` + `git merge-tree`). The same file changed
+    /// at different places merges cleanly and must still fast-forward: shared files like
+    /// .claude/agent-memory/shared/* are changed locally almost always. Empty when nothing conflicts
+    /// or git cannot tell (then git's own answer and the conflict check after the merge decide).
     /// </summary>
     private static async Task<List<string>> UeberschneidungAsync(string repoWurzel, CancellationToken abbruch)
     {
         var limit = TimeSpan.FromMinutes(2);
-        var neu = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only HEAD @{u}", limit, repoWurzel, abbruch);
-        var lokal = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only HEAD", limit, repoWurzel, abbruch);
-        if (neu.ExitCode != 0 || lokal.ExitCode != 0) return [];
-        static IEnumerable<string> Zeilen(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var eingehend = new HashSet<string>(Zeilen(neu.Ausgabe), StringComparer.OrdinalIgnoreCase);
-        return Zeilen(lokal.Ausgabe).Where(d => eingehend.Contains(d) && !IstLaufzeitdatei(d)).ToList();
+        var stash = await Kommandozeile.AusfuehrenAsync("git", "stash create", limit, repoWurzel, abbruch);
+        var lokal = stash.Ausgabe.Trim();
+        if (stash.ExitCode != 0 || lokal.Length == 0 || lokal.Contains(' ')) return [];
+        var probe = await Kommandozeile.AusfuehrenAsync("git",
+            "merge-tree --write-tree --name-only --no-messages --merge-base=HEAD " + lokal + " @{u}", limit, repoWurzel, abbruch);
+        if (probe.ExitCode != 1) return [];
+        // Output: the tree id, then one conflicted path per line.
+        return probe.Ausgabe.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Skip(1).Where(d => !IstLaufzeitdatei(d)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static bool IstLaufzeitdatei(string pfad)
@@ -197,7 +204,7 @@ public static class RepoAbgleich
         if (lauf.Abgelaufen) return "Zeitlimit überschritten";
         var ausgabe = lauf.Ausgabe ?? "";
         if (ausgabe.StartsWith(Ueberschneidung, StringComparison.Ordinal))
-            return "lokale Änderungen an Dateien, die die neuen Commits auch ändern – nichts angefasst";
+            return "lokale Änderungen stehen im Konflikt mit den neuen Commits – nichts angefasst";
         if (MeldetStashKonflikt(ausgabe))
             return "lokale Änderungen kollidieren mit den neuen Commits, sie liegen jetzt im Git-Stash";
         return ausgabe.Contains("index.lock", StringComparison.OrdinalIgnoreCase)

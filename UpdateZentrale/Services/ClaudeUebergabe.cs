@@ -174,7 +174,7 @@ public static class ClaudeUebergabe
         => SitzungStartenAsync("installation-" + eintrag.Id, "UpdateZentrale: Installation " + eintrag.Id,
                                () => InstallationAuftragText(eintrag));
 
-    private static string InstallationAuftragText(ProgrammEintrag eintrag)
+    internal static string InstallationAuftragText(ProgrammEintrag eintrag)
     {
         var projekt = Path.Combine(Pfade.RepoWurzel, "UpdateZentrale");
         var sb = new StringBuilder();
@@ -208,7 +208,7 @@ public static class ClaudeUebergabe
     internal const string BeendenHinweis ="Beende andere laufende Programme nicht ohne Rückfrage.";
     internal const string RueckfrageHinweis = "Ein Nein oder keine Antwort in einem Rückfragefenster (cancelled, no-answer) ist kein Klemmen: nicht erneut starten, sondern melden.";
 
-    private static string UpdateAuftragText(ProgrammEintrag eintrag, string installiert, string verfuegbar, string befehl,
+    internal static string UpdateAuftragText(ProgrammEintrag eintrag, string installiert, string verfuegbar, string befehl,
                                             bool beendenZugestimmt, bool skriptZugestimmt)
     {
         static string Anzeige(string version) => string.IsNullOrWhiteSpace(version) ? "unbekannt" : version;

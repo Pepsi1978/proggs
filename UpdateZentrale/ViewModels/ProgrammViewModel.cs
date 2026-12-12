@@ -148,10 +148,24 @@ public sealed partial class ProgrammViewModel : ObservableObject
 
     /// <summary>
     /// An update already handed to a CLI session is not offered again: neither here nor to a batch run.
-    /// Nor is one still waiting to be taken over (staged installer, session at work): until then every
-    /// check reports the old version again, and the batch run installed the same package a second time.
+    /// Nor is the same update still waiting to be taken over (staged installer): until then every check
+    /// reports the old version again, and the batch run installed the same package a second time.
+    /// A newer offer than the pending one, and a session card with its own lock, stay plannable --
+    /// otherwise a pending update would hold the card for up to seven days.
     /// </summary>
-    public bool HatUpdate => Zustand == UpdateZustand.UpdateVerfuegbar && !UpdateUebergeben && !UebernahmeOffen;
+    public bool HatUpdate => Zustand == UpdateZustand.UpdateVerfuegbar && !UpdateUebergeben && !GleichesUpdateAusstehend;
+
+    private bool GleichesUpdateAusstehend => UebernahmeOffen && !StartetSitzung && !NeueresAngebotAlsAusstehend;
+
+    private bool NeueresAngebotAlsAusstehend
+    {
+        get
+        {
+            var ziel = Services.UpdateKette.VersionsZahl(LetzterBericht?.AusstehendeVersion);
+            var angebot = Services.UpdateKette.VersionsZahl(VerfuegbareVersion);
+            return ziel.Length > 0 && angebot.Length > 0 && CliAktualisierer.Vergleiche(angebot, ziel) > 0;
+        }
+    }
 
     /// <summary>A session has this update; after this time it counts as ended, the same as an OpenCode session.</summary>
     public bool UpdateUebergeben => _einstellungen.Fuer(Eintrag.Id).UpdateUebergebenAm is { } am

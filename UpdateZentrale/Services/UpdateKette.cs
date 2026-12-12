@@ -422,6 +422,9 @@ public sealed class UpdateKette
 
     private static readonly Regex VersionsTeil = new(@"\d+(\.\d+)+", RegexOptions.Compiled);
 
+    /// <summary>The dotted number inside a version text ("v1.2.3 (stable)" → "1.2.3"); "" when there is none.</summary>
+    internal static string VersionsZahl(string? text) => VersionsTeil.Match(text ?? "").Value;
+
     /// <summary>
     /// A staged update, re-checked later. Confirmed only when the expected target is reached (if
     /// known) AND the provider says current; any other fingerprint change is not enough.
