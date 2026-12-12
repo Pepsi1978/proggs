@@ -100,7 +100,8 @@ Testeingabe, die weiter blocken muss und eine, die frei sein muss (Hook ist fail
   nur den eigenen Teil vormerken (`git hash-object -w` + `git update-index --cacheinfo`) und dann
   **`git commit` ohne Pfadangabe** — mit Pfaden nimmt git die ganze Arbeitskopie der Datei mit.
   Vorher `git diff --cached --name-only` prüfen. Nachricht: `session-flaschenhals: <maßnahme>`.
-  Kein Versions-Bump (Skills/Memory haben keine Version). `git pull --rebase`, dann push.
+  Kein Versions-Bump (Skills/Memory haben keine Version). `git pull --rebase --autostash origin main`, dann push
+  (ohne `origin main` liest pull `FETCH_HEAD`, den ein paralleler fetch gerade füllt: „Cannot rebase onto multiple branches“, M71).
   Nur Versioniertes committen: Das Windows-Gedächtnis liegt im Repo, Mac- und Server-Gedächtnis nur lokal.
 - **Überall wirksam:** Jede Maßnahme muss auf Windows, macOS und dem Hostinger-Server in allen OpenLauncher-Profilen
   (minimal, standard, strict) und für jedes Modell greifen, außer die Ursache gibt es nur auf einer Plattform (`plattform`). Dafür:

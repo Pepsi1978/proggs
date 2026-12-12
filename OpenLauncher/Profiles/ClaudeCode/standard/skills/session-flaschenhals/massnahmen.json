@@ -1288,6 +1288,25 @@
       "ruecknahme": "Die beiden Zeilen ab '- Vor dem Aufbauen auf einer Vorlage' und '- Nach `pull --rebase` mit `git show --stat HEAD`' in parallele-sitzung-nimmt-dateien-mit.md und die Kurzcheck-Zeilen '| 12 | Neue Arbeit baut auf einer Vorlage auf' und '| 13 | Version (csproj, Info.plist, package.json) gebumpt' in bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
       "kosten": "zwei Zeilen in einer Bedarfsdatei, kein Dauerkontext",
       "konsolidiert_2026-12-12": "Rücknahme um die Kurzcheck-Zeilen ergänzt. Überschneidung mit M60 (Kurzcheck 8, Versionslog) geprüft: gleiche Lage, aber anderer Fix (eintrag.py gegen git show --stat), nicht zusammengelegt."
+    },
+    {
+      "id": "M71",
+      "titel": "git pull ohne Remote/Branch scheitert neben parallelem fetch (Cannot rebase onto multiple branches)",
+      "datum": "2026-12-12T14:45",
+      "status": "aktiv",
+      "beleg": "Sitzung f26fad40 (Konsolidierung): zweimal 'fatal: Cannot rebase onto multiple branches' bei git pull -q --rebase --autostash nach einem Commit, Push blieb aus; mit 'origin main' lief der Pull jeweils sofort (je ~30 s und ein Zusatzaufruf).",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/session-flaschenhals/SKILL.md (Schritt 5, git pull --rebase --autostash origin main)",
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 14)"
+      ],
+      "werkzeug": "Bash|PowerShell",
+      "aufruf_regex": "git (-C \\S+ )?pull\\b",
+      "fehler_regex": "Cannot rebase onto multiple branches",
+      "fehler_am_aufruf": true,
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Nach 10 Sitzungen mit git pull: keine 'Cannot rebase onto multiple branches' mehr -> wirkt.",
+      "ruecknahme": "Kurzcheck-Zeile '| 14 | `git pull --rebase` meldet' aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen und in SKILL.md Schritt 5 wieder '`git pull --rebase`, dann push.' schreiben.",
+      "kosten": "kein Dauerkontext, eine Zeile in Skill und Almanach"
     }
   ]
 }
