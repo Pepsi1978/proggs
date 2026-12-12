@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Umzug der alten ASTRA_62-Wahl betrifft nur Android-Einstellungen; Windows mappt gpt-6.2-astra seit 1.0.43 auf 6.3",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-12T13:09:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T13:36:16+01:00"
 }
