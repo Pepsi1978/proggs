@@ -132,13 +132,17 @@ pruefe(installiert("power") == "1.0.2", f"Power-PC installiert 1.0.2 (Status {st
 pruefe(not sitzungen("power"), "Power-PC startet keine CLI (kein Portierungsbedarf)")
 st, d, _ = motor("mac", "auto")
 pruefe(len(sitzungen("mac")) == 1, "Mac startet genau eine Portierungssitzung")
-auftrag = sitzungen("mac")[0].read_text() if sitzungen("mac") else ""
+auftrag = sitzungen("mac")[0].read_text(encoding="utf-8") if sitzungen("mac") else ""
 pruefe(w1[:12] in auftrag and "REVIEW: Ja, sehr ausführlich" in auftrag and "/code-review max --max-findings 100" in auftrag
        and "Standard-Code-Review" not in auftrag, "Auftrag nennt den Commit und legt das sehr ausführliche Review fest")
 pruefe("Brückenprüfung" in auftrag and "jarvis_windows_power_lesen" in auftrag and "jarvis_mac_lesen" in auftrag and "repo-status.json" in auftrag
        and "Optimierungsphase" in auftrag and "`advisor`" in auftrag and "`fable`" in auftrag and "Funktionsgleichstand" in auftrag
        and auftrag.index("Optimierungsphase") < auftrag.index("das sehr ausführliche Code-Review"),
        "Auftrag prüft Brücken, optimiert mit dem Advisor und reviewt danach sehr ausführlich")
+pruefe("nur lesend" in auftrag and "kein `…_sprechen`" in auftrag and "Werkzeuge/vorwaermen" not in auftrag
+       and "mac-fernsteuerung" in auftrag and "windows-fernsteuerung" not in auftrag.split("Ist eine Brücke dieses Rechners gestört")[1].split("5. Kurze")[0]
+       and "<deine geänderten Pfade>" in auftrag and "`bugs/`" in auftrag.split("10. ")[1],
+       "Brückenprüfung schickt nichts an andere Rechner, Korrekturen nur an der eigenen Brückenseite, Review nur über eigene Pfade")
 pruefe(ziel_status(d, "mac")["zustand"] in ("aktuell", "wartet"), "Mac installiert vor der Freigabe nichts Neues")
 st, d, _ = motor("mac", "auto")
 pruefe(len(sitzungen("mac")) == 1, "zweiter Lauf startet keine doppelte Sitzung")
@@ -192,7 +196,7 @@ st, d, _ = motor("hp", "auto")
 uebers = ziel_status(d, "hp")["portierung"]["uebersprungen"]
 pruefe(any(u["sha"] == n1[:12] and "Android-Ressourcen" in u["grund"] for u in uebers), "rein mobile Ressourcen-Änderung ohne CLI übersprungen, mit Grund")
 pruefe(len(sitzungen("hp")) == vorher_hp + 1, "für die Sensor-Änderung startet genau eine Prüfsitzung")
-auftrag = sitzungen("hp")[-1].read_text()
+auftrag = sitzungen("hp")[-1].read_text(encoding="utf-8")
 pruefe(n2[:12] in auftrag and n1[:12] not in auftrag, "die Sitzung prüft nur die unklare Änderung")
 motor("hp", "melden", "--plattform", "windows", "--quelle", n2[:9], "--ergebnis", "uebersprungen", "--grund", "Schrittzähler-Sensor gibt es nur am Handy")
 st, d, _ = motor("mac", "auto")

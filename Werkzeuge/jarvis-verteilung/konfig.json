@@ -33,7 +33,7 @@
     { "muster": "Jarvis/app/src/test/*", "grund": "Android-Tests" },
     { "muster": "Jarvis/app/src/androidTest/*", "grund": "Android-Tests" }
   ],
-  "claimStunden": 8,
+  "claimStunden": 12,
   "maxVersuche": 2,
   "maxJeAuftrag": 8,
   "launcher": {
