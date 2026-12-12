@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Tests des KI-Modell-Updaters ohne Netz und ohne git: gefälschter Katalog, gefälschte models.json, Buch als Dateien."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SIM = Path(tempfile.mkdtemp(prefix="ki-modelle-test-"))
+os.environ["KI_MODELLE_SIM"] = str(SIM)
+os.environ["KI_MODELLE_HOST"] = "testrechner"
+os.environ["KI_MODELLE_ANDROID"] = "1"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ki_modelle as km  # noqa: E402
+
+MODELS = [
+    {"ProviderId": "anthropic", "Models": [
+        {"Slug": "claude-fable-5-2[1m]", "DisplayName": "Claude Fable 5.2", "IsHidden": False},
+        {"Slug": "claude-opus-5-5[1m]", "DisplayName": "Claude Opus 5.5", "IsHidden": False},
+        {"Slug": "claude-opus-5[1m]", "DisplayName": "Claude Opus 5", "IsHidden": True},
+        {"Slug": "claude-haiku-5-5", "DisplayName": "Claude Haiku 5.5", "IsHidden": False}]},
+    {"ProviderId": "openai", "Models": [
+        {"Slug": "gpt-6.3-astra", "DisplayName": "GPT-6.3 Astra", "IsHidden": False},
+        {"Slug": "gpt-6.2-sol", "DisplayName": "GPT-6.2 Sol", "IsHidden": False}]},
+    {"ProviderId": "kimi-code-plan-global", "Models": [
+        {"Slug": "k3.1-pro", "DisplayName": "K3.1 Pro", "IsHidden": False},
+        {"Slug": "k3.1-pro-highspeed", "DisplayName": "K3.1 Pro Highspeed", "IsHidden": False},
+        {"Slug": "k3-256k", "DisplayName": "K3 256k", "IsHidden": False},
+        {"Slug": "kimi-for-coding", "DisplayName": "Kimi for Coding", "IsHidden": True}]},
+    {"ProviderId": "google", "Models": [
+        {"Slug": "gemini-4-argon", "DisplayName": "Gemini 4 Argon", "IsHidden": False}]},
+    {"ProviderId": "openrouter", "Models": [{"Slug": "openai/gpt-9-astra", "IsHidden": False}]},
+]
+
+
+def eintrag(i, quelle="models.dev openai", name=None):
+    return {"id": i, "name": name or i, "quelle": quelle, "datum": ""}
+
+
+KATALOG_AKTUELL = {
+    "anthropic": [eintrag("claude-opus-5-5", "models.dev anthropic"), eintrag("anthropic/claude-opus-5.5", "OpenRouter"),
+                  eintrag("claude-fable-5-2", "models.dev anthropic"), eintrag("claude-haiku-5-5", "models.dev anthropic"),
+                  eintrag("claude-opus-4-5-20251101", "models.dev anthropic")],
+    "openai": [eintrag("gpt-6.3-astra"), eintrag("gpt-6.2-astra"), eintrag("gpt-6.2-sol"), eintrag("gpt-6.2-sol-healthcare"),
+               eintrag("openai/gpt-6.2-astra-pro", "OpenRouter"), eintrag("~openai/gpt-astra-latest", "OpenRouter")],
+    "kimi": [eintrag("k3.1-pro", "models.dev kimi-code-plan-global"), eintrag("k3.1-pro-highspeed", "models.dev kimi-code-plan-global"),
+             eintrag("kimi-k2.7-code", "models.dev moonshotai")],
+    "google": [eintrag("gemini-4-argon", "models.dev google"), eintrag("gemini-3.5-flash-lite", "models.dev google"),
+               eintrag("gemini-4-argon-preview", "models.dev google")],
+}
+
+
+def katalog_mit(**zusatz):
+    k = json.loads(json.dumps(KATALOG_AKTUELL))
+    for aid, liste in zusatz.items():
+        k[aid] = k[aid] + liste
+    return k
+
+
+class Grundlagen(unittest.TestCase):
+    def test_bereinigen(self):
+        self.assertEqual(km.bereinigen("claude-opus-5-5[1m]"), "claude-opus-5-5")
+        self.assertEqual(km.bereinigen("openai/gpt-6.3-astra:batch"), "gpt-6.3-astra")
+        self.assertEqual(km.bereinigen("claude-opus-4-5-20251101"), "claude-opus-4-5")
+        self.assertIsNone(km.bereinigen("~openai/gpt-astra-latest"))
+
+    def test_familien(self):
+        a = km.anbieter("anthropic")
+        self.assertEqual(km.einordnen(a, "claude-opus-5-5[1m]"), ("opus", (5, 5)))
+        self.assertEqual(km.einordnen(a, "anthropic/claude-opus-5.5"), ("opus", (5, 5)))
+        self.assertEqual(km.einordnen(a, "claude-opus-6"), ("opus", (6,)))
+        o = km.anbieter("openai")
+        self.assertEqual(km.einordnen(o, "gpt-6.3-astra"), ("astra", (6, 3)))
+        self.assertIsNone(km.einordnen(o, "gpt-6.2-astra-pro"))
+        self.assertIsNone(km.einordnen(o, "gpt-6.2-sol-healthcare"))
+        self.assertIsNone(km.einordnen(o, "gpt-5-mini"))
+        k = km.anbieter("kimi")
+        self.assertEqual(km.einordnen(k, "k3.1-pro"), ("-pro", (3, 1)))
+        self.assertEqual(km.einordnen(k, "moonshotai/kimi-k3.2-pro"), ("-pro", (3, 2)))
+        self.assertEqual(km.einordnen(k, "k3.1-pro-highspeed"), ("-pro-highspeed", (3, 1)))
+        self.assertIsNone(km.einordnen(k, "k3-256k"))
+        g = km.anbieter("google")
+        self.assertIsNone(km.einordnen(g, "gemini-3.5-flash-lite"))
+        self.assertIsNone(km.einordnen(g, "gemini-4-argon-preview"))
+        self.assertIsNone(km.einordnen(g, "gemini-4.1-argon-preview"))
+        self.assertTrue((6, 10) > (6, 9) and (7,) > (6, 3) and (6, 3) > (6,))
+        self.assertEqual(km.vtupel("6.0"), km.vtupel("6"))
+        self.assertGreater(km.vtupel("5.10"), km.vtupel("5.9"))
+
+    def test_sitzungsmodell_ist_neuestes_sichtbares_opus(self):
+        self.assertEqual(km.sitzungs_modell(MODELS), "claude-opus-5-5[1m]")
+
+
+class Abgleich(unittest.TestCase):
+    def test_heute_aktuell(self):
+        lage = km.abgleich(MODELS, KATALOG_AKTUELL, [])
+        self.assertEqual(lage["neu"], [])
+        self.assertEqual(lage["unbekannt"], [])
+
+    def test_astra_und_kimi_neu_nur_ihre_familie(self):
+        kat = katalog_mit(openai=[eintrag("gpt-6.4-astra", name="GPT-6.4 Astra"), eintrag("openai/gpt-6.4-astra", "OpenRouter")],
+                          kimi=[eintrag("moonshotai/kimi-k3.2-pro", "OpenRouter")])
+        lage = km.abgleich(MODELS, kat, [])
+        neu = {(n["anbieter"], n["familie"]): n for n in lage["neu"]}
+        self.assertEqual(set(neu), {("openai", "astra"), ("kimi", "-pro")})
+        astra = neu[("openai", "astra")]
+        self.assertEqual(astra["neuerSlug"], "gpt-6.4-astra")
+        self.assertEqual(astra["alteSlugs"], ["gpt-6.3-astra"])
+        self.assertEqual(astra["schluessel"], "openai__astra__6.4.json")
+        self.assertEqual(neu[("kimi", "-pro")]["neuerSlug"], "kimi-k3.2-pro")
+
+    def test_neue_familie_ist_nur_hinweis(self):
+        kat = katalog_mit(openai=[eintrag("gpt-6.4-nova", name="GPT-6.4 Nova")])
+        lage = km.abgleich(MODELS, kat, [])
+        self.assertEqual(lage["neu"], [])
+        self.assertEqual(len(lage["hinweise"]), 1)
+
+    def test_fehlender_katalog_ist_nie_aktuell(self):
+        kat = dict(KATALOG_AKTUELL)
+        kat["google"] = []
+        lage = km.abgleich(MODELS, kat, ["models.dev nicht erreichbar"])
+        self.assertEqual([u["familie"] for u in lage["unbekannt"]], ["argon"])
+        d = km.zusammenfassen(lage, MODELS, {})
+        self.assertEqual(d["zustand"], "unbekannt")
+
+
+class Buch(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(SIM / "daten", ignore_errors=True)
+        self.kat = SIM / "katalog.json"
+        self.models = SIM / "models.json"
+        self.kat.write_text(json.dumps(katalog_mit(openai=[eintrag("gpt-6.4-astra", name="GPT-6.4 Astra")])), encoding="utf-8")
+        self.models.write_text(json.dumps(MODELS), encoding="utf-8")
+        os.environ["KI_MODELLE_KATALOG"] = str(self.kat)
+        os.environ["KI_MODELLE_MODELS"] = str(self.models)
+        self.json = SIM / "aus.json"
+        os.environ["KI_MODELLE_JSON"] = str(self.json)
+
+    def lauf(self, *args):
+        km.main(list(args))
+        return json.loads(self.json.read_text(encoding="utf-8"))
+
+    def test_pruefen_startet_nie(self):
+        d = self.lauf("pruefen", "--ohne-holen")
+        self.assertEqual(d["zustand"], "neu")
+        self.assertEqual(km.buch_lesen(), {})
+
+    def test_ein_anspruch_dann_kein_zweiter(self):
+        d = self.lauf("starten")
+        self.assertEqual(d["zustand"], "gestartet")
+        auftrag = Path(d["gestartet"]["auftrag"]).read_text(encoding="utf-8")
+        self.assertIn("REVIEW: ja", auftrag)
+        self.assertIn("TABLET: ja", auftrag)
+        self.assertIn("gpt-6.4-astra", auftrag)
+        self.assertIn("ZUERST Jarvis", auftrag)
+        self.assertEqual(d["gestartet"]["modell"], "claude-opus-5-5[1m]")
+        self.assertEqual(km.buch_lesen()["openai__astra__6.4.json"]["status"], "in_arbeit")
+        d2 = self.lauf("starten")
+        self.assertEqual(d2["zustand"], "laeuft")
+        self.assertIsNone(d2["gestartet"])
+
+    def test_freigeben_nach_fehlstart_behaelt_den_versuchszaehler(self):
+        self.lauf("starten")
+        km.main(["freigeben", "--schluessel", "openai__astra__6.4"])
+        e = km.buch_lesen()["openai__astra__6.4.json"]
+        self.assertEqual((e["status"], e["versuch"]), ("frei", 1))
+        d = self.lauf("starten")
+        self.assertEqual(d["zustand"], "gestartet")
+        self.assertEqual(km.buch_lesen()["openai__astra__6.4.json"]["versuch"], 2)
+        km.main(["zuruecksetzen", "--schluessel", "openai__astra__6.4"])
+        self.assertEqual(km.buch_lesen(), {})
+
+    def test_unbestaetigter_anspruch_verfaellt_nach_45_minuten_bestaetigter_nicht(self):
+        alt = (km.dt.datetime.now().astimezone() - km.dt.timedelta(hours=1)).isoformat(timespec="seconds")
+        km.buch_schreiben({"openai__astra__6.4.json": {"status": "in_arbeit", "zeit": alt, "versuch": 1, "bestaetigt": False}}, "t")
+        self.assertEqual(self.lauf("starten")["zustand"], "gestartet")
+        km.buch_schreiben({"openai__astra__6.4.json": {"status": "in_arbeit", "zeit": alt, "versuch": 1, "bestaetigt": True}}, "t")
+        self.assertEqual(self.lauf("starten")["zustand"], "laeuft")
+
+    def test_angefangen_bestaetigt_den_anspruch(self):
+        self.lauf("starten")
+        km.main(["melden", "--schluessel", "openai__astra__6.4", "--ergebnis", "angefangen"])
+        self.assertTrue(km.buch_lesen()["openai__astra__6.4.json"]["bestaetigt"])
+
+    def test_nur_eine_sitzung_im_ganzen_buch(self):
+        km.buch_schreiben({"google__argon__4.1.json": {"status": "in_arbeit", "zeit": km.jetzt(), "versuch": 1, "host": "mac",
+                                                       "name": "Gemini 4.1 Argon", "alt": ["gemini-4-argon"]}}, "t")
+        d = self.lauf("starten")
+        self.assertEqual(d["zustand"], "laeuft")
+        self.assertFalse(d["gestartet"]["ok"])
+        self.assertNotIn("openai__astra__6.4.json", km.buch_lesen())
+
+    def test_ohne_android_sdk_beansprucht_der_rechner_nichts(self):
+        os.environ["KI_MODELLE_ANDROID"] = "0"
+        try:
+            d = self.lauf("starten")
+        finally:
+            os.environ["KI_MODELLE_ANDROID"] = "1"
+        self.assertFalse(d["gestartet"]["ok"])
+        self.assertEqual(km.buch_lesen(), {})
+
+    def test_fingerabdruck_ohne_netz_und_aendert_sich_mit_models_json(self):
+        a = self.lauf("fingerabdruck")["fingerabdruck"]
+        neu = json.loads(json.dumps(MODELS))
+        neu[1]["Models"][0]["Slug"] = "gpt-6.4-astra"
+        self.models.write_text(json.dumps(neu), encoding="utf-8")
+        self.assertNotEqual(a, self.lauf("fingerabdruck")["fingerabdruck"])
+
+    def test_spaeter_wartet_und_fehler_blockiert(self):
+        km.main(["melden", "--schluessel", "openai__astra__6.4", "--ergebnis", "spaeter", "--grund", "Codex kennt es nicht"])
+        d = self.lauf("starten")
+        self.assertEqual(d["zustand"], "blockiert")
+        self.assertIsNone(d["gestartet"])
+        km.main(["melden", "--schluessel", "openai__astra__6.4", "--ergebnis", "fehler", "--grund", "kaputt"])
+        self.assertEqual(self.lauf("starten")["zustand"], "blockiert")
+
+    def test_haengender_anspruch_wird_nach_max_versuchen_blockiert(self):
+        km.buch_schreiben({"openai__astra__6.4.json": {"status": "in_arbeit", "zeit": "2020-01-01T00:00:00+00:00",
+                                                       "versuch": km.K["maxVersuche"], "host": "x"}}, "t")
+        d = self.lauf("starten")
+        self.assertEqual(d["zustand"], "blockiert")
+        self.assertEqual(km.buch_lesen()["openai__astra__6.4.json"]["status"], "fehler")
+
+    def test_launcher_umgestellt_sitzung_laeuft_weiter_dann_fortsetzung_oder_erledigt(self):
+        self.lauf("starten")
+        neu = json.loads(json.dumps(MODELS))
+        neu[1]["Models"][0] = {"Slug": "gpt-6.4-astra", "DisplayName": "GPT-6.4 Astra", "IsHidden": False}
+        self.models.write_text(json.dumps(neu), encoding="utf-8")
+        # models.json zeigt das neue Modell, die Sitzung läuft aber noch: nicht vorzeitig erledigt.
+        self.assertEqual(self.lauf("pruefen")["zustand"], "laeuft")
+        self.assertEqual(km.buch_lesen()["openai__astra__6.4.json"]["status"], "in_arbeit")
+        # Sitzung gestorben, Reste vorhanden: Fortsetzungsauftrag mit genau diesen Resten.
+        e = km.buch_lesen()["openai__astra__6.4.json"]
+        km.buch_schreiben({"openai__astra__6.4.json": {**e, "zeit": "2020-01-01T00:00:00+00:00"}}, "t")
+        alt_reste = km.restsuche_buch
+        km.restsuche_buch = lambda n: ["Aufgaben/app/src/main/java/de/frank/aufgaben/auth/CodexModels.kt"]
+        try:
+            d = self.lauf("starten")
+        finally:
+            km.restsuche_buch = alt_reste
+        self.assertEqual(d["zustand"], "gestartet")
+        auftrag = Path(d["gestartet"]["auftrag"]).read_text(encoding="utf-8")
+        self.assertIn("FORTSETZUNG", auftrag)
+        self.assertIn("Aufgaben/app", auftrag)
+        # Wieder gestorben, diesmal ohne Reste: erledigt.
+        e = km.buch_lesen()["openai__astra__6.4.json"]
+        self.assertEqual(e["versuch"], 2)
+        km.buch_schreiben({"openai__astra__6.4.json": {**e, "zeit": "2020-01-01T00:00:00+00:00", "versuch": 1}}, "t")
+        self.assertEqual(self.lauf("pruefen")["zustand"], "aktuell")
+        self.assertEqual(km.buch_lesen()["openai__astra__6.4.json"]["status"], "erledigt")
+
+    def test_nur_der_direkte_vorgaenger_wird_ersetzt(self):
+        modelle = json.loads(json.dumps(MODELS))
+        modelle[1]["Models"].append({"Slug": "gpt-5.6-astra", "DisplayName": "GPT-5.6 Astra", "IsHidden": False})
+        lage = km.abgleich(modelle, katalog_mit(openai=[eintrag("gpt-6.4-astra")]), [])
+        astra = [n for n in lage["neu"] if n["familie"] == "astra"][0]
+        self.assertEqual(astra["alteSlugs"], ["gpt-6.3-astra"])
+        self.assertEqual(astra["aeltere"], ["gpt-5.6-astra"])
+
+
+if __name__ == "__main__":
+    try:
+        unittest.main(verbosity=1)
+    finally:
+        shutil.rmtree(SIM, ignore_errors=True)

@@ -65,6 +65,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         "reposkript" => "Eigenes Skript",
         "opencodefix" => "Windows-Fix-Build",
         "opencodesitzung" => "OpenLauncher-Sitzung",
+        "kimodelle" => "KI-Modell-Updater",
         "jarvisverteilung" => "Jarvis-Verteilung",
         _ => Eintrag.Art
     };
@@ -150,7 +151,13 @@ public sealed partial class ProgrammViewModel : ObservableObject
                                     && DateTime.Now - am < Providers.OpenCodeSitzungAktualisierer.Sperrzeit;
 
     /// <summary>Not for the OpenCode card: its normal update already is such a session, with its own lock.</summary>
-    public bool KannAnCliUebergeben => HatUpdate && !UebernahmeOffen && !Eintrag.Art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The update itself is a CLI session (OpenCode, KI-Modelle): no hand-over, no abort, "Sitzung baut" while pending.</summary>
+    public bool StartetSitzung => IstSitzungsArt(Eintrag.Art);
+
+    internal static bool IstSitzungsArt(string art) => art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase)
+                                                       || art.Equals("kimodelle", StringComparison.OrdinalIgnoreCase);
+
+    public bool KannAnCliUebergeben => HatUpdate && !UebernahmeOffen && !StartetSitzung;
 
     private void UebergabeMerken(DateTime? zeitpunkt)
     {
@@ -186,7 +193,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
     /// closed or half built, and a session the launcher already started would not stop anyway.
     /// </summary>
     private bool AbbruchMoeglich => !Eintrag.Art.Equals("reposkript", StringComparison.OrdinalIgnoreCase)
-                                    && !Eintrag.Art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase);
+                                    && !StartetSitzung;
 
     public bool KannAbbrechen => AbbruchMoeglich && _updateAbbruch is { IsCancellationRequested: false };
 
@@ -288,7 +295,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
     }
 
     public string AktionsText => UebernahmeOffen
-        ? (Eintrag.Art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase) ? "Sitzung baut" : "Neustart nötig")
+        ? (StartetSitzung ? "Sitzung baut" : "Neustart nötig")
         : Zustand switch
         {
             UpdateZustand.Aktuell => "Aktuell",
@@ -1210,6 +1217,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         "reposkript" => "pwsh -File " + Eintrag.Skript + " " + Eintrag.SkriptArgumente,
         "opencodefix" => Providers.OpenCodeFixAktualisierer.Befehlsbeschreibung,
         "opencodesitzung" => Providers.OpenCodeSitzungAktualisierer.Befehlsbeschreibung,
+        "kimodelle" => Providers.KiModelleAktualisierer.Befehlsbeschreibung,
         "jarvisverteilung" => "python Werkzeuge/jarvis-verteilung/jarvis_verteilung.py installieren",
         _ => Eintrag.Art
     };

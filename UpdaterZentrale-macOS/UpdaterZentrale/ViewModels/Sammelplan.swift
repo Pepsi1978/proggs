@@ -69,7 +69,7 @@ enum Sammelplan {
     /// egal was der Katalog sagt.
     static func darfParallel(_ p: ProgrammViewModel) -> Bool {
         let art = p.eintrag.art.lowercased()
-        return p.eintrag.parallel && !p.kannCliBeenden && (art == "cli" || art == "opencodesitzung")
+        return p.eintrag.parallel && !p.kannCliBeenden && (art == "cli" || ProgrammViewModel.istSitzungsArt(art))
     }
 
     static func phasenName(_ phase: Int) -> String {

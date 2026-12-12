@@ -32,7 +32,8 @@ public sealed partial class HauptViewModel : ObservableObject
             ["reposkript"] = new RepoSkriptAktualisierer(),
             ["opencodefix"] = new OpenCodeFixAktualisierer(),
             ["opencodesitzung"] = new OpenCodeSitzungAktualisierer(),
-            ["jarvisverteilung"] = new JarvisVerteilungAktualisierer()
+            ["jarvisverteilung"] = new JarvisVerteilungAktualisierer(),
+            ["kimodelle"] = new KiModelleAktualisierer()
         };
 
     public HauptViewModel()

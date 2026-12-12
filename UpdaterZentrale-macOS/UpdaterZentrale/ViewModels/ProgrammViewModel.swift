@@ -72,6 +72,7 @@ final class ProgrammViewModel {
         case "reposkript": return "Eigenes Skript"
         case "opencodesitzung": return "OpenLauncher-Sitzung"
         case "jarvisverteilung": return "Jarvis-Verteilung"
+        case "kimodelle": return "KI-Modell-Updater"
         default: return eintrag.art
         }
     }
@@ -113,7 +114,7 @@ final class ProgrammViewModel {
     /// und eine vom Launcher schon gestartete Sitzung stoppte ohnehin nicht.
     private var abbruchMoeglich: Bool {
         let art = eintrag.art.lowercased()
-        return art != "reposkript" && art != "opencodesitzung"
+        return art != "reposkript" && !Self.istSitzungsArt(art)
     }
 
     var kannAbbrechen: Bool { abbruchMoeglich && (abbruchMarke.map { !$0.istAbgebrochen } ?? false) }
@@ -170,7 +171,13 @@ final class ProgrammViewModel {
     }
 
     /// Nicht fuer die OpenCode-Karte: ihr normales Update ist schon so eine Sitzung, mit eigener Sperre.
-    var kannAnCliUebergeben: Bool { aktionBetont && eintrag.art.lowercased() != "opencodesitzung" }
+    /// Das Update selbst ist eine CLI-Sitzung (OpenCode, KI-Modelle): keine Uebergabe, kein Abbruch, "Sitzung baut".
+    static func istSitzungsArt(_ art: String) -> Bool {
+        let a = art.lowercased()
+        return a == "opencodesitzung" || a == "kimodelle"
+    }
+
+    var kannAnCliUebergeben: Bool { aktionBetont && !Self.istSitzungsArt(eintrag.art) }
 
     private func uebergabeMerken(_ zeitpunkt: Date?) {
         einstellungen.fuer(eintrag.id).updateUebergebenAm = zeitpunkt
@@ -186,7 +193,7 @@ final class ProgrammViewModel {
     }
 
     var aktionsText: String {
-        if uebernahmeOffen { return eintrag.art.lowercased() == "opencodesitzung" ? "Sitzung baut" : "Neustart nötig" }
+        if uebernahmeOffen { return Self.istSitzungsArt(eintrag.art) ? "Sitzung baut" : "Neustart nötig" }
         switch zustand {
         case .aktuell: return "Aktuell"
         case .updateVerfuegbar: return updateUebergeben ? "Sitzung läuft" : "Aktualisieren"
@@ -740,6 +747,8 @@ final class ProgrammViewModel {
             return "bash " + (eintrag.skript ?? "") + " " + (eintrag.skriptArgumente ?? "")
         case "opencodesitzung":
             return OpenCodeSitzungAktualisierer.befehlsbeschreibung
+        case "kimodelle":
+            return KiModelleAktualisierer.befehlsbeschreibung
         case "jarvisverteilung":
             return "python3 Werkzeuge/jarvis-verteilung/jarvis_verteilung.py installieren"
         default:

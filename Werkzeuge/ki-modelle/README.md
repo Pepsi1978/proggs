@@ -1,0 +1,50 @@
+# KI-Modell-Updater
+
+Hält Franks bezahlte KI-Modelle (OpenAI, Google Gemini, Anthropic, Moonshot Kimi) überall aktuell. Gemeinsame
+Logik der Karte **„KI-Modelle“** in beiden Update-Zentralen (Windows `UpdateZentrale`, Mac `UpdaterZentrale-macOS`).
+
+## Ablauf
+
+1. **Prüfen** (beim Prüfen in der Zentrale): Eingebaut ist, was sichtbar in `OpenLauncher/models.json` auf
+   `origin/main` steht (Gruppen `anthropic`, `openai`, `google`, `kimi-code-plan-global`). Verfügbar ist, was
+   [models.dev](https://models.dev/api.json) und [OpenRouter](https://openrouter.ai/api/v1/models) listen.
+   Jeder Slug wird einer **Familie** zugeordnet (GPT Astra/Sol/Terra/Luna, Claude Opus/Sonnet/Haiku/Fable,
+   Gemini Argon/Carbon/Neon/Hydrogen/Flash, Kimi Pro/Pro Highspeed …).
+2. **Auslöser** ist nur eine höhere Version einer Familie, die schon eingebaut ist (GPT-6.3 Astra → GPT-6.4 Astra).
+   Eine neue Familie ohne Vorgänger erscheint nur als Hinweis auf der Karte – sonst würde unbeaufsichtigt etwas
+   entfernt. Varianten (`-pro`, `-mini`, `-healthcare`, `preview`, `latest`, Datumsanhänge, `:batch`) zählen nie.
+3. **Aktualisieren** (Knopf oder Sammellauf): `starten` beansprucht die neuen Modelle atomar per Push ins Buch
+   `daten/` – ein abgelehnter Push heißt, ein anderer Rechner war schneller. Nur der Gewinner startet **eine**
+   OpenLauncher-Sitzung: neuestes Opus aus `models.json`, Profil minimal, Schnellmodus, Effort high, mit dem
+   Auftrag als erster Nachricht (`REVIEW: nein`, `TABLET: ja`).
+4. Die Sitzung baut das Modell **zuerst in Jarvis auf dem Fold 8** ein (Einstellungen und OpenLauncher-Modellwahl
+   beim Programmier-Knopf), dann in OpenLauncher Win/Mac, Server-Konsole, opencode-setup, JarvisWindows/JarvisMac
+   und allen anderen Apps. Landkarte sind die Commits des letzten Wechsels (`konfig.json` → `vorbildCommits`).
+5. **Fertig** ist ein Modell, sobald `models.json` auf `origin/main` den neuen Slug zeigt; die Zentrale bucht es dann
+   selbst als erledigt. Die Sitzung meldet zusätzlich mit `melden`.
+
+## Buch (`daten/<anbieter>__<familie>__<version>.json`)
+
+| Status | Bedeutung | Was die Zentrale tut |
+|---|---|---|
+| `in_arbeit` | eine Sitzung läuft (Rechner, Zeit, Versuch) | wartet; nach `claimStunden` neuer Versuch, nach `maxVersuche` → `fehler` |
+| `spaeter` | Modell für Franks Zugang noch nicht nutzbar | neuer Versuch nach `spaeterStunden` |
+| `erledigt` | eingebaut | nichts |
+| `fehler` | dauerhaft gescheitert | nichts mehr; `zuruecksetzen` gibt es wieder frei |
+
+## Befehle
+
+```
+python -X utf8 Werkzeuge/ki-modelle/ki_modelle.py pruefen|status|starten [--json] [--ohne-holen]
+python -X utf8 Werkzeuge/ki-modelle/ki_modelle.py melden --schluessel openai__astra__6.4 --ergebnis erledigt|spaeter|fehler [--grund …]
+python -X utf8 Werkzeuge/ki-modelle/ki_modelle.py freigeben|zuruecksetzen --schluessel …
+```
+
+Am Mac `python3` statt `python -X utf8` (läuft mit dem Systempython 3.9). Die letzte Zeile
+`KI_MODELLE_STATUS=aktuell|neu|laeuft|blockiert|gestartet|unbekannt|fehler` fasst zusammen; die Karten lesen das
+JSON aus der Datei in `KI_MODELLE_JSON`.
+
+## Tests
+
+`python -X utf8 Werkzeuge/ki-modelle/test_ki_modelle.py` – ohne Netz und ohne git (Testschalter `KI_MODELLE_SIM`,
+`KI_MODELLE_KATALOG`, `KI_MODELLE_MODELS`).

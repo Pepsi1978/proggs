@@ -61,7 +61,7 @@ public static class Sammelplan
     public static bool DarfParallel(ProgrammViewModel p)
         => p.Eintrag.Parallel && !p.KannCliBeenden
            && (p.Eintrag.Art.Equals("cli", StringComparison.OrdinalIgnoreCase)
-               || p.Eintrag.Art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase));
+               || ProgrammViewModel.IstSitzungsArt(p.Eintrag.Art));
 
     public static string PhasenName(int phase) => phase switch
     {

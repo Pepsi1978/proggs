@@ -487,6 +487,23 @@
       "akzent": "#F97316"
     },
     {
+      "id": "ki-modelle",
+      "name": "KI-Modelle (OpenAI, Gemini, Anthropic, Kimi)",
+      "gruppe": "Eigene Werkzeuge",
+      "beschreibung": "Hält deine bezahlten KI-Modelle überall aktuell: Erscheint ein neues Modell einer Familie, die du nutzt (z. B. GPT-6.4 Astra nach 6.3, Claude Opus 6 nach 5.5, Kimi k3.2-pro nach k3.1-pro), baut eine OpenLauncher-Sitzung es in Jarvis, OpenLauncher, alle CLIs, die Server-Konsole und alle Apps ein und entfernt den Vorgänger derselben Familie – zuerst in Jarvis auf dem Fold 8.",
+      "art": "kimodelle",
+      "prozesse": [],
+      "helferProzesse": [],
+      "beendenVorUpdate": false,
+      "neuStartenNachUpdate": false,
+      "zeitlimitMinuten": 10,
+      "akzent": "#10A37F",
+      "hinweis": "Vergleicht models.dev und OpenRouter mit OpenLauncher/models.json. Nur ein Rechner startet die Sitzung (Anspruch per Push ins Buch Werkzeuge/ki-modelle/daten); sie läuft mit dem neuesten Opus aus dem OpenLauncher, Profil minimal, Schnellmodus, Effort high. Neue Familien ohne Vorgänger erscheinen nur als Hinweis. Gleiche Logik wie in der Windows-Zentrale.",
+      "uebernahmeText": "Eine OpenLauncher-Sitzung baut das neue Modell überall ein und entfernt den Vorgänger, Jarvis auf dem Handy zuerst. Sobald OpenLauncher/models.json es zeigt, bestätigt die nächste Prüfung das Update.",
+      "dauerSchaetzungSekunden": 40,
+      "parallel": true
+    },
+    {
       "id": "dotnet-sdk",
       "name": ".NET SDK",
       "gruppe": "Entwicklung: Sprachen & SDKs",

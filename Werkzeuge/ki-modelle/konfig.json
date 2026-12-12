@@ -1,0 +1,55 @@
+{
+  "hinweis": "Regeln des KI-Modell-Updaters (ki_modelle.py). anbieter: die bezahlten Anbieter; gruppe = ProviderId der Gruppe in OpenLauncher/models.json, modelsDev = Schlüssel in https://models.dev/api.json, openRouter = Präfix in https://openrouter.ai/api/v1/models. muster: Regex auf den bereinigten Slug mit den Gruppen familie und version. ausgeschlosseneFamilien: Varianten, die nie eine eigene Familie sind. Eine Sitzung startet nur, wenn eine schon eingebaute Familie eine höhere Version bekommt; neue Familien sind nur ein Hinweis.",
+  "anbieter": [
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "gruppe": "anthropic",
+      "modelsDev": ["anthropic"],
+      "openRouter": "anthropic/",
+      "muster": "^claude-(?P<familie>[a-z]+)-(?P<version>\\d+(?:[.-]\\d+)*)$",
+      "ausgeschlosseneFamilien": ["instant"]
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "gruppe": "openai",
+      "modelsDev": ["openai"],
+      "openRouter": "openai/",
+      "muster": "^gpt-(?P<version>\\d+(?:\\.\\d+)*)-(?P<familie>[a-z]+)$",
+      "ausgeschlosseneFamilien": ["pro", "mini", "nano", "chat", "codex", "image", "audio", "oss", "realtime", "search", "turbo", "healthcare"]
+    },
+    {
+      "id": "google",
+      "name": "Google Gemini",
+      "gruppe": "google",
+      "modelsDev": ["google"],
+      "openRouter": "google/",
+      "muster": "^gemini-(?P<version>\\d+(?:\\.\\d+)*)-(?P<familie>[a-z]+)$",
+      "ausgeschlosseneFamilien": ["image", "tts", "live", "embedding", "lite", "exp", "thinking", "audio", "robotics", "computer"]
+    },
+    {
+      "id": "kimi",
+      "name": "Moonshot Kimi",
+      "gruppe": "kimi-code-plan-global",
+      "modelsDev": ["kimi-code-plan-global", "moonshotai"],
+      "openRouter": "moonshotai/",
+      "muster": "^(?:kimi-)?k(?P<version>\\d+(?:\\.\\d+)*)(?P<familie>(?:-[a-z]+)*)$",
+      "ausgeschlosseneFamilien": ["-thinking", "-preview", "-turbo"]
+    }
+  ],
+  "ausgeschlosseneWoerter": ["latest", "preview", "healthcare", "embedding", "image", "tts", "audio", "live", "exp", "batch"],
+  "claimStunden": 8,
+  "maxVersuche": 2,
+  "spaeterStunden": 24,
+  "launcher": {
+    "profil": "minimal",
+    "modus": "schnell",
+    "effort": "high",
+    "ersatzModell": "claude-opus-5-5[1m]"
+  },
+  "vorbildCommits": {
+    "text": "GPT-6.2 Astra -> GPT-6.3 Astra",
+    "commits": ["8464aba4d", "1ba952eb8", "bc02778d4", "06d65f484", "afff71e06", "c9e6c4a87", "d2e6baf27", "7648bb2c9"]
+  }
+}
