@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "bereits in JarvisWindows 1.0.43 (afff71e06): GPT-6.3 Astra als Vorgabe und Modellknopf, Codex-Client 0.177.1",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-12T13:09:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T13:35:58+01:00"
 }
