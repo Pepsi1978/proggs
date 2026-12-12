@@ -35,7 +35,12 @@ Start über die Verknüpfung **UpdateZentrale** auf dem Desktop oder im Startmen
 
 Oben stehen zwei voneinander unabhängige Knöpfe; welcher zuerst läuft, entscheidest du:
 
-* **⚠ CLI-kritische Updates installieren** – nur die Einträge mit `cliRisiko`. Die Rückfrage davor ist zugleich die
+* **⚠ CLI-kritische Updates installieren** – seit 1.3.134 vorsichtig gefasst wie am Mac (`ProgrammEintrag.CliKritischGrund`):
+  die Einträge mit `cliRisiko`, dazu die eigenen Werkzeuge (`reposkript`: bauen und starten neu, auch die UpdateZentrale selbst),
+  die Karten, die eine eigene CLI-Sitzung starten (OpenCode, KI-Modelle, Konsolidierer, Optimierer, Portierer), jedes Programm,
+  das für das Update beendet oder neu gestartet wird, und alles aus den Gruppen „Entwicklung …“ (Sprachen, SDKs, Werkzeuge, die
+  laufende Builds und Sitzungen benutzen). Genau diese Karten tragen das ⚠ mit dem Grund im Tooltip und fragen beim Klick nach.
+  Die Phasen des Sammellaufs richten sich weiter nur nach `cliRisiko`. Die Rückfrage davor ist zugleich die
   Aufforderung, Claude Code, Codex, OpenCode und alle Terminalfenster zu schließen; danach fragt der Lauf nicht noch einmal.
   Eingeordnet sind (Stand 1.3.36): PowerShell 7 und Git (die Hooks und Werkzeuge der Sitzungen laufen über `pwsh` und Git Bash),
   Node.js (MCP-Server und npm-CLIs), Windows-Terminal, WSL, Go, Bun, JDK 21 (Gradle-Daemons, Android-Builds), Android SDK
@@ -45,9 +50,10 @@ Oben stehen zwei voneinander unabhängige Knöpfe; welcher zuerst läuft, entsch
 * **Updates installieren · nicht CLI-kritisch** – alles andere, in dieser Reihenfolge:
 
 1. **Repo-Abgleich** (`git fetch` und Vorspulen) schon bei der Prüfung – erst danach ist bekannt, welche eigenen Werkzeuge neu gebaut werden müssen.
-2. **UpdateZentrale zuerst und allein.** Ihr Skript baut neu und startet die App neu. Der Rest des Sammellaufs wird vorher in
-   `settings.json` (`sammelFortsetzen`) gesichert; die neue Fassung setzt ihn nach ihrer Startprüfung ohne zweite Rückfrage fort
-   (nur innerhalb von 30 Minuten, nie beim versteckten Start bei der Anmeldung).
+2. **UpdateZentrale zuerst und allein** (seit 1.3.134 im CLI-kritischen Lauf). Ihr Skript baut neu und startet die App neu.
+   Der Rest des Sammellaufs wird vorher in `settings.json` (`sammelFortsetzen`, samt `cliBestaetigt`) gesichert; die neue Fassung
+   setzt ihn nach ihrer Startprüfung ohne zweite Rückfrage fort (nur innerhalb von 30 Minuten, nie beim versteckten Start bei
+   der Anmeldung).
 3. **Phase 1 – Eigene Werkzeuge** (OpenLauncher, TVO, CVO): Sie fragen Ja/Nein, und direkt nach dem Klick sitzt man noch davor.
 4. **Phase 2 – CLI-kritisch** gehört zum anderen Knopf. Enthält ein Plan sie doch einmal (etwa nach einer Fortsetzung), hält
    der Lauf davor an und fragt: CLIs schließen und „Ja“, oder „Nein“ – dann bleiben sie offen und der Rest läuft weiter.
@@ -278,6 +284,41 @@ alle Terminalfenster samt laufender CLI-Sitzungen.
   `already-current`, `cancelled`, `no-answer`) wird ausgelesen und im Klartext angezeigt.
 
 ---
+
+## Gleichstand mit der macOS-UpdaterZentrale
+
+Neue Funktionen der Mac-Fassung (`UpdaterZentrale-macOS/`) holt die Karte „macOS-UpdateZentrale-Portierer“ herüber; jeder
+Portier-Commit trägt „(Portierung von macOS)“.
+
+**Erstabgleich bis 2ffa4d25b (12.12.2026, 1.3.131–1.3.137)**, geprüft: alle Mac-Commits 1.0.50–1.0.81 ohne Windows-Gegenstück.
+
+| macOS | Windows |
+|---|---|
+| 1.0.51 Eben gestarteter früherer Lauf hält die Update-Sperre → „Update läuft noch: …“, keine Claude-Übergabe | ✅ 1.3.131 `CliAktualisierer` |
+| 1.0.51 Download-Frist zählt nur, wenn das Werkzeug selbst aufgab; scheitert danach auch der Ersatzdownload, bleibt es bei „Download zu langsam: …“; Text ohne feste Minutenzahl | ✅ 1.3.131 |
+| 1.0.51 Protokollauszug: „=====“-Zeile vor einem Laufkopf weder doppelt noch beim vorigen Programm; Zeitstempel mit festen Ziffern | ✅ 1.3.132 `ClaudeUebergabe.ZeilenDesProgramms`, `Protokollierung` |
+| 1.0.51 Abgewiesenes Update ohne Aufruf schreibt `kette.urteil` und zeigt die Begründung auf der Karte | ✅ 1.3.133 für `WingetNichtInstalliert` und `PerInstallOhneAngebot` |
+| 1.0.54/1.0.55 CLI-kritisch vorsichtig gefasst, auch auf den Karten | ✅ 1.3.134 `CliKritischGrund`, 1.3.137 Fortsetzung nach dem Selbst-Update fragt nicht erneut |
+| 1.0.79 OpenCode-Karte installiert über ihre Fix-Build-Sitzung | ✅ 1.3.135 `Installation.WegFuer` |
+| 1.0.79 Anmeldestart ohne Drosselung (LaunchAgent ohne `ProcessType Background`) | ✅ 1.3.136 sinngemäß: geplante Aufgabe mit Priorität 4 statt 7, wird einmal neu angelegt |
+| 1.0.80 Hinweis zur Anmeldeprüfung berichtigt | ✅ 1.3.136 Tooltip „Beim Windows-Start prüfen“ |
+| 1.0.50 Ersatzdownload auch bei abgelaufener Download-Frist; 1.0.51 Autostash nur `OpenLauncher/models.json` samt Stash-Drop, Zeilenkopf per Regex | schon vorhanden (1.3.51, 1.3.80, 1.3.125) |
+| 1.0.52/1.0.53 Prüffehler automatisch an Claude Code | schon vorhanden (1.3.88/1.3.89) |
+| 1.0.79 Zielordner und npm-Ordner bei der Installation, Fensterbitte während des versteckten Starts, Warten aufs Netz; 1.0.80 Installation abbrechbar | schon vorhanden (`ManifestInstallierenAsync`, Arbeitsordner npm, bleibendes Ereignis, Aufgabe 45 s verzögert, 1.3.108) |
+| 1.0.64/1.0.65 brew-Casks mit `auto_updates` per `reinstall`, Downgrade-Schutz | nicht portierbar: Homebrew-Eigenheit („no newer app version was detected“), winget kennt sie nicht |
+| 1.0.81 Startzeit der versteckten Instanz vom System | nicht nötig: Windows nutzt ein bleibendes Ereignis statt einer Datei mit Zeitvergleich |
+
+**Offen: Jarvis-Fernsteuerung** (Mac 1.0.54/1.0.55, 1.0.69/1.0.70: Startkarte „Mac-Update-Zentrale“ in Jarvis prüft aus der
+Ferne, installiert unkritische, kritische oder ein einzelnes Update, meldet gescheiterte zum erneuten Versuch). Nicht
+portiert, weil die Windows-Seite allein nichts bewirkt und die übrigen Teile außerhalb der UpdateZentrale liegen:
+1. Relay (`Jarvis/server/relay/relay.py`, `UpdateZentraleStand`): kennt nur einen Stand und gibt Aufträge nur über den
+   Mac-Brückenkanal aus; bräuchte je Rechner (Power-PC, HP) einen eigenen Stand und Auftragsweg, Deploy auf dem Server.
+2. Jarvis-App: eine Karte je Windows-Rechner (Gegenstück zu `MacUpdateStartKarte.kt`).
+3. PC-Brücke (`Jarvis/werkzeuge/pc-bruecke/jarvis_pc_bruecke.py`): Windows-Zweig für `uz_befehl`/`uz_faden`
+   (Ordner `%LOCALAPPDATA%`-Gegenstück zu `~/Library/Application Support/UpdaterZentrale/fern`, App bei Bedarf starten).
+4. UpdateZentrale: `Services/Fernsteuerung` (Auftragsordner lesen, `fern/stand.json` schreiben, offene Fenster aus `Dialoge`
+   melden, Fernvorgang über Selbst-Update hinweg fortsetzen), Teilpläne `FernPlan`/`FernEinzelPlan` im `HauptViewModel`.
+   Die Einstufung, nach der Jarvis „unkritisch“ und „kritisch“ trennt, ist mit 1.3.134 schon da.
 
 ## Dateien
 
