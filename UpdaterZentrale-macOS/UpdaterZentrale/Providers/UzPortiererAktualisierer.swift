@@ -50,8 +50,12 @@ struct UzPortiererAktualisierer: Aktualisierer {
         guard FileManager.default.fileExists(atPath: Self.skript) else {
             return PruefErgebnis(zustand: .fehler, meldung: "Skript fehlt: " + Self.skript)
         }
-        // Das Skript begrenzt sich selbst auf knapp 10 Minuten (Holen 60 s, Push 90 s, drei Runden).
-        let (erg, daten) = await Self.lauf(["starten"], zeit: 660)
+        // Das Skript begrenzt sich selbst auf knapp 10 Minuten (Holen 60 s, Push 90 s, drei Runden). Ohne Abbruch-Marke:
+        // Ein Abbruch nach dem gelandeten Push, aber vor dem JSON, hinterliesse einen Anspruch ohne Sitzung (24 h "laeuft").
+        // Nacheinander mit Optimierer und Konsolidierer, damit jeder den Anspruch des anderen schon auf origin/main sieht.
+        let (erg, daten) = await SitzungsStartSperre.geteilt.exklusiv {
+            await AbbruchMarke.$aktuell.withValue(nil) { await Self.lauf(["starten"], zeit: 660) }
+        }
         protokoll.berichte(erg.ausgabe)
         guard let g = daten?["gestartet"] as? [String: Any] else {
             var e = Self.einordnen(daten, erg)
@@ -69,7 +73,7 @@ struct UzPortiererAktualisierer: Aktualisierer {
 
         // Ab hier ist die Richtung beansprucht: Scheitert der Launcher, wird der Anspruch zurueckgegeben.
         guard FileManager.default.isExecutableFile(atPath: OpenCodeSitzungAktualisierer.launcherExe) else {
-            _ = await Self.lauf(["freigeben", "--grund", "OpenLauncher fehlt"], zeit: 660)
+            await Self.freigeben("OpenLauncher fehlt")
             return PruefErgebnis(zustand: .fehler, meldung: "OpenLauncher nicht gefunden: " + OpenCodeSitzungAktualisierer.launcherExe
                                                            + " – Anspruch zurückgegeben.")
         }
@@ -83,7 +87,7 @@ struct UzPortiererAktualisierer: Aktualisierer {
                                         + "Die Karte zeigt, auf welchem Rechner sie läuft.")
         }
         if code != 0 {
-            _ = await Self.lauf(["freigeben", "--grund", "OpenLauncher-Code \(code)"], zeit: 660)
+            await Self.freigeben("OpenLauncher-Code \(code)")
             return PruefErgebnis(zustand: .fehler,
                                  meldung: "Der OpenLauncher konnte die Sitzung nicht starten (Code \(code)) – Anspruch zurückgegeben.")
         }
@@ -93,6 +97,11 @@ struct UzPortiererAktualisierer: Aktualisierer {
                                     + "Funktionen der Windows-UpdateZentrale in die macOS-UpdaterZentrale, mit Berater und Review mit bis zu 100 Befunden. "
                                     + "Danach meldet sie sich als erledigt, und die Karte ist aktuell, bis unter Windows wieder etwas Neues dazukommt.",
                              protokoll: erg.ausgabe)
+    }
+
+    /// Gibt den Anspruch zurueck, auch wenn der Nutzer das Update gerade abgebrochen hat (Windows: CancellationToken.None).
+    private static func freigeben(_ grund: String) async {
+        _ = await AbbruchMarke.$aktuell.withValue(nil) { await lauf(["freigeben", "--grund", grund], zeit: 660) }
     }
 
     func fingerabdruck(_ eintrag: ProgrammEintrag) async -> String {
@@ -118,5 +127,26 @@ struct UzPortiererAktualisierer: Aktualisierer {
         }
         return PruefErgebnis(zustand: zustand, installierteVersion: d["eingebaut"] as? String ?? "", verfuegbareVersion: "",
                              meldung: d["text"] as? String ?? "", protokoll: erg.ausgabe)
+    }
+}
+
+/// Das Beanspruchen der Sitzungs-Karten, die an denselben Dateien der Zentralen arbeiten (Optimierer, Konsolidierer,
+/// Portierer), laeuft in dieser App nacheinander. Sonst holen im Sammellauf zwei `starten` zugleich origin/main, sehen beide
+/// keinen fremden Anspruch und starten zwei Sitzungen. Die Skripte pruefen einander (`fremder_lauf`), sobald der erste
+/// Anspruch gepusht ist; die Sperre sorgt nur dafuer, dass er das ist, bevor der naechste holt.
+actor SitzungsStartSperre {
+    static let geteilt = SitzungsStartSperre()
+    private var belegt = false
+    private var wartende: [CheckedContinuation<Void, Never>] = []
+
+    func exklusiv<T>(_ arbeit: () async -> T) async -> T {
+        if belegt {
+            await withCheckedContinuation { wartende.append($0) }  // die Freigabe reicht `belegt` direkt weiter
+        } else {
+            belegt = true
+        }
+        let ergebnis = await arbeit()
+        if wartende.isEmpty { belegt = false } else { wartende.removeFirst().resume() }
+        return ergebnis
     }
 }

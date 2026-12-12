@@ -90,14 +90,29 @@ def host() -> str:
     global _HOST
     if os.environ.get("UZPORT_HOST"):
         return os.environ["UZPORT_HOST"]
+    if _HOST:
+        return _HOST
+    if sys.platform != "darwin":
+        _HOST = socket.gethostname()
+        return _HOST
+    # Einmal je Mac festgehalten: Scheiterte scutil nur in einem Prozess (Zeitlimit, Sandbox), trüge `melden` sonst
+    # einen anderen Namen als `starten`.
+    datei = zustand_ordner() / "rechnername.txt"
+    try:
+        _HOST = datei.read_text(encoding="utf-8").strip()
+    except OSError:
+        _HOST = ""
     if not _HOST:
-        if sys.platform == "darwin":
-            try:
-                r = subprocess.run(["/usr/sbin/scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=10)
-                _HOST = r.stdout.strip() if r.returncode == 0 else ""
-            except (OSError, subprocess.SubprocessError):
-                _HOST = ""
+        try:
+            r = subprocess.run(["/usr/sbin/scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=10)
+            _HOST = r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            _HOST = ""
         _HOST = _HOST or socket.gethostname().split(".")[0] or socket.gethostname()
+        try:
+            datei.write_text(_HOST + "\n", encoding="utf-8")
+        except OSError:
+            pass
     return _HOST
 
 
