@@ -58,6 +58,13 @@ $verbote = @(
 )
 
 $treffer = @($verbote | Where-Object { $ohneText -match $_.Muster } | ForEach-Object { $_.Handgriff })
+
+# Prüfbau (Profilregel 9/22): dotnet build mit Ausgabe in einen TEMP-, tmp- oder Scratchpad-Ordner berührt die Launcher-EXE
+# nicht und täuscht update-launcher.ps1 keinen aktuellen Build vor. Frei nur, wenn jeder Bau im Befehl so ein Prüfbau ist.
+# Im Original gesucht: der Pfad steht meist in Anführungszeichen.
+$baue = [regex]::Matches($command, '(?i)dotnet\s+(?:build|publish|msbuild)').Count
+$pruefbaue = [regex]::Matches($command, '(?i)dotnet\s+build\b[^;&|\n]*?\s(?:-o|--output)(?:[\s=:]+)["'']?[^\s;&|"'']*(?:temp|tmp|scratchpad)').Count
+if ($baue -gt 0 -and $pruefbaue -eq $baue) { $treffer = @($treffer | Where-Object { $_ -ne 'Bauen' }) }
 if ($treffer.Count -eq 0) { exit 0 }
 
 $grund = @"

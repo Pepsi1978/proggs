@@ -115,6 +115,12 @@ else:
     for muster, handgriff in verbote:
         if handgriff not in treffer and re.search(muster, ohne, re.I):
             treffer.append(handgriff)
+    # Pruefbau (Profilregel 9/22): dotnet build mit Ausgabe in einen TEMP-, tmp- oder Scratchpad-Ordner beruehrt die Launcher-EXE
+    # nicht. Frei nur, wenn jeder Bau im Befehl so ein Pruefbau ist (wie in der .ps1-Fassung).
+    baue = len(re.findall(r'dotnet\s+(?:build|publish|msbuild)', command, re.I))
+    pruefbaue = len(re.findall(r'dotnet\s+build\b[^;&|\n]*?\s(?:-o|--output)(?:[\s=:]+)["\']?[^\s;&|"\']*(?:temp|tmp|scratchpad)', command, re.I))
+    if baue and pruefbaue == baue and 'Bauen' in treffer:
+        treffer.remove('Bauen')
 if not treffer:
     sys.exit(0)
 

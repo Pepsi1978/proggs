@@ -555,17 +555,18 @@
         ".claude/hooks/openlauncher-deploy-guard.ps1",
         ".claude/hooks/openlauncher-deploy-guard.sh",
         ".claude/hooks/openlauncher-deploy-guard.sh: unter Linux sofort exit 0 (Server-Prüfrunde 19.11.2026)",
-        ".claude/settings.json (Vorfilter in der Hook-Zeile: pwsh/.sh nur bei \"openlauncher\" in der Eingabe, 12.12.2026)"
+        ".claude/settings.json (Vorfilter in der Hook-Zeile: pwsh/.sh nur bei \"openlauncher\" in der Eingabe, 12.12.2026)",
+        ".claude/hooks/openlauncher-deploy-guard.ps1/.sh: Prüfbau dotnet build -o <TEMP|tmp|scratchpad> frei (Frank, 12.12.2026)"
       ],
       "werkzeug": "Bash|PowerShell",
       "fehler_regex": "des OpenLaunchers von Hand",
       "aufruf_regex": "\\.openlauncher[\\\\/]",
       "fehler_am_aufruf": true,
       "pruefung": "Nach 10 Sitzungen mit ~/.openlauncher im Befehl: keine Blockade ohne echten Launcher-Bezug; dotnet build/Stop-Process auf OpenLauncher blocken weiter Server: dotnet build -p:EnableWindowsTargeting=true (erlaubte WPF-Fehlerprüfung) wurde mit Windows-Pfad als Hinweis geblockt; dort läuft kein OpenLauncher, der Wächter prüft unter Linux nichts mehr.",
-      "ruecknahme": "In .ps1 und .sh die Entfernung von .openlauncher[\\\\/] vor der Bezugsprüfung (bezug = …) streichen; Mac-Zweig (mac_verbote) bleibt. Vorfilter: in .claude/settings.json den Anfang 'i=$(cat); j=$(… sed …); case \"$j\" in *[Oo][Pp]…*) ;; *) exit 0 ;; esac; ' entfernen und printf '%s' \"$i\" | vor bash/pwsh streichen.",
+      "ruecknahme": "In .ps1 und .sh die Entfernung von .openlauncher[\\\\/] vor der Bezugsprüfung (bezug = …) streichen; Mac-Zweig (mac_verbote) bleibt. Vorfilter: in .claude/settings.json den Anfang 'i=$(cat); j=$(… sed …); case \"$j\" in *[Oo][Pp]…*) ;; *) exit 0 ;; esac; ' entfernen und printf '%s' \"$i\" | vor bash/pwsh streichen. Prüfbau-Freigabe: in der .ps1 die Zeilen mit $baue/$pruefbaue, in der .sh die Zeilen mit baue/pruefbaue entfernen.",
       "kosten": "kein Kontext; ~87 ms je Bash/PowerShell-Aufruf mit echter Hook-Eingabe (vorher ~340 ms durch pwsh-Start bei jedem Aufruf)",
       "status": "aktiv",
-      "konsolidiert_2026-12-12": "Laufzeit: Der Wächter startete bei jedem Bash/PowerShell-Aufruf pwsh (~340 ms mit echter Hook-Eingabe gemessen), obwohl er bei fast allen sofort endet. Vorfilter in der Hook-Zeile (entfernt vorher den Profilpfad OpenLauncher/Profiles, der in transcript_path jeder Eingabe steht), Logik bleibt allein in .ps1/.sh (der Filter ist eine Obermenge ihres ersten Ausstiegs). Offen (Profilregel-Konflikt, an Frank): der Wächter blockt auch den Prüfbau dotnet build -o <TEMP> (c44afad1), den Regel 9/22 verlangt; außerdem 1 Fehlalarm bei Stop-Process auf LM Studio in einem Befehl mit OpenLauncher.csproj-Pfad."
+      "konsolidiert_2026-12-12": "Laufzeit: Der Wächter startete bei jedem Bash/PowerShell-Aufruf pwsh (~340 ms mit echter Hook-Eingabe gemessen), obwohl er bei fast allen sofort endet. Vorfilter in der Hook-Zeile (entfernt vorher den Profilpfad OpenLauncher/Profiles, der in transcript_path jeder Eingabe steht), Logik bleibt allein in .ps1/.sh (der Filter ist eine Obermenge ihres ersten Ausstiegs). Offen (Profilregel-Konflikt, an Frank): der Wächter blockt auch den Prüfbau dotnet build -o <TEMP> (c44afad1), den Regel 9/22 verlangt; außerdem 1 Fehlalarm bei Stop-Process auf LM Studio in einem Befehl mit OpenLauncher.csproj-Pfad. Nachtrag (Frank, 12.12.2026): Prüfbau freigegeben, wenn jeder dotnet-Bau im Befehl ein dotnet build mit -o/--output in TEMP, tmp oder Scratchpad ist (16/16 Testfälle in .ps1 und .sh)."
     },
     {
       "id": "M31",

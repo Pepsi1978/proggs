@@ -34,7 +34,6 @@
 - [Link zu Windows](link-zu-windows-explorer.md): nie force-stoppen, Start per StartUpActivity
 - [Cloud-Bau](android-cloud-bau-rclone.md): rclone-Konfig in SK\rclone, eigener OAuth-Client
 - [Android immer Debug](android-immer-debug.md): apk-update-Standard assembleDebug, keine Release-/schnell-Ausnahmen (außer BestJournal Play)
-- [Gradle-Cache](gradle-config-cache-versionslog.md): apk-update „Build veraltet?“ → .gradle/configuration-cache löschen
 - [apk-update](apk-update-nicht-aus-git-bash.md): nicht aus Git Bash starten (sonst „origin/main nicht verfügbar“), PowerShell-Tool nehmen
 - [Overlay-Version](overlay-informationalversion-mitziehen.md): TVO/CVO-csproj nur Version bumpen, InformationalVersion nie von Hand
 - [Hostinger](hostinger-server-rolle.md): nur Rückfall ohne Rechner; Android bauen + Tunnel-Install
@@ -50,4 +49,4 @@
 - [Explorer blinkt](explorer-blinkschutz.md): Wächter-Log; leerer UserChoice-Schlüssel einer Store-App
 - Grafik: [DLSS-5-Mod](dlss5-mod-installiert.md), [MW2-Override](mw2-dlss-override-eingerichtet.md) (nach Treiber-Clean-Install neu)
 - Angefangen: [KimiKompass](kimikompass-angefangen.md), [Epigenetik](epigenetik-angefangen.md), [KI-Agenten-Kurs](ki-agenten-kurs-angefangen.md)
-- Nur bei Bedarf: apps-nie-aus-claude-shell-starten, bash-commit-heredoc-syntax, bauweise-ohne-spec-pipeline, claude-profile-architektur-launcher, compose-fussleiste-verdraengt, deploy-guard-port-unterscheidung, gedankenspeicher-logikfehler-jagd, kompass-doku-luecke-zweite-quelle, modul-bibliothek, opencode-fast-priority-tier-wirkungslos, opus5-leitplanken, overlay-tooltips-app-weit-gesperrt, perfectmoment-version-bump-pflicht, repo-branch-und-sync-setup, vto-mikrofon-fehlt-stummer-klick
+- Nur bei Bedarf: apps-nie-aus-claude-shell-starten, bash-commit-heredoc-syntax, bauweise-ohne-spec-pipeline, claude-profile-architektur-launcher, compose-fussleiste-verdraengt, deploy-guard-port-unterscheidung, gedankenspeicher-logikfehler-jagd, gradle-config-cache-versionslog, kompass-doku-luecke-zweite-quelle, modul-bibliothek, opencode-fast-priority-tier-wirkungslos, opus5-leitplanken, overlay-tooltips-app-weit-gesperrt, perfectmoment-version-bump-pflicht, repo-branch-und-sync-setup, vto-mikrofon-fehlt-stummer-klick
