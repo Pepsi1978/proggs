@@ -532,10 +532,10 @@
       "helferProzesse": [],
       "beendenVorUpdate": false,
       "neuStartenNachUpdate": false,
-      "zeitlimitMinuten": 10,
+      "zeitlimitMinuten": 15,
       "akzent": "#E11D48",
       "hinweis": "Fällig, wenn die letzte Konsolidierung mindestens 7 Tage her ist – auf irgendeinem Rechner (Power-PC, HP-Laptop, Mac). Nur ein Rechner startet die Sitzung (Anspruch per Push ins Buch Werkzeuge/flaschenhals-konsolidierer/daten); sie läuft mit dem neuesten Opus aus dem OpenLauncher, Profil minimal, Schnellmodus, Effort max. Die Karte zeigt letzte und nächste Prüfung.",
-      "uebernahmeText": "Eine OpenLauncher-Sitzung misst, prüft und konsolidiert alle Session-Flaschenhals-Regeln mit dem Berater und meldet sich danach als erledigt; dann bestätigt die nächste Prüfung den Lauf und die Karte ist eine Woche lang aktuell.",
+      "uebernahmeText": "Eine OpenLauncher-Sitzung misst, prüft und konsolidiert alle Session-Flaschenhals-Regeln mit dem Berater und meldet sich danach als erledigt; solange sie läuft, zeigt die Karte auf allen Rechnern, wo, und danach ist sie eine Woche lang aktuell.",
       "dauerSchaetzungSekunden": 30,
       "parallel": true
     },

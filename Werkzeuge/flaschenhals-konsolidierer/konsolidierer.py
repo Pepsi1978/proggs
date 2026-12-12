@@ -113,7 +113,7 @@ def holen() -> bool:
     if SIM:
         return True
     try:
-        git("fetch", "--quiet", "origin", "main", zeit=180)
+        git("fetch", "--quiet", "origin", "main", zeit=HOLEN_SEKUNDEN)
         return True
     except Exception as e:  # offline: mit dem letzten bekannten Stand weiter, die Karte sagt es
         log(f"fetch fehlgeschlagen: {e}")
@@ -133,29 +133,36 @@ def stand_lesen() -> dict:
     return json.loads(git("show", f"origin/main:{DATEN}/{STAND}"))
 
 
-def stand_schreiben(neu: dict, nachricht: str, bedingung=None) -> tuple[bool, str]:
-    """Schreibt das Buch per eigenem Index und commit-tree auf origin/main und pusht. Abgelehnt = ein anderer Rechner war
-    schneller -> neu holen, Bedingung neu prüfen. Arbeitsbaum und Index des Benutzers bleiben unberührt."""
-    roh = json.dumps(neu, ensure_ascii=False, indent=1) + "\n"
+# Zeitbudget: Die Karten geben `starten` 10 Minuten und `status` 3 Minuten. Schlimmster Fall hier: erstes Holen 60 s +
+# 3 Runden aus Holen 60 s und Push 90 s + Holen danach 60 s, also knapp 10 Minuten; `status` holt einmal (60 s).
+HOLEN_SEKUNDEN = 60
+PUSH_SEKUNDEN = 90
+PUSH_RUNDEN = 3
+
+
+def stand_schreiben(bauen, nachricht: str) -> tuple[bool, str]:
+    """Schreibt das Buch per eigenem Index und commit-tree auf origin/main und pusht, ohne Arbeitsbaum oder Index des
+    Benutzers anzufassen. `bauen(aktueller_stand)` liefert in JEDER Runde aus dem frisch geholten Buch den neuen Stand (dict)
+    oder einen Grund (str), nicht zu schreiben. So überschreibt nie ein alter Schnappschuss, was ein anderer Rechner
+    inzwischen gemeldet hat. Abgelehnter Push = jemand war schneller -> neu holen, neu bauen."""
     if SIM:
-        if bedingung is not None:
-            frei, grund = bedingung(stand_lesen())
-            if not frei:
-                return False, grund
+        neu = bauen(stand_lesen())
+        if isinstance(neu, str):
+            return False, neu
         ordner = Path(SIM) / "daten"
         ordner.mkdir(parents=True, exist_ok=True)
-        (ordner / STAND).write_text(roh, encoding="utf-8")
+        (ordner / STAND).write_text(json.dumps(neu, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         return True, "ok"
-    for versuch in range(5):
-        if versuch:
-            time.sleep(1 + versuch)
-        if not holen() and versuch == 0:
+    for runde in range(PUSH_RUNDEN):
+        if runde:
+            time.sleep(1 + runde)
+        if not holen() and runde == 0:
             return False, "offline"
         basis = git("rev-parse", "origin/main").strip()
-        if bedingung is not None:
-            frei, grund = bedingung(stand_lesen())
-            if not frei:
-                return False, grund
+        neu = bauen(stand_lesen())
+        if isinstance(neu, str):
+            return False, neu
+        roh = json.dumps(neu, ensure_ascii=False, indent=1) + "\n"
         fd, index = tempfile.mkstemp(prefix="fk-index-")
         os.close(fd)
         os.unlink(index)
@@ -173,14 +180,18 @@ def stand_schreiben(neu: dict, nachricht: str, bedingung=None) -> tuple[bool, st
         if baum == git("rev-parse", f"{basis}^{{tree}}").strip():
             return True, "unverändert"
         commit = git("commit-tree", baum, "-p", basis, "-m", nachricht).strip()
-        r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
-                           timeout=180, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        try:
+            r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
+                               timeout=PUSH_SEKUNDEN, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        except subprocess.TimeoutExpired:
+            log(f"Push ins Buch nach {PUSH_SEKUNDEN} s abgebrochen (Runde {runde + 1})")
+            continue  # ob er doch ankam, zeigt das nächste Holen: bauen() sieht dann den eigenen Stand
         if r.returncode == 0:
-            git("fetch", "--quiet", "origin", "main", pruefen=False)
+            holen()  # nur für die Anzeige; scheitert es, steht der Stand trotzdem auf origin/main
             return True, "ok"
-        log(f"Push ins Buch abgelehnt (Versuch {versuch + 1}): {(r.stderr or '').strip()[:200]}")
-    return False, "Push ins Buch fünfmal abgelehnt"
+        log(f"Push ins Buch abgelehnt (Runde {runde + 1}): {(r.stderr or '').strip()[:200]}")
+    return False, f"Push ins Buch {PUSH_RUNDEN}-mal gescheitert"
 
 
 # ---------------------------------------------------------------- Sitzungsmodell
@@ -265,7 +276,7 @@ def lage(stand: dict, online: bool = True) -> dict:
         "eingebaut": datum_text(letzte_zeit) if letzte_zeit else "nie",
         "letzte": letzte,
         "naechste": naechste.isoformat(timespec="minutes") if naechste else None,
-        "fingerabdruck": str(letzte.get("zeit") or "nie"),
+        "fingerabdruck": f"{letzte.get('zeit') or 'nie'}|{st or '-'}|{stand.get('zeit') or '-'}",
         "status": st,
     }
 
@@ -315,6 +326,10 @@ def befehl_status(args) -> int:
     return 0
 
 
+def anspruch_verfallen(stand: dict) -> bool:
+    return stand.get("status") == "in_arbeit" and alter_stunden(stand.get("zeit")) >= K["claimStunden"]
+
+
 def befehl_starten(args) -> int:
     """Beansprucht den Wochenlauf und schreibt den Auftrag. Den Launcher startet die Zentrale."""
     online = holen()
@@ -325,27 +340,38 @@ def befehl_starten(args) -> int:
                  "unbekannt": "GitHub nicht erreichbar"}.get(l["zustand"], l["zustand"])
         ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: {grund}. {l['zeilen'][0]}"}}, args.json)
         return 0
-    versuch = (int(stand.get("versuch") or 0) if stand.get("status") == "in_arbeit" else 0) + 1
-    if versuch > K["maxVersuche"]:
-        stand_schreiben({**stand, "status": "fehler", "zeit": jetzt(), "grund": f"{K['maxVersuche']} Sitzungen ohne Meldung abgebrochen"},
-                        "Flaschenhals-Konsolidierer: Pause nach Fehlstarts")
-        ausgeben({**lage(stand_lesen()), "gestartet": {"ok": False, "text": "Pausiert: mehrere Sitzungen ohne Meldung."}}, args.json)
+    letzte_vorher = stand.get("letzteKonsolidierung")
+    if anspruch_verfallen(stand) and int(stand.get("versuch") or 0) >= K["maxVersuche"]:
+        def pause(akt: dict):
+            # Nur pausieren, wenn es noch derselbe verfallene Anspruch ist (keine Meldung dazwischen).
+            if akt.get("letzteKonsolidierung") != letzte_vorher or not anspruch_verfallen(akt) \
+                    or akt.get("zeit") != stand.get("zeit"):
+                return "Stand hat sich inzwischen geändert"
+            return {**akt, "status": "fehler", "zeit": jetzt(), "grund": f"{K['maxVersuche']} Sitzungen ohne Meldung abgebrochen"}
+
+        ok, grund = stand_schreiben(pause, "Flaschenhals-Konsolidierer: Pause nach Fehlstarts")
+        text = "Pausiert: mehrere Sitzungen ohne Meldung." if ok else f"Nicht übernommen: {grund}"
+        ausgeben({**lage(stand_lesen()), "gestartet": {"ok": False, "text": text}}, args.json)
         return 0
     modell = sitzungs_modell()
-    anspruch = {**stand, "status": "in_arbeit", "host": host(), "zeit": jetzt(), "versuch": versuch, "modell": modell, "grund": ""}
-    letzte_vorher = stand.get("letzteKonsolidierung")
+    gewonnen: dict = {}
 
-    def frei(aktuell: dict) -> tuple[bool, str]:
-        if aktuell.get("letzteKonsolidierung") != letzte_vorher:
-            return False, "inzwischen von einem anderen Rechner konsolidiert"
-        if aktuell.get("status") == "in_arbeit" and alter_stunden(aktuell.get("zeit")) < K["claimStunden"]:
-            return False, f"schon vergeben an {aktuell.get('host')}"
-        return True, ""
+    def anspruch(akt: dict):
+        if akt.get("letzteKonsolidierung") != letzte_vorher:
+            return "inzwischen von einem anderen Rechner konsolidiert"
+        if akt.get("status") == "in_arbeit" and not anspruch_verfallen(akt):
+            return f"schon vergeben an {akt.get('host')}"
+        versuch = (int(akt.get("versuch") or 0) if akt.get("status") in ("in_arbeit", "frei") else 0) + 1
+        if versuch > K["maxVersuche"]:
+            return "zu viele Fehlstarts"
+        gewonnen["versuch"] = versuch
+        return {**akt, "status": "in_arbeit", "host": host(), "zeit": jetzt(), "versuch": versuch, "modell": modell, "grund": ""}
 
-    ok, grund = stand_schreiben(anspruch, f"Flaschenhals-Konsolidierer: Wochenlauf beansprucht von {host()}", frei)
+    ok, grund = stand_schreiben(anspruch, f"Flaschenhals-Konsolidierer: Wochenlauf beansprucht von {host()}")
     if not ok:
         ausgeben({**lage(stand_lesen()), "gestartet": {"ok": False, "text": f"Nicht übernommen: {grund}"}}, args.json)
         return 0
+    versuch = gewonnen.get("versuch", 1)
     auftraege = zustand_ordner() / "auftraege"
     auftraege.mkdir(exist_ok=True)
     datei = auftraege / f"flaschenhals-{dt.datetime.now():%Y%m%d-%H%M%S}.md"
@@ -361,32 +387,34 @@ def befehl_starten(args) -> int:
 
 
 def befehl_melden(args) -> int:
-    holen()
-    stand = stand_lesen()
-    neu = {**stand, "status": args.ergebnis, "zeit": jetzt(), "grund": args.grund, "gemeldetVon": host()}
-    if args.ergebnis == "erledigt":
-        try:
-            commit = git("rev-parse", "--short=9", "origin/main").strip() if not SIM else ""
-        except Exception:
-            commit = ""
-        neu["letzteKonsolidierung"] = {"zeit": jetzt(), "host": host(), "zusammenfassung": args.zusammenfassung, "commit": commit}
-        neu["versuch"] = 0
-    ok, grund = stand_schreiben(neu, f"Flaschenhals-Konsolidierer: {args.ergebnis} ({host()})")
+    try:
+        commit = git("rev-parse", "--short=9", "origin/main").strip() if not SIM else ""
+    except Exception:
+        commit = ""
+
+    def meldung(akt: dict):
+        neu = {**akt, "status": args.ergebnis, "zeit": jetzt(), "grund": args.grund, "gemeldetVon": host()}
+        if args.ergebnis == "erledigt":
+            neu["letzteKonsolidierung"] = {"zeit": jetzt(), "host": host(), "zusammenfassung": args.zusammenfassung, "commit": commit}
+            neu["versuch"] = 0
+        return neu
+
+    ok, grund = stand_schreiben(meldung, f"Flaschenhals-Konsolidierer: {args.ergebnis} ({host()})")
     print(f"FLASCHENHALS_STATUS={'gemeldet' if ok else 'fehler'} {grund}")
     return 0 if ok else 1
 
 
 def befehl_freigeben(args) -> int:
-    """Gibt den Anspruch zurück (Launcher-Start gescheitert): der Lauf ist sofort wieder fällig, der Versuch zählt nicht."""
-    holen()
-    stand = stand_lesen()
-    if stand.get("status") != "in_arbeit":
-        print("FLASCHENHALS_STATUS=freigegeben nichts beansprucht")
-        return 0
-    neu = {**stand, "status": "frei", "zeit": jetzt(), "grund": args.grund, "versuch": max(0, int(stand.get("versuch") or 1) - 1)}
-    ok, grund = stand_schreiben(neu, f"Flaschenhals-Konsolidierer: Anspruch zurückgegeben ({args.grund or 'Start gescheitert'})")
-    print(f"FLASCHENHALS_STATUS={'freigegeben' if ok else 'fehler'} {grund}")
-    return 0 if ok else 1
+    """Gibt den eigenen Anspruch zurück (Launcher-Start gescheitert): der Lauf ist sofort wieder fällig, der Versuch zählt
+    nicht. Einen Anspruch eines anderen Rechners oder einen inzwischen gemeldeten Lauf fasst es nie an."""
+    def freigabe(akt: dict):
+        if akt.get("status") != "in_arbeit" or akt.get("host") != host():
+            return "nichts eigenes beansprucht"
+        return {**akt, "status": "frei", "zeit": jetzt(), "grund": args.grund, "versuch": max(0, int(akt.get("versuch") or 1) - 1)}
+
+    ok, grund = stand_schreiben(freigabe, f"Flaschenhals-Konsolidierer: Anspruch zurückgegeben ({args.grund or 'Start gescheitert'})")
+    print(f"FLASCHENHALS_STATUS={'freigegeben' if ok else 'unveraendert'} {grund}")
+    return 0 if ok or grund == "nichts eigenes beansprucht" else 1
 
 
 def main(argv=None) -> int:

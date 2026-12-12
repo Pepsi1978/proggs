@@ -47,7 +47,7 @@ class Konsolidierer(unittest.TestCase):
         d = fk.lage({})
         self.assertEqual(d["zustand"], "faellig")
         self.assertIn("Noch nie", d["text"])
-        self.assertEqual(d["fingerabdruck"], "nie")
+        self.assertEqual(d["fingerabdruck"], "nie|-|-")
 
     def test_innerhalb_der_woche_aktuell_mit_naechstem_termin(self):
         d = fk.lage({"status": "erledigt", "zeit": vor(3), "letzteKonsolidierung": {"zeit": vor(3), "host": "POWERPC"}})
@@ -109,6 +109,36 @@ class Konsolidierer(unittest.TestCase):
         stand = fk.stand_lesen()
         self.assertEqual(stand["versuch"], 0)
         self.assertEqual(fk.lage(stand)["zustand"], "faellig")
+
+    def test_fingerabdruck_bewegt_sich_schon_beim_anspruch(self):
+        vorher = fk.lage(fk.stand_lesen())["fingerabdruck"]
+        self.lauf("starten")
+        self.assertNotEqual(fk.lage(fk.stand_lesen())["fingerabdruck"], vorher)
+
+    def test_fremden_anspruch_nie_freigeben(self):
+        self.buch({"status": "in_arbeit", "zeit": vor(stunden=1), "host": "MAC", "versuch": 1})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(fk.main(["freigeben", "--grund", "x"]), 0)
+        self.assertEqual(fk.stand_lesen()["host"], "MAC")
+        self.assertEqual(fk.stand_lesen()["status"], "in_arbeit")
+
+    def test_pause_ueberschreibt_keine_inzwischen_gemeldete_konsolidierung(self):
+        alt = {"status": "in_arbeit", "zeit": vor(stunden=13), "host": "HP", "versuch": 2}
+        gemeldet = {**alt, "status": "erledigt", "zeit": vor(stunden=0), "letzteKonsolidierung": {"zeit": vor(), "host": "HP"}}
+        echt = fk.stand_lesen
+        aufrufe = []
+
+        def lesen():  # erster Blick: verfallener Anspruch; beim Schreiben ist schon die Meldung da
+            aufrufe.append(1)
+            return alt if len(aufrufe) == 1 else gemeldet
+        fk.stand_lesen = lesen
+        try:
+            self.buch(gemeldet)
+            self.assertFalse(self.lauf("starten")["gestartet"]["ok"])
+        finally:
+            fk.stand_lesen = echt
+        self.assertIn("letzteKonsolidierung", fk.stand_lesen())
+        self.assertEqual(fk.stand_lesen()["status"], "erledigt")
 
     def test_hoeheres_sichtbares_opus_wird_genommen_datumsslugs_nicht(self):
         alt = MODELS.read_text(encoding="utf-8")

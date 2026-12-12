@@ -7,8 +7,9 @@ import Foundation
 /// auf origin/main (letzter Lauf, naechster Termin); Aktualisieren beansprucht die Woche atomar (Push ins Buch) und
 /// startet eine OpenLauncher-Sitzung (neuestes Opus aus models.json, Profil minimal, Schnellmodus, Effort max).
 ///
-/// Der Lauf endet "ausstehend": Fingerabdruck = Zeitpunkt der letzten fertigen Konsolidierung, die naechste Pruefung
-/// bestaetigt ihn, sobald die Sitzung "erledigt" gemeldet hat. Eine verfuegbare Version zeigt die Karte nie an.
+/// Der Knopf beansprucht und startet; genau das bestaetigt die Kette sofort: Der Fingerabdruck enthaelt den Anspruch und
+/// bewegt sich damit beim Beanspruchen, eine laufende Sitzung (hier oder anderswo) gilt als "aktuell". Kein
+/// "ausstehend": das wuerde nach 7 Tagen als nicht verifiziert gelten, genau wenn die Karte wieder faellig ist.
 struct FlaschenhalsAktualisierer: Aktualisierer {
     let art = "flaschenhals"
 
@@ -40,7 +41,8 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
     }
 
     func aktualisieren(_ eintrag: ProgrammEintrag, _ protokoll: Fortschritt) async -> PruefErgebnis {
-        let (erg, daten) = await Self.lauf(["starten"], zeit: 300)
+        // Das Skript begrenzt sich selbst auf knapp 10 Minuten (Holen 60 s, Push 90 s, drei Runden).
+        let (erg, daten) = await Self.lauf(["starten"], zeit: 660)
         protokoll.berichte(erg.ausgabe)
         guard let g = daten?["gestartet"] as? [String: Any] else {
             var e = Self.einordnen(daten, erg)
@@ -57,7 +59,7 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
         let name = g["name"] as? String ?? "Updater-Zentrale: Flaschenhals-Konsolidierer"
 
         guard FileManager.default.isExecutableFile(atPath: OpenCodeSitzungAktualisierer.launcherExe) else {
-            _ = await Self.lauf(["freigeben", "--grund", "OpenLauncher fehlt"], zeit: 120)
+            _ = await Self.lauf(["freigeben", "--grund", "OpenLauncher fehlt"], zeit: 660)
             return PruefErgebnis(zustand: .fehler, meldung: "OpenLauncher nicht gefunden: " + OpenCodeSitzungAktualisierer.launcherExe)
         }
         let argumente = ["--jarvis-auftrag", auftrag, "--name", name,
@@ -67,20 +69,19 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
         guard let code = await OpenCodeSitzungAktualisierer.launcherStarten(argumente) else {
             return PruefErgebnis(zustand: .fertig,
                                  meldung: "Der OpenLauncher hat sich nach zwei Minuten nicht zurückgemeldet – die Sitzung läuft vermutlich. "
-                                        + "Die Karte bestätigt den Lauf, sobald die Sitzung ihn als erledigt meldet.",
-                                 erstNachNeustart: true)
+                                        + "Die Karte zeigt, auf welchem Rechner sie läuft.")
         }
         if code != 0 {
-            _ = await Self.lauf(["freigeben", "--grund", "OpenLauncher-Code \(code)"], zeit: 120)
+            _ = await Self.lauf(["freigeben", "--grund", "OpenLauncher-Code \(code)"], zeit: 660)
             return PruefErgebnis(zustand: .fehler,
                                  meldung: "Der OpenLauncher konnte die Sitzung nicht starten (Code \(code)) – Anspruch zurückgegeben.")
         }
         protokoll.berichte("Sitzung gestartet, Auftrag: " + auftrag)
         return PruefErgebnis(zustand: .fertig, installierteVersion: daten?["eingebaut"] as? String ?? "",
                              meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort max): prüft und konsolidiert alle "
-                                    + "Session-Flaschenhals-Regeln mit dem Berater, danach Review mit bis zu 100 Befunden. Die Karte bestätigt "
-                                    + "den Lauf, sobald die Sitzung ihn als erledigt meldet.",
-                             protokoll: erg.ausgabe, erstNachNeustart: true)
+                                    + "Session-Flaschenhals-Regeln mit dem Berater, danach Review mit bis zu 100 Befunden. Danach meldet sie "
+                                    + "sich als erledigt, und die Karte ist eine Woche lang aktuell.",
+                             protokoll: erg.ausgabe)
     }
 
     func fingerabdruck(_ eintrag: ProgrammEintrag) async -> String {
@@ -95,10 +96,11 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
         }
         let zustand: UpdateZustand
         switch z {
-        case "aktuell": zustand = .aktuell
-        // Laeuft (hier oder anderswo) oder pausiert nach Fehlstarts: der Grund steht auf der Karte; Aktualisieren meldet
-        // ihn dann nur und startet nichts.
-        case "faellig", "laeuft", "blockiert": zustand = .updateVerfuegbar
+        // Laeuft hier oder anderswo: nichts zu tun, der Text sagt wo und seit wann.
+        case "aktuell", "laeuft": zustand = .aktuell
+        case "faellig": zustand = .updateVerfuegbar
+        // Pausiert nach Fehlstarts: sichtbar, wird nach der Pause von selbst wieder faellig; kein Fehler.
+        case "blockiert": zustand = .unbekannt
         case "gestartet": zustand = .fertig
         case "fehler": zustand = .fehler
         default: zustand = .unbekannt

@@ -13,8 +13,10 @@ namespace UpdateZentrale.Providers;
 /// Aktualisieren claims the week atomically (push into the ledger) and starts one OpenLauncher session (newest Opus
 /// from models.json, profile minimal, fast mode, effort max) with the prompt from auftrag-vorlage.md.
 ///
-/// Like the KI-Modelle card the run ends "pending": the fingerprint is the time of the last finished consolidation,
-/// so the next check confirms the run once the session has reported "erledigt". The hidden logon check only reads.
+/// The button's job is the claim plus the session start, and that is what the chain verifies right away: the
+/// fingerprint also carries the claim, so it moves the moment the week is claimed, and a running session (here or
+/// elsewhere) reads as "aktuell" -- there is nothing left to do. No staged/pending state: a pending run would be judged
+/// "nicht verifiziert" after 7 days, exactly when the card is due again. The hidden logon check only reads.
 /// </summary>
 public sealed class FlaschenhalsAktualisierer : IAktualisierer
 {
@@ -58,7 +60,8 @@ public sealed class FlaschenhalsAktualisierer : IAktualisierer
     {
         if (!App.FensterSichtbar)
             return new PruefErgebnis(UpdateZustand.Abgebrochen, Meldung: "Im versteckten Start wird keine Sitzung gestartet.");
-        var (lauf, daten) = await LaufAsync("starten", TimeSpan.FromMinutes(5), abbruch);
+        // The script bounds itself to just under 10 minutes (fetch 60 s, push 90 s, three rounds).
+        var (lauf, daten) = await LaufAsync("starten", TimeSpan.FromMinutes(11), abbruch);
         protokoll.Report(lauf.Ausgabe);
         if (daten is not { } d || !d.TryGetProperty("gestartet", out var g) || g.ValueKind != JsonValueKind.Object)
         {
@@ -79,7 +82,7 @@ public sealed class FlaschenhalsAktualisierer : IAktualisierer
         var name = g.TryGetProperty("name", out var n) ? n.GetString() ?? "UpdateZentrale: Flaschenhals-Konsolidierer" : "UpdateZentrale: Flaschenhals-Konsolidierer";
         if (!File.Exists(OpenCodeSitzungAktualisierer.LauncherExe))
         {
-            await LaufAsync("freigeben --grund \"OpenLauncher fehlt\"", TimeSpan.FromMinutes(2), CancellationToken.None);
+            await LaufAsync("freigeben --grund \"OpenLauncher fehlt\"", TimeSpan.FromMinutes(11), CancellationToken.None);
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "OpenLauncher nicht gefunden: " + OpenCodeSitzungAktualisierer.LauncherExe);
         }
 
@@ -88,19 +91,18 @@ public sealed class FlaschenhalsAktualisierer : IAktualisierer
         var code = await OpenCodeSitzungAktualisierer.LauncherStartenAsync(args, Path.GetDirectoryName(auftrag)!, protokoll, abbruch);
         if (code is null)
             return new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Der OpenLauncher hat sich nach zwei Minuten nicht zurückgemeldet – die Sitzung "
-                                                                    + "läuft vermutlich. Die Karte bestätigt den Lauf, sobald die Sitzung ihn als erledigt meldet.",
-                                     ErstNachNeustart: true);
+                                                                    + "läuft vermutlich. Die Karte zeigt, auf welchem Rechner sie läuft.");
         if (code != 0)
         {
-            await LaufAsync("freigeben --grund \"OpenLauncher-Code " + code + "\"", TimeSpan.FromMinutes(2), CancellationToken.None);
+            await LaufAsync("freigeben --grund \"OpenLauncher-Code " + code + "\"", TimeSpan.FromMinutes(11), CancellationToken.None);
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Der OpenLauncher konnte die Sitzung nicht starten (Code " + code + ") – Anspruch zurückgegeben.");
         }
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
             Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort max): prüft und konsolidiert alle "
-                     + "Session-Flaschenhals-Regeln mit dem Berater, danach Review mit bis zu 100 Befunden. Die Karte bestätigt den Lauf, "
-                     + "sobald die Sitzung ihn als erledigt meldet.",
-            Protokoll: lauf.Ausgabe, ErstNachNeustart: true);
+                     + "Session-Flaschenhals-Regeln mit dem Berater, danach Review mit bis zu 100 Befunden. Danach meldet sie sich "
+                     + "als erledigt, und die Karte ist eine Woche lang aktuell.",
+            Protokoll: lauf.Ausgabe);
     }
 
     public async Task<string> FingerabdruckAsync(ProgrammEintrag eintrag, CancellationToken abbruch)
@@ -133,12 +135,13 @@ public sealed class FlaschenhalsAktualisierer : IAktualisierer
         }
         var zustand = z.GetString() switch
         {
-            "aktuell" => UpdateZustand.Aktuell,
+            // Running here or on another computer: nothing to do, the card text says where and since when.
+            "aktuell" or "laeuft" => UpdateZustand.Aktuell,
             "faellig" => UpdateZustand.UpdateVerfuegbar,
             "gestartet" => UpdateZustand.Fertig,
-            // Running here or on another computer, or paused after failed starts: the reason is on the card;
-            // Aktualisieren then only reports it and starts nothing.
-            "laeuft" or "blockiert" => UpdateZustand.UpdateVerfuegbar,
+            // Paused after failed starts: visible on the card, retried by itself after the pause. Not "Fehler", which
+            // would hand a non-error over to an automatic Claude repair session.
+            "blockiert" => UpdateZustand.Unbekannt,
             "fehler" => UpdateZustand.Fehler,
             _ => UpdateZustand.Unbekannt
         };
