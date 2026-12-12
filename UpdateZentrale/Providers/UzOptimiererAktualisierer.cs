@@ -135,13 +135,12 @@ public sealed class UzOptimiererAktualisierer : IAktualisierer
         }
         var zustand = z.GetString() switch
         {
-            // Running here or on another computer: nothing to do, the card text says where and since when.
-            "aktuell" or "laeuft" => UpdateZustand.Aktuell,
+            // Running here or on another computer, or paused after failed starts (retried by itself after the pause):
+            // nothing to do, the card text says where, since when, or until when. Never "Fehler"/"Unbekannt", which count
+            // as a failed check (automatic Claude handover, a stopped batch continuation).
+            "aktuell" or "laeuft" or "blockiert" => UpdateZustand.Aktuell,
             "faellig" => UpdateZustand.UpdateVerfuegbar,
             "gestartet" => UpdateZustand.Fertig,
-            // Paused after failed starts: visible on the card, retried by itself after the pause. Not "Fehler", which
-            // would hand a non-error over to an automatic Claude repair session.
-            "blockiert" => UpdateZustand.Unbekannt,
             "fehler" => UpdateZustand.Fehler,
             _ => UpdateZustand.Unbekannt
         };

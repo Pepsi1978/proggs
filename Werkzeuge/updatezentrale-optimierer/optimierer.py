@@ -112,12 +112,19 @@ def git(*args: str, eingabe: str | None = None, env: dict | None = None, pruefen
 def holen() -> bool:
     if SIM:
         return True
-    try:
-        git("fetch", "--quiet", "origin", "main", zeit=HOLEN_SEKUNDEN)
-        return True
-    except Exception as e:  # offline: mit dem letzten bekannten Stand weiter, die Karte sagt es
-        log(f"fetch fehlgeschlagen: {e}")
-        return False
+    for runde in range(3):
+        try:
+            git("fetch", "--quiet", "origin", "main", zeit=HOLEN_SEKUNDEN)
+            return True
+        except Exception as e:  # offline: mit dem letzten bekannten Stand weiter, die Karte sagt es
+            # Parallele Karten (Flaschenhals, KI-Modelle, Jarvis-Verteilung) holen gleichzeitig: eine Ref-Sperre ist
+            # kein "offline", nach kurzer Pause erneut versuchen.
+            if runde < 2 and ("lock" in str(e).lower() or "sperr" in str(e).lower()):
+                time.sleep(2 + 2 * runde)
+                continue
+            log(f"fetch fehlgeschlagen: {e}")
+            return False
+    return False
 
 
 def stand_lesen() -> dict:
@@ -186,7 +193,7 @@ def stand_schreiben(bauen, nachricht: str) -> tuple[bool, str]:
                                timeout=PUSH_SEKUNDEN, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         except subprocess.TimeoutExpired:
             log(f"Push ins Buch nach {PUSH_SEKUNDEN} s abgebrochen (Runde {runde + 1})")
-            continue  # ob er doch ankam, zeigt das nächste Holen: bauen() sieht dann den eigenen Stand
+            continue  # kam er doch an, sieht bauen() in der nächsten Runde den eigenen Stand und gibt ihn unverändert zurück
         if r.returncode == 0:
             holen()  # nur für die Anzeige; scheitert es, steht der Stand trotzdem auf origin/main
             return True, "ok"
@@ -283,6 +290,17 @@ def lage(stand: dict, online: bool = True) -> dict:
 
 # ---------------------------------------------------------------- Auftrag
 
+def aenderungs_befehl(letzte: dict) -> str:
+    """git-log-Befehl für alles seit der letzten Prüfung (ab ihrem Repo-Stand, sonst ab ihrem Datum, beim ersten Lauf 30
+    Tage), ohne die Buch-Commits unter Werkzeuge/*/daten."""
+    pfade = "-- UpdateZentrale UpdaterZentrale-macOS Werkzeuge ':(exclude)Werkzeuge/*/daten'"
+    if letzte.get("commit"):
+        return f"git log --oneline {letzte['commit']}..origin/main {pfade}"
+    z = zeitpunkt(letzte.get("zeit"))
+    tage = max(1, (dt.datetime.now().astimezone() - z).days + 1) if z else 30
+    return f'git log --oneline --since="{tage} days ago" origin/main {pfade}'
+
+
 def auftrag_text(modell: str, letzte: dict) -> str:
     skript = "python -X utf8" if IST_WINDOWS else "python3"
     letzte_zeit = zeitpunkt(letzte.get("zeit"))
@@ -297,6 +315,7 @@ def auftrag_text(modell: str, letzte: dict) -> str:
         "letzte": (f"{datum_text(letzte_zeit, True)} auf {letzte.get('host')}"
                    + (f" (Repo-Stand {letzte['commit']})" if letzte.get("commit") else "")) if letzte_zeit else "noch nie",
         "heute": dt.date.today().isoformat(),
+        "aenderungen": aenderungs_befehl(letzte),
     }
     text = (HIER / "auftrag-vorlage.md").read_text(encoding="utf-8")
     for name, wert in ersatz.items():
@@ -330,11 +349,36 @@ def anspruch_verfallen(stand: dict) -> bool:
     return stand.get("status") == "in_arbeit" and alter_stunden(stand.get("zeit")) >= K["claimStunden"]
 
 
+FLASCHENHALS_STAND = "Werkzeuge/flaschenhals-konsolidierer/daten/stand.json"
+
+
+def konsolidierer_laeuft() -> str:
+    """Host, auf dem gerade eine Flaschenhals-Konsolidierung läuft (nicht verfallener Anspruch), sonst "". Beide Sitzungen
+    arbeiten an denselben Dateien (Zentrale, Werkzeuge, Versionen), der Optimierer prüft den Konsolidierer sogar selbst."""
+    if SIM:
+        return os.environ.get("UZOPT_KONSOLIDIERER_HOST", "")
+    try:
+        if not git("ls-tree", "--name-only", "origin/main", "--", FLASCHENHALS_STAND).split():
+            return ""
+        fremd = json.loads(git("show", f"origin/main:{FLASCHENHALS_STAND}"))
+        stunden = json.loads((HIER.parent / "flaschenhals-konsolidierer" / "konfig.json").read_text(encoding="utf-8"))["claimStunden"]
+    except Exception as e:
+        log(f"Stand des Flaschenhals-Konsolidierers nicht lesbar ({e}), starte trotzdem")
+        return ""
+    if fremd.get("status") == "in_arbeit" and alter_stunden(fremd.get("zeit")) < float(stunden):
+        return str(fremd.get("host") or "?")
+    return ""
+
+
 def befehl_starten(args) -> int:
     """Beansprucht den Prüflauf und schreibt den Auftrag. Den Launcher startet die Zentrale."""
     online = holen()
     stand = stand_lesen()
     l = lage(stand, online)
+    if l["zustand"] == "faellig" and (anderer := konsolidierer_laeuft()):
+        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der Flaschenhals-Konsolidierer läuft gerade auf {anderer}; "
+                                                          "der Optimierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
+        return 0
     if l["zustand"] != "faellig":
         grund = {"aktuell": "nicht fällig", "laeuft": "läuft schon", "blockiert": "pausiert nach Fehlstart",
                  "unbekannt": "GitHub nicht erreichbar"}.get(l["zustand"], l["zustand"])
@@ -357,6 +401,11 @@ def befehl_starten(args) -> int:
     gewonnen: dict = {}
 
     def anspruch(akt: dict):
+        # Ein Push, der in die Zeitüberschreitung lief, aber doch ankam: Die nächste Runde sieht den eigenen Anspruch.
+        # Unverändert zurückgeben (= gewonnen), sonst hielte er sich selbst für "schon vergeben" und blockierte 12 Stunden.
+        if gewonnen.get("zeit") and akt.get("status") == "in_arbeit" and akt.get("host") == host() \
+                and akt.get("zeit") == gewonnen["zeit"]:
+            return akt
         if akt.get("letztePruefung") != letzte_vorher:
             return "inzwischen von einem anderen Rechner geprüft"
         if akt.get("status") == "in_arbeit" and not anspruch_verfallen(akt):
@@ -365,7 +414,8 @@ def befehl_starten(args) -> int:
         if versuch > K["maxVersuche"]:
             return "zu viele Fehlstarts"
         gewonnen["versuch"] = versuch
-        return {**akt, "status": "in_arbeit", "host": host(), "zeit": jetzt(), "versuch": versuch, "modell": modell, "grund": ""}
+        gewonnen["zeit"] = jetzt()
+        return {**akt, "status": "in_arbeit", "host": host(), "zeit": gewonnen["zeit"], "versuch": versuch, "modell": modell, "grund": ""}
 
     ok, grund = stand_schreiben(anspruch, f"UpdateZentrale-Optimierer: Prüflauf beansprucht von {host()}")
     if not ok:
@@ -393,6 +443,13 @@ def befehl_melden(args) -> int:
         commit = ""
 
     def meldung(akt: dict):
+        fremd = akt.get("status") == "in_arbeit" and akt.get("host") not in (None, "", host()) and not anspruch_verfallen(akt)
+        if fremd:
+            # Unser Anspruch ist verfallen, ein anderer Rechner hat neu beansprucht: dessen laufenden Anspruch nicht
+            # überschreiben. Ein erledigter Lauf zählt trotzdem (der andere meldet seinen später selbst).
+            if args.ergebnis != "erledigt":
+                return "Anspruch inzwischen bei " + str(akt.get("host"))
+            return {**akt, "letztePruefung": {"zeit": jetzt(), "host": host(), "zusammenfassung": args.zusammenfassung, "commit": commit}}
         neu = {**akt, "status": args.ergebnis, "zeit": jetzt(), "grund": args.grund, "gemeldetVon": host()}
         if args.ergebnis == "erledigt":
             neu["letztePruefung"] = {"zeit": jetzt(), "host": host(), "zusammenfassung": args.zusammenfassung, "commit": commit}

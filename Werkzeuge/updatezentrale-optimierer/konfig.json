@@ -1,6 +1,6 @@
 {
  "intervallTage": 8,
- "claimStunden": 12,
+ "claimStunden": 24,
  "maxVersuche": 2,
  "fehlerPauseStunden": 24,
  "launcher": {

@@ -96,11 +96,10 @@ struct UzOptimiererAktualisierer: Aktualisierer {
         }
         let zustand: UpdateZustand
         switch z {
-        // Laeuft hier oder anderswo: nichts zu tun, der Text sagt wo und seit wann.
-        case "aktuell", "laeuft": zustand = .aktuell
+        // Laeuft hier oder anderswo oder pausiert nach Fehlstarts (wird danach von selbst wieder faellig): nichts zu tun,
+        // der Text sagt wo, seit wann oder bis wann. Nie .fehler/.unbekannt: beides gilt als gescheiterte Pruefung.
+        case "aktuell", "laeuft", "blockiert": zustand = .aktuell
         case "faellig": zustand = .updateVerfuegbar
-        // Pausiert nach Fehlstarts: sichtbar, wird nach der Pause von selbst wieder faellig; kein Fehler.
-        case "blockiert": zustand = .unbekannt
         case "gestartet": zustand = .fertig
         case "fehler": zustand = .fehler
         default: zustand = .unbekannt
