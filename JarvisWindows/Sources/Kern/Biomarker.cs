@@ -82,7 +82,8 @@ public sealed class BioDaten : Beobachtbar
     {
         var o = new JSONObjekt
         {
-            ["tage"] = (long)Tage, ["zeit"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ["auswertung"] = AuswertungText, ["tag"] = TagText, ["tag_datum"] = TagDatum,
+            // The time of the last successful read, not of this save: a failed read must not look fresh after a restart.
+            ["tage"] = (long)Tage, ["zeit"] = Zuletzt is { } z ? new DateTimeOffset(z).ToUnixTimeMilliseconds() : null, ["auswertung"] = AuswertungText, ["tag"] = TagText, ["tag_datum"] = TagDatum,
             ["verlauf"] = verlaufRoh.ToDictionary(kv => kv.Key, kv => (object?)kv.Value),
             ["katalog"] = katalogNamen.ToDictionary(kv => kv.Key, kv => (object?)kv.Value),
         };
@@ -120,7 +121,8 @@ public sealed class BioDaten : Beobachtbar
                 Fehler = "Das Handy-Jarvis ist gerade nicht erreichbar, du siehst den letzten Stand.";
                 return;
             }
-            Fehler = null;
+            // Like the phone (1.8.1052): without the evaluation the core values stay old, so say so instead of showing them silently.
+            Fehler = a == null ? "Werte konnten nicht gelesen werden, angezeigt ist der letzte Stand" : null;
             var i = 0;
             foreach (var teil in Groessen.Select(g => g.Id).Chunk(5))
             {
@@ -128,7 +130,7 @@ public sealed class BioDaten : Beobachtbar
                 i++;
             }
             if (a != null) Uebernimm(a); else BaueVerlaeufe();
-            Zuletzt = DateTime.Now;
+            if (a != null) Zuletzt = DateTime.Now;
             Speichern();
         }
         finally
