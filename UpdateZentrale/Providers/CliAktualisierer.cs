@@ -195,7 +195,7 @@ public sealed class CliAktualisierer : IAktualisierer
         if (IstUpdateSperre(lauf) && Prozesspfad.GleicheDatei(exe, Pfade.Aufloesen(eintrag.ExePfadWirksam)))
         {
             var reste = await Task.Run(() => VerwaisteBeenden(exe, protokoll, abbruch), abbruch);
-            sperreZuJung = reste.Beendet == 0 && reste.ZuJung > 0;
+            sperreZuJung = reste.ZuJung > 0;   // checked after a retry too: a young holder may outlast a killed old one
             if (reste.Beendet > 0)
             {
                 protokoll.Report("Neuer Versuch nach dem Beenden des hängengebliebenen Laufs …");

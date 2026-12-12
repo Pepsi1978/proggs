@@ -750,7 +750,9 @@ public sealed partial class HauptViewModel : ObservableObject
         var probleme = new List<string>();   // "Name: reason" of every update not confirmed installed
         // Failures go to a session at once. Only while the own tools and the CLI-critical updates are
         // still ahead do they wait: those steps ask to close all terminals and would end that session.
-        var fehlerHalten = plan.Any(s => s.Phase <= Sammelplan.PhaseCli);
+        // In a CLI-button run every CLI-critical step holds them too, whatever its phase (1.3.134 classification).
+        bool Haelt(Sammelplan.Schritt s) => s.Phase <= Sammelplan.PhaseCli || (cliBestaetigt && s.Programm.Eintrag.IstCliKritisch);
+        var fehlerHalten = plan.Any(Haelt);
         var uebergabeLaeuft = false;   // what fails during a launcher start goes into the next, shared session
         string? abschlussStatus = null;
         PruefGesamt = Math.Max(plan.Count, 1);
@@ -905,7 +907,7 @@ public sealed partial class HauptViewModel : ObservableObject
 
             void HalteSchrittFertig(int erledigt)
             {
-                if (!rest.Any(s => s.Phase > erledigt && s.Phase <= Sammelplan.PhaseCli)) FehlerFreigeben();
+                if (!rest.Any(s => s.Phase > erledigt && Haelt(s))) FehlerFreigeben();
             }
 
             HalteSchrittFertig(0);   // nothing critical at all, or only the self-update that just ran
@@ -959,7 +961,8 @@ public sealed partial class HauptViewModel : ObservableObject
 
                 await Task.WhenAll(SeriellAsync(), ParallelAsync());
 
-                if (phase.Key == Sammelplan.PhaseCli && rest.Any(s => s.Phase > Sammelplan.PhaseCli))
+                if (phase.Key == Sammelplan.PhaseCli && rest.Any(s => s.Phase > Sammelplan.PhaseCli)
+                    && !rest.Any(s => s.Phase > Sammelplan.PhaseCli && s.Programm.Eintrag.IstCliKritisch))
                 {
                     cliHinweis = "  ✔ CLI-kritische Updates sind durch – du kannst im CLI weiterarbeiten.";
                     Anzeigen();
