@@ -346,9 +346,35 @@ export function withOpenAIPriorityPricing(model: any, providerID: string, modelI
       pricingCacheReadMarkup: 1,
     }
   }
+  // Official GPT-6.3 Astra tariffs, 2026-12-12 (developers.openai.com/api/docs/models/gpt-6.3-astra):
+  // Standard 8/40/0.40 USD, above 272K input tokens 16/60/0.80 USD for the entire request.
+  // Cache write uses the 30-minute rate (10 / 20 USD); the 12-hour rate (20 / 40 USD) is not in the ledger.
+  // The local 20 % cache-read markup still applies afterwards (pricingCacheReadMarkup undefined).
+  if (baseID === "gpt-6.3-astra") {
+    const multiplier = serviceTier === "priority" || serviceTier === "fast" ? 2
+      : serviceTier === "batch" || serviceTier === "flex" ? 0.5 : 1
+    return {
+      ...model,
+      cost: {
+        input: 8 * multiplier,
+        output: 40 * multiplier,
+        cache_read: 0.4 * multiplier,
+        cache_write: 10 * multiplier,
+        tiers: [{
+          tier: { type: "context", size: 272_000 },
+          input: 16 * multiplier,
+          output: 60 * multiplier,
+          cache_read: 0.8 * multiplier,
+          cache_write: 20 * multiplier,
+        }],
+      },
+      pricingServiceTier: serviceTier ?? "default",
+      pricingUnsupportedAbove: undefined,
+      pricingCacheReadMarkup: undefined,
+    }
+  }
   // Official OpenAI tariffs, 2026-09-04: keep Astra usable before models.dev catches up.
-  // GPT-6.3 Astra (11.12.2026): Tarif wie 6.2 Astra angenommen, bis OpenAI oder models.dev einen eigenen nennt.
-  if (baseID === "gpt-6-astra" || baseID === "gpt-6.2-astra" || baseID === "gpt-6.3-astra") {
+  if (baseID === "gpt-6-astra" || baseID === "gpt-6.2-astra") {
     const multiplier = serviceTier === "priority" || serviceTier === "fast" ? 2
       : serviceTier === "batch" || serviceTier === "flex" ? 0.5 : 1
     return {

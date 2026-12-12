@@ -4,7 +4,7 @@
 > vollständig lesen. Nicht nur diesen Ordner kopieren, weil Arbeitsmodus-Auswahl und
 > Prompt-Injektion aus mehreren gemeinsam benötigten Bestandteilen bestehen.
 
-Stand: v1.17.5 – 01.10.2026 20:14
+Stand: v1.17.8 – 12.12.2026 11:54
 
 ## Funktionen
 
@@ -67,6 +67,14 @@ Stand: v1.17.5 – 01.10.2026 20:14
   Der bestehende lokale Cache-Read-Aufschlag von 20 % wird anschließend auch auf Astra angewendet.
   Quelle: https://developers.openai.com/api/docs/pricing . Dies sind API-Vergleichskosten,
   keine Berechnung des ChatGPT-Abopreises; regionale Zuschläge sind nicht enthalten.
+  GPT-6.2 Astra nutzt vorerst weiterhin diesen Tarif.
+- GPT-6.3 Astra verwendet einen eigenen lokalen offiziellen Tarif (Stand 12.12.2026), auch ohne
+  Katalogeintrag: Standard je 1M Tokens Input/Output/Cache-Read/Cache-Write = 8/40/0,40/10 USD;
+  oberhalb von 272.000 Input-Tokens (Input + Cache) = 16/60/0,80/20 USD für den gesamten Modellschritt.
+  Cache-Write ist der 30-Minuten-Tarif; 12 Stunden kosten 20 bzw. 40 USD, die TTL fehlt im Ledger.
+  Fast/Priority verdoppelt, Batch halbiert (Flex unterstützt GPT-6.3 Astra laut OpenAI nicht).
+  Der bewusste lokale Cache-Read-Aufschlag von 20 % bleibt: sichtbar 0,48 USD (Langkontext 0,96 USD).
+  Quelle: https://developers.openai.com/api/docs/models/gpt-6.3-astra . API-Vergleichskosten.
 - OpenAI-Fast-Aliase verwenden den vom Launcher gesetzten Priority-Service-Tier und dessen offiziellen
   Tarif. Bei ChatGPT-OAuth ist das finale Response-Feld laut OpenAI kein verlaesslicher Nachweis des
   serverseitigen Fast-Routings; dort bleibt deshalb die konfigurierte Fast-Auswahl massgeblich und wird

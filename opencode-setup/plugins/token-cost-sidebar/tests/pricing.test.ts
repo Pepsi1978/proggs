@@ -124,6 +124,58 @@ describe("models.dev pricing", () => {
     expect(withOpenAIPriorityPricing(base, "openai", "gpt-5.6-sol-fast", "default")).toBe(base)
   })
 
+  test("uses the official GPT-6.3 Astra tariff with the 272K threshold", () => {
+    const astra = withOpenAIPriorityPricing({}, "openai", "gpt-6.3-astra")
+    expect(readPricingPerMillion(astra, 272_000)).toMatchObject({
+      input: 8, output: 40, reasoning: 40, cacheWrite: 10,
+    })
+    expect(readPricingPerMillion(astra, 272_000).cacheRead).toBeCloseTo(0.4)
+    expect(readPricingPerMillion(astra, 272_001)).toMatchObject({
+      input: 16, output: 60, reasoning: 60, cacheWrite: 20,
+    })
+    expect(readPricingPerMillion(astra, 272_001).cacheRead).toBeCloseTo(0.8)
+    // Bewusster lokaler Cache-Read-Aufschlag von 20 % bleibt erhalten.
+    const shown = withOpenAICacheReadMarkup(astra, "openai")
+    expect(readPricingPerMillion(shown).cacheRead).toBeCloseTo(0.48)
+    expect(readPricingPerMillion(shown, 300_000).cacheRead).toBeCloseTo(0.96)
+    expect(readPricingPerMillion(shown)).toMatchObject({ input: 8, output: 40, cacheWrite: 10 })
+  })
+
+  test("prices GPT-6.3 Astra steps including cache tokens per context tier", () => {
+    const shown = withOpenAICacheReadMarkup(withOpenAIPriorityPricing({}, "openai", "gpt-6.3-astra"), "openai")
+    // Genau 272.000 Kontext-Tokens (Input + Cache) bleiben im Standardtarif.
+    expect(calculateUsageCost(shown, { input: 72_000, output: 10_000, reasoning: 0, cacheRead: 200_000, cacheWrite: 0 }))
+      .toBeCloseTo(0.576 + 0.096 + 0.4)
+    // Cache-Read hebt den Schritt über 272.000: alle Posten laufen zum Langkontext-Tarif.
+    expect(calculateUsageCost(shown, { input: 100_000, output: 10_000, reasoning: 5_000, cacheRead: 200_000, cacheWrite: 0 }))
+      .toBeCloseTo(1.6 + 0.192 + 0.6 + 0.3)
+    // Cache-Write zum 30-Minuten-Tarif.
+    expect(calculateUsageCost(shown, { input: 10_000, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 100_000 }))
+      .toBeCloseTo(0.08 + 1.0)
+    expect(calculateUsageCost(shown, { input: 10_000, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 300_000 }))
+      .toBeCloseTo(0.16 + 6.0)
+  })
+
+  test("applies Fast and Batch multipliers to GPT-6.3 Astra and its fast alias", () => {
+    const fast = readPricingPerMillion(withOpenAIPriorityPricing({}, "openai", "gpt-6.3-astra-fast", "priority"))
+    expect(fast).toMatchObject({ input: 16, output: 80, cacheWrite: 20 })
+    expect(fast.cacheRead).toBeCloseTo(0.8)
+    const fastLong = readPricingPerMillion(withOpenAIPriorityPricing({}, "openai", "gpt-6.3-astra-fast", "priority"), 300_000)
+    expect(fastLong).toMatchObject({ input: 32, output: 120, cacheWrite: 40 })
+    expect(fastLong.cacheRead).toBeCloseTo(1.6)
+    const batch = readPricingPerMillion(withOpenAIPriorityPricing({}, "openai", "gpt-6.3-astra", "batch"))
+    expect(batch).toMatchObject({ input: 4, output: 20, cacheWrite: 5 })
+    expect(batch.cacheRead).toBeCloseTo(0.2)
+  })
+
+  test("keeps the older GPT-6 and GPT-6.2 Astra tariffs unchanged", () => {
+    for (const id of ["gpt-6-astra", "gpt-6.2-astra"]) {
+      const astra = withOpenAIPriorityPricing({}, "openai", id)
+      expect(readPricingPerMillion(astra)).toMatchObject({ input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 })
+      expect(readPricingPerMillion(astra, 300_000)).toMatchObject({ input: 20, output: 75, cacheRead: 2, cacheWrite: 25 })
+    }
+  })
+
   test("adds 20 percent to cache-read pricing only for OpenAI models", () => {
     const base = {
       cost: {
