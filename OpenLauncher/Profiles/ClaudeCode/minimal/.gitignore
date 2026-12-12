@@ -26,3 +26,13 @@
 # Verzeichnis-Junction auf ~/.claude/skills an (damit im Minimal-Profil alle Skills verfuegbar
 # sind). Der Junction-Inhalt (fremde/generierte Skills) darf nicht ins Repo -> bleibt durch '*'
 # lokal ignoriert.
+
+# Gedaechtnis des Repo-Projekts ist versioniert (Windows-PC und HP-Laptop teilen es). Ohne diese Ausnahme endet jedes
+# git add dort mit Exit 1 (bricht add && commit ab), neue Gedaechtnisdateien landen nie im Repo (M39, 12.12.2026).
+# Verlaeufe (*.jsonl), Unterordner der Sitzungen und andere Projekte bleiben ignoriert.
+!projects/
+projects/*
+!projects/C--Users-barwa-proggs/
+projects/C--Users-barwa-proggs/*
+!projects/C--Users-barwa-proggs/memory/
+!projects/C--Users-barwa-proggs/memory/**
