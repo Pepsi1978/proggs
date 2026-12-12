@@ -502,7 +502,9 @@ def main():
     try:
         # PowerShell: Ein Here-String hinter "git commit -F -" ist ein Argument, kein stdin. git hält ihn für einen Pfad, der Commit
         # scheitert still (Exit 0), ein folgender Push läuft leer (M57, 06.12. und 12.12.2026).
-        if ps and PS_COMMIT_HERESTRING.search(cmd):
+        # Nur echte Aufrufe, nicht Text (Commit-Nachricht, Suchmuster), wie bei selbstmord().
+        # Gesucht wird im maskierten Text: Anführungstext ist dort '_', das öffnende @' eines echten Here-Strings bleibt sichtbar.
+        if ps and PS_COMMIT_HERESTRING.search(maske(cmd, True)):
             verweigern("STOPP - in PowerShell landet @'…'@ hinter 'git commit -F -' als Pfad, nicht auf stdin: der Commit scheitert still.\n"
                        "Stattdessen: Nachricht per Write in eine Datei und 'git commit -F <datei>', oder @'…'@ | git commit -F -")
             return
