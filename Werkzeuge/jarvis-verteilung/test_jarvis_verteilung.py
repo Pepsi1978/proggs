@@ -11,6 +11,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+# Windows-Konsole (cp1252) bricht sonst an Umlauten und Ersatzzeichen ab; die Kindprozesse laufen mit PYTHONUTF8=1.
+for _strom in (sys.stdout, sys.stderr):
+    if hasattr(_strom, "reconfigure"):
+        _strom.reconfigure(encoding="utf-8", errors="replace")
 from pathlib import Path
 
 MOTOR = Path(__file__).resolve().parent / "jarvis_verteilung.py"
@@ -59,12 +63,12 @@ def commit(name, dateien, nachricht):
 
 def motor(ziel, *args):
     env = {**os.environ, "JARVIS_VERTEILUNG_REPO": str(TMP / ziel), "JARVIS_VERTEILUNG_SIM": str(TMP / f"sim-{ziel}"),
-           "JARVIS_VERTEILUNG_ZIEL": ziel, "JARVIS_VERTEILUNG_HOST": ziel, "JARVIS_VERTEILUNG_BASIS": BASIS}
+           "JARVIS_VERTEILUNG_ZIEL": ziel, "JARVIS_VERTEILUNG_HOST": ziel, "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS}
     # `auto` runs only when started on purpose (--jetzt) or after an update-center hand-over; tests start it on purpose.
     extra = ["--json", "--jetzt"] if args[0] == "auto" and "--ohne-jetzt" not in args else ["--json"]
     args = tuple(a for a in args if a != "--ohne-jetzt")
     r = subprocess.run([sys.executable, str(MOTOR), *args, *extra] if args[0] in ("auto", "status") else
-                       [sys.executable, str(MOTOR), *args], capture_output=True, text=True, env=env)
+                       [sys.executable, str(MOTOR), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     zeilen = r.stdout.strip().splitlines()
     status = zeilen[-1].split("=", 1)[1] if zeilen and zeilen[-1].startswith("JARVIS_VERTEILUNG_STATUS=") else "?"
     daten = {}
