@@ -489,6 +489,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun rundeStarten(text: String, anhaenge: List<de.frank.jarvis.data.Anhang>, verlauf: List<ChatTurn>, frage: Int, vorlesen: Boolean, hinweis: String, vorabSatz: Boolean = true) {
         val plugins = aktivePlugins.toList()
         val id = sitzungId ?: return
+        // CAD Skill: Fotos dieser Nachricht stehen bereit, falls Frank ihn ausdrücklich dafür aufruft (sonst bleibt alles wie bisher).
+        de.frank.jarvis.cad.CadSitzung.runde(id, anhaenge.filter { it.istBild }.map { it.datei })
         // Neu gesendet (nur dann trägt der Hinweis den Programmierer-Text; ein erneuter Versuch bleibt in seiner Runde und startet nicht doppelt).
         if (hinweis.startsWith(ProgrammiererVorlage.HINWEIS)) de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.vorwahlGesendet(id, text)
         // Im Gesprächsmodus gesprochen und mit Vorlesen: Diese Runde (und jeder Agent, den sie startet) trägt den Sprachursprung.
@@ -1162,18 +1164,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Gewählte Plugins (vorbereitet: Kennungen aus [de.frank.jarvis.ui.Plugins.alle]). */
     val aktivePlugins = mutableStateListOf<String>()
 
-    /** Solange ein Plugin (Fotos zu CAD) Fotos annimmt, gehen Kamera und Galerie dorthin statt in die Eingabeblase. */
+    /** Solange der CAD Skill Fotos annimmt, gehen Kamera und Galerie dorthin statt in die Eingabeblase. */
     var anhangUmleitung: ((List<android.net.Uri>) -> Unit)? = null
 
-    /** Startet das Plugin „Fotos zu CAD“ (nur auf ausdrücklichen Aufruf); Fotos aus der Eingabeblase wandern als erste Fotos mit. */
+    /** Startet den CAD Skill (nur auf ausdrücklichen Aufruf); Fotos aus der Eingabeblase wandern als erste Fotos mit. */
     fun fotosZuCadStarten() {
         val bilder = anhaenge.filter { it.istBild }
         anhaenge.removeAll(bilder)
         de.frank.jarvis.cad.CadAnsicht.oeffnen(bilder.map { android.net.Uri.fromFile(it.datei) })
-        Logbuch.aktion("Fotos zu CAD", "geöffnet" + if (bilder.isNotEmpty()) " mit ${bilder.size} Foto(s) aus der Eingabe" else "")
+        Logbuch.aktion("CAD Skill", "geöffnet" + if (bilder.isNotEmpty()) " mit ${bilder.size} Foto(s) aus der Eingabe" else "")
     }
 
-    /** Zugang zu den Modellen für Plugins (Fotos zu CAD nutzt fest GPT-6.3 Astra). */
+    init {
+        // CAD Skill im Gespräch: Fotos, die noch in der Eingabeblase liegen, darf er auf ausdrücklichen Aufruf übernehmen.
+        de.frank.jarvis.cad.CadSitzung.offeneBilder = { anhaenge.toList().filter { it.istBild }.map { it.datei } }
+        de.frank.jarvis.cad.CadSitzung.offeneEntfernen = { weg -> val pfade = weg.map { it.path }.toSet(); anhaenge.removeAll { it.datei.path in pfade } }
+    }
+
+    /** Zugang zu den Modellen für Plugins (der CAD Skill nutzt fest GPT-6.3 Astra). */
     val kiZugang get() = agent.auth
 
     /** Übernimmt Fotos oder Dateien als Anhang der nächsten Frage. */
@@ -1509,7 +1517,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vorleser.stand.value.zustand.let { it == de.frank.jarvis.speech.VorleseZustand.AUS || it == de.frank.jarvis.speech.VorleseZustand.PAUSIERT }
 
     /**
-     * Plugin „Fotos zu CAD“: Übergabe einer Version an den Programmierer über den gewohnten Weg. Neues Gespräch, Einstieg wie beim
+     * CAD Skill: Übergabe einer Version an den Programmierer über den gewohnten Weg. Neues Gespräch, Einstieg wie beim
      * Programmierknopf (Opus 5.5 in Claude Code), Auftragstext und die Dateien als Anhänge. Nichts wird gesendet; Frank ergänzt und sendet.
      * false, solange eine Aufnahme, ein Sprachgespräch oder Vorlesen läuft.
      */
@@ -1524,7 +1532,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 de.frank.jarvis.data.Anhang(ziel.path)
             }.getOrNull()
         }
-        fehlerAuftragEinsetzen(ProgrammiererVorlage.STANDARD_EINSTIEG + "\n" + text, neu, "Übergabe aus Fotos zu CAD")
+        fehlerAuftragEinsetzen(ProgrammiererVorlage.STANDARD_EINSTIEG + "\n" + text, neu, "Übergabe aus dem CAD Skill")
         return true
     }
 

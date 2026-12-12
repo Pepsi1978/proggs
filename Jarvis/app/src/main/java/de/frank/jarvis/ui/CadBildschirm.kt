@@ -64,17 +64,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Läufe der Astra-Auswertung über das Verlassen des Bildschirms hinaus (Ergebnis landet im Speicher). */
-private object CadLauf {
-    val bereich = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    /** Entwurf-ID → Startzeit der laufenden Auswertung. */
-    val laeuft = mutableStateMapOf<String, Long>()
-    /** Zählt jede fertige Auswertung hoch, damit ein offener Entwurf neu lädt. */
-    var fertig by mutableIntStateOf(0)
-    val fehler = mutableStateMapOf<String, String>()
-}
-
-/** Plugin „Fotos zu CAD“: Übersicht der Entwürfe und der vollständige Arbeitsablauf je Teil. */
+/** CAD Skill: Übersicht der Entwürfe und der vollständige Arbeitsablauf je Teil. */
 @Composable
 fun CadBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current.applicationContext
@@ -121,13 +111,13 @@ private fun Kopf(titel: String, unter: String? = null, zurueck: () -> Unit) {
 private fun CadUebersicht(ctx: android.content.Context) {
     val f = LocalFarben.current
     var liste by remember { mutableStateOf<List<Entwurf>>(emptyList()) }
-    LaunchedEffect(CadLauf.fertig) { liste = withContext(Dispatchers.IO) { CadSpeicher.alle(ctx) } }
+    LaunchedEffect(CadAuswertung.stand) { liste = withContext(Dispatchers.IO) { CadSpeicher.alle(ctx) } }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        Kopf("Fotos zu CAD", "Plugin: Fotos eines Teils → bemaßte Zeichnung, 3D-Modell, STEP, 3MF/STL") { CadAnsicht.schliessen() }
+        Kopf("CAD Skill", "Fotos oder Idee → bemaßte Zeichnung, 3D-Modell, STEP, 3MF/STL") { CadAnsicht.schliessen() }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Fotografiere ein einfaches Teil (Kappe, Abstandshalter, Hülse, Lochplatte) aus mehreren Richtungen. GPT-6.3 Astra schlägt Form und Messstellen vor; " +
-                "du misst die Buchstaben-Maße in mm nach. Gemessene Werte sind verbindlich, Schätzungen bleiben gekennzeichnet.", color = f.textLeise, fontSize = 14.sp)
+            Text("Fotografiere ein einfaches Teil (Kappe, Abstandshalter, Hülse, Lochplatte) aus mehreren Richtungen oder beschreibe eine Objektidee. GPT-6.3 Astra schlägt Form und Messstellen vor; " +
+                "du misst oder legst die Buchstaben-Maße in mm fest. Deine Werte sind verbindlich, Schätzungen und Vorschläge bleiben gekennzeichnet. Im Gespräch: „Mach mit dem CAD Skill …“, „A ist 42 Millimeter“.", color = f.textLeise, fontSize = 14.sp)
             Knopf("Neues Teil", Modifier.fillMaxWidth(), icon = Icons.Rounded.Add) {
                 scope.launch { val e = withContext(Dispatchers.IO) { CadSpeicher.neu(ctx) }; CadAnsicht.entwurfId = e.id }
             }
@@ -146,7 +136,7 @@ private fun CadUebersicht(ctx: android.content.Context) {
                         Text(stand, color = if (pr.exportbereit) f.erfolg else f.textLeise, fontSize = 13.sp)
                         Text(SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(e.geaendert)), color = f.textSchwach, fontSize = 12.sp)
                     }
-                    if (CadLauf.laeuft.containsKey(e.id)) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    if (CadAuswertung.laeuft.containsKey(e.id)) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 }
             }
             Spacer(Modifier.height(40.dp))
@@ -178,9 +168,11 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     val app = ctx.applicationContext
     val scope = rememberCoroutineScope()
     var e by remember { mutableStateOf(CadSpeicher.laden(app, id)) }
-    LaunchedEffect(CadLauf.fertig) { if (CadLauf.fertig > 0) e = withContext(Dispatchers.IO) { CadSpeicher.laden(app, id) } }
+    LaunchedEffect(CadAuswertung.stand) { if (CadAuswertung.stand > 0) e = withContext(Dispatchers.IO) { CadSpeicher.laden(app, id) } }
+    // Was Frank gerade ansieht, ist der aktuelle Entwurf für das Gespräch („A ist 42 Millimeter“).
+    LaunchedEffect(id) { withContext(Dispatchers.IO) { CadSitzung.setzeAktuell(app, id) } }
     val entwurf = e ?: run {
-        Column { Kopf("Fotos zu CAD") { CadAnsicht.entwurfId = null }; Text("Dieser Entwurf ist nicht mehr da.", color = f.textLeise, modifier = Modifier.padding(20.dp)) }
+        Column { Kopf("CAD Skill") { CadAnsicht.entwurfId = null }; Text("Dieser Entwurf ist nicht mehr da.", color = f.textLeise, modifier = Modifier.padding(20.dp)) }
         return
     }
     fun aendern(neu: Entwurf) {
@@ -191,7 +183,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     // Kamera und Galerie liefern in diesen Entwurf, solange er offen ist (nicht in den Chat).
     DisposableEffect(id) {
         vm.anhangUmleitung = { uris ->
-            CadLauf.bereich.launch {
+            scope.launch {
                 val namen = withContext(Dispatchers.IO) { uris.mapNotNull { CadSpeicher.fotoUebernehmen(app, id, it) } }
                 val akt = withContext(Dispatchers.IO) { CadSpeicher.laden(app, id) } ?: return@launch
                 val neu = akt.copy(fotos = akt.fotos + namen, geaendert = System.currentTimeMillis())
@@ -216,7 +208,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     var nachricht by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize()) {
-        Kopf(entwurf.name, "Fotos zu CAD · Maße in mm") { CadAnsicht.entwurfId = null }
+        Kopf(entwurf.name, "CAD Skill · " + (if (entwurf.ausIdee) "Entwurf aus Idee · " else "") + "Maße in mm") { CadAnsicht.entwurfId = null }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val breit = maxWidth >= 760.dp
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -244,25 +236,39 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
 
                 // ---- Astra
                 if (bearbeitbar) Abschnitt("Auswertung mit GPT-6.3 Astra") {
-                    val start = CadLauf.laeuft[id]
+                    val start = CadAuswertung.laeuft[id]
                     if (start != null) {
                         var sek by remember { mutableIntStateOf(0) }
                         LaunchedEffect(start) { while (true) { sek = ((System.currentTimeMillis() - start) / 1000).toInt(); delay(1000) } }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text("Astra wertet ${entwurf.fotos.size} Foto(s) aus … $sek s", color = f.text, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                            Text((if (entwurf.fotos.isEmpty()) "Astra entwirft das Teil … " else "Astra wertet ${entwurf.fotos.size} Foto(s) aus … ") + "$sek s", color = f.text, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
                         }
                     } else {
-                        Eingabe(nachricht, { nachricht = it }, if (entwurf.fragen.isEmpty()) "Optional: Hinweis an Astra" else "Antwort auf Astras Fragen", Modifier.fillMaxWidth(), einzeilig = false)
-                        Knopf(if (entwurf.bauplan == null) "Fotos mit Astra auswerten" else "Erneut mit Astra auswerten", Modifier.fillMaxWidth().padding(top = 8.dp),
-                            unterdruecken = { entwurf.fotos.isEmpty() }) {
+                        val platz = when {
+                            entwurf.fragen.isNotEmpty() -> "Antwort auf Astras Fragen"
+                            entwurf.fotos.isEmpty() && entwurf.bauplan == null -> "Objektidee beschreiben (ohne Fotos) …"
+                            else -> "Optional: Hinweis an Astra"
+                        }
+                        Eingabe(nachricht, { nachricht = it }, platz, Modifier.fillMaxWidth(), einzeilig = false)
+                        Knopf(if (entwurf.bauplan == null) (if (entwurf.fotos.isEmpty()) "Entwurf mit Astra beginnen" else "Fotos mit Astra auswerten") else "Erneut mit Astra auswerten",
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            unterdruecken = { entwurf.fotos.isEmpty() && entwurf.idee.isBlank() && nachricht.isBlank() }) {
                             val text = nachricht.trim()
                             nachricht = ""
-                            astraStarten(app, vm, id, text)
+                            scope.launch {
+                                // Ohne Fotos begonnen: Die erste Beschreibung ist die Objektidee, alle Zahlen bleiben Vorschläge.
+                                if (entwurf.fotos.isEmpty() && entwurf.idee.isBlank() && text.isNotEmpty()) {
+                                    val neu = entwurf.copy(ausIdee = true, idee = text, geaendert = System.currentTimeMillis())
+                                    e = neu
+                                    withContext(Dispatchers.IO) { CadSpeicher.speichern(app, neu) }
+                                }
+                                CadAuswertung.starten(app, vm.kiZugang, id, text)
+                            }
                         }
-                        if (entwurf.fotos.isEmpty()) Text("Erst mindestens ein Foto aufnehmen.", color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        if (entwurf.fotos.isEmpty() && entwurf.idee.isBlank()) Text("Fotos aufnehmen oder die Objektidee beschreiben.", color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     }
-                    CadLauf.fehler[id]?.let { Text(it, color = f.gefahr, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+                    CadAuswertung.fehler[id]?.let { Text(it, color = f.gefahr, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
                     if (entwurf.erkannt.isNotBlank()) Text(entwurf.erkannt, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
                     if (entwurf.nichtAbbildbar.isNotBlank()) Text("Nicht abbildbar: " + entwurf.nichtAbbildbar, color = f.gefahr, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                     entwurf.fragen.forEach { q ->
@@ -290,10 +296,10 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                 // ---- Prüfung
                 if (angezeigt.bauplan != null) Abschnitt("Prüfung") {
                     pruefung.widersprueche.forEach { Text("⚠ " + it.text, color = f.gefahr, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp)) }
-                    if (pruefung.ungemessen.isNotEmpty()) Text("Noch zu messen: " + pruefung.ungemessen.joinToString(", ") + ". STEP, 3MF und STL gibt es erst, wenn alle gemessen sind.",
+                    if (pruefung.ungemessen.isNotEmpty()) Text((if (angezeigt.ausIdee) "Noch festzulegen: " else "Noch zu messen: ") + pruefung.ungemessen.joinToString(", ") + ". STEP, 3MF und STL gibt es erst, wenn alle feststehen.",
                         color = Color(0xFFE08A1E), fontSize = 14.sp)
                     if (pruefung.fehlend.isNotEmpty()) Text("Ohne Wert (Vorschau mit Platzhalter ${mm(PLATZHALTER)} mm): " + pruefung.fehlend.joinToString(", "), color = f.gefahr, fontSize = 13.sp)
-                    if (pruefung.exportbereit) Text("Alle Maße gemessen und widerspruchsfrei.", color = f.erfolg, fontSize = 14.sp)
+                    if (pruefung.exportbereit) Text(if (angezeigt.ausIdee) "Alle Maße festgelegt und widerspruchsfrei." else "Alle Maße gemessen und widerspruchsfrei.", color = f.erfolg, fontSize = 14.sp)
                     angezeigt.annahmen.forEach { Text("Annahme: $it", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
                 }
 
@@ -313,7 +319,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                 if (angezeigt.bauplan != null) Abschnitt("Maße (mm)") {
                     val benutzt = angezeigt.benutzt
                     angezeigt.masse.filter { it.buchstabe in benutzt }.forEach { m ->
-                        MassZeile(m, auswahl == m.buchstabe, bearbeitbar, { auswahl = m.buchstabe }) { wert ->
+                        MassZeile(m, angezeigt.wertWort(m), auswahl == m.buchstabe, bearbeitbar, { auswahl = m.buchstabe }) { wert ->
                             aendern(entwurf.copy(masse = entwurf.masse.map { if (it.buchstabe == m.buchstabe) it.copy(wert = wert) else it }))
                         }
                     }
@@ -360,34 +366,6 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     }
 }
 
-private fun astraStarten(app: android.content.Context, vm: AppViewModel, id: String, nachricht: String) {
-    if (CadLauf.laeuft.containsKey(id)) return
-    CadLauf.laeuft[id] = System.currentTimeMillis()
-    CadLauf.fehler.remove(id)
-    CadLauf.bereich.launch {
-        try {
-            val vorher = withContext(Dispatchers.IO) { CadSpeicher.laden(app, id) } ?: return@launch
-            val mitNachricht = if (nachricht.isBlank()) vorher else vorher.copy(verlauf = vorher.verlauf + Verlaufseintrag("frank", nachricht, System.currentTimeMillis()))
-            val antwort = CadExport.astraFragen(app, vm.kiZugang, mitNachricht, nachricht)
-            // Auf den neuesten Stand anwenden: Messwerte, die Frank währenddessen eingetragen hat, bleiben.
-            withContext(Dispatchers.IO) {
-                val akt = CadSpeicher.laden(app, id) ?: return@withContext
-                val basis = if (nachricht.isBlank()) akt else akt.copy(verlauf = akt.verlauf + Verlaufseintrag("frank", nachricht, System.currentTimeMillis()))
-                val erg = CadAstra.uebernehmen(basis, antwort)
-                val (neu, _) = if (erg.entwurf.bauplan != null) erg.entwurf.versionSichern("Astra-Auswertung") else erg.entwurf to null
-                CadSpeicher.speichern(app, neu)
-            }
-            de.frank.jarvis.observability.Logbuch.aktion("Fotos zu CAD", "Astra-Auswertung fertig")
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            CadLauf.fehler[id] = "Auswertung fehlgeschlagen: " + (t.message ?: t.javaClass.simpleName)
-        } finally {
-            CadLauf.laeuft.remove(id)
-            CadLauf.fertig++
-        }
-    }
-}
-
 @Composable
 private fun Abschnitt(titel: String, inhalt: @Composable ColumnScope.() -> Unit) {
     val f = LocalFarben.current
@@ -420,7 +398,7 @@ private fun AnsichtBild(a: Ansicht, e: Entwurf, auswahl: String?, modifier: Modi
 }
 
 @Composable
-private fun MassZeile(m: Mass, gewaehlt: Boolean, bearbeitbar: Boolean, waehlen: () -> Unit, setzen: (Double?) -> Unit) {
+private fun MassZeile(m: Mass, wertWort: String, gewaehlt: Boolean, bearbeitbar: Boolean, waehlen: () -> Unit, setzen: (Double?) -> Unit) {
     val f = LocalFarben.current
     val farbe = Color(ZeichnungMaler.farbe(m.status))
     var text by remember(m.buchstabe, m.wert) { mutableStateOf(m.wert?.let { mm(it) } ?: "") }
@@ -435,9 +413,9 @@ private fun MassZeile(m: Mass, gewaehlt: Boolean, bearbeitbar: Boolean, waehlen:
             Text(m.name, color = f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (m.messhinweis.isNotBlank()) Text(m.messhinweis, color = f.textLeise, fontSize = 12.sp)
             val stand = when (m.status) {
-                MassStatus.GEMESSEN -> "gemessen" + (m.schaetzung?.let { " · Foto-Schätzung ≈ ${mm(it)}" } ?: "")
-                MassStatus.GESCHAETZT -> "≈ ${mm(m.schaetzung!!)} mm, ${m.schaetzart.titel} – bitte messen"
-                MassStatus.FEHLT -> "offen – bitte messen"
+                MassStatus.GEMESSEN -> wertWort + (m.schaetzung?.takeIf { !m.festgelegt }?.let { " · " + (if (m.schaetzart == Schaetzart.VORSCHLAG) "Vorschlag" else "Foto-Schätzung") + " ≈ ${mm(it)}" } ?: "")
+                MassStatus.GESCHAETZT -> "≈ ${mm(m.schaetzung!!)} mm, ${m.schaetzart.titel}, nicht gemessen – " + if (m.schaetzart == Schaetzart.VORSCHLAG) "bitte festlegen" else "bitte messen"
+                MassStatus.FEHLT -> "offen – bitte " + if (wertWort == "festgelegt") "festlegen" else "messen"
             }
             Text(stand, color = farbe, fontSize = 12.sp)
         }

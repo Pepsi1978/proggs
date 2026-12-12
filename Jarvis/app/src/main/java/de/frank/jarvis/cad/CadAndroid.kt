@@ -29,7 +29,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.max
 
-/** Öffnet und schließt das Plugin „Fotos zu CAD“ (Vollbild über den Reitern). */
+/** Öffnet und schließt den CAD Skill (Vollbild über den Reitern). */
 object CadAnsicht {
     var offen by mutableStateOf(false)
     /** Geöffneter Entwurf; null = Übersicht. */
@@ -163,7 +163,7 @@ object CadExport {
         val f = CanvasFlaeche(seite.canvas)
         f.flaeche(0f, 0f, bw.toFloat(), bh.toFloat(), ZeichnungMaler.PAPIER)
         f.text(24f, 30f, "${e.name} – Version ${v.nr}", 16f, true, ZeichnungMaler.KANTE)
-        f.text(24f, 46f, "Maße in mm · Stand ${stand(v.zeit)} · grün = gemessen, orange ≈ geschätzt, rot ? = offen", 9f, false, ZeichnungMaler.VERDECKT)
+        f.text(24f, 46f, "Maße in mm · Stand ${stand(v.zeit)} · " + ZeichnungMaler.LEGENDE, 9f, false, ZeichnungMaler.VERDECKT)
         val tabB = 230f
         val spalten = if (ansichten.size > 2) 2 else ansichten.size.coerceAtLeast(1)
         val zeilen = (ansichten.size + spalten - 1) / spalten
@@ -177,7 +177,7 @@ object CadExport {
         f.text(x, y, "Maßtabelle (mm)", 11f, true, ZeichnungMaler.KANTE)
         e.masse.filter { it.buchstabe in e.benutzt }.forEach { m ->
             y += 15f
-            val wert = when (m.status) { MassStatus.GEMESSEN -> mm(m.wert!!) + " mm"; MassStatus.GESCHAETZT -> "≈ " + mm(m.schaetzung!!) + " mm GESCHÄTZT"; else -> "? OFFEN" }
+            val wert = when (m.status) { MassStatus.GEMESSEN -> mm(m.wert!!) + " mm"; MassStatus.GESCHAETZT -> "≈ " + mm(m.schaetzung!!) + if (m.schaetzart == Schaetzart.VORSCHLAG) " mm VORSCHLAG" else " mm GESCHÄTZT"; else -> "? OFFEN" }
             f.text(x, y, "${m.buchstabe}  $wert", 9.5f, true, ZeichnungMaler.farbe(m.status))
             y += 11f
             f.text(x + 14f, y, m.name.take(42), 8f, false, ZeichnungMaler.VERDECKT)
@@ -218,7 +218,7 @@ object CadExport {
         val titel = "CAD: ${p.entwurf.name} V${p.version.nr}"
         val speicher = de.frank.jarvis.ablage.AblageZentrale.speicher(c)
         (p.dateien + fotos).forEach { f ->
-            speicher.uebernimmBytes(titel, f.readBytes(), f.name, mime(f), herkunft = "Fotos zu CAD", beschreibung = "Version ${p.version.nr}, Maße in mm")
+            speicher.uebernimmBytes(titel, f.readBytes(), f.name, mime(f), herkunft = "CAD Skill", beschreibung = "Version ${p.version.nr}, Maße in mm")
         }
         de.frank.jarvis.ablage.AblageSync.anstossen()
         return titel
@@ -262,12 +262,12 @@ object CadExport {
     fun programmiererAuftrag(p: CadPaket, mitFotos: Int): String {
         val e = p.entwurf
         val b = StringBuilder()
-        b.append("Weiterbearbeitung eines Teils aus dem Jarvis-Plugin „Fotos zu CAD“: ${e.name}, Version ${p.version.nr} (${stand(p.version.zeit)}).\n")
+        b.append("Weiterbearbeitung eines Teils aus dem Jarvis-Plugin „CAD Skill“: ${e.name}, Version ${p.version.nr} (${stand(p.version.zeit)}).\n")
         b.append("Angehängt sind ausschließlich Dateien dieser Version: ").append(p.dateien.joinToString(", ") { it.name })
         if (mitFotos > 0) b.append(" sowie $mitFotos von mir ausgewählte Referenzfoto(s)")
         b.append(".\n")
         if (!p.cadDateien) b.append("STEP, 3MF und STL fehlen, weil noch nicht alle Maße gemessen bzw. widerspruchsfrei sind; die parametrische Quelle (JSON) und die Zeichnung sind dabei.\n")
-        b.append("Alle Maße in mm. Gemessene Werte sind verbindlich; GESCHÄTZT und OFFEN sind nicht gemessen und dürfen nicht als Messwert gelten.\n\n")
+        b.append("Alle Maße in mm. Gemessene oder festgelegte Werte sind verbindlich; GESCHÄTZT, VORSCHLAG und OFFEN sind nicht gemessen und dürfen nicht als Messwert gelten.\n\n")
         b.append(CadDateien.masstabelle(e, p.version.nr).lines().drop(4).joinToString("\n").trim()).append("\n\n")
         b.append("Bitte bearbeite das Teil so weiter, wie ich es dir unten sage, und bereite die Druckdatei (3MF) für den vorhandenen Slicer- und Druckweg vor. ")
         b.append("Starte keinen Druck automatisch; der Druckstart bleibt bei mir.\n\nWas geändert werden soll: ")

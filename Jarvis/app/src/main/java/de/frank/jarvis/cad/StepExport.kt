@@ -145,7 +145,7 @@ object StepExport {
             val appCtx = e("APPLICATION_CONTEXT('core data for automotive mechanical design processes')")
             e("APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#$appCtx)")
             val prodCtx = e("PRODUCT_CONTEXT('',#$appCtx,'mechanical')")
-            val produkt = e("PRODUCT('${text(name)}','${text(name)}','Fotos zu CAD (Jarvis)',(#$prodCtx))")
+            val produkt = e("PRODUCT('${text(name)}','${text(name)}','CAD Skill (Jarvis)',(#$prodCtx))")
             e("PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(#$produkt))")
             val form = e("PRODUCT_DEFINITION_FORMATION('','',#$produkt)")
             val defCtx = e("PRODUCT_DEFINITION_CONTEXT('part definition',#$appCtx,'design')")
@@ -153,8 +153,8 @@ object StepExport {
             val shape = e("PRODUCT_DEFINITION_SHAPE('','',#$def)")
             e("SHAPE_DEFINITION_REPRESENTATION(#$shape,#$darst)")
             return "ISO-10303-21;\nHEADER;\n" +
-                "FILE_DESCRIPTION(('Fotos zu CAD - ${text(name)} - Masse in mm'),'2;1');\n" +
-                "FILE_NAME('${text(name)}.step','$zeit',('Jarvis'),(''),'Jarvis Fotos zu CAD','Jarvis','');\n" +
+                "FILE_DESCRIPTION(('CAD Skill - ${text(name)} - Masse in mm'),'2;1');\n" +
+                "FILE_NAME('${text(name)}.step','$zeit',('Jarvis'),(''),'Jarvis CAD Skill','Jarvis','');\n" +
                 "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n" +
                 daten + "ENDSEC;\nEND-ISO-10303-21;\n"
         }

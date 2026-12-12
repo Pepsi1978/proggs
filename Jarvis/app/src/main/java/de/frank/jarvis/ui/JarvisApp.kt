@@ -152,7 +152,7 @@ fun JarvisApp(vm: AppViewModel, activity: ComponentActivity) {
                 // Geöffnete Liste im Vollbild ohne Leiste, scrollbar; die Zurück-Geste führt zur Listen-Übersicht unter Tools.
                 ListenBildschirm(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding())
             } else if (!vm.gesperrt && de.frank.jarvis.cad.CadAnsicht.offen) {
-                // Plugin „Fotos zu CAD“ im Vollbild über die ganze Breite (Tablet und Fold: Ansichten zweispaltig).
+                // CAD Skill im Vollbild über die ganze Breite (Tablet und Fold: Ansichten zweispaltig).
                 CadBildschirm(vm, Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding())
             } else if (!vm.gesperrt && de.frank.jarvis.bio.presentation.BioAnsicht.offen) {
                 de.frank.jarvis.bio.presentation.BioBereich(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding())

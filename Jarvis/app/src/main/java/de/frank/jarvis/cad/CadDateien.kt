@@ -19,7 +19,7 @@ object CadDateien {
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         xml.append("<model unit=\"millimeter\" xml:lang=\"de-DE\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n")
         xml.append(" <metadata name=\"Title\">").append(xmlText(name)).append("</metadata>\n")
-        xml.append(" <metadata name=\"Application\">Jarvis Fotos zu CAD</metadata>\n")
+        xml.append(" <metadata name=\"Application\">Jarvis CAD Skill</metadata>\n")
         xml.append(" <resources>\n  <object id=\"1\" type=\"model\" name=\"").append(xmlText(name)).append("\">\n   <mesh>\n    <vertices>\n")
         for (i in ecken.indices step 3) xml.append("     <vertex x=\"").append(z(ecken[i])).append("\" y=\"").append(z(ecken[i + 1])).append("\" z=\"").append(z(ecken[i + 2])).append("\"/>\n")
         xml.append("    </vertices>\n    <triangles>\n")
@@ -42,7 +42,7 @@ object CadDateien {
     fun stl(netz: Netz, name: String): ByteArray {
         val n = netz.dreiecke
         val buf = ByteBuffer.allocate(84 + 50 * n).order(ByteOrder.LITTLE_ENDIAN)
-        val kopf = "Jarvis Fotos zu CAD: ${name.filter { it.code in 32..126 }} - Einheit mm".toByteArray(Charsets.US_ASCII).copyOf(80)
+        val kopf = "Jarvis CAD Skill: ${name.filter { it.code in 32..126 }} - Einheit mm".toByteArray(Charsets.US_ASCII).copyOf(80)
         buf.put(kopf).putInt(n)
         val p = netz.pos
         for (t in 0 until n) {
@@ -75,11 +75,11 @@ object CadDateien {
     /** OpenSCAD-Quelle: Maße als Variablen, Geometrie als Formel daraus (parametrisch weiterbearbeitbar). */
     fun scad(e: Entwurf, g: Geometrie): String {
         val b = StringBuilder()
-        b.append("// Fotos zu CAD (Jarvis): ").append(e.name).append("\n// Alle Maße in mm. Werte hier ändern, die Geometrie folgt.\n")
+        b.append("// CAD Skill (Jarvis): ").append(e.name).append("\n// Alle Maße in mm. Werte hier ändern, die Geometrie folgt.\n")
         g.plan.buchstaben().forEach { bu ->
             val m = e.mass(bu)
             b.append(bu).append(" = ").append(zahl(g.werte.getValue(bu))).append(";  // ").append(m?.name.orEmpty())
-                .append(" (").append(statusText(m)).append(")\n")
+                .append(" (").append(statusText(e, m)).append(")\n")
         }
         b.append("\$fn = 128;\n\n")
         when (val p = g.plan) {
@@ -102,9 +102,9 @@ object CadDateien {
         return b.toString()
     }
 
-    fun statusText(m: Mass?): String = when (m?.status) {
-        MassStatus.GEMESSEN -> "gemessen"
-        MassStatus.GESCHAETZT -> "GESCHÄTZT, " + m.schaetzart.titel + ", nicht gemessen"
+    fun statusText(e: Entwurf, m: Mass?): String = when (m?.status) {
+        MassStatus.GEMESSEN -> e.wertWort(m)
+        MassStatus.GESCHAETZT -> (if (m.schaetzart == Schaetzart.VORSCHLAG) "VORSCHLAG (Entwurf)" else "GESCHÄTZT, " + m.schaetzart.titel) + ", nicht gemessen"
         else -> "OFFEN, Platzhalter ${zahl(PLATZHALTER)} mm"
     }
 
@@ -112,13 +112,13 @@ object CadDateien {
     fun masstabelle(e: Entwurf, version: Int?): String {
         val b = StringBuilder()
         b.append("# ").append(e.name).append(if (version != null) " – Version $version" else "").append("\n\n")
-        b.append("Alle Maße in Millimeter (mm). Gemessene Werte sind verbindlich; GESCHÄTZT und OFFEN sind nicht gemessen.\n\n")
+        b.append("Alle Maße in Millimeter (mm). Gemessene oder festgelegte Werte sind verbindlich; GESCHÄTZT, VORSCHLAG und OFFEN sind nicht gemessen.\n\n")
         b.append("| Maß | Bedeutung | Wert (mm) | Status | Messpunkte |\n|---|---|---|---|---|\n")
         val benutzt = e.benutzt
         e.masse.filter { it.buchstabe in benutzt }.forEach { m ->
             val wert = when (m.status) { MassStatus.GEMESSEN -> mm(m.wert!!); MassStatus.GESCHAETZT -> "≈ " + mm(m.schaetzung!!); else -> "?" }
             b.append("| ").append(m.buchstabe).append(" | ").append(m.name.zelle()).append(" | ").append(wert).append(" | ")
-                .append(statusText(m).zelle()).append(" | ").append(m.messhinweis.zelle()).append(" |\n")
+                .append(statusText(e, m).zelle()).append(" | ").append(m.messhinweis.zelle()).append(" |\n")
         }
         val pr = pruefen(e)
         if (pr.widersprueche.isNotEmpty()) { b.append("\nWidersprüche:\n"); pr.widersprueche.forEach { b.append("- ").append(it.text).append('\n') } }
@@ -128,7 +128,7 @@ object CadDateien {
 
     /** Parametrische Quelle als JSON: Bauplan, Maße mit Status, Annahmen. */
     fun quelle(e: Entwurf, version: Int?): String = JSONObject()
-        .put("format", "jarvis-fotos-zu-cad/1").put("einheit", "mm").put("name", e.name).put("version", version ?: JSONObject.NULL)
+        .put("format", "jarvis-cad-skill/1").put("einheit", "mm").put("name", e.name).put("version", version ?: JSONObject.NULL)
         .put("bauplan", e.bauplan?.json() ?: JSONObject.NULL)
         .put("masse", org.json.JSONArray(e.masse.filter { it.buchstabe in e.benutzt }.map { it.json().put("status", it.status.name.lowercase(Locale.ROOT)) }))
         .put("annahmen", org.json.JSONArray(e.annahmen))

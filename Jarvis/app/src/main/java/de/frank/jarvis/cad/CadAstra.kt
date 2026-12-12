@@ -11,7 +11,7 @@ import kotlin.math.max
  */
 object CadAstra {
 
-    const val ANWEISUNG = """Du bist der Vermessungs-Assistent im Jarvis-Plugin „Fotos zu CAD“. Frank fotografiert ein einfaches Haushaltsteil (etwa eine Abdeckkappe, einen Abstandshalter, eine Hülse, eine Lochplatte) aus mehreren Blickwinkeln. Werte ALLE Fotos gemeinsam aus und beschreibe das Teil als parametrischen Bauplan aus genau einer der beiden Familien:
+    const val ANWEISUNG = """Du bist der Konstruktions-Assistent im Jarvis-Plugin „CAD Skill“. Entweder fotografiert Frank ein einfaches Haushaltsteil (etwa eine Abdeckkappe, einen Abstandshalter, eine Hülse, eine Lochplatte) aus mehreren Blickwinkeln – dann werte ALLE Fotos gemeinsam aus –, oder er beschreibt nur eine Objektidee ohne Foto – dann entwirfst du das Teil aus seiner Beschreibung. Beschreibe das Teil als parametrischen Bauplan aus genau einer der beiden Familien:
 
 1. "drehteil": rotationssymmetrisch um eine senkrechte Achse. "stufen" = Außenabschnitte von unten nach oben, je {"d": Durchmesser, "h": Höhe}. "bohrung_unten" = Bohrungsstufen von der Unterseite nach innen, je {"d", "t" (Tiefe dieser Stufe)}; "t": "durch" nur als einzige/letzte Bohrung von unten, wenn sie durch das ganze Teil geht. "bohrung_oben" = dasselbe von der Oberseite. Kappe = Bohrung von unten, deren Tiefe kleiner als die Höhe ist.
 2. "platte": quaderförmig mit "l" (Länge, x), "b" (Breite, y), "h" (Höhe, z) und senkrechten Durchgangslöchern "loecher" je {"d", "x", "y"}; x/y = Lochmitte ab linker bzw. vorderer Kante oder "mitte".
@@ -20,7 +20,8 @@ Jedes Maß im Bauplan ist ein Buchstabe, der in "masse" erklärt wird. Keine Zah
 
 Regeln:
 - Bereits vorhandene Buchstaben behalten ihre Bedeutung: dasselbe Maß bekommt wieder denselben Buchstaben. Neue Maße bekommen nur die Buchstaben, die dir als frei genannt werden, in dieser Reihenfolge.
-- Gemessene Werte (MESSWERT) sind verbindlich: nie ändern, nie anzweifeln ohne Grund. Passt ein Foto deutlich nicht dazu, stelle eine Frage.
+- Gemessene oder festgelegte Werte (MESSWERT, FESTGELEGT) sind verbindlich: nie ändern, nie anzweifeln ohne Grund. Passt ein Foto deutlich nicht dazu, stelle eine Frage.
+- Ohne Fotos (Objektidee): Jede Zahl ist ein Vorschlag, "art": "vorschlag"; nichts davon ist gemessen. Frage gezielt nach den Maßen, die für den Zweck entscheiden (etwa Schraubendurchmesser, Abstand, Wandstärke), und nach offenen geometrischen Details. Halte den Entwurf einfach und druckbar.
 - "schaetzung" in mm nur, wenn du sie aus den Fotos ableiten kannst (Bezugsgröße wie Lineal, Münze, Hand, bekannte Gewinde oder Verhältnisse zu bekannten Maßen); dann "art": "foto". Ist ein Detail verdeckt oder nicht sichtbar und du nimmst etwas an, "art": "annahme" und die Annahme zusätzlich in "annahmen" nennen. Ohne jede Grundlage "schaetzung": null, "art": "unbekannt".
 - Erfinde keine verdeckte Geometrie. Ist unklar, ob etwas existiert (Bohrung durchgehend? Innenstufe? Boden geschlossen?), frage gezielt nach einem bestimmten weiteren Foto oder Maß ("fragen", "art": "foto" oder "mass").
 - "messhinweis": in einem kurzen Satz, zwischen welchen zwei Punkten oder Kanten Frank mit welchem Werkzeug misst (Messschieber außen/innen/Tiefe).
@@ -36,13 +37,15 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
     fun anfrage(e: Entwurf, nachricht: String): String {
         val b = StringBuilder()
         b.append("Anzahl Fotos: ").append(e.fotos.size).append(".\n")
+        if (e.fotos.isEmpty()) b.append("Keine Fotos: Entwurf aus Franks Objektidee, alle Zahlen sind Vorschläge.\n")
+        if (e.idee.isNotBlank()) b.append("Franks Objektidee: ").append(e.idee).append('\n')
         if (e.bauplan != null) b.append("Bisheriger Bauplan: ").append(e.bauplan.json()).append('\n')
         if (e.masse.isNotEmpty()) {
             b.append("Bisherige Maße:\n")
             e.masse.forEach { m ->
                 b.append("- ").append(m.buchstabe).append(": ").append(m.name)
                 when {
-                    m.wert != null -> b.append(" = MESSWERT ").append(CadDateien.zahl(m.wert)).append(" mm (verbindlich)")
+                    m.wert != null -> b.append(if (e.wertWort(m) == "festgelegt") " = FESTGELEGT " else " = MESSWERT ").append(CadDateien.zahl(m.wert)).append(" mm (verbindlich)")
                     m.schaetzung != null -> b.append(" ≈ ").append(CadDateien.zahl(m.schaetzung)).append(" mm (Schätzung, ").append(m.schaetzart.kennung).append(")")
                     else -> b.append(" (offen)")
                 }
@@ -90,7 +93,9 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
                 if (b.isNotEmpty()) umlegen[b] = neu
                 b = neu
             } else belegt += b
-            Mass(b, m.optString("name").ifBlank { "Maß $b" }, m.optString("messhinweis"), null, m.zahl("schaetzung"), Schaetzart.aus(m.optString("art")))
+            // Ohne Fotos gibt es nichts zu schätzen: Jede Zahl bleibt ein Vorschlag.
+            val art = if (alt.fotos.isEmpty()) Schaetzart.VORSCHLAG else Schaetzart.aus(m.optString("art"))
+            Mass(b, m.optString("name").ifBlank { "Maß $b" }, m.optString("messhinweis"), null, m.zahl("schaetzung"), art)
         }.distinctBy { it.buchstabe }
 
         val planRoh = o.optJSONObject("bauplan")
@@ -109,7 +114,7 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
         val benutzt = plan?.buchstaben().orEmpty()
         neueMasse.forEach { n ->
             val a = alt.mass(n.buchstabe)
-            masse += n.copy(wert = a?.wert, name = n.name.ifBlank { a?.name.orEmpty() }, messhinweis = n.messhinweis.ifBlank { a?.messhinweis.orEmpty() })
+            masse += n.copy(wert = a?.wert, festgelegt = a?.festgelegt ?: false, name = n.name.ifBlank { a?.name.orEmpty() }, messhinweis = n.messhinweis.ifBlank { a?.messhinweis.orEmpty() })
             if (a?.wert != null && n.schaetzung != null) {
                 val abw = abs(a.wert - n.schaetzung)
                 if (abw > 2.0 && abw > 0.25 * max(a.wert, n.schaetzung))

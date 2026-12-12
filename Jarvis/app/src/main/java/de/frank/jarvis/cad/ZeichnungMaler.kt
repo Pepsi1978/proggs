@@ -35,6 +35,8 @@ object ZeichnungMaler {
     const val GESCHAETZT = 0xFFC2410C.toInt()
     const val OFFEN = 0xFFDC2626.toInt()
 
+    const val LEGENDE = "grün = gemessen oder festgelegt, orange ≈ geschätzt oder Vorschlag (nicht gemessen), rot ? = offen"
+
     fun farbe(s: MassStatus) = when (s) { MassStatus.GEMESSEN -> GEMESSEN; MassStatus.GESCHAETZT -> GESCHAETZT; MassStatus.FEHLT -> OFFEN }
 
     /** Beschriftung eines Maßes: „A Ø24“, geschätzt „A ≈Ø24“, offen „A ?“. */
@@ -192,7 +194,7 @@ object ZeichnungsBlatt {
         val f = SvgFlaeche()
         f.flaeche(0f, 0f, breite, hoehe, ZeichnungMaler.PAPIER)
         f.text(rand, rand + 18f, e.name + (if (version != null) " – Version $version" else ""), 20f, true, ZeichnungMaler.KANTE)
-        f.text(rand, rand + 38f, "Maße in mm · Stand $stand · grün = gemessen, orange ≈ geschätzt, rot ? = offen", 12f, false, ZeichnungMaler.VERDECKT)
+        f.text(rand, rand + 38f, "Maße in mm · Stand $stand · " + ZeichnungMaler.LEGENDE, 12f, false, ZeichnungMaler.VERDECKT)
         ansichten.forEachIndexed { i, a ->
             val x = rand + (i % spalten) * (zw + 12f); val y = rand + 50f + (i / spalten) * (zh + 12f)
             ZeichnungMaler.male(a, e, f, x, y, zw, zh, 1f)
@@ -201,7 +203,7 @@ object ZeichnungsBlatt {
         f.text(rand, y, "Maßtabelle (mm)", 14f, true, ZeichnungMaler.KANTE)
         tabelle.forEach { m ->
             y += 18f
-            val wert = when (m.status) { MassStatus.GEMESSEN -> mm(m.wert!!) + " mm"; MassStatus.GESCHAETZT -> "≈ " + mm(m.schaetzung!!) + " mm (GESCHÄTZT)"; else -> "? (OFFEN)" }
+            val wert = when (m.status) { MassStatus.GEMESSEN -> mm(m.wert!!) + " mm"; MassStatus.GESCHAETZT -> "≈ " + mm(m.schaetzung!!) + " mm"; else -> "?" } + " – " + CadDateien.statusText(e, m)
             f.text(rand, y, "${m.buchstabe}  ${m.name}: $wert", 12f, false, ZeichnungMaler.farbe(m.status))
         }
         e.annahmen.forEach { y += 18f; f.text(rand, y, "Annahme: $it", 12f, false, ZeichnungMaler.GESCHAETZT) }

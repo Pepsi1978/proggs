@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * Datenmodell des Plugins „Fotos zu CAD“ (reines Kotlin, ohne Android): ein Entwurf mit Fotos, einem parametrischen
+ * Datenmodell des CAD Skills (reines Kotlin, ohne Android): ein Entwurf mit Fotos, einem parametrischen
  * Bauplan und der Maßliste. Jedes Maß trägt einen festen Buchstaben, der sich nach der Vergabe nie mehr ändert.
  * Messwerte ([Mass.wert]) sind verbindlich; Schätzungen aus Fotos und Annahmen stehen getrennt und gekennzeichnet daneben.
  */
@@ -13,6 +13,8 @@ import java.util.Locale
 enum class Schaetzart(val kennung: String, val titel: String) {
     FOTO("foto", "aus Fotos geschätzt"),
     ANNAHME("annahme", "Annahme, auf den Fotos nicht sichtbar"),
+    /** Bei einer beschriebenen Objektidee: Astras Vorschlag, nie gemessen. */
+    VORSCHLAG("vorschlag", "Vorschlag (Entwurf)"),
     UNBEKANNT("unbekannt", "unbekannt");
 
     companion object {
@@ -32,6 +34,8 @@ data class Mass(
     /** Schätzung von Astra in mm; nur Vorschau, nie verbindlich. */
     val schaetzung: Double? = null,
     val schaetzart: Schaetzart = Schaetzart.UNBEKANNT,
+    /** Der Wert ist von Frank festgelegt (Objektidee oder übernommener Vorschlag), nicht nachgemessen. */
+    val festgelegt: Boolean = false,
 ) {
     val wirksam: Double? get() = wert ?: schaetzung
     val status: MassStatus get() = when {
@@ -43,7 +47,7 @@ data class Mass(
     fun json(): JSONObject = JSONObject()
         .put("buchstabe", buchstabe).put("name", name).put("messhinweis", messhinweis)
         .put("wert", wert ?: JSONObject.NULL).put("schaetzung", schaetzung ?: JSONObject.NULL)
-        .put("schaetzart", schaetzart.kennung)
+        .put("schaetzart", schaetzart.kennung).put("festgelegt", festgelegt)
 
     companion object {
         fun aus(o: JSONObject) = Mass(
@@ -53,6 +57,7 @@ data class Mass(
             wert = o.zahl("wert"),
             schaetzung = o.zahl("schaetzung"),
             schaetzart = Schaetzart.aus(o.optString("schaetzart")),
+            festgelegt = o.optBoolean("festgelegt"),
         )
     }
 }
@@ -153,7 +158,13 @@ data class Entwurf(
     val vergeben: Set<String> = emptySet(),
     val verlauf: List<Verlaufseintrag> = emptyList(),
     val versionen: List<CadVersion> = emptyList(),
+    /** Entwurf aus einer beschriebenen Objektidee (ohne Fotos begonnen): Werte sind festgelegt, nicht gemessen. */
+    val ausIdee: Boolean = false,
+    val idee: String = "",
 ) {
+    /** Wie ein von Frank eingetragener Wert heißt: „gemessen“ bei Fotos, „festgelegt“ bei Idee oder übernommenem Vorschlag. */
+    fun wertWort(m: Mass) = if (ausIdee || m.festgelegt) "festgelegt" else "gemessen"
+
     /** Dieser Entwurf mit dem Stand einer Version (für Anzeige, Export und Übergabe genau dieser Version). */
     fun mitVersion(v: CadVersion) = copy(bauplan = v.bauplan, masse = v.masse, annahmen = v.annahmen)
 
@@ -183,6 +194,7 @@ data class Entwurf(
         .put("vergeben", JSONArray(vergeben.sorted()))
         .put("verlauf", JSONArray(verlauf.map { JSONObject().put("rolle", it.rolle).put("text", it.text).put("zeit", it.zeit) }))
         .put("versionen", JSONArray(versionen.map { it.json() }))
+        .put("aus_idee", ausIdee).put("idee", idee)
 
     companion object {
         fun aus(o: JSONObject) = Entwurf(
@@ -200,6 +212,8 @@ data class Entwurf(
             vergeben = (o.optJSONArray("vergeben") ?: JSONArray()).strings().toSet(),
             verlauf = (o.optJSONArray("verlauf") ?: JSONArray()).objekte().map { Verlaufseintrag(it.optString("rolle"), it.optString("text"), it.optLong("zeit")) },
             versionen = (o.optJSONArray("versionen") ?: JSONArray()).objekte().map { CadVersion.aus(it) },
+            ausIdee = o.optBoolean("aus_idee"),
+            idee = o.optString("idee"),
         )
     }
 }
