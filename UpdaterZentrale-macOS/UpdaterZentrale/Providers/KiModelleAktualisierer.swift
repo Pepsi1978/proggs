@@ -36,13 +36,13 @@ struct KiModelleAktualisierer: Aktualisierer {
         guard FileManager.default.fileExists(atPath: Self.skript) else {
             return PruefErgebnis(zustand: .fehler, meldung: "Skript fehlt: " + Self.skript)
         }
-        let (erg, daten) = await Self.lauf(["pruefen"], zeit: 180)
+        let (erg, daten) = await Self.lauf(["pruefen"], zeit: 240)
         protokoll.berichte(erg.ausgabe)
         return Self.einordnen(daten, erg)
     }
 
     func aktualisieren(_ eintrag: ProgrammEintrag, _ protokoll: Fortschritt) async -> PruefErgebnis {
-        let (erg, daten) = await Self.lauf(["starten"], zeit: 300)
+        let (erg, daten) = await Self.lauf(["starten"], zeit: 540)
         protokoll.berichte(erg.ausgabe)
         guard let g = daten?["gestartet"] as? [String: Any] else {
             // Nichts zu starten (schon aktuell, Sitzung laeuft anderswo, blockiert): kein Fehler, keine Uebergabe.

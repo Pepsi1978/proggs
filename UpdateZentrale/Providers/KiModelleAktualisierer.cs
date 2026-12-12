@@ -51,7 +51,7 @@ public sealed class KiModelleAktualisierer : IAktualisierer
     {
         if (!File.Exists(Skript)) return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Skript fehlt: " + Skript);
         // Hidden logon check: `status` only reads; `pruefen` also books finished or stuck claims into the ledger.
-        var (lauf, daten) = await LaufAsync(App.FensterSichtbar ? "pruefen" : "status", TimeSpan.FromMinutes(3), abbruch);
+        var (lauf, daten) = await LaufAsync(App.FensterSichtbar ? "pruefen" : "status", TimeSpan.FromMinutes(4), abbruch);
         protokoll.Report(lauf.Ausgabe);
         return Einordnen(daten, lauf);
     }
@@ -60,7 +60,7 @@ public sealed class KiModelleAktualisierer : IAktualisierer
     {
         if (!App.FensterSichtbar)
             return new PruefErgebnis(UpdateZustand.Abgebrochen, Meldung: "Im versteckten Start wird keine Sitzung gestartet.");
-        var (lauf, daten) = await LaufAsync("starten", TimeSpan.FromMinutes(5), abbruch);
+        var (lauf, daten) = await LaufAsync("starten", TimeSpan.FromMinutes(9), abbruch);
         protokoll.Report(lauf.Ausgabe);
         if (daten is not { } d || !d.TryGetProperty("gestartet", out var g) || g.ValueKind != JsonValueKind.Object)
         {

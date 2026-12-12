@@ -29,8 +29,13 @@ Logik der Karte **„KI-Modelle“** in beiden Update-Zentralen (Windows `Update
 |---|---|---|
 | `in_arbeit` | eine Sitzung läuft (Rechner, Zeit, Versuch) | wartet; nach `claimStunden` neuer Versuch, nach `maxVersuche` → `fehler` |
 | `spaeter` | Modell für Franks Zugang noch nicht nutzbar | neuer Versuch nach `spaeterStunden` |
-| `erledigt` | eingebaut | nichts |
-| `fehler` | dauerhaft gescheitert | nichts mehr; `zuruecksetzen` gibt es wieder frei |
+| `erledigt` | eingebaut, `reste` sauber oder begründet | nichts |
+| `fehler` / `uebersprungen` | dauerhaft gescheitert bzw. von Frank nicht gewollt | Karte „aktuell“ mit Hinweis; `zuruecksetzen` gibt es wieder frei |
+| `frei` | Launcher-Start gescheitert | neuer Start, der Versuchszähler bleibt |
+
+Jeder Anspruch trägt eine Kennung (`anspruch`); der Auftrag gibt sie der Sitzung mit, und `melden --anspruch <kennung>`
+lehnt unbekannte Schlüssel und fremde (neuere) Ansprüche ab. Der Auftrag enthält nie freien Katalogtext (models.dev ist
+gemeinschaftsgepflegt): Namen bildet das Skript selbst aus Familie und Version, Kennungen werden auf sichere Zeichen gekürzt.
 
 ## Befehle
 

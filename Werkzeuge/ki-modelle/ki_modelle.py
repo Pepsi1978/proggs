@@ -172,7 +172,7 @@ def holen() -> bool:
     if SIM:
         return True
     try:
-        git("fetch", "--quiet", "origin", "main", zeit=180)
+        git("fetch", "--quiet", "origin", "main", zeit=60)
         return True
     except Exception as e:  # offline: mit dem letzten bekannten Stand weiter
         log(f"fetch fehlgeschlagen: {e}")
@@ -238,13 +238,13 @@ def sitzungs_modell(gruppen: list) -> str:
 def abrufen(url: str):
     kopf = {"User-Agent": "ki-modelle-updater/1.0", "Accept": "application/json"}
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=kopf), timeout=90) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=kopf), timeout=45) as r:
             return json.loads(r.read().decode("utf-8"))
     except Exception as e:
         # Mac-Systempython mit alter SSL-Kette, IPv6 ohne Route: curl über IPv4 als Rückfall.
         try:
-            r = subprocess.run(["curl", "-4", "-fsSL", "--max-time", "90", "-A", kopf["User-Agent"], url], capture_output=True,
-                               timeout=120, creationflags=OHNE_FENSTER)
+            r = subprocess.run(["curl", "-4", "-fsSL", "--max-time", "45", "-A", kopf["User-Agent"], url], capture_output=True,
+                               timeout=60, creationflags=OHNE_FENSTER)
             if r.returncode == 0:
                 return json.loads(r.stdout.decode("utf-8"))
         except Exception:
@@ -336,6 +336,12 @@ def nativer_slug(a: dict, kandidaten: list) -> str:
     return bereinigen(kandidaten[0]["id"]) or kandidaten[0]["id"]
 
 
+def sauber(text: str, laenge: int = 80) -> str:
+    """Katalogtext (models.dev ist gemeinschaftsgepflegt) nur als Kennung: sichere Zeichen, kurz. Der Auftrag an die
+    unbeaufsichtigte Sitzung enthält nie freien Katalogtext, sonst könnte ein Eintrag Anweisungen einschleusen."""
+    return re.sub(r"[^A-Za-z0-9._:/\[\]~ -]", "", str(text))[:laenge].strip()
+
+
 def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
     drin = eingebaut(gruppen)
     da = verfuegbar(kat)
@@ -350,9 +356,10 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
             (unbekannt if not kat.get(aid) else aktuell).append({**eintrag, "verfuegbar": None})
             continue
         if v["version"] > f["version"]:
-            neu.append({**eintrag, "verfuegbar": vtext(v["version"]), "neuerSlug": nativer_slug(a, v["kandidaten"]),
-                        "neuerName": v["kandidaten"][0]["name"],
-                        "quellen": sorted({f"{k['quelle']}: {k['id']}" for k in v["kandidaten"]}),
+            # Name und Belege selbst gebildet bzw. bereinigt, nie der freie Anzeigename aus dem Katalog.
+            neu.append({**eintrag, "verfuegbar": vtext(v["version"]), "neuerSlug": sauber(nativer_slug(a, v["kandidaten"])),
+                        "neuerName": f"{familien_name(a, familie)} {vtext(v['version'])}",
+                        "quellen": sorted({f"{sauber(k['quelle'])}: {sauber(k['id'])}" for k in v["kandidaten"]}),
                         "schluessel": schluessel(aid, familie, v["version"])})
         else:
             aktuell.append({**eintrag, "verfuegbar": vtext(v["version"])})
@@ -361,8 +368,8 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
             continue
         hoechste = max((f["version"] for (x, _), f in drin.items() if x == aid), default=())
         if hoechste and v["version"][:1] >= hoechste[:1]:
-            hinweise.append(f"Neue Familie bei {anbieter(aid)['name']}: {v['kandidaten'][0]['name']} "
-                            f"({v['kandidaten'][0]['id']}) – nicht eingebaut, keine Sitzung (nur Hinweis).")
+            hinweise.append(f"Neue Familie bei {anbieter(aid)['name']}: {sauber(v['kandidaten'][0]['name'], 60)} "
+                            f"({sauber(v['kandidaten'][0]['id'])}) – nicht eingebaut, keine Sitzung (nur Hinweis).")
     abgekuendigt = set(kat.get("_abgekuendigt", []))
     for (aid, _), f in sorted(drin.items()):
         for s in f["slugs"]:
@@ -371,9 +378,15 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
     return {"neu": neu, "aktuell": aktuell, "unbekannt": unbekannt, "hinweise": hinweise, "probleme": probleme}
 
 
-def fingerabdruck(gruppen: list) -> str:
+ABGESCHLOSSEN = ("erledigt", "spaeter", "fehler", "uebersprungen")
+
+
+def fingerabdruck(gruppen: list, buch: dict | None = None) -> str:
+    """Beleg, dass ein Lauf angekommen ist: die eingebauten Slugs plus jeder abgeschlossene Buch-Eintrag. So endet ein
+    ausstehender Lauf auch, wenn die Sitzung „später“, „fehler“ oder „übersprungen“ meldet (models.json bleibt dann)."""
     slugs = sorted(s for f in eingebaut(gruppen).values() for s in f["slugs"] + f["aeltere"])
-    return hashlib.sha256("\n".join(slugs).encode("utf-8")).hexdigest()[:16]
+    stand = sorted(f"{k}={e.get('status')}" for k, e in (buch or {}).items() if e.get("status") in ABGESCHLOSSEN)
+    return hashlib.sha256("\n".join(slugs + stand).encode("utf-8")).hexdigest()[:16]
 
 
 # ---------------------------------------------------------------- Reste des alten Modells im Repo
@@ -397,25 +410,48 @@ def suchmuster(slugs: list[str], namen: list[str]) -> list[str]:
     return sorted(x for x in w if len(x) >= 3)
 
 
+FEHLGESCHLAGEN = "(Restsuche fehlgeschlagen)"
+
+
+def nachbarn(woerter: list[str]) -> list[str]:
+    """Andere Modelle aus models.json, deren Name mit einem alten Wort beginnt (k3.1-pro-highspeed zu k3.1-pro,
+    „Kimi K3.1 Pro HighSpeed“ zu „Kimi K3.1 Pro“): eigene Familien, die bleiben und nie als Rest zählen."""
+    try:
+        gruppen, _ = models_json_lesen()
+    except Exception:
+        return []
+    alle = set()
+    for g in gruppen:
+        for m in g.get("Models", []):
+            alle.update(suchmuster([m.get("Slug", "")], [m.get("DisplayName") or ""]))
+    klein = {w.lower() for w in woerter}
+    return sorted({a for a in alle if a.lower() not in klein and any(a.lower().startswith(w) for w in klein)}, key=len, reverse=True)
+
+
 def reste(slugs: list[str], namen: list[str], ref: str = "origin/main") -> list[str]:
     """Dateien auf ref, die das alte Modell noch nennen (ohne Versionslogs, Almanache, Bücher, Profile, Tests).
-    Grenzen links und rechts: „claude-opus-5“ trifft nicht „claude-opus-5-5“, „GPT-6.3 Astra“ nicht „GPT-6.3 Astra Pro“
-    nur, wenn danach Text folgt, der zum Namen gehört (Ziffer, Punkt-Ziffer). OpenLauncher/models.json zählt nur mit
-    Models[] (KnownSyncedModelSlugs behält alte Slugs absichtlich)."""
+    Grenzen: „claude-opus-5“ trifft nicht „claude-opus-5-5“, „gpt-6.3-astra“ nicht „gpt-6.3-astra-pro“, und ein Treffer,
+    an dessen Stelle ein längeres anderes Modell aus models.json steht (k3.1-pro-highspeed), zählt nicht.
+    OpenLauncher/models.json zählt nur mit Models[] (KnownSyncedModelSlugs behält alte Slugs absichtlich).
+    Scheitert git, steht FEHLGESCHLAGEN in der Liste – nie „sauber“."""
     if SIM:
         return []
     woerter = suchmuster(slugs, namen)
     if not woerter:
         return []
-    args = ["grep", "-l", "-i", "-F"]
+    args = ["git", "-C", str(REPO), "grep", "-l", "-i", "-F"]
     for w in woerter:
         args += ["-e", w]
     try:
-        kandidaten = [z.split(":", 1)[1] for z in git(*args, ref, "--", ".", pruefen=False).splitlines() if ":" in z]
+        r = subprocess.run(args + [ref, "--", "."], capture_output=True, timeout=120, creationflags=OHNE_FENSTER)
     except Exception as e:
         log(f"Restsuche fehlgeschlagen: {e}")
-        return ["(Restsuche fehlgeschlagen)"]
-    rx = re.compile("|".join(r"(?<![\w.])" + re.escape(w) + r"(?![\w]|[.-]\d)" for w in woerter), re.I)
+        return [FEHLGESCHLAGEN]
+    if r.returncode not in (0, 1):  # 1 = keine Treffer, alles andere ist ein Fehler (falscher ref, kaputtes Repo)
+        log(f"Restsuche fehlgeschlagen: {r.stderr.decode('utf-8', 'replace').strip()[:200]}")
+        return [FEHLGESCHLAGEN]
+    kandidaten = [z.split(":", 1)[1] for z in r.stdout.decode("utf-8", "replace").splitlines() if ":" in z]
+    andere = nachbarn(woerter)
     treffer = []
     for pfad in kandidaten:
         if any(a.search(pfad) for a in AUSNAHMEN):
@@ -429,9 +465,21 @@ def reste(slugs: list[str], namen: list[str], ref: str = "origin/main") -> list[
                 inhalt = "\n".join(m.get("Slug", "") for g in json.loads(inhalt) for m in g.get("Models", []))
             except ValueError:
                 pass
-        if rx.search(inhalt):
+        if nennt_altes(inhalt, woerter, andere):
             treffer.append(pfad)
     return treffer
+
+
+def nennt_altes(text: str, woerter: list[str], andere: list[str]) -> bool:
+    """Nennt text eines der alten Wörter? Slug-Form (ohne Leerzeichen) auch ohne Bindestrich-Zusatz danach (-pro,
+    -highspeed); steht an der Trefferstelle ein längeres anderes Modell (andere), zählt der Treffer nicht."""
+    rx = re.compile("|".join(r"(?<![\w.])" + re.escape(w) + (r"(?![\w]|[.-]\d)" if " " in w else r"(?![\w]|[.-]\d|-[a-z])")
+                             for w in woerter), re.I)
+    for m in rx.finditer(text):
+        stelle = text[m.start():m.start() + 120].lower()
+        if not any(stelle.startswith(a.lower()) for a in andere):
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- Buch (atomarer Anspruch über alle Rechner)
@@ -471,7 +519,8 @@ def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[b
             else:
                 (ordner / rel).write_text(json.dumps(inhalt, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         return True, "ok"
-    for versuch in range(5):
+    # Zeitbudget: höchstens drei Versuche zu je ~2 Minuten, damit `starten` im Zeitlimit der Karte bleibt.
+    for versuch in range(3):
         if versuch:
             time.sleep(1 + versuch)
         if not holen() and versuch == 0:
@@ -505,12 +554,12 @@ def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[b
         commit = git("commit-tree", baum, "-p", basis, "-m", nachricht).strip()
         r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
-                           timeout=180, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+                           timeout=60, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         if r.returncode == 0:
-            git("fetch", "--quiet", "origin", "main", pruefen=False)
+            git("fetch", "--quiet", "origin", "main", pruefen=False, zeit=60)
             return True, "ok"
         log(f"Push ins Buch abgelehnt (Versuch {versuch + 1}): {(r.stderr or '').strip()[:200]}")
-    return False, "Push ins Buch fünfmal abgelehnt"
+    return False, "Push ins Buch dreimal abgelehnt"
 
 
 def frisch(e: dict) -> bool:
@@ -549,6 +598,8 @@ def einordnen_buch(neu: list, buch: dict, restsuche=None) -> tuple[list, list, l
         else:
             # models.json zeigt das neue Modell schon, die Sitzung ist aber nicht fertig geworden.
             rest = restsuche(n) if restsuche else []
+            if FEHLGESCHLAGEN in rest:
+                continue  # unklar: weder erledigt buchen noch neu starten, beim nächsten Prüfen wieder
             if rest:
                 offen.append({**n, "versuch": e.get("versuch", 1), "reste": rest})
             else:
@@ -576,8 +627,15 @@ def einordnen_buch(neu: list, buch: dict, restsuche=None) -> tuple[list, list, l
     return offen, laufend, blockiert, korrektur
 
 
+_RESTE_CACHE: dict = {}
+
+
 def restsuche_buch(n: dict) -> list[str]:
-    return reste(n["alteSlugs"], n["alteNamen"])
+    """Einmal je Lauf und Eintrag: buch_nachfuehren und starten fragen dieselben Reste ab."""
+    k = n["schluessel"]
+    if k not in _RESTE_CACHE:
+        _RESTE_CACHE[k] = reste(n["alteSlugs"], n["alteNamen"])
+    return _RESTE_CACHE[k]
 
 
 def android_moeglich() -> bool:
@@ -592,9 +650,9 @@ def android_moeglich() -> bool:
 
 # ---------------------------------------------------------------- Auftrag
 
-def auftrag_text(paket: list, modell: str) -> str:
+def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
     skript = "python -X utf8" if IST_WINDOWS else "python3"
-    melden = f"{skript} {SKRIPT} melden --schluessel"
+    melden = f"{skript} {SKRIPT} melden" + (f" --anspruch {kennung}" if kennung else "") + " --schluessel"
     alle = ",".join(n["schluessel"][:-5] for n in paket)
     muster = "|".join(re.sub(r"([.\[\](){}*+?|^$\\])", r"\\\1", x) for x in suchmuster([s for n in paket for s in n["alteSlugs"]], [x for n in paket for x in n["alteNamen"]]))
     v = K["vorbildCommits"]
@@ -696,15 +754,19 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
         zustand = "laeuft"  # neue Modelle warten, bis die laufende Sitzung fertig ist
     elif offen:
         zustand = "neu"
-    elif blockiert:
-        zustand = "blockiert"
     elif lage["unbekannt"]:
         zustand = "unbekannt"
     else:
+        # Auch wenn Modelle warten („später“) oder endgültig blockiert sind (fehler, übersprungen): nichts zu tun, die
+        # Karte steht auf „aktuell“ und nennt sie. Sonst böte sie für immer ein Update an, das nie startet.
         zustand = "aktuell"
     if zustand == "aktuell":
-        text = f"Alle {familien} Modellfamilien aktuell (" + ", ".join(
-            f"{a['familienName'].split(' ', 1)[-1]} {a['eingebaut']}" for a in lage["aktuell"]) + ")."
+        if blockiert:
+            text = "Keine Sitzung nötig. " + " · ".join(
+                f"{'Wartet' if n.get('wartet') else 'Blockiert'}: {n['neuerName']} – {n['grund']}" for n in blockiert) + "."
+        else:
+            text = f"Alle {familien} Modellfamilien aktuell (" + ", ".join(
+                f"{a['familienName'].split(' ', 1)[-1]} {a['eingebaut']}" for a in lage["aktuell"]) + ")."
         if lage["hinweise"]:
             text += " " + " ".join(lage["hinweise"])
     elif zustand == "fehler":
@@ -717,7 +779,7 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
         "zeilen": zeilen,
         "eingebaut": f"{familien} Familien",
         "verfuegbar": ", ".join(n["neuerName"] for n in lage["neu"]),
-        "fingerabdruck": fingerabdruck(gruppen),
+        "fingerabdruck": fingerabdruck(gruppen, buch),
         "sitzungsModell": sitzungs_modell(gruppen),
         "neu": lage["neu"],
         "offen": [n["schluessel"] for n in offen],
@@ -772,7 +834,8 @@ def befehl_starten(args) -> int:
         gestartet = {"ok": False, "text": "Dieser Rechner hat kein Android-SDK und kann Jarvis nicht bauen – die Sitzung startet ein anderer Rechner."}
     elif offen:
         modell = sitzungs_modell(gruppen)
-        anspruch = {n["schluessel"]: {"anbieter": n["anbieter"], "anbieterName": n["anbieterName"], "familie": n["familie"],
+        kennung = hashlib.sha256(f"{host()}{time.time()}{os.getpid()}".encode()).hexdigest()[:12]
+        anspruch = {n["schluessel"]: {"anspruch": kennung,"anbieter": n["anbieter"], "anbieterName": n["anbieterName"], "familie": n["familie"],
                                       "familienName": n["familienName"], "eingebaut": n["eingebaut"], "version": n["verfuegbar"],
                                       "alt": n["alteSlugs"], "alteNamen": n["alteNamen"], "aeltere": n.get("aeltere", []),
                                       "neu": n["neuerSlug"], "name": n["neuerName"], "quellen": n.get("quellen", []),
@@ -790,15 +853,17 @@ def befehl_starten(args) -> int:
                     return False, f"{k} schon {e.get('status')}"
             return True, ""
 
+        # Auftrag zuerst schreiben: steht der Anspruch im Buch, muss alles für den Start schon da sein.
+        auftraege = zustand_ordner() / "auftraege"
+        auftraege.mkdir(exist_ok=True)
+        datei = auftraege / f"ki-modelle-{dt.datetime.now():%Y%m%d-%H%M%S}.md"
+        datei.write_text(auftrag_text(offen, modell, kennung), encoding="utf-8")
         ok, grund = buch_schreiben(anspruch, f"KI-Modelle: {', '.join(n['neuerName'] for n in offen)} beansprucht von {host()}", frei)
         if not ok:
+            datei.unlink()
             gestartet = {"ok": False, "text": f"Nicht übernommen: {grund}"}
         else:
-            auftraege = zustand_ordner() / "auftraege"
-            auftraege.mkdir(exist_ok=True)
-            datei = auftraege / f"ki-modelle-{dt.datetime.now():%Y%m%d-%H%M%S}.md"
-            datei.write_text(auftrag_text(offen, modell), encoding="utf-8")
-            log(f"Beansprucht: {', '.join(anspruch)}; Auftrag {datei}")
+            log(f"Beansprucht: {', '.join(anspruch)} (Anspruch {kennung}); Auftrag {datei}")
             gestartet = {"ok": True, "auftrag": str(datei), "modell": modell, "schluessel": [k[:-5] for k in anspruch],
                          "profil": K["launcher"]["profil"], "modus": K["launcher"]["modus"], "effort": K["launcher"]["effort"],
                          "name": "UpdateZentrale: KI-Modelle " + ", ".join(n["neuerName"] for n in offen),
@@ -820,7 +885,8 @@ def befehl_status(args) -> int:
 def befehl_fingerabdruck(args) -> int:
     """Nur models.json, ohne Netz: der Beleg, ob ein Lauf angekommen ist."""
     gruppen, _ = models_json_lesen()
-    ausgeben({"zustand": "fingerabdruck", "fingerabdruck": fingerabdruck(gruppen), "zeilen": [fingerabdruck(gruppen)]}, args.json)
+    f = fingerabdruck(gruppen, buch_lesen())
+    ausgeben({"zustand": "fingerabdruck", "fingerabdruck": f, "zeilen": [f]}, args.json)
     return 0
 
 
@@ -849,8 +915,28 @@ def befehl_reste(args) -> int:
 def befehl_melden(args) -> int:
     holen()
     buch = buch_lesen()
+    schluessel = _schluessel_liste(args.schluessel)
+
+    def passt(b: dict) -> tuple[bool, str]:
+        """Nur Einträge, die es gibt, und nur der eigene Anspruch: ein Tippfehler legt keinen Schein-Anspruch an, der alle
+        Rechner sperrt, und eine späte Meldung einer abgelaufenen Sitzung überschreibt keinen neueren Anspruch."""
+        for k in schluessel:
+            e = b.get(k)
+            if e is None:
+                return False, f"{k} steht nicht im Buch"
+            if args.anspruch and e.get("anspruch") and e.get("anspruch") != args.anspruch:
+                return False, f"{k} gehört inzwischen zu Anspruch {e.get('anspruch')} auf {e.get('host')}, nicht zu {args.anspruch}"
+            if args.ergebnis == "angefangen" and e.get("status") != "in_arbeit":
+                return False, f"{k} ist nicht in Arbeit ({e.get('status')})"
+        return True, ""
+
+    frei, grund = passt(buch)
+    if not frei:
+        print(f"Abgelehnt: {grund}")
+        print("KI_MODELLE_STATUS=abgelehnt")
+        return 3
     aend = {}
-    for k in _schluessel_liste(args.schluessel):
+    for k in schluessel:
         alt = buch.get(k) or {}
         if args.ergebnis == "angefangen":
             aend[k] = {**alt, "status": "in_arbeit", "bestaetigt": True, "zeit": jetzt(), "sitzungsHost": host()}
@@ -866,8 +952,8 @@ def befehl_melden(args) -> int:
                        "grund": args.rest_begruendet or args.grund or ""}
             continue
         aend[k] = {**alt, "status": args.ergebnis, "grund": args.grund or alt.get("grund", ""), "zeit": jetzt(), "gemeldetVon": host()}
-    ok, grund = buch_schreiben(aend, f"KI-Modelle: {', '.join(aend)} {args.ergebnis}")
-    print(f"KI_MODELLE_STATUS={'gemeldet' if ok else 'fehler'} {grund}")
+    ok, grund = buch_schreiben(aend, f"KI-Modelle: {', '.join(aend)} {args.ergebnis}", passt)
+    print(f"KI_MODELLE_STATUS={'gemeldet' if ok else 'abgelehnt'} {grund}")
     return 0 if ok else 1
 
 
@@ -903,6 +989,7 @@ def main(argv=None) -> int:
     m.add_argument("--ergebnis", required=True, choices=["angefangen", "erledigt", "spaeter", "fehler", "uebersprungen"])
     m.add_argument("--grund", default="")
     m.add_argument("--rest-begruendet", default="")
+    m.add_argument("--anspruch", default="", help="Kennung des Anspruchs aus dem Auftrag")
     f = u.add_parser("freigeben")
     f.add_argument("--schluessel", required=True)
     f.add_argument("--grund", default="")
