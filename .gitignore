@@ -80,3 +80,6 @@ OpenLauncher/Profiles/**/*.lock/
 
 # OpenLauncher Server: gepackte Fassungen entstehen beim Start der Konsole
 OpenLauncherServer/web/static/*.gz
+
+# Versionierter Plugin-Code (globales dist/-Ignore am Mac würde git add abbrechen, M39)
+!opencode-setup/plugins/token-cost-sidebar/dist/
