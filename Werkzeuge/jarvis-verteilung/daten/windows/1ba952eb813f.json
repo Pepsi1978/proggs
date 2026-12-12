@@ -1,0 +1,13 @@
+{
+ "quelle": "1ba952eb813feea96e02699153716ee2a9b6ad19",
+ "plattform": "windows",
+ "titel": "Jarvis: gpt-6.3 astra ersetzt gpt-6.2 astra in allen modellauswahlen, alte wahl wechselt automatisch (1.8.1056)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-12T13:09:39+01:00",
+ "versuch": 1
+}
