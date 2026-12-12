@@ -1,8 +1,15 @@
 {
- "status": "in_arbeit",
+ "status": "erledigt",
  "host": "Power-PC",
- "zeit": "2026-12-12T13:48:15+01:00",
- "versuch": 1,
+ "zeit": "2026-12-12T14:43:51+01:00",
+ "versuch": 0,
  "modell": "claude-opus-5-5[1m]",
- "grund": ""
+ "grund": "",
+ "gemeldetVon": "Power-PC",
+ "letztePruefung": {
+  "zeit": "2026-12-12T14:43:51+01:00",
+  "host": "Power-PC",
+  "zusammenfassung": "Alle Karten beider Zentralen und die Sonder-Updater geprüft: 16 Fehler behoben (u. a. Autostash-Datenverlust mit git 2.56, Android Studio und Git fälschlich aktuell, verlorene Jarvis-Installation, Doppelinstallation im Sammellauf, hängende Sitzungs-Prompts), Mac-Ports und Geschwindigkeitspunkte als offene Punkte im Bericht",
+  "commit": "d459d42d4"
+ }
 }
