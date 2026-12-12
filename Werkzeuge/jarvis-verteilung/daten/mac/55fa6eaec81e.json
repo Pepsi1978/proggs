@@ -1,0 +1,13 @@
+{
+ "quelle": "55fa6eaec81e9f05a7be4e9745f095047d285c1b",
+ "plattform": "mac",
+ "titel": "brücken von power-pc und mac erreichen das relay auch hinter filterndem wlan-dns mit sperradressen: tls-geprüfter adresswettlauf mit doh-rückfall in den python-teilen, netzwege mit kurzem verbindungsaufbau in brücke und wecker (JarvisWindows 1.0.46)",
+ "quellen": [
+  "windows"
+ ],
+ "status": "uebersprungen",
+ "grund": "Windows-Hilfsskript; nur Doku; nur Versionsnummer/Projektdatei",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-12T14:02:19+01:00"
+}
