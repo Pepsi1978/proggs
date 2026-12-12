@@ -8,7 +8,7 @@ metadata:
   modified: 2026-09-11T12:19:44.452Z
 ---
 
-`~/proggs/rebuild-overlay.ps1` (Update von TerminalVoiceOverlay/ClaudeVoiceOverlay) fragt seit 11.09.2026 per Ja/Nein-Fenster, bevor es irgendetwas beendet oder baut – analog zu [[openlauncher-deploy-update-skript]].
+`~/proggs/rebuild-overlay.ps1` (Update von TerminalVoiceOverlay/ClaudeVoiceOverlay) fragt seit 11.09.2026 per Ja/Nein-Fenster, bevor es irgendetwas beendet oder baut – analog zu [[openlauncher-update-dialog-immer]].
 
 **Why:** Frank will verhindern, dass ein Update eine laufende Spracheingabe abschießt.
 

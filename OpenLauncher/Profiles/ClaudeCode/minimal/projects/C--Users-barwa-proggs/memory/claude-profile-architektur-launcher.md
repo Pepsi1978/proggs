@@ -21,4 +21,4 @@ OpenLauncher (`~/proggs/OpenLauncher`): **jedes** Claude-Code-Profil hat **eigen
 
 **Why:** Früher liefen mehrere Skill-Kopien (minimal/skills, claude-code-setup/skills, ~/.claude/skills) auseinander; seit Anfang September 2026 alles auf `standard/skills` verknüpft.
 
-**How to apply:** Profil-Kontext in `Profiles/ClaudeCode/<id>/` bzw. `Profiles/ClaudeCode/sources/<id>.md` ändern. Skills nur in `standard/skills`. Deploy immer via `update-launcher.ps1` ([[openlauncher-deploy-update-skript]]), Version bei jeder Änderung bumpen. Siehe [[repo-branch-und-sync-setup]].
+**How to apply:** Profil-Kontext in `Profiles/ClaudeCode/<id>/` bzw. `Profiles/ClaudeCode/sources/<id>.md` ändern. Skills nur in `standard/skills`. Deploy immer via `update-launcher.ps1` ([[openlauncher-update-dialog-immer]]), Version bei jeder Änderung bumpen. Siehe [[repo-branch-und-sync-setup]].

@@ -1,4 +1,5 @@
 ## Arbeitsweise
+- [Dubletten](gedaechtnis-eine-datei-je-thema.md): je Thema nur eine Datei, die neueste, vollständig
 - [Commit](commit-nur-mit-pfaden.md): fremde Änderungen in der Datei → eigenen Teil vormerken, `git commit` ohne Pfade
 - [Parallele Sitzungen](parallele-sitzung-nimmt-dateien-mit.md): neue Pakete zuerst committen; Löschungen danach prüfen
 - [PowerShell-Fallen](lange-skripte-per-write.md): „“ brechen jeden Befehl → Edit/Write; [IO.File] nur mit absoluten Pfaden
@@ -15,7 +16,7 @@
 ## Claude Code, Launcher, Konten
 - [Config-Ordner](aktiver-config-ordner-openlauncher-profil.md): OpenLauncher-Profil, nicht ~/.claude
 - [Regeln](profilregeln-aus-sources-generiert.md): kommen aus sources/; fehlt eine → Repo veraltet
-- [OpenLauncher](openlauncher-deploy-update-skript.md): nur Update-Skript (Regel 13), nie dotnet build
+- [OpenLauncher](openlauncher-update-dialog-immer.md): nur Update-Skript (Regel 13), Prüfbau nur mit -o in TEMP
 - [advisorModel](advisormodel-alias-statt-modell-id.md): Alias, keine Modell-ID (sonst still aus)
 - [Synced-Plugins](synced-plugins-abschalten.md): "name@synced": false in enabledPlugins
 - [Claude Desktop](claude-desktop-store-pfade.md): Store-Version, Pfade nicht unter %APPDATA%\Claude

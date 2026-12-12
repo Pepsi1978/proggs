@@ -24,4 +24,4 @@ metadata:
 
 **Why:** Liefert eine Start-/Init-Methode nur `bool` und der Aufrufer `return`t bei `false` bloß, ist das ein stummer Fehlerpfad. `MmResult.BadDeviceId` bei Index 0 heißt praktisch immer „kein Gerät“, nicht „falscher Index“.
 
-**How to apply:** Bei „Button tut nichts“ im Overlay zuerst `diag.log` nach `start_failed` greppen, dann Geräteliste per `Get-PnpDevice` prüfen, erst danach am Klick-Handler suchen. Rebuild-Weg (`rebuild-overlay.ps1 Both`): [[deploy-guard-port-unterscheidung]], [[openlauncher-deploy-update-skript]].
+**How to apply:** Bei „Button tut nichts“ im Overlay zuerst `diag.log` nach `start_failed` greppen, dann Geräteliste per `Get-PnpDevice` prüfen, erst danach am Klick-Handler suchen. Rebuild-Weg (`rebuild-overlay.ps1 Both`): [[deploy-guard-port-unterscheidung]], [[openlauncher-update-dialog-immer]].
