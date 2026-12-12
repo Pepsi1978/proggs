@@ -61,6 +61,8 @@ PROJEKT = re.compile(r'(?:-p|--project-dir)[\s=]+(?:"([^"]+)"|\'([^\']+)\'|(\S+)
 # Wert überspringen: Sonst galt "jarvis" als Muster, und pkill -u jarvis -f X beendete die eigene Shell (Server, d6a0f83e: Exit 144).
 PKILL = re.compile(r'\b(pkill|pgrep)\b((?:\s+(?:-[uUgGPstFOdrq]\s+[^\s;&|]+|-[\w-]+(?:\s+\d+)?))*)\s+(?:"([^"]+)"|\'([^\']+)\'|(\S+))')
 WIN_CMDLINE = re.compile(r'CommandLine\s+-(?:like|match)\s+["\']([^"\']+)["\']', re.IGNORECASE)
+# Shell, die ihren Befehl als Text in der eigenen Befehlszeile trägt (pwsh -Command "…", bash -c "…", cmd /c …).
+VERSCHACHTELT = re.compile(r'\b(?:pwsh|powershell|bash|sh|cmd)(?:\.exe)?["\']?\s+(?:-\S+\s+)*?(?:-Command|-c|/c)\b', re.I)
 
 HINWEIS_BUMP = (
     "STOPP - erst die Version bumpen, dann bauen.\n\n"
@@ -272,6 +274,11 @@ def selbstmord(cmd, powershell=False):
     for m in WIN_CMDLINE.finditer(cmd):
         if in_text(maskiert, m.start()):
             continue
+        # PowerShell-Werkzeug unter Windows: Claude Code (2.1.346) übergibt den Befehl per Umgebungsvariable, die eigene pwsh trägt
+        # ihn nicht in der Befehlszeile (Konsolidierung 12.12.2026: 3 von 3 Sperren waren Fehlalarme). Gefährlich nur in einer
+        # verschachtelten Shell davor, deren Befehlszeile den Text trägt.
+        if powershell and os.name == 'nt' and not VERSCHACHTELT.search(cmd[:m.start()]):
+            continue
         if re.search(r'Stop-Process|Terminate|taskkill|\.Kill\(', maskiert, re.IGNORECASE) and '[' not in m.group(1):
             return m.group(1), 'der CommandLine-Filter'
     return None
@@ -470,11 +477,6 @@ def echter_bau(cmd):
                for m in BAU.finditer(maske(cmd)))
 
 
-def langes_heredoc(cmd, grenze=30):
-    """True, wenn ein einzelner Heredoc-Inhalt mehr als [grenze] Zeilen hat (nicht der ganze Befehl, kein '<<<')."""
-    return any(zeilen > grenze for _, _, zeilen in heredoc_koerper(cmd))
-
-
 def main():
     try:
         d = json.load(sys.stdin)
@@ -512,14 +514,9 @@ def main():
             return
     except Exception:
         pass
-    try:
-        # Windows-Bash: Heredocs über 30 Zeilen scheitern oft mit "unexpected EOF" (Maßnahme M1, Almanach python-windows §10.1).
-        if os.name == 'nt' and d.get('tool_name') == 'Bash' and langes_heredoc(cmd):
-            verweigern("STOPP – langes Bash-Heredoc (>30 Zeilen) scheitert unter Windows oft mit 'unexpected EOF'.\n"
-                       "Skript per Write in den Scratchpad legen und dann mit python/pwsh <pfad> ausführen.")
-            return
-    except Exception:
-        pass
+    # Die Heredoc-Sperre für Windows (M1) ist seit 12.12.2026 entfernt: Claude Code 2.1.346 reicht Befehle meist per stdin an bash
+    # weiter (0 von 14 geblockten Heredocs scheiterten so, über die Befehlszeile 4 von 14); die Sperre kostete jedes Mal eine
+    # Neuausgabe des ganzen Skripts (14 Sperren in 33 Sitzungen). Almanach python-windows §10.1.
     # Die Server-Sperre für Gradle im Vordergrund (M26) ist seit 19.11.2026 entfernt: Claude Code schiebt jeden Befehl nach 60 s in
     # den Hintergrund statt ihn abzubrechen (am Server mit einem echten Bau geprüft); 3 der 6 Sperren in den Server-Verläufen waren Text-Fehlalarme.
     try:
