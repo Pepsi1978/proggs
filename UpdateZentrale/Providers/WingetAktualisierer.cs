@@ -47,7 +47,7 @@ public sealed class WingetAktualisierer : IAktualisierer
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "winget wurde nicht gefunden.");
 
         var lauf = await ListeAsync(eintrag, protokoll, abbruch);
-        var ergebnis = ListeAuswerten(lauf, eintrag.WingetId ?? "", HierVorhanden(eintrag));
+        var ergebnis = ListeAuswerten(lauf, eintrag.WingetId ?? "", HierVorhanden(eintrag), DateiVersion(eintrag));
         if (ArpZustaendig(eintrag, ergebnis))
             return await ArpPruefenAsync(eintrag, ergebnis, protokoll, abbruch);
         return ergebnis.Zustand == UpdateZustand.UpdateVerfuegbar && !string.IsNullOrWhiteSpace(eintrag.WingetInstallerTyp)
@@ -453,7 +453,7 @@ public sealed class WingetAktualisierer : IAktualisierer
     /// Process failures first: a timed-out or failed run has no package row either, and used to
     /// read as "not installed". Only winget's own "no package found" answer means that.
     /// </summary>
-    internal static PruefErgebnis ListeAuswerten(BefehlErgebnis lauf, string id, bool hierVorhanden = false)
+    internal static PruefErgebnis ListeAuswerten(BefehlErgebnis lauf, string id, bool hierVorhanden = false, string? dateiVersion = null)
     {
         if (lauf.Abgelaufen)
             return new PruefErgebnis(UpdateZustand.Fehler,
@@ -488,10 +488,15 @@ public sealed class WingetAktualisierer : IAktualisierer
             return new PruefErgebnis(UpdateZustand.Unbekannt,
                 Meldung: "winget nannte keine installierte Version – siehe Protokoll.", Protokoll: lauf.Ausgabe);
 
-        // Android Studio registers "2026.2" while winget offers "2026.2.1.8" for the same build:
-        // a shortened installed version is the offered one, not an endless pending update.
+        // The table is compared as is: Git's "2.56.1" against "2.56.1.2" is a real update (the
+        // former shortcut "a shortened installed version is the offered one" hid it, and Android
+        // Studio 2026.2.1 against 2026.2.3.6, from 14.10. to 12.12.2026). Only an exact version
+        // file (Android Studio: "2026.2.1" where the table says "2026.2") lets the offer's extra
+        // build digits ("2026.2.1.8") count as the same release.
+        var genau = !string.IsNullOrWhiteSpace(dateiVersion);
+        if (genau) installiert = dateiVersion!;
         var zustand = string.IsNullOrWhiteSpace(verfuegbar) || verfuegbar == installiert
-                      || verfuegbar.StartsWith(installiert + ".", StringComparison.Ordinal)
+                      || (genau && verfuegbar.StartsWith(installiert + ".", StringComparison.Ordinal))
             ? UpdateZustand.Aktuell
             : UpdateZustand.UpdateVerfuegbar;
 
@@ -510,7 +515,7 @@ public sealed class WingetAktualisierer : IAktualisierer
         var perArp = false;
         if (!string.IsNullOrWhiteSpace(eintrag.ArpName))
         {
-            var winget = ListeAuswerten(await ListeAsync(eintrag, protokoll, abbruch), eintrag.WingetId ?? "", HierVorhanden(eintrag));
+            var winget = ListeAuswerten(await ListeAsync(eintrag, protokoll, abbruch), eintrag.WingetId ?? "", HierVorhanden(eintrag), DateiVersion(eintrag));
             if (ArpZustaendig(eintrag, winget))
             {
                 var arp = await ArpPruefenAsync(eintrag, winget, protokoll, abbruch);
@@ -771,6 +776,10 @@ public sealed class WingetAktualisierer : IAktualisierer
         if (!string.IsNullOrWhiteSpace(eintrag.ArpName) && await ArpVersionAsync(eintrag) is { Length: > 0 } arp)
             return arp;
 
+        // The exact version file moves on a patch update the table does not show ("2026.2" stays).
+        if (DateiVersion(eintrag) is { Length: > 0 } datei)
+            return datei;
+
         if (!File.Exists(Pfade.Winget)) return "";
 
         // A fingerprint marks a moment of an update chain (before, settle polls): the check that
@@ -780,6 +789,27 @@ public sealed class WingetAktualisierer : IAktualisierer
         var (wert, problem) = ListenFingerabdruck(lauf, eintrag.WingetId ?? "");
         if (problem is not null) Protokollierung.Schreiben(eintrag.Id, "Fingerabdruck unbekannt: " + problem);
         return wert;
+    }
+
+    /// <summary>
+    /// The installed version from the card's exact version file (<see cref="ProgrammEintrag.VersionsDatei"/>);
+    /// "" when the card has none or the file is missing or unreadable -- then the winget table decides.
+    /// </summary>
+    internal static string DateiVersion(ProgrammEintrag eintrag)
+    {
+        if (string.IsNullOrWhiteSpace(eintrag.VersionsDatei) || string.IsNullOrWhiteSpace(eintrag.VersionsDateiMuster)) return "";
+        try
+        {
+            var pfad = Environment.ExpandEnvironmentVariables(eintrag.VersionsDatei);
+            if (!File.Exists(pfad)) return "";
+            var treffer = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(pfad), eintrag.VersionsDateiMuster);
+            return treffer.Success && treffer.Groups.Count > 1 ? treffer.Groups[1].Value.Trim() : "";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            Protokollierung.Schreiben(eintrag.Id, "Versionsdatei nicht lesbar: " + e.Message);
+            return "";
+        }
     }
 
     /// <summary>The installed version from a list run -- only from a clean run, never a guess.</summary>

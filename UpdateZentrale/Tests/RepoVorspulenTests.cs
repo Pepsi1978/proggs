@@ -172,17 +172,66 @@ public sealed class RepoVorspulenTests : IDisposable
     }
 
     [Fact]
-    public async Task Kollidierender_Autostash_gilt_als_Fehler_und_nennt_den_Stash()
+    public async Task Kollidierende_lokale_Aenderung_wird_nie_gestasht_und_bekommt_keine_Konfliktmarker()
     {
+        // Before 12.12.2026 the autostash ran, git 2.56 answered 0 with new wording, and d0.txt -- a
+        // parallel session's unfinished file -- was left with conflict markers, its content in the stash.
         var (klon, _) = Aufbauen();
         File.WriteAllText(Path.Combine(klon, "d0.txt"), "lokal");
+        var vorher = Git(klon, "rev-parse HEAD");
 
         var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
 
         Assert.NotEqual(0, lauf.ExitCode);
-        Assert.Contains("Stash", RepoAbgleich.VorspulGrund(lauf));
-        Assert.NotEmpty(Git(klon, "stash list"));
+        Assert.Contains("nichts angefasst", RepoAbgleich.VorspulGrund(lauf));
+        Assert.Equal(vorher, Git(klon, "rev-parse HEAD"));
+        Assert.Equal("lokal", File.ReadAllText(Path.Combine(klon, "d0.txt")));
+        Assert.Empty(Git(klon, "stash list"));
     }
+
+    [Fact]
+    public async Task Kollidiert_nur_die_Laufzeitdatei_spult_es_vor_und_der_lokale_Stand_bleibt()
+    {
+        var origin = Path.Combine(_wurzel, "origin.git");
+        var arbeit = Path.Combine(_wurzel, "arbeit");
+        var klon = Path.Combine(_wurzel, "klon");
+        Directory.CreateDirectory(origin);
+        Git(origin, "init --bare -b main");
+        Git(_wurzel, "clone origin.git arbeit");
+        Git(arbeit, "config user.email t@t");
+        Git(arbeit, "config user.name t");
+        Git(arbeit, "checkout -b main");
+        Directory.CreateDirectory(Path.Combine(arbeit, "OpenLauncher"));
+        File.WriteAllText(Path.Combine(arbeit, "OpenLauncher", "models.json"), "alt\n");
+        Git(arbeit, "add -A");
+        Git(arbeit, "commit -m eins");
+        Git(arbeit, "push -u origin main");
+        Git(_wurzel, "clone origin.git klon");
+        Git(klon, "config user.email t@t");
+        Git(klon, "config user.name t");
+        File.WriteAllText(Path.Combine(arbeit, "OpenLauncher", "models.json"), "neu\n");
+        File.WriteAllText(Path.Combine(arbeit, "kam-an.txt"), "neu");
+        Git(arbeit, "add -A");
+        Git(arbeit, "commit -m zwei");
+        Git(arbeit, "push");
+        Git(klon, "fetch");
+        File.WriteAllText(Path.Combine(klon, "OpenLauncher", "models.json"), "lokal\n");
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
+
+        Assert.Equal(0, lauf.ExitCode);
+        Assert.Equal(Git(klon, "rev-parse origin/main"), Git(klon, "rev-parse HEAD"));
+        Assert.Equal("lokal", File.ReadAllText(Path.Combine(klon, "OpenLauncher", "models.json")).Trim());
+        Assert.Empty(Git(klon, "stash list"));
+        Assert.Empty(Git(klon, "diff --name-only --diff-filter=U"));
+    }
+
+    [Theory]
+    [InlineData("Your local changes are stashed, however applying them\nresulted in conflicts.", true)] // git 2.56, wrapped as printed
+    [InlineData("Your local changes are stashed, however applying them resulted in conflicts.", true)]
+    [InlineData("Applying autostash resulted in conflicts.\nYour changes are safe in the stash.", true)]
+    public void Beide_git_Fassungen_der_Stash_Konfliktmeldung(string ausgabe, bool erkannt)
+        => Assert.Equal(erkannt, RepoAbgleich.MeldetStashKonflikt(ausgabe));
 
     [Theory]
     [InlineData(false, 30, true)]

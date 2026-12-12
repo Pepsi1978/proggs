@@ -180,6 +180,7 @@ public static class ClaudeUebergabe
         var sb = new StringBuilder();
         sb.AppendLine("Auftrag von der UpdateZentrale (Windows): Installiere " + eintrag.Name + ". Die letzte Prüfung hat es nicht gefunden"
                       + " (erwartet unter " + Pfade.Aufloesen(eintrag.ExePfadWirksam) + ").");
+        sb.AppendLine(ReviewZeile);
         sb.AppendLine();
         sb.AppendLine("Gehe so vor:");
         sb.AppendLine("1. Prüfe zuerst frisch, ob " + eintrag.Name + " wirklich fehlt. Ist es doch da (anderer Pfad), installiere nichts, sondern trag den richtigen Pfad im Katalog ein.");
@@ -197,6 +198,12 @@ public static class ClaudeUebergabe
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Profile rule 22: without a REVIEW line a session that changed code asks for the review and
+    /// waits -- an unattended hand-over then stalls before its one build (12.12.2026).
+    /// </summary>
+    internal const string ReviewZeile = "REVIEW: Ja, Standard (nur falls du Code änderst: nach Commit und Push das Standard-Code-Review ohne Rückfrage, keine Review-Frage stellen)";
+
     internal const string OhneAdminHinweis = "Diese Sitzung läuft ohne Administratorrechte. Eine Windows-Rechteabfrage bei Installern unter „Program Files“ ist deshalb normal und kein Fehler des Update-Wegs.";
     internal const string BeendenHinweis ="Beende andere laufende Programme nicht ohne Rückfrage.";
     internal const string RueckfrageHinweis = "Ein Nein oder keine Antwort in einem Rückfragefenster (cancelled, no-answer) ist kein Klemmen: nicht erneut starten, sondern melden.";
@@ -210,6 +217,7 @@ public static class ClaudeUebergabe
         var sb = new StringBuilder();
         sb.AppendLine("Auftrag von der UpdateZentrale (Windows): Führe das Update von " + eintrag.Name + " vollständig aus ("
                       + Anzeige(installiert) + " → " + Anzeige(verfuegbar) + "). Die Versionen stammen von der letzten Prüfung, lies den Stand zuerst frisch.");
+        sb.AppendLine(ReviewZeile);
         sb.AppendLine();
         sb.AppendLine("Gehe so vor:");
         sb.AppendLine("1. Führe das Update über den Weg der UpdateZentrale aus: " + befehl + ". Einzelheiten stehen im Katalogeintrag unten, die Umsetzung in "

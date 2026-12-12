@@ -146,8 +146,12 @@ public sealed partial class ProgrammViewModel : ObservableObject
 
     public string Protokoll => _protokoll.ToString();
 
-    /// <summary>An update already handed to a CLI session is not offered again: neither here nor to a batch run.</summary>
-    public bool HatUpdate => Zustand == UpdateZustand.UpdateVerfuegbar && !UpdateUebergeben;
+    /// <summary>
+    /// An update already handed to a CLI session is not offered again: neither here nor to a batch run.
+    /// Nor is one still waiting to be taken over (staged installer, session at work): until then every
+    /// check reports the old version again, and the batch run installed the same package a second time.
+    /// </summary>
+    public bool HatUpdate => Zustand == UpdateZustand.UpdateVerfuegbar && !UpdateUebergeben && !UebernahmeOffen;
 
     /// <summary>A session has this update; after this time it counts as ended, the same as an OpenCode session.</summary>
     public bool UpdateUebergeben => _einstellungen.Fuer(Eintrag.Id).UpdateUebergebenAm is { } am
@@ -366,6 +370,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         OnPropertyChanged(nameof(BerichtKurz));
         OnPropertyChanged(nameof(BerichtGrund));
         OnPropertyChanged(nameof(UebernahmeOffen));
+        OnPropertyChanged(nameof(HatUpdate));
         AktionsstandMelden();
         OnPropertyChanged(nameof(AktionsText));
         OnPropertyChanged(nameof(AktionBetont));
@@ -998,7 +1003,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
                 abbruch.ThrowIfCancellationRequested();
 
                 urteil = UpdateKette.BereitsAktuell(vorher, pruefung)
-                         ?? UpdateKette.WingetNichtInstalliert(Eintrag, vorher, pruefung);
+                         ?? UpdateKette.WingetNichtInstalliert(Eintrag, vorher, pruefung)
+                         ?? UpdateKette.PerInstallOhneAngebot(Eintrag, vorher, pruefung);
 
                 if (urteil is null)
                 {

@@ -143,6 +143,7 @@ public static class PruefFehlerUebergabe
         var sb = new StringBuilder();
         sb.AppendLine("Auftrag von der UpdateZentrale (Windows): Die Prüfung " + (faelle.Count == 1 ? "eines Programms ist" : "von " + faelle.Count + " Programmen ist")
                       + " fehlgeschlagen (Versionsabfrage, nicht das Update). Finde die Ursache und repariere sie dauerhaft, damit dieser Prüffehler nicht wieder auftritt.");
+        sb.AppendLine("REVIEW: ja");
         sb.AppendLine();
         sb.AppendLine("Arbeite diese Schritte automatisch und genau in dieser Reihenfolge ab:");
         sb.AppendLine("1. Finde die Ursache aus Meldung und Protokoll unten, bei Bedarf in den Protokolldateien. Auch ein vorübergehender Netz- oder Serverfehler (Timeout, HTTP 5xx, Ratenlimit) zählt: "
@@ -151,8 +152,9 @@ public static class PruefFehlerUebergabe
                       + "Kann dieselbe Ursache unter macOS auftreten, zieh " + Path.Combine(Pfade.RepoWurzel, "UpdaterZentrale-macOS") + " mit.");
         sb.AppendLine("3. Halte Ursache und Vorbeugung im passenden Bug-Almanach unter proggs\\bugs fest.");
         sb.AppendLine("4. Prüfe die betroffenen Programme mit der reparierten Logik erneut und bestätige, dass die Prüfung jetzt sauber durchläuft. Ein Update selbst ist nicht Teil dieses Auftrags.");
-        sb.AppendLine("5. Führe ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review) und behebe die Befunde. Ohne Codeänderung entfällt das Review.");
-        sb.AppendLine("6. Version bumpen, bauen, committen, pushen. Baue als allerletzten Schritt die UpdateZentrale neu, sobald sich in " + projekt + " etwas geändert hat: pwsh -File "
+        sb.AppendLine("5. Version bumpen, Prüfbau ohne Installation, committen, pushen.");
+        sb.AppendLine("6. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review), behebe die Befunde, bumpe, committe und pushe. Ohne Codeänderung entfällt das Review.");
+        sb.AppendLine("7. Baue als allerletzten Schritt die UpdateZentrale neu, sobald sich in " + projekt + " etwas geändert hat: pwsh -File "
                       + Path.Combine(projekt, "update-zentrale.ps1") + ", mit dem höchsten erlaubten Zeitlimit (das Skript zeigt mir ein Ja/Nein-Fenster). "
                       + "Läuft laut letzter Zeile von " + Protokollierung.SammelDatei + " noch ein Sammellauf („plan“ oder „fortsetzung“), warte vorher auf sein Ende, höchstens zwei Stunden.");
         sb.AppendLine();

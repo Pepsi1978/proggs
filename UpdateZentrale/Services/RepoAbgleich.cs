@@ -99,47 +99,95 @@ public static class RepoAbgleich
 
         if (await HalbesVorspulenVollendenAsync(repoWurzel, protokoll, abbruch) is { } repariert) return repariert;
 
+        // A colliding autostash leaves conflict markers in the colliding files and parks the local
+        // work in the stash: in a working tree shared with parallel sessions that is someone else's
+        // unfinished file (12.12.2026). Refuse up front instead; runtime files are resolved below.
+        if (await UeberschneidungAsync(repoWurzel, abbruch) is { Count: > 0 } kollidiert)
+            return new BefehlErgebnis(1, Ueberschneidung + string.Join(", ", kollidiert.Take(5))
+                                         + (kollidiert.Count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.", false);
+
         var mitStash = await Kommandozeile.AusfuehrenAsync("git", "merge --ff-only --quiet --autostash @{u}",
             VorspulZeitlimit, repoWurzel, abbruch);
         // git reports success here: the tree is at the upstream, the local changes wait in the stash.
-        if (mitStash.ExitCode == 0 && mitStash.Ausgabe.Contains(StashKonflikt, StringComparison.OrdinalIgnoreCase))
+        // Decided by the unmerged files, not by git's wording: git 2.56 says "applying them resulted in
+        // conflicts" instead of "safe in the stash", and the conflict passed as a clean fast-forward.
+        if (mitStash.ExitCode == 0 && (MeldetStashKonflikt(mitStash.Ausgabe) || await HatKonflikteAsync(repoWurzel, abbruch)))
         {
-            await LaufzeitdateienEntkonfliktenAsync(repoWurzel, protokoll, abbruch);
+            // Only runtime files collided and they are resolved: the stash is fully applied, the
+            // fast-forward succeeded and the stash entry would only be a stale duplicate (as on the Mac).
+            if (await LaufzeitdateienEntkonfliktenAsync(repoWurzel, protokoll, abbruch))
+            {
+                await Kommandozeile.AusfuehrenAsync("git", "stash drop --quiet", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
+                Berichten(protokoll, "repo.laufzeitdatei", "Nur Laufzeitdateien kollidierten, der Autostash ist vollständig übernommen.");
+                return mitStash;
+            }
             return mitStash with { ExitCode = 1 };
         }
         return mitStash;
     }
 
-    private const string StashKonflikt = "safe in the stash";
+    internal const string Ueberschneidung = "Lokale Änderungen kollidieren mit den neuen Commits: ";
+
+    /// <summary>
+    /// Local changes (staged or not) to files the incoming commits also change, runtime files
+    /// excepted. Empty when nothing collides or git cannot tell (then git's own answer decides).
+    /// </summary>
+    private static async Task<List<string>> UeberschneidungAsync(string repoWurzel, CancellationToken abbruch)
+    {
+        var limit = TimeSpan.FromMinutes(2);
+        var neu = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only HEAD @{u}", limit, repoWurzel, abbruch);
+        var lokal = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only HEAD", limit, repoWurzel, abbruch);
+        if (neu.ExitCode != 0 || lokal.ExitCode != 0) return [];
+        static IEnumerable<string> Zeilen(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var eingehend = new HashSet<string>(Zeilen(neu.Ausgabe), StringComparer.OrdinalIgnoreCase);
+        return Zeilen(lokal.Ausgabe).Where(d => eingehend.Contains(d) && !IstLaufzeitdatei(d)).ToList();
+    }
+
+    private static bool IstLaufzeitdatei(string pfad)
+        => Laufzeitdateien.Contains(pfad.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] StashKonflikte = ["safe in the stash", "resulted in conflicts"];
+
+    internal static bool MeldetStashKonflikt(string? ausgabe)
+        => StashKonflikte.Any(k => (ausgabe ?? "").Contains(k, StringComparison.OrdinalIgnoreCase));
+
+    private static async Task<bool> HatKonflikteAsync(string repoWurzel, CancellationToken abbruch)
+    {
+        var offen = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only --diff-filter=U", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
+        return offen.ExitCode == 0 && !string.IsNullOrWhiteSpace(offen.Ausgabe);
+    }
 
     /// <summary>
     /// Files the OpenLauncher rewrites at runtime (models.json) and that are versioned at the same time.
     /// A collision with the autostash leaves conflict markers in them; the launcher cannot parse that,
     /// falls back to its defaults and overwrites the user's model list (hidden models, order, providers).
     /// </summary>
-    private static readonly string[] Laufzeitdateien = ["models.json"];
+    /// Full path from the repo root, so a same-named file of another project is never touched (as on the Mac).
+    private static readonly string[] Laufzeitdateien = ["OpenLauncher/models.json"];
 
     /// <summary>
     /// After a colliding autostash the user's own state of a runtime file wins: take the stash side
     /// ("theirs" while applying a stash) and unstage it. The other conflicted files keep their markers.
     /// </summary>
-    private static async Task LaufzeitdateienEntkonfliktenAsync(string repoWurzel, IProgress<string>? protokoll,
-                                                                CancellationToken abbruch)
+    /// <returns>true when no conflict is left afterwards (all of them were runtime files).</returns>
+    private static async Task<bool> LaufzeitdateienEntkonfliktenAsync(string repoWurzel, IProgress<string>? protokoll,
+                                                                      CancellationToken abbruch)
     {
         var limit = TimeSpan.FromMinutes(2);
         var offen = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only --diff-filter=U", limit, repoWurzel, abbruch);
-        if (offen.ExitCode != 0) return;
+        if (offen.ExitCode != 0) return false;
 
+        var alleGeloest = true;
         foreach (var zeile in offen.Ausgabe.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var datei = Path.GetFileName(zeile);
-            if (!Laufzeitdateien.Contains(datei, StringComparer.OrdinalIgnoreCase)) continue;
+            if (!IstLaufzeitdatei(zeile)) { alleGeloest = false; continue; }
 
             var lokal = await Kommandozeile.AusfuehrenAsync("git", $"checkout --theirs -- \"{zeile}\"", limit, repoWurzel, abbruch);
-            if (lokal.ExitCode != 0) continue;
+            if (lokal.ExitCode != 0) { alleGeloest = false; continue; }
             await Kommandozeile.AusfuehrenAsync("git", $"reset --quiet -- \"{zeile}\"", limit, repoWurzel, abbruch);
             Berichten(protokoll, "repo.laufzeitdatei", $"{zeile}: Konflikt mit dem Autostash, der lokale Stand bleibt erhalten.");
         }
+        return alleGeloest;
     }
 
     /// <summary>The real reason for a refused fast-forward, not a guess at the usual one.</summary>
@@ -148,7 +196,9 @@ public static class RepoAbgleich
         if (lauf.Abgebrochen) return "abgebrochen";
         if (lauf.Abgelaufen) return "Zeitlimit überschritten";
         var ausgabe = lauf.Ausgabe ?? "";
-        if (ausgabe.Contains(StashKonflikt, StringComparison.OrdinalIgnoreCase))
+        if (ausgabe.StartsWith(Ueberschneidung, StringComparison.Ordinal))
+            return "lokale Änderungen an Dateien, die die neuen Commits auch ändern – nichts angefasst";
+        if (MeldetStashKonflikt(ausgabe))
             return "lokale Änderungen kollidieren mit den neuen Commits, sie liegen jetzt im Git-Stash";
         return ausgabe.Contains("index.lock", StringComparison.OrdinalIgnoreCase)
             ? "Git-Sperre .git/index.lock: ein anderer Git-Prozess läuft, oder ein abgebrochener hat sie hinterlassen"

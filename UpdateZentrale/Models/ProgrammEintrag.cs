@@ -58,6 +58,17 @@ public sealed class ProgrammEintrag
     public int ArpVergleichAb { get; set; }
 
     /// <summary>
+    /// Only winget: a file that names the installed version more exactly than winget's table, read with
+    /// <see cref="VersionsDateiMuster"/> (group 1). Android Studio registers "2026.2" for every 2026.2.x
+    /// build, while its product-info.json says "AndroidStudio2026.2.1". With such a file the offer's extra
+    /// build digits ("2026.2.1.8") count as the same release; without one the table is compared as is, so
+    /// Git's "2.56.1" against "2.56.1.2" (Git for Windows .windows.2) stays a real update (12.12.2026).
+    /// The same value is the fingerprint, so a patch update is verifiable.
+    /// </summary>
+    public string? VersionsDatei { get; set; }
+    public string? VersionsDateiMuster { get; set; }
+
+    /// <summary>
     /// Pins the installer type of the update run ("wix" = MSI). Without it winget picks the
     /// manifest's preferred one -- for PowerShell the MSIX bundle, which landed beside the MSI
     /// install as a second PowerShell instead of replacing it.

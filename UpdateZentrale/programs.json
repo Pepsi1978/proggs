@@ -180,7 +180,7 @@
       "neuStartenNachUpdate": false,
       "hinweis": "Offene PowerShell-Fenster bleiben offen. Sind Dateien in Benutzung, schließt Windows das Update beim nächsten PC-Neustart ab.",
       "akzent": "#2671BE",
-      "wingetName": "PowerShell 7-",
+      "wingetName": "PowerShell 7",
       "wingetUpdatePerInstall": true,
       "wingetInstallerTyp": "wix"
     },
@@ -893,6 +893,8 @@
       "beschreibung": "Googles IDE für Android-Apps.",
       "art": "winget",
       "wingetId": "Google.AndroidStudio",
+      "versionsDatei": "C:/Program Files/Android/Android Studio/product-info.json",
+      "versionsDateiMuster": "\"dataDirectoryName\"\\s*:\\s*\"AndroidStudio(\\d+\\.\\d+\\.\\d+)\"",
       "exePfad": "C:/Program Files/Android/Android Studio/bin/studio64.exe",
       "zeitlimitMinuten": 120,
       "prozesse": [

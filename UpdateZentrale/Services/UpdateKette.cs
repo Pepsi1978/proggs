@@ -116,6 +116,21 @@ public sealed class UpdateKette
             : null;
 
     /// <summary>
+    /// A card updated per "winget install --force" reinstalls whatever is there: without a proven
+    /// offer (the pre-check could not read the state) that is a blind forced reinstall -- for
+    /// PowerShell one that ends every running pwsh session and then cannot be verified
+    /// (12.12.2026: the card's name no longer matched, the state was unknown).
+    /// </summary>
+    public static KettenUrteil? PerInstallOhneAngebot(ProgrammEintrag eintrag, string fingerabdruck, PruefErgebnis vor)
+        => eintrag.WingetUpdatePerInstall && vor.Zustand is (UpdateZustand.Unbekannt or UpdateZustand.Fehler)
+           && string.Equals(eintrag.Art, "winget", StringComparison.OrdinalIgnoreCase)
+            ? new KettenUrteil(LaufErgebnis.Abgebrochen,
+                "Stand nicht lesbar – ohne erkanntes Update läuft keine erzwungene Neuinstallation; es wurde nichts ausgeführt. "
+                + (string.IsNullOrWhiteSpace(vor.Meldung) ? "" : vor.Meldung),
+                fingerabdruck, fingerabdruck, vor, 0, false)
+            : null;
+
+    /// <summary>
     /// Waits for foreign blockers; null = free. Public so the caller can wait BEFORE it closes the
     /// program: it must not stay closed for the whole wait. One budget for the whole chain.
     /// </summary>
@@ -138,6 +153,7 @@ public sealed class UpdateKette
     {
         // Every caller of the chain, not only the card click: no upgrade on "not installed".
         if (WingetNichtInstalliert(_eintrag, fingerabdruckStart, vor) is { } nichtInstalliert) return nichtInstalliert;
+        if (PerInstallOhneAngebot(_eintrag, fingerabdruckStart, vor) is { } ohneAngebot) return ohneAngebot;
 
         var uebergaenge = new List<string>();
         var angebot = vor.VerfuegbareVersion;

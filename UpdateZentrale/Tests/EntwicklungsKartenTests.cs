@@ -229,7 +229,8 @@ public sealed class EntwicklungsKartenTests
         }
 
         var ps = alle.Single(e => e.Id == "powershell");
-        Assert.Equal("PowerShell 7-", ps.WingetName);
+        // Since 7.6.11 winget shows "PowerShell 7.6.11.0-x64": "7-" matched nothing (12.12.2026). The row is still picked by id.
+        Assert.Equal("PowerShell 7", ps.WingetName);
         Assert.True(ps.WingetUpdatePerInstall);
         Assert.Equal("wix", ps.WingetInstallerTyp);
         Assert.False(ps.IstPaketApp);
