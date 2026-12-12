@@ -62,6 +62,7 @@ public static class ClaudeUebergabe
            // and a repair session would bring its own Git Bash and block Git's installer itself.
            && !(bericht.Meldung ?? "").StartsWith(InstallerSperre.MeldungPraefix, StringComparison.Ordinal)
            && !(bericht.Meldung ?? "").StartsWith(CliAktualisierer.LangsamesNetzMeldung, StringComparison.Ordinal)
+           && !(bericht.Meldung ?? "").StartsWith(CliAktualisierer.LaeuftNochMeldung, StringComparison.Ordinal)
            && !(bericht.Meldung ?? "").StartsWith(CliAktualisierer.NetzGestoertMeldung, StringComparison.Ordinal);
 
     /// <param name="Gestartet">Eine Sitzung wurde (vermutlich) gestartet.</param>

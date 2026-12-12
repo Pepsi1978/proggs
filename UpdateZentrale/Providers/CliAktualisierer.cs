@@ -191,13 +191,26 @@ public sealed class CliAktualisierer : IAktualisierer
 
         // The tool says another update is still running. Only for tools that update themselves
         // (not via pwsh/cmd): their orphaned leftovers are a stalled earlier run, see VerwaisteBeenden.
-        if (IstUpdateSperre(lauf) && Prozesspfad.GleicheDatei(exe, Pfade.Aufloesen(eintrag.ExePfadWirksam))
-            && await Task.Run(() => VerwaisteBeenden(exe, protokoll, abbruch), abbruch) > 0)
+        var sperreZuJung = false;
+        if (IstUpdateSperre(lauf) && Prozesspfad.GleicheDatei(exe, Pfade.Aufloesen(eintrag.ExePfadWirksam)))
         {
-            protokoll.Report("Neuer Versuch nach dem Beenden des hängengebliebenen Laufs …");
-            lauf = await Starten();
-            protokoll.Report(lauf.Ausgabe);
+            var reste = await Task.Run(() => VerwaisteBeenden(exe, protokoll, abbruch), abbruch);
+            sperreZuJung = reste.Beendet == 0 && reste.ZuJung > 0;
+            if (reste.Beendet > 0)
+            {
+                protokoll.Report("Neuer Versuch nach dem Beenden des hängengebliebenen Laufs …");
+                lauf = await Starten();
+                protokoll.Report(lauf.Ausgabe);
+            }
         }
+
+        // A just-started earlier run holds the lock: it finishes by itself. Not a code problem, so its
+        // own message without the automatic Claude handover (as on the Mac, 1.0.51).
+        if (sperreZuJung && IstUpdateSperre(lauf))
+            return new PruefErgebnis(UpdateZustand.Fehler,
+                Meldung: LaeuftNochMeldung + "Ein eben gestartetes Update von " + eintrag.Name + " läuft noch. "
+                         + "In ein paar Minuten erneut versuchen.",
+                Protokoll: lauf.Ausgabe);
 
         // npm removed the old package and the run ended before the new one arrived. Not while part
         // of the old process tree survived: two npm runs in the same node_modules make it worse.
@@ -206,21 +219,29 @@ public sealed class CliAktualisierer : IAktualisierer
             return new PruefErgebnis(UpdateZustand.Fertig,
                 Meldung: "Update abgeschlossen, nachdem npm die Installation unterbrochen hatte.", Protokoll: lauf.Ausgabe);
 
+        // Only when the tool gave up by itself -- not when the app's time limit or a cancel ended the run.
+        var downloadFrist = !lauf.Abgelaufen && !lauf.Abgebrochen && IstDownloadFrist(lauf);
+        var langsamMeldung = LangsamesNetzMeldung + eintrag.Name + " hat seinen eigenen Download wegen Zeitüberschreitung abgebrochen. "
+                             + "Die Verbindung ist gerade zu langsam für die neue Version – in einem schnelleren Netz erneut versuchen. "
+                             + "Die installierte Version bleibt unverändert nutzbar.";
+
         // The tool's own download failed (or the run hung): fetch the file named in the manifest
         // ourselves, IPv4 first. Not while another run of the tool still holds its update lock.
         if (eintrag.ErsatzDownload && !npmGlobal && !lauf.Abgebrochen && lauf.BeendenProblem is null && !IstUpdateSperre(lauf)
-            && (lauf.Abgelaufen || IstDownloadAbbruch(lauf) || IstDownloadFrist(lauf))
+            && (lauf.Abgelaufen || IstDownloadAbbruch(lauf) || downloadFrist)
             && Prozesspfad.GleicheDatei(exe, programmDatei)
             && await ErsatzDownloadAsync(eintrag, programmDatei, protokoll, abbruch) is { } ersatz)
+        {
+            // The fallback failed too after the tool's own deadline: still the slow line, no Claude handover.
+            if (ersatz.Zustand == UpdateZustand.Fehler && downloadFrist && File.Exists(programmDatei))
+                return new PruefErgebnis(UpdateZustand.Fehler, Meldung: langsamMeldung + " " + ersatz.Meldung,
+                    Protokoll: lauf.Ausgabe + Environment.NewLine + ersatz.Protokoll);
             return ersatz with { Protokoll = lauf.Ausgabe + Environment.NewLine + ersatz.Protokoll };
+        }
 
         // Only while it is true: "stays usable" must not stand over a removed package.
-        if (IstDownloadFrist(lauf) && !zerstoert)
-            return new PruefErgebnis(UpdateZustand.Fehler,
-                Meldung: LangsamesNetzMeldung + eintrag.Name + " bricht seinen eigenen Download nach etwa 10 Minuten ab. "
-                         + "Die Verbindung ist gerade zu langsam für die neue Version – in einem schnelleren Netz erneut versuchen. "
-                         + "Die installierte Version bleibt unverändert nutzbar.",
-                Protokoll: lauf.Ausgabe);
+        if (downloadFrist && !zerstoert)
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: langsamMeldung, Protokoll: lauf.Ausgabe);
 
         if (Kommandozeile.UnsauberesEnde(lauf) is { } unsauber) return unsauber;
         if (lauf.ExitCode != 0)
@@ -325,10 +346,11 @@ public sealed class CliAktualisierer : IAktualisierer
     /// Called only after the tool itself reported a running update, so a live session is never
     /// touched on a normal run.
     /// </summary>
-    /// <returns>How many leftovers really ended.</returns>
-    private static int VerwaisteBeenden(string exe, IProgress<string> protokoll, CancellationToken abbruch)
+    /// <returns>How many leftovers really ended, and how many were left alone as too young.</returns>
+    private static (int Beendet, int ZuJung) VerwaisteBeenden(string exe, IProgress<string> protokoll, CancellationToken abbruch)
     {
         var beendet = 0;
+        var zuJung = 0;
         var alle = Prozessbaum.Schnappschuss();
         var eigene = Environment.ProcessId;
         // By path, not by name: a self-updater's installer may run under another file name.
@@ -352,6 +374,7 @@ public sealed class CliAktualisierer : IAktualisierer
                     {
                         protokoll.Report($"Verwaister {Path.GetFileName(exe)}-Prozess {kandidat.Id} läuft erst seit "
                                          + start.ToString("HH:mm") + " – bleibt bestehen, das Update bitte in ein paar Minuten erneut versuchen.");
+                        zuJung++;
                         continue;
                     }
 
@@ -384,7 +407,7 @@ public sealed class CliAktualisierer : IAktualisierer
                 }
             }
         }
-        return beendet;
+        return (beendet, zuJung);
     }
 
     /// <summary>HasExited, but a handle without query rights counts as still running.</summary>
@@ -683,6 +706,9 @@ public sealed class CliAktualisierer : IAktualisierer
 
     /// <summary>Start of the failure text for <see cref="IstDownloadFrist"/>; keeps it out of the Claude handover.</summary>
     public const string LangsamesNetzMeldung = "Download zu langsam: ";
+
+    /// <summary>Start of the failure text when a just-started earlier run holds the update lock; no Claude handover either.</summary>
+    public const string LaeuftNochMeldung = "Update läuft noch: ";
 
     /// <summary>Start of the failure text when the network stayed down over all attempts; a session cannot repair that either.</summary>
     public const string NetzGestoertMeldung = "Netz gestört: ";
