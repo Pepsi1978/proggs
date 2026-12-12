@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "vorgaenge ist ein MCP-Werkzeug des Handys; JarvisWindows ruft es über den Relay auf und hat die Änderung damit ohne eigenen Code",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-12T13:09:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T13:35:53+01:00"
 }
