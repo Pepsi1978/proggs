@@ -1,0 +1,13 @@
+{
+ "quelle": "804bd07edda9380793a453ce6915350a4548c108",
+ "plattform": "windows",
+ "titel": "Jarvis: Ruhepuls-Skala mit niedrigen Werten links grün und hohen rechts rot (1.8.1051)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-12T12:51:57+01:00",
+ "versuch": 1
+}
