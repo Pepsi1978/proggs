@@ -524,11 +524,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             var art = "antwort"
             val antwort = try {
                 val videoFrage = if (text == ANHANG_PLATZHALTER) "" else text
+                // Franks Tokenlimit gilt auch hier: dieselbe Frage wie im normalen Chat, ohne Weiter antwortet Astra mit dem bisher Gelesenen.
+                val videoLimit: suspend (Int, Int) -> Boolean = { verbraucht, lesen ->
+                    runde.wartet = true
+                    try { tokenlimitFragen(de.frank.jarvis.agent.Zeitablauf(0, (System.currentTimeMillis() - runde.beginn) / 60_000, lesen, de.frank.jarvis.video.VideoAnalyse.MAX_LESEN, emptyMap(), 0, 0, null, emptyList(), null, 0, null, einstellungen.tokenlimit, verbraucht)) }
+                    finally { runde.wartet = false }
+                }
+                val app = getApplication<android.app.Application>()
                 val videoText = when {
-                    videoJetzt.isNotEmpty() -> de.frank.jarvis.video.VideoAnalyse.beantworten(getApplication(), agent.auth, videoJetzt, videoFrage, null) { runde.zeige(it) }
+                    videoJetzt.isNotEmpty() -> {
+                        // Nicht lesbar (gelöscht, Zugriff weg, auf dem Tablet ein abgeglichenes Handy-Video): gleich klar melden, ohne Modellaufruf.
+                        if (videoJetzt.any { v -> !withContext(Dispatchers.IO) { de.frank.jarvis.video.VideoAnalyse.erreichbar(app, v) } })
+                            throw de.frank.jarvis.video.VideoFehler("Das Video ist auf diesem Gerät nicht lesbar (gelöscht, verschoben oder nur auf dem Gerät vorhanden, auf dem es angehängt wurde). Bitte erneut anhängen.")
+                        val andere = anhaenge.filterNot { it.istVideo }
+                        val beilage = if (andere.isEmpty()) null else withContext(Dispatchers.IO) { de.frank.jarvis.data.Anhaenge.fuersModell(andere) }
+                        de.frank.jarvis.video.VideoAnalyse.beantworten(app, agent.auth, videoJetzt, videoFrage, null, beilage, einstellungen.tokenlimit, videoLimit) { runde.zeige(it) }
+                    }
                     // Anschlussfrage nur, wenn das Video hier noch lesbar ist (auf dem Tablet ist ein Handy-Video aus dem Abgleich es nicht).
-                    videoVorher != null -> videoVorher.first.filter { v -> withContext(Dispatchers.IO) { de.frank.jarvis.video.VideoAnalyse.erreichbar(getApplication(), v) } }
-                        .takeIf { it.isNotEmpty() }?.let { de.frank.jarvis.video.VideoAnalyse.beantworten(getApplication(), agent.auth, it, videoFrage, videoVorher.second) { s -> runde.zeige(s) } }
+                    // Scheitert Astra (Kontingent, Netz), antwortet der normale Chat: Eine Nachricht ohne Videobezug darf daran nicht scheitern.
+                    videoVorher != null -> videoVorher.first.filter { v -> withContext(Dispatchers.IO) { de.frank.jarvis.video.VideoAnalyse.erreichbar(app, v) } }
+                        .takeIf { it.isNotEmpty() }?.let { v ->
+                            try { de.frank.jarvis.video.VideoAnalyse.beantworten(app, agent.auth, v, videoFrage, videoVorher.second, null, einstellungen.tokenlimit, videoLimit) { s -> runde.zeige(s) } }
+                            catch (e: CancellationException) { throw e }
+                            catch (e: Exception) { Logbuch.fehler("Videoanalyse: Anschlussfrage", e, melden = false); null }
+                        }
                     else -> null
                 }
                 videoText ?: run {
@@ -1230,7 +1249,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return videos to bisher
     }
 
-    fun anhangWeg(a: de.frank.jarvis.data.Anhang) { anhaenge.remove(a); runCatching { a.datei.delete() } }
+    fun anhangWeg(a: de.frank.jarvis.data.Anhang) {
+        anhaenge.remove(a)
+        // Ein nie gesendetes Video gibt seine dauerhafte Leseerlaubnis zurück (die Zahl dieser Freigaben ist begrenzt).
+        val v = de.frank.jarvis.video.VideoVerweis.von(a)
+        runCatching { a.datei.delete() }
+        // Nur, wenn kein anderes Gespräch dasselbe Video noch verweist (sonst fielen dort die Anschlussfragen weg).
+        if (v != null) viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<android.app.Application>()
+            val noetig = de.frank.jarvis.data.Anhaenge.ordner(app).listFiles { f -> f.name.endsWith(de.frank.jarvis.video.VideoVerweis.ENDUNG) }.orEmpty()
+                .any { de.frank.jarvis.video.VideoVerweis.lesen(it)?.uri == v.uri }
+            if (!noetig) runCatching { app.contentResolver.releasePersistableUriPermission(v.uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+    }
 
     /**
      * Nach jedem Absenden und beim Öffnen der App ist die Eingabeblase eine kompakte Zeile (nur Plus, Modell, Mikrofon, Live-Blase);

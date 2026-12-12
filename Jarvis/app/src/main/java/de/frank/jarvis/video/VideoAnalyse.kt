@@ -12,7 +12,10 @@ import de.frank.jarvis.data.Anhang
 import de.frank.jarvis.observability.Logbuch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import de.frank.jarvis.auth.TokenZaehler
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -58,7 +61,9 @@ object VideoAnalyse {
     private const val MAX_BILDRATE = 4.0
     private const val STANDARD_KANTE = 640
     /** So viele der letzten Leseergebnisse behalten Bilder und Ton im Verlauf; ältere schrumpfen auf Astras Notiz. */
-    private const val MEDIEN_FENSTER = 2
+    private const val MEDIEN_FENSTER = 1
+    /** Obergrenze für eine ganze Analyse; danach Abbruch mit Meldung statt endlosem Warten. */
+    private const val ZEITLIMIT_MS = 30 * 60_000L
 
     private val WERKZEUG = JSONObject("""{"type":"function","name":"video_lesen","strict":false,
         "description":"Liest einen Abschnitt eines angehängten Videos direkt vom Handy: Einzelbilder (jeweils mit ihrer genauen Zeit im Video) und/oder den Ton als WAV, mit den Originalzeiten. Zeiten in Sekunden ab Videobeginn.",
@@ -83,7 +88,7 @@ Vorgehen:
 Antwort: Deutsch, knapp und konkret. Zeitmarken immer als m:ss bzw. h:mm:ss in Originalzeit des Videos. Trenne klar:
 „Gesehen:“ was auf den Bildern zu sehen ist, „Gehört:“ was im Ton zu hören ist, „Geschätzt:“ Schlussfolgerungen, Vermutungen und Unsicheres.
 Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag das, wenn es für die Frage zählt. Behaupte nie, etwas angesehen oder angehört zu haben, das du nicht gelesen hast, und nenne ungeprüfte Teile, wenn sie für die Frage zählen. Die Liste der gelesenen Abschnitte hängt die App selbst an; wiederhole sie nicht.""" +
-        (if (!nachfrage) "" else "\n\nDies ist eine Anschlussfrage im selben Gespräch. Der bisherige Austausch steht in der Nachricht; deine früheren Antworten beruhen auf damals gelesenen Abschnitten, deren Bilder und Ton du nicht mehr hast. Lies erneut, was du für die neue Frage brauchst. Betrifft Franks neue Nachricht das Video überhaupt nicht, antworte nur genau: $KEIN_BEZUG")
+        (if (!nachfrage) "" else "\n\nDies ist eine Anschlussfrage im selben Gespräch. Der bisherige Austausch steht in der Nachricht; deine früheren Antworten beruhen auf damals gelesenen Abschnitten, deren Bilder und Ton du nicht mehr hast. Lies erneut, was du für die neue Frage brauchst. Antworte nur genau $KEIN_BEZUG, wenn Franks neue Nachricht nicht nach dem Inhalt des Videos fragt oder wenn sie eine Aktion verlangt (Aufgabe, Erinnerung, Termin, Ablage, Notiz, Nachricht, Programmieren o. Ä.): Dafür hat nur der normale Chat die Werkzeuge.")
 
     /** Ist die Datei noch lesbar (nicht gelöscht, Zugriff nicht abgelaufen, nicht von einem anderen Gerät abgeglichen)? */
     fun erreichbar(context: Context, v: VideoVerweis): Boolean =
@@ -98,13 +103,32 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
      */
     suspend fun beantworten(
         context: Context, auth: CodexAuthManager, videos: List<VideoVerweis>, frage: String, bisher: String?,
+        /** Weitere Anhänge derselben Nachricht (Fotos, PDF-Seiten, Text), damit Astra sie mit dem Video zusammen sieht. */
+        beilage: de.frank.jarvis.data.ModellAnhaenge? = null,
+        /** Franks Tokenlimit je Durchgang (0 = keins) und die Frage, ob weitergemacht wird (true = noch ein Durchgang). */
+        tokenGrenze: Int = 0,
+        beiTokenlimit: suspend (verbraucht: Int, lesen: Int) -> Boolean = { _, _ -> false },
         zeige: (String) -> Unit,
     ): String? = withContext(Dispatchers.IO) {
+        withTimeoutOrNull(ZEITLIMIT_MS) { analyse(context, auth, videos, frage, bisher, beilage, tokenGrenze, beiTokenlimit, zeige) }
+            ?: throw VideoFehler("Die Videoanalyse hat nach ${ZEITLIMIT_MS / 60_000} Minuten abgebrochen. Bitte die Frage enger fassen (etwa mit Zeitangabe).")
+    }
+
+    private suspend fun analyse(
+        context: Context, auth: CodexAuthManager, videos: List<VideoVerweis>, frage: String, bisher: String?,
+        beilage: de.frank.jarvis.data.ModellAnhaenge?, tokenGrenze: Int, beiTokenlimit: suspend (Int, Int) -> Boolean, zeige: (String) -> Unit,
+    ): String? {
         if (videos.isEmpty()) throw VideoFehler("Kein Video gefunden.")
         if (!auth.isConnected) throw VideoFehler("Die Videoanalyse läuft mit GPT-6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst in den Einstellungen mit ChatGPT verbinden.")
         val nachfrage = bisher != null
         val input = JSONArray()
-        input.put(JSONObject().put("role", "user").put("content", JSONArray().put(JSONObject().put("type", "input_text").put("text", auftrag(videos, frage, bisher)))))
+        val erste = JSONArray().put(JSONObject().put("type", "input_text").put("text", auftrag(videos, frage, bisher) + beilage?.text.orEmpty()))
+        beilage?.bilder?.forEach { erste.put(JSONObject().put("type", "input_image").put("image_url", it)) }
+        input.put(JSONObject().put("role", "user").put("content", erste))
+        val zaehler = currentCoroutineContext()[TokenZaehler]
+        val tokenStart = zaehler?.tokens ?: 0L
+        var tokenSchwelle = if (tokenGrenze > 0) tokenStart + tokenGrenze else Long.MAX_VALUE
+        var schluss = false
         val gelesen = mutableListOf<Gelesen>()
         val medienStellen = mutableListOf<Pair<Int, String>>()
         var bilderGesamt = 0
@@ -112,8 +136,8 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
         var aufrufe = 0
         zeige("Astra sieht sich das Video an")
         for (zug in 0 until MAX_LESEN + 3) {
-            val letzter = zug >= MAX_LESEN + 2
-            val payload = codexChatPayload(anweisung(nachfrage), listOf(ChatTurn("user", "-")), CodexModel.ASTRA, ReasoningEffort.MEDIUM)
+            val letzter = schluss || zug >= MAX_LESEN + 2
+            val payload = codexChatPayload(anweisung(nachfrage), listOf(ChatTurn("user", "-")), CodexModel.ASTRA, ReasoningEffort.MEDIUM, "jarvis-video")
                 .put("input", input)
                 .put("tools", JSONArray().put(WERKZEUG))
                 .put("tool_choice", if (letzter) "none" else "auto")
@@ -128,17 +152,23 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
                     (0 until c.length()).joinToString("") { c.optJSONObject(it)?.optString("text").orEmpty() }
                 }.trim()
                 if (text.isEmpty()) throw VideoFehler("Astra hat keine Antwort zum Video geliefert. Bitte erneut senden.")
-                if (nachfrage && text.trim().trim('.', '"', '„', '“') == KEIN_BEZUG) return@withContext null
+                if (nachfrage && text.trim().trim('.', '"', '„', '“') == KEIN_BEZUG) return null
                 Logbuch.aktion("Videoanalyse", "${gelesen.size} Abschnitt(e), $bilderGesamt Bilder, ${tonGesamt.roundToInt()} s Ton")
-                return@withContext text.replace(KEIN_BEZUG, "").trim() + "\n\n" + uebersicht(videos, gelesen)
+                return text.replace(KEIN_BEZUG, "").trim() + "\n\n" + uebersicht(videos, gelesen)
+            }
+            // Franks Tokenlimit: wie im normalen Chat fragen; ohne Weiter antwortet Astra jetzt mit dem bisher Gelesenen.
+            val verbraucht = (zaehler?.tokens ?: 0L)
+            if (!schluss && verbraucht >= tokenSchwelle) {
+                if (beiTokenlimit((verbraucht - tokenStart).toInt(), aufrufe)) tokenSchwelle = verbraucht + tokenGrenze else schluss = true
             }
             for (aufruf in aufrufeJetzt) {
                 val callId = aufruf.optString("call_id")
                 val args = runCatching { JSONObject(aufruf.optString("arguments")) }.getOrDefault(JSONObject())
-                aufrufe++
                 val ausgabe: Any = try {
-                    lesen(context, videos, args, aufrufe, bilderGesamt, tonGesamt, zeige).also { (g, _) ->
-                        gelesen += g; bilderGesamt += g.bilder; if (g.ton) tonGesamt += g.ende - g.start
+                    if (schluss) throw VideoFehler("Abgelehnt: Franks Tokenlimit ist erreicht. Antworte jetzt mit dem bisher Gelesenen und nenne, was ungeprüft blieb.")
+                    // Nur echte Lesevorgänge zählen gegen das Leselimit; Ablehnungen begrenzt die Zahl der Züge.
+                    lesen(context, videos, args, aufrufe + 1, bilderGesamt, tonGesamt, zeige).also { (g, _) ->
+                        aufrufe++; gelesen += g; bilderGesamt += g.bilder; if (g.ton) tonGesamt += g.ende - g.start
                     }.second
                 } catch (e: CancellationException) { throw e }
                 catch (e: VideoFehler) { e.message.orEmpty() }
@@ -165,7 +195,9 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
             inf.fps?.let { append(", etwa ${"%.0f".format(it)} Bilder/s") }
             append(if (inf.hatTon) ", mit Tonspur" else ", OHNE Tonspur").append('\n')
         }
-        if (bisher != null) append("\nBisheriger Austausch zu diesem Video:\n").append(bisher.takeLast(8000)).append('\n')
+        // Zu lang: die erste Nachricht (Franks ursprüngliche Frage) bleibt, gekürzt wird in der Mitte.
+        if (bisher != null) append("\nBisheriger Austausch zu diesem Video:\n")
+            .append(if (bisher.length <= 8000) bisher else bisher.substringBefore('\n').take(1000) + "\n[…]\n" + bisher.takeLast(7000)).append('\n')
         append("\nFranks ").append(if (bisher != null) "neue Nachricht" else "Frage").append(": ").append(frage.trim().ifEmpty { "Was passiert in diesem Video? Fasse es zusammen." })
     }
 
@@ -187,8 +219,8 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
         if (anzahl > MAX_BILDER_JE_LESEN) throw VideoFehler("Abgelehnt: $anzahl Bilder sind mehr als $MAX_BILDER_JE_LESEN je Aufruf. Teile den Abschnitt oder senke bilder_pro_sekunde.")
         if (bilderBisher + anzahl > MAX_BILDER_GESAMT) throw VideoFehler("Abgelehnt: Das Bildbudget ($MAX_BILDER_GESAMT) reicht nur noch für ${MAX_BILDER_GESAMT - bilderBisher} Bilder.")
         val tonDauer = ende - start
-        if (tonGewuenscht && tonDauer > MAX_TON_JE_LESEN + 0.01) throw VideoFehler("Abgelehnt: Ton höchstens ${MAX_TON_JE_LESEN.toInt()} s je Aufruf. Teile den Abschnitt.")
-        if (tonGewuenscht && tonBisher + tonDauer > MAX_TON_GESAMT + 0.01) throw VideoFehler("Abgelehnt: Das Tonbudget (${MAX_TON_GESAMT.toInt()} s) reicht nur noch für ${(MAX_TON_GESAMT - tonBisher).toInt()} s.")
+        if (tonGewuenscht && v.info.hatTon && tonDauer > MAX_TON_JE_LESEN + 0.01) throw VideoFehler("Abgelehnt: Ton höchstens ${MAX_TON_JE_LESEN.toInt()} s je Aufruf. Teile den Abschnitt.")
+        if (tonGewuenscht && v.info.hatTon && tonBisher + tonDauer > MAX_TON_GESAMT + 0.01) throw VideoFehler("Abgelehnt: Das Tonbudget (${MAX_TON_GESAMT.toInt()} s) reicht nur noch für ${(MAX_TON_GESAMT - tonBisher).toInt()} s.")
         val kante = a.optInt("bildkante", STANDARD_KANTE).coerceIn(256, 1024)
         val bereich = "${VideoQuelle.zeit(start)}–${VideoQuelle.zeit(ende)}"
         val aus = JSONArray()

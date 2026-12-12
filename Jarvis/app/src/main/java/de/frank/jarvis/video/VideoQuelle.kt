@@ -137,8 +137,12 @@ object VideoQuelle {
             val startUs = (start * 1_000_000).toLong()
             val endeUs = (ende * 1_000_000).toLong()
             ex.seekTo(max(0L, startUs - 200_000), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            codec = try { MediaCodec.createDecoderByType(mime).apply { configure(format, null, null, 0); start() } }
-                catch (e: Exception) { throw VideoFehler("Die Tonspur ($mime) kann das Handy nicht dekodieren.") }
+            try {
+                codec = MediaCodec.createDecoderByType(mime)
+                codec.configure(format, null, null, 0)
+                codec.start()
+            } catch (e: Exception) { throw VideoFehler("Die Tonspur ($mime) kann das Handy nicht dekodieren.") }
+            val codec = codec!!
             val anzahl = ((ende - start) * TON_RATE).toInt().coerceAtLeast(1)
             val summe = FloatArray(anzahl)
             val zaehl = ShortArray(anzahl)

@@ -69,11 +69,12 @@ object Anhaenge {
      */
     fun videoUebernehmen(context: Context, uri: Uri): Result<Anhang> = runCatching {
         val cr = context.contentResolver
-        runCatching { cr.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         var name: String? = null
         var groesse = -1L
         runCatching { cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst()) { name = c.getString(0); if (!c.isNull(1)) groesse = c.getLong(1) } } }
         val info = de.frank.jarvis.video.VideoQuelle.info(context, uri)
+        // Dauerhafte Leseerlaubnis erst für ein lesbares Video (für Anschlussfragen); abgelehnte belegen keine der begrenzten Freigaben.
+        runCatching { cr.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         var n = (name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "video").replace(Regex("[\\\\/:*?\"<>|]"), "_")
         if (!n.contains('.')) n += ".mp4"
         val verweis = de.frank.jarvis.video.VideoVerweis(uri, n, groesse, info)
@@ -86,7 +87,8 @@ object Anhaenge {
     /** Kopiert eine gewählte Datei in Jarvis' Speicher; Bilder werden dabei aufrecht gedreht und verkleinert. Videos werden nur verwiesen. */
     fun uebernehmen(context: Context, uri: Uri): Anhang? = runCatching {
         val cr = context.contentResolver
-        if (cr.getType(uri).orEmpty().startsWith("video/")) return@runCatching videoUebernehmen(context, uri).getOrNull()
+        // Videos als Verweis; ein Video, das das Handy nicht dekodieren kann, bleibt wie bisher eine gewöhnliche Datei (etwa für den Programmierer).
+        if (cr.getType(uri).orEmpty().startsWith("video/")) videoUebernehmen(context, uri).getOrNull()?.let { return@runCatching it }
         var name = cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             ?: uri.lastPathSegment?.substringAfterLast('/') ?: "datei"
         val mime = cr.getType(uri).orEmpty()
@@ -169,8 +171,14 @@ object Anhaenge {
         val seitenOrdner = File(context.cacheDir, "anhang-seiten").apply { mkdirs() }
         val grenze = System.currentTimeMillis() - 86_400_000
         seitenOrdner.listFiles()?.filter { it.lastModified() < grenze }?.forEach { runCatching { it.delete() } }
-        // Ein Video ist nur ein Verweis auf dem Handy; die Programmier-Sitzung könnte damit nichts anfangen.
-        return anhaenge.filter { it.datei.isFile && !it.istVideo }.flatMap { a ->
+        // Ein Video ist nur ein Verweis: Für die Programmier-Sitzung wird die Datei selbst in den Zwischenspeicher gestreamt.
+        return anhaenge.filter { it.datei.isFile }.flatMap { a ->
+            if (a.istVideo) return@flatMap listOfNotNull(runCatching {
+                val v = de.frank.jarvis.video.VideoVerweis.lesen(a.datei)!!
+                val ziel = File(seitenOrdner, "${System.currentTimeMillis()}_${v.name}")
+                context.contentResolver.openInputStream(v.uri)!!.use { ein -> ziel.outputStream().use { ein.copyTo(it) } }
+                UebertragDatei(sha256(ziel), v.name, ziel)
+            }.getOrNull())
             val seiten = if (!a.istPdf) emptyList() else runCatching { pdfSeitenDateien(a.datei, seitenOrdner) }.getOrDefault(emptyList())
             listOf(UebertragDatei(sha256(a.datei), a.name, a.datei)) + seiten.mapIndexed { i, f ->
                 UebertragDatei(sha256(f), a.name.substringBeforeLast('.') + "_Seite_${i + 1}.jpg", f)
