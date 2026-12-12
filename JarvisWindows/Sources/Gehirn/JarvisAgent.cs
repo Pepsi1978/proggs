@@ -144,6 +144,8 @@ public sealed class JarvisAgent
             }
             inhalt.Add(new JSONObjekt { ["type"] = "text", ["text"] = $"[{Zeitstempel()}{(gesprochen ? ", gesprochen" : "")}] {text}" });
             g.Verlauf.Add(new JSONObjekt { ["role"] = "user", ["content"] = inhalt });
+            // Ab hier gehört der Verlauf zu diesem Lauf (für den Gestalter: nur seine Werkzeug-Ergebnisse, nie der ältere Verlauf).
+            var laufAb = g.Verlauf.Count;
             // Je Nachricht von Frank neu (nach dem Anhängen gezählt): Kostenpflichtige Suno-Aufrufe brauchen das Ja aus seiner nächsten Nachricht.
             var nachrichtKennung = new FranksNachricht(g.Id, g.Nachrichten.Count(n => n.Rolle == Rolle.Frank));
 
@@ -170,6 +172,8 @@ public sealed class JarvisAgent
             var istClaude = a is AnthropicKlient;
             var kosten = 0.0;
             if (istClaude) Guthaben.Shared.Kosten = null;
+            kostenRunde++;
+            gestalterKosten = 0;
 
             var textTeile = new List<string>();
             var puffer = new TextPuffer();
@@ -180,6 +184,8 @@ public sealed class JarvisAgent
 
             var schritt = 0;
             var zuletztGezeigt = DateTime.MinValue;
+            // Die Schleife endete mit einer echten Antwort (kein Abbruch, Fehler, Schrittlimit, Längenlimit oder Ablehnung).
+            var echteAntwort = false;
             while (true)
             {
                 if (ct.IsCancellationRequested) { textTeile.Add("(abgebrochen)"); break; }
@@ -241,14 +247,15 @@ public sealed class JarvisAgent
                 if (istClaude)
                 {
                     kosten += ClaudePreis.Dollar(modell, antwort);
-                    Guthaben.Shared.Kosten = kosten;
+                    // Ein Gestalter derselben Aufgabe hat seine Kosten schon beigetragen: nie überschreiben, sondern dazurechnen.
+                    Guthaben.Shared.Kosten = kosten + gestalterKosten;
                 }
 
                 if (antwort.StopGrund == "pause_turn") continue;
                 if (antwort.StopGrund == "refusal") { textTeile.Add("(Die Anfrage wurde vom Modell abgelehnt.)"); break; }
                 if (abgeschnitten) { textTeile.Add("(Die Antwort hat das Längenlimit erreicht und ist abgeschnitten – sag „weiter“, dann mache ich weiter.)"); break; }
                 var aufrufe = antwort.Inhalt.Where(b => b.Text("type") == "tool_use").ToList();
-                if (aufrufe.Count == 0) break;
+                if (aufrufe.Count == 0) { echteAntwort = true; break; }
 
                 // Werkzeuge parallel ausführen, alle Ergebnisse in EINER Nutzernachricht zurück.
                 var schritte = new List<Schritt>();
@@ -299,6 +306,13 @@ public sealed class JarvisAgent
             jarvis.Text = endtext.Length == 0 ? "(keine Antwort)" : endtext;
             jarvis.Laeuft = false;
             jarvis.Gesprochen = gesprochen;
+            // Dynamisches Antwortdesign, getippt wie gesprochen: Das Layout baut danach ein eigener Schritt; die Antwort und ihre
+            // Sprachausgabe sind schon unterwegs und bleiben genau wie im klassischen Design. Nie für Kanal- und Helferläufe.
+            if (echteAntwort && e.DynamischesDesign && !AgentenKanal.ImLauf && !ct.IsCancellationRequested)
+            {
+                var (stoff, adressQuellen) = GestaltungsStoff(g.Verlauf, laufAb);
+                GestaltungStarten(g, jarvis.Id, text, endtext, stoff, adressQuellen);
+            }
             if (g.Titel == "Neues Gespräch") _ = TitelVergeben(g);
             Lernen.Shared.MerkeAktivitaet(g);
             return endtext;
@@ -314,6 +328,131 @@ public sealed class JarvisAgent
             g.Arbeitet = false;
             g.Speichern();
         }
+    }
+
+    // MARK: - Dynamisches Antwortdesign (A2UI)
+
+    /// <summary>Kürzere Antworten (Bestätigungen, ein Satz) bekommen keinen Gestalter-Schritt.</summary>
+    public const int GestaltenAb = 80;
+    /// <summary>So viel Stoff (Werkzeug-Ergebnisse) bekommt der Gestalter, und so lange darf er brauchen.</summary>
+    private const int StoffZeichen = 24_000;
+    private const int GestaltenSek = 90;
+    private const string StoffTrenner = "\n\n═══\n\n";
+    /// <summary>Ergebnisse mit Mail-Inhalten (Fremde, mögliche Tracking-Pixel): deren Adressen gibt der Gestalter nie frei.</summary>
+    private static readonly string[] Fremdinhalt = { "Inhalt von Fremden", "mail_lesen", "mail_details", "wichtige_mails" };
+    /// <summary>Zählt die Anfragen: Die Kosten des Gestalters zählen nur zur Anzeige der Aufgabe, zu der er gehört.</summary>
+    private static int kostenRunde;
+    /// <summary>Kosten der Gestalter dieser Aufgabe (zählen in der Anzeige „Letzte Aufgabe“ mit).</summary>
+    private static double gestalterKosten;
+
+    /// <summary>Nur die Werkzeug-Ergebnisse dieses Laufs (ab dem Index ab), jüngste zuletzt, gekürzt auf das, was der Gestalter braucht.
+    /// Franks Frage bekommt er getrennt; älterer Verlauf und Anweisungen an das Hauptmodell gehören nicht hinein. Die Websuche
+    /// läuft als Server-Werkzeug, ihre Treffer stehen in den Blöcken des Modells.
+    /// adressQuellen: die ungekürzten Teile ohne Fremdinhalte (Mails), aus denen Bild- und Quelladressen stammen dürfen. Vor dem
+    /// Kürzen bestimmt, damit ein abgeschnittener Kopf einen Mail-Teil nie zur Adressquelle macht.</summary>
+    public static (string Stoff, List<string> AdressQuellen) GestaltungsStoff(IReadOnlyList<JSONObjekt> verlauf, int ab)
+    {
+        var namen = new Dictionary<string, string>();
+        var teile = new List<string>();
+        foreach (var eintrag in verlauf.Skip(ab))
+        {
+            foreach (var b in eintrag.Objekte("content"))
+            {
+                switch (b.Text("type"))
+                {
+                    case "tool_use":
+                        if (b.Text("id") is { } id) namen[id] = b.Text("name") ?? "?";
+                        break;
+                    case "tool_result":
+                        {
+                            var t = string.Join("\n", b.Objekte("content").Where(x => x.Text("type") == "text").Select(x => x.Text("text")).OfType<string>());
+                            if (t.Length > 0) teile.Add($"WERKZEUG-ERGEBNIS {namen.GetValueOrDefault(b.Text("tool_use_id") ?? "", "?")}:\n" + t);
+                            break;
+                        }
+                    case "web_search_tool_result":
+                        {
+                            var treffer = b.Objekte("content").Where(x => x.Text("url") != null).Select(x => $"- {x.Text("title") ?? ""}: {x.Text("url")}").ToList();
+                            if (treffer.Count > 0) teile.Add("WERKZEUG-ERGEBNIS web_search:\n" + string.Join("\n", treffer));
+                            break;
+                        }
+                }
+            }
+        }
+        var adressQuellen = teile.Where(teil => !Fremdinhalt.Any(teil.Contains)).ToList();
+        var stoff = string.Join(StoffTrenner, teile);
+        return (stoff.Length > StoffZeichen ? stoff[^StoffZeichen..] : stoff, adressQuellen);
+    }
+
+    /// <summary>Startet nach der fertigen Antwort den Gestalter und hängt sein Layout danach an die Nachricht. Die Antwort steht und wird
+    /// vorgelesen, bevor das Layout fertig ist; scheitert es, bleibt sie klassisch (Grund im Logbuch).</summary>
+    private void GestaltungStarten(Gespraech g, Guid nachricht, string frage, string antwort, string stoff, List<string> adressQuellen)
+    {
+        if (antwort.Length < GestaltenAb)
+        {
+            Log("a2ui", "A2UI: keine Darstellung, Antwort bleibt klassisch", ergebnis: $"zu kurz ({antwort.Length} Zeichen)");
+            return;
+        }
+        A2uiGestaltung.Shared.Beginne(nachricht);
+        _ = GestaltungLauf(g, nachricht, frage, antwort, stoff, adressQuellen, kostenRunde);
+    }
+
+    private async Task GestaltungLauf(Gespraech g, Guid nachricht, string frage, string antwort, string stoff, List<string> adressQuellen, int runde)
+    {
+        var beginn = DateTime.Now;
+        string? layout;
+        string grund;
+        try { (layout, grund) = await Gestalten(frage, antwort, stoff, adressQuellen, runde); }
+        catch (Exception ex) { (layout, grund) = (null, "Fehler: " + ex.Message); }
+        finally { A2uiGestaltung.Shared.Ende(nachricht); }
+        if (layout == null) { Log("a2ui", "A2UI: keine Darstellung, Antwort bleibt klassisch", ergebnis: grund); return; }
+        var n = g.Geloescht ? null : g.Nachrichten.FirstOrDefault(x => x.Id == nachricht);
+        if (n == null) { Log("a2ui", "A2UI: Darstellung nicht angehängt", ergebnis: "Gespräch oder Antwort nicht mehr da"); return; }
+        n.Darstellung = layout;
+        g.Speichern();
+        Log("a2ui", "A2UI: Gestalter", ergebnis: $"{layout.Length} Zeichen" + (grund.Length == 0 ? "" : ", ausgelassen: " + grund), dauerMs: (int)(DateTime.Now - beginn).TotalMilliseconds);
+    }
+
+    /// <summary>Eigener, kurzer Modellschritt mit dem gewählten Modell (Denkstufe niedrig): baut aus Frage, Antwort und Material eine A2UI-Oberfläche.
+    /// Ergebnis: kanonisches Layout (dann im zweiten Teil die ausgelassenen Bausteine) oder null mit dem Grund.</summary>
+    private async Task<(string?, string)> Gestalten(string frage, string antwort, string stoff, List<string> adressQuellen, int runde)
+    {
+        var auftrag = $"FRAGE VON FRANK:\n{frage.Schnitt(2_000)}\n\nJARVIS' ANTWORT (Text, wird vorgelesen):\n{antwort.Schnitt(8_000)}\n\nMATERIAL (Werkzeug-Ergebnisse dieses Laufs):\n{(stoff.Length == 0 ? "(keins)" : stoff)}";
+        var (a, modell) = await AnbieterWahl();
+        var verlauf = new List<JSONObjekt> { new() { ["role"] = "user", ["content"] = new List<JSONObjekt> { new() { ["type"] = "text", ["text"] = auftrag } } } };
+        ModellAntwort r;
+        // Eigenes Zeitlimit, unabhängig vom Abbruch der Frage: Die Antwort steht schon, der Gestalter darf sie nicht aufhalten.
+        using (var zeit = new CancellationTokenSource(TimeSpan.FromSeconds(GestaltenSek)))
+        {
+            try { r = await a.Antworte(new[] { A2uiLayout.Gestalter }, Array.Empty<WerkzeugDefinition>(), false, verlauf, modell, "low", _ => { }, zeit.Token).WaitAsync(zeit.Token); }
+            catch (Exception ex)
+            {
+                if (!zeit.IsCancellationRequested) Log("fehler", $"A2UI: Gestalter: {ex.Message}", ursache: ex);
+                return (null, $"Gestalter ohne Ergebnis (Zeitlimit von {GestaltenSek} s oder Modellfehler)");
+            }
+        }
+        if (a is AnthropicKlient && runde == kostenRunde)
+        {
+            var dollar = ClaudePreis.Dollar(modell, r);
+            gestalterKosten += dollar;
+            Guthaben.Shared.Kosten = (Guthaben.Shared.Kosten ?? 0) + dollar;
+        }
+        var roh = string.Concat(r.Inhalt.Where(b => b.Text("type") == "text").Select(b => b.Text("text") ?? ""));
+        // Bild- und Quelladressen nur aus Franks Frage und aus Werkzeug-Ergebnissen, nie aus der Antwort des Modells und nie aus
+        // Fremdinhalten (Mails): sonst lüde die App erfundene Adressen oder Tracking-Pixel.
+        var erlaubt = adressQuellen.Append(frage).ToList();
+        return await Task.Run<(string?, string)>(() =>
+        {
+            var start = roh.IndexOf('{');
+            var ende = roh.LastIndexOf('}');
+            if (start < 0 || ende <= start) return (null, "Gestalter lieferte kein JSON");
+            var json = roh[start..(ende + 1)];
+            if (JSON.Objekt(json) is not { } objekt) return (null, "Gestalter lieferte kein JSON");
+            if (objekt.Wahr("keine") == true) return (null, "keine passende Darstellung für diese Antwort");
+            var p = A2uiLayout.Pruefen(json, url => erlaubt.Any(t => A2uiLayout.AdresseSteht(url, t)));
+            if (p.Wurzel is not { } w) return (null, "verworfen: " + p.Grund);
+            var layout = A2uiLayout.Kanonisch(w);
+            return layout.Length == 0 ? (null, "Layout nicht schreibbar") : (layout, string.Join("; ", p.Ausgelassen).Schnitt(300));
+        });
     }
 
     /// <summary>Wirft nie: Jeder tool_use braucht sein tool_result, sonst lehnt die API den Verlauf ab.</summary>

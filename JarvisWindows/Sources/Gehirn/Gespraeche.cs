@@ -50,9 +50,14 @@ public sealed class Nachricht : Beobachtbar
     public byte[]? Bild { get => _bild; set => Setze(ref _bild, value); }
     private bool _laeuft;
     public bool Laeuft { get => _laeuft; set => Setze(ref _laeuft, value); }
+    private string? _darstellung;
+    /// <summary>Dynamisches Antwortdesign: kanonisches A2UI-JSON zur Antwort (null = nur Text; alte Gespräche haben nie eins).</summary>
+    public string? Darstellung { get => _darstellung; set => Setze(ref _darstellung, value); }
 
-    public Nachricht(Rolle rolle, string text, bool gesprochen = false, byte[]? bild = null, bool laeuft = false, DateTime? zeit = null, Guid? id = null, IEnumerable<Schritt>? schritte = null)
+    public Nachricht(Rolle rolle, string text, bool gesprochen = false, byte[]? bild = null, bool laeuft = false, DateTime? zeit = null, Guid? id = null, IEnumerable<Schritt>? schritte = null,
+                     string? darstellung = null)
     {
+        _darstellung = darstellung;
         Id = id ?? Guid.NewGuid();
         Rolle = rolle;
         _text = text;
@@ -64,7 +69,7 @@ public sealed class Nachricht : Beobachtbar
     }
 
     /// <summary>Stand zum Speichern: wandert in den Hintergrund, während das Original sich weiter ändert.</summary>
-    internal NachrichtStand Stand() => new(Id, Rolle, Text, Zeit, Schritte.Select(s => s.Daten()).ToList(), Gesprochen, Bild, Laeuft);
+    internal NachrichtStand Stand() => new(Id, Rolle, Text, Zeit, Schritte.Select(s => s.Daten()).ToList(), Gesprochen, Bild, Laeuft, Darstellung);
 
     internal static Nachricht Aus(JSONObjekt o)
     {
@@ -75,17 +80,23 @@ public sealed class Nachricht : Beobachtbar
         }
         var rolle = Enum.TryParse<Rolle>(o.Text("rolle"), true, out var r) ? r : Rolle.Hinweis;
         return new Nachricht(rolle, o.Text("text") ?? "", o.Wahr("gesprochen") ?? false, bild, false, GespraechsDatei.Zeit(o.Text("zeit")),
-            Guid.TryParse(o.Text("id"), out var i) ? i : null, o.Objekte("schritte").Select(Schritt.Aus));
+            Guid.TryParse(o.Text("id"), out var i) ? i : null, o.Objekte("schritte").Select(Schritt.Aus), o.Text("darstellung") is { Length: > 0 } d ? d : null);
     }
 }
 
-internal sealed record NachrichtStand(Guid Id, Rolle Rolle, string Text, DateTime Zeit, List<JSONObjekt> Schritte, bool Gesprochen, byte[]? Bild, bool Laeuft)
+internal sealed record NachrichtStand(Guid Id, Rolle Rolle, string Text, DateTime Zeit, List<JSONObjekt> Schritte, bool Gesprochen, byte[]? Bild, bool Laeuft, string? Darstellung)
 {
-    public JSONObjekt Daten() => new()
+    public JSONObjekt Daten()
     {
-        ["id"] = Id.ToString(), ["rolle"] = Rolle.ToString().ToLowerInvariant(), ["text"] = Text, ["zeit"] = GespraechsDatei.Zeit(Zeit),
-        ["schritte"] = Schritte, ["gesprochen"] = Gesprochen, ["bild"] = Bild != null ? Convert.ToBase64String(Bild) : null, ["laeuft"] = Laeuft,
-    };
+        var o = new JSONObjekt
+        {
+            ["id"] = Id.ToString(), ["rolle"] = Rolle.ToString().ToLowerInvariant(), ["text"] = Text, ["zeit"] = GespraechsDatei.Zeit(Zeit),
+            ["schritte"] = Schritte, ["gesprochen"] = Gesprochen, ["bild"] = Bild != null ? Convert.ToBase64String(Bild) : null, ["laeuft"] = Laeuft,
+        };
+        // Nur wenn vorhanden: Gespräche ohne dynamisches Design bleiben Byte für Byte wie bisher.
+        if (Darstellung != null) o["darstellung"] = Darstellung;
+        return o;
+    }
 }
 
 /// <summary>Eine eingelesene Datei: Das teure JSON läuft im Hintergrund, angelegt wird das Gespräch auf dem Hauptfaden.</summary>

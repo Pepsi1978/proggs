@@ -597,6 +597,14 @@ public sealed class Einstellungen : Beobachtbar
     private int _solarTaktMinuten = Vorgaben.Ganz("solarTaktMinuten", 0);
     /// <summary>Solarbatterie zusätzlich alle so vielen Minuten lesen, 0 = nur beim Start und per Knopf.</summary>
     public int SolarTaktMinuten { get => _solarTaktMinuten; set => Merke(ref _solarTaktMinuten, value); }
+    private string _antwortDesign = Vorgaben.Text("antwortDesign") == "dynamisch" ? "dynamisch" : "klassisch";
+    /// <summary>Antwortdesign im Chat: „klassisch“ (Text wie bisher, Vorgabe) oder „dynamisch“ (Google A2UI, Layout vom Gestalter nach der Antwort).</summary>
+    public string AntwortDesign
+    {
+        get => _antwortDesign;
+        set { var alt = _antwortDesign; Merke(ref _antwortDesign, value == "dynamisch" ? "dynamisch" : "klassisch"); if (alt != _antwortDesign) Melde(nameof(DynamischesDesign)); }
+    }
+    public bool DynamischesDesign => AntwortDesign == "dynamisch";
     private bool _globalesKuerzel = Vorgaben.Wahr("globalesKuerzel", true);
     public bool GlobalesKuerzel { get => _globalesKuerzel; set => Merke(ref _globalesKuerzel, value); }
 

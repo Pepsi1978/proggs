@@ -15,9 +15,10 @@ public sealed class EinstellungenAnsicht : UserControl
     private readonly StackPanel leiste = new();
     private readonly ContentControl rechts = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
 
+    // „UI“ (Antwortdesign) steht fest vorn, damit Frank es sofort findet.
     private static readonly (string Id, string Titel, string Symbol)[] ReiterListe =
     {
-        ("gehirn", "Jarvis' Kopf", "brain"), ("guthaben", "Guthaben", "creditcard.fill"), ("kontingente", "Kontingente", "gauge.with.dots.needle.67percent"), ("konsolen", "Konsolen", "person.badge.key.fill"), ("stimme", "Stimme", "speaker.wave.3.fill"), ("sprache", "Sprache & Weckwort", "mic.fill"), ("bereiche", "Zentrale & Bereiche", "sparkles"),
+        ("ui", "UI", "square.grid.2x2.fill"), ("gehirn", "Jarvis' Kopf", "brain"), ("guthaben", "Guthaben", "creditcard.fill"), ("kontingente", "Kontingente", "gauge.with.dots.needle.67percent"), ("konsolen", "Konsolen", "person.badge.key.fill"), ("stimme", "Stimme", "speaker.wave.3.fill"), ("sprache", "Sprache & Weckwort", "mic.fill"), ("bereiche", "Zentrale & Bereiche", "sparkles"),
         ("windows", "Windows & Rechte", "macbook"), ("tools", "Eigene Tools", "wrench.and.screwdriver.fill"), ("konten", "Konten und APIs", "key.fill"),
         ("gedaechtnis", "Gedächtnis", "brain.head.profile.fill"), ("aktivitaet", "Aktivität", "list.bullet.rectangle.portrait.fill"),
         ("ueber", "Über", "info.circle.fill"),
@@ -65,6 +66,7 @@ public sealed class EinstellungenAnsicht : UserControl
         if (reiter == "aktivitaet") return new AktivitaetAnsicht();
         var inhalt = reiter switch
         {
+            "ui" => new UiReiter(),
             "gehirn" => Gehirn(),
             "guthaben" => new GuthabenAnsicht(),
             "kontingente" => new KontingenteAnsicht(),
@@ -101,7 +103,8 @@ public sealed class EinstellungenAnsicht : UserControl
         Zeile("Schrittlimit je Anfrage", "Wie viele Werkzeugschritte Jarvis höchstens am Stück macht (0 = unbegrenzt).",
             Stepper(() => einst.SchrittLimit, v => einst.SchrittLimit = v, 0, 200, 10)),
         Zeile("Lernen am PC", "Ruht ein Gespräch 10 Minuten, gibt Jarvis neue dauerhafte Angaben von dir ins gemeinsame Gedächtnis.",
-            new Schalter(() => einst.LernenAn, v => einst.LernenAn = v))));
+            new Schalter(() => einst.LernenAn, v => einst.LernenAn = v)),
+        Zeile("Antwortdesign", "Klassisch oder dynamisch (Google A2UI) wählst du jetzt im Reiter „UI“, mit Vorschau.", new Border())));
 
     private UIElement Stimme_() => V(18,
         Karte(V(8,

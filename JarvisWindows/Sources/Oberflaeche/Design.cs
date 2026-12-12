@@ -47,6 +47,12 @@ public static class Farbe
     /// <summary>Das Orange der Live-Blase wie am Handy (EingabeBlase.kt LIVE_ORANGE, 0xF0876A), hell und dunkel gleich.</summary>
     public static Brush LiveOrange { get; } = S(0xF0 / 255.0, 0x87 / 255.0, 0x6A / 255.0);
     public static Brush Rot => D ? RotD : RotH;
+    private static readonly Brush BlauD = S(0.38, 0.66, 1.0), BlauH = S(0.10, 0.42, 0.85), ViolettD = S(0.72, 0.56, 1.0), ViolettH = S(0.45, 0.28, 0.82),
+        TuerkisD = S(0.30, 0.85, 0.82), TuerkisH = S(0.05, 0.55, 0.53);
+    /// <summary>Bedeutungs- und Diagrammfarben des dynamischen Antwortdesigns (Ton „info“, weitere Reihen), hell wie dunkel lesbar.</summary>
+    public static Brush Blau => D ? BlauD : BlauH;
+    public static Brush Violett => D ? ViolettD : ViolettH;
+    public static Brush Tuerkis => D ? TuerkisD : TuerkisH;
     public static Brush Text => D ? TextD : TextH;
     public static Brush Text2 => D ? Text2D : Text2H;
     public static Brush Text3 => D ? Text3D : Text3H;
@@ -91,6 +97,7 @@ public static class Sym
     private const string Rueckfall = ""; // Fragezeichen im Kreis
     private static readonly Dictionary<string, string> Tafel = new()
     {
+        ["circle"] = "",
         ["antenna.radiowaves.left.and.right"] = "", ["archivebox.fill"] = "", ["arrow.clockwise"] = "", ["arrow.down"] = "", ["arrow.down.circle.fill"] = "",
         ["arrow.right"] = "", ["arrow.triangle.2.circlepath"] = "", ["arrow.triangle.branch"] = "", ["arrow.turn.up.right"] = "", ["arrow.up"] = "",
         ["arrow.up.arrow.down"] = "", ["arrow.up.forward.app"] = "", ["arrow.up.left.and.arrow.down.right"] = "", ["arrow.up.right.square"] = "", ["arrow.uturn.backward"] = "",

@@ -183,6 +183,15 @@ public static class WinEinstellungsKatalog
                         default: return "hell, automatik oder dunkel";
                     }
                 }),
+                new("antwort_design", "UI", "Antwortdesign",
+                    "Klassisch zeigt Antworten im Chat als Text wie bisher. Dynamisch (Google A2UI) baut nach jeder längeren Antwort, getippt wie gesprochen, eine eigene Oberfläche mit farbigen Karten, großen Kennzahlen, Fortschrittsbalken und -ringen, Kreis- und Verlaufsdiagrammen, Tabellen, Bildern und Vergleichen; der vollständige Text bleibt aufklappbar. Die Sprachausgabe bleibt in beiden Designs gleich. Umschalten wirkt sofort, auch auf alte Antworten mit Layout.",
+                    "klassisch | dynamisch", () => e.AntwortDesign, w =>
+                {
+                    var t = w.Trim().ToLowerInvariant();
+                    if (new[] { "dynamisch", "dynamisch (google a2ui)", "a2ui", "google a2ui", "dynamisches design" }.Contains(t)) { e.AntwortDesign = "dynamisch"; return null; }
+                    if (new[] { "klassisch", "klassisches design", "text", "jarvis klassisch" }.Contains(t)) { e.AntwortDesign = "klassisch"; return null; }
+                    return "klassisch oder dynamisch";
+                }),
                 // Bewusst nicht per Werkzeug änderbar: sonst könnte das Modell eine ausgeschaltete Sperre selbst aufheben.
                 new("vollzugriff", "PC", "Vollzugriff", "Jarvis darf am PC alles ohne Rückfrage.", "nur lesen", () => AnAus(e.Vollzugriff), _ => "Den Vollzugriff schaltet nur Frank selbst um (Einstellungen → Windows & Rechte)."),
             };
@@ -196,7 +205,7 @@ public static partial class WinWerkzeuge
     {
         new LokalesWerkzeug(new WerkzeugDefinition(
             "windows_einstellungen",
-            "Auch die Darstellung (Kennung darstellung: hell, automatik, dunkel). Jarvis am PC: eigene Einstellungen lesen (aktion lesen, optional bereich) oder ändern (aktion aendern mit kennung und wert): Modell, Denkstufe, Schrittlimit, Lernen, Vorlesen, Tempo, Stimme, Weckwort, Transkription, Parakeet-Wörterbuch, Tastenkürzel, Zentrale (Reihenfolge, ausgeblendete Karten), Listen-Abgleich, Biomarker (Zeitraum, beim Start), Solarbatterie (beim Start, Takt), Vollzugriff. Für die Einstellungen des Handys bleibt das Werkzeug einstellungen.",
+            "Auch die Darstellung (Kennung darstellung: hell, automatik, dunkel) und das Antwortdesign (Kennung antwort_design, Bereich UI: klassisch oder dynamisch nach Google A2UI). Jarvis am PC: eigene Einstellungen lesen (aktion lesen, optional bereich) oder ändern (aktion aendern mit kennung und wert): Modell, Denkstufe, Schrittlimit, Lernen, Vorlesen, Tempo, Stimme, Weckwort, Transkription, Parakeet-Wörterbuch, Tastenkürzel, Zentrale (Reihenfolge, ausgeblendete Karten), Listen-Abgleich, Biomarker (Zeitraum, beim Start), Solarbatterie (beim Start, Takt), Vollzugriff. Für die Einstellungen des Handys bleibt das Werkzeug einstellungen.",
             new JSONObjekt
             {
                 ["type"] = "object",
