@@ -120,7 +120,8 @@ def schreib(text: str) -> None:
         pass
 
 
-# Nur IPv4: getaddrinfo liefert sonst zuerst IPv6, und die Verbindung hängt bis zum Zeitlimit.
+# IPv4 first with a race against block addresses of filtering resolvers (jarvis_netz.py); fallback: IPv4 only as before,
+# because getaddrinfo otherwise returns IPv6 first and the connection hangs until the timeout.
 _original = socket.getaddrinfo
 
 
@@ -128,7 +129,11 @@ def _nur_ipv4(host, port, family=0, *args, **kwargs):
     return _original(host, port, socket.AF_INET, *args, **kwargs)
 
 
-socket.getaddrinfo = _nur_ipv4
+try:
+    import jarvis_netz
+    jarvis_netz.einrichten()
+except Exception:
+    socket.getaddrinfo = _nur_ipv4
 
 
 def zugang() -> tuple[str, str]:

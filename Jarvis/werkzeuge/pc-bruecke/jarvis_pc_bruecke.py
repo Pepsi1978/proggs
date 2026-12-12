@@ -86,7 +86,13 @@ def _nur_ipv4(host, port, family=0, *args, **kwargs):
     return _original(host, port, socket.AF_INET, *args, **kwargs)
 
 
-socket.getaddrinfo = _nur_ipv4
+# IPv4 first, but racing against block addresses of filtering resolvers and with DNS-over-HTTPS as last resort
+# (jarvis_netz.py, bugs/desktop/jarvis-relay-dns-sperradresse.md); without the helper: IPv4 only as before.
+try:
+    import jarvis_netz
+    jarvis_netz.einrichten()
+except Exception:
+    socket.getaddrinfo = _nur_ipv4
 
 
 def lies_zugang() -> dict:

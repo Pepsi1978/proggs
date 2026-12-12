@@ -53,6 +53,13 @@ def log(s: str) -> None:
 # Nur IPv4 (wie die Brücken): getaddrinfo liefert sonst zuerst IPv6, und die Verbindung hängt bis zum Zeitlimit.
 _original = socket.getaddrinfo
 socket.getaddrinfo = lambda host, port, family=0, *a, **k: _original(host, port, socket.AF_INET, *a, **k)
+# Better: jarvis_netz.py from the bridge (race against block addresses of filtering resolvers, DNS-over-HTTPS as last resort).
+try:
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pc-bruecke"))
+    import jarvis_netz
+    jarvis_netz.einrichten()
+except Exception:
+    pass
 
 
 def relay_zugang():

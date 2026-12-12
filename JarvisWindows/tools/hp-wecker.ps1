@@ -51,8 +51,55 @@ function Lies-Zugang {
 $sperre = [System.Threading.Mutex]::new($false, $(if ($geraet -eq 'hp') { 'Local\JarvisWindowsWecker' } else { 'Local\JarvisWindowsWeckerPower' }))
 try { if (-not $sperre.WaitOne(0)) { exit 0 } } catch [System.Threading.AbandonedMutexException] { }
 
-# Über curl.exe -4 wie die Brücke: Auf diesem Netz hängt Invoke-WebRequest sonst an IPv6 bis zum Zeitlimit, und der HP gälte als nicht verbunden (bugs/desktop/dotnet-httpclient-ipv6-haenger.md).
+# Über curl.exe wie die Brücke: Invoke-WebRequest hängt auf Netzen ohne IPv6-Weiterleitung bis zum Zeitlimit, und der HP gälte als nicht verbunden
+# (bugs/desktop/dotnet-httpclient-ipv6-haenger.md). Nur -4 reicht nicht: Ein filternder WLAN-Resolver beantwortet reine A-Abfragen mit toten
+# Sperradressen (bugs/desktop/jarvis-relay-dns-sperradresse.md). Netzwege wie in der Brücke: -4, ohne Familie, Adresse per DNS-over-HTTPS;
+# der zuletzt erfolgreiche bleibt, gewechselt wird nur, wenn der Verbindungsaufbau scheitert.
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+$netzModus = 0
+$dohAdresse = $null
+
+function Doh-Adresse([string]$name) {
+    foreach ($server in '1.1.1.1', '1.0.0.1') {
+        try {
+            $json = & $curl -s --max-time 5 -H 'accept: application/dns-json' "https://$server/dns-query?name=$name&type=A" 2>$null
+            $a = @(("$json" | ConvertFrom-Json).Answer | Where-Object { $_.type -eq 1 -and "$($_.data)" -match '^\d{1,3}(\.\d{1,3}){3}$' })
+            if ($a.Count -gt 0) { return "$($a[0].data)" }
+        } catch { }
+    }
+    return $null
+}
+
+function Netz-Argumente([string]$name) {
+    switch ($script:netzModus) {
+        0 { return @('-4') }
+        1 { return @() }
+        default {
+            if (-not $script:dohAdresse) { $script:dohAdresse = Doh-Adresse $name }
+            if ($script:dohAdresse) { return @('--resolve', "$($name):443:$($script:dohAdresse)") }
+            return @('-4')
+        }
+    }
+}
+
+# Eine Abfrage; scheitert der Verbindungsaufbau, sofort der nächste Netzweg (höchstens jeder einmal).
+function Frage-Relay($z) {
+    for ($weg = 0; $weg -lt 3; $weg++) {
+        Remove-Item -LiteralPath $antwortDatei -ErrorAction SilentlyContinue
+        $code = & $curl @(Netz-Argumente $z.host) -s -S --connect-timeout 8 --max-time 40 -H "@$kopfDatei" -o $antwortDatei -w '%{http_code}' "https://$($z.host)/pc/$geraet-befehl" 2>&1
+        $exit = $LASTEXITCODE
+        if ($exit -eq 0) {
+            if ($weg -gt 0) { Schreib "Netzweg $($script:netzModus) trägt (0 = -4, 1 = ohne Familie, 2 = DNS-over-HTTPS)" }
+            return "$code".Trim()
+        }
+        # Aufbau gescheitert (6, 7, 28 beim Verbinden) oder TLS falsch (35, 51, 58, 60: etwa eine Sperrseite mit eigenem Zertifikat).
+        $aufbau = $exit -in 6, 7, 35, 51, 58, 60 -or ($exit -eq 28 -and "$code" -match 'Failed to connect|Connection timed out|Resolving timed out|Could not resolve')
+        if (-not $aufbau) { break }
+        $script:netzModus = ($script:netzModus + 1) % 3
+        if ($script:netzModus -eq 2) { $script:dohAdresse = $null }
+    }
+    return '000'
+}
 $zusatz = $(if ($geraet -eq 'hp') { '' } else { "-$geraet" })
 $antwortDatei = Join-Path $ordner "wecker-antwort$zusatz.json"
 $kopfDatei = Join-Path $ordner "wecker-kopf$zusatz.txt"
@@ -82,8 +129,7 @@ while ($true) {
         $z = Lies-Zugang
         # Der Token steht in einer Datei, nicht in der Befehlszeile: Die kann jedes Programm lesen.
         Schreib-Kopf $z.token
-        Remove-Item -LiteralPath $antwortDatei -ErrorAction SilentlyContinue
-        $code = & $curl -4 -s -S --max-time 40 -H "@$kopfDatei" -o $antwortDatei -w '%{http_code}' "https://$($z.host)/pc/$geraet-befehl"
+        $code = Frage-Relay $z
         if ($code -eq '204') { $pause = 2; continue }
         if ($code -ne '200') { throw "HTTP $code" }
         $pause = 2

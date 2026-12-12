@@ -392,9 +392,38 @@ if (Test-Path `$sync) { try { `$null = python `$sync 2>`$null } catch { } }
     return $name
 }
 
-# Abfragen über curl.exe -4: Auf diesem Netz bekommt Windows IPv6-Adressen, leitet IPv6 aber zeitweise nicht weiter.
-# Invoke-WebRequest versucht IPv6 zuerst und hängt dann bis zum Zeitlimit (bugs/desktop/dotnet-httpclient-ipv6-haenger.md).
+# Abfragen über curl.exe: Invoke-WebRequest versucht IPv6 zuerst und hängt auf Netzen ohne IPv6-Weiterleitung bis zum Zeitlimit
+# (bugs/desktop/dotnet-httpclient-ipv6-haenger.md). Nur -4 reicht aber nicht: Ein filternder WLAN-Resolver beantwortet reine
+# A-Abfragen mit toten Sperradressen (bugs/desktop/jarvis-relay-dns-sperradresse.md). Deshalb Netzwege der Reihe nach
+# (-4, ohne Familie, Adresse per DNS-over-HTTPS); der zuletzt erfolgreiche bleibt, gewechselt wird nur, wenn der Aufbau scheitert.
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+$netzModus = 0
+$dohAdresse = $null
+
+function Doh-Adresse([string]$name) {
+    $ErrorActionPreference = 'Continue'
+    foreach ($server in '1.1.1.1', '1.0.0.1') {
+        try {
+            $json = & $curl -s --max-time 5 -H 'accept: application/dns-json' "https://$server/dns-query?name=$name&type=A" 2>$null
+            $a = @(("$json" | ConvertFrom-Json).Answer | Where-Object { $_.type -eq 1 -and "$($_.data)" -match '^\d{1,3}(\.\d{1,3}){3}$' })
+            if ($a.Count -gt 0) { return "$($a[0].data)" }
+        } catch { }
+    }
+    return $null
+}
+
+function Netz-Argumente([string]$adresse) {
+    switch ($script:netzModus) {
+        0 { return @('-4') }
+        1 { return @() }
+        default {
+            $name = ([Uri]$adresse).Host
+            if (-not $script:dohAdresse) { $script:dohAdresse = Doh-Adresse $name }
+            if ($script:dohAdresse) { return @('--resolve', "$($name):443:$($script:dohAdresse)") }
+            return @('-4')
+        }
+    }
+}
 $antwortDatei = Join-Path $env:TEMP 'JarvisPcBruecke\antwort.json'
 $quittungDatei = Join-Path $env:TEMP 'JarvisPcBruecke\quittung.json'
 New-Item -ItemType Directory -Force -Path (Split-Path $antwortDatei) | Out-Null
@@ -451,13 +480,27 @@ function Schreib-Kopf([string]$token) {
 
 function Rufe([string]$adresse, [string]$token, [int]$sekunden, [string]$rumpfDatei) {
     Schreib-Kopf $token
-    $argumente = @('-4', '-s', '-S', '--max-time', $sekunden, '-o', $antwortDatei, '-w', '%{http_code}',
+    $argumente = @('-s', '-S', '--connect-timeout', 8, '--max-time', $sekunden, '-o', $antwortDatei, '-w', '%{http_code}',
         '-H', "@$kopfDatei", '-H', "X-Jarvis-Anmeldung: $($script:anmeldung.stand)", '-H', "X-Jarvis-Anmeldung-Zeit: $($script:anmeldung.zeit)")
     if ($rumpfDatei) { $argumente += @('-X', 'POST', '-H', 'Content-Type: application/json; charset=utf-8', '--data-binary', "@$rumpfDatei") }
-    Remove-Item -LiteralPath $antwortDatei -ErrorAction SilentlyContinue
-    $code = & $curl @argumente $adresse 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "curl $LASTEXITCODE`: $code" }
-    return [int]("$code".Trim())
+    # Scheitert der Verbindungsaufbau, sofort der nächste Netzweg (höchstens jeder einmal); andere Fehler wie bisher.
+    # Nur hier Continue: Unter Windows PowerShell 5.1 machte 'Stop' aus der ersten stderr-Zeile von curl sofort einen Abbruch.
+    $ErrorActionPreference = 'Continue'
+    for ($weg = 0; $weg -lt 3; $weg++) {
+        Remove-Item -LiteralPath $antwortDatei -ErrorAction SilentlyContinue
+        $code = & $curl @(Netz-Argumente $adresse) @argumente $adresse 2>&1
+        $exit = $LASTEXITCODE
+        if ($exit -eq 0) {
+            if ($weg -gt 0) { Schreib "Netzweg $($script:netzModus) trägt (0 = -4, 1 = ohne Familie, 2 = DNS-over-HTTPS)" }
+            return [int]("$code".Trim())
+        }
+        # Aufbau gescheitert (6, 7, 28 beim Verbinden) oder TLS falsch (35, 51, 58, 60: etwa eine Sperrseite mit eigenem Zertifikat).
+        $aufbau = $exit -in 6, 7, 35, 51, 58, 60 -or ($exit -eq 28 -and "$code" -match 'Failed to connect|Connection timed out|Resolving timed out|Could not resolve')
+        if (-not $aufbau) { break }
+        $script:netzModus = ($script:netzModus + 1) % 3
+        if ($script:netzModus -eq 2) { $script:dohAdresse = $null }
+    }
+    throw "curl $exit`: $code"
 }
 
 Schreib $(if ($rang) { "Brücke gestartet (Rang $rang$(if ($kannSol) { ', Sol' }))" } else { 'Brücke gestartet' })

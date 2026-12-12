@@ -187,7 +187,15 @@ def melden_an(pfad: str, stand: dict) -> None:
         rumpf = Path(ordner) / "rumpf.json"
         rumpf.write_text(json.dumps(stand, ensure_ascii=False), "utf-8")
         windows = os.name == "nt"
-        subprocess.run(["curl.exe" if windows else "curl", "-4", "-s", "-S", "--fail", "--max-time", "15", "-o",
+        # A filtering resolver answers A queries with dead block addresses: pin the address checked by jarvis_netz.py.
+        festgelegt = []
+        try:
+            import jarvis_netz
+            if ip := jarvis_netz.adresse(host):
+                festgelegt = ["--resolve", f"{host}:443:{'[' + ip + ']' if ':' in ip else ip}"]
+        except Exception:
+            pass
+        subprocess.run(["curl.exe" if windows else "curl", *(festgelegt or ["-4"]), "-s", "-S", "--fail", "--max-time", "15", "-o",
                         "NUL" if windows else "/dev/null", "-H", f"@{kopf}", "-X", "POST", "--data-binary", f"@{rumpf}",
                         f"https://{host}{pfad}"], check=True, creationflags=0x08000000 if windows else 0)
 

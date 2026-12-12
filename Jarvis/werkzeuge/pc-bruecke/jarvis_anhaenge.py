@@ -443,6 +443,13 @@ def fuer_auftrag(auftrag: dict, host: str, token: str, einfuegen_moeglich: bool)
 
 def _nur_ipv4() -> None:
     # Einige Netze leiten IPv6 nicht weiter; urllib hinge dann bis zum Zeitlimit (wie in den Brücken).
+    # With jarvis_netz.py IPv4 first plus a race against block addresses of filtering resolvers; otherwise IPv4 only.
+    try:
+        import jarvis_netz
+        jarvis_netz.einrichten()
+        return
+    except Exception:
+        pass
     alt = socket.getaddrinfo
     socket.getaddrinfo = lambda host, port, family=0, *a, **k: alt(host, port, socket.AF_INET, *a, **k)
 
