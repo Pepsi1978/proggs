@@ -397,3 +397,23 @@ Nach dem sehr ausführlichen Review (macOS 1.0.79):
 * Öffnen von Hand während des versteckten Starts: Bitte als bleibende Datei plus zweimal die verteilte Nachricht, Beobachter vor dem Aufbau; endet die versteckte Instanz gerade, startet die neue normal, und die versteckte liest die Bitte vor dem Beenden noch einmal.
 * Versteckte Prüfung wartet auf das Netz (bis 45 s, wie die verzögerte Windows-Aufgabe), LaunchAgent ohne `ProcessType Background` (keine Drosselung nach dem Öffnen).
 * Manifest-Neuinstallation legt `~/.local/bin` vor dem Download an; npm-Installation läuft im npm-Ordner; die OpenCode-Karte installiert über ihre Fix-Build-Sitzung.
+
+## J) Windows-UpdateZentrale-Portierer (macOS 1.0.80, 12.12.2026)
+
+Gegenstück zum macOS-UpdateZentrale-Portierer der Windows-UpdateZentrale 1.3.123 (`Providers/UzPortiererAktualisierer.cs`,
+Art `uzportierer`). Beide Karten sind dünne Hüllen über `Werkzeuge/updatezentrale-portierer/portierer.py`; am Mac gilt die
+Richtung `windows-nach-mac` mit eigenem Buch (`daten/windows-nach-mac.json`), eigenem Anspruch und eigenem Auftrag.
+
+| Windows | macOS |
+|---|---|
+| Karte „macOS-UpdateZentrale-Portierer“, Art `uzportierer`, Prüfen = `portierer.py status` | ✅ Karte „Windows-UpdateZentrale-Portierer“ (`Providers/UzPortiererAktualisierer.swift`), `/usr/bin/python3 … status --richtung windows-nach-mac` |
+| Aktualisieren: `starten` beansprucht, dann OpenLauncher mit `--jarvis-auftrag`, neuestes Opus, minimal, Schnellmodus, Effort high | ✅ identisch über `OpenCodeSitzungAktualisierer.launcherStarten` |
+| OpenLauncher fehlt oder Start mit Code ≠ 0 → `freigeben`, Anspruch zurück | ✅ identisch |
+| Versteckter Start liest nur (`App.FensterSichtbar`) | ✅ `Hintergrund.fensterSichtbar` |
+| Sitzungsart (keine Claude-Übergabe, „Sitzung baut“), Installieren über den Update-Weg, Untertitel, Befehlsbeschreibung | ✅ `istSitzungsArt`, `Installation.weg`, `cliKritischGrund`, `befehlsbeschreibung` |
+
+Im gemeinsamen Skript behoben: `host()` ohne DNS-Suffix. macOS meldet je nach Netz „Mac.lan“ oder „Mac.local“; wechselte
+der Name zwischen `starten` und `melden`, hätte `melden` den eigenen Anspruch für fremd gehalten und bis zum Verfall (24 h)
+als „läuft“ stehen lassen.
+
+Commits dieser Richtung tragen „(Portierung von Windows)“, damit der Windows-Portierer sie nicht zurückportiert.

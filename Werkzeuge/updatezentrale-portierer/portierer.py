@@ -80,7 +80,9 @@ def jetzt() -> str:
 
 
 def host() -> str:
-    return os.environ.get("UZPORT_HOST") or socket.gethostname()
+    # Ohne DNS-Suffix: macOS meldet je nach Netz „Mac.lan“, „Mac.fritz.box“ oder „Mac.local“. Wechselte der Name
+    # zwischen `starten` und `melden`, hielte `melden` den eigenen Anspruch für fremd und ließe ihn bis zum Verfall stehen.
+    return os.environ.get("UZPORT_HOST") or socket.gethostname().split(".")[0] or socket.gethostname()
 
 
 def zeitpunkt(iso) -> dt.datetime | None:

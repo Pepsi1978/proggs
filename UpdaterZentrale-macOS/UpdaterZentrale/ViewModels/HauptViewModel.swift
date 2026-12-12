@@ -23,7 +23,8 @@ final class HauptViewModel {
         "jarvisverteilung": JarvisVerteilungAktualisierer(),
         "kimodelle": KiModelleAktualisierer(),
         "flaschenhals": FlaschenhalsAktualisierer(),
-        "uzoptimierer": UzOptimiererAktualisierer()
+        "uzoptimierer": UzOptimiererAktualisierer(),
+        "uzportierer": UzPortiererAktualisierer()
     ]
 
     /// Wird nach jeder Aenderung gefeuert, die das Fenster neu zeichnen muss.

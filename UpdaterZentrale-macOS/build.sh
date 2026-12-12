@@ -66,6 +66,7 @@ SWIFT_FILES=(
     "$SRC_DIR/Providers/KiModelleAktualisierer.swift"
     "$SRC_DIR/Providers/FlaschenhalsAktualisierer.swift"
     "$SRC_DIR/Providers/UzOptimiererAktualisierer.swift"
+    "$SRC_DIR/Providers/UzPortiererAktualisierer.swift"
     "$SRC_DIR/Services/Installation.swift"
     "$SRC_DIR/Services/UpdateKette.swift"
     "$SRC_DIR/ViewModels/ProgrammViewModel.swift"

@@ -75,6 +75,7 @@ final class ProgrammViewModel {
         case "kimodelle": return "KI-Modell-Updater"
         case "flaschenhals": return "Wöchentliche Regel-Konsolidierung"
         case "uzoptimierer": return "UpdateZentrale-Prüfung alle 8 Tage"
+        case "uzportierer": return "Portierung Windows → macOS"
         default: return eintrag.art
         }
     }
@@ -177,6 +178,7 @@ final class ProgrammViewModel {
     static func istSitzungsArt(_ art: String) -> Bool {
         let a = art.lowercased()
         return a == "opencodesitzung" || a == "kimodelle" || a == "flaschenhals" || a == "uzoptimierer"
+            || a == "uzportierer"
     }
 
     var kannAnCliUebergeben: Bool { aktionBetont && !Self.istSitzungsArt(eintrag.art) }
@@ -831,6 +833,8 @@ final class ProgrammViewModel {
             return FlaschenhalsAktualisierer.befehlsbeschreibung
         case "uzoptimierer":
             return UzOptimiererAktualisierer.befehlsbeschreibung
+        case "uzportierer":
+            return UzPortiererAktualisierer.befehlsbeschreibung
         case "jarvisverteilung":
             return "python3 Werkzeuge/jarvis-verteilung/jarvis_verteilung.py installieren"
         default:

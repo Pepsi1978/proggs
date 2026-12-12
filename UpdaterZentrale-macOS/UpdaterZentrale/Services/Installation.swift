@@ -23,7 +23,7 @@ enum Installation {
             if eintrag.ersatzDownload, !(eintrag.versionsUrl ?? "").istLeer, !eintrag.exePfad.istLeer { return .manifest }
             return .cliSitzung
         // opencodesitzung: "installiert" heisst der eigene Mac-Fix-Build, und den baut genau ihre Update-Sitzung.
-        case "reposkript", "jarvisverteilung", "kimodelle", "flaschenhals", "uzoptimierer", "opencodesitzung":
+        case "reposkript", "jarvisverteilung", "kimodelle", "flaschenhals", "uzoptimierer", "uzportierer", "opencodesitzung":
             return .updateWeg
         default:
             return .cliSitzung
