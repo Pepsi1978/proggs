@@ -133,7 +133,8 @@ pruefe(not sitzungen("power"), "Power-PC startet keine CLI (kein Portierungsbeda
 st, d, _ = motor("mac", "auto")
 pruefe(len(sitzungen("mac")) == 1, "Mac startet genau eine Portierungssitzung")
 auftrag = sitzungen("mac")[0].read_text() if sitzungen("mac") else ""
-pruefe(w1[:12] in auftrag and "REVIEW: ja" in auftrag, "Auftrag nennt den Commit und legt das Review fest")
+pruefe(w1[:12] in auftrag and "REVIEW: Ja, sehr ausführlich" in auftrag and "/code-review max --max-findings 100" in auftrag
+       and "Standard-Code-Review" not in auftrag, "Auftrag nennt den Commit und legt das sehr ausführliche Review fest")
 pruefe(ziel_status(d, "mac")["zustand"] in ("aktuell", "wartet"), "Mac installiert vor der Freigabe nichts Neues")
 st, d, _ = motor("mac", "auto")
 pruefe(len(sitzungen("mac")) == 1, "zweiter Lauf startet keine doppelte Sitzung")

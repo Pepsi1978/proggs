@@ -575,6 +575,10 @@ def installations_sperre(plattform: str, buch: dict, alle: list[dict]) -> str | 
 
 # ---------------------------------------------------------------- Portierungsaufträge
 
+#: Review jedes Jarvis-Updates (Franks Vorgabe vom 12.12.2026): immer das sehr ausführliche statt des Standard-Reviews.
+REVIEW_MAX = "/code-review max --max-findings 100"
+
+
 def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
     pn = K["plattformen"][plattform]["name"]
     ordner = K["plattformen"][plattform]["ordner"].rstrip("/")
@@ -586,7 +590,8 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
              "`bash JarvisMac/build.sh check` und `bash JarvisMac/build.sh` (Bau; keine zweite App starten, den Start- und Versionstest mit Rückfall macht die Verteilung beim Installieren)")
     zeilen = [
         f"Auftrag von der Jarvis-Verteilung der Update-Zentrale ({K['ziele'][ziel]['name']}): Portierungsprüfung für Jarvis {pn} ({ordner}).",
-        "REVIEW: ja (das Standard-Code-Review ist festgelegt: ohne Rückfrage ausführen, keine Review- oder Tablet-Frage stellen).",
+        f"REVIEW: Ja, sehr ausführlich (von Frank für jedes Jarvis-Update festgelegt, verbindlich: am Ende `{REVIEW_MAX}` über alle Änderungen "
+        "dieser Sitzung, ohne Rückfrage; keine Review- oder Tablet-Frage stellen. Ohne Codeänderung entfällt das Review).",
         "",
         "Diese Commits haben Jarvis auf einer anderen Plattform geändert. Prüfe jeden einzeln:",
     ]
@@ -600,7 +605,8 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"Fehlt sie in {ordner} schon oder ist rein mobil/plattformfremd (Sensoren, Android-Oberfläche, Widgets, Health Connect, Handy-Tunnel …), "
         f"dann nicht portieren und melden: `{melden} --quelle <sha> --ergebnis uebersprungen --grund \"<kurzer Grund>\"`.",
         f"2. Sonst portiere die Funktion nach {ordner} (gleiche Namen und Texte wie im Ursprung). Live-Sprachmodus und bestehende Abläufe dürfen nicht gestört werden.",
-        f"3. Plattformtests: {tests}. Danach das Standard-Code-Review (`/code-review`) auf deine Änderung und alle Befunde beheben, dann Tests erneut.",
+        f"3. Plattformtests: {tests}. Danach, nur wenn du Code geändert hast, das sehr ausführliche Code-Review `{REVIEW_MAX}` über alle Änderungen "
+        "dieser Sitzung (Effort des Reviews max, höchstens 100 Befunde als Obergrenze, nur konkrete, nachvollziehbare Befunde), alle Befunde beheben, dann Tests erneut.",
         "4. Nur wenn Review und Tests grün sind: Version bumpen (echte Systemzeit), funktionen.md der Zielplattform knapp nachziehen, committen mit der "
         f"Commit-Nachricht `{ordner}: <was portiert wurde>` und dem Trailer `{TRAILER} <sha12>[, <sha12>]` (12 Zeichen) als eigene letzte Zeile vor Co-Authored-By, "
         f"rebasen, pushen. Dann `{melden} --quelle <sha>[,<sha>] --ergebnis freigegeben --review ok --tests ok`.",
