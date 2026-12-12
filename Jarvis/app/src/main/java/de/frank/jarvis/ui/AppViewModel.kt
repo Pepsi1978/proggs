@@ -1162,9 +1162,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Gewählte Plugins (vorbereitet: Kennungen aus [de.frank.jarvis.ui.Plugins.alle]). */
     val aktivePlugins = mutableStateListOf<String>()
 
+    /** Solange ein Plugin (Fotos zu CAD) Fotos annimmt, gehen Kamera und Galerie dorthin statt in die Eingabeblase. */
+    var anhangUmleitung: ((List<android.net.Uri>) -> Unit)? = null
+
+    /** Startet das Plugin „Fotos zu CAD“ (nur auf ausdrücklichen Aufruf); Fotos aus der Eingabeblase wandern als erste Fotos mit. */
+    fun fotosZuCadStarten() {
+        val bilder = anhaenge.filter { it.istBild }
+        anhaenge.removeAll(bilder)
+        de.frank.jarvis.cad.CadAnsicht.oeffnen(bilder.map { android.net.Uri.fromFile(it.datei) })
+        Logbuch.aktion("Fotos zu CAD", "geöffnet" + if (bilder.isNotEmpty()) " mit ${bilder.size} Foto(s) aus der Eingabe" else "")
+    }
+
+    /** Zugang zu den Modellen für Plugins (Fotos zu CAD nutzt fest GPT-6.3 Astra). */
+    val kiZugang get() = agent.auth
+
     /** Übernimmt Fotos oder Dateien als Anhang der nächsten Frage. */
     fun anhangHinzu(uris: List<android.net.Uri>) {
         if (uris.isEmpty()) return
+        anhangUmleitung?.let { it(uris); return }
         viewModelScope.launch {
             val neu = withContext(Dispatchers.IO) { uris.take(10).mapNotNull { de.frank.jarvis.data.Anhaenge.uebernehmen(getApplication(), it) } }
             if (neu.size < uris.size.coerceAtMost(10)) meldung = "Nicht jede Datei ließ sich übernehmen."
@@ -1493,7 +1508,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun fehlerAuftragFrei() = !sprachwegAktiv() && mitnahme?.let { it.laeuft || it.schreibt } != true &&
         vorleser.stand.value.zustand.let { it == de.frank.jarvis.speech.VorleseZustand.AUS || it == de.frank.jarvis.speech.VorleseZustand.PAUSIERT }
 
-    private fun fehlerAuftragEinsetzen(auftrag: String) {
+    /**
+     * Plugin „Fotos zu CAD“: Übergabe einer Version an den Programmierer über den gewohnten Weg. Neues Gespräch, Einstieg wie beim
+     * Programmierknopf (Opus 5.5 in Claude Code), Auftragstext und die Dateien als Anhänge. Nichts wird gesendet; Frank ergänzt und sendet.
+     * false, solange eine Aufnahme, ein Sprachgespräch oder Vorlesen läuft.
+     */
+    fun cadAnProgrammierer(text: String, dateien: List<java.io.File>): Boolean {
+        if (!fehlerAuftragFrei()) return false
+        val app = getApplication<Application>()
+        val basis = System.currentTimeMillis()
+        val neu = dateien.mapIndexedNotNull { i, d ->
+            runCatching {
+                val ziel = java.io.File(de.frank.jarvis.data.Anhaenge.ordner(app), "${basis + i}_${d.name}")
+                d.copyTo(ziel, overwrite = true)
+                de.frank.jarvis.data.Anhang(ziel.path)
+            }.getOrNull()
+        }
+        fehlerAuftragEinsetzen(ProgrammiererVorlage.STANDARD_EINSTIEG + "\n" + text, neu, "Übergabe aus Fotos zu CAD")
+        return true
+    }
+
+    private fun fehlerAuftragEinsetzen(auftrag: String, neueAnhaenge: List<de.frank.jarvis.data.Anhang> = emptyList(), anlass: String = "Reparaturauftrag aus Fehlerbenachrichtigung") {
         // Erst jetzt, nicht schon beim Tipp: Startbildschirm, alle Ansichten darüber zu.
         reiter = Reiter.JARVIS
         if (merkOffen != null) merkSchliessen()
@@ -1501,6 +1536,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         FunktionenAnsicht.offen = false
         if (ListenAnsicht.offen) ListenAnsicht.schliessen()
         if (de.frank.jarvis.bio.presentation.BioAnsicht.offen) de.frank.jarvis.bio.presentation.BioAnsicht.schliessen()
+        if (de.frank.jarvis.cad.CadAnsicht.offen) de.frank.jarvis.cad.CadAnsicht.schliessen()
         if (openLauncherWahlOffen) { openLauncherWahlOffen = false; favoritPlatz = null }
         // Vorhandene Eingabe geht nie verloren, auch kein früherer Reparaturauftrag: zurücklegen, mit ihrem Gespräch.
         if (entwurf.isNotBlank() || anhaenge.isNotEmpty()) {
@@ -1512,7 +1548,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             entwurf = ""
             entwurfDiktiert = false
             // Neues, leeres Gespräch: Der Auftrag wird ein neuer Programmierauftrag, nie ein Nachtrag zu einer offenen Sitzung.
-            neuesGespraech("Reparaturauftrag aus Fehlerbenachrichtigung")
+            neuesGespraech(anlass)
             vorwahlFrist?.cancel()
             programmierVorwahlOffen = false
             programmierVorwahlModell = null
@@ -1521,11 +1557,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             vorwahlVorher = null
             sitzungProgrammierung = true
             entwurf = auftrag
+            anhaenge.addAll(neueAnhaenge)
         } finally { fehlerAuftragSetzt = false }
         // Die Tastatur öffnet sich nicht von selbst (wie beim Programmierknopf).
         tastaturWeg++
         if (zurueckgelegt.isNotEmpty()) meldung = "Dein bisheriger Entwurf ist zurückgelegt. Er kommt zurück, sobald du wieder in seinem Gespräch bist und das Feld leer ist."
-        Logbuch.aktion("Reparaturauftrag vorbereitet", auftrag.lineSequence().drop(1).firstOrNull().orEmpty().take(160))
+        Logbuch.aktion(if (neueAnhaenge.isEmpty()) "Reparaturauftrag vorbereitet" else "$anlass vorbereitet", auftrag.lineSequence().drop(1).firstOrNull().orEmpty().take(160))
     }
 
     /** Leeres Feld im Gespräch eines zurückgelegten Entwurfs: den jüngsten davon samt Anhängen zurück. */

@@ -5,4 +5,6 @@
     <files-path name="dateien" path="ablage-dateien/" />
     <!-- Fotos der Kamera für Anhänge an Jarvis -->
     <cache-path name="kamera" path="kamera/" />
+    <!-- Fotos zu CAD: erzeugte Dateien je Version und ausgewählte Referenzfotos zum Teilen und Öffnen -->
+    <files-path name="cad" path="cad/" />
 </paths>

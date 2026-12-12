@@ -112,7 +112,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
         }
         FlowRow(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // „UI“ (Antwortdesign) steht fest vorn, damit Frank es sofort findet; die übrigen alphabetisch.
-            (listOf("ui" to "UI") + listOf("jarvis" to "Jarvis", "tools" to "Eigene Tools", "meldungen" to "Benachrichtigungen", "stimme" to "Stimme", "alltag" to "Alltag und Timer", "biomarker" to "Biomarker", "konten" to "Konten und APIs", "guthaben" to "Guthaben", "kontingente" to "Kontingente", "archiv" to "Archiv", "system" to "System").sortedWith { x, y -> java.text.Collator.getInstance(java.util.Locale.GERMAN).compare(x.second, y.second) }).forEach { (id, name) ->
+            (listOf("ui" to "UI") + listOf("jarvis" to "Jarvis", "tools" to "Eigene Tools", "meldungen" to "Benachrichtigungen", "stimme" to "Stimme", "alltag" to "Alltag und Timer", "biomarker" to "Biomarker", "konten" to "Konten und APIs", "guthaben" to "Guthaben", "kontingente" to "Kontingente", "archiv" to "Archiv", "system" to "System", "faehigkeiten" to "Fähigkeiten").sortedWith { x, y -> java.text.Collator.getInstance(java.util.Locale.GERMAN).compare(x.second, y.second) }).forEach { (id, name) ->
                 Chip(name, aktiv = reiter == id) {
                     if (id != reiter) { verlauf = if (id == "jarvis") emptyList() else (verlauf - id) + reiter; reiter = id }
                 }
@@ -125,6 +125,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
         if (reiter == "archiv") ArchivReiter(vm)
         if (reiter == "tools") EigeneToolsBereich(vm)
         if (reiter == "konten") KontenBereich(vm)
+        if (reiter == "faehigkeiten") FaehigkeitenReiter(vm)
         // Biomarker (aus Entropie Reductor in Jarvis integriert): Zugänge zu Whoop, Oura, Health Connect, Polar-Import und alle Abruf-Einstellungen.
         if (reiter == "biomarker") de.frank.jarvis.bio.presentation.einstellungen.BioEinstellungenInhalt(Modifier.fillMaxWidth())
 
@@ -981,5 +982,22 @@ private fun AnkerEinstellungen(e: Einstellungen) {
             "Ist der Anker verbunden, hört Jarvis dir im Gespräch nach dem Weckwort und im Live-Modus über dessen Mikrofone zu, nur solange er zuhört; die Antworten kommen in voller Qualität.",
             color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
         )
+    }
+}
+
+
+/** Einstellungen → Fähigkeiten: alle Plugins (Skills) mit Beschreibung; Arbeitsabläufe lassen sich hier direkt starten. */
+@Composable
+private fun FaehigkeitenReiter(vm: AppViewModel) {
+    val f = LocalFarben.current
+    Bereich("Fähigkeiten (Plugins)", aufklappbar = false) {
+        Text("Gezielt aufrufbare Arbeitsabläufe. Sie starten nur von hier oder über Plus → Plugins in der Eingabeblase, nie von selbst aus einer normalen Frage.",
+            color = f.textSchwach, fontSize = 13.sp)
+        Plugins.alle.forEach { p ->
+            Spacer(Modifier.height(14.dp))
+            Text(p.titel, color = f.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(p.beschreibung, color = f.textLeise, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+            p.start?.let { start -> Knopf("${p.titel} öffnen", Modifier.padding(top = 8.dp).fillMaxWidth()) { start(vm) } }
+        }
     }
 }

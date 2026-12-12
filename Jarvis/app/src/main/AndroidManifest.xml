@@ -100,6 +100,15 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
 
     <queries>
+        <!-- Fotos zu CAD: Gibt es eine App, die STEP oder 3MF öffnet? Sonst bietet das Plugin den Export an. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="model/step" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="model/3mf" />
+        </intent>
         <package android:name="de.frank.ziele" />
         <provider android:authorities="de.frank.ziele.jarvis" />
         <package android:name="de.frank.aufgaben" />

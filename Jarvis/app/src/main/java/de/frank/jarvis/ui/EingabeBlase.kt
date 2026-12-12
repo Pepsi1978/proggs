@@ -135,11 +135,19 @@ import kotlinx.coroutines.withContext
 /** Das Orange der Live-Blase (wie in der ChatGPT-App). */
 val LIVE_ORANGE = Color(0xFFF0876A)
 
-/** Ein Plugin für das Plus-Menü. Vorbereitet: Neue Plugins kommen hier in [Plugins.alle]. */
-data class Plugin(val id: String, val titel: String, val beschreibung: String)
+/**
+ * Ein Plugin (Skill) für das Plus-Menü und Einstellungen → Fähigkeiten. Mit [start] ist es ein eigener Arbeitsablauf, der nur auf
+ * ausdrücklichen Aufruf öffnet; ohne [start] wird es für die nächste Frage an- und abgewählt.
+ */
+data class Plugin(val id: String, val titel: String, val beschreibung: String, val start: ((AppViewModel) -> Unit)? = null)
 
 object Plugins {
-    val alle: List<Plugin> = emptyList()
+    val alle: List<Plugin> = listOf(
+        Plugin(
+            "fotos-zu-cad", "Fotos zu CAD",
+            "Mehrere Fotos eines einfachen Teils → bemaßte Ansichten mit Buchstaben-Maßen, drehbare 3D-Vorschau, STEP, 3MF/STL, PDF/SVG. Wertet mit GPT-6.3 Astra aus.",
+        ) { it.fotosZuCadStarten() },
+    )
 }
 
 /**
@@ -398,13 +406,17 @@ fun EingabeBlase(vm: AppViewModel, modifier: Modifier = Modifier, platzOben: Dp 
     if (pluginsOffen) ModalBottomSheet(onDismissRequest = { pluginsOffen = false }, containerColor = menueFlaeche(f)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Text("Plugins", color = f.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            if (Plugins.alle.isEmpty()) Text("Noch keine Plugins. Sobald es welche gibt, wählst du sie hier für die nächste Frage aus.", color = f.textLeise, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+            if (Plugins.alle.isEmpty()) Text("Noch keine Plugins.", color = f.textLeise, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
             Plugins.alle.forEach { p ->
                 val an = p.id in vm.aktivePlugins
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp).antippen { if (an) vm.aktivePlugins.remove(p.id) else vm.aktivePlugins.add(p.id) }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).antippen {
+                    val start = p.start
+                    if (start != null) { pluginsOffen = false; start(vm) } else if (an) vm.aktivePlugins.remove(p.id) else vm.aktivePlugins.add(p.id)
+                }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(p.titel, color = f.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text(p.beschreibung, color = f.textLeise, fontSize = 13.sp)
+                        if (p.start != null && vm.anhaenge.any { it.istBild }) Text("Übernimmt die angehängten Fotos (${vm.anhaenge.count { it.istBild }}).", color = f.primaer, fontSize = 13.sp)
                     }
                     if (an) Icon(Icons.Rounded.Check, null, tint = f.primaer)
                 }
