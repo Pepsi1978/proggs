@@ -237,11 +237,11 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding Name}" Style="{StaticResource TitelKarte}" />
 
-                                    <!-- Schutzfilter: dieses Update kann laufende CLI-Sitzungen beenden (Grund im Tooltip) -->
+                                    <!-- Schutzfilter: dieses Update ist CLI-kritisch (Grund im Tooltip) -->
                                     <TextBlock Text="⚠" FontSize="15" Margin="7,0,0,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource PinselWarnText}" Cursor="Help"
                                                ToolTip="{Binding CliRisiko}" ToolTipService.InitialShowDelay="150"
-                                               Visibility="{Binding KannCliBeenden, Converter={StaticResource BoolSichtbar}}" />
+                                               Visibility="{Binding IstCliKritisch, Converter={StaticResource BoolSichtbar}}" />
 
                                     <Border Margin="10,1,0,0" Padding="7,2" CornerRadius="6" VerticalAlignment="Center"
                                             Background="{DynamicResource PinselPlaketteFlaeche}"

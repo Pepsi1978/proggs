@@ -308,6 +308,34 @@ public sealed class ProgrammEintrag
     public bool KannCliBeenden => !string.IsNullOrWhiteSpace(CliRisiko);
 
     /// <summary>
+    /// Why the update belongs to the "CLI-critical" button and gets the warning on its card (as on the
+    /// Mac, 1.0.54). Cautious: besides <see cref="CliRisiko"/> every restart of a program, the own tools
+    /// (they rebuild and restart), the cards that start a CLI session of their own, and everything from
+    /// "Entwicklung …" (swaps languages, SDKs and tools that running builds and sessions use -- the effect
+    /// is unclear, so critical). Independent of security urgency. The batch phases keep using
+    /// <see cref="KannCliBeenden"/>.
+    /// </summary>
+    [JsonIgnore]
+    public string? CliKritischGrund
+    {
+        get
+        {
+            if (KannCliBeenden) return CliRisiko;
+            var art = Art.ToLowerInvariant();
+            if (art == "reposkript") return "Baut ein eigenes Werkzeug neu und startet es neu.";
+            if (art is "opencodesitzung" or "kimodelle" or "flaschenhals" or "uzoptimierer" or "uzportierer")
+                return "Startet für das Update eine eigene CLI-Sitzung.";
+            if (BeendenVorUpdate || NeuStartenNachUpdate) return "Das Programm wird für das Update beendet und neu gestartet.";
+            if (Gruppe.StartsWith("entwicklung", StringComparison.OrdinalIgnoreCase))
+                return "Tauscht einen Teil der Entwicklungsumgebung aus – laufende Builds und Sitzungen können gestört werden.";
+            return null;
+        }
+    }
+
+    [JsonIgnore]
+    public bool IstCliKritisch => CliKritischGrund is not null;
+
+    /// <summary>
     /// Vendor download for a winget package whose manifest ships the wrong installer (VS Code
     /// 1.142.0 pointed at the 1.141.2 setup: "Successfully installed", nothing changed, the same
     /// update offered forever). "{version}" is replaced with the version winget offers. Used only

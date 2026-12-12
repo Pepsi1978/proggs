@@ -603,8 +603,8 @@ public sealed partial class HauptViewModel : ObservableObject
         var alles = Sammelplan.Planen(Programme.Where(p => p.HatUpdate));
         // An update waiting for an open CLI-critical prerequisite ("nach": npm after Node.js) runs with it in the CLI plan --
         // otherwise a new npm major version could land before the matching Node.js.
-        var cliIds = new HashSet<string>(alles.Where(s => s.Programm.KannCliBeenden).Select(s => s.Programm.Eintrag.Id), StringComparer.OrdinalIgnoreCase);
-        bool Kritisch(Sammelplan.Schritt s) => s.Programm.KannCliBeenden || s.Programm.Eintrag.Nach.Any(cliIds.Contains);
+        var cliIds = new HashSet<string>(alles.Where(s => s.Programm.IstCliKritisch).Select(s => s.Programm.Eintrag.Id), StringComparer.OrdinalIgnoreCase);
+        bool Kritisch(Sammelplan.Schritt s) => s.Programm.IstCliKritisch || s.Programm.Eintrag.Nach.Any(cliIds.Contains);
         return (alles.Where(s => !Kritisch(s)).ToList(), alles.Where(Kritisch).ToList());
     }
 
@@ -672,7 +672,7 @@ public sealed partial class HauptViewModel : ObservableObject
                                                            + (s.Programm.IstHauptversionsSprung ? "  – neue Hauptversion " + s.Programm.VerfuegbareVersion : "")));
         var frage = cli
             ? "Diese Updates können laufende CLI-Sitzungen beenden:\n\n"
-              + string.Join("\n", plan.Select((s, i) => $"  {i + 1}. {s.Programm.Name} – {s.Programm.Eintrag.CliRisiko}" + (s.Programm.IstHauptversionsSprung ? "  (neue Hauptversion " + s.Programm.VerfuegbareVersion + ")" : "")))
+              + string.Join("\n", plan.Select((s, i) => $"  {i + 1}. {s.Programm.Name} – {s.Programm.Eintrag.CliKritischGrund}" + (s.Programm.IstHauptversionsSprung ? "  (neue Hauptversion " + s.Programm.VerfuegbareVersion + ")" : "")))
               + "\n\nSchließe vorher Claude Code, Codex, OpenCode und alle Terminalfenster, dann „Ja“."
               + "\n\nBei laufenden Programmen wird vorher nachgefragt."
             : "Reihenfolge der Updates (keines davon ist CLI-kritisch):\n\n" + liste
@@ -919,7 +919,7 @@ public sealed partial class HauptViewModel : ObservableObject
                 {
                     LaufDetail = "";
                     var frage = "Jetzt kommen die CLI-kritischen Updates:\n\n"
-                                + string.Join("\n", schritte.Select(s => "  • " + s.Programm.Name + " – " + s.Programm.Eintrag.CliRisiko + (s.Programm.IstHauptversionsSprung ? "  (neue Hauptversion " + s.Programm.VerfuegbareVersion + ")" : "")))
+                                + string.Join("\n", schritte.Select(s => "  • " + s.Programm.Name + " – " + s.Programm.Eintrag.CliKritischGrund + (s.Programm.IstHauptversionsSprung ? "  (neue Hauptversion " + s.Programm.VerfuegbareVersion + ")" : "")))
                                 + "\n\nSchließe jetzt Claude Code, Codex, OpenCode und alle Terminalfenster und klicke dann auf „Ja“."
                                 + "\n„Nein“ überspringt sie (sie bleiben offen); die übrigen Updates laufen weiter.";
                     if (!Dialoge.Fragen(frage, "CLI-kritische Updates jetzt installieren?"))

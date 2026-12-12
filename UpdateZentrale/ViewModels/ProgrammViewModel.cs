@@ -91,8 +91,10 @@ public sealed partial class ProgrammViewModel : ObservableObject
     public string? Hinweis => Eintrag.Hinweis;
     public bool HatHinweis => !string.IsNullOrWhiteSpace(Eintrag.Hinweis);
 
-    public string? CliRisiko => Eintrag.CliRisiko is { } r ? "Kann CLI-Sitzungen beenden: " + r : null;
+    public string? CliRisiko => Eintrag.CliKritischGrund is { } r ? "CLI-kritisch: " + r : null;
     public bool KannCliBeenden => Eintrag.KannCliBeenden;
+    /// <summary>Card warning and confirmation on click: the cautious classification (as on the Mac).</summary>
+    public bool IstCliKritisch => Eintrag.IstCliKritisch;
 
     /// <summary>A packaged app is launched through the apps folder, so it needs no exe path.</summary>
     public bool KannStarten => !string.IsNullOrWhiteSpace(Eintrag.ExePfad) || Eintrag.IstPaketApp;
@@ -442,8 +444,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
     {
         if (_uebergabeLaeuft || !KannAnCliUebergeben) return;
 
-        if (KannCliBeenden && !Dialoge.Fragen(
-                Name + " kann laufende CLI-Sitzungen beenden:\n\n" + Eintrag.CliRisiko
+        if (IstCliKritisch && !Dialoge.Fragen(
+                Name + " ist CLI-kritisch und kann laufende Programmierarbeit unterbrechen:\n\n" + Eintrag.CliKritischGrund
                 + "\n\nSchließe vorher Claude Code, Codex und alle Terminalfenster. Jetzt trotzdem an eine CLI-Sitzung übergeben?",
                 "CLI-Sitzungen in Gefahr"))
             return;
@@ -759,8 +761,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
         if (Zustand == UpdateZustand.NichtInstalliert) return InstallierenAsync();
 
         // A single click on a risky card gets the same warning the batch gives by holding it back.
-        if (KannCliBeenden && !Dialoge.Fragen(
-                Name + " kann laufende CLI-Sitzungen beenden:\n\n" + Eintrag.CliRisiko
+        if (IstCliKritisch && !Dialoge.Fragen(
+                Name + " ist CLI-kritisch und kann laufende Programmierarbeit unterbrechen:\n\n" + Eintrag.CliKritischGrund
                 + "\n\nSchließe vorher Claude Code, Codex und alle Terminalfenster. Jetzt trotzdem aktualisieren?",
                 "CLI-Sitzungen in Gefahr"))
         {
@@ -791,8 +793,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
         var weg = Installation.WegFuer(Eintrag);
 
         // An installer can end running sessions just like an update (Node.js, Git, pwsh …).
-        if (KannCliBeenden && !Dialoge.Fragen(
-                Name + " kann laufende CLI-Sitzungen beenden:\n\n" + Eintrag.CliRisiko
+        if (IstCliKritisch && !Dialoge.Fragen(
+                Name + " ist CLI-kritisch und kann laufende Programmierarbeit unterbrechen:\n\n" + Eintrag.CliKritischGrund
                 + "\n\nSchließe vorher Claude Code, Codex und alle Terminalfenster. Jetzt trotzdem installieren?",
                 "CLI-Sitzungen in Gefahr"))
             return;

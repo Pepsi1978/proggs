@@ -360,4 +360,14 @@ public sealed class ProviderZustandTests
         Assert.NotNull(CliAktualisierer.FingerabdruckAus(Lauf("2.1.278", 1), null).Problem);
         Assert.Null(CliAktualisierer.FingerabdruckAus(Lauf("2.1.278 (Claude Code)"), null).Problem);
     }
+    [Fact] public void Cli_kritisch_ist_vorsichtig_gefasst()
+    {
+        Assert.Equal("Ersetzt git.exe.", new ProgrammEintrag { Art = "winget", CliRisiko = "Ersetzt git.exe." }.CliKritischGrund);
+        Assert.True(new ProgrammEintrag { Art = "reposkript" }.IstCliKritisch);
+        Assert.True(new ProgrammEintrag { Art = "uzportierer" }.IstCliKritisch);
+        Assert.True(new ProgrammEintrag { Art = "winget", BeendenVorUpdate = true }.IstCliKritisch);
+        Assert.True(new ProgrammEintrag { Art = "cli", Gruppe = "Entwicklung: npm-Pakete" }.IstCliKritisch);
+        Assert.False(new ProgrammEintrag { Art = "winget", Gruppe = "KI-Anwendungen" }.IstCliKritisch);
+        Assert.False(new ProgrammEintrag { Art = "reposkript" }.KannCliBeenden);   // batch phases stay on cliRisiko
+    }
 }
