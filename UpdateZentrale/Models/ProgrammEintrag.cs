@@ -298,6 +298,12 @@ public sealed class ProgrammEintrag
     /// </summary>
     public string? CliRisiko { get; set; }
 
+    /// <summary>
+    /// Git only: stop every "git fsmonitor--daemon" before each update call. They run from Git's
+    /// folder, one per repo, and make the silent installer abort (0x8A150006, 12.12.2026).
+    /// </summary>
+    public bool FsmonitorStoppen { get; set; }
+
     [JsonIgnore]
     public bool KannCliBeenden => !string.IsNullOrWhiteSpace(CliRisiko);
 

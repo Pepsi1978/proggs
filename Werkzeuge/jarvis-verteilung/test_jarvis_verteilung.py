@@ -17,6 +17,12 @@ for _strom in (sys.stdout, sys.stderr):
         _strom.reconfigure(encoding="utf-8", errors="replace")
 from pathlib import Path
 
+# Throwaway repos must not start Git's fsmonitor daemon (global core.fsmonitor=true): each run left four daemons
+# behind that never end, kept %TEMP% from being deleted and made the Git for Windows installer abort (12.12.2026).
+os.environ["GIT_CONFIG_COUNT"] = "1"
+os.environ["GIT_CONFIG_KEY_0"] = "core.fsmonitor"
+os.environ["GIT_CONFIG_VALUE_0"] = "false"
+
 MOTOR = Path(__file__).resolve().parent / "jarvis_verteilung.py"
 TMP = Path(tempfile.mkdtemp(prefix="jv-test-"))
 ORIGIN = TMP / "origin.git"

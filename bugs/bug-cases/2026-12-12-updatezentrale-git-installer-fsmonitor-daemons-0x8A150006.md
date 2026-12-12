@@ -1,0 +1,31 @@
+# UpdateZentrale: Git-Update bricht mit 0x8A150006 ab, weil 41 `git fsmonitor--daemon` Git-Dateien halten (12.12.2026)
+
+> Behoben in UpdateZentrale 1.3.128. macOS ist nicht betroffen: brew ersetzt Dateien auch, wenn Prozesse sie offen halten (Unix-Semantik), und es gibt keinen Installer, der laufende Prozesse prüft. Die Updater-Zentrale macOS wurde deshalb nicht geändert.
+
+## Symptom
+
+Sammellauf `sammel-cli-20261212-145416`, Karte **git** (`Git.Git` 2.56.1 → 2.56.1.2): „winget endete mit Code 0x8A150006“, Exit 1 nach 0:22 min, Stand unverändert. Die CLI-Frage („Terminals schließen“) war mit Ja beantwortet. Im Installer-Protokoll (`…\DiagOutputDir\Git.Git.*.log`) steht eine Liste von 41 Einträgen „Git for Windows (PID n)“ und „Please terminate those processes and retry. … Failed to proceed to next wizard page; aborting.“
+
+## Ursache
+
+- In `~/.gitconfig` steht `core.fsmonitor=true`. Damit startet **jedes Repo**, in dem einmal ein git-Befehl lief, einen dauerhaften `git fsmonitor--daemon run --detach` aus `C:\Program Files\Git`. Er endet nie von allein, auch nicht beim Schließen aller Terminals.
+- 40 der 41 Daemons gehörten zu Wegwerf-Repos des Tests `Werkzeuge/jarvis-verteilung/test_jarvis_verteilung.py` (`%TEMP%\jv-test-*\{saat,power,hp,mac}`, zehn Testläufe). Der Daemon hält das Verzeichnis offen, deshalb scheiterte auch das `shutil.rmtree(..., ignore_errors=True)` des Tests still.
+- Der Git-Installer (Inno Setup) prüft vor dem Kopieren, ob Prozesse Dateien aus dem Git-Ordner nutzen. Im stillen Modus (`/VERYSILENT /SUPPRESSMSGBOXES`) bricht er dann ab, winget meldet nur 0x8A150006. Die Namen der Blocker stehen nur im Installer-Protokoll.
+
+## Vorbeugung
+
+- **Katalog:** `programs.json` → Git bekommt `"fsmonitorStoppen": true`. `UpdateKette` stoppt damit direkt vor **jedem** Update-Aufruf alle Daemons sauber: `Services/InstallerSperre.cs` (`GitFsmonitor`) findet sie über die Named Pipes `\\.\pipe\<Laufwerk>_\…\.git\fsmonitor--daemon.ipc` und ruft je Arbeitsordner `git -c safe.directory=* -C <ordner> fsmonitor--daemon stop` auf (verlinkte Worktrees über die Datei `gitdir`). Nie pauschal `git.exe`/`bash.exe` beenden: das träfe laufende Commits paralleler Sitzungen.
+- **Ganze Fehlerart (jedes winget-Paket):** Scheitert ein Installer, liest `InstallerSperre.Meldung` das von winget genannte Installer-Protokoll („Das Installationsprotokoll ist verfügbar unter: …“ / „Installer log is available at: …“). Listet es blockierende Prozesse („(PID n)“), nennt die Karte sie mit Namen und Anzahl („Dateien in Benutzung: … 41× git.exe …“) statt des Hex-Codes.
+- **Wettlauf:** Zwischen Stopp und Installer-Prüfung liegt der Download (~20 s); ein git-Befehl dazwischen startet einen Daemon neu. Bei `fsmonitorStoppen` wiederholt die Kette einen „Dateien in Benutzung“-Fehler daher genau einmal, mit erneutem Stopp davor.
+- **Quelle:** Der Jarvis-Verteilungstest setzt `GIT_CONFIG_COUNT/KEY_0/VALUE_0` auf `core.fsmonitor=false`; seine Temp-Repos starten keine Daemons mehr. Regel für alle Tests mit Wegwerf-Repos: fsmonitor per Umgebung abschalten.
+
+## Erkennen
+
+winget-Update von Git endet mit 0x8A150006 / „Installation fehlgeschlagen mit Exitcode: 1“, obwohl die Terminals zu sind. Prüfen:
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='git.exe'" | Group-Object CommandLine | Select Count,Name
+[IO.Directory]::GetFiles('\\.\pipe\') | ? { $_ -match 'fsmonitor' }
+```
+
+Viele `git fsmonitor--daemon run --detach` = diese Ursache. Bleiben danach `bash.exe` mit Elternprozess `claude.exe`, sind es offene CLI-Sitzungen: schließen, nicht beenden.

@@ -67,6 +67,9 @@ public sealed class UpdateKette
     /// <summary>Test seam: the blocking processes running now.</summary>
     internal Func<IReadOnlyList<string>>? SperrLaufende { get; init; }
 
+    /// <summary>Test seam: stops Git's fsmonitor daemons (catalog: fsmonitorStoppen).</summary>
+    internal Func<IProgress<string>, CancellationToken, Task<int>>? FsmonitorStoppen { get; init; }
+
     private TimeSpan _gewartet;
 
     public UpdateKette(IAktualisierer aktualisierer, ProgrammEintrag eintrag, IProgress<string> protokoll,
@@ -192,6 +195,9 @@ public sealed class UpdateKette
             aufrufe++;
             Diagnose.Ereignis(Schwere.Info, "kette", "kette.durchlauf", "Durchlauf " + durchlauf + " von " + MaxDurchlaeufe, "durchlauf",
                 new Dictionary<string, object?> { ["durchlauf"] = durchlauf, ["angebot"] = angebot, ["standVor"] = standVor });
+            // Right before every call, the retry included: a git command in between restarts a daemon.
+            if (_eintrag.FsmonitorStoppen)
+                await (FsmonitorStoppen ?? GitFsmonitor.StoppenAsync)(_protokoll, abbruch);
             var arbeit = System.Diagnostics.Stopwatch.StartNew();
             var ergebnis = await _aktualisierer.AktualisierenAsync(_eintrag, _protokoll, abbruch);
             arbeitSekunden += arbeit.Elapsed.TotalSeconds;
@@ -206,7 +212,9 @@ public sealed class UpdateKette
             if (ergebnis.Zustand is UpdateZustand.Fehler or UpdateZustand.NichtInstalliert)
             {
                 // The blocker started while the installer was running: once more after it ended.
-                if (sperrFehler is null && FremdeSperre.IstSperrFehler(_eintrag, ergebnis))
+                // Or a daemon that restarted between stop and installer (Git's fsmonitor): once more, stopped again.
+                if (sperrFehler is null && (FremdeSperre.IstSperrFehler(_eintrag, ergebnis)
+                                            || (_eintrag.FsmonitorStoppen && (ergebnis.Meldung ?? "").StartsWith(InstallerSperre.MeldungPraefix, StringComparison.Ordinal))))
                 {
                     sperrFehler = ergebnis;
                     _protokoll.Report("Das Update ist an einem sperrenden Prozess gescheitert – ein neuer Versuch, sobald er beendet ist.");

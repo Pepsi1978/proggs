@@ -941,6 +941,7 @@
       "beschreibung": "Git für Windows inklusive Git Bash.",
       "art": "winget",
       "wingetId": "Git.Git",
+      "fsmonitorStoppen": true,
       "exePfad": "",
       "zeitlimitMinuten": 30,
       "prozesse": [],

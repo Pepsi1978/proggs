@@ -678,6 +678,10 @@ public sealed class WingetAktualisierer : IAktualisierer
                          + "„Immer als Administrator“ starten oder winget im normalen Terminal ausführen.",
                 Protokoll: lauf.Ausgabe);
 
+        // The installer's own log names who holds its files -- far more useful than the hex code.
+        if (lauf.ExitCode != 0 && InstallerSperre.Meldung(eintrag, lauf.Ausgabe) is { } sperre)
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: sperre, Protokoll: lauf.Ausgabe);
+
         if (lauf.ExitCode != 0)
         {
             var grund = StoreAktualisierer.BrauchtRechte(lauf.Ausgabe)
