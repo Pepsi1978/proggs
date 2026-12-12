@@ -28,7 +28,7 @@ public static class Installation
         "winget" when !string.IsNullOrWhiteSpace(eintrag.WingetId) => Weg.Winget,
         "cli" when NpmGlobal.Betrifft(eintrag, Pfade.Aufloesen(eintrag.ExePfad), NpmGlobal.GlobalOrdner) => Weg.Npm,
         "cli" when eintrag.ErsatzDownload && !string.IsNullOrWhiteSpace(eintrag.VersionsUrl) => Weg.Manifest,
-        "reposkript" or "jarvisverteilung" or "kimodelle" or "flaschenhals" or "uzoptimierer" => Weg.UpdateWeg,
+        "reposkript" or "jarvisverteilung" or "kimodelle" or "flaschenhals" or "uzoptimierer" or "uzportierer" => Weg.UpdateWeg,
         _ => Weg.CliSitzung
     };
 

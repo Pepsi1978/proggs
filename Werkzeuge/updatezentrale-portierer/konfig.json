@@ -1,0 +1,12 @@
+{
+ "ruheMinuten": 60,
+ "ersterLaufTage": 30,
+ "claimStunden": 24,
+ "maxVersuche": 2,
+ "fehlerPauseStunden": 24,
+ "launcher": {
+  "profil": "minimal",
+  "modus": "schnell",
+  "effort": "high"
+ }
+}

@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using UpdateZentrale.Models;
@@ -68,6 +68,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         "kimodelle" => "KI-Modell-Updater",
         "flaschenhals" => "Wöchentliche Regel-Konsolidierung",
         "uzoptimierer" => "UpdateZentrale-Prüfung alle 8 Tage",
+        "uzportierer" => "Portierung macOS → Windows",
         "jarvisverteilung" => "Jarvis-Verteilung",
         _ => Eintrag.Art
     };
@@ -159,7 +160,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
     internal static bool IstSitzungsArt(string art) => art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase)
                                                        || art.Equals("kimodelle", StringComparison.OrdinalIgnoreCase)
                                                        || art.Equals("flaschenhals", StringComparison.OrdinalIgnoreCase)
-                                                       || art.Equals("uzoptimierer", StringComparison.OrdinalIgnoreCase);
+                                                       || art.Equals("uzoptimierer", StringComparison.OrdinalIgnoreCase)
+                                                       || art.Equals("uzportierer", StringComparison.OrdinalIgnoreCase);
 
     public bool KannAnCliUebergeben => HatUpdate && !UebernahmeOffen && !StartetSitzung;
 
@@ -1224,6 +1226,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         "kimodelle" => Providers.KiModelleAktualisierer.Befehlsbeschreibung,
         "flaschenhals" => Providers.FlaschenhalsAktualisierer.Befehlsbeschreibung,
         "uzoptimierer" => Providers.UzOptimiererAktualisierer.Befehlsbeschreibung,
+        "uzportierer" => Providers.UzPortiererAktualisierer.Befehlsbeschreibung,
         "jarvisverteilung" => "python Werkzeuge/jarvis-verteilung/jarvis_verteilung.py installieren",
         _ => Eintrag.Art
     };

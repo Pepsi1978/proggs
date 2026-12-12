@@ -557,6 +557,23 @@
       "parallel": true
     },
     {
+      "id": "macos-updatezentrale-portierer",
+      "name": "macOS-UpdateZentrale-Portierer",
+      "gruppe": "Eigene Werkzeuge",
+      "beschreibung": "Prüft, ob es in der macOS-UpdaterZentrale neue Funktionen gibt, die der Windows-UpdateZentrale noch fehlen und unter Windows laufen können, und baut sie hier ein. Eine OpenLauncher-Sitzung (neuestes Opus, Effort high, Berater) portiert und schließt mit einem Code-Review mit bis zu 100 Befunden ab. Das Gegenstück am Mac heißt Windows-UpdateZentrale-Portierer.",
+      "art": "uzportierer",
+      "prozesse": [],
+      "helferProzesse": [],
+      "beendenVorUpdate": false,
+      "neuStartenNachUpdate": false,
+      "zeitlimitMinuten": 10,
+      "akzent": "#0EA5E9",
+      "hinweis": "Fällig, sobald seit dem letzten Abgleich Commits nur die macOS-UpdaterZentrale geändert haben (nicht im Gleichschritt gebaut, keine Portierung) und der neueste mindestens eine Stunde alt ist. Nur ein Windows-Rechner startet die Sitzung (Anspruch per Push ins Buch Werkzeuge/updatezentrale-portierer/daten); sie läuft mit dem neuesten Opus aus dem OpenLauncher, Profil minimal, Schnellmodus, Effort high. Wartet, solange Optimierer oder Flaschenhals-Konsolidierer laufen.",
+      "uebernahmeText": "Eine OpenLauncher-Sitzung ordnet jede neue Mac-Funktion ein, portiert alles Portierbare in die Windows-UpdateZentrale, fragt den Berater, prüft mit einem Review bis 100 Befunde und meldet sich danach als erledigt.",
+      "dauerSchaetzungSekunden": 30,
+      "parallel": true
+    },
+    {
       "id": "bionic",
       "name": "Bionic",
       "gruppe": "KI-Anwendungen",
