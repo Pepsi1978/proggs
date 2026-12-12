@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "bereits in JarvisWindows 1.0.43: 6.2 Astra aus der Auswahl entfernt, gespeicherte Wahl wechselt per ModellWahl.Aktuell auf 6.3",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-12T13:09:39+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T13:36:11+01:00"
 }
