@@ -213,7 +213,7 @@ final class HauptFensterController: NSWindowController, NSWindowDelegate {
         }
         let anmeldeRahmen = gerahmt([UI.beschriftung("Beim Anmelden prüfen", groesse: 12, einzeilig: true), anmeldeSchalter])
         anmeldeRahmen.toolTip = "Nach der Mac-Anmeldung gleicht die Updater-Zentrale unsichtbar das Repo ab (git pull) und prüft alle Programme. "
-            + "Das Öffnen des Fensters prüft zusätzlich alles neu. Nur die Prüfung läuft, nie ein Update oder eine Sitzung."
+            + "Das Öffnen des Fensters prüft zusätzlich alles neu. Dabei läuft kein Update, kein Sammellauf und keine Sitzung der Spezial-Karten; nur ein Prüffehler geht wie unter Windows automatisch an Claude Code."
 
         let katalogOeffnen = Schalter(.leise, "Katalog öffnen")
         katalogOeffnen.target = self

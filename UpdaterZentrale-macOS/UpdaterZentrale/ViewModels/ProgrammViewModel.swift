@@ -902,8 +902,8 @@ final class ProgrammViewModel {
         }
 
         letztePruefung = nil
-        let marke = art == "update" ? AbbruchMarke() : nil
-        if art == "update" { vomNutzerAbgebrochen = false }
+        let marke = (art == "update" || art == "installation") ? AbbruchMarke() : nil
+        if art == "update" || art == "installation" { vomNutzerAbgebrochen = false }
         abbruchMarke = marke
         let ergebnis = await AbbruchMarke.$aktuell.withValue(marke) { await arbeit(fortschritt) }
         abbruchMarke = nil

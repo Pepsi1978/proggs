@@ -379,7 +379,7 @@ Finder-Umgebung (`PATH=/usr/bin:/bin:/usr/sbin:/sbin`) und liefern ihr JSON.
 |---|---|
 | 1.3.106–1.3.111 Knopf „Installieren“ auf Karten, deren Programm fehlt (nur per Klick, nie im Sammellauf, nie aus Jarvis), Ergebnis per echter Prüfung bestätigt, Fehlschlag bleibt „nicht installiert“ | ✅ `Services/Installation.swift`: Cask/Formel per `brew install [--cask]` (statt winget), npm-Werkzeuge über ihren Katalogbefehl `npm install -g`, Antigravity aus dem Hersteller-Manifest mit Prüfsumme (`CliAktualisierer.manifestInstallieren`), Repo-Skripte und Spezial-Karten über ihr Update, alles andere an eine Claude-Code-Sitzung (`ClaudeUebergabe.installationStarten`) |
 | „Prüfung beim Windows-Start“ (geplante Aufgabe `--hintergrund`, Schalter, Vorgabe an) | ✅ `Services/Hintergrund.swift`: LaunchAgent `de.frank.updaterzentrale.hintergrund` startet die App nach der Anmeldung ohne Fenster und Dock-Symbol, prüft alles und beendet sich. Schalter „Beim Anmelden prüfen“ oben rechts. Nur aus `/Applications` eingerichtet. Öffnen von Hand zeigt das Fenster der laufenden Prüfung (Reopen bzw. verteilte Nachricht) |
-| Versteckter Start liest nur (`App.FensterSichtbar`): KI-Modelle und Jarvis-Verteilung nur `status`, Konsolidierer, Optimierer und KI-Modelle starten keine Sitzung, kein fortgesetzter Sammellauf | ✅ identisch (`Hintergrund.fensterSichtbar`); die Jarvis-Fernsteuerung startet erst mit dem Fenster |
+| Versteckter Start liest nur (`App.FensterSichtbar`): KI-Modelle und Jarvis-Verteilung nur `status`, Konsolidierer, Optimierer und KI-Modelle starten keine Sitzung, kein fortgesetzter Sammellauf | ✅ identisch (`Hintergrund.fensterSichtbar`); die Jarvis-Fernsteuerung startet erst mit dem Fenster. Wie unter Windows geht ein Prüffehler auch aus dem versteckten Start automatisch an Claude Code |
 
 ### Bewusst nicht übernommen
 
@@ -417,3 +417,4 @@ der Name zwischen `starten` und `melden`, hätte `melden` den eigenen Anspruch f
 als „läuft“ stehen lassen.
 
 Commits dieser Richtung tragen „(Portierung von Windows)“, damit der Windows-Portierer sie nicht zurückportiert.
+* Installation abbrechbar (Abbruch-Marke auch für „installation“, wie Windows 1.3.108) (macOS 1.0.80).
