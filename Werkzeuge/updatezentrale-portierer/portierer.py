@@ -230,14 +230,14 @@ def stand_schreiben(bauen, nachricht: str) -> tuple[bool, str]:
 
 # ---------------------------------------------------------------- Kandidaten
 
-def bereich(bis: str) -> list[str]:
+def bereich(bis: str, ende: str = "origin/main") -> list[str]:
     if bis:
-        return [f"{bis}..origin/main"]
-    return [f"--since={K['ersterLaufTage']} days ago", "origin/main"]
+        return [f"{bis}..{ende}"]
+    return [f"--since={K['ersterLaufTage']} days ago", ende]
 
 
-def kandidaten(bis: str) -> list[dict]:
-    """Commits seit `bis`, die nur die Quell-Zentrale ändern und keine Portierung sind, neueste zuerst."""
+def kandidaten(bis: str, ende: str = "origin/main") -> list[dict]:
+    """Commits seit `bis` bis `ende`, die nur die Quell-Zentrale ändern und keine Portierung sind, neueste zuerst."""
     if SIM:
         return json.loads(os.environ.get("UZPORT_KANDIDATEN") or "[]")
 
@@ -245,14 +245,14 @@ def kandidaten(bis: str) -> list[dict]:
         aus = git("log", "--no-merges", "--format=%H%x09%ct%x09%s", *b, "--", pfad)
         return [z.split("\t", 2) for z in aus.splitlines() if z.count("\t") >= 2]
 
-    b = bereich(bis)
+    b = bereich(bis, ende)
     try:
         quelle = liste(R["quelle"], b)
     except RuntimeError as e:
         if not bis:
             raise
         log(f"bisCommit {bis} nicht lesbar ({e}), nehme die letzten {K['ersterLaufTage']} Tage")
-        b = bereich("")
+        b = bereich("", ende)
         quelle = liste(R["quelle"], b)
     im_ziel = {h for h, _, _ in liste(R["ziel"], b)}
     return [{"commit": h[:9], "zeit": int(t), "betreff": s} for h, t, s in quelle
@@ -439,8 +439,10 @@ def fremder_lauf() -> str:
 def befehl_starten(args) -> int:
     """Beansprucht die Portierung und schreibt den Auftrag. Den Launcher startet die Zentrale."""
     online = holen()
+    # Basis sofort festhalten und genau gegen sie zählen: parallele Karten holen zwischendurch, origin/main kann wandern.
+    basis = git("rev-parse", "origin/main").strip() if not SIM else "0" * 40
     stand = stand_lesen()
-    kand = kandidaten(stand.get("bisCommit") or "")
+    kand = kandidaten(stand.get("bisCommit") or "", basis if not SIM else "origin/main")
     l = lage(stand, kand, online)
     if l["zustand"] == "faellig" and (anderer := fremder_lauf()):
         ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: {anderer} läuft gerade an denselben Dateien; "
@@ -462,7 +464,6 @@ def befehl_starten(args) -> int:
         text = "Pausiert: mehrere Sitzungen ohne Meldung." if ok else f"Nicht übernommen: {grund}"
         ausgeben({**lage(stand_lesen(), kand), "gestartet": {"ok": False, "text": text}}, args.json)
         return 0
-    basis = git("rev-parse", "origin/main").strip() if not SIM else "0" * 40
     modell = sitzungs_modell()
     gewonnen: dict = {}
 

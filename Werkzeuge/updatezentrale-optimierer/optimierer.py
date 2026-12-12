@@ -370,6 +370,33 @@ def konsolidierer_laeuft() -> str:
     return ""
 
 
+PORTIERER_DATEN = "Werkzeuge/updatezentrale-portierer/daten"
+
+
+def portierer_laeuft() -> str:
+    """Host, auf dem gerade ein UpdateZentrale-Portierer (eine der beiden Richtungen) läuft, sonst "". Er ändert dieselben
+    Zentralen-Dateien und Versionen; der Portierer wartet seinerseits auf den Optimierer."""
+    if SIM:
+        return os.environ.get("UZOPT_PORTIERER_HOST", "")
+    try:
+        stunden = float(json.loads((HIER.parent / "updatezentrale-portierer" / "konfig.json").read_text(encoding="utf-8"))["claimStunden"])
+    except Exception as e:
+        log(f"Konfig des Portierers nicht lesbar ({e}), starte trotzdem")
+        return ""
+    for richtung in ("mac-nach-windows", "windows-nach-mac"):
+        pfad = f"{PORTIERER_DATEN}/{richtung}.json"
+        try:
+            if not git("ls-tree", "--name-only", "origin/main", "--", pfad).split():
+                continue
+            fremd = json.loads(git("show", f"origin/main:{pfad}"))
+        except Exception as e:
+            log(f"Buch des Portierers ({richtung}) nicht lesbar ({e}), starte trotzdem")
+            continue
+        if fremd.get("status") == "in_arbeit" and alter_stunden(fremd.get("zeit")) < stunden:
+            return f"{fremd.get('host') or '?'} ({richtung})"
+    return ""
+
+
 def befehl_starten(args) -> int:
     """Beansprucht den Prüflauf und schreibt den Auftrag. Den Launcher startet die Zentrale."""
     online = holen()
@@ -377,6 +404,10 @@ def befehl_starten(args) -> int:
     l = lage(stand, online)
     if l["zustand"] == "faellig" and (anderer := konsolidierer_laeuft()):
         ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der Flaschenhals-Konsolidierer läuft gerade auf {anderer}; "
+                                                          "der Optimierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
+        return 0
+    if l["zustand"] == "faellig" and (anderer := portierer_laeuft()):
+        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der UpdateZentrale-Portierer läuft gerade auf {anderer}; "
                                                           "der Optimierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
         return 0
     if l["zustand"] != "faellig":
