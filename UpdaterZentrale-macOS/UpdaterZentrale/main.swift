@@ -15,6 +15,7 @@ MainActor.assumeIsolated {
     // sofort wieder freigegeben und keine einzige Rueckmeldung kaeme an.
     gehaltenerDelegate = delegate
 }
-// .regular: ein normales Fensterprogramm mit Dock-Symbol und Menueleiste.
-anwendung.setActivationPolicy(.regular)
+// .regular: ein normales Fensterprogramm mit Dock-Symbol und Menueleiste. Der versteckte Anmeldestart
+// (LaunchAgent, Services/Hintergrund.swift) laeuft ohne Dock-Symbol, bis jemand das Fenster oeffnet.
+anwendung.setActivationPolicy(Hintergrund.istHintergrundStart ? .accessory : .regular)
 anwendung.run()

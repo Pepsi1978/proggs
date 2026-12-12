@@ -371,11 +371,12 @@ struct CliAktualisierer: Aktualisierer {
     /// sonst kommt die alte zurueck. Ein Symlink (nativer Installer) wird aufgeloest, ersetzt wird sein
     /// Ziel. nil, wenn es kein brauchbares Manifest oder keine neuere Version gibt.
     static func ersatzDownload(_ eintrag: ProgrammEintrag, _ programm: String,
-                               _ protokoll: Fortschritt) async -> PruefErgebnis? {
+                               _ protokoll: Fortschritt, neu neuinstallation: Bool = false) async -> PruefErgebnis? {
         guard let adresse = eintrag.versionsUrl, !adresse.istLeer else { return nil }
         if AbbruchMarke.aktuell?.istAbgebrochen == true { return nil }
         let exe = (programm as NSString).resolvingSymlinksInPath
-        protokoll.berichte("Eigener Download gescheitert – die UpdaterZentrale lädt die neue Version selbst (IPv4) …")
+        protokoll.berichte(neuinstallation ? "Lade \(eintrag.name) laut Hersteller-Manifest (IPv4) …"
+                                           : "Eigener Download gescheitert – die UpdaterZentrale lädt die neue Version selbst (IPv4) …")
 
         // Auch das Manifest per curl -4: URLSession nimmt die IPv6-Route, an der der Download gerade riss.
         let abruf = await Kommandozeile.ausfuehren("/usr/bin/curl", ["-4", "-sS", "-fL", "--max-time", "30", adresse], zeitlimit: 60)
@@ -389,11 +390,13 @@ struct CliAktualisierer: Aktualisierer {
         }
 
         // Nur echt Neueres: ein gecachtes Manifest darf nie eine aeltere Version einsetzen.
+        if !neuinstallation {
         let vorher = await Kommandozeile.ausfuehren(exe, eintrag.versionsArgumente ?? "--version", zeitlimit: 120)
         let installiert = versionAus(vorher.ausgabe, eintrag.versionsMuster)
         guard !installiert.istLeer, Versionen.istNeuer(m.version, als: installiert) else {
             protokoll.berichte("Manifest nennt \(m.version), installiert ist \(installiert.istLeer ? "unbekannt" : installiert) – kein Ersatzdownload.")
             return nil
+        }
         }
 
         let fm = FileManager.default
@@ -447,8 +450,14 @@ struct CliAktualisierer: Aktualisierer {
         do {
             try? fm.removeItem(atPath: alt)
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: neu)
+            if neuinstallation && !fm.fileExists(atPath: exe) {
+                // Neuinstallation: nichts zu sichern, nur der Zielordner muss da sein.
+                try fm.createDirectory(atPath: (exe as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try fm.moveItem(atPath: neu, toPath: exe)
+            } else {
             try fm.moveItem(atPath: exe, toPath: alt)
             do { try fm.moveItem(atPath: neu, toPath: exe) } catch { try? fm.moveItem(atPath: alt, toPath: exe); throw error }
+            }
         } catch {
             return PruefErgebnis(zustand: .fehler, meldung: "Ersatzdownload ließ sich nicht einsetzen: \(error.localizedDescription)")
         }
@@ -458,12 +467,26 @@ struct CliAktualisierer: Aktualisierer {
             try? fm.removeItem(atPath: exe)
             try? fm.moveItem(atPath: alt, toPath: exe)
             return PruefErgebnis(zustand: .fehler,
-                                 meldung: "Die geladene Version startete nicht (Code \(probe.exitCode)) – die alte bleibt installiert.",
+                                 meldung: "Die geladene Version startete nicht (Code \(probe.exitCode))" + (neuinstallation ? " – nichts installiert." : " – die alte bleibt installiert."),
                                  protokoll: probe.ausgabe)
         }
         try? fm.removeItem(atPath: alt)
         protokoll.berichte("Neue Datei eingesetzt: \(probe.ausgabe.trimmingCharacters(in: .whitespacesAndNewlines))")
-        return PruefErgebnis(zustand: .fertig, meldung: "Update per Ersatzdownload (IPv4) abgeschlossen.", protokoll: probe.ausgabe)
+        return PruefErgebnis(zustand: .fertig,
+                             meldung: neuinstallation ? "Installiert (Hersteller-Manifest, Prüfsumme geprüft)."
+                                                      : "Update per Ersatzdownload (IPv4) abgeschlossen.",
+                             protokoll: probe.ausgabe)
+    }
+
+    /// Neuinstallation einer nativen CLI aus ihrem Auto-Updater-Manifest (Windows 1.3.111, Antigravity):
+    /// derselbe Weg wie der Ersatzdownload, nur ohne vorhandene Datei und ohne Versionsvergleich.
+    static func manifestInstallieren(_ eintrag: ProgrammEintrag, _ protokoll: Fortschritt) async -> PruefErgebnis {
+        let ziel = Pfade.aufloesen(eintrag.exePfad)
+        if FileManager.default.fileExists(atPath: ziel) {
+            return PruefErgebnis(zustand: .fertig, meldung: "War schon installiert: \(ziel)")
+        }
+        return await ersatzDownload(eintrag, ziel, protokoll, neu: true)
+            ?? PruefErgebnis(zustand: .fehler, meldung: "Das Hersteller-Manifest nennt keine brauchbare Datei mit Prüfsumme.")
     }
 
     /// Fragt die Version direkt per HTTPS ab statt ueber "npm view": das braucht weder node noch

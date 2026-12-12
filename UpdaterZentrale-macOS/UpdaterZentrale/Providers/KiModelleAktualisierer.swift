@@ -36,12 +36,16 @@ struct KiModelleAktualisierer: Aktualisierer {
         guard FileManager.default.fileExists(atPath: Self.skript) else {
             return PruefErgebnis(zustand: .fehler, meldung: "Skript fehlt: " + Self.skript)
         }
-        let (erg, daten) = await Self.lauf(["pruefen"], zeit: 240)
+        let (erg, daten) = await Self.lauf([Hintergrund.fensterSichtbar ? "pruefen" : "status"], zeit: 240)
         protokoll.berichte(erg.ausgabe)
         return Self.einordnen(daten, erg)
     }
 
     func aktualisieren(_ eintrag: ProgrammEintrag, _ protokoll: Fortschritt) async -> PruefErgebnis {
+        // Der versteckte Anmeldestart liest nur (Windows: App.FensterSichtbar).
+        guard Hintergrund.fensterSichtbar else {
+            return PruefErgebnis(zustand: .abgebrochen, meldung: "Im versteckten Start wird keine Sitzung gestartet.")
+        }
         let (erg, daten) = await Self.lauf(["starten"], zeit: 540)
         protokoll.berichte(erg.ausgabe)
         guard let g = daten?["gestartet"] as? [String: Any] else {

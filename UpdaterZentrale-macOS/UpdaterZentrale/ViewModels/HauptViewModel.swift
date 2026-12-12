@@ -366,12 +366,35 @@ final class HauptViewModel {
 
     /// Laeuft einmal, nachdem das Fenster steht -- so ist die Liste ohne ersten Klick aussagekraeftig,
     /// und die Update-Schaltflaechen zeigen ueberall dort "Aktuell", wo nichts ansteht.
-    func erstePruefung() async {
+    func erstePruefung(hintergrund: Bool = false) async {
         await erstePruefungKern()
+        hintergrundSicherstellen()
 
-        // Ein vom Selbst-Update unterbrochener Sammellauf geht jetzt weiter.
-        if einstellungen.sammelFortsetzen != nil { await sammelFortsetzen() }
+        // Ein vom Selbst-Update unterbrochener Sammellauf geht jetzt weiter -- nie aus dem versteckten Anmeldestart.
+        if !hintergrund && einstellungen.sammelFortsetzen != nil { await sammelFortsetzen() }
         erstePruefungFertig = true
+    }
+
+    // MARK: - Pruefung nach der Anmeldung
+
+    /// Nach der Mac-Anmeldung unsichtbar pruefen (Windows: „Prüfung beim Windows-Start“). Das Oeffnen des
+    /// Fensters prueft zusaetzlich alles neu.
+    var beimAnmeldenPruefen: Bool {
+        get { einstellungen.hintergrundPruefung }
+        set {
+            guard einstellungen.hintergrundPruefung != newValue else { return }
+            einstellungen.hintergrundPruefung = newValue
+            einstellungen.speichern()
+            if newValue {
+                if let problem = Hintergrund.sicherstellen() { Dialoge.hinweis(problem) }
+            } else {
+                Hintergrund.entfernen()
+            }
+        }
+    }
+
+    private func hintergrundSicherstellen() {
+        if einstellungen.hintergrundPruefung { Hintergrund.sicherstellen() }
     }
 
     private func erstePruefungKern() async {

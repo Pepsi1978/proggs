@@ -87,6 +87,9 @@ final class Einstellungen: Codable {
     /// Karten innerhalb jeder Gruppe nach erwarteter Update-Dauer sortiert (kuerzeste oben).
     var nachDauerSortieren: Bool = false
 
+    /// Nach der Mac-Anmeldung unsichtbar pruefen (LaunchAgent, Services/Hintergrund.swift). Vorgabe an, wie unter Windows.
+    var hintergrundPruefung: Bool = true
+
     /// Ein Sammellauf hat zuerst die Updater-Zentrale selbst aktualisiert, die sich dafuer beendet
     /// und neu startet. Der Rest liegt hier und wird von der neuen Fassung fortgesetzt.
     var sammelFortsetzen: SammelFortsetzung?
@@ -97,6 +100,7 @@ final class Einstellungen: Codable {
         case programme = "Programme"
         case hellModus = "HellModus"
         case nachDauerSortieren = "NachDauerSortieren"
+        case hintergrundPruefung = "HintergrundPruefung"
         case sammelFortsetzen = "SammelFortsetzen"
     }
 
@@ -105,6 +109,7 @@ final class Einstellungen: Codable {
         programme = (try? c.decode([String: ProgrammEinstellung].self, forKey: .programme)) ?? [:]
         hellModus = (try? c.decode(Bool.self, forKey: .hellModus)) ?? false
         nachDauerSortieren = (try? c.decode(Bool.self, forKey: .nachDauerSortieren)) ?? false
+        hintergrundPruefung = (try? c.decode(Bool.self, forKey: .hintergrundPruefung)) ?? true
         sammelFortsetzen = try? c.decode(SammelFortsetzung.self, forKey: .sammelFortsetzen)
     }
 

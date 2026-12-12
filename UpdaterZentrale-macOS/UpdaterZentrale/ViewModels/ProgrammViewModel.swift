@@ -200,7 +200,7 @@ final class ProgrammViewModel {
         case .aktuell: return "Aktuell"
         case .updateVerfuegbar: return updateUebergeben ? "Sitzung läuft" : "Aktualisieren"
         case .pruefe: return "Prüft …"
-        case .nichtInstalliert: return "Nicht installiert"
+        case .nichtInstalliert: return "Installieren"
         default: return "Aktualisieren"
         }
     }
@@ -497,6 +497,7 @@ final class ProgrammViewModel {
     /// Ein Klick auf der Karte. Eine riskante Karte bekommt dieselbe Warnung, die der Sammellauf
     /// durch das Zurueckhalten gibt.
     func aktualisierenGeklickt() async {
+        if zustand == .nichtInstalliert { await installieren(); return }
         if eintrag.istCliKritisch && !Dialoge.fragen(
             "\(name) ist CLI-kritisch und kann laufende Programmierarbeit unterbrechen:\n\n\(eintrag.cliKritischGrund ?? "")"
             + "\n\nSchließe vorher Claude Code, Codex und alle Terminalfenster. Jetzt trotzdem aktualisieren?",
@@ -515,6 +516,81 @@ final class ProgrammViewModel {
         // beendet sich die App, und der Helfer des Skripts spielt die neue Fassung ein. Im
         // Sammellauf erledigt das der Sammellauf nach seiner eigenen Protokollzeile.
         if letzterBericht?.zeit != vorher && istSelbstupdateNeustart { await Self.appBeenden() }
+    }
+
+    /// Wann die Installation zuletzt an eine Claude-Code-Sitzung ging: ein zweiter Klick fragt dann nach.
+    private var installationUebergebenAm: Date?
+
+    /// Der Knopf einer Karte, deren Programm die Pruefung nicht fand (Windows 1.3.106-1.3.111). Nur auf
+    /// diesen Klick, nie im Sammellauf oder aus der Ferne: Homebrew und npm installieren hier, Repo-Skripte
+    /// und Spezial-Karten ueber ihr Update, der Rest geht an eine Claude-Code-Sitzung. Bestaetigt wird
+    /// danach mit einer echten Pruefung, nicht mit dem Exit-Code des Installers.
+    func installieren() async {
+        guard let aktualisierer else { return }
+        if istBeschaeftigt { doppelt("installation"); return }
+        let weg = Installation.weg(eintrag)
+
+        // Ein Installer kann laufende Sitzungen beenden wie ein Update (Node.js, Git, iTerm2 …).
+        if eintrag.istCliKritisch && !Dialoge.fragen(
+            "\(name) ist CLI-kritisch und kann laufende Programmierarbeit unterbrechen:\n\n\(eintrag.cliKritischGrund ?? "")"
+            + "\n\nSchließe vorher Claude Code, Codex und alle Terminalfenster. Jetzt trotzdem installieren?",
+            "CLI-Sitzungen in Gefahr") {
+            return
+        }
+
+        switch weg {
+        case .updateWeg:
+            await aktualisieren()
+            return
+        case .cliSitzung:
+            guard !uebergibtAnClaude else { return }
+            let schonUebergeben = installationUebergebenAm.map { Date().timeIntervalSince($0) < OpenCodeSitzungAktualisierer.sperrzeit } ?? false
+            let frage = schonUebergeben
+                ? "Die Installation von \(name) ging schon an eine Claude-Code-Sitzung. Läuft sie noch, kämen sich beide in die Quere."
+                  + "\n\nTrotzdem eine weitere Sitzung starten?"
+                : "\(name) ist nicht installiert, und die Updater-Zentrale hat dafür keinen eigenen Installationsweg."
+                  + "\n\nEine neue Claude-Code-Sitzung installieren lassen?"
+            guard Dialoge.fragen(frage, "\(name) installieren?"), let eigen = erwerben(nil, "installation") else { return }
+            defer { eigen.freigeben() }
+            uebergibtAnClaude = true
+            defer { uebergibtAnClaude = false }
+            statusText = "Übergebe die Installation von \(name) an Claude Code …"
+            let (problem, vielleicht) = await ClaudeUebergabe.installationStarten(eintrag)
+            // Ein stummer Launcher hat die Sitzung meist doch gestartet.
+            if problem == nil || vielleicht { installationUebergebenAm = Date() }
+            Diagnose.ereignis(problem == nil ? .info : .warnung, "uebergabe", "installation.uebergeben",
+                              problem ?? "Installation von \(name) an eine CLI-Sitzung übergeben.", ["programm": eintrag.id])
+            statusText = problem ?? "Installation von \(name) an Claude Code übergeben – die Sitzung läuft im Terminal. Danach bestätigt „Prüfen“ den neuen Stand."
+            return
+        case .brew, .npm, .manifest:
+            break
+        }
+
+        guard Dialoge.fragen("\(name) ist auf diesem Mac nicht installiert.\n\nJetzt installieren?\n\n" + Installation.beschreibung(eintrag),
+                             "\(name) installieren?"),
+              let eigen = erwerben(nil, "installation") else { return }
+        defer { eigen.freigeben() }
+        let eintrag = self.eintrag, name = self.name
+        await lauf("installation") { fortschritt in
+            self.statusText = "Wird installiert …"
+            self.zustand = .pruefe
+            Protokollierung.schreiben(eintrag.id, "===== Installation \(name): " + Installation.beschreibung(eintrag))
+            let ergebnis = await Installation.ausfuehren(eintrag, fortschritt)
+            // Ein Fehlschlag laesst die Karte bei "nicht installiert": der Knopf bietet die Installation wieder an.
+            if ergebnis.zustand == .fehler {
+                var e = ergebnis
+                e.zustand = .nichtInstalliert
+                return e
+            }
+            fortschritt.berichte("Prüft, ob \(name) jetzt gefunden wird …")
+            var neu = await aktualisierer.pruefen(eintrag, fortschritt)
+            neu.meldung = neu.zustand == .nichtInstalliert
+                ? "Der Installer meldete Erfolg, aber \(name) wird noch nicht gefunden (evtl. anderer Pfad als im Katalog). " + neu.meldung
+                : "Installiert. " + neu.meldung
+            Diagnose.ereignis(neu.zustand == .nichtInstalliert ? .warnung : .info, "karte", "installation.ergebnis", neu.meldung,
+                              ["programm": eintrag.id, "version": neu.installierteVersion])
+            return neu
+        }
     }
 
     /// Ein Update im Sammellauf, innerhalb seines exklusiven Besitzes.

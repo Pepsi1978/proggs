@@ -15,6 +15,7 @@ final class HauptFensterController: NSWindowController, NSWindowDelegate {
     private let zusammenfassungPlakette: PlakettenView
     private let designSchalter = Schiebeschalter()
     private let dauerSchalter = Schiebeschalter()
+    private let anmeldeSchalter = Schiebeschalter()
     private let allePruefenSchalter = Schalter(.zweit, "Alle prüfen")
     private let neuLadenSchalter = Schalter(.leise, "Neu laden")
     private let diagnoseSchalter = Schalter(.leise, "Diagnose exportieren")
@@ -203,6 +204,17 @@ final class HauptFensterController: NSWindowController, NSWindowDelegate {
         let dauerRahmen = gerahmt([UI.beschriftung("⏱ nach Dauer", groesse: 12, einzeilig: true), dauerSchalter])
         dauerRahmen.toolTip = "Sortiert die Karten innerhalb jeder Gruppe nach der gemessenen bzw. geschätzten Update-Dauer, die kürzesten oben."
 
+        // Pruefung nach der Anmeldung (Windows: „Beim Windows-Start prüfen“).
+        anmeldeSchalter.istAn = modell.beimAnmeldenPruefen
+        anmeldeSchalter.beiWechsel = { [weak self] an in
+            guard let self else { return }
+            self.modell.beimAnmeldenPruefen = an
+            self.anmeldeSchalter.istAn = self.modell.beimAnmeldenPruefen
+        }
+        let anmeldeRahmen = gerahmt([UI.beschriftung("Beim Anmelden prüfen", groesse: 12, einzeilig: true), anmeldeSchalter])
+        anmeldeRahmen.toolTip = "Nach der Mac-Anmeldung gleicht die Updater-Zentrale unsichtbar das Repo ab (git pull) und prüft alle Programme. "
+            + "Das Öffnen des Fensters prüft zusätzlich alles neu. Nur die Prüfung läuft, nie ein Update oder eine Sitzung."
+
         let katalogOeffnen = Schalter(.leise, "Katalog öffnen")
         katalogOeffnen.target = self
         katalogOeffnen.action = #selector(katalogOeffnenGeklickt)
@@ -228,7 +240,9 @@ final class HauptFensterController: NSWindowController, NSWindowDelegate {
         // Zeilen. Oben Titel und die beiden Schiebeschalter, darunter alle Schaltflaechen.
         titelReihe.addArrangedSubview(designRahmen)
         titelReihe.addArrangedSubview(dauerRahmen)
+        titelReihe.addArrangedSubview(anmeldeRahmen)
         titelReihe.setCustomSpacing(8, after: designRahmen)
+        titelReihe.setCustomSpacing(8, after: dauerRahmen)
 
         let zeileZwei = NSStackView(views: [untertitel, UI.platzhalter(), katalogOeffnen, neuLaden, allePruefenSchalter,
                                             cliUpdatesSchalter, sichereUpdatesSchalter])
@@ -688,7 +702,11 @@ final class HauptFensterController: NSWindowController, NSWindowDelegate {
     }
 
     /// Laeuft, sobald das Fenster steht: die Liste ist erst mit Zustaenden aussagekraeftig.
-    func erstePruefungStarten() {
-        Task { await modell.erstePruefung() }
+    /// - Parameter fertig: laeuft nach der Anfangspruefung (der versteckte Anmeldestart beendet sich dort).
+    func erstePruefungStarten(hintergrund: Bool = false, fertig: (@MainActor () -> Void)? = nil) {
+        Task {
+            await modell.erstePruefung(hintergrund: hintergrund)
+            fertig?()
+        }
     }
 }

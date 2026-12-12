@@ -365,3 +365,30 @@ Nach dem sehr ausführlichen Review (macOS 1.0.51):
 * Autostash: nur `OpenLauncher/models.json` (voller Pfad) gilt als Laufzeitdatei. Waren das die einzigen Konflikte, gilt das Vorspulen als gelungen und der doppelte Stash-Eintrag wird verworfen.
 * Protokollauszug: Zeilenkopf per regulärem Ausdruck, Zeitstempel mit festen Ziffern (POSIX), Kopf-/Fuß-Präfixe als gemeinsame Konstanten in `Protokollierung`, die „=====“-Zeile vor einem Laufkopf wird nicht mehr doppelt oder dem falschen Programm zugeordnet.
 * Formel-Sperre schreibt `kette.urteil` in die Diagnose und zeigt die Meldung mit dem `brew install`-Hinweis auf der Karte.
+
+## I) Windows-Gleichstand 1.3.122 (macOS 1.0.78, 12.12.2026)
+
+Funktion für Funktion gegen die Windows-UpdateZentrale 1.3.86–1.3.122 geprüft. Der Stand 1.0.71–1.0.77 (KI-Modelle,
+Flaschenhals-Konsolidierer, UpdateZentrale-Optimierer), der auf dem Windows-PC geschrieben wurde, baut am Mac fehlerfrei;
+die Skripte aller vier Spezial-Karten (KI-Modelle, Jarvis-Verteilung, Konsolidierer, Optimierer) laufen auch in der
+Finder-Umgebung (`PATH=/usr/bin:/bin:/usr/sbin:/sbin`) und liefern ihr JSON.
+
+### Jetzt auch am Mac
+
+| Windows | macOS |
+|---|---|
+| 1.3.106–1.3.111 Knopf „Installieren“ auf Karten, deren Programm fehlt (nur per Klick, nie im Sammellauf, nie aus Jarvis), Ergebnis per echter Prüfung bestätigt, Fehlschlag bleibt „nicht installiert“ | ✅ `Services/Installation.swift`: Cask/Formel per `brew install [--cask]` (statt winget), npm-Werkzeuge über ihren Katalogbefehl `npm install -g`, Antigravity aus dem Hersteller-Manifest mit Prüfsumme (`CliAktualisierer.manifestInstallieren`), Repo-Skripte und Spezial-Karten über ihr Update, alles andere an eine Claude-Code-Sitzung (`ClaudeUebergabe.installationStarten`) |
+| „Prüfung beim Windows-Start“ (geplante Aufgabe `--hintergrund`, Schalter, Vorgabe an) | ✅ `Services/Hintergrund.swift`: LaunchAgent `de.frank.updaterzentrale.hintergrund` startet die App nach der Anmeldung ohne Fenster und Dock-Symbol, prüft alles und beendet sich. Schalter „Beim Anmelden prüfen“ oben rechts. Nur aus `/Applications` eingerichtet. Öffnen von Hand zeigt das Fenster der laufenden Prüfung (Reopen bzw. verteilte Nachricht) |
+| Versteckter Start liest nur (`App.FensterSichtbar`): KI-Modelle und Jarvis-Verteilung nur `status`, Konsolidierer, Optimierer und KI-Modelle starten keine Sitzung, kein fortgesetzter Sammellauf | ✅ identisch (`Hintergrund.fensterSichtbar`); die Jarvis-Fernsteuerung startet erst mit dem Fenster |
+
+### Bewusst nicht übernommen
+
+* **1.3.112–1.3.115** winget-Benutzerpakete ohne Adminrechte, Plakette „ohne Adminrechte“, erhöhter Rückfall: macOS kennt keine erhöhte App (siehe C 1).
+* **1.3.105, 1.3.109, 1.3.110** `npmSkripte` und Reparatur des `claude.exe`-Platzhalters: Folge von `ignore-scripts=true` in der Windows-`~/.npmrc` und des npm-installierten Claude Code. Am Mac gibt es keine solche `.npmrc`, Claude Code kommt nativ nach `~/.local/bin`, npm-Pakete mit Installationsskripten tragen `--allow-scripts` im Katalog.
+* **1.3.107** `claude-cli` seriell: gehört zum npm-Weg von Claude Code unter Windows; die native Mac-Installation teilt sich keinen npm-Ordner mit den anderen parallelen Karten.
+* **1.3.102** Pipe-Leser auf eigenen Threads: WPF-UI-Thread-Problem; `Kommandozeile` liest am Mac ohnehin abseits des Hauptthreads.
+* **1.3.97** Python per Pfad statt `py`: Windows-Starter; am Mac immer `/usr/bin/python3`.
+* **1.3.90** Netzdienst mit parallelem Verbindungsaufbau und DNS-over-HTTPS: Lücke des .NET-HttpClient; URLSession nutzt Happy Eyeballs, Downloads laufen bei Störung zusätzlich per `curl -4`.
+* **MSI-/winget-Abbruch abwarten (0xC000013A), `FremdeSperre` (Visual-Studio-Hintergrunddownload), `WindowsInstaller`**: nur Windows-Installer.
+* **`DiagnoseAktualisierer`** (Zeitmessung je Anbieteraufruf): am Mac deckt der Diagnose-Vorgang je Prüfung, Update und Installation (`ProgrammViewModel.lauf`) Beginn, Ende, Dauer und Urteil schon ab.
+* **Microsoft Store, winget, Administrator-Komplex, Startmenü-Verknüpfung, Autostart-Umstellung**: siehe C und F; am Mac durch Homebrew bzw. gar nicht nötig.

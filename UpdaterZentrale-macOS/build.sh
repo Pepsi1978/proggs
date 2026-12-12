@@ -37,6 +37,7 @@ sed "s/__BUILD_TIMESTAMP__/$BUILD_TIMESTAMP/" "$SRC_DIR/Info.plist" > "$APP_BUND
 SWIFT_FILES=(
     "$SRC_DIR/Models/Models.swift"
     "$SRC_DIR/Services/Pfade.swift"
+    "$SRC_DIR/Services/Hintergrund.swift"
     "$SRC_DIR/Services/Versionen.swift"
     "$SRC_DIR/Services/Kommandozeile.swift"
     "$SRC_DIR/Services/Einstellungen.swift"
@@ -65,6 +66,7 @@ SWIFT_FILES=(
     "$SRC_DIR/Providers/KiModelleAktualisierer.swift"
     "$SRC_DIR/Providers/FlaschenhalsAktualisierer.swift"
     "$SRC_DIR/Providers/UzOptimiererAktualisierer.swift"
+    "$SRC_DIR/Services/Installation.swift"
     "$SRC_DIR/Services/UpdateKette.swift"
     "$SRC_DIR/ViewModels/ProgrammViewModel.swift"
     "$SRC_DIR/ViewModels/Sammelplan.swift"

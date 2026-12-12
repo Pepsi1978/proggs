@@ -106,6 +106,38 @@ enum ClaudeUebergabe {
                                                         beendenZugestimmt: beendenZugestimmt, skriptZugestimmt: skriptZugestimmt))
     }
 
+    /// Uebergibt die Installation eines nicht gefundenen Programms ohne eigenen Installationsweg (Windows 1.3.106).
+    static func installationStarten(_ eintrag: ProgrammEintrag) async -> (problem: String?, vielleicht: Bool) {
+        await sitzungStarten(dateiName: "installation-\(eintrag.id)", sitzungsName: "Updater-Zentrale: Installation \(eintrag.id)",
+                             auftrag: installationAuftragText(eintrag))
+    }
+
+    private static func installationAuftragText(_ eintrag: ProgrammEintrag) -> String {
+        let erwartet = eintrag.zielPfad.istLeer ? "kein Pfad im Katalog" : eintrag.zielPfad
+        var t = "Auftrag von der Updater-Zentrale (macOS): Installiere \(eintrag.name). Die letzte Prüfung hat es nicht gefunden "
+              + "(erwartet unter \(erwartet)).\n\n"
+        t += "Gehe so vor:\n"
+        t += "1. Prüfe zuerst frisch, ob \(eintrag.name) wirklich fehlt. Ist es doch da (anderer Pfad), installiere nichts, "
+           + "sondern trag den richtigen Pfad im Katalog ein (\(Pfade.projektOrdner)/programs.json).\n"
+        t += "2. Installiere es auf dem offiziellen Weg des Herstellers (Homebrew, offizieller Installer oder der Weg, den der "
+           + "Katalogeintrag unten nahelegt), still und ohne fremde Oberfläche, wo möglich.\n"
+        t += "3. Sorge dafür, dass die Updater-Zentrale es danach findet (Katalog-Pfad, PATH). Ein Nein oder keine Antwort in einem "
+           + "Rückfragefenster (cancelled, no-answer) ist kein Klemmen: nicht erneut starten, sondern melden.\n"
+        t += "4. Prüfe am Ende die installierte Version nach und melde das Ergebnis. Fehlt der Updater-Zentrale dafür ein eigener "
+           + "Installationsweg, bau ihn dauerhaft ein (\(Pfade.projektOrdner)).\n"
+        t += "\nFragt ein Installer nach dem Mac-Passwort, ist das normal und kein Fehler des Wegs.\n"
+        t += "Beende andere laufende Programme nicht ohne Rückfrage.\n"
+        t += "\nKatalogeintrag:\n----\n"
+        let kodierer = JSONEncoder()
+        kodierer.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        if let daten = try? kodierer.encode(eintrag), let json = String(data: daten, encoding: .utf8) {
+            t += json + "\n"
+        } else {
+            t += "(Id \(eintrag.id), Art \(eintrag.art); der Eintrag steht in programs.json)\n"
+        }
+        return t + "----\n"
+    }
+
     static func sitzungStarten(dateiName: String, sitzungsName: String,
                                        auftrag: @autoclosure () -> String) async -> (problem: String?, vielleicht: Bool) {
         let launcher = OpenCodeSitzungAktualisierer.launcherExe

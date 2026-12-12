@@ -40,7 +40,7 @@ struct JarvisVerteilungAktualisierer: Aktualisierer {
             protokoll.berichte(e.ausgabe)
             Self.merker.eingerichtet = e.exitCode == 0
         }
-        let (erg, daten) = await Self.lauf(["pruefen"], zeit: 360)
+        let (erg, daten) = await Self.lauf([Hintergrund.fensterSichtbar ? "pruefen" : "status"], zeit: 360)
         protokoll.berichte(erg.ausgabe)
         return Self.einordnen(daten, erg, nachInstallation: false)
     }

@@ -41,6 +41,10 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
     }
 
     func aktualisieren(_ eintrag: ProgrammEintrag, _ protokoll: Fortschritt) async -> PruefErgebnis {
+        // Der versteckte Anmeldestart liest nur (Windows: App.FensterSichtbar).
+        guard Hintergrund.fensterSichtbar else {
+            return PruefErgebnis(zustand: .abgebrochen, meldung: "Im versteckten Start wird keine Sitzung gestartet.")
+        }
         // Das Skript begrenzt sich selbst auf knapp 10 Minuten (Holen 60 s, Push 90 s, drei Runden).
         let (erg, daten) = await Self.lauf(["starten"], zeit: 660)
         protokoll.berichte(erg.ausgabe)

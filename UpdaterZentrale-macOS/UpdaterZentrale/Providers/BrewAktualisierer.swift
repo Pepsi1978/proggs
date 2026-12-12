@@ -585,7 +585,7 @@ struct BrewAktualisierer: Aktualisierer {
 
     /// Ein kurzer DNS- oder Verbindungsaussetzer (Hotel-WLAN, VPN-Wechsel) ist meist schnell vorbei; bis
     /// dahin hat der Lauf nichts geaendert. Windows-Gegenstueck: `WingetAktualisierer.IstNetzfehler`.
-    private static func mitNetzWiederholung(_ protokoll: Fortschritt,
+    static func mitNetzWiederholung(_ protokoll: Fortschritt,
                                             _ starten: () async -> BefehlErgebnis) async -> BefehlErgebnis {
         var lauf = await starten()
         var versuch = 2

@@ -15,6 +15,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // begegnen. Gegenstueck zum Einzelstart-Mutex unter Windows -- auf macOS reicht dafuer
         // die Bundle-Kennung.
         if let laufende = andereInstanz() {
+            // Ein zweiter versteckter Start tut nichts. Von Hand: die laufende Instanz kann der versteckte
+            // Anmeldestart sein, der noch kein Fenster hat -- sie wird gebeten, es zu zeigen.
+            if Hintergrund.istHintergrundStart { NSApp.terminate(nil); return }
+            DistributedNotificationCenter.default().postNotificationName(Hintergrund.zeigenNachricht, object: nil,
+                                                                         userInfo: nil, deliverImmediately: true)
             if #available(macOS 14.0, *) {
                 laufende.activate()
             } else {
@@ -27,29 +32,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menueBauen()
 
         let modell = HauptViewModel()
-        // Jarvis am Handy: Prüfen und Installieren aus der Ferne über die Mac-Brücke (Services/Fernsteuerung.swift).
-        Fernsteuerung.shared.starten(modell)
+        self.modell = modell
         let fenster = HauptFensterController(modell: modell)
         hauptFenster = fenster
+
+        DistributedNotificationCenter.default().addObserver(forName: Hintergrund.zeigenNachricht, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.fensterZeigen() }
+        }
+
+        // Der versteckte Anmeldestart zeigt nichts: er prueft, merkt sich die Antworten und geht wieder.
+        if !Hintergrund.istHintergrundStart { fensterZeigen() }
+
+        // Die Liste ist erst nuetzlich, wenn jede Karte ihren Zustand kennt -- die erste Pruefung
+        // laeuft deshalb von selbst, sobald das Fenster steht.
+        fenster.erstePruefungStarten(hintergrund: Hintergrund.istHintergrundStart) { [weak self] in
+            // Niemand hat waehrend der versteckten Pruefung nach dem Fenster gefragt: fertig.
+            if Hintergrund.istHintergrundStart, self?.gezeigt == false { NSApp.terminate(nil) }
+        }
+    }
+
+    private var modell: HauptViewModel?
+    private var gezeigt = false
+
+    /// Zeigt das Fenster -- beim normalen Start sofort, beim versteckten Anmeldestart erst auf Wunsch.
+    private func fensterZeigen() {
+        guard let fenster = hauptFenster else { return }
+        Hintergrund.fensterSichtbar = true
+        if !gezeigt, let modell {
+            gezeigt = true
+            NSApp.setActivationPolicy(.regular)
+            // Jarvis am Handy: Prüfen und Installieren aus der Ferne über die Mac-Brücke (Services/Fernsteuerung.swift).
+            Fernsteuerung.shared.starten(modell)
+        }
         fenster.showWindow(nil)
         fenster.window?.makeKeyAndOrderFront(nil)
-
         if #available(macOS 14.0, *) {
             NSApp.activate()
         } else {
             NSApp.activate(ignoringOtherApps: true)
         }
-
-        // Die Liste ist erst nuetzlich, wenn jede Karte ihren Zustand kennt -- die erste Pruefung
-        // laeuft deshalb von selbst, sobald das Fenster steht.
-        fenster.erstePruefungStarten()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     /// Klick aufs Dock-Symbol bei laufender App: Fenster wieder zeigen.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { hauptFenster?.window?.makeKeyAndOrderFront(nil) }
+        if !flag { fensterZeigen() }
         return true
     }
 
