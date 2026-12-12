@@ -350,9 +350,10 @@ export function withOpenAIPriorityPricing(model: any, providerID: string, modelI
   // Standard 8/40/0.40 USD, above 272K input tokens 16/60/0.80 USD for the entire request.
   // Cache write uses the 30-minute rate (10 / 20 USD); the 12-hour rate (20 / 40 USD) is not in the ledger.
   // The local 20 % cache-read markup still applies afterwards (pricingCacheReadMarkup undefined).
+  // OpenAI does not offer Flex for GPT-6.3 Astra, so a configured "flex" is priced at the Standard rate.
   if (baseID === "gpt-6.3-astra") {
     const multiplier = serviceTier === "priority" || serviceTier === "fast" ? 2
-      : serviceTier === "batch" || serviceTier === "flex" ? 0.5 : 1
+      : serviceTier === "batch" ? 0.5 : 1
     return {
       ...model,
       cost: {

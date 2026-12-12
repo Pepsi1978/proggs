@@ -166,6 +166,9 @@ describe("models.dev pricing", () => {
     const batch = readPricingPerMillion(withOpenAIPriorityPricing({}, "openai", "gpt-6.3-astra", "batch"))
     expect(batch).toMatchObject({ input: 4, output: 20, cacheWrite: 5 })
     expect(batch.cacheRead).toBeCloseTo(0.2)
+    // Flex gibt es für GPT-6.3 Astra nicht: kein erfundener Halbpreis, sondern Standardtarif.
+    const flex = readPricingPerMillion(withOpenAIPriorityPricing({}, "openai", "gpt-6.3-astra", "flex"))
+    expect(flex).toMatchObject({ input: 8, output: 40, cacheWrite: 10 })
   })
 
   test("keeps the older GPT-6 and GPT-6.2 Astra tariffs unchanged", () => {
