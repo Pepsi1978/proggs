@@ -60,7 +60,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = false,
             taetigkeit = "arbeitet am CAD-Entwurf",
-        ) { a -> ausfuehren(a) },
+        ) { a -> AstraPflicht.pruefen("Der CAD Skill") ?: ausfuehren(a) },
     )
 
     private suspend fun ausfuehren(a: JSONObject): Ergebnis = withContext(Dispatchers.IO) {

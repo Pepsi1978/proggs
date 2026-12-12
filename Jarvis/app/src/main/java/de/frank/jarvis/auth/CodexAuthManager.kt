@@ -151,7 +151,20 @@ internal fun payloadForAttempt(payload: JSONObject, attempt: Int): JSONObject {
     }.getOrDefault(payload)
 }
 
-internal class CodexSseAccumulator {
+internal class CodexSseAccumulator(
+    /** Bei einer Modellpflicht: sofort abbrechen, sobald der Server ein anderes Modell meldet (vor der eigentlichen Arbeit). */
+    private val pflicht: ModellPflicht? = null,
+) {
+    /** Das Modell, das der Server in `response.created`/`response.completed` meldet. */
+    var modell: String? = null
+        private set
+
+    private fun modellAus(response: JSONObject?) {
+        val m = response?.optString("model")?.takeIf(String::isNotBlank) ?: return
+        modell = m
+        if (pflicht != null && !pflicht.bestaetigt(m)) throw pflicht.fehler(m)
+    }
+
     private val deltas = StringBuilder()
     private var completedText: String? = null
     private var completed = false
@@ -200,6 +213,7 @@ internal class CodexSseAccumulator {
             throw CodexAuthException(AuthErrorKind.NETWORK, "OpenAI hat ein ungültiges Streaming-Ereignis geliefert.", it)
         }
         return when (event.optString("type")) {
+            "response.created", "response.in_progress" -> { modellAus(event.optJSONObject("response")); null }
             "response.output_text.delta" -> event.optString("delta").takeIf(String::isNotEmpty)?.also(deltas::append)
             "response.output_item.done" -> {
                 event.optJSONObject("item")?.let(::collect)
@@ -208,6 +222,7 @@ internal class CodexSseAccumulator {
             "response.completed" -> {
                 completed = true
                 val response = event.optJSONObject("response")
+                modellAus(response)
                 response?.optJSONArray("output")?.let { output ->
                     for (index in 0 until output.length()) output.optJSONObject(index)?.let(::collect)
                 }
@@ -799,7 +814,9 @@ class CodexAuthManager(context: Context) {
             .header("User-Agent", "codex_cli_rs/$CODEX_CLIENT_VERSION (Aufgaben)")
             .header("ChatGPT-Account-ID", requestAccountId)
             .build()
-        val accumulator = CodexSseAccumulator()
+        // Modellpflicht (Video, Suno, CAD): nur für Anfragen an genau dieses Modell, Hilfsanfragen anderer Modelle bleiben frei.
+        val pflicht = currentCoroutineContext()[ModellPflicht]?.takeIf { payload.optString("model") == it.modell.apiId }
+        val accumulator = CodexSseAccumulator(pflicht)
         val trackedResponse = executeQuestionRequest(httpRequest)
         coroutineScope {
             // Wächter: Läuft ein Zeitlimit ab, schließt er die Verbindung. Das blockierende readLine merkt einen Abbruch
@@ -840,6 +857,7 @@ class CodexAuthManager(context: Context) {
         }
         currentCoroutineContext()[TokenZaehler]?.dazu(accumulator.tokens, accumulator.ausgabeToken.toLong())
         // Prüft, ob die Antwort vollständig ist; das Ergebnis selbst holt der Aufrufer.
+        if (pflicht != null && !pflicht.bestaetigt(accumulator.modell)) throw pflicht.fehler(accumulator.modell)
         if (textPflicht) accumulator.result()
         else if (!accumulator.isCompleted) throw CodexAuthException(AuthErrorKind.NETWORK, "Die OpenAI-Verbindung endete vor dem Abschluss der Antwort.")
         return accumulator

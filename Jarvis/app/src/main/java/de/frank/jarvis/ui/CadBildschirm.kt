@@ -254,6 +254,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         Knopf(if (entwurf.bauplan == null) (if (entwurf.fotos.isEmpty()) "Entwurf mit Astra beginnen" else "Fotos mit Astra auswerten") else "Erneut mit Astra auswerten",
                             Modifier.fillMaxWidth().padding(top = 8.dp),
                             unterdruecken = { entwurf.fotos.isEmpty() && entwurf.idee.isBlank() && nachricht.isBlank() }) {
+                            // CAD Skill nur mit GPT-6.3 Astra: Modellwahl umstellen (Hinweis im Chat); ohne ChatGPT-Anmeldung nichts starten.
+                            if (!vm.astraFuerCad()) return@Knopf
                             val text = nachricht.trim()
                             nachricht = ""
                             scope.launch {

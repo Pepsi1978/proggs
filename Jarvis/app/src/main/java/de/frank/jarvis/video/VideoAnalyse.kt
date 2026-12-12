@@ -16,6 +16,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import de.frank.jarvis.auth.TokenZaehler
+import de.frank.jarvis.auth.ModellPflicht
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -110,7 +111,8 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
         beiTokenlimit: suspend (verbraucht: Int, lesen: Int) -> Boolean = { _, _ -> false },
         zeige: (String) -> Unit,
     ): String? = withContext(Dispatchers.IO) {
-        withTimeoutOrNull(ZEITLIMIT_MS) { analyse(context, auth, videos, frage, bisher, beilage, tokenGrenze, beiTokenlimit, zeige) }
+        // Modellpflicht: Jede Anfrage gilt erst, wenn der Server GPT-6.3 Astra bestätigt; sonst Abbruch statt anderem Modell.
+        withTimeoutOrNull(ZEITLIMIT_MS) { withContext(ModellPflicht(CodexModel.ASTRA)) { analyse(context, auth, videos, frage, bisher, beilage, tokenGrenze, beiTokenlimit, zeige) } }
             ?: throw VideoFehler("Die Videoanalyse hat nach ${ZEITLIMIT_MS / 60_000} Minuten abgebrochen. Bitte die Frage enger fassen (etwa mit Zeitangabe).")
     }
 
@@ -143,7 +145,10 @@ Zwischen zwei Bildern kann etwas passiert sein, das du nicht gesehen hast; sag d
                 .put("tool_choice", if (letzter) "none" else "auto")
                 .put("parallel_tool_calls", false)
                 .put("include", JSONArray().put("reasoning.encrypted_content"))
-            val (items, _) = try { auth.responsesZug(payload) } catch (e: CodexAuthException) { throw VideoFehler("Videoanalyse unterbrochen: ${e.message}") }
+            val (items, _) = try { auth.responsesZug(payload) } catch (e: CodexAuthException) {
+                if (zug == 0) throw AstraNichtVerfuegbar("GPT-6.3 Astra ist gerade nicht verfügbar: ${e.message}")
+                throw VideoFehler("Videoanalyse unterbrochen: ${e.message}")
+            }
             val aufrufeJetzt = items.filter { it.optString("type") == "function_call" }
             items.forEach { input.put(it) }
             if (aufrufeJetzt.isEmpty()) {

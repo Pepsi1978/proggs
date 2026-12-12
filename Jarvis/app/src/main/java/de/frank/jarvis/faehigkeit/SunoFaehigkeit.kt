@@ -79,7 +79,7 @@ class SunoFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = true,
             taetigkeit = "schaut nach, was Suno kann",
-        ) { a -> werkzeugeZeigen(a) },
+        ) { a -> AstraPflicht.pruefen("Die Arbeit mit Suno") ?: werkzeugeZeigen(a) },
         Werkzeug(
             name = "suno_ausfuehren",
             titel = "Suno-Werkzeug ausführen",
@@ -96,7 +96,7 @@ class SunoFaehigkeit(private val context: Context) : Faehigkeit {
                 .put("additionalProperties", false),
             nurLesen = false,
             taetigkeit = "arbeitet in Suno",
-        ) { a -> ausfuehren(a) },
+        ) { a -> AstraPflicht.pruefen("Die Arbeit mit Suno") ?: ausfuehren(a) },
     )
 
     // ------------------------------------------------------------------ Einordnung

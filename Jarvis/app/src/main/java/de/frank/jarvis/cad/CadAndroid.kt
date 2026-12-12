@@ -289,6 +289,9 @@ object CadExport {
         val bilder = e.fotos.takeLast(8).mapNotNull { n ->
             CadSpeicher.foto(c, e.id, n).takeIf { it.isFile }?.let { "data:image/jpeg;base64," + Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
         }
-        return auth.streamChat(CadAstra.ANWEISUNG, listOf(ChatTurn("user", CadAstra.anfrage(e, nachricht), bilder)), CodexModel.ASTRA, ReasoningEffort.HIGH)
+        // Modellpflicht: Die Antwort gilt nur, wenn der Server GPT-6.3 Astra bestätigt (nie still ein anderes Modell).
+        return kotlinx.coroutines.withContext(de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA)) {
+            auth.streamChat(CadAstra.ANWEISUNG, listOf(ChatTurn("user", CadAstra.anfrage(e, nachricht), bilder)), CodexModel.ASTRA, ReasoningEffort.HIGH)
+        }
     }
 }

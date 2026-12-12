@@ -27,7 +27,10 @@ class VideoBild(val sekunde: Double, val dataUrl: String, val bytes: Int)
 /** Ein Tonabschnitt als WAV (mono, 16 kHz) ab [start] Sekunden. */
 class VideoTon(val start: Double, val ende: Double, val dataUrl: String, val bytes: Int)
 
-class VideoFehler(meldung: String) : Exception(meldung)
+open class VideoFehler(meldung: String) : Exception(meldung)
+
+/** Astra war schon für den ersten Schritt nicht erreichbar oder nicht bestätigt: Am Video wurde noch nichts gelesen. */
+class AstraNichtVerfuegbar(meldung: String) : VideoFehler(meldung)
 
 /**
  * Liest ein Video direkt aus seiner Quelle (content://-Adresse), abschnittsweise: Einzelbilder über MediaMetadataRetriever,

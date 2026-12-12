@@ -202,6 +202,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** [ursprung] = Frank hat die Frage im Gesprächsmodus gesprochen (mit Vorlesen); dann wird eine späte Antwort zugestellt. */
     inner class Runde(val sitzung: String, val frage: Int, val ursprung: SprachUrsprung? = null, val programmierer: Boolean = false) {
         val beginn = System.currentTimeMillis()
+        /** Die Runde hat die Modellwahl auf GPT-6.3 Astra umgestellt: einmal im Chat mitteilen. */
+        @Volatile var modellHinweis = false
+        /** Ein Werkzeug (Suno, CAD Skill) verlangt Astra, die Runde lief aber mit einem anderen Modell: einmal mit Astra wiederholen. */
+        @Volatile var astraNeustart = false
         var schritt by mutableStateOf("")
         /** Das Tokenlimit-Fenster dieser Runde wartet auf Franks Entscheidung. */
         var wartet by mutableStateOf(false)
@@ -395,6 +399,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (treffer != null) { sprachWahl(text, treffer.first, treffer.second, antwortLaut); return true }
         }
         if (denkt) return false
+        // Video, Suno, CAD Skill: immer GPT-6.3 Astra (Franks Nachträge vom 12.12.2026). Ohne ChatGPT-Anmeldung nie still mit einem anderen Modell.
+        if (!programmierer && (anhaenge.any { it.istVideo } || de.frank.jarvis.faehigkeit.AstraPflicht.stichwort(text))) {
+            if (!kiVerbunden) {
+                meldung = "Video, Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."
+                reiter = Reiter.EINSTELLUNGEN
+                return false
+            }
+            if (astraEinstellen()) astraWechselOffen = true
+        }
         if (!modellBereit) {
             meldung = if (einstellungen.modell.istAnthropic) "Bitte zuerst den Anthropic-API-Schlüssel eintragen." else "Bitte zuerst mit ChatGPT verbinden."
             reiter = Reiter.EINSTELLUNGEN
@@ -520,7 +533,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Video im Chat: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise), die Modellwahl des Chats bleibt.
         val videoJetzt = if (ProgrammiererVorlage.aktiv(text)) emptyList() else anhaenge.mapNotNull { de.frank.jarvis.video.VideoVerweis.von(it) }
         val videoVorher = if (videoJetzt.isEmpty() && anhaenge.isEmpty() && !ProgrammiererVorlage.aktiv(text) && agent.auth.isConnected) videoImGespraech(frage) else null
-        runde.job = viewModelScope.launch(de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
+        // Video, Suno, CAD Skill: die ganze Runde mit GPT-6.3 Astra, vom Server bestätigt (ModellPflicht); die Anzeige zieht mit.
+        val astraPflicht = !ProgrammiererVorlage.aktiv(text) && (videoJetzt.isNotEmpty() || de.frank.jarvis.faehigkeit.AstraPflicht.stichwort(text))
+        if ((astraPflicht && kiVerbunden && astraEinstellen()) or astraWechselOffen) runde.modellHinweis = true
+        astraWechselOffen = false
+        val astraKontext = (if (astraPflicht) de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA) else kotlin.coroutines.EmptyCoroutineContext) +
+            de.frank.jarvis.auth.AstraAnforderung { runde.astraNeustart = true }
+        runde.job = viewModelScope.launch(astraKontext + de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
             var art = "antwort"
             val antwort = try {
                 val videoFrage = if (text == ANHANG_PLATZHALTER) "" else text
@@ -531,6 +550,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     finally { runde.wartet = false }
                 }
                 val app = getApplication<android.app.Application>()
+                var astraHinweis: String? = null
+                if (astraPflicht && !agent.auth.isConnected) throw IllegalStateException("Video, Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.")
                 val videoText = when {
                     videoJetzt.isNotEmpty() -> {
                         // Nicht lesbar (gelöscht, Zugriff weg, auf dem Tablet ein abgeglichenes Handy-Video): gleich klar melden, ohne Modellaufruf.
@@ -544,13 +565,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Scheitert Astra (Kontingent, Netz), antwortet der normale Chat: Eine Nachricht ohne Videobezug darf daran nicht scheitern.
                     videoVorher != null -> videoVorher.first.filter { v -> withContext(Dispatchers.IO) { de.frank.jarvis.video.VideoAnalyse.erreichbar(app, v) } }
                         .takeIf { it.isNotEmpty() }?.let { v ->
-                            try { de.frank.jarvis.video.VideoAnalyse.beantworten(app, agent.auth, v, videoFrage, videoVorher.second, null, einstellungen.tokenlimit, videoLimit) { s -> runde.zeige(s) } }
-                            catch (e: CancellationException) { throw e }
-                            catch (e: Exception) { Logbuch.fehler("Videoanalyse: Anschlussfrage", e, melden = false); null }
+                            // Erst nach Astras Annahme umschalten; ohne Videobezug bleibt Franks Modellwahl. Ist Astra schon vor dem ersten
+                            // Schritt nicht verfügbar, antwortet der normale Chat mit einem Hinweis (nie still); scheitert es später, Fehler.
+                            try {
+                                de.frank.jarvis.video.VideoAnalyse.beantworten(app, agent.auth, v, videoFrage, videoVorher.second, null, einstellungen.tokenlimit, videoLimit) { s -> runde.zeige(s) }
+                                    ?.also { if (astraEinstellen()) runde.modellHinweis = true }
+                            }
+                            catch (e: de.frank.jarvis.video.AstraNichtVerfuegbar) { Logbuch.fehler("Videoanalyse: Anschlussfrage", e, melden = false); astraHinweis = "Hinweis: Das Video konnte dafür nicht erneut geprüft werden. " + e.message; null }
                         }
                     else -> null
                 }
-                videoText ?: run {
+                val normalLauf: suspend (Boolean) -> String = { astra ->
                 // Ein Programmierauftrag muss die Dateien nicht erst durchs Modell schicken (kostet Zeit und Tokens): Sie gehen direkt an die Sitzung.
                 val programmierer = de.frank.jarvis.faehigkeit.ProgrammiererVorlage.aktiv(text)
                 val beilage = if (anhaenge.isEmpty() || programmierer) null else withContext(Dispatchers.IO) { de.frank.jarvis.data.Anhaenge.fuersModell(anhaenge) }
@@ -565,7 +590,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // „Maximal“ denkt mehrere Minuten pro Schritt; sonst endete schon der erste Schritt im Zeitlimit.
                     .let { if (einstellungen.denkstufe == ReasoningEffort.MAX) maxOf(it, 15 * 60_000L) else it }
                 var grund: String? = null
-                agent.versuche(auftrag, verlauf, zeitlimitMs = zeitlimit, maxSchritte = schritte, beiSchritt = { runde.zeige(it) }, beiDenken = { runde.zeige("") }, lernen = true, abschluss = true,
+                agent.versuche(auftrag, verlauf, zeitlimitMs = zeitlimit, maxSchritte = schritte, modell = if (astra) CodexModel.ASTRA else null, beiSchritt = { runde.zeige(it) }, beiDenken = { runde.zeige("") }, lernen = true, abschluss = true,
                     // Gesprochen: das Gedächtnis so, wie es bereitliegt, ohne auf Nachlesen zu warten (der Wächter hält es frisch).
                     schnell = vorlesen,
                     beiAenderung = { aenderung ->
@@ -582,6 +607,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     beiTokenlimit = { stand -> runde.wartet = true; if (try { tokenlimitFragen(stand) } finally { runde.wartet = false }) null else "Tokenlimit von ${Einstellungen.tokenlimitLabel(stand.tokenGrenze)} erreicht, von Frank abgebrochen" })
                     ?: (if (!agent.verbunden) JarvisAgent.NICHT_VERBUNDEN else agent.ersatzText(grund)).also { art = "fehler" }
                 }
+                videoText ?: normalLauf(astraPflicht).let { erste ->
+                    // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die erste Antwort entfällt.
+                    if (!runde.astraNeustart || astraPflicht) erste
+                    else if (!agent.auth.isConnected) { art = "fehler"; "Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden." }
+                    else {
+                        runde.astraNeustart = false
+                        art = "antwort"
+                        if (astraEinstellen()) runde.modellHinweis = true
+                        runde.zeige("wechselt zu GPT-6.3 Astra")
+                        withContext(de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA)) { normalLauf(true) }
+                    }
+                }.let { a -> astraHinweis?.let { "$it\n\n$a" } ?: a }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -636,7 +673,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         gespraech[i] = n.copy(bewertung = urteil)
         sitzungSichern()
         // Der Abschlussbericht stammt von der Programmier-Sitzung, nicht von Jarvis: Er lehrt Jarvis keinen Stil.
-        if (urteil == 0 || n.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_BERICHT || n.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_AGENT) return
+        if (urteil == 0 || n.art == de.frank.jarvis.faehigkeit.AstraPflicht.ART || n.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_BERICHT || n.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_AGENT) return
         val frage = (i - 1 downTo 0).firstOrNull { gespraech[it].vonMir }?.let { gespraech[it].text }.orEmpty()
         val modell = einstellungen.modell
         val stufe = einstellungen.denkstufe
@@ -833,6 +870,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (runde.sitzung == sitzungId) true else {
                     withContext(Dispatchers.IO) {
                         if (frageNotiz.isNotEmpty()) de.frank.jarvis.data.Gespraeche.letzteFrageKontext(getApplication(), runde.sitzung, frageNotiz)
+                        if (runde.modellHinweis) de.frank.jarvis.data.Gespraeche.anhaengen(getApplication(), runde.sitzung, de.frank.jarvis.data.GespeicherteNachricht(false, de.frank.jarvis.faehigkeit.AstraPflicht.HINWEIS, de.frank.jarvis.faehigkeit.AstraPflicht.ART))
                         de.frank.jarvis.data.Gespraeche.anhaengen(getApplication(), runde.sitzung, de.frank.jarvis.data.GespeicherteNachricht(false, neu.text, neu.art, neu.kontext, tokens = neu.tokens, gedaechtnis = neu.gedaechtnis, ausgabe = neu.ausgabe, bereiche = neu.bereiche, darstellung = neu.darstellung))
                     }
                     false
@@ -939,6 +977,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val i = runde.frage
         val n = gespraech.getOrNull(i)
         if (frageNotiz.isNotEmpty() && n != null && n.vonMir) gespraech[i] = n.copy(kontext = frageNotiz)
+        // Einmal mitteilen, dass die Runde auf Astra umgestellt hat (eigene Nachricht, nicht vorgelesen, nicht im Verlauf fürs Modell).
+        if (runde.modellHinweis) gespraech += Nachricht(false, de.frank.jarvis.faehigkeit.AstraPflicht.HINWEIS, de.frank.jarvis.faehigkeit.AstraPflicht.ART)
         gespraech += neu
         sitzungSichern()
         if (!vorlesen) return
@@ -975,7 +1015,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * markiert, und der unsichtbare Kontext (was erledigt wurde) geht mit. Gekürzt wird nach Zeichen im Agenten.
      */
     private fun verlaufFuersModell(bis: Int = gespraech.size): List<ChatTurn> {
-        val sicht = gespraech.take(bis).takeLast(MAX_VERLAUF).filter { it.art != "fehler" }
+        val sicht = gespraech.take(bis).takeLast(MAX_VERLAUF).filter { it.art != "fehler" && it.art != de.frank.jarvis.faehigkeit.AstraPflicht.ART }
         return sicht.mapIndexed { i, n ->
             // Anhänge früherer Fragen gehen nur als Name mit, sonst wüchse jede Anfrage um alle alten Bilder.
             val mitAnhang = if (n.anhaenge.isEmpty()) n.text else n.text + "\n(Angehängt: " + n.anhaenge.joinToString(", ") { de.frank.jarvis.data.Anhang(it).name } + ")"
@@ -1202,6 +1242,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Startet den CAD Skill (nur auf ausdrücklichen Aufruf); Fotos aus der Eingabeblase wandern als erste Fotos mit. */
     fun fotosZuCadStarten() {
+        if (!astraFuerCad()) return
         val bilder = anhaenge.filter { it.istBild }
         anhaenge.removeAll(bilder)
         de.frank.jarvis.cad.CadAnsicht.oeffnen(bilder.map { android.net.Uri.fromFile(it.datei) })
@@ -1245,7 +1286,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val j = (frage - 1 downTo maxOf(0, frage - 8)).firstOrNull { i -> gespraech.getOrNull(i)?.let { n -> n.vonMir && n.anhaenge.any { it.endsWith(de.frank.jarvis.video.VideoVerweis.ENDUNG) } } == true } ?: return null
         val videos = gespraech[j].anhaenge.mapNotNull { de.frank.jarvis.video.VideoVerweis.von(de.frank.jarvis.data.Anhang(it)) }
         if (videos.isEmpty()) return null
-        val bisher = gespraech.subList(j, frage).joinToString("\n") { n -> (if (n.vonMir) "Frank: " else "Jarvis: ") + n.text.take(if (n.vonMir) 600 else 2500) }
+        val bisher = gespraech.subList(j, frage).filter { it.art != de.frank.jarvis.faehigkeit.AstraPflicht.ART }.joinToString("\n") { n -> (if (n.vonMir) "Frank: " else "Jarvis: ") + n.text.take(if (n.vonMir) 600 else 2500) }
         return videos to bisher
     }
 
@@ -4680,6 +4721,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         einstellungen.modell = modell
         einstellungen.denkstufe = modell.normalizeEffort(einstellungen.denkstufe)
         if (modell.istAnthropic && !anthropicVerbunden) meldung = "Für ${modell.label} bitte unter Einstellungen → Jarvis' Kopf den Anthropic-API-Schlüssel eintragen."
+    }
+
+    /** Ein Wechsel auf Astra aus [sende], den die nächste Runde einmal im Chat mitteilt. */
+    private var astraWechselOffen = false
+
+    /** Stellt die Modellwahl auf GPT-6.3 Astra (Anzeige unten inklusive); true = es war ein anderes Modell gewählt. Bleibt, bis Frank selbst umstellt. */
+    private fun astraEinstellen(): Boolean {
+        if (einstellungen.modell == CodexModel.ASTRA) return false
+        setzeModell(CodexModel.ASTRA)
+        Logbuch.aktion("Modell", "automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder CAD Skill)")
+        return true
+    }
+
+    /** CAD Skill im Vollbild (Plus → Plugins, Auswerten): Modell auf Astra, Hinweis im offenen Gespräch. false = keine ChatGPT-Anmeldung. */
+    fun astraFuerCad(): Boolean {
+        if (!kiVerbunden) { meldung = "Der CAD Skill läuft nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."; return false }
+        if (!astraEinstellen()) return true
+        meldung = de.frank.jarvis.faehigkeit.AstraPflicht.HINWEIS
+        val laufend = sitzungId?.let { laufende[it] }
+        if (laufend != null) laufend.modellHinweis = true
+        else if (sitzungId != null) { gespraech += Nachricht(false, de.frank.jarvis.faehigkeit.AstraPflicht.HINWEIS, de.frank.jarvis.faehigkeit.AstraPflicht.ART); sitzungSichern() }
+        return true
     }
 
     /** Wechselt zwischen OpenAI und Anthropic und nimmt dort das zuletzt gewählte Modell. */
