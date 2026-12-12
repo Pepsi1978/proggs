@@ -1222,6 +1222,21 @@
       "pruefung": "Von Hand: keine widerlegten Server-Befunde aus ssh-Tests in späteren Sitzungen.",
       "ruecknahme": "Zeile '- Tests per `ssh … sudo -iu jarvis bash -lc`' in OpenLauncherServer/README.md entfernen.",
       "kosten": "eine Zeile in einer Bedarfsdatei"
+    },
+    {
+      "id": "M69",
+      "titel": "Unkommittierte Vorlage einer parallelen Sitzung nicht ändern; Versionssprung nach Rebase prüfen",
+      "datum": "2026-12-12T13:33",
+      "status": "aktiv",
+      "messbar": false,
+      "beleg": "Sitzung 01750ea0: Flaschenhals-Konsolidierer baute auf der noch unkommittierten KI-Modelle-Karte auf und änderte ki_modelle.py; die parallele Sitzung überschrieb die Datei, ~4 min Umbau auf ein eigenständiges Skript. Dazu 1.3.119 gleichzeitig vergeben, eigener Commit ohne Versionssprung, Nachzieh-Commit nötig.",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md",
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck 12, 13)"
+      ],
+      "pruefung": "Von Hand: In späteren Sitzungen keine überschriebenen Änderungen an fremden ??/M-Vorlagen und keine Commits ohne eigenen Versionssprung nach Rebase.",
+      "ruecknahme": "Die beiden Zeilen ab '- Vor dem Aufbauen auf einer Vorlage' und '- Nach `pull --rebase` mit `git show --stat HEAD`' in parallele-sitzung-nimmt-dateien-mit.md entfernen.",
+      "kosten": "zwei Zeilen in einer Bedarfsdatei, kein Dauerkontext"
     }
   ]
 }
