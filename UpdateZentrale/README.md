@@ -309,4 +309,4 @@ Läuft die UpdateZentrale, sperrt sie `bin\Release\…\UpdateZentrale.exe` (MSB3
 ## Prüfbau und Tests neben parallelen Sitzungen
 
 - Baut die Arbeitskopie wegen fremder halbfertiger Änderungen nicht: `git worktree add --detach <scratchpad>/wt origin/main`, nur die eigenen Dateien hineinkopieren, dort bauen. Die volle Testsuite braucht über 60 s, deshalb `dotnet test --filter` auf die betroffenen Klassen.
-- Stand 08.12.2026 scheitern auf `main` schon vorher 5 Tests (ProviderZustand Winget, UpdateKette Haengendes_Lesen, EntwicklungsKarten Install, Hinterstand, RepoVorspulen Autostash). Sie gehen nicht auf die eigene Änderung zurück.
+- Stand 12.12.2026 scheitern in der vollen Suite schon vorher 7 Tests (ProviderZustand Winget, UpdateKette Haengendes_Lesen, EntwicklungsKarten Install, Warten_auf_den_Windows_Installer und Kindprozesse_JAVA_HOME, Hinterstand, RepoVorspulen Autostash); KartenUpdateKette Genau_ein_Abschluss wackelt nur unter Last. Sie gehen nicht auf die eigene Änderung zurück, kein Vorher-Lauf nötig.
