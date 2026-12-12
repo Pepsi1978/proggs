@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Network
 
 /// Pruefung nach der Mac-Anmeldung. Gegenstueck zur geplanten Aufgabe „Hintergrund“ der Windows-Zentrale
@@ -23,8 +23,8 @@ enum Hintergrund {
     /// Bittet eine laufende (womoeglich versteckte) Instanz, ihr Fenster zu zeigen.
     static let zeigenNachricht = Notification.Name("de.frank.updaterzentrale.fensterZeigen")
 
-    /// Startzeit dieser Instanz: nur eine spaetere Bitte zaehlt.
-    static let gestartet = Date()
+    /// Startzeit dieser Instanz (vom System, nicht beim ersten Zugriff): nur eine spaetere Bitte zaehlt.
+    static var gestartet: Date { NSRunningApplication.current.launchDate ?? Date.distantPast }
 
     /// Bleibende Bitte ums Fenster (Gegenstueck zum Windows-Ereignis, das bestehen bleibt).
     private static var zeigenDatei: String {

@@ -412,9 +412,11 @@ Richtung `windows-nach-mac` mit eigenem Buch (`daten/windows-nach-mac.json`), ei
 | Versteckter Start liest nur (`App.FensterSichtbar`) | ✅ `Hintergrund.fensterSichtbar` |
 | Sitzungsart (keine Claude-Übergabe, „Sitzung baut“), Installieren über den Update-Weg, Untertitel, Befehlsbeschreibung | ✅ `istSitzungsArt`, `Installation.weg`, `cliKritischGrund`, `befehlsbeschreibung` |
 
-Im gemeinsamen Skript behoben: `host()` ohne DNS-Suffix. macOS meldet je nach Netz „Mac.lan“ oder „Mac.local“; wechselte
-der Name zwischen `starten` und `melden`, hätte `melden` den eigenen Anspruch für fremd gehalten und bis zum Verfall (24 h)
-als „läuft“ stehen lassen.
+Im gemeinsamen Skript behoben: `host()` nimmt am Mac den festen `LocalHostName` (`scutil`), sonst den Namen ohne
+DNS-Suffix. Ohne gesetzten HostName meldet `gethostname()` am Mac, was der Router vergibt („Mac.lan“, anderswo
+„MacBook-Air-von-Frank.local“); wechselte der Name zwischen `starten` und `melden`, hätte `melden` den eigenen Anspruch
+für fremd gehalten und bis zum Verfall (24 h) als „läuft“ stehen lassen.
 
 Commits dieser Richtung tragen „(Portierung von Windows)“, damit der Windows-Portierer sie nicht zurückportiert.
 * Installation abbrechbar (Abbruch-Marke auch für „installation“, wie Windows 1.3.108) (macOS 1.0.80).
+* Startzeit der versteckten Instanz vom System (`launchDate`), sonst übersah sie eine frühe Bitte ums Fenster (macOS 1.0.81).
