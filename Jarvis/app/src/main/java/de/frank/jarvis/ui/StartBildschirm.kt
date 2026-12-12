@@ -533,7 +533,7 @@ private fun ModellWahlKarte(n: Nachricht) {
  * einer Programmier-Sitzung über den Relay). Der ausführliche Abschlussbericht ([ProgrammierChat.ART_BERICHT]) gehört nicht
  * dazu: Er bekommt die volle Aktionsleiste. Rückfragen („rueckfrage“) haben ihre eigene Karte.
  */
-private val EXTERNE_ARTEN = setOf(de.frank.jarvis.faehigkeit.ProgrammierChat.ART_STATUS)
+private val EXTERNE_ARTEN = setOf(de.frank.jarvis.faehigkeit.ProgrammierChat.ART_STATUS, de.frank.jarvis.faehigkeit.AstraPflicht.ART)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

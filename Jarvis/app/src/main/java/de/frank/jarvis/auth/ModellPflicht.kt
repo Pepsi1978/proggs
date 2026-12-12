@@ -11,8 +11,9 @@ import kotlin.coroutines.CoroutineContext
 class ModellPflicht(val modell: CodexModel) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<ModellPflicht>
 
-    /** Stimmt die Modellangabe des Servers mit dem verlangten Modell überein? (Ein angehängtes Datum zählt mit.) */
-    fun bestaetigt(gemeldet: String?): Boolean = !gemeldet.isNullOrBlank() && (gemeldet == modell.apiId || gemeldet.startsWith(modell.apiId + "-"))
+    /** Stimmt die Modellangabe des Servers mit dem verlangten Modell überein? Nur genau die Kennung oder mit Datum (…-JJJJ-MM-TT), nie „-mini“ o. Ä. */
+    fun bestaetigt(gemeldet: String?): Boolean = !gemeldet.isNullOrBlank() &&
+        Regex(Regex.escape(modell.apiId) + "(-\\d{4}-\\d{2}-\\d{2})?").matches(gemeldet)
 
     fun fehler(gemeldet: String?): CodexAuthException = CodexAuthException(
         AuthErrorKind.NETWORK,

@@ -537,7 +537,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val astraPflicht = !ProgrammiererVorlage.aktiv(text) && (videoJetzt.isNotEmpty() || de.frank.jarvis.faehigkeit.AstraPflicht.stichwort(text))
         if ((astraPflicht && kiVerbunden && astraEinstellen()) or astraWechselOffen) runde.modellHinweis = true
         astraWechselOffen = false
-        val astraKontext = (if (astraPflicht) de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA) else kotlin.coroutines.EmptyCoroutineContext) +
+        // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und CAD Skill ab und die Runde liefe doppelt).
+        val mitAstra = astraPflicht || (!ProgrammiererVorlage.aktiv(text) && einstellungen.modell == CodexModel.ASTRA)
+        val astraKontext = (if (mitAstra) de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA) else kotlin.coroutines.EmptyCoroutineContext) +
             de.frank.jarvis.auth.AstraAnforderung { runde.astraNeustart = true }
         runde.job = viewModelScope.launch(astraKontext + de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
             var art = "antwort"
@@ -562,7 +564,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         de.frank.jarvis.video.VideoAnalyse.beantworten(app, agent.auth, videoJetzt, videoFrage, null, beilage, einstellungen.tokenlimit, videoLimit) { runde.zeige(it) }
                     }
                     // Anschlussfrage nur, wenn das Video hier noch lesbar ist (auf dem Tablet ist ein Handy-Video aus dem Abgleich es nicht).
-                    // Scheitert Astra (Kontingent, Netz), antwortet der normale Chat: Eine Nachricht ohne Videobezug darf daran nicht scheitern.
+                    // Ist Astra schon vor dem ersten Schritt nicht verfügbar, antwortet der normale Chat mit Hinweis; scheitert die Analyse später,
+                    // ist es ein Fehler (Videoaufgaben nie still mit einem anderen Modell).
                     videoVorher != null -> videoVorher.first.filter { v -> withContext(Dispatchers.IO) { de.frank.jarvis.video.VideoAnalyse.erreichbar(app, v) } }
                         .takeIf { it.isNotEmpty() }?.let { v ->
                             // Erst nach Astras Annahme umschalten; ohne Videobezug bleibt Franks Modellwahl. Ist Astra schon vor dem ersten
@@ -575,7 +578,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     else -> null
                 }
-                val normalLauf: suspend (Boolean) -> String = { astra ->
+                val normalLauf: suspend (Boolean, String) -> String = { astra, nachtrag ->
                 // Ein Programmierauftrag muss die Dateien nicht erst durchs Modell schicken (kostet Zeit und Tokens): Sie gehen direkt an die Sitzung.
                 val programmierer = de.frank.jarvis.faehigkeit.ProgrammiererVorlage.aktiv(text)
                 val beilage = if (anhaenge.isEmpty() || programmierer) null else withContext(Dispatchers.IO) { de.frank.jarvis.data.Anhaenge.fuersModell(anhaenge) }
@@ -583,7 +586,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val umsProgrammieren = programmierer || sitzungen.any { it.id == id && it.programmierung } || Regex("programmier|nachtrag", RegexOption.IGNORE_CASE).containsMatchIn(text)
                 val hinweisAnhaenge = if (mitgehend.isEmpty() || !umsProgrammieren) "" else "\n\n(Franks Anhänge: " + mitgehend.joinToString(", ") { it.name } +
                     ". Mit programmieren oder programmier_nachtrag gehen sie von selbst vollständig an die Sitzung, und zwar nur an die erste in dieser Runde; beschreibe sie dort nicht und nenne keine Pfade.)"
-                val auftrag = text + beilage?.text.orEmpty() + hinweisAnhaenge + (if (plugins.isEmpty()) "" else "\n\n(Gewählte Plugins: " + plugins.joinToString(", ") + ")") + hinweis
+                // Beim Neustart mit Astra geht der Programmierer-Hinweis nicht ein zweites Mal mit (sonst startete der Auftrag doppelt).
+                val auftrag = text + beilage?.text.orEmpty() + hinweisAnhaenge + (if (plugins.isEmpty()) "" else "\n\n(Gewählte Plugins: " + plugins.joinToString(", ") + ")") +
+                    (if (nachtrag.isNotEmpty() && hinweis.startsWith(ProgrammiererVorlage.HINWEIS)) "" else hinweis) + nachtrag
                 // Franks Schrittlimit gilt hier; das Zeitlimit wächst mit (je Schritt 12 s, mindestens 2 Minuten; unbegrenzt = 30 Minuten, also mehr als die 20 Minuten bei 100 Schritten).
                 val schritte = einstellungen.schrittlimit
                 val zeitlimit = (if (schritte <= 0) 30 * 60_000L else maxOf(120_000L, schritte * 12_000L))
@@ -607,16 +612,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     beiTokenlimit = { stand -> runde.wartet = true; if (try { tokenlimitFragen(stand) } finally { runde.wartet = false }) null else "Tokenlimit von ${Einstellungen.tokenlimitLabel(stand.tokenGrenze)} erreicht, von Frank abgebrochen" })
                     ?: (if (!agent.verbunden) JarvisAgent.NICHT_VERBUNDEN else agent.ersatzText(grund)).also { art = "fehler" }
                 }
-                videoText ?: normalLauf(astraPflicht).let { erste ->
+                videoText ?: normalLauf(mitAstra, "").let { erste ->
                     // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die erste Antwort entfällt.
-                    if (!runde.astraNeustart || astraPflicht) erste
+                    // Nicht nach Fehler, Limit oder Franks Abbruch; schon Erledigtes läuft nicht doppelt.
+                    if (!runde.astraNeustart || mitAstra || art == "fehler") erste
                     else if (!agent.auth.isConnected) { art = "fehler"; "Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden." }
                     else {
                         runde.astraNeustart = false
                         art = "antwort"
                         if (astraEinstellen()) runde.modellHinweis = true
                         runde.zeige("wechselt zu GPT-6.3 Astra")
-                        withContext(de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA)) { normalLauf(true) }
+                        val schon = erledigtNotiz("Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen", runde.erledigt)
+                        withContext(de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA)) { normalLauf(true, if (schon.isEmpty()) "" else "\n\n$schon") }
                     }
                 }.let { a -> astraHinweis?.let { "$it\n\n$a" } ?: a }
             } catch (e: CancellationException) {
@@ -781,7 +788,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (denkt) { meldung = "Jarvis arbeitet noch."; return }
         if (!modellBereit) { meldung = "Bitte zuerst ${zuerstVerbinden()}."; return }
         val alt = gespraech.getOrNull(i) ?: return
-        if (alt.vonMir) return
+        if (alt.vonMir || alt.art == de.frank.jarvis.faehigkeit.AstraPflicht.ART) return
         // Der Abschlussbericht und Statusmeldungen einer Programmier-Sitzung sind keine Antwort von Jarvis: Ein neuer Versuch
         // schickte die Frage erneut ab, die den Programmierauftrag gestartet hat, und startete ihn ein zweites Mal.
         if (alt.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_BERICHT || alt.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_STATUS || alt.art == "rueckfrage") {
