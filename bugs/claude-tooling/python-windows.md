@@ -49,9 +49,9 @@
 | 13 | `re.sub`-Replacement | NIE Raw-String mit `\U`-Escape mischen — Lambda nutzen | §9.1 |
 | 14 | Fremdcode ohne `encoding=` | Notbremse `PYTHONUTF8=1` / `python -X utf8` | §1.3 |
 | 15 | `python`/`pip` auf Windows | `py -3` + `python -m pip` (nicht MS-Store-Stub); in Programmen nie nackt `py`/`python`, `python.exe`-Pfad auflösen (Install Manager hat kein `py`) | §6.1, §6.1a |
-| 16 | Skript > 30 Zeilen im Bash-Werkzeug | Nie als Heredoc: per Write in den Scratchpad, dann ausführen | §10.1 |
-| 17 | Datei in einem Ausdruck lesen und überschreiben | Nie `open(p,"w").write(f(open(p).read()))`: `"w"` leert zuerst, gelesen wird leer, die Datei ist weg (11.12.2026, models.json). Erst lesen, dann schreiben | — |
+| 16 | Langes Heredoc im Bash-Werkzeug scheitert mit `unexpected EOF while looking for matching` | Seit Claude Code 2.1.346 selten (Befehl meist per stdin); tritt es auf: dasselbe Skript per Write in den Scratchpad, dann ausführen | §10.1 |
 | 17 | Ersetzskript auf Repo-Datei (Kotlin, C#) | CRLF nach dem Lesen in LF wandeln, beim Schreiben zurück (alle Plattformen) | §10.2 |
+| 18 | Datei in einem Ausdruck lesen und überschreiben | Nie `open(p,"w").write(f(open(p).read()))`: `"w"` leert zuerst, gelesen wird leer, die Datei ist weg (11.12.2026, models.json). Erst lesen, dann schreiben | — |
 
 ---
 
@@ -646,9 +646,13 @@ oder das Sonderzeichen vorab in eine normale (Nicht-Raw-)Variable legen und eins
 obwohl das Heredoc mit `'EOF'` gequotet und korrekt beendet ist.
 **Beleg:** Skill `session-flaschenhals`, 40 Sitzungen bis 07.11.2026 (Windows, Git Bash): 6 von 27
 Heredocs mit mehr als 30 Zeilen scheiterten, 0 von 76 kürzeren. Dreifach-Anführungszeichen allein
-erklären es nicht (auch ohne `'''` gescheitert). Genaue Ursache im Werkzeug-Wrapper offen.
-**Fix:** Skripte über ~30 Zeilen mit dem Write-Werkzeug als Datei in den Scratchpad legen und
-`python -X utf8 <datei>` ausführen. Kostet nichts extra und vermeidet das erneute Ausgeben.
+erklären es nicht (auch ohne `'''` gescheitert).
+**Ursache (12.12.2026 belegt):** Der Befehlstext ging über die Windows-Befehlszeile an `bash.exe -c "… eval '…'"`;
+dabei zerlegt die Cygwin-Argumentzerlegung manche Anführungszeichen. Nachgespielt: 4 der 14 damals geblockten Körper scheitern
+so, über stdin (`eval "$L"`) 0 von 14. Claude Code 2.1.346 reicht Befehle meist per stdin weiter, nur selten über die
+Befehlszeile. Die Hook-Sperre (M1) ist deshalb entfernt: Sie erzwang bei jedem langen Heredoc eine Neuausgabe.
+**Fix:** Lange Heredocs sind wieder erlaubt. Scheitert eines mit dieser Meldung, dasselbe Skript per Write in den
+Scratchpad legen und `python -X utf8 <datei>` ausführen.
 **Wirkungsprüfung:** Maßnahme M1 in `skills/session-flaschenhals/massnahmen.json`.
 **Verwandte Stellen geprüft (gleiche 40 Sitzungen):** lange `python -c` im Bash-Werkzeug 3/3 ok;
 PowerShell-Here-Strings `@'…'@` nur kurze (44 ok, 4 Fehler aus anderen Gründen), lange kamen nicht

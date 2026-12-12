@@ -27,9 +27,9 @@
 | 13 | `re.sub`-Replacement | NIE Raw-String mit `\U`-Escape mischen — Lambda nutzen | §9.1 |
 | 14 | Fremdcode ohne `encoding=` | Notbremse `PYTHONUTF8=1` / `python -X utf8` | §1.3 |
 | 15 | `python`/`pip` auf Windows | `py -3` + `python -m pip` (nicht MS-Store-Stub); in Programmen nie nackt `py`/`python`, `python.exe`-Pfad auflösen (Install Manager hat kein `py`) | §6.1, §6.1a |
-| 16 | Skript > 30 Zeilen im Bash-Werkzeug | Nie als Heredoc: per Write in den Scratchpad, dann ausführen | §10.1 |
-| 17 | Datei in einem Ausdruck lesen und überschreiben | Nie `open(p,"w").write(f(open(p).read()))`: `"w"` leert zuerst, gelesen wird leer, die Datei ist weg (11.12.2026, models.json). Erst lesen, dann schreiben | — |
+| 16 | Langes Heredoc im Bash-Werkzeug scheitert mit `unexpected EOF while looking for matching` | Seit Claude Code 2.1.346 selten (Befehl meist per stdin); tritt es auf: dasselbe Skript per Write in den Scratchpad, dann ausführen | §10.1 |
 | 17 | Ersetzskript auf Repo-Datei (Kotlin, C#) | CRLF nach dem Lesen in LF wandeln, beim Schreiben zurück (alle Plattformen) | §10.2 |
+| 18 | Datei in einem Ausdruck lesen und überschreiben | Nie `open(p,"w").write(f(open(p).read()))`: `"w"` leert zuerst, gelesen wird leer, die Datei ist weg (11.12.2026, models.json). Erst lesen, dann schreiben | — |
 
 ---
 

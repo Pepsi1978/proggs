@@ -5,25 +5,26 @@
       "id": "M1",
       "titel": "Lange Skripte per Write statt als Bash-Heredoc",
       "datum": "2026-11-09T15:07",
-      "status": "aktiv",
+      "status": "überholt",
       "plattform": [
         "windows"
       ],
       "beleg": "40 Sitzungen bis 07.11.2026: 6 von 27 Bash-Heredocs mit mehr als 30 Zeilen scheiterten mit 'unexpected EOF while looking for matching', 0 von 76 kürzeren; betroffen 6 verschiedene Sitzungen. Jeder Fehlschlag kostete 4-41 s (meist ~30 s) plus das erneute Ausgeben des ganzen Skripts. Nachtrag 09.11.2026: trotz Gedächtniszeile erneut 1 Fehlschlag (Sitzung 4f767562, 60-Zeilen-Heredoc) -> Hook build-ablauf-guard.py blockt jetzt Bash-Heredocs ab 30 Zeilen unter Windows.",
       "ort": [
-        "minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (eine Zeile)",
-        "minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md",
+        "minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [PowerShell-Fallen], ohne Heredoc-Teil)",
+        "minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz '**Lange Heredocs (M1, überholt')",
         "bugs/claude-tooling/python-windows.md §10.1 + Kurzcheck Nr. 16 (auch in python-windows-kurzcheck.md)",
-        "claude-code-setup/hooks/build-ablauf-guard.py (Heredoc-Sperre)"
+        "claude-code-setup/hooks/build-ablauf-guard.py (Heredoc-Sperre entfernt, Kommentar vor dem Server-Block)"
       ],
       "werkzeug": "Bash",
       "aufruf_regex": "<<\\s*['\"]?[A-Za-z_]+['\"]?",
       "min_zeilen": 31,
       "fehler_regex": "-c: line ([3-9]\\d|\\d{3,}): unexpected EOF while looking for matching",
       "pruefung": "Nach 10 weiteren Sitzungen: Fehler M1 nachher = 0 und lange Heredocs nachher deutlich seltener -> status wirkt. Kommen weiter Fehler -> wirkungslos, Ursache neu prüfen. Seit 19.11.2026 zählt nur ein Abbruch ab Zeile 30 (Ende eines langen Heredocs), nicht 'eval: line 1' oder frühe Quoting-Fehler; Subagenten zählen mit.",
-      "ruecknahme": "MEMORY.md-Zeile 'Lange Skripte' und lange-skripte-per-write.md löschen, Almanach-Abschnitt §10.1 und Kurzcheck Nr. 16 bleiben als Wissen. Heredoc-Block in build-ablauf-guard.py entfernen.",
-      "kosten": "eine Zeile (~45 Tokens) in jeder Sitzung",
-      "fehler_am_aufruf": true
+      "ruecknahme": "Erledigt 12.12.2026 (Hook-Block und langes_heredoc() entfernt, MEMORY-Zeile ohne Heredoc-Teil). Wiederherstellen: Block aus Commit f3a2813e6^ in build-ablauf-guard.py zurückholen.",
+      "kosten": "keine mehr (Sperre und Gedächtnis-Teil entfernt)",
+      "fehler_am_aufruf": true,
+      "konsolidiert_2026-12-12": "Windows, 33 Sitzungen: Die Sperre feuerte 14x in 7 Sitzungen (8 davon in Subagenten), jedes Mal musste das ganze Skript neu ausgegeben werden. Ursache belegt: Der Fehler entsteht nur, wenn der Befehlstext über die Windows-Befehlszeile an bash.exe geht (alle 14 geblockten Körper nachgespielt: 4 von 14 scheitern so, 0 von 14 über stdin). Claude Code 2.1.346 reicht Befehle meist per stdin weiter (gelegentlich Rückfall auf eval über die Befehlszeile). Restrisiko grob 4 % je langem Heredoc gegen 100 % Neuausgabe durch die Sperre: Hook-Block entfernt, MEMORY.md-Zeile umbenannt in [PowerShell-Fallen] ohne Heredoc-Teil, Absatz in der Memory-Datei und Almanach §10.1/Kurzcheck 16 auf den Fehlerfall umgestellt. fehler_regex misst weiter: kommen lange Heredocs nachher wieder öfter mit unexpected EOF zurück, Sperre gezielt neu prüfen."
     },
     {
       "id": "M2",
@@ -40,9 +41,10 @@
       "aufruf_regex": "\\b(pkill|pgrep)\\b[^;&|\\n]*\\s-\\w*f",
       "fehler_regex": "Exit code 144",
       "pruefung": "Nach 10 weiteren Sitzungen: Exit 144 nachher = 0 -> wirkt. Blockt der Kill-Schutz echte Fälle fälschlich, Muster im Hook schärfen. Die Bump-Sperre desselben Hooks misst M42. Server 19.11.2026: Schalter mit Wert (pkill -u jarvis -f X, Exit 144 in d6a0f83e) werden jetzt übersprungen; python-Heredocs mit pkill-Text und Commit-Nachrichten nach einem Heredoc blocken nicht mehr (heredoc_filter behält die Endmarke).",
-      "ruecknahme": "Kill-Schutz: Aufruf von selbstmord() in main() von build-ablauf-guard.py entfernen. Ganzer Hook: Eintrag aus den sechs settings.json entfernen, Hook-Dateien (.py, .sh) löschen; Notaus sofort: leere Datei ~/.claude/build-ablauf-guard-disable.flag (gilt nur 2 Stunden ab Änderungszeit; der alte Ort im TEMP zählt mit derselben Frist).",
+      "ruecknahme": "Kill-Schutz: Aufruf von selbstmord() in main() von build-ablauf-guard.py entfernen. Ganzer Hook: Eintrag aus den sechs settings.json entfernen, Hook-Dateien (.py, .sh) löschen; Notaus sofort: leere Datei ~/.claude/build-ablauf-guard-disable.flag (gilt nur 2 Stunden ab Änderungszeit; der alte Ort im TEMP zählt mit derselben Frist). Windows-Lockerung für PowerShell (12.12.2026): die Zeilen mit VERSCHACHTELT in selbstmord() und die VERSCHACHTELT-Regex entfernen.",
       "kosten": "kein Kontext; je Bash/PowerShell-Aufruf unter Windows ~100 ms (python direkt aus settings.json, gemessen 12.11.2026; vorher pwsh-Wrapper ~360 ms)",
-      "fehler_am_aufruf": true
+      "fehler_am_aufruf": true,
+      "konsolidiert_2026-12-12": "Windows: 3 PowerShell-Sperren in 33 Sitzungen, alle Fehlalarme. Das PowerShell-Werkzeug übergibt den Befehl per Umgebungsvariable (CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT), die eigene pwsh trägt ihn nicht in der Befehlszeile (3 von 3 geprüft). CommandLine-Filter blockt unter Windows jetzt nur nach einer verschachtelten Shell (pwsh -Command, bash -c, cmd /c, VERSCHACHTELT). Bash-Teil (pkill/pgrep -f) unverändert: Bash fällt gelegentlich auf eval über die Befehlszeile zurück (2 von 13 Aufrufen), dann trägt die Shell den Text. Mac/Server nicht geändert (offen: dort Weg der Befehlsübergabe prüfen)."
     },
     {
       "id": "M42",
@@ -246,7 +248,7 @@
       "aufruf_regex": "\\.replace\\(",
       "fehler_regex": "AssertionError",
       "pruefung": "Nach 10 Sitzungen mit Ersetzskripten (str.replace im Bash-Befehl) kein AssertionError mehr -> wirkt. Skripte per Write und Aufruf sieht die Messung nicht.",
-      "ruecknahme": "Absatz, der mit '**Ersetzskripte:**' beginnt, aus lange-skripte-per-write.md, §10.2 und Kurzcheck Nr. 17 aus python-windows.md (und python-windows-kurzcheck.md) entfernen.",
+      "ruecknahme": "Absatz, der mit '**Ersetzskripte:**' beginnt, aus lange-skripte-per-write.md, §10.2 und die Kurzcheck-Zeile '| 17 | Ersetzskript auf Repo-Datei' aus python-windows.md und python-windows-kurzcheck.md entfernen.",
       "kosten": "kein Dauerkontext, nur Bedarfsdatei",
       "fehler_am_aufruf": true
     },
@@ -261,14 +263,15 @@
       "beleg": "Sitzung e52f3b2f: 2 PowerShell-Aufrufe mit U+201E/U+201C scheiterten am Parser (~1 min plus Umweg); in 2 von 40 Sitzungen.",
       "ort": [
         "memory/lange-skripte-per-write.md (Absatz PowerShell)",
-        "memory/MEMORY.md (Zeile Lange Skripte)"
+        "memory/MEMORY.md (Zeile [PowerShell-Fallen])"
       ],
       "werkzeug": "PowerShell",
       "aufruf_regex": "[„“]",
       "fehler_regex": "Unerwartetes Token .„|Fehlender Eigenschaftsname nach Verweisoperator",
       "pruefung": "Nach 10 Sitzungen ohne diesen Parserfehler -> wirkt.",
-      "ruecknahme": "Absatz, der mit '**PowerShell und deutsche Anführungszeichen:**' beginnt, aus lange-skripte-per-write.md und den Zusatz zu „“ in der MEMORY.md-Zeile 'Lange Skripte' entfernen.",
-      "kosten": "rund 60 Zeichen Dauerkontext in einer vorhandenen MEMORY.md-Zeile"
+      "ruecknahme": "Absatz, der mit '**PowerShell und deutsche Anführungszeichen:**' beginnt, aus lange-skripte-per-write.md und den Zusatz zu „“ in der MEMORY.md-Zeile [PowerShell-Fallen] entfernen.",
+      "kosten": "rund 60 Zeichen Dauerkontext in einer vorhandenen MEMORY.md-Zeile",
+      "konsolidiert_2026-12-12": "Indexzeile heißt jetzt [PowerShell-Fallen] (Heredoc-Teil von M1 entfernt); Anker angepasst."
     },
     {
       "id": "M14",
@@ -384,7 +387,7 @@
       "titel": "Worktree-Bau neben paralleler Jarvis-Sitzung: rebase + Versionseintrag direkt vor dem letzten Bau, Konfliktmarker vor Commit suchen",
       "datum": "2026-11-12T11:10",
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
@@ -399,7 +402,8 @@
       "pruefung": "Versionslog-Konflikte beim Rebase seltener in den naechsten 10 Sitzungen mit Worktree-Bau; ein Konflikt kann bleiben, wenn waehrend des Baus eine andere Sitzung pusht (dann: fremden Stand nehmen, eintrag.py, neu bauen). Kein jarvis-install-Abbruch 'Auf origin/main liegt schon' mehr nach eigenem Bump.",
       "ruecknahme": "Punkt, der mit 'Versionseintrag im Worktree erst direkt vor dem letzten Bau' beginnt, aus parallele-sitzung-nimmt-dateien-mit.md und Kurzcheck Nr. 6 aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
       "kosten": "eine Zeile in einer Bedarfsdatei",
-      "fehler_am_aufruf": true
+      "fehler_am_aufruf": true,
+      "konsolidiert_2026-12-12": "Windows nachher 23/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt."
     },
     {
       "id": "M22",
@@ -432,13 +436,14 @@
       "fehler_regex": "Could not find a part of the path|Syntax für den Dateinamen, Verzeichnisnamen",
       "aufruf_regex": "\\[IO\\.File\\]::",
       "pruefung": "Fehler mit [IO.File] und falschem Pfad in späteren Sitzungen zählen",
-      "ruecknahme": "Absatz, der mit '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' beginnt, aus lange-skripte-per-write.md entfernen; in MEMORY.md den Zusatz '; [IO.File] nur mit absoluten Pfaden' der Zeile [Lange Skripte] entfernen.",
+      "ruecknahme": "Absatz, der mit '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' beginnt, aus lange-skripte-per-write.md entfernen; in MEMORY.md den Zusatz '; [IO.File] nur mit absoluten Pfaden' der Zeile [PowerShell-Fallen] entfernen.",
       "nachtrag_2026-11-30T09:15": "Sitzung aceecb77: erneut 1 Fehler (relativer Pfad nach Set-Location); Absatz stand nur in der Bedarfsdatei, nicht in der Indexzeile → Zusatz in MEMORY.md-Zeile [Lange Skripte].",
       "kosten": "eine Zeile in einer Bedarfsdatei",
       "plattform": [
         "windows"
       ],
-      "status": "aktiv"
+      "status": "aktiv",
+      "konsolidiert_2026-12-12": "Indexzeile heißt jetzt [PowerShell-Fallen] (Heredoc-Teil von M1 entfernt); Anker angepasst."
     },
     {
       "id": "M25",
@@ -518,10 +523,11 @@
       "kosten": "eine Zeile in einer Bedarfsdatei, kein Dauerkontext",
       "fehler_am_aufruf": true,
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
-      }
+      },
+      "konsolidiert_2026-12-12": "Windows nachher 19/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt."
     },
     {
       "id": "M29",
@@ -536,7 +542,7 @@
       "aufruf_regex": "ssh\\s[^\\n]*adb[^\\n]*-s\\s",
       "fehler_am_aufruf": true,
       "pruefung": "Nach 10 Sitzungen mit ssh+adb -s: keine Meldung 'ist gerade nicht verbunden' bei ssh-Befehlen; lokale Installationen auf falsche Adresse blocken weiter",
-      "ruecknahme": "Die drei Zeilen mit dem ssh-Ausschluss in adb_ziel_fehlt() entfernen",
+      "ruecknahme": "Funktion in_ssh_argument() und ihren Aufruf in adb_ziel_fehlt() aus build-ablauf-guard.py entfernen.",
       "kosten": "keine (nur Regex im Hook)",
       "status": "aktiv"
     },
@@ -548,16 +554,18 @@
       "ort": [
         ".claude/hooks/openlauncher-deploy-guard.ps1",
         ".claude/hooks/openlauncher-deploy-guard.sh",
-        ".claude/hooks/openlauncher-deploy-guard.sh: unter Linux sofort exit 0 (Server-Prüfrunde 19.11.2026)"
+        ".claude/hooks/openlauncher-deploy-guard.sh: unter Linux sofort exit 0 (Server-Prüfrunde 19.11.2026)",
+        ".claude/settings.json (Vorfilter in der Hook-Zeile: pwsh/.sh nur bei \"openlauncher\" in der Eingabe, 12.12.2026)"
       ],
       "werkzeug": "Bash|PowerShell",
       "fehler_regex": "des OpenLaunchers von Hand",
       "aufruf_regex": "\\.openlauncher[\\\\/]",
       "fehler_am_aufruf": true,
       "pruefung": "Nach 10 Sitzungen mit ~/.openlauncher im Befehl: keine Blockade ohne echten Launcher-Bezug; dotnet build/Stop-Process auf OpenLauncher blocken weiter Server: dotnet build -p:EnableWindowsTargeting=true (erlaubte WPF-Fehlerprüfung) wurde mit Windows-Pfad als Hinweis geblockt; dort läuft kein OpenLauncher, der Wächter prüft unter Linux nichts mehr.",
-      "ruecknahme": "In .ps1 und .sh die Entfernung von .openlauncher[\\\\/] vor der Bezugsprüfung (bezug = …) streichen; Mac-Zweig (mac_verbote) bleibt.",
-      "kosten": "keine (nur Mustervergleich im Hook)",
-      "status": "aktiv"
+      "ruecknahme": "In .ps1 und .sh die Entfernung von .openlauncher[\\\\/] vor der Bezugsprüfung (bezug = …) streichen; Mac-Zweig (mac_verbote) bleibt. Vorfilter: in .claude/settings.json den Anfang 'i=$(cat); case \"$i\" in *[Oo][Pp]…*) ;; *) exit 0 ;; esac; ' entfernen und printf '%s' \"$i\" | vor bash/pwsh streichen.",
+      "kosten": "kein Kontext; ~45 ms je Bash/PowerShell-Aufruf (vorher ~260 ms durch pwsh-Start bei jedem Aufruf)",
+      "status": "aktiv",
+      "konsolidiert_2026-12-12": "Laufzeit: Der Wächter startete bei jedem Bash/PowerShell-Aufruf pwsh (~260 ms gemessen), obwohl er bei fast allen sofort endet. Vorfilter in der Hook-Zeile, Logik bleibt allein in .ps1/.sh (der Filter ist eine Obermenge ihres ersten Ausstiegs). Offen (Profilregel-Konflikt, an Frank): der Wächter blockt auch den Prüfbau dotnet build -o <TEMP> (c44afad1), den Regel 9/22 verlangt; außerdem 1 Fehlalarm bei Stop-Process auf LM Studio in einem Befehl mit OpenLauncher.csproj-Pfad."
     },
     {
       "id": "M31",
@@ -609,7 +617,7 @@
       "ort": [
         "claude-code-setup/hooks/build-ablauf-guard.py (mit_zeitlimit)",
         "Werkzeuge/lauf-waechter/minute.py",
-        "Profilregel 24/18 in allen sources und AGENTS.md"
+        "Profilregel 24 in den Claude-Code-sources; OpenCode strict AGENTS.md als Nr. 19; das Root-AGENTS.md (Stand 14.07.) hat die Regel nicht"
       ],
       "werkzeug": "Bash|PowerShell",
       "fehler_regex": "did not complete within its [1-9]\\d{2,}s timeout",
@@ -622,7 +630,8 @@
         "windows": "aktiv",
         "mac": "wirkt",
         "linux": "aktiv"
-      }
+      },
+      "konsolidiert_2026-12-12": "Ort berichtigt. Windows nachher 29/32 Sitzungen, 1 F (19.11., 120-s-Limit samt altem Wrapper-Fehler), seither 0: bleibt aktiv bis 10 weitere Sitzungen ohne F."
     },
     {
       "id": "M34",
@@ -725,34 +734,38 @@
       "messbar": true,
       "fehler_am_aufruf": true,
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
-      }
+      },
+      "konsolidiert_2026-12-12": "Windows nachher 21/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt."
     },
     {
       "id": "M39",
       "titel": "git add mit Pfad in .gitignore-Ordner bricht das ganze add ab; für versionierte Dateien git add -u",
-      "datum": "2026-11-18T09:14",
+      "datum": "2026-12-12T14:06",
       "beleg": "afc7a472: git add von 99 Pfaden scheiterte an versioniertem opencode-setup/plugins/token-cost-sidebar/dist/pricing.ts (ignorierter Ordner), zweiter Aufruf mit git add -u nötig. 12.12.2026 (Mac, 8ac8121b): erneut, Ursache ~/.gitignore_global dist/; Repo-Ausnahme ergänzt.",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/commit-nur-mit-pfaden.md",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 4)",
-        ".gitignore (Ausnahme !opencode-setup/plugins/token-cost-sidebar/dist/)"
+        ".gitignore (Ausnahme !opencode-setup/plugins/token-cost-sidebar/dist/)",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/.gitignore (Ausnahme projects/C--Users-barwa-proggs/memory/, 12.12.2026)"
       ],
       "werkzeug": "Bash|PowerShell",
       "fehler_regex": "(durch eine Ihrer \\\".gitignore\\\" Dateien ignoriert|paths are ignored by one of your .gitignore files)",
       "aufruf_regex": "git (-C \\S+ )?add ",
       "auch_ohne_fehlerstatus": true,
       "pruefung": "Nach 10 Sitzungen mit git add: kein .gitignore-Abbruch mehr bei eigenen Commits.",
-      "ruecknahme": "Die Zeile 'Nur geänderte, schon versionierte Dateien: `git add -u' aus commit-nur-mit-pfaden.md und Kurzcheck Nr. 4 aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen. Zeile '!opencode-setup/plugins/token-cost-sidebar/dist/' aus .gitignore entfernen.",
+      "ruecknahme": "Die Zeile 'Nur geänderte, schon versionierte Dateien: `git add -u' aus commit-nur-mit-pfaden.md und Kurzcheck Nr. 4 aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen. Zeile '!opencode-setup/plugins/token-cost-sidebar/dist/' aus .gitignore entfernen. In OpenLauncher/Profiles/ClaudeCode/minimal/.gitignore den Block ab '# Gedaechtnis des Repo-Projekts ist versioniert' entfernen.",
       "kosten": "eine Zeile in einer Bedarfsdatei, kein Dauerkontext",
       "fehler_am_aufruf": true,
       "status": {
         "windows": "aktiv",
         "mac": "aktiv",
         "linux": "aktiv"
-      }
+      },
+      "datum_vorher": "2026-11-18T09:14",
+      "konsolidiert_2026-12-12": "5 F nachher in 5 Sitzungen, alle durch minimal/.gitignore (*): Selbst die versionierte MEMORY.md wurde mit Exit 1 vorgemerkt (bricht add && commit), neue Gedächtnisdateien nie (7 lagen nur lokal, 5 davon im Index verlinkt). Ausnahme für den Gedächtnisordner eingetragen (Verläufe, Token, andere Projekte bleiben ignoriert, geprüft), die 5 verlinkten Dateien nachgetragen. datum auf den Fix gesetzt, damit nachher den neuen Stand misst."
     },
     {
       "id": "M40",
@@ -777,20 +790,39 @@
     },
     {
       "id": "M41",
-      "titel": "eintrag.py löscht nach dem Versionslog-Eintrag den Gradle-Konfigurations-Cache",
-      "datum": "2026-11-19T16:32",
+      "titel": "Gradle-Konfigurations-Cache sieht den Versionslog nicht: eintrag.py löscht ihn, apk-update baut ohne",
+      "datum": "2026-12-01T13:03",
       "beleg": "Sitzung bca5256b: jarvis-install lehnte die APK ab (versionCode 806 statt 807), Neubau nötig; schon am 30.09.2026 bei Longevity (Gedächtnis gradle-config-cache-versionslog).",
       "ort": [
-        "Werkzeuge/versionslog/eintrag.py"
+        "Werkzeuge/versionslog/eintrag.py",
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/scripts/apk-update.ps1"
       ],
       "werkzeug": "Bash|PowerShell",
-      "fehler_regex": "die APK hat erst \\d+|Build veraltet\\?",
-      "aufruf_regex": "jarvis-install|apk-update\\.ps1",
+      "fehler_regex": "Build veraltet\\?",
+      "aufruf_regex": "apk-update\\.ps1",
       "auch_ohne_fehlerstatus": true,
-      "pruefung": "Nach 10 Sitzungen mit Android-Bau: keine Meldung 'APK hat erst N-1' bzw. 'Build veraltet?' mehr, wenn der Eintrag per eintrag.py kam.",
-      "ruecknahme": "In eintrag.py die Zeile shutil.rmtree(... \".gradle\" / \"configuration-cache\" ...) samt Kommentar darüber entfernen.",
+      "pruefung": "Nach 10 Sitzungen mit apk-update: kein 'Build veraltet?' mehr. Die Jarvis-Meldung 'die APK hat erst N' zählt nicht: sie stammt aus den Parallel-Prüfungen von M14/M16 (beide früheren Treffer waren die origin/main-Meldung).",
+      "ruecknahme": "eintrag.py: die Zeile shutil.rmtree(... \".gradle\" / \"configuration-cache\" ...) samt Kommentar darüber entfernen; apk-update.ps1: laut zusammengelegt[M53].ruecknahme.",
       "kosten": "keine, Werkzeug-Änderung ohne Kontext",
-      "status": "aktiv"
+      "status": "aktiv",
+      "zusammengelegt": [
+        {
+          "id": "M53",
+          "titel": "apk-update baut ohne Configuration Cache",
+          "datum": "2026-12-01T13:03",
+          "status": "aktiv",
+          "beleg": "Sitzung 80eb36b7: Versionslog per Hand ergänzt, apk-update meldete 'Build-Ausgabe hat versionCode 77, Versionslog 78', Cache löschen, neu bauen, neu installieren (~1,5 min)",
+          "ort": [
+            "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/scripts/apk-update.ps1"
+          ],
+          "fehler_regex": "Build-Ausgabe hat versionCode \\d+, Versionslog \\d+",
+          "aufruf_regex": "apk-update\\.ps1",
+          "ruecknahme": "In apk-update.ps1 die beiden Kommentarzeilen ab '# --no-configuration-cache: build.gradle.kts liest' entfernen und ' --no-configuration-cache' aus dem gradlew-Aufruf streichen.",
+          "pruefung": "Kein 'Build-Ausgabe hat versionCode … Versionslog …' mehr bei apk-update."
+        }
+      ],
+      "datum_vorher": "2026-11-19T16:32",
+      "konsolidiert_2026-12-12": "Mit M53 zusammengelegt (gleiche Ursache, Muster M42). fehler_regex enger: zählte bisher die origin/main-Meldung von M16 mit (2 von 2 Treffern). datum = jüngste Teilmaßnahme."
     },
     {
       "id": "M43",
@@ -856,7 +888,7 @@
       "werkzeug": "Bash|PowerShell",
       "auch_ohne_fehlerstatus": true,
       "pruefung": "In späteren Jarvis-Installationen darf „inconsistent with“ nicht mehr vorkommen",
-      "ruecknahme": "Zeilen mit „SCHNAPP“ bzw. „$schnapp“ in beiden jarvis-install-Skripten entfernen",
+      "ruecknahme": "jarvis-install.ps1: die Zeilen mit $schnapp entfernen (Apk wieder direkt nutzen); jarvis-install.sh: den Block ab '# Schnappschuss: Ein paralleler Bau' (K=$(mktemp …), APK_I[$I]=\"$K\", cp) entfernen und APK_I[$I] wieder auf $ARG setzen.",
       "kosten": "eine Kopie der APK (~140 MB, unter 1 s) je Lauf, kein Kontext",
       "status": "aktiv"
     },
@@ -960,22 +992,6 @@
       "status": "aktiv"
     },
     {
-      "id": "M53",
-      "titel": "apk-update baut ohne Configuration Cache",
-      "datum": "2026-12-01T13:03",
-      "beleg": "Sitzung 80eb36b7: Versionslog per Hand ergänzt, apk-update meldete 'Build-Ausgabe hat versionCode 77, Versionslog 78', Cache löschen, neu bauen, neu installieren (~1,5 min)",
-      "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/scripts/apk-update.ps1"
-      ],
-      "werkzeug": "Bash|PowerShell",
-      "fehler_regex": "Build-Ausgabe hat versionCode \\d+, Versionslog \\d+",
-      "aufruf_regex": "apk-update\\.ps1",
-      "pruefung": "Kein 'Build-Ausgabe hat versionCode … Versionslog …' mehr bei apk-update.",
-      "ruecknahme": "In apk-update.ps1 die beiden Kommentarzeilen ab '# --no-configuration-cache: build.gradle.kts liest' entfernen und ' --no-configuration-cache' aus dem gradlew-Aufruf streichen.",
-      "kosten": "einige Sekunden Konfigurationsphase je apk-update-Bau bei Projekten mit Configuration Cache, kein Kontext",
-      "status": "aktiv"
-    },
-    {
       "id": "M54",
       "titel": "jarvis-install: paralleler Lauf (Handy+Tablet) startet adb nicht neu",
       "datum": "2026-12-05T14:33",
@@ -1049,18 +1065,22 @@
     {
       "id": "M58",
       "titel": "Lokale HTML-Oberfläche im Chrome-Werkzeug: http.server statt file://, Beenden per PID",
-      "datum": "2026-12-07T19:23",
+      "datum": "2026-12-12T14:06",
       "status": "aktiv",
       "beleg": "Sitzung 82113f4f: navigate auf file:// abgelehnt, danach Kill per Befehlsmuster vom Hook geblockt; 4 Zusatzaufrufe, ca. 1 min.",
       "ort": [
-        "bugs/gaming/spielkarten-koordinaten.md (Abschnitt '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen')"
+        "bugs/gaming/spielkarten-koordinaten.md (Abschnitt '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen')",
+        "minimal/projects/C--Users-barwa-proggs/memory/html-immer-in-chrome-oeffnen.md (Punkt '- Selbst ansehen im Chrome-Werkzeug')",
+        "minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [HTML], Zusatz ~40 Zeichen)"
       ],
       "werkzeug": "mcp__claude-in-chrome__navigate",
       "aufruf_regex": "file:///",
       "fehler_regex": "Can't interact with browser-internal or unparseable URLs",
       "pruefung": "Nach 10 Sitzungen mit lokalen HTML-Tests: keine file://-Ablehnung mehr -> wirkt.",
-      "ruecknahme": "Abschnitt, der mit '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen' beginnt, aus bugs/gaming/spielkarten-koordinaten.md entfernen.",
-      "kosten": "kein Dauerkontext, 3 Zeilen in Bedarfsdatei"
+      "ruecknahme": "Abschnitt, der mit '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen' beginnt, aus bugs/gaming/spielkarten-koordinaten.md entfernen. Dazu den Punkt '- Selbst ansehen im Chrome-Werkzeug' aus html-immer-in-chrome-oeffnen.md und den Zusatz '; selbst ansehen per http.server, nie file://' aus der MEMORY.md-Zeile [HTML] entfernen.",
+      "kosten": "~40 Zeichen Dauerkontext in der Zeile [HTML], Rest Bedarfsdateien",
+      "datum_vorher": "2026-12-07T19:23",
+      "konsolidiert_2026-12-12": "Wirkungslos am alten Ort: 1 F nachher (a99d3b9e, 09.12., 3D-Druck-Vorschau), der Hinweis stand nur im Gaming-Almanach. Jetzt in der HTML-Gedächtnisdatei und als kurzer Zusatz in deren Indexzeile (wiederkehrend, 2 Sitzungen -> Hebel 3 erlaubt)."
     },
     {
       "id": "M59",
@@ -1202,12 +1222,13 @@
       "messbar": false,
       "beleg": "Sitzung 6b1e24b2: open(p,'w').write(f(open(p).read())) leerte OpenLauncher/models.json samt fremder Laufzeitänderungen; Rettung aus dem Autostash kostete ~2 min.",
       "ort": [
-        "bugs/claude-tooling/python-windows-kurzcheck.md Nr. 17",
-        "bugs/claude-tooling/python-windows.md Nr. 17"
+        "bugs/claude-tooling/python-windows-kurzcheck.md Nr. 18",
+        "bugs/claude-tooling/python-windows.md Nr. 18"
       ],
       "pruefung": "Von Hand: in künftigen Sitzungen keine geleerte Datei nach Inline-Python-Ersetzungen.",
-      "ruecknahme": "Zeile '| 17 | Datei in einem Ausdruck lesen und überschreiben' in beiden Dateien entfernen.",
-      "kosten": "eine Zeile in einer Bedarfsdatei"
+      "ruecknahme": "Zeile '| 18 | Datei in einem Ausdruck lesen und überschreiben' in beiden Dateien entfernen.",
+      "kosten": "eine Zeile in einer Bedarfsdatei",
+      "konsolidiert_2026-12-12": "Nr. 17 war doppelt (M11 CRLF): diese Zeile ist jetzt Nr. 18. Dieselbe Regel steht schon in bugs/werkzeuge/git-parallele-sitzungen.md Kurzcheck 7 und memory/commit-nur-mit-pfaden.md; nicht zusammengelegt (Bedarfsdateien, kein Dauerkontext)."
     },
     {
       "id": "M68",
@@ -1235,8 +1256,9 @@
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck 12, 13)"
       ],
       "pruefung": "Von Hand: In späteren Sitzungen keine überschriebenen Änderungen an fremden ??/M-Vorlagen und keine Commits ohne eigenen Versionssprung nach Rebase.",
-      "ruecknahme": "Die beiden Zeilen ab '- Vor dem Aufbauen auf einer Vorlage' und '- Nach `pull --rebase` mit `git show --stat HEAD`' in parallele-sitzung-nimmt-dateien-mit.md entfernen.",
-      "kosten": "zwei Zeilen in einer Bedarfsdatei, kein Dauerkontext"
+      "ruecknahme": "Die beiden Zeilen ab '- Vor dem Aufbauen auf einer Vorlage' und '- Nach `pull --rebase` mit `git show --stat HEAD`' in parallele-sitzung-nimmt-dateien-mit.md und die Kurzcheck-Zeilen '| 12 | Neue Arbeit baut auf einer Vorlage auf' und '| 13 | Version (csproj, Info.plist, package.json) gebumpt' in bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
+      "kosten": "zwei Zeilen in einer Bedarfsdatei, kein Dauerkontext",
+      "konsolidiert_2026-12-12": "Rücknahme um die Kurzcheck-Zeilen ergänzt. Überschneidung mit M60 (Kurzcheck 8, Versionslog) geprüft: gleiche Lage, aber anderer Fix (eintrag.py gegen git show --stat), nicht zusammengelegt."
     }
   ]
 }

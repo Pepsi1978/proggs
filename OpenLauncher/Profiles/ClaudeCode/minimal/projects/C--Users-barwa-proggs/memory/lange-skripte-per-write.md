@@ -1,6 +1,6 @@
 ---
 name: lange-skripte-per-write
-description: "Skripte über ~30 Zeilen nie als Bash-Heredoc, sondern per Write in den Scratchpad und dann ausführen"
+description: "PowerShell-Fallen (deutsche Anführungszeichen, $var:, Aliase, [IO.File]) und CRLF in Ersetzskripten; lange Heredocs wieder erlaubt"
 metadata:
   node_type: memory
   type: feedback
@@ -8,11 +8,7 @@ metadata:
   modified: 2026-11-19T16:01:14.282Z
 ---
 
-Lange Skripte (Python, Shell, über ~30 Zeilen) nicht als `python - <<'EOF' … EOF` im Bash-Werkzeug schicken, sondern per Write als Datei in den Scratchpad, dann `python -X utf8 <datei>`.
-
-**Why:** Messung des Skills session-flaschenhals am 07.11.2026 über 40 Sitzungen: 6 von 27 langen Heredocs scheiterten mit `unexpected EOF while looking for matching '`, 0 von 76 kurzen. Jeder Fehlschlag kostete 4–41 s (meist ~30 s) plus erneutes Ausgeben des ganzen Skripts; per Write + Aufruf klappte es danach jedes Mal.
-
-**How to apply:** Kurze Einzeiler/Heredocs bleiben erlaubt. Wirkung wird als Maßnahme M1 in `skills/session-flaschenhals/massnahmen.json` nachgemessen; dort steht auch die Rücknahme. Verwandt: [[bash-commit-heredoc-syntax]].
+**Lange Heredocs (M1, überholt 12.12.2026):** wieder erlaubt; Claude Code reicht Befehle meist per stdin an bash weiter. Scheitert eins mit `unexpected EOF while looking for matching`, dasselbe Skript per Write in den Scratchpad und `python -X utf8 <datei>` (Almanach `bugs/claude-tooling/python-windows.md` §10.1). Verwandt: [[bash-commit-heredoc-syntax]].
 
 **Ersetzskripte:** Kotlin-Dateien im Repo haben oft CRLF. Nach dem Lesen CRLF in LF umwandeln (`chr(13) + chr(10)` → `chr(10)`, nie per sed oder printf einsetzen), beim Schreiben zurückwandeln, sonst scheitert jeder mehrzeilige Treffer (Sitzung 9d83ba1b, ~2 min). Für alle Rechner: `bugs/claude-tooling/python-windows.md` §10.2.
 

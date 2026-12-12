@@ -15,3 +15,4 @@ Jede erzeugte HTML-Datei (Beispiele, Demos, Berichte, Seiten), die der Nutzer an
 **How to apply:**
 - `<meta charset="utf-8">` an den Dateianfang, sonst können Umlaute lokal kaputtgehen.
 - Meine Auslegung: ein Artifact-Link allein reicht nicht; ob er zusätzlich erwünscht ist, ist nicht geklärt.
+- Selbst ansehen im Chrome-Werkzeug (claude-in-chrome): `file://` wird abgelehnt. Im Ordner `python -m http.server <port> --bind 127.0.0.1` mit run_in_background starten, `http://127.0.0.1:<port>/<datei>` öffnen, danach den Hintergrundlauf per TaskStop beenden (nie per Befehlsmuster killen). Zweimal je ~1 min verloren (07.12. und 09.12.2026, M58).

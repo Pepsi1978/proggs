@@ -59,6 +59,14 @@ dadurch ein grep im Quelltext. Jetzt 0 F, nur `ls -t` (M35) bleibt Arbeit.
 Nicht heute ausgeführt: jarvis-install.sh (bräuchte eine neue Jarvis-Fassung und Franks Overlay-Antwort); die adb-Suche ist
 dieselbe wie in auf-beide/apk-install, frühere Server-Läufe fehlerfrei (M4/M14).
 
+## Windows-PC, 12.12.2026 14:06 (Konsolidierung, Claude Code 2.1.346)
+
+Bash bekommt den Befehl meist per stdin (`read -N`, Text nicht in der Befehlszeile), selten per `bash -c "… eval '…'"` (2 von 13);
+PowerShell immer per Umgebungsvariable `CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT` (3 von 3). Folgen: Heredoc-Sperre (M1) entfernt, der
+CommandLine-Kill-Schutz für PowerShell greift nur noch nach einer verschachtelten Shell; Bash-Kill-Schutz (M2) und M34 bleiben.
+Offen für Mac und Server: denselben Weg prüfen (Marker im Befehl, dann `ps -o args= -p $$` bzw. `/proc/$$/cmdline`). Steht der Text
+dort nie in der Befehlszeile, sind M2 und M34 dort ebenfalls zu lockern.
+
 ## Offen für die nächste Prüfrunde am Mac und am Windows-PC
 
 1. Kill-Schutz: Die neue PKILL-Regex (Schalter mit Wert) und `nur_shell` statt `ohne_heredoc` in selbstmord() gelten überall.
