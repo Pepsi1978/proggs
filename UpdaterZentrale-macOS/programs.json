@@ -548,6 +548,7 @@
       "beendenVorUpdate": false,
       "neuStartenNachUpdate": false,
       "zeitlimitMinuten": 10,
+      "nach": ["updatezentrale-optimierer"],
       "akzent": "#0EA5E9",
       "hinweis": "Fällig, sobald seit dem letzten Abgleich Commits nur die Windows-UpdateZentrale geändert haben (nicht im Gleichschritt gebaut, keine Portierung) und der neueste mindestens eine Stunde alt ist. Nur ein Mac startet die Sitzung (Anspruch per Push ins Buch Werkzeuge/updatezentrale-portierer/daten); sie läuft mit dem neuesten Opus aus dem OpenLauncher, Profil minimal, Schnellmodus, Effort high. Wartet, solange Optimierer oder Flaschenhals-Konsolidierer laufen.",
       "uebernahmeText": "Eine OpenLauncher-Sitzung ordnet jede neue Windows-Funktion ein, portiert alles Portierbare in die macOS-UpdaterZentrale, fragt den Berater, prüft mit einem Review bis 100 Befunde und meldet sich danach als erledigt.",

@@ -705,7 +705,9 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "Versionslog, Prüfbau, Commit, Push, Bau, Installation auf Handy und Tablet (auf-beide.sh), apk-update.",
         "5. Bei einem Opus-Wechsel zusätzlich die festen Sitzungsmodelle heben: UpdateZentrale/Providers/OpenCodeSitzungAktualisierer.cs, "
         "UpdaterZentrale-macOS/UpdaterZentrale/Providers/OpenCodeSitzungAktualisierer.swift, Werkzeuge/jarvis-verteilung/konfig.json, die "
-        "--modell-Vorgabe in OpenLauncher JarvisAuftrag.cs/.swift und launcher.ersatzModell in Werkzeuge/ki-modelle/konfig.json.",
+        "--modell-Vorgabe in OpenLauncher JarvisAuftrag.cs/.swift und launcher.ersatzModell in Werkzeuge/ki-modelle/konfig.json. "
+        "Commits an UpdateZentrale bzw. UpdaterZentrale-macOS tragen dabei wörtlich „(Gleichstand)“ in der Nachricht, sonst startet der "
+        "UpdateZentrale-Portierer dafür unnötig eine Portier-Sitzung.",
         "6. Die anderen Rechner (Power-PC, HP-Laptop, Mac) und der Hostinger-Server holen den Stand über die vorhandenen Wege: der OpenLauncher "
         "gleicht das Repo vor jedem CLI-Start ab, die Jarvis-Verteilung installiert JarvisWindows/JarvisMac, ihre Update-Zentralen bauen den "
         "OpenLauncher neu. Auf anderen Rechnern keine Dateien per Fernzugriff ändern.",

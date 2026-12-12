@@ -56,7 +56,9 @@ RICHTUNGEN = {
         "quelle": "UpdaterZentrale-macOS", "ziel": "UpdateZentrale",
         "quellname": "macOS-UpdaterZentrale", "zielname": "Windows-UpdateZentrale",
         "karte": "macOS-UpdateZentrale-Portierer", "markierung": "Portierung von macOS",
-        "bauen": "dotnet build UpdateZentrale/UpdateZentrale.csproj -c Release (und dotnet test UpdateZentrale/Tests)",
+        # Die laufende Zentrale (sie hat diese Sitzung gestartet) sperrt bin\Release: Prüfbau nur in einen eigenen Ordner.
+        "bauen": "dotnet build UpdateZentrale/UpdateZentrale.csproj -c Release -o <Scratchpad>/uz-build-check (nie nach bin\\Release: "
+                 "die laufende Zentrale sperrt ihre EXE; dazu die Tests in UpdateZentrale/Tests)",
         "version": "`<Version>` in `UpdateZentrale/UpdateZentrale.csproj`",
     },
     "windows-nach-mac": {
@@ -517,6 +519,22 @@ def befehl_starten(args) -> int:
     ok, grund = stand_schreiben(anspruch, f"{R['karte']}: Portierung beansprucht von {host()}")
     if not ok:
         ausgeben({**lage(stand_lesen(), kand), "gestartet": {"ok": False, "text": f"Nicht übernommen: {grund}"}}, args.json)
+        return 0
+    # Optimierer/Konsolidierer schreiben in andere Bücher, ein gleichzeitiger Anspruch (Sammellauf) scheitert also nie am
+    # Push. Nach dem eigenen Anspruch noch einmal nachsehen; läuft der andere inzwischen, tritt der Portierer zurück.
+    if not SIM:
+        holen()
+    if anderer := fremder_lauf():
+        def zurueck(akt: dict):
+            if akt.get("status") != "in_arbeit" or akt.get("host") != host() or akt.get("zeit") != gewonnen.get("zeit"):
+                return "nichts eigenes beansprucht"
+            return {**akt, "status": "frei", "zeit": jetzt(), "grund": f"{anderer} läuft",
+                    "versuch": max(0, int(akt.get("versuch") or 1) - 1)}
+
+        ok, grund = stand_schreiben(zurueck, f"{R['karte']}: Anspruch zurückgegeben ({anderer} läuft)")
+        log(f"Zurückgetreten, {anderer} läuft ({grund})")
+        ausgeben({**lage(stand_lesen(), kand), "gestartet": {"ok": False, "text": f"Nicht gestartet: {anderer} läuft gerade an denselben "
+                                                                                    "Dateien; der Portierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
         return 0
     versuch = gewonnen.get("versuch", 1)
     auftraege = zustand_ordner() / "auftraege"
