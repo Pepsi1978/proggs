@@ -954,7 +954,6 @@ class CodexAuthManager(context: Context) {
         de.frank.jarvis.observability.Logbuch.netz("Anthropic-Zwischenspeicher", accumulator.cacheText)
         // Auch eine abgeschnittene Antwort hat Token gekostet: vor der Vollständigkeitsprüfung melden.
         onUsage(accumulator.ausgabeToken)
-        currentCoroutineContext()[ModellMeldung]?.modell = accumulator.modell
         if (pflicht != null && !pflicht.bestaetigt(accumulator.modell)) throw pflicht.fehler(accumulator.modell)
         return accumulator.result()
     }

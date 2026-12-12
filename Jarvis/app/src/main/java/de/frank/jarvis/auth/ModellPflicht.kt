@@ -11,9 +11,9 @@ import kotlin.coroutines.CoroutineContext
 class ModellPflicht(val modell: CodexModel) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<ModellPflicht>
 
-    /** Stimmt die Modellangabe des Servers mit dem verlangten Modell überein? Nur genau die Kennung oder mit Datum (…-JJJJ-MM-TT), nie „-mini“ o. Ä. */
+    /** Stimmt die Modellangabe des Servers mit dem verlangten Modell überein? Nur genau die Kennung oder mit Datum (OpenAI …-JJJJ-MM-TT, Anthropic …-JJJJMMTT), nie „-mini“ o. Ä. */
     fun bestaetigt(gemeldet: String?): Boolean = !gemeldet.isNullOrBlank() &&
-        Regex(Regex.escape(modell.apiId) + "(-\\d{4}-\\d{2}-\\d{2})?").matches(gemeldet)
+        Regex(Regex.escape(modell.apiId) + "(-\\d{4}-\\d{2}-\\d{2}|-\\d{8})?").matches(gemeldet)
 
     fun fehler(gemeldet: String?): CodexAuthException = CodexAuthException(
         AuthErrorKind.NETWORK,
@@ -30,11 +30,3 @@ class AstraAnforderung(val anfordern: () -> Unit) : AbstractCoroutineContextElem
     companion object Key : CoroutineContext.Key<AstraAnforderung>
 }
 
-/**
- * Welches Modell der Server zuletzt in dieser Runde gemeldet hat (Anthropic: `message_start.message.model`). Die gezielte Suche
- * prüft daran, ob eine Runde mit Franks Wahl Claude Opus 5.5 wirklich mit Opus lief und nicht mit einem Ersatzmodell.
- */
-class ModellMeldung : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<ModellMeldung>
-    @Volatile var modell: String? = null
-}

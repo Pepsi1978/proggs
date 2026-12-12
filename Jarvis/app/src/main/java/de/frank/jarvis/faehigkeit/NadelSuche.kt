@@ -1,9 +1,6 @@
 package de.frank.jarvis.faehigkeit
 
 import android.content.Context
-import de.frank.jarvis.auth.CodexModel
-import de.frank.jarvis.auth.ModellMeldung
-import de.frank.jarvis.auth.ModellPflicht
 import kotlinx.coroutines.currentCoroutineContext
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -29,12 +26,11 @@ object NadelSuche {
     private const val BESTAETIGT = "Bestätigt: Diese gezielte Suche läuft mit Claude Opus 5.5, Frank sieht den Hinweis schon. Suche jetzt. "
 
     /**
-     * Die Runde im Jarvis-Chat oder Sprachgespräch. [pflicht] = Neustart mit Opus (ModellPflicht, Suche aktiv von Anfang an);
-     * [bereitsOpus] = Frank hat Opus ohnehin gewählt (dann zählt die Modellangabe des Servers, kein Neustart nötig).
+     * Die Runde im Jarvis-Chat oder Sprachgespräch. [pflicht] = Neustart mit Opus (ModellPflicht: Server muss Opus melden, kein Ersatzmodell;
+     * Suche aktiv von Anfang an). Sonst verlangt das Werkzeug diesen Neustart, auch wenn Opus schon gewählt ist (nur so ist ein Ersatzmodell ausgeschlossen).
      */
     class Lauf(
         val pflicht: Boolean,
-        val bereitsOpus: Boolean,
         /** Neustart mit Opus vormerken: Ziel und Bestand für den Hinweis an Opus. */
         val anfordern: (ziel: String, bestand: String) -> Unit,
         /** Opus oder das Suchwerkzeug fehlt: Jarvis antwortet mit genau diesem Text. */
@@ -88,9 +84,8 @@ object NadelSuche {
             lauf.fehlt(grund)
             return Ergebnis("Nicht verfügbar, nichts gesucht: $grund Suche nicht mit einem anderen Modell oder Werkzeug weiter; antworte nur mit diesem Hinweis.", fehler = true, keineAenderung = true)
         }
-        // Läuft die Runde schon mit Opus (Neustart oder Franks Wahl, vom Server gemeldet): Hinweis jetzt, dann sucht Opus selbst.
-        if (lauf.aktiv || (lauf.bereitsOpus && ModellPflicht(CodexModel.OPUS).bestaetigt(ctx[ModellMeldung]?.modell))) {
-            lauf.aktiv = true
+        // Läuft die Runde schon mit Opus unter Modellpflicht: Hinweis (falls noch nicht), dann sucht Opus selbst.
+        if (lauf.aktiv) {
             lauf.ansagenEinmal()
             return Ergebnis(BESTAETIGT + REGELN, keineAenderung = true)
         }
