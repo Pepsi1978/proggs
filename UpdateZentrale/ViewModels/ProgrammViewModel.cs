@@ -66,6 +66,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         "opencodefix" => "Windows-Fix-Build",
         "opencodesitzung" => "OpenLauncher-Sitzung",
         "kimodelle" => "KI-Modell-Updater",
+        "flaschenhals" => "Wöchentliche Regel-Konsolidierung",
         "jarvisverteilung" => "Jarvis-Verteilung",
         _ => Eintrag.Art
     };
@@ -155,7 +156,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
     public bool StartetSitzung => IstSitzungsArt(Eintrag.Art);
 
     internal static bool IstSitzungsArt(string art) => art.Equals("opencodesitzung", StringComparison.OrdinalIgnoreCase)
-                                                       || art.Equals("kimodelle", StringComparison.OrdinalIgnoreCase);
+                                                       || art.Equals("kimodelle", StringComparison.OrdinalIgnoreCase)
+                                                       || art.Equals("flaschenhals", StringComparison.OrdinalIgnoreCase);
 
     public bool KannAnCliUebergeben => HatUpdate && !UebernahmeOffen && !StartetSitzung;
 
@@ -1218,6 +1220,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         "opencodefix" => Providers.OpenCodeFixAktualisierer.Befehlsbeschreibung,
         "opencodesitzung" => Providers.OpenCodeSitzungAktualisierer.Befehlsbeschreibung,
         "kimodelle" => Providers.KiModelleAktualisierer.Befehlsbeschreibung,
+        "flaschenhals" => Providers.FlaschenhalsAktualisierer.Befehlsbeschreibung,
         "jarvisverteilung" => "python Werkzeuge/jarvis-verteilung/jarvis_verteilung.py installieren",
         _ => Eintrag.Art
     };

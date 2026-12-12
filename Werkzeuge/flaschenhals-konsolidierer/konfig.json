@@ -1,0 +1,11 @@
+{
+ "intervallTage": 7,
+ "claimStunden": 12,
+ "maxVersuche": 2,
+ "fehlerPauseStunden": 24,
+ "launcher": {
+  "profil": "minimal",
+  "modus": "schnell",
+  "effort": "max"
+ }
+}

@@ -63,6 +63,7 @@ SWIFT_FILES=(
     "$SRC_DIR/Providers/OpenCodeSitzungAktualisierer.swift"
     "$SRC_DIR/Providers/JarvisVerteilungAktualisierer.swift"
     "$SRC_DIR/Providers/KiModelleAktualisierer.swift"
+    "$SRC_DIR/Providers/FlaschenhalsAktualisierer.swift"
     "$SRC_DIR/Services/UpdateKette.swift"
     "$SRC_DIR/ViewModels/ProgrammViewModel.swift"
     "$SRC_DIR/ViewModels/Sammelplan.swift"

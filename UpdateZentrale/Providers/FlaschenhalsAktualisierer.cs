@@ -1,0 +1,147 @@
+using System.IO;
+using System.Text.Json;
+using UpdateZentrale.Models;
+using UpdateZentrale.Services;
+
+namespace UpdateZentrale.Providers;
+
+/// <summary>
+/// Flaschenhals-Konsolidierer: thin card over the shared logic <c>Werkzeuge/flaschenhals-konsolidierer/konsolidierer.py</c>
+/// (the Mac center uses the same file). Once a week, on exactly one computer (Power-PC, HP laptop or Mac), a session
+/// checks, consolidates and improves every rule the session-flaschenhals skill has set up, so the rules speed up
+/// programming instead of slowing it down. Prüfen reads the ledger on origin/main (last run, next due date);
+/// Aktualisieren claims the week atomically (push into the ledger) and starts one OpenLauncher session (newest Opus
+/// from models.json, profile minimal, fast mode, effort max) with the prompt from auftrag-vorlage.md.
+///
+/// Like the KI-Modelle card the run ends "pending": the fingerprint is the time of the last finished consolidation,
+/// so the next check confirms the run once the session has reported "erledigt". The hidden logon check only reads.
+/// </summary>
+public sealed class FlaschenhalsAktualisierer : IAktualisierer
+{
+    public string Art => "flaschenhals";
+
+    internal static string Skript => Path.Combine(Pfade.RepoWurzel, "Werkzeuge", "flaschenhals-konsolidierer", "konsolidierer.py");
+
+    public static string Befehlsbeschreibung => "python Werkzeuge/flaschenhals-konsolidierer/konsolidierer.py starten → OpenLauncher.exe "
+                                                + "--jarvis-auftrag <auftrag> --profil minimal --modus schnell --modell <neuestes Opus> --effort max";
+
+    private const string OhnePython = "Python nicht gefunden – über die UpdateZentrale oder winget installieren.";
+
+    private static async Task<(BefehlErgebnis Lauf, JsonElement? Daten)> LaufAsync(string befehl, TimeSpan zeit, CancellationToken abbruch)
+    {
+        var json = Path.Combine(Path.GetTempPath(), "flaschenhals-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            if (JarvisVerteilungAktualisierer.Python() is not { } python) return (new BefehlErgebnis(-1, OhnePython, false), null);
+            var lauf = await Kommandozeile.AusfuehrenAsync(python, "-X utf8 \"" + Skript + "\" " + befehl, zeit, Pfade.RepoWurzel, abbruch,
+                                                           zusatzUmgebung: new Dictionary<string, string> { ["FLASCHENHALS_JSON"] = json });
+            JsonElement? daten = null;
+            if (File.Exists(json))
+                using (var doc = JsonDocument.Parse(await File.ReadAllTextAsync(json, abbruch))) daten = doc.RootElement.Clone();
+            return (lauf, daten);
+        }
+        finally
+        {
+            try { File.Delete(json); } catch (IOException) { }
+        }
+    }
+
+    public async Task<PruefErgebnis> PruefenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll, CancellationToken abbruch)
+    {
+        if (!File.Exists(Skript)) return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Skript fehlt: " + Skript);
+        var (lauf, daten) = await LaufAsync("status", TimeSpan.FromMinutes(3), abbruch);
+        protokoll.Report(lauf.Ausgabe);
+        return Einordnen(daten, lauf);
+    }
+
+    public async Task<PruefErgebnis> AktualisierenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll, CancellationToken abbruch)
+    {
+        if (!App.FensterSichtbar)
+            return new PruefErgebnis(UpdateZustand.Abgebrochen, Meldung: "Im versteckten Start wird keine Sitzung gestartet.");
+        var (lauf, daten) = await LaufAsync("starten", TimeSpan.FromMinutes(5), abbruch);
+        protokoll.Report(lauf.Ausgabe);
+        if (daten is not { } d || !d.TryGetProperty("gestartet", out var g) || g.ValueKind != JsonValueKind.Object)
+        {
+            var e = Einordnen(daten, lauf);
+            return e.Zustand == UpdateZustand.Fehler ? e : e with { Zustand = e.Zustand == UpdateZustand.Aktuell ? UpdateZustand.Aktuell : UpdateZustand.Abgebrochen };
+        }
+        var text = g.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
+        if (!g.TryGetProperty("ok", out var ok) || ok.ValueKind != JsonValueKind.True)
+        {
+            // Not due, running elsewhere or paused: nothing was claimed. "aktuell" stays a calm card, the rest is a
+            // cancelled run with the reason on the card.
+            var e = Einordnen(daten, lauf);
+            return e.Zustand is UpdateZustand.Aktuell or UpdateZustand.Fehler ? e : new PruefErgebnis(UpdateZustand.Abgebrochen, Meldung: text, Protokoll: lauf.Ausgabe);
+        }
+
+        var auftrag = g.GetProperty("auftrag").GetString()!;
+        var modell = g.GetProperty("modell").GetString()!;
+        var name = g.TryGetProperty("name", out var n) ? n.GetString() ?? "UpdateZentrale: Flaschenhals-Konsolidierer" : "UpdateZentrale: Flaschenhals-Konsolidierer";
+        if (!File.Exists(OpenCodeSitzungAktualisierer.LauncherExe))
+        {
+            await LaufAsync("freigeben --grund \"OpenLauncher fehlt\"", TimeSpan.FromMinutes(2), CancellationToken.None);
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "OpenLauncher nicht gefunden: " + OpenCodeSitzungAktualisierer.LauncherExe);
+        }
+
+        var args = Argumente(auftrag, name, modell, g);
+        protokoll.Report("OpenLauncher.exe " + args);
+        var code = await OpenCodeSitzungAktualisierer.LauncherStartenAsync(args, Path.GetDirectoryName(auftrag)!, protokoll, abbruch);
+        if (code is null)
+            return new PruefErgebnis(UpdateZustand.Fertig, Meldung: "Der OpenLauncher hat sich nach zwei Minuten nicht zurückgemeldet – die Sitzung "
+                                                                    + "läuft vermutlich. Die Karte bestätigt den Lauf, sobald die Sitzung ihn als erledigt meldet.",
+                                     ErstNachNeustart: true);
+        if (code != 0)
+        {
+            await LaufAsync("freigeben --grund \"OpenLauncher-Code " + code + "\"", TimeSpan.FromMinutes(2), CancellationToken.None);
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Der OpenLauncher konnte die Sitzung nicht starten (Code " + code + ") – Anspruch zurückgegeben.");
+        }
+        protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
+        return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
+            Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort max): prüft und konsolidiert alle "
+                     + "Session-Flaschenhals-Regeln mit dem Berater, danach Review mit bis zu 100 Befunden. Die Karte bestätigt den Lauf, "
+                     + "sobald die Sitzung ihn als erledigt meldet.",
+            Protokoll: lauf.Ausgabe, ErstNachNeustart: true);
+    }
+
+    public async Task<string> FingerabdruckAsync(ProgrammEintrag eintrag, CancellationToken abbruch)
+    {
+        var (_, daten) = await LaufAsync("status --ohne-holen", TimeSpan.FromMinutes(2), abbruch);
+        return Text(daten, "fingerabdruck");
+    }
+
+    internal static string Argumente(string auftrag, string name, string modell, JsonElement gestartet)
+    {
+        string Feld(string n, string ersatz) => gestartet.TryGetProperty(n, out var w) ? w.GetString() ?? ersatz : ersatz;
+        return "--jarvis-auftrag \"" + auftrag + "\" --name \"" + name.Replace("\"", "'") + "\" --profil " + Feld("profil", "minimal")
+               + " --modus " + Feld("modus", "schnell") + " --modell \"" + modell + "\" --effort " + Feld("effort", "max")
+               + " --ordner \"" + Pfade.RepoWurzel + "\"";
+    }
+
+    private static string Text(JsonElement? daten, string feld)
+        => daten is { } d && d.TryGetProperty(feld, out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() ?? "" : "";
+
+    /// <summary>
+    /// The card never shows an "available version" (it would be compared against the fingerprint, see
+    /// UpdateKette.StagedUrteil). "Installed" is the date of the last consolidation; last and next run stand in the message.
+    /// </summary>
+    internal static PruefErgebnis Einordnen(JsonElement? daten, BefehlErgebnis lauf)
+    {
+        if (daten is not { } d || !d.TryGetProperty("zustand", out var z))
+        {
+            var letzte = lauf.Ausgabe.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Length > 0) ?? "";
+            return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Flaschenhals-Konsolidierer ohne Ergebnis: " + letzte, Protokoll: lauf.Ausgabe);
+        }
+        var zustand = z.GetString() switch
+        {
+            "aktuell" => UpdateZustand.Aktuell,
+            "faellig" => UpdateZustand.UpdateVerfuegbar,
+            "gestartet" => UpdateZustand.Fertig,
+            // Running here or on another computer, or paused after failed starts: the reason is on the card;
+            // Aktualisieren then only reports it and starts nothing.
+            "laeuft" or "blockiert" => UpdateZustand.UpdateVerfuegbar,
+            "fehler" => UpdateZustand.Fehler,
+            _ => UpdateZustand.Unbekannt
+        };
+        return new PruefErgebnis(zustand, Text(d, "eingebaut"), "", Text(d, "text"), lauf.Ausgabe);
+    }
+}

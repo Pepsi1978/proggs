@@ -161,7 +161,7 @@ struct ProgrammEintrag: Codable {
         if kannCliBeenden { return cliRisiko }
         let a = art.lowercased()
         if a == "reposkript" { return "Baut ein eigenes Werkzeug neu und startet es neu." }
-        if a == "opencodesitzung" || a == "kimodelle" { return "Startet für das Update eine eigene CLI-Sitzung." }
+        if a == "opencodesitzung" || a == "kimodelle" || a == "flaschenhals" { return "Startet für das Update eine eigene CLI-Sitzung." }
         if beendenVorUpdate || neuStartenNachUpdate { return "Das Programm wird für das Update beendet und neu gestartet." }
         if gruppe.lowercased().hasPrefix("entwicklung") {
             return "Tauscht einen Teil der Entwicklungsumgebung aus – laufende Builds und Sitzungen können gestört werden."

@@ -504,6 +504,23 @@
       "parallel": true
     },
     {
+      "id": "flaschenhals-konsolidierer",
+      "name": "Session-Flaschenhals-Regel-Konsolidierer",
+      "gruppe": "Eigene Werkzeuge",
+      "beschreibung": "Prüft einmal pro Woche alle Regeln, die der Skill session-flaschenhals aufgestellt hat: noch nötig, wirksam, fehlerfrei, ohne Fehlalarme? Eine OpenLauncher-Sitzung (neuestes Opus, Effort max, Berater Fable) konsolidiert und verbessert sie, damit Programmieraufgaben schneller laufen statt gebremst zu werden, und schließt mit einem Code-Review mit bis zu 100 Befunden ab.",
+      "art": "flaschenhals",
+      "prozesse": [],
+      "helferProzesse": [],
+      "beendenVorUpdate": false,
+      "neuStartenNachUpdate": false,
+      "zeitlimitMinuten": 10,
+      "akzent": "#E11D48",
+      "hinweis": "Fällig, wenn die letzte Konsolidierung mindestens 7 Tage her ist – auf irgendeinem Rechner (Power-PC, HP-Laptop, Mac). Nur ein Rechner startet die Sitzung (Anspruch per Push ins Buch Werkzeuge/flaschenhals-konsolidierer/daten); sie läuft mit dem neuesten Opus aus dem OpenLauncher, Profil minimal, Schnellmodus, Effort max. Die Karte zeigt letzte und nächste Prüfung.",
+      "uebernahmeText": "Eine OpenLauncher-Sitzung misst, prüft und konsolidiert alle Session-Flaschenhals-Regeln mit dem Berater und meldet sich danach als erledigt; dann bestätigt die nächste Prüfung den Lauf und die Karte ist eine Woche lang aktuell.",
+      "dauerSchaetzungSekunden": 30,
+      "parallel": true
+    },
+    {
       "id": "dotnet-sdk",
       "name": ".NET SDK",
       "gruppe": "Entwicklung: Sprachen & SDKs",

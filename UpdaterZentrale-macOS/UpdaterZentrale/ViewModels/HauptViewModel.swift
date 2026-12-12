@@ -21,7 +21,8 @@ final class HauptViewModel {
         "reposkript": RepoSkriptAktualisierer(),
         "opencodesitzung": OpenCodeSitzungAktualisierer(),
         "jarvisverteilung": JarvisVerteilungAktualisierer(),
-        "kimodelle": KiModelleAktualisierer()
+        "kimodelle": KiModelleAktualisierer(),
+        "flaschenhals": FlaschenhalsAktualisierer()
     ]
 
     /// Wird nach jeder Aenderung gefeuert, die das Fenster neu zeichnen muss.
