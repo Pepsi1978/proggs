@@ -281,6 +281,8 @@ public sealed class ProviderZustandTests
         var u = UpdateKette.WingetNichtInstalliert(eintrag, "", new PruefErgebnis(UpdateZustand.NichtInstalliert));
         Assert.NotNull(u);
         Assert.Equal(0, u!.UpdateAufrufe);
+        Assert.Equal(u.Meldung, u.FuerKarte.Meldung);   // the card shows the reason, not the pre-check's message
+        Assert.Equal(UpdateZustand.NichtInstalliert, u.FuerKarte.Zustand);
         Assert.Null(UpdateKette.WingetNichtInstalliert(new ProgrammEintrag { Id = "r", Art = "reposkript" }, "",
             new PruefErgebnis(UpdateZustand.NichtInstalliert)));
     }

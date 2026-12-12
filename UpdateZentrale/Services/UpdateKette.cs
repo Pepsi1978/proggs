@@ -126,12 +126,11 @@ public sealed class UpdateKette
     public static KettenUrteil? WingetNichtInstalliert(ProgrammEintrag eintrag, string fingerabdruck, PruefErgebnis vor)
         => vor.Zustand == UpdateZustand.NichtInstalliert && !eintrag.WingetUpdatePerInstall
            && string.Equals(eintrag.Art, "winget", StringComparison.OrdinalIgnoreCase)
-            ? new KettenUrteil(LaufErgebnis.Abgebrochen,
+            ? Vorab(eintrag, fingerabdruck, vor,
                 "Nicht installiert – winget kann nur aktualisieren, was es als installiert erkennt; es wurde nichts ausgeführt. "
                 + (string.IsNullOrWhiteSpace(eintrag.ArpName)
                     ? "Ist das Programm doch installiert, im Katalog „arpName“ (Deinstallationsliste) oder „wingetName“ setzen."
-                    : "Auch die Deinstallationsliste hat keinen Eintrag „" + eintrag.ArpName.Trim() + "“ – deinstalliert oder umbenannt?"),
-                fingerabdruck, fingerabdruck, vor, 0, false)
+                    : "Auch die Deinstallationsliste hat keinen Eintrag „" + eintrag.ArpName.Trim() + "“ – deinstalliert oder umbenannt?"))
             : null;
 
     /// <summary>
@@ -143,11 +142,22 @@ public sealed class UpdateKette
     public static KettenUrteil? PerInstallOhneAngebot(ProgrammEintrag eintrag, string fingerabdruck, PruefErgebnis vor)
         => eintrag.WingetUpdatePerInstall && vor.Zustand is (UpdateZustand.Unbekannt or UpdateZustand.Fehler)
            && string.Equals(eintrag.Art, "winget", StringComparison.OrdinalIgnoreCase)
-            ? new KettenUrteil(LaufErgebnis.Abgebrochen,
+            ? Vorab(eintrag, fingerabdruck, vor,
                 "Stand nicht lesbar – ohne erkanntes Update läuft keine erzwungene Neuinstallation; es wurde nichts ausgeführt. "
-                + (string.IsNullOrWhiteSpace(vor.Meldung) ? "" : vor.Meldung),
-                fingerabdruck, fingerabdruck, vor, 0, false)
+                + (string.IsNullOrWhiteSpace(vor.Meldung) ? "" : vor.Meldung))
             : null;
+
+    /// <summary>
+    /// A verdict before any call: like every other verdict it goes to the diagnosis as kette.urteil, and
+    /// the card shows its reason instead of the pre-check's message (as on the Mac, 1.0.51).
+    /// </summary>
+    private static KettenUrteil Vorab(ProgrammEintrag eintrag, string fingerabdruck, PruefErgebnis vor, string meldung)
+    {
+        Diagnose.Ereignis(Schwere.Warnung, "kette", "kette.urteil", meldung, "urteil",
+            new Dictionary<string, object?> { ["programm"] = eintrag.Id, ["ergebnis"] = LaufErgebnis.Abgebrochen.ToString(),
+                                               ["aufrufe"] = 0, ["standVorher"] = fingerabdruck, ["standNachher"] = fingerabdruck });
+        return new KettenUrteil(LaufErgebnis.Abgebrochen, meldung, fingerabdruck, fingerabdruck, vor with { Meldung = meldung }, 0, false);
+    }
 
     /// <summary>
     /// Waits for foreign blockers; null = free. Public so the caller can wait BEFORE it closes the
