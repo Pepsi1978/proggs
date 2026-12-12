@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "wirkt über das Handy-Werkzeug programmieren: Windows nutzt dessen MCP-Schema mit vorschlag, die Opus-Regel entscheidet am Handy",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-12T12:51:57+01:00",
- "versuch": 1
+ "zeit": "2026-12-12T12:57:44+01:00"
 }
