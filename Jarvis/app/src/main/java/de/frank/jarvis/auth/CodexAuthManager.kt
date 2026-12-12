@@ -164,6 +164,8 @@ internal class CodexSseAccumulator {
     val sources = linkedSetOf<String>()
 
     val isCompleted: Boolean get() = completed
+    /** Alle fertigen Ausgabe-Elemente in der Reihenfolge ihres Eintreffens (für eigene Werkzeugschleifen mit `store: false`). */
+    val items = mutableListOf<JSONObject>()
     /** Verbrauchte Ausgabe-Token dieser Antwort, Denken eingeschlossen (aus `response.completed`). */
     var ausgabeToken = 0
         private set
@@ -176,6 +178,7 @@ internal class CodexSseAccumulator {
     private fun collect(item: JSONObject) {
         val key = item.optString("id").ifBlank { item.toString().hashCode().toString() }
         if (!seenItems.add(key)) return
+        items += item
         when (item.optString("type")) {
             "image_generation_call" -> item.optString("result").takeIf(String::isNotBlank)?.let(images::add)
             "web_search_call" -> item.optJSONObject("action")?.optJSONArray("sources")?.let { found ->
@@ -664,15 +667,29 @@ class CodexAuthManager(context: Context) {
         onDelta: suspend (String) -> Unit = {},
     ): String = requestCodexAccumulated(payload, onDelta).result()
 
+    /**
+     * Ein Modellzug für eine eigene Werkzeugschleife (etwa die Videoanalyse): Rückgabe sind alle Ausgabe-Elemente in Reihenfolge
+     * (Denken, Werkzeugaufrufe, Text) und die verbrauchten Tokens. Ein Zug darf nur aus Werkzeugaufrufen bestehen.
+     */
+    suspend fun responsesZug(payload: JSONObject): Pair<List<JSONObject>, Long> = withContext(Dispatchers.IO) {
+        try {
+            requestCodexAccumulated(payload, textPflicht = false).let { it.items.toList() to it.tokens }
+        } catch (error: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw networkException("Die Antwort konnte nicht vollständig empfangen werden.", error)
+        }
+    }
+
     private suspend fun requestCodexAccumulated(
         payload: JSONObject,
         onDelta: suspend (String) -> Unit = {},
+        textPflicht: Boolean = true,
     ): CodexSseAccumulator {
         var attempt = 0
         while (true) {
             var deliveredText = false
             try {
-                return requestCodexResponseOnce(payloadForAttempt(payload, attempt)) { delta ->
+                return requestCodexResponseOnce(payloadForAttempt(payload, attempt), textPflicht = textPflicht) { delta ->
                     deliveredText = true
                     onDelta(delta)
                 }
@@ -761,6 +778,7 @@ class CodexAuthManager(context: Context) {
 
     private suspend fun requestCodexResponseOnce(
         payload: JSONObject,
+        textPflicht: Boolean = true,
         onDelta: suspend (String) -> Unit,
     ): CodexSseAccumulator {
         val token = validAccessToken()
@@ -822,7 +840,8 @@ class CodexAuthManager(context: Context) {
         }
         currentCoroutineContext()[TokenZaehler]?.dazu(accumulator.tokens, accumulator.ausgabeToken.toLong())
         // Prüft, ob die Antwort vollständig ist; das Ergebnis selbst holt der Aufrufer.
-        accumulator.result()
+        if (textPflicht) accumulator.result()
+        else if (!accumulator.isCompleted) throw CodexAuthException(AuthErrorKind.NETWORK, "Die OpenAI-Verbindung endete vor dem Abschluss der Antwort.")
         return accumulator
     }
 

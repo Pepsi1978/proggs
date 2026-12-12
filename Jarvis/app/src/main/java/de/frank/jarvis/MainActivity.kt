@@ -45,6 +45,7 @@ class MainActivity : FragmentActivity() {
     /** Plus-Menü der Eingabeblase: Foto aufnehmen, Fotos wählen, Dateien wählen. Die Kamera schreibt in den Cache (FileProvider). */
     private val kamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> vm.kameraZiel?.takeIf { ok }?.let { vm.anhangHinzu(listOf(it)) } }
     private val fotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { vm.anhangHinzu(it) }
+    private val video = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { vm.videoHinzu(it) } }
     private val dateien = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.anhangHinzu(it) }
 
     /** Mikrofon für „Hey Jarvis“: danach gleich lauschen. */
@@ -164,6 +165,10 @@ class MainActivity : FragmentActivity() {
         vm.fotosAnfragen = {
             vm.sperrAufschubBis = System.currentTimeMillis() + 300_000
             fotos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+        vm.videoAnfragen = {
+            vm.sperrAufschubBis = System.currentTimeMillis() + 300_000
+            video.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         }
         vm.dateienAnfragen = {
             vm.sperrAufschubBis = System.currentTimeMillis() + 300_000

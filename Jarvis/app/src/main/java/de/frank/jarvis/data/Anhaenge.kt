@@ -16,8 +16,10 @@ import java.io.File
 /** Ein Anhang einer Frage an Jarvis (Foto, Bild oder Datei), als Kopie unter `files/gespraeche/anhaenge/`. */
 data class Anhang(val pfad: String) {
     val datei get() = File(pfad)
-    /** Der Name ohne die Zeitmarke, die beim Übernehmen davorgesetzt wird. */
-    val name: String get() = datei.name.substringAfter('_')
+    /** Der Name ohne die Zeitmarke, die beim Übernehmen davorgesetzt wird (bei Videos ohne die Verweis-Endung). */
+    val name: String get() = datei.name.substringAfter('_').removeSuffix(de.frank.jarvis.video.VideoVerweis.ENDUNG)
+    /** Ein Video ist nur ein Verweis auf die Datei auf dem Handy (`.jvideo`), keine Kopie. */
+    val istVideo: Boolean get() = datei.name.endsWith(de.frank.jarvis.video.VideoVerweis.ENDUNG)
     val endung: String get() = name.substringAfterLast('.', "").lowercase()
     val istBild: Boolean get() = endung in BILDER
     /** Der Bildtyp fürs Modell; null für Formate, die das Modell nicht liest (HEIC). */
@@ -61,9 +63,30 @@ object Anhaenge {
         return File(ordner, "foto_${System.currentTimeMillis()}.jpg")
     }
 
-    /** Kopiert eine gewählte Datei in Jarvis' Speicher; Bilder werden dabei aufrecht gedreht und verkleinert. */
+    /**
+     * Ein Video als Anhang: kein Kopieren, nur ein Verweis mit dauerhafter Leseerlaubnis und den Eckdaten (Länge, Größe, Ton).
+     * Liest dabei nur die Metadaten und ein Probebild; nichts geht vor dem Senden aus dem Handy. Fehler mit verständlichem Grund.
+     */
+    fun videoUebernehmen(context: Context, uri: Uri): Result<Anhang> = runCatching {
+        val cr = context.contentResolver
+        runCatching { cr.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        var name: String? = null
+        var groesse = -1L
+        runCatching { cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst()) { name = c.getString(0); if (!c.isNull(1)) groesse = c.getLong(1) } } }
+        val info = de.frank.jarvis.video.VideoQuelle.info(context, uri)
+        var n = (name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "video").replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        if (!n.contains('.')) n += ".mp4"
+        val verweis = de.frank.jarvis.video.VideoVerweis(uri, n, groesse, info)
+        val basis = System.currentTimeMillis()
+        val ziel = generateSequence(0) { it + 1 }.map { File(ordner(context), "${basis + it}_$n${de.frank.jarvis.video.VideoVerweis.ENDUNG}") }.first { !it.exists() }
+        ziel.writeText(verweis.json().toString())
+        Anhang(ziel.path)
+    }
+
+    /** Kopiert eine gewählte Datei in Jarvis' Speicher; Bilder werden dabei aufrecht gedreht und verkleinert. Videos werden nur verwiesen. */
     fun uebernehmen(context: Context, uri: Uri): Anhang? = runCatching {
         val cr = context.contentResolver
+        if (cr.getType(uri).orEmpty().startsWith("video/")) return@runCatching videoUebernehmen(context, uri).getOrNull()
         var name = cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             ?: uri.lastPathSegment?.substringAfterLast('/') ?: "datei"
         val mime = cr.getType(uri).orEmpty()
@@ -118,6 +141,8 @@ object Anhaenge {
             val f = a.datei
             if (!f.exists()) return@forEach
             when {
+                // Videos beantwortet die Videoanalyse selbst (VideoAnalyse), sie gehen nie als Datei ans Modell.
+                a.istVideo -> text.append("\n\n[Angehängtes Video „${a.name}“]")
                 // Übernommene Bilder sind JPEG; ließ sich eines nicht umwandeln, bleibt seine Endung und damit sein Typ.
                 a.istBild && a.mime != null -> bilder += "data:${a.mime};base64," + Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
                 a.istPdf -> {
@@ -144,7 +169,8 @@ object Anhaenge {
         val seitenOrdner = File(context.cacheDir, "anhang-seiten").apply { mkdirs() }
         val grenze = System.currentTimeMillis() - 86_400_000
         seitenOrdner.listFiles()?.filter { it.lastModified() < grenze }?.forEach { runCatching { it.delete() } }
-        return anhaenge.filter { it.datei.isFile }.flatMap { a ->
+        // Ein Video ist nur ein Verweis auf dem Handy; die Programmier-Sitzung könnte damit nichts anfangen.
+        return anhaenge.filter { it.datei.isFile && !it.istVideo }.flatMap { a ->
             val seiten = if (!a.istPdf) emptyList() else runCatching { pdfSeitenDateien(a.datei, seitenOrdner) }.getOrDefault(emptyList())
             listOf(UebertragDatei(sha256(a.datei), a.name, a.datei)) + seiten.mapIndexed { i, f ->
                 UebertragDatei(sha256(f), a.name.substringBeforeLast('.') + "_Seite_${i + 1}.jpg", f)

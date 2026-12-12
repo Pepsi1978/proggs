@@ -517,9 +517,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             gespraech.take(frage).lastOrNull { it.vonMir }?.anhaenge.orEmpty()
                 .filter { de.frank.jarvis.faehigkeit.ProgrammierChat.nochNichtUebertragen(it) }.map { de.frank.jarvis.data.Anhang(it) }
         }
+        // Video im Chat: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise), die Modellwahl des Chats bleibt.
+        val videoJetzt = if (ProgrammiererVorlage.aktiv(text)) emptyList() else anhaenge.mapNotNull { de.frank.jarvis.video.VideoVerweis.von(it) }
+        val videoVorher = if (videoJetzt.isEmpty() && anhaenge.isEmpty() && !ProgrammiererVorlage.aktiv(text) && agent.auth.isConnected) videoImGespraech(frage) else null
         runde.job = viewModelScope.launch(de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
             var art = "antwort"
             val antwort = try {
+                val videoFrage = if (text == ANHANG_PLATZHALTER) "" else text
+                val videoText = when {
+                    videoJetzt.isNotEmpty() -> de.frank.jarvis.video.VideoAnalyse.beantworten(getApplication(), agent.auth, videoJetzt, videoFrage, null) { runde.zeige(it) }
+                    // Anschlussfrage nur, wenn das Video hier noch lesbar ist (auf dem Tablet ist ein Handy-Video aus dem Abgleich es nicht).
+                    videoVorher != null -> videoVorher.first.filter { v -> withContext(Dispatchers.IO) { de.frank.jarvis.video.VideoAnalyse.erreichbar(getApplication(), v) } }
+                        .takeIf { it.isNotEmpty() }?.let { de.frank.jarvis.video.VideoAnalyse.beantworten(getApplication(), agent.auth, it, videoFrage, videoVorher.second) { s -> runde.zeige(s) } }
+                    else -> null
+                }
+                videoText ?: run {
                 // Ein Programmierauftrag muss die Dateien nicht erst durchs Modell schicken (kostet Zeit und Tokens): Sie gehen direkt an die Sitzung.
                 val programmierer = de.frank.jarvis.faehigkeit.ProgrammiererVorlage.aktiv(text)
                 val beilage = if (anhaenge.isEmpty() || programmierer) null else withContext(Dispatchers.IO) { de.frank.jarvis.data.Anhaenge.fuersModell(anhaenge) }
@@ -550,6 +562,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     beiAntwortBeginn = if (!einstellungen.dynamischesDesign) null else { stoff -> viewModelScope.launch(Dispatchers.Main) { gestaltungFrueh(runde, stoff) } },
                     beiTokenlimit = { stand -> runde.wartet = true; if (try { tokenlimitFragen(stand) } finally { runde.wartet = false }) null else "Tokenlimit von ${Einstellungen.tokenlimitLabel(stand.tokenGrenze)} erreicht, von Frank abgebrochen" })
                     ?: (if (!agent.verbunden) JarvisAgent.NICHT_VERBUNDEN else agent.ersatzText(grund)).also { art = "fehler" }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1160,6 +1173,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Wohin die Kamera das Foto schreibt; im ViewModel, damit es ein Auf- oder Zuklappen während der Aufnahme übersteht. */
     var kameraZiel: android.net.Uri? = null
     var fotosAnfragen: () -> Unit = {}
+    var videoAnfragen: () -> Unit = {}
     var dateienAnfragen: () -> Unit = {}
     /** Gewählte Plugins (vorbereitet: Kennungen aus [de.frank.jarvis.ui.Plugins.alle]). */
     val aktivePlugins = mutableStateListOf<String>()
@@ -1193,6 +1207,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (neu.size < uris.size.coerceAtMost(10)) meldung = "Nicht jede Datei ließ sich übernehmen."
             anhaenge += neu
         }
+    }
+
+    /** Übernimmt ein Video als Anhang (nur Verweis und Eckdaten, kein Upload vor dem Senden); nicht lesbare Videos mit Grund melden. */
+    fun videoHinzu(uri: android.net.Uri) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { de.frank.jarvis.data.Anhaenge.videoUebernehmen(getApplication(), uri) }
+                .onSuccess { anhaenge += it }
+                .onFailure { meldung = (it as? de.frank.jarvis.video.VideoFehler)?.message ?: "Das Video ließ sich nicht übernehmen." }
+        }
+    }
+
+    /**
+     * Anschlussfrage zu einem Video: die Videos der letzten Nachricht mit Video in diesem Gespräch (höchstens 8 Nachrichten
+     * zurück) und der Austausch seither. Ob die neue Nachricht das Video überhaupt betrifft, entscheidet Astra (sonst normaler Weg).
+     */
+    private fun videoImGespraech(frage: Int): Pair<List<de.frank.jarvis.video.VideoVerweis>, String>? {
+        val j = (frage - 1 downTo maxOf(0, frage - 8)).firstOrNull { i -> gespraech.getOrNull(i)?.let { n -> n.vonMir && n.anhaenge.any { it.endsWith(de.frank.jarvis.video.VideoVerweis.ENDUNG) } } == true } ?: return null
+        val videos = gespraech[j].anhaenge.mapNotNull { de.frank.jarvis.video.VideoVerweis.von(de.frank.jarvis.data.Anhang(it)) }
+        if (videos.isEmpty()) return null
+        val bisher = gespraech.subList(j, frage).joinToString("\n") { n -> (if (n.vonMir) "Frank: " else "Jarvis: ") + n.text.take(if (n.vonMir) 600 else 2500) }
+        return videos to bisher
     }
 
     fun anhangWeg(a: de.frank.jarvis.data.Anhang) { anhaenge.remove(a); runCatching { a.datei.delete() } }

@@ -42,6 +42,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Check
@@ -383,6 +385,7 @@ fun EingabeBlase(vm: AppViewModel, modifier: Modifier = Modifier, platzOben: Dp 
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             MenueZeile(Icons.Rounded.PhotoCamera, "Kamera") { plusOffen = false; vm.kameraAnfragen() }
             MenueZeile(Icons.Rounded.PhotoLibrary, "Fotos") { plusOffen = false; vm.fotosAnfragen() }
+            MenueZeile(Icons.Rounded.VideoLibrary, "Video") { plusOffen = false; vm.videoAnfragen() }
             MenueZeile(Icons.Rounded.Folder, "Dateien") { plusOffen = false; vm.dateienAnfragen() }
             if (vm.nachtragMoeglich) {
                 // Im Programmiergespräch: etwa einen Zentimeter neben „Programmierer“ der Knopf „+ Nachtrag“; er setzt „Nachtrag:“ vor den Text.
@@ -887,8 +890,11 @@ fun Wellen(farbe: Color, modifier: Modifier = Modifier, pegel: Float = 0f, beweg
 @Composable
 fun AnhangKachel(a: Anhang, groesse: Dp) {
     val f = LocalFarben.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val video = remember(a.pfad) { de.frank.jarvis.video.VideoVerweis.von(a) }
     val bild by produceState<ImageBitmap?>(null, a.pfad) {
-        if (a.istBild) value = withContext(Dispatchers.IO) {
+        if (video != null) value = withContext(Dispatchers.IO) { de.frank.jarvis.video.VideoQuelle.vorschau(ctx, video.uri, 400)?.asImageBitmap() }
+        else if (a.istBild) value = withContext(Dispatchers.IO) {
             runCatching {
                 val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(a.pfad, o)
@@ -900,7 +906,15 @@ fun AnhangKachel(a: Anhang, groesse: Dp) {
     }
     val form = RoundedCornerShape(14.dp)
     val b = bild
-    if (b != null) {
+    if (video != null) {
+        // Video: Vorschaubild (oder dunkle Fläche) mit Abspielzeichen und Länge; die Datei selbst bleibt auf dem Handy.
+        Box(Modifier.size(groesse).clip(form).background(Color.Black), contentAlignment = Alignment.Center) {
+            if (b != null) Image(b, a.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            Icon(Icons.Rounded.PlayCircle, "Video", tint = Color.White, modifier = Modifier.size(groesse * 0.4f))
+            Text(de.frank.jarvis.video.VideoQuelle.zeit(video.info.dauerMs / 1000.0), color = Color.White, fontSize = 10.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 3.dp))
+        }
+    } else if (b != null) {
         Image(b, a.name, Modifier.size(groesse).clip(form), contentScale = ContentScale.Crop)
     } else {
         Column(Modifier.widthIn(min = groesse, max = groesse * 2.2f).size(height = groesse, width = groesse * 2f).clip(form).background(f.flaeche).padding(8.dp), verticalArrangement = Arrangement.Center) {
