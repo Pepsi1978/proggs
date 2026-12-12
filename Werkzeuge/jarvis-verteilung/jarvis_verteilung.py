@@ -15,7 +15,7 @@ Run (`auto`/`pruefen`) only when the card is checked in the opened update center
 3. Den Rest beansprucht der Rechner atomar über einen Push ins Verteil-Buch (`daten/`, eine Datei je Quelle und
    Plattform): Wird der Push abgelehnt, hat ein anderer Rechner gewonnen. Danach startet genau eine Claude-Code-Sitzung
    (OpenLauncher, Opus 5.5, Minimal, Standardmodus, Effort High) mit Prüfung, Portierung, Funktionsgleichstand, Tests,
-   Brückenprüfung (CLI, Handy, Hostinger, andere Rechner), kurzer Optimierungsphase mit Advisor und dem sehr ausführlichen Review.
+   Brückenprüfung (CLI, Handy, Hostinger, andere Rechner, Handy-Jarvis zu seinen Apps samt Logikfehlern), kurzer Optimierungsphase mit Advisor und dem sehr ausführlichen Review.
    Die Sitzung meldet ihr Ergebnis mit `melden` zurück: freigegeben (nur mit Review ok und Tests ok), übersprungen
    (mit Grund) oder blockiert.
 4. Installieren, wenn der Quellstand neuer ist als der installierte und nichts sperrt (laufende oder blockierte
@@ -640,6 +640,15 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         "frische Fehler) und die MCP-Werkzeuge des Handys in der App.",
         f"   c) PC-Brücke für Programmieraufträge vom Handy: läuft sie, und ist `{log_bruecke}` ohne frische Fehler? Dazu {wecker}.",
         "   d) Hostinger-Server: Relay erreichbar und `ssh root@168.231.83.205 cat /home/jarvis/.openlauncher/repo-status.json` zeigt `\"ok\": true`.",
+        "   e) Handy-Jarvis ⇄ seine Apps (Franks Vorgabe vom 12.12.2026: Das Handy ist die Zentrale, von dort müssen alle Brücken in alle Richtungen "
+        "einwandfrei laufen; das Tablet trägt dieselbe App): `jarvis_status` muss jede angebundene App als „bereit“ melden. Dann `logbuch_lesen` mit "
+        "art=fehler, art=netz und art=dauer (tage=2) auswerten: wiederkehrende Fehler je App oder Werkzeug, abgelehnte Aufrufe (etwa eine Kennung oder ein "
+        "Parameter, den eine Desktop-Fassung schickt und das Handy nicht kennt), Zeitüberschreitungen, auffällig langsame Abläufe und Logikfehler (falsch "
+        "eingeordnete Fehlerursachen, doppelte Einträge, Meldungen, die nicht zur Ursache passen, Fehler, die still als Erfolg gelten). Je Befund Ursache "
+        "und Fundstelle im Code belegen (`Jarvis/app/src/main/java/…` bzw. die Desktop-Fassungen) und mit dem Advisor bewerten. Liegt die Ursache in "
+        f"{ordner}, behebe sie dort wie in Schritt 2; Ursachen in der Handy-App nennst du mit Datei, Zeile und konkretem Vorschlag im Abschlussbericht "
+        "(kein Android-Bau in dieser Sitzung). Nur lesend über die Jarvis-Werkzeuge, keine Eingriffe am Handy oder Tablet. Einmalige Störungen fremder "
+        "Dienste (etwa ein 503 des Wetterdienstes) sind kein Brückenfehler; ein abgelaufener Schlüssel ist einer, den nur Frank beheben kann: nennen.",
         f"   Ist eine Brücke dieses Rechners gestört: Ursache belegen und dauerhaft beheben, entweder im App-Kanal in {ordner} oder in der eigenen Brückenseite "
         f"dieser Plattform ({', '.join(f'`{b}`' for b in BRUECKEN_DATEIEN[plattform])}); die Seite der anderen Plattform und die gemeinsamen Helfer in "
         "`Jarvis/werkzeuge/pc-bruecke` fasst du nicht an, dort nennst du den nötigen Gleichzug im Abschlussbericht. Eine geänderte Brückenseite testest du hier: "
@@ -667,8 +676,8 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"(`{skript} Werkzeuge/jarvis-verteilung/jarvis_verteilung.py auto --jetzt` darfst du am Ende einmal starten).",
         "10. Keine fremden geänderten Dateien mitcommitten, nur die eigenen Pfade stagen. Kein Android-Bau, kein APK-Update: diese Sitzung ändert nur "
         + ordner + ", die eigene Brückenseite oben und den Almanach unter `bugs/`. Neustart-Hinweise und Freigaben für CLI-kritische Updates nicht anfassen.",
-        "11. Abschlussbericht: Portierung je Commit, Brückentabelle (Brücke, Richtung, ok oder Fehler, Antwortzeit), Optimierung mit vorher und nachher, "
-        "offene Lücken im Funktionsgleichstand und Defekte außerhalb dieses Rechners.",
+        "11. Abschlussbericht: Portierung je Commit, Brückentabelle (Brücke, Richtung, ok oder Fehler, Antwortzeit), Befunde der Handy-App-Brücken "
+        "aus 4e (Ursache, Fundstelle, Vorschlag), Optimierung mit vorher und nachher, offene Lücken im Funktionsgleichstand und Defekte außerhalb dieses Rechners.",
     ]
     return "\n".join(zeilen) + "\n"
 
