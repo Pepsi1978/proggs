@@ -34,7 +34,8 @@ public sealed partial class HauptViewModel : ObservableObject
             ["opencodesitzung"] = new OpenCodeSitzungAktualisierer(),
             ["jarvisverteilung"] = new JarvisVerteilungAktualisierer(),
             ["kimodelle"] = new KiModelleAktualisierer(),
-            ["flaschenhals"] = new FlaschenhalsAktualisierer()
+            ["flaschenhals"] = new FlaschenhalsAktualisierer(),
+            ["uzoptimierer"] = new UzOptimiererAktualisierer()
         };
 
     public HauptViewModel()

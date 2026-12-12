@@ -540,6 +540,23 @@
       "parallel": true
     },
     {
+      "id": "updatezentrale-optimierer",
+      "name": "UpdateZentrale-Optimierer",
+      "gruppe": "Eigene Werkzeuge",
+      "beschreibung": "Prüft alle 8 Tage die Update-Zentrale selbst (Windows und Mac, jede Karte, auch die großen Updates wie Jarvis, OpenLauncher und die Zentrale): Fehler, Logikfehler, Flaschenhälse. Eine OpenLauncher-Sitzung (neuestes Opus, Effort max, Berater neuestes Fable) behebt und verbessert sie bei gleicher Qualität und schließt mit einem Code-Review mit bis zu 100 Befunden ab.",
+      "art": "uzoptimierer",
+      "prozesse": [],
+      "helferProzesse": [],
+      "beendenVorUpdate": false,
+      "neuStartenNachUpdate": false,
+      "zeitlimitMinuten": 10,
+      "akzent": "#7C3AED",
+      "hinweis": "Fällig, wenn die letzte Prüfung mindestens 8 Tage her ist – auf irgendeinem Rechner (Power-PC, HP-Laptop, Mac). Nur ein Rechner startet die Sitzung (Anspruch per Push ins Buch Werkzeuge/updatezentrale-optimierer/daten); sie läuft mit dem neuesten Opus aus dem OpenLauncher, Profil minimal, Schnellmodus, Effort max. Die Karte zeigt letzte und nächste Prüfung.",
+      "uebernahmeText": "Eine OpenLauncher-Sitzung prüft die Update-Zentrale auf Fehler, Logikfehler und Flaschenhälse, verbessert sie mit dem Berater und meldet sich danach als erledigt; dann ist die Karte 8 Tage lang aktuell.",
+      "dauerSchaetzungSekunden": 30,
+      "parallel": true
+    },
+    {
       "id": "bionic",
       "name": "Bionic",
       "gruppe": "KI-Anwendungen",

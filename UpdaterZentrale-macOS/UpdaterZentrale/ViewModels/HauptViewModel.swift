@@ -22,7 +22,8 @@ final class HauptViewModel {
         "opencodesitzung": OpenCodeSitzungAktualisierer(),
         "jarvisverteilung": JarvisVerteilungAktualisierer(),
         "kimodelle": KiModelleAktualisierer(),
-        "flaschenhals": FlaschenhalsAktualisierer()
+        "flaschenhals": FlaschenhalsAktualisierer(),
+        "uzoptimierer": UzOptimiererAktualisierer()
     ]
 
     /// Wird nach jeder Aenderung gefeuert, die das Fenster neu zeichnen muss.

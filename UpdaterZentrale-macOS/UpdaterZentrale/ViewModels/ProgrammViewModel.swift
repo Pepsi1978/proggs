@@ -74,6 +74,7 @@ final class ProgrammViewModel {
         case "jarvisverteilung": return "Jarvis-Verteilung"
         case "kimodelle": return "KI-Modell-Updater"
         case "flaschenhals": return "Wöchentliche Regel-Konsolidierung"
+        case "uzoptimierer": return "UpdateZentrale-Prüfung alle 8 Tage"
         default: return eintrag.art
         }
     }
@@ -175,7 +176,7 @@ final class ProgrammViewModel {
     /// Das Update selbst ist eine CLI-Sitzung (OpenCode, KI-Modelle): keine Uebergabe, kein Abbruch, "Sitzung baut".
     static func istSitzungsArt(_ art: String) -> Bool {
         let a = art.lowercased()
-        return a == "opencodesitzung" || a == "kimodelle" || a == "flaschenhals"
+        return a == "opencodesitzung" || a == "kimodelle" || a == "flaschenhals" || a == "uzoptimierer"
     }
 
     var kannAnCliUebergeben: Bool { aktionBetont && !Self.istSitzungsArt(eintrag.art) }
@@ -752,6 +753,8 @@ final class ProgrammViewModel {
             return KiModelleAktualisierer.befehlsbeschreibung
         case "flaschenhals":
             return FlaschenhalsAktualisierer.befehlsbeschreibung
+        case "uzoptimierer":
+            return UzOptimiererAktualisierer.befehlsbeschreibung
         case "jarvisverteilung":
             return "python3 Werkzeuge/jarvis-verteilung/jarvis_verteilung.py installieren"
         default:
