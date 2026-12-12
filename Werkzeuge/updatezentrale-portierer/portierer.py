@@ -79,10 +79,26 @@ def jetzt() -> str:
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+_HOST = ""
+
+
 def host() -> str:
-    # Ohne DNS-Suffix: macOS meldet je nach Netz „Mac.lan“, „Mac.fritz.box“ oder „Mac.local“. Wechselte der Name
-    # zwischen `starten` und `melden`, hielte `melden` den eigenen Anspruch für fremd und ließe ihn bis zum Verfall stehen.
-    return os.environ.get("UZPORT_HOST") or socket.gethostname().split(".")[0] or socket.gethostname()
+    """Stabiler Rechnername. macOS ohne gesetzten HostName meldet über gethostname(), was Router oder DHCP vergeben
+    („Mac.lan“, in einem anderen Netz „MacBook-Air-von-Frank.local“). Wechselte der Name zwischen `starten` und `melden`,
+    hielte `melden` den eigenen Anspruch für fremd und ließe ihn bis zum Verfall als „läuft“ stehen. Am Mac deshalb der
+    feste LocalHostName aus den Systemeinstellungen, sonst der Name ohne DNS-Suffix."""
+    global _HOST
+    if os.environ.get("UZPORT_HOST"):
+        return os.environ["UZPORT_HOST"]
+    if not _HOST:
+        if sys.platform == "darwin":
+            try:
+                r = subprocess.run(["/usr/sbin/scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=10)
+                _HOST = r.stdout.strip() if r.returncode == 0 else ""
+            except (OSError, subprocess.SubprocessError):
+                _HOST = ""
+        _HOST = _HOST or socket.gethostname().split(".")[0] or socket.gethostname()
+    return _HOST
 
 
 def zeitpunkt(iso) -> dt.datetime | None:
