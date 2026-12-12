@@ -71,6 +71,8 @@ public static class A2uiLayout
         public sealed record Merkmale(IReadOnlyList<(string Bezeichnung, string Wert)> Eintraege) : Knoten;
         public sealed record Hinweis(string Inhalt, Ton Ton) : Knoten;
         public sealed record Quelle(string Titel, string Url) : Knoten;
+        /// <summary>Nur beim Entstehen (`PruefenTeil`): ein schon genannter, aber noch nicht geschriebener Baustein. Nie gespeichert.</summary>
+        public sealed record Platzhalter : Knoten;
     }
 
     /// <summary>Ganz = verletzt eine Grenze (Tiefe, Zyklus, Menge): kostet das ganze Layout, sonst nur den einen Baustein.</summary>
@@ -113,6 +115,15 @@ public static class A2uiLayout
     {
         var t = roh.TrimStart();
         return t.StartsWith('[') && roh.Contains("\"createSurface\"") && (roh.Contains(Katalog) || roh.Contains(Katalog.Replace("/", "\\/")));
+    }
+
+    /// <summary>Zwischenstand beim Entstehen: die bisher vollständig geschriebenen Bausteine, ab „root“ gebaut. Genannte, aber noch fehlende
+    /// Kinder werden `Platzhalter`, damit eine Reihe nicht von einer auf drei Karten springt. Dieselben Prüfungen wie `Pruefen`
+    /// (Adressen nur mit adresseErlaubt); null = noch kein root oder (noch) ungültig.</summary>
+    public static Knoten? PruefenTeil(List<object?> bausteine, Func<string, bool> adresseErlaubt)
+    {
+        try { return new Leser(bausteine, adresseErlaubt, teilweise: true).Wurzel(); }
+        catch (Exception) { return null; }
     }
 
     /// <summary>Prüft ein Layout. adresseErlaubt (nur beim Entstehen der Antwort): Bilder und Quellen, deren Adresse nicht wörtlich in einem
@@ -199,12 +210,14 @@ public static class A2uiLayout
         private int gebaut;
         private int zeichen;
         private readonly Func<string, bool>? adresseErlaubt;
+        private readonly bool teilweise;
         /// <summary>Einzelne fehlerhafte Inhaltsbausteine fallen heraus statt des ganzen Layouts; der Grund steht hier fürs Logbuch.</summary>
         public List<string> Ausgelassen { get; } = new();
 
-        public Leser(List<object?> liste, Func<string, bool>? adresseErlaubt)
+        public Leser(List<object?> liste, Func<string, bool>? adresseErlaubt, bool teilweise = false)
         {
             this.adresseErlaubt = adresseErlaubt;
+            this.teilweise = teilweise;
             if (liste.Count > MaxBausteine) throw new Ungueltig($"mehr als {MaxBausteine} Bausteine");
             for (var i = 0; i < liste.Count; i++)
             {
@@ -218,6 +231,7 @@ public static class A2uiLayout
 
         public Knoten Wurzel()
         {
+            if (teilweise && !nachId.ContainsKey("root")) throw new Ungueltig("root fehlt noch");
             var start = nachId.ContainsKey("root") ? "root" : reihenfolge.FirstOrDefault() ?? throw new Ungueltig("keine Bausteine");
             var pfad = new HashSet<string>();
             return Baustein(start, 0, pfad)
@@ -233,7 +247,7 @@ public static class A2uiLayout
             {
                 gebaut++;
                 if (gebaut > MaxBausteine) throw new Ungueltig("zu viele Bausteine", ganz: true);
-                if (!nachId.TryGetValue(id, out var b)) return Weg(id, "Baustein fehlt");
+                if (!nachId.TryGetValue(id, out var b)) return teilweise ? new Knoten.Platzhalter() : Weg(id, "Baustein fehlt");
                 // Inhaltsfehler (unbekannter Typ, Aktion, kaputte Werte) kosten nur diesen Baustein; Grenzen und Zyklen das ganze Layout.
                 try { return Inhalt(b, tiefe, pfad); }
                 catch (Ungueltig u) when (!u.Ganz) { return Weg(id, u.Message); }
@@ -563,7 +577,7 @@ public static class A2uiLayout
                 case Knoten.Spalte s: o["component"] = "Column"; o["children"] = Kinder(s.Kinder); break;
                 case Knoten.Liste l: o["component"] = "List"; o["children"] = Kinder(l.Kinder); o["direction"] = l.Waagerecht ? "horizontal" : "vertical"; break;
                 case Knoten.Karte c: o["component"] = "Card"; o["child"] = Neu(c.Kind); if (c.Ton is { } ct) o["tone"] = Roh(ct); break;
-                case Knoten.Trenner: o["component"] = "Divider"; break;
+                case Knoten.Trenner or Knoten.Platzhalter: o["component"] = "Divider"; break;
                 case Knoten.Tabelle tb: o["component"] = "Table"; o["columns"] = tb.Spalten.ToList(); o["rows"] = tb.Zeilen.Select(r => r.ToList()).ToList(); break;
                 case Knoten.Diagramm d:
                     o["component"] = "Chart"; o["chartType"] = Roh(d.Art); o["title"] = d.Titel; o["labels"] = d.Beschriftungen.ToList(); o["unit"] = d.Einheit;
@@ -595,16 +609,16 @@ public static class A2uiLayout
         try { return JSON.Text(folge); } catch { return ""; }
     }
 
-    /// <summary>Auftrag an den Gestalter (eigener Modellschritt NACH der fertigen Antwort, getippt wie gesprochen): Die Antwort selbst,
-    /// ihre Sprachausgabe und das Hauptmodell bleiben dadurch genau wie im klassischen Design; das Layout kommt danach dazu.</summary>
+    /// <summary>Auftrag an den Gestalter (eigener Modellschritt, früh parallel zur Antwort oder nach ihr, getippt wie gesprochen): Die Antwort
+    /// selbst, ihre Sprachausgabe und das Hauptmodell bleiben dadurch genau wie im klassischen Design; das Layout kommt dazu.</summary>
     public static readonly string Gestalter = """
-    Du bist der UI-Gestalter von Jarvis (Franks Assistent-App, hier {{NAME}} auf seinem {{RECHNER}}). Du bekommst Franks Frage, Jarvis' fertige Textantwort und das Material, aus dem sie entstand. Baue daraus eine echte, visuell starke Oberfläche nach Google A2UI v0.9, die den Inhalt auf einen Blick erfassbar macht, ähnlich einem modernen Dashboard: eigenständige Karten mit farbigen Hintergründen, große Kennzahlen, Fortschrittsbalken und -ringe, Kreis- und Ringdiagramme für Anteile, Verlaufskurven, Balken für Vergleiche, Tabellen, Bilder, Plaketten und Hinweise. Kein Fließtext-Abklatsch: Wandle Zahlen, Listen, Vergleiche und Bewertungen in passende Bausteine; Fließtext nur kurz als Einordnung (body, höchstens zwei Sätze je Karte).
+    Du bist der UI-Gestalter von Jarvis (Franks Assistent-App, hier {{NAME}} auf seinem {{RECHNER}}). Du bekommst Franks Frage, das Material (Werkzeug-Ergebnisse) und Jarvis' Textantwort; schreibt Jarvis sie noch parallel aus demselben Material, fehlt sie: Dann gestalte aus Frage und Material, der Text steht als Volltext unter deiner Oberfläche; zeige in diesem Fall nur Daten und Fakten aus dem Material (Kennzahlen, Verläufe, Vergleiche, Tabellen, Anteile), keine eigenen Bewertungen, Empfehlungen, Plaketten mit Urteil oder Callouts, und Töne nur nach Zielwerten, die im Material stehen. Baue daraus eine echte, visuell starke Oberfläche nach Google A2UI v0.9, die den Inhalt auf einen Blick erfassbar macht, ähnlich einem modernen Dashboard: eigenständige Karten mit farbigen Hintergründen, große Kennzahlen, Fortschrittsbalken und -ringe, Kreis- und Ringdiagramme für Anteile, Verlaufskurven, Balken für Vergleiche, Tabellen, Bilder, Plaketten und Hinweise. Kein Fließtext-Abklatsch: Wandle Zahlen, Listen, Vergleiche und Bewertungen in passende Bausteine; Fließtext nur kurz als Einordnung (body, höchstens zwei Sätze je Karte).
 
     Antworte mit GENAU einem JSON-Objekt und sonst nichts:
     {"components": [ … ]}
     Nur wenn die Antwort lediglich eine kurze Bestätigung, Rückfrage oder ein einzelner Satz ohne Struktur ist: {"keine": true}
 
-    components ist eine flache Liste; jeder Baustein hat "id" und "component"; der mit id "root" ist die Wurzel (meist eine Column); Kinder nennst du per id. Erlaubt sind nur:
+    components ist eine flache Liste; jeder Baustein hat "id" und "component"; der mit id "root" ist die Wurzel (meist eine Column); Kinder nennst du per id. Die Oberfläche wird schon gezeichnet, während du schreibst: root ZUERST, danach jeden Baustein direkt nach seinem Eltern-Baustein in Lesereihenfolge von oben nach unten (Tiefensuche, Geschwister in Anzeigereihenfolge), die wichtigste Aussage und Kennzahlen zuerst. Erlaubt sind nur:
     - Text: "text", "variant" (h2, h3, h4, body, caption)
     - Column / Row: "children" [ids]. Row = nebeneinander (in schmalen Fenstern wischbar), ideal für 2–4 Kennzahl-Karten oder Vergleichskarten.
     - List: "children" [ids], "direction" ("vertical" oder "horizontal")
@@ -619,7 +633,7 @@ public static class A2uiLayout
     - Callout: "text", "tone" (info, positive, warning, negative) = Empfehlung oder Warnung
     - Image: "url" (nur https-Adressen, die wörtlich im Material stehen; nie erfinden), "description", "variant" (smallFeature, mediumFeature, largeFeature)
     - Source: "title", "url" (nur echte Quellen aus dem Material)
-    Regeln: Zahlen und Fakten NUR aus Antwort und Material, nichts erfinden, nichts weglassen, was Frank wissen muss. Keine Knöpfe, keine Aktionen, keine Datenbindung, kein Markdown. Höchstens 120 Bausteine. Deutsche Texte, kurze Beschriftungen.
+    Regeln: Zahlen und Fakten NUR aus Antwort (falls vorhanden) und Material, nichts erfinden, nichts weglassen, was Frank wissen muss. Keine Knöpfe, keine Aktionen, keine Datenbindung, kein Markdown. Höchstens 120 Bausteine. Deutsche Texte, kurze Beschriftungen.
     Aufbau-Vorbild Gesundheits-Dashboard: root Column → Card(accent) mit h2-Titel und caption; Row aus 3 Card mit je Metric (HRV, Ruhepuls, VO2max, Ton nach Ziel); Card mit Progress-Ringen (Erholung, Schlafziel); Card mit Chart line (Verlauf); Card mit Chart donut (Schlafphasen); Callout mit Empfehlung.
     Aufbau-Vorbild Vergleich: root Column → h2 → Row aus je einer Card pro Kandidat (Image, h3, Metric Preis, KeyValue, Badge) → Chart bar mit der wichtigsten Vergleichsgröße → Callout mit Empfehlung.
     """.Replace("{{NAME}}", AppInfo.Name).Replace("{{RECHNER}}", AppInfo.Rechner);

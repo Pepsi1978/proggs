@@ -12,32 +12,64 @@ using Ton = JarvisWindows.A2uiLayout.Ton;
 
 namespace JarvisWindows;
 
-/// <summary>Antworten, deren Layout der Gestalter gerade baut (Nachrichten-ids); der Chat zeigt dazu „Jarvis gestaltet die Antwort …“.
-/// Nur auf dem Hauptfaden.</summary>
+/// <summary>Dynamisches Design: entstehende Oberflächen je Antwort (Nachrichten-id), bis ihr Endlayout an der Nachricht hängt. Nur im
+/// Speicher, nie gespeichert. Nur auf dem Hauptfaden.</summary>
 public sealed class A2uiGestaltung : Beobachtbar
 {
     public static A2uiGestaltung Shared { get; } = new();
-    private readonly HashSet<Guid> gerade = new();
-    public IReadOnlyCollection<Guid> Gerade => gerade;
-    public bool Gestaltet(Guid id) => gerade.Contains(id);
-    public void Beginne(Guid id) { if (gerade.Add(id)) Melde(nameof(Gerade)); }
-    public void Ende(Guid id) { if (gerade.Remove(id)) Melde(nameof(Gerade)); }
+    private readonly Dictionary<Guid, A2uiEntwurf> entwuerfe = new();
+    public IReadOnlyDictionary<Guid, A2uiEntwurf> Entwuerfe => entwuerfe;
+
+    /// <summary>Die entstehende Oberfläche zu einer Antwort (null = keine oder ohne Layout geendet).</summary>
+    public A2uiEntwurf? Entwurf(Guid id) => entwuerfe.TryGetValue(id, out var e) && !e.OhneLayout ? e : null;
+    public bool Hat(Guid id) => entwuerfe.ContainsKey(id);
+    public void Setze(Guid id, A2uiEntwurf e) { entwuerfe[id] = e; Melde(nameof(Entwuerfe)); }
+    /// <summary>Entfernt nur genau diesen Entwurf (ein neuerer für dieselbe Antwort bleibt).</summary>
+    public void Entferne(Guid id, A2uiEntwurf e)
+    {
+        if (entwuerfe.TryGetValue(id, out var x) && ReferenceEquals(x, e)) { entwuerfe.Remove(id); Melde(nameof(Entwuerfe)); }
+    }
 }
 
 /// <summary>Eine Antwort im dynamischen Design: oben die geprüfte Darstellung, darunter aufklappbar der vollständige Text (derselbe wie im
 /// klassischen Design; Kopieren und Vorlesen nutzen ihn unverändert). Die Breite entscheidet: In schmalen Fenstern werden
-/// Vergleiche wischbar, in breiten stehen sie nebeneinander.</summary>
+/// Vergleiche wischbar, in breiten stehen sie nebeneinander.
+/// Entsteht die Oberfläche noch (entwurf, wurzel null), wächst sie hier Baustein für Baustein; das Endlayout ersetzt sie an
+/// derselben Stelle (`Endlayout`), ohne Umbau des Texts. Kam der Text vor dem ersten Baustein oder gestaltet der Gestalter früh
+/// (nur Daten), bleibt er offen.</summary>
 public sealed class DynamischeAntwort : Border
 {
-    private readonly string text;
-    private readonly Decorator knopfPlatz = new(), textPlatz = new();
+    private string text;
+    private readonly Decorator flaechePlatz = new(), knopfPlatz = new(), textPlatz = new();
+    private MarkdownText? markdown;
     private bool textOffen;
+    /// <summary>Die entstehende Oberfläche, die diese Antwort gerade zeigt (null = Endlayout oder Vorschau).</summary>
+    public A2uiEntwurf? Entwurf { get; private set; }
 
-    public DynamischeAntwort(Knoten wurzel, string text)
+    public DynamischeAntwort(Knoten wurzel, string text) : this(wurzel, null, text) { }
+
+    public DynamischeAntwort(Knoten? wurzel, A2uiEntwurf? entwurf, string text)
     {
         this.text = text;
-        Child = V(10, A2uiBaustein.Baue(wurzel), knopfPlatz, textPlatz);
-        Umschalten(false);
+        Child = V(10, flaechePlatz, knopfPlatz, textPlatz);
+        if (wurzel != null) flaechePlatz.Child = A2uiBaustein.Baue(wurzel);
+        else if (entwurf != null) { Entwurf = entwurf; flaechePlatz.Child = new EntstehendeFlaeche(entwurf); }
+        Umschalten(entwurf != null && (entwurf.Wurzel == null || entwurf.Frueh));
+    }
+
+    /// <summary>Der Text wächst noch (die Antwort wird geschrieben, während die Oberfläche entsteht).</summary>
+    public void SetzeText(string neu)
+    {
+        if (neu == text) return;
+        text = neu;
+        if (markdown != null) markdown.Text = neu;
+    }
+
+    /// <summary>Das geprüfte Endlayout ersetzt die entstehende Oberfläche an derselben Stelle; der Text behält seinen Zustand.</summary>
+    public void Endlayout(Knoten wurzel)
+    {
+        Entwurf = null;
+        flaechePlatz.Child = A2uiBaustein.Baue(wurzel);
     }
 
     private void Umschalten(bool offen)
@@ -47,8 +79,61 @@ public sealed class DynamischeAntwort : Border
         var flaeche = new Border { Child = knopf, Background = Farbe.Klar, Padding = new Thickness(2, 4, 2, 4), HorizontalAlignment = HorizontalAlignment.Left };
         flaeche.Klick(() => Umschalten(!textOffen));
         knopfPlatz.Child = flaeche;
-        textPlatz.Child = offen ? new MarkdownText(text, 15) : null;
+        markdown = offen ? new MarkdownText(text, 15) : null;
+        textPlatz.Child = markdown;
         textPlatz.Visibility = offen ? Visibility.Visible : Visibility.Collapsed;
+    }
+}
+
+/// <summary>Die Oberfläche, während der Gestalter sie schreibt: Fortschrittszeile (Bausteine, Sekunden) und darunter, was schon fertig ist.
+/// Noch fehlende, schon genannte Bausteine stehen als pulsierende Platzhalter da.</summary>
+public sealed class EntstehendeFlaeche : Border
+{
+    private readonly A2uiEntwurf entwurf;
+    private readonly Decorator zeilePlatz = new(), inhaltPlatz = new();
+    private readonly System.Windows.Threading.DispatcherTimer uhr = new() { Interval = TimeSpan.FromSeconds(1) };
+    private TextBlock? zeile;
+    private Knoten? gezeigt;
+
+    public EntstehendeFlaeche(A2uiEntwurf entwurf)
+    {
+        this.entwurf = entwurf;
+        Child = V(10, zeilePlatz, inhaltPlatz);
+        uhr.Tick += (_, _) => Zeile();
+        Loaded += (_, _) => { entwurf.PropertyChanged += Geaendert; Zeichne(); if (!entwurf.Fertig) uhr.Start(); };
+        Unloaded += (_, _) => { entwurf.PropertyChanged -= Geaendert; uhr.Stop(); };
+        Zeichne();
+    }
+
+    private void Geaendert(object? s, System.ComponentModel.PropertyChangedEventArgs e) => Zeichne();
+
+    private void Zeichne()
+    {
+        if (!ReferenceEquals(gezeigt, entwurf.Wurzel) && entwurf.Wurzel is { } w)
+        {
+            gezeigt = w;
+            inhaltPlatz.Child = A2uiBaustein.Baue(w);
+        }
+        Zeile();
+    }
+
+    private void Zeile()
+    {
+        if (entwurf.Fertig)
+        {
+            uhr.Stop();
+            zeilePlatz.Child = null;
+            zeilePlatz.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (zeile == null)
+        {
+            zeile = Tx("", 13, null, Farbe.Text2);
+            zeilePlatz.Child = H(8, new Spinner(12), zeile);
+        }
+        var sekunden = Math.Max(0, (int)(DateTime.Now - entwurf.Beginn).TotalSeconds);
+        var n = entwurf.Bausteine;
+        zeile.Text = (n == 0 ? "Jarvis gestaltet die Oberfläche" : $"Oberfläche entsteht · {n} Bausteine") + (sekunden >= 2 ? $" · {sekunden} s" : " …");
     }
 }
 
@@ -103,8 +188,18 @@ public static class A2uiBaustein
         Knoten.Merkmale mm => Merkmale(mm),
         Knoten.Hinweis h => Hinweis(h),
         Knoten.Quelle q => Quelle(q),
+        Knoten.Platzhalter => PlatzhalterBaustein(),
         _ => new Border(),
     };
+
+    /// <summary>Ein schon genannter, noch nicht geschriebener Baustein: ruhig pulsierende Fläche, bis er da ist.</summary>
+    private static UIElement PlatzhalterBaustein()
+    {
+        var b = new Border { Height = 44, CornerRadius = new CornerRadius(12), Background = Farbe.Glas(0.12), HorizontalAlignment = HorizontalAlignment.Stretch };
+        b.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.33, 1, TimeSpan.FromSeconds(0.9))
+            { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+        return b;
+    }
 
     /// <summary>Text mit Auswahl per Maus (.textSelection(.enabled)).</summary>
     private static TextBlock Wt(string text, double groesse, FontWeight? gewicht = null, Brush? farbe = null)

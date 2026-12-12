@@ -261,9 +261,9 @@ public sealed class NachrichtAnsicht : Border
     private Decorator? schrittePlatz;
     private Decorator? textPlatz;
     private MarkdownText? markdown;
-    /// <summary>Hinweis „Jarvis gestaltet die Antwort …“ unter dem Text.</summary>
-    private Decorator? gestaltetPlatz;
-    /// <summary>Layout und Text der gezeichneten dynamischen Antwort: Gleich geblieben, wird nichts neu gebaut.</summary>
+    /// <summary>Die gezeichnete dynamische Antwort (entstehend oder fertig): bleibt dieselbe, solange sich ihr Layout nicht ändert.</summary>
+    private DynamischeAntwort? dynamisch;
+    /// <summary>Das gespeicherte Layout der gezeichneten dynamischen Antwort (null = sie entsteht noch).</summary>
     private string? dynamischStand;
     private DenkPunkte? punkte;
     private Decorator? aktionenPlatz;
@@ -322,7 +322,7 @@ public sealed class NachrichtAnsicht : Border
     /// <summary>Antwortdesign umgeschaltet oder ein Gestalter begonnen/fertig: wirkt sofort, auch auf alte Antworten mit Layout.</summary>
     private void DesignGeaendert(object? s, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(Einstellungen.AntwortDesign) or nameof(Einstellungen.DynamischesDesign) or nameof(A2uiGestaltung.Gerade)) Vormerken();
+        if (e.PropertyName is nameof(Einstellungen.AntwortDesign) or nameof(Einstellungen.DynamischesDesign) or nameof(A2uiGestaltung.Entwuerfe)) Vormerken();
     }
     private void SchritteGeaendert(object? s, NotifyCollectionChangedEventArgs e)
     {
@@ -392,49 +392,65 @@ public sealed class NachrichtAnsicht : Border
         SchritteZeichnen();
         if (n.Text.Length == 0 && n.Laeuft)
         {
-            if (punkte == null) { punkte = new DenkPunkte(); markdown = null; dynamischStand = null; textPlatz!.Child = punkte; }
+            if (punkte == null) { punkte = new DenkPunkte(); markdown = null; dynamisch = null; dynamischStand = null; textPlatz!.Child = punkte; }
         }
         else if (!DynamischZeichnen())
         {
+            dynamisch = null;
             dynamischStand = null;
             if (markdown == null)
             {
                 markdown = new MarkdownText(n.Text, 15);
-                gestaltetPlatz = new Decorator { Visibility = Visibility.Collapsed };
                 punkte = null;
-                textPlatz!.Child = V(6, markdown, gestaltetPlatz);
+                textPlatz!.Child = markdown;
             }
             else markdown.Text = n.Text;
-            // Der Gestalter baut das Layout gerade (nach der Antwort, getippt wie gesprochen).
-            var gestaltet = !n.Laeuft && Einstellungen.Shared.DynamischesDesign && n.Darstellung == null && A2uiGestaltung.Shared.Gestaltet(n.Id);
-            if (gestaltet && gestaltetPlatz!.Child == null)
-                gestaltetPlatz.Child = H(8, new Spinner(12), Tx("Jarvis gestaltet die Antwort …", 13, null, Farbe.Text2)).Rand(0, 2, 0, 0);
-            else if (!gestaltet) gestaltetPlatz!.Child = null;
-            gestaltetPlatz.Visibility = gestaltet ? Visibility.Visible : Visibility.Collapsed;
         }
         AktionenZeichnen();
     }
 
-    /// <summary>Dynamisches Design (Einstellungen → UI): nur mit gültigem Layout an der Antwort, sonst der bisherige Text.
-    /// Ausgeschaltet oder ohne Layout (alte Gespräche, kurze Antworten, Fehler) bleibt alles wie im klassischen Design.</summary>
+    /// <summary>Dynamisches Design (Einstellungen → UI): nur mit gültigem Layout an der Antwort oder einer gerade entstehenden Oberfläche,
+    /// sonst der bisherige Text. Ausgeschaltet oder ohne Layout (alte Gespräche, kurze Antworten, Fehler) bleibt alles klassisch.
+    /// Die entstehende Oberfläche wächst schon, während Jarvis die Antwort noch schreibt, und dann an derselben Stelle weiter: Dieselbe
+    /// DynamischeAntwort bekommt den wachsenden Text und zuletzt das Endlayout, ohne Neubau (der aufgeklappte Text bleibt offen).</summary>
     private bool DynamischZeichnen()
     {
-        if (n.Laeuft || !Einstellungen.Shared.DynamischesDesign || n.Darstellung is not { } roh) return false;
-        var stand = roh + "\u0001" + n.Text;
-        if (stand == dynamischStand) return true;
+        if (!Einstellungen.Shared.DynamischesDesign) return false;
         try
         {
-            if (A2uiLayout.LesenGespeichert(roh) is not { } wurzel) return false;
-            textPlatz!.Child = new DynamischeAntwort(wurzel, n.Text);
+            var roh = n.Laeuft ? null : n.Darstellung;
+            if (roh != null && A2uiLayout.LesenGespeichert(roh) is { } wurzel)
+            {
+                if (dynamisch != null && dynamischStand == roh) { dynamisch.SetzeText(n.Text); return true; }
+                if (dynamisch is { Entwurf: not null })
+                {
+                    dynamisch.Endlayout(wurzel);
+                    dynamisch.SetzeText(n.Text);
+                }
+                else
+                {
+                    dynamisch = new DynamischeAntwort(wurzel, n.Text);
+                    textPlatz!.Child = dynamisch;
+                }
+                dynamischStand = roh;
+            }
+            else if (A2uiGestaltung.Shared.Entwurf(n.Id) is { } entwurf)
+            {
+                if (dynamisch != null && ReferenceEquals(dynamisch.Entwurf, entwurf)) { dynamisch.SetzeText(n.Text); return true; }
+                dynamisch = new DynamischeAntwort(null, entwurf, n.Text);
+                textPlatz!.Child = dynamisch;
+                dynamischStand = null;
+            }
+            else return false;
         }
         catch (Exception ex)
         {
             Log("fehler", "A2UI: Darstellung nicht gezeichnet, Antwort bleibt klassisch", wo: "Chat", fehler: ex.Message);
+            dynamisch = null;
+            dynamischStand = null;
             return false;
         }
-        dynamischStand = stand;
         markdown = null;
-        gestaltetPlatz = null;
         punkte = null;
         return true;
     }
