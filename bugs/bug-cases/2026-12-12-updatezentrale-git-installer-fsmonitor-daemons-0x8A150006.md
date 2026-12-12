@@ -1,6 +1,6 @@
 # UpdateZentrale: Git-Update bricht mit 0x8A150006 ab, weil 41 `git fsmonitor--daemon` Git-Dateien halten (12.12.2026)
 
-> Behoben in UpdateZentrale 1.3.128. macOS ist nicht betroffen: brew ersetzt Dateien auch, wenn Prozesse sie offen halten (Unix-Semantik), und es gibt keinen Installer, der laufende Prozesse prüft. Die Updater-Zentrale macOS wurde deshalb nicht geändert.
+> Behoben in UpdateZentrale 1.3.128, Review-Befunde in 1.3.129. macOS ist nicht betroffen: brew ersetzt Dateien auch, wenn Prozesse sie offen halten (Unix-Semantik), und es gibt keinen Installer, der laufende Prozesse prüft. Die Updater-Zentrale macOS wurde deshalb nicht geändert.
 
 ## Symptom
 
@@ -14,9 +14,9 @@ Sammellauf `sammel-cli-20261212-145416`, Karte **git** (`Git.Git` 2.56.1 → 2.5
 
 ## Vorbeugung
 
-- **Katalog:** `programs.json` → Git bekommt `"fsmonitorStoppen": true`. `UpdateKette` stoppt damit direkt vor **jedem** Update-Aufruf alle Daemons sauber: `Services/InstallerSperre.cs` (`GitFsmonitor`) findet sie über die Named Pipes `\\.\pipe\<Laufwerk>_\…\.git\fsmonitor--daemon.ipc` und ruft je Arbeitsordner `git -c safe.directory=* -C <ordner> fsmonitor--daemon stop` auf (verlinkte Worktrees über die Datei `gitdir`). Nie pauschal `git.exe`/`bash.exe` beenden: das träfe laufende Commits paralleler Sitzungen.
+- **Katalog:** `programs.json` → Git bekommt `"fsmonitorStoppen": true`. `UpdateKette` stoppt damit direkt vor **jedem** Update-Aufruf alle Daemons: `Services/InstallerSperre.cs` (`GitFsmonitor`) findet sie über die Named Pipes `…\fsmonitor--daemon.ipc` und schickt jedem den IPC-Befehl „quit“ (pkt-line `0008quit0000`, Antwort `0000`), genau wie `git fsmonitor--daemon stop`. Das braucht kein intaktes Repo (Review 1.3.129: `git -C` scheiterte an halb gelöschten Temp-Repos ohne `HEAD`, an Submodulen und relativen Worktree-Pfaden). Nie pauschal `git.exe`/`bash.exe` beenden: das träfe laufende Commits paralleler Sitzungen.
 - **Ganze Fehlerart (jedes winget-Paket):** Scheitert ein Installer, liest `InstallerSperre.Meldung` das von winget genannte Installer-Protokoll („Das Installationsprotokoll ist verfügbar unter: …“ / „Installer log is available at: …“). Listet es blockierende Prozesse („(PID n)“), nennt die Karte sie mit Namen und Anzahl („Dateien in Benutzung: … 41× git.exe …“) statt des Hex-Codes.
-- **Wettlauf:** Zwischen Stopp und Installer-Prüfung liegt der Download (~20 s); ein git-Befehl dazwischen startet einen Daemon neu. Bei `fsmonitorStoppen` wiederholt die Kette einen „Dateien in Benutzung“-Fehler daher genau einmal, mit erneutem Stopp davor.
+- **Wettlauf:** Zwischen Stopp und Installer-Prüfung liegt der Download (~20 s); ein git-Befehl dazwischen startet einen Daemon neu. Bei `fsmonitorStoppen` wiederholt die Kette einen „Dateien in Benutzung“-Fehler daher genau einmal, aber nur wenn nach erneutem Stopp alle im Installer-Protokoll genannten Blocker beendet sind (offene Git Bash → keine Wiederholung, die würde nur erneut scheitern).
 - **Quelle:** Der Jarvis-Verteilungstest setzt `GIT_CONFIG_COUNT/KEY_0/VALUE_0` auf `core.fsmonitor=false`; seine Temp-Repos starten keine Daemons mehr. Regel für alle Tests mit Wegwerf-Repos: fsmonitor per Umgebung abschalten.
 
 ## Erkennen

@@ -65,6 +65,25 @@ public static class InstallerSperre
     }
 
     /// <summary>
+    /// Whether a blocker the failed run's installer log named still runs. Only a run whose blockers
+    /// all ended (stopped daemons) is worth repeating -- an open Git Bash would just fail it again.
+    /// </summary>
+    internal static bool BlockerLaufenNoch(string? ausgabe, Func<int, string?>? nameVon = null)
+    {
+        if (InstallerLog(ausgabe) is not { } pfad) return true;
+        try
+        {
+            var pids = BlockerPids(File.ReadAllText(pfad));
+            nameVon ??= NameVon;
+            return pids.Count == 0 || pids.Any(p => nameVon(p) is not null);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
     /// The readable message for a failed installer whose log lists blocking processes; null when the
     /// output names no log or the log names no blocker.
     /// </summary>
@@ -91,117 +110,79 @@ public static class InstallerSperre
 /// <summary>
 /// Git's file system monitor: with core.fsmonitor=true every repo ever touched keeps one
 /// "git fsmonitor--daemon" running, from Git's own folder, until it is stopped. They are caches
-/// and restart by themselves on the next git command, so they are stopped before Git's update
-/// -- per repo through git itself, never by killing git.exe (that could hit a running commit).
+/// and restart by themselves on the next git command, so they are stopped before Git's update --
+/// through each daemon's own named pipe with the IPC command "quit" (what "fsmonitor--daemon stop"
+/// sends). That needs no intact repo: half-deleted temp repos, submodules, separate git dirs and
+/// worktrees with relative paths are all reached. Never by killing git.exe (could hit a commit).
 /// </summary>
 public static class GitFsmonitor
 {
+    private const string PipeVorsatz = @"\\.\pipe\";
     private const string PipeEnde = @"\fsmonitor--daemon.ipc";
 
-    /// <summary>The work trees whose daemons run now, read from their named pipes.</summary>
-    internal static IReadOnlyList<string> Arbeitsordner(IEnumerable<string>? pipes = null)
+    /// <summary>pkt-line "quit" followed by a flush packet.</summary>
+    private static readonly byte[] Quit = System.Text.Encoding.ASCII.GetBytes("0008quit0000");
+
+    /// <summary>The pipe names (without the \\.\pipe\ prefix) of all daemons running now.</summary>
+    internal static IReadOnlyList<string> Pipes(IEnumerable<string>? pipes = null)
     {
         try
         {
-            pipes ??= Directory.GetFiles(@"\\.\pipe\");
+            pipes ??= Directory.GetFiles(PipeVorsatz);
         }
         catch
         {
             return Array.Empty<string>();
         }
         return pipes.Where(p => p.EndsWith(PipeEnde, StringComparison.OrdinalIgnoreCase))
-                    .Select(GitDirVonPipe)
-                    .Select(ArbeitsordnerVonGitDir)
-                    .Where(a => a is not null)
-                    .Select(a => a!)
+                    .Select(p => p.StartsWith(PipeVorsatz, StringComparison.OrdinalIgnoreCase) ? p[PipeVorsatz.Length..] : p)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
     }
 
-    /// <summary>\\.\pipe\C_\Users\x\repo\.git\fsmonitor--daemon.ipc → C:\Users\x\repo\.git</summary>
-    internal static string GitDirVonPipe(string pipe)
-    {
-        var rest = pipe;
-        const string vorsatz = @"\\.\pipe\";
-        if (rest.StartsWith(vorsatz, StringComparison.OrdinalIgnoreCase)) rest = rest[vorsatz.Length..];
-        rest = rest[..^PipeEnde.Length];
-        if (rest.Length >= 2 && rest[1] == '_' && char.IsLetter(rest[0])) rest = rest[0] + ":" + rest[2..];
-        return rest;
-    }
-
-    /// <summary>The work tree of a git dir: its parent for "...\.git", the path in "gitdir" for a linked worktree.</summary>
-    internal static string? ArbeitsordnerVonGitDir(string gitDir)
-    {
-        if (gitDir.EndsWith(@"\.git", StringComparison.OrdinalIgnoreCase)) return Path.GetDirectoryName(gitDir);
-        try
-        {
-            var verweis = Path.Combine(gitDir, "gitdir");   // linked worktree: points to "<worktree>\.git"
-            if (!File.Exists(verweis)) return null;
-            var ziel = File.ReadAllText(verweis).Trim().Replace('/', '\\');
-            return Path.GetDirectoryName(ziel);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Stops every running daemon; returns how many were asked to stop.</summary>
+    /// <summary>Stops every running daemon; returns how many were found.</summary>
     public static async Task<int> StoppenAsync(IProgress<string> protokoll, CancellationToken abbruch)
     {
-        var ordner = Arbeitsordner();
-        if (ordner.Count == 0) return 0;
-        protokoll.Report("Beende " + ordner.Count + " Git-Hintergrunddienste (fsmonitor), sie halten Git-Dateien offen …");
+        var pipes = Pipes();
+        if (pipes.Count == 0) return 0;
+        protokoll.Report("Beende " + pipes.Count + " Git-Hintergrunddienste (fsmonitor), sie halten Git-Dateien offen …");
         var fehler = 0;
-        foreach (var o in ordner)
+        foreach (var p in pipes)
         {
             abbruch.ThrowIfCancellationRequested();
-            if (!await StoppeEinenAsync(o, abbruch)) fehler++;
+            if (!await StoppeEinenAsync(p, abbruch)) fehler++;
         }
-        var rest = Arbeitsordner().Count;
-        protokoll.Report("fsmonitor: " + (ordner.Count - rest) + " von " + ordner.Count + " beendet"
-                         + (rest > 0 ? ", " + rest + " laufen noch (neu gestartet oder nicht stoppbar)" : "") + ".");
+        // A daemon closes its pipe a moment after answering.
+        var rest = pipes.Count;
+        for (var i = 0; i < 10 && rest > 0; i++)
+        {
+            await Task.Delay(300, abbruch);
+            var jetzt = new HashSet<string>(Pipes(), StringComparer.OrdinalIgnoreCase);
+            rest = pipes.Count(jetzt.Contains);
+        }
+        protokoll.Report("fsmonitor: " + (pipes.Count - rest) + " von " + pipes.Count + " beendet"
+                         + (rest > 0 ? ", " + rest + " laufen noch" : "") + ".");
         Diagnose.Ereignis(rest > 0 ? Schwere.Warnung : Schwere.Info, "kette", "kette.fsmonitor_gestoppt",
-            "fsmonitor-Daemons gestoppt: " + (ordner.Count - rest) + " von " + ordner.Count, null,
-            new Dictionary<string, object?> { ["gefunden"] = ordner.Count, ["rest"] = rest, ["fehler"] = fehler });
-        return ordner.Count;
+            "fsmonitor-Daemons gestoppt: " + (pipes.Count - rest) + " von " + pipes.Count, null,
+            new Dictionary<string, object?> { ["gefunden"] = pipes.Count, ["rest"] = rest, ["fehler"] = fehler });
+        return pipes.Count;
     }
 
-    private static async Task<bool> StoppeEinenAsync(string arbeitsordner, CancellationToken abbruch)
+    private static async Task<bool> StoppeEinenAsync(string pipe, CancellationToken abbruch)
     {
         try
         {
-            var start = new ProcessStartInfo("git")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            foreach (var a in new[] { "-c", "safe.directory=*", "-C", arbeitsordner, "fsmonitor--daemon", "stop" }) start.ArgumentList.Add(a);
-            using var p = Process.Start(start);
-            if (p is null) return false;
             using var zeit = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
-            zeit.CancelAfter(TimeSpan.FromSeconds(15));
-            var aus = p.StandardOutput.ReadToEndAsync(zeit.Token);
-            var err = p.StandardError.ReadToEndAsync(zeit.Token);
-            try
-            {
-                await p.WaitForExitAsync(zeit.Token);
-                await Task.WhenAll(aus, err);
-            }
-            catch (OperationCanceledException)
-            {
-                try { p.Kill(true); } catch { /* already gone */ }
-                throw;
-            }
-            return p.ExitCode == 0;
+            zeit.CancelAfter(TimeSpan.FromSeconds(5));
+            await using var c = new System.IO.Pipes.NamedPipeClientStream(".", pipe, System.IO.Pipes.PipeDirection.InOut);
+            await c.ConnectAsync(zeit.Token);
+            await c.WriteAsync(Quit, zeit.Token);
+            await c.FlushAsync(zeit.Token);
+            var antwort = new byte[64];
+            await c.ReadAsync(antwort, zeit.Token);   // "0000": acknowledged, the daemon is shutting down
+            return true;
         }
-        catch (OperationCanceledException) when (!abbruch.IsCancellationRequested)
-        {
-            return false;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !abbruch.IsCancellationRequested)
         {
             return false;
         }
