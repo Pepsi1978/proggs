@@ -1307,6 +1307,28 @@
       "pruefung": "Nach 10 Sitzungen mit git pull: keine 'Cannot rebase onto multiple branches' mehr -> wirkt.",
       "ruecknahme": "Kurzcheck-Zeile '| 14 | `git pull --rebase` meldet' aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen und in SKILL.md Schritt 5 wieder '`git pull --rebase`, dann push.' schreiben.",
       "kosten": "kein Dauerkontext, eine Zeile in Skill und Almanach"
+    },
+    {
+      "id": "M72",
+      "titel": "WPF-Testprojekt ohne System.IO: CS0103 File/Path",
+      "datum": "2026-12-13T19:39",
+      "status": "aktiv",
+      "beleg": "Sitzung b205e0b7 (JarvisWindows-Portierung): zwei Wegwerf-Konsolen mit UseWPF scheiterten an CS0103 'File'/'Path' (je ein Zusatzbau, ~1 min); das WPF-SDK entfernt System.IO aus den impliziten Usings.",
+      "ort": [
+        "bugs/desktop/dotnet-csharp-kurzcheck.md (Kurzcheck Nr. 18)"
+      ],
+      "plattform": [
+        "windows",
+        "mac",
+        "linux"
+      ],
+      "werkzeug": "Bash|PowerShell",
+      "aufruf_regex": "dotnet (build|run)\\b",
+      "fehler_regex": "CS0103: (Der Name|The name) \"?'?(File|Path|Directory)\"?'? ",
+      "fehler_am_aufruf": false,
+      "pruefung": "Nach 10 Sitzungen mit dotnet build/run: kein CS0103 zu File/Path/Directory mehr -> wirkt.",
+      "ruecknahme": "Zeile '| 18 | `UseWPF` + ImplicitUsings' aus bugs/desktop/dotnet-csharp-kurzcheck.md entfernen.",
+      "kosten": "kein Dauerkontext, eine Zeile im Almanach-Kurzcheck"
     }
   ]
 }
