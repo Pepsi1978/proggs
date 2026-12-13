@@ -76,7 +76,7 @@ public sealed class Lernen
             return;
         }
         var stand = g.Nachrichten.Count;
-        var verlauf = string.Join("\n", neu.TakeLast(30).Select(n => $"{(n.Rolle == Rolle.Frank ? "Frank" : "Jarvis")}: {n.Text.Kappe(1500)}"));
+        var verlauf = string.Join("\n", neu.Where(n => n.Rolle != Rolle.Hinweis).TakeLast(30).Select(n => $"{(n.Rolle == Rolle.Frank ? "Frank" : "Jarvis")}: {n.Text.Kappe(1500)}"));
         var bekannt = await McpKlient.Shared.Text("jarvis_gemerktes_lesen", new JSONObjekt()) ?? "";
         var prompt = $$"""
         Gespräch zwischen Frank und Jarvis am Laptop:

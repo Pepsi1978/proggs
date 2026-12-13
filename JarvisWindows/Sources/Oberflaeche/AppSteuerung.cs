@@ -5,7 +5,7 @@ using System.Windows.Interop;
 
 namespace JarvisWindows;
 
-public enum Bereich { Start, Zentrale, Biomarker, Ablage, Listen, Gespraech, Einstellungen }
+public enum Bereich { Start, Zentrale, Biomarker, Ablage, Listen, Cad, Gespraech, Einstellungen }
 
 public static class BereichInfo
 {
@@ -13,11 +13,11 @@ public static class BereichInfo
     {
         public string Titel => b switch
         {
-            Bereich.Start => "Start", Bereich.Zentrale => "Zentrale", Bereich.Biomarker => "Biomarker", Bereich.Ablage => "Ablage", Bereich.Listen => "Listen", Bereich.Gespraech => "Gespräch", _ => "Einstellungen",
+            Bereich.Start => "Start", Bereich.Zentrale => "Zentrale", Bereich.Biomarker => "Biomarker", Bereich.Ablage => "Ablage", Bereich.Listen => "Listen", Bereich.Cad => "CAD Skill", Bereich.Gespraech => "Gespräch", _ => "Einstellungen",
         };
         public string Symbol => b switch
         {
-            Bereich.Start => "house.fill", Bereich.Zentrale => "sparkles", Bereich.Biomarker => "bolt.heart.fill", Bereich.Ablage => "tray.full.fill", Bereich.Listen => "checklist", Bereich.Gespraech => "bubble.left.and.text.bubble.right.fill", _ => "gearshape.fill",
+            Bereich.Start => "house.fill", Bereich.Zentrale => "sparkles", Bereich.Biomarker => "bolt.heart.fill", Bereich.Ablage => "tray.full.fill", Bereich.Listen => "checklist", Bereich.Cad => "square.stack.3d.up.fill", Bereich.Gespraech => "bubble.left.and.text.bubble.right.fill", _ => "gearshape.fill",
         };
     }
 }
@@ -36,6 +36,7 @@ public sealed class AppSteuerung : Beobachtbar
             if (!Setze(ref _bereich, value)) return;
             Log("oberflaeche", $"Bereich geöffnet: {value.Titel}", wo: "Seitenleiste");
             Anhang = null;
+            Video = null;
         }
     }
 
@@ -54,6 +55,7 @@ public sealed class AppSteuerung : Beobachtbar
             Melde(nameof(GespraechInhalt));
             Melde(nameof(NachtragMoeglich));
             Anhang = null;
+            Video = null;
             ProgrammierVorwahlSchliessen();
             if (NachtragAktiv) EingabeText = ProgrammierVorspann.OhneNachtrag(EingabeText);
             // Zurück in einem Gespräch mit zurückgelegtem Entwurf und leerem Feld: Er kommt wieder.
@@ -97,6 +99,61 @@ public sealed class AppSteuerung : Beobachtbar
     private byte[]? _anhang;
     /// <summary>Das Bild für die nächste Frage (`@State anhang` von Start und Chat). Liegt hier, damit es den Neubau beim Wechsel Hell/Dunkel überlebt; ein Wechsel von Bereich oder Gespräch verwirft es wie die Mac-Ansichten.</summary>
     public byte[]? Anhang { get => _anhang; set => Setze(ref _anhang, value); }
+    private VideoVerweis? _video;
+    /// <summary>Das Video für die nächste Frage (Plus → „Video“, Handy 1.8.1061): nur ein Verweis auf die Datei, sie wird nicht kopiert.</summary>
+    public VideoVerweis? Video { get => _video; set { if (Setze(ref _video, value)) VideoVorschau = null; } }
+    private byte[]? _videoVorschau;
+    /// <summary>Vorschaubild der Videokachel (null, solange es lädt oder wenn es nicht geht).</summary>
+    public byte[]? VideoVorschau { get => _videoVorschau; private set => Setze(ref _videoVorschau, value); }
+    private string? _anhangFehler;
+    /// <summary>Ein Anhang ließ sich nicht übernehmen (etwa ein Videoformat, das Windows nicht dekodiert): die Blase zeigt es an.</summary>
+    public string? AnhangFehler { get => _anhangFehler; set => Setze(ref _anhangFehler, value); }
+
+    /// <summary>CAD Skill nur mit GPT-6.3 Astra (Handy `astraFuerCad`): Modellwahl umstellen, Hinweis im offenen Gespräch; ohne ChatGPT-Anmeldung
+    /// eine Meldung und nichts starten.</summary>
+    public async Task<bool> AstraFuerCad()
+    {
+        if (!await CodexAnmeldung.Shared.Angemeldet())
+        {
+            Dialog.Zeige("CAD Skill", "Der CAD Skill läuft nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.", new DialogKnopf("OK"));
+            return false;
+        }
+        if (!JarvisAgent.AstraEinstellen()) return true;
+        if (Gespraech is { Arbeitet: false } g && g.Nachrichten.Count > 0)
+        {
+            g.Nachrichten.Add(new Nachricht(Rolle.Hinweis, AstraPflicht.HINWEIS));
+            g.Speichern();
+        }
+        else Dialog.Zeige("CAD Skill", AstraPflicht.HINWEIS, new DialogKnopf("OK"));
+        return true;
+    }
+
+    /// <summary>Übergabe aus dem CAD Skill: wie der Reparaturauftrag ein neues Gespräch mit dem vorbereiteten Programmierauftrag in der Blase
+    /// (Frank ergänzt, was geändert werden soll, und sendet selbst). Die Dateien liegen in der Ablage; der Text nennt Titel und Ordner.</summary>
+    public void CadAnProgrammierer(string text)
+    {
+        FehlerAuftragEinsetzen(ProgrammierVorspann.MitAuftrag(text), zeigen: true);
+        Log("oberflaeche", "Übergabe aus dem CAD Skill vorbereitet", wo: "CAD Skill");
+    }
+
+    /// <summary>Hängt ein Video an: prüft gleich, ob Windows es öffnen und dekodieren kann, und meldet es sonst sofort.</summary>
+    public async Task VideoAnhaengen(string pfad)
+    {
+        AnhangFehler = null;
+        try
+        {
+            var v = await VideoVerweis.Anhaengen(pfad);
+            Video = v;
+            var bild = await VideoQuelle.Vorschau(v.Pfad, v.Info, 280);
+            if (ReferenceEquals(Video, v)) VideoVorschau = bild;
+        }
+        catch (VideoFehler f) { AnhangFehler = f.Message; }
+        catch (Exception ex)
+        {
+            Log("fehler", "Video ließ sich nicht anhängen", wo: "Eingabeblase", fehler: ex.Message, ursache: ex);
+            AnhangFehler = "Das Video lässt sich nicht öffnen (Datei nicht mehr erreichbar oder Format unbekannt).";
+        }
+    }
     /// <summary>Vorformulierter Text für die Blase (Prompt senden, in neuem Gespräch fortsetzen). Schon Getipptes bleibt dahinter stehen.</summary>
     public string Entwurf
     {
@@ -330,6 +387,7 @@ public sealed class AppSteuerung : Beobachtbar
         {
             ProgrammierVorwahlSchliessen();
             Anhang = null;
+            Video = null;
             EingabeText = "";
             // Neues, leeres Gespräch: Der Auftrag wird ein neuer Programmierauftrag, nie ein Nachtrag zu einer offenen Sitzung.
             StartOeffnen(spracheBeenden: false);
@@ -557,11 +615,11 @@ public sealed class AppSteuerung : Beobachtbar
     public void AbbruchStandGeaendert() => Melde(nameof(Fragen));
 
     /// <summary>Text an Jarvis schicken (aus Zentrale, Menüleiste oder Chat).</summary>
-    public void Sende(string text, bool gesprochen = false, byte[]? bild = null)
+    public void Sende(string text, bool gesprochen = false, byte[]? bild = null, VideoVerweis? video = null)
     {
         ProgrammierVorwahlSchliessen();
         var t = text.Trim();
-        if (t.Length == 0 && bild == null) return;
+        if (t.Length == 0 && bild == null && video == null) return;
         Log("gespraech", "Frage an Jarvis: " + t.Schnitt(500), wo: gesprochen ? "Sprache" : "Texteingabe");
         var vomStart = Gespraech == null;
         var g = Gespraech ?? GespraechsSpeicher.Shared.Neu();
@@ -581,7 +639,7 @@ public sealed class AppSteuerung : Beobachtbar
                 // Gesprochene Fragen klingen satzweise, während das Modell noch schreibt.
                 var strom = gesprochen && Einstellungen.Shared.Vorlesen ? Stimme.Shared.Strom() : null;
                 string antwort;
-                try { antwort = await JarvisAgent.Shared.Frage(t.Length == 0 ? "Schau dir das Bild an." : t, g, gesprochen: gesprochen, bild: bild, onText: strom == null ? null : strom.Text, ct: abbruch.Token); }
+                try { antwort = await JarvisAgent.Shared.Frage(t.Length == 0 ? (video != null ? JarvisAgent.VideoPlatzhalter : JarvisAgent.AnhangPlatzhalter) : t, g, gesprochen: gesprochen, bild: bild, onText: strom == null ? null : strom.Text, ct: abbruch.Token, video: video); }
                 catch { strom?.Abbrechen(); throw; }
                 fragen.Remove(nr);
                 Melde(nameof(Fragen));

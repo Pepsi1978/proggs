@@ -102,13 +102,48 @@ public sealed class JarvisAgent
         => DateTime.Now.ToString("dddd, dd.MM.yyyy, HH:mm", CultureInfo.GetCultureInfo("de-DE")) + " Uhr";
 
     /// <summary>Stellt Jarvis eine Frage im Gespräch. Gibt den fertigen Antworttext zurück.</summary>
+    /// <param name="astra">Die Aufgabe verlangt GPT-6.3 Astra (CAD Skill aus dem Vollbild), auch ohne Stichwort im Text.</param>
+    /// <param name="video">Angehängtes Video: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise).</param>
     public Task<string> Frage(string text, Gespraech g, bool gesprochen = false, byte[]? bild = null, IEnumerable<string>? ohneWerkzeuge = null, IEnumerable<string>? nurWerkzeuge = null,
-                              Action<string>? onText = null, CancellationToken ct = default, bool? websuche = null)
+                              Action<string>? onText = null, CancellationToken ct = default, bool? websuche = null, bool astra = false, VideoVerweis? video = null)
         // Wer die Werkzeuge einschränkt, bekommt die Websuche nur ausdrücklich: Sie ist ein Weg ins Netz wie jeder andere.
-        => Haupt.Auf(() => FrageLauf(text, g, gesprochen, bild, ohneWerkzeuge?.ToHashSet(), nurWerkzeuge?.ToHashSet(), onText, websuche ?? nurWerkzeuge == null, ct));
+        => Haupt.Auf(() => FrageLauf(text, g, gesprochen, bild, ohneWerkzeuge?.ToHashSet(), nurWerkzeuge?.ToHashSet(), onText, websuche ?? nurWerkzeuge == null, astra, video, ct));
+
+    /// <summary>Text einer Frage, die nur aus Anhängen besteht (Bild oder Video ohne Worte).</summary>
+    public const string AnhangPlatzhalter = "Schau dir das Bild an.";
+    public const string VideoPlatzhalter = "Schau dir das Video an.";
+
+    /// <summary>Anschlussfrage zu einem Video: das jüngste Video in Franks Nachrichten der letzten acht Nachrichten vor dieser Frage und der
+    /// bisherige Austausch seitdem (ohne Hinweise). null = kein Video in Reichweite.</summary>
+    private static (List<VideoVerweis> Videos, string Bisher)? VideoImGespraech(Gespraech g, int frage)
+    {
+        var n = g.Nachrichten;
+        for (var i = frage - 1; i >= Math.Max(0, frage - 8); i--)
+        {
+            if (n[i].Rolle != Rolle.Frank || n[i].Video is not { } v) continue;
+            var bisher = string.Join("\n", n.Skip(i).Take(frage - i).Where(x => x.Rolle != Rolle.Hinweis)
+                .Select(x => (x.Rolle == Rolle.Frank ? "Frank: " : "Jarvis: ") + x.Text.Kappe(x.Rolle == Rolle.Frank ? 600 : 2500)));
+            return (new List<VideoVerweis> { v }, bisher);
+        }
+        return null;
+    }
+
+    /// <summary>Stellt die Modellwahl auf GPT-6.3 Astra (Anzeige unten inklusive); true = es war ein anderes Modell gewählt. Bleibt, bis Frank selbst umstellt.</summary>
+    public static bool AstraEinstellen()
+    {
+        var e = Einstellungen.Shared;
+        if (e.Modell == ModellPflicht.Astra) return false;
+        e.Modell = ModellPflicht.Astra;
+        Log("system", "Modell automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder CAD Skill)", wo: "Modell");
+        return true;
+    }
+
+    /// <summary>Werkzeuge, die nur lesen: Beim Neustart mit Astra dürfen sie wieder laufen (ihre Ergebnisse fehlen dem neuen Lauf sonst).</summary>
+    private static bool NurLesend(string name)
+        => Regex.IsMatch(name, "(lesen|status|suchen|zeigen|werkzeuge|kontext|info|bildschirm|liste|auftraege|vorgaenge)$|^web_|^gedaechtnis_suchen$");
 
     private async Task<string> FrageLauf(string text, Gespraech g, bool gesprochen, byte[]? bild, HashSet<string>? ohneWerkzeuge, HashSet<string>? nurWerkzeuge,
-                                         Action<string>? onText, bool websuche, CancellationToken ct)
+                                         Action<string>? onText, bool websuche, bool astraVerlangt, VideoVerweis? video, CancellationToken ct)
     {
         // Ein Gespräch, eine Werkzeugschleife: sonst landet eine neue Frage zwischen tool_use und tool_result.
         while (g.Arbeitet)
@@ -126,9 +161,18 @@ public sealed class JarvisAgent
 
             var vorigeWahl = ProgrammierVorspann.OffeneWahl(g.Nachrichten.ToList());
             var zuletztGesprochen = g.Nachrichten.LastOrDefault()?.Zeit;
-            g.Nachrichten.Add(new Nachricht(Rolle.Frank, text, gesprochen: gesprochen, bild: bild));
+            var frankNachricht = new Nachricht(Rolle.Frank, text, gesprochen: gesprochen, bild: bild, video: video);
+            g.Nachrichten.Add(frankNachricht);
             var inhalt = new List<JSONObjekt>();
             if (bild != null) inhalt.Add(BildBlock(bild));
+            if (video != null)
+            {
+                // Ein Video an den Programmierer geht als vollständige Datei: Die Sitzung bekommt ihren Pfad auf diesem Rechner.
+                var programmier = ProgrammierVorspann.HatAuftrag(text) || ProgrammierVorspann.HatNachtrag(text);
+                inhalt.Add(new JSONObjekt { ["type"] = "text", ["text"] = programmier
+                    ? $"(Angehängtes Video für den Programmierauftrag: „{video.Name}“, vollständige Datei auf {AppInfo.Rechner} unter {video.Pfad}. Gib diesen Pfad im Auftrag mit an.)"
+                    : $"(Angehängt: Video „{video.Name}“)" });
+            }
             if (g.GesendeteNachtraege.Count > 0)
             {
                 inhalt.Add(new JSONObjekt
@@ -154,7 +198,103 @@ public sealed class JarvisAgent
             var jarvis = new Nachricht(Rolle.Jarvis, "", laeuft: true);
             g.Nachrichten.Add(jarvis);
             laufend = jarvis;
+
+            // Video, Suno, CAD Skill: immer GPT-6.3 Astra (Franks Nachträge vom 12.12.2026), nur in Franks Gesprächen (nicht im Agentenkanal,
+            // nicht bei Programmieraufträgen). Ohne ChatGPT-Anmeldung nie still mit einem anderen Modell.
+            var imGespraech = !AgentenKanal.ImLauf;
+            var programmierauftrag = ProgrammierVorspann.HatAuftrag(text) || ProgrammierVorspann.HatNachtrag(text);
+            var astraPflicht = imGespraech && !programmierauftrag && (astraVerlangt || video != null || AstraPflicht.Stichwort(text));
+            var codexDa = await CodexAnmeldung.Shared.Angemeldet();
+            if (astraPflicht && !codexDa)
+            {
+                jarvis.Text = "⚠️ " + AstraPflicht.OhneAnmeldung;
+                return jarvis.Text;
+            }
+            // Einmal mitteilen, dass die Runde auf Astra umgestellt hat: eigene Nachricht vor der Antwort, nicht vorgelesen, ohne Aktionsleiste,
+            // nicht im Verlauf fürs Modell (g.Verlauf bekommt sie nie) und nicht im Lernen.
+            var modellHinweis = false;
+            void HinweisZeigen()
+            {
+                if (modellHinweis) return;
+                modellHinweis = true;
+                var stelle = g.Nachrichten.IndexOf(jarvis);
+                g.Nachrichten.Insert(stelle < 0 ? g.Nachrichten.Count : stelle, new Nachricht(Rolle.Hinweis, AstraPflicht.HINWEIS));
+            }
+            if (astraPflicht && AstraEinstellen()) HinweisZeigen();
+            // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und CAD Skill ab und die Runde liefe doppelt).
+            var mitAstra = astraPflicht || (imGespraech && !programmierauftrag && codexDa && e.Modell == ModellPflicht.Astra);
+            var astraNeustart = false;
+            // Programmieraufträge sind von der Astra-Pflicht ausgenommen: Dort bleibt Franks Modell, auch wenn ein Werkzeug Astra verlangt.
+            AstraAnforderung.Setzen(imGespraech && !programmierauftrag ? new AstraAnforderung(() => astraNeustart = true) : null);
+            ModellPflicht.Setzen(mitAstra ? ModellPflicht.AstraPflichtig : null);
+            // Was dieser Lauf schon ausgeführt hat (ohne reine Lesewerkzeuge): Ein Neustart mit Astra führt es nicht noch einmal aus.
+            var erledigt = new List<string>();
+
             await Verdichte(g);
+
+            // Video im Chat: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise).
+            // Anschlussfragen (bis acht Nachrichten nach dem Video) gehen wieder an Astra; gesprochen nur mit erkennbarem Videobezug, damit die
+            // Sprachreaktion schnell bleibt. Betrifft die Nachricht das Video nicht oder verlangt sie eine Aktion, antwortet der normale Chat.
+            string? astraHinweis = null;
+            var videoJetzt = video != null && imGespraech && !programmierauftrag ? video : null;
+            var videoVorher = videoJetzt == null && video == null && bild == null && imGespraech && !programmierauftrag &&
+                              (!gesprochen || VideoAnalyse.VIDEO_BEZUG.IsMatch(text))
+                ? VideoImGespraech(g, g.Nachrichten.IndexOf(frankNachricht)) : null;
+            // Ohne ChatGPT-Anmeldung sieht niemand das Video erneut: Der normale Chat antwortet, aber nie still so, als hätte er es geprüft.
+            if (videoVorher != null && !codexDa)
+            {
+                astraHinweis = "Hinweis: Das Video konnte dafür nicht erneut geprüft werden. Die Videoanalyse läuft mit GPT-6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst in den Einstellungen mit ChatGPT verbinden.";
+                videoVorher = null;
+            }
+            string? videoText = null;
+            void ZeigeVideo(string s) => Haupt.Post(() => { if (jarvis.Laeuft) jarvis.Text = s; });
+            var videoFrage = text == VideoPlatzhalter ? "" : text;
+            if (videoJetzt != null)
+            {
+                // Nicht lesbar (gelöscht, verschoben): gleich klar melden, ohne Modellaufruf.
+                if (!VideoAnalyse.Erreichbar(videoJetzt)) videoText = "⚠️ Das Video ist nicht mehr erreichbar (gelöscht, verschoben oder umbenannt). Bitte erneut anhängen.";
+                else
+                {
+                    try { videoText = await VideoAnalyse.Beantworten(new[] { videoJetzt }, videoFrage, null, bild, ZeigeVideo, ct); }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { videoText = "(abgebrochen)"; }
+                    catch (VideoFehler f) { videoText = "⚠️ " + f.Message; }
+                }
+            }
+            else if (videoVorher is { } vorher)
+            {
+                var lesbar = vorher.Videos.Where(VideoAnalyse.Erreichbar).ToList();
+                if (lesbar.Count == 0) astraHinweis = "Hinweis: Das Video ist auf diesem Gerät nicht lesbar und wurde dafür nicht geprüft.";
+                else
+                {
+                    // Erst nach Astras Annahme umschalten; ohne Videobezug bleibt Franks Modellwahl. Ist Astra schon vor dem ersten Schritt nicht
+                    // verfügbar, antwortet der normale Chat mit einem Hinweis (nie still); scheitert die Analyse später, ist es ein Fehler.
+                    try
+                    {
+                        videoText = await VideoAnalyse.Beantworten(lesbar, videoFrage, vorher.Bisher, null, ZeigeVideo, ct);
+                        if (videoText != null && AstraEinstellen()) HinweisZeigen();
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { videoText = "(abgebrochen)"; }
+                    catch (AstraNichtVerfuegbar f)
+                    {
+                        Log("fehler", "Videoanalyse: Anschlussfrage", wo: "Videoanalyse", fehler: f.Message, melden: false);
+                        astraHinweis = "Hinweis: Das Video konnte dafür nicht erneut geprüft werden. " + f.Message;
+                    }
+                    catch (VideoFehler f) { videoText = "⚠️ " + f.Message; }
+                }
+            }
+            if (videoText != null)
+            {
+                jarvis.Text = videoText;
+                jarvis.Laeuft = false;
+                jarvis.Gesprochen = gesprochen;
+                // Die Antwort (auch eine Fehlermeldung) kommt in den Verlauf fürs Modell: Der normale Chat weiß danach, was Astra zum Video gesagt hat
+                // oder dass das Video nicht gelesen wurde, und Frage und Antwort wechseln sich weiter ab.
+                g.Verlauf.Add(new JSONObjekt { ["role"] = "assistant", ["content"] = new List<JSONObjekt> { new() { ["type"] = "text", ["text"] = videoText } } });
+                if (g.Titel == "Neues Gespräch") _ = TitelVergeben(g);
+                Lernen.Shared.MerkeAktivitaet(g);
+                return videoText;
+            }
+            jarvis.Text = "";
 
             var mcpListe = McpKlient.Shared.Werkzeuge(ct: ct);
             if (g.Kontext.Length == 0) g.Kontext = await McpKlient.Shared.KontextFuerGespraech();
@@ -168,7 +308,7 @@ public sealed class JarvisAgent
                 .ToList();
             var erlaubteNamen = alleWerkzeuge.Select(w => w.Name).ToHashSet();
             var system = await SystemTeile(g, erlaubteNamen.Contains("suno_ausfuehren"));
-            var (a, modell) = await AnbieterWahl();
+            var (a, modell) = mitAstra ? ((ModellAnbieter)new OpenAIKlient(e.Zugang.Openai), ModellPflicht.Astra) : await AnbieterWahl();
             var effort = gesprochen ? e.SprachEffort : e.Effort;
             var limit = e.SchrittLimit;
             var istClaude = a is AnthropicKlient;
@@ -190,140 +330,180 @@ public sealed class JarvisAgent
                 jarvis.Text = string.Join("\n\n", puffer.Text.Length == 0 ? textTeile : textTeile.Append(puffer.Text));
             }
 
-            var schritt = 0;
-            var zuletztGezeigt = DateTime.MinValue;
             // Die Schleife endete mit einer echten Antwort (kein Abbruch, Fehler, Schrittlimit, Längenlimit oder Ablehnung).
             var echteAntwort = false;
+            // Läuft genau einmal, außer ein Werkzeug verlangt GPT-6.3 Astra: dann noch einmal mit Astra (unten).
             while (true)
             {
-                if (ct.IsCancellationRequested) { textTeile.Add("(abgebrochen)"); break; }
-                schritt += 1;
-                if (limit > 0 && schritt > limit)
+                var schritt = 0;
+                var zuletztGezeigt = DateTime.MinValue;
+                echteAntwort = false;
+                while (true)
                 {
-                    textTeile.Add($"(Schrittlimit von {limit} erreicht – sag „weiter“, dann mache ich weiter.)");
-                    break;
-                }
-                ModellAntwort antwort;
-                try
-                {
-                    puffer.Runde += 1;
-                    puffer.Text = "";
-                    var runde = puffer.Runde;
-                    // Text aus einer früheren Runde (vor einem Werkzeugschritt) bekommt wie im Endtext einen Absatz davor, sonst liest die
-                    // Stimme „nachDas Wetter“ zusammen und erkennt kein Satzende.
-                    var absatz = textTeile.Any(t => t.Length > 0);
-                    // Erst ab dem zweiten Schritt gibt es Werkzeug-Ergebnisse dieses Laufs, aus denen der Gestalter früh bauen kann.
-                    var fruehMoeglich = gestaltenErlaubt && schritt > 1;
-                    antwort = await a.Antworte(system, alleWerkzeuge, websuche, g.Verlauf.ToList(), modell, effort, stueck =>
+                    if (ct.IsCancellationRequested) { textTeile.Add("(abgebrochen)"); break; }
+                    schritt += 1;
+                    if (limit > 0 && schritt > limit)
                     {
-                        Haupt.Post(() =>
-                        {
-                            if (puffer.Runde != runde) return;
-                            if (puffer.Text.Length == 0 && absatz) onText?.Invoke("\n\n");
-                            puffer.Text += stueck;
-                            onText?.Invoke(stueck);
-                            // Höchstens 20-mal je Sekunde neu darstellen: Die Stücke kommen schneller, als es jemand lesen kann.
-                            var jetzt = DateTime.Now;
-                            if ((jetzt - zuletztGezeigt).TotalSeconds > 0.05) { zuletztGezeigt = jetzt; Zeige(); }
-                            // Echtzeit: Schreibt das Modell nach Werkzeug-Ergebnissen absehbar die Antwort (100 Zeichen), startet der
-                            // Gestalter sofort parallel dazu, einmal je Runde. Folgt doch noch ein Werkzeug, verwirft ihn das Ende.
-                            if (fruehMoeglich && !fruehGestartet && !ct.IsCancellationRequested && puffer.Text.Length >= FruehAb
-                                && !A2uiGestaltung.Shared.Hat(antwortId) && !laufendeGestalter.ContainsKey(antwortId))
-                            {
-                                fruehGestartet = true;
-                                GestaltungFrueh(g, antwortId, text, laufAb);
-                            }
-                        });
-                    }, ct);
-                }
-                catch (Exception ex)
-                {
-                    if (ct.IsCancellationRequested)
-                    {
-                        if (puffer.Text.Length > 0) textTeile.Add(puffer.Text);
-                        textTeile.Add("(abgebrochen)");
+                        textTeile.Add($"(Schrittlimit von {limit} erreicht – sag „weiter“, dann mache ich weiter.)");
                         break;
                     }
-                    Log("fehler", $"Gehirn: {ex.Message}", ursache: ex);
-                    if (puffer.Text.Length > 0) textTeile.Add(puffer.Text);
-                    textTeile.Add($"⚠️ {ex.Message}");
-                    // Unbeantwortete Nutzernachricht entfernen wäre falsch; Verlauf bleibt gültig, wenn die letzte Nachricht vom Nutzer ist.
+                    ModellAntwort antwort;
+                    try
+                    {
+                        puffer.Runde += 1;
+                        puffer.Text = "";
+                        var runde = puffer.Runde;
+                        // Text aus einer früheren Runde (vor einem Werkzeugschritt) bekommt wie im Endtext einen Absatz davor, sonst liest die
+                        // Stimme „nachDas Wetter“ zusammen und erkennt kein Satzende.
+                        var absatz = textTeile.Any(t => t.Length > 0);
+                        // Erst ab dem zweiten Schritt gibt es Werkzeug-Ergebnisse dieses Laufs, aus denen der Gestalter früh bauen kann.
+                        var fruehMoeglich = gestaltenErlaubt && schritt > 1;
+                        antwort = await a.Antworte(system, alleWerkzeuge, websuche, g.Verlauf.ToList(), modell, effort, stueck =>
+                        {
+                            Haupt.Post(() =>
+                            {
+                                if (puffer.Runde != runde) return;
+                                if (puffer.Text.Length == 0 && absatz) onText?.Invoke("\n\n");
+                                puffer.Text += stueck;
+                                onText?.Invoke(stueck);
+                                // Höchstens 20-mal je Sekunde neu darstellen: Die Stücke kommen schneller, als es jemand lesen kann.
+                                var jetzt = DateTime.Now;
+                                if ((jetzt - zuletztGezeigt).TotalSeconds > 0.05) { zuletztGezeigt = jetzt; Zeige(); }
+                                // Echtzeit: Schreibt das Modell nach Werkzeug-Ergebnissen absehbar die Antwort (100 Zeichen), startet der
+                                // Gestalter sofort parallel dazu, einmal je Runde. Folgt doch noch ein Werkzeug, verwirft ihn das Ende.
+                                if (fruehMoeglich && !fruehGestartet && !ct.IsCancellationRequested && puffer.Text.Length >= FruehAb
+                                    && !A2uiGestaltung.Shared.Hat(antwortId) && !laufendeGestalter.ContainsKey(antwortId))
+                                {
+                                    fruehGestartet = true;
+                                    GestaltungFrueh(g, antwortId, text, laufAb);
+                                }
+                            });
+                        }, ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (ct.IsCancellationRequested)
+                        {
+                            if (puffer.Text.Length > 0) textTeile.Add(puffer.Text);
+                            textTeile.Add("(abgebrochen)");
+                            break;
+                        }
+                        Log("fehler", $"Gehirn: {ex.Message}", ursache: ex);
+                        if (puffer.Text.Length > 0) textTeile.Add(puffer.Text);
+                        textTeile.Add($"⚠️ {ex.Message}");
+                        // Unbeantwortete Nutzernachricht entfernen wäre falsch; Verlauf bleibt gültig, wenn die letzte Nachricht vom Nutzer ist.
+                        break;
+                    }
+                    await Task.Yield();
+                    var texte = string.Concat(antwort.Inhalt.Where(b => b.Text("type") == "text").Select(b => b.Text("text") ?? ""));
+                    puffer.Runde += 1;
+                    puffer.Text = "";
+                    if (texte.Trim().Length > 0) textTeile.Add(texte);
+                    Zeige();
+                    Log("gehirn", $"{modell} Schritt {schritt}: {antwort.StopGrund}, ein {antwort.EingabeTokens}+cache {antwort.CacheTokens}, aus {antwort.AusgabeTokens}");
+                    // Abgeschnitten: Ein Werkzeugaufruf darin ist unvollständig, er darf weder laufen noch ohne Ergebnis im Verlauf stehen.
+                    var abgeschnitten = antwort.StopGrund == "max_tokens";
+                    var fuerVerlauf = abgeschnitten ? antwort.Inhalt.Where(b => b.Text("type") is not ("tool_use" or "server_tool_use")).ToList() : antwort.Inhalt;
+                    if (!abgeschnitten || fuerVerlauf.Any(b => b.Text("type") == "text"))
+                        g.Verlauf.Add(new JSONObjekt { ["role"] = "assistant", ["content"] = fuerVerlauf });
+                    if (istClaude)
+                    {
+                        kosten += ClaudePreis.Dollar(modell, antwort);
+                        // Ein Gestalter derselben Aufgabe hat seine Kosten schon beigetragen: nie überschreiben, sondern dazurechnen.
+                        Guthaben.Shared.Kosten = kosten + gestalterKosten;
+                    }
+
+                    // Folgt doch noch ein (Server-)Werkzeug, war der früh gestartete Gestalter zu früh: abbrechen, damit die echte letzte
+                    // Runde wieder früh starten kann und kein veralteter Entwurf über der Antwort stehen bleibt.
+                    if (antwort.StopGrund == "pause_turn") { FruehAbbrechen(antwortId, "es folgte noch ein Werkzeugschritt"); continue; }
+                    if (antwort.StopGrund == "refusal") { textTeile.Add("(Die Anfrage wurde vom Modell abgelehnt.)"); break; }
+                    if (abgeschnitten) { textTeile.Add("(Die Antwort hat das Längenlimit erreicht und ist abgeschnitten – sag „weiter“, dann mache ich weiter.)"); break; }
+                    var aufrufe = antwort.Inhalt.Where(b => b.Text("type") == "tool_use").ToList();
+                    if (aufrufe.Count == 0) { echteAntwort = true; break; }
+                    FruehAbbrechen(antwortId, "es folgte noch ein Werkzeugschritt");
+
+                    // Werkzeuge parallel ausführen, alle Ergebnisse in EINER Nutzernachricht zurück.
+                    var schritte = new List<Schritt>();
+                    foreach (var auf in aufrufe)
+                    {
+                        var name = auf.Text("name") ?? "?";
+                        var args = auf.Obj("input") ?? new JSONObjekt();
+                        var s = new Schritt(name, Kurz(name, args), !lokaleNamen.Contains(name));
+                        jarvis.Schritte.Add(s);
+                        schritte.Add(s);
+                    }
+                    g.ProgrammierungPruefen();
+                    var aufgaben = aufrufe.Select(auf =>
+                    {
+                        var name = auf.Text("name") ?? "?";
+                        var args = ProgrammierVorspann.Verbindlich(name, auf.Obj("input") ?? new JSONObjekt(), text, vorigeWahl);
+                        var lokal = lokaleNamen.Contains(name);
+                        // Angeboten heißt nicht erlaubt: Auch ein erfundener oder eingeschleuster Aufruf eines gesperrten Werkzeugs läuft nicht.
+                        if (!erlaubteNamen.Contains(name)) return Task.FromResult(new WerkzeugErgebnis($"Das Werkzeug {name} steht in diesem Lauf nicht zur Verfügung.", true));
+                        var kennung = nachrichtKennung;
+                        return Task.Run(() => MitFranksNachricht(kennung, () => FuehreAus(name, args, lokal, ct)));
+                    }).ToList();
+                    var ergebnisse = await Task.WhenAll(aufgaben);
+                    var resultate = new List<JSONObjekt>();
+                    for (var i = 0; i < aufrufe.Count; i++)
+                    {
+                        var auf = aufrufe[i];
+                        var erg = ergebnisse[i];
+                        schritte[i].Ok = !erg.Fehler;
+                        if (!erg.Fehler && !NurLesend(auf.Text("name") ?? "")) erledigt.Add($"{auf.Text("name")}: {Kurz(auf.Text("name") ?? "", auf.Obj("input") ?? new JSONObjekt())}");
+                        if (auf.Text("name") == "programmieren")
+                        {
+                            var treffer = Regex.Match(erg.Text, "Nummer [A-Za-z0-9]{1,20}");
+                            if (treffer.Success) g.AuftragId = treffer.Value[7..];
+                        }
+                        var t = erg.Text;
+                        if (t.Length > 60_000) t = t.Kappe(60_000) + "\n… [gekürzt]";
+                        var bl = new List<JSONObjekt> { new() { ["type"] = "text", ["text"] = t } };
+                        if (erg.BildPNG != null) bl.Add(BildBlock(erg.BildPNG));
+                        var r = new JSONObjekt { ["type"] = "tool_result", ["tool_use_id"] = auf.Text("id") ?? "", ["content"] = bl };
+                        if (erg.Fehler) r["is_error"] = true;
+                        resultate.Add(r);
+                    }
+                    g.Verlauf.Add(new JSONObjekt { ["role"] = "user", ["content"] = resultate });
+                    g.Speichern();
+                }
+                // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die erste Antwort entfällt.
+                // Nicht nach Fehler, Limit oder Franks Abbruch; schon Erledigtes läuft nicht doppelt.
+                if (!astraNeustart || mitAstra || !echteAntwort || ct.IsCancellationRequested) break;
+                astraNeustart = false;
+                FruehAbbrechen(antwortId, "Neustart mit GPT-6.3 Astra");
+                if (!await CodexAnmeldung.Shared.Angemeldet())
+                {
+                    textTeile.Clear();
+                    textTeile.Add("⚠️ " + AstraPflicht.NeustartOhneAnmeldung);
+                    echteAntwort = false;
                     break;
                 }
-                await Task.Yield();
-                var texte = string.Concat(antwort.Inhalt.Where(b => b.Text("type") == "text").Select(b => b.Text("text") ?? ""));
+                if (AstraEinstellen()) HinweisZeigen();
+                mitAstra = true;
+                ModellPflicht.Setzen(ModellPflicht.AstraPflichtig);
+                (a, modell) = (new OpenAIKlient(e.Zugang.Openai), ModellPflicht.Astra);
+                istClaude = false;
+                // Der Verlauf des ersten Laufs entfällt (er endete mit der Ablehnung); Franks Nachricht bleibt, dazu die Notiz des schon Erledigten.
+                g.Verlauf.RemoveRange(laufAb, g.Verlauf.Count - laufAb);
+                if (erledigt.Count > 0 && laufAb > 0)
+                {
+                    var frage = g.Verlauf[laufAb - 1];
+                    var bloecke = frage.Objekte("content").ToList();
+                    bloecke.Add(new JSONObjekt { ["type"] = "text", ["text"] = "(Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen: " + string.Join("; ", erledigt) + ")" });
+                    g.Verlauf[laufAb - 1] = new JSONObjekt(frage) { ["content"] = bloecke };
+                }
+                textTeile.Clear();
                 puffer.Runde += 1;
                 puffer.Text = "";
-                if (texte.Trim().Length > 0) textTeile.Add(texte);
-                Zeige();
-                Log("gehirn", $"{modell} Schritt {schritt}: {antwort.StopGrund}, ein {antwort.EingabeTokens}+cache {antwort.CacheTokens}, aus {antwort.AusgabeTokens}");
-                // Abgeschnitten: Ein Werkzeugaufruf darin ist unvollständig, er darf weder laufen noch ohne Ergebnis im Verlauf stehen.
-                var abgeschnitten = antwort.StopGrund == "max_tokens";
-                var fuerVerlauf = abgeschnitten ? antwort.Inhalt.Where(b => b.Text("type") is not ("tool_use" or "server_tool_use")).ToList() : antwort.Inhalt;
-                if (!abgeschnitten || fuerVerlauf.Any(b => b.Text("type") == "text"))
-                    g.Verlauf.Add(new JSONObjekt { ["role"] = "assistant", ["content"] = fuerVerlauf });
-                if (istClaude)
-                {
-                    kosten += ClaudePreis.Dollar(modell, antwort);
-                    // Ein Gestalter derselben Aufgabe hat seine Kosten schon beigetragen: nie überschreiben, sondern dazurechnen.
-                    Guthaben.Shared.Kosten = kosten + gestalterKosten;
-                }
-
-                // Folgt doch noch ein (Server-)Werkzeug, war der früh gestartete Gestalter zu früh: abbrechen, damit die echte letzte
-                // Runde wieder früh starten kann und kein veralteter Entwurf über der Antwort stehen bleibt.
-                if (antwort.StopGrund == "pause_turn") { FruehAbbrechen(antwortId, "es folgte noch ein Werkzeugschritt"); continue; }
-                if (antwort.StopGrund == "refusal") { textTeile.Add("(Die Anfrage wurde vom Modell abgelehnt.)"); break; }
-                if (abgeschnitten) { textTeile.Add("(Die Antwort hat das Längenlimit erreicht und ist abgeschnitten – sag „weiter“, dann mache ich weiter.)"); break; }
-                var aufrufe = antwort.Inhalt.Where(b => b.Text("type") == "tool_use").ToList();
-                if (aufrufe.Count == 0) { echteAntwort = true; break; }
-                FruehAbbrechen(antwortId, "es folgte noch ein Werkzeugschritt");
-
-                // Werkzeuge parallel ausführen, alle Ergebnisse in EINER Nutzernachricht zurück.
-                var schritte = new List<Schritt>();
-                foreach (var auf in aufrufe)
-                {
-                    var name = auf.Text("name") ?? "?";
-                    var args = auf.Obj("input") ?? new JSONObjekt();
-                    var s = new Schritt(name, Kurz(name, args), !lokaleNamen.Contains(name));
-                    jarvis.Schritte.Add(s);
-                    schritte.Add(s);
-                }
-                g.ProgrammierungPruefen();
-                var aufgaben = aufrufe.Select(auf =>
-                {
-                    var name = auf.Text("name") ?? "?";
-                    var args = ProgrammierVorspann.Verbindlich(name, auf.Obj("input") ?? new JSONObjekt(), text, vorigeWahl);
-                    var lokal = lokaleNamen.Contains(name);
-                    // Angeboten heißt nicht erlaubt: Auch ein erfundener oder eingeschleuster Aufruf eines gesperrten Werkzeugs läuft nicht.
-                    if (!erlaubteNamen.Contains(name)) return Task.FromResult(new WerkzeugErgebnis($"Das Werkzeug {name} steht in diesem Lauf nicht zur Verfügung.", true));
-                    var kennung = nachrichtKennung;
-                    return Task.Run(() => MitFranksNachricht(kennung, () => FuehreAus(name, args, lokal, ct)));
-                }).ToList();
-                var ergebnisse = await Task.WhenAll(aufgaben);
-                var resultate = new List<JSONObjekt>();
-                for (var i = 0; i < aufrufe.Count; i++)
-                {
-                    var auf = aufrufe[i];
-                    var erg = ergebnisse[i];
-                    schritte[i].Ok = !erg.Fehler;
-                    if (auf.Text("name") == "programmieren")
-                    {
-                        var treffer = Regex.Match(erg.Text, "Nummer [A-Za-z0-9]{1,20}");
-                        if (treffer.Success) g.AuftragId = treffer.Value[7..];
-                    }
-                    var t = erg.Text;
-                    if (t.Length > 60_000) t = t.Kappe(60_000) + "\n… [gekürzt]";
-                    var bl = new List<JSONObjekt> { new() { ["type"] = "text", ["text"] = t } };
-                    if (erg.BildPNG != null) bl.Add(BildBlock(erg.BildPNG));
-                    var r = new JSONObjekt { ["type"] = "tool_result", ["tool_use_id"] = auf.Text("id") ?? "", ["content"] = bl };
-                    if (erg.Fehler) r["is_error"] = true;
-                    resultate.Add(r);
-                }
-                g.Verlauf.Add(new JSONObjekt { ["role"] = "user", ["content"] = resultate });
-                g.Speichern();
+                jarvis.Schritte.Clear();
+                jarvis.Text = "";
+                fruehGestartet = false;
+                Log("gehirn", "Neustart der Runde mit GPT-6.3 Astra (ein Werkzeug verlangte es)");
             }
 
             var endtext = string.Join("\n\n", textTeile).Trim();
+            if (astraHinweis != null) endtext = (astraHinweis + "\n\n" + endtext).Trim();
             jarvis.Text = endtext.Length == 0 ? "(keine Antwort)" : endtext;
             jarvis.Laeuft = false;
             jarvis.Gesprochen = gesprochen;

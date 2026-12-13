@@ -66,7 +66,7 @@ public sealed class EingabeBlase : Decorator
         frei = new Border { Background = Farbe.Klar, Height = 34 }.Fuell();
         frei.Klick(Umschalten);
         var untereZeile = H(10, PlusMenue(), frei, new ModellKapsel(), DiktatKnopfBauen(),
-            new Reaktiv(RechterKnopf, new[] { nameof(AppSteuerung.EingabeText), nameof(AppSteuerung.Anhang), nameof(AppSteuerung.Fragen), nameof(AppSteuerung.GespraechInhalt), nameof(SprachSchleife.Zustand) }, steuerung, SprachSchleife.Shared));
+            new Reaktiv(RechterKnopf, new[] { nameof(AppSteuerung.EingabeText), nameof(AppSteuerung.Anhang), nameof(AppSteuerung.Video), nameof(AppSteuerung.Fragen), nameof(AppSteuerung.GespraechInhalt), nameof(SprachSchleife.Zustand) }, steuerung, SprachSchleife.Shared));
 
         kapsel = new Border
         {
@@ -123,7 +123,13 @@ public sealed class EingabeBlase : Decorator
                 FokusNehmen();
                 break;
             case nameof(AppSteuerung.Anhang):
+            case nameof(AppSteuerung.Video):
+            case nameof(AppSteuerung.VideoVorschau):
                 AnhangZeichnen();
+                break;
+            case nameof(AppSteuerung.AnhangFehler):
+                diktatFehler = steuerung.AnhangFehler ?? "";
+                FehlerZeigen();
                 break;
         }
     }
@@ -180,13 +186,49 @@ public sealed class EingabeBlase : Decorator
 
     private void AnhangZeichnen()
     {
-        if (steuerung.Anhang is not { } a || BildHelfer.Bild(a, 140) is not { } bild) { anhangPlatz.Child = null; anhangPlatz.Visibility = Visibility.Collapsed; return; }
+        var teile = new List<UIElement>();
+        if (steuerung.Anhang is { } a && BildHelfer.Bild(a, 140) is { } bild) teile.Add(H(8, RundBild(bild, 70, 10), Weg(() => steuerung.Anhang = null)));
+        if (steuerung.Video is { } v) teile.Add(H(8, VideoKachel(v, steuerung.VideoVorschau, 70), Weg(() => steuerung.Video = null)));
+        if (teile.Count == 0) { anhangPlatz.Child = null; anhangPlatz.Visibility = Visibility.Collapsed; return; }
         anhangPlatz.Visibility = Visibility.Visible;
+        teile.Add(Spacer());
+        anhangPlatz.Child = H(14, teile.ToArray());
+    }
+
+    private static UIElement Weg(Action weg)
+    {
         var x = Sym.Bild("xmark.circle.fill", 15, Farbe.Text2);
         x.IsHitTestVisible = true;
         x.Background = Farbe.Klar;
-        x.Klick(() => steuerung.Anhang = null);
-        anhangPlatz.Child = H(8, RundBild(bild, 70, 10), x, Spacer());
+        x.Klick(weg);
+        return x;
+    }
+
+    /// <summary>Kachel eines angehängten Videos (Eingabe und Franks Nachricht): Vorschaubild oder Filmsymbol, darunter Länge und Name.</summary>
+    public static FrameworkElement VideoKachel(VideoVerweis v, byte[]? vorschau, double hoehe)
+    {
+        var flaeche = new Grid { Height = hoehe, Width = hoehe * 16 / 9 };
+        if (vorschau != null && BildHelfer.Bild(vorschau, (int)(hoehe * 2)) is { } b) flaeche.Children.Add(new Image { Source = b, Stretch = Stretch.UniformToFill });
+        else flaeche.Children.Add(new Border { Background = Farbe.Glas(0.12) });
+        var symbol = Sym.Bild("play.fill", hoehe / 4, Farbe.Weiss);
+        symbol.HorizontalAlignment = HorizontalAlignment.Center;
+        symbol.VerticalAlignment = VerticalAlignment.Center;
+        flaeche.Children.Add(symbol);
+        var laenge = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 1, 4, 1), Margin = new Thickness(4),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Child = Tx(VideoQuelle.Zeit(v.Info.DauerMs / 1000.0), 10, null, Farbe.Weiss),
+        };
+        flaeche.Children.Add(laenge);
+        var rahmen = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = flaeche };
+        rahmen.Clip = new RectangleGeometry(new Rect(0, 0, flaeche.Width, hoehe), 10, 10);
+        var name = Tx(v.Name, 11, null, Farbe.Text2);
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        name.MaxWidth = flaeche.Width;
+        var kachel = V(3, rahmen, name);
+        kachel.ToolTip = v.Pfad;
+        return kachel;
     }
 
     /// <summary>Fester Platz wie am Handy, damit die Blase beim ersten Zeichen nicht springt: mit Text der Papierkorb, gleich danach „Rückgängig“.</summary>
@@ -222,6 +264,9 @@ public sealed class EingabeBlase : Decorator
             {
                 new("Bildschirmfoto anhängen", () => Starte(async () => steuerung.Anhang = await Task.Run(Bildschirmfoto))),
                 new("Bild auswählen …", BildWaehlen),
+                new("Video auswählen …", VideoWaehlen),
+                // CAD Skill nur auf ausdrücklichen Aufruf: ein angehängtes Bild wird das erste Foto eines neuen Entwurfs.
+                new(steuerung.Anhang != null ? "CAD Skill mit diesem Bild" : "CAD Skill öffnen", CadOeffnen),
                 MenuEintrag.Linie,
                 new("An den Programmierer übergeben", steuerung.ProgrammiererUmschalten),
             };
@@ -256,7 +301,7 @@ public sealed class EingabeBlase : Decorator
     {
         if (gespraech != null && steuerung.Abbrechbar(gespraech))
             return new RundKnopf("stop.fill", () => steuerung.Abbrechen(gespraech), hilfe: "Abbrechen", aktiv: true, farbe: Farbe.Haupt);
-        if (HatText || steuerung.Anhang != null)
+        if (HatText || steuerung.Anhang != null || steuerung.Video != null)
             return new RundKnopf("arrow.up", Senden, hilfe: "Senden", aktiv: true, farbe: Farbe.Haupt);
         // Live-Knopf wie am Handy: die orange Kugel startet die Gesprächsschleife wie „Hey Jarvis“; läuft sie, beendet ein Klick sie.
         var an = SprachSchleife.Shared.Zustand != SprachZustand.Aus;
@@ -278,12 +323,12 @@ public sealed class EingabeBlase : Decorator
         }
         var t = steuerung.EingabeText.Trim();
         if (t.EndsWith(';')) t = t[..^1].Trim(' ', '\t');
-        if (t.Length == 0 && steuerung.Anhang == null) return;
+        if (t.Length == 0 && steuerung.Anhang == null && steuerung.Video == null) return;
         diktatFehler = "";
         FehlerZeigen();
         if (ProgrammierVorspann.HatNachtrag(t) && gespraech?.AuftragId is { } id)
         {
-            if (steuerung.Anhang != null) { diktatFehler = "Ein Nachtrag geht nur als Text. Bitte den Anhang entfernen."; FehlerZeigen(); return; }
+            if (steuerung.Anhang != null || steuerung.Video != null) { diktatFehler = "Ein Nachtrag geht nur als Text. Bitte den Anhang entfernen."; FehlerZeigen(); return; }
             var rest = ProgrammierVorspann.OhneNachtrag(t).Trim();
             if (rest.Length == 0) { diktatFehler = "Bitte den Nachtrag hinter dem Doppelpunkt ergänzen."; FehlerZeigen(); return; }
             steuerung.NachtragSenden(gespraech, id, rest);
@@ -297,12 +342,30 @@ public sealed class EingabeBlase : Decorator
             return;
         }
         var bild = steuerung.Anhang;
+        var video = steuerung.Video;
         steuerung.EingabeText = "";
         steuerung.Anhang = null;
+        steuerung.Video = null;
         steuerung.BlaseKompakt = true;
         // Wie am Handy: Ein neuer Auftrag aus einem Programmiergespräch bekommt ein eigenes Gespräch, sonst vermischt er sich mit der laufenden Sitzung.
         steuerung.Gespraech = neuerAuftrag && gespraech?.IstProgrammierung == true ? null : gespraech;
-        steuerung.Sende(t, bild: bild);
+        steuerung.Sende(t, bild: bild, video: video);
+    }
+
+    private void CadOeffnen()
+    {
+        var bild = steuerung.Anhang;
+        if (bild != null) steuerung.Anhang = null;
+        CadAnsicht.Oeffnen(bild != null ? new[] { bild } : null);
+    }
+
+    private void VideoWaehlen()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Filter = "Videos|" + string.Join(";", VideoQuelle.Endungen.Select(e => "*" + e)) + "|Alle Dateien|*.*" };
+        if (d.ShowDialog() != true) return;
+        var pfad = d.FileName;
+        if (!VideoQuelle.IstVideo(pfad)) { steuerung.AnhangFehler = "Das ist keine Videodatei."; return; }
+        Starte(() => steuerung.VideoAnhaengen(pfad));
     }
 
     private async void BildWaehlen()
@@ -315,6 +378,9 @@ public sealed class EingabeBlase : Decorator
     }
 
     /// <summary>Hauptbildschirm als JPEG (höchstens 1440 px, Qualität 60), wie `screencapture -x -m` + `sips` am Mac.</summary>
+    /// <summary>Für den CAD Skill: dasselbe Bildschirmfoto wie im Plus-Menü.</summary>
+    internal static byte[]? BildschirmfotoDaten() => Bildschirmfoto();
+
     private static byte[]? Bildschirmfoto()
     {
         try

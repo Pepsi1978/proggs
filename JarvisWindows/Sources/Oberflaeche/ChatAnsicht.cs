@@ -121,6 +121,12 @@ public sealed class ChatAnsicht : Grid
     private async void Abgelegt(object sender, DragEventArgs e)
     {
         byte[]? jpg = null;
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } videos && VideoQuelle.IstVideo(videos[0]))
+        {
+            // Ein Video bleibt, wo es ist: Angehängt wird nur der Verweis.
+            await AppSteuerung.Shared.VideoAnhaengen(videos[0]);
+            return;
+        }
         if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } dateien)
         {
             // Ein großes Foto zu lesen und zu kodieren dauert: nicht auf dem Hauptfaden, sonst stocken Oberfläche und Live.
@@ -353,6 +359,25 @@ public sealed class NachrichtAnsicht : Border
             im.Margin = new Thickness(0, 0, 0, 6);
             v.Children.Add(im);
         }
+        if (n.Video is { } video)
+        {
+            var kachel = EingabeBlase.VideoKachel(video, null, 110);
+            kachel.HorizontalAlignment = HorizontalAlignment.Right;
+            kachel.Margin = new Thickness(0, 0, 0, 6);
+            v.Children.Add(kachel);
+            // Vorschau nachladen, sobald die Kachel steht; ist die Datei weg, bleibt das Filmsymbol.
+            Starte(async () =>
+            {
+                if (await VideoQuelle.Vorschau(video.Pfad, video.Info, 220) is { } bild && kachel.Parent is Panel p)
+                {
+                    var i = p.Children.IndexOf(kachel);
+                    var neu = EingabeBlase.VideoKachel(video, bild, 110);
+                    neu.HorizontalAlignment = HorizontalAlignment.Right;
+                    neu.Margin = kachel.Margin;
+                    if (i >= 0) { p.Children.RemoveAt(i); p.Children.Insert(i, neu); }
+                }
+            });
+        }
         var farbe = new SolidColorBrush(Color.FromArgb(224, 0, 0, 0));
         var text = new WaehlbarerText { Text = n.Text, FontSize = 15, FontFamily = Ui.Schrift, Foreground = farbe, TextWrapping = TextWrapping.Wrap };
         UIElement inhalt = text;
@@ -457,7 +482,8 @@ public sealed class NachrichtAnsicht : Border
 
     private void AktionenZeichnen()
     {
-        if (n.Laeuft || n.Text.Length == 0) { aktionenPlatz!.Child = null; aktionenPlatz.Visibility = Visibility.Collapsed; return; }
+        // Ein Hinweis (etwa der Modellwechsel auf GPT-6.3 Astra) ist keine Antwort: keine Aktionsleiste, nichts zu bewerten oder vorzulesen.
+        if (n.Laeuft || n.Text.Length == 0 || n.Rolle == Rolle.Hinweis) { aktionenPlatz!.Child = null; aktionenPlatz.Visibility = Visibility.Collapsed; return; }
         aktionenPlatz!.Visibility = Visibility.Visible;
         aktionenPlatz.Opacity = schwebt ? 1 : 0;
         var runter = new KleinKnopf(bewertung == false ? "hand.thumbsdown.fill" : "hand.thumbsdown", "Gefällt mir nicht – Jarvis lernt daraus", () =>

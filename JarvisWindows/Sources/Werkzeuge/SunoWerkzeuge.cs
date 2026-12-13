@@ -198,7 +198,7 @@ public static class SunoWerkzeuge
                     ["frisch"] = new JSONObjekt { ["type"] = "boolean", ["description"] = "true = Angebot jetzt neu bei Suno lesen." },
                 },
                 ["required"] = new List<object?>(),
-            }), a => WerkzeugeZeigen(a)),
+            }), a => AstraPflicht.Pruefen("Die Arbeit mit Suno") is { } nein ? Task.FromResult(nein) : WerkzeugeZeigen(a)),
         new LokalesWerkzeug(new WerkzeugDefinition(
             "suno_ausfuehren",
             "Jarvis: Führt ein Werkzeug von Franks Suno-Konto aus (Bibliothek lesen und suchen, Songs und Playlists verwalten, Songs analysieren, herunterladen, " +
@@ -215,7 +215,7 @@ public static class SunoWerkzeuge
                 },
                 ["required"] = new List<object?> { "werkzeug" },
                 ["additionalProperties"] = false,
-            }), a => Ausfuehren(a)),
+            }), a => AstraPflicht.Pruefen("Die Arbeit mit Suno") is { } nein ? Task.FromResult(nein) : Ausfuehren(a)),
     };
 
     private static WerkzeugErgebnis? NurImGespraech()

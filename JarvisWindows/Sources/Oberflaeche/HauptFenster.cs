@@ -215,6 +215,7 @@ public sealed class HauptFenster : Window
             Bereich.Biomarker => new BiomarkerAnsicht(),
             Bereich.Ablage => new AblageAnsicht(),
             Bereich.Listen => new ListenReiter(),
+            Bereich.Cad => new CadBildschirm(),
             Bereich.Gespraech => s.Gespraech is { } g ? new ChatAnsicht(g) : new StartAnsicht(),
             _ => new EinstellungenAnsicht(),
         };
@@ -325,7 +326,7 @@ public sealed class Seitenleiste : Decorator
         var bereiche = new Reaktiv(() =>
         {
             var v = V(2, startKnopf.Parent == null ? startKnopf : Abgeloest(startKnopf));
-            foreach (var b in new[] { Bereich.Zentrale, Bereich.Biomarker, Bereich.Ablage, Bereich.Listen, Bereich.Einstellungen })
+            foreach (var b in new[] { Bereich.Zentrale, Bereich.Biomarker, Bereich.Ablage, Bereich.Listen, Bereich.Cad, Bereich.Einstellungen })
                 v.Children.Add(new LeistenEintrag(b.Symbol, b.Titel, steuerung.Bereich == b, () => steuerung.Bereich = b));
             return v;
         }, new[] { nameof(AppSteuerung.Bereich) }, steuerung);

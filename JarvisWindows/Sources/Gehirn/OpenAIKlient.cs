@@ -26,6 +26,10 @@ public sealed class OpenAIKlient : ModellAnbieter
                                            string modell, string effort, Action<string> onText, CancellationToken ct)
     {
         var codex = await CodexAnmeldung.Shared.Angemeldet();
+        // Modellpflicht (Video, Suno, CAD): nur für Anfragen an genau dieses Modell, Hilfsanfragen anderer Modelle bleiben frei.
+        // Sie gilt nur über die ChatGPT-Anmeldung, nie still über einen API-Schlüssel.
+        var pflicht = ModellPflicht.Aktuell is { } p && p.Modell == modell ? p : null;
+        if (pflicht != null && !codex) throw AnbieterFehler.Pflicht(AstraPflicht.OhneAnmeldung);
         if (!codex && schluessel.Length == 0) throw AnbieterFehler.KeinSchluessel("OpenAI (API-Schlüssel oder ChatGPT-Anmeldung)");
 
         var tools = werkzeuge.Select(w => new JSONObjekt
@@ -50,7 +54,24 @@ public sealed class OpenAIKlient : ModellAnbieter
             rumpf["tool_choice"] = "auto";
             rumpf["parallel_tool_calls"] = true;
         }
+        return await Senden(rumpf, codex, schluessel, onText, pflicht, ct);
+    }
 
+    /// <summary>Ein Modellzug für eine eigene Werkzeugschleife (Videoanalyse) über die ChatGPT-Anmeldung: Der Rumpf steht fertig da
+    /// (model, instructions, input, tools …), zurück kommen die rohen Ausgabe-Elemente (<see cref="ModellAntwort.Elemente"/>).
+    /// Die Modellpflicht des Ablaufs gilt auch hier.</summary>
+    public static async Task<ModellAntwort> ResponsesZug(JSONObjekt rumpf, CancellationToken ct = default)
+    {
+        if (!await CodexAnmeldung.Shared.Angemeldet()) throw AnbieterFehler.Pflicht(AstraPflicht.OhneAnmeldung);
+        var modell = rumpf.Text("model") ?? "";
+        var pflicht = ModellPflicht.Aktuell is { } p && p.Modell == modell ? p : null;
+        rumpf["stream"] = true;
+        rumpf["store"] = false;
+        return await Task.Run(() => Senden(rumpf, true, "", _ => { }, pflicht, ct), ct);
+    }
+
+    private static async Task<ModellAntwort> Senden(JSONObjekt rumpf, bool codex, string schluessel, Action<string> onText, ModellPflicht? pflicht, CancellationToken ct)
+    {
         var versuch = 0;
         var erneuert = false;
         // Hat der Strom schon Text geliefert, wird nicht wiederholt: Anzeige und Vorleser bekämen ihn doppelt.
@@ -79,7 +100,7 @@ public sealed class OpenAIKlient : ModellAnbieter
             req.Content = GehirnNetz.JsonInhalt(r);
             try
             {
-                return await Stream(req, Melde, ct);
+                return await Stream(req, Melde, pflicht, ct);
             }
             catch (AnbieterFehler f) when (codex && f.Art == AnbieterFehlerArt.Http && f.Code is 401 or 403 && !erneuert && !gesendet)
             {
@@ -226,7 +247,7 @@ public sealed class OpenAIKlient : ModellAnbieter
 
     // MARK: - Streaming
 
-    private static async Task<ModellAntwort> Stream(HttpRequestMessage req, Action<string> onText, CancellationToken ct)
+    private static async Task<ModellAntwort> Stream(HttpRequestMessage req, Action<string> onText, ModellPflicht? pflicht, CancellationToken ct)
     {
         try
         {
@@ -238,7 +259,7 @@ public sealed class OpenAIKlient : ModellAnbieter
                 if (code == 401 || code == 403) await CodexAnmeldung.Shared.UngueltigMelden(code);
                 throw AnbieterFehler.Http(code, t);
             }
-            return await Lies(antwort, onText, ct);
+            return await Lies(antwort, onText, pflicht, ct);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutException)
         {
@@ -246,13 +267,22 @@ public sealed class OpenAIKlient : ModellAnbieter
         }
     }
 
-    private static async Task<ModellAntwort> Lies(HttpResponseMessage antwort, Action<string> onText, CancellationToken ct)
+    private static async Task<ModellAntwort> Lies(HttpResponseMessage antwort, Action<string> onText, ModellPflicht? pflicht, CancellationToken ct)
     {
         var deltas = new System.Text.StringBuilder();
         var items = new List<JSONObjekt>();
         var gesehen = new HashSet<string>();
         var ergebnis = new ModellAntwort();
         var fertig = false;
+        // Das Modell, das der Server in `response.created`/`response.completed` meldet. Bei einer Modellpflicht: sofort abbrechen,
+        // sobald der Server ein anderes Modell meldet (vor der eigentlichen Arbeit).
+        string? gemeldet = null;
+        void ModellAus(JSONObjekt? r)
+        {
+            if (r?.Text("model") is not { Length: > 0 } m) return;
+            gemeldet = m;
+            if (pflicht != null && !pflicht.Bestaetigt(m)) throw pflicht.Fehler(m);
+        }
         void Sammle(JSONObjekt item)
         {
             var kennung = item.Text("id") ?? item.Text("call_id") ?? JSON.Text(item);
@@ -267,6 +297,10 @@ public sealed class OpenAIKlient : ModellAnbieter
             if (e == null) continue;
             switch (e.Text("type") ?? "")
             {
+                case "response.created":
+                case "response.in_progress":
+                    ModellAus(e.Obj("response"));
+                    break;
                 case "response.output_text.delta":
                     if (e.Text("delta") is { Length: > 0 } s) { deltas.Append(s); onText(s); }
                     break;
@@ -276,6 +310,7 @@ public sealed class OpenAIKlient : ModellAnbieter
                 case "response.completed":
                 case "response.incomplete":
                     var r = e.Obj("response") ?? new JSONObjekt();
+                    ModellAus(r);
                     foreach (var o in r.Objekte("output")) Sammle(o);
                     if (r.Obj("usage") is { } u)
                     {
@@ -295,6 +330,7 @@ public sealed class OpenAIKlient : ModellAnbieter
         }
         // Ein abgerissener Strom ist kein Erfolg: Es gab weder „completed“ noch „incomplete“.
         if (!fertig) throw AnbieterFehler.Netz("Die Antwort des Modells brach vorzeitig ab.");
+        if (pflicht != null && !pflicht.Bestaetigt(gemeldet)) throw pflicht.Fehler(gemeldet);
 
         var inhalt = new List<JSONObjekt>();
         var textAusItems = "";
@@ -323,6 +359,7 @@ public sealed class OpenAIKlient : ModellAnbieter
         inhalt.AddRange(aufrufe);
         if (aufrufe.Count > 0 && ergebnis.StopGrund != "max_tokens") ergebnis.StopGrund = "tool_use";
         ergebnis.Inhalt = inhalt;
+        ergebnis.Elemente = items;
         return ergebnis;
     }
 }

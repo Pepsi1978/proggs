@@ -53,11 +53,14 @@ public sealed class Nachricht : Beobachtbar
     private string? _darstellung;
     /// <summary>Dynamisches Antwortdesign: kanonisches A2UI-JSON zur Antwort (null = nur Text; alte Gespräche haben nie eins).</summary>
     public string? Darstellung { get => _darstellung; set => Setze(ref _darstellung, value); }
+    /// <summary>Angehängtes Video (nur ein Verweis auf die Datei, Handy `.jvideo`); Anschlussfragen lesen es erneut.</summary>
+    public VideoVerweis? Video { get; }
 
     public Nachricht(Rolle rolle, string text, bool gesprochen = false, byte[]? bild = null, bool laeuft = false, DateTime? zeit = null, Guid? id = null, IEnumerable<Schritt>? schritte = null,
-                     string? darstellung = null)
+                     string? darstellung = null, VideoVerweis? video = null)
     {
         _darstellung = darstellung;
+        Video = video;
         Id = id ?? Guid.NewGuid();
         Rolle = rolle;
         _text = text;
@@ -69,7 +72,7 @@ public sealed class Nachricht : Beobachtbar
     }
 
     /// <summary>Stand zum Speichern: wandert in den Hintergrund, während das Original sich weiter ändert.</summary>
-    internal NachrichtStand Stand() => new(Id, Rolle, Text, Zeit, Schritte.Select(s => s.Daten()).ToList(), Gesprochen, Bild, Laeuft, Darstellung);
+    internal NachrichtStand Stand() => new(Id, Rolle, Text, Zeit, Schritte.Select(s => s.Daten()).ToList(), Gesprochen, Bild, Laeuft, Darstellung, Video);
 
     internal static Nachricht Aus(JSONObjekt o)
     {
@@ -80,11 +83,12 @@ public sealed class Nachricht : Beobachtbar
         }
         var rolle = Enum.TryParse<Rolle>(o.Text("rolle"), true, out var r) ? r : Rolle.Hinweis;
         return new Nachricht(rolle, o.Text("text") ?? "", o.Wahr("gesprochen") ?? false, bild, false, GespraechsDatei.Zeit(o.Text("zeit")),
-            Guid.TryParse(o.Text("id"), out var i) ? i : null, o.Objekte("schritte").Select(Schritt.Aus), o.Text("darstellung") is { Length: > 0 } d ? d : null);
+            Guid.TryParse(o.Text("id"), out var i) ? i : null, o.Objekte("schritte").Select(Schritt.Aus), o.Text("darstellung") is { Length: > 0 } d ? d : null,
+            VideoVerweis.Lesen(o.Obj("video")));
     }
 }
 
-internal sealed record NachrichtStand(Guid Id, Rolle Rolle, string Text, DateTime Zeit, List<JSONObjekt> Schritte, bool Gesprochen, byte[]? Bild, bool Laeuft, string? Darstellung)
+internal sealed record NachrichtStand(Guid Id, Rolle Rolle, string Text, DateTime Zeit, List<JSONObjekt> Schritte, bool Gesprochen, byte[]? Bild, bool Laeuft, string? Darstellung, VideoVerweis? Video)
 {
     public JSONObjekt Daten()
     {
@@ -95,6 +99,7 @@ internal sealed record NachrichtStand(Guid Id, Rolle Rolle, string Text, DateTim
         };
         // Nur wenn vorhanden: Gespräche ohne dynamisches Design bleiben Byte für Byte wie bisher.
         if (Darstellung != null) o["darstellung"] = Darstellung;
+        if (Video != null) o["video"] = Video.Json();
         return o;
     }
 }

@@ -210,6 +210,9 @@ public sealed class ModellAntwort
     public int CacheSchreibTokens { get; set; }
     /// <summary>Davon mit einer Stunde Lebensdauer: kostet 2 × Eingabe statt 1,25 ×.</summary>
     public int CacheSchreib1hTokens { get; set; }
+    /// <summary>Nur OpenAI: alle fertigen Ausgabe-Elemente in der Reihenfolge ihres Eintreffens (Denken, Werkzeugaufrufe, Text), für eigene
+    /// Werkzeugschleifen mit `store: false` (Videoanalyse).</summary>
+    public List<JSONObjekt> Elemente { get; set; } = new();
 }
 
 /// <summary>Listenpreise der Claude-API in Dollar je Million Tokens (Stand 12.11.2026). Cache schreiben = 1,25 × Eingabe (5 Minuten) oder 2 × (1 Stunde). Websuche ist nicht enthalten.</summary>
@@ -260,6 +263,8 @@ public sealed class AnbieterFehler : Exception
     public static AnbieterFehler Http(int c, string t) => new(AnbieterFehlerArt.Http, c, t, $"Modell-Fehler {c}: {t.Kappe(400)}");
     public static AnbieterFehler Abgelehnt(string t) => new(AnbieterFehlerArt.Abgelehnt, 0, t, $"Das Modell hat die Anfrage abgelehnt. {t}");
     public static AnbieterFehler Netz(string t) => new(AnbieterFehlerArt.Netz, 0, t, $"Netzwerkfehler: {t}");
+    /// <summary>Modellpflicht verletzt (Astra nicht bestätigt): die Meldung steht für sich, ohne Vorsatz.</summary>
+    public static AnbieterFehler Pflicht(string t) => new(AnbieterFehlerArt.Abgelehnt, 0, t, t);
 }
 
 // MARK: - Claude (Messages API, Streaming, Prompt-Caching)

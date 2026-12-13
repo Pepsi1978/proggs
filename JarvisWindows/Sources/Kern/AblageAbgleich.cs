@@ -646,6 +646,49 @@ public sealed class AblageAbgleich : Beobachtbar
         }
     });
 
+    /// <summary>Mehrere Dateien als ein Eintrag mit eigenem Titel (CAD Skill: „CAD: Name Vn (id4)“), wie `uebernimmBytes` des Handys mit
+    /// Herkunft und Beschreibung; gleicht sich mit Handy und Mac ab.</summary>
+    public Task DateienAlsEintrag(string titel, IReadOnlyList<string> dateien, string herkunft, string beschreibung) => Haupt.Auf(async () =>
+    {
+        var teile = new List<string>();
+        try
+        {
+            var zeit = Jetzt();
+            var anhaenge = new List<JSONObjekt>();
+            var inhalte = new Dictionary<string, string>();
+            foreach (var datei in dateien)
+            {
+                var teil = Path.Combine(Blobs, Guid.NewGuid().ToString().ToUpperInvariant() + ".teil");
+                teile.Add(teil);
+                await Task.Run(() => { File.Copy(datei, teil); File.SetLastWriteTime(teil, DateTime.Now); });
+                var sha = await Pruefsumme(teil);
+                var u = Pfad(sha);
+                if (!File.Exists(u)) File.Move(teil, u);
+                var endung = Path.GetExtension(datei).TrimStart('.').ToLowerInvariant();
+                var typ = Dateiart.Bestimme(endung);
+                anhaenge.Add(new JSONObjekt
+                {
+                    ["id"] = NeueId(), ["titel"] = Path.GetFileNameWithoutExtension(datei), ["name"] = Path.GetFileName(datei), ["endung"] = endung.Length == 0 ? "bin" : endung,
+                    ["mime"] = typ.mime, ["groesse"] = new FileInfo(u).Length, ["erstellt"] = zeit, ["herkunft"] = herkunft, ["sha256"] = sha, ["beschreibung"] = beschreibung,
+                    ["art"] = typ.art, ["kategorie"] = typ.kategorie,
+                });
+                inhalte[sha] = u;
+            }
+            var id = NeueId();
+            var w = new JSONObjekt
+            {
+                ["id"] = id, ["titel"] = titel, ["text_sha"] = null, ["text_groesse"] = 0, ["erstellt"] = zeit, ["geaendert"] = zeit, ["herkunft"] = herkunft, ["quelle"] = Quelle,
+                ["beschreibung"] = beschreibung, ["recherche"] = false, ["anhaenge"] = anhaenge,
+            };
+            await Senden("eintrag", id, w, zeit, inhalte: inhalte);
+            Log("ablage", $"{dateien.Count} Datei(en) abgelegt: {titel}", wo: "Ablage");
+        }
+        finally
+        {
+            foreach (var t in teile) try { File.Delete(t); } catch { }
+        }
+    });
+
     /// <summary>Löscht den Eintrag oder nur eine seiner Dateien, auf allen Jarvis-Versionen.</summary>
     public Task Loeschen(string eintragId, string? dateiId = null) => Haupt.Auf(() => LoeschenLauf(eintragId, dateiId));
 
