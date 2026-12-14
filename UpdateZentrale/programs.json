@@ -752,8 +752,9 @@
       "id": "deno",
       "name": "Deno",
       "gruppe": "Entwicklung: Sprachen & SDKs",
-      "beschreibung": "JavaScript-/TypeScript-Laufzeit. Nutzt die Installation unter ~/.deno, sonst die WinGet-Kopie.",
+      "beschreibung": "JavaScript-/TypeScript-Laufzeit. Nutzt die Installation unter ~/.deno, sonst die WinGet-Kopie (die per winget aktualisiert wird).",
       "art": "cli",
+      "wingetId": "DenoLand.Deno",
       "exePfad": "%USERPROFILE%/.deno/bin/deno.exe",
       "exePfadAlternativen": [
         "%LOCALAPPDATA%/Microsoft/WinGet/Links/deno.exe",

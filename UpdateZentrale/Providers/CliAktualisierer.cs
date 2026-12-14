@@ -112,6 +112,16 @@ public sealed class CliAktualisierer : IAktualisierer
             "Keine Prüfquelle hinterlegt – das Update lässt sich trotzdem auslösen.");
     }
 
+    private static readonly WingetAktualisierer WingetWeg = new();
+
+    internal static bool IstWingetKopie(string pfad)
+    {
+        var wurzel = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet");
+        var voll = Path.GetFullPath(pfad);
+        return voll.StartsWith(Path.Combine(wurzel, "Packages") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+               || voll.StartsWith(Path.Combine(wurzel, "Links") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<PruefErgebnis> AktualisierenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll, CancellationToken abbruch)
     {
         var exe = Pfade.Aufloesen(string.IsNullOrWhiteSpace(eintrag.UpdateExePfad)
@@ -122,6 +132,16 @@ public sealed class CliAktualisierer : IAktualisierer
 
         // Captured before the run: afterwards ExePfadWirksam may already have fallen back to another path.
         var programmDatei = Pfade.Aufloesen(eintrag.ExePfadWirksam);
+
+        // A copy winget installed (WinGet\Packages or \Links): the tool's own self-update ("deno upgrade")
+        // would leave winget's recorded version behind, and the next "winget upgrade" would put the older
+        // manifest version back over it. Such a copy is updated by winget itself.
+        if (!string.IsNullOrWhiteSpace(eintrag.WingetId) && IstWingetKopie(programmDatei))
+        {
+            protokoll.Report("Diese Kopie hat winget installiert – Update über winget.");
+            return await WingetWeg.AktualisierenAsync(eintrag, protokoll, abbruch);
+        }
+
         var npmGlobal = NpmGlobal.Betrifft(eintrag, programmDatei, NpmGlobal.GlobalOrdner);
         // A stub left by an earlier npm run: "claude update" would only start the stub.
         if (npmGlobal && await NpmGlobal.PlatzhalterReparierenAsync(eintrag, programmDatei, protokoll, abbruch) is { Fehler: { } vorFehler } vorReparatur)
