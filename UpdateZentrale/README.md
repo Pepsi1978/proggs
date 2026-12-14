@@ -304,21 +304,29 @@ Portier-Commit trägt „(Portierung von macOS)“.
 | 1.0.80 Hinweis zur Anmeldeprüfung berichtigt | ✅ 1.3.136 Tooltip „Beim Windows-Start prüfen“ |
 | 1.0.50 Ersatzdownload auch bei abgelaufener Download-Frist; 1.0.51 Autostash nur `OpenLauncher/models.json` samt Stash-Drop, Zeilenkopf per Regex | schon vorhanden (1.3.51, 1.3.80, 1.3.125) |
 | 1.0.52/1.0.53 Prüffehler automatisch an Claude Code | schon vorhanden (1.3.88/1.3.89) |
-| 1.0.79 Zielordner und npm-Ordner bei der Installation, Fensterbitte während des versteckten Starts, Warten aufs Netz; 1.0.80 Installation abbrechbar | schon vorhanden (`ManifestInstallierenAsync`, Arbeitsordner npm, bleibendes Ereignis, Aufgabe 45 s verzögert, 1.3.108) |
+| 1.0.79 Zielordner und npm-Ordner bei der Installation, Warten aufs Netz; 1.0.80 Installation abbrechbar | schon vorhanden (`ManifestInstallierenAsync`, Arbeitsordner npm, Aufgabe 45 s verzögert, 1.3.108) |
+| 1.0.79/1.0.81 Fensterbitte während des versteckten Starts geht nicht verloren, auch wenn die versteckte Instanz gerade endet | ✅ 1.3.142: Das Ereignis „Zeigen“ entsteht direkt nach der Einzelstart-Sperre statt nach dem Fensteraufbau. Ein zweiter Start wartet auf die Bestätigung „Gezeigt“; kommt sie nicht (die Anmeldeprüfung endet gerade), wartet er bis 3 s auf die Sperre und startet selbst normal |
 | 1.0.64/1.0.65 brew-Casks mit `auto_updates` per `reinstall`, Downgrade-Schutz | nicht portierbar: Homebrew-Eigenheit („no newer app version was detected“), winget kennt sie nicht |
 | 1.0.81 Startzeit der versteckten Instanz vom System | nicht nötig: Windows nutzt ein bleibendes Ereignis statt einer Datei mit Zeitvergleich |
 
-**Offen: Jarvis-Fernsteuerung** (Mac 1.0.54/1.0.55, 1.0.69/1.0.70: Startkarte „Mac-Update-Zentrale“ in Jarvis prüft aus der
-Ferne, installiert unkritische, kritische oder ein einzelnes Update, meldet gescheiterte zum erneuten Versuch). Nicht
-portiert, weil die Windows-Seite allein nichts bewirkt und die übrigen Teile außerhalb der UpdateZentrale liegen:
+**Zweiter Lauf bis 692a9dc40 (14.12.2026, 1.3.142–1.3.143).**
+
+**Jarvis-Fernsteuerung, App-Teil portiert** (Mac 1.0.54/1.0.55, 1.0.69/1.0.70: Startkarte „Mac-Update-Zentrale“ in Jarvis
+prüft aus der Ferne, installiert unkritische, kritische oder ein einzelnes Update, meldet gescheiterte zum erneuten
+Versuch). 1.3.143 bringt `Services/Fernsteuerung.cs` mit demselben Dateivertrag wie am Mac: Aufträge als
+`%LOCALAPPDATA%\UpdateZentrale\fern\auftraege\<kennung>.json` (`pruefen`, `unkritisch`, `kritisch`, `einzeln` mit `id`), Stand in
+`fern\stand.json` (Lebenszeichen alle 5 s, `pid`), Vorgang samt erledigten Kennungen in `fern\vorgang.json` (übersteht das
+Selbst-Update). Dazu im `HauptViewModel` `FernPlan`, `FernEinzelPlan`, `EinzelMoeglich`, `LetzterFehlschlag`, `LaufArt`,
+`PruefungEnde`, `ErstePruefungFertig`; `Dialoge` meldet offene Fenster („Fenster am PC offen“). Sie startet mit dem ersten
+sichtbaren Fenster, nie aus der versteckten Anmeldeprüfung. Texte sagen „am PC“ statt „am Mac“.
+
+**Offen** bleibt die Strecke von Jarvis bis zum Ordner, sie liegt außerhalb der UpdateZentrale:
 1. Relay (`Jarvis/server/relay/relay.py`, `UpdateZentraleStand`): kennt nur einen Stand und gibt Aufträge nur über den
    Mac-Brückenkanal aus; bräuchte je Rechner (Power-PC, HP) einen eigenen Stand und Auftragsweg, Deploy auf dem Server.
 2. Jarvis-App: eine Karte je Windows-Rechner (Gegenstück zu `MacUpdateStartKarte.kt`).
 3. PC-Brücke (`Jarvis/werkzeuge/pc-bruecke/jarvis_pc_bruecke.py`): Windows-Zweig für `uz_befehl`/`uz_faden`
    (Ordner `%LOCALAPPDATA%`-Gegenstück zu `~/Library/Application Support/UpdaterZentrale/fern`, App bei Bedarf starten).
-4. UpdateZentrale: `Services/Fernsteuerung` (Auftragsordner lesen, `fern/stand.json` schreiben, offene Fenster aus `Dialoge`
-   melden, Fernvorgang über Selbst-Update hinweg fortsetzen), Teilpläne `FernPlan`/`FernEinzelPlan` im `HauptViewModel`.
-   Die Einstufung, nach der Jarvis „unkritisch“ und „kritisch“ trennt, ist mit 1.3.134 schon da.
+   Die Windows-Brücke (`jarvis-pc-bruecke.ps1`) hat bisher keinen Befehlskanal wie `/pc/mac-befehl`.
 
 ## Dateien
 

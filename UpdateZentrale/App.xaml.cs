@@ -118,6 +118,8 @@ public partial class App : Application
         fenster.Topmost = true;
         fenster.Topmost = false;
         Einzelstart.ZeigenBestaetigen();
+        // Jarvis: check and install from afar (Services/Fernsteuerung.cs), from the first visible window on.
+        if (fenster.DataContext is ViewModels.HauptViewModel modell) Fernsteuerung.Instanz.Starten(modell);
     }
 
     private async Task StartpruefungAsync(Window fenster, bool hintergrund)

@@ -342,19 +342,27 @@ public sealed partial class HauptViewModel : ObservableObject
     /// <param name="hintergrund">True for the hidden start at Windows logon.</param>
     public async Task ErstePruefungAsync(bool hintergrund = false)
     {
-        await ErstePruefungKernAsync();
-
-        // A batch interrupted by the self-update goes on now -- never from the hidden logon start.
-        if (!hintergrund && _einstellungen.SammelFortsetzen is not null)
+        try
         {
-            try
+            await ErstePruefungKernAsync();
+
+            // A batch interrupted by the self-update goes on now -- never from the hidden logon start.
+            if (!hintergrund && _einstellungen.SammelFortsetzen is not null)
             {
-                await SammelFortsetzenAsync();
+                try
+                {
+                    await SammelFortsetzenAsync();
+                }
+                catch (Exception ex)
+                {
+                    Diagnose.Ausnahme(ex, "sammel", "Sammellauf fortsetzen");
+                }
             }
-            catch (Exception ex)
-            {
-                Diagnose.Ausnahme(ex, "sammel", "Sammellauf fortsetzen");
-            }
+        }
+        finally
+        {
+            // Also after an exception: the Jarvis remote control waits for this and would otherwise wait forever.
+            ErstePruefungFertig = true;
         }
     }
 
@@ -386,6 +394,7 @@ public sealed partial class HauptViewModel : ObservableObject
         }
 
         LaeuftSammelvorgang = true;
+        LaufArt = "pruefung";
         try
         {
             // Did a previously staged update arrive in the meantime -- or is it still hanging?
@@ -403,6 +412,7 @@ public sealed partial class HauptViewModel : ObservableObject
         finally
         {
             LaeuftSammelvorgang = false;
+            LaufArt = null;
             _ = HintergrundSicherstellenAsync();
         }
     }
@@ -521,6 +531,7 @@ public sealed partial class HauptViewModel : ObservableObject
         }
 
         LaeuftSammelvorgang = true;
+        LaufArt = "pruefung";
         using var vorgang = Diagnose.VorgangBeginnen("sammelpruefung", null, "Alle prüfen");
         try
         {
@@ -530,6 +541,7 @@ public sealed partial class HauptViewModel : ObservableObject
         finally
         {
             LaeuftSammelvorgang = false;
+            LaufArt = null;
         }
     }
 
@@ -591,6 +603,7 @@ public sealed partial class HauptViewModel : ObservableObject
 
         KopfStatus = "Prüfung abgeschlossen – " + UpdateZusammenfassung + "."
                      + (repoHinweis is null ? "" : "  ·  " + repoHinweis);
+        PruefungEnde = DateTime.Now;
     }
 
     /// <summary>
@@ -684,6 +697,75 @@ public sealed partial class HauptViewModel : ObservableObject
         await SammelAusfuehrenAsync(plan, "sammel-" + (cli ? "cli-" : "") + DateTime.Now.ToString("yyyyMMdd-HHmmss"), cliBestaetigt: cli);
     }
 
+    // ---------------- Fernsteuerung aus Jarvis (Services/Fernsteuerung.cs) ----------------
+
+    /// <summary>What holds the ownership right now: "pruefung" or "installation" (for the Jarvis remote control), else null.</summary>
+    public string? LaufArt { get; private set; }
+
+    /// <summary>End of the last complete check of all programs.</summary>
+    public DateTime? PruefungEnde { get; private set; }
+
+    /// <summary>The first check after the start (and a continued batch) is through.</summary>
+    public bool ErstePruefungFertig { get; private set; }
+
+    public bool Belegt => _koordination.Belegt;
+
+    /// <summary>"Alle prüfen" for the remote control.</summary>
+    public Task AllePruefenFernAsync() => AllePruefenAsync();
+
+    /// <summary>
+    /// Remote control (Jarvis): the same partial plan as behind the respective button, without the question on the PC.
+    /// Frank confirmed the critical updates on the phone; questions during the run (running programs, yes/no of the
+    /// scripts) stay local.
+    /// </summary>
+    public List<Sammelplan.Schritt> FernPlan(bool kritisch)
+    {
+        var plaene = PlaeneBerechnen();
+        return kritisch ? plaene.Cli : plaene.Sicher;
+    }
+
+    /// <summary>
+    /// One single update from Jarvis (button "Aktualisieren" per program): a one-step plan through the same batch run.
+    /// Also for an update that just failed or was cancelled (try again). Otherwise phase and reason: "fertig" (no update
+    /// open any more), "abgewiesen" (waits for a prerequisite) or "fehler" (not in the catalog).
+    /// </summary>
+    public (List<Sammelplan.Schritt> Plan, bool Kritisch, string Name, string? Grund, string Phase) FernEinzelPlan(string id)
+    {
+        var p = string.IsNullOrWhiteSpace(id) ? null
+            : Programme.FirstOrDefault(x => x.Eintrag.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (p is null) return (new(), false, id, "Das Programm steht nicht mehr im Katalog – nichts installiert.", "fehler");
+        if (!EinzelMoeglich(p)) return (new(), false, p.Name, "Kein Update mehr offen.", "fertig");
+        var offeneIds = new HashSet<string>(Programme.Where(x => x != p && EinzelMoeglich(x)).Select(x => x.Eintrag.Id),
+                                            StringComparer.OrdinalIgnoreCase);
+        if (p.Eintrag.Nach.FirstOrDefault(offeneIds.Contains) is { } vor)
+        {
+            var vorName = Programme.FirstOrDefault(x => x.Eintrag.Id.Equals(vor, StringComparison.OrdinalIgnoreCase))?.Name ?? vor;
+            return (new(), false, p.Name, "Wartet auf das Update von " + vorName + " – das zuerst installieren.", "abgewiesen");
+        }
+        return (Sammelplan.Planen(new[] { p }), p.Eintrag.IstCliKritisch, p.Name, null, "");
+    }
+
+    /// <summary>An open update, or one that just failed or was cancelled and can be started again.</summary>
+    public bool EinzelMoeglich(ProgrammViewModel p)
+        => p.HatUpdate || ((p.Zustand is UpdateZustand.Fehler or UpdateZustand.Abgebrochen) && LetzterFehlschlag(p) is not null);
+
+    /// <summary>
+    /// The report of the last update when it failed or was cancelled and still counts: at most 24 h old, after the last
+    /// complete check (otherwise that check's finding holds) and not dismissed on the PC. Null while the program is busy.
+    /// </summary>
+    public UpdateBericht? LetzterFehlschlag(ProgrammViewModel p)
+    {
+        if (p.IstBeschaeftigt || p.LetzterBericht is not { } b) return null;
+        if (!b.IstFehler && b.Ergebnis != LaufErgebnis.Abgebrochen) return null;
+        if (DateTime.Now - b.Zeit >= TimeSpan.FromHours(24) || b.Zeit <= (PruefungEnde ?? DateTime.MinValue)) return null;
+        // Read only: Fuer() would add an entry for every program on each status write.
+        if (_einstellungen.Programme.TryGetValue(p.Eintrag.Id, out var pe) && pe.FehlerQuittiertBis is { } marke && marke >= b.Zeit) return null;
+        return b;
+    }
+
+    public Task FernInstallierenAsync(List<Sammelplan.Schritt> plan, bool kritisch)
+        => SammelAusfuehrenAsync(plan, "fern-" + (kritisch ? "cli-" : "") + DateTime.Now.ToString("yyyyMMdd-HHmmss"), cliBestaetigt: kritisch);
+
     /// <summary>Why an update of a collective run was not confirmed installed, short and readable.</summary>
     public static string Grund(UpdateBericht? b)
     {
@@ -739,6 +821,7 @@ public sealed partial class HauptViewModel : ObservableObject
         var gesamtZahl = Math.Max(planGroesse, plan.Count + versatz);
         var laufName = cliBestaetigt ? "CLI-kritische Updates" : "Updates";
         LaeuftSammelvorgang = true;
+        LaufArt = "installation";
         var gesamt = System.Diagnostics.Stopwatch.StartNew();
         var laeufe = new List<SammelLauf>();
         // All continuations run on the UI thread (WPF context), so these lists need no locks.
@@ -984,6 +1067,7 @@ public sealed partial class HauptViewModel : ObservableObject
         {
             Abschluss(ende);
             LaeuftSammelvorgang = false;
+            LaufArt = null;
             LaufDetail = "";
             SortierungAnwenden();
             // Also after an exception in the batch: what is still held must not get lost with it.
