@@ -106,6 +106,8 @@ function Netz-Verbunden {
 function Verbinde($ziel) {
     $out = AdbZeit "connect $ziel" 15000
     Melde "adb connect ${ziel}: $out"
+    # Erreichbar, aber dieser Rechner ist nicht freigegeben (neuer Rechner, Samsung zeigt dann oft keine Abfrage): Hotspot und Neustarts helfen nicht.
+    if ($out -match "failed to authenticate") { $script:NichtFreigegeben = $true }
     if ($out -notmatch "connected to") { return $false }
     # "connected" heißt noch nicht freigegeben: auf Autorisierung warten und Identität prüfen
     for ($i = 0; $i -lt 5; $i++) {
@@ -482,7 +484,7 @@ try {
     # 6. Direktverbindung über den PC-Hotspot: Handy in keinem WLAN, in einem anderen Netz
     #    oder in einem Netz, das Geräte voneinander abschottet (öffentliches WLAN).
     #    Nur fürs Handy: Für ein ausgeschaltetes Tablet schaltete das den PC-Hotspot ein und wartete 90 Sekunden.
-    if (-not $Zusatz -and -not @(Netz-Verbunden)) { Direktverbindung | Out-Null }
+    if (-not $Zusatz -and -not $script:NichtFreigegeben -and -not @(Netz-Verbunden)) { Direktverbindung | Out-Null }
 
     $fertig = @(Netz-Verbunden)
     # Ein Zweitgerät ist oft einfach aus: Der Wachhund meldet das nur beim Wechsel, nicht alle zwei Minuten.
@@ -495,6 +497,12 @@ try {
     }
     if ($Leise -and $Zusatz) {
         if (-not (Test-Path $WegMarke)) { Melde "nicht erreichbar (aus, anderes Netz oder WLAN-Debugging aus)"; Set-Content -Path $WegMarke -Value (Get-Date -Format o) -Encoding ascii }
+        exit 1
+    }
+    if ($script:NichtFreigegeben) {
+        Melde ("FEHLER: Gerät erreichbar, aber dieser Rechner ist nicht freigegeben (failed to authenticate). Frank sofort um Kopplungscode und IP:Port bitten " +
+            "(Entwickleroptionen > Drahtloses Debugging > Gerät mit Kopplungscode koppeln), dann 'adb pair <ip>:<port> <code>' (klappt auch über WireGuard 10.8.0.7) und neu verbinden.")
+        if (-not $Leise) { & $Adb devices -l }
         exit 1
     }
     Melde ("FEHLER: Handy per WLAN nicht gefunden. Prüfen: Handy im selben WLAN? 'Debugging über WLAN' an? " +

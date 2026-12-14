@@ -1378,6 +1378,27 @@
       "pruefung": "Von Hand: nächster hängender winget-Download wird nach ≤ 1 min abgebrochen statt weiter beobachtet.",
       "ruecknahme": "Absatz „winget-Download hängt hier gern (14.12.2026 …“ aus dieser-rechner-installationswege.md entfernen.",
       "kosten": "nur bei Bedarf gelesen"
+    },
+    {
+      "id": "M76",
+      "titel": "adb-wlan: 'failed to authenticate' (Rechner nicht freigegeben) bricht sofort mit Kopplungshinweis ab statt PC-Hotspot zu versuchen",
+      "datum": "2026-12-14T22:52",
+      "status": "aktiv",
+      "beleg": "Sitzung fc56fd3d (neuer ROG Strix): adb-wlan.ps1 lief >60 s bis in die Hotspot-Direktverbindung, obwohl adb connect schon 'failed to authenticate' meldete; danach 3 Rückfragen an Frank bis zum Kopplungscode. adb pair über WireGuard 10.8.0.7 klappte sofort.",
+      "ort": [
+        "Werkzeuge/adb-wlan/adb-wlan.ps1"
+      ],
+      "plattform": [
+        "windows"
+      ],
+      "fehler_regex": "failed to authenticate",
+      "aufruf_regex": "adb-wlan\\.ps1",
+      "werkzeug": "Bash|PowerShell",
+      "auch_ohne_fehlerstatus": true,
+      "messbar": false,
+      "pruefung": "Von Hand: nächster nicht freigegebener Rechner endet in adb-wlan.ps1 nach Sekunden mit 'FEHLER: Gerät erreichbar, aber dieser Rechner ist nicht freigegeben', ohne PC-Hotspot.",
+      "ruecknahme": "In adb-wlan.ps1 die Zeilen mit '$script:NichtFreigegeben' entfernen (Verbinde, Schritt 6, FEHLER-Block).",
+      "kosten": "keine, nur im Skript"
     }
   ]
 }

@@ -27,6 +27,10 @@ Deinstallation für alle (11.11.2026, Almanach `bugs/android/android-platform.md
 
 ## `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: nie deinstallieren
 
+**Zuerst prüfen, ob nur dieser Rechner falsch signiert** (neuer Rechner ohne `~/SK/Android`, 14.12.2026 ROG Strix):
+`keytool -list -v -keystore ~/.android/debug.keystore -storepass android` muss `F7:82:13:1C…` zeigen. Sonst den Key vom Server holen:
+`scp -i ~/.ssh/secondbrain_ed25519 root@168.231.83.205:/home/jarvis/SK/Android/debug-shared.keystore ~/SK/Android/`, nach `~/.android/debug.keystore` kopieren, neu bauen. Keine Rotation nötig.
+
 Deinstallieren löscht die App-Daten. Stattdessen den Signierschlüssel per APK-Signature-Scheme-v3-Rotation
 umziehen (Android 9+, auf dem Fold getestet am 10.09.2026). Man braucht den **alten** Key, mit dem die App auf
 dem Handy signiert ist. OpenLauncher sichert abweichende Keys automatisch als
