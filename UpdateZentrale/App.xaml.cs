@@ -21,22 +21,22 @@ public partial class App : Application
         // update runs could meet on the same installer.
         // e.Args carries the handoff PID when this is the elevated successor of a running instance.
         var hintergrund = e.Args.Any(a => a.Equals(HintergrundSchalter, StringComparison.OrdinalIgnoreCase));
-        if (!Einzelstart.Beanspruchen(e.Args))
+        if (!Einzelstart.Beanspruchen(e.Args) && !ZweiterStartUebernimmt(hintergrund))
         {
-            Diagnose.Ereignis(Schwere.Info, "app", "app.zweite_instanz",
-                "Eine UpdateZentrale läuft bereits – dieser Start zeigt nur ihr Fenster.", daten: Diagnose.Laufzeitinfo());
-            if (!hintergrund)
-            {
-                // The running instance may be the hidden logon check: it has no window to bring
-                // forward yet, so it is asked to show itself first.
-                if (Einzelstart.ZeigenSignalisieren()) Thread.Sleep(500);
-                Einzelstart.VorhandenesFensterZeigen();
-            }
             Shutdown();
             return;
         }
 
         Diagnose.AppGestartet();
+
+        // Listening for "show yourself" right after the lock, before the window exists: a start by hand during the
+        // first seconds of the hidden logon check is not lost any more (macOS 1.0.79). The request is queued on the
+        // dispatcher and runs after OnStartup, when MainWindow is set.
+        Einzelstart.ZeigenAbonnieren(() => Dispatcher.BeginInvoke(() =>
+        {
+            // Never once the hidden check decided to end: the window would flash up and the process exit under it.
+            if (!_endet && MainWindow is HauptFenster f) FensterZeigen(f);
+        }));
         Exit += (_, args) =>
         {
             Diagnose.AppBeendet(args.ApplicationExitCode);
@@ -67,7 +67,6 @@ public partial class App : Application
         // it visible -- with the check still running and its progress in the footer.
         var fenster = new HauptFenster();
         MainWindow = fenster;
-        Einzelstart.ZeigenAbonnieren(() => Dispatcher.BeginInvoke(() => FensterZeigen(fenster)));
         if (!hintergrund) FensterZeigen(fenster);
 
         _ = StartpruefungAsync(fenster, hintergrund);
@@ -75,7 +74,32 @@ public partial class App : Application
 
     public const string HintergrundSchalter = "--hintergrund";
 
+    /// <summary>
+    /// Another instance holds the lock. A start by hand asks it to show its window and waits for the confirmation.
+    /// Without one the running instance may be the hidden logon check that is just ending (it shuts down without
+    /// showing anything) -- then this start waits briefly for the lock and goes on as the only instance.
+    /// </summary>
+    /// <returns>true when this start continues as the only instance.</returns>
+    private static bool ZweiterStartUebernimmt(bool hintergrund)
+    {
+        Diagnose.Ereignis(Schwere.Info, "app", "app.zweite_instanz",
+            "Eine UpdateZentrale läuft bereits – dieser Start zeigt nur ihr Fenster.", daten: Diagnose.Laufzeitinfo());
+        if (hintergrund) return false;
+        if (!Einzelstart.ZeigenAnfordern(TimeSpan.FromSeconds(3))
+            && Einzelstart.Beanspruchen(wartezeit: TimeSpan.FromSeconds(3)))
+        {
+            Diagnose.Ereignis(Schwere.Info, "app", "app.uebernommen",
+                "Die laufende Instanz zeigte kein Fenster und endete – dieser Start übernimmt.");
+            return true;
+        }
+        Einzelstart.VorhandenesFensterZeigen();
+        return false;
+    }
+
     private bool _gezeigt;
+
+    /// <summary>Set (UI thread) when the hidden logon check shuts down: a later request to show is not answered.</summary>
+    private bool _endet;
 
     /// <summary>
     /// True once the window was shown (start by hand, or the hidden logon check made visible). Until then the hidden
@@ -93,6 +117,7 @@ public partial class App : Application
         // A window shown from the background does not get the foreground by Activate alone.
         fenster.Topmost = true;
         fenster.Topmost = false;
+        Einzelstart.ZeigenBestaetigen();
     }
 
     private async Task StartpruefungAsync(Window fenster, bool hintergrund)
@@ -109,6 +134,10 @@ public partial class App : Application
         }
 
         // Nobody asked for the window during the hidden check: the answers are stored, done.
-        if (hintergrund && !_gezeigt) Shutdown();
+        if (hintergrund && !_gezeigt)
+        {
+            _endet = true;
+            Shutdown();
+        }
     }
 }

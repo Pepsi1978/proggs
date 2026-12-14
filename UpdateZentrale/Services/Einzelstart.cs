@@ -142,20 +142,21 @@ public static class Einzelstart
     private static readonly TimeSpan NachUebernahme = TimeSpan.FromSeconds(3);
 
     /// <summary>True when this process may continue; false when another instance already runs.</summary>
-    public static bool Beanspruchen(IReadOnlyList<string>? argumente = null)
+    /// <param name="wartezeit">How long to wait for the lock; default <see cref="NormaleWartezeit"/>.</param>
+    public static bool Beanspruchen(IReadOnlyList<string>? argumente = null, TimeSpan? wartezeit = null)
     {
         if (_instanz is { Besitzt: true }) return true;
         _instanz?.Freigeben();   // a stale wrapper from an earlier failed attempt
 
         var eigeneExe = Rechte.EigeneExe;
-        var wartezeit = NormaleWartezeit;   // absorbs "closed and reopened at once"
+        var warten = wartezeit ?? NormaleWartezeit;   // absorbs "closed and reopened at once"
         if (Uebernahme.PidAus(argumente ?? Array.Empty<string>(), Environment.ProcessId) is { } vorgaenger)
         {
             Uebernahme.AufEndeWarten(vorgaenger, eigeneExe, UebernahmeGrenze);
-            wartezeit = NachUebernahme;
+            warten = NachUebernahme;
         }
 
-        _instanz = Entscheiden(new Einzelinstanz(GlobalerName), new Einzelinstanz(LokalerName), wartezeit,
+        _instanz = Entscheiden(new Einzelinstanz(GlobalerName), new Einzelinstanz(LokalerName), warten,
             () => AndereInstanz("UpdateZentrale", eigeneExe, Environment.ProcessId) is not null);
         return _instanz is not null;
     }
@@ -257,6 +258,45 @@ public static class Einzelstart
         {
             Diagnose.Gefangen(diagAusnahme, "einzelstart", Schwere.Debug);
             return new EventWaitHandle(false, EventResetMode.AutoReset, ZeigenName);
+        }
+    }
+
+    private const string GezeigtName = @"Local\UpdateZentrale.Gezeigt";
+
+    /// <summary>
+    /// A second start asks the running instance to show its window and waits for its answer (ported from the macOS
+    /// UpdaterZentrale 1.0.79): the hidden logon check may just be ending, then nobody shows anything and this start
+    /// has to take over itself (see <c>App.OnStartup</c>).
+    /// </summary>
+    /// <returns>true when the running instance confirmed its window within <paramref name="grenze"/>.</returns>
+    public static bool ZeigenAnfordern(TimeSpan grenze)
+    {
+        try
+        {
+            // Created before the request, so the confirmation cannot come before anybody listens.
+            using var gezeigt = new EventWaitHandle(false, EventResetMode.ManualReset, GezeigtName);
+            gezeigt.Reset();
+            return ZeigenSignalisieren() && gezeigt.WaitOne(grenze);
+        }
+        catch (Exception diagAusnahme)
+        {
+            Diagnose.Gefangen(diagAusnahme, "einzelstart", Schwere.Debug);
+            return false;
+        }
+    }
+
+    /// <summary>The holder's answer to <see cref="ZeigenAnfordern"/>: its window is visible now.</summary>
+    public static void ZeigenBestaetigen()
+    {
+        try
+        {
+            if (!EventWaitHandle.TryOpenExisting(GezeigtName, out var gezeigt)) return;
+            using (gezeigt) gezeigt.Set();
+        }
+        catch (Exception diagAusnahme)
+        {
+            // An elevated second start's event may be out of reach: it then falls back to the old way.
+            Diagnose.Gefangen(diagAusnahme, "einzelstart", Schwere.Debug);
         }
     }
 
