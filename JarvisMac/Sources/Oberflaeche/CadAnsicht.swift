@@ -65,12 +65,20 @@ import SwiftUI
         let titel = "CAD-Ansicht: \(e.titel)"
         let kennung = "\(e.id)#\(e.version.map(String.init) ?? "-")"
         if let w = offen[kennung] { w.makeKeyAndOrderFront(nil); return }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        // Nie größer als der sichtbare Bildschirm (ohne Menüleiste und Dock) und dort mittig hinein.
+        let sicht = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame.insetBy(dx: 16, dy: 16) ?? NSRect(x: 0, y: 0, width: 1040, height: 780)
+        let rahmen = NSRect(x: 0, y: 0, width: min(1040, sicht.width), height: min(780, sicht.height))
+        let w = NSWindow(contentRect: rahmen, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = titel
         w.isReleasedWhenClosed = false
-        w.contentMinSize = NSSize(width: 640, height: 520)
-        w.contentViewController = NSHostingController(rootView: CadFensterAnsicht(entwurf: e))
-        w.center()
+        // Die Fenstergröße bestimmt das Fenster, nicht der Inhalt: sonst wüchse es mit langen Hinweisen über den Bildschirm hinaus.
+        let inhalt = NSHostingController(rootView: CadFensterAnsicht(entwurf: e))
+        inhalt.sizingOptions = []
+        w.contentViewController = inhalt
+        w.contentMinSize = NSSize(width: min(640, sicht.width), height: min(520, sicht.height))
+        let fenster = w.frameRect(forContentRect: rahmen)
+        let breite = min(fenster.width, sicht.width), hoehe = min(fenster.height, sicht.height)
+        w.setFrame(NSRect(x: sicht.midX - breite / 2, y: sicht.midY - hoehe / 2, width: breite, height: hoehe), display: false)
         offen[kennung] = w
         beobachter[ObjectIdentifier(w)] = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
             MainActor.assumeIsolated {
@@ -98,7 +106,11 @@ import SwiftUI
         w.title = titel
         w.isReleasedWhenClosed = false
         w.collectionBehavior = [.fullScreenPrimary]
-        w.contentViewController = NSHostingController(rootView: inhalt)
+        let hosting = NSHostingController(rootView: inhalt)
+        // Größe bestimmt das Fenster (Bildschirm), nie der Inhalt.
+        hosting.sizingOptions = []
+        w.contentViewController = hosting
+        w.setFrame(rahmen, display: false)
         w.delegate = self
         fenster = w
         w.makeKeyAndOrderFront(nil)
@@ -140,6 +152,9 @@ struct CadFensterAnsicht: View {
     @StateObject private var blick = Cad.Blick()
     @State private var daten: CadDaten?
     @State private var vollbild = CadVollbild()
+    @State private var hinweisOffen = false
+    /// Sichtbarer Grund, wenn der Aufbau nichts Zeigbares ergibt oder ungewöhnlich lange dauert: nie stilles leeres Raster.
+    @State private var aufbauMeldung: String?
 
     init(entwurf: Cad.Entwurf) {
         self.entwurf = entwurf
@@ -148,12 +163,16 @@ struct CadFensterAnsicht: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entwurf.titel).font(.jarvis(20, .bold))
-                Text("Maße in mm · aus der Ablage, nur Ansicht: der Entwurf bleibt unverändert").font(.jarvis(12)).foregroundStyle(Farbe.text3)
+        VStack(alignment: .leading, spacing: 10) {
+            // Kopf und Status kompakt; die 3D-Fläche nimmt die restliche Höhe.
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entwurf.titel).font(.jarvis(18, .bold)).lineLimit(1)
+                    Text("Maße in mm · aus der Ablage, nur Ansicht: der Entwurf bleibt unverändert").font(.jarvis(11)).foregroundStyle(Farbe.text3).lineLimit(1)
+                }
+                statuszeile
             }
-            statuszeile
+            .fixedSize(horizontal: false, vertical: true)
             if let geo {
                 if blick.vollbild {
                     VStack(spacing: 10) {
@@ -164,7 +183,9 @@ struct CadFensterAnsicht: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(RoundedRectangle(cornerRadius: 14).fill(Farbe.glas(0.04)))
                 } else {
-                    CadModell3D(entwurf: entwurf, geo: geo, daten: daten, blick: blick)
+                    CadModell3D(entwurf: entwurf, geo: geo, daten: daten, blick: blick, meldung: aufbauMeldung)
+                        .frame(minHeight: 320, maxHeight: .infinity)
+                        .layoutPriority(1)
                 }
             } else {
                 Text("Das Modell lässt sich nicht bauen" + (pruefung.widersprueche.isEmpty ? "." : ": " + pruefung.widersprueche.map(\.text).joined(separator: " ")))
@@ -177,7 +198,21 @@ struct CadFensterAnsicht: View {
         .task {
             guard let geo else { return }
             // Einmal abseits des Hauptfadens: Netz, Drahtlinien, Merkmale, Maßlinien. Beim Drehen wird nichts davon neu gebaut.
-            daten = await Task.detached(priority: .userInitiated) { CadDaten(geo) }.value
+            let wache = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(15))
+                if !Task.isCancelled && daten == nil { aufbauMeldung = "Der Aufbau des Modells dauert ungewöhnlich lange." }
+            }
+            let beginn = Date()
+            let d = await Task.detached(priority: .userInitiated) { CadDaten(geo) }.value
+            wache.cancel()
+            if d.netz.dreiecke == 0 {
+                aufbauMeldung = "Das Modell ergab keine Flächen; aus diesem Bauplan lässt sich hier nichts anzeigen."
+                log("cad", "3D-Aufbau ohne Flächen: \(entwurf.titel)", wo: "CAD-Ansicht", fehler: "0 Dreiecke")
+            } else {
+                aufbauMeldung = nil
+                log("cad", "3D-Aufbau: \(entwurf.titel), \(d.netz.dreiecke) Dreiecke", wo: "CAD-Ansicht", dauerMs: Int(Date().timeIntervalSince(beginn) * 1000))
+            }
+            daten = d
         }
         .onChange(of: blick.vollbild) { _, an in
             if an && daten == nil { blick.vollbild = false; return }
@@ -192,8 +227,12 @@ struct CadFensterAnsicht: View {
     /// Aus pruefen(): Widersprüche, offene und ungemessene Maße (dann ist die Passprobe gesperrt), sonst alles gut.
     @ViewBuilder private var statuszeile: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(pruefung.widersprueche.enumerated()), id: \.offset) { _, b in
+            ForEach(Array(pruefung.widersprueche.prefix(2).enumerated()), id: \.offset) { _, b in
                 zeile("exclamationmark.triangle.fill", "Widerspruch: \(b.text)", Farbe.rot)
+            }
+            if pruefung.widersprueche.count > 2 {
+                Text("… und \(pruefung.widersprueche.count - 2) weitere Widersprüche").font(.jarvis(12)).foregroundStyle(Farbe.text2)
+                    .help(pruefung.widersprueche.dropFirst(2).map(\.text).joined(separator: "\n"))
             }
             if !pruefung.fehlend.isEmpty {
                 zeile("questionmark.circle.fill", "Ohne Wert: \(pruefung.fehlend.joined(separator: ", ")) – die Ansicht zeigt dort nur einen Platzhalter.", Farbe.rot)
@@ -205,15 +244,28 @@ struct CadFensterAnsicht: View {
                 zeile("checkmark.seal.fill", "Alle Maße gemessen und widerspruchsfrei.", Farbe.gruen)
             }
             if entwurf.bauplan == nil { zeile("exclamationmark.triangle.fill", "Der Entwurf hat noch keinen Bauplan.", Farbe.warnung) }
-            if case .freiform = entwurf.bauplan { zeile("info.circle.fill", Cad.FREIFORM_HINWEIS, Farbe.haupt) }
+            if case .freiform = entwurf.bauplan {
+                // Höchstens drei Zeilen, ganz per „mehr“ oder als Tooltip.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "info.circle.fill").foregroundStyle(Farbe.haupt)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Cad.FREIFORM_HINWEIS).font(.jarvis(12)).foregroundStyle(Farbe.haupt)
+                            .lineLimit(hinweisOffen ? nil : 3).fixedSize(horizontal: false, vertical: true)
+                        Button(hinweisOffen ? "weniger" : "mehr") { hinweisOffen.toggle() }
+                            .buttonStyle(.plain).font(.jarvis(11, .semibold)).foregroundStyle(Farbe.blau)
+                    }
+                }
+                .help(Cad.FREIFORM_HINWEIS)
+            }
         }
     }
 
     private func zeile(_ symbol: String, _ text: String, _ farbe: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: symbol).foregroundStyle(farbe)
-            Text(text).font(.jarvis(13)).foregroundStyle(Farbe.text).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.jarvis(12)).foregroundStyle(Farbe.text).lineLimit(3).fixedSize(horizontal: false, vertical: true)
         }
+        .help(text)
     }
 }
 
@@ -240,6 +292,8 @@ struct CadModell3D: View {
     let daten: CadDaten?
     @ObservedObject var blick: Cad.Blick
     var imVollbild = false
+    /// Aufbaufehler oder -hinweis, mittig über der Fläche.
+    var meldung: String? = nil
     @ObservedObject private var kalibrierung = CadKalibrierung.shared
     @State private var probe: CadProbeAnzeige?
     @State private var kalibrieren = false
@@ -257,7 +311,15 @@ struct CadModell3D: View {
                 if let d = daten, blick.masseAn || blick.draht {
                     CadUeberlagerung(entwurf: entwurf, daten: d, blick: blick, pxProMm: px).allowsHitTesting(false)
                 }
-                if daten == nil { ProgressView().controlSize(.small) }
+                if daten == nil || meldung != nil {
+                    VStack(spacing: 8) {
+                        if daten == nil { ProgressView().controlSize(.small) }
+                        if daten == nil { Text("Modell wird aufgebaut …").font(.jarvis(13)).foregroundStyle(Farbe.text2) }
+                        if let meldung { Text(meldung).font(.jarvis(13)).foregroundStyle(Farbe.warnung).multilineTextAlignment(.center).frame(maxWidth: 360) }
+                    }
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial))
+                }
                 // Schalter oben links (je einzeln an/aus), Vollbild oben rechts, Steuerkreuz unten rechts, Auswahl unten links.
                 VStack {
                     HStack(alignment: .top) {
@@ -411,19 +473,20 @@ struct CadSteuerkreuz: View {
                 CadWiederholKnopf(symbol: "chevron.right", hilfe: "Nach rechts drehen (15°)") { blick.rechts() }
             }
             CadWiederholKnopf(symbol: "chevron.down", hilfe: "Nach unten kippen (15°)") { blick.runter() }
-            HStack(spacing: 8) {
+            // Darunter Zoom und Zurücksetzen in einer Zeile: bleibt auch bei kleiner 3D-Fläche ganz sichtbar.
+            HStack(spacing: 6) {
                 CadWiederholKnopf(symbol: "minus", hilfe: "Verkleinern") { blick.weiter() }
                 CadWiederholKnopf(symbol: "plus", hilfe: "Vergrößern") { blick.naeher() }
+                Button { blick.zuruecksetzen() } label: {
+                    Label("Ansicht zurücksetzen", systemImage: "scope").font(.jarvis(11, .semibold)).foregroundStyle(Farbe.text)
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(Capsule().fill(.regularMaterial))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
             }
             .padding(.top, 6)
-            Button { blick.zuruecksetzen() } label: {
-                Label("Ansicht zurücksetzen", systemImage: "scope").font(.jarvis(11, .semibold)).foregroundStyle(Farbe.text)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Capsule().fill(.regularMaterial))
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 16).fill(.ultraThinMaterial))

@@ -9,7 +9,7 @@ import Foundation
  */
 extension Cad {
     /// Was an einer Freiform gemessen und was geschätzt ist (Prüfung, Maßtabelle, Übergabe).
-    static let FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper ist der Sichtkörper aus Draufsicht, Seiten- und Frontansicht mit ebenem Boden, keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL."
+    static let FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper bleibt innerhalb der Silhouetten aus Draufsicht, Seiten- und Frontansicht (Übergänge weich gerundet, ebener Boden), keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL."
 
     /// Winkelschritte um den Umriss und Ringe nach innen.
     static let FREI_WINKEL = 144
@@ -95,6 +95,15 @@ extension Cad {
         return prof[prof.count - 1].y
     }
 
+    /// Rundungsbreite des weichen Minimums (relativ zur Höhe).
+    static let FREI_RUNDUNG = 0.04
+
+    /// Weiches Minimum: höchstens min(a, b), am Übergang sanft gerundet statt mit Knick.
+    static func weichMin(_ a: Double, _ b: Double) -> Double {
+        let m = min(a, b)
+        return m - FREI_RUNDUNG * log(exp((m - a) / FREI_RUNDUNG) + exp((m - b) / FREI_RUNDUNG))
+    }
+
     /// Das fertige Raster der Freiform: Punkte je Ring und Winkel (Ring 0 = Rand), Mittelpunkt, Höhen.
     struct FreiRaster {
         var x: [[Double]]
@@ -134,7 +143,8 @@ extension Cad {
         func nx(_ q: Double) -> Double { (q - rx0) / (rx1 - rx0) }
         func ny(_ q: Double) -> Double { (q - ry0) / (ry1 - ry0) }
         let mxN = nx(cx), myN = ny(cy)
-        func hoehe(_ xn: Double, _ yn: Double) -> Double { min(wert(seite, xn), wert(front, yn)) }
+        // Weiches Minimum statt hartem Grat: immer ≤ min(seite, front), bleibt also innerhalb beider Silhouetten (danach wieder auf H skaliert).
+        func hoehe(_ xn: Double, _ yn: Double) -> Double { weichMin(wert(seite, xn), wert(front, yn)) }
         let ringe = FREI_RINGE
         var xs = [[Double]](repeating: [Double](repeating: 0, count: nW), count: ringe)
         var ys = xs, zs = xs
@@ -154,6 +164,36 @@ extension Cad {
             }
         }
         return FreiRaster(x: xs, y: ys, z: zs, mx: mxN * l, my: myN * b, mz: max(MIN_WAND, mzN / zMax * h))
+    }
+
+    /**
+     * Gemittelte Normalen der Deckfläche je Rasterpunkt (Ring k, Winkel i) und am Mittelpunkt: Die Rundungen wirken glatt statt facettiert.
+     * Nur für die Darstellung; Geometrie und Export sind unberührt.
+     */
+    struct FreiNormalen { let n: [[[Double]]]; let mitte: [Double] }
+
+    static func freiNormalen(_ r: FreiRaster) -> FreiNormalen {
+        let w = FREI_WINKEL, ringe = r.x.count
+        var acc = [[[Double]]](repeating: [[Double]](repeating: [0, 0, 0], count: w), count: ringe)
+        var mitte = [0.0, 0.0, 0.0]
+        func p(_ k: Int, _ i: Int) -> [Double] { k >= ringe ? [r.mx, r.my, r.mz] : [r.x[k][i % w], r.y[k][i % w], r.z[k][i % w]] }
+        func dazu(_ ziel: inout [Double], _ a: [Double], _ b: [Double], _ c: [Double]) {
+            let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]
+            ziel[0] += uy * vz - uz * vy; ziel[1] += uz * vx - ux * vz; ziel[2] += ux * vy - uy * vx
+        }
+        for i in 0..<w {
+            for k in 0..<ringe {
+                let j = (i + 1) % w
+                let a = p(k, i), b = p(k, i + 1)
+                let c = p(k + 1, i + 1), d = p(k + 1, i)
+                var n = [0.0, 0.0, 0.0]
+                if k < ringe - 1 { dazu(&n, a, b, c); dazu(&n, a, c, d) } else { dazu(&n, a, b, c) }
+                for q in 0..<3 { acc[k][i][q] += n[q]; acc[k][j][q] += n[q] }
+                if k < ringe - 1 { for q in 0..<3 { acc[k + 1][i][q] += n[q]; acc[k + 1][j][q] += n[q] } } else { for q in 0..<3 { mitte[q] += n[q] } }
+            }
+        }
+        func norm(_ v: [Double]) -> [Double] { let l = max(sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), 1e-12); return [v[0] / l, v[1] / l, v[2] / l] }
+        return FreiNormalen(n: (0..<ringe).map { k in (0..<w).map { i in norm(acc[k][i]) } }, mitte: norm(mitte))
     }
 
     /// Geschlossene Hülle: Deckfläche aus Ringen, Wand am Rand, ebener Boden. Außenseite gegen den Uhrzeigersinn.

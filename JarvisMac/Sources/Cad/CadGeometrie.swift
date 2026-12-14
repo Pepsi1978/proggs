@@ -333,6 +333,8 @@ extension Cad {
         }
     }
 
+    private struct LageSchluessel: Hashable { let x: Int64; let y: Int64; let z: Int64 }
+
     private final class NetzBau {
         var p: [Float] = []
         var n: [Float] = []
@@ -363,12 +365,25 @@ extension Cad {
             return plattennetz(plan, g.werte)
         case .freiform(let plan):
             let bau = NetzBau()
-            freiNetzDreiecke(freiRaster(plan, g.werte)) { a, b, c in
-                // Flächennormale je Dreieck (die Rundungen entstehen aus dem feinen Raster)
+            let r = freiRaster(plan, g.werte)
+            let glatt = freiNormalen(r)
+            // Punkte der Deckfläche (z > 0 und Lage im Raster) bekommen die gemittelte Normale, Wand und Boden ihre Flächennormale.
+            var lage: [LageSchluessel: [Double]] = [:]
+            func schluessel(_ p: [Double]) -> LageSchluessel {
+                func q(_ v: Double) -> Int64 { Int64((v * 1e6 + 0.5).rounded(.down)) } // wie Java Math.round
+                return LageSchluessel(x: q(p[0]), y: q(p[1]), z: q(p[2]))
+            }
+            for k in r.x.indices { for i in 0..<FREI_WINKEL { lage[schluessel([r.x[k][i], r.y[k][i], r.z[k][i]])] = glatt.n[k][i] } }
+            lage[schluessel([r.mx, r.my, r.mz])] = glatt.mitte
+            freiNetzDreiecke(r) { a, b, c in
                 let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]
                 let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
                 let l = max(sqrt(nx * nx + ny * ny + nz * nz), 1e-12)
-                bau.tri(a, b, c, [nx / l, ny / l, nz / l])
+                let flach = [nx / l, ny / l, nz / l]
+                // Deckfläche: Normale zeigt nach oben (Wand waagrecht, Boden nach unten).
+                if flach[2] > 0.05 {
+                    bau.tri(a, b, c, lage[schluessel(a)] ?? flach, lage[schluessel(b)] ?? flach, lage[schluessel(c)] ?? flach)
+                } else { bau.tri(a, b, c, flach) }
             }
             return bau.netz()
         }
