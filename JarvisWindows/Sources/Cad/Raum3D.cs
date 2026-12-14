@@ -33,6 +33,26 @@ public static class Raum3D
 
     public static double Abstand(double a) => Math.Clamp(a, ABSTAND_MIN, ABSTAND_MAX);
 
+    /// <summary>
+    /// Zoomen um faktor (&gt; 1 = näher). Liegt der bisherige Abstand außerhalb der üblichen Grenzen (nach 1:1), gilt er selbst als Grenze:
+    /// Der Blick springt nie, er kann nur zurück in den üblichen Bereich.
+    /// </summary>
+    public static double Zoomen(double alt, double faktor) => Math.Clamp(alt / faktor, Math.Min(ABSTAND_MIN, alt), Math.Max(ABSTAND_MAX, alt));
+
+    /// <summary>
+    /// Öffnungswinkel im Maßstab 1:1: sehr eng (fast parallele Projektion), damit Vorder- und Rückseite eines Teils nahezu gleich groß
+    /// erscheinen und 1:1 nicht nur in der Mittelebene stimmt (bei 3° weicht ein 30 mm hohes Teil oben um unter 2 % ab).
+    /// </summary>
+    public const double SICHTWINKEL_EINS = 3.0;
+
+    /// <summary>Gleich große Darstellung beim Verlassen von 1:1: Abstand mit normalem Öffnungswinkel.</summary>
+    public static double AbstandNachEinsZuEins(double a) => a * Math.Tan(SICHTWINKEL_EINS * Math.PI / 360) / Math.Tan(SICHTWINKEL * Math.PI / 360);
+
+    /// <summary>Nahebene: im engen 1:1-Winkel dicht vor das Teil (Einheitsgröße, Halbdiagonale &lt; 0,9), sonst fest. Gute Tiefenauflösung.</summary>
+    public static double Nah(double abstand, double sichtwinkel) => sichtwinkel < SICHTWINKEL ? Math.Max(NAH, abstand - 1.5) : NAH;
+    /// <summary>Fernebene: wandert mit, damit auch weit entfernte (sehr kleine) Teile nie abgeschnitten werden.</summary>
+    public static double Fern(double abstand) => Math.Max(FERN, abstand + 2);
+
     /// <summary>Normierung des Modells auf Einheitsgröße (1 / größte Kantenlänge der Netz-Grenzen).</summary>
     public static double Massstab(float[] grenzen)
     {
@@ -48,7 +68,7 @@ public static class Raum3D
     /// </summary>
     public static double AbstandEinsZuEins(float[] grenzen, double hoehePx, double pxProMm)
     {
-        var f = 1.0 / Math.Tan(SICHTWINKEL * Math.PI / 360);
+        var f = 1.0 / Math.Tan(SICHTWINKEL_EINS * Math.PI / 360);
         return Math.Max(NAH * 4, hoehePx / 2 * f * Massstab(grenzen) / pxProMm);
     }
 
@@ -100,9 +120,10 @@ public static class Raum3D
             var tt = DreieckStrahl(o, d, p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], p[i + 6], p[i + 7], p[i + 8]);
             if (tt is { } w && w < best) { best = w; bestId = t < netz.Merkmal.Length ? netz.Merkmal[t] : -1; }
         }
-        if (best < double.MaxValue) return bestId;
+        if (bestId >= 0) return bestId;
+        // Blick durch eine Öffnung: Scheiben nur, wenn der Strahl gar nichts trifft.
         var bestS = double.MaxValue;
-        foreach (var m in merkmale)
+        if (best == double.MaxValue) foreach (var m in merkmale)
         {
             foreach (var s in m.Scheiben)
             {
@@ -114,6 +135,7 @@ public static class Raum3D
             }
         }
         if (bestId >= 0) return bestId;
+        // Knapp daneben (etwa auf die Fläche neben einem kleinen Loch): das nächste Merkmal innerhalb der Toleranz.
         var bestA = toleranz;
         foreach (var m in merkmale)
         {
@@ -219,14 +241,14 @@ public sealed class Abbildung
     private readonly double f;
     private readonly double seiten;
 
-    public Abbildung(float[] grenzen, double gier, double nick, double abstand, double breite, double hoehe)
+    public Abbildung(float[] grenzen, double gier, double nick, double abstand, double breite, double hoehe, double sichtwinkel = Raum3D.SICHTWINKEL)
     {
-        Gier = gier; Nick = nick; Abstand = abstand; Breite = breite; Hoehe = hoehe;
+        Gier = gier; Nick = nick; Abstand = abstand; Breite = breite; Hoehe = hoehe; Sichtwinkel = sichtwinkel;
         // Wie in Kotlin: erst in float addieren bzw. subtrahieren, dann nach double.
         Mitte = new[] { (double)(float)(grenzen[0] + grenzen[3]) / 2.0, (double)(float)(grenzen[1] + grenzen[4]) / 2.0, (double)(float)(grenzen[2] + grenzen[5]) / 2.0 };
         Massstab = Raum3D.Massstab(grenzen);
         R = Raum3D.Drehung(gier, nick);
-        f = 1.0 / Math.Tan(Raum3D.SICHTWINKEL * Math.PI / 360);
+        f = 1.0 / Math.Tan(sichtwinkel * Math.PI / 360);
         seiten = hoehe > 0 ? breite / hoehe : 1.0;
     }
 
@@ -235,6 +257,8 @@ public sealed class Abbildung
     public double Abstand { get; }
     public double Breite { get; }
     public double Hoehe { get; }
+    /// <summary>Senkrechter Öffnungswinkel in Grad (35°, im 1:1 SICHTWINKEL_EINS).</summary>
+    public double Sichtwinkel { get; }
     public double[] Mitte { get; }
     public double Massstab { get; }
     public double[] R { get; }
@@ -252,7 +276,7 @@ public sealed class Abbildung
     {
         var s = Sicht(x, y, z);
         var tiefe = Abstand - s[2];
-        if (tiefe < Raum3D.NAH) return null;
+        if (tiefe < Raum3D.Nah(Abstand, Sichtwinkel)) return null;
         var nx = f / seiten * s[0] / tiefe; var ny = f * s[1] / tiefe;
         return new[] { (nx + 1) / 2 * Breite, (1 - ny) / 2 * Hoehe };
     }

@@ -363,7 +363,14 @@ public static class Passproben
         var z1 = Math.Min(hoehe, bereiche.Max(it => it.Z1) + rand);
         if (z0 < PROBE_SPLITTER) z0 = 0.0;
         if (hoehe - z1 < PROBE_SPLITTER) z1 = hoehe;
-        // Schnittebenen nie mitten durch einen Absatz legen, der genau dort liegt: Grenzen auf Stufen- und Bohrungskanten sind sauber.
+        // Liegt eine Stufen- oder Bohrungskante knapp innerhalb des Bands, wandert die Schnittebene auf sie: sonst bliebe ein Absatz,
+        // dünner als PROBE_SPLITTER, der sich nicht drucken lässt (der Rand um das Merkmal ist ≥ 4 mm, bleibt also ≥ 2 mm).
+        var kanten = db.Alle().SelectMany(it => new[] { it.Z0, it.Z1 }).ToList();
+        var k0 = z0; var k1 = z1;
+        var unten0 = kanten.Where(it => it > k0 + EPS && it < k0 + PROBE_SPLITTER).ToList();
+        if (unten0.Count > 0) z0 = unten0.Max();
+        var oben1 = kanten.Where(it => it < k1 - EPS && it > k1 - PROBE_SPLITTER).ToList();
+        if (oben1.Count > 0) z1 = oben1.Min();
         var band = z1 - z0;
         if (band <= EPS) return new PassprobeErgebnis.Abgelehnt("Dieser Bereich hat keine Höhe.");
 

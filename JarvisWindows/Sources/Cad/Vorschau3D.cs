@@ -40,10 +40,15 @@ public sealed class Blick
         einsZuEins ? Raum3D.AbstandEinsZuEins(grenzen, hoehePx, pxProMm) : abstand;
 
     public Abbildung Abbildung(float[] grenzen, double breite, double hoehe, double pxProMm) =>
-        new(grenzen, gier, nick, WirksamerAbstand(grenzen, hoehe, pxProMm), breite, hoehe);
+        new(grenzen, gier, nick, WirksamerAbstand(grenzen, hoehe, pxProMm), breite, hoehe, einsZuEins ? Raum3D.SICHTWINKEL_EINS : Raum3D.SICHTWINKEL);
 
-    /// <summary>Neuer Zoom-Abstand; verlässt den Maßstab 1:1 (eine Meldung, kein Sprung).</summary>
-    public void Zoom(double neu) { abstand = neu; einsZuEins = false; Melde(); }
+    /// <summary>Zoomen; im 1:1 vom gerade gezeigten Bild aus (gleich groß mit normalem Winkel), dann ist 1:1 aus. Eine Meldung.</summary>
+    public void Zoomen(double faktor, double einsZuEinsAbstand)
+    {
+        if (einsZuEins) { abstand = Raum3D.AbstandNachEinsZuEins(einsZuEinsAbstand); einsZuEins = false; }
+        abstand = Raum3D.Zoomen(abstand, faktor);
+        Melde();
+    }
 
     /// <summary>Schließt ein offenes Vollbild (gesetzt, solange es offen ist).</summary>
     internal Action? VollbildZu;
@@ -266,12 +271,9 @@ public sealed class Vorschau3D : Border
     public static void Schritt(Blick b, int waagrecht, int senkrecht) =>
         b.Drehen(b.Gier + waagrecht * Raum3D.SCHRITT * Raum3D.GierRichtung(b.Nick), b.Nick + senkrecht * Raum3D.SCHRITT);
 
-    /// <summary>Zoomt um einen Schritt; im 1:1 vom gerade gezeigten Abstand aus (kein Sprung) und 1:1 aus.</summary>
-    public static void Zoomen(Blick b, bool naeher)
-    {
-        var basis = b.EinsZuEins ? b.GezeigterAbstand : b.Abstand;
-        b.Zoom(Raum3D.Abstand(naeher ? basis / Raum3D.ZOOM_SCHRITT : basis * Raum3D.ZOOM_SCHRITT));
-    }
+    /// <summary>Zoomt um einen Schritt (Rad, Plus/Minus, Tasten); im 1:1 vom gerade gezeigten Bild aus, kein Sprung.</summary>
+    public static void Zoomen(Blick b, bool naeher) =>
+        b.Zoomen(naeher ? Raum3D.ZOOM_SCHRITT : 1 / Raum3D.ZOOM_SCHRITT, b.GezeigterAbstand);
 
     /// <summary>Schlüssel der Kalibrierung für den Bildschirm dieser Ansicht.</summary>
     public string Bildschirm => schirm.Length > 0 ? schirm : schirm = CadKalibrierung.Schluessel(this);
@@ -309,18 +311,21 @@ public sealed class Vorschau3D : Border
     private void Aktualisieren()
     {
         var w = flaeche.ActualWidth; var h = flaeche.ActualHeight;
+        var abb = Abbildung();
+        var winkel = abb?.Sichtwinkel ?? Raum3D.SICHTWINKEL;
         if (w > 0 && h > 0)
         {
-            // WPF misst FieldOfView waagrecht; Raum3D rechnet mit 35° senkrecht.
-            kamera.FieldOfView = 2 * Math.Atan(Math.Tan(Raum3D.SICHTWINKEL * Math.PI / 360) * w / h) * 180 / Math.PI;
+            // WPF misst FieldOfView waagrecht; Raum3D rechnet senkrecht (35°, im 1:1 SICHTWINKEL_EINS).
+            kamera.FieldOfView = 2 * Math.Atan(Math.Tan(winkel * Math.PI / 360) * w / h) * 180 / Math.PI;
         }
-        var abb = Abbildung();
-        kamera.Position = new Point3D(0, 0, abb?.Abstand ?? blick.Abstand);
-        // Im 1:1 kann der Abstand bei sehr kleinen Teilen über FERN liegen; die Fernebene wandert mit (die Projektion bleibt gleich).
-        kamera.FarPlaneDistance = Math.Max(Raum3D.FERN, kamera.Position.Z + 2);
+        var abstandJetzt = abb?.Abstand ?? blick.Abstand;
+        kamera.Position = new Point3D(0, 0, abstandJetzt);
+        kamera.NearPlaneDistance = Raum3D.Nah(abstandJetzt, winkel);
+        kamera.FarPlaneDistance = Raum3D.Fern(abstandJetzt);
         if (abb != null)
         {
-            blick.GezeigterAbstand = Raum3D.Abstand(abb.Abstand);
+            // Ungeklemmt: Zoomen aus dem 1:1 rechnet vom wirklich gezeigten Abstand aus.
+            blick.GezeigterAbstand = abb.Abstand;
             var m = abb.Modell();
             // Zeilenvektoren: x' = x·M11 + y·M21 + z·M31 + OffsetX; die Werte von Modell() stehen genau in dieser Reihenfolge.
             lage.Matrix = new Matrix3D(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);

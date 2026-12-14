@@ -242,22 +242,26 @@ public sealed class CadModell3D : Border
         var basis = CadKalibrierung.EINHEITEN_PRO_MM;
         var faktor = CadKalibrierung.Faktor(schluessel);
         var orange = Fest(Color.FromRgb(0xE0, 0x8A, 0x1E));
+        // Passt die Kartenbreite nicht, dient die Kartenhöhe als Referenz (Inhalt 560 − 2 · 24 breit).
+        const double platz = (560 - 48) * 0.95;
+        var bezug = 85.6 * basis * 1.25 <= platz ? 85.6 : 53.98;
         var linie = new Malflaeche(dc =>
         {
-            var laenge = 85.6 * basis * faktor;
+            var laenge = bezug * basis * faktor;
             const double y = 28;
             dc.DrawLine(new Pen(orange, 3), new Point(0, y), new Point(laenge, y));
             dc.DrawLine(new Pen(orange, 2), new Point(1, y - 14), new Point(1, y + 14));
             dc.DrawLine(new Pen(orange, 2), new Point(laenge - 1, y - 14), new Point(laenge - 1, y + 14));
         }) { Height = 56 };
         var korrektur = Tx("", 12, null, Farbe.Text3);
-        void Korrektur() => korrektur.Text = $"Korrektur: {CadZahl.JavaText(Math.Floor((faktor - 1) * 1000 + 0.5) / 10.0)} %";
+        void Korrektur() => korrektur.Text = $"Korrektur: {CadModell.Mm((faktor - 1) * 100)} %";
         Korrektur();
         var regler = new Slider { Minimum = 0.8, Maximum = 1.25, Value = faktor, SmallChange = 0.001, LargeChange = 0.01 };
         regler.ValueChanged += (_, e) => { faktor = e.NewValue; Korrektur(); linie.InvalidateVisual(); };
         var inhalt = V(10,
             Tx("Bildschirmmaß kalibrieren", 18, FontWeights.SemiBold, Farbe.Text),
-            Tx("Lege eine Bankkarte (85,6 mm breit) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 85,6 mm lang ist.", 14, null, Farbe.Text2),
+            Tx(bezug > 60 ? "Lege eine Bankkarte (85,6 mm breit) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 85,6 mm lang ist."
+                : "Lege eine Bankkarte hochkant (53,98 mm hoch) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 53,98 mm lang ist.", 14, null, Farbe.Text2),
             linie, regler, korrektur,
             H(8, new KapselKnopf("arrow.uturn.backward", "Zurücksetzen", () => { CadKalibrierung.Zuruecksetzen(schluessel); zu(); }),
                 new KapselKnopf("xmark", "Abbrechen", () => zu()),
