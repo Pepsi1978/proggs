@@ -1,0 +1,14 @@
+{
+ "quelle": "065a0e62459e611d37feb106e07ee2280201f83c",
+ "plattform": "windows",
+ "titel": "JarvisMac: freiform-hinweis genauer (1.0.98)",
+ "quellen": [
+  "mac"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:48:09+01:00"
+}
