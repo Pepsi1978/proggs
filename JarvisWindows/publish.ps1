@@ -2,12 +2,16 @@
 # Aufruf: pwsh -File publish.ps1                 → bauen, installieren, starten (HP-Laptop)
 #         pwsh -File publish.ps1 -Geraet power   → dasselbe für den Power-PC: Ordner JarvisWindowsPower, Aufgabe JarvisWindowsWeckerPower,
 #                                                  Verknüpfung "Jarvis Windows Power-PC.lnk", geraet.json neben der EXE
+#         pwsh -File publish.ps1 -Geraet strix   → dasselbe für den ASUS ROG Strix: Ordner JarvisWindowsStrix, Aufgabe JarvisWindowsWeckerStrix,
+#                                                  Verknüpfung "Jarvis Windows ROG Strix.lnk"
 #         pwsh -File publish.ps1 -NurBauen       → nur bauen
-param([switch]$NurBauen, [ValidateSet('hp', 'power')][string]$Geraet = 'hp')
+param([switch]$NurBauen, [ValidateSet('hp', 'power', 'strix')][string]$Geraet = 'hp')
 $ErrorActionPreference = 'Stop'
 $projekt = $PSScriptRoot
 if ($Geraet -eq 'power') {
     $ordnerName = 'JarvisWindowsPower'; $aufgabe = 'JarvisWindowsWeckerPower'; $lnkName = 'Jarvis Windows Power-PC.lnk'
+} elseif ($Geraet -eq 'strix') {
+    $ordnerName = 'JarvisWindowsStrix'; $aufgabe = 'JarvisWindowsWeckerStrix'; $lnkName = 'Jarvis Windows ROG Strix.lnk'
 } else {
     $ordnerName = 'JarvisWindowsHP'; $aufgabe = 'JarvisWindowsWecker'; $lnkName = 'Jarvis Windows HP.lnk'
 }
@@ -45,15 +49,15 @@ function Beende-App([string]$ordner = $ziel) {
         if (-not $p.WaitForExit(10000)) { Stop-Process -Id $p.Id -Force; $null = $p.WaitForExit(3000) }
     }
 }
-# Auf dem Power-PC soll nur die Power-Identität laufen: Eine vorhandene HP-Installation (Ordner JarvisWindowsHP, Aufgabe
+# Auf dem Power-PC und dem ROG Strix soll nur die eigene Identität laufen: Eine vorhandene HP-Installation (Ordner JarvisWindowsHP, Aufgabe
 # JarvisWindowsWecker, HP-Verknüpfungen) wird beendet und entfernt. Daten unter %LOCALAPPDATA%\JarvisWindows bleiben.
-if ($Geraet -eq 'power') {
+if ($Geraet -ne 'hp') {
     $hpOrdner = Join-Path $env:LOCALAPPDATA 'Programs\JarvisWindowsHP'
     $hpLnk = 'Jarvis Windows HP.lnk'
     $hpLnks = @((Join-Path ([Environment]::GetFolderPath('Programs')) $hpLnk), (Join-Path ([Environment]::GetFolderPath('Desktop')) $hpLnk))
     $hpAufgabe = Get-ScheduledTask -TaskName 'JarvisWindowsWecker' -ErrorAction SilentlyContinue
     if ((Test-Path -LiteralPath $hpOrdner) -or $hpAufgabe -or ($hpLnks | Where-Object { Test-Path -LiteralPath $_ })) {
-        Write-Warning 'HP-Installation auf diesem Rechner gefunden: Auf dem Power-PC läuft nur Jarvis Windows Power-PC. Die HP-Fassung wird beendet und entfernt.'
+        Write-Warning "HP-Installation auf diesem Rechner gefunden: Hier läuft nur Jarvis Windows ($Geraet). Die HP-Fassung wird beendet und entfernt."
         if ($hpAufgabe) { Unregister-ScheduledTask -TaskName 'JarvisWindowsWecker' -Confirm:$false }
         Wecker-Prozesse $hpOrdner | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         if (Test-Path -LiteralPath $hpOrdner) { Beende-App $hpOrdner }

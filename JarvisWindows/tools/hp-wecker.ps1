@@ -8,7 +8,7 @@ New-Item -ItemType Directory -Force $ordner | Out-Null
 $geraet = 'hp'
 $geraetDatei = Join-Path $PSScriptRoot 'geraet.json'
 if (Test-Path -LiteralPath $geraetDatei) {
-    try { if ((Get-Content -Raw -Encoding utf8 -LiteralPath $geraetDatei | ConvertFrom-Json).geraet -eq 'power') { $geraet = 'power' } } catch {}
+    try { $g = "$((Get-Content -Raw -Encoding utf8 -LiteralPath $geraetDatei | ConvertFrom-Json).geraet)".Trim().ToLowerInvariant(); if ($g -in 'power', 'strix') { $geraet = $g } } catch {}
 }
 $protokoll = Join-Path $ordner ($(if ($geraet -eq 'hp') { 'wecker.log' } else { "wecker-$geraet.log" }))
 # Läuft aus dem Installationsordner (publish.ps1 kopiert es dorthin): So ändert kein git pull ein laufendes Skript.
@@ -48,7 +48,7 @@ function Lies-Zugang {
 }
 
 # Einer zur Zeit: Die Aufgabe startet jede Minute neu, falls er nicht mehr läuft.
-$sperre = [System.Threading.Mutex]::new($false, $(if ($geraet -eq 'hp') { 'Local\JarvisWindowsWecker' } else { 'Local\JarvisWindowsWeckerPower' }))
+$sperre = [System.Threading.Mutex]::new($false, $(switch ($geraet) { 'power' { 'Local\JarvisWindowsWeckerPower' } 'strix' { 'Local\JarvisWindowsWeckerStrix' } default { 'Local\JarvisWindowsWecker' } }))
 try { if (-not $sperre.WaitOne(0)) { exit 0 } } catch [System.Threading.AbandonedMutexException] { }
 
 # Über curl.exe wie die Brücke: Invoke-WebRequest hängt auf Netzen ohne IPv6-Weiterleitung bis zum Zeitlimit, und der HP gälte als nicht verbunden

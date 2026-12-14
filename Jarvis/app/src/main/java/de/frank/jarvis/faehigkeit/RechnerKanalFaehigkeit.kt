@@ -379,7 +379,7 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
 /** Was je Rechner anders ist: Name, Wege beim Relay, Speicher. Der Kanal selbst ist für alle gleich.
  *  meldung: Basis der Meldungs-ids, belegt wird meldung + 0..0xFFF. Belegte Bereiche der App: feste ids unter 20_000,
  *  Erinnerungen/Dienst 20_000–119_999, Zeitablauf 140_000–144_095, Ablage 200_000–299_999, Programmieren 300_000–365_535,
- *  Kanäle Mac 400_000, HP 410_000, Power-PC 420_000, Helferablauf 430_000 (je +0xFFF), Rechnerdialoge 440_000 (+ Fernziel-Nummer). Neuer Kanal: nächster freier Zehntausender. */
+ *  Kanäle Mac 400_000, HP 410_000, Power-PC 420_000, Helferablauf 430_000 (je +0xFFF), Rechnerdialoge 440_000 (+ Fernziel-Nummer), ROG Strix 450_000. Neuer Kanal: nächster freier Zehntausender. */
 class RechnerArt(
     val id: String, val name: String, val rechner: String, val speicher: String, val kanalWeg: String, val startWeg: String, val meldung: Int,
     val beschreibung: String, val hinweise: String, val startBeschreibung: String, val helferKatalog: Boolean,
@@ -392,7 +392,7 @@ class MacJarvisFaehigkeit(context: Context) : RechnerKanalFaehigkeit(context, AR
         val ART = RechnerArt(
             id = "jarvis_mac", name = "Jarvis Mac OS", rechner = "Mac", speicher = "agentenkanal", kanalWeg = "/geraet/kanal", startWeg = "/geraet/mac-start", meldung = 400_000,
             beschreibung = "Der Schwester-Agent auf Franks Mac: starten, Stand abfragen, begutachten lassen, abstimmen.",
-            hinweise = "Jarvis Mac OS ist dein Schwester-Agent auf Franks Mac und hat Vollzugriff auf den ganzen Computer. Daneben gibt es Jarvis Windows HP auf Franks HP-Laptop und Jarvis Windows Power-PC auf seinem großen Windows-Rechner zu Hause; „Rechner“ ohne weitere Angabe meint den Mac, „Windows“ oder „HP“ meint Jarvis Windows HP, „Power-PC“ meint Jarvis Windows Power-PC. " +
+            hinweise = "Jarvis Mac OS ist dein Schwester-Agent auf Franks Mac und hat Vollzugriff auf den ganzen Computer. Daneben gibt es Jarvis Windows HP auf Franks HP-Laptop, Jarvis Windows Power-PC auf seinem großen Windows-Rechner zu Hause und Jarvis Windows ROG Strix auf seinem ASUS-Gaming-Laptop; „Rechner“ ohne weitere Angabe meint den Mac, „Windows“ oder „HP“ meint Jarvis Windows HP, „Power-PC“ meint Jarvis Windows Power-PC, „ROG Strix“ oder „Strix“ meint Jarvis Windows ROG Strix. " +
                 "„Starte Jarvis Mac OS“ und im selben Zusammenhang auch das kurze „Starte Jarvis“ bedeuten jarvis_mac_starten. Sprich ihn von dir aus an, wenn etwas am Rechner zählt: " +
                 "jarvis_mac_sprechen mit art=stand für den Stand von Programmieraufgaben, art=begutachten für eine Begutachtung des gesamten Geschehens, art=frage für Rückfragen, art=info für Mitteilungen. " +
                 "Er fragt dich genauso. Stimmt euch laufend ab, wer was wann macht: Du hast Franks Alltag, das Handy und die Sprache im Blick, er den Mac, das Repo und die Sitzungen.",
@@ -430,6 +430,22 @@ class WindowsPowerJarvisFaehigkeit(context: Context) : RechnerKanalFaehigkeit(co
                 "Er fragt dich genauso. Stimmt euch laufend ab: Du hast Franks Alltag, das Handy und die Sprache im Blick, er den Power-PC, das Repo und die Sitzungen dort.",
             startBeschreibung = "Jarvis: startet Jarvis Windows Power-PC auf Franks Power-PC und prüft, dass die App wirklich läuft. Nutze es bei „Starte Jarvis auf dem Power-PC“, „Mach Jarvis Windows Power-PC auf“. " +
                 "Das Ergebnis sagt, ob sie gestartet ist, schon lief oder der Power-PC nicht verbunden ist; sag Frank das in einem Satz.",
+            helferKatalog = false,
+        )
+    }
+}
+
+/** Jarvis Windows ROG Strix: dieselbe App auf Franks ASUS-Gaming-Laptop (Geraet strix), eigener Kanal beim Relay. Helfer wie beim HP über art=frage. */
+class WindowsStrixJarvisFaehigkeit(context: Context) : RechnerKanalFaehigkeit(context, ART) {
+    private companion object {
+        val ART = RechnerArt(
+            id = "jarvis_windows_strix", name = "Jarvis Windows ROG Strix", rechner = "ROG Strix", speicher = "agentenkanal_strix", kanalWeg = "/geraet/strix/kanal", startWeg = "/geraet/strix/start", meldung = 450_000,
+            beschreibung = "Der Schwester-Agent auf Franks ASUS ROG Strix (Windows-Gaming-Laptop): starten, Aufgaben geben, Stand abfragen, begutachten lassen, abstimmen.",
+            hinweise = "Jarvis Windows ROG Strix ist dein Schwester-Agent auf Franks ASUS ROG Strix, seinem Windows-Gaming-Laptop, mit Vollzugriff auf den ganzen Computer: Computer Use mit allen Programmen, Terminal und CLI-Sitzungen. Frank nennt ihn auch „ROG Strix“, „Strix“ oder „Jarvis auf dem Strix“; „Windows HP“ ist dagegen der HP-Laptop, „Power-PC“ der große Rechner zu Hause. " +
+                "„Starte Jarvis auf dem Strix“ bedeutet jarvis_windows_strix_starten. Aufgaben und Fragen gibst du mit jarvis_windows_strix_sprechen: art=frage für Aufträge, Rückfragen und freies Gespräch, art=stand für den Stand von Programmieraufgaben, art=begutachten für eine Begutachtung des gesamten Geschehens, art=info für Mitteilungen. " +
+                "Er fragt dich genauso. Stimmt euch laufend ab: Du hast Franks Alltag, das Handy und die Sprache im Blick, er den ROG Strix, das Repo und die Sitzungen dort.",
+            startBeschreibung = "Jarvis: startet Jarvis Windows ROG Strix auf Franks ASUS-Gaming-Laptop und prüft, dass die App wirklich läuft. Nutze es bei „Starte Jarvis auf dem Strix“, „Mach Jarvis Windows ROG Strix auf“. " +
+                "Das Ergebnis sagt, ob sie gestartet ist, schon lief oder der ROG Strix nicht verbunden ist; sag Frank das in einem Satz.",
             helferKatalog = false,
         )
     }

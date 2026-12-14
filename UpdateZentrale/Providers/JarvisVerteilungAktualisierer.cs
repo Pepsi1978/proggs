@@ -6,7 +6,7 @@ using UpdateZentrale.Services;
 namespace UpdateZentrale.Providers;
 
 /// <summary>
-/// Jarvis auf HP-Laptop, Power-PC und Mac: dünne Karte über der gemeinsamen Verteil-Logik
+/// Jarvis auf HP-Laptop, Power-PC, ROG Strix und Mac: dünne Karte über der gemeinsamen Verteil-Logik
 /// <c>Werkzeuge/jarvis-verteilung/jarvis_verteilung.py</c> (dieselbe Datei nutzt die Mac-Zentrale).
 /// Prüfen = Repo holen, Portierungsbedarf bestimmen und nötige Portierungssitzungen im Hintergrund starten (nie bei einem
 /// gewöhnlichen Update ohne Portierungsbedarf), Aktualisieren = nur geprüfte, freigegebene Stände mit Sicherung und

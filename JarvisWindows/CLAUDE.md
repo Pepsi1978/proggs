@@ -11,6 +11,7 @@ Power-PC: `pwsh -File publish.ps1 -Geraet power` → Ordner `JarvisWindowsPower`
 
 ## Anbindung ans Handy
 Eigener Kanal beim Relay neben dem des Macs: `/j/<Geheimnis>/hp/kanal` (App), `/pc/hp-befehl` (Wecker `tools/hp-wecker.ps1`), `/geraet/hp/...` (Handy, `WindowsHpJarvisFaehigkeit`, Werkzeuge `jarvis_windows_hp_*`). Power-PC entsprechend: `/j/<Geheimnis>/power/kanal`, `/pc/power-befehl`, `/geraet/power/...`, Werkzeuge `jarvis_windows_power_*`. Der Mac-Kanal bleibt unberührt.
+ROG Strix (ASUS-Gaming-Laptop, seit 14.12.2026): `publish.ps1 -Geraet strix` → Ordner `JarvisWindowsStrix`, Aufgabe `JarvisWindowsWeckerStrix`, Verknüpfung „Jarvis Windows ROG Strix.lnk“; Kanal `/j/<Geheimnis>/strix/kanal`, `/pc/strix-befehl`, `/geraet/strix/...`, Werkzeuge `jarvis_windows_strix_*`. Nur Agentenkanal, kein eigener Platz der PC-Brücke. Die Jarvis-Verteilung erkennt ihn am Ordner oder am BIOS-Modell „ROG Strix“.
 
 ## Schlüssel
 Nur im Tresor (`Sources/Kern/Tresor.cs`, DPAPI), beim ersten Start aus `~/SK` übernommen. Nie ins Git, nie im Klartext.

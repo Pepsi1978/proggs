@@ -7,12 +7,13 @@
     "mac": ["JarvisMac/"]
   },
   "plattformen": {
-    "windows": { "name": "Windows", "ordner": "JarvisWindows/", "ziele": ["hp", "power"] },
+    "windows": { "name": "Windows", "ordner": "JarvisWindows/", "ziele": ["hp", "power", "strix"] },
     "mac": { "name": "macOS", "ordner": "JarvisMac/", "ziele": ["mac"] }
   },
   "ziele": {
     "hp": { "name": "Windows-HP-Laptop", "plattform": "windows" },
     "power": { "name": "Windows-Power-PC", "plattform": "windows" },
+    "strix": { "name": "Windows-ROG-Strix", "plattform": "windows" },
     "mac": { "name": "Mac", "plattform": "mac" }
   },
   "nichtPortieren": [

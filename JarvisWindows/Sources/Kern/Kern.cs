@@ -140,7 +140,7 @@ public static class AppInfo
     /// <summary>Satz über die Geschwister-Instanzen im Systemprompt: Jarvis Mac OS und die jeweils andere Windows-Fassung.</summary>
     public static readonly string Geschwister;
     /// <summary>Quellnamen aller Windows-Versionen in der Ablage (für die Sortierung nach Quelle).</summary>
-    public static readonly string[] AlleWindowsNamen = { "Jarvis Windows HP", "Jarvis Windows Power-PC" };
+    public static readonly string[] AlleWindowsNamen = { "Jarvis Windows HP", "Jarvis Windows Power-PC", "Jarvis Windows ROG Strix" };
 
     static AppInfo()
     {
@@ -158,12 +158,17 @@ public static class AppInfo
         if (kennung == "power")
         {
             Geraet = "power"; Geraetename = "Power-PC"; Rechner = "Power-PC (Franks großer Windows-Rechner zu Hause)"; WeckerAufgabe = "JarvisWindowsWeckerPower"; Kurz = "Power-PC";
-            Geschwister = "Daneben gibt es Jarvis Mac OS auf seinem MacBook und Jarvis Windows HP auf seinem HP-Laptop, beide mit eigenen Aufgaben.";
+            Geschwister = "Daneben gibt es Jarvis Mac OS auf seinem MacBook, Jarvis Windows HP auf seinem HP-Laptop und Jarvis Windows ROG Strix auf seinem ASUS-Gaming-Laptop, alle mit eigenen Aufgaben.";
+        }
+        else if (kennung == "strix")
+        {
+            Geraet = "strix"; Geraetename = "ROG Strix"; Rechner = "ROG Strix (Franks ASUS-Gaming-Laptop)"; WeckerAufgabe = "JarvisWindowsWeckerStrix"; Kurz = "ROG Strix";
+            Geschwister = "Daneben gibt es Jarvis Mac OS auf seinem MacBook, Jarvis Windows HP auf seinem HP-Laptop und Jarvis Windows Power-PC auf seinem großen Windows-Rechner zu Hause, alle mit eigenen Aufgaben.";
         }
         else
         {
             Geraet = "hp"; Geraetename = "HP"; Rechner = "HP-Laptop (OmniBook Ultra Flip)"; WeckerAufgabe = "JarvisWindowsWecker"; Kurz = "Laptop";
-            Geschwister = "Daneben gibt es Jarvis Mac OS auf seinem MacBook und Jarvis Windows Power-PC auf seinem großen Windows-Rechner zu Hause, beide mit eigenen Aufgaben.";
+            Geschwister = "Daneben gibt es Jarvis Mac OS auf seinem MacBook, Jarvis Windows Power-PC auf seinem großen Windows-Rechner zu Hause und Jarvis Windows ROG Strix auf seinem ASUS-Gaming-Laptop, alle mit eigenen Aufgaben.";
         }
         Name = "Jarvis Windows " + Geraetename;
     }

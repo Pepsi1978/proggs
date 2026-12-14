@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Jarvis-Verteilung: hält Jarvis auf HP-Laptop, Power-PC und Mac zentral und automatisch aktuell.
+"""Jarvis-Verteilung: hält Jarvis auf HP-Laptop, Power-PC, ROG Strix und Mac zentral und automatisch aktuell.
 
 Gemeinsame Logik für beide Update-Zentralen (Windows: UpdateZentrale, Mac: UpdaterZentrale-macOS). Drehscheibe ist
 origin/main des Monorepos: Jeder Rechner holt dort den neuen Stand, darum holt ein Rechner, der offline war, alles beim
@@ -102,6 +102,21 @@ def log(text: str) -> None:
         pass
 
 
+#: Je Windows-Ziel: Programmordner unter %LOCALAPPDATA%\Programs und Aufgabe des Weckers (wie JarvisWindows/publish.ps1 -Geraet).
+WIN_ZIELE = {"hp": ("JarvisWindowsHP", "JarvisWindowsWecker"), "power": ("JarvisWindowsPower", "JarvisWindowsWeckerPower"),
+             "strix": ("JarvisWindowsStrix", "JarvisWindowsWeckerStrix")}
+
+
+def win_modell() -> str:
+    """Modellname aus dem BIOS (etwa „ROG Strix G834JZ_G834JZ“); leer, wenn er sich nicht lesen lässt."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\BIOS") as k:
+            return str(winreg.QueryValueEx(k, "SystemProductName")[0])
+    except Exception:
+        return ""
+
+
 def eigenes_ziel() -> str:
     z = os.environ.get("JARVIS_VERTEILUNG_ZIEL")
     if z:
@@ -112,6 +127,8 @@ def eigenes_ziel() -> str:
         lokal = Path(os.environ.get("LOCALAPPDATA", ""))
         if (lokal / "Programs/JarvisWindowsPower").exists() or "POWER" in os.environ.get("COMPUTERNAME", "").upper():
             return "power"
+        if (lokal / "Programs/JarvisWindowsStrix").exists() or "STRIX" in win_modell().upper():
+            return "strix"
         return "hp"
     return "unbekannt"
 
@@ -380,7 +397,7 @@ def quellversion(plattform: str, ref: str | None = None) -> str:
 
 
 def win_ordner(ziel: str) -> Path:
-    return Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / ("JarvisWindowsPower" if ziel == "power" else "JarvisWindowsHP")
+    return Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / WIN_ZIELE.get(ziel, WIN_ZIELE["hp"])[0]
 
 
 def pwsh(skript: str, zeit: int = 120) -> subprocess.CompletedProcess:
@@ -502,7 +519,7 @@ def bauen_und_installieren(ziel: str) -> tuple[bool, str]:
         return True, "gebaut und installiert"
     exe = shutil.which("pwsh") or "powershell"
     basis = [exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(REPO / "JarvisWindows/publish.ps1")]
-    geraet = ["-Geraet", "power"] if ziel == "power" else []
+    geraet = ["-Geraet", ziel] if ziel in ("power", "strix") else []
     ok, info = ausfuehren(basis + ["-NurBauen"] + geraet, ziel, "Bau")
     if not ok:
         return False, info
@@ -616,7 +633,7 @@ def installations_sperre(plattform: str, buch: dict, alle: list[dict]) -> str | 
 #: Review jedes Jarvis-Updates (Franks Vorgabe vom 12.12.2026): immer das sehr ausführliche statt des Standard-Reviews.
 REVIEW_MAX = "/code-review max --max-findings 100"
 #: Jarvis-Werkzeuge (MCP „Jarvis“), über die das CLI jeden Rechner-Jarvis erreicht; Brückenprüfung jedes Updates (Franks Vorgabe vom 12.12.2026).
-BRUECKEN_WERKZEUG = {"hp": "jarvis_windows_hp", "power": "jarvis_windows_power", "mac": "jarvis_mac"}
+BRUECKEN_WERKZEUG = {"hp": "jarvis_windows_hp", "power": "jarvis_windows_power", "strix": "jarvis_windows_strix", "mac": "jarvis_mac"}
 #: Brücken-Bausteine außerhalb der App-Ordner, die eine Portierungssitzung reparieren und optimieren darf: nur die eigene Plattformseite,
 #: die sie hier selbst testen und neu starten kann. Gemeinsame Helfer (pc-bruecke/jarvis_*.py außer der Mac-Brücke) und die andere Seite
 #: fasst sie nicht an, sonst bräche ein ungetesteter Push die Brücke auf dem anderen Rechner und zwei Sitzungen kämen sich in die Quere.
@@ -636,10 +653,10 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
              if plattform == "windows" else
              "`bash JarvisMac/build.sh check` und `bash JarvisMac/build.sh` (Bau; keine zweite App starten, den Start- und Versionstest mit Rückfall macht die Verteilung beim Installieren)")
     if plattform == "windows":
-        kennung = "power" if ziel == "power" else "hp"
+        kennung = ziel if ziel in WIN_ZIELE else "hp"
         kanal = f"`<relay>/j/<geheimnis>/{kennung}/kanal`"
         log_bruecke = r"%LOCALAPPDATA%\JarvisPcBruecke\bruecke.log"
-        wecker = (f"der Wecker (Aufgabe `JarvisWindowsWecker{'Power' if kennung == 'power' else ''}`, Relay `/pc/{kennung}-befehl`) "
+        wecker = (f"der Wecker (Aufgabe `{WIN_ZIELE[kennung][1]}`, Relay `/pc/{kennung}-befehl`) "
                   "und die Fernsteuerung (`Jarvis/werkzeuge/windows-fernsteuerung`)")
     else:
         kanal = "`<relay>/j/<geheimnis>/kanal`"
@@ -662,7 +679,7 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"Fehlt sie in {ordner} schon oder ist rein mobil/plattformfremd (Sensoren, Android-Oberfläche, Widgets, Health Connect, Handy-Tunnel …), "
         f"dann nicht portieren und melden: `{melden} --quelle <sha> --ergebnis uebersprungen --grund \"<kurzer Grund>\"`.",
         f"2. Sonst portiere die Funktion nach {ordner} (gleiche Namen und Texte wie im Ursprung). Live-Sprachmodus und bestehende Abläufe dürfen nicht gestört werden. "
-        "Funktionsgleichstand: Was eine Jarvis-Fassung kann, müssen alle können (Handy, Mac, Windows HP und Power-PC). Vergleiche für die betroffenen Bereiche "
+        "Funktionsgleichstand: Was eine Jarvis-Fassung kann, müssen alle können (Handy, Mac, Windows HP, Power-PC und ROG Strix). Vergleiche für die betroffenen Bereiche "
         "`Jarvis/app/src/main/assets/funktionen.md`, `JarvisMac/funktionen.md` und `JarvisWindows/funktionen.md`; Lücken in "
         f"{ordner} schließt du gleich mit, Lücken anderer Fassungen nennst du im Abschlussbericht.",
         f"3. Plattformtests: {tests}.",

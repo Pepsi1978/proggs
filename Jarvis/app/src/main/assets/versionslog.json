@@ -1094,6 +1094,7 @@
     {"versionCode": 1085, "versionName": "1.8.1074", "stand": "14.12.2026, 19:17 Uhr", "notiz": "CAD Skill: Maßstab 1:1 stimmt jetzt auch vorn und hinten, Zoomen springt nicht mehr, Antippen neben kleinen Löchern trifft, Vollbild unter den Systemleisten bedienbar, Kalibrierung auch auf dem Außendisplay."},
     {"versionCode": 1086, "versionName": "1.8.1075", "stand": "14.12.2026, 19:26 Uhr", "notiz": "CAD Skill: Maßbeschriftungen besser lesbar, Durchmesser stehen neben der Bohrung statt darüber."},
     {"versionCode": 1087, "versionName": "1.8.1076", "stand": "14.12.2026, 19:35 Uhr", "notiz": "CAD Skill: Freiformen wie die Maus wirken glatt gerundet statt kantig, ohne über die Fotos hinauszuwachsen."},
-    {"versionCode": 1088, "versionName": "1.8.1077", "stand": "14.12.2026, 19:47 Uhr", "notiz": "CAD Skill: Astra schätzt bei Freiformen auch Länge, Breite und Höhe aus den Fotos, damit die Vorschau vor dem Messen richtig proportioniert ist."}
+    {"versionCode": 1088, "versionName": "1.8.1077", "stand": "14.12.2026, 19:47 Uhr", "notiz": "CAD Skill: Astra schätzt bei Freiformen auch Länge, Breite und Höhe aus den Fotos, damit die Vorschau vor dem Messen richtig proportioniert ist."},
+    {"versionCode": 1089, "versionName": "1.8.1078", "stand": "14.12.2026, 21:35 Uhr", "notiz": "Jarvis spricht jetzt auch mit Jarvis Windows auf dem ASUS ROG Strix: starten, Aufgaben geben, Stand abfragen und abstimmen."}
 ]
 }

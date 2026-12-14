@@ -1823,7 +1823,8 @@ class _Abfrage:
 class AgentenKanal:
     """Je Rechner eine eigene Instanz: Postfach, Abfragen und Datei getrennt. geraet "mac" behaelt die alten Wege und Signale,
     "hp" (Jarvis Windows HP) hat eigene Wege unter /geraet/hp, /pc/hp-befehl und /j/<Geheimnis>/hp und traegt im Signal "geraet";
-    "power" (Jarvis Windows Power-PC, seit 19.11.2026) genauso unter /geraet/power, /pc/power-befehl und /j/<Geheimnis>/power."""
+    "power" (Jarvis Windows Power-PC, seit 19.11.2026) genauso unter /geraet/power, /pc/power-befehl und /j/<Geheimnis>/power;
+    "strix" (Jarvis Windows ROG Strix, seit 14.12.2026) nur als Agentenkanal unter /geraet/strix, /pc/strix-befehl und /j/<Geheimnis>/strix."""
 
     def __init__(self, relay: Relay, geraet: str = "mac"):
         self.relay = relay
@@ -3156,7 +3157,8 @@ def app() -> web.Application:
     kanal = AgentenKanal(relay)
     kanal_hp = AgentenKanal(relay, "hp")
     kanal_power = AgentenKanal(relay, "power")
-    relay.kanaele = [kanal, kanal_hp, kanal_power]
+    kanal_strix = AgentenKanal(relay, "strix")
+    relay.kanaele = [kanal, kanal_hp, kanal_power, kanal_strix]
     anwendung.router.add_post("/geraet/kanal", kanal.handy_sendet)
     anwendung.router.add_post("/geraet/kanal/quittung", kanal.handy_quittiert)
     anwendung.router.add_get("/geraet/kanal/status", kanal.status)
@@ -3185,6 +3187,14 @@ def app() -> web.Application:
     anwendung.router.add_get("/j/{geheimnis}/power/kanal", kanal_power.mac_abfrage)
     anwendung.router.add_post("/j/{geheimnis}/power/kanal", kanal_power.mac_sendet)
     anwendung.router.add_post("/j/{geheimnis}/power/kanal/quittung", kanal_power.mac_quittiert)
+    anwendung.router.add_post("/geraet/strix/kanal", kanal_strix.handy_sendet) 
+    anwendung.router.add_post("/geraet/strix/kanal/quittung", kanal_strix.handy_quittiert) 
+    anwendung.router.add_get("/geraet/strix/kanal/status", kanal_strix.status) 
+    anwendung.router.add_post("/geraet/strix/start", kanal_strix.mac_start) 
+    anwendung.router.add_get("/pc/strix-befehl", kanal_strix.bruecke_abfrage) 
+    anwendung.router.add_get("/j/{geheimnis}/strix/kanal", kanal_strix.mac_abfrage) 
+    anwendung.router.add_post("/j/{geheimnis}/strix/kanal", kanal_strix.mac_sendet) 
+    anwendung.router.add_post("/j/{geheimnis}/strix/kanal/quittung", kanal_strix.mac_quittiert)
     ablage = AblageAbgleich(relay)
     anwendung.on_startup.append(ablage.waechter)
     anwendung.router.add_get("/j/{geheimnis}/ablage/aenderungen", ablage.aenderungen)
