@@ -86,7 +86,8 @@ fun CadModell3D(entwurf: Entwurf, geo: Geometrie, blick: Blick, modifier: Modifi
             if (id >= 0) blick.umschalten(id)
         }) { abb ->
             if (blick.draht) draht?.let { drahtZeichnen(abb, it, f.dunkel) }
-            if (blick.masseAn) linien.forEach { l -> masslinie(abb, l, massText(entwurf, l)) }
+            // Erst alle Linien, dann alle Beschriftungen: Endpunkte überdecken nie einen Wert.
+            if (blick.masseAn) { linien.forEach { l -> masslinie(abb, l, massText(entwurf, l), false) }; linien.forEach { l -> masslinie(abb, l, massText(entwurf, l), true) } }
             if (blick.einsZuEins) netz?.let { n -> val passt = Raum3D.passtGanz(abb, n.grenzen()); if (ausschnitt == passt) ausschnitt = !passt }
         }
         // Schalter oben links (je einzeln an/aus), Vollbild oben rechts, Ansicht zurücksetzen unten rechts
@@ -209,19 +210,28 @@ private fun Modell3DFlaeche(netz: Netz?, blick: Blick, dunkel: Boolean, modifier
     }
 }
 
-private fun DrawScope.masslinie(abb: Abbildung, l: Masslinie3D, t: MassText) {
+private fun DrawScope.masslinie(abb: Abbildung, l: Masslinie3D, t: MassText, beschriften: Boolean) {
     val a = abb.bild(l.a[0], l.a[1], l.a[2]) ?: return
     val b = abb.bild(l.b[0], l.b[1], l.b[2]) ?: return
     val farbe = when (t.status) { MassStatus.GEMESSEN -> GEMESSEN; MassStatus.GESCHAETZT -> GESCHAETZT; MassStatus.FEHLT -> OFFEN }
     val pa = Offset(a[0].toFloat(), a[1].toFloat()); val pb = Offset(b[0].toFloat(), b[1].toFloat())
-    drawLine(farbe, pa, pb, strokeWidth = 2.dp.toPx())
-    drawCircle(farbe, 3.dp.toPx(), pa); drawCircle(farbe, 3.dp.toPx(), pb)
-    val mitte = Offset((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
+    if (!beschriften) {
+        drawLine(farbe, pa, pb, strokeWidth = 2.dp.toPx())
+        drawCircle(farbe, 3.dp.toPx(), pa); drawCircle(farbe, 3.dp.toPx(), pb)
+        return
+    }
     drawIntoCanvas { c ->
         // Wiederverwendete Pinsel: kein Anlegen je Bild beim Drehen.
         val p = SCHRIFT.apply { textSize = 13.sp.toPx() }
         val w = p.measureText(t.text)
         val h = 20.dp.toPx(); val pad = 6.dp.toPx()
+        // Kurze Linien und Durchmesser (Beschriftung läge über der Bohrung): Wert seitlich neben die Linie, nach oben.
+        val dx = pb.x - pa.x; val dy = pb.y - pa.y
+        val laenge = kotlin.math.hypot(dx, dy)
+        var nx = 0f; var ny = -1f
+        if (laenge > 1f) { nx = -dy / laenge; ny = dx / laenge; if (ny > 0) { nx = -nx; ny = -ny } }
+        val versatz = if (l.durchmesser || laenge < w + 2 * pad + 12.dp.toPx()) h * 0.5f + 6.dp.toPx() + kotlin.math.abs(nx) * (w / 2 + pad) else 0f
+        val mitte = Offset((pa.x + pb.x) / 2 + nx * versatz, (pa.y + pb.y) / 2 + ny * versatz)
         val hint = FUELLUNG.apply { color = farbe.toArgb() }
         c.nativeCanvas.drawRoundRect(mitte.x - w / 2 - pad, mitte.y - h / 2, mitte.x + w / 2 + pad, mitte.y + h / 2, h / 2, h / 2, hint)
         c.nativeCanvas.drawText(t.text, mitte.x - w / 2, mitte.y + p.textSize * 0.35f, p)
