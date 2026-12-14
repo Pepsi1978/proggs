@@ -1361,6 +1361,23 @@
       "pruefung": "Von Hand: nächster Mac-Sichttest nutzt Werkzeuge/mac-klick ohne Neuschreiben.",
       "ruecknahme": "Werkzeuge/mac-klick/ löschen und Abschnitt „Sichttest per Fernsteuerung (14.12.2026)“ aus best-practices/desktop/swift-appkit.md entfernen.",
       "kosten": "kein Dauerkontext"
+    },
+    {
+      "id": "M75",
+      "titel": "winget-Download hängt bei 0 Bytes: nach 1 min Herstellerinstaller nehmen",
+      "datum": "2026-12-14T20:58",
+      "status": "aktiv",
+      "beleg": "Sitzung 885283d2: winget install MoonshotAI.KimiCodeCLI, DO*.tmp blieb 2 min bei 0 Bytes (~2,5 min Agentzeit), offizielles install.ps1 war in 20 s fertig.",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/dieser-rechner-installationswege.md"
+      ],
+      "plattform": [
+        "windows"
+      ],
+      "messbar": false,
+      "pruefung": "Von Hand: nächster hängender winget-Download wird nach ≤ 1 min abgebrochen statt weiter beobachtet.",
+      "ruecknahme": "Absatz „winget-Download hängt hier gern (14.12.2026 …“ aus dieser-rechner-installationswege.md entfernen.",
+      "kosten": "nur bei Bedarf gelesen"
     }
   ]
 }
