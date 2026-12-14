@@ -1,0 +1,14 @@
+{
+ "quelle": "e9fdbcc559c62f80af979ed03f2e12a42c854bfe",
+ "plattform": "mac",
+ "titel": "Jarvis: cad-skill rekonstruiert freiformen aus mehreren fotos, schalter für maßstab 1:1 mit kalibrierung und drahtmodell (1.8.1071)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert (Android 6d55ebeeb/e9fdbcc55/ef255d8b4, Windows d774ab597/77d04dc4a, Mac a639ccd4c/fbe43dd84)",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:21:05+01:00"
+}

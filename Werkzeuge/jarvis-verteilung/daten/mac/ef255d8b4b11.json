@@ -1,0 +1,14 @@
+{
+ "quelle": "ef255d8b4b11c6b8f49b3edc5aedf0d10f20c45c",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde zum cad-skill beheben: 1:1 mit engem sichtwinkel, zoom ohne sprung, fernebene, antippen neben löchern, vollbild-insets, kalibrierung auf kleinem display, kein splitter in passproben (1.8.1072)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert (Android 6d55ebeeb/e9fdbcc55/ef255d8b4, Windows d774ab597/77d04dc4a, Mac a639ccd4c/fbe43dd84)",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:21:05+01:00"
+}

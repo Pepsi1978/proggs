@@ -1,0 +1,14 @@
+{
+ "quelle": "77d04dc4aedf3fb8d975bbdc6dcd5e151ddecc6c",
+ "plattform": "mac",
+ "titel": "JarvisWindows: review-befunde zum cad-skill beheben: 1:1 mit engem sichtwinkel, zoom ohne sprung, nah-/fernebene, antippen neben löchern, kein splitter in passproben, kalibrierbezug (1.0.51)",
+ "quellen": [
+  "windows"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert (Android 6d55ebeeb/e9fdbcc55/ef255d8b4, Windows d774ab597/77d04dc4a, Mac a639ccd4c/fbe43dd84)",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:21:05+01:00"
+}
