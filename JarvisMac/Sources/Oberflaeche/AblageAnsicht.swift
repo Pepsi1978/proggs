@@ -67,7 +67,7 @@ struct QuellenListe: View {
 
 /// Ein Ordner des Explorers, wie die Filter der Handy-Ablage; PDFs und Recherchen sind eigene Bereiche.
 enum AblageBereich: String, CaseIterable, Identifiable {
-    case bilder, pdfs, prompts, erinnerung, recherchen, texte, dokumente, tabellen, praesentationen, audio, video, sonstige
+    case bilder, pdfs, prompts, erinnerung, recherchen, texte, dokumente, tabellen, praesentationen, audio, video, cad, sonstige
     var id: String { rawValue }
     var titel: String {
         switch self {
@@ -82,6 +82,7 @@ enum AblageBereich: String, CaseIterable, Identifiable {
         case .praesentationen: return "Präsentationen"
         case .audio: return "Audio"
         case .video: return "Video"
+        case .cad: return "CAD"
         case .sonstige: return "Sonstige"
         }
     }
@@ -98,6 +99,7 @@ enum AblageBereich: String, CaseIterable, Identifiable {
         case .praesentationen: return "rectangle.on.rectangle.angled"
         case .audio: return "waveform"
         case .video: return "film.fill"
+        case .cad: return "cube.fill"
         case .sonstige: return "archivebox.fill"
         }
     }
@@ -107,6 +109,7 @@ enum AblageBereich: String, CaseIterable, Identifiable {
         case .pdfs, .audio: return Farbe.warnung
         case .prompts, .tabellen: return Farbe.gruen
         case .recherchen, .praesentationen, .erinnerung: return Farbe.gold
+        case .cad: return Farbe.blau
         default: return Farbe.haupt
         }
     }
@@ -174,6 +177,9 @@ final class AblageDaten {
             case .prompts, .erinnerung: break
             case .recherchen:
                 if e.recherche { r.append(AblageElement(eintrag: e, datei: nil)) }
+            case .cad:
+                // CAD-Entwürfe vom Handy („CAD: <Name> V<n>“): ein Element je Eintrag, geöffnet wird die Quell-JSON in 3D.
+                if CadAblage.istCadEintrag(e), let q = CadAblage.quellDatei(e) { r.append(AblageElement(eintrag: e, datei: q)) }
             case .texte:
                 // Auch der Text von Einträgen mit Dateien: Sonst wäre er am Mac nicht mehr erreichbar.
                 if !e.recherche && e.hatText { r.append(AblageElement(eintrag: e, datei: nil)) }
@@ -367,12 +373,17 @@ struct AblageAnsicht: View {
     }
 
     private func dateiZeile(_ e: AblageElement) -> some View {
-        Button { offen = e } label: {
+        Button {
+            if bereich == .cad {
+                daten.meldung = nil
+                Task { if let f = await CadAblage.oeffnen(e) { daten.meldung = f } }
+            } else { offen = e }
+        } label: {
             HStack(spacing: 12) {
                 Image(systemName: bereich.symbol).foregroundStyle(bereich.farbe).frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(e.name).font(.jarvis(14, .medium)).foregroundStyle(Farbe.text).lineLimit(1)
-                    Text(e.datei != nil && e.eintrag.titel != e.name ? "\(e.eintrag.titel) · \(e.eintrag.quelle)" : e.eintrag.quelle).font(.jarvis(11)).foregroundStyle(Farbe.text3).lineLimit(1)
+                    Text(bereich == .cad ? String(e.eintrag.titel.dropFirst(5)) : e.name).font(.jarvis(14, .medium)).foregroundStyle(Farbe.text).lineLimit(1)
+                    Text(bereich == .cad ? "In 3D öffnen · \(e.eintrag.quelle)" : e.datei != nil && e.eintrag.titel != e.name ? "\(e.eintrag.titel) · \(e.eintrag.quelle)" : e.eintrag.quelle).font(.jarvis(11)).foregroundStyle(Farbe.text3).lineLimit(1)
                 }
                 Spacer()
                 if let d = e.datei { Text(Self.groesse(d.groesse)).font(.jarvis(11)).foregroundStyle(Farbe.text3) }
@@ -520,6 +531,8 @@ struct AblageDetail: View {
     @State private var laedt = true
     @State private var loeschenFrage = false
     @State private var dateiArbeit: Task<Void, Never>?
+    /// CAD-Quelle (jarvis-cad-skill/1) dieses Eintrags, falls vorhanden: dann gibt es „In 3D öffnen“.
+    @State private var cadEntwurf: Cad.Entwurf?
 
     private var datei: AblageDatei? { element.datei }
 
@@ -531,6 +544,9 @@ struct AblageDetail: View {
                     Text("Von \(element.eintrag.quelle) · \(element.eintrag.geaendert.formatted(date: .abbreviated, time: .shortened))").font(.jarvis(12)).foregroundStyle(Farbe.text3)
                 }
                 Spacer()
+                if let cadEntwurf {
+                    KapselKnopf(symbol: "cube.transparent", titel: "In 3D öffnen", hervorgehoben: true) { CadFenster.oeffnen(cadEntwurf) }
+                }
                 if datei != nil {
                     KapselKnopf(symbol: "arrow.up.forward.app", titel: "Öffnen") { starte { await oeffnen() } }
                     KapselKnopf(symbol: "square.and.arrow.down", titel: "Sichern") { starte { await sichern() } }
@@ -563,6 +579,9 @@ struct AblageDetail: View {
         .frame(width: 900, height: 660)
         .background(Farbe.grund2)
         .task(id: (element.eintrag.textSha ?? "") + (datei?.sha ?? "")) { await laden() }
+        .task(id: element.eintrag.dateien.map(\.sha).joined() + (datei?.sha ?? "")) {
+            cadEntwurf = CadAblage.kandidaten(element).isEmpty ? nil : try? await CadAblage.entwurf(element)
+        }
         .onChange(of: weg) { _, w in if w { schliessen() } }
         .onDisappear { dateiArbeit?.cancel() }
         .confirmationDialog(loeschenText, isPresented: $loeschenFrage) {
