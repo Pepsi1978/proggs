@@ -854,16 +854,22 @@ def installieren(ziel: str, buch: dict, alle: list[dict], vorspul: str = "") -> 
     ordner = K["plattformen"][plattform]["ordner"]
     vorher = installierte_version(ziel)
     soll = quellversion(plattform)
+    # Vor 14.12.2026 galt der ROG Strix als HP: Läuft dort noch die HP-Fassung, zieht publish.ps1 -Geraet strix sie um (entfernt HP),
+    # auch ohne neue Version, statt sie als „nicht installiert“ liegen zu lassen, wo sie dem echten HP-Laptop die Post wegnähme.
+    umzug = False
+    if not vorher and ziel == "strix" and not SIM and (win_ordner("hp") / "JarvisWindows.exe").exists():
+        vorher = installierte_version("hp")
+        umzug = bool(vorher)
     ergebnis = {"ziel": ziel, "vorher": vorher, "soll": soll}
     if not vorher:
         return {**ergebnis, "ergebnis": "nicht_installiert", "grund": "Jarvis ist auf diesem Rechner nicht installiert"}
-    if vtupel(quellversion(plattform, "origin/main") or soll) <= vtupel(vorher):
+    if not umzug and vtupel(quellversion(plattform, "origin/main") or soll) <= vtupel(vorher):
         return {**ergebnis, "ergebnis": "aktuell", "grund": f"installiert {vorher} ist aktuell"}
     if (abw := git("diff", "--name-only", "origin/main", "--", ordner, pruefen=False).strip()):
         if vorspul:
             return {**ergebnis, "ergebnis": "wartet", "grund": f"Repo ließ sich nicht vorspulen ({vorspul[:160]}), neuer Stand liegt noch nicht im Arbeitsbaum"}
         return {**ergebnis, "ergebnis": "wartet", "grund": f"lokaler Stand von {ordner} weicht von origin/main ab ({abw.splitlines()[0]} …)"}
-    if vtupel(soll) <= vtupel(vorher):
+    if not umzug and vtupel(soll) <= vtupel(vorher):
         return {**ergebnis, "ergebnis": "aktuell", "grund": f"installiert {vorher} ist aktuell"}
     letzte = buch.get(f"installiert/{ziel}.json") or {}
     if letzte.get("ergebnis") == "fehlgeschlagen" and letzte.get("versucht") == soll and alter_stunden(letzte.get("zeit")) < 6:
