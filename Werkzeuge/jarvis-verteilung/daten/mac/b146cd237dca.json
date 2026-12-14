@@ -1,0 +1,14 @@
+{
+ "quelle": "b146cd237dca9efd11aca958d4e507d24aab4a59",
+ "plattform": "mac",
+ "titel": "JarvisWindows: freiform-hinweis genauer, astra schätzt gesamtmaße für die vorschau (1.0.54)",
+ "quellen": [
+  "windows"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:48:14+01:00"
+}

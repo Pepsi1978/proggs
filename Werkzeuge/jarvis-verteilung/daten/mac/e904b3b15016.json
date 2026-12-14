@@ -1,0 +1,14 @@
+{
+ "quelle": "e904b3b1501603e44009ff8521b1d5e08fdd0dab",
+ "plattform": "mac",
+ "titel": "Jarvis: freiform-hinweis genauer, astra schätzt gesamtmaße für die vorschau, review-beleg RLDDE (1.8.1077)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:48:14+01:00"
+}
