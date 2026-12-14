@@ -1,0 +1,220 @@
+package de.frank.jarvis.cad
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.tan
+
+/**
+ * Blick auf das 3D-Modell (reines Kotlin): Drehung, Zoom, Projektion auf den Bildschirm, Strahl für die Auswahl und Maßlinien im Raum.
+ * Alle Plattformen rechnen mit genau diesen Formeln, damit Bild, Maßanzeige und Antippen übereinstimmen.
+ *
+ * Drehung R = Rx(nick) · Ry(gier) · Zhoch: Zhoch stellt die Teilachse z nach oben (Bildschirm-y), gier dreht um die Hochachse
+ * des Teils, nick kippt um die waagrechte Bildschirmachse. Beide Winkel laufen frei über 360° (kein Anschlag am Pol).
+ */
+object Raum3D {
+    /** Senkrechter Öffnungswinkel der Kamera in Grad. */
+    const val SICHTWINKEL = 35.0
+    const val NAH = 0.05
+    const val FERN = 50.0
+    const val GIER_START = -35.0
+    const val NICK_START = 25.0
+    const val ABSTAND_START = 2.6
+    const val ABSTAND_MIN = 1.2
+    const val ABSTAND_MAX = 8.0
+    /** Grad je Pixel beim Ziehen. */
+    const val ZUG = 0.45
+    /** Grad je Pfeiltaste bzw. Steuerkreuz-Druck. */
+    const val SCHRITT = 15.0
+    /** Faktor je Zoom-Schritt (Plus/Minus, Mausrad). */
+    const val ZOOM_SCHRITT = 1.2
+
+    /** Winkel auf 0 … 360 Grad. */
+    fun winkel(w: Double): Double = ((w % 360.0) + 360.0) % 360.0
+
+    /** Steht das Teil kopfüber, läuft die waagrechte Drehung sonst spiegelverkehrt: Vorzeichen für gier (beim Gestenbeginn festhalten). */
+    fun gierRichtung(nick: Double): Double = if (cos(nick * PI / 180) < 0) -1.0 else 1.0
+
+    fun abstand(a: Double): Double = a.coerceIn(ABSTAND_MIN, ABSTAND_MAX)
+
+    /** 3×3-Drehmatrix zeilenweise. */
+    fun drehung(gier: Double, nick: Double): DoubleArray {
+        val g = gier * PI / 180; val n = nick * PI / 180
+        val cg = cos(g); val sg = sin(g); val cn = cos(n); val sn = sin(n)
+        // Ry(g) · Zhoch, Zhoch: (x, y, z) → (x, z, -y)
+        val a = doubleArrayOf(
+            cg, -sg, 0.0,
+            0.0, 0.0, 1.0,
+            -sg, -cg, 0.0,
+        )
+        // Rx(n) · a
+        return doubleArrayOf(
+            a[0], a[1], a[2],
+            cn * a[3] - sn * a[6], cn * a[4] - sn * a[7], cn * a[5] - sn * a[8],
+            sn * a[3] + cn * a[6], sn * a[4] + cn * a[7], sn * a[5] + cn * a[8],
+        )
+    }
+}
+
+/**
+ * Abbildung für einen Blick: Modell (mm) → Sichtraum (Einheitsgröße, Kamera bei z = abstand) → Bildpunkte (x nach rechts, y nach unten).
+ * [grenzen] = Netz-Grenzen (minX, minY, minZ, maxX, maxY, maxZ).
+ */
+class Abbildung(grenzen: FloatArray, val gier: Double, val nick: Double, val abstand: Double, val breite: Double, val hoehe: Double) {
+    val mitte = doubleArrayOf((grenzen[0] + grenzen[3]) / 2.0, (grenzen[1] + grenzen[4]) / 2.0, (grenzen[2] + grenzen[5]) / 2.0)
+    val massstab = 1.0 / max(max(grenzen[3] - grenzen[0], grenzen[4] - grenzen[1]), grenzen[5] - grenzen[2]).toDouble().coerceAtLeast(1e-3)
+    val r = Raum3D.drehung(gier, nick)
+    private val f = 1.0 / tan(Raum3D.SICHTWINKEL * PI / 360)
+    private val seiten = if (hoehe > 0) breite / hoehe else 1.0
+
+    /** Punkt im Sichtraum (vor der Kamera-Verschiebung). */
+    fun sicht(x: Double, y: Double, z: Double): DoubleArray {
+        val a = (x - mitte[0]) * massstab; val b = (y - mitte[1]) * massstab; val c = (z - mitte[2]) * massstab
+        return doubleArrayOf(r[0] * a + r[1] * b + r[2] * c, r[3] * a + r[4] * b + r[5] * c, r[6] * a + r[7] * b + r[8] * c)
+    }
+
+    /** Bildpunkt in Pixeln; null, wenn der Punkt hinter der Kamera liegt. */
+    fun bild(x: Double, y: Double, z: Double): DoubleArray? {
+        val s = sicht(x, y, z)
+        val tiefe = abstand - s[2]
+        if (tiefe < Raum3D.NAH) return null
+        val nx = f / seiten * s[0] / tiefe; val ny = f * s[1] / tiefe
+        return doubleArrayOf((nx + 1) / 2 * breite, (1 - ny) / 2 * hoehe)
+    }
+
+    /** Sehstrahl durch einen Bildpunkt im Modellraum (mm): Ursprung und Richtung. */
+    fun strahl(px: Double, py: Double): Pair<DoubleArray, DoubleArray> {
+        val nx = px / breite * 2 - 1; val ny = 1 - py / hoehe * 2
+        val d = doubleArrayOf(nx * seiten / f, ny / f, -1.0)
+        val o = doubleArrayOf(0.0, 0.0, abstand)
+        // Rücktransformation: R ist orthonormal, also R^T
+        fun zurueck(v: DoubleArray) = doubleArrayOf(r[0] * v[0] + r[3] * v[1] + r[6] * v[2], r[1] * v[0] + r[4] * v[1] + r[7] * v[2], r[2] * v[0] + r[5] * v[1] + r[8] * v[2])
+        val om = zurueck(o).let { doubleArrayOf(it[0] / massstab + mitte[0], it[1] / massstab + mitte[1], it[2] / massstab + mitte[2]) }
+        val dm = zurueck(d).let { doubleArrayOf(it[0] / massstab, it[1] / massstab, it[2] / massstab) }
+        return om to dm
+    }
+
+    /** Modellmatrix für OpenGL (spaltenweise 4×4): Sichtraum = R · s · (p − mitte). */
+    fun glModell(): FloatArray {
+        val s = massstab
+        val t = DoubleArray(3) { i -> -(r[i * 3] * mitte[0] + r[i * 3 + 1] * mitte[1] + r[i * 3 + 2] * mitte[2]) * s }
+        return floatArrayOf(
+            (r[0] * s).toFloat(), (r[3] * s).toFloat(), (r[6] * s).toFloat(), 0f,
+            (r[1] * s).toFloat(), (r[4] * s).toFloat(), (r[7] * s).toFloat(), 0f,
+            (r[2] * s).toFloat(), (r[5] * s).toFloat(), (r[8] * s).toFloat(), 0f,
+            t[0].toFloat(), t[1].toFloat(), t[2].toFloat(), 1f,
+        )
+    }
+
+    /** Nur die Drehung (für die Normalen), spaltenweise 4×4. */
+    fun glDrehung(): FloatArray = floatArrayOf(
+        r[0].toFloat(), r[3].toFloat(), r[6].toFloat(), 0f,
+        r[1].toFloat(), r[4].toFloat(), r[7].toFloat(), 0f,
+        r[2].toFloat(), r[5].toFloat(), r[8].toFloat(), 0f,
+        0f, 0f, 0f, 1f,
+    )
+}
+
+/**
+ * Welches Merkmal liegt unter dem Bildpunkt? Zuerst das vorderste Dreieck mit Merkmal; trifft der Strahl gar nichts (Blick durch ein Loch),
+ * die nächste Öffnungsscheibe; sonst das Merkmal, dessen Mittelpunkt höchstens [toleranz] Pixel entfernt liegt. -1 = keins.
+ */
+fun treffer(netz: Netz, merkmale: List<Merkmal>, abb: Abbildung, px: Double, py: Double, toleranz: Double): Int {
+    val (o, d) = abb.strahl(px, py)
+    var best = Double.MAX_VALUE
+    var bestId = -1
+    val p = netz.pos
+    for (t in 0 until netz.dreiecke) {
+        val i = t * 9
+        val tt = dreieckStrahl(o, d, p[i].toDouble(), p[i + 1].toDouble(), p[i + 2].toDouble(), p[i + 3].toDouble(), p[i + 4].toDouble(), p[i + 5].toDouble(),
+            p[i + 6].toDouble(), p[i + 7].toDouble(), p[i + 8].toDouble())
+        if (tt != null && tt < best) { best = tt; bestId = netz.merkmal.getOrElse(t) { -1 } }
+    }
+    if (best < Double.MAX_VALUE) return bestId
+    var bestS = Double.MAX_VALUE
+    merkmale.forEach { m ->
+        m.scheiben.forEach { s ->
+            if (abs(d[2]) > 1e-12) {
+                val t = (s.z - o[2]) / d[2]
+                if (t > 0 && t < bestS && hypot(o[0] + t * d[0] - s.x, o[1] + t * d[1] - s.y) <= s.r) { bestS = t; bestId = m.id }
+            }
+        }
+    }
+    if (bestId >= 0) return bestId
+    var bestA = toleranz
+    merkmale.forEach { m ->
+        val a = m.anker ?: return@forEach
+        val b = abb.bild(a[0], a[1], a[2]) ?: return@forEach
+        val dist = hypot(b[0] - px, b[1] - py)
+        if (dist <= bestA) { bestA = dist; bestId = m.id }
+    }
+    return bestId
+}
+
+/** Möller–Trumbore, beidseitig; Abstand t entlang des Strahls oder null. */
+private fun dreieckStrahl(o: DoubleArray, d: DoubleArray, ax: Double, ay: Double, az: Double, bx: Double, by: Double, bz: Double, cx: Double, cy: Double, cz: Double): Double? {
+    val e1x = bx - ax; val e1y = by - ay; val e1z = bz - az
+    val e2x = cx - ax; val e2y = cy - ay; val e2z = cz - az
+    val px = d[1] * e2z - d[2] * e2y; val py = d[2] * e2x - d[0] * e2z; val pz = d[0] * e2y - d[1] * e2x
+    val det = e1x * px + e1y * py + e1z * pz
+    if (abs(det) < 1e-14) return null
+    val inv = 1 / det
+    val tx = o[0] - ax; val ty = o[1] - ay; val tz = o[2] - az
+    val u = (tx * px + ty * py + tz * pz) * inv
+    if (u < 0 || u > 1) return null
+    val qx = ty * e1z - tz * e1y; val qy = tz * e1x - tx * e1z; val qz = tx * e1y - ty * e1x
+    val v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv
+    if (v < 0 || u + v > 1) return null
+    val t = (e2x * qx + e2y * qy + e2z * qz) * inv
+    return if (t > 1e-9) t else null
+}
+
+/** Eine Maßlinie im Raum (mm) mit dem Buchstaben des Maßes. */
+class Masslinie3D(val buchstabe: String, val a: DoubleArray, val b: DoubleArray, val durchmesser: Boolean)
+
+/**
+ * Die Maßlinien der technischen Ansichten, in den Raum gelegt (jeder Buchstabe einmal): Sie liegen direkt auf den gemessenen Kanten.
+ * Drehteil: Vorder- und Schnittansicht (x, y) → (x, 0, y), Draufsicht (x, y) → (x, y, Höhe). Platte: Draufsicht → (x, y, Höhe),
+ * Vorderansicht (x, y) → (x, 0, y), Seitenansicht (x, y) → (Länge, x, y).
+ */
+fun masslinien3D(g: Geometrie): List<Masslinie3D> {
+    val ans = ansichten(g)
+    val abbildungen: List<(Double, Double) -> DoubleArray> = when (val p = g.plan) {
+        is Bauplan.Drehteil -> {
+            val h = p.stufen.sumOf { g.werte.getValue(it.h) }
+            ans.map { a -> if (a.titel == "Draufsicht") { x: Double, y: Double -> doubleArrayOf(x, y, h) } else { x: Double, y: Double -> doubleArrayOf(x, 0.0, y) } }
+        }
+        is Bauplan.Platte -> {
+            val l = g.werte.getValue(p.l); val h = g.werte.getValue(p.h)
+            listOf({ x: Double, y: Double -> doubleArrayOf(x, y, h) }, { x: Double, y: Double -> doubleArrayOf(x, 0.0, y) }, { x: Double, y: Double -> doubleArrayOf(l, x, y) })
+        }
+    }
+    val gesehen = HashSet<String>()
+    val liste = mutableListOf<Masslinie3D>()
+    ans.forEachIndexed { i, a ->
+        val zu = abbildungen.getOrNull(i) ?: return@forEachIndexed
+        a.masse.forEach { m ->
+            if (!gesehen.add(m.buchstabe)) return@forEach
+            // Waagrecht misst den x-Abstand, senkrecht den y-Abstand: die Linie liegt auf Höhe bzw. Lage des zweiten Punkts.
+            val (p1, p2) = if (m.waagrecht) zu(m.x1, m.y2) to zu(m.x2, m.y2) else zu(m.x2, m.y1) to zu(m.x2, m.y2)
+            liste += Masslinie3D(m.buchstabe, p1, p2, m.durchmesser)
+        }
+    }
+    return liste
+}
+
+/** Beschriftung einer Maßlinie: nur echte Werte als Zahl; Schätzungen mit ≈, fehlende Werte als „?“ (nie der Platzhalter). */
+class MassText(val text: String, val status: MassStatus)
+
+fun massText(e: Entwurf, l: Masslinie3D): MassText {
+    val m = e.mass(l.buchstabe)
+    val ø = if (l.durchmesser) "Ø" else ""
+    return when (m?.status) {
+        MassStatus.GEMESSEN -> MassText("${l.buchstabe} $ø${mm(m.wert!!)}", MassStatus.GEMESSEN)
+        MassStatus.GESCHAETZT -> MassText("${l.buchstabe} ≈$ø${mm(m.schaetzung!!)}", MassStatus.GESCHAETZT)
+        else -> MassText("${l.buchstabe} ?", MassStatus.FEHLT)
+    }
+}

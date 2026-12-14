@@ -7,26 +7,68 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.ViewConfiguration
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.setValue
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.hypot
 import kotlin.math.max
 
 /**
- * Drehbare 3D-Vorschau mit Tiefenpuffer (OpenGL ES 2): ein Finger dreht, zwei Finger zoomen, Doppeltipp setzt zurück.
- * Zeigt genau das Netz, das auch in 3MF/STL geht.
+ * Zustand der 3D-Ansicht außerhalb der Ansicht selbst: Blickwinkel, Zoom, Maßanzeige, Auswahl und Vollbild.
+ * Vollbild ist nur ein zweiter Behälter für denselben Zustand; beim Zurückkehren bleibt alles erhalten.
+ */
+class Blick {
+    var gier by mutableStateOf(Raum3D.GIER_START)
+    var nick by mutableStateOf(Raum3D.NICK_START)
+    var abstand by mutableStateOf(Raum3D.ABSTAND_START)
+    var masseAn by mutableStateOf(true)
+    var auswahl by mutableStateOf<Set<Int>>(emptySet())
+    var vollbild by mutableStateOf(false)
+
+    fun zuruecksetzen() { gier = Raum3D.GIER_START; nick = Raum3D.NICK_START; abstand = Raum3D.ABSTAND_START }
+    fun umschalten(id: Int) { auswahl = if (id in auswahl) auswahl - id else auswahl + id }
+
+    companion object {
+        val Sicherung: Saver<Blick, Any> = listSaver(
+            save = { listOf(it.gier, it.nick, it.abstand, it.masseAn, it.auswahl.toList(), it.vollbild) },
+            restore = { l ->
+                Blick().apply {
+                    gier = l[0] as Double; nick = l[1] as Double; abstand = l[2] as Double; masseAn = l[3] as Boolean
+                    @Suppress("UNCHECKED_CAST") auswahl = (l[4] as List<Int>).toSet(); vollbild = l[5] as Boolean
+                }
+            },
+        )
+    }
+}
+
+/**
+ * 3D-Ansicht mit Tiefenpuffer (OpenGL ES 2) vor einem ruhigen Zeichenbrett mit Raster: ein Finger dreht frei über 360° in beide Richtungen,
+ * zwei Finger zoomen, kurzes Tippen meldet die Stelle ([tippen]) zur Auswahl. Zeigt genau das Netz, das auch in 3MF/STL geht.
+ * Gezeichnet wird nur bei Änderungen (RENDERMODE_WHEN_DIRTY).
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class Vorschau3D(context: Context, private val dunkel: Boolean) : GLSurfaceView(context) {
+class Vorschau3D(context: Context, private val dunkel: Boolean, private val blick: Blick, private val tippen: (Float, Float) -> Unit) : GLSurfaceView(context) {
     private val maler = Maler()
     private var letztX = 0f
     private var letztY = 0f
-    private var letzterTipp = 0L
+    private var startX = 0f
+    private var startY = 0f
+    private var startZeit = 0L
+    private var gezogen = false
+    private var mehrfinger = false
+    private var richtung = 1.0
+    private val schwelle = ViewConfiguration.get(context).scaledTouchSlop
     private val zoom = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
-            maler.abstand = (maler.abstand / d.scaleFactor).coerceIn(1.2f, 8f); requestRender(); return true
+            blick.abstand = Raum3D.abstand(blick.abstand / d.scaleFactor); requestRender(); return true
         }
     })
 
@@ -36,51 +78,65 @@ class Vorschau3D(context: Context, private val dunkel: Boolean) : GLSurfaceView(
         preserveEGLContextOnPause = true
         setRenderer(maler)
         renderMode = RENDERMODE_WHEN_DIRTY
-        contentDescription = "Drehbare 3D-Vorschau des Teils"
+        contentDescription = "Drehbare 3D-Ansicht des Teils"
     }
 
-    fun setzeNetz(n: Netz?) { queueEvent { maler.netz(n) }; requestRender() }
+    fun setzeNetz(n: Netz?, auswahl: Set<Int>) { queueEvent { maler.netz(n, auswahl) }; requestRender() }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
         zoom.onTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                letztX = e.x; letztY = e.y
-                val jetzt = System.currentTimeMillis()
-                if (jetzt - letzterTipp < 300) { maler.drehY = -35f; maler.drehX = 25f; maler.abstand = 2.6f; requestRender() }
-                letzterTipp = jetzt
+                letztX = e.x; letztY = e.y; startX = e.x; startY = e.y; startZeit = System.currentTimeMillis()
+                gezogen = false; mehrfinger = false
+                // Kopfüber dreht die Waagrechte spiegelverkehrt; die Richtung gilt für den ganzen Zug.
+                richtung = Raum3D.gierRichtung(blick.nick)
             }
-            MotionEvent.ACTION_MOVE -> if (e.pointerCount == 1 && !zoom.isInProgress) {
-                maler.drehY += (e.x - letztX) * 0.45f
-                maler.drehX = (maler.drehX + (e.y - letztY) * 0.45f).coerceIn(-89f, 89f)
+            MotionEvent.ACTION_POINTER_DOWN -> mehrfinger = true
+            MotionEvent.ACTION_MOVE -> if (e.pointerCount == 1 && !zoom.isInProgress && !mehrfinger) {
+                if (!gezogen && hypot(e.x - startX, e.y - startY) > schwelle) gezogen = true
+                if (gezogen) {
+                    blick.gier = Raum3D.winkel(blick.gier + richtung * (e.x - letztX) * Raum3D.ZUG)
+                    blick.nick = Raum3D.winkel(blick.nick + (e.y - letztY) * Raum3D.ZUG)
+                    requestRender()
+                }
                 letztX = e.x; letztY = e.y
-                requestRender()
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+            MotionEvent.ACTION_UP -> {
+                if (!gezogen && !mehrfinger && System.currentTimeMillis() - startZeit < 400) tippen(e.x, e.y)
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
         }
         return true
     }
 
     private inner class Maler : Renderer {
-        @Volatile var drehX = 25f
-        @Volatile var drehY = -35f
-        @Volatile var abstand = 2.6f
         private var programm = 0
+        private var raster = 0
         private var pos: FloatBuffer? = null
         private var nor: FloatBuffer? = null
+        private var farbe: FloatBuffer? = null
         private var anzahl = 0
-        private var mitte = floatArrayOf(0f, 0f, 0f)
-        private var groesse = 1f
-        private val proj = FloatArray(16); private val sicht = FloatArray(16); private val modell = FloatArray(16)
+        private var grenzen = FloatArray(6)
+        private var breite = 1
+        private var hoehe = 1
+        private val proj = FloatArray(16); private val sicht = FloatArray(16)
         private val mvp = FloatArray(16); private val tmp = FloatArray(16)
+        private val flaeche = puffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
 
-        fun netz(n: Netz?) {
+        fun netz(n: Netz?, auswahl: Set<Int>) {
             if (n == null || n.dreiecke == 0) { anzahl = 0; return }
             pos = puffer(n.pos); nor = puffer(n.nor); anzahl = n.dreiecke * 3
-            val g = n.grenzen()
-            mitte = floatArrayOf((g[0] + g[3]) / 2, (g[1] + g[4]) / 2, (g[2] + g[5]) / 2)
-            groesse = max(max(g[3] - g[0], g[4] - g[1]), g[5] - g[2]).coerceAtLeast(1e-3f)
+            grenzen = n.grenzen()
+            val f = FloatArray(anzahl * 3)
+            for (t in 0 until n.dreiecke) {
+                val gew = n.merkmal.getOrElse(t) { -1 }.let { it >= 0 && it in auswahl }
+                val (r, g, b) = if (gew) Triple(0.98f, 0.55f, 0.12f) else Triple(0.36f, 0.62f, 0.95f)
+                for (k in 0 until 3) { val o = (t * 3 + k) * 3; f[o] = r; f[o + 1] = g; f[o + 2] = b }
+            }
+            farbe = puffer(f)
         }
 
         private fun puffer(a: FloatArray) = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
@@ -88,57 +144,83 @@ class Vorschau3D(context: Context, private val dunkel: Boolean) : GLSurfaceView(
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             val vs = """
                 uniform mat4 uMvp; uniform mat4 uModell;
-                attribute vec3 aPos; attribute vec3 aNor; varying float vLicht;
+                attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aFarbe; varying vec3 vFarbe;
                 void main() {
                   vec3 n = normalize((uModell * vec4(aNor, 0.0)).xyz);
                   vec3 l = normalize(vec3(0.35, 0.55, 0.75));
-                  vLicht = 0.28 + 0.62 * max(dot(n, l), 0.0) + 0.12 * max(dot(n, vec3(-0.4, -0.2, 0.5)), 0.0);
+                  float licht = 0.28 + 0.62 * max(dot(n, l), 0.0) + 0.12 * max(dot(n, vec3(-0.4, -0.2, 0.5)), 0.0);
+                  vFarbe = aFarbe * licht;
                   gl_Position = uMvp * vec4(aPos, 1.0);
                 }"""
             val fs = """
-                precision mediump float; varying float vLicht; uniform vec3 uFarbe;
-                void main() { gl_FragColor = vec4(uFarbe * vLicht, 1.0); }"""
-            programm = GLES20.glCreateProgram().also {
-                GLES20.glAttachShader(it, shader(GLES20.GL_VERTEX_SHADER, vs))
-                GLES20.glAttachShader(it, shader(GLES20.GL_FRAGMENT_SHADER, fs))
-                GLES20.glLinkProgram(it)
-            }
-            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+                precision mediump float; varying vec3 vFarbe;
+                void main() { gl_FragColor = vec4(vFarbe, 1.0); }"""
+            programm = programm(vs, fs)
+            // Zeichenbrett: feines Raster alle uSchritt Pixel, kräftiger alle fünf.
+            val rvs = "attribute vec2 aEcke; void main() { gl_Position = vec4(aEcke, 0.0, 1.0); }"
+            val rfs = """
+                precision mediump float; uniform vec3 uGrund; uniform vec3 uFein; uniform vec3 uGrob; uniform float uSchritt;
+                void main() {
+                  vec2 p = gl_FragCoord.xy;
+                  vec2 a = mod(p, uSchritt); vec2 b = mod(p, uSchritt * 5.0);
+                  vec3 c = uGrund;
+                  if (a.x < 1.0 || a.y < 1.0) c = uFein;
+                  if (b.x < 1.5 || b.y < 1.5) c = uGrob;
+                  gl_FragColor = vec4(c, 1.0);
+                }"""
+            raster = programm(rvs, rfs)
+        }
+
+        private fun programm(vs: String, fs: String) = GLES20.glCreateProgram().also {
+            GLES20.glAttachShader(it, shader(GLES20.GL_VERTEX_SHADER, vs))
+            GLES20.glAttachShader(it, shader(GLES20.GL_FRAGMENT_SHADER, fs))
+            GLES20.glLinkProgram(it)
         }
 
         private fun shader(art: Int, quelle: String) = GLES20.glCreateShader(art).also { GLES20.glShaderSource(it, quelle); GLES20.glCompileShader(it) }
 
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
             GLES20.glViewport(0, 0, w, h)
-            Matrix.perspectiveM(proj, 0, 35f, w.toFloat() / max(1, h), 0.05f, 50f)
+            breite = max(1, w); hoehe = max(1, h)
+            Matrix.perspectiveM(proj, 0, Raum3D.SICHTWINKEL.toFloat(), breite.toFloat() / hoehe, Raum3D.NAH.toFloat(), Raum3D.FERN.toFloat())
         }
 
         override fun onDrawFrame(gl: GL10?) {
-            if (dunkel) GLES20.glClearColor(0.09f, 0.10f, 0.13f, 1f) else GLES20.glClearColor(0.94f, 0.95f, 0.97f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            // Raster ohne Tiefe
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glUseProgram(raster)
+            if (dunkel) {
+                GLES20.glUniform3f(GLES20.glGetUniformLocation(raster, "uGrund"), 0.09f, 0.10f, 0.13f)
+                GLES20.glUniform3f(GLES20.glGetUniformLocation(raster, "uFein"), 0.12f, 0.135f, 0.17f)
+                GLES20.glUniform3f(GLES20.glGetUniformLocation(raster, "uGrob"), 0.16f, 0.18f, 0.23f)
+            } else {
+                GLES20.glUniform3f(GLES20.glGetUniformLocation(raster, "uGrund"), 0.95f, 0.96f, 0.97f)
+                GLES20.glUniform3f(GLES20.glGetUniformLocation(raster, "uFein"), 0.90f, 0.915f, 0.935f)
+                GLES20.glUniform3f(GLES20.glGetUniformLocation(raster, "uGrob"), 0.83f, 0.855f, 0.89f)
+            }
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(raster, "uSchritt"), 12f * resources.displayMetrics.density)
+            val aEcke = GLES20.glGetAttribLocation(raster, "aEcke")
+            GLES20.glEnableVertexAttribArray(aEcke)
+            GLES20.glVertexAttribPointer(aEcke, 2, GLES20.GL_FLOAT, false, 0, flaeche)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GLES20.glDisableVertexAttribArray(aEcke)
             if (anzahl == 0) return
-            Matrix.setLookAtM(sicht, 0, 0f, 0f, abstand, 0f, 0f, 0f, 0f, 1f, 0f)
-            // Modell: zentrieren, auf Einheitsgröße bringen, Z nach oben (Teil steht auf der Druckplatte), dann drehen.
-            Matrix.setIdentityM(modell, 0)
-            Matrix.rotateM(modell, 0, drehX, 1f, 0f, 0f)
-            Matrix.rotateM(modell, 0, drehY, 0f, 1f, 0f)
-            Matrix.rotateM(modell, 0, -90f, 1f, 0f, 0f)
-            val s = 1f / groesse
-            Matrix.scaleM(modell, 0, s, s, s)
-            Matrix.translateM(modell, 0, -mitte[0], -mitte[1], -mitte[2])
-            Matrix.multiplyMM(tmp, 0, sicht, 0, modell, 0)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            val abb = Abbildung(grenzen, blick.gier, blick.nick, blick.abstand, breite.toDouble(), hoehe.toDouble())
+            Matrix.setLookAtM(sicht, 0, 0f, 0f, blick.abstand.toFloat(), 0f, 0f, 0f, 0f, 1f, 0f)
+            Matrix.multiplyMM(tmp, 0, sicht, 0, abb.glModell(), 0)
             Matrix.multiplyMM(mvp, 0, proj, 0, tmp, 0)
-            val nurDrehung = FloatArray(16).also { Matrix.setIdentityM(it, 0); Matrix.rotateM(it, 0, drehX, 1f, 0f, 0f); Matrix.rotateM(it, 0, drehY, 0f, 1f, 0f); Matrix.rotateM(it, 0, -90f, 1f, 0f, 0f) }
             GLES20.glUseProgram(programm)
-            val aPos = GLES20.glGetAttribLocation(programm, "aPos"); val aNor = GLES20.glGetAttribLocation(programm, "aNor")
+            val aPos = GLES20.glGetAttribLocation(programm, "aPos"); val aNor = GLES20.glGetAttribLocation(programm, "aNor"); val aFarbe = GLES20.glGetAttribLocation(programm, "aFarbe")
             GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(programm, "uMvp"), 1, false, mvp, 0)
-            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(programm, "uModell"), 1, false, nurDrehung, 0)
-            GLES20.glUniform3f(GLES20.glGetUniformLocation(programm, "uFarbe"), 0.36f, 0.62f, 0.95f)
-            GLES20.glEnableVertexAttribArray(aPos); GLES20.glEnableVertexAttribArray(aNor)
+            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(programm, "uModell"), 1, false, abb.glDrehung(), 0)
+            GLES20.glEnableVertexAttribArray(aPos); GLES20.glEnableVertexAttribArray(aNor); GLES20.glEnableVertexAttribArray(aFarbe)
             GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 0, pos)
             GLES20.glVertexAttribPointer(aNor, 3, GLES20.GL_FLOAT, false, 0, nor)
+            GLES20.glVertexAttribPointer(aFarbe, 3, GLES20.GL_FLOAT, false, 0, farbe)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, anzahl)
-            GLES20.glDisableVertexAttribArray(aPos); GLES20.glDisableVertexAttribArray(aNor)
+            GLES20.glDisableVertexAttribArray(aPos); GLES20.glDisableVertexAttribArray(aNor); GLES20.glDisableVertexAttribArray(aFarbe)
         }
     }
 }

@@ -275,8 +275,11 @@ private fun bereinigen(roh: List<Pair<PP, Boolean>>): List<ProfilSeg> {
 
 // ------------------------------------------------------------------ Dreiecksnetz
 
-/** Dreiecke (je 9 Koordinaten) mit Normalen je Ecke, Außenseite gegen den Uhrzeigersinn. */
-class Netz(val pos: FloatArray, val nor: FloatArray) {
+/**
+ * Dreiecke (je 9 Koordinaten) mit Normalen je Ecke, Außenseite gegen den Uhrzeigersinn. [merkmal] nennt je Dreieck das Merkmal
+ * (Loch, Bohrung, Außenstufe; -1 = keins) für Auswahl und Hervorhebung in der 3D-Ansicht; die Exporte lesen nur [pos].
+ */
+class Netz(val pos: FloatArray, val nor: FloatArray, val merkmal: IntArray = IntArray(pos.size / 9) { -1 }) {
     val dreiecke get() = pos.size / 9
     fun grenzen(): FloatArray {
         val g = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
@@ -286,7 +289,9 @@ class Netz(val pos: FloatArray, val nor: FloatArray) {
 }
 
 private class NetzBau {
-    val p = ArrayList<Float>(); val n = ArrayList<Float>()
+    val p = ArrayList<Float>(); val n = ArrayList<Float>(); val m = ArrayList<Int>()
+    /** Merkmal der nächsten Dreiecke. */
+    var marke = -1
     fun tri(a: DoubleArray, b: DoubleArray, c: DoubleArray, na: DoubleArray, nb: DoubleArray, nc: DoubleArray) {
         val ux = b[0] - a[0]; val uy = b[1] - a[1]; val uz = b[2] - a[2]
         val vx = c[0] - a[0]; val vy = c[1] - a[1]; val vz = c[2] - a[2]
@@ -294,19 +299,20 @@ private class NetzBau {
         if (fl < 1e-12) return
         for (q in listOf(a, b, c)) q.forEach { p += it.toFloat() }
         for (q in listOf(na, nb, nc)) q.forEach { n += it.toFloat() }
+        m += marke
     }
     fun tri(a: DoubleArray, b: DoubleArray, c: DoubleArray, nn: DoubleArray) = tri(a, b, c, nn, nn, nn)
-    fun netz() = Netz(p.toFloatArray(), n.toFloatArray())
+    fun netz() = Netz(p.toFloatArray(), n.toFloatArray(), m.toIntArray())
 }
 
 const val KREIS_TEILE = 96
 
 fun netz(g: Geometrie): Netz = when (val plan = g.plan) {
-    is Bauplan.Drehteil -> drehnetz(drehprofil(plan, g.werte))
+    is Bauplan.Drehteil -> drehBereiche(plan, g.werte).let { b -> drehnetz(drehprofil(plan, g.werte)) { b.marke(it) } }
     is Bauplan.Platte -> plattennetz(plan, g.werte)
 }
 
-private fun drehnetz(profil: List<ProfilSeg>): Netz {
+private fun drehnetz(profil: List<ProfilSeg>, marke: (ProfilSeg) -> Int): Netz {
     val bau = NetzBau()
     val c = DoubleArray(KREIS_TEILE + 1) { cos(2 * PI * (it % KREIS_TEILE) / KREIS_TEILE) }
     val s = DoubleArray(KREIS_TEILE + 1) { sin(2 * PI * (it % KREIS_TEILE) / KREIS_TEILE) }
@@ -314,6 +320,7 @@ private fun drehnetz(profil: List<ProfilSeg>): Netz {
         val ra = seg.a.r.v; val za = seg.a.z.v; val rb = seg.b.r.v; val zb = seg.b.z.v
         val dr = rb - ra; val dz = zb - za; val l = hypot(dr, dz)
         val nr = dz / l; val nz = -dr / l
+        bau.marke = marke(seg)
         for (i in 0 until KREIS_TEILE) {
             val a0 = doubleArrayOf(ra * c[i], ra * s[i], za); val a1 = doubleArrayOf(ra * c[i + 1], ra * s[i + 1], za)
             val b0 = doubleArrayOf(rb * c[i], rb * s[i], zb); val b1 = doubleArrayOf(rb * c[i + 1], rb * s[i + 1], zb)
@@ -352,7 +359,8 @@ private fun plattennetz(p: Bauplan.Platte, v: Map<String, Double>): Netz {
     plattenSeiten(l, b, h).forEach { (ecken, nn) ->
         bau.tri(ecken[0], ecken[1], ecken[2], nn); bau.tri(ecken[0], ecken[2], ecken[3], nn)
     }
-    kreise.forEach { (m, pts) ->
+    kreise.forEachIndexed { lochNr, (m, pts) ->
+        bau.marke = lochNr
         for (k in pts.indices) {
             // Wand: Punkte laufen im Uhrzeigersinn; Normale zeigt in das Loch.
             val a = pts[k]; val c = pts[(k + 1) % pts.size]

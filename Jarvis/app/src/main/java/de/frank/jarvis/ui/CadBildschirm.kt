@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -204,6 +205,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     val geo = remember(angezeigt) { geometrie(angezeigt) }
     val ansichten = remember(geo) { geo?.let { ansichten(it) }.orEmpty() }
     var uebergabe by remember { mutableStateOf<String?>(null) } // "programmierer" | "cad" | "export"
+    // Blick, Zoom, Maßanzeige, Auswahl und Vollbild überstehen Drehen und Auf-/Zuklappen des Fold.
+    val blick = rememberSaveable(id, saver = Blick.Sicherung) { Blick() }
     var loeschenFragen by remember { mutableStateOf(false) }
     var nachricht by remember { mutableStateOf("") }
 
@@ -334,13 +337,17 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     }
                 }
 
-                // ---- 3D-Vorschau
-                if (geo != null) Abschnitt("3D-Vorschau") {
-                    val netz by produceState<Netz?>(null, geo) { value = withContext(Dispatchers.Default) { netz(geo) } }
-                    val dunkel = f.dunkel
-                    AndroidView(factory = { Vorschau3D(it, dunkel) }, modifier = Modifier.fillMaxWidth().height(if (breit) 420.dp else 300.dp).clip(RoundedCornerShape(14.dp)),
-                        update = { it.setzeNetz(netz) })
-                    Text("Ein Finger dreht, zwei Finger zoomen, Doppeltipp setzt zurück." + if (pruefung.fehlend.isNotEmpty()) " Schematisch: Platzhalter für " + pruefung.fehlend.joinToString(", ") + "." else if (pruefung.ungemessen.isNotEmpty()) " Mit Schätzungen für " + pruefung.ungemessen.joinToString(", ") + "." else "",
+                // ---- 3D-Ansicht
+                if (geo != null) Abschnitt("3D-Ansicht") {
+                    if (blick.vollbild) {
+                        Box(Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(14.dp)).background(f.flaeche).antippen { blick.vollbild = false }, contentAlignment = Alignment.Center) {
+                            Text("Im Vollbild geöffnet – antippen zum Zurückkehren", color = f.textLeise, fontSize = 13.sp)
+                        }
+                    } else {
+                        CadModell3D(angezeigt, geo, blick, Modifier.fillMaxWidth().height(if (breit) 460.dp else 340.dp), CadSpeicher.ordner(app, id))
+                    }
+                    Text("Ein Finger dreht frei in alle Richtungen, zwei Finger zoomen. Loch, Bohrung oder Außenstufe antippen, um sie für eine Passprobe zu wählen." +
+                        if (pruefung.fehlend.isNotEmpty()) " Schematisch: Platzhalter für " + pruefung.fehlend.joinToString(", ") + "." else if (pruefung.ungemessen.isNotEmpty()) " Mit Schätzungen für " + pruefung.ungemessen.joinToString(", ") + " (Passprobe erst mit echten Maßen)." else "",
                         color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
 
@@ -372,6 +379,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
         }) { Text("Löschen") } },
         dismissButton = { TextButton({ loeschenFragen = false }) { Text("Abbrechen") } },
     )
+
+    if (blick.vollbild && geo != null) CadModell3DVollbild(angezeigt, geo, blick, CadSpeicher.ordner(app, id))
 
     uebergabe?.let { art ->
         UebergabeDialog(vm, art, entwurf, version, onSichern = { neu -> aendern(neu) }) { uebergabe = null }
