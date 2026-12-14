@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Korrekturen zur Android-Einrichtungsreparatur (Manifest-Paketsichtbarkeit, Android-Ablauf); kein Gegenstück in JarvisWindows",
+ "review": "",
+ "tests": "",
  "host": "Supi",
- "ziel": "hp",
- "zeit": "2026-12-14T20:50:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-14T20:52:42+01:00"
 }
