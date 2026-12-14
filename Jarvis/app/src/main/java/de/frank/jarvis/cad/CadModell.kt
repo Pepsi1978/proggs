@@ -100,7 +100,28 @@ sealed class Bauplan {
             .put("loecher", JSONArray(loecher.map { JSONObject().put("d", it.d).put("x", it.x).put("y", it.y) }))
     }
 
+    /**
+     * Freiform (Maus, Griff, organische Teile): aus mehreren Perspektiven rekonstruierte Außenform. [l], [b], [h] sind Franks
+     * Gesamtmaße (Länge x, Breite y, Höhe z) und verbindlich; [umriss] (Draufsicht), [seite] (Oberkante von der Seite, x→z) und
+     * [front] (Oberkante von vorn, y→z) sind aus Fotos geschätzte Konturen, relativ (werden auf die Gesamtmaße skaliert).
+     * Der Körper ist die Schnittmenge der drei Silhouetten (Sichtkörper) mit ebenem Boden.
+     */
+    data class Freiform(val l: String, val b: String, val h: String,
+                        val umriss: List<Pair<Double, Double>>, val seite: List<Pair<Double, Double>>, val front: List<Pair<Double, Double>>) : Bauplan() {
+        override val typ = "freiform"
+        override fun buchstaben() = listOf(l, b, h).filter { it != MITTE && it != DURCH }.distinct()
+        override fun json() = JSONObject().put("typ", typ).put("l", l).put("b", b).put("h", h)
+            .put("umriss", punkteJson(umriss)).put("seite", punkteJson(seite)).put("front", punkteJson(front))
+    }
+
     companion object {
+        private fun punkteJson(p: List<Pair<Double, Double>>) = JSONArray(p.map { JSONArray().put(it.first).put(it.second) })
+        private fun punkte(a: JSONArray?): List<Pair<Double, Double>> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+            val e = a!!.optJSONArray(i) ?: a.optJSONObject(i)?.let { o -> JSONArray().put(o.opt("x") ?: o.opt("y")).put(o.opt("z") ?: o.opt("y")) } ?: return@mapNotNull null
+            val x = e.optDouble(0); val y = e.optDouble(1)
+            if (x.isFinite() && y.isFinite()) x to y else null
+        }
+
         /** Liest einen Bauplan; wirft [IllegalArgumentException] mit einem verständlichen Grund, wenn er nicht passt. */
         fun aus(o: JSONObject): Bauplan {
             fun ref(v: Any?): String = v?.toString()?.trim()?.let { if (it.equals(MITTE, true)) MITTE else if (it.equals(DURCH, true)) DURCH else it.uppercase(Locale.ROOT) }.orEmpty()
@@ -117,6 +138,8 @@ sealed class Bauplan {
                 }
                 "platte", "quader" -> Platte(ref(o.opt("l")), ref(o.opt("b")), ref(o.opt("h")),
                     liste("loecher").objekte().map { Loch(ref(it.opt("d")), ref(it.opt("x")), ref(it.opt("y"))) })
+                "freiform", "frei" -> Freiform(ref(o.opt("l")), ref(o.opt("b")), ref(o.opt("h")),
+                    punkte(o.optJSONArray("umriss")), punkte(o.optJSONArray("seite")), punkte(o.optJSONArray("front")))
                 else -> throw IllegalArgumentException("Unbekannter Bauplan-Typ „${o.optString("typ")}“.")
             }
         }

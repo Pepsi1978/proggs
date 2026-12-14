@@ -32,20 +32,66 @@ class Blick {
     var masseAn by mutableStateOf(true)
     var auswahl by mutableStateOf<Set<Int>>(emptySet())
     var vollbild by mutableStateOf(false)
+    /** Maßstab 1:1 (nur Anzeige): Abstand folgt aus der Bildschirmgröße, nicht aus [abstand]. */
+    var einsZuEins by mutableStateOf(false)
+    /** Drahtmodell: Flächen durchsichtig, alle Modelllinien sichtbar, auch die hinteren. */
+    var draht by mutableStateOf(false)
 
     fun zuruecksetzen() { gier = Raum3D.GIER_START; nick = Raum3D.NICK_START; abstand = Raum3D.ABSTAND_START }
+
+    /** Abstand, mit dem gerade gezeichnet wird. */
+    fun wirksamerAbstand(grenzen: FloatArray, hoehePx: Double, pxProMm: Double) =
+        if (einsZuEins) Raum3D.abstandEinsZuEins(grenzen, hoehePx, pxProMm) else abstand
+
+    fun abbildung(grenzen: FloatArray, breite: Double, hoehe: Double, pxProMm: Double) =
+        Abbildung(grenzen, gier, nick, wirksamerAbstand(grenzen, hoehe, pxProMm), breite, hoehe)
     fun umschalten(id: Int) { auswahl = if (id in auswahl) auswahl - id else auswahl + id }
 
     companion object {
         val Sicherung: Saver<Blick, Any> = listSaver(
-            save = { listOf(it.gier, it.nick, it.abstand, it.masseAn, it.auswahl.toList(), it.vollbild) },
+            save = { listOf(it.gier, it.nick, it.abstand, it.masseAn, it.auswahl.toList(), it.vollbild, it.einsZuEins, it.draht) },
             restore = { l ->
                 Blick().apply {
                     gier = l[0] as Double; nick = l[1] as Double; abstand = l[2] as Double; masseAn = l[3] as Boolean
                     @Suppress("UNCHECKED_CAST") auswahl = (l[4] as List<Int>).toSet(); vollbild = l[5] as Boolean
+                    einsZuEins = l[6] as Boolean; draht = l[7] as Boolean
                 }
             },
         )
+    }
+}
+
+/**
+ * Bildschirmmaß für „Maßstab 1:1“: Pixel je Millimeter aus der gemeldeten Pixeldichte, mit Franks Kalibrierfaktor
+ * (je Pixeldichte gespeichert, damit Innen- und Außendisplay des Fold getrennt stimmen). Ohne Kalibrierung ist die Größe nur ungefähr.
+ */
+object CadKalibrierung {
+    var faktor by mutableStateOf(1.0)
+    var kalibriert by mutableStateOf(false)
+    private var geladenFuer = -1
+
+    private fun dichte(c: Context) = c.resources.displayMetrics.let { (it.xdpi + it.ydpi) / 2 }
+    private fun schluessel(c: Context) = "kalibrierung_" + Math.round(dichte(c))
+
+    fun pxProMm(c: Context): Double {
+        val k = Math.round(dichte(c))
+        if (k != geladenFuer) {
+            geladenFuer = k
+            val sp = c.getSharedPreferences("cad", Context.MODE_PRIVATE)
+            val f = sp.getFloat(schluessel(c), 0f)
+            kalibriert = f > 0f; faktor = if (f > 0f) f.toDouble() else 1.0
+        }
+        return dichte(c) / 25.4 * faktor
+    }
+
+    fun speichern(c: Context, neu: Double) {
+        faktor = neu; kalibriert = true
+        c.getSharedPreferences("cad", Context.MODE_PRIVATE).edit().putFloat(schluessel(c), neu.toFloat()).apply()
+    }
+
+    fun zuruecksetzen(c: Context) {
+        faktor = 1.0; kalibriert = false
+        c.getSharedPreferences("cad", Context.MODE_PRIVATE).edit().remove(schluessel(c)).apply()
     }
 }
 
@@ -68,6 +114,8 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
     private val schwelle = ViewConfiguration.get(context).scaledTouchSlop
     private val zoom = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
+            // Zoomen verlässt den Maßstab 1:1 ohne Sprung: vom gerade gezeigten Abstand aus weiter.
+            if (blick.einsZuEins) { blick.abstand = maler.zuletztAbstand; blick.einsZuEins = false }
             blick.abstand = Raum3D.abstand(blick.abstand / d.scaleFactor); requestRender(); return true
         }
     })
@@ -122,6 +170,7 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
         private var grenzen = FloatArray(6)
         private var breite = 1
         private var hoehe = 1
+        @Volatile var zuletztAbstand = Raum3D.ABSTAND_START
         private val proj = FloatArray(16); private val sicht = FloatArray(16)
         private val mvp = FloatArray(16); private val tmp = FloatArray(16)
         private val flaeche = puffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
@@ -153,8 +202,8 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
                   gl_Position = uMvp * vec4(aPos, 1.0);
                 }"""
             val fs = """
-                precision mediump float; varying vec3 vFarbe;
-                void main() { gl_FragColor = vec4(vFarbe, 1.0); }"""
+                precision mediump float; varying vec3 vFarbe; uniform float uAlpha;
+                void main() { gl_FragColor = vec4(vFarbe, uAlpha); }"""
             programm = programm(vs, fs)
             // Zeichenbrett: feines Raster alle uSchritt Pixel, kräftiger alle fünf.
             val rvs = "attribute vec2 aEcke; void main() { gl_Position = vec4(aEcke, 0.0, 1.0); }"
@@ -186,6 +235,7 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
         }
 
         override fun onDrawFrame(gl: GL10?) {
+            GLES20.glDepthMask(true)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             // Raster ohne Tiefe
             GLES20.glDisable(GLES20.GL_DEPTH_TEST)
@@ -207,14 +257,23 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
             GLES20.glDisableVertexAttribArray(aEcke)
             if (anzahl == 0) return
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-            val abb = Abbildung(grenzen, blick.gier, blick.nick, blick.abstand, breite.toDouble(), hoehe.toDouble())
-            Matrix.setLookAtM(sicht, 0, 0f, 0f, blick.abstand.toFloat(), 0f, 0f, 0f, 0f, 1f, 0f)
+            val abb = blick.abbildung(grenzen, breite.toDouble(), hoehe.toDouble(), CadKalibrierung.pxProMm(context))
+            zuletztAbstand = Raum3D.abstand(abb.abstand)
+            Matrix.setLookAtM(sicht, 0, 0f, 0f, abb.abstand.toFloat(), 0f, 0f, 0f, 0f, 1f, 0f)
             Matrix.multiplyMM(tmp, 0, sicht, 0, abb.glModell(), 0)
             Matrix.multiplyMM(mvp, 0, proj, 0, tmp, 0)
             GLES20.glUseProgram(programm)
             val aPos = GLES20.glGetAttribLocation(programm, "aPos"); val aNor = GLES20.glGetAttribLocation(programm, "aNor"); val aFarbe = GLES20.glGetAttribLocation(programm, "aFarbe")
             GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(programm, "uMvp"), 1, false, mvp, 0)
             GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(programm, "uModell"), 1, false, abb.glDrehung(), 0)
+            // Drahtmodell: Flächen nur als zarter Schleier, ohne Tiefe zu schreiben; die Linien zeichnet die Überlagerung.
+            if (blick.draht) {
+                GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA); GLES20.glDepthMask(false)
+                GLES20.glUniform1f(GLES20.glGetUniformLocation(programm, "uAlpha"), 0.16f)
+            } else {
+                GLES20.glDisable(GLES20.GL_BLEND); GLES20.glDepthMask(true)
+                GLES20.glUniform1f(GLES20.glGetUniformLocation(programm, "uAlpha"), 1f)
+            }
             GLES20.glEnableVertexAttribArray(aPos); GLES20.glEnableVertexAttribArray(aNor); GLES20.glEnableVertexAttribArray(aFarbe)
             GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 0, pos)
             GLES20.glVertexAttribPointer(aNor, 3, GLES20.GL_FLOAT, false, 0, nor)

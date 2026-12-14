@@ -40,6 +40,30 @@ object Raum3D {
 
     fun abstand(a: Double): Double = a.coerceIn(ABSTAND_MIN, ABSTAND_MAX)
 
+    /** Normierung des Modells auf Einheitsgröße (1 / größte Kantenlänge der Netz-Grenzen). */
+    fun massstab(grenzen: FloatArray): Double =
+        1.0 / max(max(grenzen[3] - grenzen[0], grenzen[4] - grenzen[1]), grenzen[5] - grenzen[2]).toDouble().coerceAtLeast(1e-3)
+
+    /**
+     * Maßstab 1:1: Kameraabstand, bei dem 1 mm in der Ebene durch die Modellmitte [pxProMm] Bildpunkte groß ist.
+     * Nicht begrenzt: Ist das Teil größer als die Anzeige, ragt es hinaus (Ausschnitt), statt verkleinert zu werden.
+     * Nur Anzeige: Export und Geometrie bleiben unberührt.
+     */
+    fun abstandEinsZuEins(grenzen: FloatArray, hoehePx: Double, pxProMm: Double): Double {
+        val f = 1.0 / tan(SICHTWINKEL * PI / 360)
+        return max(NAH * 4, hoehePx / 2 * f * massstab(grenzen) / pxProMm)
+    }
+
+    /** Liegen alle Ecken der Netz-Grenzen im Bild? (Sonst zeigt 1:1 nur einen Ausschnitt.) */
+    fun passtGanz(abb: Abbildung, g: FloatArray): Boolean {
+        for (i in 0..7) {
+            val p = abb.bild(if (i and 1 == 0) g[0].toDouble() else g[3].toDouble(), if (i and 2 == 0) g[1].toDouble() else g[4].toDouble(), if (i and 4 == 0) g[2].toDouble() else g[5].toDouble())
+                ?: return false
+            if (p[0] < 0 || p[1] < 0 || p[0] > abb.breite || p[1] > abb.hoehe) return false
+        }
+        return true
+    }
+
     /** 3×3-Drehmatrix zeilenweise. */
     fun drehung(gier: Double, nick: Double): DoubleArray {
         val g = gier * PI / 180; val n = nick * PI / 180
@@ -65,7 +89,7 @@ object Raum3D {
  */
 class Abbildung(grenzen: FloatArray, val gier: Double, val nick: Double, val abstand: Double, val breite: Double, val hoehe: Double) {
     val mitte = doubleArrayOf((grenzen[0] + grenzen[3]) / 2.0, (grenzen[1] + grenzen[4]) / 2.0, (grenzen[2] + grenzen[5]) / 2.0)
-    val massstab = 1.0 / max(max(grenzen[3] - grenzen[0], grenzen[4] - grenzen[1]), grenzen[5] - grenzen[2]).toDouble().coerceAtLeast(1e-3)
+    val massstab = Raum3D.massstab(grenzen)
     val r = Raum3D.drehung(gier, nick)
     private val f = 1.0 / tan(Raum3D.SICHTWINKEL * PI / 360)
     private val seiten = if (hoehe > 0) breite / hoehe else 1.0
@@ -190,6 +214,11 @@ fun masslinien3D(g: Geometrie): List<Masslinie3D> {
         is Bauplan.Platte -> {
             val l = g.werte.getValue(p.l); val h = g.werte.getValue(p.h)
             listOf({ x: Double, y: Double -> doubleArrayOf(x, y, h) }, { x: Double, y: Double -> doubleArrayOf(x, 0.0, y) }, { x: Double, y: Double -> doubleArrayOf(l, x, y) })
+        }
+        is Bauplan.Freiform -> {
+            // Länge und Breite am Boden, Höhe an der Ecke vorn rechts (die Freiform berührt die Box nur stellenweise).
+            val l = g.werte.getValue(p.l)
+            listOf({ x: Double, y: Double -> doubleArrayOf(x, y, 0.0) }, { x: Double, y: Double -> doubleArrayOf(x, 0.0, y) }, { x: Double, y: Double -> doubleArrayOf(l, x, y) })
         }
     }
     val gesehen = HashSet<String>()

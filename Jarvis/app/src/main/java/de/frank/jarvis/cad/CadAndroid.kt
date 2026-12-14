@@ -155,7 +155,8 @@ object CadExport {
         if (cad) {
             val n = netz(g!!)
             val zeit = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT).format(Date(v.zeit))
-            schreib(".step", StepExport.schreiben(g, "${e.name} V${v.nr}", zeit).toByteArray(Charsets.ISO_8859_1))
+            // STEP nur mit echten Flächen (Ebenen, Zylinder); Freiformen gehen als 3MF/STL.
+            if (g.plan !is Bauplan.Freiform) schreib(".step", StepExport.schreiben(g, "${e.name} V${v.nr}", zeit).toByteArray(Charsets.ISO_8859_1))
             schreib(".3mf", CadDateien.dreiMf(n, "${e.name} V${v.nr}"))
             schreib(".stl", CadDateien.stl(n, "${e.name} V${v.nr}"))
             schreib(".scad", CadDateien.scad(e, g).toByteArray())
@@ -245,8 +246,8 @@ object CadExport {
 
     /** Öffnet die STEP-Datei (sonst 3MF) der Version in einer CAD-App; false, wenn keine passende App da ist. */
     fun inCadOeffnen(c: Context, p: CadPaket): Boolean {
-        val f = p.datei(".step") ?: return false
-        val datei = if (queryOk(c, f)) f else p.datei(".3mf")?.takeIf { queryOk(c, it) } ?: return false
+        val f = p.datei(".step")
+        val datei = if (f != null && queryOk(c, f)) f else p.datei(".3mf")?.takeIf { queryOk(c, it) } ?: return false
         val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri(c, datei), mime(datei)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         return try { c.startActivity(Intent.createChooser(i, "In CAD öffnen").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: ActivityNotFoundException) { false }
     }

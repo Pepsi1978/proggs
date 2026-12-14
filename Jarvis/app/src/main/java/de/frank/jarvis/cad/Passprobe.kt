@@ -97,6 +97,7 @@ fun merkmale(g: Geometrie): List<Merkmal> = when (val p = g.plan) {
         p.stufen.forEachIndexed { i, s -> liste += Merkmal(i, "Außenstufe ${i + 1} (Ø ${s.d})", listOf(s.d, s.h), emptyList(), null) }
         liste
     }
+    is Bauplan.Freiform -> emptyList()
 }
 
 /** Eine fertig abgeleitete Passprobe. Alle Längen in mm. */
@@ -146,6 +147,7 @@ fun passprobe(e: Entwurf, auswahl: Set<Int>): PassprobeErgebnis {
     val erg = when (val p = g.plan) {
         is Bauplan.Platte -> plattenProbe(e, p, g.werte, gewaehlt)
         is Bauplan.Drehteil -> drehProbe(e, p, g.werte, gewaehlt)
+        is Bauplan.Freiform -> PassprobeErgebnis.Abgelehnt("Eine Freiform hat keine Bohrungen oder Stufen, die sich als Passprobe herauslösen lassen.")
     }
     if (erg !is PassprobeErgebnis.Ok) return erg
     val probe = erg.probe

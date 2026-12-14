@@ -81,6 +81,10 @@ fun formFehler(plan: Bauplan): List<Befund> {
                 if (lo.y != MITTE) buchstabe(lo.y, "Lochlage y")
             }
         }
+        is Bauplan.Freiform -> {
+            buchstabe(plan.l, "Länge"); buchstabe(plan.b, "Breite"); buchstabe(plan.h, "Höhe")
+            if (w.isEmpty()) w += freiformFehler(plan)
+        }
     }
     return w
 }
@@ -124,6 +128,7 @@ fun widersprueche(plan: Bauplan, v: Map<String, Double>): List<Befund> {
     when (plan) {
         is Bauplan.Drehteil -> pruefeDrehteil(plan, v, w)
         is Bauplan.Platte -> pruefePlatte(plan, v, w)
+        is Bauplan.Freiform -> if ((v[plan.h] ?: 0.0) < MIN_WAND) w += Befund("Die Höhe ${plan.h} muss mindestens ${mm(MIN_WAND)} mm sein.", listOf(plan.h))
     }
     return w
 }
@@ -310,6 +315,15 @@ const val KREIS_TEILE = 96
 fun netz(g: Geometrie): Netz = when (val plan = g.plan) {
     is Bauplan.Drehteil -> drehBereiche(plan, g.werte).let { b -> drehnetz(drehprofil(plan, g.werte)) { b.marke(it) } }
     is Bauplan.Platte -> plattennetz(plan, g.werte)
+    is Bauplan.Freiform -> NetzBau().also { bau ->
+        freiNetzDreiecke(freiRaster(plan, g.werte)) { a, b, c ->
+            // Flächennormale je Dreieck (die Rundungen entstehen aus dem feinen Raster)
+            val ux = b[0] - a[0]; val uy = b[1] - a[1]; val uz = b[2] - a[2]; val vx = c[0] - a[0]; val vy = c[1] - a[1]; val vz = c[2] - a[2]
+            val nx = uy * vz - uz * vy; val ny = uz * vx - ux * vz; val nz = ux * vy - uy * vx
+            val l = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-12)
+            bau.tri(a, b, c, doubleArrayOf(nx / l, ny / l, nz / l))
+        }
+    }.netz()
 }
 
 private fun drehnetz(profil: List<ProfilSeg>, marke: (ProfilSeg) -> Int): Netz {
@@ -427,6 +441,7 @@ class Ansicht(val titel: String, val elemente: List<Element>, val masse: List<Be
 fun ansichten(g: Geometrie): List<Ansicht> = when (val plan = g.plan) {
     is Bauplan.Drehteil -> drehteilAnsichten(plan, g.werte)
     is Bauplan.Platte -> plattenAnsichten(plan, g.werte)
+    is Bauplan.Freiform -> freiformAnsichten(plan, g.werte)
 }
 
 private fun drehteilAnsichten(p: Bauplan.Drehteil, v: Map<String, Double>): List<Ansicht> {
@@ -594,5 +609,6 @@ fun volumen(g: Geometrie): Double {
             val l = v.getValue(plan.l); val b = v.getValue(plan.b); val h = v.getValue(plan.h)
             l * b * h - plan.loecher.sumOf { val r = v.getValue(it.d) / 2; PI * r * r * h }
         }
+        is Bauplan.Freiform -> netzVolumen(netz(g))
     }
 }

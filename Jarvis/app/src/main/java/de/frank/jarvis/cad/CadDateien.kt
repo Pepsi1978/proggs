@@ -98,6 +98,15 @@ object CadDateien {
                 }
                 b.append("}\n")
             }
+            is Bauplan.Freiform -> {
+                // Feste Hülle aus der Rekonstruktion (nicht parametrisch); OpenSCAD erwartet Flächen im Uhrzeigersinn von außen.
+                val (ecken, tris) = indiziert(netz(g))
+                b.append("// Freiform: Konturen aus Fotos geschätzt, Gesamtmaße ").append(p.l).append(" × ").append(p.b).append(" × ").append(p.h).append(" verbindlich.\npolyhedron(points = [\n")
+                for (i in ecken.indices step 3) b.append("  [").append(zahl(ecken[i])).append(", ").append(zahl(ecken[i + 1])).append(", ").append(zahl(ecken[i + 2])).append("],\n")
+                b.append("], faces = [\n")
+                for (i in tris.indices step 3) b.append("  [").append(tris[i]).append(", ").append(tris[i + 2]).append(", ").append(tris[i + 1]).append("],\n")
+                b.append("]);\n")
+            }
         }
         return b.toString()
     }
@@ -120,6 +129,7 @@ object CadDateien {
             b.append("| ").append(m.buchstabe).append(" | ").append(m.name.zelle()).append(" | ").append(wert).append(" | ")
                 .append(statusText(e, m).zelle()).append(" | ").append(m.messhinweis.zelle()).append(" |\n")
         }
+        if (e.bauplan is Bauplan.Freiform) b.append("\n").append(FREIFORM_HINWEIS).append('\n')
         val pr = pruefen(e)
         if (pr.widersprueche.isNotEmpty()) { b.append("\nWidersprüche:\n"); pr.widersprueche.forEach { b.append("- ").append(it.text).append('\n') } }
         if (e.annahmen.isNotEmpty()) { b.append("\nAnnahmen (nicht gemessen):\n"); e.annahmen.forEach { b.append("- ").append(it).append('\n') } }

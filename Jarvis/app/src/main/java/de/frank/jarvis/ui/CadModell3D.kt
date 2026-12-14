@@ -10,7 +10,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Straighten
@@ -50,6 +52,9 @@ private val GEMESSEN = Color(0xFF2E9E5B)
 private val GESCHAETZT = Color(0xFFE08A1E)
 private val OFFEN = Color(0xFFD64545)
 private val SCHNITT = Color(0xFFD64545)
+private val SCHRIFT = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD; color = android.graphics.Color.WHITE }
+private val FUELLUNG = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+private val DRAHT = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
 
 /**
  * Das 3D-Modell mit Zeichenbrett, Maßanzeige (Schalter), Auswahl per Antippen und Vollbild. Der Zustand liegt in [blick]:
@@ -65,7 +70,14 @@ fun CadModell3D(entwurf: Entwurf, geo: Geometrie, blick: Blick, modifier: Modifi
     // Auswahl, die nach einer Maßänderung nicht mehr existiert, fällt weg.
     LaunchedEffect(merkmale) { val ids = merkmale.map { it.id }.toSet(); if (!ids.containsAll(blick.auswahl)) blick.auswahl = blick.auswahl.filter { it in ids }.toSet() }
     var probe by remember { mutableStateOf<PassprobeErgebnis?>(null) }
+    var kalibrieren by remember { mutableStateOf(false) }
     val density = LocalDensity.current.density
+    val ctx = LocalContext.current
+    val draht by produceState<FloatArray?>(null, geo, netz) { value = netz?.let { n -> withContext(Dispatchers.Default) { drahtlinien(geo, n) } } }
+    var ausschnitt by remember { mutableStateOf(false) }
+    // Kalibrierung außerhalb des Zeichnens laden (auch nach Auf-/Zuklappen mit anderer Pixeldichte).
+    val dpi = androidx.compose.ui.platform.LocalConfiguration.current.densityDpi
+    LaunchedEffect(dpi) { CadKalibrierung.pxProMm(ctx) }
 
     Box(modifier.clip(RoundedCornerShape(14.dp))) {
         Modell3DFlaeche(netz, blick, f.dunkel, Modifier.fillMaxSize(), tippen = { abb, x, y ->
@@ -73,11 +85,25 @@ fun CadModell3D(entwurf: Entwurf, geo: Geometrie, blick: Blick, modifier: Modifi
             val id = treffer(n, merkmale, abb, x.toDouble(), y.toDouble(), 28.0 * density)
             if (id >= 0) blick.umschalten(id)
         }) { abb ->
+            if (blick.draht) draht?.let { drahtZeichnen(abb, it, f.dunkel) }
             if (blick.masseAn) linien.forEach { l -> masslinie(abb, l, massText(entwurf, l)) }
+            if (blick.einsZuEins) netz?.let { n -> val passt = Raum3D.passtGanz(abb, n.grenzen()); if (ausschnitt == passt) ausschnitt = !passt }
         }
-        // Maßschalter oben links, Vollbild oben rechts, Ansicht zurücksetzen unten rechts
-        Row(Modifier.align(Alignment.TopStart).padding(8.dp)) {
-            KleinerKnopf(if (blick.masseAn) "Maße an" else "Maße aus", Icons.Rounded.Straighten, blick.masseAn) { blick.masseAn = !blick.masseAn }
+        // Schalter oben links (je einzeln an/aus), Vollbild oben rechts, Ansicht zurücksetzen unten rechts
+        Column(Modifier.align(Alignment.TopStart).padding(8.dp).padding(end = 52.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                KleinerKnopf("Maße", Icons.Rounded.Straighten, blick.masseAn) { blick.masseAn = !blick.masseAn }
+                KleinerKnopf("1:1", Icons.Rounded.AspectRatio, blick.einsZuEins) { blick.einsZuEins = !blick.einsZuEins }
+                KleinerKnopf("Draht", Icons.Rounded.ViewInAr, blick.draht) { blick.draht = !blick.draht }
+            }
+            if (blick.einsZuEins) {
+                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC2A2D34)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text((if (CadKalibrierung.kalibriert) "Maßstab 1:1 (kalibriert)" else "≈ 1:1, ungefähr (nicht kalibriert)") + if (ausschnitt) " · Ausschnitt" else "",
+                        color = Color.White, fontSize = 12.sp)
+                    Text("Kalibrieren", color = Color(0xFF8ADFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 8.dp).antippen { kalibrieren = true })
+                }
+            }
         }
         RundKnopf(if (blick.vollbild) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (blick.vollbild) "Vollbild verlassen" else "Vollbild",
             Modifier.align(Alignment.TopEnd).padding(8.dp)) { blick.vollbild = !blick.vollbild }
@@ -93,6 +119,56 @@ fun CadModell3D(entwurf: Entwurf, geo: Geometrie, blick: Blick, modifier: Modifi
         }
     }
     probe?.let { erg -> PassprobeDialog(erg, netz, entwurfOrdner) { probe = null } }
+    if (kalibrieren) KalibrierDialog { kalibrieren = false }
+}
+
+/** Drahtmodell: alle Linien vorn wie hinten, in einem Zug gezeichnet (flüssig auch bei vielen Linien). */
+private fun DrawScope.drahtZeichnen(abb: Abbildung, l: FloatArray, dunkel: Boolean) {
+    val pkt = FloatArray(l.size / 6 * 4)
+    var n = 0
+    var i = 0
+    while (i + 5 < l.size) {
+        val a = abb.bild(l[i].toDouble(), l[i + 1].toDouble(), l[i + 2].toDouble())
+        val b = abb.bild(l[i + 3].toDouble(), l[i + 4].toDouble(), l[i + 5].toDouble())
+        if (a != null && b != null) { pkt[n++] = a[0].toFloat(); pkt[n++] = a[1].toFloat(); pkt[n++] = b[0].toFloat(); pkt[n++] = b[1].toFloat() }
+        i += 6
+    }
+    drawIntoCanvas { c ->
+        val p = DRAHT.apply { color = if (dunkel) 0xFF8ADFFF.toInt() else 0xFF1E5FB8.toInt(); strokeWidth = 1.2.dp.toPx() }
+        c.nativeCanvas.drawLines(pkt, 0, n, p)
+    }
+}
+
+/** Kalibrierung des Bildschirmmaßes: Eine Bankkarte (85,6 mm) oder ein Lineal anlegen und die Linie gleich lang stellen. */
+@Composable
+private fun KalibrierDialog(schliessen: () -> Unit) {
+    val ctx = LocalContext.current
+    val f = LocalFarben.current
+    val basis = remember { CadKalibrierung.pxProMm(ctx) / CadKalibrierung.faktor }
+    var faktor by remember { mutableStateOf(CadKalibrierung.faktor) }
+    val dichte = LocalDensity.current.density
+    Dialog(onDismissRequest = schliessen, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxWidth(0.96f).clip(RoundedCornerShape(18.dp)).background(f.hgUnten).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Bildschirmmaß kalibrieren", color = f.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("Lege eine Bankkarte (85,6 mm breit) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 85,6 mm lang ist.", color = f.textLeise, fontSize = 14.sp)
+            val laengePx = (85.6 * basis * faktor).toFloat()
+            Box(Modifier.fillMaxWidth().height(56.dp)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val y = size.height / 2
+                    drawLine(Color(0xFFE08A1E), Offset(0f, y), Offset(laengePx, y), strokeWidth = 3 * dichte)
+                    drawLine(Color(0xFFE08A1E), Offset(0f, y - 14 * dichte), Offset(0f, y + 14 * dichte), strokeWidth = 2 * dichte)
+                    drawLine(Color(0xFFE08A1E), Offset(laengePx, y - 14 * dichte), Offset(laengePx, y + 14 * dichte), strokeWidth = 2 * dichte)
+                }
+            }
+            Slider(value = faktor.toFloat(), onValueChange = { faktor = it.toDouble() }, valueRange = 0.8f..1.25f)
+            Text("Korrektur: ${Math.round((faktor - 1) * 1000) / 10.0} %", color = f.textSchwach, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Knopf("Zurücksetzen", Modifier.weight(1f), haupt = false) { CadKalibrierung.zuruecksetzen(ctx); schliessen() }
+                Knopf("Abbrechen", Modifier.weight(1f), haupt = false) { schliessen() }
+                Knopf("Übernehmen", Modifier.weight(1f)) { CadKalibrierung.speichern(ctx, faktor); schliessen() }
+            }
+        }
+    }
 }
 
 /** Die reine GL-Fläche mit Überlagerung; [ueber] zeichnet in Bildpunkten mit der Abbildung des aktuellen Blicks. */
@@ -107,18 +183,19 @@ private fun Modell3DFlaeche(netz: Netz?, blick: Blick, dunkel: Boolean, modifier
         AndroidView(factory = { c ->
             Vorschau3D(c, dunkel, blick) { x, y ->
                 val n = aktuellesNetz ?: return@Vorschau3D
-                aktuellesTippen(Abbildung(n.grenzen(), blick.gier, blick.nick, blick.abstand, groesse.width.toDouble(), groesse.height.toDouble()), x, y)
+                aktuellesTippen(blick.abbildung(n.grenzen(), groesse.width.toDouble(), groesse.height.toDouble(), CadKalibrierung.pxProMm(c)), x, y)
             }.also { ansicht = it }
         }, modifier = Modifier.fillMaxSize(), update = { v ->
             // Liest den Blick: jede Änderung (Ziehen, Zoom, Knöpfe) zeichnet genau einmal neu.
-            blick.gier; blick.nick; blick.abstand
+            blick.gier; blick.nick; blick.abstand; blick.einsZuEins; blick.draht; CadKalibrierung.faktor
             v.requestRender()
         })
         val n = netz
         if (n != null) {
             val grenzen = remember(n) { n.grenzen() }
+            val ctx = LocalContext.current
             Canvas(Modifier.fillMaxSize()) {
-                ueber(Abbildung(grenzen, blick.gier, blick.nick, blick.abstand, size.width.toDouble(), size.height.toDouble()))
+                ueber(blick.abbildung(grenzen, size.width.toDouble(), size.height.toDouble(), CadKalibrierung.pxProMm(ctx)))
             }
         }
     }
@@ -133,10 +210,11 @@ private fun DrawScope.masslinie(abb: Abbildung, l: Masslinie3D, t: MassText) {
     drawCircle(farbe, 3.dp.toPx(), pa); drawCircle(farbe, 3.dp.toPx(), pb)
     val mitte = Offset((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
     drawIntoCanvas { c ->
-        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 12.sp.toPx(); typeface = android.graphics.Typeface.DEFAULT_BOLD; color = Color.White.toArgb() }
+        // Wiederverwendete Pinsel: kein Anlegen je Bild beim Drehen.
+        val p = SCHRIFT.apply { textSize = 13.sp.toPx() }
         val w = p.measureText(t.text)
-        val h = 18.dp.toPx(); val pad = 5.dp.toPx()
-        val hint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = farbe.toArgb() }
+        val h = 20.dp.toPx(); val pad = 6.dp.toPx()
+        val hint = FUELLUNG.apply { color = farbe.toArgb() }
         c.nativeCanvas.drawRoundRect(mitte.x - w / 2 - pad, mitte.y - h / 2, mitte.x + w / 2 + pad, mitte.y + h / 2, h / 2, h / 2, hint)
         c.nativeCanvas.drawText(t.text, mitte.x - w / 2, mitte.y + p.textSize * 0.35f, p)
     }

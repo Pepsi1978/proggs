@@ -305,6 +305,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                 // ---- Prüfung
                 if (angezeigt.bauplan != null) Abschnitt("Prüfung") {
                     pruefung.widersprueche.forEach { Text("⚠ " + it.text, color = f.gefahr, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp)) }
+                    if (angezeigt.bauplan is Bauplan.Freiform) Text(FREIFORM_HINWEIS, color = Color(0xFFE08A1E), fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
                     if (pruefung.ungemessen.isNotEmpty()) Text((if (angezeigt.ausIdee) "Noch festzulegen: " else "Noch zu messen: ") + pruefung.ungemessen.joinToString(", ") + ". STEP, 3MF und STL gibt es erst, wenn alle feststehen.",
                         color = Color(0xFFE08A1E), fontSize = 14.sp)
                     if (pruefung.fehlend.isNotEmpty()) Text("Ohne Wert (Vorschau mit Platzhalter ${mm(PLATZHALTER)} mm): " + pruefung.fehlend.joinToString(", "), color = f.gefahr, fontSize = 13.sp)

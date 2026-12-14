@@ -17,6 +17,8 @@ object StepExport {
         val flaechen = when (val p = g.plan) {
             is Bauplan.Drehteil -> s.drehteil(drehprofil(p, g.werte))
             is Bauplan.Platte -> s.platte(p, g.werte)
+            // Freiformen bestehen aus einem Dreiecksnetz, nicht aus Ebenen und Zylindern: dafür gibt es kein STEP.
+            is Bauplan.Freiform -> throw IllegalArgumentException("STEP gibt es für Freiformen nicht.")
         }
         return s.datei(flaechen, name, zeitstempel)
     }
