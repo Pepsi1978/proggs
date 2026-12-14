@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Handy-Fernwartung/Computer Use des Strix über Tunnel-Peer 10.8.0.10 (Fernziel.STRIX, strix_*); Desktop-Fassungen fernbedienen keine anderen Rechner, Strix-Agentenkanal in JarvisWindows schon vorhanden",
+ "review": "",
+ "tests": "",
  "host": "Supi",
- "ziel": "strix",
- "zeit": "2026-12-14T23:18:25+01:00",
- "versuch": 1
+ "zeit": "2026-12-14T23:24:56+01:00"
 }
