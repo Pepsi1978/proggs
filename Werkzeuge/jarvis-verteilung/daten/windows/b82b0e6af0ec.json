@@ -1,0 +1,14 @@
+{
+ "quelle": "b82b0e6af0ec920ef4414893f16c685aeb1e768a",
+ "plattform": "windows",
+ "titel": "Jarvis: freiformen glatt schattiert und weich gerundet innerhalb der silhouetten (1.8.1076)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:42:15+01:00"
+}

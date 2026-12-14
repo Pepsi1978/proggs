@@ -1,0 +1,14 @@
+{
+ "quelle": "a2eb08a8bb2d7e4b16c8fb348fb4e0ab11349b76",
+ "plattform": "windows",
+ "titel": "JarvisMac: cad-fenster passt auf den bildschirm, ladeanzeige, freiformen glatt schattiert und weich gerundet (1.0.97)",
+ "quellen": [
+  "mac"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:42:15+01:00"
+}
