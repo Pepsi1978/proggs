@@ -177,6 +177,9 @@ fun StartBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: Component
     // leer herein, wächst und schiebt die Bereiche darunter weg.
     if ("biomarker" in reihe) BiomarkerStartVorladen()
 
+    // Pakete, deren Wecken per „Öffnen“ scheiterte: Ihre Zeile zeigt wieder das Programmierer-Symbol.
+    var weckenGescheitert by remember { mutableStateOf(emptySet<String>()) }
+
     /** Zeile einer angebundenen App: gestört mit Programmierer-Symbol statt „Prüfen“, vor der ersten Prüfung wie bisher mit „Prüfen“. */
     fun appSchritt(id: String, titel: String, gut: String): Schritt {
         val fehler = if (id == "aufgaben") vm.aufgabenStoerung else vm.stoerungen[id]
@@ -188,15 +191,20 @@ fun StartBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: Component
             else -> ""
         }
         // Von Samsung abgeschaltet: Nur Öffnen hilft, das kann Jarvis direkt; danach sofort neu prüfen.
-        val abgeschaltet = if (gestoert) de.frank.jarvis.faehigkeit.AppBruecke.abgeschaltetesPaket(fehler) else null
+        // Ließ sich die App nicht starten: App-Einstellungen öffnen („Aktivieren“), danach wieder die normale Zeile samt Reparatur.
+        val abgeschaltet = if (gestoert) de.frank.jarvis.faehigkeit.AppBruecke.abgeschaltetesPaket(fehler)?.takeIf { it !in weckenGescheitert } else null
         if (abgeschaltet != null) return Schritt(titel, text, false, "Öffnen") {
-            if (de.frank.jarvis.faehigkeit.AppBruecke.wecken(activity, abgeschaltet)) scope.launch {
+            if (!de.frank.jarvis.faehigkeit.AppBruecke.wecken(activity, abgeschaltet)) {
+                weckenGescheitert = weckenGescheitert + abgeschaltet
+                runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$abgeschaltet"))) }
+                vm.lagePruefen()
+            } else scope.launch {
                 repeat(40) {
                     kotlinx.coroutines.delay(500)
                     if (de.frank.jarvis.faehigkeit.AppBruecke.eingeschaltet(activity, abgeschaltet)) { vm.lagePruefen(); return@launch }
                 }
                 vm.lagePruefen()
-            } else vm.lagePruefen()
+            }
         }
         return Schritt(titel, text, vm.aufgabenGeprueft && fehler == null, "Prüfen",
             reparatur = if (gestoert) ReparaturKnopf(r?.uebergibt == true, r != null && !r.uebergibt) { vm.einrichtungReparieren(id, fehler.orEmpty(), gut) } else null,
