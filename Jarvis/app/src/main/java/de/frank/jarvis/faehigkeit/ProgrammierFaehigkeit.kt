@@ -1888,7 +1888,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
      * Modellfrage, mit Opus 5.5 in Claude Code nach Franks Reihenfolge der Rechner, als eigene Session unter „Programmierung“.
      * Liefert die Nummer und das Ergebnis; „Unklar …“ gilt wie gestartet (nie ein zweiter Start).
      */
-    suspend fun einrichtungsReparatur(appName: String, auftrag: String): Pair<String, Ergebnis> {
+    fun einrichtungsReparaturStarten(zeile: String, appName: String, auftrag: String): kotlinx.coroutines.Deferred<Pair<String, Ergebnis>> =
+        // App-weit statt im ViewModel: Wird die Ansicht mitten in der Übergabe beendet, kommen Auftragsbuch und Vermerk trotzdem an.
+        baubereich.async {
+            val r = runCatching { einrichtungsReparatur(appName, auftrag) }
+                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; "" to Ergebnis(it.message ?: it.javaClass.simpleName, fehler = true) }
+            if (r.first.isNotEmpty() && (!r.second.fehler || r.second.text.startsWith("Unklar"))) EinrichtungsReparatur.vermerken(app, zeile, r.first)
+            r
+        }
+
+    private suspend fun einrichtungsReparatur(appName: String, auftrag: String): Pair<String, Ergebnis> {
         val nummer = Auftragsbuch.neueNummer()
         // Eigenes Gespräch erzwingen: Ohne Kennung nähme herkunft() das gerade offene Gespräch.
         val ergebnis = withContext(ProgrammierChat.GespraechKennung("") + ServerWahl("") + AbschlussWahl("", null)) {
@@ -3658,9 +3667,19 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         /** Ein Auftrag hat fertig oder Problem gemeldet: seine Nummer (die Einrichtung prüft danach frisch). */
         val beendet = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
 
-        /** Läuft der Auftrag [id] noch (läuft, Rückfrage, unklar, gesperrt)? false auch, wenn er unbekannt ist. */
-        fun auftragOffen(context: Context, id: String): Boolean =
-            Auftragsbuch.finde(context.applicationContext, id)?.optString("stand") in listOf("laeuft", "frage", STAND_UNKLAR) + GESPERRT
+        /**
+         * Läuft der Auftrag [id] noch (läuft, Rückfrage, unklar, gesperrt)? false, wenn er unbekannt ist, die Sitzungsprüfung ihn als beendet
+         * sieht (abgestürzt, verwaist) oder er unklar oder gesperrt seit [OFFEN_HOECHSTENS_MS] kein Lebenszeichen gab: Sonst bliebe eine
+         * Einrichtungszeile für immer auf „läuft“ gesperrt.
+         */
+        fun auftragOffen(context: Context, id: String): Boolean {
+            val e = Auftragsbuch.finde(context.applicationContext, id) ?: return false
+            if (e.optString("lage") == LAGE_BEENDET) return false
+            val stand = e.optString("stand")
+            if (stand !in listOf("laeuft", "frage", STAND_UNKLAR) + GESPERRT) return false
+            return stand in listOf("laeuft", "frage") || System.currentTimeMillis() - maxOf(e.optLong("zeit"), e.optLong("aktiv")) < OFFEN_HOECHSTENS_MS
+        }
+        private const val OFFEN_HOECHSTENS_MS = 12 * 3_600_000L
 
         /** Die Session (Gespräch) des Auftrags [id] in Jarvis; null = keine. */
         fun auftragsGespraech(context: Context, id: String): String? =

@@ -355,8 +355,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val b = de.frank.jarvis.faehigkeit.EinrichtungsReparatur.bruecke(id) ?: return
         reparaturen[id]?.let { r ->
             if (r.uebergibt) return
-            reparaturZeigen(b.titel, r.nummer)
-            return
+            // Nur wenn er wirklich noch läuft; ein beendeter oder verwaister Auftrag sperrt die Zeile nicht.
+            if (de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.auftragOffen(app, r.nummer)) { reparaturZeigen(b.titel, r.nummer); return }
+            reparaturen = reparaturen - id
         }
         // Sofort sichtbar und gegen einen zweiten Tipp gesperrt, noch vor jeder Wartezeit.
         reparaturen = reparaturen + (id to Reparatur(true))
@@ -382,13 +383,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val auftrag = withContext(Dispatchers.IO) {
-                    de.frank.jarvis.faehigkeit.EinrichtungsReparatur.auftrag(app, de.frank.jarvis.faehigkeit.EinrichtungsReparatur.diagnose(app, b, fehlertext, frisch, erwartet))
+                    de.frank.jarvis.faehigkeit.EinrichtungsReparatur.auftrag(app, de.frank.jarvis.faehigkeit.EinrichtungsReparatur.diagnose(app, de.frank.jarvis.faehigkeit.EinrichtungsReparatur.wirksam(app, b), fehlertext, frisch, erwartet))
                 }
                 val programmierer = Register.alle(app).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().first()
-                val (nummer, e) = programmierer.einrichtungsReparatur(b.titel, auftrag)
+                // Vermerk und Auftragsbuch schreibt der app-weite Lauf selbst, auch wenn diese Ansicht vorher endet.
+                val (nummer, e) = programmierer.einrichtungsReparaturStarten(id, b.titel, auftrag).await()
                 // „Unklar …“: womöglich gestartet, also wie gestartet behandeln (nie ein zweiter Auftrag).
                 if (!e.fehler || e.text.startsWith("Unklar")) {
-                    withContext(Dispatchers.IO) { de.frank.jarvis.faehigkeit.EinrichtungsReparatur.vermerken(app, id, nummer) }
                     reparaturen = reparaturen + (id to Reparatur(false, nummer))
                     meldung = if (!e.fehler) "✅ Reparaturauftrag $nummer für ${b.titel} übergeben: Opus 5.5 in Claude Code. Fortschritt unter Programmierung."
                         else "Reparaturauftrag $nummer für ${b.titel} ist unterwegs, die Startbestätigung steht noch aus. Nicht noch einmal senden; der Stand erscheint unter Programmierung."

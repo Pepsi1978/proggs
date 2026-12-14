@@ -17,7 +17,9 @@ import org.json.JSONObject
  */
 object EinrichtungsReparatur {
     /** Eine Zeile der Checkliste, die eine angebundene App prüft: [methode] ist der Brückenaufruf ihrer `stoerung()`. */
-    data class Bruecke(val id: String, val titel: String, val repo: String, val adressen: List<String>, val methode: String, val logName: String)
+    data class Bruecke(val id: String, val titel: String, val repo: String, val adressen: List<String>, val methode: String, val logName: String,
+                       /** Ohne Brückenadressen: worüber die Verbindung läuft. */
+                       val weg: String = "Verbindung über den Jarvis-Server")
 
     /** Alle Zeilen der Checkliste mit Brücke oder App-Verbindung (Kalender und Erlaubnisse bleiben, wie sie sind). */
     val BRUECKEN: List<Bruecke> = listOf(
@@ -30,6 +32,14 @@ object EinrichtungsReparatur {
         // Keine App-Brücke: Jarvis liest das Tagebuch über seinen Server aus Google Drive.
         Bruecke("tagebuch", "Tagebuch", "Jarvis (server/, Tagebuch über Google Drive)", emptyList(), "", "Tagebuch"),
     )
+
+    /** Biomarker in Jarvis selbst (Tablet oder nach der Übernahme): keine Brücke zu Entropie Reductor, sondern BioAuswertung. */
+    private val BIO_EIGEN = Bruecke("biomarker", "Biomarker", "Jarvis (bio/BioAuswertung, Biomarker rechnet Jarvis selbst)", emptyList(), "katalog", "Biomarker",
+        "keine App-Brücke, Jarvis rechnet die Biomarker selbst (BioAuswertung)")
+
+    /** Die Zeile so, wie sie auf diesem Gerät wirklich prüft (Biomarker wie BiomarkerFaehigkeit.eigen()). */
+    fun wirksam(context: Context, b: Bruecke): Bruecke =
+        if (b.id == "biomarker" && (de.frank.jarvis.data.Geraet.istTablet || de.frank.jarvis.data.Einstellungen.get(context).bioUebernommenMs > 0L)) BIO_EIGEN else b
 
     fun bruecke(id: String): Bruecke? = BRUECKEN.firstOrNull { it.id == id }
 
@@ -87,7 +97,7 @@ object EinrichtungsReparatur {
             v += "Die App ist installiert, aber im System deaktiviert (Zustand siehe oben, etwa durch Samsungs automatisches Abschalten selten genutzter Apps). " +
                 "Dann findet Android die Brücke nicht, und AppBruecke meldet pauschal „nicht installiert oder zu alt“."
         if ("nicht installiert oder zu alt" in m) {
-            if (adressen.isNotEmpty() && installiert.isEmpty()) v += "Die App ist auf diesem Gerät nicht installiert."
+            if (adressen.isNotEmpty() && installiert.isEmpty()) v += "Die App ist auf diesem Gerät nicht installiert (oder für Jarvis nicht sichtbar)."
             else if (installiert.isNotEmpty() && installiert.none { it.auffindbar || it.nurDeaktiviertAuffindbar })
                 v += "Die installierte Fassung hat keine Brücke unter dieser Adresse (zu alt oder Manifest geändert)."
         }
@@ -105,7 +115,7 @@ object EinrichtungsReparatur {
     /** Der fertige Auftrag: Programmierer-Einstieg nicht nötig (Start direkt), nur der Auftragstext für die Sitzung. */
     fun text(d: Diagnose): String = buildString {
         val b = d.bruecke
-        val bruecke = if (b.adressen.isEmpty()) "Verbindung über den Jarvis-Server" else "Jarvis-Brücke ${b.adressen.joinToString(" bzw. ") { it.removePrefix("content://") }}"
+        val bruecke = if (b.adressen.isEmpty()) b.weg else "Jarvis-Brücke ${b.adressen.joinToString(" bzw. ") { it.removePrefix("content://") }}"
         append("Reparaturauftrag aus der Einrichtung von Jarvis: Die Verbindung von Jarvis zu „").append(b.titel).append("“ ist gestört.\n")
         append("Frank hat das Problem am ").append(d.zeit).append(" mit dem Programmierer-Symbol in der Einrichtungs-Checkliste auf dem Startbildschirm ")
             .append("von Jarvis direkt übergeben; er beschreibt es nicht weiter. Alles Bekannte steht unten.\n")
@@ -195,7 +205,11 @@ object EinrichtungsReparatur {
         val tablet = de.frank.jarvis.data.Geraet.istTablet
         val geraet = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), " + if (tablet) "Tablet" else "Handy"
         val zeit = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm 'Uhr'").format(java.time.ZonedDateTime.now())
-        val verlauf = runCatching { Logbuch.letzteFehler("Brücke ${b.logName}", 8, praefix = true) }.getOrDefault(emptyList())
+        // Zeitlimits stehen unter dem Ereignis „Brücke Zeitlimit“ mit der App im Detail.
+        val verlauf = runCatching {
+            (Logbuch.letzteFehler("Brücke ${b.logName}", 8, praefix = true) +
+                Logbuch.letzteFehler("Brücke Zeitlimit", 30).filter { it.contains("Brücke Zeitlimit: ${b.logName}") }).sorted().takeLast(8)
+        }.getOrDefault(emptyList())
         return Diagnose(b, meldung, frisch, zeit, erwartet, version, geraet, tablet, adressen(context, b), verlauf)
     }
 

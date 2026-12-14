@@ -1085,6 +1085,7 @@
     {"versionCode": 1076, "versionName": "1.8.1065", "stand": "12.12.2026, 22:03 Uhr", "notiz": "Videoanalyse und Astra-Pflicht nach großem Review: Fragen ohne Videobezug laufen wieder normal, Tokenlimit wie im Chat, Live-Sprache bleibt schnell, Modellhinweis auch bei Abbruch, Videos an den Programmierer werden sauber übergeben und gemeldet."},
     {"versionCode": 1077, "versionName": "1.8.1066", "stand": "12.12.2026, 22:17 Uhr", "notiz": "Gezielte Suche nach der Nadel im Heuhaufen: Jarvis führt sie mit Claude Opus 5.5, sagt das vorher im Chat und meldet ehrlich, wenn Opus oder das Suchwerkzeug fehlt."},
     {"versionCode": 1078, "versionName": "1.8.1067", "stand": "12.12.2026, 22:26 Uhr", "notiz": "Gezielte Suche nach Review: Opus sucht immer ohne Ersatzmodell, Opus- und Astra-Wechsel in einer Runde vertragen sich, Abbruch nach dem Hinweis wird richtig vermerkt."},
-    {"versionCode": 1079, "versionName": "1.8.1068", "stand": "14.12.2026, 08:05 Uhr", "notiz": "Gestörte Apps und Brücken in der Einrichtung lassen sich per Programmierer-Symbol direkt als Reparaturauftrag übergeben."}
+    {"versionCode": 1079, "versionName": "1.8.1068", "stand": "14.12.2026, 08:05 Uhr", "notiz": "Gestörte Apps und Brücken in der Einrichtung lassen sich per Programmierer-Symbol direkt als Reparaturauftrag übergeben."},
+    {"versionCode": 1080, "versionName": "1.8.1069", "stand": "14.12.2026, 08:14 Uhr", "notiz": "Reparaturaufträge aus der Einrichtung: beendete Aufträge sperren die Zeile nicht mehr, die Übergabe übersteht das Schließen von Jarvis, genauere Diagnose."}
 ]
 }

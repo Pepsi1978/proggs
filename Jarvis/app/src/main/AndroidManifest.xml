@@ -120,6 +120,12 @@
         <provider android:authorities="de.frank.entropyreducer.debug.jarvis" />
         <provider android:authorities="de.frank.entropyreducer.jarvis" />
         <provider android:authorities="de.frank.genialeideen.jarvis" />
+        <!-- Einrichtungsreparatur: Paketzustand auch einer Fassung ohne Brücke lesen (sonst wäre sie für Jarvis unsichtbar). -->
+        <package android:name="de.frank.genialeideen" />
+        <package android:name="de.frank.genialerwecker" />
+        <package android:name="de.frank.epigenetik" />
+        <package android:name="de.frank.entropyreducer" />
+        <package android:name="de.frank.entropyreducer.debug" />
         <provider android:authorities="de.frank.newskompass.jarvis" />
         <provider android:authorities="de.frank.genialerwecker.jarvis" />
         <provider android:authorities="de.frank.epigenetik.jarvis" />
