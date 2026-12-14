@@ -915,6 +915,7 @@ Tracker-Status.
 - Symptom: SAF-Abfragen auf `content://com.google.android.apps.docs.storage/...` liefern `null` („Failed to find provider info“), obwohl die Ordnerfreigabe noch gilt. Vorher veraltet der Zwischenspeicher der Drive-App (neue APKs fehlen in der Liste).
 - Ursache: Samsung setzt ungenutzte Google-Apps (Drive, Maps, Wallet …) auf `DISABLED_UNTIL_USED` (`dumpsys package` → `enabled=4`, `lastDisabledCaller: auto_disabler`). `adb shell pm enable` ist verboten (SecurityException), Abfragen des Providers zählen nicht als Nutzung.
 - Lösung: Start der Launcher-Activity schaltet die App wieder ein (`am start -n com.google.android.apps.docs/.app.NewMainProxyActivity`). Robuster: Drive direkt per REST (drive.readonly) lesen statt über die Drive-App; UpdateStation tut das seit 1.0.35 zuerst.
+- Trifft auch eigene Apps (14.12.2026: Geniale Ideen, Jarvis-Brücke „nicht installiert“). Belegt am Fold 8: `startActivity` mit expliziter Launcher-Komponente (gefunden per `queryIntentActivities` mit `MATCH_DISABLED_UNTIL_USED_COMPONENTS`) schaltet von 4 auf 0 zurück; die Review-Annahme „ActivityNotFoundException“ stimmt hier nicht. Jarvis: `AppBruecke.wecken`.
 
 ## 12. Gmail-App öffnet einzelne Nachrichten von außen nicht (20.11.2026, Jarvis; Gmail 2026.11.09, Fold 8 und Tab S9; eigener Befund)
 
