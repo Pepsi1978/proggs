@@ -91,6 +91,7 @@ object RechnerDialoge {
         Fernziel.WINDOWS -> "HP-Laptop"
         Fernziel.POWER_PC -> "Power-PC"
         Fernziel.SERVER -> "Hostinger-Server"
+        Fernziel.STRIX -> "ROG Strix"
     }
 
     /** Signal „rechnerdialoge“ vom Relay (Waechter.serverSignal). */

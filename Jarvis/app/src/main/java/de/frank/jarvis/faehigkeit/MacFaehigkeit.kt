@@ -34,11 +34,11 @@ class MacFaehigkeit(private val context: Context, private val ziel: Fernziel = F
     override val imPlugin = false
     // Die Regeln stehen nur einmal in den Hinweisen des Macs, die Windows-Regeln nur einmal beim Windows-PC (für beide Präfixe):
     // Alle Fassungen gehen in jeder Anfrage mit, der Power-PC hat darum keine eigenen.
-    override val hinweise = if (ziel == Fernziel.POWER_PC) ""
+    override val hinweise = if (ziel == Fernziel.POWER_PC || ziel == Fernziel.STRIX) ""
     else if (!mac)
-        "Windows-PC und Power-PC bedienen: Es gelten dieselbe Arbeitsweise und dieselbe SICHERHEIT wie bei Mac bedienen, für den Windows-PC (HP-Laptop) mit windows_bildschirm, windows_bedienen, windows_programme und windows_aufnahme, " +
-            "für den Power-PC (Franks großer Windows-Rechner zu Hause) mit power_pc_bildschirm, power_pc_bedienen, power_pc_programme und power_pc_aufnahme; wähle nach dem Rechner, den Frank meint. " +
-            "Tastenkürzel nimmst du mit ctrl statt cmd. Für beenden und fenster_schliessen nennst du den genauen Programmnamen aus der Liste von windows_programme bzw. power_pc_programme. " +
+        "Windows-PC, Power-PC und ROG Strix bedienen: Es gelten dieselbe Arbeitsweise und dieselbe SICHERHEIT wie bei Mac bedienen, für den Windows-PC (HP-Laptop) mit windows_bildschirm, windows_bedienen, windows_programme und windows_aufnahme, " +
+            "für den Power-PC (Franks großer Windows-Rechner zu Hause) mit power_pc_bildschirm, power_pc_bedienen, power_pc_programme und power_pc_aufnahme, für den ROG Strix (Franks ASUS-Gaming-Laptop) mit strix_bildschirm, strix_bedienen, strix_programme und strix_aufnahme; wähle nach dem Rechner, den Frank meint. " +
+            "Tastenkürzel nimmst du mit ctrl statt cmd. Für beenden und fenster_schliessen nennst du den genauen Programmnamen aus der Liste von windows_programme, power_pc_programme bzw. strix_programme. " +
             "Meldet das Bild, dass es fast schwarz ist, ist die Anzeige aus: Sag es Frank und klicke nicht blind. Ist der Rechner gesperrt, sag es Frank: Entsperren geht nur am Gerät, auch an UAC-Abfragen kommt der Fernweg nicht heran."
     else
         "Soll etwas auf ${ziel.dativ} gesehen oder getan werden, arbeite in Schleife: Sehen (${p}_bildschirm), eine Aktion (${p}_bedienen, ${p}_programme), am neuen Bild prüfen, " +

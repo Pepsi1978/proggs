@@ -16,10 +16,12 @@ enum class Fernziel(val adresse: String, val titel: String, val nominativ: Strin
     /** Franks großer Windows-Rechner zu Hause, gleicher Fernwartungsdienst wie der Windows-PC (Laptop). */
     POWER_PC("10.8.0.9", "Power-PC-Bildschirm", "Der Power-PC", "dem Power-PC"),
     /** Kein Bildschirm: Die Server-Konsole (OpenLauncherServer/web) öffnet [ServerKonsoleActivity] statt der Fernsteuerung. */
-    SERVER("10.8.0.1", "Server-Konsole", "Der Hostinger-Server", "dem Hostinger-Server", 8090, konsole = true);
+    SERVER("10.8.0.1", "Server-Konsole", "Der Hostinger-Server", "dem Hostinger-Server", 8090, konsole = true),
+    /** Franks ASUS ROG Strix (Windows-Gaming-Laptop), eigener Tunnel-Peer seit 14.12.2026, gleicher Fernwartungsdienst wie der Windows-PC. Am Ende, damit die Nummern (RechnerDialoge.nummer) der anderen bleiben. */
+    STRIX("10.8.0.10", "ROG-Strix-Bildschirm", "Der ROG Strix", "dem ROG Strix");
 
     /** Windows-Rechner: Sperrbildschirm-Sonderpfad und Windows-Tasten in der Fernsteuerung. */
-    val istWindows: Boolean get() = this == WINDOWS || this == POWER_PC
+    val istWindows: Boolean get() = this == WINDOWS || this == POWER_PC || this == STRIX
 
     companion object {
         fun aus(name: String?): Fernziel = entries.firstOrNull { it.name == name } ?: MAC
