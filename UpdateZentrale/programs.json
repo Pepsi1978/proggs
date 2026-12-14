@@ -69,6 +69,8 @@
       "updateExePfad": "C:/Windows/System32/cmd.exe",
       "updateArgumente": "/d /c %USERPROFILE%\\.kimi-code\\bin\\kimi.exe update --yes || %APPDATA%\\npm\\npm.cmd install -g --allow-scripts=@moonshot-ai/kimi-code,node-pty @moonshot-ai/kimi-code@latest",
       "versionsUrl": "https://code.kimi.ai/kimi-code/latest",
+      "installExePfad": "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
+      "installArgumente": "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"$ProgressPreference='SilentlyContinue'; irm https://code.kimi.ai/kimi-code/install.ps1 | iex\"",
       "zeitlimitMinuten": 15,
       "prozesse": [
         "kimi"

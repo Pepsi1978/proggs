@@ -9,13 +9,14 @@ namespace UpdateZentrale.Services;
 /// its card, never in a batch run. winget packages go through "winget install", npm tools that live
 /// in the global npm folder through their catalog npm command; repo scripts, the OpenCode fix-build
 /// session and the Jarvis distribution build or install through their normal update; native CLIs with an auto-updater
-/// manifest (Antigravity) are loaded from it like the vendor's install script. Everything else
+/// manifest (Antigravity) are loaded from it like the vendor's install script, CLIs with an
+/// "installExePfad" (Kimi Code) run the vendor's own install command. Everything else
 /// (native installers such as Claude Code, Codex, Bun, whose "npmPaket" only serves the version
 /// check) has no installer of its own here and goes to a CLI session.
 /// </summary>
 public static class Installation
 {
-    public enum Weg { Winget, Npm, Manifest, UpdateWeg, CliSitzung }
+    public enum Weg { Winget, Npm, Manifest, Befehl, UpdateWeg, CliSitzung }
 
     /// <summary>winget: APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED.</summary>
     private const int WingetSchonInstalliert = unchecked((int)0x8A150061);
@@ -26,6 +27,7 @@ public static class Installation
     public static Weg WegFuer(ProgrammEintrag eintrag) => eintrag.Art.ToLowerInvariant() switch
     {
         "winget" when !string.IsNullOrWhiteSpace(eintrag.WingetId) => Weg.Winget,
+        "cli" when !string.IsNullOrWhiteSpace(eintrag.InstallExePfad) => Weg.Befehl,
         "cli" when NpmGlobal.Betrifft(eintrag, Pfade.Aufloesen(eintrag.ExePfad), NpmGlobal.GlobalOrdner) => Weg.Npm,
         "cli" when eintrag.ErsatzDownload && !string.IsNullOrWhiteSpace(eintrag.VersionsUrl) => Weg.Manifest,
         // opencodesitzung: "installed" means the own fix build, and exactly its update session builds it (as on the Mac).
@@ -47,6 +49,7 @@ public static class Installation
         Weg.Npm => "npm " + NpmGlobal.WiederherstellArgumente(eintrag),
         Weg.Manifest => "Herstellerdatei laut Manifest laden, Prüfsumme prüfen, nach " + Pfade.Aufloesen(eintrag.ExePfad)
                         + " legen, danach \"" + Path.GetFileNameWithoutExtension(eintrag.ExePfad) + " install\" (PATH).",
+        Weg.Befehl => "Installer des Herstellers: " + Path.GetFileName(Pfade.Aufloesen(eintrag.InstallExePfad!)) + " " + eintrag.InstallArgumente,
         _ => ""
     };
 
@@ -120,6 +123,18 @@ public static class Installation
             }
             case Weg.Manifest:
                 return await CliAktualisierer.ManifestInstallierenAsync(eintrag, protokoll, abbruch);
+            case Weg.Befehl:
+            {
+                var datei = Pfade.Aufloesen(eintrag.InstallExePfad!);
+                if (!File.Exists(datei))
+                    return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Installer-Programm nicht gefunden: " + datei);
+                var args = eintrag.InstallArgumente ?? "";
+                protokoll.Report(Path.GetFileName(datei) + " " + args);
+                // A per-user install (~ folder, user PATH) never needs admin rights.
+                var lauf = await Kommandozeile.AusfuehrenAsync(datei, args, zeitlimit, abbruch: abbruch, ohneErhoehung: true);
+                protokoll.Report(lauf.Ausgabe);
+                return Urteil(lauf, false, lauf.ExitCode.ToString());
+            }
             default:
                 return new PruefErgebnis(UpdateZustand.Fehler,
                     Meldung: "Für " + eintrag.Name + " gibt es hier keinen eigenen Installationsweg.");

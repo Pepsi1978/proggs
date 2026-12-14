@@ -346,6 +346,16 @@ public sealed class ProgrammEintrag
     /// <summary>Silent switches for <see cref="HerstellerInstallerUrl"/>.</summary>
     public string? HerstellerInstallerArgumente { get; set; }
 
+    /// <summary>
+    /// Fresh install of a CLI through the vendor's own command (Kimi Code: its install.ps1, which
+    /// places kimi.exe under ~/.kimi-code and adds it to the user PATH). Program to run; paths with
+    /// %VARS% are resolved. Only used by the "Installieren" button, never by an update.
+    /// </summary>
+    public string? InstallExePfad { get; set; }
+
+    /// <summary>Arguments for <see cref="InstallExePfad"/>.</summary>
+    public string? InstallArgumente { get; set; }
+
     public string Akzent { get; set; } = "#7C5CFF";
 
     /// <summary>Default for the admin toggle; the user override in settings.json wins.</summary>

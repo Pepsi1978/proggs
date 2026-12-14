@@ -58,4 +58,17 @@ public sealed class KiModelleTests
         Assert.False(ProgrammViewModel.IstSitzungsArt("cli"));
         Assert.Equal(Installation.Weg.UpdateWeg, Installation.WegFuer(new ProgrammEintrag { Art = "kimodelle" }));
     }
+
+    [Fact]
+    public void Cli_mit_Installbefehl_installiert_ueber_den_Herstellerbefehl()
+    {
+        var kimi = new ProgrammEintrag
+        {
+            Art = "cli", ExePfad = "%USERPROFILE%/.kimi-code/bin/kimi.exe",
+            InstallExePfad = "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe", InstallArgumente = "-NoProfile"
+        };
+        Assert.Equal(Installation.Weg.Befehl, Installation.WegFuer(kimi));
+        Assert.Contains("powershell.exe -NoProfile", Installation.Beschreibung(kimi));
+        Assert.Equal(Installation.Weg.CliSitzung, Installation.WegFuer(new ProgrammEintrag { Art = "cli", ExePfad = "%USERPROFILE%/.x/x.exe" }));
+    }
 }
