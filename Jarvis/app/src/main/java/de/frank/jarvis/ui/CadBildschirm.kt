@@ -381,6 +381,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
         dismissButton = { TextButton({ loeschenFragen = false }) { Text("Abbrechen") } },
     )
 
+    // Kein Modell mehr (Widerspruch): Vollbild schließen, damit es später nicht ungefragt wieder aufgeht.
+    LaunchedEffect(geo == null) { if (geo == null) blick.vollbild = false }
     if (blick.vollbild && geo != null) CadModell3DVollbild(angezeigt, geo, blick, CadSpeicher.ordner(app, id))
 
     uebergabe?.let { art ->

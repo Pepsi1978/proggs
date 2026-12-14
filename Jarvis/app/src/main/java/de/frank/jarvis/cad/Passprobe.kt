@@ -228,7 +228,11 @@ private fun drehProbe(e: Entwurf, p: Bauplan.Drehteil, v: Map<String, Double>, g
     var z1 = min(hoehe, bereiche.maxOf { it.z1 } + rand)
     if (z0 < PROBE_SPLITTER) z0 = 0.0
     if (hoehe - z1 < PROBE_SPLITTER) z1 = hoehe
-    // Schnittebenen nie mitten durch einen Absatz legen, der genau dort liegt: Grenzen auf Stufen- und Bohrungskanten sind sauber.
+    // Liegt eine Stufen- oder Bohrungskante knapp innerhalb des Bands, wandert die Schnittebene auf sie: sonst bliebe ein Absatz,
+    // dünner als PROBE_SPLITTER, der sich nicht drucken lässt (der Rand um das Merkmal ist ≥ 4 mm, bleibt also ≥ 2 mm).
+    val kanten = db.alle().flatMap { listOf(it.z0, it.z1) }
+    kanten.filter { it > z0 + EPS && it < z0 + PROBE_SPLITTER }.maxOrNull()?.let { z0 = it }
+    kanten.filter { it < z1 - EPS && it > z1 - PROBE_SPLITTER }.minOrNull()?.let { z1 = it }
     val band = z1 - z0
     if (band <= EPS) return PassprobeErgebnis.Abgelehnt("Dieser Bereich hat keine Höhe.")
 

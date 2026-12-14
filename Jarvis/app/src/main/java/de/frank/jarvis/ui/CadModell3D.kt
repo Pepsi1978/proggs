@@ -150,8 +150,14 @@ private fun KalibrierDialog(schliessen: () -> Unit) {
     Dialog(onDismissRequest = schliessen, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxWidth(0.96f).clip(RoundedCornerShape(18.dp)).background(f.hgUnten).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Bildschirmmaß kalibrieren", color = f.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("Lege eine Bankkarte (85,6 mm breit) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 85,6 mm lang ist.", color = f.textLeise, fontSize = 14.sp)
-            val laengePx = (85.6 * basis * faktor).toFloat()
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Passt die Kartenbreite nicht (Außendisplay des Fold), dient die Kartenhöhe als Referenz.
+            val platz = constraints.maxWidth * 0.95
+            val bezug = if (85.6 * basis * 1.25 <= platz) 85.6 else 53.98
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (bezug > 60) "Lege eine Bankkarte (85,6 mm breit) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 85,6 mm lang ist."
+                else "Lege eine Bankkarte hochkant (53,98 mm hoch) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 53,98 mm lang ist.", color = f.textLeise, fontSize = 14.sp)
+            val laengePx = (bezug * basis * faktor).toFloat()
             Box(Modifier.fillMaxWidth().height(56.dp)) {
                 Canvas(Modifier.fillMaxSize()) {
                     val y = size.height / 2
@@ -161,7 +167,9 @@ private fun KalibrierDialog(schliessen: () -> Unit) {
                 }
             }
             Slider(value = faktor.toFloat(), onValueChange = { faktor = it.toDouble() }, valueRange = 0.8f..1.25f)
-            Text("Korrektur: ${Math.round((faktor - 1) * 1000) / 10.0} %", color = f.textSchwach, fontSize = 12.sp)
+            Text("Korrektur: ${mm((faktor - 1) * 100)} %", color = f.textSchwach, fontSize = 12.sp)
+            }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Knopf("Zurücksetzen", Modifier.weight(1f), haupt = false) { CadKalibrierung.zuruecksetzen(ctx); schliessen() }
                 Knopf("Abbrechen", Modifier.weight(1f), haupt = false) { schliessen() }
@@ -329,7 +337,7 @@ private fun PassprobeDialog(erg: PassprobeErgebnis, original: Netz?, ordner: Fil
 /** Vollbild der 3D-Ansicht: derselbe [blick], also gleiche Drehung, Zoom, Maßanzeige und Auswahl. */
 @Composable
 fun CadModell3DVollbild(entwurf: Entwurf, geo: Geometrie, blick: Blick, entwurfOrdner: File) {
-    Dialog(onDismissRequest = { blick.vollbild = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = { blick.vollbild = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CadModell3D(entwurf, geo, blick, Modifier.fillMaxSize(), entwurfOrdner)
     }
 }

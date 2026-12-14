@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -40,6 +41,26 @@ object Raum3D {
 
     fun abstand(a: Double): Double = a.coerceIn(ABSTAND_MIN, ABSTAND_MAX)
 
+    /**
+     * Zoomen um [faktor] (> 1 = näher). Liegt der bisherige Abstand außerhalb der üblichen Grenzen (nach 1:1), gilt er selbst als Grenze:
+     * Der Blick springt nie, er kann nur zurück in den üblichen Bereich.
+     */
+    fun zoomen(alt: Double, faktor: Double): Double = (alt / faktor).coerceIn(min(ABSTAND_MIN, alt), max(ABSTAND_MAX, alt))
+
+    /**
+     * Öffnungswinkel im Maßstab 1:1: sehr eng (fast parallele Projektion), damit Vorder- und Rückseite eines Teils nahezu gleich groß
+     * erscheinen und 1:1 nicht nur in der Mittelebene stimmt (bei 3° weicht ein 30 mm hohes Teil oben um unter 2 % ab).
+     */
+    const val SICHTWINKEL_EINS = 3.0
+
+    /** Gleich große Darstellung beim Verlassen von 1:1: Abstand mit normalem Öffnungswinkel. */
+    fun abstandNachEinsZuEins(a: Double) = a * tan(SICHTWINKEL_EINS * PI / 360) / tan(SICHTWINKEL * PI / 360)
+
+    /** Nahebene: im engen 1:1-Winkel dicht vor das Teil (Einheitsgröße, Halbdiagonale < 0,9), sonst fest. Gute Tiefenauflösung. */
+    fun nah(abstand: Double, sichtwinkel: Double) = if (sichtwinkel < SICHTWINKEL) max(NAH, abstand - 1.5) else NAH
+    /** Fernebene: wandert mit, damit auch weit entfernte (sehr kleine) Teile nie abgeschnitten werden. */
+    fun fern(abstand: Double) = max(FERN, abstand + 2)
+
     /** Normierung des Modells auf Einheitsgröße (1 / größte Kantenlänge der Netz-Grenzen). */
     fun massstab(grenzen: FloatArray): Double =
         1.0 / max(max(grenzen[3] - grenzen[0], grenzen[4] - grenzen[1]), grenzen[5] - grenzen[2]).toDouble().coerceAtLeast(1e-3)
@@ -50,7 +71,7 @@ object Raum3D {
      * Nur Anzeige: Export und Geometrie bleiben unberührt.
      */
     fun abstandEinsZuEins(grenzen: FloatArray, hoehePx: Double, pxProMm: Double): Double {
-        val f = 1.0 / tan(SICHTWINKEL * PI / 360)
+        val f = 1.0 / tan(SICHTWINKEL_EINS * PI / 360)
         return max(NAH * 4, hoehePx / 2 * f * massstab(grenzen) / pxProMm)
     }
 
@@ -87,11 +108,12 @@ object Raum3D {
  * Abbildung für einen Blick: Modell (mm) → Sichtraum (Einheitsgröße, Kamera bei z = abstand) → Bildpunkte (x nach rechts, y nach unten).
  * [grenzen] = Netz-Grenzen (minX, minY, minZ, maxX, maxY, maxZ).
  */
-class Abbildung(grenzen: FloatArray, val gier: Double, val nick: Double, val abstand: Double, val breite: Double, val hoehe: Double) {
+class Abbildung(grenzen: FloatArray, val gier: Double, val nick: Double, val abstand: Double, val breite: Double, val hoehe: Double,
+                val sichtwinkel: Double = Raum3D.SICHTWINKEL) {
     val mitte = doubleArrayOf((grenzen[0] + grenzen[3]) / 2.0, (grenzen[1] + grenzen[4]) / 2.0, (grenzen[2] + grenzen[5]) / 2.0)
     val massstab = Raum3D.massstab(grenzen)
     val r = Raum3D.drehung(gier, nick)
-    private val f = 1.0 / tan(Raum3D.SICHTWINKEL * PI / 360)
+    private val f = 1.0 / tan(sichtwinkel * PI / 360)
     private val seiten = if (hoehe > 0) breite / hoehe else 1.0
 
     /** Punkt im Sichtraum (vor der Kamera-Verschiebung). */
@@ -104,7 +126,7 @@ class Abbildung(grenzen: FloatArray, val gier: Double, val nick: Double, val abs
     fun bild(x: Double, y: Double, z: Double): DoubleArray? {
         val s = sicht(x, y, z)
         val tiefe = abstand - s[2]
-        if (tiefe < Raum3D.NAH) return null
+        if (tiefe < Raum3D.nah(abstand, sichtwinkel)) return null
         val nx = f / seiten * s[0] / tiefe; val ny = f * s[1] / tiefe
         return doubleArrayOf((nx + 1) / 2 * breite, (1 - ny) / 2 * hoehe)
     }
@@ -157,9 +179,10 @@ fun treffer(netz: Netz, merkmale: List<Merkmal>, abb: Abbildung, px: Double, py:
             p[i + 6].toDouble(), p[i + 7].toDouble(), p[i + 8].toDouble())
         if (tt != null && tt < best) { best = tt; bestId = netz.merkmal.getOrElse(t) { -1 } }
     }
-    if (best < Double.MAX_VALUE) return bestId
+    if (bestId >= 0) return bestId
+    // Blick durch eine Öffnung: Scheiben nur, wenn der Strahl gar nichts trifft.
     var bestS = Double.MAX_VALUE
-    merkmale.forEach { m ->
+    if (best == Double.MAX_VALUE) merkmale.forEach { m ->
         m.scheiben.forEach { s ->
             if (abs(d[2]) > 1e-12) {
                 val t = (s.z - o[2]) / d[2]
@@ -168,6 +191,7 @@ fun treffer(netz: Netz, merkmale: List<Merkmal>, abb: Abbildung, px: Double, py:
         }
     }
     if (bestId >= 0) return bestId
+    // Knapp daneben (etwa auf die Fläche neben einem kleinen Loch): das nächste Merkmal innerhalb der Toleranz.
     var bestA = toleranz
     merkmale.forEach { m ->
         val a = m.anker ?: return@forEach

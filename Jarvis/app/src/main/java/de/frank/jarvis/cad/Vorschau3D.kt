@@ -44,7 +44,13 @@ class Blick {
         if (einsZuEins) Raum3D.abstandEinsZuEins(grenzen, hoehePx, pxProMm) else abstand
 
     fun abbildung(grenzen: FloatArray, breite: Double, hoehe: Double, pxProMm: Double) =
-        Abbildung(grenzen, gier, nick, wirksamerAbstand(grenzen, hoehe, pxProMm), breite, hoehe)
+        Abbildung(grenzen, gier, nick, wirksamerAbstand(grenzen, hoehe, pxProMm), breite, hoehe, if (einsZuEins) Raum3D.SICHTWINKEL_EINS else Raum3D.SICHTWINKEL)
+
+    /** Zoomen; im 1:1 vom gerade gezeigten Bild aus (gleich groß mit normalem Winkel), dann ist 1:1 aus. */
+    fun zoomen(faktor: Double, einsZuEinsAbstand: Double) {
+        if (einsZuEins) { abstand = Raum3D.abstandNachEinsZuEins(einsZuEinsAbstand); einsZuEins = false }
+        abstand = Raum3D.zoomen(abstand, faktor)
+    }
     fun umschalten(id: Int) { auswahl = if (id in auswahl) auswahl - id else auswahl + id }
 
     companion object {
@@ -115,8 +121,7 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
     private val zoom = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
             // Zoomen verlässt den Maßstab 1:1 ohne Sprung: vom gerade gezeigten Abstand aus weiter.
-            if (blick.einsZuEins) { blick.abstand = maler.zuletztAbstand; blick.einsZuEins = false }
-            blick.abstand = Raum3D.abstand(blick.abstand / d.scaleFactor); requestRender(); return true
+            blick.zoomen(d.scaleFactor.toDouble(), maler.zuletztAbstand); requestRender(); return true
         }
     })
 
@@ -258,7 +263,8 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
             if (anzahl == 0) return
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             val abb = blick.abbildung(grenzen, breite.toDouble(), hoehe.toDouble(), CadKalibrierung.pxProMm(context))
-            zuletztAbstand = Raum3D.abstand(abb.abstand)
+            zuletztAbstand = abb.abstand
+            Matrix.perspectiveM(proj, 0, abb.sichtwinkel.toFloat(), breite.toFloat() / hoehe, Raum3D.nah(abb.abstand, abb.sichtwinkel).toFloat(), Raum3D.fern(abb.abstand).toFloat())
             Matrix.setLookAtM(sicht, 0, 0f, 0f, abb.abstand.toFloat(), 0f, 0f, 0f, 0f, 1f, 0f)
             Matrix.multiplyMM(tmp, 0, sicht, 0, abb.glModell(), 0)
             Matrix.multiplyMM(mvp, 0, proj, 0, tmp, 0)
