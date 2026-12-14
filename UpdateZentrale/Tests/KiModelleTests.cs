@@ -71,4 +71,20 @@ public sealed class KiModelleTests
         Assert.Contains("powershell.exe -NoProfile", Installation.Beschreibung(kimi));
         Assert.Equal(Installation.Weg.CliSitzung, Installation.WegFuer(new ProgrammEintrag { Art = "cli", ExePfad = "%USERPROFILE%/.x/x.exe" }));
     }
+
+    /// <summary>The install command runs without elevation, i.e. through cmd: no character cmd would reinterpret.</summary>
+    [Fact]
+    public void Installbefehle_im_Katalog_ohne_cmd_Sonderzeichen()
+    {
+        var katalog = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(Pfade.KatalogDatei));
+        var gefunden = 0;
+        foreach (var p in katalog.RootElement.GetProperty("programme").EnumerateArray())
+        {
+            if (!p.TryGetProperty("installExePfad", out var exe)) continue;
+            gefunden++;
+            var befehl = exe.GetString() + (p.TryGetProperty("installArgumente", out var a) ? a.GetString() : "");
+            Assert.True(befehl.IndexOfAny(['%', '&', '|', '<', '>', '^']) < 0, p.GetProperty("id").GetString() + ": " + befehl);
+        }
+        Assert.True(gefunden > 0);
+    }
 }
