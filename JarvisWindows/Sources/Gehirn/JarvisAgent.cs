@@ -140,7 +140,17 @@ public sealed class JarvisAgent
 
     /// <summary>Werkzeuge, die nur lesen: Beim Neustart mit Astra dürfen sie wieder laufen (ihre Ergebnisse fehlen dem neuen Lauf sonst).</summary>
     private static bool NurLesend(string name)
-        => Regex.IsMatch(name, "(lesen|status|suchen|zeigen|werkzeuge|kontext|info|bildschirm|liste|auftraege|vorgaenge)$|^web_|^gedaechtnis_suchen$");
+        => Regex.IsMatch(name, "(lesen|status|suchen|zeigen|werkzeuge|kontext|info|bildschirm|liste|auftraege|vorgaenge)$|^web_|^gedaechtnis_suchen$|^gezielte_suche$");
+
+    /// <summary>Schreibt den Hinweis auf Claude Opus 5.5 ins Gespräch, vor die Antwort dieser Runde, bevor gesucht wird (nicht vorgelesen, ohne
+    /// Aktionsleiste, nicht im Verlauf fürs Modell und nicht im Lernen, wie der Astra-Hinweis).</summary>
+    private static Task NadelAnsagen(Gespraech g, Nachricht jarvis) => Haupt.Auf(() =>
+    {
+        Log("aktion", "gezielte Suche mit Claude Opus 5.5 (nur diese Runde)", wo: "Modell");
+        var stelle = g.Nachrichten.IndexOf(jarvis);
+        g.Nachrichten.Insert(stelle < 0 ? g.Nachrichten.Count : stelle, new Nachricht(Rolle.Hinweis, NadelSuche.HINWEIS));
+        return Task.CompletedTask;
+    });
 
     private async Task<string> FrageLauf(string text, Gespraech g, bool gesprochen, byte[]? bild, HashSet<string>? ohneWerkzeuge, HashSet<string>? nurWerkzeuge,
                                          Action<string>? onText, bool websuche, bool astraVerlangt, VideoVerweis? video, CancellationToken ct)
@@ -227,6 +237,14 @@ public sealed class JarvisAgent
             // Programmieraufträge sind von der Astra-Pflicht ausgenommen: Dort bleibt Franks Modell, auch wenn ein Werkzeug Astra verlangt.
             AstraAnforderung.Setzen(imGespraech && !programmierauftrag ? new AstraAnforderung(() => astraNeustart = true) : null);
             ModellPflicht.Setzen(mitAstra ? ModellPflicht.AstraPflichtig : null);
+            // Gezielte Suche (Nadel im Heuhaufen): Das Werkzeug verlangt Claude Opus 5.5 nur für diese Runde; die Modellwahl bleibt. Nur in Franks
+            // Gesprächen, nicht bei Programmieraufträgen; Astra-Pflicht geht vor.
+            (string Ziel, string Bestand)? nadelNeustart = null;
+            string? nadelFehlt = null;
+            var nadelErlaubt = imGespraech && !programmierauftrag;
+            NadelSuche.Lauf NadelLauf(bool pflicht) => new(pflicht, websuche, (ziel, bestand) => nadelNeustart = (ziel, bestand),
+                grund => nadelFehlt = grund, () => NadelAnsagen(g, jarvis));
+            NadelSuche.Lauf.Setzen(nadelErlaubt && !astraPflicht ? NadelLauf(false) : null);
             // Was dieser Lauf schon ausgeführt hat (ohne reine Lesewerkzeuge): Ein Neustart mit Astra führt es nicht noch einmal aus.
             var erledigt = new List<string>();
 
@@ -305,6 +323,8 @@ public sealed class JarvisAgent
             var alleWerkzeuge = lokale.Select(w => w.Definition)
                 .Concat(handyWerkzeuge.Where(w => !lokaleNamen.Contains(w.Name) && !McpKlient.NurFuerOberflaeche.Contains(w.Name)))
                 .Where(w => ohneWerkzeuge?.Contains(w.Name) != true && nurWerkzeuge?.Contains(w.Name) != false)
+                // Die gezielte Suche gibt es nur, wo sie zu einem Lauf mit Neustart gehört (Franks Gespräch, kein Programmierauftrag, keine Astra-Pflicht).
+                .Where(w => w.Name != NadelSuche.WERKZEUG || NadelSuche.Lauf.Aktuell != null)
                 .ToList();
             var erlaubteNamen = alleWerkzeuge.Select(w => w.Name).ToHashSet();
             var system = await SystemTeile(g, erlaubteNamen.Contains("suno_ausfuehren"));
@@ -332,7 +352,33 @@ public sealed class JarvisAgent
 
             // Die Schleife endete mit einer echten Antwort (kein Abbruch, Fehler, Schrittlimit, Längenlimit oder Ablehnung).
             var echteAntwort = false;
-            // Läuft genau einmal, außer ein Werkzeug verlangt GPT-6.3 Astra: dann noch einmal mit Astra (unten).
+            // Höchstens je ein Neustart mit Astra (Suno, CAD Skill) und mit Opus (gezielte Suche), in der Reihenfolge, in der sie verlangt werden.
+            var astraGelaufen = false;
+            var opusGelaufen = false;
+            // Franks Frage im Verlauf, wie sie vor dem ersten Neustart war: Jeder Neustart baut seine Notizen daran neu, statt sie zu stapeln.
+            JSONObjekt? frageOriginal = null;
+            // Der Verlauf des vorigen Laufs entfällt (er endete mit der Ablehnung); Franks Nachricht bleibt, dazu der Auftrag an Opus und die Notiz
+            // des schon Erledigten.
+            void NeuerLauf(string? nachtrag)
+            {
+                g.Verlauf.RemoveRange(laufAb, g.Verlauf.Count - laufAb);
+                if (laufAb > 0)
+                {
+                    frageOriginal ??= g.Verlauf[laufAb - 1];
+                    var bloecke = frageOriginal.Objekte("content").ToList();
+                    if (nachtrag != null) bloecke.Add(new JSONObjekt { ["type"] = "text", ["text"] = nachtrag.Trim() });
+                    if (erledigt.Count > 0)
+                        bloecke.Add(new JSONObjekt { ["type"] = "text", ["text"] = "(Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen: " + string.Join("; ", erledigt) + ")" });
+                    g.Verlauf[laufAb - 1] = new JSONObjekt(frageOriginal) { ["content"] = bloecke };
+                }
+                textTeile.Clear();
+                puffer.Runde += 1;
+                puffer.Text = "";
+                jarvis.Schritte.Clear();
+                jarvis.Text = "";
+                fruehGestartet = false;
+            }
+            // Läuft genau einmal, außer ein Werkzeug verlangt GPT-6.3 Astra oder Claude Opus 5.5: dann noch einmal mit diesem Modell (unten).
             while (true)
             {
                 var schritt = 0;
@@ -358,7 +404,9 @@ public sealed class JarvisAgent
                         var absatz = textTeile.Any(t => t.Length > 0);
                         // Erst ab dem zweiten Schritt gibt es Werkzeug-Ergebnisse dieses Laufs, aus denen der Gestalter früh bauen kann.
                         var fruehMoeglich = gestaltenErlaubt && schritt > 1;
-                        antwort = await a.Antworte(system, alleWerkzeuge, websuche, g.Verlauf.ToList(), modell, effort, stueck =>
+                        // Hat die gezielte Suche den Lauf gesperrt (Opus verlangt oder nicht verfügbar), sucht das bisherige Modell auch serverseitig nicht weiter.
+                        var mitWeb = websuche && NadelSuche.Lauf.Aktuell?.Gesperrt != true;
+                        antwort = await a.Antworte(system, alleWerkzeuge, mitWeb, g.Verlauf.ToList(), modell, effort, stueck =>
                         {
                             Haupt.Post(() =>
                             {
@@ -433,15 +481,37 @@ public sealed class JarvisAgent
                         schritte.Add(s);
                     }
                     g.ProgrammierungPruefen();
-                    var aufgaben = aufrufe.Select(auf =>
+                    // Gezielte Suche zuerst und allein (Werkzeuge laufen sonst parallel): Ihre Aufrufe laufen nacheinander vor allen anderen, die danach
+                    // durch die Prüfung des Laufs gehen (Hinweis vor dem ersten Suchzugriff; nach einem verlangten Wechsel sucht kein anderes Modell weiter).
+                    var nadel = NadelSuche.Lauf.Aktuell;
+                    var nadelAufgaben = new Dictionary<int, Task<WerkzeugErgebnis>>();
+                    Task nadelFertig = Task.CompletedTask;
+                    for (var i = 0; i < aufrufe.Count; i++)
                     {
+                        if (aufrufe[i].Text("name") != NadelSuche.WERKZEUG || !erlaubteNamen.Contains(NadelSuche.WERKZEUG)) continue;
+                        var args = aufrufe[i].Obj("input") ?? new JSONObjekt();
+                        var vorher = nadelFertig;
+                        var kennung = nachrichtKennung;
+                        var t = Task.Run(async () => { await vorher; return await MitFranksNachricht(kennung, () => FuehreAus(NadelSuche.WERKZEUG, args, true, ct)); });
+                        nadelAufgaben[i] = t;
+                        nadelFertig = t;
+                    }
+                    var aufgaben = aufrufe.Select((auf, i) =>
+                    {
+                        if (nadelAufgaben.TryGetValue(i, out var nadelAufgabe)) return nadelAufgabe;
                         var name = auf.Text("name") ?? "?";
                         var args = ProgrammierVorspann.Verbindlich(name, auf.Obj("input") ?? new JSONObjekt(), text, vorigeWahl);
                         var lokal = lokaleNamen.Contains(name);
                         // Angeboten heißt nicht erlaubt: Auch ein erfundener oder eingeschleuster Aufruf eines gesperrten Werkzeugs läuft nicht.
                         if (!erlaubteNamen.Contains(name)) return Task.FromResult(new WerkzeugErgebnis($"Das Werkzeug {name} steht in diesem Lauf nicht zur Verfügung.", true));
                         var kennung = nachrichtKennung;
-                        return Task.Run(() => MitFranksNachricht(kennung, () => FuehreAus(name, args, lokal, ct)));
+                        var warten = nadelFertig;
+                        return Task.Run(async () =>
+                        {
+                            await warten;
+                            if (nadel != null && await nadel.VorWerkzeug(name) is { } nein) return new WerkzeugErgebnis("FEHLER: " + nein, true);
+                            return await MitFranksNachricht(kennung, () => FuehreAus(name, args, lokal, ct));
+                        });
                     }).ToList();
                     var ergebnisse = await Task.WhenAll(aufgaben);
                     var resultate = new List<JSONObjekt>();
@@ -467,39 +537,65 @@ public sealed class JarvisAgent
                     g.Verlauf.Add(new JSONObjekt { ["role"] = "user", ["content"] = resultate });
                     g.Speichern();
                 }
-                // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die erste Antwort entfällt.
-                // Nicht nach Fehler, Limit oder Franks Abbruch; schon Erledigtes läuft nicht doppelt.
-                if (!astraNeustart || mitAstra || !echteAntwort || ct.IsCancellationRequested) break;
-                astraNeustart = false;
-                FruehAbbrechen(antwortId, "Neustart mit GPT-6.3 Astra");
-                if (!await CodexAnmeldung.Shared.Angemeldet())
+                // Nie nach Franks eigenem Abbruch.
+                if (ct.IsCancellationRequested) break;
+                // Gezielte Suche: Fehlt Opus oder das Suchwerkzeug, sagt Jarvis genau das (nie still mit einem anderen Modell).
+                if (nadelFehlt != null)
                 {
                     textTeile.Clear();
-                    textTeile.Add("⚠️ " + AstraPflicht.NeustartOhneAnmeldung);
+                    textTeile.Add(nadelFehlt);
                     echteAntwort = false;
                     break;
                 }
-                if (AstraEinstellen()) HinweisZeigen();
-                mitAstra = true;
-                ModellPflicht.Setzen(ModellPflicht.AstraPflichtig);
-                (a, modell) = (new OpenAIKlient(e.Zugang.Openai), ModellPflicht.Astra);
-                istClaude = false;
-                // Der Verlauf des ersten Laufs entfällt (er endete mit der Ablehnung); Franks Nachricht bleibt, dazu die Notiz des schon Erledigten.
-                g.Verlauf.RemoveRange(laufAb, g.Verlauf.Count - laufAb);
-                if (erledigt.Count > 0 && laufAb > 0)
+                // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die vorige Antwort entfällt.
+                // Nicht nach Fehler oder Limit; schon Erledigtes läuft nicht doppelt.
+                if (astraNeustart && !astraGelaufen && echteAntwort)
                 {
-                    var frage = g.Verlauf[laufAb - 1];
-                    var bloecke = frage.Objekte("content").ToList();
-                    bloecke.Add(new JSONObjekt { ["type"] = "text", ["text"] = "(Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen: " + string.Join("; ", erledigt) + ")" });
-                    g.Verlauf[laufAb - 1] = new JSONObjekt(frage) { ["content"] = bloecke };
+                    astraNeustart = false;
+                    astraGelaufen = true;
+                    FruehAbbrechen(antwortId, "Neustart mit GPT-6.3 Astra");
+                    if (!await CodexAnmeldung.Shared.Angemeldet())
+                    {
+                        textTeile.Clear();
+                        textTeile.Add("⚠️ " + AstraPflicht.NeustartOhneAnmeldung);
+                        echteAntwort = false;
+                        break;
+                    }
+                    if (AstraEinstellen()) HinweisZeigen();
+                    mitAstra = true;
+                    ModellPflicht.Setzen(ModellPflicht.AstraPflichtig);
+                    // Astra-Pflicht geht vor, wie am Rundenbeginn: In diesem Lauf gibt es keine gezielte Suche (sonst wechselte die Runde danach doch zu Opus,
+                    // oder sie endete nach einem schon gelaufenen Opus-Neustart nur mit „Einen Moment, ich wechsle …“).
+                    NadelSuche.Lauf.Setzen(null);
+                    nadelNeustart = null;
+                    (a, modell) = (new OpenAIKlient(e.Zugang.Openai), ModellPflicht.Astra);
+                    istClaude = false;
+                    NeuerLauf(null);
+                    Log("gehirn", "Neustart der Runde mit GPT-6.3 Astra (ein Werkzeug verlangte es)");
+                    continue;
                 }
-                textTeile.Clear();
-                puffer.Runde += 1;
-                puffer.Text = "";
-                jarvis.Schritte.Clear();
-                jarvis.Text = "";
-                fruehGestartet = false;
-                Log("gehirn", "Neustart der Runde mit GPT-6.3 Astra (ein Werkzeug verlangte es)");
+                // Das Werkzeug hat Opus verlangt: dieselbe Frage einmal mit Opus, vom Server bestätigt und ohne Ersatzmodell. Auch nach Fehler oder Limit
+                // des vorigen Laufs (der nach der Sperre ohnehin nichts mehr suchen durfte).
+                if (nadelNeustart is { } nadelZiel && !opusGelaufen)
+                {
+                    nadelNeustart = null;
+                    opusGelaufen = true;
+                    FruehAbbrechen(antwortId, "Neustart mit Claude Opus 5.5");
+                    mitAstra = false;
+                    ModellPflicht.Setzen(ModellPflicht.OpusPflichtig);
+                    var opusLauf = NadelLauf(true);
+                    NadelSuche.Lauf.Setzen(opusLauf);
+                    // Opus kostet über den Anthropic-Schlüssel: der Verbrauch zählt wie bei gewähltem Claude-Modell.
+                    if (!istClaude) Guthaben.Shared.Kosten = null;
+                    (a, modell) = (new AnthropicKlient(e.Zugang.Anthropic), ModellPflicht.Opus);
+                    istClaude = true;
+                    NeuerLauf(NadelSuche.Auftrag(nadelZiel.Ziel, nadelZiel.Bestand));
+                    // Hinweis vor dem ersten Suchzugriff: Opus sucht im Web schon serverseitig im ersten Schritt.
+                    await opusLauf.AnsagenEinmal();
+                    Log("gehirn", "Neustart der Runde mit Claude Opus 5.5 (gezielte Suche)");
+                    continue;
+                }
+                break;
             }
 
             var endtext = string.Join("\n\n", textTeile).Trim();

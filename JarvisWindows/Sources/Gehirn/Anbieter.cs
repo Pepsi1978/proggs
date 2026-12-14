@@ -291,7 +291,9 @@ public sealed class AnthropicKlient : ModellAnbieter
         req.Headers.TryAddWithoutValidation("x-api-key", schluessel);
         req.Headers.TryAddWithoutValidation("anthropic-version", "2026-10-21");
 
-        var mitFallback = modell is "claude-opus-5-5" or "claude-sonnet-5-5" or "claude-fable-5-2" or "claude-fable-5-1";
+        // Modellpflicht (gezielte Suche mit Opus): kein Ersatzmodell, und der Server muss genau dieses Modell melden.
+        var pflicht = ModellPflicht.Aktuell is { } p && p.Modell == modell ? p : null;
+        var mitFallback = pflicht == null && modell is "claude-opus-5-5" or "claude-sonnet-5-5" or "claude-fable-5-2" or "claude-fable-5-1";
         if (mitFallback) req.Headers.TryAddWithoutValidation("anthropic-beta", "server-side-fallback-2026-07-01");
 
         // Prompt-Cache: tools → system → messages. Stabiles zuerst, Haltepunkte am letzten Werkzeug und an den Systemteilen.
@@ -337,7 +339,7 @@ public sealed class AnthropicKlient : ModellAnbieter
             using var antwort = await GehirnNetz.Strom(req, 600, ct);
             var code = (int)antwort.StatusCode;
             if (code != 200) throw AnbieterFehler.Http(code, await GehirnNetz.FehlerText(antwort, ct));
-            return await Lies(antwort, onText, ct);
+            return await Lies(antwort, onText, pflicht, ct);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutException)
         {
@@ -345,12 +347,15 @@ public sealed class AnthropicKlient : ModellAnbieter
         }
     }
 
-    private static async Task<ModellAntwort> Lies(HttpResponseMessage antwort, Action<string> onText, CancellationToken ct)
+    private static async Task<ModellAntwort> Lies(HttpResponseMessage antwort, Action<string> onText, ModellPflicht? pflicht, CancellationToken ct)
     {
         var bloecke = new Dictionary<int, JSONObjekt>();
         var teilJSON = new Dictionary<int, string>();
         var ergebnis = new ModellAntwort();
         var fertig = false;
+        // Das Modell, das laut Server antwortet (`message_start.message.model`). Bei einer Modellpflicht: sofort abbrechen, sobald der Server
+        // ein anderes Modell meldet (vor der eigentlichen Arbeit); fehlt die Meldung bis zum Ende, gilt das Modell als nicht bestätigt.
+        string? gemeldet = null;
         await foreach (var zeile in GehirnNetz.Zeilen(antwort, 600, ct))
         {
             if (!zeile.StartsWith("data:", StringComparison.Ordinal)) continue;
@@ -363,6 +368,11 @@ public sealed class AnthropicKlient : ModellAnbieter
                     break;
                 case "message_start":
                 {
+                    if (e.Obj("message")?.Text("model") is { Length: > 0 } m)
+                    {
+                        gemeldet = m;
+                        if (pflicht != null && !pflicht.Bestaetigt(m)) throw pflicht.Fehler(m);
+                    }
                     var u = e.Obj("message")?.Obj("usage");
                     if (u != null)
                     {
@@ -420,6 +430,7 @@ public sealed class AnthropicKlient : ModellAnbieter
         }
         // Ein abgerissener Strom ist kein Erfolg: Ein halber Werkzeugaufruf liefe sonst mit leeren Argumenten.
         if (!fertig) throw AnbieterFehler.Netz("Die Antwort des Modells brach vorzeitig ab.");
+        if (pflicht != null && !pflicht.Bestaetigt(gemeldet)) throw pflicht.Fehler(gemeldet);
         ergebnis.Inhalt = bloecke.Keys.OrderBy(k => k).Select(k => bloecke[k]).ToList();
         if (ergebnis.StopGrund == "refusal" && ergebnis.Inhalt.Count == 0) throw AnbieterFehler.Abgelehnt("");
         return ergebnis;

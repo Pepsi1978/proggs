@@ -10,6 +10,9 @@ public sealed class ModellPflicht
 {
     public const string Astra = "gpt-6.3-astra";
     public static ModellPflicht AstraPflichtig => new(Astra);
+    /// <summary>Gezielte Suche (Nadel im Heuhaufen): Claude Opus 5.5 über den Anthropic-Schlüssel, ohne Ersatzmodell.</summary>
+    public const string Opus = "claude-opus-5-5";
+    public static ModellPflicht OpusPflichtig => new(Opus);
 
     public string Modell { get; }
     public string Label => ModellWahl.Zu(Modell) is { } w && w.Id == Modell ? w.Name : Modell;
@@ -22,13 +25,17 @@ public sealed class ModellPflicht
     /// <summary>Setzt die Pflicht für den aufrufenden Ablauf und alles, was er danach startet (wie withContext(ModellPflicht(…))).</summary>
     public static void Setzen(ModellPflicht? p) => wert.Value = p;
 
-    /// <summary>Stimmt die Modellangabe des Servers mit dem verlangten Modell überein? Nur genau die Kennung oder mit Datum (…-JJJJ-MM-TT), nie „-mini“ o. Ä.</summary>
+    /// <summary>Stimmt die Modellangabe des Servers mit dem verlangten Modell überein? Nur genau die Kennung oder mit Datum (OpenAI …-JJJJ-MM-TT,
+    /// Anthropic …-JJJJMMTT), nie „-mini“ o. Ä.</summary>
     public bool Bestaetigt(string? gemeldet) => !string.IsNullOrWhiteSpace(gemeldet) &&
-        Regex.IsMatch(gemeldet, "^" + Regex.Escape(Modell) + @"(-\d{4}-\d{2}-\d{2})?$");
+        Regex.IsMatch(gemeldet, "^" + Regex.Escape(Modell) + @"(-\d{4}-\d{2}-\d{2}|-\d{8})?$");
+
+    /// <summary>Wer das Modell liefert, für die Meldung („Anthropic“ oder „OpenAI“).</summary>
+    public string AnbieterLabel => ModellWahl.Alle.FirstOrDefault(w => w.Id == Modell)?.Anbieter == Anbieter.Anthropic ? "Anthropic" : "OpenAI";
 
     public AnbieterFehler Fehler(string? gemeldet) => AnbieterFehler.Pflicht(string.IsNullOrWhiteSpace(gemeldet)
-        ? $"OpenAI hat nicht bestätigt, dass {Label} antwortet. Die Aufgabe wurde deshalb nicht mit einem anderen Modell ausgeführt; bitte gleich noch einmal versuchen."
-        : $"OpenAI hat statt {Label} das Modell „{gemeldet}“ geliefert. Die Aufgabe wurde deshalb nicht ausgeführt.");
+        ? $"{AnbieterLabel} hat nicht bestätigt, dass {Label} antwortet. Die Aufgabe wurde deshalb nicht mit einem anderen Modell ausgeführt; bitte gleich noch einmal versuchen."
+        : $"{AnbieterLabel} hat statt {Label} das Modell „{gemeldet}“ geliefert. Die Aufgabe wurde deshalb nicht ausgeführt.");
 }
 
 /// <summary>Ein Werkzeug (Suno, CAD Skill) verlangt GPT-6.3 Astra, die Runde läuft aber mit einem anderen Modell: <see cref="Anfordern"/> merkt das
