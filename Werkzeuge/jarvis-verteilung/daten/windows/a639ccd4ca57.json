@@ -1,0 +1,14 @@
+{
+ "quelle": "a639ccd4ca57e61611fb31ee4696c31fd7cd6510",
+ "plattform": "windows",
+ "titel": "JarvisMac: cad-ansicht aus der ablage mit 3d-ansicht (raster, freie drehung, steuerkreuz, zoom, maße, 1:1, drahtmodell, vollbild), passproben als 3mf und freiformen (1.0.94)",
+ "quellen": [
+  "mac"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert (Android 6d55ebeeb/e9fdbcc55/ef255d8b4, Windows d774ab597/77d04dc4a, Mac a639ccd4c/fbe43dd84)",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:21:00+01:00"
+}
