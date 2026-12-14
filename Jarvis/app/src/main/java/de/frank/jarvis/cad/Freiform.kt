@@ -17,7 +17,7 @@ import kotlin.math.sin
  */
 
 /** Was an einer Freiform gemessen und was geschätzt ist (Prüfung, Maßtabelle, Übergabe). */
-const val FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper bleibt innerhalb der Silhouetten aus Draufsicht, Seiten- und Frontansicht (Übergänge weich gerundet, ebener Boden), keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL."
+const val FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper folgt den Silhouetten aus Draufsicht, Seiten- und Frontansicht (Übergänge weich gerundet, ebener Boden) und ist auf die gemessenen Gesamtmaße skaliert, keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL."
 
 /** Winkelschritte um den Umriss und Ringe nach innen. */
 const val FREI_WINKEL = 144
