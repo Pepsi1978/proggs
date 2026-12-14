@@ -132,8 +132,11 @@ object Logbuch {
         try { return block() } finally { dauer(ereignis, System.currentTimeMillis() - beginn, details) }
     }
 
-    /** Die letzten [hoechstens] Fehler mit genau dem Ereignis [ereignis] aus heute und gestern (für den Reparaturauftrag), älteste zuerst. */
-    fun letzteFehler(ereignis: String, hoechstens: Int): List<String> {
+    /**
+     * Die letzten [hoechstens] Fehler mit genau dem Ereignis [ereignis] aus heute und gestern (für den Reparaturauftrag), älteste zuerst.
+     * [praefix] = true: jedes Ereignis, das mit [ereignis] beginnt (etwa alle „Brücke Geniale Ideen…“ für die Einrichtungsreparatur).
+     */
+    fun letzteFehler(ereignis: String, hoechstens: Int, praefix: Boolean = false): List<String> {
         val treffer = ArrayDeque<String>()
         val ab = LocalDate.now().minusDays(1)
         dateien().filter { runCatching { !LocalDate.parse(it.name.take(10)).isBefore(ab) }.getOrDefault(false) }.take(2).reversed().forEach { f ->
@@ -142,7 +145,7 @@ object Logbuch {
                     zeilen.forEach { roh ->
                         if (!roh.contains("\"fehler\"")) return@forEach
                         val j = runCatching { JSONObject(roh) }.getOrNull() ?: return@forEach
-                        if (j.optString("k") != "fehler" || j.optString("e") != ereignis.take(200)) return@forEach
+                        if (j.optString("k") != "fehler" || (if (praefix) !j.optString("e").startsWith(ereignis) else j.optString("e") != ereignis.take(200))) return@forEach
                         treffer.addLast(j.optString("z") + " " + j.optString("e") + j.optString("d").takeIf { it.isNotEmpty() }?.let { ": $it" }.orEmpty())
                         if (treffer.size > hoechstens) treffer.removeFirst()
                     }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ThumbDown
@@ -120,8 +121,14 @@ private const val EINRICHTUNG_KEY = -2L
 private const val PLATZHALTER_KEY = -1L
 private fun bereichKey(bereich: String): Long = (bereich.hashCode().toLong() and 0xFFFFFFFFL) + 1_000L
 
-/** Ein Schritt der Einrichtung: erledigt oder mit einem Knopf, der genau dorthin führt. */
-private class Schritt(val titel: String, val text: String, val fertig: Boolean, val knopf: String, val aktion: () -> Unit)
+/**
+ * Ein Schritt der Einrichtung: erledigt oder mit einem Knopf, der genau dorthin führt. Mit [reparatur] (gestörte App oder Brücke) steht
+ * statt des Knopfs das Programmierer-Symbol, das das Problem direkt als Reparaturauftrag übergibt (Franks Wunsch vom 14.12.2026).
+ */
+private class Schritt(val titel: String, val text: String, val fertig: Boolean, val knopf: String, val reparatur: ReparaturKnopf? = null, val aktion: () -> Unit)
+
+/** Programmierer-Symbol einer gestörten Zeile: [uebergibt] = Übergabe läuft, [laeuft] = Reparaturauftrag läuft (Tipp öffnet ihn). */
+private class ReparaturKnopf(val uebergibt: Boolean, val laeuft: Boolean, val aktion: () -> Unit)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -170,15 +177,30 @@ fun StartBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: Component
     // leer herein, wächst und schiebt die Bereiche darunter weg.
     if ("biomarker" in reihe) BiomarkerStartVorladen()
 
+    /** Zeile einer angebundenen App: gestört mit Programmierer-Symbol statt „Prüfen“, vor der ersten Prüfung wie bisher mit „Prüfen“. */
+    fun appSchritt(id: String, titel: String, gut: String): Schritt {
+        val fehler = if (id == "aufgaben") vm.aufgabenStoerung else vm.stoerungen[id]
+        val r = vm.reparaturen[id]
+        val gestoert = vm.aufgabenGeprueft && fehler != null
+        val text = if (fehler == null) gut else fehler + when {
+            r?.uebergibt == true -> "\nWird an den Programmierer übergeben …"
+            r != null -> "\nReparaturauftrag ${r.nummer} läuft, Fortschritt unter Programmierung."
+            else -> ""
+        }
+        return Schritt(titel, text, vm.aufgabenGeprueft && fehler == null, "Prüfen",
+            reparatur = if (gestoert) ReparaturKnopf(r?.uebergibt == true, r != null && !r.uebergibt) { vm.einrichtungReparieren(id, fehler.orEmpty(), gut) } else null,
+        ) { vm.lagePruefen() }
+    }
+
     val schritte = listOfNotNull(
         Schritt("Mit ChatGPT verbinden", "Gibt Jarvis sein eigenes Denken. Einmal anmelden, fertig.", vm.kiVerbunden, "Verbinden") { vm.reiter = Reiter.EINSTELLUNGEN; vm.kiVerbinden() },
-        Schritt("Geniale Aufgaben", vm.aufgabenStoerung ?: "Angebunden: lesen und schreiben.", vm.aufgabenGeprueft && vm.aufgabenStoerung == null, "Prüfen") { vm.lagePruefen() },
+        appSchritt("aufgaben", "Geniale Aufgaben", "Angebunden: lesen und schreiben."),
         Schritt("Kalender", vm.stoerungen["kalender"]?.let { "Damit Jarvis Termine und Dienstplan kennt, braucht er den Zugriff auf deinen Kalender." } ?: "Angebunden: Termine und Dienstplan lesen.", vm.aufgabenGeprueft && vm.stoerungen["kalender"] == null, "Erlauben") { vm.kalenderAnfragen() },
-        Schritt("Geniale Ideen", vm.stoerungen["ideen"] ?: "Angebunden: lesen und schreiben.", vm.aufgabenGeprueft && vm.stoerungen["ideen"] == null, "Prüfen") { vm.lagePruefen() },
-        Schritt("Tagebuch", vm.stoerungen["tagebuch"] ?: "Angebunden: Einträge aus Drive lesen.", vm.aufgabenGeprueft && vm.stoerungen["tagebuch"] == null, "Prüfen") { vm.lagePruefen() },
-        Schritt("Genialer Wecker", vm.stoerungen["wecker"] ?: "Angebunden: Wecker lesen und stellen.", vm.aufgabenGeprueft && vm.stoerungen["wecker"] == null, "Prüfen") { vm.lagePruefen() },
-        Schritt("Biomarker", vm.stoerungen["biomarker"] ?: "In Jarvis: Whoop, Oura, Waage und Trainings.", vm.aufgabenGeprueft && vm.stoerungen["biomarker"] == null, "Prüfen") { vm.lagePruefen() },
-        Schritt("Epigenetik", vm.stoerungen["epigenetik"] ?: "Angebunden: Auswertungen lesen und Recherchen starten.", vm.aufgabenGeprueft && vm.stoerungen["epigenetik"] == null, "Prüfen") { vm.lagePruefen() },
+        appSchritt("ideen", "Geniale Ideen", "Angebunden: lesen und schreiben."),
+        appSchritt("tagebuch", "Tagebuch", "Angebunden: Einträge aus Drive lesen."),
+        appSchritt("wecker", "Genialer Wecker", "Angebunden: Wecker lesen und stellen."),
+        appSchritt("biomarker", "Biomarker", "In Jarvis: Whoop, Oura, Waage und Trainings."),
+        appSchritt("epigenetik", "Epigenetik", "Angebunden: Auswertungen lesen und Recherchen starten."),
         Schritt(
             "Verbindung zum Server",
             if (tunnel.stufe == TunnelStufe.FEHLER) tunnel.meldung else if (de.frank.jarvis.data.Geraet.istTablet) "Jarvis verbindet sich von selbst mit deinem Server: für Programmieraufträge und den Abgleich mit dem Handy." else "Jarvis verbindet sich von selbst mit deinem Server und ist dann für ChatGPT erreichbar.",
@@ -500,7 +522,27 @@ private fun SchrittZeile(nummer: Int, s: Schritt) {
             Text(s.titel, color = if (s.fertig) f.textLeise else f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (!s.fertig) Text(s.text, color = f.textLeise, fontSize = 13.sp, lineHeight = 17.sp)
         }
-        if (!s.fertig) Knopf(s.knopf, Modifier.height(40.dp), haupt = false, aktion = s.aktion)
+        val r = s.reparatur
+        if (!s.fertig && r != null) ReparaturSymbol(r)
+        else if (!s.fertig) Knopf(s.knopf, Modifier.height(40.dp), haupt = false, aktion = s.aktion)
+    }
+}
+
+/** Das Programmierer-Symbol (wie unten rechts) an einer gestörten Zeile der Einrichtung. */
+@Composable
+private fun ReparaturSymbol(r: ReparaturKnopf) {
+    val f = LocalFarben.current
+    val beschreibung = when {
+        r.uebergibt -> "Reparaturauftrag wird übergeben"
+        r.laeuft -> "Reparaturauftrag läuft, öffnen"
+        else -> "Problem als Reparaturauftrag an den Programmierer übergeben"
+    }
+    Box(
+        Modifier.size(40.dp).glas(f, 20.dp, erhoeht = 0.3f).clickable(enabled = !r.uebergibt, onClick = r.aktion).semantics { contentDescription = beschreibung },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (r.uebergibt) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = f.text, strokeWidth = 2.dp)
+        else Icon(Icons.Rounded.Code, null, tint = if (r.laeuft) f.erfolg else f.text, modifier = Modifier.size(24.dp))
     }
 }
 

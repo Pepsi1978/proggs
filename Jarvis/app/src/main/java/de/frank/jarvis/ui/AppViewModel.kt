@@ -319,7 +319,106 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lageJob: Job? = null
     private var lageZuletzt = 0L
 
-    init { lagePruefen() }
+    /** Je Zeile der Einrichtung: [uebergibt] = Übergabe läuft gerade, sonst läuft Reparaturauftrag [nummer]. */
+    data class Reparatur(val uebergibt: Boolean, val nummer: String = "")
+    var reparaturen by mutableStateOf<Map<String, Reparatur>>(emptyMap()); private set
+
+    init {
+        lagePruefen()
+        // Ein Reparaturauftrag aus der Einrichtung ist fertig: gleich frisch prüfen, damit die Zeile den neuen Zustand zeigt.
+        viewModelScope.launch {
+            de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.beendet.collect { nummer ->
+                if (reparaturen.values.any { it.nummer.equals(nummer, ignoreCase = true) }) {
+                    reparaturen = reparaturen.filterValues { !it.nummer.equals(nummer, ignoreCase = true) }
+                    lagePruefen()
+                }
+            }
+        }
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val offen = withContext(Dispatchers.IO) {
+                de.frank.jarvis.faehigkeit.EinrichtungsReparatur.alleVermerkten(app).filterValues { de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.auftragOffen(app, it) }
+            }
+            reparaturen = offen.mapValues { Reparatur(false, it.value) } + reparaturen
+        }
+    }
+
+    // ---- Reparaturauftrag aus der Einrichtung (Frank, 14.12.2026) ----
+
+
+    /**
+     * Programmierer-Symbol an einer gestörten Zeile der Einrichtung: prüft die Verbindung frisch und übergibt das Problem direkt als eigenen
+     * Reparaturauftrag (Opus 5.5 in Claude Code, Standard-Review). Läuft schon einer für diese Zeile, öffnet der Tipp dessen Session.
+     */
+    fun einrichtungReparieren(id: String, fehlertext: String, erwartet: String) {
+        val app = getApplication<Application>()
+        val b = de.frank.jarvis.faehigkeit.EinrichtungsReparatur.bruecke(id) ?: return
+        reparaturen[id]?.let { r ->
+            if (r.uebergibt) return
+            reparaturZeigen(b.titel, r.nummer)
+            return
+        }
+        // Sofort sichtbar und gegen einen zweiten Tipp gesperrt, noch vor jeder Wartezeit.
+        reparaturen = reparaturen + (id to Reparatur(true))
+        meldung = "Übergebe den Reparaturauftrag für ${b.titel} …"
+        viewModelScope.launch {
+            try {
+                // Erst frisch prüfen: Ein Kaltstart oder kurzer Aussetzer startet so keinen Auftrag, und der Auftrag trägt den bestätigten Fehler.
+                val frisch = withContext(Dispatchers.IO) { Register.alle(app).firstOrNull { it.id == id }?.let { runCatching { it.stoerung() }.getOrElse { t -> t.message ?: t.javaClass.simpleName } } }
+                stoerungen = stoerungen + (id to frisch)
+                if (id == "aufgaben") aufgabenStoerung = frisch
+                if (frisch == null) {
+                    reparaturen = reparaturen - id
+                    meldung = "${b.titel} antwortet wieder, die Verbindung steht. Kein Reparaturauftrag nötig."
+                    return@launch
+                }
+                // Doppelschutz auch über einen Neustart von Jarvis hinweg.
+                val alt = withContext(Dispatchers.IO) {
+                    de.frank.jarvis.faehigkeit.EinrichtungsReparatur.vermerkt(app, id)?.first?.takeIf { de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.auftragOffen(app, it) }
+                }
+                if (alt != null) {
+                    reparaturen = reparaturen + (id to Reparatur(false, alt))
+                    reparaturZeigen(b.titel, alt)
+                    return@launch
+                }
+                val auftrag = withContext(Dispatchers.IO) {
+                    de.frank.jarvis.faehigkeit.EinrichtungsReparatur.auftrag(app, de.frank.jarvis.faehigkeit.EinrichtungsReparatur.diagnose(app, b, fehlertext, frisch, erwartet))
+                }
+                val programmierer = Register.alle(app).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().first()
+                val (nummer, e) = programmierer.einrichtungsReparatur(b.titel, auftrag)
+                // „Unklar …“: womöglich gestartet, also wie gestartet behandeln (nie ein zweiter Auftrag).
+                if (!e.fehler || e.text.startsWith("Unklar")) {
+                    withContext(Dispatchers.IO) { de.frank.jarvis.faehigkeit.EinrichtungsReparatur.vermerken(app, id, nummer) }
+                    reparaturen = reparaturen + (id to Reparatur(false, nummer))
+                    meldung = if (!e.fehler) "✅ Reparaturauftrag $nummer für ${b.titel} übergeben: Opus 5.5 in Claude Code. Fortschritt unter Programmierung."
+                        else "Reparaturauftrag $nummer für ${b.titel} ist unterwegs, die Startbestätigung steht noch aus. Nicht noch einmal senden; der Stand erscheint unter Programmierung."
+                    Logbuch.aktion("Einrichtung: Reparaturauftrag", "${b.titel}, Nummer $nummer")
+                } else {
+                    reparaturen = reparaturen - id
+                    meldung = "❌ Reparaturauftrag für ${b.titel} nicht übergeben: ${fuerFrank(e.text)}"
+                    Logbuch.fehler("Einrichtung: Reparaturauftrag gescheitert", null, "${b.titel}: ${e.text.take(300)}", melden = false)
+                }
+            } catch (abbruch: kotlinx.coroutines.CancellationException) {
+                reparaturen = reparaturen - id
+                throw abbruch
+            } catch (t: Throwable) {
+                reparaturen = reparaturen - id
+                meldung = "❌ Reparaturauftrag für ${b.titel} nicht übergeben: ${t.message ?: t.javaClass.simpleName}"
+                Logbuch.fehler("Einrichtung: Reparaturauftrag gescheitert", t, melden = false)
+            }
+        }
+    }
+
+    /** Läuft schon: dessen Session öffnen und sagen, dass nichts doppelt startet. */
+    private fun reparaturZeigen(titel: String, nummer: String) {
+        de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.auftragsGespraech(getApplication(), nummer)?.let { sitzungOeffnen(it); reiter = Reiter.JARVIS }
+        meldung = "Der Reparaturauftrag $nummer für $titel läuft schon. Fortschritt unter Programmierung."
+    }
+
+    /** Die Ergebnistexte sind fürs Modell geschrieben („Sag Frank …“): nur die Sätze für Frank. */
+    private fun fuerFrank(text: String): String = text.split(Regex("(?<=[.!?])\\s+"))
+        .filterNot { Regex("Sag Frank|Starte (ihn|nichts)|programmierauftraege|bitte ihn|Frag nicht").containsMatchIn(it) }
+        .joinToString(" ").ifBlank { text }.take(300)
 
     // ---- Stimmprofil für „Hey Jarvis“ ----
 
@@ -348,7 +447,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         weckwortMikro = de.frank.jarvis.weckwort.WeckwortDienst.mikrofonErlaubt(app)
         ueberlagernErlaubt = de.frank.jarvis.Hintergrundstart.ueberlagernErlaubt(app)
         val jetzt = System.currentTimeMillis()
-        if (!sofort && (lageJob?.isActive == true || jetzt - lageZuletzt < LAGE_ABSTAND_MS)) return
+        // Ist ein Reparaturauftrag aus der Einrichtung inzwischen beendet, gilt die Drosselung nicht: Die Zeile soll den neuen Stand zeigen.
+        val vorher = reparaturen
+        val nochOffen = vorher.filterValues { it.uebergibt || de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.auftragOffen(app, it.nummer) }
+        if (nochOffen.size != vorher.size) reparaturen = nochOffen
+        if (!sofort && nochOffen.size == vorher.size && (lageJob?.isActive == true || jetzt - lageZuletzt < LAGE_ABSTAND_MS)) return
         lageZuletzt = jetzt
         lageJob?.cancel()
         lageJob = viewModelScope.launch {

@@ -1883,6 +1883,20 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
      * Ziel ist der noch laufende Auftrag, sonst der jüngste. Bei einer Rückfrage der Aufbereitung trägt das Ergebnis sie in struktur.rueckfrage.
      */
     /** [nachtragPerKnopf] im App-weiten Bereich: Schließt Frank die App während der Aufbereitung, geht der Nachtrag trotzdem raus. */
+    /**
+     * Reparaturauftrag aus der Einrichtungs-Checkliste (Franks Wunsch vom 14.12.2026): startet [auftrag] direkt, ohne Modellrunde und ohne
+     * Modellfrage, mit Opus 5.5 in Claude Code nach Franks Reihenfolge der Rechner, als eigene Session unter „Programmierung“.
+     * Liefert die Nummer und das Ergebnis; „Unklar …“ gilt wie gestartet (nie ein zweiter Start).
+     */
+    suspend fun einrichtungsReparatur(appName: String, auftrag: String): Pair<String, Ergebnis> {
+        val nummer = Auftragsbuch.neueNummer()
+        // Eigenes Gespräch erzwingen: Ohne Kennung nähme herkunft() das gerade offene Gespräch.
+        val ergebnis = withContext(ProgrammierChat.GespraechKennung("") + ServerWahl("") + AbschlussWahl("", null)) {
+            starteErstes(zieleFuerAuftrag(auftrag, "", MODELL_OPUS), appName, auftrag, false, nummer, neu = true, MODELL_OPUS, CLI_CODEX)
+        }
+        return nummer to ergebnis
+    }
+
     fun nachtragPerKnopfStarten(gespraech: String, text: String, anhaenge: List<de.frank.jarvis.data.Anhang>): kotlinx.coroutines.Deferred<Ergebnis> =
         baubereich.async { runCatching { nachtragPerKnopf(gespraech, text, anhaenge) }.getOrElse { Ergebnis(it.message ?: "Der Nachtrag ging nicht raus.", fehler = true) } }
 
@@ -2459,6 +2473,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
     /** Benachrichtigung aktualisieren und die Meldung ins Gespräch des Auftrags schreiben. */
     private fun verteile(eintrag: JSONObject, frage: JSONObject?, benachrichtigen: Boolean = true, von: String = ProgrammierChat.VON_PROGRAMMIERER) {
+        // Ende eines Auftrags melden (etwa für die Einrichtung, die danach frisch prüft).
+        if (eintrag.optString("stand") in listOf("fertig", "fehler")) beendet.tryEmit(eintrag.optString("id"))
         if (de.frank.jarvis.helfer.HelferAblauf.istBau(eintrag.optString("id"))) {
             de.frank.jarvis.helfer.HelferAblauf.sitzungsMeldung(app, eintrag)
             // Werkzeugbau: Routine beantwortet Jarvis selbst; nur was übrig bleibt, geht als Vollbild an Frank.
@@ -3639,6 +3655,17 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     companion object {
+        /** Ein Auftrag hat fertig oder Problem gemeldet: seine Nummer (die Einrichtung prüft danach frisch). */
+        val beendet = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+        /** Läuft der Auftrag [id] noch (läuft, Rückfrage, unklar, gesperrt)? false auch, wenn er unbekannt ist. */
+        fun auftragOffen(context: Context, id: String): Boolean =
+            Auftragsbuch.finde(context.applicationContext, id)?.optString("stand") in listOf("laeuft", "frage", STAND_UNKLAR) + GESPERRT
+
+        /** Die Session (Gespräch) des Auftrags [id] in Jarvis; null = keine. */
+        fun auftragsGespraech(context: Context, id: String): String? =
+            Auftragsbuch.finde(context.applicationContext, id)?.optString("gespraech")?.takeIf { it.isNotEmpty() }
+
         /** Der ganze Text zur gekürzten Aufgabe [angezeigt] einer Rückfrage; leer, wenn er nicht mehr vorliegt. Liest Dateien: nicht im Hauptfaden. */
         fun rueckfrageVolltext(context: Context, auftragId: String, angezeigt: String): String {
             val eintrag = Auftragsbuch.finde(context, auftragId)
