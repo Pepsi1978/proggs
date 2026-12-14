@@ -1,0 +1,14 @@
+{
+ "quelle": "a5e7505212f07efa1be7cce1432a0a7267454f91",
+ "plattform": "windows",
+ "titel": "Jarvis: cad-maßbeschriftung lesbarer, durchmesser neben der bohrung (1.8.1075)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "bereits im selben Auftrag RLDDE direkt portiert",
+ "review": "",
+ "tests": "",
+ "host": "Mac.lan",
+ "zeit": "2026-12-14T19:27:36+01:00"
+}
