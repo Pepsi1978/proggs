@@ -76,14 +76,23 @@ public static class Installation
                     return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "winget wurde nicht gefunden.");
                 var args = WingetArgumente(eintrag);
                 BefehlErgebnis lauf;
+                // winget refuses user-scope packages (portable zips like FFmpeg) from an elevated app
+                // (0x8A15007D) -- exactly like the update path, such a run is repeated once unelevated.
+                var ohneErhoehung = false;
                 try
                 {
                     var versuch = 1;
                     while (true)
                     {
                         protokoll.Report("winget " + args + (versuch > 1 ? "  (Versuch " + versuch + ")" : ""));
-                        lauf = await Kommandozeile.AusfuehrenAsync(Pfade.Winget, args, zeitlimit, abbruch: abbruch);
+                        lauf = await Kommandozeile.AusfuehrenAsync(Pfade.Winget, args, zeitlimit, abbruch: abbruch, ohneErhoehung: ohneErhoehung);
                         protokoll.Report(lauf.Ausgabe);
+                        if (!ohneErhoehung && Rechte.IstErhoeht && WingetAktualisierer.NurImBenutzerbereich(lauf))
+                        {
+                            protokoll.Report("winget lehnt das Benutzer-Paket aus dem Administratorkontext ab – wiederhole ohne Administratorrechte …");
+                            ohneErhoehung = true;
+                            continue;
+                        }
                         if (versuch >= NetzVersuche || abbruch.IsCancellationRequested || !WingetAktualisierer.IstNetzfehler(lauf)) break;
                         protokoll.Report("Netzfehler beim Laden – neuer Versuch in 10 Sekunden.");
                         await Task.Delay(TimeSpan.FromSeconds(10), abbruch);
