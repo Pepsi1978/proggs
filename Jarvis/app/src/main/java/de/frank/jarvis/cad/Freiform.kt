@@ -17,7 +17,7 @@ import kotlin.math.sin
  */
 
 /** Was an einer Freiform gemessen und was geschätzt ist (Prüfung, Maßtabelle, Übergabe). */
-const val FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper ist der Sichtkörper aus Draufsicht, Seiten- und Frontansicht mit ebenem Boden, keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL."
+const val FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper bleibt innerhalb der Silhouetten aus Draufsicht, Seiten- und Frontansicht (Übergänge weich gerundet, ebener Boden), keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL."
 
 /** Winkelschritte um den Umriss und Ringe nach innen. */
 const val FREI_WINKEL = 144
@@ -100,6 +100,15 @@ private fun wert(prof: List<Pair<Double, Double>>, t: Double): Double {
     return prof.last().second
 }
 
+/** Rundungsbreite des weichen Minimums (relativ zur Höhe). */
+const val FREI_RUNDUNG = 0.04
+
+/** Weiches Minimum: höchstens min(a, b), am Übergang sanft gerundet statt mit Knick. */
+internal fun weichMin(a: Double, b: Double): Double {
+    val m = min(a, b)
+    return m - FREI_RUNDUNG * kotlin.math.ln(kotlin.math.exp((m - a) / FREI_RUNDUNG) + kotlin.math.exp((m - b) / FREI_RUNDUNG))
+}
+
 /** Das fertige Raster der Freiform: Punkte je Ring und Winkel (Ring 0 = Rand), Mittelpunkt, Höhen. */
 class FreiRaster(val x: Array<DoubleArray>, val y: Array<DoubleArray>, val z: Array<DoubleArray>, val mx: Double, val my: Double, val mz: Double)
 
@@ -129,7 +138,8 @@ fun freiRaster(p: Bauplan.Freiform, v: Map<String, Double>): FreiRaster {
     val rx0 = rand.minOf { it[0] }; val rx1 = rand.maxOf { it[0] }; val ry0 = rand.minOf { it[1] }; val ry1 = rand.maxOf { it[1] }
     val nx = { q: Double -> (q - rx0) / (rx1 - rx0) }; val ny = { q: Double -> (q - ry0) / (ry1 - ry0) }
     val mxN = nx(cx); val myN = ny(cy)
-    fun hoehe(xn: Double, yn: Double) = min(wert(seite, xn), wert(front, yn))
+    // Weiches Minimum statt hartem Grat: immer ≤ min(seite, front), bleibt also innerhalb beider Silhouetten (danach wieder auf H skaliert).
+    fun hoehe(xn: Double, yn: Double) = weichMin(wert(seite, xn), wert(front, yn))
     val ringe = FREI_RINGE
     val xs = Array(ringe) { DoubleArray(FREI_WINKEL) }; val ys = Array(ringe) { DoubleArray(FREI_WINKEL) }; val zs = Array(ringe) { DoubleArray(FREI_WINKEL) }
     for (k in 0 until ringe) {
@@ -146,6 +156,34 @@ fun freiRaster(p: Bauplan.Freiform, v: Map<String, Double>): FreiRaster {
         xs[k][i] *= l; ys[k][i] *= b; zs[k][i] = max(MIN_WAND, zs[k][i] / zMax * h)
     }
     return FreiRaster(xs, ys, zs, mxN * l, myN * b, max(MIN_WAND, mzN / zMax * h))
+}
+
+/**
+ * Gemittelte Normalen der Deckfläche je Rasterpunkt (Ring k, Winkel i) und am Mittelpunkt: Die Rundungen wirken glatt statt facettiert.
+ * Nur für die Darstellung; Geometrie und Export sind unberührt.
+ */
+internal class FreiNormalen(val n: Array<Array<DoubleArray>>, val mitte: DoubleArray)
+
+internal fun freiNormalen(r: FreiRaster): FreiNormalen {
+    val w = FREI_WINKEL; val ringe = r.x.size
+    val acc = Array(ringe) { Array(w) { DoubleArray(3) } }
+    val mitte = DoubleArray(3)
+    fun p(k: Int, i: Int) = if (k >= ringe) doubleArrayOf(r.mx, r.my, r.mz) else doubleArrayOf(r.x[k][i % w], r.y[k][i % w], r.z[k][i % w])
+    fun dazu(ziel: DoubleArray, a: DoubleArray, b: DoubleArray, c: DoubleArray) {
+        val ux = b[0] - a[0]; val uy = b[1] - a[1]; val uz = b[2] - a[2]; val vx = c[0] - a[0]; val vy = c[1] - a[1]; val vz = c[2] - a[2]
+        ziel[0] += uy * vz - uz * vy; ziel[1] += uz * vx - ux * vz; ziel[2] += ux * vy - uy * vx
+    }
+    for (i in 0 until w) for (k in 0 until ringe) {
+        val j = (i + 1) % w
+        val a = p(k, i); val b = p(k, i + 1)
+        val c = p(k + 1, i + 1); val d = p(k + 1, i)
+        val n = DoubleArray(3)
+        if (k < ringe - 1) { dazu(n, a, b, c); dazu(n, a, c, d) } else dazu(n, a, b, c)
+        for (q in 0..2) { acc[k][i][q] += n[q]; acc[k][j][q] += n[q] }
+        if (k < ringe - 1) for (q in 0..2) { acc[k + 1][i][q] += n[q]; acc[k + 1][j][q] += n[q] } else for (q in 0..2) mitte[q] += n[q]
+    }
+    fun norm(v: DoubleArray): DoubleArray { val l = kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).coerceAtLeast(1e-12); return doubleArrayOf(v[0] / l, v[1] / l, v[2] / l) }
+    return FreiNormalen(Array(ringe) { k -> Array(w) { i -> norm(acc[k][i]) } }, norm(mitte))
 }
 
 /** Geschlossene Hülle: Deckfläche aus Ringen, Wand am Rand, ebener Boden. Außenseite gegen den Uhrzeigersinn. */

@@ -347,7 +347,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     } else {
                         CadModell3D(angezeigt, geo, blick, Modifier.fillMaxWidth().height(if (breit) 460.dp else 340.dp), CadSpeicher.ordner(app, id))
                     }
-                    Text("Ein Finger dreht frei in alle Richtungen, zwei Finger zoomen. Loch, Bohrung oder Außenstufe antippen, um sie für eine Passprobe zu wählen." +
+                    Text("Ein Finger dreht frei in alle Richtungen, zwei Finger zoomen." + (if (angezeigt.bauplan is Bauplan.Freiform) " „Draht“ zeigt die Rundungen als Linien, „1:1“ die echte Größe." else " Loch, Bohrung oder Außenstufe antippen, um sie für eine Passprobe zu wählen.") +
                         if (pruefung.fehlend.isNotEmpty()) " Schematisch: Platzhalter für " + pruefung.fehlend.joinToString(", ") + "." else if (pruefung.ungemessen.isNotEmpty()) " Mit Schätzungen für " + pruefung.ungemessen.joinToString(", ") + " (Passprobe erst mit echten Maßen)." else "",
                         color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }

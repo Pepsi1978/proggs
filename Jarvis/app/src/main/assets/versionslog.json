@@ -1092,6 +1092,7 @@
     {"versionCode": 1083, "versionName": "1.8.1072", "stand": "14.12.2026, 19:05 Uhr", "notiz": "Hat Samsung eine angebundene App wie Geniale Ideen als ungenutzt abgeschaltet, sagt die Einrichtung das jetzt genau und öffnet die App mit einem Tipp auf Öffnen, danach steht die Verbindung wieder."},
     {"versionCode": 1084, "versionName": "1.8.1073", "stand": "14.12.2026, 19:08 Uhr", "notiz": "Lässt sich eine abgeschaltete App mit Öffnen nicht starten, zeigt die Einrichtung ihre App-Einstellungen zum Aktivieren und bietet wieder die Übergabe an den Programmierer an."},
     {"versionCode": 1085, "versionName": "1.8.1074", "stand": "14.12.2026, 19:17 Uhr", "notiz": "CAD Skill: Maßstab 1:1 stimmt jetzt auch vorn und hinten, Zoomen springt nicht mehr, Antippen neben kleinen Löchern trifft, Vollbild unter den Systemleisten bedienbar, Kalibrierung auch auf dem Außendisplay."},
-    {"versionCode": 1086, "versionName": "1.8.1075", "stand": "14.12.2026, 19:26 Uhr", "notiz": "CAD Skill: Maßbeschriftungen besser lesbar, Durchmesser stehen neben der Bohrung statt darüber."}
+    {"versionCode": 1086, "versionName": "1.8.1075", "stand": "14.12.2026, 19:26 Uhr", "notiz": "CAD Skill: Maßbeschriftungen besser lesbar, Durchmesser stehen neben der Bohrung statt darüber."},
+    {"versionCode": 1087, "versionName": "1.8.1076", "stand": "14.12.2026, 19:35 Uhr", "notiz": "CAD Skill: Freiformen wie die Maus wirken glatt gerundet statt kantig, ohne über die Fotos hinauszuwachsen."}
 ]
 }

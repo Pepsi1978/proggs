@@ -316,12 +316,21 @@ fun netz(g: Geometrie): Netz = when (val plan = g.plan) {
     is Bauplan.Drehteil -> drehBereiche(plan, g.werte).let { b -> drehnetz(drehprofil(plan, g.werte)) { b.marke(it) } }
     is Bauplan.Platte -> plattennetz(plan, g.werte)
     is Bauplan.Freiform -> NetzBau().also { bau ->
-        freiNetzDreiecke(freiRaster(plan, g.werte)) { a, b, c ->
-            // Flächennormale je Dreieck (die Rundungen entstehen aus dem feinen Raster)
+        val r = freiRaster(plan, g.werte)
+        val glatt = freiNormalen(r)
+        // Punkte der Deckfläche (z > 0 und Lage im Raster) bekommen die gemittelte Normale, Wand und Boden ihre Flächennormale.
+        val lage = HashMap<Triple<Long, Long, Long>, DoubleArray>()
+        fun schluessel(p: DoubleArray) = Triple(Math.round(p[0] * 1e6), Math.round(p[1] * 1e6), Math.round(p[2] * 1e6))
+        for (k in r.x.indices) for (i in 0 until FREI_WINKEL) lage[schluessel(doubleArrayOf(r.x[k][i], r.y[k][i], r.z[k][i]))] = glatt.n[k][i]
+        lage[schluessel(doubleArrayOf(r.mx, r.my, r.mz))] = glatt.mitte
+        freiNetzDreiecke(r) { a, b, c ->
             val ux = b[0] - a[0]; val uy = b[1] - a[1]; val uz = b[2] - a[2]; val vx = c[0] - a[0]; val vy = c[1] - a[1]; val vz = c[2] - a[2]
             val nx = uy * vz - uz * vy; val ny = uz * vx - ux * vz; val nz = ux * vy - uy * vx
             val l = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-12)
-            bau.tri(a, b, c, doubleArrayOf(nx / l, ny / l, nz / l))
+            val flach = doubleArrayOf(nx / l, ny / l, nz / l)
+            // Deckfläche: Normale zeigt nach oben (Wand waagrecht, Boden nach unten).
+            if (flach[2] > 0.05) bau.tri(a, b, c, lage[schluessel(a)] ?: flach, lage[schluessel(b)] ?: flach, lage[schluessel(c)] ?: flach)
+            else bau.tri(a, b, c, flach)
         }
     }.netz()
 }
