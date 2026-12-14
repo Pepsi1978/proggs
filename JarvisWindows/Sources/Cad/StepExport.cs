@@ -17,6 +17,8 @@ public static class StepExport
         {
             Bauplan.Drehteil p => s.Drehteil(CadGeometrie.Drehprofil(p, g.Werte)),
             Bauplan.Platte p => s.Platte(p, g.Werte),
+            // Freiformen bestehen aus einem Dreiecksnetz, nicht aus Ebenen und Zylindern: dafür gibt es kein STEP.
+            Bauplan.Freiform => throw new ArgumentException("STEP gibt es für Freiformen nicht."),
             _ => throw new ArgumentException("Unbekannter Bauplan."),
         };
         return s.Datei(flaechen, name, zeitstempel);

@@ -173,6 +173,76 @@ public abstract record Bauplan
         public override int GetHashCode() => HashCode.Combine(Typ, L, B, H, CadJson.ListenHash(Loecher));
     }
 
+    /// <summary>
+    /// Freiform (Maus, Griff, organische Teile): aus mehreren Perspektiven rekonstruierte Außenform. L, B, H sind Franks
+    /// Gesamtmaße (Länge x, Breite y, Höhe z) und verbindlich; Umriss (Draufsicht), Seite (Oberkante von der Seite, x→z) und
+    /// Front (Oberkante von vorn, y→z) sind aus Fotos geschätzte Konturen, relativ (werden auf die Gesamtmaße skaliert).
+    /// Der Körper ist die Schnittmenge der drei Silhouetten (Sichtkörper) mit ebenem Boden.
+    /// </summary>
+    public sealed record Freiform : Bauplan
+    {
+        public Freiform(string l, string b, string h, IReadOnlyList<(double X, double Y)> umriss, IReadOnlyList<(double X, double Y)> seite, IReadOnlyList<(double X, double Y)> front)
+        {
+            L = l; B = b; H = h; Umriss = umriss; Seite = seite; Front = front;
+        }
+
+        public string L { get; init; }
+        public string B { get; init; }
+        public string H { get; init; }
+        public IReadOnlyList<(double X, double Y)> Umriss { get; init; }
+        public IReadOnlyList<(double X, double Y)> Seite { get; init; }
+        public IReadOnlyList<(double X, double Y)> Front { get; init; }
+
+        public override string Typ => "freiform";
+
+        public override List<string> Buchstaben() => new List<string> { L, B, H }.Where(x => x != CadModell.MITTE && x != CadModell.DURCH).Distinct().ToList();
+
+        public override JSONObjekt Json() => new()
+        {
+            ["typ"] = Typ, ["l"] = L, ["b"] = B, ["h"] = H,
+            ["umriss"] = PunkteJson(Umriss), ["seite"] = PunkteJson(Seite), ["front"] = PunkteJson(Front),
+        };
+
+        public bool Equals(Freiform? other) => other is not null && L == other.L && B == other.B && H == other.H
+            && Umriss.SequenceEqual(other.Umriss) && Seite.SequenceEqual(other.Seite) && Front.SequenceEqual(other.Front);
+
+        public override int GetHashCode() => HashCode.Combine(Typ, L, B, H, CadJson.ListenHash(Umriss), CadJson.ListenHash(Seite), CadJson.ListenHash(Front));
+    }
+
+    private static List<object?> PunkteJson(IReadOnlyList<(double X, double Y)> p) => p.Select(q => (object?)new List<object?> { q.X, q.Y }).ToList();
+
+    /// <summary>Wie JSONArray.optDouble: Zahl oder Zahlentext, sonst NaN.</summary>
+    private static double Dbl(object? v) => v switch
+    {
+        long l => l,
+        int i => i,
+        double d => d,
+        float f => f,
+        decimal m => (double)m,
+        string s => CadZahl.JavaDouble(s) ?? double.NaN,
+        _ => double.NaN,
+    };
+
+    private static List<(double X, double Y)> Punkte(JSONObjekt o, string k)
+    {
+        var liste = new List<(double X, double Y)>();
+        if (CadJson.OptListe(o, k) is not { } a) return liste;
+        foreach (var eintrag in a)
+        {
+            object? x, y;
+            if (eintrag is System.Collections.IList e) { x = e.Count > 0 ? e[0] : null; y = e.Count > 1 ? e[1] : null; }
+            else if (eintrag is JSONObjekt q)
+            {
+                q.TryGetValue("x", out var qx); q.TryGetValue("y", out var qy); q.TryGetValue("z", out var qz);
+                x = qx ?? qy; y = qz ?? qy;
+            }
+            else continue;
+            var dx = Dbl(x); var dy = Dbl(y);
+            if (double.IsFinite(dx) && double.IsFinite(dy)) liste.Add((dx, dy));
+        }
+        return liste;
+    }
+
     /// <summary>Liest einen Bauplan; wirft ArgumentException mit einem verständlichen Grund, wenn er nicht passt.</summary>
     public static Bauplan Aus(JSONObjekt o)
     {
@@ -202,6 +272,9 @@ public abstract record Bauplan
             case "quader":
                 return new Platte(Ref(o, "l"), Ref(o, "b"), Ref(o, "h"),
                     CadJson.Objekte(o, "loecher").Select(lo => new Loch(Ref(lo, "d"), Ref(lo, "x"), Ref(lo, "y"))).ToList());
+            case "freiform":
+            case "frei":
+                return new Freiform(Ref(o, "l"), Ref(o, "b"), Ref(o, "h"), Punkte(o, "umriss"), Punkte(o, "seite"), Punkte(o, "front"));
             default:
                 throw new ArgumentException($"Unbekannter Bauplan-Typ „{CadJson.OptString(o, "typ")}“.");
         }

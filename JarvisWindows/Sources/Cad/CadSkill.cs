@@ -283,7 +283,8 @@ public static class CadExport
         {
             var n = CadGeometrie.Netz(g!);
             var zeit = DateTimeOffset.FromUnixTimeMilliseconds(v.Zeit).ToLocalTime().ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-            Schreib(".step", Encoding.Latin1.GetBytes(StepExport.Schreiben(g!, $"{e.Name} V{v.Nr}", zeit)));
+            // STEP nur mit echten Flächen (Ebenen, Zylinder); Freiformen gehen als 3MF/STL.
+            if (g!.Plan is not Bauplan.Freiform) Schreib(".step", Encoding.Latin1.GetBytes(StepExport.Schreiben(g!, $"{e.Name} V{v.Nr}", zeit)));
             Schreib(".3mf", CadDateien.DreiMf(n, $"{e.Name} V{v.Nr}"));
             Schreib(".stl", CadDateien.Stl(n, $"{e.Name} V{v.Nr}"));
             Schreib(".scad", utf8.GetBytes(CadDateien.Scad(e, g!)));

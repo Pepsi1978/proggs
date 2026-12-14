@@ -127,6 +127,17 @@ public static class CadDateien
                 }
                 b.Append("}\n");
                 break;
+            case Bauplan.Freiform p:
+                {
+                    // Feste Hülle aus der Rekonstruktion (nicht parametrisch); OpenSCAD erwartet Flächen im Uhrzeigersinn von außen.
+                    var (ecken, tris) = Indiziert(CadGeometrie.Netz(g));
+                    b.Append("// Freiform: Konturen aus Fotos geschätzt, Gesamtmaße ").Append(p.L).Append(" × ").Append(p.B).Append(" × ").Append(p.H).Append(" verbindlich.\npolyhedron(points = [\n");
+                    for (var i = 0; i < ecken.Length; i += 3) b.Append("  [").Append(Zahl(ecken[i])).Append(", ").Append(Zahl(ecken[i + 1])).Append(", ").Append(Zahl(ecken[i + 2])).Append("],\n");
+                    b.Append("], faces = [\n");
+                    for (var i = 0; i < tris.Length; i += 3) b.Append("  [").Append(tris[i]).Append(", ").Append(tris[i + 2]).Append(", ").Append(tris[i + 1]).Append("],\n");
+                    b.Append("]);\n");
+                    break;
+                }
         }
         return b.ToString();
     }
@@ -157,6 +168,7 @@ public static class CadDateien
             b.Append("| ").Append(m.Buchstabe).Append(" | ").Append(Zelle(m.Name)).Append(" | ").Append(wert).Append(" | ")
                 .Append(Zelle(StatusText(e, m))).Append(" | ").Append(Zelle(m.Messhinweis)).Append(" |\n");
         }
+        if (e.Bauplan is Bauplan.Freiform) b.Append('\n').Append(CadFreiform.FREIFORM_HINWEIS).Append('\n');
         var pr = CadGeometrie.Pruefen(e);
         if (pr.Widersprueche.Count > 0) { b.Append("\nWidersprüche:\n"); foreach (var w in pr.Widersprueche) b.Append("- ").Append(w.Text).Append('\n'); }
         if (e.Annahmen.Count > 0) { b.Append("\nAnnahmen (nicht gemessen):\n"); foreach (var a in e.Annahmen) b.Append("- ").Append(a).Append('\n'); }

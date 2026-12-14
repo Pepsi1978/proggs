@@ -19,6 +19,8 @@ public sealed class CadBildschirm : Decorator
     private int? gewaehlt;
     private string? auswahl;
     private string nachricht = "";
+    /// <summary>Blick der 3D-Ansicht je Entwurf: Zeichnen() baut alles neu, Drehung, Zoom, Maßanzeige und Auswahl bleiben.</summary>
+    private readonly Dictionary<string, Blick> blicke = new();
 
     public CadBildschirm()
     {
@@ -33,6 +35,7 @@ public sealed class CadBildschirm : Decorator
         Unloaded += (_, _) =>
         {
             weg = true;
+            VollbildSchliessen();
             CadAnsicht.Gewechselt -= Neu;
             CadAuswertung.Stand -= VonAussen;
         };
@@ -85,10 +88,16 @@ public sealed class CadBildschirm : Decorator
         gewaehlt = null;
         auswahl = null;
         nachricht = "";
+        VollbildSchliessen();
         entwurf = CadAnsicht.EntwurfId is { } id ? CadSpeicher.Laden(id) : null;
         // Was Frank gerade ansieht, ist der aktuelle Entwurf für das Gespräch („A ist 42 Millimeter“).
         if (entwurf != null) CadSitzung.SetzeAktuell(entwurf.Id);
         Zeichnen();
+    }
+
+    private void VollbildSchliessen()
+    {
+        foreach (var b in blicke.Values) b.VollbildZu?.Invoke();
     }
 
     private void Zeichnen()
@@ -291,6 +300,7 @@ public sealed class CadBildschirm : Decorator
         {
             var teile = new List<UIElement?>();
             foreach (var w in pruefung.Widersprueche) teile.Add(Tx("⚠ " + w.Text, 14, null, Farbe.Rot));
+            if (angezeigt.Bauplan is Bauplan.Freiform) teile.Add(Tx(CadFreiform.FREIFORM_HINWEIS, 13, null, Orange));
             if (pruefung.Ungemessen.Count > 0)
                 teile.Add(Tx((angezeigt.AusIdee ? "Noch festzulegen: " : "Noch zu messen: ") + string.Join(", ", pruefung.Ungemessen) + ". STEP, 3MF und STL gibt es erst, wenn alle feststehen.", 14, null, Orange));
             if (pruefung.Fehlend.Count > 0)
@@ -320,17 +330,20 @@ public sealed class CadBildschirm : Decorator
             v.Children.Add(Abschnitt("Maße (mm)", teile.ToArray()));
         }
 
-        // ---- 3D-Vorschau
+        // ---- 3D-Ansicht
         if (geo != null)
         {
-            var vorschau = new Vorschau3D(DesignStand.Shared.Dunkel) { Height = 420 };
-            var g = geo;
-            Starte(async () => { var n = await Task.Run(() => CadGeometrie.Netz(g)); vorschau.SetzeNetz(n); });
-            var hinweis = "Ziehen dreht, das Mausrad zoomt, Doppelklick setzt zurück." +
+            if (!blicke.TryGetValue(basis.Id, out var blick)) blicke[basis.Id] = blick = new Blick();
+            // Ein offenes Vollbild zeigt denselben, neuesten Stand.
+            if (blick.Vollbild) blick.VollbildNeu?.Invoke(angezeigt, geo);
+            var modell = new CadModell3D(angezeigt, geo, blick) { Height = 460 };
+            var hinweis = "Ziehen dreht frei in alle Richtungen, Mausrad oder Plus/Minus zoomen, Pfeiltasten und Steuerkreuz drehen in 15°-Schritten. " +
+                "Loch, Bohrung oder Außenstufe anklicken, um sie für eine Passprobe zu wählen." +
                 (pruefung.Fehlend.Count > 0 ? " Schematisch: Platzhalter für " + string.Join(", ", pruefung.Fehlend) + "."
                  : pruefung.Ungemessen.Count > 0 ? " Mit Schätzungen für " + string.Join(", ", pruefung.Ungemessen) + "." : "");
-            v.Children.Add(Abschnitt("3D-Vorschau", vorschau, Tx(hinweis, 12, null, Farbe.Text3)));
+            v.Children.Add(Abschnitt("3D-Ansicht", modell, Tx(hinweis, 12, null, Farbe.Text3)));
         }
+        else if (blicke.TryGetValue(basis.Id, out var ohne)) ohne.VollbildZu?.Invoke();
 
         // ---- Übergabe und Export
         if (angezeigt.Bauplan != null)

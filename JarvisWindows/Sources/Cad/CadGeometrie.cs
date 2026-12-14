@@ -65,12 +65,20 @@ public sealed class ProfilSeg
     public bool Senkrecht => Math.Abs(A.R.V - B.R.V) < CadGeometrie.EPS;
 }
 
-/// <summary>Dreiecke (je 9 Koordinaten) mit Normalen je Ecke, Außenseite gegen den Uhrzeigersinn.</summary>
+/// <summary>
+/// Dreiecke (je 9 Koordinaten) mit Normalen je Ecke, Außenseite gegen den Uhrzeigersinn. Merkmal nennt je Dreieck das Merkmal
+/// (Loch, Bohrung, Außenstufe; -1 = keins) für Auswahl und Hervorhebung in der 3D-Ansicht; die Exporte lesen nur Pos.
+/// </summary>
 public sealed class Netz
 {
-    public Netz(float[] pos, float[] nor) { Pos = pos; Nor = nor; }
+    public Netz(float[] pos, float[] nor, int[]? merkmal = null)
+    {
+        Pos = pos; Nor = nor;
+        Merkmal = merkmal ?? Enumerable.Repeat(-1, pos.Length / 9).ToArray();
+    }
     public float[] Pos { get; }
     public float[] Nor { get; }
+    public int[] Merkmal { get; }
     public int Dreiecke => Pos.Length / 9;
 
     public float[] Grenzen()
@@ -255,6 +263,10 @@ public static class CadGeometrie
                     if (lo.Y != MITTE) Buchstabe(lo.Y, "Lochlage y");
                 }
                 break;
+            case Bauplan.Freiform p:
+                Buchstabe(p.L, "Länge"); Buchstabe(p.B, "Breite"); Buchstabe(p.H, "Höhe");
+                if (w.Count == 0) w.AddRange(CadFreiform.FreiformFehler(p));
+                break;
         }
         return w;
     }
@@ -301,6 +313,9 @@ public static class CadGeometrie
         {
             case Bauplan.Drehteil p: PruefeDrehteil(p, v, w); break;
             case Bauplan.Platte p: PruefePlatte(p, v, w); break;
+            case Bauplan.Freiform p:
+                if ((v.TryGetValue(p.H, out var hf) ? hf : 0.0) < MIN_WAND) w.Add(new Befund($"Die Höhe {p.H} muss mindestens {CadModell.Mm(MIN_WAND)} mm sein.", new[] { p.H }));
+                break;
         }
         return w;
     }
@@ -499,6 +514,9 @@ public static class CadGeometrie
     {
         private readonly List<float> p = new();
         private readonly List<float> n = new();
+        private readonly List<int> m = new();
+        /// <summary>Merkmal der nächsten Dreiecke.</summary>
+        public int Marke = -1;
 
         public void Tri(double[] a, double[] b, double[] c, double[] na, double[] nb, double[] nc)
         {
@@ -508,21 +526,37 @@ public static class CadGeometrie
             if (fl < 1e-12) return;
             foreach (var q in new[] { a, b, c }) foreach (var x in q) p.Add((float)x);
             foreach (var q in new[] { na, nb, nc }) foreach (var x in q) n.Add((float)x);
+            m.Add(Marke);
         }
 
         public void Tri(double[] a, double[] b, double[] c, double[] nn) => Tri(a, b, c, nn, nn, nn);
 
-        public Netz Netz() => new(p.ToArray(), n.ToArray());
+        public Netz Netz() => new(p.ToArray(), n.ToArray(), m.ToArray());
     }
 
     public static Netz Netz(Geometrie g) => g.Plan switch
     {
-        Bauplan.Drehteil plan => Drehnetz(Drehprofil(plan, g.Werte)),
+        Bauplan.Drehteil plan => Drehnetz(Drehprofil(plan, g.Werte), Passproben.DrehBereiche(plan, g.Werte).Marke),
         Bauplan.Platte plan => Plattennetz(plan, g.Werte),
+        Bauplan.Freiform plan => Freinetz(plan, g.Werte),
         _ => throw new ArgumentException("Unbekannter Bauplan."),
     };
 
-    private static Netz Drehnetz(List<ProfilSeg> profil)
+    private static Netz Freinetz(Bauplan.Freiform plan, IReadOnlyDictionary<string, double> v)
+    {
+        var bau = new NetzBau();
+        CadFreiform.NetzDreiecke(CadFreiform.Raster(plan, v), (a, b, c) =>
+        {
+            // Flächennormale je Dreieck (die Rundungen entstehen aus dem feinen Raster)
+            var ux = b[0] - a[0]; var uy = b[1] - a[1]; var uz = b[2] - a[2]; var vx = c[0] - a[0]; var vy = c[1] - a[1]; var vz = c[2] - a[2];
+            var nx = uy * vz - uz * vy; var ny = uz * vx - ux * vz; var nz = ux * vy - uy * vx;
+            var l = Math.Max(Math.Sqrt(nx * nx + ny * ny + nz * nz), 1e-12);
+            bau.Tri(a, b, c, new[] { nx / l, ny / l, nz / l });
+        });
+        return bau.Netz();
+    }
+
+    private static Netz Drehnetz(List<ProfilSeg> profil, Func<ProfilSeg, int> marke)
     {
         var bau = new NetzBau();
         var c = new double[KREIS_TEILE + 1];
@@ -537,6 +571,7 @@ public static class CadGeometrie
             var ra = seg.A.R.V; var za = seg.A.Z.V; var rb = seg.B.R.V; var zb = seg.B.Z.V;
             var dr = rb - ra; var dz = zb - za; var l = double.Hypot(dr, dz);
             var nr = dz / l; var nz = -dr / l;
+            bau.Marke = marke(seg);
             for (var i = 0; i < KREIS_TEILE; i++)
             {
                 double[] a0 = { ra * c[i], ra * s[i], za }, a1 = { ra * c[i + 1], ra * s[i + 1], za };
@@ -583,8 +618,10 @@ public static class CadGeometrie
         {
             bau.Tri(ecken[0], ecken[1], ecken[2], nn); bau.Tri(ecken[0], ecken[2], ecken[3], nn);
         }
-        foreach (var (m, pts) in kreise)
+        for (var lochNr = 0; lochNr < kreise.Count; lochNr++)
         {
+            var (m, pts) = kreise[lochNr];
+            bau.Marke = lochNr;
             for (var k = 0; k < pts.Count; k++)
             {
                 // Wand: Punkte laufen im Uhrzeigersinn; Normale zeigt in das Loch.
@@ -619,6 +656,7 @@ public static class CadGeometrie
     {
         Bauplan.Drehteil plan => DrehteilAnsichten(plan, g.Werte),
         Bauplan.Platte plan => PlattenAnsichten(plan, g.Werte),
+        Bauplan.Freiform plan => CadFreiform.Ansichten(plan, g.Werte),
         _ => throw new ArgumentException("Unbekannter Bauplan."),
     };
 
@@ -820,6 +858,8 @@ public static class CadGeometrie
                     var l = Wert(v, plan.L); var b = Wert(v, plan.B); var h = Wert(v, plan.H);
                     return l * b * h - Summe(plan.Loecher, lo => { var r = Wert(v, lo.D) / 2; return Math.PI * r * r * h; });
                 }
+            case Bauplan.Freiform:
+                return CadFreiform.NetzVolumen(Netz(g));
             default:
                 throw new ArgumentException("Unbekannter Bauplan.");
         }
