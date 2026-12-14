@@ -95,6 +95,53 @@ object AppBruecke {
         return "$app verweigert den Zugriff: ${grund.ifBlank { "ohne Begründung" }.take(200)}"
     }
 
+    /**
+     * Samsung schaltet selten geöffnete Apps selbst ab („auto_disabler“, Zustand DISABLED_UNTIL_USED; 14.12.2026: Geniale Ideen).
+     * Dann findet Android die Brücke nicht mehr, obwohl die App installiert ist. Brückenaufrufe zählen nicht als Nutzung;
+     * nur das Öffnen der App schaltet sie wieder ein. Merkt sich je App-Namen das Paket, damit die Einrichtung es öffnen kann.
+     */
+    private val abgeschaltet = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Paket der abgeschalteten App, deren Meldung [fehler] ist (oder null). */
+    fun abgeschaltetesPaket(fehler: String?): String? =
+        if (fehler == null || ABGESCHALTET !in fehler) null else abgeschaltet.entries.firstOrNull { fehler.startsWith(it.key + " ") }?.value
+
+    /** Öffnet die abgeschaltete App [paket]; Android schaltet sie damit wieder ein. true = Start ging raus. */
+    fun wecken(context: Context, paket: String): Boolean {
+        val flags = android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS or android.content.pm.PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS
+        val suche = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(paket)
+        val info = runCatching { context.packageManager.queryIntentActivities(suche, flags).firstOrNull()?.activityInfo }.getOrNull() ?: return false
+        return runCatching {
+            context.startActivity(android.content.Intent(suche).setComponent(android.content.ComponentName(info.packageName, info.name))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Logbuch.fehler("App wecken $paket", it) }.isSuccess
+    }
+
+    /** Ist [paket] (wieder) eingeschaltet? */
+    fun eingeschaltet(context: Context, paket: String): Boolean =
+        runCatching { context.packageManager.getApplicationEnabledSetting(paket) }.getOrNull().let {
+            it == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT || it == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        }
+
+    /** Die Brücke ist installiert, die App aber abgeschaltet: genaue Meldung mit dem Schritt, den nur Frank tun kann. */
+    private fun abgeschaltetMeldung(context: Context, app: String, adresse: Uri): String? {
+        val pm = context.packageManager
+        val flags = android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS or android.content.pm.PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS
+        val paket = runCatching { pm.resolveContentProvider(adresse.authority.orEmpty(), flags)?.packageName }.getOrNull() ?: return null
+        val zustand = runCatching { pm.getApplicationEnabledSetting(paket) }.getOrNull()
+        return when (zustand) {
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> {
+                abgeschaltet[app] = paket
+                "$app $ABGESCHALTET (Samsung schaltet selten geöffnete Apps ab). $app einmal öffnen, dann ist die Verbindung wieder da. " +
+                    "Damit es nicht wieder passiert: in den Akku-Einstellungen $app zu den Apps nehmen, die nie in den Standby gehen."
+            }
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED ->
+                "$app ist in den Android-Einstellungen deaktiviert. Unter Einstellungen, Apps, $app auf „Aktivieren“ tippen."
+            else -> null
+        }
+    }
+
     /** Ist unter dieser Adresse eine Brücke installiert? (Paket sichtbar über `<queries>` im Manifest.) */
     private fun installiert(context: Context, adresse: Uri): Boolean =
         runCatching { context.packageManager.resolveContentProvider(adresse.authority.orEmpty(), 0) != null }.getOrDefault(false)
@@ -138,6 +185,8 @@ object AppBruecke {
                     Logbuch.fehler("Brücke $app.$methode", null, "installiert, aber kein Client (${adresse.authority})", melden = false)
                     if (genauer?.optBoolean(NICHT_GESTARTET) != true) genauer = fehler("$app ist installiert, aber Android startet die App gerade nicht. Hält das an: $app einmal öffnen und in den Akku-Einstellungen aus „Apps im Tiefschlaf“ nehmen.")
                         .put(VORUEBERGEHEND, true).put(NICHT_GESTARTET, true)
+                } else if (genauer == null) {
+                    abgeschaltetMeldung(context, app, adresse)?.let { genauer = fehler(it) }
                 }
             } catch (e: SecurityException) {
                 // Die Brücke hatte noch keinen Kontext: wie „App nicht bereit.“ behandeln, dann greift der zweite Versuch.
@@ -171,6 +220,9 @@ object AppBruecke {
     private fun JSONObject.ohneMarken() = apply { remove(VORUEBERGEHEND); remove(NICHT_GESTARTET) }
 
     private const val VORUEBERGEHEND = "_voruebergehend"
+
+    /** Kern der Meldung für eine von Samsung abgeschaltete App (daran erkennt die Einrichtung den Knopf „Öffnen“). */
+    private const val ABGESCHALTET = "ist auf dem Handy abgeschaltet"
 
     /** Kein Client trotz installierter Brücke: Es lief sicher nichts, ein zweiter Versuch ist auch schreibend unbedenklich. */
     private const val NICHT_GESTARTET = "_nicht_gestartet"

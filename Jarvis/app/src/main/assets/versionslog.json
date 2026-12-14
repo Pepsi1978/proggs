@@ -1088,6 +1088,7 @@
     {"versionCode": 1079, "versionName": "1.8.1068", "stand": "14.12.2026, 08:05 Uhr", "notiz": "Gestörte Apps und Brücken in der Einrichtung lassen sich per Programmierer-Symbol direkt als Reparaturauftrag übergeben."},
     {"versionCode": 1080, "versionName": "1.8.1069", "stand": "14.12.2026, 08:14 Uhr", "notiz": "Reparaturaufträge aus der Einrichtung: beendete Aufträge sperren die Zeile nicht mehr, die Übergabe übersteht das Schließen von Jarvis, genauere Diagnose."},
     {"versionCode": 1081, "versionName": "1.8.1070", "stand": "14.12.2026, 18:34 Uhr", "notiz": "CAD Skill: neue 3D-Ansicht mit Raster, freier Drehung, Maßschalter und Vollbild; Löcher und Bohrungen antippen und als kleine Passprobe im 3MF-Format in Millimetern ausgeben."},
-    {"versionCode": 1082, "versionName": "1.8.1071", "stand": "14.12.2026, 18:50 Uhr", "notiz": "CAD Skill: runde Freiformen wie eine Computermaus werden aus mehreren Fotos rekonstruiert und als 3MF exportiert; neue Schalter für Maßstab 1:1 mit Kalibrierung und für das Drahtmodell."}
+    {"versionCode": 1082, "versionName": "1.8.1071", "stand": "14.12.2026, 18:50 Uhr", "notiz": "CAD Skill: runde Freiformen wie eine Computermaus werden aus mehreren Fotos rekonstruiert und als 3MF exportiert; neue Schalter für Maßstab 1:1 mit Kalibrierung und für das Drahtmodell."},
+    {"versionCode": 1083, "versionName": "1.8.1072", "stand": "14.12.2026, 19:05 Uhr", "notiz": "Hat Samsung eine angebundene App wie Geniale Ideen als ungenutzt abgeschaltet, sagt die Einrichtung das jetzt genau und öffnet die App mit einem Tipp auf Öffnen, danach steht die Verbindung wieder."}
 ]
 }

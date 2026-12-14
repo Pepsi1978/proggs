@@ -187,6 +187,17 @@ fun StartBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: Component
             r != null -> "\nReparaturauftrag ${r.nummer} läuft, Fortschritt unter Programmierung."
             else -> ""
         }
+        // Von Samsung abgeschaltet: Nur Öffnen hilft, das kann Jarvis direkt; danach sofort neu prüfen.
+        val abgeschaltet = if (gestoert) de.frank.jarvis.faehigkeit.AppBruecke.abgeschaltetesPaket(fehler) else null
+        if (abgeschaltet != null) return Schritt(titel, text, false, "Öffnen") {
+            if (de.frank.jarvis.faehigkeit.AppBruecke.wecken(activity, abgeschaltet)) scope.launch {
+                repeat(40) {
+                    kotlinx.coroutines.delay(500)
+                    if (de.frank.jarvis.faehigkeit.AppBruecke.eingeschaltet(activity, abgeschaltet)) { vm.lagePruefen(); return@launch }
+                }
+                vm.lagePruefen()
+            } else vm.lagePruefen()
+        }
         return Schritt(titel, text, vm.aufgabenGeprueft && fehler == null, "Prüfen",
             reparatur = if (gestoert) ReparaturKnopf(r?.uebergibt == true, r != null && !r.uebergibt) { vm.einrichtungReparieren(id, fehler.orEmpty(), gut) } else null,
         ) { vm.lagePruefen() }
