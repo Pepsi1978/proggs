@@ -10,7 +10,7 @@ namespace JarvisWindows;
 public static class CadFreiform
 {
     /// <summary>Was an einer Freiform gemessen und was geschätzt ist (Prüfung, Maßtabelle, Übergabe).</summary>
-    public const string FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper ist der Sichtkörper aus Draufsicht, Seiten- und Frontansicht mit ebenem Boden, keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL.";
+    public const string FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper bleibt innerhalb der Silhouetten aus Draufsicht, Seiten- und Frontansicht (Übergänge weich gerundet, ebener Boden), keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL.";
 
     /// <summary>Winkelschritte um den Umriss und Ringe nach innen.</summary>
     public const int FREI_WINKEL = 144;
@@ -107,6 +107,16 @@ public static class CadFreiform
         return prof[^1].Y;
     }
 
+    /// <summary>Rundungsbreite des weichen Minimums (relativ zur Höhe).</summary>
+    public const double FREI_RUNDUNG = 0.04;
+
+    /// <summary>Weiches Minimum: höchstens min(a, b), am Übergang sanft gerundet statt mit Knick.</summary>
+    internal static double WeichMin(double a, double b)
+    {
+        var m = Math.Min(a, b);
+        return m - FREI_RUNDUNG * Math.Log(Math.Exp((m - a) / FREI_RUNDUNG) + Math.Exp((m - b) / FREI_RUNDUNG));
+    }
+
     /// <summary>Das fertige Raster der Freiform: Punkte je Ring und Winkel (Ring 0 = Rand), Mittelpunkt, Höhen.</summary>
     public sealed class FreiRaster
     {
@@ -150,7 +160,8 @@ public static class CadFreiform
         double Nx(double q) => (q - rx0) / (rx1 - rx0);
         double Ny(double q) => (q - ry0) / (ry1 - ry0);
         var mxN = Nx(cx); var myN = Ny(cy);
-        double Hoehe(double xn, double yn) => Math.Min(ProfilWert(seite, xn), ProfilWert(front, yn));
+        // Weiches Minimum statt hartem Grat: immer ≤ min(seite, front), bleibt also innerhalb beider Silhouetten (danach wieder auf H skaliert).
+        double Hoehe(double xn, double yn) => WeichMin(ProfilWert(seite, xn), ProfilWert(front, yn));
         const int ringe = FREI_RINGE;
         var xs = new double[ringe][]; var ys = new double[ringe][]; var zs = new double[ringe][];
         for (var k = 0; k < ringe; k++)
@@ -172,6 +183,46 @@ public static class CadFreiform
                 xs[k][i] *= l; ys[k][i] *= b; zs[k][i] = Math.Max(CadGeometrie.MIN_WAND, zs[k][i] / zMax * h);
             }
         return new FreiRaster(xs, ys, zs, mxN * l, myN * b, Math.Max(CadGeometrie.MIN_WAND, mzN / zMax * h));
+    }
+
+    /// <summary>
+    /// Gemittelte Normalen der Deckfläche je Rasterpunkt (Ring k, Winkel i) und am Mittelpunkt: Die Rundungen wirken glatt statt facettiert.
+    /// Nur für die Darstellung; Geometrie und Export sind unberührt.
+    /// </summary>
+    internal sealed class FreiNormalen
+    {
+        public FreiNormalen(double[][][] n, double[] mitte) { N = n; Mitte = mitte; }
+        public double[][][] N { get; }
+        public double[] Mitte { get; }
+    }
+
+    internal static FreiNormalen Normalen(FreiRaster r)
+    {
+        const int w = FREI_WINKEL;
+        var ringe = r.X.Length;
+        var acc = new double[ringe][][];
+        for (var k = 0; k < ringe; k++) { acc[k] = new double[w][]; for (var i = 0; i < w; i++) acc[k][i] = new double[3]; }
+        var mitte = new double[3];
+        double[] P(int k, int i) => k >= ringe ? new[] { r.Mx, r.My, r.Mz } : new[] { r.X[k][i % w], r.Y[k][i % w], r.Z[k][i % w] };
+        static void Dazu(double[] ziel, double[] a, double[] b, double[] c)
+        {
+            var ux = b[0] - a[0]; var uy = b[1] - a[1]; var uz = b[2] - a[2]; var vx = c[0] - a[0]; var vy = c[1] - a[1]; var vz = c[2] - a[2];
+            ziel[0] += uy * vz - uz * vy; ziel[1] += uz * vx - ux * vz; ziel[2] += ux * vy - uy * vx;
+        }
+        for (var i = 0; i < w; i++)
+            for (var k = 0; k < ringe; k++)
+            {
+                var j = (i + 1) % w;
+                var a = P(k, i); var b = P(k, i + 1);
+                var c = P(k + 1, i + 1); var d = P(k + 1, i);
+                var n = new double[3];
+                if (k < ringe - 1) { Dazu(n, a, b, c); Dazu(n, a, c, d); } else Dazu(n, a, b, c);
+                for (var q = 0; q <= 2; q++) { acc[k][i][q] += n[q]; acc[k][j][q] += n[q]; }
+                if (k < ringe - 1) for (var q = 0; q <= 2; q++) { acc[k + 1][i][q] += n[q]; acc[k + 1][j][q] += n[q]; }
+                else for (var q = 0; q <= 2; q++) mitte[q] += n[q];
+            }
+        static double[] Norm(double[] v) { var l = Math.Max(Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), 1e-12); return new[] { v[0] / l, v[1] / l, v[2] / l }; }
+        return new FreiNormalen(acc.Select(ring => ring.Select(Norm).ToArray()).ToArray(), Norm(mitte));
     }
 
     /// <summary>Geschlossene Hülle: Deckfläche aus Ringen, Wand am Rand, ebener Boden. Außenseite gegen den Uhrzeigersinn.</summary>

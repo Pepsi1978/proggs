@@ -545,13 +545,26 @@ public static class CadGeometrie
     private static Netz Freinetz(Bauplan.Freiform plan, IReadOnlyDictionary<string, double> v)
     {
         var bau = new NetzBau();
-        CadFreiform.NetzDreiecke(CadFreiform.Raster(plan, v), (a, b, c) =>
+        var r = CadFreiform.Raster(plan, v);
+        var glatt = CadFreiform.Normalen(r);
+        // Punkte der Deckfläche (z > 0 und Lage im Raster) bekommen die gemittelte Normale, Wand und Boden ihre Flächennormale.
+        var lage = new Dictionary<(long, long, long), double[]>();
+        static long Rund(double x) => (long)Math.Floor(x * 1e6 + 0.5);
+        static (long, long, long) Schluessel(double[] p) => (Rund(p[0]), Rund(p[1]), Rund(p[2]));
+        for (var k = 0; k < r.X.Length; k++)
+            for (var i = 0; i < CadFreiform.FREI_WINKEL; i++) lage[Schluessel(new[] { r.X[k][i], r.Y[k][i], r.Z[k][i] })] = glatt.N[k][i];
+        lage[Schluessel(new[] { r.Mx, r.My, r.Mz })] = glatt.Mitte;
+        CadFreiform.NetzDreiecke(r, (a, b, c) =>
         {
             // Flächennormale je Dreieck (die Rundungen entstehen aus dem feinen Raster)
             var ux = b[0] - a[0]; var uy = b[1] - a[1]; var uz = b[2] - a[2]; var vx = c[0] - a[0]; var vy = c[1] - a[1]; var vz = c[2] - a[2];
             var nx = uy * vz - uz * vy; var ny = uz * vx - ux * vz; var nz = ux * vy - uy * vx;
             var l = Math.Max(Math.Sqrt(nx * nx + ny * ny + nz * nz), 1e-12);
-            bau.Tri(a, b, c, new[] { nx / l, ny / l, nz / l });
+            var flach = new[] { nx / l, ny / l, nz / l };
+            // Deckfläche: Normale zeigt nach oben (Wand waagrecht, Boden nach unten).
+            if (flach[2] > 0.05)
+                bau.Tri(a, b, c, lage.GetValueOrDefault(Schluessel(a)) ?? flach, lage.GetValueOrDefault(Schluessel(b)) ?? flach, lage.GetValueOrDefault(Schluessel(c)) ?? flach);
+            else bau.Tri(a, b, c, flach);
         });
         return bau.Netz();
     }

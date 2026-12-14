@@ -337,8 +337,8 @@ public sealed class CadBildschirm : Decorator
             // Ein offenes Vollbild zeigt denselben, neuesten Stand.
             if (blick.Vollbild) blick.VollbildNeu?.Invoke(angezeigt, geo);
             var modell = new CadModell3D(angezeigt, geo, blick) { Height = 460 };
-            var hinweis = "Ziehen dreht frei in alle Richtungen, Mausrad oder Plus/Minus zoomen, Pfeiltasten und Steuerkreuz drehen in 15°-Schritten. " +
-                "Loch, Bohrung oder Außenstufe anklicken, um sie für eine Passprobe zu wählen." +
+            var hinweis = "Ziehen dreht frei in alle Richtungen, Mausrad oder Plus/Minus zoomen, Pfeiltasten und Steuerkreuz drehen in 15°-Schritten." +
+                (angezeigt.Bauplan is Bauplan.Freiform ? " „Draht“ zeigt die Rundungen als Linien, „1:1“ die echte Größe." : " Loch, Bohrung oder Außenstufe anklicken, um sie für eine Passprobe zu wählen.") +
                 (pruefung.Fehlend.Count > 0 ? " Schematisch: Platzhalter für " + string.Join(", ", pruefung.Fehlend) + "."
                  : pruefung.Ungemessen.Count > 0 ? " Mit Schätzungen für " + string.Join(", ", pruefung.Ungemessen) + "." : "");
             v.Children.Add(Abschnitt("3D-Ansicht", modell, Tx(hinweis, 12, null, Farbe.Text3)));
