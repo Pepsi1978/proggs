@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "reine Android-Funktion: Einrichtungs-Checkliste mit Content-Provider-Brücken und PackageManager-Diagnose; JarvisWindows hat keine Checkliste und keine App-Brücken am Gerät",
+ "review": "",
+ "tests": "",
  "host": "Supi",
- "ziel": "hp",
- "zeit": "2026-12-14T20:50:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-14T20:52:35+01:00"
 }
