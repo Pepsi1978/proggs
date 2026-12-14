@@ -698,6 +698,20 @@ Laufwerke frei (Exit-Code 10); `wg-drive-reconnect.ps1` stoesst danach die Benut
 **Regel:** Zwei Wege zum selben Laufwerksbuchstaben sind kein Backup, sondern ein Wettlauf. Mappen
 darf nur die Sitzung, in der der Explorer laeuft.
 
+## 20. ⭐ Windows: SSH zum Hostinger „Permission denied (publickey)“, obwohl der Schlüssel freigegeben ist (live 2026-12-14, ROG Strix)
+**Symptom:** `ssh -o BatchMode=yes root@168.231.83.205 …` scheitert mit `Permission denied (publickey)`,
+`ssh -i ~/.ssh/secondbrain_ed25519 -o IdentitiesOnly=yes …` klappt sofort.
+**Ursache:** ssh bietet ohne Config nur die Standardnamen an (`id_ed25519`, `id_rsa` …). Der
+freigegebene Schlüssel des Rechners heißt aber `secondbrain_ed25519` und wird nie probiert.
+**FIX:** `~/.ssh/config` mit `Host 168.231.83.205 srv1774016.hstgr.cloud 10.8.0.1`, `IdentityFile
+~/.ssh/secondbrain_ed25519`, `IdentitiesOnly yes`. Zweite Falle: Windows-OpenSSH verweigert eine Config,
+die andere lesen dürfen (`Bad permissions. Try removing permissions for user …`) →
+`icacls $HOME\.ssh\config /inheritance:r /grant:r "$env:USERNAME:F" "SYSTEM:F"`.
+**Vorbeugung:** Bei einem neuen Rechner zuerst prüfen, ob unter `~/.ssh` schon ein freigegebener Schlüssel
+liegt (Kommentar `claude-windows-<rechner>`), bevor ein neuer erzeugt oder einer von einem anderen Rechner
+kopiert wird. Private Schlüssel nie zwischen Rechnern verschieben; fehlt einer, den öffentlichen über einen
+freigegebenen Rechner oder die Hostinger-Browser-Konsole eintragen (§12).
+
 ## Pflicht-Checkliste vor Samba-ueber-WireGuard
 - [ ] `smb.conf`: `interfaces = lo eth0 10.8.0.0/24` (mit Maske!) + `bind interfaces only = yes` (oder `= no`)?
 - [ ] `netstat -tulpen | grep smbd` zeigt `smbd` auf `10.8.0.1:445`?
