@@ -385,18 +385,30 @@ public sealed class Vorschau3D : Border
     public static readonly Color SCHNITT = Color.FromRgb(0xD6, 0x45, 0x45);
 
     /// <summary>Eine Maßlinie mit Endpunkten und Beschriftung in der Statusfarbe.</summary>
-    public static void Masslinie(DrawingContext dc, Abbildung abb, Masslinie3D l, MassText t, double pixelsPerDip)
+    /// <param name="beschriften">false: nur Linie mit Endpunkten; true: nur die Beschriftung (erst alle Linien, dann alle Beschriftungen zeichnen).</param>
+    public static void Masslinie(DrawingContext dc, Abbildung abb, Masslinie3D l, MassText t, double pixelsPerDip, bool beschriften)
     {
         if (abb.Bild(l.A[0], l.A[1], l.A[2]) is not { } a || abb.Bild(l.B[0], l.B[1], l.B[2]) is not { } b) return;
         var farbe = new SolidColorBrush(t.Status switch { MassStatus.Gemessen => GEMESSEN, MassStatus.Geschaetzt => GESCHAETZT, _ => OFFEN });
         var pa = new Point(a[0], a[1]); var pb = new Point(b[0], b[1]);
-        dc.DrawLine(new Pen(farbe, 2), pa, pb);
-        dc.DrawEllipse(farbe, null, pa, 3, 3);
-        dc.DrawEllipse(farbe, null, pb, 3, 3);
-        var mitte = new Point((pa.X + pb.X) / 2, (pa.Y + pb.Y) / 2);
+        if (!beschriften)
+        {
+            dc.DrawLine(new Pen(farbe, 2), pa, pb);
+            dc.DrawEllipse(farbe, null, pa, 3, 3);
+            dc.DrawEllipse(farbe, null, pb, 3, 3);
+            return;
+        }
         var text = new FormattedText(t.Text, CultureInfo.GetCultureInfo("de-DE"), FlowDirection.LeftToRight,
-            new Typeface(new FontFamily("Segoe UI Variable, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 12, Brushes.White, pixelsPerDip);
-        const double hoehe = 18, pad = 5;
+            new Typeface(new FontFamily("Segoe UI Variable, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 13, Brushes.White, pixelsPerDip);
+        const double hoehe = 20, pad = 6;
+        var w = text.Width;
+        // Kurze Linien und Durchmesser (Beschriftung läge über der Bohrung): Wert seitlich neben die Linie, nach oben.
+        var dx = pb.X - pa.X; var dy = pb.Y - pa.Y;
+        var laenge = double.Hypot(dx, dy);
+        double nx = 0, ny = -1;
+        if (laenge > 1) { nx = -dy / laenge; ny = dx / laenge; if (ny > 0) { nx = -nx; ny = -ny; } }
+        var versatz = l.Durchmesser || laenge < w + 2 * pad + 12 ? hoehe * 0.5 + 6 + Math.Abs(nx) * (w / 2 + pad) : 0;
+        var mitte = new Point((pa.X + pb.X) / 2 + nx * versatz, (pa.Y + pb.Y) / 2 + ny * versatz);
         dc.DrawRoundedRectangle(farbe, null, new Rect(mitte.X - text.Width / 2 - pad, mitte.Y - hoehe / 2, text.Width + 2 * pad, hoehe), hoehe / 2, hoehe / 2);
         dc.DrawText(text, new Point(mitte.X - text.Width / 2, mitte.Y - text.Height / 2));
     }

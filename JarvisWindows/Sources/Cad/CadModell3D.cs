@@ -92,7 +92,12 @@ public sealed class CadModell3D : Border
         {
             if (daten == null) return;
             if (blick.Draht) Vorschau3D.Draht(dc, abb, daten.Draht, dunkel);
-            if (blick.MasseAn) foreach (var l in daten.Linien) Vorschau3D.Masslinie(dc, abb, l, Raum3D.MassText(entwurf, l), dip);
+            // Erst alle Linien, dann alle Beschriftungen: Endpunkte überdecken nie einen Wert.
+            if (blick.MasseAn)
+            {
+                foreach (var l in daten.Linien) Vorschau3D.Masslinie(dc, abb, l, Raum3D.MassText(entwurf, l), dip, false);
+                foreach (var l in daten.Linien) Vorschau3D.Masslinie(dc, abb, l, Raum3D.MassText(entwurf, l), dip, true);
+            }
         });
         var platzInhalt = V(10, Tx("Die 3D-Ansicht ist im Vollbild geöffnet.", 14, null, Farbe.Text2),
             new KapselKnopf("arrow.up.left.and.arrow.down.right", "Vollbild verlassen", () => blick.VollbildZu?.Invoke()));
