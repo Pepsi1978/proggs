@@ -243,6 +243,11 @@ extension Cad {
         var z1 = min(hoehe, bereiche.map { $0.z1 }.max()! + rand)
         if z0 < PROBE_SPLITTER { z0 = 0 }
         if hoehe - z1 < PROBE_SPLITTER { z1 = hoehe }
+        // Liegt eine Stufen- oder Bohrungskante knapp innerhalb des Bands, wandert die Schnittebene auf sie: sonst bliebe ein Absatz,
+        // dünner als PROBE_SPLITTER, der sich nicht drucken lässt (der Rand um das Merkmal ist ≥ 4 mm, bleibt also ≥ 2 mm).
+        let kanten = db.alle().flatMap { [$0.z0, $0.z1] }
+        if let k = kanten.filter({ $0 > z0 + EPS && $0 < z0 + PROBE_SPLITTER }).max() { z0 = k }
+        if let k = kanten.filter({ $0 < z1 - EPS && $0 > z1 - PROBE_SPLITTER }).min() { z1 = k }
         let band = z1 - z0
         if band <= EPS { return .abgelehnt("Dieser Bereich hat keine Höhe.") }
 

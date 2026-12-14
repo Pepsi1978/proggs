@@ -33,6 +33,28 @@ extension Cad {
 
         static func abstand(_ a: Double) -> Double { min(max(a, ABSTAND_MIN), ABSTAND_MAX) }
 
+        /**
+         * Zoomen um [faktor] (> 1 = näher). Liegt der bisherige Abstand außerhalb der üblichen Grenzen (nach 1:1), gilt er selbst als Grenze:
+         * Der Blick springt nie, er kann nur zurück in den üblichen Bereich.
+         */
+        static func zoomen(_ alt: Double, _ faktor: Double) -> Double {
+            min(max(alt / faktor, min(ABSTAND_MIN, alt)), max(ABSTAND_MAX, alt))
+        }
+
+        /**
+         * Öffnungswinkel im Maßstab 1:1: sehr eng (fast parallele Projektion), damit Vorder- und Rückseite eines Teils nahezu gleich groß
+         * erscheinen und 1:1 nicht nur in der Mittelebene stimmt (bei 3° weicht ein 30 mm hohes Teil oben um unter 2 % ab).
+         */
+        static let SICHTWINKEL_EINS = 3.0
+
+        /// Gleich große Darstellung beim Verlassen von 1:1: Abstand mit normalem Öffnungswinkel.
+        static func abstandNachEinsZuEins(_ a: Double) -> Double { a * tan(SICHTWINKEL_EINS * Double.pi / 360) / tan(SICHTWINKEL * Double.pi / 360) }
+
+        /// Nahebene: im engen 1:1-Winkel dicht vor das Teil (Einheitsgröße, Halbdiagonale < 0,9), sonst fest. Gute Tiefenauflösung.
+        static func nah(_ abstand: Double, _ sichtwinkel: Double) -> Double { sichtwinkel < SICHTWINKEL ? max(NAH, abstand - 1.5) : NAH }
+        /// Fernebene: wandert mit, damit auch weit entfernte (sehr kleine) Teile nie abgeschnitten werden.
+        static func fern(_ abstand: Double) -> Double { max(FERN, abstand + 2) }
+
         /// Normierung des Modells auf Einheitsgröße (1 / größte Kantenlänge der Netz-Grenzen).
         static func massstab(_ grenzen: [Float]) -> Double {
             // Wie am Handy erst in Float abziehen, dann nach Double.
@@ -46,7 +68,7 @@ extension Cad {
          * Nur Anzeige: Export und Geometrie bleiben unberührt.
          */
         static func abstandEinsZuEins(_ grenzen: [Float], _ hoehePx: Double, _ pxProMm: Double) -> Double {
-            let f = 1.0 / tan(SICHTWINKEL * Double.pi / 360)
+            let f = 1.0 / tan(SICHTWINKEL_EINS * Double.pi / 360)
             return max(NAH * 4, hoehePx / 2 * f * massstab(grenzen) / pxProMm)
         }
 
@@ -87,19 +109,21 @@ extension Cad {
         let abstand: Double
         let breite: Double
         let hoehe: Double
+        let sichtwinkel: Double
         let mitte: [Double]
         let massstab: Double
         let r: [Double]
         private let f: Double
         private let seiten: Double
 
-        init(_ grenzen: [Float], _ gier: Double, _ nick: Double, _ abstand: Double, _ breite: Double, _ hoehe: Double) {
-            self.gier = gier; self.nick = nick; self.abstand = abstand; self.breite = breite; self.hoehe = hoehe
+        init(_ grenzen: [Float], _ gier: Double, _ nick: Double, _ abstand: Double, _ breite: Double, _ hoehe: Double,
+             _ sichtwinkel: Double = Raum3D.SICHTWINKEL) {
+            self.gier = gier; self.nick = nick; self.abstand = abstand; self.breite = breite; self.hoehe = hoehe; self.sichtwinkel = sichtwinkel
             // Wie am Handy erst in Float addieren bzw. abziehen, dann nach Double.
             mitte = [Double(grenzen[0] + grenzen[3]) / 2.0, Double(grenzen[1] + grenzen[4]) / 2.0, Double(grenzen[2] + grenzen[5]) / 2.0]
             massstab = Raum3D.massstab(grenzen)
             r = Raum3D.drehung(gier, nick)
-            f = 1.0 / tan(Raum3D.SICHTWINKEL * Double.pi / 360)
+            f = 1.0 / tan(sichtwinkel * Double.pi / 360)
             seiten = hoehe > 0 ? breite / hoehe : 1.0
         }
 
@@ -113,7 +137,7 @@ extension Cad {
         func bild(_ x: Double, _ y: Double, _ z: Double) -> [Double]? {
             let s = sicht(x, y, z)
             let tiefe = abstand - s[2]
-            if tiefe < Raum3D.NAH { return nil }
+            if tiefe < Raum3D.nah(abstand, sichtwinkel) { return nil }
             let nx = f / seiten * s[0] / tiefe, ny = f * s[1] / tiefe
             return [(nx + 1) / 2 * breite, (1 - ny) / 2 * hoehe]
         }
@@ -162,15 +186,17 @@ extension Cad {
                 best = tt; bestId = t < netz.merkmal.count ? netz.merkmal[t] : -1
             }
         }
-        if best < Double.greatestFiniteMagnitude { return bestId }
+        if bestId >= 0 { return bestId }
+        // Blick durch eine Öffnung: Scheiben nur, wenn der Strahl gar nichts trifft.
         var bestS = Double.greatestFiniteMagnitude
-        for m in merkmale {
+        for m in merkmale where best == Double.greatestFiniteMagnitude {
             for s in m.scheiben where abs(d[2]) > 1e-12 {
                 let t = (s.z - o[2]) / d[2]
                 if t > 0 && t < bestS && hypot(o[0] + t * d[0] - s.x, o[1] + t * d[1] - s.y) <= s.r { bestS = t; bestId = m.id }
             }
         }
         if bestId >= 0 { return bestId }
+        // Knapp daneben (etwa auf die Fläche neben einem kleinen Loch): das nächste Merkmal innerhalb der Toleranz.
         var bestA = toleranz
         for m in merkmale {
             guard let a = m.anker, let b = abb.bild(a[0], a[1], a[2]) else { continue }

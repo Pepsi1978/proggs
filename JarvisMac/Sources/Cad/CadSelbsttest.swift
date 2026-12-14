@@ -171,7 +171,7 @@ extension Cad {
                 if case .abgelehnt = passprobe(ms, [0]) { pruef(true, "Passprobe Freiform abgelehnt") } else { pruef(false, "Passprobe Freiform nicht abgelehnt") }
                 // 1:1: 10 mm in der Mittelebene = 10 · pxProMm
                 let pxProMm = 420 / 25.4
-                let abb11 = Abbildung(b, 0, 90, Raum3D.abstandEinsZuEins(b, 2000, pxProMm), 1600, 2000)
+                let abb11 = Abbildung(b, 0, 90, Raum3D.abstandEinsZuEins(b, 2000, pxProMm), 1600, 2000, Raum3D.SICHTWINKEL_EINS)
                 let mm0 = abb11.mitte
                 let pa = abb11.bild(mm0[0] - 5, mm0[1], mm0[2])!, pb = abb11.bild(mm0[0] + 5, mm0[1], mm0[2])!
                 let strecke = hypot(pb[0] - pa[0], pb[1] - pa[1])
@@ -190,6 +190,39 @@ extension Cad {
                 pruef(fp.umriss.count == 4 && fp.front[1] == P2(1, 0.5), "Freiform aus Quell-JSON gelesen (Punkte als Liste und Objekt)")
             } else { pruef(false, "Freiform aus Quell-JSON nicht gelesen") }
             pruef(!drahtlinien(g, netz(g)).isEmpty, "Knickkanten der Halteplatte: \(drahtlinien(g, netz(g)).count / 6)")
+
+            // 10. Review-Korrekturen (ReviewFixTest in FreiformTest.kt)
+            pruef(nah(Raum3D.zoomen(20, 1.2), 20 / 1.2, 1e-12) && nah(Raum3D.zoomen(0.5, 1 / 1.2), 0.5 * 1.2, 1e-12) && nah(Raum3D.zoomen(1.3, 2), Raum3D.ABSTAND_MIN, 1e-12),
+                  "Zoomen nach 1:1 springt nicht")
+            if let gm = geometrie(maus()) {
+                let gr = netz(gm).grenzen()
+                let px = 420 / 25.4
+                let abbV = Abbildung(gr, 0, 0, Raum3D.abstandEinsZuEins(gr, 2000, px), 1600, 2000, Raum3D.SICHTWINKEL_EINS)
+                var werte: [Double] = []
+                for y in [0.0, 62.0] {
+                    if let a = abbV.bild(50, y, 20), let b = abbV.bild(60, y, 20) { werte.append(hypot(b[0] - a[0], b[1] - a[1])) }
+                }
+                pruef(werte.count == 2 && werte.allSatisfy { abs($0 - 10 * px) <= 10 * px * 0.02 },
+                      "1:1 vorn und hinten unter 2 % (\(werte.map { String(format: "%.2f", $0) }.joined(separator: " / ")) px, Soll \(String(format: "%.2f", 10 * px)))")
+            }
+            let kl = Entwurf(id: "t", name: "Platte", bauplan: .platte(Bauplan.Platte(l: "A", b: "B", h: "C", loecher: [Loch(d: "D", x: "E", y: "F")])),
+                             masse: [Mass(buchstabe: "A", name: "", wert: 100), Mass(buchstabe: "B", name: "", wert: 60), Mass(buchstabe: "C", name: "", wert: 5),
+                                     Mass(buchstabe: "D", name: "", wert: 3), Mass(buchstabe: "E", name: "", wert: 30), Mass(buchstabe: "F", name: "", wert: 30)])
+            if let gk = geometrie(kl) {
+                let nk = netz(gk)
+                let abbK = Abbildung(nk.grenzen(), 0, 90, 2.6, 1000, 800)
+                let pk = abbK.bild(30, 30, 5)!
+                let idK = treffer(nk, merkmale(gk), abbK, pk[0] + 12, pk[1], 28)
+                pruef(idK == 0, "Klick 12 pt neben kleines Loch wählt es (Merkmal \(idK))")
+            } else { pruef(false, "Kleine Lochplatte nicht baubar") }
+            let stufen = Entwurf(id: "s", name: "Stufen",
+                                 bauplan: .drehteil(Bauplan.Drehteil(stufen: [Stufe(d: "A", h: "B"), Stufe(d: "C", h: "D"), Stufe(d: "E", h: "F")], bohrungUnten: [], bohrungOben: [])),
+                                 masse: [Mass(buchstabe: "A", name: "", wert: 30), Mass(buchstabe: "B", name: "", wert: 10), Mass(buchstabe: "C", name: "", wert: 20),
+                                         Mass(buchstabe: "D", name: "", wert: 9.95), Mass(buchstabe: "E", name: "", wert: 24), Mass(buchstabe: "F", name: "", wert: 30.05)])
+            if case .ok(let ps) = passprobe(stufen, [0]), case .drehteil(let plan) = ps.geometrie.plan {
+                let hoehen = plan.stufen.map { ps.geometrie.werte[$0.h]! }
+                pruef(hoehen.allSatisfy { $0 >= PROBE_SPLITTER - 1e-9 }, "Kein Splitter am Bandrand (Stufenhöhen \(hoehen.map { mm($0) }.joined(separator: ", ")) mm)")
+            } else { pruef(false, "Passprobe Stufe 1 abgelehnt") }
 
             // 8. Zahlenformat wie am Handy
             pruef(mm(24.5) == "24,5" && mm(80) == "80" && mm(0.125) == "0,13" && mm(-0.001) == "0", "mm(): 24,5 · 80 · 0,13 · 0")

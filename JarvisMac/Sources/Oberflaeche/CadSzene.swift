@@ -32,9 +32,10 @@ extension Cad {
             einsZuEins ? Raum3D.abstandEinsZuEins(grenzen, hoehePt, pxProMm) : abstand
         }
 
-        /// Zoomen verlässt den Maßstab 1:1 ohne Sprung: vom gerade gezeigten Abstand aus weiter.
-        func einsZuEinsVerlassen() {
-            if einsZuEins { abstand = Raum3D.abstand(zuletztAbstand); einsZuEins = false }
+        /// Zoomen (> 1 = näher); im 1:1 vom gerade gezeigten Bild aus (gleich groß mit normalem Winkel), dann ist 1:1 aus.
+        func zoomen(_ faktor: Double, _ einsZuEinsAbstand: Double) {
+            if einsZuEins { abstand = Raum3D.abstandNachEinsZuEins(einsZuEinsAbstand); einsZuEins = false }
+            abstand = Raum3D.zoomen(abstand, faktor)
         }
         func umschalten(_ id: Int) { if auswahl.contains(id) { auswahl.remove(id) } else { auswahl.insert(id) } }
 
@@ -43,12 +44,13 @@ extension Cad {
         func runter() { nick = Raum3D.winkel(nick + Raum3D.SCHRITT) }
         func links() { gier = Raum3D.winkel(gier - Raum3D.SCHRITT * Raum3D.gierRichtung(nick)) }
         func rechts() { gier = Raum3D.winkel(gier + Raum3D.SCHRITT * Raum3D.gierRichtung(nick)) }
-        func naeher() { einsZuEinsVerlassen(); abstand = Raum3D.abstand(abstand / Raum3D.ZOOM_SCHRITT) }
-        func weiter() { einsZuEinsVerlassen(); abstand = Raum3D.abstand(abstand * Raum3D.ZOOM_SCHRITT) }
+        func naeher() { zoomen(Raum3D.ZOOM_SCHRITT, zuletztAbstand) }
+        func weiter() { zoomen(1 / Raum3D.ZOOM_SCHRITT, zuletztAbstand) }
 
         func abbildung(_ netz: Netz, _ groesse: CGSize, _ pxProMm: Double) -> Abbildung {
             let g = netz.grenzen()
-            return Abbildung(g, gier, nick, wirksamerAbstand(g, Double(groesse.height), pxProMm), Double(groesse.width), Double(groesse.height))
+            return Abbildung(g, gier, nick, wirksamerAbstand(g, Double(groesse.height), pxProMm), Double(groesse.width), Double(groesse.height),
+                             einsZuEins ? Raum3D.SICHTWINKEL_EINS : Raum3D.SICHTWINKEL)
         }
     }
 }
@@ -247,7 +249,13 @@ final class CadSzenenAnsicht: SCNView {
     func blickAnwenden() {
         guard let blick, let netz else { return }
         let abb = blick.abbildung(netz, bounds.size, pxProMm)
-        blick.zuletztAbstand = Cad.Raum3D.abstand(abb.abstand)
+        blick.zuletztAbstand = abb.abstand
+        // Kamera passend zur Abbildung: im 1:1 enger Winkel, Nah- und Fernebene wandern mit (kleine Teile verschwinden nie).
+        if let cam = kamera.camera {
+            if cam.fieldOfView != abb.sichtwinkel { cam.fieldOfView = abb.sichtwinkel }
+            cam.zNear = Cad.Raum3D.nah(abb.abstand, abb.sichtwinkel)
+            cam.zFar = Cad.Raum3D.fern(abb.abstand)
+        }
         let g = abb.glModell()
         modell.simdTransform = simd_float4x4(columns: (SIMD4(g[0], g[1], g[2], g[3]), SIMD4(g[4], g[5], g[6], g[7]),
                                                        SIMD4(g[8], g[9], g[10], g[11]), SIMD4(g[12], g[13], g[14], g[15])))
@@ -287,18 +295,16 @@ final class CadSzenenAnsicht: SCNView {
 
     override func scrollWheel(with e: NSEvent) {
         guard let blick, e.scrollingDeltaY != 0 else { return }
-        blick.einsZuEinsVerlassen()
         if e.hasPreciseScrollingDeltas {
             // Trackpad: viele kleine Schritte, darum stufenlos (etwa 1,2 je 10 Punkte).
-            blick.abstand = Cad.Raum3D.abstand(blick.abstand * pow(Cad.Raum3D.ZOOM_SCHRITT, -Double(e.scrollingDeltaY) / 10))
+            blick.zoomen(pow(Cad.Raum3D.ZOOM_SCHRITT, Double(e.scrollingDeltaY) / 10), blick.zuletztAbstand)
         } else if e.scrollingDeltaY > 0 { blick.naeher() } else { blick.weiter() }
     }
 
     override func magnify(with e: NSEvent) {
         guard let blick else { return }
-        blick.einsZuEinsVerlassen()
         let f = 1 + Double(e.magnification)
-        if f > 0.01 { blick.abstand = Cad.Raum3D.abstand(blick.abstand / f) }
+        if f > 0.01 { blick.zoomen(f, blick.zuletztAbstand) }
     }
 
     override func keyDown(with e: NSEvent) {

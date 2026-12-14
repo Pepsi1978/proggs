@@ -57,22 +57,24 @@ import SwiftUI
 
 /// Jede CAD-Ansicht ist ein eigenes Fenster „CAD-Ansicht: <Name> V<n>“.
 @MainActor enum CadFenster {
-    private static var offen: [NSWindow] = []
+    /// Offene Fenster je Kennung (Ablage-Eintrag und Version): Zwei Teile gleichen Namens und gleicher Version bleiben getrennt.
+    private static var offen: [String: NSWindow] = [:]
     private static var beobachter: [ObjectIdentifier: NSObjectProtocol] = [:]
 
     static func oeffnen(_ e: Cad.Entwurf) {
         let titel = "CAD-Ansicht: \(e.titel)"
-        if let w = offen.first(where: { $0.title == titel }) { w.makeKeyAndOrderFront(nil); return }
+        let kennung = "\(e.id)#\(e.version.map(String.init) ?? "-")"
+        if let w = offen[kennung] { w.makeKeyAndOrderFront(nil); return }
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = titel
         w.isReleasedWhenClosed = false
         w.contentMinSize = NSSize(width: 640, height: 520)
         w.contentViewController = NSHostingController(rootView: CadFensterAnsicht(entwurf: e))
         w.center()
-        offen.append(w)
+        offen[kennung] = w
         beobachter[ObjectIdentifier(w)] = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
             MainActor.assumeIsolated {
-                offen.removeAll { $0 === w }
+                if offen[kennung] === w { offen[kennung] = nil }
                 if let b = beobachter.removeValue(forKey: ObjectIdentifier(w)) { NotificationCenter.default.removeObserver(b) }
             }
         }
@@ -329,12 +331,18 @@ struct CadKalibrierDialog: View {
         _faktor = State(initialValue: CadKalibrierung.shared.faktor(blick.bildschirm))
     }
 
+    /// Größte Breite des Blatts: die Breite des Bildschirms, auf dem das Fenster liegt (abzüglich Rand).
+    private var platz: Double { Double(NSApp.keyWindow?.screen?.visibleFrame.width ?? NSScreen.main?.visibleFrame.width ?? 1200) * 0.9 - 40 }
+
     var body: some View {
-        let laenge = 85.6 * blick.ptProMmRoh * faktor
+        // Passt die Kartenbreite nicht (auch bei Faktor 1,25), dient die Kartenhöhe als Referenz.
+        let bezug = 85.6 * blick.ptProMmRoh * 1.25 <= platz * 0.95 ? 85.6 : 53.98
+        let laenge = bezug * blick.ptProMmRoh * faktor
         let farbe = CadFarben.geschaetzt
         VStack(alignment: .leading, spacing: 12) {
             Text("Bildschirmmaß kalibrieren").font(.jarvis(18, .semibold))
-            Text("Lege eine Bankkarte (85,6 mm breit) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 85,6 mm lang ist.")
+            Text(bezug > 60 ? "Lege eine Bankkarte (85,6 mm breit) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 85,6 mm lang ist."
+                 : "Lege eine Bankkarte hochkant (53,98 mm hoch) oder ein Lineal an die Linie und ziehe den Regler, bis die Linie genau 53,98 mm lang ist.")
                 .font(.jarvis(13)).foregroundStyle(Farbe.text2).fixedSize(horizontal: false, vertical: true)
             Text("Bildschirm: \(blick.bildschirm)").font(.jarvis(11)).foregroundStyle(Farbe.text3)
             Canvas { c, groesse in
@@ -349,7 +357,7 @@ struct CadKalibrierDialog: View {
             }
             .frame(height: 56)
             Slider(value: $faktor, in: 0.8...1.25)
-            Text("Korrektur: \(Cad.mm(((faktor - 1) * 1000).rounded() / 10)) %").font(.jarvis(12)).foregroundStyle(Farbe.text3)
+            Text("Korrektur: \(Cad.mm((faktor - 1) * 100)) %").font(.jarvis(12)).foregroundStyle(Farbe.text3)
             HStack(spacing: 8) {
                 Spacer()
                 KapselKnopf(symbol: "arrow.counterclockwise", titel: "Zurücksetzen") { CadKalibrierung.shared.zuruecksetzen(blick.bildschirm); schliessen() }
@@ -358,7 +366,7 @@ struct CadKalibrierDialog: View {
             }
         }
         .padding(20)
-        .frame(width: max(560, laenge + 60))
+        .frame(width: min(max(560, 85.6 * blick.ptProMmRoh * 1.25 + 60), max(560, platz)))
         .background(Farbe.grund2)
     }
 }
@@ -480,7 +488,7 @@ struct CadUeberlagerung: View {
         Canvas { c, groesse in
             let h = Double(groesse.height)
             let a = einsZuEins ? Cad.Raum3D.abstandEinsZuEins(grenzen, h, px) : abstand
-            let abb = Cad.Abbildung(grenzen, gier, nick, a, Double(groesse.width), h)
+            let abb = Cad.Abbildung(grenzen, gier, nick, a, Double(groesse.width), h, einsZuEins ? Cad.Raum3D.SICHTWINKEL_EINS : Cad.Raum3D.SICHTWINKEL)
             if draht {
                 var pfad = Path()
                 var i = 0
