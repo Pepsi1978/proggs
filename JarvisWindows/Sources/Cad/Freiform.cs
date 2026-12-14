@@ -10,7 +10,7 @@ namespace JarvisWindows;
 public static class CadFreiform
 {
     /// <summary>Was an einer Freiform gemessen und was geschätzt ist (Prüfung, Maßtabelle, Übergabe).</summary>
-    public const string FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper bleibt innerhalb der Silhouetten aus Draufsicht, Seiten- und Frontansicht (Übergänge weich gerundet, ebener Boden), keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL.";
+    public const string FREIFORM_HINWEIS = "Freiform: Nur die Gesamtmaße (Länge, Breite, Höhe) sind gemessen und verbindlich. Umriss, Konturen und Rundungen sind aus den Fotos geschätzt; der Körper folgt den Silhouetten aus Draufsicht, Seiten- und Frontansicht (Übergänge weich gerundet, ebener Boden) und ist auf die gemessenen Gesamtmaße skaliert, keine exakte Rekonstruktion. Verdeckte Teile (Unterseite, Hohlräume) sind nicht abgebildet. Kein STEP, nur 3MF/STL.";
 
     /// <summary>Winkelschritte um den Umriss und Ringe nach innen.</summary>
     public const int FREI_WINKEL = 144;
