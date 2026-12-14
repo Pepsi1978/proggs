@@ -500,6 +500,8 @@ struct CadUeberlagerung: View {
                 }
                 c.stroke(pfad, with: .color(drahtFarbe), lineWidth: 1.2)
             }
+            // Erst alle Linien mit Endpunkten, dann alle Beschriftungen: Endpunkte überdecken nie einen Wert.
+            var punkte: [(CGPoint, CGPoint, Color, Cad.MassText, Bool)] = []
             for (ml, t) in zip(linien, texte) {
                 guard let a = abb.bild(ml.a[0], ml.a[1], ml.a[2]), let b = abb.bild(ml.b[0], ml.b[1], ml.b[2]) else { continue }
                 let farbe: Color
@@ -513,11 +515,20 @@ struct CadUeberlagerung: View {
                 c.stroke(p, with: .color(farbe), lineWidth: 2)
                 c.fill(Path(ellipseIn: CGRect(x: pa.x - 3, y: pa.y - 3, width: 6, height: 6)), with: .color(farbe))
                 c.fill(Path(ellipseIn: CGRect(x: pb.x - 3, y: pb.y - 3, width: 6, height: 6)), with: .color(farbe))
-                let mitte = CGPoint(x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2)
+                punkte.append((pa, pb, farbe, t, ml.durchmesser))
+            }
+            for (pa, pb, farbe, t, durchmesser) in punkte {
                 let text = c.resolve(Text(t.text).font(.system(size: 13, weight: .bold)).foregroundColor(.white))
-                let g = text.measure(in: CGSize(width: 400, height: 40))
-                let hh: CGFloat = 20, rand: CGFloat = 6
-                c.fill(Path(roundedRect: CGRect(x: mitte.x - g.width / 2 - rand, y: mitte.y - hh / 2, width: g.width + 2 * rand, height: hh), cornerRadius: hh / 2), with: .color(farbe))
+                let w = text.measure(in: CGSize(width: 400, height: 40)).width
+                let hh: CGFloat = 20, pad: CGFloat = 6
+                // Kurze Linien und Durchmesser (Beschriftung läge über der Bohrung): Wert seitlich neben die Linie, nach oben.
+                let dx = pb.x - pa.x, dy = pb.y - pa.y
+                let laenge = hypot(dx, dy)
+                var nx: CGFloat = 0, ny: CGFloat = -1
+                if laenge > 1 { nx = -dy / laenge; ny = dx / laenge; if ny > 0 { nx = -nx; ny = -ny } }
+                let versatz: CGFloat = durchmesser || laenge < w + 2 * pad + 12 ? hh * 0.5 + 6 + abs(nx) * (w / 2 + pad) : 0
+                let mitte = CGPoint(x: (pa.x + pb.x) / 2 + nx * versatz, y: (pa.y + pb.y) / 2 + ny * versatz)
+                c.fill(Path(roundedRect: CGRect(x: mitte.x - w / 2 - pad, y: mitte.y - hh / 2, width: w + 2 * pad, height: hh), cornerRadius: hh / 2), with: .color(farbe))
                 c.draw(text, at: mitte, anchor: .center)
             }
         }
