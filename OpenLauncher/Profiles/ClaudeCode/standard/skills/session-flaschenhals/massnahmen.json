@@ -1329,6 +1329,38 @@
       "pruefung": "Nach 10 Sitzungen mit dotnet build/run: kein CS0103 zu File/Path/Directory mehr -> wirkt.",
       "ruecknahme": "Zeile '| 18 | `UseWPF` + ImplicitUsings' aus bugs/desktop/dotnet-csharp-kurzcheck.md entfernen.",
       "kosten": "kein Dauerkontext, eine Zeile im Almanach-Kurzcheck"
+    },
+    {
+      "id": "M73",
+      "titel": "handy-use: scroll dreht 3D-Ansicht im CAD Skill",
+      "datum": "2026-12-14T19:51",
+      "status": "aktiv",
+      "beleg": "Sitzung 5dd5831c: `H scroll down` über der GL-Fläche drehte die Maus kopfüber; Fehldeutung als Rendering-Fehler kostete ~4 min (Nachrechnen, Zusatztest).",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md (Absatz Jarvis-Tests, Satz „CAD Skill (14.12.2026)“)"
+      ],
+      "messbar": false,
+      "pruefung": "Von Hand: bei künftigen CAD-Gerätetests keine Fehldeutung durch gedrehte Ansicht.",
+      "ruecknahme": "Satz „CAD Skill (14.12.2026): `scroll` wischt …“ aus handy-use/SKILL.md entfernen.",
+      "kosten": "nur bei Bedarf gelesen"
+    },
+    {
+      "id": "M74",
+      "titel": "Mac-Sichttest: echte Klicks per CGEvent statt osascript",
+      "datum": "2026-12-14T19:51",
+      "status": "aktiv",
+      "beleg": "Sitzung 5dd5831c: osascript „click at“ erreichte die SceneKit-Fläche nicht (Auswahl blieb aus), eigenes CGEvent-Programm musste erst geschrieben werden (~2 min).",
+      "ort": [
+        "Werkzeuge/mac-klick/klick.swift",
+        "best-practices/desktop/swift-appkit.md (Abschnitt „Sichttest per Fernsteuerung“)"
+      ],
+      "plattform": [
+        "mac"
+      ],
+      "messbar": false,
+      "pruefung": "Von Hand: nächster Mac-Sichttest nutzt Werkzeuge/mac-klick ohne Neuschreiben.",
+      "ruecknahme": "Werkzeuge/mac-klick/ löschen und Abschnitt „Sichttest per Fernsteuerung (14.12.2026)“ aus best-practices/desktop/swift-appkit.md entfernen.",
+      "kosten": "kein Dauerkontext"
     }
   ]
 }

@@ -779,3 +779,6 @@ Geprueft gegen `~/proggs/TerminalVoiceOverlay-macOS` + `~/proggs/ClaudeCodexVoic
 - [ ] **Audio:** Tap-Format vom Node, `AVAudioEngineConfigurationChange` behandeln, kein `Thread.sleep`, UI auf Main (F)
 - [ ] **Build:** echtes Zertifikat, codesign zuletzt, KEIN `--deep` zum Signieren, `ditto` statt `zip`, stabile Bundle-ID (G)
 - [ ] Bei jedem neu erlebten Bug → Eintrag in `bugs/desktop/swift-appkit.md` + ggf. Best-Practice hier ergaenzen, Bezugstabelle synchron halten.
+
+## Sichttest per Fernsteuerung (14.12.2026)
+`osascript … click at {x, y}` erreicht nur Bedienelemente (Bedienungshilfe), nicht SceneKit-/SwiftUI-Canvas-Flächen; echte Klicks und Züge mit `Werkzeuge/mac-klick/klick.swift` (CGEvent, Koordinaten in Punkten = Bildschirmfoto-Pixel / 2).
