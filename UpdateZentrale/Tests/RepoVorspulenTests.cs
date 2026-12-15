@@ -265,6 +265,44 @@ public sealed class RepoVorspulenTests : IDisposable
     }
 
     [Fact]
+    public async Task Kollidiert_nur_der_modified_Stempel_einer_Notiz_spult_es_vor_und_behaelt_den_Inhalt()
+    {
+        // 15.12.2026: an uncommitted memory note and an incoming commit both restamped "modified:".
+        var kopf = "---\nname: n\nmetadata:\n  modified: {0}\n---\n";
+        var klon = KleinAufbauen(new() { ["notiz.md"] = string.Format(kopf, "alt") + "a\nb\nc\nd\ne\nf\n" },
+                                 new() { ["notiz.md"] = string.Format(kopf, "origin") + "a\nb\nc\nd\ne\nf\nANHANG\n" });
+        File.WriteAllText(Path.Combine(klon, "notiz.md"), string.Format(kopf, "lokal") + "a\nB-lokal\nc\nd\ne\nf\n");
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
+
+        Assert.Equal(0, lauf.ExitCode);
+        Assert.Equal(Git(klon, "rev-parse origin/main"), Git(klon, "rev-parse HEAD"));
+        var inhalt = File.ReadAllText(Path.Combine(klon, "notiz.md"));
+        Assert.Contains("B-lokal", inhalt);
+        Assert.Contains("ANHANG", inhalt);
+        Assert.DoesNotContain("<<<<<<<", inhalt);
+        Assert.Empty(Git(klon, "stash list"));
+    }
+
+    [Fact]
+    public async Task Echter_Inhaltskonflikt_neben_dem_Stempel_bleibt_abgelehnt_und_die_Datei_unveraendert()
+    {
+        var kopf = "---\nmodified: {0}\n---\n";
+        var klon = KleinAufbauen(new() { ["notiz.md"] = string.Format(kopf, "alt") + "x\n" },
+                                 new() { ["notiz.md"] = string.Format(kopf, "origin") + "y\n" });
+        var lokal = string.Format(kopf, "lokal") + "z\n";
+        File.WriteAllText(Path.Combine(klon, "notiz.md"), lokal);
+        var vorher = Git(klon, "rev-parse HEAD");
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
+
+        Assert.NotEqual(0, lauf.ExitCode);
+        Assert.Equal(vorher, Git(klon, "rev-parse HEAD"));
+        Assert.Equal(lokal, File.ReadAllText(Path.Combine(klon, "notiz.md")));
+        Assert.Empty(Git(klon, "stash list"));
+    }
+
+    [Fact]
     public async Task Konflikt_wird_auch_mit_autocrlf_Warnungen_vorhergesagt()
     {
         // This checkout runs with core.autocrlf=true: git adds "warning: in the working copy of ..." to the

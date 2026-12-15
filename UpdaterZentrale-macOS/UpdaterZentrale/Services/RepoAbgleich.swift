@@ -101,10 +101,34 @@ actor RepoAbgleich {
 
         if let repariert = await halbesVorspulenVollenden(wurzel, protokoll) { return repariert }
 
+        // Ein kollidierender Autostash hinterlaesst Konfliktmarker in fremder, unfertiger Arbeit und parkt
+        // sie im Stash (Windows 12.12.2026): vorher vorhersagen und dann nichts anfassen. Kollidiert nur
+        // die Frontmatter-Zeile "modified:" einer Notiz (Claude-Gedaechtnis, Windows 15.12.2026), wird nur
+        // sie an HEAD angeglichen; bleibt danach ein echter Konflikt, bekommt die Datei ihre Bytes zurueck.
+        var kollidiert = await ueberschneidung(wurzel)
+        if !kollidiert.isEmpty {
+            let angeglichen = await stempelAngleichen(wurzel, kollidiert)
+            if !angeglichen.isEmpty {
+                kollidiert = await ueberschneidung(wurzel)
+                if !kollidiert.isEmpty {
+                    stempelZuruecksetzen(wurzel, angeglichen)
+                } else {
+                    berichten(protokoll, "repo.stempel", "Nur die Zeitstempel-Zeile „modified:“ kollidierte ("
+                              + angeglichen.map(\.pfad).joined(separator: ", ")
+                              + "): an den Stand von HEAD angeglichen, der übrige lokale Inhalt bleibt.")
+                }
+            }
+            if !kollidiert.isEmpty {
+                return BefehlErgebnis(exitCode: 1, ausgabe: ueberschneidungText + kollidiert.prefix(5).joined(separator: ", ")
+                                      + (kollidiert.count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.",
+                                      abgelaufen: false)
+            }
+        }
+
         let mitStash = await Kommandozeile.ausfuehren(git, ["merge", "--ff-only", "--quiet", "--autostash", "@{u}"],
                                                       zeitlimit: vorspulZeitlimit, arbeitsverzeichnis: wurzel)
         // git meldet hier Erfolg: Der Baum steht auf dem Upstream, die lokalen Aenderungen warten im Stash.
-        if mitStash.exitCode == 0, mitStash.ausgabe.localizedCaseInsensitiveContains(stashKonflikt) {
+        if mitStash.exitCode == 0, meldetStashKonflikt(mitStash.ausgabe) {
             // Kollidierten nur Laufzeitdateien und sind sie aufgeloest, ist der Stash vollstaendig angewendet:
             // dann ist das Vorspulen gelungen, und der Stash-Eintrag waere nur noch eine doppelte Kopie.
             if await laufzeitdateienEntkonflikten(wurzel, protokoll) {
@@ -118,7 +142,90 @@ actor RepoAbgleich {
         return mitStash
     }
 
-    private static let stashKonflikt = "safe in the stash"
+    /// git bis 2.55: "safe in the stash"; git 2.56: "applying them resulted in conflicts" (Windows 12.12.2026).
+    private static let stashKonflikte = ["safe in the stash", "resulted in conflicts"]
+
+    static func meldetStashKonflikt(_ ausgabe: String) -> Bool {
+        stashKonflikte.contains { merkmal in ausgabe.localizedCaseInsensitiveContains(merkmal) }
+    }
+
+    static let ueberschneidungText = "Lokale Änderungen stehen im Konflikt mit den neuen Commits: "
+
+    /// Dateien, in denen die lokalen Aenderungen auf den neuen Commits wirklich kollidieren wuerden,
+    /// ohne Laufzeitdateien: der Dreiwege-Merge des Autostashs, vorhergesagt ohne Arbeitsbaum oder
+    /// Stash-Liste anzufassen (`git stash create` + `git merge-tree`). Leer, wenn nichts kollidiert oder
+    /// git es nicht sagen kann (aeltere git-Fassung ohne --merge-base): dann entscheidet der Autostash.
+    /// 1:1-Port von RepoAbgleich.UeberschneidungAsync.
+    private static func ueberschneidung(_ wurzel: String) async -> [String] {
+        let git = "/usr/bin/git"
+        let stash = await Kommandozeile.ausfuehren(git, ["stash", "create"], zeitlimit: 120, arbeitsverzeichnis: wurzel)
+        guard stash.exitCode == 0, let lokal = gitZeilen(stash.ausgabe).first(where: istObjektId) else { return [] }
+        let probe = await Kommandozeile.ausfuehren(git, ["merge-tree", "--write-tree", "--name-only", "--no-messages",
+                                                         "--merge-base=HEAD", lokal, "@{u}"],
+                                                   zeitlimit: 120, arbeitsverzeichnis: wurzel)
+        guard probe.exitCode == 1 else { return [] }
+        var gesehen = Set<String>()
+        return gitZeilen(probe.ausgabe).filter { zeile in
+            !istObjektId(zeile) && !laufzeitdateien.contains(zeile) && gesehen.insert(zeile).inserted
+        }
+    }
+
+    /// Die Zeilen einer git-Antwort ohne git-eigene Hinweise (warning/hint/error/fatal).
+    private static func gitZeilen(_ text: String) -> [String] {
+        let hinweise = ["warning:", "hint:", "error:", "fatal:"]
+        return text.split(separator: "\n")
+            .map { teil in teil.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { zeile in !zeile.isEmpty && !hinweise.contains { hinweis in zeile.lowercased().hasPrefix(hinweis) } }
+    }
+
+    private static func istObjektId(_ zeile: String) -> Bool {
+        (zeile.count == 40 || zeile.count == 64) && zeile.allSatisfy { zeichen in "0123456789abcdef".contains(zeichen) }
+    }
+
+    /// Die erste "modified:"-Zeile eines fuehrenden YAML-Frontmatters, ohne Zeilenumbruch.
+    private static let stempelMuster = try! NSRegularExpression(
+        pattern: #"\A---\r?\n(?:(?!---\r?\n)[^\r\n]*\r?\n)*?([ \t]*modified:[^\r\n]*)"#)
+
+    private static func stempelZeile(_ text: String) -> Range<String.Index>? {
+        guard let treffer = stempelMuster.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        return Range(treffer.range(at: 1), in: text)
+    }
+
+    /// Der lokale Text mit der "modified:"-Zeile von HEAD; nil, wenn eine Seite keine hat oder beide gleich sind.
+    static func stempelAngleichen(lokal: String, head: String) -> String? {
+        guard let l = stempelZeile(lokal), let h = stempelZeile(head) else { return nil }
+        let ziel = String(head[h])
+        guard String(lokal[l]) != ziel else { return nil }
+        return lokal.replacingCharacters(in: l, with: ziel)
+    }
+
+    private struct Angeglichen { let pfad: String; let vorher: Data; let nachher: Data }
+
+    private static func stempelAngleichen(_ wurzel: String, _ kollidiert: [String]) async -> [Angeglichen] {
+        var ergebnis: [Angeglichen] = []
+        for pfad in kollidiert where pfad.lowercased().hasSuffix(".md") {
+            let url = URL(fileURLWithPath: wurzel).appendingPathComponent(pfad)
+            guard let vorher = try? Data(contentsOf: url) else { continue }
+            let head = await Kommandozeile.ausfuehren("/usr/bin/git", ["show", "HEAD:\(pfad)"],
+                                                      zeitlimit: 60, arbeitsverzeichnis: wurzel)
+            guard head.exitCode == 0 else { continue }
+            let bom = vorher.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+            guard let text = String(data: vorher.dropFirst(bom), encoding: .utf8),
+                  let neu = stempelAngleichen(lokal: text, head: head.ausgabe) else { continue }
+            let nachher = vorher.prefix(bom) + Data(neu.utf8)
+            guard (try? nachher.write(to: url)) != nil else { continue }
+            ergebnis.append(Angeglichen(pfad: pfad, vorher: vorher, nachher: nachher))
+        }
+        return ergebnis
+    }
+
+    /// Gibt den Dateien ihre genauen Bytes zurueck, ausser jemand hat sie inzwischen geschrieben.
+    private static func stempelZuruecksetzen(_ wurzel: String, _ angeglichen: [Angeglichen]) {
+        for eintrag in angeglichen {
+            let url = URL(fileURLWithPath: wurzel).appendingPathComponent(eintrag.pfad)
+            if (try? Data(contentsOf: url)) == eintrag.nachher { try? eintrag.vorher.write(to: url) }
+        }
+    }
 
     static let fremderVorgang = "Ein anderer Git-Vorgang läuft noch im Repo: "
     static let offeneKonflikteText = "Im Arbeitsbaum stehen ungelöste Konflikte: "
@@ -257,7 +364,10 @@ actor RepoAbgleich {
         if lauf.ausgabe.hasPrefix(offeneKonflikteText) {
             return "im Arbeitsbaum stehen ungelöste Konflikte einer anderen Sitzung – erst auflösen, nichts angefasst"
         }
-        if lauf.ausgabe.localizedCaseInsensitiveContains(stashKonflikt) {
+        if lauf.ausgabe.hasPrefix(ueberschneidungText) {
+            return "lokale Änderungen stehen im Konflikt mit den neuen Commits – nichts angefasst"
+        }
+        if meldetStashKonflikt(lauf.ausgabe) {
             return "lokale Änderungen kollidieren mit den neuen Commits, sie liegen jetzt im Git-Stash"
         }
         return lauf.ausgabe.localizedCaseInsensitiveContains("index.lock")

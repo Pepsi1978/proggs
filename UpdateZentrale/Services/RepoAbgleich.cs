@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace UpdateZentrale.Services;
 
@@ -133,9 +134,25 @@ public static class RepoAbgleich
         // A conflicting autostash leaves conflict markers in the conflicting files and parks the local
         // work in the stash: in a working tree shared with parallel sessions that is someone else's
         // unfinished file (12.12.2026). Refuse up front instead; runtime files are resolved below.
-        if (await UeberschneidungAsync(repoWurzel, abbruch) is { Count: > 0 } kollidiert)
-            return new BefehlErgebnis(1, Ueberschneidung + string.Join(", ", kollidiert.Take(5))
-                                         + (kollidiert.Count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.", false);
+        var kollidiert = await UeberschneidungAsync(repoWurzel, abbruch);
+        if (kollidiert.Count > 0)
+        {
+            // Claude's memory files restamp "modified:" in their frontmatter on every write: two machines
+            // changing the same note always collide on that one line, and the uncommitted note then
+            // blocked every update for good (15.12.2026). Only that line is aligned with HEAD, and only
+            // when nothing else conflicts afterwards; otherwise the file gets its exact bytes back.
+            var angeglichen = await StempelAngleichenAsync(repoWurzel, kollidiert, abbruch);
+            if (angeglichen.Count > 0)
+            {
+                kollidiert = await UeberschneidungAsync(repoWurzel, abbruch);
+                if (kollidiert.Count > 0) StempelZuruecksetzen(repoWurzel, angeglichen);
+                else Berichten(protokoll, "repo.stempel", "Nur die Zeitstempel-Zeile „modified:“ kollidierte ("
+                                                         + string.Join(", ", angeglichen.Select(a => a.Pfad)) + "): an den Stand von HEAD angeglichen, der übrige lokale Inhalt bleibt.");
+            }
+            if (kollidiert.Count > 0)
+                return new BefehlErgebnis(1, Ueberschneidung + string.Join(", ", kollidiert.Take(5))
+                                             + (kollidiert.Count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.", false);
+        }
 
         var mitStash = await Kommandozeile.AusfuehrenAsync("git", "merge --ff-only --quiet --autostash @{u}",
             VorspulZeitlimit, repoWurzel, abbruch);
@@ -300,6 +317,72 @@ public static class RepoAbgleich
         // Output: the tree id, then one conflicted path per line.
         return GitZeilen(probe.Ausgabe).Where(d => !IstObjektId(d) && !IstLaufzeitdatei(d))
                                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>The first "modified:" line of a leading YAML frontmatter, without its line break.</summary>
+    private static readonly Regex StempelZeile =
+        new(@"\A---\r?\n(?:(?!---\r?\n)[^\r\n]*\r?\n)*?(?<zeile>[ \t]*modified:[^\r\n]*)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The local text with its frontmatter "modified:" line replaced by HEAD's; null when either has
+    /// none or they are equal. Nothing else of the text changes.
+    /// </summary>
+    internal static string? StempelAngleichen(string lokal, string head)
+    {
+        var l = StempelZeile.Match(lokal);
+        var h = StempelZeile.Match(head);
+        if (!l.Success || !h.Success) return null;
+        var zeile = l.Groups["zeile"];
+        var ziel = h.Groups["zeile"].Value;
+        return zeile.Value == ziel ? null : lokal[..zeile.Index] + ziel + lokal[(zeile.Index + zeile.Length)..];
+    }
+
+    internal sealed record Angeglichen(string Pfad, byte[] Vorher, byte[] Nachher);
+
+    /// <summary>Aligns the "modified:" stamp of the colliding Markdown files with HEAD; returns what it changed.</summary>
+    private static async Task<List<Angeglichen>> StempelAngleichenAsync(string repoWurzel, List<string> kollidiert,
+                                                                       CancellationToken abbruch)
+    {
+        var ergebnis = new List<Angeglichen>();
+        foreach (var pfad in kollidiert)
+        {
+            var datei = Path.Combine(repoWurzel, pfad);
+            if (!pfad.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || !File.Exists(datei)) continue;
+            var head = await Kommandozeile.AusfuehrenAsync("git", $"show \"HEAD:{pfad}\"", TimeSpan.FromMinutes(1), repoWurzel, abbruch);
+            if (head.ExitCode != 0) continue;
+            try
+            {
+                var vorher = await File.ReadAllBytesAsync(datei, abbruch);
+                var bom = vorher.Length >= 3 && vorher[0] == 0xEF && vorher[1] == 0xBB && vorher[2] == 0xBF ? 3 : 0;
+                var neu = StempelAngleichen(Encoding.UTF8.GetString(vorher, bom, vorher.Length - bom), head.Ausgabe ?? "");
+                if (neu is null) continue;
+                var nachher = vorher.Take(bom).Concat(new UTF8Encoding(false).GetBytes(neu)).ToArray();
+                await File.WriteAllBytesAsync(datei, nachher, abbruch);
+                ergebnis.Add(new Angeglichen(pfad, vorher, nachher));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Diagnose.Gefangen(ex, "repo", Schwere.Warnung);
+            }
+        }
+        return ergebnis;
+    }
+
+    /// <summary>Gives the files their exact bytes back, unless someone wrote them meanwhile.</summary>
+    private static void StempelZuruecksetzen(string repoWurzel, List<Angeglichen> angeglichen)
+    {
+        foreach (var a in angeglichen)
+        {
+            var datei = Path.Combine(repoWurzel, a.Pfad);
+            try
+            {
+                if (File.ReadAllBytes(datei).AsSpan().SequenceEqual(a.Nachher)) File.WriteAllBytes(datei, a.Vorher);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Diagnose.Gefangen(ex, "repo", Schwere.Warnung);
+            }
+        }
     }
 
     /// <summary>The lines of a git answer without git's own notes (warning/hint/error), which Ausgabe also carries.</summary>
