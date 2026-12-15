@@ -134,20 +134,35 @@ public static class RepoAbgleich
         // A conflicting autostash leaves conflict markers in the conflicting files and parks the local
         // work in the stash: in a working tree shared with parallel sessions that is someone else's
         // unfinished file (12.12.2026). Refuse up front instead; runtime files are resolved below.
-        var kollidiert = await UeberschneidungAsync(repoWurzel, abbruch);
+        var kollidiert = await UeberschneidungAsync(repoWurzel, abbruch) ?? [];
         if (kollidiert.Count > 0)
         {
             // Claude's memory files restamp "modified:" in their frontmatter on every write: two machines
             // changing the same note always collide on that one line, and the uncommitted note then
             // blocked every update for good (15.12.2026). Only that line is aligned with HEAD, and only
-            // when nothing else conflicts afterwards; otherwise the file gets its exact bytes back.
-            var angeglichen = await StempelAngleichenAsync(repoWurzel, kollidiert, abbruch);
-            if (angeglichen.Count > 0)
+            // when the re-check proves nothing else conflicts; otherwise the file gets its exact bytes back.
+            var angeglichen = new List<Angeglichen>();
+            var sauber = false;
+            try
             {
-                kollidiert = await UeberschneidungAsync(repoWurzel, abbruch);
-                if (kollidiert.Count > 0) StempelZuruecksetzen(repoWurzel, angeglichen);
-                else Berichten(protokoll, "repo.stempel", "Nur die Zeitstempel-Zeile „modified:“ kollidierte ("
-                                                         + string.Join(", ", angeglichen.Select(a => a.Pfad)) + "): an den Stand von HEAD angeglichen, der übrige lokale Inhalt bleibt.");
+                angeglichen = await StempelAngleichenAsync(repoWurzel, kollidiert, abbruch);
+                if (angeglichen.Count > 0 && !abbruch.IsCancellationRequested)
+                {
+                    // null = git could not tell (lock, timeout, cancel): no proof, so treated as a conflict.
+                    var nochmal = await UeberschneidungAsync(repoWurzel, abbruch);
+                    sauber = nochmal is { Count: 0 } && !abbruch.IsCancellationRequested;
+                    if (nochmal is { Count: > 0 }) kollidiert = nochmal;
+                }
+            }
+            finally
+            {
+                if (!sauber && angeglichen.Count > 0) StempelZuruecksetzen(repoWurzel, angeglichen);
+            }
+            if (sauber)
+            {
+                Berichten(protokoll, "repo.stempel", "Nur die Zeitstempel-Zeile „modified:“ kollidierte ("
+                                                     + string.Join(", ", angeglichen.Select(a => a.Pfad)) + "): an den Stand von HEAD angeglichen, der übrige lokale Inhalt bleibt.");
+                kollidiert = [];
             }
             if (kollidiert.Count > 0)
                 return new BefehlErgebnis(1, Ueberschneidung + string.Join(", ", kollidiert.Take(5))
@@ -301,19 +316,23 @@ public static class RepoAbgleich
     /// runtime files excepted -- the autostash's own three-way merge, predicted without touching the
     /// working tree or the stash list (`git stash create` + `git merge-tree`). The same file changed
     /// at different places merges cleanly and must still fast-forward: shared files like
-    /// .claude/agent-memory/shared/* are changed locally almost always. Empty when nothing conflicts
-    /// or git cannot tell (then git's own answer and the conflict check after the merge decide).
+    /// .claude/agent-memory/shared/* are changed locally almost always. Empty when nothing conflicts;
+    /// null when git cannot tell (then git's own answer and the conflict check after the merge decide).
     /// </summary>
-    private static async Task<List<string>> UeberschneidungAsync(string repoWurzel, CancellationToken abbruch)
+    private static async Task<List<string>?> UeberschneidungAsync(string repoWurzel, CancellationToken abbruch)
     {
         var limit = TimeSpan.FromMinutes(2);
         var stash = await Kommandozeile.AusfuehrenAsync("git", "stash create", limit, repoWurzel, abbruch);
+        if (stash.ExitCode != 0 || stash.Abgelaufen || stash.Abgebrochen) return null;
         // Ausgabe carries stderr too: with core.autocrlf git adds "warning: in the working copy of …" lines.
         var lokal = GitZeilen(stash.Ausgabe).FirstOrDefault(IstObjektId);
-        if (stash.ExitCode != 0 || lokal is null) return [];
+        if (lokal is null) return [];   // no local changes at all
+        // Unquoted paths: a note under a folder with an umlaut must still be found on disk.
         var probe = await Kommandozeile.AusfuehrenAsync("git",
-            "merge-tree --write-tree --name-only --no-messages --merge-base=HEAD " + lokal + " @{u}", limit, repoWurzel, abbruch);
-        if (probe.ExitCode != 1) return [];
+            "-c core.quotePath=false merge-tree --write-tree --name-only --no-messages --merge-base=HEAD " + lokal + " @{u}",
+            limit, repoWurzel, abbruch);
+        if (probe.ExitCode == 0 && !probe.Abgelaufen && !probe.Abgebrochen) return [];
+        if (probe.ExitCode != 1 || probe.Abgelaufen || probe.Abgebrochen) return null;
         // Output: the tree id, then one conflicted path per line.
         return GitZeilen(probe.Ausgabe).Where(d => !IstObjektId(d) && !IstLaufzeitdatei(d))
                                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -323,21 +342,24 @@ public static class RepoAbgleich
     private static readonly Regex StempelZeile =
         new(@"\A---\r?\n(?:(?!---\r?\n)[^\r\n]*\r?\n)*?(?<zeile>[ \t]*modified:[^\r\n]*)", RegexOptions.Compiled);
 
+    private static readonly Regex StempelAllein = new(@"^[ \t]*modified:[^\r\n]*$", RegexOptions.Compiled);
+
     /// <summary>
-    /// The local text with its frontmatter "modified:" line replaced by HEAD's; null when either has
-    /// none or they are equal. Nothing else of the text changes.
+    /// The local text with its frontmatter "modified:" line replaced by <paramref name="headZeile"/>;
+    /// null when the text has none, the given line is no stamp line or both are equal. Nothing else changes.
     /// </summary>
-    internal static string? StempelAngleichen(string lokal, string head)
+    internal static string? StempelAngleichen(string lokal, string headZeile)
     {
+        var ziel = headZeile.TrimEnd('\r', '\n');
         var l = StempelZeile.Match(lokal);
-        var h = StempelZeile.Match(head);
-        if (!l.Success || !h.Success) return null;
+        if (!l.Success || !StempelAllein.IsMatch(ziel)) return null;
         var zeile = l.Groups["zeile"];
-        var ziel = h.Groups["zeile"].Value;
         return zeile.Value == ziel ? null : lokal[..zeile.Index] + ziel + lokal[(zeile.Index + zeile.Length)..];
     }
 
     internal sealed record Angeglichen(string Pfad, byte[] Vorher, byte[] Nachher);
+
+    private static readonly UTF8Encoding StrengesUtf8 = new(false, throwOnInvalidBytes: true);
 
     /// <summary>Aligns the "modified:" stamp of the colliding Markdown files with HEAD; returns what it changed.</summary>
     private static async Task<List<Angeglichen>> StempelAngleichenAsync(string repoWurzel, List<string> kollidiert,
@@ -346,19 +368,32 @@ public static class RepoAbgleich
         var ergebnis = new List<Angeglichen>();
         foreach (var pfad in kollidiert)
         {
+            if (abbruch.IsCancellationRequested) break;
             var datei = Path.Combine(repoWurzel, pfad);
             if (!pfad.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || !File.Exists(datei)) continue;
-            var head = await Kommandozeile.AusfuehrenAsync("git", $"show \"HEAD:{pfad}\"", TimeSpan.FromMinutes(1), repoWurzel, abbruch);
-            if (head.ExitCode != 0) continue;
+            // Only HEAD's stamp line, not the whole note: every command's output lands in the diagnostics log.
+            var head = await Kommandozeile.AusfuehrenAsync("git",
+                $"-c core.quotePath=false grep -h -m 1 -E \"^[[:blank:]]*modified:\" HEAD -- \"{pfad}\"",
+                TimeSpan.FromMinutes(1), repoWurzel, abbruch);
+            if (head.ExitCode != 0 || head.Abgelaufen || head.Abgebrochen) continue;
+            var headZeile = (head.Ausgabe ?? "").Split('\n').Select(z => z.TrimEnd('\r')).FirstOrDefault(StempelAllein.IsMatch);
+            if (headZeile is null) continue;
             try
             {
-                var vorher = await File.ReadAllBytesAsync(datei, abbruch);
+                // Read, change and write in one short step, without the token: a cancel must never
+                // leave a half-written note, and nothing slow runs between reading and writing.
+                var vorher = File.ReadAllBytes(datei);
                 var bom = vorher.Length >= 3 && vorher[0] == 0xEF && vorher[1] == 0xBB && vorher[2] == 0xBF ? 3 : 0;
-                var neu = StempelAngleichen(Encoding.UTF8.GetString(vorher, bom, vorher.Length - bom), head.Ausgabe ?? "");
+                // Strict: a note that is not valid UTF-8 would come back with U+FFFD for every umlaut.
+                var neu = StempelAngleichen(StrengesUtf8.GetString(vorher, bom, vorher.Length - bom), headZeile);
                 if (neu is null) continue;
-                var nachher = vorher.Take(bom).Concat(new UTF8Encoding(false).GetBytes(neu)).ToArray();
-                await File.WriteAllBytesAsync(datei, nachher, abbruch);
+                var nachher = vorher.Take(bom).Concat(StrengesUtf8.GetBytes(neu)).ToArray();
+                File.WriteAllBytes(datei, nachher);
                 ergebnis.Add(new Angeglichen(pfad, vorher, nachher));
+            }
+            catch (DecoderFallbackException ex)
+            {
+                Diagnose.Gefangen(ex, "repo", Schwere.Debug);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

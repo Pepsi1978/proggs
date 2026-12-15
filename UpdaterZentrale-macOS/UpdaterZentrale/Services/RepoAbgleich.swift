@@ -105,14 +105,17 @@ actor RepoAbgleich {
         // sie im Stash (Windows 12.12.2026): vorher vorhersagen und dann nichts anfassen. Kollidiert nur
         // die Frontmatter-Zeile "modified:" einer Notiz (Claude-Gedaechtnis, Windows 15.12.2026), wird nur
         // sie an HEAD angeglichen; bleibt danach ein echter Konflikt, bekommt die Datei ihre Bytes zurueck.
-        var kollidiert = await ueberschneidung(wurzel)
+        var kollidiert = await ueberschneidung(wurzel) ?? []
         if !kollidiert.isEmpty {
             let angeglichen = await stempelAngleichen(wurzel, kollidiert)
             if !angeglichen.isEmpty {
-                kollidiert = await ueberschneidung(wurzel)
-                if !kollidiert.isEmpty {
+                // nil = git kann es nicht sagen (Sperre, Zeitlimit): kein Beweis, gilt als Konflikt.
+                let nochmal = await ueberschneidung(wurzel)
+                if nochmal?.isEmpty != true {
                     stempelZuruecksetzen(wurzel, angeglichen)
+                    if let nochmal { kollidiert = nochmal }
                 } else {
+                    kollidiert = []
                     berichten(protokoll, "repo.stempel", "Nur die Zeitstempel-Zeile „modified:“ kollidierte ("
                               + angeglichen.map(\.pfad).joined(separator: ", ")
                               + "): an den Stand von HEAD angeglichen, der übrige lokale Inhalt bleibt.")
@@ -153,17 +156,20 @@ actor RepoAbgleich {
 
     /// Dateien, in denen die lokalen Aenderungen auf den neuen Commits wirklich kollidieren wuerden,
     /// ohne Laufzeitdateien: der Dreiwege-Merge des Autostashs, vorhergesagt ohne Arbeitsbaum oder
-    /// Stash-Liste anzufassen (`git stash create` + `git merge-tree`). Leer, wenn nichts kollidiert oder
-    /// git es nicht sagen kann (aeltere git-Fassung ohne --merge-base): dann entscheidet der Autostash.
-    /// 1:1-Port von RepoAbgleich.UeberschneidungAsync.
-    private static func ueberschneidung(_ wurzel: String) async -> [String] {
+    /// Stash-Liste anzufassen (`git stash create` + `git merge-tree`). Leer, wenn nichts kollidiert; nil,
+    /// wenn git es nicht sagen kann (Sperre, Zeitlimit, aeltere git-Fassung ohne --merge-base): dann
+    /// entscheidet der Autostash. 1:1-Port von RepoAbgleich.UeberschneidungAsync.
+    private static func ueberschneidung(_ wurzel: String) async -> [String]? {
         let git = "/usr/bin/git"
         let stash = await Kommandozeile.ausfuehren(git, ["stash", "create"], zeitlimit: 120, arbeitsverzeichnis: wurzel)
-        guard stash.exitCode == 0, let lokal = gitZeilen(stash.ausgabe).first(where: istObjektId) else { return [] }
-        let probe = await Kommandozeile.ausfuehren(git, ["merge-tree", "--write-tree", "--name-only", "--no-messages",
-                                                         "--merge-base=HEAD", lokal, "@{u}"],
+        guard stash.exitCode == 0, !stash.abgelaufen else { return nil }
+        guard let lokal = gitZeilen(stash.ausgabe).first(where: istObjektId) else { return [] }
+        // Unmaskierte Pfade: eine Notiz unter einem Ordner mit Umlaut muss auf der Platte gefunden werden.
+        let probe = await Kommandozeile.ausfuehren(git, ["-c", "core.quotePath=false", "merge-tree", "--write-tree",
+                                                         "--name-only", "--no-messages", "--merge-base=HEAD", lokal, "@{u}"],
                                                    zeitlimit: 120, arbeitsverzeichnis: wurzel)
-        guard probe.exitCode == 1 else { return [] }
+        if probe.exitCode == 0, !probe.abgelaufen { return [] }
+        guard probe.exitCode == 1, !probe.abgelaufen else { return nil }
         var gesehen = Set<String>()
         return gitZeilen(probe.ausgabe).filter { zeile in
             !istObjektId(zeile) && !laufzeitdateien.contains(zeile) && gesehen.insert(zeile).inserted
@@ -191,11 +197,17 @@ actor RepoAbgleich {
         return Range(treffer.range(at: 1), in: text)
     }
 
-    /// Der lokale Text mit der "modified:"-Zeile von HEAD; nil, wenn eine Seite keine hat oder beide gleich sind.
-    static func stempelAngleichen(lokal: String, head: String) -> String? {
-        guard let l = stempelZeile(lokal), let h = stempelZeile(head) else { return nil }
-        let ziel = String(head[h])
-        guard String(lokal[l]) != ziel else { return nil }
+    private static let stempelAllein = try! NSRegularExpression(pattern: #"^[ \t]*modified:[^\r\n]*$"#)
+
+    private static func istStempelZeile(_ zeile: String) -> Bool {
+        stempelAllein.firstMatch(in: zeile, range: NSRange(zeile.startIndex..., in: zeile)) != nil
+    }
+
+    /// Der lokale Text mit `headZeile` als "modified:"-Zeile; nil, wenn der Text keine hat, die Zeile
+    /// keine Stempelzeile ist oder beide gleich sind. Sonst aendert sich nichts.
+    static func stempelAngleichen(lokal: String, headZeile: String) -> String? {
+        let ziel = headZeile.trimmingCharacters(in: CharacterSet(charactersIn: "\r\n"))
+        guard let l = stempelZeile(lokal), istStempelZeile(ziel), String(lokal[l]) != ziel else { return nil }
         return lokal.replacingCharacters(in: l, with: ziel)
     }
 
@@ -205,13 +217,20 @@ actor RepoAbgleich {
         var ergebnis: [Angeglichen] = []
         for pfad in kollidiert where pfad.lowercased().hasSuffix(".md") {
             let url = URL(fileURLWithPath: wurzel).appendingPathComponent(pfad)
-            guard let vorher = try? Data(contentsOf: url) else { continue }
-            let head = await Kommandozeile.ausfuehren("/usr/bin/git", ["show", "HEAD:\(pfad)"],
+            // Nur die Stempelzeile von HEAD, nicht die ganze Notiz: jede Befehlsausgabe landet in der Diagnose.
+            let head = await Kommandozeile.ausfuehren("/usr/bin/git",
+                                                      ["-c", "core.quotePath=false", "grep", "-h", "-m", "1", "-E",
+                                                       "^[[:blank:]]*modified:", "HEAD", "--", pfad],
                                                       zeitlimit: 60, arbeitsverzeichnis: wurzel)
-            guard head.exitCode == 0 else { continue }
+            guard head.exitCode == 0, !head.abgelaufen,
+                  let headZeile = head.ausgabe.components(separatedBy: "\n")
+                      .map({ zeile in zeile.trimmingCharacters(in: CharacterSet(charactersIn: "\r")) })
+                      .first(where: istStempelZeile) else { continue }
+            // Lesen, aendern, schreiben in einem kurzen Schritt: dazwischen laeuft nichts Langsames.
+            guard let vorher = try? Data(contentsOf: url) else { continue }
             let bom = vorher.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
             guard let text = String(data: vorher.dropFirst(bom), encoding: .utf8),
-                  let neu = stempelAngleichen(lokal: text, head: head.ausgabe) else { continue }
+                  let neu = stempelAngleichen(lokal: text, headZeile: headZeile) else { continue }
             let nachher = vorher.prefix(bom) + Data(neu.utf8)
             guard (try? nachher.write(to: url)) != nil else { continue }
             ergebnis.append(Angeglichen(pfad: pfad, vorher: vorher, nachher: nachher))

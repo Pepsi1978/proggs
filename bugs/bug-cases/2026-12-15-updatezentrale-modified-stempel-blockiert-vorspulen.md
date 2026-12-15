@@ -34,6 +34,10 @@ Jeder neue Versuch scheiterte gleich: Die Ursache räumt sich nie von selbst weg
 - macOS hatte die Vorhersage per `merge-tree` noch gar nicht (offener Punkt vom 12.12.2026). Sie ist jetzt mitportiert,
   ebenso die Stash-Konflikterkennung für git 2.56 („resulted in conflicts“). Ein git ohne `--merge-base` (älteres Apple-git)
   liefert keine Vorhersage, dann gilt das alte Verhalten.
+- Härtung nach dem Review (1.3.153 / macOS 1.0.88): Die Vorhersage trennt „kann nicht sagen“ (null) von „sauber“; ohne
+  Beweis bekommen die Dateien ihre Bytes zurück. Strenges UTF-8 (sonst U+FFFD statt Umlaut), Schreiben ohne Abbruch-Token
+  mit Wiederherstellung im finally, `-c core.quotePath=false` bei merge-tree, und von HEAD nur die Stempelzeile per
+  `git grep -h -m 1` statt `git show` (jede Befehlsausgabe landet im Diagnoseprotokoll).
 - Tests: `RepoVorspulenTests.Kollidiert_nur_der_modified_Stempel_einer_Notiz_spult_es_vor_und_behaelt_den_Inhalt` und
   `Echter_Inhaltskonflikt_neben_dem_Stempel_bleibt_abgelehnt_und_die_Datei_unveraendert`.
 
