@@ -1,9 +1,9 @@
 {
- "status": "in_arbeit",
+ "status": "fehler",
  "host": "Codi",
- "zeit": "2026-12-14T04:43:58+01:00",
+ "zeit": "2026-12-15T18:02:58+01:00",
  "versuch": 2,
  "modell": "claude-opus-5-5[1m]",
  "basis": "692a9dc409fb986f0333517028dc7f63c7f9fff0",
- "grund": ""
+ "grund": "2 Sitzungen ohne Meldung abgebrochen"
 }
