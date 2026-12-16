@@ -108,8 +108,14 @@ struct OpenCodeSitzungAktualisierer: Aktualisierer {
         let argumente = Self.argumente(datei)
         protokoll.berichte("OpenLauncher " + argumente.joined(separator: " "))
         guard let code = await Self.launcherStarten(argumente) else {
-            return PruefErgebnis(zustand: .fehler,
-                                 meldung: "Der OpenLauncher hat sich nach zwei Minuten nicht zurückgemeldet – ob die Sitzung läuft, ist unklar.")
+            // Meist laeuft die Sitzung (der eigene git pull des Launchers war langsam). Als Fehler startete
+            // die automatische Fehler-Uebergabe und der naechste Klick je eine weitere Sitzung auf denselben
+            // Patches (Windows 1.3.125). Der Launcher-Prozess lief hier nachweislich an (run() gelang).
+            Self.startMerken(version)
+            return PruefErgebnis(zustand: .fertig,
+                                 meldung: "Der OpenLauncher hat sich nach zwei Minuten nicht zurückgemeldet – die Sitzung läuft vermutlich; "
+                                        + "keine zweite in den nächsten Stunden. Die Karte bestätigt das Update, sobald die neue Version aktiv ist.",
+                                 erstNachNeustart: true)
         }
         if code != 0 {
             return PruefErgebnis(zustand: .fehler,
@@ -155,17 +161,21 @@ struct OpenCodeSitzungAktualisierer: Aktualisierer {
 
     /// Die erste Nachricht der Sitzung: Ziel, der eine Bauweg, und wann es fertig ist.
     static func auftrag(_ version: String, _ aktiv: String?) -> String {
-        "Auftrag von der Updater-Zentrale macOS: OpenCode CLI aktualisieren\n\n"
+        "Auftrag von der Updater-Zentrale macOS: OpenCode CLI aktualisieren\n"
+        + "REVIEW: Ja, Standard (nur falls du Skript oder Patches änderst; ohne Rückfrage, keine Review-Frage stellen)\n\n"
         + "Ziel: Die neueste OpenCode-Version \(version) läuft mit unserem Mac-Fix "
         + "(aktiv ist bisher \(aktiv ?? "keine Fix-Version")).\n\n"
         + "1. Baue sie mit dem vorhandenen Skript: `bash ~/proggs/opencode-setup/build-install-macos-tuifix.sh --version \(version)`.\n"
         + "2. Bricht das Skript ab, weil die Patches unter `opencode-setup/patches` nicht mehr zur neuen Version passen, "
-        + "verschmilz den Mac-Fix mit der neuen Version: Patches an den neuen Quellstand anpassen, die Patch-Revision im Skript erhöhen, erneut bauen. "
+        + "verschmilz den Mac-Fix mit der neuen Version: Patches an den neuen Quellstand anpassen und die Patch-Revision im Skript erhöhen "
+        + "(das ist der Versionssprung dieses Projekts), committen und pushen, dann das Standard-Code-Review über deine Änderungen, Befunde beheben, "
+        + "committen, pushen. Erst danach das Skript genau einmal erneut ausführen: dieser Lauf ist der eine Bau samt Aktivierung. "
         + "Keine Fix-Funktion weglassen (alle `capabilities` in current.json müssen wieder `present` sein).\n"
         + "3. Meldet das Skript, dass schon ein Bau läuft (meist der OpenLauncher): kurz warten und erneut starten.\n"
         + "4. Fertig ist es erst, wenn `~/.local/share/opencode-mousefix/current.json` unter `active.upstreamVersion` \(version) zeigt.\n\n"
         + "Laufende OpenCode-Sitzungen nicht beenden, die bisherige Version bleibt bis zur Aktivierung nutzbar. "
-        + "Danach den Pflicht-Abschluss nach den Profilregeln (Version, Commit, Push), falls am Skript oder an den Patches etwas geändert wurde.\n"
+        + "Ohne Änderung an Skript oder Patches gibt es nichts zu committen und kein Review. "
+        + "Scheitert es dauerhaft, nenne im Abschluss die Ursache; die Karte zeigt nach sieben Tagen „nicht verifiziert“.\n"
     }
 
     /// Der aktive Build aus current.json -- nur, wenn seine Programmdatei wirklich existiert.

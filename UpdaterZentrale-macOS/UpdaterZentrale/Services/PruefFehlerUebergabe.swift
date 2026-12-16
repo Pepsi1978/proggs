@@ -199,16 +199,16 @@ final class PruefFehlerUebergabe {
            + "Kann dieselbe Ursache auch unter Windows auftreten, zieh ~/proggs/UpdateZentrale mit.\n"
         t += "3. Halte Ursache und Vorbeugung im passenden Bug-Almanach unter ~/proggs/bugs fest.\n"
         t += "4. Führe die Prüfung jedes betroffenen Programms erneut aus (auf dem reparierten Weg, notfalls hier von Hand nachgestellt) und bestätige, dass sie jetzt durchläuft.\n"
-        t += "5. Führe ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review) und behebe die Befunde. Ohne Codeänderung entfällt das Review.\n"
-        t += "6. Bumpe die Version (Regeln in der CLAUDE.md von \(ordner), bei Windows-Änderungen auch dort), baue, committe und pushe. "
-           + "Baue als allerletzten Schritt die Updater-Zentrale neu, sobald sich in \(ordner) etwas geändert hat: bash \(ordner)/update-zentrale.sh, mit dem höchsten erlaubten Zeitlimit. "
+        t += "5. Bumpe die Version (Regeln in der CLAUDE.md von \(ordner), bei Windows-Änderungen auch dort), Prüfbau ohne Installation, committe und pushe.\n"
+        t += "6. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review), behebe die Befunde, bumpe, committe und pushe. Ohne Codeänderung entfällt das Review.\n"
+        t += "7. Baue als allerletzten Schritt die Updater-Zentrale neu, sobald sich in \(ordner) etwas geändert hat: bash \(ordner)/update-zentrale.sh, mit dem höchsten erlaubten Zeitlimit. "
            + "Läuft die App, zeigt mir das Skript ein Ja/Nein-Fenster und schließt sie danach. Prüfe danach in ~/Library/Logs/UpdaterZentrale-selbstupdate.log, ob die neue Fassung gestartet ist.\n\n"
         t += "Regeln für diese Sitzung:\n"
         t += "- Beende andere laufende Programme nicht ohne Rückfrage. Eigene Werkzeuge (OpenLauncher, TVO, CVO, Updater-Zentrale) nur über ihre Update-Skripte nach den Regeln der CLAUDE.md.\n"
         t += "- Ein Nein oder keine Antwort in einem Rückfragefenster (cancelled, no-answer) ist kein Klemmen: nicht erneut starten, sondern melden.\n"
         t += "- Andere Sitzungen können parallel an diesem Repo arbeiten: Lies die Versionsnummer direkt vor dem Bump frisch und committe nur deine eigenen Pfade.\n"
-        t += "- Schritt 6 schließt die App und bräche so einen Sammellauf ab: Trägt die letzte Zeile von " + Protokollierung.sammelDatei
-           + " das Ereignis „plan“ oder „fortsetzung“, läuft er noch. Warte dann vor Schritt 6 auf sein Ende, höchstens zwei Stunden.\n"
+        t += "- Schritt 7 schließt die App und bräche so einen Sammellauf ab: Trägt die letzte Zeile von " + Protokollierung.sammelDatei
+           + " das Ereignis „plan“ oder „fortsetzung“, läuft er noch. Warte dann vor Schritt 7 auf sein Ende, höchstens zwei Stunden.\n"
 
         let budget = Self.protokollZeichen / max(faelle.count, 1)
         for fall in faelle {

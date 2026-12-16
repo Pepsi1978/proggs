@@ -115,7 +115,7 @@ enum ClaudeUebergabe {
     private static func installationAuftragText(_ eintrag: ProgrammEintrag) -> String {
         let erwartet = eintrag.zielPfad.istLeer ? "kein Pfad im Katalog" : eintrag.zielPfad
         var t = "Auftrag von der Updater-Zentrale (macOS): Installiere \(eintrag.name). Die letzte Prüfung hat es nicht gefunden "
-              + "(erwartet unter \(erwartet)).\n\n"
+              + "(erwartet unter \(erwartet)).\n" + reviewZeile + "\n\n"
         t += "Gehe so vor:\n"
         t += "1. Prüfe zuerst frisch, ob \(eintrag.name) wirklich fehlt. Ist es doch da (anderer Pfad), installiere nichts, "
            + "sondern trag den richtigen Pfad im Katalog ein (\(Pfade.projektOrdner)/programs.json).\n"
@@ -137,6 +137,10 @@ enum ClaudeUebergabe {
         }
         return t + "----\n"
     }
+
+    /// Profilregel 22: Ohne REVIEW-Zeile fragt eine Sitzung, die Code geaendert hat, nach dem Review und
+    /// wartet -- eine unbeaufsichtigte Uebergabe bleibt dann vor ihrem einen Bau stehen (Windows 1.3.125).
+    static let reviewZeile = "REVIEW: Ja, Standard (nur falls du Code änderst: nach Commit und Push das Standard-Code-Review ohne Rückfrage, keine Review-Frage stellen)"
 
     static func sitzungStarten(dateiName: String, sitzungsName: String,
                                        auftrag: @autoclosure () -> String) async -> (problem: String?, vielleicht: Bool) {
@@ -170,7 +174,7 @@ enum ClaudeUebergabe {
         let von = installiert.istLeer ? "unbekannt" : installiert
         let nach = verfuegbar.istLeer ? "unbekannt" : verfuegbar
         var t = "Auftrag von der Updater-Zentrale (macOS): Führe das Update von \(eintrag.name) vollständig aus (\(von) → \(nach)). "
-              + "Die Versionen stammen von der letzten Prüfung, lies den Stand zuerst frisch.\n\n"
+              + "Die Versionen stammen von der letzten Prüfung, lies den Stand zuerst frisch.\n" + reviewZeile + "\n\n"
         t += "Gehe so vor:\n"
         t += "1. Führe das Update über den Weg der Updater-Zentrale aus: \(befehl). Einzelheiten stehen im Katalogeintrag unten, die Umsetzung in "
            + Pfade.projektOrdner + "/UpdaterZentrale/Providers. Eigene Werkzeuge (OpenLauncher, TVO, CVO, Updater-Zentrale) nur über ihre Update-Skripte nach den Regeln der CLAUDE.md.\n"
