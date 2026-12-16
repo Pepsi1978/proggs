@@ -129,9 +129,15 @@ fun EinstellungenBildschirm(vm: AppViewModel, activity: ComponentActivity) {
                                 val alt = e.modell
                                 if (alt.istAnthropic) de.frank.modellkompass.auth.AnthropicKlient.claudeModellMerken(kontext, de.frank.modellkompass.auth.ClaudeModell.von(alt.apiId) ?: de.frank.modellkompass.auth.ClaudeModell.OPUS)
                                 else de.frank.modellkompass.auth.AnthropicKlient.openAiModellMerken(kontext, alt.apiId)
-                                e.modell = CodexModel.entries.first { m -> m.apiId == (
-                                    if (a == de.frank.modellkompass.auth.KiAnbieter.ANTHROPIC) de.frank.modellkompass.auth.AnthropicKlient.letztesClaudeModell(kontext).apiId
-                                    else de.frank.modellkompass.auth.AnthropicKlient.letztesOpenAiModell(kontext, CodexModel.TERRA.apiId)) }
+                                val ziel = if (a == de.frank.modellkompass.auth.KiAnbieter.ANTHROPIC) de.frank.modellkompass.auth.AnthropicKlient.letztesClaudeModell(kontext).apiId
+                                    else de.frank.modellkompass.auth.AnthropicKlient.letztesOpenAiModell(kontext, CodexModel.TERRA.apiId)
+                                // Eine gemerkte ältere Kennung (z. B. gpt-6.2-astra) bleibt in ihrer Modellfamilie statt abzustürzen.
+                                e.modell = CodexModel.entries.firstOrNull { m -> m.apiId == ziel } ?: when {
+                                    ziel.contains("astra", ignoreCase = true) -> CodexModel.ASTRA
+                                    ziel.contains("sol", ignoreCase = true) -> CodexModel.SOL
+                                    ziel.contains("luna", ignoreCase = true) -> CodexModel.LUNA
+                                    else -> CodexModel.TERRA
+                                }
                             }
                         }
                     }
