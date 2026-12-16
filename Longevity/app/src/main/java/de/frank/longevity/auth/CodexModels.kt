@@ -1,12 +1,12 @@
 package de.frank.longevity.auth
 
 enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbieter = KiAnbieter.OPENAI) {
-    ASTRA("GPT-6.2 Astra", "gpt-6.2-astra"),
+    ASTRA("GPT-6.3 Astra", "gpt-6.3-astra"),
     SOL("GPT-6.2 Sol", "gpt-6.2-sol"),
     LUNA("GPT-6 Luna", "gpt-6-luna"),
     TERRA("GPT-5.6 Terra", "gpt-5.6-terra"),
     OPUS("Claude Opus 5.5", "claude-opus-5-5", KiAnbieter.ANTHROPIC),
-    FABLE("Claude Fable 5.1", "claude-fable-5-1", KiAnbieter.ANTHROPIC),
+    FABLE("Claude Fable 5.2", "claude-fable-5-2", KiAnbieter.ANTHROPIC),
     SONNET("Claude Sonnet 5.5", "claude-sonnet-5-5", KiAnbieter.ANTHROPIC),
     HAIKU("Claude Haiku 5.5", "claude-haiku-5-5", KiAnbieter.ANTHROPIC),
     ;
@@ -26,6 +26,7 @@ enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbi
         fun fromLabel(value: String): CodexModel = entries.firstOrNull {
             it.label.equals(value.trim(), ignoreCase = true) || it.apiId.equals(value.trim(), ignoreCase = true)
         } ?: when {
+            value.contains("fable", ignoreCase = true) -> FABLE
             // Abgelöste Kennungen (z. B. gpt-6.1-sol, gpt-6-astra) bleiben in ihrer Modellfamilie.
             value.contains("sol", ignoreCase = true) -> SOL
             value.contains("astra", ignoreCase = true) -> ASTRA
