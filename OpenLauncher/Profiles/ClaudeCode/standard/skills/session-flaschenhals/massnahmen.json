@@ -1419,6 +1419,26 @@
       "pruefung": "In Mac-Portierungssitzungen darf der Server-SSH-Aufruf nicht mehr mit 'Permission denied (publickey)' scheitern.",
       "ruecknahme": "In auftrag_text den Ausdruck (\"-i ~/SK/second-brain/id_ed25519 \" if plattform == \"mac\" else \"\") entfernen.",
       "kosten": "keine (nur Auftragstext)"
+    },
+    {
+      "id": "M78",
+      "titel": "Jarvis-Verteilung: Mac-Auftrag sagt, dass build.sh check und Bau je 1–5 min dauern und in den Hintergrund gehören",
+      "datum": "2026-12-16T17:10",
+      "status": "aktiv",
+      "beleg": "Sitzung 33a83afb (Portierung mac): `timeout 58 bash build.sh check` brach nach 58 s mit 124 ab (Typprüfung brauchte ~2,5 min, Bau ~4 min); danach Neustart im Hintergrund, ~1 min verloren.",
+      "ort": [
+        "Werkzeuge/jarvis-verteilung/jarvis_verteilung.py"
+      ],
+      "plattform": [
+        "mac"
+      ],
+      "fehler_regex": "rc=124|timed out",
+      "aufruf_regex": "timeout \\d+ bash .*build\\.sh",
+      "werkzeug": "Bash",
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "In Mac-Portierungssitzungen startet build.sh (check und Bau) nicht mehr mit timeout im Vordergrund und bricht nicht mit 124 ab.",
+      "ruecknahme": "In auftrag_text den Zusatz '; beide dauern je 1–5 Minuten: gleich im Hintergrund starten und minütlich mit minute.py prüfen, nicht mit timeout im Vordergrund' entfernen.",
+      "kosten": "keine (nur Auftragstext der Mac-Portierung, ein Halbsatz)"
     }
   ]
 }

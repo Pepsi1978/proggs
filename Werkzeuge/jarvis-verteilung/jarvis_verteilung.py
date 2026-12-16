@@ -651,7 +651,7 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
     tests = ("`dotnet build JarvisWindows/JarvisWindows.csproj -c Release` und `pwsh -File JarvisWindows/publish.ps1 -NurBauen` "
              "(keine zweite App starten: die laufende hält die Einzelinstanz; den Start- und Versionstest mit Rückfall macht die Verteilung beim Installieren)"
              if plattform == "windows" else
-             "`bash JarvisMac/build.sh check` und `bash JarvisMac/build.sh` (Bau; keine zweite App starten, den Start- und Versionstest mit Rückfall macht die Verteilung beim Installieren)")
+             "`bash JarvisMac/build.sh check` und `bash JarvisMac/build.sh` (Bau; keine zweite App starten, den Start- und Versionstest mit Rückfall macht die Verteilung beim Installieren; beide dauern je 1–5 Minuten: gleich im Hintergrund starten und minütlich mit minute.py prüfen, nicht mit timeout im Vordergrund)")
     if plattform == "windows":
         kennung = ziel if ziel in WIN_ZIELE else "hp"
         kanal = f"`<relay>/j/<geheimnis>/{kennung}/kanal`"
