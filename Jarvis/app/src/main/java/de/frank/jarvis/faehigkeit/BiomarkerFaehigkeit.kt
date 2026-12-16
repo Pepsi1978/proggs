@@ -209,7 +209,9 @@ class BiomarkerFaehigkeit(private val context: Context) : Faehigkeit {
     private fun auswertungText(antwort: JSONObject): String {
         val liste = antwort.getJSONArray("metriken")
         val nichtGefuehrt = antwort.optString("nicht_gefuehrt")
-        if (liste.length() == 0) return nichtGefuehrt.ifEmpty { "Für diesen Zeitraum liegen keine Biomarker vor." }
+        // Nur nicht geführte Größen angefragt: allein der Hinweis. Sonst fehlen echte Werte, und das muss das Modell erfahren.
+        if (liste.length() == 0) return if (antwort.optBoolean("nur_nicht_gefuehrt")) nichtGefuehrt
+            else ("Für diesen Zeitraum liegen keine Biomarker vor.\n" + nichtGefuehrt).trim()
         val alle = (0 until liste.length()).map { liste.getJSONObject(it) }
         fun namen(teil: String) = alle.filter { teil in it.optString("einordnung") }.joinToString(", ") { it.optString("name") }
         return buildString {

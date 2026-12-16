@@ -211,7 +211,10 @@ class BioAuswertung(context: Context) {
                 JSONObject().put("heute", heute.toString()).put("bezugstag", bezug.toString()).put("vergleich_tage", fenster)
                     .put("stand", stand(ctx, reihen))
                     .put("metriken", JSONArray(gewuenscht.mapNotNull { id -> auswertung(nachId.getValue(id), reihen[id], bezug, fenster) }))
-                    .apply { if (pruefung.entfernt.isNotEmpty()) put("nicht_gefuehrt", MessgroessenPruefung.hinweis(pruefung.entfernt)) }
+                    .apply {
+                        if (pruefung.entfernt.isNotEmpty()) put("nicht_gefuehrt", MessgroessenPruefung.hinweis(pruefung.entfernt))
+                        if (gewuenscht.isEmpty()) put("nur_nicht_gefuehrt", true)
+                    }
             }
 
             "trainings" -> {
