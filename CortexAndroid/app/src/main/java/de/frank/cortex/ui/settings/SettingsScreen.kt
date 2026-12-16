@@ -102,8 +102,10 @@ fun SettingsScreen(
     var biometricLockEnabled by remember { mutableStateOf(SettingsStore.biometricLockEnabled) }
     var wgConfig by remember { mutableStateOf(SettingsStore.wgConfig) }
     val screenScope = rememberCoroutineScope()
+    // Startliste bis zum Laden der Server-Konfiguration; welche Agentenmodelle gelten, bestimmt der Cortex-Server
+    // (gemini-3.8-flash erst, wenn er es anbietet, sonst rechnet er mit einem Modell, das er nicht kennt).
     var agentModelOptions by remember {
-        mutableStateOf(listOf("gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview", "minimax/minimax-m3") + CODEX_MODELS)
+        mutableStateOf(listOf("gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash", "minimax/minimax-m3") + CODEX_MODELS)
     }
     var hauptModel by remember { mutableStateOf(agentModelOptions.first()) }
     var speicherModel by remember { mutableStateOf(agentModelOptions.first()) }

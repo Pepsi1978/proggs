@@ -81,8 +81,6 @@ internal fun codexModelRequestConfig(selectedModel: String): CodexModelRequestCo
 internal fun currentCodexModel(value: String): String {
     val id = value.trim().lowercase().removePrefix("openai-codex/").removePrefix("codex/")
     return when {
-        // Abgelöste Gemini-Flash-Kennungen ziehen auf das aktuelle Flash um.
-        id == "gemini-2.5-flash" || id == "gemini-3.5-flash" -> "gemini-3.8-flash"
         !id.startsWith("gpt-") -> value
         id in CODEX_MODELS -> id
         "sol" in id -> "gpt-6.2-sol"
