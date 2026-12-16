@@ -31,7 +31,8 @@ final class ProgrammViewModel {
     /// Called after every check WITHOUT a failure (program id): a queued failure is gone.
     var beiPruefOhneFehler: ((String) -> Void)?
 
-    let eintrag: ProgrammEintrag
+    /// Wird vor jedem Update frisch aus programs.json übernommen (Katalogdienst.frischerEintrag).
+    private(set) var eintrag: ProgrammEintrag
 
     init(eintrag: ProgrammEintrag, aktualisierer: Aktualisierer?, einstellungen: Einstellungen,
          koordination: Laufkoordination) {
@@ -622,6 +623,12 @@ final class ProgrammViewModel {
         if istBeschaeftigt { doppelt("update"); return }
         guard let eigen = erwerben(sammel, "update") else { return }
         defer { eigen.freigeben() }
+
+        // Der Lauf nimmt programs.json so, wie es JETZT ist, nicht wie beim App-Start: eine
+        // Reparatursitzung kann den Eintrag inzwischen korrigiert haben.
+        if let frisch = Katalogdienst.frischerEintrag(eintrag.id), frisch.art == eintrag.art {
+            eintrag = frisch
+        }
 
         await lauf("update") { fortschritt in
             let uhr = Date()

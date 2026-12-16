@@ -994,6 +994,11 @@ public sealed partial class ProgrammViewModel : ObservableObject
     {
         if (_aktualisierer is null) return;
 
+        // The run uses programs.json as it is now, not as at app start: a repair session may have
+        // fixed this entry meanwhile (see Katalogdienst.FrischerEintrag).
+        if (Katalogdienst.FrischerEintrag(Eintrag.Id) is { } frisch && frisch.Art == Eintrag.Art)
+            Eintrag.Uebernehmen(frisch);
+
         await LaufAsync("update", async (fortschritt, abbruch) =>
         {
             var uhr = System.Diagnostics.Stopwatch.StartNew();

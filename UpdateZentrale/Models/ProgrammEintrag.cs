@@ -369,6 +369,19 @@ public sealed class ProgrammEintrag
 
     [JsonIgnore]
     public IEnumerable<string> AlleProzesse => Prozesse.Concat(HelferProzesse);
+
+    /// <summary>
+    /// Takes every catalog value of <paramref name="frisch"/> in place, so all holders of this entry
+    /// see it. Id and Art stay: they pick the card and its provider.
+    /// </summary>
+    public void Uebernehmen(ProgrammEintrag frisch)
+    {
+        foreach (var p in typeof(ProgrammEintrag).GetProperties())
+        {
+            if (p.CanRead && p.CanWrite && p.Name is not (nameof(Id) or nameof(Art)))
+                p.SetValue(this, p.GetValue(frisch));
+        }
+    }
 }
 
 public sealed class ProgrammKatalog

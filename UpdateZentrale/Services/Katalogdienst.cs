@@ -47,4 +47,16 @@ public static class Katalogdienst
             return (new ProgrammKatalog(), $"Katalog konnte nicht gelesen werden: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// The entry as programs.json holds it NOW, or null (missing, unreadable, half-saved). A repair
+    /// session fixes the catalog while the app runs; without this the cards keep the entry of the
+    /// app start until a restart (16.12.2026: Git's wait fix committed 06:19, the run at 06:21
+    /// still used the old entry and failed the same way).
+    /// </summary>
+    public static ProgrammEintrag? FrischerEintrag(string id)
+    {
+        var (katalog, fehler) = Laden();
+        return fehler is null ? katalog.Programme.FirstOrDefault(p => p.Id == id) : null;
+    }
 }

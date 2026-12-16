@@ -30,4 +30,12 @@ enum Katalogdienst {
             return (ProgrammKatalog(), "Katalog konnte nicht gelesen werden: \(error.localizedDescription)")
         }
     }
+
+    /// Der Eintrag, wie programs.json ihn JETZT hält, oder nil (fehlt, unlesbar, halb gespeichert).
+    /// Eine Reparatursitzung korrigiert den Katalog bei laufender App; ohne das behielten die Karten
+    /// den Eintrag vom App-Start bis zum Neustart (Windows 16.12.2026, Git).
+    static func frischerEintrag(_ id: String) -> ProgrammEintrag? {
+        let (katalog, fehler) = laden()
+        return fehler == nil ? katalog.programme.first { $0.id == id } : nil
+    }
 }
