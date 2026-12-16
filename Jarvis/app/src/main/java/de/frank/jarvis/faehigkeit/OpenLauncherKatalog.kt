@@ -49,7 +49,11 @@ object OpenLauncherKatalog {
         /** Prüft den Einstieg der Vollbildauswahl genau gegen das Angebot; null, wenn etwas nicht (mehr) passt. */
         fun wahlAus(f: ProgrammiererVorlage.FreieWahl): Wahl? {
             // Über den Slug: Anzeigenamen können sich beim Abgleich ändern oder doppelt vorkommen. Gleiche Slugs gibt es nur bei verschiedenen Anbietern.
-            val slug = if (f.slug == "gpt-6.2-astra") "gpt-6.3-astra" else f.slug
+            val slug = when (f.slug) {
+                "gpt-6.2-astra" -> "gpt-6.3-astra"
+                "claude-fable-5-1[1m]", "claude-fable-5[1m]" -> "claude-fable-5-2[1m]"
+                else -> f.slug
+            }
             val m = modelle.firstOrNull { it.slug == slug && it.anbieterName == f.anbieter } ?: return null
             val stufen = efforts(m)
             val effort = if (f.effort == ProgrammiererVorlage.OHNE_EFFORT) "".takeIf { stufen.isEmpty() } else stufen.firstOrNull { OpenLauncherEfforts.name(it) == f.effort }

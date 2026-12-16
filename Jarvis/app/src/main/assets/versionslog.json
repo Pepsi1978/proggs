@@ -1101,6 +1101,7 @@
     {"versionCode": 1092, "versionName": "1.8.1081", "stand": "16.12.2026, 06:50 Uhr", "notiz": "Fragt ChatGPT im Repo eine Datei an, die es nicht gibt, bekommt es den richtigen Ordnerinhalt zum Korrigieren statt einer Jarvis-Fehlermeldung."},
     {"versionCode": 1093, "versionName": "1.8.1082", "stand": "16.12.2026, 06:54 Uhr", "notiz": "Jarvis' Codeprüfung im Lernlauf zählt eine nicht gefundene Datei nicht mehr als gelesenen Beleg."},
     {"versionCode": 1094, "versionName": "1.8.1083", "stand": "16.12.2026, 06:56 Uhr", "notiz": "Biomarker-Auswertung meldet weiterhin, wenn für eine gefragte Messgröße keine Werte vorliegen, auch wenn zusätzlich der nicht mehr geführte BMI angefragt wurde."},
-    {"versionCode": 1095, "versionName": "1.8.1084", "stand": "16.12.2026, 16:22 Uhr", "notiz": "Claude Fable 5.2 ersetzt Fable 5.1 in allen Jarvis-Auswahlen; eine gespeicherte Fable-Wahl zieht automatisch mit."}
+    {"versionCode": 1095, "versionName": "1.8.1084", "stand": "16.12.2026, 16:22 Uhr", "notiz": "Claude Fable 5.2 ersetzt Fable 5.1 in allen Jarvis-Auswahlen; eine gespeicherte Fable-Wahl zieht automatisch mit."},
+    {"versionCode": 1096, "versionName": "1.8.1085", "stand": "16.12.2026, 16:43 Uhr", "notiz": "Gespeicherte Programmier-Einstiege mit Claude Fable 5.1 starten jetzt mit Fable 5.2 statt mit einer Fehlermeldung."}
 ]
 }
