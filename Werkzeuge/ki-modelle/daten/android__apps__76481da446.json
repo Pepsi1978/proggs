@@ -695,12 +695,18 @@
   "gpt-6-astra → gpt-6.3-astra",
   "gpt-6.2-astra → gpt-6.3-astra"
  ],
- "status": "in_arbeit",
+ "status": "erledigt",
  "bestaetigt": true,
  "host": "Mac.lan",
- "zeit": "2026-12-16T16:15:09+01:00",
+ "zeit": "2026-12-16T17:29:22+01:00",
  "versuch": 1,
  "modell": "claude-opus-5-5[1m]",
  "manuell": false,
- "sitzungsHost": "Mac.lan"
+ "sitzungsHost": "Mac.lan",
+ "gemeldetVon": "Mac.lan",
+ "reste": [
+  "BestJournalAndroid/.android-shield/audit-log.md",
+  "BestJournalAndroid/docs/audit/2026-09-04-release-germany/FINDINGS_REGISTER.json"
+ ],
+ "grund": "BestJournalAndroid/.android-shield/audit-log.md und docs/audit/2026-09-04-release-germany/FINDINGS_REGISTER.json sind historische Belege (welches Modell damals lief) und bleiben unverändert; BestJournalAndroid hatte nur Doku-Treffer (Doku-Commit, kein Bau). CortexAndroid: Agentenmodelle wählt der Cortex-Server, der gemini-3.8-flash noch nicht anbietet; die App schreibt deshalb keine 3.8-Kennung an den Server, direkte Gemini-Aufrufe nutzen 3.8."
 }
