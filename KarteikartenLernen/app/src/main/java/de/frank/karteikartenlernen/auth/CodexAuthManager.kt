@@ -347,13 +347,13 @@ internal class ThrottledAnswerEmitter(
 }
 
 internal val RESEARCH_MODELS = mapOf(
-    "GPT 6.2 Astra" to "gpt-6.2-astra",
+    "GPT 6.3 Astra" to "gpt-6.3-astra",
     "GPT 6.2 Sol" to "gpt-6.2-sol",
     "GPT 5.6 Terra" to "gpt-5.6-terra",
     "GPT 6 Luna" to "gpt-6-luna",
     // Claude-Modelle laufen über einen eigenen Anthropic-API-Schlüssel (wie in Jarvis).
     "Claude Opus 5.5" to "claude-opus-5-5",
-    "Claude Fable 5.1" to "claude-fable-5-1",
+    "Claude Fable 5.2" to "claude-fable-5-2",
     "Claude Sonnet 5.5" to "claude-sonnet-5-5",
     "Claude Haiku 5.5" to "claude-haiku-5-5",
 )
@@ -576,7 +576,9 @@ class CodexAuthManager(context: Context) {
                 .header("Accept", "text/event-stream")
                 .header("Authorization", "Bearer $token")
                 .header("originator", "codex_cli_rs")
-                .header("User-Agent", "codex_cli_rs/0.0.0 (Karteikarten Lernen)")
+                // Neue Modelle (GPT-6.3 Astra) schaltet das Codex-Backend erst ab dieser Client-Kennung frei, sonst HTTP 400.
+                .header("version", "0.177.1")
+                .header("User-Agent", "codex_cli_rs/0.177.1 (Karteikarten Lernen)")
                 .header("ChatGPT-Account-ID", accountId)
                 .build()
             var firstAnswerDelta = true
