@@ -5,9 +5,10 @@
  "quellen": [
   "windows"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Schon in JarvisMac: Biomarker.swift führt kein bmi, funktionen.md nennt 27 Messgrößen ohne BMI",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-16T16:41:59+01:00",
- "versuch": 1
+ "zeit": "2026-12-16T16:49:14+01:00"
 }
