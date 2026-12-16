@@ -58,7 +58,7 @@ final class BioDaten {
         .init(id: "tagesbelastung", titel: "Tagesbelastung", gruppe: "Aktivität"), .init(id: "energie_kcal", titel: "Energie", gruppe: "Aktivität"), .init(id: "schritte", titel: "Schritte", gruppe: "Aktivität"),
         .init(id: "atemfrequenz", titel: "Atemfrequenz", gruppe: "Körper"), .init(id: "hauttemperatur", titel: "Hauttemperatur", gruppe: "Körper"),
         .init(id: "oura_readiness", titel: "Readiness (Oura)", gruppe: "Oura"), .init(id: "oura_schlafscore", titel: "Schlafscore (Oura)", gruppe: "Oura"), .init(id: "oura_resilienz", titel: "Resilienz (Oura)", gruppe: "Oura"), .init(id: "oura_aktivitaet", titel: "Aktivität (Oura)", gruppe: "Oura"),
-        .init(id: "gewicht", titel: "Gewicht", gruppe: "Waage"), .init(id: "koerperfett", titel: "Körperfett", gruppe: "Waage"), .init(id: "muskelmasse", titel: "Muskelmasse", gruppe: "Waage"), .init(id: "viszeralfett", titel: "Viszeralfett", gruppe: "Waage"), .init(id: "bmi", titel: "BMI", gruppe: "Waage"), .init(id: "wasseranteil", titel: "Wasseranteil", gruppe: "Waage"),
+        .init(id: "gewicht", titel: "Gewicht", gruppe: "Waage"), .init(id: "koerperfett", titel: "Körperfett", gruppe: "Waage"), .init(id: "muskelmasse", titel: "Muskelmasse", gruppe: "Waage"), .init(id: "viszeralfett", titel: "Viszeralfett", gruppe: "Waage"), .init(id: "wasseranteil", titel: "Wasseranteil", gruppe: "Waage"),
     ]
 
     /// Die Kerngrößen der Startkarte, wie BiomarkerStartKarte am Handy.
@@ -259,7 +259,7 @@ final class BioDaten {
         "tagesbelastung": ["Tagesbelastung (Strain)", "Tagesbelastung"], "energie_kcal": ["Energieumsatz"], "schritte": ["Schritte"],
         "atemfrequenz": ["Atemfrequenz"], "hauttemperatur": ["Hauttemperatur"],
         "oura_readiness": ["Readiness"], "oura_schlafscore": ["Schlafscore"], "oura_resilienz": ["Resilienz"], "oura_aktivitaet": ["Aktivitätsscore", "Aktivität"],
-        "gewicht": ["Gewicht"], "koerperfett": ["Körperfett"], "muskelmasse": ["Muskelmasse"], "viszeralfett": ["Viszerales Fett"], "bmi": ["BMI"], "wasseranteil": ["Wasseranteil", "Körperwasser"],
+        "gewicht": ["Gewicht"], "koerperfett": ["Körperfett"], "muskelmasse": ["Muskelmasse"], "viszeralfett": ["Viszerales Fett"], "wasseranteil": ["Wasseranteil", "Körperwasser"],
     ]
 
     private static func passt(_ name: String, _ g: BioGroesse) -> Bool {
