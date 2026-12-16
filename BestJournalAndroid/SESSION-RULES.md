@@ -80,9 +80,8 @@ Diese Regeln gelten fuer JEDE Arbeitssession an der Best Journal App.
 ## Gemini Modelle (aktuelle Liste)
 1. gemini-3-flash-preview ($0.50/$3.00)
 2. gemini-3.1-flash-lite ($0.25/$1.50)
-3. gemini-2.5-flash ($0.30/$2.50)
+3. gemini-3.8-flash (Preis laut aktueller Google-Preisliste)
 4. gemini-2.5-flash-lite ($0.10/$0.40)
-5. gemini-2.0-flash ($0.10/$0.40)
 
 ## API-Keys
 - Gehoeren zum Geraet, NICHT zum Konto
@@ -135,8 +134,8 @@ Diese Regeln gelten fuer JEDE Arbeitssession an der Best Journal App.
 - Entry-Limit fuer Analyse: 40 (Trial + Abo), 10 (Free)
 - Spam-Schutz: 25 KI-Aufrufe/Stunde
 - Eintraege: Unbegrenzt
-- Modell: gemini-2.5-flash ueber Firebase AI Logic
-- Token-Kosten: Input $0.30/1M, Output $2.50/1M
+- Modell: gemini-3.1-flash-lite (MODEL_FLASH, Rueckfall gemini-2.5-flash-lite) ueber Firebase AI Logic
+- Token-Kosten: laut aktueller Google-Preisliste des gewaehlten Modells
 - Geschaetzte Kosten pro Abo-Nutzer: ~€1.50-5.00/Monat
 
 ## Google Play Developer Account

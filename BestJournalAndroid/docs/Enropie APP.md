@@ -25,7 +25,7 @@ Netzwerk:              Retrofit 2 + OkHttp + Moshi (JSON)
 Sprachaufnahme:        Android MediaRecorder / AudioRecord
 Transkription:         Groq API (Whisper Large v3 Turbo)
 Textverbesserung:      Google Gemini API (gemini-2.0-flash-lite)
-KI-Analyse:            Google Gemini API (gemini-2.0-flash)
+KI-Analyse:            Google Gemini API (gemini-3.8-flash)
 Navigation:            Jetpack Navigation Compose
 Animationen:           Compose Animation APIs + gemeinsame Elementübergänge
 Bilder/Icons:          Material Icons Extended + benutzerdefinierte SVG-Icons
@@ -261,7 +261,7 @@ data class JournalEntryEntity(
 Das Dashboard ist der zweite Hauptbereich der App, erreichbar über die untere Navigationsleiste. Die KI analysiert das gesamte Tagebuch als Ganzes und identifiziert wiederkehrende Muster, Probleme und Stressoren – also Quellen persönlicher Entropie. Daraus generiert sie ein kohärentes, thematisch strukturiertes Ratschlags-Dashboard, in dem alle Ratschläge untereinander verknüpft sind und ein ganzheitliches Bild ergeben.
 
 **KI-Analyse (Gemini API):**
-- Modell: `gemini-2.0-flash` (für komplexere Analysen)
+- Modell: `gemini-3.8-flash` (für komplexere Analysen)
 - Die Analyse wird ausgelöst:
   1. Automatisch, sobald ein neuer Tagebucheintrag gespeichert wird (mit 60 Sekunden Debounce).
   2. Manuell über einen „Analyse aktualisieren"-Button im Dashboard.
@@ -757,7 +757,7 @@ Parameter:    file (audio), model (whisper-large-v3-turbo), language (de)
 ```
 Base-URL:     https://generativelanguage.googleapis.com/v1beta/
 Endpoints:    /models/gemini-2.0-flash-lite:generateContent (Textverbesserung)
-              /models/gemini-2.0-flash:generateContent (Dashboard-Analyse)
+              /models/gemini-3.8-flash:generateContent (Dashboard-Analyse)
 Methode:      POST (JSON)
 Header:       Content-Type: application/json
 Parameter:    key={GEMINI_API_KEY} (als URL-Parameter)

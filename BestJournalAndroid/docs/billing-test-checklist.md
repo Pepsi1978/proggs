@@ -113,7 +113,7 @@ verwende ein Testgerät mit dem Google Play Billing Tester-Account (Play Console
 |---|------|----------|
 | 9.1 | Flash-Tier aktiv | Antwortqualität merklich besser (komplexere Analyse) |
 | 9.2 | Stiller Wechsel zu Lite | Kein UI-Dialog, kein Fehler — Modell wechselt ohne Nutzer-Benachrichtigung |
-| 9.3 | Logcat prüfen | `generateContent` zeigt `gemini-2.5-flash` vs. `gemini-2.5-flash-lite` |
+| 9.3 | Logcat prüfen | `generateContent` zeigt `gemini-3.1-flash-lite` vs. `gemini-2.5-flash-lite` |
 
 ---
 
