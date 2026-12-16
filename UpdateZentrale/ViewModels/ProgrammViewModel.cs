@@ -755,9 +755,23 @@ public sealed partial class ProgrammViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Takes this card's entry as programs.json holds it now (see Katalogdienst.FrischerKatalog).
+    /// Called BEFORE every gate (CLI warning, install way, batch plan), so gate and run see the
+    /// same entry. Never during a run of this card.
+    /// </summary>
+    public void KatalogAuffrischen(ProgrammKatalog? katalog = null)
+    {
+        if (IstBeschaeftigt) return;
+        katalog ??= Katalogdienst.FrischerKatalog();
+        if (katalog?.Programme.FirstOrDefault(p => p.Id == Eintrag.Id) is { } frisch && frisch.Art == Eintrag.Art)
+            Eintrag.Uebernehmen(frisch);
+    }
+
     [RelayCommand]
     private Task AktualisierenAsync()
     {
+        KatalogAuffrischen();
         if (Zustand == UpdateZustand.NichtInstalliert) return InstallierenAsync();
 
         // A single click on a risky card gets the same warning the batch gives by holding it back.
@@ -790,6 +804,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
     {
         if (_aktualisierer is null) return;
         if (IstBeschaeftigt) { Doppelt("installation"); return; }
+        KatalogAuffrischen();
         var weg = Installation.WegFuer(Eintrag);
 
         // An installer can end running sessions just like an update (Node.js, Git, pwsh …).
@@ -993,11 +1008,6 @@ public sealed partial class ProgrammViewModel : ObservableObject
     private async Task AktualisierenMitBesitzAsync()
     {
         if (_aktualisierer is null) return;
-
-        // The run uses programs.json as it is now, not as at app start: a repair session may have
-        // fixed this entry meanwhile (see Katalogdienst.FrischerEintrag).
-        if (Katalogdienst.FrischerEintrag(Eintrag.Id) is { } frisch && frisch.Art == Eintrag.Art)
-            Eintrag.Uebernehmen(frisch);
 
         await LaufAsync("update", async (fortschritt, abbruch) =>
         {

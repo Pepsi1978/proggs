@@ -611,6 +611,16 @@ public sealed partial class HauptViewModel : ObservableObject
     /// repo script or a "zuletzt" entry with cliRisiko has another phase, yet belongs to the CLI
     /// button just the same.
     /// </summary>
+    /// <summary>
+    /// Before a batch is planned: every card takes programs.json as it is now, read once. A repair
+    /// session may have changed cliRisiko, nach or the wait of an entry while the app runs.
+    /// </summary>
+    private void KatalogAuffrischen()
+    {
+        if (Katalogdienst.FrischerKatalog() is not { } katalog) return;
+        foreach (var p in Programme) p.KatalogAuffrischen(katalog);
+    }
+
     private (List<Sammelplan.Schritt> Sicher, List<Sammelplan.Schritt> Cli) PlaeneBerechnen()
     {
         var alles = Sammelplan.Planen(Programme.Where(p => p.HatUpdate));
@@ -670,6 +680,7 @@ public sealed partial class HauptViewModel : ObservableObject
             return;
         }
 
+        KatalogAuffrischen();
         var plaene = PlaeneBerechnen();   // fresh: the labels' cache may be a moment old
         var plan = cli ? plaene.Cli : plaene.Sicher;
         if (plan.Count == 0)
@@ -720,6 +731,7 @@ public sealed partial class HauptViewModel : ObservableObject
     /// </summary>
     public List<Sammelplan.Schritt> FernPlan(bool kritisch)
     {
+        KatalogAuffrischen();
         var plaene = PlaeneBerechnen();
         return kritisch ? plaene.Cli : plaene.Sicher;
     }
@@ -734,6 +746,7 @@ public sealed partial class HauptViewModel : ObservableObject
         var p = string.IsNullOrWhiteSpace(id) ? null
             : Programme.FirstOrDefault(x => x.Eintrag.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
         if (p is null) return (new(), false, id, "Das Programm steht nicht mehr im Katalog – nichts installiert.", "fehler");
+        KatalogAuffrischen();
         if (!EinzelMoeglich(p)) return (new(), false, p.Name, "Kein Update mehr offen.", "fertig");
         var offeneIds = new HashSet<string>(Programme.Where(x => x != p && EinzelMoeglich(x)).Select(x => x.Eintrag.Id),
                                             StringComparer.OrdinalIgnoreCase);
@@ -1090,6 +1103,7 @@ public sealed partial class HauptViewModel : ObservableObject
         _einstellungen.Speichern();
         if (DateTime.Now - offen.Zeit > TimeSpan.FromMinutes(30)) return;
 
+        KatalogAuffrischen();
         var plan = Sammelplan.Planen(Programme.Where(p => p.HatUpdate && offen.ProgrammIds.Contains(p.Eintrag.Id, StringComparer.OrdinalIgnoreCase)
                                                           && !p.Eintrag.Id.Equals(Sammelplan.SelbstId, StringComparison.OrdinalIgnoreCase)));
         // The fresh startup check decides the plan: a program whose check just failed cannot be

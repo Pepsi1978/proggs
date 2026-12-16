@@ -14,12 +14,14 @@ public static class Katalogdienst
         AllowTrailingCommas = true
     };
 
-    public static (ProgrammKatalog Katalog, string? Fehler) Laden()
+    public static (ProgrammKatalog Katalog, string? Fehler) Laden() => Laden(mitRueckfall: true);
+
+    private static (ProgrammKatalog Katalog, string? Fehler) Laden(bool mitRueckfall)
     {
         try
         {
             var datei = Pfade.KatalogDatei;
-            if (!File.Exists(datei))
+            if (!File.Exists(datei) && mitRueckfall)
             {
                 // Fall back to the copy next to the exe so a stand-alone run still works.
                 datei = Path.Combine(AppContext.BaseDirectory, "programs.json");
@@ -49,14 +51,16 @@ public static class Katalogdienst
     }
 
     /// <summary>
-    /// The entry as programs.json holds it NOW, or null (missing, unreadable, half-saved). A repair
+    /// The catalog as programs.json holds it NOW, or null (missing, unreadable, half-saved). A repair
     /// session fixes the catalog while the app runs; without this the cards keep the entry of the
     /// app start until a restart (16.12.2026: Git's wait fix committed 06:19, the run at 06:21
     /// still used the old entry and failed the same way).
+    /// Only the repo file, never the build-time copy next to the exe: a git pull replaces
+    /// programs.json for a moment, and the old copy would undo a fix for the rest of the session.
     /// </summary>
-    public static ProgrammEintrag? FrischerEintrag(string id)
+    public static ProgrammKatalog? FrischerKatalog()
     {
-        var (katalog, fehler) = Laden();
-        return fehler is null ? katalog.Programme.FirstOrDefault(p => p.Id == id) : null;
+        var (katalog, fehler) = Laden(mitRueckfall: false);
+        return fehler is null ? katalog : null;
     }
 }

@@ -208,6 +208,13 @@ final class HauptViewModel {
     /// Beide Teilplaene aus EINEM Plan, getrennt nach dem CLI-Risiko der Karte -- nicht nach der
     /// Phase: ein Repo-Skript oder ein "zuletzt"-Eintrag mit cliRisiko hat eine andere Phase und
     /// gehoert trotzdem zum CLI-Knopf.
+    /// Vor jedem Sammelplan: jede Karte übernimmt programs.json, wie es jetzt ist, einmal gelesen. Eine
+    /// Reparatursitzung kann cliRisiko, nach oder die Wartezeit eines Eintrags bei laufender App geändert haben.
+    private func katalogAuffrischen() {
+        guard let katalog = Katalogdienst.frischerKatalog() else { return }
+        for p in programme { p.katalogAuffrischen(katalog) }
+    }
+
     private func plaeneBerechnen() -> (sicher: [Sammelplan.Schritt], cli: [Sammelplan.Schritt]) {
         let alles = Sammelplan.planen(programme.filter(\.hatUpdate))
         // Wartet ein Update auf eine offene CLI-kritische Voraussetzung ("nach": npm nach Node.js), laeuft es mit ihr im
@@ -503,6 +510,7 @@ final class HauptViewModel {
     /// Bestaetigung der kritischen Updates hat Frank am Handy gegeben; Fragen waehrend des Laufs (laufende Programme,
     /// Ja/Nein der Skripte, Passwort) bleiben lokal.
     func fernPlan(kritisch: Bool) -> [Sammelplan.Schritt] {
+        katalogAuffrischen()
         let plaene = plaeneBerechnen()
         return kritisch ? plaene.cli : plaene.sicher
     }
@@ -514,6 +522,7 @@ final class HauptViewModel {
         guard !id.isEmpty, let p = programme.first(where: { $0.eintrag.id.lowercased() == id.lowercased() }) else {
             return ([], false, id, "Das Programm steht nicht mehr im Katalog – nichts installiert.", "fehler")
         }
+        katalogAuffrischen()
         guard einzelMoeglich(p) else { return ([], false, p.name, "Kein Update mehr offen.", "fertig") }
         let offeneIds = Set(programme.filter { $0.eintrag.id != p.eintrag.id && einzelMoeglich($0) }.map { $0.eintrag.id.lowercased() })
         if let vor = p.eintrag.nach.first(where: { offeneIds.contains($0.lowercased()) }) {
@@ -551,6 +560,7 @@ final class HauptViewModel {
             return
         }
 
+        katalogAuffrischen()
         let plaene = plaeneBerechnen()
         let plan = cli ? plaene.cli : plaene.sicher
         guard !plan.isEmpty else {
@@ -891,6 +901,7 @@ final class HauptViewModel {
         guard Date().timeIntervalSince(offen.zeit) <= 30 * 60 else { return }
 
         let ids = Set(offen.programmIds.map { $0.lowercased() })
+        katalogAuffrischen()
         let plan = Sammelplan.planen(programme.filter {
             $0.hatUpdate && ids.contains($0.eintrag.id.lowercased()) && !Sammelplan.istSelbst($0)
         })

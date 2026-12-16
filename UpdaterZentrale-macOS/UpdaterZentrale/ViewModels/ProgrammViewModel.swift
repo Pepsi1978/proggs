@@ -31,7 +31,7 @@ final class ProgrammViewModel {
     /// Called after every check WITHOUT a failure (program id): a queued failure is gone.
     var beiPruefOhneFehler: ((String) -> Void)?
 
-    /// Wird vor jedem Update frisch aus programs.json übernommen (Katalogdienst.frischerEintrag).
+    /// Wird vor jeder Prüfung eines Updates frisch aus programs.json übernommen (katalogAuffrischen).
     private(set) var eintrag: ProgrammEintrag
 
     init(eintrag: ProgrammEintrag, aktualisierer: Aktualisierer?, einstellungen: Einstellungen,
@@ -497,9 +497,19 @@ final class ProgrammViewModel {
     /// Welcher Sammellauf, welche Phase und Position -- landet im Bericht.
     private var sammelKontext: SammelKontext?
 
+    /// Übernimmt den Eintrag, wie programs.json ihn jetzt hält (Katalogdienst.frischerKatalog). VOR jeder
+    /// Prüfung (CLI-Warnung, Installationsweg, Sammelplan), damit Prüfung und Lauf denselben Eintrag
+    /// sehen. Nie während eines Laufs dieser Karte. Id und Art bleiben.
+    func katalogAuffrischen(_ katalog: ProgrammKatalog? = nil) {
+        guard !istBeschaeftigt, let katalog = katalog ?? Katalogdienst.frischerKatalog(),
+              let frisch = katalog.programme.first(where: { $0.id == eintrag.id }), frisch.art == eintrag.art else { return }
+        eintrag = frisch
+    }
+
     /// Ein Klick auf der Karte. Eine riskante Karte bekommt dieselbe Warnung, die der Sammellauf
     /// durch das Zurueckhalten gibt.
     func aktualisierenGeklickt() async {
+        katalogAuffrischen()
         if zustand == .nichtInstalliert { await installieren(); return }
         if eintrag.istCliKritisch && !Dialoge.fragen(
             "\(name) ist CLI-kritisch und kann laufende Programmierarbeit unterbrechen:\n\n\(eintrag.cliKritischGrund ?? "")"
@@ -531,6 +541,7 @@ final class ProgrammViewModel {
     func installieren() async {
         guard let aktualisierer else { return }
         if istBeschaeftigt { doppelt("installation"); return }
+        katalogAuffrischen()
         let weg = Installation.weg(eintrag)
 
         // Ein Installer kann laufende Sitzungen beenden wie ein Update (Node.js, Git, iTerm2 …).
@@ -623,12 +634,6 @@ final class ProgrammViewModel {
         if istBeschaeftigt { doppelt("update"); return }
         guard let eigen = erwerben(sammel, "update") else { return }
         defer { eigen.freigeben() }
-
-        // Der Lauf nimmt programs.json so, wie es JETZT ist, nicht wie beim App-Start: eine
-        // Reparatursitzung kann den Eintrag inzwischen korrigiert haben.
-        if let frisch = Katalogdienst.frischerEintrag(eintrag.id), frisch.art == eintrag.art {
-            eintrag = frisch
-        }
 
         await lauf("update") { fortschritt in
             let uhr = Date()
