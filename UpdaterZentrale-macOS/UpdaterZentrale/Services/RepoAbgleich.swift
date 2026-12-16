@@ -368,10 +368,7 @@ actor RepoAbgleich {
 
     /// Verweigerung bei ungeloesten Konflikten im Arbeitsbaum; nil, wenn keine offen sind oder git nicht antwortet.
     private static func offeneKonflikte(_ wurzel: String) async -> BefehlErgebnis? {
-        let offen = await Kommandozeile.ausfuehren("/usr/bin/git", ["diff", "--name-only", "--diff-filter=U"],
-                                                   zeitlimit: 120, arbeitsverzeichnis: wurzel)
-        guard offen.exitCode == 0 else { return nil }
-        let dateien = pfade(offen.ausgabe).sorted()
+        let dateien = Array(Set(await konfliktDateien(wurzel))).sorted()
         guard !dateien.isEmpty else { return nil }
         return BefehlErgebnis(exitCode: 1, ausgabe: offeneKonflikteText + dateien.prefix(5).joined(separator: ", ")
                               + (dateien.count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.",

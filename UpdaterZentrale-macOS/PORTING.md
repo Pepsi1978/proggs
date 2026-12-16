@@ -426,7 +426,7 @@ Nach dem sehr ausführlichen Review des Portierers (macOS 1.0.82):
 * `SitzungsStartSperre`: Optimierer, Konsolidierer und Portierer beanspruchen in der App nacheinander, damit im Sammellauf nicht zwei `starten` zugleich holen und beide eine Sitzung an denselben Dateien starten.
 * `portierer.py host()`: der Rechnername wird je Mac einmal festgehalten (`rechnername.txt` im Zustandsordner), damit `starten` und `melden` denselben Namen tragen, auch wenn `scutil` in einem Prozess scheitert.
 
-## K) Windows-Gleichstand 1.3.155 (macOS 1.0.91–1.0.95, 16.12.2026)
+## K) Windows-Gleichstand 1.3.155 (macOS 1.0.91–1.0.96, 16.12.2026)
 
 Erster Lauf des Windows-UpdateZentrale-Portierers (Richtung `windows-nach-mac`, bis f3d5f974d). Geprüft: alle
 Windows-Commits 1.3.123–1.3.155 ohne Mac-Gegenstück. 1.3.123 (Portierer), 1.3.140/1.3.141 (Vorspulen bei fremdem
@@ -442,6 +442,8 @@ Rebase), 1.3.150 (ROG Strix), 1.3.152/1.3.153 (Stempel angleichen, merge-tree-Vo
 | 1.3.125/1.3.126 ein noch ausstehendes Update sperrt nur dasselbe Angebot (`GleichesUpdateAusstehend`), neuere Angebote und Sitzungskarten bleiben planbar | ✅ `hatUpdate`, `Versionen.versionsZahl` (1.0.93) |
 | 1.3.125 REVIEW-Zeile in Installations-, Update- und OpenCode-Auftrag; OpenCode-Auftrag: erst Commit, Push, Review, dann der eine Bau; Prüffehler-Auftrag: Bump, Prüfbau, Commit, Push, dann Review | ✅ `ClaudeUebergabe.reviewZeile`, `OpenCodeSitzungAktualisierer.auftrag`, `PruefFehlerUebergabe` (1.0.94) |
 | 1.3.125 OpenLauncher meldet sich nach zwei Minuten nicht: „Sitzung läuft vermutlich“, Start gemerkt, keine zweite Sitzung | ✅ (1.0.94). 1.3.127 `NichtGestartet` (explorer.exe führte das Startskript nie aus) deckt am Mac schon `-1` aus `Process.run()` ab |
+| 1.3.125 `PerInstallOhneAngebot`: bei unlesbarem Stand kein blindes `install --force` | ✅ `UpdateKette.caskOhneAngebot` (1.0.96) für Casks: unbekannt/Fehler heißt dort nur „Homebrew nicht lesbar“ (fehlt, Zeitlimit, Cask unbekannt); ein beschädigtes App-Bündel prüft als „nicht installiert“ und bleibt per `install --force` reparierbar |
+| 1.3.127 offene Konflikte ohne git-eigene Hinweiszeilen (`error:`/`fatal:`) | ✅ `RepoAbgleich.offeneKonflikte` liest über `konfliktDateien` (1.0.96) |
 | 1.3.139 Vollständigkeitsprüfung misst bei Symlinks das Ziel | ✅ `Programmpruefung` (1.0.95): Formeln unter `/opt/homebrew/bin` und `~/.local/bin` sind Symlinks, `attributesOfItem` maß bisher den Link |
 
 ### Schon gleichwertig
@@ -454,7 +456,6 @@ Rebase), 1.3.150 (ROG Strix), 1.3.152/1.3.153 (Stempel angleichen, merge-tree-Vo
 ### Nicht portierbar
 
 * **1.3.128–1.3.130, 1.3.154, 1.3.155** fsmonitor-Daemons vor dem Git-Update stoppen, Installer-Sperren benennen, auf Git Bash warten (`warteAufProzesse`, `warteMinuten`, `warteOrdner`): Der Git-für-Windows-Installer scheitert an Dateien, die laufende Prozesse offen halten. Am Mac kommt Git aus Homebrew bzw. den Command Line Tools, ersetzte Dateien in Benutzung blockieren nichts.
-* **1.3.125** `PerInstallOhneAngebot` (kein blindes `winget install --force` bei unlesbarem Stand): zielt auf PowerShell, deren Neuinstallation alle pwsh-Sitzungen beendet. Am Mac ist `brew install --cask --force` der reguläre Update- und Reparaturweg jedes nicht über brew installierten Casks; er beendet nur die App selbst (mit Rückfrage), CLI-kritische Casks fragen über `cliRisiko`. Eine Sperre bei unlesbarem Stand nähme den Reparaturweg nach einem abgebrochenen Cask-Wechsel.
 * **1.3.139** `PSModulePath` frisch aus der Registry: Windows-PowerShell-spezifisch.
 * **1.3.147** Deno im winget-Paketordner, **1.3.149** winget-Benutzerpakete ohne Adminrechte wiederholen: winget bzw. Administrator-Komplex (C 1).
 * **1.3.146** README-Text zur Installation: am Mac mit 1.0.92 eigener Eintrag in der README.

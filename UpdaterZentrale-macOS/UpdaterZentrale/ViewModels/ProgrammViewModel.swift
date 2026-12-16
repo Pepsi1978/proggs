@@ -662,6 +662,7 @@ final class ProgrammViewModel {
 
             var urteil = UpdateKette.bereitsAktuell(vorher, vorPruefung)
                 ?? UpdateKette.formelNichtInstalliert(self.eintrag, vorher, vorPruefung)
+                ?? UpdateKette.caskOhneAngebot(self.eintrag, vorher, vorPruefung)
             var liefVorher = false
             var vomUpdateGeschlossen = false
 

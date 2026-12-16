@@ -125,9 +125,30 @@ final class UpdateKette {
                             fuerKarte: karte, updateAufrufe: 0, updateLiefDurch: false)
     }
 
+    /// Ein Cask ohne brew-Installation wird per `brew install --cask --force` ersetzt -- ohne erkanntes Angebot
+    /// (Homebrew fehlt, Zeitlimit, Cask unbekannt) waere das eine blinde Neuinstallation, die die App beendet und
+    /// sich danach nicht verifizieren laesst (Gegenstueck zu Windows 1.3.125 `PerInstallOhneAngebot`). Ein
+    /// beschaedigtes App-Buendel prueft als "nicht installiert" und bleibt so reparierbar.
+    static func caskOhneAngebot(_ eintrag: ProgrammEintrag, _ fingerabdruck: String,
+                                _ vor: PruefErgebnis) -> KettenUrteil? {
+        guard vor.zustand == .unbekannt || vor.zustand == .fehler, eintrag.art.lowercased() == "brew",
+              eintrag.formel?.istLeer ?? true, let cask = eintrag.cask, !cask.istLeer else { return nil }
+        let meldung = "Stand nicht lesbar – ohne erkanntes Update läuft keine erzwungene Neuinstallation; es wurde nichts ausgeführt."
+            + (vor.meldung.istLeer ? "" : " " + vor.meldung)
+        Diagnose.ereignis(.warnung, "kette", "kette.urteil", meldung,
+                          ["programm": eintrag.id, "ergebnis": LaufErgebnis.abgebrochen.rawValue, "aufrufe": 0,
+                           "standVorher": fingerabdruck, "standNachher": fingerabdruck])
+        var karte = vor
+        karte.meldung = meldung
+        return KettenUrteil(ergebnis: .abgebrochen, meldung: meldung,
+                            fingerabdruckVorher: fingerabdruck, fingerabdruckNachher: fingerabdruck,
+                            fuerKarte: karte, updateAufrufe: 0, updateLiefDurch: false)
+    }
+
     func ausfuehren(_ fingerabdruckStart: String, _ vor: PruefErgebnis) async -> KettenUrteil {
         // Fuer jeden Aufrufer der Kette, nicht nur den Kartenklick: kein Upgrade auf "nicht installiert".
         if let nichtInstalliert = Self.formelNichtInstalliert(eintrag, fingerabdruckStart, vor) { return nichtInstalliert }
+        if let ohneAngebot = Self.caskOhneAngebot(eintrag, fingerabdruckStart, vor) { return ohneAngebot }
         var uebergaenge: [String] = []
         var angebot = vor.verfuegbareVersion
         var standVor = fingerabdruckStart
