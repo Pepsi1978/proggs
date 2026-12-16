@@ -739,43 +739,26 @@ public sealed partial class ProgrammViewModel : ObservableObject
     private Task PruefenAsync() => PruefenKernAsync(null);
 
     /// <summary>
-    /// Franks Knopf „Manuell starten“ (Gruppe „Eigene Werkzeuge“): ein Lauf außerhalb des Zeitplans, auch wenn die Karte
-    /// „aktuell“ zeigt. Die Sitzungskarten bekommen <c>--manuell</c> (<see cref="Laufart"/>), die Repo-Skripte und die
-    /// Jarvis-Verteilung laufen ihren normalen Weg (nie mit Force). Danach liest eine Prüfung den neuen Stand.
+    /// Franks Knopf „Manuell starten“ (Gruppe „Eigene Werkzeuge“): derselbe Lauf wie „Aktualisieren“ (Warnungen, Kette,
+    /// Bericht, Ausstehend, Nachprüfung), nur ohne die Abkürzung „bereits aktuell“ und mit <see cref="Laufart.Manuell"/>:
+    /// Die Sitzungskarten bekommen <c>--manuell</c>, die Repo-Skripte und die Jarvis-Verteilung laufen ihren normalen Weg
+    /// (nie mit Force).
     /// </summary>
     [RelayCommand]
     private async Task ManuellStartenAsync()
     {
         KatalogAuffrischen();
-        if (_aktualisierer is not { } aktualisierer || !KannManuellStarten) return;
+        if (!KannManuellStarten) return;
         if (!Dialoge.Fragen(Name + " jetzt manuell starten – unabhängig vom Zeitplan?\n\n" + Eintrag.Beschreibung, Name + " manuell starten?"))
             return;
-        if (!Erwerben(null, out var eigen, "update")) return;
-        var gestartet = false;
-        var meldung = "";
+        Laufart.Manuell = true;
         try
         {
-            Laufart.Manuell = true;
-            await LaufAsync("update", async (fortschritt, abbruch) =>
-            {
-                StatusText = "Wird manuell gestartet …";
-                Zustand = UpdateZustand.Pruefe;
-                Protokollierung.Schreiben(Eintrag.Id, "===== Manueller Start " + Name);
-                return await aktualisierer.AktualisierenAsync(Eintrag, fortschritt, abbruch);
-            });
-            gestartet = Zustand == UpdateZustand.Fertig;
-            meldung = StatusText;
+            await AktualisierenAsync();
         }
         finally
         {
             Laufart.Manuell = false;
-            eigen?.Dispose();
-        }
-        // Gestartet: die Prüfung zeigt, wo und seit wann es läuft. Sonst bleibt die Meldung (nicht nötig, Fehler) stehen.
-        if (gestartet)
-        {
-            await PruefenKernAsync(null);
-            if (Zustand != UpdateZustand.Fehler) StatusText = meldung + " · " + StatusText;
         }
     }
 
@@ -1085,7 +1068,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
                 _standVorLauf = vorher;
                 abbruch.ThrowIfCancellationRequested();
 
-                urteil = UpdateKette.BereitsAktuell(vorher, pruefung)
+                // Manueller Start: auch eine „aktuelle“ Karte läuft (der Anbieter entscheidet selbst, ob es etwas zu tun gibt).
+                urteil = (Laufart.Manuell ? null : UpdateKette.BereitsAktuell(vorher, pruefung))
                          ?? UpdateKette.WingetNichtInstalliert(Eintrag, vorher, pruefung)
                          ?? UpdateKette.PerInstallOhneAngebot(Eintrag, vorher, pruefung);
 

@@ -488,8 +488,10 @@ ANDROID_MERKMAL = "/app/src/main/assets/versionslog.json"
 ANDROID_PRAEFIX = "android__apps__"
 # Slug-Kandidaten in Quelltext und Assets; die Einordnung (Familie, Variante) übernimmt einordnen() wie bei models.json.
 ANDROID_RX = (r"gpt-[0-9]+(\.[0-9]+)*-[a-z]+(-[a-z0-9]+)*|claude-[a-z]+-[0-9]+([.-][0-9]+)*(-[a-z0-9]+)*"
-              r"|gemini-[0-9]+(\.[0-9]+)*-[a-z]+(-[a-z0-9]+)*|kimi-k[0-9]+(\.[0-9]+)*(-[a-z]+)*")
-ANDROID_ANBIETER = (("gpt-", "openai"), ("claude-", "anthropic"), ("gemini-", "google"), ("kimi-", "kimi"))
+              r"|gemini-[0-9]+(\.[0-9]+)*-[a-z]+(-[a-z0-9]+)*|kimi-k[0-9]+(\.[0-9]+)*(-[a-z]+)*"
+              r"|\"k[0-9]+(\.[0-9]+)*(-[a-z]+)*\"")
+# Kimi steht in models.json und den Apps meist nackt ("k3.1-pro"); das Muster in konfig.json erlaubt beide Formen.
+ANDROID_ANBIETER = (("gpt-", "openai"), ("claude-", "anthropic"), ("gemini-", "google"), ("kimi-", "kimi"), ("k", "kimi"))
 
 
 def ist_android(k: str) -> bool:
@@ -545,16 +547,21 @@ def android_abgleich(gruppen: list, ref: str = "origin/main") -> tuple[list, int
     fundstellen = android_fundstellen(ref)
     befunde = []
     for app, liste in sorted(fundstellen.items()):
-        genannt = {bereinigen(s) for _, s in liste}
         alt: dict = {}
-        for pfad, slug in liste:
+        genannt = set()  # (anbieter, familie, version) jedes genannten Modells, gleich in welcher Schreibweise (5.5/5-5)
+        eingeordnet = []
+        for pfad, roh in liste:
+            slug = roh.strip("\"'")
             aid = next((x for p, x in ANDROID_ANBIETER if slug.startswith(p)), None)
             if not aid:
                 continue
-            a = anbieter(aid)
-            e = einordnen(a, slug)
+            e = einordnen(anbieter(aid), slug)
+            if e:
+                genannt.add((aid, e[0], e[1]))
+                eingeordnet.append((pfad, slug, aid, e))
+        for pfad, slug, aid, e in eingeordnet:
             b = bereinigen(slug)
-            if not e or not b or b in sichtbar:
+            if not b or b in sichtbar:
                 continue
             f = drin.get((aid, e[0]))
             if not f or e[1] >= f["version"]:
@@ -566,13 +573,32 @@ def android_abgleich(gruppen: list, ref: str = "origin/main") -> tuple[list, int
         for (aid, familie), w in sorted(alt.items()):
             f = drin[(aid, familie)]
             aktuelle = [bereinigen(s) or s for s in f["slugs"]]
-            if genannt & set(aktuelle):
+            if (aid, familie, f["version"]) in genannt:
                 continue
             a = anbieter(aid)
             befunde.append({"app": app, "anbieter": aid, "familie": familie, "familienName": familien_name(a, familie),
                             "alt": sorted(w["slugs"]), "neu": aktuelle[0],
                             "neuerName": f"{familien_name(a, familie)} {vtext(f['version'])}", "dateien": sorted(w["dateien"])})
     return befunde, len(fundstellen)
+
+
+def android_abgeschlossen(befunde: list, buch: dict) -> tuple[list, list]:
+    """Trennt Fundstellen ab, die ein Buch-Eintrag schon endgültig abgeschlossen hat: übersprungen, fehler oder
+    erledigt mit begründetem Rest. Gemessen an (App, Anbieter, Familie, Ziel): Erst ein neueres Ziel in models.json
+    macht sie wieder offen. Sonst entstünde aus der Restmenge ein neuer Hash und sofort die nächste Sitzung."""
+    zu = {}
+    for k, e in buch.items():
+        if not ist_android(k) or e.get("abgeloest"):
+            continue
+        st = e.get("status")
+        if st in ("uebersprungen", "fehler") or (st == "erledigt" and e.get("reste")):
+            for b in e.get("android") or []:
+                zu[(b.get("app"), b.get("anbieter"), b.get("familie"), b.get("neu"))] = (k, st)
+    offen, belassen = [], []
+    for b in befunde:
+        t = zu.get((b["app"], b["anbieter"], b["familie"], b["neu"]))
+        (belassen if t else offen).append({**b, "schluessel": t[0][:-5], "status": t[1]} if t else b)
+    return offen, belassen
 
 
 def android_eintrag(befunde: list, geprueft: int) -> dict | None:
@@ -716,6 +742,15 @@ def aus_buch(k: str, e: dict) -> dict:
             **({"android": e.get("android") or [], "wechsel": e.get("wechsel") or []} if ist_android(k) else {})}
 
 
+def buch_felder(n: dict) -> dict:
+    """Die Felder, die ein Buch-Eintrag braucht, damit aus_buch() den Eintrag später wieder herstellen kann."""
+    return {"anbieter": n["anbieter"], "anbieterName": n["anbieterName"], "familie": n["familie"],
+            "familienName": n["familienName"], "eingebaut": n["eingebaut"], "version": n["verfuegbar"],
+            "alt": n["alteSlugs"], "alteNamen": n["alteNamen"], "aeltere": n.get("aeltere", []),
+            "neu": n["neuerSlug"], "name": n["neuerName"], "quellen": n.get("quellen", []),
+            **({"android": n.get("android") or [], "wechsel": n.get("wechsel") or []} if ist_android(n["schluessel"]) else {})}
+
+
 def einordnen_buch(neu: list, buch: dict, restsuche=None, manuell: bool = False) -> tuple[list, list, list, dict]:
     """Teilt auf: offen (startbar, auch Fortsetzungen), laufend (irgendwo im Buch), blockiert, Buchkorrekturen.
     restsuche(eintrag) -> Liste der Reste; nur für abgelaufene Ansprüche, deren Familie models.json schon zeigt.
@@ -723,22 +758,31 @@ def einordnen_buch(neu: list, buch: dict, restsuche=None, manuell: bool = False)
     offen, laufend, blockiert, korrektur = [], [], [], {}
     neu_k = {n["schluessel"]: n for n in neu}
     android_neu = next((n for n in neu if ist_android(n["schluessel"])), None)
+    ersatz: dict = {}  # Buchstand des aktuellen Android-Schlüssels, der in diesem Lauf erst geschrieben wird
     for k, e in sorted(buch.items()):
         if e.get("status") != "in_arbeit":
             continue
         n = neu_k.get(k) or aus_buch(k, e)
         if frisch(e):
             laufend.append({**n, "seit": e.get("zeit"), "host": e.get("host")})
+        elif ist_android(k) and k not in neu_k and android_neu is not None:
+            # Die Android-Menge hat sich seitdem geändert (z. B. teilweise erledigt): der aktuelle Schlüssel übernimmt.
+            # Sein Buch-Eintrag erbt den Versuchszähler, sonst begänne jede Teilerledigung wieder bei Versuch 1.
+            nk, versuch = android_neu["schluessel"], e.get("versuch", 1)
+            korrektur[k] = {**e, "status": "erledigt", "abgeloest": True, "zeit": jetzt(), "grund": f"abgelöst durch {nk[:-5]}"}
+            if nk not in buch and nk not in korrektur:
+                if versuch >= K["maxVersuche"]:
+                    korrektur[nk] = {**buch_felder(android_neu), "status": "fehler", "versuch": versuch, "zeit": jetzt(),
+                                     "grund": f"Sitzung {versuch}× ohne Ergebnis abgebrochen (zuletzt {k[:-5]})"}
+                else:
+                    korrektur[nk] = {**buch_felder(android_neu), "status": "frei", "versuch": versuch, "zeit": jetzt(),
+                                     "grund": f"Fortsetzung von {k[:-5]}"}
+                ersatz[nk] = korrektur[nk]
         elif e.get("versuch", 1) >= K["maxVersuche"]:
             korrektur[k] = {**e, "status": "fehler", "zeit": jetzt(), "grund": f"Sitzung {e.get('versuch')}× ohne Ergebnis abgebrochen"}
             blockiert.append({**n, "grund": korrektur[k]["grund"]})
         elif k in neu_k:
             offen.append({**n, "versuch": e.get("versuch", 1)})
-        elif ist_android(k) and android_neu is not None:
-            # Die Android-Menge hat sich seitdem geändert (z. B. teilweise erledigt): der aktuelle Eintrag übernimmt,
-            # mit dem Versuchszähler dieses Anspruchs, damit maxVersuche weiter greift.
-            korrektur[k] = {**e, "status": "erledigt", "zeit": jetzt(), "grund": "abgelöst durch den aktuellen Android-Stand"}
-            android_neu["versuch"] = max(android_neu.get("versuch", 0), e.get("versuch", 1))
         else:
             # models.json zeigt das neue Modell schon, die Sitzung ist aber nicht fertig geworden.
             rest = restsuche(n) if restsuche else []
@@ -749,7 +793,7 @@ def einordnen_buch(neu: list, buch: dict, restsuche=None, manuell: bool = False)
             else:
                 korrektur[k] = {**e, "status": "erledigt", "zeit": jetzt(), "grund": "keine Reste des alten Modells mehr"}
     for n in neu:
-        e = buch.get(n["schluessel"])
+        e = buch.get(n["schluessel"]) or ersatz.get(n["schluessel"])
         if e is None:
             offen.append(n)
             continue
@@ -934,12 +978,6 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "8. Als allerletzten Schritt den OpenLauncher dieses Rechners mit dem Update-Skript aktualisieren (Regel 13; es wartet auf Franks Klick – "
         "bei no-answer nicht erneut starten, nur melden).",
         "9. Keine fremden geänderten Dateien mitcommitten, nur die eigenen Pfade stagen. Laufende CLI-Sitzungen und Live-Gespräche nicht stören.",
-    ]
-    if android:
-        z += ["", "Zusätzlich in diesem Auftrag (nach Schritt 4, vor Schritt 7):"]
-        for n in android:
-            z += android_abschnitt(n, skript, melden)
-    z += [
         "",
         f"(Diese Sitzung läuft mit {modell}, Profil {K['launcher']['profil']}, Modus {K['launcher']['modus']}, Effort {K['launcher']['effort']}.)",
     ]
@@ -966,12 +1004,18 @@ def lagebild(holen_erlaubt: bool = True, frisch_katalog: bool = False) -> tuple[
     except Exception as e:
         befunde, geprueft = [], 0
         lage["hinweise"].append(f"Android-Apps nicht prüfbar: {e}")
+    buch = buch_lesen()
+    befunde, belassen = android_abgeschlossen(befunde, buch)
+    if belassen:
+        lage["hinweise"].append(f"Android: {len(belassen)} Fundstelle(n) bewusst belassen oder gescheitert ("
+                                + ", ".join(sorted({f"{b['app']} {b['status']}" for b in belassen})[:5])
+                                + "); erneut mit `zuruecksetzen --schluessel " + sorted({b['schluessel'] for b in belassen})[0] + "`.")
     lage["androidGeprueft"] = geprueft
     lage["android"] = befunde
     a = android_eintrag(befunde, geprueft)
     if a:
         lage["neu"].append(a)
-    return lage, gruppen, buch_lesen()
+    return lage, gruppen, buch
 
 
 def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None = None, manuell: bool = False) -> dict:
@@ -1015,7 +1059,8 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
         else:
             text = f"Alle {familien} Modellfamilien aktuell (" + ", ".join(
                 f"{a['familienName'].split(' ', 1)[-1]} {a['eingebaut']}" for a in lage["aktuell"]) + ")."
-        if lage.get("androidGeprueft") and not any(ist_android(n["schluessel"]) for n in blockiert):
+        if lage.get("androidGeprueft") and not any(ist_android(n["schluessel"]) for n in blockiert) \
+                and not any(h.startswith("Android:") for h in lage["hinweise"]):
             text += f" Android-Apps: alle {lage['androidGeprueft']} aktuell."
         if lage["hinweise"]:
             text += " " + " ".join(lage["hinweise"])
@@ -1080,9 +1125,14 @@ def befehl_starten(args) -> int:
     lage, gruppen, buch = lagebild(frisch_katalog=manuell)
     buch = buch_nachfuehren(lage, buch)
     offen, laufend, _, _ = einordnen_buch(lage["neu"], buch, restsuche_buch, manuell)
+    if any(not ist_android(n["schluessel"]) for n in offen):
+        # Ein Modellwechsel stellt das alte Modell überall um, auch in den Apps. Der Android-Teil misst aber gegen das
+        # models.json VOR dem Wechsel und nennte den Vorgänger als Ziel: er wartet bis nach dem Wechsel.
+        offen = [n for n in offen if not ist_android(n["schluessel"])]
     gestartet = None
     if manuell and not offen and not laufend:
-        gestartet = {"ok": False, "text": "Manuell geprüft: alle Modelle und Android-Apps aktuell – keine Sitzung nötig."}
+        z = zusammenfassen(lage, gruppen, buch, None, manuell)
+        gestartet = {"ok": False, "text": "Manuell geprüft, keine Sitzung gestartet: " + z["text"]}
     if offen and laufend:
         gestartet = {"ok": False, "text": f"{len(offen)} neue(s) Modell(e) warten: eine Sitzung läuft schon auf {laufend[0].get('host')}."}
     elif offen and not android_moeglich():
@@ -1090,14 +1140,9 @@ def befehl_starten(args) -> int:
     elif offen:
         modell = sitzungs_modell(gruppen)
         kennung = hashlib.sha256(f"{host()}{time.time()}{os.getpid()}".encode()).hexdigest()[:12]
-        anspruch = {n["schluessel"]: {"anspruch": kennung,"anbieter": n["anbieter"], "anbieterName": n["anbieterName"], "familie": n["familie"],
-                                      "familienName": n["familienName"], "eingebaut": n["eingebaut"], "version": n["verfuegbar"],
-                                      "alt": n["alteSlugs"], "alteNamen": n["alteNamen"], "aeltere": n.get("aeltere", []),
-                                      "neu": n["neuerSlug"], "name": n["neuerName"], "quellen": n.get("quellen", []),
+        anspruch = {n["schluessel"]: {"anspruch": kennung, **buch_felder(n),
                                       "status": "in_arbeit", "bestaetigt": False, "host": host(), "zeit": jetzt(),
-                                      "versuch": n.get("versuch", 0) + 1, "modell": modell, "manuell": manuell,
-                                      **({"android": n.get("android") or [], "wechsel": n.get("wechsel") or []}
-                                         if ist_android(n["schluessel"]) else {})} for n in offen}
+                                      "versuch": n.get("versuch", 0) + 1, "modell": modell, "manuell": manuell} for n in offen}
 
         def frei(b: dict) -> tuple[bool, str]:
             # Eine Sitzung zur Zeit im ganzen Buch: zwei Sitzungen würden dieselben Dateien bearbeiten.

@@ -347,6 +347,39 @@ class Android(unittest.TestCase):
         self.assertNotIn("Nutzbarkeit zuerst", t)
         self.assertIn("auf-beide.sh", t)
 
+    def test_kimi_nackt_und_schreibweise(self):
+        dateien = {
+            "A/app/src/main/assets/versionslog.json": "{}",
+            "A/app/src/main/java/K.kt": 'val m = "k3.0-pro"; val k2 = 1',
+            "B/app/src/main/assets/versionslog.json": "{}",
+            "B/app/src/main/java/O.kt": '"anthropic/claude-opus-5.5" und alt "claude-opus-4.8" und "claude-fable-5-2"',
+        }
+        self.datei.write_text(json.dumps(dateien), encoding="utf-8")
+        befunde, _ = km.android_abgleich(MODELS)
+        self.assertEqual({(b["app"], b["familie"], b["neu"]) for b in befunde}, {("A", "-pro", "k3.1-pro")})
+
+    def test_ablösung_erbt_versuch_und_stoppt_nach_max(self):
+        befunde, n = km.android_abgleich(MODELS)
+        neu = km.android_eintrag(befunde, n)
+        alt_k = km.ANDROID_PRAEFIX + "alt.json"
+        alt = {**km.buch_felder(neu), "status": "in_arbeit", "zeit": "2020-01-01T00:00:00+00:00", "versuch": 1, "bestaetigt": True}
+        offen, _, _, korr = km.einordnen_buch([neu], {alt_k: alt})
+        self.assertEqual(korr[neu["schluessel"]]["status"], "frei")
+        self.assertEqual(offen[0]["versuch"], 1)
+        self.assertTrue(korr[alt_k]["abgeloest"])
+        alt["versuch"] = km.K["maxVersuche"]
+        offen, _, blockiert, korr = km.einordnen_buch([neu], {alt_k: alt})
+        self.assertEqual(offen, [])
+        self.assertEqual(korr[neu["schluessel"]]["status"], "fehler")
+
+    def test_begruendet_belassene_app_startet_nicht_neu(self):
+        befunde, n = km.android_abgleich(MODELS)
+        buch = {km.ANDROID_PRAEFIX + "x.json": {"status": "erledigt", "reste": ["ModellKompass/app/src/main/java/CodexModels.kt"],
+                                                "android": [b for b in befunde if b["neu"] == "gpt-6.3-astra"]}}
+        offen, belassen = km.android_abgeschlossen(befunde, buch)
+        self.assertEqual([b["neu"] for b in offen], ["claude-fable-5-2"])
+        self.assertEqual(len(belassen), 1)
+
     def test_spaeter_wird_manuell_sofort_neu_versucht(self):
         n = {"schluessel": "openai__astra__6.4.json"}
         buch = {"openai__astra__6.4.json": {"status": "spaeter", "zeit": km.jetzt(), "versuch": 1}}

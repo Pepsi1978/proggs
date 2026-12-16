@@ -553,33 +553,15 @@ final class ProgrammViewModel {
         if letzterBericht?.zeit != vorher && istSelbstupdateNeustart { await Self.appBeenden() }
     }
 
-    /// Franks Knopf „Manuell starten“ (Gruppe „Eigene Werkzeuge“): ein Lauf ausserhalb des Zeitplans, auch wenn die
-    /// Karte „aktuell“ zeigt. Die Sitzungskarten bekommen `--manuell` (Laufart), die Repo-Skripte und die
-    /// Jarvis-Verteilung laufen ihren normalen Weg (nie mit Force). Danach liest eine Pruefung den neuen Stand.
+    /// Franks Knopf „Manuell starten“ (Gruppe „Eigene Werkzeuge“): derselbe Lauf wie „Aktualisieren“ (Warnungen, Kette,
+    /// Bericht, Ausstehend, Nachpruefung), nur ohne die Abkuerzung „bereits aktuell“ und mit `Laufart.manuell`: Die
+    /// Sitzungskarten bekommen `--manuell`, die Repo-Skripte und die Jarvis-Verteilung laufen ihren normalen Weg (nie Force).
     func manuellStarten() async {
-        guard let aktualisierer, kannManuellStarten else { return }
         katalogAuffrischen()
-        guard Dialoge.fragen("\(name) jetzt manuell starten – unabhängig vom Zeitplan?\n\n\(eintrag.beschreibung)",
-                             "\(name) manuell starten?"),
-              let eigen = erwerben(nil, "update") else { return }
-        defer { eigen.freigeben() }
-        let eintrag = self.eintrag, name = self.name
-        await Laufart.$manuell.withValue(true) {
-            await lauf("update") { fortschritt in
-                self.statusText = "Wird manuell gestartet …"
-                self.zustand = .pruefe
-                Protokollierung.schreiben(eintrag.id, "===== Manueller Start \(name)")
-                Diagnose.ereignis(.info, "karte", "manuell.start", "Manueller Start von \(name).", ["programm": eintrag.id])
-                return await aktualisierer.aktualisieren(eintrag, fortschritt)
-            }
-        }
-        // Gestartet: die Pruefung zeigt, wo und seit wann es laeuft. Sonst bleibt die Meldung (nicht noetig, Fehler) stehen.
-        if zustand == .fertig {
-            let meldung = statusText
-            eigen.freigeben()
-            await pruefen()
-            if zustand != .fehler { statusText = meldung + " · " + statusText }
-        }
+        guard kannManuellStarten,
+              Dialoge.fragen("\(name) jetzt manuell starten – unabhängig vom Zeitplan?\n\n\(eintrag.beschreibung)",
+                             "\(name) manuell starten?") else { return }
+        await Laufart.$manuell.withValue(true) { await aktualisierenGeklickt() }
     }
 
     /// Wann die Installation zuletzt an eine Claude-Code-Sitzung ging: ein zweiter Klick fragt dann nach.
@@ -697,7 +679,8 @@ final class ProgrammViewModel {
             Protokollierung.laufBeginnen(self.eintrag, befehl: self.befehlsBeschreibung(),
                                          fingerabdruckVorher: vorher)
 
-            var urteil = UpdateKette.bereitsAktuell(vorher, vorPruefung)
+            // Manueller Start: auch eine „aktuelle“ Karte laeuft (der Anbieter entscheidet selbst, ob es etwas zu tun gibt).
+            var urteil = (Laufart.manuell ? nil : UpdateKette.bereitsAktuell(vorher, vorPruefung))
                 ?? UpdateKette.formelNichtInstalliert(self.eintrag, vorher, vorPruefung)
                 ?? UpdateKette.caskOhneAngebot(self.eintrag, vorher, vorPruefung)
             var liefVorher = false
