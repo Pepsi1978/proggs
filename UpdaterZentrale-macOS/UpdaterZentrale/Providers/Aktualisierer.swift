@@ -41,6 +41,16 @@ protocol Aktualisierer: Sendable {
     func vorbereiten(_ eintrag: ProgrammEintrag, _ protokoll: Fortschritt) async -> String?
 }
 
+/// Franks Knopf „Manuell starten“ auf den Karten der Gruppe „Eigene Werkzeuge“: Solange er laeuft, ist `manuell` gesetzt.
+/// Die Sitzungskarten (KI-Modelle, Konsolidierer, Optimierer, Portierer) geben ihrem Skript dann `--manuell` mit und
+/// starten ohne Intervall, Ruhezeit und Fehlerpause. Laufende Sitzungen und der atomare Anspruch gelten weiter.
+enum Laufart {
+    @TaskLocal static var manuell = false
+
+    /// Die Argumente fuer `<skript> starten`, je nach Laufart.
+    static var startArgumente: [String] { manuell ? ["starten", "--manuell"] : ["starten"] }
+}
+
 extension Aktualisierer {
     func vorbereiten(_ eintrag: ProgrammEintrag, _ protokoll: Fortschritt) async -> String? { nil }
 }

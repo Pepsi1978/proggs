@@ -6,6 +6,22 @@ namespace UpdateZentrale.Providers;
 /// One implementation per update mechanism. A new program in programs.json only needs an existing
 /// "art" value -- code changes are reserved for genuinely new mechanisms.
 /// </summary>
+/// <summary>
+/// Franks Knopf „Manuell starten“ auf den Karten der Gruppe „Eigene Werkzeuge“: solange er läuft, ist
+/// <see cref="Manuell"/> gesetzt. Die Sitzungskarten (KI-Modelle, Konsolidierer, Optimierer, Portierer) geben ihrem Skript
+/// dann <c>--manuell</c> mit und starten ohne Intervall, Ruhezeit und Fehlerpause; laufende Sitzungen und der atomare
+/// Anspruch gelten weiter. Gegenstück zu <c>Laufart</c> in der Mac-Zentrale.
+/// </summary>
+public static class Laufart
+{
+    private static readonly AsyncLocal<bool> _manuell = new();
+
+    public static bool Manuell { get => _manuell.Value; set => _manuell.Value = value; }
+
+    /// <summary>Der Befehl für <c>&lt;skript&gt; starten</c>, je nach Laufart.</summary>
+    public static string StartBefehl => Manuell ? "starten --manuell" : "starten";
+}
+
 public interface IAktualisierer
 {
     /// <summary>Value of the catalog field "art" this implementation serves.</summary>

@@ -62,7 +62,7 @@ public sealed class UzPortiererAktualisierer : IAktualisierer
         if (!App.FensterSichtbar)
             return new PruefErgebnis(UpdateZustand.Abgebrochen, Meldung: "Im versteckten Start wird keine Sitzung gestartet.");
         // The script bounds itself to just under 10 minutes (fetch 60 s, push 90 s, three rounds).
-        var (lauf, daten) = await LaufAsync("starten", TimeSpan.FromMinutes(11), abbruch);
+        var (lauf, daten) = await LaufAsync(Laufart.StartBefehl, TimeSpan.FromMinutes(11), abbruch);
         protokoll.Report(lauf.Ausgabe);
         if (daten is not { } d || !d.TryGetProperty("gestartet", out var g) || g.ValueKind != JsonValueKind.Object)
         {

@@ -492,7 +492,7 @@
       "id": "ki-modelle",
       "name": "KI-Modelle (OpenAI, Gemini, Anthropic, Kimi)",
       "gruppe": "Eigene Werkzeuge",
-      "beschreibung": "Hält deine bezahlten KI-Modelle überall aktuell: Erscheint ein neues Modell einer Familie, die du nutzt (z. B. GPT-6.4 Astra nach 6.3, Claude Opus 6 nach 5.5, Kimi k3.2-pro nach k3.1-pro), baut eine OpenLauncher-Sitzung es in Jarvis, OpenLauncher, alle CLIs, die Server-Konsole und alle Apps ein und entfernt den Vorgänger derselben Familie – zuerst in Jarvis auf dem Fold 8.",
+      "beschreibung": "Hält deine bezahlten KI-Modelle überall aktuell: Erscheint ein neues Modell einer Familie, die du nutzt (z. B. GPT-6.4 Astra nach 6.3, Claude Opus 6 nach 5.5, Kimi k3.2-pro nach k3.1-pro), baut eine OpenLauncher-Sitzung es in Jarvis, OpenLauncher, alle CLIs, die Server-Konsole und alle Apps ein und entfernt den Vorgänger derselben Familie – zuerst in Jarvis auf dem Fold 8. Prüft außerdem alle eigenen Android-Apps aus dem Repo: Steht dort noch ein altes Modell (z. B. GPT-6.2 Astra statt 6.3 in Modellkompass), stellt eine Sitzung die Apps auf den Stand von OpenLauncher/models.json um und installiert sie auf Handy und Tablet.",
       "art": "kimodelle",
       "prozesse": [],
       "helferProzesse": [],

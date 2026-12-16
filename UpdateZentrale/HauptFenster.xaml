@@ -429,6 +429,13 @@
                                     </Button.Style>
                                 </Button>
 
+                                <!-- Nur in der Gruppe „Eigene Werkzeuge": startet den Lauf sofort, unabhängig vom Zeitplan -->
+                                <Button Content="Manuell starten" Margin="0,8,0,0" Style="{StaticResource SchalterZweit}"
+                                        Command="{Binding ManuellStartenCommand}"
+                                        IsEnabled="{Binding KannManuellStarten}"
+                                        Visibility="{Binding IstEigenesWerkzeug, Converter={StaticResource BoolSichtbar}}"
+                                        ToolTip="Startet diesen Lauf jetzt, auch wenn die Karte „aktuell“ zeigt oder der Zeitplan (z. B. alle 7 oder 8 Tage) noch nicht fällig ist. Eine schon laufende Sitzung wird nicht doppelt gestartet." />
+
                                 <!-- Nur solange ein Update dieser Karte läuft -->
                                 <Button Content="Abbrechen" Margin="0,8,0,0" Style="{StaticResource SchalterZweit}"
                                         Command="{Binding UpdateAbbrechenCommand}"

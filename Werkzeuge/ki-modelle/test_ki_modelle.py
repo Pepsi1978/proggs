@@ -314,6 +314,46 @@ class Buch(unittest.TestCase):
         self.assertEqual(astra["aeltere"], ["gpt-5.6-astra"])
 
 
+class Android(unittest.TestCase):
+    """Android-Apps: veraltet ist nur, wer das aktuelle Modell der Familie gar nicht nennt (Umzugstabellen bleiben erlaubt)."""
+
+    def setUp(self):
+        dateien = {
+            "ModellKompass/app/src/main/assets/versionslog.json": "{}",
+            "ModellKompass/app/src/main/java/CodexModels.kt": 'ASTRA("GPT-6.2 Astra", "gpt-6.2-astra"), FABLE("claude-fable-5-1"), '
+                                                              'SOL("gpt-6.2-sol"), PRO("gpt-6.2-astra-pro")',
+            "Jarvis/app/src/main/assets/versionslog.json": "{}",
+            "Jarvis/app/src/main/java/Einstellungen.kt": '"gpt-6.2-astra" to "gpt-6.3-astra", "claude-fable-5-2"',
+            "Jarvis/app/src/main/assets/versionslog.json.alt": "gpt-6.2-astra",
+            "Kein/app/src/main/java/X.kt": "gpt-6.2-astra",
+        }
+        self.datei = SIM / "android.json"
+        self.datei.write_text(json.dumps(dateien), encoding="utf-8")
+        os.environ["KI_MODELLE_ANDROID_DATEIEN"] = str(self.datei)
+
+    def tearDown(self):
+        os.environ.pop("KI_MODELLE_ANDROID_DATEIEN", None)
+
+    def test_nur_modellkompass_ist_veraltet(self):
+        befunde, geprueft = km.android_abgleich(MODELS)
+        self.assertEqual(geprueft, 2)
+        self.assertEqual({(b["app"], b["neu"]) for b in befunde},
+                         {("ModellKompass", "gpt-6.3-astra"), ("ModellKompass", "claude-fable-5-2")})
+        e = km.android_eintrag(befunde, geprueft)
+        self.assertTrue(km.ist_android(e["schluessel"]))
+        t = km.auftrag_text([e], "claude-opus-5-5[1m]", "abc")
+        self.assertIn("ModellKompass", t)
+        self.assertIn("gpt-6.3-astra", t)
+        self.assertNotIn("Nutzbarkeit zuerst", t)
+        self.assertIn("auf-beide.sh", t)
+
+    def test_spaeter_wird_manuell_sofort_neu_versucht(self):
+        n = {"schluessel": "openai__astra__6.4.json"}
+        buch = {"openai__astra__6.4.json": {"status": "spaeter", "zeit": km.jetzt(), "versuch": 1}}
+        self.assertEqual(km.einordnen_buch([n], buch)[0], [])
+        self.assertEqual(len(km.einordnen_buch([n], buch, manuell=True)[0]), 1)
+
+
 if __name__ == "__main__":
     try:
         unittest.main(verbosity=1)

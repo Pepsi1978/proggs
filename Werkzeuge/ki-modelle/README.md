@@ -23,6 +23,21 @@ Logik der Karte **„KI-Modelle“** in beiden Update-Zentralen (Windows `Update
 5. **Fertig** ist ein Modell, sobald `models.json` auf `origin/main` den neuen Slug zeigt; die Zentrale bucht es dann
    selbst als erledigt. Die Sitzung meldet zusätzlich mit `melden`.
 
+## Android-Apps
+
+Zusätzlich prüft jede Prüfung alle eigenen Android-Apps des Repos (Ordner mit `app/src/main/assets/versionslog.json`)
+gegen `OpenLauncher/models.json` – ohne Netz, per `git grep` auf `origin/main`. Veraltet ist ein Slug einer eingebauten
+Familie mit kleinerer Version, der in models.json nicht mehr sichtbar steht, **und nur, wenn die App das aktuelle Modell
+dieser Familie nirgends nennt** (Umzugstabellen alt → neu wie in Jarvis lösen so nie erneut aus). Alle Funde bilden einen
+Eintrag `android__apps__<hash>` im Buch; `starten` beansprucht ihn wie ein Modell, der Auftrag listet je App alt → neu.
+`reste`/`melden` prüfen bei diesem Schlüssel nur die beanspruchten Apps.
+
+## Manueller Start
+
+`starten --manuell` (Knopf „Manuell starten“ auf den Karten der Gruppe „Eigene Werkzeuge“) holt den Katalog frisch und
+versucht ein „später“ wartendes Modell sofort. Konsolidierer, Optimierer und Portierer kennen denselben Schalter: Er
+überspringt Intervall, Ruhezeit und Fehlerpause; laufende Sitzungen und der atomare Anspruch gelten weiter.
+
 ## Buch (`daten/<anbieter>__<familie>__<version>.json`)
 
 | Status | Bedeutung | Was die Zentrale tut |

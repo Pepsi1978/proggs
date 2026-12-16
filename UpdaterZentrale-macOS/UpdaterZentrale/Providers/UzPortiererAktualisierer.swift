@@ -54,8 +54,9 @@ struct UzPortiererAktualisierer: Aktualisierer {
         // Das Skript begrenzt sich selbst auf knapp 10 Minuten (Holen 60 s, Push 90 s, drei Runden). Ohne Abbruch-Marke:
         // Ein Abbruch nach dem gelandeten Push, aber vor dem JSON, hinterliesse einen Anspruch ohne Sitzung (24 h "laeuft").
         // Nacheinander mit Optimierer und Konsolidierer, damit jeder den Anspruch des anderen schon auf origin/main sieht.
+        let start = Laufart.startArgumente
         let (erg, daten) = await SitzungsStartSperre.geteilt.exklusiv {
-            await AbbruchMarke.$aktuell.withValue(nil) { await Self.lauf(["starten"], zeit: 660) }
+            await AbbruchMarke.$aktuell.withValue(nil) { await Self.lauf(start, zeit: 660) }
         }
         protokoll.berichte(erg.ausgabe)
         guard let g = daten?["gestartet"] as? [String: Any] else {

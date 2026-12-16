@@ -482,6 +482,142 @@ def nennt_altes(text: str, woerter: list[str], andere: list[str]) -> bool:
     return False
 
 
+# ---------------------------------------------------------------- Android-Apps (eigene Apps aus dem Repo)
+
+ANDROID_MERKMAL = "/app/src/main/assets/versionslog.json"
+ANDROID_PRAEFIX = "android__apps__"
+# Slug-Kandidaten in Quelltext und Assets; die Einordnung (Familie, Variante) übernimmt einordnen() wie bei models.json.
+ANDROID_RX = (r"gpt-[0-9]+(\.[0-9]+)*-[a-z]+(-[a-z0-9]+)*|claude-[a-z]+-[0-9]+([.-][0-9]+)*(-[a-z0-9]+)*"
+              r"|gemini-[0-9]+(\.[0-9]+)*-[a-z]+(-[a-z0-9]+)*|kimi-k[0-9]+(\.[0-9]+)*(-[a-z]+)*")
+ANDROID_ANBIETER = (("gpt-", "openai"), ("claude-", "anthropic"), ("gemini-", "google"), ("kimi-", "kimi"))
+
+
+def ist_android(k: str) -> bool:
+    return str(k).startswith(ANDROID_PRAEFIX)
+
+
+def android_fundstellen(ref: str = "origin/main") -> dict:
+    """{app: [(pfad, slug)]} für alle Android-Apps des Repos (Ordner mit app/src/main/assets/versionslog.json).
+    Testschalter KI_MODELLE_ANDROID_DATEIEN=<json {pfad: text}> ersetzt git."""
+    ersatz = os.environ.get("KI_MODELLE_ANDROID_DATEIEN")
+    if ersatz:
+        dateien = json.loads(Path(ersatz).read_text(encoding="utf-8"))
+        apps = sorted({d[:-len(ANDROID_MERKMAL)] for d in dateien if d.endswith(ANDROID_MERKMAL)})
+        treffer = [(pfad, m.group(0)) for pfad, text in dateien.items() for m in re.finditer(ANDROID_RX, text)]
+    elif SIM:
+        return {}
+    else:
+        apps = sorted({d[:-len(ANDROID_MERKMAL)] for d in git("ls-tree", "-r", "--name-only", ref).splitlines()
+                       if d.endswith(ANDROID_MERKMAL)})
+        if not apps:
+            return {}
+        r = subprocess.run(["git", "-C", str(REPO), "grep", "-o", "-E", ANDROID_RX, ref, "--"] + [a + "/" for a in apps],
+                           capture_output=True, timeout=120, creationflags=OHNE_FENSTER)
+        if r.returncode not in (0, 1):
+            raise RuntimeError("Android-Suche: " + r.stderr.decode("utf-8", "replace").strip()[:200])
+        treffer = []
+        for z in r.stdout.decode("utf-8", "replace").splitlines():
+            teile = z.split(":", 2)
+            if len(teile) == 3:
+                treffer.append((teile[1], teile[2]))
+    ergebnis: dict = {a: [] for a in apps}
+    for pfad, slug in treffer:
+        if any(a.search(pfad) for a in AUSNAHMEN):
+            continue
+        app = next((a for a in apps if pfad.startswith(a + "/")), None)
+        if app:
+            ergebnis[app].append((pfad, slug))
+    return ergebnis
+
+
+def android_abgleich(gruppen: list, ref: str = "origin/main") -> tuple[list, int]:
+    """Veraltete Modelle in den Android-Apps, gemessen an models.json (dem Stand, der überall gilt).
+    Veraltet ist ein Slug einer eingebauten Familie mit kleinerer Version, der in models.json nicht mehr sichtbar steht
+    – aber nur, wenn die App das aktuelle Modell dieser Familie nirgends nennt. So bleiben Umzugstabellen (alt → neu,
+    wie in Jarvis) erlaubt und lösen nie erneut aus. Rückgabe: ([{app, anbieter, familie, familienName, alt, neu,
+    neuerName, dateien}], Zahl der geprüften Apps)."""
+    drin = eingebaut(gruppen)
+    sichtbar = set()
+    for a in K["anbieter"]:
+        for g in gruppen:
+            if g.get("ProviderId") == a["gruppe"]:
+                sichtbar.update(bereinigen(m.get("Slug", "")) or "" for m in g.get("Models", []) if not m.get("IsHidden"))
+    fundstellen = android_fundstellen(ref)
+    befunde = []
+    for app, liste in sorted(fundstellen.items()):
+        genannt = {bereinigen(s) for _, s in liste}
+        alt: dict = {}
+        for pfad, slug in liste:
+            aid = next((x for p, x in ANDROID_ANBIETER if slug.startswith(p)), None)
+            if not aid:
+                continue
+            a = anbieter(aid)
+            e = einordnen(a, slug)
+            b = bereinigen(slug)
+            if not e or not b or b in sichtbar:
+                continue
+            f = drin.get((aid, e[0]))
+            if not f or e[1] >= f["version"]:
+                continue
+            k = (aid, e[0])
+            alt.setdefault(k, {"slugs": set(), "dateien": set()})
+            alt[k]["slugs"].add(b)
+            alt[k]["dateien"].add(pfad)
+        for (aid, familie), w in sorted(alt.items()):
+            f = drin[(aid, familie)]
+            aktuelle = [bereinigen(s) or s for s in f["slugs"]]
+            if genannt & set(aktuelle):
+                continue
+            a = anbieter(aid)
+            befunde.append({"app": app, "anbieter": aid, "familie": familie, "familienName": familien_name(a, familie),
+                            "alt": sorted(w["slugs"]), "neu": aktuelle[0],
+                            "neuerName": f"{familien_name(a, familie)} {vtext(f['version'])}", "dateien": sorted(w["dateien"])})
+    return befunde, len(fundstellen)
+
+
+def android_eintrag(befunde: list, geprueft: int) -> dict | None:
+    """Alle veralteten Android-Fundstellen als EIN Eintrag in der Form von abgleich()[\"neu\"] (eigener Schlüsselraum
+    android__apps__<hash>): Anspruch, melden, reste und Fortsetzung laufen damit unverändert. Ändert sich die Menge
+    (neue App, andere Familie), entsteht ein neuer Schlüssel."""
+    if not befunde:
+        return None
+    paare = sorted({f"{b['app']}|{s}>{b['neu']}" for b in befunde for s in b["alt"]})
+    h = hashlib.sha256("\n".join(paare).encode("utf-8")).hexdigest()[:10]
+    apps = sorted({b["app"] for b in befunde})
+    wechsel = sorted({f"{s} → {b['neu']}" for b in befunde for s in b["alt"]})
+    return {"anbieter": "android", "anbieterName": "Android-Apps", "familie": "apps", "familienName": "Android-Apps",
+            "eingebaut": f"{len(apps)} von {geprueft} Apps veraltet", "alteSlugs": sorted({s for b in befunde for s in b["alt"]}),
+            "alteNamen": [], "aeltere": [], "verfuegbar": h, "neuerSlug": "", "quellen": [],
+            "neuerName": f"Android-Apps ({len(apps)} Apps)", "schluessel": f"{ANDROID_PRAEFIX}{h}.json",
+            "android": befunde, "wechsel": wechsel}
+
+
+def android_zeile(n: dict) -> str:
+    apps = sorted({b["app"] for b in n.get("android") or []})
+    wechsel = n.get("wechsel") or sorted({f"{s} → {b['neu']}" for b in n.get("android") or [] for s in b["alt"]})
+    return (f"Android-Apps mit alten Modellen: {len(apps)} ({', '.join(apps[:6])}{' …' if len(apps) > 6 else ''}) – "
+            + ", ".join(wechsel[:4]) + (" …" if len(wechsel) > 4 else ""))
+
+
+def android_reste(befunde: list, ref: str = "origin/main") -> list[str]:
+    """Dateien der beanspruchten Apps, die das alte Modell noch ohne das aktuelle nennen (Maßstab wie android_abgleich)."""
+    try:
+        gruppen, _ = models_json_lesen()
+        jetzt_befunde, _ = android_abgleich(gruppen, ref)
+    except Exception as e:
+        log(f"Android-Restsuche fehlgeschlagen: {e}")
+        return [FEHLGESCHLAGEN]
+    beansprucht = {(b.get("app"), b.get("anbieter"), b.get("familie")) for b in befunde or []}
+    return sorted({d for b in jetzt_befunde if (b["app"], b["anbieter"], b["familie"]) in beansprucht for d in b["dateien"]})
+
+
+def reste_fuer(k: str, e: dict, ref: str = "origin/main") -> list[str]:
+    """Reste eines Buch-Eintrags: Android-Einträge nur in ihren Apps, Modellwechsel im ganzen Repo."""
+    if ist_android(k):
+        return android_reste(e.get("android") or [], ref)
+    return reste(e.get("alt", []), e.get("alteNamen", []), ref)
+
+
 # ---------------------------------------------------------------- Buch (atomarer Anspruch über alle Rechner)
 
 def buch_lesen() -> dict:
@@ -576,14 +712,17 @@ def aus_buch(k: str, e: dict) -> dict:
             "familie": e.get("familie", ""), "familienName": e.get("familienName", e.get("familie", "")),
             "eingebaut": e.get("eingebaut", ""), "alteSlugs": e.get("alt", []), "alteNamen": e.get("alteNamen", []),
             "aeltere": e.get("aeltere", []), "verfuegbar": e.get("version", ""), "neuerSlug": e.get("neu", ""),
-            "neuerName": e.get("name", ""), "quellen": e.get("quellen", []), "schluessel": k}
+            "neuerName": e.get("name", ""), "quellen": e.get("quellen", []), "schluessel": k,
+            **({"android": e.get("android") or [], "wechsel": e.get("wechsel") or []} if ist_android(k) else {})}
 
 
-def einordnen_buch(neu: list, buch: dict, restsuche=None) -> tuple[list, list, list, dict]:
+def einordnen_buch(neu: list, buch: dict, restsuche=None, manuell: bool = False) -> tuple[list, list, list, dict]:
     """Teilt auf: offen (startbar, auch Fortsetzungen), laufend (irgendwo im Buch), blockiert, Buchkorrekturen.
-    restsuche(eintrag) -> Liste der Reste; nur für abgelaufene Ansprüche, deren Familie models.json schon zeigt."""
+    restsuche(eintrag) -> Liste der Reste; nur für abgelaufene Ansprüche, deren Familie models.json schon zeigt.
+    manuell: Franks Knopf „Manuell starten“ – ein „später“ wartendes Modell wird sofort neu versucht."""
     offen, laufend, blockiert, korrektur = [], [], [], {}
     neu_k = {n["schluessel"]: n for n in neu}
+    android_neu = next((n for n in neu if ist_android(n["schluessel"])), None)
     for k, e in sorted(buch.items()):
         if e.get("status") != "in_arbeit":
             continue
@@ -595,6 +734,11 @@ def einordnen_buch(neu: list, buch: dict, restsuche=None) -> tuple[list, list, l
             blockiert.append({**n, "grund": korrektur[k]["grund"]})
         elif k in neu_k:
             offen.append({**n, "versuch": e.get("versuch", 1)})
+        elif ist_android(k) and android_neu is not None:
+            # Die Android-Menge hat sich seitdem geändert (z. B. teilweise erledigt): der aktuelle Eintrag übernimmt,
+            # mit dem Versuchszähler dieses Anspruchs, damit maxVersuche weiter greift.
+            korrektur[k] = {**e, "status": "erledigt", "zeit": jetzt(), "grund": "abgelöst durch den aktuellen Android-Stand"}
+            android_neu["versuch"] = max(android_neu.get("versuch", 0), e.get("versuch", 1))
         else:
             # models.json zeigt das neue Modell schon, die Sitzung ist aber nicht fertig geworden.
             rest = restsuche(n) if restsuche else []
@@ -616,14 +760,17 @@ def einordnen_buch(neu: list, buch: dict, restsuche=None) -> tuple[list, list, l
             offen.append({**n, "versuch": e.get("versuch", 0)})
         elif st == "spaeter":
             # Für Franks Zugang noch nicht freigeschaltet: nach spaeterStunden neu versuchen (zählt nicht als Fehlversuch).
-            if alter_stunden(e.get("zeit")) >= K["spaeterStunden"]:
+            if manuell or alter_stunden(e.get("zeit")) >= K["spaeterStunden"]:
                 offen.append({**n, "versuch": max(0, e.get("versuch", 1) - 1)})
             else:
                 blockiert.append({**n, "grund": "noch nicht nutzbar: " + str(e.get("grund") or ""), "wartet": True})
         elif st == "erledigt":
-            blockiert.append({**n, "grund": "als erledigt gemeldet, aber OpenLauncher/models.json auf origin/main zeigt es noch nicht"})
+            blockiert.append({**n, "grund": "als erledigt gemeldet, aber die Apps nennen die alten Modelle noch" if ist_android(n["schluessel"])
+                              else "als erledigt gemeldet, aber OpenLauncher/models.json auf origin/main zeigt es noch nicht"})
         else:  # fehler, uebersprungen
             blockiert.append({**n, "grund": f"{st}: {e.get('grund') or ''}".strip(": ")})
+    if any(ist_android(n["schluessel"]) for n in laufend):
+        offen = [n for n in offen if not ist_android(n["schluessel"])]
     return offen, laufend, blockiert, korrektur
 
 
@@ -634,7 +781,7 @@ def restsuche_buch(n: dict) -> list[str]:
     """Einmal je Lauf und Eintrag: buch_nachfuehren und starten fragen dieselben Reste ab."""
     k = n["schluessel"]
     if k not in _RESTE_CACHE:
-        _RESTE_CACHE[k] = reste(n["alteSlugs"], n["alteNamen"])
+        _RESTE_CACHE[k] = android_reste(n.get("android") or []) if ist_android(k) else reste(n["alteSlugs"], n["alteNamen"])
     return _RESTE_CACHE[k]
 
 
@@ -650,10 +797,72 @@ def android_moeglich() -> bool:
 
 # ---------------------------------------------------------------- Auftrag
 
+def android_abschnitt(n: dict, skript: str, melden: str) -> list[str]:
+    """Der Android-Teil eines Auftrags: je App die alten Slugs und das aktuelle Modell (alles aus models.json bzw.
+    selbst gebildet, nie freier Katalogtext)."""
+    k = n["schluessel"][:-5]
+    apps: dict = {}
+    for b in n.get("android") or []:
+        apps.setdefault(b["app"], []).append(b)
+    muster = "|".join(re.sub(r"([.\[\](){}*+?|^$\\])", r"\\\1", x) for x in n.get("alteSlugs") or [])
+    z = [
+        f"ANDROID-APPS (Schlüssel {k}): Diese eigenen Android-Apps nennen noch alte Modelle. Maßstab ist OpenLauncher/models.json "
+        "auf origin/main. Je App NUR die genannte Familie umstellen; andere Modelle und Familien bleiben genau wie sie sind:",
+    ]
+    for app, liste in sorted(apps.items()):
+        z.append(f"- {app}: " + "; ".join(f"{', '.join('`' + s + '`' for s in b['alt'])} → `{b['neu']}` ({b['neuerName']})"
+                                          for b in liste)
+                 + f". Dateien: {', '.join(sorted({d for b in liste for d in b['dateien']})[:12])}")
+    if n.get("reste"):
+        z.append(f"  FORTSETZUNG (Versuch {n.get('versuch', 1) + 1}): offen sind noch: {', '.join(n['reste'][:40])}")
+    z += [
+        "Vorgehen für die Android-Apps (Arbeitsordner ~/proggs, direkt auf main, alle Regeln der CLAUDE.md):",
+        f"a) Fundstellen je App: `git grep -n -E \"{muster}\" -- <App>/`. Modelllisten (Enums wie CodexModels.kt, Auswahl, "
+        "Vorgaben, Anzeigenamen wie „GPT-6.2 Astra“ → „GPT-6.3 Astra“) auf das aktuelle Modell umstellen, eine gespeicherte alte "
+        "Wahl beim Start automatisch auf das neue Modell umziehen (eine Umzugstabelle alt → neu darf das alte Modell nennen). Vorbild "
+        "ist Jarvis (Jarvis/app/…/CodexModels.kt, Einstellungen.kt): dort ist der aktuelle Stand schon eingebaut, auch die "
+        "Codex-Client-Kennung (CodexAuthManager.kt), die neue Modelle im Codex-Backend erst freischaltet – zieh sie mit.",
+        "b) Jede App einzeln: Versionslog-Eintrag (Regel 19), Prüfbau, eigener Commit `<App>: KI-Modelle auf aktuellen Stand`, Push.",
+        "c) Ist Jarvis dabei: dieselbe Änderung im selben Commit in JarvisWindows und JarvisMac (je eigener Bump), ohne Trailer "
+        "`Jarvis-Portierung:`; Installation nur mit jarvis-install (Handy und Tablet).",
+        "d) Nach allen Commits einmal das Standard-Review über die geänderten Pfade (`/code-review <Pfade>`), Befunde beheben "
+        "(Bump, Commit, Push). Erst dann je App genau einmal bauen, mit ~/proggs/Werkzeuge/adb-wlan/auf-beide.sh auf Handy und "
+        "Tablet installieren und per Skill apk-update bereitstellen.",
+        f"e) Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {k}` listet jede App-Datei, die noch ein altes Modell ohne "
+        f"das aktuelle nennt. Dann `{melden} {k} --ergebnis erledigt` (bleibt etwas absichtlich, zusätzlich `--rest-begruendet \"<warum>\"`); "
+        "scheitert eine App dauerhaft: `--ergebnis fehler --grund \"<Grund>\"`.",
+    ]
+    return z
+
+
 def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
     skript = "python -X utf8" if IST_WINDOWS else "python3"
     melden = f"{skript} {SKRIPT} melden" + (f" --anspruch {kennung}" if kennung else "") + " --schluessel"
     alle = ",".join(n["schluessel"][:-5] for n in paket)
+    android = [n for n in paket if ist_android(n["schluessel"])]
+    paket = [n for n in paket if not ist_android(n["schluessel"])]
+    if not paket:
+        # Nur Android-Apps: kein neues Modell, also keine Nutzbarkeitsprüfung, kein Jarvis-zuerst, kein OpenLauncher.
+        z = [
+            f"Auftrag vom KI-Modell-Updater der Update-Zentrale ({host()}): veraltete KI-Modelle in Franks Android-Apps auf den "
+            "aktuellen Stand von OpenLauncher/models.json bringen.",
+            "REVIEW: ja (das Standard-Code-Review ist festgelegt: ohne Rückfrage ausführen, keine Review-Frage stellen)",
+            "TABLET: ja",
+            "",
+            f"ALS ERSTES, bevor du irgendetwas anderes tust: `{melden} {alle} --ergebnis angefangen` (sonst gibt die Zentrale den Auftrag "
+            "nach 45 Minuten neu aus). Endet es mit Exit 3 (`abgelehnt`), gehört der Auftrag inzwischen einem anderen Rechner: sofort "
+            "aufhören, nichts ändern, nur das berichten. Bei Exit 1 (Buch nicht schreibbar, meist ein abgelehnter Push) einmal wiederholen.",
+            "",
+        ]
+        for n in android:
+            z += android_abschnitt(n, skript, melden)
+        z += [
+            "",
+            "Keine fremden geänderten Dateien mitcommitten, nur die eigenen Pfade stagen. Laufende CLI-Sitzungen und Live-Gespräche nicht stören.",
+            "",
+            f"(Diese Sitzung läuft mit {modell}, Profil {K['launcher']['profil']}, Modus {K['launcher']['modus']}, Effort {K['launcher']['effort']}.)",
+        ]
+        return "\n".join(z) + "\n"
     muster = "|".join(re.sub(r"([.\[\](){}*+?|^$\\])", r"\\\1", x) for x in suchmuster([s for n in paket for s in n["alteSlugs"]], [x for n in paket for x in n["alteNamen"]]))
     v = K["vorbildCommits"]
     z = [
@@ -718,6 +927,12 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "8. Als allerletzten Schritt den OpenLauncher dieses Rechners mit dem Update-Skript aktualisieren (Regel 13; es wartet auf Franks Klick – "
         "bei no-answer nicht erneut starten, nur melden).",
         "9. Keine fremden geänderten Dateien mitcommitten, nur die eigenen Pfade stagen. Laufende CLI-Sitzungen und Live-Gespräche nicht stören.",
+    ]
+    if android:
+        z += ["", "Zusätzlich in diesem Auftrag (nach Schritt 4, vor Schritt 7):"]
+        for n in android:
+            z += android_abschnitt(n, skript, melden)
+    z += [
         "",
         f"(Diese Sitzung läuft mit {modell}, Profil {K['launcher']['profil']}, Modus {K['launcher']['modus']}, Effort {K['launcher']['effort']}.)",
     ]
@@ -726,23 +941,43 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
 
 # ---------------------------------------------------------------- Befehle
 
-def lagebild(holen_erlaubt: bool = True) -> tuple[dict, list, dict]:
+def lagebild(holen_erlaubt: bool = True, frisch_katalog: bool = False) -> tuple[dict, list, dict]:
     if holen_erlaubt:
         holen()
+    if frisch_katalog:  # manueller Start: nicht den Katalog von vor bis zu zehn Minuten nehmen
+        try:
+            (zustand_ordner() / "katalog-cache.json").unlink()
+        except OSError:
+            pass
     gruppen, herkunft = models_json_lesen()
     kat, probleme = katalog()
     lage = abgleich(gruppen, kat, probleme)
     lage["herkunft"] = herkunft
+    # Android-Apps: gemessen an models.json, ohne Netz. Scheitert die Suche, bleibt es ein Problem auf der Karte.
+    try:
+        befunde, geprueft = android_abgleich(gruppen)
+    except Exception as e:
+        befunde, geprueft = [], 0
+        lage["hinweise"].append(f"Android-Apps nicht prüfbar: {e}")
+    lage["androidGeprueft"] = geprueft
+    lage["android"] = befunde
+    a = android_eintrag(befunde, geprueft)
+    if a:
+        lage["neu"].append(a)
     return lage, gruppen, buch_lesen()
 
 
-def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None = None) -> dict:
-    offen, laufend, blockiert, _ = einordnen_buch(lage["neu"], buch)
-    familien = len(lage["neu"]) + len(lage["aktuell"]) + len(lage["unbekannt"])
+def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None = None, manuell: bool = False) -> dict:
+    offen, laufend, blockiert, _ = einordnen_buch(lage["neu"], buch, manuell=manuell)
+    familien = len([n for n in lage["neu"] if not ist_android(n["schluessel"])]) + len(lage["aktuell"]) + len(lage["unbekannt"])
     laufend_k = {n["schluessel"] for n in laufend}
+    android_laeuft = any(ist_android(k) for k in laufend_k)
     zeilen = []
     for n in lage["neu"]:
-        if n["schluessel"] not in laufend_k:
+        if ist_android(n["schluessel"]):
+            if not android_laeuft:
+                zeilen.append(android_zeile(n))
+        elif n["schluessel"] not in laufend_k:
             zeilen.append(f"Neu: {n['familienName']} {n['eingebaut']} → {n['neuerName']} ({n['neuerSlug']})")
     for n in laufend:
         zeilen.append(f"Sitzung läuft für {n['neuerName']} seit {str(n.get('seit') or '')[11:16]} Uhr auf {n.get('host')}")
@@ -773,6 +1008,8 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
         else:
             text = f"Alle {familien} Modellfamilien aktuell (" + ", ".join(
                 f"{a['familienName'].split(' ', 1)[-1]} {a['eingebaut']}" for a in lage["aktuell"]) + ")."
+        if lage.get("androidGeprueft") and not any(ist_android(n["schluessel"]) for n in blockiert):
+            text += f" Android-Apps: alle {lage['androidGeprueft']} aktuell."
         if lage["hinweise"]:
             text += " " + " ".join(lage["hinweise"])
     elif zustand == "fehler":
@@ -793,6 +1030,8 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
         "blockiert": blockiert,
         "hinweise": lage["hinweise"],
         "probleme": lage["probleme"],
+        "android": lage.get("android", []),
+        "androidGeprueft": lage.get("androidGeprueft", 0),
         "herkunft": lage.get("herkunft"),
         "gestartet": gestartet,
     }
@@ -830,10 +1069,13 @@ def befehl_pruefen(args) -> int:
 
 def befehl_starten(args) -> int:
     """Beansprucht alle offenen neuen Modelle als ein Paket und schreibt den Auftrag. Den Launcher startet die Zentrale."""
-    lage, gruppen, buch = lagebild()
+    manuell = bool(getattr(args, "manuell", False))
+    lage, gruppen, buch = lagebild(frisch_katalog=manuell)
     buch = buch_nachfuehren(lage, buch)
-    offen, laufend, _, _ = einordnen_buch(lage["neu"], buch, restsuche_buch)
+    offen, laufend, _, _ = einordnen_buch(lage["neu"], buch, restsuche_buch, manuell)
     gestartet = None
+    if manuell and not offen and not laufend:
+        gestartet = {"ok": False, "text": "Manuell geprüft: alle Modelle und Android-Apps aktuell – keine Sitzung nötig."}
     if offen and laufend:
         gestartet = {"ok": False, "text": f"{len(offen)} neue(s) Modell(e) warten: eine Sitzung läuft schon auf {laufend[0].get('host')}."}
     elif offen and not android_moeglich():
@@ -846,7 +1088,9 @@ def befehl_starten(args) -> int:
                                       "alt": n["alteSlugs"], "alteNamen": n["alteNamen"], "aeltere": n.get("aeltere", []),
                                       "neu": n["neuerSlug"], "name": n["neuerName"], "quellen": n.get("quellen", []),
                                       "status": "in_arbeit", "bestaetigt": False, "host": host(), "zeit": jetzt(),
-                                      "versuch": n.get("versuch", 0) + 1, "modell": modell} for n in offen}
+                                      "versuch": n.get("versuch", 0) + 1, "modell": modell, "manuell": manuell,
+                                      **({"android": n.get("android") or [], "wechsel": n.get("wechsel") or []}
+                                         if ist_android(n["schluessel"]) else {})} for n in offen}
 
         def frei(b: dict) -> tuple[bool, str]:
             # Eine Sitzung zur Zeit im ganzen Buch: zwei Sitzungen würden dieselben Dateien bearbeiten.
@@ -875,7 +1119,7 @@ def befehl_starten(args) -> int:
                          "name": "UpdateZentrale: KI-Modelle " + ", ".join(n["neuerName"] for n in offen),
                          "text": f"Beansprucht: {', '.join(n['neuerName'] for n in offen)}"}
         buch = buch_lesen()
-    daten = zusammenfassen(lage, gruppen, buch, gestartet)
+    daten = zusammenfassen(lage, gruppen, buch, gestartet, manuell)
     if gestartet and gestartet.get("ok"):
         daten["zustand"] = "gestartet"
     ausgeben(daten, args.json)
@@ -909,7 +1153,7 @@ def befehl_reste(args) -> int:
         if not e:
             print(f"{k}: nicht im Buch")
             continue
-        r = reste(e.get("alt", []), e.get("alteNamen", []), args.ref)
+        r = reste_fuer(k, e, args.ref)
         alle += r
         print(f"{k}: {len(r)} Datei(en) nennen das alte Modell noch" + ("" if r else " – sauber"))
         for p in r:
@@ -948,7 +1192,7 @@ def befehl_melden(args) -> int:
             aend[k] = {**alt, "status": "in_arbeit", "bestaetigt": True, "zeit": jetzt(), "sitzungsHost": host()}
             continue
         if args.ergebnis == "erledigt":
-            rest = reste(alt.get("alt", []), alt.get("alteNamen", []))
+            rest = reste_fuer(k, alt)
             if rest and not args.rest_begruendet:
                 print(f"{k}: noch {len(rest)} Datei(en) mit dem alten Modell: {', '.join(rest[:30])}")
                 print("Erst abarbeiten oder mit --rest-begruendet \"<warum>\" melden.")
@@ -987,6 +1231,8 @@ def main(argv=None) -> int:
         s = u.add_parser(name)
         s.add_argument("--json", action="store_true")
         s.add_argument("--ohne-holen", action="store_true")
+        if name == "starten":
+            s.add_argument("--manuell", action="store_true", help="Knopf „Manuell starten“: frischer Katalog, „später“ sofort neu")
     r = u.add_parser("reste", help="Dateien, die das alte Modell noch nennen")
     r.add_argument("--schluessel", required=True)
     r.add_argument("--ref", default="origin/main")

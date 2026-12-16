@@ -279,6 +279,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         {
             AktionsstandMelden();
             OnPropertyChanged(nameof(KannPruefen));
+            OnPropertyChanged(nameof(KannManuellStarten));
         }
 
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
@@ -336,6 +337,14 @@ public sealed partial class ProgrammViewModel : ObservableObject
 
     public bool KannPruefen => _aktualisierer is not null && !IstBeschaeftigt && !_koordination.Belegt;
 
+    /// <summary>
+    /// „Manuell starten“: jede Karte der Gruppe „Eigene Werkzeuge“ außer der App selbst (deren Neubau beendet die laufende
+    /// App über den Helfer, das bleibt beim normalen Update). Startet unabhängig vom Zeitplan.
+    /// </summary>
+    public bool IstEigenesWerkzeug => Gruppe == "Eigene Werkzeuge" && !Eintrag.Id.Equals(Sammelplan.SelbstId, StringComparison.OrdinalIgnoreCase);
+
+    public bool KannManuellStarten => IstEigenesWerkzeug && KannPruefen && !UebernahmeOffen;
+
     public string VersionsText => string.IsNullOrWhiteSpace(InstallierteVersion)
         ? "–"
         : string.IsNullOrWhiteSpace(VerfuegbareVersion) || VerfuegbareVersion == InstallierteVersion
@@ -386,6 +395,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         OnPropertyChanged(nameof(BerichtKurz));
         OnPropertyChanged(nameof(BerichtGrund));
         OnPropertyChanged(nameof(UebernahmeOffen));
+        OnPropertyChanged(nameof(KannManuellStarten));
         OnPropertyChanged(nameof(HatUpdate));
         AktionsstandMelden();
         OnPropertyChanged(nameof(AktionsText));
@@ -722,10 +732,52 @@ public sealed partial class ProgrammViewModel : ObservableObject
     {
         AktionsstandMelden();
         OnPropertyChanged(nameof(KannPruefen));
+        OnPropertyChanged(nameof(KannManuellStarten));
     }
 
     [RelayCommand]
     private Task PruefenAsync() => PruefenKernAsync(null);
+
+    /// <summary>
+    /// Franks Knopf „Manuell starten“ (Gruppe „Eigene Werkzeuge“): ein Lauf außerhalb des Zeitplans, auch wenn die Karte
+    /// „aktuell“ zeigt. Die Sitzungskarten bekommen <c>--manuell</c> (<see cref="Laufart"/>), die Repo-Skripte und die
+    /// Jarvis-Verteilung laufen ihren normalen Weg (nie mit Force). Danach liest eine Prüfung den neuen Stand.
+    /// </summary>
+    [RelayCommand]
+    private async Task ManuellStartenAsync()
+    {
+        KatalogAuffrischen();
+        if (_aktualisierer is not { } aktualisierer || !KannManuellStarten) return;
+        if (!Dialoge.Fragen(Name + " jetzt manuell starten – unabhängig vom Zeitplan?\n\n" + Eintrag.Beschreibung, Name + " manuell starten?"))
+            return;
+        if (!Erwerben(null, out var eigen, "update")) return;
+        var gestartet = false;
+        var meldung = "";
+        try
+        {
+            Laufart.Manuell = true;
+            await LaufAsync("update", async (fortschritt, abbruch) =>
+            {
+                StatusText = "Wird manuell gestartet …";
+                Zustand = UpdateZustand.Pruefe;
+                Protokollierung.Schreiben(Eintrag.Id, "===== Manueller Start " + Name);
+                return await aktualisierer.AktualisierenAsync(Eintrag, fortschritt, abbruch);
+            });
+            gestartet = Zustand == UpdateZustand.Fertig;
+            meldung = StatusText;
+        }
+        finally
+        {
+            Laufart.Manuell = false;
+            eigen?.Dispose();
+        }
+        // Gestartet: die Prüfung zeigt, wo und seit wann es läuft. Sonst bleibt die Meldung (nicht nötig, Fehler) stehen.
+        if (gestartet)
+        {
+            await PruefenKernAsync(null);
+            if (Zustand != UpdateZustand.Fehler) StatusText = meldung + " · " + StatusText;
+        }
+    }
 
     /// <summary>A check driven by the batch run, inside the batch's exclusive ownership.</summary>
     internal Task PruefenImSammelAsync(Laufbesitz sammel) => PruefenKernAsync(sammel);

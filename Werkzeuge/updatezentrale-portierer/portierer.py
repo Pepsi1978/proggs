@@ -477,6 +477,11 @@ def befehl_starten(args) -> int:
     stand = stand_lesen()
     kand = kandidaten(stand.get("bisCommit") or "", basis if not SIM else "origin/main")
     l = lage(stand, kand, online)
+    manuell = bool(getattr(args, "manuell", False))
+    if manuell and l["zustand"] in ("aktuell", "blockiert") and kand:
+        # Franks Knopf „Manuell starten“: Intervall, Ruhezeit und Fehlerpause überspringen. Laufende Sitzungen, die
+        # gegenseitige Sperre, offline und der atomare Anspruch gelten weiter.
+        l = {**l, "zustand": "faellig"}
     if l["zustand"] == "faellig" and (anderer := fremder_lauf()):
         ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: {anderer} läuft gerade an denselben Dateien; "
                                                           "der Portierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
@@ -487,7 +492,7 @@ def befehl_starten(args) -> int:
         ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: {grund}. {l['zeilen'][0]}"}}, args.json)
         return 0
     bis_vorher = stand.get("bisCommit") or ""
-    if anspruch_verfallen(stand) and int(stand.get("versuch") or 0) >= K["maxVersuche"]:
+    if not manuell and anspruch_verfallen(stand) and int(stand.get("versuch") or 0) >= K["maxVersuche"]:
         def pause(akt: dict):
             if (akt.get("bisCommit") or "") != bis_vorher or not anspruch_verfallen(akt) or akt.get("zeit") != stand.get("zeit"):
                 return "Stand hat sich inzwischen geändert"
@@ -508,7 +513,7 @@ def befehl_starten(args) -> int:
             return "inzwischen von einem anderen Rechner portiert"
         if akt.get("status") == "in_arbeit" and not anspruch_verfallen(akt):
             return f"schon vergeben an {akt.get('host')}"
-        versuch = (int(akt.get("versuch") or 0) if akt.get("status") in ("in_arbeit", "frei") else 0) + 1
+        versuch = 1 if manuell else (int(akt.get("versuch") or 0) if akt.get("status") in ("in_arbeit", "frei") else 0) + 1
         if versuch > K["maxVersuche"]:
             return "zu viele Fehlstarts"
         gewonnen["versuch"] = versuch
@@ -613,6 +618,8 @@ def main(argv=None) -> int:
     u = p.add_subparsers(dest="befehl", required=True)
     for name in ("pruefen", "status", "starten"):
         s = u.add_parser(name)
+        if name == "starten":
+            s.add_argument("--manuell", action="store_true", help="Knopf „Manuell starten“: ohne Intervall und Pause")
         s.add_argument("--json", action="store_true")
         s.add_argument("--ohne-holen", action="store_true")
         s.add_argument("--richtung", choices=sorted(RICHTUNGEN), dest="richtung_unter")

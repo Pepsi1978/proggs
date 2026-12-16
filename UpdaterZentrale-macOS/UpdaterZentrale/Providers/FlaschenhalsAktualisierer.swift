@@ -46,7 +46,8 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
             return PruefErgebnis(zustand: .abgebrochen, meldung: "Im versteckten Start wird keine Sitzung gestartet.")
         }
         // Das Skript begrenzt sich selbst auf knapp 10 Minuten (Holen 60 s, Push 90 s, drei Runden).
-        let (erg, daten) = await SitzungsStartSperre.geteilt.exklusiv { await Self.lauf(["starten"], zeit: 660) }
+        let start = Laufart.startArgumente
+        let (erg, daten) = await SitzungsStartSperre.geteilt.exklusiv { await Self.lauf(start, zeit: 660) }
         protokoll.berichte(erg.ausgabe)
         guard let g = daten?["gestartet"] as? [String: Any] else {
             var e = Self.einordnen(daten, erg)

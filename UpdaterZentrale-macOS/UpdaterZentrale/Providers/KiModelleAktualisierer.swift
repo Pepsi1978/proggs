@@ -46,7 +46,7 @@ struct KiModelleAktualisierer: Aktualisierer {
         guard Hintergrund.fensterSichtbar else {
             return PruefErgebnis(zustand: .abgebrochen, meldung: "Im versteckten Start wird keine Sitzung gestartet.")
         }
-        let (erg, daten) = await Self.lauf(["starten"], zeit: 540)
+        let (erg, daten) = await Self.lauf(Laufart.startArgumente, zeit: 540)
         protokoll.berichte(erg.ausgabe)
         guard let g = daten?["gestartet"] as? [String: Any] else {
             // Nichts zu starten (schon aktuell, Sitzung laeuft anderswo, blockiert): kein Fehler, keine Uebergabe.

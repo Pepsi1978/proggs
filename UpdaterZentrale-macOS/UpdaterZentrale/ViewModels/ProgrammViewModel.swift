@@ -227,6 +227,14 @@ final class ProgrammViewModel {
 
     var kannPruefen: Bool { aktualisierer != nil && !istBeschaeftigt && !koordination.belegt }
 
+    /// „Manuell starten“: jede Karte der Gruppe „Eigene Werkzeuge“ ausser der App selbst (deren Neubau beendet die
+    /// laufende App ueber den Helfer, das bleibt beim normalen Update). Startet unabhaengig vom Zeitplan.
+    var kannManuellStarten: Bool {
+        istEigenesWerkzeug && aktualisierer != nil && !istBeschaeftigt && !koordination.belegt && !uebernahmeOffen
+    }
+
+    var istEigenesWerkzeug: Bool { gruppe == "Eigene Werkzeuge" && !Sammelplan.istSelbst(self) }
+
     var versionsText: String {
         if installierteVersion.istLeer { return "–" }
         if verfuegbareVersion.istLeer || verfuegbareVersion == installierteVersion {
@@ -543,6 +551,35 @@ final class ProgrammViewModel {
         // beendet sich die App, und der Helfer des Skripts spielt die neue Fassung ein. Im
         // Sammellauf erledigt das der Sammellauf nach seiner eigenen Protokollzeile.
         if letzterBericht?.zeit != vorher && istSelbstupdateNeustart { await Self.appBeenden() }
+    }
+
+    /// Franks Knopf „Manuell starten“ (Gruppe „Eigene Werkzeuge“): ein Lauf ausserhalb des Zeitplans, auch wenn die
+    /// Karte „aktuell“ zeigt. Die Sitzungskarten bekommen `--manuell` (Laufart), die Repo-Skripte und die
+    /// Jarvis-Verteilung laufen ihren normalen Weg (nie mit Force). Danach liest eine Pruefung den neuen Stand.
+    func manuellStarten() async {
+        guard let aktualisierer, kannManuellStarten else { return }
+        katalogAuffrischen()
+        guard Dialoge.fragen("\(name) jetzt manuell starten – unabhängig vom Zeitplan?\n\n\(eintrag.beschreibung)",
+                             "\(name) manuell starten?"),
+              let eigen = erwerben(nil, "update") else { return }
+        defer { eigen.freigeben() }
+        let eintrag = self.eintrag, name = self.name
+        await Laufart.$manuell.withValue(true) {
+            await lauf("update") { fortschritt in
+                self.statusText = "Wird manuell gestartet …"
+                self.zustand = .pruefe
+                Protokollierung.schreiben(eintrag.id, "===== Manueller Start \(name)")
+                Diagnose.ereignis(.info, "karte", "manuell.start", "Manueller Start von \(name).", ["programm": eintrag.id])
+                return await aktualisierer.aktualisieren(eintrag, fortschritt)
+            }
+        }
+        // Gestartet: die Pruefung zeigt, wo und seit wann es laeuft. Sonst bleibt die Meldung (nicht noetig, Fehler) stehen.
+        if zustand == .fertig {
+            let meldung = statusText
+            eigen.freigeben()
+            await pruefen()
+            if zustand != .fehler { statusText = meldung + " · " + statusText }
+        }
     }
 
     /// Wann die Installation zuletzt an eine Claude-Code-Sitzung ging: ein zweiter Klick fragt dann nach.

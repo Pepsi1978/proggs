@@ -357,6 +357,11 @@ def befehl_starten(args) -> int:
     online = holen()
     stand = stand_lesen()
     l = lage(stand, online)
+    manuell = bool(getattr(args, "manuell", False))
+    if manuell and l["zustand"] in ("aktuell", "blockiert"):
+        # Franks Knopf „Manuell starten“: Intervall, Ruhezeit und Fehlerpause überspringen. Laufende Sitzungen, die
+        # gegenseitige Sperre, offline und der atomare Anspruch gelten weiter.
+        l = {**l, "zustand": "faellig"}
     if l["zustand"] == "faellig" and (anderer := optimierer_laeuft()):
         ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der UpdateZentrale-Optimierer läuft gerade auf {anderer}; "
                                                           "der Konsolidierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
@@ -367,7 +372,7 @@ def befehl_starten(args) -> int:
         ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: {grund}. {l['zeilen'][0]}"}}, args.json)
         return 0
     letzte_vorher = stand.get("letzteKonsolidierung")
-    if anspruch_verfallen(stand) and int(stand.get("versuch") or 0) >= K["maxVersuche"]:
+    if not manuell and anspruch_verfallen(stand) and int(stand.get("versuch") or 0) >= K["maxVersuche"]:
         def pause(akt: dict):
             # Nur pausieren, wenn es noch derselbe verfallene Anspruch ist (keine Meldung dazwischen).
             if akt.get("letzteKonsolidierung") != letzte_vorher or not anspruch_verfallen(akt) \
@@ -392,7 +397,7 @@ def befehl_starten(args) -> int:
             return "inzwischen von einem anderen Rechner konsolidiert"
         if akt.get("status") == "in_arbeit" and not anspruch_verfallen(akt):
             return f"schon vergeben an {akt.get('host')}"
-        versuch = (int(akt.get("versuch") or 0) if akt.get("status") in ("in_arbeit", "frei") else 0) + 1
+        versuch = 1 if manuell else (int(akt.get("versuch") or 0) if akt.get("status") in ("in_arbeit", "frei") else 0) + 1
         if versuch > K["maxVersuche"]:
             return "zu viele Fehlstarts"
         gewonnen["versuch"] = versuch
@@ -462,6 +467,8 @@ def main(argv=None) -> int:
     u = p.add_subparsers(dest="befehl", required=True)
     for name in ("pruefen", "status", "starten"):
         s = u.add_parser(name)
+        if name == "starten":
+            s.add_argument("--manuell", action="store_true", help="Knopf „Manuell starten“: ohne Intervall und Pause")
         s.add_argument("--json", action="store_true")
         s.add_argument("--ohne-holen", action="store_true")
     m = u.add_parser("melden")

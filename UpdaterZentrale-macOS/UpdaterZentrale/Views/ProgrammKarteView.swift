@@ -47,6 +47,8 @@ final class ProgrammKarteView: KartenView {
     private let cliSchalter = Schalter(.zweit, "An CLI übergeben")
     private let pruefenSchalter = Schalter(.zweit, "Prüfen")
     private let startenSchalter = Schalter(.leise, "Starten")
+    /// Nur in der Gruppe „Eigene Werkzeuge“: startet den Lauf sofort, unabhaengig vom Zeitplan.
+    private let manuellSchalter = Schalter(.zweit, "Manuell starten")
     private let balken = Fortschrittsbalken()
 
     init(modell: ProgrammViewModel) {
@@ -158,6 +160,11 @@ final class ProgrammKarteView: KartenView {
         pruefenSchalter.action = #selector(pruefenGeklickt)
         startenSchalter.target = self
         startenSchalter.action = #selector(startenGeklickt)
+        manuellSchalter.target = self
+        manuellSchalter.action = #selector(manuellGeklickt)
+        manuellSchalter.toolTip = "Startet diesen Lauf jetzt, auch wenn die Karte „aktuell“ zeigt oder der Zeitplan (z. B. alle 7 oder 8 Tage) "
+                                + "noch nicht fällig ist. Eine schon laufende Sitzung wird nicht doppelt gestartet."
+        manuellSchalter.isHidden = !modell.istEigenesWerkzeug
 
         let kleineReihe = NSStackView(views: [pruefenSchalter, startenSchalter])
         kleineReihe.orientation = .horizontal
@@ -167,7 +174,7 @@ final class ProgrammKarteView: KartenView {
 
         balken.isHidden = true
 
-        let rechts = NSStackView(views: [aktionsSchalter, abbrechenSchalter, cliSchalter, kleineReihe, balken])
+        let rechts = NSStackView(views: [aktionsSchalter, manuellSchalter, abbrechenSchalter, cliSchalter, kleineReihe, balken])
         rechts.orientation = .vertical
         rechts.alignment = .centerX
         rechts.spacing = 8
@@ -190,6 +197,7 @@ final class ProgrammKarteView: KartenView {
 
             aktionsSchalter.widthAnchor.constraint(equalTo: rechts.widthAnchor),
             abbrechenSchalter.widthAnchor.constraint(equalTo: rechts.widthAnchor),
+            manuellSchalter.widthAnchor.constraint(equalTo: rechts.widthAnchor),
             cliSchalter.widthAnchor.constraint(equalTo: rechts.widthAnchor),
             kleineReihe.widthAnchor.constraint(equalTo: rechts.widthAnchor),
             balken.widthAnchor.constraint(equalTo: rechts.widthAnchor),
@@ -286,6 +294,7 @@ final class ProgrammKarteView: KartenView {
         cliSchalter.isEnabled = modell.kannCliKnopf
 
         pruefenSchalter.isEnabled = modell.kannPruefen
+        manuellSchalter.isEnabled = modell.kannManuellStarten
         startenSchalter.isEnabled = modell.kannStarten
 
         balken.laeuft = modell.istBeschaeftigt
@@ -321,6 +330,10 @@ final class ProgrammKarteView: KartenView {
 
     @objc private func startenGeklickt() {
         modell.starten()
+    }
+
+    @objc private func manuellGeklickt() {
+        Task { await modell.manuellStarten() }
     }
 
     @objc private func protokollGeklickt() {
