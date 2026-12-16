@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "handyseitige Prüfung der Messgrößen-ids (MessgroessenPruefung); JarvisMac fragt bmi seit 1.0.100 nicht mehr ab und ruft die Biomarker-Werkzeuge nur über MCP",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-16T16:08:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-16T16:21:16+01:00"
 }
