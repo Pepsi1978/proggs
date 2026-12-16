@@ -1,0 +1,705 @@
+{
+ "anspruch": "694c1375dccc",
+ "anbieter": "android",
+ "anbieterName": "Android-Apps",
+ "familie": "apps",
+ "familienName": "Android-Apps",
+ "eingebaut": "23 von 30 Apps veraltet",
+ "version": "76481da446",
+ "alt": [
+  "claude-fable-5",
+  "claude-fable-5-1",
+  "claude-sonnet-4-6",
+  "gemini-2.0-flash",
+  "gemini-2.5-flash",
+  "gemini-3.5-flash",
+  "gpt-6-astra",
+  "gpt-6.2-astra"
+ ],
+ "alteNamen": [],
+ "aeltere": [],
+ "neu": "",
+ "name": "Android-Apps (23 Apps)",
+ "quellen": [],
+ "android": [
+  {
+   "app": "AntigravityKompass",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "AntigravityKompass/app/src/main/java/de/frank/kompass/ai/AnthropicKlient.kt"
+   ]
+  },
+  {
+   "app": "AntigravityKompass",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "AntigravityKompass/app/src/main/java/de/frank/kompass/data/model/Models.kt"
+   ]
+  },
+  {
+   "app": "Aufgaben",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "Aufgaben/app/src/main/java/de/frank/aufgaben/auth/AnthropicKlient.kt",
+    "Aufgaben/app/src/main/java/de/frank/aufgaben/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "Aufgaben",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6-astra",
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "Aufgaben/app/src/main/java/de/frank/aufgaben/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "BestJournalAndroid",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "BestJournalAndroid/docs/audit/2026-09-04-release-germany/FINDINGS_REGISTER.json"
+   ]
+  },
+  {
+   "app": "BestJournalAndroid",
+   "anbieter": "anthropic",
+   "familie": "sonnet",
+   "familienName": "Claude Sonnet",
+   "alt": [
+    "claude-sonnet-4-6"
+   ],
+   "neu": "claude-sonnet-5-5",
+   "neuerName": "Claude Sonnet 5.5",
+   "dateien": [
+    "BestJournalAndroid/.android-shield/audit-log.md"
+   ]
+  },
+  {
+   "app": "BestJournalAndroid",
+   "anbieter": "google",
+   "familie": "flash",
+   "familienName": "Gemini Flash",
+   "alt": [
+    "gemini-2.0-flash",
+    "gemini-2.5-flash"
+   ],
+   "neu": "gemini-3.8-flash",
+   "neuerName": "Gemini Flash 3.8",
+   "dateien": [
+    "BestJournalAndroid/SESSION-RULES.md",
+    "BestJournalAndroid/docs/Enropie APP.md",
+    "BestJournalAndroid/docs/billing-test-checklist.md"
+   ]
+  },
+  {
+   "app": "BestJournalFrank",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "BestJournalFrank/app/src/main/java/com/entropyjournal/data/remote/codex/AnthropicKlient.kt",
+    "BestJournalFrank/app/src/main/java/com/entropyjournal/data/remote/codex/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "BestJournalFrank",
+   "anbieter": "google",
+   "familie": "flash",
+   "familienName": "Gemini Flash",
+   "alt": [
+    "gemini-2.0-flash",
+    "gemini-2.5-flash"
+   ],
+   "neu": "gemini-3.8-flash",
+   "neuerName": "Gemini Flash 3.8",
+   "dateien": [
+    "BestJournalFrank/SESSION-RULES.md"
+   ]
+  },
+  {
+   "app": "BestJournalFrank",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "BestJournalFrank/app/src/main/java/com/entropyjournal/data/remote/codex/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "ClaudeKompass",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "ClaudeKompass/app/src/main/java/de/frank/kompass/ai/AnthropicKlient.kt"
+   ]
+  },
+  {
+   "app": "ClaudeKompass",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "ClaudeKompass/app/src/main/java/de/frank/kompass/data/model/Models.kt"
+   ]
+  },
+  {
+   "app": "CodexKompass",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "CodexKompass/app/src/main/java/de/frank/kompass/ai/AnthropicKlient.kt"
+   ]
+  },
+  {
+   "app": "CodexKompass",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "CodexKompass/app/src/main/java/de/frank/kompass/data/model/Models.kt"
+   ]
+  },
+  {
+   "app": "CortexAndroid",
+   "anbieter": "google",
+   "familie": "flash",
+   "familienName": "Gemini Flash",
+   "alt": [
+    "gemini-2.5-flash",
+    "gemini-3.5-flash"
+   ],
+   "neu": "gemini-3.8-flash",
+   "neuerName": "Gemini Flash 3.8",
+   "dateien": [
+    "CortexAndroid/BAU-PROMPT.md",
+    "CortexAndroid/app/src/main/java/de/frank/cortex/network/ApiClient.kt",
+    "CortexAndroid/app/src/main/java/de/frank/cortex/ui/settings/SettingsScreen.kt"
+   ]
+  },
+  {
+   "app": "CortexAndroid",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "CortexAndroid/app/src/main/java/de/frank/cortex/network/ApiClient.kt"
+   ]
+  },
+  {
+   "app": "EntropieReductor",
+   "anbieter": "google",
+   "familie": "flash",
+   "familienName": "Gemini Flash",
+   "alt": [
+    "gemini-2.0-flash",
+    "gemini-2.5-flash"
+   ],
+   "neu": "gemini-3.8-flash",
+   "neuerName": "Gemini Flash 3.8",
+   "dateien": [
+    "EntropieReductor/Entropie Reductor Stufenplan Programmierung.md",
+    "EntropieReductor/app/src/main/java/de/frank/entropyreducer/data/local/AppDatabase.kt",
+    "EntropieReductor/app/src/main/java/de/frank/entropyreducer/data/local/entities/KnowledgeEntities.kt",
+    "EntropieReductor/app/src/main/java/de/frank/entropyreducer/presentation/settings/models/ModelsScreen.kt",
+    "EntropieReductor/app/src/main/java/de/frank/entropyreducer/presentation/settings/prompts/PromptsScreen.kt",
+    "EntropieReductor/docs/mockup-neues-design.html",
+    "EntropieReductor/docs/specs/2026-05-21-prompt-agentic-ai-geruest-design.md"
+   ]
+  },
+  {
+   "app": "Epigenetik",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "Epigenetik/app/src/main/java/de/frank/epigenetik/auth/AnthropicKlient.kt",
+    "Epigenetik/app/src/main/java/de/frank/epigenetik/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "Epigenetik",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6-astra",
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "Epigenetik/app/src/main/java/de/frank/epigenetik/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "Experimente",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "Experimente/app/src/main/java/de/frank/experimente/auth/AnthropicKlient.kt",
+    "Experimente/app/src/main/java/de/frank/experimente/auth/CodexModelle.kt"
+   ]
+  },
+  {
+   "app": "Experimente",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "Experimente/app/src/main/java/de/frank/experimente/auth/CodexModelle.kt"
+   ]
+  },
+  {
+   "app": "Gedankenspeicher",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "Gedankenspeicher/app/src/main/java/de/frank/gedankenspeicher/auth/AnthropicKlient.kt",
+    "Gedankenspeicher/app/src/main/java/de/frank/gedankenspeicher/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "Gedankenspeicher",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "Gedankenspeicher/app/src/main/java/de/frank/gedankenspeicher/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "GenialeIdeen",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "GenialeIdeen/app/src/main/java/de/frank/genialeideen/auth/AnthropicKlient.kt",
+    "GenialeIdeen/app/src/main/java/de/frank/genialeideen/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "GenialeIdeen",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6-astra",
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "GenialeIdeen/app/src/main/java/de/frank/genialeideen/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "GenialerWecker",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "GenialerWecker/app/src/main/java/de/frank/genialeideen/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "Jarvis",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5",
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "Jarvis/app/src/main/java/de/frank/jarvis/auth/CodexModels.kt",
+    "Jarvis/app/src/main/java/de/frank/jarvis/faehigkeit/OpenLauncherEfforts.kt"
+   ]
+  },
+  {
+   "app": "KarteikartenLernen",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "KarteikartenLernen/app/src/main/java/de/frank/karteikartenlernen/auth/AnthropicKlient.kt",
+    "KarteikartenLernen/app/src/main/java/de/frank/karteikartenlernen/auth/CodexAuthManager.kt"
+   ]
+  },
+  {
+   "app": "KarteikartenLernen",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "KarteikartenLernen/app/src/main/java/de/frank/karteikartenlernen/auth/CodexAuthManager.kt"
+   ]
+  },
+  {
+   "app": "KimiKompass",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "KimiKompass/app/src/main/java/de/frank/kompass/ai/AnthropicKlient.kt"
+   ]
+  },
+  {
+   "app": "KimiKompass",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "KimiKompass/app/src/main/java/de/frank/kompass/data/model/Models.kt"
+   ]
+  },
+  {
+   "app": "Longevity",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "Longevity/app/src/main/java/de/frank/longevity/auth/AnthropicKlient.kt",
+    "Longevity/app/src/main/java/de/frank/longevity/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "Longevity",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6-astra",
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "Longevity/app/src/main/java/de/frank/longevity/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "ModellKompass",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "ModellKompass/app/src/main/java/de/frank/modellkompass/auth/AnthropicKlient.kt",
+    "ModellKompass/app/src/main/java/de/frank/modellkompass/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "ModellKompass",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "ModellKompass/app/src/main/java/de/frank/modellkompass/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "NewsKompass",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "NewsKompass/app/src/main/java/de/frank/newskompass/ai/AnthropicKlient.kt"
+   ]
+  },
+  {
+   "app": "NewsKompass",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "NewsKompass/app/src/main/java/de/frank/newskompass/data/model/Modelle.kt"
+   ]
+  },
+  {
+   "app": "OCodeKompass",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "OCodeKompass/app/src/main/java/de/frank/kompass/ai/AnthropicKlient.kt"
+   ]
+  },
+  {
+   "app": "OCodeKompass",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "OCodeKompass/app/src/main/java/de/frank/kompass/data/model/Models.kt"
+   ]
+  },
+  {
+   "app": "PerfectMoment",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "PerfectMoment/app/src/main/java/de/frank/perfectmoment/auth/AnthropicKlient.kt",
+    "PerfectMoment/app/src/main/java/de/frank/perfectmoment/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "PerfectMoment",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "PerfectMoment/app/src/main/java/de/frank/perfectmoment/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "StackLabor",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "StackLabor/app/src/main/java/de/frank/stacklabor/werftstudio/service/codex/AnthropicKlient.kt",
+    "StackLabor/app/src/main/java/de/frank/stacklabor/werftstudio/service/codex/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "StackLabor",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "StackLabor/app/src/main/java/de/frank/stacklabor/werftstudio/service/codex/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "Ziele",
+   "anbieter": "anthropic",
+   "familie": "fable",
+   "familienName": "Claude Fable",
+   "alt": [
+    "claude-fable-5-1"
+   ],
+   "neu": "claude-fable-5-2",
+   "neuerName": "Claude Fable 5.2",
+   "dateien": [
+    "Ziele/app/src/main/java/de/frank/ziele/auth/AnthropicKlient.kt",
+    "Ziele/app/src/main/java/de/frank/ziele/auth/CodexModels.kt"
+   ]
+  },
+  {
+   "app": "Ziele",
+   "anbieter": "openai",
+   "familie": "astra",
+   "familienName": "GPT Astra",
+   "alt": [
+    "gpt-6.2-astra"
+   ],
+   "neu": "gpt-6.3-astra",
+   "neuerName": "GPT Astra 6.3",
+   "dateien": [
+    "Ziele/app/src/main/java/de/frank/ziele/auth/CodexModels.kt"
+   ]
+  }
+ ],
+ "wechsel": [
+  "claude-fable-5 → claude-fable-5-2",
+  "claude-fable-5-1 → claude-fable-5-2",
+  "claude-sonnet-4-6 → claude-sonnet-5-5",
+  "gemini-2.0-flash → gemini-3.8-flash",
+  "gemini-2.5-flash → gemini-3.8-flash",
+  "gemini-3.5-flash → gemini-3.8-flash",
+  "gpt-6-astra → gpt-6.3-astra",
+  "gpt-6.2-astra → gpt-6.3-astra"
+ ],
+ "status": "in_arbeit",
+ "bestaetigt": false,
+ "host": "Mac.lan",
+ "zeit": "2026-12-16T16:14:59+01:00",
+ "versuch": 1,
+ "modell": "claude-opus-5-5[1m]",
+ "manuell": false
+}
