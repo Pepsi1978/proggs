@@ -1,0 +1,13 @@
+{
+ "quelle": "c4087aae9511f41e2930687f6fc951fd887ecbfc",
+ "plattform": "mac",
+ "titel": "Jarvis: Fernwartungs-Rückfragen nur für Dialoge während eines Handy-Auftrags, eigene Arbeit am Mac bleibt still (1.8.1086)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-16T17:07:37+01:00"
+}
