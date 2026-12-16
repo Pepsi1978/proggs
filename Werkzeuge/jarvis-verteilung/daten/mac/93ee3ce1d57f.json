@@ -1,0 +1,13 @@
+{
+ "quelle": "93ee3ce1d57fd5d48298ede24a3807a9f06e097b",
+ "plattform": "mac",
+ "titel": "Jarvis: video, suno und cad skill laufen immer mit gpt-6.3 astra, automatische umstellung mit hinweis und serverbestätigung des modells (1.8.1063)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-16T15:27:31+01:00",
+ "versuch": 1
+}

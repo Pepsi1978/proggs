@@ -1,0 +1,13 @@
+{
+ "quelle": "ee8ecf533fcefa57e9f06d90c5cd9d0331d94565",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde der astra-pflicht behoben (kein doppeltes ausführen beim neustart, keine wiederholung nach abbruch, strengere modellprüfung, hinweis ohne aktionsleiste) (1.8.1064)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-16T15:27:31+01:00",
+ "versuch": 1
+}
