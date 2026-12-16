@@ -1,0 +1,13 @@
+{
+ "quelle": "f187f83e0fa1053c8797808b139a029fa203b20a",
+ "plattform": "mac",
+ "titel": "Jarvis: gezielte suche (nadel im heuhaufen) mit claude opus 5.5, hinweis vor dem ersten suchzugriff, ehrliche absage ohne ersatzmodell (1.8.1066)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-16T16:08:41+01:00",
+ "versuch": 1
+}
