@@ -311,7 +311,7 @@ Schlüsselfelder als Passwort-Felder (maskiert) mit Auge-Umschalter; „Speicher
   (sonst Crash bei leerer Antwort).
 
 ### 9c. Verbessern („G") — Gemini Text (client-seitig)
-- Request: `POST .../v1beta/models/gemini-2.5-flash:generateContent`, Header `x-goog-api-key`.
+- Request: `POST .../v1beta/models/gemini-3.8-flash:generateContent`, Header `x-goog-api-key`.
 - Prompt (System/Instruktion): „Verbessere Grammatik und Zeichensetzung des folgenden deutschen
   Textes. **Inhalt und Bedeutung 1:1 lassen**, nichts hinzufügen/weglassen. Gib NUR den
   verbesserten Text zurück." + der Feldinhalt (max ~8000 Zeichen).

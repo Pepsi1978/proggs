@@ -103,7 +103,7 @@ fun SettingsScreen(
     var wgConfig by remember { mutableStateOf(SettingsStore.wgConfig) }
     val screenScope = rememberCoroutineScope()
     var agentModelOptions by remember {
-        mutableStateOf(listOf("gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash", "minimax/minimax-m3") + CODEX_MODELS)
+        mutableStateOf(listOf("gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview", "minimax/minimax-m3") + CODEX_MODELS)
     }
     var hauptModel by remember { mutableStateOf(agentModelOptions.first()) }
     var speicherModel by remember { mutableStateOf(agentModelOptions.first()) }
