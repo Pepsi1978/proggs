@@ -94,7 +94,8 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
             }
             "dateien" -> {
                 if (pfad.isEmpty()) throw Abbruch("Bitte pfad angeben (für die oberste Ebene aktion=projekte).")
-                val baum = JSONObject(ruf("/repos/$repo/git/trees/${kodiert(zweig)}:${kodiert(pfad)}?recursive=1"))
+                val baum = try { JSONObject(ruf("/repos/$repo/git/trees/${kodiert(zweig)}:${kodiert(pfad)}?recursive=1")) }
+                    catch (f: GithubAbfrage.GithubFehler) { return nichtGefunden(f, zweig, pfad) }
                 val alle = baum.getJSONArray("tree").let { t -> (0 until t.length()).map { t.getJSONObject(it) } }
                     .filter { it.optString("type") == "blob" && UNWICHTIG.none { u -> ("/" + it.optString("path")).contains(u) } }
                 "$pfad: ${alle.size} Dateien" + (if (alle.size > DATEIEN) ", die ersten $DATEIEN (für den Rest einen Unterordner als pfad angeben)" else "") + ":\n" +
@@ -103,7 +104,8 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
             }
             "datei" -> {
                 if (pfad.isEmpty()) throw Abbruch("Bitte pfad der Datei angeben.")
-                val text = ruf("/repos/$repo/contents/${kodiert(pfad)}?ref=${kodiert(zweig)}", roh = true)
+                val text = try { ruf("/repos/$repo/contents/${kodiert(pfad)}?ref=${kodiert(zweig)}", roh = true) }
+                    catch (f: GithubAbfrage.GithubFehler) { return nichtGefunden(f, zweig, pfad) }
                 if (text.take(4000).contains('\u0000')) return "$pfad ist eine Binärdatei (${text.length} Bytes) und lässt sich nicht als Text lesen."
                 val zeilen = text.lines()
                 val von = a.optInt("von_zeile", 1).coerceIn(1, maxOf(1, zeilen.size))
@@ -164,7 +166,11 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
         return p
     }
 
-    private fun kodiert(p: String): String = p.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+    private fun kodiert(p: String): String = RepoNichtGefunden.kodiert(p)
+
+    /** 404 bei datei/dateien: Gibt es Zweig und Ordner darüber, ist der Pfad nur falsch geraten (Antwort mit Korrekturhilfe, kein Fehler); sonst der ursprüngliche Fehler. */
+    private fun nichtGefunden(f: GithubAbfrage.GithubFehler, zweig: String, pfad: String): String =
+        (if (f.code == 404) RepoNichtGefunden.hinweis(repo, zweig, pfad) { ruf(it) } else null) ?: throw f
 
     private companion object {
         const val HAUPT = "main"
