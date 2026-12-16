@@ -33,6 +33,15 @@ class RepoNichtGefundenTest {
         assertEquals("höchstens eine Zusatzabfrage", 1, abgefragt.size)
     }
 
+    @Test fun hinweisIstAlsNichtGelesenErkennbar() {
+        // Der Prüfer im Lernlauf darf einen nicht gefundenen Pfad nicht als gelesenen Beleg zählen.
+        val holen = antworten("/repos/a/b/git/trees/main:Aufgaben?recursive=1" to { baumAufgaben })
+        assertTrue(RepoNichtGefunden.istHinweis(RepoNichtGefunden.hinweis(repo, "main", "Aufgaben/app/Fehlt.kt", holen)!!))
+        assertTrue(RepoNichtGefunden.istHinweis(RepoNichtGefunden.hinweis(repo, "main", "Aufgaben/app/src/main/java/de/frank/aufgaben/audio/diktat.kt", holen)!!))
+        assertFalse(RepoNichtGefunden.istHinweis("Aufgaben/app/Diktat.kt (Zweig main), Zeilen 1 bis 3 von 3:\n\nfoo"))
+        assertFalse(RepoNichtGefunden.istHinweis("„Zitat“ gibt es auf Zweig main nicht (GitHub: nicht gefunden).".drop(1)))
+    }
+
     @Test fun andereSchreibweiseWirdGenannt() {
         val holen = antworten("/repos/a/b/git/trees/main:Aufgaben?recursive=1" to { baumAufgaben })
         val text = RepoNichtGefunden.hinweis(repo, "main", "Aufgaben/app/src/main/java/de/frank/aufgaben/audio/diktat.kt", holen)!!

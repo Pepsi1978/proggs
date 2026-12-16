@@ -1098,6 +1098,7 @@
     {"versionCode": 1089, "versionName": "1.8.1078", "stand": "14.12.2026, 21:35 Uhr", "notiz": "Jarvis spricht jetzt auch mit Jarvis Windows auf dem ASUS ROG Strix: starten, Aufgaben geben, Stand abfragen und abstimmen."},
     {"versionCode": 1090, "versionName": "1.8.1079", "stand": "14.12.2026, 23:12 Uhr", "notiz": "Die Fernwartung erreicht jetzt auch den ASUS ROG Strix, samt Bildschirm, Bedienen und Computer Use."},
     {"versionCode": 1091, "versionName": "1.8.1080", "stand": "16.12.2026, 06:48 Uhr", "notiz": "Biomarker-Auswertung und -Verlauf scheitern nicht mehr, wenn ein älterer Laptop oder Mac den entfernten BMI mit abfragt; er wird ausgelassen und als nicht mehr geführt genannt."},
-    {"versionCode": 1092, "versionName": "1.8.1081", "stand": "16.12.2026, 06:50 Uhr", "notiz": "Fragt ChatGPT im Repo eine Datei an, die es nicht gibt, bekommt es den richtigen Ordnerinhalt zum Korrigieren statt einer Jarvis-Fehlermeldung."}
+    {"versionCode": 1092, "versionName": "1.8.1081", "stand": "16.12.2026, 06:50 Uhr", "notiz": "Fragt ChatGPT im Repo eine Datei an, die es nicht gibt, bekommt es den richtigen Ordnerinhalt zum Korrigieren statt einer Jarvis-Fehlermeldung."},
+    {"versionCode": 1093, "versionName": "1.8.1082", "stand": "16.12.2026, 06:54 Uhr", "notiz": "Jarvis' Codeprüfung im Lernlauf zählt eine nicht gefundene Datei nicht mehr als gelesenen Beleg."}
 ]
 }

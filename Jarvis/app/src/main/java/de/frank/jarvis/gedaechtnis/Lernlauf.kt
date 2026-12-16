@@ -787,7 +787,8 @@ object Lernlauf {
                 val text = when (name) {
                     "repo_lesen" -> {
                         val r = repo.ausfuehren(argumente)
-                        if (!r.fehler && argumente.optString("aktion") == "datei") gelesen += normalPfad(argumente.optString("pfad"))
+                        // Ein fehlerfreies Nicht-gefunden (geratener Pfad) ist kein gelesener Code und damit kein Beleg.
+                        if (!r.fehler && argumente.optString("aktion") == "datei" && !de.frank.jarvis.faehigkeit.RepoNichtGefunden.istHinweis(r.text)) gelesen += normalPfad(argumente.optString("pfad"))
                         r.text
                     }
                     "app_installiert" -> installiert(app, argumente.optString("paket")).also { if (it.startsWith("Installiert")) installiertBelegt = it }

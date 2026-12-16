@@ -17,6 +17,7 @@ import org.json.JSONObject
  */
 object RepoNichtGefunden {
     private const val EINTRAEGE = 40
+    private const val ERSTE_ZEILE_ENDE = " nicht (GitHub: nicht gefunden)."
     private const val GLEICHNAMIG = 10
 
     /** [holen] fragt einen API-Pfad ab (JSON) und wirft bei Fehlern; [pfad] ist schon bereinigt (ohne führenden Schrägstrich). */
@@ -53,7 +54,7 @@ object RepoNichtGefunden {
         val schreibweise = eintraege.firstOrNull { it.first.equals(pfad, ignoreCase = true) && it.first != pfad }?.first
         val gleichnamig = eintraege.filter { it.first.substringAfterLast('/').equals(name, ignoreCase = true) && it.first != pfad && it.first != schreibweise }.map { it.first }.take(GLEICHNAMIG)
         return buildString {
-            append("„$pfad“ gibt es auf Zweig $zweig nicht (GitHub: nicht gefunden).")
+            append("„$pfad“ gibt es auf Zweig $zweig$ERSTE_ZEILE_ENDE")
             if (schreibweise != null) append("\nGleicher Pfad in anderer Schreibweise: $schreibweise")
             if (gleichnamig.isNotEmpty()) append("\nGleichnamig an anderer Stelle: " + gleichnamig.joinToString(", "))
             append("\n" + (if (vorhanden.isEmpty()) "Oberste Ebene" else "Nächster vorhandener Ordner „$vorhanden“") + " enthält" +
@@ -62,6 +63,12 @@ object RepoNichtGefunden {
             append("\nWeiter mit einem vorhandenen Pfad (aktion=datei oder dateien) oder aktion=suche; nicht raten.")
         }
     }
+
+    /**
+     * true = [text] ist diese Nicht-gefunden-Antwort und kein gelesener Dateiinhalt. Wer aus einem fehlerfreien
+     * `aktion=datei` schließt, dass die Datei gelesen wurde (Prüfer im [de.frank.jarvis.gedaechtnis.Lernlauf]), muss das ausschließen.
+     */
+    fun istHinweis(text: String): Boolean = text.startsWith("„") && text.substringBefore('\n').endsWith(ERSTE_ZEILE_ENDE)
 
     fun kodiert(p: String): String = p.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
 }
