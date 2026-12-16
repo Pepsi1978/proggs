@@ -44,6 +44,44 @@ enum RepoWerkzeuge {
         return r.code == 0 ? echt : nil
     }
 
+    /// Hinweis statt Fehler bei geratenem Pfad (wie am Handy ab 1.8.1081). Die Einträge kommen nur aus git, nie aus dem Dateisystem:
+    /// sonst stünden unversionierte Namen wie .env im Hinweis. nil = git versagt oder den Pfad gibt es doch; dann bleibt der ursprüngliche Fehler.
+    private static func nichtGefunden(_ roh: String, zweig: String) async -> WerkzeugErgebnis? {
+        // „./Jarvis//x.kt“ wie „Jarvis/x.kt“: sonst wäre „.“ der Projektordner und der Hinweis nennt nichts.
+        let pfad = roh.components(separatedBy: "/").filter { !$0.isEmpty && $0 != "." }.joined(separator: "/")
+        guard !pfad.isEmpty else { return nil }
+        var name = zweig
+        if zweig.isEmpty {
+            let r = await Shell.zsh("git rev-parse --abbrev-ref HEAD", ordner: ordner, sekunden: 20)
+            name = r.code == 0 ? r.ausgabe.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            if name.isEmpty { name = "HEAD" }
+        }
+        // Einträge unter einem Projektordner (rekursiv) oder, mit nil, die oberste Ebene. Ohne Zweig aus dem Index wie datei und dateien
+        // (auch neu vorgemerkte, noch nicht committete Dateien), mit Zweig aus dessen Stand.
+        func liste(unter: String?) async -> [(pfad: String, ordner: Bool)]? {
+            let befehl: String
+            if zweig.isEmpty { befehl = "git --literal-pathspecs -c core.quotepath=off ls-files" + (unter.map { " -- " + Shell.zitiert($0) } ?? "") }
+            else { befehl = "git -c core.quotepath=off ls-tree " + (unter.map { "-r -t \(Shell.zitiert(zweig)) -- \(Shell.zitiert($0))" } ?? Shell.zitiert(zweig)) }
+            let r = await Shell.zsh(befehl, ordner: ordner, sekunden: 30)
+            guard r.code == 0, !r.zeitAus else { return nil }
+            if !zweig.isEmpty { return RepoNichtGefunden.eintraege(lsTree: r.ausgabe) }
+            return RepoNichtGefunden.eintraege(lsFiles: r.ausgabe, nurOben: unter == nil)
+        }
+        func antwort(_ e: [(pfad: String, ordner: Bool)]) -> WerkzeugErgebnis? {
+            RepoNichtGefunden.text(pfad: pfad, zweig: name, eintraege: e).map { WerkzeugErgebnis(text: $0) }
+        }
+        // Erst der Projektordner (oberste Ebene des Pfads) rekursiv, gibt es den nicht, die oberste Ebene des Repos.
+        guard pfad.contains("/") else { return await liste(unter: nil).flatMap(antwort) }
+        let oben = pfad.components(separatedBy: "/")[0]
+        guard let baum = await liste(unter: oben) else { return nil }
+        if !baum.isEmpty { return antwort(baum.contains { $0.pfad == oben } ? baum : baum + [(oben, true)]) }
+        guard let wurzel = await liste(unter: nil) else { return nil }
+        // Projektordner nur in anderer Schreibweise („jarvismac/…“): dessen Inhalt dazu, damit der Hinweis den richtigen Pfad nennt.
+        guard let echt = wurzel.first(where: { $0.ordner && $0.pfad.caseInsensitiveCompare(oben) == .orderedSame })?.pfad,
+              let richtig = await liste(unter: echt) else { return antwort(wurzel) }
+        return antwort(wurzel + richtig.filter { $0.pfad != echt })
+    }
+
     static let alle: [LokalesWerkzeug] = [
         LokalesWerkzeug(definition: WerkzeugDefinition(
             name: "repo_lesen",
@@ -73,15 +111,22 @@ enum RepoWerkzeuge {
                 return text(await Shell.zsh(b, ordner: ordner, sekunden: 20), leer: "Leer.")
             case "dateien":
                 let b = zweig.isEmpty ? "git ls-files -- \(p)" : "git ls-tree -r --name-only \(z)-- \(p)"
-                return begrenzt(await Shell.zsh(b, ordner: ordner, sekunden: 30), leer: "Keine Dateien unter \(pfad).", hoechstens: 800)
+                let r = await Shell.zsh(b, ordner: ordner, sekunden: 30)
+                if r.code == 0, r.ausgabe.isEmpty, !pfad.isEmpty, let h = await nichtGefunden(pfad, zweig: zweig) { return h }
+                return begrenzt(r, leer: "Keine Dateien unter \(pfad).", hoechstens: 800)
             case "datei":
                 guard !pfad.isEmpty else { return fehler("pfad fehlt.") }
                 let von = max(1, a["von_zeile"] as? Int ?? 1)
                 if !zweig.isEmpty {
                     let r = await Shell.zsh("git show \(Shell.zitiert(zweig + ":" + pfad))", ordner: ordner, sekunden: 30)
-                    return r.code == 0 ? ausschnitt(r.ausgabe, von: von) : text(r, leer: "")
+                    if r.code == 0 { return ausschnitt(r.ausgabe, von: von) }
+                    if let h = await nichtGefunden(pfad, zweig: zweig) { return h }
+                    return text(r, leer: "")
                 }
-                guard let echt = await dateiImRepo(pfad) else { return fehler("„\(pfad)“ ist keine versionierte Datei im Repo.") }
+                guard let echt = await dateiImRepo(pfad) else {
+                    if let h = await nichtGefunden(pfad, zweig: "") { return h }
+                    return fehler("„\(pfad)“ ist keine versionierte Datei im Repo.")
+                }
                 guard let inhalt = try? String(contentsOfFile: echt, encoding: .utf8) else { return fehler("„\(pfad)“ ist nicht als Text lesbar.") }
                 return ausschnitt(inhalt, von: von)
             case "suche":

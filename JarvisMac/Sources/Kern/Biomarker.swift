@@ -101,7 +101,9 @@ final class BioDaten {
     }
 
     private func speichern() {
-        var o: JSONObjekt = ["tage": tage, "zeit": Int64(Date().timeIntervalSince1970 * 1000), "tag_datum": tagDatum, "verlauf": verlaufRoh, "katalog": katalogNamen]
+        // Gespeichert wird der Stand der letzten Auswertung, nicht die Speicherzeit: sonst sähe ein alter Stand nach dem Neustart frisch aus.
+        var o: JSONObjekt = ["tage": tage, "tag_datum": tagDatum, "verlauf": verlaufRoh, "katalog": katalogNamen]
+        if let zuletzt { o["zeit"] = Int64(zuletzt.timeIntervalSince1970 * 1000) }
         if let a = auswertungText { o["auswertung"] = a }
         if let t = tagText { o["tag"] = t }
         let daten = JSON.daten(o), ziel = datei
@@ -153,10 +155,11 @@ final class BioDaten {
             fehler = "Das Handy-Jarvis ist gerade nicht erreichbar, du siehst den letzten Stand."
             return
         }
-        fehler = nil
+        // Wie am Handy (1.8.1052) und unter Windows: Ohne Auswertung bleiben die Kernwerte alt, das sagt die Ansicht statt sie still zu zeigen.
+        fehler = a == nil ? "Werte konnten nicht gelesen werden, angezeigt ist der letzte Stand" : nil
         for (i, teil) in stuecke.enumerated() { if let r = teile[i] { for id in teil { verlaufRoh[id] = r } } }
         if let a { uebernimm(a) } else { baueVerlaeufe() }
-        zuletzt = Date()
+        if a != nil { zuletzt = Date() }
         speichern()
     }
 
