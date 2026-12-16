@@ -33,6 +33,12 @@ enum Versionen {
         return String(version[version.startIndex..<komma]).trimmed
     }
 
+    /// Die gepunktete Zahl in einem Versionstext ("v1.2.3 (stable)" → "1.2.3"); leer, wenn es keine gibt.
+    static func versionsZahl(_ text: String?) -> String {
+        guard let text, let bereich = text.range(of: #"\d+(\.\d+)+"#, options: .regularExpression) else { return "" }
+        return String(text[bereich])
+    }
+
     /// Numerischer Vergleich nach Bestandteilen. > 0 heisst: `a` ist neuer als `b`.
     static func vergleiche(_ a: String, _ b: String) -> Int {
         if a.istLeer { return -1 }

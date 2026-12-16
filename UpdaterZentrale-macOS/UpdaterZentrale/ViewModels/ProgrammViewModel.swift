@@ -166,7 +166,21 @@ final class ProgrammViewModel {
     var protokoll: String { protokollPuffer }
 
     /// Ein schon an eine CLI-Sitzung uebergebenes Update wird nicht erneut angeboten: weder hier noch dem Sammellauf.
-    var hatUpdate: Bool { zustand == .updateVerfuegbar && !updateUebergeben }
+    /// Ebenso wenig dasselbe Update, das noch auf seine Uebernahme wartet: bis dahin meldet jede Pruefung wieder
+    /// die alte Version, und der Sammellauf installierte dasselbe Paket ein zweites Mal. Ein neueres Angebot als
+    /// das ausstehende und eine Sitzungskarte mit eigener Sperre bleiben planbar -- sonst hielte ein
+    /// ausstehendes Update die Karte bis zu sieben Tage fest (Windows 1.3.125/1.3.126).
+    var hatUpdate: Bool { zustand == .updateVerfuegbar && !updateUebergeben && !gleichesUpdateAusstehend }
+
+    private var gleichesUpdateAusstehend: Bool {
+        uebernahmeOffen && !Self.istSitzungsArt(eintrag.art) && !neueresAngebotAlsAusstehend
+    }
+
+    private var neueresAngebotAlsAusstehend: Bool {
+        let ziel = Versionen.versionsZahl(letzterBericht?.ausstehendeVersion)
+        let angebot = Versionen.versionsZahl(verfuegbareVersion)
+        return !ziel.isEmpty && !angebot.isEmpty && Versionen.vergleiche(angebot, ziel) > 0
+    }
 
     /// Eine Sitzung hat dieses Update; nach dieser Zeit gilt sie als beendet, wie eine OpenCode-Sitzung.
     var updateUebergeben: Bool {
