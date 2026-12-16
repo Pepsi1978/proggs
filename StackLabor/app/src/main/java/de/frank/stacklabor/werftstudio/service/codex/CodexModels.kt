@@ -1,13 +1,13 @@
 package de.frank.stacklabor.werftstudio.service.codex
 
 enum class CodexModel(val apiId: String, private val anzeige: String? = null) {
-    ASTRA("gpt-6.2-astra"),
+    ASTRA("gpt-6.3-astra"),
     SOL("gpt-6.2-sol"),
     TERRA("gpt-5.6-terra"),
     LUNA("gpt-6-luna"),
     // Claude-Modelle laufen über einen eigenen Anthropic-API-Schlüssel (wie in Jarvis).
     OPUS("claude-opus-5-5", "Claude Opus 5.5"),
-    FABLE("claude-fable-5-1", "Claude Fable 5.1"),
+    FABLE("claude-fable-5-2", "Claude Fable 5.2"),
     SONNET("claude-sonnet-5-5", "Claude Sonnet 5.5"),
     HAIKU("claude-haiku-5-5", "Claude Haiku 5.5");
 
@@ -22,6 +22,7 @@ enum class CodexModel(val apiId: String, private val anzeige: String? = null) {
 
     companion object {
         fun fromApiId(value: String?): CodexModel = entries.firstOrNull { it.apiId == value } ?: when {
+            value?.contains("fable", ignoreCase = true) == true -> FABLE
             value?.contains("sol", ignoreCase = true) == true -> SOL
             value?.contains("luna", ignoreCase = true) == true -> LUNA
             value?.contains("astra", ignoreCase = true) == true -> ASTRA

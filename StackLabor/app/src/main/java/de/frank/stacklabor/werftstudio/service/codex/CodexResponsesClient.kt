@@ -77,7 +77,9 @@ class CodexResponsesClient(
             .header("ChatGPT-Account-ID", accountId)
             .header("Idempotency-Key", operationId)
             .header("originator", "codex_cli_rs")
-            .header("User-Agent", "codex_cli_rs/0.0.0 (StackLabor)")
+            // Neue Modelle (GPT-6.3 Astra) schaltet das Codex-Backend erst ab dieser Client-Kennung frei, sonst HTTP 400.
+            .header("version", "0.177.1")
+            .header("User-Agent", "codex_cli_rs/0.177.1 (StackLabor)")
             .build()
         return withContext(Dispatchers.IO) {
             val call = httpClient.newCall(request)
