@@ -1096,6 +1096,7 @@
     {"versionCode": 1087, "versionName": "1.8.1076", "stand": "14.12.2026, 19:35 Uhr", "notiz": "CAD Skill: Freiformen wie die Maus wirken glatt gerundet statt kantig, ohne über die Fotos hinauszuwachsen."},
     {"versionCode": 1088, "versionName": "1.8.1077", "stand": "14.12.2026, 19:47 Uhr", "notiz": "CAD Skill: Astra schätzt bei Freiformen auch Länge, Breite und Höhe aus den Fotos, damit die Vorschau vor dem Messen richtig proportioniert ist."},
     {"versionCode": 1089, "versionName": "1.8.1078", "stand": "14.12.2026, 21:35 Uhr", "notiz": "Jarvis spricht jetzt auch mit Jarvis Windows auf dem ASUS ROG Strix: starten, Aufgaben geben, Stand abfragen und abstimmen."},
-    {"versionCode": 1090, "versionName": "1.8.1079", "stand": "14.12.2026, 23:12 Uhr", "notiz": "Die Fernwartung erreicht jetzt auch den ASUS ROG Strix, samt Bildschirm, Bedienen und Computer Use."}
+    {"versionCode": 1090, "versionName": "1.8.1079", "stand": "14.12.2026, 23:12 Uhr", "notiz": "Die Fernwartung erreicht jetzt auch den ASUS ROG Strix, samt Bildschirm, Bedienen und Computer Use."},
+    {"versionCode": 1091, "versionName": "1.8.1080", "stand": "16.12.2026, 06:48 Uhr", "notiz": "Biomarker-Auswertung und -Verlauf scheitern nicht mehr, wenn ein älterer Laptop oder Mac den entfernten BMI mit abfragt; er wird ausgelassen und als nicht mehr geführt genannt."}
 ]
 }

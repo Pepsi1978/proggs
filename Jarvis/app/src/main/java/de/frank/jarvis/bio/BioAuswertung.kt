@@ -177,8 +177,9 @@ class BioAuswertung(context: Context) {
 
             "verlauf" -> {
                 val reihen = ladeReihen(db, ohneLaufendenTag = true)
-                val gewuenscht = idListe(a.optJSONArray("metriken")).ifEmpty { return fehler("Es fehlt die Liste der metriken.") }
-                gewuenscht.firstOrNull { it !in nachId }?.let { return fehler("Unbekannte Messgröße: $it. Die gültigen ids nennt der Biomarker-Katalog.") }
+                val pruefung = MessgroessenPruefung.pruefe(idListe(a.optJSONArray("metriken")).ifEmpty { return fehler("Es fehlt die Liste der metriken.") }, nachId.keys)
+                pruefung.unbekannt?.let { return fehler("Unbekannte Messgröße: $it. Die gültigen ids nennt der Biomarker-Katalog.") }
+                val gewuenscht = pruefung.behalten
                 val bis = datum(a.optString("bis")) ?: heute
                 val von = datum(a.optString("von")) ?: bis.minusDays(29)
                 val aufloesung = a.optString("aufloesung", "tag")
@@ -195,17 +196,22 @@ class BioAuswertung(context: Context) {
                         JSONObject().put("id", id).put("name", m.name).put("einheit", m.einheit).put("quelle", m.quelle)
                             .put("anzahl_tage", teil.size).put("punkte", JSONArray(punkte.takeLast(400)))
                     }))
+                    .apply { if (pruefung.entfernt.isNotEmpty()) put("nicht_gefuehrt", MessgroessenPruefung.hinweis(pruefung.entfernt)) }
             }
 
             "auswertung" -> {
                 val reihen = ladeReihen(db, ohneLaufendenTag = true)
-                val gewuenscht = idListe(a.optJSONArray("metriken")).ifEmpty { kern }
-                gewuenscht.firstOrNull { it !in nachId }?.let { return fehler("Unbekannte Messgröße: $it. Die gültigen ids nennt der Biomarker-Katalog.") }
+                val angefragt = idListe(a.optJSONArray("metriken"))
+                val pruefung = MessgroessenPruefung.pruefe(angefragt, nachId.keys)
+                pruefung.unbekannt?.let { return fehler("Unbekannte Messgröße: $it. Die gültigen ids nennt der Biomarker-Katalog.") }
+                // Nur entfernte ids angefragt: keine Kernwerte unterschieben, sondern leer mit Hinweis.
+                val gewuenscht = if (angefragt.isEmpty()) kern else pruefung.behalten
                 val bezug = datum(a.optString("datum")) ?: heute
                 val fenster = a.optInt("tage", Einstellungen.get(app).bioVergleichTage).coerceIn(7, 730)
                 JSONObject().put("heute", heute.toString()).put("bezugstag", bezug.toString()).put("vergleich_tage", fenster)
                     .put("stand", stand(ctx, reihen))
                     .put("metriken", JSONArray(gewuenscht.mapNotNull { id -> auswertung(nachId.getValue(id), reihen[id], bezug, fenster) }))
+                    .apply { if (pruefung.entfernt.isNotEmpty()) put("nicht_gefuehrt", MessgroessenPruefung.hinweis(pruefung.entfernt)) }
             }
 
             "trainings" -> {

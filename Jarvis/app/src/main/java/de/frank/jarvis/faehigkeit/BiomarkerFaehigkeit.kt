@@ -208,7 +208,8 @@ class BiomarkerFaehigkeit(private val context: Context) : Faehigkeit {
 
     private fun auswertungText(antwort: JSONObject): String {
         val liste = antwort.getJSONArray("metriken")
-        if (liste.length() == 0) return "Für diesen Zeitraum liegen keine Biomarker vor."
+        val nichtGefuehrt = antwort.optString("nicht_gefuehrt")
+        if (liste.length() == 0) return nichtGefuehrt.ifEmpty { "Für diesen Zeitraum liegen keine Biomarker vor." }
         val alle = (0 until liste.length()).map { liste.getJSONObject(it) }
         fun namen(teil: String) = alle.filter { teil in it.optString("einordnung") }.joinToString(", ") { it.optString("name") }
         return buildString {
@@ -233,6 +234,7 @@ class BiomarkerFaehigkeit(private val context: Context) : Faehigkeit {
                 if (!m.isNull("trend_7_tage")) append("; letzte 7 Tage gegen die 7 davor: ").append(vorzeichen(m.optDouble("trend_7_tage")))
                 append(" [höher ist ").append(m.optString("hoeher_ist")).append("]\n")
             }
+            if (nichtGefuehrt.isNotEmpty()) append(nichtGefuehrt)
         }.trim()
     }
 
@@ -271,6 +273,7 @@ class BiomarkerFaehigkeit(private val context: Context) : Faehigkeit {
                 append(", Schnitt ").append(zahlText(Math.round(zahlen.average() * 100) / 100.0)).append(", Spanne ").append(zahlText(zahlen.min())).append("–").append(zahlText(zahlen.max())).append(":\n")
                 append((0 until punkte.length()).joinToString("; ") { p -> punkte.getJSONArray(p).let { it.optString(0) + " " + zahlText(it.opt(1)) } }).append('\n')
             }
+            antwort.optString("nicht_gefuehrt").takeIf { it.isNotEmpty() }?.let { append(it) }
         }.trim()
     }
 
