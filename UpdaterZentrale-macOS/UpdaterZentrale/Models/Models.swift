@@ -145,6 +145,14 @@ struct ProgrammEintrag: Codable {
     /// curl -4 selbst, prueft die Pruefsumme und tauscht sie aus.
     var ersatzDownload = false
 
+    /// Neuinstallation eines CLI ueber den eigenen Befehl des Herstellers (Kimi Code: sein install.sh, das
+    /// kimi nach ~/.kimi-code legt und den PATH ergaenzt). Auszufuehrendes Programm; `~` und `$HOME` werden
+    /// aufgeloest. Nur fuer den Knopf "Installieren", nie fuer ein Update (Windows 1.3.144).
+    var installExePfad: String?
+
+    /// Argumente fuer `installExePfad`, wie `updateArgumente` als eine Zeichenkette.
+    var installArgumente: String?
+
     /// Warum dieses Update eine laufende CLI-Sitzung (Claude Code, Codex, ein Terminalfenster)
     /// beenden kann. Gesetzt = die Karte traegt ein ⚠, und das Update laeuft nur ueber den eigenen
     /// Knopf "⚠ CLI-kritische Updates installieren", nie mit den unkritischen.
@@ -219,7 +227,7 @@ struct ProgrammEintrag: Codable {
         case prozesse, helferProzesse, beendenVorUpdate, neuStartenNachUpdate
         case hinweis, akzent
         case uebernahmeText, hauptversionNurPerKlick, dauerSchaetzungSekunden, zuletzt, parallel, nach,
-             versionsMuster, versionsUrlMuster, cliRisiko, ersatzDownload
+             versionsMuster, versionsUrlMuster, cliRisiko, ersatzDownload, installExePfad, installArgumente
     }
 
     init(from decoder: Decoder) throws {
@@ -274,6 +282,8 @@ struct ProgrammEintrag: Codable {
         versionsUrlMuster = try? c.decode(String.self, forKey: .versionsUrlMuster)
         cliRisiko = try? c.decode(String.self, forKey: .cliRisiko)
         ersatzDownload = (try? c.decode(Bool.self, forKey: .ersatzDownload)) ?? false
+        installExePfad = try? c.decode(String.self, forKey: .installExePfad)
+        installArgumente = try? c.decode(String.self, forKey: .installArgumente)
     }
 }
 

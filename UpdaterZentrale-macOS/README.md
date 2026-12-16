@@ -167,6 +167,7 @@ Weitere optionale Felder:
 | `parallel` | Darf im Sammellauf in der parallelen Bahn laufen (nur `cli` und `opencodesitzung`, nie mit `cliRisiko`) |
 | `nach` | Ids, die im selben Lauf vorher drankommen müssen |
 | `versionsMuster` / `versionsUrlMuster` | Regulärer Ausdruck, dessen Gruppe 1 die Version in der Versionsausgabe bzw. der Antwort von `versionsUrl` ist |
+| `installExePfad` / `installArgumente` | Nur `cli`: eigener Installationsbefehl des Herstellers für den Knopf „Installieren“, nie für ein Update. Kimi Code: `/bin/bash -c "set -o pipefail; curl -fsSL https://code.kimi.ai/kimi-code/install.sh \| bash"` (legt `kimi` nach `~/.kimi-code`). Ohne das Feld geht die Installation eines CLI ohne npm- oder Manifest-Weg an eine Claude-Code-Sitzung. |
 | `updateExePfad` | Nur `cli`: anderes Programm für den Update-Lauf als für die Versionsabfrage (npm-Pakete: Version über `tsc --version`, Update über `npm install -g …`). Läuft im eigenen Ordner, damit npm seine Module findet. |
 
 Ein Cask ohne `appPfad` (z. B. `dotnet-sdk`) liest die installierte Version aus dem `installed`-Feld von brew.

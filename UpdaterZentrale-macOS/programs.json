@@ -63,6 +63,8 @@
       "updateExePfad": "/bin/sh",
       "updateArgumente": "-c \"$HOME/.kimi-code/bin/kimi update --yes || npm install -g --allow-scripts=@moonshot-ai/kimi-code,node-pty @moonshot-ai/kimi-code@latest\"",
       "versionsUrl": "https://code.kimi.ai/kimi-code/latest",
+      "installExePfad": "/bin/bash",
+      "installArgumente": "-c \"set -o pipefail; curl -fsSL https://code.kimi.ai/kimi-code/install.sh | bash\"",
       "zeitlimitMinuten": 15,
       "prozesse": [
         "kimi"

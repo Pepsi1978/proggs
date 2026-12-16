@@ -576,7 +576,7 @@ final class ProgrammViewModel {
                               problem ?? "Installation von \(name) an eine CLI-Sitzung übergeben.", ["programm": eintrag.id])
             statusText = problem ?? "Installation von \(name) an Claude Code übergeben – die Sitzung läuft im Terminal. Danach bestätigt „Prüfen“ den neuen Stand."
             return
-        case .brew, .npm, .manifest:
+        case .brew, .npm, .manifest, .befehl:
             break
         }
 

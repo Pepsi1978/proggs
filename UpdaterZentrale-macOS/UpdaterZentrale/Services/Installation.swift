@@ -7,18 +7,20 @@ import Foundation
 /// * Homebrew-Cask oder -Formel: `brew install --cask <cask>` bzw. `brew install <formel>` (statt winget)
 /// * npm-Werkzeuge, deren Katalog-Update ohnehin `npm install -g …` ist: genau dieser Befehl
 /// * native CLIs mit Auto-Updater-Manifest (Antigravity): Datei aus dem Manifest laden, Pruefsumme pruefen
+/// * CLIs mit `installExePfad` (Kimi Code): der eigene Installationsbefehl des Herstellers (Windows 1.3.144)
 /// * Repo-Skripte, OpenCode-Fix-Build und die eigenen Spezial-Karten: ihr normales Update baut bzw. installiert
-/// * alles andere (native Installer wie Claude Code, Codex, Kimi): eine Claude-Code-Sitzung
+/// * alles andere (native Installer wie Claude Code, Codex): eine Claude-Code-Sitzung
 ///
 /// Das Ergebnis bestaetigt danach eine echte Pruefung, nicht der Exit-Code des Installers.
 enum Installation {
-    enum Weg { case brew, npm, manifest, updateWeg, cliSitzung }
+    enum Weg { case brew, npm, manifest, befehl, updateWeg, cliSitzung }
 
     static func weg(_ eintrag: ProgrammEintrag) -> Weg {
         switch eintrag.art.lowercased() {
         case "brew":
             return brewArgumente(eintrag) == nil ? .cliSitzung : .brew
         case "cli":
+            if let datei = eintrag.installExePfad, !datei.istLeer { return .befehl }
             if npmInstallBefehl(eintrag) != nil { return .npm }
             if eintrag.ersatzDownload, !(eintrag.versionsUrl ?? "").istLeer, !eintrag.exePfad.istLeer { return .manifest }
             return .cliSitzung
@@ -55,6 +57,9 @@ enum Installation {
         case .manifest:
             return "Programmdatei laut Hersteller-Manifest laden, Prüfsumme prüfen und nach "
                 + Pfade.aufloesen(eintrag.exePfad) + " legen."
+        case .befehl:
+            return "Installer des Herstellers: " + ((Pfade.aufloesen(eintrag.installExePfad ?? "") as NSString).lastPathComponent)
+                + " " + (eintrag.installArgumente ?? "")
         default: return ""
         }
     }
@@ -90,6 +95,16 @@ enum Installation {
             return urteil(lauf) { "Installation fehlgeschlagen (Code \(lauf.exitCode))" + letzteZeile(lauf.ausgabe) }
         case .manifest:
             return await CliAktualisierer.manifestInstallieren(eintrag, protokoll)
+        case .befehl:
+            let datei = Pfade.aufloesen(eintrag.installExePfad ?? "")
+            guard FileManager.default.isExecutableFile(atPath: datei) else {
+                return PruefErgebnis(zustand: .fehler, meldung: "Installer-Programm nicht gefunden: " + datei)
+            }
+            let argumente = eintrag.installArgumente ?? ""
+            protokoll.berichte((datei as NSString).lastPathComponent + " " + argumente)
+            let lauf = await Kommandozeile.ausfuehren(datei, Kommandozeile.zerlegen(argumente), zeitlimit: zeitlimit)
+            protokoll.berichte(lauf.ausgabe)
+            return urteil(lauf) { "Installation fehlgeschlagen (Code \(lauf.exitCode))" + letzteZeile(lauf.ausgabe) }
         case .updateWeg, .cliSitzung:
             return PruefErgebnis(zustand: .fehler, meldung: "Für \(eintrag.name) gibt es hier keinen eigenen Installationsweg.")
         }
