@@ -1439,6 +1439,24 @@
       "pruefung": "In Mac-Portierungssitzungen startet build.sh (check und Bau) nicht mehr mit timeout im Vordergrund und bricht nicht mit 124 ab.",
       "ruecknahme": "In auftrag_text den Zusatz '; beide dauern je 1–5 Minuten: gleich im Hintergrund starten und minütlich mit minute.py prüfen, nicht mit timeout im Vordergrund' entfernen.",
       "kosten": "keine (nur Auftragstext der Mac-Portierung, ein Halbsatz)"
+    },
+    {
+      "id": "M79",
+      "titel": "jarvis-install: WLAN vor Tunnel wählen und Sperre während langer Uploads minütlich frisch halten",
+      "datum": "2026-12-16T17:30",
+      "status": "aktiv",
+      "beleg": "Sitzung 231a9d54: 21 Apps aufs Tablet über Tunnel 10.8.0.8 dauerten ~40 min, obwohl 192.168.0.190 verbunden war (Best Journal 528 MB per WLAN danach in 2 min). Der >15-min-Upload ließ eine parallele Jarvis-Installation die Sperre als verwaist nehmen und das Zwischenlager löschen: 2 Apps 'Unable to open file: /data/local/tmp/jarvis-install.apk'.",
+      "ort": [
+        "Werkzeuge/jarvis-install/jarvis-install.sh",
+        "Werkzeuge/jarvis-install/jarvis-install.ps1"
+      ],
+      "fehler_regex": "Unable to open file: /data/local/tmp/jarvis-install\\.apk",
+      "aufruf_regex": "jarvis-install\\.(sh|ps1)|auf-beide\\.sh",
+      "werkzeug": "Bash|PowerShell",
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Logs von auf-beide/jarvis-install zeigen 'Lade … über 192.168.…' statt 10.8.0.x, wenn beide verbunden sind; kein 'Unable to open file' mehr bei parallelen Läufen.",
+      "ruecknahme": "In jarvis-install.sh den Block nach '# WLAN im selben Netz vor Tunnel (10.8.0.x)' auf die alte Schleife (erstes IP:Port) zurücksetzen und die Zeilen mit SPERRE_WAECHTER entfernen; in jarvis-install.ps1 das Sort-Object in Waehle-Geraet entfernen.",
+      "kosten": "kein Kontext; ein Hintergrund-touch je Minute während eines Laufs"
     }
   ]
 }

@@ -122,13 +122,18 @@ ist_ziel() {
   [ "$("$ADB_BIN" -s "$1" shell getprop ro.serialno 2>/dev/null | tr -d '[:space:]')" = "$ZIEL_SERIE" ]
 }
 # WLAN oder Tunnel (IP:Port) vor Kabel; ohne Verbindung einmal das WLAN-Werkzeug fragen. Nur das Zielgerät zählt.
+# WLAN im selben Netz vor Tunnel (10.8.0.x): Große APKs laufen dort um ein Vielfaches schneller (16.12.2026: 528 MB in 2 statt über 20 Minuten).
 waehle_geraet() {
-  local s kabel=""
+  local s kabel="" tunnel=""
   for s in $("$ADB_BIN" devices | awk 'NR>1 && $2=="device" {print $1}'); do
     ist_ziel "$s" </dev/null || continue
-    case "$s" in *:[0-9]*) echo "$s"; return ;; esac
-    [ -z "$kabel" ] && kabel="$s"
+    case "$s" in
+      10.8.0.*:[0-9]*) [ -z "$tunnel" ] && tunnel="$s" ;;
+      *:[0-9]*) echo "$s"; return ;;
+      *) [ -z "$kabel" ] && kabel="$s" ;;
+    esac
   done
+  [ -n "$tunnel" ] && { echo "$tunnel"; return; }
   [ -n "$kabel" ] && echo "$kabel"
 }
 # Letzte funktionierende Netzadresse: Nach einem kurzen Abriss genügt oft ein adb connect, ohne den adb-Server neu zu starten.
@@ -180,6 +185,7 @@ FRAGE_OFFEN=""
 # Auch bei Abbruch: Jede Sitzung hält sonst die ganze APK am Handy, bis Android sie Tage später entsorgt.
 aufraeumen() {
   local i
+  [ -n "${SPERRE_WAECHTER:-}" ] && kill "$SPERRE_WAECHTER" 2>/dev/null
   weg_mit_kopien
   # Nach einem Verbindungsabriss erst neu verbinden; auf einem anderen Gerät gehört uns dort nichts.
   if [ -n "$SERIE" ] && [ -n "${SPERRE_MEIN:-}" ] && verbinde && [ "$(handy getprop ro.serialno)" = "$SERIE" ]; then
@@ -220,6 +226,10 @@ nimm_sperre() {
   done
   SPERRE_MEIN=1
   handy "echo '$(hostname) $$' > $SPERRE/eigner" >/dev/null
+  # Ein einzelner Upload kann länger als die Sperrfrist dauern: Dann hielt eine zweite Sitzung die Sperre für verwaist und
+  # löschte das Zwischenlager mitten im Upload (16.12.2026). Deshalb minütlich im Hintergrund frisch halten.
+  ( while sleep 60; do handy touch "$SPERRE" >/dev/null 2>&1; done ) </dev/null >/dev/null 2>&1 &
+  SPERRE_WAECHTER=$!
   handy rm -f '/data/local/tmp/jarvis-install*.apk' >/dev/null
 }
 # Lange Läufe (mehrere Uploads durch den Tunnel, dann bis zu 5 Minuten Wartezeit) dürfen nie als verwaist gelten:

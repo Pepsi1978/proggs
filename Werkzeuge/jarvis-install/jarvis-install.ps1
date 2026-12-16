@@ -111,7 +111,8 @@ function Ist-Ziel([string]$adresse) {
 # WLAN oder Tunnel (IP:Port) vor Kabel; ohne Verbindung einmal das WLAN-Werkzeug fragen. Nur das Zielgerät zählt.
 function Waehle-Geraet {
     $bereit = @(& $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match "\sdevice$" } | ForEach-Object { ($_ -split "\s+")[0] } | Where-Object { Ist-Ziel $_ })
-    $netz = $bereit | Where-Object { $_ -match ":\d+$" } | Select-Object -First 1
+    # WLAN im selben Netz vor Tunnel (10.8.0.x): große APKs laufen dort um ein Vielfaches schneller (16.12.2026).
+    $netz = @($bereit | Where-Object { $_ -match ":\d+$" } | Sort-Object { $_ -like "10.8.0.*" }) | Select-Object -First 1
     if ($netz) { return $netz }
     return $bereit | Select-Object -First 1
 }
