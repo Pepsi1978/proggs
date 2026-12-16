@@ -948,6 +948,7 @@
       "fsmonitorStoppen": true,
       "warteAufProzesse": [ "bash", "sh", "mintty" ],
       "warteMinuten": 3,
+      "warteOrdner": "%ProgramFiles%/Git",
       "exePfad": "",
       "zeitlimitMinuten": 30,
       "prozesse": [],

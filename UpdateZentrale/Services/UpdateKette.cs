@@ -170,7 +170,7 @@ public sealed class UpdateKette
         {
             return await FremdeSperre.AbwartenAsync(_eintrag, _protokoll, _status,
                 TimeSpan.FromMinutes(_eintrag.WarteMinuten) - _gewartet,
-                SperrLaufende ?? (() => FremdeSperre.Laufende(_eintrag.WarteAufProzesse)), _warten, abbruch);
+                SperrLaufende ?? (() => FremdeSperre.Laufende(_eintrag.WarteAufProzesse, _eintrag.WarteOrdner)), _warten, abbruch);
         }
         finally
         {

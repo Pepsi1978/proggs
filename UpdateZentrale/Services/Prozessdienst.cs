@@ -38,6 +38,33 @@ public static class Prozessdienst
     }
 
     /// <summary>
+    /// Whether a process of that name runs from inside <paramref name="ordner"/>. A process whose
+    /// path cannot be read (protected, other user) counts: better a short wait than a failed installer.
+    /// </summary>
+    public static bool LaeuftNachNameIn(string name, string ordner)
+    {
+        Process[] treffer;
+        try
+        {
+            treffer = Process.GetProcessesByName(name);
+        }
+        catch (Exception diagAusnahme)
+        {
+            Diagnose.Gefangen(diagAusnahme, "prozess", Schwere.Warnung);
+            return false;
+        }
+        try
+        {
+            var ordnerVoll = Pfade.Aufloesen(ordner);
+            return treffer.Any(p => PfadVon(p) is var pfad && (pfad.Length == 0 || LiegtIn(pfad, ordnerVoll)));
+        }
+        finally
+        {
+            foreach (var prozess in treffer) prozess.Dispose();
+        }
+    }
+
+    /// <summary>
     /// Snapshot of the entry's live processes. Every Process object created here is disposed
     /// before returning; callers get values only, so no handle ownership leaks out.
     /// </summary>

@@ -230,6 +230,12 @@ public sealed class ProgrammEintrag
     public int WarteMinuten { get; set; } = 90;
 
     /// <summary>
+    /// Optional: only <see cref="WarteAufProzesse"/> whose exe lies in this folder count (Git: its
+    /// own bash/sh/mintty, not WSL's bash.exe or an MSYS2 shell). A path that cannot be read counts.
+    /// </summary>
+    public string? WarteOrdner { get; set; }
+
+    /// <summary>
     /// Regex on a failed run's output that means "a blocker collided": that run is repeated once
     /// after waiting. A process that merely happens to run is no evidence -- a killed installer may
     /// still be working, and repeating would start a second one next to it.

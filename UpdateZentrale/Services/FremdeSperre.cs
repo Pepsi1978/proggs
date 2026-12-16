@@ -22,8 +22,10 @@ public static class FremdeSperre
     /// The listed names that are running now. By name only: a SYSTEM process hides its path from a
     /// normal user, so the path filter of <see cref="Prozessdienst"/> would never match it.
     /// </summary>
-    public static IReadOnlyList<string> Laufende(IEnumerable<string> namen)
-        => namen.Where(Prozessdienst.LaeuftNachName).ToList();
+    public static IReadOnlyList<string> Laufende(IEnumerable<string> namen, string? ordner = null)
+        => string.IsNullOrWhiteSpace(ordner)
+            ? namen.Where(Prozessdienst.LaeuftNachName).ToList()
+            : namen.Where(n => Prozessdienst.LaeuftNachNameIn(n, ordner)).ToList();
 
     /// <summary>
     /// Waits until none of the entry's blocking processes runs any more.
