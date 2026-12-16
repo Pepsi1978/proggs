@@ -827,7 +827,9 @@ def android_abschnitt(n: dict, skript: str, melden: str) -> list[str]:
         "`Jarvis-Portierung:`; Installation nur mit jarvis-install (Handy und Tablet).",
         "d) Nach allen Commits einmal das Standard-Review über die geänderten Pfade (`/code-review <Pfade>`), Befunde beheben "
         "(Bump, Commit, Push). Erst dann je App genau einmal bauen, mit ~/proggs/Werkzeuge/adb-wlan/auf-beide.sh auf Handy und "
-        "Tablet installieren und per Skill apk-update bereitstellen.",
+        "Tablet installieren und per Skill apk-update bereitstellen. Ein Prüfbau allein reicht nie: Jede geänderte App (Jarvis "
+        "eingeschlossen) ist erst fertig, wenn sie gebaut und auf Handy UND Tablet installiert ist. Ist ein Gerät trotz Neuverbindung "
+        "nicht erreichbar, nenne die betroffenen Apps beim Melden (`--rest-begruendet`) und in der Abschlussmeldung.",
         f"e) Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {k}` listet jede App-Datei, die noch ein altes Modell ohne "
         f"das aktuelle nennt. Dann `{melden} {k} --ergebnis erledigt` (bleibt etwas absichtlich, zusätzlich `--rest-begruendet \"<warum>\"`); "
         "scheitert eine App dauerhaft: `--ergebnis fehler --grund \"<Grund>\"`.",
