@@ -509,7 +509,9 @@ class CodexAuthManager @Inject constructor(
             .header("Accept", "text/event-stream")
             .header("Authorization", "Bearer $token")
             .header("originator", "codex_cli_rs")
-            .header("User-Agent", "codex_cli_rs/0.0.0 (Best Journal)")
+            // Neue Modelle (GPT-6.3 Astra) schaltet das Codex-Backend erst ab dieser Client-Kennung frei, sonst HTTP 400.
+            .header("version", "0.177.1")
+            .header("User-Agent", "codex_cli_rs/0.177.1 (Best Journal)")
             .header("ChatGPT-Account-ID", requestAccountId)
             .build()
         val accumulator = CodexSseAccumulator()
