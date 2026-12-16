@@ -53,3 +53,17 @@ Notiz gesichert, lokale `modified:`-Zeile auf den HEAD-Wert gesetzt, Vorhersage 
 - Rein technische Konfliktzeilen (Zeitstempel, Laufzeitdateien) gezielt auflösen, statt den ganzen Schutz zu lockern.
 - Größere, allgemeine Lösung (offen): Die eigenen Werkzeuge aus einem sauberen origin-Schnappschuss bauen statt aus dem
   geteilten Arbeitsbaum. Dann blockiert fremde lokale Arbeit kein Update mehr.
+
+## Nachtrag 16.12.2026: zweiter Rechner, alter Bau
+
+- Derselbe Fehler kam am 16.12.2026 auf dem Windows-Rechner „barwa“ (Sammellauf, Selbst-Update) erneut: dort lag seit
+  01.11.2026 eine eigene uncommittete Ergänzung derselben Notiz, wieder kollidierte nur `modified:`.
+- Der Fix (1.3.152/1.3.153) war schon in der Quelle, installiert war aber noch 1.3.130. **Ein Selbst-Update kann einen
+  Fehler in seinem eigenen Vorspulen nicht selbst ausliefern**: Der alte Bau verweigert das Vorspulen, das Update-Skript
+  startet nie, der neue Bau mit dem Fix entsteht nie.
+- Weg heraus: Fix-Sitzung repariert den Arbeitsbaum einmal von Hand (Notiz sichern, auschecken, `git pull --rebase
+  --autostash`, Inhalt in die eingehende Fassung einarbeiten, committen) und baut die Zentrale per
+  `update-zentrale.ps1` neu.
+- Erkennen: Bei wiederkehrender Verweigerung zuerst im Protokoll „gebaut: X | Quelle: Y“ vergleichen. Liegt der Fix
+  zwischen X und Y, ist kein neuer Code nötig, nur Handreparatur und Neubau.
+- Vorbeugung: Gedächtnisnotizen nach dem Schreiben committen; liegengebliebene Notiz hier mit committet.
