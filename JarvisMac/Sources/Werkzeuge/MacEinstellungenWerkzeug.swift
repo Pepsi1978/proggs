@@ -234,5 +234,5 @@ extension MacWerkzeuge {
         },
     ]
 
-    static var alleLokal: [LokalesWerkzeug] { alle + weitere + MacDialoge.werkzeuge + RepoWerkzeuge.alle + AgentenKanal.werkzeuge + HelferWerkzeuge.alle + SunoWerkzeuge.alle + CadWerkzeuge.alle }
+    static var alleLokal: [LokalesWerkzeug] { alle + weitere + MacDialoge.werkzeuge + RepoWerkzeuge.alle + AgentenKanal.werkzeuge + HelferWerkzeuge.alle + SunoWerkzeuge.alle + NadelSuche.alle + CadWerkzeuge.alle }
 }

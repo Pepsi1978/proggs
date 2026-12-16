@@ -66,7 +66,10 @@ struct AnthropicKlient: ModellAnbieter {
         req.setValue(schluessel, forHTTPHeaderField: "x-api-key")
         req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
 
-        let mitFallback = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"].contains(modell)
+        // Modellpflicht (gezielte Suche mit Opus): kein Ersatzmodell, und der Server muss genau dieses Modell melden. Nur für genau dieses
+        // Modell: Gestalter, Titel und Lernen erben die Pflicht als TaskLocal, laufen aber mit anderen Modellen.
+        let pflicht: ModellPflicht? = ModellPflicht.aktuell.flatMap { $0.modell == modell ? $0 : nil }
+        let mitFallback = pflicht == nil && ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"].contains(modell)
         if mitFallback { req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
 
         // Prompt-Cache: tools → system → messages. Stabiles zuerst, Haltepunkte am letzten Werkzeug und an den Systemteilen.
@@ -96,6 +99,23 @@ struct AnthropicKlient: ModellAnbieter {
         if mitFallback { rumpf["fallbacks"] = "default" }
         req.httpBody = JSON.daten(rumpf)
 
+        // Unter Modellpflicht gibt es kein Ersatzmodell, das bei Überlastung einspringt: 408, 529 und 5xx (auch ein overloaded_error im
+        // Strom) mit demselben Modell bis zu zweimal wiederholen, solange noch kein Text bei Frank angekommen ist (sonst stünde er doppelt da).
+        var versuch = 0
+        let geliefert = TextGeliefert()
+        while true {
+            do {
+                return try await lesen(req, pflicht: pflicht) { s in geliefert.merken(); onText(s) }
+            } catch AnbieterFehler.http(let code, let t) where pflicht != nil && (code == 408 || code == 529 || code >= 500) && versuch < 2 && !geliefert.ja {
+                versuch += 1
+                log("fehler", "Anthropic \(code) unter Modellpflicht, neuer Versuch \(versuch): \(t.prefix(120))", melden: false)
+                try? await Task.sleep(for: .seconds(versuch == 1 ? 2 : 5))
+            }
+        }
+    }
+
+    /// Ein Aufruf: Antwort streamen und in Inhaltsblöcke zerlegen; bei einer Modellpflicht muss der Server genau dieses Modell melden.
+    private func lesen(_ req: URLRequest, pflicht: ModellPflicht?, onText: @escaping @Sendable (String) -> Void) async throws -> ModellAntwort {
         let (bytes, antwort): (URLSession.AsyncBytes, URLResponse)
         do { (bytes, antwort) = try await URLSession.shared.bytes(for: req) } catch { throw AnbieterFehler.netz(error.localizedDescription) }
         let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
@@ -108,11 +128,18 @@ struct AnthropicKlient: ModellAnbieter {
         var bloecke: [Int: JSONObjekt] = [:]
         var teilJSON: [Int: String] = [:]
         var ergebnis = ModellAntwort(inhalt: [], stopGrund: "end_turn")
+        // Das Modell, das laut Server antwortet (`message_start.message.model`). Bei einer Modellpflicht: sofort abbrechen, sobald der Server
+        // ein anderes Modell meldet (vor der eigentlichen Arbeit); fehlt die Meldung bis zum Ende, gilt das Modell als nicht bestätigt.
+        var gemeldet: String?
         for try await zeile in bytes.lines {
             guard zeile.hasPrefix("data:") else { continue }
             guard let e = JSON.objekt(String(zeile.dropFirst(5)).trimmingCharacters(in: .whitespaces)) else { continue }
             switch e["type"] as? String ?? "" {
             case "message_start":
+                if let m = (e["message"] as? JSONObjekt)?["model"] as? String, !m.isEmpty {
+                    gemeldet = m
+                    if let pflicht, !pflicht.bestaetigt(m) { throw pflicht.fehler(m) }
+                }
                 if let u = (e["message"] as? JSONObjekt)?["usage"] as? JSONObjekt {
                     ergebnis.eingabeTokens = u["input_tokens"] as? Int ?? 0
                     ergebnis.cacheTokens = u["cache_read_input_tokens"] as? Int ?? 0
@@ -154,10 +181,19 @@ struct AnthropicKlient: ModellAnbieter {
             default: break
             }
         }
+        if let pflicht, !pflicht.bestaetigt(gemeldet) { throw pflicht.fehler(gemeldet) }
         ergebnis.inhalt = bloecke.keys.sorted().compactMap { bloecke[$0] }
         if ergebnis.stopGrund == "refusal" && ergebnis.inhalt.isEmpty { throw AnbieterFehler.abgelehnt("") }
         return ergebnis
     }
+}
+
+/// Hat ein Aufruf schon Text an Frank gestreamt? Dann wird er nicht wiederholt (der Text stünde sonst doppelt da).
+private final class TextGeliefert: @unchecked Sendable {
+    private let sperre = NSLock()
+    private var wert = false
+    func merken() { sperre.withLock { wert = true } }
+    var ja: Bool { sperre.withLock { wert } }
 }
 
 /// Einfacher Einzelaufruf ohne Werkzeuge (Titel, Lernen, Umformulieren).

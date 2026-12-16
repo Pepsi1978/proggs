@@ -7,6 +7,9 @@ import Foundation
 struct ModellPflicht: Sendable, Equatable {
     static let astra = "gpt-6.3-astra"
     static let astraPflichtig = ModellPflicht(modell: astra)
+    /// Gezielte Suche (Nadel im Heuhaufen, Handy 1.8.1066–1.8.1067): Claude Opus 5.5 über den Anthropic-Schlüssel, ohne Ersatzmodell.
+    static let opus = "claude-opus-5-5"
+    static let opusPflichtig = ModellPflicht(modell: opus)
 
     let modell: String
     var label: String { let w = ModellWahl.zu(modell); return w.id == modell ? w.name : modell }
@@ -14,19 +17,23 @@ struct ModellPflicht: Sendable, Equatable {
     /// Die Pflicht des laufenden Ablaufs (nil = freie Modellwahl).
     @TaskLocal static var aktuell: ModellPflicht?
 
-    /// Stimmt die Modellangabe des Servers mit dem verlangten Modell überein? Nur genau die Kennung oder mit Datum (…-JJJJ-MM-TT), nie „-mini“ o. Ä.
+    /// Stimmt die Modellangabe des Servers mit dem verlangten Modell überein? Nur genau die Kennung oder mit Datum (OpenAI …-JJJJ-MM-TT,
+    /// Anthropic …-JJJJMMTT), nie „-mini“ o. Ä.
     func bestaetigt(_ gemeldet: String?) -> Bool {
         guard let g = gemeldet?.trimmingCharacters(in: .whitespacesAndNewlines), !g.isEmpty, g == gemeldet else { return false }
         if g == modell { return true }
         guard g.hasPrefix(modell + "-") else { return false }
-        return g.dropFirst(modell.count).range(of: #"^-\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+        return g.dropFirst(modell.count).range(of: #"^-(\d{4}-\d{2}-\d{2}|\d{8})$"#, options: .regularExpression) != nil
     }
+
+    /// Wer das Modell liefert, für die Meldung („Anthropic“ oder „OpenAI“).
+    var anbieterLabel: String { ModellWahl.alle.first { $0.id == modell }?.anbieter == .anthropic ? "Anthropic" : "OpenAI" }
 
     func fehler(_ gemeldet: String?) -> AnbieterFehler {
         let leer = gemeldet?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
         return .pflicht(leer
-            ? "OpenAI hat nicht bestätigt, dass \(label) antwortet. Die Aufgabe wurde deshalb nicht mit einem anderen Modell ausgeführt; bitte gleich noch einmal versuchen."
-            : "OpenAI hat statt \(label) das Modell „\(gemeldet ?? "")“ geliefert. Die Aufgabe wurde deshalb nicht ausgeführt.")
+            ? "\(anbieterLabel) hat nicht bestätigt, dass \(label) antwortet. Die Aufgabe wurde deshalb nicht mit einem anderen Modell ausgeführt; bitte gleich noch einmal versuchen."
+            : "\(anbieterLabel) hat statt \(label) das Modell „\(gemeldet ?? "")“ geliefert. Die Aufgabe wurde deshalb nicht ausgeführt.")
     }
 }
 

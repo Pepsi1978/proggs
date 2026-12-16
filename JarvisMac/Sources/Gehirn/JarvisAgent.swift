@@ -138,7 +138,16 @@ final class JarvisAgent {
 
     /// Werkzeuge, die nur lesen: Beim Neustart mit Astra dürfen sie wieder laufen (ihre Ergebnisse fehlen dem neuen Lauf sonst).
     private static func nurLesend(_ name: String) -> Bool {
-        name.range(of: #"(lesen|status|suchen|zeigen|werkzeuge|kontext|info|bildschirm|liste|auftraege|vorgaenge)$|^web_|^gedaechtnis_suchen$"#, options: .regularExpression) != nil
+        name.range(of: #"(lesen|status|suchen|zeigen|werkzeuge|kontext|info|bildschirm|liste|auftraege|vorgaenge)$|^web_|^gedaechtnis_suchen$|^gezielte_suche$"#, options: .regularExpression) != nil
+    }
+
+    /// Schreibt den Hinweis auf Claude Opus 5.5 ins Gespräch, vor die Antwort dieser Runde, bevor gesucht wird (nicht vorgelesen, ohne
+    /// Aktionsleiste, nicht im Verlauf fürs Modell und nicht im Lernen, wie der Astra-Hinweis). Wer danach über einen Index auf die Antwort
+    /// zugreift, löst ihn neu über ihre id auf.
+    private static func nadelAnsagen(_ g: Gespraech, antwort: UUID) {
+        log("aktion", "gezielte Suche mit Claude Opus 5.5 (nur diese Runde)", wo: "Modell")
+        let stelle = g.nachrichten.firstIndex { $0.id == antwort } ?? g.nachrichten.count
+        g.nachrichten.insert(Nachricht(rolle: .hinweis, text: NadelSuche.hinweis), at: stelle)
     }
 
     /// Stellt Jarvis eine Frage im Gespräch. Gibt den fertigen Antworttext zurück.
@@ -279,6 +288,13 @@ final class JarvisAgent {
         }
         if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) { jarvisIndex = j; g.nachrichten[j].text = "" }
 
+        // Gezielte Suche (Nadel im Heuhaufen): Das Werkzeug verlangt Claude Opus 5.5 nur für diese Runde; die Modellwahl bleibt. Nur in Franks
+        // Gesprächen, nicht bei Programmieraufträgen; Astra-Pflicht geht vor.
+        let nadelErlaubt = imGespraech && !programmierauftrag
+        let nadelAnsage: @Sendable () async -> Void = { await MainActor.run { Self.nadelAnsagen(g, antwort: antwortId) } }
+        func nadelLauf(_ pflicht: Bool) -> NadelSuche.Lauf { NadelSuche.Lauf(pflicht: pflicht, websuche: true, ansagen: nadelAnsage) }
+        var nadel: NadelSuche.Lauf? = nadelErlaubt && !astraPflicht ? nadelLauf(false) : nil
+
         async let mcpListe = McpKlient.shared.werkzeuge()
         if g.kontext.isEmpty {
             g.kontext = await McpKlient.shared.kontextFuerGespraech()
@@ -286,8 +302,10 @@ final class JarvisAgent {
         let handyWerkzeuge = await mcpListe
         let lokale = MacWerkzeuge.alleLokal
         let lokaleNamen = Set(lokale.map(\.definition.name))
-        let alleWerkzeuge = (lokale.map(\.definition) + handyWerkzeuge.filter { !lokaleNamen.contains($0.name) && !McpKlient.nurFuerOberflaeche.contains($0.name) }).filter { !ohneWerkzeuge.contains($0.name) && nurWerkzeuge?.contains($0.name) != false }
-        let erlaubteNamen = Set(alleWerkzeuge.map(\.name))
+        // Die gezielte Suche gibt es nur, wo sie zu einem Lauf mit Neustart gehört (Franks Gespräch, kein Programmierauftrag, keine Astra-Pflicht).
+        var alleWerkzeuge = (lokale.map(\.definition) + handyWerkzeuge.filter { !lokaleNamen.contains($0.name) && !McpKlient.nurFuerOberflaeche.contains($0.name) }).filter { !ohneWerkzeuge.contains($0.name) && nurWerkzeuge?.contains($0.name) != false }
+            .filter { $0.name != NadelSuche.werkzeug || nadel != nil }
+        var erlaubteNamen = Set(alleWerkzeuge.map(\.name))
         let system = await systemTeile(g: g)
         var (a, modell): (ModellAnbieter, String) = mitAstra ? (OpenAIKlient(schluessel: e.zugang.openai), ModellPflicht.astra) : await anbieter()
         let effort = gesprochen ? e.sprachEffort : e.effort
@@ -309,9 +327,43 @@ final class JarvisAgent {
 
         /// Die Schleife endete mit einer echten Antwort (kein Abbruch, Fehler, Schrittlimit oder Ablehnung).
         var echteAntwort = false
-        // Läuft genau einmal, außer ein Werkzeug verlangt GPT-6.3 Astra: dann noch einmal mit Astra (unten).
+        // Höchstens je ein Neustart mit Astra (Suno, CAD Skill) und mit Opus (gezielte Suche), in der Reihenfolge, in der sie verlangt werden.
+        var astraGelaufen = false
+        var opusGelaufen = false
+        var mitOpus = false
+        // Franks Frage im Verlauf, wie sie vor dem ersten Neustart war: Jeder Neustart baut seine Notizen daran neu, statt sie zu stapeln.
+        var frageOriginal: JSONObjekt?
+        // Der Verlauf des vorigen Laufs entfällt (er endete mit der Ablehnung); Franks Nachricht bleibt, dazu der Auftrag an Opus und die Notiz
+        // des schon Erledigten.
+        func neuerLauf(_ nachtrag: String?) {
+            // Gesprochen: Der vorige Lauf hat schon Text gestreamt („Einen Moment, ich wechsle …“). Ohne Absatz davor läse die Stimme
+            // „…Opus 5.5.Gefunden“ zusammen und erkennte kein Satzende.
+            if textTeile.contains(where: { !$0.isEmpty }) || !puffer.text.isEmpty { onText?("\n\n") }
+            g.verlauf.removeSubrange(laufAb..<g.verlauf.count)
+            if laufAb > 0 {
+                if frageOriginal == nil { frageOriginal = g.verlauf[laufAb - 1] }
+                var frage = frageOriginal ?? g.verlauf[laufAb - 1]
+                var bloecke = frage["content"] as? [JSONObjekt] ?? []
+                if let nachtrag { bloecke.append(["type": "text", "text": nachtrag.trimmingCharacters(in: .whitespacesAndNewlines)]) }
+                if !erledigt.isEmpty {
+                    bloecke.append(["type": "text", "text": "(Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen: " + erledigt.joined(separator: "; ") + ")"])
+                }
+                frage["content"] = bloecke
+                g.verlauf[laufAb - 1] = frage
+            }
+            textTeile = []
+            puffer.runde += 1
+            puffer.text = ""
+            if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) {
+                jarvisIndex = j
+                g.nachrichten[j].schritte = []
+                g.nachrichten[j].text = ""
+            }
+        }
+        // Läuft genau einmal, außer ein Werkzeug verlangt GPT-6.3 Astra oder Claude Opus 5.5: dann noch einmal mit diesem Modell (unten).
         while true {
-        let pflicht: ModellPflicht? = mitAstra ? .astraPflichtig : nil
+        let pflicht: ModellPflicht? = mitOpus ? .opusPflichtig : (mitAstra ? .astraPflichtig : nil)
+        let nadelJetzt = nadel
         var schritt = 0
         var zuletztGezeigt = Date.distantPast
         echteAntwort = false
@@ -332,8 +384,10 @@ final class JarvisAgent {
                 let absatz = textTeile.contains { !$0.isEmpty }
                 // Erst ab dem zweiten Schritt gibt es Werkzeug-Ergebnisse dieses Laufs, aus denen der Gestalter früh bauen kann.
                 let fruehMoeglich = gestaltenErlaubt && schritt > 1
-                let anbieterJetzt = a, modellJetzt = modell, verlaufJetzt = g.verlauf
-                antwort = try await ModellPflicht.$aktuell.withValue(pflicht) { try await anbieterJetzt.antworte(system: system, werkzeuge: alleWerkzeuge, websuche: true, verlauf: verlaufJetzt,
+                let anbieterJetzt = a, modellJetzt = modell, verlaufJetzt = g.verlauf, werkzeugeJetzt = alleWerkzeuge
+                // Hat die gezielte Suche den Lauf gesperrt (Opus verlangt oder nicht verfügbar), sucht das bisherige Modell auch serverseitig nicht weiter.
+                let mitWeb = nadelJetzt?.gesperrt != true
+                antwort = try await ModellPflicht.$aktuell.withValue(pflicht) { try await anbieterJetzt.antworte(system: system, werkzeuge: werkzeugeJetzt, websuche: mitWeb, verlauf: verlaufJetzt,
                                                modell: modellJetzt, effort: effort) { stueck in
                     Task { @MainActor in
                         guard puffer.runde == runde else { return }
@@ -392,8 +446,23 @@ final class JarvisAgent {
                 indizes.append(g.nachrichten[jarvisIndex].schritte.count - 1)
             }
             g.programmierungPruefen()
+            // Gezielte Suche zuerst und allein (Werkzeuge laufen sonst parallel): Ihre Aufrufe laufen nacheinander vor allen anderen, die danach
+            // durch die Prüfung des Laufs gehen (Hinweis vor dem ersten Suchzugriff; nach einem verlangten Wechsel sucht kein anderes Modell weiter).
+            var nadelErgebnisse: [Int: WerkzeugErgebnis] = [:]
+            if erlaubteNamen.contains(NadelSuche.werkzeug) {
+                for (i, auf) in aufrufe.enumerated() where (auf["name"] as? String) == NadelSuche.werkzeug {
+                    let args = auf["input"] as? JSONObjekt ?? [:]
+                    nadelErgebnisse[i] = await Self.$franksNachricht.withValue(nachrichtKennung) {
+                        await NadelSuche.Lauf.$aktuell.withValue(nadelJetzt) { await Self.fuehreAus(NadelSuche.werkzeug, args, lokal: true) }
+                    }
+                }
+            }
             let ergebnisse: [WerkzeugErgebnis] = await withTaskGroup(of: (Int, WerkzeugErgebnis).self) { gruppe in
                 for (i, auf) in aufrufe.enumerated() {
+                    if let fertig = nadelErgebnisse[i] {
+                        gruppe.addTask { (i, fertig) }
+                        continue
+                    }
                     let name = auf["name"] as? String ?? "?"
                     let args = ProgrammierVorspann.verbindlich(werkzeug: name, args: auf["input"] as? JSONObjekt ?? [:], frage: text, vorige: vorigeWahl)
                     // Nur angebotene Werkzeuge laufen; ein ausgeblendetes oder gesperrtes wird nie über den Relay ausgeführt.
@@ -403,7 +472,8 @@ final class JarvisAgent {
                     }
                     let kennung = nachrichtKennung
                     gruppe.addTask {
-                        (i, await Self.$franksNachricht.withValue(kennung) {
+                        if let nadelJetzt, let nein = await nadelJetzt.vorWerkzeug(name) { return (i, WerkzeugErgebnis(text: "FEHLER: " + nein, fehler: true)) }
+                        return (i, await Self.$franksNachricht.withValue(kennung) {
                             await ModellPflicht.$aktuell.withValue(pflicht) {
                                 await AstraAnforderung.$aktuell.withValue(anforderung) { await Self.fuehreAus(name, args, lokal: lokaleNamen.contains(name)) }
                             }
@@ -414,6 +484,8 @@ final class JarvisAgent {
                 for await (i, e) in gruppe { r[i] = e }
                 return r
             }
+            // Der Hinweis der gezielten Suche kann eben vor die Antwort gerückt sein: den Index neu über ihre id auflösen.
+            if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) { jarvisIndex = j }
             var resultate: [JSONObjekt] = []
             for (i, auf) in aufrufe.enumerated() {
                 let erg = ergebnisse[i]
@@ -437,36 +509,59 @@ final class JarvisAgent {
             g.verlauf.append(["role": "user", "content": resultate])
             g.speichern()
         }
-        // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die erste Antwort entfällt.
-        // Nicht nach Fehler, Limit oder Franks Abbruch; schon Erledigtes läuft nicht doppelt.
-        guard anforderung?.abholen() == true, !mitAstra, echteAntwort, !Task.isCancelled else { break }
-        fruehAbbrechen(antwortId, grund: "Neustart mit GPT-6.3 Astra")
-        guard await CodexAnmeldung.shared.angemeldet else {
-            textTeile = ["⚠️ " + AstraPflicht.neustartOhneAnmeldung]
+        // Nie nach Franks eigenem Abbruch.
+        if Task.isCancelled { break }
+        // Gezielte Suche: Fehlt Opus oder das Suchwerkzeug, sagt Jarvis genau das (nie still mit einem anderen Modell).
+        if let grund = nadel?.fehltGrund {
+            textTeile = [grund]
             echteAntwort = false
             break
         }
-        if Self.astraEinstellen() { hinweisZeigen() }
-        mitAstra = true
-        (a, modell) = (OpenAIKlient(schluessel: e.zugang.openai), ModellPflicht.astra)
-        istClaude = false
-        // Der Verlauf des ersten Laufs entfällt (er endete mit der Ablehnung); Franks Nachricht bleibt, dazu die Notiz des schon Erledigten.
-        g.verlauf.removeSubrange(laufAb..<g.verlauf.count)
-        if !erledigt.isEmpty && laufAb > 0 {
-            var frage = g.verlauf[laufAb - 1]
-            var bloecke = frage["content"] as? [JSONObjekt] ?? []
-            bloecke.append(["type": "text", "text": "(Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen: " + erledigt.joined(separator: "; ") + ")"])
-            frage["content"] = bloecke
-            g.verlauf[laufAb - 1] = frage
+        // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die vorige Antwort entfällt.
+        // Nicht nach Fehler oder Limit; schon Erledigtes läuft nicht doppelt.
+        if anforderung?.abholen() == true && !astraGelaufen && echteAntwort {
+            astraGelaufen = true
+            fruehAbbrechen(antwortId, grund: "Neustart mit GPT-6.3 Astra")
+            guard await CodexAnmeldung.shared.angemeldet else {
+                textTeile = ["⚠️ " + AstraPflicht.neustartOhneAnmeldung]
+                echteAntwort = false
+                break
+            }
+            if Self.astraEinstellen() { hinweisZeigen() }
+            mitAstra = true
+            mitOpus = false
+            // Astra-Pflicht geht vor, wie am Rundenbeginn: In diesem Lauf gibt es keine gezielte Suche (sonst wechselte die Runde danach doch zu Opus,
+            // oder sie endete nach einem schon gelaufenen Opus-Neustart nur mit „Einen Moment, ich wechsle …“).
+            nadel = nil
+            alleWerkzeuge.removeAll { $0.name == NadelSuche.werkzeug }
+            erlaubteNamen.remove(NadelSuche.werkzeug)
+            (a, modell) = (OpenAIKlient(schluessel: e.zugang.openai), ModellPflicht.astra)
+            istClaude = false
+            neuerLauf(nil)
+            log("gehirn", "Neustart der Runde mit GPT-6.3 Astra (ein Werkzeug verlangte es)")
+            continue
         }
-        textTeile = []
-        puffer.runde += 1
-        puffer.text = ""
-        if jarvisIndex < g.nachrichten.count, g.nachrichten[jarvisIndex].id == antwortId {
-            g.nachrichten[jarvisIndex].schritte = []
-            g.nachrichten[jarvisIndex].text = ""
+        // Das Werkzeug hat Opus verlangt: dieselbe Frage einmal mit Opus, vom Server bestätigt und ohne Ersatzmodell. Auch nach Fehler oder Limit
+        // des vorigen Laufs (der nach der Sperre ohnehin nichts mehr suchen durfte).
+        if let ziel = nadel?.neustartAbholen(), !opusGelaufen {
+            opusGelaufen = true
+            fruehAbbrechen(antwortId, grund: "Neustart mit Claude Opus 5.5")
+            mitAstra = false
+            mitOpus = true
+            let opusLauf = nadelLauf(true)
+            nadel = opusLauf
+            // Opus kostet über den Anthropic-Schlüssel: der Verbrauch zählt wie bei gewähltem Claude-Modell.
+            if !istClaude { Guthaben.shared.kosten = nil; kosten = 0 }
+            (a, modell) = (AnthropicKlient(schluessel: e.zugang.anthropic), ModellPflicht.opus)
+            istClaude = true
+            neuerLauf(NadelSuche.auftrag(ziel: ziel.ziel, bestand: ziel.bestand))
+            // Hinweis vor dem ersten Suchzugriff: Opus sucht im Web schon serverseitig im ersten Schritt.
+            await opusLauf.ansagenEinmal()
+            if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) { jarvisIndex = j }
+            log("gehirn", "Neustart der Runde mit Claude Opus 5.5 (gezielte Suche)")
+            continue
         }
-        log("gehirn", "Neustart der Runde mit GPT-6.3 Astra (ein Werkzeug verlangte es)")
+        break
         }
 
         var endtext = textTeile.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
