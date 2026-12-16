@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Android-only: von Samsung abgeschaltete Partner-Apps (Geräteschlaf) erkennen und wecken; am Mac gibt es keine Partner-Apps auf dem Gerät",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-16T16:08:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-16T16:21:00+01:00"
 }
