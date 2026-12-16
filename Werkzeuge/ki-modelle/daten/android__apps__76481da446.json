@@ -696,10 +696,11 @@
   "gpt-6.2-astra → gpt-6.3-astra"
  ],
  "status": "in_arbeit",
- "bestaetigt": false,
+ "bestaetigt": true,
  "host": "Mac.lan",
- "zeit": "2026-12-16T16:14:59+01:00",
+ "zeit": "2026-12-16T16:15:09+01:00",
  "versuch": 1,
  "modell": "claude-opus-5-5[1m]",
- "manuell": false
+ "manuell": false,
+ "sitzungsHost": "Mac.lan"
 }
