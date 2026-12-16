@@ -2869,8 +2869,11 @@ class UpdateZentraleStand:
     oder ein angenommener, den der Mac noch nicht zeigt), endgültig die App selbst. POST /pc/updatezentrale (Mac): Stand,
     Quittung oder Fehler eines Auftrags. GET /geraet/updatezentrale: Stand mit Alter, ob die Brücke da ist, offener Auftrag."""
 
-    def __init__(self, kanal, datei: Path = UZ_DATEI):
+    def __init__(self, kanal, pc=None, datei: Path = UZ_DATEI):
         self.kanal = kanal
+        # Ein Update-Lauf vom Handy zählt wie ein Handy-Auftrag am Mac (PcBruecke.fern_aktiv): Seine Kennwort- und Ja/Nein-Dialoge
+        # gehen als Fernwartungs-Rückfrage aufs Handy, bis die Zentrale den Vorgang als beendet meldet (höchstens FERN_OHNE_HOOK_S).
+        self.pc = pc
         self.datei = datei
         self.warten = {}
         self.quittiert = set()
@@ -2962,6 +2965,8 @@ class UpdateZentraleStand:
                     raise asyncio.TimeoutError
                 try:
                     await asyncio.wait_for(asyncio.shield(zukunft), min(rest, 8))
+                    if self.pc is not None and art in UZ_ARTEN and art != "pruefen":
+                        self.pc._fern_merken("UZ" + kennung, system="mac", abholung=True)
                     return web.json_response({"ergebnis": "angenommen", "kennung": kennung})
                 except asyncio.TimeoutError:
                     if zukunft.done():
@@ -2998,6 +3003,11 @@ class UpdateZentraleStand:
         if isinstance(daten.get("stand"), dict):
             self.stand, self.app, self.empfangen = daten["stand"], bool(daten.get("app")), int(time.time())
             await asyncio.to_thread(self._sichern)
+            v = self.stand.get("vorgang") or {}
+            if self.pc is not None and v.get("phase") != "laeuft":
+                for k in (v.get("kennung"), v.get("angehaengt")):
+                    if k and ("UZ" + str(k)).upper() in self.pc.fern:
+                        self.pc._fern_merken("UZ" + str(k), stand="fertig")
         if isinstance(daten.get("cli"), dict):
             self.cli, self.cli_empfangen = daten["cli"], int(time.time())
             await asyncio.to_thread(self._sichern)
@@ -3375,7 +3385,7 @@ def app() -> web.Application:
     anwendung.router.add_post("/geraet/tenda-befehl", tenda.befehl)
     anwendung.router.add_post("/pc/tenda", tenda.melden)
     anwendung.router.add_get("/geraet/tenda", tenda.holen)
-    updatezentrale = UpdateZentraleStand(kanal)
+    updatezentrale = UpdateZentraleStand(kanal, pc)
     anwendung.router.add_post("/geraet/updatezentrale-befehl", updatezentrale.befehl)
     anwendung.router.add_post("/pc/updatezentrale", updatezentrale.melden)
     anwendung.router.add_get("/geraet/updatezentrale", updatezentrale.holen)
