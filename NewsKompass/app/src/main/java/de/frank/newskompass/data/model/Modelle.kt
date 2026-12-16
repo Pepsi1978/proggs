@@ -258,18 +258,20 @@ object Denkstufen {
 
     /** Neueste Version je Modellfamilie laut Codex-Katalog vom 22.10.2026. */
     val bekannteModelle = listOf(
-        CodexModell("gpt-6.2-astra", "GPT-6.2 Astra", bisUltra, "medium"),
+        CodexModell("gpt-6.3-astra", "GPT-6.3 Astra", bisUltra, "medium"),
         CodexModell("gpt-6.2-sol", "GPT-6.2 Sol", bisUltra, "low"),
         CodexModell("gpt-6-luna", "GPT-6 Luna", bisMax, "medium"),
         CodexModell("gpt-5.6-terra", "GPT-5.6 Terra", bisUltra, "medium"),
     )
 
     fun aktuelleId(id: String): String = when {
+        // Alte Fable-Wahl zieht auf das aktuelle Fable um.
+        id.startsWith("claude-fable", ignoreCase = true) -> "claude-fable-5-2"
         id.startsWith("claude-", ignoreCase = true) -> id
         id in bekannteModelle.map { it.id } -> id
         id.contains("sol", ignoreCase = true) -> "gpt-6.2-sol"
         id.contains("luna", ignoreCase = true) -> "gpt-6-luna"
-        id.contains("astra", ignoreCase = true) -> "gpt-6.2-astra"
+        id.contains("astra", ignoreCase = true) -> "gpt-6.3-astra"
         else -> "gpt-5.6-terra"
     }
 }
