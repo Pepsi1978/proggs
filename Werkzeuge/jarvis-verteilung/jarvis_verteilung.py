@@ -693,7 +693,7 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"   b) Handy ⇄ dieser Rechner über das Relay: App-Kanal ({kanal}) und Agentenkanal anhand des Logbuchs der laufenden App (Verbindung, Quittungen, "
         "frische Fehler) und die MCP-Werkzeuge des Handys in der App.",
         f"   c) PC-Brücke für Programmieraufträge vom Handy: läuft sie, und ist `{log_bruecke}` ohne frische Fehler? Dazu {wecker}.",
-        "   d) Hostinger-Server: Relay erreichbar und `ssh -o BatchMode=yes -o ConnectTimeout=10 root@168.231.83.205 cat /home/jarvis/.openlauncher/repo-status.json` (fragt ssh nach Passwort oder Hostschlüssel, ist das ein Befund für den Bericht, kein Grund zu warten) zeigt `\"ok\": true`.",
+        "   d) Hostinger-Server: Relay erreichbar und `ssh " + ("-i ~/SK/second-brain/id_ed25519 " if plattform == "mac" else "") + "-o BatchMode=yes -o ConnectTimeout=10 root@168.231.83.205 cat /home/jarvis/.openlauncher/repo-status.json` (fragt ssh nach Passwort oder Hostschlüssel, ist das ein Befund für den Bericht, kein Grund zu warten) zeigt `\"ok\": true`.",
         "   e) Handy-Jarvis ⇄ seine Apps (Franks Vorgabe vom 12.12.2026: Das Handy ist die Zentrale, von dort müssen alle Brücken in alle Richtungen "
         "einwandfrei laufen; das Tablet trägt dieselbe App): `jarvis_status` muss jede angebundene App als „bereit“ melden. Dann `logbuch_lesen` mit "
         "art=fehler, art=netz und art=dauer (tage=2) auswerten: wiederkehrende Fehler je App oder Werkzeug, abgelehnte Aufrufe (etwa eine Kennung oder ein "

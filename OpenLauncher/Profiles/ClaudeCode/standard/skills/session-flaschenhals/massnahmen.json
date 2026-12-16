@@ -1399,6 +1399,26 @@
       "pruefung": "Von Hand: nächster nicht freigegebener Rechner endet in adb-wlan.ps1 nach Sekunden mit 'FEHLER: Gerät erreichbar, aber dieser Rechner ist nicht freigegeben', ohne PC-Hotspot.",
       "ruecknahme": "In adb-wlan.ps1 die Zeilen mit '$script:NichtFreigegeben' entfernen (Verbinde, Schritt 6, FEHLER-Block).",
       "kosten": "keine, nur im Skript"
+    },
+    {
+      "id": "M77",
+      "titel": "Jarvis-Verteilung: Mac-Auftrag nennt beim Server-SSH den Schlüssel ~/SK/second-brain/id_ed25519",
+      "datum": "2026-12-16T16:11",
+      "status": "aktiv",
+      "beleg": "Sitzung cfd8f339 (Portierung mac): der vorgegebene Befehl ssh … root@168.231.83.205 scheiterte mit 'Permission denied (publickey)', erst ~/SK/README.md lesen und mit -i erneut; ~1 min und 3 Aufrufe.",
+      "ort": [
+        "Werkzeuge/jarvis-verteilung/jarvis_verteilung.py"
+      ],
+      "plattform": [
+        "mac"
+      ],
+      "fehler_regex": "Permission denied \\(publickey\\)",
+      "aufruf_regex": "ssh .*168\\.231\\.83\\.205",
+      "werkzeug": "Bash",
+      "fehler_am_aufruf": true,
+      "pruefung": "In Mac-Portierungssitzungen darf der Server-SSH-Aufruf nicht mehr mit 'Permission denied (publickey)' scheitern.",
+      "ruecknahme": "In auftrag_text den Ausdruck (\"-i ~/SK/second-brain/id_ed25519 \" if plattform == \"mac\" else \"\") entfernen.",
+      "kosten": "keine (nur Auftragstext)"
     }
   ]
 }
