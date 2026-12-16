@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "JarvisMac hat keine OpenLauncher-Vollbildauswahl und keine gespeicherten Programmier-Einstiege (feste Modellknöpfe); eigene Modellwahl zieht claude-fable-5-1 schon auf 5-2 um (Kern.swift ModellWahl.aktuell)",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-16T17:07:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-16T17:13:06+01:00"
 }
