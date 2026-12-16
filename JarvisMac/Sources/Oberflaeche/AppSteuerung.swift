@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import SwiftUI
 
 enum Bereich: String, CaseIterable, Identifiable {
-    case start, zentrale, biomarker, ablage, listen, gespraech, einstellungen
+    case start, zentrale, biomarker, ablage, listen, cad, gespraech, einstellungen
     var id: String { rawValue }
     var titel: String {
         switch self {
@@ -11,6 +11,7 @@ enum Bereich: String, CaseIterable, Identifiable {
         case .zentrale: return "Zentrale"
         case .ablage: return "Ablage"
         case .listen: return "Listen"
+        case .cad: return "CAD Skill"
         case .gespraech: return "Gespräch"
         case .biomarker: return "Biomarker"
         case .einstellungen: return "Einstellungen"
@@ -22,6 +23,7 @@ enum Bereich: String, CaseIterable, Identifiable {
         case .zentrale: return "sparkles"
         case .ablage: return "tray.full.fill"
         case .listen: return "checklist"
+        case .cad: return "square.stack.3d.up.fill"
         case .gespraech: return "bubble.left.and.text.bubble.right.fill"
         case .biomarker: return "bolt.heart.fill"
         case .einstellungen: return "gearshape.fill"
@@ -353,11 +355,73 @@ final class AppSteuerung {
         bereich = .gespraech
     }
 
+    /// CAD Skill nur mit GPT-6.3 Astra (Handy `astraFuerCad`): Modellwahl umstellen, Hinweis im offenen Gespräch; ohne ChatGPT-Anmeldung
+    /// eine Meldung und nichts starten.
+    func astraFuerCad() async -> Bool {
+        guard await CodexAnmeldung.shared.angemeldet else {
+            let a = NSAlert()
+            a.messageText = "CAD Skill"
+            a.informativeText = "Der CAD Skill läuft nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."
+            a.runModal()
+            return false
+        }
+        guard JarvisAgent.astraEinstellen() else { return true }
+        if let g = gespraech, !g.arbeitet, !g.nachrichten.isEmpty {
+            g.nachrichten.append(Nachricht(rolle: .hinweis, text: AstraPflicht.hinweis))
+            g.speichern()
+        } else {
+            let a = NSAlert()
+            a.messageText = "CAD Skill"
+            a.informativeText = AstraPflicht.hinweis
+            a.runModal()
+        }
+        return true
+    }
+
+    /// Übergabe aus dem CAD Skill: wie der Reparaturauftrag ein neues Gespräch mit dem vorbereiteten Programmierauftrag in der Blase
+    /// (Frank ergänzt, was geändert werden soll, und sendet selbst). Die Dateien liegen in der Ablage; der Text nennt Titel und Ordner.
+    func cadAnProgrammierer(_ text: String) {
+        fensterZeigen()
+        // Vorhandene Eingabe geht nie verloren: zurücklegen, mit ihrem Gespräch.
+        if !eingabeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { zurueckgelegt.append(.init(sitzung: gespraech?.id, text: eingabeText)) }
+        let rueckgaengig = geleerterText
+        eingabeText = ""
+        programmierVorwahlSchliessen()
+        startOeffnen(spracheBeenden: false)
+        eingabeText = ProgrammierVorspann.mitAuftrag(text)
+        geleerterText = rueckgaengig
+        blaseFokus += 1
+        log("oberflaeche", "Übergabe aus dem CAD Skill vorbereitet", wo: "CAD Skill")
+    }
+
+    /// Das Video für die nächste Frage (Plus → „Video“, Handy 1.8.1061): nur ein Verweis auf die Datei, sie wird nicht kopiert.
+    var video: VideoVerweis? { didSet { if video != oldValue { videoVorschau = nil; if video != nil { anhangFehler = nil } } } }
+    /// Vorschaubild der Videokachel (nil, solange es lädt oder wenn es nicht geht).
+    private(set) var videoVorschau: Data?
+    /// Ein Anhang ließ sich nicht übernehmen (etwa ein Videoformat, das der Mac nicht dekodiert): die Blase zeigt es an.
+    var anhangFehler: String?
+
+    /// Hängt ein Video an: prüft gleich, ob der Mac es öffnen und dekodieren kann, und meldet es sonst sofort.
+    func videoAnhaengen(_ url: URL) async {
+        anhangFehler = nil
+        do {
+            let v = try await VideoVerweis.anhaengen(url)
+            video = v
+            let bild = await VideoQuelle.vorschau(v.pfad, info: v.info, kante: 280)
+            if video == v { videoVorschau = bild }
+        } catch let f as VideoFehler {
+            anhangFehler = f.text
+        } catch {
+            log("fehler", "Video ließ sich nicht anhängen", wo: "Eingabeblase", fehler: error.localizedDescription, ursache: error)
+            anhangFehler = "Das Video lässt sich nicht öffnen (Datei nicht mehr erreichbar oder Format unbekannt)."
+        }
+    }
+
     /// Text an Jarvis schicken (aus Zentrale, Menüleiste oder Chat).
-    func sende(_ text: String, gesprochen: Bool = false, bild: Data? = nil) {
+    func sende(_ text: String, gesprochen: Bool = false, bild: Data? = nil, video: VideoVerweis? = nil) {
         programmierVorwahlSchliessen()
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty || bild != nil else { return }
+        guard !t.isEmpty || bild != nil || video != nil else { return }
         log("gespraech", "Frage an Jarvis: \(t.prefix(500))", wo: gesprochen ? "Sprache" : "Texteingabe")
         let g = gespraech ?? GespraechsSpeicher.shared.neu()
         gespraech = g
@@ -365,7 +429,8 @@ final class AppSteuerung {
         fragenNummer += 1
         let nr = fragenNummer
         fragen[nr] = (g.id, Task {
-            let antwort = await JarvisAgent.shared.frage(t.isEmpty ? "Schau dir das Bild an." : t, in: g, gesprochen: gesprochen, bild: bild)
+            let antwort = await JarvisAgent.shared.frage(t.isEmpty ? (video != nil ? JarvisAgent.videoPlatzhalter : JarvisAgent.anhangPlatzhalter) : t,
+                                                         in: g, gesprochen: gesprochen, bild: bild, video: video)
             fragen[nr] = nil
             if gesprochen && Einstellungen.shared.vorlesen && !Task.isCancelled { await Stimme.shared.sprich(antwort) }
         })

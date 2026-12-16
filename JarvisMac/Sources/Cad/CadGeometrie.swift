@@ -468,11 +468,20 @@ extension Cad {
         ]
     }
 
-    // MARK: - Technische Ansichten (nur die Bemaßungen; am Mac braucht sie nur die Maßanzeige im 3D-Modell)
+    // MARK: - Technische Ansichten (Zeichnung am Bildschirm, PDF, SVG und Maßanzeige im 3D-Modell)
 
+    enum Linienart { case kante, verdeckt, mitte }
     enum Seite { case oben, unten, links, rechts }
 
-    /// Maßlinie zwischen zwei Punkten der Ansicht. Waagrecht ([waagrecht]) misst x-Abstand, sonst y-Abstand; [durchmesser] setzt „Ø“.
+    enum Element {
+        case strecke(Double, Double, Double, Double, Linienart = .kante)
+        case kreis(Double, Double, Double, Linienart = .kante)
+        /// Geschnittenes Material (schraffiert).
+        case schnitt([SIMD2<Double>])
+    }
+
+    /// Maßlinie zwischen zwei Punkten der Ansicht. Waagrecht ([waagrecht]) misst x-Abstand, sonst y-Abstand. Die Linie liegt außerhalb
+    /// der Ansicht auf [seite] in Stufe [ebene] (Abstand in Bildschirmeinheiten, nicht in mm); [durchmesser] setzt „Ø“.
     struct Bemassung {
         let buchstabe: String
         let x1: Double, y1: Double, x2: Double, y2: Double
@@ -488,7 +497,29 @@ extension Cad {
 
     struct Ansicht {
         let titel: String
+        let elemente: [Element]
         let masse: [Bemassung]
+        /// Umriss der Geometrie in mm: minX, minY, maxX, maxY.
+        let grenzen: [Double]
+
+        init(titel: String, elemente: [Element], masse: [Bemassung]) {
+            self.titel = titel; self.elemente = elemente; self.masse = masse
+            var g = [Double.greatestFiniteMagnitude, .greatestFiniteMagnitude, -Double.greatestFiniteMagnitude, -Double.greatestFiniteMagnitude]
+            func dazu(_ x: Double, _ y: Double) { g[0] = min(g[0], x); g[1] = min(g[1], y); g[2] = max(g[2], x); g[3] = max(g[3], y) }
+            for el in elemente {
+                switch el {
+                case .strecke(let x1, let y1, let x2, let y2, _): dazu(x1, y1); dazu(x2, y2)
+                case .kreis(let cx, let cy, let r, _): dazu(cx - r, cy - r); dazu(cx + r, cy + r)
+                case .schnitt(let p): for q in p { dazu(q.x, q.y) }
+                }
+            }
+            grenzen = g
+        }
+
+        func ebenen(_ s: Seite) -> Int {
+            let e = masse.filter { $0.seite == s }
+            return e.isEmpty ? 0 : (e.map { $0.ebene + 1 }.max() ?? 0)
+        }
     }
 
     static func ansichten(_ g: Geometrie) -> [Ansicht] {
@@ -500,7 +531,32 @@ extension Cad {
     }
 
     private static func drehteilAnsichten(_ p: Bauplan.Drehteil, _ v: [String: Double]) -> [Ansicht] {
+        let profil = drehprofil(p, v)
         let hoehe = p.stufen.reduce(0.0) { $0 + v[$1.h]! }
+        let rMax = (p.stufen.map { v[$0.d]! }.max() ?? 0) / 2
+        let ueber = max(1.5, 0.06 * max(hoehe, 2 * rMax))
+        let mitte = Element.strecke(0, -ueber, 0, hoehe + ueber, .mitte)
+
+        // Vorderansicht: Außenkontur sichtbar, Bohrungen verdeckt
+        func kontur(_ verdecktInnen: Bool) -> [Element] {
+            var l: [Element] = []
+            for s in profil where !s.achse {
+                let art: Linienart = s.aussen || !verdecktInnen ? .kante : .verdeckt
+                if s.senkrecht {
+                    let r = s.a.r.v
+                    l.append(.strecke(r, s.a.z.v, r, s.b.z.v, art)); l.append(.strecke(-r, s.a.z.v, -r, s.b.z.v, art))
+                } else {
+                    let r = max(s.a.r.v, s.b.r.v), z = s.a.z.v
+                    if verdecktInnen { l.append(.strecke(-r, z, r, z, art)) } else {
+                        let r0 = min(s.a.r.v, s.b.r.v)
+                        l.append(.strecke(r0, z, r, z, art)); l.append(.strecke(-r, z, -r0, z, art))
+                    }
+                }
+            }
+            l.append(mitte)
+            return l
+        }
+
         let grenzen = laufend(p.stufen) { v[$0.h]! }
         // distinctBy(Buchstabe), dann stabil nach Radius sortiert
         var gesehen = Set<String>()
@@ -512,10 +568,12 @@ extension Cad {
             let r = v[s.d]! / 2
             aussenMasse.append(Bemassung(s.h, r, grenzen[i], r, grenzen[i + 1], false, .rechts, 0))
         }
-        var liste = [Ansicht(titel: "Vorderansicht", masse: aussenMasse)]
+        var liste = [Ansicht(titel: "Vorderansicht", elemente: kontur(true), masse: aussenMasse)]
 
         let bohrungen = !p.bohrungUnten.isEmpty || !p.bohrungOben.isEmpty
         if bohrungen {
+            let schnittR = profil.map { SIMD2($0.a.r.v, $0.a.z.v) }
+            let schnittL = profil.map { SIMD2(-$0.a.r.v, $0.a.z.v) }
             var innen: [Bemassung] = []
             var t = 0.0
             var ebeneU = 0
@@ -540,19 +598,49 @@ extension Cad {
                 let r = v[s.d]! / 2
                 innen.append(Bemassung(s.h, r, grenzen[i], r, grenzen[i + 1], false, .rechts, 0))
             }
-            liste.append(Ansicht(titel: "Schnitt A–A (Mitte)", masse: innen))
+            liste.append(Ansicht(titel: "Schnitt A–A (Mitte)", elemente: [.schnitt(schnittR), .schnitt(schnittL)] + kontur(false), masse: innen))
         }
 
+        // Draufsicht: Kreise um die Achse
+        var kreise: [Element] = []
+        for (i, s) in p.stufen.enumerated() {
+            let r = v[s.d]! / 2
+            let verdeckt = p.stufen.dropFirst(i + 1).contains { v[$0.d]! / 2 > r + EPS }
+            kreise.append(.kreis(0, 0, r, verdeckt ? .verdeckt : .kante))
+        }
+        let obenMin = p.bohrungOben.map { v[$0.d]! / 2 }.min()
+        for b in p.bohrungOben { kreise.append(.kreis(0, 0, v[b.d]! / 2)) }
+        let tiefeO = p.bohrungOben.reduce(0.0) { $0 + v[$1.t]! }
+        let tiefeU = p.bohrungUnten.contains { $0.t == DURCH } ? hoehe - tiefeO : p.bohrungUnten.reduce(0.0) { $0 + v[$1.t]! }
+        let durch = tiefeU + tiefeO >= hoehe - EPS
+        for b in p.bohrungUnten {
+            let r = v[b.d]! / 2
+            let sichtbar = durch && (obenMin == nil || r <= obenMin! + EPS) && p.bohrungUnten.allSatisfy { v[$0.d]! / 2 >= r - EPS }
+            kreise.append(.kreis(0, 0, r, sichtbar ? .kante : .verdeckt))
+        }
+        let mm = rMax * 1.12
+        kreise.append(.strecke(-mm, 0, mm, 0, .mitte)); kreise.append(.strecke(0, -mm, 0, mm, .mitte))
         var draufMasse: [Bemassung] = []
         for (k, (b, r, _)) in durchmesser.enumerated() { draufMasse.append(Bemassung(b, -r, 0, r, 0, true, .unten, k, durchmesser: true)) }
         if let b = p.bohrungOben.first { let r = v[b.d]! / 2; draufMasse.append(Bemassung(b.d, -r, 0, r, 0, true, .oben, 0, durchmesser: true)) }
-        liste.append(Ansicht(titel: "Draufsicht", masse: draufMasse))
+        liste.append(Ansicht(titel: "Draufsicht", elemente: kreise, masse: draufMasse))
         return liste
+    }
+
+    private static func rechteck(_ w: Double, _ hh: Double) -> [Element] {
+        [.strecke(0, 0, w, 0), .strecke(w, 0, w, hh), .strecke(w, hh, 0, hh), .strecke(0, hh, 0, 0)]
     }
 
     private static func plattenAnsichten(_ p: Bauplan.Platte, _ v: [String: Double]) -> [Ansicht] {
         let l = v[p.l]!, b = v[p.b]!, h = v[p.h]!
         let loecher: [(Loch, (Double, Double), Double)] = p.loecher.map { lo in (lo, lochMitte(lo, l, b, v)!, v[lo.d]! / 2) }
+        let ueber = max(1.0, 0.04 * max(l, b))
+        var drauf = rechteck(l, b)
+        for (_, m, r) in loecher {
+            drauf.append(.kreis(m.0, m.1, r))
+            drauf.append(.strecke(m.0 - r - ueber, m.1, m.0 + r + ueber, m.1, .mitte))
+            drauf.append(.strecke(m.0, m.1 - r - ueber, m.0, m.1 + r + ueber, .mitte))
+        }
         var draufMasse: [Bemassung] = []
         draufMasse.append(Bemassung(p.l, 0, 0, l, 0, true, .unten, 0))
         draufMasse.append(Bemassung(p.b, l, 0, l, b, false, .rechts, 0))
@@ -567,10 +655,22 @@ extension Cad {
         for (lo, m, _) in loecher where lo.y != MITTE && gY.insert(lo.y).inserted {
             draufMasse.append(Bemassung(lo.y, 0, 0, m.0, m.1, false, .links, links)); links += 1
         }
+        var vorne = rechteck(l, h)
+        for (_, m, r) in loecher {
+            vorne.append(.strecke(m.0 - r, 0, m.0 - r, h, .verdeckt))
+            vorne.append(.strecke(m.0 + r, 0, m.0 + r, h, .verdeckt))
+            vorne.append(.strecke(m.0, -ueber, m.0, h + ueber, .mitte))
+        }
+        var seite = rechteck(b, h)
+        for (_, m, r) in loecher {
+            seite.append(.strecke(m.1 - r, 0, m.1 - r, h, .verdeckt))
+            seite.append(.strecke(m.1 + r, 0, m.1 + r, h, .verdeckt))
+            seite.append(.strecke(m.1, -ueber, m.1, h + ueber, .mitte))
+        }
         return [
-            Ansicht(titel: "Draufsicht", masse: draufMasse),
-            Ansicht(titel: "Vorderansicht", masse: [Bemassung(p.l, 0, 0, l, 0, true, .unten, 0), Bemassung(p.h, l, 0, l, h, false, .rechts, 0)]),
-            Ansicht(titel: "Seitenansicht (von rechts)", masse: [Bemassung(p.b, 0, 0, b, 0, true, .unten, 0), Bemassung(p.h, b, 0, b, h, false, .rechts, 0)]),
+            Ansicht(titel: "Draufsicht", elemente: drauf, masse: draufMasse),
+            Ansicht(titel: "Vorderansicht", elemente: vorne, masse: [Bemassung(p.l, 0, 0, l, 0, true, .unten, 0), Bemassung(p.h, l, 0, l, h, false, .rechts, 0)]),
+            Ansicht(titel: "Seitenansicht (von rechts)", elemente: seite, masse: [Bemassung(p.b, 0, 0, b, 0, true, .unten, 0), Bemassung(p.h, b, 0, b, h, false, .rechts, 0)]),
         ]
     }
 

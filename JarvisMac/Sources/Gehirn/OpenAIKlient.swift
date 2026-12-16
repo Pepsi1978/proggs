@@ -17,6 +17,10 @@ struct OpenAIKlient: ModellAnbieter {
     func antworte(system: [String], werkzeuge: [WerkzeugDefinition], websuche: Bool, verlauf: [JSONObjekt],
                   modell: String, effort: String, onText: @escaping @Sendable (String) -> Void) async throws -> ModellAntwort {
         let codex = await CodexAnmeldung.shared.angemeldet
+        // Modellpflicht (Video, Suno, CAD): nur für Anfragen an genau dieses Modell, Hilfsanfragen anderer Modelle bleiben frei.
+        // Sie gilt nur über die ChatGPT-Anmeldung, nie still über einen API-Schlüssel.
+        let pflicht = ModellPflicht.aktuell.flatMap { $0.modell == modell ? $0 : nil }
+        if pflicht != nil && !codex { throw AnbieterFehler.pflicht(AstraPflicht.ohneAnmeldung) }
         if !codex && schluessel.isEmpty { throw AnbieterFehler.keinSchluessel("OpenAI (API-Schlüssel oder ChatGPT-Anmeldung)") }
 
         var tools: [JSONObjekt] = werkzeuge.map {
@@ -38,10 +42,27 @@ struct OpenAIKlient: ModellAnbieter {
             rumpf["tool_choice"] = "auto"
             rumpf["parallel_tool_calls"] = true
         }
+        return try await Self.senden(rumpf, codex: codex, schluessel: schluessel, pflicht: pflicht, onText: onText)
+    }
 
+    /// Ein Modellzug für eine eigene Werkzeugschleife (Videoanalyse, CAD Skill) über die ChatGPT-Anmeldung: Der Rumpf steht fertig da
+    /// (model, instructions, input, tools …), zurück kommen die rohen Ausgabe-Elemente (`ModellAntwort.elemente`).
+    /// Die Modellpflicht des Ablaufs gilt auch hier.
+    static func responsesZug(_ rumpf: JSONObjekt) async throws -> ModellAntwort {
+        guard await CodexAnmeldung.shared.angemeldet else { throw AnbieterFehler.pflicht(AstraPflicht.ohneAnmeldung) }
+        let modell = rumpf["model"] as? String ?? ""
+        let pflicht = ModellPflicht.aktuell.flatMap { $0.modell == modell ? $0 : nil }
+        var r = rumpf
+        r["stream"] = true
+        r["store"] = false
+        return try await senden(r, codex: true, schluessel: "", pflicht: pflicht, onText: { _ in })
+    }
+
+    private static func senden(_ rumpf: JSONObjekt, codex: Bool, schluessel: String, pflicht: ModellPflicht?,
+                               onText: @escaping @Sendable (String) -> Void) async throws -> ModellAntwort {
         var versuch = 0
         while true {
-            var req = URLRequest(url: codex ? Self.codexURL : Self.apiURL, timeoutInterval: 900)
+            var req = URLRequest(url: codex ? codexURL : apiURL, timeoutInterval: 900)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -50,8 +71,8 @@ struct OpenAIKlient: ModellAnbieter {
                 let (token, konto) = try await CodexAnmeldung.shared.gueltigerToken()
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 req.setValue("codex_cli_rs", forHTTPHeaderField: "originator")
-                req.setValue(Self.codexVersion, forHTTPHeaderField: "version")
-                req.setValue("codex_cli_rs/\(Self.codexVersion) (JarvisMac)", forHTTPHeaderField: "User-Agent")
+                req.setValue(codexVersion, forHTTPHeaderField: "version")
+                req.setValue("codex_cli_rs/\(codexVersion) (JarvisMac)", forHTTPHeaderField: "User-Agent")
                 req.setValue(konto, forHTTPHeaderField: "ChatGPT-Account-ID")
                 // Erster Versuch über den Priority-Pool wie am Handy; bei Serverfehlern ohne.
                 if versuch == 0 { r["service_tier"] = "priority" }
@@ -60,7 +81,7 @@ struct OpenAIKlient: ModellAnbieter {
             }
             req.httpBody = JSON.daten(r)
             do {
-                return try await Self.stream(req, onText: onText)
+                return try await stream(req, pflicht: pflicht, onText: onText)
             } catch AnbieterFehler.http(let code, let t) where (code == 408 || code >= 500) && versuch < 2 {
                 versuch += 1
                 log("fehler", "OpenAI \(code), neuer Versuch \(versuch): \(t.prefix(120))", melden: false)
@@ -165,7 +186,7 @@ struct OpenAIKlient: ModellAnbieter {
 
     // MARK: - Streaming
 
-    private static func stream(_ req: URLRequest, onText: @escaping @Sendable (String) -> Void) async throws -> ModellAntwort {
+    private static func stream(_ req: URLRequest, pflicht: ModellPflicht?, onText: @escaping @Sendable (String) -> Void) async throws -> ModellAntwort {
         let (bytes, antwort): (URLSession.AsyncBytes, URLResponse)
         do { (bytes, antwort) = try await URLSession.shared.bytes(for: req) } catch { throw AnbieterFehler.netz(error.localizedDescription) }
         let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
@@ -181,6 +202,14 @@ struct OpenAIKlient: ModellAnbieter {
         var gesehen = Set<String>()
         var ergebnis = ModellAntwort(inhalt: [], stopGrund: "end_turn")
         var fertig = false
+        // Das Modell, das der Server in `response.created`/`response.completed` meldet. Bei einer Modellpflicht: sofort abbrechen,
+        // sobald der Server ein anderes Modell meldet (vor der eigentlichen Arbeit).
+        var gemeldet: String?
+        func modellAus(_ r: JSONObjekt?) throws {
+            guard let m = r?["model"] as? String, !m.isEmpty else { return }
+            gemeldet = m
+            if let pflicht, !pflicht.bestaetigt(m) { throw pflicht.fehler(m) }
+        }
         func sammle(_ item: JSONObjekt) {
             let schluessel = item["id"] as? String ?? item["call_id"] as? String ?? JSON.text(item)
             guard gesehen.insert(schluessel).inserted else { return }
@@ -192,12 +221,15 @@ struct OpenAIKlient: ModellAnbieter {
             if daten == "[DONE]" { break }
             guard let e = JSON.objekt(daten) else { continue }
             switch e["type"] as? String ?? "" {
+            case "response.created", "response.in_progress":
+                try modellAus(e["response"] as? JSONObjekt)
             case "response.output_text.delta":
                 if let s = e["delta"] as? String, !s.isEmpty { deltas += s; onText(s) }
             case "response.output_item.done":
                 if let i = e["item"] as? JSONObjekt { sammle(i) }
             case "response.completed", "response.incomplete":
                 let r = e["response"] as? JSONObjekt ?? [:]
+                try modellAus(r)
                 for i in r["output"] as? [JSONObjekt] ?? [] { sammle(i) }
                 if let u = r["usage"] as? JSONObjekt {
                     ergebnis.eingabeTokens = u["input_tokens"] as? Int ?? 0
@@ -212,6 +244,11 @@ struct OpenAIKlient: ModellAnbieter {
             default: break
             }
             if fertig { break }
+        }
+        // Ein abgerissener Strom ist bei einer Modellpflicht kein Erfolg: Es gab weder „completed“ noch „incomplete“.
+        if let pflicht {
+            if !fertig { throw AnbieterFehler.netz("Die Antwort des Modells brach vorzeitig ab.") }
+            if !pflicht.bestaetigt(gemeldet) { throw pflicht.fehler(gemeldet) }
         }
 
         var inhalt: [JSONObjekt] = []
@@ -236,6 +273,7 @@ struct OpenAIKlient: ModellAnbieter {
         inhalt += aufrufe
         if !aufrufe.isEmpty { ergebnis.stopGrund = "tool_use" }
         ergebnis.inhalt = inhalt
+        ergebnis.elemente = items
         return ergebnis
     }
 }

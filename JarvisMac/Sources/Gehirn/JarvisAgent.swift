@@ -102,15 +102,51 @@ final class JarvisAgent {
         }
     }
 
+    /// Stellt die Modellwahl auf GPT-6.3 Astra (Anzeige unten inklusive); true = es war ein anderes Modell gewählt. Bleibt, bis Frank selbst umstellt.
+    @discardableResult
+    static func astraEinstellen() -> Bool {
+        let e = Einstellungen.shared
+        if e.modell == ModellPflicht.astra { return false }
+        e.modell = ModellPflicht.astra
+        log("system", "Modell automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder CAD Skill)", wo: "Modell")
+        return true
+    }
+
     static func zeitstempel() -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "EEEE, dd.MM.yyyy, HH:mm"
         return f.string(from: Date()) + " Uhr"
     }
 
+    /// Text einer Frage, die nur aus Anhängen besteht (Bild oder Video ohne Worte).
+    static let anhangPlatzhalter = "Schau dir das Bild an."
+    static let videoPlatzhalter = "Schau dir das Video an."
+
+    /// Anschlussfrage zu einem Video: das jüngste Video in Franks Nachrichten der letzten acht Nachrichten vor dieser Frage und der
+    /// bisherige Austausch seitdem (ohne Hinweise). nil = kein Video in Reichweite.
+    private static func videoImGespraech(_ g: Gespraech, frage: Int) -> (videos: [VideoVerweis], bisher: String)? {
+        let n = g.nachrichten
+        guard frage > 0 else { return nil }
+        for i in stride(from: frage - 1, through: max(0, frage - 8), by: -1) {
+            guard n[i].rolle == .frank, let v = n[i].video else { continue }
+            let bisher = n[i..<frage].filter { $0.rolle != .hinweis }
+                .map { ($0.rolle == .frank ? "Frank: " : "Jarvis: ") + String($0.text.prefix($0.rolle == .frank ? 600 : 2500)) }
+                .joined(separator: "\n")
+            return ([v], bisher)
+        }
+        return nil
+    }
+
+    /// Werkzeuge, die nur lesen: Beim Neustart mit Astra dürfen sie wieder laufen (ihre Ergebnisse fehlen dem neuen Lauf sonst).
+    private static func nurLesend(_ name: String) -> Bool {
+        name.range(of: #"(lesen|status|suchen|zeigen|werkzeuge|kontext|info|bildschirm|liste|auftraege|vorgaenge)$|^web_|^gedaechtnis_suchen$"#, options: .regularExpression) != nil
+    }
+
     /// Stellt Jarvis eine Frage im Gespräch. Gibt den fertigen Antworttext zurück.
+    /// astra: Die Aufgabe verlangt GPT-6.3 Astra (CAD Skill), auch ohne Stichwort im Text.
+    /// video: Angehängtes Video: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise).
     @discardableResult
     func frage(_ text: String, in g: Gespraech, gesprochen: Bool = false, bild: Data? = nil, ohneWerkzeuge: Set<String> = [], nurWerkzeuge: Set<String>? = nil,
-               onText: ((String) -> Void)? = nil) async -> String {
+               astra astraVerlangt: Bool = false, video: VideoVerweis? = nil, onText: ((String) -> Void)? = nil) async -> String {
         // Ein Gespräch, eine Werkzeugschleife: sonst landet eine neue Frage zwischen tool_use und tool_result.
         while g.arbeitet {
             if Task.isCancelled { return "" }   // sonst kehrt das Warten sofort zurück und die Schleife dreht leer
@@ -123,9 +159,17 @@ final class JarvisAgent {
         GespraechsSpeicher.shared.nachOben(g)
 
         let vorigeWahl = ProgrammierVorspann.offeneWahl(in: g.nachrichten)
-        g.nachrichten.append(Nachricht(rolle: .frank, text: text, gesprochen: gesprochen, bild: bild))
+        g.nachrichten.append(Nachricht(rolle: .frank, text: text, gesprochen: gesprochen, bild: bild, video: video))
+        let frankIndex = g.nachrichten.count - 1
+        let programmierauftrag = ProgrammierVorspann.hatAuftrag(text) || ProgrammierVorspann.hatNachtrag(text)
         var inhalt: [JSONObjekt] = []
         if let bild { inhalt.append(Self.bildBlock(bild)) }
+        if let video {
+            // Ein Video an den Programmierer geht als vollständige Datei: Die Sitzung bekommt ihren Pfad auf diesem Mac.
+            inhalt.append(["type": "text", "text": programmierauftrag
+                ? "(Angehängtes Video für den Programmierauftrag: „\(video.name)“, vollständige Datei auf dem Mac unter \(video.pfad). Gib diesen Pfad im Auftrag mit an.)"
+                : "(Angehängt: Video „\(video.name)“)"])
+        }
         if !g.gesendeteNachtraege.isEmpty {
             inhalt.append(["type": "text", "text": "(Frank hat inzwischen per Knopf diese Nachträge in die Programmier-Sitzung dieses Gesprächs geschickt:\n" + g.gesendeteNachtraege.map { "- \($0)" }.joined(separator: "\n") + ")"])
             g.gesendeteNachtraege = []
@@ -136,9 +180,104 @@ final class JarvisAgent {
         let laufAb = g.verlauf.count
 
         nachrichtKennung = FranksNachricht(gespraech: g.id, nummer: g.nachrichten.filter { $0.rolle == .frank }.count)
-        let jarvisIndex = g.nachrichten.count
+        var jarvisIndex = g.nachrichten.count
         g.nachrichten.append(Nachricht(rolle: .jarvis, text: "", laeuft: true))
+        let antwortId = g.nachrichten[jarvisIndex].id
+
+        // Video, Suno, CAD Skill: immer GPT-6.3 Astra (Franks Nachträge vom 12.12.2026), nur in Franks Gesprächen (nicht im Agentenkanal,
+        // nicht bei Programmieraufträgen). Ohne ChatGPT-Anmeldung nie still mit einem anderen Modell.
+        let imGespraech = !AgentenKanal.imLauf
+        let codexDa = await CodexAnmeldung.shared.angemeldet
+        // Ein bloßes Stichwort („Suno“, „CAD Skill“) wählt Astra nur mit ChatGPT-Anmeldung vorab; ohne sie antwortet der normale Chat
+        // (eine Frage über Suno braucht kein Suno), und die Werkzeuge selbst lehnen echte Suno- oder CAD-Arbeit ab.
+        let astraPflicht = imGespraech && !programmierauftrag && (astraVerlangt || video != nil || (codexDa && AstraPflicht.stichwort(text)))
+        if astraPflicht && !codexDa {
+            let t = "⚠️ " + AstraPflicht.ohneAnmeldung
+            g.nachrichten[jarvisIndex].text = t
+            g.nachrichten[jarvisIndex].laeuft = false
+            g.nachrichten[jarvisIndex].gesprochen = gesprochen
+            return t
+        }
+        // Einmal mitteilen, dass die Runde auf Astra umgestellt hat: eigene Nachricht vor der Antwort, nicht vorgelesen, ohne Aktionsleiste,
+        // nicht im Verlauf fürs Modell (g.verlauf bekommt sie nie) und nicht im Lernen.
+        var modellHinweis = false
+        func hinweisZeigen() {
+            guard !modellHinweis else { return }
+            modellHinweis = true
+            let stelle = g.nachrichten.firstIndex { $0.id == antwortId } ?? g.nachrichten.count
+            g.nachrichten.insert(Nachricht(rolle: .hinweis, text: AstraPflicht.hinweis), at: stelle)
+            if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) { jarvisIndex = j }
+        }
+        if astraPflicht && Self.astraEinstellen() { hinweisZeigen() }
+        // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und CAD Skill ab und die Runde liefe doppelt).
+        var mitAstra = astraPflicht || (imGespraech && !programmierauftrag && codexDa && e.modell == ModellPflicht.astra)
+        // Programmieraufträge sind von der Astra-Pflicht ausgenommen: Dort bleibt Franks Modell, auch wenn ein Werkzeug Astra verlangt.
+        let anforderung: AstraAnforderung? = imGespraech && !programmierauftrag ? AstraAnforderung() : nil
+        // Was dieser Lauf schon ausgeführt hat (ohne reine Lesewerkzeuge): Ein Neustart mit Astra führt es nicht noch einmal aus.
+        var erledigt: [String] = []
+
         await Self.verdichte(g)
+
+        // Video im Chat: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise).
+        // Anschlussfragen (bis acht Nachrichten nach dem Video) gehen wieder an Astra; gesprochen nur mit erkennbarem Videobezug, damit die
+        // Sprachreaktion schnell bleibt. Betrifft die Nachricht das Video nicht oder verlangt sie eine Aktion, antwortet der normale Chat.
+        var astraHinweis: String?
+        let videoJetzt = video != nil && imGespraech && !programmierauftrag ? video : nil
+        var videoVorher = videoJetzt == nil && video == nil && bild == nil && imGespraech && !programmierauftrag &&
+            (!gesprochen || VideoAnalyse.videoBezug(text)) ? Self.videoImGespraech(g, frage: frankIndex) : nil
+        // Ohne ChatGPT-Anmeldung sieht niemand das Video erneut: Der normale Chat antwortet, aber nie still so, als hätte er es geprüft.
+        if videoVorher != nil && !codexDa {
+            astraHinweis = "Hinweis: Das Video konnte dafür nicht erneut geprüft werden. Die Videoanalyse läuft mit GPT-6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst in den Einstellungen mit ChatGPT verbinden."
+            videoVorher = nil
+        }
+        var videoText: String?
+        let zeigeVideo: @MainActor (String) -> Void = { s in
+            if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }), g.nachrichten[j].laeuft { g.nachrichten[j].text = s }
+        }
+        let videoFrage = text == Self.videoPlatzhalter ? "" : text
+        if let videoJetzt {
+            // Nicht lesbar (gelöscht, verschoben): gleich klar melden, ohne Modellaufruf.
+            if !VideoAnalyse.erreichbar(videoJetzt) {
+                videoText = "⚠️ Das Video ist nicht mehr erreichbar (gelöscht, verschoben oder umbenannt). Bitte erneut anhängen."
+            } else {
+                do { videoText = try await VideoAnalyse.beantworten([videoJetzt], frage: videoFrage, bisher: nil, bild: bild, zeige: zeigeVideo) }
+                catch _ where Task.isCancelled { videoText = "(abgebrochen)" }
+                catch { videoText = "⚠️ " + error.localizedDescription }
+            }
+        } else if let vorher = videoVorher {
+            let lesbar = vorher.videos.filter { VideoAnalyse.erreichbar($0) }
+            if lesbar.isEmpty {
+                astraHinweis = "Hinweis: Das Video ist auf diesem Gerät nicht lesbar und wurde dafür nicht geprüft."
+            } else {
+                // Erst nach Astras Annahme umschalten; ohne Videobezug bleibt Franks Modellwahl. Ist Astra schon vor dem ersten Schritt nicht
+                // verfügbar, antwortet der normale Chat mit einem Hinweis (nie still); scheitert die Analyse später, ist es ein Fehler.
+                do {
+                    videoText = try await VideoAnalyse.beantworten(lesbar, frage: videoFrage, bisher: vorher.bisher, bild: nil, zeige: zeigeVideo)
+                    if videoText != nil && Self.astraEinstellen() { hinweisZeigen() }
+                } catch _ where Task.isCancelled {
+                    videoText = "(abgebrochen)"
+                } catch let f as VideoFehler where f.astraNichtVerfuegbar {
+                    log("fehler", "Videoanalyse: Anschlussfrage", wo: "Videoanalyse", fehler: f.text, melden: false)
+                    astraHinweis = "Hinweis: Das Video konnte dafür nicht erneut geprüft werden. " + f.text
+                } catch {
+                    videoText = "⚠️ " + error.localizedDescription
+                }
+            }
+        }
+        if let videoText {
+            if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) {
+                g.nachrichten[j].text = videoText
+                g.nachrichten[j].laeuft = false
+                g.nachrichten[j].gesprochen = gesprochen
+            }
+            // Die Antwort (auch eine Fehlermeldung) kommt in den Verlauf fürs Modell: Der normale Chat weiß danach, was Astra zum Video gesagt hat
+            // oder dass das Video nicht gelesen wurde, und Frage und Antwort wechseln sich weiter ab.
+            g.verlauf.append(["role": "assistant", "content": [["type": "text", "text": videoText]]])
+            if g.titel == "Neues Gespräch" { Task { await titelVergeben(g) } }
+            Lernen.shared.merkeAktivitaet(g)
+            return videoText
+        }
+        if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) { jarvisIndex = j; g.nachrichten[j].text = "" }
 
         async let mcpListe = McpKlient.shared.werkzeuge()
         if g.kontext.isEmpty {
@@ -150,29 +289,32 @@ final class JarvisAgent {
         let alleWerkzeuge = (lokale.map(\.definition) + handyWerkzeuge.filter { !lokaleNamen.contains($0.name) && !McpKlient.nurFuerOberflaeche.contains($0.name) }).filter { !ohneWerkzeuge.contains($0.name) && nurWerkzeuge?.contains($0.name) != false }
         let erlaubteNamen = Set(alleWerkzeuge.map(\.name))
         let system = await systemTeile(g: g)
-        let (a, modell) = await anbieter()
+        var (a, modell): (ModellAnbieter, String) = mitAstra ? (OpenAIKlient(schluessel: e.zugang.openai), ModellPflicht.astra) : await anbieter()
         let effort = gesprochen ? e.sprachEffort : e.effort
         let limit = e.schrittLimit
-        let istClaude = a is AnthropicKlient
+        var istClaude = a is AnthropicKlient
         var kosten = 0.0
         if istClaude { Guthaben.shared.kosten = nil }
         Self.kostenRunde += 1
         Self.gestalterKosten = 0
         // Dynamisches Design in Echtzeit: früher Gestalter-Start nur in Franks Gesprächen, nie für Kanal- und Helferläufe.
         let gestaltenErlaubt = e.dynamischesDesign && !AgentenKanal.imLauf
-        let antwortId = g.nachrichten[jarvisIndex].id
 
         var textTeile: [String] = []
         let puffer = TextPuffer()
         func zeige() {
-            guard jarvisIndex < g.nachrichten.count else { return }
+            guard jarvisIndex < g.nachrichten.count, g.nachrichten[jarvisIndex].id == antwortId else { return }
             g.nachrichten[jarvisIndex].text = (textTeile + (puffer.text.isEmpty ? [] : [puffer.text])).joined(separator: "\n\n")
         }
 
-        var schritt = 0
-        var zuletztGezeigt = Date.distantPast
         /// Die Schleife endete mit einer echten Antwort (kein Abbruch, Fehler, Schrittlimit oder Ablehnung).
         var echteAntwort = false
+        // Läuft genau einmal, außer ein Werkzeug verlangt GPT-6.3 Astra: dann noch einmal mit Astra (unten).
+        while true {
+        let pflicht: ModellPflicht? = mitAstra ? .astraPflichtig : nil
+        var schritt = 0
+        var zuletztGezeigt = Date.distantPast
+        echteAntwort = false
         while true {
             if Task.isCancelled { textTeile.append("(abgebrochen)"); break }
             schritt += 1
@@ -190,8 +332,9 @@ final class JarvisAgent {
                 let absatz = textTeile.contains { !$0.isEmpty }
                 // Erst ab dem zweiten Schritt gibt es Werkzeug-Ergebnisse dieses Laufs, aus denen der Gestalter früh bauen kann.
                 let fruehMoeglich = gestaltenErlaubt && schritt > 1
-                antwort = try await a.antworte(system: system, werkzeuge: alleWerkzeuge, websuche: true, verlauf: g.verlauf,
-                                               modell: modell, effort: effort) { stueck in
+                let anbieterJetzt = a, modellJetzt = modell, verlaufJetzt = g.verlauf
+                antwort = try await ModellPflicht.$aktuell.withValue(pflicht) { try await anbieterJetzt.antworte(system: system, werkzeuge: alleWerkzeuge, websuche: true, verlauf: verlaufJetzt,
+                                               modell: modellJetzt, effort: effort) { stueck in
                     Task { @MainActor in
                         guard puffer.runde == runde else { return }
                         if puffer.text.isEmpty && absatz { onText?("\n\n") }
@@ -205,7 +348,7 @@ final class JarvisAgent {
                             self.gestaltungFrueh(g, nachricht: antwortId, frage: text, laufAb: laufAb)
                         }
                     }
-                }
+                } }
             } catch {
                 if Task.isCancelled {
                     if !puffer.text.isEmpty { textTeile.append(puffer.text) }
@@ -213,6 +356,7 @@ final class JarvisAgent {
                     break
                 }
                 log("fehler", "Gehirn: \(error.localizedDescription)", ursache: error)
+                if !puffer.text.isEmpty { textTeile.append(puffer.text) }
                 textTeile.append("⚠️ \(error.localizedDescription)")
                 // Unbeantwortete Nutzernachricht entfernen wäre falsch; Verlauf bleibt gültig, wenn die letzte Nachricht vom Nutzer ist.
                 break
@@ -258,7 +402,13 @@ final class JarvisAgent {
                         continue
                     }
                     let kennung = nachrichtKennung
-                    gruppe.addTask { (i, await Self.$franksNachricht.withValue(kennung) { await Self.fuehreAus(name, args, lokal: lokaleNamen.contains(name)) }) }
+                    gruppe.addTask {
+                        (i, await Self.$franksNachricht.withValue(kennung) {
+                            await ModellPflicht.$aktuell.withValue(pflicht) {
+                                await AstraAnforderung.$aktuell.withValue(anforderung) { await Self.fuehreAus(name, args, lokal: lokaleNamen.contains(name)) }
+                            }
+                        })
+                    }
                 }
                 var r = [WerkzeugErgebnis](repeating: WerkzeugErgebnis(text: ""), count: aufrufe.count)
                 for await (i, e) in gruppe { r[i] = e }
@@ -268,6 +418,8 @@ final class JarvisAgent {
             for (i, auf) in aufrufe.enumerated() {
                 let erg = ergebnisse[i]
                 g.nachrichten[jarvisIndex].schritte[indizes[i]].ok = !erg.fehler
+                let werkzeugName = auf["name"] as? String ?? ""
+                if !erg.fehler && !Self.nurLesend(werkzeugName) { erledigt.append("\(werkzeugName): \(Self.kurz(werkzeugName, auf["input"] as? JSONObjekt ?? [:]))") }
                 if (auf["name"] as? String) == "programmieren",
                    let treffer = erg.text.range(of: #"Nummer [A-Za-z0-9]{1,20}"#, options: .regularExpression) {
                     g.auftragId = String(erg.text[treffer].dropFirst(7))
@@ -285,16 +437,49 @@ final class JarvisAgent {
             g.verlauf.append(["role": "user", "content": resultate])
             g.speichern()
         }
+        // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die erste Antwort entfällt.
+        // Nicht nach Fehler, Limit oder Franks Abbruch; schon Erledigtes läuft nicht doppelt.
+        guard anforderung?.abholen() == true, !mitAstra, echteAntwort, !Task.isCancelled else { break }
+        fruehAbbrechen(antwortId, grund: "Neustart mit GPT-6.3 Astra")
+        guard await CodexAnmeldung.shared.angemeldet else {
+            textTeile = ["⚠️ " + AstraPflicht.neustartOhneAnmeldung]
+            echteAntwort = false
+            break
+        }
+        if Self.astraEinstellen() { hinweisZeigen() }
+        mitAstra = true
+        (a, modell) = (OpenAIKlient(schluessel: e.zugang.openai), ModellPflicht.astra)
+        istClaude = false
+        // Der Verlauf des ersten Laufs entfällt (er endete mit der Ablehnung); Franks Nachricht bleibt, dazu die Notiz des schon Erledigten.
+        g.verlauf.removeSubrange(laufAb..<g.verlauf.count)
+        if !erledigt.isEmpty && laufAb > 0 {
+            var frage = g.verlauf[laufAb - 1]
+            var bloecke = frage["content"] as? [JSONObjekt] ?? []
+            bloecke.append(["type": "text", "text": "(Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen: " + erledigt.joined(separator: "; ") + ")"])
+            frage["content"] = bloecke
+            g.verlauf[laufAb - 1] = frage
+        }
+        textTeile = []
+        puffer.runde += 1
+        puffer.text = ""
+        if jarvisIndex < g.nachrichten.count, g.nachrichten[jarvisIndex].id == antwortId {
+            g.nachrichten[jarvisIndex].schritte = []
+            g.nachrichten[jarvisIndex].text = ""
+        }
+        log("gehirn", "Neustart der Runde mit GPT-6.3 Astra (ein Werkzeug verlangte es)")
+        }
 
-        let endtext = textTeile.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        if jarvisIndex < g.nachrichten.count {
+        var endtext = textTeile.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if let astraHinweis { endtext = (astraHinweis + "\n\n" + endtext).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) { jarvisIndex = j }
+        if jarvisIndex < g.nachrichten.count, g.nachrichten[jarvisIndex].id == antwortId {
             g.nachrichten[jarvisIndex].text = endtext.isEmpty ? "(keine Antwort)" : endtext
             g.nachrichten[jarvisIndex].laeuft = false
             g.nachrichten[jarvisIndex].gesprochen = gesprochen
         }
         // Dynamisches Antwortdesign, getippt wie gesprochen: Das Layout baut danach ein eigener Schritt; die Antwort und ihre
         // Sprachausgabe sind schon unterwegs und bleiben genau wie im klassischen Design. Nie für Kanal- und Helferläufe.
-        if echteAntwort, e.dynamischesDesign, !AgentenKanal.imLauf, !Task.isCancelled, jarvisIndex < g.nachrichten.count {
+        if echteAntwort, e.dynamischesDesign, !AgentenKanal.imLauf, !Task.isCancelled, jarvisIndex < g.nachrichten.count, g.nachrichten[jarvisIndex].id == antwortId {
             let (stoff, adressQuellen, kern) = Self.gestaltungsStoff(g.verlauf, ab: laufAb)
             gestaltungStarten(g, nachricht: antwortId, frage: text, antwort: endtext, stoff: stoff, kern: kern, adressQuellen: adressQuellen, gesprochen: gesprochen)
         } else {

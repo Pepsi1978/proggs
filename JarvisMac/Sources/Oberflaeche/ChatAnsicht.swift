@@ -32,6 +32,18 @@ struct ChatAnsicht: View {
         }
         .onDrop(of: [.image, .fileURL], isTargeted: nil) { anbieter in
             guard let a = anbieter.first else { return false }
+            // Ein Video bleibt, wo es ist: Angehängt wird nur der Verweis.
+            if a.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                _ = a.loadObject(ofClass: URL.self) { u, _ in
+                    guard let u else { return }
+                    if VideoQuelle.istVideo(u) {
+                        Task { @MainActor in await AppSteuerung.shared.videoAnhaengen(u) }
+                    } else if let d = try? Data(contentsOf: u), let jpg = NSImage(data: d)?.jpgDaten() {
+                        Task { @MainActor in anhang = jpg }
+                    }
+                }
+                return true
+            }
             _ = a.loadDataRepresentation(for: .image) { d, _ in
                 if let d, let jpg = NSImage(data: d)?.jpgDaten() { Task { @MainActor in anhang = jpg } }
             }
@@ -122,7 +134,22 @@ struct NachrichtAnsicht: View, Equatable {
     }
 
     var body: some View {
-        if n.rolle == .frank { frank } else { jarvis }
+        switch n.rolle {
+        case .frank: frank
+        case .hinweis: hinweis
+        case .jarvis: jarvis
+        }
+    }
+
+    /// Ein Hinweis (etwa der Modellwechsel auf GPT-6.3 Astra) ist keine Antwort: keine Aktionsleiste, nichts zu bewerten oder vorzulesen.
+    private var hinweis: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "info.circle").font(.system(size: 11)).foregroundStyle(Farbe.text3)
+            Text(n.text).font(.jarvis(12)).foregroundStyle(Farbe.text2).textSelection(.enabled)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Capsule().fill(Farbe.glas(0.05)))
+        .frame(maxWidth: .infinity)
     }
 
     private var frank: some View {
@@ -132,6 +159,7 @@ struct NachrichtAnsicht: View, Equatable {
                 if let b = n.bild, let bild = NSImage(data: b) {
                     Image(nsImage: bild).resizable().scaledToFit().frame(maxHeight: 220).clipShape(RoundedRectangle(cornerRadius: 14))
                 }
+                if let v = n.video { VideoKachel(video: v, hoehe: 110) }
                 HStack(alignment: .top, spacing: 6) {
                     if n.gesprochen { Image(systemName: "waveform").font(.system(size: 11)).foregroundStyle(Color.black.opacity(0.5)) }
                     Text(n.text).font(.jarvis(15)).foregroundStyle(Color.black.opacity(0.88)).textSelection(.enabled)

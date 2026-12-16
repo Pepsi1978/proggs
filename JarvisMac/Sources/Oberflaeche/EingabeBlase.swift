@@ -19,15 +19,26 @@ struct EingabeBlase: View {
     /// Ein Diktat kann seine Ansicht überleben: Dann darf sein Ende die neue Blase nicht mehr verändern.
     private final class Merker { var fort = false }
 
+    private var anhangBild: NSImage? { anhang.flatMap { NSImage(data: $0) } }
     private var hatText: Bool { !steuerung.eingabeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var kompakt: Bool { steuerung.blaseKompakt && steuerung.eingabeText.isEmpty }
 
     var body: some View {
         VStack(spacing: 8) {
-            if let anhang, let bild = NSImage(data: anhang) {
-                HStack {
-                    Image(nsImage: bild).resizable().scaledToFit().frame(height: 70).clipShape(RoundedRectangle(cornerRadius: 10))
-                    Button { self.anhang = nil } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+            if anhangBild != nil || steuerung.video != nil {
+                HStack(spacing: 14) {
+                    if let bild = anhangBild {
+                        HStack(spacing: 8) {
+                            Image(nsImage: bild).resizable().scaledToFit().frame(height: 70).clipShape(RoundedRectangle(cornerRadius: 10))
+                            Button { self.anhang = nil } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+                        }
+                    }
+                    if let v = steuerung.video {
+                        HStack(spacing: 8) {
+                            VideoKachel(video: v, hoehe: 70, vorschau: steuerung.videoVorschau)
+                            Button { steuerung.video = nil } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+                        }
+                    }
                     Spacer()
                 }
             }
@@ -36,6 +47,9 @@ struct EingabeBlase: View {
                     DiktatStatus(groesse: 13, zeilen: 2)
                     Spacer()
                 }
+            }
+            if let f = steuerung.anhangFehler, diktatFehler.isEmpty {
+                Text(f).font(.jarvis(12)).foregroundStyle(Farbe.warnung).frame(maxWidth: .infinity, alignment: .leading)
             }
             if !diktatFehler.isEmpty {
                 Text(diktatFehler).font(.jarvis(12)).foregroundStyle(Farbe.warnung).frame(maxWidth: .infinity, alignment: .leading)
@@ -74,10 +88,15 @@ struct EingabeBlase: View {
         .onAppear {
             weg.fort = false
             fokus = true
+            // Der CAD Skill im Gespräch („starte mit diesem Foto“) nimmt das noch nicht gesendete Bild der Blase und leert sie danach.
+            let bindung = $anhang
+            CadSitzung.blaseLeeren = { bindung.wrappedValue = nil }
+            CadSitzung.blaseMelden(gespraech: gespraech?.id, bild: anhang)
             // Beim Fensterstart nimmt sonst das erste Textfeld der Leiste den Fokus.
             Task { try? await Task.sleep(for: .milliseconds(150)); fokus = true }
         }
         .onChange(of: steuerung.blaseFokus) { _, _ in fokus = true }
+        .onChange(of: anhang) { _, neu in CadSitzung.blaseMelden(gespraech: gespraech?.id, bild: neu) }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { steuerung.blaseHoehe = $0 }
         .onDisappear { weg.fort = true }
     }
@@ -113,6 +132,9 @@ struct EingabeBlase: View {
         Menu {
             Button("Bildschirmfoto anhängen") { Task { anhang = await Self.bildschirmfoto() } }
             Button("Bild auswählen …") { bildWaehlen() }
+            Button("Video auswählen …") { videoWaehlen() }
+            // CAD Skill nur auf ausdrücklichen Aufruf: ein angehängtes Bild wird das erste Foto eines neuen Entwurfs.
+            Button(anhang != nil ? "CAD Skill mit diesem Bild" : "CAD Skill öffnen") { cadOeffnen() }
             Divider()
             Button("An den Programmierer übergeben") { steuerung.programmiererUmschalten() }
             if steuerung.nachtragMoeglich { Button("Nachtrag") { steuerung.nachtragUmschalten() } }
@@ -147,7 +169,7 @@ struct EingabeBlase: View {
         }, meldeFehler: { diktatFehler = $0 })
         if let gespraech, steuerung.abbrechbar(gespraech) {
             RundKnopf(symbol: "stop.fill", hilfe: "Abbrechen", aktiv: true, farbe: Farbe.haupt) { steuerung.abbrechen(gespraech) }
-        } else if hatText || anhang != nil {
+        } else if hatText || anhang != nil || steuerung.video != nil {
             RundKnopf(symbol: "arrow.up", hilfe: "Senden", aktiv: true, farbe: Farbe.haupt) { senden() }
         } else {
             // Live-Knopf wie am Handy: die orange Kugel startet die Gesprächsschleife wie „Hey Jarvis“; läuft sie, beendet ein Klick sie.
@@ -173,10 +195,10 @@ struct EingabeBlase: View {
         }
         var t = steuerung.eingabeText.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.hasSuffix(";") { t = String(t.dropLast()).trimmingCharacters(in: .whitespaces) }
-        guard !t.isEmpty || anhang != nil else { return }
+        guard !t.isEmpty || anhang != nil || steuerung.video != nil else { return }
         diktatFehler = ""
         if ProgrammierVorspann.hatNachtrag(t), let gespraech, let id = gespraech.auftragId {
-            guard anhang == nil else { diktatFehler = "Ein Nachtrag geht nur als Text. Bitte den Anhang entfernen."; return }
+            guard anhang == nil && steuerung.video == nil else { diktatFehler = "Ein Nachtrag geht nur als Text. Bitte den Anhang entfernen."; return }
             let rest = ProgrammierVorspann.ohneNachtrag(t).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !rest.isEmpty else { diktatFehler = "Bitte den Nachtrag hinter dem Doppelpunkt ergänzen."; return }
             steuerung.nachtragSenden(gespraech, id: id, text: rest)
@@ -188,11 +210,27 @@ struct EingabeBlase: View {
             return
         }
         let bild = anhang
-        steuerung.eingabeText = ""; anhang = nil
+        let video = steuerung.video
+        steuerung.eingabeText = ""; anhang = nil; steuerung.video = nil
         steuerung.blaseKompakt = true
         // Wie am Handy: Ein neuer Auftrag aus einem Programmiergespräch bekommt ein eigenes Gespräch, sonst vermischt er sich mit der laufenden Sitzung.
         steuerung.gespraech = neuerAuftrag && gespraech?.istProgrammierung == true ? nil : gespraech
-        steuerung.sende(t, bild: bild)
+        steuerung.sende(t, bild: bild, video: video)
+    }
+
+    private func cadOeffnen() {
+        let bild = anhang
+        if bild != nil { anhang = nil }
+        CadSkillStart.oeffnen(fotos: bild.map { [$0] } ?? [])
+    }
+
+    private func videoWaehlen() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.movie, .video, .mpeg4Movie, .quickTimeMovie]
+        p.allowsOtherFileTypes = true
+        guard p.runModal() == .OK, let u = p.url else { return }
+        guard VideoQuelle.istVideo(u) else { steuerung.anhangFehler = "Das ist keine Videodatei."; return }
+        Task { await steuerung.videoAnhaengen(u) }
     }
 
     private func bildWaehlen() {

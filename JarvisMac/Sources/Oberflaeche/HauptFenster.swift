@@ -15,6 +15,7 @@ struct HauptFenster: View {
                 case .zentrale: ZentraleAnsicht()
                 case .ablage: AblageAnsicht()
                 case .listen: ListenReiter()
+                case .cad: CadBildschirm()
                 case .gespraech:
                     if let g = steuerung.gespraech { ChatAnsicht(gespraech: g).id(g.id) } else { StartAnsicht() }
                 case .biomarker: BiomarkerAnsicht()
@@ -140,7 +141,7 @@ struct Seitenleiste: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.bottom, 4)
-                ForEach([Bereich.zentrale, .biomarker, .ablage, .listen, .einstellungen]) { b in
+                ForEach([Bereich.zentrale, .biomarker, .ablage, .listen, .cad, .einstellungen]) { b in
                     LeistenEintrag(symbol: b.symbol, titel: b.titel, aktiv: steuerung.bereich == b) { steuerung.bereich = b }
                 }
             }

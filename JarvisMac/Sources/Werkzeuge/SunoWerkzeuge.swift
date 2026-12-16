@@ -150,7 +150,10 @@ enum SunoWerkzeuge {
             schema: ["type": "object", "properties": [
                 "werkzeug": ["type": "string", "description": "Optional: Name eines Suno-Werkzeugs für dessen Einzelheiten."],
                 "frisch": ["type": "boolean", "description": "true = Angebot jetzt neu bei Suno lesen."],
-            ] as JSONObjekt, "required": [String]()])) { a in await werkzeugeZeigen(a) },
+            ] as JSONObjekt, "required": [String]()])) { a in
+            if let nein = AstraPflicht.pruefen("Die Arbeit mit Suno") { return nein }
+            return await werkzeugeZeigen(a)
+        },
         LokalesWerkzeug(definition: WerkzeugDefinition(
             name: "suno_ausfuehren",
             beschreibung: "Jarvis: Führt ein Werkzeug von Franks Suno-Konto aus (Bibliothek lesen und suchen, Songs und Playlists verwalten, Songs analysieren, herunterladen, " +
@@ -160,7 +163,10 @@ enum SunoWerkzeuge {
                 "werkzeug": ["type": "string", "description": "Exakter Name des Suno-Werkzeugs."],
                 "argumente": ["type": "object", "description": "Eingaben für das Suno-Werkzeug nach seinem Schema; leer, wenn es keine braucht.", "additionalProperties": true] as JSONObjekt,
                 "bestaetigt": ["type": "boolean", "description": "Nur bei Werkzeugen mit Kosten oder Löschen: true erst, nachdem Frank nach der Kostenfrage in seiner nächsten Nachricht ausdrücklich Ja gesagt hat."],
-            ] as JSONObjekt, "required": ["werkzeug"], "additionalProperties": false])) { a in await ausfuehren(a) },
+            ] as JSONObjekt, "required": ["werkzeug"], "additionalProperties": false])) { a in
+            if let nein = AstraPflicht.pruefen("Die Arbeit mit Suno") { return nein }
+            return await ausfuehren(a)
+        },
     ]
 
     private static func nurImGespraech() -> WerkzeugErgebnis? {

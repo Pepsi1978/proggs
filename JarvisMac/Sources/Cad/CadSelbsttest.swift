@@ -224,6 +224,74 @@ extension Cad {
                 pruef(hoehen.allSatisfy { $0 >= PROBE_SPLITTER - 1e-9 }, "Kein Splitter am Bandrand (Stufenhöhen \(hoehen.map { mm($0) }.joined(separator: ", ")) mm)")
             } else { pruef(false, "Passprobe Stufe 1 abgelehnt") }
 
+            // 11. CadKernTest.kt (CAD Skill): Volumen, STEP, Sperren, Widersprüche, Astra, Versionen, Platzhalter
+            func teil(_ plan: Bauplan, _ werte: [(String, Double?)]) -> Entwurf {
+                Entwurf(id: "t", name: "Prüfteil", bauplan: plan, masse: werte.map { (b, v) in Mass(buchstabe: b, name: "Maß \(b)", wert: v, schaetzung: v == nil ? 5.0 : nil) })
+            }
+            let kappe = Bauplan.drehteil(Bauplan.Drehteil(stufen: [Stufe(d: "A", h: "B")], bohrungUnten: [Bohrung(d: "C", t: "D")], bohrungOben: []))
+            let k1 = teil(kappe, [("A", 24), ("B", 12), ("C", 20), ("D", 10)])
+            pruef(pruefen(k1).exportbereit, "Kappe exportbereit")
+            if let gk = geometrie(k1) {
+                pruef(nah(volumen(gk), Double.pi * (144.0 * 12 - 100.0 * 10), 1e-6), "Kappe hat das rechnerische Volumen")
+                let step = (try? StepExport.schreiben(gk, "Kappe", "2026-12-12T00:00:00")) ?? ""
+                pruef(step.contains("SI_UNIT(.MILLI.,.METRE.)") && step.contains("CYLINDRICAL_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"), "STEP mit mm, Zylinder und Volumenkörper")
+                pruef(step.contains("CIRCLE('',#") && step.contains(",12.)") , "STEP-Zahlen mit Dezimalpunkt")
+                let pdf = CadPdf.seite(k1, gk, CadVersion(nr: 1, zeit: 0, anlass: "x", bauplan: k1.bauplan, masse: k1.masse, annahmen: []), "12.12.2026, 00:00 Uhr")
+                pruef(pdf.starts(with: Data("%PDF-1.4".utf8)) && String(decoding: pdf.suffix(6), as: UTF8.self).contains("%%EOF"), "PDF der Zeichnung (\(pdf.count) Byte)")
+                let svg = ZeichnungsBlatt.svg(k1, gk, 1, "12.12.2026, 00:00 Uhr")
+                pruef(svg.hasPrefix("<?xml") && svg.contains("Ø24") && svg.contains("<polygon"), "SVG mit Durchmesser und Schnitt")
+                let nk = netz(gk)
+                let stl = CadDateien.stl(nk, "Kappe")
+                pruef(stl.count == 84 + 50 * nk.dreiecke, "STL-Größe \(stl.count) Byte")
+                pruef(CadDateien.scad(k1, gk).contains("rotate_extrude()"), "OpenSCAD mit rotate_extrude")
+                pruef(ansichten(gk).count == 3 && ansichten(gk).allSatisfy { !$0.elemente.isEmpty }, "3 Ansichten mit Zeichenelementen")
+            } else { pruef(false, "Kappe nicht baubar") }
+            let k2 = teil(kappe, [("A", 24), ("B", 12), ("C", 20), ("D", nil)])
+            pruef(!pruefen(k2).exportbereit && pruefen(k2).ungemessen == ["D"] && geometrie(k2) != nil, "Geschätzte Maße sperren CAD-Dateien, nicht die Vorschau")
+            let k3 = teil(kappe, [("A", 10), ("B", 12), ("C", 12), ("D", 5)])
+            pruef(pruefen(k3).widersprueche.contains { $0.buchstaben.contains("C") } && geometrie(k3) == nil, "Bohrung größer als Außenmaß ist Widerspruch")
+            let lp = teil(.platte(Bauplan.Platte(l: "A", b: "B", h: "C", loecher: [Loch(d: "D", x: "E", y: MITTE)])), [("A", 60), ("B", 20), ("C", 5), ("D", 4), ("E", 10)])
+            if let gl = geometrie(lp) {
+                pruef(nah(volumen(gl), 6000.0 - Double.pi * 4 * 5, 1e-6) && geschlossen(netz(gl)), "Lochplatte: Volumen und geschlossenes Netz")
+                pruef(((try? StepExport.schreiben(gl, "Platte", "x")) ?? "").contains("PLANE"), "STEP der Platte")
+            } else { pruef(false, "Lochplatte nicht baubar") }
+            var alt = teil(kappe, [("A", 24), ("B", 12), ("C", 20), ("D", nil)])
+            alt.vergeben = ["A", "B", "C", "D", "X"]
+            let antwort = """
+            {"name":"Kappe","erkannt":"Kappe","bauplan":{"typ":"drehteil","stufen":[{"d":"A","h":"B"}],"bohrung_unten":[{"d":"C","t":"D"}],"bohrung_oben":[]},
+            "masse":[{"buchstabe":"A","name":"Außen","schaetzung":34,"art":"foto"},{"buchstabe":"B","name":"Höhe","schaetzung":12,"art":"foto"},
+            {"buchstabe":"C","name":"Innen","schaetzung":20,"art":"foto"},{"buchstabe":"D","name":"Tiefe","schaetzung":9,"art":"annahme"},
+            {"buchstabe":"X","name":"Fase","schaetzung":1,"art":"annahme"}],"annahmen":["Boden geschlossen"],"fragen":[]}
+            """
+            if let erg = try? CadAstra.uebernehmen(alt, antwort) {
+                pruef(erg.entwurf.mass("A")?.wert == 24 && erg.entwurf.mass("D")?.schaetzung == 9, "Astra behält Messwerte, übernimmt Schätzungen")
+                pruef(erg.entwurf.mass("X") == nil && erg.entwurf.masse.contains { $0.name == "Fase" && $0.buchstabe == "E" }, "Früher vergebener Buchstabe wird umgelegt (X → E)")
+                pruef(erg.hinweise.contains { $0.hasPrefix("A:") } && erg.planNeu, "Abweichung gemessen/Foto gemeldet, Bauplan übernommen")
+            } else { pruef(false, "Astra-Antwort nicht übernommen") }
+            pruef((try? CadAstra.uebernehmen(alt, "kein json")) == nil, "Unlesbare Astra-Antwort abgelehnt")
+            let (e1, v1) = k1.versionSichern("x", jetzt: 1)
+            let (e2, v2) = e1.versionSichern("y", jetzt: 2)
+            var e3 = e2
+            e3.masse = e2.masse.map { var m = $0; if m.buchstabe == "D" { m.wert = 11 }; return m }
+            let (_, v3) = e3.versionSichern("z", jetzt: 3)
+            pruef(v1 == v2 && v3.nr == 2, "Version nur bei Änderung neu (V\(v1.nr), V\(v2.nr), V\(v3.nr))")
+            let durchPlan = Bauplan.drehteil(Bauplan.Drehteil(stufen: [Stufe(d: "A", h: "B")], bohrungUnten: [Bohrung(d: "C", t: DURCH)], bohrungOben: [Bohrung(d: "E", t: "F")]))
+            let dm = teil(durchPlan, [("A", 20), ("B", 10), ("C", 5), ("E", 10), ("F", 3)])
+            pruef(pruefen(dm).exportbereit && geometrie(dm).map { nah(volumen($0), Double.pi * (100.0 * 10 - 6.25 * 7 - 25.0 * 3), 1e-6) } == true, "Durchgang mit Senkung baubar, richtiges Volumen")
+            let falsch = teil(.platte(Bauplan.Platte(l: "A", b: "B", h: "C", loecher: [Loch(d: "D", x: DURCH, y: MITTE)])), [("A", 60), ("B", 20), ("C", 5), ("D", 4)])
+            pruef(!pruefen(falsch).widersprueche.isEmpty && geometrie(falsch) == nil, "Platzhalter im falschen Feld sperrt statt abzustürzen")
+            var ph = teil(kappe, [("A", 8), ("B", 12), ("C", nil), ("D", 5)])
+            ph.masse = ph.masse.map { var m = $0; if m.buchstabe == "C" { m.schaetzung = nil }; return m }
+            pruef(pruefen(ph).widersprueche.isEmpty && geometrie(ph) != nil, "Platzhalter erzeugt keinen Scheinwiderspruch")
+            // Speicherformat: hin und zurück ohne Verlust
+            var voll = e2
+            voll.fotos = ["foto_1.jpg"]; voll.fragen = [AstraFrage(text: "Wie tief?", art: "mass")]; voll.verlauf = [Verlaufseintrag(rolle: "frank", text: "Hallo", zeit: 5)]
+            voll.erkannt = "Kappe"; voll.idee = "Idee"; voll.ausIdee = true; voll.vergeben = ["A", "Z"]
+            let zurueck = jsonObjekt(jsonText(voll.json())).flatMap { Entwurf.aus($0) }
+            pruef(zurueck == voll, "Entwurf übersteht Speichern und Laden")
+            pruef(naechsterBuchstabe(Set((0..<26).map { String(UnicodeScalar(UInt8(65 + $0))) })) == "AA", "Nach Z kommt AA")
+            pruef(fest(12, 3) == "12.000" && fest(0.125, 2) == "0.13" && StepExport.r(12) == "12." && StepExport.r(-0.0000000000001) == "0.", "Festkomma und STEP-Zahlen")
+
             // 8. Zahlenformat wie am Handy
             pruef(mm(24.5) == "24,5" && mm(80) == "80" && mm(0.125) == "0,13" && mm(-0.001) == "0", "mm(): 24,5 · 80 · 0,13 · 0")
             pruef(CadDateien.zahl(12.0) == "12" && CadDateien.zahl(1.23456) == "1.235", "3MF-Zahlen: 12 · 1.235")

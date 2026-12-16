@@ -477,6 +477,59 @@ final class AblageAbgleich {
         log("ablage", "Datei hinzugefügt: \(datei.lastPathComponent)", wo: "Ablage")
     }
 
+    /// Mehrere Dateien als ein Eintrag mit eigenem Titel (CAD Skill: „CAD: Name Vn (id4)“), wie `uebernimmBytes` des Handys mit
+    /// Herkunft und Beschreibung; gleicht sich mit Handy und Windows ab.
+    func dateienAlsEintrag(titel: String, dateien: [URL], herkunft: String, beschreibung: String) async throws {
+        // Erst den Stand vom Server, sonst fände die Suche nach dem gleichen Titel unten nichts.
+        try await ersterAbgleich()
+        var teile: [URL] = []
+        defer { for t in teile { try? FileManager.default.removeItem(at: t) } }
+        let zeit = Self.jetzt()
+        var anhaenge: [JSONObjekt] = []
+        var inhalte: [String: URL] = [:]
+        for datei in dateien {
+            // Wie dateiHinzufuegen: erst kopieren (abseits des Hauptfadens), dann die Prüfsumme der Kopie.
+            let teil = blobs.appendingPathComponent(UUID().uuidString + ".teil")
+            teile.append(teil)
+            try await Task.detached(priority: .userInitiated) {
+                try FileManager.default.copyItem(at: datei, to: teil)
+                try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: teil.path)
+            }.value
+            let sha = try await Self.pruefsumme(teil)
+            let u = pfad(sha)
+            if !FileManager.default.fileExists(atPath: u.path) { try FileManager.default.moveItem(at: teil, to: u) }
+            let groesse = (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int) ?? 0
+            let endung = datei.pathExtension.lowercased()
+            let typ = Dateiart.bestimme(endung)
+            anhaenge.append(["id": Self.neueId(), "titel": datei.deletingPathExtension().lastPathComponent, "name": datei.lastPathComponent, "endung": endung.isEmpty ? "bin" : endung,
+                             "mime": typ.mime, "groesse": groesse, "erstellt": zeit, "herkunft": herkunft, "sha256": sha, "beschreibung": beschreibung,
+                             "art": typ.art, "kategorie": typ.kategorie])
+            inhalte[sha] = u
+        }
+        // Wie `uebernimmBytes` am Handy: Gibt es den Eintrag mit genau diesem Titel schon (dieselbe Version noch einmal übergeben),
+        // kommen nur Dateien mit neuem Inhalt dazu, statt einen zweiten gleichen Eintrag auf allen Geräten anzulegen.
+        let name = Self.titelSauber(titel).lowercased()
+        if let vorhanden = eintraege.first(where: { Self.titelSauber($0.titel).lowercased() == name }), var w = eintragDaten(vorhanden.id) {
+            var alt = w["anhaenge"] as? [JSONObjekt] ?? []
+            let bekannt = Set(alt.compactMap { $0["sha256"] as? String })
+            let neu = anhaenge.filter { !bekannt.contains($0["sha256"] as? String ?? "") }
+            guard !neu.isEmpty else { log("ablage", "Schon abgelegt, unverändert: \(titel)", wo: "Ablage"); return }
+            alt += neu
+            w["anhaenge"] = alt
+            let geaendert = self.zeit("eintrag", vorhanden.id)
+            w["geaendert"] = geaendert
+            let neuInhalte = inhalte.filter { sha, _ in neu.contains { $0["sha256"] as? String == sha } }
+            try await senden(art: "eintrag", id: vorhanden.id, daten: w, geaendert: geaendert, inhalte: neuInhalte)
+            log("ablage", "\(neu.count) Datei(en) zu „\(titel)“ ergänzt", wo: "Ablage")
+            return
+        }
+        let id = Self.neueId()
+        let w: JSONObjekt = ["id": id, "titel": titel, "text_sha": NSNull(), "text_groesse": 0, "erstellt": zeit, "geaendert": zeit, "herkunft": herkunft, "quelle": Self.quelle,
+                             "beschreibung": beschreibung, "recherche": false, "anhaenge": anhaenge]
+        try await senden(art: "eintrag", id: id, daten: w, geaendert: zeit, inhalte: inhalte)
+        log("ablage", "\(dateien.count) Datei(en) abgelegt: \(titel)", wo: "Ablage")
+    }
+
     /// Löscht den Eintrag oder nur eine seiner Dateien, auf allen Jarvis-Versionen.
     func loeschen(eintragId: String, dateiId: String? = nil) async throws {
         let zeit = self.zeit("eintrag", eintragId)

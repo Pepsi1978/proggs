@@ -8,6 +8,9 @@ struct ModellAntwort {
     var ausgabeTokens = 0
     var cacheTokens = 0
     var cacheSchreibTokens = 0
+    /// Nur OpenAI: alle fertigen Ausgabe-Elemente in der Reihenfolge ihres Eintreffens (Denken, Werkzeugaufrufe, Text), für eigene
+    /// Werkzeugschleifen mit `store: false` (Videoanalyse, CAD Skill).
+    var elemente: [JSONObjekt] = []
 }
 
 /// Listenpreise der Claude-API in Dollar je Million Tokens (Stand 12.11.2026). Cache schreiben = 1,25 × Eingabe. Websuche ist nicht enthalten.
@@ -36,12 +39,15 @@ protocol ModellAnbieter {
 
 enum AnbieterFehler: LocalizedError {
     case keinSchluessel(String), http(Int, String), abgelehnt(String), netz(String)
+    /// Modellpflicht verletzt (Astra nicht bestätigt): die Meldung steht für sich, ohne Vorsatz.
+    case pflicht(String)
     var errorDescription: String? {
         switch self {
         case .keinSchluessel(let a): return "Kein API-Schlüssel für \(a) eingetragen (Einstellungen → Konten)."
         case .http(let c, let t): return "Modell-Fehler \(c): \(t.prefix(400))"
         case .abgelehnt(let t): return "Das Modell hat die Anfrage abgelehnt. \(t)"
         case .netz(let t): return "Netzwerkfehler: \(t)"
+        case .pflicht(let t): return t
         }
     }
 }

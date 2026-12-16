@@ -218,13 +218,33 @@ extension Cad {
         }
     }
 
-    /// Ansichten der Freiform (am Mac nur die Bemaßungen): Draufsicht, Vorder- und Seitenansicht.
+    /// Ansichten der Freiform: Draufsicht (Umriss), Vorder- und Seitenansicht (Silhouette der Oberkante).
     static func freiformAnsichten(_ p: Bauplan.Freiform, _ v: [String: Double]) -> [Ansicht] {
+        let r = freiRaster(p, v)
         let l = v[p.l]!, b = v[p.b]!, h = v[p.h]!
+        let n = FREI_WINKEL
+        let drauf: [Element] = (0..<n).map { i in .strecke(r.x[0][i], r.y[0][i], r.x[0][(i + 1) % n], r.y[0][(i + 1) % n]) }
+        func silhouette(_ achse: (Int, Int) -> Double, _ laenge: Double) -> [Element] {
+            let teile = 72
+            var hoch = [Double](repeating: 0, count: teile + 1)
+            for k in r.x.indices {
+                for i in 0..<n {
+                    let t = min(max(Int(achse(k, i) / laenge * Double(teile)), 0), teile)
+                    hoch[t] = max(hoch[t], r.z[k][i])
+                }
+            }
+            // Lücken (kein Rasterpunkt in einem Abschnitt) mit dem Nachbarn füllen
+            for t in 1...teile where hoch[t] == 0 { hoch[t] = hoch[t - 1] }
+            var liste: [Element] = []
+            for t in 0..<teile { liste.append(.strecke(laenge * Double(t) / Double(teile), hoch[t], laenge * Double(t + 1) / Double(teile), hoch[t + 1])) }
+            liste.append(.strecke(0, 0, laenge, 0))
+            liste.append(.strecke(0, 0, 0, hoch[0])); liste.append(.strecke(laenge, 0, laenge, hoch[teile]))
+            return liste
+        }
         return [
-            Ansicht(titel: "Draufsicht", masse: [Bemassung(p.l, 0, 0, l, 0, true, .unten, 0), Bemassung(p.b, l, 0, l, b, false, .rechts, 0)]),
-            Ansicht(titel: "Vorderansicht", masse: [Bemassung(p.l, 0, 0, l, 0, true, .unten, 0), Bemassung(p.h, l, 0, l, h, false, .rechts, 0)]),
-            Ansicht(titel: "Seitenansicht (von rechts)", masse: [Bemassung(p.b, 0, 0, b, 0, true, .unten, 0), Bemassung(p.h, b, 0, b, h, false, .rechts, 0)]),
+            Ansicht(titel: "Draufsicht", elemente: drauf, masse: [Bemassung(p.l, 0, 0, l, 0, true, .unten, 0), Bemassung(p.b, l, 0, l, b, false, .rechts, 0)]),
+            Ansicht(titel: "Vorderansicht", elemente: silhouette({ k, i in r.x[k][i] }, l), masse: [Bemassung(p.l, 0, 0, l, 0, true, .unten, 0), Bemassung(p.h, l, 0, l, h, false, .rechts, 0)]),
+            Ansicht(titel: "Seitenansicht (von rechts)", elemente: silhouette({ k, i in r.y[k][i] }, b), masse: [Bemassung(p.b, 0, 0, b, 0, true, .unten, 0), Bemassung(p.h, b, 0, b, h, false, .rechts, 0)]),
         ]
     }
 

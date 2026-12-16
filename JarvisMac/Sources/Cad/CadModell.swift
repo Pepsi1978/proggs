@@ -8,7 +8,7 @@ enum Cad {}
  * Datenmodell des CAD Skills: ein Entwurf mit einem parametrischen Bauplan und der Maßliste.
  * Jedes Maß trägt einen festen Buchstaben, der sich nach der Vergabe nie mehr ändert.
  * Messwerte ([Mass.wert]) sind verbindlich; Schätzungen aus Fotos und Annahmen stehen getrennt und gekennzeichnet daneben.
- * Am Mac kommt ein Entwurf nur aus der Quell-JSON (`format: jarvis-cad-skill/1`), die Android beim Exportieren in die Ablage legt.
+ * Am Mac entsteht ein Entwurf im CAD Skill (gespeichert wie am Handy, `Entwurf.json`) oder kommt als Quell-JSON (`format: jarvis-cad-skill/1`) aus der Ablage.
  */
 extension Cad {
     enum Schaetzart: String {
@@ -49,6 +49,12 @@ extension Cad {
             if wert != nil { return .gemessen }
             if schaetzung != nil { return .geschaetzt }
             return .fehlt
+        }
+
+        func json() -> [String: Any] {
+            ["buchstabe": buchstabe, "name": name, "messhinweis": messhinweis,
+             "wert": wert.map { $0 as Any } ?? NSNull(), "schaetzung": schaetzung.map { $0 as Any } ?? NSNull(),
+             "schaetzart": schaetzart.kennung, "festgelegt": festgelegt]
         }
 
         static func aus(_ o: [String: Any]) -> Mass {
@@ -142,6 +148,19 @@ extension Cad {
             }
         }
 
+        func json() -> [String: Any] {
+            func punkte(_ p: [SIMD2<Double>]) -> [[Double]] { p.map { [$0.x, $0.y] } }
+            switch self {
+            case .drehteil(let p):
+                return ["typ": p.typ, "stufen": p.stufen.map { ["d": $0.d, "h": $0.h] },
+                        "bohrung_unten": p.bohrungUnten.map { ["d": $0.d, "t": $0.t] }, "bohrung_oben": p.bohrungOben.map { ["d": $0.d, "t": $0.t] }]
+            case .platte(let p):
+                return ["typ": p.typ, "l": p.l, "b": p.b, "h": p.h, "loecher": p.loecher.map { ["d": $0.d, "x": $0.x, "y": $0.y] }]
+            case .freiform(let p):
+                return ["typ": p.typ, "l": p.l, "b": p.b, "h": p.h, "umriss": punkte(p.umriss), "seite": punkte(p.seite), "front": punkte(p.front)]
+            }
+        }
+
         func buchstaben() -> [String] {
             switch self {
             case .drehteil(let p): return p.buchstaben()
@@ -199,17 +218,75 @@ extension Cad {
         }
     }
 
+    struct AstraFrage: Equatable {
+        var text: String
+        var art: String = "info"
+    }
+
+    struct Verlaufseintrag: Equatable {
+        var rolle: String
+        var text: String
+        var zeit: Int64
+    }
+
+    /// Fester Stand eines Entwurfs: alles, was Zeichnung, Maßtabelle und Dateien bestimmt.
+    struct CadVersion: Equatable {
+        var nr: Int
+        var zeit: Int64
+        var anlass: String
+        var bauplan: Bauplan?
+        var masse: [Mass]
+        var annahmen: [String]
+
+        func json() -> [String: Any] {
+            ["nr": nr, "zeit": zeit, "anlass": anlass, "bauplan": bauplan?.json() ?? NSNull(),
+             "masse": masse.map { $0.json() }, "annahmen": annahmen]
+        }
+
+        static func aus(_ o: [String: Any]) -> CadVersion {
+            let plan = (o["bauplan"] as? [String: Any]).flatMap { try? Bauplan.aus($0) }
+            return CadVersion(nr: Int(Cad.ganz(o["nr"])), zeit: Cad.ganz(o["zeit"]), anlass: Cad.text(o["anlass"]), bauplan: plan,
+                              masse: Cad.objekte(o["masse"]).map { Mass.aus($0) }, annahmen: Cad.texte(o["annahmen"]))
+        }
+    }
+
+    static func jetztMs() -> Int64 { Int64((Date().timeIntervalSince1970 * 1000).rounded()) }
+
     struct Entwurf: Equatable {
         var id: String
-        var name: String = "Neues Teil"
-        var bauplan: Bauplan? = nil
-        var masse: [Mass] = []
-        var annahmen: [String] = []
+        var name: String
+        var erstellt: Int64
+        var geaendert: Int64
+        /// Dateinamen im Fotoordner des Entwurfs, in Aufnahmereihenfolge.
+        var fotos: [String]
+        var bauplan: Bauplan?
+        var masse: [Mass]
+        var erkannt: String
+        var annahmen: [String]
+        var fragen: [AstraFrage]
+        /// Was Astra nicht abbilden kann (organische Form o. Ä.); leer, wenn der Bauplan passt.
+        var nichtAbbildbar: String
+        /// Buchstaben, die einmal vergeben waren: werden nie für ein anderes Maß wiederverwendet.
+        var vergeben: Set<String>
+        var verlauf: [Verlaufseintrag]
+        var versionen: [CadVersion]
         /// Entwurf aus einer beschriebenen Objektidee (ohne Fotos begonnen): Werte sind festgelegt, nicht gemessen.
         /// Die Quell-JSON trägt das Flag nicht; je Maß gilt dann [Mass.festgelegt].
-        var ausIdee = false
-        /// Versionsnummer aus der Quell-JSON (V<n>), sonst nil.
-        var version: Int? = nil
+        var ausIdee: Bool
+        var idee: String
+        /// Versionsnummer aus der Quell-JSON der Ablage (V<n>), sonst nil (Entwürfe des CAD Skills führen `versionen`).
+        var version: Int?
+
+        init(id: String, name: String = "Neues Teil", erstellt: Int64? = nil, geaendert: Int64? = nil, fotos: [String] = [], bauplan: Bauplan? = nil,
+             masse: [Mass] = [], erkannt: String = "", annahmen: [String] = [], fragen: [AstraFrage] = [], nichtAbbildbar: String = "",
+             vergeben: Set<String> = [], verlauf: [Verlaufseintrag] = [], versionen: [CadVersion] = [], ausIdee: Bool = false, idee: String = "", version: Int? = nil) {
+            self.id = id; self.name = name
+            let e = erstellt ?? Cad.jetztMs()
+            self.erstellt = e; self.geaendert = geaendert ?? e
+            self.fotos = fotos; self.bauplan = bauplan; self.masse = masse; self.erkannt = erkannt; self.annahmen = annahmen
+            self.fragen = fragen; self.nichtAbbildbar = nichtAbbildbar; self.vergeben = vergeben; self.verlauf = verlauf
+            self.versionen = versionen; self.ausIdee = ausIdee; self.idee = idee; self.version = version
+        }
 
         /// Wie ein von Frank eingetragener Wert heißt: „gemessen“ bei Fotos, „festgelegt“ bei Idee oder übernommenem Vorschlag.
         func wertWort(_ m: Mass) -> String { ausIdee || m.festgelegt ? "festgelegt" : "gemessen" }
@@ -225,7 +302,73 @@ extension Cad {
         /// Titel wie am Handy: „<Name> V<n>“.
         var titel: String { version.map { "\(name) V\($0)" } ?? name }
 
-        /// Liest die Quell-JSON des Android-Exports (`CadDateien.quelle`); nil, wenn es keine ist.
+        /// Dieser Entwurf mit dem Stand einer Version (für Anzeige, Export und Übergabe genau dieser Version).
+        func mitVersion(_ v: CadVersion) -> Entwurf {
+            var e = self
+            e.bauplan = v.bauplan; e.masse = v.masse; e.annahmen = v.annahmen
+            return e
+        }
+
+        /// Gleicht der Arbeitsstand der letzten Version?
+        func letzteVersionGleich() -> CadVersion? {
+            guard let v = versionen.last, v.bauplan == bauplan, v.masse == masse, v.annahmen == annahmen else { return nil }
+            return v
+        }
+
+        /// Sichert den Arbeitsstand als neue Version, sofern er sich von der letzten unterscheidet; liefert Entwurf und Version.
+        func versionSichern(_ anlass: String, jetzt: Int64? = nil) -> (entwurf: Entwurf, version: CadVersion) {
+            let zeit = jetzt ?? Cad.jetztMs()
+            if let gleich = letzteVersionGleich() { return (self, gleich) }
+            let v = CadVersion(nr: (versionen.map(\.nr).max() ?? 0) + 1, zeit: zeit, anlass: anlass, bauplan: bauplan, masse: masse, annahmen: annahmen)
+            var e = self
+            e.versionen.append(v)
+            e.geaendert = zeit
+            return (e, v)
+        }
+
+        func json() -> [String: Any] {
+            [
+                "format": 1, "id": id, "name": name, "erstellt": erstellt, "geaendert": geaendert,
+                "fotos": fotos,
+                "bauplan": bauplan?.json() ?? NSNull(),
+                "masse": masse.map { $0.json() },
+                "erkannt": erkannt,
+                "annahmen": annahmen,
+                "fragen": fragen.map { ["text": $0.text, "art": $0.art] },
+                "nicht_abbildbar": nichtAbbildbar,
+                "vergeben": vergeben.sorted(),
+                "verlauf": verlauf.map { ["rolle": $0.rolle, "text": $0.text, "zeit": $0.zeit] as [String: Any] },
+                "versionen": versionen.map { $0.json() },
+                "aus_idee": ausIdee, "idee": idee,
+            ]
+        }
+
+        /// Liest einen gespeicherten Entwurf des CAD Skills (Schlüssel wie am Handy); ohne id kein Entwurf.
+        static func aus(_ o: [String: Any]) -> Entwurf? {
+            let id = Cad.text(o["id"])
+            guard !id.isEmpty else { return nil }
+            let plan = (o["bauplan"] as? [String: Any]).flatMap { try? Bauplan.aus($0) }
+            let name = o["name"] == nil ? "Teil" : Cad.text(o["name"])
+            return Entwurf(
+                id: id, name: name,
+                erstellt: o["erstellt"] == nil ? 0 : Cad.ganz(o["erstellt"]),
+                geaendert: o["geaendert"] == nil ? 0 : Cad.ganz(o["geaendert"]),
+                fotos: Cad.texte(o["fotos"]),
+                bauplan: plan,
+                masse: Cad.objekte(o["masse"]).map { Mass.aus($0) },
+                erkannt: Cad.text(o["erkannt"]),
+                annahmen: Cad.texte(o["annahmen"]),
+                fragen: Cad.objekte(o["fragen"]).map { AstraFrage(text: Cad.text($0["text"]), art: $0["art"] == nil ? "info" : Cad.text($0["art"])) },
+                nichtAbbildbar: Cad.text(o["nicht_abbildbar"]),
+                vergeben: Set(Cad.texte(o["vergeben"])),
+                verlauf: Cad.objekte(o["verlauf"]).map { Verlaufseintrag(rolle: Cad.text($0["rolle"]), text: Cad.text($0["text"]), zeit: Cad.ganz($0["zeit"])) },
+                versionen: Cad.objekte(o["versionen"]).map { CadVersion.aus($0) },
+                ausIdee: Cad.wahr(o["aus_idee"]),
+                idee: Cad.text(o["idee"])
+            )
+        }
+
+        /// Liest die Quell-JSON des Exports (`CadDateien.quelle`); nil, wenn es keine ist.
         static func ausQuelle(_ daten: Data, id: String = "ablage") -> Entwurf? {
             guard let o = (try? JSONSerialization.jsonObject(with: daten)) as? [String: Any],
                   Cad.text(o["format"]) == QUELL_FORMAT else { return nil }
@@ -236,6 +379,21 @@ extension Cad {
             let name = Cad.text(o["name"])
             return Entwurf(id: id, name: name.isEmpty ? "Teil" : name, bauplan: bauplan, masse: masse, annahmen: annahmen, version: version)
         }
+    }
+
+    /// Nächster freie Buchstabe: A … Z, danach AA, AB …; nie einer aus vergeben.
+    static func naechsterBuchstabe(_ vergeben: Set<String>) -> String {
+        var i = 0
+        while true {
+            let b = buchstabeNr(i)
+            if !vergeben.contains(b) { return b }
+            i += 1
+        }
+    }
+
+    private static func buchstabeNr(_ i: Int) -> String {
+        let z = String(UnicodeScalar(UInt8(65 + i % 26)))
+        return i < 26 ? z : buchstabeNr(i / 26 - 1) + z
     }
 
     static let QUELL_FORMAT = "jarvis-cad-skill/1"
@@ -256,6 +414,22 @@ extension Cad {
         let t = NSDecimalNumber(decimal: r).description(withLocale: nil)
         // Nur Nachkommastellen kürzen: „80“ bleibt „80“.
         return t.contains(".") ? ohneNullen(t) : t
+    }
+
+    /// Wie Java `String.format(Locale.ROOT, "%.<n>f", v)`: genau [stellen] Nachkommastellen, kaufmännisch gerundet (HALF_UP).
+    static func fest(_ v: Double, _ stellen: Int) -> String {
+        guard v.isFinite else { return v.isNaN ? "NaN" : (v > 0 ? "Infinity" : "-Infinity") }
+        let negativ = v.sign == .minus
+        var d = Decimal(string: "\(abs(v))", locale: Locale(identifier: "en_US_POSIX")) ?? Decimal(abs(v))
+        var r = Decimal()
+        NSDecimalRound(&r, &d, stellen, .plain)
+        var t = NSDecimalNumber(decimal: r).description(withLocale: nil)
+        if stellen > 0 {
+            if !t.contains(".") { t += "." }
+            let nach = t.count - (t.firstIndex(of: ".").map { t.distance(from: t.startIndex, to: $0) } ?? t.count) - 1
+            if nach < stellen { t += String(repeating: "0", count: stellen - nach) }
+        }
+        return negativ ? "-" + t : t
     }
 
     /// Liest eine mm-Eingabe („24,5“, „24.5 mm“); nil bei leer oder ungültig.
@@ -302,6 +476,34 @@ extension Cad {
         if let b = v as? Bool { return b }
         if let s = v as? String { return s.lowercased() == "true" }
         return false
+    }
+
+    /// Ganzzahl wie `optLong` (abgeschnitten), sonst 0.
+    static func ganz(_ v: Any?) -> Int64 {
+        guard let d = zahl(v), d.isFinite else { return 0 }
+        if d >= 9.2e18 { return Int64.max }
+        if d <= -9.2e18 { return Int64.min }
+        return Int64(d)
+    }
+
+    /// JSON-Liste als Objekte (nur die Objekte).
+    static func objekte(_ v: Any?) -> [[String: Any]] { (v as? [Any] ?? []).compactMap { $0 as? [String: Any] } }
+
+    /// JSON-Liste als Texte; leere fallen weg (wie `strings()` am Handy).
+    static func texte(_ v: Any?) -> [String] {
+        (v as? [Any] ?? []).map { text($0) }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    /// JSON-Text (für Quelle, Speicher, Anfrage an Astra).
+    static func jsonText(_ o: Any, schoen: Bool = false) -> String {
+        var opt: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes]
+        if schoen { opt.insert(.prettyPrinted) }
+        guard JSONSerialization.isValidJSONObject(o), let d = try? JSONSerialization.data(withJSONObject: o, options: opt) else { return "{}" }
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    static func jsonObjekt(_ s: String) -> [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any]
     }
 
     /// Reihenfolge erhaltend wie Kotlin `distinct()`.

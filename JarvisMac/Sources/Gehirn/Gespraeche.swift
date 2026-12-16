@@ -21,6 +21,8 @@ struct Nachricht: Codable, Identifiable, Hashable {
     var laeuft = false
     /// Dynamisches Antwortdesign: kanonisches A2UI-JSON zur Antwort (nil = nur Text; alte Gespräche haben nie eins).
     var darstellung: String? = nil
+    /// Angehängtes Video (nur ein Verweis auf die Datei, Handy `.jvideo`); Anschlussfragen lesen es erneut. Fehlt in alten Gesprächen.
+    var video: VideoVerweis? = nil
 }
 
 private struct GespraechsDatei: Codable {

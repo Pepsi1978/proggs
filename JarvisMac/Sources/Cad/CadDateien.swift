@@ -34,6 +34,121 @@ extension Cad {
             return zip.fertig()
         }
 
+        /// Binäres STL (Einheit laut Kopfzeile mm; STL selbst kennt keine Einheit).
+        static func stl(_ netz: Netz, _ name: String) -> Data {
+            let n = netz.dreiecke
+            var buf = Data(count: 84 + 50 * n)
+            let gefiltert = String(String.UnicodeScalarView(name.unicodeScalars.filter { $0.value >= 32 && $0.value <= 126 }))
+            let kopf = Array("Jarvis CAD Skill: \(gefiltert) - Einheit mm".utf8.prefix(80))
+            buf.replaceSubrange(0..<kopf.count, with: kopf)
+            func u32(_ v: UInt32, _ an: Int) { withUnsafeBytes(of: v.littleEndian) { buf.replaceSubrange(an..<(an + 4), with: $0) } }
+            u32(UInt32(n), 80)
+            let p = netz.pos
+            var pos = 84
+            func f(_ x: Float) { u32(x.bitPattern, pos); pos += 4 }
+            for t in 0..<n {
+                let o = t * 9
+                let ux = p[o + 3] - p[o], uy = p[o + 4] - p[o + 1], uz = p[o + 5] - p[o + 2]
+                let vx = p[o + 6] - p[o], vy = p[o + 7] - p[o + 1], vz = p[o + 8] - p[o + 2]
+                var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+                var l = Float(Double(nx * nx + ny * ny + nz * nz).squareRoot())
+                if !(l > 0) { l = 1 }
+                nx /= l; ny /= l; nz /= l
+                f(nx); f(ny); f(nz)
+                for k in 0..<9 { f(p[o + k]) }
+                pos += 2 // Attribut-Bytes: 0
+            }
+            return buf
+        }
+
+        /// OpenSCAD-Quelle: Maße als Variablen, Geometrie als Formel daraus (parametrisch weiterbearbeitbar).
+        static func scad(_ e: Entwurf, _ g: Geometrie) -> String {
+            var b = "// CAD Skill (Jarvis): \(e.name)\n// Alle Maße in mm. Werte hier ändern, die Geometrie folgt.\n"
+            for bu in g.plan.buchstaben() {
+                let m = e.mass(bu)
+                b += "\(bu) = \(zahl(g.werte[bu] ?? 0));  // \(m?.name ?? "") (\(statusText(e, m)))\n"
+            }
+            b += "$fn = 128;\n\n"
+            switch g.plan {
+            case .drehteil(let p):
+                b += "rotate_extrude()\n  polygon([\n"
+                for s in drehprofil(p, g.werte) { b += "    [\(s.a.r.s), \(s.a.z.s)],\n" }
+                b += "  ]);\n"
+            case .platte(let p):
+                b += "difference() {\n  cube([\(p.l), \(p.b), \(p.h)]);\n"
+                for lo in p.loecher {
+                    let x = lo.x == MITTE ? "\(p.l) / 2" : lo.x
+                    let y = lo.y == MITTE ? "\(p.b) / 2" : lo.y
+                    b += "  translate([\(x), \(y), -1]) cylinder(d = \(lo.d), h = \(p.h) + 2);\n"
+                }
+                b += "}\n"
+            case .freiform(let p):
+                // Feste Hülle aus der Rekonstruktion (nicht parametrisch); OpenSCAD erwartet Flächen im Uhrzeigersinn von außen.
+                let (ecken, tris) = indiziert(netz(g))
+                b += "// Freiform: Konturen aus Fotos geschätzt, Gesamtmaße \(p.l) × \(p.b) × \(p.h) verbindlich.\npolyhedron(points = [\n"
+                var i = 0
+                while i < ecken.count { b += "  [\(zahl(ecken[i])), \(zahl(ecken[i + 1])), \(zahl(ecken[i + 2]))],\n"; i += 3 }
+                b += "], faces = [\n"
+                i = 0
+                while i < tris.count { b += "  [\(tris[i]), \(tris[i + 2]), \(tris[i + 1])],\n"; i += 3 }
+                b += "]);\n"
+            }
+            return b
+        }
+
+        static func statusText(_ e: Entwurf, _ m: Mass?) -> String {
+            guard let m else { return "OFFEN, Platzhalter \(zahl(PLATZHALTER)) mm" }
+            switch m.status {
+            case .gemessen: return e.wertWort(m)
+            case .geschaetzt: return (m.schaetzart == .vorschlag ? "VORSCHLAG (Entwurf)" : "GESCHÄTZT, " + m.schaetzart.titel) + ", nicht gemessen"
+            case .fehlt: return "OFFEN, Platzhalter \(zahl(PLATZHALTER)) mm"
+            }
+        }
+
+        /// Buchstaben-Maßtabelle (Markdown), offene und geschätzte Maße eindeutig gekennzeichnet.
+        static func masstabelle(_ e: Entwurf, _ version: Int?) -> String {
+            var b = "# \(e.name)" + (version.map { " – Version \($0)" } ?? "") + "\n\n"
+            b += "Alle Maße in Millimeter (mm). Gemessene oder festgelegte Werte sind verbindlich; GESCHÄTZT, VORSCHLAG und OFFEN sind nicht gemessen.\n\n"
+            b += "| Maß | Bedeutung | Wert (mm) | Status | Messpunkte |\n|---|---|---|---|---|\n"
+            let benutzt = e.benutzt
+            for m in e.masse where benutzt.contains(m.buchstabe) {
+                let wert: String
+                switch m.status {
+                case .gemessen: wert = mm(m.wert!)
+                case .geschaetzt: wert = "≈ " + mm(m.schaetzung!)
+                case .fehlt: wert = "?"
+                }
+                b += "| \(m.buchstabe) | \(zelle(m.name)) | \(wert) | \(zelle(statusText(e, m))) | \(zelle(m.messhinweis)) |\n"
+            }
+            if case .freiform = e.bauplan { b += "\n" + FREIFORM_HINWEIS + "\n" }
+            let pr = pruefen(e)
+            if !pr.widersprueche.isEmpty { b += "\nWidersprüche:\n"; for w in pr.widersprueche { b += "- \(w.text)\n" } }
+            if !e.annahmen.isEmpty { b += "\nAnnahmen (nicht gemessen):\n"; for a in e.annahmen { b += "- \(a)\n" } }
+            return b
+        }
+
+        /// Parametrische Quelle als JSON: Bauplan, Maße mit Status, Annahmen (eingerückt).
+        static func quelle(_ e: Entwurf, _ version: Int?) -> String {
+            let benutzt = e.benutzt
+            let o: [String: Any] = [
+                "format": QUELL_FORMAT, "einheit": "mm", "name": e.name, "version": version.map { $0 as Any } ?? NSNull(),
+                "bauplan": e.bauplan?.json() ?? NSNull(),
+                "masse": e.masse.filter { benutzt.contains($0.buchstabe) }.map { m -> [String: Any] in
+                    var j = m.json()
+                    switch m.status {
+                    case .gemessen: j["status"] = "gemessen"
+                    case .geschaetzt: j["status"] = "geschaetzt"
+                    case .fehlt: j["status"] = "fehlt"
+                    }
+                    return j
+                },
+                "annahmen": e.annahmen,
+            ]
+            return jsonText(o, schoen: true)
+        }
+
+        private static func zelle(_ s: String) -> String { s.replacingOccurrences(of: "|", with: "/").replacingOccurrences(of: "\n", with: " ") }
+
         private struct Schluessel: Hashable { let x: Int64; let y: Int64; let z: Int64 }
 
         /// Gemeinsame Ecken (auf 0,1 µm gerundet, wie Kotlin `round` zur geraden Zahl) und Dreiecke als Indizes.

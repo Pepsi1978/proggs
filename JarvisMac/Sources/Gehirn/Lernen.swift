@@ -52,7 +52,7 @@ final class Lernen {
             return
         }
         let stand = g.nachrichten.count
-        let verlauf = neu.suffix(30).map { "\($0.rolle == .frank ? "Frank" : "Jarvis"): \($0.text.prefix(1500))" }.joined(separator: "\n")
+        let verlauf = neu.filter { $0.rolle != .hinweis }.suffix(30).map { "\($0.rolle == .frank ? "Frank" : "Jarvis"): \($0.text.prefix(1500))" }.joined(separator: "\n")
         let bekannt = await McpKlient.shared.text("jarvis_gemerktes_lesen", [:]) ?? ""
         let prompt = """
         Gespräch zwischen Frank und Jarvis am Mac:
