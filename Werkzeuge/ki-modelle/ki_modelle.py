@@ -919,7 +919,12 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "UpdateZentrale-Portierer dafür unnötig eine Portier-Sitzung.",
         "6. Die anderen Rechner (Power-PC, HP-Laptop, Mac) und der Hostinger-Server holen den Stand über die vorhandenen Wege: der OpenLauncher "
         "gleicht das Repo vor jedem CLI-Start ab, die Jarvis-Verteilung installiert JarvisWindows/JarvisMac, ihre Update-Zentralen bauen den "
-        "OpenLauncher neu. Auf anderen Rechnern keine Dateien per Fernzugriff ändern.",
+        "OpenLauncher neu. Auf anderen Rechnern keine Dateien per Fernzugriff ändern. AUF DIESEM RECHNER aber alles Geänderte zum Schluss "
+        "auch installieren, nie nur bauen: den OpenLauncher über sein Update-Skript (Regel 13: Windows update-launcher.ps1, Mac "
+        "OpenLauncherMac/update-launcher.sh), die Update-Zentrale über ihr Selbst-Update (Windows `pwsh -NoProfile -File "
+        "UpdateZentrale/update-zentrale.ps1`, Mac `bash UpdaterZentrale-macOS/update-zentrale.sh`; läuft laut sammellaeufe.jsonl noch ein "
+        "Sammellauf, vorher auf sein Ende warten, höchstens zwei Stunden), jeweils mit dem höchsten Zeitlimit; Nein oder keine Antwort im "
+        "Ja/Nein-Fenster nicht wiederholen, sondern melden.",
         f"7. Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {alle}` listet jede Datei, die das alte Modell noch nennt. Arbeite sie ab; "
         f"was absichtlich bleibt (Umzugstabellen, Verlauf), begründest du beim Melden. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
         "(bleiben Reste, zusätzlich `--rest-begruendet \"<warum>\"`). Scheitert etwas dauerhaft: `--ergebnis fehler --grund \"<Grund>\"`; "

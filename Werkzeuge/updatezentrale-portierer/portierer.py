@@ -60,6 +60,8 @@ RICHTUNGEN = {
         "bauen": "dotnet build UpdateZentrale/UpdateZentrale.csproj -c Release -o <Scratchpad>/uz-build-check (nie nach bin\\Release: "
                  "die laufende Zentrale sperrt ihre EXE; dazu die Tests in UpdateZentrale/Tests)",
         "version": "`<Version>` in `UpdateZentrale/UpdateZentrale.csproj`",
+        "installieren": "pwsh -NoProfile -File UpdateZentrale/update-zentrale.ps1",
+        "sammeldatei": "%LOCALAPPDATA%\\UpdateZentrale\\logs\\sammellaeufe.jsonl",
     },
     "windows-nach-mac": {
         "quelle": "UpdateZentrale", "ziel": "UpdaterZentrale-macOS",
@@ -67,6 +69,8 @@ RICHTUNGEN = {
         "karte": "Windows-UpdateZentrale-Portierer", "markierung": "Portierung von Windows",
         "bauen": "UpdaterZentrale-macOS/build.sh",
         "version": "`CFBundleVersion`/`CFBundleShortVersionString` in `UpdaterZentrale-macOS/UpdaterZentrale/Info.plist`",
+        "installieren": "bash UpdaterZentrale-macOS/update-zentrale.sh",
+        "sammeldatei": "~/Library/Application Support/UpdaterZentrale/logs/sammellaeufe.jsonl",
     },
 }
 RICHTUNG = "mac-nach-windows" if IST_WINDOWS else "windows-nach-mac"  # main() kann umstellen
@@ -399,6 +403,8 @@ def auftrag_text(modell: str, stand: dict, kand: list[dict], basis: str) -> str:
         "karte": R["karte"],
         "markierung": R["markierung"],
         "bauen": R["bauen"],
+        "installieren": R["installieren"],
+        "sammeldatei": R["sammeldatei"],
         "version": R["version"],
         "kandidaten": liste,
         "logbefehl": log_befehl,

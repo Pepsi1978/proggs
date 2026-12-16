@@ -16,14 +16,15 @@ VORGEHEN (Arbeitsordner ~/proggs, direkt auf main, alle Regeln der CLAUDE.md):
 4. Portieren: idiomatisch für die Zielplattform, gleiche Zustände, Texte und Abläufe wie in der Quelle (deutsche Oberfläche), Kartenkatalog `{{ziel}}/programs.json` mitziehen, `PORTING.md` und README des Ziels nachführen. Harte Grenzen:
    - Nur `{{ziel}}/` und gemeinsam genutzte Werkzeuge ändern. Die {{quellname}} nicht umbauen (außer einem offensichtlichen Fehler, den du beim Lesen findest: dann eigener Commit mit Begründung).
    - Nie ungebauten Code auf main: bauen mit `{{bauen}}`. Was sich hier nicht bauen lässt, nicht committen, sondern als offenen Punkt melden.
-   - Keine laufenden Updates, CLI-Sitzungen oder Live-Gespräche stören; die Zentrale in dieser Sitzung nicht installieren, nur prüfbauen.
+   - Keine laufenden Updates, CLI-Sitzungen oder Live-Gespräche stören: während der Arbeit nur prüfbauen, installiert wird genau einmal ganz am Ende (Schritt 7).
    - Versionsregel: je Commit mit App-Änderung {{version}} genau einmal bumpen, Zeit per Befehl. Kurz vor dem Bump neu holen (parallele Sitzungen vergeben sonst dieselbe Version).
    - Nur eigene Dateien stagen (parallele Sitzungen!); kleine Commits je Funktion.
    - PFLICHT-MARKIERUNG: Jede Commit-Nachricht dieser Sitzung enthält wörtlich „({{markierung}})“, z. B. `{{ziel}} (<version>): <was> ({{markierung}})`. Ohne sie hält der Portierer der Gegenrichtung deine Portierung für eine neue Funktion und portiert sie zurück.
 5. BERATER, bevor du fertig meldest: Ergebnisse durable machen (Commit + Push), dann den Berater über das Ganze schauen lassen und seine Punkte umsetzen.
 6. Review laut REVIEW-Zeile oben (`/code-review max --max-findings 100`) über alle Portierungen dieser Sitzung, Befunde beheben, Version bumpen, committen, pushen (Markierung nicht vergessen).
-7. Erst ganz am Ende melden, sonst bleibt die Portierung für alle Rechner offen: `{{melden}} --ergebnis erledigt --zusammenfassung "<ein Satz: wie viele Funktionen geprüft, portiert, nicht portierbar>"`. Scheitert etwas dauerhaft: `{{melden}} --ergebnis fehler --grund "<Grund>"` (die Zentrale versucht es nach einer Pause erneut). Das `--bis` im Befehl nicht ändern: Was nach {{basis}} an der Quelle dazukam, prüft der nächste Lauf.
-8. Abschlussmeldung an Frank: kurz, was portiert wurde, was nicht portierbar war und warum, was offen bleibt. Danach wie immer `session-flaschenhals`.
+7. PFLICHT-INSTALLATION (nie weglassen, eine nur gebaute Fassung nützt Frank nichts): die {{zielname}} mit dem Endstand installieren, über ihr Selbst-Update-Skript `{{installieren}}`, mit dem höchsten erlaubten Zeitlimit (es zeigt Frank ein Ja/Nein-Fenster und startet danach die neue Fassung). Trägt die letzte Zeile von `{{sammeldatei}}` das Ereignis „plan“ oder „fortsetzung“, läuft noch ein Sammellauf: vorher auf sein Ende warten, höchstens zwei Stunden. `UPDATEZENTRALE_UPDATE_STATUS=started` = installiert; `cancelled`/`no-answer` = nicht erneut starten, in der Abschlussmeldung nennen.
+8. Erst ganz am Ende melden, sonst bleibt die Portierung für alle Rechner offen: `{{melden}} --ergebnis erledigt --zusammenfassung "<ein Satz: wie viele Funktionen geprüft, portiert, nicht portierbar>"`. Scheitert etwas dauerhaft: `{{melden}} --ergebnis fehler --grund "<Grund>"` (die Zentrale versucht es nach einer Pause erneut). Das `--bis` im Befehl nicht ändern: Was nach {{basis}} an der Quelle dazukam, prüft der nächste Lauf.
+9. Abschlussmeldung an Frank: kurz, was portiert wurde, was nicht portierbar war und warum, was offen bleibt, und ob installiert wurde (Status aus Schritt 7). Danach wie immer `session-flaschenhals`.
 
 Keine Rückfragen an Frank: entscheide selbst nach dem ZIEL oben, im Zweifel mit dem Berater.
 
