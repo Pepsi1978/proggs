@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Handy-Fernwartung/Computer Use des Strix über Tunnel-Peer 10.8.0.10 (strix_*, imPlugin=false); JarvisMac fernbedient keine anderen Rechner, Strix-Agentenkanal in JarvisMac seit 1.0.99 vorhanden",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-16T16:08:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-16T16:21:10+01:00"
 }
