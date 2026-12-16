@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Text der leeren Biomarker-Auswertung entsteht am Handy und kommt per MCP; JarvisMac fragt kein bmi an",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-16T16:41:59+01:00",
- "versuch": 1
+ "zeit": "2026-12-16T16:49:40+01:00"
 }
