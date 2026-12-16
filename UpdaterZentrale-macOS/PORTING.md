@@ -459,3 +459,9 @@ Rebase), 1.3.150 (ROG Strix), 1.3.152/1.3.153 (Stempel angleichen, merge-tree-Vo
 * **1.3.139** `PSModulePath` frisch aus der Registry: Windows-PowerShell-spezifisch.
 * **1.3.147** Deno im winget-Paketordner, **1.3.149** winget-Benutzerpakete ohne Adminrechte wiederholen: winget bzw. Administrator-Komplex (C 1).
 * **1.3.146** README-Text zur Installation: am Mac mit 1.0.92 eigener Eintrag in der README.
+
+Nach dem sehr ausführlichen Review (macOS 1.0.98):
+* Sind nach einem kollidierenden Autostash alle Konflikte aufgelöst, nimmt `git reset --quiet` die sauber gemergten Pfade immer aus dem Index, auch wenn der Stash liegen bleibt (sonst committete eine parallele Sitzung sie mit).
+* Verworfen wird nur ein Stash, den dieser Merge angelegt hat: Die Id von `refs/stash` vor dem Merge wird gemerkt, oben muss danach ein neuer Autostash liegen, und `reset` muss gelungen sein. Ein älterer Autostash oder der einer parallelen Sitzung bleibt.
+* Wird der Konflikt nur an den ungemergten Dateien erkannt, trägt die Ausgabe das Stash-Merkmal: Die Karte meldet „liegen jetzt im Git-Stash“ statt „abweichender Verlauf“.
+* Bewusst belassen: Kimis `install.sh` läuft ohne eigene Prüfsumme, wie der Windows-Weg (`install.ps1` per `irm | iex`); es ist der offizielle Herstellerweg, die Rückfrage nennt den Befehl.

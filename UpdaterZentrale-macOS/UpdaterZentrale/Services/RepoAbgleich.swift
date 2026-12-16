@@ -128,6 +128,9 @@ actor RepoAbgleich {
             }
         }
 
+        // Der oberste Stash vor dem Lauf: verworfen wird spaeter nur ein Eintrag, den DIESER Merge angelegt hat,
+        // nie der Autostash eines frueheren Laufs oder einer parallelen Sitzung (`pull --rebase --autostash`).
+        let stashVorher = await obersterStash(wurzel)
         let mitStash = await Kommandozeile.ausfuehren(git, ["merge", "--ff-only", "--quiet", "--autostash", "@{u}"],
                                                       zeitlimit: vorspulZeitlimit, arbeitsverzeichnis: wurzel)
         // git meldet hier Erfolg: Der Baum steht auf dem Upstream, die lokalen Aenderungen warten im Stash.
@@ -146,19 +149,27 @@ actor RepoAbgleich {
         if konflikt {
             // Kollidierten nur Laufzeitdateien und sind sie aufgeloest, ist der Stash vollstaendig angewendet:
             // dann ist das Vorspulen gelungen, und der Stash-Eintrag waere nur noch eine doppelte Kopie.
-            // Verworfen nur, wenn oben wirklich dieser Autostash liegt -- sonst haelt er vielleicht die
-            // einzige Kopie der lokalen Arbeit oder ist ein aelterer Stash von jemand anderem.
-            if await laufzeitdateienEntkonflikten(wurzel, protokoll), await autostashOben(wurzel) {
+            if await laufzeitdateienEntkonflikten(wurzel, protokoll) {
                 // Ein kollidiertes Anwenden laesst die sauber gemergten Pfade vorgemerkt; ein sauberer Autostash
-                // nicht. Sonst nimmt ein `git commit` ohne Pfade einer parallelen Sitzung sie mit.
-                _ = await Kommandozeile.ausfuehren(git, ["reset", "--quiet"],
-                                                   zeitlimit: 120, arbeitsverzeichnis: wurzel)
-                _ = await Kommandozeile.ausfuehren(git, ["stash", "drop", "--quiet"],
-                                                   zeitlimit: 120, arbeitsverzeichnis: wurzel)
-                berichten(protokoll, "repo.laufzeitdatei", "Nur Laufzeitdateien kollidierten, der Autostash ist vollständig übernommen.")
-                return BefehlErgebnis(exitCode: 0, ausgabe: mitStash.ausgabe, abgelaufen: false)
+                // nicht. Sonst nimmt ein `git commit` ohne Pfade einer parallelen Sitzung sie mit -- deshalb
+                // immer, sobald kein Konflikt mehr offen ist, auch wenn der Stash danach liegen bleibt.
+                let ausIndex = await Kommandozeile.ausfuehren(git, ["reset", "--quiet"],
+                                                              zeitlimit: 120, arbeitsverzeichnis: wurzel)
+                // Verworfen nur, wenn oben ein neuer Autostash liegt -- sonst haelt der Eintrag vielleicht die
+                // einzige Kopie der lokalen Arbeit oder ist ein aelterer Stash von jemand anderem.
+                if ausIndex.exitCode == 0, !ausIndex.abgelaufen, await autostashOben(wurzel),
+                   let jetzt = await obersterStash(wurzel), jetzt != stashVorher {
+                    _ = await Kommandozeile.ausfuehren(git, ["stash", "drop", "--quiet", "stash@{0}"],
+                                                       zeitlimit: 120, arbeitsverzeichnis: wurzel)
+                    berichten(protokoll, "repo.laufzeitdatei", "Nur Laufzeitdateien kollidierten, der Autostash ist vollständig übernommen.")
+                    return BefehlErgebnis(exitCode: 0, ausgabe: mitStash.ausgabe, abgelaufen: false)
+                }
             }
-            return BefehlErgebnis(exitCode: 1, ausgabe: mitStash.ausgabe, abgelaufen: false)
+            // Erkannt allein an den ungemergten Dateien (anderer Wortlaut, --quiet): das Merkmal vorn, damit
+            // vorspulGrund "liegen jetzt im Git-Stash" meldet statt "abweichender Verlauf".
+            let ausgabe = meldetStashKonflikt(mitStash.ausgabe) ? mitStash.ausgabe
+                : "Autostash: applying them resulted in conflicts.\n" + mitStash.ausgabe
+            return BefehlErgebnis(exitCode: 1, ausgabe: ausgabe, abgelaufen: false)
         }
         return mitStash
     }
@@ -207,6 +218,14 @@ actor RepoAbgleich {
         let offen = await Kommandozeile.ausfuehren("/usr/bin/git", ["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=U"],
                                                    zeitlimit: 120, arbeitsverzeichnis: wurzel)
         return offen.exitCode == 0 && !offen.abgelaufen ? gitZeilen(offen.ausgabe) : []
+    }
+
+    /// Die Objekt-Id des obersten Stash-Eintrags; nil, wenn es keinen gibt oder git nicht antwortet.
+    private static func obersterStash(_ wurzel: String) async -> String? {
+        let lauf = await Kommandozeile.ausfuehren("/usr/bin/git", ["rev-parse", "-q", "--verify", "refs/stash"],
+                                                  zeitlimit: 120, arbeitsverzeichnis: wurzel)
+        guard lauf.exitCode == 0, !lauf.abgelaufen else { return nil }
+        return gitZeilen(lauf.ausgabe).first(where: istObjektId)
     }
 
     /// Ob der oberste Stash-Eintrag der Autostash von `merge --autostash` ist.
