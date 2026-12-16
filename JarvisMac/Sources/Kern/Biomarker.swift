@@ -92,7 +92,8 @@ final class BioDaten {
     private func ladeSpeicher() {
         guard let d = try? Data(contentsOf: datei), let o = JSON.objekt(d) else { return }
         if o["zeit"] != nil { zuletzt = Date(timeIntervalSince1970: Double(ListenWert.ganz(o["zeit"])) / 1000) }
-        for (k, w) in o["verlauf"] as? JSONObjekt ?? [:] { if let s = w as? String { verlaufRoh[k] = s } }
+        // Nur heutige Größen: ein alter Eintrag (etwa bmi bis 1.0.99) würde sonst frischere Verläufe derselben Antwort überschreiben.
+        for (k, w) in o["verlauf"] as? JSONObjekt ?? [:] where Self.groessen.contains(where: { $0.id == k }) { if let s = w as? String { verlaufRoh[k] = s } }
         for (k, w) in o["katalog"] as? JSONObjekt ?? [:] { if let s = w as? String { katalogNamen[k] = s } }
         uebernimm(o["auswertung"] as? String)
         tagText = o["tag"] as? String
