@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "reine Android-Funktion: Einrichtungs-Checkliste mit App-Brücken (Content-Provider) und Programmierer-Symbol; JarvisMac hat keine Einrichtungs-Checkliste und keine App-Brücken am Gerät",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-16T16:08:41+01:00",
- "versuch": 1
+ "zeit": "2026-12-16T16:20:50+01:00"
 }
