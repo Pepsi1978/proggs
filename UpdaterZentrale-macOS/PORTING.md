@@ -425,3 +425,36 @@ Nach dem sehr ausführlichen Review des Portierers (macOS 1.0.82):
 * `starten` und `freigeben` laufen ohne Abbruch-Marke (Windows: `CancellationToken.None`): Ein Abbruch während des Launcher-Starts oder nach dem gelandeten Anspruch lässt keinen Anspruch ohne Sitzung mehr 24 h stehen. Wurde während `starten` abgebrochen, gibt die Karte den Anspruch danach zurück und startet keine Sitzung (1.0.83).
 * `SitzungsStartSperre`: Optimierer, Konsolidierer und Portierer beanspruchen in der App nacheinander, damit im Sammellauf nicht zwei `starten` zugleich holen und beide eine Sitzung an denselben Dateien starten.
 * `portierer.py host()`: der Rechnername wird je Mac einmal festgehalten (`rechnername.txt` im Zustandsordner), damit `starten` und `melden` denselben Namen tragen, auch wenn `scutil` in einem Prozess scheitert.
+
+## K) Windows-Gleichstand 1.3.155 (macOS 1.0.91–1.0.95, 16.12.2026)
+
+Erster Lauf des Windows-UpdateZentrale-Portierers (Richtung `windows-nach-mac`, bis f3d5f974d). Geprüft: alle
+Windows-Commits 1.3.123–1.3.155 ohne Mac-Gegenstück. 1.3.123 (Portierer), 1.3.140/1.3.141 (Vorspulen bei fremdem
+Rebase), 1.3.150 (ROG Strix), 1.3.152/1.3.153 (Stempel angleichen, merge-tree-Vorhersage) und 1.3.156/1.3.157
+(Katalog frisch lesen) waren schon im Gleichschritt gebaut. Ältere Kandidaten der Liste stehen in Abschnitt I.
+
+### Jetzt auch am Mac
+
+| Windows | macOS |
+|---|---|
+| 1.3.125/1.3.127 Autostash-Konflikt an den ungemergten Dateien erkannt (git 2.56 meldet „resulted in conflicts“), Stash nur verworfen, wenn oben der Autostash liegt, vorher `git reset --quiet`; nichts Ungemergtes = Stash bleibt | ✅ `RepoAbgleich.konfliktDateien`, `autostashOben` (1.0.91). Vorher verwarf der Mac den Stash auch, wenn gar nichts aufzulösen war |
+| 1.3.144/1.3.145 eigener Installationsweg per Herstellerbefehl (`installExePfad`, `installArgumente`), Kimi Code CLI über `install.ps1` | ✅ `Installation.Weg.befehl`; Kimi über `/bin/bash -c "set -o pipefail; curl -fsSL …/install.sh \| bash"` (1.0.92) |
+| 1.3.125/1.3.126 ein noch ausstehendes Update sperrt nur dasselbe Angebot (`GleichesUpdateAusstehend`), neuere Angebote und Sitzungskarten bleiben planbar | ✅ `hatUpdate`, `Versionen.versionsZahl` (1.0.93) |
+| 1.3.125 REVIEW-Zeile in Installations-, Update- und OpenCode-Auftrag; OpenCode-Auftrag: erst Commit, Push, Review, dann der eine Bau; Prüffehler-Auftrag: Bump, Prüfbau, Commit, Push, dann Review | ✅ `ClaudeUebergabe.reviewZeile`, `OpenCodeSitzungAktualisierer.auftrag`, `PruefFehlerUebergabe` (1.0.94) |
+| 1.3.125 OpenLauncher meldet sich nach zwei Minuten nicht: „Sitzung läuft vermutlich“, Start gemerkt, keine zweite Sitzung | ✅ (1.0.94). 1.3.127 `NichtGestartet` (explorer.exe führte das Startskript nie aus) deckt am Mac schon `-1` aus `Process.run()` ab |
+| 1.3.139 Vollständigkeitsprüfung misst bei Symlinks das Ziel | ✅ `Programmpruefung` (1.0.95): Formeln unter `/opt/homebrew/bin` und `~/.local/bin` sind Symlinks, `attributesOfItem` maß bisher den Link |
+
+### Schon gleichwertig
+
+* **1.3.125** „Nein“ vorausgewählt im Selbst-Update: `update-zentrale.sh` hat schon `default button "Nein"`.
+* **1.3.125–1.3.127** `versionsDatei`/`versionsDateiMuster` (Android Studio, Git): winget-Tabelle; am Mac liest die Prüfung die Info.plist, verkürzte Formen regelt `Versionen.istVerkuerzteForm` (Abschnitt H).
+* **1.3.148** winget-Kopie eines CLI per winget aktualisieren: Keine Mac-CLI-Karte zeigt auf eine Cellar-Kopie (Deno und Bun sind brew-Karten); die Ausweichpfade unter `/opt/homebrew/bin` sind npm-Kopien, die `NpmGlobal` schon behandelt.
+* **1.3.151** HP-Fassung auf einem ROG Strix: nur im gemeinsamen `Werkzeuge/jarvis-verteilung/jarvis_verteilung.py`, gilt für beide Karten.
+
+### Nicht portierbar
+
+* **1.3.128–1.3.130, 1.3.154, 1.3.155** fsmonitor-Daemons vor dem Git-Update stoppen, Installer-Sperren benennen, auf Git Bash warten (`warteAufProzesse`, `warteMinuten`, `warteOrdner`): Der Git-für-Windows-Installer scheitert an Dateien, die laufende Prozesse offen halten. Am Mac kommt Git aus Homebrew bzw. den Command Line Tools, ersetzte Dateien in Benutzung blockieren nichts.
+* **1.3.125** `PerInstallOhneAngebot` (kein blindes `winget install --force` bei unlesbarem Stand): zielt auf PowerShell, deren Neuinstallation alle pwsh-Sitzungen beendet. Am Mac ist `brew install --cask --force` der reguläre Update- und Reparaturweg jedes nicht über brew installierten Casks; er beendet nur die App selbst (mit Rückfrage), CLI-kritische Casks fragen über `cliRisiko`. Eine Sperre bei unlesbarem Stand nähme den Reparaturweg nach einem abgebrochenen Cask-Wechsel.
+* **1.3.139** `PSModulePath` frisch aus der Registry: Windows-PowerShell-spezifisch.
+* **1.3.147** Deno im winget-Paketordner, **1.3.149** winget-Benutzerpakete ohne Adminrechte wiederholen: winget bzw. Administrator-Komplex (C 1).
+* **1.3.146** README-Text zur Installation: am Mac mit 1.0.92 eigener Eintrag in der README.

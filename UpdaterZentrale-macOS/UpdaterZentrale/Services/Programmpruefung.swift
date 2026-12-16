@@ -17,7 +17,10 @@ enum Programmpruefung {
             return "\(eintrag.name) fehlt nach dem Update (\(ziel)) – bitte neu installieren."
         }
         guard eintrag.istAppBuendel else {
-            let groesse = (try? fm.attributesOfItem(atPath: ziel)[.size] as? NSNumber)?.int64Value ?? 0
+            // Homebrew-Formeln und ~/.local/bin sind Symlinks, und attributesOfItem misst den Link selbst (seine
+            // Pfadlaenge), nie das Ziel: gemessen wird deshalb die Datei, auf die er zeigt (Windows 1.3.139).
+            let echt = URL(fileURLWithPath: ziel).resolvingSymlinksInPath().path
+            let groesse = (try? fm.attributesOfItem(atPath: echt)[.size] as? NSNumber)?.int64Value ?? 0
             var ordner: ObjCBool = false
             if fm.fileExists(atPath: ziel, isDirectory: &ordner), !ordner.boolValue,
                groesse == 0 || !fm.isExecutableFile(atPath: ziel) {
