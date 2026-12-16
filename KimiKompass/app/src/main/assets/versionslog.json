@@ -14,6 +14,7 @@
     {"versionCode": 10, "versionName": "0.1.9", "stand": "30.10.2026, 11:41 Uhr", "notiz": "Spracheingabe kann offline über das Modell in Jarvis laufen, mit eigenem Wörterbuch zum Ein- und Ausschalten."},
     {"versionCode": 11, "versionName": "0.1.10", "stand": "30.10.2026, 19:24 Uhr", "notiz": "Im Automatikmodus wechselt die App abends am Ende der Dämmerung auf dunkel und morgens bei Sonnenaufgang auf hell, passend für Neuenhagen bei Berlin."},
     {"versionCode": 12, "versionName": "0.1.11", "stand": "03.11.2026, 16:39 Uhr", "notiz": "Der Automatikmodus schaltet früher um: abends schon bei Sonnenuntergang in den Dunkelmodus und morgens schon mit Beginn der Morgendämmerung in den Hellmodus."},
-    {"versionCode": 13, "versionName": "0.1.12", "stand": "18.11.2026, 08:45 Uhr", "notiz": "Die OpenAI-Modellwahl bietet jetzt die neuen Modelle GPT-6.2 Sol und GPT-6.2 Astra statt GPT-6.1 Sol und GPT-6 Astra; gespeicherte Auswahlen wechseln automatisch mit."}
+    {"versionCode": 13, "versionName": "0.1.12", "stand": "18.11.2026, 08:45 Uhr", "notiz": "Die OpenAI-Modellwahl bietet jetzt die neuen Modelle GPT-6.2 Sol und GPT-6.2 Astra statt GPT-6.1 Sol und GPT-6 Astra; gespeicherte Auswahlen wechseln automatisch mit."},
+    {"versionCode": 14, "versionName": "0.1.13", "stand": "16.12.2026, 16:22 Uhr", "notiz": "Die KI-Auswahl nutzt jetzt Claude Fable 5.2 und GPT-6.3 Astra; eine gespeicherte ältere Wahl zieht automatisch mit."}
 ]
 }
