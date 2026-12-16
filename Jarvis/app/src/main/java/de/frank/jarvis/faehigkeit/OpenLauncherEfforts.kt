@@ -61,7 +61,7 @@ object OpenLauncherEfforts {
     }
 
     private fun anthropic(roh: String): List<String> = when (roh.removeSuffix("[1m]")) {
-        "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5" ->
+        "claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5" ->
             listOf("low", "medium", "high", "xhigh", "max")
         "claude-opus-4-6", "claude-sonnet-4-6" -> listOf("low", "medium", "high", "max")
         "claude-opus-4-5" -> BREIT

@@ -491,7 +491,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                         "Bei Franks eigenem, direktem Auftrag weglassen. Nennt Frank selbst ein Modell, gilt seines."),
                     "neu" to schalter("true, wenn Frank ausdrücklich eine neue, getrennte Session will: Der Auftrag bekommt dann in jedem Fall eine eigene Jarvis-Session. Vorgabe false."),
                     "modell" to text("Nur wenn Frank es gewählt oder gesagt hat: opus (Claude Opus 5.5, wie bisher) oder sol (Sol 6.2: am Windows-PC im Codex CLI, " +
-                        "ist er aus, in Codex Cloud). Nennt Frank ein anderes Modell aus dem OpenLauncher-Angebot (etwa „GPT-6.3 Astra“, „Kimi K3“, „Claude Fable 5.1“, " +
+                        "ist er aus, in Codex Cloud). Nennt Frank ein anderes Modell aus dem OpenLauncher-Angebot (etwa „GPT-6.3 Astra“, „Kimi K3“, „Claude Fable 5.2“, " +
                         "„Gemini 4 Neon“) oder zu Opus/Sol Effort, Profil, Modus oder ein anderes CLI: dessen Namen so, wie Frank ihn sagt; Jarvis prüft ihn gegen " +
                         "OpenLauncher und startet genau dieses Modell am Vorrangrechner (Mac, Windows-PC oder Power-PC), ohne Frage nach Opus oder Sol. Weglassen: Jarvis fragt Frank per Knopf."),
                     "effort" to text("Nur wenn Frank ihn nennt: low, medium, high, xhigh, max oder ultra (auch „hoch“, „mittel“, „maximal“). Weglassen: high."),
