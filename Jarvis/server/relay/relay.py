@@ -52,7 +52,8 @@ Der Geraeteabgleich (/j/<Geheimnis>/abgleich/..., /data/geraeteabgleich) haelt J
 Apps auf Handy und Tablet gleich; er nutzt dieselbe Technik wie die Ablage, die Rechner-Versionen sehen ihn nicht.
 
 Elfte Aufgabe: Bestätigungsdialoge auf Franks Rechnern (Klasse RechnerDialoge): Dialogwächter melden je Rechner den offenen Stand,
-die Geräte bekommen ihn als {"signal": "rechnerdialoge"} und bieten die Fernwartung zu genau diesem Rechner an.
+die Geräte bekommen ihn als {"signal": "rechnerdialoge"} und bieten die Fernwartung zu genau diesem Rechner an. Nur Dialoge, die
+während eines Auftrags von Handy oder Tablet auf diesem Rechner aufgehen; was Frank am Rechner selbst öffnet, bleibt still.
 
 Neunte Aufgabe: die gemeinsame Ablage aller Jarvis-Versionen (Klasse AblageAbgleich). Einträge, Prompts und ihre Reihenfolge liegen als
 Dokumente mit fortlaufendem Stand in /data/ablage/ablage.db, Dateien und Texte nach ihrem SHA-256 unter /data/ablage/blobs. Jede Version
@@ -865,6 +866,16 @@ def reihenfolge_lesen(wert) -> list:
 
 
 PC_FRISCH_S = 45      # so lange nach seiner letzten Abfrage gilt der PC als da
+# Laufende Handy-Aufträge je Rechner (PcBruecke.fern): Nur Dialoge, die währenddessen aufgehen, gehen als Rückfrage aufs Handy
+# (Franks Vorgabe vom 16.12.2026: sitzt er selbst am Rechner, keine Fernwartungs-Fehlalarme). Ohne neue Meldung gilt ein Auftrag
+# FERN_AKTIV_S als laufend (lange Bauten und ein wartender Ja/Nein-Dialog melden sich minutenlang nicht), nach seinem Zugende
+# (FERN_ENDE) noch FERN_NACHLAUF_S. Danach öffnen ihn nur ein Nachtrag oder eine Rückfrage an Jarvis wieder, nicht verspätete
+# Schrittmeldungen (post läuft async) und nicht, was Frank am Rechner selbst in die Sitzung tippt.
+FERN_AKTIV_S = 20 * 60
+FERN_NACHLAUF_S = 120
+FERN_ENDE = ("info", "fertig", "fehler")
+FERN_WIEDER = ("nachtrag", "frage")
+RANG_SYSTEM = {"haupt": "windows", "power": "windows", "ersatz": "mac", "server": "server"}
 PC_HAUPT_LUECKE_S = 3  # so kurz nach einer Abfrage einer Bruecke gilt sie noch als „holt gleich ab“
 PC_WARTEN_S = 25      # eine Abfrage der Bruecke wartet hoechstens so lange auf einen Auftrag
 PC_QUITTUNG_S = 45    # so lange wartet das Handy auf die Bestaetigung (die Bruecke braucht mitunter laenger, siehe unten)
@@ -1047,12 +1058,49 @@ class PcBruecke:
         self.sitzung_anmeldung = {}
         self.zugestellt = {}  # nachtrag_id -> asyncio.Event: der Hook hat quittiert
         self.entfernt = {}    # AUFTRAG-ID einer lokalen Sitzung -> Zeit, zu der Frank sie in Jarvis entfernt hat
+        # AUFTRAG-ID eines Handy-Auftrags -> {"rechner", "system", "kontakt", "ruht"} (Sekunden seit 1970, ruht = Zugende oder 0):
+        # daran erkennt RechnerDialoge, ob ein Dialog zu einem Auftrag von Handy oder Tablet gehören kann (fern_aktiv).
+        self.fern = {}
         self._lade_nachtraege()
         self._lade_fragen()
         try:
             self.entfernt = {k: v for k, v in json.loads(ENTFERNT.read_text("utf-8")).items() if isinstance(v, (int, float))}
         except Exception:
             pass
+
+    # ---------------------------------------------------------------- Laufende Handy-Aufträge je Rechner
+
+    def _fern_merken(self, auftrag_id: str, rechner: str = "", system: str = "", stand: str = "") -> None:
+        """Abholung durch eine Brücke (stand leer) oder Meldung einer Auftragssitzung. Lokale Sitzungen kommen hier nie an."""
+        auftrag_id = auftrag_id.strip().upper()
+        if not auftrag_id:
+            return
+        jetzt = time.time()
+        e = self.fern.get(auftrag_id)
+        if e is None:
+            e = self.fern[auftrag_id] = {"rechner": "", "system": "", "kontakt": jetzt, "ruht": 0.0}
+        if rechner:
+            e["rechner"] = rechner[:60]
+        if system:
+            e["system"] = system
+        if stand in FERN_ENDE:
+            e["ruht"], e["kontakt"] = jetzt, jetzt
+        elif not e["ruht"] or stand in FERN_WIEDER or not stand:
+            e["ruht"], e["kontakt"] = 0.0, jetzt
+        self.fern = {k: v for k, v in self.fern.items() if jetzt - v["kontakt"] < 86400}
+
+    def fern_aktiv(self, name: str, system: str) -> bool:
+        """Läuft gerade ein Auftrag von Handy oder Tablet auf diesem Rechner? Zugeordnet nach dem Rechnernamen (Brücke, Hook und
+        Dialogwächter nehmen denselben: ComputerName am Mac, COMPUTERNAME am Windows-PC), sonst nach dem Platz der Brücke."""
+        jetzt, name = time.time(), name.strip().casefold()
+        for e in self.fern.values():
+            if e["ruht"]:
+                aktiv = jetzt - e["ruht"] < FERN_NACHLAUF_S
+            else:
+                aktiv = jetzt - e["kontakt"] < FERN_AKTIV_S
+            if aktiv and ((name and e["rechner"].strip().casefold() == name) or (system and e["system"] == system)):
+                return True
+        return False
 
     # ---------------------------------------------------------------- Lokale Sitzungen
 
@@ -1469,6 +1517,7 @@ class PcBruecke:
             self.rechner = rechner
             self.zugestellt_an[auftrag["id"]] = rechner
             self.abgeholt[auftrag["id"]] = auftrag
+            self._fern_merken(str(auftrag.get("nummer") or ""), rechner, RANG_SYSTEM.get(rang, ""))
             return web.json_response(auftrag)
 
     async def quittung(self, request: web.Request) -> web.Response:
@@ -1639,6 +1688,8 @@ class PcBruecke:
         self.kontakt[auftrag_id] = time.monotonic()
         if daten.get("rechner"):
             self.kontakt_rechner[auftrag_id] = str(daten["rechner"])[:60]
+        if not daten.get("lokal"):
+            self._fern_merken(auftrag_id, str(daten.get("rechner") or ""), stand=str(daten.get("stand") or ""))
         self._anmeldung_aus_meldung(auftrag_id, daten)
         if daten.get("stand") == "nachtrag" and isinstance(daten.get("nachtrag_ids"), list):
             self._quittiert(auftrag_id, daten["nachtrag_ids"])
@@ -2564,24 +2615,32 @@ class RechnerDialoge:
     sonst sagte ein Gerät nach einem Funkloch einen längst geschlossenen Dialog an. Bleibt das Lebenszeichen über drei Pulse aus,
     gilt der Rechner als „nicht erreichbar“ (Stand unbekannt, nicht „geschlossen“). POST /geraet/dialog-antwort (Handy, Tablet):
     Frank hat Ja (Fernwartung geöffnet) oder Nein gewählt; das schließt die Rückfrage auf allen Geräten. Der Dialog am Rechner bleibt
-    davon unberührt. Verschwindet ein Dialog am Rechner, fällt auch seine Antwort weg."""
+    davon unberührt. Verschwindet ein Dialog am Rechner, fällt auch seine Antwort weg.
+    Nur Auftragsdialoge (Franks Vorgabe vom 16.12.2026): An die Geräte geht ein Dialog nur, wenn er aufging, während auf diesem Rechner
+    ein Auftrag von Handy oder Tablet lief (PcBruecke.fern_aktiv); dann bleibt er gemeldet, bis er schließt. Was Frank am Rechner
+    selbst öffnet, bleibt still. Der Server hat keinen Platz davor: Seine Dialoge gehen immer durch."""
 
-    def __init__(self, relay, datei: Path = DIALOGE_DATEI):
+    def __init__(self, relay, pc=None, datei: Path = DIALOGE_DATEI):
         self.relay = relay
+        self.pc = pc
         self.datei = datei
-        self.rechner = {}      # adresse -> {adresse, name, system, gesperrt, ax, puls_s, dialoge, zeit}
+        self.rechner = {}      # adresse -> {adresse, name, system, gesperrt, ax, puls_s, dialoge, zeit} (Rohstand des Wächters)
         self.antworten = {}    # adresse -> {dialog-id: "ja" | "nein"}
+        self.gesehen = {}      # adresse -> [dialog-id] aller offenen Dialoge, die schon bewertet sind
+        self.freigabe = {}     # adresse -> [dialog-id] der offenen Dialoge, die während eines Handy-Auftrags aufgingen
         self.erreichbar = {}   # adresse -> zuletzt gemeldete Erreichbarkeit
         self._schreibsperre = asyncio.Lock()
         try:
             d = json.loads(datei.read_text("utf-8"))
             self.rechner, self.antworten = d.get("rechner") or {}, d.get("antworten") or {}
+            self.gesehen, self.freigabe = d.get("gesehen") or {}, d.get("freigabe") or {}
         except Exception:
             pass
 
     async def _sichern(self) -> None:
         """Inhalt in der Ereignisschleife erzeugen (dort ändern sich die Daten), schreiben im Thread, nie zwei Schreiber zugleich."""
-        inhalt = json.dumps({"rechner": self.rechner, "antworten": self.antworten}, ensure_ascii=False)
+        inhalt = json.dumps({"rechner": self.rechner, "antworten": self.antworten, "gesehen": self.gesehen, "freigabe": self.freigabe},
+                            ensure_ascii=False)
 
         def schreiben():
             zwischen = self.datei.with_suffix(".neu")
@@ -2596,6 +2655,28 @@ class RechnerDialoge:
     def _ist_erreichbar(self, r: dict, jetzt: float) -> bool:
         return jetzt - float(r.get("zeit") or 0) <= 3 * max(10, int(r.get("puls_s") or 30)) + 5
 
+    def _sichtbar(self, adresse: str) -> list:
+        """Die Dialoge, die die Geräte von diesem Rechner sehen: nur freigegebene (siehe Klassenkopf)."""
+        frei = set(self.freigabe.get(adresse) or [])
+        return [d for d in (self.rechner.get(adresse) or {}).get("dialoge") or [] if d["id"] in frei]
+
+    def _bewerten(self, adresse: str, r: dict) -> bool:
+        """Neu aufgegangene Dialoge einmal bewerten: freigeben, wenn gerade ein Handy-Auftrag auf diesem Rechner läuft.
+        Geschlossene fallen aus beiden Listen, ein später wieder geöffnetes Fenster wird neu bewertet. True = Listen geändert."""
+        offen = [d["id"] for d in r.get("dialoge") or []]
+        bisher = set(self.gesehen.get(adresse) or [])
+        frei = [i for i in self.freigabe.get(adresse) or [] if i in offen]
+        neu = [i for i in offen if i not in bisher]
+        if neu:
+            if r.get("system") == "server" or (self.pc is not None and self.pc.fern_aktiv(str(r.get("name") or ""), str(r.get("system") or ""))):
+                frei += neu
+                log.info("Dialoge %s (%s): %d neu während eines Handy-Auftrags, gehen an die Geräte", adresse, r.get("name"), len(neu))
+            else:
+                log.info("Dialoge %s (%s): %d neu ohne laufenden Handy-Auftrag, bleiben still", adresse, r.get("name"), len(neu))
+        alt = (self.gesehen.get(adresse) or [], self.freigabe.get(adresse) or [])
+        self.gesehen[adresse], self.freigabe[adresse] = offen, frei
+        return alt != (offen, frei)
+
     def stand(self) -> dict:
         jetzt = time.time()
         liste = []
@@ -2603,7 +2684,7 @@ class RechnerDialoge:
             antworten = self.antworten.get(adresse) or {}
             liste.append({**{k: v for k, v in r.items() if k != "dialoge"}, "alter_s": int(jetzt - float(r.get("zeit") or 0)),
                           "erreichbar": self._ist_erreichbar(r, jetzt),
-                          "dialoge": [{**d, **({"antwort": antworten[d["id"]]} if d["id"] in antworten else {})} for d in r.get("dialoge") or []]})
+                          "dialoge": [{**d, **({"antwort": antworten[d["id"]]} if d["id"] in antworten else {})} for d in self._sichtbar(adresse)]})
         # folge: Die Geräte verarbeiten Signale parallel; ein älterer Stand darf einen neueren nicht überschreiben.
         return {"signal": "rechnerdialoge", "folge": time.time_ns() // 1000, "rechner": liste}
 
@@ -2646,18 +2727,23 @@ class RechnerDialoge:
                "gesperrt": bool(daten.get("gesperrt")), "ax": daten.get("ax") is not False,
                "puls_s": puls_s, "dialoge": dialoge}
         alt = self.rechner.get(adresse) or {}
-        geaendert = {k: v for k, v in alt.items() if k != "zeit"} != neu or not self.erreichbar.get(adresse, False)
+        vorher = ({k: v for k, v in alt.items() if k not in ("zeit", "dialoge")}, self._sichtbar(adresse))
         self.rechner[adresse] = {**neu, "zeit": time.time()}
+        listen_neu = self._bewerten(adresse, neu)
+        # Verteilt wird nur, was die Geräte sehen: Ein still übergangener Dialog löst kein Signal aus.
+        geaendert = vorher != ({k: v for k, v in neu.items() if k != "dialoge"}, self._sichtbar(adresse)) or not self.erreichbar.get(adresse, False)
         # Antworten nur für Dialoge behalten, die noch offen sind: Ein neu geöffnetes Fenster wird wieder gemeldet.
-        offen = {d["id"] for d in dialoge}
+        offen = {d["id"] for d in self._sichtbar(adresse)}
         antworten = {i: w for i, w in (self.antworten.get(adresse) or {}).items() if i in offen}
         if antworten != (self.antworten.get(adresse) or {}):
             self.antworten[adresse] = antworten
             geaendert = True
         if geaendert:
-            log.info("Dialoge %s (%s): %d offen", adresse, neu["name"], len(dialoge))
+            log.info("Dialoge %s (%s): %d offen, %d davon an die Geräte", adresse, neu["name"], len(dialoge), len(offen))
             await self._sichern()
             await self._verteilen()
+        elif listen_neu:
+            await self._sichern()
         return web.json_response({"ok": True})
 
     async def antwort(self, request: web.Request) -> web.Response:
@@ -2671,7 +2757,7 @@ class RechnerDialoge:
                 raise ValueError
         except Exception:
             return web.Response(status=400, text="ungueltig")
-        offen = {d["id"] for d in (self.rechner.get(adresse) or {}).get("dialoge") or []}
+        offen = {d["id"] for d in self._sichtbar(adresse)}
         treffer = [str(i) for i in ids if str(i) in offen]
         if treffer:
             self.antworten.setdefault(adresse, {}).update({i: wahl for i in treffer})
@@ -3223,7 +3309,7 @@ def app() -> web.Application:
     anwendung.router.add_post("/geraet/updatezentrale-befehl", updatezentrale.befehl)
     anwendung.router.add_post("/pc/updatezentrale", updatezentrale.melden)
     anwendung.router.add_get("/geraet/updatezentrale", updatezentrale.holen)
-    dialoge = RechnerDialoge(relay)
+    dialoge = RechnerDialoge(relay, pc)
     relay.dialoge = dialoge
     anwendung.on_startup.append(dialoge.waechter)
     anwendung.router.add_post("/pc/dialoge", dialoge.melden)
