@@ -946,6 +946,8 @@
       "art": "winget",
       "wingetId": "Git.Git",
       "fsmonitorStoppen": true,
+      "warteAufProzesse": [ "bash", "sh", "mintty" ],
+      "warteMinuten": 3,
       "exePfad": "",
       "zeitlimitMinuten": 30,
       "prozesse": [],
