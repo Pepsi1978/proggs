@@ -620,6 +620,8 @@ abstract class AppDatabase : RoomDatabase() {
          *
          * Sicherheit: alle ADD COLUMNs haben Defaults (kein Datenverlust). Bestehende Prompts
          * bekommen model='gemini-2.5-flash', tokenLimitPerDay=NULL, trustModeDefault=0.
+         * (Historischer Stand dieser Migration; beim Lesen zieht AppSettings.aktuellesGeminiModell
+         * den Wert heute auf gemini-3.8-flash um.)
          */
         val MIGRATION_21_22: Migration =
             object : Migration(21, 22) {

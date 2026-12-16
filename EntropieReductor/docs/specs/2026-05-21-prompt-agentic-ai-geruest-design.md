@@ -76,7 +76,7 @@
 
 | Spalte | Typ | Default | Bedeutung |
 |--------|-----|---------|-----------|
-| `model` | TEXT NOT NULL | `'gemini-2.5-flash'` | Vom Nutzer gewähltes Gemini-Modell |
+| `model` | TEXT NOT NULL | `'gemini-3.8-flash'` | Vom Nutzer gewähltes Gemini-Modell |
 | `tokenLimitPerDay` | INTEGER NULL | `null` | null = kein Limit. Bei Überschreitung Workflow-Block |
 | `trustModeDefault` | INTEGER NOT NULL | `0` | 1 = alle Write-Tools dieses Prompts ohne Confirm |
 

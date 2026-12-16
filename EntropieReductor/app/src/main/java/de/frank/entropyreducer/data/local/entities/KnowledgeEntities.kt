@@ -25,7 +25,7 @@ data class SavedPromptEntity(
     val category: PromptCategory = PromptCategory.AUFGABEN,
     /**
      * Vom Nutzer gewaehltes Gemini-Modell fuer agentic-AI-Ausfuehrungen.
-     * Beispiele: "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite".
+     * Beispiele: "gemini-2.5-pro", "gemini-3.8-flash", "gemini-2.5-flash-lite".
      * Default = Gemini 3.1 Flash Lite (Frank-Wunsch 2026-05-25: app-weites
      * Standard-Modell, schnell und guenstig).
      * Frank-Entscheidung 2026-05-21: kein Auto-Selector, immer manuell pro Prompt.

@@ -10,6 +10,7 @@ import de.frank.entropyreducer.data.remote.GeminiRequest
 import de.frank.entropyreducer.data.remote.Tool
 import de.frank.entropyreducer.data.repository.PromptRepository
 import de.frank.entropyreducer.data.repository.PromptToolPermissionRepository
+import de.frank.entropyreducer.data.settings.AppSettings
 import de.frank.entropyreducer.data.settings.EncryptedSecretsStore
 import de.frank.entropyreducer.domain.agentic.gates.ConfirmationGate
 import de.frank.entropyreducer.domain.agentic.gates.ConfirmationRequest
@@ -216,7 +217,7 @@ constructor(
                 val response =
                     try {
                         gemini.generateContent(
-                            model = prompt.model,
+                            model = AppSettings.aktuellesGeminiModell(prompt.model),
                             apiKey = apiKey,
                             request =
                                 GeminiRequest(

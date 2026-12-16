@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import de.frank.entropyreducer.data.local.entities.SavedPromptEntity
+import de.frank.entropyreducer.data.settings.AppSettings
 import de.frank.entropyreducer.domain.model.PromptCategory
 import de.frank.entropyreducer.presentation.components.CosmosScaffold
 import de.frank.entropyreducer.presentation.components.GlassCard
@@ -198,7 +199,7 @@ fun PromptsScreen(onBack: () -> Unit, vm: PromptsViewModel = hiltViewModel()) {
             initialName = p.name,
             initialContent = p.content,
             category = p.category,
-            initialModel = p.model,
+            initialModel = AppSettings.aktuellesGeminiModell(p.model),
             initialTrust = p.trustModeDefault,
             onSave = { name, content, model, trust ->
                 vm.save(
@@ -574,7 +575,7 @@ private val MODEL_OPTIONS =
     listOf(
         "gemini-3.1-flash-lite",
         "gemini-2.5-pro",
-        "gemini-2.5-flash",
+        "gemini-3.8-flash",
         "gemini-2.5-flash-lite",
     )
 
@@ -582,7 +583,7 @@ private fun modelLabel(model: String): String =
     when (model) {
         "gemini-3.1-flash-lite" -> "Gemini 3.1 Flash Lite (neueste Generation, schnell und guenstig)"
         "gemini-2.5-pro" -> "Gemini 2.5 Pro (gruendlich, teurer)"
-        "gemini-2.5-flash" -> "Gemini 2.5 Flash (schnell, ausreichend)"
+        "gemini-3.8-flash" -> "Gemini 3.8 Flash (schnell, ausreichend)"
         "gemini-2.5-flash-lite" -> "Gemini 2.5 Flash Lite (sehr schnell, einfache Aufgaben)"
         else -> model
     }

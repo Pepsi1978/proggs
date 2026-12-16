@@ -97,10 +97,9 @@ fun ModelsScreen(onBack: () -> Unit, vm: ModelsViewModel = hiltViewModel()) {
                             // Gemini 3.x — neueste Generation
                             "gemini-3-flash-preview",
                             "gemini-3.1-flash-lite",
+                            "gemini-3.8-flash",
                             // Gemini 2.x — bewaehrte Generation
-                            "gemini-2.5-flash",
                             "gemini-2.5-flash-lite",
-                            "gemini-2.0-flash",
                         ),
                     current = state.geminiModel,
                     onSelect = vm::setGemini,

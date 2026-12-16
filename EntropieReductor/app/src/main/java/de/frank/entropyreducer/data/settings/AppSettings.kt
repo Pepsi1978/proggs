@@ -40,7 +40,7 @@ class AppSettings @Inject constructor(
 
     /** Begriffe des Woerterbuchs als Rohtext. Noch nie gespeichert: die Vorbelegung. */
     val whisperVocabularyFlow: Flow<String> = ds.data.map { it[KEY_WHISPER_VOCABULARY] ?: STANDARD_WOERTERBUCH }
-    val geminiModelFlow: Flow<String> = ds.data.map { it[KEY_GEMINI_MODEL] ?: DEFAULT_GEMINI }
+    val geminiModelFlow: Flow<String> = ds.data.map { aktuellesGeminiModell(it[KEY_GEMINI_MODEL] ?: DEFAULT_GEMINI) }
     val transcriptionLanguageFlow: Flow<String> = ds.data.map { it[KEY_LANGUAGE] ?: "de" }
     val ttsVoiceFlow: Flow<String> = ds.data.map { it[KEY_TTS_VOICE] ?: "" }
 
@@ -679,5 +679,11 @@ class AppSettings @Inject constructor(
         // seine Auswahl ueber App-Updates hinweg — nur Neuinstallation oder Datenwipe
         // setzt zurueck auf diesen Default.
         const val DEFAULT_GEMINI = "gemini-3.1-flash-lite"
+
+        /** Abgelöste Gemini-Flash-Kennungen (gespeicherte Wahl, gespeicherte Prompts) ziehen auf das aktuelle Flash um. */
+        fun aktuellesGeminiModell(id: String): String = when (id) {
+            "gemini-2.0-flash", "gemini-2.5-flash" -> "gemini-3.8-flash"
+            else -> id
+        }
     }
 }

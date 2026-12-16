@@ -407,7 +407,7 @@ Alle API-Keys und OAuth-Tokens in EncryptedSharedPreferences.
 ### 6.2 KI-Modell-Auswahl
 
 - **Whisper-Modell** (Groq): Dropdown — `whisper-large-v3-turbo` (Standard), `whisper-large-v3`.
-- **Gemini-Modell**: Dropdown — `gemini-2.5-pro`, `gemini-2.5-flash` (Standard), `gemini-2.5-flash-lite`.
+- **Gemini-Modell**: Dropdown — `gemini-2.5-pro`, `gemini-3.8-flash` (Standard), `gemini-2.5-flash-lite`.
 - **TTS-Stimme**: Dropdown — beim ersten Verbinden mit Google TTS API alle deutschen Chirp-3-HD-Stimmen abrufen und anbieten. Falls keine spezifischen Chirp-3-HD-Stimmen für Deutsch verfügbar sind, fallback auf beste verfügbare Stimme der Kategorie `de-DE`.
 - **Sprache der Transkription**: `de` (Standard), `auto`.
 
