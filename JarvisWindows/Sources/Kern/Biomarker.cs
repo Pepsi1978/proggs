@@ -69,7 +69,8 @@ public sealed class BioDaten : Beobachtbar
         {
             if (JSON.Objekt(File.ReadAllBytes(datei)) is not { } o) return;
             if (o.Ganz("zeit") is { } z) Zuletzt = DateTimeOffset.FromUnixTimeMilliseconds(z).LocalDateTime;
-            if (o.Obj("verlauf") is { } v) foreach (var (k, w) in v) if (w is string s) verlaufRoh[k] = s;
+            // Nur heutige Größen: ein alter Eintrag (etwa bmi bis 1.0.55) würde sonst frischere Verläufe derselben Antwort überschreiben.
+            if (o.Obj("verlauf") is { } v) foreach (var (k, w) in v) if (w is string s && Groessen.Any(g => g.Id == k)) verlaufRoh[k] = s;
             if (o.Obj("katalog") is { } kn) foreach (var (k, w) in kn) if (w is string s2) katalogNamen[k] = s2;
             Uebernimm(o.Text("auswertung"));
             TagText = o.Text("tag");
