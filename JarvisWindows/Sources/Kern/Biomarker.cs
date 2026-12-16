@@ -28,7 +28,7 @@ public sealed class BioDaten : Beobachtbar
         new("tagesbelastung", "Tagesbelastung", "Aktivität"), new("energie_kcal", "Energie", "Aktivität"), new("schritte", "Schritte", "Aktivität"),
         new("atemfrequenz", "Atemfrequenz", "Körper"), new("hauttemperatur", "Hauttemperatur", "Körper"),
         new("oura_readiness", "Readiness (Oura)", "Oura"), new("oura_schlafscore", "Schlafscore (Oura)", "Oura"), new("oura_resilienz", "Resilienz (Oura)", "Oura"), new("oura_aktivitaet", "Aktivität (Oura)", "Oura"),
-        new("gewicht", "Gewicht", "Waage"), new("koerperfett", "Körperfett", "Waage"), new("muskelmasse", "Muskelmasse", "Waage"), new("viszeralfett", "Viszeralfett", "Waage"), new("bmi", "BMI", "Waage"), new("wasseranteil", "Wasseranteil", "Waage"),
+        new("gewicht", "Gewicht", "Waage"), new("koerperfett", "Körperfett", "Waage"), new("muskelmasse", "Muskelmasse", "Waage"), new("viszeralfett", "Viszeralfett", "Waage"), new("wasseranteil", "Wasseranteil", "Waage"),
     };
 
     /// <summary>Die Kerngrößen der Startkarte, wie BiomarkerStartKarte am Handy.</summary>
@@ -253,7 +253,7 @@ public sealed class BioDaten : Beobachtbar
         ["tagesbelastung"] = new[] { "Tagesbelastung (Strain)", "Tagesbelastung" }, ["energie_kcal"] = new[] { "Energieumsatz" }, ["schritte"] = new[] { "Schritte" },
         ["atemfrequenz"] = new[] { "Atemfrequenz" }, ["hauttemperatur"] = new[] { "Hauttemperatur" },
         ["oura_readiness"] = new[] { "Readiness" }, ["oura_schlafscore"] = new[] { "Schlafscore" }, ["oura_resilienz"] = new[] { "Resilienz" }, ["oura_aktivitaet"] = new[] { "Aktivitätsscore", "Aktivität" },
-        ["gewicht"] = new[] { "Gewicht" }, ["koerperfett"] = new[] { "Körperfett" }, ["muskelmasse"] = new[] { "Muskelmasse" }, ["viszeralfett"] = new[] { "Viszerales Fett" }, ["bmi"] = new[] { "BMI" }, ["wasseranteil"] = new[] { "Wasseranteil", "Körperwasser" },
+        ["gewicht"] = new[] { "Gewicht" }, ["koerperfett"] = new[] { "Körperfett" }, ["muskelmasse"] = new[] { "Muskelmasse" }, ["viszeralfett"] = new[] { "Viszerales Fett" }, ["wasseranteil"] = new[] { "Wasseranteil", "Körperwasser" },
     };
 
     private static bool Passt(string name, BioGroesse g)
