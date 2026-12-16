@@ -868,13 +868,17 @@ def reihenfolge_lesen(wert) -> list:
 PC_FRISCH_S = 45      # so lange nach seiner letzten Abfrage gilt der PC als da
 # Laufende Handy-Aufträge je Rechner (PcBruecke.fern): Nur Dialoge, die währenddessen aufgehen, gehen als Rückfrage aufs Handy
 # (Franks Vorgabe vom 16.12.2026: sitzt er selbst am Rechner, keine Fernwartungs-Fehlalarme). Ohne neue Meldung gilt ein Auftrag
-# FERN_AKTIV_S als laufend (lange Bauten und ein wartender Ja/Nein-Dialog melden sich minutenlang nicht), nach seinem Zugende
-# (FERN_ENDE) noch FERN_NACHLAUF_S. Danach öffnen ihn nur ein Nachtrag oder eine Rückfrage an Jarvis wieder, nicht verspätete
-# Schrittmeldungen (post läuft async) und nicht, was Frank am Rechner selbst in die Sitzung tippt.
+# FERN_AKTIV_S als laufend (lange Bauten und ein wartender Ja/Nein-Dialog melden sich minutenlang nicht), ein Auftrag ohne Hooks
+# (Codex, Kimi: nur die Abholung, höchstens ein „melde“) FERN_OHNE_HOOK_S. Nach dem Zugende (FERN_ENDE, auch ein gescheiterter
+# Start) noch FERN_NACHLAUF_S. Danach öffnen ihn ein Nachtrag, eine Rückfrage, das Weiterarbeiten nach einer Störung oder eine
+# Meldung eines Hooks, der erst nach dem Zugende begann (die Sitzung wachte von selbst auf, etwa nach einer Hintergrundaufgabe);
+# verspätete Schrittmeldungen des alten Zuges (post läuft async, hook_beginn davor) öffnen ihn nicht.
 FERN_AKTIV_S = 20 * 60
+FERN_OHNE_HOOK_S = 60 * 60
 FERN_NACHLAUF_S = 120
-FERN_ENDE = ("info", "fertig", "fehler")
-FERN_WIEDER = ("nachtrag", "frage")
+FERN_ENDE = ("info", "fertig", "fehler", "stoerung", "anmeldung")
+FERN_WIEDER = ("nachtrag", "frage", "weiter", "anmeldung_ok")
+FERN_DATEI = ZUSTAND.with_name("fernauftraege.json")
 RANG_SYSTEM = {"haupt": "windows", "power": "windows", "ersatz": "mac", "server": "server"}
 PC_HAUPT_LUECKE_S = 3  # so kurz nach einer Abfrage einer Bruecke gilt sie noch als „holt gleich ab“
 PC_WARTEN_S = 25      # eine Abfrage der Bruecke wartet hoechstens so lange auf einen Auftrag
@@ -1061,6 +1065,12 @@ class PcBruecke:
         # AUFTRAG-ID eines Handy-Auftrags -> {"rechner", "system", "kontakt", "ruht"} (Sekunden seit 1970, ruht = Zugende oder 0):
         # daran erkennt RechnerDialoge, ob ein Dialog zu einem Auftrag von Handy oder Tablet gehören kann (fern_aktiv).
         self.fern = {}
+        self._fern_gesichert = 0.0
+        try:
+            self.fern = {k: v for k, v in json.loads(FERN_DATEI.read_text("utf-8")).items()
+                         if isinstance(v, dict) and isinstance(v.get("kontakt"), (int, float))}
+        except Exception:
+            pass
         self._lade_nachtraege()
         self._lade_fragen()
         try:
@@ -1070,35 +1080,74 @@ class PcBruecke:
 
     # ---------------------------------------------------------------- Laufende Handy-Aufträge je Rechner
 
-    def _fern_merken(self, auftrag_id: str, rechner: str = "", system: str = "", stand: str = "") -> None:
-        """Abholung durch eine Brücke (stand leer) oder Meldung einer Auftragssitzung. Lokale Sitzungen kommen hier nie an."""
+    def _fern_merken(self, auftrag_id: str, rechner: str = "", system: str = "", stand: str = "", beginn: int = 0,
+                     abholung: bool = False) -> None:
+        """Abholung durch eine Brücke (abholung), Meldung einer Auftragssitzung (stand, beginn = hook_beginn) oder Ausgang der
+        Quittung. Lokale Sitzungen kommen hier nie an."""
         auftrag_id = auftrag_id.strip().upper()
         if not auftrag_id:
             return
         jetzt = time.time()
         e = self.fern.get(auftrag_id)
+        vorher = None if e is None else {k: v for k, v in e.items() if k != "kontakt"}
         if e is None:
-            e = self.fern[auftrag_id] = {"rechner": "", "system": "", "kontakt": jetzt, "ruht": 0.0}
-        if rechner:
+            # Unbekannt und kein Neubeginn (älter als ein Tag): ruhend anlegen. Sonst öffnete ein „laeuft“ aus einem Terminal,
+            # das seit Tagen offen steht, 20 Minuten lang jeden Dialog, den Frank am Rechner selbst öffnet.
+            ruht = 0.0 if abholung or stand in FERN_WIEDER else jetzt - FERN_NACHLAUF_S
+            e = self.fern[auftrag_id] = {"rechner": "", "system": "", "kontakt": jetzt, "ruht": ruht, "ruht_beginn": beginn,
+                                         "hook": not abholung}
+        elif abholung:
+            e["ruht"], e["kontakt"] = 0.0, jetzt
+        elif stand in FERN_ENDE:
+            e["ruht"], e["ruht_beginn"], e["kontakt"] = jetzt, beginn, jetzt
+        elif not e["ruht"] or stand in FERN_WIEDER or (beginn and beginn > int(e.get("ruht_beginn") or 0)):
+            e["ruht"], e["kontakt"] = 0.0, jetzt
+        # Der Name der Brücke gilt (wie der des Dialogwächters); der Hook kann über JARVIS_RECHNER einen anderen tragen.
+        if rechner and (abholung or not e["rechner"]):
             e["rechner"] = rechner[:60]
         if system:
             e["system"] = system
-        if stand in FERN_ENDE:
-            e["ruht"], e["kontakt"] = jetzt, jetzt
-        elif not e["ruht"] or stand in FERN_WIEDER or not stand:
-            e["ruht"], e["kontakt"] = 0.0, jetzt
-        self.fern = {k: v for k, v in self.fern.items() if jetzt - v["kontakt"] < 86400}
+        if stand and not abholung:
+            e["hook"] = True
+        if vorher != {k: v for k, v in e.items() if k != "kontakt"} or jetzt - self._fern_gesichert > 60:
+            self.fern = {k: v for k, v in self.fern.items() if jetzt - v["kontakt"] < 86400}
+            self._fern_sichern()
+
+    def _fern_sichern(self) -> None:
+        """Übersteht einen Neustart des Relays: Sonst blieb ein Dialog, der gleich danach aufging, für immer still."""
+        self._fern_gesichert = time.time()
+        try:
+            zwischen = FERN_DATEI.with_suffix(".neu")
+            zwischen.write_text(json.dumps(self.fern, ensure_ascii=False), "utf-8")
+            os.replace(zwischen, FERN_DATEI)
+        except Exception as fehler:
+            log.warning("fernauftraege.json nicht geschrieben: %s", fehler)
+
+    @staticmethod
+    def _gleicher_rechner(a: str, b: str) -> bool:
+        """Windows: Die Brücke meldet COMPUTERNAME (NetBIOS, höchstens 15 Zeichen, groß), der Wächter den Hostnamen."""
+        a, b = a.strip().casefold(), b.strip().casefold()
+        if not a or not b:
+            return False
+        kurz, lang = sorted((a, b), key=len)
+        return a == b or (len(kurz) == 15 and lang.startswith(kurz))
 
     def fern_aktiv(self, name: str, system: str) -> bool:
-        """Läuft gerade ein Auftrag von Handy oder Tablet auf diesem Rechner? Zugeordnet nach dem Rechnernamen (Brücke, Hook und
-        Dialogwächter nehmen denselben: ComputerName am Mac, COMPUTERNAME am Windows-PC), sonst nach dem Platz der Brücke."""
-        jetzt, name = time.time(), name.strip().casefold()
+        """Läuft gerade ein Auftrag von Handy oder Tablet auf diesem Rechner? Zugeordnet nach dem Rechnernamen (Brücke und
+        Dialogwächter: ComputerName am Mac, COMPUTERNAME bzw. Hostname am Windows-PC); nach dem Platz der Brücke nur, wenn ein
+        Name fehlt (mehrere Windows-PCs teilen sich das System)."""
+        jetzt = time.time()
         for e in self.fern.values():
             if e["ruht"]:
                 aktiv = jetzt - e["ruht"] < FERN_NACHLAUF_S
             else:
-                aktiv = jetzt - e["kontakt"] < FERN_AKTIV_S
-            if aktiv and ((name and e["rechner"].strip().casefold() == name) or (system and e["system"] == system)):
+                aktiv = jetzt - e["kontakt"] < (FERN_AKTIV_S if e.get("hook") else FERN_OHNE_HOOK_S)
+            if not aktiv:
+                continue
+            if name.strip() and e["rechner"]:
+                if self._gleicher_rechner(name, e["rechner"]):
+                    return True
+            elif system and e["system"] == system:
                 return True
         return False
 
@@ -1517,7 +1566,7 @@ class PcBruecke:
             self.rechner = rechner
             self.zugestellt_an[auftrag["id"]] = rechner
             self.abgeholt[auftrag["id"]] = auftrag
-            self._fern_merken(str(auftrag.get("nummer") or ""), rechner, RANG_SYSTEM.get(rang, ""))
+            self._fern_merken(str(auftrag.get("nummer") or ""), rechner, RANG_SYSTEM.get(rang, ""), abholung=True)
             return web.json_response(auftrag)
 
     async def quittung(self, request: web.Request) -> web.Response:
@@ -1548,6 +1597,9 @@ class PcBruecke:
                 return web.json_response({"angenommen": True, "weitergegeben": True})
         if wartend is not None and not wartend.done():
             wartend.set_result(daten)
+        # Nicht gestartet: Der Auftrag läuft nicht, Dialoge am Rechner (etwa Franks /login) gehören nicht zu ihm.
+        if abgeholt is not None and (not daten.get("ok") or daten.get("anmeldung_fehlt")):
+            self._fern_merken(str(abgeholt.get("nummer") or ""), stand="fehler")
         # Die Quittung kommt nach der frischen Pruefung vor dem Start: nur den Anmeldestand merken (die Erreichbarkeit
         # zaehlt allein ueber die Abfragen, sonst gaelte der Hauptrechner kurz als „holt gleich ab“).
         rechner = request.headers.get("X-Jarvis-Rechner", "")[:60]
@@ -1656,6 +1708,7 @@ class PcBruecke:
             return
         if quittung is None:
             log.info("Auch spaet keine Quittung vom PC")
+            self._fern_merken(auftrag_id, stand="fehler")
             meldung = {"stand": "fehler", "schritt": f"{rechner} hat den Start auch nach über drei Minuten nicht bestätigt, und die Sitzung "
                                                       "hat sich nicht gemeldet: vermutlich nicht gestartet. Bitte am PC nachsehen, bevor du neu startest."}
         else:
@@ -1689,7 +1742,11 @@ class PcBruecke:
         if daten.get("rechner"):
             self.kontakt_rechner[auftrag_id] = str(daten["rechner"])[:60]
         if not daten.get("lokal"):
-            self._fern_merken(auftrag_id, str(daten.get("rechner") or ""), stand=str(daten.get("stand") or ""))
+            try:
+                beginn = int(daten.get("hook_beginn") or 0)
+            except (TypeError, ValueError):
+                beginn = 0
+            self._fern_merken(auftrag_id, str(daten.get("rechner") or ""), stand=str(daten.get("stand") or ""), beginn=beginn)
         self._anmeldung_aus_meldung(auftrag_id, daten)
         if daten.get("stand") == "nachtrag" and isinstance(daten.get("nachtrag_ids"), list):
             self._quittiert(auftrag_id, daten["nachtrag_ids"])
@@ -2626,14 +2683,19 @@ class RechnerDialoge:
         self.datei = datei
         self.rechner = {}      # adresse -> {adresse, name, system, gesperrt, ax, puls_s, dialoge, zeit} (Rohstand des Wächters)
         self.antworten = {}    # adresse -> {dialog-id: "ja" | "nein"}
-        self.gesehen = {}      # adresse -> [dialog-id] aller offenen Dialoge, die schon bewertet sind
-        self.freigabe = {}     # adresse -> [dialog-id] der offenen Dialoge, die während eines Handy-Auftrags aufgingen
+        # adresse -> {dialog-id: zuletzt gesehen}: schon bewertete Dialoge bzw. die davon freigegebenen (während eines Handy-Auftrags
+        # aufgegangen). Fehlt einer kurz (Wächter neu gestartet, Funkloch), bleibt seine Bewertung so lange wie die Erreichbarkeit.
+        self.gesehen = {}
+        self.freigabe = {}
         self.erreichbar = {}   # adresse -> zuletzt gemeldete Erreichbarkeit
         self._schreibsperre = asyncio.Lock()
         try:
             d = json.loads(datei.read_text("utf-8"))
             self.rechner, self.antworten = d.get("rechner") or {}, d.get("antworten") or {}
-            self.gesehen, self.freigabe = d.get("gesehen") or {}, d.get("freigabe") or {}
+            jetzt = time.time()
+            # Ältere Fassung: Listen statt Zeiten.
+            self.gesehen, self.freigabe = ({a: (dict.fromkeys(w, jetzt) if isinstance(w, list) else dict(w)) for a, w in (d.get(f) or {}).items()}
+                                           for f in ("gesehen", "freigabe"))
         except Exception:
             pass
 
@@ -2657,25 +2719,33 @@ class RechnerDialoge:
 
     def _sichtbar(self, adresse: str) -> list:
         """Die Dialoge, die die Geräte von diesem Rechner sehen: nur freigegebene (siehe Klassenkopf)."""
-        frei = set(self.freigabe.get(adresse) or [])
+        frei = self.freigabe.get(adresse) or {}
         return [d for d in (self.rechner.get(adresse) or {}).get("dialoge") or [] if d["id"] in frei]
 
     def _bewerten(self, adresse: str, r: dict) -> bool:
-        """Neu aufgegangene Dialoge einmal bewerten: freigeben, wenn gerade ein Handy-Auftrag auf diesem Rechner läuft.
-        Geschlossene fallen aus beiden Listen, ein später wieder geöffnetes Fenster wird neu bewertet. True = Listen geändert."""
+        """Neu aufgegangene Dialoge einmal bewerten: freigeben, wenn gerade ein Handy-Auftrag auf diesem Rechner läuft. Eine
+        Bewertung gilt, bis der Dialog länger fehlt, als der Rechner als erreichbar gilt; ein danach wieder geöffnetes Fenster
+        wird neu bewertet. True = die Menge der bewerteten oder freigegebenen Dialoge hat sich geändert (dann sichern)."""
+        jetzt = time.time()
+        halten = 3 * max(10, int(r.get("puls_s") or 30)) + 5
         offen = [d["id"] for d in r.get("dialoge") or []]
-        bisher = set(self.gesehen.get(adresse) or [])
-        frei = [i for i in self.freigabe.get(adresse) or [] if i in offen]
-        neu = [i for i in offen if i not in bisher]
+        gesehen = dict(self.gesehen.get(adresse) or {})
+        frei = dict(self.freigabe.get(adresse) or {})
+        vorher = (set(gesehen), set(frei))
+        neu = [i for i in offen if i not in gesehen]
         if neu:
             if r.get("system") == "server" or (self.pc is not None and self.pc.fern_aktiv(str(r.get("name") or ""), str(r.get("system") or ""))):
-                frei += neu
+                frei.update(dict.fromkeys(neu, jetzt))
                 log.info("Dialoge %s (%s): %d neu während eines Handy-Auftrags, gehen an die Geräte", adresse, r.get("name"), len(neu))
             else:
                 log.info("Dialoge %s (%s): %d neu ohne laufenden Handy-Auftrag, bleiben still", adresse, r.get("name"), len(neu))
-        alt = (self.gesehen.get(adresse) or [], self.freigabe.get(adresse) or [])
-        self.gesehen[adresse], self.freigabe[adresse] = offen, frei
-        return alt != (offen, frei)
+        for i in offen:
+            gesehen[i] = jetzt
+            if i in frei:
+                frei[i] = jetzt
+        self.gesehen[adresse] = {i: t for i, t in gesehen.items() if jetzt - t <= halten}
+        self.freigabe[adresse] = {i: t for i, t in frei.items() if jetzt - t <= halten}
+        return vorher != (set(self.gesehen[adresse]), set(self.freigabe[adresse]))
 
     def stand(self) -> dict:
         jetzt = time.time()
