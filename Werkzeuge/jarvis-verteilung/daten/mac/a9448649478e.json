@@ -5,9 +5,10 @@
  "quellen": [
   "windows"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Schon in JarvisMac: ladeSpeicher übernimmt nur Verläufe heutiger Größen (Biomarker.swift)",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-16T16:41:59+01:00",
- "versuch": 1
+ "zeit": "2026-12-16T16:49:19+01:00"
 }
