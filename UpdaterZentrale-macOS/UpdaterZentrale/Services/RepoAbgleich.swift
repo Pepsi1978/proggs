@@ -131,10 +131,28 @@ actor RepoAbgleich {
         let mitStash = await Kommandozeile.ausfuehren(git, ["merge", "--ff-only", "--quiet", "--autostash", "@{u}"],
                                                       zeitlimit: vorspulZeitlimit, arbeitsverzeichnis: wurzel)
         // git meldet hier Erfolg: Der Baum steht auf dem Upstream, die lokalen Aenderungen warten im Stash.
-        if mitStash.exitCode == 0, meldetStashKonflikt(mitStash.ausgabe) {
+        // Entschieden an den ungemergten Dateien, nicht nur am Wortlaut: git 2.56 sagt "applying them resulted
+        // in conflicts" statt "safe in the stash" (Windows 1.3.125/1.3.127).
+        let konflikt: Bool
+        if mitStash.exitCode == 0 {
+            if meldetStashKonflikt(mitStash.ausgabe) {
+                konflikt = true
+            } else {
+                konflikt = !(await konfliktDateien(wurzel)).isEmpty
+            }
+        } else {
+            konflikt = false
+        }
+        if konflikt {
             // Kollidierten nur Laufzeitdateien und sind sie aufgeloest, ist der Stash vollstaendig angewendet:
             // dann ist das Vorspulen gelungen, und der Stash-Eintrag waere nur noch eine doppelte Kopie.
-            if await laufzeitdateienEntkonflikten(wurzel, protokoll) {
+            // Verworfen nur, wenn oben wirklich dieser Autostash liegt -- sonst haelt er vielleicht die
+            // einzige Kopie der lokalen Arbeit oder ist ein aelterer Stash von jemand anderem.
+            if await laufzeitdateienEntkonflikten(wurzel, protokoll), await autostashOben(wurzel) {
+                // Ein kollidiertes Anwenden laesst die sauber gemergten Pfade vorgemerkt; ein sauberer Autostash
+                // nicht. Sonst nimmt ein `git commit` ohne Pfade einer parallelen Sitzung sie mit.
+                _ = await Kommandozeile.ausfuehren(git, ["reset", "--quiet"],
+                                                   zeitlimit: 120, arbeitsverzeichnis: wurzel)
                 _ = await Kommandozeile.ausfuehren(git, ["stash", "drop", "--quiet"],
                                                    zeitlimit: 120, arbeitsverzeichnis: wurzel)
                 berichten(protokoll, "repo.laufzeitdatei", "Nur Laufzeitdateien kollidierten, der Autostash ist vollständig übernommen.")
@@ -182,6 +200,21 @@ actor RepoAbgleich {
         return text.split(separator: "\n")
             .map { teil in teil.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { zeile in !zeile.isEmpty && !hinweise.contains { hinweis in zeile.lowercased().hasPrefix(hinweis) } }
+    }
+
+    /// Die ungemergten Pfade; leer, wenn es keine gibt oder git es nicht sagen kann.
+    private static func konfliktDateien(_ wurzel: String) async -> [String] {
+        let offen = await Kommandozeile.ausfuehren("/usr/bin/git", ["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=U"],
+                                                   zeitlimit: 120, arbeitsverzeichnis: wurzel)
+        return offen.exitCode == 0 && !offen.abgelaufen ? gitZeilen(offen.ausgabe) : []
+    }
+
+    /// Ob der oberste Stash-Eintrag der Autostash von `merge --autostash` ist.
+    private static func autostashOben(_ wurzel: String) async -> Bool {
+        let oben = await Kommandozeile.ausfuehren("/usr/bin/git", ["stash", "list", "-1", "--format=%gs"],
+                                                  zeitlimit: 120, arbeitsverzeichnis: wurzel)
+        guard oben.exitCode == 0, !oben.abgelaufen, let eintrag = gitZeilen(oben.ausgabe).first else { return false }
+        return eintrag.localizedCaseInsensitiveContains("autostash")
     }
 
     private static func istObjektId(_ zeile: String) -> Bool {
@@ -358,11 +391,12 @@ actor RepoAbgleich {
     /// - Returns: true, wenn danach kein Konflikt mehr offen ist (alle waren Laufzeitdateien).
     private static func laufzeitdateienEntkonflikten(_ wurzel: String, _ protokoll: Fortschritt?) async -> Bool {
         let git = "/usr/bin/git"
-        let offen = await Kommandozeile.ausfuehren(git, ["diff", "--name-only", "--diff-filter=U"],
-                                                   zeitlimit: 120, arbeitsverzeichnis: wurzel)
-        guard offen.exitCode == 0 else { return false }
+        let offen = await konfliktDateien(wurzel)
+        // Nichts aufgeloest ist kein Beweis, dass der Stash angewendet wurde (git behaelt ihn nach einem
+        // gescheiterten Anwenden): dann bleibt er liegen (Windows 1.3.127).
+        guard !offen.isEmpty else { return false }
         var alleGeloest = true
-        for zeile in pfade(offen.ausgabe) {
+        for zeile in Set(offen) {
             guard laufzeitdateien.contains(zeile) else { alleGeloest = false; continue }
             let lokal = await Kommandozeile.ausfuehren(git, ["checkout", "--theirs", "--", zeile],
                                                        zeitlimit: 120, arbeitsverzeichnis: wurzel)
