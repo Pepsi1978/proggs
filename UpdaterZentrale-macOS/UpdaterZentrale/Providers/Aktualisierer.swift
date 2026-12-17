@@ -47,6 +47,10 @@ protocol Aktualisierer: Sendable {
 enum Laufart {
     @TaskLocal static var manuell = false
 
+    /// Einzelner Start aus Jarvis („Manuelle Updates“): Homebrew-Katalog vor der Vorpruefung auffrischen. Das tut sonst nur die
+    /// Gesamtpruefung, und `brew info` laese einen womoeglich Tage alten Tap und meldete faelschlich „aktuell“.
+    @TaskLocal static var frischerKatalog = false
+
     /// Die Argumente fuer `<skript> starten`, je nach Laufart.
     static var startArgumente: [String] { manuell ? ["starten", "--manuell"] : ["starten"] }
 }

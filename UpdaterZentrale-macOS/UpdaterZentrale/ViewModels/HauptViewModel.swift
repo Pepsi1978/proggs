@@ -540,8 +540,9 @@ final class HauptViewModel {
         }
         katalogAuffrischen()
         if let hindernis = p.manuellHindernis { return ([], false, hindernis, "abgewiesen") }
-        // Wie beim Einzel-Update: nie vor einer offenen Voraussetzung (npm nach Node.js). Eigene Werkzeuge prüfen einander selbst.
-        if !p.istEigenesWerkzeug, p.hatUpdate, let vor = programme.first(where: { v in
+        // Wie beim Einzel-Update: nie vor einer offenen Voraussetzung (npm nach Node.js). Auch ohne angezeigtes Update, denn der
+        // Lauf prüft frisch und kann eines finden. Eigene Werkzeuge prüfen einander selbst.
+        if !p.istEigenesWerkzeug, let vor = programme.first(where: { v in
             v !== p && einzelMoeglich(v) && p.eintrag.nach.contains { $0.lowercased() == v.eintrag.id.lowercased() }
         }) {
             return ([], false, "Wartet auf das Update von \(vor.name) – das zuerst ausführen.", "abgewiesen")
@@ -551,16 +552,23 @@ final class HauptViewModel {
 
     /// Ergebnis eines Werkzeuglaufs für Jarvis: Phase (fertig, abgewiesen = nichts geändert, fehler) und kurzer Text.
     static func manuellErgebnis(_ p: ProgrammViewModel, _ b: UpdateBericht) -> (phase: String, text: String) {
-        let sitzung = ProgrammViewModel.istSitzungsArt(p.eintrag.art)
         switch b.ergebnis {
         case .erfolgreich:
-            if sitzung { return ("fertig", "Sitzung am Mac gestartet, sie arbeitet dort weiter.") }
+            // Ohne gezählte Aufrufe ist es die nachträgliche Bestätigung eines abgelegten Updates (`ausstehendesPruefen`).
+            if ProgrammViewModel.istSitzungsArt(p.eintrag.art) {
+                return ("fertig", b.updateAufrufe == nil && !b.meldung.istLeer ? b.meldung : "Sitzung am Mac gestartet.")
+            }
             return ("fertig", b.versionNachher.istLeer ? "Erfolgreich ausgeführt." : "Erfolgreich, jetzt " + b.versionNachher + ".")
         case .bereitsAktuell:
             return ("fertig", p.istEigenesWerkzeug && !b.meldung.istLeer ? b.meldung : "Geprüft, bereits aktuell.")
         case .ausstehend:
-            return ("fertig", sitzung ? "Sitzung am Mac gestartet, sie arbeitet dort weiter." : b.meldung)
+            return ("fertig", b.meldung)
         case .abgebrochen:
+            // „Nichts geändert“ nur, wenn es stimmt: Ein am Mac abgebrochener Installer kann schon etwas ersetzt haben.
+            let aufrufe = b.updateAufrufe ?? 0
+            if aufrufe > 0 && (b.ohneAutoUebergabe || b.versionVorher != b.versionNachher) {
+                return ("abgewiesen", "Während des Laufs abgebrochen, der Stand kann verändert sein. " + b.meldung)
+            }
             return ("abgewiesen", "Nichts geändert" + (b.meldung.istLeer ? "." : ": " + b.meldung))
         case .fehlgeschlagen, .nichtVerifiziert:
             return ("fehler", grund(b))

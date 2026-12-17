@@ -141,12 +141,12 @@ object MacUpdateZentrale {
     /** Werkzeug des letzten Starts aus „Manuelle Updates“ von diesem Gerät; Meldungen und Abweisungen stehen dann dort. */
     val manuellId = MutableStateFlow<String?>(null)
 
-    /** Ein Werkzeug von Hand starten, auch ohne erkanntes Update (Reiter „Manuelle Updates“). */
-    fun manuell(context: Context, id: String) {
+    /** Ein Werkzeug von Hand starten, auch ohne erkanntes Update (Reiter „Manuelle Updates“). [bestaetigt]: Frank hat die Warnung mit Ja beantwortet. */
+    fun manuell(context: Context, id: String, bestaetigt: Boolean) {
         if (sendet.value != null || id.isBlank()) return
         manuellId.value = id
         einzelZeit = System.currentTimeMillis()
-        senden(context, "manuell", JSONObject().put("id", id))
+        senden(context, "manuell", JSONObject().put("id", id).put("bestaetigt", bestaetigt))
     }
 
     val cliSendet = MutableStateFlow<String?>(null)
@@ -531,7 +531,7 @@ private fun ManuellAbschnitt(m: ManuellLage, offen: Boolean, umschalten: () -> U
         Column {
             Text("Startet genau ein Werkzeug am Mac, auch ohne erkanntes Update. Eigene Werkzeuge laufen unabhängig vom Zeitplan, alle anderen " +
                 "prüfen frisch und installieren nur, was wirklich neu ist.", color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-            if (s != null && werkzeuge.isEmpty()) Hinweis("Die Updater-Zentrale am Mac meldet noch keine Werkzeugliste. Nötig ist Version 1.0.100 oder neuer.", WARNFARBE)
+            if (s != null && werkzeuge.isEmpty()) Hinweis("Die Updater-Zentrale am Mac meldet noch keine Werkzeugliste. Nötig ist Version 1.0.101 oder neuer.", WARNFARBE)
             if (m.beendet && vorgang != null) Hinweis("Die Update-Zentrale am Mac wurde während des Vorgangs beendet. Das Ergebnis ist unklar.", WARNFARBE)
             if (m.abgerissen) Hinweis("Keine Rückmeldung vom MacBook. Der Stand ist unklar; es wird nichts erneut gestartet.", f.gefahr)
             if (m.freigabe.isNotBlank()) Hinweis("Lokale Freigabe am Mac nötig – ${m.freigabe}", WARNFARBE)
@@ -547,7 +547,7 @@ private fun ManuellAbschnitt(m: ManuellLage, offen: Boolean, umschalten: () -> U
                         Modifier.size(22.dp).graphicsLayer { rotationZ = if (auf) 180f else 0f }, tint = f.primaer)
                 }
                 if (auf) liste.forEach { w ->
-                    WerkzeugKarte(w, m, vorgang) { if (w.optBoolean("kritisch")) frage = w else MacUpdateZentrale.manuell(context, w.optString("id")) }
+                    WerkzeugKarte(w, m, vorgang) { if (w.optBoolean("kritisch")) frage = w else MacUpdateZentrale.manuell(context, w.optString("id"), bestaetigt = false) }
                 }
             }
         }
@@ -560,7 +560,7 @@ private fun ManuellAbschnitt(m: ManuellLage, offen: Boolean, umschalten: () -> U
             text = { Text(listOf(w.optString("grund"), "Laufende Programmierarbeit kann unterbrochen werden.",
                 if (w.optBoolean("rueckfrage")) "Am Mac fragt danach noch ein Ja/Nein-Fenster; ohne Ja dort ändert sich nichts." else "")
                 .filter { it.isNotBlank() }.joinToString(" ")) },
-            confirmButton = { TextButton({ frage = null; MacUpdateZentrale.manuell(context, w.optString("id")) }) { Text("Ja") } },
+            confirmButton = { TextButton({ frage = null; MacUpdateZentrale.manuell(context, w.optString("id"), bestaetigt = true) }) { Text("Ja") } },
             dismissButton = { TextButton({ frage = null }) { Text("Nein") } },
         )
     }

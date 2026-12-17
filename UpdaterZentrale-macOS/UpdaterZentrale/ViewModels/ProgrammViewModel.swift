@@ -239,10 +239,9 @@ final class ProgrammViewModel {
     /// app-weite Sperre, die zeigt der Stand getrennt. Installieren bleibt ein Klick am Mac (`installieren`).
     var manuellHindernis: String? {
         if aktualisierer == nil { return "Unbekannte Update-Art: \(eintrag.art)" }
-        if uebernahmeOffen {
-            return Self.istSitzungsArt(eintrag.art) ? "Eine Sitzung am Mac arbeitet noch daran."
-                : "Schon installiert – wird nach einem Neustart des Programms aktiv."
-        }
+        // Wie `hatUpdate`: Ein neueres Angebot bleibt startbar, und Sitzungskarten haben ihre eigene Sperre gegen eine zweite
+        // Sitzung -- sonst hielte eine abgestuerzte Sitzung das Werkzeug bis zu sieben Tage fest.
+        if gleichesUpdateAusstehend { return "Schon installiert – wird nach einem Neustart des Programms aktiv." }
         if updateUebergeben { return "Dieses Update bearbeitet schon eine CLI-Sitzung am Mac." }
         if zustand == .nichtInstalliert { return "Nicht installiert – Installieren geht nur am Mac." }
         return nil
@@ -688,6 +687,13 @@ final class ProgrammViewModel {
             let angebotVorher = self.verfuegbareVersion
             let pfadVorLauf = self.eintrag.zielPfad
             let kette = UpdateKette(aktualisierer, self.eintrag, fortschritt) { self.statusText = $0 }
+            if Laufart.frischerKatalog && self.eintrag.art.lowercased() == "brew" {
+                self.statusText = "Homebrew-Katalog wird aufgefrischt …"
+                let frisch = await Kommandozeile.ausfuehren(Pfade.brew, ["update", "--quiet"], zeitlimit: 300)
+                if frisch.abgelaufen || frisch.exitCode != 0 {
+                    fortschritt.berichte("⚠ brew update ist gescheitert – geprüft wird gegen den vorhandenen Katalog.")
+                }
+            }
             let (vorher, vorPruefung) = await kette.vorpruefen()
             Protokollierung.laufBeginnen(self.eintrag, befehl: self.befehlsBeschreibung(),
                                          fingerabdruckVorher: vorher)
@@ -819,6 +825,11 @@ final class ProgrammViewModel {
             if bericht.ergebnis == .erfolgreich || bericht.ergebnis == .ausstehend,
                let messwert = Protokollierung.messwert(bericht) {
                 self.dauernSetzen(self.dauern + [messwert])
+            }
+            // Manueller Start ohne offenes Update, bei dem nichts zu tun war oder Frank „Nein“ sagte: Die Karte bleibt beim Befund
+            // der Vorpruefung. Als „abgebrochen“ boete die Update-Zentrale sonst ein gescheitertes Update an, das es nie gab.
+            if Laufart.manuell && !nutzerAbbruch && ende.ergebnis == .abgebrochen && vorPruefung.zustand == .aktuell {
+                return vorPruefung
             }
             return ende.fuerKarte
         }

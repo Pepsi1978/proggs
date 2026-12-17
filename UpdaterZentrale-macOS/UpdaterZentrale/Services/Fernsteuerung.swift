@@ -4,7 +4,7 @@ import Foundation
 /// (`Jarvis/werkzeuge/pc-bruecke/jarvis_pc_bruecke.py`). Dateibasiert, damit die laufende Einzelinstanz erreichbar ist:
 ///
 /// * Die Brücke legt je Auftrag `fern/auftraege/<kennung>.json` ab (`{"kennung", "art"}`, art = pruefen,
-///   unkritisch, kritisch, einzeln mit `id` des Programms oder manuell mit `id` eines Werkzeugs, auch ohne offenes Update). Die App liest den Ordner jede Sekunde, führt jede Kennung höchstens einmal aus und löscht die Datei.
+///   unkritisch, kritisch, einzeln mit `id` des Programms oder manuell mit `id` eines Werkzeugs, auch ohne offenes Update, und `bestaetigt` nach Franks Ja). Die App liest den Ordner jede Sekunde, führt jede Kennung höchstens einmal aus und löscht die Datei.
 /// * Die App schreibt `fern/stand.json`: Prüf- und Installationsstatus, offene Updates in zwei Gruppen (CLI-kritisch nach
 ///   `ProgrammEintrag.istCliKritisch`), offene Fenster am Mac (lokale Freigabe), nötige Neustarts und den Fernvorgang samt Ergebnis.
 ///   Dazu `werkzeuge`: alle Karten des Katalogs für den Reiter „Manuelle Updates“, je mit Hindernis und letztem Ergebnis.
@@ -62,7 +62,7 @@ final class Fernsteuerung {
         auftraegeLesen()
         if fortsetzungOffen, let modell, modell.erstePruefungFertig, !modell.belegt {
             fortsetzungOffen = false
-            abschliessen()
+            abschliessen(nachNeustart: true)
         }
         standSchreiben(erzwingen: false)
     }
@@ -82,7 +82,8 @@ final class Fernsteuerung {
             erledigt = Array(erledigt.suffix(50))
             Diagnose.ereignis(.info, "fern", "fern.auftrag", "Auftrag aus Jarvis: \(art) (\(kennung))")
             let id = a["id"] as? String ?? ""
-            Task { await ausfuehren(kennung, art, id) }
+            let bestaetigt = a["bestaetigt"] as? Bool ?? false
+            Task { await ausfuehren(kennung, art, id, bestaetigt: bestaetigt) }
         }
     }
 
@@ -118,7 +119,7 @@ final class Fernsteuerung {
         return false
     }
 
-    private func ausfuehren(_ kennung: String, _ art: String, _ id: String = "") async {
+    private func ausfuehren(_ kennung: String, _ art: String, _ id: String = "", bestaetigt: Bool = false) async {
         guard let modell else { return }
         switch art {
         case "pruefen":
@@ -199,8 +200,15 @@ final class Fernsteuerung {
                 return setzen(["phase": m.phase, "ids": [String](), "ergebnisse": [[String: Any]](), "text": grund, "ende": jetzt])
             }
             let kritisch = m.plan.contains { $0.programm.eintrag.istCliKritisch }
+            // Der Katalog wurde eben aufgefrischt: Gilt das Werkzeug erst jetzt als kritisch, hat Frank am Handy kein Ja gegeben.
+            guard !kritisch || bestaetigt else {
+                return setzen(["phase": "abgewiesen", "ids": [String](), "ergebnisse": [[String: Any]](), "ende": jetzt,
+                               "text": "Das Werkzeug ist CLI-kritisch und wurde nicht bestätigt – bitte noch einmal starten und mit Ja bestätigen."])
+            }
             setzen(["ids": m.plan.map(\.programm.eintrag.id), "kritisch": kritisch, "text": "\(name) läuft …"])
-            await Laufart.$manuell.withValue(m.manuell) { await modell.fernInstallieren(m.plan, kritisch: kritisch) }
+            await Laufart.$manuell.withValue(m.manuell) {
+                await Laufart.$frischerKatalog.withValue(true) { await modell.fernInstallieren(m.plan, kritisch: kritisch) }
+            }
             abschliessen()
         default:
             abweisen(kennung, art, "Unbekannter Auftrag.")
@@ -215,11 +223,14 @@ final class Fernsteuerung {
     }
 
     /// Wertet die Berichte der Karten aus, die seit Beginn des Vorgangs geschrieben wurden.
-    private func abschliessen() {
+    /// `nachNeustart`: Die App endete mitten im Vorgang; ohne Bericht ist dann offen, wie weit der Lauf kam.
+    private func abschliessen(nachNeustart: Bool = false) {
         guard let modell, let ids = vorgang?["ids"] as? [String] else { return }
         let beginn = Date(timeIntervalSince1970: vorgang?["beginn"] as? Double ?? 0)
         if vorgang?["art"] as? String == "manuell" {
-            var e = (phase: "fehler", text: "Nicht gelaufen – das Programm war beschäftigt oder der Lauf wurde nicht gestartet.")
+            var e = nachNeustart
+                ? (phase: "unklar", text: "Die Update-Zentrale wurde während des Laufs beendet. Das Ergebnis ist unklar, bitte neu prüfen.")
+                : (phase: "fehler", text: "Nicht gelaufen – das Programm war beschäftigt oder der Lauf wurde nicht gestartet.")
             if let p = modell.programme.first(where: { $0.eintrag.id == ids.first }), let b = p.letzterBericht,
                b.zeit >= beginn.addingTimeInterval(-5) { e = HauptViewModel.manuellErgebnis(p, b) }
             return setzen(["phase": e.phase, "text": kurz(e.text, 300), "ergebnisse": [[String: Any]](), "ende": jetzt])

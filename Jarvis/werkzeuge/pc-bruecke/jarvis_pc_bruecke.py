@@ -792,6 +792,8 @@ def uz_befehl(befehl: dict) -> None:
         datei = {"kennung": kennung, "art": art}
         if art in ("einzeln", "manuell"):
             datei["id"] = str(befehl.get("id") or "")
+        if art == "manuell":
+            datei["bestaetigt"] = befehl.get("bestaetigt") is True
         zwischen.write_text(json.dumps(datei), "utf-8")
         os.replace(zwischen, UZ_ORDNER / "auftraege" / f"{kennung}.json")
         schreib(f"Update-Zentrale: Auftrag {art} ({kennung})")

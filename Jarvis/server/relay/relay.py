@@ -2934,6 +2934,8 @@ class UpdateZentraleStand:
                 if not isinstance(pid, str) or not pid.strip() or len(pid) > 120:
                     raise ValueError
                 zusatz = {"id": pid.strip()}
+                if art == "manuell":  # Franks Ja am Handy; ohne es weist der Mac CLI-kritische Werkzeuge ab
+                    zusatz["bestaetigt"] = rumpf.get("bestaetigt") is True
         except Exception:
             return web.Response(status=400, text="ungueltig")
         for _ in range(20):

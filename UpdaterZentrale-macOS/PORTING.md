@@ -466,6 +466,6 @@ Nach dem sehr ausführlichen Review (macOS 1.0.98):
 * Wird der Konflikt nur an den ungemergten Dateien erkannt, trägt die Ausgabe das Stash-Merkmal: Die Karte meldet „liegen jetzt im Git-Stash“ statt „abweichender Verlauf“.
 * Bewusst belassen: Kimis `install.sh` läuft ohne eigene Prüfsumme, wie der Windows-Weg (`install.ps1` per `irm | iex`); es ist der offizielle Herstellerweg, die Rückfrage nennt den Befehl.
 
-**Nur am Mac (1.0.100, 17.12.2026): Jarvis-Reiter „Manuelle Updates“.** `Fernsteuerung` meldet unter `werkzeuge` alle Karten des Katalogs und kennt den
+**Nur am Mac (1.0.100/1.0.101, 17.12.2026): Jarvis-Reiter „Manuelle Updates“.** `Fernsteuerung` meldet unter `werkzeuge` alle Karten des Katalogs und kennt den
 Auftrag `manuell` mit `id` (`HauptViewModel.fernManuellPlan`, `manuellErgebnis`, `ProgrammViewModel.manuellHindernis`). Unter Windows erst sinnvoll, wenn
 Relay und PC-Brücke einen Windows-Weg haben (siehe UpdateZentrale/README.md, „Offen“).
