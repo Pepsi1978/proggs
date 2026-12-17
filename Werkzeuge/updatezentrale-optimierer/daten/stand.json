@@ -1,8 +1,8 @@
 {
- "status": "erledigt",
- "host": "Power-PC",
- "zeit": "2026-12-12T14:43:51+01:00",
- "versuch": 0,
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "zeit": "2026-12-17T13:48:17+01:00",
+ "versuch": 1,
  "modell": "claude-opus-5-5[1m]",
  "grund": "",
  "gemeldetVon": "Power-PC",
