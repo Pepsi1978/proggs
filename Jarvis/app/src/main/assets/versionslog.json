@@ -1105,6 +1105,7 @@
     {"versionCode": 1096, "versionName": "1.8.1085", "stand": "16.12.2026, 16:43 Uhr", "notiz": "Gespeicherte Programmier-Einstiege mit Claude Fable 5.1 starten jetzt mit Fable 5.2 statt mit einer Fehlermeldung."},
     {"versionCode": 1097, "versionName": "1.8.1086", "stand": "16.12.2026, 16:49 Uhr", "notiz": "Fernwartungs-Rückfragen kommen nur noch für Dialoge, die während eines Programmierauftrags von Handy oder Tablet am Rechner aufgehen, nicht mehr bei eigener Arbeit am Mac."},
     {"versionCode": 1098, "versionName": "1.8.1087", "stand": "16.12.2026, 16:58 Uhr", "notiz": "Fernwartungs-Rückfragen erkennen Handy-Aufträge zuverlässiger: auch nach einem Relay-Neustart, bei selbst weiterarbeitenden Sitzungen und je Windows-PC getrennt."},
-    {"versionCode": 1099, "versionName": "1.8.1088", "stand": "16.12.2026, 17:17 Uhr", "notiz": "Auch Update-Läufe der Mac-Update-Zentrale, die vom Handy starten, melden ihre Kennwort- und Bestätigungsdialoge weiter aufs Handy."}
+    {"versionCode": 1099, "versionName": "1.8.1088", "stand": "16.12.2026, 17:17 Uhr", "notiz": "Auch Update-Läufe der Mac-Update-Zentrale, die vom Handy starten, melden ihre Kennwort- und Bestätigungsdialoge weiter aufs Handy."},
+    {"versionCode": 1100, "versionName": "1.8.1089", "stand": "17.12.2026, 12:50 Uhr", "notiz": "Fragt ChatGPT im Repo nach den Dateien ohne Ordner, liefert Jarvis jetzt die oberste Ebene statt einer Fehlermeldung."}
 ]
 }

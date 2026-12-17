@@ -49,7 +49,7 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
             name = "repo_lesen",
             titel = "Repo lesen",
             beschreibung = "Jarvis: liest Franks Programm-Repo auf GitHub. aktion=projekte: alle Ordner und Dateien der obersten Ebene (jeder Ordner ist meist ein Projekt). " +
-                "aktion=dateien: alle Dateien eines Ordners mit Unterordnern (pfad). aktion=datei: Inhalt einer Datei (pfad; lange Dateien mit von_zeile weiterlesen). " +
+                "aktion=dateien: alle Dateien eines Ordners mit Unterordnern (pfad; ohne pfad die oberste Ebene wie projekte). aktion=datei: Inhalt einer Datei (pfad; lange Dateien mit von_zeile weiterlesen). " +
                 "aktion=suche: Code-Suche im ganzen Repo oder unter pfad (anfrage). aktion=verlauf: die letzten Commits, auf Wunsch nur für pfad. aktion=prs: offene Pull Requests. " +
                 "Mit zweig liest du einen anderen Stand als main. Nur lesen: Ändern kann Jarvis im Repo nichts.",
             schema = schema(
@@ -83,9 +83,9 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
     // ---- Lesen ----
 
     private fun lies(a: JSONObject): String {
-        val pfad = pfad(a.optString("pfad"))
+        val pfad = RepoPfad.normalisieren(a.optString("pfad")) ?: throw Abbruch("Ungültiger Pfad.")
         val zweig = a.optString("zweig").trim().ifEmpty { HAUPT }
-        return when (a.optString("aktion")) {
+        return when (RepoPfad.aktion(a.optString("aktion"), pfad)) {
             "projekte" -> {
                 val liste = JSONArray(ruf("/repos/$repo/contents?ref=${kodiert(zweig)}"))
                 val (ordner, dateien) = (0 until liste.length()).map { liste.getJSONObject(it) }.partition { it.optString("type") == "dir" }
@@ -93,7 +93,6 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
                     "\nDateien: " + dateien.joinToString(", ") { it.optString("name") } + "\nInhalt eines Ordners: aktion=dateien mit pfad."
             }
             "dateien" -> {
-                if (pfad.isEmpty()) throw Abbruch("Bitte pfad angeben (für die oberste Ebene aktion=projekte).")
                 val baum = try { JSONObject(ruf("/repos/$repo/git/trees/${kodiert(zweig)}:${kodiert(pfad)}?recursive=1")) }
                     catch (f: GithubAbfrage.GithubFehler) { return nichtGefunden(f, zweig, pfad) }
                 val alle = baum.getJSONArray("tree").let { t -> (0 until t.length()).map { t.getJSONObject(it) } }
@@ -160,12 +159,6 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
     /** Schlüsselfehler, nach dem in diesem Aufruf ohne Schlüssel gelesen wurde (je Thread, Aufrufe laufen parallel). */
     private val abgelehnt = ThreadLocal<GithubAbfrage.GithubFehler?>()
 
-    private fun pfad(roh: String): String {
-        val p = roh.trim().replace('\\', '/').trim('/')
-        if (p.split('/').any { it == ".." || it == "." }) throw Abbruch("Ungültiger Pfad.")
-        return p
-    }
-
     private fun kodiert(p: String): String = RepoNichtGefunden.kodiert(p)
 
     /** 404 bei datei/dateien: Gibt es Zweig und Ordner darüber, ist der Pfad nur falsch geraten (Antwort mit Korrekturhilfe, kein Fehler); sonst der ursprüngliche Fehler. */
@@ -180,4 +173,20 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
         val UNWICHTIG = listOf("/build/", "/.gradle/", "/.kotlin/", "/node_modules/", "/bin/", "/obj/")
         val CLIENT: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
     }
+}
+
+/**
+ * Pfad und Aktion für repo_lesen, ohne Netz prüfbar.
+ * Regression zu „Jarvis-Fehler: ChatGPT: Repo lesen“ (17.12.2026): aktion=dateien ohne pfad (oder „/“, „.“) meint die
+ * oberste Ebene und liefert sie wie aktion=projekte, statt als Fehler abzubrechen.
+ */
+internal object RepoPfad {
+    /** Bereinigter Pfad ohne führende/abschließende Schrägstriche und ohne „.“-Glieder; null bei „..“ (ungültig). */
+    fun normalisieren(roh: String): String? {
+        val teile = roh.trim().replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }
+        return if (teile.any { it == ".." }) null else teile.joinToString("/")
+    }
+
+    /** Tatsächlich auszuführende Aktion: dateien ohne pfad wird zur Übersicht der obersten Ebene. */
+    fun aktion(aktion: String, pfad: String): String = if (aktion == "dateien" && pfad.isEmpty()) "projekte" else aktion
 }
