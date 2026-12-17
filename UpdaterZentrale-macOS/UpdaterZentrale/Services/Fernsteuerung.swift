@@ -4,9 +4,10 @@ import Foundation
 /// (`Jarvis/werkzeuge/pc-bruecke/jarvis_pc_bruecke.py`). Dateibasiert, damit die laufende Einzelinstanz erreichbar ist:
 ///
 /// * Die Brücke legt je Auftrag `fern/auftraege/<kennung>.json` ab (`{"kennung", "art"}`, art = pruefen,
-///   unkritisch, kritisch oder einzeln mit `id` des Programms). Die App liest den Ordner jede Sekunde, führt jede Kennung höchstens einmal aus und löscht die Datei.
+///   unkritisch, kritisch, einzeln mit `id` des Programms oder manuell mit `id` eines Werkzeugs, auch ohne offenes Update). Die App liest den Ordner jede Sekunde, führt jede Kennung höchstens einmal aus und löscht die Datei.
 /// * Die App schreibt `fern/stand.json`: Prüf- und Installationsstatus, offene Updates in zwei Gruppen (CLI-kritisch nach
 ///   `ProgrammEintrag.istCliKritisch`), offene Fenster am Mac (lokale Freigabe), nötige Neustarts und den Fernvorgang samt Ergebnis.
+///   Dazu `werkzeuge`: alle Karten des Katalogs für den Reiter „Manuelle Updates“, je mit Hindernis und letztem Ergebnis.
 ///   Nur kurze Texte, keine Protokolle und keine Zugangsdaten; Fehler gehen wie bisher selbst an Claude Code.
 ///
 /// Doppelte Läufe verhindert die App selbst: Während ein Fernvorgang oder irgendein anderer Lauf (`Laufkoordination`) läuft,
@@ -180,6 +181,27 @@ final class Fernsteuerung {
             setzen(["ids": e.plan.map(\.programm.eintrag.id), "kritisch": e.kritisch, "text": "Installiert \(e.name) …"])
             await modell.fernInstallieren(e.plan, kritisch: e.kritisch)
             abschliessen()
+        case "manuell":
+            // Ein Werkzeug von Hand, auch ohne erkanntes Update; derselbe Sammellauf und Schutz wie bei „einzeln“. Franks Ja kam
+            // am Handy, Fragen während des Laufs (Ja/Nein der Skripte, laufende Programme, Passwort) bleiben am Mac.
+            if vorgangLaeuft || modell.laufArt == "installation" {
+                abweisen(kennung, art, "Am Mac läuft bereits ein Vorgang – es wird nichts doppelt gestartet.", id: id)
+                return
+            }
+            let name = modell.programme.first { $0.eintrag.id.lowercased() == id.lowercased() }?.name ?? id
+            beginnen(kennung, art, warteText(modell))
+            setzen(["id": id, "name": name])
+            guard await frei(900) else {
+                return setzen(["phase": "abgewiesen", "text": "Am Mac lief nach 15 Minuten immer noch ein anderer Vorgang – nichts gestartet.", "ende": jetzt])
+            }
+            let m = modell.fernManuellPlan(id)
+            if let grund = m.grund {
+                return setzen(["phase": m.phase, "ids": [String](), "ergebnisse": [[String: Any]](), "text": grund, "ende": jetzt])
+            }
+            let kritisch = m.plan.contains { $0.programm.eintrag.istCliKritisch }
+            setzen(["ids": m.plan.map(\.programm.eintrag.id), "kritisch": kritisch, "text": "\(name) läuft …"])
+            await Laufart.$manuell.withValue(m.manuell) { await modell.fernInstallieren(m.plan, kritisch: kritisch) }
+            abschliessen()
         default:
             abweisen(kennung, art, "Unbekannter Auftrag.")
         }
@@ -196,6 +218,12 @@ final class Fernsteuerung {
     private func abschliessen() {
         guard let modell, let ids = vorgang?["ids"] as? [String] else { return }
         let beginn = Date(timeIntervalSince1970: vorgang?["beginn"] as? Double ?? 0)
+        if vorgang?["art"] as? String == "manuell" {
+            var e = (phase: "fehler", text: "Nicht gelaufen – das Programm war beschäftigt oder der Lauf wurde nicht gestartet.")
+            if let p = modell.programme.first(where: { $0.eintrag.id == ids.first }), let b = p.letzterBericht,
+               b.zeit >= beginn.addingTimeInterval(-5) { e = HauptViewModel.manuellErgebnis(p, b) }
+            return setzen(["phase": e.phase, "text": kurz(e.text, 300), "ergebnisse": [[String: Any]](), "ende": jetzt])
+        }
         var ergebnisse: [[String: Any]] = []
         var ok = 0, neustart: [String] = []
         for id in ids {
@@ -269,6 +297,22 @@ final class Fernsteuerung {
             if let fehlschlag, erneut || p.hatUpdate { e["updateFehler"] = kurz(HauptViewModel.grund(fehlschlag), 160) }
             return e
         }
+        // Reiter „Manuelle Updates“: jede Karte des Katalogs, auch ohne offenes Update.
+        let werkzeuge: [[String: Any]] = modell.programme.map { p in
+            var e: [String: Any] = [
+                "id": p.eintrag.id, "name": p.name, "gruppe": p.gruppe, "text": kurz(p.beschreibung, 200), "inst": kurz(p.installierteVersion, 60),
+                "update": p.hatUpdate, "laeuft": p.istBeschaeftigt, "status": kurz(p.statusText, 200),
+                "kritisch": p.eintrag.istCliKritisch, "dauer": Int(p.erwarteteDauerSekunden),
+                "rueckfrage": p.eintrag.art.lowercased() == "reposkript"   // Ja/Nein-Fenster am Mac
+            ]
+            if let grund = p.eintrag.cliKritischGrund { e["grund"] = kurz(grund, 140) }
+            if let hindernis = p.manuellHindernis { e["hindernis"] = hindernis }
+            if let b = p.letzterBericht {
+                let r = HauptViewModel.manuellErgebnis(p, b)
+                e["zuletzt"] = ["zeit": b.zeit.timeIntervalSince1970, "phase": r.phase, "text": kurz(r.text, 200)] as [String: Any]
+            }
+            return e
+        }
         let f = modell.fortschritt
         var d: [String: Any] = [
             "v": 1, "pid": Int(ProcessInfo.processInfo.processIdentifier),
@@ -276,7 +320,7 @@ final class Fernsteuerung {
             "laeuft": modell.belegt, "art": modell.laufArt ?? "", "bereit": modell.erstePruefungFertig,
             "kopf": kurz(modell.kopfStatus, 220), "detail": kurz(modell.laufDetail, 220),
             "fortschritt": [f.fertig, f.gesamt], "freigabe": freigabe(),
-            "anzahl": modell.programme.count, "programme": liste
+            "anzahl": modell.programme.count, "programme": liste, "werkzeuge": werkzeuge
         ]
         if let e = modell.pruefungEnde { d["geprueft"] = e.timeIntervalSince1970 }
         if let vorgang { d["vorgang"] = vorgang }

@@ -235,6 +235,19 @@ final class ProgrammViewModel {
 
     var istEigenesWerkzeug: Bool { gruppe == "Eigene Werkzeuge" && !Sammelplan.istSelbst(self) }
 
+    /// Warum Jarvis (Reiter „Manuelle Updates“) dieses Werkzeug gerade nicht starten kann; nil = startbar. Ohne die
+    /// app-weite Sperre, die zeigt der Stand getrennt. Installieren bleibt ein Klick am Mac (`installieren`).
+    var manuellHindernis: String? {
+        if aktualisierer == nil { return "Unbekannte Update-Art: \(eintrag.art)" }
+        if uebernahmeOffen {
+            return Self.istSitzungsArt(eintrag.art) ? "Eine Sitzung am Mac arbeitet noch daran."
+                : "Schon installiert – wird nach einem Neustart des Programms aktiv."
+        }
+        if updateUebergeben { return "Dieses Update bearbeitet schon eine CLI-Sitzung am Mac." }
+        if zustand == .nichtInstalliert { return "Nicht installiert – Installieren geht nur am Mac." }
+        return nil
+    }
+
     var versionsText: String {
         if installierteVersion.istLeer { return "–" }
         if verfuegbareVersion.istLeer || verfuegbareVersion == installierteVersion {

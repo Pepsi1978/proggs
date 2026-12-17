@@ -532,6 +532,41 @@ final class HauptViewModel {
         return (Sammelplan.planen([p]), p.eintrag.istCliKritisch, p.name, nil, "")
     }
 
+    /// Ein Werkzeug aus Jarvis' Reiter „Manuelle Updates“: läuft auch ohne erkanntes Update. Eigene Werkzeuge laufen wie hinter
+    /// „Manuell starten“ (`manuell` = true, unabhängig vom Zeitplan), alle anderen prüfen und installieren nur, was wirklich neu ist.
+    func fernManuellPlan(_ id: String) -> (plan: [Sammelplan.Schritt], manuell: Bool, grund: String?, phase: String) {
+        guard !id.isEmpty, let p = programme.first(where: { $0.eintrag.id.lowercased() == id.lowercased() }) else {
+            return ([], false, "Das Werkzeug steht nicht mehr im Katalog – nichts gestartet.", "fehler")
+        }
+        katalogAuffrischen()
+        if let hindernis = p.manuellHindernis { return ([], false, hindernis, "abgewiesen") }
+        // Wie beim Einzel-Update: nie vor einer offenen Voraussetzung (npm nach Node.js). Eigene Werkzeuge prüfen einander selbst.
+        if !p.istEigenesWerkzeug, p.hatUpdate, let vor = programme.first(where: { v in
+            v !== p && einzelMoeglich(v) && p.eintrag.nach.contains { $0.lowercased() == v.eintrag.id.lowercased() }
+        }) {
+            return ([], false, "Wartet auf das Update von \(vor.name) – das zuerst ausführen.", "abgewiesen")
+        }
+        return (Sammelplan.planen([p]), p.istEigenesWerkzeug, nil, "")
+    }
+
+    /// Ergebnis eines Werkzeuglaufs für Jarvis: Phase (fertig, abgewiesen = nichts geändert, fehler) und kurzer Text.
+    static func manuellErgebnis(_ p: ProgrammViewModel, _ b: UpdateBericht) -> (phase: String, text: String) {
+        let sitzung = ProgrammViewModel.istSitzungsArt(p.eintrag.art)
+        switch b.ergebnis {
+        case .erfolgreich:
+            if sitzung { return ("fertig", "Sitzung am Mac gestartet, sie arbeitet dort weiter.") }
+            return ("fertig", b.versionNachher.istLeer ? "Erfolgreich ausgeführt." : "Erfolgreich, jetzt " + b.versionNachher + ".")
+        case .bereitsAktuell:
+            return ("fertig", p.istEigenesWerkzeug && !b.meldung.istLeer ? b.meldung : "Geprüft, bereits aktuell.")
+        case .ausstehend:
+            return ("fertig", sitzung ? "Sitzung am Mac gestartet, sie arbeitet dort weiter." : b.meldung)
+        case .abgebrochen:
+            return ("abgewiesen", "Nichts geändert" + (b.meldung.istLeer ? "." : ": " + b.meldung))
+        case .fehlgeschlagen, .nichtVerifiziert:
+            return ("fehler", grund(b))
+        }
+    }
+
     /// Offenes Update oder ein eben gescheitertes/abgebrochenes, das sich erneut starten lässt.
     func einzelMoeglich(_ p: ProgrammViewModel) -> Bool {
         p.hatUpdate || ((p.zustand == .fehler || p.zustand == .abgebrochen) && letzterFehlschlag(p) != nil)

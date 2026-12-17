@@ -776,7 +776,7 @@ def uz_befehl(befehl: dict) -> None:
     if art in ("cli_aufraeumen", "cli_einstellung"):
         cli_befehl(kennung, art, befehl)
         return
-    if art not in ("pruefen", "unkritisch", "kritisch", "einzeln"):
+    if art not in ("pruefen", "unkritisch", "kritisch", "einzeln", "manuell"):
         uz_melden({"kennung": kennung, "fehler": "Diese Mac-Brücke kennt den Auftrag nicht; bitte die Brücke aktualisieren."}, versuche=3)
         return
     try:
@@ -790,7 +790,7 @@ def uz_befehl(befehl: dict) -> None:
                 return
         zwischen = UZ_ORDNER / "auftraege" / f".{kennung}.neu"
         datei = {"kennung": kennung, "art": art}
-        if art == "einzeln":
+        if art in ("einzeln", "manuell"):
             datei["id"] = str(befehl.get("id") or "")
         zwischen.write_text(json.dumps(datei), "utf-8")
         os.replace(zwischen, UZ_ORDNER / "auftraege" / f"{kennung}.json")

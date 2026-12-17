@@ -114,6 +114,7 @@ object MacUpdateZentrale {
     fun senden(context: Context, art: String, zusatz: JSONObject? = null) {
         if (sendet.value != null) return
         if (art != "einzeln") einzelId.value = null
+        if (art != "manuell") manuellId.value = null
         sendet.value = art
         meldung.value = null
         bereich.launch {
@@ -135,6 +136,17 @@ object MacUpdateZentrale {
         einzelId.value = id
         einzelZeit = System.currentTimeMillis()
         senden(context, "einzeln", JSONObject().put("id", id))
+    }
+
+    /** Werkzeug des letzten Starts aus „Manuelle Updates“ von diesem Gerät; Meldungen und Abweisungen stehen dann dort. */
+    val manuellId = MutableStateFlow<String?>(null)
+
+    /** Ein Werkzeug von Hand starten, auch ohne erkanntes Update (Reiter „Manuelle Updates“). */
+    fun manuell(context: Context, id: String) {
+        if (sendet.value != null || id.isBlank()) return
+        manuellId.value = id
+        einzelZeit = System.currentTimeMillis()
+        senden(context, "manuell", JSONObject().put("id", id))
     }
 
     val cliSendet = MutableStateFlow<String?>(null)
@@ -194,10 +206,10 @@ private fun uhr(sekunden: Double): String = SimpleDateFormat("HH:mm", Locale.GER
 private fun JSONArray?.objekte(): List<JSONObject> = (0 until (this?.length() ?: 0)).map { this!!.getJSONObject(it) }
 
 /**
- * Startkarte „Mac-Zentrale“ mit zwei aufklappbaren Abschnitten. „Update-Zentrale“ (der frühere Inhalt): zugeklappt Zahl der Updates, Status und rechts „Aktualisieren“ (frische Prüfung am Mac, installiert
+ * Startkarte „Mac-Zentrale“ mit drei aufklappbaren Abschnitten. „Update-Zentrale“ (der frühere Inhalt): zugeklappt Zahl der Updates, Status und rechts „Aktualisieren“ (frische Prüfung am Mac, installiert
  * nichts). Aufgeklappt oben Grün „Unkritische Updates installieren“ und Rot „Kritische Updates installieren“ (nur nach Ja im Warnfenster),
  * darunter Status, lokale Freigaben, Neustarts, Ergebnis und die Updates in zwei Gruppen, jedes mit eigenem Knopf „Aktualisieren“
- * (nur dieses Programm, Status in der Zeile, gescheitert: „Erneut versuchen“). „Programmier-CLI“: [CliAbschnitt].
+ * (nur dieses Programm, Status in der Zeile, gescheitert: „Erneut versuchen“). „Manuelle Updates“: [ManuellAbschnitt]. „Programmier-CLI“: [CliAbschnitt].
  */
 @Composable
 fun MacUpdateStartKarte(griff: Modifier = Modifier) {
@@ -209,9 +221,11 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
     val eigene by MacUpdateZentrale.eigeneKennung.collectAsState()
     var offen by rememberSaveable { mutableStateOf(false) }
     var cliOffen by rememberSaveable { mutableStateOf(false) }
+    var manuellOffen by rememberSaveable { mutableStateOf(false) }
     var kritischFrage by remember { mutableStateOf(false) }
     var einzelFrage by remember { mutableStateOf<JSONObject?>(null) }
     val einzelId by MacUpdateZentrale.einzelId.collectAsState()
+    val manuellId by MacUpdateZentrale.manuellId.collectAsState()
 
     val s = l.stand
     val vorgang = s?.optJSONObject("vorgang")
@@ -222,7 +236,7 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
     // Während eines Laufs meldet der Mac mindestens alle 30 s: Bleibt das aus, ist die Verbindung weg und der Stand unklar.
     val abgerissen = laeuft && ((l.alterS ?: 0) > 120 || !l.macDa)
     val eilig by androidx.compose.runtime.rememberUpdatedState(laeuft || sendet != null || l.cli?.optBoolean("laeuft") == true)
-    val aufgeklappt by androidx.compose.runtime.rememberUpdatedState(offen || cliOffen)
+    val aufgeklappt by androidx.compose.runtime.rememberUpdatedState(offen || cliOffen || manuellOffen)
     LaunchedEffect(Unit) {
         while (true) {
             MacUpdateZentrale.holen(context)
@@ -245,12 +259,12 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
     val installierbarK = kritisch.count { it.optBoolean("update") && !it.optBoolean("nurKlick") }
     val abgewiesenEigen = s?.optJSONObject("abgewiesen")?.takeIf { it.optString("kennung") == eigene }
     // Einzel-Update angenommen, aber noch nicht im Stand des Macs: so lange (höchstens 60 s) bleiben alle Knöpfe gesperrt.
-    val einzelUnterwegs = einzelId != null && eigene != null && meldung == null && sendet == null &&
+    val einzelUnterwegs = (einzelId ?: manuellId) != null && eigene != null && meldung == null && sendet == null &&
         System.currentTimeMillis() - MacUpdateZentrale.einzelZeit < 60_000 && vorgang?.optString("kennung") != eigene &&
         vorgang?.optString("angehaengt") != eigene && abgewiesenEigen == null
     val bedienbar = l.macDa && !laeuft && sendet == null && !einzelUnterwegs
     val freigabe = s?.optString("freigabe").orEmpty()
-    val einzelLage = EinzelLage(vorgang = vorgang, laeuftMac = laeuft, abgewiesen = abgewiesenEigen, sendetId = if (sendet == "einzeln") einzelId else null,
+    val einzelLage = EinzelLage(vorgang = vorgang, laeuftMac = laeuft, abgewiesen = abgewiesenEigen?.takeIf { it.optString("art") != "manuell" }, sendetId = if (sendet == "einzeln") einzelId else null,
         unterwegsId = if (einzelUnterwegs) einzelId else null, bedienbar = bedienbar)
     val einzelTippen = { p: JSONObject ->
         if (p.optBoolean("kritisch")) einzelFrage = p else MacUpdateZentrale.einzeln(context, p.optString("id"))
@@ -284,7 +298,7 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
             }
             Text(
                 when {
-                    sendet != null -> "Sendet den Auftrag an das MacBook …"
+                    sendet != null && sendet != "manuell" -> "Sendet den Auftrag an das MacBook …"
                     s == null && !l.macDa -> "MacBook nicht erreichbar"
                     s == null -> "Noch kein Stand – Aktualisieren tippen"
                     laeuft -> vorgang?.optString("text")?.takeIf { it.isNotBlank() && vorgang.optString("phase") == "laeuft" } ?: s.optString("kopf")
@@ -307,7 +321,7 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
                 if (l.abrufFehler) (if (l.ohneInternet) "Handy ohne Internet" else "Server nicht erreichbar") else null,
             ).joinToString(" · ")
             if (zeile.isNotEmpty()) Text(zeile, color = if (!l.macDa || l.abrufFehler) f.gefahr else f.textLeise, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-            meldung?.let { Text(it, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
+            meldung?.takeIf { manuellId == null }?.let { Text(it, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
         }) {
             Column {
                 Knopf(if (installierbarU > 0) "Unkritische Updates installieren ($installierbarU)" else "Unkritische Updates installieren",
@@ -332,7 +346,7 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
                 if (freigabe.isNotBlank()) Hinweis("Lokale Freigabe am Mac nötig – $freigabe", Color(0xFFF5A524))
                 if (neustart.isNotEmpty()) Hinweis("Neustart nötig: " + neustart.joinToString(", ") + ". Das Update wird erst danach aktiv.", Color(0xFFF5A524))
                 abgewiesenEigen?.takeIf { it.optString("id").isBlank() }?.let { Hinweis("Abgewiesen: " + it.optString("text"), Color(0xFFF5A524)) }
-                if (vorgang != null && vorgang.optString("phase") != "laeuft" && vorgang.optString("art") != "pruefen") {
+                if (vorgang != null && vorgang.optString("phase") != "laeuft" && vorgang.optString("art") !in setOf("pruefen", "manuell")) {
                     val phase = vorgang.optString("phase")
                     Hinweis(when (vorgang.optString("art")) { "kritisch" -> "Kritische Updates: "; "einzeln" -> vorgang.optString("name").ifBlank { "Update" } + ": "; else -> "Unkritische Updates: " } + vorgang.optString("text") +
                         vorgang.optDouble("ende").takeIf { !it.isNaN() }?.let { " (" + uhr(it) + ")" }.orEmpty(),
@@ -348,6 +362,14 @@ fun MacUpdateStartKarte(griff: Modifier = Modifier) {
                 if (fehler.isNotEmpty()) Gruppe("Prüfung fehlgeschlagen (geht an Claude Code)", fehler, leer = "")
             }
         }
+
+        Spacer(Modifier.height(10.dp))
+        ManuellAbschnitt(
+            ManuellLage(l, laeuft, beendet, abgerissen, bedienbar, freigabe, abgewiesenEigen?.takeIf { it.optString("art") == "manuell" },
+                sendetId = if (sendet == "manuell") manuellId else null, unterwegsId = if (einzelUnterwegs) manuellId else null,
+                meldung = meldung?.takeIf { manuellId != null }),
+            manuellOffen,
+        ) { manuellOffen = !manuellOffen }
 
         Spacer(Modifier.height(10.dp))
         CliAbschnitt(l, cliOffen) { cliOffen = !cliOffen }
@@ -388,7 +410,7 @@ private fun EinzelZeile(p: JSONObject, e: EinzelLage, tippen: (JSONObject) -> Un
     if (id.isBlank()) return
     val v = e.vorgang?.takeIf { it.optString("art") == "einzeln" && it.optString("id") == id }
     val phase = v?.optString("phase").orEmpty()
-    val installLaeuft = e.vorgang?.optString("phase") == "laeuft" && e.vorgang.optString("art") in setOf("unkritisch", "kritisch", "einzeln")
+    val installLaeuft = e.vorgang?.optString("phase") == "laeuft" && e.vorgang.optString("art") in setOf("unkritisch", "kritisch", "einzeln", "manuell")
     val laeuftHier = (phase == "laeuft" && e.laeuftMac) || (p.optBoolean("laeuft") && e.laeuftMac && installLaeuft)
     val status: String? = when {
         e.sendetId == id -> "Sendet den Auftrag an das MacBook …"
@@ -461,6 +483,147 @@ private fun Gruppe(titel: String, liste: List<JSONObject>, leer: String, mitGrun
     }
 }
 
+/** Was der Reiter „Manuelle Updates“ vom Stand der Karte braucht. */
+private class ManuellLage(
+    val l: MacUpdateZentrale.Lage, val laeuft: Boolean, val beendet: Boolean, val abgerissen: Boolean, val bedienbar: Boolean,
+    val freigabe: String, val abgewiesen: JSONObject?, val sendetId: String?, val unterwegsId: String?, val meldung: String?,
+)
+
+private val WARNFARBE = Color(0xFFF5A524)
+
+/** Farbe und Zeichen eines Ergebnisses: fertig, abgewiesen (nichts geändert), unklar oder fehler. */
+private fun ergebnisText(phase: String, text: String): String = when (phase) { "fertig" -> "✓ "; "abgewiesen", "unklar" -> "• "; else -> "✗ " } + text
+
+/**
+ * Abschnitt „Manuelle Updates“: jedes Werkzeug aus dem Katalog der Updater-Zentrale als eigene Karte, nach Gruppen aufklappbar, auch ohne
+ * offenes Update. „Starten“ lässt genau dieses Werkzeug am Mac laufen (CLI-kritische nur nach Ja); die Karte zeigt Status, Balken mit
+ * Laufzeit und danach Erfolg oder Grund. Dieselbe Sperre wie die Update-Zentrale: am Mac läuft immer nur ein Vorgang.
+ */
+@Composable
+private fun ManuellAbschnitt(m: ManuellLage, offen: Boolean, umschalten: () -> Unit) {
+    val f = LocalFarben.current
+    val context = LocalContext.current.applicationContext
+    var frage by remember { mutableStateOf<JSONObject?>(null) }
+    // Kommagetrennte Namen der geöffneten Gruppen (klein genug zum Sichern); die eigenen Werkzeuge sind zuerst offen.
+    var gruppenOffen by rememberSaveable { mutableStateOf("Eigene Werkzeuge") }
+    val s = m.l.stand
+    val werkzeuge = s?.optJSONArray("werkzeuge").objekte()
+    val vorgang = s?.optJSONObject("vorgang")?.takeIf { it.optString("art") == "manuell" }
+    val laeuftHier = m.laeuft && vorgang?.optString("phase") == "laeuft"
+
+    AufklappFeld(offen, umschalten, kopf = {
+        Text("Manuelle Updates", color = f.primaer, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(
+            when {
+                m.sendetId != null -> "Sendet den Auftrag an das MacBook …"
+                s == null -> if (m.l.macDa) "Noch kein Stand vom MacBook" else "MacBook nicht erreichbar"
+                werkzeuge.isEmpty() -> "Updater-Zentrale am Mac zu alt"
+                laeuftHier -> vorgang?.optString("name").orEmpty() + " läuft …"
+                m.laeuft -> "Wartet: Am Mac läuft ein anderer Vorgang"
+                else -> "${werkzeuge.size} Werkzeuge einzeln starten"
+            },
+            color = if (m.sendetId != null || laeuftHier) f.primaer else f.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 2.dp), maxLines = 2,
+        )
+        if (!m.l.macDa && s != null) Text("MacBook nicht erreichbar", color = f.gefahr, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        m.meldung?.let { Text(it, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
+    }) {
+        Column {
+            Text("Startet genau ein Werkzeug am Mac, auch ohne erkanntes Update. Eigene Werkzeuge laufen unabhängig vom Zeitplan, alle anderen " +
+                "prüfen frisch und installieren nur, was wirklich neu ist.", color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            if (s != null && werkzeuge.isEmpty()) Hinweis("Die Updater-Zentrale am Mac meldet noch keine Werkzeugliste. Nötig ist Version 1.0.100 oder neuer.", WARNFARBE)
+            if (m.beendet && vorgang != null) Hinweis("Die Update-Zentrale am Mac wurde während des Vorgangs beendet. Das Ergebnis ist unklar.", WARNFARBE)
+            if (m.abgerissen) Hinweis("Keine Rückmeldung vom MacBook. Der Stand ist unklar; es wird nichts erneut gestartet.", f.gefahr)
+            if (m.freigabe.isNotBlank()) Hinweis("Lokale Freigabe am Mac nötig – ${m.freigabe}", WARNFARBE)
+
+            werkzeuge.groupBy { it.optString("gruppe") }.entries.sortedBy { if (it.key == "Eigene Werkzeuge") 0 else 1 }.forEach { (gruppe, liste) ->
+                val namen = gruppenOffen.split(",").filter { it.isNotEmpty() }
+                val auf = gruppe in namen
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp)
+                    .antippen(haptik = false) { gruppenOffen = (if (auf) namen - gruppe else namen + gruppe).joinToString(",") },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("$gruppe (${liste.size})", color = f.primaer, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Icon(Icons.Rounded.KeyboardArrowDown, if (auf) "Gruppe zuklappen" else "Gruppe aufklappen",
+                        Modifier.size(22.dp).graphicsLayer { rotationZ = if (auf) 180f else 0f }, tint = f.primaer)
+                }
+                if (auf) liste.forEach { w ->
+                    WerkzeugKarte(w, m, vorgang) { if (w.optBoolean("kritisch")) frage = w else MacUpdateZentrale.manuell(context, w.optString("id")) }
+                }
+            }
+        }
+    }
+
+    frage?.let { w ->
+        AlertDialog(
+            onDismissRequest = { frage = null },
+            title = { Text("${w.optString("name")} starten?") },
+            text = { Text(listOf(w.optString("grund"), "Laufende Programmierarbeit kann unterbrochen werden.",
+                if (w.optBoolean("rueckfrage")) "Am Mac fragt danach noch ein Ja/Nein-Fenster; ohne Ja dort ändert sich nichts." else "")
+                .filter { it.isNotBlank() }.joinToString(" ")) },
+            confirmButton = { TextButton({ frage = null; MacUpdateZentrale.manuell(context, w.optString("id")) }) { Text("Ja") } },
+            dismissButton = { TextButton({ frage = null }) { Text("Nein") } },
+        )
+    }
+}
+
+/** Eine Karte in „Manuelle Updates“: Name, Version, Zweck, Status oder Fortschritt, letztes Ergebnis und der Knopf „Starten“. */
+@Composable
+private fun WerkzeugKarte(w: JSONObject, m: ManuellLage, vorgang: JSONObject?, starten: () -> Unit) {
+    val f = LocalFarben.current
+    val id = w.optString("id")
+    val v = vorgang?.takeIf { it.optString("id") == id }
+    val vLaeuft = m.laeuft && v?.optString("phase") == "laeuft"
+    val beschaeftigt = m.laeuft && w.optBoolean("laeuft")
+    val hindernis = w.optString("hindernis")
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).glas(f, 14.dp, erhoeht = 0.2f, toenung = if (vLaeuft) f.primaer else null).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(w.optString("name"), color = f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (w.optBoolean("update")) Text("Update offen", color = f.primaer, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+        }
+        w.optString("inst").takeIf { it.isNotBlank() }?.let { Text("Installiert: $it", color = f.textLeise, fontSize = 12.sp) }
+        w.optString("text").takeIf { it.isNotBlank() }?.let { Text(it, color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
+
+        val fortschritt = when {
+            m.sendetId == id -> "Sendet den Auftrag an das MacBook …"
+            m.unterwegsId == id -> "Auftrag angenommen – wartet auf das MacBook …"
+            vLaeuft || beschaeftigt -> w.optString("status").takeIf { beschaeftigt && it.isNotBlank() } ?: v?.optString("text").orEmpty().ifBlank { "Läuft …" }
+            else -> null
+        }
+        if (fortschritt != null) {
+            Text(fortschritt, color = f.primaer, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp), color = f.primaer, trackColor = f.primaer.copy(alpha = 0.15f))
+            // Laufzeit nach der Uhr des Macs (sein Stand plus dessen Alter), damit eine abweichende Handyuhr nichts verfälscht.
+            val beginn = v?.optDouble("beginn")?.takeIf { vLaeuft && !it.isNaN() }
+            if (beginn != null) {
+                val sekunden = ((m.l.stand?.optDouble("zeit") ?: beginn) + (m.l.alterS ?: 0) - beginn).toLong().coerceAtLeast(0)
+                Text("Seit ${dauer(sekunden)} · üblich etwa ${dauer(w.optLong("dauer"))}", color = f.textLeise, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+            }
+            return@Column
+        }
+
+        val zuletzt = w.optJSONObject("zuletzt")
+        // Der Vorgang aus Jarvis nennt auch Läufe ohne Bericht (abgewiesen); ein neuerer Lauf am Mac geht ihm vor.
+        val vGilt = v != null && v.optString("phase") != "laeuft" && (zuletzt?.optDouble("zeit") ?: 0.0) <= v.optDouble("ende", 0.0) + 5
+        val (phase, text, zeit) = when {
+            vGilt -> Triple(v!!.optString("phase"), v.optString("text"), v.optDouble("ende"))
+            zuletzt != null -> Triple(zuletzt.optString("phase"), zuletzt.optString("text"), zuletzt.optDouble("zeit"))
+            else -> Triple("", "", Double.NaN)
+        }
+        val status = w.optString("status")
+        if (status.isNotBlank() && status != text) Text(status, color = f.textLeise, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        if (text.isNotBlank()) Text(ergebnisText(phase, text) + if (zeit.isNaN() || zeit <= 0) "" else " (" + SimpleDateFormat("dd.MM., HH:mm", Locale.GERMANY).format(Date((zeit * 1000).toLong())) + ")",
+            color = when (phase) { "fertig" -> f.erfolg; "abgewiesen", "unklar" -> WARNFARBE; else -> f.gefahr }, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        m.abgewiesen?.takeIf { it.optString("id") == id }?.let {
+            Text("Abgewiesen: " + it.optString("text"), color = WARNFARBE, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (hindernis.isNotBlank()) Text(hindernis, color = WARNFARBE, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        val aktiv = m.bedienbar && hindernis.isBlank()
+        Knopf(if (phase == "fehler") "Erneut versuchen" else "Starten", Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (aktiv) 1f else 0.4f),
+            haupt = false, farbe = if (phase == "fehler") f.gefahr else null) { if (aktiv) starten() }
+    }
+}
+
+private fun dauer(sekunden: Long): String = if (sekunden < 90) "$sekunden s" else "${(sekunden + 30) / 60} min"
 
 /**
  * Abschnitt „Programmier-CLI“: „Aufräumen“ fragt „Möchtest du jetzt die CLI aufräumen?“; nur Ja startet am Mac das sichere Aufräumen
