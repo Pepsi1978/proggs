@@ -163,7 +163,7 @@ struct GedaechtnisAnsicht: View {
         }
         .onChange(of: regelnOffen) { _, an in if an { Task {
             // Die Anleitung steht nur nach dem Verbinden frisch da; ist das Handy aus, bleibt der letzte Stand.
-            try? await McpKlient.shared.verbinden()
+            try? await McpKlient.shared.verbinden(nurVomHandy: true)
             regeln = Self.symbioseBlock(await McpKlient.shared.anweisungen)
         } } }
         // Der Mac hat kein eigenes Gedächtnis: Solange die Karte offen ist, kommt jede Minute der aktuelle Stand vom Handy.

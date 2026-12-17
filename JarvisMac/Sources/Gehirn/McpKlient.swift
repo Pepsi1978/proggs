@@ -34,7 +34,7 @@ actor McpKlient {
                                                   "jarvis_windows_hp_starten", "jarvis_windows_hp_sprechen", "jarvis_windows_hp_lesen",
                                                   "jarvis_windows_power_starten", "jarvis_windows_power_sprechen", "jarvis_windows_power_lesen",
                                                   "jarvis_windows_strix_starten", "jarvis_windows_strix_sprechen", "jarvis_windows_strix_lesen"]
-    static let privateWerkzeuge: Set<String> = ["kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
+    static let privateWerkzeuge: Set<String> = ["kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
                                                 "gedaechtnis_suchen", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
                                                 "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
                                                 "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen"]
@@ -42,6 +42,14 @@ actor McpKlient {
     private var werkzeugCache: [WerkzeugDefinition] = []
     private(set) var anweisungen = ""
     private(set) var serverVersion = ""
+    /// Wann die Vorgaben zuletzt sicher vom Handy selbst kamen. Sie tragen Franks Regeln: Einmal je App-Start geholt, galten am Mac tagelang alte (17.12.2026).
+    private var anweisungenZeit = Date.distantPast
+    /// Abrufe überholen sich (Hintergrund und Karte „Regeln“): Übernommen wird nie die Antwort eines älteren als des schon übernommenen.
+    private var abrufNummer = 0
+    private var uebernommeneNummer = 0
+    private var auffrischenGestoert = false
+    /// Gut 90 KB je Abruf über das Handy: darum seltener als die Werkzeugliste.
+    private static let anweisungenAlter = 1800.0
     private var naechsteId = 1
     private var verbundeneAdresse = ""
     private var letzterFehlschlag = Date.distantPast
@@ -64,7 +72,9 @@ actor McpKlient {
         }
     }
 
-    private func rpc(_ methode: String, _ params: JSONObjekt? = nil, sekunden: Double = 60) async throws -> JSONObjekt {
+    /// [nurVomHandy]: Als Stapel gesendet gibt der Relay die Anfrage immer ans Handy weiter (ohne Handy 503). Einzeln beantwortet er
+    /// initialize und tools/list ohne Handy aus seinem Zwischenspeicher, also mit dem alten Stand.
+    private func rpc(_ methode: String, _ params: JSONObjekt? = nil, sekunden: Double = 60, nurVomHandy: Bool = false) async throws -> JSONObjekt {
         let a = await adresse
         guard let url = URL(string: a), !a.isEmpty else { throw Fehler.keineAdresse }
         var req = URLRequest(url: url, timeoutInterval: sekunden)
@@ -75,13 +85,13 @@ actor McpKlient {
         var rumpf: JSONObjekt = ["jsonrpc": "2.0", "id": naechsteId, "method": methode]
         naechsteId += 1
         if let params { rumpf["params"] = params }
-        req.httpBody = JSON.daten(rumpf)
+        req.httpBody = JSON.daten(nurVomHandy ? [rumpf] as Any : rumpf)
         let (daten, antwort) = try await URLSession.shared.data(for: req)
         let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
         let text = String(decoding: daten, as: UTF8.self)
         guard code == 200 else { throw Fehler.http(code, text) }
         // Antwort kann JSON oder ein einzelnes SSE-Ereignis sein.
-        var json = JSON.objekt(daten)
+        var json = nurVomHandy ? ((try? JSONSerialization.jsonObject(with: daten)) as? [JSONObjekt])?.first : JSON.objekt(daten)
         if json == nil {
             let zeilen = text.split(separator: "\n").filter { $0.hasPrefix("data:") }
             if let z = zeilen.last { json = JSON.objekt(String(z.dropFirst(5)).trimmingCharacters(in: .whitespaces)) }
@@ -91,20 +101,46 @@ actor McpKlient {
         return json["result"] as? JSONObjekt ?? [:]
     }
 
-    func verbinden() async throws {
+    /// Vorgaben und Version holen. Ohne [nurVomHandy] darf der letzte Stand des Relays kommen (Handy aus): nur, solange noch keiner da ist,
+    /// denn er kann älter sein als der vorhandene; er zählt nicht als frisch.
+    func verbinden(nurVomHandy: Bool = false) async throws {
+        let ziel = verbundeneAdresse
+        abrufNummer += 1
+        let nummer = abrufNummer
         let r = try await rpc("initialize", [
             "protocolVersion": "2025-06-18", "capabilities": [:] as JSONObjekt,
             "clientInfo": ["name": "JarvisMac", "version": AppInfo.version],
-        ], sekunden: 20)
-        anweisungen = r["instructions"] as? String ?? ""
+        ], sekunden: 20, nurVomHandy: nurVomHandy)
+        // Inzwischen anderer Relay oder schon eine neuere Antwort da: verwerfen.
+        guard ziel == verbundeneAdresse, nummer > uebernommeneNummer else { return }
+        uebernommeneNummer = nummer
         serverVersion = (r["serverInfo"] as? JSONObjekt)?["version"] as? String ?? ""
+        // Eine leere Antwort löscht den vorhandenen Stand nicht.
+        guard let neu = r["instructions"] as? String, !neu.isEmpty, neu != anweisungen else { return }
+        if !anweisungen.isEmpty { log("system", "Vorgaben des Handys aufgefrischt (\(neu.count) Zeichen)") }
+        anweisungen = neu
+    }
+
+    /// Scheitert das Auffrischen, gilt der alte Stand weiter, und der nächste Lauf versucht es erneut.
+    private func vorgabenAuffrischen() async {
+        // Vorher gestempelt: Ändert sich währenddessen eine Regel oder die Adresse (beides setzt die Zeit zurück), bleibt es fällig.
+        anweisungenZeit = Date()
+        do {
+            try await verbinden(nurVomHandy: true)
+            auffrischenGestoert = false
+        } catch {
+            anweisungenZeit = .distantPast
+            // Nur der Beginn einer Störung: Ein ausgeschaltetes Handy flutet das Logbuch nicht.
+            if !auffrischenGestoert, !Task.isCancelled { log("system", "Vorgaben des Handys nicht aufgefrischt, der alte Stand gilt weiter: \(error.localizedDescription)") }
+            auffrischenGestoert = true
+        }
     }
 
     /// Werkzeugliste des Handys, 10 Minuten zwischengespeichert, nach Namen sortiert (stabil für den Prompt-Cache).
     func werkzeuge(frisch: Bool = false) async -> [WerkzeugDefinition] {
         let a = await adresse
         if a != verbundeneAdresse {   // Relay gewechselt
-            werkzeugCache = []; anweisungen = ""; verbundeneAdresse = a
+            werkzeugCache = []; anweisungen = ""; anweisungenZeit = .distantPast; verbundeneAdresse = a
             letzterFehlschlag = .distantPast; fehlschlaegeInFolge = 0; kontextVorrat = ""; kontextZeit = .distantPast
         }
         // Die App erneuert die Liste selbst im Hintergrund: Keine Frage wartet darauf.
@@ -128,7 +164,8 @@ actor McpKlient {
 
     private func werkzeugeAbrufen() async -> [WerkzeugDefinition] {
         do {
-            if anweisungen.isEmpty { try await verbinden() }
+            let ersterAbruf = anweisungen.isEmpty
+            if ersterAbruf { try await verbinden() }
             let r = try await rpc("tools/list", sekunden: 30)
             let liste = (r["tools"] as? [JSONObjekt] ?? []).compactMap { t -> WerkzeugDefinition? in
                 guard let n = t["name"] as? String else { return nil }
@@ -137,6 +174,10 @@ actor McpKlient {
                 return WerkzeugDefinition(name: n, beschreibung: t["description"] as? String ?? "", schema: schema)
             }.sorted { $0.name < $1.name }
             if !liste.isEmpty { werkzeugCache = liste; letzterFehlschlag = .distantPast; fehlschlaegeInFolge = 0 }
+            // Nach der Liste, damit nichts darauf wartet. Der erste Abruf kann aus dem Relay stammen: Der nächste Lauf holt ihn vom Handy nach.
+            if !ersterAbruf, !anweisungen.isEmpty, Date().timeIntervalSince(anweisungenZeit) >= Self.anweisungenAlter { await vorgabenAuffrischen() }
+            // Wechselte der Relay mitten im Lauf: nicht bis zum nächsten ohne Franks Regeln arbeiten.
+            if anweisungen.isEmpty { try? await verbinden() }
             log("system", "Handy-Jarvis verbunden: \(liste.count) Werkzeuge (\(serverVersion))")
         } catch {
             if Task.isCancelled { return werkzeugCache }
@@ -181,6 +222,8 @@ actor McpKlient {
         name.hasSuffix("_lesen") || ["jarvis_kontext", "gedaechtnis_suchen", "web_suche", "ablage_datei", "ablage_struktur", "vorgaenge"].contains(name)
     }
 
+    private static let aendertVorgaben: Set<String> = ["jarvis_merken", "jarvis_vergessen", "jarvis_gemerktes_verdichten", "jarvis_langzeitkontext_ersetzen"]
+
     /// Diese Werkzeuge erzeugen am Handy einen Ablage-Eintrag: Er soll trotzdem als vom Mac gelten.
     private static let legtInAblage: Set<String> = ["ablage_schreiben", "ablage_datei_speichern", "bild_erzeugen", "in_ablage_uebernehmen"]
 
@@ -202,6 +245,8 @@ actor McpKlient {
         // Die Liste kommt vom Handy, weil sie auch Vorläufiges zeigt. Ist es aus, reicht die eigene Kopie der Ablage.
         if nurListe && (argumente["titel"] as? String ?? "").trimmingCharacters(in: .whitespaces).isEmpty { e = await AblageAbgleich.shared.listeMit(e) }
         if !Self.nurLesend(name) { kontextVorrat = ""; kontextZeit = .distantPast }
+        // Am Mac geänderte Regeln stehen auch in den Vorgaben: Der nächste Lauf holt sie frisch. Auch nach einem Fehler: Vielleicht ging nur die Antwort verloren.
+        if Self.aendertVorgaben.contains(name) { anweisungenZeit = .distantPast }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
         // Das Logbuch soll die App verbessern, nicht das Leben mitschreiben: Private Inhalte nur als Länge, Dateiabrufe nur bei Fehlern.
         if name != "ablage_datei" || e.fehler {
