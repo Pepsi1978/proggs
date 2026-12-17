@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Handy-Fernsteuerung der Mac-Updater-Zentrale (Android-Karte, Relay, Brücke); am Mac startet die Updater-Zentrale macOS ihre Werkzeuge selbst (Manuell starten), JarvisMac hat diese Karte nicht",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-17T13:01:06+01:00",
- "versuch": 1
+ "zeit": "2026-12-17T13:25:22+01:00"
 }
