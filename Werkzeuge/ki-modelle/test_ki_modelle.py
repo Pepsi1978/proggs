@@ -219,6 +219,13 @@ class Buch(unittest.TestCase):
         km.main(["zuruecksetzen", "--schluessel", "openai__astra__6.4"])
         self.assertEqual(self.lauf("status")["nichtUebernommen"], [])
 
+    def test_teilweise_eingebautes_paket_und_fremde_rechner_gelten_nicht_als_gescheitert(self):
+        basis = {"anspruch": "a1", "host": "testrechner", "zeit": km.jetzt()}
+        for andere in ("in_arbeit", "erledigt"):
+            self.assertEqual(km.nicht_uebernommen({"x.json": {**basis, "status": "spaeter"}, "y.json": {**basis, "status": andere}}), [])
+        self.assertEqual(len(km.nicht_uebernommen({"x.json": {**basis, "status": "spaeter"}, "y.json": {**basis, "status": "fehler"}})), 2)
+        self.assertEqual(km.nicht_uebernommen({"x.json": {**basis, "host": "HP", "status": "fehler"}}), [])
+
     def test_unbestaetigter_anspruch_verfaellt_nach_45_minuten_bestaetigter_nicht(self):
         alt = (km.dt.datetime.now().astimezone() - km.dt.timedelta(hours=1)).isoformat(timespec="seconds")
         km.buch_schreiben({"openai__astra__6.4.json": {"status": "in_arbeit", "zeit": alt, "versuch": 1, "bestaetigt": False}}, "t")

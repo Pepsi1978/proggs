@@ -463,7 +463,7 @@ Nach dem sehr ausführlichen Review (macOS 1.0.98):
 Auftrag `manuell` mit `id` (`HauptViewModel.fernManuellPlan`, `manuellErgebnis`, `ProgrammViewModel.manuellHindernis`). Unter Windows erst sinnvoll, wenn
 Relay und PC-Brücke einen Windows-Weg haben (siehe UpdateZentrale/README.md, „Offen“).
 
-### UpdateZentrale-Optimierer, 17.12.2026 (macOS 1.0.102, Windows 1.3.160)
+### UpdateZentrale-Optimierer, 17.12.2026 (macOS 1.0.102/1.0.103, Windows 1.3.160/1.3.161)
 
 Auf beiden Seiten: Eine KI-Modell-Sitzung, die „fehler“, „später“ oder „übersprungen“ meldet, gilt nicht mehr als „Nachträglich bestätigt“
 (`OhneEinbau`); ausstehende Läufe werden beim Start aus der eben gelaufenen Prüfung beurteilt statt doppelt abgefragt; Aufträge an CLI-Sitzungen

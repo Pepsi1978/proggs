@@ -722,6 +722,12 @@ public sealed partial class HauptViewModel : ObservableObject
 
     public bool Belegt => _koordination.Belegt;
 
+    /// <summary>
+    /// The rest of a batch waits to be continued after the self-update (valid for 30 minutes at most). In stand.json: between
+    /// restart and startup check a CLI session would otherwise see an idle center and rebuild it.
+    /// </summary>
+    public bool FortsetzungOffen => _einstellungen.SammelFortsetzen is { } f && DateTime.Now - f.Zeit <= TimeSpan.FromMinutes(30);
+
     /// <summary>"Alle prüfen" for the remote control.</summary>
     public Task AllePruefenFernAsync() => AllePruefenAsync();
 

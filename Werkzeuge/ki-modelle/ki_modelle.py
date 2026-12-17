@@ -49,6 +49,10 @@ QUELLE_OPENROUTER = "https://openrouter.ai/api/v1/models"
 SKRIPT = "Werkzeuge/ki-modelle/ki_modelle.py"
 CACHE_MINUTEN = 10
 UNBESTAETIGT_MINUTEN = 45
+# Die Karte beendet `starten` nach 540 s. Eine Runde im Buch dauert höchstens 180 s (Holen, Push, Nachsehen): Nach 330 s Laufzeit
+# beginnt keine mehr, sonst stünde ein angekommener Anspruch ohne Sitzung im Buch.
+BEGINN = time.monotonic()
+LETZTE_RUNDE_SEKUNDEN = 330
 
 K = json.loads((HIER / "konfig.json").read_text(encoding="utf-8"))
 
@@ -69,8 +73,49 @@ def alter_stunden(iso) -> float:
         return 1e9
 
 
+_HOST = ""
+
+
 def host() -> str:
-    return os.environ.get("KI_MODELLE_HOST") or socket.gethostname()
+    """Stabiler Rechnername. macOS ohne gesetzten HostName meldet über gethostname(), was Router oder DHCP vergeben
+    („Mac.lan“, in einem anderen Netz „MacBook-Air-von-Frank.local“). Wechselte der Name zwischen `starten` und `melden`,
+    hielte `melden` den eigenen Anspruch für fremd und ließe ihn bis zum Verfall als „läuft“ stehen; das sperrte auch die
+    anderen Sitzungs-Karten. Am Mac deshalb der feste LocalHostName, wie beim Portierer."""
+    global _HOST
+    if os.environ.get("KI_MODELLE_HOST"):
+        return os.environ["KI_MODELLE_HOST"]
+    if _HOST:
+        return _HOST
+    if sys.platform != "darwin":
+        _HOST = socket.gethostname()
+        return _HOST
+    # Einmal je Mac festgehalten: Scheiterte scutil nur in einem Prozess (Zeitlimit, Sandbox), trüge `melden` sonst
+    # einen anderen Namen als `starten`.
+    datei = zustand_ordner() / "rechnername.txt"
+    try:
+        _HOST = datei.read_text(encoding="utf-8").strip()
+    except OSError:
+        _HOST = ""
+    if not _HOST:
+        try:
+            r = subprocess.run(["/usr/sbin/scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=10)
+            _HOST = r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            _HOST = ""
+        _HOST = _HOST or socket.gethostname().split(".")[0] or socket.gethostname()
+        try:
+            datei.write_text(_HOST + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return _HOST
+
+
+def ist_eigener(name) -> bool:
+    """Gehört ein Anspruch mit diesem Rechnernamen uns? Auch der Name, den gethostname() jetzt meldet, zählt: Ansprüche
+    von vor dem 17.12.2026 stehen am Mac noch damit im Buch („Mac.lan“)."""
+    if not name:
+        return False
+    return name == host() or (not os.environ.get("KI_MODELLE_HOST") and name == socket.gethostname())
 
 
 def zustand_ordner() -> Path:
@@ -693,12 +738,17 @@ def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[b
             else:
                 (ordner / rel).write_text(json.dumps(inhalt, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         return True, "ok"
-    # Zeitbudget: höchstens drei Versuche zu je ~2 Minuten, damit `starten` im Zeitlimit der Karte bleibt.
+    verschollen: list[str] = []  # Commits, deren Push in die Zeitüberschreitung lief: vielleicht doch angekommen
     for versuch in range(3):
         if versuch:
             time.sleep(1 + versuch)
+        if time.monotonic() - BEGINN > LETZTE_RUNDE_SEKUNDEN:
+            return False, "Netz zu langsam, nächster Versuch beim nächsten Prüfen"
         if not holen() and versuch == 0:
             return False, "offline"
+        # Vor der Bedingung: Sie hielte den eigenen, doch angekommenen Anspruch sonst für einen fremden.
+        if any(angekommen(c) for c in verschollen):
+            return True, "ok"
         basis = git("rev-parse", "origin/main").strip()
         if bedingung is not None:
             frei, grund = bedingung(buch_lesen())
@@ -731,17 +781,16 @@ def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[b
                                capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
                                timeout=60, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         except subprocess.TimeoutExpired:
-            # Der Push kann trotzdem angekommen sein: dann ist der Eintrag geschrieben. Sonst hielte die Bedingung den eigenen
-            # Anspruch in der nächsten Runde für einen fremden, und er stünde ohne Sitzung im Buch.
             log(f"Push ins Buch nach 60 s abgebrochen (Versuch {versuch + 1})")
-            if holen() and angekommen(commit):
-                return True, "ok"
+            verschollen.append(commit)
             continue
         if r.returncode == 0:
             git("fetch", "--quiet", "origin", "main", pruefen=False, zeit=60)
             return True, "ok"
         log(f"Push ins Buch abgelehnt (Versuch {versuch + 1}): {(r.stderr or '').strip()[:200]}")
-    return False, "Push ins Buch dreimal abgelehnt"
+    if verschollen and holen() and any(angekommen(c) for c in verschollen):
+        return True, "ok"
+    return False, "Push ins Buch dreimal gescheitert"
 
 
 def frisch(e: dict) -> bool:
@@ -988,7 +1037,7 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "OpenLauncher neu. Auf anderen Rechnern keine Dateien per Fernzugriff ändern. AUF DIESEM RECHNER aber alles Geänderte zum Schluss "
         "auch installieren, nie nur bauen: den OpenLauncher erst in Schritt 8 (genau einmal), die Update-Zentrale über ihr Selbst-Update (Windows `pwsh -NoProfile -File "
         "UpdateZentrale/update-zentrale.ps1`, Mac `bash UpdaterZentrale-macOS/update-zentrale.sh`; zeigt fern/stand.json im Datenordner der Zentrale "
-        "`\"laeuft\": true` mit einer höchstens 60 s alten `zeit`, arbeitet sie noch: vorher auf ihr Ende warten, höchstens zwei Stunden), jeweils mit dem höchsten Zeitlimit; Nein oder keine Antwort im "
+        "`\"laeuft\": true` (außer `\"art\": \"pruefung\"`) oder `\"fortsetzung\": true` mit einer höchstens 60 s alten `zeit`, arbeitet sie noch: vorher auf ihr Ende warten, höchstens zwei Stunden), jeweils mit dem höchsten Zeitlimit; Nein oder keine Antwort im "
         "Ja/Nein-Fenster nicht wiederholen, sondern melden.",
         f"7. Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {alle}` listet jede Datei, die das alte Modell noch nennt. Arbeite sie ab; "
         f"was absichtlich bleibt (Umzugstabellen, Verlauf), begründest du beim Melden. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
@@ -1041,9 +1090,15 @@ def lagebild(holen_erlaubt: bool = True, frisch_katalog: bool = False) -> tuple[
 def nicht_uebernommen(buch: dict) -> list[dict]:
     """Buch-Einträge, deren Sitzung ohne Einbau endete (fehler, spaeter, uebersprungen), neueste zuerst. Sie bewegen den
     Fingerabdruck ebenso wie ein eingebautes Modell, damit nichts ewig aussteht; ohne diese Liste meldete die Karte einen
-    gescheiterten Lauf als „Nachträglich bestätigt … aktiv“."""
+    gescheiterten Lauf als „Nachträglich bestätigt … aktiv“. Nur Ansprüche dieses Rechners (das Buch gilt für alle) und nur ganze
+    Pakete: Eine Sitzung baut mehrere Modelle ein; solange eines noch in Arbeit ist oder eines eingebaut wurde, ist der Lauf
+    nicht ohne Einbau geblieben."""
+    pakete: dict = {}
+    for k, e in buch.items():
+        pakete.setdefault(e.get("anspruch") or k, []).append(e.get("status"))
     liste = [{"zeit": e.get("zeit") or "", "name": e.get("name") or k[:-5], "status": e["status"], "grund": sauberer_grund(e.get("grund"))}
-             for k, e in buch.items() if e.get("status") in ("fehler", "spaeter", "uebersprungen")]
+             for k, e in buch.items() if e.get("status") in ("fehler", "spaeter", "uebersprungen") and ist_eigener(e.get("host"))
+             and not {"in_arbeit", "erledigt"} & set(pakete[e.get("anspruch") or k])]
     return sorted(liste, key=lambda x: alter_stunden(x["zeit"]))
 
 
@@ -1301,7 +1356,7 @@ def befehl_freigeben(args) -> int:
     def eigen(b: dict) -> tuple[bool, str]:
         for k in schluessel:
             e = b.get(k) or {}
-            if e.get("status") != "in_arbeit" or e.get("bestaetigt") or e.get("host") != host():
+            if e.get("status") != "in_arbeit" or e.get("bestaetigt") or not ist_eigener(e.get("host")):
                 return False, f"{k} ist kein unbestätigter Anspruch dieses Rechners"
         return True, ""
 

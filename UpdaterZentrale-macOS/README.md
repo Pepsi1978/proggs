@@ -212,7 +212,7 @@ Der Cask `android-commandlinetools` ist bewusst **kein** Eintrag: sein Ordner is
 * Im Tagesprotokoll stehen im Fuß jedes Laufs `Programm:`, `Dauer:` und `Sammellauf:`.
 * Tages- und Diagnoseprotokolle älter als 30 Tage löscht die App beim Start (wie unter Windows); `verlauf.jsonl` und
   `sammellaeufe.jsonl` bleiben.
-* Ob die Zentrale gerade arbeitet, sagt nur `fern/stand.json` (`laeuft`, `art`, `zeit` höchstens 60 s alt), nicht eine letzte
+* Ob die Zentrale gerade arbeitet, sagt nur `fern/stand.json` (`laeuft` mit `art`, oder `fortsetzung` nach einem Selbst-Update; `zeit` höchstens 60 s alt), nicht eine letzte
   Zeile `plan`: Wird die App mitten im Lauf beendet, fehlt die Abschlusszeile.
 
 Jedes Ja/Nein-Fenster der App gilt nach vier Minuten ohne Antwort als „Nein“, wie bei den Update-Skripten; ein Sammellauf aus

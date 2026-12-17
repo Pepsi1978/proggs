@@ -70,6 +70,12 @@ final class HauptViewModel {
     /// Die Anfangspruefung (samt Fortsetzung nach einem Selbst-Update) ist durch.
     private(set) var erstePruefungFertig = false
     var belegt: Bool { koordination.belegt }
+    /// Der Rest eines Sammellaufs wartet auf seine Fortsetzung nach dem Selbst-Update (hoechstens 30 Minuten gueltig). Steht in
+    /// stand.json: Zwischen Neustart und Startpruefung saehe eine CLI-Sitzung sonst eine ruhende Zentrale und baute sie neu.
+    var fortsetzungOffen: Bool {
+        einstellungen.sammelFortsetzen.map { Date().timeIntervalSince($0.zeit) <= Self.fortsetzungsFrist } ?? false
+    }
+    private static let fortsetzungsFrist: TimeInterval = 30 * 60
     var fortschritt: (fertig: Int, gesamt: Int) { (fortschrittFertig, fortschrittGesamt) }
 
     init() {
@@ -949,7 +955,7 @@ final class HauptViewModel {
         guard let offen = einstellungen.sammelFortsetzen else { return }
         einstellungen.sammelFortsetzen = nil
         einstellungen.speichern()
-        guard Date().timeIntervalSince(offen.zeit) <= 30 * 60 else { return }
+        guard Date().timeIntervalSince(offen.zeit) <= Self.fortsetzungsFrist else { return }
 
         let ids = Set(offen.programmIds.map { $0.lowercased() })
         katalogAuffrischen()

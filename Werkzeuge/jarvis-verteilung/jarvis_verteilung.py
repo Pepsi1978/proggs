@@ -48,6 +48,11 @@ SIM = os.environ.get("JARVIS_VERTEILUNG_SIM") or ""
 IST_WINDOWS = os.name == "nt"
 OHNE_FENSTER = 0x08000000 if IST_WINDOWS else 0
 TRAILER = "Jarvis-Portierung:"
+# Die Karte beendet `pruefen` nach 600 s. Für einen Anspruch braucht es noch eine Buch-Runde (180 s) und den Launcher (120 s):
+# Nach 240 s Laufzeit beginnt keiner mehr, sonst stünde er ohne Sitzung im Buch.
+BEGINN = time.monotonic()
+ANSPRUCH_SPAETESTENS = 240
+BUCH_SEKUNDEN = 60
 
 
 def konfig() -> dict:
@@ -153,10 +158,10 @@ def git(*args: str, eingabe: str | None = None, env: dict | None = None, pruefen
     return aus
 
 
-def holen() -> bool:
+def holen(zeit: int = 180) -> bool:
     for runde in range(3):
         try:
-            git("fetch", "--quiet", "origin", "main", zeit=180)
+            git("fetch", "--quiet", "origin", "main", zeit=zeit)
             return True
         except Exception as e:  # offline: mit dem letzten bekannten Stand weiterarbeiten
             # Parallele Karten holen gleichzeitig: eine Ref-Sperre ist kein „offline“, nach kurzer Pause erneut versuchen.
@@ -203,14 +208,27 @@ def buch_lesen() -> dict[str, dict]:
     return buch
 
 
-def buch_schreiben(aenderungen: dict[str, dict | None], nachricht: str, bedingung=None) -> tuple[bool, str]:
+def angekommen(commit: str) -> bool:
+    """Steht dieser Buch-Commit auf origin/main (auch wenn der Push in die Zeitüberschreitung lief)?"""
+    return subprocess.run(["git", "-C", str(REPO), "merge-base", "--is-ancestor", commit, "origin/main"], capture_output=True,
+                          creationflags=OHNE_FENSTER, timeout=60).returncode == 0
+
+
+def buch_schreiben(aenderungen: dict[str, dict | None], nachricht: str, bedingung=None, spaetestens: float | None = None) -> tuple[bool, str]:
     """Schreibt Einträge ins Verteil-Buch, ohne Arbeitsbaum oder Index des Benutzers anzufassen: eigener Index,
-    commit-tree auf origin/main, Push. Abgelehnt = jemand war schneller -> neu holen, Bedingung neu prüfen."""
+    commit-tree auf origin/main, Push. Abgelehnt = jemand war schneller -> neu holen, Bedingung neu prüfen.
+    `spaetestens`: Sekunden seit dem Programmstart, nach denen keine Runde mehr beginnt (Ansprüche im Zeitlimit der Karte)."""
+    verschollen: list[str] = []  # Commits, deren Push in die Zeitüberschreitung lief: vielleicht doch angekommen
     for versuch in range(5):
         if versuch:
             time.sleep(1 + versuch)
-        if not holen() and versuch == 0:
+        if spaetestens is not None and time.monotonic() - BEGINN > spaetestens:
+            return False, "Netz zu langsam, nächster Versuch beim nächsten Prüfen"
+        if not holen(BUCH_SEKUNDEN) and versuch == 0:
             return False, "offline"
+        # Vor der Bedingung: Sie hielte den eigenen, doch angekommenen Anspruch sonst für einen fremden.
+        if any(angekommen(c) for c in verschollen):
+            return True, "ok"
         basis = git("rev-parse", "origin/main").strip()
         if bedingung is not None:
             frei, grund = bedingung(buch_lesen())
@@ -241,20 +259,18 @@ def buch_schreiben(aenderungen: dict[str, dict | None], nachricht: str, bedingun
         try:
             r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
-                               timeout=180, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+                               timeout=BUCH_SEKUNDEN, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         except subprocess.TimeoutExpired:
-            # Der Push kann trotzdem angekommen sein: dann ist der Eintrag geschrieben (sonst stünde der eigene Anspruch ohne
-            # Sitzung im Buch, weil die Bedingung ihn in der nächsten Runde für einen fremden hielte).
-            log(f"Push ins Verteil-Buch nach 180 s abgebrochen (Versuch {versuch + 1})")
-            if holen() and subprocess.run(["git", "-C", str(REPO), "merge-base", "--is-ancestor", commit, "origin/main"],
-                                          capture_output=True, creationflags=OHNE_FENSTER, timeout=60).returncode == 0:
-                return True, "ok"
+            log(f"Push ins Verteil-Buch nach {BUCH_SEKUNDEN} s abgebrochen (Versuch {versuch + 1})")
+            verschollen.append(commit)
             continue
         if r.returncode == 0:
             git("fetch", "--quiet", "origin", "main", pruefen=False)
             return True, "ok"
         log(f"Push ins Verteil-Buch abgelehnt (Versuch {versuch + 1}): {(r.stderr or '').strip()[:200]}")
-    return False, "Push ins Verteil-Buch fünfmal abgelehnt"
+    if verschollen and holen(BUCH_SEKUNDEN) and any(angekommen(c) for c in verschollen):
+        return True, "ok"
+    return False, "Push ins Verteil-Buch fünfmal gescheitert"
 
 
 # ---------------------------------------------------------------- Commits und Portierungsbedarf
@@ -316,7 +332,11 @@ def nie_portieren(datei: str) -> str | None:
 def kandidaten(plattform: str, alle: list[dict]) -> list[dict]:
     """Commits, die für diese Plattform geprüft werden müssen, mit Vorentscheidung ohne CLI, wo sie eindeutig ist."""
     ziel_ordner = K["plattformen"][plattform]["ordner"]
-    portierte = {s: c for c in alle if any(f.startswith(ziel_ordner) for f in c["dateien"]) for s in c["portiert"]}
+    portierte: dict[str, list[dict]] = {}  # je Quelle ALLE Port-Commits, älteste zuerst (Port, dann Review-Korrekturen)
+    for c in alle:
+        if any(f.startswith(ziel_ordner) for f in c["dateien"]):
+            for s in c["portiert"]:
+                portierte.setdefault(s, []).append(c)
     erg = []
     for c in alle:
         if c["portiert"]:
@@ -330,7 +350,7 @@ def kandidaten(plattform: str, alle: list[dict]) -> list[dict]:
         if all(gruende):
             vor = "; ".join(sorted(set(gruende)))
         erg.append({**c, "quellen": sorted(q), "relevant": dateien, "vorentscheid": vor,
-                    "schonPortiert": c["sha"][:12] in portierte, "portCommit": portierte.get(c["sha"][:12])})
+                    "schonPortiert": c["sha"][:12] in portierte, "portCommits": portierte.get(c["sha"][:12], [])})
     return erg
 
 
@@ -340,7 +360,7 @@ def freigabe_haengt(c: dict, e: dict | None) -> bool:
     if not c["schonPortiert"]:
         return False
     if e is None:
-        return alter_stunden((c.get("portCommit") or {}).get("zeit")) >= K["claimStunden"]
+        return min((alter_stunden(p.get("zeit")) for p in c.get("portCommits") or []), default=0) >= K["claimStunden"]
     return e.get("status") == "in_arbeit" and alter_stunden(e.get("zeit")) >= K["claimStunden"]
 
 
@@ -698,9 +718,9 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         zeilen.append(f"- {c['sha'][:12]} ({', '.join(c['quellen'])}): {c['titel']}")
         zeilen.append(f"  Dateien: {', '.join(c['relevant'][:25])}{' …' if len(c['relevant']) > 25 else ''}")
         if c.get("nurFreigabe"):
-            zeilen.append(f"  NUR FREIGABE: Der Port liegt schon als {c['nurFreigabe']} auf main, die frühere Sitzung endete ohne Meldung; bis zur Freigabe "
-                          f"ist jede Installation von Jarvis {pn} gesperrt. Nicht neu portieren: den Port-Commit auf Vollständigkeit prüfen, Schritt 3 (Tests) und "
-                          f"Schritt 6 (Review) über seine Dateien in {ordner} ausführen, auch ohne eigene Änderung. Ist alles grün, `{melden} --quelle {c['sha'][:12]} "
+            zeilen.append(f"  NUR FREIGABE: Der Port liegt schon auf main (alle Commits mit diesem Trailer: {c['nurFreigabe']}), die frühere Sitzung endete ohne Meldung; bis zur Freigabe "
+                          f"ist jede Installation von Jarvis {pn} gesperrt. Nicht neu portieren: jeden dieser Port-Commits auf Vollständigkeit prüfen, Schritt 3 (Tests) und "
+                          f"Schritt 6 (Review) über die Dateien aller dieser Commits in {ordner} ausführen, auch ohne eigene Änderung. Ist alles grün, `{melden} --quelle {c['sha'][:12]} "
                           "--ergebnis freigegeben --review ok --tests ok`. Befunde behebst du mit einem neuen Commit nach Schritt 7 (gleicher Trailer); gelingt das nicht, "
                           "melde `blockiert` mit dem Grund.")
     zeilen += [
@@ -825,7 +845,7 @@ def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_sta
     for c in kand:
         e = buch.get(schluessel(plattform, c["sha"]))
         if freigabe_haengt(c, e):
-            offen.append({**c, "nurFreigabe": c["portCommit"]["sha"][:12]})
+            offen.append({**c, "nurFreigabe": ", ".join(p["sha"][:12] for p in c["portCommits"])})
             continue
         if c["schonPortiert"] or c["vorentscheid"]:
             continue
@@ -860,7 +880,7 @@ def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_sta
                 return False, f"schon vergeben an {e.get('host')} ({e.get('status')})"
         return True, ""
 
-    ok, grund = buch_schreiben(anspruch, f"Jarvis-Verteilung: Portierungsprüfung {plattform} beansprucht von {host()}", frei)
+    ok, grund = buch_schreiben(anspruch, f"Jarvis-Verteilung: Portierungsprüfung {plattform} beansprucht von {host()}", frei, ANSPRUCH_SPAETESTENS)
     if not ok:
         meldungen.append(f"Portierungsprüfung nicht übernommen: {grund}")
         return meldungen

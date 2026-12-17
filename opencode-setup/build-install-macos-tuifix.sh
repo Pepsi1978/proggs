@@ -83,27 +83,17 @@ if [ "$FORCE" -eq 0 ] && [ -x "$FINAL_EXE" ] && [ -f "$POINTER" ]; then
 fi
 
 # Ein Bau zur Zeit (wie update.lock unter Windows): Zwei Sitzungen bauten sonst dieselbe Version nebeneinander, und die
-# zweite loeschte mit `rm -rf "$FINAL_DIR"` das Binary, auf das die erste gerade zeigt. Der Ordner ist die Sperre (mkdir ist
-# atomar); lebt der Prozess darin nicht mehr, ist sie frei.
-LOCK="$INSTALL_ROOT/update.lock.d"
+# zweite loeschte mit `rm -rf "$FINAL_DIR"` das Binary, auf das die erste gerade zeigt. Eine Kernel-Sperre (flock) auf
+# Deskriptor 9 dieser Shell: Sie endet mit dem Prozess, auch nach SIGKILL oder Neustart, und kann nie verwaisen.
 WORKDIR=""
-cleanup() {
-  if [ -n "$WORKDIR" ]; then rm -rf "$WORKDIR" 2>/dev/null || true; fi
-  if [ "$(cat "$LOCK/pid" 2>/dev/null || true)" = "$$" ]; then rm -rf "$LOCK"; fi
-}
+cleanup() { if [ -n "$WORKDIR" ]; then rm -rf "$WORKDIR" 2>/dev/null || true; fi; }
 trap cleanup EXIT
-if ! mkdir "$LOCK" 2>/dev/null; then
-  halter="$(cat "$LOCK/pid" 2>/dev/null || true)"
-  # Ohne PID gerade erst angelegt (oder abgestuerzt): eine Minute lang gilt sie als belegt.
-  if { [ -n "$halter" ] && kill -0 "$halter" 2>/dev/null; } || { [ -z "$halter" ] && [ -z "$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then
-    yellow "Ein anderer Bau läuft schon (Prozess ${halter:-unbekannt})."
-    echo "OPENCODE_UPDATE_STATUS=busy"
-    exit 75
-  fi
-  rm -rf "$LOCK"
-  mkdir "$LOCK" 2>/dev/null || { echo "OPENCODE_UPDATE_STATUS=busy"; exit 75; }
+exec 9>>"$INSTALL_ROOT/update.lock"
+if ! python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null; then
+  yellow "Ein anderer Bau läuft schon."
+  echo "OPENCODE_UPDATE_STATUS=busy"
+  exit 75
 fi
-echo "$$" > "$LOCK/pid"
 
 WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/opencode-macfix-XXXXXX")"
 

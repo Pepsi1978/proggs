@@ -155,7 +155,7 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
         }
         // Hidden logon check: `status` only fetches and reads (no fast-forward, no ledger writes, no hand-over, no session).
         // Porting sessions start only when Frank opens the update center.
-        var (lauf, daten) = await LaufAsync(App.FensterSichtbar ? "pruefen" : "status", TimeSpan.FromMinutes(6), abbruch);
+        var (lauf, daten) = await LaufAsync(App.FensterSichtbar ? "pruefen" : "status", TimeSpan.FromMinutes(10), abbruch);
         protokoll.Report(lauf.Ausgabe);
         return Einordnen(daten, lauf, nachInstallation: false);
     }

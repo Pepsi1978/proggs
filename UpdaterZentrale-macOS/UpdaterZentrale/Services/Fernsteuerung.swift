@@ -23,11 +23,11 @@ final class Fernsteuerung {
     private var vorgangDatei: String { (ordner as NSString).appendingPathComponent("vorgang.json") }
 
     /// Woran eine CLI-Sitzung erkennt, dass die Zentrale gerade arbeitet. Nicht an der letzten Zeile „plan“ in
-    /// sammellaeufe.jsonl: Acht von 44 Laeufen endeten ohne Abschlusszeile (App beendet), und jede spaetere Sitzung haette
+    /// sammellaeufe.jsonl: Acht von 65 Laeufen (Oktober bis Dezember 2026) endeten ohne Abschlusszeile (App beendet), und jede spaetere Sitzung haette
     /// zwei Stunden auf sie gewartet.
     nonisolated static var beschaeftigtRegel: String {
         "Er läuft nur, solange " + (Pfade.benutzerOrdner as NSString).appendingPathComponent("fern/stand.json")
-            + " \"laeuft\": true zeigt (außer bei \"art\": \"pruefung\") und die \"zeit\" darin (Unix-Sekunden) höchstens 60 s alt ist."
+            + " \"laeuft\": true (außer bei \"art\": \"pruefung\") oder \"fortsetzung\": true zeigt und die \"zeit\" darin (Unix-Sekunden) höchstens 60 s alt ist."
     }
 
     private weak var modell: HauptViewModel?
@@ -336,7 +336,7 @@ final class Fernsteuerung {
         var d: [String: Any] = [
             "v": 1, "pid": Int(ProcessInfo.processInfo.processIdentifier),
             "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
-            "laeuft": modell.belegt, "art": modell.laufArt ?? "", "bereit": modell.erstePruefungFertig,
+            "laeuft": modell.belegt, "art": modell.laufArt ?? "", "bereit": modell.erstePruefungFertig, "fortsetzung": modell.fortsetzungOffen,
             "kopf": kurz(modell.kopfStatus, 220), "detail": kurz(modell.laufDetail, 220),
             "fortschritt": [f.fertig, f.gesamt], "freigabe": freigabe(),
             "anzahl": modell.programme.count, "programme": liste, "werkzeuge": werkzeuge

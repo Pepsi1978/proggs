@@ -32,10 +32,10 @@ public sealed class Fernsteuerung
 
     /// <summary>
     /// How a CLI session sees that the center is working. Not by a last "plan" line in sammellaeufe.jsonl: on the Mac 8 of
-    /// 44 runs ended without their closing line (app closed), and every later session would have waited two hours for them.
+    /// 65 runs ended without their closing line (app closed), and every later session would have waited two hours for them.
     /// </summary>
     internal static string BeschaeftigtRegel => "Er läuft nur, solange " + Path.Combine(Ordner, "stand.json")
-        + " \"laeuft\": true zeigt (außer bei \"art\": \"pruefung\") und die \"zeit\" darin (Unix-Sekunden) höchstens 60 s alt ist.";
+        + " \"laeuft\": true (außer bei \"art\": \"pruefung\") oder \"fortsetzung\": true zeigt und die \"zeit\" darin (Unix-Sekunden) höchstens 60 s alt ist.";
     private static string AuftraegeOrdner => Path.Combine(Ordner, "auftraege");
     private static string StandDatei => Path.Combine(Ordner, "stand.json");
     private static string VorgangDatei => Path.Combine(Ordner, "vorgang.json");
@@ -456,6 +456,7 @@ public sealed class Fernsteuerung
             ["v"] = 1, ["pid"] = Environment.ProcessId,
             ["version"] = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?",
             ["laeuft"] = modell.Belegt, ["art"] = modell.LaufArt ?? "", ["bereit"] = modell.ErstePruefungFertig,
+            ["fortsetzung"] = modell.FortsetzungOffen,
             ["kopf"] = Kurz(modell.KopfStatus, 220), ["detail"] = Kurz(modell.LaufDetail, 220),
             ["fortschritt"] = new JsonArray(modell.PruefFertig, modell.PruefGesamt), ["freigabe"] = Freigabe(),
             ["anzahl"] = modell.Programme.Count, ["programme"] = liste

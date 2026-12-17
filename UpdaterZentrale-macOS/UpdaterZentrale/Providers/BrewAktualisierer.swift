@@ -501,7 +501,7 @@ struct BrewAktualisierer: Aktualisierer {
 
     /// Eine brew-Auskunft zu genau einer Formel oder einem Cask. In einer Sammelpruefung aus deren gemeinsamer Abfrage, sonst
     /// frisch; eine unlesbare Antwort wird einmal wiederholt und mit ihrem Anfang protokolliert (November/Dezember 2026:
-    /// 28 Karten "keine lesbare Antwort", Ursache ohne diese Zeile nicht mehr feststellbar).
+    /// 29 Karten "keine lesbare Antwort", Ursache ohne diese Zeile nicht mehr feststellbar).
     private func abfrage(_ argumente: [String], _ feld: String, _ protokoll: Fortschritt?) async -> ([String: Any]?, BefehlErgebnis) {
         var lauf = BefehlErgebnis(exitCode: -1, ausgabe: "", abgelaufen: false)
         for versuch in 1...2 {
