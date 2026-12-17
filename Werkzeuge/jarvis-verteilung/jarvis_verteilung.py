@@ -154,12 +154,18 @@ def git(*args: str, eingabe: str | None = None, env: dict | None = None, pruefen
 
 
 def holen() -> bool:
-    try:
-        git("fetch", "--quiet", "origin", "main", zeit=180)
-        return True
-    except Exception as e:  # offline: mit dem letzten bekannten Stand weiterarbeiten
-        log(f"fetch fehlgeschlagen: {e}")
-        return False
+    for runde in range(3):
+        try:
+            git("fetch", "--quiet", "origin", "main", zeit=180)
+            return True
+        except Exception as e:  # offline: mit dem letzten bekannten Stand weiterarbeiten
+            # Parallele Karten holen gleichzeitig: eine Ref-Sperre ist kein „offline“, nach kurzer Pause erneut versuchen.
+            if runde < 2 and "lock" in str(e).lower():
+                time.sleep(2 + 2 * runde)
+                continue
+            log(f"fetch fehlgeschlagen: {e}")
+            return False
+    return False
 
 
 def vorspulen() -> str:
@@ -232,9 +238,18 @@ def buch_schreiben(aenderungen: dict[str, dict | None], nachricht: str, bedingun
         if baum == git("rev-parse", f"{basis}^{{tree}}").strip():
             return True, "unverändert"
         commit = git("commit-tree", baum, "-p", basis, "-m", nachricht).strip()
-        r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
-                           timeout=180, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        try:
+            r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
+                               timeout=180, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        except subprocess.TimeoutExpired:
+            # Der Push kann trotzdem angekommen sein: dann ist der Eintrag geschrieben (sonst stünde der eigene Anspruch ohne
+            # Sitzung im Buch, weil die Bedingung ihn in der nächsten Runde für einen fremden hielte).
+            log(f"Push ins Verteil-Buch nach 180 s abgebrochen (Versuch {versuch + 1})")
+            if holen() and subprocess.run(["git", "-C", str(REPO), "merge-base", "--is-ancestor", commit, "origin/main"],
+                                          capture_output=True, creationflags=OHNE_FENSTER, timeout=60).returncode == 0:
+                return True, "ok"
+            continue
         if r.returncode == 0:
             git("fetch", "--quiet", "origin", "main", pruefen=False)
             return True, "ok"
@@ -301,7 +316,7 @@ def nie_portieren(datei: str) -> str | None:
 def kandidaten(plattform: str, alle: list[dict]) -> list[dict]:
     """Commits, die für diese Plattform geprüft werden müssen, mit Vorentscheidung ohne CLI, wo sie eindeutig ist."""
     ziel_ordner = K["plattformen"][plattform]["ordner"]
-    portierte = {s for c in alle if any(f.startswith(ziel_ordner) for f in c["dateien"]) for s in c["portiert"]}
+    portierte = {s: c for c in alle if any(f.startswith(ziel_ordner) for f in c["dateien"]) for s in c["portiert"]}
     erg = []
     for c in alle:
         if c["portiert"]:
@@ -315,8 +330,18 @@ def kandidaten(plattform: str, alle: list[dict]) -> list[dict]:
         if all(gruende):
             vor = "; ".join(sorted(set(gruende)))
         erg.append({**c, "quellen": sorted(q), "relevant": dateien, "vorentscheid": vor,
-                    "schonPortiert": c["sha"][:12] in portierte})
+                    "schonPortiert": c["sha"][:12] in portierte, "portCommit": portierte.get(c["sha"][:12])})
     return erg
+
+
+def freigabe_haengt(c: dict, e: dict | None) -> bool:
+    """Der Port liegt auf main, aber niemand gibt ihn mehr frei: Die Sitzung starb zwischen Push und `melden` (Anspruch
+    verfallen) oder der Port kam ohne Anspruch dazu. Ohne neue Sitzung sperrte `installations_sperre` diese Plattform für immer."""
+    if not c["schonPortiert"]:
+        return False
+    if e is None:
+        return alter_stunden((c.get("portCommit") or {}).get("zeit")) >= K["claimStunden"]
+    return e.get("status") == "in_arbeit" and alter_stunden(e.get("zeit")) >= K["claimStunden"]
 
 
 def schluessel(plattform: str, sha: str) -> str:
@@ -672,6 +697,12 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
     for c in faelle:
         zeilen.append(f"- {c['sha'][:12]} ({', '.join(c['quellen'])}): {c['titel']}")
         zeilen.append(f"  Dateien: {', '.join(c['relevant'][:25])}{' …' if len(c['relevant']) > 25 else ''}")
+        if c.get("nurFreigabe"):
+            zeilen.append(f"  NUR FREIGABE: Der Port liegt schon als {c['nurFreigabe']} auf main, die frühere Sitzung endete ohne Meldung; bis zur Freigabe "
+                          f"ist jede Installation von Jarvis {pn} gesperrt. Nicht neu portieren: den Port-Commit auf Vollständigkeit prüfen, Schritt 3 (Tests) und "
+                          f"Schritt 6 (Review) über seine Dateien in {ordner} ausführen, auch ohne eigene Änderung. Ist alles grün, `{melden} --quelle {c['sha'][:12]} "
+                          "--ergebnis freigegeben --review ok --tests ok`. Befunde behebst du mit einem neuen Commit nach Schritt 7 (gleicher Trailer); gelingt das nicht, "
+                          "melde `blockiert` mit dem Grund.")
     zeilen += [
         "",
         "Gehe so vor (Arbeitsordner ~/proggs, direkt auf main, Regeln der CLAUDE.md und " + ordner + "/CLAUDE.md, Port-Regeln in JarvisWindows/PORT-VERTRAG.md):",
@@ -793,6 +824,9 @@ def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_sta
     offen = []
     for c in kand:
         e = buch.get(schluessel(plattform, c["sha"]))
+        if freigabe_haengt(c, e):
+            offen.append({**c, "nurFreigabe": c["portCommit"]["sha"][:12]})
+            continue
         if c["schonPortiert"] or c["vorentscheid"]:
             continue
         if e is None or (e.get("status") == "in_arbeit" and alter_stunden(e.get("zeit")) >= K["claimStunden"]):

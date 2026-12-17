@@ -61,7 +61,7 @@ RICHTUNGEN = {
                  "die laufende Zentrale sperrt ihre EXE; dazu die Tests in UpdateZentrale/Tests)",
         "version": "`<Version>` in `UpdateZentrale/UpdateZentrale.csproj`",
         "installieren": "pwsh -NoProfile -File UpdateZentrale/update-zentrale.ps1",
-        "sammeldatei": "%LOCALAPPDATA%\\UpdateZentrale\\logs\\sammellaeufe.jsonl",
+        "standdatei": "%LOCALAPPDATA%\\UpdateZentrale\\fern\\stand.json",
     },
     "windows-nach-mac": {
         "quelle": "UpdateZentrale", "ziel": "UpdaterZentrale-macOS",
@@ -70,7 +70,7 @@ RICHTUNGEN = {
         "bauen": "UpdaterZentrale-macOS/build.sh",
         "version": "`CFBundleVersion`/`CFBundleShortVersionString` in `UpdaterZentrale-macOS/UpdaterZentrale/Info.plist`",
         "installieren": "bash UpdaterZentrale-macOS/update-zentrale.sh",
-        "sammeldatei": "~/Library/Application Support/UpdaterZentrale/logs/sammellaeufe.jsonl",
+        "standdatei": "~/Library/Application Support/UpdaterZentrale/fern/stand.json",
     },
 }
 RICHTUNG = "mac-nach-windows" if IST_WINDOWS else "windows-nach-mac"  # main() kann umstellen
@@ -296,6 +296,30 @@ def kandidaten(bis: str, ende: str = "origin/main") -> list[dict]:
             if h not in im_ziel and not MARKIERUNG.search(s)]
 
 
+def schon_portiert(bis: str, ende: str) -> list[dict]:
+    """Port-Commits dieser Richtung im Ziel seit `bis`: die Arbeit früherer Sitzungen, die nie gemeldet haben. Am 12. und
+    14.12.2026 portierten zwei Sitzungen mac-nach-windows 13 Commits und endeten ohne `melden`; das Buch blieb ohne
+    `bisCommit`, und die nächste Sitzung hätte alles noch einmal eingeordnet."""
+    if SIM:
+        return json.loads(os.environ.get("UZPORT_SCHON_PORTIERT") or "[]")
+    try:
+        aus = git("log", "--no-merges", "--format=%H%x09%ct%x09%s", *bereich(bis, ende), "--", R["ziel"])
+    except RuntimeError as e:
+        log(f"Frühere Port-Commits nicht lesbar: {e}")
+        return []
+    zeilen = [z.split("\t", 2) for z in aus.splitlines() if z.count("\t") >= 2]
+    return [{"commit": h[:9], "zeit": int(t), "betreff": s} for h, t, s in zeilen if R["markierung"].lower() in s.lower()]
+
+
+def schon_portiert_text(bis: str, ende: str) -> str:
+    fertig = schon_portiert(bis, ende)
+    if not fertig:
+        return ""
+    return ("\nSCHON PORTIERT (Commits früherer Sitzungen dieser Richtung, die nicht gemeldet haben; nicht noch einmal portieren, nur gegen "
+            "die Kandidaten abhaken und Lücken schließen):\n"
+            + "\n".join(f"- {k['commit']} {datum_text(dt.datetime.fromtimestamp(k['zeit']).astimezone(), True)}: {k['betreff']}" for k in fertig) + "\n")
+
+
 # ---------------------------------------------------------------- Sitzungsmodell
 
 def sitzungs_modell() -> str:
@@ -404,7 +428,8 @@ def auftrag_text(modell: str, stand: dict, kand: list[dict], basis: str) -> str:
         "markierung": R["markierung"],
         "bauen": R["bauen"],
         "installieren": R["installieren"],
-        "sammeldatei": R["sammeldatei"],
+        "standdatei": R["standdatei"],
+        "schonportiert": schon_portiert_text(bis, basis),
         "version": R["version"],
         "kandidaten": liste,
         "logbefehl": log_befehl,

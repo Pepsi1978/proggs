@@ -52,8 +52,49 @@ def jetzt() -> str:
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+_HOST = ""
+
+
 def host() -> str:
-    return os.environ.get("UZOPT_HOST") or socket.gethostname()
+    """Stabiler Rechnername. macOS ohne gesetzten HostName meldet über gethostname(), was Router oder DHCP vergeben
+    („Mac.lan“, in einem anderen Netz „MacBook-Air-von-Frank.local“). Wechselte der Name zwischen `starten` und `melden`,
+    hielte `melden` den eigenen Anspruch für fremd und ließe ihn bis zum Verfall als „läuft“ stehen; das sperrte auch die
+    anderen Sitzungs-Karten. Am Mac deshalb der feste LocalHostName, wie beim Portierer."""
+    global _HOST
+    if os.environ.get("UZOPT_HOST"):
+        return os.environ["UZOPT_HOST"]
+    if _HOST:
+        return _HOST
+    if sys.platform != "darwin":
+        _HOST = socket.gethostname()
+        return _HOST
+    # Einmal je Mac festgehalten: Scheiterte scutil nur in einem Prozess (Zeitlimit, Sandbox), trüge `melden` sonst
+    # einen anderen Namen als `starten`.
+    datei = zustand_ordner() / "rechnername.txt"
+    try:
+        _HOST = datei.read_text(encoding="utf-8").strip()
+    except OSError:
+        _HOST = ""
+    if not _HOST:
+        try:
+            r = subprocess.run(["/usr/sbin/scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=10)
+            _HOST = r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            _HOST = ""
+        _HOST = _HOST or socket.gethostname().split(".")[0] or socket.gethostname()
+        try:
+            datei.write_text(_HOST + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return _HOST
+
+
+def ist_eigener(name) -> bool:
+    """Gehört ein Anspruch mit diesem Rechnernamen uns? Auch der Name, den gethostname() jetzt meldet, zählt: Ansprüche
+    von vor dem 17.12.2026 stehen am Mac noch damit im Buch („Mac.lan“)."""
+    if not name:
+        return False
+    return name == host() or (not os.environ.get("UZOPT_HOST") and name == socket.gethostname())
 
 
 def zeitpunkt(iso) -> dt.datetime | None:
@@ -479,7 +520,7 @@ def befehl_melden(args) -> int:
         commit = ""
 
     def meldung(akt: dict):
-        fremd = akt.get("status") == "in_arbeit" and akt.get("host") not in (None, "", host()) and not anspruch_verfallen(akt)
+        fremd = akt.get("status") == "in_arbeit" and akt.get("host") and not ist_eigener(akt["host"]) and not anspruch_verfallen(akt)
         if fremd:
             # Unser Anspruch ist verfallen, ein anderer Rechner hat neu beansprucht: dessen laufenden Anspruch nicht
             # überschreiben. Ein erledigter Lauf zählt trotzdem (der andere meldet seinen später selbst).
@@ -501,7 +542,7 @@ def befehl_freigeben(args) -> int:
     """Gibt den eigenen Anspruch zurück (Launcher-Start gescheitert): der Lauf ist sofort wieder fällig, der Versuch zählt
     nicht. Einen Anspruch eines anderen Rechners oder einen inzwischen gemeldeten Lauf fasst es nie an."""
     def freigabe(akt: dict):
-        if akt.get("status") != "in_arbeit" or akt.get("host") != host():
+        if akt.get("status") != "in_arbeit" or not ist_eigener(akt.get("host")):
             return "nichts eigenes beansprucht"
         return {**akt, "status": "frei", "zeit": jetzt(), "grund": args.grund, "versuch": max(0, int(akt.get("versuch") or 1) - 1)}
 

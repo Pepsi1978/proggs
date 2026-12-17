@@ -52,8 +52,49 @@ def jetzt() -> str:
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+_HOST = ""
+
+
 def host() -> str:
-    return os.environ.get("FLASCHENHALS_HOST") or socket.gethostname()
+    """Stabiler Rechnername. macOS ohne gesetzten HostName meldet über gethostname(), was Router oder DHCP vergeben
+    („Mac.lan“, in einem anderen Netz „MacBook-Air-von-Frank.local“). Wechselte der Name zwischen `starten` und `melden`,
+    hielte `melden` den eigenen Anspruch für fremd und ließe ihn bis zum Verfall als „läuft“ stehen; das sperrte auch die
+    anderen Sitzungs-Karten. Am Mac deshalb der feste LocalHostName, wie beim Portierer."""
+    global _HOST
+    if os.environ.get("FLASCHENHALS_HOST"):
+        return os.environ["FLASCHENHALS_HOST"]
+    if _HOST:
+        return _HOST
+    if sys.platform != "darwin":
+        _HOST = socket.gethostname()
+        return _HOST
+    # Einmal je Mac festgehalten: Scheiterte scutil nur in einem Prozess (Zeitlimit, Sandbox), trüge `melden` sonst
+    # einen anderen Namen als `starten`.
+    datei = zustand_ordner() / "rechnername.txt"
+    try:
+        _HOST = datei.read_text(encoding="utf-8").strip()
+    except OSError:
+        _HOST = ""
+    if not _HOST:
+        try:
+            r = subprocess.run(["/usr/sbin/scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=10)
+            _HOST = r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            _HOST = ""
+        _HOST = _HOST or socket.gethostname().split(".")[0] or socket.gethostname()
+        try:
+            datei.write_text(_HOST + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return _HOST
+
+
+def ist_eigener(name) -> bool:
+    """Gehört ein Anspruch mit diesem Rechnernamen uns? Auch der Name, den gethostname() jetzt meldet, zählt: Ansprüche
+    von vor dem 17.12.2026 stehen am Mac noch damit im Buch („Mac.lan“)."""
+    if not name:
+        return False
+    return name == host() or (not os.environ.get("FLASCHENHALS_HOST") and name == socket.gethostname())
 
 
 def zeitpunkt(iso) -> dt.datetime | None:
@@ -112,12 +153,19 @@ def git(*args: str, eingabe: str | None = None, env: dict | None = None, pruefen
 def holen() -> bool:
     if SIM:
         return True
-    try:
-        git("fetch", "--quiet", "origin", "main", zeit=HOLEN_SEKUNDEN)
-        return True
-    except Exception as e:  # offline: mit dem letzten bekannten Stand weiter, die Karte sagt es
-        log(f"fetch fehlgeschlagen: {e}")
-        return False
+    for runde in range(3):
+        try:
+            git("fetch", "--quiet", "origin", "main", zeit=HOLEN_SEKUNDEN)
+            return True
+        except Exception as e:  # offline: mit dem letzten bekannten Stand weiter, die Karte sagt es
+            # Parallele Karten (Optimierer, Portierer, KI-Modelle, Jarvis-Verteilung) holen gleichzeitig: eine Ref-Sperre ist
+            # kein "offline", nach kurzer Pause erneut versuchen.
+            if runde < 2 and ("lock" in str(e).lower() or "sperr" in str(e).lower()):
+                time.sleep(2 + 2 * runde)
+                continue
+            log(f"fetch fehlgeschlagen: {e}")
+            return False
+    return False
 
 
 def stand_lesen() -> dict:
@@ -352,6 +400,34 @@ def optimierer_laeuft() -> str:
     return ""
 
 
+PORTIERER_DATEN = "Werkzeuge/updatezentrale-portierer/daten"
+
+
+def portierer_laeuft() -> str:
+    """Host, auf dem gerade ein UpdateZentrale-Portierer (eine der beiden Richtungen) läuft, sonst "". Er ändert dieselben
+    Zentralen-Dateien und Versionen; der Portierer wartet seinerseits auf den Konsolidierer; ohne diese Gegenprüfung startete der
+    Konsolidierer mitten in eine Portierung hinein."""
+    if SIM:
+        return os.environ.get("FLASCHENHALS_PORTIERER_HOST", "")
+    try:
+        stunden = float(json.loads((HIER.parent / "updatezentrale-portierer" / "konfig.json").read_text(encoding="utf-8"))["claimStunden"])
+    except Exception as e:
+        log(f"Konfig des Portierers nicht lesbar ({e}), starte trotzdem")
+        return ""
+    for richtung in ("mac-nach-windows", "windows-nach-mac"):
+        pfad = f"{PORTIERER_DATEN}/{richtung}.json"
+        try:
+            if not git("ls-tree", "--name-only", "origin/main", "--", pfad).split():
+                continue
+            fremd = json.loads(git("show", f"origin/main:{pfad}"))
+        except Exception as e:
+            log(f"Buch des Portierers ({richtung}) nicht lesbar ({e}), starte trotzdem")
+            continue
+        if fremd.get("status") == "in_arbeit" and alter_stunden(fremd.get("zeit")) < stunden:
+            return f"{fremd.get('host') or '?'} ({richtung})"
+    return ""
+
+
 def befehl_starten(args) -> int:
     """Beansprucht den Wochenlauf und schreibt den Auftrag. Den Launcher startet die Zentrale."""
     online = holen()
@@ -364,6 +440,10 @@ def befehl_starten(args) -> int:
         l = {**l, "zustand": "faellig"}
     if l["zustand"] == "faellig" and (anderer := optimierer_laeuft()):
         ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der UpdateZentrale-Optimierer läuft gerade auf {anderer}; "
+                                                          "der Konsolidierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
+        return 0
+    if l["zustand"] == "faellig" and (anderer := portierer_laeuft()):
+        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der UpdateZentrale-Portierer läuft gerade auf {anderer}; "
                                                           "der Konsolidierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
         return 0
     if l["zustand"] != "faellig":
@@ -430,7 +510,7 @@ def befehl_melden(args) -> int:
         commit = ""
 
     def meldung(akt: dict):
-        fremd = akt.get("status") == "in_arbeit" and akt.get("host") not in (None, "", host()) and not anspruch_verfallen(akt)
+        fremd = akt.get("status") == "in_arbeit" and akt.get("host") and not ist_eigener(akt["host"]) and not anspruch_verfallen(akt)
         if fremd:
             # Unser Anspruch ist verfallen, ein anderer Rechner hat neu beansprucht: dessen laufenden Anspruch nicht mit einer
             # verspäteten Meldung überschreiben (ein "fehler" pausierte sonst seine Woche). Ein erledigter Lauf zählt trotzdem.
@@ -453,7 +533,7 @@ def befehl_freigeben(args) -> int:
     """Gibt den eigenen Anspruch zurück (Launcher-Start gescheitert): der Lauf ist sofort wieder fällig, der Versuch zählt
     nicht. Einen Anspruch eines anderen Rechners oder einen inzwischen gemeldeten Lauf fasst es nie an."""
     def freigabe(akt: dict):
-        if akt.get("status") != "in_arbeit" or akt.get("host") != host():
+        if akt.get("status") != "in_arbeit" or not ist_eigener(akt.get("host")):
             return "nichts eigenes beansprucht"
         return {**akt, "status": "frei", "zeit": jetzt(), "grund": args.grund, "versuch": max(0, int(akt.get("versuch") or 1) - 1)}
 

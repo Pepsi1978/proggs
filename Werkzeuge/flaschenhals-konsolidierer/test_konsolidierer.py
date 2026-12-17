@@ -154,6 +154,31 @@ class Konsolidierer(unittest.TestCase):
         self.assertIn("Optimierer", d["gestartet"]["text"])
         self.assertNotEqual(fk.stand_lesen().get("status"), "in_arbeit")
 
+    def test_laufender_portierer_verhindert_den_start(self):
+        os.environ["FLASCHENHALS_PORTIERER_HOST"] = "HP (mac-nach-windows)"
+        try:
+            d = self.lauf("starten")
+        finally:
+            del os.environ["FLASCHENHALS_PORTIERER_HOST"]
+        self.assertFalse(d["gestartet"]["ok"])
+        self.assertIn("Portierer", d["gestartet"]["text"])
+        self.assertNotEqual(fk.stand_lesen().get("status"), "in_arbeit")
+
+    def test_ref_sperre_beim_holen_ist_nicht_offline(self):
+        echt, schlaf, sim, rufe = fk.git, fk.time.sleep, fk.SIM, []
+
+        def git(*a, **k):
+            rufe.append(a)
+            if len(rufe) == 1:
+                raise RuntimeError("cannot lock ref 'refs/remotes/origin/main'")
+            return ""
+        fk.git, fk.time.sleep, fk.SIM = git, lambda s: None, ""
+        try:
+            self.assertTrue(fk.holen())
+        finally:
+            fk.git, fk.time.sleep, fk.SIM = echt, schlaf, sim
+        self.assertEqual(len(rufe), 2)
+
     def test_fremden_anspruch_nie_freigeben(self):
         self.buch({"status": "in_arbeit", "zeit": vor(stunden=1), "host": "MAC", "versuch": 1})
         with redirect_stdout(io.StringIO()):

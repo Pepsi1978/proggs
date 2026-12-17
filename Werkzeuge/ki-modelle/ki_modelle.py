@@ -171,12 +171,18 @@ def git(*args: str, eingabe: str | None = None, env: dict | None = None, pruefen
 def holen() -> bool:
     if SIM:
         return True
-    try:
-        git("fetch", "--quiet", "origin", "main", zeit=60)
-        return True
-    except Exception as e:  # offline: mit dem letzten bekannten Stand weiter
-        log(f"fetch fehlgeschlagen: {e}")
-        return False
+    for runde in range(3):
+        try:
+            git("fetch", "--quiet", "origin", "main", zeit=60)
+            return True
+        except Exception as e:  # offline: mit dem letzten bekannten Stand weiter
+            # Parallele Karten holen gleichzeitig: eine Ref-Sperre ist kein „offline“, nach kurzer Pause erneut versuchen.
+            if runde < 2 and "lock" in str(e).lower():
+                time.sleep(2 + 2 * runde)
+                continue
+            log(f"fetch fehlgeschlagen: {e}")
+            return False
+    return False
 
 
 # ---------------------------------------------------------------- Eingebaute Modelle (OpenLauncher/models.json)
@@ -664,6 +670,12 @@ def buch_lesen() -> dict:
     return buch
 
 
+def angekommen(commit: str) -> bool:
+    """Steht dieser Buch-Commit auf origin/main (auch wenn der Push in die Zeitüberschreitung lief)?"""
+    return subprocess.run(["git", "-C", str(REPO), "merge-base", "--is-ancestor", commit, "origin/main"], capture_output=True,
+                          creationflags=OHNE_FENSTER, timeout=60).returncode == 0
+
+
 def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[bool, str]:
     """Schreibt ins Buch, ohne Arbeitsbaum oder Index des Benutzers anzufassen: eigener Index, commit-tree auf
     origin/main, Push. Abgelehnt = jemand war schneller -> neu holen, Bedingung neu prüfen."""
@@ -714,9 +726,17 @@ def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[b
         if baum == git("rev-parse", f"{basis}^{{tree}}").strip():
             return True, "unverändert"
         commit = git("commit-tree", baum, "-p", basis, "-m", nachricht).strip()
-        r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
-                           timeout=60, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        try:
+            r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
+                               timeout=60, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        except subprocess.TimeoutExpired:
+            # Der Push kann trotzdem angekommen sein: dann ist der Eintrag geschrieben. Sonst hielte die Bedingung den eigenen
+            # Anspruch in der nächsten Runde für einen fremden, und er stünde ohne Sitzung im Buch.
+            log(f"Push ins Buch nach 60 s abgebrochen (Versuch {versuch + 1})")
+            if holen() and angekommen(commit):
+                return True, "ok"
+            continue
         if r.returncode == 0:
             git("fetch", "--quiet", "origin", "main", pruefen=False, zeit=60)
             return True, "ok"
@@ -966,16 +986,16 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "6. Die anderen Rechner (Power-PC, HP-Laptop, Mac) und der Hostinger-Server holen den Stand über die vorhandenen Wege: der OpenLauncher "
         "gleicht das Repo vor jedem CLI-Start ab, die Jarvis-Verteilung installiert JarvisWindows/JarvisMac, ihre Update-Zentralen bauen den "
         "OpenLauncher neu. Auf anderen Rechnern keine Dateien per Fernzugriff ändern. AUF DIESEM RECHNER aber alles Geänderte zum Schluss "
-        "auch installieren, nie nur bauen: den OpenLauncher über sein Update-Skript (Regel 13: Windows update-launcher.ps1, Mac "
-        "OpenLauncherMac/update-launcher.sh), die Update-Zentrale über ihr Selbst-Update (Windows `pwsh -NoProfile -File "
-        "UpdateZentrale/update-zentrale.ps1`, Mac `bash UpdaterZentrale-macOS/update-zentrale.sh`; läuft laut sammellaeufe.jsonl noch ein "
-        "Sammellauf, vorher auf sein Ende warten, höchstens zwei Stunden), jeweils mit dem höchsten Zeitlimit; Nein oder keine Antwort im "
+        "auch installieren, nie nur bauen: den OpenLauncher erst in Schritt 8 (genau einmal), die Update-Zentrale über ihr Selbst-Update (Windows `pwsh -NoProfile -File "
+        "UpdateZentrale/update-zentrale.ps1`, Mac `bash UpdaterZentrale-macOS/update-zentrale.sh`; zeigt fern/stand.json im Datenordner der Zentrale "
+        "`\"laeuft\": true` mit einer höchstens 60 s alten `zeit`, arbeitet sie noch: vorher auf ihr Ende warten, höchstens zwei Stunden), jeweils mit dem höchsten Zeitlimit; Nein oder keine Antwort im "
         "Ja/Nein-Fenster nicht wiederholen, sondern melden.",
         f"7. Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {alle}` listet jede Datei, die das alte Modell noch nennt. Arbeite sie ab; "
         f"was absichtlich bleibt (Umzugstabellen, Verlauf), begründest du beim Melden. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
         "(bleiben Reste, zusätzlich `--rest-begruendet \"<warum>\"`). Scheitert etwas dauerhaft: `--ergebnis fehler --grund \"<Grund>\"`; "
         "will Frank die Version nicht: `--ergebnis uebersprungen`.",
-        "8. Als allerletzten Schritt den OpenLauncher dieses Rechners mit dem Update-Skript aktualisieren (Regel 13; es wartet auf Franks Klick – "
+        "8. Als allerletzten Schritt den OpenLauncher dieses Rechners mit dem Update-Skript aktualisieren (Regel 13: Windows OpenLauncher/update-launcher.ps1, "
+        "Mac OpenLauncherMac/update-launcher.sh; es wartet auf Franks Klick – "
         "bei no-answer nicht erneut starten, nur melden).",
         "9. Keine fremden geänderten Dateien mitcommitten, nur die eigenen Pfade stagen. Laufende CLI-Sitzungen und Live-Gespräche nicht stören.",
         "",
@@ -1016,6 +1036,19 @@ def lagebild(holen_erlaubt: bool = True, frisch_katalog: bool = False) -> tuple[
     if a:
         lage["neu"].append(a)
     return lage, gruppen, buch
+
+
+def nicht_uebernommen(buch: dict) -> list[dict]:
+    """Buch-Einträge, deren Sitzung ohne Einbau endete (fehler, spaeter, uebersprungen), neueste zuerst. Sie bewegen den
+    Fingerabdruck ebenso wie ein eingebautes Modell, damit nichts ewig aussteht; ohne diese Liste meldete die Karte einen
+    gescheiterten Lauf als „Nachträglich bestätigt … aktiv“."""
+    liste = [{"zeit": e.get("zeit") or "", "name": e.get("name") or k[:-5], "status": e["status"], "grund": sauberer_grund(e.get("grund"))}
+             for k, e in buch.items() if e.get("status") in ("fehler", "spaeter", "uebersprungen")]
+    return sorted(liste, key=lambda x: alter_stunden(x["zeit"]))
+
+
+def sauberer_grund(grund) -> str:
+    return " ".join(str(grund or "ohne Grund").split())[:300]
 
 
 def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None = None, manuell: bool = False) -> dict:
@@ -1080,6 +1113,7 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
         "offen": [n["schluessel"] for n in offen],
         "laufend": laufend,
         "blockiert": blockiert,
+        "nichtUebernommen": nicht_uebernommen(buch),
         "hinweise": lage["hinweise"],
         "probleme": lage["probleme"],
         "android": lage.get("android", []),
@@ -1260,11 +1294,24 @@ def befehl_melden(args) -> int:
 
 
 def befehl_freigeben(args) -> int:
-    """Gibt einen Anspruch zurück (Launcher-Start gescheitert); der Versuchszähler bleibt."""
+    """Gibt einen Anspruch zurück (Launcher-Start gescheitert); der Versuchszähler bleibt. Nur ein unbestätigter eigener
+    Anspruch: nie einen, dessen Sitzung schon läuft oder fertig gemeldet hat, und nie einen Schlüssel, den es nicht gibt."""
+    schluessel = _schluessel_liste(args.schluessel)
+
+    def eigen(b: dict) -> tuple[bool, str]:
+        for k in schluessel:
+            e = b.get(k) or {}
+            if e.get("status") != "in_arbeit" or e.get("bestaetigt") or e.get("host") != host():
+                return False, f"{k} ist kein unbestätigter Anspruch dieses Rechners"
+        return True, ""
+
     buch = buch_lesen()
-    aend = {k: {**(buch.get(k) or {}), "status": "frei", "zeit": jetzt(), "grund": args.grund or "Start gescheitert"}
-            for k in _schluessel_liste(args.schluessel)}
-    ok, grund = buch_schreiben(aend, f"KI-Modelle: Anspruch zurückgegeben ({args.grund or 'Start gescheitert'})")
+    frei, grund = eigen(buch)
+    if not frei:
+        print(f"KI_MODELLE_STATUS=unveraendert {grund}")
+        return 0
+    aend = {k: {**buch[k], "status": "frei", "zeit": jetzt(), "grund": args.grund or "Start gescheitert"} for k in schluessel}
+    ok, grund = buch_schreiben(aend, f"KI-Modelle: Anspruch zurückgegeben ({args.grund or 'Start gescheitert'})", eigen)
     print(f"KI_MODELLE_STATUS={'freigegeben' if ok else 'fehler'} {grund}")
     return 0 if ok else 1
 

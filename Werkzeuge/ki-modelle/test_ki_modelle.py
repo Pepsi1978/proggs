@@ -199,6 +199,26 @@ class Buch(unittest.TestCase):
         km.main(["zuruecksetzen", "--schluessel", "openai__astra__6.4"])
         self.assertEqual(km.buch_lesen(), {})
 
+    def test_freigeben_fasst_nur_den_eigenen_unbestaetigten_anspruch_an(self):
+        k = "openai__astra__6.4.json"
+        km.main(["freigeben", "--schluessel", "openai__astra__6.4"])
+        self.assertEqual(km.buch_lesen(), {})  # kein Schein-Eintrag für einen Schlüssel, den es nicht gibt
+        for e in ({"status": "in_arbeit", "bestaetigt": True, "host": "testrechner"}, {"status": "in_arbeit", "bestaetigt": False, "host": "HP"},
+                  {"status": "erledigt", "host": "testrechner"}):
+            km.buch_schreiben({k: {**e, "zeit": km.jetzt(), "versuch": 1}}, "t")
+            km.main(["freigeben", "--schluessel", "openai__astra__6.4"])
+            self.assertEqual(km.buch_lesen()[k]["status"], e["status"])
+        km.main(["zuruecksetzen", "--schluessel", "openai__astra__6.4"])
+
+    def test_sitzung_ohne_einbau_steht_mit_grund_in_der_kartenausgabe(self):
+        self.lauf("starten")
+        km.main(["melden", "--schluessel", "openai__astra__6.4", "--ergebnis", "fehler", "--grund", "Codex lehnt\ndas Modell ab"])
+        n = self.lauf("status")["nichtUebernommen"]
+        self.assertEqual([(x["status"], x["grund"]) for x in n], [("fehler", "Codex lehnt das Modell ab")])
+        self.assertTrue(n[0]["zeit"])
+        km.main(["zuruecksetzen", "--schluessel", "openai__astra__6.4"])
+        self.assertEqual(self.lauf("status")["nichtUebernommen"], [])
+
     def test_unbestaetigter_anspruch_verfaellt_nach_45_minuten_bestaetigter_nicht(self):
         alt = (km.dt.datetime.now().astimezone() - km.dt.timedelta(hours=1)).isoformat(timespec="seconds")
         km.buch_schreiben({"openai__astra__6.4.json": {"status": "in_arbeit", "zeit": alt, "versuch": 1, "bestaetigt": False}}, "t")

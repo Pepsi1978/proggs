@@ -6,7 +6,7 @@ ZIEL: Beide Update-Zentralen können dasselbe. Was Frank in der {{quellname}} ne
 
 KANDIDATEN (Commits, die nur `{{quelle}}/` geändert haben und keine Portierung sind; neueste zuerst):
 {{kandidaten}}
-
+{{schonportiert}}
 Alle Änderungen im Detail: `{{logbefehl}}`. Bereits im Gleichschritt gebaute Commits (beide Ordner zugleich) sind hier schon herausgefiltert.
 
 VORGEHEN (Arbeitsordner ~/proggs, direkt auf main, alle Regeln der CLAUDE.md):
@@ -22,8 +22,8 @@ VORGEHEN (Arbeitsordner ~/proggs, direkt auf main, alle Regeln der CLAUDE.md):
    - PFLICHT-MARKIERUNG: Jede Commit-Nachricht dieser Sitzung enthält wörtlich „({{markierung}})“, z. B. `{{ziel}} (<version>): <was> ({{markierung}})`. Ohne sie hält der Portierer der Gegenrichtung deine Portierung für eine neue Funktion und portiert sie zurück.
 5. BERATER, bevor du fertig meldest: Ergebnisse durable machen (Commit + Push), dann den Berater über das Ganze schauen lassen und seine Punkte umsetzen.
 6. Review laut REVIEW-Zeile oben (`/code-review max --max-findings 100`) über alle Portierungen dieser Sitzung, Befunde beheben, Version bumpen, committen, pushen (Markierung nicht vergessen).
-7. PFLICHT-INSTALLATION (nie weglassen, eine nur gebaute Fassung nützt Frank nichts): die {{zielname}} mit dem Endstand installieren, über ihr Selbst-Update-Skript `{{installieren}}`, mit dem höchsten erlaubten Zeitlimit (es zeigt Frank ein Ja/Nein-Fenster und startet danach die neue Fassung). Trägt die letzte Zeile von `{{sammeldatei}}` das Ereignis „plan“ oder „fortsetzung“, läuft noch ein Sammellauf: vorher auf sein Ende warten, höchstens zwei Stunden. `UPDATEZENTRALE_UPDATE_STATUS=started` = installiert; `cancelled`/`no-answer` = nicht erneut starten, in der Abschlussmeldung nennen.
-8. Erst ganz am Ende melden, sonst bleibt die Portierung für alle Rechner offen: `{{melden}} --ergebnis erledigt --zusammenfassung "<ein Satz: wie viele Funktionen geprüft, portiert, nicht portierbar>"`. Scheitert etwas dauerhaft: `{{melden}} --ergebnis fehler --grund "<Grund>"` (die Zentrale versucht es nach einer Pause erneut). Das `--bis` im Befehl nicht ändern: Was nach {{basis}} an der Quelle dazukam, prüft der nächste Lauf.
+7. PFLICHT-INSTALLATION (nie weglassen, eine nur gebaute Fassung nützt Frank nichts): die {{zielname}} mit dem Endstand installieren, über ihr Selbst-Update-Skript `{{installieren}}`, mit dem höchsten erlaubten Zeitlimit (es zeigt Frank ein Ja/Nein-Fenster und startet danach die neue Fassung). Beschäftigt ist die Zentrale nur, solange `{{standdatei}}` `"laeuft": true` zeigt (außer bei `"art": "pruefung"`) und die `zeit` darin (Unix-Sekunden) höchstens 60 s alt ist: dann vorher auf ihr Ende warten, höchstens zwei Stunden. Eine letzte Zeile „plan“ in `sammellaeufe.jsonl` beweist das nicht, nach einem Absturz oder Beenden der App bleibt sie für immer stehen. `UPDATEZENTRALE_UPDATE_STATUS=started` = installiert; `cancelled`/`no-answer` = nicht erneut starten, in der Abschlussmeldung nennen.
+8. Immer melden, auch bei `cancelled`, `no-answer` oder offenen Punkten: Eine Sitzung ohne Meldung sperrt die Richtung 24 Stunden, und die nächste beginnt von vorn. Erst nach Schritt 7, sonst bleibt die Portierung für alle Rechner offen: `{{melden}} --ergebnis erledigt --zusammenfassung "<ein Satz: wie viele Funktionen geprüft, portiert, nicht portierbar>"`. Scheitert etwas dauerhaft: `{{melden}} --ergebnis fehler --grund "<Grund>"` (die Zentrale versucht es nach einer Pause erneut). Das `--bis` im Befehl nicht ändern: Was nach {{basis}} an der Quelle dazukam, prüft der nächste Lauf.
 9. Abschlussmeldung an Frank: kurz, was portiert wurde, was nicht portierbar war und warum, was offen bleibt, und ob installiert wurde (Status aus Schritt 7). Danach wie immer `session-flaschenhals`.
 
 Keine Rückfragen an Frank: entscheide selbst nach dem ZIEL oben, im Zweifel mit dem Berater.

@@ -332,6 +332,33 @@ pruefe("BatchMode=yes" in auftrag and "ConnectTimeout=" in auftrag, f"ssh kann n
 pruefe("--worktree -- JarvisWindows" not in auftrag and "reset --keep" in auftrag,
        "Verwerfen nimmt nur eigene Dateien zurück, nie den ganzen Ordner samt fremder Arbeit")
 
+# ------------------------------------------------------------------ 11. Sitzung stirbt zwischen Push und melden
+print("11. Port auf main ohne Freigabe")
+m11 = commit("saat", {"Jarvis/app/src/main/java/de/frank/jarvis/X.kt": "// x11 Notiz vorlesen\n"}, "Jarvis: Notiz vorlesen (1.8.960)")
+ABGELAUFEN = {"JARVIS_VERTEILUNG_REPO": str(TMP / "mac"), "JARVIS_VERTEILUNG_SIM": str(TMP / "sim-mac"), "JARVIS_VERTEILUNG_ZIEL": "mac",
+              "JARVIS_VERTEILUNG_HOST": "mac", "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS}
+commit("mac", {"JarvisMac/Sources/A.swift": "// a11 Notiz vorlesen\n", "JarvisMac/Info.plist": plist("1.0.11")},
+       f"JarvisMac: Notiz vorlesen portiert (1.0.11)\n\nJarvis-Portierung: {m11[:12]}")
+alt11 = (dt.datetime.now().astimezone() - dt.timedelta(hours=13)).isoformat(timespec="seconds")
+commit("mac", {f"Werkzeuge/jarvis-verteilung/daten/mac/{m11[:12]}.json": json.dumps({"quelle": m11, "plattform": "mac", "status": "in_arbeit",
+                                                                                      "host": "mac", "zeit": alt11, "versuch": 1})}, "Buch: verfallener Anspruch")
+# Frühere Prüfsitzungen dieses Tests schließen: Solange eine läuft, startet zu Recht keine zweite.
+for e in ziel_status(motor("mac", "status")[1], "mac")["portierung"]["in_arbeit"]:
+    if e["sha"] != m11[:12]:
+        motor("mac", "melden", "--plattform", "mac", "--quelle", e["sha"], "--ergebnis", "uebersprungen", "--grund", "Test")
+vorher11 = len(sitzungen("mac"))
+st, d, _ = motor("mac", "auto")
+neu11 = sitzungen("mac")[vorher11:]
+alle11 = "".join(p.read_text(encoding="utf-8") for p in sitzungen("mac"))
+pruefe("NUR FREIGABE" in alle11 and m11[:12] in alle11, f"verfallener Anspruch mit fertigem Port bekommt eine Freigabe-Sitzung statt ewiger Sperre ({len(neu11)} neu, {st})")
+r11 = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import jarvis_verteilung as j; "
+                      "alt, neu = sys.argv[2], j.jetzt(); c = {'schonPortiert': True, 'portCommit': {'zeit': neu}}; "
+                      "print(j.freigabe_haengt(c, None), j.freigabe_haengt({**c, 'portCommit': {'zeit': alt}}, None), "
+                      "j.freigabe_haengt(c, {'status': 'in_arbeit', 'zeit': neu}), j.freigabe_haengt(c, {'status': 'freigegeben', 'zeit': alt}), "
+                      "j.freigabe_haengt({'schonPortiert': False}, None))", str(MOTOR.parent), alt11],
+                     capture_output=True, text=True, env={**os.environ, **ABGELAUFEN})
+pruefe(r11.stdout.split() == ["False", "True", "False", "False", "False"], f"nur verfallene oder alte Ports ohne Meldung hängen ({r11.stdout.strip() or r11.stderr[-200:]})")
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} FEHLER – Testordner bleibt: {TMP}")
