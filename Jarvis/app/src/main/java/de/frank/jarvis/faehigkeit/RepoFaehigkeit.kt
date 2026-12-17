@@ -84,7 +84,7 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
 
     private fun lies(a: JSONObject): String {
         val pfad = RepoPfad.normalisieren(a.optString("pfad")) ?: throw Abbruch("Ungültiger Pfad.")
-        val zweig = a.optString("zweig").trim().ifEmpty { HAUPT }
+        val zweig = RepoPfad.zweig(a.optString("zweig")) ?: throw Abbruch("Ungültiger Zweig.")
         return when (RepoPfad.aktion(a.optString("aktion"), pfad)) {
             "projekte" -> {
                 val liste = JSONArray(ruf("/repos/$repo/contents?ref=${kodiert(zweig)}"))
@@ -185,6 +185,14 @@ internal object RepoPfad {
     fun normalisieren(roh: String): String? {
         val teile = roh.trim().replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }
         return if (teile.any { it == ".." }) null else teile.joinToString("/")
+    }
+
+    /** Zweig (Vorgabe main); null, wenn er aus dem Repo-Pfad der Abfrage ausbrechen könnte („..“, „.“-Glied, führendes „-“, Steuerzeichen). */
+    fun zweig(roh: String): String? {
+        val z = roh.trim().ifEmpty { return "main" }
+        val ungueltig = z.contains("..") || z.startsWith("-") || z.any { it.isISOControl() || it == '\\' } ||
+            z.split('/').any { it.isEmpty() || it == "." }
+        return if (ungueltig) null else z
     }
 
     /** Tatsächlich auszuführende Aktion: dateien ohne pfad wird zur Übersicht der obersten Ebene. */

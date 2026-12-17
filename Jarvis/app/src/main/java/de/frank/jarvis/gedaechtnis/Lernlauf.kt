@@ -969,7 +969,8 @@ object Lernlauf {
         return runCatching { JSONObject(t.substring(a, z + 1)) }.getOrNull()
     }
 
-    private fun normalPfad(p: String) = p.trim().replace('\\', '/').trim('/').lowercase(Locale.ROOT)
+    /** Gleiche Bereinigung wie repo_lesen (RepoPfad), damit gelesener und belegter Pfad vergleichbar sind („./“, „//“). */
+    private fun normalPfad(p: String) = (de.frank.jarvis.faehigkeit.RepoPfad.normalisieren(p) ?: p.trim()).lowercase(Locale.ROOT)
     private fun kurz(t: String, n: Int = 70) = Gespraechsgedaechtnis.flach(t, n)
     private fun tag(d: LocalDate) = d.format(DateTimeFormatter.ofPattern("d.M.yyyy", Locale.GERMAN))
 

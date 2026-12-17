@@ -25,4 +25,20 @@ class RepoPfadTest {
         assertEquals("Jarvis/app", RepoPfad.normalisieren("\\Jarvis\\app"))
         assertNull(RepoPfad.normalisieren("Jarvis/../SK"))
     }
+
+    @Test fun doppelteSchraegstricheWerdenZusammengefasst() {
+        assertEquals("Jarvis/x.kt", RepoPfad.normalisieren("Jarvis//x.kt"))
+    }
+
+    @Test fun zweigBrichtNichtAusDemRepoAus() {
+        assertEquals("main", RepoPfad.zweig(""))
+        assertEquals("main", RepoPfad.zweig("  "))
+        assertEquals("feature/neu", RepoPfad.zweig("feature/neu"))
+        assertEquals("95a9e02511cbe2bdaa347866cdb20d7e3c846965", RepoPfad.zweig("95a9e02511cbe2bdaa347866cdb20d7e3c846965"))
+        assertNull(RepoPfad.zweig("../../../SK/git/trees/main"))
+        assertNull(RepoPfad.zweig("a/./b"))
+        assertNull(RepoPfad.zweig("-x"))
+        assertNull(RepoPfad.zweig("a//b"))
+        assertNull(RepoPfad.zweig("a\nb"))
+    }
 }
