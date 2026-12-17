@@ -23,6 +23,7 @@
 # Aufruf:  bash ~/proggs/opencode-setup/build-install-macos-tuifix.sh [--force] [--version 1.18.30] [--skip-checks]
 #
 # Idempotent: ist die Zielversion schon gebaut und eingehaengt, passiert nichts.
+# Laeuft schon ein Bau: OPENCODE_UPDATE_STATUS=busy und Exit 75, nichts geaendert.
 
 set -euo pipefail
 
@@ -81,9 +82,30 @@ if [ "$FORCE" -eq 0 ] && [ -x "$FINAL_EXE" ] && [ -f "$POINTER" ]; then
   fi
 fi
 
-WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/opencode-macfix-XXXXXX")"
-cleanup() { rm -rf "$WORKDIR" 2>/dev/null || true; }
+# Ein Bau zur Zeit (wie update.lock unter Windows): Zwei Sitzungen bauten sonst dieselbe Version nebeneinander, und die
+# zweite loeschte mit `rm -rf "$FINAL_DIR"` das Binary, auf das die erste gerade zeigt. Der Ordner ist die Sperre (mkdir ist
+# atomar); lebt der Prozess darin nicht mehr, ist sie frei.
+LOCK="$INSTALL_ROOT/update.lock.d"
+WORKDIR=""
+cleanup() {
+  if [ -n "$WORKDIR" ]; then rm -rf "$WORKDIR" 2>/dev/null || true; fi
+  if [ "$(cat "$LOCK/pid" 2>/dev/null || true)" = "$$" ]; then rm -rf "$LOCK"; fi
+}
 trap cleanup EXIT
+if ! mkdir "$LOCK" 2>/dev/null; then
+  halter="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  # Ohne PID gerade erst angelegt (oder abgestuerzt): eine Minute lang gilt sie als belegt.
+  if { [ -n "$halter" ] && kill -0 "$halter" 2>/dev/null; } || { [ -z "$halter" ] && [ -z "$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then
+    yellow "Ein anderer Bau läuft schon (Prozess ${halter:-unbekannt})."
+    echo "OPENCODE_UPDATE_STATUS=busy"
+    exit 75
+  fi
+  rm -rf "$LOCK"
+  mkdir "$LOCK" 2>/dev/null || { echo "OPENCODE_UPDATE_STATUS=busy"; exit 75; }
+fi
+echo "$$" > "$LOCK/pid"
+
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/opencode-macfix-XXXXXX")"
 
 if [ ! -x "$FINAL_EXE" ]; then
   echo "== Baue OpenCode $CUSTOM_VERSION =="

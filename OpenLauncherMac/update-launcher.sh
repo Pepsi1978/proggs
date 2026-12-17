@@ -111,7 +111,15 @@ Jetzt aktualisieren?"
     esac
 fi
 
+# Scheitert der Bau, nachdem der Launcher geschlossen wurde, bliebe Frank ohne Launcher: die installierte
+# (unveraenderte) Fassung startet dann wieder.
+LIEF=0
+alte_wieder_starten() {
+    if [ "$LIEF" = 1 ] && [ -d "$INSTALLED_APP" ]; then open "$INSTALLED_APP" && hinweis "Die bisherige Version läuft wieder."; fi
+}
+
 if laeuft; then
+    LIEF=1
     # Sauber beenden statt abschiessen: die App speichert dabei ihr Fensterlayout.
     osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
 
@@ -135,13 +143,15 @@ else
     [ -f "$BUILD_BINARY" ] && STEMPEL_VORHER=$(stat -f %m "$BUILD_BINARY")
 
     if ! bash "$PROJECT_DIR/build.sh"; then
+        alte_wieder_starten
         fehler "Der Build ist fehlgeschlagen. Das Update wurde nicht durchgeführt."
     fi
 
-    [ -f "$BUILD_BINARY" ] || fehler "Die aktualisierte Launcher-Datei wurde nicht erzeugt: $BUILD_BINARY"
+    [ -f "$BUILD_BINARY" ] || { alte_wieder_starten; fehler "Die aktualisierte Launcher-Datei wurde nicht erzeugt: $BUILD_BINARY"; }
 
     STEMPEL_NACHHER=$(stat -f %m "$BUILD_BINARY")
     if [ "$STEMPEL_NACHHER" -le "$STEMPEL_VORHER" ]; then
+        alte_wieder_starten
         fehler "Der Build lief durch, hat die Launcher-Datei aber nicht erneuert. Das Update wurde abgebrochen."
     fi
 fi
