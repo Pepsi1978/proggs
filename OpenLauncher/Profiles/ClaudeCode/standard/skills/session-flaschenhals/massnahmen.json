@@ -1474,6 +1474,25 @@
       "pruefung": "Kommt 'Installation gescheitert: ' mit leerem Grund bei parallelen jarvis-install-Läufen weiter vor?",
       "ruecknahme": "In adb-wlan.sh die Bedingung '&& ! pgrep -f \"adb .*(pm install|push )\"' und in adb-wlan.ps1 die Variable $uebertragung samt '-and $uebertragung.Count -eq 0' entfernen (Anker: 'andere adb-Übertragung läuft').",
       "kosten": "keine Kontextkosten; ein pgrep bzw. CIM-Abfrage nur im seltenen Neustart-Fall"
+    },
+    {
+      "id": "M81",
+      "titel": "Update-Zentralen prüfen: festes Swift-Prüfprogramm und Lesehinweis für große Dateien im Optimierer-Auftrag",
+      "datum": "2026-12-17T14:39",
+      "status": "aktiv",
+      "beleg": "Sitzung ff18d997: Für den Mac gab es keine Tests, ein Wegwerfprogramm samt zwei Übersetzungsrunden musste neu geschrieben werden (~3 min). Acht Quellblöcke per cat landeten über der Ausgabegrenze in Dateien und wurden ein zweites Mal mit Read gelesen (~2 min).",
+      "ort": [
+        "UpdaterZentrale-macOS/Tests/main.swift",
+        "UpdaterZentrale-macOS/tools/test.sh",
+        "Werkzeuge/updatezentrale-optimierer/auftrag-vorlage.md"
+      ],
+      "plattform": [
+        "mac"
+      ],
+      "messbar": false,
+      "pruefung": "Nutzt der nächste Optimierer- oder Portierer-Lauf am Mac tools/test.sh, statt ein eigenes Testprogramm zu schreiben?",
+      "ruecknahme": "UpdaterZentrale-macOS/Tests und tools/test.sh löschen; in auftrag-vorlage.md die Teile 'Mac `UpdaterZentrale-macOS/Tests/main.swift`' und '(große Quelldateien gleich mit dem Lesewerkzeug' entfernen.",
+      "kosten": "kein Dauerkontext; rund 250 Zeichen im Optimierer-Auftrag (alle 8 Tage)"
     }
   ]
 }
