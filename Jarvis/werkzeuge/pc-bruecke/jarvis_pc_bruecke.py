@@ -11,8 +11,8 @@ Modell aus dem OpenLauncher-Angebot (Auftrag mit modell=katalog), startet die Br
 profil, modus und cli (claude, codex, opencode, kimi, antigravity). Das können auch die Windows-Brücke und der Server (X-Jarvis-Katalog: 1).
 Anmeldung: Mit jeder Abfrage meldet die Brücke den lokalen Anmeldestand von Claude Code (X-Jarvis-Anmeldung: lokal,
 abgemeldet oder unbekannt, dazu die Prüfzeit). Grundlage ist `claude auth status` im Profilordner, höchstens alle fünf
-Minuten und frisch vor jedem Start; gelesen wird nur „loggedIn“, nie Konto oder Token. „lokal“ heißt nur: Anmeldedaten
-liegen vor. Ob sie gelten, zeigt erst eine Sitzung (der Hook meldet „Login expired“ sofort). Abgemeldet startet keine Sitzung.
+Minuten und frisch vor jedem Start; gelesen werden nur „loggedIn“ und „loginExpiresAt“, nie Konto oder Token. „lokal“ heißt nur:
+Anmeldedaten liegen vor, deren Höchstdauer (etwa 28 Tage) nicht abgelaufen ist. Ob sie gelten, zeigt erst eine Sitzung (der Hook meldet „Login expired“ sofort). Abgemeldet startet keine Sitzung.
 Sol 6.2 (seit 13.11.2026): mit X-Jarvis-Sol: 1 springt der Mac ein, wenn der Windows-PC fehlt; gestartet über den Katalog-Weg
 (gpt-6.2-sol im Codex CLI oder OpenCode). Beim Auftragsstart baut Werkzeuge/vorwaermen die Auftrags-App vor (wie am PC).
 Victron: Ein Faden scannt jede Minute die Solarbatterie per Bluetooth (jarvis_victron.py) und meldet sie an den Relay,
@@ -42,6 +42,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 from jarvis_review import review_zeile, tablet_zeile
@@ -192,14 +193,35 @@ def finde_claude(pfade: list[str]) -> str | None:
 ANMELDUNG = {"stand": "unbekannt", "zeit": 0.0}
 
 
+# So lange gilt ein Zugriffstoken höchstens noch, wenn die Anmeldung selbst schon abgelaufen ist.
+ZUGRIFF_GILT_S = 8 * 3600
+
+
+def anmeldestand(status: dict, jetzt: float) -> str:
+    """
+    Stand aus `claude auth status --json`. „loggedIn“ bleibt true, auch wenn die Anmeldung ihre Höchstdauer erreicht hat
+    (Vorfall 17.12.2026: Auftrag gestartet, die Sitzung stand sofort bei „Login reached its time limit · Please run /login“).
+    Darum zählt auch „loginExpiresAt“: Danach lässt sich nichts mehr auffrischen, und spätestens acht Stunden später ist auch das
+    letzte Zugriffstoken ungültig. Erst dann gilt sie als abgemeldet, damit kein noch möglicher Auftrag abgelehnt wird.
+    Fehlt das Feld oder ist es unlesbar, zählt wie bisher nur „loggedIn“.
+    """
+    angemeldet = status.get("loggedIn")
+    if angemeldet is not True:
+        return "abgemeldet" if angemeldet is False else "unbekannt"
+    try:
+        ablauf = datetime.fromisoformat(str(status["loginExpiresAt"]).replace("Z", "+00:00")).timestamp()
+    except (KeyError, ValueError, OverflowError):
+        return "lokal"
+    return "abgemeldet" if jetzt > ablauf + ZUGRIFF_GILT_S else "lokal"
+
+
 def _auth_status() -> str:
     claude = finde_claude(os.environ.get("PATH", "").split(":") + ["/opt/homebrew/bin", "/usr/local/bin"])
     if not claude:
         return "unbekannt"
     ergebnis = subprocess.run([claude, "auth", "status", "--json"], env=dict(os.environ, CLAUDE_CONFIG_DIR=str(CONFIG_DIR)),
                               capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
-    angemeldet = json.loads(ergebnis.stdout or "{}").get("loggedIn")
-    return "lokal" if angemeldet is True else "abgemeldet" if angemeldet is False else "unbekannt"
+    return anmeldestand(json.loads(ergebnis.stdout or "{}"), time.time())
 
 
 def pruefe_anmeldung(frisch: bool = False) -> dict:
