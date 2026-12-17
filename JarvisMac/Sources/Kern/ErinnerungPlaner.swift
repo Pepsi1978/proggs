@@ -52,7 +52,7 @@ final class ErinnerungPlaner {
     private static func jetzt() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     /// Sekunden seit der letzten Eingabe an diesem Mac.
-    private static func leerlauf() -> Double {
+    static func leerlauf() -> Double {
         guard let alle = CGEventType(rawValue: ~0) else { return .infinity }
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: alle)
     }

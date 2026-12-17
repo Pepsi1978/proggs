@@ -44,11 +44,24 @@ enum RepoWerkzeuge {
         return r.code == 0 ? echt : nil
     }
 
+    /// Oberste Ebene aus dem Index, nicht aus dem Dateisystem: Unversionierte Ordner kann repo_lesen nicht lesen, und .github und Co. gehören dazu.
+    private static func obersteEbene() async -> WerkzeugErgebnis {
+        let r = await Shell.zsh("git -c core.quotepath=off ls-files", ordner: ordner, sekunden: 30)
+        guard r.code == 0 else { return text(r, leer: "") }
+        let e = RepoNichtGefunden.eintraege(lsFiles: r.ausgabe, nurOben: true)
+        return WerkzeugErgebnis(text: e.isEmpty ? "Leer." : e.map { $0.pfad + ($0.ordner ? "/" : "") }.joined(separator: "\n"))
+    }
+
+    /// Leeres Ergebnis von suche oder verlauf: Gibt es den Pfad gar nicht, wäre „Nichts gefunden“ irreführend. Muster („*.swift“) sind keine Pfade.
+    private static func leererPfad(_ pfad: String, zweig: String) async -> WerkzeugErgebnis? {
+        guard !pfad.isEmpty, !pfad.hasPrefix(":"), pfad.rangeOfCharacter(from: CharacterSet(charactersIn: "*?[")) == nil else { return nil }
+        return await nichtGefunden(pfad, zweig: zweig)
+    }
+
     /// Hinweis statt Fehler bei geratenem Pfad (wie am Handy ab 1.8.1081). Die Einträge kommen nur aus git, nie aus dem Dateisystem:
     /// sonst stünden unversionierte Namen wie .env im Hinweis. nil = git versagt oder den Pfad gibt es doch; dann bleibt der ursprüngliche Fehler.
-    private static func nichtGefunden(_ roh: String, zweig: String) async -> WerkzeugErgebnis? {
-        // „./Jarvis//x.kt“ wie „Jarvis/x.kt“: sonst wäre „.“ der Projektordner und der Hinweis nennt nichts.
-        let pfad = roh.components(separatedBy: "/").filter { !$0.isEmpty && $0 != "." }.joined(separator: "/")
+    /// [pfad] ist schon bereinigt (RepoPfad).
+    private static func nichtGefunden(_ pfad: String, zweig: String) async -> WerkzeugErgebnis? {
         guard !pfad.isEmpty else { return nil }
         var name = zweig
         if zweig.isEmpty {
@@ -85,7 +98,7 @@ enum RepoWerkzeuge {
     static let alle: [LokalesWerkzeug] = [
         LokalesWerkzeug(definition: WerkzeugDefinition(
             name: "repo_lesen",
-            beschreibung: "Jarvis am Mac: liest Franks Repo direkt aus ~/proggs, ohne die Grenzen der GitHub-Anbindung. aktion=projekte: oberste Ebene (jeder Ordner ist meist ein Projekt). dateien: alle Dateien eines Ordners (pfad), höchstens 800. datei: Inhalt einer versionierten Datei (pfad; je Aufruf \(zeilen) Zeilen, mit von_zeile weiterlesen). suche: Code-Suche im ganzen Repo oder unter pfad (anfrage), höchstens 200 Treffer. verlauf: letzte Commits, auf Wunsch nur für pfad, mit dem Stand gegenüber GitHub. prs: offene Pull Requests. Mit zweig liest du einen anderen Stand. Gekürzte Ergebnisse sind als gekürzt markiert. Nur lesen.",
+            beschreibung: "Jarvis am Mac: liest Franks Repo direkt aus ~/proggs, ohne die Grenzen der GitHub-Anbindung. aktion=projekte: oberste Ebene (jeder Ordner ist meist ein Projekt). dateien: alle Dateien eines Ordners (pfad; ohne pfad die oberste Ebene wie projekte), höchstens 800. datei: Inhalt einer versionierten Datei (pfad; je Aufruf \(zeilen) Zeilen, mit von_zeile weiterlesen). suche: Code-Suche im ganzen Repo oder unter pfad (anfrage), höchstens 200 Treffer. verlauf: letzte Commits, auf Wunsch nur für pfad, mit dem Stand gegenüber GitHub. prs: offene Pull Requests. Mit zweig liest du einen anderen Stand. Gekürzte Ergebnisse sind als gekürzt markiert. Nur lesen.",
             schema: ["type": "object", "properties": [
                 "aktion": ["type": "string", "enum": ["projekte", "dateien", "datei", "suche", "verlauf", "prs"]],
                 "pfad": ["type": "string", "description": "Pfad im Repo, zum Beispiel Jarvis oder Jarvis/app/build.gradle.kts"],
@@ -95,24 +108,27 @@ enum RepoWerkzeuge {
             ] as JSONObjekt, "required": ["aktion"]])) { a in
             // Ohne Vollzugriff bleibt der Weg über das Handy.
             guard await MainActor.run(body: { Einstellungen.shared.vollzugriff }) else { return await McpKlient.shared.rufe("repo_lesen", a) }
-            let pfad = a["pfad"] as? String ?? "", anfrage = a["anfrage"] as? String ?? "", zweig = a["zweig"] as? String ?? ""
-            guard !pfad.hasPrefix("/"), !pfad.hasPrefix("~"), !pfad.hasPrefix("-"), !pfad.components(separatedBy: "/").contains("..") else { return fehler("pfad muss relativ zum Repo sein.") }
-            if let g = Tresor.sperre(pfad, anfrage, zweig) { return g }
+            let roh = a["pfad"] as? String ?? "", anfrage = a["anfrage"] as? String ?? ""
+            guard let pfad = RepoPfad.normalisieren(roh, wurzel: ordner) else { return fehler("Ungültiger Pfad.") }
+            guard !pfad.hasPrefix("~"), !pfad.hasPrefix("-") else { return fehler("pfad muss relativ zum Repo sein.") }
+            guard let zweig = RepoPfad.zweig(a["zweig"] as? String ?? "") else { return fehler("Ungültiger Zweig.") }
+            // Auch der rohe Pfad: Bereinigt fehlt ihm der führende Schrägstrich, an dem die Sperre einen absoluten Pfad erkennt.
+            if let g = Tresor.sperre(roh, pfad, anfrage, zweig) { return g }
             // zweig wird Argument von git: erst prüfen, sonst ginge eine Option wie --output durch.
             if !zweig.isEmpty {
                 let geprueft = await Shell.zsh("git rev-parse --verify --quiet --end-of-options \(Shell.zitiert(zweig + "^{commit}"))", ordner: ordner, sekunden: 20)
-                guard !zweig.hasPrefix("-"), geprueft.code == 0 else { return fehler("Zweig oder Commit „\(zweig)“ gibt es nicht.") }
+                guard geprueft.code == 0 else { return fehler("Zweig oder Commit „\(zweig)“ gibt es nicht.") }
             }
             let p = pfad.isEmpty ? "." : Shell.zitiert(pfad)
             let z = zweig.isEmpty ? "" : Shell.zitiert(zweig) + " "
-            switch a["aktion"] as? String ?? "" {
+            switch RepoPfad.aktion(a["aktion"] as? String ?? "", pfad: pfad) {
             case "projekte":
-                let b = zweig.isEmpty ? "ls -1p" : "git ls-tree --name-only \(z)"
-                return text(await Shell.zsh(b, ordner: ordner, sekunden: 20), leer: "Leer.")
+                if zweig.isEmpty { return await obersteEbene() }
+                return text(await Shell.zsh("git ls-tree --name-only \(z)", ordner: ordner, sekunden: 20), leer: "Leer.")
             case "dateien":
                 let b = zweig.isEmpty ? "git ls-files -- \(p)" : "git ls-tree -r --name-only \(z)-- \(p)"
                 let r = await Shell.zsh(b, ordner: ordner, sekunden: 30)
-                if r.code == 0, r.ausgabe.isEmpty, !pfad.isEmpty, let h = await nichtGefunden(pfad, zweig: zweig) { return h }
+                if r.code == 0, r.ausgabe.isEmpty, let h = await nichtGefunden(pfad, zweig: zweig) { return h }
                 return begrenzt(r, leer: "Keine Dateien unter \(pfad).", hoechstens: 800)
             case "datei":
                 guard !pfad.isEmpty else { return fehler("pfad fehlt.") }
@@ -133,10 +149,11 @@ enum RepoWerkzeuge {
                 guard !anfrage.isEmpty else { return fehler("anfrage fehlt.") }
                 let r = await Shell.zsh("git grep -n -I -e \(Shell.zitiert(anfrage)) \(z)-- \(p)", ordner: ordner, sekunden: 60)
                 // git grep endet mit 1, wenn es nichts findet; das ist kein Fehler.
-                if r.code == 1 && r.fehler.isEmpty { return WerkzeugErgebnis(text: "Nichts gefunden.") }
+                if r.code == 1 && r.fehler.isEmpty { return await leererPfad(pfad, zweig: zweig) ?? WerkzeugErgebnis(text: "Nichts gefunden.") }
                 return begrenzt(r, leer: "Nichts gefunden.", hoechstens: 200, breite: 260)
             case "verlauf":
                 let r = await Shell.zsh("git log -n 30 --date=short --format='%h %ad %s' \(z)-- \(p)", ordner: ordner, sekunden: 30)
+                if r.code == 0, r.ausgabe.isEmpty, let h = await leererPfad(pfad, zweig: zweig) { return h }
                 var e = text(r, leer: "Kein Verlauf.")
                 if !e.fehler && zweig.isEmpty {
                     let stand = await Shell.zsh("git status -sb", ordner: ordner, sekunden: 20)

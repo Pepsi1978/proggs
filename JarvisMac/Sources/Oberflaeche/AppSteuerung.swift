@@ -120,9 +120,16 @@ final class AppSteuerung {
         Task { if await ConsoleSitzung.altbestandUebernehmen() { await Guthaben.shared.laden(frisch: true) } }
         Task {
             while true {
-                guard handyVerbunden || ConsoleSitzung.angemeldet, SprachSchleife.shared.zustand == .aus else { try? await Task.sleep(for: .seconds(30)); continue }
-                await Guthaben.shared.laden()
-                try? await Task.sleep(for: .seconds(900))
+                let spricht = SprachSchleife.shared.zustand != .aus
+                if spricht { Guthaben.shared.letztesGespraech = Date() }
+                guard handyVerbunden || ConsoleSitzung.angemeldet, !spricht else { try? await Task.sleep(for: .seconds(30)); continue }
+                await Guthaben.shared.laden(hintergrund: true)
+                // Wurde Google zurückgestellt (niemand am Mac), holt die nächste Eingabe oder das Ende des nächsten Gesprächs es binnen 30 Sekunden nach.
+                for _ in 0..<30 {
+                    try? await Task.sleep(for: .seconds(30))
+                    if SprachSchleife.shared.zustand != .aus { Guthaben.shared.letztesGespraech = Date() }
+                    if Guthaben.shared.googleVerschoben, !Guthaben.shared.unbeobachtet { break }
+                }
             }
         }
     }

@@ -26,6 +26,12 @@ final class Guthaben {
     var anmeldungOffen = false
     /// Die Google-Anmeldung dieses Macs wurde abgelehnt; der Stand kommt solange vom Handy.
     var googleAbgelaufen = false
+    /// Die letzte Hintergrundabfrage beim Handy wurde zurückgestellt, weil niemand am Mac war; sie folgt, sobald wieder jemand da ist.
+    private(set) var googleVerschoben = false
+    /// Zuletzt lief ein Sprachgespräch: Wer spricht, ist da, auch ohne Tastatur und Maus.
+    var letztesGespraech = Date.distantPast
+    /// Seit 15 Minuten weder eine Eingabe an diesem Mac (auch keine über die Fernsteuerung) noch ein Sprachgespräch: Niemand sieht die Anzeige.
+    var unbeobachtet: Bool { ErinnerungPlaner.leerlauf() > 900 && Date().timeIntervalSince(letztesGespraech) > 900 }
     /// Nur wenn neu anmelden hilft: Ein Netzfehler oder die Bot-Abwehr zählen nicht, ein alter Stand vom Handy nach dessen Ablehnung schon.
     var konsoleGetrennt: Bool {
         if macAbgelaufen { return anthropicRest == nil || anthropicHinweis != nil }
@@ -36,13 +42,14 @@ final class Guthaben {
 
     private var geholt: Date?
 
-    func laden(frisch: Bool = false) async {
+    /// [hintergrund]: die regelmäßige Abfrage. Nur sie darf Google zurückstellen; wer eine Ansicht öffnet, bekommt den Stand immer.
+    func laden(frisch: Bool = false, hintergrund: Bool = false) async {
         // Ein ausdrücklicher Wunsch wartet die laufende Abfrage ab, statt verloren zu gehen.
         if laedt && !frisch { return }
         while laedt { try? await Task.sleep(for: .milliseconds(300)) }
         laedt = true; defer { laedt = false }
         async let a: Void = anthropicLaden(frisch: frisch)
-        async let g: Void = googleLaden(frisch: frisch)
+        async let g: Void = googleLaden(frisch: frisch, hintergrund: hintergrund)
         _ = await (a, g)
     }
 
@@ -105,7 +112,8 @@ final class Guthaben {
         if alterStand == nil { geholt = Date() }
     }
 
-    private func googleLaden(frisch: Bool) async {
+    private func googleLaden(frisch: Bool, hintergrund: Bool) async {
+        googleVerschoben = false
         if WebSitzungen.angemeldet("google") {
             do {
                 googleUebernehmen(try await GoogleSitzung.stand(frisch: frisch))
@@ -118,6 +126,13 @@ final class Guthaben {
                 log("fehler", "Google-Guthaben am Mac nicht abrufbar", wo: "Konsolen", fehler: error.localizedDescription, melden: false, ursache: error)
             }
         } else { googleAbgelaufen = false }
+        // Das Handy braucht für den frischen Stand 11 bis 34 Sekunden. Der Mac läuft Tag und Nacht, meist ohne dass jemand davor sitzt:
+        // dann nicht alle 15 Minuten danach fragen, sondern erst wieder, wenn Frank da ist (Nachholen in AppSteuerung).
+        if hintergrund, !frisch, unbeobachtet {
+            googleVerschoben = true
+            googleHinweis = "Jarvis fragt neu ab, sobald wieder jemand am Mac ist."
+            return
+        }
         let r = await McpKlient.shared.rufe("google_guthaben", frisch ? ["frisch": true] : [:], sekunden: 60)
         let t = McpKlient.ohneKontextHinweis(r.text)
         if r.fehler { googleHinweis = t; return }
