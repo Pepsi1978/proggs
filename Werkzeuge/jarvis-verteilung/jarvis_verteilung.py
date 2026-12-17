@@ -48,10 +48,11 @@ SIM = os.environ.get("JARVIS_VERTEILUNG_SIM") or ""
 IST_WINDOWS = os.name == "nt"
 OHNE_FENSTER = 0x08000000 if IST_WINDOWS else 0
 TRAILER = "Jarvis-Portierung:"
-# Die Karte beendet `pruefen` nach 600 s. Für einen Anspruch braucht es noch eine Buch-Runde (180 s) und den Launcher (120 s):
-# Nach 240 s Laufzeit beginnt keiner mehr, sonst stünde er ohne Sitzung im Buch.
+# Ein Anspruch braucht noch eine Buch-Runde (höchstens 180 s) und den Launcher (120 s); die Karte beendet `pruefen` nach 600 s,
+# Windows-Zentralen vor 1.3.161 schon nach 360 s. Nach 60 s Laufzeit beginnt deshalb keiner mehr (sonst stünde er ohne Sitzung im
+# Buch); ein normaler Lauf ist nach wenigen Sekunden so weit. Gezählt je Lauf (`auto_lauf`), nicht ab dem Warten auf die Laufsperre.
 BEGINN = time.monotonic()
-ANSPRUCH_SPAETESTENS = 240
+ANSPRUCH_SPAETESTENS = 60
 BUCH_SEKUNDEN = 60
 
 
@@ -217,13 +218,13 @@ def angekommen(commit: str) -> bool:
 def buch_schreiben(aenderungen: dict[str, dict | None], nachricht: str, bedingung=None, spaetestens: float | None = None) -> tuple[bool, str]:
     """Schreibt Einträge ins Verteil-Buch, ohne Arbeitsbaum oder Index des Benutzers anzufassen: eigener Index,
     commit-tree auf origin/main, Push. Abgelehnt = jemand war schneller -> neu holen, Bedingung neu prüfen.
-    `spaetestens`: Sekunden seit dem Programmstart, nach denen keine Runde mehr beginnt (Ansprüche im Zeitlimit der Karte)."""
+    `spaetestens`: Sekunden seit Beginn des Laufs, nach denen keine Runde mehr beginnt (Ansprüche im Zeitlimit der Karte)."""
     verschollen: list[str] = []  # Commits, deren Push in die Zeitüberschreitung lief: vielleicht doch angekommen
     for versuch in range(5):
         if versuch:
             time.sleep(1 + versuch)
         if spaetestens is not None and time.monotonic() - BEGINN > spaetestens:
-            return False, "Netz zu langsam, nächster Versuch beim nächsten Prüfen"
+            return False, "Lauf dauerte zu lange (langsames Netz oder großer Rückstand), nächster Versuch beim nächsten Prüfen"
         if not holen(BUCH_SEKUNDEN) and versuch == 0:
             return False, "offline"
         # Vor der Bedingung: Sie hielte den eigenen, doch angekommenen Anspruch sonst für einen fremden.
@@ -1102,6 +1103,8 @@ def befehl_auto(args) -> int:
 
 def auto_lauf(args, ziel: str, sperre: Path) -> int:
     """One run under the held run lock; releases it."""
+    global BEGINN
+    BEGINN = time.monotonic()
     try:
         online = holen()
         vorspul = vorspulen()

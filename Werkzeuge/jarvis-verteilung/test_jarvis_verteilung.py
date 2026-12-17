@@ -384,6 +384,19 @@ def frei(b):
     return ("mac/test12.json" not in b, "schon vergeben")
 print(j.buch_schreiben({"mac/test12.json": {"status": "uebersprungen", "grund": "Test"}}, "Test 12", frei), n)
 """, str(MOTOR.parent)], capture_output=True, text=True, env={**os.environ, **ABGELAUFEN})
+r12b = subprocess.run([sys.executable, "-c", """
+import argparse, sys
+sys.path.insert(0, sys.argv[1])
+import jarvis_verteilung as j
+j.BEGINN -= 3600  # so lange wartete der Prozess schon auf die Laufsperre
+print(j.buch_schreiben({"mac/x.json": None}, "x", lambda b: (False, "bis hier"), j.ANSPRUCH_SPAETESTENS)[1])
+gesehen = []
+j.portierung = lambda *a, **k: gesehen.append(j.time.monotonic() - j.BEGINN) or []
+sperre = j.lauf_sperre()
+j.auto_lauf(argparse.Namespace(ohne_sitzung=False, ohne_installation=True, json=False), "mac", sperre)
+print("frisch" if gesehen and gesehen[0] < 60 else gesehen)
+""", str(MOTOR.parent)], capture_output=True, text=True, env={**os.environ, **ABGELAUFEN})
+pruefe("zu lange" in r12b.stdout and "frisch" in r12b.stdout, f"Frist für Ansprüche zählt je Lauf, nicht ab dem Warten auf die Sperre ({r12b.stderr[-200:]})")
 pruefe("(True, 'ok')" in r12.stdout and "offline" in r12.stdout, f"eigener Anspruch wird erkannt statt für fremd gehalten ({r12.stdout.strip() or r12.stderr[-300:]})")
 
 print()
