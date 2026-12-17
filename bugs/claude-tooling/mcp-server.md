@@ -586,6 +586,20 @@ Client SOLL vor der initialize-Response nur `ping` senden; Server SOLL vor `noti
 `notifications/initialized` warten), erst danach Tool-/Resource-Requests verarbeiten. Keine
 proaktiven Server-Requests vor `initialized`. Mit dem offiziellen SDK automatisch korrekt.
 
+### 7.5b Client holt `instructions` nur einmal je Programmstart → tagelang veraltete Regeln  🆕 (eigener Vorfall 2026-12-17)
+- **Symptom:** Jarvis Mac arbeitete vom 12. bis 14.12.2026 mit den Vorgaben von Handy-Jarvis 1.8.1057, das Handy war längst auf 1.8.1073.
+  Im Logbuch blieb die Version in „Handy-Jarvis verbunden: … (1.8.…)“ stehen, obwohl `tools/list` alle 5 Minuten frisch kam.
+- **Ursache:** `instructions` und `serverInfo` kommen nur mit `initialize`. Der Klient rief es nur bei leeren Anweisungen auf; `listChanged` meldet
+  der Server nicht, und für geänderte `instructions` gibt es im Protokoll keine Benachrichtigung. Lange laufende Programme veralten so still.
+- **FIX:** `initialize` gedrosselt wiederholen (JarvisMac 1.0.106: alle 30 Minuten nach gelungener `tools/list`, sofort fällig nach eigenen
+  Regeländerungen). Scheitert es, bleibt der alte Text, und der Server gilt nicht als weg. Vorher prüfen, dass der Text zwischen zwei Abrufen
+  gleich bleibt (Hash), sonst bricht jedes Auffrischen den Prompt-Cache.
+- **Falle beim Fix:** Der Jarvis-Relay beantwortet `initialize` und `tools/list` ohne Handy aus seinem Zwischenspeicher (HTTP 200, `MERKBAR` in
+  `relay.py`). Ein Erfolg heißt also nicht „frisch“. Als JSON-RPC-Stapel `[{…}]` gesendet geht die Anfrage immer ans Handy, ohne Handy kommt 503.
+  Außerdem: parallele Abrufe nummerieren (ältere Antwort darf neuere nicht überschreiben) und nach unklarem Schreibfehler trotzdem neu holen.
+- **Vorbeugung:** Alles aus `initialize` hat ein Verfallsdatum, sobald der Klient länger läuft als eine Sitzung. Offen: dieselbe Stelle in
+  `JarvisWindows/Sources/Gehirn/McpKlient.cs` (`WerkzeugeAbrufen`, `ohneAnweisungen`).
+
 ### 7.6 Blockierender Sync-Code im Handler friert den Event-Loop → alle Calls haengen
 **Symptom:** Bei gleichzeitigen Tool-Calls reagiert der Server nicht mehr; ein Call „haengt forever"; andere timeouten.
 **Ursache:** CPU-lastige/synchrone I/O (`readFileSync` auf grosse Dateien, dichte Loops, sync Crypto/Parsing) blockiert den Single-Thread-Event-Loop.
