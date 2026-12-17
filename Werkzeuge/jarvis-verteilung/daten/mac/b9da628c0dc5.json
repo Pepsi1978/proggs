@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Nachzug zur Handy-Karte Manuelle Updates (Android-Oberfläche, Relay, Brücke, Updater-Zentrale macOS); JarvisMac hat diese Fernsteuerkarte nicht, am Mac startet die Updater-Zentrale ihre Werkzeuge selbst (wie 7e9891d1)",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-17T13:25:33+01:00",
- "versuch": 1
+ "zeit": "2026-12-17T13:26:01+01:00"
 }
