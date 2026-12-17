@@ -207,8 +207,8 @@ final class PruefFehlerUebergabe {
         t += "- Beende andere laufende Programme nicht ohne Rückfrage. Eigene Werkzeuge (OpenLauncher, TVO, CVO, Updater-Zentrale) nur über ihre Update-Skripte nach den Regeln der CLAUDE.md.\n"
         t += "- Ein Nein oder keine Antwort in einem Rückfragefenster (cancelled, no-answer) ist kein Klemmen: nicht erneut starten, sondern melden.\n"
         t += "- Andere Sitzungen können parallel an diesem Repo arbeiten: Lies die Versionsnummer direkt vor dem Bump frisch und committe nur deine eigenen Pfade.\n"
-        t += "- Schritt 7 schließt die App und bräche so einen Sammellauf ab: Trägt die letzte Zeile von " + Protokollierung.sammelDatei
-           + " das Ereignis „plan“ oder „fortsetzung“, läuft er noch. Warte dann vor Schritt 7 auf sein Ende, höchstens zwei Stunden.\n"
+        t += "- Schritt 7 schließt die App und bräche so einen Sammellauf ab: " + Fernsteuerung.beschaeftigtRegel
+           + " Dann warte vor Schritt 7 auf sein Ende, höchstens zwei Stunden.\n"
 
         let budget = Self.protokollZeichen / max(faelle.count, 1)
         for fall in faelle {

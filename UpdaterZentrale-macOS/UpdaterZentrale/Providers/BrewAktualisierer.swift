@@ -18,6 +18,67 @@ import Foundation
 ///
 /// 3. **Die Cask-Version traegt ein Komma-Anhaengsel** ("2.2553.1,c38127e2…"), das die Info.plist
 ///    nicht kennt. Ohne das Abschneiden waere jede Karte dauerhaft falsch als veraltet markiert.
+/// Die Antwort EINER brew-Abfrage fuer alle Karten einer Sammelpruefung ("Alle prüfen", Pruefung beim Start). Vorher
+/// startete jede Karte ihr eigenes brew, Casks sogar zwei nacheinander: rund 40 Ruby-Prozesse zugleich, 4 bis 5 s je Karte.
+/// Alle Formeln zusammen beantwortet brew in 0,5 s, alle Casks in 0,3 s (gemessen 17.12.2026).
+///
+/// Nur lesbar, solange die Sammelpruefung laeuft (`aktuell` ist ein Task-Local um genau diesen Lauf), und nur fuer
+/// `pruefen`. Fingerabdruck, Einzelpruefung und die ganze Update-Kette fragen brew immer frisch: Nach einem Upgrade
+/// meldete ein gemerkter Stand sonst weiter "veraltet", und der Lauf gaelte als nicht verifiziert.
+final class BrewSammelstand: @unchecked Sendable {
+    @TaskLocal static var aktuell: BrewSammelstand?
+
+    private let formeln: [String: [String: Any]]
+    private let casks: [String: [String: Any]]
+
+    private init(formeln: [String: [String: Any]], casks: [String: [String: Any]]) {
+        self.formeln = formeln
+        self.casks = casks
+    }
+
+    func formel(_ name: String) -> [String: Any]? { formeln[name] }
+    func cask(_ name: String) -> [String: Any]? { casks[name] }
+
+    /// Fehlt ein Name (umbenannt, unbekannt -- dann scheitert die ganze Abfrage), fragt seine Karte selbst nach.
+    static func laden(_ eintraege: [ProgrammEintrag]) async -> BrewSammelstand {
+        let brew = eintraege.filter { $0.art.lowercased() == "brew" }
+        let formeln = Array(Set(brew.compactMap(\.formel).filter { !$0.istLeer })).sorted()
+        let casks = Array(Set(brew.filter { $0.formel?.istLeer ?? true }.compactMap(\.cask).filter { !$0.istLeer })).sorted()
+        async let formelAntwort = abfragen(["info", "--json=v2", "--formula"] + formeln, "formulae", formeln)
+        async let caskAntwort = abfragen(["info", "--json=v2", "--cask"] + casks, "casks", casks)
+        return BrewSammelstand(formeln: nachNamen(await formelAntwort, ["name", "full_name"], ["aliases", "oldnames"]),
+                               casks: nachNamen(await caskAntwort, ["token", "full_token"], ["old_tokens"]))
+    }
+
+    private final class Liste: @unchecked Sendable {
+        let werte: [[String: Any]]
+        init(_ werte: [[String: Any]]) { self.werte = werte }
+    }
+
+    private static func abfragen(_ argumente: [String], _ feld: String, _ namen: [String]) async -> Liste {
+        guard !namen.isEmpty, FileManager.default.isExecutableFile(atPath: Pfade.brew) else { return Liste([]) }
+        let lauf = await Kommandozeile.ausfuehren(Pfade.brew, argumente, zeitlimit: 60)
+        let werte = lauf.abgelaufen ? [] : (BrewAktualisierer.jsonObjekt(lauf)?[feld] as? [[String: Any]] ?? [])
+        if werte.count < namen.count {
+            Diagnose.ereignis(.info, "brew", "brew.sammelabfrage", "\(werte.count) von \(namen.count) \(feld) aus der Sammelabfrage, "
+                              + "der Rest fragt einzeln (Exit \(lauf.exitCode)): " + String(lauf.ausgabe.prefix(werte.isEmpty ? 300 : 0)))
+        }
+        return Liste(werte)
+    }
+
+    private static func nachNamen(_ liste: Liste, _ felder: [String], _ listenFelder: [String]) -> [String: [String: Any]] {
+        var ergebnis: [String: [String: Any]] = [:]
+        // Zuerst die Nebennamen, dann die eigentlichen: Ein Alias verdraengt nie einen echten Namen.
+        for wert in liste.werte {
+            for feld in listenFelder { for name in wert[feld] as? [String] ?? [] { ergebnis[name] = wert } }
+        }
+        for wert in liste.werte {
+            for feld in felder { if let name = wert[feld] as? String { ergebnis[name] = wert } }
+        }
+        return ergebnis
+    }
+}
+
 struct BrewAktualisierer: Aktualisierer {
     let art = "brew"
 
@@ -29,8 +90,19 @@ struct BrewAktualisierer: Aktualisierer {
         }
 
         let appPfad = Pfade.aufloesen(eintrag.appPfad)
-        let installiert = await installierteVersion(eintrag)
+        // Ohne App-Buendel ist nichts zu fragen; sonst EINE Abfrage fuer beide Versionen.
+        let fragbar = !(eintrag.cask?.istLeer ?? true) && FileManager.default.isExecutableFile(atPath: Pfade.brew)
+            && (appPfad.isEmpty || !Pfade.appVersion(appPfad).istLeer)
+        let antwort = fragbar ? await caskAbfrage(eintrag.cask ?? "", protokoll) : nil
+        let installiert = installierteVersion(eintrag, antwort?.info)
 
+        if installiert.istLeer, appPfad.isEmpty, let antwort, antwort.info == nil {
+            // Nur brew kennt den Stand (dotnet-sdk) und hat nicht geantwortet: unbekannt, nicht "nicht installiert".
+            return PruefErgebnis(zustand: .unbekannt, meldung: antwort.lauf.abgelaufen
+                                    ? "Zeitlimit beim Abfragen von Homebrew überschritten."
+                                    : "Homebrew kennt das Cask „\(eintrag.cask ?? "")“ nicht oder lieferte keine lesbare Antwort.",
+                                 protokoll: antwort.lauf.ausgabe)
+        }
         if installiert.istLeer {
             return PruefErgebnis(zustand: .nichtInstalliert,
                                  meldung: appPfad.isEmpty
@@ -43,14 +115,11 @@ struct BrewAktualisierer: Aktualisierer {
             return PruefErgebnis(zustand: .unbekannt, installierteVersion: installiert,
                                  meldung: "Kein Homebrew-Cask hinterlegt – das Update lässt sich trotzdem nicht prüfen.")
         }
-        guard FileManager.default.isExecutableFile(atPath: Pfade.brew) else {
+        guard let antwort else {
             return PruefErgebnis(zustand: .unbekannt, installierteVersion: installiert,
                                  meldung: "Homebrew wurde nicht gefunden (\(Pfade.brew)).")
         }
-
-        protokoll.berichte("brew info --cask \(cask) --json=v2")
-        let lauf = await Kommandozeile.ausfuehren(
-            Pfade.brew, ["info", "--cask", cask, "--json=v2"], zeitlimit: 180)
+        let lauf = antwort.lauf
 
         if lauf.abgelaufen {
             return PruefErgebnis(zustand: .unbekannt, installierteVersion: installiert,
@@ -58,7 +127,7 @@ struct BrewAktualisierer: Aktualisierer {
                                  protokoll: lauf.ausgabe)
         }
 
-        guard let info = caskInfo(lauf.ausgabe) else {
+        guard let info = antwort.info else {
             // Der Cask-Name stimmt nicht oder die Ausgabe hat eine andere Form. "Aktuell" zu melden
             // waere hier eine Luege -- genau wie in der Windows-Fassung.
             return PruefErgebnis(zustand: .unbekannt, installierteVersion: installiert,
@@ -79,8 +148,11 @@ struct BrewAktualisierer: Aktualisierer {
 
         // Android Studio traegt in seiner Info.plist nur "2026.2", das Cask heisst "2026.2.1.8":
         // eine verkuerzte installierte Version ist die angebotene, kein ewig offenes Update
-        // (Windows-Gegenstueck: `verfuegbar.StartsWith(installiert + ".")`, 1.3.22).
-        if Versionen.istVerkuerzteForm(installiert, von: verfuegbar) {
+        // (Windows-Gegenstueck: `verfuegbar.StartsWith(installiert + ".")`, 1.3.22). Nur, wenn die installierte
+        // Version wirklich verkuerzt sein kann: Fuehrt brew genau diese Fassung als installiert, ist sie vollstaendig,
+        // und "3.7.10" -> "3.7.10.1" ist ein echtes Update, kein "aktuell" (Windows 1.3.125, Git und Android Studio).
+        if Versionen.istVerkuerzteForm(installiert, von: verfuegbar),
+           Versionen.caskBereinigen(info.installiert ?? "") != installiert {
             return PruefErgebnis(zustand: .aktuell, installierteVersion: installiert,
                                  meldung: "Auf dem neuesten Stand (\(verfuegbar)).", protokoll: lauf.ausgabe)
         }
@@ -191,17 +263,22 @@ struct BrewAktualisierer: Aktualisierer {
         // Ueber brew installierte Apps werden aktualisiert; alle anderen ersetzt `--force`. `--adopt`
         // waere der saubere Weg, scheitert aber, sobald die installierte Version von der des Casks
         // abweicht -- und genau das ist hier immer der Fall.
-        let infoJson = await infoLauf(["info", "--cask", cask, "--json=v2"]).ausgabe
+        let info = await caskAbfrage(cask, protokoll)
 
         // Casks mit `installer manual:` (Windscribe) legen nur einen Installer in den Caskroom, die App
         // bleibt alt. `brew upgrade` waere hier schaedlich: es fuehrt die `delete`-Anweisungen des alten
         // Casks aus und loescht App und Helfer, ohne die neue App zu installieren. Deshalb nur laden.
-        if let manuell = manuellerInstallerName(infoJson) {
-            let verfuegbar = Versionen.caskBereinigen(caskInfo(infoJson)?.version ?? "")
+        if let manuell = info.info?.manuellerInstaller {
+            let verfuegbar = Versionen.caskBereinigen(info.info?.version ?? "")
             return await manuellAktualisieren(eintrag, cask, manuell, verfuegbar: verfuegbar, protokoll)
         }
 
-        let ueberBrew = caskInfo(infoJson)?.installiert != nil
+        // Ohne lesbare Antwort ist unklar, ob brew das Cask fuehrt: `install --force` waere dann ein Schuss ins Blaue.
+        guard let caskStand = info.info else {
+            return PruefErgebnis(zustand: .fehler, meldung: "Homebrew lieferte zum Cask „\(cask)“ keine lesbare Antwort – nichts installiert.",
+                                 protokoll: info.lauf.ausgabe)
+        }
+        let ueberBrew = caskStand.installiert != nil
         let argumente = ueberBrew
             ? ["upgrade", "--cask", cask]
             : ["install", "--cask", "--force", cask]
@@ -274,7 +351,7 @@ struct BrewAktualisierer: Aktualisierer {
     /// Formeln und Casks ohne App-Buendel: die installierte Version laut brew (ebenfalls ohne Netz).
     func fingerabdruck(_ eintrag: ProgrammEintrag) async -> String {
         if let formel = eintrag.formel, !formel.istLeer {
-            return formelInfo(await infoLauf(["info", "--json=v2", formel]).ausgabe)?.installiert ?? ""
+            return await formelAbfrage(formel, nil).info?.installiert ?? ""
         }
         return await installierteVersion(eintrag)
     }
@@ -290,14 +367,23 @@ struct BrewAktualisierer: Aktualisierer {
     /// Casks ohne App-Buendel (dotnet-sdk): die installierte Version kennt nur brew selbst.
     private func installierteVersion(_ eintrag: ProgrammEintrag) async -> String {
         let appPfad = Pfade.aufloesen(eintrag.appPfad)
-        guard let cask = eintrag.cask, !cask.istLeer else {
-            return appPfad.isEmpty ? "" : Pfade.appVersion(appPfad)
+        guard let cask = eintrag.cask, !cask.istLeer, appPfad.isEmpty || !Pfade.appVersion(appPfad).istLeer else {
+            return installierteVersion(eintrag, nil)
         }
-        if appPfad.isEmpty { return await caskInstalliert(cask) }
+        return installierteVersion(eintrag, await caskAbfrage(cask, nil).info)
+    }
+
+    private func installierteVersion(_ eintrag: ProgrammEintrag, _ info: CaskInfo?) -> String {
+        let appPfad = Pfade.aufloesen(eintrag.appPfad)
+        let brewStand = Versionen.caskBereinigen(info?.installiert ?? "")
+        if appPfad.isEmpty { return brewStand }
         let plist = Pfade.appVersion(appPfad)
         if plist.istLeer { return "" }
-        let brewStand = await caskInstalliert(cask)
-        return Versionen.istVerkuerzteForm(plist, von: brewStand) ? brewStand : plist
+        // Android Studio: product-info.json nennt eine Stelle mehr ("2026.2.3") als die Info.plist ("2026.2"). Zaehlt, wenn
+        // die App sich selbst aktualisiert hat und brews Stand deshalb nicht mehr passt (Windows: versionsDatei).
+        let genau = Pfade.versionAusDatei(eintrag.versionsDatei, eintrag.versionsDateiMuster)
+        let eigene = Versionen.istVerkuerzteForm(plist, von: genau) ? genau : plist
+        return Versionen.istVerkuerzteForm(eigene, von: brewStand) ? brewStand : eigene
     }
 
     // MARK: - Formeln
@@ -308,13 +394,12 @@ struct BrewAktualisierer: Aktualisierer {
         guard FileManager.default.isExecutableFile(atPath: Pfade.brew) else {
             return PruefErgebnis(zustand: .unbekannt, meldung: "Homebrew wurde nicht gefunden (\(Pfade.brew)).")
         }
-        protokoll.berichte("brew info --json=v2 \(formel)")
-        let lauf = await infoLauf(["info", "--json=v2", formel])
+        let (antwort, lauf) = await formelAbfrage(formel, protokoll)
         if lauf.abgelaufen {
             return PruefErgebnis(zustand: .unbekannt, meldung: "Zeitlimit beim Abfragen von Homebrew überschritten.",
                                  protokoll: lauf.ausgabe)
         }
-        guard let info = formelInfo(lauf.ausgabe) else {
+        guard let info = antwort else {
             return PruefErgebnis(zustand: .unbekannt,
                                  meldung: "Homebrew kennt die Formel „\(formel)“ nicht oder lieferte keine lesbare Antwort.",
                                  protokoll: lauf.ausgabe)
@@ -389,11 +474,8 @@ struct BrewAktualisierer: Aktualisierer {
     }
 
     /// `versions.stable` ist die verfuegbare, der juengste `installed`-Eintrag die installierte Version.
-    private func formelInfo(_ json: String) -> FormelInfo? {
-        guard let daten = json.data(using: .utf8),
-              let wurzel = try? JSONSerialization.jsonObject(with: daten) as? [String: Any],
-              let formeln = wurzel["formulae"] as? [[String: Any]],
-              let erste = formeln.first else { return nil }
+    private func formelInfo(_ erste: [String: Any]?) -> FormelInfo? {
+        guard let erste else { return nil }
         let versionen = erste["versions"] as? [String: Any]
         let stabil = (versionen?["stable"] as? String) ?? ""
         let revision = (erste["revision"] as? Int) ?? 0
@@ -409,10 +491,47 @@ struct BrewAktualisierer: Aktualisierer {
         await Kommandozeile.ausfuehren(Pfade.brew, argumente, zeitlimit: 180)
     }
 
-    /// Die ueber brew installierte Cask-Version, ohne Komma-Anhaengsel; leer, wenn nicht ueber brew.
-    private func caskInstalliert(_ cask: String) async -> String {
-        let lauf = await infoLauf(["info", "--cask", cask, "--json=v2"])
-        return Versionen.caskBereinigen(caskInfo(lauf.ausgabe)?.installiert ?? "")
+    /// Das JSON-Objekt einer `brew info --json`-Antwort: nur stdout (Warnungen stehen auf stderr und hingen frueher am JSON),
+    /// und nur ab der ersten geschweiften Klammer (brew meldet dort gelegentlich "==> Downloading …").
+    static func jsonObjekt(_ lauf: BefehlErgebnis) -> [String: Any]? {
+        let text = lauf.standardAusgabe
+        guard let auf = text.firstIndex(of: "{"), let zu = text.lastIndex(of: "}"), auf < zu else { return nil }
+        return try? JSONSerialization.jsonObject(with: Data(text[auf...zu].utf8)) as? [String: Any]
+    }
+
+    /// Eine brew-Auskunft zu genau einer Formel oder einem Cask. In einer Sammelpruefung aus deren gemeinsamer Abfrage, sonst
+    /// frisch; eine unlesbare Antwort wird einmal wiederholt und mit ihrem Anfang protokolliert (November/Dezember 2026:
+    /// 28 Karten "keine lesbare Antwort", Ursache ohne diese Zeile nicht mehr feststellbar).
+    private func abfrage(_ argumente: [String], _ feld: String, _ protokoll: Fortschritt?) async -> ([String: Any]?, BefehlErgebnis) {
+        var lauf = BefehlErgebnis(exitCode: -1, ausgabe: "", abgelaufen: false)
+        for versuch in 1...2 {
+            protokoll?.berichte("brew " + argumente.joined(separator: " "))
+            lauf = await infoLauf(argumente)
+            if let erstes = (Self.jsonObjekt(lauf)?[feld] as? [[String: Any]])?.first { return (erstes, lauf) }
+            if lauf.abgelaufen || AbbruchMarke.aktuell?.istAbgebrochen == true { break }
+            let anfang = String(lauf.ausgabe.prefix(400))
+            protokoll?.berichte("Unlesbare Antwort von brew (Exit \(lauf.exitCode), Versuch \(versuch)): " + anfang)
+            Diagnose.ereignis(.warnung, "brew", "brew.unlesbar", anfang, ["befehl": argumente.joined(separator: " "),
+                                                                          "exitCode": lauf.exitCode, "versuch": versuch])
+            if versuch == 1 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+        }
+        return (nil, lauf)
+    }
+
+    /// Aus der Sammelabfrage bedient: dieselben Felder wie eine frische Antwort, ohne eigenen brew-Prozess.
+    private static let ausSammelabfrage = BefehlErgebnis(exitCode: 0, ausgabe: "(aus der gemeinsamen brew-Abfrage)", abgelaufen: false)
+
+    /// - Parameter protokoll: nil heisst Fingerabdruck -- der liest nie aus der Sammelabfrage.
+    private func formelAbfrage(_ formel: String, _ protokoll: Fortschritt?) async -> (info: FormelInfo?, lauf: BefehlErgebnis) {
+        if protokoll != nil, let wert = BrewSammelstand.aktuell?.formel(formel) { return (formelInfo(wert), Self.ausSammelabfrage) }
+        let (wert, lauf) = await abfrage(["info", "--json=v2", formel], "formulae", protokoll)
+        return (formelInfo(wert), lauf)
+    }
+
+    private func caskAbfrage(_ cask: String, _ protokoll: Fortschritt?) async -> (info: CaskInfo?, lauf: BefehlErgebnis) {
+        if protokoll != nil, let wert = BrewSammelstand.aktuell?.cask(cask) { return (caskInfo(wert), Self.ausSammelabfrage) }
+        let (wert, lauf) = await abfrage(["info", "--cask", cask, "--json=v2"], "casks", protokoll)
+        return (caskInfo(wert), lauf)
     }
 
     // MARK: - Intern
@@ -420,26 +539,19 @@ struct BrewAktualisierer: Aktualisierer {
     private struct CaskInfo {
         let version: String
         let installiert: String?
+        /// Name des Installers bei Casks mit `installer manual:` ("WindscribeInstaller.app"); nil bei normalen Casks.
+        let manuellerInstaller: String?
     }
 
-    /// Liest `version` und `installed` aus der JSON-Antwort von `brew info --json=v2`.
-    private func caskInfo(_ json: String) -> CaskInfo? {
-        guard let daten = json.data(using: .utf8),
-              let wurzel = try? JSONSerialization.jsonObject(with: daten) as? [String: Any],
-              let casks = wurzel["casks"] as? [[String: Any]],
-              let erstes = casks.first else { return nil }
-
-        let version = (erstes["version"] as? String) ?? ""
-        let installiert = erstes["installed"] as? String
-        return CaskInfo(version: version, installiert: installiert)
+    /// Liest `version`, `installed` und den manuellen Installer aus einem Cask der Antwort von `brew info --json=v2`.
+    private func caskInfo(_ erstes: [String: Any]?) -> CaskInfo? {
+        guard let erstes else { return nil }
+        return CaskInfo(version: (erstes["version"] as? String) ?? "", installiert: erstes["installed"] as? String,
+                        manuellerInstaller: manuellerInstallerName(erstes))
     }
 
-    /// Name des Installers bei Casks mit `installer manual:` ("WindscribeInstaller.app"); nil bei normalen Casks.
-    private func manuellerInstallerName(_ json: String) -> String? {
-        guard let daten = json.data(using: .utf8),
-              let wurzel = try? JSONSerialization.jsonObject(with: daten) as? [String: Any],
-              let erstes = (wurzel["casks"] as? [[String: Any]])?.first,
-              let artefakte = erstes["artifacts"] as? [[String: Any]] else { return nil }
+    private func manuellerInstallerName(_ cask: [String: Any]) -> String? {
+        guard let artefakte = cask["artifacts"] as? [[String: Any]] else { return nil }
         return artefakte
             .compactMap { $0["installer"] as? [[String: Any]] }
             .flatMap { $0 }

@@ -148,19 +148,12 @@ Keine der verwalteten Apps wurde über brew installiert (`installed` ist bei all
 bringen ihre eigenen Updater mit. Würde `brew list` befragt, stünde bei jeder Karte „nicht
 installiert", obwohl die App da ist.
 
-### 4. `rebuild-overlay.sh` hat auf dem Mac keine eigene Rückfrage
+### 4. Wer fragt: das Skript oder die App
 
-Die Windows-Fassung `rebuild-overlay.ps1` zeigt ein Ja/Nein-Fenster und gibt
-`OVERLAY_UPDATE_STATUS=` aus. **Die Mac-Fassung tut beides nicht** — sie beendet die Overlays und
-baut sofort (nachgeprüft am 20.09.2026: weder Dialog noch Statuszeile im Skript).
-
-Das Skript bleibt unangetastet, es gehört einem anderen Projekt. Stattdessen stellt die
-Updater-Zentrale die Rückfrage bei Einträgen mit leerem `statusPraefix` **selbst**, bevor das
-Skript startet, und liest das Ergebnis aus Exit-Code und Schlusszeile („Fertig — alle Ziele …").
-
-> **Hinweis:** Regel 17 der globalen CLAUDE.md beschreibt für macOS ein Ja/Nein-Fenster und
-> `OVERLAY_UPDATE_STATUS`-Rückmeldungen, die das Mac-Skript nicht hat. Entweder die Regel oder das
-> Skript sollte angeglichen werden.
+`update-launcher.sh` und seit dem 21.09.2026 auch `rebuild-overlay.sh` zeigen ihr eigenes Ja/Nein-Fenster und melden ihre
+Statuszeile (`statusPraefix` im Katalog). Nur für die Updater-Zentrale selbst fragt die App (leeres `statusPraefix`), bevor das
+Skript startet. Bis 1.0.101 stand die TVO-Karte noch auf „App fragt“: Es kamen zwei Fenster, und ein „Nein“ im zweiten endete
+mit Exit 0, galt als „Skript erfolgreich“ und wurde als nicht verifiziertes Update an eine Claude-Sitzung übergeben.
 
 ### 5. Fenstergröße nach Mac-Verhältnissen
 
@@ -200,8 +193,8 @@ Nicht automatisch prüfbar, weil ein echter Installationslauf Programme beendet 
 2. **Codex CLI aktualisieren** → läuft ohne Beenden durch, danach 0.155.1.
 3. **OpenLauncher aktualisieren** → das Skript zeigt sein eigenes Ja/Nein-Fenster; bei „Nein"
    muss die Karte „Abgebrochen" zeigen, bei „Ja" „Neue Version gebaut und gestartet".
-4. **TVO oder CVO aktualisieren** → hier fragt die Updater-Zentrale selbst; bei „Nein" darf das
-   Skript gar nicht erst starten.
+4. **TVO aktualisieren** → genau ein Ja/Nein-Fenster (vom Skript); bei „Nein" steht die Karte auf
+   „abgebrochen" und es startet keine Claude-Sitzung.
 5. **Hell-Modus** oben rechts umschalten (am 20.09.2026 NICHT visuell geprüft – der Bildschirm
    war gesperrt, die Farbwerte sind aber 1:1 aus `Hell.xaml` übernommen) → alle Flächen, Karten und die Fenstertitelleiste ziehen
    mit; nach einem Neustart der App ist die Wahl noch gesetzt.
@@ -469,3 +462,15 @@ Nach dem sehr ausführlichen Review (macOS 1.0.98):
 **Nur am Mac (1.0.100/1.0.101, 17.12.2026): Jarvis-Reiter „Manuelle Updates“.** `Fernsteuerung` meldet unter `werkzeuge` alle Karten des Katalogs und kennt den
 Auftrag `manuell` mit `id` (`HauptViewModel.fernManuellPlan`, `manuellErgebnis`, `ProgrammViewModel.manuellHindernis`). Unter Windows erst sinnvoll, wenn
 Relay und PC-Brücke einen Windows-Weg haben (siehe UpdateZentrale/README.md, „Offen“).
+
+### UpdateZentrale-Optimierer, 17.12.2026 (macOS 1.0.102, Windows 1.3.160)
+
+Auf beiden Seiten: Eine KI-Modell-Sitzung, die „fehler“, „später“ oder „übersprungen“ meldet, gilt nicht mehr als „Nachträglich bestätigt“
+(`OhneEinbau`); ausstehende Läufe werden beim Start aus der eben gelaufenen Prüfung beurteilt statt doppelt abgefragt; Aufträge an CLI-Sitzungen
+erkennen einen laufenden Sammellauf an `fern/stand.json`.
+
+Am Mac von Windows nachgezogen: `--version` mit Fehlercode oder ohne Version ist ein Prüffehler; `versionsDatei` für Android Studio; die
+Kurzform-Regel gilt nicht, wenn Homebrew genau diese Fassung als installiert führt; Protokolle werden nach 30 Tagen aufgeräumt.
+
+Nur am Mac: eine gemeinsame `brew info`-Abfrage je Sammelprüfung (`BrewSammelstand`); unter Windows fragt `winget list` ohnehin alles auf einmal.
+Unter Windows noch offen: die Frist der Ja/Nein-Fenster der App (`Dialoge.Fragen`, am Mac 240 s, dann „Nein“).

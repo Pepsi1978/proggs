@@ -10,12 +10,10 @@ import Foundation
 /// 1. **`bash` statt `pwsh`**, und die Skripte heissen anders: update-launcher.sh statt
 ///    update-launcher.ps1, rebuild-overlay.sh statt rebuild-overlay.ps1.
 ///
-/// 2. **`rebuild-overlay.sh` hat auf dem Mac KEIN Ja/Nein-Fenster und gibt KEIN
-///    `OVERLAY_UPDATE_STATUS=` aus** -- anders als seine Windows-Schwester. Es beendet die
-///    Overlays und baut sofort. Damit trotzdem nichts ungefragt passiert, stellt die App die
-///    Rueckfrage bei solchen Eintraegen (leeres `statusPraefix`) SELBST, bevor das Skript
-///    ueberhaupt startet. Das Ergebnis wird dann aus Exit-Code und Schlusszeile gelesen.
-///    Das Skript selbst bleibt unangetastet: es gehoert einem anderen Projekt.
+/// 2. **Eintraege mit leerem `statusPraefix`** (die Updater-Zentrale selbst) fragt die App SELBST, bevor das
+///    Skript startet; das Ergebnis kommt aus Exit-Code und Schlusszeile. `update-launcher.sh` und seit dem
+///    21.09.2026 auch `rebuild-overlay.sh` fragen dagegen selbst und melden ihre Statuszeile. Das Overlay-Skript
+///    meldet sie nur bei "Nein" und ohne Antwort: ein gelungener Lauf endet mit Exit 0 und "Fertig — alle Ziele".
 struct RepoSkriptAktualisierer: Aktualisierer {
     let art = "reposkript"
 
@@ -195,8 +193,16 @@ struct RepoSkriptAktualisierer: Aktualisierer {
                                     protokoll: lauf.ausgabe)
                     : PruefErgebnis(zustand: .fertig, meldung: "Neue Version gebaut und gestartet.",
                                     protokoll: lauf.ausgabe)
+            case "dialog-fehler":
+                return PruefErgebnis(zustand: .abgebrochen,
+                                     meldung: "Das Ja/Nein-Fenster ließ sich nicht anzeigen – es wurde nichts geändert.",
+                                     protokoll: lauf.ausgabe)
+            case "":
+                break   // keine Statuszeile: Exit-Code und Schlusszeile entscheiden
             default:
-                break
+                // Ein Status, den diese Fassung nicht kennt, ist nie ein Erfolg.
+                return PruefErgebnis(zustand: .fehler, meldung: "Das Skript meldet einen unbekannten Status („\(status)“) – siehe Protokoll.",
+                                     protokoll: lauf.ausgabe)
             }
         }
 

@@ -29,6 +29,13 @@ public sealed class Fernsteuerung
     public static Fernsteuerung Instanz { get; } = new();
 
     private static readonly string Ordner = Path.Combine(Pfade.BenutzerOrdner, "fern");
+
+    /// <summary>
+    /// How a CLI session sees that the center is working. Not by a last "plan" line in sammellaeufe.jsonl: on the Mac 8 of
+    /// 44 runs ended without their closing line (app closed), and every later session would have waited two hours for them.
+    /// </summary>
+    internal static string BeschaeftigtRegel => "Er läuft nur, solange " + Path.Combine(Ordner, "stand.json")
+        + " \"laeuft\": true zeigt (außer bei \"art\": \"pruefung\") und die \"zeit\" darin (Unix-Sekunden) höchstens 60 s alt ist.";
     private static string AuftraegeOrdner => Path.Combine(Ordner, "auftraege");
     private static string StandDatei => Path.Combine(Ordner, "stand.json");
     private static string VorgangDatei => Path.Combine(Ordner, "vorgang.json");

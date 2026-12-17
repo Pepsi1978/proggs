@@ -325,6 +325,18 @@ public sealed class UpdateKetteTests
     }
 
     // 10b
+    [Theory]
+    [InlineData(true, 1, LaufErgebnis.Fehlgeschlagen)]     // the session reported an error after the run: never "confirmed"
+    [InlineData(false, 1, LaufErgebnis.Abgebrochen)]       // the model is not usable yet
+    [InlineData(true, -24, LaufErgebnis.Erfolgreich)]      // an older error does not count against a new run
+    public void Sitzung_ohne_Einbau_ist_kein_bestaetigtes_Update(bool fehler, int stundenNachStart, LaufErgebnis erwartet)
+    {
+        var start = DateTime.Now.AddHours(-2);
+        var offen = new UpdateBericht { Zeit = start, Ergebnis = LaufErgebnis.Ausstehend, VersionNachher = "aaa" };
+        var pruefung = Aktuell with { OhneEinbau = new[] { new OhneEinbau(new DateTimeOffset(start.AddHours(stundenNachStart)), "GPT: x", fehler) } };
+        Assert.Equal(erwartet, UpdateKette.StagedUrteil(offen, "bbb", pruefung, DateTime.Now)!.Value.Ergebnis);
+    }
+
     [Fact]
     public void Staged_Bestaetigung_nur_mit_Ziel_und_aktueller_Pruefung()
     {

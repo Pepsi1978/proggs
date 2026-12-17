@@ -22,8 +22,16 @@ struct CliAktualisierer: Aktualisierer {
         var installiert = ""
         if let argumente = eintrag.versionsArgumente, !argumente.istLeer {
             let lauf = await Kommandozeile.ausfuehren(exe, argumente, zeitlimit: 120)
-            installiert = Self.versionAus(lauf.ausgabe, eintrag.versionsMuster)
             protokoll.berichte("\((exe as NSString).lastPathComponent) \(argumente) -> \(lauf.ausgabe)")
+            // Ohne lesbare installierte Version ist jeder Vergleich sinnlos: "" gegen die Registry kuendigte ein Update an, das
+            // niemand pruefen kann, und eine Zahl aus einer Fehlermeldung gaelte als Version (wie CliAktualisierer.cs).
+            installiert = lauf.abgelaufen || lauf.exitCode != 0 ? "" : Self.versionAus(lauf.ausgabe, eintrag.versionsMuster)
+            if installiert.istLeer {
+                let grund = lauf.abgelaufen ? "Zeitlimit überschritten." : lauf.exitCode != 0 ? "Code \(lauf.exitCode)."
+                    : "die Ausgabe nennt keine Version."
+                return PruefErgebnis(zustand: .fehler, meldung: "Die installierte Version ließ sich nicht ermitteln – " + grund,
+                                     protokoll: lauf.ausgabe)
+            }
         }
 
         // Weg 1: das Werkzeug sagt selbst, was es aktualisieren wuerde.

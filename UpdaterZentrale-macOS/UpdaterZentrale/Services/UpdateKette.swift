@@ -339,6 +339,14 @@ final class UpdateKette {
     /// - Returns: nil = weiter warten, sonst das festzuhaltende Urteil.
     static func stagedUrteil(_ offen: UpdateBericht, jetzt: String, pruefung: PruefErgebnis,
                              zeitpunkt: Date) -> (ergebnis: LaufErgebnis, meldung: String)? {
+        // Eine Sitzung, die nach diesem Lauf „fehler“, „später“ oder „übersprungen“ meldete, bewegt den Fingerabdruck auch.
+        // Das ist das Ende des Laufs, aber kein Erfolg. Ein Fehler zaehlt vor einem bloss aufgeschobenen Modell.
+        let danach = pruefung.ohneEinbau.filter { $0.zeit > offen.zeit }
+        if let ende = danach.first(where: \.istFehler) ?? danach.first {
+            return (ende.istFehler ? .fehlgeschlagen : .abgebrochen,
+                    "Die Sitzung vom \(Formate.datum(offen.zeit)) endete ohne Einbau. " + ende.text)
+        }
+
         var zielErreicht = true
         if let ziel = offen.ausstehendeVersion, !ziel.istLeer {
             let soll = Versionen.ausText(ziel)

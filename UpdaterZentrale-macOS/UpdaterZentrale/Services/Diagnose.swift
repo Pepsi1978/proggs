@@ -50,8 +50,36 @@ enum Diagnose {
         }
         guard let griff = FileHandle(forWritingAtPath: datei) else { return }
         defer { try? griff.close() }
-        griff.seekToEndOfFile()
-        griff.write((text + "\n").data(using: .utf8)!)
+        // Die werfenden Aufrufe: `write` und `seekToEndOfFile` loesten bei voller Platte eine Objective-C-Ausnahme aus,
+        // und die App stuerzte mitten im Update ab.
+        _ = try? griff.seekToEnd()
+        try? griff.write(contentsOf: Data((text + "\n").utf8))
+    }
+
+    /// Wie unter Windows (`Diagnose.Aufraeumen`): Diagnose- und Tagesprotokolle aelter als 30 Tage, nach Name UND letzter
+    /// Schreibzeit. verlauf.jsonl und sammellaeufe.jsonl sind Geschichte und bleiben.
+    static let aufbewahrungTage = 30
+
+    @discardableResult
+    static func aufraeumen(_ ordner: String = Protokollierung.ordner, jetzt: Date = Date()) -> Int {
+        let fm = FileManager.default
+        let kalender = Calendar.current
+        guard let grenze = kalender.date(byAdding: .day, value: -aufbewahrungTage, to: kalender.startOfDay(for: jetzt)) else { return 0 }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        var geloescht = 0
+        for name in (try? fm.contentsOfDirectory(atPath: ordner)) ?? [] {
+            guard (name.hasPrefix("diagnose-") && name.hasSuffix(".jsonl")) || (name.hasPrefix("updates-") && name.hasSuffix(".log")),
+                  let strich = name.firstIndex(of: "-"), let punkt = name.lastIndex(of: "."),
+                  let datum = format.date(from: String(name[name.index(after: strich)..<punkt])) else { continue }
+            let pfad = (ordner as NSString).appendingPathComponent(name)
+            guard datum < grenze, let zuletzt = (try? fm.attributesOfItem(atPath: pfad))?[.modificationDate] as? Date, zuletzt < grenze,
+                  (try? fm.removeItem(atPath: pfad)) != nil else { continue }
+            geloescht += 1
+        }
+        if geloescht > 0 { ereignis(.info, "app", "app.aufgeraeumt", "\(geloescht) Protokolle älter als \(aufbewahrungTage) Tage entfernt.") }
+        return geloescht
     }
 
     /// Beginn und Ende eines Vorgangs mit Dauer und Urteil.
@@ -129,8 +157,8 @@ enum Diagnose {
         for datei in (try? fm.contentsOfDirectory(atPath: Protokollierung.ordner)) ?? [] {
             let quelle = (Protokollierung.ordner as NSString).appendingPathComponent(datei)
             let geaendert = (try? fm.attributesOfItem(atPath: quelle)[.modificationDate] as? Date) ?? Date()
-            guard geaendert >= grenze, let text = try? String(contentsOfFile: quelle, encoding: .utf8) else { continue }
-            try maskieren(text).write(toFile: (arbeit as NSString).appendingPathComponent(datei), atomically: true, encoding: .utf8)
+            guard geaendert >= grenze, let roh = fm.contents(atPath: quelle) else { continue }
+            try maskieren(String(decoding: roh, as: UTF8.self)).write(toFile: (arbeit as NSString).appendingPathComponent(datei), atomically: true, encoding: .utf8)
         }
 
         let info = Bundle.main.infoDictionary

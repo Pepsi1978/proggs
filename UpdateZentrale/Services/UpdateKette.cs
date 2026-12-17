@@ -467,6 +467,13 @@ public sealed class UpdateKette
     public static (LaufErgebnis Ergebnis, string Meldung)? StagedUrteil(UpdateBericht offen, string jetzt,
                                                                        PruefErgebnis pruefung, DateTime zeitpunkt)
     {
+        // A session that reported "fehler", "später" or "übersprungen" after this run moves the fingerprint as well. That
+        // ends the run, but it is no success. An error counts before a model that was merely postponed.
+        var danach = (pruefung.OhneEinbau ?? Array.Empty<OhneEinbau>()).Where(o => o.Zeit.LocalDateTime > offen.Zeit).ToList();
+        if ((danach.FirstOrDefault(o => o.IstFehler) ?? danach.FirstOrDefault()) is { } ende)
+            return (ende.IstFehler ? LaufErgebnis.Fehlgeschlagen : LaufErgebnis.Abgebrochen,
+                    "Die Sitzung vom " + offen.Zeit.ToString("dd.MM.yyyy") + " endete ohne Einbau. " + ende.Text);
+
         var zielErreicht = true;
         if (!string.IsNullOrWhiteSpace(offen.AusstehendeVersion))
         {

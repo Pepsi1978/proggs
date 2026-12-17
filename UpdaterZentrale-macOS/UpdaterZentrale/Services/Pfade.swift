@@ -91,6 +91,16 @@ enum Pfade {
         return kurz.istLeer ? plistWert(appPfad, schluessel: "CFBundleVersion") : kurz
     }
 
+    /// Die Version aus einer Datei der App (Gruppe 1 von `muster`); "" ohne Angabe, ohne Datei oder ohne Treffer.
+    static func versionAusDatei(_ datei: String?, _ muster: String?) -> String {
+        guard let datei, !datei.istLeer, let muster, !muster.istLeer, let daten = FileManager.default.contents(atPath: aufloesen(datei)),
+              let regex = try? NSRegularExpression(pattern: muster) else { return "" }
+        let text = String(decoding: daten, as: UTF8.self)
+        guard let treffer = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), treffer.numberOfRanges > 1,
+              let bereich = Range(treffer.range(at: 1), in: text) else { return "" }
+        return String(text[bereich])
+    }
+
     static func existiert(_ pfad: String) -> Bool {
         !pfad.isEmpty && FileManager.default.fileExists(atPath: pfad)
     }

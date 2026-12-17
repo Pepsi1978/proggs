@@ -171,7 +171,7 @@ struct OpenCodeSitzungAktualisierer: Aktualisierer {
         + "(das ist der Versionssprung dieses Projekts), committen und pushen, dann das Standard-Code-Review über deine Änderungen, Befunde beheben, "
         + "committen, pushen. Erst danach das Skript genau einmal erneut ausführen: dieser Lauf ist der eine Bau samt Aktivierung. "
         + "Keine Fix-Funktion weglassen (alle `capabilities` in current.json müssen wieder `present` sein).\n"
-        + "3. Meldet das Skript, dass schon ein Bau läuft (meist der OpenLauncher): kurz warten und erneut starten.\n"
+        + "3. Meldet das Skript `OPENCODE_UPDATE_STATUS=busy` (Exit 75), baut schon eine andere Sitzung: nicht daneben bauen, sondern warten, bis sie fertig ist, und dann Schritt 4 prüfen.\n"
         + "4. Fertig ist es erst, wenn `~/.local/share/opencode-mousefix/current.json` unter `active.upstreamVersion` \(version) zeigt.\n\n"
         + "Laufende OpenCode-Sitzungen nicht beenden, die bisherige Version bleibt bis zur Aktivierung nutzbar. "
         + "Ohne Änderung an Skript oder Patches gibt es nichts zu committen und kein Review. "

@@ -2,7 +2,7 @@
 
 Ein Mac-Programm, das alle wichtigen Werkzeuge an einer Stelle prüft und aktualisiert:
 Claude Code CLI,
-Codex CLI, Stream Deck sowie die eigenen Werkzeuge OpenLauncher, TVO und CVO.
+Codex CLI, Stream Deck sowie die eigenen Werkzeuge OpenLauncher und TVO.
 
 macOS-Fassung von `~/proggs/UpdateZentrale` (Windows). Was gleich blieb und was sich zwangsläufig
 unterscheidet, steht in **[PORTING.md](PORTING.md)**.
@@ -17,7 +17,7 @@ Verknüpfungspfeil) oder über Spotlight.
 
 | Bereich | Verhalten |
 |---|---|
-| **Prüfen** | Alle Einträge werden gleichzeitig geprüft; die Kopfzeile zeigt „x von n fertig“. Zeigt installierte Version → verfügbare Version. Jeder Start prüft alle Programme neu: installiert, welche Version, was ist verfügbar. Das gemerkte Ergebnis (`pruefstand.json`) füllt die Karten nur, bis ihre Prüfung beginnt; eine gescheiterte Prüfung löscht den letzten klaren Stand nicht. |
+| **Prüfen** | Alle Einträge werden gleichzeitig geprüft; die Kopfzeile zeigt „x von n fertig“. Alle Homebrew-Karten beantwortet eine gemeinsame `brew info`-Abfrage (seit 1.0.102, vorher rund 40 einzelne Prozesse); Einzelprüfung, Update und Nachprüfung fragen immer frisch. Zeigt installierte Version → verfügbare Version. Jeder Start prüft alle Programme neu: installiert, welche Version, was ist verfügbar. Das gemerkte Ergebnis (`pruefstand.json`) füllt die Karten nur, bis ihre Prüfung beginnt; eine gescheiterte Prüfung löscht den letzten klaren Stand nicht. |
 | **Repo-Abgleich** | Vor der Prüfung der eigenen Werkzeuge wird `~/proggs` einmal mit GitHub abgeglichen: `git fetch` und Vorspulen (`--ff-only`), nie ein Merge. Lässt sich das Repo nicht vorspulen, steht das in der Kopfzeile, und die Karten zählen weiter die wartenden Commits. |
 | **Aktualisieren** | Läuft für jedes Programm still durch, ohne dass eine fremde Oberfläche aufgeht. Die Schaltfläche lädt nur dann zum Klick ein, wenn wirklich eine neuere Version vorliegt; ist alles aktuell, steht dort „Aktuell" und sie ist abgeschaltet. |
 | **An CLI übergeben** | Steht auf jeder Karte mit echtem Update. Startet über den OpenLauncher eine neue Claude-Code-Sitzung (Opus 5.5, Minimal, Schnellmodus, Effort High), die das Update samt Katalogeintrag als Auftrag bekommt und vollständig ausführt. Die Auftragsdatei liegt unter `auftraege/update-<id>-….md`. |
@@ -42,7 +42,7 @@ Gleiche Logik wie die Windows-Fassung (1.3.31–1.3.40):
   1. Repo-Abgleich schon bei der Prüfung.
   2. **Updater-Zentrale zuerst und allein.** Der Rest wird in `settings.json` (`SammelFortsetzen`) gesichert; die neue
      Fassung setzt ihn nach ihrer Startprüfung ohne zweite Rückfrage fort (nur innerhalb von 30 Minuten).
-  3. Phase 1 – eigene Werkzeuge (OpenLauncher, TVO, CVO).
+  3. Phase 1 – eigene Werkzeuge (OpenLauncher, TVO).
   4. Phase 2 – CLI-kritisch gehört zum anderen Knopf; enthält ein Plan sie doch (nach einer Fortsetzung), fragt der Lauf davor.
   5. Phase 3 – der Rest. Seriell: brew (eine Sperre für alles), npm, sdkmanager. Parallel daneben
      (höchstens drei): nur Einträge mit `parallel` – Claude Code, Codex, Antigravity, rustup, OpenCode-Sitzung.
@@ -152,7 +152,8 @@ Weitere optionale Felder:
 | `startArgumente` | Argumente beim Start über die Schaltfläche „Starten" |
 | `zeitlimitMinuten` | Zeitlimit des Update-Laufs (Standard 20) |
 | `dialogWartezeitSekunden` | Nur `reposkript`: wie lange auf den Ja/Nein-Klick gewartet wird |
-| `statusPraefix` | Nur `reposkript`: Praefix der Statuszeile des Skripts. **Leer lassen**, wenn das Skript keine ausgibt – dann fragt die App selbst vorher nach |
+| `statusPraefix` | Nur `reposkript`: Praefix der Statuszeile des Skripts. **Leer lassen**, wenn das Skript nicht selbst fragt (nur noch die Updater-Zentrale) – dann fragt die App vorher nach. Ein unbekannter Status gilt als Fehler, nie als Erfolg |
+| `versionsDatei` / `versionsDateiMuster` | Datei, die die installierte Version genauer nennt als die Info.plist, und ihr Muster (Gruppe 1 = Version); Android Studio: `product-info.json` |
 | `hinweis` | Kursive Zeile auf der Karte |
 | `formel` | Nur `brew`: Homebrew-Formel statt Cask (git, node, go, `oven-sh/bun/bun` …). Installierte und verfügbare Version kommen aus `brew info --json=v2`, Update über `brew upgrade`. |
 | `pruefExitCodes` | Nur `cli`: Exit-Codes der Prüfung, die eine gültige Antwort sind (Standard `[0]`). `rustup check` endet mit 100, sobald Updates anstehen. |
@@ -194,13 +195,13 @@ Der Cask `android-commandlinetools` ist bewusst **kein** Eintrag: sein Ordner is
 * **Claude Code CLI** – laufende Sessions werden nie beendet; das Update greift beim nächsten Start.
 * **Stream Deck** – auf diesem Mac nicht installiert. Der Eintrag bleibt stehen, damit die Karte
   das sagt statt zu schweigen.
-* **OpenLauncher / TVO / CVO** – die App ruft ausschließlich die vorhandenen Skripte auf
+* **OpenLauncher / TVO** – die App ruft ausschließlich die vorhandenen Skripte auf
   (`OpenLauncherMac/update-launcher.sh`, `rebuild-overlay.sh`), **nie mit einem Force-Schalter**,
   und beendet deren Prozesse niemals selbst.
   `update-launcher.sh` zeigt sein eigenes Ja/Nein-Fenster; seine Antwort (`started`,
   `already-current`, `cancelled`, `no-answer`) wird ausgelesen und im Klartext angezeigt.
-  `rebuild-overlay.sh` hat auf dem Mac **kein** eigenes Fenster – dort fragt die Updater-Zentrale
-  selbst, bevor sie es startet.
+  `rebuild-overlay.sh` fragt seit dem 21.09.2026 ebenfalls selbst und meldet `OVERLAY_UPDATE_STATUS=cancelled` oder
+  `no-answer`; ein gelungener Lauf endet mit Exit 0 und „Fertig — alle Ziele“.
 
 ---
 
@@ -209,13 +210,24 @@ Der Cask `android-commandlinetools` ist bewusst **kein** Eintrag: sein Ordner is
 * `verlauf.jsonl` trägt seit 1.0.16 `DauerSekunden`, `ArbeitSekunden`, `UpdateAufrufe`, `SammelId`, `SammelPhase` und `SammelPosition`.
 * `sammellaeufe.jsonl` – je Sammellauf eine Zeile `plan` (Reihenfolge, Phase, parallel, erwartete Dauer) und eine Abschlusszeile mit Beginn, Ende, Dauer und Ergebnis je Programm.
 * Im Tagesprotokoll stehen im Fuß jedes Laufs `Programm:`, `Dauer:` und `Sammellauf:`.
+* Tages- und Diagnoseprotokolle älter als 30 Tage löscht die App beim Start (wie unter Windows); `verlauf.jsonl` und
+  `sammellaeufe.jsonl` bleiben.
+* Ob die Zentrale gerade arbeitet, sagt nur `fern/stand.json` (`laeuft`, `art`, `zeit` höchstens 60 s alt), nicht eine letzte
+  Zeile `plan`: Wird die App mitten im Lauf beendet, fehlt die Abschlusszeile.
+
+Jedes Ja/Nein-Fenster der App gilt nach vier Minuten ohne Antwort als „Nein“, wie bei den Update-Skripten; ein Sammellauf aus
+Jarvis bleibt so nicht an einer Frage hängen, vor der niemand sitzt.
 
 ### Selbst-Update
 
 `update-zentrale.sh --app-pid <PID>` baut, legt eine Zwischenkopie ab und startet `tools/selbstupdate-helfer.sh`. Die App
 schreibt Protokoll und Verlauf fertig und beendet sich selbst; der Helfer wartet auf genau diesen Prozess (höchstens 60 s),
 legt erst dann die neue Fassung nach `/Applications` und startet sie. Die neue Fassung bestätigt das ausstehende Update bei
-ihrem Start. Jeder Schritt steht in `~/Library/Logs/UpdaterZentrale-selbstupdate.log`.
+ihrem Start. Jeder Schritt steht in `~/Library/Logs/UpdaterZentrale-selbstupdate.log`. Die alte Fassung liegt während des
+Tauschs als `….app.alt` daneben und kommt zurück, wenn er scheitert; reagiert die App nicht, beendet der Helfer sie.
+
+Letzte Zeile des Skripts: `UPDATEZENTRALE_UPDATE_STATUS=started`, `cancelled`, `no-answer` oder `failed`. Von außen gestartet
+wartet es auf den Helfer: `started` heißt dann, dass die neue Fassung eingespielt ist und läuft.
 
 ## Dateien
 

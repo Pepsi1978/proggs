@@ -542,6 +542,10 @@ public sealed partial class ProgrammViewModel : ObservableObject
         OnPropertyChanged(nameof(BerichtIstFehler));
     }
 
+    /// <summary>After the startup pass: a run still pending gets its verdict from the check that just ran.</summary>
+    internal Task AusstehendesNachPruefungAsync()
+        => UebernahmeOffen && _letztePruefung is { } frisch ? AusstehendesPruefenAsync(frisch) : Task.CompletedTask;
+
     /// <summary>
     /// A staged update (Claude Desktop) only becomes real on the program's next start. On a later
     /// launch of the UpdateZentrale this confirms it retroactively -- or flags that it never

@@ -139,7 +139,8 @@ enum Protokollierung {
     static func verlaufLesen() -> (berichte: [String: UpdateBericht], dauern: [String: [Double]]) {
         var ergebnis: [String: UpdateBericht] = [:]
         var dauern: [String: [Double]] = [:]
-        guard let inhalt = try? String(contentsOfFile: verlaufsDatei, encoding: .utf8) else { return (ergebnis, dauern) }
+        guard let roh = FileManager.default.contents(atPath: verlaufsDatei) else { return (ergebnis, dauern) }
+        let inhalt = String(decoding: roh, as: UTF8.self)   // ein kaputtes Byte kostet eine Zeile, nicht den Verlauf
 
         for zeile in inhalt.split(separator: "\n") {
             let text = String(zeile).trimmed
@@ -185,10 +186,9 @@ enum Protokollierung {
                 FileManager.default.createFile(atPath: datei, contents: nil)
             }
             if let griff = FileHandle(forWritingAtPath: datei) {
-                griff.seekToEndOfFile()
-                griff.write(daten)
-                try? griff.close()
-                return
+                defer { try? griff.close() }
+                // Werfend statt `write`: das loeste bei voller Platte eine Objective-C-Ausnahme aus (Absturz mitten im Update).
+                if (try? griff.seekToEnd()) != nil, (try? griff.write(contentsOf: daten)) != nil { return }
             }
             Thread.sleep(forTimeInterval: 0.05)
         }

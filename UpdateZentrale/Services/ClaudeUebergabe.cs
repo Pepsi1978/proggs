@@ -286,8 +286,8 @@ public static class ClaudeUebergabe
         sb.AppendLine("- " + RueckfrageHinweis);
         sb.AppendLine("- Andere Sitzungen können parallel an diesem Repo arbeiten: Lies die Versionsnummer direkt vor dem Bump frisch und committe nur deine eigenen Pfade.");
         sb.AppendLine("- Die UpdateZentrale kann währenddessen noch weitere Updates ausführen. Meldet dein Update eine Sperre (winget, npm), warte und versuche es erneut, statt fremde Prozesse zu beenden. "
-                      + "Schritt 6 schließt die App und bräche so einen Sammellauf ab: Trägt die letzte Zeile von " + Protokollierung.SammelDatei
-                      + " das Ereignis „plan“ oder „fortsetzung“, läuft er noch. Warte dann vor Schritt 6 auf sein Ende, höchstens zwei Stunden.");
+                      + "Schritt 6 schließt die App und bräche so einen Sammellauf ab: " + Fernsteuerung.BeschaeftigtRegel
+                      + " Dann warte vor Schritt 6 auf sein Ende, höchstens zwei Stunden.");
         foreach (var (eintrag, bericht) in faelle)
         {
             sb.AppendLine();

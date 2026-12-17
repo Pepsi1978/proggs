@@ -422,13 +422,14 @@ final class HauptViewModel {
         laeuftSammelvorgang = true
         defer { laeuftSammelvorgang = false }
 
-        // Ist ein zuvor abgelegtes Update inzwischen angekommen -- oder haengt es noch?
-        for programm in programme { await programm.ausstehendesPruefen() }
-
         // Jeder Start fragt jedes Programm neu ab: installiert, welche Version, was ist verfuegbar.
         // Eine gemerkte Antwort fuellt die Karten nur, bis die frische da ist -- sie ersetzt die
         // Pruefung nie.
         await allePruefenMitBesitz(besitz)
+
+        // Ist ein zuvor abgelegtes Update inzwischen angekommen -- oder haengt es noch? Ein angekommenes hat die Pruefung
+        // eben schon bestaetigt; das hier sind die uebrigen.
+        for programm in programme { await programm.ausstehendesNachPruefung() }
         vorgang.beenden("abgeschlossen", kopfStatus)
     }
 
@@ -456,19 +457,19 @@ final class HauptViewModel {
         // lokalen Tap, und der kann Tage alt sein -- die Pruefung meldete dann "Aktuell", obwohl
         // ein Cask laengst neuer ist. `winget list` unter Windows hat dieses Problem nicht, weil es
         // seine Quelle selbst aktuell haelt.
-        if liste.contains(where: { $0.eintrag.art == "brew" }) {
-            kopfStatus = "Homebrew-Katalog wird aufgefrischt …"
-            _ = await Kommandozeile.ausfuehren(Pfade.brew, ["update", "--quiet"], zeitlimit: 300)
-        }
+        let brewKarten = liste.map { $0.eintrag }.filter { $0.art == "brew" }
+        async let brewBereit = Self.brewVorbereiten(brewKarten)
 
         // Die eigenen Werkzeuge werden aus ~/proggs gebaut -- also zuerst den Checkout abgleichen,
-        // einmal fuer alle und bevor eine Karte daraus eine Version liest.
+        // einmal fuer alle und bevor eine Karte daraus eine Version liest. Gleichzeitig mit brew: beide
+        // warten nur auf das Netz und teilen nichts.
         var repoHinweis: String?
+        kopfStatus = "Homebrew-Katalog und Repo werden aufgefrischt …"
         if liste.contains(where: { $0.eintrag.art == "reposkript" }) {
-            kopfStatus = "Gleicht das Repo mit GitHub ab (git pull) …"
             let abgleich = await RepoAbgleich.shared.abgleichen(erzwingen: true)
             if !abgleich.gezogenOk { repoHinweis = abgleich.meldung }
         }
+        let brewStand = await brewBereit
 
         // Alle gleichzeitig: die Pruefungen warten auf verschiedene Dinge (brew, die Registries,
         // git). Nacheinander dauerte derselbe Durchgang Minuten; jetzt bestimmt die
@@ -483,7 +484,7 @@ final class HauptViewModel {
                                         + (offen.count > 4 ? " …" : ""))
         }
         anzeigen()
-        await withTaskGroup(of: String.self) { gruppe in
+        await BrewSammelstand.$aktuell.withValue(brewStand) { await withTaskGroup(of: String.self) { gruppe in
             for programm in liste {
                 gruppe.addTask {
                     await programm.pruefen(sammel: besitz)
@@ -495,11 +496,18 @@ final class HauptViewModel {
                 fertig += 1
                 anzeigen()
             }
-        }
+        } }
 
         kopfStatus = "Prüfung abgeschlossen – " + updateZusammenfassung + "."
                    + (repoHinweis.map { "  ·  " + $0 } ?? "") + updateNamen
         pruefungEnde = Date()
+    }
+
+    /// Katalog auffrischen, danach EINE Abfrage fuer alle brew-Karten (`BrewSammelstand`). nil, wenn es keine gibt.
+    private nonisolated static func brewVorbereiten(_ eintraege: [ProgrammEintrag]) async -> BrewSammelstand? {
+        guard !eintraege.isEmpty else { return nil }
+        _ = await Kommandozeile.ausfuehren(Pfade.brew, ["update", "--quiet"], zeitlimit: 300)
+        return await BrewSammelstand.laden(eintraege)
     }
 
     /// Zwei unabhaengige Knoepfe: alles, was keine CLI-Sitzung beruehren kann, und die

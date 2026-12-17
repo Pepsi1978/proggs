@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menueBauen()
+        DispatchQueue.global(qos: .utility).async { Diagnose.aufraeumen() }
 
         let modell = HauptViewModel()
         self.modell = modell

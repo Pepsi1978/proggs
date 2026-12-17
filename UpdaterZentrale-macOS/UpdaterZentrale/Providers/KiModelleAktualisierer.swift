@@ -109,6 +109,17 @@ struct KiModelleAktualisierer: Aktualisierer {
         default: zustand = .unbekannt
         }
         return PruefErgebnis(zustand: zustand, installierteVersion: d["eingebaut"] as? String ?? "", verfuegbareVersion: "",
-                             meldung: d["text"] as? String ?? "", protokoll: erg.ausgabe)
+                             meldung: d["text"] as? String ?? "", protokoll: erg.ausgabe,
+                             ohneEinbau: ohneEinbau(d["nichtUebernommen"]))
+    }
+
+    private static func ohneEinbau(_ liste: Any?) -> [OhneEinbau] {
+        (liste as? [[String: Any]] ?? []).compactMap { e in
+            guard let text = e["zeit"] as? String, let zeit = ISO8601DateFormatter().date(from: text) else { return nil }
+            let status = e["status"] as? String ?? "fehler"
+            let was = status == "fehler" ? "Fehler" : (status == "spaeter" ? "noch nicht nutzbar" : "übersprungen")
+            return OhneEinbau(zeit: zeit, text: "\(e["name"] as? String ?? "?"): \(was) – \(e["grund"] as? String ?? "ohne Grund")",
+                              istFehler: status == "fehler")
+        }
     }
 }

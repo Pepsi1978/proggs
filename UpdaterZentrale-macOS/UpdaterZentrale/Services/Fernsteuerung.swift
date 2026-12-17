@@ -22,6 +22,14 @@ final class Fernsteuerung {
     private var standDatei: String { (ordner as NSString).appendingPathComponent("stand.json") }
     private var vorgangDatei: String { (ordner as NSString).appendingPathComponent("vorgang.json") }
 
+    /// Woran eine CLI-Sitzung erkennt, dass die Zentrale gerade arbeitet. Nicht an der letzten Zeile „plan“ in
+    /// sammellaeufe.jsonl: Acht von 44 Laeufen endeten ohne Abschlusszeile (App beendet), und jede spaetere Sitzung haette
+    /// zwei Stunden auf sie gewartet.
+    nonisolated static var beschaeftigtRegel: String {
+        "Er läuft nur, solange " + (Pfade.benutzerOrdner as NSString).appendingPathComponent("fern/stand.json")
+            + " \"laeuft\": true zeigt (außer bei \"art\": \"pruefung\") und die \"zeit\" darin (Unix-Sekunden) höchstens 60 s alt ist."
+    }
+
     private weak var modell: HauptViewModel?
     private var takt: Timer?
     /// Der laufende oder letzte Fernvorgang (überlebt einen Neustart der App, etwa nach dem Selbst-Update).

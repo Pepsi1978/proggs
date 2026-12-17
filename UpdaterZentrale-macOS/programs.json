@@ -462,7 +462,7 @@
       "repoOrdner": "TerminalVoiceOverlay-macOS",
       "skript": "rebuild-overlay.sh",
       "skriptArgumente": "TVO",
-      "statusPraefix": "",
+      "statusPraefix": "OVERLAY_UPDATE_STATUS=",
       "projektDatei": "TerminalVoiceOverlay-macOS/TerminalVoiceOverlay/Info.plist",
       "appPfad": "~/proggs/TerminalVoiceOverlay-macOS/build/TerminalVoiceOverlay.app",
       "exePfad": "~/proggs/TerminalVoiceOverlay-macOS/build/TerminalVoiceOverlay.app/Contents/MacOS/TerminalVoiceOverlay",
@@ -472,7 +472,7 @@
       "neuStartenNachUpdate": false,
       "dialogWartezeitSekunden": 360,
       "zeitlimitMinuten": 25,
-      "hinweis": "Prozesse werden NIE von Hand beendet – das erledigt allein das Skript. Die Rückfrage stellt die Updater-Zentrale, weil das Mac-Skript keine eigene hat.",
+      "hinweis": "Prozesse werden NIE von Hand beendet – das erledigt allein das Skript. Es zeigt zuerst ein Ja/Nein-Fenster; ohne Klick auf Ja passiert nichts.",
       "akzent": "#22C55E"
     },
     {
@@ -760,6 +760,8 @@
       "art": "brew",
       "cask": "android-studio",
       "appPfad": "/Applications/Android Studio.app",
+      "versionsDatei": "/Applications/Android Studio.app/Contents/Resources/product-info.json",
+      "versionsDateiMuster": "\"dataDirectoryName\"\\s*:\\s*\"AndroidStudio(\\d+(?:\\.\\d+){1,3})\"",
       "bundleId": "com.google.android.studio",
       "exePfad": "",
       "ausblendenWennFehlt": true,

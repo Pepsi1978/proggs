@@ -14,6 +14,10 @@
 #   3. Schlaegt das Kopieren fehl, startet der Helfer die bisherige Fassung wieder und schreibt das
 #      ins Protokoll ~/Library/Logs/UpdaterZentrale-selbstupdate.log.
 #
+# Letzte Statuszeile (wie unter Windows): UPDATEZENTRALE_UPDATE_STATUS=started|cancelled|no-answer|failed.
+# Von aussen gestartet wartet das Skript auf den Helfer: "started" heisst dann, dass die neue Fassung
+# eingespielt ist und laeuft. Aus der App heisst es nur, dass der Helfer uebernommen hat.
+#
 # Aufruf:  bash ~/proggs/UpdaterZentrale-macOS/update-zentrale.sh [--app-pid <PID>]
 set -euo pipefail
 
@@ -21,7 +25,7 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="Updater-Zentrale macOS"
 BUILD_APP="$PROJECT_DIR/build/$APP_NAME.app"
 INSTALLED_APP="/Applications/$APP_NAME.app"
-PROZESS="$APP_NAME.app/Contents/MacOS/UpdaterZentrale"
+PROZESS="UpdaterZentrale"   # genauer Name (pgrep -x): pgrep -f traefe auch jede Shell, die den Pfad nur nennt
 LOG="$HOME/Library/Logs/UpdaterZentrale-selbstupdate.log"
 
 APP_PID=""
@@ -34,7 +38,7 @@ done
 
 # Started from outside (a repair session) while the app runs: the app cannot ask, and closing it would
 # abort a running update. Same question as update-zentrale.ps1; without an answer nothing happens.
-if [ -z "$APP_PID" ] && pgrep -f "$PROZESS" >/dev/null 2>&1; then
+if [ -z "$APP_PID" ] && pgrep -x "$PROZESS" >/dev/null 2>&1; then
     ANTWORT=$(osascript -e 'display dialog "Die Updater-Zentrale wird jetzt neu gebaut, geschlossen und in der neuen Fassung gestartet. Ein dort gerade laufendes Update wird dabei abgebrochen, also erst bestätigen, wenn dort nichts mehr läuft.
 
 Jetzt aktualisieren?" with title "Updater-Zentrale aktualisieren" buttons {"Nein", "Ja"} default button "Nein" giving up after 240' 2>/dev/null || true)
@@ -85,21 +89,21 @@ ditto "$BUILD_APP" "$STAGE/$APP_NAME.app"
 SNAPSHOT=""
 echo "Gebaut: $VERSION ($STAGE)"
 
-if [ -z "$APP_PID" ] && ! pgrep -f "$PROZESS" >/dev/null 2>&1; then
-    # Die App laeuft nicht: direkt einspielen und starten.
-    bash "$PROJECT_DIR/tools/selbstupdate-helfer.sh" "$STAGE/$APP_NAME.app" "$INSTALLED_APP" "" >>"$LOG" 2>&1
-    echo "Fertig — alle Ziele erfolgreich ($VERSION)"
-    exit 0
-fi
-
 # Ausgabe in eine Datei statt in die Pipe der App: sonst wartet die App auf das Pipe-Ende und
 # damit auf ihr eigenes Beenden.
 nohup /bin/bash "$PROJECT_DIR/tools/selbstupdate-helfer.sh" "$STAGE/$APP_NAME.app" "$INSTALLED_APP" "$APP_PID" \
     >>"$LOG" 2>&1 </dev/null &
-disown
+HELFER=$!
 if [ -n "$APP_PID" ]; then
+    disown
     echo "Die Updater-Zentrale beendet sich gleich selbst und startet danach in der neuen Fassung ($VERSION)."
 else
-    echo "Die Updater-Zentrale wird in wenigen Sekunden geschlossen und in der neuen Fassung gestartet ($VERSION)."
+    echo "Die Updater-Zentrale wird geschlossen und in der neuen Fassung gestartet ($VERSION) …"
+    if ! wait "$HELFER"; then
+        tail -n 4 "$LOG"
+        echo "UPDATEZENTRALE_UPDATE_STATUS=failed (neue Fassung nicht eingespielt oder nicht gestartet, siehe $LOG)"
+        exit 1
+    fi
 fi
 echo "Fertig — alle Ziele erfolgreich ($VERSION)"
+echo "UPDATEZENTRALE_UPDATE_STATUS=started VERSION=$VERSION"

@@ -76,5 +76,5 @@ Wird dort ein Feld ergänzt, hier mitziehen.
 
 `OpenLauncherMac/update-launcher.sh` und `rebuild-overlay.sh` gehören ihren eigenen Projekten.
 Die Updater-Zentrale **ruft sie nur auf**, nie mit einem Force-Schalter, und beendet deren
-Prozesse niemals selbst. Fehlt einem Skript eine Rückfrage, stellt die App sie selbst
-(leeres `statusPraefix`) — das Skript wird dafür nicht geändert.
+Prozesse niemals selbst. Beide zeigen ihr eigenes Ja/Nein-Fenster und melden es über ihre Statuszeile
+(`statusPraefix`). Nur bei leerem `statusPraefix` (die Updater-Zentrale selbst) fragt die App.

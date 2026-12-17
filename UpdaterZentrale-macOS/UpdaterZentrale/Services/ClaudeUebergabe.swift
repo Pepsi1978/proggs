@@ -232,8 +232,8 @@ enum ClaudeUebergabe {
         t += "- Ein Nein oder keine Antwort in einem Rückfragefenster (cancelled, no-answer) ist kein Klemmen: nicht erneut starten, sondern melden.\n"
         t += "- Andere Sitzungen können parallel an diesem Repo arbeiten: Lies die Versionsnummer direkt vor dem Bump frisch und committe nur deine eigenen Pfade.\n"
         t += "- Die Updater-Zentrale kann währenddessen noch weitere Updates ausführen. Meldet dein Update eine Sperre (brew, npm), warte und versuche es erneut, statt fremde Prozesse zu beenden. "
-           + "Schritt 6 schließt die App und bräche so einen Sammellauf ab: Trägt die letzte Zeile von " + Protokollierung.sammelDatei
-           + " das Ereignis „plan“ oder „fortsetzung“, läuft er noch. Warte dann vor Schritt 6 auf sein Ende, höchstens zwei Stunden.\n\n"
+           + "Schritt 6 schließt die App und bräche so einen Sammellauf ab: " + Fernsteuerung.beschaeftigtRegel
+           + " Dann warte vor Schritt 6 auf sein Ende, höchstens zwei Stunden.\n\n"
         for (eintrag, bericht) in faelle {
             t += faelle.count > 1 ? "\n=== \(bericht.name) ===\n" : ""
             t += "Programm: \(bericht.name) (Id \(eintrag.id), Art \(eintrag.art))\n"

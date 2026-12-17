@@ -528,6 +528,13 @@ final class ProgrammViewModel {
     /// Die Antwort der gerade gelaufenen Pruefung (nil nach einem Update).
     private var letztePruefung: PruefErgebnis?
 
+    /// Nach der Anfangspruefung: ein Lauf, der weiter aussteht, bekommt sein Urteil (gescheiterte Sitzung, sieben Tage ohne
+    /// Ankunft) aus der eben gelaufenen Pruefung, statt davor ein zweites Mal alles abzufragen.
+    func ausstehendesNachPruefung() async {
+        guard uebernahmeOffen, let frisch = letztePruefung else { return }
+        await ausstehendesPruefen(frisch)
+    }
+
     /// Welcher Sammellauf, welche Phase und Position -- landet im Bericht.
     private var sammelKontext: SammelKontext?
 

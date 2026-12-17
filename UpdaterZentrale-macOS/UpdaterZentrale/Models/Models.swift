@@ -140,6 +140,11 @@ struct ProgrammEintrag: Codable {
     /// Dasselbe fuer die Antwort von `versionsUrl`.
     var versionsUrlMuster: String?
 
+    /// Datei, die die installierte Version genauer nennt als die Info.plist, und ihr Muster (Gruppe 1). Android Studio:
+    /// product-info.json. Wie unter Windows (1.3.125).
+    var versionsDatei: String?
+    var versionsDateiMuster: String?
+
     /// `versionsUrl` ist ein JSON-Manifest mit "url" und "sha512"/"sha256" der Programmdatei
     /// (Antigravity). Scheitert der eigene Download des Werkzeugs, laedt die Zentrale die Datei per
     /// curl -4 selbst, prueft die Pruefsumme und tauscht sie aus.
@@ -227,7 +232,7 @@ struct ProgrammEintrag: Codable {
         case prozesse, helferProzesse, beendenVorUpdate, neuStartenNachUpdate
         case hinweis, akzent
         case uebernahmeText, hauptversionNurPerKlick, dauerSchaetzungSekunden, zuletzt, parallel, nach,
-             versionsMuster, versionsUrlMuster, cliRisiko, ersatzDownload, installExePfad, installArgumente
+             versionsMuster, versionsUrlMuster, versionsDatei, versionsDateiMuster, cliRisiko, ersatzDownload, installExePfad, installArgumente
     }
 
     init(from decoder: Decoder) throws {
@@ -280,6 +285,8 @@ struct ProgrammEintrag: Codable {
         nach = (try? c.decode([String].self, forKey: .nach)) ?? []
         versionsMuster = try? c.decode(String.self, forKey: .versionsMuster)
         versionsUrlMuster = try? c.decode(String.self, forKey: .versionsUrlMuster)
+        versionsDatei = try? c.decode(String.self, forKey: .versionsDatei)
+        versionsDateiMuster = try? c.decode(String.self, forKey: .versionsDateiMuster)
         cliRisiko = try? c.decode(String.self, forKey: .cliRisiko)
         ersatzDownload = (try? c.decode(Bool.self, forKey: .ersatzDownload)) ?? false
         installExePfad = try? c.decode(String.self, forKey: .installExePfad)
@@ -328,6 +335,16 @@ struct PruefErgebnis {
     /// Der Installer hat das Update abgelegt und schliesst es beim naechsten Start des Programms ab.
     /// Sofort nachzupruefen wuerde die alte Version melden und wie ein Fehlschlag aussehen.
     var erstNachNeustart: Bool = false
+    /// Sitzungen, die ohne Einbau endeten (KI-Modelle: fehler, spaeter, uebersprungen). Ein ausstehender Lauf, dessen
+    /// Sitzung sich danach so gemeldet hat, ist kein Erfolg (`UpdateKette.stagedUrteil`).
+    var ohneEinbau: [OhneEinbau] = []
+}
+
+/// Eine Sitzung, die sich ohne Einbau gemeldet hat.
+struct OhneEinbau {
+    let zeit: Date
+    let text: String
+    let istFehler: Bool
 }
 
 // MARK: - Update-Bericht

@@ -397,10 +397,11 @@ public sealed partial class HauptViewModel : ObservableObject
         LaufArt = "pruefung";
         try
         {
-            // Did a previously staged update arrive in the meantime -- or is it still hanging?
-            foreach (var p in Programme.ToList()) await p.AusstehendesPruefenAsync();
-
             await AllePruefenMitBesitzAsync(besitz);
+
+            // Did a previously staged update arrive in the meantime -- or is it still hanging? One that arrived was just
+            // confirmed by its check; these are the others, judged by that same check instead of asking everything twice.
+            foreach (var p in Programme.ToList()) await p.AusstehendesNachPruefungAsync();
             vorgang.Beenden("abgeschlossen", KopfStatus);
         }
         catch (Exception ex)

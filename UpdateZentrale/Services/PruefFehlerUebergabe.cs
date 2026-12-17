@@ -156,7 +156,7 @@ public static class PruefFehlerUebergabe
         sb.AppendLine("6. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review), behebe die Befunde, bumpe, committe und pushe. Ohne Codeänderung entfällt das Review.");
         sb.AppendLine("7. Baue als allerletzten Schritt die UpdateZentrale neu, sobald sich in " + projekt + " etwas geändert hat: pwsh -File "
                       + Path.Combine(projekt, "update-zentrale.ps1") + ", mit dem höchsten erlaubten Zeitlimit (das Skript zeigt mir ein Ja/Nein-Fenster). "
-                      + "Läuft laut letzter Zeile von " + Protokollierung.SammelDatei + " noch ein Sammellauf („plan“ oder „fortsetzung“), warte vorher auf sein Ende, höchstens zwei Stunden.");
+                      + "Läuft noch ein Sammellauf, warte vorher auf sein Ende, höchstens zwei Stunden: " + Fernsteuerung.BeschaeftigtRegel);
         sb.AppendLine();
         sb.AppendLine("Regeln für diese Sitzung:");
         sb.AppendLine("- " + ClaudeUebergabe.OhneAdminHinweis);

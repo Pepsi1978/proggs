@@ -140,6 +140,21 @@ public sealed class KiModelleAktualisierer : IAktualisierer
             "fehler" => UpdateZustand.Fehler,
             _ => UpdateZustand.Unbekannt
         };
-        return new PruefErgebnis(zustand, Text(d, "eingebaut"), "", Text(d, "text"), lauf.Ausgabe);
+        return new PruefErgebnis(zustand, Text(d, "eingebaut"), "", Text(d, "text"), lauf.Ausgabe, OhneEinbau: OhneEinbauLesen(d));
+    }
+
+    private static IReadOnlyList<OhneEinbau> OhneEinbauLesen(JsonElement daten)
+    {
+        var ergebnis = new List<OhneEinbau>();
+        if (!daten.TryGetProperty("nichtUebernommen", out var liste) || liste.ValueKind != JsonValueKind.Array) return ergebnis;
+        foreach (var e in liste.EnumerateArray())
+        {
+            if (!DateTimeOffset.TryParse(Text(e, "zeit"), System.Globalization.CultureInfo.InvariantCulture,
+                                         System.Globalization.DateTimeStyles.None, out var zeit)) continue;
+            var status = Text(e, "status");
+            var was = status switch { "spaeter" => "noch nicht nutzbar", "uebersprungen" => "übersprungen", _ => "Fehler" };
+            ergebnis.Add(new OhneEinbau(zeit, Text(e, "name") + ": " + was + " – " + Text(e, "grund"), was == "Fehler"));
+        }
+        return ergebnis;
     }
 }

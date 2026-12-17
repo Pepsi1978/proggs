@@ -5,6 +5,8 @@ struct BefehlErgebnis: Sendable {
     let exitCode: Int
     let ausgabe: String
     let abgelaufen: Bool
+    /// Nur stdout, ohne die Warnungen auf stderr -- fuer maschinenlesbare Antworten (`brew info --json`).
+    var standardAusgabe: String = ""
 }
 
 /// Der Abbrechen-Knopf einer Karte. Liegt als Task-Local um den ganzen Update-Lauf, damit jeder Aufruf von
@@ -280,15 +282,18 @@ enum Kommandozeile {
         ausgabeRohr.fileHandleForReading.readabilityHandler = nil
         fehlerRohr.fileHandleForReading.readabilityHandler = nil
 
-        let ausgabe = schleuse.sync { String(data: ausgabeDaten, encoding: .utf8) ?? "" }
-        let fehler = schleuse.sync { String(data: fehlerDaten, encoding: .utf8) ?? "" }
+        // Tolerant dekodiert: Ein einziges ungueltiges Byte (abgeschnittenes Zeichen, fremde Kodierung) liess sonst die
+        // GANZE Ausgabe leer erscheinen, und eine leere Liste offener Pakete liest sich als "aktuell".
+        let ausgabe = schleuse.sync { String(decoding: ausgabeDaten, as: UTF8.self) }
+        let fehler = schleuse.sync { String(decoding: fehlerDaten, as: UTF8.self) }
 
         var text = ausgabe
         if !fehler.istLeer { text += "\n" + fehler }
 
         return BefehlErgebnis(exitCode: Int(prozess.terminationStatus),
                               ausgabe: saeubern(text),
-                              abgelaufen: abgelaufen)
+                              abgelaufen: abgelaufen,
+                              standardAusgabe: saeubern(ausgabe))
     }
 
     /// Alle Nachfahren eines Prozesses (Kinder, Enkel …), ermittelt ueber `pgrep -P`.
