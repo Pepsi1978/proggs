@@ -1,15 +1,15 @@
 {
- "status": "in_arbeit",
+ "status": "erledigt",
  "host": "Mac.lan",
- "zeit": "2026-12-17T13:48:17+01:00",
- "versuch": 1,
+ "zeit": "2026-12-17T14:38:29+01:00",
+ "versuch": 0,
  "modell": "claude-opus-5-5[1m]",
  "grund": "",
- "gemeldetVon": "Power-PC",
+ "gemeldetVon": "MacBook-Air-von-Frank",
  "letztePruefung": {
-  "zeit": "2026-12-12T14:43:51+01:00",
-  "host": "Power-PC",
-  "zusammenfassung": "Alle Karten beider Zentralen und die Sonder-Updater geprüft: 16 Fehler behoben (u. a. Autostash-Datenverlust mit git 2.56, Android Studio und Git fälschlich aktuell, verlorene Jarvis-Installation, Doppelinstallation im Sammellauf, hängende Sitzungs-Prompts), Mac-Ports und Geschwindigkeitspunkte als offene Punkte im Bericht",
-  "commit": "d459d42d4"
+  "zeit": "2026-12-17T14:38:29+01:00",
+  "host": "MacBook-Air-von-Frank",
+  "zusammenfassung": "Alle Karten der Mac-Zentrale und die Sonder-Updater geprüft: 11 Befundgruppen behoben (u. a. dauerhaft gesperrte Jarvis-Freigabe, unsicheres Selbst-Update am Mac, falsch bestätigte KI-Sitzungen, TVO mit zwei Fenstern), dazu 8 Review-Befunde; Prüflauf am Mac rund 9 s → 4,5 s; Windows-Tests und Installation von 1.0.103/1.3.161 stehen aus",
+  "commit": "f5b18cb39"
  }
 }
