@@ -403,7 +403,8 @@ for RUNDE in 1 2; do
   # 5. Einmal adb-Server neu starten (macOS: "No route to host"). Nie im Wachhund.
   #    Auch nie für ein Zweitgerät: Das Tablet ist oft einfach aus, und der Neustart trennte dann grundlos das Handy.
   #    Nie auf dem Server: Dort teilen sich alle Sitzungen einen adb-Server.
-  if [ "$RUNDE" = 1 ] && [ $LEISE -eq 0 ] && [ -z "$ZUSATZ" ] && [ "$NUR_TUNNEL" != 1 ]; then
+  #    Auch nie, solange eine andere adb-Übertragung läuft (17.12.2026: Neustart brach die parallele Tablet-Installation ab).
+  if [ "$RUNDE" = 1 ] && [ $LEISE -eq 0 ] && [ -z "$ZUSATZ" ] && [ "$NUR_TUNNEL" != 1 ] && ! pgrep -f "adb .*(pm install|push )" >/dev/null 2>&1; then
     melde "Keine Verbindung – starte adb-Server neu und versuche es erneut"
     adb kill-server; adb start-server >/dev/null 2>&1; sleep 3
   else

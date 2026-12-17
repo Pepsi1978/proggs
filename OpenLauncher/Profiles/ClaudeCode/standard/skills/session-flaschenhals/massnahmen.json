@@ -1457,6 +1457,23 @@
       "pruefung": "Logs von auf-beide/jarvis-install zeigen 'Lade … über 192.168.…' statt 10.8.0.x, wenn beide verbunden sind; kein 'Unable to open file' mehr bei parallelen Läufen.",
       "ruecknahme": "In jarvis-install.sh den Block nach '# WLAN im selben Netz vor Tunnel (10.8.0.x)' auf die alte Schleife (erstes IP:Port) zurücksetzen und die Zeilen mit SPERRE_WAECHTER entfernen; in jarvis-install.ps1 das Sort-Object in Waehle-Geraet entfernen.",
       "kosten": "kein Kontext; ein Hintergrund-touch je Minute während eines Laufs"
+    },
+    {
+      "id": "M80",
+      "titel": "adb-wlan startet den adb-Server nicht neu, solange eine andere adb-Übertragung läuft",
+      "datum": "2026-12-17T13:02",
+      "status": "aktiv",
+      "beleg": "Sitzung 3cbc2d4b: jarvis-install für Handy und Tablet parallel gestartet; adb-wlan (Handy nicht erreichbar) machte adb kill-server, die laufende Tablet-Installation scheiterte mit leerem Grund ('Installation gescheitert: '). Kostete einen zweiten Tablet-Lauf (~2 min).",
+      "ort": [
+        "Werkzeuge/adb-wlan/adb-wlan.sh",
+        "Werkzeuge/adb-wlan/adb-wlan.ps1"
+      ],
+      "werkzeug": "Bash|PowerShell",
+      "fehler_regex": "JARVIS_INSTALL_STATUS=fehler \\(Installation gescheitert: \\)",
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Kommt 'Installation gescheitert: ' mit leerem Grund bei parallelen jarvis-install-Läufen weiter vor?",
+      "ruecknahme": "In adb-wlan.sh die Bedingung '&& ! pgrep -f \"adb .*(pm install|push )\"' und in adb-wlan.ps1 die Variable $uebertragung samt '-and $uebertragung.Count -eq 0' entfernen (Anker: 'andere adb-Übertragung läuft').",
+      "kosten": "keine Kontextkosten; ein pgrep bzw. CIM-Abfrage nur im seltenen Neustart-Fall"
     }
   ]
 }

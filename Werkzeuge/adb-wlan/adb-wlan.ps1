@@ -475,7 +475,9 @@ try {
         # 5. Einmal adb-Server neu starten (hilft bei "No route to host" / verklemmtem Server).
         #    Nie im Wachhund: ein Neustart würde andere Sitzungen und Emulatoren trennen.
         #    Auch nie für ein Zweitgerät: Das Tablet ist oft einfach aus, und der Neustart trennte dann grundlos das Handy.
-        if ($runde -eq 1 -and -not $Leise -and -not $Zusatz) {
+        #    Auch nie, solange eine andere adb-Übertragung läuft (17.12.2026: Neustart brach eine parallele Tablet-Installation ab).
+        $uebertragung = @(Get-CimInstance Win32_Process -Filter "Name='adb.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'pm install|\spush\s' })
+        if ($runde -eq 1 -and -not $Leise -and -not $Zusatz -and $uebertragung.Count -eq 0) {
             Melde "Keine Verbindung – starte adb-Server neu und versuche es erneut"
             Server-Neustart; Start-Sleep 3
         } else { break }
