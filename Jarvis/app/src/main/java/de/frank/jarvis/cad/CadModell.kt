@@ -248,6 +248,9 @@ data class Entwurf(
     val fotosGesendet: Set<String> = emptySet(),
     /** Jarvis-Gespräch der Programmier-Sitzung, in der der CAD Skill dieses Teil bearbeitet (für Ergänzungen). */
     val gespraech: String = "",
+    /** Am Rechner begonnenes Projekt (drucker_teil_anlegen): eindeutiger Schlüssel des Projekts und sein Ordner am Rechner. */
+    val projektSchluessel: String = "",
+    val projektOrdner: String = "",
     /** Das vom CAD Skill zurückgeschickte 3D-Modell; null, solange noch keins da ist. */
     val modell: DruckModell? = null,
 ) {
@@ -296,6 +299,7 @@ data class Entwurf(
         .put("beschreibung", beschreibung)
         .put("sendungen", JSONArray(sendungen.map { JSONObject().put("rolle", it.rolle).put("text", it.text).put("zeit", it.zeit) }))
         .put("fotos_gesendet", JSONArray(fotosGesendet.sorted())).put("gespraech", gespraech)
+        .put("projekt_schluessel", projektSchluessel).put("projekt_ordner", projektOrdner)
         .put("modell", modell?.json() ?: JSONObject.NULL)
 
     companion object {
@@ -321,6 +325,8 @@ data class Entwurf(
             sendungen = (o.optJSONArray("sendungen") ?: JSONArray()).objekte().map { Verlaufseintrag(it.optString("rolle"), it.optString("text"), it.optLong("zeit")) },
             fotosGesendet = (o.optJSONArray("fotos_gesendet") ?: JSONArray()).strings().toSet(),
             gespraech = o.optString("gespraech"),
+            projektSchluessel = o.optString("projekt_schluessel"),
+            projektOrdner = o.optString("projekt_ordner"),
             modell = o.optJSONObject("modell")?.let { runCatching { DruckModell.aus(it) }.getOrNull() },
         )
     }

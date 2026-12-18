@@ -56,7 +56,9 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             schema = schema(
                 "name" to text("Name des Teils, etwa „Elefant Brillenhalter“."),
                 "beschreibung" to text("Optional: ein Satz, woher das Teil kommt, etwa „Fertige Datei elefant.stl, am Rechner begonnen“."),
-                pflicht = listOf("name"),
+                "projekt" to text("Eindeutiger Schlüssel des Projekts (etwa eine UUID). Gibt es schon ein Teil mit diesem Schlüssel, kommt dessen DRUCKER-ID zurück statt eines neuen Teils."),
+                "ordner" to text("Optional: Projektordner am Rechner; Ergänzungen aus dem Handy arbeiten dann dort weiter statt ein neues Projekt anzulegen."),
+                pflicht = listOf("name", "projekt"),
             ),
             nurLesen = false,
             taetigkeit = "legt ein Teil vom Rechner im Drucker-Skill an",
@@ -171,15 +173,24 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
 
     private fun zeit(ms: Long) = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(ms))
 
+    private val anlegenSperre = Any()
+
     /** Neues Teil für ein am Rechner begonnenes Projekt. Der Eintrag in sendungen sorgt dafür, dass der Dauerabgleich es mitzählt. */
     private fun anlegen(a: JSONObject): Ergebnis {
         val name = a.optString("name").trim().take(80)
         if (name.isEmpty()) return Ergebnis("Bitte einen Namen für das Teil angeben.", fehler = true)
+        val schluessel = a.optString("projekt").trim().take(80)
+        if (!Regex("[A-Za-z0-9-]{8,80}").matches(schluessel)) return Ergebnis("Bitte einen eindeutigen Projektschlüssel (projekt) angeben.", fehler = true)
         val text = a.optString("beschreibung").trim().take(500).ifEmpty { "Am Rechner mit dem CAD Skill begonnen." }
-        val jetzt = System.currentTimeMillis()
-        val e = CadSpeicher.neu(context)
-        val fertig = CadSpeicher.aendern(context, e.id) { it.copy(name = name, geaendert = jetzt, sendungen = listOf(Verlaufseintrag("rechner", text, jetzt))) }
-            ?: return Ergebnis("Das Teil ließ sich nicht anlegen.", fehler = true)
+        val ordner = a.optString("ordner").trim().take(400)
+        val fertig = synchronized(anlegenSperre) {
+            // Derselbe Schlüssel ein zweites Mal (Antwort ging verloren, zwei Aufrufe gleichzeitig): dasselbe Teil zurückgeben.
+            CadSpeicher.alle(context).firstOrNull { it.projektSchluessel == schluessel } ?: run {
+                val jetzt = System.currentTimeMillis()
+                val e = CadSpeicher.neu(context)
+                CadSpeicher.aendern(context, e.id) { it.copy(name = name, geaendert = jetzt, projektSchluessel = schluessel, projektOrdner = ordner, sendungen = listOf(Verlaufseintrag("rechner", text, jetzt))) }
+            }
+        } ?: return Ergebnis("Das Teil ließ sich nicht anlegen.", fehler = true)
         de.frank.jarvis.cad.DruckerKontakt.melden(listOf(fertig.id))
         val o = JSONObject().put("drucker_id", fertig.id).put("name", fertig.name)
         return Ergebnis(o.toString(), struktur = o)
