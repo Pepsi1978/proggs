@@ -10,3 +10,4 @@
 - B9 Amazon.de: 110-V-/Importlistings, „Verkauf durch“ prüfen; amazon.de per WebFetch HTTP 503.
 - B10 CORE One+ Gen 2: Wiper-Position (Issue 5496) offen; Kammer nur über Bett → ABS/PC-Warping.
 Volltext: bugs/peripherie/3d-drucker.md
+- B11 PrusaSlicer-Kommandozeile 2.9.8: `--export-3mf` ohne Einstellungen und ohne Anordnung; Profilabfragen enden trotz Erfolg mit Fehlercode; frische Installation kennt keinen Drucker (CORE One+ = Modell `COREONE`). Lösung liegt im Skill `cad-skill`.

@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+// Prüft die PrusaSlicer-Installation und richtet den Drucker ein, falls er dort noch fehlt
+// (das, was sonst der Einrichtungsassistent von PrusaSlicer macht). Mehrfach ausführbar.
+//
+//   node einrichten.mjs            prüfen und, wenn nötig, den Prusa CORE One / CORE One+ einrichten
+//   node einrichten.mjs --pruefen  nur prüfen, nichts ändern
+import fs from "node:fs";
+import path from "node:path";
+import { datenordner, druckerModelle, laeuft, mitgelieferteProfile, prusaSlicerPfad, version } from "./lib/prusa.mjs";
+
+const args = process.argv.slice(2);
+const nurPruefen = args.includes("--pruefen");
+const modellId = args.includes("--modell") ? args[args.indexOf("--modell") + 1] : "COREONE";
+const zeile = (t) => console.log(t);
+
+async function neuesteFassung() {
+  try {
+    const r = await fetch("https://api.github.com/repos/prusa3d/PrusaSlicer/releases/latest", { signal: AbortSignal.timeout(5000), headers: { "User-Agent": "cad-skill" } });
+    if (!r.ok) return null;
+    const tag = (await r.json()).tag_name || "";
+    return tag.replace(/^version_/, "") || null;
+  } catch {
+    return null;
+  }
+}
+
+try {
+  const programm = prusaSlicerPfad();
+  const fassung = await version();
+  const neueste = await neuesteFassung();
+  zeile(`PRUSASLICER: ${fassung}  (${programm})`);
+  if (!neueste) zeile("AKTUELL: nicht geprüft (keine Verbindung zu GitHub).");
+  else if (neueste === fassung) zeile("AKTUELL: ja, das ist die neueste stabile Fassung.");
+  else zeile(`AKTUELL: nein, neueste stabile Fassung ist ${neueste}.${process.platform === "darwin" ? " Aktualisieren: brew upgrade --cask prusaslicer" : ""}`);
+
+  let modelle = await druckerModelle();
+  if (modelle.some((m) => m.id === modellId)) {
+    const m = modelle.find((x) => x.id === modellId);
+    zeile(`DRUCKER: ${m.name.replace("&&", "&")} ist eingerichtet (Düsen: ${m.variants.map((v) => v.name).join(", ")}).`);
+    zeile("ERGEBNIS: in Ordnung.");
+    process.exit(0);
+  }
+  if (nurPruefen) {
+    zeile(`DRUCKER: ${modellId} ist noch nicht eingerichtet. Einrichten mit: node einrichten.mjs`);
+    process.exit(1);
+  }
+  if (await laeuft()) {
+    zeile("FEHLER: PrusaSlicer läuft gerade und würde die Einrichtung beim Beenden überschreiben. Bitte PrusaSlicer beenden und erneut starten.");
+    process.exit(1);
+  }
+
+  const ordner = datenordner();
+  const quelle = mitgelieferteProfile();
+  if (!quelle || !fs.existsSync(path.join(quelle, "PrusaResearch.ini"))) throw new Error("Die mitgelieferten Prusa-Profile wurden in der Installation nicht gefunden.");
+  const paket = fs.readFileSync(path.join(quelle, "PrusaResearch.ini"), "utf8");
+  const abschnitt = paket.split(/\r?\n(?=\[)/).find((a) => a.startsWith(`[printer_model:${modellId}]`));
+  const varianten = abschnitt?.match(/^variants = (.+)$/m)?.[1];
+  if (!varianten) throw new Error(`Das Druckermodell ${modellId} steht nicht im Profilpaket dieser PrusaSlicer-Fassung.`);
+
+  fs.mkdirSync(path.join(ordner, "vendor"), { recursive: true });
+  const ziel = path.join(ordner, "vendor", "PrusaResearch.ini");
+  if (!fs.existsSync(ziel)) {
+    fs.copyFileSync(path.join(quelle, "PrusaResearch.ini"), ziel);
+    zeile("EINGERICHTET: Profilpaket Prusa Research übernommen.");
+  }
+
+  const ini = path.join(ordner, "PrusaSlicer.ini");
+  let text = fs.existsSync(ini) ? fs.readFileSync(ini, "utf8") : `version = ${fassung}\n`;
+  const sicherung = `${ini}.vor-cad-skill`;
+  if (fs.existsSync(ini) && !fs.existsSync(sicherung)) fs.copyFileSync(ini, sicherung);
+  const eintrag = `model:${modellId} = ${varianten.split(";").map((v) => v.trim()).join(";")}`;
+  if (/^\[vendor:PrusaResearch\]$/m.test(text)) text = text.replace(/^\[vendor:PrusaResearch\]$/m, `[vendor:PrusaResearch]\n${eintrag}`);
+  else text = `${text.replace(/\s*$/, "")}\n\n[vendor:PrusaResearch]\n${eintrag}\n`;
+  fs.writeFileSync(ini, text);
+  zeile(`EINGERICHTET: ${modellId} mit allen Düsenvarianten (${varianten}).`);
+  if (fs.existsSync(sicherung)) zeile(`SICHERUNG der bisherigen Einstellungen: ${sicherung}`);
+
+  modelle = await druckerModelle();
+  if (!modelle.some((m) => m.id === modellId)) throw new Error("PrusaSlicer meldet den Drucker nach der Einrichtung nicht. Bitte PrusaSlicer einmal öffnen und den Drucker im Einrichtungsassistenten wählen.");
+  zeile("ERGEBNIS: in Ordnung, der Drucker ist eingerichtet.");
+} catch (e) {
+  zeile(`FEHLER: ${e.message}`);
+  process.exit(1);
+}

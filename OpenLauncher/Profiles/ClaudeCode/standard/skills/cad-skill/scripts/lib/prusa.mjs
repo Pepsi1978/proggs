@@ -1,0 +1,223 @@
+// Zugriff auf die PrusaSlicer-Installation: Programm finden, Profile abfragen, Einstellungen erzeugen, öffnen.
+import { execFile, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const HOME = os.homedir();
+
+/** Ordner für das, was sich der Skill auf diesem Rechner merkt (Düse, Vorrat, Zwischenspeicher). */
+export const MERKORDNER = process.env.CAD_SKILL_MERKORDNER || path.join(HOME, ".cad-skill");
+
+/** Standardordner für Projekte. */
+export const PROJEKTE = process.env.CAD_SKILL_PROJEKTE || path.join(HOME, "3D-Druck");
+
+/** Pfad zum PrusaSlicer-Programm (Kommandozeile). Wirft, wenn es fehlt. */
+export function prusaSlicerPfad() {
+  const kandidaten = [];
+  if (process.env.CAD_SKILL_PRUSASLICER) kandidaten.push(process.env.CAD_SKILL_PRUSASLICER);
+  if (process.platform === "darwin") {
+    kandidaten.push(
+      "/Applications/PrusaSlicer.app/Contents/MacOS/PrusaSlicer",
+      path.join(HOME, "Applications/PrusaSlicer.app/Contents/MacOS/PrusaSlicer"),
+      "/Applications/Original Prusa Drivers/PrusaSlicer.app/Contents/MacOS/PrusaSlicer",
+    );
+  } else if (process.platform === "win32") {
+    const pf = process.env.ProgramFiles || "C:\\Program Files";
+    kandidaten.push(path.join(pf, "Prusa3D", "PrusaSlicer", "prusa-slicer-console.exe"), path.join(pf, "PrusaSlicer", "prusa-slicer-console.exe"));
+  } else {
+    kandidaten.push("/usr/bin/prusa-slicer", "/usr/local/bin/prusa-slicer", path.join(HOME, "Applications/PrusaSlicer.AppImage"));
+  }
+  const treffer = kandidaten.find((k) => fs.existsSync(k));
+  if (!treffer) throw new Error("PrusaSlicer wurde nicht gefunden. Bitte installieren (Mac: brew install --cask prusaslicer).");
+  return treffer;
+}
+
+/** Programm, das die Oberfläche startet (unter Windows die Fassung ohne Konsolenfenster). */
+function oberflaechePfad() {
+  const p = prusaSlicerPfad();
+  if (process.platform === "win32") {
+    const gui = path.join(path.dirname(p), "prusa-slicer.exe");
+    if (fs.existsSync(gui)) return gui;
+  }
+  return p;
+}
+
+/** Ordner mit den mitgelieferten Profilpaketen der Installation. */
+export function mitgelieferteProfile() {
+  const p = prusaSlicerPfad();
+  const kandidaten =
+    process.platform === "darwin"
+      ? [path.resolve(path.dirname(p), "..", "Resources", "profiles")]
+      : [path.join(path.dirname(p), "resources", "profiles"), "/usr/share/PrusaSlicer/profiles", "/usr/share/prusa-slicer/profiles"];
+  return kandidaten.find((k) => fs.existsSync(k)) || null;
+}
+
+/** Einstellungsordner von PrusaSlicer (dort liegen PrusaSlicer.ini und die eingerichteten Drucker). */
+export function datenordner() {
+  if (process.env.CAD_SKILL_DATADIR) return process.env.CAD_SKILL_DATADIR;
+  if (process.platform === "darwin") return path.join(HOME, "Library", "Application Support", "PrusaSlicer");
+  if (process.platform === "win32") return path.join(process.env.APPDATA || path.join(HOME, "AppData", "Roaming"), "PrusaSlicer");
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, ".config"), "PrusaSlicer");
+}
+
+/** Ruft PrusaSlicer ohne Oberfläche auf. Liefert Ausgabe und Fehlertext, wirft bei Fehlschlag. */
+export function cli(argumente, { zeitlimit = 120000 } = {}) {
+  const args = [...argumente];
+  if (process.env.CAD_SKILL_DATADIR) args.unshift("--datadir", process.env.CAD_SKILL_DATADIR);
+  return new Promise((ok, fehler) => {
+    execFile(prusaSlicerPfad(), args, { timeout: zeitlimit, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        const text = `${stderr || ""}${stdout || ""}`.trim().split("\n").slice(-6).join("\n");
+        fehler(new Error(text || err.message));
+      } else ok({ stdout, stderr });
+    });
+  });
+}
+
+/** Version der Installation, zum Beispiel „2.9.8“. */
+export async function version() {
+  const { stdout } = await cli(["--help"]);
+  const m = stdout.match(/PrusaSlicer-([\w.+-]+)/);
+  return m ? m[1] : "unbekannt";
+}
+
+function tmpDatei(endung) {
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "cad-skill-"));
+  return path.join(ordner, `daten${endung}`);
+}
+
+/**
+ * Stellt PrusaSlicer eine Abfrage und liest die JSON-Antwort.
+ * Die Abfragen enden auch bei Erfolg mit einem Fehlercode; entscheidend ist die geschriebene Datei.
+ */
+async function abfrage(argumente) {
+  const datei = tmpDatei(".json");
+  let fehler = null;
+  try {
+    await cli([...argumente, "--output", datei]);
+  } catch (e) {
+    fehler = e;
+  }
+  try {
+    return JSON.parse(fs.readFileSync(datei, "utf8"));
+  } catch {
+    throw fehler || new Error("PrusaSlicer hat auf die Abfrage nicht geantwortet.");
+  } finally {
+    fs.rmSync(path.dirname(datei), { recursive: true, force: true });
+  }
+}
+
+/** Eingerichtete Druckermodelle mit ihren Düsenvarianten und Druckerprofilen. */
+export async function druckerModelle() {
+  const daten = await abfrage(["--query-printer-models"]);
+  return Array.isArray(daten.printer_models) ? daten.printer_models : [];
+}
+
+/** Druck- und Filamentprofile, die PrusaSlicer für ein Druckerprofil anbietet. */
+export async function profileFuer(druckerprofil) {
+  const daten = await abfrage(["--query-print-filament-profiles", "--printer-profile", druckerprofil]);
+  return Array.isArray(daten.print_profiles) ? daten.print_profiles : [];
+}
+
+/** Liest eine PrusaSlicer-Einstellungsdatei in eine Zuordnung Schlüssel → Wert. */
+export function iniLesen(text) {
+  const map = new Map();
+  for (const zeile of text.split(/\r?\n/)) {
+    if (!zeile || zeile.startsWith("#") || zeile.startsWith("[")) continue;
+    const i = zeile.indexOf(" = ");
+    if (i > 0) map.set(zeile.slice(0, i), zeile.slice(i + 3));
+    else if (zeile.endsWith(" =")) map.set(zeile.slice(0, -2), "");
+  }
+  return map;
+}
+
+/**
+ * Erzeugt die vollständigen Einstellungen aus drei Profilnamen und setzt einzelne Werte darüber.
+ * Nur Schlüssel, die es in diesen Profilen wirklich gibt, werden angenommen.
+ */
+export async function einstellungenErzeugen({ drucker, druckprofil, material, einstellungen = {} }) {
+  for (const [name, wert] of [["drucker", drucker], ["druckprofil", druckprofil], ["material", material]])
+    if (!wert || typeof wert !== "string") throw new Error(`In auftrag.json fehlt „${name}“.`);
+  const datei = tmpDatei(".ini");
+  try {
+    await cli(["--printer-profile", drucker, "--print-profile", druckprofil, "--material-profile", material, "--save", datei]);
+  } catch (e) {
+    throw new Error(`PrusaSlicer kennt diese Profilkombination nicht (${drucker} / ${druckprofil} / ${material}): ${e.message}`);
+  }
+  if (!fs.existsSync(datei)) throw new Error(`PrusaSlicer hat keine Einstellungen geliefert. Stimmen die Profilnamen? (${drucker} / ${druckprofil} / ${material})`);
+  let text = fs.readFileSync(datei, "utf8");
+  fs.rmSync(path.dirname(datei), { recursive: true, force: true });
+  const vorhanden = iniLesen(text);
+  const unbekannt = Object.keys(einstellungen).filter((k) => !vorhanden.has(k));
+  if (unbekannt.length) throw new Error(`Diese Einstellungen gibt es in PrusaSlicer nicht: ${unbekannt.join(", ")}`);
+  const zeilen = text.split(/\r?\n/);
+  for (const [k, v] of Object.entries(einstellungen)) {
+    const wert = String(v).replace(/[\r\n]/g, " ");
+    const i = zeilen.findIndex((z) => z.startsWith(`${k} = `) || z === `${k} =`);
+    zeilen[i] = `${k} = ${wert}`;
+  }
+  text = zeilen.join("\n");
+  return { text, werte: iniLesen(text) };
+}
+
+/** Druckbett aus den Einstellungen: Breite, Tiefe, Mitte und größte Druckhöhe. */
+export function bettAus(werte) {
+  const punkte = String(werte.get("bed_shape") || "0x0,250x0,250x220,0x220")
+    .split(",")
+    .map((p) => p.split("x").map(Number));
+  const xs = punkte.map((p) => p[0]);
+  const ys = punkte.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  return {
+    x: maxX - minX,
+    y: maxY - minY,
+    z: Number(werte.get("max_print_height")) || 270,
+    mitte: [(minX + maxX) / 2, (minY + maxY) / 2],
+  };
+}
+
+/** Ob PrusaSlicer gerade mit Oberfläche läuft. */
+export function laeuft() {
+  return new Promise((ok) => {
+    if (process.platform === "win32") {
+      execFile("tasklist", ["/FI", "IMAGENAME eq prusa-slicer.exe", "/NH"], (e, out) => ok(!e && /prusa-slicer/i.test(out || "")));
+    } else {
+      execFile("pgrep", ["-x", process.platform === "darwin" ? "PrusaSlicer" : "prusa-slicer"], (e, out) => ok(!e && String(out).trim() !== ""));
+    }
+  });
+}
+
+/** Öffnet eine Projektdatei in PrusaSlicer (startet das Programm oder nutzt das laufende Fenster). */
+export function oeffnen(datei) {
+  return new Promise((ok, fehler) => {
+    if (process.platform === "darwin") {
+      const app = prusaSlicerPfad().replace(/\/Contents\/MacOS\/[^/]+$/, "");
+      execFile("open", ["-a", app, datei], (e, _o, err) => (e ? fehler(new Error(String(err || e.message).trim())) : ok()));
+    } else {
+      try {
+        const kind = spawn(oberflaechePfad(), [datei], { detached: true, stdio: "ignore" });
+        kind.on("error", (e) => fehler(e));
+        kind.unref();
+        setTimeout(ok, 300);
+      } catch (e) {
+        fehler(e);
+      }
+    }
+  });
+}
+
+/** Liest eine JSON-Datei, liefert bei Fehlen oder Fehler den Ersatzwert. */
+export function jsonLesen(datei, ersatz = null) {
+  try {
+    return JSON.parse(fs.readFileSync(datei, "utf8"));
+  } catch {
+    return ersatz;
+  }
+}
+
+/** Schreibt eine JSON-Datei gut lesbar. */
+export function jsonSchreiben(datei, daten) {
+  fs.mkdirSync(path.dirname(datei), { recursive: true });
+  fs.writeFileSync(datei, `${JSON.stringify(daten, null, 2)}\n`);
+}

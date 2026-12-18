@@ -47,3 +47,10 @@
 - Nozzle-Wiper sitzt ~2–3 mm zu weit vorn (GitHub-Issue 5496, offen auch mit Firmware 8.0.0); Gen 1: „Nozzle cleaning failed“ ohne bestätigten Fix, Resonanz bei 40–80 mm/s offen.
 - CORE One Kammer nur über das Bett beheizt → Warping großer ABS/PC-Teile; ASA-Geruch trotz Advanced Filtration nicht ganz weg (Kammer nicht dicht).
 - Wartungs-Kit (199 €) passt nicht zu Gen 2 / L+. Quelle: Rohberichte r11, r13 in best-practices/peripherie/recherchen/3d-drucker-2026-11/.
+
+## B11 PrusaSlicer-Kommandozeile 2.9.8 (Stand 18.12.2026, selbst gemessen am Mac)
+- `--export-3mf` schreibt nur das Netz, keine Druckeinstellungen (`Metadata/Slic3r_PE.config` fehlt), auch nicht mit `--printer-profile`/`--print-profile`/`--material-profile`. Fix: Einstellungen mit `--save cfg.ini` holen und die 3MF selbst schreiben (jede Zeile als `; key = value` nach `Metadata/Slic3r_PE.config`); PrusaSlicer liest sie dann als Projekt samt Profilen. Umsetzung: `skills/cad-skill/scripts/lib/dreimf.mjs`.
+- `--export-3mf` ordnet das Modell nicht auf dem Bett an (Verschiebung 0 0 0). Fix: selbst auf die Bettmitte aus `bed_shape` schieben.
+- `--query-printer-models` und `--query-print-filament-profiles` enden auch bei Erfolg mit Fehlercode ungleich 0; die JSON-Datei aus `--output` ist trotzdem gültig. Fix: Datei auswerten, nicht den Rückgabewert.
+- Frische Installation (nur per Homebrew installiert, Einrichtungsassistent nie durchlaufen): `vendor/` im Einstellungsordner ist leer, `--query-printer-models` liefert nichts, `--printer-profile` findet kein Profil. Fix: `PrusaResearch.ini` aus `PrusaSlicer.app/Contents/Resources/profiles` nach `~/Library/Application Support/PrusaSlicer/vendor/` kopieren und in `PrusaSlicer.ini` den Abschnitt `[vendor:PrusaResearch]` mit `model:COREONE = HF0.4;…` ergänzen, nur wenn PrusaSlicer nicht läuft (es überschreibt die Datei beim Beenden). Umsetzung: `skills/cad-skill/scripts/einrichten.mjs`.
+- CORE One+ hat kein eigenes Druckermodell: Es läuft unter `COREONE` („Prusa CORE One && CORE One+“).

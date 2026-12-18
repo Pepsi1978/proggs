@@ -1,0 +1,116 @@
+---
+name: cad-skill
+description: "CAD Skill für den 3D-Druck: macht aus Handyfotos und/oder einer Beschreibung ein maßgenaues, druckfertiges 3D-Modell für Franks Prusa CORE One+ und übergibt es samt Druckeinstellungen an PrusaSlicer. Nutze diesen Skill IMMER bei „CAD Skill“, „CAD-Skill“, „cad skill“, „3D-Druck“, „3D-Modell“, „druck mir“, „konstruiere“, „Teil nachbauen“, „Halter, Adapter oder Ersatzteil drucken“, „an PrusaSlicer senden“ und wenn Frank Fotos eines Gegenstands schickt, den er drucken will. Nicht für fertige STL-Dateien, die nur gesliced werden sollen, und nicht für Kaufberatung zu Druckern."
+---
+
+# CAD Skill
+
+Aus Fotos und Beschreibung entsteht in wenigen Schritten ein Modell, dessen Maße Frank auf einer Seite selbst einträgt. Ein Klick übergibt Modell und Druckeinstellungen an PrusaSlicer.
+
+Der Skill braucht Node ab Version 20 und PrusaSlicer auf demselben Rechner. In der Cloud und auf Rechnern ohne PrusaSlicer geht er nicht: Melde das in einem Satz.
+
+Alle Skripte liegen im Ordner `scripts/` neben dieser Datei. Ruf sie mit vollem Pfad auf, zum Beispiel `node ~/.claude/skills/cad-skill/scripts/pruefen.mjs` (derselbe Ordner ist auch unter `~/.agents/skills/cad-skill` erreichbar). Unten steht kurz `scripts/…`.
+
+| Skript | Zweck |
+|---|---|
+| `einrichten.mjs` | PrusaSlicer prüfen, Drucker einrichten, falls er fehlt |
+| `profile.mjs` | verfügbare Düsen, Druckprofile, Filamente, echte Werte |
+| `neu.mjs "<Name>" [Fotos …]` | Projektordner unter `~/3D-Druck/` anlegen |
+| `pruefen.mjs <Ordner> [--slicen]` | Modell, Maße, Maßlinien, Symmetrie und Einstellungen prüfen, Vorschau zeichnen |
+| `seite.mjs <Ordner>` | Maß-Seite starten und im Browser öffnen |
+
+Was schnell und günstig macht: Die Seite ist fertig und für jedes Objekt gleich. Du schreibst je Objekt nur zwei kleine Dateien, `modell.mjs` und `auftrag.json`. Baue keine eigene Seite und kein eigenes 3D-Format.
+
+## Ablauf
+
+### 1. Vorbereiten (wenige Sekunden)
+
+```
+node scripts/einrichten.mjs
+node scripts/profile.mjs
+```
+
+- Meldet `einrichten.mjs`, dass PrusaSlicer läuft und der Drucker fehlt: Frank bitten, PrusaSlicer zu beenden, dann erneut.
+- Meldet `profile.mjs` „DÜSE: noch nicht gemerkt“: Frank einmal fragen, welche Düse eingebaut ist (die Liste steht in der Ausgabe), dann `node scripts/profile.mjs --merke-duese <Düse>`. Nie raten, davon hängen die Profile ab.
+- Meldet es „FILAMENT IM VORRAT: noch nicht gemerkt“: in den Rückfragen mit erfragen und mit `--merke-vorrat "…"` merken.
+
+### 2. Eingabe sichten
+
+Sieh dir jedes Foto an (eigene Fotos des Objekts, Beispielfotos ähnlicher Objekte aus dem Internet, Skizzen) und lies die Beschreibung. Gibt es das Objekt noch nicht, reicht die Beschreibung. Beispielfotos zeigen nur die gewünschte Form, nie die Maße.
+
+```
+node scripts/neu.mjs "<kurzer Name>" <Foto1> <Foto2> …
+```
+
+Die Fotos liegen danach im Projekt unter `fotos/` und erscheinen auf der Seite neben dem Modell.
+
+### 3. Rückfragen: ein Block, nur das Nötige
+
+Stell alle Fragen auf einmal, mit dem Frage-Werkzeug deiner CLI (in Claude Code `AskUserQuestion`), sonst als kurze nummerierte Liste. Höchstens vier Fragen. Frag nichts, was Fotos oder Beschreibung schon beantworten, und frag keine Maße ab: Die trägt Frank auf der Seite ein.
+
+Immer dabei:
+
+- **Worauf kommt es an?** Passgenauigkeit, Optik und feine Oberfläche, Stabilität, Tempo (Mehrfachwahl, das Erstgenannte zählt am meisten).
+
+Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
+
+- Zweck und Einsatzort (innen, draußen, Wärme, Feuchtigkeit)
+- Befestigung (Schrauben und welche, Kleben, Klemmen, Stecken) und das Gegenstück
+- Belastung (wie viel Gewicht oder Kraft, aus welcher Richtung)
+- Symmetrie, falls auf den Fotos nicht sicher erkennbar
+- Filament im Vorrat, falls noch nicht gemerkt
+
+### 4. Modell schreiben
+
+Schreib `modell.mjs` im Projektordner neu (die Vorlage zeigt das Format). Lies dafür `references/modell.md`: Format, Bausteine, Konstruktionsregeln für den Druck, Maßlinien.
+
+Das Wichtigste:
+
+- Drucklage: Z nach oben, Unterseite auf Z = 0, größte ebene Fläche aufs Bett.
+- Jedes Maß hat einen Buchstaben, ein Feld und eine Maßlinie am Modell.
+- **Frank misst nur, was nötig ist.** Symmetrische Gegenstücke und alles, was sich ausrechnen lässt, bekommen `aus` und `grund` statt `wert`. Die Seite füllt diese Felder selbst aus und führt sie nach, sobald sich die Grundwerte ändern.
+- Startwerte aus den Fotos schätzen, so gut es geht (Vergleichsgrößen im Bild nutzen). Sie sind als „geschätzt“ markiert, bis Frank sie eingibt.
+
+### 5. Material und Einstellungen wählen
+
+Lies `references/druck.md`. Wähl das Material nach dem Einsatzzweck und das Druckprofil nach Franks Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen.
+
+### 6. Prüfen
+
+```
+node scripts/pruefen.mjs <Ordner> --slicen
+```
+
+- Behebe jeden FEHLER und geh jedem HINWEIS nach. Der Hinweis auf gleiche Startwerte zeigt oft eine übersehene Symmetrie.
+- Die Zeile SYMMETRIE sagt, ob das fertige Netz spiegelgleich ist. Ist es das und stehen trotzdem beide Seiten als zu messende Maße in der Liste, leite eine Seite ab.
+- Sieh dir `vorschau.png` an und vergleiche sie mit den Fotos: Form, Proportionen, Lage der Maßlinien, lesbare Buchstaben. Erst weiter, wenn es stimmt.
+- PROBESCHNITT nennt Druckzeit und Filamentmenge für Franks Zusammenfassung.
+
+### 7. Seite öffnen und übergeben
+
+```
+node scripts/seite.mjs <Ordner>
+```
+
+Das Skript startet einen kleinen Helfer im Hintergrund, öffnet die Seite im Browser und gibt ihre Adresse aus. Melde Frank dann kurz:
+
+- die Adresse der Seite,
+- welche Maße er messen soll (Buchstabe und Name) und welche sich von selbst ergeben,
+- Material und Druckprofil mit einem Satz Begründung, dazu Druckzeit und Filamentmenge,
+- dass „An PrusaSlicer senden“ unten auf der Seite PrusaSlicer mit Modell und Einstellungen öffnet und er dort nur noch kontrolliert und auf „Jetzt slicen“ klickt.
+
+Auf der Seite sieht Frank das schwenkbare Modell mit den Buchstaben an den Maßlinien. Ein Klick auf einen Buchstaben springt ins zugehörige Feld, ein Feld hebt seine Linie hervor.
+
+### 8. Nachbessern
+
+- Will Frank etwas ändern, ändere `modell.mjs` oder `auftrag.json`. Die offene Seite lädt beides von selbst nach, Franks Eingaben bleiben erhalten.
+- Seine Eingaben stehen in `werte.json` im Projektordner (`gemessen` = selbst eingetragen, `geloest` = abgeleitetes Maß, das er selbst misst). `pruefen.mjs` zeigt den aktuellen Stand aller Maße.
+- Nach jeder Änderung an `modell.mjs` erneut `pruefen.mjs` ausführen.
+
+## Gut zu wissen
+
+- Die Seite läuft nur auf dem Rechner mit PrusaSlicer (`127.0.0.1`), nicht auf dem Handy. Der Helfer beendet sich nach sechs Stunden ohne Zugriff; `seite.mjs <Ordner>` startet ihn wieder, `--stopp` beendet ihn, `--kein-browser` öffnet kein Fenster.
+- Die Übergabe schreibt `<name>.3mf` in den Projektordner und öffnet sie in PrusaSlicer. Liegt dort schon ein Modell auf dem Bett, fragt PrusaSlicer nach: „Als Projekt öffnen“ wählen.
+- In PrusaSlicer stehen Drucker, Filament und Druckprofil auf den gewählten Profilen. Abweichende Einzelwerte zeigt PrusaSlicer als geändert an. Das ist gewollt.
+- Meldet die Seite „Die Druckeinstellungen sind noch nicht gewählt“ oder einen Profilfehler, stimmt `auftrag.json` nicht: mit `pruefen.mjs` nachsehen.
+- Nichts an Druckprofilen in PrusaSlicer selbst ändern oder speichern. Alle Einstellungen reisen in der Projektdatei mit.

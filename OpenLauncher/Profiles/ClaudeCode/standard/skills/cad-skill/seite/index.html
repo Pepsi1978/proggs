@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAD Skill</title>
+<link rel="stylesheet" href="stil.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/OrbitControls.js": "./vendor/OrbitControls.js" } }
+</script>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="titel">Modell wird geladen …</h1>
+    <p id="untertitel">Maße eintragen, Modell prüfen, an PrusaSlicer senden.</p>
+  </div>
+  <span id="fassung"></span>
+</header>
+
+<main>
+  <section id="ansicht" aria-label="3D-Modell">
+    <div id="buehne"></div>
+    <div id="ansichtsknoepfe" role="group" aria-label="Blickrichtung">
+      <button type="button" data-blick="schraeg">Schräg</button>
+      <button type="button" data-blick="vorne">Vorne</button>
+      <button type="button" data-blick="oben">Oben</button>
+      <button type="button" data-blick="rechts">Rechts</button>
+      <label class="schalter"><input type="checkbox" id="linienAn" checked> Maßlinien</label>
+    </div>
+    <p id="groesse"></p>
+    <div id="fotos" hidden></div>
+  </section>
+
+  <section id="seitenleiste">
+    <div class="karte">
+      <h2>Maße in Millimetern</h2>
+      <p class="erklaerung" id="massErklaerung"></p>
+      <div id="masse"></div>
+    </div>
+    <div class="karte" id="druckKarte">
+      <h2>Druck</h2>
+      <dl id="druck"></dl>
+      <ul id="gruende"></ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p id="meldung" role="status" aria-live="polite"></p>
+  <button type="button" id="senden" disabled>An PrusaSlicer senden</button>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

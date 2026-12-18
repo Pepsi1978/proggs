@@ -1,0 +1,90 @@
+// Ein Projektordner enthält modell.mjs (Maße und Bauanleitung), auftrag.json (Druckeinstellungen)
+// und werte.json (was Frank auf der Seite eingetragen hat).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { jsonLesen, PROJEKTE } from "./prusa.mjs";
+
+export const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const SEITE = path.join(SKILL, "seite");
+export const SKILL_VERSION = jsonLesen(path.join(SKILL, "package.json"), {}).version || "?";
+
+let wasmCache = null;
+
+/** Lädt den Geometriekern (einmal je Prozess). */
+export async function geometrie() {
+  if (!wasmCache) {
+    const { default: Module } = await import(pathToFileURL(path.join(SEITE, "vendor", "manifold.js")).href);
+    wasmCache = await Module({ locateFile: () => path.join(SEITE, "vendor", "manifold.wasm") });
+    wasmCache.setup();
+  }
+  return wasmCache;
+}
+
+/** Findet den Projektordner: voller Pfad oder Name unter dem Standardordner. */
+export function projektOrdner(angabe) {
+  if (!angabe) throw new Error("Bitte den Projektordner angeben.");
+  const kandidaten = [path.resolve(angabe), path.join(PROJEKTE, angabe)];
+  const treffer = kandidaten.find((k) => fs.existsSync(path.join(k, "modell.mjs")));
+  if (!treffer) throw new Error(`Kein Projekt gefunden (modell.mjs fehlt): ${kandidaten.join(" oder ")}`);
+  return treffer;
+}
+
+/** Stand der Projektdateien als kurze Kennung; ändert sich, sobald eine Datei geändert wurde. */
+export function dateiStand(ordner, name) {
+  try {
+    const s = fs.statSync(path.join(ordner, name));
+    return `${Math.round(s.mtimeMs)}-${s.size}`;
+  } catch {
+    return "fehlt";
+  }
+}
+
+/** Lädt die Modelldatei frisch (ohne Zwischenspeicher) und prüft ihren Aufbau. */
+export async function modellLaden(ordner) {
+  const datei = path.join(ordner, "modell.mjs");
+  const modul = await import(`${pathToFileURL(datei).href}?v=${dateiStand(ordner, "modell.mjs")}`);
+  const fehler = [];
+  if (!Array.isArray(modul.masse) || modul.masse.length === 0) fehler.push("modell.mjs braucht eine Liste „masse“ mit mindestens einem Maß.");
+  if (typeof modul.bauen !== "function") fehler.push("modell.mjs braucht die Funktion bauen(H, m).");
+  if (typeof modul.linien !== "function") fehler.push("modell.mjs braucht die Funktion linien(m) für die beschrifteten Maßlinien.");
+  const ids = new Set();
+  for (const m of modul.masse || []) {
+    if (!m || typeof m.id !== "string" || !/^[A-Z]{1,2}$/.test(m.id)) fehler.push(`Maß mit ungültigem Buchstaben: ${JSON.stringify(m?.id)} (erlaubt A bis Z, danach AA, AB …).`);
+    else if (ids.has(m.id)) fehler.push(`Buchstabe ${m.id} ist doppelt vergeben.`);
+    else ids.add(m.id);
+    if (!m?.name) fehler.push(`Maß ${m?.id} braucht einen Namen.`);
+    const abgeleitet = typeof m?.aus === "function";
+    if (abgeleitet && !m.grund) fehler.push(`Abgeleitetes Maß ${m.id} braucht „grund“ (zum Beispiel „Symmetrie zu B“ oder „A − 2 · D“).`);
+    if (!abgeleitet && !Number.isFinite(m?.wert)) fehler.push(`Maß ${m?.id} braucht einen Startwert „wert“ (Schätzung aus den Fotos).`);
+  }
+  if (fehler.length) throw new Error(fehler.join("\n"));
+  return modul;
+}
+
+/** Druckauftrag (Profile und Einstellungen) des Projekts, leer wenn noch nicht gewählt. */
+export function auftragLesen(ordner) {
+  return jsonLesen(path.join(ordner, "auftrag.json"), {}) || {};
+}
+
+/** Was Frank auf der Seite eingetragen hat. */
+export function werteLesen(ordner) {
+  const d = jsonLesen(path.join(ordner, "werte.json"), {}) || {};
+  return {
+    werte: d.werte && typeof d.werte === "object" ? d.werte : {},
+    gemessen: Array.isArray(d.gemessen) ? d.gemessen : [],
+    geloest: Array.isArray(d.geloest) ? d.geloest : [],
+  };
+}
+
+/** Dateiname ohne Sonderzeichen. */
+export function kurzname(text) {
+  return (
+    String(text || "modell")
+      .toLowerCase()
+      .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "modell"
+  );
+}
