@@ -43,7 +43,9 @@ for (const d of dateien.filter((x) => ZIP.test(x))) {
   const ziel = fs.mkdtempSync(path.join(os.tmpdir(), "cad-zip-"));
   zipOrdner.push(ziel);
   try {
-    execFileSync("tar", ["-xf", d, "-C", ziel]); // bsdtar: am Mac und unter Windows 10+ vorhanden, kann ZIP
+    // bsdtar kann ZIP: am Mac /usr/bin/tar, unter Windows ausdrücklich System32 (in Git Bash stünde sonst GNU tar vorn, das kein ZIP kann).
+    const tar = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
+    execFileSync(tar, ["-xf", d, "-C", ziel]);
   } catch (e) {
     abbruch(`ZIP nicht ausgepackt (${d}): ${e.message}`);
   }

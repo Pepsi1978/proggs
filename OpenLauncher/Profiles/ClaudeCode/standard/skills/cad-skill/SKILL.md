@@ -46,7 +46,7 @@ node scripts/neu.mjs "<kurzer Name>" <Foto1> <Foto2> …
 
 Die Fotos liegen danach im Projekt unter `fotos/` und erscheinen auf der Seite neben dem Modell.
 
-**Fertige Datei (heruntergeladen, etwa von Printables oder Thingiverse):** Gib sie `neu.mjs` statt der Fotos mit. Kommt sie als Anhang aus dem Drucker-Skill von Jarvis („Angehängt als fertige 3D-Datei“), nimm genau diesen Anhang. Nennt Frank sonst keinen Pfad, such die neuesten `.stl`, `.obj`, `.3mf`, `.step`, `.amf` oder `.zip` in `~/Downloads` und `~/Prusa Drucke` und lass ihn im Rückfragen-Block wählen (Frage „Welche Datei?“ mit den bis zu drei neuesten als Antworten, die neueste zuerst). `~/Prusa Drucke` enthält auch eigene, gespeicherte Projekte: Nie ungefragt eine Datei nehmen.
+**Fertige Datei (heruntergeladen, etwa von Printables oder Thingiverse):** Gib sie `neu.mjs` statt der Fotos mit. Kommt sie als Anhang aus dem Drucker-Skill von Jarvis („Angehängt als fertige 3D-Datei“), nimm genau diesen Anhang. Kommt eine neue Datei als Ergänzung zu einem schon laufenden Teil, nie `neu.mjs` erneut: Datei ins bestehende Projekt legen (3MF, STEP, AMF über `--export-stl` umwandeln) und `netzDatei` in `modell.mjs` darauf umstellen, sonst sendeten zwei Helfer unter derselben DRUCKER-ID. Nennt Frank sonst keinen Pfad, such die neuesten `.stl`, `.obj`, `.3mf`, `.step`, `.amf` oder `.zip` in `~/Downloads` und `~/Prusa Drucke` und lass ihn im Rückfragen-Block wählen (Frage „Welche Datei?“ mit den bis zu drei neuesten als Antworten, die neueste zuerst). `~/Prusa Drucke` enthält auch eigene, gespeicherte Projekte: Nie ungefragt eine Datei nehmen.
 
 ```
 node scripts/neu.mjs "Elefant Brillenhalter" "$HOME/Prusa Drucke/elefante_porta_oculos_v4.stl"
