@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Threading;
 using UpdateZentrale.Models;
+using UpdateZentrale.Providers;
 using UpdateZentrale.ViewModels;
 
 namespace UpdateZentrale.Services;
@@ -13,11 +14,13 @@ namespace UpdateZentrale.Services;
 /// File based with the same contract as on the Mac, so a bridge reaches the running single instance:
 /// <list type="bullet">
 /// <item>The bridge drops one <c>fern\auftraege\&lt;kennung&gt;.json</c> per order (<c>{"kennung","art"}</c>, art = pruefen,
-/// unkritisch, kritisch, or einzeln with the program's <c>id</c>). The app reads the folder every second, runs each
+/// unkritisch, kritisch, einzeln with the program's <c>id</c>, or manuell with a tool's <c>id</c>, even without an open update,
+/// and <c>bestaetigt</c> after Frank's yes, macOS 1.0.100/1.0.101). The app reads the folder every second, runs each
 /// kennung at most once and deletes the file.</item>
 /// <item>The app writes <c>fern\stand.json</c>: check and install state, open updates in two groups (CLI-critical per
 /// <see cref="ProgrammEintrag.IstCliKritisch"/>), open windows on the PC (local approval), needed restarts and the remote
-/// operation with its result. Short texts only, no logs and no credentials; failures still go to Claude Code by themselves.</item>
+/// operation with its result. Plus <c>werkzeuge</c>: every card of the catalog for the tab „Manuelle Updates“, each with its
+/// obstacle and last result. Short texts only, no logs and no credentials; failures still go to Claude Code by themselves.</item>
 /// </list>
 /// The app itself prevents double runs: while a remote operation or any other run (<see cref="Laufkoordination"/>) is
 /// going on, a new install order is refused. A check order during a running check attaches to it. Success is reported only
@@ -106,7 +109,7 @@ public sealed class Fernsteuerung
             if (_fortsetzungOffen && _modell is { ErstePruefungFertig: true, Belegt: false })
             {
                 _fortsetzungOffen = false;
-                Abschliessen();
+                Abschliessen(nachNeustart: true);
             }
             StandSchreiben(erzwingen: false);
         }
@@ -118,8 +121,9 @@ public sealed class Fernsteuerung
 
     // ---------------- Aufträge ----------------
 
-    /// <summary>Reads one order file: kennung, art and (for "einzeln") the program id; null when unusable.</summary>
-    internal static (string Kennung, string Art, string Id)? AuftragLesen(string json)
+    /// <summary>Reads one order file: kennung, art, (for "einzeln"/"manuell") the program id and (for "manuell") Frank's
+    /// confirmation; null when unusable.</summary>
+    internal static (string Kennung, string Art, string Id, bool Bestaetigt)? AuftragLesen(string json)
     {
         try
         {
@@ -127,7 +131,8 @@ public sealed class Fernsteuerung
             var kennung = Text(a, "kennung");
             var art = Text(a, "art");
             if (kennung.Length == 0 || art.Length == 0) return null;
-            return (kennung, art, Text(a, "id"));
+            var bestaetigt = a["bestaetigt"] is JsonValue w && w.TryGetValue<bool>(out var ja) && ja;
+            return (kennung, art, Text(a, "id"), bestaetigt);
         }
         catch (JsonException)
         {
@@ -158,15 +163,15 @@ public sealed class Fernsteuerung
             _erledigt.Add(a.Kennung);
             if (_erledigt.Count > 50) _erledigt = _erledigt.TakeLast(50).ToList();
             Diagnose.Ereignis(Schwere.Info, "fern", "fern.auftrag", "Auftrag aus Jarvis: " + a.Art + " (" + a.Kennung + ")");
-            _ = AusfuehrenSicherAsync(a.Kennung, a.Art, a.Id);
+            _ = AusfuehrenSicherAsync(a.Kennung, a.Art, a.Id, a.Bestaetigt);
         }
     }
 
-    private async Task AusfuehrenSicherAsync(string kennung, string art, string id)
+    private async Task AusfuehrenSicherAsync(string kennung, string art, string id, bool bestaetigt)
     {
         try
         {
-            await AusfuehrenAsync(kennung, art, id);
+            await AusfuehrenAsync(kennung, art, id, bestaetigt);
         }
         catch (Exception ex)
         {
@@ -214,7 +219,7 @@ public sealed class Fernsteuerung
         return false;
     }
 
-    private async Task AusfuehrenAsync(string kennung, string art, string id)
+    private async Task AusfuehrenAsync(string kennung, string art, string id, bool bestaetigt)
     {
         if (_modell is not { } modell) return;
         switch (art)
@@ -318,6 +323,53 @@ public sealed class Fernsteuerung
                 Abschliessen();
                 return;
             }
+            case "manuell":
+            {
+                // One tool by hand, even without a detected update; the same batch run and protection as "einzeln". Frank's
+                // yes came on the phone, questions during the run (yes/no of the scripts, running programs) stay on the PC.
+                if (VorgangLaeuft || modell.LaufArt == "installation")
+                {
+                    Abweisen(kennung, art, "Am PC läuft bereits ein Vorgang – es wird nichts doppelt gestartet.", id);
+                    return;
+                }
+                var name = modell.Programme.FirstOrDefault(p => p.Eintrag.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
+                Beginnen(kennung, art, WarteText(modell));
+                Setzen(new() { ["id"] = id, ["name"] = name });
+                if (!await FreiAsync(900))
+                {
+                    Setzen(new() { ["phase"] = "abgewiesen", ["text"] = "Am PC lief nach 15 Minuten immer noch ein anderer Vorgang – nichts gestartet.", ["ende"] = Jetzt });
+                    return;
+                }
+                var m = modell.FernManuellPlan(id);
+                if (m.Grund is not null)
+                {
+                    Setzen(new() { ["phase"] = m.Phase, ["ids"] = new JsonArray(), ["ergebnisse"] = new JsonArray(), ["text"] = m.Grund, ["ende"] = Jetzt });
+                    return;
+                }
+                var kritisch = m.Plan.Any(s => s.Programm.Eintrag.IstCliKritisch);
+                // The catalog was just refreshed: if the tool only now counts as critical, Frank gave no yes on the phone.
+                if (kritisch && !bestaetigt)
+                {
+                    Setzen(new()
+                    {
+                        ["phase"] = "abgewiesen", ["ids"] = new JsonArray(), ["ergebnisse"] = new JsonArray(), ["ende"] = Jetzt,
+                        ["text"] = "Das Werkzeug ist CLI-kritisch und wurde nicht bestätigt – bitte noch einmal starten und mit Ja bestätigen."
+                    });
+                    return;
+                }
+                Setzen(new() { ["ids"] = Liste(m.Plan.Select(s => s.Programm.Eintrag.Id)), ["kritisch"] = kritisch, ["text"] = name + " läuft …" });
+                Laufart.Manuell = m.Manuell;
+                try
+                {
+                    await modell.FernInstallierenAsync(m.Plan, kritisch);
+                }
+                finally
+                {
+                    Laufart.Manuell = false;
+                }
+                Abschliessen();
+                return;
+            }
             default:
                 Abweisen(kennung, art, "Unbekannter Auftrag.");
                 return;
@@ -373,12 +425,35 @@ public sealed class Fernsteuerung
         return (phase, text + (neustart.Count == 0 ? "" : " Neustart nötig: " + string.Join(", ", neustart) + "."));
     }
 
+    /// <summary>
+    /// Verdict of a finished "manuell" operation: only a report written since the operation began counts (5 s tolerance);
+    /// without one it did not run, or after a restart of the app the result is unclear.
+    /// </summary>
+    internal static (string Phase, string Text) ManuellAbschluss((string Art, bool EigenesWerkzeug)? karte, UpdateBericht? b,
+                                                                 DateTime beginn, bool nachNeustart)
+    {
+        if (karte is { } k && b is not null && b.Zeit >= beginn.AddSeconds(-5))
+            return HauptViewModel.ManuellErgebnis(k.Art, k.EigenesWerkzeug, b);
+        return nachNeustart
+            ? ("unklar", "Die UpdateZentrale wurde während des Laufs beendet. Das Ergebnis ist unklar, bitte neu prüfen.")
+            : ("fehler", "Nicht gelaufen – das Programm war beschäftigt oder der Lauf wurde nicht gestartet.");
+    }
+
     /// <summary>Evaluates the cards' reports written since the operation began.</summary>
-    private void Abschliessen()
+    /// <param name="nachNeustart">The app ended in the middle of the operation; without a report it is open how far the run got.</param>
+    private void Abschliessen(bool nachNeustart = false)
     {
         if (_modell is not { } modell || _vorgang?["ids"] is not JsonArray idListe) return;
         var beginnSek = _vorgang["beginn"]?.GetValue<double>() ?? 0;
         var beginn = DateTimeOffset.FromUnixTimeMilliseconds((long)(beginnSek * 1000)).LocalDateTime;
+        if (Text(_vorgang, "art") == "manuell")
+        {
+            var erste = idListe.Select(k => k?.GetValue<string>() ?? "").FirstOrDefault() ?? "";
+            var p = modell.Programme.FirstOrDefault(x => x.Eintrag.Id == erste);
+            var m = ManuellAbschluss(p is null ? null : (p.Eintrag.Art, p.IstEigenesWerkzeug), p?.LetzterBericht, beginn, nachNeustart);
+            Setzen(new() { ["phase"] = m.Phase, ["text"] = Kurz(m.Text, 300), ["ergebnisse"] = new JsonArray(), ["ende"] = Jetzt });
+            return;
+        }
         var ergebnisse = idListe.Select(k => k?.GetValue<string>() ?? "").Select(id =>
         {
             var p = modell.Programme.FirstOrDefault(x => x.Eintrag.Id == id);
@@ -451,6 +526,30 @@ public sealed class Fernsteuerung
             if (fehlschlag is not null && (erneut || p.HatUpdate)) e["updateFehler"] = Kurz(HauptViewModel.Grund(fehlschlag), 160);
             liste.Add(e);
         }
+        // Tab „Manuelle Updates“: every card of the catalog, even without an open update.
+        var werkzeuge = new JsonArray();
+        foreach (var p in modell.Programme)
+        {
+            var e = new JsonObject
+            {
+                ["id"] = p.Eintrag.Id, ["name"] = p.Name, ["gruppe"] = p.Gruppe, ["text"] = Kurz(p.Beschreibung, 200),
+                ["inst"] = Kurz(p.InstallierteVersion, 60), ["update"] = p.HatUpdate, ["laeuft"] = p.IstBeschaeftigt,
+                ["status"] = Kurz(p.StatusText, 200), ["kritisch"] = p.Eintrag.IstCliKritisch, ["dauer"] = (int)p.ErwarteteDauerSekunden,
+                // A yes/no window on the PC
+                ["rueckfrage"] = p.Eintrag.Art.Equals("reposkript", StringComparison.OrdinalIgnoreCase)
+            };
+            if (p.Eintrag.CliKritischGrund is { } grund) e["grund"] = Kurz(grund, 140);
+            if (p.ManuellHindernis is { } hindernis) e["hindernis"] = hindernis;
+            if (p.LetzterBericht is { } b)
+            {
+                var r = HauptViewModel.ManuellErgebnis(p, b);
+                e["zuletzt"] = new JsonObject
+                {
+                    ["zeit"] = new DateTimeOffset(b.Zeit).ToUnixTimeMilliseconds() / 1000.0, ["phase"] = r.Phase, ["text"] = Kurz(r.Text, 200)
+                };
+            }
+            werkzeuge.Add(e);
+        }
         var d = new JsonObject
         {
             ["v"] = 1, ["pid"] = Environment.ProcessId,
@@ -459,7 +558,7 @@ public sealed class Fernsteuerung
             ["fortsetzung"] = modell.FortsetzungOffen,
             ["kopf"] = Kurz(modell.KopfStatus, 220), ["detail"] = Kurz(modell.LaufDetail, 220),
             ["fortschritt"] = new JsonArray(modell.PruefFertig, modell.PruefGesamt), ["freigabe"] = Freigabe(),
-            ["anzahl"] = modell.Programme.Count, ["programme"] = liste
+            ["anzahl"] = modell.Programme.Count, ["programme"] = liste, ["werkzeuge"] = werkzeuge
         };
         if (modell.PruefungEnde is { } ende) d["geprueft"] = new DateTimeOffset(ende).ToUnixTimeMilliseconds() / 1000.0;
         if (_vorgang is not null) d["vorgang"] = _vorgang.DeepClone();

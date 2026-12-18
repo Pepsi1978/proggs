@@ -345,6 +345,24 @@ public sealed partial class ProgrammViewModel : ObservableObject
 
     public bool KannManuellStarten => IstEigenesWerkzeug && KannPruefen && !UebernahmeOffen;
 
+    /// <summary>
+    /// Why Jarvis (tab „Manuelle Updates“) cannot start this tool right now; null = startable (port of the macOS
+    /// <c>manuellHindernis</c>, 1.0.100/1.0.101). Without the app-wide lock, the state shows that separately. Installing
+    /// stays a click on the PC. Like <see cref="HatUpdate"/>: a newer offer stays startable, and session cards have their
+    /// own lock against a second session -- otherwise a crashed session would hold the tool for up to seven days.
+    /// </summary>
+    public string? ManuellHindernis
+    {
+        get
+        {
+            if (_aktualisierer is null) return "Unbekannte Update-Art: " + Eintrag.Art;
+            if (GleichesUpdateAusstehend) return "Schon installiert – wird nach einem Neustart des Programms aktiv.";
+            if (UpdateUebergeben) return "Dieses Update bearbeitet schon eine CLI-Sitzung am PC.";
+            if (Zustand == UpdateZustand.NichtInstalliert) return "Nicht installiert – Installieren geht nur am PC.";
+            return null;
+        }
+    }
+
     public string VersionsText => string.IsNullOrWhiteSpace(InstallierteVersion)
         ? "–"
         : string.IsNullOrWhiteSpace(VerfuegbareVersion) || VerfuegbareVersion == InstallierteVersion
@@ -1200,6 +1218,11 @@ public sealed partial class ProgrammViewModel : ObservableObject
             if (bericht.Ergebnis is LaufErgebnis.Erfolgreich or LaufErgebnis.Ausstehend && Protokollierung.Messwert(bericht) is { } messwert)
                 DauernSetzen(_dauern.Append(messwert));
 
+            // Manual start without an open update where there was nothing to do or Frank said "Nein": the card keeps the
+            // pre-check's finding. As "abgebrochen" the center would otherwise offer a failed update that never existed.
+            if (Laufart.Manuell && !nutzerAbbruch && urteil.Ergebnis == LaufErgebnis.Abgebrochen
+                && vorPruefung is { Zustand: UpdateZustand.Aktuell })
+                return vorPruefung;
             return urteil.FuerKarte;
         });
     }

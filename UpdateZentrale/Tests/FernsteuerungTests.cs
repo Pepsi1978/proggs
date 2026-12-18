@@ -1,5 +1,6 @@
 using UpdateZentrale.Models;
 using UpdateZentrale.Services;
+using UpdateZentrale.ViewModels;
 using Xunit;
 
 namespace UpdateZentrale.Tests;
@@ -10,8 +11,49 @@ public sealed class FernsteuerungTests
     [Fact]
     public void Auftrag_wird_gelesen_auch_mit_id()
     {
-        Assert.Equal(("k1", "pruefen", ""), Fernsteuerung.AuftragLesen("{\"kennung\":\"k1\",\"art\":\"pruefen\"}"));
-        Assert.Equal(("k2", "einzeln", "git"), Fernsteuerung.AuftragLesen("{\"kennung\":\"k2\",\"art\":\"einzeln\",\"id\":\"git\"}"));
+        Assert.Equal(("k1", "pruefen", "", false), Fernsteuerung.AuftragLesen("{\"kennung\":\"k1\",\"art\":\"pruefen\"}"));
+        Assert.Equal(("k2", "einzeln", "git", false), Fernsteuerung.AuftragLesen("{\"kennung\":\"k2\",\"art\":\"einzeln\",\"id\":\"git\"}"));
+    }
+
+    [Fact]
+    public void Manueller_Auftrag_traegt_die_Bestaetigung()
+    {
+        Assert.Equal(("k3", "manuell", "git", true),
+            Fernsteuerung.AuftragLesen("{\"kennung\":\"k3\",\"art\":\"manuell\",\"id\":\"git\",\"bestaetigt\":true}"));
+        // Only a real true counts as Frank's yes.
+        Assert.Equal(("k4", "manuell", "git", false),
+            Fernsteuerung.AuftragLesen("{\"kennung\":\"k4\",\"art\":\"manuell\",\"id\":\"git\",\"bestaetigt\":\"true\"}"));
+    }
+
+    [Fact]
+    public void Manueller_Lauf_ohne_frischen_Bericht_ist_fehler_oder_nach_Neustart_unklar()
+    {
+        var alt = new UpdateBericht { Zeit = Beginn.AddMinutes(-10), Ergebnis = LaufErgebnis.Erfolgreich, VersionNachher = "2.0" };
+        Assert.Equal("fehler", Fernsteuerung.ManuellAbschluss(("winget", false), alt, Beginn, nachNeustart: false).Phase);
+        Assert.Equal("unklar", Fernsteuerung.ManuellAbschluss(("winget", false), null, Beginn, nachNeustart: true).Phase);
+        var frisch = new UpdateBericht { Zeit = Beginn.AddMinutes(1), Ergebnis = LaufErgebnis.Erfolgreich, VersionNachher = "2.0" };
+        Assert.Equal(("fertig", "Erfolgreich, jetzt 2.0."), Fernsteuerung.ManuellAbschluss(("winget", false), frisch, Beginn, nachNeustart: true));
+    }
+
+    [Fact]
+    public void Manuelles_Ergebnis_sagt_ehrlich_was_geschah()
+    {
+        Assert.Equal(("fertig", "Geprüft, bereits aktuell."),
+            HauptViewModel.ManuellErgebnis("winget", false, new UpdateBericht { Ergebnis = LaufErgebnis.BereitsAktuell, Meldung = "x" }));
+        Assert.Equal(("fertig", "Nichts zu tun."),
+            HauptViewModel.ManuellErgebnis("reposkript", true, new UpdateBericht { Ergebnis = LaufErgebnis.BereitsAktuell, Meldung = "Nichts zu tun." }));
+        Assert.Equal(("fertig", "Sitzung am PC gestartet."),
+            HauptViewModel.ManuellErgebnis("opencodesitzung", true, new UpdateBericht { Ergebnis = LaufErgebnis.Erfolgreich, UpdateAufrufe = 1, Meldung = "x" }));
+        Assert.Equal(("abgewiesen", "Nichts geändert: Nein"),
+            HauptViewModel.ManuellErgebnis("winget", false, new UpdateBericht { Ergebnis = LaufErgebnis.Abgebrochen, Meldung = "Nein" }));
+        var halb = HauptViewModel.ManuellErgebnis("winget", false, new UpdateBericht
+        {
+            Ergebnis = LaufErgebnis.Abgebrochen, UpdateAufrufe = 1, VersionVorher = "1.0", VersionNachher = "1.1", Meldung = "Abbruch"
+        });
+        Assert.Equal("abgewiesen", halb.Phase);
+        Assert.StartsWith("Während des Laufs abgebrochen", halb.Text);
+        Assert.Equal("fehler",
+            HauptViewModel.ManuellErgebnis("winget", false, new UpdateBericht { Ergebnis = LaufErgebnis.Fehlgeschlagen, Meldung = "Code 1" }).Phase);
     }
 
     [Theory]

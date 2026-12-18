@@ -765,6 +765,61 @@ public sealed partial class HauptViewModel : ObservableObject
         return (Sammelplan.Planen(new[] { p }), p.Eintrag.IstCliKritisch, p.Name, null, "");
     }
 
+    /// <summary>
+    /// One tool from Jarvis' tab „Manuelle Updates“ (port of the macOS <c>fernManuellPlan</c>, 1.0.100/1.0.101): runs even
+    /// without a detected update. Own tools run like behind „Manuell starten“ (<c>Manuell</c> = true, independent of the
+    /// schedule), all others check and install only what really is new.
+    /// </summary>
+    public (List<Sammelplan.Schritt> Plan, bool Manuell, string? Grund, string Phase) FernManuellPlan(string id)
+    {
+        var p = string.IsNullOrWhiteSpace(id) ? null
+            : Programme.FirstOrDefault(x => x.Eintrag.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (p is null) return (new(), false, "Das Werkzeug steht nicht mehr im Katalog – nichts gestartet.", "fehler");
+        KatalogAuffrischen();
+        if (p.ManuellHindernis is { } hindernis) return (new(), false, hindernis, "abgewiesen");
+        // As with the single update: never ahead of an open prerequisite (npm after Node.js). Also without a shown update,
+        // because the run checks afresh and may find one. Own tools check each other themselves.
+        if (!p.IstEigenesWerkzeug)
+        {
+            var offeneIds = new HashSet<string>(Programme.Where(x => x != p && EinzelMoeglich(x)).Select(x => x.Eintrag.Id),
+                                                StringComparer.OrdinalIgnoreCase);
+            if (p.Eintrag.Nach.FirstOrDefault(offeneIds.Contains) is { } vor)
+            {
+                var vorName = Programme.FirstOrDefault(x => x.Eintrag.Id.Equals(vor, StringComparison.OrdinalIgnoreCase))?.Name ?? vor;
+                return (new(), false, "Wartet auf das Update von " + vorName + " – das zuerst ausführen.", "abgewiesen");
+            }
+        }
+        return (Sammelplan.Planen(new[] { p }), p.IstEigenesWerkzeug, null, "");
+    }
+
+    /// <summary>Result of a tool run for Jarvis: phase (fertig, abgewiesen = nothing changed, fehler) and a short text.</summary>
+    public static (string Phase, string Text) ManuellErgebnis(ProgrammViewModel p, UpdateBericht b)
+        => ManuellErgebnis(p.Eintrag.Art, p.IstEigenesWerkzeug, b);
+
+    internal static (string Phase, string Text) ManuellErgebnis(string art, bool eigenesWerkzeug, UpdateBericht b)
+    {
+        var meldung = (b.Meldung ?? "").Trim();
+        switch (b.Ergebnis)
+        {
+            case LaufErgebnis.Erfolgreich:
+                // Without counted calls it is the later confirmation of a staged update (AusstehendesPruefenAsync).
+                if (ProgrammViewModel.IstSitzungsArt(art))
+                    return ("fertig", b.UpdateAufrufe is null && meldung.Length > 0 ? meldung : "Sitzung am PC gestartet.");
+                return ("fertig", string.IsNullOrWhiteSpace(b.VersionNachher) ? "Erfolgreich ausgeführt." : "Erfolgreich, jetzt " + b.VersionNachher + ".");
+            case LaufErgebnis.BereitsAktuell:
+                return ("fertig", eigenesWerkzeug && meldung.Length > 0 ? meldung : "Geprüft, bereits aktuell.");
+            case LaufErgebnis.Ausstehend:
+                return ("fertig", meldung);
+            case LaufErgebnis.Abgebrochen:
+                // "Nichts geändert" only when true: an installer cancelled on the PC may already have replaced something.
+                if ((b.UpdateAufrufe ?? 0) > 0 && (b.OhneAutoUebergabe || b.VersionVorher != b.VersionNachher))
+                    return ("abgewiesen", "Während des Laufs abgebrochen, der Stand kann verändert sein. " + meldung);
+                return ("abgewiesen", "Nichts geändert" + (meldung.Length == 0 ? "." : ": " + meldung));
+            default:
+                return ("fehler", Grund(b));
+        }
+    }
+
     /// <summary>An open update, or one that just failed or was cancelled and can be started again.</summary>
     public bool EinzelMoeglich(ProgrammViewModel p)
         => p.HatUpdate || ((p.Zustand is UpdateZustand.Fehler or UpdateZustand.Abgebrochen) && LetzterFehlschlag(p) is not null);
