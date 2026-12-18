@@ -24,6 +24,42 @@ async function neuesteFassung() {
   }
 }
 
+/**
+ * Stellt ab, dass PrusaSlicer bei jeder Projektdatei erst nachfragt („Als Projekt öffnen?“). Erst dann
+ * lädt ein Klick auf „An PrusaSlicer senden“ Modell und Einstellungen ohne Zwischenschritt.
+ * Entspricht in PrusaSlicer: Einstellungen, „Dialog beim Laden von Projektdateien anzeigen“ aus.
+ */
+async function projektDialogAbstellen() {
+  const ini = path.join(datenordner(), "PrusaSlicer.ini");
+  if (!fs.existsSync(ini)) return;
+  const text = fs.readFileSync(ini, "utf8");
+  const dialogAus = /^show_drop_project_dialog = 0$/m.test(text);
+  const alsProjekt = /^drop_project_action = 1$/m.test(text);
+  if (dialogAus && alsProjekt) {
+    zeile("ÜBERGABE: Projektdateien öffnen sich ohne Nachfrage.");
+    return;
+  }
+  if (nurPruefen) {
+    zeile("ÜBERGABE: PrusaSlicer fragt bei jeder Projektdatei noch nach. Abstellen mit: node einrichten.mjs");
+    return;
+  }
+  if (await laeuft()) {
+    zeile("HINWEIS: PrusaSlicer läuft, deshalb bleibt die Nachfrage „Als Projekt öffnen?“ vorerst. PrusaSlicer beenden und einrichten.mjs erneut ausführen, dann entfällt sie.");
+    return;
+  }
+  const sicherung = `${ini}.vor-cad-skill`;
+  if (!fs.existsSync(sicherung)) fs.copyFileSync(ini, sicherung);
+  const setze = (t, schluessel, wert) => {
+    const re = new RegExp(`^${schluessel} = .*$`, "m");
+    if (re.test(t)) return t.replace(re, `${schluessel} = ${wert}`);
+    // Allgemeine Einstellungen stehen vor dem ersten Abschnitt.
+    const i = t.search(/^\[/m);
+    return i < 0 ? `${t.replace(/\s*$/, "")}\n${schluessel} = ${wert}\n` : `${t.slice(0, i).replace(/\s*$/, "")}\n${schluessel} = ${wert}\n\n${t.slice(i)}`;
+  };
+  fs.writeFileSync(ini, setze(setze(text, "show_drop_project_dialog", 0), "drop_project_action", 1));
+  zeile("EINGERICHTET: Projektdateien öffnen sich jetzt ohne Nachfrage als Projekt.");
+}
+
 try {
   const programm = prusaSlicerPfad();
   const fassung = await version();
@@ -43,6 +79,7 @@ try {
   if (modelle.some((m) => m.id === modellId)) {
     const m = modelle.find((x) => x.id === modellId);
     zeile(`DRUCKER: ${m.name.replace("&&", "&")} ist eingerichtet (Düsen: ${m.variants.map((v) => v.name).join(", ")}).`);
+    await projektDialogAbstellen();
     zeile("ERGEBNIS: in Ordnung.");
     process.exit(0);
   }
@@ -83,6 +120,7 @@ try {
 
   modelle = await druckerModelle();
   if (!modelle.some((m) => m.id === modellId)) throw new Error("PrusaSlicer meldet den Drucker nach der Einrichtung nicht. Bitte PrusaSlicer einmal öffnen und den Drucker im Einrichtungsassistenten wählen.");
+  await projektDialogAbstellen();
   zeile("ERGEBNIS: in Ordnung, der Drucker ist eingerichtet.");
 } catch (e) {
   zeile(`FEHLER: ${e.message}`);

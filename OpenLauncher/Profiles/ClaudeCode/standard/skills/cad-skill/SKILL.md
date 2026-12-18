@@ -30,7 +30,7 @@ node scripts/einrichten.mjs
 node scripts/profile.mjs
 ```
 
-- Meldet `einrichten.mjs`, dass PrusaSlicer läuft und der Drucker fehlt: Frank bitten, PrusaSlicer zu beenden, dann erneut.
+- Meldet `einrichten.mjs`, dass PrusaSlicer läuft und der Drucker fehlt: Frank bitten, PrusaSlicer zu beenden, dann erneut. Ein HINWEIS zur Nachfrage „Als Projekt öffnen?“ hält nicht auf: einfach weitermachen.
 - Meldet `profile.mjs` „DÜSE: noch nicht gemerkt“: Frank einmal fragen, welche Düse eingebaut ist (die Liste steht in der Ausgabe), dann `node scripts/profile.mjs --merke-duese <Düse>`. Nie raten, davon hängen die Profile ab.
 - Meldet es „FILAMENT IM VORRAT: noch nicht gemerkt“: in den Rückfragen mit erfragen und mit `--merke-vorrat "…"` merken.
 
@@ -112,7 +112,8 @@ Auf der Seite sieht Frank das schwenkbare Modell mit den Buchstaben an den Maßl
 ## Gut zu wissen
 
 - Die Seite läuft nur auf dem Rechner mit PrusaSlicer (`127.0.0.1`), nicht auf dem Handy. Der Helfer beendet sich nach sechs Stunden ohne Zugriff; `seite.mjs <Ordner>` startet ihn wieder, `--stopp` beendet ihn, `--kein-browser` öffnet kein Fenster.
-- Die Übergabe schreibt `<name>.3mf` in den Projektordner und öffnet sie in PrusaSlicer. Liegt dort schon ein Modell auf dem Bett, fragt PrusaSlicer nach: „Als Projekt öffnen“ wählen.
+- Die Übergabe schreibt `<name>.3mf` in den Projektordner und öffnet sie in PrusaSlicer als Projekt. `einrichten.mjs` stellt dafür die Nachfrage „Als Projekt öffnen?“ in PrusaSlicer ab. Erscheint sie doch (PrusaSlicer lief beim Einrichten): „Als Projekt öffnen“ wählen, später PrusaSlicer beenden und `einrichten.mjs` erneut ausführen.
+- Hat das Projekt in PrusaSlicer ungespeicherte Änderungen, fragt PrusaSlicer vor dem Laden des neuen Modells nach dem Speichern.
 - In PrusaSlicer stehen Drucker, Filament und Druckprofil auf den gewählten Profilen. Abweichende Einzelwerte zeigt PrusaSlicer als geändert an. Das ist gewollt.
 - Meldet die Seite „Die Druckeinstellungen sind noch nicht gewählt“ oder einen Profilfehler, stimmt `auftrag.json` nicht: mit `pruefen.mjs` nachsehen.
 - Nichts an Druckprofilen in PrusaSlicer selbst ändern oder speichern. Alle Einstellungen reisen in der Projektdatei mit.
