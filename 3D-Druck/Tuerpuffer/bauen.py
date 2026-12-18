@@ -114,8 +114,10 @@ def massblatt(p):
     A, B, C = p["A_gehaeuse_breite"], p["B_gehaeuse_tiefe"], p["C_gehaeuse_hoehe"]
     D, E, F = p["D_laschen_breite"], p["E_laschen_tiefe"], p["F_laschen_hoehe"]
     G, P, H = p["G_laschen_hoehe_aussen"], p["P_fase_breite"], p["H_laschen_abstand_vorne"]
-    J, K, L = p["J_loch_abstand"], p["K_loch_durchmesser"], p["L_loch_tiefe"]
-    M, N = p["M_loch_von_vorne"], p["N_loch_versatz_x"]
+    Ja, Q, K, L = p["J_loch_aussen"], p["Q_loch_innen"], p["K_loch_durchmesser"], p["L_loch_tiefe"]
+    Mv, R, N = p["M_loch_vorne_kante"], p["R_loch_hinten_kante"], p["N_loch_versatz_x"]
+    J = (Ja + Q) / 2 if Q > 0 else Ja - K          # Mittenabstand (wie in der .scad)
+    M = (Mv + R) / 2 if R > 0 else Mv + K / 2      # Lochmitte von vorne
     ueber, spiel, luft = p["stift_uebermass"], p["stift_spiel"], p["stift_luft_unten"]
 
     W, HH = 1600, 2560
@@ -128,7 +130,7 @@ def massblatt(p):
 
     # ---------- 1) Draufsicht
     g.text(400, 160, "1) Draufsicht (von oben, vorne = unten)", 30, fett=True, anker="middle")
-    cx, fy = 470, 250 + B * s                # Mitte X, Vorderkante Y
+    cx, fy = 520, 250 + B * s                # Mitte X, Vorderkante Y
     X = lambda x: cx + x * s
     Y = lambda y: fy - y * s
     g.rechteck(X(-D / 2), Y(H + E), D * s, E * s, fuell="#e8ebef")
@@ -144,11 +146,17 @@ def massblatt(p):
     g.text(X(0), Y(B / 2), "Block", 24, "#555")
     g.text(X(0), fy - 20, "▼ vorne (glatt)", 20, "#555")
     g.mass(X(-A / 2), Y(B), X(A / 2), Y(B), -40, "A", de(A))
-    g.mass(X(-A / 2), Y(B), X(-A / 2), Y(0), (D - A) / 2 * s + 170, "B", de(B), -1)
-    g.mass(X(-D / 2), Y(0), X(D / 2), Y(0), 125, "D", de(D))
+    g.mass(X(-A / 2), Y(B), X(-A / 2), Y(0), (D - A) / 2 * s + 200, "B", de(B), -1)
+    g.mass(X(-D / 2), Y(0), X(D / 2), Y(0), 170, "D", de(D))
     g.mass(X(D / 2), Y(H), X(D / 2), Y(H + E), 40, "E", de(E))
-    g.mass(X(N - J / 2), Y(0), X(N + J / 2), Y(0), 60, "J", de(J))
-    g.mass(X(N - J / 2), Y(M), X(N - J / 2), Y(0), (D / 2 - J / 2 + N) * s + 45, "M", de(M), 1, True)
+    g.mass(X(N - J / 2 - K / 2), Y(0), X(N + J / 2 + K / 2), Y(0), 110, "J", de(Ja))
+    if Q > 0:
+        g.mass(X(N - J / 2 + K / 2), Y(M), X(N + J / 2 - K / 2), Y(M), M * s + 55, "Q", de(Q))
+    g.mass(X(N - J / 2), Y(M - K / 2), X(N - J / 2), Y(0), (D / 2 - J / 2 + N) * s + 45, "M", de(Mv), 1, True)
+    if R > 0:
+        g.mass(X(N - J / 2), Y(M + K / 2), X(N - J / 2), Y(0), (D / 2 - J / 2 + N) * s + 120, "R", de(R), 1, True)
+    g.text(X(0) + 60, fy + 232, f"berechnet: Mitte–Mitte {de(J)} mm · Lochmitte {de(M)} mm hinter Vorderkante",
+           21, "#1546a0", True)
     if H > 0:
         g.mass(X(D / 2), Y(0), X(D / 2), Y(H), -40, "H", de(H))
 
@@ -185,7 +193,7 @@ def massblatt(p):
     g.mass(lx - K / 2 * s, Z2(-L), lx + K / 2 * s, Z2(-L), 40, "K", de(K))
 
     # ---------- 3) Stift-Detail
-    dy0 = max(fy + 230, by + (L + 6) * s + 90)
+    dy0 = max(fy + 290, by + (L + 6) * s + 90)
     g.text(400, dy0, "3) Dübelstift (wird automatisch berechnet)", 30, fett=True)
     sd = min(26, 380 / max(lst, 1))
     sx, sy = 260, dy0 + 50
@@ -231,10 +239,12 @@ def massblatt(p):
         ("G", "Höhe Lasche außen", "Brett bis Oberkante ganz außen (unter der Schräge)", G),
         ("P", "Länge Schräge", "Waagerecht: wo die Schräge beginnt bis Laschenende", P),
         ("H", "Laschen-Versatz", "Block-Vorderkante bis Laschen-Vorderkante (bündig = 0)", H),
-        ("J", "Lochabstand", "Mitte bis Mitte der zwei Löcher im Brett *", J),
+        ("J", "Löcher außen", "Brett: Außenkante linkes Loch bis Außenkante rechtes Loch", Ja),
+        ("Q", "Löcher innen", "Brett: Innenkante bis Innenkante (die zwei nahen Kanten) *", Q),
         ("K", "Loch-Ø", "Lochdurchmesser im Brett (Innenmessschenkel)", K),
         ("L", "Lochtiefe", "Tiefenmaß des Messschiebers ins Loch stecken", L),
-        ("M", "Loch von vorne", "Block-Vorderkante bis Lochmitte (an der Schraube messen)", M),
+        ("M", "Loch vorne", "Original-Teil: Block-Vorderkante bis VORDERE Kante Laschenloch", Mv),
+        ("R", "Loch hinten", "Original-Teil: Block-Vorderkante bis HINTERE Kante Laschenloch *", R),
     ]
     zy = ty + 45
     g.add(f'<rect x="60" y="{zy - 24}" width="{W - 120}" height="42" fill="#1546a0"/>')
@@ -252,8 +262,9 @@ def massblatt(p):
         g.linie(1420, y + 12, 1530, y + 12, "#999", 1.5)
     fy2 = zy + 44 + len(zeilen) * 46 + 20
     hinweise = [
-        "* J am einfachsten: Außenkante zu Außenkante der beiden Löcher messen, dann einmal K abziehen.",
-        "Vor dem Messen von M: Schrauben noch drin lassen, dann von der Block-Vorderkante bis Schraubenmitte messen.",
+        "* Mitte–Mitte rechnet das Programm selbst: (J + Q) / 2. Q und R sind optional, machen es aber genauer:",
+        "   ohne Q gilt J − K, ohne R gilt M + K/2. Mit beiden Kanten ist der Lochdurchmesser für die Lage egal.",
+        "M und R am ausgebauten Original messen (Schraubenlöcher der Laschen = Lage der Löcher im Brett).",
         f"N (seitlicher Versatz Loch zu Blockmitte) ist auf {de(N)} gesetzt – nur melden, wenn der Block nicht mittig sitzt.",
         "Druck: liegend auf der glatten Vorderseite (Datei tuerpuffer_drucklage.stl) – so werden die Stifte bruchfest.",
     ]
