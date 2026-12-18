@@ -1,0 +1,13 @@
+{
+ "quelle": "6fd01237ff93bd6f30c06616a295977a348cc7e3",
+ "plattform": "windows",
+ "titel": "Jarvis: repo_lesen weist unsichere Zweige ab, Lernlauf vergleicht Pfade wie repo_lesen (1.8.1090)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-18T13:44:37+01:00",
+ "versuch": 1
+}

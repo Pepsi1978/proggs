@@ -1,0 +1,13 @@
+{
+ "quelle": "2f92c6aa141f6b8ff9cbd4b9d3adfbb9adb52c95",
+ "plattform": "windows",
+ "titel": "Jarvis: repo_lesen liefert bei dateien ohne Pfad die oberste Ebene statt eines Fehlers (1.8.1089)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-18T13:44:37+01:00",
+ "versuch": 1
+}

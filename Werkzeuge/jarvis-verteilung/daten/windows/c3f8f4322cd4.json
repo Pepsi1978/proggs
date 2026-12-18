@@ -1,0 +1,13 @@
+{
+ "quelle": "c3f8f4322cd49ea5f789078c42f6909dc7cc2768",
+ "plattform": "windows",
+ "titel": "JarvisMac: vorgaben des handys (franks regeln) halbstündlich direkt vom handy auffrischen statt nur beim app-start, gelöschte merk-einträge nicht mehr im klartext im logbuch (1.0.106)",
+ "quellen": [
+  "mac"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-18T13:44:37+01:00",
+ "versuch": 1
+}
