@@ -8,14 +8,14 @@ Nachbau des grauen Doppel-Türdämpfers als 3D-Druck:
 ## Dateien
 | Datei | Inhalt |
 |---|---|
-| `tuerpuffer.scad` | Parametrische CAD-Vorlage (OpenSCAD). **Einzige Maßquelle**, Buchstaben A … P oben in der Datei |
+| `tuerpuffer.scad` | Parametrische CAD-Vorlage (OpenSCAD). **Einzige Maßquelle**, Buchstaben A … R oben in der Datei |
 | `bauen.py` | Baut aus der `.scad` alles neu: Maßblatt, STL-Dateien, Vorschaubilder |
 | `ausgabe/massblatt.png` | Maßblatt mit Buchstaben und Messanleitung |
 | `ausgabe/tuerpuffer_drucklage.stl` | **Zum Drucken**: liegt auf der glatten Vorderseite |
 | `ausgabe/tuerpuffer.stl` | Gleiches Modell in Einbaulage |
 
 ## Ablauf
-1. Mit dem Messschieber die Werte A … M laut Maßblatt messen.
+1. Mit dem Messschieber die Werte A … R laut Maßblatt messen. Lochabstand: J (Außenkante–Außenkante) und Q (Innenkante–Innenkante), Mitte–Mitte rechnet das Programm selbst.
 2. Werte zurückmelden („A=…, B=…“). Sie werden in `tuerpuffer.scad` eingetragen.
 3. `python3 bauen.py` baut Maßblatt und STL neu.
 

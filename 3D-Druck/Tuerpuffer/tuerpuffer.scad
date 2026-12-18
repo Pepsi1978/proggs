@@ -1,6 +1,6 @@
 // =====================================================================
 //  Türpuffer / Türstopper – parametrische CAD-Vorlage (OpenSCAD)
-//  Version 1.0.0 · Stand 18.12.2026, 11:35 Uhr
+//  Version 1.1.0 · Stand 18.12.2026, 11:43 Uhr
 //
 //  Nachbau des grauen Doppel-Türdämpfers, aber:
 //   - vorne OHNE die zwei Stößel (glatte Front, massiver Block)
@@ -30,10 +30,12 @@ P_fase_breite       =  3.0;  // P  SCHÄTZUNG  Waagerechte Länge der Schräge a
 H_laschen_abstand_vorne = 0.0; // H SCHÄTZUNG Abstand Laschen-Vorderkante zur Block-Vorderkante (0 = bündig)
 
 /* [Bohrlöcher im Brett] */
-J_loch_abstand      = 32.0;  // J  SCHÄTZUNG  Mitte Loch links bis Mitte Loch rechts
+J_loch_aussen       = 35.0;  // J  SCHÄTZUNG  Außenkante Loch links bis Außenkante Loch rechts
+Q_loch_innen        = 29.0;  // Q  SCHÄTZUNG  Innenkante bis Innenkante (0 = nicht gemessen)
 K_loch_durchmesser  =  3.0;  // K  SCHÄTZUNG  Durchmesser der Löcher im Brett
 L_loch_tiefe        = 10.0;  // L  SCHÄTZUNG  Tiefe der Löcher im Brett
-M_loch_von_vorne    =  5.5;  // M  SCHÄTZUNG  Block-Vorderkante bis Lochmitte (vorne–hinten)
+M_loch_vorne_kante  =  4.0;  // M  SCHÄTZUNG  Block-Vorderkante bis VORDERE Kante der Laschenbohrung
+R_loch_hinten_kante =  7.0;  // R  SCHÄTZUNG  Block-Vorderkante bis HINTERE Kante der Laschenbohrung (0 = nicht gemessen)
 N_loch_versatz_x    =  0.0;  // N  Seitlicher Versatz der Lochmitte zur Blockmitte (meist 0)
 
 /* [Dübelstifte – Feineinstellung, normalerweise nicht messen] */
@@ -56,6 +58,16 @@ $fn                 = 48;
 stift_laenge = L_loch_tiefe - stift_luft_unten;
 r_aussen     = (K_loch_durchmesser + stift_uebermass) / 2;
 r_kern       = (K_loch_durchmesser - stift_spiel) / 2;
+// Mittenabstand: aus Außen- und Innenmaß gemittelt (dann ist K egal), sonst Außenmaß minus K
+J_loch_abstand   = Q_loch_innen > 0 ? (J_loch_aussen + Q_loch_innen) / 2
+                                    : J_loch_aussen - K_loch_durchmesser;
+// Lochmitte von vorne: Mitte zwischen vorderer und hinterer Kante, sonst vordere Kante + K/2
+M_loch_von_vorne = R_loch_hinten_kante > 0 ? (M_loch_vorne_kante + R_loch_hinten_kante) / 2
+                                           : M_loch_vorne_kante + K_loch_durchmesser / 2;
+echo(str("Mittenabstand der Stifte = ", J_loch_abstand, " mm, Stiftmitte von vorne = ", M_loch_von_vorne, " mm"));
+if (Q_loch_innen > 0 && abs((J_loch_aussen - Q_loch_innen) / 2 - K_loch_durchmesser) > 0.3)
+    echo(str("HINWEIS: (J - Q) / 2 = ", (J_loch_aussen - Q_loch_innen) / 2,
+             " passt nicht zu K = ", K_loch_durchmesser, " – bitte J, Q und K nachmessen"));
 laschen_y0   = H_laschen_abstand_vorne;
 laschen_y1   = H_laschen_abstand_vorne + E_laschen_tiefe;
 
@@ -63,6 +75,7 @@ laschen_y1   = H_laschen_abstand_vorne + E_laschen_tiefe;
 //  Plausibilitätsprüfungen (Fehlermeldung in der Konsole)
 // ---------------------------------------------------------------------
 assert(D_laschen_breite > A_gehaeuse_breite, "D muss größer als A sein");
+assert(Q_loch_innen == 0 || Q_loch_innen < J_loch_aussen, "Q muss kleiner als J sein");
 assert(J_loch_abstand/2 + abs(N_loch_versatz_x) + r_aussen < D_laschen_breite/2,
        "Loch liegt außerhalb der Lasche (J/N/D prüfen)");
 assert(M_loch_von_vorne - r_aussen >= laschen_y0 && M_loch_von_vorne + r_aussen <= laschen_y1,
