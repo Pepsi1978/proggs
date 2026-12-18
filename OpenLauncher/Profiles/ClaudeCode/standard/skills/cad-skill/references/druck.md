@@ -17,12 +17,13 @@ Gewählt wird nur, was `node scripts/profile.mjs` für die eingebaute Düse ausg
 
 Die Bewertung unten bereitet die Frage „Welches Filament?“ vor (SKILL.md, Schritt 3). Das eingelegte Filament (Zeile EINGELEGT) zuerst bewerten: Taugt es, ist es die Empfehlung, damit Frank nicht umspulen muss. Angeboten werden sonst nur Lagerspulen, die für den Zweck gut geeignet sind. Bewertung so:
 
-1. Bestes Material für den Zweck nach der Tabelle bestimmen.
-2. Eingelegtes Filament einstufen: **gut** (das beste oder gleich gut), **geht mit Einschränkung** (taugt, aber ein anderes wäre besser, etwa PETG statt PLA für Deko: druckt etwas fädiger) oder **ungeeignet** (falsche Tabellenzeile, etwa PLA für draußen, oder NICHT DRUCKBAR). Gut oder mit Einschränkung: erste Antwort mit „(Empfohlen)“. Ungeeignet: nicht anbieten, in der Frage den Grund nennen.
-3. Lagerspulen anbieten, die für den Zweck gut geeignet sind (ohne „NICHT DRUCKBAR“). Bei gleichem Material jede Farbe als eigene Antwort mit Gramm, solange höchstens vier Antworten herauskommen; sonst die mit mehr Rest.
-4. Taugt nichts im LAGER und nichts Eingelegtes: das am wenigsten schlechte anbieten, den Nachteil in der Frage nennen und das richtige Material zum Nachkauf empfehlen.
-5. Steht das beste Material nicht im LAGER, in `begruendung` ein Satz: „Besser wäre <Material>, weil …; nachkaufen lohnt sich.“
-6. Nach dem Probeschnitt (Schritt 6) die Gramm prüfen: Bei einer Lagerspule muss die einzelne Spule mit etwa 10 % Reserve reichen; beim eingelegten Filament ist der Rest unbekannt, nur die nötigen Gramm nennen.
+1. Bestes Material für den Zweck nach der Tabelle bestimmen. Als vorhanden gilt, was eingelegt ist (EINGELEGT) oder im LAGER liegt.
+2. Eingelegtes Filament einstufen: **gut** (das beste oder gleich gut), **geht mit Einschränkung** (taugt, aber ein anderes wäre besser, etwa PETG statt PLA für Deko: druckt etwas fädiger) oder **ungeeignet** (falsche Tabellenzeile, etwa PLA für draußen, oder NICHT DRUCKBAR). Gut oder mit Einschränkung: erste Antwort mit „(Empfohlen)“. Ungeeignet: nicht anbieten, in der Frage den Grund nennen. EINGELEGT „nichts“ oder „unbekannt“: nur Lagerspulen.
+3. Lagerspulen anbieten, die für den Zweck gut geeignet sind (ohne „NICHT DRUCKBAR“). Bei gleichem Material jede Farbe als eigene Antwort mit Gramm, höchstens vier Antworten; sonst die mit mehr Rest. Ob die Spule reicht, prüft erst Schritt 6; vorher nur Spulen unter etwa 50 g weglassen.
+4. Ohne eingelegtes, taugliches Filament: die beste Lagerspule bekommt „(Empfohlen)“.
+5. Gibt es nichts Gutes (Eingelegtes ungeeignet, LAGER leer, unbekannt oder ohne Passendes): als Antworten das am wenigsten schlechte Vorhandene mit seinem Nachteil und „Erst <bestes Material> nachkaufen“ (dann nichts weiter vorbereiten, nur den Nachkauf nennen). So hat die Frage immer mindestens zwei Antworten.
+6. Nachkauf nur empfehlen, wenn das beste Material weder eingelegt ist noch im LAGER liegt; in `begruendung` dann ein Satz: „Besser wäre <Material>, weil …; nachkaufen lohnt sich.“
+7. Filamentprofil: bei einer Lagerspule das hinter ihrem Pfeil, beim eingelegten das hinter dem Pfeil in EINGELEGT.
 
 ## Außenhaut fein, innen dick (immer)
 

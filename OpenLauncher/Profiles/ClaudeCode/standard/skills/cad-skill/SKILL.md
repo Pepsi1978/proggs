@@ -33,7 +33,7 @@ node scripts/profile.mjs
 - Meldet `einrichten.mjs`, dass PrusaSlicer läuft und der Drucker fehlt: Frank bitten, PrusaSlicer zu beenden, dann erneut. Ein HINWEIS zur Nachfrage „Als Projekt öffnen?“ hält nicht auf: einfach weitermachen.
 - `profile.mjs` liest bei jedem Aufruf selbst aus Prusa Connect (über die Anmeldung von PrusaSlicer, ohne Passwort; Mac: Schlüsselbund, Windows: Anmeldeinformationsverwaltung): welcher Drucker, welche Düse (High Flow, gehärtet), was geladen ist und welche Spulen mit wie viel Gramm im Materiallager liegen, jede gleich mit dem passenden Filamentprofil. **Frag Frank nie nach Drucker oder Düse.** Das steht in den Zeilen CONNECT, DRUCKER IN CONNECT und DÜSE. Das Filament fragst du als Auswahl im Rückfragen-Block (Schritt 3), vorbereitet aus den Zeilen EINGELEGT und LAGER.
 - Ist Prusa Connect gerade nicht lesbar, nimmt das Skript den zuletzt gelesenen Stand (Zeile CONNECT nennt Datum und Grund). Erwähne das in der Abschlussmeldung in einem Satz und arbeite weiter.
-- Einzige Ausnahme vom Fragen-Verbot: Sagt die Ausgabe „DÜSE: unbekannt“ oder „LAGER: unbekannt“ (Connect auf diesem Rechner noch nie gelesen, etwa weil PrusaSlicer dort nicht angemeldet ist), frag genau das einmal im Rückfragen-Block und merk es mit `--merke-duese` bzw. `--merke-vorrat "…"`.
+- Einzige Ausnahme vom Fragen-Verbot für Drucker und Düse: Sagt die Ausgabe „DÜSE: unbekannt“ (Connect auf diesem Rechner noch nie gelesen, etwa weil PrusaSlicer dort nicht angemeldet ist), frag in einem ersten, kurzen Block nur die Düse, merk sie mit `--merke-duese` und ruf `profile.mjs` erneut auf; erst dann kommen EINGELEGT und LAGER. Sagt die Ausgabe „LAGER: unbekannt“, ist die Filament-Frage zugleich die Vorrat-Frage (Freitext), die Antwort mit `--merke-vorrat "…"` merken.
 - Nennt CONNECT als Grund den Schlüsselbund: Beim allerersten Zugriff kann macOS fragen, ob `security` die Anmeldung von PrusaSlicer lesen darf. Frank klickt dort einmal „Immer erlauben“; bis dahin gilt der alte Stand.
 
 ### 2. Eingabe sichten
@@ -52,16 +52,16 @@ Die Fotos liegen danach im Projekt unter `fotos/` und erscheinen auf der Seite n
 node scripts/neu.mjs "Elefant Brillenhalter" "$HOME/Prusa Drucke/elefante_porta_oculos_v4.stl"
 ```
 
-Das Skript übernimmt die Datei (3MF, STEP und AMF wandelt es über PrusaSlicer in STL, ein ZIP packt es aus und nimmt die erste 3D-Datei, 3MF vor STL; die übrigen nennt es in einer HINWEIS-Zeile), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen und bei A `wert` und `hinweis` auf die Größe setzen, die danach nach oben zeigt (die NETZ-Zeile und der Kopf von `modell.mjs` nennen X, Y und Z), sonst skaliert der Skill die Figur auf die falsche Höhe. Nennt die Ausgabe mehrere Objekte, die jetzt ein Netz sind, und passen sie nicht zusammen, frag Frank, welches Teil er will. In den Rückfragen nur Schwerpunkt, Außenhaut und bei Bedarf Zweck stellen.
+Das Skript übernimmt die Datei (3MF, STEP und AMF wandelt es über PrusaSlicer in STL, ein ZIP packt es aus und nimmt die erste 3D-Datei, 3MF vor STL; die übrigen nennt es in einer HINWEIS-Zeile), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen und bei A `wert` und `hinweis` auf die Größe setzen, die danach nach oben zeigt (die NETZ-Zeile und der Kopf von `modell.mjs` nennen X, Y und Z), sonst skaliert der Skill die Figur auf die falsche Höhe. Nennt die Ausgabe mehrere Objekte, die jetzt ein Netz sind, und passen sie nicht zusammen, frag Frank, welches Teil er will. In den Rückfragen nur Schwerpunkt, Filament, Außenhaut und bei Bedarf Zweck stellen.
 
 ### 3. Rückfragen: ein Block, nur das Nötige
 
-Stell alle Fragen auf einmal, mit dem Frage-Werkzeug deiner CLI (in Claude Code `AskUserQuestion`), sonst als kurze nummerierte Liste. Höchstens vier Fragen. Frag nichts, was Fotos oder Beschreibung schon beantworten, und frag keine Maße ab: Die trägt Frank auf der Seite ein.
+Stell alle Fragen auf einmal, mit dem Frage-Werkzeug deiner CLI (in Claude Code `AskUserQuestion`), sonst als kurze nummerierte Liste. Höchstens vier Fragen je Block. Hängt die Filament-Bewertung am Zweck oder Einsatzort und ist der unklar, oder passen nicht alle Fragen in einen Block: zuerst ein Block mit Datei-Wahl und Zweck, Einsatzort oder Belastung, danach ein zweiter mit Filament, Außenhaut und Schwerpunkt. Frag nichts, was Fotos oder Beschreibung schon beantworten, und frag keine Maße ab: Die trägt Frank auf der Seite ein.
 
 Immer dabei:
 
 - **Worauf kommt es an?** Passgenauigkeit, Optik und feine Oberfläche, Stabilität, Tempo (Mehrfachwahl, das Erstgenannte zählt am meisten).
-- **Welches Filament?** Zuerst das eingelegte Filament (Zeile EINGELEGT) für den Zweck bewerten: gut geeignet, geht mit Einschränkung oder ungeeignet, mit kurzem Grund. Die Frage nennt das eingelegte Filament und deine Bewertung, etwa „Eingelegt ist PETG: gut geeignet, weil … Welches Filament?“. Antworten: Taugt das eingelegte (gut oder mit Einschränkung), steht es als erste Antwort mit „(Empfohlen)“, damit Frank nichts umspulen muss. Dazu nur Spulen aus dem LAGER, die für den Zweck **gut** geeignet sind (ohne „NICHT DRUCKBAR“, eine einzelne Spule muss reichen), je Antwort Material, Farbe und Gramm, höchstens vier Antworten. Ist das eingelegte ungeeignet, steht es nicht als Antwort, und das beste aus dem LAGER ist „(Empfohlen)“. Taugt nichts im LAGER, das am wenigsten schlechte anbieten und das richtige Material zum Nachkauf in der Frage nennen. Sagt EINGELEGT „nichts“, nur die gut geeigneten aus dem LAGER anbieten.
+- **Welches Filament?** Das eingelegte Filament (Zeile EINGELEGT) für den Zweck bewerten und in der Frage nennen, etwa „Eingelegt ist PETG: gut geeignet, weil … Welches Filament?“. Antworten nach references/druck.md („Auswahl für Frank“): das eingelegte zuerst mit „(Empfohlen)“, wenn es taugt, dazu nur gut geeignete Lagerspulen mit Material, Farbe und Gramm, zwei bis vier Antworten. Gibt es nur eine sinnvolle Wahl, nicht fragen: nehmen und in der Abschlussmeldung nennen.
 - **Wie fein soll die Außenhaut werden?** Antworten in dieser Reihenfolge, „Standard“ immer als erste und mit „(Empfohlen)“, damit sie vorausgewählt ist (Franks Vorgabe, auch bei Schwerpunkt Optik): „Standard (0,20 mm)“, „Fein (0,15 mm)“, „Ganz fein (0,10 mm)“, „Grob und schnell (0,28 mm)“. Biete nur Schichthöhen an, für die DRUCKPROFILE in `profile.mjs` ein Profil nennt; fehlt eine (andere Düse), nimm die nächstliegende vorhandene und schreib die echte Höhe in die Antwort. Die Antwort legt die Schichthöhe fest (references/druck.md). Innen druckt der Skill immer so dick wie möglich, das wird nicht gefragt.
 
 Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
@@ -71,7 +71,7 @@ Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
 - Belastung (wie viel Gewicht oder Kraft, aus welcher Richtung)
 - Symmetrie, falls auf den Fotos nicht sicher erkennbar
 
-Nie fragen: Drucker, Düse oder Vorrat. Das liefert `profile.mjs` aus Prusa Connect. Auch nie nach Infill fragen: Den wählt der Skill nach Zweck selbst (references/druck.md).
+Nie fragen: Drucker oder Düse (Ausnahme oben). Das liefert `profile.mjs` aus Prusa Connect. Auch nie nach Infill fragen: Den wählt der Skill nach Zweck selbst (references/druck.md).
 
 Bei einem Auftrag aus Jarvis erscheint derselbe Frageblock auf Franks Handy; die Fragen also genauso stellen.
 
@@ -107,7 +107,7 @@ node scripts/pruefen.mjs <Ordner> --slicen
 - Behebe jeden FEHLER und geh jedem HINWEIS nach. Der Hinweis auf gleiche Startwerte zeigt oft eine übersehene Symmetrie.
 - Die Zeile SYMMETRIE sagt, ob das fertige Netz spiegelgleich ist. Ist es das und stehen trotzdem beide Seiten als zu messende Maße in der Liste, leite eine Seite ab.
 - Sieh dir `vorschau.png` an und vergleiche sie mit den Fotos: Form, Proportionen, Lage der Maßlinien, lesbare Buchstaben. Erst weiter, wenn es stimmt.
-- PROBESCHNITT nennt Druckzeit und Filamentmenge für Franks Zusammenfassung. Gleich die Gramm mit der gewählten Spule ab (bei mehreren Spulen zählt die größte einzelne, nicht die Summe): Beim eingelegten Filament ist die Restmenge unbekannt (Connect kennt nur den Typ): nenn Frank die nötigen Gramm. Reicht eine Lagerspule nicht mit etwa 10 % Reserve, sag es Frank in der Abschlussmeldung und nenn die passende Spule mit genug Rest.
+- PROBESCHNITT nennt Druckzeit und Filamentmenge für Franks Zusammenfassung. Gleich die Gramm mit der gewählten Spule ab (bei mehreren Spulen zählt die größte einzelne, nicht die Summe): Beim eingelegten Filament ist die Restmenge unbekannt (Connect kennt nur den Typ): nenn Frank die nötigen Gramm. Reicht die gewählte Lagerspule nicht mit etwa 10 % Reserve, in `auftrag.json` auf eine Lagerspule desselben Materials mit genug Rest umstellen (gleiches Profil) und Frank das nennen; gibt es keine, in `begruendung` vorn deutlich warnen („Spule reicht nicht: … g nötig, … g übrig“), damit es auf der Seite vor dem Senden steht.
 
 ### 7. Seite öffnen und übergeben
 
@@ -119,8 +119,8 @@ Das Skript startet einen kleinen Helfer im Hintergrund, öffnet die Seite im Bro
 
 - die Adresse der Seite,
 - welche Maße er messen soll (Buchstabe und Name) und welche sich von selbst ergeben,
-- Material (welche Spule aus seinem Lager) und Druckprofil mit einem Satz Begründung, dazu Druckzeit und Filamentmenge,
-- falls ein anderes Material besser wäre: welches er nachkaufen sollte und warum, und dass jetzt das zweitbeste aus seinem Lager eingestellt ist,
+- das gewählte Filament (eingelegt oder welche Lagerspule) und Druckprofil mit einem Satz Begründung, dazu Druckzeit und Filamentmenge,
+- falls ein Material, das weder eingelegt noch im Lager ist, besser wäre: welches er nachkaufen sollte und warum,
 - dass „An PrusaSlicer senden“ unten auf der Seite PrusaSlicer mit Modell und Einstellungen öffnet und er dort nur noch kontrolliert und auf „Jetzt slicen“ klickt.
 
 Auf der Seite sieht Frank das schwenkbare Modell mit den Buchstaben an den Maßlinien. Ein Klick auf einen Buchstaben springt ins zugehörige Feld, ein Feld hebt seine Linie hervor.
