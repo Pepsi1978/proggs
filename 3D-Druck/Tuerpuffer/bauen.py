@@ -145,11 +145,23 @@ def massblatt(p):
         xf = sg * (D / 2 - P)
         g.linie(X(xf), Y(H), X(xf), Y(H + E), "#555", 1.5)
     g.rechteck(X(-A / 2), Y(B), A * s, B * s, fuell="#cfd5dd")
+    # Hohlraum (gestrichelt), hinten mit 45°-Dach
+    hohl = p.get("hohl", False)
+    if hohl:
+        hx = A / 2 - p["wand_seite"]
+        hz0, hz1 = p["wand_unten"], C - p["wand_oben"]
+        hy0, hy1 = p["wand_vorne"], B - p["wand_hinten"]
+        ht = min(hx, (hz1 - hz0) / 2)
+        hohl = hx > 1 and hz1 - hz0 > 1 and hy1 - hy0 > ht + 1
+    if hohl:
+        g.poly([(X(-hx), Y(hy0)), (X(hx), Y(hy0)), (X(hx), Y(hy1 - ht)), (X(hx - ht), Y(hy1)),
+                (X(-hx + ht), Y(hy1)), (X(-hx), Y(hy1 - ht))], fuell="#ffffff", rand="#5f6b7a",
+               breite=1.8, strich="7,5")
     for sg in (-1, 1):
         g.kreis(X(N + sg * J / 2), Y(M), K / 2 * s, rand="#c62828", breite=2.5, strich="6,4")
         g.linie(X(N + sg * J / 2) - 12, Y(M), X(N + sg * J / 2) + 12, Y(M), "#c62828", 1)
         g.linie(X(N + sg * J / 2), Y(M) - 12, X(N + sg * J / 2), Y(M) + 12, "#c62828", 1)
-    g.text(X(0), Y(B / 2), "Block", 24, "#555")
+    g.text(X(0), Y(B / 2), "Block" if not p.get("hohl") else "Hohlraum", 22, "#555")
     g.text(X(0), fy - 20, "▼ vorne (glatt)", 20, "#555")
     g.mass(X(-A / 2), Y(B), X(A / 2), Y(B), -40, "A", de(A))
     g.mass(X(-A / 2), Y(B), X(-A / 2), Y(0), (D - A) / 2 * s + 200, "B", de(B), -1)
@@ -191,6 +203,9 @@ def massblatt(p):
         prof = [(0, 0), (D / 2, 0), (D / 2, G), (D / 2 - P, F), (0, F)]
         g.poly([(X2(sg * x), Z2(z)) for x, z in prof], fuell="#e8ebef")
     g.rechteck(X2(-A / 2), Z2(C), A * s, C * s, fuell="#cfd5dd")
+    if hohl:
+        g.rechteck(X2(-hx), Z2(hz1), 2 * hx * s, (hz1 - hz0) * s, fuell="#ffffff", rand="#5f6b7a",
+                   breite=1.8, strich="7,5")
     # Stifte
     lst = L - luft
     for sg in (-1, 1):
@@ -297,13 +312,38 @@ def massblatt(p):
     fy2 = zy + 44 + len(zeilen) * 46 + 20
     hinweise = [
         "Stifte: 8-kantig mit Widerhaken-Ringen, Spitze angeschrägt. Zu fest/zu locker: stift_uebermass in der .scad ändern.",
-        "Druck: liegend auf der Vorderseite (tuerpuffer_drucklage.stl), Stützen „nur auf dem Druckbett“ (unter den Stiften).",
-        "Material: PETG empfohlen, Stifte mit 100 % Füllung bzw. 4–5 Wänden.",
+    ]
+    if hohl:
+        hinweise += [
+            f"Hohlraum (gestrichelt): Wände {de(p['wand_seite'])} mm, Vorderseite {de(p['wand_vorne'])} mm massiv; "
+            "Stifte und Laschen massiv. Hinten 45°-Dach (ohne Stützen druckbar).",
+        ]
+    hinweise += [
+        "PrusaSlicer: liegend auf der Vorderseite (tuerpuffer_drucklage.stl), FÜLLUNG 100 %, "
+        "Stützen „nur auf dem Druckbett“.",
+        "Material: PETG. Gespart wird allein durch den Hohlraum – alles Gedruckte ist massiv.",
     ]
     for i, h in enumerate(hinweise):
         g.text(70, fy2 + i * 36, h, 21, "#444", anker="start")
     g.h = int(fy2 + len(hinweise) * 36 + 30)
     return g.svg().replace(f'height="{HH}"', f'height="{g.h}"').replace(f"0 0 {W} {HH}", f"0 0 {W} {g.h}")
+
+
+def volumen(stl, hohl=True):
+    """Volumen in cm³ aus einer ASCII-STL; hohl=False rendert vorher die massive Variante."""
+    if not hohl:
+        stl = AUS / "_massiv.stl"
+        lauf(["openscad", "-o", str(stl), "-D", "hohl=false", str(SCAD)])
+    v = [tuple(map(float, m)) for m in
+         re.findall(r"vertex\s+(\S+)\s+(\S+)\s+(\S+)", Path(stl).read_text())]
+    t = 0.0
+    for i in range(0, len(v), 3):
+        a, b, c = v[i:i + 3]
+        t += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+              + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
+    if not hohl:
+        stl.unlink()
+    return abs(t) / 1000
 
 
 # ---------------------------------------------------------------- Ablauf
@@ -340,6 +380,10 @@ const {{ chromium }} = require('playwright');
             "--projection=p", "--autocenter", "--viewall"]
     lauf(bild + ["--camera=0,0,0,55,0,25,0", "-o", str(AUS / "vorschau_oben.png"), str(SCAD)])
     lauf(bild + ["--camera=0,0,0,125,0,205,0", "-o", str(AUS / "vorschau_unten.png"), str(SCAD)])
+    lauf(bild + ["--render", "--camera=0,0,0,50,0,40,0", "-D", "schnitt=true", "-o", str(AUS / "vorschau_schnitt.png"), str(SCAD)])
+    voll, hohl = volumen(AUS / "tuerpuffer.stl", hohl=False), volumen(AUS / "tuerpuffer.stl")
+    print(f"Volumen: {hohl:.2f} cm³ ≈ {hohl * 1.27:.1f} g PETG bei 100 % Füllung "
+          f"(massiv wären es {voll:.2f} cm³ ≈ {voll * 1.27:.1f} g)")
     print("Fertig:", ", ".join(sorted(f.name for f in AUS.iterdir())))
 
 

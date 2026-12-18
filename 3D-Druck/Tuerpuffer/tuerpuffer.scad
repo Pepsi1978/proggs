@@ -1,6 +1,6 @@
 // =====================================================================
 //  Türpuffer / Türstopper – parametrische CAD-Vorlage (OpenSCAD)
-//  Version 1.3.0 · Stand 18.12.2026, 12:30 Uhr
+//  Version 1.4.0 · Stand 18.12.2026, 12:38 Uhr
 //
 //  Nachbau des grauen Doppel-Türdämpfers, aber:
 //   - vorne OHNE die zwei Stößel (glatte Front, massiver Block)
@@ -48,9 +48,20 @@ stift_ring_hoehe    = 1.40;  // Höhe eines Widerhaken-Rings
 stift_spitze        = 1.00;  // Einführschräge an der Spitze
 stift_schaft_glatt  = 0.60;  // glattes Stück direkt unter der Lasche
 
+/* [Hohlraum – spart Filament, Wände bleiben massiv] */
+hohl                = true;  // true = Block innen hohl
+wand_seite          = 2.4;   // Wandstärke links/rechts
+wand_unten          = 2.4;   // Wandstärke zur Auflagefläche (Brett)
+wand_oben           = 2.4;   // Wandstärke Oberseite
+wand_vorne          = 4.0;   // Wandstärke Vorderseite, massiv (hier schlägt die Tür an)
+wand_hinten         = 2.4;   // Wandstärke Rückseite
+// Der Hohlraum endet hinten mit 45°-Dach, damit er stehend ohne Stützen druckbar ist.
+// Stifte und Laschen bleiben komplett massiv. Im Slicer 100 % Füllung wählen: gespart wird nur durch den Hohlraum.
+
 /* [Sonstiges] */
 kanten_radius       = 0.8;   // Rundung der senkrechten Blockkanten (0 = scharf)
 druck_lage          = false; // true = für den Druck gedreht (Vorderseite aufs Druckbett)
+schnitt             = false; // nur Vorschau: rechte Hälfte weggeschnitten, Hohlraum sichtbar
 $fn                 = 48;
 
 // ---------------------------------------------------------------------
@@ -140,10 +151,30 @@ module duebelstift() {
     rotate_extrude($fn = stift_kanten > 2 ? stift_kanten : $fn) polygon(pts);
 }
 
+// Innerer Hohlraum, hinten mit 45°-Dach (in Drucklage oben: selbsttragend)
+hr_x  = A_gehaeuse_breite/2 - wand_seite;              // halbe Breite
+hr_z0 = wand_unten;
+hr_z1 = C_gehaeuse_hoehe - wand_oben;
+hr_y0 = wand_vorne;
+hr_y1 = B_gehaeuse_tiefe - wand_hinten;
+hr_t  = min(hr_x, (hr_z1 - hr_z0) / 2);               // Länge der Dachschräge
+hohl_ok = hohl && hr_x > 1 && hr_z1 - hr_z0 > 1 && hr_y1 - hr_y0 > hr_t + 1;
+
+module hohlraum() {
+    e = 0.01;
+    hull() {
+        translate([-hr_x, hr_y0, hr_z0]) cube([2*hr_x, hr_y1 - hr_t - hr_y0, hr_z1 - hr_z0]);
+        translate([-(hr_x - hr_t) - e, hr_y1 - e, hr_z0 + hr_t - e])
+            cube([2*(hr_x - hr_t) + 2*e, e, (hr_z1 - hr_z0) - 2*hr_t + 2*e]);
+    }
+}
+
 module tuerpuffer() {
     union() {
-        gehaeuse();
-        laschen();
+        difference() {
+            union() { gehaeuse(); laschen(); }
+            if (hohl_ok) hohlraum();
+        }
         for (s = [-1, 1])
             translate([N_loch_versatz_x + s * J_loch_abstand/2, M_loch_von_vorne, 0])
                 duebelstift();
@@ -157,5 +188,7 @@ if (druck_lage)
     // Vorderseite nach unten aufs Druckbett: Stifte liegen dann waagerecht
     // und werden entlang der Fasern gedruckt (viel bruchfester).
     rotate([90, 0, 0]) tuerpuffer();
+else if (schnitt)
+    difference() { tuerpuffer(); translate([0, -50, -50]) cube(200); }
 else
     tuerpuffer();
