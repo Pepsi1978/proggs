@@ -460,8 +460,9 @@ Nach dem sehr ausführlichen Review (macOS 1.0.98):
 * Bewusst belassen: Kimis `install.sh` läuft ohne eigene Prüfsumme, wie der Windows-Weg (`install.ps1` per `irm | iex`); es ist der offizielle Herstellerweg, die Rückfrage nennt den Befehl.
 
 **Nur am Mac (1.0.100/1.0.101, 17.12.2026): Jarvis-Reiter „Manuelle Updates“.** `Fernsteuerung` meldet unter `werkzeuge` alle Karten des Katalogs und kennt den
-Auftrag `manuell` mit `id` (`HauptViewModel.fernManuellPlan`, `manuellErgebnis`, `ProgrammViewModel.manuellHindernis`). Unter Windows erst sinnvoll, wenn
-Relay und PC-Brücke einen Windows-Weg haben (siehe UpdateZentrale/README.md, „Offen“).
+Auftrag `manuell` mit `id` (`HauptViewModel.fernManuellPlan`, `manuellErgebnis`, `ProgrammViewModel.manuellHindernis`). Der App-Teil steht
+seit Windows 1.3.162 auch in der Windows-UpdateZentrale (samt den Review-Befunden aus 1.0.101); offen bleibt dort die Strecke über
+Relay und PC-Brücke (siehe UpdateZentrale/README.md, „Offen“).
 
 ### UpdateZentrale-Optimierer, 17.12.2026 (macOS 1.0.102/1.0.103, Windows 1.3.160/1.3.161)
 

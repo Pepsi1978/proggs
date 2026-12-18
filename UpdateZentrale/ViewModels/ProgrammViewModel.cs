@@ -170,7 +170,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
     }
 
     /// <summary>A session has this update; after this time it counts as ended, the same as an OpenCode session.</summary>
-    public bool UpdateUebergeben => _einstellungen.Fuer(Eintrag.Id).UpdateUebergebenAm is { } am
+    // Read only: Fuer() would add an entry for every program on each status write (the remote state asks every second).
+    public bool UpdateUebergeben => _einstellungen.Programme.TryGetValue(Eintrag.Id, out var pe) && pe.UpdateUebergebenAm is { } am
                                     && DateTime.Now - am < Providers.OpenCodeSitzungAktualisierer.Sperrzeit;
 
     /// <summary>Not for the OpenCode card: its normal update already is such a session, with its own lock.</summary>

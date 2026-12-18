@@ -326,7 +326,7 @@ sichtbaren Fenster, nie aus der versteckten Anmeldeprüfung. Texte sagen „am P
 |---|---|
 | 1.0.100/1.0.101 Jarvis-Reiter „Manuelle Updates“: Auftrag `manuell` mit `id` und `bestaetigt` startet ein Werkzeug auch ohne offenes Update; `stand.json` meldet unter `werkzeuge` jede Karte mit `hindernis` und `zuletzt` | ✅ 1.3.162 App-Teil: `Fernsteuerung` (`manuell`, `werkzeuge`, „unklar“ nach Neustart der App), `HauptViewModel.FernManuellPlan`/`ManuellErgebnis`, `ProgrammViewModel.ManuellHindernis`. Eigene Werkzeuge laufen wie „Manuell starten“, alle anderen nur, was wirklich neu ist; CLI-kritisch ohne `bestaetigt` wird abgewiesen |
 | 1.0.101 Manueller Start ohne offenes Update, abgelehnt oder nichts zu tun: Karte bleibt beim Befund der Vorprüfung | ✅ 1.3.162 im Update-Kern der Karte, gilt auch für den Knopf „Manuell starten“ |
-| 1.0.101 Homebrew-Katalog vor dem Einzellauf auffrischen (`brew update`) | nicht nötig: winget frischt seine Quelle selbst auf (Standard alle 5 Minuten), die Gesamtprüfung tut nichts zusätzlich |
+| 1.0.101 Homebrew-Katalog vor dem Einzellauf auffrischen (`brew update`) | nicht nötig: winget frischt seine Quelle selbst auf, und die gemeinsame `winget list` der Gesamtprüfung gilt höchstens 90 s (`SammelGueltig`), danach fragt der Einzellauf winget neu; einen tagealten Katalog wie bei brew gibt es nicht |
 | 1.0.69/1.0.70, 1.0.54/1.0.55, 1.0.52/1.0.53, 1.0.64/1.0.65, 1.0.79–1.0.81 | schon in den Läufen davor abgehakt (siehe oben) |
 
 **Offen** bleibt die Strecke von Jarvis bis zum Ordner, sie liegt außerhalb der UpdateZentrale:
