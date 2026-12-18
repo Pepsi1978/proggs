@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { zusammenfuehren } from "../seite/kern.js";
 import { abgleichStarten, hatDruckerId } from "./lib/abgleich.mjs";
+import { jarvis, jarvisAdresse } from "./lib/jarvis.mjs";
 import { druckdatei } from "./lib/druckdatei.mjs";
 import { auftragLesen, dateiStand, modellLaden, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
 import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen, PROJEKTE } from "./lib/prusa.mjs";
@@ -96,6 +97,25 @@ async function aufrufer() {
   const url = `http://127.0.0.1:${zustand.port}/${zustand.token}/`;
   console.log(`SEITE: ${url}`);
   console.log("Die Seite lädt Änderungen an modell.mjs und auftrag.json von selbst nach.");
+  // Am Rechner begonnenes Projekt (ohne DRUCKER-ID): einmal ein Teil im Drucker-Skill anlegen, damit Frank auch dieses
+  // Modell im Handy sieht. Die Kennung kommt in auftrag.json; ab dann läuft der Abgleich wie bei Aufträgen aus dem Handy.
+  if (!hatDruckerId(ordner) && !schalter.has("--ohne-jarvis") && jarvisAdresse()) {
+    try {
+      const quelle = fs.readFileSync(path.join(ordner, "modell.mjs"), "utf8");
+      const name = (/export const name = "((?:[^"\\]|\\.)*)"/.exec(quelle)?.[1] || path.basename(ordner)).replace(/\\"/g, '"');
+      const datei = /export const netzDatei = "([^"]+)"/.exec(quelle)?.[1];
+      const { daten } = await jarvis("drucker_teil_anlegen", { name, beschreibung: datei ? `Fertige Datei ${datei}, am Rechner mit dem CAD Skill begonnen.` : "Am Rechner mit dem CAD Skill begonnen." });
+      const id = String(daten?.drucker_id || "");
+      if (!/^[A-Za-z0-9]{6,40}$/.test(id)) throw new Error("Jarvis hat keine DRUCKER-ID geliefert.");
+      // auftrag.json frisch lesen und nur drucker_id ergänzen, alles andere bleibt.
+      const auftragDatei = path.join(ordner, "auftrag.json");
+      jsonSchreiben(auftragDatei, { ...(jsonLesen(auftragDatei) || {}), drucker_id: id });
+      console.log(`JARVIS: Teil „${name}“ im Drucker-Skill angelegt (DRUCKER-ID ${id}).`);
+    } catch (e) {
+      const grund = /gibt es nicht/.test(e.message) && /Werkzeug|drucker_teil_anlegen/.test(e.message) ? "Jarvis auf dem Handy ist zu alt (Werkzeug drucker_teil_anlegen fehlt)." : e.message;
+      console.log(`JARVIS: Teil nicht angelegt. ${grund} Beim nächsten Start von seite.mjs wird es erneut versucht.`);
+    }
+  }
   if (hatDruckerId(ordner)) {
     // Projekt aus dem Drucker-Skill im Handy: Modell und Maße sofort an Jarvis schicken und das Ergebnis melden.
     try {
