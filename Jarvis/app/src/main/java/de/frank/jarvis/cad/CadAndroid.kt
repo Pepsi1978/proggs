@@ -48,6 +48,11 @@ object CadSpeicher {
     fun ordner(c: Context, id: String) = File(wurzel(c), id)
     fun fotoOrdner(c: Context, id: String) = File(ordner(c, id), "fotos").apply { mkdirs() }
     fun foto(c: Context, id: String, name: String) = File(fotoOrdner(c, id), name)
+    fun dateiOrdner(c: Context, id: String) = File(ordner(c, id), "dateien").apply { mkdirs() }
+    fun datei(c: Context, id: String, name: String) = File(dateiOrdner(c, id), name)
+
+    /** Fertige 3D-Dateien, die der CAD Skill übernimmt (3MF, STEP und AMF wandelt er über PrusaSlicer, ZIP packt er aus). */
+    val DREI_D = setOf("stl", "3mf", "obj", "step", "stp", "amf", "zip")
 
     fun alle(c: Context): List<Entwurf> = wurzel(c).listFiles()?.mapNotNull { laden(c, it.name) }?.sortedByDescending { it.geaendert }.orEmpty()
 
@@ -92,10 +97,14 @@ object CadSpeicher {
      */
     fun fotosDazu(c: Context, id: String, uris: List<Uri>, unvollstaendig: () -> Unit = {}) {
         hintergrund.launch {
-            val namen = uris.mapNotNull { fotoUebernehmen(c, id, it) }
-            if (namen.isNotEmpty()) aendern(c, id) { it.copy(fotos = it.fotos + namen, geaendert = System.currentTimeMillis()) }
+            // Bilder werden Fotos, fertige 3D-Dateien (Dateiauswahl, etwa ein Download von Printables) kommen zu den Dateien.
+            val fotos = mutableListOf<String>()
+            val dateien = mutableListOf<String>()
+            uris.forEach { u -> uebernehmen(c, id, u)?.let { (istFoto, name) -> if (istFoto) fotos += name else dateien += name } }
+            if (fotos.isNotEmpty() || dateien.isNotEmpty())
+                aendern(c, id) { it.copy(fotos = it.fotos + fotos, dateien = it.dateien + dateien, geaendert = System.currentTimeMillis()) }
             CadAuswertung.geaendert()
-            if (namen.size < uris.size) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { unvollstaendig() }
+            if (fotos.size + dateien.size < uris.size) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { unvollstaendig() }
         }
     }
 
@@ -109,13 +118,28 @@ object CadSpeicher {
     fun loeschen(c: Context, id: String) { geloescht += id; ordner(c, id).deleteRecursively() }
 
     /** Übernimmt ein Foto (aufrecht gedreht, verkleinert wie Chat-Anhänge) in den Fotoordner des Entwurfs; liefert den Dateinamen. */
-    fun fotoUebernehmen(c: Context, id: String, uri: Uri): String? {
+    fun fotoUebernehmen(c: Context, id: String, uri: Uri): String? = uebernehmen(c, id, uri)?.takeIf { it.first }?.second
+
+    /**
+     * Übernimmt ein Foto oder eine fertige 3D-Datei ([DREI_D]) in den Entwurf; liefert (istFoto, Dateiname), null bei anderen Dateien.
+     * Die 3D-Datei behält ihren Originalnamen (ohne den Zeitstempel davor), damit der CAD Skill und Frank sie wiedererkennen.
+     */
+    fun uebernehmen(c: Context, id: String, uri: Uri): Pair<Boolean, String>? {
         val a = de.frank.jarvis.data.Anhaenge.uebernehmen(c, uri) ?: return null
-        if (!a.istBild) { a.datei.delete(); return null }
+        if (!a.istBild) {
+            val endung = a.datei.extension.lowercase()
+            if (endung !in DREI_D) { a.datei.delete(); return null }
+            val roh = a.datei.name.replaceFirst(Regex("^\\d+_"), "")
+            val name = generateSequence(1) { it + 1 }.map { n -> if (n == 1) roh else roh.substringBeforeLast('.') + "_$n.$endung" }
+                .first { !datei(c, id, it).exists() }
+            val ziel = datei(c, id, name)
+            if (!a.datei.renameTo(ziel)) { a.datei.copyTo(ziel, true); a.datei.delete() }
+            return false to name
+        }
         val name = "foto_${System.currentTimeMillis()}_${(100..999).random()}.jpg"
         val ziel = foto(c, id, name)
         if (!a.datei.renameTo(ziel)) { a.datei.copyTo(ziel, true); a.datei.delete() }
-        return name
+        return true to name
     }
 }
 
@@ -322,11 +346,12 @@ object CadExport {
      * Auftragstext für den CAD Skill im CLI (Claude Code oder Codex): Fotos hängen am Auftrag, die Beschreibung steht darin.
      * Die DRUCKER-ID verbindet die Sitzung mit diesem Entwurf: Über sie kommen Modell und Maße zurück.
      */
-    fun cadSkillAuftrag(e: Entwurf, beschreibung: String, fotos: Int): String {
+    fun cadSkillAuftrag(e: Entwurf, beschreibung: String, fotos: Int, dateien: List<String> = emptyList()): String {
         val b = StringBuilder()
         b.append("Das ist keine App-Änderung, sondern eine Arbeit am Rechner mit PrusaSlicer: Nutze den Skill „cad-skill“ (CAD Skill) und konstruiere daraus ein druckfertiges, maßgenaues Teil.\n")
         b.append("Teil: ").append(e.name).append("\nDRUCKER-ID: ").append(e.id).append("\n")
-        b.append(if (fotos > 0) "Angehängt: $fotos Foto(s) des Teils aus dem Drucker-Skill von Jarvis.\n" else "Ohne Fotos, nur nach Beschreibung.\n")
+        b.append(if (fotos > 0) "Angehängt: $fotos Foto(s) des Teils aus dem Drucker-Skill von Jarvis.\n" else if (dateien.isEmpty()) "Ohne Fotos, nur nach Beschreibung.\n" else "")
+        if (dateien.isNotEmpty()) b.append(FERTIGE_DATEI.format(dateien.joinToString(", ")))
         b.append("Rechner: nur einer mit PrusaSlicer (Mac, Windows-PC, Power-PC). Fehlt PrusaSlicer hier, melde das als Fehler, statt ohne ihn weiterzumachen.\n")
         b.append("Beschreibung von Frank: ").append(beschreibung.trim().ifEmpty { "(keine, siehe Fotos)" }).append("\n")
         val alt = e.sendungen.filter { it.text.isNotBlank() }
@@ -338,10 +363,16 @@ object CadExport {
     }
 
     /** Ergänzung zu einem schon abgeschickten Teil, als Nachtrag in dieselbe Sitzung. */
-    fun cadSkillNachtrag(e: Entwurf, beschreibung: String, fotos: Int): String =
+    fun cadSkillNachtrag(e: Entwurf, beschreibung: String, fotos: Int, dateien: List<String> = emptyList()): String =
         "Ergänzung aus dem Drucker-Skill von Jarvis zum Teil „${e.name}“ (DRUCKER-ID: ${e.id}), weiter mit dem Skill „cad-skill“: " +
-            beschreibung.trim().ifEmpty { "siehe die neuen Fotos" } + (if (fotos > 0) " ($fotos neue(s) Foto(s) angehängt)" else "") +
+            beschreibung.trim().ifEmpty { if (dateien.isNotEmpty()) "siehe die angehängte(n) Datei(en)" else "siehe die neuen Fotos" } +
+            (if (fotos > 0) " ($fotos neue(s) Foto(s) angehängt)" else "") +
+            (if (dateien.isNotEmpty()) ". " + FERTIGE_DATEI.format(dateien.joinToString(", ")).trim() else "") +
             ". Danach das geänderte Modell wieder mit drucker_modell_senden an Jarvis zurückschicken."
+
+    /** Hinweis für den CAD Skill zu angehängten fertigen 3D-Dateien (%s = Dateinamen). */
+    private const val FERTIGE_DATEI = "Angehängt als fertige 3D-Datei (heruntergeladen, etwa von Printables): %s. Übernimm sie mit scripts/neu.mjs als fertige Datei " +
+        "(STL und OBJ direkt, 3MF, STEP und AMF über PrusaSlicer als STL, ZIP auspacken); konstruiere das Teil nicht neu, außer die Beschreibung verlangt Änderungen.\n"
 
     private const val RUECKWEG = "Rückweg (MCP-Server „jarvis“): Bereite das Modell für PrusaSlicer auf und schicke gleichzeitig die 3D-Druckdatei (3MF oder STL, " +
         "Millimeter, unverschobenes Modell-Koordinatensystem) mit den Maßen A, B, C … samt ihren Maßlinien über drucker_modell_senden mit dieser DRUCKER-ID zurück. " +

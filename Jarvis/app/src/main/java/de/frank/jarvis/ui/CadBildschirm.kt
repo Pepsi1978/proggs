@@ -207,7 +207,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     // Kamera und Galerie liefern in diesen Entwurf, solange er offen ist (nicht in den Chat).
     DisposableEffect(id) {
         // Galerie (und ein einzelnes Kamerafoto) liefern in dieses Teil; die Serienfotos schreibt die Kamera selbst hinein (MainActivity).
-        vm.anhangUmleitung = { uris -> CadSpeicher.fotosDazu(app, id, uris) { vm.meldung = "Nicht jedes Foto ließ sich übernehmen." } }
+        vm.anhangUmleitung = { uris -> CadSpeicher.fotosDazu(app, id, uris) { vm.meldung = "Nicht jede Datei ließ sich übernehmen. Möglich sind Fotos und 3D-Dateien (STL, 3MF, OBJ, STEP, AMF, ZIP)." } }
         onDispose {
             vm.anhangUmleitung = null
             // Läuft noch die Aufnahme der Beschreibung: beenden, das Gesprochene kommt beim nächsten Öffnen ins Feld.
@@ -250,7 +250,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // ---- Name und Fotos
                 if (bearbeitbar) Eingabe(entwurf.name, { n -> aendern { it.copy(name = n.take(60)) } }, "Name des Teils", Modifier.fillMaxWidth())
-                Abschnitt("Fotos (${entwurf.fotos.size})") {
+                Abschnitt(if (entwurf.dateien.isEmpty()) "Fotos (${entwurf.fotos.size})" else "Fotos (${entwurf.fotos.size}) und 3D-Dateien (${entwurf.dateien.size})") {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         entwurf.fotos.forEach { n ->
                             Box {
@@ -263,12 +263,32 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                             }
                         }
                     }
+                    // Fertige 3D-Dateien (etwa von Printables heruntergeladen): gehen beim Abschicken mit an den CAD Skill.
+                    entwurf.dateien.forEach { n ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(f.flaeche).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.ViewInAr, null, tint = f.primaer, modifier = Modifier.size(22.dp))
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(n, color = f.text, fontSize = 14.sp, maxLines = 2)
+                                val groesse = remember(n) { CadSpeicher.datei(app, id, n).length() }
+                                Text(n.substringAfterLast('.').uppercase() + " · " + (if (groesse >= 1_048_576) "%.1f MB".format(Locale.GERMANY, groesse / 1_048_576.0) else "${(groesse + 1023) / 1024} KB") +
+                                    (if (n in entwurf.fotosGesendet) " · abgeschickt" else ""), color = f.textSchwach, fontSize = 12.sp)
+                            }
+                            if (bearbeitbar) Box(Modifier.size(32.dp).clip(CircleShape).antippen {
+                                aendern { it.copy(dateien = it.dateien - n) }; CadSpeicher.hintergrund.launch { CadSpeicher.datei(app, id, n).delete() }
+                            }.semantics { contentDescription = "Datei entfernen" }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Close, null, tint = f.textLeise, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
                     if (bearbeitbar) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Knopf("Fotos aufnehmen", Modifier.weight(1f), icon = Icons.Rounded.PhotoCamera) { vm.kameraSerieStarten(id) }
                         Knopf("Galerie", Modifier.weight(1f), icon = Icons.Rounded.PhotoLibrary, haupt = false) { vm.fotosAnfragen() }
+                        Knopf("Datei", Modifier.weight(1f), icon = Icons.Rounded.ViewInAr, haupt = false) { vm.dateienAnfragen() }
                     }
                     Text("Serienfotos: Nach jedem Foto öffnet sich die Kamera gleich wieder. Einfach weiter fotografieren und am Ende mit Zurück schließen. " +
-                        "Mehrere Blickwinkel: schräg von oben, seitlich, von unten. Ein Lineal oder eine Münze daneben hilft beim Schätzen.", color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                        "Mehrere Blickwinkel: schräg von oben, seitlich, von unten. Ein Lineal oder eine Münze daneben hilft beim Schätzen. " +
+                        "Datei: eine heruntergeladene 3D-Datei (etwa von Printables: STL, 3MF, OBJ, STEP, AMF oder ZIP) wählen, der CAD Skill übernimmt sie und wandelt sie für PrusaSlicer um.", color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
 
                 // ---- Beschreibung (einsprechen oder tippen)
@@ -304,7 +324,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                 if (bearbeitbar) Abschnitt(if (entwurf.sendungen.isEmpty()) "Abschicken" else "Ergänzung abschicken") {
                     val erstmals = entwurf.sendungen.isEmpty()
                     val neueFotos = entwurf.fotos.filter { it !in entwurf.fotosGesendet }
-                    val leer = entwurf.beschreibung.isBlank() && (if (erstmals) entwurf.fotos.isEmpty() else neueFotos.isEmpty())
+                    val neueDateien = entwurf.dateien.filter { it !in entwurf.fotosGesendet }
+                    val leer = entwurf.beschreibung.isBlank() && (if (erstmals) entwurf.fotos.isEmpty() && entwurf.dateien.isEmpty() else neueFotos.isEmpty() && neueDateien.isEmpty())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Geht an:", color = f.textLeise, fontSize = 13.sp)
                         CadChip("Claude Code", cli == "claude") { cli = "claude"; prefs.edit().putString("cli", "claude").apply() }
@@ -319,6 +340,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         val stand = entwurf
                         val text = stand.beschreibung.trim()
                         fun dateien(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
+                        fun dreiD(namen: List<String>) = namen.map { CadSpeicher.datei(app, id, it) }.filter { it.isFile }
+                        val neuDreiD = neueDateien
                         // Vermerkt die Sendung am Teil; läuft im Hintergrund weiter, denn das Abschicken wechselt ins Gespräch.
                         fun vermerken(gespraech: String?, rolle: String, mitFotos: List<String>) {
                             // Leer = nichts gesendet (der Auftrag steht nur im Eingabefeld): Das Teil gilt dann nicht als abgeschickt.
@@ -327,19 +350,21 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                             CadSpeicher.hintergrund.launch {
                                 CadSpeicher.aendern(app, id) { a ->
                                     a.copy(beschreibung = if (a.beschreibung.trim() == text) "" else a.beschreibung,
-                                        sendungen = a.sendungen + Verlaufseintrag(rolle, text.ifEmpty { "${mitFotos.size} Foto(s) ohne Text" }, jetzt),
+                                        sendungen = a.sendungen + Verlaufseintrag(rolle, text.ifEmpty { if (mitFotos.any { it in stand.dateien }) "3D-Datei(en) ohne Text" else "${mitFotos.size} Foto(s) ohne Text" }, jetzt),
                                         fotosGesendet = a.fotosGesendet + mitFotos, gespraech = gespraech, geaendert = jetzt)
                                 }
                                 CadAuswertung.geaendert()
                             }
                         }
-                        val neuerAuftrag = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, dateien(stand.fotos).size), dateien(stand.fotos), cli) }
-                        if (erstmals || stand.gespraech.isEmpty()) vermerken(neuerAuftrag(), "auftrag", stand.fotos)
+                        val neuerAuftrag = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, dateien(stand.fotos).size, dreiD(stand.dateien).map { it.name }),
+                            dateien(stand.fotos) + dreiD(stand.dateien), cli) }
+                        if (erstmals || stand.gespraech.isEmpty()) vermerken(neuerAuftrag(), "auftrag", stand.fotos + stand.dateien)
                         else {
                             sendet = true
-                            vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, dateien(neueFotos).size), dateien(neueFotos), ersatz = neuerAuftrag) { g, nachtrag ->
+                            vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, dateien(neueFotos).size, dreiD(neuDreiD).map { it.name }),
+                                dateien(neueFotos) + dreiD(neuDreiD), ersatz = neuerAuftrag) { g, nachtrag ->
                                 sendet = false
-                                vermerken(g, if (nachtrag) "nachtrag" else "auftrag", if (nachtrag) neueFotos else stand.fotos)
+                                vermerken(g, if (nachtrag) "nachtrag" else "auftrag", if (nachtrag) neueFotos + neuDreiD else stand.fotos + stand.dateien)
                                 if (g != null && nachtrag) vm.meldung = "Die Ergänzung ist beim CAD Skill."
                             }
                         }
@@ -349,7 +374,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         Text("Ergänzung wird gesendet …", color = f.text, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
                     }
                     Text(when {
-                        erstmals -> "Fotos und Beschreibung gehen als Auftrag an den CAD Skill im CLI. Jarvis wechselt dafür ins Gespräch der Sitzung; das fertige 3D-Modell erscheint danach hier beim Teil."
+                        erstmals -> "Fotos, 3D-Dateien und Beschreibung gehen als Auftrag an den CAD Skill im CLI. Jarvis wechselt dafür ins Gespräch der Sitzung; das fertige 3D-Modell erscheint danach hier beim Teil."
                         entwurf.modell == null -> "Abgeschickt. Das 3D-Modell erscheint hier, sobald der CAD Skill es zurückschickt. Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung."
                         else -> "Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung; danach kommt das geänderte Modell zurück."
                     }, color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))

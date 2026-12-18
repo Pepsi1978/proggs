@@ -224,6 +224,8 @@ data class Entwurf(
     val geaendert: Long = erstellt,
     /** Dateinamen im Fotoordner des Entwurfs, in Aufnahmereihenfolge. */
     val fotos: List<String> = emptyList(),
+    /** Fertige 3D-Dateien (etwa von Printables heruntergeladen: STL, 3MF, OBJ, STEP, AMF, ZIP) im Dateiordner des Entwurfs. */
+    val dateien: List<String> = emptyList(),
     val bauplan: Bauplan? = null,
     val masse: List<Mass> = emptyList(),
     val erkannt: String = "",
@@ -280,6 +282,7 @@ data class Entwurf(
     fun json(): JSONObject = JSONObject()
         .put("format", 1).put("id", id).put("name", name).put("erstellt", erstellt).put("geaendert", geaendert)
         .put("fotos", JSONArray(fotos))
+        .put("dateien", JSONArray(dateien))
         .put("bauplan", bauplan?.json() ?: JSONObject.NULL)
         .put("masse", JSONArray(masse.map { it.json() }))
         .put("erkannt", erkannt)
@@ -302,6 +305,7 @@ data class Entwurf(
             erstellt = o.optLong("erstellt"),
             geaendert = o.optLong("geaendert"),
             fotos = (o.optJSONArray("fotos") ?: JSONArray()).strings(),
+            dateien = (o.optJSONArray("dateien") ?: JSONArray()).strings(),
             bauplan = o.optJSONObject("bauplan")?.let { runCatching { Bauplan.aus(it) }.getOrNull() },
             masse = (o.optJSONArray("masse") ?: JSONArray()).objekte().map { Mass.aus(it) },
             erkannt = o.optString("erkannt"),
