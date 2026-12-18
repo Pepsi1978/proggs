@@ -97,25 +97,7 @@ async function aufrufer() {
   const url = `http://127.0.0.1:${zustand.port}/${zustand.token}/`;
   console.log(`SEITE: ${url}`);
   console.log("Die Seite lädt Änderungen an modell.mjs und auftrag.json von selbst nach.");
-  // Am Rechner begonnenes Projekt (ohne DRUCKER-ID): einmal ein Teil im Drucker-Skill anlegen, damit Frank auch dieses
-  // Modell im Handy sieht. Die Kennung kommt in auftrag.json; ab dann läuft der Abgleich wie bei Aufträgen aus dem Handy.
-  if (!hatDruckerId(ordner) && !schalter.has("--ohne-jarvis") && jarvisAdresse()) {
-    try {
-      const quelle = fs.readFileSync(path.join(ordner, "modell.mjs"), "utf8");
-      const name = (/export const name = "((?:[^"\\]|\\.)*)"/.exec(quelle)?.[1] || path.basename(ordner)).replace(/\\"/g, '"');
-      const datei = /export const netzDatei = "([^"]+)"/.exec(quelle)?.[1];
-      const { daten } = await jarvis("drucker_teil_anlegen", { name, beschreibung: datei ? `Fertige Datei ${datei}, am Rechner mit dem CAD Skill begonnen.` : "Am Rechner mit dem CAD Skill begonnen." });
-      const id = String(daten?.drucker_id || "");
-      if (!/^[A-Za-z0-9]{6,40}$/.test(id)) throw new Error("Jarvis hat keine DRUCKER-ID geliefert.");
-      // auftrag.json frisch lesen und nur drucker_id ergänzen, alles andere bleibt.
-      const auftragDatei = path.join(ordner, "auftrag.json");
-      jsonSchreiben(auftragDatei, { ...(jsonLesen(auftragDatei) || {}), drucker_id: id });
-      console.log(`JARVIS: Teil „${name}“ im Drucker-Skill angelegt (DRUCKER-ID ${id}).`);
-    } catch (e) {
-      const grund = /gibt es nicht/.test(e.message) && /Werkzeug|drucker_teil_anlegen/.test(e.message) ? "Jarvis auf dem Handy ist zu alt (Werkzeug drucker_teil_anlegen fehlt)." : e.message;
-      console.log(`JARVIS: Teil nicht angelegt. ${grund} Beim nächsten Start von seite.mjs wird es erneut versucht.`);
-    }
-  }
+  await teilInJarvis(ordner);
   if (hatDruckerId(ordner)) {
     // Projekt aus dem Drucker-Skill im Handy: Modell und Maße sofort an Jarvis schicken und das Ergebnis melden.
     try {
@@ -397,3 +379,76 @@ else
     console.error(`FEHLER: ${e.message}`);
     process.exit(1);
   });
+
+/**
+ * Am Rechner begonnenes Projekt (ohne DRUCKER-ID): einmal ein Teil im Drucker-Skill von Jarvis anlegen, damit Frank auch
+ * dieses Modell im Handy sieht. Der Stand liegt zusätzlich in .jarvis-teil.json (Projektschlüssel, Kennung, abgewählt):
+ * Schreibt der Agent auftrag.json ohne drucker_id neu, kommt die Kennung von dort zurück, statt ein zweites Teil anzulegen.
+ */
+async function teilInJarvis(ordner) {
+  const merkDatei = path.join(ordner, ".jarvis-teil.json");
+  const merk = jsonLesen(merkDatei, {}) || {};
+  if (schalter.has("--ohne-jarvis") && !merk.aus) jsonSchreiben(merkDatei, { ...merk, aus: true });
+  if (schalter.has("--ohne-jarvis") || merk.aus || !jarvisAdresse()) return;
+  const auftragDatei = path.join(ordner, "auftrag.json");
+  let auftrag = {};
+  if (fs.existsSync(auftragDatei)) {
+    try {
+      auftrag = JSON.parse(fs.readFileSync(auftragDatei, "utf8").replace(/^\uFEFF/, ""));
+    } catch (e) {
+      console.log(`JARVIS: Teil nicht angelegt, auftrag.json ist nicht lesbar (${e.message}). Datei reparieren und seite.mjs erneut starten.`);
+      return;
+    }
+    if (!auftrag || typeof auftrag !== "object" || Array.isArray(auftrag)) {
+      console.log("JARVIS: Teil nicht angelegt, auftrag.json enthält kein Objekt.");
+      return;
+    }
+  }
+  const schreiben = (id) => {
+    const neu = { ...auftrag, drucker_id: id };
+    const tmp = `${auftragDatei}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(neu, null, 2)}\n`);
+    fs.renameSync(tmp, auftragDatei);
+  };
+  if ("drucker_id" in auftrag) {
+    if (!/^[A-Za-z0-9]{6,40}$/.test(String(auftrag.drucker_id || "").trim())) console.log(`JARVIS: drucker_id in auftrag.json ist ungültig („${auftrag.drucker_id}“). Die DRUCKER-ID aus dem Auftrag eintragen.`);
+    return;
+  }
+  if (merk.drucker_id) {
+    schreiben(merk.drucker_id);
+    console.log(`JARVIS: drucker_id ${merk.drucker_id} wieder in auftrag.json eingetragen (fehlte nach dem Neuschreiben).`);
+    return;
+  }
+  // Nur ein Lauf legt an: Sperrdatei exklusiv; eine liegen gebliebene Sperre gilt nach zwei Minuten als frei.
+  const sperre = path.join(ordner, ".jarvis-teil.lock");
+  try {
+    if (fs.existsSync(sperre) && Date.now() - fs.statSync(sperre).mtimeMs > 120000) fs.rmSync(sperre, { force: true });
+    fs.closeSync(fs.openSync(sperre, "wx"));
+  } catch {
+    console.log("JARVIS: Ein anderer Start legt das Teil gerade an.");
+    return;
+  }
+  try {
+    const projekt = merk.projekt || crypto.randomUUID();
+    if (!merk.projekt) jsonSchreiben(merkDatei, { ...merk, projekt });
+    const quelle = fs.readFileSync(path.join(ordner, "modell.mjs"), "utf8");
+    const name = (/export const name = "((?:[^"\\]|\\.)*)"/.exec(quelle)?.[1] || path.basename(ordner)).replace(/\\"/g, '"');
+    const datei = /export const netzDatei = "([^"]+)"/.exec(quelle)?.[1];
+    const { daten } = await jarvis("drucker_teil_anlegen", {
+      name,
+      projekt,
+      ordner,
+      beschreibung: datei ? `Fertige Datei ${datei}, am Rechner mit dem CAD Skill begonnen.` : "Am Rechner mit dem CAD Skill begonnen.",
+    }, { zeitlimit: 60000 });
+    const id = String(daten?.drucker_id || "");
+    if (!/^[A-Za-z0-9]{6,40}$/.test(id)) throw new Error("Jarvis hat keine DRUCKER-ID geliefert.");
+    jsonSchreiben(merkDatei, { ...merk, projekt, drucker_id: id });
+    schreiben(id);
+    console.log(`JARVIS: Teil „${name}“ im Drucker-Skill angelegt (DRUCKER-ID ${id}).`);
+  } catch (e) {
+    const grund = /gibt es nicht|unbekannt/i.test(e.message) && /Werkzeug|drucker_teil_anlegen/.test(e.message) ? "Jarvis auf dem Handy ist zu alt (Werkzeug drucker_teil_anlegen fehlt)." : e.message;
+    console.log(`JARVIS: Teil nicht angelegt. ${grund} Beim nächsten Start von seite.mjs wird es erneut versucht (ohne doppeltes Teil).`);
+  } finally {
+    fs.rmSync(sperre, { force: true });
+  }
+}

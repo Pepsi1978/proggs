@@ -236,6 +236,11 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
         const pruef = crypto.createHash("sha1").update(id).update(JSON.stringify(masse)).update(dateiStand(ordner, "modell.mjs")).update(dateiStand(ordner, "auftrag.json"));
         if (netz) pruef.update(Buffer.from(netz.positionen.buffer, netz.positionen.byteOffset, netz.positionen.byteLength)).update(Buffer.from(netz.dreiecke.buffer, netz.dreiecke.byteOffset, netz.dreiecke.byteLength));
         const kennung = pruef.digest("hex") + (sendung ? `:${sendung.dateiname}` : ":ohne");
+        // Zu groß und noch nie ein Modell dort: Jarvis nähme die Maße ohne Modell nicht an. Nicht senden, nur abgleichen.
+        if (zuGross && !modellDort && kennung !== gesendet) {
+          console.error(new Date().toISOString(), "Jarvis:", zuGross);
+          gesendet = kennung;
+        }
         if (kennung !== gesendet && (netz || modellDort)) {
           // Die Druckdatei im Projektordner aktuell halten: Sie ist dieselbe, die an Jarvis geht.
           if (sendung?.ziel) fs.writeFileSync(sendung.ziel, sendung.datei);

@@ -101,4 +101,4 @@ Nur Werte eintragen, die vom Profil abweichen sollen. Was das Profil schon richt
 - `drucker` ist das Druckerprofil, das `profile.mjs` in der Zeile DRUCKERPROFIL nennt.
 - `begruendung` steht für Frank auf der Seite: zwei bis vier kurze Sätze, warum Material und Profil so gewählt sind.
 - Die Seite sendet erst, wenn `drucker`, `druckprofil` und `material` gültig sind.
-- Bei einem Auftrag aus dem Drucker-Skill in Jarvis kommt `"drucker_id": "<Kennung aus dem Auftrag>"` dazu. Damit gleicht der Helfer Modell und Maße mit dem Handy ab.
+- `"drucker_id"`: bei einem Auftrag aus Jarvis die Kennung aus dem Auftrag, sonst trägt `seite.mjs` sie selbst ein. Eine vorhandene `drucker_id` beim Neuschreiben von `auftrag.json` immer übernehmen. Damit gleicht der Helfer Modell und Maße mit dem Handy ab.

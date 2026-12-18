@@ -115,7 +115,7 @@ node scripts/pruefen.mjs <Ordner> --slicen
 node scripts/seite.mjs <Ordner>
 ```
 
-Das Skript startet einen kleinen Helfer im Hintergrund, öffnet die Seite im Browser und gibt ihre Adresse aus. **Jedes Projekt kommt auch in den Drucker-Skill von Jarvis**, auch wenn es am Rechner begonnen wurde (eigene Konstruktion oder fertige Datei): Fehlt `drucker_id` in `auftrag.json`, legt `seite.mjs` dort ein Teil an (Zeile `JARVIS: Teil … angelegt`), trägt die Kennung ein, und ab dann läuft der Abgleich wie unten bei Aufträgen aus Jarvis. So sieht Frank alle Drucke im Handy in 3D und kann sie von dort erneut drucken lassen. `drucker_id` in `auftrag.json` nie entfernen, auch nicht beim Neuschreiben der Datei. Nur wenn Frank es ausdrücklich nicht will: `--ohne-jarvis`. Meldet die Zeile „Teil nicht angelegt“, den Grund nennen; der nächste Start von `seite.mjs` versucht es erneut. Melde Frank dann kurz:
+Das Skript startet einen kleinen Helfer im Hintergrund, öffnet die Seite im Browser und gibt ihre Adresse aus. **Jedes Projekt kommt auch in den Drucker-Skill von Jarvis**, auch wenn es am Rechner begonnen wurde (eigene Konstruktion oder fertige Datei): Fehlt `drucker_id` in `auftrag.json`, legt `seite.mjs` dort ein Teil an (Zeile `JARVIS: Teil … angelegt`), trägt die Kennung ein, und ab dann läuft der Abgleich wie unten bei Aufträgen aus Jarvis. So sieht Frank alle Drucke im Handy in 3D und kann sie von dort erneut drucken lassen. `drucker_id` in `auftrag.json` nie entfernen, auch nicht beim Neuschreiben der Datei. Nur wenn Frank es ausdrücklich nicht will: `--ohne-jarvis` (gilt dann dauerhaft für dieses Projekt). Meldet die Zeile „Teil nicht angelegt“, den Grund nennen; der nächste Start von `seite.mjs` versucht es erneut. Melde Frank dann kurz:
 
 - die Adresse der Seite,
 - welche Maße er messen soll (Buchstabe und Name) und welche sich von selbst ergeben,
@@ -140,7 +140,7 @@ Gilt für jedes Projekt mit `drucker_id`, also auch für am Rechner begonnene (s
 Steht im Auftrag eine Zeile `DRUCKER-ID: <Kennung>`, kommt er aus dem Drucker-Skill der Jarvis-App. Frank arbeitet dann am Handy und sieht dein CLI nicht. Der Ablauf oben gilt unverändert, dazu:
 
 1. **Auftrag lesen:** Ruf das Jarvis-Werkzeug `drucker_auftrag_lesen` mit der DRUCKER-ID auf (MCP-Server „jarvis“). Es liefert den Namen des Teils und alle Beschreibungen in Reihenfolge, auch spätere Ergänzungen. Die Fotos hängen am Auftrag.
-2. **Kennung eintragen:** Schreib `"drucker_id": "<Kennung>"` in `auftrag.json`.
+2. **Kennung eintragen:** Schreib `"drucker_id": "<Kennung>"` in `auftrag.json`, direkt nach `neu.mjs` und vor dem ersten `seite.mjs` (sonst legt `seite.mjs` ein zweites Teil an). Nennt der Auftrag ein BESTEHENDES PROJEKT, dort weiterarbeiten statt `neu.mjs`.
 3. **Seite starten:** beim ersten Mal `node scripts/seite.mjs <Ordner>` (öffnet die Seite am Rechner, damit Frank dort später nur noch auf „An PrusaSlicer senden“ klicken muss), bei jedem weiteren Aufruf mit `--kein-browser`. Die Zeile `JARVIS: …` in der Ausgabe sagt, ob Modell und Maße im Handy angekommen sind.
 
 Ab dann läuft alles von selbst, ohne dass Frank oder du etwas anstößt:
