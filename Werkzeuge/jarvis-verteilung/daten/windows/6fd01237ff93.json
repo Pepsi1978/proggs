@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Zweig prüft Windows schon strenger per git rev-parse --verify --end-of-options (ungültige Zweige werden abgewiesen); Lernlauf-Prüfer gibt es nur am Handy",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-18T13:44:37+01:00",
- "versuch": 1
+ "zeit": "2026-12-18T13:48:14+01:00"
 }
