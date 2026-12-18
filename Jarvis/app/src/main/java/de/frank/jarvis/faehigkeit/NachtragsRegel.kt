@@ -3,9 +3,9 @@ package de.frank.jarvis.faehigkeit
 import java.util.Locale
 
 /**
- * Wann ein Wunsch als Nachtrag in eine bestehende Programmier-Sitzung darf und in welche. Grundsatz (Franks Regel): nur, wenn
- * Frank es ausdrücklich verlangt, und nur in die Sitzung, die er bezeichnet. Gleiche App, ähnliches Thema, ein gerade fertiger
- * Auftrag oder eine vorhandene Sitzung sind nie ein Grund. Ohne eindeutiges Ziel wird nachgefragt, nichts gesendet.
+ * In welche bestehende Programmier-Sitzung ein Nachtrag geht. Franks Regel vom 18.12.2026: keine zusätzliche Schutzregel; sagt
+ * Frank einen Nachtrag an oder stimmt einem Vorschlag dazu zu (direkt oder über Claude/ChatGPT), wird er zugestellt, eine
+ * angegebene auftrag_id gilt. Nachgefragt wird nur, wenn ohne Nummer gar keine oder mehrere Sitzungen passen.
  * Rein und ohne Android, damit die Fälle als Unit-Test laufen (NachtragsRegelTest).
  */
 object NachtragsRegel {
@@ -128,42 +128,25 @@ object NachtragsRegel {
     }
 
     /**
-     * Das Ziel eines Nachtrags. [auftragId] = was das Modell angibt (leer = keins), [worte] = Franks eigene Worte, [bekannte] =
-     * alle Auftragsnummern, [imGespraech] = alle Aufträge des Jarvis-Gesprächs, aus dem der Aufruf kommt (leer über das Plugin).
-     * Ohne aufgerufenes Gespräch bezeichnet nur eine Nummer das Ziel, im Gespräch auch „die gleiche Session“ bei genau einem Auftrag.
-     * Eine Nummer nur vom Modell gilt im Gespräch mit Aufträgen nur, wenn sie dorthin gehört und eindeutig ist: der einzige Auftrag
-     * des Gesprächs oder, bei mehreren, der einzige noch laufende ([laufendImGespraech], Teil von [imGespraech]). Nachgefragt wird
-     * nur, wenn wirklich mehrere Sitzungen passen. [gestartetAusGespraech] = Aufträge, die aus diesem Gespräch gestartet wurden und
-     * ihr eigenes haben, älteste zuerst: „in dieser neuen Session“ meint den zuletzt davon gestarteten, und nur ihn.
+     * Das Ziel eines Nachtrags. [auftragId] = was das Modell bzw. der weiterleitende Assistent angibt (leer = keins), [worte] =
+     * Franks Worte, [bekannte] = alle Auftragsnummern, [imGespraech] = alle Aufträge des Jarvis-Gesprächs, aus dem der Aufruf kommt.
+     * Franks Regel vom 18.12.2026: keine zusätzliche Schutzregel. Ruft das Modell programmier_nachtrag auf, hat Frank den Nachtrag
+     * angesagt oder einem Vorschlag dazu zugestimmt, auch über Claude oder ChatGPT; ein Nachtragswort oder die Nummer muss nicht
+     * wörtlich in seinen Worten stehen. Eine angegebene [auftragId] gilt immer. Nur ohne sie wird das Ziel aus den Worten und dem
+     * Gespräch bestimmt und nachgefragt, wenn gar keins oder mehrere passen. [laufendImGespraech]: bei mehreren Aufträgen im Gespräch
+     * ist der einzige noch laufende gemeint; [gestartetAusGespraech]: „in dieser neuen Session“ meint den zuletzt davon gestarteten.
      */
     fun ziel(auftragId: String, worte: String, bekannte: Collection<String>, imGespraech: List<String>, laufendImGespraech: List<String> = emptyList(),
              gestartetAusGespraech: List<String> = emptyList()): Ziel {
-        if (!ausdruecklich(worte)) return Ziel.Nachfrage(KEIN_WUNSCH)
+        if (auftragId.isNotEmpty()) return Ziel.Auftrag(auftragId)
         val genannt = genannteIds(worte, bekannte)
         if (genannt.size > 1) return Ziel.Nachfrage(MEHRDEUTIG)
-        if (genannt.size == 1) {
-            val id = genannt.first()
-            return if (auftragId.isNotEmpty() && !auftragId.equals(id, ignoreCase = true)) Ziel.Nachfrage(WIDERSPRUCH) else Ziel.Auftrag(id)
-        }
-        // „In dieser neuen Session“: die zuletzt aus diesem Gespräch gestartete; wählt das Modell eine andere, fragen.
-        if (verweistAufNeue(worte) && gestartetAusGespraech.isNotEmpty()) {
-            val neueste = gestartetAusGespraech.last()
-            return if (auftragId.isNotEmpty() && !auftragId.equals(neueste, ignoreCase = true)) Ziel.Nachfrage(MEHRDEUTIG) else Ziel.Auftrag(neueste)
-        }
-        // Bei mehreren Aufträgen im Gespräch ist der einzige noch laufende eindeutig gemeint.
+        if (genannt.size == 1) return Ziel.Auftrag(genannt.first())
+        if (verweistAufNeue(worte) && gestartetAusGespraech.isNotEmpty()) return Ziel.Auftrag(gestartetAusGespraech.last())
         val eindeutig = imGespraech.singleOrNull() ?: laufendImGespraech.filter { l -> imGespraech.any { it.equals(l, ignoreCase = true) } }.singleOrNull()
-        if (auftragId.isNotEmpty()) {
-            // Die Nummer stammt nur vom Modell, nicht aus Franks Worten: Im Gespräch mit Aufträgen zählt sie nur, wenn sie zu diesem
-            // Gespräch gehört und eindeutig ist. Sonst wählte das Modell die Sitzung selbst (gleiche App, zuletzt fertig …).
-            if (imGespraech.isNotEmpty()) {
-                if (imGespraech.none { it.equals(auftragId, ignoreCase = true) }) return Ziel.Nachfrage(WIDERSPRUCH)
-                if (eindeutig == null || !eindeutig.equals(auftragId, ignoreCase = true)) return Ziel.Nachfrage(MEHRDEUTIG)
-            }
-            return Ziel.Auftrag(auftragId)
-        }
         return when {
-            imGespraech.isEmpty() -> Ziel.Nachfrage(KEIN_ZIEL)
             eindeutig != null -> Ziel.Auftrag(eindeutig)
+            imGespraech.isEmpty() -> Ziel.Nachfrage(KEIN_ZIEL)
             else -> Ziel.Nachfrage(MEHRDEUTIG)
         }
     }

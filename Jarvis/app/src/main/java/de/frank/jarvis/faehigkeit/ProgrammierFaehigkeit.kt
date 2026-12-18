@@ -77,10 +77,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             "„frag ihn …“, „sag ihm, er soll …“, „er soll noch …“), nimm programmierer_sprechen (art=frage bzw. wunsch); Ziel ist automatisch die geöffnete Session, " +
             "ein ausdrückliches „Nachtrag“ braucht es dafür nicht. Sag vorher kurz, dass du fragst bzw. es weitergibst, und gib die Antwort danach wieder. " +
             "Läuft im geöffneten Gespräch keine Session, frag Frank, statt eine zu wählen oder neu zu starten. " +
-            "NACHTRÄGE nur auf ausdrücklichen Wunsch: programmier_nachtrag nur, wenn Frank selbst einen Nachtrag in eine bestehende Sitzung verlangt („Schick einen Nachtrag " +
-            "in die gleiche Session“, „sag dem Programmierer noch …“), und nur in genau die Sitzung, die er bezeichnet. Ordne einen Wunsch nie selbst als Nachtrag ein und " +
-            "wähle nie selbst eine Sitzung: gleiche App, ähnliches Thema, ein gerade fertiger Auftrag oder eine vorhandene Sitzung sind kein Grund. Ist unklar, ob Frank einen " +
-            "neuen Auftrag oder einen Nachtrag will oder welche Sitzung er meint, frag kurz und sende nichts. Ohne Nachtragswunsch ist ein Programmierwunsch ein neuer Auftrag (außer Frank spricht den Programmierer der geöffneten Session direkt an, siehe oben). " +
+            "NACHTRÄGE: programmier_nachtrag, wenn Frank einen Nachtrag in eine bestehende Sitzung ansagt („Schick einen Nachtrag " +
+            "in die gleiche Session“, „sag dem Programmierer noch …“) oder deinem Vorschlag dazu zustimmt; gib die gemeinte Sitzung als auftrag_id mit (bei mehreren Sitzungen je einen Aufruf). " +
+            "Frank muss die Nummer nicht selbst nennen. Ist unklar, ob Frank einen neuen Auftrag oder einen Nachtrag will oder welche Sitzung er meint, frag kurz. Ohne Nachtragswunsch ist ein Programmierwunsch ein neuer Auftrag (außer Frank spricht den Programmierer der geöffneten Session direkt an, siehe oben). " +
             "Bevor du für Jarvis selbst eine neue Funktion vorschlägst oder beauftragst, prüfe mit funktionen_lesen, ob es sie schon gibt. " +
             "Sagt Frank „programmiere“, „bau in App … ein“, „ändere in … dass …“ oder „mach in … einen Knopf/Filter/…“, rufst du programmieren auf. " +
             "Nennt Frank dabei ein Modell (etwa „GPT-6.3 Astra“, „Kimi K3“), einen Effort, ein Profil, einen Modus oder ein CLI (Claude Code, Codex, OpenCode, Kimi CLI, Antigravity), " +
@@ -415,12 +414,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 name = "programmier_nachtrag",
                 titel = "Nachtrag zu einem bestehenden Programmierauftrag",
                 beschreibung = "Jarvis: schickt einen Nachtrag an einen BESTEHENDEN Programmierauftrag, in genau dessen Jarvis-Session und dieselbe Claude-Code-Sitzung, " +
-                    "auch nachdem sie fertig gemeldet hat. NUR wenn Frank selbst ausdrücklich einen Nachtrag in eine bestehende Sitzung verlangt („Schick einen Nachtrag in die " +
-                    "gleiche Session an den Programmierer“, „sag dem Programmierer noch …“, „in die laufende Sitzung von Auftrag BD2XW“), und nur in genau die Sitzung, die er " +
-                    "bezeichnet. Ordne einen Wunsch nie selbst als Nachtrag ein und wähle nie selbst die Sitzung: gleiche App, ähnliches Thema, ein zuletzt fertiger Auftrag oder " +
-                    "eine vorhandene Sitzung sind kein Grund. Ohne ausdrücklichen Nachtragswunsch ist ein Programmierwunsch ein neuer Auftrag (programmieren); ist die Abgrenzung " +
-                    "oder die gemeinte Sitzung unklar, frag Frank kurz und sende nichts. Jarvis prüft Franks Worte selbst und sendet ohne ausdrücklichen Wunsch oder bei mehrdeutigem " +
-                    "Ziel nichts. Startet nie einen neuen Auftrag und nie eine neue Sitzung, auch nicht als Ersatz. Wartet die Sitzung auf eine Antwort zu ihrer Rückfrage " +
+                    "auch nachdem sie fertig gemeldet hat. Wenn Frank einen Nachtrag ansagt („Schick einen Nachtrag in die gleiche Session an den Programmierer“, " +
+                    "„sag dem Programmierer noch …“, „schick einen Nachtrag an beide Sessions“) oder einem Vorschlag dazu zustimmt, auch im Sprachgespräch über Claude oder ChatGPT, " +
+                    "die den Nachtrag nur weiterleiten. Gib die gemeinte Sitzung als auftrag_id an; sie gilt, auch wenn Frank die Nummer nicht selbst gesagt hat. Für mehrere " +
+                    "Sitzungen („an beide“) rufe das Werkzeug je Sitzung einmal auf. Ohne Nachtragswunsch ist ein Programmierwunsch ein neuer Auftrag (programmieren); ist die Abgrenzung " +
+                    "oder die gemeinte Sitzung unklar, frag Frank kurz. Startet nie einen neuen Auftrag und nie eine neue Sitzung, auch nicht als Ersatz. Wartet die Sitzung auf eine Antwort zu ihrer Rückfrage " +
                     "(frage_id), nimm stattdessen programmier_antwort. Das Ergebnis unterscheidet ehrlich: zugestellt, angenommen und eingereiht oder nicht zustellbar; " +
                     "nicht zustellbar sagst du Frank offen, ohne Ersatzauftrag. Derselbe Nachtrag ein zweites Mal wird nicht doppelt zugestellt. " +
                     "Vor dem Senden bereitet Jarvis jeden Nachtrag selbst mit der KI zur fertigen Programmieranweisung auf (Franks Worte, Auftrag, frühere Nachträge, " +
@@ -428,11 +426,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "das Ergebnis eine Rückfrage, frag Frank genau das und sende danach erneut. " +
                     "Spricht Frank den Programmierer der gerade geöffneten Session direkt an („frag ihn …“, „sag ihm, er soll …“), nimm programmierer_sprechen.",
                 schema = schema(
-                    "auftrag_id" to text("Die Nummer des Auftrags, den Frank bezeichnet hat (fünf Zeichen, zum Beispiel BD2XW). Über das Plugin Pflicht; in einem Jarvis-Gespräch darf sie fehlen, wenn Frank „diese/die gleiche Session“ sagt und das Gespräch genau einen Auftrag hat."),
+                    "auftrag_id" to text("Die Nummer der gemeinten Sitzung (fünf Zeichen, zum Beispiel BD2XW); gilt auch, wenn Frank sie nicht selbst gesagt hat. Über das Plugin Pflicht; in einem Jarvis-Gespräch darf sie fehlen, wenn das Gespräch genau einen Auftrag hat."),
                     "text" to text("Der Nachtrag, vollständig und für sich verständlich: was zusätzlich oder anders werden soll, mit dem nötigen Kontext aus dem Gespräch. " +
                         "Alle Anforderungen, Details und Einschränkungen aus Franks Worten erhalten, nichts erfinden. Jarvis bereitet ihn vor dem Senden noch einmal auf."),
-                    "franks_worte" to text("Franks eigene Aufforderung zum Nachtrag, wörtlich (zum Beispiel „Schick einen Nachtrag in die gleiche Session an den Programmierer“). Nie umformuliert, nie erfunden."),
-                    pflicht = listOf("text", "franks_worte"),
+                    "franks_worte" to text("Optional: Franks Aufforderung oder Zustimmung zum Nachtrag, möglichst wörtlich (zum Beispiel „Ja, schick das an beide Sessions“)."),
+                    pflicht = listOf("text"),
                 ),
                 nurLesen = false,
             ) { a -> nachtrag(a.optString("auftrag_id").trim(), DiktatTrenner.auftrag(a.optString("text")), a.optString("franks_worte").trim()) },
@@ -469,7 +467,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "Frag nie nach der App: Nennt Frank keine eindeutige (etwa bei einem Test), lass app weg; der Auftrag geht trotzdem raus, die Modellwahl kommt wie immer. Ausnahme (Franks Regel vom 11.12.2026): Hast du selbst die Übergabe " +
                     "an den Programmierer vorgeschlagen und Frank stimmt zu, setze vorschlag=true; dann startet Jarvis ohne Modellwahl mit Claude Opus 5.5 und allen Standardvorgaben. Jeder Aufruf ist ein NEUER Auftrag mit eigener Sitzung, auch wenn zur selben App oder zum selben " +
                     "Thema schon einer läuft oder gerade fertig wurde; er hängt sich nie an einen alten. Hat das Gespräch schon einen Auftrag, bekommt der neue eine eigene, " +
-                    "getrennte Jarvis-Session. In eine bestehende Sitzung geht ein Wunsch nur, wenn Frank ausdrücklich einen Nachtrag dorthin verlangt (programmier_nachtrag) " +
+                    "getrennte Jarvis-Session. In eine bestehende Sitzung geht ein Wunsch nur, wenn Frank einen Nachtrag dorthin ansagt oder einem Vorschlag dazu zustimmt (programmier_nachtrag) " +
                     "oder den Programmierer der geöffneten Session direkt anspricht („sag ihm, er soll …“: programmierer_sprechen); " +
                     "ist unklar, ob er einen neuen Auftrag oder einen Nachtrag will, frag ihn kurz, bevor du etwas startest. " +
                     "„ ; “ (Leerzeichen, Semikolon, Leerzeichen; früher auch „;“ auf eigener Zeile) in Franks Nachrichten trennt seine einzelnen Spracheingaben und löst allein nie einen Auftrag aus. " +
@@ -507,7 +505,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 // Franks Wahl vom 24.10.2026: Ohne genannte App geht der Auftrag trotzdem raus (etwa ein reiner Test), mit Modellwahl.
                 val appName = a.optString("app").trim().ifEmpty { APP_OHNE }
                 // Mehrere Aufgaben einheitlich getrennt und ohne Trenner am Ende (siehe DiktatTrenner.auftrag).
-                val auftrag = DiktatTrenner.auftrag(a.optString("auftrag"))
+                // Auftrag aus dem Drucker-Skill: wörtlich Franks Text (mit DRUCKER-ID und Rückweg), nie die gekürzte Fassung des Modells.
+                // Ohne die DRUCKER-ID fände der CAD Skill das Teil nicht, und sein Modell käme nie zurück.
+                val wortlaut = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.FranksWorte]?.aktuell
+                    ?.let { ProgrammiererVorlage.aufgabe(it.substringBefore(ProgrammiererVorlage.HINWEIS)) }?.takeIf { HandyUse.druckerAuftrag(it) }
+                val auftrag = wortlaut ?: DiktatTrenner.auftrag(a.optString("auftrag"))
                 // Antwortet Frank auf eine offene Modellwahl kurz mit genau einem Modell („Opus 5.5“, „Sol bitte“), gilt das als Wahl,
                 // auch wenn das Modell modell nicht mitgab: keine zweite Nachfrage.
                 val worte = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.FranksWorte]
@@ -591,7 +593,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     else -> ""
                 }
                 val cli = when (a.optString("cli").trim().lowercase()) { CLI_OPENCODE -> CLI_OPENCODE; CLI_CODEX -> CLI_CODEX; else -> "" }
-                val ziel = a.optString("ziel").lowercase()
+                // Der CAD Skill braucht PrusaSlicer: nur Mac, Windows-PC oder Power-PC, nie der Hostinger-Server oder die Cloud.
+                val ziel = a.optString("ziel").lowercase().let { z -> if (HandyUse.druckerAuftrag(auftrag) && z !in listOf("mac", "windows", "power", "pc")) "pc" else z }
                 // Früher lehnte Jarvis hier ab, sobald zum Gespräch oder zur App schon ein Auftrag lief, und schickte das Modell zu
                 // programmier_nachtrag: So landeten neue Wünsche ungefragt als Nachtrag in alten Sitzungen. Jetzt ist jeder Aufruf
                 // ein neuer Auftrag mit eigener Sitzung (siehe NachtragsRegel.eigenesGespraech).
@@ -1920,8 +1923,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     /**
-     * Ein Nachtrag an einen bestehenden Auftrag: nur, wenn Frank ihn ausdrücklich verlangt, und nur in die Sitzung, die er
-     * bezeichnet ([NachtragsRegel.ziel]); sonst wird nichts gesendet und das Modell fragt Frank. Nie ein neuer Auftrag, nie eine
+     * Ein Nachtrag an einen bestehenden Auftrag, in die angegebene bzw. eindeutig gemeinte Sitzung ([NachtragsRegel.ziel]; seit
+     * 18.12.2026 ohne zusätzliche Schutzregel); nur ohne bestimmbares Ziel wird nichts gesendet und das Modell fragt Frank. Nie ein neuer Auftrag, nie eine
      * andere Sitzung. Am PC über den Relay an den Hook genau dieser Sitzung, in der Cloud mit der nächsten Fortschrittsmeldung.
      */
     private suspend fun nachtrag(auftragId: String, text: String, worte: String, roh: String? = null): Ergebnis {
@@ -3448,7 +3451,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     }
                     append("\n  Nachträge möglich: ").append(
                         if (inDerCloud(e.optString("ziel")) && e.optString("stand") in listOf("fertig", "fehler")) "nein, die Cloud-Sitzung ist beendet"
-                        else "ja, aber nur auf Franks ausdrücklichen Wunsch (programmier_nachtrag)")
+                        else "ja (programmier_nachtrag, mit dieser auftrag_id)")
         }
     }
 

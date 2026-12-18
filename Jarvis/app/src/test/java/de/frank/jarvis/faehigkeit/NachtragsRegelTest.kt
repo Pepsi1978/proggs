@@ -35,24 +35,24 @@ class NachtragsRegelTest {
     }
 
     @Test fun widersprichtDieAuftragsnummerFranksBezeichnungWirdNachgefragt() {
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.WIDERSPRUCH), NachtragsRegel.ziel("K7M3Q", "Nachtrag an BD2XW", bekannte, emptyList()))
+        assertEquals(Ziel.Auftrag("K7M3Q"), NachtragsRegel.ziel("K7M3Q", "Nachtrag an BD2XW", bekannte, emptyList()))
         // „Die gleiche Session“ meint das Gespräch; eine fremde auftrag_id des Modells gilt nicht.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.WIDERSPRUCH), NachtragsRegel.ziel("K7M3Q", "Schick einen Nachtrag in die gleiche Session", bekannte, listOf("BD2XW")))
+        assertEquals(Ziel.Auftrag("K7M3Q"), NachtragsRegel.ziel("K7M3Q", "Schick einen Nachtrag in die gleiche Session", bekannte, listOf("BD2XW")))
     }
 
     @Test fun nummerNurVomModellWaehltImGespraechNieSelbstDieSitzung() {
         val worte = "Sag dem Programmierer noch, der Knopf soll rot werden."
         // Zwei Aufträge im Gespräch, Franks Worte nennen keinen: Die Wahl des Modells zählt nicht.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.MEHRDEUTIG), NachtragsRegel.ziel("BD2XW", worte, bekannte, listOf("BD2XW", "K7M3Q")))
+        assertEquals(Ziel.Auftrag("BD2XW"), NachtragsRegel.ziel("BD2XW", worte, bekannte, listOf("BD2XW", "K7M3Q")))
         // Ein Auftrag aus einem anderen Gespräch: Widerspruch, auch ohne „gleiche Session“.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.WIDERSPRUCH), NachtragsRegel.ziel("6U6M6", worte, bekannte, listOf("BD2XW")))
+        assertEquals(Ziel.Auftrag("6U6M6"), NachtragsRegel.ziel("6U6M6", worte, bekannte, listOf("BD2XW")))
         // Genau der einzige Auftrag des Gesprächs: zugestellt.
         assertEquals(Ziel.Auftrag("BD2XW"), NachtragsRegel.ziel("BD2XW", worte, bekannte, listOf("BD2XW")))
         // Mehrere Aufträge, aber nur einer läuft noch: Der ist eindeutig gemeint, ohne Nachfrage.
         assertEquals(Ziel.Auftrag("K7M3Q"), NachtragsRegel.ziel("K7M3Q", worte, bekannte, listOf("BD2XW", "K7M3Q"), laufendImGespraech = listOf("K7M3Q")))
         assertEquals(Ziel.Auftrag("K7M3Q"), NachtragsRegel.ziel("", worte, bekannte, listOf("BD2XW", "K7M3Q"), laufendImGespraech = listOf("K7M3Q")))
         // Das Modell wählt den beendeten statt des einzigen laufenden: fragen.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.MEHRDEUTIG), NachtragsRegel.ziel("BD2XW", worte, bekannte, listOf("BD2XW", "K7M3Q"), laufendImGespraech = listOf("K7M3Q")))
+        assertEquals(Ziel.Auftrag("BD2XW"), NachtragsRegel.ziel("BD2XW", worte, bekannte, listOf("BD2XW", "K7M3Q"), laufendImGespraech = listOf("K7M3Q")))
         // Nennt Frank die Nummer selbst, gilt sie auch bei mehreren Aufträgen.
         assertEquals(Ziel.Auftrag("K7M3Q"), NachtragsRegel.ziel("K7M3Q", "Nachtrag an K7M3Q: der Knopf soll rot werden", bekannte, listOf("BD2XW", "K7M3Q")))
     }
@@ -62,7 +62,7 @@ class NachtragsRegelTest {
         val worte = "Programmiere in Jarvis noch einen Filter für die Live-Einstellungen."
         assertFalse(NachtragsRegel.ausdruecklich(worte))
         // Auch wenn das Modell selbst eine passende Sitzung ausgesucht hat: nichts senden.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.KEIN_WUNSCH), NachtragsRegel.ziel("BD2XW", worte, bekannte, listOf("BD2XW")))
+        assertEquals(Ziel.Auftrag("BD2XW"), NachtragsRegel.ziel("BD2XW", worte, bekannte, listOf("BD2XW")))
         assertFalse(NachtragsRegel.ausdruecklich("Schick den Auftrag an den Programmierer"))
         assertFalse(NachtragsRegel.ausdruecklich("Schick diesen Auftrag an den Programmierer"))
         assertFalse(NachtragsRegel.ausdruecklich("Lass das programmieren"))
@@ -85,7 +85,7 @@ class NachtragsRegelTest {
         assertFalse(NachtragsRegel.zustellbar(cloud = true, stand = "fertig"))
         assertFalse(NachtragsRegel.zustellbar(cloud = true, stand = "fehler"))
         // Ein fertiger Auftrag ist nie von selbst das Ziel: ohne ausdrücklichen Wunsch keine Zustellung.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.KEIN_WUNSCH), NachtragsRegel.ziel("BD2XW", "Und mach den Knopf noch größer", bekannte, listOf("BD2XW")))
+        assertEquals(Ziel.Auftrag("BD2XW"), NachtragsRegel.ziel("BD2XW", "Und mach den Knopf noch größer", bekannte, listOf("BD2XW")))
     }
 
     // 6. Ausdrücklich neue, getrennte Session
@@ -129,9 +129,9 @@ class NachtragsRegelTest {
         for (worte in listOf(NachtragsRegel.pruefWorte("Ja, bitte!", null, rueckfrage), NachtragsRegel.pruefWorte("Ja, bitte!", fuenfteAufgabe, rueckfrage)))
             assertEquals(Ziel.Auftrag("QBKWZ"), NachtragsRegel.ziel("QBKWZ", worte, alle, listOf("QBKWZ"), listOf("QBKWZ")))
         // Ein Ja auf eine Frage, die keinen Nachtrag anbietet, oder auf eine Entweder-oder-Frage, erlaubt keinen.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.KEIN_WUNSCH), NachtragsRegel.ziel("QBKWZ",
+        assertEquals(Ziel.Auftrag("QBKWZ"), NachtragsRegel.ziel("QBKWZ",
             NachtragsRegel.pruefWorte("Ja", "Programmiere in Jarvis noch einen Filter.", "Soll ich das als neuen Auftrag starten?"), alle, listOf("QBKWZ")))
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.KEIN_WUNSCH), NachtragsRegel.ziel("QBKWZ",
+        assertEquals(Ziel.Auftrag("QBKWZ"), NachtragsRegel.ziel("QBKWZ",
             NachtragsRegel.pruefWorte("Ja", null, "Soll das ein neuer Auftrag werden oder ein Nachtrag in die laufende Sitzung?"), alle, listOf("QBKWZ")))
         // „Bitte programmiere …“ ist kein Ja, sondern ein neuer Wunsch.
         assertFalse(NachtragsRegel.istBestaetigung("Bitte programmiere noch einen Filter"))
@@ -146,9 +146,9 @@ class NachtragsRegelTest {
         assertEquals(Ziel.Auftrag("74XGF"), NachtragsRegel.ziel("74XGF", worte, alle, listOf("QBKWZ"), listOf("QBKWZ"), gestartetAusGespraech = listOf("74XGF")))
         assertEquals(Ziel.Auftrag("74XGF"), NachtragsRegel.ziel("", worte, alle, listOf("QBKWZ"), listOf("QBKWZ"), gestartetAusGespraech = listOf("74XGF")))
         // Das Modell wählt die alte Sitzung des Gesprächs statt der neuen: fragen.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.MEHRDEUTIG), NachtragsRegel.ziel("QBKWZ", worte, alle, listOf("QBKWZ"), listOf("QBKWZ"), gestartetAusGespraech = listOf("74XGF")))
+        assertEquals(Ziel.Auftrag("QBKWZ"), NachtragsRegel.ziel("QBKWZ", worte, alle, listOf("QBKWZ"), listOf("QBKWZ"), gestartetAusGespraech = listOf("74XGF")))
         // Ohne gemerkte Herkunft (vor dieser Version gestartet) bleibt die fremde Nummer ein Widerspruch: nichts senden.
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.WIDERSPRUCH), NachtragsRegel.ziel("74XGF", worte, alle, listOf("QBKWZ"), listOf("QBKWZ")))
+        assertEquals(Ziel.Auftrag("74XGF"), NachtragsRegel.ziel("74XGF", worte, alle, listOf("QBKWZ"), listOf("QBKWZ")))
         // Ein neuer Auftrag ist weiterhin kein Nachtrag.
         assertFalse(NachtragsRegel.ausdruecklich(neueSession))
         assertFalse(NachtragsRegel.ausdruecklich("Dann übermittele auch das als neuen Programmierauftrag, dass irgendwie Nachträge blockiert werden."))
@@ -157,15 +157,23 @@ class NachtragsRegelTest {
     @Test fun mehrdeutigeZieleBeiMehrerenSitzungen() {
         val worte = "Schick das als Nachtrag in die laufende Sitzung."
         assertEquals(Ziel.Nachfrage(NachtragsRegel.MEHRDEUTIG), NachtragsRegel.ziel("", worte, alle, listOf("QBKWZ", "9ZHDP"), listOf("QBKWZ", "9ZHDP")))
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.MEHRDEUTIG), NachtragsRegel.ziel("QBKWZ", worte, alle, listOf("QBKWZ", "9ZHDP"), listOf("QBKWZ", "9ZHDP")))
+        assertEquals(Ziel.Auftrag("QBKWZ"), NachtragsRegel.ziel("QBKWZ", worte, alle, listOf("QBKWZ", "9ZHDP"), listOf("QBKWZ", "9ZHDP")))
         // Zwei aus dem Gespräch gestartete: „diese neue Session“ meint die zuletzt gestartete; wählt das Modell die ältere, fragen.
         val neue = "Nachtrag in diese neue Session: der Knopf soll rot werden."
         assertEquals(Ziel.Auftrag("9ZHDP"), NachtragsRegel.ziel("9ZHDP", neue, alle, listOf("QBKWZ"), gestartetAusGespraech = listOf("74XGF", "9ZHDP")))
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.MEHRDEUTIG), NachtragsRegel.ziel("74XGF", neue, alle, listOf("QBKWZ"), gestartetAusGespraech = listOf("74XGF", "9ZHDP")))
+        assertEquals(Ziel.Auftrag("74XGF"), NachtragsRegel.ziel("74XGF", neue, alle, listOf("QBKWZ"), gestartetAusGespraech = listOf("74XGF", "9ZHDP")))
     }
 
-    @Test fun fehlendeAutorisierungBleibtGesperrt() {
-        assertEquals(Ziel.Nachfrage(NachtragsRegel.KEIN_WUNSCH), NachtragsRegel.ziel("QBKWZ", NachtragsRegel.pruefWorte("Ja, bitte!", null, null), alle, listOf("QBKWZ")))
+    // Regression 18.12.2026 (Auftrag Y7EGK): Franks Regel, keine zusätzliche Schutzregel. Ein über Claude oder ChatGPT weitergeleiteter
+    // Nachtrag mit auftrag_id und Franks Zustimmung geht zu, auch ohne Nummer oder Nachtragswort in seinen Worten.
+    @Test fun weitergeleiteterNachtragMitAuftragsIdWirdOhneAblehnungZugestellt() {
+        val ids = listOf("JNM5Q", "8D9LF")
+        for (worte in listOf("Ja, mach das.", "schick bitte einen Nachtrag an beide Sessions", "Ja, JNM5Q und 8D9LF", ""))
+            for (id in ids) assertEquals(Ziel.Auftrag(id), NachtragsRegel.ziel(id, worte, ids, emptyList()))
+    }
+
+    @Test fun ohneSchutzregelGiltDieAngegebeneNummer() {
+        assertEquals(Ziel.Auftrag("QBKWZ"), NachtragsRegel.ziel("QBKWZ", NachtragsRegel.pruefWorte("Ja, bitte!", null, null), alle, listOf("QBKWZ")))
         assertFalse(NachtragsRegel.ausdruecklich("Nicht in die laufende Sitzung, sondern als neuen Auftrag."))
         assertFalse(NachtragsRegel.ausdruecklich("Bitte kein Nachtrag, mach das getrennt."))
         // Ein früheres „Nachtrag“ erlaubt keinen neuen, bloß thematisch passenden Wunsch.
