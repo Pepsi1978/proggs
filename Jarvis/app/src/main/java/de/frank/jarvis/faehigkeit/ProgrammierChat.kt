@@ -125,6 +125,8 @@ object ProgrammierChat {
     class AuftragsAnhaenge(val liste: List<de.frank.jarvis.data.Anhang>) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
         /** Schon an eine Sitzung gegangen: Ein weiterer Auftrag derselben Runde bekommt sie nicht auch noch. */
         @Volatile var verbraucht = false
+        /** Schon mit einem Nachtrag gegangen: Weitere Nachträge derselben Runde („an beide Sessions“) bekommen sie auch, ein neuer Auftrag nicht. */
+        @Volatile var anNachtrag = false
         companion object Key : kotlin.coroutines.CoroutineContext.Key<AuftragsAnhaenge>
     }
 

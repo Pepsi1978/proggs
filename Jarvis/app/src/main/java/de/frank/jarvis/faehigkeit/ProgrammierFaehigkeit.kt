@@ -897,7 +897,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
      * Ein Start, der auf Franks Wahl per Knopf wartet. [ursprung]: im Sprachgespräch gestellt (dann wird das Ende vorgelesen).
      * [stufe]: was gerade gefragt ist (Modell, bei Sol das CLI, bei Codex und Antigravity das Review, bei Antigravity dazu der Umfang); [modell] und [cli] sind die Antworten davor.
      */
-    private suspend fun anhangPfade() = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.AuftragsAnhaenge]?.takeUnless { it.verbraucht }?.liste.orEmpty().map { it.pfad }
+    private suspend fun anhangPfade() = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.AuftragsAnhaenge]?.takeUnless { it.verbraucht || it.anNachtrag }?.liste.orEmpty().map { it.pfad }
 
     /** Die schon beim Relay liegenden Anhänge dieses Starts ([{sha, name}]), für die Ziele. */
     private class HochgeladeneAnhaenge(val liste: JSONArray) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
@@ -1302,9 +1302,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     /** Diese Anhänge sind in einer Sitzung: Weitere Aufträge der Runde und Folgerunden bekommen sie nicht auch noch. */
-    private suspend fun anhaengeVerbraucht() {
+    private suspend fun anhaengeVerbraucht(nachtrag: Boolean = false) {
         kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.AuftragsAnhaenge]?.let { k ->
-            k.verbraucht = true
+            if (nachtrag) k.anNachtrag = true else k.verbraucht = true
             ProgrammierChat.alsUebertragen(k.liste.map { it.pfad })
         }
     }
@@ -1313,9 +1313,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
      * Legt Franks Anhänge dieser Runde beim Relay ab, parallel und direkt (kein Umweg über das Modell), und liefert [{sha, name, zugriff}].
      * Ohne Anhänge oder wenn sie schon an eine Sitzung gingen sofort leer.
      */
-    private suspend fun anhaengeHochladen(): JSONArray {
+    private suspend fun anhaengeHochladen(nachtrag: Boolean = false): JSONArray {
         val kontext = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.AuftragsAnhaenge]
-        val liste = if (kontext == null || kontext.verbraucht) emptyList() else kontext.liste
+        val liste = if (kontext == null || kontext.verbraucht || (!nachtrag && kontext.anNachtrag)) emptyList() else kontext.liste
         if (liste.isEmpty()) return JSONArray()
         return withContext(Dispatchers.IO) {
             val fehlt = liste.size - liste.count { it.datei.isFile }
@@ -1932,6 +1932,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         if (text.length < 3) return Ergebnis("Der Nachtrag ist leer. Formuliere ihn vollständig aus.", fehler = true)
         // Im Standard-Chat zählen Franks eigene Worte (getippt oder eingesprochen), nicht die Deutung des Modells.
         val franks = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.FranksWorte]
+        // Über den Menüpunkt „Programmierer“ hat Frank ausdrücklich einen NEUEN Auftrag gewählt: der geht über programmieren,
+        // außer er sagt darin selbst einen Nachtrag an.
+        franks?.aktuell?.let { ProgrammiererVorlage.aufgabe(it) }?.takeIf { !NachtragsRegel.ausdruecklich(it) }?.let {
+            return Ergebnis("Nichts wurde gesendet: Frank hat das über den Menüpunkt „Programmierer“ als neuen Auftrag geschickt. Nimm programmieren.", fehler = true)
+        }
         // Seine aktuelle Nachricht entscheidet; ein bloßes „Ja“ zählt mit der Rückfrage davor (NachtragsRegel.pruefWorte). Früher
         // entschieden die letzten zwei Nachrichten zusammen: Ein darin zitiertes „neuer … Auftrag“ blockierte so jedes „Nachtrag“.
         val pruefWorte = when {
@@ -2070,7 +2075,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val id = eintrag.optString("id")
         val appName = eintrag.optString("app")
         // Erst vollständig beim Relay, dann der Nachtrag: Nie ein Nachtrag, dessen Bilder fehlen.
-        val anhaenge = try { anhaengeHochladen() } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
+        val anhaenge = try { anhaengeHochladen(nachtrag = true) } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
             return Ergebnis("Der Nachtrag wurde nicht gesendet: ${fehler.message} Bitte noch einmal senden.", fehler = true, ursache = fehler)
         }
         // Die Prüfsummen gehören in den Vergleich: Gleicher Text mit anderem Anhang („Siehe die Anhänge.“) ist ein neuer Nachtrag, kein doppelter.
@@ -2101,7 +2106,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // Vollständig merken (Text ohne Kürzung, Anhänge): Scheitert das Senden, schickt der Abgleich beim nächsten Verbinden genau das nach.
         if (!cloud) Auftragsbuch.nutzlastMerken(app, id, nummer, text, anhaenge)
         if (cloud) {
-            anhaengeVerbraucht()
+            anhaengeVerbraucht(nachtrag = true)
             return Ergebnis("Angenommen: Nachtrag $nummer für Auftrag $id ($appName) liegt bereit. Die Cloud-Sitzung bekommt ihn mit ihrer nächsten Fortschrittsmeldung; " +
                 "zugestellt ist er erst, wenn programmierauftraege das zeigt. Meldet sie sich nicht mehr, kommt er nicht an; eine neue Sitzung startet Jarvis nicht von selbst.")
         }
@@ -2112,7 +2117,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 "Er ist im Auftrag $id gespeichert, und Jarvis schickt ihn von selbst nach, sobald die Verbindung wieder steht (genau einmal, nur in diese Sitzung). " +
                 "Sag Frank das kurz; er muss ihn nicht noch einmal sprechen.", fehler = true, struktur = JSONObject().put("gespeichert", true))
         }
-        anhaengeVerbraucht()
+        anhaengeVerbraucht(nachtrag = true)
         if (antwort.optBoolean("zugestellt")) {
             alsZugestellt(id, setOf(nummer), "")
             return Ergebnis("Zugestellt: Nachtrag $nummer ist in derselben Sitzung von Auftrag $id ($appName) angekommen, sie arbeitet ihn jetzt ab. " +

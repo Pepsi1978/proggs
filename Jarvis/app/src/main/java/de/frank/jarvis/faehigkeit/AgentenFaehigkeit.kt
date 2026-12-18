@@ -305,7 +305,8 @@ fun vorgangsBlock(context: Context, alle: Boolean = false): String {
         append("HINTERGRUNDAUFTRÄGE (Kennung in eckigen Klammern; angenommen heißt nicht fertig):\n")
         (agenten + programmieren).forEach { append("- ").append(it).append('\n') }
         if (agenten.any { "noch nicht mitgeteilt" in it || "nicht als mitgeteilt" in it }) append("Fertige Ergebnisse: vorgaenge aktion lesen mit id; danach aktion mitgeteilt.\n")
-        // Laufende Programmieraufträge sind kein Ziel für neue Wünsche: Ein Nachtrag nur, wenn Frank ihn ausdrücklich dorthin verlangt.
-        if (programmieren.isNotEmpty()) append("Neue Programmierwünsche sind neue Aufträge; Nachträge an diese Aufträge nur, wenn Frank sie ausdrücklich in eine von ihm bezeichnete Sitzung verlangt.\n")
+        // Laufende Programmieraufträge sind kein Ziel für neue Wünsche; einen angesagten oder zugestimmten Nachtrag stellt Jarvis zu (Franks Regel vom 18.12.2026).
+        if (programmieren.isNotEmpty()) append("Neue Programmierwünsche sind neue Aufträge; sagt Frank einen Nachtrag an diese Aufträge an oder stimmt einem Vorschlag dazu zu, " +
+            "nimm programmier_nachtrag mit der gemeinten Kennung als auftrag_id (bei mehreren Sitzungen je ein Aufruf); Frank muss die Kennung nicht selbst nennen.\n")
     }.trim()
 }
