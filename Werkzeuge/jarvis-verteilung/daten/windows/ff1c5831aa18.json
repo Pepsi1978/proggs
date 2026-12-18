@@ -5,9 +5,10 @@
  "quellen": [
   "mac"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "in JarvisWindows schon vorhanden: bmi entfernt in 1.0.56 (54737fe23)",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-18T13:25:35+01:00",
- "versuch": 1
+ "zeit": "2026-12-18T13:36:28+01:00"
 }
