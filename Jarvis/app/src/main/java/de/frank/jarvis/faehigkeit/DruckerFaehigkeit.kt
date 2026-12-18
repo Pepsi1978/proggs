@@ -50,7 +50,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             name = "drucker_modell_senden",
             titel = "3D-Modell an den Drucker-Skill zurückschicken",
             beschreibung = "Jarvis: nimmt vom CAD Skill das 3D-Modell eines Teils entgegen und zeigt es Frank im Handy mit den beschrifteten Maßen A, B, C … " +
-                "Datei: 3MF (Modell in Millimetern) oder STL (binär oder Text), als inhalt_base64. Die Datei nie als Modell von Hand ausgeben: Ein Skript schickt sie per HTTP-POST " +
+                "Datei: am besten genau die 3MF-Datei, die auch an PrusaSlicer geht (Slicer-Einstellungen darin stören nicht, die Lage der Objekte wird beachtet), sonst STL (binär oder Text), als inhalt_base64. Die Datei nie als Modell von Hand ausgeben: Ein Skript schickt sie per HTTP-POST " +
                 "(JSON-RPC tools/call) an die Adresse dieses MCP-Servers. Größer als etwa 500 kB: in Stücken senden (teil 1 bis teile, gleicher dateiname, gleiche kennung; " +
                 "masse und die übrigen Angaben bei jedem oder beim letzten Stück). Netz und Maßlinien müssen im selben, unverschobenen Modell-Koordinatensystem liegen (mm, Z nach oben). " +
                 "masse ersetzt die bisherigen Maßdefinitionen und nennt immer alle Maße; Werte, die Frank inzwischen eingetragen hat, bleiben (je Buchstabe gewinnt der neuere Zeitstempel). " +
@@ -81,6 +81,8 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                         .put("versatz", punkt("Optional: schiebt die Maßlinie vom Körper weg [x, y, z]."))
                         .put("durchmesser", schalter("Optional: true = Durchmesser (Beschriftung mit Ø)."))
                     ).put("required", JSONArray().put("buchstabe").put("name"))),
+                "linien_verschiebung" to punkt("Optional: [x, y, z] in mm, um die alle Maßlinien verschoben werden. Damit geht genau die Datei, die auch an PrusaSlicer geht " +
+                    "(Modell mittig auf dem Druckbett), während von/bis im Koordinatensystem des Modells bleiben."),
                 "seite_url" to text("Optional: Adresse der Seite des CAD Skills (Artefakt), nur am Rechner erreichbar."),
                 "hinweis" to text("Optional: ein Satz für Frank zum Modell (etwa was noch zu messen ist)."),
                 pflicht = listOf("drucker_id"),
@@ -92,11 +94,13 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             name = "drucker_masse_lesen",
             titel = "Maße des Drucker-Skills lesen",
             beschreibung = "Jarvis: liefert die ganze Maßliste eines Teils als reines JSON (buchstabe, name, hinweis, einheit, wert, schaetzung, zeit, abgeleitet, geloest, festgelegt) und „stand“ " +
-                "(Prüfwert, ändert sich bei jeder Änderung; nur auf Gleichheit vergleichen). Für den Abgleich der Seite des CAD Skills: etwa alle zehn Sekunden aufrufen, solange sie offen ist; mit seit kommt nur „unveraendert“, wenn sich nichts getan hat.",
-            schema = schema(idFeld, "seit" to zahl("Optional: der zuletzt erhaltene stand; ist er noch aktuell, kommt nur {\"unveraendert\": true}."), pflicht = listOf("drucker_id")),
+                "(Prüfwert, ändert sich bei jeder Änderung; nur auf Gleichheit vergleichen). Ohne drucker_id: alle abgeschickten Teile mit drucker_id, name und stand in einem Aufruf " +
+                "(für einen Dauerabgleich am Rechner, der ohne offene Seite und ohne CLI-Sitzung läuft: ändert sich ein stand, die Maße dieses Teils holen, das Modell neu rechnen und zurückschicken). Für den Abgleich der Seite des CAD Skills: etwa alle zehn Sekunden aufrufen, solange sie offen ist; mit seit kommt nur „unveraendert“, wenn sich nichts getan hat.",
+            schema = schema("drucker_id" to text("Die DRUCKER-ID aus dem Auftrag. Weglassen = Stände aller abgeschickten Teile."),
+                "seit" to zahl("Optional, nur mit drucker_id: der zuletzt erhaltene stand; ist er noch aktuell, kommt nur {\"unveraendert\": true}.")),
             nurLesen = true,
             taetigkeit = "liest die Maße im Drucker-Skill",
-        ) { a -> io { mitEntwurf(a) { e ->
+        ) { a -> io { if (a.optString("drucker_id").isBlank()) alleStaende() else mitEntwurf(a) { e ->
             val stand = DruckerAbgleich.stand(e)
             if (a.has("seit") && a.optLong("seit") == stand) JSONObject().put("unveraendert", true).put("stand", stand).let { Ergebnis(it.toString(), struktur = it, keineAenderung = true) }
             else masseErgebnis(e, keineAenderung = true)
@@ -135,7 +139,17 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         val id = a.optString("drucker_id").trim()
         if (!Regex("[A-Za-z0-9]{6,40}").matches(id)) return Ergebnis("Bitte die DRUCKER-ID aus dem Auftrag angeben.", fehler = true)
         val e = CadSpeicher.laden(context, id) ?: return Ergebnis("Im Drucker-Skill gibt es kein Teil mit der DRUCKER-ID $id (gelöscht oder falsch abgeschrieben).", fehler = true)
+        // Der Drucker-Skill zeigt daran, dass der Abgleich mit dem CAD Skill gerade läuft.
+        de.frank.jarvis.cad.DruckerKontakt.melden(listOf(id))
         return arbeit(e)
+    }
+
+    /** Stände aller Teile, die an den CAD Skill gingen oder ein Modell von ihm haben: ein Aufruf für den Dauerabgleich am Rechner. */
+    private fun alleStaende(): Ergebnis {
+        val teile = CadSpeicher.alle(context).filter { it.sendungen.isNotEmpty() || it.modell != null }.take(60)
+        de.frank.jarvis.cad.DruckerKontakt.melden(teile.map { it.id })
+        val o = JSONObject().put("teile", JSONArray(teile.map { JSONObject().put("drucker_id", it.id).put("name", it.name).put("stand", DruckerAbgleich.stand(it)).put("modell", it.modell != null) }))
+        return Ergebnis(o.toString(), struktur = o, keineAenderung = true)
     }
 
     private fun zeit(ms: Long) = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(ms))
@@ -224,7 +238,10 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         }
         val neu = try {
             CadSpeicher.aendern(context, e.id) { akt ->
-                val (m, linien) = if (masse != null) DruckerAbgleich.definitionen(akt, masse, jetzt) else akt.masse to akt.modell?.linien.orEmpty()
+                val (m, roh) = if (masse != null) DruckerAbgleich.definitionen(akt, masse, jetzt) else akt.masse to akt.modell?.linien.orEmpty()
+                // Die Datei für PrusaSlicer liegt mittig auf dem Druckbett: Die Linien wandern um dieselbe Strecke mit.
+                val schub = if (masse != null) de.frank.jarvis.cad.ModellLinie.punkt(a.optJSONArray("linien_verschiebung")) else null
+                val linien = if (schub == null) roh else roh.map { l -> l.copy(von = l.von.mapIndexed { i, v -> v + schub[i] }, bis = l.bis.mapIndexed { i, v -> v + schub[i] }) }
                 val altesModell = akt.modell
                 if (datei == null && altesModell == null) throw IllegalArgumentException("Zu diesem Teil gibt es noch kein Modell: Bitte die Datei mitschicken.")
                 val modell = DruckModell(
@@ -247,6 +264,12 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         // Alte Modelldateien aufräumen (nur die aktuelle bleibt).
         if (datei != null) ordner.listFiles()?.filter { it.isFile && it.name != neu.modell?.datei }?.forEach { it.delete() }
         CadAuswertung.geaendert()
+        // Ein neues oder geändertes Modell meldet sich von selbst (außer Frank sieht das Teil gerade an).
+        if (datei != null && !(de.frank.jarvis.cad.CadAnsicht.offen && de.frank.jarvis.cad.CadAnsicht.entwurfId == neu.id)) runCatching {
+            val offen = neu.masse.filter { it.wert == null && !it.berechnet }.map { it.buchstabe }
+            de.frank.jarvis.meldung.Meldungen.ereignis(context, de.frank.jarvis.meldung.Meldungsarten.ABLAGE, 0x44520000 or (neu.id.hashCode() and 0xFFFF),
+                "3D-Modell da: ${neu.name}", "Der CAD Skill hat das Modell in den Drucker-Skill geschickt." + if (offen.isEmpty()) "" else " Noch zu messen: " + offen.joinToString(", ") + ".")
+        }
         Logbuch.aktion("Drucker-Skill", "Modell vom CAD Skill für „${neu.name}“" + (if (datei != null) ", $dreiecke Dreiecke" else " (nur Maße)") + ", ${neu.masse.size} Maße")
         return masseErgebnis(neu, "Angekommen: Frank sieht das Modell von „${neu.name}“ jetzt im Drucker-Skill von Jarvis" + (if (datei != null) " ($dreiecke Dreiecke)" else "") +
             " mit ${neu.modell?.linien?.size ?: 0} beschrifteten Maßlinien. Sag ihm das in deiner Abschlussmeldung. Maßliste nach dem Abgleich:\n")

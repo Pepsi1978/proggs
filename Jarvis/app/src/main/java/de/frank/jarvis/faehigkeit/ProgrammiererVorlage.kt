@@ -178,8 +178,13 @@ object ProgrammiererVorlage {
         "Nennt Frank ein Modell (auch gesprochen, etwa „Chemica 3.1 Pro“ für Kimi K3.1 Pro), Effort, Profil, Modus oder CLI, gib genau das in modell, " +
         "effort, profil, modus und cli mit; dann fragt Jarvis nicht nach Opus oder Sol.)"
 
+    /** Aufträge aus dem Drucker-Skill gehen wörtlich weiter: Die DRUCKER-ID und der Absatz zum Rückweg sind Teil des Auftrags. */
+    private const val DRUCKER_HINWEIS = "\n\n(Dieser Auftrag kommt fertig aus dem Drucker-Skill und geht an den CAD Skill am Rechner: Übergib den Text nach dem Doppelpunkt " +
+        "WÖRTLICH und vollständig als auftrag, samt der Zeile „DRUCKER-ID“ und dem Absatz „Rückweg“; nichts kürzen, nichts umformulieren, app weglassen. " +
+        "Das ist eine Ausnahme von „keine Lösungswege“.)"
+
     /** [HINWEIS] für [text]; steht das Modell im Einstieg, gilt es verbindlich und jede Frage danach entfällt. */
-    fun hinweis(text: String): String = HINWEIS + (freieWahl(text)?.let {
+    fun hinweis(text: String): String = HINWEIS + (if (HandyUse.druckerAuftrag(text)) DRUCKER_HINWEIS else "") + (freieWahl(text)?.let {
         "\n\n(Frank hat in der OpenLauncher-Auswahl alles schon gewählt, es gilt verbindlich für diesen Auftrag: modell=${it.modell}, effort=${it.effort}, profil=${it.profil}, modus=${it.modus}, cli=${it.cli}. " +
             "Das geht der Regel oben vor: Jarvis übernimmt diese Angaben selbst aus dem Einstieg. Frag nichts davon nach und nimm nichts anderes.)"
     } ?: modell(text)?.let { m ->

@@ -382,6 +382,39 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     }
                     if (entwurf.masse.isNotEmpty()) Abschnitt("Maße") {
                         Text("Hier oder auf der Seite des CAD Skills eintragen: Beide Stellen gleichen sich ab, der zuletzt eingetragene Wert gilt.", color = f.textLeise, fontSize = 13.sp)
+                        // Läuft der Abgleich am Rechner gerade? Er fragt etwa alle zehn Sekunden; danach richtet sich die Anzeige.
+                        val jetzt by produceState(System.currentTimeMillis()) { while (true) { delay(5000); value = System.currentTimeMillis() } }
+                        val kontakt = DruckerKontakt.zuletzt[id]
+                        val laeuft = kontakt != null && jetzt - kontakt < DruckerKontakt.FRISCH_MS
+                        // Werte, die neuer sind als das Modell: Der CAD Skill hat sie noch nicht eingerechnet.
+                        val neuere = entwurf.masse.filter { it.zeit > druckModell.zeit && !it.berechnet && it.wert != null }
+                        Text(when {
+                            laeuft && neuere.isEmpty() -> "● Abgleich mit dem CAD Skill läuft."
+                            laeuft -> "● Abgleich läuft: Der CAD Skill rechnet das Modell mit " + neuere.joinToString(", ") { it.buchstabe } + " neu und schickt es von selbst."
+                            kontakt != null -> "○ Der CAD Skill gleicht gerade nicht ab (zuletzt " + SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(kontakt)) + " Uhr). Deine Werte bleiben hier gespeichert."
+                            else -> "○ Der CAD Skill am Rechner hat sich für dieses Teil noch nicht gemeldet. Deine Werte bleiben hier gespeichert."
+                        }, color = if (laeuft) f.erfolg else Color(0xFFE08A1E), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                        // Rückfallweg, solange am Rechner kein Abgleich läuft: die geänderten Maße als Ergänzung in die Sitzung des Teils.
+                        if (!laeuft && neuere.isNotEmpty() && !de.frank.jarvis.data.Geraet.istTablet) Knopf("Geänderte Maße an den CAD Skill schicken", Modifier.fillMaxWidth().padding(top = 6.dp),
+                            icon = Icons.AutoMirrored.Rounded.Send, haupt = false, unterdruecken = { sendet }) {
+                            val stand = entwurf
+                            val text = "Maße im Handy geändert: " + neuere.joinToString(", ") { "${it.buchstabe} (${it.name}) = ${mm(it.wert!!)} ${it.einheit}" } +
+                                ". Bitte das Modell mit diesen Werten neu rechnen"
+                            fun fotos(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
+                            sendet = true
+                            vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, 0), emptyList(),
+                                ersatz = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size), fotos(stand.fotos), cli) }) { g, nachtrag ->
+                                sendet = false
+                                if (!g.isNullOrEmpty()) {
+                                    val t = System.currentTimeMillis()
+                                    CadSpeicher.hintergrund.launch {
+                                        CadSpeicher.aendern(app, id) { a -> a.copy(sendungen = a.sendungen + Verlaufseintrag(if (nachtrag) "nachtrag" else "auftrag", text, t), gespraech = g, geaendert = t) }
+                                        CadAuswertung.geaendert()
+                                    }
+                                    if (nachtrag) vm.meldung = "Die geänderten Maße sind beim CAD Skill."
+                                }
+                            }
+                        }
                         entwurf.masse.forEach { m ->
                             ModellMassZeile(m, auswahl == m.buchstabe, { auswahl = m.buchstabe }) { wert ->
                                 val t = System.currentTimeMillis()
@@ -642,7 +675,9 @@ private fun ModellMassZeile(m: Mass, gewaehlt: Boolean, waehlen: () -> Unit, set
         if (text.isBlank()) aktuellSetzen(null) else if (v != null && gueltig(v)) aktuellSetzen(v)
     }
     LaunchedEffect(text, wartet) { if (wartet) { delay(1200); uebernehmen() } }
-    DisposableEffect(m.buchstabe) { onDispose { uebernehmen() } }
+    // Beim Verlassen gilt die Eingabe dieses Augenblicks (nicht die der ersten Anzeige): Ein schnelles Zurück verliert nichts.
+    val zumSchluss by rememberUpdatedState({ uebernehmen() })
+    DisposableEffect(m.buchstabe) { onDispose { zumSchluss() } }
     Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp))
         .background(if (gewaehlt) Color(0x33C026D3) else Color.Transparent).antippen(haptik = false) { waehlen() }.padding(6.dp),
         verticalAlignment = Alignment.CenterVertically) {

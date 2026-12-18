@@ -39,7 +39,8 @@ object DruckerAbgleich {
             val wertNeu = o.zahl("wert")?.takeIf { it >= 0 }
             val zeitNeu = o.optLong("zeit").coerceIn(0, jetzt)
             // Berechnet: Wert der Gegenseite. Sonst: neuerer Stand gewinnt; hat Jarvis noch nichts, gilt der mitgeschickte Wert.
-            val eigener = alt != null && !(alt.wert == null && alt.zeit == 0L) && zeitNeu <= alt.zeit && !(abgeleitet && !geloest)
+            // Derselbe Wert noch einmal (der CAD Skill schickt bei jeder Änderung die ganze Liste) ändert auch den Zeitstempel nicht.
+            val eigener = alt != null && !(abgeleitet && !geloest) && ((!(alt.wert == null && alt.zeit == 0L) && zeitNeu <= alt.zeit) || (wertNeu != null && wertNeu == alt.wert))
             masse += Mass(
                 buchstabe = b,
                 name = name.ifEmpty { alt?.name ?: "Maß $b" },

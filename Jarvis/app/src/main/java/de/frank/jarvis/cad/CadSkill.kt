@@ -74,6 +74,20 @@ object CadAuswertung {
  * Was der CAD Skill aus dem laufenden Gespräch braucht: die Fotos der letzten Nachrichten je Gespräch, die Fotos, die noch in der
  * Eingabeblase liegen, und den Entwurf, an dem gerade gearbeitet wird.
  */
+/**
+ * Wann der CAD Skill am Rechner (seine Seite oder sein Abgleich-Dienst) zuletzt die Maße eines Teils geholt oder geschickt hat.
+ * Daran zeigt der Drucker-Skill, ob der automatische Abgleich gerade läuft. Nur im Speicher: Nach einem App-Start gilt „noch nichts gehört“.
+ */
+object DruckerKontakt {
+    private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val zuletzt = mutableStateMapOf<String, Long>()
+    /** Innerhalb dieser Zeit seit dem letzten Abruf gilt der Abgleich als laufend (die Gegenseite fragt alle zehn Sekunden, in Ruhe bis alle zwei Minuten). */
+    const val FRISCH_MS = 150_000L
+
+    fun melden(ids: Collection<String>) { val jetzt = System.currentTimeMillis(); bereich.async { ids.forEach { zuletzt[it] = jetzt } } }
+    fun laeuft(id: String, jetzt: Long = System.currentTimeMillis()): Boolean = zuletzt[id]?.let { jetzt - it < FRISCH_MS } == true
+}
+
 object CadSitzung {
     private val bilder = ConcurrentHashMap<String, List<String>>()
     @Volatile var letzteSitzung: String? = null
