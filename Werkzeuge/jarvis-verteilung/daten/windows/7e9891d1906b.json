@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Android-Oberfläche der Mac-Zentrale (Manuelle Updates der Mac-Updater-Zentrale); kein Gegenstück auf Windows",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-18T13:44:37+01:00",
- "versuch": 1
+ "zeit": "2026-12-18T13:48:20+01:00"
 }
