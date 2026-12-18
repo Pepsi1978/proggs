@@ -5,9 +5,10 @@
  "quellen": [
   "mac"
  ],
- "status": "in_arbeit",
+ "status": "freigegeben",
+ "grund": "",
+ "review": "ok",
+ "tests": "ok",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-18T13:44:37+01:00",
- "versuch": 1
+ "zeit": "2026-12-18T13:57:18+01:00"
 }
