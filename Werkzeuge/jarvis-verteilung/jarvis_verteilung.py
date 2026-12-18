@@ -730,7 +730,8 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         f"1. Lies je Commit den Diff (`git show <sha>`). Entscheide: Hat die Funktion auf {pn} einen Nutzen und ist sie dort umsetzbar? "
         f"Fehlt sie in {ordner} schon oder ist rein mobil/plattformfremd (Sensoren, Android-Oberfläche, Widgets, Health Connect, Handy-Tunnel …), "
         f"dann nicht portieren und melden: `{melden} --quelle <sha> --ergebnis uebersprungen --grund \"<kurzer Grund>\"`.",
-        f"2. Sonst portiere die Funktion nach {ordner} (gleiche Namen und Texte wie im Ursprung). Live-Sprachmodus und bestehende Abläufe dürfen nicht gestört werden. "
+        f"2. Sonst portiere die Funktion nach {ordner} (gleiche Namen und Texte wie im Ursprung). Hat die andere Desktop-Fassung den Commit schon portiert "
+        "(`git log origin/main --oneline --grep \"Jarvis-Portierung:.*<sha12>\" -- JarvisMac JarvisWindows`), nimm deren Port samt Review-Nachzügen als Vorlage. Live-Sprachmodus und bestehende Abläufe dürfen nicht gestört werden. "
         "Funktionsgleichstand: Was eine Jarvis-Fassung kann, müssen alle können (Handy, Mac, Windows HP, Power-PC und ROG Strix). Vergleiche für die betroffenen Bereiche "
         "`Jarvis/app/src/main/assets/funktionen.md`, `JarvisMac/funktionen.md` und `JarvisWindows/funktionen.md`; Lücken in "
         f"{ordner} schließt du gleich mit, Lücken anderer Fassungen nennst du im Abschlussbericht.",

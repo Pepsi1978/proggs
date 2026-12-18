@@ -1493,6 +1493,20 @@
       "pruefung": "Nutzt der nächste Optimierer- oder Portierer-Lauf am Mac tools/test.sh, statt ein eigenes Testprogramm zu schreiben?",
       "ruecknahme": "UpdaterZentrale-macOS/Tests und tools/test.sh löschen; in auftrag-vorlage.md die Teile 'Mac `UpdaterZentrale-macOS/Tests/main.swift`' und '(große Quelldateien gleich mit dem Lesewerkzeug' entfernen.",
       "kosten": "kein Dauerkontext; rund 250 Zeichen im Optimierer-Auftrag (alle 8 Tage)"
+    },
+    {
+      "id": "M82",
+      "titel": "Portierungsauftrag: vorhandenen Port der anderen Desktop-Fassung (Trailer Jarvis-Portierung) zuerst als Vorlage nehmen",
+      "datum": "2026-12-18T13:45",
+      "status": "aktiv",
+      "beleg": "Sitzung 8c4f6671: 110e341d für JarvisWindows eigenständig portiert, obwohl JarvisMac 1.0.104 (3bca1282b) ihn schon samt Härtungen hatte; das Review fand 5 Befunde, die die Mac-Fassung schon löste, eine Review- und Testrunde mehr (~6 min).",
+      "ort": [
+        "Werkzeuge/jarvis-verteilung/jarvis_verteilung.py"
+      ],
+      "messbar": false,
+      "pruefung": "Sucht die nächste Portierungssitzung mit vorhandenem Gegen-Port zuerst per git log --grep 'Jarvis-Portierung' und übernimmt ihn, statt neu zu schreiben?",
+      "ruecknahme": "In jarvis_verteilung.py den Satz ab 'Hat die andere Desktop-Fassung den Commit schon portiert' bis 'als Vorlage.' entfernen.",
+      "kosten": "kein Dauerkontext; rund 200 Zeichen je Portierungsauftrag"
     }
   ]
 }
