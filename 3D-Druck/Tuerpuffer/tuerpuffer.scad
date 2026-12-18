@@ -1,6 +1,6 @@
 // =====================================================================
 //  Türpuffer / Türstopper – parametrische CAD-Vorlage (OpenSCAD)
-//  Version 1.2.0 · Stand 18.12.2026, 12:22 Uhr
+//  Version 1.3.0 · Stand 18.12.2026, 12:30 Uhr
 //
 //  Nachbau des grauen Doppel-Türdämpfers, aber:
 //   - vorne OHNE die zwei Stößel (glatte Front, massiver Block)
@@ -32,6 +32,7 @@ H_laschen_abstand_vorne = 0.00; // H bündig Abstand Laschen-Vorderkante zur Blo
 /* [Bohrlöcher im Brett] */
 J_loch_aussen       = 36.89;  // J  GEMESSEN  Außenkante Loch links bis Außenkante Loch rechts
 Q_loch_innen        = 0.00;  // Q  nicht gemessen  Innenkante bis Innenkante (0 = nicht gemessen)
+V_kontrolle_mitte   = 31.30; // V  nur KONTROLLE (Augenmaß), wird NICHT für die Geometrie verwendet
 K_loch_durchmesser  =  4.94;  // K  GEMESSEN  Durchmesser der Löcher im Brett
 L_loch_tiefe        = 10.50;  // L  GEMESSEN  Tiefe der Löcher im Brett
 M_loch_vorne_kante  =  0.00;  // M  nicht gemessen  Block-Vorderkante bis VORDERE Kante der Laschenbohrung
@@ -61,6 +62,9 @@ r_kern       = (K_loch_durchmesser - stift_spiel) / 2;
 // Mittenabstand: aus Außen- und Innenmaß gemittelt (dann ist K egal), sonst Außenmaß minus K
 J_loch_abstand   = Q_loch_innen > 0 ? (J_loch_aussen + Q_loch_innen) / 2
                                     : J_loch_aussen - K_loch_durchmesser;
+if (V_kontrolle_mitte > 0 && abs(V_kontrolle_mitte - J_loch_abstand) > 0.3)
+    echo(str("HINWEIS: Kontrollmaß V = ", V_kontrolle_mitte, " weicht von Mitte–Mitte ",
+             J_loch_abstand, " ab – verwendet wird der Wert aus J/K"));
 // Lochmitte von vorne: Mitte zwischen vorderer und hinterer Kante, sonst vordere Kante + K/2
 M_loch_von_vorne =
     (M_loch_vorne_kante > 0 && R_loch_hinten_kante > 0) ? (M_loch_vorne_kante + R_loch_hinten_kante) / 2
