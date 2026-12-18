@@ -136,7 +136,11 @@ export function werteBerechnen(masse, eingaben = {}, geloest = []) {
  * Bausteine für die Modelldatei. Grundregel: Jeder Grundkörper liegt in X und Y mittig um den
  * Ursprung und steht mit der Unterseite auf Z = 0 (dem Druckbett). Z zeigt nach oben.
  */
-export function helfer(wasm, dateien = new Map()) {
+// Gemerkte Zwischenergebnisse je Geometriekern und je geladener Modelldatei. Wird die Modelldatei geändert,
+// lädt die Seite ein neues Modul und der Speicher beginnt leer: Eine nachgebesserte Figur erscheint sofort.
+const GEMERKT = new WeakMap();
+
+export function helfer(wasm, dateien = new Map(), modul = null) {
   const { Manifold, CrossSection } = wasm;
   const Q = QUALITAET;
   const spiegel = (teil, normale) => teil.add(teil.mirror(normale));
@@ -271,7 +275,9 @@ export function helfer(wasm, dateien = new Map()) {
      * eines Maßes nur noch skaliert wird: H.merke("figur", () => H.knete([...])).
      */
     merke: (schluessel, erzeuge) => {
-      const speicher = (wasm.__merke ??= new Map());
+      const jeKern = GEMERKT.get(wasm) ?? GEMERKT.set(wasm, new WeakMap()).get(wasm);
+      const anker = modul ?? wasm;
+      const speicher = jeKern.get(anker) ?? jeKern.set(anker, new Map()).get(anker);
       if (!speicher.has(schluessel)) speicher.set(schluessel, erzeuge());
       return speicher.get(schluessel);
     },
@@ -518,7 +524,7 @@ function netzAusRoh(roh) {
 /** Baut das Modell aus der Modelldatei mit den gegebenen Werten. Wirft eine verständliche Meldung bei Fehlern. */
 export function modellBauen(modul, wasm, werte, dateien = new Map()) {
   if (typeof modul.bauen !== "function") throw new Error("In der Modelldatei fehlt die Funktion bauen(H, m).");
-  const koerper = modul.bauen(helfer(wasm, dateien), werte);
+  const koerper = modul.bauen(helfer(wasm, dateien, modul), werte);
   if (koerper?.istRohnetz) {
     if (!koerper.dreiecke.length) throw new Error("Das Netz ist leer.");
     return netzAusRoh(koerper);
