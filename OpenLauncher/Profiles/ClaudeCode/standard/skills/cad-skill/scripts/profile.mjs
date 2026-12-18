@@ -87,9 +87,9 @@ try {
   console.log(`DÜSEN: ${duesen.join(", ")}  (HF = High Flow)`);
   if (!duese) {
     ende(
-      process.platform === "darwin"
-        ? `DÜSE: unbekannt, Prusa Connect hat keine eindeutige Düse geliefert (${connect?.grund || "Angabe fehlt"}). Ausnahme von „nie fragen“: Frank einmal fragen, welche Düse eingebaut ist, dann --merke-duese <Düse>. Dauerhaft hilft: PrusaSlicer am Mac öffnen und bei Prusa Connect angemeldet lassen.`
-        : "DÜSE: unbekannt, Prusa Connect wird nur am Mac direkt gelesen. Ausnahme von „nie fragen“: Frank einmal fragen, welche Düse eingebaut ist, dann --merke-duese <Düse>.",
+      process.platform === "darwin" || process.platform === "win32"
+        ? `DÜSE: unbekannt, Prusa Connect hat keine eindeutige Düse geliefert (${connect?.grund || "Angabe fehlt"}). Ausnahme von „nie fragen“: Frank einmal fragen, welche Düse eingebaut ist, dann --merke-duese <Düse>. Dauerhaft hilft: PrusaSlicer auf diesem Rechner öffnen und bei Prusa Connect angemeldet lassen.`
+        : "DÜSE: unbekannt. Der CAD-Skill druckt nur vom Mac und von Windows-Rechnern, nicht vom Hostinger-Server.",
     );
   }
   const variante = modell.variants.find((v) => v.name === duese);

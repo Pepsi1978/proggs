@@ -1,9 +1,10 @@
 // Prusa Connect: Drucker (Modell, Düse, geladenes Material) und Materiallager lesen, nur lesend.
-// Angemeldet wird über die Anmeldung von PrusaSlicer (Token im macOS-Schlüsselbund). Nie ein Passwort.
+// Angemeldet wird über die Anmeldung von PrusaSlicer (Token im macOS-Schlüsselbund bzw. in der
+// Windows-Anmeldeinformationsverwaltung). Nie ein Passwort. Linux (Hostinger-Server) ist bewusst außen vor.
 // Ohne gültige Anmeldung gilt der zuletzt gespeicherte Stand aus ~/.cad-skill/connect.json.
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import path from "node:path";
-import { jsonLesen, jsonSchreiben, laeuft, MERKORDNER } from "./prusa.mjs";
+import { jsonLesen, jsonSchreiben, laeuft, MERKORDNER, oberflaechePfad } from "./prusa.mjs";
 
 const DIENST = "PrusaSlicer/PrusaAccount/tokens";
 const REST = "https://connect.prusa3d.com";
@@ -23,16 +24,66 @@ function befehl(prog, argumente, zeitlimit = 8000) {
   );
 }
 
-/** Token aus dem Schlüsselbund: { token: { zugang, ablauf } | null, grund }. Nur macOS. */
-async function tokenLesen() {
-  if (process.platform !== "darwin") return { token: null, grund: "Prusa Connect wird nur am Mac direkt gelesen" };
-  const r = await befehl("security", ["find-generic-password", "-s", DIENST, "-w"]);
-  if (r.abgelaufen) return { token: null, grund: "der Schlüsselbund wartet auf eine Freigabe (am Mac einmal „Immer erlauben“ klicken)" };
-  if (r.code !== 0) {
-    if (/could not be found/i.test(r.err)) return { token: null, grund: "PrusaSlicer ist nicht bei Prusa Connect angemeldet" };
-    return { token: null, grund: `Schlüsselbund-Zugriff nicht möglich (${r.err.trim() || `Code ${r.code}`})` };
+// Windows: PrusaSlicer legt die Anmeldung über wxSecretStore als generische Anmeldeinformation ab.
+// Gelesen wird per CredEnumerate (Ziel enthält „PrusaAccount/tokens“), ausgegeben als Base64 der Rohbytes.
+const WINDOWS_LESEN = `$ErrorActionPreference='Stop'
+Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices;
+public static class CadSkillCred {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+  public struct CREDENTIAL { public int Flags; public int Type; public string TargetName; public string Comment;
+    public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten; public int CredentialBlobSize; public IntPtr CredentialBlob;
+    public int Persist; public int AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName; }
+  [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  public static extern bool CredEnumerate(string filter, int flags, out int count, out IntPtr creds);
+  [DllImport("advapi32.dll")] public static extern void CredFree(IntPtr p);
+  public static string Lesen() {
+    int n; IntPtr liste;
+    if (!CredEnumerate(null, 0, out n, out liste)) return null;
+    try {
+      for (int i = 0; i < n; i++) {
+        IntPtr p = Marshal.ReadIntPtr(liste, i * IntPtr.Size);
+        CREDENTIAL c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL));
+        if (c.TargetName == null || c.TargetName.IndexOf("PrusaAccount/tokens", StringComparison.OrdinalIgnoreCase) < 0) continue;
+        byte[] b = new byte[c.CredentialBlobSize];
+        Marshal.Copy(c.CredentialBlob, b, 0, b.Length);
+        return Convert.ToBase64String(b);
+      }
+    } finally { CredFree(liste); }
+    return null;
   }
-  const teile = r.out.trim().split("|");
+}
+"@
+$r = [CadSkillCred]::Lesen(); if ($r) { $r } else { exit 3 }`;
+
+/** Rohtext der PrusaSlicer-Anmeldung: { text, grund }. */
+async function anmeldungRoh() {
+  if (process.platform === "darwin") {
+    const r = await befehl("security", ["find-generic-password", "-s", DIENST, "-w"]);
+    if (r.abgelaufen) return { text: null, grund: "der Schlüsselbund wartet auf eine Freigabe (am Mac einmal „Immer erlauben“ klicken)" };
+    if (r.code !== 0) {
+      if (/could not be found/i.test(r.err)) return { text: null, grund: "PrusaSlicer ist nicht bei Prusa Connect angemeldet" };
+      return { text: null, grund: `Schlüsselbund-Zugriff nicht möglich (${r.err.trim() || `Code ${r.code}`})` };
+    }
+    return { text: r.out, grund: "" };
+  }
+  if (process.platform === "win32") {
+    const r = await befehl("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WINDOWS_LESEN], 20000);
+    if (r.code === 3) return { text: null, grund: "PrusaSlicer ist nicht bei Prusa Connect angemeldet" };
+    if (r.code !== 0 || !r.out.trim()) return { text: null, grund: `Anmeldeinformationen nicht lesbar (${r.err.trim().split("\n")[0] || `Code ${r.code}`})` };
+    const roh = Buffer.from(r.out.trim(), "base64");
+    // wxSecretStore speichert die Bytes, wie PrusaSlicer sie übergibt (UTF-8); UTF-16 nur als Rückfall.
+    const utf8 = roh.toString("utf8");
+    return { text: utf8.startsWith("eyJ") ? utf8 : roh.toString("utf16le"), grund: "" };
+  }
+  return { text: null, grund: "Prusa Connect wird nur am Mac und unter Windows gelesen" };
+}
+
+/** Token der PrusaSlicer-Anmeldung: { token: { zugang, ablauf } | null, grund }. */
+async function tokenLesen() {
+  const { text, grund } = await anmeldungRoh();
+  if (!text) return { token: null, grund };
+  const teile = text.trim().split("|");
   if (!teile[0]?.startsWith("eyJ")) return { token: null, grund: "die Anmeldung von PrusaSlicer hat ein unbekanntes Format" };
   // Ablauf zuerst aus dem Token selbst (exp), das dritte Feld nur als plausibler Rückfall.
   let ablauf = 0;
@@ -46,10 +97,41 @@ async function tokenLesen() {
 
 const gueltig = (t) => Boolean(t) && t.ablauf * 1000 > Date.now() + 60000;
 
-/** PID von PrusaSlicer oder null. */
+/** PID von PrusaSlicer oder null (nur macOS, dort startet `open` die Instanz). */
 async function slicerPid() {
   const r = await befehl("pgrep", ["-x", "PrusaSlicer"]);
   return r.code === 0 ? r.out.trim().split(/\s+/)[0] || null : null;
+}
+
+/** PrusaSlicer unsichtbar starten; liefert die PID der eigenen Instanz oder null. */
+async function slicerVerstecktStarten() {
+  if (process.platform === "darwin") {
+    await befehl("open", ["-g", "-j", "-a", "PrusaSlicer"]);
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const pid = await slicerPid();
+      if (pid) return pid;
+    }
+    return null;
+  }
+  if (process.platform === "win32") {
+    try {
+      const kind = spawn(oberflaechePfad(), [], { detached: true, stdio: "ignore", windowsHide: true });
+      kind.on("error", () => {});
+      kind.unref();
+      return kind.pid ? String(kind.pid) : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Beendet nur die selbst gestartete Instanz. */
+async function slicerBeenden(pid) {
+  if (!pid) return;
+  if (process.platform === "win32") await befehl("taskkill", ["/PID", pid, "/T", "/F"]);
+  else await befehl("kill", ["-TERM", pid]);
 }
 
 /**
@@ -63,20 +145,13 @@ async function token() {
   const sperre = jsonLesen(SPERRE);
   if (sperre?.zeit && Date.now() - sperre.zeit < SPERRZEIT) return { token: null, grund: "die Anmeldung von PrusaSlicer ist abgelaufen und ließ sich vor Kurzem nicht erneuern" };
   const lief = await laeuft();
-  let eigenePid = null;
-  if (!lief) {
-    await befehl("open", ["-g", "-j", "-a", "PrusaSlicer"]);
-    for (let i = 0; i < 5 && !eigenePid; i++) {
-      await new Promise((r) => setTimeout(r, 500));
-      eigenePid = await slicerPid();
-    }
-  }
+  const eigenePid = lief ? null : await slicerVerstecktStarten();
   for (let i = 0; i < 25 && !gueltig(t); i++) {
     await new Promise((r) => setTimeout(r, 1000));
     t = (await tokenLesen()).token;
   }
   // Nur die eigene, unsichtbar gestartete Instanz beenden; ein von Frank geöffnetes Fenster bleibt.
-  if (eigenePid) await befehl("kill", ["-TERM", eigenePid]);
+  await slicerBeenden(eigenePid);
   if (gueltig(t)) return { token: t, grund: "" };
   jsonSchreiben(SPERRE, { zeit: Date.now() });
   return { token: null, grund: "die Anmeldung von PrusaSlicer ist abgelaufen und PrusaSlicer hat sie nicht erneuert (PrusaSlicer einmal öffnen und angemeldet lassen)" };

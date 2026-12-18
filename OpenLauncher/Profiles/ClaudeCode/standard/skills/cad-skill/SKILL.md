@@ -7,7 +7,7 @@ description: "CAD Skill für den 3D-Druck: macht aus Handyfotos und/oder einer B
 
 Aus Fotos und Beschreibung entsteht in wenigen Schritten ein Modell, dessen Maße Frank auf einer Seite selbst einträgt. Ein Klick übergibt Modell und Druckeinstellungen an PrusaSlicer.
 
-Der Skill braucht Node ab Version 20 und PrusaSlicer auf demselben Rechner. In der Cloud und auf Rechnern ohne PrusaSlicer geht er nicht: Melde das in einem Satz.
+Der Skill braucht Node ab Version 20 und PrusaSlicer auf demselben Rechner. Er läuft am Mac und an jedem Windows-Rechner, in jeder CLI (Claude Code, Codex, OpenCode, Antigravity, Kimi). Auf dem Hostinger-Server, in der Cloud und auf Rechnern ohne PrusaSlicer wird nicht gedruckt (Franks Entscheidung vom 18.12.2026): Melde das in einem Satz und schlag vor, den Auftrag am Mac oder Windows-Rechner zu starten.
 
 Alle Skripte liegen im Ordner `scripts/` neben dieser Datei. Ruf sie mit vollem Pfad auf, zum Beispiel `node ~/.claude/skills/cad-skill/scripts/pruefen.mjs` (derselbe Ordner ist auch unter `~/.agents/skills/cad-skill` erreichbar). Unten steht kurz `scripts/…`.
 
@@ -31,9 +31,9 @@ node scripts/profile.mjs
 ```
 
 - Meldet `einrichten.mjs`, dass PrusaSlicer läuft und der Drucker fehlt: Frank bitten, PrusaSlicer zu beenden, dann erneut. Ein HINWEIS zur Nachfrage „Als Projekt öffnen?“ hält nicht auf: einfach weitermachen.
-- `profile.mjs` liest bei jedem Aufruf selbst aus Prusa Connect (über die Anmeldung von PrusaSlicer, ohne Passwort): welcher Drucker, welche Düse (High Flow, gehärtet), was geladen ist und welche Spulen mit wie viel Gramm im Materiallager liegen, jede gleich mit dem passenden Filamentprofil. **Frag Frank nie nach Drucker, Düse oder Material.** Das steht in den Zeilen CONNECT, DRUCKER IN CONNECT, DÜSE und LAGER.
+- `profile.mjs` liest bei jedem Aufruf selbst aus Prusa Connect (über die Anmeldung von PrusaSlicer, ohne Passwort; Mac: Schlüsselbund, Windows: Anmeldeinformationsverwaltung): welcher Drucker, welche Düse (High Flow, gehärtet), was geladen ist und welche Spulen mit wie viel Gramm im Materiallager liegen, jede gleich mit dem passenden Filamentprofil. **Frag Frank nie nach Drucker, Düse oder Material.** Das steht in den Zeilen CONNECT, DRUCKER IN CONNECT, DÜSE und LAGER.
 - Ist Prusa Connect gerade nicht lesbar, nimmt das Skript den zuletzt gelesenen Stand (Zeile CONNECT nennt Datum und Grund). Erwähne das in der Abschlussmeldung in einem Satz und arbeite weiter.
-- Einzige Ausnahme vom Fragen-Verbot: Sagt die Ausgabe „DÜSE: unbekannt“ oder „LAGER: unbekannt“ (Connect noch nie gelesen, etwa unter Windows), frag genau das einmal im Rückfragen-Block und merk es mit `--merke-duese` bzw. `--merke-vorrat "…"`.
+- Einzige Ausnahme vom Fragen-Verbot: Sagt die Ausgabe „DÜSE: unbekannt“ oder „LAGER: unbekannt“ (Connect auf diesem Rechner noch nie gelesen, etwa weil PrusaSlicer dort nicht angemeldet ist), frag genau das einmal im Rückfragen-Block und merk es mit `--merke-duese` bzw. `--merke-vorrat "…"`.
 - Nennt CONNECT als Grund den Schlüsselbund: Beim allerersten Zugriff kann macOS fragen, ob `security` die Anmeldung von PrusaSlicer lesen darf. Frank klickt dort einmal „Immer erlauben“; bis dahin gilt der alte Stand.
 
 ### 2. Eingabe sichten
