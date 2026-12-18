@@ -14,7 +14,7 @@ Alle Skripte liegen im Ordner `scripts/` neben dieser Datei. Ruf sie mit vollem 
 | Skript | Zweck |
 |---|---|
 | `einrichten.mjs` | PrusaSlicer prüfen, Drucker einrichten, falls er fehlt |
-| `profile.mjs` | Drucker, Düse und Materiallager aus Prusa Connect, dazu Druckprofile, Filamente, echte Werte |
+| `profile.mjs` | Drucker, Düse, eingelegtes Filament und Materiallager aus Prusa Connect, dazu Druckprofile, Filamente, echte Werte |
 | `neu.mjs "<Name>" [Fotos …]` | Projektordner unter `~/3D-Druck/` anlegen |
 | `pruefen.mjs <Ordner> [--slicen]` | Modell, Maße, Maßlinien, Symmetrie und Einstellungen prüfen, Vorschau zeichnen |
 | `seite.mjs <Ordner>` | Maß-Seite starten und im Browser öffnen; gleicht bei Aufträgen aus Jarvis Modell und Maße mit dem Handy ab |
@@ -31,7 +31,7 @@ node scripts/profile.mjs
 ```
 
 - Meldet `einrichten.mjs`, dass PrusaSlicer läuft und der Drucker fehlt: Frank bitten, PrusaSlicer zu beenden, dann erneut. Ein HINWEIS zur Nachfrage „Als Projekt öffnen?“ hält nicht auf: einfach weitermachen.
-- `profile.mjs` liest bei jedem Aufruf selbst aus Prusa Connect (über die Anmeldung von PrusaSlicer, ohne Passwort; Mac: Schlüsselbund, Windows: Anmeldeinformationsverwaltung): welcher Drucker, welche Düse (High Flow, gehärtet), was geladen ist und welche Spulen mit wie viel Gramm im Materiallager liegen, jede gleich mit dem passenden Filamentprofil. **Frag Frank nie nach Drucker, Düse oder Material.** Das steht in den Zeilen CONNECT, DRUCKER IN CONNECT, DÜSE und LAGER.
+- `profile.mjs` liest bei jedem Aufruf selbst aus Prusa Connect (über die Anmeldung von PrusaSlicer, ohne Passwort; Mac: Schlüsselbund, Windows: Anmeldeinformationsverwaltung): welcher Drucker, welche Düse (High Flow, gehärtet), was geladen ist und welche Spulen mit wie viel Gramm im Materiallager liegen, jede gleich mit dem passenden Filamentprofil. **Frag Frank nie nach Drucker oder Düse.** Das steht in den Zeilen CONNECT, DRUCKER IN CONNECT und DÜSE. Das Filament fragst du als Auswahl im Rückfragen-Block (Schritt 3), vorbereitet aus den Zeilen EINGELEGT und LAGER.
 - Ist Prusa Connect gerade nicht lesbar, nimmt das Skript den zuletzt gelesenen Stand (Zeile CONNECT nennt Datum und Grund). Erwähne das in der Abschlussmeldung in einem Satz und arbeite weiter.
 - Einzige Ausnahme vom Fragen-Verbot: Sagt die Ausgabe „DÜSE: unbekannt“ oder „LAGER: unbekannt“ (Connect auf diesem Rechner noch nie gelesen, etwa weil PrusaSlicer dort nicht angemeldet ist), frag genau das einmal im Rückfragen-Block und merk es mit `--merke-duese` bzw. `--merke-vorrat "…"`.
 - Nennt CONNECT als Grund den Schlüsselbund: Beim allerersten Zugriff kann macOS fragen, ob `security` die Anmeldung von PrusaSlicer lesen darf. Frank klickt dort einmal „Immer erlauben“; bis dahin gilt der alte Stand.
@@ -61,6 +61,7 @@ Stell alle Fragen auf einmal, mit dem Frage-Werkzeug deiner CLI (in Claude Code 
 Immer dabei:
 
 - **Worauf kommt es an?** Passgenauigkeit, Optik und feine Oberfläche, Stabilität, Tempo (Mehrfachwahl, das Erstgenannte zählt am meisten).
+- **Welches Filament?** Zuerst das eingelegte Filament (Zeile EINGELEGT) für den Zweck bewerten: gut geeignet, geht mit Einschränkung oder ungeeignet, mit kurzem Grund. Die Frage nennt das eingelegte Filament und deine Bewertung, etwa „Eingelegt ist PETG: gut geeignet, weil … Welches Filament?“. Antworten: Taugt das eingelegte (gut oder mit Einschränkung), steht es als erste Antwort mit „(Empfohlen)“, damit Frank nichts umspulen muss. Dazu nur Spulen aus dem LAGER, die für den Zweck **gut** geeignet sind (ohne „NICHT DRUCKBAR“, eine einzelne Spule muss reichen), je Antwort Material, Farbe und Gramm, höchstens vier Antworten. Ist das eingelegte ungeeignet, steht es nicht als Antwort, und das beste aus dem LAGER ist „(Empfohlen)“. Taugt nichts im LAGER, das am wenigsten schlechte anbieten und das richtige Material zum Nachkauf in der Frage nennen. Sagt EINGELEGT „nichts“, nur die gut geeigneten aus dem LAGER anbieten.
 - **Wie fein soll die Außenhaut werden?** Antworten in dieser Reihenfolge, „Standard“ immer als erste und mit „(Empfohlen)“, damit sie vorausgewählt ist (Franks Vorgabe, auch bei Schwerpunkt Optik): „Standard (0,20 mm)“, „Fein (0,15 mm)“, „Ganz fein (0,10 mm)“, „Grob und schnell (0,28 mm)“. Biete nur Schichthöhen an, für die DRUCKPROFILE in `profile.mjs` ein Profil nennt; fehlt eine (andere Düse), nimm die nächstliegende vorhandene und schreib die echte Höhe in die Antwort. Die Antwort legt die Schichthöhe fest (references/druck.md). Innen druckt der Skill immer so dick wie möglich, das wird nicht gefragt.
 
 Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
@@ -70,7 +71,7 @@ Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
 - Belastung (wie viel Gewicht oder Kraft, aus welcher Richtung)
 - Symmetrie, falls auf den Fotos nicht sicher erkennbar
 
-Nie fragen: Drucker, Düse, Filament oder Vorrat. Das liefert `profile.mjs` aus Prusa Connect. Auch nie nach Infill fragen: Den wählt der Skill nach Zweck selbst (references/druck.md).
+Nie fragen: Drucker, Düse oder Vorrat. Das liefert `profile.mjs` aus Prusa Connect. Auch nie nach Infill fragen: Den wählt der Skill nach Zweck selbst (references/druck.md).
 
 Bei einem Auftrag aus Jarvis erscheint derselbe Frageblock auf Franks Handy; die Fragen also genauso stellen.
 
@@ -95,7 +96,7 @@ Das Wichtigste:
 
 ### 5. Material und Einstellungen wählen
 
-Lies `references/druck.md`. Wähl das Material selbst, ohne Rückfrage: zuerst das beste Material für den Einsatzzweck, dann prüfen, ob es im LAGER liegt und mit dieser Düse druckbar ist (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Liegt es dort, nimm es. Liegt es nicht dort, druck mit dem zweitbesten Material aus dem LAGER und empfiehl das beste zum Nachkauf. Das Druckprofil wählst du nach Franks Antwort zur Außenhaut (Schichthöhe) und seinem Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Immer gilt: außen fein, innen so dick wie möglich (`automatic_infill_combination: 1`) und nur so viel Infill wie der Zweck braucht. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
+Lies `references/druck.md`. Das Material ist Franks Antwort auf „Welches Filament?“; das Filamentprofil steht hinter dem Pfeil in EINGELEGT bzw. LAGER (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Wäre ein Material, das nicht im LAGER liegt, deutlich besser, empfiehl es zum Nachkauf. Das Druckprofil wählst du nach Franks Antwort zur Außenhaut (Schichthöhe) und seinem Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Immer gilt: außen fein, innen so dick wie möglich (`automatic_infill_combination: 1`) und nur so viel Infill wie der Zweck braucht. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
 
 ### 6. Prüfen
 
@@ -106,7 +107,7 @@ node scripts/pruefen.mjs <Ordner> --slicen
 - Behebe jeden FEHLER und geh jedem HINWEIS nach. Der Hinweis auf gleiche Startwerte zeigt oft eine übersehene Symmetrie.
 - Die Zeile SYMMETRIE sagt, ob das fertige Netz spiegelgleich ist. Ist es das und stehen trotzdem beide Seiten als zu messende Maße in der Liste, leite eine Seite ab.
 - Sieh dir `vorschau.png` an und vergleiche sie mit den Fotos: Form, Proportionen, Lage der Maßlinien, lesbare Buchstaben. Erst weiter, wenn es stimmt.
-- PROBESCHNITT nennt Druckzeit und Filamentmenge für Franks Zusammenfassung. Gleich die Gramm mit der gewählten Spule ab (bei mehreren Spulen zählt die größte einzelne, nicht die Summe): Reicht sie nicht mit etwa 10 % Reserve, zurück zu Schritt 5 und ein anderes Material aus dem LAGER wählen oder nachkaufen empfehlen.
+- PROBESCHNITT nennt Druckzeit und Filamentmenge für Franks Zusammenfassung. Gleich die Gramm mit der gewählten Spule ab (bei mehreren Spulen zählt die größte einzelne, nicht die Summe): Beim eingelegten Filament ist die Restmenge unbekannt (Connect kennt nur den Typ): nenn Frank die nötigen Gramm. Reicht eine Lagerspule nicht mit etwa 10 % Reserve, sag es Frank in der Abschlussmeldung und nenn die passende Spule mit genug Rest.
 
 ### 7. Seite öffnen und übergeben
 

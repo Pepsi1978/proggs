@@ -13,13 +13,16 @@ Gewählt wird nur, was `node scripts/profile.mjs` für die eingebaute Düse ausg
 | Hohe Last und Wärme | PC Blend, PA | vorher trocknen; Verzug bei großen Teilen, weil die Kammer nur über das Bett heizt |
 | Sehr steif | Sorten mit Carbon- oder Glasfaser | nur mit gehärteter Düse: Zeile DRUCKER IN CONNECT sagt „gehärtet“ oder „nicht gehärtet“ |
 
-### Wahl aus dem Lager (ohne Rückfrage)
+### Auswahl für Frank (eingelegt zuerst)
+
+Die Bewertung unten bereitet die Frage „Welches Filament?“ vor (SKILL.md, Schritt 3). Das eingelegte Filament (Zeile EINGELEGT) zuerst bewerten: Taugt es, ist es die Empfehlung, damit Frank nicht umspulen muss. Angeboten werden sonst nur Lagerspulen, die für den Zweck gut geeignet sind. Bewertung so:
 
 1. Bestes Material für den Zweck nach der Tabelle bestimmen.
-2. Steht es in der Zeile LAGER von `profile.mjs` ohne „NICHT DRUCKBAR“: nehmen. Das Filamentprofil steht hinter dem Pfeil. Nach dem Probeschnitt (Schritt 6) prüfen, ob eine einzelne Spule reicht (bei mehreren Spulen die größte, nicht die Summe), mit etwa 10 % Reserve.
-3. Sonst: das zweitbeste Material wählen, das im LAGER liegt und für den Zweck noch taugt, und drucken. In `begruendung` steht dann ein Satz: „Besser wäre <Material>, weil …; nachkaufen lohnt sich. Eingestellt ist <Lager-Material>, weil …“.
-4. Taugt nichts im Lager für den Zweck (etwa draußen in der Sonne, aber nur PLA da): trotzdem das am wenigsten schlechte einstellen, den Nachteil klar nennen und das richtige Material zum Nachkauf empfehlen.
-5. Bei gleich gutem Material lieber die Spule mit mehr Rest. Farbe nur beachten, wenn Frank sie nennt oder die Optik zählt.
+2. Eingelegtes Filament einstufen: **gut** (das beste oder gleich gut), **geht mit Einschränkung** (taugt, aber ein anderes wäre besser, etwa PETG statt PLA für Deko: druckt etwas fädiger) oder **ungeeignet** (falsche Tabellenzeile, etwa PLA für draußen, oder NICHT DRUCKBAR). Gut oder mit Einschränkung: erste Antwort mit „(Empfohlen)“. Ungeeignet: nicht anbieten, in der Frage den Grund nennen.
+3. Lagerspulen anbieten, die für den Zweck gut geeignet sind (ohne „NICHT DRUCKBAR“). Bei gleichem Material jede Farbe als eigene Antwort mit Gramm, solange höchstens vier Antworten herauskommen; sonst die mit mehr Rest.
+4. Taugt nichts im LAGER und nichts Eingelegtes: das am wenigsten schlechte anbieten, den Nachteil in der Frage nennen und das richtige Material zum Nachkauf empfehlen.
+5. Steht das beste Material nicht im LAGER, in `begruendung` ein Satz: „Besser wäre <Material>, weil …; nachkaufen lohnt sich.“
+6. Nach dem Probeschnitt (Schritt 6) die Gramm prüfen: Bei einer Lagerspule muss die einzelne Spule mit etwa 10 % Reserve reichen; beim eingelegten Filament ist der Rest unbekannt, nur die nötigen Gramm nennen.
 
 ## Außenhaut fein, innen dick (immer)
 

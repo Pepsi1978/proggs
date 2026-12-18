@@ -148,7 +148,7 @@ try {
       const temp = l.eigenschaften?.minPrintTemperature ? `, ${l.eigenschaften.minPrintTemperature}–${l.eigenschaften.maxPrintTemperature} °C` : "";
       console.log(`  ${l.marke} ${l.name} [${l.typ}], ${l.spulen} Spule${l.spulen === 1 ? "" : "n"}, ${l.rest_g} g übrig${groesste}${temp} → ${sperre ? `NICHT DRUCKBAR: ${sperre}` : profil || "kein passendes Profil, mit --filament suchen"}`);
     }
-    console.log("MATERIALWAHL: bestes Material für den Zweck bestimmen. Liegt es im LAGER (eine einzelne Spule muss reichen), nehmen. Sonst als Nachkauf empfehlen und das zweitbeste aus dem LAGER drucken (references/druck.md).");
+    console.log("MATERIALWAHL: eingelegtes Filament (Zeile EINGELEGT) für den Zweck bewerten und im Rückfragen-Block fragen: das eingelegte zuerst, wenn es taugt, dazu nur die gut geeigneten aus dem LAGER (references/druck.md).");
   } else if (lagerBekannt) {
     console.log("LAGER: in Prusa Connect ist nichts auf Lager eingetragen. Material nach Zweck wählen und in der Begründung sagen, dass es nachgekauft werden muss.");
   } else if (vorrat.length) {
@@ -159,6 +159,19 @@ try {
     }
   } else {
     console.log(`LAGER: unbekannt, Prusa Connect nicht lesbar (${connect?.grund || "unbekannt"}). Ausnahme von „nie fragen“: im Rückfragen-Block einmal nach dem vorhandenen Filament fragen und mit --merke-vorrat "…" merken. Nie ein Material nur deshalb zum Nachkauf empfehlen.`);
+  }
+  // Eingelegtes Filament: Connect kennt nur den Typ (etwa „PETG“), nicht die Spule. Passende Lagerspulen dazu nennen.
+  if (connectDrucker) {
+    const typ = String(connectDrucker.geladen || "").trim();
+    const alt = connect?.frisch ? "" : " (älterer Stand)";
+    if (!typ) console.log(`EINGELEGT: nichts laut Prusa Connect${alt}`);
+    else {
+      const gleich = lager.filter((l) => String(l.typ || "").toLowerCase() === typ.toLowerCase());
+      const sperre = gleich.length ? nichtDruckbar(gleich[0], connectDrucker) : "";
+      const profil = (gleich.length && filamentprofilFuer(gleich[0], filamente)) || filamentprofilFuer({ name: typ, typ, marke: "" }, filamente);
+      const spulen = gleich.length ? gleich.map((l) => `${l.marke} ${l.name} (${l.rest_g} g)`).join(", ") : "keine im LAGER";
+      console.log(`EINGELEGT: ${typ} laut Prusa Connect${alt}, Spule und Farbe unbekannt → ${sperre ? `NICHT DRUCKBAR: ${sperre}` : profil || "kein passendes Profil"} · passende Lagerspulen: ${spulen}`);
+    }
   }
   const basis = filamente.filter((f) => /^(Prusament|Generic) /.test(f));
   console.log(`FILAMENTPROFILE Prusament und Generic (${basis.length} von ${filamente.length}):`);
