@@ -23,6 +23,29 @@ export function zahlLesen(text) {
 }
 
 /**
+ * Wählt aus dem Gespeicherten, was zum aktuellen Modell gehört. Ein Wert zählt nur, wenn es seinen
+ * Buchstaben noch gibt und das Maß noch so heißt wie bei der Eingabe: Wird ein Buchstabe neu vergeben,
+ * landet ein alter Messwert nicht beim falschen Maß. Gespeichertes wird dabei nie gelöscht.
+ */
+export function eingabenFuer(masse, gespeichert = {}) {
+  const roh = gespeichert.werte || {};
+  const namen = gespeichert.namen || {};
+  const warGemessen = new Set(gespeichert.gemessen || []);
+  const warGeloest = new Set(gespeichert.geloest || []);
+  const werte = {}, gemessen = [], geloest = [];
+  for (const m of masse) {
+    if (!Number.isFinite(roh[m.id])) continue;
+    if (namen[m.id] != null && namen[m.id] !== m.name) continue;
+    if (istAbgeleitet(m)) {
+      if (!warGeloest.has(m.id)) continue;
+      geloest.push(m.id);
+    } else if (warGemessen.has(m.id)) gemessen.push(m.id);
+    werte[m.id] = roh[m.id];
+  }
+  return { werte, gemessen, geloest };
+}
+
+/**
  * Rechnet aus den eingegebenen Werten alle Maße aus.
  * - Gemessene Maße: Eingabe, sonst der Startwert aus der Modelldatei.
  * - Abgeleitete Maße: Formel `aus(m)`, außer Frank hat das Maß „gelöst“ und selbst eingetragen.

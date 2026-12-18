@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { istAbgeleitet, linienLaenge, linienVon, modellBauen, werteBerechnen, zahlText } from "../seite/kern.js";
+import { eingabenFuer, istAbgeleitet, linienLaenge, linienVon, modellBauen, werteBerechnen, zahlText } from "../seite/kern.js";
 import { vorschauPng } from "./lib/bild.mjs";
 import { dreimf } from "./lib/dreimf.mjs";
 import { auftragLesen, geometrie, kurzname, modellLaden, projektOrdner, werteLesen } from "./lib/projekt.mjs";
@@ -46,7 +46,7 @@ try {
   const ordner = projektOrdner(angabe);
   const modul = await modellLaden(ordner);
   const wasm = await geometrie();
-  const gespeichert = werteLesen(ordner);
+  const gespeichert = eingabenFuer(modul.masse, werteLesen(ordner));
   const { werte, fehler: wertFehler } = werteBerechnen(modul.masse, gespeichert.werte, gespeichert.geloest);
   fehler.push(...wertFehler);
 

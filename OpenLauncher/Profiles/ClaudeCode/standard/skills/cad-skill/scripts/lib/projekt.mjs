@@ -74,6 +74,7 @@ export function werteLesen(ordner) {
     werte: d.werte && typeof d.werte === "object" ? d.werte : {},
     gemessen: Array.isArray(d.gemessen) ? d.gemessen : [],
     geloest: Array.isArray(d.geloest) ? d.geloest : [],
+    namen: d.namen && typeof d.namen === "object" ? d.namen : {},
   };
 }
 

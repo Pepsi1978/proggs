@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dreimf } from "./lib/dreimf.mjs";
 import { auftragLesen, dateiStand, kurzname, modellLaden, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
-import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen } from "./lib/prusa.mjs";
+import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen, PROJEKTE } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const schalter = new Set(args.filter((a) => a.startsWith("--")));
@@ -46,20 +46,32 @@ function browserOeffnen(url) {
 // Aufrufer: startet den Helfer abgekoppelt und meldet die Adresse.
 // ---------------------------------------------------------------------------------------------
 async function aufrufer() {
+  if (schalter.has("--stopp")) {
+    // Beenden geht auch bei fehlerhafter oder fehlender Modelldatei: Es zählt nur der Ordner mit dem Zustand.
+    if (!angabe) throw new Error("Bitte den Projektordner angeben.");
+    const kandidaten = [path.resolve(angabe), path.join(PROJEKTE, angabe)];
+    const ort = kandidaten.find((k) => fs.existsSync(zustandsDatei(k)));
+    if (!ort) {
+      console.log("SEITE: lief nicht.");
+      return;
+    }
+    const alt = jsonLesen(zustandsDatei(ort));
+    // Nur beenden, wenn unter Port und Kennung wirklich der Helfer antwortet: Die gemerkte Prozessnummer
+    // kann nach Absturz oder Neustart längst einem anderen Programm gehören.
+    const lebt = await erreichbar(alt);
+    if (lebt && Number.isInteger(alt.pid) && alt.pid > 1) {
+      try {
+        process.kill(alt.pid);
+      } catch {}
+    }
+    fs.rmSync(zustandsDatei(ort), { force: true });
+    console.log(lebt ? "SEITE: beendet." : "SEITE: lief nicht mehr, Zustand aufgeräumt.");
+    return;
+  }
   const ordner = projektOrdner(angabe);
   await modellLaden(ordner); // Fehler in der Modelldatei sofort melden, nicht erst im Browser.
   const datei = zustandsDatei(ordner);
   let zustand = jsonLesen(datei);
-  if (schalter.has("--stopp")) {
-    if (zustand?.pid) {
-      try {
-        process.kill(zustand.pid);
-      } catch {}
-    }
-    fs.rmSync(datei, { force: true });
-    console.log("SEITE: beendet.");
-    return;
-  }
   if (!(await erreichbar(zustand))) {
     fs.rmSync(datei, { force: true });
     const protokoll = fs.openSync(path.join(ordner, ".seite.log"), "a");
@@ -104,7 +116,7 @@ function helfer() {
   const ordner = projektOrdner(angabe);
   const token = crypto.randomBytes(12).toString("hex");
   let letzterZugriff = Date.now();
-  let bettCache = { kennung: "", bett: { x: 250, y: 220, z: 270, mitte: [125, 110] }, fehler: null };
+  let bettCache = { kennung: "", bett: { x: 250, y: 220, z: 270, mitte: [125, 110] }, fehler: null, zeit: 0 };
 
   const antwort = (res, code, daten, typ = "application/json; charset=utf-8") => {
     const body = Buffer.isBuffer(daten) || typeof daten === "string" ? daten : JSON.stringify(daten);
@@ -149,24 +161,30 @@ function helfer() {
     const auftrag = auftragLesen(ordner);
     const kennung = dateiStand(ordner, "auftrag.json");
     const vollstaendig = Boolean(auftrag.drucker && auftrag.druckprofil && auftrag.material);
-    if (kennung !== bettCache.kennung) {
-      bettCache = { kennung, bett: bettCache.bett, fehler: null };
+    // Neu prüfen, wenn sich auftrag.json geändert hat. Ein Fehler wird nur kurz gemerkt: Seine Ursache kann
+    // außerhalb der Datei behoben werden (Drucker in PrusaSlicer eingerichtet), dann muss er verschwinden.
+    const veraltet = kennung !== bettCache.kennung || (bettCache.fehler && Date.now() - bettCache.zeit > 5000);
+    if (veraltet) {
+      let bett = bettCache.bett, fehler = null;
       if (vollstaendig) {
         try {
-          bettCache.bett = bettAus((await einstellungenErzeugen(auftrag)).werte);
+          bett = bettAus((await einstellungenErzeugen(auftrag)).werte);
         } catch (e) {
-          bettCache.fehler = e.message;
+          fehler = e.message;
         }
       }
+      // Nur eintragen, wenn die Datei während der Prüfung nicht schon wieder geändert wurde.
+      if (dateiStand(ordner, "auftrag.json") === kennung) bettCache = { kennung, bett, fehler, zeit: Date.now() };
     }
+    const passt = bettCache.kennung === kennung;
     return {
       skillVersion: SKILL_VERSION,
       ordner,
       modellStand: dateiStand(ordner, "modell.mjs"),
       auftragStand: kennung,
       auftrag,
-      druckBereit: vollstaendig && !bettCache.fehler,
-      druckFehler: bettCache.fehler,
+      druckBereit: vollstaendig && passt && !bettCache.fehler,
+      druckFehler: passt ? bettCache.fehler : null,
       bett: bettCache.bett,
       gespeichert: werteLesen(ordner),
       fotos: fotos(),
@@ -177,7 +195,9 @@ function helfer() {
     const zahlen = {};
     for (const [k, v] of Object.entries(d.werte || {})) if (/^[A-Z]{1,2}$/.test(k) && Number.isFinite(v)) zahlen[k] = v;
     const liste = (l) => (Array.isArray(l) ? l.filter((k) => typeof k === "string" && /^[A-Z]{1,2}$/.test(k)) : []);
-    jsonSchreiben(path.join(ordner, "werte.json"), { werte: zahlen, gemessen: liste(d.gemessen), geloest: liste(d.geloest), stand: new Date().toISOString() });
+    const namen = {};
+    for (const [k, v] of Object.entries(d.namen && typeof d.namen === "object" ? d.namen : {})) if (/^[A-Z]{1,2}$/.test(k) && typeof v === "string") namen[k] = v.slice(0, 200);
+    jsonSchreiben(path.join(ordner, "werte.json"), { werte: zahlen, gemessen: liste(d.gemessen), geloest: liste(d.geloest), namen, stand: new Date().toISOString() });
   };
 
   /** Nimmt das auf der Seite angezeigte Netz entgegen, schreibt die Projektdatei und öffnet PrusaSlicer. */

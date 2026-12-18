@@ -111,7 +111,9 @@ async function abfrage(argumente) {
 /** Eingerichtete Druckermodelle mit ihren Düsenvarianten und Druckerprofilen. */
 export async function druckerModelle() {
   const daten = await abfrage(["--query-printer-models"]);
-  return Array.isArray(daten.printer_models) ? daten.printer_models : [];
+  const modelle = Array.isArray(daten.printer_models) ? daten.printer_models : [];
+  // PrusaSlicer liefert Düsen wie 0.4 als Zahl und nur HF0.4 als Text: einheitlich als Text führen.
+  return modelle.map((m) => ({ ...m, variants: (m.variants || []).map((v) => ({ ...v, name: String(v.name), printer_profiles: v.printer_profiles || [] })) }));
 }
 
 /** Druck- und Filamentprofile, die PrusaSlicer für ein Druckerprofil anbietet. */
@@ -132,11 +134,20 @@ export function iniLesen(text) {
   return map;
 }
 
+/** Schlüssel, die nie aus auftrag.json kommen dürfen: G-Code, Skripte, Profilkennungen, Druckerdaten, Zugänge. */
+const GESPERRT = /gcode|post_process|_settings_id$|^inherits|^compatible_|^printer_(model|variant|technology|notes)$|^bed_(shape|custom)|host|password|apikey|^thumbnails/;
+
 /**
  * Erzeugt die vollständigen Einstellungen aus drei Profilnamen und setzt einzelne Werte darüber.
  * Nur Schlüssel, die es in diesen Profilen wirklich gibt, werden angenommen.
  */
-export async function einstellungenErzeugen({ drucker, druckprofil, material, einstellungen = {} }) {
+export async function einstellungenErzeugen({ drucker, druckprofil, material, einstellungen }) {
+  const eigene = einstellungen == null ? {} : einstellungen;
+  if (typeof eigene !== "object" || Array.isArray(eigene)) throw new Error("„einstellungen“ in auftrag.json muss eine Liste aus Schlüssel und Wert sein.");
+  const gesperrt = Object.keys(eigene).filter((k) => GESPERRT.test(k));
+  if (gesperrt.length) throw new Error(`Diese Einstellungen darf der Skill nicht setzen (G-Code, Skripte, Profilkennungen, Druckerdaten): ${gesperrt.join(", ")}`);
+  const ungueltig = Object.entries(eigene).filter(([, v]) => !["string", "number", "boolean"].includes(typeof v) || (typeof v === "number" && !Number.isFinite(v)));
+  if (ungueltig.length) throw new Error(`Diese Einstellungen haben keinen brauchbaren Wert (erlaubt: Zahl, Text, ja/nein): ${ungueltig.map(([k]) => k).join(", ")}`);
   for (const [name, wert] of [["drucker", drucker], ["druckprofil", druckprofil], ["material", material]])
     if (!wert || typeof wert !== "string") throw new Error(`In auftrag.json fehlt „${name}“.`);
   const datei = tmpDatei(".ini");
@@ -149,11 +160,12 @@ export async function einstellungenErzeugen({ drucker, druckprofil, material, ei
   let text = fs.readFileSync(datei, "utf8");
   fs.rmSync(path.dirname(datei), { recursive: true, force: true });
   const vorhanden = iniLesen(text);
-  const unbekannt = Object.keys(einstellungen).filter((k) => !vorhanden.has(k));
+  const unbekannt = Object.keys(eigene).filter((k) => !vorhanden.has(k));
   if (unbekannt.length) throw new Error(`Diese Einstellungen gibt es in PrusaSlicer nicht: ${unbekannt.join(", ")}`);
   const zeilen = text.split(/\r?\n/);
-  for (const [k, v] of Object.entries(einstellungen)) {
-    const wert = String(v).replace(/[\r\n]/g, " ");
+  for (const [k, v] of Object.entries(eigene)) {
+    // PrusaSlicer kennt nur 1 und 0; „true“ würde es stillschweigend als 0 lesen.
+    const wert = typeof v === "boolean" ? (v ? "1" : "0") : String(v).replace(/[\r\n]/g, " ");
     const i = zeilen.findIndex((z) => z.startsWith(`${k} = `) || z === `${k} =`);
     zeilen[i] = `${k} = ${wert}`;
   }

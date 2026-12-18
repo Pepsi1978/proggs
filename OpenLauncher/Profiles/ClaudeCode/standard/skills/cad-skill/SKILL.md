@@ -104,6 +104,8 @@ Auf der Seite sieht Frank das schwenkbare Modell mit den Buchstaben an den Maßl
 ### 8. Nachbessern
 
 - Will Frank etwas ändern, ändere `modell.mjs` oder `auftrag.json`. Die offene Seite lädt beides von selbst nach, Franks Eingaben bleiben erhalten.
+- Vergib Buchstaben nie neu: Ein bestehendes Maß behält Buchstabe und Namen, ein neues Maß bekommt den nächsten freien Buchstaben. Franks Messwerte hängen an Buchstabe und Name; ändert sich der Name, gilt der Wert wieder als geschätzt.
+- In `einstellungen` für ja/nein die Zahlen 1 und 0 schreiben. G-Code, Skripte und Profilkennungen lassen sich dort nicht setzen.
 - Seine Eingaben stehen in `werte.json` im Projektordner (`gemessen` = selbst eingetragen, `geloest` = abgeleitetes Maß, das er selbst misst). `pruefen.mjs` zeigt den aktuellen Stand aller Maße.
 - Nach jeder Änderung an `modell.mjs` erneut `pruefen.mjs` ausführen.
 

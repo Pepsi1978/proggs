@@ -25,7 +25,12 @@ function ende(text, code = 0) {
 }
 
 try {
-  const modelle = await druckerModelle();
+  let modelle = [];
+  try {
+    modelle = await druckerModelle();
+  } catch {
+    modelle = [];
+  }
   const modell = modelle.find((m) => m.id === modellId);
   if (!modell) {
     ende(

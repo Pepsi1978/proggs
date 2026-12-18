@@ -33,7 +33,13 @@ try {
   else if (neueste === fassung) zeile("AKTUELL: ja, das ist die neueste stabile Fassung.");
   else zeile(`AKTUELL: nein, neueste stabile Fassung ist ${neueste}.${process.platform === "darwin" ? " Aktualisieren: brew upgrade --cask prusaslicer" : ""}`);
 
-  let modelle = await druckerModelle();
+  // Wurde PrusaSlicer noch nie gestartet, fehlt der Einstellungsordner und die Abfrage schlägt fehl: Dann ist nichts eingerichtet.
+  let modelle = [];
+  try {
+    modelle = await druckerModelle();
+  } catch {
+    modelle = [];
+  }
   if (modelle.some((m) => m.id === modellId)) {
     const m = modelle.find((x) => x.id === modellId);
     zeile(`DRUCKER: ${m.name.replace("&&", "&")} ist eingerichtet (Düsen: ${m.variants.map((v) => v.name).join(", ")}).`);

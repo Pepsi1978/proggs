@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import Module from "./vendor/manifold.js";
-import { istAbgeleitet, linienVon, modellBauen, werteBerechnen, zahlLesen, zahlText } from "./kern.js";
+import { eingabenFuer, istAbgeleitet, linienVon, modellBauen, werteBerechnen, zahlLesen, zahlText } from "./kern.js";
 
 const $ = (id) => document.getElementById(id);
 const neu = (tag, klasse, text) => {
@@ -20,6 +20,7 @@ const z = {
   eingaben: {},
   gemessen: new Set(),
   geloest: new Set(),
+  namen: {}, // Buchstabe → Name des Maßes zum Zeitpunkt der Eingabe
   werte: {},
   netz: null,
   fehler: [],
@@ -276,6 +277,12 @@ $("linienAn").addEventListener("change", () => (linienGruppe.visible = $("linien
 // ------------------------------------------------------------------------------------------------
 // Maßfelder
 // ------------------------------------------------------------------------------------------------
+/** Franks Eingaben, soweit sie zum aktuellen Modell gehören (gleicher Buchstabe, gleicher Name). */
+function aktiv() {
+  const a = eingabenFuer(z.modul.masse, { werte: z.eingaben, gemessen: [...z.gemessen], geloest: [...z.geloest], namen: z.namen });
+  return { werte: a.werte, gemessen: new Set(a.gemessen), geloest: new Set(a.geloest) };
+}
+
 function formularBauen() {
   const box = $("masse");
   box.textContent = "";
@@ -300,15 +307,18 @@ function formularBauen() {
       loesen = neu("button", "loesen");
       loesen.type = "button";
       loesen.addEventListener("click", () => {
-        if (z.geloest.has(m.id)) {
+        const warFrei = aktiv().geloest.has(m.id);
+        if (warFrei) {
           z.geloest.delete(m.id);
           delete z.eingaben[m.id];
+          delete z.namen[m.id];
         } else {
           z.geloest.add(m.id);
           z.eingaben[m.id] = Math.round(z.werte[m.id] * 100) / 100;
+          z.namen[m.id] = m.name;
         }
         geaendert();
-        if (z.geloest.has(m.id)) feld.focus();
+        if (!warFrei) feld.focus();
       });
       text.append(loesen);
     }
@@ -329,6 +339,7 @@ function formularBauen() {
       if (!Number.isFinite(v)) return;
       z.eingaben[m.id] = v;
       z.gemessen.add(m.id);
+      z.namen[m.id] = m.name;
       geaendert();
     });
     feld.addEventListener("focus", () => hervorheben(m.id));
@@ -352,6 +363,7 @@ function formularBauen() {
 }
 
 function felderAktualisieren() {
+  const a = aktiv();
   for (const m of z.modul.masse) {
     const zeile = document.querySelector(`.zeile[data-id="${m.id}"]`);
     if (!zeile) continue;
@@ -359,7 +371,7 @@ function felderAktualisieren() {
     const art = zeile.querySelector(".art");
     const loesen = zeile.querySelector(".loesen");
     const abgeleitet = istAbgeleitet(m);
-    const frei = abgeleitet && z.geloest.has(m.id);
+    const frei = abgeleitet && a.geloest.has(m.id);
     feld.readOnly = abgeleitet && !frei;
     if (abgeleitet && !frei) {
       feld.value = zahlText(z.werte[m.id]);
@@ -372,7 +384,7 @@ function felderAktualisieren() {
         art.className = "art gemessen";
         art.textContent = "selbst eingetragen";
         loesen.textContent = "wieder berechnen";
-      } else if (z.gemessen.has(m.id)) {
+      } else if (a.gemessen.has(m.id)) {
         art.className = "art gemessen";
         art.textContent = "gemessen";
       } else {
@@ -384,7 +396,17 @@ function felderAktualisieren() {
 }
 
 function offeneMasse() {
-  return z.modul ? z.modul.masse.filter((m) => !istAbgeleitet(m) && !z.gemessen.has(m.id)).map((m) => m.id) : [];
+  if (!z.modul) return [];
+  const gemessen = aktiv().gemessen;
+  return z.modul.masse.filter((m) => !istAbgeleitet(m) && !gemessen.has(m.id)).map((m) => m.id);
+}
+
+/** Ob das Modell größer ist als der Druckraum; wird bei jedem Aufruf frisch bestimmt. */
+function zuGross() {
+  const n = z.netz;
+  if (!n) return false;
+  const bett = z.stand?.bett || { x: 250, y: 220, z: 270 };
+  return n.groesse[0] > bett.x || n.groesse[1] > bett.y || n.groesse[2] > bett.z;
 }
 
 function statusAktualisieren() {
@@ -396,10 +418,9 @@ function statusAktualisieren() {
   const g = $("groesse");
   if (n) {
     const bett = z.stand?.bett || { x: 250, y: 220, z: 270 };
-    const zuGross = n.groesse[0] > bett.x || n.groesse[1] > bett.y || n.groesse[2] > bett.z;
-    g.className = zuGross ? "zu-gross" : "";
-    g.textContent = `Größe ${zahlText(n.groesse[0])} × ${zahlText(n.groesse[1])} × ${zahlText(n.groesse[2])} mm · ${zahlText(n.volumen / 1000)} cm³${zuGross ? ` · zu groß für den Druckraum ${bett.x} × ${bett.y} × ${bett.z} mm` : ""}`;
-    if (zuGross && !z.fehler.length) z.fehler.push("Das Modell ist größer als der Druckraum.");
+    const gross = zuGross();
+    g.className = gross ? "zu-gross" : "";
+    g.textContent = `Größe ${zahlText(n.groesse[0])} × ${zahlText(n.groesse[1])} × ${zahlText(n.groesse[2])} mm · ${zahlText(n.volumen / 1000)} cm³${gross ? ` · zu groß für den Druckraum ${bett.x} × ${bett.y} × ${bett.z} mm` : ""}`;
   }
   if (z.getrennt) {
     meldung.className = "fehler";
@@ -408,6 +429,10 @@ function statusAktualisieren() {
   } else if (z.fehler.length) {
     meldung.className = "fehler";
     meldung.textContent = z.fehler[0];
+    knopf.disabled = true;
+  } else if (zuGross()) {
+    meldung.className = "fehler";
+    meldung.textContent = "Das Modell ist größer als der Druckraum.";
     knopf.disabled = true;
   } else if (!z.stand?.druckBereit) {
     meldung.textContent = z.stand?.druckFehler || "Die Druckeinstellungen sind noch nicht gewählt.";
@@ -484,7 +509,8 @@ async function geometrieLaden() {
 }
 
 function rechnen() {
-  const { werte, fehler } = werteBerechnen(z.modul.masse, z.eingaben, [...z.geloest]);
+  const a = aktiv();
+  const { werte, fehler } = werteBerechnen(z.modul.masse, a.werte, [...a.geloest]);
   z.werte = werte;
   z.fehler = [...fehler];
   if (!fehler.length) {
@@ -513,7 +539,7 @@ function geaendert() {
 }
 
 function speicherDaten() {
-  return { werte: z.eingaben, gemessen: [...z.gemessen], geloest: [...z.geloest] };
+  return { werte: z.eingaben, gemessen: [...z.gemessen], geloest: [...z.geloest], namen: z.namen };
 }
 
 function speichern() {
@@ -521,7 +547,7 @@ function speichern() {
 }
 
 $("senden").addEventListener("click", async () => {
-  if (z.sendet || !z.netz || z.fehler.length) return;
+  if (z.sendet || !z.netz || z.fehler.length || zuGross()) return;
   if (offeneMasse().length && !z.bestaetigt) {
     z.bestaetigt = true;
     z.ergebnis = null;
@@ -530,7 +556,7 @@ $("senden").addEventListener("click", async () => {
   }
   clearTimeout(rechenUhr);
   rechnen();
-  if (!z.netz || z.fehler.length) return;
+  if (!z.netz || z.fehler.length || zuGross()) return;
   z.sendet = true;
   z.ergebnis = null;
   statusAktualisieren();
@@ -556,11 +582,8 @@ $("senden").addEventListener("click", async () => {
 
 async function modellLaden() {
   z.modul = await import(`./projekt/modell.mjs?v=${encodeURIComponent(z.stand.modellStand)}`);
-  const ids = new Set(z.modul.masse.map((m) => m.id));
-  for (const k of Object.keys(z.eingaben)) if (!ids.has(k)) delete z.eingaben[k];
-  for (const k of [...z.gemessen]) if (!ids.has(k)) z.gemessen.delete(k);
-  for (const k of [...z.geloest]) if (!ids.has(k) || !istAbgeleitet(z.modul.masse.find((m) => m.id === k))) z.geloest.delete(k);
-  for (const m of z.modul.masse) if (istAbgeleitet(m) && !z.geloest.has(m.id)) delete z.eingaben[m.id];
+  // Eingaben bleiben vollständig erhalten, auch wenn ein Buchstabe gerade fehlt oder anders heißt:
+  // Was nicht zum aktuellen Modell passt, wird beim Rechnen übergangen (siehe aktiv()), nie gelöscht.
   const name = z.modul.name || "Modell";
   $("titel").textContent = name;
   document.title = `${name} · CAD Skill`;
@@ -581,6 +604,7 @@ async function start() {
     for (const [k, v] of Object.entries(g.werte || {})) if (Number.isFinite(v)) z.eingaben[k] = v;
     z.gemessen = new Set(g.gemessen || []);
     z.geloest = new Set(g.geloest || []);
+    z.namen = g.namen && typeof g.namen === "object" ? { ...g.namen } : {};
     $("fassung").textContent = `CAD Skill ${z.stand.skillVersion}`;
     await modellLaden();
     druckAnzeigen();
