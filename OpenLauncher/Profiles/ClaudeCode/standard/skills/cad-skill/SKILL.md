@@ -1,6 +1,6 @@
 ---
 name: cad-skill
-description: "CAD Skill für den 3D-Druck: macht aus Handyfotos und/oder einer Beschreibung ein maßgenaues, druckfertiges 3D-Modell für Franks Prusa CORE One+ und übergibt es samt Druckeinstellungen an PrusaSlicer. Nutze diesen Skill IMMER bei „CAD Skill“, „CAD-Skill“, „cad skill“, „3D-Druck“, „3D-Modell“, „druck mir“, „konstruiere“, „Teil nachbauen“, „Halter, Adapter oder Ersatzteil drucken“, „an PrusaSlicer senden“ und wenn Frank Fotos eines Gegenstands schickt, den er drucken will. Nicht für fertige STL-Dateien, die nur gesliced werden sollen, und nicht für Kaufberatung zu Druckern."
+description: "CAD Skill für den 3D-Druck: macht aus Handyfotos und/oder einer Beschreibung ein maßgenaues, druckfertiges 3D-Modell für Franks Prusa CORE One+, oder nimmt eine heruntergeladene fertige Datei (STL, OBJ, 3MF), und übergibt es samt Druckeinstellungen an PrusaSlicer. Nutze diesen Skill IMMER bei „CAD Skill“, „CAD-Skill“, „cad skill“, „3D-Druck“, „3D-Modell“, „druck mir“, „konstruiere“, „Teil nachbauen“, „Halter, Adapter oder Ersatzteil drucken“, „an PrusaSlicer senden“, wenn Frank Fotos eines Gegenstands schickt, den er drucken will, und wenn er eine heruntergeladene STL-, OBJ- oder 3MF-Datei drucken will. Nicht für Kaufberatung zu Druckern."
 ---
 
 # CAD Skill
@@ -46,6 +46,14 @@ node scripts/neu.mjs "<kurzer Name>" <Foto1> <Foto2> …
 
 Die Fotos liegen danach im Projekt unter `fotos/` und erscheinen auf der Seite neben dem Modell.
 
+**Fertige Datei (heruntergeladen, etwa von Printables oder Thingiverse):** Gib sie `neu.mjs` statt der Fotos mit. Nennt Frank keinen Pfad, nimm die neueste `.stl`, `.obj` oder `.3mf` aus `~/Downloads` oder `~/Prusa Drucke` und nenn sie ihm in einem Satz.
+
+```
+node scripts/neu.mjs "Elefant Brillenhalter" "~/Prusa Drucke/elefante_porta_oculos_v4.stl"
+```
+
+Das Skript übernimmt die Datei (3MF wandelt es über PrusaSlicer in STL), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen. In den Rückfragen nur Schwerpunkt, Außenhaut und bei Bedarf Zweck stellen.
+
 ### 3. Rückfragen: ein Block, nur das Nötige
 
 Stell alle Fragen auf einmal, mit dem Frage-Werkzeug deiner CLI (in Claude Code `AskUserQuestion`), sonst als kurze nummerierte Liste. Höchstens vier Fragen. Frag nichts, was Fotos oder Beschreibung schon beantworten, und frag keine Maße ab: Die trägt Frank auf der Seite ein.
@@ -53,6 +61,7 @@ Stell alle Fragen auf einmal, mit dem Frage-Werkzeug deiner CLI (in Claude Code 
 Immer dabei:
 
 - **Worauf kommt es an?** Passgenauigkeit, Optik und feine Oberfläche, Stabilität, Tempo (Mehrfachwahl, das Erstgenannte zählt am meisten).
+- **Wie fein soll die Außenhaut werden?** Genau diese drei Antworten, „Standard“ immer als erste und mit „(Empfohlen)“, damit sie vorausgewählt ist: „Standard (0,20 mm)“, „Fein (0,15 mm)“, „Ganz fein (0,10 mm)“. Die Antwort legt die Schichthöhe des Druckprofils fest (references/druck.md). Innen druckt der Skill immer so dick wie möglich, das wird nicht gefragt.
 
 Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
 
@@ -61,7 +70,9 @@ Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
 - Belastung (wie viel Gewicht oder Kraft, aus welcher Richtung)
 - Symmetrie, falls auf den Fotos nicht sicher erkennbar
 
-Nie fragen: Drucker, Düse, Filament oder Vorrat. Das liefert `profile.mjs` aus Prusa Connect.
+Nie fragen: Drucker, Düse, Filament oder Vorrat. Das liefert `profile.mjs` aus Prusa Connect. Auch nie nach Infill fragen: Den wählt der Skill nach Zweck selbst (references/druck.md).
+
+Bei einem Auftrag aus Jarvis erscheint derselbe Frageblock auf Franks Handy; die Fragen also genauso stellen.
 
 ### 4. Modell schreiben
 
@@ -84,7 +95,7 @@ Das Wichtigste:
 
 ### 5. Material und Einstellungen wählen
 
-Lies `references/druck.md`. Wähl das Material selbst, ohne Rückfrage: zuerst das beste Material für den Einsatzzweck, dann prüfen, ob es im LAGER liegt und mit dieser Düse druckbar ist (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Liegt es dort, nimm es. Liegt es nicht dort, druck mit dem zweitbesten Material aus dem LAGER und empfiehl das beste zum Nachkauf. Das Druckprofil wählst du nach Franks Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
+Lies `references/druck.md`. Wähl das Material selbst, ohne Rückfrage: zuerst das beste Material für den Einsatzzweck, dann prüfen, ob es im LAGER liegt und mit dieser Düse druckbar ist (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Liegt es dort, nimm es. Liegt es nicht dort, druck mit dem zweitbesten Material aus dem LAGER und empfiehl das beste zum Nachkauf. Das Druckprofil wählst du nach Franks Antwort zur Außenhaut (Schichthöhe) und seinem Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Immer gilt: außen fein, innen so dick wie möglich (`automatic_infill_combination: 1`) und nur so viel Infill wie der Zweck braucht. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
 
 ### 6. Prüfen
 

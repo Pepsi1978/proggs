@@ -21,6 +21,30 @@ Gewählt wird nur, was `node scripts/profile.mjs` für die eingebaute Düse ausg
 4. Taugt nichts im Lager für den Zweck (etwa draußen in der Sonne, aber nur PLA da): trotzdem das am wenigsten schlechte einstellen, den Nachteil klar nennen und das richtige Material zum Nachkauf empfehlen.
 5. Bei gleich gutem Material lieber die Spule mit mehr Rest. Farbe nur beachten, wenn Frank sie nennt oder die Optik zählt.
 
+## Außenhaut fein, innen dick (immer)
+
+Die Antwort auf „Wie fein soll die Außenhaut werden?“ legt die Schichthöhe fest. Aus den Druckprofilen dieser Höhe wählst du nach dem Schwerpunkt (Tabelle unten):
+
+| Antwort | Schichthöhe | Druckprofil (Beispiel CORE One HF0.4) |
+|---|---|---|
+| Standard (0,20 mm), Vorgabe | 0,20 mm | 0.20mm SPEED, BALANCED oder STRUCTURAL |
+| Fein (0,15 mm) | 0,15 mm | 0.15mm BALANCED oder STRUCTURAL |
+| Ganz fein (0,10 mm) | 0,10 mm | 0.10mm FAST DETAIL |
+
+In **jedem** Auftrag kommt `automatic_infill_combination: 1` in `einstellungen`. Dann druckt PrusaSlicer Wände und Oberflächen in der feinen Schichthöhe, das Infill innen aber nur in jeder zweiten oder dritten Schicht, dafür so dick, wie die Düse schafft (bis 100 % Düsendurchmesser). Bei 0,10 mm spart das innen etwa zwei Drittel der Durchgänge. Prusa schaltet das ab Werk aus, weil dicke Infill-Schichten etwas schlechter an den Wänden haften; für Franks Teile ist der Zeitgewinn wichtiger. Nur bei hoher Last (Schwerpunkt Stabilität mit schwerem Gewicht) weglassen.
+
+Wände (Perimeter) bleiben in der feinen Schichthöhe, das geht nicht anders. Deshalb bei Deko und Optik nur `perimeters: 2`.
+
+## Infill nach Zweck (nie fragen)
+
+| Zweck | `fill_pattern` | `fill_density` |
+|---|---|---|
+| Deko, Figur, Halter ohne nennenswerte Last (Brillenhalter, Vase, Schild) | `lightning` | `"8%"` |
+| Leichte Last (Haken für Schlüssel, Kabelhalter) | `gyroid` | `"15%"` |
+| Mittlere bis hohe Last | `gyroid` | `"25%"` bis `"40%"`, dazu mehr Wände |
+
+Nie 0 %: Die Deckschichten oben hätten nichts, worauf sie liegen, und hängen durch. `lightning` baut innen nur feine Äste genau unter die Deckflächen, wiegt fast nichts und ist das schnellste Infill. Die Festigkeit kommt aus den Wänden, nicht aus dem Infill.
+
 ## Druckprofil und Werte nach Schwerpunkt
 
 Frank nennt, worauf es ankommt. Bei mehreren Schwerpunkten gilt der erstgenannte, die anderen so weit wie möglich.
@@ -28,9 +52,9 @@ Frank nennt, worauf es ankommt. Bei mehreren Schwerpunkten gilt der erstgenannte
 | Schwerpunkt | Druckprofil (aus der Liste) | Eigene Werte in `einstellungen` |
 |---|---|---|
 | Passgenauigkeit | 0,15 oder 0,20 mm, STRUCTURAL oder BALANCED | `perimeters: 3`; Spiel im Modell, nicht im Slicer |
-| Optik, feine Oberfläche | kleinste verfügbare Schichthöhe (0,10 oder 0,15 mm), FAST DETAIL oder BALANCED | `seam_position: "rear"`; bei großer ebener Oberseite `ironing: 1` |
+| Optik, feine Oberfläche | Schichthöhe aus der Antwort zur Außenhaut, FAST DETAIL oder BALANCED | `seam_position: "rear"`, `perimeters: 2`; bei großer ebener Oberseite `ironing: 1` |
 | Stabilität | 0,20 mm STRUCTURAL | `perimeters: 4`, `fill_density: "30%"` bis `"40%"`, `fill_pattern: "gyroid"`, `top_solid_layers` und `bottom_solid_layers: 5` |
-| Tempo | größte Schichthöhe, SPEED oder DRAFT | `fill_density: "10%"`, `perimeters: 2` |
+| Tempo | Schichthöhe aus der Antwort zur Außenhaut, SPEED | `perimeters: 2`; Infill nach Zweck |
 
 Stützen:
 
@@ -57,7 +81,7 @@ Nur Werte eintragen, die vom Profil abweichen sollen. Was das Profil schon richt
   "drucker": "Prusa CORE One HF0.4 nozzle",
   "druckprofil": "0.20mm STRUCTURAL @COREONE 0.4",
   "material": "Prusament PETG @COREONE HF0.4",
-  "einstellungen": { "perimeters": 3, "fill_density": "20%", "support_material": 0 },
+  "einstellungen": { "perimeters": 3, "fill_density": "20%", "automatic_infill_combination": 1, "support_material": 0 },
   "begruendung": [
     "PETG, weil das Teil am Fenster Wärme abbekommt.",
     "0,20 mm STRUCTURAL: maßhaltig, Druckzeit etwa 40 Minuten."
