@@ -1221,7 +1221,10 @@ public sealed partial class ProgrammViewModel : ObservableObject
 
             // Manual start without an open update where there was nothing to do or Frank said "Nein": the card keeps the
             // pre-check's finding. As "abgebrochen" the center would otherwise offer a failed update that never existed.
+            // Only when nothing changed (same test as HauptViewModel.ManuellErgebnis): a call that already replaced
+            // something must leave the cancel visible, so "Erneut versuchen" stays offered.
             if (Laufart.Manuell && !nutzerAbbruch && urteil.Ergebnis == LaufErgebnis.Abgebrochen
+                && (urteil.UpdateAufrufe == 0 || urteil.FingerabdruckVorher == urteil.FingerabdruckNachher)
                 && vorPruefung is { Zustand: UpdateZustand.Aktuell })
                 return vorPruefung;
             return urteil.FuerKarte;
