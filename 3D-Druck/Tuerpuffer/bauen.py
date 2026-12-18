@@ -117,7 +117,8 @@ def massblatt(p):
     G, P, H = p["G_laschen_hoehe_aussen"], p["P_fase_breite"], p["H_laschen_abstand_vorne"]
     Ja, Q, K, L = p["J_loch_aussen"], p["Q_loch_innen"], p["K_loch_durchmesser"], p["L_loch_tiefe"]
     Mv, R, N = p["M_loch_vorne_kante"], p["R_loch_hinten_kante"], p["N_loch_versatz_x"]
-    J = (Ja + Q) / 2 if Q > 0 else Ja - K          # Mittenabstand (wie in der .scad)
+    V = p.get("V_kontrolle_mitte", 0)               # nur Kontrolle (Augenmaß), nicht verwendet
+    J = (Ja + Q) / 2 if Q > 0 else Ja - K           # Mittenabstand (wie in der .scad)
     if Mv > 0 and R > 0:                           # Lochmitte von vorne (wie in der .scad)
         M = (Mv + R) / 2
     elif R > 0:
@@ -170,6 +171,8 @@ def massblatt(p):
         g.mass(xr, Y(M + K / 2), xr, Y(0), -(lx0 + 135), "R", de(R))
     g.text(X(0) + 60, fy + 232, f"Stiftmitte zu Stiftmitte {de(J)} mm · Stiftmitte {de(M)} mm hinter der Vorderkante",
            21, "#1546a0", True)
+    if V > 0:
+        g.text(X(0) + 60, fy + 262, f"Kontrolle nach Augenmaß: Mitte–Mitte {de(V)} mm (nicht verwendet)", 19, "#5f6b7a")
     if H > 0:
         g.mass(X(D / 2), Y(0), X(D / 2), Y(H), -40, "H", de(H))
 
@@ -257,7 +260,7 @@ def massblatt(p):
                    ("P", "Länge Schräge", "Beginn der Schräge bis Laschenende", de(P), GM)]
     zeilen += [("H", "Laschen-Versatz", "Block-Vorderkante bis Laschen-Vorderkante",
                 de(H) if H > 0 else "0 (bündig)", GM if H > 0 else "Vorgabe")]
-    zeilen += [("J", "Löcher außen", "Außenkante linkes bis Außenkante rechtes Loch", de(Ja), GM)]
+    zeilen += [("J", "Löcher außen", "Außenkante linkes bis Außenkante rechtes Loch (Hauptmaß)", de(Ja), GM)]
     if Q > 0:
         zeilen += [("Q", "Löcher innen", "Innenkante bis Innenkante", de(Q), GM)]
     zeilen += [("K", "Loch-Ø", "Lochdurchmesser im Brett", de(K), GM),
@@ -268,6 +271,8 @@ def massblatt(p):
         zeilen += [("R", "Loch hinten", "Vorderkante bis hintere Kante Stift/Loch", de(R), GM)]
     zeilen += [
         ("S", "Mitte–Mitte", "(J + Q) / 2" if Q > 0 else f"J − K = {de(Ja)} − {de(K)}", de(J), BR),
+    ] + ([("V", "Kontrolle Mitte–Mitte", f"nach Augenmaß, nur Vergleich (Abweichung {de(V - J)})",
+            de(V), "Kontrolle")] if V > 0 else []) + [
         ("T", "Stiftmitte v. vorne", ("(M + R) / 2" if Mv > 0 and R > 0 else
                                       f"R − K/2 = {de(R)} − {de(K / 2)}" if R > 0 else "M + K/2"), de(M), BR),
         ("Ø", "Stift außen / Kern", f"K + {de(ueber)} / K − {de(spiel)} (klemmt im Holz)",
