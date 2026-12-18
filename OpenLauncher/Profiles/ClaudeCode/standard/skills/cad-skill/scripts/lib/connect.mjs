@@ -2,9 +2,9 @@
 // Angemeldet wird über die Anmeldung von PrusaSlicer (Token im macOS-Schlüsselbund bzw. in der
 // Windows-Anmeldeinformationsverwaltung). Nie ein Passwort. Linux (Hostinger-Server) ist bewusst außen vor.
 // Ohne gültige Anmeldung gilt der zuletzt gespeicherte Stand aus ~/.cad-skill/connect.json.
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import path from "node:path";
-import { jsonLesen, jsonSchreiben, laeuft, MERKORDNER, oberflaechePfad } from "./prusa.mjs";
+import { jsonLesen, jsonSchreiben, laeuft, MERKORDNER } from "./prusa.mjs";
 
 const DIENST = "PrusaSlicer/PrusaAccount/tokens";
 const REST = "https://connect.prusa3d.com";
@@ -24,8 +24,9 @@ function befehl(prog, argumente, zeitlimit = 8000) {
   );
 }
 
-// Windows: PrusaSlicer legt die Anmeldung über wxSecretStore als generische Anmeldeinformation ab.
-// Gelesen wird per CredEnumerate (Ziel enthält „PrusaAccount/tokens“), ausgegeben als Base64 der Rohbytes.
+// Windows: PrusaSlicer legt die Anmeldung über wxSecretStore als generische Anmeldeinformation mit dem
+// Ziel DIENST ab. Gelesen wird genau dieser Eintrag (CredRead, Typ 1), ausgegeben als Base64 der Rohbytes.
+// Exit 3 = nicht vorhanden (1168), Exit 4 = anderer Windows-Fehler (Code auf stderr).
 const WINDOWS_LESEN = `$ErrorActionPreference='Stop'
 Add-Type -TypeDefinition @"
 using System; using System.Runtime.InteropServices;
@@ -35,26 +36,24 @@ public static class CadSkillCred {
     public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten; public int CredentialBlobSize; public IntPtr CredentialBlob;
     public int Persist; public int AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName; }
   [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
-  public static extern bool CredEnumerate(string filter, int flags, out int count, out IntPtr creds);
+  public static extern bool CredRead(string target, int type, int flags, out IntPtr cred);
   [DllImport("advapi32.dll")] public static extern void CredFree(IntPtr p);
-  public static string Lesen() {
-    int n; IntPtr liste;
-    if (!CredEnumerate(null, 0, out n, out liste)) return null;
+  public static int Fehler;
+  public static string Lesen(string ziel) {
+    IntPtr p;
+    if (!CredRead(ziel, 1, 0, out p)) { Fehler = Marshal.GetLastWin32Error(); return null; }
     try {
-      for (int i = 0; i < n; i++) {
-        IntPtr p = Marshal.ReadIntPtr(liste, i * IntPtr.Size);
-        CREDENTIAL c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL));
-        if (c.TargetName == null || c.TargetName.IndexOf("PrusaAccount/tokens", StringComparison.OrdinalIgnoreCase) < 0) continue;
-        byte[] b = new byte[c.CredentialBlobSize];
-        Marshal.Copy(c.CredentialBlob, b, 0, b.Length);
-        return Convert.ToBase64String(b);
-      }
-    } finally { CredFree(liste); }
-    return null;
+      CREDENTIAL c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL));
+      if (c.CredentialBlobSize <= 0 || c.CredentialBlob == IntPtr.Zero) { Fehler = 1168; return null; }
+      byte[] b = new byte[c.CredentialBlobSize];
+      Marshal.Copy(c.CredentialBlob, b, 0, b.Length);
+      return Convert.ToBase64String(b);
+    } finally { CredFree(p); }
   }
 }
 "@
-$r = [CadSkillCred]::Lesen(); if ($r) { $r } else { exit 3 }`;
+$r = [CadSkillCred]::Lesen('${DIENST}')
+if ($r) { $r } elseif ([CadSkillCred]::Fehler -eq 1168) { exit 3 } else { [Console]::Error.WriteLine("Windows-Fehler " + [CadSkillCred]::Fehler); exit 4 }`;
 
 /** Rohtext der PrusaSlicer-Anmeldung: { text, grund }. */
 async function anmeldungRoh() {
@@ -70,11 +69,12 @@ async function anmeldungRoh() {
   if (process.platform === "win32") {
     const r = await befehl("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WINDOWS_LESEN], 20000);
     if (r.code === 3) return { text: null, grund: "PrusaSlicer ist nicht bei Prusa Connect angemeldet" };
-    if (r.code !== 0 || !r.out.trim()) return { text: null, grund: `Anmeldeinformationen nicht lesbar (${r.err.trim().split("\n")[0] || `Code ${r.code}`})` };
+    if (r.code !== 0 || !r.out.trim()) return { text: null, grund: `Windows-Anmeldeinformationen nicht lesbar (${r.err.trim().split("\n")[0] || `Code ${r.code}`})` };
     const roh = Buffer.from(r.out.trim(), "base64");
-    // wxSecretStore speichert die Bytes, wie PrusaSlicer sie übergibt (UTF-8); UTF-16 nur als Rückfall.
+    // wxSecretStore speichert die Bytes, wie PrusaSlicer sie übergibt (UTF-8); UTF-16 nur, wenn es eindeutig passt.
     const utf8 = roh.toString("utf8");
-    return { text: utf8.startsWith("eyJ") ? utf8 : roh.toString("utf16le"), grund: "" };
+    const utf16 = roh.toString("utf16le");
+    return { text: !utf8.startsWith("eyJ") && utf16.startsWith("eyJ") ? utf16 : utf8, grund: "" };
   }
   return { text: null, grund: "Prusa Connect wird nur am Mac und unter Windows gelesen" };
 }
@@ -84,7 +84,9 @@ async function tokenLesen() {
   const { text, grund } = await anmeldungRoh();
   if (!text) return { token: null, grund };
   const teile = text.trim().split("|");
-  if (!teile[0]?.startsWith("eyJ")) return { token: null, grund: "die Anmeldung von PrusaSlicer hat ein unbekanntes Format" };
+  // Abgemeldet schreibt PrusaSlicer leere Felder („|||“).
+  if (!teile[0]) return { token: null, grund: "PrusaSlicer ist nicht bei Prusa Connect angemeldet" };
+  if (!teile[0].startsWith("eyJ")) return { token: null, grund: "die Anmeldung von PrusaSlicer hat ein unbekanntes Format" };
   // Ablauf zuerst aus dem Token selbst (exp), das dritte Feld nur als plausibler Rückfall.
   let ablauf = 0;
   try {
@@ -103,40 +105,22 @@ async function slicerPid() {
   return r.code === 0 ? r.out.trim().split(/\s+/)[0] || null : null;
 }
 
-/** PrusaSlicer unsichtbar starten; liefert die PID der eigenen Instanz oder null. */
+/** PrusaSlicer unsichtbar starten (nur macOS); liefert die PID der eigenen Instanz oder null. */
 async function slicerVerstecktStarten() {
-  if (process.platform === "darwin") {
-    await befehl("open", ["-g", "-j", "-a", "PrusaSlicer"]);
-    for (let i = 0; i < 5; i++) {
-      await new Promise((r) => setTimeout(r, 500));
-      const pid = await slicerPid();
-      if (pid) return pid;
-    }
-    return null;
-  }
-  if (process.platform === "win32") {
-    try {
-      const kind = spawn(oberflaechePfad(), [], { detached: true, stdio: "ignore", windowsHide: true });
-      kind.on("error", () => {});
-      kind.unref();
-      return kind.pid ? String(kind.pid) : null;
-    } catch {
-      return null;
-    }
+  if (process.platform !== "darwin") return null;
+  await befehl("open", ["-g", "-j", "-a", "PrusaSlicer"]);
+  for (let i = 0; i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    const pid = await slicerPid();
+    if (pid) return pid;
   }
   return null;
 }
 
-/** Beendet nur die selbst gestartete Instanz. */
-async function slicerBeenden(pid) {
-  if (!pid) return;
-  if (process.platform === "win32") await befehl("taskkill", ["/PID", pid, "/T", "/F"]);
-  else await befehl("kill", ["-TERM", pid]);
-}
-
 /**
- * Gültiges Token holen. Ist es abgelaufen, erneuert PrusaSlicer es selbst: unsichtbar starten, warten,
- * danach nur die selbst gestartete Instanz beenden. Liefert { token, grund }.
+ * Gültiges Token holen. Ist es abgelaufen, erneuert PrusaSlicer es selbst: am Mac unsichtbar starten, warten,
+ * danach nur die selbst gestartete Instanz beenden. Unter Windows lässt sich PrusaSlicer nicht sicher unsichtbar
+ * starten und nur hart beenden: dort nie starten, sondern den letzten Stand nehmen. Liefert { token, grund }.
  */
 async function token() {
   let { token: t, grund } = await tokenLesen();
@@ -144,14 +128,18 @@ async function token() {
   if (!t) return { token: null, grund };
   const sperre = jsonLesen(SPERRE);
   if (sperre?.zeit && Date.now() - sperre.zeit < SPERRZEIT) return { token: null, grund: "die Anmeldung von PrusaSlicer ist abgelaufen und ließ sich vor Kurzem nicht erneuern" };
+  if (process.platform !== "darwin") return { token: null, grund: "die Anmeldung von PrusaSlicer ist abgelaufen (PrusaSlicer auf diesem Rechner einmal öffnen, dann erneuert sie sich)" };
   const lief = await laeuft();
   const eigenePid = lief ? null : await slicerVerstecktStarten();
-  for (let i = 0; i < 25 && !gueltig(t); i++) {
-    await new Promise((r) => setTimeout(r, 1000));
-    t = (await tokenLesen()).token;
+  if (lief || eigenePid) {
+    const frist = Date.now() + 25000;
+    while (!gueltig(t) && Date.now() < frist) {
+      await new Promise((r) => setTimeout(r, 1000));
+      t = (await tokenLesen()).token;
+    }
   }
   // Nur die eigene, unsichtbar gestartete Instanz beenden; ein von Frank geöffnetes Fenster bleibt.
-  await slicerBeenden(eigenePid);
+  if (eigenePid) await befehl("kill", ["-TERM", eigenePid]);
   if (gueltig(t)) return { token: t, grund: "" };
   jsonSchreiben(SPERRE, { zeit: Date.now() });
   return { token: null, grund: "die Anmeldung von PrusaSlicer ist abgelaufen und PrusaSlicer hat sie nicht erneuert (PrusaSlicer einmal öffnen und angemeldet lassen)" };

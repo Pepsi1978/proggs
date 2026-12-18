@@ -34,7 +34,7 @@ export function prusaSlicerPfad() {
 }
 
 /** Programm, das die Oberfläche startet (unter Windows die Fassung ohne Konsolenfenster). */
-export function oberflaechePfad() {
+function oberflaechePfad() {
   const p = prusaSlicerPfad();
   if (process.platform === "win32") {
     const gui = path.join(path.dirname(p), "prusa-slicer.exe");
