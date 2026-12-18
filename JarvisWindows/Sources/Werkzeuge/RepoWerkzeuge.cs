@@ -45,6 +45,10 @@ public static class RepoWerkzeuge
     private static Task<Shell.Ergebnis> Git(double sekunden, params string[] argumente)
         => Shell.Prozess("git", new[] { "-c", "core.quotepath=off" }.Concat(argumente), Ordner, sekunden);
 
+    /// <summary>Geratener Pfad (datei/dateien): Gibt es den Ordner darüber, ist das eine Antwort mit Korrekturhilfe, kein Fehler; sonst null.</summary>
+    private static Task<string?> NichtGefunden(string pfad, string zweig)
+        => RepoNichtGefunden.Hinweis(pfad, zweig, async argumente => { var r = await Git(30, argumente); return (r.ZeitAus ? -1 : r.Code, r.Ausgabe); });
+
     private static string? Echt(string pfad)
     {
         var aktuell = new FileInfo(pfad);
@@ -120,16 +124,23 @@ public static class RepoWerkzeuge
                         var oben = Directory.EnumerateDirectories(Ordner).Select(d => Path.GetFileName(d) + "/").Concat(Directory.EnumerateFiles(Ordner).Select(Path.GetFileName)).OrderBy(x => x, StringComparer.Ordinal);
                         return new WerkzeugErgebnis(string.Join("\n", oben) is { Length: > 0 } s ? s : "Leer.");
                     case "dateien":
-                        return Begrenzt(mitZweig ? await Git(30, "ls-tree", "-r", "--name-only", zweig, "--", p) : await Git(30, "ls-files", "--", p), $"Keine Dateien unter {pfad}.", 800);
+                        var liste = mitZweig ? await Git(30, "ls-tree", "-r", "--name-only", zweig, "--", p) : await Git(30, "ls-files", "--", p);
+                        // Muster („Jarvis/*.xyz“) ohne Treffer sind kein geratener Pfad: dann bleibt „Keine Dateien“.
+                        if (liste.Code == 0 && liste.Ausgabe.Trim().Length == 0 && pfad.Trim('/').Length > 0 && !pfad.StartsWith(':') && pfad.IndexOfAny(new[] { '*', '?', '[' }) < 0
+                            && await NichtGefunden(pfad, zweig) is { } leer)
+                            return new WerkzeugErgebnis(leer);
+                        return Begrenzt(liste, $"Keine Dateien unter {pfad}.", 800);
                     case "datei":
                         if (pfad.Length == 0) return Fehler("pfad fehlt.");
                         var von = (int)Math.Max(1, a.Ganz("von_zeile") ?? 1);
                         if (mitZweig)
                         {
                             var r = await Git(30, "show", zweig + ":" + pfad);
-                            return r.Code == 0 ? Ausschnitt(r.Ausgabe, von) : Text(r, "");
+                            if (r.Code == 0) return Ausschnitt(r.Ausgabe, von);
+                            return !r.ZeitAus && await NichtGefunden(pfad, zweig) is { } geraten ? new WerkzeugErgebnis(geraten) : Text(r, "");
                         }
-                        if (await DateiImRepo(pfad) is not { } echt) return Fehler($"„{pfad}“ ist keine versionierte Datei im Repo.");
+                        if (await DateiImRepo(pfad) is not { } echt)
+                            return await NichtGefunden(pfad, "") is { } hinweis ? new WerkzeugErgebnis(hinweis) : Fehler($"„{pfad}“ ist keine versionierte Datei im Repo.");
                         try { return Ausschnitt(await File.ReadAllTextAsync(echt, new UTF8Encoding(false, true)), von); }
                         catch { return Fehler($"„{pfad}“ ist nicht als Text lesbar."); }
                     case "suche":
