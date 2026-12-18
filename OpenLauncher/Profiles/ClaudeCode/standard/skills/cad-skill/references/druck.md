@@ -16,7 +16,7 @@ Gewählt wird nur, was `node scripts/profile.mjs` für die eingebaute Düse ausg
 ### Wahl aus dem Lager (ohne Rückfrage)
 
 1. Bestes Material für den Zweck nach der Tabelle bestimmen.
-2. Steht es in der Zeile LAGER von `profile.mjs` und reicht die Restmenge (Gramm) für den Probeschnitt mit Reserve: nehmen. Das Filamentprofil steht hinter dem Pfeil.
+2. Steht es in der Zeile LAGER von `profile.mjs` ohne „NICHT DRUCKBAR“: nehmen. Das Filamentprofil steht hinter dem Pfeil. Nach dem Probeschnitt (Schritt 6) prüfen, ob eine einzelne Spule reicht (bei mehreren Spulen die größte, nicht die Summe), mit etwa 10 % Reserve.
 3. Sonst: das zweitbeste Material wählen, das im LAGER liegt und für den Zweck noch taugt, und drucken. In `begruendung` steht dann ein Satz: „Besser wäre <Material>, weil …; nachkaufen lohnt sich. Eingestellt ist <Lager-Material>, weil …“.
 4. Taugt nichts im Lager für den Zweck (etwa draußen in der Sonne, aber nur PLA da): trotzdem das am wenigsten schlechte einstellen, den Nachteil klar nennen und das richtige Material zum Nachkauf empfehlen.
 5. Bei gleich gutem Material lieber die Spule mit mehr Rest. Farbe nur beachten, wenn Frank sie nennt oder die Optik zählt.

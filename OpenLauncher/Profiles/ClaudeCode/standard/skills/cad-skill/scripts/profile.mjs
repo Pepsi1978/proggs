@@ -6,13 +6,14 @@
 //
 //   node profile.mjs                          Überblick: Drucker, Düse, Lager mit Filamentprofilen, Druckprofile
 //   node profile.mjs --duese 0.4              Überblick für eine andere Düse (ohne zu merken)
-//   node profile.mjs --merke-duese HF0.4      Düse von Hand merken (nur falls Prusa Connect nie erreichbar ist)
+//   node profile.mjs --merke-duese HF0.4      Düse von Hand merken (nur falls Prusa Connect nicht lesbar ist)
+//   node profile.mjs --merke-vorrat "Prusament PETG, Prusament PLA"   Vorrat von Hand merken (nur ohne lesbares Lager)
 //   node profile.mjs --filament asa           Filamentprofile mit „asa“ im Namen
 //   node profile.mjs --werte "<Druckprofil>" "<Filament>" [--suche infill]   echte Werte dieser Kombination
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { connectLesen, dueseAus, filamentprofilFuer } from "./lib/connect.mjs";
+import { connectLesen, dueseAus, filamentprofilFuer, nichtDruckbar } from "./lib/connect.mjs";
 import { datenordner, druckerModelle, einstellungenErzeugen, jsonLesen, jsonSchreiben, MERKORDNER, profileFuer, version } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
@@ -21,8 +22,12 @@ const merkDatei = path.join(MERKORDNER, "drucker.json");
 const gemerkt = jsonLesen(merkDatei, {}) || {};
 // --werte und --filament brauchen Connect nicht; alles andere gleicht zuerst mit Prusa Connect ab.
 const connect = args.includes("--werte") || args.includes("--filament") ? null : await connectLesen();
-const connectDrucker = connect?.drucker.find((d) => d.modell === (nach("--modell") || gemerkt.modell || "COREONE")) || connect?.drucker[0];
 const modellId = nach("--modell") || gemerkt.modell || "COREONE";
+// Drucker dieses Modells; auf einen anderen nur ausweichen, wenn das Konto genau einen Drucker hat.
+const connectDruckerListe = connect?.drucker ?? [];
+const connectDrucker =
+  connectDruckerListe.find((d) => String(d.modell || "").toUpperCase() === modellId.toUpperCase()) ||
+  (connectDruckerListe.length === 1 ? connectDruckerListe[0] : null);
 
 function ende(text, code = 0) {
   console.log(text);
@@ -48,14 +53,21 @@ try {
   if (args.includes("--merke-duese")) {
     const d = nach("--merke-duese");
     if (!duesen.includes(d)) ende(`FEHLER: Düse „${d}“ gibt es nicht. Möglich: ${duesen.join(", ")}`, 1);
-    jsonSchreiben(merkDatei, { ...gemerkt, modell: modellId, duese: d });
+    jsonSchreiben(merkDatei, { ...gemerkt, modell: modellId, duese: d, duese_von_hand: Date.now() });
     ende(`GEMERKT: Düse ${d} für ${modell.name.replace("&&", "&")}.`);
   }
-  // Düse aus Prusa Connect übernehmen und merken, damit sie auch ohne Netz gilt.
-  const connectDuese = dueseAus(connectDrucker, duesen);
+  if (args.includes("--merke-vorrat")) {
+    const liste = String(nach("--merke-vorrat") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    jsonSchreiben(merkDatei, { ...gemerkt, vorrat: liste });
+    ende(`GEMERKT: Filament im Vorrat: ${liste.join(", ") || "nichts"}.`);
+  }
+  // Düse nur aus frisch gelesenen Connect-Daten übernehmen und merken, damit sie auch ohne Netz gilt.
+  // Ein alter Stand überschreibt nie eine von Hand gemerkte Düse.
+  const connectDuese = connect?.frisch ? dueseAus(connectDrucker, duesen) : null;
   if (connectDuese && connectDuese !== gemerkt.duese) {
     gemerkt.duese = connectDuese;
-    jsonSchreiben(merkDatei, { ...gemerkt, modell: modellId });
+    delete gemerkt.duese_von_hand;
+    jsonSchreiben(merkDatei, gemerkt);
   }
   const duese = nach("--duese") || gemerkt.duese;
   console.log(`PRUSASLICER: ${await version()}  ·  DRUCKER: ${modell.name.replace("&&", "&")}`);
@@ -65,17 +77,25 @@ try {
     console.log(`CONNECT: ${quelle}`);
     if (connectDrucker) {
       const d = connectDrucker;
-      console.log(`  DRUCKER IN CONNECT: ${d.name} (${d.typ || d.modell}) · Düse ${d.duese} mm${d.high_flow ? " High Flow" : ""}, ${d.gehaertet ? "gehärtet (Carbon-/Glasfaser möglich)" : "nicht gehärtet (keine Carbon-/Glasfaser-Sorten)"} · geladen: ${d.geladen || "nichts"} · Zustand: ${d.zustand || "unbekannt"}`);
+      const fluss = d.high_flow === true ? " High Flow" : d.high_flow === false ? "" : " (High Flow unbekannt)";
+      const haerte = d.gehaertet === true ? "gehärtet (Carbon-/Glasfaser möglich)" : d.gehaertet === false ? "nicht gehärtet (keine Carbon-/Glasfaser-Sorten)" : "Härtung unbekannt (Faser-Sorten meiden)";
+      console.log(`  DRUCKER IN CONNECT: ${d.name} (${d.typ || d.modell}) · Düse ${d.duese ?? "unbekannt"} mm${fluss}, ${haerte} · geladen: ${d.geladen || "nichts"} · Zustand: ${d.zustand || "unbekannt"}`);
+    } else if (connectDruckerListe.length > 1) {
+      console.log(`  DRUCKER IN CONNECT: keiner vom Modell ${modellId} (im Konto: ${connectDruckerListe.map((d) => `${d.name} [${d.modell}]`).join(", ")})`);
     }
   }
   console.log(`DÜSEN: ${duesen.join(", ")}  (HF = High Flow)`);
   if (!duese) {
-    ende("DÜSE: unbekannt, Prusa Connect hat keine Düse geliefert. Frank bitten, PrusaSlicer einmal zu öffnen und bei Prusa Connect angemeldet zu lassen, dann profile.mjs erneut. Notfalls einmal fragen und --merke-duese <Düse>.");
+    ende(
+      process.platform === "darwin"
+        ? `DÜSE: unbekannt, Prusa Connect hat keine eindeutige Düse geliefert (${connect?.grund || "Angabe fehlt"}). Ausnahme von „nie fragen“: Frank einmal fragen, welche Düse eingebaut ist, dann --merke-duese <Düse>. Dauerhaft hilft: PrusaSlicer am Mac öffnen und bei Prusa Connect angemeldet lassen.`
+        : "DÜSE: unbekannt, Prusa Connect wird nur am Mac direkt gelesen. Ausnahme von „nie fragen“: Frank einmal fragen, welche Düse eingebaut ist, dann --merke-duese <Düse>.",
+    );
   }
   const variante = modell.variants.find((v) => v.name === duese);
   if (!variante) ende(`FEHLER: Düse „${duese}“ gibt es nicht. Möglich: ${duesen.join(", ")}`, 1);
   const drucker = variante.printer_profiles[0].name;
-  console.log(`DÜSE: ${duese}${nach("--duese") ? "" : connectDuese === duese ? " (aus Prusa Connect)" : " (gemerkt)"}  ·  DRUCKERPROFIL: ${drucker}`);
+  console.log(`DÜSE: ${duese}${nach("--duese") ? "" : connectDuese === duese ? " (aus Prusa Connect)" : gemerkt.duese_von_hand ? " (von Hand gemerkt)" : " (gemerkt)"}  ·  DRUCKERPROFIL: ${drucker}`);
 
   if (args.includes("--werte")) {
     const i = args.indexOf("--werte");
@@ -117,15 +137,28 @@ try {
   console.log(`DRUCKPROFILE (${profile.length}), Schichthöhe steht vorn:`);
   for (const p of profile) console.log(`  ${p.name}`);
   const lager = connect?.lager || [];
+  const lagerBekannt = Boolean(connect?.stand) && connect?.lager_gelesen !== false;
+  const vorrat = Array.isArray(gemerkt.vorrat) ? gemerkt.vorrat : [];
   if (lager.length) {
     console.log(`LAGER (Prusa Connect, ${lager.length} Materialien auf Lager) → Filamentprofil für diese Düse:`);
     for (const l of lager) {
       const profil = filamentprofilFuer(l, filamente);
-      console.log(`  ${l.marke} ${l.name} [${l.typ}], ${l.spulen} Spule${l.spulen === 1 ? "" : "n"}, ${l.rest_g} g übrig → ${profil || "kein passendes Profil, mit --filament suchen"}`);
+      const sperre = nichtDruckbar(l, connectDrucker);
+      const groesste = l.groesste_spule_g != null && l.spulen > 1 ? `, größte Spule ${l.groesste_spule_g} g` : "";
+      const temp = l.eigenschaften?.minPrintTemperature ? `, ${l.eigenschaften.minPrintTemperature}–${l.eigenschaften.maxPrintTemperature} °C` : "";
+      console.log(`  ${l.marke} ${l.name} [${l.typ}], ${l.spulen} Spule${l.spulen === 1 ? "" : "n"}, ${l.rest_g} g übrig${groesste}${temp} → ${sperre ? `NICHT DRUCKBAR: ${sperre}` : profil || "kein passendes Profil, mit --filament suchen"}`);
     }
-    console.log("MATERIALWAHL: bestes Material für den Zweck bestimmen. Liegt es im LAGER, nehmen. Sonst als Nachkauf empfehlen und das zweitbeste aus dem LAGER drucken (references/druck.md).");
+    console.log("MATERIALWAHL: bestes Material für den Zweck bestimmen. Liegt es im LAGER (eine einzelne Spule muss reichen), nehmen. Sonst als Nachkauf empfehlen und das zweitbeste aus dem LAGER drucken (references/druck.md).");
+  } else if (lagerBekannt) {
+    console.log("LAGER: in Prusa Connect ist nichts auf Lager eingetragen. Material nach Zweck wählen und in der Begründung sagen, dass es nachgekauft werden muss.");
+  } else if (vorrat.length) {
+    console.log(`LAGER: aus Prusa Connect nicht lesbar (${connect?.grund || "unbekannt"}). Von Hand gemerkter Vorrat:`);
+    for (const v of vorrat) {
+      const treffer = filamente.filter((f) => f.toLowerCase().includes(v.toLowerCase()));
+      console.log(`  ${v}: ${treffer.length ? treffer.join(" | ") : "kein passendes Profil gefunden"}`);
+    }
   } else {
-    console.log("LAGER: in Prusa Connect ist nichts auf Lager eingetragen oder nicht lesbar. Material nach Zweck wählen und in der Begründung sagen, dass es nachgekauft werden muss.");
+    console.log(`LAGER: unbekannt, Prusa Connect nicht lesbar (${connect?.grund || "unbekannt"}). Ausnahme von „nie fragen“: im Rückfragen-Block einmal nach dem vorhandenen Filament fragen und mit --merke-vorrat "…" merken. Nie ein Material nur deshalb zum Nachkauf empfehlen.`);
   }
   const basis = filamente.filter((f) => /^(Prusament|Generic) /.test(f));
   console.log(`FILAMENTPROFILE Prusament und Generic (${basis.length} von ${filamente.length}):`);

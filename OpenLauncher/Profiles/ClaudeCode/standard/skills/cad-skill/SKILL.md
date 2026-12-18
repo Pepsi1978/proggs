@@ -32,7 +32,9 @@ node scripts/profile.mjs
 
 - Meldet `einrichten.mjs`, dass PrusaSlicer läuft und der Drucker fehlt: Frank bitten, PrusaSlicer zu beenden, dann erneut. Ein HINWEIS zur Nachfrage „Als Projekt öffnen?“ hält nicht auf: einfach weitermachen.
 - `profile.mjs` liest bei jedem Aufruf selbst aus Prusa Connect (über die Anmeldung von PrusaSlicer, ohne Passwort): welcher Drucker, welche Düse (High Flow, gehärtet), was geladen ist und welche Spulen mit wie viel Gramm im Materiallager liegen, jede gleich mit dem passenden Filamentprofil. **Frag Frank nie nach Drucker, Düse oder Material.** Das steht in den Zeilen CONNECT, DRUCKER IN CONNECT, DÜSE und LAGER.
-- Ist Prusa Connect gerade nicht lesbar, nimmt das Skript den zuletzt gelesenen Stand (Zeile CONNECT nennt Datum und Grund). Erwähne das in der Abschlussmeldung in einem Satz und arbeite weiter. Nur wenn nie etwas gelesen wurde und keine Düse bekannt ist, sagt die Ausgabe, was zu tun ist.
+- Ist Prusa Connect gerade nicht lesbar, nimmt das Skript den zuletzt gelesenen Stand (Zeile CONNECT nennt Datum und Grund). Erwähne das in der Abschlussmeldung in einem Satz und arbeite weiter.
+- Einzige Ausnahme vom Fragen-Verbot: Sagt die Ausgabe „DÜSE: unbekannt“ oder „LAGER: unbekannt“ (Connect noch nie gelesen, etwa unter Windows), frag genau das einmal im Rückfragen-Block und merk es mit `--merke-duese` bzw. `--merke-vorrat "…"`.
+- Nennt CONNECT als Grund den Schlüsselbund: Beim allerersten Zugriff kann macOS fragen, ob `security` die Anmeldung von PrusaSlicer lesen darf. Frank klickt dort einmal „Immer erlauben“; bis dahin gilt der alte Stand.
 
 ### 2. Eingabe sichten
 
@@ -82,7 +84,7 @@ Das Wichtigste:
 
 ### 5. Material und Einstellungen wählen
 
-Lies `references/druck.md`. Wähl das Material selbst, ohne Rückfrage: zuerst das beste Material für den Einsatzzweck, dann prüfen, ob es im LAGER liegt (genug Gramm für den Probeschnitt). Liegt es dort, nimm es. Liegt es nicht dort, druck mit dem zweitbesten Material aus dem LAGER und empfiehl das beste zum Nachkauf. Das Druckprofil wählst du nach Franks Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
+Lies `references/druck.md`. Wähl das Material selbst, ohne Rückfrage: zuerst das beste Material für den Einsatzzweck, dann prüfen, ob es im LAGER liegt und mit dieser Düse druckbar ist (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Liegt es dort, nimm es. Liegt es nicht dort, druck mit dem zweitbesten Material aus dem LAGER und empfiehl das beste zum Nachkauf. Das Druckprofil wählst du nach Franks Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
 
 ### 6. Prüfen
 
@@ -93,7 +95,7 @@ node scripts/pruefen.mjs <Ordner> --slicen
 - Behebe jeden FEHLER und geh jedem HINWEIS nach. Der Hinweis auf gleiche Startwerte zeigt oft eine übersehene Symmetrie.
 - Die Zeile SYMMETRIE sagt, ob das fertige Netz spiegelgleich ist. Ist es das und stehen trotzdem beide Seiten als zu messende Maße in der Liste, leite eine Seite ab.
 - Sieh dir `vorschau.png` an und vergleiche sie mit den Fotos: Form, Proportionen, Lage der Maßlinien, lesbare Buchstaben. Erst weiter, wenn es stimmt.
-- PROBESCHNITT nennt Druckzeit und Filamentmenge für Franks Zusammenfassung.
+- PROBESCHNITT nennt Druckzeit und Filamentmenge für Franks Zusammenfassung. Gleich die Gramm mit der gewählten Spule ab (bei mehreren Spulen zählt die größte einzelne, nicht die Summe): Reicht sie nicht mit etwa 10 % Reserve, zurück zu Schritt 5 und ein anderes Material aus dem LAGER wählen oder nachkaufen empfehlen.
 
 ### 7. Seite öffnen und übergeben
 
