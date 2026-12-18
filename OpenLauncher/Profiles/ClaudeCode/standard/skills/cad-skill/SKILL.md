@@ -62,7 +62,14 @@ Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
 
 ### 4. Modell schreiben
 
-Schreib `modell.mjs` im Projektordner neu (die Vorlage zeigt das Format). Lies dafür `references/modell.md`: Format, Bausteine, Konstruktionsregeln für den Druck, Maßlinien.
+Schreib `modell.mjs` im Projektordner neu (die Vorlage zeigt das Format). Lies dafür `references/modell.md`: Format, Bausteine, runde Körper und freie Formen, Konstruktionsregeln für den Druck, Maßlinien.
+
+Entscheide zuerst selbst den Weg und nenn ihn Frank in einem Satz:
+
+- **Maßteil** (kantig oder rund, mit Maßen, die passen müssen): in CAD modellieren. Frank misst nur die wichtigen Maße; Rundungen, Wölbungen und alles nicht Messbare schätzt du aus den Fotos im Verhältnis zu seinen Maßen und trägst es als abgeleitetes Maß ein.
+- **Freie Figur** (Weihnachtsmann, Tier, Deko ohne Passmaße): als Freiform aus runden Grundformen (`H.knete`) oder aus einem fertigen Netz (`netzDatei`). Frank gibt nur die Gesamtgröße an.
+
+In beiden Fällen sieht Frank das komplette Modell (Seite und Handy), bevor etwas gedruckt wird. Für die sechs Ansichten bittet der Skill um möglichst gerade Fotos von vorn, hinten, beiden Seiten, oben und unten; fehlen welche, frag nur nach denen, die für die Form entscheidend sind.
 
 Das Wichtigste:
 
@@ -70,6 +77,7 @@ Das Wichtigste:
 - Jedes Maß hat einen Buchstaben, ein Feld und eine Maßlinie am Modell.
 - **Frank misst nur, was nötig ist.** Symmetrische Gegenstücke und alles, was sich ausrechnen lässt, bekommen `aus` und `grund` statt `wert`. Die Seite füllt diese Felder selbst aus und führt sie nach, sobald sich die Grundwerte ändern.
 - Startwerte aus den Fotos schätzen, so gut es geht (Vergleichsgrößen im Bild nutzen). Sie sind als „geschätzt“ markiert, bis Frank sie eingibt.
+- Ab etwa zwölf Maßen jedem Maß eine `gruppe` geben („Grundkörper“, „Bohrung 3“). Die Seite ordnet die Felder dann unter Überschriften, zeigt den Fortschritt und blendet am Modell nur die Linien der gewählten Gruppe ein. So bleiben auch 50 Maße übersichtlich.
 
 ### 5. Material und Einstellungen wählen
 
@@ -115,7 +123,7 @@ Steht im Auftrag eine Zeile `DRUCKER-ID: <Kennung>`, kommt er aus dem Drucker-Sk
 
 1. **Auftrag lesen:** Ruf das Jarvis-Werkzeug `drucker_auftrag_lesen` mit der DRUCKER-ID auf (MCP-Server „jarvis“). Es liefert den Namen des Teils und alle Beschreibungen in Reihenfolge, auch spätere Ergänzungen. Die Fotos hängen am Auftrag.
 2. **Kennung eintragen:** Schreib `"drucker_id": "<Kennung>"` in `auftrag.json`.
-3. **Seite starten:** `node scripts/seite.mjs <Ordner> --kein-browser`. Die Zeile `JARVIS: …` in der Ausgabe sagt, ob Modell und Maße im Handy angekommen sind.
+3. **Seite starten:** beim ersten Mal `node scripts/seite.mjs <Ordner>` (öffnet die Seite am Rechner, damit Frank dort später nur noch auf „An PrusaSlicer senden“ klicken muss), bei jedem weiteren Aufruf mit `--kein-browser`. Die Zeile `JARVIS: …` in der Ausgabe sagt, ob Modell und Maße im Handy angekommen sind.
 
 Ab dann läuft alles von selbst, ohne dass Frank oder du etwas anstößt:
 
@@ -128,6 +136,7 @@ Regeln dafür:
 
 - Ruf `drucker_modell_senden`, `drucker_masse_lesen` und `drucker_masse_setzen` nie selbst auf. Das macht der Helfer; ein zweiter Absender bringt die Zeitstempel durcheinander.
 - Nach jeder Änderung an `modell.mjs` oder `auftrag.json`: erst `pruefen.mjs`, dann `seite.mjs <Ordner> --kein-browser` erneut aufrufen. Das schickt den neuen Stand sofort.
+- Trägt Frank im Handy einen Wert ein, mit dem sich das Modell nicht bauen lässt, steht der Grund im Hinweis zum Modell im Handy; das Bild zeigt dort weiter den letzten gültigen Stand.
 - Meldet die Ausgabe `JARVIS: nicht abgeglichen …`, sag Frank den genannten Grund (Handy aus, kein Netz, Jarvis zu alt). Am Rechner funktioniert die Seite trotzdem; Werte aus dem Handy kommen nach, sobald Jarvis wieder antwortet.
 - Sag Frank in der Abschlussmeldung, dass das Modell im Drucker-Skill von Jarvis liegt, welche Maße er dort messen und eintragen soll, und dass der Knopf „An PrusaSlicer senden“ nur auf der Seite am Rechner ist.
 - Der Helfer bleibt drei Tage nach der letzten Änderung wach und der Rechner muss an sein. Trägt Frank später etwas im Handy ein, bleibt es in Jarvis gespeichert und kommt beim nächsten Start von `seite.mjs` an.

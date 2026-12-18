@@ -26,7 +26,14 @@
       <button type="button" data-blick="vorne">Vorne</button>
       <button type="button" data-blick="oben">Oben</button>
       <button type="button" data-blick="rechts">Rechts</button>
-      <label class="schalter"><input type="checkbox" id="linienAn" checked> Maßlinien</label>
+      <label class="schalter">Maßlinien
+        <select id="linienArt">
+          <option value="alle">alle</option>
+          <option value="gruppe">nur gewählte Gruppe</option>
+          <option value="einzeln">nur gewähltes Maß</option>
+          <option value="aus">aus</option>
+        </select>
+      </label>
     </div>
     <p id="groesse"></p>
     <div id="fotos" hidden></div>
@@ -37,6 +44,10 @@
       <h2>Maße in Millimetern</h2>
       <p class="erklaerung" id="massErklaerung"></p>
       <p id="jarvis" hidden></p>
+      <div id="uebersicht" hidden>
+        <span id="fortschritt"></span>
+        <label><input type="checkbox" id="nurOffene"> nur offene zeigen</label>
+      </div>
       <div id="masse"></div>
     </div>
     <div class="karte" id="druckKarte">

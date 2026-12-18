@@ -67,6 +67,15 @@ export async function modellLaden(ordner) {
   return modul;
 }
 
+/** Lädt die in der Modelldatei angemeldeten Netzdateien (STL, OBJ) aus dem Projektordner. */
+export async function netzDateien(ordner, modul) {
+  const { dateienLaden } = await import(pathToFileURL(path.join(SEITE, "kern.js")).href);
+  return dateienLaden(modul, async (name) => {
+    const b = fs.readFileSync(path.join(ordner, name));
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  });
+}
+
 /** Druckauftrag (Profile und Einstellungen) des Projekts, leer wenn noch nicht gewählt. */
 export function auftragLesen(ordner) {
   return jsonLesen(path.join(ordner, "auftrag.json"), {}) || {};

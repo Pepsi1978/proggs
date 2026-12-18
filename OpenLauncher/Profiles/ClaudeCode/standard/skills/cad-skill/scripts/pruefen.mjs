@@ -9,7 +9,7 @@ import path from "node:path";
 import { eingabenFuer, istAbgeleitet, linienLaenge, linienVon, modellBauen, werteBerechnen, zahlText } from "../seite/kern.js";
 import { vorschauPng } from "./lib/bild.mjs";
 import { dreimf } from "./lib/dreimf.mjs";
-import { auftragLesen, geometrie, kurzname, modellLaden, projektOrdner, werteLesen } from "./lib/projekt.mjs";
+import { auftragLesen, geometrie, kurzname, modellLaden, netzDateien, projektOrdner, werteLesen } from "./lib/projekt.mjs";
 import { bettAus, cli, einstellungenErzeugen } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
@@ -46,6 +46,7 @@ try {
   const ordner = projektOrdner(angabe);
   const modul = await modellLaden(ordner);
   const wasm = await geometrie();
+  const dateien = await netzDateien(ordner, modul);
   const gespeichert = eingabenFuer(modul.masse, werteLesen(ordner));
   const { werte, fehler: wertFehler } = werteBerechnen(modul.masse, gespeichert.werte, gespeichert.geloest);
   fehler.push(...wertFehler);
@@ -64,7 +65,7 @@ try {
   let netz = null;
   if (!fehler.length) {
     try {
-      netz = modellBauen(modul, wasm, werte);
+      netz = modellBauen(modul, wasm, werte, dateien);
     } catch (e) {
       fehler.push(`Modell lässt sich nicht bauen: ${e.message}`);
     }
@@ -82,10 +83,13 @@ try {
     for (let i = 0; i < gemessen.length; i++)
       for (let j = i + 1; j < gemessen.length; j++)
         if ((gemessen[i].einheit || "mm") === (gemessen[j].einheit || "mm") && gemessen[i].wert === gemessen[j].wert) gleiche.push(`${gemessen[i].id} = ${gemessen[j].id}`);
-    if (gleiche.length) hinweise.push(`Gleiche Startwerte bei zu messenden Maßen (${gleiche.join(", ")}). Sind das Gegenstücke einer Symmetrie? Dann eines davon mit „aus“ ableiten, damit Frank nur eine Seite misst.`);
+    if (gleiche.length) {
+      const gezeigt = gleiche.slice(0, 8).join(", ") + (gleiche.length > 8 ? ` und ${gleiche.length - 8} weitere Paare` : "");
+      hinweise.push(`Gleiche Startwerte bei zu messenden Maßen (${gezeigt}). Sind das Gegenstücke einer Symmetrie oder Wiederholungen desselben Maßes? Dann nur eines messen lassen und die anderen mit „aus“ ableiten.`);
+    }
 
     // Maßlinien: jede Strecke braucht ihren Buchstaben, und die Linie muss so lang sein wie das Maß.
-    const linien = linienVon(modul, werte);
+    const linien = linienVon(modul, werte, netz);
     const mitLinie = new Set(linien.map((l) => l.id));
     for (const m of modul.masse) {
       const strecke = (m.einheit || "mm") === "mm" && !m.ohneLinie;
@@ -110,7 +114,7 @@ try {
       const r = werteBerechnen(modul.masse, probe, gespeichert.geloest);
       if (r.fehler.length) continue;
       try {
-        const n2 = modellBauen(modul, wasm, r.werte);
+        const n2 = modellBauen(modul, wasm, r.werte, dateien);
         if (netzKennung(n2) === basis) hinweise.push(`Maß ${m.id} (${m.name}) verändert das Modell nicht. Wird es in bauen(H, m) benutzt? Sonst weglassen.`);
       } catch (e) {
         hinweise.push(`Mit ${m.id} um 7 % größer lässt sich das Modell nicht bauen (${e.message}). Abhängigkeiten prüfen.`);

@@ -8,7 +8,7 @@ import path from "node:path";
 import { bedeutung, eingabenFuer, istAbgeleitet, linienVon, modellBauen, werteBerechnen, zusammenfuehren } from "../../seite/kern.js";
 import { druckdatei } from "./druckdatei.mjs";
 import { jarvis, jarvisAdresse } from "./jarvis.mjs";
-import { auftragLesen, dateiStand, geometrie, geometrieVerwerfen, kurzname, modellLaden, werteLesen } from "./projekt.mjs";
+import { auftragLesen, dateiStand, geometrie, geometrieVerwerfen, kurzname, modellLaden, netzDateien, werteLesen } from "./projekt.mjs";
 import { jsonSchreiben } from "./prusa.mjs";
 
 /** Größe eines Stücks der Modelldatei vor der Base64-Umwandlung (Jarvis: Stücke bis etwa 500 kB). */
@@ -136,6 +136,7 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
   let modellDort = false; // Ob Jarvis schon ein Modell von uns hat
   let stand = null; // Prüfwert der Maßliste in Jarvis
   let bauten = 0;
+  let letzteLinien = new Map(); // Buchstabe → { von, bis, versatz } des zuletzt baubaren Modells
   let schlange = Promise.resolve();
   let zustand = { aktiv: false, verbunden: false, meldung: "", zeit: 0, uebernommen: [] };
 
@@ -147,8 +148,8 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
     jsonSchreiben(path.join(ordner, "werte.json"), { ...d, stand: new Date().toISOString() });
   }
 
-  async function senden(id, masse, sendung) {
-    const basis = { drucker_id: id, masse, hinweis: hinweisText(masse) };
+  async function senden(id, masse, sendung, fehlerText) {
+    const basis = { drucker_id: id, masse, hinweis: fehlerText ? `Mit diesen Werten lässt sich das Modell nicht bauen: ${fehlerText} Das Bild zeigt noch den letzten gültigen Stand.` : hinweisText(masse) };
     const url = seiteUrl();
     if (url) basis.seite_url = url;
     if (!sendung) return jarvis("drucker_modell_senden", basis);
@@ -192,12 +193,14 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
         antwort = await jarvis("drucker_masse_lesen", { drucker_id: id });
       } else {
         let netz = null;
+        let fehlerText = sicht.fehler[0] || "";
         if (!sicht.fehler.length) {
           try {
-            netz = modellBauen(modul, await geometrie(), sicht.werte);
+            netz = modellBauen(modul, await geometrie(), sicht.werte, await netzDateien(ordner, modul));
             if (++bauten % 30 === 0) geometrieVerwerfen();
-          } catch {
+          } catch (e) {
             netz = null;
+            fehlerText = e?.message || "Die Maße passen nicht zusammen.";
           }
         }
         // Gesendet wird genau die Druckdatei, die auch PrusaSlicer bekommt. Fehlen die Druckeinstellungen noch,
@@ -212,14 +215,21 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
             sendung = { datei: stl(netz.positionen, netz.dreiecke), dateiname: `${kurzname(modul.name)}.stl`, ziel: null };
           }
         }
-        const masse = jarvisMasse(modul, sicht, gespeichert.zeiten, netz ? linienVon(modul, sicht.werte) : [], verschiebung);
+        const masse = jarvisMasse(modul, sicht, gespeichert.zeiten, netz ? linienVon(modul, sicht.werte, netz) : [], verschiebung);
+        if (netz) {
+          letzteLinien = new Map(masse.map((m) => [m.buchstabe, { von: m.von, bis: m.bis, versatz: m.versatz }]));
+        } else {
+          // Unbaubar (etwa durch einen Wert aus dem Handy): Die Maßlinien des letzten gültigen Modells bleiben stehen,
+          // und der Hinweis nennt Frank den Grund. Sonst verschwänden im Handy alle Buchstaben ohne Erklärung.
+          for (const m of masse) Object.assign(m, letzteLinien.get(m.buchstabe) || {});
+        }
         const pruef = crypto.createHash("sha1").update(id).update(JSON.stringify(masse)).update(dateiStand(ordner, "modell.mjs")).update(dateiStand(ordner, "auftrag.json"));
         if (netz) pruef.update(Buffer.from(netz.positionen.buffer, netz.positionen.byteOffset, netz.positionen.byteLength)).update(Buffer.from(netz.dreiecke.buffer, netz.dreiecke.byteOffset, netz.dreiecke.byteLength));
         const kennung = pruef.digest("hex") + (sendung ? `:${sendung.dateiname}` : ":ohne");
         if (kennung !== gesendet && (netz || modellDort)) {
           // Die Druckdatei im Projektordner aktuell halten: Sie ist dieselbe, die an Jarvis geht.
           if (sendung?.ziel) fs.writeFileSync(sendung.ziel, sendung.datei);
-          antwort = await senden(id, masse, sendung);
+          antwort = await senden(id, masse, sendung, netz ? "" : fehlerText);
           gesendet = kennung;
           if (netz) modellDort = true;
         } else {

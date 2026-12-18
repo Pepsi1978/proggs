@@ -136,14 +136,146 @@ export function werteBerechnen(masse, eingaben = {}, geloest = []) {
  * Bausteine für die Modelldatei. Grundregel: Jeder Grundkörper liegt in X und Y mittig um den
  * Ursprung und steht mit der Unterseite auf Z = 0 (dem Druckbett). Z zeigt nach oben.
  */
-export function helfer(wasm) {
+export function helfer(wasm, dateien = new Map()) {
   const { Manifold, CrossSection } = wasm;
   const Q = QUALITAET;
   const spiegel = (teil, normale) => teil.add(teil.mirror(normale));
+  const grenzen = (k) => {
+    if (k?.istRohnetz) return k.grenzen();
+    const b = k.boundingBox();
+    return { min: [...b.min], max: [...b.max], groesse: [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]] };
+  };
   const H = {
     Manifold,
     CrossSection,
+    Mesh: wasm.Mesh,
     Q,
+    // ---- Runde Körper und freie Formen ----
+    /** Ellipsoid mit den Durchmessern x, y, z, in X/Y mittig, Unterseite auf Z = 0. */
+    ellipsoid: (x, y, z) => Manifold.sphere(0.5, { minAngle: 4, minEdgeLength: 0.3 / Math.max(x, y, z, 1) }).scale([x, y, z]).translate([0, 0, z / 2]),
+    /** Kapsel (Zylinder mit Halbkugeln) vom Punkt a zum Punkt b mit Durchmesser d. */
+    kapsel: (a, b, d) => Manifold.hull([Manifold.sphere(d / 2, Q).translate(a), Manifold.sphere(d / 2, Q).translate(b)]),
+    /** Kleinste gewölbte Hülle um mehrere Körper (füllt den Raum dazwischen). */
+    huelle: (...teile) => Manifold.hull(teile.flat()),
+    /**
+     * Körper aus Querschnitten in verschiedenen Höhen, etwa eine Computermaus: [{ z: 0, flaeche }, { z: 12, flaeche }, …].
+     * Zwischen zwei Höhen entsteht die gewölbte Verbindung. Für nach außen gewölbte Querschnitte.
+     */
+    schichten: (ebenen) => {
+      const sortiert = [...ebenen].sort((a, b) => a.z - b.z);
+      const scheibe = (e) => e.flaeche.extrude(0.01).translate([0, 0, e.z]);
+      const teile = [];
+      for (let i = 0; i + 1 < sortiert.length; i++) teile.push(Manifold.hull([scheibe(sortiert[i]), scheibe(sortiert[i + 1])]));
+      return Manifold.union(teile);
+    },
+    /**
+     * Freie Form wie aus Knete: mehrere runde Grundformen, die weich ineinander übergehen (Figuren, Griffe, Tiere).
+     * teile: [{ art: "kugel", m: [x, y, z], d }, { art: "ellipsoid", m, g: [dx, dy, dz] },
+     *         { art: "kapsel", a: [x, y, z], b: [x, y, z], d, dEnde? }, { art: "quader", m, g: [x, y, z], r? }], je optional minus: true (weich abziehen).
+     * weich: Breite des Übergangs in mm. fein: Kantenlänge des Netzes in mm (kleiner = glatter, langsamer).
+     */
+    knete: (teile, { weich = 2, fein } = {}) => {
+      const k = Math.max(0.001, weich);
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      const weite = (p, r) => {
+        for (let i = 0; i < 3; i++) {
+          lo[i] = Math.min(lo[i], p[i] - r[i]);
+          hi[i] = Math.max(hi[i], p[i] + r[i]);
+        }
+      };
+      const formen = teile.map((t) => {
+        if (t.art === "kugel") {
+          const r = t.d / 2;
+          if (!t.minus) weite(t.m, [r, r, r]);
+          return { minus: !!t.minus, f: (p) => Math.hypot(p[0] - t.m[0], p[1] - t.m[1], p[2] - t.m[2]) - r };
+        }
+        if (t.art === "ellipsoid") {
+          const r = t.g.map((v) => v / 2), kl = Math.min(...r);
+          if (!t.minus) weite(t.m, r);
+          return { minus: !!t.minus, f: (p) => (Math.hypot((p[0] - t.m[0]) / r[0], (p[1] - t.m[1]) / r[1], (p[2] - t.m[2]) / r[2]) - 1) * kl };
+        }
+        if (t.art === "kapsel") {
+          const ra = t.d / 2, rb = (t.dEnde ?? t.d) / 2;
+          const ab = [t.b[0] - t.a[0], t.b[1] - t.a[1], t.b[2] - t.a[2]];
+          const ll = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2] || 1e-9;
+          if (!t.minus) {
+            weite(t.a, [ra, ra, ra]);
+            weite(t.b, [rb, rb, rb]);
+          }
+          return {
+            minus: !!t.minus,
+            f: (p) => {
+              const ap = [p[0] - t.a[0], p[1] - t.a[1], p[2] - t.a[2]];
+              const h = Math.min(1, Math.max(0, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / ll));
+              return Math.hypot(ap[0] - ab[0] * h, ap[1] - ab[1] * h, ap[2] - ab[2] * h) - (ra + (rb - ra) * h);
+            },
+          };
+        }
+        if (t.art === "quader") {
+          const r = Math.max(0, t.r || 0), halb = t.g.map((v) => Math.max(0, v / 2 - r));
+          if (!t.minus) weite(t.m, t.g.map((v) => v / 2));
+          return {
+            minus: !!t.minus,
+            f: (p) => {
+              const q = [Math.abs(p[0] - t.m[0]) - halb[0], Math.abs(p[1] - t.m[1]) - halb[1], Math.abs(p[2] - t.m[2]) - halb[2]];
+              return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0), Math.max(q[2], 0)) + Math.min(Math.max(q[0], q[1], q[2]), 0) - r;
+            },
+          };
+        }
+        throw new Error(`knete: unbekannte Form „${t.art}“ (erlaubt: kugel, ellipsoid, kapsel, quader).`);
+      });
+      if (!Number.isFinite(lo[0])) throw new Error("knete: Es braucht mindestens eine Form ohne minus.");
+      const smin = (a, b) => {
+        const h = Math.max(k - Math.abs(a - b), 0) / k;
+        return Math.min(a, b) - (h * h * k) / 4;
+      };
+      const sdf = (p) => {
+        let d = Infinity;
+        for (const s of formen) if (!s.minus) d = d === Infinity ? s.f(p) : smin(d, s.f(p));
+        for (const s of formen) if (s.minus) d = -smin(-d, s.f(p));
+        return -d;
+      };
+      const rand = k + 1;
+      const groesste = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+      const kante = fein ?? Math.min(2.5, Math.max(0.5, groesste / 80));
+      return Manifold.levelSet(sdf, { min: lo.map((v) => v - rand), max: hi.map((v) => v + rand) }, kante, 0);
+    },
+    /** Schneidet unten `tiefe` mm ab und stellt den Körper auf Z = 0: ergibt eine ebene Standfläche für den Druck. */
+    standflaeche: (koerper, tiefe = 0) => {
+      const g = grenzen(koerper);
+      const hoch = koerper.translate([-(g.min[0] + g.max[0]) / 2, -(g.min[1] + g.max[1]) / 2, -g.min[2] - tiefe]);
+      return tiefe > 0 ? hoch.trimByPlane([0, 0, 1], 0) : hoch;
+    },
+    /** Größe eines Körpers: { min, max, groesse: [x, y, z] }. */
+    grenzen,
+    /** Skaliert gleichmäßig, bis das genannte Maß stimmt: skaliereAuf(k, { z: m.A }) macht den Körper m.A hoch. */
+    skaliereAuf: (koerper, ziel) => {
+      if (koerper?.istRohnetz) return koerper.skaliereAuf(ziel);
+      const g = grenzen(koerper).groesse;
+      const achse = ["x", "y", "z"].findIndex((a) => Number.isFinite(ziel[a]));
+      if (achse < 0 || !(g[achse] > 0)) throw new Error("skaliereAuf: Bitte x, y oder z angeben.");
+      return koerper.scale(ziel[["x", "y", "z"][achse]] / g[achse]);
+    },
+    /**
+     * Fertiges Netz aus dem Projektordner (in modell.mjs mit `export const netzDatei = "figur.stl"` angemeldet).
+     * Liefert ein Rohnetz: .drehe([gx, gy, gz]), .skaliereAuf({ z }), .stelleAuf(), .alsKoerper(H) für Schnitte und Bohrungen.
+     */
+    datei: (name) => {
+      const n = name ?? dateien.keys().next().value;
+      const roh = dateien.get(n);
+      if (!roh) throw new Error(`Die Netzdatei ${n ? `„${n}“ ` : ""}fehlt im Projektordner oder ist nicht mit netzDatei angemeldet.`);
+      return new Rohnetz(roh.positionen, roh.dreiecke);
+    },
+    /**
+     * Merkt sich ein aufwendiges Zwischenergebnis (etwa eine Knete-Figur in Grundgröße), damit beim Ändern
+     * eines Maßes nur noch skaliert wird: H.merke("figur", () => H.knete([...])).
+     */
+    merke: (schluessel, erzeuge) => {
+      const speicher = (wasm.__merke ??= new Map());
+      if (!speicher.has(schluessel)) speicher.set(schluessel, erzeuge());
+      return speicher.get(schluessel);
+    },
+    // ---- Grundkörper ----
     /** Quader x × y × z, in X/Y mittig, Unterseite auf Z = 0. */
     quader: (x, y, z) => Manifold.cube([x, y, z], true).translate([0, 0, z / 2]),
     /** Zylinder mit Durchmesser d und Höhe h, Achse Z, Unterseite auf Z = 0. Optional oberer Durchmesser dOben (Kegel). */
@@ -231,10 +363,166 @@ export function netzAus(koerper) {
   };
 }
 
+/**
+ * Ein fertiges Dreiecksnetz aus einer Datei (STL oder OBJ), etwa eine aus Fotos erzeugte Figur. Es muss nicht
+ * geschlossen sein; für Schnitte und Bohrungen wandelt .alsKoerper(H) es in einen Körper um (nur wenn es geschlossen ist).
+ */
+export class Rohnetz {
+  constructor(positionen, dreiecke) {
+    this.positionen = positionen;
+    this.dreiecke = dreiecke;
+    this.istRohnetz = true;
+  }
+  grenzen() {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    const p = this.positionen;
+    for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) {
+      if (p[i + k] < min[k]) min[k] = p[i + k];
+      if (p[i + k] > max[k]) max[k] = p[i + k];
+    }
+    return { min, max, groesse: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] };
+  }
+  mit(f) {
+    const p = this.positionen, q = new Float32Array(p.length);
+    for (let i = 0; i < p.length; i += 3) {
+      const r = f(p[i], p[i + 1], p[i + 2]);
+      q[i] = r[0];
+      q[i + 1] = r[1];
+      q[i + 2] = r[2];
+    }
+    return new Rohnetz(q, this.dreiecke);
+  }
+  skaliere(f) {
+    return this.mit((x, y, z) => [x * f, y * f, z * f]);
+  }
+  verschiebe(v) {
+    return this.mit((x, y, z) => [x + v[0], y + v[1], z + v[2]]);
+  }
+  /** Dreht nacheinander um X, Y und Z (Grad). Aus Fotos erzeugte Netze stehen oft mit Y nach oben: drehe([90, 0, 0]). */
+  drehe(grad) {
+    const [a, b, c] = grad.map((g) => (g * Math.PI) / 180);
+    const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)];
+    return this.mit((x, y, z) => {
+      const y1 = y * ca - z * sa, z1 = y * sa + z * ca;
+      const x2 = x * cb + z1 * sb, z2 = -x * sb + z1 * cb;
+      return [x2 * cc - y1 * sc, x2 * sc + y1 * cc, z2];
+    });
+  }
+  /** Skaliert gleichmäßig, bis das genannte Maß stimmt: { x }, { y } oder { z }. */
+  skaliereAuf(ziel) {
+    const g = this.grenzen().groesse;
+    const achse = ["x", "y", "z"].findIndex((a) => Number.isFinite(ziel[a]));
+    if (achse < 0 || !(g[achse] > 0)) throw new Error("skaliereAuf: Bitte x, y oder z angeben.");
+    return this.skaliere(ziel[["x", "y", "z"][achse]] / g[achse]);
+  }
+  /** Legt das Netz in X/Y mittig um den Ursprung und stellt es auf Z = 0. */
+  stelleAuf() {
+    const g = this.grenzen();
+    return this.verschiebe([-(g.min[0] + g.max[0]) / 2, -(g.min[1] + g.max[1]) / 2, -g.min[2]]);
+  }
+  /** Wandelt in einen Körper um (für H.schneide, H.vereine …). Geht nur mit einem geschlossenen Netz. */
+  alsKoerper(H) {
+    try {
+      const mesh = new H.Mesh({ numProp: 3, vertProperties: this.positionen, triVerts: this.dreiecke });
+      mesh.merge?.();
+      const k = new H.Manifold(mesh);
+      if (k.isEmpty()) throw new Error("leer");
+      return k;
+    } catch {
+      throw new Error("Das Netz ist nicht geschlossen und lässt sich deshalb nur drehen und skalieren, nicht schneiden oder bohren.");
+    }
+  }
+}
+
+/** Liest eine STL-Datei (binär oder Text) oder OBJ-Datei in ein Netz mit gemeinsamen Eckpunkten. */
+export function netzLesen(name, puffer) {
+  const bytes = new Uint8Array(puffer);
+  const punkte = [], dreiecke = [];
+  const kennung = new Map();
+  const punkt = (x, y, z) => {
+    const s = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+    let i = kennung.get(s);
+    if (i === undefined) {
+      i = punkte.length / 3;
+      kennung.set(s, i);
+      punkte.push(x, y, z);
+    }
+    return i;
+  };
+  const dreieck = (a, b, c) => {
+    if (a !== b && b !== c && a !== c) dreiecke.push(a, b, c);
+  };
+  if (/\.obj$/i.test(name)) {
+    const ecken = [];
+    for (const zeile of new TextDecoder().decode(bytes).split(/\r?\n/)) {
+      const t = zeile.trim().split(/\s+/);
+      if (t[0] === "v") ecken.push([Number(t[1]), Number(t[2]), Number(t[3])]);
+      else if (t[0] === "f") {
+        const idx = t.slice(1).map((s) => {
+          const n = parseInt(s, 10);
+          const e = ecken[n < 0 ? ecken.length + n : n - 1];
+          if (!e) throw new Error("Die OBJ-Datei ist beschädigt.");
+          return punkt(e[0], e[1], e[2]);
+        });
+        for (let i = 1; i + 1 < idx.length; i++) dreieck(idx[0], idx[i], idx[i + 1]);
+      }
+    }
+  } else {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const anzahl = bytes.length >= 84 ? dv.getUint32(80, true) : 0;
+    if (anzahl > 0 && 84 + anzahl * 50 === bytes.length) {
+      for (let t = 0; t < anzahl; t++) {
+        const o = 84 + t * 50 + 12;
+        const e = [0, 1, 2].map((k) => punkt(dv.getFloat32(o + k * 12, true), dv.getFloat32(o + k * 12 + 4, true), dv.getFloat32(o + k * 12 + 8, true)));
+        dreieck(e[0], e[1], e[2]);
+      }
+    } else {
+      let e = [];
+      for (const zeile of new TextDecoder("latin1").decode(bytes).split(/\r?\n/)) {
+        const t = zeile.trim().split(/\s+/);
+        if (t[0]?.toLowerCase() !== "vertex" || t.length < 4) continue;
+        e.push(punkt(Number(t[1]), Number(t[2]), Number(t[3])));
+        if (e.length === 3) {
+          dreieck(e[0], e[1], e[2]);
+          e = [];
+        }
+      }
+    }
+  }
+  if (!dreiecke.length || punkte.some((v) => !Number.isFinite(v))) throw new Error(`Die Netzdatei „${name}“ enthält kein lesbares Dreiecksnetz (erlaubt: STL, OBJ).`);
+  return { positionen: new Float32Array(punkte), dreiecke: new Uint32Array(dreiecke) };
+}
+
+/** Lädt die in der Modelldatei angemeldeten Netzdateien. `lade(name)` liefert den Inhalt als ArrayBuffer. */
+export async function dateienLaden(modul, lade) {
+  const namen = [modul.netzDatei, ...(Array.isArray(modul.netzDateien) ? modul.netzDateien : [])].filter((n) => typeof n === "string" && n);
+  const dateien = new Map();
+  for (const name of namen) {
+    if (!/^[\w .\-äöüÄÖÜß]+\.(stl|obj)$/i.test(name)) throw new Error(`Netzdatei „${name}“: Nur STL- oder OBJ-Dateien direkt im Projektordner sind erlaubt.`);
+    dateien.set(name, netzLesen(name, await lade(name)));
+  }
+  return dateien;
+}
+
+function netzAusRoh(roh) {
+  const g = roh.grenzen();
+  const p = roh.positionen, t = roh.dreiecke;
+  let v6 = 0;
+  for (let i = 0; i < t.length; i += 3) {
+    const a = t[i] * 3, b = t[i + 1] * 3, c = t[i + 2] * 3;
+    v6 += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]);
+  }
+  return { positionen: roh.positionen, dreiecke: roh.dreiecke, min: g.min, max: g.max, groesse: g.groesse, volumen: Math.abs(v6) / 6, teile: 1 };
+}
+
 /** Baut das Modell aus der Modelldatei mit den gegebenen Werten. Wirft eine verständliche Meldung bei Fehlern. */
-export function modellBauen(modul, wasm, werte) {
+export function modellBauen(modul, wasm, werte, dateien = new Map()) {
   if (typeof modul.bauen !== "function") throw new Error("In der Modelldatei fehlt die Funktion bauen(H, m).");
-  const koerper = modul.bauen(helfer(wasm), werte);
+  const koerper = modul.bauen(helfer(wasm, dateien), werte);
+  if (koerper?.istRohnetz) {
+    if (!koerper.dreiecke.length) throw new Error("Das Netz ist leer.");
+    return netzAusRoh(koerper);
+  }
   if (!koerper || typeof koerper.getMesh !== "function") throw new Error("bauen(H, m) muss einen Körper zurückgeben.");
   const zustand = typeof koerper.status === "function" ? koerper.status() : "NoError";
   if (zustand !== "NoError" && zustand !== 0) throw new Error(`Der Körper ist fehlerhaft (${zustand}).`);
@@ -242,11 +530,15 @@ export function modellBauen(modul, wasm, werte) {
   return netzAus(koerper);
 }
 
-/** Liest die Maßlinien der Modelldatei und wirft unbrauchbare Einträge weg. */
-export function linienVon(modul, werte) {
+/**
+ * Liest die Maßlinien der Modelldatei und wirft unbrauchbare Einträge weg. Die Modelldatei bekommt als
+ * zweite Angabe die Grenzen des gebauten Körpers ({ min, max, groesse }), nützlich bei freien Formen.
+ */
+export function linienVon(modul, werte, netz = null) {
   let roh = [];
   try {
-    roh = typeof modul.linien === "function" ? modul.linien(werte) || [] : [];
+    const grenzen = netz ? { min: [...netz.min], max: [...netz.max], groesse: [...netz.groesse] } : null;
+    roh = typeof modul.linien === "function" ? modul.linien(werte, grenzen) || [] : [];
   } catch {
     roh = [];
   }

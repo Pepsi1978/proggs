@@ -186,6 +186,15 @@ function helfer() {
       req.on("error", fehler);
     });
 
+  /** Stand der Netzdateien im Projektordner: Ändert sich eine, lädt die Seite das Modell neu. */
+  const netzStand = () => {
+    try {
+      return fs.readdirSync(ordner).filter((n) => /\.(stl|obj)$/i.test(n)).sort().map((n) => `|${n}:${dateiStand(ordner, n)}`).join("");
+    } catch {
+      return "";
+    }
+  };
+
   const fotos = () => {
     try {
       return fs.readdirSync(path.join(ordner, "fotos")).filter((n) => /\.(png|jpe?g|webp|gif)$/i.test(n)).sort();
@@ -218,7 +227,7 @@ function helfer() {
     return {
       skillVersion: SKILL_VERSION,
       ordner,
-      modellStand: dateiStand(ordner, "modell.mjs"),
+      modellStand: `${dateiStand(ordner, "modell.mjs")}${netzStand()}`,
       auftragStand: kennung,
       auftrag,
       druckBereit: vollstaendig && passt && !bettCache.fehler,
@@ -289,6 +298,12 @@ function helfer() {
         }
         if (pfad === "api/stand") return antwort(res, 200, await standDaten());
         if (pfad === "projekt/modell.mjs") return datei(res, ordner, "modell.mjs");
+        // Fertige Netze (etwa eine aus Fotos erzeugte Figur), die die Modelldatei mit netzDatei anmeldet.
+        if (pfad.startsWith("projekt/netz/")) {
+          const name = pfad.slice("projekt/netz/".length);
+          if (!/^[^/\\]+\.(stl|obj)$/i.test(name)) return antwort(res, 404, { fehler: "nicht gefunden" });
+          return datei(res, ordner, name);
+        }
         if (pfad.startsWith("projekt/fotos/")) return datei(res, path.join(ordner, "fotos"), pfad.slice("projekt/fotos/".length));
         return datei(res, SEITE, pfad);
       }

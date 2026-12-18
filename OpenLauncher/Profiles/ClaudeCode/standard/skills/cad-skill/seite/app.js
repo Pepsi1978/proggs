@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import Module from "./vendor/manifold.js";
-import { eingabenFuer, istAbgeleitet, linienVon, modellBauen, werteBerechnen, zahlLesen, zahlText, zusammenfuehren } from "./kern.js";
+import { dateienLaden, eingabenFuer, istAbgeleitet, linienVon, modellBauen, werteBerechnen, zahlLesen, zahlText, zusammenfuehren } from "./kern.js";
 
 const $ = (id) => document.getElementById(id);
 const neu = (tag, klasse, text) => {
@@ -15,6 +15,7 @@ const neu = (tag, klasse, text) => {
 const z = {
   stand: null,
   modul: null,
+  dateien: new Map(), // fertige Netze aus dem Projektordner (netzDatei in der Modelldatei)
   wasm: null,
   bauten: 0,
   eingaben: {},
@@ -180,8 +181,10 @@ function szeneAktualisieren() {
   // Maßlinien mit Buchstaben.
   const diag = Math.hypot(...n.groesse) || 1;
   const r = Math.max(0.05, diag * 0.0032);
-  linienGruppe.visible = $("linienAn").checked;
-  for (const l of linienVon(z.modul, z.werte)) {
+  const alleLinien = linienVon(z.modul, z.werte, n);
+  // Bei vielen Maßen zeigt die Ansicht von sich aus nur die Linien der gewählten Gruppe oder des gewählten Maßes.
+  if (!z.linienArtGewaehlt) $("linienArt").value = alleLinien.length > 14 ? (z.modul.masse.some((m) => m.gruppe) ? "gruppe" : "einzeln") : "alle";
+  for (const l of alleLinien) {
     const material = new THREE.MeshBasicMaterial({ color: FARBE.mass, depthTest: false, transparent: true });
     const von = new THREE.Vector3(...l.von), nach = new THREE.Vector3(...l.nach);
     const v = new THREE.Vector3(...(l.versatz || [0, 0, 0]));
@@ -203,7 +206,9 @@ function szeneAktualisieren() {
         teile.push(kugel);
       }
     }
-    for (const t of teile) if (t) linienGruppe.add(t);
+    const staebe = new THREE.Group();
+    for (const t of teile) if (t) staebe.add(t);
+    linienGruppe.add(staebe);
     const schild = new THREE.Sprite(new THREE.SpriteMaterial({ map: schildTextur(l.id, FARBE.mass), depthTest: false, sizeAttenuation: false, transparent: true }));
     schild.material.userData.behalten = false;
     schild.position.copy(a).add(b).multiplyScalar(0.5);
@@ -213,7 +218,7 @@ function szeneAktualisieren() {
     linienGruppe.add(schild);
     schilder.push(schild);
     const liste = massObjekte.get(l.id) || [];
-    liste.push({ material, schild });
+    liste.push({ material, schild, staebe });
     massObjekte.set(l.id, liste);
   }
   hervorheben(z.aktiv);
@@ -244,12 +249,24 @@ function blick(art) {
 
 function hervorheben(id) {
   z.aktiv = id;
+  // Sichtbarkeit je nach gewählter Art: 2 = voll, 1 = blass (damit das Modell nie ohne Buchstaben dasteht), 0 = weg.
+  const art = $("linienArt").value;
+  linienGruppe.visible = art !== "aus";
+  const gruppeVon = (b) => z.modul?.masse.find((m) => m.id === b)?.gruppe || "";
+  const aktiveGruppe = id ? gruppeVon(id) : null;
   for (const [buchstabe, liste] of massObjekte) {
     const an = buchstabe === id;
-    for (const { material, schild } of liste) {
+    let stufe = 2;
+    if (art === "einzeln") stufe = id ? (an ? 2 : 0) : 1;
+    else if (art === "gruppe") stufe = id ? (gruppeVon(buchstabe) === aktiveGruppe ? 2 : 0) : 1;
+    for (const { material, schild, staebe } of liste) {
       material.color.setHex(an ? FARBE.aktiv : FARBE.mass);
+      material.opacity = stufe === 1 ? 0.3 : 1;
+      staebe.visible = stufe > 0;
+      schild.visible = stufe > 0;
+      schild.material.opacity = stufe === 1 ? 0.7 : 1;
       schild.material.map = schildTextur(buchstabe, an ? FARBE.aktiv : FARBE.mass);
-      schild.scale.setScalar(an ? 0.08 : 0.062);
+      schild.scale.setScalar(an ? 0.08 : stufe === 1 ? 0.046 : 0.062);
       schild.renderOrder = an ? 11 : 10;
     }
   }
@@ -264,17 +281,28 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   if (!gedrueckt || Math.hypot(e.clientX - gedrueckt[0], e.clientY - gedrueckt[1]) > 6 || !linienGruppe.visible) return;
   const r = renderer.domElement.getBoundingClientRect();
   strahl.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), kamera);
-  const treffer = strahl.intersectObjects(schilder, false)[0];
+  const treffer = strahl.intersectObjects(schilder.filter((s) => s.visible), false)[0];
   if (!treffer) return;
   const feld = document.querySelector(`.zeile[data-id="${treffer.object.userData.id}"] input`);
   if (feld) {
+    // Das Feld kann in einer zugeklappten Gruppe liegen oder durch „nur offene“ ausgeblendet sein.
+    const gruppe = feld.closest("details");
+    if (gruppe) gruppe.open = true;
+    if (feld.closest(".zeile").offsetParent === null) {
+      $("nurOffene").checked = false;
+      $("masse").classList.remove("nur-offene");
+    }
     feld.scrollIntoView({ block: "center", behavior: "smooth" });
     feld.focus({ preventScroll: true });
     feld.select?.();
   }
 });
 for (const knopf of document.querySelectorAll("#ansichtsknoepfe button")) knopf.addEventListener("click", () => blick(knopf.dataset.blick));
-$("linienAn").addEventListener("change", () => (linienGruppe.visible = $("linienAn").checked));
+$("linienArt").addEventListener("change", () => {
+  z.linienArtGewaehlt = true;
+  hervorheben(z.aktiv);
+});
+$("nurOffene").addEventListener("change", () => $("masse").classList.toggle("nur-offene", $("nurOffene").checked));
 
 // ------------------------------------------------------------------------------------------------
 // Maßfelder
@@ -295,6 +323,26 @@ function formularBauen() {
     berechnet > 0
       ? `${zuMessen} ${zuMessen === 1 ? "Maß" : "Maße"} selbst messen. ${berechnet} ${berechnet === 1 ? "weiteres ergibt" : "weitere ergeben"} sich daraus und ${berechnet === 1 ? "wird" : "werden"} automatisch ausgefüllt.`
       : `${zuMessen} ${zuMessen === 1 ? "Maß" : "Maße"} messen und eintragen. Die Buchstaben stehen am Modell.`;
+  box.classList.toggle("viele", masse.length > 16);
+  $("uebersicht").hidden = masse.length <= 10;
+  // Maße mit „gruppe“ stehen unter einer aufklappbaren Überschrift; ohne Gruppen bleibt es eine einfache Liste.
+  const mitGruppen = masse.some((m) => m.gruppe);
+  const kaesten = new Map();
+  const zielFuer = (m) => {
+    if (!mitGruppen) return box;
+    const name = m.gruppe || "Weitere Maße";
+    if (!kaesten.has(name)) {
+      const d = neu("details", "gruppe");
+      d.open = true;
+      d.dataset.gruppe = name;
+      const s = neu("summary");
+      s.append(neu("span", null, name), neu("span", "zaehler"));
+      d.append(s);
+      box.append(d);
+      kaesten.set(name, d);
+    }
+    return kaesten.get(name);
+  };
   for (const m of masse) {
     const zeile = neu("div", "zeile");
     zeile.dataset.id = m.id;
@@ -333,7 +381,7 @@ function formularBauen() {
     feld.setAttribute("aria-label", `${m.id}: ${m.name} in ${m.einheit || "mm"}`);
     feldBox.append(feld, neu("span", "einheit", m.einheit || "mm"));
     zeile.append(text, feldBox);
-    box.append(zeile);
+    zielFuer(m).append(zeile);
 
     feld.addEventListener("input", () => {
       if (feld.readOnly) return;
@@ -377,6 +425,8 @@ function felderAktualisieren() {
     const abgeleitet = istAbgeleitet(m);
     const frei = abgeleitet && a.geloest.has(m.id);
     feld.readOnly = abgeleitet && !frei;
+    zeile.classList.toggle("abgeleitet", abgeleitet && !frei);
+    zeile.classList.toggle("erledigt", frei || (!abgeleitet && a.gemessen.has(m.id)));
     if (abgeleitet && !frei) {
       feld.value = zahlText(z.werte[m.id]);
       art.className = "art berechnet";
@@ -396,6 +446,23 @@ function felderAktualisieren() {
         art.textContent = "geschätzt, bitte nachmessen";
       }
     }
+  }
+  uebersichtAktualisieren();
+}
+
+/** Fortschritt über allen Maßen und je Gruppe. */
+function uebersichtAktualisieren() {
+  const zeilen = [...document.querySelectorAll("#masse .zeile")];
+  const zuMessen = zeilen.filter((e) => !e.classList.contains("abgeleitet"));
+  const fertig = zuMessen.filter((e) => e.classList.contains("erledigt")).length;
+  $("fortschritt").textContent = `${fertig} von ${zuMessen.length} eingetragen${zeilen.length > zuMessen.length ? ` · ${zeilen.length - zuMessen.length} berechnet` : ""}`;
+  for (const d of document.querySelectorAll("#masse details.gruppe")) {
+    const eigene = [...d.querySelectorAll(".zeile")].filter((e) => !e.classList.contains("abgeleitet"));
+    const erledigt = eigene.filter((e) => e.classList.contains("erledigt")).length;
+    const zaehler = d.querySelector(".zaehler");
+    zaehler.textContent = eigene.length ? `${erledigt} von ${eigene.length}` : "berechnet";
+    zaehler.classList.toggle("fertig", erledigt === eigene.length);
+    d.classList.toggle("fertig", erledigt === eigene.length);
   }
 }
 
@@ -451,12 +518,14 @@ function statusAktualisieren() {
     knopf.disabled = false;
   } else {
     const offen = offeneMasse();
+    // Bei vielen offenen Maßen nur Anzahl und die ersten Buchstaben nennen, sonst wird die Zeile unlesbar.
+    const offenText = offen.length > 8 ? `${offen.length} Maße (${offen.slice(0, 5).join(", ")} … ${offen[offen.length - 1]})` : offen.join(", ");
     knopf.disabled = false;
     if (offen.length && z.bestaetigt) {
-      meldung.textContent = `Noch nicht nachgemessen: ${offen.join(", ")}. Zum Senden mit den geschätzten Werten noch einmal klicken.`;
+      meldung.textContent = `Noch nicht nachgemessen: ${offenText}. Zum Senden mit den geschätzten Werten noch einmal klicken.`;
       knopf.textContent = "Trotzdem senden";
     } else if (offen.length) {
-      meldung.textContent = `Noch geschätzt: ${offen.join(", ")}. Am besten erst nachmessen.`;
+      meldung.textContent = `Noch geschätzt: ${offenText}. Am besten erst nachmessen.`;
     } else {
       meldung.textContent = "Alle Maße sind eingetragen.";
     }
@@ -519,7 +588,7 @@ function rechnen() {
   z.fehler = [...fehler];
   if (!fehler.length) {
     try {
-      z.netz = modellBauen(z.modul, z.wasm, werte);
+      z.netz = modellBauen(z.modul, z.wasm, werte, z.dateien);
     } catch (e) {
       z.fehler.push(e?.message ? e.message : "Das Modell lässt sich mit diesen Werten nicht bauen.");
     }
@@ -633,6 +702,11 @@ $("senden").addEventListener("click", async () => {
 
 async function modellLaden() {
   z.modul = await import(`./projekt/modell.mjs?v=${encodeURIComponent(z.stand.modellStand)}`);
+  z.dateien = await dateienLaden(z.modul, async (name) => {
+    const r = await fetch(`projekt/netz/${encodeURIComponent(name)}?v=${encodeURIComponent(z.stand.modellStand)}`);
+    if (!r.ok) throw new Error(`Die Netzdatei „${name}“ fehlt im Projektordner.`);
+    return r.arrayBuffer();
+  });
   // Eingaben bleiben vollständig erhalten, auch wenn ein Buchstabe gerade fehlt oder anders heißt:
   // Was nicht zum aktuellen Modell passt, wird beim Rechnen übergangen (siehe aktiv()), nie gelöscht.
   const name = z.modul.name || "Modell";

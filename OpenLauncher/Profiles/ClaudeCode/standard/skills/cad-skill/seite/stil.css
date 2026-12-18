@@ -93,6 +93,20 @@ main {
 .karte h2 { margin: 0 0 4px; font-size: 1.02rem; }
 .erklaerung { margin: 0 0 10px; color: var(--leise); font-size: 0.9rem; }
 
+#uebersicht { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 8px; font-size: 0.88rem; color: var(--leise); }
+#uebersicht label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.schalter select, #uebersicht select { font: inherit; font-size: 0.9rem; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); }
+details.gruppe { border-top: 1px solid var(--linie); }
+details.gruppe > summary { display: flex; justify-content: space-between; gap: 10px; padding: 10px 6px; cursor: pointer; font-weight: 700; }
+details.gruppe > summary .zaehler { font-weight: 400; color: var(--leise); font-size: 0.86rem; }
+details.gruppe > summary .zaehler.fertig { color: var(--gut); }
+#masse.viele .zeile { padding: 5px 6px; }
+#masse.viele .zeile:not(.aktiv) .hinweis { display: none; }
+#masse.viele .marke { width: 26px; height: 26px; font-size: 0.82rem; }
+#masse.viele .feld input { padding: 6px 8px; }
+#masse.nur-offene .zeile.erledigt, #masse.nur-offene .zeile.abgeleitet { display: none; }
+#masse.nur-offene details.gruppe.fertig { display: none; }
+
 #jarvis { margin: 0 0 10px; padding: 8px 10px; border-radius: 9px; font-size: 0.86rem; }
 #jarvis.verbunden { background: var(--mass-hell); color: var(--text); }
 #jarvis.getrennt { border: 1px solid var(--warn); color: var(--warn); }

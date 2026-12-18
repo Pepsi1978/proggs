@@ -21,6 +21,7 @@ export function linien(m) { … }      // gibt die Maßlinien zurück
 | `min`, `max` | Grenzen; `min` ist ohne Angabe 0 |
 | `nullErlaubt` | `true`, wenn 0 sinnvoll ist (Eckenradius, Fase) |
 | `einheit` | `"mm"` ist Vorgabe; sonst `"°"` oder `"Stück"` |
+| `gruppe` | Überschrift, unter der das Maß auf der Seite steht („Grundkörper“, „Bohrung 3“). Ab etwa zwölf Maßen immer vergeben. |
 | `ohneLinie` | `true` für Maße ohne Strecke am Modell (Anzahl, Winkel) |
 
 ### Nur die nötigen Maße messen lassen
@@ -30,6 +31,8 @@ Frank misst nur, was sich nicht anders ergibt. Vor dem Schreiben der Liste drei 
 1. **Symmetrie:** Ist das Teil links/rechts, vorn/hinten oder rundum gleich? Dann nur eine Seite als `wert`, das Gegenstück als `aus: (m) => m.E, grund: "Symmetrie zu E"`. Gebaut wird mit `H.symX`, `H.symY`, `H.symXY`, `H.kreismuster`.
 2. **Rechnung:** Ergibt sich ein Maß aus anderen (Restbreite, Lochabstand, Innenmaß aus Außenmaß und Wand)? Dann `aus: (m) => m.A - 2 * m.D, grund: "A − 2 · D"`.
 3. **Kein Messwert:** Was Frank frei wählt oder was eine Norm vorgibt (Wandstärke, Schraubenloch, Spiel), bekommt einen guten Startwert und den Hinweis „frei wählbar“ oder die Norm.
+
+4. **Nicht messbar:** Rundungen, Wölbungen, Übergänge und alles, was Frank mit dem Messschieber nicht greifen kann, schätzt du aus den Fotos im Verhältnis zu einem messbaren Maß: `aus: (m) => 0.12 * m.B, grund: "aus den Fotos: etwa 12 % der Breite"`. So wächst die Rundung mit, wenn Frank die Breite einträgt, und er muss sie nicht messen.
 
 Abgeleitete Maße behalten Buchstaben, Feld und Maßlinie. Frank kann sie auf der Seite mit „selbst messen“ lösen, wenn das Teil doch nicht symmetrisch ist. Deshalb in `bauen` und `linien` immer das abgeleitete Maß selbst benutzen (`m.F`), nie seine Formel wiederholen (`m.E`).
 
@@ -73,6 +76,70 @@ const quer = H.zylinder(m.D, m.A + 2).rotate([0, 90, 0]).translate([-m.A / 2 - 1
 // 45-Grad-Fase an der Unterkante gegen den Elefantenfuß: Kegelstumpf als unterste 0,4 mm
 ```
 
+## Runde Körper und freie Formen
+
+Der Weg richtet sich nach dem Objekt. Entscheide selbst und sag Frank in einem Satz, welchen Weg du nimmst:
+
+| Objekt | Weg | Was Frank misst |
+|---|---|---|
+| Kantiges Maßteil (Halter, Adapter, Gehäuse, Platte) | Grundkörper, Schnitte, Bohrungen | die wichtigen Maße; der Rest ist abgeleitet |
+| Rundes Maßteil mit festen Maßen (Computermaus, Griff, Knauf, Schale) | Querschnitte mit `H.schichten`, Ellipsoide, `H.kissen`, `H.knete`; Passflächen und Bohrungen kantig dazu | Länge, Breite, Höhe und die Passmaße; Wölbungen und Rundungen abgeleitet aus den Fotos |
+| Freie Figur ohne Passmaße (Weihnachtsmann, Tier, Deko) | `H.knete` aus runden Grundformen, oder ein fertiges Netz mit `netzDatei` | nur die Gesamtgröße |
+
+Bausteine dafür:
+
+| Baustein | Ergebnis |
+|---|---|
+| `H.ellipsoid(x, y, z)` | Ellipsoid mit drei Durchmessern, auf Z = 0 |
+| `H.kapsel(a, b, d)` | Stab mit runden Enden von Punkt a nach Punkt b |
+| `H.huelle(a, b, …)` | gewölbte Hülle um mehrere Körper |
+| `H.schichten([{ z, flaeche }, …])` | Körper aus Querschnitten in verschiedenen Höhen (für nach außen gewölbte Querschnitte) |
+| `H.knete(teile, { weich, fein })` | runde Grundformen, die weich ineinander übergehen |
+| `H.standflaeche(k, tiefe)` | schneidet unten `tiefe` mm ab und stellt den Körper auf Z = 0 |
+| `H.skaliereAuf(k, { z: m.A })` | gleichmäßig skalieren, bis das genannte Maß stimmt (`x`, `y` oder `z`) |
+| `H.grenzen(k)` | `{ min, max, groesse }` eines Körpers |
+| `H.merke("name", () => …)` | aufwendiges Zwischenergebnis nur einmal rechnen |
+| `H.datei()` | fertiges Netz aus dem Projektordner (siehe unten) |
+
+`H.knete` nimmt eine Liste aus `{ art: "kugel", m: [x, y, z], d }`, `{ art: "ellipsoid", m, g: [dx, dy, dz] }`, `{ art: "kapsel", a, b, d, dEnde }` und `{ art: "quader", m, g: [x, y, z], r }`. Mit `minus: true` wird eine Form weich abgezogen (Mulde, Augenhöhle). `weich` ist die Breite des Übergangs in mm, `fein` die Kantenlänge des Netzes (Vorgabe: etwa ein Achtzigstel der Größe; kleiner wird glatter und langsamer).
+
+Freie Figur, nur die Gesamthöhe als Maß:
+
+```js
+export const masse = [{ id: "A", name: "Gesamthöhe", wert: 80, hinweis: "frei wählbar" }];
+export function bauen(H, m) {
+  // Einmal in Grundgröße formen (hier 100 mm hoch), danach nur noch skalieren: bleibt beim Tippen flüssig.
+  const figur = H.merke("figur", () => H.standflaeche(H.knete([
+    { art: "kugel", m: [0, 0, 22], d: 46 },                      // Bauch
+    { art: "kugel", m: [0, 0, 54], d: 34 },                      // Brust
+    { art: "kugel", m: [0, 0, 79], d: 24 },                      // Kopf
+    { art: "kapsel", a: [14, 0, 58], b: [34, 0, 70], d: 6, dEnde: 4 },  // Arm
+  ], { weich: 3 }), 2));
+  return H.skaliereAuf(figur, { z: m.A });
+}
+// linien bekommt als zweite Angabe die Grenzen des gebauten Körpers: Linie über die größte Ausdehnung.
+export function linien(m, g) {
+  return [{ id: "A", von: [g.max[0], 0, 0], nach: [g.max[0], 0, m.A], versatz: [8, 0, 0] }];
+}
+```
+
+Eine Figur aus `H.knete` trifft Haltung und Proportionen, aber keine feinen Einzelheiten wie Gesichter oder Falten. Sag Frank das, bevor er druckt, und zeig ihm die Vorschau.
+
+Fertiges Netz (STL oder OBJ im Projektordner, etwa aus einem Programm, das aus Fotos ein 3D-Modell erzeugt):
+
+```js
+export const netzDatei = "figur.stl";
+export const masse = [{ id: "A", name: "Gesamthöhe", wert: 120 }];
+export function bauen(H, m) {
+  // Solche Netze stehen oft mit Y nach oben: erst drehen, dann auf die Höhe bringen und aufs Bett stellen.
+  return H.datei().drehe([90, 0, 0]).skaliereAuf({ z: m.A }).stelleAuf();
+}
+```
+
+Ein Netz aus `H.datei()` lässt sich drehen, skalieren und aufstellen. Für Schnitte und Bohrungen wandelt `.alsKoerper(H)` es in einen Körper um; das geht nur, wenn das Netz geschlossen ist. Über 250 000 Dreiecke wird die Anzeige im Handy ausgedünnt, über eine Million nimmt Jarvis die Datei nicht an.
+
+Bei freien Formen zählt das Bild: `vorschau.png` genau mit den Fotos vergleichen (Proportionen aus jeder der vier Ansichten) und nachbessern, bis es stimmt. Frank sieht das komplette Modell auf der Seite und im Handy, bevor er druckt.
+
 ## Für den Druck konstruieren
 
 - **Wandstärke:** mindestens 1,2 mm, tragend 2 bis 3 mm. Bei 0,4er Düse sind Vielfache von 0,45 mm günstig.
@@ -91,6 +158,7 @@ const quer = H.zylinder(m.D, m.A + 2).rotate([0, 90, 0]).translate([-m.A / 2 - 1
 { id: "A", von: [x, y, z], nach: [x, y, z], versatz: [0, -10, 0] }
 ```
 
+- `linien(m, g)` bekommt als zweite Angabe die Grenzen des gebauten Körpers (`g.min`, `g.max`, `g.groesse`), praktisch bei runden und freien Formen.
 - `von` und `nach` sind die zwei Punkte am Körper, zwischen denen Frank misst. Der Abstand muss dem Maß entsprechen; `pruefen.mjs` meldet jede Abweichung.
 - `versatz` schiebt die Linie vom Körper weg (Hilfslinien entstehen von selbst). 6 bis 12 mm nach außen, bei kleinen Teilen weniger. Linien auf verschiedene Seiten und Abstände verteilen, damit sich die Buchstaben nicht überdecken.
 - Durchmesser: Linie quer über den Kreis. Radius: vom Mittelpunkt zum Rand. Dicke: an einer Ecke senkrecht.
