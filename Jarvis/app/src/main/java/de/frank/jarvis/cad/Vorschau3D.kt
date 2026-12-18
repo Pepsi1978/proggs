@@ -182,15 +182,22 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
 
         fun netz(n: Netz?, auswahl: Set<Int>) {
             if (n == null || n.dreiecke == 0) { anzahl = 0; return }
-            pos = puffer(n.pos); nor = puffer(n.nor); anzahl = n.dreiecke * 3
-            grenzen = n.grenzen()
-            val f = FloatArray(anzahl * 3)
-            for (t in 0 until n.dreiecke) {
-                val gew = n.merkmal.getOrElse(t) { -1 }.let { it >= 0 && it in auswahl }
-                val (r, g, b) = if (gew) Triple(0.98f, 0.55f, 0.12f) else Triple(0.36f, 0.62f, 0.95f)
-                for (k in 0 until 3) { val o = (t * 3 + k) * 3; f[o] = r; f[o + 1] = g; f[o + 2] = b }
+            // Reicht der Speicher für die Puffer nicht (sehr feines Modell vom CAD Skill): nichts zeichnen statt abzustürzen.
+            try {
+                val f = FloatArray(n.dreiecke * 9)
+                for (t in 0 until n.dreiecke) {
+                    val gew = n.merkmal.getOrElse(t) { -1 }.let { it >= 0 && it in auswahl }
+                    val r = if (gew) 0.98f else 0.36f; val g = if (gew) 0.55f else 0.62f; val b = if (gew) 0.12f else 0.95f
+                    for (k in 0 until 3) { val o = (t * 3 + k) * 3; f[o] = r; f[o + 1] = g; f[o + 2] = b }
+                }
+                val p = puffer(n.pos); val no = puffer(n.nor); val fa = puffer(f)
+                pos = p; nor = no; farbe = fa
+                grenzen = n.grenzen()
+                anzahl = n.dreiecke * 3
+            } catch (_: OutOfMemoryError) {
+                anzahl = 0
+                de.frank.jarvis.observability.Logbuch.system("Drucker-Skill", "3D-Ansicht: zu wenig Speicher für ${n.dreiecke} Dreiecke")
             }
-            farbe = puffer(f)
         }
 
         private fun puffer(a: FloatArray) = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }

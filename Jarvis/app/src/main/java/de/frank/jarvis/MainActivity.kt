@@ -44,9 +44,14 @@ class MainActivity : FragmentActivity() {
 
     /** Plus-Menü der Eingabeblase: Foto aufnehmen, Fotos wählen, Dateien wählen. Die Kamera schreibt in den Cache (FileProvider). */
     private val kamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        vm.kameraZiel?.takeIf { ok }?.let { vm.anhangHinzu(listOf(it)) }
-        // Serienfotos im Drucker-Skill: nach jedem Foto gleich das nächste, bis Frank die Kamera mit Zurück schließt.
-        if (ok && vm.kameraSerie) window.decorView.post { if (vm.kameraSerie) vm.kameraAnfragen() } else vm.kameraSerie = false
+        val teil = vm.kameraEntwurf
+        vm.kameraZiel?.takeIf { ok }?.let { foto ->
+            // Serienfoto des Drucker-Skills: direkt ins Teil, auch wenn Android Jarvis hinter der Kamera beendet hatte und die Ansicht erst wieder aufgeht.
+            if (teil != null) de.frank.jarvis.cad.CadSpeicher.fotosDazu(applicationContext, teil, listOf(foto)) { vm.meldung = "Das Foto ließ sich nicht übernehmen." }
+            else vm.anhangHinzu(listOf(foto))
+        }
+        // Nach jedem Foto gleich das nächste, bis Frank die Kamera mit Zurück schließt.
+        if (ok && teil != null) window.decorView.post { if (vm.kameraEntwurf == teil) vm.kameraAnfragen() } else vm.kameraEntwurf = null
     }
     private val fotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { vm.anhangHinzu(it) }
     private val video = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { vm.videoHinzu(it) } }
@@ -134,6 +139,7 @@ class MainActivity : FragmentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         vm.kameraZiel?.let { outState.putString(KAMERA_ZIEL, it.toString()) }
+        vm.kameraEntwurf?.let { outState.putString(KAMERA_ENTWURF, it) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -145,6 +151,12 @@ class MainActivity : FragmentActivity() {
         drehenNachDisplay(resources.configuration)
         // Die Kamera-App beendet Jarvis oft im Hintergrund: Das Ziel des Fotos kommt dann aus dem gesicherten Zustand zurück.
         if (vm.kameraZiel == null) savedInstanceState?.getString(KAMERA_ZIEL)?.let { vm.kameraZiel = android.net.Uri.parse(it) }
+        // Serienfotos des Drucker-Skills gehen danach weiter: Das Teil ist wieder offen, das Foto landet dort statt im Chat.
+        if (vm.kameraEntwurf == null) savedInstanceState?.getString(KAMERA_ENTWURF)?.let { teil ->
+            vm.kameraEntwurf = teil
+            de.frank.jarvis.cad.CadAnsicht.offen = true
+            de.frank.jarvis.cad.CadAnsicht.entwurfId = teil
+        }
         vm.hinweiseAnfragen = {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 hinweisErlaubnis.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -317,6 +329,7 @@ class MainActivity : FragmentActivity() {
         /** Läuft Jarvis im geteilten Bildschirm oder als Pop-up? Dann bleibt es beim Öffnen anderer Apps sichtbar. */
         @Volatile var geteilt = false; private set
         private const val KAMERA_ZIEL = "kamera_ziel"
+        private const val KAMERA_ENTWURF = "kamera_entwurf"
     }
 
     override fun onResume() {

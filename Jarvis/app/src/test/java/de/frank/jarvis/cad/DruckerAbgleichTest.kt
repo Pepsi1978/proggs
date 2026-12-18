@@ -40,14 +40,35 @@ class DruckerAbgleichTest {
         assertEquals(listOf(100f, 0f, 5f, 110f, 10f, 5f), g.toList())
     }
 
+    @Test fun `mehrteiliges 3MF - gleiche Kennung in zwei Dateien, Verweis über p-path`() {
+        val haupt = """<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06"><resources>
+            <object id="1" type="model"><components><component p:path="/3D/Objects/teil_1.model" objectid="1" transform="1 0 0 0 1 0 0 0 1 0 0 2"/></components></object></resources>
+            <build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 50 0 0"/></build></model>"""
+        val teil = """<?xml version="1.0"?><model unit="centimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>
+            <object id="1" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices>
+            <triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources></model>"""
+        val d = File.createTempFile("mehr", ".3mf").apply { deleteOnExit() }
+        java.util.zip.ZipOutputStream(d.outputStream()).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("3D/Objects/teil_1.model")); z.write(teil.toByteArray()); z.closeEntry()
+            z.putNextEntry(java.util.zip.ZipEntry("3D/3dmodel.model")); z.write(haupt.toByteArray()); z.closeEntry()
+        }
+        assertEquals(listOf(50f, 0f, 2f, 60f, 10f, 2f), NetzLeser.lesen(d).grenzen().toList())
+    }
+
     private fun mass(b: String, vararg mehr: Pair<String, Any?>) = JSONObject().put("buchstabe", b).put("name", "Maß $b").also { o -> mehr.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
 
     @Test fun `Definitionen ersetzen die Liste, Franks neuerer Wert bleibt`() {
-        val e = Entwurf(id = "t", masse = listOf(Mass("A", "alt", wert = 42.0, zeit = 2000), Mass("Z", "fällt weg", wert = 1.0, zeit = 5)))
-        val (masse, linien) = DruckerAbgleich.definitionen(e, JSONArray()
+        val e = Entwurf(id = "t", masse = listOf(Mass("A", "Maß-A", wert = 42.0, zeit = 2000), Mass("Z", "fällt weg", wert = 1.0, zeit = 5)))
+        val liste = JSONArray()
             .put(mass("A", "wert" to 40.0, "zeit" to 1000, "schaetzung" to 39.0, "von" to JSONArray(listOf(0, 0, 0)), "bis" to JSONArray(listOf(40, 0, 0)), "versatz" to JSONArray(listOf(0, -5, 0))))
             .put(mass("B", "wert" to 7.5, "abgeleitet" to true, "grund" to "A − 32,5"))
-            .put(mass("C", "einheit" to "°", "von" to null, "bis" to null)))
+            .put(mass("C", "einheit" to "°", "von" to null, "bis" to null))
+        val (masse, linien) = DruckerAbgleich.definitionen(e, liste)
+        // Z hatte einen Messwert und fehlt in der neuen Liste: Grund für eine Version davor.
+        assertTrue(DruckerAbgleich.verliertWerte(e.masse, masse))
+        // Bekommt A eine andere Bedeutung, geht der alte Wert nicht auf sie über; eine Zeit in der Zukunft gilt höchstens bis jetzt.
+        val anders = DruckerAbgleich.definitionen(e, JSONArray().put(JSONObject().put("buchstabe", "A").put("name", "Wandstärke").put("wert", 2.0).put("zeit", 99_999L)), jetzt = 5000).first.single()
+        assertEquals(2.0, anders.wert!!, 0.0); assertEquals(5000L, anders.zeit)
         assertEquals(listOf("A", "B", "C"), masse.map { it.buchstabe })
         assertEquals(42.0, masse[0].wert!!, 0.0)
         assertEquals(39.0, masse[0].schaetzung!!, 0.0)
@@ -68,11 +89,26 @@ class DruckerAbgleichTest {
         assertEquals(42.0, neu.mass("A")!!.wert!!, 0.0)
         assertEquals(9.0, neu.mass("B")!!.wert!!, 0.0)
         assertEquals(3.0, neu.mass("C")!!.wert!!, 0.0)
-        assertEquals(3000L, neu.massStand)
+        assertEquals(3000L, neu.mass("C")!!.zeit)
+        assertTrue(DruckerAbgleich.stand(neu) != DruckerAbgleich.stand(e))
+        // Ohne „wert“ bleibt der Wert (nur lösen), ohne „zeit“ überschreibt nichts Franks Stand, eine Zeit in der Zukunft gilt höchstens bis jetzt.
+        val (nurLoesen, g2) = DruckerAbgleich.setzen(neu, JSONArray()
+            .put(JSONObject().put("buchstabe", "B").put("geloest", true))
+            .put(JSONObject().put("buchstabe", "A").put("wert", 40.0))
+            .put(JSONObject().put("buchstabe", "C").put("wert", 5.0).put("zeit", 99_999_999L)), jetzt = 10_000)
+        assertEquals(listOf("B", "C"), g2)
+        assertEquals(9.0, nurLoesen.mass("B")!!.wert!!, 0.0); assertTrue(nurLoesen.mass("B")!!.geloest)
+        assertEquals(42.0, nurLoesen.mass("A")!!.wert!!, 0.0)
+        assertEquals(10_000L, nurLoesen.mass("C")!!.zeit)
+        // Derselbe Wert noch einmal ändert nichts (kein neuer Stand, kein neuer Zeitstempel).
+        assertTrue(DruckerAbgleich.setzen(neu, JSONArray().put(JSONObject().put("buchstabe", "C").put("wert", 3.0).put("zeit", 9000)), jetzt = 10_000).second.isEmpty())
         // Jarvis' späterer Wert für C überholt einen älteren von der Seite.
         val spaeter = neu.mitWert("C", 3.2, 4000)
         assertEquals(3.2, DruckerAbgleich.setzen(spaeter, JSONArray().put(JSONObject().put("buchstabe", "C").put("wert", 3.0).put("zeit", 3500)), jetzt = 10_000).first.mass("C")!!.wert!!, 0.0)
         val o = DruckerAbgleich.masseJson(Entwurf.aus(spaeter.json()))
-        assertEquals(4000L, o.getLong("stand")); assertEquals(3, o.getJSONArray("masse").length())
+        assertEquals(DruckerAbgleich.stand(spaeter), o.getLong("stand")); assertEquals(3, o.getJSONArray("masse").length())
+        // Der Versionsvergleich übersieht reine Zeitstempel.
+        val v = spaeter.copy(bauplan = Bauplan.Platte("A", "B", "C", emptyList())).versionSichern("Test").first
+        assertTrue(v.mitWert("C", 3.2, 9999).letzteVersionGleich() != null)
     }
 }

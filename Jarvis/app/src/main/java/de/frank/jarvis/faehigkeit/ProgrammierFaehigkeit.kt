@@ -686,7 +686,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     knopf != null && !jarvisVorschlag -> schonPerKnopfGestartet(knopf)
                     katalog is Ergebnis && vorwahl == null -> katalog
                     freieAngabe != null && katalog is Ergebnis -> ausweg(katalog)
-                    HandyUse.verlangt(auftrag) && ziel == "cloud" -> ausweg(Ergebnis(HandyUse.NICHT_IN_CLOUD, fehler = true))
+                    HandyUse.nurRechner(auftrag) && ziel == "cloud" -> ausweg(Ergebnis(HandyUse.nichtInCloud(auftrag), fehler = true))
                     freieAngabe != null && ziel == "cloud" ->
                         ausweg(Ergebnis("${freieAngabe.modell} ist nicht gestartet: Die OpenLauncher-Auswahl läuft nur am Mac, am Windows-PC, am Power-PC oder auf dem Hostinger-Server, nicht in der Cloud.", fehler = true))
                     // Für diese Modelle gibt es keinen Weg außerhalb des Angebots: nie still als Opus starten.
@@ -854,10 +854,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
     /** Wie [zieleFuer]; ein Handy-Use-Auftrag bleibt bei den Rechnern, weil die Cloud das Handy nicht erreicht. */
     private fun zieleFuerAuftrag(auftrag: String, ziel: String, modell: String, cli: String = ""): List<ProgrammierZiel> =
-        zieleFuer(ziel, modell, cli).let { w -> if (HandyUse.verlangt(auftrag)) w.filterIsInstance<PcBruecke>() else w }
+        zieleFuer(ziel, modell, cli).let { w -> if (HandyUse.nurRechner(auftrag)) w.filterIsInstance<PcBruecke>() else w }
 
     private fun fehltFuerAuftrag(auftrag: String, modell: String, cli: String = "") =
-        if (HandyUse.verlangt(auftrag)) HandyUse.KEIN_RECHNER else fehltFuer(modell, cli)
+        if (HandyUse.nurRechner(auftrag)) HandyUse.keinRechner(auftrag) else fehltFuer(modell, cli)
 
     /**
      * Fragt gerade ein Rechner ab, der Sol nimmt (Windows-PC, Mac mit Sol-fähiger Brücke oder freier Hostinger-Server, je nach [ziel])?
@@ -1441,7 +1441,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "(Zeitüberschreitung), er läuft womöglich trotzdem. Starte ihn NICHT neu: Prüfe erst mit programmierauftraege, ob sich die Sitzung meldet, und sag Frank das so.", fehler = true)
             } catch (fehler: Exception) {
                 // Die Meldungen der Brücke empfehlen teils die Cloud, die für Handy-Use nicht in Frage kommt.
-                if (HandyUse.verlangt(auftrag)) return Ergebnis(HandyUse.KEIN_RECHNER, fehler = true, ursache = fehler)
+                if (HandyUse.nurRechner(auftrag)) return Ergebnis(HandyUse.keinRechner(auftrag), fehler = true, ursache = fehler)
                 // Verbindungsabbruch nach zustande gekommener Verbindung: Der Auftrag kam womöglich an. Wie bei der Zeitüberschreitung nie als
                 // „nicht gestartet“ ausgeben, sonst startete ein zweiter Versuch ihn doppelt.
                 if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !sicherNichtGesendet(fehler)) {
@@ -1468,7 +1468,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 (if (uebersprungen.isEmpty()) "" else " (${uebersprungen.joinToString(" ")})"))
         }
         // „Der PC ist nicht an, deshalb die Cloud“ stimmte hier nicht: Die Cloud ist für Handy-Use gesperrt.
-        if (HandyUse.verlangt(auftrag)) return Ergebnis(HandyUse.KEIN_RECHNER, fehler = true)
+        if (HandyUse.nurRechner(auftrag)) return Ergebnis(HandyUse.keinRechner(auftrag), fehler = true)
         return Ergebnis("Der Auftrag ist nicht gestartet: ${uebersprungen.joinToString(" ")}", fehler = true)
     }
 

@@ -14,8 +14,11 @@ import kotlin.math.sqrt
  * (binär oder Text). Ergebnis ist ein [Netz] in mm für die 3D-Ansicht; Slicer-Einstellungen in der Datei bleiben unbeachtet.
  */
 object NetzLeser {
-    /** Mehr Dreiecke zeigt das Handy nicht flüssig; die Datei selbst bleibt unverändert erhalten. */
-    const val MAX_DREIECKE = 600_000
+    /**
+     * Mehr Dreiecke zeigt das Handy nicht: Je Dreieck liegen 72 Byte im Netz und noch einmal gut 100 Byte in den Puffern der
+     * 3D-Ansicht. Die Datei selbst bleibt unverändert erhalten.
+     */
+    const val MAX_DREIECKE = 250_000
 
     fun lesen(datei: File): Netz {
         require(datei.isFile && datei.length() > 0) { "Die Modelldatei fehlt." }
@@ -82,10 +85,11 @@ object NetzLeser {
         return s.netz()
     }
 
-    private class Objekt {
+    /** Ein Objekt einer Modell-Datei; [faktor] rechnet die Einheit dieser Datei in mm um. */
+    private class Objekt(val faktor: Double) {
         var ecken = FloatArray(3 * 1024); var eckenN = 0
         var tris = IntArray(3 * 1024); var trisN = 0
-        /** Bauteile aus anderen Objekten: Kennung und Lage (12 Zahlen) oder null. */
+        /** Bauteile aus anderen Objekten: Schlüssel (Datei und Kennung) und Lage (12 Zahlen) oder null. */
         val teile = ArrayList<Pair<String, DoubleArray?>>()
         fun ecke(x: Float, y: Float, z: Float) {
             require(eckenN / 3 < 3 * MAX_DREIECKE) { "Das Modell ist zu fein für die Anzeige im Handy." }
@@ -102,32 +106,43 @@ object NetzLeser {
     /** Lage aus dem 3MF-Attribut „transform“: zwölf Zahlen, zeilenweise 4×3. */
     private fun lage(s: String?): DoubleArray? = s?.trim()?.split(Regex("\\s+"))?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 12 }?.toDoubleArray()
 
-    /** 3MF: alle Modell-Teile der Datei; die Bauliste („build“) bestimmt, welche Objekte wo liegen. Ohne Bauliste alle Objekte. */
+    /** Pfad einer Modell-Datei im Paket, immer mit „/“ vorn und klein (3MF-Pfade unterscheiden die Schreibweise nicht). */
+    private fun pfad(p: String) = "/" + p.trim().trimStart('/').lowercase()
+
+    /**
+     * 3MF: Die Bauliste („build“) der Hauptdatei bestimmt, welche Objekte wo liegen; ohne Bauliste alle Objekte. Mehrteilige Pakete
+     * (Objekte in eigenen Modell-Dateien, Verweis über „p:path“) werden je Datei geführt: Gleiche Kennungen in verschiedenen Dateien
+     * kommen sich nicht in die Quere, jede Datei rechnet mit ihrer eigenen Einheit.
+     */
     fun dreiMf(datei: File): Netz {
         val objekte = LinkedHashMap<String, Objekt>()
-        val bau = ArrayList<Pair<String, DoubleArray?>>()
-        var faktor = 1.0
+        /** Bauliste je Datei: Schlüssel des Objekts, Lage und Einheit der Datei, die die Lage nennt. */
+        val bau = LinkedHashMap<String, MutableList<Triple<String, DoubleArray?, Double>>>()
         ZipFile(datei).use { zip ->
             val modelle = zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".model", ignoreCase = true) }.toList()
             require(modelle.isNotEmpty()) { "Die 3MF-Datei enthält kein Modell." }
             val fabrik = SAXParserFactory.newInstance()
-            // Keine fremden Bezüge auflösen (die Datei kommt von außen).
             runCatching { fabrik.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
             runCatching { fabrik.setFeature("http://xml.org/sax/features/external-general-entities", false) }
             modelle.forEach { eintrag ->
+                val hier = pfad(eintrag.name)
                 var akt: Objekt? = null
+                var faktor = 1.0
                 zip.getInputStream(eintrag).use { strom ->
                     fabrik.newSAXParser().parse(strom, object : DefaultHandler() {
+                        // Die Datei kommt von außen: fremde Bezüge nie auflösen, egal was der Parser des Geräts sonst täte.
+                        override fun resolveEntity(publicId: String?, systemId: String?) = org.xml.sax.InputSource(java.io.StringReader(""))
                         override fun startElement(uri: String?, localName: String?, qName: String?, a: Attributes) {
+                            fun ziel(): String? = a.getValue("objectid")?.let { id -> pfad(a.getValue("p:path") ?: a.getValue("path") ?: hier) + "#" + id }
                             when ((qName ?: localName).orEmpty().substringAfter(':')) {
                                 "model" -> faktor = when (a.getValue("unit")?.lowercase()) {
                                     "micron" -> 0.001; "centimeter" -> 10.0; "inch" -> 25.4; "foot" -> 304.8; "meter" -> 1000.0; else -> 1.0
                                 }
-                                "object" -> akt = Objekt().also { o -> a.getValue("id")?.let { objekte[it] = o } }
+                                "object" -> akt = Objekt(faktor).also { o -> a.getValue("id")?.let { objekte["$hier#$it"] = o } }
                                 "vertex" -> akt?.ecke(zahl(a, "x"), zahl(a, "y"), zahl(a, "z"))
                                 "triangle" -> akt?.tri(index(a, "v1"), index(a, "v2"), index(a, "v3"))
-                                "component" -> a.getValue("objectid")?.let { id -> akt?.teile?.add(id to lage(a.getValue("transform"))) }
-                                "item" -> a.getValue("objectid")?.let { id -> bau += id to lage(a.getValue("transform")) }
+                                "component" -> ziel()?.let { z -> akt?.teile?.add(z to lage(a.getValue("transform"))) }
+                                "item" -> ziel()?.let { z -> bau.getOrPut(hier) { ArrayList() } += Triple(z, lage(a.getValue("transform")), faktor) }
                             }
                         }
                         override fun endElement(uri: String?, localName: String?, qName: String?) {
@@ -138,20 +153,20 @@ object NetzLeser {
             }
         }
         val s = Sammler()
-        fun ausgeben(id: String, kette: List<DoubleArray>, tiefe: Int) {
-            val o = objekte[id] ?: return
+        /** [kette]: Lagen von innen nach außen, je mit der Einheit der Datei, die sie nennt (für den Verschiebeanteil). */
+        fun ausgeben(schluessel: String, kette: List<Pair<DoubleArray, Double>>, tiefe: Int) {
+            val o = objekte[schluessel] ?: return
             require(tiefe < 8) { "Die 3MF-Datei ist zu tief verschachtelt." }
             fun punkt(i: Int, ziel: FloatArray, ab: Int) {
                 require(i >= 0 && i * 3 + 2 < o.eckenN) { "Die 3MF-Datei ist beschädigt (Dreieck ohne Ecke)." }
-                var x = o.ecken[i * 3].toDouble(); var y = o.ecken[i * 3 + 1].toDouble(); var z = o.ecken[i * 3 + 2].toDouble()
-                // Innerste Lage zuerst, dann die der umgebenden Bauteile.
-                for (m in kette) {
-                    val nx = x * m[0] + y * m[3] + z * m[6] + m[9]
-                    val ny = x * m[1] + y * m[4] + z * m[7] + m[10]
-                    val nz = x * m[2] + y * m[5] + z * m[8] + m[11]
+                var x = o.ecken[i * 3] * o.faktor; var y = o.ecken[i * 3 + 1] * o.faktor; var z = o.ecken[i * 3 + 2] * o.faktor
+                for ((m, f) in kette) {
+                    val nx = x * m[0] + y * m[3] + z * m[6] + m[9] * f
+                    val ny = x * m[1] + y * m[4] + z * m[7] + m[10] * f
+                    val nz = x * m[2] + y * m[5] + z * m[8] + m[11] * f
                     x = nx; y = ny; z = nz
                 }
-                ziel[ab] = (x * faktor).toFloat(); ziel[ab + 1] = (y * faktor).toFloat(); ziel[ab + 2] = (z * faktor).toFloat()
+                ziel[ab] = x.toFloat(); ziel[ab + 1] = y.toFloat(); ziel[ab + 2] = z.toFloat()
             }
             val t = FloatArray(9)
             var i = 0
@@ -160,9 +175,12 @@ object NetzLeser {
                 s.tri(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8])
                 i += 3
             }
-            o.teile.forEach { (kind, m) -> ausgeben(kind, (if (m != null) listOf(m) else emptyList()) + kette, tiefe + 1) }
+            // Die Lage eines Bauteils steht in der Datei dieses Objekts.
+            o.teile.forEach { (kind, m) -> ausgeben(kind, (if (m != null) listOf(m to o.faktor) else emptyList()) + kette, tiefe + 1) }
         }
-        if (bau.isNotEmpty()) bau.forEach { (id, m) -> ausgeben(id, if (m != null) listOf(m) else emptyList(), 0) }
+        // Die Bauliste der Hauptdatei gilt; fehlt sie dort, die erste vorhandene.
+        val liste = bau["/3d/3dmodel.model"] ?: bau.values.firstOrNull()
+        if (!liste.isNullOrEmpty()) liste.forEach { (z, m, f) -> ausgeben(z, if (m != null) listOf(m to f) else emptyList(), 0) }
         else {
             // Ohne Bauliste: alle Objekte, die nicht nur Bauteil eines anderen sind.
             val kinder = objekte.values.flatMap { o -> o.teile.map { it.first } }.toSet()

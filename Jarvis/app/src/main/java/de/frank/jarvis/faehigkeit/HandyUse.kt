@@ -17,6 +17,16 @@ object HandyUse {
 
     const val KEIN_RECHNER = "Der Handy-Use-Auftrag ist nicht gestartet: Kein Rechner (Mac, Windows-PC, Power-PC, Hostinger-Server) nimmt ihn gerade an, und die Cloud erreicht das Handy nicht."
 
+    /** Aufträge aus dem Drucker-Skill an den CAD Skill: Sie brauchen PrusaSlicer, also einen von Franks Rechnern. */
+    private val DRUCKER = Regex("DRUCKER-ID: ?[A-Za-z0-9]{6,}")
+    fun druckerAuftrag(auftrag: String): Boolean = DRUCKER.containsMatchIn(auftrag)
+    private const val DRUCKER_KEIN_RECHNER = "Der Auftrag an den CAD Skill ist nicht gestartet: Kein Rechner mit PrusaSlicer (Mac, Windows-PC, Power-PC) nimmt ihn gerade an. In der Cloud gibt es keinen PrusaSlicer."
+
+    /** Der Auftrag läuft nur an einem Rechner (Handy-Use oder CAD Skill), nie in der Cloud. */
+    fun nurRechner(auftrag: String): Boolean = verlangt(auftrag) || druckerAuftrag(auftrag)
+    fun keinRechner(auftrag: String): String = if (!verlangt(auftrag) && druckerAuftrag(auftrag)) DRUCKER_KEIN_RECHNER else KEIN_RECHNER
+    fun nichtInCloud(auftrag: String): String = if (!verlangt(auftrag) && druckerAuftrag(auftrag)) DRUCKER_KEIN_RECHNER else NICHT_IN_CLOUD
+
     const val NICHT_IN_CLOUD = "Der Handy-Use-Auftrag ist nicht gestartet: Die Cloud erreicht das Handy nicht. Er läuft nur am Mac, am Windows-PC, am Power-PC oder auf dem Hostinger-Server."
 
     /**

@@ -26,7 +26,7 @@ object AstraPflicht {
             "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu GPT-6.3 Astra.“", fehler = true, keineAenderung = true)
     }
 
-    /** Erkennt am Wortlaut Arbeit mit Suno („Zuno“) oder dem Drucker-Skill im Handy (früher „CAD Skill“; der heißt jetzt so nur noch im CLI), damit die Runde gleich mit Astra beginnt. */
-    private val STICHWORTE = Regex("""\b(suno|zuno|suhno|sunoh)\b|\bdrucker[ -]?skills?\b""", RegexOption.IGNORE_CASE)
+    /** Erkennt am Wortlaut Arbeit mit Suno („Zuno“), damit die Runde gleich mit Astra beginnt. */
+    private val STICHWORTE = Regex("""\b(suno|zuno|suhno|sunoh)\b""", RegexOption.IGNORE_CASE)
     fun stichwort(text: String): Boolean = STICHWORTE.containsMatchIn(text)
 }

@@ -292,18 +292,20 @@ class McpServer(context: Context) {
         }
             // Gemeldet wird einmal über das Protokoll unten; wo es übersprungen wird (technisch, leise), hier.
             .getOrElse { Logbuch.fehler("Plugin-Werkzeug $name", it, melden = name in TECHNISCH || leise); Ergebnis("Werkzeug fehlgeschlagen: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it) to false }
-        Logbuch.dauer("Plugin: $name", System.currentTimeMillis() - beginn, (if (wiederholt) "Wiederholung, nicht erneut ausgeführt; " else "") + if (r.fehler) "Fehler: " + r.text.take(200) else "${r.text.length} Zeichen")
+        // Der Abgleich der Seite des CAD Skills fragt alle paar Sekunden: weder ins Logbuch noch ins Protokoll (sonst verdrängte er alles andere).
+        val abgleich = name == "drucker_masse_lesen"
+        if (!abgleich) Logbuch.dauer("Plugin: $name", System.currentTimeMillis() - beginn, (if (wiederholt) "Wiederholung, nicht erneut ausgeführt; " else "") + if (r.fehler) "Fehler: " + r.text.take(200) else "${r.text.length} Zeichen")
         if (wiederholt) return inhalt("WIEDERHOLUNG ERKANNT: Derselbe Aufruf wurde gerade schon ausgeführt, es ist nichts doppelt passiert. Ergebnis des ersten Aufrufs:\n" + r.text, r.fehler)
             .apply { r.struktur?.let { put("structuredContent", it) }; r.meta?.let { put("_meta", it) } }
         // Synchron und vor der Auffrischung: Die Gespräche im Live-Gedächtnis lesen das Protokoll und sollen diese Aktion schon sehen.
         // Teuer ist das nicht, melde() ändert nur den Speicher und schreibt die Datei gebündelt auf dem eigenen Faden.
-        if (name !in TECHNISCH && !leise) runCatching { Protokoll.melde(Quelle.CHATGPT, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache) }
+        if (name !in TECHNISCH && !leise && !abgleich) runCatching { Protokoll.melde(Quelle.CHATGPT, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache) }
         // Eine Schreibaktion landet sofort im Live-Gedächtnis (der betroffene Bereich wird neu gelesen).
         if (!werkzeug.nurLesen && !r.fehler) Lagebild.nachAktion(app, name, "ChatGPT")
         // Fertige Hintergrundaufträge, die Frank noch nicht erfahren hat: als kurze Zeile an passende Ergebnisse (nicht konsumierend;
         // erst vorgaenge mit aktion mitgeteilt nimmt sie heraus). Je Vorgang höchstens alle fünf Minuten, damit es nicht an jedem Ergebnis klebt.
         // Nicht an Werkzeuge, die Programmier-Sitzungen (Claude Code) benutzen: Sonst „verbraucht“ eine fremde Sitzung die Meldung fürs Gespräch.
-        val vorgangFertig = if (name in OHNE_VORGANGSMELDUNG || name.startsWith("programmier")) "" else fertigeVorgaenge()
+        val vorgangFertig = if (name in OHNE_VORGANGSMELDUNG || name.startsWith("programmier") || name.startsWith("drucker_")) "" else fertigeVorgaenge()
         // Inzwischen fertig Gewordenes reicht Jarvis nach (ChatGPT lässt sich nicht von hier aus ansprechen). Jede Meldung gibt es nur
         // einmal; deshalb nur an Ergebnisse, die zur Ablage gehören oder ein Gespräch beginnen. Sonst verbrauchte sie ein fremdes
         // Gespräch (z. B. eine Programmiersitzung, die nur die Tagesauswertung liest), und das anstoßende erführe nichts.
@@ -315,7 +317,9 @@ class McpServer(context: Context) {
         // - Gedächtnis und Neuigkeiten genau einmal nach einer Änderung, sonst höchstens einmal je Stunde (nicht an jedem weiteren Ergebnis).
         val jetzt = System.currentTimeMillis()
         // Fortschrittsmeldungen kommen von Programmier-Sitzungen, nicht aus einem Gespräch mit Frank: ihnen nichts anhängen.
-        val eigenes = r.fehler || name == "jarvis_kontext" || name in GEDAECHTNIS || name in TECHNISCH || name == "programmier_fortschritt"
+        val eigenes = r.fehler || name == "jarvis_kontext" || name in GEDAECHTNIS || name in TECHNISCH || name == "programmier_fortschritt" ||
+            // Die drucker_-Werkzeuge antworten Programmen (CAD Skill und seine Seite) mit reinem JSON: nichts anhängen, nichts „verbrauchen“.
+            name.startsWith("drucker_")
         val bekannt = maxOf(Gehirn.zuletztGeholt, Gehirn.zuletztNachgereicht)
         val stundeUm = jetzt - Gehirn.zuletztGeholt >= 60 * 60_000L && jetzt - Gehirn.zuletztNachgereicht >= 60 * 60_000L
         val gedaechtnis = if (eigenes || !(stundeUm || Merkdatei.zuletztGeaendert > bekannt)) "" else merkKontextOhneProgrammierregeln(app, ohneSymbiose = true).let { if (it.isEmpty()) "" else "\n\n$it" }

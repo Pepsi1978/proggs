@@ -43,11 +43,13 @@ object CadAuswertung {
                 val antwort = CadExport.astraFragen(app, auth, mitNachricht(vorher), nachricht)
                 // Auf den neuesten Stand anwenden: Werte, die Frank währenddessen eingetragen hat, bleiben.
                 val neu = withContext(Dispatchers.IO) {
-                    val akt = CadSpeicher.laden(app, id) ?: error("Den Entwurf gibt es nicht mehr.")
-                    val erg = CadAstra.uebernehmen(mitNachricht(akt), antwort)
-                    val e = if (erg.planNeu && erg.entwurf.nichtAbbildbar.isBlank()) erg.entwurf.versionSichern("Astra-Auswertung").first else erg.entwurf
-                    CadSpeicher.speichern(app, e)
-                    e
+                    // In einem Zug laden, anwenden, speichern: Ein gleichzeitig angekommener Abgleich geht nicht verloren.
+                    CadSpeicher.aendern(app, id) { akt ->
+                        // Liegt ein Modell vom CAD Skill vor, bleibt dessen Stand als Version erhalten, bevor Astra Bauplan und Maße ersetzt.
+                        val basis = if (akt.modell != null && akt.bauplan == null) akt.versionSichern("Modell vom CAD Skill, vor der Astra-Auswertung").first else akt
+                        val erg = CadAstra.uebernehmen(mitNachricht(basis), antwort)
+                        if (erg.planNeu && erg.entwurf.nichtAbbildbar.isBlank()) erg.entwurf.versionSichern("Astra-Auswertung").first else erg.entwurf
+                    } ?: error("Den Entwurf gibt es nicht mehr.")
                 }
                 de.frank.jarvis.observability.Logbuch.aktion("Drucker-Skill", "Astra-Auswertung fertig")
                 Result.success(neu)

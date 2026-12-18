@@ -383,7 +383,7 @@ fun EingabeBlase(vm: AppViewModel, modifier: Modifier = Modifier, platzOben: Dp 
 
     if (plusOffen) ModalBottomSheet(onDismissRequest = { plusOffen = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = menueFlaeche(f)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-            MenueZeile(Icons.Rounded.PhotoCamera, "Kamera") { plusOffen = false; vm.kameraAnfragen() }
+            MenueZeile(Icons.Rounded.PhotoCamera, "Kamera") { plusOffen = false; vm.kameraEinzeln() }
             MenueZeile(Icons.Rounded.PhotoLibrary, "Fotos") { plusOffen = false; vm.fotosAnfragen() }
             MenueZeile(Icons.Rounded.VideoLibrary, "Video") { plusOffen = false; vm.videoAnfragen() }
             MenueZeile(Icons.Rounded.Folder, "Dateien") { plusOffen = false; vm.dateienAnfragen() }

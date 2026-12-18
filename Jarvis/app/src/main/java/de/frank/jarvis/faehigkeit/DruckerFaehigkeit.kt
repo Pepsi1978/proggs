@@ -50,9 +50,11 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             name = "drucker_modell_senden",
             titel = "3D-Modell an den Drucker-Skill zurückschicken",
             beschreibung = "Jarvis: nimmt vom CAD Skill das 3D-Modell eines Teils entgegen und zeigt es Frank im Handy mit den beschrifteten Maßen A, B, C … " +
-                "Datei: 3MF (Modell in Millimetern) oder STL (binär oder Text), als inhalt_base64. Größer als etwa 500 kB: in Stücken senden (teil 1 bis teile, gleicher dateiname; " +
-                "masse und die übrigen Angaben beim letzten Stück). Netz und Maßlinien müssen im selben, unverschobenen Modell-Koordinatensystem liegen (mm, Z nach oben). " +
-                "masse ersetzt die bisherigen Maßdefinitionen; Werte, die Frank inzwischen eingetragen hat, bleiben (je Buchstabe gewinnt der neuere Zeitstempel). " +
+                "Datei: 3MF (Modell in Millimetern) oder STL (binär oder Text), als inhalt_base64. Die Datei nie als Modell von Hand ausgeben: Ein Skript schickt sie per HTTP-POST " +
+                "(JSON-RPC tools/call) an die Adresse dieses MCP-Servers. Größer als etwa 500 kB: in Stücken senden (teil 1 bis teile, gleicher dateiname, gleiche kennung; " +
+                "masse und die übrigen Angaben bei jedem oder beim letzten Stück). Netz und Maßlinien müssen im selben, unverschobenen Modell-Koordinatensystem liegen (mm, Z nach oben). " +
+                "masse ersetzt die bisherigen Maßdefinitionen und nennt immer alle Maße; Werte, die Frank inzwischen eingetragen hat, bleiben (je Buchstabe gewinnt der neuere Zeitstempel). " +
+                "Ein Buchstabe behält seine Bedeutung: Für ein anderes Maß einen neuen Buchstaben nehmen (bei geändertem Namen gilt das Maß als neu, der alte Wert geht nicht mit). " +
                 "Ohne Datei, nur mit masse: aktualisiert die Maße zum vorhandenen Modell. Die Antwort ist die Maßliste wie bei drucker_masse_lesen.",
             schema = schema(
                 idFeld,
@@ -60,6 +62,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                 "inhalt_base64" to text("Die Datei bzw. dieses Stück als Base64."),
                 "teil" to zahl("Nur bei Stücken: Nummer dieses Stücks, ab 1."),
                 "teile" to zahl("Nur bei Stücken: Anzahl aller Stücke."),
+                "kennung" to text("Bei Stücken: frei gewählte Kennung dieser Übertragung (Buchstaben und Ziffern), bei allen Stücken gleich."),
                 "masse" to JSONObject().put("type", "array").put("description", "Die Maße des Teils, je Buchstabe eines.")
                     .put("items", JSONObject().put("type", "object").put("properties", JSONObject()
                         .put("buchstabe", text("A bis Z, danach AA, AB …"))
@@ -88,20 +91,22 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         Werkzeug(
             name = "drucker_masse_lesen",
             titel = "Maße des Drucker-Skills lesen",
-            beschreibung = "Jarvis: liefert die ganze Maßliste eines Teils als JSON (buchstabe, name, einheit, wert, schaetzung, zeit, abgeleitet, geloest) und „stand“ " +
-                "(höchster Zeitstempel). Für den Abgleich der Seite des CAD Skills: etwa alle zehn Sekunden aufrufen, solange sie offen ist; mit seit kommt nur „unveraendert“, wenn sich nichts getan hat.",
-            schema = schema(idFeld, "seit" to zahl("Optional: der zuletzt gesehene stand; ist er noch aktuell, kommt nur {\"unveraendert\": true}."), pflicht = listOf("drucker_id")),
+            beschreibung = "Jarvis: liefert die ganze Maßliste eines Teils als reines JSON (buchstabe, name, hinweis, einheit, wert, schaetzung, zeit, abgeleitet, geloest, festgelegt) und „stand“ " +
+                "(Prüfwert, ändert sich bei jeder Änderung; nur auf Gleichheit vergleichen). Für den Abgleich der Seite des CAD Skills: etwa alle zehn Sekunden aufrufen, solange sie offen ist; mit seit kommt nur „unveraendert“, wenn sich nichts getan hat.",
+            schema = schema(idFeld, "seit" to zahl("Optional: der zuletzt erhaltene stand; ist er noch aktuell, kommt nur {\"unveraendert\": true}."), pflicht = listOf("drucker_id")),
             nurLesen = true,
             taetigkeit = "liest die Maße im Drucker-Skill",
         ) { a -> io { mitEntwurf(a) { e ->
-            if (a.has("seit") && a.optLong("seit") == e.massStand) Ergebnis(JSONObject().put("unveraendert", true).put("stand", e.massStand).toString(), keineAenderung = true)
-            else Ergebnis(DruckerAbgleich.masseJson(e).toString(), keineAenderung = true)
+            val stand = DruckerAbgleich.stand(e)
+            if (a.has("seit") && a.optLong("seit") == stand) JSONObject().put("unveraendert", true).put("stand", stand).let { Ergebnis(it.toString(), struktur = it, keineAenderung = true) }
+            else masseErgebnis(e, keineAenderung = true)
         } } },
         Werkzeug(
             name = "drucker_masse_setzen",
             titel = "Maße im Drucker-Skill setzen",
             beschreibung = "Jarvis: trägt Werte ein, die Frank auf der Seite des CAD Skills getippt hat (oder berechnete Werte abgeleiteter Maße), damit Jarvis und die Seite " +
-                "denselben Stand haben. Je Buchstabe gewinnt der neuere Zeitstempel; ein älterer Wert ändert nichts. Die Antwort ist die ganze Maßliste nach dem Abgleich " +
+                "denselben Stand haben. Je Buchstabe gewinnt der neuere Zeitstempel; ein älterer Wert ändert nichts. Immer zeit mitgeben: Ohne zeit überschreibt ein Wert keinen Stand, " +
+                "den Frank mit Zeitstempel eingetragen hat. Ohne wert bleibt der Wert, wie er ist (etwa nur geloest ändern); nur wert: null löscht ihn. Die Antwort ist die ganze Maßliste nach dem Abgleich " +
                 "(wie drucker_masse_lesen): Werte daraus, die neuer sind als die eigenen, übernimmt die Seite.",
             schema = schema(
                 idFeld,
@@ -146,78 +151,112 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                 .put("beschreibungen", JSONArray((e.sendungen.map { JSONObject().put("art", it.rolle).put("zeit", zeit(it.zeit)).put("text", it.text) }) +
                     listOfNotNull(e.beschreibung.trim().takeIf { it.isNotEmpty() }?.let { JSONObject().put("art", "noch nicht abgeschickt").put("text", it) })))
                 .put("modell", e.modell?.let { JSONObject().put("datei", it.datei).put("gesendet", zeit(it.zeit)).put("dreiecke", it.dreiecke) } ?: JSONObject.NULL)
-            Ergebnis(o.toString(), keineAenderung = true)
+            Ergebnis(o.toString(), struktur = o, keineAenderung = true)
         }
+    }
+
+    /** Je Teil nacheinander: Stücke, Zusammenbau, Aufräumen und Maßabgleich kommen sich bei gleichzeitigen Aufrufen nicht in die Quere. */
+    private val sperren = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private fun <T> jeTeil(id: String, arbeit: () -> T): T = synchronized(sperren.getOrPut(id) { Any() }) { arbeit() }
+
+    /** Die Maßliste als Text (reines JSON) und zusätzlich als Struktur. */
+    private fun masseErgebnis(e: Entwurf, davor: String = "", keineAenderung: Boolean = false): Ergebnis {
+        val o = DruckerAbgleich.masseJson(e)
+        return Ergebnis(davor + o.toString(), struktur = o, keineAenderung = keineAenderung)
     }
 
     private fun setzen(a: JSONObject): Ergebnis = mitEntwurf(a) { e ->
         val liste = a.optJSONArray("setzen") ?: return@mitEntwurf Ergebnis("Bitte setzen als Liste angeben.", fehler = true)
-        var betroffen = emptyList<String>()
-        val neu = CadSpeicher.aendern(context, e.id) { akt -> DruckerAbgleich.setzen(akt, liste).also { betroffen = it.second }.first } ?: return@mitEntwurf Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
-        if (betroffen.isNotEmpty()) { CadAuswertung.geaendert(); Logbuch.aktion("Drucker-Skill", "Maße vom CAD Skill abgeglichen: " + betroffen.joinToString(", ")) }
-        Ergebnis(DruckerAbgleich.masseJson(neu).toString(), keineAenderung = betroffen.isEmpty())
+        jeTeil(e.id) {
+            var betroffen = emptyList<String>()
+            val neu = CadSpeicher.aendern(context, e.id) { akt -> DruckerAbgleich.setzen(akt, liste).also { betroffen = it.second }.first } ?: return@jeTeil Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
+            if (betroffen.isNotEmpty()) { CadAuswertung.geaendert(); Logbuch.aktion("Drucker-Skill", "Maße vom CAD Skill abgeglichen: " + betroffen.joinToString(", ")) }
+            masseErgebnis(neu, keineAenderung = betroffen.isEmpty())
+        }
     }
 
-    private fun modell(a: JSONObject): Ergebnis = mitEntwurf(a) { e ->
+    private fun modell(a: JSONObject): Ergebnis = mitEntwurf(a) { e -> jeTeil(e.id) { modellAnnehmen(a, e) } }
+
+    private fun modellAnnehmen(a: JSONObject, e: Entwurf): Ergebnis {
         val masse = a.optJSONArray("masse")
         val base = a.optString("inhalt_base64")
-        if (base.isEmpty() && masse == null) return@mitEntwurf Ergebnis("Bitte eine Datei (dateiname, inhalt_base64) oder masse angeben.", fehler = true)
+        if (base.isEmpty() && masse == null) return Ergebnis("Bitte eine Datei (dateiname, inhalt_base64) oder masse angeben.", fehler = true)
+        val jetzt = System.currentTimeMillis()
+        // Die Maße zuerst prüfen: Ein Fehler darin kostet nie die schon übertragene Datei (IllegalArgumentException geht als Fehler zurück).
+        if (masse != null) DruckerAbgleich.definitionen(e, masse, jetzt)
         val ordner = CadSpeicher.modellOrdner(context, e.id)
+        val eingang = File(ordner, "eingang").apply { mkdirs() }
+        // Liegengebliebene Stücke abgebrochener Übertragungen nach einer halben Stunde wegräumen.
+        eingang.listFiles()?.filter { jetzt - it.lastModified() > 30 * 60_000L }?.forEach { it.delete() }
         var datei: File? = null
         var dreiecke = 0
         if (base.isNotEmpty()) {
             val name = a.optString("dateiname").trim().substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(80)
             val endung = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            if (endung != "3mf" && endung != "stl") return@mitEntwurf Ergebnis("Bitte einen dateinamen mit der Endung .3mf oder .stl angeben.", fehler = true)
-            val bytes = runCatching { Base64.decode(base, Base64.DEFAULT) }.getOrNull() ?: return@mitEntwurf Ergebnis("inhalt_base64 ist kein gültiges Base64.", fehler = true)
+            if (endung != "3mf" && endung != "stl") return Ergebnis("Bitte einen dateinamen mit der Endung .3mf oder .stl angeben.", fehler = true)
+            // Vor dem Entschlüsseln begrenzen: Base64 ist ein Drittel größer als die Datei.
+            if (base.length > MAX_STUECK * 4 / 3 + 1024) return Ergebnis("Dieses Stück ist größer als ${MAX_STUECK / 1_000_000} MB. Bitte in Stücken bis etwa 500 kB senden (teil, teile).", fehler = true)
+            val bytes = runCatching { Base64.decode(base, Base64.DEFAULT) }.getOrNull() ?: return Ergebnis("inhalt_base64 ist kein gültiges Base64.", fehler = true)
             val teile = a.optInt("teile", 1).coerceAtLeast(1)
             val teil = a.optInt("teil", 1)
-            if (teile > 200 || teil !in 1..teile) return@mitEntwurf Ergebnis("teil muss zwischen 1 und teile liegen (höchstens 200 Stücke).", fehler = true)
-            val eingang = File(ordner, "eingang").apply { mkdirs() }
+            if (teile > 200 || teil !in 1..teile) return Ergebnis("teil muss zwischen 1 und teile liegen (höchstens 200 Stücke).", fehler = true)
+            // Je Übertragung eigene Stücke (kennung): Ein neuer Anlauf mischt sich nie mit Resten eines alten, auch nicht bei vertauschter Reihenfolge.
+            val kennung = a.optString("kennung").filter { it.isLetterOrDigit() }.take(40)
+            fun stueck(n: Int) = File(eingang, "${kennung}_$name.$teile.$n")
+            val probe = File(eingang, "pruefung_${kennung}_${teil}_$jetzt.$endung")
             if (teile > 1) {
-                // Ein neuer Anlauf (Stück 1) verwirft liegengebliebene Stücke.
-                if (teil == 1) eingang.listFiles()?.forEach { it.delete() }
-                File(eingang, "$name.$teil").writeBytes(bytes)
-                val da = (1..teile).map { File(eingang, "$name.$it") }
-                if (da.any { !it.isFile }) return@mitEntwurf Ergebnis("Stück $teil von $teile angenommen; es fehlen noch: " + da.withIndex().filter { !it.value.isFile }.joinToString(", ") { (it.index + 1).toString() } + ".")
-                if (da.sumOf { it.length() } > MAX_BYTES) { da.forEach { it.delete() }; return@mitEntwurf Ergebnis("Die Datei ist größer als ${MAX_BYTES / 1_000_000} MB.", fehler = true) }
-            }
-            // Erst prüfen, dann ersetzen: Eine kaputte Datei verdrängt nie das Modell, das Frank gerade sieht.
-            val probe = File(eingang, "pruefung.$endung")
-            if (teile > 1) probe.outputStream().use { aus -> (1..teile).forEach { n -> File(eingang, "$name.$n").let { aus.write(it.readBytes()); it.delete() } } } else probe.writeBytes(bytes)
+                stueck(teil).writeBytes(bytes)
+                val da = (1..teile).map { stueck(it) }
+                if (da.filter { it.isFile }.sumOf { it.length() } > MAX_BYTES) { da.forEach { it.delete() }; return Ergebnis("Die Datei ist größer als ${MAX_BYTES / 1_000_000} MB.", fehler = true) }
+                if (da.any { !it.isFile }) return Ergebnis("Stück $teil von $teile angenommen; es fehlen noch: " + da.withIndex().filter { !it.value.isFile }.joinToString(", ") { (it.index + 1).toString() } + ".")
+                probe.outputStream().use { aus -> da.forEach { aus.write(it.readBytes()) } }
+            } else probe.writeBytes(bytes)
+            // Erst prüfen, dann ersetzen: Eine kaputte Datei verdrängt nie das Modell, das Frank gerade sieht. Die Stücke bleiben bis zum Erfolg.
             dreiecke = try { NetzLeser.lesen(probe).dreiecke } catch (t: Throwable) {
                 probe.delete()
-                return@mitEntwurf Ergebnis("Die Datei „$name“ lässt sich nicht als ${endung.uppercase()} lesen: " + (t.message ?: t.javaClass.simpleName), fehler = true)
+                return Ergebnis("Die Datei „$name“ lässt sich nicht als ${endung.uppercase()} lesen: " + (t.message ?: t.javaClass.simpleName), fehler = true)
             }
             // Neuer Dateiname je Sendung: Die Ansicht lädt sicher neu, die alte Datei verschwindet erst danach.
-            val ziel = File(ordner, "${System.currentTimeMillis()}_$name")
+            val ziel = File(ordner, "${jetzt}_$name")
             if (!probe.renameTo(ziel)) { probe.copyTo(ziel, true); probe.delete() }
+            if (teile > 1) (1..teile).forEach { stueck(it).delete() }
             datei = ziel
         }
-        val jetzt = System.currentTimeMillis()
-        val neu = CadSpeicher.aendern(context, e.id) { akt ->
-            val (m, linien) = if (masse != null) DruckerAbgleich.definitionen(akt, masse) else akt.masse to akt.modell?.linien.orEmpty()
-            val altesModell = akt.modell
-            if (datei == null && altesModell == null) throw IllegalArgumentException("Zu diesem Teil gibt es noch kein Modell: Bitte die Datei mitschicken.")
-            val modell = DruckModell(
-                datei = datei?.name ?: altesModell!!.datei, zeit = jetzt, dreiecke = if (datei != null) dreiecke else altesModell!!.dreiecke,
-                seiteUrl = a.optString("seite_url").trim().ifEmpty { altesModell?.seiteUrl.orEmpty() }, hinweis = if (a.has("hinweis")) a.optString("hinweis").trim() else altesModell?.hinweis.orEmpty(), linien = linien,
-            )
-            // Ein Astra-Entwurf aus dem Handy bleibt als Version erhalten; ab jetzt gilt das Modell vom CAD Skill.
-            val basis = if (akt.bauplan != null) akt.versionSichern("vor dem Modell vom CAD Skill", jetzt).first else akt
-            basis.copy(bauplan = null, masse = m, vergeben = basis.vergeben + m.map { it.buchstabe }, modell = modell, fragen = emptyList(), geaendert = jetzt)
-        } ?: return@mitEntwurf Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
+        val neu = try {
+            CadSpeicher.aendern(context, e.id) { akt ->
+                val (m, linien) = if (masse != null) DruckerAbgleich.definitionen(akt, masse, jetzt) else akt.masse to akt.modell?.linien.orEmpty()
+                val altesModell = akt.modell
+                if (datei == null && altesModell == null) throw IllegalArgumentException("Zu diesem Teil gibt es noch kein Modell: Bitte die Datei mitschicken.")
+                val modell = DruckModell(
+                    datei = datei?.name ?: altesModell!!.datei, zeit = jetzt, dreiecke = if (datei != null) dreiecke else altesModell!!.dreiecke,
+                    seiteUrl = a.optString("seite_url").trim().ifEmpty { altesModell?.seiteUrl.orEmpty() }, hinweis = if (a.has("hinweis")) a.optString("hinweis").trim() else altesModell?.hinweis.orEmpty(), linien = linien,
+                )
+                // Nichts geht still verloren: Ein Astra-Entwurf aus dem Handy und gemessene Werte, die die neue Liste nicht mehr führt, bleiben als Version.
+                val basis = when {
+                    akt.bauplan != null -> akt.versionSichern("vor dem Modell vom CAD Skill", jetzt).first
+                    DruckerAbgleich.verliertWerte(akt.masse, m) -> akt.versionSichern("vor neuen Maßen vom CAD Skill", jetzt).first
+                    else -> akt
+                }
+                basis.copy(bauplan = null, masse = m, vergeben = basis.vergeben + m.map { it.buchstabe }, modell = modell, fragen = emptyList(), geaendert = jetzt)
+            }
+        } catch (t: IllegalArgumentException) {
+            // Die eben abgelegte Datei gehört zu keinem Modell: nicht verwaist liegen lassen.
+            datei?.delete()
+            throw t
+        } ?: run { datei?.delete(); return Ergebnis("Das Teil gibt es nicht mehr.", fehler = true) }
         // Alte Modelldateien aufräumen (nur die aktuelle bleibt).
         if (datei != null) ordner.listFiles()?.filter { it.isFile && it.name != neu.modell?.datei }?.forEach { it.delete() }
         CadAuswertung.geaendert()
         Logbuch.aktion("Drucker-Skill", "Modell vom CAD Skill für „${neu.name}“" + (if (datei != null) ", $dreiecke Dreiecke" else " (nur Maße)") + ", ${neu.masse.size} Maße")
-        Ergebnis("Angekommen: Frank sieht das Modell von „${neu.name}“ jetzt im Drucker-Skill von Jarvis" + (if (datei != null) " ($dreiecke Dreiecke)" else "") +
-            " mit ${neu.modell?.linien?.size ?: 0} beschrifteten Maßlinien. Sag ihm das in deiner Abschlussmeldung. Maßliste nach dem Abgleich:\n" + DruckerAbgleich.masseJson(neu).toString())
+        return masseErgebnis(neu, "Angekommen: Frank sieht das Modell von „${neu.name}“ jetzt im Drucker-Skill von Jarvis" + (if (datei != null) " ($dreiecke Dreiecke)" else "") +
+            " mit ${neu.modell?.linien?.size ?: 0} beschrifteten Maßlinien. Sag ihm das in deiner Abschlussmeldung. Maßliste nach dem Abgleich:\n")
     }
 
     companion object {
         /** Kennung der Fähigkeit: Jarvis' eigenes Modell und seine Agenten bekommen diese Werkzeuge nicht (nur Plugin/MCP). */
         const val ID = "drucker_abgleich"
         private const val MAX_BYTES = 40_000_000L
+        /** Größte Datei bzw. größtes Stück je Aufruf. */
+        private const val MAX_STUECK = 4_000_000
     }
 }

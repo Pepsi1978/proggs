@@ -1429,8 +1429,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         de.frank.jarvis.cad.CadSitzung.offeneEntfernen = { weg -> val pfade = weg.map { it.path }.toSet(); anhaenge.removeAll { it.datei.path in pfade } }
     }
 
-    /** Drucker-Skill: Nach jedem Foto öffnet sich die Kamera gleich wieder, bis Frank sie mit Zurück schließt (Serienfotos). */
-    var kameraSerie = false
+    /**
+     * Drucker-Skill, Serienfotos: das Teil, in das die Kamera gerade fotografiert. Nach jedem Foto öffnet sie sich gleich wieder,
+     * bis Frank sie mit Zurück schließt. Wird mit dem Kameraziel gesichert, weil Android Jarvis hinter der Kamera oft beendet.
+     */
+    var kameraEntwurf: String? = null
+
+    /** Startet die Serienfotos für das Teil [id]. */
+    fun kameraSerieStarten(id: String) { kameraEntwurf = id; kameraAnfragen() }
+
+    /** Ein einzelnes Foto für die Eingabeblase (Plus-Menü): gehört zu keinem Teil. */
+    fun kameraEinzeln() { kameraEntwurf = null; kameraAnfragen() }
 
     /** Kopien der Dateien als Anhänge eines Auftrags; null, wenn eine fehlt. */
     private fun druckerAnhaenge(dateien: List<java.io.File>): List<de.frank.jarvis.data.Anhang>? {
@@ -1463,10 +1472,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         entwurf = ""
         anhaenge.clear()
         // Nicht angenommen (etwa nicht verbunden): Der Auftrag bleibt samt Fotos im Eingabefeld, Frank sendet ihn dort.
+        // Der Grund, den das Senden selbst meldet, bleibt stehen; das Teil gilt noch nicht als abgeschickt.
+        val vorher = meldung
         if (!sende(auftrag, anh)) {
             if (entwurf.isEmpty()) entwurf = auftrag
             anhaenge.addAll(0, anh)
-            meldung = "Der Auftrag steht samt Fotos im Eingabefeld: Bitte dort senden."
+            if (meldung == vorher) meldung = "Noch nicht gesendet: Der Auftrag steht samt Fotos im Eingabefeld, bitte dort senden."
             return ""
         }
         knoepfeAus()
@@ -1476,8 +1487,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Drucker-Skill: Ergänzung (Text, neue Fotos) als Nachtrag in die Sitzung des Teils im Gespräch [gespraech]. Nimmt die Sitzung
-     * nichts mehr an, startet [ersatz] einen neuen Auftrag mit derselben DRUCKER-ID. [fertig] bekommt das Gespräch (null = nichts
+     * Drucker-Skill: Ergänzung (Text, neue Fotos) als Nachtrag in die Sitzung des Teils im Gespräch [gespraech]. Nur wenn es dort
+     * gar keine Sitzung mehr gibt, startet [ersatz] einen neuen Auftrag mit derselben DRUCKER-ID; scheitert der Nachtrag aus einem
+     * anderen Grund (Sitzung wartet auf eine Antwort, Aufbereitung gescheitert), wird nichts gesendet und der Grund gemeldet: Eine
+     * zweite Sitzung zum selben Teil gäbe zwei Modelle, die sich überschreiben. [fertig] bekommt das Gespräch (null = nichts
      * gesendet) und ob es ein Nachtrag war. Läuft app-weit weiter, auch wenn der Drucker-Skill zugeht.
      */
     fun druckerErgaenzen(gespraech: String, nachtrag: String, dateien: List<java.io.File>, ersatz: () -> String?, fertig: (String?, Boolean) -> Unit) {
@@ -1491,7 +1504,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 fertig(gespraech, true)
             } else {
                 anh.forEach { runCatching { it.datei.delete() } }
-                fertig(ersatz(), false)
+                if (erg?.text?.startsWith("In diesem Gespräch läuft keine Programmier-Sitzung") == true) fertig(ersatz(), false)
+                else {
+                    meldung = "Die Ergänzung ist nicht gesendet: " + (erg?.text ?: "Der Nachtrag ging nicht raus.").take(280)
+                    fertig(null, false)
+                }
             }
         }
     }

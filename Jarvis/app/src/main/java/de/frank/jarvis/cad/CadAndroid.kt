@@ -21,6 +21,7 @@ import de.frank.jarvis.auth.ChatTurn
 import de.frank.jarvis.auth.CodexAuthManager
 import de.frank.jarvis.auth.CodexModel
 import de.frank.jarvis.auth.ReasoningEffort
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -83,6 +84,19 @@ object CadSpeicher {
         val neu = wie(alt)
         if (neu != alt) speichern(c, neu)
         return neu
+    }
+
+    /**
+     * Nimmt Fotos (Kamera, Galerie) ins Teil [id] auf. Im Hintergrund und ohne offene Ansicht: Bei Serienfotos ist die Kamera schon
+     * wieder offen, und nach einem Neustart hinter der Kamera gibt es die Ansicht noch gar nicht. [unvollstaendig] läuft auf dem Hauptfaden.
+     */
+    fun fotosDazu(c: Context, id: String, uris: List<Uri>, unvollstaendig: () -> Unit = {}) {
+        hintergrund.launch {
+            val namen = uris.mapNotNull { fotoUebernehmen(c, id, it) }
+            if (namen.isNotEmpty()) aendern(c, id) { it.copy(fotos = it.fotos + namen, geaendert = System.currentTimeMillis()) }
+            CadAuswertung.geaendert()
+            if (namen.size < uris.size) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { unvollstaendig() }
+        }
     }
 
     /** Ordner des vom CAD Skill zurückgeschickten 3D-Modells. */
@@ -313,6 +327,7 @@ object CadExport {
         b.append("Das ist keine App-Änderung, sondern eine Arbeit am Rechner mit PrusaSlicer: Nutze den Skill „cad-skill“ (CAD Skill) und konstruiere daraus ein druckfertiges, maßgenaues Teil.\n")
         b.append("Teil: ").append(e.name).append("\nDRUCKER-ID: ").append(e.id).append("\n")
         b.append(if (fotos > 0) "Angehängt: $fotos Foto(s) des Teils aus dem Drucker-Skill von Jarvis.\n" else "Ohne Fotos, nur nach Beschreibung.\n")
+        b.append("Rechner: nur einer mit PrusaSlicer (Mac, Windows-PC, Power-PC). Fehlt PrusaSlicer hier, melde das als Fehler, statt ohne ihn weiterzumachen.\n")
         b.append("Beschreibung von Frank: ").append(beschreibung.trim().ifEmpty { "(keine, siehe Fotos)" }).append("\n")
         val alt = e.sendungen.filter { it.text.isNotBlank() }
         if (alt.isNotEmpty()) { b.append("Frühere Angaben zu diesem Teil:\n"); alt.forEach { b.append("- ").append(it.text.trim()).append('\n') } }
@@ -330,6 +345,7 @@ object CadExport {
 
     private const val RUECKWEG = "Rückweg (MCP-Server „jarvis“): Bereite das Modell für PrusaSlicer auf und schicke gleichzeitig die 3D-Druckdatei (3MF oder STL, " +
         "Millimeter, unverschobenes Modell-Koordinatensystem) mit den Maßen A, B, C … samt ihren Maßlinien über drucker_modell_senden mit dieser DRUCKER-ID zurück. " +
+        "Gib die Datei nie selbst als Base64 aus: Ein Skript schickt sie per HTTP-POST (JSON-RPC tools/call) an die Adresse des MCP-Servers, große Dateien in Stücken. " +
         "Die Maße gleichst du über drucker_masse_lesen und drucker_masse_setzen ab (je Buchstabe gewinnt der neuere Zeitstempel), damit Jarvis und deine Seite denselben Stand haben. " +
         "drucker_auftrag_lesen liefert Beschreibung und Maße erneut. Starte keinen Druck automatisch.\n"
 

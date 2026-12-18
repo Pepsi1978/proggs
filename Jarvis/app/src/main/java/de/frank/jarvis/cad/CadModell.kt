@@ -253,9 +253,6 @@ data class Entwurf(
     fun mitWert(b: String, wert: Double?, zeit: Long = System.currentTimeMillis()) =
         copy(masse = masse.map { if (it.buchstabe == b) it.copy(wert = wert, zeit = zeit) else it })
 
-    /** Höchster Zeitstempel aller Maße: der Stand für den Abgleich. */
-    val massStand: Long get() = masse.maxOfOrNull { it.zeit } ?: 0
-
     /** Wie ein von Frank eingetragener Wert heißt: „gemessen“ bei Fotos, „festgelegt“ bei Idee oder übernommenem Vorschlag. */
     fun wertWort(m: Mass) = if (ausIdee || m.festgelegt) "festgelegt" else "gemessen"
 
@@ -263,7 +260,10 @@ data class Entwurf(
     fun mitVersion(v: CadVersion) = copy(bauplan = v.bauplan, masse = v.masse, annahmen = v.annahmen)
 
     /** Gleicht der Arbeitsstand der letzten Version? */
-    fun letzteVersionGleich(): CadVersion? = versionen.lastOrNull()?.takeIf { it.bauplan == bauplan && it.masse == masse && it.annahmen == annahmen }
+    fun letzteVersionGleich(): CadVersion? = versionen.lastOrNull()?.takeIf { it.bauplan == bauplan && ohneZeit(it.masse) == ohneZeit(masse) && it.annahmen == annahmen }
+
+    /** Für den Versionsvergleich zählt der Inhalt, nicht wann ein Wert eingetragen wurde. */
+    private fun ohneZeit(m: List<Mass>) = m.map { it.copy(zeit = 0) }
 
     /** Sichert den Arbeitsstand als neue Version, sofern er sich von der letzten unterscheidet; liefert Entwurf und Version. */
     fun versionSichern(anlass: String, jetzt: Long = System.currentTimeMillis()): Pair<Entwurf, CadVersion> {

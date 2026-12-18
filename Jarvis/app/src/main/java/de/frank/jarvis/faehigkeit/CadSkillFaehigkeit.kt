@@ -61,7 +61,8 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = false,
             taetigkeit = "arbeitet am Entwurf im Drucker-Skill",
-        ) { a -> AstraPflicht.pruefen("Der Drucker-Skill") ?: ausfuehren(a) },
+        // Astra nur fürs Entwerfen im Handy; Maße setzen, Stand lesen und Öffnen gehen mit jedem Modell (auch für Teile vom CAD Skill im CLI).
+        ) { a -> (if (a.optString("aktion") in ASTRA_AKTIONEN) AstraPflicht.pruefen("Das Entwerfen im Drucker-Skill") else null) ?: ausfuehren(a) },
     )
 
     private suspend fun ausfuehren(a: JSONObject): Ergebnis = withContext(Dispatchers.IO) {
@@ -114,6 +115,9 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     private suspend fun auswerten(e: Entwurf, nachricht: String): Ergebnis {
+        // Ein Teil mit Modell vom CAD Skill bearbeitet nur dieser weiter: Astra würde Modell und Maße durch einen eigenen Bauplan ersetzen.
+        if (e.modell != null && e.bauplan == null) return Ergebnis("„${e.name}“ bearbeitet der CAD Skill im CLI. Änderungen gehen dorthin: " +
+            "Frank spricht sie im Drucker-Skill unter Beschreibung ein und schickt sie als Ergänzung ab. Hier ist nichts geändert.", fehler = true, keineAenderung = true)
         if (e.fotos.isEmpty() && e.idee.isBlank() && nachricht.isBlank()) return Ergebnis("Der Entwurf hat weder Fotos noch eine Beschreibung.", fehler = true)
         val lauf = withContext(Dispatchers.Main) { CadAuswertung.starten(context, auth, e.id, nachricht) }
         val erg = withTimeoutOrNull(100_000) { lauf.await() }
@@ -140,12 +144,20 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
     private fun vorschlaege(e: Entwurf, a: JSONObject): Ergebnis {
         val liste = (0 until (a.optJSONArray("buchstaben")?.length() ?: 0)).map { a.optJSONArray("buchstaben")!!.optString(it).trim().uppercase(Locale.ROOT) }
         val alle = liste.isEmpty() || "ALLE" in liste
-        val betroffen = e.masse.filter { it.wert == null && it.schaetzung != null && (alle || it.buchstabe in liste) }
+        // Berechnete Maße legt niemand fest: Ihr Wert kommt vom CAD Skill.
+        fun passt(m: de.frank.jarvis.cad.Mass) = m.wert == null && m.schaetzung != null && !m.berechnet && (alle || m.buchstabe in liste)
+        val betroffen = e.masse.filter { passt(it) }
         if (betroffen.isEmpty()) return Ergebnis("Es gibt keine offenen Vorschläge oder Schätzungen zu übernehmen.", keineAenderung = true)
-        val neu = e.copy(masse = e.masse.map { m -> if (m in betroffen) m.copy(wert = m.schaetzung, festgelegt = true, zeit = System.currentTimeMillis()) else m }, geaendert = System.currentTimeMillis())
-        CadSpeicher.speichern(context, neu)
+        val jetzt = System.currentTimeMillis()
+        // Auf dem Stand im Speicher: Ein gleichzeitig angekommener Abgleich bleibt erhalten.
+        val neu = CadSpeicher.aendern(context, e.id) { akt -> akt.copy(masse = akt.masse.map { m -> if (passt(m)) m.copy(wert = m.schaetzung, festgelegt = true, zeit = jetzt) else m }, geaendert = jetzt) }
+            ?: return Ergebnis("Den Entwurf gibt es nicht mehr.", fehler = true)
         CadAuswertung.geaendert()
         return Ergebnis("Als festgelegt übernommen (nicht gemessen): " + betroffen.joinToString { "${it.buchstabe} = ${mm(it.schaetzung!!)} mm" } + ".\n\n" + zusammenfassung(neu))
+    }
+
+    private companion object {
+        val ASTRA_AKTIONEN = setOf("starten", "antwort")
     }
 
     /** Stand für das Modell: Maße mit Status (nie geschätzt als gemessen), Fragen, Prüfung. */

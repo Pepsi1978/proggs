@@ -123,7 +123,7 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärtext davor oder dana
         val benutzt = plan?.buchstaben().orEmpty()
         if (masseBleiben) masse += alt.masse else neueMasse.forEach { n ->
             val a = alt.mass(n.buchstabe)
-            masse += n.copy(wert = a?.wert, festgelegt = a?.festgelegt ?: false, name = n.name.ifBlank { a?.name.orEmpty() }, messhinweis = n.messhinweis.ifBlank { a?.messhinweis.orEmpty() })
+            masse += n.copy(wert = a?.wert, festgelegt = a?.festgelegt ?: false, zeit = a?.zeit ?: 0, name = n.name.ifBlank { a?.name.orEmpty() }, messhinweis = n.messhinweis.ifBlank { a?.messhinweis.orEmpty() })
             if (a?.wert != null && n.schaetzung != null) {
                 val abw = abs(a.wert - n.schaetzung)
                 if (abw > 2.0 && abw > 0.25 * max(a.wert, n.schaetzung))

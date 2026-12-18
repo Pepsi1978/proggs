@@ -177,7 +177,16 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     val scope = rememberCoroutineScope()
     var e by remember { mutableStateOf(CadSpeicher.laden(app, id)) }
     // Über den Schreiber: Erst nach den noch ausstehenden eigenen Änderungen laden (sonst käme kurz ein älterer Stand zurück).
-    LaunchedEffect(CadAuswertung.stand) { if (CadAuswertung.stand > 0) e = withContext(CadSpeicher.schreiber) { CadSpeicher.laden(app, id) } }
+    // Zählt die eigenen Änderungen: Kommt während des Ladens eine dazu, wäre der geladene Stand schon wieder alt (er verschluckte das Getippte).
+    var eigene by remember { mutableIntStateOf(0) }
+    LaunchedEffect(CadAuswertung.stand) {
+        if (CadAuswertung.stand == 0) return@LaunchedEffect
+        while (true) {
+            val vorher = eigene
+            val geladen = withContext(CadSpeicher.schreiber) { CadSpeicher.laden(app, id) }
+            if (eigene == vorher) { e = geladen; break }
+        }
+    }
     // Was Frank gerade ansieht, ist der aktuelle Entwurf für das Gespräch („A ist 42 Millimeter“).
     LaunchedEffect(id) { withContext(Dispatchers.IO) { CadSitzung.setzeAktuell(app, id) } }
     val entwurf = e ?: run {
@@ -190,24 +199,17 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
      */
     fun aendern(wie: (Entwurf) -> Entwurf) {
         val jetzt = System.currentTimeMillis()
+        eigene++
         e = e?.let { wie(it).copy(geaendert = jetzt) }
         CadSpeicher.hintergrund.launch { CadSpeicher.aendern(app, id) { wie(it).copy(geaendert = jetzt) } }
     }
     val diktatFeld = "drucker:$id"
     // Kamera und Galerie liefern in diesen Entwurf, solange er offen ist (nicht in den Chat).
     DisposableEffect(id) {
-        vm.anhangUmleitung = { uris ->
-            // Im Hintergrund: Bei Serienfotos ist die Kamera schon wieder offen, während das vorige Foto noch übernommen wird.
-            CadSpeicher.hintergrund.launch {
-                val namen = uris.mapNotNull { CadSpeicher.fotoUebernehmen(app, id, it) }
-                CadSpeicher.aendern(app, id) { it.copy(fotos = it.fotos + namen, geaendert = System.currentTimeMillis()) }
-                CadAuswertung.geaendert()
-                if (namen.size < uris.size) withContext(Dispatchers.Main) { vm.meldung = "Nicht jedes Foto ließ sich übernehmen." }
-            }
-        }
+        // Galerie (und ein einzelnes Kamerafoto) liefern in dieses Teil; die Serienfotos schreibt die Kamera selbst hinein (MainActivity).
+        vm.anhangUmleitung = { uris -> CadSpeicher.fotosDazu(app, id, uris) { vm.meldung = "Nicht jedes Foto ließ sich übernehmen." } }
         onDispose {
             vm.anhangUmleitung = null
-            vm.kameraSerie = false
             // Läuft noch die Aufnahme der Beschreibung: beenden, das Gesprochene kommt beim nächsten Öffnen ins Feld.
             if (vm.antwortDiktatFeld == diktatFeld) vm.antwortAufnahmeBeenden()
         }
@@ -260,7 +262,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         }
                     }
                     if (bearbeitbar) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Knopf("Fotos aufnehmen", Modifier.weight(1f), icon = Icons.Rounded.PhotoCamera) { vm.kameraSerie = true; vm.kameraAnfragen() }
+                        Knopf("Fotos aufnehmen", Modifier.weight(1f), icon = Icons.Rounded.PhotoCamera) { vm.kameraSerieStarten(id) }
                         Knopf("Galerie", Modifier.weight(1f), icon = Icons.Rounded.PhotoLibrary, haupt = false) { vm.fotosAnfragen() }
                     }
                     Text("Serienfotos: Nach jedem Foto öffnet sich die Kamera gleich wieder. Einfach weiter fotografieren und am Ende mit Zurück schließen. " +
@@ -306,20 +308,25 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         CadChip("Claude Code", cli == "claude") { cli = "claude"; prefs.edit().putString("cli", "claude").apply() }
                         CadChip("Codex", cli == "codex") { cli = "codex"; prefs.edit().putString("cli", "codex").apply() }
                     }
+                    // Das Modell kommt über den MCP-Server des Handys zurück, die Teile liegen je Gerät: Vom Tablet aus fände der CAD Skill das Teil nicht.
+                    val amTablet = de.frank.jarvis.data.Geraet.istTablet
+                    if (amTablet) Text("Abschicken geht nur am Handy: Der CAD Skill schickt Modell und Maße an das Handy zurück, dieses Teil liegt aber nur auf dem Tablet. Bitte das Teil am Handy anlegen.",
+                        color = Color(0xFFE08A1E), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                     Knopf(if (erstmals) "An den CAD Skill abschicken" else "Ergänzung an den CAD Skill abschicken", Modifier.fillMaxWidth().padding(top = 8.dp),
-                        icon = Icons.AutoMirrored.Rounded.Send, unterdruecken = { leer || sendet || vm.nimmtAuf || vm.schreibtMit }) {
+                        icon = Icons.AutoMirrored.Rounded.Send, unterdruecken = { amTablet || leer || sendet || vm.nimmtAuf || vm.schreibtMit }) {
                         val stand = entwurf
                         val text = stand.beschreibung.trim()
                         fun dateien(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
                         // Vermerkt die Sendung am Teil; läuft im Hintergrund weiter, denn das Abschicken wechselt ins Gespräch.
                         fun vermerken(gespraech: String?, rolle: String, mitFotos: List<String>) {
-                            if (gespraech == null) return
+                            // Leer = nichts gesendet (der Auftrag steht nur im Eingabefeld): Das Teil gilt dann nicht als abgeschickt.
+                            if (gespraech.isNullOrEmpty()) return
                             val jetzt = System.currentTimeMillis()
                             CadSpeicher.hintergrund.launch {
                                 CadSpeicher.aendern(app, id) { a ->
                                     a.copy(beschreibung = if (a.beschreibung.trim() == text) "" else a.beschreibung,
                                         sendungen = a.sendungen + Verlaufseintrag(rolle, text.ifEmpty { "${mitFotos.size} Foto(s) ohne Text" }, jetzt),
-                                        fotosGesendet = a.fotosGesendet + mitFotos, gespraech = gespraech.ifEmpty { a.gespraech }, geaendert = jetzt)
+                                        fotosGesendet = a.fotosGesendet + mitFotos, gespraech = gespraech, geaendert = jetzt)
                                 }
                                 CadAuswertung.geaendert()
                             }
@@ -378,7 +385,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         entwurf.masse.forEach { m ->
                             ModellMassZeile(m, auswahl == m.buchstabe, { auswahl = m.buchstabe }) { wert ->
                                 val t = System.currentTimeMillis()
-                                aendern { it.mitWert(m.buchstabe, wert, t) }
+                                // Nur ein wirklich anderer Wert bekommt einen neuen Zeitstempel (sonst gewönne er grundlos gegen die Seite des CAD Skills).
+                                aendern { a -> if (a.mass(m.buchstabe)?.wert == wert) a else a.copy(masse = a.masse.map { x -> if (x.buchstabe == m.buchstabe) x.copy(wert = wert, zeit = t, festgelegt = false) else x }) }
                             }
                         }
                     }
@@ -386,7 +394,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
 
                 // ---- Astra (bisheriger Weg im Handy): nur noch auf Wunsch oder bei Entwürfen, die so entstanden sind
                 val astraSichtbar = entwurf.bauplan != null || entwurf.fragen.isNotEmpty() || astraOffen || CadAuswertung.laeuft[id] != null
-                if (bearbeitbar && !astraSichtbar) Text("Stattdessen im Handy mit GPT-6.3 Astra entwerfen (bisheriger Weg)", color = f.textLeise, fontSize = 13.sp,
+                // Ein Teil mit Modell vom CAD Skill bearbeitet nur dieser weiter (Astra ersetzte sonst Modell und Maße durch einen eigenen Bauplan).
+                if (bearbeitbar && !astraSichtbar && entwurf.modell == null) Text("Stattdessen im Handy mit GPT-6.3 Astra entwerfen (bisheriger Weg)", color = f.textLeise, fontSize = 13.sp,
                     modifier = Modifier.antippen { astraOffen = true }.padding(vertical = 6.dp))
                 if (bearbeitbar && astraSichtbar) Abschnitt("Im Handy mit GPT-6.3 Astra entwerfen") {
                     val start = CadAuswertung.laeuft[id]
@@ -450,6 +459,14 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     }
                 }
 
+                // ---- Gesicherter Stand eines Modells vom CAD Skill (Version ohne Bauplan): die Maße zum Nachlesen
+                if (version != null && angezeigt.bauplan == null && angezeigt.masse.isNotEmpty()) Abschnitt("Maße dieser Version") {
+                    angezeigt.masse.forEach { m ->
+                        Text("${m.buchstabe}  ${m.name}: " + (m.wert?.let { mm(it) + " " + m.einheit + if (m.berechnet) " (berechnet)" else "" } ?: m.schaetzung?.let { "≈ " + mm(it) + " " + m.einheit + " (geschätzt)" } ?: "offen"),
+                            color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+
                 // ---- Prüfung
                 if (angezeigt.bauplan != null) Abschnitt("Prüfung") {
                     pruefung.widersprueche.forEach { Text("⚠ " + it.text, color = f.gefahr, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp)) }
@@ -479,7 +496,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     angezeigt.masse.filter { it.buchstabe in benutzt }.forEach { m ->
                         MassZeile(m, angezeigt.wertWort(m), auswahl == m.buchstabe, bearbeitbar, { auswahl = m.buchstabe }) { wert ->
                             val t = System.currentTimeMillis()
-                            aendern { it.mitWert(m.buchstabe, wert, t) }
+                            // Ein gleicher Wert (etwa nur ein Komma dahinter getippt) ändert nichts, auch nicht den Versionsstand.
+                            aendern { if (it.mass(m.buchstabe)?.wert == wert) it else it.mitWert(m.buchstabe, wert, t) }
                         }
                     }
                     angezeigt.masse.filter { it.buchstabe !in benutzt }.forEach { m ->
@@ -613,6 +631,18 @@ private fun ModellMassZeile(m: Mass, gewaehlt: Boolean, waehlen: () -> Unit, set
     fun gueltig(v: Double) = if (m.einheit == "mm") v > 0 else v >= 0
     val ungueltig = text.isNotBlank() && (zahl == null || !gueltig(zahl))
     val ausserhalb = zahl != null && ((m.min != null && zahl < m.min) || (m.max != null && zahl > m.max))
+    // Übernommen wird erst nach einer kurzen Tipp-Pause (oder beim Verlassen): Zwischenstände wie „4“ auf dem Weg zu „45“ gingen sonst
+    // als Messwert an die Seite des CAD Skills, der das Modell damit neu rechnete.
+    val aktuellSetzen by rememberUpdatedState(setzen)
+    var wartet by remember(m.buchstabe) { mutableStateOf(false) }
+    fun uebernehmen() {
+        if (!wartet) return
+        wartet = false
+        val v = mmLesen(text)
+        if (text.isBlank()) aktuellSetzen(null) else if (v != null && gueltig(v)) aktuellSetzen(v)
+    }
+    LaunchedEffect(text, wartet) { if (wartet) { delay(1200); uebernehmen() } }
+    DisposableEffect(m.buchstabe) { onDispose { uebernehmen() } }
     Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp))
         .background(if (gewaehlt) Color(0x33C026D3) else Color.Transparent).antippen(haptik = false) { waehlen() }.padding(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -624,7 +654,7 @@ private fun ModellMassZeile(m: Mass, gewaehlt: Boolean, waehlen: () -> Unit, set
             if (m.messhinweis.isNotBlank()) Text(m.messhinweis, color = f.textLeise, fontSize = 12.sp)
             val stand = when {
                 m.berechnet -> "berechnet" + (if (m.grund.isNotBlank()) ": " + m.grund else "") + " – kommt von der Seite des CAD Skills"
-                m.wert != null -> "gemessen" + (m.schaetzung?.let { " · Schätzung war ≈ ${mm(it)}" } ?: "")
+                m.wert != null -> (if (m.festgelegt) "festgelegt (übernommene Schätzung, nicht gemessen)" else "gemessen") + (m.schaetzung?.let { " · Schätzung ≈ ${mm(it)}" } ?: "")
                 m.schaetzung != null -> "≈ ${mm(m.schaetzung)} ${m.einheit}, aus den Fotos geschätzt – bitte messen"
                 else -> "offen – bitte messen"
             }
@@ -632,11 +662,7 @@ private fun ModellMassZeile(m: Mass, gewaehlt: Boolean, waehlen: () -> Unit, set
             if (ausserhalb) Text("Außerhalb des erwarteten Bereichs" + (m.min?.let { " ab ${mm(it)}" } ?: "") + (m.max?.let { " bis ${mm(it)}" } ?: "") + " ${m.einheit}", color = f.gefahr, fontSize = 12.sp)
         }
         if (m.berechnet) Text((m.wert?.let { mm(it) } ?: "?") + " " + m.einheit, color = farbe, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        else Eingabe(text, { neu ->
-            text = neu
-            val v = mmLesen(neu)
-            if (neu.isBlank()) setzen(null) else if (v != null && gueltig(v)) setzen(v)
-        }, m.einheit, Modifier.width(96.dp).then(if (ungueltig) Modifier.border(1.dp, f.gefahr, RoundedCornerShape(16.dp)) else Modifier), tastatur = KeyboardType.Decimal)
+        else Eingabe(text, { neu -> text = neu; wartet = true }, m.einheit, Modifier.width(96.dp).then(if (ungueltig) Modifier.border(1.dp, f.gefahr, RoundedCornerShape(16.dp)) else Modifier), tastatur = KeyboardType.Decimal)
     }
 }
 
