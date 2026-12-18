@@ -66,7 +66,7 @@ class Svg:
         self.add(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{groesse}" fill="{farbe}" '
                  f'text-anchor="{anker}" dominant-baseline="middle"{w}>{s}</text>')
 
-    def marke(self, x, y, buchstabe, wert, links=False):
+    def marke(self, x, y, buchstabe, wert, links=False, grau=False):
         """Roter Buchstabe im Kreis + Wert daneben (rechts oder links)."""
         if wert is not None:
             bw = 14 * len(wert) + 14
@@ -75,10 +75,11 @@ class Svg:
                      f'height="32" rx="6" fill="#fff" fill-opacity="0.9"/>')
             self.text(x - 28 if links else x + 28, y + 1, wert, 24, "#1546a0", True,
                       "end" if links else "start")
-        self.kreis(x, y, 19, fuell="#c62828", rand="#c62828")
+        rot = "#5f6b7a" if grau else "#c62828"
+        self.kreis(x, y, 19, fuell=rot, rand=rot)
         self.text(x, y + 1, buchstabe, 24, "#fff", True)
 
-    def mass(self, x1, y1, x2, y2, abstand, buchstabe, wert, seite=1, links=False):
+    def mass(self, x1, y1, x2, y2, abstand, buchstabe, wert, seite=1, links=False, grau=False):
         """Maßlinie zwischen zwei Punkten, um 'abstand' px seitlich versetzt."""
         import math
         dx, dy = x2 - x1, y2 - y1
@@ -100,7 +101,7 @@ class Svg:
             self.poly([(px, py), p1, p2], fuell=blau, rand=blau, breite=1)
         mx, my = (a1[0] + a2[0]) / 2, (a1[1] + a2[1]) / 2
         self.marke(mx + nx / abstand * 24 * seite if abstand else mx,
-                   my + ny / abstand * 24 * seite if abstand else my, buchstabe, wert, links)
+                   my + ny / abstand * 24 * seite if abstand else my, buchstabe, wert, links, grau)
 
     def svg(self):
         kopf = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.b}" height="{self.h}" '
@@ -117,14 +118,18 @@ def massblatt(p):
     Ja, Q, K, L = p["J_loch_aussen"], p["Q_loch_innen"], p["K_loch_durchmesser"], p["L_loch_tiefe"]
     Mv, R, N = p["M_loch_vorne_kante"], p["R_loch_hinten_kante"], p["N_loch_versatz_x"]
     J = (Ja + Q) / 2 if Q > 0 else Ja - K          # Mittenabstand (wie in der .scad)
-    M = (Mv + R) / 2 if R > 0 else Mv + K / 2      # Lochmitte von vorne
+    if Mv > 0 and R > 0:                           # Lochmitte von vorne (wie in der .scad)
+        M = (Mv + R) / 2
+    elif R > 0:
+        M = R - K / 2
+    else:
+        M = Mv + K / 2
     ueber, spiel, luft = p["stift_uebermass"], p["stift_spiel"], p["stift_luft_unten"]
 
     W, HH = 1600, 2560
     g = Svg(W, HH)
-    g.text(W / 2, 50, "Türpuffer ohne Stößel – Maßblatt (alle Maße in mm)", 40, fett=True)
-    g.text(W / 2, 98, "Rote Buchstaben mit dem Messschieber messen und so zurückmelden: "
-           "A=…, B=…, C=…", 25, "#444")
+    g.text(W / 2, 50, "Türpuffer ohne Stößel – Technische Zeichnung (Maße in mm)", 40, fett=True)
+    g.text(W / 2, 98, "Rot = mit dem Messschieber gemessen · Grau = daraus berechnet", 25, "#444")
 
     s = min(560 / max(D, 1), 520 / max(B, 1), 14)  # px pro mm
 
@@ -135,7 +140,7 @@ def massblatt(p):
     Y = lambda y: fy - y * s
     g.rechteck(X(-D / 2), Y(H + E), D * s, E * s, fuell="#e8ebef")
     # Schräge der Laschen als Linie
-    for sg in (-1, 1):
+    for sg in (-1, 1) if P > 0 else ():
         xf = sg * (D / 2 - P)
         g.linie(X(xf), Y(H), X(xf), Y(H + E), "#555", 1.5)
     g.rechteck(X(-A / 2), Y(B), A * s, B * s, fuell="#cfd5dd")
@@ -148,22 +153,30 @@ def massblatt(p):
     g.mass(X(-A / 2), Y(B), X(A / 2), Y(B), -40, "A", de(A))
     g.mass(X(-A / 2), Y(B), X(-A / 2), Y(0), (D - A) / 2 * s + 200, "B", de(B), -1)
     g.mass(X(-D / 2), Y(0), X(D / 2), Y(0), 170, "D", de(D))
-    g.mass(X(D / 2), Y(H), X(D / 2), Y(H + E), 40, "E", de(E))
+    g.mass(X(-D / 2), Y(H + E), X(-D / 2), Y(H), 40, "E", de(E), 1, True)
     g.mass(X(N - J / 2 - K / 2), Y(0), X(N + J / 2 + K / 2), Y(0), 110, "J", de(Ja))
     if Q > 0:
         g.mass(X(N - J / 2 + K / 2), Y(M), X(N + J / 2 - K / 2), Y(M), M * s + 55, "Q", de(Q))
-    g.mass(X(N - J / 2), Y(M - K / 2), X(N - J / 2), Y(0), (D / 2 - J / 2 + N) * s + 45, "M", de(Mv), 1, True)
+    else:   # Mitte–Mitte (berechnet) an derselben Stelle wie sonst Q
+        g.mass(X(N - J / 2), Y(M), X(N + J / 2), Y(M), M * s + 55, "S", de(J), grau=True)
+    # vorne–hinten: links vom linken Stift
+    # vorne–hinten: rechts vom rechten Stift
+    xr, lx0 = X(N + J / 2), (D / 2 - J / 2 - N) * s
+    if Mv > 0:
+        g.mass(xr, Y(M - K / 2), xr, Y(0), -(lx0 + 40), "M", de(Mv))
+    else:
+        g.mass(xr, Y(M), xr, Y(0), -(lx0 + 40), "T", de(M), grau=True)
     if R > 0:
-        g.mass(X(N - J / 2), Y(M + K / 2), X(N - J / 2), Y(0), (D / 2 - J / 2 + N) * s + 120, "R", de(R), 1, True)
-    g.text(X(0) + 60, fy + 232, f"berechnet: Mitte–Mitte {de(J)} mm · Lochmitte {de(M)} mm hinter Vorderkante",
+        g.mass(xr, Y(M + K / 2), xr, Y(0), -(lx0 + 135), "R", de(R))
+    g.text(X(0) + 60, fy + 232, f"Stiftmitte zu Stiftmitte {de(J)} mm · Stiftmitte {de(M)} mm hinter der Vorderkante",
            21, "#1546a0", True)
     if H > 0:
         g.mass(X(D / 2), Y(0), X(D / 2), Y(H), -40, "H", de(H))
 
     # ---------- 2) Vorderansicht
-    oy0 = 160
-    g.text(1170, oy0, "2) Vorderansicht (von vorne)", 30, fett=True)
-    cx2, by = 1170, oy0 + 90 + C * s + 40     # Brettlinie
+    oy0 = fy + 300
+    g.text(W / 2, oy0, "2) Vorderansicht (von vorne)", 30, fett=True)
+    cx2, by = W / 2, oy0 + 50 + C * s + 40     # Brettlinie
     X2 = lambda x: cx2 + x * s
     Z2 = lambda z: by - z * s
     # Brett
@@ -182,21 +195,22 @@ def massblatt(p):
         ra, rk = (K + ueber) / 2 * s, (K - spiel) / 2 * s
         g.poly([(lx - rk, Z2(0)), (lx + rk, Z2(0)), (lx + ra, Z2(-lst + 1)), (lx + rk - 2, Z2(-lst)),
                 (lx - rk + 2, Z2(-lst)), (lx - ra, Z2(-lst + 1))], fuell="#9fb7d9", rand="#1546a0", breite=1.5)
-    g.text(X2(0), Z2(0) + (L + 6) * s + 24, "Brett mit den vorhandenen Schraubenlöchern", 20, "#8a6a3a")
+    g.text(X2(0), Z2(0) + (L + 6) * s + 24, "Brett mit den vorhandenen Löchern", 20, "#8a6a3a")
     g.mass(X2(-A / 2), Z2(C), X2(-A / 2), Z2(0), (D - A) / 2 * s + 160, "C", de(C), 1, True)
     g.mass(X2(D / 2 - P), Z2(F), X2(D / 2 - P), Z2(0), -(P * s + 40), "F", de(F), 1)
-    g.mass(X2(-D / 2), Z2(G), X2(-D / 2), Z2(0), 40, "G", de(G), 1, True)
-    g.mass(X2(-D / 2), Z2(F), X2(-D / 2 + P), Z2(F), -45, "P", de(P))
+    if P > 0:
+        g.mass(X2(-D / 2), Z2(G), X2(-D / 2), Z2(0), 40, "G", de(G), 1, True)
+        g.mass(X2(-D / 2), Z2(F), X2(-D / 2 + P), Z2(F), -45, "P", de(P))
     lx = X2(N + J / 2)
     g.mass(lx + K / 2 * s, Z2(0), lx + K / 2 * s, Z2(-L), -50 - (D / 2 - J / 2 - K / 2) * s, "L", de(L), 1)
     lx = X2(N - J / 2)
     g.mass(lx - K / 2 * s, Z2(-L), lx + K / 2 * s, Z2(-L), 40, "K", de(K))
 
     # ---------- 3) Stift-Detail
-    dy0 = max(fy + 290, by + (L + 6) * s + 90)
-    g.text(400, dy0, "3) Dübelstift (wird automatisch berechnet)", 30, fett=True)
-    sd = min(26, 380 / max(lst, 1))
-    sx, sy = 260, dy0 + 50
+    dy0 = 160
+    g.text(1270, dy0, "3) Dübelstift (berechnet)", 30, fett=True)
+    sd = min(26, 300 / max(lst, 1))
+    sx, sy = 1250, dy0 + 70
     ra, rk = (K + ueber) / 2, (K - spiel) / 2
     n_r = max(1, int((lst - p["stift_spitze"] - p["stift_schaft_glatt"]) // p["stift_ring_hoehe"]))
     # Profil (von oben = Lasche nach unten = Spitze), Sägezahn
@@ -215,58 +229,71 @@ def massblatt(p):
     g.rechteck(sx - 4.5 * sd, sy - 1.2 * sd, 9 * sd, 1.2 * sd, fuell="#e8ebef")
     g.poly(pts, fuell="#9fb7d9", rand="#1546a0", breite=2)
     g.text(sx, sy - 0.6 * sd, "Lasche", 20, "#555")
-    tx = sx + 3.2 * sd + 30
+    tx, ty0 = 1040, sy + lst * sd + 50
     zeilen = [
-        f"Kanten-Außenmaß = K + {de(ueber)} = {de(K + ueber)} mm (klemmt)",
+        f"Kanten außen = K + {de(ueber)} = {de(K + ueber)} mm",
         f"Kern = K − {de(spiel)} = {de(K - spiel)} mm",
         f"Länge = L − {de(luft)} = {de(lst)} mm",
         f"{int(p['stift_kanten'])}-kantig, {n_r} Widerhaken-Ringe",
         "Spitze angeschrägt zum Einführen",
     ]
     for i, z in enumerate(zeilen):
-        g.text(tx, sy + 20 + i * 38, z, 23, "#222", anker="start")
+        g.text(tx, ty0 + i * 36, z, 23, "#222", anker="start")
 
-    # ---------- 4) Messtabelle
-    ty = max(sy + lst * sd + 80, sy + 5 * 38 + 80)
-    g.text(W / 2, ty, "4) Messliste – so misst du jeden Wert", 30, fett=True)
+    # ---------- 4) Maßliste
+    ty = by + (L + 6) * s + 100
+    g.text(W / 2, ty, "4) Maßliste", 30, fett=True)
+    GM, BR = "gemessen", "berechnet"
     zeilen = [
-        ("A", "Breite Block", "Block links bis rechts (nicht die Laschen)", A),
-        ("B", "Tiefe Block", "Vorderseite (ohne Stößel!) bis Hinterkante", B),
-        ("C", "Höhe Block", "Brett bis Oberkante Block", C),
-        ("D", "Breite Laschen", "Außenkante linke bis Außenkante rechte Lasche", D),
-        ("E", "Tiefe Lasche", "Lasche vorne bis hinten", E),
-        ("F", "Höhe Lasche", "Brett bis Oberseite Lasche (flacher Teil neben dem Block)", F),
-        ("G", "Höhe Lasche außen", "Brett bis Oberkante ganz außen (unter der Schräge)", G),
-        ("P", "Länge Schräge", "Waagerecht: wo die Schräge beginnt bis Laschenende", P),
-        ("H", "Laschen-Versatz", "Block-Vorderkante bis Laschen-Vorderkante (bündig = 0)", H),
-        ("J", "Löcher außen", "Brett: Außenkante linkes Loch bis Außenkante rechtes Loch", Ja),
-        ("Q", "Löcher innen", "Brett: Innenkante bis Innenkante (die zwei nahen Kanten) *", Q),
-        ("K", "Loch-Ø", "Lochdurchmesser im Brett (Innenmessschenkel)", K),
-        ("L", "Lochtiefe", "Tiefenmaß des Messschiebers ins Loch stecken", L),
-        ("M", "Loch vorne", "Original-Teil: Block-Vorderkante bis VORDERE Kante Laschenloch", Mv),
-        ("R", "Loch hinten", "Original-Teil: Block-Vorderkante bis HINTERE Kante Laschenloch *", R),
+        ("A", "Breite Block", "Block links bis rechts (ohne Laschen)", de(A), GM),
+        ("B", "Tiefe Block", "Glatte Vorderseite bis Hinterkante", de(B), GM),
+        ("C", "Höhe Block", "Brett bis Oberkante Block", de(C), GM),
+        ("D", "Breite Laschen", "Außenkante linke bis Außenkante rechte Lasche", de(D), GM),
+        ("E", "Tiefe Lasche", "Lasche vorne bis hinten", de(E), GM),
+        ("F", "Höhe Lasche", "Brett bis Oberseite Lasche", de(F), GM),
+    ]
+    if P > 0:
+        zeilen += [("G", "Höhe Lasche außen", "Brett bis Oberkante ganz außen", de(G), GM),
+                   ("P", "Länge Schräge", "Beginn der Schräge bis Laschenende", de(P), GM)]
+    zeilen += [("H", "Laschen-Versatz", "Block-Vorderkante bis Laschen-Vorderkante",
+                de(H) if H > 0 else "0 (bündig)", GM if H > 0 else "Vorgabe")]
+    zeilen += [("J", "Löcher außen", "Außenkante linkes bis Außenkante rechtes Loch", de(Ja), GM)]
+    if Q > 0:
+        zeilen += [("Q", "Löcher innen", "Innenkante bis Innenkante", de(Q), GM)]
+    zeilen += [("K", "Loch-Ø", "Lochdurchmesser im Brett", de(K), GM),
+               ("L", "Lochtiefe", "Tiefe der Löcher im Brett", de(L), GM)]
+    if Mv > 0:
+        zeilen += [("M", "Loch vorne", "Vorderkante bis vordere Kante Stift/Loch", de(Mv), GM)]
+    if R > 0:
+        zeilen += [("R", "Loch hinten", "Vorderkante bis hintere Kante Stift/Loch", de(R), GM)]
+    zeilen += [
+        ("S", "Mitte–Mitte", "(J + Q) / 2" if Q > 0 else f"J − K = {de(Ja)} − {de(K)}", de(J), BR),
+        ("T", "Stiftmitte v. vorne", ("(M + R) / 2" if Mv > 0 and R > 0 else
+                                      f"R − K/2 = {de(R)} − {de(K / 2)}" if R > 0 else "M + K/2"), de(M), BR),
+        ("Ø", "Stift außen / Kern", f"K + {de(ueber)} / K − {de(spiel)} (klemmt im Holz)",
+         f"{de(K + ueber)} / {de(K - spiel)}", BR),
+        ("↓", "Stiftlänge", f"L − {de(luft)} (Luft am Lochgrund)", de(lst), BR),
     ]
     zy = ty + 45
     g.add(f'<rect x="60" y="{zy - 24}" width="{W - 120}" height="42" fill="#1546a0"/>')
-    for x, t in ((95, "Bu."), (160, "Was"), (440, "Wie messen"), (1290, "jetzt"), (1420, "dein Wert")):
+    for x, t in ((95, "Bu."), (160, "Was"), (470, "Bedeutung / Rechnung"), (1170, "Maß (mm)"), (1380, "Quelle")):
         g.text(x, zy - 2, t, 22, "#fff", True, "start" if x > 100 else "middle")
-    for i, (bu, was, wie, wert) in enumerate(zeilen):
+    for i, (bu, was, wie, wert, quelle) in enumerate(zeilen):
         y = zy + 44 + i * 46
         if i % 2 == 0:
             g.add(f'<rect x="60" y="{y - 23}" width="{W - 120}" height="46" fill="#f1f4f9"/>')
-        g.kreis(95, y, 16, fuell="#c62828", rand="#c62828")
+        farbe = "#c62828" if quelle == GM else "#5f6b7a"
+        g.kreis(95, y, 16, fuell=farbe, rand=farbe)
         g.text(95, y + 1, bu, 21, "#fff", True)
         g.text(160, y, was, 22, "#222", True, "start")
-        g.text(440, y, wie, 21, "#333", anker="start")
-        g.text(1290, y, de(wert), 22, "#1546a0", True, "start")
-        g.linie(1420, y + 12, 1530, y + 12, "#999", 1.5)
+        g.text(470, y, wie, 21, "#333", anker="start")
+        g.text(1170, y, wert, 23, "#1546a0", True, "start")
+        g.text(1380, y, quelle, 21, farbe, quelle == GM, "start")
     fy2 = zy + 44 + len(zeilen) * 46 + 20
     hinweise = [
-        "* Mitte–Mitte rechnet das Programm selbst: (J + Q) / 2. Q und R sind optional, machen es aber genauer:",
-        "   ohne Q gilt J − K, ohne R gilt M + K/2. Mit beiden Kanten ist der Lochdurchmesser für die Lage egal.",
-        "M und R am ausgebauten Original messen (Schraubenlöcher der Laschen = Lage der Löcher im Brett).",
-        f"N (seitlicher Versatz Loch zu Blockmitte) ist auf {de(N)} gesetzt – nur melden, wenn der Block nicht mittig sitzt.",
-        "Druck: liegend auf der glatten Vorderseite (Datei tuerpuffer_drucklage.stl) – so werden die Stifte bruchfest.",
+        "Stifte: 8-kantig mit Widerhaken-Ringen, Spitze angeschrägt. Zu fest/zu locker: stift_uebermass in der .scad ändern.",
+        "Druck: liegend auf der glatten Vorderseite (tuerpuffer_drucklage.stl), ohne Stützen – so werden die Stifte bruchfest.",
+        "Material: PETG empfohlen, Stifte mit 100 % Füllung bzw. 4–5 Wänden.",
     ]
     for i, h in enumerate(hinweise):
         g.text(70, fy2 + i * 36, h, 21, "#444", anker="start")
