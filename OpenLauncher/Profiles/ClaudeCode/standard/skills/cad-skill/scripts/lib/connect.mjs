@@ -165,6 +165,9 @@ const LAGER = `query($o: String!, $after: String) { warehouse { materials(organi
 
 const SPULEN = `query($o: String!, $after: String) { warehouse { items(organizationId: $o, first: 100, after: $after) {
   pageInfo { hasNextPage endCursor } nodes { remainingWeight empty archived materialUuid } } } }`;
+// Dasselbe mit der eingelegten Spule: Der NFC-Leser im Drucker meldet sie, Connect markiert sie mit loaded und printer.
+const SPULEN_EINGELEGT = `query($o: String!, $after: String) { warehouse { items(organizationId: $o, first: 100, after: $after) {
+  pageInfo { hasNextPage endCursor } nodes { remainingWeight empty archived materialUuid loaded printer { name } } } } }`;
 
 /** Alle Seiten einer GraphQL-Liste unter warehouse.<feld> lesen. */
 async function alleSeiten(t, query, org, feld) {
@@ -202,6 +205,7 @@ async function frischLesen(t) {
   // Das Lager je Organisation für sich: ein Fehler dort kostet nicht die Druckerdaten.
   let lager = [];
   let lagerFehler = "";
+  const eingelegt = new Map(); // Druckername → eingelegte Spule aus dem Lager
   try {
     const ich = await abruf(GRAPHQL, t, { query: "query { authorization { me { organizations { id } } } }" });
     for (const org of ich.data?.authorization?.me?.organizations || []) {
@@ -209,7 +213,14 @@ async function frischLesen(t) {
         const materialien = await alleSeiten(t, LAGER, org.id, "materials");
         let groesste = new Map();
         try {
-          for (const s of await alleSeiten(t, SPULEN, org.id, "items")) {
+          let spulen;
+          try {
+            spulen = await alleSeiten(t, SPULEN_EINGELEGT, org.id, "items");
+          } catch {
+            spulen = await alleSeiten(t, SPULEN, org.id, "items");
+          }
+          for (const s of spulen) {
+            if (s.loaded && s.printer?.name && !s.empty) eingelegt.set(s.printer.name, { materialUuid: s.materialUuid, rest_g: Number(s.remainingWeight) || 0 });
             if (s.archived || s.empty || !s.materialUuid) continue;
             groesste.set(s.materialUuid, Math.max(groesste.get(s.materialUuid) || 0, Number(s.remainingWeight) || 0));
           }
@@ -219,6 +230,7 @@ async function frischLesen(t) {
         for (const n of materialien) {
           if (!n?.material) continue;
           lager.push({
+            uuid: n.material.uuid,
             marke: n.material.brand?.name || "",
             name: n.material.name,
             typ: n.material.type || n.material.abbreviation || "",
@@ -234,6 +246,11 @@ async function frischLesen(t) {
     }
   } catch (e) {
     lagerFehler = e.message;
+  }
+  for (const d of drucker) {
+    const e = eingelegt.get(d.name);
+    const l = e && lager.find((x) => x.uuid === e.materialUuid);
+    if (l) d.eingelegte_spule = { marke: l.marke, name: l.name, typ: l.typ, rest_g: e.rest_g, eigenschaften: l.eigenschaften };
   }
   return { stand: new Date().toISOString(), drucker, lager, lager_gelesen: !lagerFehler || lager.length > 0, lagerFehler };
 }
