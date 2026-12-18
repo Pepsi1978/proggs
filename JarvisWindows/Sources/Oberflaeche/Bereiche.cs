@@ -193,7 +193,7 @@ public sealed class GedaechtnisAnsicht : Decorator
                 Starte(async () =>
                 {
                     // Die Anleitung steht nur nach dem Verbinden frisch da; ist das Handy aus, bleibt der letzte Stand.
-                    try { await McpKlient.Shared.Verbinden(); } catch { }
+                    try { await McpKlient.Shared.Verbinden(nurVomHandy: true); } catch { }
                     regeln = SymbioseBlock(await McpKlient.Shared.Anweisungen());
                     text.Text = regeln.Length == 0 ? "Das Handy-Jarvis ist gerade nicht erreichbar." : regeln;
                 });

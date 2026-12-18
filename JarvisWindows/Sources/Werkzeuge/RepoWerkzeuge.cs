@@ -85,7 +85,7 @@ public static class RepoWerkzeuge
     {
         new LokalesWerkzeug(new WerkzeugDefinition(
             "repo_lesen",
-            $"Jarvis am PC: liest Franks Repo direkt aus ~/proggs, ohne die Grenzen der GitHub-Anbindung. aktion=projekte: oberste Ebene (jeder Ordner ist meist ein Projekt). dateien: alle Dateien eines Ordners (pfad), höchstens 800. datei: Inhalt einer versionierten Datei (pfad; je Aufruf {Zeilen} Zeilen, mit von_zeile weiterlesen). suche: Code-Suche im ganzen Repo oder unter pfad (anfrage), höchstens 200 Treffer. verlauf: letzte Commits, auf Wunsch nur für pfad, mit dem Stand gegenüber GitHub. prs: offene Pull Requests. Mit zweig liest du einen anderen Stand. Gekürzte Ergebnisse sind als gekürzt markiert. Nur lesen.",
+            $"Jarvis am PC: liest Franks Repo direkt aus ~/proggs, ohne die Grenzen der GitHub-Anbindung. aktion=projekte: oberste Ebene (jeder Ordner ist meist ein Projekt). dateien: alle Dateien eines Ordners (pfad; ohne pfad die oberste Ebene wie projekte), höchstens 800. datei: Inhalt einer versionierten Datei (pfad; je Aufruf {Zeilen} Zeilen, mit von_zeile weiterlesen). suche: Code-Suche im ganzen Repo oder unter pfad (anfrage), höchstens 200 Treffer. verlauf: letzte Commits, auf Wunsch nur für pfad, mit dem Stand gegenüber GitHub. prs: offene Pull Requests. Mit zweig liest du einen anderen Stand. Gekürzte Ergebnisse sind als gekürzt markiert. Nur lesen.",
             new JSONObjekt
             {
                 ["type"] = "object",
@@ -103,12 +103,18 @@ public static class RepoWerkzeuge
             {
                 // Ohne Vollzugriff bleibt der Weg über das Handy.
                 if (!Einstellungen.Shared.Vollzugriff) return await McpKlient.Shared.Rufe("repo_lesen", a);
-                var pfad = (a.Text("pfad") ?? "").Replace('\\', '/');
+                // Wie RepoPfad am Handy (1.8.1089): leere und „.“-Glieder fallen weg („/“, „.“, „./Jarvis/“), „..“ bleibt ungültig.
+                var teile = (a.Text("pfad") ?? "").Trim().Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Where(t => t != ".").ToList();
+                var pfad = string.Join("/", teile);
                 var anfrage = a.Text("anfrage") ?? "";
                 var zweig = a.Text("zweig") ?? "";
-                if (pfad.StartsWith('/') || pfad.StartsWith('~') || pfad.StartsWith('-') || pfad.Contains(':') || pfad.Split('/').Contains(".."))
+                if (teile.Contains("..") || pfad.StartsWith('~') || pfad.StartsWith('-') || pfad.Contains(':'))
                     return Fehler("pfad muss relativ zum Repo sein.");
-                if (Tresor.Sperre(pfad, anfrage, zweig) is { } g) return g;
+                // dateien ohne pfad meint die oberste Ebene: wie projekte statt des ganzen Repos.
+                var aktion = a.Text("aktion") ?? "";
+                if (aktion == "dateien" && pfad.Length == 0) aktion = "projekte";
+                // Auch der rohe Pfad (wie am Mac): Bereinigt fehlt ihm der führende Schrägstrich, an dem die Sperre einen absoluten Pfad erkennt.
+                if (Tresor.Sperre(a.Text("pfad"), pfad, anfrage, zweig) is { } g) return g;
                 // zweig wird Argument von git: erst prüfen, sonst ginge eine Option wie --output durch.
                 if (zweig.Length > 0)
                 {
@@ -117,7 +123,7 @@ public static class RepoWerkzeuge
                 }
                 var p = pfad.Length == 0 ? "." : pfad;
                 var mitZweig = zweig.Length > 0;
-                switch (a.Text("aktion") ?? "")
+                switch (aktion)
                 {
                     case "projekte":
                         if (mitZweig) return Text(await Git(20, "ls-tree", "--name-only", zweig), "Leer.");

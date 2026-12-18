@@ -27,7 +27,7 @@ public sealed class McpKlient
     };
     public static readonly IReadOnlySet<string> PrivateWerkzeuge = new HashSet<string>
     {
-        "kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_merken", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
+        "kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
         "gedaechtnis_suchen", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
         "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
         "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen",
@@ -37,6 +37,16 @@ public sealed class McpKlient
     private List<WerkzeugDefinition> werkzeugCache = new();
     private string anweisungen = "";
     private string serverVersion = "";
+    /// <summary>Wann die Vorgaben zuletzt sicher vom Handy selbst kamen. Sie tragen Franks Regeln: Einmal je App-Start geholt, galten am Mac tagelang alte (17.12.2026).</summary>
+    private DateTime anweisungenZeit = DateTime.MinValue;
+    /// <summary>Abrufe überholen sich (Hintergrund und Karte „Regeln“): Übernommen wird nie die Antwort eines älteren als des schon übernommenen.</summary>
+    private int abrufNummer;
+    private int uebernommeneNummer;
+    private bool auffrischenGestoert;
+    /// <summary>Laufendes Auffrischen der Vorgaben: höchstens eins zugleich.</summary>
+    private Task? vorgabenAbruf;
+    /// <summary>Gut 90 KB je Abruf über das Handy: darum seltener als die Werkzeugliste.</summary>
+    private const double AnweisungenAlter = 1800;
     private int naechsteId = 1;
     private string verbundeneAdresse = "";
     private DateTime letzterFehlschlag = DateTime.MinValue;
@@ -64,7 +74,9 @@ public sealed class McpKlient
         public static Fehler Antwort(string t) => new(t);
     }
 
-    private async Task<JSONObjekt> Rpc(string methode, JSONObjekt? parameter = null, double sekunden = 60, CancellationToken ct = default)
+    /// <summary>[nurVomHandy]: Als Stapel gesendet gibt der Relay die Anfrage immer ans Handy weiter (ohne Handy 503). Einzeln beantwortet er
+    /// initialize und tools/list ohne Handy aus seinem Zwischenspeicher, also mit dem alten Stand.</summary>
+    private async Task<JSONObjekt> Rpc(string methode, JSONObjekt? parameter = null, double sekunden = 60, CancellationToken ct = default, bool nurVomHandy = false)
     {
         var a = Adresse;
         if (a.Length == 0 || !Uri.TryCreate(a, UriKind.Absolute, out var url)) throw Fehler.KeineAdresse;
@@ -73,12 +85,12 @@ public sealed class McpKlient
         req.Headers.TryAddWithoutValidation("User-Agent", $"JarvisWindows/{AppInfo.Version}");
         var rumpf = new JSONObjekt { ["jsonrpc"] = "2.0", ["id"] = Interlocked.Increment(ref naechsteId) - 1, ["method"] = methode };
         if (parameter != null) rumpf["params"] = parameter;
-        req.Content = GehirnNetz.JsonInhalt(rumpf);
+        req.Content = GehirnNetz.JsonInhalt(nurVomHandy ? new List<object?> { rumpf } : rumpf);
         var (code, daten) = await GehirnNetz.Anfrage(req, sekunden, ct);
         var text = Encoding.UTF8.GetString(daten);
         if (code != 200) throw Fehler.Http(code, text);
         // Antwort kann JSON oder ein einzelnes SSE-Ereignis sein.
-        var json = JSON.Objekt(daten);
+        var json = nurVomHandy ? (JSON.Wert(daten) as List<object?>)?.FirstOrDefault() as JSONObjekt : JSON.Objekt(daten);
         if (json == null)
         {
             var z = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault(l => l.StartsWith("data:", StringComparison.Ordinal));
@@ -89,17 +101,55 @@ public sealed class McpKlient
         return json.Obj("result") ?? new JSONObjekt();
     }
 
-    public async Task Verbinden(CancellationToken ct = default)
+    /// <summary>Vorgaben und Version holen. Ohne [nurVomHandy] darf der letzte Stand des Relays kommen (Handy aus): nur, solange noch keiner da ist,
+    /// denn er kann älter sein als der vorhandene; er zählt nicht als frisch.</summary>
+    public async Task Verbinden(CancellationToken ct = default, bool nurVomHandy = false)
     {
+        string ziel;
+        int nummer;
+        lock (schloss) { ziel = verbundeneAdresse; nummer = ++abrufNummer; }
         var r = await Rpc("initialize", new JSONObjekt
         {
             ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JSONObjekt(),
             ["clientInfo"] = new JSONObjekt { ["name"] = "JarvisWindows", ["version"] = AppInfo.Version },
-        }, 20, ct);
+        }, 20, ct, nurVomHandy);
+        int laenge;
         lock (schloss)
         {
-            anweisungen = r.Text("instructions") ?? "";
+            // Inzwischen anderer Relay oder schon eine neuere Antwort da: verwerfen.
+            if (ziel != verbundeneAdresse || nummer <= uebernommeneNummer) return;
+            uebernommeneNummer = nummer;
             serverVersion = r.Obj("serverInfo")?.Text("version") ?? "";
+            // Eine leere Antwort löscht den vorhandenen Stand nicht.
+            var neu = r.Text("instructions");
+            if (string.IsNullOrEmpty(neu) || neu == anweisungen) return;
+            laenge = anweisungen.Length == 0 ? -1 : neu.Length;
+            anweisungen = neu;
+        }
+        if (laenge >= 0) Log("system", $"Vorgaben des Handys aufgefrischt ({laenge} Zeichen)");
+    }
+
+    /// <summary>Scheitert das Auffrischen, gilt der alte Stand weiter, und der nächste Lauf versucht es erneut.</summary>
+    private async Task VorgabenAuffrischen(CancellationToken ct)
+    {
+        // Vorher gestempelt: Ändert sich währenddessen eine Regel oder die Adresse (beides setzt die Zeit zurück), bleibt es fällig.
+        lock (schloss) anweisungenZeit = DateTime.Now;
+        try
+        {
+            await Verbinden(ct, nurVomHandy: true);
+            lock (schloss) auffrischenGestoert = false;
+        }
+        catch (Exception ex)
+        {
+            bool zuMelden;
+            lock (schloss)
+            {
+                anweisungenZeit = DateTime.MinValue;
+                // Nur der Beginn einer Störung: Ein ausgeschaltetes Handy flutet das Logbuch nicht.
+                zuMelden = !auffrischenGestoert && !ct.IsCancellationRequested;
+                auffrischenGestoert = true;
+            }
+            if (zuMelden) Log("system", $"Vorgaben des Handys nicht aufgefrischt, der alte Stand gilt weiter: {GehirnNetz.Beschreibung(ex)}");
         }
     }
 
@@ -114,6 +164,7 @@ public sealed class McpKlient
             {
                 werkzeugCache = new();
                 anweisungen = "";
+                anweisungenZeit = DateTime.MinValue;
                 verbundeneAdresse = a;
                 letzterFehlschlag = DateTime.MinValue;
                 fehlschlaegeInFolge = 0;
@@ -145,9 +196,9 @@ public sealed class McpKlient
     {
         try
         {
-            bool ohneAnweisungen;
-            lock (schloss) ohneAnweisungen = anweisungen.Length == 0;
-            if (ohneAnweisungen) await Verbinden(ct);
+            bool ersterAbruf;
+            lock (schloss) ersterAbruf = anweisungen.Length == 0;
+            if (ersterAbruf) await Verbinden(ct);
             var r = await Rpc("tools/list", null, 30, ct);
             var liste = new List<WerkzeugDefinition>();
             foreach (var t in r.Objekte("tools"))
@@ -159,7 +210,7 @@ public sealed class McpKlient
                 liste.Add(new WerkzeugDefinition(n, t.Text("description") ?? "", schema));
             }
             liste.Sort((x, y) => string.CompareOrdinal(x.Name, y.Name));
-            string version;
+            bool faellig;
             lock (schloss)
             {
                 if (liste.Count > 0)
@@ -168,8 +219,26 @@ public sealed class McpKlient
                     letzterFehlschlag = DateTime.MinValue;
                     fehlschlaegeInFolge = 0;
                 }
-                version = serverVersion;
+                // Meldet der Relay das Handy als weg, liefe der Stapel nur in sein Zeitlimit: dann beim nächsten Lauf.
+                faellig = !ersterAbruf && !handyWeg && anweisungen.Length > 0 && (DateTime.Now - anweisungenZeit).TotalSeconds >= AnweisungenAlter;
             }
+            // Nach der Liste und abgekoppelt, damit nichts darauf wartet (Hintergrundschleife, „Verbindung testen“, erste Frage).
+            // Der erste Abruf kann aus dem Relay stammen: Der nächste Lauf holt ihn vom Handy nach.
+            // Eigene Fehlerbehandlung: Ein gescheitertes Auffrischen zählt nie als Fehlschlag der Werkzeugliste.
+            if (faellig)
+                lock (schloss)
+                    if (vorgabenAbruf == null)
+                        vorgabenAbruf = Task.Run(async () =>
+                        {
+                            try { await VorgabenAuffrischen(default); }
+                            finally { lock (schloss) vorgabenAbruf = null; }
+                        });
+            bool ohneAnweisungen;
+            lock (schloss) ohneAnweisungen = anweisungen.Length == 0;
+            // Wechselte der Relay mitten im Lauf: nicht bis zum nächsten ohne Franks Regeln arbeiten.
+            if (ohneAnweisungen) { try { await Verbinden(ct); } catch { } }
+            string version;
+            lock (schloss) version = serverVersion;
             Log("system", $"Handy-Jarvis verbunden: {liste.Count} Werkzeuge ({version})");
         }
         catch (Exception ex)
@@ -248,6 +317,8 @@ public sealed class McpKlient
     private static bool NurLesend(string name)
         => name.EndsWith("_lesen", StringComparison.Ordinal) || name is "jarvis_kontext" or "gedaechtnis_suchen" or "web_suche" or "ablage_datei" or "ablage_struktur" or "vorgaenge";
 
+    private static readonly HashSet<string> AendertVorgaben = new() { "jarvis_merken", "jarvis_vergessen", "jarvis_gemerktes_verdichten", "jarvis_langzeitkontext_ersetzen" };
+
     /// <summary>Diese Werkzeuge erzeugen am Handy einen Ablage-Eintrag: Er soll trotzdem als vom Laptop gelten.</summary>
     private static readonly HashSet<string> LegtInAblage = new() { "ablage_schreiben", "ablage_datei_speichern", "bild_erzeugen", "in_ablage_uebernehmen" };
 
@@ -299,6 +370,8 @@ public sealed class McpKlient
         // Die Liste kommt vom Handy, weil sie auch Vorläufiges zeigt. Ist es aus, reicht die eigene Kopie der Ablage.
         if (nurListe) e = AblageAbgleich.Shared.ListeMit(e);
         if (!NurLesend(name)) await KontextVerwerfen();
+        // Am PC geänderte Regeln stehen auch in den Vorgaben: Der nächste Lauf holt sie frisch. Auch nach einem Fehler: Vielleicht ging nur die Antwort verloren.
+        if (AendertVorgaben.Contains(name)) lock (schloss) anweisungenZeit = DateTime.MinValue;
         var ms = (int)(DateTime.Now - start).TotalMilliseconds;
         // Das Logbuch soll die App verbessern, nicht das Leben mitschreiben: Private Inhalte nur als Länge, Dateiabrufe nur bei Fehlern.
         if (name != "ablage_datei" || e.Fehler)
