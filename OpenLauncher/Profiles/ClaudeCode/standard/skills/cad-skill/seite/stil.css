@@ -93,6 +93,10 @@ main {
 .karte h2 { margin: 0 0 4px; font-size: 1.02rem; }
 .erklaerung { margin: 0 0 10px; color: var(--leise); font-size: 0.9rem; }
 
+#jarvis { margin: 0 0 10px; padding: 8px 10px; border-radius: 9px; font-size: 0.86rem; }
+#jarvis.verbunden { background: var(--mass-hell); color: var(--text); }
+#jarvis.getrennt { border: 1px solid var(--warn); color: var(--warn); }
+
 .zeile {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 132px;

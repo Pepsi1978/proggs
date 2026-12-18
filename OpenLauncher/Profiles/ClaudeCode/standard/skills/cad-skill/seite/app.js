@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import Module from "./vendor/manifold.js";
-import { eingabenFuer, istAbgeleitet, linienVon, modellBauen, werteBerechnen, zahlLesen, zahlText } from "./kern.js";
+import { eingabenFuer, istAbgeleitet, linienVon, modellBauen, werteBerechnen, zahlLesen, zahlText, zusammenfuehren } from "./kern.js";
 
 const $ = (id) => document.getElementById(id);
 const neu = (tag, klasse, text) => {
@@ -21,6 +21,8 @@ const z = {
   gemessen: new Set(),
   geloest: new Set(),
   namen: {}, // Buchstabe → Name des Maßes zum Zeitpunkt der Eingabe
+  zeiten: {}, // Buchstabe → Zeitpunkt der letzten Eingabe (Millisekunden); der neuere Stand gewinnt beim Abgleich
+  vomHandy: [], // Buchstaben, die beim letzten Abgleich aus Jarvis übernommen wurden
   werte: {},
   netz: null,
   fehler: [],
@@ -317,6 +319,7 @@ function formularBauen() {
           z.eingaben[m.id] = Math.round(z.werte[m.id] * 100) / 100;
           z.namen[m.id] = m.name;
         }
+        z.zeiten[m.id] = Date.now();
         geaendert();
         if (!warFrei) feld.focus();
       });
@@ -340,6 +343,7 @@ function formularBauen() {
       z.eingaben[m.id] = v;
       z.gemessen.add(m.id);
       z.namen[m.id] = m.name;
+      z.zeiten[m.id] = Date.now();
       geaendert();
     });
     feld.addEventListener("focus", () => hervorheben(m.id));
@@ -539,7 +543,29 @@ function geaendert() {
 }
 
 function speicherDaten() {
-  return { werte: z.eingaben, gemessen: [...z.gemessen], geloest: [...z.geloest], namen: z.namen };
+  return { werte: z.eingaben, gemessen: [...z.gemessen], geloest: [...z.geloest], namen: z.namen, zeiten: z.zeiten };
+}
+
+/** Übernimmt einen Stand vom Helfer (Datei oder Handy): je Buchstabe gilt der neuere Zeitstempel, bei Gleichstand der vom Helfer. */
+function standUebernehmen(gespeichert) {
+  const d = zusammenfuehren(speicherDaten(), gespeichert || {});
+  z.eingaben = d.werte;
+  z.gemessen = new Set(d.gemessen);
+  z.geloest = new Set(d.geloest);
+  z.namen = d.namen;
+  z.zeiten = d.zeiten;
+}
+
+/** Zeile zum Abgleich mit Jarvis über den Maßfeldern; ohne DRUCKER-ID im Projekt bleibt sie weg. */
+function jarvisAnzeigen() {
+  const j = z.stand?.jarvis;
+  const e = $("jarvis");
+  e.hidden = !j?.aktiv;
+  if (!j?.aktiv) return;
+  e.className = j.verbunden ? "verbunden" : "getrennt";
+  e.textContent = j.verbunden
+    ? "Abgleich mit Jarvis läuft: Eingaben hier und im Handy gelten beide, der zuletzt eingetragene Wert zählt."
+    : `Kein Abgleich mit Jarvis: ${j.meldung || "Das Handy antwortet nicht."} Es gelten die Werte dieser Seite.`;
 }
 
 function speichern() {
@@ -554,12 +580,36 @@ $("senden").addEventListener("click", async () => {
     statusAktualisieren();
     return;
   }
-  clearTimeout(rechenUhr);
-  rechnen();
-  if (!z.netz || z.fehler.length || zuGross()) return;
   z.sendet = true;
   z.ergebnis = null;
+  z.vomHandy = [];
   statusAktualisieren();
+  // Zuerst abgleichen: Was Frank eben noch im Handy eingetragen hat, gehört in das Modell, das gedruckt wird.
+  clearTimeout(speicherUhr);
+  let jarvisHinweis = "";
+  try {
+    const vorher = JSON.stringify(aktiv().werte);
+    const r = await fetch("api/abgleich", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(speicherDaten()) });
+    if (r.ok) {
+      z.stand = await r.json();
+      standUebernehmen(z.stand.gespeichert);
+      jarvisAnzeigen();
+      const a = aktiv().werte;
+      const alt = JSON.parse(vorher);
+      z.vomHandy = z.modul.masse.map((m) => m.id).filter((id) => a[id] !== alt[id]);
+      if (z.vomHandy.length) jarvisHinweis = ` Aus dem Handy übernommen: ${z.vomHandy.join(", ")}.`;
+      else if (z.stand.jarvis?.aktiv && !z.stand.jarvis.verbunden) jarvisHinweis = " Jarvis war nicht erreichbar, es gelten die Werte dieser Seite.";
+    }
+  } catch {
+    // Ohne Antwort des Helfers scheitert gleich auch das Senden und meldet das.
+  }
+  clearTimeout(rechenUhr);
+  rechnen();
+  if (!z.netz || z.fehler.length || zuGross()) {
+    z.sendet = false;
+    statusAktualisieren();
+    return;
+  }
   try {
     const n = z.netz;
     const kopf = new TextEncoder().encode(JSON.stringify({ ...speicherDaten(), punkte: n.positionen.length / 3, dreiecke: n.dreiecke.length / 3 }));
@@ -572,6 +622,7 @@ $("senden").addEventListener("click", async () => {
     const antwort = await fetch("api/senden", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: puffer });
     z.ergebnis = await antwort.json();
     if (typeof z.ergebnis?.meldung !== "string") z.ergebnis = { ok: false, meldung: "Die Übergabe ist fehlgeschlagen." };
+    else if (z.ergebnis.ok) z.ergebnis.meldung += jarvisHinweis;
   } catch {
     z.ergebnis = { ok: false, meldung: "Die Übergabe ist fehlgeschlagen: Der Helfer antwortet nicht." };
   }
@@ -605,10 +656,12 @@ async function start() {
     z.gemessen = new Set(g.gemessen || []);
     z.geloest = new Set(g.geloest || []);
     z.namen = g.namen && typeof g.namen === "object" ? { ...g.namen } : {};
+    z.zeiten = g.zeiten && typeof g.zeiten === "object" ? { ...g.zeiten } : {};
     $("fassung").textContent = `CAD Skill ${z.stand.skillVersion}`;
     await modellLaden();
     druckAnzeigen();
     fotosAnzeigen();
+    jarvisAnzeigen();
     rechnen();
   } catch (e) {
     $("meldung").className = "fehler";
@@ -622,8 +675,17 @@ async function start() {
       const modellNeu = neuerStand.modellStand !== z.stand.modellStand;
       const auftragNeu = neuerStand.auftragStand !== z.stand.auftragStand || neuerStand.druckBereit !== z.stand.druckBereit;
       const warGetrennt = z.getrennt;
+      const fernNeu = neuerStand.fernZaehler !== z.stand.fernZaehler;
       z.getrennt = false;
       z.stand = neuerStand;
+      jarvisAnzeigen();
+      if (fernNeu && !z.sendet) {
+        // Im Handy wurde etwas eingetragen: übernehmen, Felder und Modell nachführen.
+        standUebernehmen(neuerStand.gespeichert);
+        z.ergebnis = null;
+        z.bestaetigt = false;
+        if (!modellNeu) rechnen();
+      }
       if (modellNeu) {
         try {
           await modellLaden();

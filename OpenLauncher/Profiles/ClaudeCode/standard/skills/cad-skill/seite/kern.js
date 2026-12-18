@@ -45,6 +45,37 @@ export function eingabenFuer(masse, gespeichert = {}) {
   return { werte, gemessen, geloest };
 }
 
+/** Gleiche Bedeutung trotz anderer Schreibweise („Außen-Durchmesser“ = „Außendurchmesser“), wie in Jarvis. */
+export function bedeutung(name) {
+  return String(name ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * Führt zwei gespeicherte Stände zusammen: Je Buchstabe gilt der Stand mit dem neueren Zeitstempel,
+ * bei gleichem Zeitstempel der aus `neu`. Ein Stand besteht aus werte, gemessen, geloest, namen, zeiten.
+ * So überschreibt keine Seite (diese Seite, der Helfer, Jarvis auf dem Handy) eine neuere Eingabe der anderen.
+ */
+export function zusammenfuehren(alt = {}, neu = {}) {
+  const feld = (o, k) => (o[k] && typeof o[k] === "object" ? o[k] : {});
+  const liste = (o, k) => (Array.isArray(o[k]) ? o[k] : []);
+  const ids = new Set();
+  for (const o of [alt, neu]) for (const id of [...Object.keys(feld(o, "werte")), ...Object.keys(feld(o, "zeiten")), ...liste(o, "gemessen"), ...liste(o, "geloest")]) ids.add(id);
+  const aus = { werte: {}, gemessen: [], geloest: [], namen: {}, zeiten: {} };
+  for (const id of ids) {
+    const zAlt = Number(feld(alt, "zeiten")[id]) || 0, zNeu = Number(feld(neu, "zeiten")[id]) || 0;
+    const kenntNeu = id in feld(neu, "werte") || id in feld(neu, "zeiten") || liste(neu, "gemessen").includes(id) || liste(neu, "geloest").includes(id);
+    const q = zNeu > zAlt || (zNeu === zAlt && kenntNeu) ? neu : alt;
+    const wert = feld(q, "werte")[id];
+    if (Number.isFinite(wert)) aus.werte[id] = wert;
+    if (liste(q, "gemessen").includes(id)) aus.gemessen.push(id);
+    if (liste(q, "geloest").includes(id)) aus.geloest.push(id);
+    if (typeof feld(q, "namen")[id] === "string") aus.namen[id] = feld(q, "namen")[id];
+    const zeit = Math.max(zAlt, zNeu);
+    if (zeit > 0) aus.zeiten[id] = zeit;
+  }
+  return aus;
+}
+
 /**
  * Rechnet aus den eingegebenen Werten alle Maße aus.
  * - Gemessene Maße: Eingabe, sonst der Startwert aus der Modelldatei.

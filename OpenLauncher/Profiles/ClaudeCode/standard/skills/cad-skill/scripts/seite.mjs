@@ -10,8 +10,10 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { dreimf } from "./lib/dreimf.mjs";
-import { auftragLesen, dateiStand, kurzname, modellLaden, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
+import { zusammenfuehren } from "../seite/kern.js";
+import { abgleichStarten, hatDruckerId } from "./lib/abgleich.mjs";
+import { druckdatei } from "./lib/druckdatei.mjs";
+import { auftragLesen, dateiStand, modellLaden, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
 import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen, PROJEKTE } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
@@ -20,6 +22,9 @@ const portWunsch = Number(args[args.indexOf("--port") + 1]) || 8756;
 const angabe = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--port");
 
 const LEERLAUF_MS = 6 * 60 * 60 * 1000;
+// Projekte aus dem Drucker-Skill im Handy: Der Helfer bleibt drei Tage nach der letzten Änderung wach,
+// damit Franks Eingaben im Handy auch dann ankommen, wenn am Rechner niemand die Seite offen hat.
+const LEERLAUF_JARVIS_MS = 72 * 60 * 60 * 1000;
 const MAX_KOERPER = 96 * 1024 * 1024;
 
 function zustandsDatei(ordner) {
@@ -91,6 +96,16 @@ async function aufrufer() {
   const url = `http://127.0.0.1:${zustand.port}/${zustand.token}/`;
   console.log(`SEITE: ${url}`);
   console.log("Die Seite lädt Änderungen an modell.mjs und auftrag.json von selbst nach.");
+  if (hatDruckerId(ordner)) {
+    // Projekt aus dem Drucker-Skill im Handy: Modell und Maße sofort an Jarvis schicken und das Ergebnis melden.
+    try {
+      const r = await fetch(`${url}api/abgleich?voll=1`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(120000) });
+      const j = (await r.json()).jarvis || {};
+      console.log(j.verbunden ? "JARVIS: Modell und Maße sind im Handy angekommen. Der Abgleich läuft, solange die Seite gestartet ist." : `JARVIS: nicht abgeglichen. ${j.meldung || "Keine Antwort."}`);
+    } catch {
+      console.log("JARVIS: nicht abgeglichen. Der Helfer hat nicht rechtzeitig geantwortet.");
+    }
+  }
   if (!schalter.has("--kein-browser")) browserOeffnen(url);
 }
 
@@ -117,6 +132,29 @@ function helfer() {
   const token = crypto.randomBytes(12).toString("hex");
   let letzterZugriff = Date.now();
   let bettCache = { kennung: "", bett: { x: 250, y: 220, z: 270, mitte: [125, 110] }, fehler: null, zeit: 0 };
+  let fernZaehler = 0; // zählt hoch, sobald Werte aus dem Handy übernommen wurden; die Seite lädt dann nach
+  let letzteAenderung = 0;
+  let abgleichUhr = null;
+  const abgleich = abgleichStarten({
+    ordner,
+    seiteUrl: () => `http://127.0.0.1:${port}/${token}/`,
+    beiAenderung: () => {
+      fernZaehler++;
+      letzteAenderung = letzterZugriff = Date.now();
+    },
+  });
+  /** Nächste Abgleichrunde: zügig, solange jemand arbeitet, sonst selten (jeder Aufruf steht im Logbuch des Handys). */
+  const abgleichPlanen = (ms) => {
+    clearTimeout(abgleichUhr);
+    abgleichUhr = setTimeout(async () => {
+      const z = await abgleich.runde();
+      // Takt: 10 Sekunden, solange jemand arbeitet (Seite offen oder Änderung in den letzten 10 Minuten),
+      // danach 30 Sekunden, nach einer Stunde Ruhe 2 Minuten.
+      const ruhe = Date.now() - Math.max(letzterZugriff, letzteAenderung);
+      abgleichPlanen(!z.aktiv ? 15000 : !z.verbunden ? 60000 : ruhe < 600000 ? 10000 : ruhe < 3600000 ? 30000 : 120000);
+    }, ms);
+    abgleichUhr.unref?.();
+  };
 
   const antwort = (res, code, daten, typ = "application/json; charset=utf-8") => {
     const body = Buffer.isBuffer(daten) || typeof daten === "string" ? daten : JSON.stringify(daten);
@@ -187,6 +225,8 @@ function helfer() {
       druckFehler: passt ? bettCache.fehler : null,
       bett: bettCache.bett,
       gespeichert: werteLesen(ordner),
+      fernZaehler,
+      jarvis: (({ aktiv, verbunden, meldung, zeit }) => ({ aktiv, verbunden, meldung, zeit }))(abgleich.zustand()),
       fotos: fotos(),
     };
   };
@@ -197,7 +237,12 @@ function helfer() {
     const liste = (l) => (Array.isArray(l) ? l.filter((k) => typeof k === "string" && /^[A-Z]{1,2}$/.test(k)) : []);
     const namen = {};
     for (const [k, v] of Object.entries(d.namen && typeof d.namen === "object" ? d.namen : {})) if (/^[A-Z]{1,2}$/.test(k) && typeof v === "string") namen[k] = v.slice(0, 200);
-    jsonSchreiben(path.join(ordner, "werte.json"), { werte: zahlen, gemessen: liste(d.gemessen), geloest: liste(d.geloest), namen, stand: new Date().toISOString() });
+    const zeiten = {};
+    for (const [k, v] of Object.entries(d.zeiten && typeof d.zeiten === "object" ? d.zeiten : {})) if (/^[A-Z]{1,2}$/.test(k) && Number.isFinite(v) && v > 0) zeiten[k] = Math.round(v);
+    // Mit dem vorhandenen Stand zusammenführen: Ein inzwischen aus dem Handy übernommener, neuerer Wert bleibt.
+    const neu = zusammenfuehren(werteLesen(ordner), { werte: zahlen, gemessen: liste(d.gemessen), geloest: liste(d.geloest), namen, zeiten });
+    jsonSchreiben(path.join(ordner, "werte.json"), { ...neu, stand: new Date().toISOString() });
+    letzteAenderung = Date.now();
   };
 
   /** Nimmt das auf der Seite angezeigte Netz entgegen, schreibt die Projektdatei und öffnet PrusaSlicer. */
@@ -216,13 +261,10 @@ function helfer() {
     for (let i = 0; i < dreiecke.length; i++) if (dreiecke[i] >= nP) throw new Error("Das Modell enthält ungültige Dreiecke.");
 
     werteSpeichern(kopf);
-    const auftrag = auftragLesen(ordner);
-    const cfg = await einstellungenErzeugen(auftrag);
-    const bett = bettAus(cfg.werte);
-    const modul = await modellLaden(ordner);
-    const name = modul.name || auftrag.name || path.basename(ordner);
-    const ziel = path.join(ordner, `${kurzname(name)}.3mf`);
-    fs.writeFileSync(ziel, dreimf({ name, positionen, dreiecke, bettMitte: bett.mitte, einstellungenIni: cfg.text }));
+    const d = await druckdatei(ordner, await modellLaden(ordner), { positionen, dreiecke });
+    const ziel = path.join(ordner, d.dateiname);
+    fs.writeFileSync(ziel, d.inhalt);
+    abgleichPlanen(300); // dieselbe Datei geht gleich auch an Jarvis
     if (process.env.CAD_SKILL_NICHT_OEFFNEN !== "1") await oeffnen(ziel);
     return { ok: true, datei: ziel, meldung: "PrusaSlicer ist geöffnet. Bitte kurz kontrollieren und auf „Jetzt slicen“ klicken." };
   };
@@ -257,7 +299,18 @@ function helfer() {
         const roh = await koerper(req);
         if (pfad === "api/werte") {
           werteSpeichern(JSON.parse(roh.toString("utf8")));
+          abgleichPlanen(2500); // kurz warten, bis die Eingabe fertig ist, dann an Jarvis weitergeben
           return antwort(res, 200, { ok: true });
+        }
+        if (pfad === "api/abgleich") {
+          // Vor der Übergabe an PrusaSlicer (und beim Start): jetzt holen, was im Handy eingetragen wurde.
+          const d = roh.length ? JSON.parse(roh.toString("utf8")) : {};
+          if (d && typeof d.werte === "object" && d.werte) werteSpeichern(d);
+          const voll = url.searchParams.get("voll") === "1";
+          const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+          await Promise.race([abgleich.runde(voll ? {} : { nurHolen: true }), warte(voll ? 110000 : 10000)]);
+          abgleichPlanen(voll ? 10000 : 300);
+          return antwort(res, 200, await standDaten());
         }
         if (pfad === "api/senden") {
           try {
@@ -286,6 +339,7 @@ function helfer() {
   server.on("listening", () => {
     jsonSchreiben(zustandsDatei(ordner), { pid: process.pid, port, token, gestartet: new Date().toISOString() });
     console.log(new Date().toISOString(), `Seite läuft auf Port ${port}`);
+    abgleichPlanen(1500);
   });
   server.listen(port, "127.0.0.1");
 
@@ -297,7 +351,8 @@ function helfer() {
   process.on("SIGTERM", aufraeumen);
   process.on("SIGINT", aufraeumen);
   setInterval(() => {
-    if (Date.now() - letzterZugriff > LEERLAUF_MS) aufraeumen();
+    const grenze = abgleich.zustand().aktiv ? LEERLAUF_JARVIS_MS : LEERLAUF_MS;
+    if (Date.now() - Math.max(letzterZugriff, letzteAenderung) > grenze) aufraeumen();
   }, 60000).unref?.();
 }
 

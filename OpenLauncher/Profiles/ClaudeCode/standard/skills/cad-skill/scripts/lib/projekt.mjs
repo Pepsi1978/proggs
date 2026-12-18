@@ -21,6 +21,11 @@ export async function geometrie() {
   return wasmCache;
 }
 
+/** Lädt den Geometriekern beim nächsten Gebrauch frisch (er gibt Speicher nicht von selbst frei). */
+export function geometrieVerwerfen() {
+  wasmCache = null;
+}
+
 /** Findet den Projektordner: voller Pfad oder Name unter dem Standardordner. */
 export function projektOrdner(angabe) {
   if (!angabe) throw new Error("Bitte den Projektordner angeben.");
@@ -75,6 +80,7 @@ export function werteLesen(ordner) {
     gemessen: Array.isArray(d.gemessen) ? d.gemessen : [],
     geloest: Array.isArray(d.geloest) ? d.geloest : [],
     namen: d.namen && typeof d.namen === "object" ? d.namen : {},
+    zeiten: d.zeiten && typeof d.zeiten === "object" ? d.zeiten : {},
   };
 }
 

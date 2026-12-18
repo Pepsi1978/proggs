@@ -71,6 +71,29 @@ export function zip(dateien) {
 const xml = (s) => String(s).replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]);
 const zahl = (v) => String(Math.round(v * 1e5) / 1e5);
 
+/** Grenzen des Netzes in X und Y sowie die tiefste Stelle. */
+function grenzen(positionen) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity;
+  for (let i = 0; i < positionen.length; i += 3) {
+    const x = positionen[i], y = positionen[i + 1], z = positionen[i + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+  }
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, minZ };
+}
+
+/**
+ * Weg vom Koordinatensystem der Modelldatei zur Lage in der Projektdatei (mittig auf dem Bett, Unterseite auf Z = 0).
+ * Ein Punkt p der Modelldatei liegt in der Projektdatei bei p + verschiebung.
+ */
+export function lageVerschiebung(positionen, bettMitte) {
+  const g = grenzen(positionen);
+  return [bettMitte[0] - g.cx, bettMitte[1] - g.cy, -g.minZ];
+}
+
 /**
  * Baut die Projektdatei.
  * @param name Anzeigename des Objekts
@@ -81,17 +104,8 @@ const zahl = (v) => String(Math.round(v * 1e5) / 1e5);
  */
 export function dreimf({ name, positionen, dreiecke, bettMitte, einstellungenIni }) {
   const anzahl = positionen.length / 3;
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity;
-  for (let i = 0; i < anzahl; i++) {
-    const x = positionen[i * 3], y = positionen[i * 3 + 1], z = positionen[i * 3 + 2];
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-    if (z < minZ) minZ = z;
-  }
   // Netz um die eigene Mitte legen und auf Z = 0 stellen, die Lage auf dem Bett kommt über die Verschiebung.
-  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const { cx, cy, minZ } = grenzen(positionen);
   const punkte = new Array(anzahl);
   for (let i = 0; i < anzahl; i++)
     punkte[i] = `     <vertex x="${zahl(positionen[i * 3] - cx)}" y="${zahl(positionen[i * 3 + 1] - cy)}" z="${zahl(positionen[i * 3 + 2] - minZ)}"/>`;
