@@ -1,0 +1,13 @@
+{
+ "quelle": "fea3d3e5ce38cc3b74c2373985e786fd102507d9",
+ "plattform": "windows",
+ "titel": "Jarvis: Update-Zentrale-Läufe vom Handy zählen als Handy-Auftrag am Mac für die Fernwartungs-Rückfragen (1.8.1088)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-18T13:25:30+01:00"
+}
