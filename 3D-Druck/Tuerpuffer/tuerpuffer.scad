@@ -1,6 +1,6 @@
 // =====================================================================
 //  Türpuffer / Türstopper – parametrische CAD-Vorlage (OpenSCAD)
-//  Version 1.1.0 · Stand 18.12.2026, 11:43 Uhr
+//  Version 1.2.0 · Stand 18.12.2026, 12:22 Uhr
 //
 //  Nachbau des grauen Doppel-Türdämpfers, aber:
 //   - vorne OHNE die zwei Stößel (glatte Front, massiver Block)
@@ -17,25 +17,25 @@
 // =====================================================================
 
 /* [Gehäuse – der lange Block] */
-A_gehaeuse_breite   = 20.0;  // A  SCHÄTZUNG  Breite des Blocks (links–rechts)
-B_gehaeuse_tiefe    = 45.0;  // B  SCHÄTZUNG  Länge des Blocks (vorne–hinten), OHNE Stößel
-C_gehaeuse_hoehe    = 13.0;  // C  SCHÄTZUNG  Höhe des Blocks (Brett bis Oberkante)
+A_gehaeuse_breite   = 24.57;  // A  GEMESSEN  Breite des Blocks (links–rechts)
+B_gehaeuse_tiefe    = 36.52;  // B  GEMESSEN  Länge des Blocks (vorne–hinten), OHNE Stößel
+C_gehaeuse_hoehe    = 14.11;  // C  GEMESSEN  Höhe des Blocks (Brett bis Oberkante)
 
 /* [Laschen – die zwei Füße mit den Schrauben] */
-D_laschen_breite    = 42.0;  // D  SCHÄTZUNG  Gesamtbreite über beide Laschen (außen–außen)
-E_laschen_tiefe     = 11.0;  // E  SCHÄTZUNG  Tiefe einer Lasche (vorne–hinten)
-F_laschen_hoehe     =  4.5;  // F  SCHÄTZUNG  Höhe der Lasche am Block (flacher Teil)
-G_laschen_hoehe_aussen = 2.0; // G SCHÄTZUNG  Höhe der Lasche ganz außen (nach der Schräge)
-P_fase_breite       =  3.0;  // P  SCHÄTZUNG  Waagerechte Länge der Schräge am Laschenende
-H_laschen_abstand_vorne = 0.0; // H SCHÄTZUNG Abstand Laschen-Vorderkante zur Block-Vorderkante (0 = bündig)
+D_laschen_breite    = 49.53;  // D  GEMESSEN  Gesamtbreite über beide Laschen (außen–außen)
+E_laschen_tiefe     = 14.96;  // E  GEMESSEN  Tiefe einer Lasche (vorne–hinten)
+F_laschen_hoehe     =  5.00;  // F  GEMESSEN  Höhe der Lasche am Block (flacher Teil)
+G_laschen_hoehe_aussen = 5.00; // G = F     Höhe der Lasche ganz außen (nach der Schräge)
+P_fase_breite       =  0.00;  // P  KEINE SCHRÄGE  Waagerechte Länge der Schräge am Laschenende
+H_laschen_abstand_vorne = 0.00; // H bündig Abstand Laschen-Vorderkante zur Block-Vorderkante (0 = bündig)
 
 /* [Bohrlöcher im Brett] */
-J_loch_aussen       = 35.0;  // J  SCHÄTZUNG  Außenkante Loch links bis Außenkante Loch rechts
-Q_loch_innen        = 29.0;  // Q  SCHÄTZUNG  Innenkante bis Innenkante (0 = nicht gemessen)
-K_loch_durchmesser  =  3.0;  // K  SCHÄTZUNG  Durchmesser der Löcher im Brett
-L_loch_tiefe        = 10.0;  // L  SCHÄTZUNG  Tiefe der Löcher im Brett
-M_loch_vorne_kante  =  4.0;  // M  SCHÄTZUNG  Block-Vorderkante bis VORDERE Kante der Laschenbohrung
-R_loch_hinten_kante =  7.0;  // R  SCHÄTZUNG  Block-Vorderkante bis HINTERE Kante der Laschenbohrung (0 = nicht gemessen)
+J_loch_aussen       = 36.89;  // J  GEMESSEN  Außenkante Loch links bis Außenkante Loch rechts
+Q_loch_innen        = 0.00;  // Q  nicht gemessen  Innenkante bis Innenkante (0 = nicht gemessen)
+K_loch_durchmesser  =  4.94;  // K  GEMESSEN  Durchmesser der Löcher im Brett
+L_loch_tiefe        = 10.50;  // L  GEMESSEN  Tiefe der Löcher im Brett
+M_loch_vorne_kante  =  0.00;  // M  nicht gemessen  Block-Vorderkante bis VORDERE Kante der Laschenbohrung
+R_loch_hinten_kante =  8.07;  // R  GEMESSEN  Block-Vorderkante bis HINTERE Kante des Stifts/Lochs (0 = nicht gemessen)
 N_loch_versatz_x    =  0.0;  // N  Seitlicher Versatz der Lochmitte zur Blockmitte (meist 0)
 
 /* [Dübelstifte – Feineinstellung, normalerweise nicht messen] */
@@ -62,8 +62,10 @@ r_kern       = (K_loch_durchmesser - stift_spiel) / 2;
 J_loch_abstand   = Q_loch_innen > 0 ? (J_loch_aussen + Q_loch_innen) / 2
                                     : J_loch_aussen - K_loch_durchmesser;
 // Lochmitte von vorne: Mitte zwischen vorderer und hinterer Kante, sonst vordere Kante + K/2
-M_loch_von_vorne = R_loch_hinten_kante > 0 ? (M_loch_vorne_kante + R_loch_hinten_kante) / 2
-                                           : M_loch_vorne_kante + K_loch_durchmesser / 2;
+M_loch_von_vorne =
+    (M_loch_vorne_kante > 0 && R_loch_hinten_kante > 0) ? (M_loch_vorne_kante + R_loch_hinten_kante) / 2
+  : R_loch_hinten_kante > 0 ? R_loch_hinten_kante - K_loch_durchmesser / 2
+  :                           M_loch_vorne_kante + K_loch_durchmesser / 2;
 echo(str("Mittenabstand der Stifte = ", J_loch_abstand, " mm, Stiftmitte von vorne = ", M_loch_von_vorne, " mm"));
 if (Q_loch_innen > 0 && abs((J_loch_aussen - Q_loch_innen) / 2 - K_loch_durchmesser) > 0.3)
     echo(str("HINWEIS: (J - Q) / 2 = ", (J_loch_aussen - Q_loch_innen) / 2,
@@ -103,8 +105,11 @@ module gehaeuse() {
 module laschen_profil() {
     xi = 0;                          // Blockmitte (überlappt den Block)
     xa = D_laschen_breite/2;         // Außenkante
-    polygon([[xi, 0], [xa, 0], [xa, G_laschen_hoehe_aussen],
-             [xa - P_fase_breite, F_laschen_hoehe], [xi, F_laschen_hoehe]]);
+    if (P_fase_breite > 0)
+        polygon([[xi, 0], [xa, 0], [xa, G_laschen_hoehe_aussen],
+                 [xa - P_fase_breite, F_laschen_hoehe], [xi, F_laschen_hoehe]]);
+    else
+        square([xa, F_laschen_hoehe]);   // ohne Schräge: einfacher Quader
 }
 
 module laschen() {
