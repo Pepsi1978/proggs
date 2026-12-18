@@ -297,7 +297,7 @@ def massblatt(p):
     fy2 = zy + 44 + len(zeilen) * 46 + 20
     hinweise = [
         "Stifte: 8-kantig mit Widerhaken-Ringen, Spitze angeschrägt. Zu fest/zu locker: stift_uebermass in der .scad ändern.",
-        "Druck: liegend auf der glatten Vorderseite (tuerpuffer_drucklage.stl), ohne Stützen – so werden die Stifte bruchfest.",
+        "Druck: liegend auf der Vorderseite (tuerpuffer_drucklage.stl), Stützen „nur auf dem Druckbett“ (unter den Stiften).",
         "Material: PETG empfohlen, Stifte mit 100 % Füllung bzw. 4–5 Wänden.",
     ]
     for i, h in enumerate(hinweise):
