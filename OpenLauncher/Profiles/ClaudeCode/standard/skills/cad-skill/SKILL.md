@@ -14,7 +14,7 @@ Alle Skripte liegen im Ordner `scripts/` neben dieser Datei. Ruf sie mit vollem 
 | Skript | Zweck |
 |---|---|
 | `einrichten.mjs` | PrusaSlicer prüfen, Drucker einrichten, falls er fehlt |
-| `profile.mjs` | verfügbare Düsen, Druckprofile, Filamente, echte Werte |
+| `profile.mjs` | Drucker, Düse und Materiallager aus Prusa Connect, dazu Druckprofile, Filamente, echte Werte |
 | `neu.mjs "<Name>" [Fotos …]` | Projektordner unter `~/3D-Druck/` anlegen |
 | `pruefen.mjs <Ordner> [--slicen]` | Modell, Maße, Maßlinien, Symmetrie und Einstellungen prüfen, Vorschau zeichnen |
 | `seite.mjs <Ordner>` | Maß-Seite starten und im Browser öffnen; gleicht bei Aufträgen aus Jarvis Modell und Maße mit dem Handy ab |
@@ -31,8 +31,8 @@ node scripts/profile.mjs
 ```
 
 - Meldet `einrichten.mjs`, dass PrusaSlicer läuft und der Drucker fehlt: Frank bitten, PrusaSlicer zu beenden, dann erneut. Ein HINWEIS zur Nachfrage „Als Projekt öffnen?“ hält nicht auf: einfach weitermachen.
-- Meldet `profile.mjs` „DÜSE: noch nicht gemerkt“: Frank einmal fragen, welche Düse eingebaut ist (die Liste steht in der Ausgabe), dann `node scripts/profile.mjs --merke-duese <Düse>`. Nie raten, davon hängen die Profile ab.
-- Meldet es „FILAMENT IM VORRAT: noch nicht gemerkt“: in den Rückfragen mit erfragen und mit `--merke-vorrat "…"` merken.
+- `profile.mjs` liest bei jedem Aufruf selbst aus Prusa Connect (über die Anmeldung von PrusaSlicer, ohne Passwort): welcher Drucker, welche Düse (High Flow, gehärtet), was geladen ist und welche Spulen mit wie viel Gramm im Materiallager liegen, jede gleich mit dem passenden Filamentprofil. **Frag Frank nie nach Drucker, Düse oder Material.** Das steht in den Zeilen CONNECT, DRUCKER IN CONNECT, DÜSE und LAGER.
+- Ist Prusa Connect gerade nicht lesbar, nimmt das Skript den zuletzt gelesenen Stand (Zeile CONNECT nennt Datum und Grund). Erwähne das in der Abschlussmeldung in einem Satz und arbeite weiter. Nur wenn nie etwas gelesen wurde und keine Düse bekannt ist, sagt die Ausgabe, was zu tun ist.
 
 ### 2. Eingabe sichten
 
@@ -58,7 +58,8 @@ Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
 - Befestigung (Schrauben und welche, Kleben, Klemmen, Stecken) und das Gegenstück
 - Belastung (wie viel Gewicht oder Kraft, aus welcher Richtung)
 - Symmetrie, falls auf den Fotos nicht sicher erkennbar
-- Filament im Vorrat, falls noch nicht gemerkt
+
+Nie fragen: Drucker, Düse, Filament oder Vorrat. Das liefert `profile.mjs` aus Prusa Connect.
 
 ### 4. Modell schreiben
 
@@ -81,7 +82,7 @@ Das Wichtigste:
 
 ### 5. Material und Einstellungen wählen
 
-Lies `references/druck.md`. Wähl das Material nach dem Einsatzzweck und das Druckprofil nach Franks Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen.
+Lies `references/druck.md`. Wähl das Material selbst, ohne Rückfrage: zuerst das beste Material für den Einsatzzweck, dann prüfen, ob es im LAGER liegt (genug Gramm für den Probeschnitt). Liegt es dort, nimm es. Liegt es nicht dort, druck mit dem zweitbesten Material aus dem LAGER und empfiehl das beste zum Nachkauf. Das Druckprofil wählst du nach Franks Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
 
 ### 6. Prüfen
 
@@ -104,7 +105,8 @@ Das Skript startet einen kleinen Helfer im Hintergrund, öffnet die Seite im Bro
 
 - die Adresse der Seite,
 - welche Maße er messen soll (Buchstabe und Name) und welche sich von selbst ergeben,
-- Material und Druckprofil mit einem Satz Begründung, dazu Druckzeit und Filamentmenge,
+- Material (welche Spule aus seinem Lager) und Druckprofil mit einem Satz Begründung, dazu Druckzeit und Filamentmenge,
+- falls ein anderes Material besser wäre: welches er nachkaufen sollte und warum, und dass jetzt das zweitbeste aus seinem Lager eingestellt ist,
 - dass „An PrusaSlicer senden“ unten auf der Seite PrusaSlicer mit Modell und Einstellungen öffnet und er dort nur noch kontrolliert und auf „Jetzt slicen“ klickt.
 
 Auf der Seite sieht Frank das schwenkbare Modell mit den Buchstaben an den Maßlinien. Ein Klick auf einen Buchstaben springt ins zugehörige Feld, ein Feld hebt seine Linie hervor.
