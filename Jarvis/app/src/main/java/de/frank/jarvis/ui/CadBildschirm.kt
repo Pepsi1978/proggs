@@ -350,7 +350,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                             CadSpeicher.hintergrund.launch {
                                 CadSpeicher.aendern(app, id) { a ->
                                     a.copy(beschreibung = if (a.beschreibung.trim() == text) "" else a.beschreibung,
-                                        sendungen = a.sendungen + Verlaufseintrag(rolle, text.ifEmpty { if (mitFotos.any { it in stand.dateien }) "3D-Datei(en) ohne Text" else "${mitFotos.size} Foto(s) ohne Text" }, jetzt),
+                                        sendungen = a.sendungen + Verlaufseintrag(rolle, text.ifEmpty { mitFotos.filter { it in stand.dateien }.takeIf { it.isNotEmpty() }?.let { "3D-Datei(en) ohne Text: " + it.joinToString(", ") } ?: "${mitFotos.size} Foto(s) ohne Text" }, jetzt),
                                         fotosGesendet = a.fotosGesendet + mitFotos, gespraech = gespraech, geaendert = jetzt)
                                 }
                                 CadAuswertung.geaendert()
@@ -441,9 +441,10 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                             val text = "Maße im Handy geändert: " + neuere.joinToString(", ") { "${it.buchstabe} (${it.name}) = ${mm(it.wert!!)} ${it.einheit}" } +
                                 ". Bitte das Modell mit diesen Werten neu rechnen"
                             fun fotos(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
+                            val dreiD = stand.dateien.map { CadSpeicher.datei(app, id, it) }.filter { it.isFile }
                             sendet = true
                             vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, 0), emptyList(),
-                                ersatz = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size), fotos(stand.fotos), cli) }) { g, nachtrag ->
+                                ersatz = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD.map { it.name }), fotos(stand.fotos) + dreiD, cli) }) { g, nachtrag ->
                                 sendet = false
                                 if (!g.isNullOrEmpty()) {
                                     val t = System.currentTimeMillis()

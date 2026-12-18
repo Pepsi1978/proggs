@@ -159,11 +159,12 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
     private fun auftrag(a: JSONObject): Ergebnis {
         if (a.optString("drucker_id").isBlank()) {
             val liste = CadSpeicher.alle(context).take(8)
-            return Ergebnis(JSONObject().put("teile", JSONArray(liste.map { JSONObject().put("drucker_id", it.id).put("name", it.name).put("geaendert", zeit(it.geaendert)).put("fotos", it.fotos.size) })).toString(), keineAenderung = true)
+            return Ergebnis(JSONObject().put("teile", JSONArray(liste.map { JSONObject().put("drucker_id", it.id).put("name", it.name).put("geaendert", zeit(it.geaendert)).put("fotos", it.fotos.size).put("dateien", it.dateien.size) })).toString(), keineAenderung = true)
         }
         return mitEntwurf(a) { e ->
             val o = DruckerAbgleich.masseJson(e)
                 .put("fotos", e.fotos.size)
+                .put("dateien", JSONArray(e.dateien))
                 .put("beschreibungen", JSONArray((e.sendungen.map { JSONObject().put("art", it.rolle).put("zeit", zeit(it.zeit)).put("text", it.text) }) +
                     listOfNotNull(e.beschreibung.trim().takeIf { it.isNotEmpty() }?.let { JSONObject().put("art", "noch nicht abgeschickt").put("text", it) })))
                 .put("modell", e.modell?.let { JSONObject().put("datei", it.datei).put("gesendet", zeit(it.zeit)).put("dreiecke", it.dreiecke) } ?: JSONObject.NULL)

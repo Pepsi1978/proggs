@@ -1448,7 +1448,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val neu = dateien.mapIndexedNotNull { i, d ->
             runCatching {
                 val ziel = java.io.File(de.frank.jarvis.data.Anhaenge.ordner(app), "${basis + i}_${d.name}")
-                d.copyTo(ziel, overwrite = true)
+                // Harter Link statt Kopie: sofort fertig und ohne zweiten Speicherplatz, auch bei großen 3D-Dateien auf dem Hauptfaden.
+                ziel.delete()
+                runCatching { java.nio.file.Files.createLink(ziel.toPath(), d.toPath()) }.onFailure { d.copyTo(ziel, overwrite = true) }
                 de.frank.jarvis.data.Anhang(ziel.path)
             }.getOrNull()
         }

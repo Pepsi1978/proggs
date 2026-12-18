@@ -48,7 +48,8 @@ object CadSpeicher {
     fun ordner(c: Context, id: String) = File(wurzel(c), id)
     fun fotoOrdner(c: Context, id: String) = File(ordner(c, id), "fotos").apply { mkdirs() }
     fun foto(c: Context, id: String, name: String) = File(fotoOrdner(c, id), name)
-    fun dateiOrdner(c: Context, id: String) = File(ordner(c, id), "dateien").apply { mkdirs() }
+    /** Außerhalb der Datensicherung (noBackupFilesDir): Downloads wie Printables-ZIPs sind oft Hunderte MB, Android sichert ab 25 MB gar nichts mehr. */
+    fun dateiOrdner(c: Context, id: String) = File(c.noBackupFilesDir, "cad/$id/dateien").apply { mkdirs() }
     fun datei(c: Context, id: String, name: String) = File(dateiOrdner(c, id), name)
 
     /** Fertige 3D-Dateien, die der CAD Skill übernimmt (3MF, STEP und AMF wandelt er über PrusaSlicer, ZIP packt er aus). */
@@ -115,7 +116,7 @@ object CadSpeicher {
     fun neu(c: Context): Entwurf = Entwurf(id = UUID.randomUUID().toString().replace("-", "").take(16)).also { speichern(c, it) }
 
     @Synchronized
-    fun loeschen(c: Context, id: String) { geloescht += id; ordner(c, id).deleteRecursively() }
+    fun loeschen(c: Context, id: String) { geloescht += id; ordner(c, id).deleteRecursively(); File(c.noBackupFilesDir, "cad/$id").deleteRecursively() }
 
     /** Übernimmt ein Foto (aufrecht gedreht, verkleinert wie Chat-Anhänge) in den Fotoordner des Entwurfs; liefert den Dateinamen. */
     fun fotoUebernehmen(c: Context, id: String, uri: Uri): String? = uebernehmen(c, id, uri)?.takeIf { it.first }?.second
@@ -130,8 +131,10 @@ object CadSpeicher {
             val endung = a.datei.extension.lowercase()
             if (endung !in DREI_D) { a.datei.delete(); return null }
             val roh = a.datei.name.replaceFirst(Regex("^\\d+_"), "")
+            // Nie ein Name, der schon einmal gesendet wurde: Sonst gälte eine neue, gleichnamige Datei als „abgeschickt“.
+            val belegt = laden(c, id)?.let { it.fotosGesendet + it.dateien }.orEmpty()
             val name = generateSequence(1) { it + 1 }.map { n -> if (n == 1) roh else roh.substringBeforeLast('.') + "_$n.$endung" }
-                .first { !datei(c, id, it).exists() }
+                .first { it !in belegt && !datei(c, id, it).exists() }
             val ziel = datei(c, id, name)
             if (!a.datei.renameTo(ziel)) { a.datei.copyTo(ziel, true); a.datei.delete() }
             return false to name
@@ -367,8 +370,12 @@ object CadExport {
         "Ergänzung aus dem Drucker-Skill von Jarvis zum Teil „${e.name}“ (DRUCKER-ID: ${e.id}), weiter mit dem Skill „cad-skill“: " +
             beschreibung.trim().ifEmpty { if (dateien.isNotEmpty()) "siehe die angehängte(n) Datei(en)" else "siehe die neuen Fotos" } +
             (if (fotos > 0) " ($fotos neue(s) Foto(s) angehängt)" else "") +
-            (if (dateien.isNotEmpty()) ". " + FERTIGE_DATEI.format(dateien.joinToString(", ")).trim() else "") +
+            (if (dateien.isNotEmpty()) ". " + NACHTRAG_DATEI.format(dateien.joinToString(", ")) else "") +
             ". Danach das geänderte Modell wieder mit drucker_modell_senden an Jarvis zurückschicken."
+
+    /** Neue 3D-Datei als Nachtrag: ins bestehende Projekt, nie ein zweites (zwei Helfer mit derselben DRUCKER-ID überschrieben sich). */
+    private const val NACHTRAG_DATEI = "Neu angehängt als fertige 3D-Datei: %s. Nimm sie ins BESTEHENDE Projekt dieses Teils auf (dorthin kopieren, 3MF, STEP und AMF " +
+        "über PrusaSlicer als STL, ZIP auspacken, netzDatei in modell.mjs darauf umstellen); kein neues Projekt mit neu.mjs und kein zweiter Helfer"
 
     /** Hinweis für den CAD Skill zu angehängten fertigen 3D-Dateien (%s = Dateinamen). */
     private const val FERTIGE_DATEI = "Angehängt als fertige 3D-Datei (heruntergeladen, etwa von Printables): %s. Übernimm sie mit scripts/neu.mjs als fertige Datei " +
