@@ -29,7 +29,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.max
 
-/** Öffnet und schließt den CAD Skill (Vollbild über den Reitern). */
+/** Öffnet und schließt den Drucker-Skill (früher „CAD Skill“; Vollbild über den Reitern). */
 object CadAnsicht {
     var offen by mutableStateOf(false)
     /** Geöffneter Entwurf; null = Übersicht. */
@@ -61,6 +61,9 @@ object CadSpeicher {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val schreiber = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
 
+    /** Schreibt in Aufrufreihenfolge weiter, auch wenn die Ansicht inzwischen zu ist (Abschicken wechselt ins Gespräch). */
+    val hintergrund = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + schreiber)
+
     @Synchronized
     fun speichern(c: Context, e: Entwurf) {
         if (e.id in geloescht) return
@@ -69,6 +72,22 @@ object CadSpeicher {
         tmp.writeText(e.json().toString())
         tmp.renameTo(File(o, "entwurf.json"))
     }
+
+    /**
+     * Lädt, ändert und speichert in einem Zug: So überschreibt weder die Oberfläche einen Stand, den gerade ein Werkzeug
+     * geschrieben hat (Modell oder Maße vom CAD Skill), noch umgekehrt. Liefert den neuen Stand; null, wenn es den Entwurf nicht mehr gibt.
+     */
+    @Synchronized
+    fun aendern(c: Context, id: String, wie: (Entwurf) -> Entwurf): Entwurf? {
+        val alt = laden(c, id) ?: return null
+        val neu = wie(alt)
+        if (neu != alt) speichern(c, neu)
+        return neu
+    }
+
+    /** Ordner des vom CAD Skill zurückgeschickten 3D-Modells. */
+    fun modellOrdner(c: Context, id: String) = File(ordner(c, id), "modell").apply { mkdirs() }
+    fun modellDatei(c: Context, e: Entwurf): File? = e.modell?.let { File(modellOrdner(c, e.id), it.datei) }?.takeIf { it.isFile }
 
     fun neu(c: Context): Entwurf = Entwurf(id = UUID.randomUUID().toString().replace("-", "").take(16)).also { speichern(c, it) }
 
@@ -229,7 +248,7 @@ object CadExport {
         val titel = "CAD: ${p.entwurf.name} V${p.version.nr} (${p.entwurf.id.take(4)})"
         val speicher = de.frank.jarvis.ablage.AblageZentrale.speicher(c)
         (p.dateien + fotos).forEach { f ->
-            speicher.uebernimmBytes(titel, f.readBytes(), f.name, mime(f), herkunft = "CAD Skill", beschreibung = "Version ${p.version.nr}, Maße in mm")
+            speicher.uebernimmBytes(titel, f.readBytes(), f.name, mime(f), herkunft = "Drucker-Skill", beschreibung = "Version ${p.version.nr}, Maße in mm")
         }
         de.frank.jarvis.ablage.AblageSync.anstossen()
         return titel
@@ -273,7 +292,7 @@ object CadExport {
     fun programmiererAuftrag(p: CadPaket, mitFotos: Int): String {
         val e = p.entwurf
         val b = StringBuilder()
-        b.append("Weiterbearbeitung eines Teils aus dem Jarvis-Plugin „CAD Skill“: ${e.name}, Version ${p.version.nr} (${stand(p.version.zeit)}).\n")
+        b.append("Weiterbearbeitung eines Teils aus dem Jarvis-Plugin „Drucker-Skill“: ${e.name}, Version ${p.version.nr} (${stand(p.version.zeit)}).\n")
         b.append("Angehängt sind ausschließlich Dateien dieser Version: ").append(p.dateien.joinToString(", ") { it.name })
         if (mitFotos > 0) b.append(" sowie $mitFotos von mir ausgewählte Referenzfoto(s)")
         b.append(".\n")
@@ -284,6 +303,35 @@ object CadExport {
         b.append("Starte keinen Druck automatisch; der Druckstart bleibt bei mir.\n\nWas geändert werden soll: ")
         return b.toString()
     }
+
+    /**
+     * Auftragstext für den CAD Skill im CLI (Claude Code oder Codex): Fotos hängen am Auftrag, die Beschreibung steht darin.
+     * Die DRUCKER-ID verbindet die Sitzung mit diesem Entwurf: Über sie kommen Modell und Maße zurück.
+     */
+    fun cadSkillAuftrag(e: Entwurf, beschreibung: String, fotos: Int): String {
+        val b = StringBuilder()
+        b.append("Das ist keine App-Änderung, sondern eine Arbeit am Rechner mit PrusaSlicer: Nutze den Skill „cad-skill“ (CAD Skill) und konstruiere daraus ein druckfertiges, maßgenaues Teil.\n")
+        b.append("Teil: ").append(e.name).append("\nDRUCKER-ID: ").append(e.id).append("\n")
+        b.append(if (fotos > 0) "Angehängt: $fotos Foto(s) des Teils aus dem Drucker-Skill von Jarvis.\n" else "Ohne Fotos, nur nach Beschreibung.\n")
+        b.append("Beschreibung von Frank: ").append(beschreibung.trim().ifEmpty { "(keine, siehe Fotos)" }).append("\n")
+        val alt = e.sendungen.filter { it.text.isNotBlank() }
+        if (alt.isNotEmpty()) { b.append("Frühere Angaben zu diesem Teil:\n"); alt.forEach { b.append("- ").append(it.text.trim()).append('\n') } }
+        val fest = e.masse.filter { it.wert != null && !it.berechnet }
+        if (fest.isNotEmpty()) b.append("Schon gemessen (verbindlich, mm): ").append(fest.joinToString(", ") { "${it.buchstabe} ${it.name} = ${mm(it.wert!!)}" }).append("\n")
+        b.append(RUECKWEG)
+        return b.toString()
+    }
+
+    /** Ergänzung zu einem schon abgeschickten Teil, als Nachtrag in dieselbe Sitzung. */
+    fun cadSkillNachtrag(e: Entwurf, beschreibung: String, fotos: Int): String =
+        "Ergänzung aus dem Drucker-Skill von Jarvis zum Teil „${e.name}“ (DRUCKER-ID: ${e.id}), weiter mit dem Skill „cad-skill“: " +
+            beschreibung.trim().ifEmpty { "siehe die neuen Fotos" } + (if (fotos > 0) " ($fotos neue(s) Foto(s) angehängt)" else "") +
+            ". Danach das geänderte Modell wieder mit drucker_modell_senden an Jarvis zurückschicken."
+
+    private const val RUECKWEG = "Rückweg (MCP-Server „jarvis“): Bereite das Modell für PrusaSlicer auf und schicke gleichzeitig die 3D-Druckdatei (3MF oder STL, " +
+        "Millimeter, unverschobenes Modell-Koordinatensystem) mit den Maßen A, B, C … samt ihren Maßlinien über drucker_modell_senden mit dieser DRUCKER-ID zurück. " +
+        "Die Maße gleichst du über drucker_masse_lesen und drucker_masse_setzen ab (je Buchstabe gewinnt der neuere Zeitstempel), damit Jarvis und deine Seite denselben Stand haben. " +
+        "drucker_auftrag_lesen liefert Beschreibung und Maße erneut. Starte keinen Druck automatisch.\n"
 
     /** Fragt Astra mit allen Fotos des Entwurfs; Rückgabe: Astras rohe Antwort. */
     suspend fun astraFragen(c: Context, auth: CodexAuthManager, e: Entwurf, nachricht: String): String {

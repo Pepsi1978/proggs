@@ -259,6 +259,12 @@ fun masslinien3D(g: Geometrie): List<Masslinie3D> {
     return liste
 }
 
+/** Maßlinien eines Modells vom CAD Skill, um ihren Versatz vom Körper weggeschoben. */
+fun masslinien3D(m: DruckModell): List<Masslinie3D> = m.linien.map { l ->
+    val v = l.versatz.takeIf { it.size == 3 } ?: listOf(0.0, 0.0, 0.0)
+    Masslinie3D(l.buchstabe, DoubleArray(3) { l.von[it] + v[it] }, DoubleArray(3) { l.bis[it] + v[it] }, l.durchmesser)
+}
+
 /** Beschriftung einer Maßlinie: nur echte Werte als Zahl; Schätzungen mit ≈, fehlende Werte als „?“ (nie der Platzhalter). */
 class MassText(val text: String, val status: MassStatus)
 

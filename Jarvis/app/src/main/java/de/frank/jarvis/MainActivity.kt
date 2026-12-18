@@ -43,7 +43,11 @@ class MainActivity : FragmentActivity() {
     private val liveErlaubnis = registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.liveKnopfErlaubt(it) }
 
     /** Plus-Menü der Eingabeblase: Foto aufnehmen, Fotos wählen, Dateien wählen. Die Kamera schreibt in den Cache (FileProvider). */
-    private val kamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> vm.kameraZiel?.takeIf { ok }?.let { vm.anhangHinzu(listOf(it)) } }
+    private val kamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        vm.kameraZiel?.takeIf { ok }?.let { vm.anhangHinzu(listOf(it)) }
+        // Serienfotos im Drucker-Skill: nach jedem Foto gleich das nächste, bis Frank die Kamera mit Zurück schließt.
+        if (ok && vm.kameraSerie) window.decorView.post { if (vm.kameraSerie) vm.kameraAnfragen() } else vm.kameraSerie = false
+    }
     private val fotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { vm.anhangHinzu(it) }
     private val video = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { vm.videoHinzu(it) } }
     private val dateien = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.anhangHinzu(it) }

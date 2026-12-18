@@ -17,16 +17,17 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * CAD Skill im Gespräch (Text und Sprache): starten mit Fotos oder einer Objektidee, Maße per Buchstabe setzen, Astra antworten,
+ * Drucker-Skill im Gespräch (früher „CAD Skill“; Text und Sprache): starten mit Fotos oder einer Objektidee, Maße per Buchstabe setzen, Astra antworten,
  * Stand lesen, in der App zeigen. Nur im Gespräch mit Frank und nur auf ausdrücklichen Wunsch; nicht für ChatGPT und Agenten.
  */
 class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
     override val id = "cad_skill"
-    override val name = "CAD Skill"
-    override val beschreibung = "Einfache Teile konstruieren: aus Fotos oder einer Idee ein bemaßter Entwurf mit Buchstaben-Maßen, 3D-Vorschau, STEP und Druckdatei."
+    override val name = "Drucker-Skill"
+    override val beschreibung = "Teile für den 3D-Druck: Fotos und Beschreibung im Handy, konstruiert vom CAD Skill im CLI; hier die Maße A, B, C … setzen und den Stand lesen, auf Wunsch ein Entwurf mit Astra im Handy."
     override val hinweise =
-        "CAD Skill nur, wenn Frank ihn nennt (sinngemäß, auch „CAD-Skill“, von der Spracherkennung oft „Cat Skill“, „Kat Skill“, „Kett Skill“) " +
-            "oder ein laufendes CAD-Skill-Gespräch fortsetzt (Maß mit Buchstabe wie „A ist 42 Millimeter“, Antwort auf Fragen zum Entwurf). " +
+        "Drucker-Skill (so heißt der frühere „CAD Skill“ im Handy) nur, wenn Frank ihn nennt (sinngemäß, auch „Druckerskill“, „Drucker Skill“) " +
+            "oder ein laufendes Drucker-Skill-Gespräch fortsetzt (Maß mit Buchstabe wie „A ist 42 Millimeter“, Antwort auf Fragen zum Entwurf). " +
+            "Nennt Frank den „CAD Skill“, meint er den Skill im CLI am Rechner, nicht dieses Werkzeug. " +
             "Gewöhnliche Fotos oder Fragen nie damit bearbeiten. Geschätzte oder vorgeschlagene Maße nie als gemessen bezeichnen; Rückfragen des Skills an Frank weitergeben."
     override val imPlugin = false
     override val nurImGespraech = true
@@ -37,11 +38,11 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
 
     override val werkzeuge: List<Werkzeug> = listOf(
         Werkzeug(
-            name = "cad_skill",
-            titel = "CAD Skill",
-            beschreibung = "Jarvis: CAD Skill. aktion starten: neuer Entwurf; fotos=true nimmt die Fotos aus diesem Gespräch bzw. der Eingabe " +
-                "(„Wir nutzen den CAD Skill für diese Fotos“), sonst idee = Franks Beschreibung („Mach mit dem CAD Skill einen Entwurf für einen Abstandshalter …“). " +
-                "aktion mass: buchstabe, wert, einheit (Standard mm) setzt Franks Wert („A ist 42 Millimeter“, „B auf 3,5 cm“). " +
+            name = "drucker_skill",
+            titel = "Drucker-Skill",
+            beschreibung = "Jarvis: Drucker-Skill im Handy (früher „CAD Skill“). aktion starten: neuer Entwurf mit Astra im Handy; fotos=true nimmt die Fotos aus diesem Gespräch bzw. der Eingabe " +
+                "(„Wir nutzen den Drucker-Skill für diese Fotos“), sonst idee = Franks Beschreibung („Mach mit dem Drucker-Skill einen Entwurf für einen Abstandshalter …“). " +
+                "aktion mass: buchstabe, wert, einheit (Standard mm) setzt Franks Wert („A ist 42 Millimeter“, „B auf 3,5 cm“), auch bei einem Modell vom CAD Skill im CLI (gleicht sich mit dessen Seite ab). " +
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge ausdrücklich übernehmen will. aktion stand: Maßtabelle, Fragen, Prüfung. " +
                 "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf.",
@@ -59,8 +60,8 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 pflicht = listOf("aktion"),
             ),
             nurLesen = false,
-            taetigkeit = "arbeitet am CAD-Entwurf",
-        ) { a -> AstraPflicht.pruefen("Der CAD Skill") ?: ausfuehren(a) },
+            taetigkeit = "arbeitet am Entwurf im Drucker-Skill",
+        ) { a -> AstraPflicht.pruefen("Der Drucker-Skill") ?: ausfuehren(a) },
     )
 
     private suspend fun ausfuehren(a: JSONObject): Ergebnis = withContext(Dispatchers.IO) {
@@ -85,7 +86,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
         val e = if (gesucht.isNotEmpty()) CadSpeicher.alle(context).firstOrNull { it.name.contains(gesucht, ignoreCase = true) }
             ?: return Ergebnis("Einen Entwurf „$gesucht“ gibt es nicht. Vorhanden: " + CadSpeicher.alle(context).take(8).joinToString { "„${it.name}“" }.ifEmpty { "keiner" }, fehler = true)
         else CadSitzung.aktuell(context)?.let { CadSpeicher.laden(context, it) }
-            ?: return Ergebnis("Es gibt noch keinen aktuellen CAD-Entwurf. Starte ihn mit Fotos oder einer Objektidee (aktion starten).", fehler = true)
+            ?: return Ergebnis("Es gibt noch keinen aktuellen Entwurf im Drucker-Skill. Starte ihn mit Fotos oder einer Objektidee (aktion starten).", fehler = true)
         CadSitzung.setzeAktuell(context, e.id)
         return arbeit(e)
     }
@@ -108,7 +109,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
         CadSpeicher.speichern(context, e)
         CadSitzung.setzeAktuell(context, e.id)
         CadAuswertung.geaendert()
-        de.frank.jarvis.observability.Logbuch.aktion("CAD Skill", "im Gespräch gestartet, ${namen.size} Foto(s)" + if (namen.isEmpty()) ", aus Objektidee" else "")
+        de.frank.jarvis.observability.Logbuch.aktion("Drucker-Skill", "im Gespräch gestartet, ${namen.size} Foto(s)" + if (namen.isEmpty()) ", aus Objektidee" else "")
         return auswerten(e, idee)
     }
 
@@ -126,12 +127,12 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
     private fun masseSetzen(e: Entwurf, a: JSONObject): Ergebnis {
         val b = a.optString("buchstabe").trim().uppercase(Locale.ROOT)
         val m = e.mass(b) ?: return Ergebnis("Im Entwurf „${e.name}“ gibt es kein Maß $b. Vorhanden: " + e.masse.joinToString { it.buchstabe + " (" + it.name + ")" }, fehler = true)
+        if (m.berechnet) return Ergebnis("$b (${m.name}) wird vom CAD Skill berechnet (${m.grund.ifBlank { "abgeleitet" }}) und lässt sich hier nicht setzen.", fehler = true)
         val roh = a.optDouble("wert")
         if (roh.isNaN() || roh <= 0) return Ergebnis("Bitte einen Wert größer als 0 angeben.", fehler = true)
         val faktor = when (a.optString("einheit").lowercase(Locale.ROOT)) { "cm" -> 10.0; "m" -> 1000.0; "zoll", "inch", "in" -> 25.4; else -> 1.0 }
         val wert = roh * faktor
-        val neu = e.copy(masse = e.masse.map { if (it.buchstabe == b) it.copy(wert = wert) else it }, geaendert = System.currentTimeMillis())
-        CadSpeicher.speichern(context, neu)
+        val neu = CadSpeicher.aendern(context, e.id) { it.mitWert(b, wert).copy(geaendert = System.currentTimeMillis()) } ?: return Ergebnis("Den Entwurf gibt es nicht mehr.", fehler = true)
         CadAuswertung.geaendert()
         return Ergebnis("$b (${m.name}) = ${mm(wert)} mm übernommen" + (m.wert?.let { " (vorher ${mm(it)} mm)" } ?: "") + ". Maßtabelle, Ansichten und 3D-Vorschau sind aktualisiert.\n\n" + zusammenfassung(neu))
     }
@@ -141,7 +142,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
         val alle = liste.isEmpty() || "ALLE" in liste
         val betroffen = e.masse.filter { it.wert == null && it.schaetzung != null && (alle || it.buchstabe in liste) }
         if (betroffen.isEmpty()) return Ergebnis("Es gibt keine offenen Vorschläge oder Schätzungen zu übernehmen.", keineAenderung = true)
-        val neu = e.copy(masse = e.masse.map { m -> if (m in betroffen) m.copy(wert = m.schaetzung, festgelegt = true) else m }, geaendert = System.currentTimeMillis())
+        val neu = e.copy(masse = e.masse.map { m -> if (m in betroffen) m.copy(wert = m.schaetzung, festgelegt = true, zeit = System.currentTimeMillis()) else m }, geaendert = System.currentTimeMillis())
         CadSpeicher.speichern(context, neu)
         CadAuswertung.geaendert()
         return Ergebnis("Als festgelegt übernommen (nicht gemessen): " + betroffen.joinToString { "${it.buchstabe} = ${mm(it.schaetzung!!)} mm" } + ".\n\n" + zusammenfassung(neu))
@@ -151,17 +152,19 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
     private fun zusammenfassung(e: Entwurf): String {
         val p = pruefen(e)
         val b = StringBuilder()
-        b.append("CAD Skill – Entwurf „").append(e.name).append("“ (").append(if (e.ausIdee) "aus Objektidee, Werte sind Vorschläge bis Frank sie festlegt" else "aus ${e.fotos.size} Foto(s)").append(")")
+        b.append("Drucker-Skill – Entwurf „").append(e.name).append("“ (").append(if (e.ausIdee) "aus Objektidee, Werte sind Vorschläge bis Frank sie festlegt" else "aus ${e.fotos.size} Foto(s)").append(")")
         e.versionen.lastOrNull()?.let { b.append(", Version ").append(it.nr) }
         b.append(".\n")
         if (e.erkannt.isNotBlank()) b.append(e.erkannt).append('\n')
         if (e.nichtAbbildbar.isNotBlank()) b.append("Nicht abbildbar: ").append(e.nichtAbbildbar).append('\n')
-        if (e.bauplan != null) {
+        e.modell?.let { b.append("3D-Modell vom CAD Skill im CLI liegt vor").append(if (it.hinweis.isNotBlank()) ": " + it.hinweis else ".").append('\n') }
+        if (e.bauplan == null && e.modell == null && e.sendungen.isNotEmpty()) b.append("An den CAD Skill im CLI abgeschickt; das Modell ist noch nicht zurück.\n")
+        if (e.bauplan != null || e.modell != null) {
             b.append("Maße (mm):\n")
             e.masse.filter { it.buchstabe in e.benutzt }.forEach { m ->
                 b.append("- ").append(m.buchstabe).append(" ").append(m.name).append(": ")
                 when (m.status) {
-                    MassStatus.GEMESSEN -> b.append(mm(m.wert!!)).append(" mm, ").append(e.wertWort(m))
+                    MassStatus.GEMESSEN -> b.append(mm(m.wert!!)).append(" ").append(m.einheit).append(", ").append(if (m.berechnet) "berechnet" else e.wertWort(m))
                     MassStatus.GESCHAETZT -> b.append("≈ ").append(mm(m.schaetzung!!)).append(" mm, ")
                         .append(if (m.schaetzart == Schaetzart.VORSCHLAG) "nur Vorschlag" else "nur geschätzt").append(", NICHT gemessen")
                     MassStatus.FEHLT -> b.append("offen")

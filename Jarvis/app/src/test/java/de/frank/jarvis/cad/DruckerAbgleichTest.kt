@@ -1,0 +1,78 @@
+package de.frank.jarvis.cad
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** Rückweg des Drucker-Skills: Dateien des CAD Skills lesen und Maße abgleichen (der neuere Zeitstempel gewinnt). */
+class DruckerAbgleichTest {
+    private fun platte(): Netz {
+        val e = Entwurf(id = "t", bauplan = Bauplan.Platte("A", "B", "C", emptyList()),
+            masse = listOf(Mass("A", "Länge", wert = 40.0), Mass("B", "Breite", wert = 20.0), Mass("C", "Höhe", wert = 5.0)))
+        return netz(geometrie(e)!!)
+    }
+
+    @Test fun `3MF und STL kommen mit denselben Dreiecken und Grenzen zurück`() {
+        val n = platte()
+        val mf = File.createTempFile("teil", ".3mf").apply { writeBytes(CadDateien.dreiMf(n, "Teil")); deleteOnExit() }
+        val stl = File.createTempFile("teil", ".stl").apply { writeBytes(CadDateien.stl(n, "Teil")); deleteOnExit() }
+        for (d in listOf(mf, stl)) {
+            val g = NetzLeser.lesen(d)
+            assertEquals(n.dreiecke, g.dreiecke)
+            assertEquals(n.grenzen().toList(), g.grenzen().toList())
+        }
+    }
+
+    @Test fun `Text-STL und Lage aus der Bauliste`() {
+        val text = "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid t\n"
+        assertEquals(1, NetzLeser.stl(text.toByteArray()).dreiecke)
+        val modell = """<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>
+            <object id="1" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/></vertices>
+            <triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources>
+            <build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 0 5"/></build></model>"""
+        val d = File.createTempFile("lage", ".3mf").apply { deleteOnExit() }
+        java.util.zip.ZipOutputStream(d.outputStream()).use { z -> z.putNextEntry(java.util.zip.ZipEntry("3D/3dmodel.model")); z.write(modell.toByteArray()); z.closeEntry() }
+        val g = NetzLeser.lesen(d).grenzen()
+        assertEquals(listOf(100f, 0f, 5f, 110f, 10f, 5f), g.toList())
+    }
+
+    private fun mass(b: String, vararg mehr: Pair<String, Any?>) = JSONObject().put("buchstabe", b).put("name", "Maß $b").also { o -> mehr.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
+
+    @Test fun `Definitionen ersetzen die Liste, Franks neuerer Wert bleibt`() {
+        val e = Entwurf(id = "t", masse = listOf(Mass("A", "alt", wert = 42.0, zeit = 2000), Mass("Z", "fällt weg", wert = 1.0, zeit = 5)))
+        val (masse, linien) = DruckerAbgleich.definitionen(e, JSONArray()
+            .put(mass("A", "wert" to 40.0, "zeit" to 1000, "schaetzung" to 39.0, "von" to JSONArray(listOf(0, 0, 0)), "bis" to JSONArray(listOf(40, 0, 0)), "versatz" to JSONArray(listOf(0, -5, 0))))
+            .put(mass("B", "wert" to 7.5, "abgeleitet" to true, "grund" to "A − 32,5"))
+            .put(mass("C", "einheit" to "°", "von" to null, "bis" to null)))
+        assertEquals(listOf("A", "B", "C"), masse.map { it.buchstabe })
+        assertEquals(42.0, masse[0].wert!!, 0.0)
+        assertEquals(39.0, masse[0].schaetzung!!, 0.0)
+        assertTrue(masse[1].berechnet); assertEquals(7.5, masse[1].wert!!, 0.0)
+        assertEquals("°", masse[2].einheit); assertNull(masse[2].wert)
+        assertEquals(listOf("A"), linien.map { it.buchstabe })
+        val l = masslinien3D(DruckModell("x.stl", 1, linien = linien)).single()
+        assertEquals(listOf(0.0, -5.0, 0.0), l.a.toList()); assertEquals(listOf(40.0, -5.0, 0.0), l.b.toList())
+    }
+
+    @Test fun `Setzen - der neuere Zeitstempel gewinnt, berechnete Maße kommen immer an`() {
+        val e = Entwurf(id = "t", masse = listOf(Mass("A", "a", wert = 42.0, zeit = 2000), Mass("B", "b", abgeleitet = true), Mass("C", "c")))
+        val (neu, geaendert) = DruckerAbgleich.setzen(e, JSONArray()
+            .put(JSONObject().put("buchstabe", "a").put("wert", 40.0).put("zeit", 1000))
+            .put(JSONObject().put("buchstabe", "B").put("wert", 9.0).put("zeit", 1))
+            .put(JSONObject().put("buchstabe", "C").put("wert", 3.0).put("zeit", 3000)), jetzt = 10_000)
+        assertEquals(listOf("B", "C"), geaendert)
+        assertEquals(42.0, neu.mass("A")!!.wert!!, 0.0)
+        assertEquals(9.0, neu.mass("B")!!.wert!!, 0.0)
+        assertEquals(3.0, neu.mass("C")!!.wert!!, 0.0)
+        assertEquals(3000L, neu.massStand)
+        // Jarvis' späterer Wert für C überholt einen älteren von der Seite.
+        val spaeter = neu.mitWert("C", 3.2, 4000)
+        assertEquals(3.2, DruckerAbgleich.setzen(spaeter, JSONArray().put(JSONObject().put("buchstabe", "C").put("wert", 3.0).put("zeit", 3500)), jetzt = 10_000).first.mass("C")!!.wert!!, 0.0)
+        val o = DruckerAbgleich.masseJson(Entwurf.aus(spaeter.json()))
+        assertEquals(4000L, o.getLong("stand")); assertEquals(3, o.getJSONArray("masse").length())
+    }
+}

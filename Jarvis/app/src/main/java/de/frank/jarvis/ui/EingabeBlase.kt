@@ -146,8 +146,8 @@ data class Plugin(val id: String, val titel: String, val beschreibung: String, v
 object Plugins {
     val alle: List<Plugin> = listOf(
         Plugin(
-            "cad-skill", "CAD Skill",
-            "Einfache Teile aus Fotos oder einer Objektidee: bemaßte Ansichten mit Buchstaben-Maßen, drehbare 3D-Vorschau, STEP, 3MF/STL, PDF/SVG. Konstruiert mit GPT-6.3 Astra; auch per Sprache („mit dem CAD Skill …“).",
+            "cad-skill", "Drucker-Skill",
+            "Teile für den 3D-Druck: Fotos in Serie aufnehmen, Beschreibung einsprechen, abschicken. Der CAD Skill im CLI konstruiert und bereitet PrusaSlicer vor; das 3D-Modell kommt mit den Maßen A, B, C … zurück, die Werte gleichen sich mit seiner Seite ab.",
         ) { it.fotosZuCadStarten() },
     )
 }

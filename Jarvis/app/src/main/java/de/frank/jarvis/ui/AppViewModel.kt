@@ -204,7 +204,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val beginn = System.currentTimeMillis()
         /** Die Runde hat die Modellwahl auf GPT-6.3 Astra umgestellt: einmal im Chat mitteilen. */
         @Volatile var modellHinweis = false
-        /** Ein Werkzeug (Suno, CAD Skill) verlangt Astra, die Runde lief aber mit einem anderen Modell: einmal mit Astra wiederholen. */
+        /** Ein Werkzeug (Suno, Drucker-Skill) verlangt Astra, die Runde lief aber mit einem anderen Modell: einmal mit Astra wiederholen. */
         @Volatile var astraNeustart = false
         /** Gezielte Suche: einmal mit Claude Opus 5.5 wiederholen (Ziel und Bestand für Opus); [nadelFehlt] = Opus oder Suchwerkzeug fehlt, Antwort ist dieser Text. */
         @Volatile var nadelNeustart: Pair<String, String>? = null
@@ -506,10 +506,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (treffer != null) { sprachWahl(text, treffer.first, treffer.second, antwortLaut); return true }
         }
         if (denkt) return false
-        // Video, Suno, CAD Skill: immer GPT-6.3 Astra (Franks Nachträge vom 12.12.2026). Ohne ChatGPT-Anmeldung nie still mit einem anderen Modell.
+        // Video, Suno, Drucker-Skill: immer GPT-6.3 Astra (Franks Nachträge vom 12.12.2026). Ohne ChatGPT-Anmeldung nie still mit einem anderen Modell.
         if (!programmierer && (anhaenge.any { it.istVideo } || de.frank.jarvis.faehigkeit.AstraPflicht.stichwort(text))) {
             if (!kiVerbunden) {
-                meldung = "Video, Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."
+                meldung = "Video, Suno und Drucker-Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."
                 reiter = Reiter.EINSTELLUNGEN
                 return false
             }
@@ -610,7 +610,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun rundeStarten(text: String, anhaenge: List<de.frank.jarvis.data.Anhang>, verlauf: List<ChatTurn>, frage: Int, vorlesen: Boolean, hinweis: String, vorabSatz: Boolean = true) {
         val plugins = aktivePlugins.toList()
         val id = sitzungId ?: return
-        // CAD Skill: Fotos dieser Nachricht stehen bereit, falls Frank ihn ausdrücklich dafür aufruft (sonst bleibt alles wie bisher).
+        // Drucker-Skill: Fotos dieser Nachricht stehen bereit, falls Frank ihn ausdrücklich dafür aufruft (sonst bleibt alles wie bisher).
         de.frank.jarvis.cad.CadSitzung.runde(id, anhaenge.filter { it.istBild }.map { it.datei })
         // Neu gesendet (nur dann trägt der Hinweis den Programmierer-Text; ein erneuter Versuch bleibt in seiner Runde und startet nicht doppelt).
         if (hinweis.startsWith(ProgrammiererVorlage.HINWEIS)) de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.vorwahlGesendet(id, text)
@@ -643,10 +643,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Gesprochen (Live, Hey Jarvis) nur bei erkennbarem Videobezug: Die Sprachreaktion bleibt sonst so schnell wie bisher.
         val videoVorher = if (videoJetzt.isEmpty() && anhaenge.isEmpty() && !ProgrammiererVorlage.aktiv(text) && agent.auth.isConnected &&
             (!vorlesen || VIDEO_BEZUG.containsMatchIn(text))) videoImGespraech(frage) else null
-        // Video, Suno, CAD Skill: die ganze Runde mit GPT-6.3 Astra, vom Server bestätigt (ModellPflicht); die Anzeige zieht mit.
+        // Video, Suno, Drucker-Skill: die ganze Runde mit GPT-6.3 Astra, vom Server bestätigt (ModellPflicht); die Anzeige zieht mit.
         val astraPflicht = !ProgrammiererVorlage.aktiv(text) && (videoJetzt.isNotEmpty() || de.frank.jarvis.faehigkeit.AstraPflicht.stichwort(text))
         if (astraPflicht && kiVerbunden && astraEinstellen()) runde.modellHinweis = true
-        // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und CAD Skill ab und die Runde liefe doppelt).
+        // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und Drucker-Skill ab und die Runde liefe doppelt).
         val mitAstra = astraPflicht || (!ProgrammiererVorlage.aktiv(text) && einstellungen.modell == CodexModel.ASTRA)
         // Gezielte Suche (Nadel im Heuhaufen): das Werkzeug verlangt Claude Opus 5.5 nur für diese Runde; die Modellwahl bleibt. Astra-Pflicht geht vor.
         val nadelLauf = if (astraPflicht || ProgrammiererVorlage.aktiv(text)) null else nadelLauf(runde, pflicht = false)
@@ -665,7 +665,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val app = getApplication<android.app.Application>()
                 var astraHinweis: String? = null
-                if (astraPflicht && !agent.auth.isConnected) throw IllegalStateException("Video, Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.")
+                if (astraPflicht && !agent.auth.isConnected) throw IllegalStateException("Video, Suno und Drucker-Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.")
                 val videoText = when {
                     videoJetzt.isNotEmpty() -> {
                         // Nicht lesbar (gelöscht, Zugriff weg, auf dem Tablet ein abgeglichenes Handy-Video): gleich klar melden, ohne Modellaufruf.
@@ -731,7 +731,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     var ergebnis = normalLauf(if (mitAstra) CodexModel.ASTRA else null, "")
                     var opusGelaufen = false
                     var astraGelaufen = false
-                    // Höchstens je ein Neustart mit Astra (Suno, CAD Skill) und mit Opus (gezielte Suche), in der Reihenfolge, in der sie verlangt werden;
+                    // Höchstens je ein Neustart mit Astra (Suno, Drucker-Skill) und mit Opus (gezielte Suche), in der Reihenfolge, in der sie verlangt werden;
                     // die vorige Antwort entfällt, schon Erledigtes läuft nicht doppelt. Nie nach Franks eigenem Abbruch im Tokenlimit-Fenster.
                     while (!vonFrankAbgebrochen) {
                         val nadel = runde.nadelNeustart
@@ -741,7 +741,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         if (runde.astraNeustart && !astraGelaufen && art != "fehler" && !laufAbgebrochen) {
                             runde.astraNeustart = false
                             astraGelaufen = true
-                            if (!agent.auth.isConnected) { art = "fehler"; ergebnis = "Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."; break }
+                            if (!agent.auth.isConnected) { art = "fehler"; ergebnis = "Suno und Drucker-Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."; break }
                             art = "antwort"; laufAbgebrochen = false
                             if (astraEinstellen()) runde.modellHinweis = true
                             runde.zeige("wechselt zu GPT-6.3 Astra")
@@ -1412,25 +1412,91 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Gewählte Plugins (vorbereitet: Kennungen aus [de.frank.jarvis.ui.Plugins.alle]). */
     val aktivePlugins = mutableStateListOf<String>()
 
-    /** Solange der CAD Skill Fotos annimmt, gehen Kamera und Galerie dorthin statt in die Eingabeblase. */
+    /** Solange der Drucker-Skill Fotos annimmt, gehen Kamera und Galerie dorthin statt in die Eingabeblase. */
     var anhangUmleitung: ((List<android.net.Uri>) -> Unit)? = null
 
-    /** Startet den CAD Skill (nur auf ausdrücklichen Aufruf); Fotos aus der Eingabeblase wandern als erste Fotos mit. */
+    /** Startet den Drucker-Skill (nur auf ausdrücklichen Aufruf); Fotos aus der Eingabeblase wandern als erste Fotos mit. */
     fun fotosZuCadStarten() {
-        if (!astraFuerCad()) return
         val bilder = anhaenge.filter { it.istBild }
         anhaenge.removeAll(bilder)
         de.frank.jarvis.cad.CadAnsicht.oeffnen(bilder.map { android.net.Uri.fromFile(it.datei) })
-        Logbuch.aktion("CAD Skill", "geöffnet" + if (bilder.isNotEmpty()) " mit ${bilder.size} Foto(s) aus der Eingabe" else "")
+        Logbuch.aktion("Drucker-Skill", "geöffnet" + if (bilder.isNotEmpty()) " mit ${bilder.size} Foto(s) aus der Eingabe" else "")
     }
 
     init {
-        // CAD Skill im Gespräch: Fotos, die noch in der Eingabeblase liegen, darf er auf ausdrücklichen Aufruf übernehmen.
+        // Drucker-Skill im Gespräch: Fotos, die noch in der Eingabeblase liegen, darf er auf ausdrücklichen Aufruf übernehmen.
         de.frank.jarvis.cad.CadSitzung.offeneBilder = { anhaenge.toList().filter { it.istBild }.map { it.datei } }
         de.frank.jarvis.cad.CadSitzung.offeneEntfernen = { weg -> val pfade = weg.map { it.path }.toSet(); anhaenge.removeAll { it.datei.path in pfade } }
     }
 
-    /** Zugang zu den Modellen für Plugins (der CAD Skill nutzt fest GPT-6.3 Astra). */
+    /** Drucker-Skill: Nach jedem Foto öffnet sich die Kamera gleich wieder, bis Frank sie mit Zurück schließt (Serienfotos). */
+    var kameraSerie = false
+
+    /** Kopien der Dateien als Anhänge eines Auftrags; null, wenn eine fehlt. */
+    private fun druckerAnhaenge(dateien: List<java.io.File>): List<de.frank.jarvis.data.Anhang>? {
+        val app = getApplication<Application>()
+        val basis = System.currentTimeMillis()
+        val neu = dateien.mapIndexedNotNull { i, d ->
+            runCatching {
+                val ziel = java.io.File(de.frank.jarvis.data.Anhaenge.ordner(app), "${basis + i}_${d.name}")
+                d.copyTo(ziel, overwrite = true)
+                de.frank.jarvis.data.Anhang(ziel.path)
+            }.getOrNull()
+        }
+        if (neu.size == dateien.size) return neu
+        neu.forEach { runCatching { it.datei.delete() } }
+        return null
+    }
+
+    /**
+     * Drucker-Skill „Abschicken“: Fotos und Beschreibung gehen als neuer Programmierauftrag direkt an den CAD Skill im CLI
+     * ([cli] codex = Sol 6.2 im Codex CLI, sonst Opus 5.5 in Claude Code). Neues Gespräch wie beim Programmierknopf, aber gleich gesendet.
+     * Liefert das Gespräch der Sitzung (für spätere Ergänzungen), leer, wenn der Auftrag nur im Eingabefeld bereitsteht; null = nichts geschehen.
+     */
+    fun druckerAbschicken(text: String, dateien: List<java.io.File>, cli: String): String? {
+        if (!fehlerAuftragFrei()) { meldung = "Gerade läuft eine Aufnahme, ein Sprachgespräch oder Vorlesen. Bitte gleich noch einmal."; return null }
+        val neu = druckerAnhaenge(dateien) ?: run { meldung = "Nicht jedes Foto ließ sich anhängen. Bitte noch einmal."; return null }
+        val einstieg = if (cli == "codex") ProgrammiererVorlage.vorspannFuer(ProgrammiererVorlage.MODELL_SOL, "codex") else ProgrammiererVorlage.STANDARD_EINSTIEG
+        fehlerAuftragEinsetzen(einstieg + "\n" + text, neu, "Übergabe aus dem Drucker-Skill")
+        val auftrag = entwurf
+        val anh = anhaenge.toList()
+        entwurf = ""
+        anhaenge.clear()
+        // Nicht angenommen (etwa nicht verbunden): Der Auftrag bleibt samt Fotos im Eingabefeld, Frank sendet ihn dort.
+        if (!sende(auftrag, anh)) {
+            if (entwurf.isEmpty()) entwurf = auftrag
+            anhaenge.addAll(0, anh)
+            meldung = "Der Auftrag steht samt Fotos im Eingabefeld: Bitte dort senden."
+            return ""
+        }
+        knoepfeAus()
+        eingabeKompakt = true
+        Logbuch.aktion("Drucker-Skill", "an den CAD Skill im CLI abgeschickt, ${dateien.size} Foto(s), " + if (cli == "codex") "Codex" else "Claude Code")
+        return sitzungId.orEmpty()
+    }
+
+    /**
+     * Drucker-Skill: Ergänzung (Text, neue Fotos) als Nachtrag in die Sitzung des Teils im Gespräch [gespraech]. Nimmt die Sitzung
+     * nichts mehr an, startet [ersatz] einen neuen Auftrag mit derselben DRUCKER-ID. [fertig] bekommt das Gespräch (null = nichts
+     * gesendet) und ob es ein Nachtrag war. Läuft app-weit weiter, auch wenn der Drucker-Skill zugeht.
+     */
+    fun druckerErgaenzen(gespraech: String, nachtrag: String, dateien: List<java.io.File>, ersatz: () -> String?, fertig: (String?, Boolean) -> Unit) {
+        val faehigkeit = Register.alle(getApplication()).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().firstOrNull()
+        val anh = if (faehigkeit == null || gespraech.isEmpty()) null else druckerAnhaenge(dateien)
+        if (faehigkeit == null || anh == null) { fertig(ersatz(), false); return }
+        viewModelScope.launch {
+            val erg = runCatching { faehigkeit.nachtragPerKnopfStarten(gespraech, nachtrag, anh).await() }.getOrNull()
+            if (erg != null && (!erg.fehler || erg.struktur?.optBoolean("gespeichert") == true || erg.struktur?.optBoolean("doppelt") == true)) {
+                Logbuch.aktion("Drucker-Skill", "Ergänzung als Nachtrag an den CAD Skill, ${dateien.size} neue(s) Foto(s)")
+                fertig(gespraech, true)
+            } else {
+                anh.forEach { runCatching { it.datei.delete() } }
+                fertig(ersatz(), false)
+            }
+        }
+    }
+
+    /** Zugang zu den Modellen für Plugins (der Drucker-Skill nutzt fest GPT-6.3 Astra). */
     val kiZugang get() = agent.auth
 
     /** Übernimmt Fotos oder Dateien als Anhang der nächsten Frage. */
@@ -1799,7 +1865,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vorleser.stand.value.zustand.let { it == de.frank.jarvis.speech.VorleseZustand.AUS || it == de.frank.jarvis.speech.VorleseZustand.PAUSIERT }
 
     /**
-     * CAD Skill: Übergabe einer Version an den Programmierer über den gewohnten Weg. Neues Gespräch, Einstieg wie beim
+     * Drucker-Skill: Übergabe einer Version an den Programmierer über den gewohnten Weg. Neues Gespräch, Einstieg wie beim
      * Programmierknopf (Opus 5.5 in Claude Code), Auftragstext und die Dateien als Anhänge. Nichts wird gesendet; Frank ergänzt und sendet.
      * false, solange eine Aufnahme, ein Sprachgespräch oder Vorlesen läuft.
      */
@@ -1814,7 +1880,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 de.frank.jarvis.data.Anhang(ziel.path)
             }.getOrNull()
         }
-        fehlerAuftragEinsetzen(ProgrammiererVorlage.STANDARD_EINSTIEG + "\n" + text, neu, "Übergabe aus dem CAD Skill")
+        fehlerAuftragEinsetzen(ProgrammiererVorlage.STANDARD_EINSTIEG + "\n" + text, neu, "Übergabe aus dem Drucker-Skill")
         return true
     }
 
@@ -4904,13 +4970,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun astraEinstellen(): Boolean {
         if (einstellungen.modell == CodexModel.ASTRA) return false
         setzeModell(CodexModel.ASTRA)
-        Logbuch.aktion("Modell", "automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder CAD Skill)")
+        Logbuch.aktion("Modell", "automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder Drucker-Skill)")
         return true
     }
 
-    /** CAD Skill im Vollbild (Plus → Plugins, Auswerten): Modell auf Astra, Hinweis im offenen Gespräch. false = keine ChatGPT-Anmeldung. */
+    /** Drucker-Skill im Vollbild (Plus → Plugins, Auswerten): Modell auf Astra, Hinweis im offenen Gespräch. false = keine ChatGPT-Anmeldung. */
     fun astraFuerCad(): Boolean {
-        if (!kiVerbunden) { meldung = "Der CAD Skill läuft nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."; return false }
+        if (!kiVerbunden) { meldung = "Die Auswertung mit Astra im Drucker-Skill läuft nur über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."; return false }
         if (!astraEinstellen()) return true
         meldung = de.frank.jarvis.faehigkeit.AstraPflicht.HINWEIS
         val laufend = sitzungId?.let { laufende[it] }

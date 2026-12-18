@@ -1109,6 +1109,7 @@
     {"versionCode": 1100, "versionName": "1.8.1089", "stand": "17.12.2026, 12:50 Uhr", "notiz": "Fragt ChatGPT im Repo nach den Dateien ohne Ordner, liefert Jarvis jetzt die oberste Ebene statt einer Fehlermeldung."},
     {"versionCode": 1101, "versionName": "1.8.1090", "stand": "17.12.2026, 12:53 Uhr", "notiz": "Beim Repo-Lesen werden unsichere Zweignamen abgewiesen, und der Lernlauf erkennt gelesene Dateien auch bei ungewöhnlich geschriebenen Pfaden."},
     {"versionCode": 1102, "versionName": "1.8.1091", "stand": "17.12.2026, 12:57 Uhr", "notiz": "Die Mac-Zentrale hat unter der Update-Zentrale den Reiter „Manuelle Updates“: Jedes Update-Werkzeug des Macs lässt sich dort einzeln starten, mit Status, Fortschritt und Ergebnis."},
-    {"versionCode": 1103, "versionName": "1.8.1092", "stand": "17.12.2026, 13:10 Uhr", "notiz": "„Manuelle Updates“ prüft Homebrew-Programme wirklich frisch, startet CLI-kritische Werkzeuge nur nach deinem Ja und meldet abgebrochene, unterbrochene und schon aktuelle Läufe genau so, wie sie ausgingen."}
+    {"versionCode": 1103, "versionName": "1.8.1092", "stand": "17.12.2026, 13:10 Uhr", "notiz": "„Manuelle Updates“ prüft Homebrew-Programme wirklich frisch, startet CLI-kritische Werkzeuge nur nach deinem Ja und meldet abgebrochene, unterbrochene und schon aktuelle Läufe genau so, wie sie ausgingen."},
+    {"versionCode": 1104, "versionName": "1.8.1093", "stand": "18.12.2026, 15:11 Uhr", "notiz": "Der CAD Skill im Handy heißt jetzt „Drucker-Skill“: Serienfotos, Beschreibung per Mikrofon, Abschicken direkt an den CAD Skill im CLI; das 3D-Modell kommt mit beschrifteten Maßen zurück, und die Maße gleichen sich mit seiner Seite ab."}
 ]
 }

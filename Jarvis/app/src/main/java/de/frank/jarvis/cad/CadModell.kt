@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * Datenmodell des CAD Skills (reines Kotlin, ohne Android): ein Entwurf mit Fotos, einem parametrischen
+ * Datenmodell des Drucker-Skills (früher „CAD Skill“; reines Kotlin, ohne Android): ein Entwurf mit Fotos, einem parametrischen
  * Bauplan und der Maßliste. Jedes Maß trägt einen festen Buchstaben, der sich nach der Vergabe nie mehr ändert.
  * Messwerte ([Mass.wert]) sind verbindlich; Schätzungen aus Fotos und Annahmen stehen getrennt und gekennzeichnet daneben.
  */
@@ -36,7 +36,19 @@ data class Mass(
     val schaetzart: Schaetzart = Schaetzart.UNBEKANNT,
     /** Der Wert ist von Frank festgelegt (Objektidee oder übernommener Vorschlag), nicht nachgemessen. */
     val festgelegt: Boolean = false,
+    /** Wann [wert] zuletzt gesetzt wurde (ms seit 1970); beim Abgleich mit der Seite des CAD Skills gewinnt je Buchstabe der neuere Stand. */
+    val zeit: Long = 0,
+    /** „mm“ (Vorgabe), sonst etwa „°“ oder „Stück“ (Maße ohne Linie am Modell). */
+    val einheit: String = "mm",
+    val min: Double? = null,
+    val max: Double? = null,
+    /** Vom CAD Skill aus anderen Maßen berechnet ([grund], etwa „Symmetrie zu E“); im Handy nur Anzeige, solange nicht [geloest]. */
+    val abgeleitet: Boolean = false,
+    val grund: String = "",
+    val geloest: Boolean = false,
 ) {
+    /** Berechnetes Maß: Der Wert kommt von der Seite des CAD Skills, Frank trägt hier nichts ein. */
+    val berechnet: Boolean get() = abgeleitet && !geloest
     val wirksam: Double? get() = wert ?: schaetzung
     val status: MassStatus get() = when {
         wert != null -> MassStatus.GEMESSEN
@@ -48,6 +60,8 @@ data class Mass(
         .put("buchstabe", buchstabe).put("name", name).put("messhinweis", messhinweis)
         .put("wert", wert ?: JSONObject.NULL).put("schaetzung", schaetzung ?: JSONObject.NULL)
         .put("schaetzart", schaetzart.kennung).put("festgelegt", festgelegt)
+        .put("zeit", zeit).put("einheit", einheit).put("min", min ?: JSONObject.NULL).put("max", max ?: JSONObject.NULL)
+        .put("abgeleitet", abgeleitet).put("grund", grund).put("geloest", geloest)
 
     companion object {
         fun aus(o: JSONObject) = Mass(
@@ -58,6 +72,13 @@ data class Mass(
             schaetzung = o.zahl("schaetzung"),
             schaetzart = Schaetzart.aus(o.optString("schaetzart")),
             festgelegt = o.optBoolean("festgelegt"),
+            zeit = o.optLong("zeit"),
+            einheit = o.optString("einheit").trim().ifEmpty { "mm" },
+            min = o.zahl("min"),
+            max = o.zahl("max"),
+            abgeleitet = o.optBoolean("abgeleitet"),
+            grund = o.optString("grund"),
+            geloest = o.optBoolean("geloest"),
         )
     }
 }
@@ -146,6 +167,39 @@ sealed class Bauplan {
     }
 }
 
+/**
+ * Eine Maßlinie am zurückgeschickten 3D-Modell: Endpunkte [von] und [bis] in mm im Koordinatensystem der Datei (Z nach oben),
+ * [versatz] schiebt die Linie vom Körper weg (Hilfslinien von den Punkten zur verschobenen Linie).
+ */
+data class ModellLinie(val buchstabe: String, val von: List<Double>, val bis: List<Double>, val versatz: List<Double> = emptyList(), val durchmesser: Boolean = false) {
+    fun json(): JSONObject = JSONObject().put("buchstabe", buchstabe).put("von", JSONArray(von)).put("bis", JSONArray(bis))
+        .put("versatz", JSONArray(versatz)).put("durchmesser", durchmesser)
+
+    companion object {
+        fun punkt(a: JSONArray?): List<Double>? = a?.takeIf { it.length() == 3 }?.let { p -> (0..2).map { p.optDouble(it) } }?.takeIf { p -> p.all { it.isFinite() } }
+        fun aus(o: JSONObject): ModellLinie? {
+            val von = punkt(o.optJSONArray("von")) ?: return null
+            val bis = punkt(o.optJSONArray("bis")) ?: return null
+            val b = o.optString("buchstabe").trim().uppercase(Locale.ROOT).ifEmpty { return null }
+            return ModellLinie(b, von, bis, punkt(o.optJSONArray("versatz")).orEmpty(), o.optBoolean("durchmesser"))
+        }
+    }
+}
+
+/**
+ * Das vom CAD Skill im CLI zurückgeschickte 3D-Modell (3MF oder STL im Ordner „modell“ des Entwurfs) mit den Maßlinien für die
+ * Beschriftung A, B, C … Die Werte selbst stehen in [Entwurf.masse].
+ */
+data class DruckModell(val datei: String, val zeit: Long, val dreiecke: Int = 0, val seiteUrl: String = "", val hinweis: String = "", val linien: List<ModellLinie> = emptyList()) {
+    fun json(): JSONObject = JSONObject().put("datei", datei).put("zeit", zeit).put("dreiecke", dreiecke).put("seite_url", seiteUrl).put("hinweis", hinweis)
+        .put("linien", JSONArray(linien.map { it.json() }))
+
+    companion object {
+        fun aus(o: JSONObject) = DruckModell(o.optString("datei"), o.optLong("zeit"), o.optInt("dreiecke"), o.optString("seite_url"), o.optString("hinweis"),
+            (o.optJSONArray("linien") ?: JSONArray()).objekte().mapNotNull { ModellLinie.aus(it) })
+    }
+}
+
 data class AstraFrage(val text: String, val art: String = "info")
 
 data class Verlaufseintrag(val rolle: String, val text: String, val zeit: Long)
@@ -184,7 +238,24 @@ data class Entwurf(
     /** Entwurf aus einer beschriebenen Objektidee (ohne Fotos begonnen): Werte sind festgelegt, nicht gemessen. */
     val ausIdee: Boolean = false,
     val idee: String = "",
+    /** Drucker-Skill: Franks Beschreibung (getippt oder eingesprochen), die mit dem nächsten Abschicken an den CAD Skill im CLI geht. */
+    val beschreibung: String = "",
+    /** Was schon an den CAD Skill ging: rolle „auftrag“ (erstes Abschicken) oder „nachtrag“ (Ergänzung), Text und Zeit. */
+    val sendungen: List<Verlaufseintrag> = emptyList(),
+    /** Fotos, die schon mitgeschickt wurden; eine Ergänzung schickt nur neue. */
+    val fotosGesendet: Set<String> = emptySet(),
+    /** Jarvis-Gespräch der Programmier-Sitzung, in der der CAD Skill dieses Teil bearbeitet (für Ergänzungen). */
+    val gespraech: String = "",
+    /** Das vom CAD Skill zurückgeschickte 3D-Modell; null, solange noch keins da ist. */
+    val modell: DruckModell? = null,
 ) {
+    /** Setzt Franks Wert für [b] mit Zeitstempel (Abgleich mit der Seite des CAD Skills: Der neuere Stand gewinnt). */
+    fun mitWert(b: String, wert: Double?, zeit: Long = System.currentTimeMillis()) =
+        copy(masse = masse.map { if (it.buchstabe == b) it.copy(wert = wert, zeit = zeit) else it })
+
+    /** Höchster Zeitstempel aller Maße: der Stand für den Abgleich. */
+    val massStand: Long get() = masse.maxOfOrNull { it.zeit } ?: 0
+
     /** Wie ein von Frank eingetragener Wert heißt: „gemessen“ bei Fotos, „festgelegt“ bei Idee oder übernommenem Vorschlag. */
     fun wertWort(m: Mass) = if (ausIdee || m.festgelegt) "festgelegt" else "gemessen"
 
@@ -203,7 +274,8 @@ data class Entwurf(
 
     fun mass(b: String): Mass? = masse.firstOrNull { it.buchstabe == b }
     val werte: Map<String, Double> get() = masse.mapNotNull { m -> m.wirksam?.let { m.buchstabe to it } }.toMap()
-    val benutzt: List<String> get() = bauplan?.buchstaben().orEmpty()
+    /** Mit Bauplan dessen Buchstaben; bei einem Modell vom CAD Skill alle seine Maße. */
+    val benutzt: List<String> get() = bauplan?.buchstaben() ?: if (modell != null) masse.map { it.buchstabe } else emptyList()
 
     fun json(): JSONObject = JSONObject()
         .put("format", 1).put("id", id).put("name", name).put("erstellt", erstellt).put("geaendert", geaendert)
@@ -218,6 +290,10 @@ data class Entwurf(
         .put("verlauf", JSONArray(verlauf.map { JSONObject().put("rolle", it.rolle).put("text", it.text).put("zeit", it.zeit) }))
         .put("versionen", JSONArray(versionen.map { it.json() }))
         .put("aus_idee", ausIdee).put("idee", idee)
+        .put("beschreibung", beschreibung)
+        .put("sendungen", JSONArray(sendungen.map { JSONObject().put("rolle", it.rolle).put("text", it.text).put("zeit", it.zeit) }))
+        .put("fotos_gesendet", JSONArray(fotosGesendet.sorted())).put("gespraech", gespraech)
+        .put("modell", modell?.json() ?: JSONObject.NULL)
 
     companion object {
         fun aus(o: JSONObject) = Entwurf(
@@ -237,6 +313,11 @@ data class Entwurf(
             versionen = (o.optJSONArray("versionen") ?: JSONArray()).objekte().map { CadVersion.aus(it) },
             ausIdee = o.optBoolean("aus_idee"),
             idee = o.optString("idee"),
+            beschreibung = o.optString("beschreibung"),
+            sendungen = (o.optJSONArray("sendungen") ?: JSONArray()).objekte().map { Verlaufseintrag(it.optString("rolle"), it.optString("text"), it.optLong("zeit")) },
+            fotosGesendet = (o.optJSONArray("fotos_gesendet") ?: JSONArray()).strings().toSet(),
+            gespraech = o.optString("gespraech"),
+            modell = o.optJSONObject("modell")?.let { runCatching { DruckModell.aus(it) }.getOrNull() },
         )
     }
 }

@@ -6,7 +6,7 @@ import de.frank.jarvis.auth.ModellPflicht
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
- * Suno, CAD Skill und Videoanalyse laufen in Jarvis nur mit GPT-6.3 Astra (Franks Nachträge vom 12.12.2026). Läuft eine Runde mit
+ * Suno, Drucker-Skill und Videoanalyse laufen in Jarvis nur mit GPT-6.3 Astra (Franks Nachträge vom 12.12.2026). Läuft eine Runde mit
  * einem anderen Chat-Modell (Jarvis hat die Aufgabe vorab nicht erkannt), lehnt das Werkzeug ab, bevor es etwas tut; die Runde
  * läuft danach automatisch noch einmal mit Astra. Nie still mit einem anderen Modell weiterarbeiten.
  */
@@ -26,7 +26,7 @@ object AstraPflicht {
             "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu GPT-6.3 Astra.“", fehler = true, keineAenderung = true)
     }
 
-    /** Erkennt am Wortlaut Arbeit mit Suno („Zuno“) oder dem CAD Skill („Cutskill“), damit die Runde gleich mit Astra beginnt. */
-    private val STICHWORTE = Regex("""\b(suno|zuno|suhno|sunoh)\b|\b(cad|kad|cut|katt)[ -]?skills?\b""", RegexOption.IGNORE_CASE)
+    /** Erkennt am Wortlaut Arbeit mit Suno („Zuno“) oder dem Drucker-Skill im Handy (früher „CAD Skill“; der heißt jetzt so nur noch im CLI), damit die Runde gleich mit Astra beginnt. */
+    private val STICHWORTE = Regex("""\b(suno|zuno|suhno|sunoh)\b|\bdrucker[ -]?skills?\b""", RegexOption.IGNORE_CASE)
     fun stichwort(text: String): Boolean = STICHWORTE.containsMatchIn(text)
 }

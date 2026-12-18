@@ -49,13 +49,13 @@ object CadAuswertung {
                     CadSpeicher.speichern(app, e)
                     e
                 }
-                de.frank.jarvis.observability.Logbuch.aktion("CAD Skill", "Astra-Auswertung fertig")
+                de.frank.jarvis.observability.Logbuch.aktion("Drucker-Skill", "Astra-Auswertung fertig")
                 Result.success(neu)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 val text = "Auswertung fehlgeschlagen: " + (t.message ?: t.javaClass.simpleName)
                 fehler[id] = text
-                de.frank.jarvis.observability.Logbuch.fehler("CAD Skill", t)
+                de.frank.jarvis.observability.Logbuch.fehler("Drucker-Skill", t)
                 Result.failure(IllegalStateException(text, t))
             } finally {
                 laeuft.remove(id)

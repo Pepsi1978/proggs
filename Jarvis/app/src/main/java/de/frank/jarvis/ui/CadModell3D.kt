@@ -123,6 +123,75 @@ fun CadModell3D(entwurf: Entwurf, geo: Geometrie, blick: Blick, modifier: Modifi
     if (kalibrieren) KalibrierDialog { kalibrieren = false }
 }
 
+/**
+ * Das vom CAD Skill im CLI zurückgeschickte Modell ([datei]: 3MF oder STL) mit den beschrifteten Maßlinien A, B, C …
+ * Derselbe [blick] inline und im Vollbild; die Werte der Beschriftung kommen aus [entwurf].
+ */
+@Composable
+fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick, modifier: Modifier) {
+    val f = LocalFarben.current
+    val geladen by produceState<Result<Netz>?>(null, datei?.path) {
+        value = withContext(Dispatchers.Default) { runCatching { NetzLeser.lesen(datei ?: throw IllegalStateException("Die Modelldatei liegt nicht mehr auf dem Handy.")) } }
+    }
+    val netz = geladen?.getOrNull()
+    val linien = remember(modell) { masslinien3D(modell) }
+    val hilfen = remember(modell) { modell.linien.filter { l -> l.versatz.size == 3 && l.versatz.any { it != 0.0 } } }
+    var kalibrieren by remember { mutableStateOf(false) }
+    var ausschnitt by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val dpi = androidx.compose.ui.platform.LocalConfiguration.current.densityDpi
+    LaunchedEffect(dpi) { CadKalibrierung.pxProMm(ctx) }
+
+    Box(modifier.clip(RoundedCornerShape(14.dp))) {
+        Modell3DFlaeche(netz, blick, f.dunkel, Modifier.fillMaxSize(), tippen = { _, _, _ -> }) { abb ->
+            if (blick.masseAn) {
+                // Hilfslinien vom Körper zur weggeschobenen Maßlinie, dann alle Linien, zuletzt die Beschriftungen.
+                hilfen.forEach { l ->
+                    listOf(l.von, l.bis).forEach { p ->
+                        val a = abb.bild(p[0], p[1], p[2]); val b = abb.bild(p[0] + l.versatz[0], p[1] + l.versatz[1], p[2] + l.versatz[2])
+                        if (a != null && b != null) drawLine(Color(0x99FFFFFF), Offset(a[0].toFloat(), a[1].toFloat()), Offset(b[0].toFloat(), b[1].toFloat()), strokeWidth = 1.dp.toPx())
+                    }
+                }
+                linien.forEach { l -> masslinie(abb, l, massText(entwurf, l), false) }
+                linien.forEach { l -> masslinie(abb, l, massText(entwurf, l), true) }
+            }
+            if (blick.einsZuEins) netz?.let { n -> val passt = Raum3D.passtGanz(abb, n.grenzen()); if (ausschnitt == passt) ausschnitt = !passt }
+        }
+        val stand = geladen
+        when {
+            stand == null -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.dp)
+            stand.isFailure -> Text("Das Modell lässt sich nicht anzeigen: " + (stand.exceptionOrNull()?.message ?: "unbekannter Fehler"), color = Color.White, fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.Center).padding(24.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xE6B3261E)).padding(12.dp))
+        }
+        Column(Modifier.align(Alignment.TopStart).padding(8.dp).padding(end = 52.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                KleinerKnopf("Maße", Icons.Rounded.Straighten, blick.masseAn) { blick.masseAn = !blick.masseAn }
+                KleinerKnopf("1:1", Icons.Rounded.AspectRatio, blick.einsZuEins) { blick.einsZuEins = !blick.einsZuEins }
+            }
+            if (blick.einsZuEins) {
+                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC2A2D34)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text((if (CadKalibrierung.kalibriert) "Maßstab 1:1 (kalibriert)" else "≈ 1:1, ungefähr (nicht kalibriert)") + if (ausschnitt) " · Ausschnitt" else "",
+                        color = Color.White, fontSize = 12.sp)
+                    Text("Kalibrieren", color = Color(0xFF8ADFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 8.dp).antippen { kalibrieren = true })
+                }
+            }
+        }
+        RundKnopf(if (blick.vollbild) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (blick.vollbild) "Vollbild verlassen" else "Vollbild",
+            Modifier.align(Alignment.TopEnd).padding(8.dp)) { blick.vollbild = !blick.vollbild }
+        RundKnopf(Icons.Rounded.CenterFocusStrong, "Ansicht zurücksetzen", Modifier.align(Alignment.BottomEnd).padding(8.dp)) { blick.zuruecksetzen() }
+    }
+    if (kalibrieren) KalibrierDialog { kalibrieren = false }
+}
+
+/** Vollbild des Modells vom CAD Skill: derselbe [blick]. */
+@Composable
+fun DruckModell3DVollbild(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick) {
+    Dialog(onDismissRequest = { blick.vollbild = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        DruckModell3D(entwurf, modell, datei, blick, Modifier.fillMaxSize())
+    }
+}
+
 /** Drahtmodell: alle Linien vorn wie hinten, in einem Zug gezeichnet (flüssig auch bei vielen Linien). */
 private fun DrawScope.drahtZeichnen(abb: Abbildung, l: FloatArray, dunkel: Boolean) {
     val pkt = FloatArray(l.size / 6 * 4)
