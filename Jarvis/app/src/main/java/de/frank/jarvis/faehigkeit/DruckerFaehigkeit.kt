@@ -8,6 +8,7 @@ import de.frank.jarvis.cad.DruckModell
 import de.frank.jarvis.cad.DruckerAbgleich
 import de.frank.jarvis.cad.Entwurf
 import de.frank.jarvis.cad.NetzLeser
+import de.frank.jarvis.cad.Verlaufseintrag
 import de.frank.jarvis.observability.Logbuch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,6 +47,20 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             nurLesen = true,
             taetigkeit = "liest den Auftrag im Drucker-Skill",
         ) { a -> io { auftrag(a) } },
+        Werkzeug(
+            name = "drucker_teil_anlegen",
+            titel = "Teil vom Rechner im Drucker-Skill anlegen",
+            beschreibung = "Jarvis: legt für ein Projekt, das der CAD Skill am Rechner begonnen hat (ohne Auftrag aus dem Handy, etwa eine fertige heruntergeladene Datei), " +
+                "ein neues Teil im Drucker-Skill an und liefert seine DRUCKER-ID als drucker_id. Danach geht alles wie bei einem Auftrag aus dem Handy: " +
+                "Modell und Maße kommen über drucker_modell_senden, Frank sieht das Teil im Handy in 3D. Nur einmal je Projekt aufrufen und die Kennung im Projekt merken.",
+            schema = schema(
+                "name" to text("Name des Teils, etwa „Elefant Brillenhalter“."),
+                "beschreibung" to text("Optional: ein Satz, woher das Teil kommt, etwa „Fertige Datei elefant.stl, am Rechner begonnen“."),
+                pflicht = listOf("name"),
+            ),
+            nurLesen = false,
+            taetigkeit = "legt ein Teil vom Rechner im Drucker-Skill an",
+        ) { a -> io { anlegen(a) } },
         Werkzeug(
             name = "drucker_modell_senden",
             titel = "3D-Modell an den Drucker-Skill zurückschicken",
@@ -155,6 +170,20 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     private fun zeit(ms: Long) = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(ms))
+
+    /** Neues Teil für ein am Rechner begonnenes Projekt. Der Eintrag in sendungen sorgt dafür, dass der Dauerabgleich es mitzählt. */
+    private fun anlegen(a: JSONObject): Ergebnis {
+        val name = a.optString("name").trim().take(80)
+        if (name.isEmpty()) return Ergebnis("Bitte einen Namen für das Teil angeben.", fehler = true)
+        val text = a.optString("beschreibung").trim().take(500).ifEmpty { "Am Rechner mit dem CAD Skill begonnen." }
+        val jetzt = System.currentTimeMillis()
+        val e = CadSpeicher.neu(context)
+        val fertig = CadSpeicher.aendern(context, e.id) { it.copy(name = name, geaendert = jetzt, sendungen = listOf(Verlaufseintrag("rechner", text, jetzt))) }
+            ?: return Ergebnis("Das Teil ließ sich nicht anlegen.", fehler = true)
+        de.frank.jarvis.cad.DruckerKontakt.melden(listOf(fertig.id))
+        val o = JSONObject().put("drucker_id", fertig.id).put("name", fertig.name)
+        return Ergebnis(o.toString(), struktur = o)
+    }
 
     private fun auftrag(a: JSONObject): Ergebnis {
         if (a.optString("drucker_id").isBlank()) {

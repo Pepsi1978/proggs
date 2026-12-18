@@ -314,7 +314,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     if (entwurf.sendungen.isNotEmpty()) {
                         Text("Schon abgeschickt:", color = f.textLeise, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                         entwurf.sendungen.forEach { s ->
-                            Text(SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(Date(s.zeit)) + (if (s.rolle == "nachtrag") " (Ergänzung): " else ": ") + s.text,
+                            Text(SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(Date(s.zeit)) + (if (s.rolle == "nachtrag") " (Ergänzung): " else if (s.rolle == "rechner") " (am Rechner): " else ": ") + s.text,
                                 color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
