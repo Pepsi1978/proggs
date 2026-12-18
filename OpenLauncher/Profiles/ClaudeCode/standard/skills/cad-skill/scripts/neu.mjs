@@ -2,11 +2,13 @@
 // Legt einen neuen Projektordner an: ~/3D-Druck/<Datum>-<Name>/ mit Modellvorlage und Ordner für Fotos.
 //
 //   node neu.mjs "Kabelhalter Schreibtisch" [Foto1.jpg Foto2.jpg …]
-//   node neu.mjs "Elefant Brillenhalter" ~/Downloads/elefant.stl     (fertige Datei: STL, OBJ oder 3MF)
+//   node neu.mjs "Elefant Brillenhalter" ~/Downloads/elefant.stl     (fertige Datei: STL, OBJ, 3MF, STEP, AMF oder ZIP)
 //
 // Eine fertige Datei landet im Projektordner, modell.mjs meldet sie mit netzDatei an und hat nur ein Maß: die Gesamthöhe.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { kurzname, SKILL } from "./lib/projekt.mjs";
 import { cli, PROJEKTE } from "./lib/prusa.mjs";
 
@@ -21,17 +23,39 @@ let ordner = path.join(PROJEKTE, `${datum}-${kurzname(name)}`);
 for (let i = 2; fs.existsSync(ordner); i++) ordner = path.join(PROJEKTE, `${datum}-${kurzname(name)}-${i}`);
 fs.mkdirSync(path.join(ordner, "fotos"), { recursive: true });
 
-const netze = dateien.filter((d) => /\.(stl|obj|3mf)$/i.test(d));
-const fotos = dateien.filter((d) => !netze.includes(d));
+const NETZ = /\.(stl|obj|3mf|step|stp|amf)$/i;
+// ZIP (etwa „Alle Dateien“ von Printables): auspacken, dann wie eine einzelne Datei; 3MF zuerst, dann STL, OBJ, STEP, AMF.
+const ausgepackt = [];
+for (const d of dateien.filter((x) => /\.zip$/i.test(x))) {
+  const ziel = fs.mkdtempSync(path.join(os.tmpdir(), "cad-zip-"));
+  try {
+    execFileSync("tar", ["-xf", d, "-C", ziel]); // bsdtar: am Mac und unter Windows 10+ vorhanden, kann ZIP
+    const alle = [];
+    const lauf = (o) => fs.readdirSync(o, { withFileTypes: true }).forEach((e) => {
+      const p = path.join(o, e.name);
+      if (e.isDirectory() && e.name !== "__MACOSX") lauf(p); else if (NETZ.test(e.name)) alle.push(p);
+    });
+    lauf(ziel);
+    const rang = (p) => ["3mf", "stl", "obj", "step", "stp", "amf"].indexOf(path.extname(p).slice(1).toLowerCase());
+    alle.sort((a, b) => rang(a) - rang(b) || a.localeCompare(b));
+    if (!alle.length) console.log(`FEHLER: In ${path.basename(d)} liegt keine 3D-Datei (STL, OBJ, 3MF, STEP, AMF).`);
+    else if (alle.length > 1) console.log(`HINWEIS: ${path.basename(d)} enthält ${alle.length} 3D-Dateien: ${alle.map((p) => path.basename(p)).join(", ")}. Übernommen wird ${path.basename(alle[0])}; frag Frank, falls er ein anderes Teil meint.`);
+    ausgepackt.push(...alle);
+  } catch (e) {
+    console.log(`FEHLER: ZIP nicht ausgepackt (${d}): ${e.message}`);
+  }
+}
+const netze = [...dateien.filter((d) => NETZ.test(d)), ...ausgepackt];
+const fotos = dateien.filter((d) => !NETZ.test(d) && !/\.zip$/i.test(d));
 
-// Fertige Datei übernehmen: STL und OBJ direkt, 3MF über PrusaSlicer als STL.
+// Fertige Datei übernehmen: STL und OBJ direkt, 3MF, STEP und AMF über PrusaSlicer als STL.
 let netz = null;
 if (netze.length > 1) console.log(`HINWEIS: Nur die erste fertige Datei wird übernommen (${path.basename(netze[0])}).`);
 if (netze.length) {
   const quelle = netze[0];
   const basis = kurzname(path.basename(quelle).replace(/\.[^.]+$/, "")) || "figur";
   try {
-    if (/\.3mf$/i.test(quelle)) {
+    if (/\.(3mf|step|stp|amf)$/i.test(quelle)) {
       netz = `${basis}.stl`;
       await cli(["--export-stl", "--output", path.join(ordner, netz), quelle]);
     } else {

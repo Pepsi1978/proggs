@@ -1,6 +1,6 @@
 ---
 name: cad-skill
-description: "CAD Skill für den 3D-Druck: macht aus Handyfotos und/oder einer Beschreibung ein maßgenaues, druckfertiges 3D-Modell für Franks Prusa CORE One+, oder nimmt eine heruntergeladene fertige Datei (STL, OBJ, 3MF), und übergibt es samt Druckeinstellungen an PrusaSlicer. Nutze diesen Skill IMMER bei „CAD Skill“, „CAD-Skill“, „cad skill“, „3D-Druck“, „3D-Modell“, „druck mir“, „konstruiere“, „Teil nachbauen“, „Halter, Adapter oder Ersatzteil drucken“, „an PrusaSlicer senden“, wenn Frank Fotos eines Gegenstands schickt, den er drucken will, und wenn er eine heruntergeladene STL-, OBJ- oder 3MF-Datei drucken will. Nicht für Kaufberatung zu Druckern."
+description: "CAD Skill für den 3D-Druck: macht aus Handyfotos und/oder einer Beschreibung ein maßgenaues, druckfertiges 3D-Modell für Franks Prusa CORE One+, oder nimmt eine heruntergeladene fertige Datei (STL, OBJ, 3MF, STEP, AMF, ZIP), und übergibt es samt Druckeinstellungen an PrusaSlicer. Nutze diesen Skill IMMER bei „CAD Skill“, „CAD-Skill“, „cad skill“, „3D-Druck“, „3D-Modell“, „druck mir“, „konstruiere“, „Teil nachbauen“, „Halter, Adapter oder Ersatzteil drucken“, „an PrusaSlicer senden“, wenn Frank Fotos eines Gegenstands schickt, den er drucken will, und wenn er eine heruntergeladene 3D-Datei (STL, OBJ, 3MF, STEP, AMF, ZIP) drucken will, auch wenn sie als Anhang aus dem Drucker-Skill von Jarvis kommt. Nicht für Kaufberatung zu Druckern."
 ---
 
 # CAD Skill
@@ -46,13 +46,13 @@ node scripts/neu.mjs "<kurzer Name>" <Foto1> <Foto2> …
 
 Die Fotos liegen danach im Projekt unter `fotos/` und erscheinen auf der Seite neben dem Modell.
 
-**Fertige Datei (heruntergeladen, etwa von Printables oder Thingiverse):** Gib sie `neu.mjs` statt der Fotos mit. Nennt Frank keinen Pfad, nimm die neueste `.stl`, `.obj` oder `.3mf` aus `~/Downloads` oder `~/Prusa Drucke` und nenn sie ihm in einem Satz.
+**Fertige Datei (heruntergeladen, etwa von Printables oder Thingiverse):** Gib sie `neu.mjs` statt der Fotos mit. Kommt sie als Anhang aus dem Drucker-Skill von Jarvis („Angehängt als fertige 3D-Datei“), nimm genau diesen Anhang. Nennt Frank sonst keinen Pfad, nimm die neueste `.stl`, `.obj`, `.3mf`, `.step`, `.amf` oder `.zip` aus `~/Downloads` oder `~/Prusa Drucke` und nenn sie ihm in einem Satz.
 
 ```
 node scripts/neu.mjs "Elefant Brillenhalter" "~/Prusa Drucke/elefante_porta_oculos_v4.stl"
 ```
 
-Das Skript übernimmt die Datei (3MF wandelt es über PrusaSlicer in STL), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen. In den Rückfragen nur Schwerpunkt, Außenhaut und bei Bedarf Zweck stellen.
+Das Skript übernimmt die Datei (3MF, STEP und AMF wandelt es über PrusaSlicer in STL, ein ZIP packt es aus und nimmt die erste 3D-Datei, 3MF vor STL; die übrigen nennt es in einer HINWEIS-Zeile), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen. In den Rückfragen nur Schwerpunkt, Außenhaut und bei Bedarf Zweck stellen.
 
 ### 3. Rückfragen: ein Block, nur das Nötige
 
