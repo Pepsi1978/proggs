@@ -52,7 +52,9 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             beschreibung = "Jarvis: nimmt vom CAD Skill das 3D-Modell eines Teils entgegen und zeigt es Frank im Handy mit den beschrifteten Maßen A, B, C … " +
                 "Datei: am besten genau die 3MF-Datei, die auch an PrusaSlicer geht (Slicer-Einstellungen darin stören nicht, die Lage der Objekte wird beachtet), sonst STL (binär oder Text), als inhalt_base64. Die Datei nie als Modell von Hand ausgeben: Ein Skript schickt sie per HTTP-POST " +
                 "(JSON-RPC tools/call) an die Adresse dieses MCP-Servers. Größer als etwa 500 kB: in Stücken senden (teil 1 bis teile, gleicher dateiname, gleiche kennung; " +
-                "masse und die übrigen Angaben bei jedem oder beim letzten Stück). Netz und Maßlinien müssen im selben, unverschobenen Modell-Koordinatensystem liegen (mm, Z nach oben). " +
+                "masse und die übrigen Angaben bei jedem oder beim letzten Stück). Netz und Maßlinien müssen im selben Koordinatensystem liegen (mm, Z nach oben). " +
+                "Jede Form geht, kantig, rund oder Figur, bis ${NetzLeser.MAX_LESEN} Dreiecke; über ${NetzLeser.MAX_DREIECKE} dünnt Jarvis nur die Anzeige aus. " +
+                "Beliebig viele Maße (auch 50 und mehr): Berechnete als abgeleitet kennzeichnen, dann zeigt das Handy zuerst nur die zu messenden. " +
                 "masse ersetzt die bisherigen Maßdefinitionen und nennt immer alle Maße; Werte, die Frank inzwischen eingetragen hat, bleiben (je Buchstabe gewinnt der neuere Zeitstempel). " +
                 "Ein Buchstabe behält seine Bedeutung: Für ein anderes Maß einen neuen Buchstaben nehmen (bei geändertem Namen gilt das Maß als neu, der alte Wert geht nicht mit). " +
                 "Ohne Datei, nur mit masse: aktualisiert die Maße zum vorhandenen Modell. Die Antwort ist die Maßliste wie bei drucker_masse_lesen.",
@@ -226,7 +228,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                 probe.outputStream().use { aus -> da.forEach { aus.write(it.readBytes()) } }
             } else probe.writeBytes(bytes)
             // Erst prüfen, dann ersetzen: Eine kaputte Datei verdrängt nie das Modell, das Frank gerade sieht. Die Stücke bleiben bis zum Erfolg.
-            dreiecke = try { NetzLeser.lesen(probe).dreiecke } catch (t: Throwable) {
+            dreiecke = try { NetzLeser.lesenMitAnzahl(probe).second } catch (t: Throwable) {
                 probe.delete()
                 return Ergebnis("Die Datei „$name“ lässt sich nicht als ${endung.uppercase()} lesen: " + (t.message ?: t.javaClass.simpleName), fehler = true)
             }

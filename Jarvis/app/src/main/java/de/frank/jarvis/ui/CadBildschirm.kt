@@ -229,6 +229,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     var loeschenFragen by remember { mutableStateOf(false) }
     var nachricht by remember { mutableStateOf("") }
     var astraOffen by rememberSaveable(id) { mutableStateOf(false) }
+    /** Auswahl in der Maßliste eines Modells vom CAD Skill: leer = von selbst (bei vielen Maßen zuerst die zu messenden). */
+    var massFilter by rememberSaveable(id) { mutableStateOf("") }
     var sendet by remember { mutableStateOf(false) }
     val prefs = remember { app.getSharedPreferences("cad_skill", android.content.Context.MODE_PRIVATE) }
     var cli by remember { mutableStateOf(prefs.getString("cli", "claude") ?: "claude") }
@@ -357,12 +359,22 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                 val druckModell = entwurf.modell?.takeIf { entwurf.bauplan == null && bearbeitbar }
                 if (druckModell != null) {
                     val modellDatei = remember(druckModell.datei) { CadSpeicher.modellDatei(app, entwurf) }
+                    // Ein Wert gilt erst als geändert, wenn er wirklich anders ist (sonst gewönne er grundlos gegen die Seite des CAD Skills).
+                    fun massSetzen(b: String, wert: Double?) {
+                        val t = System.currentTimeMillis()
+                        aendern { a -> if (a.mass(b)?.wert == wert) a else a.copy(masse = a.masse.map { x -> if (x.buchstabe == b) x.copy(wert = wert, zeit = t, festgelegt = false) else x }) }
+                    }
                     Abschnitt("3D-Modell vom CAD Skill") {
                         if (blick.vollbild) {
                             Box(Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(14.dp)).background(f.flaeche).antippen { blick.vollbild = false }, contentAlignment = Alignment.Center) {
                                 Text("Im Vollbild geöffnet – antippen zum Zurückkehren", color = f.textLeise, fontSize = 13.sp)
                             }
-                        } else DruckModell3D(entwurf, druckModell, modellDatei, blick, Modifier.fillMaxWidth().height(if (breit) 460.dp else 340.dp))
+                        } else DruckModell3D(entwurf, druckModell, modellDatei, blick, Modifier.fillMaxWidth().height(if (breit) 460.dp else 340.dp), auswahl) { auswahl = it }
+                        // Das am Modell angetippte Maß gleich hier eintragen (bei vielen Maßen spart das die Suche in der Liste).
+                        auswahl?.let { b -> entwurf.mass(b) }?.let { m -> key(m.buchstabe) { ModellMassZeile(m, true, { auswahl = null }) { wert -> massSetzen(m.buchstabe, wert) } } }
+                            ?: if (druckModell.linien.isNotEmpty()) Text("Buchstaben am Modell antippen: Das Maß erscheint hier zum Eintragen.", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) else Unit
+                        if (druckModell.dreiecke > NetzLeser.MAX_DREIECKE) Text("Sehr feines Modell (${druckModell.dreiecke} Dreiecke): Die Anzeige ist ausgedünnt, Form und Größe stimmen; gedruckt wird die Datei in voller Feinheit.",
+                            color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                         if (druckModell.hinweis.isNotBlank()) Text(druckModell.hinweis, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
                         Text("Stand " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(druckModell.zeit)) + ". Ein Finger dreht frei, zwei Finger zoomen. " +
                             "Die Buchstaben A, B, C … an den Linien sind die Maße unten. Nach geänderten Maßen rechnet der CAD Skill das Modell neu und schickt es wieder.",
@@ -380,7 +392,10 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                             }
                         }
                     }
-                    if (entwurf.masse.isNotEmpty()) Abschnitt("Maße") {
+                    val zuMessen = entwurf.masse.filter { it.wert == null && !it.berechnet }
+                    val eingetragen = entwurf.masse.filter { it.wert != null && !it.berechnet }
+                    val berechnet = entwurf.masse.filter { it.berechnet }
+                    if (entwurf.masse.isNotEmpty()) Abschnitt("Maße (${eingetragen.size} von ${zuMessen.size + eingetragen.size} eingetragen" + (if (berechnet.isNotEmpty()) ", ${berechnet.size} berechnet" else "") + ")") {
                         Text("Hier oder auf der Seite des CAD Skills eintragen: Beide Stellen gleichen sich ab, der zuletzt eingetragene Wert gilt.", color = f.textLeise, fontSize = 13.sp)
                         // Läuft der Abgleich am Rechner gerade? Er fragt etwa alle zehn Sekunden; danach richtet sich die Anzeige.
                         val jetzt by produceState(System.currentTimeMillis()) { while (true) { delay(5000); value = System.currentTimeMillis() } }
@@ -415,13 +430,22 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                                 }
                             }
                         }
-                        entwurf.masse.forEach { m ->
-                            ModellMassZeile(m, auswahl == m.buchstabe, { auswahl = m.buchstabe }) { wert ->
-                                val t = System.currentTimeMillis()
-                                // Nur ein wirklich anderer Wert bekommt einen neuen Zeitstempel (sonst gewönne er grundlos gegen die Seite des CAD Skills).
-                                aendern { a -> if (a.mass(m.buchstabe)?.wert == wert) a else a.copy(masse = a.masse.map { x -> if (x.buchstabe == m.buchstabe) x.copy(wert = wert, zeit = t, festgelegt = false) else x }) }
-                            }
+                        // Viele Maße (etwa 50): zuerst nur, was Frank messen soll; den Rest rechnet der CAD Skill. Die Auswahl lässt sich umstellen.
+                        val wahl = massFilter.ifEmpty { if (entwurf.masse.size > 12 && zuMessen.isNotEmpty()) "offen" else "alle" }
+                        if (entwurf.masse.size > 6) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CadChip("Zu messen (${zuMessen.size})", wahl == "offen") { massFilter = "offen" }
+                            CadChip("Eingetragen (${eingetragen.size})", wahl == "eingetragen") { massFilter = "eingetragen" }
+                            if (berechnet.isNotEmpty()) CadChip("Berechnet (${berechnet.size})", wahl == "berechnet") { massFilter = "berechnet" }
+                            CadChip("Alle (${entwurf.masse.size})", wahl == "alle") { massFilter = "alle" }
                         }
+                        // Was in dieser Auswahl einmal zu sehen war, bleibt stehen: Ein Maß verschwindet nicht mitten im Eintragen aus „Zu messen“.
+                        val gehalten = remember(wahl) { mutableStateListOf<String>() }
+                        val liste = entwurf.masse.filter { m ->
+                            m.buchstabe in gehalten || when (wahl) { "offen" -> m.wert == null && !m.berechnet; "eingetragen" -> m.wert != null && !m.berechnet; "berechnet" -> m.berechnet; else -> true }
+                        }
+                        LaunchedEffect(liste.map { it.buchstabe }) { liste.forEach { if (it.buchstabe !in gehalten) gehalten += it.buchstabe } }
+                        if (liste.isEmpty()) Text(if (wahl == "offen") "Alles eingetragen, was zu messen war." else "Keine Maße in dieser Auswahl.", color = f.erfolg, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                        liste.forEach { m -> key(m.buchstabe) { ModellMassZeile(m, auswahl == m.buchstabe, { auswahl = m.buchstabe }) { wert -> massSetzen(m.buchstabe, wert) } } }
                     }
                 }
 
@@ -585,7 +609,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     LaunchedEffect(geo == null, entwurf.modell == null) { if (geo == null && (entwurf.modell == null || entwurf.bauplan != null)) blick.vollbild = false }
     if (blick.vollbild && geo != null) CadModell3DVollbild(angezeigt, geo, blick, CadSpeicher.ordner(app, id))
     // Vollbild des Modells vom CAD Skill (ohne Bauplan gibt es keine Geometrie aus dem Handy).
-    entwurf.modell?.takeIf { blick.vollbild && geo == null && entwurf.bauplan == null }?.let { m -> DruckModell3DVollbild(entwurf, m, CadSpeicher.modellDatei(app, entwurf), blick) }
+    entwurf.modell?.takeIf { blick.vollbild && geo == null && entwurf.bauplan == null }?.let { m -> DruckModell3DVollbild(entwurf, m, CadSpeicher.modellDatei(app, entwurf), blick, auswahl) { auswahl = it } }
 
     uebergabe?.let { art ->
         UebergabeDialog(vm, art, entwurf, version, onSichern = { neu -> aendern { if (it.versionen.size < neu.versionen.size) it.copy(versionen = neu.versionen) else it } }) { uebergabe = null }

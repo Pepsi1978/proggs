@@ -128,7 +128,7 @@ fun CadModell3D(entwurf: Entwurf, geo: Geometrie, blick: Blick, modifier: Modifi
  * Derselbe [blick] inline und im Vollbild; die Werte der Beschriftung kommen aus [entwurf].
  */
 @Composable
-fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick, modifier: Modifier) {
+fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick, modifier: Modifier, auswahl: String? = null, waehlen: (String) -> Unit = {}) {
     val f = LocalFarben.current
     val geladen by produceState<Result<Netz>?>(null, datei?.path) {
         value = withContext(Dispatchers.Default) { runCatching { NetzLeser.lesen(datei ?: throw IllegalStateException("Die Modelldatei liegt nicht mehr auf dem Handy.")) } }
@@ -143,8 +143,22 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
     LaunchedEffect(dpi) { CadKalibrierung.pxProMm(ctx) }
 
     Box(modifier.clip(RoundedCornerShape(14.dp))) {
-        Modell3DFlaeche(netz, blick, f.dunkel, Modifier.fillMaxSize(), tippen = { _, _, _ -> }) { abb ->
+        // Bei vielen Maßen (Figuren, große Teile) stehen am Modell nur die Buchstaben; der Wert steht beim gewählten Maß.
+        val viele = linien.size > 12
+        val dichte = LocalDensity.current.density
+        Modell3DFlaeche(netz, blick, f.dunkel, Modifier.fillMaxSize(), tippen = { abb, x, y ->
+            // Tipp auf einen Buchstaben (Mitte seiner Maßlinie): dieses Maß wählen.
+            if (blick.masseAn) linien.mapNotNull { l ->
+                val a = abb.bild(l.a[0], l.a[1], l.a[2]); val b = abb.bild(l.b[0], l.b[1], l.b[2])
+                if (a == null || b == null) null else l.buchstabe to kotlin.math.hypot((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - y)
+            }.minByOrNull { it.second }?.takeIf { it.second < 36 * dichte }?.let { waehlen(it.first) }
+        }) { abb ->
             if (blick.masseAn) {
+                // Das gewählte Maß kräftig unterlegt, damit es zwischen vielen Linien sofort auffällt.
+                linien.firstOrNull { it.buchstabe == auswahl }?.let { l ->
+                    val a = abb.bild(l.a[0], l.a[1], l.a[2]); val b = abb.bild(l.b[0], l.b[1], l.b[2])
+                    if (a != null && b != null) drawLine(Color(0xFFC026D3), Offset(a[0].toFloat(), a[1].toFloat()), Offset(b[0].toFloat(), b[1].toFloat()), strokeWidth = 6.dp.toPx())
+                }
                 // Hilfslinien vom Körper zur weggeschobenen Maßlinie, dann alle Linien, zuletzt die Beschriftungen.
                 hilfen.forEach { l ->
                     listOf(l.von, l.bis).forEach { p ->
@@ -152,8 +166,11 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
                         if (a != null && b != null) drawLine(Color(0x99FFFFFF), Offset(a[0].toFloat(), a[1].toFloat()), Offset(b[0].toFloat(), b[1].toFloat()), strokeWidth = 1.dp.toPx())
                     }
                 }
-                linien.forEach { l -> masslinie(abb, l, massText(entwurf, l), false) }
-                linien.forEach { l -> masslinie(abb, l, massText(entwurf, l), true) }
+                fun schrift(l: Masslinie3D) = massText(entwurf, l).let { t -> if (viele && l.buchstabe != auswahl) MassText(l.buchstabe, t.status) else t }
+                linien.forEach { l -> masslinie(abb, l, schrift(l), false) }
+                linien.forEach { l -> if (l.buchstabe != auswahl) masslinie(abb, l, schrift(l), true) }
+                // Das gewählte Maß zuletzt: Seine Beschriftung liegt über allen anderen.
+                linien.firstOrNull { it.buchstabe == auswahl }?.let { l -> masslinie(abb, l, schrift(l), true) }
             }
             if (blick.einsZuEins) netz?.let { n -> val passt = Raum3D.passtGanz(abb, n.grenzen()); if (ausschnitt == passt) ausschnitt = !passt }
         }
@@ -186,9 +203,9 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
 
 /** Vollbild des Modells vom CAD Skill: derselbe [blick]. */
 @Composable
-fun DruckModell3DVollbild(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick) {
+fun DruckModell3DVollbild(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick, auswahl: String? = null, waehlen: (String) -> Unit = {}) {
     Dialog(onDismissRequest = { blick.vollbild = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        DruckModell3D(entwurf, modell, datei, blick, Modifier.fillMaxSize())
+        DruckModell3D(entwurf, modell, datei, blick, Modifier.fillMaxSize(), auswahl, waehlen)
     }
 }
 

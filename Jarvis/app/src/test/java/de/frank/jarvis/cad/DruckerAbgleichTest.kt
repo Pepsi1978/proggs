@@ -55,6 +55,27 @@ class DruckerAbgleichTest {
         assertEquals(listOf(50f, 0f, 2f, 60f, 10f, 2f), NetzLeser.lesen(d).grenzen().toList())
     }
 
+    @Test fun `sehr feines Modell wird nur für die Anzeige ausgedünnt, Form und Größe bleiben`() {
+        // Kugel mit 50 mm Radius aus gut 400 000 Dreiecken (so fein wie eine Figur).
+        val n = 450
+        val pos = FloatArray(n * n * 18)
+        var o = 0
+        fun p(i: Int, j: Int): FloatArray {
+            val t = Math.PI * i / n; val f = 2 * Math.PI * j / n
+            return floatArrayOf((50 * Math.sin(t) * Math.cos(f)).toFloat(), (50 * Math.sin(t) * Math.sin(f)).toFloat(), (50 * Math.cos(t)).toFloat())
+        }
+        for (i in 0 until n) for (j in 0 until n) {
+            val a = p(i, j); val b = p(i + 1, j); val c = p(i + 1, j + 1); val d = p(i, j + 1)
+            for (q in listOf(a, b, c, a, c, d)) { pos[o++] = q[0]; pos[o++] = q[1]; pos[o++] = q[2] }
+        }
+        val datei = File.createTempFile("kugel", ".stl").apply { writeBytes(CadDateien.stl(Netz(pos, FloatArray(pos.size)), "Kugel")); deleteOnExit() }
+        val (netz, original) = NetzLeser.lesenMitAnzahl(datei)
+        assertEquals(n * n * 2, original)
+        assertTrue(netz.dreiecke in 20_000..NetzLeser.MAX_DREIECKE)
+        val g = netz.grenzen()
+        for (k in 0..2) { assertEquals(-50f, g[k], 0.5f); assertEquals(50f, g[k + 3], 0.5f) }
+    }
+
     private fun mass(b: String, vararg mehr: Pair<String, Any?>) = JSONObject().put("buchstabe", b).put("name", "Maß $b").also { o -> mehr.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
 
     @Test fun `Definitionen ersetzen die Liste, Franks neuerer Wert bleibt`() {
