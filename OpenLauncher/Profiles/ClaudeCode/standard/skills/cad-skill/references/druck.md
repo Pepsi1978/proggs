@@ -23,13 +23,16 @@ Gewählt wird nur, was `node scripts/profile.mjs` für die eingebaute Düse ausg
 
 ## Außenhaut fein, innen dick (immer)
 
-Die Antwort auf „Wie fein soll die Außenhaut werden?“ legt die Schichthöhe fest. Aus den Druckprofilen dieser Höhe wählst du nach dem Schwerpunkt (Tabelle unten):
+Die Antwort auf „Wie fein soll die Außenhaut werden?“ legt die Schichthöhe fest, immer, auch wenn die Schwerpunkt-Tabelle unten etwas anderes nahelegt. Der Schwerpunkt bestimmt nur, welches Profil dieser Höhe du nimmst, und die eigenen Werte:
 
 | Antwort | Schichthöhe | Druckprofil (Beispiel CORE One HF0.4) |
 |---|---|---|
 | Standard (0,20 mm), Vorgabe | 0,20 mm | 0.20mm SPEED, BALANCED oder STRUCTURAL |
 | Fein (0,15 mm) | 0,15 mm | 0.15mm BALANCED oder STRUCTURAL |
 | Ganz fein (0,10 mm) | 0,10 mm | 0.10mm FAST DETAIL |
+| Grob und schnell (0,28 mm) | 0,28 mm | 0.28mm DRAFT |
+
+Gibt es für die gewählte Höhe kein Druckprofil der eingebauten Düse, nimm die nächstliegende Höhe aus DRUCKPROFILE und sag Frank das in einem Satz. Profilnamen nie erfinden.
 
 In **jedem** Auftrag kommt `automatic_infill_combination: 1` in `einstellungen`. Dann druckt PrusaSlicer Wände und Oberflächen in der feinen Schichthöhe, das Infill innen aber nur in jeder zweiten oder dritten Schicht, dafür so dick, wie die Düse schafft (bis 100 % Düsendurchmesser). Bei 0,10 mm spart das innen etwa zwei Drittel der Durchgänge. Prusa schaltet das ab Werk aus, weil dicke Infill-Schichten etwas schlechter an den Wänden haften; für Franks Teile ist der Zeitgewinn wichtiger. Nur bei hoher Last (Schwerpunkt Stabilität mit schwerem Gewicht) weglassen.
 
@@ -49,12 +52,14 @@ Nie 0 %: Die Deckschichten oben hätten nichts, worauf sie liegen, und hängen d
 
 Frank nennt, worauf es ankommt. Bei mehreren Schwerpunkten gilt der erstgenannte, die anderen so weit wie möglich.
 
-| Schwerpunkt | Druckprofil (aus der Liste) | Eigene Werte in `einstellungen` |
+Die Schichthöhe steht schon fest (Außenhaut). Gibt es das genannte Profil in dieser Höhe nicht, nimm das nächstpassende derselben Höhe (Reihenfolge in der Spalte).
+
+| Schwerpunkt | Profil in der gewählten Höhe | Eigene Werte in `einstellungen` |
 |---|---|---|
-| Passgenauigkeit | 0,15 oder 0,20 mm, STRUCTURAL oder BALANCED | `perimeters: 3`; Spiel im Modell, nicht im Slicer |
-| Optik, feine Oberfläche | Schichthöhe aus der Antwort zur Außenhaut, FAST DETAIL oder BALANCED | `seam_position: "rear"`, `perimeters: 2`; bei großer ebener Oberseite `ironing: 1` |
-| Stabilität | 0,20 mm STRUCTURAL | `perimeters: 4`, `fill_density: "30%"` bis `"40%"`, `fill_pattern: "gyroid"`, `top_solid_layers` und `bottom_solid_layers: 5` |
-| Tempo | Schichthöhe aus der Antwort zur Außenhaut, SPEED | `perimeters: 2`; Infill nach Zweck |
+| Passgenauigkeit | STRUCTURAL, sonst BALANCED, sonst FAST DETAIL | `perimeters: 3`; Spiel im Modell, nicht im Slicer |
+| Optik, feine Oberfläche | FAST DETAIL, sonst BALANCED | `seam_position: "rear"`, `perimeters: 2`; bei großer ebener Oberseite `ironing: 1` |
+| Stabilität | STRUCTURAL, sonst BALANCED, sonst FAST DETAIL | `perimeters: 4`, `fill_density: "30%"` bis `"40%"`, `fill_pattern: "gyroid"`, `top_solid_layers` und `bottom_solid_layers: 5` |
+| Tempo | SPEED, sonst DRAFT, sonst BALANCED, sonst FAST DETAIL | `perimeters: 2`; Infill nach Zweck |
 
 Stützen:
 

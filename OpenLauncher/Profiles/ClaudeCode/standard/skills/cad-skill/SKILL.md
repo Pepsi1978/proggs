@@ -46,13 +46,13 @@ node scripts/neu.mjs "<kurzer Name>" <Foto1> <Foto2> …
 
 Die Fotos liegen danach im Projekt unter `fotos/` und erscheinen auf der Seite neben dem Modell.
 
-**Fertige Datei (heruntergeladen, etwa von Printables oder Thingiverse):** Gib sie `neu.mjs` statt der Fotos mit. Kommt sie als Anhang aus dem Drucker-Skill von Jarvis („Angehängt als fertige 3D-Datei“), nimm genau diesen Anhang. Nennt Frank sonst keinen Pfad, nimm die neueste `.stl`, `.obj`, `.3mf`, `.step`, `.amf` oder `.zip` aus `~/Downloads` oder `~/Prusa Drucke` und nenn sie ihm in einem Satz.
+**Fertige Datei (heruntergeladen, etwa von Printables oder Thingiverse):** Gib sie `neu.mjs` statt der Fotos mit. Kommt sie als Anhang aus dem Drucker-Skill von Jarvis („Angehängt als fertige 3D-Datei“), nimm genau diesen Anhang. Nennt Frank sonst keinen Pfad, such die neuesten `.stl`, `.obj`, `.3mf`, `.step`, `.amf` oder `.zip` in `~/Downloads` und `~/Prusa Drucke` und lass ihn im Rückfragen-Block wählen (Frage „Welche Datei?“ mit den bis zu drei neuesten als Antworten, die neueste zuerst). `~/Prusa Drucke` enthält auch eigene, gespeicherte Projekte: Nie ungefragt eine Datei nehmen.
 
 ```
-node scripts/neu.mjs "Elefant Brillenhalter" "~/Prusa Drucke/elefante_porta_oculos_v4.stl"
+node scripts/neu.mjs "Elefant Brillenhalter" "$HOME/Prusa Drucke/elefante_porta_oculos_v4.stl"
 ```
 
-Das Skript übernimmt die Datei (3MF, STEP und AMF wandelt es über PrusaSlicer in STL, ein ZIP packt es aus und nimmt die erste 3D-Datei, 3MF vor STL; die übrigen nennt es in einer HINWEIS-Zeile), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen. In den Rückfragen nur Schwerpunkt, Außenhaut und bei Bedarf Zweck stellen.
+Das Skript übernimmt die Datei (3MF, STEP und AMF wandelt es über PrusaSlicer in STL, ein ZIP packt es aus und nimmt die erste 3D-Datei, 3MF vor STL; die übrigen nennt es in einer HINWEIS-Zeile), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen und bei A `wert` und `hinweis` auf die Größe setzen, die danach nach oben zeigt (die NETZ-Zeile und der Kopf von `modell.mjs` nennen X, Y und Z), sonst skaliert der Skill die Figur auf die falsche Höhe. Nennt die Ausgabe mehrere Objekte, die jetzt ein Netz sind, und passen sie nicht zusammen, frag Frank, welches Teil er will. In den Rückfragen nur Schwerpunkt, Außenhaut und bei Bedarf Zweck stellen.
 
 ### 3. Rückfragen: ein Block, nur das Nötige
 
@@ -61,7 +61,7 @@ Stell alle Fragen auf einmal, mit dem Frage-Werkzeug deiner CLI (in Claude Code 
 Immer dabei:
 
 - **Worauf kommt es an?** Passgenauigkeit, Optik und feine Oberfläche, Stabilität, Tempo (Mehrfachwahl, das Erstgenannte zählt am meisten).
-- **Wie fein soll die Außenhaut werden?** Genau diese drei Antworten, „Standard“ immer als erste und mit „(Empfohlen)“, damit sie vorausgewählt ist: „Standard (0,20 mm)“, „Fein (0,15 mm)“, „Ganz fein (0,10 mm)“. Die Antwort legt die Schichthöhe des Druckprofils fest (references/druck.md). Innen druckt der Skill immer so dick wie möglich, das wird nicht gefragt.
+- **Wie fein soll die Außenhaut werden?** Antworten in dieser Reihenfolge, „Standard“ immer als erste und mit „(Empfohlen)“, damit sie vorausgewählt ist (Franks Vorgabe, auch bei Schwerpunkt Optik): „Standard (0,20 mm)“, „Fein (0,15 mm)“, „Ganz fein (0,10 mm)“, „Grob und schnell (0,28 mm)“. Biete nur Schichthöhen an, für die DRUCKPROFILE in `profile.mjs` ein Profil nennt; fehlt eine (andere Düse), nimm die nächstliegende vorhandene und schreib die echte Höhe in die Antwort. Die Antwort legt die Schichthöhe fest (references/druck.md). Innen druckt der Skill immer so dick wie möglich, das wird nicht gefragt.
 
 Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
 

@@ -13,6 +13,7 @@ import { jsonSchreiben } from "./prusa.mjs";
 
 /** Größe eines Stücks der Modelldatei vor der Base64-Umwandlung (Jarvis: Stücke bis etwa 500 kB). */
 const STUECK = 360 * 1024;
+const JARVIS_GRENZE = 40_000_000;
 
 /** Binäre STL-Datei im unverschobenen Koordinatensystem des Modells (dort liegen auch die Maßlinien). */
 export function stl(positionen, dreiecke) {
@@ -148,8 +149,9 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
     jsonSchreiben(path.join(ordner, "werte.json"), { ...d, stand: new Date().toISOString() });
   }
 
-  async function senden(id, masse, sendung, fehlerText) {
-    const basis = { drucker_id: id, masse, hinweis: fehlerText ? `Mit diesen Werten lässt sich das Modell nicht bauen: ${fehlerText} Das Bild zeigt noch den letzten gültigen Stand.` : hinweisText(masse) };
+  async function senden(id, masse, sendung, fehlerText, zusatz = "") {
+    const hinweis = fehlerText ? `Mit diesen Werten lässt sich das Modell nicht bauen: ${fehlerText} Das Bild zeigt noch den letzten gültigen Stand.` : hinweisText(masse);
+    const basis = { drucker_id: id, masse, hinweis: zusatz ? `${zusatz} ${hinweis}` : hinweis };
     const url = seiteUrl();
     if (url) basis.seite_url = url;
     if (!sendung) return jarvis("drucker_modell_senden", basis);
@@ -215,6 +217,14 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
             sendung = { datei: stl(netz.positionen, netz.dreiecke), dateiname: `${kurzname(modul.name)}.stl`, ziel: null };
           }
         }
+        // Jarvis nimmt höchstens 40 MB an (DruckerFaehigkeit.MAX_BYTES). Größere Dateien (etwa sehr feine
+        // heruntergeladene Figuren) gar nicht erst schicken: Sonst lädt jede Runde alles neu hoch und scheitert wieder.
+        let zuGross = "";
+        if (sendung && sendung.datei.length > JARVIS_GRENZE) {
+          if (sendung.ziel) fs.writeFileSync(sendung.ziel, sendung.datei);
+          zuGross = `Das Modell ist mit ${Math.round(sendung.datei.length / 1e6)} MB zu groß fürs Handy (Grenze 40 MB). Ansehen und senden geht auf der Seite am Rechner.`;
+          sendung = null;
+        }
         const masse = jarvisMasse(modul, sicht, gespeichert.zeiten, netz ? linienVon(modul, sicht.werte, netz) : [], verschiebung);
         if (netz) {
           letzteLinien = new Map(masse.map((m) => [m.buchstabe, { von: m.von, bis: m.bis, versatz: m.versatz }]));
@@ -229,9 +239,9 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
         if (kennung !== gesendet && (netz || modellDort)) {
           // Die Druckdatei im Projektordner aktuell halten: Sie ist dieselbe, die an Jarvis geht.
           if (sendung?.ziel) fs.writeFileSync(sendung.ziel, sendung.datei);
-          antwort = await senden(id, masse, sendung, netz ? "" : fehlerText);
+          antwort = await senden(id, masse, sendung, netz ? "" : fehlerText, zuGross);
           gesendet = kennung;
-          if (netz) modellDort = true;
+          if (netz && sendung) modellDort = true;
         } else {
           antwort = await jarvis("drucker_masse_lesen", stand === null ? { drucker_id: id } : { drucker_id: id, seit: stand });
         }

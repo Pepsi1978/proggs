@@ -476,13 +476,15 @@ export function netzLesen(name, puffer) {
   } else {
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const anzahl = bytes.length >= 84 ? dv.getUint32(80, true) : 0;
-    if (anzahl > 0 && 84 + anzahl * 50 === bytes.length) {
+    const binaer = () => {
       for (let t = 0; t < anzahl; t++) {
         const o = 84 + t * 50 + 12;
         const e = [0, 1, 2].map((k) => punkt(dv.getFloat32(o + k * 12, true), dv.getFloat32(o + k * 12 + 4, true), dv.getFloat32(o + k * 12 + 8, true)));
         dreieck(e[0], e[1], e[2]);
       }
-    } else {
+    };
+    if (anzahl > 0 && 84 + anzahl * 50 === bytes.length) binaer();
+    else {
       let e = [];
       for (const zeile of new TextDecoder("latin1").decode(bytes).split(/\r?\n/)) {
         const t = zeile.trim().split(/\s+/);
@@ -492,6 +494,12 @@ export function netzLesen(name, puffer) {
           dreieck(e[0], e[1], e[2]);
           e = [];
         }
+      }
+      // Kein ASCII-Text, aber binär mit Füllbytes am Ende (manche Exporter): trotzdem binär lesen.
+      if (!dreiecke.length && anzahl > 0 && 84 + anzahl * 50 <= bytes.length) {
+        punkte.length = 0;
+        kennung.clear();
+        binaer();
       }
     }
   }
