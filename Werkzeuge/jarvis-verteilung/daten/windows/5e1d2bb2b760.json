@@ -1,0 +1,13 @@
+{
+ "quelle": "5e1d2bb2b760520ca0de2f08fca5cd0f638559cc",
+ "plattform": "windows",
+ "titel": "Jarvis: entferntes bmi in Biomarker-Auswertung und -Verlauf auslassen statt den ganzen Aufruf abzulehnen (1.8.1080)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-18T13:25:35+01:00",
+ "versuch": 1
+}
