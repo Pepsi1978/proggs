@@ -1507,6 +1507,22 @@
       "pruefung": "Sucht die nächste Portierungssitzung mit vorhandenem Gegen-Port zuerst per git log --grep 'Jarvis-Portierung' und übernimmt ihn, statt neu zu schreiben?",
       "ruecknahme": "In jarvis_verteilung.py den Satz ab 'Hat die andere Desktop-Fassung den Commit schon portiert' bis 'als Vorlage.' entfernen.",
       "kosten": "kein Dauerkontext; rund 200 Zeichen je Portierungsauftrag"
+    },
+    {
+      "id": "M83",
+      "titel": "Prusa-Connect-API-Wissen als Bedarfsdatei statt erneuter Erkundung",
+      "datum": "2026-12-18T18:20",
+      "beleg": "Sitzung c9e39d37: 60 s Bundle-Download und ~12 Probe-Aufrufe für Endpunkte und 403-Ursache",
+      "ort": [
+        "best-practices/apis/prusa-connect.md"
+      ],
+      "aufruf_regex": "connect\\.prusa3d\\.com/assets",
+      "werkzeug": "Bash",
+      "messbar": false,
+      "pruefung": "Von Hand: Sitzungen mit Prusa-Connect-Arbeit laden keine Frontend-Bundles mehr",
+      "ruecknahme": "Datei best-practices/apis/prusa-connect.md löschen",
+      "kosten": "0 (nur bei Bedarf gelesen)",
+      "status": "aktiv"
     }
   ]
 }
