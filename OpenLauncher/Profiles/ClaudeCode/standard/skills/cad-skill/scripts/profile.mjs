@@ -174,7 +174,7 @@ try {
     // Spule über den NFC-Leser bekannt: Marke, Farbe und Rest stehen fest.
     const sp = connectDrucker.eingelegte_spule;
     const sperre = nichtDruckbar(sp, connectDrucker);
-    console.log(`EINGELEGT: ${sp.marke} ${sp.name} [${sp.typ}], ${sp.rest_g} g übrig (NFC-Spule laut Prusa Connect${alt}) → ${sperre ? `NICHT DRUCKBAR: ${sperre}` : filamentprofilFuer(sp, filamente) || "kein passendes Profil, mit --filament suchen"}`);
+    console.log(`EINGELEGT: ${sp.marke} ${sp.name} [${sp.typ}], ${sp.rest_g != null ? `${sp.rest_g} g übrig` : "Rest unbekannt"} (NFC-Spule laut Prusa Connect${alt}) → ${sperre ? `NICHT DRUCKBAR: ${sperre}` : filamentprofilFuer(sp, filamente) || "kein passendes Profil, mit --filament suchen"}`);
   } else {
     if (connectDrucker.eingelegte_spule) console.log(`HINWEIS: Connect nennt als eingelegte Spule ${connectDrucker.eingelegte_spule.name}, der Drucker meldet aber ${geladen}; die Spule gilt als unbekannt.`);
     const gleich = lager.filter((l) => grundtyp(l.typ) === grundtyp(geladen) && !nichtDruckbar(l, connectDrucker));
@@ -184,7 +184,8 @@ try {
     const profil = lagerProfile.length === 1 ? lagerProfile[0] : filamentprofilFuer({ name: geladen, typ: geladen, marke: "" }, filamente);
     const herkunft = lagerProfile.length === 1 ? "wie alle Lagerspulen dieses Typs" : "Generic-Profil des Typs, Marke unbekannt";
     const spulen = gleich.length ? gleich.map((l) => `${l.marke} ${l.name} (${l.rest_g} g)`).join(", ") : "keine im LAGER";
-    console.log(`EINGELEGT: ${geladen} laut Prusa Connect${alt}, Spule ohne NFC-Zuordnung (Marke, Farbe und Rest unbekannt) → ${sperre ? `NICHT DRUCKBAR: ${sperre}` : `${profil || "kein passendes Profil"} (${herkunft})`} · Lagerspulen dieses Typs: ${spulen}`);
+    const nfc = connectDrucker.nfc_mehrdeutig ? "NFC-Spule nicht eindeutig zuzuordnen" : connectDrucker.nfc_gelesen ? "Spule ohne NFC-Zuordnung" : "NFC-Spule nicht ermittelbar";
+    console.log(`EINGELEGT: ${geladen} laut Prusa Connect${alt}, ${nfc} (Marke, Farbe und Rest unbekannt) → ${sperre ? `NICHT DRUCKBAR: ${sperre}` : `${profil || "kein passendes Profil"} (${herkunft})`} · Lagerspulen dieses Typs: ${spulen}`);
   }
   console.log("MATERIALWAHL: eingelegtes Filament (Zeile EINGELEGT) für den Zweck bewerten und im Rückfragen-Block fragen: das eingelegte zuerst, wenn es taugt, dazu nur die gut geeigneten aus dem LAGER (references/druck.md).");
   const basis = filamente.filter((f) => /^(Prusament|Generic) /.test(f));

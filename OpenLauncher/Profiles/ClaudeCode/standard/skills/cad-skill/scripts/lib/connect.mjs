@@ -205,7 +205,8 @@ async function frischLesen(t) {
   // Das Lager je Organisation für sich: ein Fehler dort kostet nicht die Druckerdaten.
   let lager = [];
   let lagerFehler = "";
-  const eingelegt = new Map(); // Druckername → eingelegte Spule aus dem Lager
+  const eingelegt = new Map(); // Druckername → eingelegte Spulen aus dem Lager (Connect verbindet Spule und Drucker nur über den Namen)
+  let nfcGelesen = false;
   try {
     const ich = await abruf(GRAPHQL, t, { query: "query { authorization { me { organizations { id } } } }" });
     for (const org of ich.data?.authorization?.me?.organizations || []) {
@@ -216,11 +217,16 @@ async function frischLesen(t) {
           let spulen;
           try {
             spulen = await alleSeiten(t, SPULEN_EINGELEGT, org.id, "items");
+            nfcGelesen = true;
           } catch {
             spulen = await alleSeiten(t, SPULEN, org.id, "items");
           }
           for (const s of spulen) {
-            if (s.loaded && s.printer?.name && !s.empty) eingelegt.set(s.printer.name, { materialUuid: s.materialUuid, rest_g: Number(s.remainingWeight) || 0 });
+            // Je Druckername alle eingelegten Spulen sammeln; mehr als eine gilt später als nicht eindeutig.
+            if (s.loaded && s.printer?.name && !s.empty && !s.archived) {
+              const rest = Number(s.remainingWeight);
+              eingelegt.set(s.printer.name, [...(eingelegt.get(s.printer.name) || []), { materialUuid: s.materialUuid, rest_g: s.remainingWeight != null && Number.isFinite(rest) ? rest : null }]);
+            }
             if (s.archived || s.empty || !s.materialUuid) continue;
             groesste.set(s.materialUuid, Math.max(groesste.get(s.materialUuid) || 0, Number(s.remainingWeight) || 0));
           }
@@ -248,9 +254,17 @@ async function frischLesen(t) {
     lagerFehler = e.message;
   }
   for (const d of drucker) {
+    d.nfc_gelesen = nfcGelesen;
+    // Nur eindeutig: ein Drucker mit diesem Namen und genau eine eingelegte Spule dazu.
     const e = eingelegt.get(d.name);
-    const l = e && lager.find((x) => x.uuid === e.materialUuid);
-    if (l) d.eingelegte_spule = { marke: l.marke, name: l.name, typ: l.typ, rest_g: e.rest_g, eigenschaften: l.eigenschaften };
+    if (!e) continue;
+    if (e.length !== 1 || drucker.filter((x) => x.name === d.name).length !== 1) {
+      d.nfc_mehrdeutig = true;
+      continue;
+    }
+    const l = lager.find((x) => x.uuid === e[0].materialUuid);
+    if (l) d.eingelegte_spule = { marke: l.marke, name: l.name, typ: l.typ, rest_g: e[0].rest_g, eigenschaften: l.eigenschaften };
+    else d.nfc_mehrdeutig = true;
   }
   return { stand: new Date().toISOString(), drucker, lager, lager_gelesen: !lagerFehler || lager.length > 0, lagerFehler };
 }
