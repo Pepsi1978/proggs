@@ -155,7 +155,7 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
             _eingerichtet = e.ExitCode == 0;
         }
         // Hidden logon check: `status` only fetches and reads (no fast-forward, no ledger writes, no hand-over, no session).
-        // Porting sessions start only when Frank opens the update center.
+        // Porting sessions start only when Frank opens the update center, and automatically at most every 7 days.
         // Portierungssitzungen starten automatisch nur alle 7 Tage (gesammelt); „Manuell starten“ (auch aus Jarvis bei
         // verstecktem Fenster) startet sie sofort.
         var befehl = Laufart.Manuell ? "pruefen --manuell" : App.FensterSichtbar ? "pruefen" : "status";

@@ -574,7 +574,8 @@ final class ProgrammViewModel {
 
     /// Franks Knopf „Manuell starten“ (Gruppe „Eigene Werkzeuge“): derselbe Lauf wie „Aktualisieren“ (Warnungen, Kette,
     /// Bericht, Ausstehend, Nachpruefung), nur ohne die Abkuerzung „bereits aktuell“ und mit `Laufart.manuell`: Die
-    /// Sitzungskarten bekommen `--manuell`, die Repo-Skripte und die Jarvis-Verteilung laufen ihren normalen Weg (nie Force).
+    /// Sitzungskarten und die Jarvis-Verteilung (Portierungspruefung sofort statt im 7-Tage-Rhythmus) bekommen `--manuell`,
+    /// die Repo-Skripte laufen ihren normalen Weg (nie Force).
     func manuellStarten() async {
         katalogAuffrischen()
         guard kannManuellStarten,

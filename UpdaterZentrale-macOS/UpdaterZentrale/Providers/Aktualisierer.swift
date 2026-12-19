@@ -42,7 +42,7 @@ protocol Aktualisierer: Sendable {
 }
 
 /// Franks Knopf „Manuell starten“ auf den Karten der Gruppe „Eigene Werkzeuge“: Solange er laeuft, ist `manuell` gesetzt.
-/// Die Sitzungskarten (KI-Modelle, Konsolidierer, Optimierer, Portierer) geben ihrem Skript dann `--manuell` mit und
+/// Die Sitzungskarten (KI-Modelle, Konsolidierer, Optimierer, Portierer, Jarvis-Verteilung) geben ihrem Skript dann `--manuell` mit und
 /// starten ohne Intervall, Ruhezeit und Fehlerpause. Laufende Sitzungen und der atomare Anspruch gelten weiter.
 enum Laufart {
     @TaskLocal static var manuell = false

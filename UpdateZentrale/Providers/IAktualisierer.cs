@@ -8,7 +8,7 @@ namespace UpdateZentrale.Providers;
 /// </summary>
 /// <summary>
 /// Franks Knopf „Manuell starten“ auf den Karten der Gruppe „Eigene Werkzeuge“: solange er läuft, ist
-/// <see cref="Manuell"/> gesetzt. Die Sitzungskarten (KI-Modelle, Konsolidierer, Optimierer, Portierer) geben ihrem Skript
+/// <see cref="Manuell"/> gesetzt. Die Sitzungskarten (KI-Modelle, Konsolidierer, Optimierer, Portierer, Jarvis-Verteilung) geben ihrem Skript
 /// dann <c>--manuell</c> mit und starten ohne Intervall, Ruhezeit und Fehlerpause; laufende Sitzungen und der atomare
 /// Anspruch gelten weiter. Gegenstück zu <c>Laufart</c> in der Mac-Zentrale.
 /// </summary>

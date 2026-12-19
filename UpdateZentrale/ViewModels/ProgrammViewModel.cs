@@ -764,8 +764,8 @@ public sealed partial class ProgrammViewModel : ObservableObject
     /// <summary>
     /// Franks Knopf „Manuell starten“ (Gruppe „Eigene Werkzeuge“): derselbe Lauf wie „Aktualisieren“ (Warnungen, Kette,
     /// Bericht, Ausstehend, Nachprüfung), nur ohne die Abkürzung „bereits aktuell“ und mit <see cref="Laufart.Manuell"/>:
-    /// Die Sitzungskarten bekommen <c>--manuell</c>, die Repo-Skripte und die Jarvis-Verteilung laufen ihren normalen Weg
-    /// (nie mit Force).
+    /// Die Sitzungskarten und die Jarvis-Verteilung (Portierungsprüfung sofort statt im 7-Tage-Rhythmus) bekommen
+    /// <c>--manuell</c>, die Repo-Skripte laufen ihren normalen Weg (nie mit Force).
     /// </summary>
     [RelayCommand]
     private async Task ManuellStartenAsync()

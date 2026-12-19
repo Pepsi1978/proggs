@@ -210,6 +210,15 @@
         "IsUserDefined": false,
         "ProviderId": "google",
         "ProviderName": "Google",
+        "Slug": "gemini-helium",
+        "DisplayName": "Gemini Helium",
+        "IsHidden": false
+      },
+      {
+        "HasCustomDisplayName": false,
+        "IsUserDefined": false,
+        "ProviderId": "google",
+        "ProviderName": "Google",
         "Slug": "gemini-4-hydrogen",
         "DisplayName": "Gemini 4 Hydrogen",
         "IsHidden": false
@@ -245,6 +254,7 @@
     "HiddenModelSlugs": [],
     "KnownSyncedModelSlugs": [
       "gemini-4-neon",
+      "gemini-helium",
       "gemini-4-hydrogen",
       "gemini-4-carbon",
       "gemini-4-argon",

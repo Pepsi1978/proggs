@@ -95,7 +95,8 @@ def installiert(ziel):
 
 def sitzungen(ziel):
     d = TMP / f"sim-{ziel}" / "gestartet"
-    return sorted(d.glob(f"{ziel}-*.md")) if d.exists() else []
+    # numerisch nach dem Zähler (mac-10.md nach mac-9.md), nicht nach Namen
+    return sorted(d.glob(f"{ziel}-*.md"), key=lambda f: int(f.stem.rsplit("-", 1)[1])) if d.exists() else []
 
 
 def ziel_status(daten, ziel):
@@ -343,7 +344,7 @@ ABGELAUFEN = {"JARVIS_VERTEILUNG_REPO": str(TMP / "mac"), "JARVIS_VERTEILUNG_SIM
 p11a = commit("mac", {"JarvisMac/Sources/A.swift": "// a11 Notiz vorlesen\n", "JarvisMac/Info.plist": plist("1.0.11")},
        f"JarvisMac: Notiz vorlesen portiert (1.0.11)\n\nJarvis-Portierung: {m11[:12]}")
 p11b = commit("mac", {"JarvisMac/Sources/B.swift": "// b11 Review-Korrektur\n"}, f"JarvisMac: Korrektur\n\nJarvis-Portierung: {m11[:12]}")
-alt11 = (dt.datetime.now().astimezone() - dt.timedelta(hours=13)).isoformat(timespec="seconds")
+alt11 = (dt.datetime.now().astimezone() - dt.timedelta(hours=25)).isoformat(timespec="seconds")
 commit("mac", {f"Werkzeuge/jarvis-verteilung/daten/mac/{m11[:12]}.json": json.dumps({"quelle": m11, "plattform": "mac", "status": "in_arbeit",
                                                                                       "host": "mac", "zeit": alt11, "versuch": 1})}, "Buch: verfallener Anspruch")
 # Frühere Prüfsitzungen dieses Tests schließen: Solange eine läuft, startet zu Recht keine zweite.
