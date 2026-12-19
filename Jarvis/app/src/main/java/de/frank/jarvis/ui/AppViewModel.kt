@@ -2751,6 +2751,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * KI-Knopf unter der Begründung einer Entscheidung (Tools → Entscheidungen): verbessert sie mit Jarvis' eingestelltem Modell
+     * in Rechtschreibung, Grammatik und Inhalt, speichert sie samt Original (für „Rückgängig“) und meldet sie über [antwortKiFassungen].
+     */
+    fun entscheidungVerbessern(id: Long, feld: String, satz: String, text: String) {
+        when {
+            text.isBlank() -> { meldung = "Erst eine Begründung eintippen oder einsprechen."; return }
+            antwortFormuliertFeld != null -> { meldung = "Jarvis überarbeitet gerade schon einen Text."; return }
+            antwortDiktatFeld == feld -> { meldung = "Bitte erst die Aufnahme beenden."; return }
+            !modellBereit -> { meldung = "Für die KI bitte zuerst ${zuerstVerbinden()}."; return }
+        }
+        antwortFormuliertFeld = feld
+        viewModelScope.launch {
+            try {
+                val eingabe = (if (satz.isNotBlank()) "Entscheidungssatz (nur zum Verstehen, nicht ausgeben): ${satz.trim()}\n\n" else "") +
+                    "Begründung, wie Frank sie eingesprochen oder eingetippt hat:\n${text.trim()}"
+                val fassung = auth.streamChat(ENTSCHEIDUNG_BEGRUENDUNG_KI, listOf(ChatTurn("user", eingabe)), einstellungen.modell, einstellungen.denkstufe)
+                    .trim().trim('"', '„', '“').trim()
+                when {
+                    fassung.length < 2 -> meldung = "Die KI hat nichts Brauchbares geliefert. Die Begründung bleibt, wie sie ist."
+                    fassung == text.trim() -> meldung = "Die KI hat nichts geändert."
+                    else -> {
+                        val gespeichert = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            de.frank.jarvis.entscheidung.Entscheidungen.kiFassungSetzen(getApplication(), id, text, fassung)
+                        }
+                        if (gespeichert == null) meldung = "Die verbesserte Begründung ließ sich nicht speichern (Entscheidung gelöscht?)."
+                        else antwortKiFassungen[feld] = text to fassung
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logbuch.fehler("Entscheidung verbessern", e)
+                meldung = e.message ?: "Das Verbessern hat nicht geklappt."
+            } finally {
+                antwortFormuliertFeld = null
+            }
+        }
+    }
+
+    /**
      * Diskette: speichert den Entwurf als neuen Prompt (unten angehängt) oder, beim Bearbeiten, als neuen Text des
      * Prompts; gibt es diesen nicht mehr, wird der Text als neuer Prompt gespeichert. [fertig] nur bei Erfolg.
      * Mehrfaches Tippen speichert nur einmal.
@@ -5539,6 +5579,16 @@ private const val ANTWORT_KORREKTUR =
         "Erfasse den Inhalt sinngemäß und schreibe ihn als klare, für sich allein verständliche Antwort an den Programmierer. Behalte jeden inhaltlichen Punkt, " +
         "jeden Namen, jede Zahl und jede Anforderung, füge nichts hinzu und deute nichts um. Lass Füllwörter, Wiederholungen und Selbstkorrekturen weg und " +
         "berichtige Hörfehler der Spracherkennung. Trenne Sätze mit Punkten, nicht mit Semikolons. Beantworte nichts selbst. Antworte nur mit der fertigen Antwort, ohne Anführungszeichen, ohne Einleitung und ohne Erklärung."
+
+/** Auftrag an das Modell für den KI-Knopf an der Begründung einer Entscheidung (Tools → Entscheidungen). */
+private const val ENTSCHEIDUNG_BEGRUENDUNG_KI =
+    "Du überarbeitest die Begründung einer Entscheidung, die Frank in seiner Liste „Entscheidungen“ festhält, um sie später nachzulesen und zu verbessern. " +
+        "Frank hat seine Gedanken meist ungeordnet eingesprochen. Erkenne seine Absicht: was er entschieden hat, warum, und wie er es umsetzen will, " +
+        "samt Hintergründen und Abwägungen. Schreibe daraus einen klaren, gut lesbaren deutschen Text in Franks eigener Sicht (Ich-Form), geordnet nach " +
+        "Grund, Hintergrund und Umsetzung, soweit er etwas dazu gesagt hat. Berichtige Rechtschreibung, Grammatik und Hörfehler der Spracherkennung, " +
+        "lass Füllwörter, Wiederholungen und Selbstkorrekturen weg und fasse Doppeltes zusammen. Behalte jeden inhaltlichen Gedanken, jeden Namen und jede Zahl, " +
+        "erfinde nichts hinzu und bewerte die Entscheidung nicht. Fließtext in kurzen Absätzen, ohne Überschriften, ohne Aufzählungszeichen und ohne Markdown. " +
+        "Antworte nur mit der fertigen Begründung, ohne Anführungszeichen, Einleitung oder Erklärung."
 
 /** Auftrag an das Modell für die KI-Korrektur einer einzelnen Regel. */
 private const val REGEL_KORREKTUR =

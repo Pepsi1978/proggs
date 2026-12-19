@@ -236,7 +236,7 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
             }
             sleepSpeichern()
             val stand = MentalitaetSpieler.stand.value
-            val gleicherModus = stand.laeuft && stand.modus == modus
+            val gleicherModus = stand.laeuft && stand.fremd == null && stand.modus == modus
             if (gleicherModus && !stand.pausiert) {
                 return@Werkzeug Ergebnis("Das Vorlesen der mentalen Sätze $was läuft bereits" + (lautstaerke?.let { ", Lautstärke jetzt $it Prozent" } ?: "") +
                     (sleepMinuten?.let { ", Sleep-Timer jetzt $it Minuten" } ?: "") + ". Sag Frank das kurz.")

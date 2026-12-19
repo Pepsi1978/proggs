@@ -1,0 +1,333 @@
+package de.frank.jarvis.entscheidung
+
+import android.content.Context
+import de.frank.jarvis.observability.Logbuch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
+import java.io.File
+import java.util.Locale
+import kotlin.random.Random
+
+/**
+ * Eine Entscheidung unter Tools → Entscheidungen: oben der Entscheidungssatz, dazu die eingesprochene Begründung
+ * (warum, wieso, Hintergründe). Beide dürfen leer sein (Papierkorb leert sie zum neuen Einsprechen).
+ * [begruendungVorKi] hält die Fassung vor der ersten KI-Verbesserung für „Rückgängig“; null = nichts rückgängig zu machen.
+ */
+data class Entscheidung(
+    val id: Long,
+    val reiter: Long,
+    val satz: String,
+    val begruendung: String = "",
+    val begruendungVorKi: String? = null,
+    val erstellt: Long = System.currentTimeMillis(),
+    val geaendert: Long = System.currentTimeMillis(),
+    val geloescht: Boolean = false,
+    /** Platz innerhalb des Reiters (klein = oben). */
+    val rang: Double = erstellt.toDouble(),
+)
+
+/** Ein Entscheidungsbereich (Reiter oben in der Ansicht). */
+data class EntscheidungsReiter(
+    val id: Long,
+    val name: String,
+    val rang: Double,
+    val geloescht: Boolean = false,
+    val geaendert: Long = System.currentTimeMillis(),
+)
+
+/** Feste ids der Standard-Reiter, damit Handy und Tablet dieselben haben (nicht mit Mentalität verwechselbar). */
+const val ENTSCHEIDUNG_ALLGEMEIN_ID = 101L
+const val ENTSCHEIDUNG_ARBEIT_ID = 102L
+const val ENTSCHEIDUNG_PRIVAT_ID = 103L
+const val MAX_ENTSCHEIDUNG_REITER_NAME = 30
+
+/**
+ * Franks Entscheidungen: je Eintrag eine kleine JSON-Datei unter `filesDir/entscheidungen/` (`e_<id>.json`), je eigener oder
+ * geänderter Reiter `r_<id>.json`; gelöscht wird nur als Grabstein in der Datei. Abgeglichen mit dem Tablet über
+ * [de.frank.jarvis.abgleich.GedaechtnisAbgleich] wie die Veränderungen. Die drei Standard-Reiter gibt es auch ohne Datei.
+ */
+object Entscheidungen {
+    const val ORDNER = "entscheidungen"
+    private val sperre = Any()
+    @Volatile private var geladen = false
+    private val alle = HashMap<Long, Entscheidung>()
+    private val alleReiter = HashMap<Long, EntscheidungsReiter>()
+
+    private val STANDARD = listOf(
+        EntscheidungsReiter(ENTSCHEIDUNG_ALLGEMEIN_ID, "Allgemein", 0.0, geaendert = 0L),
+        EntscheidungsReiter(ENTSCHEIDUNG_ARBEIT_ID, "Arbeit", 1.0, geaendert = 0L),
+        EntscheidungsReiter(ENTSCHEIDUNG_PRIVAT_ID, "Privat", 2.0, geaendert = 0L),
+    )
+
+    private val _stand = MutableStateFlow<List<Entscheidung>>(emptyList())
+    /** Nicht gelöschte Entscheidungen, nach Reiter-Reihenfolge und [Entscheidung.rang]. */
+    val stand: StateFlow<List<Entscheidung>> = _stand.asStateFlow()
+    private val _reiter = MutableStateFlow(STANDARD)
+    val reiter: StateFlow<List<EntscheidungsReiter>> = _reiter.asStateFlow()
+    /** Der in der Ansicht geöffnete Reiter (bleibt beim Schließen erhalten). */
+    val gewaehlterReiter = MutableStateFlow(ENTSCHEIDUNG_ALLGEMEIN_ID)
+
+    private val letzteId = java.util.concurrent.atomic.AtomicLong(0)
+    private fun neueId(): Long {
+        val vorschlag = System.currentTimeMillis() * 1000 + Random.nextInt(1000)
+        return letzteId.updateAndGet { maxOf(it + 1, vorschlag) }
+    }
+
+    private fun ordner(app: Context) = File(app.filesDir, ORDNER).apply { mkdirs() }
+
+    fun sicher(context: Context): List<Entscheidung> {
+        if (geladen) return _stand.value
+        synchronized(sperre) { if (!geladen) { einlesen(context.applicationContext); geladen = true } }
+        return _stand.value
+    }
+
+    /** Nach dem Abgleich: neu einlesen und das Live-Gedächtnis nachziehen. */
+    fun neuLaden(context: Context) {
+        val app = context.applicationContext
+        synchronized(sperre) { einlesen(app); geladen = true }
+        auffrischen(app, "Geräteabgleich")
+    }
+
+    fun vonAussen(block: () -> Unit) = synchronized(sperre) { block() }
+
+    private fun einlesen(app: Context) {
+        alle.clear()
+        alleReiter.clear()
+        ordner(app).listFiles { f -> f.isFile && f.name.endsWith(".json") }?.forEach { f ->
+            runCatching {
+                val j = JSONObject(f.readText())
+                when {
+                    f.name.startsWith("e_") -> aus(j).let { alle[it.id] = it }
+                    f.name.startsWith("r_") -> reiterAus(j).let { alleReiter[it.id] = it }
+                }
+            }.onFailure { Logbuch.fehler("Entscheidungen", it, "${f.name} unlesbar") }
+        }
+        veroeffentlichen()
+    }
+
+    /** Standard-Reiter ohne eigene Datei zählen mit; eine Datei (auch ein Grabstein) geht vor. */
+    private fun reiterListe(): List<EntscheidungsReiter> =
+        (STANDARD.filter { it.id !in alleReiter } + alleReiter.values).filter { !it.geloescht }.sortedWith(compareBy<EntscheidungsReiter> { it.rang }.thenBy { it.id })
+            .ifEmpty { listOf(STANDARD.first()) }
+
+    private fun veroeffentlichen() {
+        val liste = reiterListe()
+        val reihe = liste.withIndex().associate { (i, r) -> r.id to i }
+        val erster = liste.first().id
+        _reiter.value = liste
+        _stand.value = alle.values.filter { !it.geloescht }
+            .sortedWith(compareBy<Entscheidung> { reihe[it.reiter] ?: reihe.getValue(erster) }.thenBy { it.rang }.thenBy { it.erstellt })
+        if (liste.none { it.id == gewaehlterReiter.value }) gewaehlterReiter.value = erster
+    }
+
+    /** Reiter, unter dem ein Eintrag erscheint: sein eigener, oder der erste, falls seiner nicht (mehr) existiert. */
+    fun effektiverReiter(e: Entscheidung, liste: List<EntscheidungsReiter> = _reiter.value): Long =
+        if (liste.any { it.id == e.reiter }) e.reiter else liste.firstOrNull()?.id ?: ENTSCHEIDUNG_ALLGEMEIN_ID
+
+    fun imReiter(reiterId: Long, alleEintraege: List<Entscheidung> = _stand.value, liste: List<EntscheidungsReiter> = _reiter.value): List<Entscheidung> =
+        alleEintraege.filter { effektiverReiter(it, liste) == reiterId }
+
+    private fun auffrischen(app: Context, anlass: String) {
+        runCatching { de.frank.jarvis.gedaechtnis.Lagebild.anstossen(app, listOf(de.frank.jarvis.gedaechtnis.Bereich.ENTSCHEIDUNGEN), anlass) }
+    }
+
+    private fun nachAenderung(app: Context, anlass: String) {
+        runCatching { de.frank.jarvis.abgleich.GedaechtnisAbgleich.anstossen() }
+        auffrischen(app, anlass)
+    }
+
+    private fun ablegen(ziel: File, inhalt: JSONObject): Boolean = try {
+        val teil = File(ziel.path + ".teil")
+        teil.writeText(inhalt.toString())
+        if (!teil.renameTo(ziel)) { ziel.delete(); check(teil.renameTo(ziel)) { "${ziel.name} ließ sich nicht ersetzen" } }
+        true
+    } catch (e: Exception) {
+        Logbuch.fehler("Entscheidungen", e, "Speichern")
+        false
+    }
+
+    /**
+     * Lesen, Ändern und Schreiben in einem Zug unter der Sperre: der Stand kommt aus der Datei (der Abgleich kann sie eben ersetzt
+     * haben), sonst aus dem Speicher. Unverändert wird nichts geschrieben, sonst schlüge eine neue Zeit jüngere Änderungen des anderen Geräts.
+     */
+    private fun schreibe(context: Context, id: Long, neuAnlegen: Entscheidung? = null, aendern: (Entscheidung) -> Entscheidung): Entscheidung? {
+        val app = context.applicationContext
+        sicher(app)
+        val ergebnis: Entscheidung
+        synchronized(sperre) {
+            val ziel = File(ordner(app), "e_$id.json")
+            val alt = neuAnlegen ?: (runCatching { aus(JSONObject(ziel.readText())) }.getOrNull() ?: alle[id])?.takeIf { !it.geloescht } ?: return null
+            val neu = aendern(alt)
+            if (neuAnlegen == null && neu.copy(geaendert = 0) == alt.copy(geaendert = 0)) { alle[id] = alt; veroeffentlichen(); return alt }
+            val n = neu.copy(geaendert = System.currentTimeMillis())
+            if (!ablegen(ziel, json(n))) return null
+            alle[n.id] = n
+            veroeffentlichen()
+            ergebnis = n
+        }
+        nachAenderung(app, "Entscheidungen geändert")
+        return ergebnis
+    }
+
+    fun finde(context: Context, id: Long): Entscheidung? = sicher(context).firstOrNull { it.id == id }
+
+    /** Neue Entscheidung unten im Reiter [reiterId] (unbekannt = erster Reiter). */
+    fun anlegen(context: Context, satz: String, begruendung: String = "", reiterId: Long = gewaehlterReiter.value): Entscheidung? {
+        sicher(context)
+        val ziel = reiterId.takeIf { id -> _reiter.value.any { it.id == id } } ?: _reiter.value.first().id
+        val rang = (imReiter(ziel).maxOfOrNull { it.rang } ?: 0.0) + 1.0
+        val e = Entscheidung(neueId(), ziel, satz.trim(), begruendung.trim(), rang = rang)
+        return schreibe(context, e.id, neuAnlegen = e) { it }
+    }
+
+    fun satzSetzen(context: Context, id: Long, satz: String): Entscheidung? = schreibe(context, id) { it.copy(satz = satz.trim()) }
+
+    /** Begründung von Hand oder per Diktat geändert; die Fassung vor der KI bleibt für „Rückgängig“ erhalten. */
+    fun begruendungSetzen(context: Context, id: Long, text: String): Entscheidung? = schreibe(context, id) { it.copy(begruendung = text.trim()) }
+
+    /** KI-Fassung übernehmen; nur beim ersten Mal wird die bisherige Fassung als Original gemerkt. */
+    fun kiFassungSetzen(context: Context, id: Long, vorher: String, fassung: String): Entscheidung? =
+        schreibe(context, id) { it.copy(begruendung = fassung.trim(), begruendungVorKi = it.begruendungVorKi ?: vorher.trim()) }
+
+    /** Stellt die Begründung vor der ersten KI-Verbesserung wieder her. */
+    fun kiRueckgaengig(context: Context, id: Long): Entscheidung? =
+        schreibe(context, id) { e -> e.begruendungVorKi?.let { e.copy(begruendung = it, begruendungVorKi = null) } ?: e }
+
+    /** Papierkorb an der Begründung: leert sie ganz (auch das KI-Original). */
+    fun begruendungLeeren(context: Context, id: Long): Entscheidung? = schreibe(context, id) { it.copy(begruendung = "", begruendungVorKi = null) }
+
+    fun loeschen(context: Context, id: Long): Entscheidung? = schreibe(context, id) { it.copy(geloescht = true) }
+
+    /** Neue Reihenfolge eines Reiters nach Ziehen: [ids] von oben nach unten; nur geänderte Plätze werden geschrieben. */
+    fun reihenfolge(context: Context, ids: List<Long>) {
+        val app = context.applicationContext
+        sicher(app)
+        var geschrieben = false
+        synchronized(sperre) {
+            ids.forEachIndexed { i, id ->
+                val ziel = File(ordner(app), "e_$id.json")
+                val alt = (runCatching { aus(JSONObject(ziel.readText())) }.getOrNull() ?: alle[id])?.takeIf { !it.geloescht } ?: return@forEachIndexed
+                val rang = i.toDouble()
+                if (alt.rang == rang) { alle[id] = alt; return@forEachIndexed }
+                val n = alt.copy(rang = rang, geaendert = System.currentTimeMillis())
+                if (ablegen(ziel, json(n))) { alle[id] = n; geschrieben = true }
+            }
+            veroeffentlichen()
+        }
+        if (geschrieben) nachAenderung(app, "Reihenfolge der Entscheidungen geändert")
+    }
+
+    /** Prüft einen neuen Reiternamen; liefert den Grund, wenn er nicht geht, sonst null. */
+    fun reiterNamePruefen(name: String): String? {
+        val sauber = name.trim()
+        val norm = normiert(sauber)
+        return when {
+            norm.isEmpty() -> "Der Name braucht mindestens einen Buchstaben oder eine Ziffer."
+            sauber.length > MAX_ENTSCHEIDUNG_REITER_NAME -> "Der Name darf höchstens $MAX_ENTSCHEIDUNG_REITER_NAME Zeichen haben."
+            _reiter.value.any { normiert(it.name) == norm } -> "Einen Reiter „$sauber“ gibt es schon."
+            else -> null
+        }
+    }
+
+    /** Legt einen Reiter hinten an und öffnet ihn. Liefert null bei Erfolg, sonst den Grund. */
+    fun reiterAnlegen(context: Context, name: String): String? {
+        val app = context.applicationContext
+        sicher(app)
+        reiterNamePruefen(name)?.let { return it }
+        val r: EntscheidungsReiter
+        synchronized(sperre) {
+            r = EntscheidungsReiter(neueId(), name.trim(), (_reiter.value.maxOfOrNull { it.rang } ?: 0.0) + 1.0)
+            if (!ablegen(File(ordner(app), "r_${r.id}.json"), reiterJson(r))) return "Der Reiter ließ sich nicht speichern (Speicher voll?)."
+            alleReiter[r.id] = r
+            veroeffentlichen()
+            gewaehlterReiter.value = r.id
+        }
+        nachAenderung(app, "Entscheidungs-Reiter angelegt")
+        return null
+    }
+
+    /** Löscht einen Reiter samt seiner Entscheidungen (als Grabsteine). Der letzte Reiter bleibt. */
+    fun reiterLoeschen(context: Context, id: Long): Boolean {
+        val app = context.applicationContext
+        sicher(app)
+        synchronized(sperre) {
+            val liste = _reiter.value
+            if (liste.size <= 1) return false
+            val r = liste.firstOrNull { it.id == id } ?: return false
+            val jetzt = System.currentTimeMillis()
+            alle.values.filter { !it.geloescht && it.reiter == id }.forEach { e ->
+                val n = e.copy(geloescht = true, geaendert = jetzt)
+                if (ablegen(File(ordner(app), "e_${e.id}.json"), json(n))) alle[e.id] = n
+            }
+            val grab = r.copy(geloescht = true, geaendert = jetzt)
+            if (!ablegen(File(ordner(app), "r_$id.json"), reiterJson(grab))) return false
+            alleReiter[id] = grab
+            val i = liste.indexOfFirst { it.id == id }
+            veroeffentlichen()
+            if (gewaehlterReiter.value == id) {
+                val rest = _reiter.value
+                gewaehlterReiter.value = rest[(i - 1).coerceIn(0, rest.lastIndex)].id
+            }
+        }
+        nachAenderung(app, "Entscheidungs-Reiter gelöscht")
+        return true
+    }
+
+    /** Reiter nach Namen (Groß-/Kleinschreibung, Umlautschreibweise und Satzzeichen egal), nie ein ähnlicher als Ersatz. */
+    fun reiterFinden(angabe: String): EntscheidungsReiter? {
+        val n = normiert(angabe).removePrefix("reiter").removeSuffix("reiter")
+        return _reiter.value.firstOrNull { normiert(it.name) == n }
+    }
+
+    fun normiert(name: String): String = name.trim().lowercase(Locale.GERMAN)
+        .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+        .replace(Regex("[^a-z0-9]"), "")
+
+    /** Für das Live-Gedächtnis: jede Entscheidung mit Satz und vollständiger Begründung, je Reiter. */
+    fun gedaechtnis(context: Context): String {
+        val alleEintraege = sicher(context)
+        val liste = _reiter.value
+        if (alleEintraege.isEmpty()) return "Frank hat noch keine Entscheidungen festgehalten (Reiter: ${liste.joinToString(", ") { it.name }})."
+        return liste.mapNotNull { r ->
+            val eintraege = imReiter(r.id, alleEintraege, liste)
+            if (eintraege.isEmpty()) null
+            else "Reiter „${r.name}“:\n" + eintraege.joinToString("\n") { e ->
+                "- " + (e.satz.ifBlank { "(noch ohne Entscheidungssatz)" }).replace(Regex("\\s+"), " ") +
+                    (if (e.begruendung.isBlank()) "" else " — Begründung: " + e.begruendung.replace(Regex("\\s+"), " ")) +
+                    " [id ${e.id}, ${datum(e.erstellt)}]"
+            }
+        }.joinToString("\n")
+    }
+
+    fun datum(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.of("Europe/Berlin")).toLocalDate()
+        .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+
+    private fun json(e: Entscheidung) = JSONObject()
+        .put("id", e.id).put("reiter", e.reiter).put("satz", e.satz).put("begruendung", e.begruendung)
+        .apply { e.begruendungVorKi?.let { put("begruendungVorKi", it) } }
+        .put("erstellt", e.erstellt).put("geaendert", e.geaendert).put("geloescht", e.geloescht).put("rang", e.rang)
+
+    private fun aus(j: JSONObject): Entscheidung {
+        val erstellt = j.optLong("erstellt")
+        return Entscheidung(
+            id = j.getLong("id"),
+            reiter = j.optLong("reiter", ENTSCHEIDUNG_ALLGEMEIN_ID),
+            satz = j.optString("satz"),
+            begruendung = j.optString("begruendung"),
+            begruendungVorKi = if (j.has("begruendungVorKi") && !j.isNull("begruendungVorKi")) j.optString("begruendungVorKi") else null,
+            erstellt = erstellt,
+            geaendert = j.optLong("geaendert"),
+            geloescht = j.optBoolean("geloescht"),
+            rang = if (j.has("rang")) j.optDouble("rang") else erstellt.toDouble(),
+        )
+    }
+
+    private fun reiterJson(r: EntscheidungsReiter) = JSONObject()
+        .put("id", r.id).put("name", r.name).put("rang", r.rang).put("geloescht", r.geloescht).put("geaendert", r.geaendert)
+
+    private fun reiterAus(j: JSONObject) = EntscheidungsReiter(
+        j.getLong("id"), j.optString("name").ifBlank { "Reiter" }, j.optDouble("rang", 0.0), j.optBoolean("geloescht"), j.optLong("geaendert"),
+    )
+}

@@ -132,6 +132,7 @@ private val TOOLS = listOf(
     Tool("mentalitaet", "Mentalität", Color(0xFF9C8CFF)),
     Tool("listen", "Listen", Color(0xFFFFB259)),
     Tool("veraenderungen", "Veränderungen", Color(0xFFFF6E87)),
+    Tool("entscheidungen", "Entscheidungen", Color(0xFF3FB6E8)),
 )
 
 @Composable

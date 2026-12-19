@@ -749,7 +749,7 @@ class RegelnFaehigkeit(private val context: Context) : Faehigkeit {
             titel = "Merken oder ändern (Regel, Ziel, Info, Entscheidung, Programmierregel, Stil)",
             beschreibung = "Jarvis: merkt sich dauerhaft etwas über Frank oder ändert einen vorhandenen Eintrag. Nur was Frank selbst gesagt oder ausdrücklich bestätigt hat; " +
                 "eigene Vorschläge erst nach seinem Ja, offene Überlegungen ohne Beschluss mit idee_speichern (nie als Aufgabe oder als schon Erledigtes). " +
-                "entscheidung = was Frank ausdrücklich beschlossen hat („wir machen es so“, „ich nehme …“). Weitere Arten: " +
+                "entscheidung = was Frank ausdrücklich beschlossen hat („wir machen es so“, „ich nehme …“); eine persönliche Entscheidung mit Begründung („ich habe mich entschieden, … weil …“) gehört stattdessen nur zu entscheidung_anlegen (Tools → Entscheidungen). Weitere Arten: " +
                 "stil = wie Jarvis' Antworten aussehen sollen („antworte mir kürzer“, „bei so etwas immer Stichpunkte“); " +
                 "regel = wie Jarvis künftig arbeiten oder antworten soll („nenn mir bei Schlafwerten immer auch …“, „mach das nie wieder so“, „ab jetzt …“); " +
                 "ziel = was Frank erreichen will („ich will meine VO2max und HRV steigern und den Ruhepuls senken“); " +

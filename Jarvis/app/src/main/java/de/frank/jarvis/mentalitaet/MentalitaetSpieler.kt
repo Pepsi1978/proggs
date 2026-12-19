@@ -85,6 +85,8 @@ data class MentalSpielStand(
     val pausiert: Boolean = false,
     /** Die Stimme kommt wegen Netzproblemen nicht oder nur langsam; der Satz wird wiederholt angefragt. */
     val internetProbleme: Boolean = false,
+    /** Titel einer fremden Quelle (z. B. „Entscheidungen“), die über denselben Spieler vorliest; null = Mentalität selbst. */
+    val fremd: String? = null,
 ) {
     val laeuft: Boolean get() = phase != MentalPhase.AUS
 }
@@ -480,6 +482,12 @@ internal suspend fun mentalitaetSchleife(
  *   hält die eingestellte Pause (Standard [PAUSE_MS], 5 Sekunden) zwischen zwei Ausgaben und spielt jede Aufnahme genau einmal.
  * - Läuft in Endlosschleife, bis [stopp] aufgerufen wird (sofortiger Abbruch in Ansage, Laden oder Pause).
  */
+/**
+ * Eine andere Liste (z. B. Tools → Entscheidungen), die genau wie Mentalität vorgelesen wird: gleiche Schleife, Pause, Sleep-Timer und Lautstärke.
+ * [alle] liefert alle Einträge (für Zufall), [imReiter] die Einträge eines Reiters in Reihenfolge; beides live bei jedem Schritt.
+ */
+class Fremdquelle(val titel: String, val alle: () -> List<MentalSatz>, val imReiter: (Long) -> List<MentalSatz>)
+
 object MentalitaetSpieler {
     const val PAUSE_MS = 5_000L
     private const val PAUSE_STUECK_MS = 50L
@@ -579,7 +587,7 @@ object MentalitaetSpieler {
                 return@launch
             }
             // Eine (etwa vom Weckwort) angehaltene Session desselben Modus läuft an ihrer Stelle weiter, statt neu zu beginnen.
-            if (aktiv && _stand.value.modus == modus) {
+            if (aktiv && _stand.value.fremd == null && _stand.value.modus == modus) {
                 if (_stand.value.pausiert) {
                     Logbuch.sprache("Mentalität: per Sprache fortgesetzt", "nach ${gewartet / 1000} s Warten")
                     fortsetzen()
@@ -696,21 +704,23 @@ object MentalitaetSpieler {
      * [MentalModus.Zufall] alle Sätze aller Reiter in zufälligen Durchläufen ([MentalZufall]).
      * Ohne Sätze startet keine Wiedergabe.
      */
-    fun starten(context: Context, modus: MentalModus) {
+    fun starten(context: Context, modus: MentalModus, fremd: Fremdquelle? = null) {
         // Die Schleife liest live aus dem Speicher: Änderungen greifen ab dem nächsten Schritt, nie Sätze anderer Reiter.
         val zufall = MentalZufall()
         var planQuelle: List<MentalSatz>? = null
         var reiterQuelle: List<MentalReiter>? = null
         var planCache: List<MentalSchritt> = emptyList()
+        fun alleSaetze(): List<MentalSatz> = fremd?.alle?.invoke() ?: MentalitaetSpeicher.stand.value
         fun saetzeFuerModus(): List<MentalSatz> = when (modus) {
-            is MentalModus.Reiter -> saetzeImReiter(MentalitaetSpeicher.stand.value, MentalitaetSpeicher.reiter.value, modus.id)
-            MentalModus.Zufall -> MentalitaetSpeicher.stand.value
+            is MentalModus.Reiter -> fremd?.imReiter?.invoke(modus.id) ?: saetzeImReiter(MentalitaetSpeicher.stand.value, MentalitaetSpeicher.reiter.value, modus.id)
+            MentalModus.Zufall -> alleSaetze()
         }
+        val titel = fremd?.titel ?: "Mentalität"
         fun planJetzt(): List<MentalSchritt> {
-            val quelle = MentalitaetSpeicher.stand.value
+            val quelle = alleSaetze()
             val reiter = MentalitaetSpeicher.reiter.value
             // Reihenfolge-Modus: nur neu bauen, wenn sich Liste oder Reiter wirklich geändert haben (Pausentakt alle 200 ms).
-            if (modus is MentalModus.Reiter && quelle === planQuelle && reiter === reiterQuelle) return planCache
+            if (fremd == null && modus is MentalModus.Reiter && quelle === planQuelle && reiter === reiterQuelle) return planCache
             planQuelle = quelle
             reiterQuelle = reiter
             planCache = if (modus == MentalModus.Zufall) zufall.plan(quelle) else mentalitaetPlan(saetzeFuerModus())
@@ -744,6 +754,7 @@ object MentalitaetSpieler {
             wiederholungenGesamt = erster.wiederholungenGesamt,
             durchlauf = 1,
             pauseSekunden = aktuellePauseSekunden,
+            fremd = fremd?.titel,
         )
 
         if (!fokusHolen(app)) {
@@ -752,11 +763,11 @@ object MentalitaetSpieler {
             return
         }
         VorleseDienst.starten(app)
-        VorleseDienst.aktualisiere(app, "Mentalität", 1, plan.size, pausiert = false)
+        VorleseDienst.aktualisiere(app, titel, 1, plan.size, pausiert = false)
         wachErneuern(app)
         val syn = synthese(app)
         Logbuch.sprache(
-            "Mentalität gestartet",
+            "$titel gestartet",
             "modus=$modus, schritte=${plan.size}, pause=${aktuellePauseSekunden}s, sleep=" +
                 if (einstellungen.mentalitaetSleepTimer) "${einstellungen.mentalitaetSleepMinuten}min" else "aus",
         )
@@ -770,11 +781,11 @@ object MentalitaetSpieler {
                     // Live: jede Änderung an Liste, Reihenfolge oder Wiederholungszahl greift ab dem nächsten Schritt.
                     planAbrufen = { planJetzt() },
                     naechsterPlanAbrufen = {
-                        if (modus == MentalModus.Zufall) zufall.naechsterPlan(MentalitaetSpeicher.stand.value) else planJetzt()
+                        if (modus == MentalModus.Zufall) zufall.naechsterPlan(alleSaetze()) else planJetzt()
                     },
                     durchlaufBeginnt = { schritt ->
                         if (modus == MentalModus.Zufall) {
-                            zufall.durchlaufBeginnt(MentalitaetSpeicher.stand.value, schritt.satzId)
+                            zufall.durchlaufBeginnt(alleSaetze(), schritt.satzId)
                             planQuelle = null
                         }
                     },
@@ -827,13 +838,14 @@ object MentalitaetSpieler {
                                 pauseSekunden = aktuellePauseSekunden,
                                 pausiert = manuellPausiert.value,
                                 internetProbleme = internetProbleme,
+                                fremd = fremd?.titel,
                             )
                             if (phase == MentalPhase.SPRICHT) {
                                 zuletztGesprochenId = schritt.satzId
                                 letzteNummer = schrittIndex + 1
                                 letzteGesamt = planGroesse.coerceAtLeast(schrittIndex + 1)
                                 VorleseDienst.aktualisiere(
-                                    app, "Mentalität", letzteNummer, letzteGesamt, pausiert = manuellPausiert.value,
+                                    app, titel, letzteNummer, letzteGesamt, pausiert = manuellPausiert.value,
                                 )
                             }
                         }
@@ -893,7 +905,7 @@ object MentalitaetSpieler {
         wachLos()
         _stand.value = _stand.value.copy(pausiert = true)
         // Übernimmt gerade ein anderes Vorlesen, gehört die Meldung ihm; die der Mentalität kommt nach dessen Ende zurück.
-        if (!vorleserAktiv()) appContext?.let { VorleseDienst.aktualisiere(it, "Mentalität", letzteNummer, letzteGesamt, pausiert = true) }
+        if (!vorleserAktiv()) appContext?.let { VorleseDienst.aktualisiere(it, _stand.value.fremd ?: "Mentalität", letzteNummer, letzteGesamt, pausiert = true) }
         Logbuch.sprache("Mentalität pausiert", "phase=${_stand.value.phase}")
     }
 
@@ -931,7 +943,7 @@ object MentalitaetSpieler {
             aktiverSpieler?.takeIf { !it.fertig }?.mp?.let { runCatching { if (!it.isPlaying) it.start() } }
         }
         _stand.value = _stand.value.copy(pausiert = false)
-        app?.let { VorleseDienst.aktualisiere(it, "Mentalität", letzteNummer, letzteGesamt, pausiert = false) }
+        app?.let { VorleseDienst.aktualisiere(it, _stand.value.fremd ?: "Mentalität", letzteNummer, letzteGesamt, pausiert = false) }
         Logbuch.sprache("Mentalität fortgesetzt", "phase=${_stand.value.phase}")
     }
 
@@ -949,7 +961,7 @@ object MentalitaetSpieler {
     /** Zeigt die Meldung der pausierten Session wieder, nachdem ein anderes Vorlesen den gemeinsamen Dienst räumen wollte. */
     fun meldungZeigen() {
         val app = appContext ?: return
-        if (aktiv) VorleseDienst.aktualisiere(app, "Mentalität", letzteNummer, letzteGesamt, pausiert = manuellPausiert.value)
+        if (aktiv) VorleseDienst.aktualisiere(app, _stand.value.fremd ?: "Mentalität", letzteNummer, letzteGesamt, pausiert = manuellPausiert.value)
     }
 
     fun pauseUmschalten() {

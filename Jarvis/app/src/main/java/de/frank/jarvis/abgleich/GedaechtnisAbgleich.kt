@@ -79,6 +79,8 @@ object GedaechtnisAbgleich {
         Quelle("gedaechtnis", de.frank.jarvis.listen.Listen.ORDNER, ordner = true, endung = ".json"),
         // Franks Veränderungen: je Eintrag eine Datei, gelöscht nur als Grabstein.
         Quelle("gedaechtnis", de.frank.jarvis.veraenderung.Veraenderungen.ORDNER, ordner = true, endung = ".json"),
+        // Franks Entscheidungen (Tools): je Eintrag und eigenem Reiter eine Datei, gelöscht nur als Grabstein.
+        Quelle("gedaechtnis", de.frank.jarvis.entscheidung.Entscheidungen.ORDNER, ordner = true, endung = ".json"),
         // Was Frank aus News-Kompass schon genannt wurde: je Gerät und Tag eine eigene Datei, gelesen wird die Vereinigung.
         Quelle("gedaechtnis", de.frank.jarvis.news.NewsGedaechtnis.ORDNER, ordner = true, endung = ".json", loeschbar = true),
         // Atemübungen (Reiter Tools): Profile samt Reihenfolge als eine Datei (bei beidseitiger Änderung je Profil zusammengeführt), dazu der Satzverlauf.
@@ -604,6 +606,7 @@ object GedaechtnisAbgleich {
             quelle.pfad == "gespraechsnotizen.json" -> synchronized(de.frank.jarvis.gedaechtnis.Gespraechsgedaechtnis) { schreiben() }
             quelle.pfad == de.frank.jarvis.listen.Listen.ORDNER -> de.frank.jarvis.listen.Listen.vonAussen(schreiben)
             quelle.pfad == de.frank.jarvis.veraenderung.Veraenderungen.ORDNER -> de.frank.jarvis.veraenderung.Veraenderungen.vonAussen(schreiben)
+            quelle.pfad == de.frank.jarvis.entscheidung.Entscheidungen.ORDNER -> de.frank.jarvis.entscheidung.Entscheidungen.vonAussen(schreiben)
             quelle.pfad == de.frank.jarvis.atem.AtemProfile.DATEI -> de.frank.jarvis.atem.AtemProfile.vonAussen(schreiben)
             quelle.pfad == de.frank.jarvis.atem.AtemSatzVerlauf.DATEI -> de.frank.jarvis.atem.AtemSatzVerlauf.vonAussen(schreiben)
             quelle.pfad in de.frank.jarvis.mentalitaet.MentalitaetSpeicher.DATEIEN -> de.frank.jarvis.mentalitaet.MentalitaetSpeicher.vonAussen(schreiben)
@@ -630,6 +633,7 @@ object GedaechtnisAbgleich {
         // Listen: neu einlesen, damit Oberfläche und Widget hier sofort den Stand des anderen Geräts zeigen.
         if (pfade.any { it.startsWith(de.frank.jarvis.listen.Listen.ORDNER + "/") }) runCatching { de.frank.jarvis.listen.Listen.neuLaden(app) }
         if (pfade.any { it.startsWith(de.frank.jarvis.veraenderung.Veraenderungen.ORDNER + "/") }) runCatching { de.frank.jarvis.veraenderung.Veraenderungen.neuLaden(app) }
+        if (pfade.any { it.startsWith(de.frank.jarvis.entscheidung.Entscheidungen.ORDNER + "/") }) runCatching { de.frank.jarvis.entscheidung.Entscheidungen.neuLaden(app) }
         val urteileNeu = pfade.any { it.startsWith(de.frank.jarvis.faehigkeit.WichtigeMails.ORDNER + "/") }
         val bewertungenNeu = pfade.any { it.startsWith(de.frank.jarvis.faehigkeit.WichtigeMails.BEWERTUNGEN_ORDNER + "/") }
         if (urteileNeu || bewertungenNeu) runCatching { de.frank.jarvis.faehigkeit.WichtigeMails.nachAbgleich(app, mitAbruf = urteileNeu) }

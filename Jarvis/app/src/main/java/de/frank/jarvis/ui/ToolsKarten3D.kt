@@ -98,6 +98,7 @@ internal fun ToolKarten3DBuehne(
             "atem" -> ATEM_JADE
             "listen" -> LISTE_KUPFER
             "veraenderungen" -> WANDEL_KORALLE
+            "entscheidungen" -> ENT_BLAU
             else -> HIRN_KREATIV
         }
         akzent.copy(alpha = if (f.dunkel) 0.34f else 0.44f)
@@ -107,6 +108,7 @@ internal fun ToolKarten3DBuehne(
     val hirnPuffer = remember(toolId) { if (toolId == "mentalitaet") GehirnZeichenPuffer() else null }
     val listenPuffer = remember(toolId) { if (toolId == "listen") ListenZeichenPuffer() else null }
     val wandelPuffer = remember(toolId) { if (toolId == "veraenderungen") VeraenderungenZeichenPuffer() else null }
+    val entPuffer = remember(toolId) { if (toolId == "entscheidungen") EntscheidungenZeichenPuffer() else null }
 
     Box(
         modifier
@@ -126,6 +128,7 @@ internal fun ToolKarten3DBuehne(
                 "mentalitaet" -> zeichneGehirn3D(t, hirnPuffer ?: return@Canvas)
                 "listen" -> zeichneListen3D(t, listenPuffer ?: return@Canvas)
                 "veraenderungen" -> zeichneVeraenderungen3D(t, wandelPuffer ?: return@Canvas)
+                "entscheidungen" -> zeichneEntscheidungen3D(t, entPuffer ?: return@Canvas)
             }
         }
     }
@@ -149,6 +152,12 @@ private fun buehnenVerlauf(toolId: String, f: Farben): Brush = when (toolId) {
         Brush.verticalGradient(listOf(Color(0xFF4C1730), Color(0xFF2D1023), Color(0xFF160A17)))
     } else {
         Brush.verticalGradient(listOf(Color(0xFF702246), Color(0xFF461836), Color(0xFF251023)))
+    }
+    // Entscheidungen: tiefes Nacht-Petrol (klar getrennt von Smaragd, Indigo, Kupfer und Rubin)
+    "entscheidungen" -> if (f.dunkel) {
+        Brush.verticalGradient(listOf(Color(0xFF0D3346), Color(0xFF08202F), Color(0xFF04121C)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFF13506B), Color(0xFF0C3247), Color(0xFF071D2B)))
     }
     // Mentalität: tiefes Nacht-Indigo/Violett
     else -> if (f.dunkel) {
@@ -1842,4 +1851,183 @@ private fun DrawScope.zeichneVeraenderungen3D(t: Float, puffer: VeraenderungenZe
 
     // 8) Vordere aufsteigende Verwandlungsfunken (z <= 0) für echte 3D-Tiefe
     zeichneFunken(vorne = true)
+}
+
+// ================================================================================================
+// 3D-Szene 5: Entscheidungen — Eine 3D-Weggabelung mit Wegweiser über nächtlichem Petrol: Eine Lichtkugel wandert den Weg herauf,
+// hält an der Gabelung inne (pulsiert, beide Schilder flackern), entscheidet sich, und der gewählte Weg samt Schild leuchtet
+// golden auf; am Ziel blüht ein Ring mit Haken auf. Jeder Durchlauf wählt die andere Seite.
+// ================================================================================================
+
+private const val ENT_ZYKLUS_S = 7.0f
+private val ENT_BLAU = Color(0xFF3FB6E8)
+private val ENT_EIS = Color(0xFF9FE4FF)
+private val ENT_GOLD = Color(0xFFFFC857)
+private val ENT_LICHT = Color(0xFFFFF4D6)
+private val ENT_WEG = Color(0xFF5C7388)
+private val ENT_HOLZ_HELL = Color(0xFF8FA6BA)
+private val ENT_HOLZ_DUNKEL = Color(0xFF3E5366)
+
+private class EntscheidungenZeichenPuffer {
+    val pfad = Path()
+    val ax = FloatArray(16)
+    val az = FloatArray(16)
+}
+
+private fun DrawScope.zeichneEntscheidungen3D(t: Float, puffer: EntscheidungenZeichenPuffer) {
+    val mitteX = size.width * 0.50f
+    val mitteY = size.height * 0.50f
+    val skala = size.minDimension * 0.47f
+    val runde = kotlin.math.floor(t / ENT_ZYKLUS_S).toInt()
+    // Bei reduzierter Bewegung (t = 1,65 s) steht die Kugel gerade an der Gabelung, kurz vor der Entscheidung.
+    val u = ((t / ENT_ZYKLUS_S) % 1f + 1f) % 1f
+    val w = u * TAU
+    val seite = if (runde % 2 == 0) 1f else -1f
+
+    val yaw = 0.18f * sin(w + 0.6f)
+    val pitch = 0.62f + 0.04f * cos(w)
+    val cy = cos(yaw); val sy = sin(yaw)
+    val cx = cos(pitch); val sx = sin(pitch)
+    fun rz(x: Float, y: Float, z: Float): Float { val rz1 = -x * sy + z * cy; return y * sx + rz1 * cx }
+    fun s(x: Float, y: Float, z: Float): Float = FOKAL / (FOKAL + rz(x, y, z)).coerceAtLeast(0.65f)
+    fun px(x: Float, y: Float, z: Float): Float = mitteX + (x * cy + z * sy) * skala * s(x, y, z)
+    fun py(x: Float, y: Float, z: Float): Float {
+        val rz1 = -x * sy + z * cy
+        return mitteY + (y * cx - rz1 * sx) * skala * s(x, y, z)
+    }
+    fun p(x: Float, y: Float, z: Float) = Offset(px(x, y, z), py(x, y, z))
+
+    val boden = 0.42f
+
+    // Phasen: Anlauf, Innehalten an der Gabelung, Weg der Wahl, Ankunft, Ausklang (nahtlos: bei u = 0 und 1 alles aus).
+    val anlauf = weich(((u - 0.04f) / 0.26f).coerceIn(0f, 1f))
+    val zoegern = if (u in 0.30f..0.46f) sin(((u - 0.30f) / 0.16f) * PI.toFloat()) else 0f
+    val wahl = weich(((u - 0.44f) / 0.30f).coerceIn(0f, 1f))
+    val ankunft = weich(((u - 0.72f) / 0.12f).coerceIn(0f, 1f))
+    val ausklang = 1f - weich(((u - 0.86f) / 0.12f).coerceIn(0f, 1f))
+    val leuchten = (wahl * ausklang).coerceIn(0f, 1f)
+
+    // 1) Nächtliches Licht und Bodenscheibe
+    drawCircle(
+        Brush.radialGradient(
+            listOf(ENT_BLAU.copy(alpha = 0.20f + 0.10f * zoegern), ENT_GOLD.copy(alpha = 0.10f * leuchten), Color.Transparent),
+            center = p(0f, boden, 0.1f), radius = size.maxDimension * 0.62f,
+        ),
+        radius = size.maxDimension * 0.62f, center = p(0f, boden, 0.1f),
+    )
+    puffer.pfad.rewind()
+    val n = 28
+    for (i in 0..n) {
+        val a = i.toFloat() / n * TAU
+        val x = cos(a) * 0.98f
+        val z = sin(a) * 0.98f
+        if (i == 0) puffer.pfad.moveTo(px(x, boden, z), py(x, boden, z)) else puffer.pfad.lineTo(px(x, boden, z), py(x, boden, z))
+    }
+    puffer.pfad.close()
+    drawPath(puffer.pfad, Brush.radialGradient(listOf(Color(0xFF16405A).copy(alpha = 0.85f), Color(0xFF0B2234).copy(alpha = 0.55f), Color.Transparent), center = p(0f, boden, 0f), radius = skala * 1.05f))
+    drawPath(puffer.pfad, ENT_EIS.copy(alpha = 0.18f), style = Stroke(width = 1f * density))
+
+    // Wegpunkte: Stamm von vorn (z < 0) zur Gabelung, Äste geschwungen nach hinten links und rechts.
+    fun ast(d: Float, k: Float): Pair<Float, Float> {
+        val a = 1f - k
+        val x = 2f * a * k * (0.12f * d) + k * k * (0.74f * d)
+        val z = 2f * a * k * 0.36f + k * k * 0.80f
+        return x to z
+    }
+    val strich = 9f * density
+    fun weg(x0: Float, z0: Float, x1: Float, z1: Float, farbe: Color, breite: Float, modus: BlendMode = BlendMode.SrcOver) {
+        val sm = (s(x0, boden, z0) + s(x1, boden, z1)) * 0.5f
+        drawLine(farbe, p(x0, boden, z0), p(x1, boden, z1), strokeWidth = breite * sm, cap = StrokeCap.Round, blendMode = modus)
+    }
+    // Grundwege (gedämpftes Schiefer)
+    weg(0f, -0.95f, 0f, 0f, ENT_WEG.copy(alpha = 0.85f), strich)
+    for (d in floatArrayOf(-1f, 1f)) {
+        var (lx, lz) = 0f to 0f
+        val gewaehlt = d == seite
+        val dimm = if (gewaehlt) 1f else 1f - 0.55f * leuchten
+        for (i in 1..14) {
+            val (x, z) = ast(d, i / 14f)
+            weg(lx, lz, x, z, ENT_WEG.copy(alpha = 0.85f * dimm), strich)
+            lx = x; lz = z
+        }
+    }
+    // Lichtspur: auf dem Stamm mit der Kugel, danach golden auf dem gewählten Ast
+    if (anlauf > 0f) {
+        val zEnde = -0.95f + 0.95f * anlauf
+        weg(0f, -0.95f, 0f, zEnde, ENT_BLAU.copy(alpha = 0.55f * ausklang), strich * 0.55f, BlendMode.Plus)
+    }
+    if (wahl > 0f) {
+        var (lx, lz) = 0f to 0f
+        val bis = (wahl * 14f).toInt().coerceAtMost(14)
+        for (i in 1..bis) {
+            val (x, z) = ast(seite, i / 14f)
+            weg(lx, lz, x, z, ENT_GOLD.copy(alpha = 0.75f * ausklang), strich * 0.6f, BlendMode.Plus)
+            weg(lx, lz, x, z, ENT_GOLD.copy(alpha = 0.16f * ausklang), strich * 2.2f, BlendMode.Plus)
+            lx = x; lz = z
+        }
+    }
+
+    // 2) Wegweiser an der Gabelung: Pfosten und zwei Pfeilschilder (das gewählte leuchtet golden)
+    val pfostenOben = -0.30f
+    drawLine(ENT_HOLZ_DUNKEL, p(0.015f, boden, 0.02f), p(0.015f, pfostenOben, 0.02f), strokeWidth = 5.5f * density * s(0f, 0f, 0f), cap = StrokeCap.Round)
+    drawLine(ENT_HOLZ_HELL, p(-0.01f, boden, -0.01f), p(-0.01f, pfostenOben, -0.01f), strokeWidth = 3.5f * density * s(0f, 0f, 0f), cap = StrokeCap.Round)
+    fun schild(d: Float, y0: Float) {
+        val h = 0.10f
+        val gewaehlt = d == seite
+        val flackern = 0.5f + 0.5f * sin(u * 90f + d * 1.7f)
+        val glanz = if (gewaehlt) leuchten else 0f
+        val zorn = zoegern * flackern
+        fun form(z: Float) {
+            puffer.pfad.rewind()
+            puffer.pfad.moveTo(px(0.02f * d, y0, z), py(0.02f * d, y0, z))
+            puffer.pfad.lineTo(px(0.36f * d, y0, z), py(0.36f * d, y0, z))
+            puffer.pfad.lineTo(px(0.45f * d, y0 + h / 2f, z), py(0.45f * d, y0 + h / 2f, z))
+            puffer.pfad.lineTo(px(0.36f * d, y0 + h, z), py(0.36f * d, y0 + h, z))
+            puffer.pfad.lineTo(px(0.02f * d, y0 + h, z), py(0.02f * d, y0 + h, z))
+            puffer.pfad.close()
+        }
+        form(0.035f)
+        drawPath(puffer.pfad, ENT_HOLZ_DUNKEL)
+        form(-0.015f)
+        val basis = lerp(ENT_HOLZ_HELL, ENT_GOLD, glanz)
+        drawPath(puffer.pfad, Brush.verticalGradient(listOf(lerp(basis, ENT_LICHT, 0.25f + 0.2f * zorn), basis), startY = py(0f, y0, 0f), endY = py(0f, y0 + h, 0f)))
+        drawPath(puffer.pfad, lerp(ENT_EIS, ENT_LICHT, glanz).copy(alpha = 0.55f + 0.4f * glanz), style = Stroke(width = 1.1f * density, join = StrokeJoin.Round))
+        if (glanz > 0.01f) {
+            drawCircle(ENT_GOLD.copy(alpha = 0.35f * glanz), radius = skala * 0.22f, center = p(0.24f * d, y0 + h / 2f, 0f), blendMode = BlendMode.Plus)
+        }
+    }
+    schild(-1f, -0.28f)
+    schild(1f, -0.14f)
+
+    // 3) Lichtkugel: Stamm hinauf, Innehalten (Puls), dann den gewählten Ast entlang
+    val (kx, kz) = when {
+        u < 0.30f -> 0f to (-0.95f + 0.95f * anlauf)
+        u < 0.44f -> 0f to 0f
+        else -> ast(seite, wahl)
+    }
+    val kugelAlpha = (weich((u / 0.06f).coerceIn(0f, 1f)) * (1f - ankunft * 0.85f)).coerceIn(0f, 1f)
+    if (kugelAlpha > 0.01f) {
+        val ky = boden - 0.07f - 0.03f * zoegern
+        val ks = s(kx, ky, kz)
+        val r = skala * (0.065f + 0.02f * zoegern) * ks
+        val farbe = lerp(ENT_EIS, ENT_GOLD, wahl)
+        drawCircle(farbe.copy(alpha = 0.28f * kugelAlpha), radius = r * 3.2f, center = p(kx, ky, kz), blendMode = BlendMode.Plus)
+        drawCircle(Brush.radialGradient(listOf(ENT_LICHT, farbe, farbe.copy(alpha = 0f)), center = p(kx, ky, kz), radius = r * 1.3f), radius = r * 1.3f, center = p(kx, ky, kz))
+    }
+
+    // 4) Ankunft: Ring mit Haken am Ende des gewählten Wegs
+    if (ankunft > 0f && ausklang > 0f) {
+        val (ex, ez) = ast(seite, 1f)
+        val mitte = p(ex, boden - 0.16f, ez)
+        val es = s(ex, boden, ez)
+        val rr = skala * 0.13f * es * (0.6f + 0.4f * ankunft)
+        val a = ankunft * ausklang
+        drawCircle(ENT_GOLD.copy(alpha = 0.30f * a), radius = rr * 1.9f, center = mitte, blendMode = BlendMode.Plus)
+        drawCircle(ENT_GOLD.copy(alpha = 0.95f * a), radius = rr, center = mitte, style = Stroke(width = 2.4f * density * es))
+        puffer.pfad.rewind()
+        puffer.pfad.moveTo(mitte.x - rr * 0.48f, mitte.y + rr * 0.02f)
+        puffer.pfad.lineTo(mitte.x - rr * 0.12f, mitte.y + rr * 0.38f)
+        puffer.pfad.lineTo(mitte.x + rr * 0.52f, mitte.y - rr * 0.34f)
+        drawPath(puffer.pfad, ENT_LICHT.copy(alpha = a), style = Stroke(width = 2.8f * density * es, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
 }
