@@ -53,7 +53,8 @@ eigene Sitzung aus dem Gedächtnis nach denselben Kriterien einordnen.
 
 ## 3. Bekannte Maßnahmen prüfen (`massnahmen.json`)
 
-Der Vergleich zeigt je Maßnahme vorher/nachher (Sitzungen mit Treffer, Fehler, Aufrufe).
+Der Vergleich zeigt vorher/nachher (Sitzungen mit Treffer, Fehler, Aufrufe) nur für Maßnahmen mit Fehlern oder
+„Kandidat wirkt“; die übrigen stehen als ID-Liste, ihre Zahlen in `--json`.
 - ≥ 10 Sitzungen nachher, Fehler 0 → `status: wirkt`.
 - Fehler kommen nachher weiter → `wirkungslos`: Ursache neu prüfen oder laut `ruecknahme` zurücknehmen.
 - Muster läuft nachher wieder häufig **ohne** Fehler (Ursache upstream behoben) → `überholt`:
