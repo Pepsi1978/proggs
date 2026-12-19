@@ -200,10 +200,12 @@ class MicRecorder(context: Context, private val kleidiaiAbschalten: Boolean) {
         }
 
         bevorzugtesGeraet?.let { runCatching { activeRecorder.setPreferredDevice(it) } }
+        EigeneAufnahmen.beginnt(activeRecorder.audioSessionId)
         try {
             activeRecorder.startRecording()
         } catch (error: Exception) {
             recording.set(false)
+            EigeneAufnahmen.endet(activeRecorder.audioSessionId)
             activeRecorder.release()
             logger.warning("AudioRecord.startRecording failed: ${error.message}")
             return false
@@ -415,6 +417,7 @@ class MicRecorder(context: Context, private val kleidiaiAbschalten: Boolean) {
         } catch (_: Exception) {
             // Data captured before a short-recording/vendor stop failure remains usable.
         }
+        activeRecorder?.let { EigeneAufnahmen.endet(it.audioSessionId) }
         try {
             activeRecorder?.release()
         } catch (_: Exception) {

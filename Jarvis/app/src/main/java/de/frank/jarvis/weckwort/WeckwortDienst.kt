@@ -108,7 +108,7 @@ class WeckwortDienst : Service() {
                 hinweisErneuern(this, nurSichtbare = true)
                 bereich.launch { neuLaden() }
             }
-            if (intent?.action == AKTION_CLAUDE && e.claudeAktiviert && !Weckwort.belegt.value && !Stimmprofil.lerntAn) bereich.launch { claudeRufen() }
+            if (intent?.action == AKTION_CLAUDE && e.claudeAktiviert && !Weckwort.belegt.value && !Stimmprofil.lerntAn) bereich.launch { claudeRufen(perWort = false) }
             // Nur einen neuen Durchgang beginnen (Mitschnitt): Modelle und Verstärkung bleiben, wie sie sind.
             if (intent?.action == AKTION_NEU_STARTEN) bereich.launch {
                 anhalten()
@@ -386,7 +386,7 @@ class WeckwortDienst : Service() {
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 4, WeckwortErkenner.ABTASTRATE * 2 * 2), // 2 s (Bytes)
             )
             // Vor dem Start eintragen: Die eigene Aufnahme ist keine Spur eines Claude-Gesprächs.
-            ClaudeSprachchat.eigeneAufnahme(aufnahme.audioSessionId, true)
+            de.frank.module.transkriptionsmodul.EigeneAufnahmen.beginnt(aufnahme.audioSessionId)
             // Wie jeder andere Mikrofon-Fehler: nach einer Pause neu versuchen (catch unten).
             check(aufnahme.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon nicht verfügbar" }
             if (ueberAnker) de.frank.jarvis.audio.KonferenzMikrofon.eingang?.let { runCatching { aufnahme.setPreferredDevice(it) } }
@@ -733,10 +733,8 @@ class WeckwortDienst : Service() {
         } finally {
             mitschnitt?.schliessen()
             runCatching { aufnahme?.stop() }
-            val sitzung = aufnahme?.audioSessionId
+            aufnahme?.let { de.frank.module.transkriptionsmodul.EigeneAufnahmen.endet(it.audioSessionId) }
             runCatching { aufnahme?.release() }
-            // Erst nach dem Freigeben austragen; die letzte Meldung des Audiosystems kommt verzögert.
-            if (sitzung != null) bereich.launch { delay(3_000); ClaudeSprachchat.eigeneAufnahme(sitzung, false) }
             if (ueberAnker) {
                 if (uebergabe) de.frank.jarvis.audio.KonferenzMikrofon.uebergeben(this)
                 else de.frank.jarvis.audio.KonferenzMikrofon.freigeben(this, de.frank.jarvis.audio.KonferenzMikrofon.WECKWORT)
@@ -782,14 +780,14 @@ class WeckwortDienst : Service() {
         }
     }
 
-    private suspend fun claudeRufen() {
+    private suspend fun claudeRufen(perWort: Boolean = true) {
         if (claudeAktiv) return
         claudeAktiv = true
         try {
             anhalten()
             if (Einstellungen.get(this).claudeAktiviert && !Weckwort.belegt.value &&
                 vorleser?.stand?.value?.zustand == VorleseZustand.AUS) {
-                ClaudeSprachchat.starten(this)
+                ClaudeSprachchat.starten(this, perWort)
             }
         } catch (abbruch: kotlinx.coroutines.CancellationException) {
             throw abbruch
