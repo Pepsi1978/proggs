@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -55,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,7 +80,9 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,6 +151,7 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     var offenId by remember { mutableStateOf<Long?>(null) }
     var reiterAnlegenOffen by remember { mutableStateOf(false) }
     var reiterLoeschenId by remember { mutableStateOf<Long?>(null) }
+    var reiterUmbenennenId by remember { mutableStateOf<Long?>(null) }
     var ziehReihe by remember { mutableStateOf<List<Long>?>(null) }
 
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Entscheidungen.sicher(app) } }
@@ -198,6 +203,7 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     BackHandler {
         when {
             reiterAnlegenOffen -> reiterAnlegenOffen = false
+            reiterUmbenennenId != null -> reiterUmbenennenId = null
             reiterLoeschenId != null -> reiterLoeschenId = null
             offenId != null -> offenId = null
             else -> schliessen()
@@ -252,6 +258,15 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                             fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .glas(f, 22.dp, erhoeht = 0.8f, fuellung = f.flaecheStark)
+                            .antippen { reiterUmbenennenId = gewaehlt }
+                            .semantics { contentDescription = "Reiter „${gewaehlterReiter.name}“ umbenennen" },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Edit, null, tint = f.text, modifier = Modifier.size(22.dp)) }
+                    Spacer(Modifier.width(8.dp))
                     val loeschbar = reiterListe.size > 1
                     Box(
                         Modifier
@@ -278,7 +293,7 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                                 anzahl = Entscheidungen.imReiter(r.id, alle, reiterListe).size,
                                 aktiv = r.id == gewaehlt,
                                 spielt = unsereSession && laufModus is MentalModus.Reiter && laufModus.id == r.id,
-                            ) { reiterWaehlen(r.id) }
+                            ) { if (r.id == gewaehlt) reiterUmbenennenId = r.id else reiterWaehlen(r.id) }
                         }
                     }
                     Spacer(Modifier.width(8.dp))
@@ -471,6 +486,24 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                 },
                 schliessen = { reiterAnlegenOffen = false },
             )
+        }
+
+        reiterUmbenennenId?.let { id ->
+            val r = reiterListe.firstOrNull { it.id == id }
+            if (r == null) LaunchedEffect(id) { reiterUmbenennenId = null }
+            else key(id) {
+                EntReiterAnlegenEbene(
+                    pruefen = { Entscheidungen.reiterNamePruefen(it, ausser = id) },
+                    beiAnlegen = { name ->
+                        reiterUmbenennenId = null
+                        ToolsAnsicht.hintergrund.launch { withContext(Dispatchers.IO) { Entscheidungen.reiterUmbenennen(app, id, name) }?.let { vm.meldung = it } }
+                    },
+                    schliessen = { reiterUmbenennenId = null },
+                    titel = "Reiter umbenennen",
+                    startName = r.name,
+                    knopf = "Umbenennen",
+                )
+            }
         }
 
         reiterLoeschenId?.let { id ->
@@ -816,11 +849,18 @@ private fun WarnEbene(titel: String, text: String, beiJa: () -> Unit, schliessen
 }
 
 @Composable
-private fun EntReiterAnlegenEbene(pruefen: (String) -> String?, beiAnlegen: (String) -> Unit, schliessen: () -> Unit) {
+private fun EntReiterAnlegenEbene(
+    pruefen: (String) -> String?,
+    beiAnlegen: (String) -> Unit,
+    schliessen: () -> Unit,
+    titel: String = "Neuer Entscheidungsbereich",
+    startName: String = "",
+    knopf: String = "Anlegen",
+) {
     val f = LocalFarben.current
     val fokus = remember { FocusRequester() }
     val tastatur = LocalSoftwareKeyboardController.current
-    var name by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(TextFieldValue(startName, TextRange(startName.length))) }
     var fehler by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -830,16 +870,16 @@ private fun EntReiterAnlegenEbene(pruefen: (String) -> String?, beiAnlegen: (Str
     DisposableEffect(Unit) { onDispose { tastatur?.hide() } }
     fun zu() { tastatur?.hide(); schliessen() }
     fun anlegen() {
-        val grund = pruefen(name)
+        val grund = pruefen(name.text)
         if (grund != null) { fehler = grund; return }
         tastatur?.hide()
-        beiAnlegen(name.trim())
+        beiAnlegen(name.text.trim())
     }
     EntEbene(::zu) {
-        Text("Neuer Entscheidungsbereich", color = f.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(titel, color = f.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it.take(40); fehler = null },
+            onValueChange = { name = if (it.text.length > 40) it.copy(text = it.text.take(40), selection = TextRange(40)) else it; fehler = null },
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp).focusRequester(fokus),
             placeholder = { Text("Name, z. B. Gesundheit", color = f.textSchwach) },
             singleLine = true,
@@ -856,7 +896,7 @@ private fun EntReiterAnlegenEbene(pruefen: (String) -> String?, beiAnlegen: (Str
         fehler?.let { Text(it, Modifier.padding(top = 6.dp), color = f.gefahr, fontSize = 13.sp) }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Knopf("Abbrechen", Modifier.weight(1f), haupt = false, aktion = ::zu)
-            Knopf("Anlegen", Modifier.weight(1f), icon = Icons.Rounded.Check, farbe = ENT_AKZENT, aktion = ::anlegen)
+            Knopf(knopf, Modifier.weight(1f), icon = Icons.Rounded.Check, farbe = ENT_AKZENT, aktion = ::anlegen)
         }
     }
 }

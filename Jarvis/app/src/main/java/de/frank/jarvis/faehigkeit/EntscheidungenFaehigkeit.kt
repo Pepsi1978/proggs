@@ -12,14 +12,15 @@ import org.json.JSONObject
 class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
     override val id = "entscheidungen"
     override val name = "Entscheidungen"
-    override val beschreibung = "Tools → Entscheidungen: Franks festgehaltene Entscheidungen (Entscheidungssatz plus Begründung) je Bereich lesen, anlegen, ändern, löschen."
+    override val beschreibung = "Tools → Entscheidungen: Franks festgehaltene Entscheidungen (Entscheidungssatz plus Begründung) je Bereich lesen, anlegen, ändern, löschen; Reiter umbenennen."
     override val hinweise =
         "Sagt Frank im Gespräch, dass er sich entschieden hat, auch nebenbei („Jarvis, ich habe mich entschieden, ich möchte X machen, weil Y“, „Ich habe beschlossen, …“), " +
             "rufe sofort entscheidung_anlegen auf: satz = ein knapper, zusammenfassender Entscheidungssatz in Franks Ich-Form („Ich mache X.“), " +
             "begruendung = alles, was er zum Warum, Wieso und zu Hintergründen gesagt hat, in seinem Sinn und vollständig, nur Hörfehler bereinigt. " +
             "Nenne ihm danach den Satz wörtlich und frag, ob er ihn so übernehmen möchte. Sagt er nein, bitte ihn um seinen eigenen Satz und rufe entscheidung_aendern " +
             "mit der id und nur dem neuen satz auf; die Begründung bleibt dann unverändert. Für diese Entscheidungen nicht zusätzlich jarvis_merken (art entscheidung) aufrufen. " +
-            "Nachsehen, suchen → entscheidungen_lesen; Begründung ergänzen, Satz ändern, löschen → entscheidung_aendern. Bestätige erst, was das Werkzeug als gespeichert meldet."
+            "Nachsehen, suchen → entscheidungen_lesen; Begründung ergänzen, Satz ändern, löschen → entscheidung_aendern; " +
+            "einen Reiter (Bereich) umbenennen („Benenne den Reiter Allgemein in Schlaf um“) → entscheidung_reiter_umbenennen. Bestätige erst, was das Werkzeug als gespeichert meldet."
 
     override fun stoerung(): String? = null
     /** Nur in Franks eigenem Gespräch: Hintergrund-Agenten lesen fremde Texte (Mails, Web) und dürfen keine Entscheidungen anlegen oder löschen. */
@@ -117,6 +118,29 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             }
             if (neu === e) return@Werkzeug Ergebnis("Nichts geändert: Es fehlte, was geändert werden soll.", fehler = true, keineAenderung = true)
             Ergebnis("Gespeichert: ${zeile(neu)}. Bestätige Frank kurz.")
+        },
+        Werkzeug(
+            name = "entscheidung_reiter_umbenennen",
+            titel = "Entscheidungs-Reiter umbenennen",
+            beschreibung = "Jarvis: benennt einen Reiter (Bereich) unter Tools → Entscheidungen um, z. B. „Benenne den Reiter Allgemein in Schlaf um“. " +
+                "Die Entscheidungen darin bleiben unverändert im umbenannten Reiter.",
+            schema = schema(
+                "reiter" to text("Bisheriger Name des Reiters, z. B. „Allgemein“."),
+                "neuer_name" to text("Neuer Name, z. B. „Schlaf“ (höchstens 30 Zeichen)."),
+                pflicht = listOf("reiter", "neuer_name"),
+            ),
+            nurLesen = false,
+            taetigkeit = "benennt einen Entscheidungs-Reiter um",
+        ) { a ->
+            Entscheidungen.sicher(context)
+            val alt = textAus(a, "reiter") ?: return@Werkzeug Ergebnis("Nichts geändert: Es fehlt, welcher Reiter umbenannt werden soll. Vorhanden: ${namen()}.", fehler = true)
+            val neu = textAus(a, "neuer_name") ?: return@Werkzeug Ergebnis("Nichts geändert: Es fehlt der neue Name.", fehler = true)
+            val r = Entscheidungen.reiterFinden(alt)
+                ?: return@Werkzeug Ergebnis("Einen Reiter „$alt“ gibt es unter Entscheidungen nicht; nichts geändert. Vorhanden: ${namen()}. Frag Frank, welchen er meint.", fehler = true)
+            if (r.name == neu) return@Werkzeug Ergebnis("Der Reiter heißt schon „$neu“; nichts geändert.", keineAenderung = true)
+            Entscheidungen.reiterUmbenennen(context, r.id, neu)?.let { return@Werkzeug Ergebnis("Nichts geändert: $it", fehler = true) }
+            val anzahl = Entscheidungen.imReiter(r.id).size
+            Ergebnis("Umbenannt: Reiter „${r.name}“ heißt jetzt „$neu“, seine $anzahl Entscheidung(en) bleiben darin. Bestätige Frank kurz.")
         },
         Werkzeug(
             name = "entscheidungen_lesen",

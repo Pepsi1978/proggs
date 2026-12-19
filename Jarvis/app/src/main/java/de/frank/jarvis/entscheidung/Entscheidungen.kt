@@ -259,14 +259,14 @@ object Entscheidungen {
         if (geschrieben) nachAenderung(app, "Reihenfolge der Entscheidungen geändert")
     }
 
-    /** Prüft einen neuen Reiternamen; liefert den Grund, wenn er nicht geht, sonst null. */
-    fun reiterNamePruefen(name: String): String? {
+    /** Prüft einen neuen Reiternamen ([ausser] = der Reiter, der umbenannt wird); liefert den Grund, wenn er nicht geht, sonst null. */
+    fun reiterNamePruefen(name: String, ausser: Long? = null): String? {
         val sauber = name.trim()
         val norm = normiert(sauber)
         return when {
             norm.isEmpty() -> "Der Name braucht mindestens einen Buchstaben oder eine Ziffer."
             sauber.length > MAX_ENTSCHEIDUNG_REITER_NAME -> "Der Name darf höchstens $MAX_ENTSCHEIDUNG_REITER_NAME Zeichen haben."
-            _reiter.value.any { normiert(it.name) == norm } -> "Einen Reiter „$sauber“ gibt es schon."
+            _reiter.value.any { it.id != ausser && normiert(it.name) == norm } -> "Einen Reiter „$sauber“ gibt es schon."
             else -> null
         }
     }
@@ -285,6 +285,26 @@ object Entscheidungen {
             gewaehlterReiter.value = r.id
         }
         nachAenderung(app, "Entscheidungs-Reiter angelegt")
+        return null
+    }
+
+    /**
+     * Benennt einen Reiter um; seine Entscheidungen bleiben (sie hängen an der id). Ein Standard-Reiter bekommt dabei seine eigene Datei.
+     * Liefert null bei Erfolg, sonst den Grund.
+     */
+    fun reiterUmbenennen(context: Context, id: Long, name: String): String? {
+        val app = context.applicationContext
+        sicher(app)
+        reiterNamePruefen(name, ausser = id)?.let { return it }
+        synchronized(sperre) {
+            val r = _reiter.value.firstOrNull { it.id == id } ?: return "Diesen Reiter gibt es nicht mehr."
+            if (r.name == name.trim()) return null
+            val n = r.copy(name = name.trim(), geaendert = System.currentTimeMillis())
+            if (!ablegen(File(ordner(app), "r_$id.json"), reiterJson(n))) return "Der Reiter ließ sich nicht speichern (Speicher voll?)."
+            alleReiter[id] = n
+            veroeffentlichen()
+        }
+        nachAenderung(app, "Entscheidungs-Reiter umbenannt")
         return null
     }
 
