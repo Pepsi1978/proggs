@@ -1,0 +1,13 @@
+{
+ "quelle": "d148f073210a23cc3f5258a217ea7e4c7d29585e",
+ "plattform": "mac",
+ "titel": "Jarvis: programmieraufträge starten sofort ohne erlaubnis- oder bestätigungsfrage, auch über claude und chatgpt (1.8.1111)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-19T14:18:17+01:00",
+ "versuch": 1
+}

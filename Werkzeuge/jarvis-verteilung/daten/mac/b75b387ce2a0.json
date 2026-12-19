@@ -1,0 +1,13 @@
+{
+ "quelle": "b75b387ce2a009aaf22223726574aa08826118ac",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde beim reiter-umbenennen beheben: frischer dateistand, namensprüfung unter sperre, wiederholung idempotent, reiter-namen auffindbar, kein umbenennen per doppeltipp (1.8.1116)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-19T14:18:17+01:00",
+ "versuch": 1
+}

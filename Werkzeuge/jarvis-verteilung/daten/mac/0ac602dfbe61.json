@@ -1,0 +1,13 @@
+{
+ "quelle": "0ac602dfbe615ca1b8bf2fb9ff8fca2c5a5baf4a",
+ "plattform": "mac",
+ "titel": "Jarvis: opus ist standardmodell für programmieraufträge, ohne genanntes modell startet der auftrag sofort ohne modellkarte (1.8.1112)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-19T14:18:17+01:00",
+ "versuch": 1
+}
