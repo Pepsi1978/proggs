@@ -1,0 +1,13 @@
+{
+ "quelle": "04b5426b9ce5869eaef24df024200026a2df07f0",
+ "plattform": "mac",
+ "titel": "Jarvis: drucker-skill nimmt heruntergeladene 3d-dateien (stl, 3mf, obj, step, amf, zip) per knopf „datei“ und schickt sie an den cad skill",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-19T13:45:35+01:00",
+ "versuch": 1
+}
