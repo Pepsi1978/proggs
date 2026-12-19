@@ -1523,6 +1523,27 @@
       "ruecknahme": "Datei best-practices/apis/prusa-connect.md löschen",
       "kosten": "0 (nur bei Bedarf gelesen)",
       "status": "aktiv"
+    },
+    {
+      "id": "M84",
+      "titel": "Bau im gemeinsamen Checkout bricht durch fremden Autostash ab: im Worktree bauen",
+      "datum": "2026-12-19T14:05",
+      "beleg": "Sitzung eb3738ef: zwei JarvisMac-Bauten (je ~2,5 min) scheiterten mit 'was modified during the build', weil eine parallele Sitzung per Autostash committete",
+      "ort": [
+        "bugs/werkzeuge/git-parallele-sitzungen.md"
+      ],
+      "fehler_regex": "was modified during the build",
+      "werkzeug": "Bash|PowerShell",
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Nachher keine Sitzung mit zwei oder mehr Bauabbrüchen 'was modified during the build'",
+      "ruecknahme": "Zeile '| 16 | Swift-/Gradle-Bau im gemeinsamen Checkout' aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
+      "kosten": "0 (nur bei Bedarf gelesen)",
+      "status": "aktiv",
+      "plattform": [
+        "mac",
+        "windows",
+        "linux"
+      ]
     }
   ]
 }
