@@ -156,17 +156,10 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
         MentalitaetSpieler.fehlerGelesen()
     }
 
-    // Mitschrift des Plus-Knopfs: neue Entscheidung im beim Tippen geöffneten Reiter anlegen und gleich öffnen.
-    val neuDiktate = vm.antwortDiktate.keys.filter { it.startsWith(NEU_FELD) }
-    LaunchedEffect(neuDiktate) {
-        for (feld in neuDiktate) {
-            val text = vm.antwortDiktate.remove(feld)?.trim().orEmpty()
-            if (text.isEmpty()) continue
-            val reiterId = feld.removePrefix(NEU_FELD).toLongOrNull() ?: gewaehlt
-            val neu = withContext(Dispatchers.IO) { Entscheidungen.anlegen(app, text, reiterId = reiterId) }
-            if (neu == null) vm.meldung = "Die Entscheidung ließ sich nicht speichern (Speicher voll?)."
-            else offenId = neu.id
-        }
+    // Über Plus eingesprochen: Das ViewModel hat die Entscheidung schon gespeichert, hier nur öffnen.
+    val neuOffen = vm.entscheidungNeuOffen
+    LaunchedEffect(neuOffen) {
+        if (neuOffen != null) { offenId = neuOffen; vm.entscheidungNeuOffen = null }
     }
     val neuFeld = "$NEU_FELD$gewaehlt"
     val plusAktiv = vm.antwortDiktatFeld?.startsWith(NEU_FELD) == true
@@ -451,7 +444,7 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                         .then(if (nimmtAuf) Modifier.knopf3d(f.gefahr, f.gefahr.copy(alpha = 0.82f), 31.dp, f.dunkel) else Modifier.knopf3d(ENT_AKZENT, ENT_AKZENT_HELL, 31.dp, f.dunkel))
                         .antippen {
                             if (unsereSession && !spielStand.pausiert) MentalitaetSpieler.pausieren()
-                            vm.antwortMikrofonTippen(if (plusAktiv) vm.antwortDiktatFeld ?: neuFeld else neuFeld)
+                            vm.entscheidungMikrofonTippen(if (plusAktiv) vm.antwortDiktatFeld ?: neuFeld else neuFeld)
                         }
                         .semantics { contentDescription = if (nimmtAuf) "Aufnahme beenden und Entscheidung speichern" else "Neue Entscheidung einsprechen" },
                     contentAlignment = Alignment.Center,
@@ -594,26 +587,12 @@ private fun EntscheidungDetail(vm: AppViewModel, e: Entscheidung, schliessen: ()
             tastatur?.hide()
         }
     }
-    // Mitschriften anhängen und gleich speichern.
-    val satzDiktat = vm.antwortDiktate[satzFeld]
-    LaunchedEffect(satzDiktat) {
-        val neu = satzDiktat?.trim() ?: return@LaunchedEffect
-        vm.antwortDiktate.remove(satzFeld)
-        if (neu.isNotEmpty()) { satz = listOf(satz.trim(), neu).filter { it.isNotEmpty() }.joinToString(" "); satzSichern(satz) }
+    // Änderungen von außen (Diktat, KI-Fassung, Sprache, Tablet-Abgleich) übernehmen, solange im Feld nichts Ungespeichertes steht.
+    LaunchedEffect(e.satz) {
+        if (e.satz.trim() != satzGespeichert.trim() && satz.trim() == satzGespeichert.trim()) { satz = e.satz; satzGespeichert = e.satz }
     }
-    val grundDiktat = vm.antwortDiktate[grundFeld]
-    LaunchedEffect(grundDiktat) {
-        val neu = grundDiktat?.trim() ?: return@LaunchedEffect
-        vm.antwortDiktate.remove(grundFeld)
-        if (neu.isNotEmpty()) { grund = listOf(grund.trim(), neu).filter { it.isNotEmpty() }.joinToString(" "); grundSichern(grund) }
-    }
-    // KI-Fassung (schon gespeichert) ins Feld übernehmen.
-    val ki = vm.antwortKiFassungen[grundFeld]
-    LaunchedEffect(ki) {
-        val (_, fassung) = ki ?: return@LaunchedEffect
-        vm.antwortKiFassungen.remove(grundFeld)
-        grund = fassung
-        grundGespeichert = fassung
+    LaunchedEffect(e.begruendung) {
+        if (e.begruendung.trim() != grundGespeichert.trim() && grund.trim() == grundGespeichert.trim()) { grund = e.begruendung; grundGespeichert = e.begruendung }
     }
 
     Box(
@@ -644,11 +623,11 @@ private fun EntscheidungDetail(vm: AppViewModel, e: Entscheidung, schliessen: ()
             ) {
                 FeldKopf("Entscheidungssatz") { leerenFrage = "satz" }
                 EntTextFeld(satz, { satz = it }, "Was hast du entschieden?", minZeilen = 2, fett = true)
-                EntMikrofon(vm, satzFeld, "Satz einsprechen")
+                EntMikrofon(vm, satzFeld, "Satz einsprechen") { satzSichern(satz) }
 
                 FeldKopf("Begründung · warum, wieso, Hintergründe") { leerenFrage = "grund" }
                 EntTextFeld(grund, { grund = it }, "Warum hast du dich so entschieden?", minZeilen = 6, nurLesen = kiLaeuft)
-                EntMikrofon(vm, grundFeld, "Begründung einsprechen")
+                EntMikrofon(vm, grundFeld, "Begründung einsprechen") { grundSichern(grund) }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Knopf(
                         if (kiLaeuft) "KI verbessert …" else "Mit KI verbessern",
@@ -739,7 +718,7 @@ private fun EntTextFeld(wert: String, setze: (String) -> Unit, platzhalter: Stri
 
 /** Rundes Mikrofon unter einem Feld: Tippen startet, nochmal Tippen hängt das Gesagte an (gleiche Transkription wie überall in Jarvis). */
 @Composable
-private fun EntMikrofon(vm: AppViewModel, feld: String, beschriftung: String) {
+private fun EntMikrofon(vm: AppViewModel, feld: String, beschriftung: String, vorher: () -> Unit) {
     val f = LocalFarben.current
     val meins = vm.antwortDiktatFeld == feld
     val aufnahme = meins && vm.nimmtAuf
@@ -749,7 +728,9 @@ private fun EntMikrofon(vm: AppViewModel, feld: String, beschriftung: String) {
                 .antippen {
                     val s = MentalitaetSpieler.stand.value
                     if (s.laeuft && !s.pausiert) MentalitaetSpieler.pausieren()
-                    vm.antwortMikrofonTippen(feld)
+                    // Getipptes zuerst speichern, damit das Diktat an den aktuellen Text angehängt wird.
+                    vorher()
+                    vm.entscheidungMikrofonTippen(feld)
                 }
                 .semantics { contentDescription = if (aufnahme) "Aufnahme beenden und übernehmen" else beschriftung },
             contentAlignment = Alignment.Center,

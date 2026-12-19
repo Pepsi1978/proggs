@@ -164,7 +164,9 @@ fun MentalitaetBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     val gewaehlterReiter = reiterListe.first { it.id == gewaehlt }
     val saetze = remember(alleSaetze, reiterListe, gewaehlt) { saetzeImReiter(alleSaetze, reiterListe, gewaehlt) }
     val speicherHinweis by MentalitaetSpeicher.hinweis.collectAsState()
-    val spielStand by MentalitaetSpieler.stand.collectAsState()
+    val spielStandRoh by MentalitaetSpieler.stand.collectAsState()
+    // Eine fremde Wiedergabe über denselben Spieler (Tools → Entscheidungen) ist hier keine laufende Mentalität-Session.
+    val spielStand = if (spielStandRoh.fremd == null) spielStandRoh else de.frank.jarvis.mentalitaet.MentalSpielStand()
 
     var reglerSatzId by remember { mutableStateOf<Long?>(null) }
     var bearbeiteSatzId by remember { mutableStateOf<Long?>(null) }

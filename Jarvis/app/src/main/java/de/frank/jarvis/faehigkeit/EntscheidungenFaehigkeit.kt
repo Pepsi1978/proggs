@@ -22,6 +22,8 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             "Nachsehen, suchen → entscheidungen_lesen; Begründung ergänzen, Satz ändern, löschen → entscheidung_aendern. Bestätige erst, was das Werkzeug als gespeichert meldet."
 
     override fun stoerung(): String? = null
+    /** Nur in Franks eigenem Gespräch: Hintergrund-Agenten lesen fremde Texte (Mails, Web) und dürfen keine Entscheidungen anlegen oder löschen. */
+    override val nurImGespraech: Boolean get() = true
 
     private fun textAus(a: JSONObject, k: String): String? =
         if (a.has(k) && !a.isNull(k)) a.optString(k).trim().takeIf { it.isNotEmpty() } else null
@@ -42,7 +44,8 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
         }
         val text = textAus(a, "suche") ?: return null to Ergebnis("Nichts geändert: Es ist unklar, welche Entscheidung gemeint ist. Frag Frank kurz.", fehler = true)
         val t = Entscheidungen.normiert(text)
-        val treffer = alle.filter { e -> Entscheidungen.normiert(e.satz).let { it.isNotEmpty() && (it.contains(t) || t.contains(it)) } }
+        if (t.length < 3) return null to Ergebnis("Nichts geändert: „$text“ ist als Suche zu unbestimmt. Frag Frank, welche Entscheidung er meint.", fehler = true)
+        val treffer = alle.filter { e -> Entscheidungen.normiert(e.satz).let { it.isNotEmpty() && (it.contains(t) || (it.length >= 12 && t.contains(it))) } }
             .ifEmpty { alle.filter { Entscheidungen.normiert(it.begruendung).contains(t) } }
         return when (treffer.size) {
             1 -> treffer.first() to null
@@ -109,8 +112,7 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             textAus(a, "satz")?.let { neu = Entscheidungen.satzSetzen(context, e.id, it) ?: return@Werkzeug Ergebnis("Der Satz ließ sich nicht speichern.", fehler = true) }
             textAus(a, "begruendung")?.let { neu = Entscheidungen.begruendungSetzen(context, e.id, it) ?: return@Werkzeug Ergebnis("Die Begründung ließ sich nicht speichern.", fehler = true) }
             textAus(a, "begruendung_ergaenzen")?.let { mehr ->
-                val alt = Entscheidungen.finde(context, e.id)?.begruendung.orEmpty()
-                neu = Entscheidungen.begruendungSetzen(context, e.id, listOf(alt.trim(), mehr).filter { it.isNotEmpty() }.joinToString(" "))
+                neu = Entscheidungen.begruendungErgaenzen(context, e.id, mehr)
                     ?: return@Werkzeug Ergebnis("Die Begründung ließ sich nicht speichern.", fehler = true)
             }
             if (neu === e) return@Werkzeug Ergebnis("Nichts geändert: Es fehlte, was geändert werden soll.", fehler = true, keineAenderung = true)

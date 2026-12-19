@@ -173,7 +173,8 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
             val reiterListe = MentalitaetSpeicher.reiter.value
             val namen = reiterListe.joinToString(", ") { it.name } + " oder Zufallswiedergabe"
             val reiterAngabe = a.optString("reiter").trim().takeIf { a.has("reiter") && !a.isNull("reiter") && it.isNotEmpty() }
-            var laufend = MentalitaetSpieler.stand.value
+            // Eine fremde Wiedergabe (z. B. Entscheidungen) über denselben Spieler zählt hier nicht als Mentalität-Session; ein Start ersetzt sie.
+            var laufend = MentalitaetSpieler.stand.value.let { if (it.fremd != null) de.frank.jarvis.mentalitaet.MentalSpielStand() else it }
             // Eine angehaltene Session, deren Reiter es nicht mehr gibt (gelöscht, auch per Abgleich), läuft nicht weiter: beenden, neu fragen.
             val laufModus = laufend.modus
             if (laufend.laeuft && laufModus is MentalModus.Reiter && reiterListe.none { it.id == laufModus.id }) {
@@ -297,7 +298,7 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
             val suche = textAus(a, "suche")
             val e = Einstellungen.get(context)
             val sp = MentalitaetSpieler.stand.value
-            val wiedergabe = if (!sp.laeuft) "aus" else {
+            val wiedergabe = if (!sp.laeuft) "aus" else if (sp.fremd != null) "aus (der Spieler liest gerade „${sp.fremd}“ vor)" else {
                 val m = sp.modus
                 val was = when (m) {
                     is MentalModus.Reiter -> "Reiter „${reiterName(m.id, liste)}“"

@@ -761,5 +761,5 @@ object Lagebild {
     private const val SEIT_DECKEL = 5_000
     private const val TAGEBUCH_STUFE = 4_000
     /** Reicht das Budget nicht, werden diese großen Live-Bereiche gedeckelt (vollständig über ihre Werkzeuge). */
-    private val DECKEL = mapOf(Bereich.AUSWERTUNG to 8_000, Bereich.IDEEN to 6_000, Bereich.ZIELE to 5_000, Bereich.GESPRAECHE to 6_000, Bereich.AUFGABEN to 10_000, Bereich.RUECKBLICK to 6_000, Bereich.STACKS to 12_000)
+    private val DECKEL = mapOf(Bereich.ENTSCHEIDUNGEN to 12_000, Bereich.AUSWERTUNG to 8_000, Bereich.IDEEN to 6_000, Bereich.ZIELE to 5_000, Bereich.GESPRAECHE to 6_000, Bereich.AUFGABEN to 10_000, Bereich.RUECKBLICK to 6_000, Bereich.STACKS to 12_000)
 }

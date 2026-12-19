@@ -2691,8 +2691,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Läuft wie das Prompt-Diktat (ins Feld, nie an Jarvis), mit derselben Transkription wie überall in Jarvis. Eine fremde
      * Aufnahme (Spracheingabe im Chat, Gesprächsmodus) bleibt unberührt.
      */
-    fun antwortMikrofonTippen(feld: String) {
-        val ziel: (String) -> Unit = { t -> antwortDiktate[feld] = listOfNotNull(antwortDiktate[feld], t).joinToString(" ") }
+    fun antwortMikrofonTippen(feld: String, eigenesZiel: ((String) -> Unit)? = null) {
+        val ziel: (String) -> Unit = eigenesZiel ?: { t -> antwortDiktate[feld] = listOfNotNull(antwortDiktate[feld], t).joinToString(" ") }
         mitnehmen("Mikrofon eines Antwortfelds")
         when {
             nimmtAuf && antwortDiktatFeld == feld -> aufnahmeBeenden(anlass = "Mikrofon des Antwortfelds getippt")
@@ -2750,6 +2750,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Eine neu über Plus eingesprochene Entscheidung, die die Ansicht öffnen soll (gespeichert ist sie schon); null = keine. */
+    var entscheidungNeuOffen by mutableStateOf<Long?>(null)
+
+    /**
+     * Mikrofon in Tools → Entscheidungen: Plus ([feld] „entscheidung:neu:<reiter>“) legt eine neue Entscheidung an, „entscheidung:<id>:satz“
+     * bzw. „…:grund“ hängen an Satz bzw. Begründung an. Gespeichert wird hier, nicht in der Ansicht: Kommt die Mitschrift erst nach dem
+     * Schließen an, geht sie trotzdem nicht verloren.
+     */
+    fun entscheidungMikrofonTippen(feld: String) {
+        val app = getApplication<android.app.Application>()
+        antwortMikrofonTippen(feld) { roh ->
+            val text = roh.trim()
+            if (text.isEmpty()) return@antwortMikrofonTippen
+            viewModelScope.launch {
+                val teile = feld.split(':')
+                val ergebnis = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    when {
+                        feld.startsWith("entscheidung:neu:") ->
+                            de.frank.jarvis.entscheidung.Entscheidungen.anlegen(app, text, reiterId = teile.last().toLongOrNull() ?: de.frank.jarvis.entscheidung.Entscheidungen.gewaehlterReiter.value)
+                        teile.size == 3 && teile[2] == "satz" -> teile[1].toLongOrNull()?.let { de.frank.jarvis.entscheidung.Entscheidungen.satzErgaenzen(app, it, text) }
+                        teile.size == 3 && teile[2] == "grund" -> teile[1].toLongOrNull()?.let { de.frank.jarvis.entscheidung.Entscheidungen.begruendungErgaenzen(app, it, text) }
+                        else -> null
+                    }
+                }
+                if (ergebnis == null) meldung = "Das Eingesprochene ließ sich nicht speichern (Entscheidung gelöscht oder Speicher voll?)."
+                else if (feld.startsWith("entscheidung:neu:")) entscheidungNeuOffen = ergebnis.id
+            }
+        }
+    }
+
     /**
      * KI-Knopf unter der Begründung einer Entscheidung (Tools → Entscheidungen): verbessert sie mit Jarvis' eingestelltem Modell
      * in Rechtschreibung, Grammatik und Inhalt, speichert sie samt Original (für „Rückgängig“) und meldet sie über [antwortKiFassungen].
@@ -2775,8 +2805,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         val gespeichert = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             de.frank.jarvis.entscheidung.Entscheidungen.kiFassungSetzen(getApplication(), id, text, fassung)
                         }
-                        if (gespeichert == null) meldung = "Die verbesserte Begründung ließ sich nicht speichern (Entscheidung gelöscht?)."
-                        else antwortKiFassungen[feld] = text to fassung
+                        meldung = when {
+                            gespeichert == null -> "Die verbesserte Begründung ließ sich nicht speichern (Entscheidung gelöscht?)."
+                            gespeichert.begruendung.trim() != fassung.trim() -> "Die Begründung wurde inzwischen geändert. Die KI-Fassung wurde verworfen, bitte noch einmal verbessern."
+                            else -> meldung
+                        }
                     }
                 }
             } catch (e: CancellationException) {

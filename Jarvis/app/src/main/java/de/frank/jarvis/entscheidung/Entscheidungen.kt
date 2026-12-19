@@ -184,12 +184,24 @@ object Entscheidungen {
 
     fun satzSetzen(context: Context, id: Long, satz: String): Entscheidung? = schreibe(context, id) { it.copy(satz = satz.trim()) }
 
-    /** Begründung von Hand oder per Diktat geändert; die Fassung vor der KI bleibt für „Rückgängig“ erhalten. */
-    fun begruendungSetzen(context: Context, id: Long, text: String): Entscheidung? = schreibe(context, id) { it.copy(begruendung = text.trim()) }
+    /** Begründung von Hand, per Diktat oder per Sprache geändert: „Rückgängig“ gilt danach nicht mehr (es nähme die neue Änderung mit weg). */
+    fun begruendungSetzen(context: Context, id: Long, text: String): Entscheidung? =
+        schreibe(context, id) { if (it.begruendung == text.trim()) it else it.copy(begruendung = text.trim(), begruendungVorKi = null) }
 
-    /** KI-Fassung übernehmen; nur beim ersten Mal wird die bisherige Fassung als Original gemerkt. */
+    /** Hängt [mehr] unter der Sperre an den frischen Stand der Begründung an. */
+    fun begruendungErgaenzen(context: Context, id: Long, mehr: String): Entscheidung? =
+        schreibe(context, id) { it.copy(begruendung = listOf(it.begruendung.trim(), mehr.trim()).filter { t -> t.isNotEmpty() }.joinToString(" "), begruendungVorKi = null) }
+
+    /** Hängt [mehr] an den Entscheidungssatz an (Diktat in der Detailansicht). */
+    fun satzErgaenzen(context: Context, id: Long, mehr: String): Entscheidung? =
+        schreibe(context, id) { it.copy(satz = listOf(it.satz.trim(), mehr.trim()).filter { t -> t.isNotEmpty() }.joinToString(" ")) }
+
+    /**
+     * KI-Fassung übernehmen, nur wenn die Begründung noch genau [vorher] ist (sonst bleibt alles, wie es ist, und der Aufrufer meldet es).
+     * [vorher] wird als Stand vor dieser letzten KI-Verbesserung für „Rückgängig“ gemerkt.
+     */
     fun kiFassungSetzen(context: Context, id: Long, vorher: String, fassung: String): Entscheidung? =
-        schreibe(context, id) { it.copy(begruendung = fassung.trim(), begruendungVorKi = it.begruendungVorKi ?: vorher.trim()) }
+        schreibe(context, id) { if (it.begruendung.trim() != vorher.trim()) it else it.copy(begruendung = fassung.trim(), begruendungVorKi = vorher.trim()) }
 
     /** Stellt die Begründung vor der ersten KI-Verbesserung wieder her. */
     fun kiRueckgaengig(context: Context, id: Long): Entscheidung? =
@@ -200,19 +212,47 @@ object Entscheidungen {
 
     fun loeschen(context: Context, id: Long): Entscheidung? = schreibe(context, id) { it.copy(geloescht = true) }
 
-    /** Neue Reihenfolge eines Reiters nach Ziehen: [ids] von oben nach unten; nur geänderte Plätze werden geschrieben. */
+    /**
+     * Neue Reihenfolge eines Reiters nach Ziehen: [ids] von oben nach unten. Wurde genau ein Eintrag verschoben (Drag-and-Drop),
+     * bekommt nur er einen Rang zwischen seinen neuen Nachbarn; die übrigen Dateien bleiben unberührt, damit der Abgleich
+     * keine gleichzeitigen Textänderungen des anderen Geräts an ihnen überschreibt. Sonst werden die Plätze neu durchnummeriert.
+     */
     fun reihenfolge(context: Context, ids: List<Long>) {
         val app = context.applicationContext
         sicher(app)
         var geschrieben = false
         synchronized(sperre) {
-            ids.forEachIndexed { i, id ->
+            val stand = ids.mapNotNull { id -> alle[id]?.takeIf { !it.geloescht } }
+            val alt = stand.sortedWith(compareBy<Entscheidung> { it.rang }.thenBy { it.erstellt }).map { it.id }
+            val neu = stand.map { it.id }
+            fun schreibeRang(id: Long, rang: Double) {
                 val ziel = File(ordner(app), "e_$id.json")
-                val alt = (runCatching { aus(JSONObject(ziel.readText())) }.getOrNull() ?: alle[id])?.takeIf { !it.geloescht } ?: return@forEachIndexed
-                val rang = i.toDouble()
-                if (alt.rang == rang) { alle[id] = alt; return@forEachIndexed }
-                val n = alt.copy(rang = rang, geaendert = System.currentTimeMillis())
+                val e = (runCatching { aus(JSONObject(ziel.readText())) }.getOrNull() ?: alle[id])?.takeIf { !it.geloescht } ?: return
+                if (e.rang == rang) { alle[id] = e; return }
+                val n = e.copy(rang = rang, geaendert = System.currentTimeMillis())
                 if (ablegen(ziel, json(n))) { alle[id] = n; geschrieben = true }
+            }
+            if (alt != neu) {
+                val i = neu.indices.first { neu[it] != alt[it] }
+                val j = neu.indices.last { neu[it] != alt[it] }
+                val bewegt = when {
+                    neu[i] == alt[j] && neu.subList(i + 1, j + 1) == alt.subList(i, j) -> neu[i]
+                    neu[j] == alt[i] && neu.subList(i, j) == alt.subList(i + 1, j + 1) -> neu[j]
+                    else -> null
+                }
+                if (bewegt != null) {
+                    val k = neu.indexOf(bewegt)
+                    val vor = neu.getOrNull(k - 1)?.let { alle[it]?.rang }
+                    val nach = neu.getOrNull(k + 1)?.let { alle[it]?.rang }
+                    val rang = when {
+                        vor != null && nach != null -> (vor + nach) / 2.0
+                        vor != null -> vor + 1.0
+                        nach != null -> nach - 1.0
+                        else -> 0.0
+                    }
+                    if ((vor == null || rang > vor) && (nach == null || rang < nach)) schreibeRang(bewegt, rang)
+                    else neu.forEachIndexed { n, id -> schreibeRang(id, n.toDouble()) }
+                } else neu.forEachIndexed { n, id -> schreibeRang(id, n.toDouble()) }
             }
             veroeffentlichen()
         }
