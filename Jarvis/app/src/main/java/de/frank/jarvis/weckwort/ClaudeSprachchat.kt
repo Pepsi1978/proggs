@@ -53,7 +53,7 @@ internal object ClaudeSprachchat {
                 val hinweis = n.hintText?.toString()?.trim()
                 val text = n.text?.toString()?.trim()
                 if (n.isEditable) {
-                    if (eingabe || !n.isEnabled || (!text.isNullOrEmpty() && !n.isShowingHintText)) return null
+                    if (eingabe || !n.isEnabled || (!n.text.isNullOrEmpty() && !n.isShowingHintText)) return null
                     eingabe = true
                 }
                 fun passt(woerter: List<String>) = woerter.any {
@@ -63,12 +63,16 @@ internal object ClaudeSprachchat {
                 // „Claude fragen“ steht auch im alten Chat. Nur vor der ersten Nachricht ist
                 // der Inkognito-Schalter bedienbar und „Neuer Chat“ fehlt in der Kopfzeile.
                 if (n.isClickable && passt(andererChat)) return null
-                if (n.isEnabled && n.isClickable && inkognito.any { it.equals(beschreibung, true) }) {
-                    inkognitoVerfuegbar = true
+                if (inkognito.any { it.equals(beschreibung, true) }) {
+                    if (!n.isEnabled) return null
+                    if (n.isClickable) inkognitoVerfuegbar = true
                 }
-                if (fragen.any { it.equals(beschreibung, true) || it.equals(hinweis, true) ||
-                        (n.isShowingHintText && it.equals(text, true)) }) frageHinweis = true
-                if (passt(neu)) neuerChat = true
+                fun istHinweis(woerter: List<String>) = woerter.any {
+                    it.equals(beschreibung, true) || it.equals(hinweis, true) ||
+                        (n.isShowingHintText && it.equals(text, true))
+                }
+                if (istHinweis(fragen)) frageHinweis = true
+                if (istHinweis(neu)) neuerChat = true
                 if (tasten.any { it.equals(beschreibung, true) || (n.className == "android.widget.Button" && it.equals(text, true)) }) {
                     var ziel = n
                     repeat(2) { if (!ziel.isClickable) ziel = ziel.parent ?: return null }
