@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "drucker_teil_anlegen ist Rückweg des CAD Skills im CLI über das Handy-MCP; am Mac schon in McpKlient.nurFuerOberflaeche gefiltert, Teile speichert nur das Handy",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T14:01:58+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:10:43+01:00"
 }
