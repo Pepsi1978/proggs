@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Drucker-Skill-Abschicken, Rückweg und Anzeige liegen nur im Handy (Speicher der Teile dort, kein MCP-Weg für Modell und Fotos zum Mac); Wortlaut-Weitergabe läuft im Handy-Werkzeug programmieren",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T13:45:35+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:01:36+01:00"
 }
