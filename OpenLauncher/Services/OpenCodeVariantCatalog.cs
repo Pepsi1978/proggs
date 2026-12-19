@@ -34,10 +34,10 @@ public static class OpenCodeVariantCatalog
     /// <summary>
     /// Antigravity CLI (agy --effort): Gemini 3.8 Flash kennt low/medium/high, Gemini 4 Argon bietet
     /// seit agy 1.5.15 auch Low (agy models, 23.11.2026), ebenso Carbon. Gemini 4 Neon und
-    /// Hydrogen kennen low/medium/high/xhigh (agy models, 23.11.2026).
+    /// Hydrogen kennen low/medium/high/xhigh (agy models, 23.11.2026), ebenso Gemini Helium (19.12.2026).
     /// </summary>
     private static IReadOnlyList<string> GetGeminiLevels(string slug) =>
-        slug.StartsWith("gemini-4-neon", StringComparison.Ordinal) || slug.StartsWith("gemini-4-hydrogen", StringComparison.Ordinal) ? ["low", "medium", "high", "xhigh"]
+        slug.StartsWith("gemini-4-neon", StringComparison.Ordinal) || slug.StartsWith("gemini-helium", StringComparison.Ordinal) || slug.StartsWith("gemini-4-hydrogen", StringComparison.Ordinal) ? ["low", "medium", "high", "xhigh"]
         : ["low", "medium", "high"];
 
     private static IReadOnlyList<string> GetAnthropicLevels(string slug)

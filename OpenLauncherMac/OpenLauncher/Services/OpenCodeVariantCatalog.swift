@@ -59,8 +59,8 @@ enum OpenCodeVariantCatalog {
     /// Antigravity CLI (agy --effort): Gemini 3.8 Flash kennt low/medium/high, Gemini 4 Argon bietet
     /// seit agy 1.5.15 auch Low (agy models, 23.11.2026), ebenso Carbon.
     static func geminiLevels(_ slug: String) -> [String] {
-        // Gemini 4 Neon und Hydrogen: low/medium/high/xhigh (agy models, 23.11.2026).
-        if slug.hasPrefix("gemini-4-neon") || slug.hasPrefix("gemini-4-hydrogen") { return ["low", "medium", "high", "xhigh"] }
+        // Gemini 4 Neon, Helium und Hydrogen: low/medium/high/xhigh (agy models, 23.11.2026 bzw. 19.12.2026).
+        if slug.hasPrefix("gemini-4-neon") || slug.hasPrefix("gemini-helium") || slug.hasPrefix("gemini-4-hydrogen") { return ["low", "medium", "high", "xhigh"] }
         return ["low", "medium", "high"]
     }
 

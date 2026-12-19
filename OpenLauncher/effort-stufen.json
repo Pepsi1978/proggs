@@ -81,6 +81,18 @@
         "high",
         "xhigh"
     ],
+    "google/gemini-helium [antigravity]":  [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+    ],
+    "google/gemini-helium [opencode]":  [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+    ],
     "kimi-code-plan-global/k3 [opencode]":  [
                                                 "low",
                                                 "high",
