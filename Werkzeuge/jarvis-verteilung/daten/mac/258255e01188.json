@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Handy-Werkzeug entscheidung_reiter_umbenennen erreicht den Mac per Relay; Sperre im Agentenkanal und für Helfer ist in JarvisMac seit 1.0.108 vorhanden",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T14:18:17+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:21:34+01:00"
 }
