@@ -3,7 +3,9 @@ package de.frank.jarvis.weckwort
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -95,15 +97,17 @@ internal object ClaudeSprachchat {
 
     /** Nach der Mikrofonfreigabe. Keine Koordinaten, kein Rückfall auf Diktat oder ASSIST. */
     suspend fun starten(context: Context) {
-        val dienst = ProscenicBedienung.instanz ?: return fehler(context, "Bitte die Bedienungshilfe „Jarvis Staubsauger“ einschalten.")
-        val sperre = context.getSystemService(KeyguardManager::class.java)
-        if (sperre.isKeyguardLocked) return fehler(context, "Für „Hey Claude“ bitte zuerst entsperren.")
         val audio = context.getSystemService(AudioManager::class.java)
-        fun belegt() = audio.mode != AudioManager.MODE_NORMAL || audio.activeRecordingConfigurations.isNotEmpty()
+        fun belegt() = belegt(audio)
         // Bluetooth und der Audiotreiber können die Freigabe verzögert melden.
         val freigabe = SystemClock.elapsedRealtime()
         while (belegt() && SystemClock.elapsedRealtime() - freigabe < 1_500) delay(40)
-        if (belegt()) return fehler(context, "Das Mikrofon ist noch belegt.")
+        // Läuft schon ein Gespräch (Claude vorn oder im Hintergrund): kein Öffnen, kein Klick, keine Meldung.
+        // Bis zu seinem Ende bleibt das Weckwort aus, damit kein zweiter Aufnehmer Claudes Mikrofon stört.
+        if (belegt() || sprachausgabe(audio) || antwortet(audio)) return gespraechAbwarten(context, audio)
+        val dienst = ProscenicBedienung.instanz ?: return fehler(context, "Bitte die Bedienungshilfe „Jarvis Staubsauger“ einschalten.")
+        val sperre = context.getSystemService(KeyguardManager::class.java)
+        if (sperre.isKeyguardLocked) return fehler(context, "Für „Hey Claude“ bitte zuerst entsperren.")
         fun erlaubt() = !sperre.isKeyguardLocked && Einstellungen.get(context).claudeAktiviert &&
             !Weckwort.belegt.value && dienst === ProscenicBedienung.instanz
         if (!erlaubt()) return
@@ -147,13 +151,78 @@ internal object ClaudeSprachchat {
         val klick = SystemClock.elapsedRealtime()
         while (!belegt() && SystemClock.elapsedRealtime() - klick < 10_000) delay(250)
         if (!belegt()) return fehler(context, "Claude hat das Mikrofon nicht übernommen. Bitte die App prüfen.")
-        status.value = "Mikrofon belegt – Weckwörter pausieren"
-        // Auch beim App-Wechsel und bei kurzen Unterbrechungen der Aufnahme pausiert bleiben.
-        var frei = 0
-        while (frei < 5) {
-            delay(500)
-            frei = if (belegt()) 0 else frei + 1
-        }
+        status.value = "Claude-Gespräch läuft – Weckwörter pausieren"
+        gespraechAbwarten(context, audio)
         status.value = ""
     }
+
+    /** Sitzungen der eigenen Weckwort-Aufnahme; jede andere Aufnahme gehört einer fremden App (etwa Claude). */
+    private val eigene = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    @Volatile private var fremdAktiv = false
+    @Volatile private var fremdZuletzt = 0L
+    private val beobachter = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+            // Nimmt Jarvis selbst auf, ist die Zuordnung unsicher: dann nichts ändern.
+            if (Weckwort.belegt.value) return
+            val fremd = configs.any { it.clientAudioSessionId !in eigene }
+            if (fremd || fremdAktiv) fremdZuletzt = SystemClock.elapsedRealtime()
+            fremdAktiv = fremd
+        }
+    }
+    @Volatile private var beobachtet = false
+
+    /** Merkt sich fortlaufend, wann eine fremde App (Claude) zuletzt aufgenommen hat, auch wenn Claude gestartet wurde, ohne „Hey Claude“. */
+    fun beobachten(context: Context) {
+        if (beobachtet) return
+        beobachtet = true
+        runCatching { context.getSystemService(AudioManager::class.java).registerAudioRecordingCallback(beobachter, null) }
+            .onFailure { beobachtet = false }
+    }
+
+    fun eigeneAufnahme(sitzung: Int, aktiv: Boolean) {
+        if (aktiv) eigene.add(sitzung) else eigene.remove(sitzung)
+    }
+
+    /** Claude hat eben noch zugehört und spricht jetzt (Wiedergabe beliebiger Art): Das Gespräch läuft. */
+    private fun antwortet(audio: AudioManager) =
+        (fremdAktiv || SystemClock.elapsedRealtime() - fremdZuletzt < ANTWORT_MS) && audio.activePlaybackConfigurations.isNotEmpty()
+
+    private fun belegt(audio: AudioManager) =
+        audio.mode != AudioManager.MODE_NORMAL || audio.activeRecordingConfigurations.isNotEmpty()
+
+    /** Sprachausgabe eines Gesprächs oder Assistenten; Musik zählt hier nicht, sonst bliebe „Hey Claude“ dabei taub. */
+    private fun sprachausgabe(audio: AudioManager) = audio.activePlaybackConfigurations.any {
+        it.audioAttributes.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION ||
+            it.audioAttributes.usage == AudioAttributes.USAGE_ASSISTANT
+    }
+
+    /**
+     * Hält das Weckwort aus, solange das Gespräch läuft: auch über Denk- und Sprechpausen und beim App-Wechsel.
+     * Zu Ende ist es erst nach [HALTEN_MS] ohne Aufnahme, Gesprächsmodus und Wiedergabe. Wiedergabe jeder Art
+     * (Claudes Antwort) zählt nur bis [ANTWORT_MS] nach dem letzten belegten Mikrofon, damit Musik danach
+     * das Weckwort nicht dauerhaft stilllegt.
+     */
+    private suspend fun gespraechAbwarten(context: Context, audio: AudioManager) {
+        val beginn = SystemClock.elapsedRealtime()
+        var mikrofon = beginn
+        var spur = beginn
+        while (Einstellungen.get(context).claudeAktiviert) {
+            val jetzt = SystemClock.elapsedRealtime()
+            if (belegt(audio)) {
+                mikrofon = jetzt
+                spur = jetzt
+            } else if (sprachausgabe(audio) || antwortet(audio) ||
+                (jetzt - mikrofon < ANTWORT_MS && audio.activePlaybackConfigurations.isNotEmpty())
+            ) {
+                spur = jetzt
+            }
+            // Sicherer Ausgang: ein hängender Zustand ließe sonst auch „Hey Jarvis“ taub.
+            if (jetzt - spur >= HALTEN_MS || jetzt - beginn >= HOECHSTENS_MS) break
+            delay(500)
+        }
+    }
+
+    private const val HALTEN_MS = 12_000L
+    private const val ANTWORT_MS = 120_000L
+    private const val HOECHSTENS_MS = 60 * 60_000L
 }

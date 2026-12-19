@@ -98,6 +98,7 @@ class WeckwortDienst : Service() {
     override fun onCreate() {
         super.onCreate()
         kanaeleAnlegen(this)
+        ClaudeSprachchat.beobachten(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -384,6 +385,8 @@ class WeckwortDienst : Service() {
                 if (ueberAnker) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION, WeckwortErkenner.ABTASTRATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 4, WeckwortErkenner.ABTASTRATE * 2 * 2), // 2 s (Bytes)
             )
+            // Vor dem Start eintragen: Die eigene Aufnahme ist keine Spur eines Claude-Gesprächs.
+            ClaudeSprachchat.eigeneAufnahme(aufnahme.audioSessionId, true)
             // Wie jeder andere Mikrofon-Fehler: nach einer Pause neu versuchen (catch unten).
             check(aufnahme.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon nicht verfügbar" }
             if (ueberAnker) de.frank.jarvis.audio.KonferenzMikrofon.eingang?.let { runCatching { aufnahme.setPreferredDevice(it) } }
@@ -730,7 +733,10 @@ class WeckwortDienst : Service() {
         } finally {
             mitschnitt?.schliessen()
             runCatching { aufnahme?.stop() }
+            val sitzung = aufnahme?.audioSessionId
             runCatching { aufnahme?.release() }
+            // Erst nach dem Freigeben austragen; die letzte Meldung des Audiosystems kommt verzögert.
+            if (sitzung != null) bereich.launch { delay(3_000); ClaudeSprachchat.eigeneAufnahme(sitzung, false) }
             if (ueberAnker) {
                 if (uebergabe) de.frank.jarvis.audio.KonferenzMikrofon.uebergeben(this)
                 else de.frank.jarvis.audio.KonferenzMikrofon.freigeben(this, de.frank.jarvis.audio.KonferenzMikrofon.WECKWORT)
