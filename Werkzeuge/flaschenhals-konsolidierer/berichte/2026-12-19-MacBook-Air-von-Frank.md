@@ -53,6 +53,6 @@ siehe Vorschlag 1). Die 24 nur von Hand prüfbaren Maßnahmen (Bedarfsdateien, 0
 2. Mac-`MEMORY.md` (nicht vom Skill angelegt, darum nicht angefasst, ~450 B Ersparnis): [Agenten-Shell hängt] doppelt Regel 24 und die
    Hooks M33/M34/M35; [OpenLauncher immer über den Updater] und [TVO nur über Updater] doppeln Regel 13 und 17; [Commit nur eigene Pfade]
    ließe sich mit [Fremde Dateien nie tauschen] zusammenlegen.
-3. `JarvisMac/build.sh` sollte selbst aus einem Schnappschuss (Worktree) bauen: größter gemessener Verlust der Woche (M84: 10 Bauabbrüche
+3. `JarvisMac/build.sh` sollte selbst aus einem Schnappschuss (Worktree) bauen: größter gemessener Verlust der Woche (M84: 8 Bauabbrüche
    in 6 Sitzungen à ~2,5 min).
 4. Mac-Datenträger zu 94 % voll (28 GiB frei); am 16.12. starteten 2 Befehle nicht (ENOSPC im Temp-Ordner von Claude Code).
