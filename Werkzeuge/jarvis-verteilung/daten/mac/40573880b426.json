@@ -1,0 +1,13 @@
+{
+ "quelle": "40573880b426e4b7a23c566c16a344a64af7e7f9",
+ "plattform": "mac",
+ "titel": "Jarvis: läufe nach jedem abgleich auf vollständigkeit prüfen, fehlende polar-daten als störung zeigen und einmal melden, nachkommende daten ergänzen denselben lauf",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-19T14:01:58+01:00",
+ "versuch": 1
+}
