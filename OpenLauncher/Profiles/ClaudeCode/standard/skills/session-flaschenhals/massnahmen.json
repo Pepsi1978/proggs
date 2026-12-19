@@ -1622,6 +1622,23 @@
       "ruecknahme": "Zeile „| 18 | `git add <eigene> && git commit -m …` im gemeinsamen Checkout“ in bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
       "kosten": "1 Zeile in einer Bedarfsdatei",
       "status": "aktiv"
+    },
+    {
+      "id": "M87",
+      "titel": "Terminal-Tabs am Mac nur per tty ansteuern; Codex-Nachträge per Testauftrag prüfen",
+      "datum": "2026-12-19T18:02",
+      "beleg": "Sitzung 3fa19664: Eingabe per Fenster-ID aus flacher AppleScript-Liste landete in fremder Claude-Sitzung (Korrektur nötig); Relay-Test mit PC-Token 404",
+      "ort": [
+        "bugs/claude-tooling/claude-hooks.md"
+      ],
+      "messbar": false,
+      "plattform": [
+        "mac"
+      ],
+      "pruefung": "Von Hand: in künftigen Sitzungen mit osascript do script prüfen, ob per tty statt Fenster-ID adressiert wird",
+      "ruecknahme": "Absatz „Eingabe in fremde Terminal-Tabs am Mac (19.12.2026, ATM47)“ in bugs/claude-tooling/claude-hooks.md entfernen",
+      "kosten": "1 Absatz in einer Bedarfsdatei, kein Dauerkontext",
+      "status": "aktiv"
     }
   ]
 }
