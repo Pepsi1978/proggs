@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Reine Android-Oberfläche des Entscheidungen-Bildschirms (Einsprechen, KI-Satz); JarvisMac hat bewusst keinen eigenen Entscheidungsbereich, Entscheidungen laufen per Handy-Werkzeug",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T14:18:17+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:21:24+01:00"
 }
