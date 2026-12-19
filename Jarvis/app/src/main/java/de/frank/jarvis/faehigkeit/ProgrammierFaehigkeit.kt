@@ -615,6 +615,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 // ein anderes CLI), startet genau das am Mac oder Windows-PC. Ohne solche Angaben bleibt alles wie bisher (Knöpfe Opus 5.5 / Sol 6.2).
                 // Stammt die Vorwahl aus der vorigen Nachricht, gehört deren Einstieg zu Franks Worten, sonst fielen Effort und Co. still weg.
                 val katalogWorte = if (vorwahl != null && vorwahl.text != aktuell) aktuell + "\n" + vorwahl.text else worte?.aktuell
+                // Über das Plugin ohne Modell, aber mit Effort, Profil, Modus oder einem CLI: Opus mit genau diesen Angaben über das
+                // OpenLauncher-Angebot, statt sie beim Standardstart still fallen zu lassen.
+                if ((ausChatGpt || gespraech.isEmpty()) && a.optString("modell").isBlank() &&
+                    (ZUSATZ_FELDER.any { a.optString(it).isNotBlank() } || a.optString("cli").isNotBlank())) a.put("modell", MODELL_OPUS)
                 val ersterKatalog = when {
                     auftrag.length < 20 || knopf != null -> null
                     freieAngabe != null -> freieKatalogWahl(freieAngabe)
@@ -839,10 +843,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // In der App zählt ein vom Modell eingesetzter Name nur, wenn Franks eigene Worte ihn nennen; sonst wie bisher die Knöpfe
         // (auch kein Laden des Angebots und keine Rückfrage, die den Auftrag aufhielte).
         if (!ausChatGpt && !worte.isNullOrBlank() && !OpenLauncherKatalog.textGenannt(modellText, worte)) return null
-        val suche = when (klein) { MODELL_OPUS -> "Claude Opus 5.5"; MODELL_SOL -> "GPT-6.2 Sol"; else -> modellText }
         val alle = try { OpenLauncherKatalog.modelle(app) } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
-            return Ergebnis("Noch nichts gestartet: ${fehler.message} Sag Frank das und biete an, mit Opus 5.5 oder Sol 6.2 zu starten (programmieren ohne modell).", fehler = true, ursache = fehler)
+            return Ergebnis("Noch nichts gestartet: ${fehler.message} Sag Frank das und biete an, mit Opus oder Sol 6.2 zu starten (programmieren ohne modell).", fehler = true, ursache = fehler)
         }
+        // „opus“ meint immer das neueste Claude Opus im Angebot (Franks Regel vom 19.12.2026), nie eine fest hinterlegte Fassung.
+        val suche = when (klein) { MODELL_OPUS -> neuestesOpus(alle); MODELL_SOL -> "GPT-6.2 Sol"; else -> modellText }
         return when (val l = OpenLauncherKatalog.aufloesen(alle, suche, a.optString("effort"), a.optString("profil"), a.optString("modus"), cliText)) {
             // Auch die CLI-Frage nur zu einem Modell, das Frank selbst genannt hat (sonst wie bisher die Knöpfe).
             is OpenLauncherKatalog.Aufloesung.Frage -> if (l.modell != null && !ausChatGpt && !worte.isNullOrBlank() && !OpenLauncherKatalog.genannt(l.modell, worte)) null else Ergebnis("Noch nichts gestartet: ${l.text} Frag Frank kurz, was er meint, und rufe programmieren danach mit " +
@@ -851,6 +856,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 if (ausChatGpt || worte.isNullOrBlank() || OpenLauncherKatalog.genannt(l.wahl.modell, worte)) l.wahl else null
         }
     }
+
+    /** Name des neuesten Claude Opus im OpenLauncher-Angebot (höchste Fassung nach claude-opus-N-M), sonst „Claude Opus 5.5“. */
+    private fun neuestesOpus(alle: List<OpenLauncherKatalog.Modell>): String =
+        alle.mapNotNull { m -> Regex("^claude-opus-(\\d+)(?:-(\\d+))?").find(m.slug.substringAfterLast('/').lowercase(Locale.ROOT))
+            ?.let { r -> Triple(r.groupValues[1].toInt(), r.groupValues[2].toIntOrNull() ?: 0, m.name) } }
+            .maxWithOrNull(compareBy<Triple<Int, Int, String>>({ it.first }, { it.second }))?.third ?: "Claude Opus 5.5"
 
     /**
      * Die bereiten Ziele für [ziel] (pc, cloud, sonst automatisch). Sol 6.2 läuft am Windows-PC, ist der aus, am Sol-fähigen Mac, sonst in Codex Cloud;
