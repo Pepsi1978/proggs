@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Logik und Beschreibung im Handy-Werkzeug programmieren; der Mac ruft es per MCP-Relay (AusChatGpt, Plugin-Weg) auf und erhält sofortigen Start mit neuestem Opus automatisch; Mac-Modellknöpfe setzen das Modell vorab",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T14:18:17+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:21:52+01:00"
 }
