@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Projektschlüssel und Projektordner im Handy-Entwurf (CadModell/CadExport am Handy); der Mac führt keine Drucker-Teile und bietet den Rückweg dem Modell nicht an",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T14:01:58+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:10:53+01:00"
 }
