@@ -251,7 +251,7 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             loeschend = true,
             taetigkeit = "löscht einen Entscheidungs-Reiter",
             // Für die zentrale Rückfrage (LoeschSchutz): wie viele Entscheidungen mit verloren gingen.
-            loeschVorschau = { a -> textAus(a, "reiter")?.let { Entscheidungen.reiterFinden(it) }?.let { r -> Entscheidungen.imReiter(r.id).size.let { n -> if (n == 0) "der leere Reiter „${r.name}“" else "Reiter „${r.name}“ samt $n Entscheidung(en)" } } },
+            loeschVorschau = { a -> Entscheidungen.sicher(context); textAus(a, "reiter")?.let { Entscheidungen.reiterFinden(it) }?.let { r -> Entscheidungen.imReiter(r.id).size.let { n -> if (n == 0) "der leere Reiter „${r.name}“" else "Reiter „${r.name}“ samt $n Entscheidung(en)" } } },
         ) { a ->
             Entscheidungen.sicher(context)
             val angabe = textAus(a, "reiter") ?: return@Werkzeug Ergebnis("Nichts gelöscht: Es fehlt, welcher Reiter. Vorhanden: ${namen()}.", fehler = true)

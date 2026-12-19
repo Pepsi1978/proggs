@@ -230,11 +230,11 @@ class JarvisAgent(context: Context) {
         // Den Mac und den Windows-PC bedient nur das Gespräch mit Frank, nie ein Hintergrundlauf ohne sein Zuschauen.
         // Die Websuche haben Agenten mit Internet und jedes Gespräch mit Frank (aktuelle Fragen direkt beantworten statt einen Agenten zu starten), die Tagesauswertung nicht.
         // Gespräch mit Frank (Chat und Sprache): nur die Gedächtnis-Bereiche, die die Frage braucht; Agenten behalten das ganze Gesamtbild.
-        // Löschen per Sprache nur nach Franks Ja: Jede Nachricht von Frank ist ein eigener Lauf, Hintergrundläufe löschen nie.
-        val loeschWeg = if (lernen) de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Gespraech(Any()) else de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Hintergrund
         val gespraechId = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung]?.id
         // Gewählt wird nur nach Franks eigenen Worten: Der Auftrag trägt sonst Anhänge, Diktat- und Programmier-Hinweise der App.
         val worte = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.FranksWorte]
+        // Löschen per Sprache nur nach Franks Ja: Jede Nachricht von Frank ist ein eigener Lauf; sein Ja in der nächsten Nachricht bestätigt. Hintergrundläufe löschen nie.
+        val loeschWeg = if (lernen) de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Gespraech(Any(), gespraechId, worte?.aktuell ?: auftrag) else de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Hintergrund
         val wahl = if (lernen && rolle == null) runCatching {
             withContext(Dispatchers.IO) { de.frank.jarvis.gedaechtnis.KontextWahl.waehle(app, worte?.aktuell ?: auftrag, worte?.vorher ?: verlauf.lastOrNull { it.role == "user" }?.text, gespraechId) }
         }.onFailure { if (it is CancellationException) throw it; Logbuch.fehler("Kontextwahl", it) }.getOrNull() else null
@@ -574,7 +574,8 @@ class JarvisAgent(context: Context) {
         // JSON-null zählt als nicht angegeben (sonst läse das Werkzeug den Text „null“).
         val roh = (aufruf.optJSONObject("argumente") ?: JSONObject()).ohneNull()
         // Löschen nur nach Franks ausdrücklichem Ja (LoeschSchutz): sonst kommt statt der Ausführung die Rückfrage ans Modell.
-        val argumente = when (val e = if (werkzeug == null) null else de.frank.jarvis.faehigkeit.LoeschSchutz.pruefe(werkzeug, roh, loeschWeg)) {
+        val pruefung = if (werkzeug == null) null else de.frank.jarvis.faehigkeit.LoeschSchutz.pruefe(werkzeug, roh, loeschWeg)
+        val argumente = when (val e = pruefung) {
             null -> roh
             is de.frank.jarvis.faehigkeit.LoeschSchutz.Entscheidung.Frei -> e.argumente
             is de.frank.jarvis.faehigkeit.LoeschSchutz.Entscheidung.Halt -> {
@@ -604,6 +605,7 @@ class JarvisAgent(context: Context) {
             Logbuch.fehler("Werkzeug $name", e, melden = false)
             de.frank.jarvis.faehigkeit.Ergebnis("Werkzeug fehlgeschlagen: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim(), fehler = true, ursache = e)
         }
+        (pruefung as? de.frank.jarvis.faehigkeit.LoeschSchutz.Entscheidung.Frei)?.code?.let { de.frank.jarvis.faehigkeit.LoeschSchutz.erledigt(it, r.text) }
         Logbuch.dauer("Werkzeug: $name", System.currentTimeMillis() - werkzeugBeginn, if (r.fehler) "Fehler: " + r.text.take(160) else "${r.text.length} Zeichen")
         Protokoll.melde(Quelle.JARVIS, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache)
         if (!werkzeug.nurLesen && !r.fehler && !r.keineAenderung) {

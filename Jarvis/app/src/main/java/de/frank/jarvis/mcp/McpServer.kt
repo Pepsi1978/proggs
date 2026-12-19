@@ -263,7 +263,8 @@ class McpServer(context: Context) {
             sauber.remove("_quelle")
         }
         // Löschen nur nach Franks ausdrücklichem Ja (LoeschSchutz): Der erste Aufruf löscht nie, er liefert die Rückfrage mit Code.
-        val freigegeben = when (val e = runBlocking { LoeschSchutz.pruefe(werkzeug, sauber, LoeschSchutz.Weg.Plugin) }) {
+        val pruefung = runBlocking { LoeschSchutz.pruefe(werkzeug, sauber, LoeschSchutz.Weg.Plugin) }
+        val freigegeben = when (val e = pruefung) {
             is LoeschSchutz.Entscheidung.Frei -> e.argumente
             is LoeschSchutz.Entscheidung.Halt -> {
                 Logbuch.system("Plugin-Löschschutz: $name", e.ergebnis.text.take(160))
@@ -303,6 +304,7 @@ class McpServer(context: Context) {
         }
             // Gemeldet wird einmal über das Protokoll unten; wo es übersprungen wird (technisch, leise), hier.
             .getOrElse { Logbuch.fehler("Plugin-Werkzeug $name", it, melden = name in TECHNISCH || leise); Ergebnis("Werkzeug fehlgeschlagen: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it) to false }
+        (pruefung as? LoeschSchutz.Entscheidung.Frei)?.code?.let { LoeschSchutz.erledigt(it, r.text) }
         // Der Abgleich der Seite des CAD Skills fragt alle paar Sekunden: weder ins Logbuch noch ins Protokoll (sonst verdrängte er alles andere).
         val abgleich = name == "drucker_masse_lesen"
         if (!abgleich) Logbuch.dauer("Plugin: $name", System.currentTimeMillis() - beginn, (if (wiederholt) "Wiederholung, nicht erneut ausgeführt; " else "") + if (r.fehler) "Fehler: " + r.text.take(200) else "${r.text.length} Zeichen")

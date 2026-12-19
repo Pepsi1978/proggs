@@ -161,6 +161,8 @@ class ZieleFaehigkeit(private val context: Context) : Faehigkeit {
                 schema = schema("vorschlag_id" to zahl("id des Vorschlags aus ziele_lesen mit id."), pflicht = listOf("vorschlag_id")),
                 nurLesen = false,
                 loeschend = true,
+                // Ein abgelehnter Vorschlag kommt nie wieder: wie ein Löschen erst nach Franks Ja (LoeschSchutz).
+                loeschPruefung = { "einen Zielvorschlag endgültig ablehnen (er kommt nicht wieder)" },
             ) { a ->
                 rufe("ablehnen", JSONObject().put("vorschlag_id", a.optLong("vorschlag_id", -1)))
                     .fehlerOder { "Abgelehnt: „${it.getJSONObject("abgelehnt").optString("titel")}“ (Ablehnung id ${it.getJSONObject("abgelehnt").optLong("id")})." }

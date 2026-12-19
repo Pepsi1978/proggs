@@ -12,9 +12,10 @@ import kotlin.coroutines.CoroutineContext
  * [de.frank.jarvis.mcp.McpServer] (Claude, ChatGPT, Jarvis Mac/Windows). Die Fingerbedienung der App ruft die Daten direkt auf
  * und bleibt davon unberührt.
  *
- * Ablauf: Der erste löschende Aufruf führt nie aus. Er merkt sich Werkzeug und Angaben zehn Minuten lang unter einem Code und
- * bittet das Modell, Frank zu fragen. Erst ein zweiter Aufruf mit genau denselben Angaben und diesem Code löscht; im eigenen
- * Gespräch von Jarvis zusätzlich erst nach einer neuen Nachricht von Frank. Hintergrund-Agenten löschen nie.
+ * Ablauf: Der erste löschende Aufruf führt nie aus. Er merkt sich Werkzeug und Angaben zehn Minuten lang und bittet das Modell, Frank zu
+ * fragen. Im eigenen Gespräch von Jarvis bestätigt Franks nächste Nachricht („ja“) den erneuten Aufruf mit denselben Angaben (der Code reist im
+ * Verlauf nicht mit); über das Plugin braucht der zweite Aufruf den Code und mindestens [PLUGIN_MINDESTENS_MS] Abstand. Hintergrund-Agenten
+ * löschen nie. Nicht abgedeckt: Werkzeuge, die JarvisMac/JarvisWindows selbst ausführen (ihr AblageAbgleich), erreichen das Handy nicht.
  *
  * Was als Löschen gilt, erkennt die Prüfung ohne Zutun des Werkzeugs (auch für künftige Werkzeuge, im Zweifel als Löschen):
  * ein Werkzeugname mit „loeschen“, „vergessen“, „entfernen“ oder „verdichten“, ein Feld mit einem solchen Namen und echtem Wert
@@ -30,7 +31,7 @@ object LoeschSchutz {
 
     private const val GUELTIG_MS = 10 * 60_000L
     /** Beim Plugin lässt sich kein Gesprächszug erkennen: Zwischen Rückfrage und Bestätigung muss wenigstens Franks Antwort liegen. */
-    private const val PLUGIN_MINDESTENS_MS = 3_000L
+    private const val PLUGIN_MINDESTENS_MS = 4_000L
 
     private val WORT = Regex("(^|_)(loeschen|entfernen|leeren|verwerfen|vergessen|verdichten)(_|$)")
     private val NAME = Regex("(^|_)(loeschen|vergessen|entfernen|verdichten)(_|$)")
@@ -38,8 +39,11 @@ object LoeschSchutz {
 
     /** Woher der Aufruf kommt. */
     sealed class Weg {
-        /** Gespräch mit Frank in Jarvis selbst (Chat, Sprache); [lauf] ist je Nachricht von Frank neu. */
-        class Gespraech(val lauf: Any) : Weg()
+        /**
+         * Gespräch mit Frank in Jarvis selbst (Chat, Sprache). [lauf] ist je Nachricht von Frank neu, [gespraech] die Session,
+         * [franksWorte] seine jüngste Nachricht: Sein Ja dort bestätigt die offene Rückfrage (der Code reist im Verlauf nicht mit).
+         */
+        class Gespraech(val lauf: Any, val gespraech: String?, val franksWorte: String?) : Weg()
         /** Hintergrund-Agent oder Tagesauswertung: niemand kann bestätigen. */
         object Hintergrund : Weg()
         /** Über das Plugin (Claude, ChatGPT, Jarvis Mac/Windows). */
@@ -47,13 +51,16 @@ object LoeschSchutz {
     }
 
     sealed class Entscheidung {
-        /** Ausführen mit diesen Angaben (ohne den Code). */
-        class Frei(val argumente: JSONObject) : Entscheidung()
+        /** Ausführen mit diesen Angaben (ohne den Code). [code] = bestätigte Löschung; ihr Ergebnis meldet der Aufrufer mit [erledigt]. */
+        class Frei(val argumente: JSONObject, val code: String? = null) : Entscheidung()
         /** Nichts ausführen, stattdessen dieses Ergebnis ans Modell. */
         class Halt(val ergebnis: Ergebnis) : Entscheidung()
     }
 
-    private class Offen(val werkzeug: String, val schluessel: String, val zeit: Long, val lauf: Any?)
+    private class Offen(val werkzeug: String, val schluessel: String, val zeit: Long, val lauf: Any?, val gespraech: String?, val vorschau: String?)
+    private class Verbraucht(val werkzeug: String, val schluessel: String, val zeit: Long) { @Volatile var ergebnis: String? = null }
+
+    private val verbraucht = ConcurrentHashMap<String, Verbraucht>()
 
     private val offen = ConcurrentHashMap<String, Offen>()
     private val zufall = java.security.SecureRandom()
@@ -136,9 +143,20 @@ object LoeschSchutz {
         return norm(a).toString()
     }
 
+    private val JA_ANTWORT = Regex("(?i)(?<!\\p{L})(ja|jawohl|jep|jo|genau|richtig|korrekt|bestätig\\p{L}*|lösch\\p{L}*|weg damit|mach(e)? (es|das|ruhig)|okay|ok|klar|sicher|gerne?|passt|auf jeden fall)(?!\\p{L})")
+    private val NEIN_ANTWORT = Regex("(?i)(?<!\\p{L})(nein|nee|nö|ne|stopp?|abbrechen|abbruch|lieber nicht|doch nicht|nicht löschen|bloß nicht|warte|halt|behalten|lass (es|das)|vergiss es)(?!\\p{L})")
+
+    /** Franks Antwort auf die Rückfrage: true = ausdrücklich ja, false = nein, null = unklar. */
+    fun antwort(worte: String?): Boolean? {
+        val t = worte?.trim().orEmpty()
+        if (t.isEmpty() || t.length > 200) return null
+        if (NEIN_ANTWORT.containsMatchIn(t)) return false
+        return if (JA_ANTWORT.containsMatchIn(t)) true else null
+    }
+
     /** Die eigentliche Prüfung vor jedem Werkzeugaufruf eines Modells. */
     suspend fun pruefe(w: Werkzeug, a: JSONObject, weg: Weg): Entscheidung {
-        val code = a.optString(FELD).trim()
+        val code = a.optString(FELD).trim().uppercase()
         val sauber = JSONObject(a.toString()).apply { remove(FELD); remove(FRANK_HAT_BESTAETIGT) }
         val was = loescht(w, sauber) ?: return Entscheidung.Frei(sauber)
         if (weg is Weg.Hintergrund) return Entscheidung.Halt(Ergebnis(
@@ -146,34 +164,73 @@ object LoeschSchutz {
             fehler = true, keineAenderung = true))
         val jetzt = System.currentTimeMillis()
         offen.entries.removeIf { jetzt - it.value.zeit > GUELTIG_MS }
+        verbraucht.entries.removeIf { jetzt - it.value.zeit > GUELTIG_MS }
         val schluessel = schluessel(sauber)
+        // Wiederholung eines schon bestätigten Löschens (Verbindungsabbruch, Retry): nie ein zweites Mal löschen.
+        if (code.isNotEmpty()) verbraucht[code]?.takeIf { it.werkzeug == w.name && it.schluessel == schluessel }?.let { v ->
+            return Entscheidung.Halt(Ergebnis("WIEDERHOLUNG ERKANNT: Dieses Löschen ist mit diesem Code schon ausgeführt, es wird nichts ein zweites Mal gelöscht. " +
+                (v.ergebnis?.let { "Ergebnis damals: $it" } ?: "Es läuft womöglich noch; prüfe das Ergebnis mit dem passenden Lese-Werkzeug."), keineAenderung = true))
+        }
+        val vorschau = suspend { w.loeschVorschau?.let { v -> runCatching { v(sauber) }.getOrNull() } }
         val lauf = (weg as? Weg.Gespraech)?.lauf
-        val gemerkt = if (code.isEmpty()) null else offen[code.uppercase()]
-        if (gemerkt != null && gemerkt.werkzeug == w.name && gemerkt.schluessel == schluessel) {
-            val zuFrueh = (lauf != null && gemerkt.lauf === lauf) || (weg is Weg.Plugin && jetzt - gemerkt.zeit < PLUGIN_MINDESTENS_MS)
-            if (zuFrueh) return Entscheidung.Halt(Ergebnis(
-                "NOCH NICHT GELÖSCHT: Erst Frank fragen und seine Antwort abwarten. Den Code erst nach seinem ausdrücklichen Ja mitschicken.",
-                fehler = true, keineAenderung = true))
-            offen.remove(code.uppercase())
+        val gespraech = (weg as? Weg.Gespraech)?.gespraech
+        // Die offene Rückfrage: über den Code oder, im eigenen Gespräch, über Werkzeug und Angaben dieser Session.
+        val treffer = (if (code.isNotEmpty()) offen[code]?.let { code to it } else null)?.takeIf { it.second.werkzeug == w.name && it.second.schluessel == schluessel }
+            ?: if (weg is Weg.Gespraech) offen.entries.firstOrNull { it.value.gespraech == gespraech && it.value.werkzeug == w.name && it.value.schluessel == schluessel }?.toPair() else null
+        if (treffer != null) {
+            val (k, o) = treffer
+            when {
+                weg is Weg.Gespraech && o.lauf === lauf -> return Entscheidung.Halt(Ergebnis(
+                    "NOCH NICHTS GELÖSCHT: Erst Frank fragen und seine Antwort abwarten; ruf das Werkzeug erst nach seinem Ja wieder auf.", fehler = true, keineAenderung = true))
+                weg is Weg.Gespraech && antwort(weg.franksWorte) == false -> {
+                    offen.remove(k)
+                    return Entscheidung.Halt(Ergebnis("NICHTS GELÖSCHT: Frank hat nicht zugestimmt. Bestätige kurz, dass nichts gelöscht wurde.", keineAenderung = true))
+                }
+                weg is Weg.Gespraech && antwort(weg.franksWorte) == null -> {
+                    offen.remove(k)
+                    return frage(w, sauber, was, schluessel, jetzt, lauf, gespraech, vorschau(), "Franks letzte Antwort war kein eindeutiges Ja. ")
+                }
+                weg is Weg.Plugin && jetzt - o.zeit < PLUGIN_MINDESTENS_MS -> {
+                    // Zu schnell für eine echte Antwort von Frank: Der Code verfällt, es braucht eine neue Rückfrage.
+                    offen.remove(k)
+                    return Entscheidung.Halt(Ergebnis("NICHTS GELÖSCHT, CODE VERFALLEN: Die Bestätigung kam zu schnell, Frank kann noch nicht geantwortet haben. " +
+                        "Ruf das Werkzeug ohne Code erneut auf, frag Frank und warte seine Antwort ab.", fehler = true, keineAenderung = true))
+                }
+            }
+            // Hat sich inzwischen geändert, was verloren ginge (mehr Entscheidungen im Reiter …), fragt Jarvis neu.
+            val jetztVorschau = vorschau()
+            if (o.vorschau != null && jetztVorschau != o.vorschau) {
+                offen.remove(k)
+                return frage(w, sauber, was, schluessel, jetzt, lauf, gespraech, jetztVorschau, "Seit der Rückfrage hat sich geändert, was verloren ginge. ")
+            }
+            offen.remove(k)
+            verbraucht[k] = Verbraucht(w.name, schluessel, jetzt)
             return Entscheidung.Frei(sauber.apply {
                 put(FRANK_HAT_BESTAETIGT, true)
                 // Werkzeuge mit eigener Rückfrage: Franks Ja gilt auch dort, damit er nicht zweimal gefragt wird.
                 w.schema.optJSONObject("properties")?.optJSONObject("bestaetigt")?.let { p -> put("bestaetigt", if (p.optString("type") == "boolean") true else "ja") }
-            })
+            }, k)
         }
+        return frage(w, sauber, was, schluessel, jetzt, lauf, gespraech, vorschau(), if (code.isNotEmpty()) "Der mitgeschickte Code passt nicht (abgelaufen, schon benutzt oder andere Angaben). " else "")
+    }
+
+    /** Merkt die Rückfrage und liefert den Text dafür ans Modell. */
+    private fun frage(w: Werkzeug, sauber: JSONObject, was: String, schluessel: String, jetzt: Long, lauf: Any?, gespraech: String?, vorschau: String?, vorweg: String): Entscheidung {
         val neu = (1..6).map { "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[zufall.nextInt(32)] }.joinToString("")
-        // Ein früherer offener Wunsch mit denselben Angaben fällt weg: Es gilt immer nur der jüngste Code.
+        // Ein früherer offener Wunsch mit denselben Angaben fällt weg: Es gilt immer nur der jüngste.
         offen.entries.removeIf { it.value.werkzeug == w.name && it.value.schluessel == schluessel }
-        offen[neu] = Offen(w.name, schluessel, jetzt, lauf)
-        val vorschau = w.loeschVorschau?.let { v -> runCatching { v(sauber) }.getOrNull() }
-        val falsch = if (code.isNotEmpty()) "Der mitgeschickte Code passt nicht (abgelaufen, schon benutzt oder andere Angaben). " else ""
+        offen[neu] = Offen(w.name, schluessel, jetzt, lauf, gespraech, vorschau)
+        val weiter = if (lauf != null) "Sagt Frank in seiner nächsten Nachricht ausdrücklich ja, ruf ${w.name} mit genau denselben Angaben erneut auf (der Code ist dann nicht nötig, schadet aber nicht: $FELD \"$neu\")."
+            else "Sagt er ausdrücklich ja, ruf ${w.name} mit genau denselben Angaben und zusätzlich $FELD: \"$neu\" erneut auf (gilt zehn Minuten, einmal)."
         return Entscheidung.Halt(Ergebnis(
-            "RÜCKFRAGE NÖTIG, NICHTS GELÖSCHT. ${falsch}Löschen geht nur nach Franks ausdrücklichem Ja (Schutz vor Hörfehlern). " +
-                "Frag Frank jetzt kurz und klar, ob er wirklich löschen will: $was." + (vorschau?.let { " Dabei ginge verloren: $it." } ?: "") +
-                " Sagt er ausdrücklich ja, ruf ${w.name} mit genau denselben Angaben und zusätzlich $FELD: \"$neu\" erneut auf (gilt zehn Minuten, einmal). " +
-                "Sagt er nein, etwas anderes oder ist die Antwort unklar: nichts löschen. Den Code nicht vorlesen.",
+            "RÜCKFRAGE NÖTIG, NICHTS AUSGEFÜHRT. ${vorweg}Das geht nur nach Franks ausdrücklichem Ja (Schutz vor Hörfehlern). " +
+                "Frag Frank jetzt kurz und klar, ob er das wirklich will: $was." + (vorschau?.let { " Betroffen: $it." } ?: "") + " $weiter " +
+                "Sagt er nein, etwas anderes oder ist die Antwort unklar: nichts ausführen. Den Code nie vorlesen.",
             keineAenderung = true))
     }
+
+    /** Nach einer bestätigten Löschung: ihr Ergebnis für eine spätere Wiederholung desselben Aufrufs merken. */
+    fun erledigt(code: String?, ergebnis: String) { if (code != null) verbraucht[code]?.ergebnis = ergebnis.take(400) }
 
     /** Für Werkzeuge mit eigenen Zusatzprüfungen: Hat Frank dieses Löschen schon über die zentrale Rückfrage bestätigt? */
     fun bestaetigt(a: JSONObject): Boolean = a.optBoolean(FRANK_HAT_BESTAETIGT, false)

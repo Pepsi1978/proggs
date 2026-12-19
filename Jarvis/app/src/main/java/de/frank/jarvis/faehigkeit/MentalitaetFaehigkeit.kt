@@ -354,6 +354,8 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
             nurLesen = false,
             loeschend = true,
             taetigkeit = "ändert deine mentalen Sätze",
+            // Für die zentrale Rückfrage (LoeschSchutz): der Wortlaut des Satzes, der gelöscht würde.
+            loeschVorschau = { a -> satzAus(a).first?.let { "der Satz „${it.text}“" } },
         ) { a ->
             MentalitaetSpeicher.sicher(context)
             val liste = MentalitaetSpeicher.reiter.value
@@ -475,6 +477,14 @@ class MentalitaetFaehigkeit(private val context: Context) : Faehigkeit {
             nurLesen = false,
             loeschend = true,
             taetigkeit = "verwaltet deine Mentalität-Reiter",
+            // Für die zentrale Rückfrage (LoeschSchutz): wie viele Sätze mit dem Reiter verloren gingen.
+            loeschVorschau = { a ->
+                MentalitaetSpeicher.sicher(context)
+                textAus(a, "name")?.let { zielReiterWaehlen(it, MentalitaetSpeicher.reiter.value) }?.let { r ->
+                    val n = MentalitaetSpeicher.stand.value.count { it.reiter == r.id }
+                    "Reiter „${r.name}“" + if (n == 0) " (leer)" else " samt $n Satz/Sätzen, die endgültig verloren gehen"
+                }
+            },
         ) { a ->
             MentalitaetSpeicher.sicher(context)
             val liste = MentalitaetSpeicher.reiter.value

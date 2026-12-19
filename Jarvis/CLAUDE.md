@@ -23,8 +23,11 @@ Bereitschaft und App-Sperre ausschalten, die Symbiose-Liste, Helfer freigeben od
 Franks Regel (19.12.2026, Schutz vor Hörfehlern): Jede per Sprache ausgelöste Löschaktion (Einträge, Dateien, Ablageordner, Reiter, Entscheidungen, Sätze, Gespräche, Profile …),
 über Jarvis, Claude oder ChatGPT, fragt vorher kurz nach und löscht erst nach Franks ausdrücklichem Ja. Alles andere läuft per Sprache direkt, ohne Rückfrage.
 Technik: `faehigkeit/LoeschSchutz.kt`, eingebaut an beiden Stellen, an denen Modelle Werkzeuge aufrufen (`JarvisAgent.fuehreAus`, `McpServer.rufe`). Der erste löschende Aufruf führt nie aus,
-sondern liefert „RÜCKFRAGE NÖTIG“ mit einem Code; erst ein zweiter Aufruf mit denselben Angaben und dem Code (`loeschen_bestaetigt`) löscht, in Jarvis' eigenem Gespräch erst nach einer
-neuen Nachricht von Frank. Hintergrund-Agenten löschen nie. Das Feld kommt zentral ins Schema (`Werkzeug.schema`).
+sondern liefert „RÜCKFRAGE NÖTIG“ (mit dem, was verloren ginge). In Jarvis' eigenem Gespräch bestätigt Franks nächste Nachricht („ja“, „lösch es“) den erneuten Aufruf mit denselben Angaben,
+ein „nein“ oder Unklares verwirft ihn. Über das Plugin braucht der zweite Aufruf den Code (`loeschen_bestaetigt`); kommt er schneller als eine echte Antwort, verfällt er. Ein Retry mit
+verbrauchtem Code löscht nie doppelt. Ändert sich bis zum Ja, was verloren ginge, fragt Jarvis neu. Hintergrund-Agenten löschen nie. Das Feld kommt zentral ins Schema (`Werkzeug.schema`).
+Dieselbe Rückfrage nutzen Aktionen, die die App nur nach einem Ja ausführt (kritische Mac-Updates, CLI aufräumen, Abmelden): über `loeschPruefung`.
+Noch nicht abgedeckt: Werkzeuge, die JarvisMac und JarvisWindows selbst ausführen (Ablage, Prompts, Erinnerungen über ihren `AblageAbgleich`), laufen nicht über das Handy.
 Als Löschen erkennt der Schutz von selbst: Werkzeugnamen mit `loeschen`, `vergessen`, `entfernen`, `verdichten`, Felder dieses Namens mit echtem Wert (`"loeschen": "ja"`, `"leeren": "satz"`)
 und Auswahlwerte im Schema mit `loeschen`, `entfernen`, `leeren`, `verwerfen`, `vergessen` (`aktion: "loeschen"`, `"ausloesung_entfernen"`). Neue Löschaktionen deshalb immer so benennen;
 passt das nicht (Löschen unter anderem Namen), setzt das Werkzeug `loeschPruefung`. Was verloren ginge, nennt optional `loeschVorschau`. Eigene Rückfragen eines Werkzeugs entfallen nach dem

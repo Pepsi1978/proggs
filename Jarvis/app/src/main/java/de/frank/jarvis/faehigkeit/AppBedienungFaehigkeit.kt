@@ -37,6 +37,9 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
 
     override fun stoerung(): String? = null
 
+    /** Mac, Abmeldungen und Gespräche bedient nur das Gespräch mit Frank, nie ein Hintergrund-Agent (der etwa fremde Texte liest). */
+    override val nurImGespraech: Boolean get() = true
+
     private val app get() = context.applicationContext
 
     override val werkzeuge: List<Werkzeug> = listOf(
@@ -99,6 +102,12 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = false,
             taetigkeit = "kümmert sich um deine Atemübung",
+            loeschVorschau = { a ->
+                AtemProfile.sicher(app)
+                val n = a.optString("profil").trim()
+                (AtemProfile.stand.value.firstOrNull { it.name.equals(n, true) } ?: AtemProfile.stand.value.filter { it.name.contains(n, true) }.singleOrNull())
+                    ?.let { "das Atemprofil „${it.name}“" } ?: "kein passendes Profil gefunden"
+            },
         ) { a -> atem(a) },
         Werkzeug(
             name = "jarvis_reihenfolge",
@@ -144,15 +153,17 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = false,
             taetigkeit = "pflegt Jarvis",
-            // Abmelden, Lernbericht „entfernen“ und Vorlesen löschen keine Daten; gelöscht werden nur Notiz, Aktivitäten, Stimmprofil und Offline-Modell.
+            // Rückfrage bei allem, was etwas entfernt oder eine Anmeldung löscht; alles andere läuft direkt.
             loeschPruefung = { a ->
                 when (a.optString("aktion")) {
                     "notiz_loeschen" -> "Gesprächsnotiz ${a.optString("notiz")} aus dem Gedächtnis"
                     "aktivitaeten_loeschen" -> "alle Einträge unter Aktivität"
                     "stimmprofil_loeschen" -> "das angelernte Stimmprofil für Hey Jarvis"
                     "offline_modell_loeschen" -> "das heruntergeladene Offline-Sprachmodell"
+                    "schnellstart_entfernen" -> "die App ${a.optString("app")} aus dem Schnellstart"
                     "lernbericht_antworten" -> if (a.optString("was") == "entfernen") "einen gelernten Eintrag aus dem Gedächtnis (Lernbericht ${a.optString("bericht_id")})" else null
-                    "schnellstart_entfernen" -> null
+                    // Eine Abmeldung löscht die gespeicherte Anmeldung; zurück geht es nur über den Browser.
+                    "abmelden" -> "die Abmeldung bei ${a.optString("dienst")} (die gespeicherte Anmeldung geht verloren, neu anmelden nur in der App)"
                     else -> null
                 }
             },
@@ -175,6 +186,15 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = false,
             taetigkeit = "bedient ein Gerät",
+            // Was die Karte nur nach Franks Ja schickt, fragt auch per Sprache erst nach (wie beim Löschen).
+            loeschPruefung = { a ->
+                when (a.optString("aktion")) {
+                    "mac_updates_kritisch" -> "die kritischen Mac-Updates jetzt installieren"
+                    "mac_update_manuell" -> "das Programm ${a.optString("programm")} am Mac von Hand aktualisieren, trotz der Warnung der Mac-Zentrale"
+                    "cli_aufraeumen" -> "alte CLI-Sitzungen am Mac schließen"
+                    else -> null
+                }
+            },
         ) { a -> geraete(a) },
     )
 
@@ -257,9 +277,11 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 return Ergebnis("Nach dieser Antwort öffnet sich ein neues, leeres Gespräch" + (p?.let { " im Projekt „${it.name}“" } ?: "") + ". Sag Frank das kurz.")
             }
         }
-        val aktuellId = withContext(Dispatchers.Main) { AppViewModel.hole(app).sitzungId }
+        // „Dieses Gespräch“ = das Gespräch, in dem Frank gerade mit Jarvis spricht, nicht das zufällig offene; über das Plugin gibt es keins.
+        val aktuellId = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.GespraechKennung]?.id
         val s = when {
-            a.optBoolean("aktuell") -> alle.firstOrNull { it.id == aktuellId } ?: return Ergebnis("Das offene Gespräch ist noch nicht gespeichert.", fehler = true)
+            a.optBoolean("aktuell") -> alle.firstOrNull { it.id == aktuellId }
+                ?: return Ergebnis(if (aktuellId == null) "„Dieses Gespräch“ gibt es nur im Gespräch mit Jarvis selbst; nenne das Jarvis-Gespräch über suche oder id." else "Dieses Gespräch ist noch nicht gespeichert.", fehler = true)
             a.gesetzt("id") -> alle.firstOrNull { it.id == a.optString("id") } ?: return Ergebnis("Ein Gespräch mit dieser id gibt es nicht.", fehler = true)
             a.gesetzt("suche") -> {
                 val q = a.optString("suche")
@@ -289,7 +311,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 Ergebnis(if (an) "Gespräch „$titel“ ist jetzt als Favorit markiert." else "Stern bei „$titel“ entfernt.")
             }
             "loeschen" -> {
-                if (s.id == aktuellId) {
+                if (s.id == aktuellId || s.id == withContext(Dispatchers.Main) { AppViewModel.hole(app).sitzungId }) {
                     // Das offene Gespräch erst nach dieser Antwort löschen: Sonst bräche das Löschen die laufende Runde samt Antwort ab.
                     nachDerRunde { vm -> vm.sitzungLoeschen(s.id) }
                     Ergebnis("Das offene Gespräch „$titel“ wird nach dieser Antwort gelöscht.")
@@ -321,8 +343,8 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
         fun sek(z: Int) = de.frank.jarvis.atem.zehntelText(z)
         fun beschreibe(p: AtemProfil) = "- ${p.name}: ein ${sek(p.ein)} s" + (if (p.halt1 > 0) ", halten ${sek(p.halt1)} s" else "") + ", aus ${sek(p.aus)} s" +
             (if (p.halt2 > 0) ", halten ${sek(p.halt2)} s" else "") + ", ${p.zyklen} Züge (${de.frank.jarvis.atem.dauerText(p.dauerMs)})"
-        fun finde(name: String): AtemProfil? = profile.firstOrNull { it.name.equals(name.trim(), true) }
-            ?: profile.filter { it.name.contains(name.trim(), true) || name.contains(it.name, true) }.singleOrNull()
+        fun genau(name: String): AtemProfil? = profile.firstOrNull { it.name.equals(name.trim(), true) }
+        fun finde(name: String): AtemProfil? = genau(name) ?: profile.filter { it.name.contains(name.trim(), true) }.singleOrNull()
         return when (val aktion = a.optString("aktion")) {
             "profile" -> Ergebnis(if (profile.isEmpty()) "Keine Atemprofile." else "Atemprofile:\n" + profile.joinToString("\n", transform = ::beschreibe), keineAenderung = true)
             "starten" -> {
@@ -354,7 +376,8 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             }
             "profil_speichern" -> {
                 val name = a.optString("profil").trim().ifEmpty { return Ergebnis("Wie heißt das Profil?", fehler = true) }
-                val alt = finde(name)
+                // Nur ein genau gleich benanntes Profil wird geändert; sonst entsteht ein neues (nie ein ähnlich benanntes überschreiben).
+                val alt = genau(name)
                 fun zehntel(k: String, vorher: Int): Int {
                     if (!a.gesetzt(k)) return vorher
                     val w = a.optString(k).replace(',', '.').filter { it.isDigit() || it == '.' }.toDoubleOrNull() ?: throw IllegalArgumentException("„${a.optString(k)}“ ist keine Sekundenzahl.")
@@ -499,22 +522,18 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 else -> Ergebnis("Bei welchem Dienst abmelden? claude_console, google, claude_ai, kimi, chatgpt oder suno. „$d“ kenne ich nicht.", fehler = true)
             }
             "suno_neu_lesen" -> { de.frank.jarvis.suno.SunoKonto.aktualisierenStarten(app); Ergebnis("Suno-Werkzeuge werden neu gelesen.") }
-            "stimme_anlernen" -> {
-                if (!Einstellungen.get(app).weckwortAn) return Ergebnis("Zum Anlernen muss „Hey Jarvis“ an sein (einstellungen, kennung weckwort_an).", fehler = true)
-                withContext(Dispatchers.Main) { de.frank.jarvis.weckwort.Stimmprofil.anlernenStarten() }
-                Ergebnis("Anlernen läuft: Frank soll jetzt einige Male „Hey Jarvis“ sagen; der Fortschritt steht in Einstellungen → Stimme.")
+            "stimme_anlernen" -> withContext(Dispatchers.Main) {
+                AppViewModel.hole(app).stimmeAnlernen()
+                if (de.frank.jarvis.weckwort.Stimmprofil.lerntAn) Ergebnis("Anlernen läuft: Frank soll jetzt einige Male „Hey Jarvis“ sagen; der Fortschritt steht in Einstellungen → Stimme.")
+                else Ergebnis("Zum Anlernen bitte zuerst „Hey Jarvis“ einschalten und das Mikrofon erlauben.", fehler = true)
             }
-            "stimme_anlernen_abbrechen" -> { withContext(Dispatchers.Main) { de.frank.jarvis.weckwort.Stimmprofil.anlernenAbbrechen() }; Ergebnis("Anlernen abgebrochen.") }
+            "stimme_anlernen_abbrechen" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).stimmeAnlernenAbbrechen() }; Ergebnis("Anlernen abgebrochen.") }
             "stimmprofil_loeschen" -> { withContext(Dispatchers.Main) { de.frank.jarvis.weckwort.Stimmprofil.loeschen() }; Ergebnis("Stimmprofil gelöscht; „Hey Jarvis“ reagiert wieder auf jede Stimme, bis du neu anlernst.") }
             "offline_modell_herunterladen" -> {
-                NEBENHER.launch {
-                    runCatching { de.frank.jarvis.speech.ParakeetLokal.herunterladen(app) { _, _ -> } }
-                                .onSuccess { if (de.frank.jarvis.data.settings.SecureSettings.get(app).transkriptionLokal) de.frank.jarvis.speech.ParakeetLokal.vorwaermen(app) }
-                        .onFailure { de.frank.jarvis.observability.Logbuch.fehler("Offline-Modell per Sprache", it) }
-                }
+                withContext(Dispatchers.Main) { AppViewModel.hole(app).parakeetHerunterladen() }
                 Ergebnis("Das Offline-Sprachmodell lädt im Hintergrund herunter (einige hundert MB); der Fortschritt steht in Einstellungen → Stimme.")
             }
-            "offline_modell_loeschen" -> { de.frank.jarvis.speech.ParakeetLokal.loeschen(app); Ergebnis("Offline-Sprachmodell gelöscht.") }
+            "offline_modell_loeschen" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).parakeetLoeschen() }; Ergebnis("Offline-Sprachmodell gelöscht.") }
             "cloud_sicherung_jetzt" -> {
                 val fertig = kotlinx.coroutines.CompletableDeferred<String>()
                 withContext(Dispatchers.Main) { de.frank.jarvis.sicherung.CloudSicherung.jetzt(app) { fertig.complete(it) } }
@@ -561,7 +580,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
 
     // ---- Geräte ----
 
-    private suspend fun geraete(a: JSONObject): Ergebnis = when (val aktion = a.optString("aktion")) {
+    private suspend fun geraete(a: JSONObject): Ergebnis { return when (val aktion = a.optString("aktion")) {
         "wecklicht_testen" -> Ergebnis(if (de.frank.jarvis.govee.GoveeLampe.sonnenaufgang(app, 1, "Test per Sprache")) "Das Wecklicht testet jetzt eine Minute Sonnenaufgang." else "Es läuft schon ein Wecklicht; erst abbrechen.", fehler = false)
         "wecklicht_abbrechen" -> { de.frank.jarvis.govee.GoveeLampe.rampeAbbrechen(app); Ergebnis("Wecklicht abgebrochen.") }
         "timer_schlummern" -> {
@@ -578,22 +597,32 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             Ergebnis("Farbplatz $platz am LED-Licht ist jetzt #$rgb.")
         }
         "mac_updates_pruefen", "mac_updates_unkritisch", "mac_updates_kritisch", "mac_update_einzeln", "mac_update_manuell", "cli_aufraeumen" -> {
+            // Dieselben Wege wie die Knöpfe der Mac-Zentrale (Sperre gegen Doppelsenden, Meldung auf der Karte).
             val z = de.frank.jarvis.ui.MacUpdateZentrale
             val programm = a.optString("programm").trim()
-            val (art, zusatz) = when (aktion) {
-                "mac_updates_pruefen" -> "pruefen" to null
-                "mac_updates_unkritisch" -> "unkritisch" to null
-                "mac_updates_kritisch" -> "kritisch" to null
-                "mac_update_einzeln" -> "einzeln" to JSONObject().put("id", programm.ifEmpty { return Ergebnis("Welches Programm?", fehler = true) })
-                "mac_update_manuell" -> "manuell" to JSONObject().put("id", programm.ifEmpty { return Ergebnis("Welches Programm?", fehler = true) }).put("bestaetigt", true)
-                else -> "cli_aufraeumen" to null
+            if (aktion in setOf("mac_update_einzeln", "mac_update_manuell") && programm.isEmpty()) return Ergebnis("Welches Programm?", fehler = true)
+            val cli = aktion == "cli_aufraeumen"
+            if ((if (cli) z.cliSendet.value else z.sendet.value) != null) return Ergebnis("Die Mac-Zentrale schickt gerade schon einen Auftrag; gleich noch einmal versuchen.", fehler = true)
+            withContext(Dispatchers.Main) {
+                when (aktion) {
+                    "mac_updates_pruefen" -> z.senden(app, "pruefen")
+                    "mac_updates_unkritisch" -> z.senden(app, "unkritisch")
+                    "mac_updates_kritisch" -> z.senden(app, "kritisch")
+                    "mac_update_einzeln" -> z.einzeln(app, programm)
+                    "mac_update_manuell" -> z.manuell(app, programm, bestaetigt = true)
+                    else -> z.cliSenden(app, "cli_aufraeumen")
+                }
             }
-            val antwort = z.auftrag(app, art, zusatz)
-            NEBENHER.launch { runCatching { z.holen(app) } }
-            Ergebnis(antwort?.let { "Die Mac-Zentrale meldet: $it" } ?: "Auftrag an den Mac angenommen (${art}). Den Stand zeigt die Mac-Zentrale auf dem Startbildschirm.")
+            val fertig = withTimeoutOrNull(30_000) { (if (cli) z.cliSendet else z.sendet).first { it == null } } != null
+            val meldung = (if (cli) z.cliMeldung else z.meldung).value
+            Ergebnis(when {
+                !fertig -> "Der Auftrag an den Mac ist unterwegs; den Stand zeigt die Mac-Zentrale auf dem Startbildschirm."
+                meldung != null -> "Die Mac-Zentrale meldet: $meldung"
+                else -> "Auftrag an den Mac angenommen. Den Stand zeigt die Mac-Zentrale auf dem Startbildschirm."
+            })
         }
         else -> Ergebnis("Unbekannte Aktion „$aktion“.", fehler = true)
-    }
+    } }
 
     private companion object {
         val ZIELE = listOf("start", "ablage", "tools", "aktivitaet", "einstellungen", "atem", "mentalitaet", "listen", "veraenderungen", "entscheidungen", "gedaechtnis", "funktionen")
