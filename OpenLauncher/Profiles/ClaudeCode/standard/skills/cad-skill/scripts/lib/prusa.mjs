@@ -141,7 +141,7 @@ const GESPERRT = /gcode|post_process|_settings_id$|^inherits|^compatible_|^print
  * Erzeugt die vollständigen Einstellungen aus drei Profilnamen und setzt einzelne Werte darüber.
  * Nur Schlüssel, die es in diesen Profilen wirklich gibt, werden angenommen.
  */
-export async function einstellungenErzeugen({ drucker, druckprofil, material, einstellungen, wand }) {
+export async function einstellungenErzeugen({ drucker, druckprofil, material, einstellungen, wand }, { roh = false } = {}) {
   const eigene = einstellungen == null ? {} : einstellungen;
   if (typeof eigene !== "object" || Array.isArray(eigene)) throw new Error("„einstellungen“ in auftrag.json muss eine Liste aus Schlüssel und Wert sein.");
   const gesperrt = Object.keys(eigene).filter((k) => GESPERRT.test(k));
@@ -170,6 +170,8 @@ export async function einstellungenErzeugen({ drucker, druckprofil, material, ei
     zeilen[i] = `${k} = ${wert}`;
   }
   text = zeilen.join("\n");
+  // roh: nur die Profilwerte (für profile.mjs --werte), ohne Wand und Druckregel.
+  if (roh) return { text, werte: iniLesen(text), ueberschrieben: [] };
   const vorRegel = iniLesen(text);
   text = wandAnwenden(text, wandAus({ wand }));
   text = druckregelAnwenden(text);
@@ -263,9 +265,10 @@ export function druckregelAnwenden(text) {
   const zahlAus = (k) => Math.min(...String(werte.get(k) || "").split(",").map(Number).filter((n) => n > 0));
   const schicht = Number(werte.get("layer_height")) || 0.2;
   const duese = zahlAus("nozzle_diameter");
-  // max_layer_height ist die größte Schicht, die der Drucker mit dieser Düse zulässt (0 = Düsendurchmesser).
+  // max_layer_height ist die größte Schicht, die der Drucker mit dieser Düse zulässt; 0 heißt bei PrusaSlicer 75 % der Düse.
+  const d = Number.isFinite(duese) ? duese : 0.4;
   const druckerMax = zahlAus("max_layer_height");
-  const dick = Math.min(Number.isFinite(duese) ? duese : 0.4, Number.isFinite(druckerMax) ? druckerMax : Infinity);
+  const dick = Math.min(d, Number.isFinite(druckerMax) ? druckerMax : 0.75 * d);
   const alleN = Math.max(1, Math.floor(dick / schicht + 1e-9));
   const setzen = {
     automatic_infill_combination: alleN > 1 ? "1" : "0",

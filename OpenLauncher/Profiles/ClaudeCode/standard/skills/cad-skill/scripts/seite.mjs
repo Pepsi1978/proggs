@@ -248,9 +248,11 @@ function helfer() {
    * einzelne Millimeterwerte), mit dem aktuellen Stand der Datei zusammengeführt. Gilt nur für dieses Projekt,
    * weil die Millimeter je Projekt nach Werkstoff und Belastung ausgelegt sind.
    */
-  const wandSpeichern = (d) => {
+  const wandSpeichern = (d, versuch = 0) => {
+    if (versuch > 5) throw new Error("auftrag.json ändert sich gerade laufend, bitte gleich noch einmal wählen.");
     const datei = path.join(ordner, "auftrag.json");
     let auftrag = {};
+    const stand = dateiStand(ordner, "auftrag.json");
     if (fs.existsSync(datei)) {
       auftrag = JSON.parse(fs.readFileSync(datei, "utf8"));
       if (!auftrag || typeof auftrag !== "object" || Array.isArray(auftrag)) throw new Error("auftrag.json enthält kein Objekt.");
@@ -259,7 +261,12 @@ function helfer() {
     const mm = { ...alt.mm };
     for (const v of WAND_VARIANTEN) if (d?.mm && v.id in d.mm && wandMm(d.mm[v.id]) != null) mm[v.id] = wandMm(d.mm[v.id]);
     const variante = WAND_VARIANTEN.some((v) => v.id === d?.variante) ? d.variante : alt.variante;
-    jsonSchreiben(datei, { ...auftrag, wand: { ...(auftrag.wand && typeof auftrag.wand === "object" ? auftrag.wand : {}), variante, mm } });
+    // Hat der Assistent die Datei inzwischen neu geschrieben, mit seinem Stand neu zusammenführen statt ihn zu überschreiben.
+    if (dateiStand(ordner, "auftrag.json") !== stand) return wandSpeichern(d, (versuch || 0) + 1);
+    // Erst in eine Nebendatei schreiben und dann umbenennen: Niemand liest je eine halb geschriebene auftrag.json.
+    const neu = path.join(ordner, `.auftrag.json.${process.pid}.tmp`);
+    fs.writeFileSync(neu, `${JSON.stringify({ ...auftrag, wand: { ...(auftrag.wand && typeof auftrag.wand === "object" ? auftrag.wand : {}), variante, mm } }, null, 2)}\n`);
+    fs.renameSync(neu, datei);
     letzteAenderung = Date.now();
     abgleichPlanen(2500); // die neue Druckdatei geht auch an Jarvis
   };

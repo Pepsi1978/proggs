@@ -169,14 +169,18 @@ try {
         const hoehen = {};
         const menge = {};
         const deckZ = new Set();
-        let typ = "", z = 0, gesamt = 0;
+        // PrusaSlicer schreibt ;HEIGHT: nur, wenn sich die Höhe ändert: Die Höhe gilt weiter, auch über einen Typwechsel.
+        let typ = "", z = 0, h = 0, gesamt = 0;
+        const ersteSchicht = Number(w.get("first_layer_height")) || Number(w.get("layer_height")) || 0.2;
         for (const l of inhalt.split("\n")) {
           if (l.startsWith(";TYPE:")) typ = l.slice(6).trim();
           else if (l.startsWith(";Z:")) z = Number(l.slice(3)) || z;
-          else if (l.startsWith(";HEIGHT:")) hoehen[typ] = Math.max(hoehen[typ] || 0, Number(l.slice(8)) || 0);
+          else if (l.startsWith(";HEIGHT:")) h = Number(l.slice(8)) || h;
           else if (l.startsWith("G1 ") && typ) {
             const e = Number((l.match(/ E(-?[\d.]+)/) || [])[1]);
             if (e > 0) {
+              // Die erste Schicht hat ihre eigene Höhe und zählt für die Regel nicht.
+              if (z > ersteSchicht + 0.001) hoehen[typ] = Math.max(hoehen[typ] || 0, h);
               menge[typ] = (menge[typ] || 0) + e;
               gesamt += e;
               if (typ === "Top solid infill") deckZ.add(z.toFixed(2));
@@ -189,19 +193,16 @@ try {
         zeile(`GEMESSEN: Außenwand bis ${zahlText(aussen)} mm, innere Füllung bis ${zahlText(innen)} mm je Lage`);
         const zeileImGcode = (k) => wert(new RegExp(`; ${k} = (.+)`));
         if (innen > grenze + 0.01) fehler.push(`Druckregel greift nicht: Die innere Füllung ist ${zahlText(innen)} mm dick, erlaubt sind höchstens ${zahlText(grenze)} mm. scripts/lib/prusa.mjs (druckregelAnwenden) an die PrusaSlicer-Fassung anpassen.`);
-        else if (nRegel >= 2 && innen > 0 && innen < schicht * 1.5) {
+        else if (nRegel >= 2 && innen < schicht * 1.5) {
           if (zeileImGcode("automatic_infill_combination") !== "1" || zeileImGcode("infill_every_layers") !== String(nRegel))
             fehler.push(`Druckregel greift nicht: PrusaSlicer hat die Füllungskombination nicht übernommen (Füllung nur ${zahlText(innen)} mm dick). scripts/lib/prusa.mjs (druckregelAnwenden) an die PrusaSlicer-Fassung anpassen.`);
-          else hinweise.push("Die Füllung ließ sich nicht kombinieren, weil zwischen Ober- und Unterseite zu wenige Füllschichten liegen (flaches oder dünnes Teil). Das ist in Ordnung.");
+          else if (innen > 0) hinweise.push("Die Füllung ließ sich nicht kombinieren, weil zwischen Ober- und Unterseite zu wenige Füllschichten liegen (flaches oder dünnes Teil). Das ist in Ordnung.");
         }
         const anteil = (t) => (gesamt ? (menge[t] || 0) / gesamt : 0);
         const prozent = (x) => `${zahlText(x * 100)} %`;
-        const hoechste = Math.max(0, ...[...deckZ].map(Number));
-        const innenDecken = [...deckZ].filter((d) => Number(d) < hoechste - 1).length;
-        zeile(`SCHWACHSTELLEN: dünne Stellen (Gap fill) ${prozent(anteil("Gap fill"))}, Überhänge ${prozent(anteil("Overhang perimeter"))}, Brücken ${prozent(anteil("Bridge infill"))}, innenliegende obere Flächen in ${innenDecken} Schichten`);
+        zeile(`SCHWACHSTELLEN: dünne Stellen (Gap fill) ${prozent(anteil("Gap fill"))}, Überhänge ${prozent(anteil("Overhang perimeter"))}, Brücken ${prozent(anteil("Bridge infill"))}, obere Flächen auf ${deckZ.size} Höhen (geschlossen mit mindestens ${zahlText(Number(w.get("top_solid_min_thickness")))} mm)`);
         if (anteil("Gap fill") > 0.02) hinweise.push(`Viele sehr dünne Stellen (${prozent(anteil("Gap fill"))} Gap fill): Dort ist das Modell dünner als zwei Wandlinien und bricht leicht. Diese Stellen im Modell verstärken oder das Teil größer skalieren.`);
         if (anteil("Overhang perimeter") + anteil("Bridge infill") > 0.05) hinweise.push(`Viele Überhänge und Brücken (${prozent(anteil("Overhang perimeter") + anteil("Bridge infill"))}): Drucklage und Stützen prüfen, sonst hängen Flächen durch.`);
-        if (innenDecken > 0 && dichteProzent(w.get("fill_density")) < 20) hinweise.push(`Das Modell hat innenliegende obere Flächen (${innenDecken} Schichten). Unter ${w.get("fill_density")} Füllung können sie Löcher bekommen: Füllung auf mindestens 20 % setzen.`);
         fs.rmSync(tmp, { recursive: true, force: true });
       }
     } catch (e) {

@@ -100,7 +100,7 @@ try {
   if (args.includes("--werte")) {
     const i = args.indexOf("--werte");
     const druckprofil = args[i + 1], material = args[i + 2];
-    const cfg = await einstellungenErzeugen({ drucker, druckprofil, material });
+    const cfg = await einstellungenErzeugen({ drucker, druckprofil, material }, { roh: true }); // Profilwerte vor Wand und Druckregel
     const suche = (nach("--suche") || "").toLowerCase();
     const wichtig = ["layer_height", "first_layer_height", "perimeters", "fill_density", "fill_pattern", "top_solid_layers", "bottom_solid_layers", "support_material", "support_material_auto", "support_material_threshold", "brim_width", "seam_position", "ironing", "elefant_foot_compensation", "xy_size_compensation", "external_perimeter_speed", "perimeter_speed", "temperature", "first_layer_temperature", "bed_temperature", "chamber_temperature", "filament_type", "filament_max_volumetric_speed", "nozzle_diameter"];
     console.log(`WERTE: ${druckprofil} + ${material}`);

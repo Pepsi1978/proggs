@@ -104,7 +104,7 @@ details.gruppe > summary .zaehler.fertig { color: var(--gut); }
 #masse.viele .zeile:not(.aktiv) .hinweis { display: none; }
 #masse.viele .marke { width: 26px; height: 26px; font-size: 0.82rem; }
 #masse.viele .feld input { padding: 6px 8px; }
-#masse.nur-offene .zeile.erledigt, #masse.nur-offene .zeile.abgeleitet { display: none; }
+#masse.nur-offene .zeile.erledigt, #masse.nur-offene:not(.berechnete) .zeile.abgeleitet { display: none; }
 #masse.nur-offene details.gruppe.fertig { display: none; }
 
 #jarvis { margin: 0 0 10px; padding: 8px 10px; border-radius: 9px; font-size: 0.86rem; }

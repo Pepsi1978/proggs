@@ -108,6 +108,15 @@ if (art === "deko") {
   // Ab etwa 10 kg trägt bei einer Schlaufe nur massives Material zuverlässig: Wand allein reicht nicht.
   massiv = lastKg >= 10;
   normal = massiv ? Math.max(2.4, Math.sqrt(flaeche) / 2) : Math.max(1.6, Math.sqrt(flaeche) / 3);
+  // Bei 50 % Füllung trägt nur der Wandring voll, der Kern etwa zu einem Drittel: reicht das nicht, massiv drucken.
+  if (!massiv && b && h) {
+    const kern = Math.max(0, b - 2 * normal) * Math.max(0, h - 2 * normal);
+    const wirksam = b * h - kern + kern / 3;
+    if (wirksam < flaeche) {
+      massiv = true;
+      zeile(`STRANG: mit 50 % Füllung trägt er nur etwa ${Math.round(wirksam)} mm², deshalb massiv`);
+    }
+  }
   fuellung = massiv ? 100 : 50;
   empfehlung = massiv ? "dick" : "normal";
   grund = massiv
@@ -173,6 +182,9 @@ const mm = {
   normal: aufLinie(normal),
   dick: Math.max(aufLinie(normal * 2), massiv ? 5 : 3),
 };
+// Die Seite nimmt höchstens 30 mm je Variante; dick bleibt nie unter normal.
+for (const k of Object.keys(mm)) mm[k] = Math.min(30, mm[k]);
+mm.dick = Math.max(mm.dick, mm.normal);
 if (art === "deko" || art === "leicht") mm.sehr_duenn = Math.max(0.8, Math.min(mm.sehr_duenn, mm.normal - LINIE));
 const namen = Object.fromEntries(WAND_VARIANTEN.map((v) => [v.id, v.name]));
 zeile(`WAND: ${WAND_VARIANTEN.map((v) => `${v.name} ${text(mm[v.id])} mm`).join(" · ")}`);

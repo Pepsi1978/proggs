@@ -82,7 +82,7 @@ Ergebnis in `auftrag.json` (Schritt 5): `wand` und `einstellungen.fill_density`/
 
 Bei einem Auftrag aus Jarvis erscheinen dieselben Frageblöcke auf Franks Handy; die Fragen also genauso stellen.
 
-**Fertige Datei (fremde Vorlage):** Nie ungeprüft übernehmen. Nach den Fragen und vor der Seite: `pruefen.mjs <Ordner> --slicen` laufen lassen und die Zeilen NETZ (geschlossen?), SCHWACHSTELLEN (dünne Stellen, Überhänge, innenliegende obere Flächen) und die HINWEISE lesen, `vorschau.png` ansehen. Dünne Stellen, die für den Zweck zu schwach sind (Beine, Rüssel, Stege, Ösen), im Modell verstärken: in `modell.mjs` mit `H.knete` oder Zylindern verdicken, die Figur größer skalieren oder günstiger aufs Bett legen; dann erneut prüfen. Was eine 3MF-Vorlage an eigenen Druckeinstellungen mitbringt, zählt nicht: Es gelten immer Auslegung und Druckregel dieses Skills. Nenn Frank in einem Satz, welche Schwächen die Vorlage hatte und was du geändert hast.
+**Fertige Datei (fremde Vorlage):** Nie ungeprüft übernehmen. Nach den Fragen und vor der Seite: `pruefen.mjs <Ordner> --slicen` laufen lassen und die Zeilen NETZ (geschlossen?), SCHWACHSTELLEN (dünne Stellen, Überhänge, Brücken, obere Flächen) und die HINWEISE lesen, `vorschau.png` ansehen. Dünne Stellen, die für den Zweck zu schwach sind (Beine, Rüssel, Stege, Ösen), im Modell verstärken: in `modell.mjs` mit `H.knete` oder Zylindern verdicken, die Figur größer skalieren oder günstiger aufs Bett legen; dann erneut prüfen. Was eine 3MF-Vorlage an eigenen Druckeinstellungen mitbringt, zählt nicht: Es gelten immer Auslegung und Druckregel dieses Skills. Nenn Frank in einem Satz, welche Schwächen die Vorlage hatte und was du geändert hast.
 
 ### 4. Modell schreiben
 
