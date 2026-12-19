@@ -1,0 +1,13 @@
+{
+ "quelle": "6bd934cf66173a12d24c726c172345af659ce4b0",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde beim entscheidungs-tool beheben: erst prüfen dann schreiben, ergebnisse nachprüfen, reiter löschen nur mit bestätigter anzahl und als löschend markiert, wiederholung idempotent (1.8.1119)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-19T14:26:12+01:00",
+ "versuch": 1
+}

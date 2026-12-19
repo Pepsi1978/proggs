@@ -1,0 +1,13 @@
+{
+ "quelle": "2d18e09e44f22b98fd0fa5bb6861f01b0bb3d021",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde beheben: löschen im gespräch per ja in der nächsten nachricht, kein doppeltes löschen bei wiederholung, rückfrage nennt verluste, mac-updates und abmelden nur nach ja, bedienung nur im gespräch (1.8.1121)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-19T14:26:12+01:00",
+ "versuch": 1
+}
