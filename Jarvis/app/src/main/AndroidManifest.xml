@@ -100,6 +100,7 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
 
     <queries>
+        <package android:name="com.anthropic.claude" />
         <!-- Fotos zu CAD: Gibt es eine App, die STEP oder 3MF öffnet? Sonst bietet das Plugin den Export an. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />

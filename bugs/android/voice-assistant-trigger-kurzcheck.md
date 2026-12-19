@@ -27,3 +27,4 @@
 | 16 | sherpa-KWS 1.13.8 verpasst ~10 % der Rufe direkt nach einer Pause | Bug #3990 (Auto-Reset nach 1,5 s Stille verwirft Encoder-Zustand): Strom nach eigener Stille-Erkennung selbst neu anlegen, sonst zwei versetzte Stroeme | §16 |
 | 17 | Weckwort feuert, aber Sprecherpruefung weist schnelle/leise Rufe des Besitzers ab | Anlernen nimmt nur deutliche Proben (Spotter beim Anlernen zu streng) + Schwelle nur aus Zentroid; Empfindlichkeit muss auch die Stimm-Schwelle senken | §17 |
 | 18 | sherpa-KWS verpasst Rufe über Bluetooth-Freisprecher (Nullstille zwischen Wörtern) | Unhörbares Rauschen + 2 s Vorlauf in frischen Strom; Boden 0 = volle Verstärkung; vor Tuning Mitschnitt offline nachspielen (blockweise) | §18 |
+| 19 | Claude öffnet nur Text oder das Assistentenfenster | App-Link für einen neuen Chat öffnen und die echte Sprachtaste im Claude-Fenster finden. Das Shortcut-Extra ist intern. | §19 |

@@ -1139,6 +1139,7 @@
     {"versionCode": 1130, "versionName": "1.8.1119", "stand": "19.12.2026, 13:41 Uhr", "notiz": "Sprachbefehle im Entscheidungs-Tool melden jetzt verlässlich, was wirklich gespeichert wurde, und ein Reiter samt Entscheidungen wird nur nach bestätigter Anzahl gelöscht."},
     {"versionCode": 1131, "versionName": "1.8.1120", "stand": "19.12.2026, 13:52 Uhr", "notiz": "Jarvis ist jetzt komplett per Sprache bedienbar: Ansichten öffnen, Gespräche und Projekte, Atemübungen, Reihenfolgen, Pflege, Mac-Zentrale und Gerätehandgriffe, und jede Löschung per Sprache fragt vorher nach und geschieht erst nach deinem ausdrücklichen Ja."},
     {"versionCode": 1132, "versionName": "1.8.1121", "stand": "19.12.2026, 14:10 Uhr", "notiz": "Löschen per Sprache bestätigst du im Gespräch mit Jarvis jetzt einfach mit Ja; die Rückfrage nennt, was verloren geht, kritische Mac-Updates und Abmelden fragen ebenfalls nach, und eine Wiederholung löscht nie doppelt."},
-    {"versionCode": 1133, "versionName": "1.8.1122", "stand": "19.12.2026, 14:54 Uhr", "notiz": "Jarvis kennt das neue Modell Gemini Helium: In der OpenLauncher-Auswahl gibt es dafür die Efforts Low bis XHigh, und „Gemini Helium“ wird nicht mehr als Gemini 4 Neon verstanden."}
+    {"versionCode": 1133, "versionName": "1.8.1122", "stand": "19.12.2026, 14:54 Uhr", "notiz": "Jarvis kennt das neue Modell Gemini Helium: In der OpenLauncher-Auswahl gibt es dafür die Efforts Low bis XHigh, und „Gemini Helium“ wird nicht mehr als Gemini 4 Neon verstanden."},
+    {"versionCode": 1134, "versionName": "1.8.1123", "stand": "19.12.2026, 15:18 Uhr", "notiz": "Unter Einstellungen → Stimme → Hey Claude kannst du auf dem entsperrten Gerät per Weckwort einen neuen Sprachchat in der Claude-App starten."}
 ]
 }

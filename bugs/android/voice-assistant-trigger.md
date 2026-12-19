@@ -38,6 +38,7 @@
 | 15 | sherpa-KWS (Kotlin) erkennt schnell gesprochene Phrase nie, langsam schon | Kotlin-`KeywordSpotterConfig` hat `numTrailingBlanks=2`, `maxActivePaths=4`: explizit `numTrailingBlanks=0`, `maxActivePaths=8` setzen | §15 |
 | 16 | sherpa-KWS 1.13.8 verpasst ~10 % der Rufe direkt nach einer Pause | Bug #3990 (Auto-Reset nach 1,5 s Stille verwirft Encoder-Zustand): Strom nach eigener Stille-Erkennung selbst neu anlegen, sonst zwei versetzte Stroeme | §16 |
 | 17 | Weckwort feuert, aber Sprecherpruefung weist schnelle/leise Rufe des Besitzers ab | Anlernen nimmt nur deutliche Proben (Spotter beim Anlernen zu streng) + Schwelle nur aus Zentroid; Empfindlichkeit muss auch die Stimm-Schwelle senken | §17 |
+| 19 | Claude öffnet nur Text oder das Assistentenfenster | App-Link für einen neuen Chat öffnen und die echte Sprachtaste im Claude-Fenster finden. Das Shortcut-Extra ist intern. | §19 |
 
 ---
 
@@ -286,6 +287,19 @@ ModelScope CAM++-Doku (Beispielschwelle 0,31).
 - **Symptom:** Über den Anker PowerConf (SCO, `VOICE_COMMUNICATION`) springt die Phrase oft erst beim zweiten oder dritten Ruf an; Pegel und Bandbreite der Rufe sind normal.
 - **Ursache:** Der Freisprecher liefert zwischen den Wörtern exakt 0 (eigene Stummschaltung). Ein frischer Spotter-Strom mit nur ~1 s Nullstille als Vorlauf verpasst den Ruf; mit unhörbarem Rauschen (~-80 dBFS) oder 2 s Vorlauf erkennt er ihn. Ein Rauschboden von 0 darf nicht als „Lärm“ (Verstärkung 1) gelten.
 - **Prüfen ohne Frank:** Mitschnitt (`WECKWORT_MITSCHNITT`, PCM + CSV je Block) am Mac durch `pip install sherpa-onnx` (2.0.2; für 1.13.8 gibt es kein py3.15-Rad) schicken, **blockweise** füttern und nach jedem Block `get_result` prüfen (ganzer Puffer auf einmal meldet nichts). Nachbildung traf die App exakt. Echte vs. Fehlauslösung: Whisper (Groq) für Rufe, `say -v Anna …` für ähnliche Nicht-Rufe; Varianten „JAVA“/„JA“ und niedrigere Schwelle lösten bei „Ja, mein Smartphone …“ aus, `maxActivePaths=16` brachte +20 % ohne das.
+
+## §19 — Claude öffnet nur Text oder das Assistentenfenster
+
+Stand 19.12.2026, Claude Android 1.261217.19 auf dem Fold 8 mit Android 17.
+**Symptom** Beim App-Wechsel verschwindet das Assistentenfenster oder es öffnet sich nur ein Textchat.
+**Ursache** Der Assistent hat eine eigene Overlay-Activity. Der Launcher-Shortcut verwendet
+`QUICK_ACTION=START_VOICE` und `START_CHAT_MODE=BELL_MODE` über die nicht exportierte
+`AppOnlyDeepLinkActivity`. Voice Relay beschreibt die Einschränkung seit dem Update vom 09.11.2026.
+**Abhilfe** Den Link für einen neuen Chat auf das Claude-Paket beschränken, den leeren Chat erkennen und
+nur dessen Sprachtaste über die aktivierte Bedienungshilfe betätigen. Bei unklarer Oberfläche abbrechen.
+Ein Klick belegt noch keine laufende Sitzung. Nach Claude-Updates die Mikrofonübernahme und den App-Wechsel prüfen.
+
+Quellen (extern) sind [Voice Relay](https://github.com/lperezmo/voice-relay-android/blob/f586984bd0383c514befe7aa12ab0731396e8893/app/src/main/kotlin/com/lperezmo/voicerelay/WakeWord.kt) und [Hey Claude Android](https://github.com/serifdrms/hey-claude-android). Lokaler Befund aus Android-Manifest und Shortcut-Daten.
 
 ## 🔗 Verwandte Almanache (siehe auch)
 

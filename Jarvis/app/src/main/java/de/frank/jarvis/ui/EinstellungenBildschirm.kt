@@ -53,6 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.frank.jarvis.BuildConfig
+import de.frank.jarvis.staubsauger.ProscenicBedienung
+import de.frank.jarvis.weckwort.ClaudeSprachchat
+import de.frank.jarvis.weckwort.WeckwortDienst
 import kotlin.math.roundToInt
 import de.frank.jarvis.auth.CodexModel
 import de.frank.jarvis.auth.KiAnbieter
@@ -130,7 +133,14 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
         if (reiter == "biomarker") de.frank.jarvis.bio.presentation.einstellungen.BioEinstellungenInhalt(Modifier.fillMaxWidth())
 
         // Auf dem Reiter „Stimme“ ganz oben. Der Reiterwechsel entsorgt die Regler, damit ein Entwurf übernommen und gemeldet wird.
-        if (reiter == "stimme") StillezeitKarte(vm)
+        var claudeReiter by rememberSaveable(reiter) { mutableStateOf(false) }
+        if (reiter == "stimme") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Jarvis", aktiv = !claudeReiter) { claudeReiter = false }
+                Chip("Hey Claude", aktiv = claudeReiter) { claudeReiter = true }
+            }
+            if (claudeReiter) ClaudeEinstellungen(vm, activity) else StillezeitKarte(vm)
+        }
 
         // Die vollständige Aktivitätsansicht (früher eigener Reiter unten); zurück führt wieder hierher.
         if (reiter == "jarvis") Knopf("Aktivität ansehen", Modifier.fillMaxWidth(), haupt = false) { vm.reiter = Reiter.AKTIVITAET }
@@ -251,7 +261,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
             }
         }
 
-        if (reiter == "stimme") {
+        if (reiter == "stimme" && !claudeReiter) {
             // ---------------------------------------------------------------- Hey Jarvis
             Bereich("Anker") { AnkerEinstellungen(e) }
             Bereich("Hey Jarvis") {
@@ -521,7 +531,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
             AbfahrtEinstellungen(vm)
         }
 
-        if (reiter == "stimme") {
+        if (reiter == "stimme" && !claudeReiter) {
             // ---------------------------------------------------------------- Sprache
             SpracheEinstellungen(vm)
         }
@@ -998,6 +1008,60 @@ private fun FaehigkeitenReiter(vm: AppViewModel) {
             Text(p.titel, color = f.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text(p.beschreibung, color = f.textLeise, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
             p.start?.let { start -> Knopf("${p.titel} öffnen", Modifier.padding(top = 8.dp).fillMaxWidth()) { start(vm) } }
+        }
+    }
+}
+
+@Composable
+private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
+    val e = vm.einstellungen
+    val f = LocalFarben.current
+    val status by ClaudeSprachchat.status.collectAsState()
+    val hoert by de.frank.jarvis.weckwort.Weckwort.hoertZu.collectAsState()
+    var installiert by remember { mutableStateOf(false) }
+    var verbunden by remember { mutableStateOf(false) }
+    LaunchedEffect(activity) {
+        while (true) {
+            installiert = ClaudeSprachchat.verfuegbar(activity)
+            verbunden = ProscenicBedienung.instanz != null
+            kotlinx.coroutines.delay(1500)
+        }
+    }
+    Bereich("Hey Claude", aufklappbar = false) {
+        Text("Sag bei entsperrtem Gerät „Hey Claude“. Jarvis öffnet einen neuen Chat in Claude und drückt dort die Sprachtaste. Sobald Claude zuhört, kannst du die App wechseln.", color = f.textLeise, fontSize = 14.sp)
+        val konflikt = e.weckwortAn && e.weckwortArt == "phrase" &&
+            de.frank.jarvis.weckwort.PhrasenTokens.normiert(e.weckwortPhrase) in listOf("HEY CLAUDE", "HEY CLOUD")
+        val an = e.claudeWeckwort
+        Zeile("Auf „Hey Claude“ hören", when {
+            !an -> "Aus"
+            !installiert -> "Claude fehlt"
+            !verbunden -> "Bedienungshilfe fehlt"
+            !vm.weckwortMikro -> "Mikrofon fehlt"
+            hoert -> "Hört zu"
+            else -> "Pausiert"
+        }, if (an && hoert && installiert && verbunden) f.erfolg else f.textLeise)
+        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((wert, name) in listOf(true to "An", false to "Aus")) {
+                Chip(name, aktiv = an == wert) {
+                    if (!wert || !konflikt) {
+                        e.claudeWeckwort = wert
+                        ClaudeSprachchat.status.value = ""
+                        if (wert && !vm.weckwortMikro) vm.weckwortMikroAnfragen()
+                        WeckwortDienst.abgleichen(activity)
+                    }
+                }
+            }
+        }
+        Text("Melde dich in Claude an und erlaube dort das Mikrofon. Die Bedienungshilfe „Jarvis Staubsauger“ sucht die Sprachtaste auf Deutsch oder Englisch. Während des Gesprächs pausiert die Weckworterkennung.", color = f.textSchwach, fontSize = 13.sp)
+        if (konflikt) Text("Diese Phrase ist schon für Jarvis vergeben.", color = f.gefahr)
+        if (!installiert) Text("Die Claude-App mit Unterstützung für neue Chats fehlt.", color = f.gefahr)
+        if (!verbunden) Knopf("Bedienungshilfe öffnen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) {
+            activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        if (an && !vm.weckwortMikro) Knopf("Mikrofon erlauben", Modifier.fillMaxWidth()) { vm.weckwortMikroAnfragen() }
+        if (an && status.isNotBlank()) Text(status, color = f.textLeise, modifier = Modifier.padding(top = 10.dp))
+        if (an && hoert && installiert && verbunden) Knopf("Neuen Sprachchat starten", Modifier.padding(top = 10.dp).fillMaxWidth()) {
+            WeckwortDienst.claudeStarten(activity)
         }
     }
 }

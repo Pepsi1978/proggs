@@ -38,6 +38,7 @@ sherpa-onnx 1.13.8, ORT 1.31, Galaxy Fold 8).
 | 12 | Eigene Phrase mit sherpa-KWS auf Recall trimmen | `numTrailingBlanks=0`, `maxActivePaths=8`, Schwelle/Boost je Zeile, Teilphrase ohne Auftakt + Lautvarianten (nur Tokens aus `tokens.txt`), leise Rufe vor dem Spotter in Float verstaerken (Begrenzer, nicht im Laerm) | §2.3 |
 | 13 | Weckwort + Sprecherverifikation fuer kurze Rufe | Anlernen auch schnell/leise mit lockerem Spotter; Mehrfach-Templates (max(Zentroid, Top-3)); Schwelle je Empfindlichkeit + Sprachdauer; Dauer protokollieren | §2.4 |
 | 14 | Wake-Word fuer deutschen Sprecher langfristig | Open-Vocab-EN-Modell bleibt Notloesung: eigenes Modell (livekit-wakeword / openWakeWord) mit ECHTEN Aufnahmen trainieren, gegen Hold-out messen; ASR-Zweitstufe (Canary-180M-Flash, sherpa) optional | §2.5 |
+| 15 | Claude auf Android per Weckwort | App-Link für neuen Chat plus Bedienungshilfe, Mikrofon bis Gesprächsende freigeben. | §7 |
 
 ---
 
@@ -283,6 +284,19 @@ AudioRecord (16 kHz mono, 100-ms-Chunks)
 | **Vosk-Grammatik + VAD-Gate** | **ja** (beliebige Woerter) | **ja** | frei; nackt ein Akkufresser — NUR mit Gate | **Default fuer frei waehlbare Woerter** |
 
 ---
+
+## 7. Neuen Claude-Sprachchat öffnen
+
+Stand 19.12.2026, Android 17, Claude 1.261217.19. Der App-Link `https://claude.ai/new` löst auf dem
+Fold 8 mit `ACTION_VIEW` und `setPackage("com.anthropic.claude")` zu Claude auf. Im entsperrten
+Zustand über die Bedienungshilfe auf den neuen Chat warten. Nur einen eindeutigen sichtbaren Knopf
+„Sprachmodus“ oder „Voice Mode“ aktivieren. Diktat und Systemassistent sind eigene Funktionen.
+Das Weckwort-Mikrofon vorher freigeben und erst nach Ende der Aufnahme wieder öffnen.
+Die App enthält einen Vordergrunddienst für den Sprachmodus. Ob ein Gespräch beim App-Wechsel weiterläuft,
+muss im Betrieb beobachtet werden. Die Beschriftungen sind versionsabhängig.
+
+Offiziell beschreiben [Anthropic](https://support.claude.com/en/articles/11101966-use-voice-mode) den manuellen Start und [Android](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo.AccessibilityAction#ACTION_CLICK) die Klickaktion.
+Externe Beispiele sind [Voice Relay](https://github.com/lperezmo/voice-relay-android/blob/f586984bd0383c514befe7aa12ab0731396e8893/app/src/main/kotlin/com/lperezmo/voicerelay/ClaudeVoicePress.kt) und [OK Claude](https://github.com/JunaidQadirB/okclaude).
 
 ## 🔗 Bezug zum Bug-Almanach ([`bugs/android/voice-assistant-trigger.md`](../../bugs/android/voice-assistant-trigger.md))
 

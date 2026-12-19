@@ -3177,6 +3177,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun weckwortPhraseSetzen(text: String): Boolean {
         val app = getApplication<Application>()
         val normiert = de.frank.jarvis.weckwort.PhrasenTokens.normiert(text)
+        if (einstellungen.claudeWeckwort && normiert in listOf("HEY CLAUDE", "HEY CLOUD")) {
+            meldung = "Diese Phrase ist schon für Claude vergeben."
+            return false
+        }
         if (normiert.split(' ').size < 2) { meldung = "Bitte mindestens zwei Wörter, besser drei."; return false }
         if (de.frank.jarvis.weckwort.PhrasenTokens.zerlege(app, normiert) == null) {
             meldung = "Das Modell kennt nur englische Buchstaben A bis Z, ohne Umlaute und Ziffern."

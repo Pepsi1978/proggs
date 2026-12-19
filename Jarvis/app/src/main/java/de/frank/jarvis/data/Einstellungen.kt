@@ -499,6 +499,8 @@ class Einstellungen private constructor(context: Context) {
     /** Verstärkung des eingebauten Mikrofons nur beim Lauschen aufs Weckwort (1 = normal, bis 8-fach, etwa für geflüsterte Rufe). */
     var handyVerstaerkung: Int get() = prefs.getInt("handy_verstaerkung", 1).coerceIn(1, 8); set(v) = put { putInt("handy_verstaerkung", v.coerceIn(1, 8)) }
     var ankerWeckwort: Boolean get() = prefs.getBoolean("anker_weckwort", !Geraet.istTablet); set(v) = put { putBoolean("anker_weckwort", v) }
+    var claudeWeckwort: Boolean get() = prefs.getBoolean("claude_weckwort", false); set(v) = put { putBoolean("claude_weckwort", v) }
+    val weckdienstAn: Boolean get() = weckwortAn || claudeWeckwort
     /** Dauerhaft auf „Hey Jarvis“ lauschen, auch bei gesperrtem Handy. */
     var weckwortAn: Boolean get() = prefs.getBoolean("weckwort_an", !Geraet.istTablet); set(v) = put { putBoolean("weckwort_an", v) }
     /** niedrig | normal | hoch | sehr_hoch: wie leicht „Hey Jarvis“ anspringt und wie großzügig die Stimmerkennung urteilt. */

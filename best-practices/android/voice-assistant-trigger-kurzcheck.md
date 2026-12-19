@@ -24,3 +24,4 @@
 | 12 | Eigene Phrase mit sherpa-KWS auf Recall trimmen | `numTrailingBlanks=0`, `maxActivePaths=8`, Schwelle/Boost je Zeile, Teilphrase ohne Auftakt + Lautvarianten (nur Tokens aus `tokens.txt`), leise Rufe vor dem Spotter in Float verstaerken (Begrenzer, nicht im Laerm) | §2.3 |
 | 13 | Weckwort + Sprecherverifikation fuer kurze Rufe | Anlernen auch schnell/leise mit lockerem Spotter; Mehrfach-Templates (max(Zentroid, Top-3)); Schwelle je Empfindlichkeit + Sprachdauer; Dauer protokollieren | §2.4 |
 | 14 | Wake-Word fuer deutschen Sprecher langfristig | Open-Vocab-EN-Modell bleibt Notloesung: eigenes Modell (livekit-wakeword / openWakeWord) mit ECHTEN Aufnahmen trainieren, gegen Hold-out messen; ASR-Zweitstufe (Canary-180M-Flash, sherpa) optional | §2.5 |
+| 15 | Claude auf Android per Weckwort | App-Link für neuen Chat plus Bedienungshilfe, Mikrofon bis Gesprächsende freigeben. | §7 |

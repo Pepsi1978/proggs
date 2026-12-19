@@ -88,6 +88,10 @@ class WeckwortDienst : Service() {
     @Volatile private var lauschFehler = 0
     @Volatile private var wach: PowerManager.WakeLock? = null
     private var gestartet = false
+    private var jarvisGewuenscht = false
+    private var claudeGewuenscht = false
+    private var claudeAktiv = false
+    private var claudeErkenner: PhrasenErkenner? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -98,7 +102,12 @@ class WeckwortDienst : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (gestartet) {
-            if (intent?.action == AKTION_NEU_LADEN) { hinweisErneuern(this, nurSichtbare = true); bereich.launch { neuLaden() } }
+            val e = Einstellungen.get(this)
+            if (intent?.action == AKTION_NEU_LADEN || jarvisGewuenscht != e.weckwortAn || claudeGewuenscht != e.claudeWeckwort) {
+                hinweisErneuern(this, nurSichtbare = true)
+                bereich.launch { neuLaden() }
+            }
+            if (intent?.action == AKTION_CLAUDE && e.claudeWeckwort && !Weckwort.belegt.value) bereich.launch { claudeRufen() }
             // Nur einen neuen Durchgang beginnen (Mitschnitt): Modelle und Verstärkung bleiben, wie sie sind.
             if (intent?.action == AKTION_NEU_STARTEN) bereich.launch {
                 anhalten()
@@ -107,7 +116,7 @@ class WeckwortDienst : Service() {
             return START_STICKY
         }
         val e = Einstellungen.get(this)
-        if (!e.weckwortAn || !mikrofonErlaubt(this)) {
+        if (!e.weckdienstAn || !mikrofonErlaubt(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -180,6 +189,8 @@ class WeckwortDienst : Service() {
     /** Weckwort, Phrase und Empfindlichkeit aus den Einstellungen lesen. */
     private fun einstellungenUebernehmen() {
         val e = Einstellungen.get(this)
+        jarvisGewuenscht = e.weckwortAn
+        claudeGewuenscht = e.claudeWeckwort
         Weckwort.schwelle = e.weckwortSchwelle
         phrasenTokens = if (e.weckwortArt == "phrase") PhrasenTokens.zerlege(this, e.weckwortPhrase).also {
             if (it == null) Log.w(TAG, "Phrase ${e.weckwortPhrase} nicht zerlegbar, nehme Hey Jarvis")
@@ -203,12 +214,15 @@ class WeckwortDienst : Service() {
 
     /** Startet den Weckwort-Faden. Die Modelle lädt er selbst, das dauert bis über eine Sekunde und hielte sonst die App an. */
     private fun lauschen() {
-        if (faden?.isAlive == true) return
+        if (claudeAktiv || faden?.isAlive == true) return
         val tokens = phrasenTokens
         val schwelle = phrasenSchwelle
         val varianten = phrasenVarianten
         val stand = phrasenStand
-        val phrase = Einstellungen.get(this).weckwortPhrase
+        val e = Einstellungen.get(this)
+        val phrase = e.weckwortPhrase
+        val jarvisAn = e.weckwortAn
+        val claudeAn = e.claudeWeckwort
         val vorher = letzterFaden
         val an = AtomicBoolean(true)
         lauf = an
@@ -231,7 +245,24 @@ class WeckwortDienst : Service() {
             // Nach einem gescheiterten Laden freigegeben (siehe [modelleSpaeterNeu]): fürs Lauschen wieder wach halten.
             runCatching { wach?.takeIf { !it.isHeld }?.acquire() }
             Weckwort.aktivesWort(if (m.phr != null) PhrasenTokens.normiert(phrase) else "Hey Jarvis")
-            schleife(erk, m.phr, m.spr, m.vad, an)
+            // Eigenes Modell auf denselben Tonblöcken. Jarvis behält seine Phrase und Schwellen.
+            val claude = synchronized(modellSperre) {
+                if (!claudeAn) {
+                    if (vorgaengerFertig) { claudeErkenner?.close(); claudeErkenner = null }
+                    null
+                } else claudeErkenner ?: runCatching {
+                    val tokensClaude = requireNotNull(PhrasenTokens.zerlege(this, "Hey Claude"))
+                    PhrasenErkenner(this, tokensClaude, 0.25f, listOfNotNull(PhrasenTokens.zerlege(this, "Hey Cloud")))
+                }.onFailure {
+                    ClaudeSprachchat.status.value = "Das Modell für Hey Claude konnte nicht geladen werden."
+                    Logbuch.fehler("Hey Claude", it)
+                }.getOrNull()?.also { claudeErkenner = it }
+            }
+            if (!jarvisAn && claude == null) {
+                if (an.get()) modelleSpaeterNeu(an)
+                return@Thread
+            }
+            schleife(erk, m.phr, m.spr, m.vad, an, claude, jarvisAn)
         }, "Weckwort").also { letzterFaden = it; it.start() }
     }
 
@@ -324,7 +355,7 @@ class WeckwortDienst : Service() {
     }
 
     @SuppressLint("MissingPermission") // geprüft in onStartCommand
-    private fun schleife(erk: WeckwortErkenner, phr: PhrasenErkenner?, spr: SprecherErkenner?, vad: SileroVad?, an: AtomicBoolean) {
+    private fun schleife(erk: WeckwortErkenner, phr: PhrasenErkenner?, spr: SprecherErkenner?, vad: SileroVad?, an: AtomicBoolean, claude: PhrasenErkenner?, jarvisAn: Boolean) {
         var aufnahme: AudioRecord? = null
         var mitschnitt: WeckwortMitschnitt? = null
         // Über den Anker (Telefon-Profil): Strecke vor der Aufnahme öffnen, am Ende freigeben oder ans Gespräch übergeben.
@@ -359,6 +390,7 @@ class WeckwortDienst : Service() {
             lauschFehler = 0
             erk.zuruecksetzen()
             phr?.zuruecksetzen()
+            claude?.zuruecksetzen()
             val art = if (phr != null) "phrase" else "jarvis"
             val block = ShortArray(WeckwortErkenner.BLOCK)
             // Ein einzelner Block über der Schwelle reicht nicht: Erst zwei in Folge (160 ms) zählen, wie „patience“
@@ -518,6 +550,7 @@ class WeckwortDienst : Service() {
                     uebersprungen++
                     inFolge = 0
                     phr?.ruhen(boden)
+                    claude?.ruhen(boden)
                     // Die gehaltene Verstärkung erholt sich in der Stille ebenso, sonst käme ein leiser Ruf nach einem lauten Geräusch fast unverstärkt an.
                     halten.ruhen(erkZiel)
                     mitschnitt?.zeile(rms, boden, laut, stimmeImLaerm, true, phr?.verstaerkung, ueberAnker, false)
@@ -538,6 +571,27 @@ class WeckwortDienst : Service() {
                 }
                 // Die Phrase bekommt den rohen Ton und hebt ihn in ihrer eigenen, gehaltenen Verstärkung um den Regler mit an.
                 phr?.zusatz = handyFaktor
+                if (claude != null && !anlernen && !Weckwort.nurHandy) {
+                    claude.zusatz = handyFaktor
+                    claude.einstellen(if (mitStimme) 0.18f else 0.25f, breit = mitStimme)
+                    var erkannt = false
+                    if (uebersprungen > 0 || ((laut || stimmeImLaerm) && stilleVorher >= FRISCH_NACH_STILLE)) {
+                        claude.zuruecksetzen()
+                        for (k in minOf(NACHHOLEN, seitUrteil - 1) downTo 1) {
+                            if (claude.erkannt(frueherBlock(k), boden)) erkannt = true
+                        }
+                    }
+                    if (erkannt || claude.erkannt(block, boden)) {
+                        val passt = !Stimmprofil.stimmeAktiv ||
+                            Stimmprofil.pruefeStimme(fingerabdruck(), spr?.letzteDauer, vorlaufRuhig())?.ok == true
+                        if (passt && an.compareAndSet(true, false)) {
+                            bereich.launch { if (lauf === an) claudeRufen() }
+                            break
+                        }
+                        claude.zuruecksetzen()
+                    }
+                }
+                if (!jarvisAn) { uebersprungen = 0; continue }
                 var nachgeholt = false
                 // Nach gut 1 s Stille fängt der Spotter ebenfalls frisch an (sherpa-onnx 1.13.8 setzt seinen Strom nach 1,5 s Stille
                 // selbst zurück und verliert dabei den Anfang des nächsten Rufs, Almanach §16). Im Mitschnitt holte das einen
@@ -716,6 +770,27 @@ class WeckwortDienst : Service() {
         }
     }
 
+    private suspend fun claudeRufen() {
+        if (claudeAktiv) return
+        claudeAktiv = true
+        try {
+            anhalten()
+            delay(450)
+            if (Einstellungen.get(this).claudeWeckwort && !Weckwort.belegt.value &&
+                vorleser?.stand?.value?.zustand == VorleseZustand.AUS) {
+                ClaudeSprachchat.starten(this)
+            }
+        } catch (abbruch: kotlinx.coroutines.CancellationException) {
+            throw abbruch
+        } catch (fehler: Exception) {
+            ClaudeSprachchat.status.value = "Claude konnte nicht gestartet werden."
+            Logbuch.fehler("Hey Claude", fehler, melden = false)
+        } finally {
+            claudeAktiv = false
+            if (gestartet && !Weckwort.belegt.value && vorleser?.stand?.value?.zustand == VorleseZustand.AUS) lauschen()
+        }
+    }
+
     /**
      * Nach „Hey Jarvis“: Jarvis sofort holen. Die kurze Schutzpause fürs Audiosystem (es gibt das Mikrofon verzögert
      * frei) wartet [Weckwort.mikrofonHolen] ab, sie läuft so parallel zum Start der App.
@@ -786,6 +861,7 @@ class WeckwortDienst : Service() {
     override fun onDestroy() {
         laeuft = false
         anhaltenSofort()
+        gestartet = false
         bereich.cancel()
         // Modelle erst freigeben, wenn der letzte Durchgang zu Ende ist; darauf nicht auf dem Hauptfaden warten.
         val alt = letzterFaden
@@ -797,6 +873,8 @@ class WeckwortDienst : Service() {
                 erkenner = null
                 runCatching { phrasenErkenner?.close() }
                 phrasenErkenner = null
+                runCatching { claudeErkenner?.close() }
+                claudeErkenner = null
                 runCatching { sprecherErkenner?.close() }
                 sprecherErkenner = null
                 runCatching { vad?.close() }
@@ -834,7 +912,11 @@ class WeckwortDienst : Service() {
             )
             return NotificationCompat.Builder(context, KANAL)
                 .setSmallIcon(R.drawable.ic_stat_jarvis)
-                .setContentTitle("Jarvis hört auf „$wort“")
+                .setContentTitle(when {
+                    !e.claudeWeckwort -> "Jarvis hört auf „$wort“"
+                    e.weckwortAn -> "Jarvis hört auf „$wort“ und „Hey Claude“"
+                    else -> "Jarvis hört auf „Hey Claude“"
+                })
                 .setContentText("Einstellen unter Einstellungen → Benachrichtigungen")
                 .setOngoing(!minimiert)
                 .setSilent(true)
@@ -914,13 +996,17 @@ class WeckwortDienst : Service() {
         /** Ringpuffer 2,5 s; davon gehen die letzten 2,2 s (das Weckwort samt Rand) in den Stimm-Fingerabdruck. */
         private const val RING_WERTE = WeckwortErkenner.ABTASTRATE * 5 / 2
         private const val TON_WERTE = WeckwortErkenner.ABTASTRATE * 22 / 10
+        private const val AKTION_CLAUDE = "de.frank.jarvis.weckwort.CLAUDE"
+        fun claudeStarten(context: Context) {
+            context.startService(Intent(context, WeckwortDienst::class.java).setAction(AKTION_CLAUDE))
+        }
         private const val AKTION_NEU_LADEN = "de.frank.jarvis.weckwort.NEU_LADEN"
         private const val AKTION_NEU_STARTEN = "de.frank.jarvis.weckwort.NEU_STARTEN"
 
         /** Neuer Durchgang ohne neu geladene Modelle (für den Diagnose-Mitschnitt). */
         fun neuStarten(context: Context) {
             val app = context.applicationContext
-            if (!laeuft || !Einstellungen.get(app).weckwortAn || !mikrofonErlaubt(app)) return
+            if (!laeuft || !Einstellungen.get(app).weckdienstAn || !mikrofonErlaubt(app)) return
             runCatching { app.startService(Intent(app, WeckwortDienst::class.java).setAction(AKTION_NEU_STARTEN)) }
                 .onFailure { Log.w(TAG, "Neu starten nicht möglich", it) }
         }
@@ -928,7 +1014,7 @@ class WeckwortDienst : Service() {
         /** Weckwort, Phrase oder Empfindlichkeit geändert: Der laufende Dienst liest sie neu ein. Nur aus der sichtbaren App. */
         fun neuLaden(context: Context) {
             val app = context.applicationContext
-            if (!Einstellungen.get(app).weckwortAn || !mikrofonErlaubt(app)) return
+            if (!Einstellungen.get(app).weckdienstAn || !mikrofonErlaubt(app)) return
             runCatching { ContextCompat.startForegroundService(app, Intent(app, WeckwortDienst::class.java).setAction(AKTION_NEU_LADEN)) }
                 .onFailure { Log.w(TAG, "Neu laden nicht möglich", it) }
         }
@@ -960,7 +1046,7 @@ class WeckwortDienst : Service() {
         fun abgleichen(context: Context) {
             val app = context.applicationContext
             val absicht = Intent(app, WeckwortDienst::class.java)
-            if (Einstellungen.get(app).weckwortAn && mikrofonErlaubt(app)) {
+            if (Einstellungen.get(app).weckdienstAn && mikrofonErlaubt(app)) {
                 runCatching { ContextCompat.startForegroundService(app, absicht) }.onFailure { Log.w(TAG, "Start nicht möglich", it) }
             } else {
                 app.stopService(absicht)
@@ -973,7 +1059,7 @@ class WeckwortDienst : Service() {
          */
         fun nachNeustart(context: Context) {
             val app = context.applicationContext
-            if (!Einstellungen.get(app).weckwortAn || !mikrofonErlaubt(app)) return
+            if (!Einstellungen.get(app).weckdienstAn || !mikrofonErlaubt(app)) return
             val jetzt = SystemClock.elapsedRealtime()
             val unsichtbar = Build.VERSION.SDK_INT >= 29 && Settings.canDrawOverlays(app) && jetzt - zuletztUnsichtbar > 60_000
             if (unsichtbar) {
