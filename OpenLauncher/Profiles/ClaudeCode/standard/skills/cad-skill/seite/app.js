@@ -544,11 +544,67 @@ function druckAnzeigen() {
   eintrag("Drucker", a.drucker);
   eintrag("Material", a.material);
   eintrag("Druckprofil", a.druckprofil);
+  const w = z.stand?.wand;
+  if (w) eintrag("Außenwand", `${w.varianten.find((v) => v.id === w.variante)?.name || w.variante}, ${zahlText(w.dicke)} mm`);
   for (const [k, v] of Object.entries(a.einstellungen || {})) eintrag(NAMEN[k] || k, v === 1 || v === "1" ? "ja" : v === 0 || v === "0" ? "nein" : v);
   if (!a.drucker) dl.append(neu("dd", null, "Noch nicht gewählt."));
   const liste = $("gruende");
   liste.textContent = "";
   for (const g of Array.isArray(a.begruendung) ? a.begruendung : a.begruendung ? [a.begruendung] : []) liste.append(neu("li", null, g));
+}
+
+/** Auswahl der Außenwanddicke: drei Varianten per Klick, Millimeter je Variante änderbar. */
+function wandAnzeigen(erzwingen = false) {
+  const w = z.stand?.wand;
+  const karte = $("wandKarte");
+  karte.hidden = !w || !z.modul;
+  if (karte.hidden) return;
+  const box = $("wand");
+  // Nicht neu zeichnen, während Frank gerade eine Zahl eintippt.
+  if (!erzwingen && box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  box.textContent = "";
+  for (const v of w.varianten) {
+    const zeile = neu("div", `wahl${v.id === w.variante ? " gewaehlt" : ""}`);
+    const knopf = neu("button", null, v.name);
+    knopf.type = "button";
+    knopf.setAttribute("role", "radio");
+    knopf.setAttribute("aria-checked", String(v.id === w.variante));
+    knopf.addEventListener("click", () => wandSenden({ variante: v.id }));
+    const feld = neu("input");
+    feld.type = "text";
+    feld.inputMode = "decimal";
+    feld.value = zahlText(w.mm[v.id]);
+    feld.setAttribute("aria-label", `${v.name} in Millimetern`);
+    const uebernehmen = () => {
+      const n = zahlLesen(feld.value);
+      if (!Number.isFinite(n) || n < 0.3 || n > 30) {
+        feld.value = zahlText(w.mm[v.id]);
+        $("meldung").className = "fehler";
+        $("meldung").textContent = "Die Wanddicke muss zwischen 0,3 und 30 mm liegen.";
+        return;
+      }
+      if (n !== w.mm[v.id]) wandSenden({ mm: { ...w.mm, [v.id]: n } });
+    };
+    feld.addEventListener("change", uebernehmen);
+    feld.addEventListener("keydown", (e) => e.key === "Enter" && feld.blur());
+    zeile.append(knopf, feld, neu("span", null, "mm"));
+    box.append(zeile);
+  }
+}
+
+async function wandSenden(daten) {
+  try {
+    const r = await fetch("api/wand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ variante: z.stand.wand.variante, mm: z.stand.wand.mm, ...daten }) });
+    if (!r.ok) throw new Error();
+    z.stand = await r.json();
+    z.ergebnis = null;
+    druckAnzeigen();
+    wandAnzeigen(true);
+    statusAktualisieren();
+  } catch {
+    $("meldung").className = "fehler";
+    $("meldung").textContent = "Die Wanddicke konnte nicht gespeichert werden: Der Helfer antwortet nicht.";
+  }
 }
 
 function fotosAnzeigen() {
@@ -734,6 +790,7 @@ async function start() {
     $("fassung").textContent = `CAD Skill ${z.stand.skillVersion}`;
     await modellLaden();
     druckAnzeigen();
+    wandAnzeigen();
     fotosAnzeigen();
     jarvisAnzeigen();
     rechnen();
@@ -770,7 +827,10 @@ async function start() {
           statusAktualisieren();
         }
       }
-      if (auftragNeu) druckAnzeigen();
+      if (auftragNeu) {
+        druckAnzeigen();
+        wandAnzeigen();
+      }
       fotosAnzeigen();
       if (auftragNeu || warGetrennt) {
         if (auftragNeu) z.ergebnis = null;

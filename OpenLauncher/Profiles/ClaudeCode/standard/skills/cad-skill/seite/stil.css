@@ -196,3 +196,11 @@ footer {
   footer { position: sticky; bottom: 0; flex-direction: column; align-items: stretch; padding: 10px 12px 12px; }
   #senden { width: 100%; }
 }
+
+#wand { display: grid; gap: 8px; margin-bottom: 8px; }
+.wahl { display: flex; align-items: center; gap: 8px; border: 1px solid var(--linie); border-radius: 10px; padding: 6px 8px; background: var(--feld); }
+.wahl.gewaehlt { border-color: var(--akzent); box-shadow: 0 0 0 1px var(--akzent); }
+.wahl button { flex: 1; text-align: left; font: inherit; color: var(--text); background: none; border: 0; padding: 6px 4px; cursor: pointer; }
+.wahl.gewaehlt button { font-weight: 600; }
+.wahl input { width: 4.6em; font: inherit; color: var(--text); background: var(--feld); border: 1px solid var(--linie); border-radius: 6px; padding: 4px 6px; text-align: right; }
+.wahl span { color: var(--leise); }

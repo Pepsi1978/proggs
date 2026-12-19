@@ -10,7 +10,7 @@ import { eingabenFuer, istAbgeleitet, linienLaenge, linienVon, modellBauen, wert
 import { vorschauPng } from "./lib/bild.mjs";
 import { dreimf } from "./lib/dreimf.mjs";
 import { auftragLesen, geometrie, kurzname, modellLaden, netzDateien, projektOrdner, werteLesen } from "./lib/projekt.mjs";
-import { bettAus, cli, einstellungenErzeugen, neuesteFassung, version } from "./lib/prusa.mjs";
+import { bettAus, cli, einstellungenErzeugen, neuesteFassung, version, wandAus } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const schalter = new Set(args.filter((a) => a.startsWith("--")));
@@ -140,6 +140,8 @@ try {
       const extra = Object.entries(auftrag.einstellungen || {}).map(([k, v]) => `${k} = ${v}`);
       if (extra.length) zeile(`  eigene Werte: ${extra.join(", ")}`);
       const w = cfg.werte;
+      const wd = wandAus(auftrag);
+      zeile(`  WAND: ${wd.variante.replace("_", " ").replace("duenn", "dünn")} ${zahlText(wd.dicke)} mm → ${w.get("perimeters")} Wände, Ober- und Unterseite mindestens ${zahlText(wd.dicke)} mm`);
       zeile(`  REGEL: Außenhaut ${w.get("layer_height")} mm, Füllung ${w.get("fill_pattern")} ${w.get("fill_density")}, kombiniert über ${w.get("infill_every_layers")} Schichten (so dick wie die Düse erlaubt)`);
       if (cfg.ueberschrieben?.length) hinweise.push(`Die feste Druckregel hat Werte aus auftrag.json überschrieben (${cfg.ueberschrieben.join(", ")}). Gedruckt wird mit den neuen Werten; einstellungen und begruendung in auftrag.json daran anpassen.`);
       const fassung = await version();

@@ -15,7 +15,7 @@ import { abgleichStarten, hatDruckerId } from "./lib/abgleich.mjs";
 import { jarvis, jarvisAdresse } from "./lib/jarvis.mjs";
 import { druckdatei } from "./lib/druckdatei.mjs";
 import { auftragLesen, dateiStand, modellLaden, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
-import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen, PROJEKTE } from "./lib/prusa.mjs";
+import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen, PROJEKTE, WAND_VARIANTEN, wandAus, wandVorgabenSpeichern } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const schalter = new Set(args.filter((a) => a.startsWith("--")));
@@ -239,7 +239,29 @@ function helfer() {
       fernZaehler,
       jarvis: (({ aktiv, verbunden, meldung, zeit }) => ({ aktiv, verbunden, meldung, zeit }))(abgleich.zustand()),
       fotos: fotos(),
+      wand: { ...wandAus(auftrag), varianten: WAND_VARIANTEN.map(({ id, name }) => ({ id, name })) },
     };
+  };
+
+  /** Speichert die auf der Seite gewählte Außenwand in auftrag.json und merkt geänderte Millimeterwerte für alle Projekte. */
+  const wandSpeichern = (d) => {
+    const datei = path.join(ordner, "auftrag.json");
+    let auftrag = {};
+    if (fs.existsSync(datei)) {
+      auftrag = JSON.parse(fs.readFileSync(datei, "utf8"));
+      if (!auftrag || typeof auftrag !== "object" || Array.isArray(auftrag)) throw new Error("auftrag.json enthält kein Objekt.");
+    }
+    const alt = wandAus(auftrag);
+    const mm = { ...alt.mm };
+    for (const v of WAND_VARIANTEN) {
+      const n = Number(String(d?.mm?.[v.id] ?? "").replace(",", "."));
+      if (Number.isFinite(n) && n >= 0.3 && n <= 30) mm[v.id] = Math.round(n * 100) / 100;
+    }
+    const variante = WAND_VARIANTEN.some((v) => v.id === d?.variante) ? d.variante : alt.variante;
+    wandVorgabenSpeichern(mm);
+    jsonSchreiben(datei, { ...auftrag, wand: { variante, mm } });
+    letzteAenderung = Date.now();
+    abgleichPlanen(2500); // die neue Druckdatei geht auch an Jarvis
   };
 
   const werteSpeichern = (d) => {
@@ -318,6 +340,10 @@ function helfer() {
           werteSpeichern(JSON.parse(roh.toString("utf8")));
           abgleichPlanen(2500); // kurz warten, bis die Eingabe fertig ist, dann an Jarvis weitergeben
           return antwort(res, 200, { ok: true });
+        }
+        if (pfad === "api/wand") {
+          wandSpeichern(JSON.parse(roh.toString("utf8")));
+          return antwort(res, 200, await standDaten());
         }
         if (pfad === "api/abgleich") {
           // Vor der Übergabe an PrusaSlicer (und beim Start): jetzt holen, was im Handy eingetragen wurde.

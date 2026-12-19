@@ -49,7 +49,16 @@ Gibt es für die gewählte Höhe kein Druckprofil der eingebauten Düse, nimm di
 
 Anlass: Beim Elefanten-Brillenhalter (0,10 mm, Lightning 8 %) wurde eine Ebene fehlerhaft, weil die innere Struktur zu dünn und schwach war. `pruefen.mjs` zeigt die wirksamen Werte in der Zeile `REGEL:`, mit `--slicen` misst es in `GEMESSEN:` die echte Dicke von Außenwand und Füllung im G-Code und meldet einen FEHLER, wenn die Kombination nicht greift. Fehlt nach einem PrusaSlicer-Update ein Schlüssel der Regel, bricht der Skill mit einem FEHLER ab, statt still falsch zu drucken; die Zeile `PRUSASLICER:` nennt die installierte und die neueste Fassung.
 
-Wände (Perimeter) bleiben in der feinen Schichthöhe, das geht nicht anders. Deshalb bei Deko und Optik nur `perimeters: 2`.
+## Außenwanddicke (Frank wählt, der Code setzt)
+
+Drei Varianten: sehr dünn, normal, dick (für Teile, die stabiler sein müssen). Die Millimeter je Variante stehen in `~/.cad-skill/wanddicke.json` (Werkswerte 0,8 / 1,6 / 5 mm), `profile.mjs` nennt sie in der Zeile WANDDICKE. Frank wählt in den Rückfragen und jederzeit auf der Seite (Karte „Außenwand“), dort kann er auch die Millimeter aller drei Varianten ändern; geänderte Werte gelten dann für alle Projekte.
+
+In `auftrag.json` steht `"wand": { "variante": "normal" }`, die Seite ergänzt `mm`. `wandAnwenden` in `scripts/lib/prusa.mjs` setzt daraus bei jedem Druck:
+
+- `perimeters`: so viele Wände, dass ihre Gesamtbreite der Dicke am nächsten kommt (aus Düse, Extrusionsbreiten und Schichthöhe), mindestens 1;
+- `top_solid_min_thickness` und `bottom_solid_min_thickness` = dieselbe Dicke, damit Ober- und Unterseite genauso stark sind.
+
+Die Schichthöhe bleibt davon unberührt: Wände und Oberflächen druckt PrusaSlicer immer in der gewählten feinen Höhe, die Füllung innen nach der festen Druckregel oben. `perimeters` daher nie in `einstellungen` eintragen; die Wanddicke geht vor.
 
 ## Infill nach Zweck (nie fragen)
 
@@ -57,7 +66,7 @@ Wände (Perimeter) bleiben in der feinen Schichthöhe, das geht nicht anders. De
 |---|---|---|
 | Deko, Figur, Halter ohne nennenswerte Last (Brillenhalter, Vase, Schild) | `gyroid` | `"15%"` |
 | Leichte Last (Haken für Schlüssel, Kabelhalter) | `gyroid` | `"20%"` |
-| Mittlere bis hohe Last | `gyroid` | `"25%"` bis `"40%"`, dazu mehr Wände |
+| Mittlere bis hohe Last | `gyroid` | `"25%"` bis `"40%"`, dazu Außenwand „dick“ |
 
 Nie unter 15 % und nie `lightning`: Der Code würde es ohnehin überschreiben, also gleich richtig eintragen, damit `begruendung` stimmt.
 
@@ -69,10 +78,10 @@ Die Schichthöhe steht schon fest (Außenhaut). Gibt es das genannte Profil in d
 
 | Schwerpunkt | Profil in der gewählten Höhe | Eigene Werte in `einstellungen` |
 |---|---|---|
-| Passgenauigkeit | STRUCTURAL, sonst BALANCED, sonst FAST DETAIL | `perimeters: 3`; Spiel im Modell, nicht im Slicer |
-| Optik, feine Oberfläche | FAST DETAIL, sonst BALANCED | `seam_position: "rear"`, `perimeters: 2`; bei großer ebener Oberseite `ironing: 1` |
-| Stabilität | STRUCTURAL, sonst BALANCED, sonst FAST DETAIL | `perimeters: 4`, `fill_density: "30%"` bis `"40%"`, `fill_pattern: "gyroid"`, `top_solid_layers` und `bottom_solid_layers: 5` |
-| Tempo | SPEED, sonst DRAFT, sonst BALANCED, sonst FAST DETAIL | `perimeters: 2`; Infill nach Zweck |
+| Passgenauigkeit | STRUCTURAL, sonst BALANCED, sonst FAST DETAIL | Spiel im Modell, nicht im Slicer |
+| Optik, feine Oberfläche | FAST DETAIL, sonst BALANCED | `seam_position: "rear"`; bei großer ebener Oberseite `ironing: 1` |
+| Stabilität | STRUCTURAL, sonst BALANCED, sonst FAST DETAIL | Außenwand „dick“ empfehlen, `fill_density: "30%"` bis `"40%"`, `fill_pattern: "gyroid"` |
+| Tempo | SPEED, sonst DRAFT, sonst BALANCED, sonst FAST DETAIL | Infill nach Zweck |
 
 Stützen:
 
@@ -99,7 +108,8 @@ Nur Werte eintragen, die vom Profil abweichen sollen. Was das Profil schon richt
   "drucker": "Prusa CORE One HF0.4 nozzle",
   "druckprofil": "0.20mm STRUCTURAL @COREONE 0.4",
   "material": "Prusament PETG @COREONE HF0.4",
-  "einstellungen": { "perimeters": 3, "fill_pattern": "gyroid", "fill_density": "20%", "support_material": 0 },
+  "wand": { "variante": "normal" },
+  "einstellungen": { "fill_pattern": "gyroid", "fill_density": "20%", "support_material": 0 },
   "begruendung": [
     "PETG, weil das Teil am Fenster Wärme abbekommt.",
     "0,20 mm STRUCTURAL: maßhaltig, Druckzeit etwa 40 Minuten."

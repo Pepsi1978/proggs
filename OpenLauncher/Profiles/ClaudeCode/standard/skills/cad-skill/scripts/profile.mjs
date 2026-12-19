@@ -14,7 +14,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { connectLesen, dueseAus, filamentprofilFuer, nichtDruckbar } from "./lib/connect.mjs";
-import { datenordner, druckerModelle, einstellungenErzeugen, jsonLesen, jsonSchreiben, MERKORDNER, profileFuer, version } from "./lib/prusa.mjs";
+import { datenordner, druckerModelle, einstellungenErzeugen, jsonLesen, jsonSchreiben, MERKORDNER, profileFuer, version, WAND_VARIANTEN, wandVorgaben } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const nach = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -71,6 +71,8 @@ try {
   }
   const duese = nach("--duese") || gemerkt.duese;
   console.log(`PRUSASLICER: ${await version()}  ·  DRUCKER: ${modell.name.replace("&&", "&")}`);
+  const wandMm = wandVorgaben();
+  console.log(`WANDDICKE: ${WAND_VARIANTEN.map((v) => `${v.name} ${String(wandMm[v.id]).replace(".", ",")} mm`).join(" · ")}  (für die Frage „Wie dick soll die Außenwand werden?“)`);
   if (connect) {
     const stand = connect.stand ? new Date(connect.stand).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "";
     const quelle = connect.frisch ? `Prusa Connect, eben gelesen` : connect.stand ? `Prusa Connect, Stand vom ${stand}; frisch nicht lesbar: ${connect.grund}` : `Prusa Connect nicht erreichbar: ${connect.grund}`;

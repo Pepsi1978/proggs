@@ -141,7 +141,7 @@ const GESPERRT = /gcode|post_process|_settings_id$|^inherits|^compatible_|^print
  * Erzeugt die vollständigen Einstellungen aus drei Profilnamen und setzt einzelne Werte darüber.
  * Nur Schlüssel, die es in diesen Profilen wirklich gibt, werden angenommen.
  */
-export async function einstellungenErzeugen({ drucker, druckprofil, material, einstellungen }) {
+export async function einstellungenErzeugen({ drucker, druckprofil, material, einstellungen, wand }) {
   const eigene = einstellungen == null ? {} : einstellungen;
   if (typeof eigene !== "object" || Array.isArray(eigene)) throw new Error("„einstellungen“ in auftrag.json muss eine Liste aus Schlüssel und Wert sein.");
   const gesperrt = Object.keys(eigene).filter((k) => GESPERRT.test(k));
@@ -171,11 +171,81 @@ export async function einstellungenErzeugen({ drucker, druckprofil, material, ei
   }
   text = zeilen.join("\n");
   const vorRegel = iniLesen(text);
+  text = wandAnwenden(text, wandAus({ wand }));
   text = druckregelAnwenden(text);
   const werte = iniLesen(text);
   // Werte aus auftrag.json, die die Druckregel überschrieben hat (für einen Hinweis an Frank).
   const ueberschrieben = Object.keys(eigene).filter((k) => vorRegel.get(k) !== werte.get(k)).map((k) => `${k} ${vorRegel.get(k)} → ${werte.get(k)}`);
   return { text, werte, ueberschrieben };
+}
+
+/** Die drei Wanddicken-Varianten in fester Reihenfolge, mit Anzeigenamen und Werkswert in mm. */
+export const WAND_VARIANTEN = [
+  { id: "sehr_duenn", name: "sehr dünn", mm: 0.8 },
+  { id: "normal", name: "normal", mm: 1.6 },
+  { id: "dick", name: "dick", mm: 5 },
+];
+const WAND_DATEI = () => path.join(MERKORDNER, "wanddicke.json");
+const wandMm = (v) => {
+  const n = Number(String(v).replace(",", "."));
+  return Number.isFinite(n) && n >= 0.3 && n <= 30 ? Math.round(n * 100) / 100 : null;
+};
+
+/** Franks gemerkte Millimeterwerte der drei Varianten (gelten für alle Projekte, auf der Seite änderbar). */
+export function wandVorgaben() {
+  const gemerkt = jsonLesen(WAND_DATEI(), {})?.mm || {};
+  return Object.fromEntries(WAND_VARIANTEN.map((v) => [v.id, wandMm(gemerkt[v.id]) ?? v.mm]));
+}
+
+/** Merkt neue Millimeterwerte für künftige Projekte. */
+export function wandVorgabenSpeichern(mm) {
+  const neu = { ...wandVorgaben() };
+  for (const v of WAND_VARIANTEN) if (wandMm(mm?.[v.id]) != null) neu[v.id] = wandMm(mm[v.id]);
+  jsonSchreiben(WAND_DATEI(), { mm: neu, stand: new Date().toISOString() });
+  return neu;
+}
+
+/**
+ * Gewählte Außenwand eines Auftrags: { variante, mm (alle drei), dicke }. Ohne Wahl gilt „normal“;
+ * Millimeterwerte aus auftrag.json gehen den gemerkten vor, fehlende kommen aus den gemerkten.
+ */
+export function wandAus(auftrag) {
+  const w = auftrag?.wand && typeof auftrag.wand === "object" ? auftrag.wand : {};
+  const vorgaben = wandVorgaben();
+  const mm = Object.fromEntries(WAND_VARIANTEN.map((v) => [v.id, wandMm(w.mm?.[v.id]) ?? vorgaben[v.id]]));
+  const variante = WAND_VARIANTEN.some((v) => v.id === w.variante) ? w.variante : "normal";
+  return { variante, mm, dicke: mm[variante] };
+}
+
+/** Breite einer Extrusion in mm aus PrusaSlicer-Angaben („0“ = automatisch, „112.5%“ = vom Düsendurchmesser). */
+function breite(wert, duese) {
+  const t = String(wert ?? "").trim();
+  if (t.endsWith("%")) return (parseFloat(t) / 100) * duese || 1.125 * duese;
+  const n = Number(t);
+  return n > 0 ? n : 1.125 * duese;
+}
+
+/**
+ * Setzt die gewählte Außenwanddicke: Anzahl der Wände (Perimeter) so, dass ihre Summe der Dicke am nächsten kommt,
+ * und dieselbe Dicke als Mindeststärke für Ober- und Unterseite. Die Schichthöhe bleibt unberührt.
+ */
+export function wandAnwenden(text, wand) {
+  const werte = iniLesen(text);
+  for (const k of ["perimeters", "top_solid_min_thickness", "bottom_solid_min_thickness"])
+    if (!werte.has(k)) throw new Error(`Außenwand: Die Einstellung ${k} gibt es in der installierten PrusaSlicer-Fassung nicht mehr. scripts/lib/prusa.mjs (wandAnwenden) anpassen.`);
+  const duese = Math.min(...String(werte.get("nozzle_diameter") || "0.4").split(",").map(Number).filter((n) => n > 0)) || 0.4;
+  const schicht = Number(werte.get("layer_height")) || 0.2;
+  const aussen = breite(werte.get("external_perimeter_extrusion_width"), duese);
+  // Abstand benachbarter Wände: Breite minus die Überlappung der abgerundeten Ränder.
+  const abstand = breite(werte.get("perimeter_extrusion_width"), duese) - schicht * (1 - Math.PI / 4);
+  const anzahl = Math.max(1, 1 + Math.round((wand.dicke - aussen) / abstand));
+  const setzen = { perimeters: String(anzahl), top_solid_min_thickness: String(wand.dicke), bottom_solid_min_thickness: String(wand.dicke) };
+  const zeilen = text.split("\n");
+  for (const [k, v] of Object.entries(setzen)) {
+    const i = zeilen.findIndex((z) => z.startsWith(`${k} = `) || z === `${k} =`);
+    zeilen[i] = `${k} = ${v}`;
+  }
+  return zeilen.join("\n");
 }
 
 /** Kleinste erlaubte Füllung in Prozent (Franks feste Regel). */
