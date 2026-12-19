@@ -85,8 +85,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             "und zwar sofort: Frag Frank vorher nie um Erlaubnis oder Bestätigung und lies ihm den Auftrag nicht zur Freigabe vor (Franks Regel vom 19.12.2026, wie bei Nachträgen). " +
             "Nennt Frank dabei ein Modell (etwa „GPT-6.3 Astra“, „Kimi K3“), einen Effort, ein Profil, einen Modus oder ein CLI (Claude Code, Codex, OpenCode, Kimi CLI, Antigravity), " +
             "gib genau das in modell, effort, profil, modus und cli mit und lass Fehlendes weg; Jarvis prüft es gegen OpenLauncher und fragt bei Unklarem zurück. " +
-            "Den Auftrag schreibst du nach den Regeln am Feld auftrag. Frag nie nach der App: Nennt Frank keine (etwa bei einem Test), lass app weg; die Modellwahl kommt trotzdem und der Auftrag geht so an den Programmierer. " +
-            "Hast du selbst die Übergabe an den Programmierer vorgeschlagen und Frank stimmt zu, setze vorschlag=true: Dann startet Jarvis ohne Modellwahl mit Opus 5.5 und den Standardvorgaben. Programmiere nie selbst im Gespräch."
+            "Den Auftrag schreibst du nach den Regeln am Feld auftrag. Frag nie nach der App: Nennt Frank keine (etwa bei einem Test), lass app weg; der Auftrag geht so an den Programmierer. " +
+            "Frag nie nach dem Modell: Nennt Frank keins, lass modell weg; Jarvis startet dann sofort mit dem neuesten Claude Opus (Franks Regel vom 19.12.2026). Nennt Frank ausdrücklich ein Modell, gilt seines. " +
+            "Hast du selbst die Übergabe an den Programmierer vorgeschlagen und Frank stimmt zu, setze vorschlag=true: Dann startet Jarvis mit dem neuesten Claude Opus und den Standardvorgaben. Programmiere nie selbst im Gespräch."
 
     private val app = context.applicationContext
     private val e get() = Einstellungen.get(app)
@@ -467,8 +468,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "(etwa zehn bis zwanzig Minuten, dann meldet UpdateStation die neue Version). Es findet die App in Franks Repo und programmiert die Änderung. Dieser Aufruf kehrt sofort zurück. Die Sitzung kennt nur den Auftragstext (Regeln am Feld auftrag). " +
                     "Franks Programmierregeln sind nur für dich: Richte den Auftrag nach ihnen aus " +
                     "(im Plugin vorher mit jarvis_gemerktes_lesen lesen), schreibe ihren Text aber nicht hinein; Jarvis hängt sie nicht an. Ein fertiger Auftrag vom Agenten Code-Analyse oder aus repo_lesen kann unverändert hinein. " +
-                    "Frag nie nach der App: Nennt Frank keine eindeutige (etwa bei einem Test), lass app weg; der Auftrag geht trotzdem raus, die Modellwahl kommt wie immer. Ausnahme (Franks Regel vom 11.12.2026): Hast du selbst die Übergabe " +
-                    "an den Programmierer vorgeschlagen und Frank stimmt zu, setze vorschlag=true; dann startet Jarvis ohne Modellwahl mit Claude Opus 5.5 und allen Standardvorgaben. Jeder Aufruf ist ein NEUER Auftrag mit eigener Sitzung, auch wenn zur selben App oder zum selben " +
+                    "Frag nie nach der App: Nennt Frank keine eindeutige (etwa bei einem Test), lass app weg; der Auftrag geht trotzdem raus. Frag auch nie nach dem Modell: Nennt Frank keins, lass modell weg; " +
+                    "dann startet Jarvis sofort mit dem neuesten Claude Opus und allen Standardvorgaben (Franks Regel vom 19.12.2026); nennt er ausdrücklich ein Modell, gilt seines. Hast du selbst die Übergabe " +
+                    "an den Programmierer vorgeschlagen und Frank stimmt zu, setze vorschlag=true (ebenfalls Opus mit allen Standardvorgaben). Jeder Aufruf ist ein NEUER Auftrag mit eigener Sitzung, auch wenn zur selben App oder zum selben " +
                     "Thema schon einer läuft oder gerade fertig wurde; er hängt sich nie an einen alten. Hat das Gespräch schon einen Auftrag, bekommt der neue eine eigene, " +
                     "getrennte Jarvis-Session. In eine bestehende Sitzung geht ein Wunsch nur, wenn Frank einen Nachtrag dorthin ansagt oder einem Vorschlag dazu zustimmt (programmier_nachtrag) " +
                     "oder den Programmierer der geöffneten Session direkt anspricht („sag ihm, er soll …“: programmierer_sprechen); " +
@@ -488,13 +490,13 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "ziel" to text("Nur wenn Frank es ausdrücklich sagt: mac, windows (HP-Laptop) oder power (Power-PC) für genau diesen Rechner, pc (erster erreichbarer davon nach Franks Reihenfolge), " +
                         "server (Hostinger-Server) oder cloud. Vorgabe automatisch (Reihenfolge aus den Einstellungen, zuletzt die Cloud).", listOf("automatisch", "mac", "windows", "power", "pc", "server", "cloud")),
                     "vorschlag" to schalter("true nur, wenn du (Jarvis) diesen Programmierauftrag selbst vorgeschlagen hast (etwa „Soll ich das an den Programmierer übergeben?“) " +
-                        "und Frank gerade zugestimmt hat. Dann startet er ohne Modellwahl mit Claude Opus 5.5 und den Standardvorgaben (modell, cli, effort, profil, modus weglassen). " +
+                        "und Frank gerade zugestimmt hat. Dann startet er mit dem neuesten Claude Opus und den Standardvorgaben (modell, cli, effort, profil, modus weglassen). " +
                         "Bei Franks eigenem, direktem Auftrag weglassen. Nennt Frank selbst ein Modell, gilt seines."),
                     "neu" to schalter("true, wenn Frank ausdrücklich eine neue, getrennte Session will: Der Auftrag bekommt dann in jedem Fall eine eigene Jarvis-Session. Vorgabe false."),
-                    "modell" to text("Nur wenn Frank es gewählt oder gesagt hat: opus (Claude Opus 5.5, wie bisher) oder sol (Sol 6.2: am Windows-PC im Codex CLI, " +
+                    "modell" to text("Nur wenn Frank es gewählt oder gesagt hat: opus (das neueste Claude Opus, Standard) oder sol (Sol 6.2: am Windows-PC im Codex CLI, " +
                         "ist er aus, in Codex Cloud). Nennt Frank ein anderes Modell aus dem OpenLauncher-Angebot (etwa „GPT-6.3 Astra“, „Kimi K3“, „Claude Fable 5.2“, " +
                         "„Gemini 4 Neon“) oder zu Opus/Sol Effort, Profil, Modus oder ein anderes CLI: dessen Namen so, wie Frank ihn sagt; Jarvis prüft ihn gegen " +
-                        "OpenLauncher und startet genau dieses Modell am Vorrangrechner (Mac, Windows-PC oder Power-PC), ohne Frage nach Opus oder Sol. Weglassen: Jarvis fragt Frank per Knopf."),
+                        "OpenLauncher und startet genau dieses Modell am Vorrangrechner (Mac, Windows-PC oder Power-PC), ohne Frage nach Opus oder Sol. Weglassen: Jarvis startet sofort mit dem neuesten Claude Opus, ohne Frage."),
                     "effort" to text("Nur wenn Frank ihn nennt: low, medium, high, xhigh, max oder ultra (auch „hoch“, „mittel“, „maximal“). Weglassen: high."),
                     "profil" to text("Nur wenn Frank es nennt: minimal, standard oder strikt. Weglassen: minimal."),
                     "modus" to text("Nur wenn Frank ihn nennt: frei, schnell, normal oder gruendlich. Weglassen: schnell."),
@@ -576,8 +578,6 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     }
                 // Kennung der Runde (Franks Nachricht an ihrer Stelle im Gespräch): Ein zweiter Aufruf in derselben Runde startet nichts doppelt.
                 val vorschlagRunde = "${worte?.frage ?: -1}|$aktuell"
-                val vorschlagLaufend = if (jarvisVorschlag && gespraech.isNotEmpty()) vorschlagStarts[gespraech]
-                    ?.takeIf { it.runde == vorschlagRunde && System.currentTimeMillis() - it.zeit < KNOPF_FRIST_MS } else null
                 if (jarvisVorschlag) {
                     a.put("modell", MODELL_OPUS)
                     listOf("cli", "effort", "profil", "modus", "review", "review_umfang", "tablet").forEach { a.remove(it) }
@@ -585,23 +585,23 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     if (!ausChatGpt && !Regex("(?i)\\b(mac|windows|laptop|power|server|cloud|rechner|pc)\\b").containsMatchIn(worte?.text.orEmpty())) a.remove("ziel")
                     Logbuch.aktion("Programmierauftrag: Jarvis-Vorschlag bestätigt", "startet ohne Modellwahl mit Opus 5.5")
                 }
-                val modell = when {
+                val offeneModellKarte = offeneWahlen.values.any { it.gespraech == gespraech && it.stufe == STUFE_MODELL }
+                val modellRoh = when {
                     jarvisVorschlag -> MODELL_OPUS
                     knopfModell != null -> knopfModell
                     ausChatGpt || gespraech.isEmpty() -> modellWert
                     // Der Einstieg nennt das Modell selbst; zählte das als Antwort, schlösse ein erneuter Aufruf die Ausweg-Karte nach einem Fehlstart.
                     ProgrammiererVorlage.modell(aktuell) != null -> ""
-                    offeneWahlen.values.any { it.gespraech == gespraech && it.stufe == STUFE_MODELL } ->
+                    offeneModellKarte ->
                         modellAusAntwort(worte?.aktuell).ifEmpty { modellWert.takeIf { modellGenannt(worte?.aktuell.orEmpty()) }.orEmpty() }
-                    else -> ""
+                    // Franks Regel vom 19.12.2026: Ein Modell gilt in der App, wenn Franks eigene Worte es nennen (etwa „mit Sol“).
+                    else -> modellWert.takeIf { it.isNotEmpty() && modellGenannt(aktuell) }.orEmpty()
                 }
-                val cli = when (a.optString("cli").trim().lowercase()) { CLI_OPENCODE -> CLI_OPENCODE; CLI_CODEX -> CLI_CODEX; else -> "" }
                 // Der CAD Skill braucht PrusaSlicer: nur Mac, Windows-PC oder Power-PC, nie der Hostinger-Server oder die Cloud.
                 val ziel = a.optString("ziel").lowercase().let { z -> if (HandyUse.druckerAuftrag(auftrag) && z !in listOf("mac", "windows", "power", "pc")) "pc" else z }
                 // Früher lehnte Jarvis hier ab, sobald zum Gespräch oder zur App schon ein Auftrag lief, und schickte das Modell zu
                 // programmier_nachtrag: So landeten neue Wünsche ungefragt als Nachtrag in alten Sitzungen. Jetzt ist jeder Aufruf
                 // ein neuer Auftrag mit eigener Sitzung (siehe NachtragsRegel.eigenesGespraech).
-                val wahl = zieleFuerAuftrag(auftrag, ziel, modell, cli)
                 val neu = a.optBoolean("neu")
                 // Über den Menüpunkt „Programmierer“ ist es ausdrücklich ein neuer Auftrag: dann nie „schon per Knopf gestartet“.
                 // Ruft das Modell nach einem Start mit vorgewähltem Modell in derselben Runde noch einmal auf (auch mit neu=true), gibt es keinen zweiten Auftrag.
@@ -626,6 +626,19 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     ZUSATZ_FELDER.forEach { a.remove(it) }
                     katalogWahl(a, ausChatGpt, katalogWorte, worte?.angebot)
                 } else ersterKatalog
+                // Franks Regel vom 19.12.2026: Nennt Frank kein Modell, startet jeder neue Auftrag (Jarvis, Claude, ChatGPT) sofort mit dem
+                // neuesten Claude Opus, ohne Modellkarte und ohne Rückfrage. Die Karte bleibt nur als Ausweg nach einem Fehlstart (eine Karte
+                // zu dieser Runde ist offen, ein Modell aus dem OpenLauncher-Angebot ist genannt, der Einstieg nennt das Modell selbst oder Frank antwortet kurz auf eine offene Modellkarte).
+                val standardOpus = modellRoh.isEmpty() && katalog == null && knopf == null && reviewSprache == null && !karteZurRunde && ProgrammiererVorlage.modell(aktuell) == null &&
+                    !(offeneModellKarte && aktuell.length <= 60)
+                if (standardOpus) Logbuch.aktion("Programmierauftrag: kein Modell genannt", "startet ohne Modellwahl mit dem neuesten Claude Opus")
+                val modell = if (standardOpus) MODELL_OPUS else modellRoh
+                val cli = if (standardOpus) "" else when (a.optString("cli").trim().lowercase()) { CLI_OPENCODE -> CLI_OPENCODE; CLI_CODEX -> CLI_CODEX; else -> "" }
+                // Opus ohne Karte (Jarvis-Vorschlag oder Standard): Ein zweiter Aufruf in derselben Runde startet nichts doppelt.
+                val ohneKarte = jarvisVorschlag || standardOpus
+                val vorschlagLaufend = if (ohneKarte && gespraech.isNotEmpty()) vorschlagStarts[gespraech]
+                    ?.takeIf { it.runde == vorschlagRunde && System.currentTimeMillis() - it.zeit < KNOPF_FRIST_MS } else null
+                val wahl = zieleFuerAuftrag(auftrag, ziel, modell, cli)
                 // Die Vorwahl startet auf jeden Fall; nur die Zusatzangaben entfallen, und Frank erfährt das.
                 if (ersterKatalog is Ergebnis && vorwahl != null && freieAngabe == null && (festModell == null || katalog is OpenLauncherKatalog.Wahl)) ProgrammierChat.poste(app, gespraech, "⚠️ Zusatzangaben wie Effort oder Profil ließen sich nicht übernehmen; der Auftrag startet mit den Standardwerten.", ProgrammierChat.ART_STATUS)
 
@@ -687,9 +700,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     auftrag.length < 20 -> Ergebnis("Der Auftrag ist zu knapp. Formuliere ihn vollständig aus.", fehler = true)
                     // Frank hat eben per Knopf gewählt und der Auftrag läuft; schiebt er gleich danach etwas nach, ruft das Modell
                     // programmieren oft noch einmal auf: dann weder die Modellfrage ein zweites Mal noch ein doppelter Auftrag.
-                    vorschlagLaufend != null -> Ergebnis("Schon gestartet: Frank hat deinem Vorschlag zugestimmt, der Auftrag für ${vorschlagLaufend.app} " +
-                        "(Nummer ${vorschlagLaufend.nummer}) läuft bereits mit Opus 5.5. Starte nichts neu und frag nicht nach dem Modell; sag Frank in einem kurzen Satz, dass er läuft.")
-                    knopf != null && !jarvisVorschlag -> schonPerKnopfGestartet(knopf)
+                    vorschlagLaufend != null -> Ergebnis("Schon gestartet: Der Auftrag für ${vorschlagLaufend.app} " +
+                        "(Nummer ${vorschlagLaufend.nummer}) läuft bereits mit Claude Opus. Starte nichts neu und frag nicht nach dem Modell; sag Frank in einem kurzen Satz, dass er läuft.")
+                    knopf != null && !ohneKarte -> schonPerKnopfGestartet(knopf)
                     katalog is Ergebnis && vorwahl == null -> katalog
                     freieAngabe != null && katalog is Ergebnis -> ausweg(katalog)
                     HandyUse.nurRechner(auftrag) && ziel == "cloud" -> ausweg(Ergebnis(HandyUse.nichtInCloud(auftrag), fehler = true))
@@ -740,9 +753,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                             if (knopfModell == null && (!ergebnis.fehler || ergebnis.text.startsWith("Unklar"))) herkunft().second.takeIf { it.isNotEmpty() }?.let { wahlenSchliessen(it) }
                         }
                     }
-                    // Franks Wahl vom 24.10.2026: Ohne genanntes Modell kommen bei jedem Auftrag die Knöpfe, auch wenn Sol gerade nicht
-                    // erreichbar scheint (früher entfielen sie dann still, etwa wenn die PC-Abfrage länger als 4 s brauchte).
-                    // Scheitert das gewählte Modell, steht der Grund im Gespräch und die Knöpfe sind wieder offen.
+                    // Seit 19.12.2026 nur noch der Ausweg (siehe standardOpus): Scheitert das gewählte Modell, steht der Grund im Gespräch
+                    // und die Knöpfe sind wieder offen; ohne genanntes Modell startet sonst Opus.
                     modell.isEmpty() -> modellWahlAnbieten(appName, auftrag, a.optBoolean("review"), neu, ziel, worte?.aktuell.orEmpty())
                     wahl.isEmpty() -> ausweg(Ergebnis(fehltFuerAuftrag(auftrag, modell, cli), fehler = true))
                     // Danach bei Sol am Windows-PC: Codex CLI oder OpenCode CLI, bei Codex die Review-Frage (Codex kann nicht selbst fragen).
@@ -756,7 +768,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     else -> {
                         // Per Sprache gewählt: Die Knöpfe im selben Gespräch haben ausgedient (sonst startete ein Tipp ein zweites Mal).
                         // Ein Auftrag mit vorgewähltem Modell ist ein eigener: Karten älterer Aufträge bleiben offen.
-                        if (knopfModell == null && !jarvisVorschlag) herkunft().second.takeIf { it.isNotEmpty() }?.let { wahlenSchliessen(it) }
+                        if (knopfModell == null && !ohneKarte) herkunft().second.takeIf { it.isNotEmpty() }?.let { wahlenSchliessen(it) }
                         // OpenCode fragt am Ende selbst nach dem Review (wie Claude Code): dann nie eine REVIEW-Zeile im Auftrag.
                         starten(cli.ifEmpty { CLI_CODEX }) { nummer ->
                             withContext(ServerWahl(ziel) + AbschlussWahl(reviewUmfang(a).orEmpty(), a.opt("tablet") as? Boolean)) {
@@ -764,7 +776,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                                     modell.ifEmpty { MODELL_OPUS }, cli.ifEmpty { CLI_CODEX })
                             }.also { e ->
                                 // Ruft das Modell in derselben Runde noch einmal auf, gibt es keinen zweiten Auftrag (siehe knopfStartIn).
-                                if (jarvisVorschlag && gespraech.isNotEmpty() && (!e.fehler || e.text.startsWith("Unklar"))) {
+                                if (ohneKarte && gespraech.isNotEmpty() && (!e.fehler || e.text.startsWith("Unklar"))) {
                                     vorschlagStarts[gespraech] = KnopfStart(nummer, appName, MODELL_OPUS, CLI_CODEX, vorschlagRunde)
                                     // Offene Karten älterer Aufträge sähen sonst wie die Frage zu diesem aus (wie beim vorgewählten Modell).
                                     aeltereKartenZurueckstellen(gespraech)

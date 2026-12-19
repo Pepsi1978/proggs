@@ -4,7 +4,8 @@ import java.util.Locale
 
 /**
  * Franks Regel vom 11.12.2026: Schlägt Jarvis selbst die Übergabe an den Programmierer vor und stimmt Frank zu, startet der Auftrag
- * ohne Modellwahl mit Claude Opus 5.5 und den Standardvorgaben. Direkte Aufträge von Frank behalten die Knöpfe.
+ * ohne Modellwahl mit Claude Opus 5.5 und den Standardvorgaben. Seit 19.12.2026 starten auch direkte Aufträge ohne genanntes Modell
+ * mit dem neuesten Opus (siehe standardOpus in [ProgrammierFaehigkeit]); diese Regel entfernt zusätzlich die Angaben des Modells.
  * Entschieden wird am gespeicherten Gespräch (übersteht Neustart und Gesprächsmodell-Wechsel), nicht an der Deutung des Modells.
  * Im Zweifel KEIN: Dann kommt wie bisher die Karte, nie ein ungewollter Opus-Start.
  */
