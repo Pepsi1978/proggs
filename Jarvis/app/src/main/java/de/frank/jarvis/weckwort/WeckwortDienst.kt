@@ -589,11 +589,19 @@ class WeckwortDienst : Service() {
                         }
                     }
                     if (erkannt || claude.erkannt(block, boden)) {
-                        val passt = !Stimmprofil.stimmeAktiv || fingerabdruck()?.let { fp ->
+                        val stimme = if (mitStimme) fingerabdruck()?.let { fp ->
                             val dauer = spr?.letzteDauer
-                            Stimmprofil.pruefeStimme(fp, dauer, dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())?.ok
-                        } == true
-                        if (passt && an.compareAndSet(true, false)) {
+                            Stimmprofil.pruefeStimme(fp, dauer, dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())
+                        } else null
+                        // Franks Stimmproben stammen aus Rufen der Jarvis-Phrase. Bei „Hey Claude“ liegt er deutlich tiefer (19.12.2026:
+                        // 0,32 bis 0,43 statt Median 0,61 bei Jarvis) und scheiterte so an jedem Ruf. Hier nur klar fremde Stimmen abweisen.
+                        val passt = !mitStimme || (stimme != null && (stimme.ok || stimme.aehnlich >= CLAUDE_STIMM_BODEN))
+                        WeckwortProtokoll.treffer(this, "claude", null, null, if (passt) "gerufen" else "abgewiesen", stimme, mitStimme, claude.letzterTreffer)
+                        if (!passt) {
+                            Logbuch.system("Hey Claude abgewiesen", stimme?.let { "Stimme ${"%.2f".format(it.aehnlich)} unter ${"%.2f".format(CLAUDE_STIMM_BODEN)}" }
+                                ?: "zu wenig Sprache für die Stimmerkennung")
+                        } else if (an.compareAndSet(true, false)) {
+                            Logbuch.system("Hey Claude erkannt", stimme?.let { "Stimme ${"%.2f".format(it.aehnlich)}" } ?: "ohne Stimmprüfung")
                             bereich.launch { if (lauf === an) claudeRufen() }
                             break
                         }
@@ -788,7 +796,7 @@ class WeckwortDienst : Service() {
             if (Einstellungen.get(this).claudeAktiviert && !Weckwort.belegt.value &&
                 vorleser?.stand?.value?.zustand == VorleseZustand.AUS) {
                 ClaudeSprachchat.starten(this, perWort)
-            }
+            } else Logbuch.system("Hey Claude", "ohne Wirkung: Jarvis spricht oder hält das Mikrofon")
         } catch (abbruch: kotlinx.coroutines.CancellationException) {
             throw abbruch
         } catch (fehler: Exception) {
@@ -971,6 +979,8 @@ class WeckwortDienst : Service() {
         private const val VAD_MASKE = 0.3f
         /** Nachdruck: der zweite knappe Einzelruf binnen dieser Zeit, frühestens nach einer Fingerabdruck-Länge (eigener Ton). */
         private const val NACHDRUCK_MS = 10_000L
+        /** „Hey Claude“: Stimmwert, ab dem Frank gilt (sein Profil stammt aus der Jarvis-Phrase, Fremde liegen meist darunter). */
+        private const val CLAUDE_STIMM_BODEN = 0.30f
         private const val NACHDRUCK_ABSTAND_MS = 2_200L // = Länge von TON_WERTE (2,2 s)
         /** Aktivität der letzten 6 s (75 Blöcke); ab Block 28 (2,24 s) zurück liegt sie vor dem Fenster des Fingerabdrucks. */
         private const val AKTIV_BLOECKE = 75
