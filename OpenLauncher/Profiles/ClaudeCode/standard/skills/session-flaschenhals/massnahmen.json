@@ -1564,6 +1564,20 @@
         "mac",
         "linux"
       ]
+    },
+    {
+      "id": "M86",
+      "titel": "Vor dem Commit fremde gestagte Dateien ausschließen",
+      "datum": "2026-12-19T14:57",
+      "beleg": "Sitzung a293cfbb: git add (10 eigene Pfade) && git commit nahm die von einer parallelen Sitzung gestagte OpenLauncher/models.json mit und pushte sie",
+      "ort": [
+        "bugs/werkzeuge/git-parallele-sitzungen.md"
+      ],
+      "messbar": false,
+      "pruefung": "Von Hand: in späteren Sitzungen git log --stat auf Commits mit fremden Projektpfaden prüfen",
+      "ruecknahme": "Zeile „| 18 | `git add <eigene> && git commit -m …` im gemeinsamen Checkout“ in bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
+      "kosten": "1 Zeile in einer Bedarfsdatei",
+      "status": "aktiv"
     }
   ]
 }
