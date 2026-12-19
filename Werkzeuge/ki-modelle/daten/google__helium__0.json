@@ -18,12 +18,15 @@
  ],
  "hinzufuegen": true,
  "vorbild": "gemini-4-neon",
- "status": "in_arbeit",
+ "status": "erledigt",
  "bestaetigt": true,
  "host": "MacBook-Air-von-Frank",
- "zeit": "2026-12-19T14:52:55+01:00",
+ "zeit": "2026-12-19T15:02:30+01:00",
  "versuch": 1,
  "modell": "claude-opus-5-5[1m]",
  "manuell": true,
- "sitzungsHost": "MacBook-Air-von-Frank"
+ "sitzungsHost": "MacBook-Air-von-Frank",
+ "gemeldetVon": "MacBook-Air-von-Frank",
+ "reste": [],
+ "grund": ""
 }
