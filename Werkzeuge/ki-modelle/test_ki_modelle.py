@@ -138,11 +138,46 @@ class Abgleich(unittest.TestCase):
         self.assertEqual(astra["schluessel"], "openai__astra__6.4.json")
         self.assertEqual(neu[("kimi", "-pro")]["neuerSlug"], "kimi-k3.2-pro")
 
-    def test_neue_familie_ist_nur_hinweis(self):
-        kat = katalog_mit(openai=[eintrag("gpt-6.4-nova", name="GPT-6.4 Nova")])
+    def test_neue_familie_nur_bei_openrouter_ist_nur_hinweis(self):
+        kat = katalog_mit(openai=[eintrag("openai/gpt-6.4-nova", "OpenRouter", name="GPT-6.4 Nova")])
         lage = km.abgleich(MODELS, kat, [])
         self.assertEqual(lage["neu"], [])
         self.assertEqual(len(lage["hinweise"]), 1)
+
+    def test_neue_familie_beim_anbieter_wird_hinzugefuegt(self):
+        kat = katalog_mit(openai=[eintrag("gpt-6.4-nova", name="GPT-6.4 Nova")])
+        lage = km.abgleich(MODELS, kat, [])
+        self.assertEqual([(n["neuerSlug"], n["neuerName"], n["alteSlugs"]) for n in lage["neu"]], [("gpt-6.4-nova", "GPT Nova 6.4", [])])
+        self.assertTrue(lage["neu"][0]["hinzufuegen"])
+
+    def test_neues_modell_ohne_nummer_wird_hinzugefuegt_und_danach_aktuell(self):
+        heute = km.dt.date.today().isoformat()
+        kat = katalog_mit(google=[{"id": "gemini-helium", "name": "Gemini Helium", "quelle": "models.dev google", "datum": heute}])
+        lage = km.abgleich(MODELS, kat, [])
+        self.assertEqual([(n["neuerSlug"], n["neuerName"], n["schluessel"]) for n in lage["neu"]],
+                         [("gemini-helium", "Gemini Helium", "google__helium__0.json")])
+        text = km.auftrag_text(lage["neu"], "claude-opus-5-5[1m]", "abc")
+        self.assertIn("NEUES MODELL Gemini Helium", text)
+        self.assertIn("`gemini-4-argon`", text)
+        self.assertNotIn("{melden}", text)
+        self.assertNotIn('-E ""', text)
+        # Nach dem Einbau gilt die Familie als eingebaut und aktuell, nicht mehr als neu.
+        mit = json.loads(json.dumps(MODELS))
+        mit[3]["Models"].append({"Slug": "gemini-helium", "DisplayName": "Gemini Helium", "IsHidden": False})
+        self.assertEqual(km.abgleich(mit, kat, [])["neu"], [])
+        # Eine spätere Nummer derselben Familie ersetzt sie wie gewohnt.
+        kat2 = katalog_mit(google=[{"id": "gemini-helium-2", "name": "x", "quelle": "models.dev google", "datum": heute}])
+        neu = km.abgleich(mit, kat2, [])["neu"]
+        self.assertEqual([(n["alteSlugs"], n["neuerSlug"]) for n in neu], [(["gemini-helium"], "gemini-helium-2")])
+
+    def test_alte_oder_versteckte_neue_familie_wird_nicht_eingebaut(self):
+        kat = katalog_mit(google=[{"id": "gemini-boron", "name": "x", "quelle": "models.dev google", "datum": "2025-01-01"}])
+        self.assertEqual(km.abgleich(MODELS, kat, [])["neu"], [])
+        heute = km.dt.date.today().isoformat()
+        kat = katalog_mit(google=[{"id": "gemini-boron", "name": "x", "quelle": "models.dev google", "datum": heute}])
+        mit = json.loads(json.dumps(MODELS))
+        mit[3]["KnownSyncedModelSlugs"] = ["gemini-boron"]
+        self.assertEqual(km.abgleich(mit, kat, [])["neu"], [])
 
     def test_fehlender_katalog_ist_nie_aktuell(self):
         kat = dict(KATALOG_AKTUELL)

@@ -6,9 +6,10 @@ Gemeinsame Logik für beide Update-Zentralen (Windows: UpdateZentrale, Mac: Upda
 1. Eingebaut ist, was sichtbar in `OpenLauncher/models.json` (Models[]) auf origin/main steht (Gruppen laut
    konfig.json). Das ist für alle Rechner derselbe Stand.
 2. Verfügbar ist, was models.dev (gleiche Anbieter-Kennungen wie models.json) und OpenRouter listen. Jeder Slug wird
-   einer Familie zugeordnet (Astra, Sol, Opus, Kimi-Pro …). Auslöser ist nur eine höhere Version einer Familie, die schon
-   eingebaut ist; ersetzt wird nur deren höchste eingebaute Version (der direkte Vorgänger). Eine neue Familie ohne
-   Vorgänger ist nur ein Hinweis (sonst würde unbeaufsichtigt etwas entfernt).
+   einer Familie zugeordnet (Astra, Sol, Opus, Kimi-Pro, Helium …). Eine höhere Version einer eingebauten Familie ersetzt
+   nur deren höchste eingebaute Version (den direkten Vorgänger). Ein neu erschienenes Modell mit neuem Namen, auch ohne
+   Versionsnummer (gemini-helium), wird zusätzlich eingebaut (nichts entfernt), wenn models.dev es unter dem Anbieter
+   frisch führt und models.json die Familie noch nicht kennt; sonst bleibt es ein Hinweis.
 3. `starten` beansprucht ALLE offenen neuen Modelle als ein Paket atomar per Push ins Buch `daten/` (abgelehnter Push =
    ein anderer Rechner war schneller; solange irgendwo eine Sitzung läuft, startet keine zweite). Die Zentrale startet
    damit genau eine OpenLauncher-Sitzung (neuestes Opus aus models.json, Profil minimal, Schnellmodus, Effort high).
@@ -182,14 +183,29 @@ def einordnen(a: dict, slug: str):
     teile = set(re.split(r"[-.]", s))
     if teile & set(K["ausgeschlosseneWoerter"]):
         return None
-    m = re.match(a["muster"], s)
-    if not m:
+    for muster in [a["muster"], *a.get("musterWeitere", [])]:
+        m = re.match(muster, s)
+        if m:
+            break
+    else:
         return None
     familie = m.group("familie") or ""
-    if familie in a.get("ausgeschlosseneFamilien", []):
+    if familie.strip("-") in [x.strip("-") for x in a.get("ausgeschlosseneFamilien", [])] + K["ausgeschlosseneWoerter"]:
         return None
-    v = vtupel(m.group("version"))
+    # Ohne Versionsnummer (Google benennt neue Modelle nur noch mit Namen, z. B. gemini-helium) zählt Version 0:
+    # eine spätere Nummer derselben Familie (gemini-helium-2) ist dann eine höhere Version und ersetzt sie wie gewohnt.
+    roh = m.groupdict().get("version")
+    v = vtupel(roh) if roh else (0,)
     return (familie, v) if v else None
+
+
+def ist_ohne_nummer(v: tuple) -> bool:
+    return tuple(v) == (0,)
+
+
+def modell_name(a: dict, familie: str, v: tuple) -> str:
+    """Anzeigename aus Familie und Version, selbst gebildet (nie Katalogtext); ohne Nummer nur der Name."""
+    return familien_name(a, familie) if ist_ohne_nummer(v) else f"{familien_name(a, familie)} {vtext(v)}"
 
 
 def familien_name(a: dict, familie: str) -> str:
@@ -393,14 +409,62 @@ def sauber(text: str, laenge: int = 80) -> str:
     return re.sub(r"[^A-Za-z0-9._:/\[\]~ -]", "", str(text))[:laenge].strip()
 
 
+def versions_text(v: tuple) -> str:
+    return "" if ist_ohne_nummer(v) else vtext(v)
+
+
+def bekannte_familien(gruppen: list) -> set:
+    """(anbieter, familie) aller Modelle, die models.json schon kennt: sichtbar, versteckt (Models[] mit IsHidden,
+    HiddenModelSlugs) oder früher synchronisiert (KnownSyncedModelSlugs). Eine solche Familie baut der Updater nie von
+    selbst als neue Familie ein: Frank hat sie bewusst ausgeblendet oder entfernt."""
+    bekannt = set()
+    for a in K["anbieter"]:
+        for g in gruppen:
+            if g.get("ProviderId") != a["gruppe"]:
+                continue
+            slugs = [m.get("Slug", "") for m in g.get("Models", [])] + list(g.get("HiddenModelSlugs") or []) \
+                + list(g.get("KnownSyncedModelSlugs") or [])
+            for s in slugs:
+                e = einordnen(a, str(s))
+                if e:
+                    bekannt.add((a["id"], e[0]))
+    return bekannt
+
+
+def tage_alt(datum: str) -> int | None:
+    try:
+        return (dt.date.today() - dt.date.fromisoformat(str(datum)[:10])).days
+    except ValueError:
+        return None
+
+
+def eigene_eintraege(a: dict, kandidaten: list) -> list:
+    """Nur was models.dev unter dem Anbieter selbst führt (nicht OpenRouter-Weiterverkauf, nicht Vorschau-Zugänge)."""
+    return [k for k in kandidaten if k.get("quelle") in {f"models.dev {x}" for x in a["modelsDev"]}]
+
+
+def neue_familie_einbauen(a: dict, v: dict, hoechste: tuple) -> bool:
+    """Kommt eine noch unbekannte Familie automatisch hinzu? Nur wenn der Anbieter sie selbst bei models.dev führt und
+    sie frisch erschienen ist (höchstens neueFamilieTage alt); ohne Datum nur mit einer Hauptversion mindestens wie die
+    höchste eingebaute. Ein Name ohne Nummer (gemini-helium) braucht immer ein frisches Datum."""
+    eigene = eigene_eintraege(a, v["kandidaten"])
+    if not eigene:
+        return False
+    alter = [x for x in (tage_alt(k.get("datum") or "") for k in eigene) if x is not None]
+    if alter:
+        return min(alter) <= K.get("neueFamilieTage", 60)
+    return not ist_ohne_nummer(v["version"]) and bool(hoechste) and v["version"][:1] >= hoechste[:1]
+
+
 def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
     drin = eingebaut(gruppen)
     da = verfuegbar(kat)
+    bekannt = bekannte_familien(gruppen)
     neu, aktuell, unbekannt, hinweise = [], [], [], []
     for (aid, familie), f in sorted(drin.items()):
         a = anbieter(aid)
         eintrag = {"anbieter": aid, "anbieterName": a["name"], "familie": familie, "familienName": familien_name(a, familie),
-                   "eingebaut": vtext(f["version"]), "alteSlugs": f["slugs"], "alteNamen": f["anzeige"], "aeltere": f["aeltere"]}
+                   "eingebaut": versions_text(f["version"]), "alteSlugs": f["slugs"], "alteNamen": f["anzeige"], "aeltere": f["aeltere"]}
         v = da.get((aid, familie))
         if v is None:
             # Kein Treffer in den Katalogen: nie als „aktuell“ werten, wenn der Katalog des Anbieters fehlt.
@@ -408,19 +472,39 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
             continue
         if v["version"] > f["version"]:
             # Name und Belege selbst gebildet bzw. bereinigt, nie der freie Anzeigename aus dem Katalog.
-            neu.append({**eintrag, "verfuegbar": vtext(v["version"]), "neuerSlug": sauber(nativer_slug(a, v["kandidaten"])),
-                        "neuerName": f"{familien_name(a, familie)} {vtext(v['version'])}",
+            neu.append({**eintrag, "verfuegbar": versions_text(v["version"]), "neuerSlug": sauber(nativer_slug(a, v["kandidaten"])),
+                        "neuerName": modell_name(a, familie, v["version"]),
                         "quellen": sorted({f"{sauber(k['quelle'])}: {sauber(k['id'])}" for k in v["kandidaten"]}),
                         "schluessel": schluessel(aid, familie, v["version"])})
         else:
-            aktuell.append({**eintrag, "verfuegbar": vtext(v["version"])})
+            aktuell.append({**eintrag, "verfuegbar": versions_text(v["version"])})
     for (aid, familie), v in sorted(da.items()):
-        if (aid, familie) in drin:
+        if (aid, familie) in drin or (aid, familie) in bekannt:
             continue
-        hoechste = max((f["version"] for (x, _), f in drin.items() if x == aid), default=())
-        if hoechste and v["version"][:1] >= hoechste[:1]:
-            hinweise.append(f"Neue Familie bei {anbieter(aid)['name']}: {sauber(v['kandidaten'][0]['name'], 60)} "
-                            f"({sauber(v['kandidaten'][0]['id'])}) – nicht eingebaut, keine Sitzung (nur Hinweis).")
+        a = anbieter(aid)
+        hoechste = max((f["version"] for (x, _), f in drin.items() if x == aid and not ist_ohne_nummer(f["version"])), default=())
+        if neue_familie_einbauen(a, v, hoechste):
+            # Neu erschienenes Modell mit neuem Namen (auch ohne Nummer): zusätzlich einbauen, nichts ersetzen.
+            # Vorbild für die Fundstellen ist ein schon eingebautes Modell desselben Anbieters (aus models.json, kein Katalogtext).
+            eigene = eigene_eintraege(a, v["kandidaten"])
+            vorbild = next((f["slugs"][0] for (x, _), f in sorted(drin.items(), key=lambda i: i[1]["version"], reverse=True)
+                            if x == aid and f["slugs"]), "")
+            neu.append({"anbieter": aid, "anbieterName": a["name"], "familie": familie, "familienName": familien_name(a, familie),
+                        "eingebaut": "", "alteSlugs": [], "alteNamen": [], "aeltere": [], "hinzufuegen": True, "vorbild": vorbild,
+                        "verfuegbar": versions_text(v["version"]), "neuerSlug": sauber(nativer_slug(a, eigene)),
+                        "neuerName": modell_name(a, familie, v["version"]),
+                        "quellen": sorted({f"{sauber(k['quelle'])}: {sauber(k['id'])}" for k in v["kandidaten"]}),
+                        "schluessel": schluessel(aid, familie, v["version"])})
+        elif hoechste and v["version"][:1] >= hoechste[:1]:
+            hinweise.append(f"Neue Familie bei {a['name']}: {sauber(v['kandidaten'][0]['name'], 60)} "
+                            f"({sauber(v['kandidaten'][0]['id'])}) – nicht eingebaut (nur Hinweis: der Anbieter führt sie bei models.dev nicht frisch).")
+    # Nie wieder still: frisch erschienene Modelle des Anbieters, deren Namensschema kein Muster kennt, stehen als Hinweis da.
+    for a in K["anbieter"]:
+        unbekannt_schema = sorted({sauber(bereinigen(m["id"]) or m["id"]) for m in eigene_eintraege(a, kat.get(a["id"], []))
+                                   if einordnen(a, m["id"]) is None and (tage_alt(m.get("datum") or "") or 10 ** 6) <= K.get("neueFamilieTage", 60)
+                                   and bereinigen(m["id"]) and not set(re.split(r"[-.]", bereinigen(m["id"]))) & set(K["ausgeschlosseneWoerter"])})
+        if unbekannt_schema:
+            hinweise.append(f"Neu bei {a['name']}, Namensschema unbekannt (nicht eingebaut, nur Hinweis): {', '.join(unbekannt_schema[:5])}.")
     abgekuendigt = set(kat.get("_abgekuendigt", []))
     for (aid, _), f in sorted(drin.items()):
         for s in f["slugs"]:
@@ -629,7 +713,7 @@ def android_abgleich(gruppen: list, ref: str = "origin/main") -> tuple[list, int
             a = anbieter(aid)
             befunde.append({"app": app, "anbieter": aid, "familie": familie, "familienName": familien_name(a, familie),
                             "alt": sorted(w["slugs"]), "neu": aktuelle[0],
-                            "neuerName": f"{familien_name(a, familie)} {vtext(f['version'])}", "dateien": sorted(w["dateien"])})
+                            "neuerName": modell_name(a, familie, f["version"]), "dateien": sorted(w["dateien"])})
     return befunde, len(fundstellen)
 
 
@@ -808,6 +892,7 @@ def aus_buch(k: str, e: dict) -> dict:
             "eingebaut": e.get("eingebaut", ""), "alteSlugs": e.get("alt", []), "alteNamen": e.get("alteNamen", []),
             "aeltere": e.get("aeltere", []), "verfuegbar": e.get("version", ""), "neuerSlug": e.get("neu", ""),
             "neuerName": e.get("name", ""), "quellen": e.get("quellen", []), "schluessel": k,
+            **({"hinzufuegen": True, "vorbild": e.get("vorbild", "")} if e.get("hinzufuegen") else {}),
             **({"android": e.get("android") or [], "wechsel": e.get("wechsel") or []} if ist_android(k) else {})}
 
 
@@ -817,6 +902,7 @@ def buch_felder(n: dict) -> dict:
             "familienName": n["familienName"], "eingebaut": n["eingebaut"], "version": n["verfuegbar"],
             "alt": n["alteSlugs"], "alteNamen": n["alteNamen"], "aeltere": n.get("aeltere", []),
             "neu": n["neuerSlug"], "name": n["neuerName"], "quellen": n.get("quellen", []),
+            **({"hinzufuegen": True, "vorbild": n.get("vorbild", "")} if n.get("hinzufuegen") else {}),
             **({"android": n.get("android") or [], "wechsel": n.get("wechsel") or []} if ist_android(n["schluessel"]) else {})}
 
 
@@ -978,10 +1064,14 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
             f"(Diese Sitzung läuft mit {modell}, Profil {K['launcher']['profil']}, Modus {K['launcher']['modus']}, Effort {K['launcher']['effort']}.)",
         ]
         return "\n".join(z) + "\n"
-    muster = "|".join(re.sub(r"([.\[\](){}*+?|^$\\])", r"\\\1", x) for x in suchmuster([s for n in paket for s in n["alteSlugs"]], [x for n in paket for x in n["alteNamen"]]))
+    ersetzen = [n for n in paket if not n.get("hinzufuegen")]
+    dazu = [n for n in paket if n.get("hinzufuegen")]
+    muster = "|".join(re.sub(r"([.\[\](){}*+?|^$\\])", r"\\\1", x) for x in suchmuster([s for n in ersetzen for s in n["alteSlugs"]], [x for n in ersetzen for x in n["alteNamen"]]))
     v = K["vorbildCommits"]
     z = [
-        f"Auftrag vom KI-Modell-Updater der Update-Zentrale ({host()}): neue KI-Modelle überall einbauen, den direkten Vorgänger derselben Familie entfernen.",
+        f"Auftrag vom KI-Modell-Updater der Update-Zentrale ({host()}): neue KI-Modelle überall einbauen"
+        + (", den direkten Vorgänger derselben Familie entfernen" if ersetzen else "")
+        + ("; neu erschienene Modelle mit neuem Namen kommen zusätzlich hinzu, ohne etwas zu entfernen" if dazu else "") + ".",
         "REVIEW: ja (das Standard-Code-Review ist festgelegt: ohne Rückfrage ausführen, keine Review-Frage stellen)",
         "TABLET: ja",
         "",
@@ -989,9 +1079,15 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "Endet es mit Exit 3 (`abgelehnt`), gehört der Auftrag inzwischen einem anderen Rechner: sofort aufhören, nichts ändern, nur das berichten. "
         "Bei Exit 1 (Buch nicht schreibbar, meist ein abgelehnter Push) einmal wiederholen.",
         "",
-        "Neue Modelle. Je Zeile NUR diese Familie und NUR den genannten Vorgänger ersetzen; alle anderen Modelle, Familien und ältere Versionen bleiben genau wie sie sind:",
+        "Neue Modelle. Je Zeile NUR diese Familie und NUR den genannten Vorgänger ersetzen bzw. NUR das neue Modell hinzufügen; alle anderen Modelle, Familien und ältere Versionen bleiben genau wie sie sind:",
     ]
-    for n in paket:
+    for n in dazu:
+        z.append(f"- NEUES MODELL {n['neuerName']} ({n['anbieterName']}): `{n['neuerSlug']}` ist neu erschienen und trägt einen neuen Namen "
+                 "(es gibt keinen Vorgänger). ZUSÄTZLICH einbauen, überall wo die Modelle dieses Anbieters zur Wahl stehen; NICHTS entfernen "
+                 "und keine Vorgabe oder gespeicherte Wahl umstellen. "
+                 + (f"Vorbild für die Fundstellen ist das schon eingebaute Modell `{n['vorbild']}` desselben Anbieters. " if n.get("vorbild") else "")
+                 + f"Belege: {'; '.join(n['quellen']) or '–'}. Schlüssel: {n['schluessel'][:-5]}.")
+    for n in ersetzen:
         z.append(f"- {n['familienName']} ({n['anbieterName']}): {', '.join(n['alteNamen'])} (`{'`, `'.join(n['alteSlugs'])}`) "
                  f"wird ersetzt durch {n['neuerName']} (`{n['neuerSlug']}`). Belege: {'; '.join(n['quellen']) or '–'}. "
                  f"Schlüssel: {n['schluessel'][:-5]}."
@@ -1009,14 +1105,18 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "(Jarvis Einstellungen.kt, JarvisWindows Kern.cs, JarvisMac Kern.swift, Alias der alten Kennung in OpenLauncher JarvisAuftrag.cs/.swift), "
         "Efforts (effort-stufen.json), model-defaults.json, model-layout.json, Tarife der Kostenleiste (opencode-setup/plugins/token-cost-sidebar "
         "mit Test), Codex-Client-Kennungen. Achtung: Dieser Wechsel hat die übrigen Android-Apps NICHT umgestellt – das gehört diesmal dazu. "
-        f"Vollständige Fundstellen: `git grep -n -i -E \"{muster}\"`. Ausgenommen sind alte Versionslog-Einträge, bugs/, best-practices/, "
+        + (f"Vollständige Fundstellen: `git grep -n -i -E \"{muster}\"`. " if muster else "")
+        + ("Für jedes NEUE MODELL zeigt `git grep -n -i -F \"<Vorbild-Slug>\"` (ohne [1m]-Zusatz), wo Modelle dieses Anbieters aufgelistet "
+           "sind (Modellwahl, models.json, Efforts, Tarife der Kostenleiste, opencode.jsonc …): dort das neue Modell daneben eintragen, mit "
+           "eigenem Anzeigenamen. " if dazu else "")
+        + "Ausgenommen sind alte Versionslog-Einträge, bugs/, best-practices/, "
         "Werkzeuge/*/daten, OpenLauncher/Profiles/ (Ausnahme: modellbezogene Einträge in den Profil-`settings.json`, etwa "
         "`modelSettings.\"<alter Slug>\"` mit effortLevel, ziehst du auf den neuen Slug um), Notizen über die Vergangenheit und absichtliche Umzugstabellen alte→neue Kennung. "
         "Varianten des alten Modells (`-highspeed`, `[1m]`, Punkt- statt Bindestrich-Schreibweise) ziehst du auf dieselbe Variante des neuen Modells um, wenn es sie gibt.",
         "3. ZUERST Jarvis, damit Frank sofort auf dem Fold 8 damit arbeiten kann: neues Modell in die Modellwahl der Jarvis-Einstellungen und in "
         "die OpenLauncher-Modellwahl beim Programmier-Knopf (u. a. OpenLauncherKatalog.kt, OpenLauncherEfforts.kt, ProgrammierFaehigkeit.kt, "
-        "Einstellungen.kt, CodexModels.kt, CodexAuthManager.kt, funktionen.md), altes Modell dort entfernen, eine gespeicherte alte Wahl automatisch "
-        "auf das neue Modell umstellen. Im SELBEN Commit dieselbe Änderung in JarvisWindows und JarvisMac (je eigener Versions-Bump), OHNE "
+        "Einstellungen.kt, CodexModels.kt, CodexAuthManager.kt, funktionen.md), bei einem Ersatz das alte Modell dort entfernen und eine gespeicherte "
+        "alte Wahl automatisch auf das neue Modell umstellen; ein NEUES MODELL nur hinzufügen. Im SELBEN Commit dieselbe Änderung in JarvisWindows und JarvisMac (je eigener Versions-Bump), OHNE "
         "Trailer `Jarvis-Portierung:` – ein Commit, der alle drei Jarvis-Plattformen ändert, braucht keine Portierung, ein Trailer würde die "
         "Installation auf den anderen Rechnern sperren. Versionslog, Prüfbau, Commit, Push, dann das Standard-Review nur über die Pfade "
         "dieses Commits (`/code-review <Pfade>`), Befunde beheben (Bump, Commit, Push), erst dann genau einmal bauen und mit jarvis-install aufs Handy "
@@ -1040,7 +1140,8 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "`\"laeuft\": true` (außer `\"art\": \"pruefung\"`) oder `\"fortsetzung\": true` mit einer höchstens 60 s alten `zeit`, arbeitet sie noch: vorher auf ihr Ende warten, höchstens zwei Stunden), jeweils mit dem höchsten Zeitlimit; Nein oder keine Antwort im "
         "Ja/Nein-Fenster nicht wiederholen, sondern melden.",
         f"7. Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {alle}` listet jede Datei, die das alte Modell noch nennt. Arbeite sie ab; "
-        f"was absichtlich bleibt (Umzugstabellen, Verlauf), begründest du beim Melden. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
+        f"was absichtlich bleibt (Umzugstabellen, Verlauf), begründest du beim Melden. Ein NEUES MODELL hat keine Reste: es ist fertig, sobald "
+        f"sein Slug sichtbar in OpenLauncher/models.json (Models[] der Anbietergruppe) auf origin/main steht. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
         "(bleiben Reste, zusätzlich `--rest-begruendet \"<warum>\"`). Scheitert etwas dauerhaft: `--ergebnis fehler --grund \"<Grund>\"`; "
         "will Frank die Version nicht: `--ergebnis uebersprungen`.",
         "8. Als allerletzten Schritt den OpenLauncher dieses Rechners mit dem Update-Skript aktualisieren (Regel 13: Windows OpenLauncher/update-launcher.ps1, "
@@ -1108,7 +1209,8 @@ def sauberer_grund(grund) -> str:
 
 def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None = None, manuell: bool = False) -> dict:
     offen, laufend, blockiert, _ = einordnen_buch(lage["neu"], buch, manuell=manuell)
-    familien = len([n for n in lage["neu"] if not ist_android(n["schluessel"])]) + len(lage["aktuell"]) + len(lage["unbekannt"])
+    familien = len([n for n in lage["neu"] if not ist_android(n["schluessel"]) and not n.get("hinzufuegen")]) \
+        + len(lage["aktuell"]) + len(lage["unbekannt"])
     laufend_k = {n["schluessel"] for n in laufend}
     android_laeuft = any(ist_android(k) for k in laufend_k)
     zeilen = []
@@ -1116,6 +1218,8 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
         if ist_android(n["schluessel"]):
             if not android_laeuft:
                 zeilen.append(android_zeile(n))
+        elif n["schluessel"] not in laufend_k and n.get("hinzufuegen"):
+            zeilen.append(f"Neues Modell: {n['neuerName']} ({n['neuerSlug']}) wird zusätzlich eingebaut")
         elif n["schluessel"] not in laufend_k:
             zeilen.append(f"Neu: {n['familienName']} {n['eingebaut']} → {n['neuerName']} ({n['neuerSlug']})")
     for n in laufend:
@@ -1146,7 +1250,7 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
                 f"{'Wartet' if n.get('wartet') else 'Blockiert'}: {n['neuerName']} – {n['grund']}" for n in blockiert) + "."
         else:
             text = f"Alle {familien} Modellfamilien aktuell (" + ", ".join(
-                f"{a['familienName'].split(' ', 1)[-1]} {a['eingebaut']}" for a in lage["aktuell"]) + ")."
+                f"{a['familienName'].split(' ', 1)[-1]} {a['eingebaut']}".strip() for a in lage["aktuell"]) + ")."
         if lage.get("androidGeprueft") and not any(ist_android(n["schluessel"]) for n in blockiert) \
                 and not any(h.startswith("Android:") for h in lage["hinweise"]):
             text += f" Android-Apps: alle {lage['androidGeprueft']} aktuell."

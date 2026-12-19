@@ -1,5 +1,5 @@
 {
-  "hinweis": "Regeln des KI-Modell-Updaters (ki_modelle.py). anbieter: die bezahlten Anbieter; gruppe = ProviderId der Gruppe in OpenLauncher/models.json, modelsDev = Schlüssel in https://models.dev/api.json, openRouter = Präfix in https://openrouter.ai/api/v1/models. muster: Regex auf den bereinigten Slug mit den Gruppen familie und version. ausgeschlosseneFamilien: Varianten, die nie eine eigene Familie sind. Eine Sitzung startet nur, wenn eine schon eingebaute Familie eine höhere Version bekommt; neue Familien sind nur ein Hinweis.",
+  "hinweis": "Regeln des KI-Modell-Updaters (ki_modelle.py). anbieter: die bezahlten Anbieter; gruppe = ProviderId der Gruppe in OpenLauncher/models.json, modelsDev = Schlüssel in https://models.dev/api.json, openRouter = Präfix in https://openrouter.ai/api/v1/models. muster: Regex auf den bereinigten Slug mit den Gruppen familie und version. musterWeitere: weitere Formen, auch ohne Versionsnummer (gemini-helium, zählt als Version 0) oder mit Nummer hinter dem Namen (gemini-helium-2). ausgeschlosseneFamilien: Varianten, die nie eine eigene Familie sind. Eine höhere Version einer eingebauten Familie ersetzt deren Vorgänger. Eine neue Familie (neuer Name, auch ohne Nummer) wird zusätzlich eingebaut, wenn models.dev sie unter dem Anbieter selbst führt, sie weder sichtbar noch versteckt noch in KnownSyncedModelSlugs steht und sie höchstens neueFamilieTage alt ist (ohne Datum: Hauptversion mindestens wie die höchste eingebaute); sonst bleibt sie ein Hinweis.",
   "anbieter": [
     {
       "id": "anthropic",
@@ -8,6 +8,7 @@
       "modelsDev": ["anthropic"],
       "openRouter": "anthropic/",
       "muster": "^claude-(?P<familie>[a-z]+)-(?P<version>\\d+(?:[.-]\\d+)*)$",
+      "musterWeitere": ["^claude-(?P<familie>[a-z]+)$"],
       "ausgeschlosseneFamilien": ["instant"]
     },
     {
@@ -17,6 +18,7 @@
       "modelsDev": ["openai"],
       "openRouter": "openai/",
       "muster": "^gpt-(?P<version>\\d+(?:\\.\\d+)*)-(?P<familie>[a-z]+)$",
+      "musterWeitere": ["^gpt-(?P<familie>[a-z]+)$"],
       "ausgeschlosseneFamilien": ["pro", "mini", "nano", "chat", "codex", "image", "audio", "oss", "realtime", "search", "turbo", "healthcare"]
     },
     {
@@ -26,6 +28,7 @@
       "modelsDev": ["google"],
       "openRouter": "google/",
       "muster": "^gemini-(?P<version>\\d+(?:\\.\\d+)*)-(?P<familie>[a-z]+)$",
+      "musterWeitere": ["^gemini-(?P<familie>[a-z]+)$", "^gemini-(?P<familie>[a-z]+)-(?P<version>\\d+(?:\\.\\d+)*)$"],
       "ausgeschlosseneFamilien": ["image", "tts", "live", "embedding", "lite", "exp", "thinking", "audio", "robotics", "computer"]
     },
     {
@@ -35,10 +38,12 @@
       "modelsDev": ["kimi-code-plan-global", "moonshotai"],
       "openRouter": "moonshotai/",
       "muster": "^(?:kimi-)?k(?P<version>\\d+(?:\\.\\d+)*)(?P<familie>(?:-[a-z]+)*)$",
+      "musterWeitere": ["^kimi-(?P<familie>[a-z]+)$"],
       "ausgeschlosseneFamilien": ["-thinking", "-preview", "-turbo"]
     }
   ],
   "ausgeschlosseneWoerter": ["latest", "preview", "healthcare", "embedding", "image", "tts", "audio", "live", "exp", "batch"],
+  "neueFamilieTage": 60,
   "claimStunden": 8,
   "maxVersuche": 2,
   "spaeterStunden": 24,

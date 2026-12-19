@@ -10,9 +10,17 @@ Logik der Karte **„KI-Modelle“** in beiden Update-Zentralen (Windows `Update
    [models.dev](https://models.dev/api.json) und [OpenRouter](https://openrouter.ai/api/v1/models) listen.
    Jeder Slug wird einer **Familie** zugeordnet (GPT Astra/Sol/Terra/Luna, Claude Opus/Sonnet/Haiku/Fable,
    Gemini Argon/Carbon/Neon/Hydrogen/Flash, Kimi Pro/Pro Highspeed …).
-2. **Auslöser** ist nur eine höhere Version einer Familie, die schon eingebaut ist (GPT-6.3 Astra → GPT-6.4 Astra).
-   Eine neue Familie ohne Vorgänger erscheint nur als Hinweis auf der Karte – sonst würde unbeaufsichtigt etwas
-   entfernt. Varianten (`-pro`, `-mini`, `-healthcare`, `preview`, `latest`, Datumsanhänge, `:batch`) zählen nie.
+2. **Auslöser** sind zwei Fälle:
+   - **Ersetzen:** eine höhere Version einer schon eingebauten Familie (GPT-6.3 Astra → GPT-6.4 Astra); nur deren
+     direkter Vorgänger wird entfernt.
+   - **Hinzufügen:** ein neu erschienenes Modell mit neuem Namen, auch ohne Versionsnummer (Google benennt neue Modelle
+     nur noch mit Namen, z. B. `gemini-helium`; ohne Nummer zählt Version 0, ein späteres `gemini-helium-2` ersetzt es
+     dann wie gewohnt). Es wird zusätzlich eingebaut, nichts wird entfernt. Voraussetzung: models.dev führt es unter dem
+     Anbieter selbst, es ist höchstens `neueFamilieTage` (60) Tage alt (ohne Datum: Hauptversion mindestens wie die
+     höchste eingebaute), und `models.json` kennt die Familie noch nicht (weder sichtbar noch versteckt noch in
+     `KnownSyncedModelSlugs` – Ausgeblendetes baut der Updater nie wieder ein). Sonst bleibt es ein Hinweis, ebenso
+     frische Modelle mit unbekanntem Namensschema (`musterWeitere` in `konfig.json` erweitern).
+   Varianten (`-pro`, `-mini`, `-healthcare`, `preview`, `latest`, Datumsanhänge, `:batch`) zählen nie.
 3. **Aktualisieren** (Knopf oder Sammellauf): `starten` beansprucht die neuen Modelle atomar per Push ins Buch
    `daten/` – ein abgelehnter Push heißt, ein anderer Rechner war schneller. Nur der Gewinner startet **eine**
    OpenLauncher-Sitzung: neuestes Opus aus `models.json`, Profil minimal, Schnellmodus, Effort high, mit dem
