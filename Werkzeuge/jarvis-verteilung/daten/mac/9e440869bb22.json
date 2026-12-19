@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Nachtragsregel liegt nur im Handy-Werkzeug programmier_nachtrag; der Mac ruft es per MCP immer mit auftrag_id, am Mac kein alter Schutzwortlaut",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T13:45:35+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:01:26+01:00"
 }
