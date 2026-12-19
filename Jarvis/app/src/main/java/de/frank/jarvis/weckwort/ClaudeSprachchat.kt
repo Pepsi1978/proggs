@@ -24,6 +24,9 @@ internal object ClaudeSprachchat {
     private val tasten = listOf("Sprachmodus", "Sprachchat starten", "Voice Mode", "Start voice chat", "Talk with Claude")
     private val neu = listOf("Mit Claude chatten", "Beliebige Frage stellen", "Wie kann ich dir heute helfen?",
         "Chat with Claude", "Ask anything", "How can I help you today?")
+    private val fragen = listOf("Claude fragen", "Ask Claude")
+    private val inkognito = listOf("Inkognito-Chat", "Incognito chat")
+    private val andererChat = listOf("Neuer Chat", "New chat")
     private val antwort = listOf("Claude antworten", "Reply to Claude")
 
     private fun absicht() = Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/new"))
@@ -37,6 +40,8 @@ internal object ClaudeSprachchat {
         val offen = ArrayDeque<AccessibilityNodeInfo>()
         offen.add(root)
         var neuerChat = false
+        var frageHinweis = false
+        var inkognitoVerfuegbar = false
         var eingabe = false
         var knopf: AccessibilityNodeInfo? = null
         var anzahl = 0
@@ -48,13 +53,21 @@ internal object ClaudeSprachchat {
                 val hinweis = n.hintText?.toString()?.trim()
                 val text = n.text?.toString()?.trim()
                 if (n.isEditable) {
-                    if (!text.isNullOrEmpty() && !n.isShowingHintText && neu.none { it.equals(text, true) }) return null
+                    if (eingabe || !n.isEnabled || (!text.isNullOrEmpty() && !n.isShowingHintText)) return null
                     eingabe = true
                 }
                 fun passt(woerter: List<String>) = woerter.any {
                     it.equals(beschreibung, true) || it.equals(hinweis, true) || it.equals(text, true)
                 }
                 if (passt(antwort) || n.isPassword) return null
+                // „Claude fragen“ steht auch im alten Chat. Nur vor der ersten Nachricht ist
+                // der Inkognito-Schalter bedienbar und „Neuer Chat“ fehlt in der Kopfzeile.
+                if (n.isClickable && passt(andererChat)) return null
+                if (n.isEnabled && n.isClickable && inkognito.any { it.equals(beschreibung, true) }) {
+                    inkognitoVerfuegbar = true
+                }
+                if (fragen.any { it.equals(beschreibung, true) || it.equals(hinweis, true) ||
+                        (n.isShowingHintText && it.equals(text, true)) }) frageHinweis = true
                 if (passt(neu)) neuerChat = true
                 if (tasten.any { it.equals(beschreibung, true) || (n.className == "android.widget.Button" && it.equals(text, true)) }) {
                     var ziel = n
@@ -67,7 +80,7 @@ internal object ClaudeSprachchat {
             }
             for (i in 0 until n.childCount) n.getChild(i)?.let { offen.add(it) }
         }
-        return knopf.takeIf { neuerChat && eingabe && offen.isEmpty() }
+        return knopf.takeIf { eingabe && offen.isEmpty() && (neuerChat || (frageHinweis && inkognitoVerfuegbar)) }
     }
 
     fun fehler(context: Context, grund: String) {

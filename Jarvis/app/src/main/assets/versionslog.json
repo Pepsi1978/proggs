@@ -1141,6 +1141,7 @@
     {"versionCode": 1132, "versionName": "1.8.1121", "stand": "19.12.2026, 14:10 Uhr", "notiz": "Löschen per Sprache bestätigst du im Gespräch mit Jarvis jetzt einfach mit Ja; die Rückfrage nennt, was verloren geht, kritische Mac-Updates und Abmelden fragen ebenfalls nach, und eine Wiederholung löscht nie doppelt."},
     {"versionCode": 1133, "versionName": "1.8.1122", "stand": "19.12.2026, 14:54 Uhr", "notiz": "Jarvis kennt das neue Modell Gemini Helium: In der OpenLauncher-Auswahl gibt es dafür die Efforts Low bis XHigh, und „Gemini Helium“ wird nicht mehr als Gemini 4 Neon verstanden."},
     {"versionCode": 1134, "versionName": "1.8.1123", "stand": "19.12.2026, 15:18 Uhr", "notiz": "Unter Einstellungen → Stimme → Hey Claude kannst du auf dem entsperrten Gerät per Weckwort einen neuen Sprachchat in der Claude-App starten."},
-    {"versionCode": 1135, "versionName": "1.8.1124", "stand": "19.12.2026, 15:20 Uhr", "notiz": "Bei gleichen Weckwörtern hat Jarvis Vorrang, und vor dem Start prüft Jarvis den leeren Claude-Chat und die Sprachtaste zweimal."}
+    {"versionCode": 1135, "versionName": "1.8.1124", "stand": "19.12.2026, 15:20 Uhr", "notiz": "Bei gleichen Weckwörtern hat Jarvis Vorrang, und vor dem Start prüft Jarvis den leeren Claude-Chat und die Sprachtaste zweimal."},
+    {"versionCode": 1136, "versionName": "1.8.1125", "stand": "19.12.2026, 15:41 Uhr", "notiz": "Bei „Hey Claude“ erkennt Jarvis den neuen Chat an „Claude fragen“ und dem aktiven Inkognito-Schalter und drückt die schwarze Sprachtaste."}
 ]
 }
