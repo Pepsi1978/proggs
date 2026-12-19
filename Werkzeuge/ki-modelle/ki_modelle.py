@@ -505,7 +505,7 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
     # Nie wieder still: frisch erschienene Modelle des Anbieters, deren Namensschema kein Muster kennt, stehen als Hinweis da.
     for a in K["anbieter"]:
         unbekannt_schema = sorted({sauber(bereinigen(m["id"]) or m["id"]) for m in eigene_eintraege(a, kat.get(a["id"], []))
-                                   if einordnen(a, m["id"]) is None and (tage_alt(m.get("datum") or "") or 10 ** 6) <= K.get("neueFamilieTage", 60)
+                                   if einordnen(a, m["id"]) is None and (lambda x: x is not None and x <= K.get("neueFamilieTage", 60))(tage_alt(m.get("datum") or ""))
                                    and bereinigen(m["id"]) and not set(re.split(r"[-.]", bereinigen(m["id"]))) & set(K["ausgeschlosseneWoerter"])})
         if unbekannt_schema:
             hinweise.append(f"Neu bei {a['name']}, Namensschema unbekannt (nicht eingebaut, nur Hinweis): {', '.join(unbekannt_schema[:5])}.")
@@ -811,7 +811,10 @@ def hinzufuegen_reste(e: dict, ref: str = "origin/main") -> list[str]:
         pfad = z.split(":", 1)[1] if ":" in z else z
         if any(x.search(pfad) for x in AUSNAHMEN):
             continue
-        inhalt = git("show", f"{ref}:{pfad}", pruefen=False).lower()
+        try:
+            inhalt = git("show", f"{ref}:{pfad}", pruefen=False).lower()
+        except Exception:
+            return [FEHLGESCHLAGEN]
         if not any(w in inhalt for w in neu):
             treffer.append(pfad)
     return treffer
@@ -1135,6 +1138,8 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
                  "und keine Vorgabe oder gespeicherte Wahl umstellen. "
                  + (f"Vorbild für die Fundstellen ist das schon eingebaute Modell `{n['vorbild']}` desselben Anbieters. " if n.get("vorbild") else "")
                  + f"Belege: {'; '.join(n['quellen']) or '–'}. Schlüssel: {n['schluessel'][:-5]}.")
+        if n.get("reste"):
+            z.append(f"  FORTSETZUNG (Versuch {n.get('versuch', 1) + 1}): noch ohne das neue Modell: {', '.join(n['reste'][:40])}")
     for n in ersetzen:
         z.append(f"- {n['familienName']} ({n['anbieterName']}): {', '.join(n['alteNamen'])} (`{'`, `'.join(n['alteSlugs'])}`) "
                  f"wird ersetzt durch {n['neuerName']} (`{n['neuerSlug']}`). Belege: {'; '.join(n['quellen']) or '–'}. "
