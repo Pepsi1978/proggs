@@ -1119,6 +1119,7 @@
     {"versionCode": 1110, "versionName": "1.8.1099", "stand": "18.12.2026, 19:14 Uhr", "notiz": "Im Drucker-Skill gibt es den Knopf „Datei“: heruntergeladene 3D-Dateien (etwa von Printables als STL, 3MF, OBJ, STEP, AMF oder ZIP) lassen sich auswählen und gehen beim Abschicken mit an den CAD Skill."},
     {"versionCode": 1111, "versionName": "1.8.1100", "stand": "18.12.2026, 19:22 Uhr", "notiz": "Drucker-Skill: 3D-Dateien gehen auch beim Nachschicken geänderter Maße mit, eine gleichnamige neue Datei wird wieder gesendet, große Dateien bremsen das Abschicken nicht und liegen außerhalb der Datensicherung."},
     {"versionCode": 1112, "versionName": "1.8.1101", "stand": "18.12.2026, 19:42 Uhr", "notiz": "Drucker-Skill: Teile, die am Rechner mit dem CAD Skill entstehen (auch fertige heruntergeladene Dateien), erscheinen jetzt ebenfalls im Drucker-Skill mit 3D-Modell."},
-    {"versionCode": 1113, "versionName": "1.8.1102", "stand": "18.12.2026, 19:50 Uhr", "notiz": "Drucker-Skill: Ein Teil vom Rechner wird nie doppelt angelegt, und Ergänzungen aus dem Handy arbeiten im bestehenden Projekt am Rechner weiter."}
+    {"versionCode": 1113, "versionName": "1.8.1102", "stand": "18.12.2026, 19:50 Uhr", "notiz": "Drucker-Skill: Ein Teil vom Rechner wird nie doppelt angelegt, und Ergänzungen aus dem Handy arbeiten im bestehenden Projekt am Rechner weiter."},
+    {"versionCode": 1114, "versionName": "1.8.1103", "stand": "19.12.2026, 11:36 Uhr", "notiz": "Biomarker: Ein kurzer Serverfehler beim Wetterdienst lässt das Wetter eines Trainings nicht mehr dauerhaft fehlen; Jarvis versucht es kurz darauf erneut und holt es sonst beim nächsten Abgleich nach, auch für den Lauf vom 18. Dezember."}
 ]
 }

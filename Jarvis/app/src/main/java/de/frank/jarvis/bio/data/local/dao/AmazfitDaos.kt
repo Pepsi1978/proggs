@@ -250,13 +250,15 @@ interface AmazfitWorkoutDao {
     /**
      * Kandidaten fuer den Wetter-Backfill: Trainings, die noch nie einen Wetter-Abruf hatten
      * (weatherFetchedMs IS NULL) und einen GPS-Track besitzen (ohne Koordinaten kein Wetter).
-     * Neueste zuerst — so bekommen die aktuellen Trainings zuerst ihr Wetter.
+     * Neueste zuerst — so bekommen die aktuellen Trainings zuerst ihr Wetter. Dazu einmalig Trainings ab [reparaturAbMs], deren
+     * Abruf vor [reparaturBisMs] ohne Temperatur blieb (Reparatur nach dem 503-Fehler, siehe AmazfitRepository).
      */
     @Query(
-        "SELECT * FROM amazfit_workouts WHERE weatherFetchedMs IS NULL AND gpsTrackJson IS NOT NULL " +
+        "SELECT * FROM amazfit_workouts WHERE gpsTrackJson IS NOT NULL AND (weatherFetchedMs IS NULL OR " +
+            "(weatherTempCelsius IS NULL AND weatherFetchedMs < :reparaturBisMs AND startMs >= :reparaturAbMs)) " +
             "ORDER BY startMs DESC",
     )
-    suspend fun getWorkoutsMissingWeather(): List<AmazfitWorkoutEntity>
+    suspend fun getWorkoutsMissingWeather(reparaturBisMs: Long, reparaturAbMs: Long): List<AmazfitWorkoutEntity>
 }
 
 /**

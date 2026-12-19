@@ -579,7 +579,10 @@ constructor(
      * @return Anzahl der Trainings, die tatsaechlich ein Wetter-Ergebnis bekamen.
      */
     suspend fun backfillMissingWeather(maxPerRun: Int = 200): Int {
-        val candidates = workoutDao.getWorkoutsMissingWeather()
+        val candidates = workoutDao.getWorkoutsMissingWeather(
+            reparaturBisMs = WETTER_REPARATUR_BIS_MS,
+            reparaturAbMs = WETTER_REPARATUR_BIS_MS - 30L * 24 * 3_600_000L,
+        )
         if (candidates.isEmpty()) return 0
         var enriched = 0
         // Performance (Tiefen-Debugging 2026-07-04): Fetch-Phase und Write-Phase getrennt.
@@ -613,6 +616,11 @@ constructor(
                     cityHint = w.city,
                     durationMinutes = w.durationSeconds?.let { it / 60 },
                 )
+            } catch (g: OpenMeteoVoruebergehendGestoert) {
+                // Open-Meteo trotz Wiederholungen vorübergehend gestört (bereits gemeldet): dieses und die übrigen Trainings
+                // offen lassen (kein Abruf-Zeitstempel), der nächste Abgleich holt ihr Wetter nach. Lauf beenden, den Anbieter nicht weiter belasten.
+                de.frank.jarvis.observability.Logbuch.aktion("Trainings-Wetter zurückgestellt", "Open-Meteo HTTP ${g.code}, ${candidates.size - processed} Training(s) bleiben offen")
+                break
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 de.frank.jarvis.observability.Logbuch.fehler("Trainings-Wetter", t, "${writes.size} geschrieben", melden = false)
@@ -621,7 +629,7 @@ constructor(
                 if (!de.frank.jarvis.observability.Netzlage.nutzbar()) break
                 null
             }
-            // Auch bei null (API-Fehler/keine Daten): fetchedMs setzen -> kein Dauer-Retry.
+            // Auch bei null (dauerhafter API-Fehler/keine Daten): fetchedMs setzen -> kein Dauer-Retry.
             writes.add(WeatherWrite(w.trackId, info?.tempCelsius, info?.condition, now))
             if (info != null) enriched++
             delay(150) // sanftes Rate-Limiting gegen Open-Meteo-Burst
@@ -880,6 +888,14 @@ constructor(
 
     companion object {
         private const val TAG = "AmazfitRepository"
+
+        /**
+         * Einmalige Reparatur (19.12.2026): Bis 1.8.1102 bekam ein Training auch bei vorübergehendem Open-Meteo-Fehler (503) den
+         * Abruf-Zeitstempel und verlor sein Wetter dauerhaft (Trailrun 18.12.2026). Trainings der letzten 30 Tage davor, deren Abruf
+         * VOR diesem Zeitpunkt ohne Temperatur blieb, werden genau einmal erneut abgefragt; danach trägt der Zeitstempel ein späteres
+         * Datum und fällt von selbst heraus.
+         */
+        private const val WETTER_REPARATUR_BIS_MS = 1_797_676_000_000L
 
         /**
          * Frank-Wunsch 2026-09-30: Fenster fuer den Voll-Abgleich aller Trainings mit Polar —

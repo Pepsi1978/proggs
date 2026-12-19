@@ -21,10 +21,13 @@ import java.time.ZoneOffset
  * keine Wetterdaten"):
  *   - GPS-Punkt nicht parsebar → null (kein Wetter)
  *   - Open-Meteo-Fehler → null, aber ins Diag-Log
+ *   - Vorübergehende Antwort (etwa 503 zur vollen Stunde): bis zu zwei neue Versuche ([OpenMeteoWiederholung]);
+ *     scheitern auch die, wird wie bisher gemeldet und [OpenMeteoVoruebergehendGestoert] geworfen, damit das Training offen bleibt.
  */
 class WeatherRepository
 constructor(
     private val openMeteo: OpenMeteoApi,
+    private val warten: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) {
 
     /**
@@ -55,7 +58,7 @@ constructor(
         val useRecentEndpoint = !sysDate.isBefore(today.minusDays(7))
 
         return try {
-            val response =
+            val response = OpenMeteoWiederholung.abrufen(warten, { Diag.i(DiagnosticArea.BIOMARKER, TAG, it) }) {
                 if (useRecentEndpoint) {
                     openMeteo.getRecentWeather(latitude = lat, longitude = lon)
                 } else {
@@ -68,6 +71,7 @@ constructor(
                         endDate = sysDate.plusDays(1).toString(),
                     )
                 }
+            }
 
             if (response.error == true) {
                 Diag.w(
@@ -155,6 +159,8 @@ constructor(
                 "Open-Meteo Aufruf fehlgeschlagen für lat=$lat lon=$lon (startMs=$startMs)",
                 t,
             )
+            // Nur vorübergehend gestört (gemeldet ist es oben schon): Training offen lassen, der nächste Abgleich holt nach.
+            OpenMeteoWiederholung.voruebergehenderCode(t)?.let { throw OpenMeteoVoruebergehendGestoert(it, t) }
             null
         }
     }
