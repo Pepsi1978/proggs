@@ -223,11 +223,13 @@ internal object ClaudeSprachchat {
             if (fremdeAufnahme(audio) || audio.mode != AudioManager.MODE_NORMAL || antwortet(audio)) spur = jetzt
             // Sicherer Ausgang: ein hängender Zustand ließe sonst auch „Hey Jarvis“ taub.
             if (jetzt - spur >= HALTEN_MS || jetzt - beginn >= HOECHSTENS_MS) break
-            delay(500)
+            delay(200)
         }
     }
 
-    private const val HALTEN_MS = 12_000L
+    // Claudes Mikrofon läuft im Gespräch durchgehend (am 19.12.2026 gemessen: Lücken um 0,12 s), seine Antwort deckt
+    // [antwortet] ab. 12 s hielten das Weckwort nach dem Beenden unnötig taub; 1,5 s reichen für die Lücken.
+    private const val HALTEN_MS = 1_500L
     private const val ANTWORT_MS = 60_000L
     private const val HOECHSTENS_MS = 60 * 60_000L
 }

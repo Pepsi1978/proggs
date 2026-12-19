@@ -1151,6 +1151,7 @@
     {"versionCode": 1142, "versionName": "1.8.1131", "stand": "19.12.2026, 17:59 Uhr", "notiz": "Nachrichten von Jarvis an Codex-Sitzungen gelten als Gespräch statt als Nachtrag, und schon angekommene Nachträge gehen nie ein zweites Mal hinein."},
     {"versionCode": 1143, "versionName": "1.8.1132", "stand": "19.12.2026, 18:35 Uhr", "notiz": "„Hey Claude“ reagiert wieder auf deine Stimme: Die Stimmprüfung weist nur noch klar fremde Stimmen ab, und jeder Ruf steht im Logbuch."},
     {"versionCode": 1144, "versionName": "1.8.1133", "stand": "19.12.2026, 18:40 Uhr", "notiz": "„Hey Claude“ bleibt gegen Fernseher und fremde Stimmen geschützt: Ein kurzer Ruf von dir reicht, und wenn er einmal knapp scheitert, klappt der zweite Ruf gleich danach."},
-    {"versionCode": 1145, "versionName": "1.8.1134", "stand": "19.12.2026, 18:46 Uhr", "notiz": "Nach einem beendeten Claude-Chat hört Jarvis sofort wieder auf „Hey Claude“ und „Hey Jarvis“ statt bis zu einer Minute taub zu bleiben, und kurze Claude-Rufe gehen leichter durch."}
+    {"versionCode": 1145, "versionName": "1.8.1134", "stand": "19.12.2026, 18:46 Uhr", "notiz": "Nach einem beendeten Claude-Chat hört Jarvis sofort wieder auf „Hey Claude“ und „Hey Jarvis“ statt bis zu einer Minute taub zu bleiben, und kurze Claude-Rufe gehen leichter durch."},
+    {"versionCode": 1146, "versionName": "1.8.1135", "stand": "19.12.2026, 18:50 Uhr", "notiz": "Nach dem Beenden eines Claude-Gesprächs hört Jarvis nach gut einer Sekunde wieder auf „Hey Claude“ statt erst nach über zehn Sekunden."}
 ]
 }
