@@ -1147,6 +1147,7 @@
     {"versionCode": 1138, "versionName": "1.8.1127", "stand": "19.12.2026, 17:30 Uhr", "notiz": "„Hey Claude“ startet den Sprachmodus im hellen und dunklen Design ohne feste Startpause und versucht einen abgewiesenen Tastendruck erneut."},
     {"versionCode": 1139, "versionName": "1.8.1128", "stand": "19.12.2026, 17:41 Uhr", "notiz": "„Hey Claude“ bleibt während eines laufenden Claude-Gesprächs wirkungslos, auch wenn Claude es selbst ausspricht oder im Hintergrund läuft."},
     {"versionCode": 1140, "versionName": "1.8.1129", "stand": "19.12.2026, 17:44 Uhr", "notiz": "Nachträge an Codex-Sitzungen kommen jetzt zuverlässig in dieselbe laufende Sitzung, auch nach langer Ruhe und mit Anhängen; ist die Sitzung beendet, meldet Jarvis das ehrlich als nicht zustellbar."},
-    {"versionCode": 1141, "versionName": "1.8.1130", "stand": "19.12.2026, 17:48 Uhr", "notiz": "„Hey Claude“ erkennt ein laufendes Claude-Gespräch jetzt genauer und lässt Weckwörter danach nicht mehr unnötig lange stumm."}
+    {"versionCode": 1141, "versionName": "1.8.1130", "stand": "19.12.2026, 17:48 Uhr", "notiz": "„Hey Claude“ erkennt ein laufendes Claude-Gespräch jetzt genauer und lässt Weckwörter danach nicht mehr unnötig lange stumm."},
+    {"versionCode": 1142, "versionName": "1.8.1131", "stand": "19.12.2026, 17:59 Uhr", "notiz": "Nachrichten von Jarvis an Codex-Sitzungen gelten als Gespräch statt als Nachtrag, und schon angekommene Nachträge gehen nie ein zweites Mal hinein."}
 ]
 }
