@@ -13,7 +13,8 @@
 $ErrorActionPreference = 'Stop'
 $Profil = 'minimal'
 $Modus = 'schnell'
-$Modell = 'claude-opus-5-5[1m]'
+# Alias statt fester Kennung (Franks Regel vom 19.12.2026): Claude Code nimmt damit immer das neueste Opus mit 1M-Kontext.
+$Modell = 'opus[1m]'
 # Wählt Frank beim Start „Sol 6.2“: Codex CLI über den OpenLauncher (Franks Vorgabe vom 22.10.2026), Profil, Modus und Effort wie oben.
 $ModellSol = 'gpt-6.2-sol'
 $Effort = 'high'

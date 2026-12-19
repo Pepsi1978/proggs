@@ -50,7 +50,8 @@ from jarvis_review import review_zeile, tablet_zeile
 
 PROFIL = "minimal"
 MODUS = "schnell"
-MODELL = "claude-opus-5-5[1m]"
+# Alias statt fester Kennung (Franks Regel vom 19.12.2026): Claude Code nimmt damit immer das neueste Opus mit 1M-Kontext.
+MODELL = "opus[1m]"
 MODELL_SOL = "gpt-6.2-sol"  # wie $ModellSol in jarvis-pc-bruecke.ps1
 EFFORT = "high"
 HOME = Path.home()

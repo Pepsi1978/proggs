@@ -1129,6 +1129,7 @@
     {"versionCode": 1120, "versionName": "1.8.1109", "stand": "19.12.2026, 13:02 Uhr", "notiz": "Neue Entscheidungen per Sprache: Das ganze Eingesprochene wird die Begründung, Jarvis fasst daraus per KI einen kurzen Entscheidungssatz in Ich-Form, und der Satz lässt sich nachträglich neu einsprechen."},
     {"versionCode": 1121, "versionName": "1.8.1110", "stand": "19.12.2026, 13:06 Uhr", "notiz": "Fehlt einer Entscheidung der Satz, erzeugt ihn der Knopf „Satz per KI aus der Begründung“ jederzeit neu."},
     {"versionCode": 1122, "versionName": "1.8.1111", "stand": "19.12.2026, 13:10 Uhr", "notiz": "Programmieraufträge über Jarvis, Claude oder ChatGPT starten jetzt sofort, ohne dass vorher um Erlaubnis oder Bestätigung gefragt wird."},
-    {"versionCode": 1123, "versionName": "1.8.1112", "stand": "19.12.2026, 13:12 Uhr", "notiz": "Nennst du kein Modell, startet ein neuer Programmierauftrag sofort mit Claude Opus statt mit der Modellabfrage; ein ausdrücklich genanntes Modell hat weiter Vorrang."}
+    {"versionCode": 1123, "versionName": "1.8.1112", "stand": "19.12.2026, 13:12 Uhr", "notiz": "Nennst du kein Modell, startet ein neuer Programmierauftrag sofort mit Claude Opus statt mit der Modellabfrage; ein ausdrücklich genanntes Modell hat weiter Vorrang."},
+    {"versionCode": 1124, "versionName": "1.8.1113", "stand": "19.12.2026, 13:12 Uhr", "notiz": "Programmieraufträge ohne genanntes Modell starten jetzt immer mit dem neuesten Claude Opus, eine neuere Opus-Version wird ohne Anpassung automatisch zum Standard."}
 ]
 }

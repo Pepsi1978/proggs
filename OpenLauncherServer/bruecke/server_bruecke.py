@@ -97,7 +97,8 @@ def wahl(auftrag: dict) -> dict:
     if modell == "sol":
         cli = "opencode" if auftrag.get("cli") == "opencode" else "codex"
         return {"cli": cli, "modell": "gpt-6.2-sol", "anbieter": "openai", "effort": "high", "profil": "minimal", "modus": "schnell", "name": "Sol 6.2"}
-    return {"cli": "claude", "modell": "claude-opus-5-5[1m]", "anbieter": "anthropic", "effort": "high", "profil": "minimal", "modus": "schnell", "name": ""}
+    # Alias statt fester Kennung (Franks Regel vom 19.12.2026): Claude Code nimmt damit immer das neueste Opus mit 1M-Kontext.
+    return {"cli": "claude", "modell": "opus[1m]", "anbieter": "anthropic", "effort": "high", "profil": "minimal", "modus": "schnell", "name": ""}
 
 
 def auftragstext(auftrag: dict, cli: str) -> str:
