@@ -178,7 +178,7 @@
         "Mac-Gedächtnis (lokal): MEMORY.md Zeile [Versionslog per Skript] und versionslog-per-skript.md"
       ],
       "fehler_regex": "letzte versionCode \\(\\d+\\) muss größer sein",
-      "aufruf_regex": "versionslog",
+      "aufruf_regex": "versionslog|gradlew",
       "werkzeug": "Bash|PowerShell",
       "pruefung": "fehler_regex zählt rote Builds wegen doppelter versionCode; nachher 0 erwartet.",
       "ruecknahme": "eintrag.py löschen und die drei Zeilen im apk-update-SKILL.md entfernen.",
@@ -202,7 +202,7 @@
           "kosten": "kein Dauerkontext, 1 Zeile in Bedarfsdatei"
         }
       ],
-      "konsolidiert_2026-12-19": "M60 (doppelter versionCode nach Rebase) eingegliedert: gleiche Ursache, handgeschriebener Eintrag statt eintrag.py. auch_ohne_fehlerstatus, weil der Bauabbruch meist erst beim Lesen des Baulogs (Exit 0) sichtbar wird; vorher zählte M7 ihn nicht (0 F) und M60 schon (1 F am 18.12. 15:55). Mac: vor der Gedächtniszeile (18.12. 17:01) 13 Sitzungen mit Handeinträgen und 1 mit eintrag.py, danach 0 und 12. Mac wirkt seit der Gedächtniszeile vom 18.12. 17:01: 12 Sitzungen mit eintrag.py, 0 mit Handeintrag."
+      "konsolidiert_2026-12-19": "M60 (doppelter versionCode nach Rebase) eingegliedert: gleiche Ursache, handgeschriebener Eintrag statt eintrag.py. auch_ohne_fehlerstatus und aufruf_regex versionslog|gradlew, weil der Bauabbruch meist erst beim Lesen des Baulogs (Exit 0) sichtbar wird; vorher zählte M7 ihn nicht (0 F) und M60 schon (1 F am 18.12. 16:55). Mac: vor der Gedächtniszeile (18.12. 17:01) 13 Sitzungen mit Handeinträgen und 1 mit eintrag.py, danach 0 und 12. Mac wirkt seit der Gedächtniszeile vom 18.12. 17:01: 12 Sitzungen mit eintrag.py, 0 mit Handeintrag."
     },
     {
       "id": "M8",
@@ -766,7 +766,7 @@
       ],
       "werkzeug": "Bash",
       "aufruf_regex": "lauf-waechter/minute\\.py",
-      "fehler_regex": "(?s)HÄNGER\\?.*?adb",
+      "fehler_regex": "(?s)HÄNGER\\?.*?\\badb(?!-wlan)",
       "auch_ohne_fehlerstatus": true,
       "pruefung": "Bei Jarvis-Installationen zeigt der Wächter ÜBERTRÄGT statt HÄNGER? 19.11.2026: apk-install.sh (Server-Standard, delta-push nur per source) zählt mit.",
       "ruecknahme": "UEBERTRAGUNG-Zweig in minute.py entfernen",
@@ -778,7 +778,7 @@
         "linux": "aktiv"
       },
       "fehler_am_aufruf": true,
-      "konsolidiert_2026-12-19": "Mac: 29/40 Sitzungen, 4 F, alle in 3cbc2d4b (17.12.): HÄNGER? während adb-wlan.sh nach dem fremden adb kill-server wartete, also echte adb-Störung (Ursprung von M80), keine Fehldeutung einer Übertragung. In den übrigen 28 Sitzungen 0 F."
+      "konsolidiert_2026-12-19": "Mac: 29/40 Sitzungen, 4 F, alle in 3cbc2d4b (17.12.): HÄNGER? während adb-wlan.sh des eigenen Handy-Laufs (parallel zur Tablet-Installation) den adb-Server neu startete, also echte adb-Störung (Ursprung von M80), keine Fehldeutung einer Übertragung; fehler_regex zählt adb-wlan seither nicht mehr als adb. In den übrigen 28 Sitzungen 0 F."
     },
     {
       "id": "M38",

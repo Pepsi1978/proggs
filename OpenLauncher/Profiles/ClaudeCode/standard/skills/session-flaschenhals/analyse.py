@@ -440,6 +440,9 @@ def analysiere(pfad):
     # Treffer je Massnahme (fuer die Wirkungspruefung vorher/nachher). Grundsatz (Frank, 19.11.2026):
     # Praezision vor Vollstaendigkeit, im Zweifel nicht zaehlen; Fehlalarme loesen falsche Ruecknahmen aus.
     m_treffer, m_details = {}, {}
+    # Fehler mit Treffer einer Massnahme (werkzeug/fehler_am_aufruf beachtet) im Bericht als [bekannt: Mxx] markieren:
+    # dann diese verbessern statt eine neue anlegen (19.12.2026: M85 doppelte M31, M84 M62, M60 M7).
+    bekannt = {}
     for mn in massnahmen():
         try:
             fr = re.compile(mn["fehler_regex"]) if mn.get("fehler_regex") else None
@@ -474,6 +477,7 @@ def analysiere(pfad):
         for a in quelle:
             mt = fr.search(a.get(feld) or "") if fr else None
             if mt:
+                bekannt.setdefault(id(a), []).append(mn["id"])
                 txt = a.get(feld) or ""
                 treffer.append({"quelle": a["quelle"], "werkzeug": a["name"],
                                 "befehl": a["eingabe"].get("command") or a["eingabe"],
@@ -494,7 +498,8 @@ def analysiere(pfad):
         "nutzer_prompts": nutzer_prompts, "unterbrechungen": unterbrechungen,
         "lange_werkzeuge": sorted(lang, reverse=True), "lange_modell": sorted(lange_modell, reverse=True),
         "doppelt": sorted(doppelt, reverse=True), "mehrfach_gelesen": sorted(mehrfach_gelesen, reverse=True),
-        "fehler": [(fkurz(a), a["fehlertext"] + bekannt(a.get("fehlertext_lang") or a["fehlertext"])) for a in fehler],
+        "fehler": [(fkurz(a), a["fehlertext"] + (f"  [bekannt: {', '.join(bekannt[id(a)])}]" if id(a) in bekannt else ""))
+                   for a in fehler],
         "fehler_befehle": [{"quelle": a["quelle"], "werkzeug": a["name"],
                             "befehl": a["eingabe"].get("command") or a["eingabe"],
                             "fehler": a["fehlertext_lang"]} for a in fehler],
@@ -504,19 +509,6 @@ def analysiere(pfad):
                                   if (a := aufrufe[i])["ausgabe"] > 15000), reverse=True),
         "subagenten": sub_info,
     }
-
-
-def bekannt(txt):
-    """Passt ein Fehlertext auf die fehler_regex einer Massnahme, diese nennen: dann sie verbessern statt eine neue
-    anlegen (Konsolidierung 19.12.2026: M85 doppelte M31, M84 doppelte M62, M60 doppelte M7)."""
-    ids = []
-    for mn in massnahmen():
-        try:
-            if mn.get("fehler_regex") and re.search(mn["fehler_regex"], str(txt)):
-                ids.append(mn["id"])
-        except re.error:
-            pass
-    return f"  [bekannt: {', '.join(ids)}]" if ids else ""
 
 
 def m(s):
@@ -608,7 +600,7 @@ def vergleich(berichte, top):
         hinweis = "  ← status in massnahmen.json nachtragen" if status == "STATUS FEHLT" else ""
         tn = [r["massnahmen"].get(mn["id"], (0, 0)) for r in nach]
         f_alle = sum(x[0] for x in tn) + sum(r["massnahmen"].get(mn["id"], (0, 0))[0] for r in vor)
-        if not hinweis and status == "aktiv" and not f_alle and sum(1 for x in tn if any(x)) >= 10:
+        if not hinweis and status == "aktiv" and not sum(x[0] for x in tn) and sum(1 for x in tn if any(x)) >= 10:
             hinweis = "  ← Kandidat wirkt"
         if not (hinweis or f_alle):  # ohne Fehler und ohne Handlungsbedarf: nur gezaehlt
             still.append(mn.get("id", "?"))
