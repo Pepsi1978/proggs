@@ -781,7 +781,6 @@ class WeckwortDienst : Service() {
         claudeAktiv = true
         try {
             anhalten()
-            delay(450)
             if (Einstellungen.get(this).claudeAktiviert && !Weckwort.belegt.value &&
                 vorleser?.stand?.value?.zustand == VorleseZustand.AUS) {
                 ClaudeSprachchat.starten(this)

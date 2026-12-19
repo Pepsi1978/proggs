@@ -1143,6 +1143,7 @@
     {"versionCode": 1134, "versionName": "1.8.1123", "stand": "19.12.2026, 15:18 Uhr", "notiz": "Unter Einstellungen → Stimme → Hey Claude kannst du auf dem entsperrten Gerät per Weckwort einen neuen Sprachchat in der Claude-App starten."},
     {"versionCode": 1135, "versionName": "1.8.1124", "stand": "19.12.2026, 15:20 Uhr", "notiz": "Bei gleichen Weckwörtern hat Jarvis Vorrang, und vor dem Start prüft Jarvis den leeren Claude-Chat und die Sprachtaste zweimal."},
     {"versionCode": 1136, "versionName": "1.8.1125", "stand": "19.12.2026, 15:41 Uhr", "notiz": "Bei „Hey Claude“ erkennt Jarvis den neuen Chat an „Claude fragen“ und dem aktiven Inkognito-Schalter und drückt die schwarze Sprachtaste."},
-    {"versionCode": 1137, "versionName": "1.8.1126", "stand": "19.12.2026, 15:41 Uhr", "notiz": "„Hey Claude“ ignoriert gewöhnliche Chattexte als Starthinweise und lässt vorhandene Eingaben unangetastet."}
+    {"versionCode": 1137, "versionName": "1.8.1126", "stand": "19.12.2026, 15:41 Uhr", "notiz": "„Hey Claude“ ignoriert gewöhnliche Chattexte als Starthinweise und lässt vorhandene Eingaben unangetastet."},
+    {"versionCode": 1138, "versionName": "1.8.1127", "stand": "19.12.2026, 17:30 Uhr", "notiz": "„Hey Claude“ startet den Sprachmodus im hellen und dunklen Design ohne feste Startpause und versucht einen abgewiesenen Tastendruck erneut."}
 ]
 }
