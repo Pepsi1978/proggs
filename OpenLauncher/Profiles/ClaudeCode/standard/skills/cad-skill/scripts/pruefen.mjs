@@ -10,7 +10,7 @@ import { eingabenFuer, istAbgeleitet, linienLaenge, linienVon, modellBauen, wert
 import { vorschauPng } from "./lib/bild.mjs";
 import { dreimf } from "./lib/dreimf.mjs";
 import { auftragLesen, geometrie, kurzname, modellLaden, netzDateien, projektOrdner, werteLesen } from "./lib/projekt.mjs";
-import { bettAus, cli, einstellungenErzeugen } from "./lib/prusa.mjs";
+import { bettAus, cli, einstellungenErzeugen, neuesteFassung, version } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const schalter = new Set(args.filter((a) => a.startsWith("--")));
@@ -139,6 +139,13 @@ try {
       zeile(`DRUCK: ${auftrag.drucker} · ${auftrag.druckprofil} · ${auftrag.material}`);
       const extra = Object.entries(auftrag.einstellungen || {}).map(([k, v]) => `${k} = ${v}`);
       if (extra.length) zeile(`  eigene Werte: ${extra.join(", ")}`);
+      const w = cfg.werte;
+      zeile(`  REGEL: Außenhaut ${w.get("layer_height")} mm, Füllung ${w.get("fill_pattern")} ${w.get("fill_density")}, kombiniert über ${w.get("infill_every_layers")} Schichten (so dick wie die Düse erlaubt)`);
+      if (cfg.ueberschrieben?.length) hinweise.push(`Die feste Druckregel hat Werte aus auftrag.json überschrieben (${cfg.ueberschrieben.join(", ")}). Gedruckt wird mit den neuen Werten; einstellungen und begruendung in auftrag.json daran anpassen.`);
+      const fassung = await version();
+      const neueste = await neuesteFassung();
+      zeile(`PRUSASLICER: ${fassung}${neueste && neueste !== fassung ? ` (neueste stabile Fassung: ${neueste}; aktualisieren, dann prüft die Druckregel die neuen Einstellungen beim nächsten Lauf selbst)` : neueste ? " (neueste)" : ""}`);
+      if (neueste && neueste !== fassung) hinweise.push(`PrusaSlicer ${fassung} ist nicht die neueste Fassung (${neueste}).${process.platform === "darwin" ? " Aktualisieren: brew upgrade --cask prusaslicer" : ""}`);
       if (netz.groesse[0] > bett.x || netz.groesse[1] > bett.y || netz.groesse[2] > bett.z)
         fehler.push(`Das Modell (${netz.groesse.map(zahlText).join(" × ")} mm) passt nicht in den Druckraum ${bett.x} × ${bett.y} × ${bett.z} mm.`);
       if (schalter.has("--slicen")) {
@@ -154,6 +161,17 @@ try {
         const gramm = wert(/; (?:total )?filament used \[g\] = ([\d.]+)/);
         const dichteProbe = wert(/; fill_density = (.+)/);
         zeile(`PROBESCHNITT: Druckzeit etwa ${zeit || "unbekannt"}, Filament etwa ${gramm ? `${zahlText(Number(gramm))} g` : "unbekannt"}${dichteProbe ? `, Füllung ${dichteProbe}` : ""}`);
+        // Druckregel am fertigen G-Code nachmessen: Außenwand in der feinen Höhe, innere Füllung deutlich dicker.
+        const hoehen = { "External perimeter": 0, "Internal infill": 0 };
+        let typ = "";
+        for (const z of inhalt.split("\n")) {
+          if (z.startsWith(";TYPE:")) typ = z.slice(6).trim();
+          else if (z.startsWith(";HEIGHT:") && typ in hoehen) hoehen[typ] = Math.max(hoehen[typ], Number(z.slice(8)) || 0);
+        }
+        const aussen = hoehen["External perimeter"], innen = hoehen["Internal infill"];
+        const n = Number(cfg.werte.get("infill_every_layers")) || 1;
+        zeile(`GEMESSEN: Außenwand bis ${zahlText(aussen)} mm, innere Füllung bis ${zahlText(innen)} mm je Lage`);
+        if (n >= 2 && innen > 0 && innen < aussen * 1.5) fehler.push(`Druckregel greift nicht: Die innere Füllung ist nur ${zahlText(innen)} mm dick statt etwa ${zahlText(Number(cfg.werte.get("layer_height")) * n)} mm. scripts/lib/prusa.mjs (druckregelAnwenden) an die PrusaSlicer-Fassung anpassen.`);
         fs.rmSync(tmp, { recursive: true, force: true });
       }
     } catch (e) {

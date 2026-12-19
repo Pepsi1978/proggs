@@ -170,7 +170,66 @@ export async function einstellungenErzeugen({ drucker, druckprofil, material, ei
     zeilen[i] = `${k} = ${wert}`;
   }
   text = zeilen.join("\n");
-  return { text, werte: iniLesen(text) };
+  const vorRegel = iniLesen(text);
+  text = druckregelAnwenden(text);
+  const werte = iniLesen(text);
+  // Werte aus auftrag.json, die die Druckregel überschrieben hat (für einen Hinweis an Frank).
+  const ueberschrieben = Object.keys(eigene).filter((k) => vorRegel.get(k) !== werte.get(k)).map((k) => `${k} ${vorRegel.get(k)} → ${werte.get(k)}`);
+  return { text, werte, ueberschrieben };
+}
+
+/** Kleinste erlaubte Füllung in Prozent (Franks feste Regel). */
+export const MIN_FUELLUNG = 15;
+/** Füllmuster, die innen tragen; alles andere (etwa lightning) wird durch gyroid ersetzt. */
+const STABILE_MUSTER = new Set(["gyroid", "cubic", "adaptivecubic", "grid", "triangles", "stars", "honeycomb", "3dhoneycomb"]);
+
+/**
+ * Franks feste Druckregel, gilt für jeden Druck und geht auftrag.json vor:
+ * Außenhaut (Wände, Ober- und Unterseiten) in der gewählten feinen Schichthöhe, die Füllung innen über
+ * mehrere Schichten kombiniert, so dick wie die Düse erlaubt; Füllung nie unter 15 %, immer ein stabiles Muster.
+ */
+export function druckregelAnwenden(text) {
+  const werte = iniLesen(text);
+  const zahlAus = (k) => Math.min(...String(werte.get(k) || "").split(",").map(Number).filter((n) => n > 0));
+  const schicht = Number(werte.get("layer_height")) || 0.2;
+  const duese = zahlAus("nozzle_diameter");
+  const druckerMax = zahlAus("max_layer_height");
+  const dick = Math.min(Number.isFinite(duese) ? duese : 0.4, Number.isFinite(druckerMax) ? druckerMax : Infinity);
+  const alleN = Math.max(1, Math.floor(dick / schicht + 1e-9));
+  const dichte = parseFloat(String(werte.get("fill_density") || "0"));
+  const muster = String(werte.get("fill_pattern") || "");
+  const setzen = {
+    automatic_infill_combination: "1",
+    // Grenze in mm: Düse, aber nie dicker als der Drucker überhaupt Schichten zulässt („100%“ hieße 0,4 mm bei 0,4-mm-Düse).
+    automatic_infill_combination_max_layer_height: String(Math.round(alleN * schicht * 1000) / 1000),
+    infill_every_layers: String(alleN),
+    solid_infill_every_layers: "0",
+  };
+  if (!(dichte >= MIN_FUELLUNG)) setzen.fill_density = `${MIN_FUELLUNG}%`;
+  if (!STABILE_MUSTER.has(muster)) setzen.fill_pattern = "gyroid";
+  // Fehlt ein Schlüssel der Regel, hat eine neue PrusaSlicer-Fassung ihn umbenannt: dann laut scheitern statt still falsch drucken.
+  const pflicht = ["layer_height", "fill_density", "fill_pattern", "infill_every_layers"];
+  const fehlend = pflicht.filter((k) => !werte.has(k));
+  if (fehlend.length) throw new Error(`Druckregel: Diese Einstellungen gibt es in der installierten PrusaSlicer-Fassung nicht mehr: ${fehlend.join(", ")}. scripts/lib/prusa.mjs (druckregelAnwenden) an die neue Fassung anpassen.`);
+  const zeilen = text.split("\n");
+  for (const [k, v] of Object.entries(setzen)) {
+    if (!werte.has(k)) continue;
+    const i = zeilen.findIndex((z) => z.startsWith(`${k} = `) || z === `${k} =`);
+    zeilen[i] = `${k} = ${v}`;
+  }
+  return zeilen.join("\n");
+}
+
+/** Neueste stabile PrusaSlicer-Fassung laut GitHub, null ohne Verbindung. */
+export async function neuesteFassung() {
+  try {
+    const r = await fetch("https://api.github.com/repos/prusa3d/PrusaSlicer/releases/latest", { signal: AbortSignal.timeout(5000), headers: { "User-Agent": "cad-skill" } });
+    if (!r.ok) return null;
+    const tag = (await r.json()).tag_name || "";
+    return tag.replace(/^version_/, "") || null;
+  } catch {
+    return null;
+  }
 }
 
 /** Druckbett aus den Einstellungen: Breite, Tiefe, Mitte und größte Druckhöhe. */

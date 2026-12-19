@@ -38,7 +38,16 @@ Die Antwort auf „Wie fein soll die Außenhaut werden?“ legt die Schichthöhe
 
 Gibt es für die gewählte Höhe kein Druckprofil der eingebauten Düse, nimm die nächstliegende Höhe aus DRUCKPROFILE und sag Frank das in einem Satz. Profilnamen nie erfinden.
 
-In **jedem** Auftrag kommt `automatic_infill_combination: 1` in `einstellungen`. Dann druckt PrusaSlicer Wände und Oberflächen in der feinen Schichthöhe, das Infill innen aber nur in jeder zweiten oder dritten Schicht, dafür so dick, wie die Düse schafft (bis 100 % Düsendurchmesser). Bei 0,10 mm spart das innen etwa zwei Drittel der Durchgänge. Prusa schaltet das ab Werk aus, weil dicke Infill-Schichten etwas schlechter an den Wänden haften; für Franks Teile ist der Zeitgewinn wichtiger. Nur bei hoher Last (Schwerpunkt Stabilität mit schwerem Gewicht) weglassen.
+## Feste Druckregel (setzt der Code, geht `auftrag.json` vor)
+
+`einstellungenErzeugen` in `scripts/lib/prusa.mjs` (Funktion `druckregelAnwenden`) setzt bei **jedem** Druck, für PrusaSlicer und Prusa Connect gleichermaßen, unabhängig davon, was in `einstellungen` steht:
+
+- Außenhaut (Wände, Ober- und Unterseiten) in der gewählten feinen Schichthöhe, für eine schöne Optik.
+- Füllung innen über mehrere Schichten kombiniert, so dick wie die Düse erlaubt: `automatic_infill_combination = 1`, `infill_every_layers` = Düsendurchmesser (höchstens `max_layer_height` des Druckers) geteilt durch die Schichthöhe, abgerundet, und `automatic_infill_combination_max_layer_height` = genau diese Dicke in mm. Bei 0,10 mm und 0,4-mm-Düse sind das 3 Schichten, 0,30 mm dick (Grenze des CORE One). Mit dem Werkswert „100%“ hätte PrusaSlicer 0,40 mm dicke Füllung gedruckt, über der Druckergrenze und mit schwacher Haftung.
+- Füllung nie unter 15 %. Unter 15 % hebt der Code auf 15 %.
+- Nur stabile Muster: gyroid, cubic, adaptivecubic, grid, triangles, stars, honeycomb, 3dhoneycomb. Alles andere (vor allem `lightning`) wird zu `gyroid`.
+
+Anlass: Beim Elefanten-Brillenhalter (0,10 mm, Lightning 8 %) wurde eine Ebene fehlerhaft, weil die innere Struktur zu dünn und schwach war. `pruefen.mjs` zeigt die wirksamen Werte in der Zeile `REGEL:`, mit `--slicen` misst es in `GEMESSEN:` die echte Dicke von Außenwand und Füllung im G-Code und meldet einen FEHLER, wenn die Kombination nicht greift. Fehlt nach einem PrusaSlicer-Update ein Schlüssel der Regel, bricht der Skill mit einem FEHLER ab, statt still falsch zu drucken; die Zeile `PRUSASLICER:` nennt die installierte und die neueste Fassung.
 
 Wände (Perimeter) bleiben in der feinen Schichthöhe, das geht nicht anders. Deshalb bei Deko und Optik nur `perimeters: 2`.
 
@@ -46,11 +55,11 @@ Wände (Perimeter) bleiben in der feinen Schichthöhe, das geht nicht anders. De
 
 | Zweck | `fill_pattern` | `fill_density` |
 |---|---|---|
-| Deko, Figur, Halter ohne nennenswerte Last (Brillenhalter, Vase, Schild) | `lightning` | `"8%"` |
-| Leichte Last (Haken für Schlüssel, Kabelhalter) | `gyroid` | `"15%"` |
+| Deko, Figur, Halter ohne nennenswerte Last (Brillenhalter, Vase, Schild) | `gyroid` | `"15%"` |
+| Leichte Last (Haken für Schlüssel, Kabelhalter) | `gyroid` | `"20%"` |
 | Mittlere bis hohe Last | `gyroid` | `"25%"` bis `"40%"`, dazu mehr Wände |
 
-Nie 0 %: Die Deckschichten oben hätten nichts, worauf sie liegen, und hängen durch. `lightning` baut innen nur feine Äste genau unter die Deckflächen, wiegt fast nichts und ist das schnellste Infill. Die Festigkeit kommt aus den Wänden, nicht aus dem Infill.
+Nie unter 15 % und nie `lightning`: Der Code würde es ohnehin überschreiben, also gleich richtig eintragen, damit `begruendung` stimmt.
 
 ## Druckprofil und Werte nach Schwerpunkt
 
@@ -90,7 +99,7 @@ Nur Werte eintragen, die vom Profil abweichen sollen. Was das Profil schon richt
   "drucker": "Prusa CORE One HF0.4 nozzle",
   "druckprofil": "0.20mm STRUCTURAL @COREONE 0.4",
   "material": "Prusament PETG @COREONE HF0.4",
-  "einstellungen": { "perimeters": 3, "fill_density": "20%", "automatic_infill_combination": 1, "support_material": 0 },
+  "einstellungen": { "perimeters": 3, "fill_pattern": "gyroid", "fill_density": "20%", "support_material": 0 },
   "begruendung": [
     "PETG, weil das Teil am Fenster Wärme abbekommt.",
     "0,20 mm STRUCTURAL: maßhaltig, Druckzeit etwa 40 Minuten."

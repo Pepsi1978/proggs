@@ -96,7 +96,7 @@ Das Wichtigste:
 
 ### 5. Material und Einstellungen wählen
 
-Lies `references/druck.md`. Das Material ist Franks Antwort auf „Welches Filament?“; das Filamentprofil steht hinter dem Pfeil in EINGELEGT bzw. LAGER (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Wäre ein Material, das nicht im LAGER liegt, deutlich besser, empfiehl es zum Nachkauf. Das Druckprofil wählst du nach Franks Antwort zur Außenhaut (Schichthöhe) und seinem Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Immer gilt: außen fein, innen so dick wie möglich (`automatic_infill_combination: 1`) und nur so viel Infill wie der Zweck braucht. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
+Lies `references/druck.md`. Das Material ist Franks Antwort auf „Welches Filament?“; das Filamentprofil steht hinter dem Pfeil in EINGELEGT bzw. LAGER (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Wäre ein Material, das nicht im LAGER liegt, deutlich besser, empfiehl es zum Nachkauf. Das Druckprofil wählst du nach Franks Antwort zur Außenhaut (Schichthöhe) und seinem Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Immer gilt die feste Druckregel (references/druck.md): außen fein in der gewählten Schichthöhe, innen die Füllung über mehrere Schichten kombiniert, so dick wie die Düse erlaubt, mindestens 15 % und ein stabiles Muster wie gyroid, nie lightning. Der Code setzt das bei jedem Druck selbst durch. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
 
 ### 6. Prüfen
 

@@ -6,23 +6,12 @@
 //   node einrichten.mjs --pruefen  nur prüfen, nichts ändern
 import fs from "node:fs";
 import path from "node:path";
-import { datenordner, druckerModelle, laeuft, mitgelieferteProfile, prusaSlicerPfad, version } from "./lib/prusa.mjs";
+import { datenordner, druckerModelle, laeuft, mitgelieferteProfile, neuesteFassung, prusaSlicerPfad, version } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const nurPruefen = args.includes("--pruefen");
 const modellId = args.includes("--modell") ? args[args.indexOf("--modell") + 1] : "COREONE";
 const zeile = (t) => console.log(t);
-
-async function neuesteFassung() {
-  try {
-    const r = await fetch("https://api.github.com/repos/prusa3d/PrusaSlicer/releases/latest", { signal: AbortSignal.timeout(5000), headers: { "User-Agent": "cad-skill" } });
-    if (!r.ok) return null;
-    const tag = (await r.json()).tag_name || "";
-    return tag.replace(/^version_/, "") || null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Stellt ab, dass PrusaSlicer bei jeder Projektdatei erst nachfragt („Als Projekt öffnen?“). Erst dann
