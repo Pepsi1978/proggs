@@ -69,7 +69,7 @@ object VorschlagRegel {
      * (bisheriger Weg), nicht der Opus-Automatismus. „Opus“ oder „Claude“ zählt nicht: Das ist ja gerade der Standard.
      */
     fun eigeneVorgabe(zeile: String): Boolean = Regex(
-        "\\b(sol|gpt|astra|terra|luna|kimi|k3|gemini|neon|argon|hydrogen|fable|sonnet|haiku|codex|opencode|open code|antigravity|effort|profil|modus|" +
+        "\\b(sol|gpt|astra|terra|luna|kimi|k3|gemini|neon|helium|argon|hydrogen|fable|sonnet|haiku|codex|opencode|open code|antigravity|effort|profil|modus|" +
             "minimal|strikt|gründlich|schnellmodus|cloud|server|windows|power-?pc|laptop)\\b"
     ).containsMatchIn(normiert(zeile))
 

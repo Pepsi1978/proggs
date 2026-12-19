@@ -71,7 +71,7 @@ enum ProgrammierVorspann {
     static let auftrag = "Übergib bitte folgende Aufgabe an den Programmierer:"
     static let nachtrag = "Nachtrag:"
 
-    /// Die vier Modelle des Programmierknopfs, wie am Handy (ProgrammiererVorlage.kt). `handy` geht an `programmieren`, `mac` an `openlauncher_sitzung`, `clis` sind die wählbaren CLIs.
+    /// Die Modelle des Programmierknopfs, wie am Handy (ProgrammiererVorlage.kt), dazu GPT-6.3 Astra und Gemini Helium. `handy` geht an `programmieren`, `mac` an `openlauncher_sitzung`, `clis` sind die wählbaren CLIs.
     struct Modell: Identifiable {
         let label: String
         let vorspann: String
@@ -96,6 +96,8 @@ enum ProgrammierVorspann {
                mac: mitStandard(["modell": "k3.1-pro", "anbieter": "kimi-code-plan-global", "cli": "opencode"]), clis: ["opencode", "kimi"]),
         Modell("Gemini 4 Neon", handy: mitStandard(["modell": "Gemini 4 Neon", "cli": "antigravity"]),
                mac: mitStandard(["modell": "gemini-4-neon", "anbieter": "google", "cli": "antigravity"]), clis: ["antigravity", "opencode"]),
+        Modell("Gemini Helium", handy: mitStandard(["modell": "Gemini Helium", "cli": "antigravity"]),
+               mac: mitStandard(["modell": "gemini-helium", "anbieter": "google", "cli": "antigravity"]), clis: ["antigravity", "opencode"]),
     ]
     /// Früherer Argon-Knopf (bis 23.11.2026): kein Knopf mehr, gespeicherte Prompts mit seinem Einstieg gelten weiter.
     private static let altModelle: [Modell] = [

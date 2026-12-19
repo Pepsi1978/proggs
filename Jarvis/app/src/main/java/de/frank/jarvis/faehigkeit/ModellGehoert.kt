@@ -17,8 +17,8 @@ object ModellGehoert {
     private const val NEON = ProgrammiererVorlage.MODELL_NEON
     /** Früherer Knopf; „Argon“ startet weiter Gemini 4 Argon (alte Karten, gesprochene Wahl). */
     private const val ARGON = ProgrammiererVorlage.MODELL_ARGON
-    /** Ein anderes Gemini als Neon im Satz („Gemini 4 Hydrogen“, „Gemini 3.8 Flash“): dann ist „Gemini“ kein Beleg für Neon. */
-    private val ANDERES_GEMINI = Regex("hydrogen|carbon|flash|argon|aragon|\\b3\\s*[.,]\\s*8\\b")
+    /** Ein anderes Gemini als Neon im Satz („Gemini 4 Hydrogen“, „Gemini Helium“, „Gemini 3.8 Flash“): dann ist „Gemini“ kein Beleg für Neon. */
+    private val ANDERES_GEMINI = Regex("hydrogen|helium|carbon|flash|argon|aragon|\\b3\\s*[.,]\\s*8\\b")
 
     private val WORT = Regex("[a-zäöüß]+|\\d+")
     private val KIMI_K3 = Regex("\\bk\\s*3\\b(?![.,]\\s*1)")

@@ -78,7 +78,7 @@ public static class ProgrammierVorspann
     public const string Auftrag = "Übergib bitte folgende Aufgabe an den Programmierer:";
     public const string Nachtrag = "Nachtrag:";
 
-    /// <summary>Die vier Modelle des Programmierknopfs, wie am Handy (ProgrammiererVorlage.kt). Handy geht an `programmieren`, Mac (dieser PC) an `openlauncher_sitzung`, Clis sind die wählbaren CLIs.</summary>
+    /// <summary>Die Modelle des Programmierknopfs, wie am Handy (ProgrammiererVorlage.kt), dazu GPT-6.3 Astra und Gemini Helium. Handy geht an `programmieren`, Mac (dieser PC) an `openlauncher_sitzung`, Clis sind die wählbaren CLIs.</summary>
     public sealed class Modell
     {
         public string Label { get; }
@@ -113,6 +113,8 @@ public static class ProgrammierVorspann
             MitStandard(new() { ["modell"] = "k3.1-pro", ["anbieter"] = "kimi-code-plan-global", ["cli"] = "opencode" }), new[] { "opencode", "kimi" }),
         new Modell("Gemini 4 Neon", MitStandard(new() { ["modell"] = "Gemini 4 Neon", ["cli"] = "antigravity" }),
             MitStandard(new() { ["modell"] = "gemini-4-neon", ["anbieter"] = "google", ["cli"] = "antigravity" }), new[] { "antigravity", "opencode" }),
+        new Modell("Gemini Helium", MitStandard(new() { ["modell"] = "Gemini Helium", ["cli"] = "antigravity" }),
+            MitStandard(new() { ["modell"] = "gemini-helium", ["anbieter"] = "google", ["cli"] = "antigravity" }), new[] { "antigravity", "opencode" }),
     };
     /// <summary>Früherer Argon-Knopf (bis 23.11.2026): kein Knopf mehr, gespeicherte Prompts mit seinem Einstieg gelten weiter.</summary>
     private static readonly Modell[] AltModelle =
