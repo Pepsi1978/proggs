@@ -403,13 +403,14 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "frage_id" to text("Die frage_id der Rückfrage."),
                     "antworten" to textListe("Eine Antwort je Frage, in der Reihenfolge der Fragen: das label der gewählten Option, bei Mehrfachauswahl mehrere labels mit Komma, sonst Franks Worte."),
                     "text" to text("Optional: Franks Antwort als freier Text (bei freien Rückfragen ohne Optionen genügt das)."),
+                    "freigeben" to schalter("true = statt einer Antwort: Frank beantwortet die Rückfrage selbst am Rechner oder in der Claude-App (wie der Knopf „In der Claude-App beantworten“)."),
                     pflicht = listOf("frage_id"),
                 ),
                 nurLesen = false,
             ) { a ->
                 val liste = a.optJSONArray("antworten")
                 val antworten = (0 until (liste?.length() ?: 0)).map { liste!!.optString(it).trim() }
-                runCatching { Ergebnis(beantworte(a.optString("frage_id").trim(), antworten, a.optString("text").trim())) }
+                runCatching { Ergebnis(beantworte(a.optString("frage_id").trim(), antworten, a.optString("text").trim(), freigeben = a.optBoolean("freigeben", false))) }
                     .getOrElse { Ergebnis(it.message ?: "Die Antwort ging nicht raus.", fehler = true) }
             },
             Werkzeug(

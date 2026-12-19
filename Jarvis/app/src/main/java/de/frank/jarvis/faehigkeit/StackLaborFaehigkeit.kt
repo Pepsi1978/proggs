@@ -153,6 +153,8 @@ class StackLaborFaehigkeit(private val context: Context) : Faehigkeit {
                 ),
                 nurLesen = false,
                 loeschend = true,
+                // Für die zentrale Rückfrage (LoeschSchutz): Stack-Labor nennt ohne bestaetigt nur, was verloren ginge, und ändert nichts.
+                loeschVorschau = { a -> schreibe("loeschen", JSONObject(a.toString()).apply { remove("bestaetigt") }).takeIf { !it.fehler }?.text?.take(600) },
             ) { a -> schreibe("loeschen", a) },
         )
     }

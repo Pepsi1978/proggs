@@ -149,8 +149,9 @@ class ListenFaehigkeit(private val context: Context) : Faehigkeit {
                 "„Lösch die Packliste“ → loeschen (nur auf ausdrücklichen Wunsch). „Sortier die Einkaufsliste nach Priorität“ → sortierung. „Gruppier nach Abschnitten“ → gruppierung. " +
                 "„Blende Erledigte aus“ → erledigte_zeigen wert false. „Räum die Erledigten von der Einkaufsliste weg“ → erledigte_loeschen. „Mach daraus eine Einkaufsliste“ → art.",
             schema = schema(
-                "aktion" to text("anlegen, umbenennen, loeschen, sortierung, gruppierung, erledigte_zeigen, erledigte_loeschen, art oder abschnitte.",
-                    listOf("anlegen", "umbenennen", "loeschen", "sortierung", "gruppierung", "erledigte_zeigen", "erledigte_loeschen", "art", "abschnitte")),
+                "aktion" to text("anlegen, umbenennen, loeschen, sortierung, gruppierung, erledigte_zeigen, erledigte_loeschen, art, abschnitte oder farbe.",
+                    listOf("anlegen", "umbenennen", "loeschen", "sortierung", "gruppierung", "erledigte_zeigen", "erledigte_loeschen", "art", "abschnitte", "farbe")),
+                "farbe" to text("Bei aktion farbe: die Farbe der Liste wie in der App.", LISTEN_FARBNAMEN),
                 "name" to text("Name der Liste (beim Anlegen der neue Name)."),
                 "neuer_name" to text("Beim Umbenennen: der neue Name."),
                 "art" to text("Beim Anlegen oder bei aktion art.", ListenArt.entries.map { it.kennung }),
@@ -286,6 +287,11 @@ class ListenFaehigkeit(private val context: Context) : Faehigkeit {
                 else { Listen.listeAendern(context, l.id) { it.copy(name = neu) }; Ergebnis("„${l.name}“ heißt jetzt „$neu“.") }
             }
             "loeschen" -> { Listen.listeLoeschen(context, l.id); Ergebnis("Liste „${l.name}“ mit allen Einträgen gelöscht.") }
+            "farbe" -> {
+                val i = LISTEN_FARBNAMEN.indexOf(a.optString("farbe").trim().lowercase())
+                if (i < 0) Ergebnis("Welche Farbe? Möglich: ${LISTEN_FARBNAMEN.joinToString(", ")}.", fehler = true)
+                else { Listen.listeAendern(context, l.id) { it.copy(farbe = i) }; Ergebnis("„${l.name}“ ist jetzt ${LISTEN_FARBNAMEN[i]}.") }
+            }
             "sortierung" -> {
                 val s = Sortierung.von(a.optString("sortierung"))
                 Listen.listeAendern(context, l.id) { it.copy(sortierung = s.kennung) }
@@ -338,3 +344,6 @@ class ListenFaehigkeit(private val context: Context) : Faehigkeit {
         }
     }
 }
+
+/** Die acht Listenfarben der App in ihrer Reihenfolge (ui/ListenBildschirm.kt, LISTEN_FARBEN). */
+private val LISTEN_FARBNAMEN = listOf("blau", "grün", "orange", "rot", "lila", "pink", "hellblau", "gold")

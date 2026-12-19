@@ -1,0 +1,612 @@
+package de.frank.jarvis.faehigkeit
+
+import android.content.Context
+import android.content.Intent
+import de.frank.jarvis.MainActivity
+import de.frank.jarvis.atem.AtemProfil
+import de.frank.jarvis.atem.AtemProfile
+import de.frank.jarvis.atem.AtemSitzung
+import de.frank.jarvis.data.Einstellungen
+import de.frank.jarvis.ui.AppViewModel
+import de.frank.jarvis.ui.Reiter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import java.util.Locale
+
+/**
+ * Bedienung der Jarvis-App selbst per Sprache (Franks Auftrag vom 19.12.2026: alles, was er in der App per Finger kann, auch per Sprache
+ * über Jarvis, Claude oder ChatGPT). Hier stehen die Bedienschritte, die keine eigene App-Fähigkeit haben: Ansichten öffnen, Gespräche
+ * und Projekte, Atemübungen, Reihenfolgen, Pflege von Gedächtnis und Funktionsübersicht, Abmeldungen, Mac-Zentrale und kleine
+ * Gerätehandgriffe. Löschen läuft wie überall durch den [LoeschSchutz]. Die Fingerbedienung ruft dieselben Funktionen direkt auf.
+ */
+class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
+    override val id = "app_bedienung"
+    override val name = "Jarvis-App bedienen"
+    override val beschreibung = "Bedient die Jarvis-App selbst: Ansichten öffnen, Gespräche und Projekte verwalten, Atemübungen, Reihenfolgen, Pflege und Wartung, Mac-Zentrale."
+    override val hinweise =
+        "Alles, was Frank in der Jarvis-App per Finger tun kann, geht auch per Sprache. Erst die passenden App-Werkzeuge (Aufgaben, Listen, Ablage, Einstellungen …); " +
+            "was sie nicht abdecken, machen jarvis_ansicht (Bildschirm öffnen: „zeig mir die Ablage“, „geh in die Einstellungen zu Stimme“), jarvis_gespraeche (Gespräche und Projekte " +
+            "umbenennen, markieren, öffnen, löschen), atemuebung (starten, Pause, beenden, Profile), jarvis_reihenfolge (Karten, Listen, Prompts, Profile umsortieren), " +
+            "jarvis_wartung (Tagesauswertung jetzt, Lernlauf, Funktionsübersicht, Logbuch, Abmelden, Stimmprofil, Offline-Modell, Sicherung, Probe) und geraete_aktion " +
+            "(Wecklicht testen, Timer schlummern, Raumklima jetzt messen, Mac-Updates, CLI aufräumen). Frank spricht frei: ordne seinen Wunsch selbst zu, ohne feste Befehle zu verlangen."
+
+    override fun stoerung(): String? = null
+
+    private val app get() = context.applicationContext
+
+    override val werkzeuge: List<Werkzeug> = listOf(
+        Werkzeug(
+            name = "jarvis_ansicht",
+            titel = "Ansicht in Jarvis öffnen",
+            beschreibung = "Jarvis: öffnet einen Bildschirm der Jarvis-App auf dem Handy und holt die App nach vorn. ziel: start (Gesprächsbildschirm), ablage, tools, aktivitaet, " +
+                "einstellungen, atem, mentalitaet, listen, veraenderungen, entscheidungen, gedaechtnis (Live-Gedächtnis), funktionen (Funktionsübersicht). " +
+                "Bei einstellungen optional bereich: ui, jarvis, tools, meldungen, stimme, alltag, biomarker, konten, guthaben, kontingente, archiv, system, faehigkeiten. " +
+                "Bei listen optional liste (Name). Beispiele: „Zeig mir die Ablage“ → ziel ablage. „Geh in die Einstellungen zu den Benachrichtigungen“ → ziel einstellungen, bereich meldungen.",
+            schema = schema(
+                "ziel" to text("Welcher Bildschirm.", ZIELE),
+                "bereich" to text("Nur bei einstellungen: welcher Bereich.", EINSTELLUNGS_BEREICHE.keys.toList()),
+                "liste" to text("Nur bei listen: Name der Liste, die gleich offen sein soll."),
+                pflicht = listOf("ziel"),
+            ),
+            nurLesen = false,
+            taetigkeit = "öffnet eine Ansicht in Jarvis",
+        ) { a -> ansicht(a) },
+        Werkzeug(
+            name = "jarvis_gespraeche",
+            titel = "Gespräche und Projekte verwalten",
+            beschreibung = "Jarvis: die Gespräche (Sessions) und Projekte der Seitenleiste. aktion liste (die letzten Gespräche mit id, Titel, Stern, Projekt), oeffnen, neu " +
+                "(neues Gespräch, optional im projekt), umbenennen (titel), favorit (an true/false: Stern), loeschen, projekt_anlegen (name), projekte (Liste). " +
+                "Ein Gespräch über id oder suche (Teil des Titels); „dieses Gespräch“ = aktuell true. Beispiele: „Benenne dieses Gespräch in Urlaubsplanung um“ → umbenennen, aktuell true, titel Urlaubsplanung. " +
+                "„Markier das Whoop-Gespräch als Favorit“ → favorit, suche Whoop, an true.",
+            schema = schema(
+                "aktion" to text("Was geschehen soll.", listOf("liste", "oeffnen", "neu", "umbenennen", "favorit", "loeschen", "projekt_anlegen", "projekte")),
+                "id" to text("id des Gesprächs (aus aktion liste)."),
+                "suche" to text("Teil des Gesprächstitels, wenn keine id bekannt ist."),
+                "aktuell" to schalter("true = das gerade offene Gespräch."),
+                "titel" to text("Neuer Titel (umbenennen)."),
+                "an" to schalter("favorit: true = Stern setzen, false = entfernen."),
+                "projekt" to text("Name des Projekts (neu im Projekt)."),
+                "name" to text("Name des neuen Projekts (projekt_anlegen)."),
+                pflicht = listOf("aktion"),
+            ),
+            nurLesen = false,
+            taetigkeit = "verwaltet deine Gespräche",
+        ) { a -> gespraeche(a) },
+        Werkzeug(
+            name = "atemuebung",
+            titel = "Atemübung",
+            beschreibung = "Jarvis: Atemübungen unter Tools → Atemübungen. aktion profile (alle Profile mit Zeiten), starten (profil), pause, weiter, beenden, " +
+                "vorlesen (an true/false, nur laufende Übung), geraeusch (an true/false, nur laufende Übung), profil_speichern (neu oder ändern: profil, dazu ein, halten_ein, aus, halten_aus in Sekunden, " +
+                "zyklen, vorlesen, geraeusch), profil_loeschen (profil). Beispiele: „Starte die Atemübung 4-7-8“ → starten, profil 4-7-8. „Pausiere die Atemübung“ → pause.",
+            schema = schema(
+                "aktion" to text("Was geschehen soll.", listOf("profile", "starten", "pause", "weiter", "beenden", "vorlesen", "geraeusch", "profil_speichern", "profil_loeschen")),
+                "profil" to text("Name des Profils."),
+                "neuer_name" to text("Nur profil_speichern: neuer Name eines vorhandenen Profils."),
+                "ein" to text("Einatmen in Sekunden (auch 4,5)."),
+                "halten_ein" to text("Halten nach dem Einatmen in Sekunden."),
+                "aus" to text("Ausatmen in Sekunden."),
+                "halten_aus" to text("Halten nach dem Ausatmen in Sekunden."),
+                "zyklen" to zahl("Anzahl der Atemzüge."),
+                "an" to schalter("Bei vorlesen, geraeusch: an oder aus; bei profil_speichern unbenutzt."),
+                "vorlesen" to schalter("profil_speichern: Ansagen an oder aus."),
+                "geraeusch" to schalter("profil_speichern: Atemgeräusch an oder aus."),
+                pflicht = listOf("aktion"),
+            ),
+            nurLesen = false,
+            taetigkeit = "kümmert sich um deine Atemübung",
+        ) { a -> atem(a) },
+        Werkzeug(
+            name = "jarvis_reihenfolge",
+            titel = "Reihenfolge ändern",
+            beschreibung = "Jarvis: ordnet Bereiche der App neu, wie per Ziehen mit dem Finger. bereich: tools (Karten im Reiter Tools), start (Bereiche des Startbildschirms), rechner " +
+                "(Rechner für Programmieraufträge), listen (alle Listen), listeneintraege (Einträge einer liste), prompts, atemprofile, schnellstart (Apps im Schnellstart), helfer (eigene Tools). " +
+                "reihenfolge = die Namen in der gewünschten Reihenfolge; nicht genannte bleiben in ihrer bisherigen Reihenfolge dahinter. Einzelnes Verschieben: ein Name und platz (1 = ganz vorn, oder „ende“). " +
+                "aktion lesen nennt die jetzige Reihenfolge.",
+            schema = schema(
+                "aktion" to text("lesen oder ordnen (Vorgabe).", listOf("lesen", "ordnen")),
+                "bereich" to text("Welcher Bereich.", listOf("tools", "start", "rechner", "listen", "listeneintraege", "prompts", "atemprofile", "schnellstart", "helfer")),
+                "reihenfolge" to textListe("Namen in der neuen Reihenfolge (Teile genügen)."),
+                "platz" to text("Statt reihenfolge: neuer Platz für den einen genannten Namen, Zahl ab 1 oder „ende“."),
+                "liste" to text("Nur bei listeneintraege: Name der Liste."),
+                pflicht = listOf("bereich"),
+            ),
+            nurLesen = false,
+            taetigkeit = "ordnet etwas in Jarvis neu",
+        ) { a -> reihenfolge(a) },
+        Werkzeug(
+            name = "jarvis_wartung",
+            titel = "Jarvis pflegen und warten",
+            beschreibung = "Jarvis: Knöpfe aus Einstellungen, Aktivität und Gedächtnis. aktion: tagesauswertung_jetzt, lernlauf_starten (aus den Gesprächen lernen), lernberichte (lesen), " +
+                "lernbericht_antworten (bericht_id, schluessel, was: behalten, entfernen, wiederherstellen), notiz_loeschen (notiz: Nummer der Gesprächsnotiz), aktivitaeten_loeschen, " +
+                "logbuch_exportieren (nach Download/Jarvis), funktionen_einarbeiten, funktionen_rueckgaengig, abmelden (dienst: claude_console, google, claude_ai, kimi, chatgpt, suno), " +
+                "suno_neu_lesen, stimme_anlernen, stimme_anlernen_abbrechen, stimmprofil_loeschen, offline_modell_herunterladen, offline_modell_loeschen, cloud_sicherung_jetzt, " +
+                "meldung_probe (meldung: Name der Benachrichtigung), entscheidungen_vorlesen (reiter, oder ohne reiter alle zufällig), schnellstart_hinzufuegen / schnellstart_entfernen (app).",
+            schema = schema(
+                "aktion" to text("Was geschehen soll.", listOf(
+                    "tagesauswertung_jetzt", "lernlauf_starten", "lernberichte", "lernbericht_antworten", "notiz_loeschen", "aktivitaeten_loeschen", "logbuch_exportieren",
+                    "funktionen_einarbeiten", "funktionen_rueckgaengig", "abmelden", "suno_neu_lesen", "stimme_anlernen", "stimme_anlernen_abbrechen", "stimmprofil_loeschen",
+                    "offline_modell_herunterladen", "offline_modell_loeschen", "cloud_sicherung_jetzt", "meldung_probe", "entscheidungen_vorlesen", "schnellstart_hinzufuegen", "schnellstart_entfernen",
+                )),
+                "dienst" to text("Nur abmelden.", listOf("claude_console", "google", "claude_ai", "kimi", "chatgpt", "suno")),
+                "bericht_id" to text("Nur lernbericht_antworten: id des Lernberichts."),
+                "schluessel" to text("Nur lernbericht_antworten: Schlüssel des Postens."),
+                "was" to text("Nur lernbericht_antworten.", listOf("behalten", "entfernen", "wiederherstellen")),
+                "notiz" to zahl("Nur notiz_loeschen: Nummer der Notiz („[Notiz N]“)."),
+                "meldung" to text("Nur meldung_probe: Name der Benachrichtigung, z. B. Timer, Agent, Erinnerung."),
+                "reiter" to text("Nur entscheidungen_vorlesen: Reiter der Entscheidungen."),
+                "app" to text("Nur schnellstart_…: Name der App."),
+                pflicht = listOf("aktion"),
+            ),
+            nurLesen = false,
+            taetigkeit = "pflegt Jarvis",
+            // Abmelden, Lernbericht „entfernen“ und Vorlesen löschen keine Daten; gelöscht werden nur Notiz, Aktivitäten, Stimmprofil und Offline-Modell.
+            loeschPruefung = { a ->
+                when (a.optString("aktion")) {
+                    "notiz_loeschen" -> "Gesprächsnotiz ${a.optString("notiz")} aus dem Gedächtnis"
+                    "aktivitaeten_loeschen" -> "alle Einträge unter Aktivität"
+                    "stimmprofil_loeschen" -> "das angelernte Stimmprofil für Hey Jarvis"
+                    "offline_modell_loeschen" -> "das heruntergeladene Offline-Sprachmodell"
+                    "lernbericht_antworten" -> if (a.optString("was") == "entfernen") "einen gelernten Eintrag aus dem Gedächtnis (Lernbericht ${a.optString("bericht_id")})" else null
+                    "schnellstart_entfernen" -> null
+                    else -> null
+                }
+            },
+        ) { a -> wartung(a) },
+        Werkzeug(
+            name = "geraete_aktion",
+            titel = "Handgriffe an Geräten",
+            beschreibung = "Jarvis: Knöpfe der Startkarten. aktion: wecklicht_testen (Schlafzimmerlampe, eine Minute Sonnenaufgang), wecklicht_abbrechen, timer_schlummern, " +
+                "raumklima_jetzt_messen (Mac misst sofort), zuhause_hier (jetzigen Standort als Zuhause für Kaffee, Licht und Lampe), licht_farbplatz (platz 1–8, farbe), " +
+                "mac_updates_pruefen, mac_updates_unkritisch, mac_updates_kritisch, mac_update_einzeln (programm), mac_update_manuell (programm), cli_aufraeumen (alte CLI-Sitzungen am Mac schließen).",
+            schema = schema(
+                "aktion" to text("Was geschehen soll.", listOf(
+                    "wecklicht_testen", "wecklicht_abbrechen", "timer_schlummern", "raumklima_jetzt_messen", "zuhause_hier", "licht_farbplatz",
+                    "mac_updates_pruefen", "mac_updates_unkritisch", "mac_updates_kritisch", "mac_update_einzeln", "mac_update_manuell", "cli_aufraeumen",
+                )),
+                "platz" to zahl("Nur licht_farbplatz: Farbplatz 1 bis 8."),
+                "farbe" to text("Nur licht_farbplatz: Farbname oder #RRGGBB."),
+                "programm" to text("Nur mac_update_einzeln/manuell: Kennung oder Name des Programms (aus pc_status bzw. der Mac-Zentrale)."),
+                pflicht = listOf("aktion"),
+            ),
+            nurLesen = false,
+            taetigkeit = "bedient ein Gerät",
+        ) { a -> geraete(a) },
+    )
+
+    // ---- Ansicht ----
+
+    private suspend fun ansicht(a: JSONObject): Ergebnis {
+        val ziel = a.optString("ziel").lowercase(Locale.GERMAN)
+        if (ziel !in ZIELE) return Ergebnis("Unbekanntes Ziel „$ziel“. Möglich: ${ZIELE.joinToString(", ")}.", fehler = true)
+        val bereich = a.optString("bereich").lowercase(Locale.GERMAN).takeIf { it.isNotBlank() }
+        if (bereich != null && bereich !in EINSTELLUNGS_BEREICHE) return Ergebnis("Den Einstellungsbereich „$bereich“ gibt es nicht. Möglich: ${EINSTELLUNGS_BEREICHE.keys.joinToString(", ")}.", fehler = true)
+        val listeId = if (ziel == "listen" && a.gesetzt("liste")) {
+            val name = a.optString("liste")
+            de.frank.jarvis.listen.Listen.stand.value.listen.firstOrNull { !it.geloescht && it.name.equals(name, true) }?.id
+                ?: de.frank.jarvis.listen.Listen.stand.value.listen.filter { !it.geloescht && it.name.contains(name, true) }.singleOrNull()?.id
+                ?: return Ergebnis("Eine Liste „$name“ finde ich nicht.", fehler = true)
+        } else null
+        withContext(Dispatchers.Main) {
+            val vm = AppViewModel.hole(app)
+            de.frank.jarvis.ui.GedaechtnisAnsicht.offen = false
+            de.frank.jarvis.ui.FunktionenAnsicht.offen = false
+            when (ziel) {
+                "start" -> vm.reiter = Reiter.JARVIS
+                "ablage" -> vm.reiter = Reiter.ABLAGE
+                "aktivitaet" -> vm.reiter = Reiter.AKTIVITAET
+                "tools" -> { vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ToolsAnsicht.tool = null; de.frank.jarvis.ui.ListenAnsicht.schliessen() }
+                "atem", "mentalitaet", "veraenderungen", "entscheidungen" -> { vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ListenAnsicht.schliessen(); de.frank.jarvis.ui.ToolsAnsicht.tool = ziel }
+                "listen" -> { vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ToolsAnsicht.tool = "listen"; de.frank.jarvis.ui.ListenAnsicht.oeffnen(listeId) }
+                "einstellungen", "gedaechtnis", "funktionen" -> {
+                    vm.reiter = Reiter.EINSTELLUNGEN
+                    val b = bereich ?: if (ziel == "einstellungen") null else "jarvis"
+                    if (b != null && b != vm.einstellungsReiter) {
+                        vm.einstellungsVerlauf = if (b == "jarvis") emptyList() else (vm.einstellungsVerlauf - b) + vm.einstellungsReiter
+                        vm.einstellungsReiter = b
+                    }
+                    if (ziel == "gedaechtnis") de.frank.jarvis.ui.GedaechtnisAnsicht.offen = true
+                    if (ziel == "funktionen") de.frank.jarvis.ui.FunktionenAnsicht.offen = true
+                }
+            }
+        }
+        val vorn = nachVorn()
+        val was = ZIEL_NAMEN[ziel] + (bereich?.let { " → ${EINSTELLUNGS_BEREICHE[it]}" } ?: "")
+        return Ergebnis(if (vorn) "Geöffnet: $was. Bestätige kurz." else "Eingestellt: $was. Jarvis ist gerade nicht vorn und durfte sich nicht nach vorn holen; beim Öffnen der App ist es dort.")
+    }
+
+    /** Holt die App nach vorn, wenn sie es nicht schon ist. true = sie ist (jetzt) sichtbar. */
+    private suspend fun nachVorn(): Boolean {
+        if (MainActivity.sichtbar) return true
+        if (!de.frank.jarvis.Hintergrundstart.darf(app)) return false
+        runCatching {
+            app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        }.onFailure { return false }
+        return withTimeoutOrNull(4_000) { MainActivity.sichtbarFluss.first { it } } != null
+    }
+
+    // ---- Gespräche ----
+
+    private suspend fun gespraeche(a: JSONObject): Ergebnis {
+        val aktion = a.optString("aktion")
+        val alle = withContext(Dispatchers.IO) { de.frank.jarvis.data.Gespraeche.alle(app) }
+        val projekte = withContext(Dispatchers.IO) { de.frank.jarvis.data.Projekte.alle(app) }
+        fun projektName(id: String) = projekte.firstOrNull { it.id == id }?.name
+        fun zeile(s: de.frank.jarvis.data.Sitzung) = "- [${s.id}] ${s.titel.ifBlank { "(ohne Titel)" }}" + (if (s.favorit) " ★" else "") +
+            (projektName(s.projekt)?.let { " (Projekt $it)" } ?: "") + (if (s.programmierung) " (Programmierung)" else "")
+        when (aktion) {
+            "liste" -> return Ergebnis(if (alle.isEmpty()) "Noch keine Gespräche." else "Gespräche, neueste zuerst:\n" + alle.take(40).joinToString("\n", transform = ::zeile), keineAenderung = true)
+            "projekte" -> return Ergebnis(if (projekte.isEmpty()) "Noch keine Projekte." else "Projekte: " + projekte.joinToString(", ") { it.name }, keineAenderung = true)
+            "projekt_anlegen" -> {
+                val name = a.optString("name").ifBlank { a.optString("projekt") }.trim().ifEmpty { return Ergebnis("Wie soll das Projekt heißen?", fehler = true) }
+                projekte.firstOrNull { it.name.equals(name, true) }?.let { return Ergebnis("Ein Projekt „${it.name}“ gibt es schon.", keineAenderung = true) }
+                withContext(Dispatchers.Main) { AppViewModel.hole(app).projektAnlegen(name) {} }
+                return Ergebnis("Projekt „$name“ angelegt. Bestätige kurz.")
+            }
+            "neu" -> {
+                val p = a.optString("projekt").takeIf { it.isNotBlank() }?.let { n ->
+                    projekte.firstOrNull { it.name.equals(n, true) } ?: projekte.filter { it.name.contains(n, true) }.singleOrNull()
+                        ?: return Ergebnis("Ein Projekt „$n“ finde ich nicht. Vorhanden: ${projekte.joinToString(", ") { it.name }.ifEmpty { "keine" }}.", fehler = true)
+                }
+                // Erst nach der Antwort: Ein neues Gespräch leert die Ansicht, in der Jarvis gerade antwortet.
+                nachDerRunde { vm -> if (p == null) vm.neuesGespraech("neues Gespräch per Sprache") else vm.neuesGespraechImProjekt(p.id) }
+                return Ergebnis("Nach dieser Antwort öffnet sich ein neues, leeres Gespräch" + (p?.let { " im Projekt „${it.name}“" } ?: "") + ". Sag Frank das kurz.")
+            }
+        }
+        val aktuellId = withContext(Dispatchers.Main) { AppViewModel.hole(app).sitzungId }
+        val s = when {
+            a.optBoolean("aktuell") -> alle.firstOrNull { it.id == aktuellId } ?: return Ergebnis("Das offene Gespräch ist noch nicht gespeichert.", fehler = true)
+            a.gesetzt("id") -> alle.firstOrNull { it.id == a.optString("id") } ?: return Ergebnis("Ein Gespräch mit dieser id gibt es nicht.", fehler = true)
+            a.gesetzt("suche") -> {
+                val q = a.optString("suche")
+                val treffer = alle.filter { it.titel.contains(q, true) }
+                when (treffer.size) {
+                    0 -> return Ergebnis("Kein Gespräch passt zu „$q“.", fehler = true)
+                    1 -> treffer[0]
+                    else -> return Ergebnis("Mehrere Gespräche passen zu „$q“; frag Frank, welches:\n" + treffer.take(8).joinToString("\n", transform = ::zeile), fehler = true)
+                }
+            }
+            else -> return Ergebnis("Welches Gespräch? Gib id, suche oder aktuell an.", fehler = true)
+        }
+        val titel = s.titel.ifBlank { "(ohne Titel)" }
+        return when (aktion) {
+            "oeffnen" -> {
+                withContext(Dispatchers.Main) { AppViewModel.hole(app).let { vm -> vm.reiter = Reiter.JARVIS; vm.sitzungOeffnen(s.id) } }
+                Ergebnis("Gespräch „$titel“ ist offen.")
+            }
+            "umbenennen" -> {
+                val neu = a.optString("titel").trim().ifEmpty { return Ergebnis("Wie soll das Gespräch heißen?", fehler = true) }
+                withContext(Dispatchers.Main) { AppViewModel.hole(app).sitzungUmbenennen(s.id, neu) }
+                Ergebnis("Gespräch „$titel“ heißt jetzt „$neu“.")
+            }
+            "favorit" -> {
+                val an = if (a.has("an")) a.optBoolean("an") else !s.favorit
+                withContext(Dispatchers.Main) { AppViewModel.hole(app).sitzungFavorit(s.id, an) }
+                Ergebnis(if (an) "Gespräch „$titel“ ist jetzt als Favorit markiert." else "Stern bei „$titel“ entfernt.")
+            }
+            "loeschen" -> {
+                if (s.id == aktuellId) {
+                    // Das offene Gespräch erst nach dieser Antwort löschen: Sonst bräche das Löschen die laufende Runde samt Antwort ab.
+                    nachDerRunde { vm -> vm.sitzungLoeschen(s.id) }
+                    Ergebnis("Das offene Gespräch „$titel“ wird nach dieser Antwort gelöscht.")
+                } else {
+                    withContext(Dispatchers.Main) { AppViewModel.hole(app).sitzungLoeschen(s.id) }
+                    Ergebnis("Gespräch „$titel“ gelöscht.")
+                }
+            }
+            else -> Ergebnis("Unbekannte Aktion „$aktion“.", fehler = true)
+        }
+    }
+
+    /** Führt [was] aus, sobald Jarvis mit der laufenden Antwort fertig ist (höchstens zwei Minuten später). */
+    private fun nachDerRunde(was: (AppViewModel) -> Unit) {
+        NEBENHER.launch(Dispatchers.Main) {
+            val vm = AppViewModel.hole(app)
+            delay(1_500)
+            withTimeoutOrNull(120_000) { while (vm.denkt) delay(500) }
+            delay(2_500)
+            was(vm)
+        }
+    }
+
+    // ---- Atemübungen ----
+
+    private suspend fun atem(a: JSONObject): Ergebnis {
+        AtemProfile.sicher(app)
+        val profile = AtemProfile.stand.value
+        fun sek(z: Int) = de.frank.jarvis.atem.zehntelText(z)
+        fun beschreibe(p: AtemProfil) = "- ${p.name}: ein ${sek(p.ein)} s" + (if (p.halt1 > 0) ", halten ${sek(p.halt1)} s" else "") + ", aus ${sek(p.aus)} s" +
+            (if (p.halt2 > 0) ", halten ${sek(p.halt2)} s" else "") + ", ${p.zyklen} Züge (${de.frank.jarvis.atem.dauerText(p.dauerMs)})"
+        fun finde(name: String): AtemProfil? = profile.firstOrNull { it.name.equals(name.trim(), true) }
+            ?: profile.filter { it.name.contains(name.trim(), true) || name.contains(it.name, true) }.singleOrNull()
+        return when (val aktion = a.optString("aktion")) {
+            "profile" -> Ergebnis(if (profile.isEmpty()) "Keine Atemprofile." else "Atemprofile:\n" + profile.joinToString("\n", transform = ::beschreibe), keineAenderung = true)
+            "starten" -> {
+                val p = (if (a.gesetzt("profil")) finde(a.optString("profil")) else profile.firstOrNull())
+                    ?: return Ergebnis("Ein Profil „${a.optString("profil")}“ finde ich nicht. Vorhanden: ${profile.joinToString(", ") { it.name }}.", fehler = true)
+                withContext(Dispatchers.Main) { AtemSitzung.starten(app, p) }
+                Sprachsession.mikrofonNichtWiederOeffnen?.invoke()
+                nachVorn()
+                Ergebnis("Atemübung „${p.name}“ startet (${de.frank.jarvis.atem.dauerText(p.dauerMs)}). Sag Frank nur ein, zwei Worte, die Übung spricht selbst.")
+            }
+            "pause", "weiter", "beenden", "vorlesen", "geraeusch" -> {
+                if (!AtemSitzung.offen) return Ergebnis("Es läuft gerade keine Atemübung.", fehler = true)
+                withContext(Dispatchers.Main) {
+                    when (aktion) {
+                        "pause" -> AtemSitzung.pause()
+                        "weiter" -> AtemSitzung.weiter()
+                        "beenden" -> AtemSitzung.beenden()
+                        "vorlesen" -> if (!a.has("an") || a.optBoolean("an") != AtemSitzung.vorlesen) AtemSitzung.vorlesenUmschalten()
+                        "geraeusch" -> if (!a.has("an") || a.optBoolean("an") != AtemSitzung.geraeusch) AtemSitzung.geraeuschUmschalten()
+                    }
+                }
+                Ergebnis(when (aktion) {
+                    "pause" -> "Atemübung pausiert."
+                    "weiter" -> "Atemübung läuft weiter."
+                    "beenden" -> "Atemübung beendet."
+                    "vorlesen" -> "Ansagen jetzt ${if (AtemSitzung.vorlesen) "an" else "aus"}."
+                    else -> "Atemgeräusch jetzt ${if (AtemSitzung.geraeusch) "an" else "aus"}."
+                })
+            }
+            "profil_speichern" -> {
+                val name = a.optString("profil").trim().ifEmpty { return Ergebnis("Wie heißt das Profil?", fehler = true) }
+                val alt = finde(name)
+                fun zehntel(k: String, vorher: Int): Int {
+                    if (!a.gesetzt(k)) return vorher
+                    val w = a.optString(k).replace(',', '.').filter { it.isDigit() || it == '.' }.toDoubleOrNull() ?: throw IllegalArgumentException("„${a.optString(k)}“ ist keine Sekundenzahl.")
+                    return (w * 10).toInt().coerceIn(0, 1200)
+                }
+                val basis = alt ?: AtemProfil(name = name)
+                val neu = try {
+                    basis.copy(
+                        name = a.optString("neuer_name").trim().ifEmpty { basis.name },
+                        ein = zehntel("ein", basis.ein), halt1 = zehntel("halten_ein", basis.halt1), aus = zehntel("aus", basis.aus), halt2 = zehntel("halten_aus", basis.halt2),
+                        zyklen = if (a.has("zyklen")) a.optInt("zyklen", basis.zyklen).coerceIn(1, 500) else basis.zyklen,
+                        vorlesen = if (a.has("vorlesen")) a.optBoolean("vorlesen") else basis.vorlesen,
+                        geraeusch = if (a.has("geraeusch")) a.optBoolean("geraeusch") else basis.geraeusch,
+                    )
+                } catch (e: IllegalArgumentException) { return Ergebnis("Nichts gespeichert: ${e.message}", fehler = true) }
+                if (neu.ein <= 0 || neu.aus <= 0) return Ergebnis("Nichts gespeichert: Ein- und Ausatmen brauchen jeweils mehr als 0 Sekunden.", fehler = true)
+                AtemProfile.speichern(app, neu)
+                Ergebnis((if (alt == null) "Neues Atemprofil angelegt:\n" else "Atemprofil geändert:\n") + beschreibe(neu))
+            }
+            "profil_loeschen" -> {
+                val p = finde(a.optString("profil")) ?: return Ergebnis("Ein Profil „${a.optString("profil")}“ finde ich nicht.", fehler = true)
+                AtemProfile.loeschen(app, p.id)
+                Ergebnis("Atemprofil „${p.name}“ gelöscht.")
+            }
+            else -> Ergebnis("Unbekannte Aktion „$aktion“.", fehler = true)
+        }
+    }
+
+    // ---- Reihenfolgen ----
+
+    /** Ordnet [alle] (id, Name) nach den genannten Namen; Ungenanntes behält seine Folge dahinter. null + Text = Fehler. */
+    private fun <T> neuOrdnen(alle: List<Pair<T, String>>, a: JSONObject): Pair<List<T>?, String> {
+        fun finde(n: String) = alle.firstOrNull { it.second.equals(n.trim(), true) } ?: alle.filter { it.second.contains(n.trim(), true) }.singleOrNull()
+        val namen = a.optJSONArray("reihenfolge")?.let { r -> (0 until r.length()).map { r.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+        if (namen.isEmpty()) return null to "Nenne die Namen in der neuen Reihenfolge."
+        val gewaehlt = namen.map { n -> finde(n) ?: return null to "„$n“ finde ich nicht. Vorhanden: ${alle.joinToString(", ") { it.second }}." }.distinct()
+        if (a.gesetzt("platz") && gewaehlt.size == 1) {
+            val rest = alle - gewaehlt[0]
+            val p = a.optString("platz").trim().lowercase()
+            val index = if (p in setOf("ende", "unten", "letzte", "hinten")) rest.size else (p.filter(Char::isDigit).toIntOrNull()?.minus(1) ?: return null to "„$p“ ist kein Platz.").coerceIn(0, rest.size)
+            return (rest.take(index) + gewaehlt[0] + rest.drop(index)).map { it.first } to ""
+        }
+        return (gewaehlt + (alle - gewaehlt.toSet())).map { it.first } to ""
+    }
+
+    private suspend fun reihenfolge(a: JSONObject): Ergebnis {
+        val bereich = a.optString("bereich")
+        val e = Einstellungen.get(app)
+        val lesen = a.optString("aktion") == "lesen"
+        val alle: List<Pair<Any, String>> = when (bereich) {
+            "tools" -> e.toolsReihenfolge.map { it to (de.frank.jarvis.data.TOOL_NAMEN[it] ?: it) }
+            "start" -> e.startReihenfolge.map { it to (de.frank.jarvis.data.START_BEREICH_NAMEN[it] ?: it) }
+            "rechner" -> e.rechnerReihenfolge.map { it to it }
+            "listen" -> de.frank.jarvis.listen.Listen.stand.value.listen.filter { !it.geloescht }.sortedBy { it.pos }.map { it.id to it.name }
+            "listeneintraege" -> {
+                val n = a.optString("liste")
+                val l = de.frank.jarvis.listen.Listen.stand.value.listen.filter { !it.geloescht }.let { ls -> ls.firstOrNull { it.name.equals(n, true) } ?: ls.filter { it.name.contains(n, true) }.singleOrNull() }
+                    ?: return Ergebnis("Welche Liste? „$n“ finde ich nicht.", fehler = true)
+                de.frank.jarvis.listen.Listen.stand.value.eintraege.filter { it.liste == l.id && !it.geloescht && it.eltern == 0L }.sortedBy { it.pos }.map { it.id to it.titel }
+            }
+            "prompts" -> de.frank.jarvis.ablage.Prompts.alle(app).map { it.erstellt to (it.titel.ifBlank { it.text.take(40) }) }
+            "atemprofile" -> { AtemProfile.sicher(app); AtemProfile.stand.value.map { it.id to it.name } }
+            "schnellstart" -> withContext(Dispatchers.Main) { de.frank.jarvis.ui.Schnellstart.auswahl(app).toList() }.map { it to appName(it) }
+            "helfer" -> de.frank.jarvis.helfer.HelferKatalog.alle(app).map { it.kennung to it.name }
+            else -> return Ergebnis("Unbekannter Bereich „$bereich“.", fehler = true)
+        }
+        if (lesen) return Ergebnis("Reihenfolge ($bereich): " + alle.mapIndexed { i, p -> "${i + 1}. ${p.second}" }.joinToString(", "), keineAenderung = true)
+        val (neu, fehler) = neuOrdnen(alle, a)
+        if (neu == null) return Ergebnis("Nichts geändert: $fehler", fehler = true)
+        @Suppress("UNCHECKED_CAST")
+        when (bereich) {
+            "tools" -> e.toolsReihenfolge = neu as List<String>
+            "start" -> e.startReihenfolge = neu as List<String>
+            "rechner" -> e.rechnerReihenfolge = neu as List<String>
+            "listen" -> de.frank.jarvis.listen.Listen.listenOrdnen(app, neu as List<Long>)
+            "listeneintraege" -> de.frank.jarvis.listen.Listen.ordnen(app, neu as List<Long>)
+            "prompts" -> de.frank.jarvis.ablage.Prompts.ordne(app, neu as List<Long>)
+            "atemprofile" -> AtemProfile.reihenfolge(app, neu as List<String>)
+            "schnellstart" -> withContext(Dispatchers.Main) {
+                val liste = de.frank.jarvis.ui.Schnellstart.auswahl(app)
+                liste.clear(); liste.addAll(neu as List<String>)
+                de.frank.jarvis.ui.Schnellstart.speichern(app, liste.toList())
+            }
+            "helfer" -> {
+                // Der Katalog kennt nur „eins hoch/runter“: jeden Helfer der Reihe nach so weit hochschieben, bis er auf seinem Platz steht.
+                val ziel = neu as List<String>
+                ziel.forEachIndexed { i, kennung ->
+                    repeat(ziel.size) {
+                        val jetzt = de.frank.jarvis.helfer.HelferKatalog.alle(app).map { it.kennung }
+                        if (jetzt.indexOf(kennung) > i) de.frank.jarvis.helfer.HelferKatalog.verschieben(app, kennung, -1)
+                    }
+                }
+            }
+        }
+        val namen = neu.map { id -> alle.first { it.first == id }.second }
+        return Ergebnis("Neue Reihenfolge ($bereich): " + namen.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ") + ". Bestätige kurz.")
+    }
+
+    private fun appName(paket: String): String = runCatching {
+        app.packageManager.getApplicationLabel(app.packageManager.getApplicationInfo(paket, 0)).toString()
+    }.getOrDefault(paket)
+
+    // ---- Wartung ----
+
+    private suspend fun wartung(a: JSONObject): Ergebnis {
+        return when (val aktion = a.optString("aktion")) {
+            "tagesauswertung_jetzt" -> { de.frank.jarvis.dienst.JarvisDienst.auswerten(app, "per Sprache"); Ergebnis("Die Tagesauswertung entsteht jetzt im Hintergrund (ein bis drei Minuten).") }
+            "lernlauf_starten" -> Ergebnis(if (de.frank.jarvis.gedaechtnis.Lernlauf.starteVonHand(app)) "Der Lernlauf aus den Gesprächen läuft; den Bericht zeigt Einstellungen → Jarvis → Lernberichte." else "Ein Lernlauf läuft schon oder ist gerade nicht möglich.")
+            "lernberichte" -> {
+                val b = de.frank.jarvis.gedaechtnis.Lernlauf.berichte.value.take(5)
+                if (b.isEmpty()) return Ergebnis("Noch keine Lernberichte.", keineAenderung = true)
+                Ergebnis(b.joinToString("\n\n") { r ->
+                    "Bericht ${r.id}: ${r.zusammenfassung()}" + listOf("neu" to r.neu, "aktualisiert" to r.aktualisiert, "entfernt" to r.entfernt, "braucht Bestätigung" to r.bestaetigen)
+                        .filter { it.second.isNotEmpty() }.joinToString("") { (t, l) -> "\n$t: " + l.joinToString("; ") { p -> "[${p.schluessel}] ${p.text.take(120)}" } }
+                }, keineAenderung = true)
+            }
+            "lernbericht_antworten" -> {
+                val id = a.optString("bericht_id").filter(Char::isDigit).toLongOrNull() ?: return Ergebnis("Welcher Lernbericht (bericht_id)?", fehler = true)
+                val was = a.optString("was").ifBlank { return Ergebnis("behalten, entfernen oder wiederherstellen?", fehler = true) }
+                Ergebnis(withContext(Dispatchers.IO) { de.frank.jarvis.gedaechtnis.Lernlauf.antworte(app, id, a.optString("schluessel"), was) })
+            }
+            "notiz_loeschen" -> {
+                val n = a.optInt("notiz", 0).takeIf { it > 0 } ?: return Ergebnis("Welche Notiz (Nummer aus „[Notiz N]“)?", fehler = true)
+                if (!withContext(Dispatchers.IO) { de.frank.jarvis.gedaechtnis.Gespraechsgedaechtnis.loescheNotiz(app, n) }) return Ergebnis("Die Notiz $n gibt es nicht (mehr).", fehler = true)
+                de.frank.jarvis.gedaechtnis.Lagebild.anstossen(app, listOf(de.frank.jarvis.gedaechtnis.Bereich.GESPRAECHE), "Notiz gelöscht")
+                Ergebnis("Gesprächsnotiz $n gelöscht.")
+            }
+            "aktivitaeten_loeschen" -> { de.frank.jarvis.data.Protokoll.leere(); Ergebnis("Alle Einträge unter Aktivität gelöscht.") }
+            "logbuch_exportieren" -> withContext(Dispatchers.IO) {
+                val f = de.frank.jarvis.observability.Logbuch.export(app)
+                Ergebnis(de.frank.jarvis.ablage.Weitergabe.herunterladen(app, de.frank.jarvis.ablage.Freigabe(f, f.name, "text/plain")))
+            }
+            "funktionen_einarbeiten" -> { Funktionen.pflegeVonHand(app); Ergebnis("Die Funktionsübersicht arbeitet die neuen Funktionen jetzt ein.") }
+            "funktionen_rueckgaengig" -> Ergebnis(if (Funktionen.rueckgaengig(app)) "Die vorherige Fassung der Funktionsübersicht ist wiederhergestellt." else "Es gibt keine vorherige Fassung.", fehler = false)
+            "abmelden" -> when (val d = a.optString("dienst")) {
+                "claude_console" -> { AnthropicGuthabenFaehigkeit.abmelden(app); Ergebnis("Bei der Claude Console abgemeldet.") }
+                "google" -> { GoogleGuthabenFaehigkeit.abmelden(app); Ergebnis("Bei Google (Guthaben) abgemeldet.") }
+                "claude_ai" -> { KontingenteFaehigkeit.abmelden(app, "claude"); Ergebnis("Bei claude.ai abgemeldet.") }
+                "kimi" -> { KontingenteFaehigkeit.abmelden(app, "kimi"); Ergebnis("Bei Kimi abgemeldet.") }
+                "chatgpt" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).kiTrennen() }; Ergebnis("ChatGPT-Konto getrennt. Ohne Anthropic-Modell kann Jarvis danach erst nach neuer Anmeldung in den Einstellungen wieder denken.") }
+                "suno" -> { de.frank.jarvis.suno.SunoKonto.trennenStarten(app); Ergebnis("Suno wird getrennt.") }
+                else -> Ergebnis("Bei welchem Dienst abmelden? claude_console, google, claude_ai, kimi, chatgpt oder suno. „$d“ kenne ich nicht.", fehler = true)
+            }
+            "suno_neu_lesen" -> { de.frank.jarvis.suno.SunoKonto.aktualisierenStarten(app); Ergebnis("Suno-Werkzeuge werden neu gelesen.") }
+            "stimme_anlernen" -> {
+                if (!Einstellungen.get(app).weckwortAn) return Ergebnis("Zum Anlernen muss „Hey Jarvis“ an sein (einstellungen, kennung weckwort_an).", fehler = true)
+                withContext(Dispatchers.Main) { de.frank.jarvis.weckwort.Stimmprofil.anlernenStarten() }
+                Ergebnis("Anlernen läuft: Frank soll jetzt einige Male „Hey Jarvis“ sagen; der Fortschritt steht in Einstellungen → Stimme.")
+            }
+            "stimme_anlernen_abbrechen" -> { withContext(Dispatchers.Main) { de.frank.jarvis.weckwort.Stimmprofil.anlernenAbbrechen() }; Ergebnis("Anlernen abgebrochen.") }
+            "stimmprofil_loeschen" -> { withContext(Dispatchers.Main) { de.frank.jarvis.weckwort.Stimmprofil.loeschen() }; Ergebnis("Stimmprofil gelöscht; „Hey Jarvis“ reagiert wieder auf jede Stimme, bis du neu anlernst.") }
+            "offline_modell_herunterladen" -> {
+                NEBENHER.launch {
+                    runCatching { de.frank.jarvis.speech.ParakeetLokal.herunterladen(app) { _, _ -> } }
+                                .onSuccess { if (de.frank.jarvis.data.settings.SecureSettings.get(app).transkriptionLokal) de.frank.jarvis.speech.ParakeetLokal.vorwaermen(app) }
+                        .onFailure { de.frank.jarvis.observability.Logbuch.fehler("Offline-Modell per Sprache", it) }
+                }
+                Ergebnis("Das Offline-Sprachmodell lädt im Hintergrund herunter (einige hundert MB); der Fortschritt steht in Einstellungen → Stimme.")
+            }
+            "offline_modell_loeschen" -> { de.frank.jarvis.speech.ParakeetLokal.loeschen(app); Ergebnis("Offline-Sprachmodell gelöscht.") }
+            "cloud_sicherung_jetzt" -> {
+                val fertig = kotlinx.coroutines.CompletableDeferred<String>()
+                withContext(Dispatchers.Main) { de.frank.jarvis.sicherung.CloudSicherung.jetzt(app) { fertig.complete(it) } }
+                Ergebnis(withTimeoutOrNull(50_000) { fertig.await() } ?: "Die Sicherung läuft noch im Hintergrund.")
+            }
+            "meldung_probe" -> {
+                val n = a.optString("meldung")
+                val art = de.frank.jarvis.meldung.Meldungsarten.alle.let { l -> l.firstOrNull { it.titel.equals(n, true) || it.id.equals(n, true) } ?: l.filter { it.titel.contains(n, true) }.singleOrNull() }
+                    ?: return Ergebnis("Welche Benachrichtigung? Möglich: ${de.frank.jarvis.meldung.Meldungsarten.alle.joinToString(", ") { it.titel }}.", fehler = true)
+                withContext(Dispatchers.Main) { de.frank.jarvis.meldung.Meldungen.probe(app, art) }
+                Ergebnis("Probe für „${art.titel}“ ausgelöst.")
+            }
+            "entscheidungen_vorlesen" -> {
+                de.frank.jarvis.entscheidung.Entscheidungen.sicher(app)
+                val modus = if (a.gesetzt("reiter")) {
+                    val r = de.frank.jarvis.entscheidung.Entscheidungen.reiterFinden(a.optString("reiter")) ?: return Ergebnis("Einen Reiter „${a.optString("reiter")}“ gibt es unter Entscheidungen nicht.", fehler = true)
+                    de.frank.jarvis.mentalitaet.MentalModus.Reiter(r.id)
+                } else de.frank.jarvis.mentalitaet.MentalModus.Zufall
+                Sprachsession.mikrofonNichtWiederOeffnen?.invoke()
+                withContext(Dispatchers.Main) { de.frank.jarvis.mentalitaet.MentalitaetSpieler.starten(app, modus, de.frank.jarvis.ui.ENTSCHEIDUNG_VORLESEN) }
+                Ergebnis("Die Entscheidungen werden jetzt vorgelesen. Sag nur kurz Bescheid.")
+            }
+            "schnellstart_hinzufuegen", "schnellstart_entfernen" -> {
+                val n = a.optString("app").trim().ifEmpty { return Ergebnis("Welche App?", fehler = true) }
+                withContext(Dispatchers.Main) {
+                    val liste = de.frank.jarvis.ui.Schnellstart.auswahl(app)
+                    if (aktion == "schnellstart_entfernen") {
+                        val p = liste.firstOrNull { appName(it).equals(n, true) } ?: liste.filter { appName(it).contains(n, true) }.singleOrNull()
+                            ?: return@withContext Ergebnis("„$n“ steht nicht im Schnellstart. Dort: ${liste.joinToString(", ") { appName(it) }}.", fehler = true)
+                        liste.remove(p); de.frank.jarvis.ui.Schnellstart.speichern(app, liste.toList())
+                        Ergebnis("„${appName(p)}“ aus dem Schnellstart genommen.")
+                    } else {
+                        val kandidaten = de.frank.jarvis.ui.Schnellstart.installierte(app, liste.toSet())
+                        val k = kandidaten.firstOrNull { it.name.equals(n, true) } ?: kandidaten.filter { it.name.contains(n, true) }.singleOrNull()
+                            ?: return@withContext Ergebnis("„$n“ passt zu keiner deiner Apps, die noch fehlt. Möglich: ${kandidaten.joinToString(", ") { it.name }.ifEmpty { "keine" }}.", fehler = true)
+                        liste.add(k.paket); de.frank.jarvis.ui.Schnellstart.speichern(app, liste.toList())
+                        Ergebnis("„${k.name}“ steht jetzt im Schnellstart.")
+                    }
+                }
+            }
+            else -> Ergebnis("Unbekannte Aktion „$aktion“.", fehler = true)
+        }
+    }
+
+    // ---- Geräte ----
+
+    private suspend fun geraete(a: JSONObject): Ergebnis = when (val aktion = a.optString("aktion")) {
+        "wecklicht_testen" -> Ergebnis(if (de.frank.jarvis.govee.GoveeLampe.sonnenaufgang(app, 1, "Test per Sprache")) "Das Wecklicht testet jetzt eine Minute Sonnenaufgang." else "Es läuft schon ein Wecklicht; erst abbrechen.", fehler = false)
+        "wecklicht_abbrechen" -> { de.frank.jarvis.govee.GoveeLampe.rampeAbbrechen(app); Ergebnis("Wecklicht abgebrochen.") }
+        "timer_schlummern" -> {
+            if (de.frank.jarvis.timer.Timer.klingelt.value.isEmpty()) Ergebnis("Gerade klingelt kein Timer.", fehler = true)
+            else { withContext(Dispatchers.Main) { de.frank.jarvis.timer.Timer.schlummern(app) }; Ergebnis("Timer schlummert.") }
+        }
+        "raumklima_jetzt_messen" -> Register.alle(app).filterIsInstance<SwitchbotFaehigkeit>().firstOrNull()?.abrufen(macJetzt = true)
+            ?: Ergebnis("Raumklima ist nicht angebunden.", fehler = true)
+        "zuhause_hier" -> Ergebnis(de.frank.jarvis.kaffee.Kaffeemaschine.zuhauseHierSetzen(app))
+        "licht_farbplatz" -> {
+            val platz = a.optInt("platz", 0).takeIf { it in 1..8 } ?: return Ergebnis("Welcher Farbplatz (1 bis 8)?", fehler = true)
+            val rgb = de.frank.jarvis.licht.LedStreifen.farbe(a.optString("farbe")) ?: return Ergebnis("Die Farbe „${a.optString("farbe")}“ kenne ich nicht; nenne einen Farbnamen oder #RRGGBB.", fehler = true)
+            de.frank.jarvis.licht.LedStreifen.platzSpeichern(app, platz - 1, rgb)
+            Ergebnis("Farbplatz $platz am LED-Licht ist jetzt #$rgb.")
+        }
+        "mac_updates_pruefen", "mac_updates_unkritisch", "mac_updates_kritisch", "mac_update_einzeln", "mac_update_manuell", "cli_aufraeumen" -> {
+            val z = de.frank.jarvis.ui.MacUpdateZentrale
+            val programm = a.optString("programm").trim()
+            val (art, zusatz) = when (aktion) {
+                "mac_updates_pruefen" -> "pruefen" to null
+                "mac_updates_unkritisch" -> "unkritisch" to null
+                "mac_updates_kritisch" -> "kritisch" to null
+                "mac_update_einzeln" -> "einzeln" to JSONObject().put("id", programm.ifEmpty { return Ergebnis("Welches Programm?", fehler = true) })
+                "mac_update_manuell" -> "manuell" to JSONObject().put("id", programm.ifEmpty { return Ergebnis("Welches Programm?", fehler = true) }).put("bestaetigt", true)
+                else -> "cli_aufraeumen" to null
+            }
+            val antwort = z.auftrag(app, art, zusatz)
+            NEBENHER.launch { runCatching { z.holen(app) } }
+            Ergebnis(antwort?.let { "Die Mac-Zentrale meldet: $it" } ?: "Auftrag an den Mac angenommen (${art}). Den Stand zeigt die Mac-Zentrale auf dem Startbildschirm.")
+        }
+        else -> Ergebnis("Unbekannte Aktion „$aktion“.", fehler = true)
+    }
+
+    private companion object {
+        val ZIELE = listOf("start", "ablage", "tools", "aktivitaet", "einstellungen", "atem", "mentalitaet", "listen", "veraenderungen", "entscheidungen", "gedaechtnis", "funktionen")
+        val ZIEL_NAMEN = mapOf(
+            "start" to "Gesprächsbildschirm", "ablage" to "Ablage", "tools" to "Tools", "aktivitaet" to "Aktivität", "einstellungen" to "Einstellungen", "atem" to "Atemübungen",
+            "mentalitaet" to "Mentalität", "listen" to "Listen", "veraenderungen" to "Veränderungen", "entscheidungen" to "Entscheidungen", "gedaechtnis" to "Live-Gedächtnis",
+            "funktionen" to "Funktionsübersicht",
+        )
+        val EINSTELLUNGS_BEREICHE = linkedMapOf(
+            "ui" to "UI", "jarvis" to "Jarvis", "tools" to "Eigene Tools", "meldungen" to "Benachrichtigungen", "stimme" to "Stimme", "alltag" to "Alltag und Timer",
+            "biomarker" to "Biomarker", "konten" to "Konten und APIs", "guthaben" to "Guthaben", "kontingente" to "Kontingente", "archiv" to "Archiv", "system" to "System",
+            "faehigkeiten" to "Fähigkeiten",
+        )
+        val NEBENHER = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    }
+}

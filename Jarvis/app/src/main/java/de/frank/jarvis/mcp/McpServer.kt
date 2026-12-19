@@ -14,6 +14,7 @@ import de.frank.jarvis.data.Quelle
 import de.frank.jarvis.faehigkeit.AblageKarte
 import de.frank.jarvis.faehigkeit.Ergebnis
 import de.frank.jarvis.faehigkeit.KalenderFaehigkeit
+import de.frank.jarvis.faehigkeit.LoeschSchutz
 import de.frank.jarvis.faehigkeit.ProgrammierChat
 import de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit
 import de.frank.jarvis.faehigkeit.Merkdatei
@@ -261,6 +262,16 @@ class McpServer(context: Context) {
             listOf("titel", "eintrag", "neuer_titel").forEach { k -> sauber.optString(k).takeIf { it.isNotBlank() }?.let { de.frank.jarvis.ablage.AblageQuellen.merke(it, q) } }
             sauber.remove("_quelle")
         }
+        // Löschen nur nach Franks ausdrücklichem Ja (LoeschSchutz): Der erste Aufruf löscht nie, er liefert die Rückfrage mit Code.
+        val freigegeben = when (val e = runBlocking { LoeschSchutz.pruefe(werkzeug, sauber, LoeschSchutz.Weg.Plugin) }) {
+            is LoeschSchutz.Entscheidung.Frei -> e.argumente
+            is LoeschSchutz.Entscheidung.Halt -> {
+                Logbuch.system("Plugin-Löschschutz: $name", e.ergebnis.text.take(160))
+                return inhalt(e.ergebnis.text, e.ergebnis.fehler)
+            }
+        }
+        sauber.keys().asSequence().toList().forEach { sauber.remove(it) }
+        freigegeben.keys().forEach { sauber.put(it, freigegeben.opt(it)) }
         val leise = name == "jarvis_kontext" && sauber.optBoolean("leise")
         val ausfuehren: suspend () -> Ergebnis = {
             runCatching { werkzeug.ausfuehren(sauber) }
@@ -301,7 +312,7 @@ class McpServer(context: Context) {
         // Teuer ist das nicht, melde() ändert nur den Speicher und schreibt die Datei gebündelt auf dem eigenen Faden.
         if (name !in TECHNISCH && !leise && !abgleich) runCatching { Protokoll.melde(Quelle.CHATGPT, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache) }
         // Eine Schreibaktion landet sofort im Live-Gedächtnis (der betroffene Bereich wird neu gelesen).
-        if (!werkzeug.nurLesen && !r.fehler) Lagebild.nachAktion(app, name, "ChatGPT")
+        if (!werkzeug.nurLesen && !r.fehler && !r.keineAenderung) Lagebild.nachAktion(app, name, "ChatGPT")
         // Fertige Hintergrundaufträge, die Frank noch nicht erfahren hat: als kurze Zeile an passende Ergebnisse (nicht konsumierend;
         // erst vorgaenge mit aktion mitgeteilt nimmt sie heraus). Je Vorgang höchstens alle fünf Minuten, damit es nicht an jedem Ergebnis klebt.
         // Nicht an Werkzeuge, die Programmier-Sitzungen (Claude Code) benutzen: Sonst „verbraucht“ eine fremde Sitzung die Meldung fürs Gespräch.
@@ -373,6 +384,7 @@ class McpServer(context: Context) {
         append("Fehlt eine nötige Angabe oder ist sie mehrdeutig, frage kurz nach, statt zu raten.\n")
         // Die versionierten Grundregeln stehen vorn: Manche Programme kürzen die Anleitung, der Anfang kommt immer an.
         append(Integration.REGELN).append('\n')
+        append(LoeschSchutz.REGEL).append('\n')
         append("GESAMTBILD: jarvis_kontext liefert in einem Aufruf Jarvis' Live-Gedächtnis aus allen angebundenen Apps, jeden Bereich mit Datenstand ")
         append("(kurz als Vorgabe; einzelne Bereiche mit bereiche nachladen, nur Geändertes mit seit, alles mit umfang voll). Betrachte jede Frage vor diesem Hintergrund und beziehe von dir aus ein, was die Antwort besser macht; was nicht dazugehört, lässt du weg. ")
         append("Für Älteres oder ein bestimmtes Thema suchst du gezielt mit gedaechtnis_suchen. Hast du selbst etwas geändert oder geht es um einen Messwert von gerade eben, lies die App frisch.\n")

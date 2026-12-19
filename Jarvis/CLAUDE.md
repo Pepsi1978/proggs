@@ -8,6 +8,28 @@ Folgeaktionen wie in der Oberfläche (Dienst abgleichen, Zeitplan neu stellen, W
 Nur so kann Frank sie per Sprache abfragen („Was hast du beim Vorlesen für Einstellungen?“) und umstellen.
 Nicht hinein gehören Zugangsschlüssel, Passwörter und Server-Adressen.
 
+## Alles per Sprache bedienbar (Pflicht für jede neue Funktion)
+Franks Grundsatz (19.12.2026): Alles, was Frank in der Jarvis-App per Finger tun kann, kann er auch per freier Sprache auslösen und ändern, über Jarvis selbst wie über Claude und ChatGPT (Plugin).
+Deshalb bekommt jede neue oder geänderte Funktion, jedes neue Tool, jeder neue Knopf, Schalter, Dialog, Reiter oder Bildschirm im selben Commit ihren Sprachweg:
+- Daten und Aktionen: ein Werkzeug in der passenden `faehigkeit/*Faehigkeit.kt` (neue App = neue Fähigkeit in `Register.alle`), sonst eine Aktion in `faehigkeit/AppBedienungFaehigkeit.kt`
+  (Ansichten `jarvis_ansicht`, Gespräche `jarvis_gespraeche`, Reihenfolgen `jarvis_reihenfolge`, Pflege `jarvis_wartung`, Gerätehandgriffe `geraete_aktion`, Atemübungen `atemuebung`).
+- Einstellungen: in den `EinstellungsKatalog` (Regel oben). Neuer Bildschirm oder Einstellungsbereich: Ziel bzw. Bereich in `jarvis_ansicht` ergänzen.
+- Werkzeug-Beschreibung mit zwei, drei frei gesprochenen Beispielsätzen („Mach die Einkaufsliste grün“ → aktion farbe), damit Frank ohne Befehlsformeln spricht.
+- Das Werkzeug ruft dieselbe Daten- oder ViewModel-Funktion wie der Knopf (keine zweite Logik); ViewModel-Zustand auf dem Hauptfaden über `AppViewModel.hole(context)`.
+Bewusst ohne Sprachweg bleiben nur: Systemdialoge (Datei-, Foto-, Ordnerwahl, Berechtigungen, Teilen, Zwischenablage), Anmeldungen im Browser, Zugangsschlüssel und Passwörter,
+Bereitschaft und App-Sperre ausschalten, die Symbiose-Liste, Helfer freigeben oder endgültig löschen, Diktat- und Eingabehilfen. Eine neue Ausnahme nur mit Begründung hier eintragen.
+
+## Löschen per Sprache nur nach ausdrücklichem Ja (Pflicht, gilt automatisch für alle künftigen Werkzeuge)
+Franks Regel (19.12.2026, Schutz vor Hörfehlern): Jede per Sprache ausgelöste Löschaktion (Einträge, Dateien, Ablageordner, Reiter, Entscheidungen, Sätze, Gespräche, Profile …),
+über Jarvis, Claude oder ChatGPT, fragt vorher kurz nach und löscht erst nach Franks ausdrücklichem Ja. Alles andere läuft per Sprache direkt, ohne Rückfrage.
+Technik: `faehigkeit/LoeschSchutz.kt`, eingebaut an beiden Stellen, an denen Modelle Werkzeuge aufrufen (`JarvisAgent.fuehreAus`, `McpServer.rufe`). Der erste löschende Aufruf führt nie aus,
+sondern liefert „RÜCKFRAGE NÖTIG“ mit einem Code; erst ein zweiter Aufruf mit denselben Angaben und dem Code (`loeschen_bestaetigt`) löscht, in Jarvis' eigenem Gespräch erst nach einer
+neuen Nachricht von Frank. Hintergrund-Agenten löschen nie. Das Feld kommt zentral ins Schema (`Werkzeug.schema`).
+Als Löschen erkennt der Schutz von selbst: Werkzeugnamen mit `loeschen`, `vergessen`, `entfernen`, `verdichten`, Felder dieses Namens mit echtem Wert (`"loeschen": "ja"`, `"leeren": "satz"`)
+und Auswahlwerte im Schema mit `loeschen`, `entfernen`, `leeren`, `verwerfen`, `vergessen` (`aktion: "loeschen"`, `"ausloesung_entfernen"`). Neue Löschaktionen deshalb immer so benennen;
+passt das nicht (Löschen unter anderem Namen), setzt das Werkzeug `loeschPruefung`. Was verloren ginge, nennt optional `loeschVorschau`. Eigene Rückfragen eines Werkzeugs entfallen nach dem
+zentralen Ja (`LoeschSchutz.bestaetigt(a)`, `bestaetigt` wird gesetzt). Die Fingerbedienung (auch manuelles Löschen) ruft die Daten direkt auf und bleibt unberührt.
+
 ## Live-Gedächtnis knapp halten
 Regel für alles, was in `jarvis_kontext`, die Plugin-Anleitung, eine Merkdatei oder einen Lernlauf fließt: so knapp wie möglich, so vollständig wie nötig,
 damit ein fremdes Modell es ohne Vorwissen richtig versteht. Der Wortlaut steht einmal in `Merkdatei.KNAPP` (`faehigkeit/RegelnFaehigkeit.kt`);

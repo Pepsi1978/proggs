@@ -26,7 +26,7 @@ class Werkzeug(
     val name: String,
     val titel: String,
     val beschreibung: String,
-    val schema: JSONObject,
+    schema: JSONObject,
     val nurLesen: Boolean,
     val loeschend: Boolean = false,
     /** Zusätzliche Angaben für ChatGPT im Werkzeug-Verzeichnis (`_meta`), etwa `openai/fileParams` für Dateieingaben. */
@@ -36,8 +36,18 @@ class Werkzeug(
      * [de.frank.jarvis.agent.Taetigkeit] das Werkzeug selbst nach seiner App und Art ein, ein neues Werkzeug zeigt also immer etwas Lesbares.
      */
     val taetigkeit: String? = null,
+    /**
+     * Nur wenn die allgemeine Erkennung des [LoeschSchutz] nicht passt: Beschreibung dessen, was dieser Aufruf löscht, oder null
+     * (löscht nichts). Ohne Angabe gilt jeder Aufruf mit Lösch-Name, Lösch-Feld oder Lösch-Auswahlwert als Löschen.
+     */
+    val loeschPruefung: ((JSONObject) -> String?)? = null,
+    /** Optional: was beim Löschen verloren ginge („3 Entscheidungen“), für die Rückfrage an Frank. */
+    val loeschVorschau: (suspend (JSONObject) -> String?)? = null,
     val ausfuehren: suspend (JSONObject) -> Ergebnis,
-)
+) {
+    /** Das Eingabe-Schema; löschfähige Werkzeuge bekommen hier zentral das Feld für Franks Bestätigung ([LoeschSchutz.FELD]). */
+    val schema: JSONObject = LoeschSchutz.mitFeld(name, schema, loeschPruefung != null)
+}
 
 /**
  * Eine angebundene App. Jede weitere App (Ideen, Journal, Entropie-Reduktor …) wird eine eigene Klasse
@@ -66,7 +76,7 @@ object Register {
             // Die Regeln stehen vorn: Manche Programme kürzen die Anleitung des Plugins, der Anfang kommt immer an.
             RegelnFaehigkeit(context.applicationContext),
             AufgabenFaehigkeit(context.applicationContext), ListenFaehigkeit(context.applicationContext), VeraenderungenFaehigkeit(context.applicationContext), BiomarkerFaehigkeit(context.applicationContext), KalenderFaehigkeit(context.applicationContext), WetterFaehigkeit(context.applicationContext), VictronFaehigkeit(context.applicationContext), TendaFaehigkeit(context.applicationContext), MacZentraleFaehigkeit(context.applicationContext), SwitchbotFaehigkeit(context.applicationContext), StaubsaugerFaehigkeit(context.applicationContext), KaffeeFaehigkeit(context.applicationContext), LichtFaehigkeit(context.applicationContext), GoveeFaehigkeit(context.applicationContext), FahrtFaehigkeit(context.applicationContext), AppStartFaehigkeit(context.applicationContext), AnthropicGuthabenFaehigkeit(context.applicationContext), GoogleGuthabenFaehigkeit(context.applicationContext), KontingenteFaehigkeit(context.applicationContext),
-            WeckerFaehigkeit(context.applicationContext), TimerFaehigkeit(context.applicationContext), StoppuhrFaehigkeit(context.applicationContext), MentalitaetFaehigkeit(context.applicationContext), EntscheidungenFaehigkeit(context.applicationContext), EinstellungenFaehigkeit(context.applicationContext), IdeenFaehigkeit(context.applicationContext), NewsFaehigkeit(context.applicationContext), ZieleFaehigkeit(context.applicationContext), EpigenetikFaehigkeit(context.applicationContext), StackLaborFaehigkeit(context.applicationContext), AblageFaehigkeit(context.applicationContext), PromptsFaehigkeit(context.applicationContext), ErinnerungenFaehigkeit(context.applicationContext), MailFaehigkeit(context.applicationContext), WissenFaehigkeit(context.applicationContext), TagebuchFaehigkeit(context.applicationContext),
+            WeckerFaehigkeit(context.applicationContext), TimerFaehigkeit(context.applicationContext), StoppuhrFaehigkeit(context.applicationContext), MentalitaetFaehigkeit(context.applicationContext), EntscheidungenFaehigkeit(context.applicationContext), EinstellungenFaehigkeit(context.applicationContext), AppBedienungFaehigkeit(context.applicationContext), IdeenFaehigkeit(context.applicationContext), NewsFaehigkeit(context.applicationContext), ZieleFaehigkeit(context.applicationContext), EpigenetikFaehigkeit(context.applicationContext), StackLaborFaehigkeit(context.applicationContext), AblageFaehigkeit(context.applicationContext), PromptsFaehigkeit(context.applicationContext), ErinnerungenFaehigkeit(context.applicationContext), MailFaehigkeit(context.applicationContext), WissenFaehigkeit(context.applicationContext), TagebuchFaehigkeit(context.applicationContext),
             GedaechtnisFaehigkeit(context.applicationContext), FunktionenFaehigkeit(context.applicationContext), WebFaehigkeit(context.applicationContext), RepoFaehigkeit(context.applicationContext), MacFaehigkeit(context.applicationContext), MacFaehigkeit(context.applicationContext, de.frank.jarvis.fernsteuerung.Fernziel.WINDOWS), MacFaehigkeit(context.applicationContext, de.frank.jarvis.fernsteuerung.Fernziel.POWER_PC), MacFaehigkeit(context.applicationContext, de.frank.jarvis.fernsteuerung.Fernziel.STRIX), ProgrammierFaehigkeit(context.applicationContext), MacJarvisFaehigkeit(context.applicationContext), WindowsHpJarvisFaehigkeit(context.applicationContext), WindowsPowerJarvisFaehigkeit(context.applicationContext), WindowsStrixJarvisFaehigkeit(context.applicationContext), AgentenFaehigkeit(context.applicationContext), HelferFaehigkeit(context.applicationContext), SunoFaehigkeit(context.applicationContext), NadelSucheFaehigkeit(context.applicationContext), SprachsessionFaehigkeit(), CadSkillFaehigkeit(context.applicationContext), DruckerFaehigkeit(context.applicationContext),
         ).also { liste = it }
     }
@@ -85,7 +95,7 @@ object Register {
 fun Werkzeug.als(
     name: String = this.name, titel: String = this.titel, beschreibung: String = this.beschreibung, schema: JSONObject = this.schema,
     nurLesen: Boolean = this.nurLesen, loeschend: Boolean = this.loeschend, ausfuehren: (suspend (JSONObject) -> Ergebnis)? = null,
-): Werkzeug = Werkzeug(name, titel, beschreibung, schema, nurLesen, loeschend, meta, taetigkeit, ausfuehren ?: this.ausfuehren)
+): Werkzeug = Werkzeug(name, titel, beschreibung, schema, nurLesen, loeschend, meta, taetigkeit, loeschPruefung, loeschVorschau, ausfuehren ?: this.ausfuehren)
 
 /** Kopie eines Schemas mit zusätzlichen Feldern; [pflicht] ersetzt die Pflichtfelder, wenn angegeben. */
 fun JSONObject.mit(vararg felder: Pair<String, JSONObject>, pflicht: List<String>? = null): JSONObject = JSONObject(toString()).also { kopie ->

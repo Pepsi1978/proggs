@@ -250,6 +250,8 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             nurLesen = false,
             loeschend = true,
             taetigkeit = "löscht einen Entscheidungs-Reiter",
+            // Für die zentrale Rückfrage (LoeschSchutz): wie viele Entscheidungen mit verloren gingen.
+            loeschVorschau = { a -> textAus(a, "reiter")?.let { Entscheidungen.reiterFinden(it) }?.let { r -> Entscheidungen.imReiter(r.id).size.let { n -> if (n == 0) "der leere Reiter „${r.name}“" else "Reiter „${r.name}“ samt $n Entscheidung(en)" } } },
         ) { a ->
             Entscheidungen.sicher(context)
             val angabe = textAus(a, "reiter") ?: return@Werkzeug Ergebnis("Nichts gelöscht: Es fehlt, welcher Reiter. Vorhanden: ${namen()}.", fehler = true)
@@ -259,7 +261,8 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             if (Entscheidungen.reiter.value.size <= 1) return@Werkzeug Ergebnis("Nichts gelöscht: „${r.name}“ ist der letzte Reiter und bleibt. Umbenennen geht mit entscheidung_reiter_umbenennen.", fehler = true)
             val darin = Entscheidungen.imReiter(r.id)
             val bestaetigteAnzahl = textAus(a, "anzahl")?.filter(Char::isDigit)?.toIntOrNull()
-            if (darin.isNotEmpty() && (textAus(a, "bestaetigt") != "ja" || bestaetigteAnzahl != darin.size)) return@Werkzeug Ergebnis(
+            // Hat Frank über die zentrale Rückfrage (LoeschSchutz, nennt die Zahl) schon ja gesagt, fragt das Werkzeug nicht ein zweites Mal.
+            if (darin.isNotEmpty() && !LoeschSchutz.bestaetigt(a) && (textAus(a, "bestaetigt") != "ja" || bestaetigteAnzahl != darin.size)) return@Werkzeug Ergebnis(
                 (if (textAus(a, "bestaetigt") == "ja" && bestaetigteAnzahl != null) "Noch nichts gelöscht: Inzwischen stehen ${darin.size} statt $bestaetigteAnzahl Entscheidung(en) im Reiter „${r.name}“. " else "Noch nichts gelöscht: ") +
                     "Im Reiter „${r.name}“ stehen ${darin.size} Entscheidung(en), die mit gelöscht würden und sich nicht wiederherstellen lassen:\n" +
                     darin.take(10).joinToString("\n") { "- " + zeile(it) } +

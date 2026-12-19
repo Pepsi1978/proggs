@@ -230,6 +230,8 @@ class JarvisAgent(context: Context) {
         // Den Mac und den Windows-PC bedient nur das Gespräch mit Frank, nie ein Hintergrundlauf ohne sein Zuschauen.
         // Die Websuche haben Agenten mit Internet und jedes Gespräch mit Frank (aktuelle Fragen direkt beantworten statt einen Agenten zu starten), die Tagesauswertung nicht.
         // Gespräch mit Frank (Chat und Sprache): nur die Gedächtnis-Bereiche, die die Frage braucht; Agenten behalten das ganze Gesamtbild.
+        // Löschen per Sprache nur nach Franks Ja: Jede Nachricht von Frank ist ein eigener Lauf, Hintergrundläufe löschen nie.
+        val loeschWeg = if (lernen) de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Gespraech(Any()) else de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Hintergrund
         val gespraechId = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung]?.id
         // Gewählt wird nur nach Franks eigenen Worten: Der Auftrag trägt sonst Anhänge, Diktat- und Programmier-Hinweise der App.
         val worte = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.FranksWorte]
@@ -389,9 +391,9 @@ class JarvisAgent(context: Context) {
                 laeuftGerade = letztesWerkzeug
                 laeuftSeit = System.currentTimeMillis()
                 val ergebnisse = if (nurLesend) {
-                    coroutineScope { aufrufe.map { c -> async { fuehreAus(c, werkzeuge, ablageTitel, ablageDauerhaft, beiSchritt, meldeAenderung) } }.awaitAll() }
+                    coroutineScope { aufrufe.map { c -> async { fuehreAus(c, werkzeuge, ablageTitel, ablageDauerhaft, beiSchritt, meldeAenderung, loeschWeg) } }.awaitAll() }
                 } else {
-                    aufrufe.map { c -> fuehreAus(c, werkzeuge, ablageTitel, ablageDauerhaft, beiSchritt, meldeAenderung) }
+                    aufrufe.map { c -> fuehreAus(c, werkzeuge, ablageTitel, ablageDauerhaft, beiSchritt, meldeAenderung, loeschWeg) }
                 }
                 ergebnisse.forEach { (titel, text, _) ->
                     genutzt[titel] = (genutzt[titel] ?: 0) + 1
@@ -565,11 +567,21 @@ class JarvisAgent(context: Context) {
         ablageDauerhaft: Boolean,
         beiSchritt: (String) -> Unit,
         beiAenderung: (String) -> Unit,
+        loeschWeg: de.frank.jarvis.faehigkeit.LoeschSchutz.Weg,
     ): Triple<String, String, List<String>> {
         val name = aufruf.optString("werkzeug")
         val werkzeug = werkzeuge.firstOrNull { it.name == name }
         // JSON-null zählt als nicht angegeben (sonst läse das Werkzeug den Text „null“).
-        val argumente = (aufruf.optJSONObject("argumente") ?: JSONObject()).ohneNull()
+        val roh = (aufruf.optJSONObject("argumente") ?: JSONObject()).ohneNull()
+        // Löschen nur nach Franks ausdrücklichem Ja (LoeschSchutz): sonst kommt statt der Ausführung die Rückfrage ans Modell.
+        val argumente = when (val e = if (werkzeug == null) null else de.frank.jarvis.faehigkeit.LoeschSchutz.pruefe(werkzeug, roh, loeschWeg)) {
+            null -> roh
+            is de.frank.jarvis.faehigkeit.LoeschSchutz.Entscheidung.Frei -> e.argumente
+            is de.frank.jarvis.faehigkeit.LoeschSchutz.Entscheidung.Halt -> {
+                Logbuch.system("Löschschutz: $name", e.ergebnis.text.take(160))
+                return Triple(werkzeug!!.titel, (if (e.ergebnis.fehler) "FEHLER: " else "") + e.ergebnis.text, emptyList())
+            }
+        }
         val titel = werkzeug?.titel ?: name
         // Was Jarvis gerade tut, in Worten aus der Tätigkeits-Bibliothek („schaut in die Aufgaben“); das Protokoll behält den Titel.
         beiSchritt(Taetigkeit.werkzeug(app, werkzeug, name, argumente))
@@ -693,6 +705,8 @@ class JarvisAgent(context: Context) {
                 append("Versteht er das beim einmaligen Hören ohne Technikwissen? Dann schreib es so, natürlich und freundlich, Werkzeug-Ergebnisse in deinen eigenen Worten statt als Rohtext.\n")
                 append("- Behaupte nie, eine Datei, ein Bild oder ein Dokument erzeugt oder gespeichert zu haben, wenn ein Werkzeug-Ergebnis das nicht mit „Gespeichert“ bestätigt. ")
                 append("Meldet ein Werkzeug „läuft noch“ oder einen Fehler, sag genau das.\n\n")
+                // Franks Regel vom 19.12.2026: Löschen per Sprache erst nach seinem ausdrücklichen Ja, alles andere direkt (Schutz vor Hörfehlern).
+                append(de.frank.jarvis.faehigkeit.LoeschSchutz.REGEL).append(" Sagt Frank „ja“ auf die Rückfrage, ruf das Werkzeug mit dem Code erneut auf; jedes andere Wort heißt: nicht löschen.\n\n")
                 // Nur im Gespräch mit Frank (dort gibt es agent_starten): die feste Regel Websuche statt Agent, vor den App-Hinweisen.
                 // Agenten selbst bekommen sie nicht, ihre gründliche Recherche ist ja gerade beauftragt.
                 if (faehigkeiten.any { it.id == "agenten" }) append(de.frank.jarvis.faehigkeit.SuchRegel.REGEL).append("\n\n")
