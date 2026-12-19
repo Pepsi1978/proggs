@@ -170,6 +170,24 @@ class Abgleich(unittest.TestCase):
         neu = km.abgleich(mit, kat2, [])["neu"]
         self.assertEqual([(n["alteSlugs"], n["neuerSlug"]) for n in neu], [(["gemini-helium"], "gemini-helium-2")])
 
+    def test_snapshot_kimi_name_und_ausgeblendeter_anbieter(self):
+        g, k = km.anbieter("google"), km.anbieter("kimi")
+        self.assertEqual(km.einordnen(g, "gemini-helium-001"), ("helium", (0,)))
+        self.assertEqual(km.einordnen(k, "kimi-pro"), ("-pro", (0,)))
+        heute = km.dt.date.today().isoformat()
+        kat = katalog_mit(google=[{"id": "gemini-boron", "name": "x", "quelle": "models.dev google", "datum": heute}])
+        ohne_google = [x for x in MODELS if x["ProviderId"] != "google"] + [{"ProviderId": "google", "Models": [
+            {"Slug": "gemini-4-argon", "DisplayName": "Gemini 4 Argon", "IsHidden": True}]}]
+        lage = km.abgleich(ohne_google, kat, [])
+        self.assertEqual(lage["neu"], [])
+        self.assertTrue(any("gemini-boron" in h for h in lage["hinweise"]))
+
+    def test_neuer_name_nur_bei_openrouter_ist_hinweis(self):
+        kat = katalog_mit(google=[eintrag("google/gemini-boron", "OpenRouter")])
+        lage = km.abgleich(MODELS, kat, [])
+        self.assertEqual(lage["neu"], [])
+        self.assertTrue(any("gemini-boron" in h for h in lage["hinweise"]))
+
     def test_alte_oder_versteckte_neue_familie_wird_nicht_eingebaut(self):
         kat = katalog_mit(google=[{"id": "gemini-boron", "name": "x", "quelle": "models.dev google", "datum": "2025-01-01"}])
         self.assertEqual(km.abgleich(MODELS, kat, [])["neu"], [])

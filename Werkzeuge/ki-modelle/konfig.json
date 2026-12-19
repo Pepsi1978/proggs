@@ -38,7 +38,7 @@
       "modelsDev": ["kimi-code-plan-global", "moonshotai"],
       "openRouter": "moonshotai/",
       "muster": "^(?:kimi-)?k(?P<version>\\d+(?:\\.\\d+)*)(?P<familie>(?:-[a-z]+)*)$",
-      "musterWeitere": ["^kimi-(?P<familie>[a-z]+)$"],
+      "musterWeitere": ["^kimi(?P<familie>-[a-z]+)$"],
       "ausgeschlosseneFamilien": ["-thinking", "-preview", "-turbo"]
     }
   ],

@@ -152,6 +152,8 @@ def bereinigen(slug: str) -> str | None:
     if "/" in s:
         s = s.split("/", 1)[1]
     s = re.sub(r"-(?:20\d{6}|20\d{2}-\d{2}-\d{2})$", "", s)
+    # Googles Snapshot-Anhang (gemini-helium-001) ist dasselbe Modell, keine neue Version.
+    s = re.sub(r"-0\d\d$", "", s)
     return s
 
 
@@ -483,7 +485,9 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
             continue
         a = anbieter(aid)
         hoechste = max((f["version"] for (x, _), f in drin.items() if x == aid and not ist_ohne_nummer(f["version"])), default=())
-        if neue_familie_einbauen(a, v, hoechste):
+        nach_namen = ist_ohne_nummer(v["version"]) or any(
+            not re.match(a["muster"], bereinigen(k["id"]) or "") for k in v["kandidaten"])
+        if any(x == aid for x, _ in drin) and neue_familie_einbauen(a, v, hoechste):
             # Neu erschienenes Modell mit neuem Namen (auch ohne Nummer): zusätzlich einbauen, nichts ersetzen.
             # Vorbild für die Fundstellen ist ein schon eingebautes Modell desselben Anbieters (aus models.json, kein Katalogtext).
             eigene = eigene_eintraege(a, v["kandidaten"])
@@ -495,7 +499,7 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
                         "neuerName": modell_name(a, familie, v["version"]),
                         "quellen": sorted({f"{sauber(k['quelle'])}: {sauber(k['id'])}" for k in v["kandidaten"]}),
                         "schluessel": schluessel(aid, familie, v["version"])})
-        elif hoechste and v["version"][:1] >= hoechste[:1]:
+        elif nach_namen or (hoechste and v["version"][:1] >= hoechste[:1]):
             hinweise.append(f"Neue Familie bei {a['name']}: {sauber(v['kandidaten'][0]['name'], 60)} "
                             f"({sauber(v['kandidaten'][0]['id'])}) – nicht eingebaut (nur Hinweis: der Anbieter führt sie bei models.dev nicht frisch).")
     # Nie wieder still: frisch erschienene Modelle des Anbieters, deren Namensschema kein Muster kennt, stehen als Hinweis da.
@@ -772,10 +776,54 @@ def android_reste(befunde: list, ref: str = "origin/main") -> list[str]:
     return sorted({d for b in jetzt_befunde if (b["app"], b["anbieter"], b["familie"]) in beansprucht for d in b["dateien"]})
 
 
+def hinzufuegen_reste(e: dict, ref: str = "origin/main") -> list[str]:
+    """Was einem hinzugefügten Modell noch fehlt. Steht es nicht sichtbar in models.json auf ref, ist es nicht eingebaut:
+    FEHLGESCHLAGEN (nie „erledigt“, auch nicht, wenn es kurz aus dem Katalog fällt). Sonst jede Datei, die das
+    Vorbild-Modell desselben Anbieters nennt, das neue aber nicht (dort stehen die Modelle des Anbieters zur Wahl)."""
+    if SIM:
+        return []
+    try:
+        a = anbieter(e.get("anbieter", ""))
+        ev = einordnen(a, e.get("neu", ""))
+        gruppen = json.loads(git("show", f"{ref}:{MODELS_JSON}"))
+        f = eingebaut(gruppen).get((a["id"], ev[0])) if ev else None
+    except Exception as x:
+        log(f"Prüfung des hinzugefügten Modells fehlgeschlagen: {x}")
+        return [FEHLGESCHLAGEN]
+    if not f or f["version"] < ev[1]:
+        return [FEHLGESCHLAGEN]
+    vorbild = suchmuster([e["vorbild"]], []) if e.get("vorbild") else []
+    if not vorbild:
+        return []
+    neu = [w.lower() for w in suchmuster([e.get("neu", "")], [])]
+    args = ["git", "-C", str(REPO), "grep", "-l", "-i", "-F"]
+    for w in vorbild:
+        args += ["-e", w]
+    try:
+        r = subprocess.run(args + [ref, "--", "."], capture_output=True, timeout=120, creationflags=OHNE_FENSTER)
+    except Exception as x:
+        log(f"Restsuche fehlgeschlagen: {x}")
+        return [FEHLGESCHLAGEN]
+    if r.returncode not in (0, 1):
+        return [FEHLGESCHLAGEN]
+    treffer = []
+    for z in r.stdout.decode("utf-8", "replace").splitlines():
+        pfad = z.split(":", 1)[1] if ":" in z else z
+        if any(x.search(pfad) for x in AUSNAHMEN):
+            continue
+        inhalt = git("show", f"{ref}:{pfad}", pruefen=False).lower()
+        if not any(w in inhalt for w in neu):
+            treffer.append(pfad)
+    return treffer
+
+
 def reste_fuer(k: str, e: dict, ref: str = "origin/main") -> list[str]:
-    """Reste eines Buch-Eintrags: Android-Einträge nur in ihren Apps, Modellwechsel im ganzen Repo."""
+    """Reste eines Buch-Eintrags: Android-Einträge nur in ihren Apps, hinzugefügte Modelle über ihr Vorbild,
+    Modellwechsel im ganzen Repo."""
     if ist_android(k):
         return android_reste(e.get("android") or [], ref)
+    if e.get("hinzufuegen"):
+        return hinzufuegen_reste(e, ref)
     return reste(e.get("alt", []), e.get("alteNamen", []), ref)
 
 
@@ -980,7 +1028,7 @@ def restsuche_buch(n: dict) -> list[str]:
     """Einmal je Lauf und Eintrag: buch_nachfuehren und starten fragen dieselben Reste ab."""
     k = n["schluessel"]
     if k not in _RESTE_CACHE:
-        _RESTE_CACHE[k] = android_reste(n.get("android") or []) if ist_android(k) else reste(n["alteSlugs"], n["alteNamen"])
+        _RESTE_CACHE[k] = reste_fuer(k, buch_felder(n))
     return _RESTE_CACHE[k]
 
 
@@ -1140,8 +1188,9 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "`\"laeuft\": true` (außer `\"art\": \"pruefung\"`) oder `\"fortsetzung\": true` mit einer höchstens 60 s alten `zeit`, arbeitet sie noch: vorher auf ihr Ende warten, höchstens zwei Stunden), jeweils mit dem höchsten Zeitlimit; Nein oder keine Antwort im "
         "Ja/Nein-Fenster nicht wiederholen, sondern melden.",
         f"7. Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {alle}` listet jede Datei, die das alte Modell noch nennt. Arbeite sie ab; "
-        f"was absichtlich bleibt (Umzugstabellen, Verlauf), begründest du beim Melden. Ein NEUES MODELL hat keine Reste: es ist fertig, sobald "
-        f"sein Slug sichtbar in OpenLauncher/models.json (Models[] der Anbietergruppe) auf origin/main steht. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
+        "was absichtlich bleibt (Umzugstabellen, Verlauf), begründest du beim Melden. Bei einem NEUEN MODELL listet `reste` jede Datei, die "
+        "das Vorbild-Modell nennt, das neue aber nicht, und meldet einen Fehlschlag, solange es nicht sichtbar in OpenLauncher/models.json "
+        f"(Models[] der Anbietergruppe) auf origin/main steht. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
         "(bleiben Reste, zusätzlich `--rest-begruendet \"<warum>\"`). Scheitert etwas dauerhaft: `--ergebnis fehler --grund \"<Grund>\"`; "
         "will Frank die Version nicht: `--ergebnis uebersprungen`.",
         "8. Als allerletzten Schritt den OpenLauncher dieses Rechners mit dem Update-Skript aktualisieren (Regel 13: Windows OpenLauncher/update-launcher.ps1, "
