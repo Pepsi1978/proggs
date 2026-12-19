@@ -11,8 +11,8 @@
       ],
       "beleg": "40 Sitzungen bis 07.11.2026: 6 von 27 Bash-Heredocs mit mehr als 30 Zeilen scheiterten mit 'unexpected EOF while looking for matching', 0 von 76 kürzeren; betroffen 6 verschiedene Sitzungen. Jeder Fehlschlag kostete 4-41 s (meist ~30 s) plus das erneute Ausgeben des ganzen Skripts. Nachtrag 09.11.2026: trotz Gedächtniszeile erneut 1 Fehlschlag (Sitzung 4f767562, 60-Zeilen-Heredoc) -> Hook build-ablauf-guard.py blockt jetzt Bash-Heredocs ab 30 Zeilen unter Windows.",
       "ort": [
-        "minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [PowerShell-Fallen], ohne Heredoc-Teil)",
-        "minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz '**Lange Heredocs (M1, überholt')",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [PowerShell-Fallen], ohne Heredoc-Teil)",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz '**Lange Heredocs (M1, überholt')",
         "bugs/claude-tooling/python-windows.md §10.1 + Kurzcheck Nr. 16 (auch in python-windows-kurzcheck.md)",
         "claude-code-setup/hooks/build-ablauf-guard.py (Heredoc-Sperre entfernt, Kommentar vor dem Server-Block)"
       ],
@@ -30,7 +30,11 @@
       "id": "M2",
       "titel": "Hook build-ablauf-guard: Kill-Schutz, kein pkill -f auf die eigene Shell",
       "datum": "2026-11-08T13:06",
-      "status": "aktiv",
+      "status": {
+        "windows": "aktiv",
+        "mac": "wirkt",
+        "linux": "aktiv"
+      },
       "beleg": "Sitzung 3429c693 (Server, 08.11.2026): Bau vor dem Versionslog-Eintrag gestartet, beim Abbrechen per pkill -f \"gradlew assembleDebug\" die eigene Shell beendet (Exit 144). Auf Franks Wunsch trotz Einzelfall auf allen Systemen abgesichert.",
       "ort": [
         "claude-code-setup/hooks/build-ablauf-guard.py (selbstmord; + .sh für Mac/Server; die .ps1-Hülle wurde am 19.11.2026 gelöscht)",
@@ -44,7 +48,8 @@
       "ruecknahme": "Kill-Schutz: Aufruf von selbstmord() in main() von build-ablauf-guard.py entfernen. Ganzer Hook: Eintrag aus den sechs settings.json entfernen, Hook-Dateien (.py, .sh) löschen; Notaus sofort: leere Datei ~/.claude/build-ablauf-guard-disable.flag (gilt nur 2 Stunden ab Änderungszeit; der alte Ort im TEMP zählt mit derselben Frist). Windows-Lockerung für PowerShell (12.12.2026): die Zeilen mit VERSCHACHTELT in selbstmord() und die VERSCHACHTELT-Regex entfernen.",
       "kosten": "kein Kontext; je Bash/PowerShell-Aufruf unter Windows ~100 ms (python direkt aus settings.json, gemessen 12.11.2026; vorher pwsh-Wrapper ~360 ms)",
       "fehler_am_aufruf": true,
-      "konsolidiert_2026-12-12": "Windows: 3 PowerShell-Sperren in 33 Sitzungen, alle Fehlalarme. Das PowerShell-Werkzeug übergibt den Befehl per Umgebungsvariable (CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT), die eigene pwsh trägt ihn nicht in der Befehlszeile (3 von 3 geprüft). CommandLine-Filter blockt unter Windows jetzt nur nach einer verschachtelten Shell (pwsh -Command, bash -c, cmd /c, VERSCHACHTELT). Bash-Teil (pkill/pgrep -f) unverändert: Bash fällt gelegentlich auf eval über die Befehlszeile zurück (2 von 13 Aufrufen), dann trägt die Shell den Text. Mac/Server nicht geändert (offen: dort Weg der Befehlsübergabe prüfen)."
+      "konsolidiert_2026-12-12": "Windows: 3 PowerShell-Sperren in 33 Sitzungen, alle Fehlalarme. Das PowerShell-Werkzeug übergibt den Befehl per Umgebungsvariable (CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT), die eigene pwsh trägt ihn nicht in der Befehlszeile (3 von 3 geprüft). CommandLine-Filter blockt unter Windows jetzt nur nach einer verschachtelten Shell (pwsh -Command, bash -c, cmd /c, VERSCHACHTELT). Bash-Teil (pkill/pgrep -f) unverändert: Bash fällt gelegentlich auf eval über die Befehlszeile zurück (2 von 13 Aufrufen), dann trägt die Shell den Text. Mac/Server nicht geändert (offen: dort Weg der Befehlsübergabe prüfen).",
+      "konsolidiert_2026-12-19": "Mac: 10/40 Sitzungen mit pkill/pgrep -f, 0× Exit 144; 2 Sperren, beide echte Selbsttreffer (eb3738ef, 6d371baf). Übergabeweg am Mac geprüft: das Bash-Werkzeug startet `zsh -c 'source … && eval …'`, der Befehlstext steht in der Befehlszeile (`ps -o args= -p $$`), pkill -f träfe die eigene Shell. Kill-Schutz bleibt am Mac unverändert."
     },
     {
       "id": "M42",
@@ -163,7 +168,7 @@
       "datum": "2026-11-10T16:33",
       "status": {
         "windows": "wirkt",
-        "mac": "aktiv"
+        "mac": "wirkt"
       },
       "beleg": "Sitzung b4be088d: versionCode 620 von Hand gesetzt, eine parallele Sitzung hatte 620 schon vergeben; Build rot, aber im selben Befehl committet und gepusht, Korrektur-Commit nötig (~2 min). | 04.12.2026 Mac, Sitzung 0619b414: Jarvis 1014 von Hand per python-Heredoc gesetzt, parallele Sitzung hatte 1014 vergeben; Gradle-Prüfung rot nach 0,4 s, ~1 min. Ursache: Hinweis auf eintrag.py steht nur im apk-update-Skill, der erst nach dem Bump gelesen wird; Profilregel 19 nennt das Skript nicht (Vorschlag an Frank).",
       "ort": [
@@ -197,7 +202,7 @@
           "kosten": "kein Dauerkontext, 1 Zeile in Bedarfsdatei"
         }
       ],
-      "konsolidiert_2026-12-19": "M60 (doppelter versionCode nach Rebase) eingegliedert: gleiche Ursache, handgeschriebener Eintrag statt eintrag.py. auch_ohne_fehlerstatus, weil der Bauabbruch meist erst beim Lesen des Baulogs (Exit 0) sichtbar wird; vorher zählte M7 ihn nicht (0 F) und M60 schon (1 F am 18.12. 15:55). Mac: vor der Gedächtniszeile (18.12. 17:01) 13 Sitzungen mit Handeinträgen und 1 mit eintrag.py, danach 0 und 12."
+      "konsolidiert_2026-12-19": "M60 (doppelter versionCode nach Rebase) eingegliedert: gleiche Ursache, handgeschriebener Eintrag statt eintrag.py. auch_ohne_fehlerstatus, weil der Bauabbruch meist erst beim Lesen des Baulogs (Exit 0) sichtbar wird; vorher zählte M7 ihn nicht (0 F) und M60 schon (1 F am 18.12. 15:55). Mac: vor der Gedächtniszeile (18.12. 17:01) 13 Sitzungen mit Handeinträgen und 1 mit eintrag.py, danach 0 und 12. Mac wirkt seit der Gedächtniszeile vom 18.12. 17:01: 12 Sitzungen mit eintrag.py, 0 mit Handeintrag."
     },
     {
       "id": "M8",
@@ -263,7 +268,7 @@
       },
       "beleg": "Sitzung 9d83ba1b: mehrzeiliges str.replace auf EingabeBlase.kt (CRLF) scheiterte mit AssertionError, danach zerlegte ein sed-Flicken das Skript; ~2 min und 5 Aufrufe.",
       "ort": [
-        "minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **Ersetzskripte:**)",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **Ersetzskripte:**)",
         "bugs/claude-tooling/python-windows.md §10.2 + Kurzcheck Nr. 17 (alle Plattformen, auch python-windows-kurzcheck.md)"
       ],
       "werkzeug": "Bash",
@@ -284,8 +289,8 @@
       ],
       "beleg": "Sitzung e52f3b2f: 2 PowerShell-Aufrufe mit U+201E/U+201C scheiterten am Parser (~1 min plus Umweg); in 2 von 40 Sitzungen.",
       "ort": [
-        "memory/lange-skripte-per-write.md (Absatz PowerShell)",
-        "memory/MEMORY.md (Zeile [PowerShell-Fallen])"
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz PowerShell)",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [PowerShell-Fallen])"
       ],
       "werkzeug": "PowerShell",
       "aufruf_regex": "[„“]",
@@ -322,7 +327,7 @@
       ],
       "beleg": "Sitzung 6fc10676: 5 Fehlschläge (Invoke-Expression 'Variablenverweis ungültig', ')' fehlt, Funktion R = Invoke-History, stille CRLF-Nichttreffer), je 1-2 min Nacharbeit.",
       "ort": [
-        "minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **PowerShell-Fallen (Sitzung 6fc10676**, nur Windows-Gedächtnis)"
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **PowerShell-Fallen (Sitzung 6fc10676**, nur Windows-Gedächtnis)"
       ],
       "werkzeug": "PowerShell",
       "aufruf_regex": "\\.Replace\\(|function \\w\\(",
@@ -358,7 +363,7 @@
       "status": "aktiv",
       "beleg": "Sitzung db10fa32: git add Jarvis/.../faehigkeit nahm VictronFaehigkeit.kt + Faehigkeit.kt einer parallelen Sitzung in Commit af845ca08 mit.",
       "ort": [
-        "minimal/projects/C--Users-barwa-proggs/memory/commit-nur-mit-pfaden.md",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/commit-nur-mit-pfaden.md",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 2)"
       ],
       "werkzeug": "PowerShell",
@@ -415,7 +420,7 @@
       },
       "beleg": "Sitzung 3e1741cc: 3 Rebase-Konflikte in versionslog.json (je Neubau ~2-4 min), 1 Konfliktmarker in funktionen.md mitcommittet, eigener Korrektur-Commit. Korrektur 12.11.2026: Die erste Fassung bumpte nach dem Bau, das widersprach M2/M16 (APK mit alter versionCode, jarvis-install-Abbruch 645 gegen 644).",
       "ort": [
-        "minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Versionseintrag im Worktree erst direkt vor dem letzten Bau')",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Versionseintrag im Worktree erst direkt vor dem letzten Bau')",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 6)"
       ],
       "werkzeug": "Bash|PowerShell",
@@ -434,7 +439,7 @@
       "status": "zurueckgenommen",
       "beleg": "Sitzung 3e1741cc: 4× „Unbekannte auftrag_id“, Auftrag kam vom Tablet, MCP antwortet vom Handy Nachtrag 12.11.2026 (Sitzung 39a41959): erneut 5x 'Unbekannte auftrag_id', obwohl der Auftrag vom Handy kam und der MCP vom Handy antwortete und jarvis_status 'zuletzt bestaetigt durch Auftrag 3GMJF' zeigte: Ursache ist nicht das Tablet. Vorschlag an Frank: ProgrammierFaehigkeit sollte Auftraege, die nur der Server kennt, annehmen (App-Code, nicht durch diesen Skill).",
       "ort": [
-        "minimal/projects/C--Users-barwa-proggs/memory/jarvis-tablet-zweites-geraet.md (letzter Punkt)"
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/jarvis-tablet-zweites-geraet.md (letzter Punkt)"
       ],
       "werkzeug": [
         "mcp__jarvis__programmier_fortschritt",
@@ -452,7 +457,7 @@
       "datum": "2026-11-12T14:32",
       "beleg": "Sitzung 3320ad98: 1 Fehlschlag mit 19k Zeichen Fehlerausgabe ([IO.File] relativ gegen Prozess-Verzeichnis), 1 Fehlschlag durch $B/$b-Kollision; Wiederholung kostete je ~1 min",
       "ort": [
-        "minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98**)"
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98**)"
       ],
       "werkzeug": "PowerShell",
       "fehler_regex": "Could not find a part of the path|Syntax für den Dateinamen, Verzeichnisnamen",
@@ -587,8 +592,13 @@
       "pruefung": "Nach 10 Sitzungen mit ~/.openlauncher im Befehl: keine Blockade ohne echten Launcher-Bezug; dotnet build/Stop-Process auf OpenLauncher blocken weiter Server: dotnet build -p:EnableWindowsTargeting=true (erlaubte WPF-Fehlerprüfung) wurde mit Windows-Pfad als Hinweis geblockt; dort läuft kein OpenLauncher, der Wächter prüft unter Linux nichts mehr.",
       "ruecknahme": "In .ps1 und .sh die Entfernung von .openlauncher[\\\\/] vor der Bezugsprüfung (bezug = …) streichen; Mac-Zweig (mac_verbote) bleibt. Vorfilter: in .claude/settings.json den Anfang 'i=$(cat); j=$(… sed …); case \"$j\" in *[Oo][Pp]…*) ;; *) exit 0 ;; esac; ' entfernen und printf '%s' \"$i\" | vor bash/pwsh streichen. Prüfbau-Freigabe: in der .ps1 die Zeilen mit $baue/$pruefbaue, in der .sh die Zeilen mit baue/pruefbaue entfernen.",
       "kosten": "kein Kontext; ~87 ms je Bash/PowerShell-Aufruf mit echter Hook-Eingabe (vorher ~340 ms durch pwsh-Start bei jedem Aufruf)",
-      "status": "aktiv",
-      "konsolidiert_2026-12-12": "Laufzeit: Der Wächter startete bei jedem Bash/PowerShell-Aufruf pwsh (~340 ms mit echter Hook-Eingabe gemessen), obwohl er bei fast allen sofort endet. Vorfilter in der Hook-Zeile (entfernt vorher den Profilpfad OpenLauncher/Profiles, der in transcript_path jeder Eingabe steht), Logik bleibt allein in .ps1/.sh (der Filter ist eine Obermenge ihres ersten Ausstiegs). Offen (Profilregel-Konflikt, an Frank): der Wächter blockt auch den Prüfbau dotnet build -o <TEMP> (c44afad1), den Regel 9/22 verlangt; außerdem 1 Fehlalarm bei Stop-Process auf LM Studio in einem Befehl mit OpenLauncher.csproj-Pfad. Nachtrag (Frank, 12.12.2026): Prüfbau freigegeben, wenn jeder dotnet-Bau im Befehl ein dotnet build mit -o/--output in TEMP, tmp oder Scratchpad ist (16/16 Testfälle in .ps1 und .sh)."
+      "status": {
+        "windows": "aktiv",
+        "mac": "wirkt",
+        "linux": "aktiv"
+      },
+      "konsolidiert_2026-12-12": "Laufzeit: Der Wächter startete bei jedem Bash/PowerShell-Aufruf pwsh (~340 ms mit echter Hook-Eingabe gemessen), obwohl er bei fast allen sofort endet. Vorfilter in der Hook-Zeile (entfernt vorher den Profilpfad OpenLauncher/Profiles, der in transcript_path jeder Eingabe steht), Logik bleibt allein in .ps1/.sh (der Filter ist eine Obermenge ihres ersten Ausstiegs). Offen (Profilregel-Konflikt, an Frank): der Wächter blockt auch den Prüfbau dotnet build -o <TEMP> (c44afad1), den Regel 9/22 verlangt; außerdem 1 Fehlalarm bei Stop-Process auf LM Studio in einem Befehl mit OpenLauncher.csproj-Pfad. Nachtrag (Frank, 12.12.2026): Prüfbau freigegeben, wenn jeder dotnet-Bau im Befehl ein dotnet build mit -o/--output in TEMP, tmp oder Scratchpad ist (16/16 Testfälle in .ps1 und .sh).",
+      "konsolidiert_2026-12-19": "Mac: 11/40 Sitzungen, 0 F. Hook-Zeile aus .claude/settings.json per stdin geprüft: killall OpenLauncher und open -a OpenLauncher blocken, git status frei; 27 ms ohne „openlauncher“ im Text, ~65 ms mit."
     },
     {
       "id": "M31",
@@ -698,7 +708,8 @@
       "status": {
         "mac": "wirkt",
         "windows": "aktiv"
-      }
+      },
+      "konsolidiert_2026-12-19": "Mac: 13/40 Sitzungen mit Schleifen, 0 Sperren, 0 Hänger. Befehlstext steht am Mac in der zsh-Befehlszeile (siehe M2), die Sperre bleibt."
     },
     {
       "id": "M35",
@@ -761,8 +772,13 @@
       "ruecknahme": "UEBERTRAGUNG-Zweig in minute.py entfernen",
       "kosten": "0 Kontext",
       "messbar": true,
-      "status": "aktiv",
-      "fehler_am_aufruf": true
+      "status": {
+        "windows": "aktiv",
+        "mac": "wirkt",
+        "linux": "aktiv"
+      },
+      "fehler_am_aufruf": true,
+      "konsolidiert_2026-12-19": "Mac: 29/40 Sitzungen, 4 F, alle in 3cbc2d4b (17.12.): HÄNGER? während adb-wlan.sh nach dem fremden adb kill-server wartete, also echte adb-Störung (Ursprung von M80), keine Fehldeutung einer Übertragung. In den übrigen 28 Sitzungen 0 F."
     },
     {
       "id": "M38",
@@ -808,11 +824,12 @@
       "fehler_am_aufruf": true,
       "status": {
         "windows": "aktiv",
-        "mac": "aktiv",
+        "mac": "wirkt",
         "linux": "aktiv"
       },
       "datum_vorher": "2026-11-18T09:14",
-      "konsolidiert_2026-12-12": "5 F nachher in 5 Sitzungen, alle durch minimal/.gitignore (*): Selbst die versionierte MEMORY.md wurde mit Exit 1 vorgemerkt (bricht add && commit), neue Gedächtnisdateien nie (7 lagen nur lokal, 5 davon im Index verlinkt). Ausnahme für den Gedächtnisordner eingetragen (Verläufe, Token, andere Projekte bleiben ignoriert, geprüft), die 5 verlinkten Dateien nachgetragen. datum auf den Fix gesetzt, damit nachher den neuen Stand misst."
+      "konsolidiert_2026-12-12": "5 F nachher in 5 Sitzungen, alle durch minimal/.gitignore (*): Selbst die versionierte MEMORY.md wurde mit Exit 1 vorgemerkt (bricht add && commit), neue Gedächtnisdateien nie (7 lagen nur lokal, 5 davon im Index verlinkt). Ausnahme für den Gedächtnisordner eingetragen (Verläufe, Token, andere Projekte bleiben ignoriert, geprüft), die 5 verlinkten Dateien nachgetragen. datum auf den Fix gesetzt, damit nachher den neuen Stand misst.",
+      "konsolidiert_2026-12-19": "Mac: 36/40 Sitzungen mit git add, 0 F."
     },
     {
       "id": "M40",
@@ -851,7 +868,11 @@
       "pruefung": "Nach 10 Sitzungen mit Android-Bau: keine Meldung 'die APK hat erst N-1' bzw. 'Build veraltet?' mehr, wenn der Eintrag per eintrag.py kam. Treffer von Hand gegen eine parallele Sitzung prüfen: dieselbe Jarvis-Meldung geben auch die Parallel-Prüfungen von M14/M16 aus.",
       "ruecknahme": "eintrag.py: die Zeile shutil.rmtree(... \".gradle\" / \"configuration-cache\" ...) samt Kommentar darüber entfernen; apk-update.ps1: laut zusammengelegt[M53].ruecknahme.",
       "kosten": "keine, Werkzeug-Änderung ohne Kontext",
-      "status": "aktiv",
+      "status": {
+        "windows": "aktiv",
+        "mac": "wirkt",
+        "linux": "aktiv"
+      },
       "zusammengelegt": [
         {
           "id": "M53",
@@ -869,7 +890,8 @@
         }
       ],
       "datum_vorher": "2026-11-19T16:32",
-      "konsolidiert_2026-12-12": "Mit M53 zusammengelegt (gleiche Ursache: Gradle-Konfigurations-Cache sieht den Versionslog nicht; Muster M42). datum = jüngste Teilmaßnahme. fehler_regex bleibt bei der Jarvis-Meldung (beide früheren Treffer liegen vor dem Stichtag, bca5256b ist der Ursprungsfall), ergänzt um Build veraltet? aus apk-update."
+      "konsolidiert_2026-12-12": "Mit M53 zusammengelegt (gleiche Ursache: Gradle-Konfigurations-Cache sieht den Versionslog nicht; Muster M42). datum = jüngste Teilmaßnahme. fehler_regex bleibt bei der Jarvis-Meldung (beide früheren Treffer liegen vor dem Stichtag, bca5256b ist der Ursprungsfall), ergänzt um Build veraltet? aus apk-update.",
+      "konsolidiert_2026-12-19": "Mac: 25/40 Sitzungen mit jarvis-install/apk-update, 0 F."
     },
     {
       "id": "M43",
@@ -1145,8 +1167,8 @@
       "beleg": "Sitzung 82113f4f: navigate auf file:// abgelehnt, danach Kill per Befehlsmuster vom Hook geblockt; 4 Zusatzaufrufe, ca. 1 min.",
       "ort": [
         "bugs/gaming/spielkarten-koordinaten.md (Abschnitt '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen')",
-        "minimal/projects/C--Users-barwa-proggs/memory/html-immer-in-chrome-oeffnen.md (Punkt '- Selbst ansehen im Chrome-Werkzeug')",
-        "minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [HTML], Zusatz ~40 Zeichen)"
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/html-immer-in-chrome-oeffnen.md (Punkt '- Selbst ansehen im Chrome-Werkzeug')",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [HTML], Zusatz ~40 Zeichen)"
       ],
       "werkzeug": "mcp__claude-in-chrome__navigate",
       "aufruf_regex": "file:///",
@@ -1415,7 +1437,9 @@
       "id": "M77",
       "titel": "Jarvis-Verteilung: Mac-Auftrag nennt beim Server-SSH den Schlüssel ~/SK/second-brain/id_ed25519",
       "datum": "2026-12-16T16:11",
-      "status": "aktiv",
+      "status": {
+        "mac": "wirkt"
+      },
       "beleg": "Sitzung cfd8f339 (Portierung mac): der vorgegebene Befehl ssh … root@168.231.83.205 scheiterte mit 'Permission denied (publickey)', erst ~/SK/README.md lesen und mit -i erneut; ~1 min und 3 Aufrufe.",
       "ort": [
         "Werkzeuge/jarvis-verteilung/jarvis_verteilung.py"
@@ -1429,7 +1453,8 @@
       "fehler_am_aufruf": true,
       "pruefung": "In Mac-Portierungssitzungen darf der Server-SSH-Aufruf nicht mehr mit 'Permission denied (publickey)' scheitern.",
       "ruecknahme": "In auftrag_text den Ausdruck (\"-i ~/SK/second-brain/id_ed25519 \" if plattform == \"mac\" else \"\") entfernen.",
-      "kosten": "keine (nur Auftragstext)"
+      "kosten": "keine (nur Auftragstext)",
+      "konsolidiert_2026-12-19": "Mac: 10/29 Sitzungen nachher mit Treffer, 0 F."
     },
     {
       "id": "M78",
@@ -1455,7 +1480,11 @@
       "id": "M79",
       "titel": "jarvis-install: WLAN vor Tunnel wählen und Sperre während langer Uploads minütlich frisch halten",
       "datum": "2026-12-16T17:30",
-      "status": "aktiv",
+      "status": {
+        "windows": "aktiv",
+        "mac": "wirkt",
+        "linux": "aktiv"
+      },
       "beleg": "Sitzung 231a9d54: 21 Apps aufs Tablet über Tunnel 10.8.0.8 dauerten ~40 min, obwohl 192.168.0.190 verbunden war (Best Journal 528 MB per WLAN danach in 2 min). Der >15-min-Upload ließ eine parallele Jarvis-Installation die Sperre als verwaist nehmen und das Zwischenlager löschen: 2 Apps 'Unable to open file: /data/local/tmp/jarvis-install.apk'.",
       "ort": [
         "Werkzeuge/jarvis-install/jarvis-install.sh",
@@ -1467,7 +1496,8 @@
       "auch_ohne_fehlerstatus": true,
       "pruefung": "Logs von auf-beide/jarvis-install zeigen 'Lade … über 192.168.…' statt 10.8.0.x, wenn beide verbunden sind; kein 'Unable to open file' mehr bei parallelen Läufen.",
       "ruecknahme": "In jarvis-install.sh den Block nach '# WLAN im selben Netz vor Tunnel (10.8.0.x)' auf die alte Schleife (erstes IP:Port) zurücksetzen und die Zeilen mit SPERRE_WAECHTER entfernen; in jarvis-install.ps1 das Sort-Object in Waehle-Geraet entfernen.",
-      "kosten": "kein Kontext; ein Hintergrund-touch je Minute während eines Laufs"
+      "kosten": "kein Kontext; ein Hintergrund-touch je Minute während eines Laufs",
+      "konsolidiert_2026-12-19": "Mac: 14/25 Sitzungen nachher, 0 F."
     },
     {
       "id": "M80",
