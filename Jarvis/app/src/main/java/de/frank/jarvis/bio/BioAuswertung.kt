@@ -297,6 +297,7 @@ class BioAuswertung(context: Context) {
                     .put("neue_werte", q?.neueWerte ?: JSONObject.NULL)
                     .put("zuletzt_neu", q?.zuletztNeuMs?.takeIf { it > 0 }?.let { zeitText(it) } ?: JSONObject.NULL)
                     .put("fehler", q?.fehler ?: JSONObject.NULL)
+                    .put("hinweis", q?.hinweis ?: JSONObject.NULL)
                     .put("neueste_daten", letzterTag?.toString() ?: JSONObject.NULL),
             )
             // Band und Ring messen täglich: Tage ohne neue Werte trotz geglücktem Abruf heißt, dass die Quelle selbst

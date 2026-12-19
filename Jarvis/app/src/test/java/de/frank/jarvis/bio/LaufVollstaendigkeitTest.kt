@@ -68,6 +68,32 @@ class LaufVollstaendigkeitTest {
     }
 
     @Test
+    fun fremdzeileNebenPolarLaufIstKeineLuecke() {
+        val polar = lauf("health_connect:fi.polar.polarflow")
+        val whoop = lauf("health_connect:com.whoop.android", avgHr = null, startMs = start + 7 * 60_000L)
+        assertTrue(LaufVollstaendigkeit.pruefe(listOf(polar, whoop), jetzt, internet = true).isEmpty())
+    }
+
+    @Test
+    fun eislaufenIstKeinLauf() {
+        assertTrue(!LaufVollstaendigkeit.istLauf("Eislaufen") && !LaufVollstaendigkeit.istLauf("Skilanglauf"))
+        assertTrue(LaufVollstaendigkeit.istLauf("Traillauf") && LaufVollstaendigkeit.istLauf("Laufen"))
+    }
+
+    @Test
+    fun nachfristBeginntErstMitWiederkehrDesInternets() {
+        val alt = lauf("health_connect:com.huami.watch.hmwatchmanager", avgHr = null)
+        val l = LaufVollstaendigkeit.pruefe(alt, true, jetzt, internet = true, nachfristAbMs = jetzt - 60_000L)
+        assertEquals(LaufVollstaendigkeit.Zustand.WARTET, l?.zustand)
+    }
+
+    @Test
+    fun nurPassendeRechteSindGesicherteUrsache() {
+        val l = LaufVollstaendigkeit.pruefe(lauf("health_connect:com.huami.watch.hmwatchmanager"), true, jetzt, true)!!
+        assertTrue(LaufVollstaendigkeit.relevanteRechte(l, listOf("Tempo", "Puls")).isEmpty())
+    }
+
+    @Test
     fun ohnePolarGeschichteNurPflichtwerteZaehlen() {
         val zepp = lauf("health_connect:com.huami.watch.hmwatchmanager")
         assertTrue(LaufVollstaendigkeit.pruefe(listOf(zepp), jetzt, internet = true).isEmpty())

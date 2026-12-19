@@ -567,9 +567,22 @@ private fun StatsGrid(
  */
 @Composable
 private fun LaufLueckeCard(w: AmazfitWorkoutEntity) {
-    val l = remember(w) {
-        de.frank.jarvis.bio.LaufVollstaendigkeit.pruefe(w, polarErwartet = true, jetztMs = System.currentTimeMillis(), internet = true)
-    } ?: return
+    // Dieselbe Rechnung wie nach dem Abgleich: Polar-Erwartung und Doppel-Zeilen aus den Trainings der letzten 60 Tage.
+    val l = androidx.compose.runtime.produceState<de.frank.jarvis.bio.LaufVollstaendigkeit.Luecke?>(null, w) {
+        value = try {
+            val jetzt = System.currentTimeMillis()
+            val alle = de.frank.jarvis.bio.BioModul.trainings.trainingsSeit(jetzt - de.frank.jarvis.bio.LaufVollstaendigkeit.POLAR_ERWARTET_MS)
+            de.frank.jarvis.bio.LaufVollstaendigkeit.pruefeIn(
+                w, alle + listOfNotNull(w.takeIf { a -> alle.none { it.trackId == a.trackId } }), jetzt,
+                internet = de.frank.jarvis.observability.Netzlage.nutzbar(),
+                nachfristAbMs = de.frank.jarvis.observability.Netzlage.wiederDaSeit(),
+            )
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            null
+        }
+    }.value ?: return
     val cosmos = LocalCosmos.current
     val fehler = l.zustand == de.frank.jarvis.bio.LaufVollstaendigkeit.Zustand.FEHLER
     GlassCard(modifier = Modifier.fillMaxWidth()) {

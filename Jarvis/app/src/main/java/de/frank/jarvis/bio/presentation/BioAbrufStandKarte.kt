@@ -64,6 +64,7 @@ private fun QuellenZeile(q: QuellenStand) {
         q.pausiert -> "pausiert" to cosmos.textSecondary
         !q.verbunden -> "nicht verbunden" to cosmos.textSecondary
         !q.gefragt -> ("nicht gefragt" + (q.nichtGefragtGrund?.let { " ($it)" } ?: "")) to cosmos.textSecondary
+        q.ok && q.hinweis != null -> ((if (q.neueWerte) "neue Werte, " else "") + "Hinweis: " + q.hinweis) to cosmos.warn
         q.ok && q.neueWerte -> "neue Werte" to cosmos.ok
         q.ok -> "abgerufen, keine neue Messung" to cosmos.textSecondary
         else -> ("gestört: " + (q.fehler ?: "Fehler") +

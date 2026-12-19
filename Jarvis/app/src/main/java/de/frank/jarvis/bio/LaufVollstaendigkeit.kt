@@ -34,13 +34,17 @@ object LaufVollstaendigkeit {
         val vo2Grund: String?,
         val zustand: Zustand,
     ) {
-        /** Gleiche Lücke = gleicher Schlüssel: dieselbe ungelöste Störung wird nur einmal gemeldet. */
-        val schluessel: String get() = "$trackId|${fehlt.sorted().joinToString(",")}|$polarFehlt"
+        /**
+         * Ein Lauf = ein Schlüssel: Solange er unvollständig bleibt, wird er genau einmal gemeldet, auch wenn unterwegs Teilwerte
+         * nachkommen oder sich die Polar-Erwartung ändert.
+         */
+        val schluessel: String get() = trackId
     }
 
     fun istLauf(sportName: String?): Boolean {
         val s = sportName?.lowercase() ?: return false
-        if ("walk" in s || "wander" in s || "gehen" in s) return false
+        // Eislaufen, Skilanglauf, Inline- und Rollschuhlaufen enthalten „lauf“, sind aber keine Läufe.
+        if (listOf("walk", "wander", "gehen", "eislauf", "langlauf", "ski", "schlittschuh", "inline", "rollschuh").any { it in s }) return false
         return "lauf" in s || "trail" in s || "run" in s
     }
 
@@ -64,8 +68,11 @@ object LaufVollstaendigkeit {
         if (w.calories == null) add("Kalorien")
     }
 
-    /** Lücke eines einzelnen Laufs oder null (vollständig, kein Lauf, zu alt, bewusst geschützt). */
-    fun pruefe(w: AmazfitWorkoutEntity, polarErwartet: Boolean, jetztMs: Long, internet: Boolean): Luecke? {
+    /**
+     * Lücke eines einzelnen Laufs oder null (vollständig, kein Lauf, zu alt, bewusst geschützt). [nachfristAbMs]: frühestens ab hier
+     * zählt die Nachfrist (Wiederkehr des Internets), denn ohne Netz kann Polar Flow nichts übertragen.
+     */
+    fun pruefe(w: AmazfitWorkoutEntity, polarErwartet: Boolean, jetztMs: Long, internet: Boolean, nachfristAbMs: Long = 0L): Luecke? {
         if (!istLauf(w.sportName)) return null
         if (w.startMs < jetztMs - FENSTER_MS) return null
         // Strava und von Frank selbst korrigierte Läufe werden beim Abgleich bewusst nicht überschrieben, also auch nicht bemängelt.
@@ -73,9 +80,9 @@ object LaufVollstaendigkeit {
         val fehlt = fehlendeWerte(w)
         val polarFehlt = polarErwartet && !istPolar(w)
         if (fehlt.isEmpty() && !polarFehlt) return null
-        val ende = w.endMs.takeIf { it > w.startMs } ?: (w.startMs + (w.durationSeconds ?: 0L) * 1000L)
+        val ende = ende(w)
         val zustand = when {
-            jetztMs - ende < NACHFRIST_MS -> Zustand.WARTET
+            jetztMs - maxOf(ende, nachfristAbMs) < NACHFRIST_MS -> Zustand.WARTET
             !internet -> Zustand.NETZ
             else -> Zustand.FEHLER
         }
@@ -85,11 +92,45 @@ object LaufVollstaendigkeit {
         )
     }
 
-    /** Alle Lücken der jüngsten Läufe, neueste zuerst. */
-    fun pruefe(alle: List<AmazfitWorkoutEntity>, jetztMs: Long, internet: Boolean): List<Luecke> {
+    /** Alle Lücken der jüngsten Läufe, neueste zuerst. [alle] = Trainings der letzten [POLAR_ERWARTET_MS]. */
+    fun pruefe(alle: List<AmazfitWorkoutEntity>, jetztMs: Long, internet: Boolean, nachfristAbMs: Long = 0L): List<Luecke> {
         val polar = polarErwartet(alle, jetztMs)
-        return alle.mapNotNull { pruefe(it, polar, jetztMs, internet) }.sortedByDescending { it.startMs }
+        return alle.mapNotNull { pruefeIn(it, alle, polar, jetztMs, internet, nachfristAbMs) }.sortedByDescending { it.startMs }
     }
+
+    /** Ein Lauf im Zusammenhang aller Trainings (Polar-Erwartung, Doppel-Eintrag neben einem Polar-Lauf); für die Detailansicht. */
+    fun pruefeIn(w: AmazfitWorkoutEntity, alle: List<AmazfitWorkoutEntity>, jetztMs: Long, internet: Boolean, nachfristAbMs: Long = 0L): Luecke? =
+        pruefeIn(w, alle, polarErwartet(alle, jetztMs), jetztMs, internet, nachfristAbMs)
+
+    private fun pruefeIn(
+        w: AmazfitWorkoutEntity, alle: List<AmazfitWorkoutEntity>, polar: Boolean, jetztMs: Long, internet: Boolean, nachfristAbMs: Long,
+    ): Luecke? {
+        // Zeichnet eine zweite App (Whoop/Oura-Automatik, Zepp mit anderem Start) denselben Lauf als eigene Zeile auf, liegt er
+        // zeitlich über einem Polar-Lauf: Die Polar-Daten sind dann da, die Fremdzeile ist kein unvollständiger Lauf.
+        if (!istPolar(w) && alle.any { it !== w && istPolar(it) && ueberlappt(it, w) }) return null
+        return pruefe(w, polar, jetztMs, internet, nachfristAbMs)
+    }
+
+    private fun ende(w: AmazfitWorkoutEntity): Long = w.endMs.takeIf { it > w.startMs } ?: (w.startMs + (w.durationSeconds ?: 0L) * 1000L)
+
+    private fun ueberlappt(a: AmazfitWorkoutEntity, b: AmazfitWorkoutEntity): Boolean = a.startMs < ende(b) && b.startMs < ende(a)
+
+    /**
+     * Nur die fehlenden Leserechte, die diese Lücke wirklich erklären: Puls für Pulswerte, Distanz für Distanz und Pace, Kalorien
+     * für Kalorien, Trainings für alles. „Tempo“ erklärt nichts (Pace kommt aus Distanz und Dauer).
+     */
+    fun relevanteRechte(l: Luecke, rechte: List<String>): List<String> = rechte.filter { r ->
+        when (r) {
+            "Trainings" -> true
+            "Puls" -> l.fehlt.any { it in setOf("Durchschnittspuls", "Maximalpuls", "Pulsverlauf") }
+            "Distanz" -> "Distanz" in l.fehlt || "Pace" in l.fehlt
+            "Kalorien" -> "Kalorien" in l.fehlt
+            else -> false
+        }
+    }
+
+    /** Kurzname für die Fehlerbenachrichtigung: je Lauf eigener Name, damit zwei Läufe sich nicht gegenseitig verschlucken. */
+    fun meldeName(l: Luecke): String = "Biomarker: Laufdaten unvollständig (${l.sportName} ${wann(l.startMs)})"
 
     private fun wann(ms: Long): String {
         val z = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
@@ -111,7 +152,8 @@ object LaufVollstaendigkeit {
      * Vollständige Fehlermeldung: was fehlt, welche Quelle, was Frank tun kann. Eine Ursache wird nur als gesichert genannt, wenn
      * Jarvis sie feststellen kann ([fehlendeRechte] aus Health Connect); die Polar-Anmeldung kann Jarvis nicht sehen.
      */
-    fun meldung(l: Luecke, fehlendeRechte: List<String>): String = buildString {
+    fun meldung(l: Luecke, alleFehlendenRechte: List<String>): String = buildString {
+        val fehlendeRechte = relevanteRechte(l, alleFehlendenRechte)
         append(wasFehlt(l))
         when {
             fehlendeRechte.isNotEmpty() ->

@@ -233,6 +233,7 @@ class ForegroundSyncManager(
             runCatchingCancellable {
                 de.frank.jarvis.bio.LaufVollstaendigkeit.pruefe(
                     amazfit.trainingsSeit(jetzt - de.frank.jarvis.bio.LaufVollstaendigkeit.POLAR_ERWARTET_MS), jetzt, internet,
+                    nachfristAbMs = de.frank.jarvis.observability.Netzlage.wiederDaSeit(),
                 )
             }.onFailure { Diag.w(DiagnosticArea.AMAZFIT, "BioAbgleich", "Vollständigkeitsprüfung der Läufe gescheitert", it) }.getOrNull()
         } else null
@@ -246,7 +247,9 @@ class ForegroundSyncManager(
             else q.copy(
                 ok = false,
                 fehler = "Laufdaten unvollständig – " + laufFehler.joinToString(" ") { de.frank.jarvis.bio.LaufVollstaendigkeit.wasFehlt(it) } +
-                    (if (laufRechte.isNotEmpty()) " Health Connect: Leseberechtigung fehlt für ${laufRechte.joinToString(", ")}." else " Bitte Synchronisierung in ${if (laufFehler.any { it.polarFehlt }) "Polar Flow" else laufFehler.first().quelle} prüfen und danach aktualisieren."),
+                    laufFehler.flatMap { de.frank.jarvis.bio.LaufVollstaendigkeit.relevanteRechte(it, laufRechte) }.distinct().let { r ->
+                        if (r.isNotEmpty()) " Health Connect: Leseberechtigung fehlt für ${r.joinToString(", ")}." else " Bitte Synchronisierung in ${if (laufFehler.any { it.polarFehlt }) "Polar Flow" else laufFehler.first().quelle} prüfen und danach aktualisieren."
+                    },
                 hinweis = hinweis,
             )
         }
@@ -290,9 +293,11 @@ class ForegroundSyncManager(
             if (l.zustand != de.frank.jarvis.bio.LaufVollstaendigkeit.Zustand.FEHLER || l.schluessel in gemeldet) continue
             val diagnose = "Diagnose: trackId=${l.trackId}, Quelle=${l.quelle}, fehlende Felder=${l.fehlt.ifEmpty { listOf("keine") }.joinToString("/")}, " +
                 "Polar fehlt=${l.polarFehlt}, VO2max=${l.vo2Grund ?: "berechenbar"}, Internet=$internet, " +
-                "fehlende Health-Connect-Rechte=${rechte.ifEmpty { listOf("keine") }.joinToString("/")}"
+                "fehlende Health-Connect-Rechte (alle)=${rechte.ifEmpty { listOf("keine") }.joinToString("/")}"
+            // Je Lauf ein eigener Funktionsname: Die Sperre der Fehlerbenachrichtigung (Funktion + Fehlerart) schluckt so nie
+            // die Meldung eines zweiten Laufs derselben Sportart.
             de.frank.jarvis.observability.Logbuch.fehler(
-                "Biomarker: Laufdaten unvollständig", null,
+                de.frank.jarvis.bio.LaufVollstaendigkeit.meldeName(l), null,
                 de.frank.jarvis.bio.LaufVollstaendigkeit.meldung(l, rechte) + " | " + diagnose,
             )
             neu += l.schluessel
