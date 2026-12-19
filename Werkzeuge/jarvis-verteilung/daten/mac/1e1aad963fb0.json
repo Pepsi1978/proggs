@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Trainings-Wetter im Amazfit-/Biomarker-Abgleich des Handys (Room-DB, Open-Meteo-Wiederholung); der Mac liest Biodaten nur über die Handy-Werkzeuge",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T14:01:58+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:10:58+01:00"
 }
