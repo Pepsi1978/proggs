@@ -1134,6 +1134,7 @@
     {"versionCode": 1125, "versionName": "1.8.1114", "stand": "19.12.2026, 13:16 Uhr", "notiz": "Die Reiter unter Tools → Entscheidungen lassen sich jetzt umbenennen, per Stift in der App oder per Sprache über Jarvis, Claude und ChatGPT; die Entscheidungen bleiben im Reiter."},
     {"versionCode": 1126, "versionName": "1.8.1115", "stand": "19.12.2026, 13:20 Uhr", "notiz": "In der Jarvis-App bleiben Programmierknopf und Modellkarte wie bisher; nur Aufträge über Claude oder ChatGPT starten ohne genanntes Modell sofort mit Claude Opus."},
     {"versionCode": 1127, "versionName": "1.8.1116", "stand": "19.12.2026, 13:20 Uhr", "notiz": "Das Umbenennen der Entscheidungs-Reiter ist robuster: kein Wiederaufleben gelöschter Reiter, keine doppelten Namen, wiederholte Sprachbefehle melden Erfolg und Namen mit „Reiter“ bleiben per Sprache auffindbar."},
-    {"versionCode": 1128, "versionName": "1.8.1117", "stand": "19.12.2026, 13:21 Uhr", "notiz": "Über Claude oder ChatGPT gehen genannte Angaben wie Effort ohne Modell nicht mehr verloren, und Opus mit Effort startet immer das neueste Opus aus dem Angebot."}
+    {"versionCode": 1128, "versionName": "1.8.1117", "stand": "19.12.2026, 13:21 Uhr", "notiz": "Über Claude oder ChatGPT gehen genannte Angaben wie Effort ohne Modell nicht mehr verloren, und Opus mit Effort startet immer das neueste Opus aus dem Angebot."},
+    {"versionCode": 1129, "versionName": "1.8.1118", "stand": "19.12.2026, 13:34 Uhr", "notiz": "Im Entscheidungs-Tool geht jetzt alles auch per Sprache über Jarvis, Claude und ChatGPT: Reiter anlegen und löschen, Entscheidungen in andere Reiter verschieben, umsortieren, Felder leeren, Begründung verbessern und rückgängig machen."}
 ]
 }

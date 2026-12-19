@@ -212,6 +212,22 @@ object Entscheidungen {
 
     fun loeschen(context: Context, id: Long): Entscheidung? = schreibe(context, id) { it.copy(geloescht = true) }
 
+    /** Verschiebt eine Entscheidung ans Ende des Reiters [reiterId]; steht sie schon dort, bleibt alles, wie es ist. */
+    fun verschieben(context: Context, id: Long, reiterId: Long): Entscheidung? =
+        schreibe(context, id) { e ->
+            if (_reiter.value.none { it.id == reiterId } || effektiverReiter(e) == reiterId) e
+            else e.copy(reiter = reiterId, rang = (imReiter(reiterId).filter { it.id != e.id }.maxOfOrNull { it.rang } ?: 0.0) + 1.0)
+        }
+
+    /** Setzt eine Entscheidung innerhalb ihres Reiters an Platz [platz] (1 = oben, größer als die Anzahl = unten), wie das Ziehen in der Ansicht. */
+    fun anPlatz(context: Context, id: Long, platz: Int): Entscheidung? {
+        val e = finde(context, id) ?: return null
+        val ids = imReiter(effektiverReiter(e)).map { it.id }.filter { it != id }.toMutableList()
+        ids.add((platz - 1).coerceIn(0, ids.size), id)
+        reihenfolge(context, ids)
+        return finde(context, id)
+    }
+
     /**
      * Neue Reihenfolge eines Reiters nach Ziehen: [ids] von oben nach unten. Wurde genau ein Eintrag verschoben (Drag-and-Drop),
      * bekommt nur er einen Rang zwischen seinen neuen Nachbarn; die übrigen Dateien bleiben unberührt, damit der Abgleich

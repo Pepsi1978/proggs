@@ -12,15 +12,17 @@ import org.json.JSONObject
 class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
     override val id = "entscheidungen"
     override val name = "Entscheidungen"
-    override val beschreibung = "Tools → Entscheidungen: Franks festgehaltene Entscheidungen (Entscheidungssatz plus Begründung) je Bereich lesen, anlegen, ändern, löschen; Reiter umbenennen."
+    override val beschreibung = "Tools → Entscheidungen: Franks festgehaltene Entscheidungen (Entscheidungssatz plus Begründung) je Bereich lesen, anlegen, ändern, löschen, in einen anderen Reiter verschieben, umsortieren; Reiter anlegen, umbenennen, löschen."
     override val hinweise =
         "Sagt Frank im Gespräch, dass er sich entschieden hat, auch nebenbei („Jarvis, ich habe mich entschieden, ich möchte X machen, weil Y“, „Ich habe beschlossen, …“), " +
             "rufe sofort entscheidung_anlegen auf: satz = ein knapper, zusammenfassender Entscheidungssatz in Franks Ich-Form („Ich mache X.“), " +
             "begruendung = alles, was er zum Warum, Wieso und zu Hintergründen gesagt hat, in seinem Sinn und vollständig, nur Hörfehler bereinigt. " +
             "Nenne ihm danach den Satz wörtlich und frag, ob er ihn so übernehmen möchte. Sagt er nein, bitte ihn um seinen eigenen Satz und rufe entscheidung_aendern " +
             "mit der id und nur dem neuen satz auf; die Begründung bleibt dann unverändert. Für diese Entscheidungen nicht zusätzlich jarvis_merken (art entscheidung) aufrufen. " +
-            "Nachsehen, suchen → entscheidungen_lesen; Begründung ergänzen, Satz ändern, löschen → entscheidung_aendern; " +
-            "einen Reiter (Bereich) umbenennen („Benenne den Reiter Allgemein in Schlaf um“) → entscheidung_reiter_umbenennen. Bestätige erst, was das Werkzeug als gespeichert meldet."
+            "Nachsehen, suchen, vorlesen (selbst vorlesen) → entscheidungen_lesen; Begründung ergänzen, verbessern, leeren, KI-Fassung rückgängig, Satz ändern, " +
+            "in einen anderen Reiter verschieben, nach oben oder unten setzen, löschen → entscheidung_aendern; " +
+            "neuen Reiter anlegen („Lege einen neuen Reiter Allgemein an“) → entscheidung_reiter_anlegen; umbenennen → entscheidung_reiter_umbenennen; " +
+            "Reiter löschen → entscheidung_reiter_loeschen. Bestätige erst, was das Werkzeug als gespeichert meldet."
 
     override fun stoerung(): String? = null
     /** Nur in Franks eigenem Gespräch: Hintergrund-Agenten lesen fremde Texte (Mails, Web) und dürfen keine Entscheidungen anlegen oder löschen. */
@@ -90,14 +92,21 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             name = "entscheidung_aendern",
             titel = "Entscheidung ändern",
             beschreibung = "Jarvis: ändert eine Entscheidung unter Tools → Entscheidungen. satz ersetzt nur den Entscheidungssatz (Begründung bleibt), begruendung ersetzt die Begründung, " +
-                "begruendung_ergaenzen hängt Neues an, loeschen = ja löscht sie ganz (nur auf Franks ausdrücklichen Wunsch). Die Entscheidung über id (aus entscheidung_anlegen, " +
-                "entscheidungen_lesen oder dem Live-Gedächtnis) oder suche (Teil des Satzes).",
+                "begruendung_ergaenzen hängt Neues an, begruendung_verbessert speichert deine verbesserte Fassung wie der Knopf „Mit KI verbessern“ (Rückgängig bleibt möglich), " +
+                "rueckgaengig = ja stellt die Begründung vor der KI-Verbesserung wieder her, leeren = satz/begruendung leert das Feld, reiter verschiebt sie in einen anderen Reiter, " +
+                "platz setzt sie im Reiter um (1 = oben, „unten“ = ans Ende), loeschen = ja löscht sie ganz (nur auf Franks ausdrücklichen Wunsch). " +
+                "Die Entscheidung über id (aus entscheidung_anlegen, entscheidungen_lesen oder dem Live-Gedächtnis) oder suche (Teil des Satzes).",
             schema = schema(
                 "id" to text("id der Entscheidung, wenn bekannt."),
                 "suche" to text("Teil des Entscheidungssatzes, wenn keine id bekannt ist."),
                 "satz" to text("Neuer Entscheidungssatz (ersetzt nur den Satz)."),
                 "begruendung" to text("Neue vollständige Begründung (ersetzt die alte)."),
                 "begruendung_ergaenzen" to text("Text, der an die Begründung angehängt wird."),
+                "begruendung_verbessert" to text("Von dir verbesserte Fassung der bisherigen Begründung (Rechtschreibung, Grammatik, Klarheit, nichts erfunden); das Original bleibt für „Rückgängig“."),
+                "rueckgaengig" to text("„ja“ = Begründung vor der letzten KI-Verbesserung wiederherstellen.", listOf("ja")),
+                "leeren" to text("„satz“ oder „begruendung“ = dieses Feld ganz leeren (zum Neu-Einsprechen).", listOf("satz", "begruendung")),
+                "reiter" to text("Name des Reiters, in den die Entscheidung verschoben wird (kommt dort ans Ende)."),
+                "platz" to text("Neuer Platz im Reiter: Zahl ab 1 (1 = ganz oben), „oben“ oder „unten“."),
                 "loeschen" to text("„ja“ = ganze Entscheidung löschen.", listOf("ja")),
             ),
             nurLesen = false,
@@ -110,14 +119,55 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
                 return@Werkzeug Ergebnis("Gelöscht: „${e.satz}“. Sag Frank das kurz.")
             }
             var neu: Entscheidung = e
+            val zielReiter = textAus(a, "reiter")?.let {
+                Entscheidungen.reiterFinden(it) ?: return@Werkzeug Ergebnis("Einen Reiter „$it“ gibt es unter Entscheidungen nicht; nichts geändert. Vorhanden: ${namen()}. Frag Frank oder lege ihn erst mit entscheidung_reiter_anlegen an.", fehler = true)
+            }
+            val platzAngabe = textAus(a, "platz")
+            val platz = platzAngabe?.let { p ->
+                when (Entscheidungen.normiert(p)) {
+                    "oben", "ganzoben", "anfang", "erste", "erster" -> 1
+                    "unten", "ganzunten", "ende", "letzte", "letzter" -> Int.MAX_VALUE
+                    else -> p.filter(Char::isDigit).toIntOrNull()?.takeIf { it >= 1 }
+                } ?: return@Werkzeug Ergebnis("Nichts geändert: „$p“ ist kein Platz. Gib eine Zahl ab 1, „oben“ oder „unten“ an.", fehler = true)
+            }
+            when (textAus(a, "leeren")) {
+                "satz" -> neu = Entscheidungen.satzSetzen(context, e.id, "") ?: return@Werkzeug Ergebnis("Der Satz ließ sich nicht leeren.", fehler = true)
+                "begruendung" -> neu = Entscheidungen.begruendungLeeren(context, e.id) ?: return@Werkzeug Ergebnis("Die Begründung ließ sich nicht leeren.", fehler = true)
+                null -> Unit
+                else -> return@Werkzeug Ergebnis("Nichts geändert: leeren kennt nur „satz“ oder „begruendung“.", fehler = true)
+            }
+            if (textAus(a, "rueckgaengig") == "ja") {
+                if (Entscheidungen.finde(context, e.id)?.begruendungVorKi == null) return@Werkzeug Ergebnis("Es gibt keine KI-Fassung, die sich rückgängig machen ließe; nichts geändert.", fehler = true, keineAenderung = true)
+                neu = Entscheidungen.kiRueckgaengig(context, e.id) ?: return@Werkzeug Ergebnis("Das Rückgängigmachen hat nicht geklappt.", fehler = true)
+            }
+            textAus(a, "begruendung_verbessert")?.let { fassung ->
+                val vorher = Entscheidungen.finde(context, e.id)?.begruendung.orEmpty()
+                if (vorher.isBlank()) return@Werkzeug Ergebnis("Nichts geändert: Die Entscheidung hat noch keine Begründung zum Verbessern; nimm dafür begruendung.", fehler = true)
+                if (fassung.trim() != vorher.trim()) {
+                    neu = Entscheidungen.kiFassungSetzen(context, e.id, vorher, fassung) ?: return@Werkzeug Ergebnis("Die verbesserte Begründung ließ sich nicht speichern.", fehler = true)
+                }
+            }
             textAus(a, "satz")?.let { neu = Entscheidungen.satzSetzen(context, e.id, it) ?: return@Werkzeug Ergebnis("Der Satz ließ sich nicht speichern.", fehler = true) }
             textAus(a, "begruendung")?.let { neu = Entscheidungen.begruendungSetzen(context, e.id, it) ?: return@Werkzeug Ergebnis("Die Begründung ließ sich nicht speichern.", fehler = true) }
             textAus(a, "begruendung_ergaenzen")?.let { mehr ->
                 neu = Entscheidungen.begruendungErgaenzen(context, e.id, mehr)
                     ?: return@Werkzeug Ergebnis("Die Begründung ließ sich nicht speichern.", fehler = true)
             }
-            if (neu === e) return@Werkzeug Ergebnis("Nichts geändert: Es fehlte, was geändert werden soll.", fehler = true, keineAenderung = true)
-            Ergebnis("Gespeichert: ${zeile(neu)}. Bestätige Frank kurz.")
+            var bewegt = ""
+            zielReiter?.let { r ->
+                if (Entscheidungen.effektiverReiter(neu) == r.id) bewegt += " Sie stand schon im Reiter „${r.name}“."
+                else {
+                    neu = Entscheidungen.verschieben(context, e.id, r.id) ?: return@Werkzeug Ergebnis("Das Verschieben hat nicht geklappt.", fehler = true)
+                    bewegt += " Verschoben in den Reiter „${r.name}“ (dort unten angehängt)."
+                }
+            }
+            platz?.let { p ->
+                neu = Entscheidungen.anPlatz(context, e.id, p) ?: return@Werkzeug Ergebnis("Das Umsortieren hat nicht geklappt.", fehler = true)
+                val liste = Entscheidungen.imReiter(Entscheidungen.effektiverReiter(neu))
+                bewegt += " Jetzt Platz ${liste.indexOfFirst { it.id == e.id } + 1} von ${liste.size} im Reiter."
+            }
+            if (neu === e && bewegt.isEmpty()) return@Werkzeug Ergebnis("Nichts geändert: Es fehlte, was geändert werden soll.", fehler = true, keineAenderung = true)
+            Ergebnis("Gespeichert: ${zeile(neu)}.$bewegt Bestätige Frank kurz.")
         },
         Werkzeug(
             name = "entscheidung_reiter_umbenennen",
@@ -144,6 +194,58 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             Entscheidungen.reiterUmbenennen(context, r.id, neu)?.let { return@Werkzeug Ergebnis("Nichts geändert: $it", fehler = true) }
             val anzahl = Entscheidungen.imReiter(r.id).size
             Ergebnis("Umbenannt: Reiter „${r.name}“ heißt jetzt „$neu“, seine $anzahl Entscheidung(en) bleiben darin. Bestätige Frank kurz.")
+        },
+        Werkzeug(
+            name = "entscheidung_reiter_anlegen",
+            titel = "Entscheidungs-Reiter anlegen",
+            beschreibung = "Jarvis: legt unter Tools → Entscheidungen einen neuen Reiter (Bereich) hinten an, z. B. „Lege einen neuen Reiter Allgemein an“. " +
+                "Bestehende Reiter und ihre Entscheidungen bleiben unverändert.",
+            schema = schema(
+                "name" to text("Name des neuen Reiters, z. B. „Allgemein“ (höchstens 30 Zeichen)."),
+                pflicht = listOf("name"),
+            ),
+            nurLesen = false,
+            taetigkeit = "legt einen Entscheidungs-Reiter an",
+        ) { a ->
+            Entscheidungen.sicher(context)
+            val name = textAus(a, "name")?.let { n ->
+                // Gesprochenes „Reiter“ davor oder dahinter gehört nicht zum Namen („Reiter Allgemein“).
+                n.replace(Regex("^(den |einen |neuen |reiter )+", RegexOption.IGNORE_CASE), "").replace(Regex(" reiter$", RegexOption.IGNORE_CASE), "").trim().ifEmpty { n }
+            } ?: return@Werkzeug Ergebnis("Nichts angelegt: Es fehlt der Name des neuen Reiters.", fehler = true)
+            Entscheidungen.reiterFinden(name)?.let { schon ->
+                return@Werkzeug Ergebnis("Einen Reiter „${schon.name}“ gibt es schon; nichts angelegt. Vorhanden: ${namen()}. Sag Frank das kurz.", keineAenderung = true)
+            }
+            Entscheidungen.reiterAnlegen(context, name)?.let { return@Werkzeug Ergebnis("Nichts angelegt: $it", fehler = true) }
+            Ergebnis("Angelegt: neuer Reiter „$name“ unter Tools → Entscheidungen. Reiter jetzt: ${namen()}. Bestätige Frank kurz.")
+        },
+        Werkzeug(
+            name = "entscheidung_reiter_loeschen",
+            titel = "Entscheidungs-Reiter löschen",
+            beschreibung = "Jarvis: löscht einen Reiter unter Tools → Entscheidungen samt allen Entscheidungen darin (nicht wiederherstellbar), nur auf Franks ausdrücklichen Wunsch. " +
+                "Enthält er Entscheidungen, meldet das Werkzeug zuerst ihre Zahl: Frank das sagen, nachfragen und erst nach seinem Ja mit bestaetigt = ja erneut aufrufen. " +
+                "Einzelne Entscheidungen vorher retten → entscheidung_aendern mit reiter. Der letzte Reiter bleibt immer.",
+            schema = schema(
+                "reiter" to text("Name des Reiters, der gelöscht werden soll."),
+                "bestaetigt" to text("„ja“, nachdem Frank das Löschen samt der genannten Entscheidungen bestätigt hat.", listOf("ja")),
+                pflicht = listOf("reiter"),
+            ),
+            nurLesen = false,
+            taetigkeit = "löscht einen Entscheidungs-Reiter",
+        ) { a ->
+            Entscheidungen.sicher(context)
+            val angabe = textAus(a, "reiter") ?: return@Werkzeug Ergebnis("Nichts gelöscht: Es fehlt, welcher Reiter. Vorhanden: ${namen()}.", fehler = true)
+            val r = Entscheidungen.reiterFinden(angabe)
+                ?: return@Werkzeug Ergebnis("Einen Reiter „$angabe“ gibt es unter Entscheidungen nicht (mehr); nichts gelöscht. Vorhanden: ${namen()}.", fehler = true, keineAenderung = true)
+            if (Entscheidungen.reiter.value.size <= 1) return@Werkzeug Ergebnis("Nichts gelöscht: „${r.name}“ ist der letzte Reiter und bleibt. Umbenennen geht mit entscheidung_reiter_umbenennen.", fehler = true)
+            val darin = Entscheidungen.imReiter(r.id)
+            if (darin.isNotEmpty() && textAus(a, "bestaetigt") != "ja") return@Werkzeug Ergebnis(
+                "Noch nichts gelöscht: Im Reiter „${r.name}“ stehen ${darin.size} Entscheidung(en), die mit gelöscht würden und sich nicht wiederherstellen lassen:\n" +
+                    darin.take(10).joinToString("\n") { "- " + zeile(it) } +
+                    "\nFrag Frank, ob er den Reiter samt diesen Entscheidungen wirklich löschen will (oder sie vorher verschieben). Erst nach seinem Ja mit bestaetigt = ja erneut aufrufen.",
+                keineAenderung = true,
+            )
+            if (!Entscheidungen.reiterLoeschen(context, r.id)) return@Werkzeug Ergebnis("Das Löschen des Reiters „${r.name}“ hat nicht geklappt.", fehler = true)
+            Ergebnis("Gelöscht: Reiter „${r.name}“" + (if (darin.isEmpty()) "" else " samt ${darin.size} Entscheidung(en)") + ". Reiter jetzt: ${namen()}. Bestätige Frank kurz.")
         },
         Werkzeug(
             name = "entscheidungen_lesen",
