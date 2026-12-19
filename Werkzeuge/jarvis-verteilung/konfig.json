@@ -1,5 +1,5 @@
 {
-  "hinweis": "Regeln der Jarvis-Verteilung (jarvis_verteilung.py). basis: ältester Commit, ab dem Portierungen verbucht werden. quellen: Ordner je Ursprungsplattform. nichtPortieren: Dateimuster (fnmatch, * passt auch über /), die nie eine Portierung brauchen; besteht ein Commit nur aus solchen Dateien, wird er ohne CLI mit Grund übersprungen.",
+  "hinweis": "Regeln der Jarvis-Verteilung (jarvis_verteilung.py). basis: ältester Commit, ab dem Portierungen verbucht werden. quellen: Ordner je Ursprungsplattform. nichtPortieren: Dateimuster (fnmatch, * passt auch über /), die nie eine Portierung brauchen; besteht ein Commit nur aus solchen Dateien, wird er ohne CLI mit Grund übersprungen. rhythmusTage: Portierungssitzungen starten automatisch höchstens alle so viele Tage je Plattform und prüfen dann alle offenen Commits gesammelt; „Manuell starten“ (pruefen --manuell) startet sofort.",
   "basis": "eea21dd4bec83624186918b1020fac4eded736b5",
   "quellen": {
     "mobil": ["Jarvis/app/"],
@@ -36,7 +36,7 @@
   ],
   "claimStunden": 12,
   "maxVersuche": 2,
-  "maxJeAuftrag": 8,
+  "rhythmusTage": 7,
   "launcher": {
     "profil": "minimal",
     "modus": "normal",

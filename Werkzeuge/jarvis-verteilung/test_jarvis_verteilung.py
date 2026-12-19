@@ -67,9 +67,12 @@ def commit(name, dateien, nachricht):
     return sh(repo, "git", "rev-parse", "HEAD")
 
 
+RHYTHMUS = "0"  # Tests 1-12: Sitzung nach jedem Prüfen; Test 13 prüft den 7-Tage-Rhythmus
+
+
 def motor(ziel, *args):
     env = {**os.environ, "JARVIS_VERTEILUNG_REPO": str(TMP / ziel), "JARVIS_VERTEILUNG_SIM": str(TMP / f"sim-{ziel}"),
-           "JARVIS_VERTEILUNG_ZIEL": ziel, "JARVIS_VERTEILUNG_HOST": ziel, "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS}
+           "JARVIS_VERTEILUNG_ZIEL": ziel, "JARVIS_VERTEILUNG_HOST": ziel, "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS, "JARVIS_VERTEILUNG_RHYTHMUS_TAGE": RHYTHMUS}
     # `auto` runs only when started on purpose (--jetzt) or after an update-center hand-over; tests start it on purpose.
     extra = ["--json", "--jetzt"] if args[0] == "auto" and "--ohne-jetzt" not in args else ["--json"]
     args = tuple(a for a in args if a != "--ohne-jetzt")
@@ -281,7 +284,7 @@ vor_hp, vor_power = len(sitzungen("hp")), len(sitzungen("power"))
 prozesse = []
 for z in ("hp", "power"):
     env = {**os.environ, "JARVIS_VERTEILUNG_REPO": str(TMP / z), "JARVIS_VERTEILUNG_SIM": str(TMP / f"sim-{z}"),
-           "JARVIS_VERTEILUNG_ZIEL": z, "JARVIS_VERTEILUNG_HOST": z, "JARVIS_VERTEILUNG_BASIS": BASIS}
+           "JARVIS_VERTEILUNG_ZIEL": z, "JARVIS_VERTEILUNG_HOST": z, "JARVIS_VERTEILUNG_BASIS": BASIS, "JARVIS_VERTEILUNG_RHYTHMUS_TAGE": "0"}
     prozesse.append(subprocess.Popen([sys.executable, str(MOTOR), "pruefen"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
 for p in prozesse:
     p.wait()
@@ -304,7 +307,7 @@ pruefe(st not in ("laeuft_schon", "fehler", "?") and d.get("ziele"), f"Sperre ei
 print("9. Übergabe")
 uebergabe = sperre.parent / "uebergabe"
 env9 = {**os.environ, "JARVIS_VERTEILUNG_REPO": str(TMP / "mac"), "JARVIS_VERTEILUNG_SIM": str(TMP / "sim-mac"),
-        "JARVIS_VERTEILUNG_ZIEL": "mac", "JARVIS_VERTEILUNG_HOST": "mac", "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS}
+        "JARVIS_VERTEILUNG_ZIEL": "mac", "JARVIS_VERTEILUNG_HOST": "mac", "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS, "JARVIS_VERTEILUNG_RHYTHMUS_TAGE": "0"}
 uebergabe.write_text(json.dumps({"ohne_installation": False, "ohne_sitzung": True}))
 r9 = subprocess.run([sys.executable, "-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import jarvis_verteilung as j; "
                      "j.uebergabe_schreiben(Path(sys.argv[2]), True, True)", str(MOTOR.parent), str(uebergabe)],
@@ -336,7 +339,7 @@ pruefe("--worktree -- JarvisWindows" not in auftrag and "reset --keep" in auftra
 print("11. Port auf main ohne Freigabe")
 m11 = commit("saat", {"Jarvis/app/src/main/java/de/frank/jarvis/X.kt": "// x11 Notiz vorlesen\n"}, "Jarvis: Notiz vorlesen (1.8.960)")
 ABGELAUFEN = {"JARVIS_VERTEILUNG_REPO": str(TMP / "mac"), "JARVIS_VERTEILUNG_SIM": str(TMP / "sim-mac"), "JARVIS_VERTEILUNG_ZIEL": "mac",
-              "JARVIS_VERTEILUNG_HOST": "mac", "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS}
+              "JARVIS_VERTEILUNG_HOST": "mac", "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS, "JARVIS_VERTEILUNG_RHYTHMUS_TAGE": "0"}
 p11a = commit("mac", {"JarvisMac/Sources/A.swift": "// a11 Notiz vorlesen\n", "JarvisMac/Info.plist": plist("1.0.11")},
        f"JarvisMac: Notiz vorlesen portiert (1.0.11)\n\nJarvis-Portierung: {m11[:12]}")
 p11b = commit("mac", {"JarvisMac/Sources/B.swift": "// b11 Review-Korrektur\n"}, f"JarvisMac: Korrektur\n\nJarvis-Portierung: {m11[:12]}")
@@ -398,6 +401,26 @@ print("frisch" if gesehen and gesehen[0] < 60 else gesehen)
 """, str(MOTOR.parent)], capture_output=True, text=True, env={**os.environ, **ABGELAUFEN})
 pruefe("zu lange" in r12b.stdout and "frisch" in r12b.stdout, f"Frist für Ansprüche zählt je Lauf, nicht ab dem Warten auf die Sperre ({r12b.stderr[-200:]})")
 pruefe("(True, 'ok')" in r12.stdout and "offline" in r12.stdout, f"eigener Anspruch wird erkannt statt für fremd gehalten ({r12.stdout.strip() or r12.stderr[-300:]})")
+
+# ------------------------------------------------------------------ 13. Wöchentlicher Rhythmus
+print("13. Portierungssitzung nur alle 7 Tage, manuell sofort")
+_, d13, _ = motor("mac", "status")
+for e in ziel_status(d13, "mac")["portierung"]["in_arbeit"]:  # laufende Sitzungen der früheren Tests abschließen
+    motor("mac", "melden", "--plattform", "mac", "--quelle", e["sha"], "--ergebnis", "uebersprungen", "--grund", "Test 13")
+RHYTHMUS = "7"
+vorher13 = len(sitzungen("mac"))
+commit("hp", {"Jarvis/app/src/main/java/de/frank/jarvis/X.kt": "// rhythmus 1\n"}, "Jarvis: Rhythmus-Test 1")
+_, _, r13 = motor("mac", "pruefen")
+pruefe(len(sitzungen("mac")) == vorher13 and "wöchentliche Portierungsprüfung" in r13.stdout,
+       f"neuer Commit startet keine Sitzung, solange die letzte jünger als 7 Tage ist ({r13.stdout.strip()[-300:]})")
+commit("hp", {"Jarvis/app/src/main/java/de/frank/jarvis/X.kt": "// rhythmus 2\n"}, "Jarvis: Rhythmus-Test 2")
+_, _, r13b = motor("mac", "pruefen", "--manuell")
+neu13 = sitzungen("mac")[vorher13:]
+pruefe(len(neu13) == 1, f"manueller Start startet sofort genau eine Sitzung ({r13b.stdout.strip()[-300:]})")
+if neu13:
+    a13 = neu13[0].read_text(encoding="utf-8")
+    pruefe("Rhythmus-Test 1" in a13 and "Rhythmus-Test 2" in a13, "die Sitzung prüft alle gesammelten Commits gemeinsam")
+RHYTHMUS = "0"
 
 print()
 if FEHLER:

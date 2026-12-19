@@ -9,7 +9,8 @@ namespace UpdateZentrale.Providers;
 /// Jarvis auf HP-Laptop, Power-PC, ROG Strix und Mac: dünne Karte über der gemeinsamen Verteil-Logik
 /// <c>Werkzeuge/jarvis-verteilung/jarvis_verteilung.py</c> (dieselbe Datei nutzt die Mac-Zentrale).
 /// Prüfen = Repo holen, Portierungsbedarf bestimmen und nötige Portierungssitzungen im Hintergrund starten (nie bei einem
-/// gewöhnlichen Update ohne Portierungsbedarf), Aktualisieren = nur geprüfte, freigegebene Stände mit Sicherung und
+/// gewöhnlichen Update ohne Portierungsbedarf; automatisch nur alle 7 Tage mit allen gesammelten Commits, sofort nur über
+/// „Manuell starten“), Aktualisieren = nur geprüfte, freigegebene Stände mit Sicherung und
 /// Wiederherstellung installieren. On the first check it registers the task "JarvisVerteilung" WITHOUT a trigger (hand-over
 /// only, when the center runs elevated) and removes old timer/logon triggers: porting and installation run only when Frank
 /// opens the center; the hidden Windows-logon check only reads the state.
@@ -155,7 +156,10 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
         }
         // Hidden logon check: `status` only fetches and reads (no fast-forward, no ledger writes, no hand-over, no session).
         // Porting sessions start only when Frank opens the update center.
-        var (lauf, daten) = await LaufAsync(App.FensterSichtbar ? "pruefen" : "status", TimeSpan.FromMinutes(10), abbruch);
+        // Portierungssitzungen starten automatisch nur alle 7 Tage (gesammelt); „Manuell starten“ (auch aus Jarvis bei
+        // verstecktem Fenster) startet sie sofort.
+        var befehl = Laufart.Manuell ? "pruefen --manuell" : App.FensterSichtbar ? "pruefen" : "status";
+        var (lauf, daten) = await LaufAsync(befehl, TimeSpan.FromMinutes(10), abbruch);
         protokoll.Report(lauf.Ausgabe);
         return Einordnen(daten, lauf, nachInstallation: false);
     }

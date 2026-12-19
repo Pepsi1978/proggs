@@ -3,7 +3,8 @@ import Foundation
 /// Jarvis auf HP-Laptop, Power-PC und Mac: duenne Karte ueber der gemeinsamen Verteil-Logik
 /// `Werkzeuge/jarvis-verteilung/jarvis_verteilung.py` (dieselbe Datei nutzt die Windows-Zentrale, Port von
 /// Providers/JarvisVerteilungAktualisierer.cs). Pruefen = Repo holen, Portierungsbedarf bestimmen und noetige
-/// Portierungssitzungen im Hintergrund starten (nie bei einem gewoehnlichen Update ohne Portierungsbedarf),
+/// Portierungssitzungen im Hintergrund starten (nie bei einem gewoehnlichen Update ohne Portierungsbedarf; automatisch nur
+/// alle 7 Tage mit allen gesammelten Commits, sofort nur ueber "Manuell starten"),
 /// Aktualisieren = nur gepruefte, freigegebene Staende mit Sicherung und Wiederherstellung installieren. On the first
 /// check, `einrichten` removes the old LaunchAgent `de.frank.jarvis-verteilung`: the distribution runs only while the center is open.
 struct JarvisVerteilungAktualisierer: Aktualisierer {
@@ -40,7 +41,10 @@ struct JarvisVerteilungAktualisierer: Aktualisierer {
             protokoll.berichte(e.ausgabe)
             Self.merker.eingerichtet = e.exitCode == 0
         }
-        let (erg, daten) = await Self.lauf([Hintergrund.fensterSichtbar ? "pruefen" : "status"], zeit: 600)
+        // Portierungssitzungen starten automatisch nur alle 7 Tage (gesammelt); "Manuell starten" (auch aus Jarvis bei
+        // verstecktem Fenster) startet sie sofort.
+        let befehl = Laufart.manuell ? ["pruefen", "--manuell"] : [Hintergrund.fensterSichtbar ? "pruefen" : "status"]
+        let (erg, daten) = await Self.lauf(befehl, zeit: 600)
         protokoll.berichte(erg.ausgabe)
         return Self.einordnen(daten, erg, nachInstallation: false)
     }

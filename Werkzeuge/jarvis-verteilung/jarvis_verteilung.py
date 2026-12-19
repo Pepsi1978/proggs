@@ -5,7 +5,11 @@ Gemeinsame Logik für beide Update-Zentralen (Windows: UpdateZentrale, Mac: Upda
 origin/main des Monorepos: Jeder Rechner holt dort den neuen Stand, darum holt ein Rechner, der offline war, alles beim
 nächsten Lauf nach.
 
-Run (`auto`/`pruefen`) only when the card is checked in the opened update center -- no timer, no logon trigger:
+Run (`auto`/`pruefen`) only when the card is checked in the opened update center -- no timer, no logon trigger.
+Portierungssitzungen starten automatisch höchstens alle `rhythmusTage` (7) Tage je Plattform und prüfen dann alle seitdem
+angefallenen Commits gesammelt in einer Sitzung (Franks Vorgabe vom 19.12.2026: vier Sitzungen in einer Stunde waren zu
+viel). Neue Commits oder Updates lösen keine Sitzung mehr aus. Sofort läuft sie nur bei einem bewussten Start
+(`pruefen --manuell`, `auto --jetzt`, Karte „Manuell starten“); auch der setzt die 7 Tage neu.
 1. Repo holen und (nur vorspulend) angleichen.
 2. Portierungsbedarf für die Plattform dieses Rechners bestimmen: jeder Commit seit `basis`, der eine andere
    Jarvis-Plattform ändert (Handy/Tablet `Jarvis/app`, Windows `JarvisWindows`, Mac `JarvisMac`), aber nicht diese.
@@ -625,13 +629,14 @@ def uebergabe_lesen(datei: Path, frist: float) -> dict | None:
     return d if isinstance(d, dict) else None
 
 
-def uebergabe_schreiben(datei: Path, ohne_installation: bool, ohne_sitzung: bool) -> None:
+def uebergabe_schreiben(datei: Path, ohne_installation: bool, ohne_sitzung: bool, manuell: bool = False) -> None:
     """A second hand-over within seconds (the update chain's pre-check, then its install) must not shrink the first one:
     whatever either of them asked for runs."""
     if (alt := uebergabe_lesen(datei, UEBERGABE_FRIST)) is not None:
         ohne_installation = ohne_installation and bool(alt.get("ohne_installation"))
         ohne_sitzung = ohne_sitzung and bool(alt.get("ohne_sitzung"))
-    datei.write_text(json.dumps({"zeit": jetzt(), "ohne_installation": ohne_installation, "ohne_sitzung": ohne_sitzung}),
+        manuell = manuell or bool(alt.get("manuell"))
+    datei.write_text(json.dumps({"zeit": jetzt(), "ohne_installation": ohne_installation, "ohne_sitzung": ohne_sitzung, "manuell": manuell}),
                      encoding="utf-8")
 
 
@@ -813,7 +818,38 @@ def launcher_starten(datei: Path, name: str) -> tuple[bool, str]:
     return (code == 0), ("Sitzung gestartet" if code == 0 else f"OpenLauncher-Code {code}")
 
 
-def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_starten: bool) -> list[str]:
+#: Tage zwischen zwei automatischen Portierungssitzungen je Plattform (0 = nach jedem Prüfen, nur für Tests).
+RHYTHMUS_TAGE = float(os.environ.get("JARVIS_VERTEILUNG_RHYTHMUS_TAGE") or K.get("rhythmusTage", 7))
+
+
+def rhythmus_schluessel(plattform: str) -> str:
+    """Merker der letzten Portierungssitzung je Plattform im Verteil-Buch (für alle Rechner einer Plattform derselbe Takt);
+    außerhalb von `<plattform>/`, damit er in Status und Sperren nicht als Portierung zählt."""
+    return f"rhythmus/{plattform}.json"
+
+
+def letzte_sitzung(plattform: str, buch: dict) -> str | None:
+    """Startzeit der letzten Portierungssitzung dieser Plattform. Ohne Merker (erster Lauf nach der Umstellung) zählt der
+    jüngste Anspruch im Buch-Verlauf, sonst begänne sofort eine weitere Sitzung."""
+    zeit = (buch.get(rhythmus_schluessel(plattform)) or {}).get("zeit")
+    if zeit:
+        return zeit
+    roh = git("log", "-1", "--format=%cI", "--fixed-strings", f"--grep=Portierungsprüfung {plattform} beansprucht",
+              "origin/main", "--", DATEN, pruefen=False).strip()
+    return roh or None
+
+
+def naechste_automatische(plattform: str, buch: dict) -> dt.datetime | None:
+    """Ab wann die nächste automatische Portierungssitzung starten darf; None = jetzt fällig."""
+    if RHYTHMUS_TAGE <= 0:
+        return None
+    alter = alter_stunden(letzte_sitzung(plattform, buch))
+    if alter >= RHYTHMUS_TAGE * 24:
+        return None
+    return dt.datetime.now().astimezone() + dt.timedelta(hours=RHYTHMUS_TAGE * 24 - alter)
+
+
+def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_starten: bool, sofort: bool = False) -> list[str]:
     meldungen = []
     kand = kandidaten(plattform, alle)
     neu_ueber = {}
@@ -860,6 +896,11 @@ def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_sta
     if laufend:
         meldungen.append(f"{len(offen)} Änderung(en) warten, Portierungssitzung läuft bereits auf {laufend[0].get('host')}")
         return meldungen
+    faellig = None if sofort else naechste_automatische(plattform, buch)
+    if faellig is not None:
+        meldungen.append(f"{len(offen)} Änderung(en) gesammelt für die wöchentliche Portierungsprüfung ab {faellig:%d.%m.%Y %H:%M} Uhr "
+                         "(sofort: Karte „Manuell starten“)")
+        return meldungen
     if not darf_starten:
         meldungen.append(f"{len(offen)} Änderung(en) brauchen eine Portierungsprüfung (Start beim nächsten Prüfen in der geöffneten Update-Zentrale)")
         return meldungen
@@ -867,7 +908,7 @@ def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_sta
         meldungen.append(f"{len(offen)} Änderung(en) brauchen eine Portierungsprüfung, Start wartet: {live}")
         return meldungen
 
-    paket = offen[:K["maxJeAuftrag"]]
+    paket = offen  # alle offenen Änderungen gesammelt in einer Sitzung (wöchentlicher Durchlauf)
     anspruch = {}
     for c in paket:
         k = schluessel(plattform, c["sha"])
@@ -880,9 +921,16 @@ def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_sta
             e = b.get(k)
             if e and not (e.get("status") == "in_arbeit" and alter_stunden(e.get("zeit")) >= K["claimStunden"]):
                 return False, f"schon vergeben an {e.get('host')} ({e.get('status')})"
+        # Ein anderer Rechner derselben Plattform hat die Wochenprüfung inzwischen gestartet.
+        if not sofort and naechste_automatische(plattform, b) is not None:
+            return False, "die wöchentliche Prüfung hat inzwischen ein anderer Rechner gestartet"
         return True, ""
 
-    ok, grund = buch_schreiben(anspruch, f"Jarvis-Verteilung: Portierungsprüfung {plattform} beansprucht von {host()}", frei, ANSPRUCH_SPAETESTENS)
+    rk = rhythmus_schluessel(plattform)
+    rhythmus_alt = buch.get(rk)
+    rhythmus = {"plattform": plattform, "zeit": jetzt(), "host": host(), "manuell": sofort, "commits": len(paket)}
+    ok, grund = buch_schreiben({**anspruch, rk: rhythmus}, f"Jarvis-Verteilung: Portierungsprüfung {plattform} beansprucht von {host()}",
+                               frei, ANSPRUCH_SPAETESTENS)
     if not ok:
         meldungen.append(f"Portierungsprüfung nicht übernommen: {grund}")
         return meldungen
@@ -893,7 +941,7 @@ def portierung(plattform: str, ziel: str, buch: dict, alle: list[dict], darf_sta
     gestartet, info = launcher_starten(datei, f"Jarvis-Verteilung: Portierung {plattform}")
     log(f"Portierungssitzung {plattform}: {info} ({len(paket)} Commits, {datei})")
     if not gestartet:
-        buch_schreiben({k: None for k in anspruch}, f"Jarvis-Verteilung: Anspruch {plattform} zurückgegeben ({info})")
+        buch_schreiben({**{k: None for k in anspruch}, rk: rhythmus_alt}, f"Jarvis-Verteilung: Anspruch {plattform} zurückgegeben ({info})")
         meldungen.append(f"Portierungssitzung nicht gestartet: {info}")
     else:
         meldungen.append(f"Portierungssitzung gestartet für {len(paket)} Änderung(en)")
@@ -1068,6 +1116,7 @@ def befehl_auto(args) -> int:
                 pass
             args.ohne_installation = bool(modus.get("ohne_installation"))
             args.ohne_sitzung = bool(modus.get("ohne_sitzung"))
+            args.manuell = bool(modus.get("manuell"))
             beginn = time.time()
             ergebnis = auto_lauf(args, ziel, sperre)
             # A hand-over written while this run worked counts however long the run took (a build: up to 35 minutes).
@@ -1077,7 +1126,7 @@ def befehl_auto(args) -> int:
     if ist_erhoeht():
         # Erhöht gestartet (Update-Zentrale als Administrator): Sitzungen und Jarvis sollen nicht erhöht laufen.
         try:
-            uebergabe_schreiben(uebergabe, args.ohne_installation, args.ohne_sitzung)
+            uebergabe_schreiben(uebergabe, args.ohne_installation, args.ohne_sitzung, getattr(args, "manuell", False))
             r = subprocess.run(["schtasks", "/Run", "/TN", "JarvisVerteilung"], capture_output=True, text=True,
                                encoding="oem", errors="replace", creationflags=OHNE_FENSTER)
         except OSError as e:
@@ -1114,7 +1163,8 @@ def auto_lauf(args, ziel: str, sperre: Path) -> int:
         if vorspul:
             lokal["meldungen"].append(f"Repo nicht vorgespult: {vorspul}")
         if online:
-            lokal["meldungen"] += portierung(plattform_von(ziel), ziel, buch, alle, darf_starten=not args.ohne_sitzung)
+            lokal["meldungen"] += portierung(plattform_von(ziel), ziel, buch, alle, darf_starten=not args.ohne_sitzung,
+                                             sofort=getattr(args, "manuell", False) or getattr(args, "jetzt", False))
             buch = buch_lesen()
         kurz = "geprueft"
         if not args.ohne_installation:
@@ -1237,6 +1287,7 @@ def main() -> int:
     a.add_argument("--jetzt", action="store_true", help="bewusster Start (Portierungssitzung, Hand); sonst nur nach Übergabe der Update-Zentrale")
     p = sub.add_parser("pruefen")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--manuell", action="store_true", help="bewusster Start: Portierungssitzung sofort statt im 7-Tage-Rhythmus")
     i = sub.add_parser("installieren")
     i.add_argument("--json", action="store_true")
     s = sub.add_parser("status")
