@@ -194,7 +194,17 @@ internal object ClaudeSprachchat {
 
     /** Claude hat eben noch zugehört und spricht jetzt: Das Mikrofon ist kurz frei, die Antwort läuft als Wiedergabe. */
     private fun antwortet(audio: AudioManager) =
-        SystemClock.elapsedRealtime() - fremdZuletzt < ANTWORT_MS && audio.activePlaybackConfigurations.isNotEmpty()
+        SystemClock.elapsedRealtime() - fremdZuletzt < ANTWORT_MS && audio.activePlaybackConfigurations.any { spielt(it) }
+
+    /**
+     * Android führt in dieser Liste auch ruhende Player (Tastentöne, SoundPools „idle“, gestoppte MediaPlayer). Bis 1.8.1133 galt
+     * die Liste darum nie als leer: Nach jedem Claude-Chat blieben die Weckwörter bis 72 s stumm. Der Zustand ist nicht
+     * öffentlich, steht aber in toString() („state:started“); fehlt er dort ganz, vorsichtshalber als spielend werten.
+     */
+    private fun spielt(c: android.media.AudioPlaybackConfiguration): Boolean {
+        val text = c.toString()
+        return !text.contains("state:") || text.contains("state:started")
+    }
 
     private fun gespraechLaeuft(audio: AudioManager) = fremdeAufnahme(audio) || antwortet(audio)
 

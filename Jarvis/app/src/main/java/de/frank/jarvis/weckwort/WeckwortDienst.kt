@@ -596,9 +596,10 @@ class WeckwortDienst : Service() {
                             Stimmprofil.pruefeStimme(fp, dauer, dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())
                         } else null
                         // Franks Stimmproben stammen aus Rufen der Jarvis-Phrase. Bei „Hey Claude“ liegt er deutlich tiefer (19.12.2026:
-                        // 0,32 bis 0,43 statt Median 0,61 bei Jarvis) und scheiterte so an jedem Ruf. Darum gilt ein kurzer Einzelruf
-                        // (davor ruhig, kein Dauergerede wie im Fernsehen) schon ab [CLAUDE_STIMM_BODEN], und ein zweiter Ruf binnen
-                        // 10 s ab [CLAUDE_NACHDRUCK_BODEN] als Nachdruck. Lange Sprache am Stück braucht die volle Schwelle.
+                        // 0,32 bis 0,46 statt Median 0,61 bei Jarvis) und scheiterte so an fast jedem Ruf. Darum gilt ein kurzer Ruf
+                        // (höchstens 1,6 s Sprache, kein Dauergerede wie im Fernsehen) schon ab [CLAUDE_STIMM_BODEN], und ein zweiter Ruf
+                        // binnen 10 s ab [CLAUDE_NACHDRUCK_BODEN] als Nachdruck. Lange Sprache am Stück braucht die volle Schwelle.
+                        // Den ruhigen Vorlauf (Einzelruf) verlangt Claude nicht: Im Test am 19.12.2026 fehlte er bei jedem Ruf.
                         val jetzt = SystemClock.elapsedRealtime()
                         val kurzerRuf = stimme?.dauer?.let { it <= Stimmprofil.KURZ_RUF_S } == true
                         val nachdruck = stimme != null && kurzerRuf && stimme.aehnlich >= CLAUDE_NACHDRUCK_BODEN &&
@@ -606,14 +607,14 @@ class WeckwortDienst : Service() {
                         // Angelerntes Profil, aber Sprechermodell nicht geladen: nie ungeprüft durchlassen.
                         val ohneModell = !mitStimme && Stimmprofil.stimmeAktiv
                         val passt = !ohneModell && (!mitStimme || (stimme != null &&
-                            (stimme.ok || (stimme.einzelruf && stimme.aehnlich >= CLAUDE_STIMM_BODEN) || nachdruck)))
+                            (stimme.ok || (kurzerRuf && stimme.aehnlich >= CLAUDE_STIMM_BODEN) || nachdruck)))
                         WeckwortProtokoll.treffer(this, "claude", null, null, if (passt) (if (nachdruck && stimme?.ok != true) "gerufen (Nachdruck)" else "gerufen") else "abgewiesen", stimme, mitStimme, claude.letzterTreffer)
                         if (!passt) {
                             if (stimme != null && kurzerRuf && stimme.aehnlich >= CLAUDE_NACHDRUCK_BODEN && jetzt - claudeKnappUm > NACHDRUCK_MS) claudeKnappUm = jetzt
                             Logbuch.system("Hey Claude abgewiesen", when {
                                 ohneModell -> "Stimmerkennung nicht geladen"
                                 stimme == null -> "zu wenig Sprache für die Stimmerkennung"
-                                else -> "Stimme ${"%.2f".format(stimme.aehnlich)}, ${if (stimme.einzelruf) "Einzelruf" else "kein Einzelruf"}; nochmal rufen zählt als Nachdruck"
+                                else -> "Stimme ${"%.2f".format(stimme.aehnlich)}, Sprache ${"%.1f".format(stimme.dauer ?: 0f)} s; nochmal rufen zählt als Nachdruck"
                             })
                         } else if (an.compareAndSet(true, false)) {
                             claudeKnappUm = 0L
@@ -995,7 +996,7 @@ class WeckwortDienst : Service() {
         private const val VAD_MASKE = 0.3f
         /** Nachdruck: der zweite knappe Einzelruf binnen dieser Zeit, frühestens nach einer Fingerabdruck-Länge (eigener Ton). */
         private const val NACHDRUCK_MS = 10_000L
-        /** „Hey Claude“: Stimmwert, ab dem ein kurzer Einzelruf als Frank gilt (sein Profil stammt aus der Jarvis-Phrase). */
+        /** „Hey Claude“: Stimmwert, ab dem ein kurzer Ruf als Frank gilt (sein Profil stammt aus der Jarvis-Phrase). */
         private const val CLAUDE_STIMM_BODEN = 0.33f
         /** „Hey Claude“: zweiter kurzer Ruf binnen [NACHDRUCK_MS] ab diesem Wert (wie „Sehr hoch“ beim Jarvis-Nachdruck). */
         private const val CLAUDE_NACHDRUCK_BODEN = 0.25f
