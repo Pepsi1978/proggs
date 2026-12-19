@@ -746,6 +746,24 @@ final class AblageAbgleich {
         }
     }
 
+    /// Für die Löschrückfrage (LoeschSchutz): was `ablage_loeschen` bzw. `prompt_speichern` mit diesen Angaben am Mac löschen würde; nil = unbekannt.
+    func loeschVorschau(_ name: String, _ a: JSONObjekt) -> String? {
+        switch name {
+        case "ablage_loeschen":
+            let titel = (a["titel"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let e = (a["eintrag_id"] as? String).map({ k in eintraege.first { $0.id == k } }) ?? (titel.isEmpty ? nil : finde(titel)) else { return nil }
+            let datei = (a["datei"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if a["datei_id"] != nil || !datei.isEmpty { return "eine Datei\(datei.isEmpty ? "" : " „\(datei)“") aus dem Ablage-Eintrag „\(e.titel)“" }
+            return "der Ablage-Eintrag „\(e.titel)“" + (e.dateien.isEmpty ? "" : " samt \(e.dateien.count) Datei(en)")
+        case "prompt_speichern":
+            let erstellt = Self.zahl(a["erstellt"]), nummer = Self.zahl(a["nummer"])
+            guard let p = prompts.first(where: { erstellt != 0 ? $0.erstellt == erstellt : Int64($0.nummer) == nummer }) else { return nil }
+            return "Prompt \(p.nummer): „\(p.text.prefix(120))“"
+        default:
+            return nil
+        }
+    }
+
     /// Genauer Titel oder ein eindeutiger Teil davon, wie am Handy.
     private func finde(_ titel: String) -> AblageEintrag? {
         let g = Self.titelSauber(titel).lowercased()

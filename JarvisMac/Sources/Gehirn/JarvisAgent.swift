@@ -37,6 +37,12 @@ final class JarvisAgent {
     sichtbaren Befehlen, OpenLauncher-Sitzungen (Claude Code, Codex, OpenCode …), Updater-Zentrale, ChatGPT-App. \
     Handle direkt statt zu erklären, wie man es macht. Nur bei klar unumkehrbarem Datenverlust (Nutzerdaten löschen, \
     Laufwerke formatieren, Git-Verlauf überschreiben) fragst du einmal kurz nach.
+    - LÖSCHEN NUR NACH JA (Franks Regel vom 19.12.2026, Schutz vor Hörfehlern): Meldet ein Werkzeug „RÜCKFRAGE NÖTIG“, frag Frank kurz und klar, \
+    was verloren ginge, beende damit deine Antwort und ruf es erst nach seinem ausdrücklichen Ja in seiner nächsten Nachricht mit genau denselben \
+    Angaben erneut auf (mit loeschen_bestaetigt und dem Code, wenn das Ergebnis einen nennt; den Code nie vorlesen). Nein oder Unklares: nichts löschen. \
+    Franks eigene Dateien und Ordner per mac_befehl oder mac_applescript löschst du genauso erst nach seinem Ja (nicht gemeint: Zwischendateien, die du im Auftrag selbst angelegt hast).
+    - Die Werkzeuge jarvis_ansicht, jarvis_gespraeche, jarvis_reihenfolge, jarvis_wartung, atemuebung und geraete_aktion bedienen die Jarvis-App am Handy \
+    (dort öffnen, umsortieren, Gespräche am Handy …), nicht diese Mac-App: „dieses Gespräch“ meint am Mac das Gespräch hier, nicht ein Handy-Gespräch.
     - Franks Projekte liegen in ~/proggs (Monorepo). Zugangsdaten (~/SK, Tresor von Jarvis) sind für dich gesperrt: nie lesen, nie ausgeben, nie vorlesen.
     - OpenLauncher, TerminalVoiceOverlay und ClaudeVoiceOverlay nur über ihre Update-Skripte aktualisieren, nie von Hand bauen.
     - Beginnt Franks Nachricht mit „Übergib bitte folgende Aufgabe an den Programmierer:“ oder „Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell …:“, ist alles danach ausdrücklich ein NEUER Programmierauftrag für das CLI auf diesem Mac: \
@@ -463,7 +469,9 @@ final class JarvisAgent {
                 for (i, auf) in aufrufe.enumerated() where (auf["name"] as? String) == NadelSuche.werkzeug {
                     let args = auf["input"] as? JSONObjekt ?? [:]
                     nadelErgebnisse[i] = await Self.$franksNachricht.withValue(nachrichtKennung) {
-                        await NadelSuche.Lauf.$aktuell.withValue(nadelJetzt) { await Self.fuehreAus(NadelSuche.werkzeug, args, lokal: true) }
+                        await LoeschSchutz.$franksWorte.withValue(text) {
+                            await NadelSuche.Lauf.$aktuell.withValue(nadelJetzt) { await Self.fuehreAus(NadelSuche.werkzeug, args, lokal: true) }
+                        }
                     }
                 }
             }
@@ -481,11 +489,14 @@ final class JarvisAgent {
                         continue
                     }
                     let kennung = nachrichtKennung
+                    let schema = alleWerkzeuge.first { $0.name == name }?.schema
                     gruppe.addTask {
                         if let nadelJetzt, let nein = await nadelJetzt.vorWerkzeug(name) { return (i, WerkzeugErgebnis(text: "FEHLER: " + nein, fehler: true)) }
                         return (i, await Self.$franksNachricht.withValue(kennung) {
-                            await ModellPflicht.$aktuell.withValue(pflicht) {
-                                await AstraAnforderung.$aktuell.withValue(anforderung) { await Self.fuehreAus(name, args, lokal: lokaleNamen.contains(name)) }
+                            await LoeschSchutz.$franksWorte.withValue(text) {
+                                await ModellPflicht.$aktuell.withValue(pflicht) {
+                                    await AstraAnforderung.$aktuell.withValue(anforderung) { await Self.fuehreAus(name, args, lokal: lokaleNamen.contains(name), schema: schema) }
+                                }
                             }
                         })
                     }
@@ -501,7 +512,8 @@ final class JarvisAgent {
                 let erg = ergebnisse[i]
                 g.nachrichten[jarvisIndex].schritte[indizes[i]].ok = !erg.fehler
                 let werkzeugName = auf["name"] as? String ?? ""
-                if !erg.fehler && !Self.nurLesend(werkzeugName, auf["input"] as? JSONObjekt ?? [:]) { erledigt.append("\(werkzeugName): \(Self.kurz(werkzeugName, auf["input"] as? JSONObjekt ?? [:]))") }
+                // Eine Löschrückfrage (hier oder am Handy) hat nichts ausgeführt: Sie zählt nach einem Neustart der Runde nicht als erledigt.
+                if !erg.fehler && !LoeschSchutz.istRueckfrage(erg.text) && !Self.nurLesend(werkzeugName, auf["input"] as? JSONObjekt ?? [:]) { erledigt.append("\(werkzeugName): \(Self.kurz(werkzeugName, auf["input"] as? JSONObjekt ?? [:]))") }
                 if (auf["name"] as? String) == "programmieren",
                    let treffer = erg.text.range(of: #"Nummer [A-Za-z0-9]{1,20}"#, options: .regularExpression) {
                     g.auftragId = String(erg.text[treffer].dropFirst(7))
@@ -825,8 +837,19 @@ final class JarvisAgent {
         return ergebnis
     }
 
-    nonisolated static func fuehreAus(_ name: String, _ args: JSONObjekt, lokal: Bool) async -> WerkzeugErgebnis {
+    nonisolated static func fuehreAus(_ name: String, _ eingabe: JSONObjekt, lokal: Bool, schema: JSONObjekt? = nil) async -> WerkzeugErgebnis {
         var e: WerkzeugErgebnis
+        // Löschen per Sprache nur nach Franks ausdrücklichem Ja (LoeschSchutz, wie am Handy 1.8.1121): sonst kommt statt der Ausführung die Rückfrage.
+        let args: JSONObjekt, bestaetigt: String?
+        switch await LoeschSchutz.pruefe(name, eingabe, schema: schema, eigen: lokal || AblageAbgleich.eigeneWerkzeuge.contains(name)) {
+        case .halt(let r):
+            log("system", "Löschschutz: \(name)", wo: "Löschschutz", werkzeug: name, ergebnis: String(r.text.prefix(160)))
+            return r
+        case .frei(let a, let code):
+            args = a
+            bestaetigt = code
+        }
+        defer { LoeschSchutz.nachErgebnis(name, args, code: bestaetigt, e) }
         if lokal, let w = await MainActor.run(body: { MacWerkzeuge.alleLokal.first { $0.definition.name == name } }) {
             let start = Date()
             e = await w.ausfuehren(args)
@@ -834,6 +857,14 @@ final class JarvisAgent {
                 ergebnis: e.fehler || name == "mac_logbuch" ? nil : e.text, fehler: e.fehler ? e.text : nil, dauerMs: Int(Date().timeIntervalSince(start) * 1000))
         } else {
             e = await McpKlient.shared.rufe(name, args)
+            // Am Mac nach Franks Ja freigegeben, aber der AblageAbgleich gab an das Handy ab (Eintrag nur dort): Franks Ja gilt für genau diesen
+            // Aufruf, also den Code der Handy-Rückfrage nach dessen Mindestabstand (4 s) mitschicken, statt Frank ein zweites Mal zu fragen.
+            if bestaetigt != nil, let c = LoeschSchutz.code(in: e.text) {
+                try? await Task.sleep(for: .seconds(4.5))
+                var mitJa = args
+                mitJa[LoeschSchutz.feld] = c
+                e = await McpKlient.shared.rufe(name, mitJa)
+            }
         }
         // Kein Schlüssel erreicht je das Modell, selbst wenn ein Befehl ihn ausgibt.
         e.text = Geheimnisse.schwaerzen(e.text)

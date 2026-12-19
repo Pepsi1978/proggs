@@ -16,6 +16,12 @@ enum ErinnerungWerkzeuge {
     private static func sauber(_ a: JSONObjekt, _ k: String) -> String { wert(a, k).trimmingCharacters(in: .whitespacesAndNewlines) }
     private static func fehler(_ t: String) -> WerkzeugErgebnis { WerkzeugErgebnis(text: t, fehler: true) }
 
+    /// Für die Löschrückfrage (LoeschSchutz): die Erinnerung, die gelöscht würde oder deren Zeitpunkt entfernt würde; nil = nicht eindeutig.
+    static func loeschVorschau(_ a: JSONObjekt) -> String? {
+        guard let e = finde(a).0 else { return nil }
+        return "die Erinnerung „\(e.zeile)“"
+    }
+
     private static func finde(_ a: JSONObjekt) -> (Erinnerung?, String?) {
         let alle = abgleich.erinnerungen
         if gesetzt(a, "id") {

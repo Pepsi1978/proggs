@@ -177,14 +177,26 @@ final class Verdichter {
         guard !uebernimmt else { meldung = "Eine Übernahme läuft noch, gleich noch einmal."; return }
         uebernimmt = true
         defer { uebernimmt = false }
-        let r = await McpKlient.shared.rufe("jarvis_gemerktes_verdichten", [
+        let args: JSONObjekt = [
             "art": v.art,
             "eintraege": v.neu.map { ["id": $0.id, "text": $0.neu] as JSONObjekt },
             "zusammenlegen": v.weg.map { ["id": $0.id, "in": $0.in_] as JSONObjekt },
-        ])
+        ]
+        var r = await McpKlient.shared.rufe("jarvis_gemerktes_verdichten", args)
+        // Seit Handy 1.8.1120 gilt Verdichten als Löschen und fragt erst zurück (Code). Franks Klick auf „Übernehmen“ mit Alt und Neu vor Augen ist
+        // sein ausdrückliches Ja (Fingerbedienung): den Code nach der Mindestwartezeit des Handys für Plugin-Bestätigungen (4 s) mitschicken.
+        if let code = LoeschSchutz.code(in: r.text) {
+            meldung = "Übernehme …"
+            try? await Task.sleep(for: .seconds(4.5))
+            var mitJa = args
+            mitJa[LoeschSchutz.feld] = code
+            r = await McpKlient.shared.rufe("jarvis_gemerktes_verdichten", mitJa)
+        }
+        // Eine Rückfrage (Code fehlt, Vorschau geändert, Code verfallen) hat nichts übernommen: Vorschlag bleiben lassen, als Fehler melden.
+        let nichtUebernommen = r.fehler || LoeschSchutz.istRueckfrage(r.text)
         meldung = McpKlient.ohneKontextHinweis(r.text)
-        log("gedaechtnis", "Gemerktes verdichtet (\(v.art))", wo: "Gedächtnis", fehler: r.fehler ? r.text : nil)
-        if !r.fehler { vorschlaege.removeAll { $0.id == v.id } }
+        log("gedaechtnis", nichtUebernommen ? "Gemerktes nicht verdichtet (\(v.art))" : "Gemerktes verdichtet (\(v.art))", wo: "Gedächtnis", fehler: nichtUebernommen ? r.text : nil)
+        if !nichtUebernommen { vorschlaege.removeAll { $0.id == v.id } }
     }
 
     func verwerfen(_ v: Vorschlag) { vorschlaege.removeAll { $0.id == v.id } }
