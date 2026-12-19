@@ -22,6 +22,8 @@ final class AgentenKanal {
                                                 "mac_helfer_ausfuehren", "mac_helfer_verwalten", "mac_helfer_bauen",
                                                 // Suno nur im Gespräch mit Frank (Kosten und Credits).
                                                 "suno_werkzeuge", "suno_ausfuehren",
+                                                // Entscheidungen nur im Gespräch mit Frank (Handy 1.8.1119: nurImGespraech); fremde Texte legen keine an und löschen keine.
+                                                "entscheidung_anlegen", "entscheidung_aendern", "entscheidung_reiter_anlegen", "entscheidung_reiter_loeschen", "entscheidung_reiter_umbenennen",
                                                 "helfer_ausfuehren", "helfer_verwalten", "helfer_bauen", "helfer_registrieren", "helfer_auftraege"]
     private let eingangDatei = Pfade.unterstuetzung.appendingPathComponent("agentenkanal-eingang.json")
     private let verlaufDatei = Pfade.unterstuetzung.appendingPathComponent("agentenkanal-verlauf.json")

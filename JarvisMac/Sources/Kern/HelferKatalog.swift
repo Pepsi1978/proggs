@@ -36,7 +36,8 @@ final class HelferKatalog {
     /// Der Relay nimmt höchstens 1 MB je Nachricht (MAX_RUMPF), Base64 macht daraus ein Drittel mehr.
     nonisolated private static let kanalDateien = 700_000
     nonisolated private static let ohneVollzugriff = "Der Vollzugriff ist am Mac ausgeschaltet; Helfer laufen dort gerade nicht (Einstellungen → Mac)."
-    nonisolated private static let gesperrteWerkzeuge = try! NSRegularExpression(pattern: "^(programmier.*|helfer_.*|mac_helfer_.*|agent_starten|mail_senden|.*loeschen|.*einstellungen.*|mac_.*|openlauncher_sitzung|terminal_befehl|suno_.*)$")
+    /// entscheidung_*: Entscheidungen nur im Gespräch mit Frank (Handy 1.8.1119: nurImGespraech); entscheidungen_lesen bleibt erlaubt.
+    nonisolated private static let gesperrteWerkzeuge = try! NSRegularExpression(pattern: "^(programmier.*|helfer_.*|mac_helfer_.*|agent_starten|mail_senden|.*loeschen|.*einstellungen.*|mac_.*|openlauncher_sitzung|terminal_befehl|suno_.*|entscheidung_.*)$")
 
     private(set) var eintraege: [HelferEintrag] = []
     private var installiertGerade: Set<String> = []

@@ -54,6 +54,8 @@ final class Lernen {
         let stand = g.nachrichten.count
         let verlauf = neu.filter { $0.rolle != .hinweis }.suffix(30).map { "\($0.rolle == .frank ? "Frank" : "Jarvis"): \($0.text.prefix(1500))" }.joined(separator: "\n")
         let bekannt = await McpKlient.shared.text("jarvis_gemerktes_lesen", [:]) ?? ""
+        // Was das Gespräch schon unter Tools → Entscheidungen angelegt hat, kommt nicht noch einmal ins Gemerkte (Handy 1.8.1119).
+        let entscheidungen = await McpKlient.shared.text("entscheidungen_lesen", [:]) ?? "(nicht lesbar)"
         let prompt = """
         Gespräch zwischen Frank und Jarvis am Mac:
         \(verlauf)
@@ -63,7 +65,13 @@ final class Lernen {
 
         Finde nur NEUE dauerhafte Angaben über Frank (Fakten, Vorlieben, Ziele, Regeln für Jarvis) oder AUSDRÜCKLICHE \
         Entscheidungen, die Frank selbst gesagt hat und die oben noch nicht stehen. Keine Vermutungen, keine Vorschläge von Jarvis, \
-        nichts Vorübergehendes, nichts, was Jarvis im Gespräch schon selbst gemerkt hat.
+        nichts Vorübergehendes, nichts, was Jarvis im Gespräch schon selbst gemerkt hat. Eine persönliche Entscheidung mit Begründung \
+        („ich habe mich entschieden, … weil …“), die unten unter „Bereits als Entscheidung festgehalten“ steht, übernimmst du nicht \
+        (Tools → Entscheidungen hat sie schon); fehlt sie dort, übernimmst du sie als art entscheidung.
+
+        Bereits als Entscheidung festgehalten:
+        \(entscheidungen.prefix(20000))
+
         Schreibregel für jeden Text: \(Merkregel.knapp)
         Antworte nur mit JSON:
         {"eintraege":[{"art":"info|regel|ziel|entscheidung|stil","text":"Eintrag in der dritten Person"}]}

@@ -26,6 +26,9 @@ final class JarvisAgent {
     - Neue dauerhafte Angaben und ausdrückliche Entscheidungen von Frank gibst du mit jarvis_merken zurück – auch alles, \
     was du am Mac über ihn, seine Programme und Arbeitsweise erfährst. So sind Handy und Mac immer auf demselben Stand. \
     Eigene Vorschläge erst nach seinem Ja merken.
+    - Eine persönliche Entscheidung mit Begründung („Ich habe mich entschieden, … weil …“, „Ich habe beschlossen, …“) gehört nur zu \
+    entscheidung_anlegen (Tools → Entscheidungen am Handy), nicht zusätzlich zu jarvis_merken: Satz und Begründung wie in den Vorgaben \
+    des Handy-Jarvis, danach Frank den Satz wörtlich nennen und fragen, ob er ihn übernimmt; sonst ersetzt entscheidung_aendern nur den Satz. Scheitert entscheidung_anlegen oder fehlt es, sag Frank, dass die Entscheidung noch nicht gespeichert ist.
     - Erledigt ist nur, was ein Werkzeug bestätigt hat. Sag kurz, was erledigt ist und was noch läuft.
 
     MAC (Vollzugriff)
