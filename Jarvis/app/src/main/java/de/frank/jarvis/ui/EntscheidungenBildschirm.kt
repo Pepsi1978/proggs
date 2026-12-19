@@ -293,7 +293,7 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                                 anzahl = Entscheidungen.imReiter(r.id, alle, reiterListe).size,
                                 aktiv = r.id == gewaehlt,
                                 spielt = unsereSession && laufModus is MentalModus.Reiter && laufModus.id == r.id,
-                            ) { if (r.id == gewaehlt) reiterUmbenennenId = r.id else reiterWaehlen(r.id) }
+                            ) { reiterWaehlen(r.id) }
                         }
                     }
                     Spacer(Modifier.width(8.dp))

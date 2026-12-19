@@ -135,8 +135,11 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             Entscheidungen.sicher(context)
             val alt = textAus(a, "reiter") ?: return@Werkzeug Ergebnis("Nichts geändert: Es fehlt, welcher Reiter umbenannt werden soll. Vorhanden: ${namen()}.", fehler = true)
             val neu = textAus(a, "neuer_name") ?: return@Werkzeug Ergebnis("Nichts geändert: Es fehlt der neue Name.", fehler = true)
-            val r = Entscheidungen.reiterFinden(alt)
-                ?: return@Werkzeug Ergebnis("Einen Reiter „$alt“ gibt es unter Entscheidungen nicht; nichts geändert. Vorhanden: ${namen()}. Frag Frank, welchen er meint.", fehler = true)
+            val r = Entscheidungen.reiterFinden(alt) ?: run {
+                // Wiederholter Aufruf nach verlorener Antwort: der Reiter heißt schon so.
+                Entscheidungen.reiterFinden(neu)?.let { schon -> return@Werkzeug Ergebnis("Der Reiter heißt schon „${schon.name}“; nichts weiter zu tun. Bestätige Frank kurz.", keineAenderung = true) }
+                null
+            } ?: return@Werkzeug Ergebnis("Einen Reiter „$alt“ gibt es unter Entscheidungen nicht; nichts geändert. Vorhanden: ${namen()}. Frag Frank, welchen er meint.", fehler = true)
             if (r.name == neu) return@Werkzeug Ergebnis("Der Reiter heißt schon „$neu“; nichts geändert.", keineAenderung = true)
             Entscheidungen.reiterUmbenennen(context, r.id, neu)?.let { return@Werkzeug Ergebnis("Nichts geändert: $it", fehler = true) }
             val anzahl = Entscheidungen.imReiter(r.id).size

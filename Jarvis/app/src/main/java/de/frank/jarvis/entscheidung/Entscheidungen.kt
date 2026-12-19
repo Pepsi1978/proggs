@@ -278,6 +278,7 @@ object Entscheidungen {
         reiterNamePruefen(name)?.let { return it }
         val r: EntscheidungsReiter
         synchronized(sperre) {
+            reiterNamePruefen(name)?.let { return it }
             r = EntscheidungsReiter(neueId(), name.trim(), (_reiter.value.maxOfOrNull { it.rang } ?: 0.0) + 1.0)
             if (!ablegen(File(ordner(app), "r_${r.id}.json"), reiterJson(r))) return "Der Reiter ließ sich nicht speichern (Speicher voll?)."
             alleReiter[r.id] = r
@@ -297,10 +298,16 @@ object Entscheidungen {
         sicher(app)
         reiterNamePruefen(name, ausser = id)?.let { return it }
         synchronized(sperre) {
-            val r = _reiter.value.firstOrNull { it.id == id } ?: return "Diesen Reiter gibt es nicht mehr."
+            // Frisch aus der Datei: der Abgleich kann sie eben ersetzt haben (etwa durch einen Grabstein vom Tablet).
+            val datei = File(ordner(app), "r_$id.json")
+            val gelesen = runCatching { reiterAus(JSONObject(datei.readText())) }.getOrNull()
+            if (gelesen?.geloescht == true) { alleReiter[id] = gelesen; veroeffentlichen(); return "Diesen Reiter gibt es nicht mehr." }
+            val r = gelesen ?: alleReiter[id]?.takeIf { !it.geloescht } ?: STANDARD.firstOrNull { it.id == id && id !in alleReiter }
+                ?: return "Diesen Reiter gibt es nicht mehr."
+            reiterNamePruefen(name, ausser = id)?.let { return it }
             if (r.name == name.trim()) return null
             val n = r.copy(name = name.trim(), geaendert = System.currentTimeMillis())
-            if (!ablegen(File(ordner(app), "r_$id.json"), reiterJson(n))) return "Der Reiter ließ sich nicht speichern (Speicher voll?)."
+            if (!ablegen(datei, reiterJson(n))) return "Der Reiter ließ sich nicht speichern (Speicher voll?)."
             alleReiter[id] = n
             veroeffentlichen()
         }
@@ -337,8 +344,10 @@ object Entscheidungen {
 
     /** Reiter nach Namen (Groß-/Kleinschreibung, Umlautschreibweise und Satzzeichen egal), nie ein ähnlicher als Ersatz. */
     fun reiterFinden(angabe: String): EntscheidungsReiter? {
-        val n = normiert(angabe).removePrefix("reiter").removeSuffix("reiter")
-        return _reiter.value.firstOrNull { normiert(it.name) == n }
+        val roh = normiert(angabe)
+        val n = roh.removePrefix("reiter").removeSuffix("reiter")
+        // Erst wörtlich (Namen wie „Reiterhof“ oder „Reiter“), dann ohne das gesprochene „Reiter“ davor oder dahinter.
+        return _reiter.value.firstOrNull { normiert(it.name) == roh } ?: _reiter.value.firstOrNull { normiert(it.name) == n }
     }
 
     fun normiert(name: String): String = name.trim().lowercase(Locale.GERMAN)
