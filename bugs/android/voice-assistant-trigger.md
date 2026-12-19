@@ -299,6 +299,12 @@ Stand 19.12.2026, Claude Android 1.261217.19 auf dem Fold 8 mit Android 17.
 nur dessen Sprachtaste über die aktivierte Bedienungshilfe betätigen. Bei unklarer Oberfläche abbrechen.
 Ein Klick belegt noch keine laufende Sitzung. Nach Claude-Updates die Mikrofonübernahme und den App-Wechsel prüfen.
 
+## §20 — „Hey Claude“ taub: Stimmprofil der anderen Phrase und `activePlaybackConfigurations` nie leer ⭐ SELBST ERLEBT (Jarvis 1.8.1132–1.8.1134, 19.12.2026)
+
+**Symptom 1** Der Spotter trifft, aber CAM++ weist Frank ab (0,32–0,46 statt Median 0,61), weil die Proben aus der Jarvis-Phrase stammen. **Abhilfe** Eigene, tiefere Grenze für kurze Rufe plus Nachdruck, Abweisungen ins Logbuch.
+**Symptom 2** Nach jedem Claude-Chat ist das Weckwort ~72 s taub. **Ursache** `AudioManager.activePlaybackConfigurations` listet auch ruhende Player (SoundPool „idle“). Der Zustand ist nicht öffentlich. **Abhilfe** Nur `toString()` mit `state:started` zählen.
+Diagnose: `adb logcat -d --pid=$(adb shell pidof de.frank.jarvis) | grep Stimmprofil` und `run-as … cat files/weckwort_protokoll.jsonl`. Ein ungefiltertes `grep -i claude` flutet den Kontext mit SystemUI-Zeilen.
+
 Quellen (extern) sind [Voice Relay](https://github.com/lperezmo/voice-relay-android/blob/f586984bd0383c514befe7aa12ab0731396e8893/app/src/main/kotlin/com/lperezmo/voicerelay/WakeWord.kt) und [Hey Claude Android](https://github.com/serifdrms/hey-claude-android). Lokaler Befund aus Android-Manifest und Shortcut-Daten.
 
 ## 🔗 Verwandte Almanache (siehe auch)
