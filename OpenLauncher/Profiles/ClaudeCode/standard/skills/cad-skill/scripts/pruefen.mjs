@@ -10,7 +10,7 @@ import { eingabenFuer, istAbgeleitet, linienLaenge, linienVon, modellBauen, wert
 import { vorschauPng } from "./lib/bild.mjs";
 import { dreimf } from "./lib/dreimf.mjs";
 import { auftragLesen, geometrie, kurzname, modellLaden, netzDateien, projektOrdner, werteLesen } from "./lib/projekt.mjs";
-import { bettAus, cli, einstellungenErzeugen, neuesteFassung, version, wandAus } from "./lib/prusa.mjs";
+import { bettAus, cli, dichteProzent, einstellungenErzeugen, neuesteFassung, version, wandAus } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const schalter = new Set(args.filter((a) => a.startsWith("--")));
@@ -141,8 +141,10 @@ try {
       if (extra.length) zeile(`  eigene Werte: ${extra.join(", ")}`);
       const w = cfg.werte;
       const wd = wandAus(auftrag);
-      zeile(`  WAND: ${wd.variante.replace("_", " ").replace("duenn", "dünn")} ${zahlText(wd.dicke)} mm → ${w.get("perimeters")} Wände, Ober- und Unterseite mindestens ${zahlText(wd.dicke)} mm`);
-      zeile(`  REGEL: Außenhaut ${w.get("layer_height")} mm, Füllung ${w.get("fill_pattern")} ${w.get("fill_density")}, kombiniert über ${w.get("infill_every_layers")} Schichten (so dick wie die Düse erlaubt)`);
+      const wandName = { sehr_duenn: "sehr dünn", normal: "normal", dick: "dick" }[wd.variante] || wd.variante;
+      zeile(`  WAND: ${wandName} ${zahlText(wd.dicke)} mm → ${w.get("perimeters")} Wände, Oberseite mindestens ${zahlText(Number(w.get("top_solid_min_thickness")))} mm, Unterseite ${zahlText(Number(w.get("bottom_solid_min_thickness")))} mm`);
+      const nRegel = Number(w.get("infill_every_layers")) || 1;
+      zeile(`  REGEL: Außenhaut ${w.get("layer_height")} mm, Füllung ${w.get("fill_pattern")} ${w.get("fill_density")}, ${nRegel > 1 ? `kombiniert über ${nRegel} Schichten bis ${w.get("automatic_infill_combination_max_layer_height")} mm je Lage` : `nicht kombiniert: schon die Schichthöhe ist die dickste, die Düse und Drucker zulassen`}`);
       if (cfg.ueberschrieben?.length) hinweise.push(`Die feste Druckregel hat Werte aus auftrag.json überschrieben (${cfg.ueberschrieben.join(", ")}). Gedruckt wird mit den neuen Werten; einstellungen und begruendung in auftrag.json daran anpassen.`);
       const fassung = await version();
       const neueste = await neuesteFassung();
@@ -163,17 +165,43 @@ try {
         const gramm = wert(/; (?:total )?filament used \[g\] = ([\d.]+)/);
         const dichteProbe = wert(/; fill_density = (.+)/);
         zeile(`PROBESCHNITT: Druckzeit etwa ${zeit || "unbekannt"}, Filament etwa ${gramm ? `${zahlText(Number(gramm))} g` : "unbekannt"}${dichteProbe ? `, Füllung ${dichteProbe}` : ""}`);
-        // Druckregel am fertigen G-Code nachmessen: Außenwand in der feinen Höhe, innere Füllung deutlich dicker.
-        const hoehen = { "External perimeter": 0, "Internal infill": 0 };
-        let typ = "";
-        for (const z of inhalt.split("\n")) {
-          if (z.startsWith(";TYPE:")) typ = z.slice(6).trim();
-          else if (z.startsWith(";HEIGHT:") && typ in hoehen) hoehen[typ] = Math.max(hoehen[typ], Number(z.slice(8)) || 0);
+        // Druckregel am fertigen G-Code nachmessen und das Modell auf Schwachstellen abklopfen (auch fremde Vorlagen).
+        const hoehen = {};
+        const menge = {};
+        const deckZ = new Set();
+        let typ = "", z = 0, gesamt = 0;
+        for (const l of inhalt.split("\n")) {
+          if (l.startsWith(";TYPE:")) typ = l.slice(6).trim();
+          else if (l.startsWith(";Z:")) z = Number(l.slice(3)) || z;
+          else if (l.startsWith(";HEIGHT:")) hoehen[typ] = Math.max(hoehen[typ] || 0, Number(l.slice(8)) || 0);
+          else if (l.startsWith("G1 ") && typ) {
+            const e = Number((l.match(/ E(-?[\d.]+)/) || [])[1]);
+            if (e > 0) {
+              menge[typ] = (menge[typ] || 0) + e;
+              gesamt += e;
+              if (typ === "Top solid infill") deckZ.add(z.toFixed(2));
+            }
+          }
         }
-        const aussen = hoehen["External perimeter"], innen = hoehen["Internal infill"];
-        const n = Number(cfg.werte.get("infill_every_layers")) || 1;
+        const aussen = hoehen["External perimeter"] || 0, innen = hoehen["Internal infill"] || 0;
+        const schicht = Number(w.get("layer_height"));
+        const grenze = Number(w.get("automatic_infill_combination_max_layer_height")) || schicht * nRegel;
         zeile(`GEMESSEN: Außenwand bis ${zahlText(aussen)} mm, innere Füllung bis ${zahlText(innen)} mm je Lage`);
-        if (n >= 2 && innen > 0 && innen < aussen * 1.5) fehler.push(`Druckregel greift nicht: Die innere Füllung ist nur ${zahlText(innen)} mm dick statt etwa ${zahlText(Number(cfg.werte.get("layer_height")) * n)} mm. scripts/lib/prusa.mjs (druckregelAnwenden) an die PrusaSlicer-Fassung anpassen.`);
+        const zeileImGcode = (k) => wert(new RegExp(`; ${k} = (.+)`));
+        if (innen > grenze + 0.01) fehler.push(`Druckregel greift nicht: Die innere Füllung ist ${zahlText(innen)} mm dick, erlaubt sind höchstens ${zahlText(grenze)} mm. scripts/lib/prusa.mjs (druckregelAnwenden) an die PrusaSlicer-Fassung anpassen.`);
+        else if (nRegel >= 2 && innen > 0 && innen < schicht * 1.5) {
+          if (zeileImGcode("automatic_infill_combination") !== "1" || zeileImGcode("infill_every_layers") !== String(nRegel))
+            fehler.push(`Druckregel greift nicht: PrusaSlicer hat die Füllungskombination nicht übernommen (Füllung nur ${zahlText(innen)} mm dick). scripts/lib/prusa.mjs (druckregelAnwenden) an die PrusaSlicer-Fassung anpassen.`);
+          else hinweise.push("Die Füllung ließ sich nicht kombinieren, weil zwischen Ober- und Unterseite zu wenige Füllschichten liegen (flaches oder dünnes Teil). Das ist in Ordnung.");
+        }
+        const anteil = (t) => (gesamt ? (menge[t] || 0) / gesamt : 0);
+        const prozent = (x) => `${zahlText(x * 100)} %`;
+        const hoechste = Math.max(0, ...[...deckZ].map(Number));
+        const innenDecken = [...deckZ].filter((d) => Number(d) < hoechste - 1).length;
+        zeile(`SCHWACHSTELLEN: dünne Stellen (Gap fill) ${prozent(anteil("Gap fill"))}, Überhänge ${prozent(anteil("Overhang perimeter"))}, Brücken ${prozent(anteil("Bridge infill"))}, innenliegende obere Flächen in ${innenDecken} Schichten`);
+        if (anteil("Gap fill") > 0.02) hinweise.push(`Viele sehr dünne Stellen (${prozent(anteil("Gap fill"))} Gap fill): Dort ist das Modell dünner als zwei Wandlinien und bricht leicht. Diese Stellen im Modell verstärken oder das Teil größer skalieren.`);
+        if (anteil("Overhang perimeter") + anteil("Bridge infill") > 0.05) hinweise.push(`Viele Überhänge und Brücken (${prozent(anteil("Overhang perimeter") + anteil("Bridge infill"))}): Drucklage und Stützen prüfen, sonst hängen Flächen durch.`);
+        if (innenDecken > 0 && dichteProzent(w.get("fill_density")) < 20) hinweise.push(`Das Modell hat innenliegende obere Flächen (${innenDecken} Schichten). Unter ${w.get("fill_density")} Füllung können sie Löcher bekommen: Füllung auf mindestens 20 % setzen.`);
         fs.rmSync(tmp, { recursive: true, force: true });
       }
     } catch (e) {

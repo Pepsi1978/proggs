@@ -15,7 +15,7 @@ import { abgleichStarten, hatDruckerId } from "./lib/abgleich.mjs";
 import { jarvis, jarvisAdresse } from "./lib/jarvis.mjs";
 import { druckdatei } from "./lib/druckdatei.mjs";
 import { auftragLesen, dateiStand, modellLaden, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
-import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen, PROJEKTE, WAND_VARIANTEN, wandAus, wandVorgabenSpeichern } from "./lib/prusa.mjs";
+import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen, PROJEKTE, WAND_VARIANTEN, wandAus, wandMm } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const schalter = new Set(args.filter((a) => a.startsWith("--")));
@@ -243,7 +243,11 @@ function helfer() {
     };
   };
 
-  /** Speichert die auf der Seite gewählte Außenwand in auftrag.json und merkt geänderte Millimeterwerte für alle Projekte. */
+  /**
+   * Speichert eine Änderung der Außenwand von der Seite in auftrag.json: nur das, was mitkommt (die Variante oder
+   * einzelne Millimeterwerte), mit dem aktuellen Stand der Datei zusammengeführt. Gilt nur für dieses Projekt,
+   * weil die Millimeter je Projekt nach Werkstoff und Belastung ausgelegt sind.
+   */
   const wandSpeichern = (d) => {
     const datei = path.join(ordner, "auftrag.json");
     let auftrag = {};
@@ -253,13 +257,9 @@ function helfer() {
     }
     const alt = wandAus(auftrag);
     const mm = { ...alt.mm };
-    for (const v of WAND_VARIANTEN) {
-      const n = Number(String(d?.mm?.[v.id] ?? "").replace(",", "."));
-      if (Number.isFinite(n) && n >= 0.3 && n <= 30) mm[v.id] = Math.round(n * 100) / 100;
-    }
+    for (const v of WAND_VARIANTEN) if (d?.mm && v.id in d.mm && wandMm(d.mm[v.id]) != null) mm[v.id] = wandMm(d.mm[v.id]);
     const variante = WAND_VARIANTEN.some((v) => v.id === d?.variante) ? d.variante : alt.variante;
-    wandVorgabenSpeichern(mm);
-    jsonSchreiben(datei, { ...auftrag, wand: { variante, mm } });
+    jsonSchreiben(datei, { ...auftrag, wand: { ...(auftrag.wand && typeof auftrag.wand === "object" ? auftrag.wand : {}), variante, mm } });
     letzteAenderung = Date.now();
     abgleichPlanen(2500); // die neue Druckdatei geht auch an Jarvis
   };

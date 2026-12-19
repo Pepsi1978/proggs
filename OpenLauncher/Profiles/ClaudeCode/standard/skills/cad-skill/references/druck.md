@@ -25,16 +25,16 @@ Die Bewertung unten bereitet die Frage „Welches Filament?“ vor (SKILL.md, Sc
 6. Nachkauf nur empfehlen, wenn das beste Material weder eingelegt ist noch im LAGER liegt; in `begruendung` dann ein Satz: „Besser wäre <Material>, weil …; nachkaufen lohnt sich.“
 7. Filamentprofil: bei einer Lagerspule das hinter ihrem Pfeil, beim eingelegten das hinter dem Pfeil in EINGELEGT.
 
-## Außenhaut fein, innen dick (immer)
+## Außenschicht: beste Optik als Standard
 
-Die Antwort auf „Wie fein soll die Außenhaut werden?“ legt die Schichthöhe fest, immer, auch wenn die Schwerpunkt-Tabelle unten etwas anderes nahelegt. Der Schwerpunkt bestimmt nur, welches Profil dieser Höhe du nimmst, und die eigenen Werte:
+Die Antwort auf „Wie fein soll die Außenschicht sein?“ legt die Schichthöhe fest, immer, auch wenn die Schwerpunkt-Tabelle unten etwas anderes nahelegt. Standard ist die feinste Höhe mit Profil („Sehr fein“); gröber nur, wenn Frank das ausdrücklich wählt. Der Schwerpunkt bestimmt nur, welches Profil dieser Höhe du nimmst:
 
 | Antwort | Schichthöhe | Druckprofil (Beispiel CORE One HF0.4) |
 |---|---|---|
-| Standard (0,20 mm), Vorgabe | 0,20 mm | 0.20mm SPEED, BALANCED oder STRUCTURAL |
+| Sehr fein (0,10 mm), Vorgabe | 0,10 mm | 0.10mm FAST DETAIL |
 | Fein (0,15 mm) | 0,15 mm | 0.15mm BALANCED oder STRUCTURAL |
-| Ganz fein (0,10 mm) | 0,10 mm | 0.10mm FAST DETAIL |
-| Grob und schnell (0,28 mm) | 0,28 mm | 0.28mm DRAFT |
+| Standard (0,20 mm) | 0,20 mm | 0.20mm SPEED, BALANCED oder STRUCTURAL |
+| Grob (0,28 mm) | 0,28 mm | 0.28mm DRAFT |
 
 Gibt es für die gewählte Höhe kein Druckprofil der eingebauten Düse, nimm die nächstliegende Höhe aus DRUCKPROFILE und sag Frank das in einem Satz. Profilnamen nie erfinden.
 
@@ -44,31 +44,38 @@ Gibt es für die gewählte Höhe kein Druckprofil der eingebauten Düse, nimm di
 
 - Außenhaut (Wände, Ober- und Unterseiten) in der gewählten feinen Schichthöhe, für eine schöne Optik.
 - Füllung innen über mehrere Schichten kombiniert, so dick wie die Düse erlaubt: `automatic_infill_combination = 1`, `infill_every_layers` = Düsendurchmesser (höchstens `max_layer_height` des Druckers) geteilt durch die Schichthöhe, abgerundet, und `automatic_infill_combination_max_layer_height` = genau diese Dicke in mm. Bei 0,10 mm und 0,4-mm-Düse sind das 3 Schichten, 0,30 mm dick (Grenze des CORE One). Mit dem Werkswert „100%“ hätte PrusaSlicer 0,40 mm dicke Füllung gedruckt, über der Druckergrenze und mit schwacher Haftung.
-- Füllung nie unter 15 %. Unter 15 % hebt der Code auf 15 %.
-- Nur stabile Muster: gyroid, cubic, adaptivecubic, grid, triangles, stars, honeycomb, 3dhoneycomb. Alles andere (vor allem `lightning`) wird zu `gyroid`.
+- Füllung 15 bis 100 %: darunter hebt der Code auf 15 %, eine Zahl ohne „%“ liest er wie PrusaSlicer als Anteil (0.3 = 30 %). Im Vasenmodus (`spiral_vase`) bleibt die Füllung unberührt, dort gibt es keine.
+- Schwache Muster (`lightning`, `hilbertcurve`, `archimedeanchords`, `octagramspiral`) werden zu `gyroid`; alle anderen bleiben, wie gewählt.
+- Bei 0,20 mm und mehr ist schon jede Schicht so dick, wie der CORE One zulässt (0,30 mm Grenze): Dann bleibt die Füllung einfach, die Kombination greift erst bei feineren Schichten.
 
 Anlass: Beim Elefanten-Brillenhalter (0,10 mm, Lightning 8 %) wurde eine Ebene fehlerhaft, weil die innere Struktur zu dünn und schwach war. `pruefen.mjs` zeigt die wirksamen Werte in der Zeile `REGEL:`, mit `--slicen` misst es in `GEMESSEN:` die echte Dicke von Außenwand und Füllung im G-Code und meldet einen FEHLER, wenn die Kombination nicht greift. Fehlt nach einem PrusaSlicer-Update ein Schlüssel der Regel, bricht der Skill mit einem FEHLER ab, statt still falsch zu drucken; die Zeile `PRUSASLICER:` nennt die installierte und die neueste Fassung.
 
 ## Außenwanddicke (Frank wählt, der Code setzt)
 
-Drei Varianten: sehr dünn, normal, dick (für Teile, die stabiler sein müssen). Die Millimeter je Variante stehen in `~/.cad-skill/wanddicke.json` (Werkswerte 0,8 / 1,6 / 5 mm), `profile.mjs` nennt sie in der Zeile WANDDICKE. Frank wählt in den Rückfragen und jederzeit auf der Seite (Karte „Außenwand“), dort kann er auch die Millimeter aller drei Varianten ändern; geänderte Werte gelten dann für alle Projekte.
+Drei Varianten: sehr dünn, normal, dick (für Teile, die stabiler sein müssen). Die Millimeter rechnet `auslegung.mjs` je Projekt nach Werkstoff und Last (unten), ohne Rechnung gelten die Werkswerte 0,8 / 1,6 / 5 mm. Frank wählt in den Rückfragen und jederzeit auf der Seite (Karte „Außenwand“); dort kann er auch die Millimeter aller drei Varianten ändern, für dieses Projekt.
 
-In `auftrag.json` steht `"wand": { "variante": "normal" }`, die Seite ergänzt `mm`. `wandAnwenden` in `scripts/lib/prusa.mjs` setzt daraus bei jedem Druck:
+In `auftrag.json` steht `"wand": { "variante": "normal", "mm": { "sehr_duenn": 0.9, "normal": 1.8, "dick": 3.2 } }` aus der Zeile AUFTRAG von `auslegung.mjs`; die Seite schreibt Franks Änderungen hinein. `wandAnwenden` in `scripts/lib/prusa.mjs` setzt daraus bei jedem Druck:
 
 - `perimeters`: so viele Wände, dass ihre Gesamtbreite der Dicke am nächsten kommt (aus Düse, Extrusionsbreiten und Schichthöhe), mindestens 1;
-- `top_solid_min_thickness` und `bottom_solid_min_thickness` = dieselbe Dicke, damit Ober- und Unterseite genauso stark sind.
+- `top_solid_min_thickness` und `bottom_solid_min_thickness` = dieselbe Dicke, damit Ober- und Unterseite genauso stark sind; oben mindestens 1,2 mm, unten mindestens 0,8 mm, damit auch innenliegende obere Flächen geschlossen und ohne Löcher drucken.
 
 Die Schichthöhe bleibt davon unberührt: Wände und Oberflächen druckt PrusaSlicer immer in der gewählten feinen Höhe, die Füllung innen nach der festen Druckregel oben. `perimeters` daher nie in `einstellungen` eintragen; die Wanddicke geht vor.
 
-## Infill nach Zweck (nie fragen)
+## Wand und Füllung nach Zweck (nie fragen, immer rechnen)
 
-| Zweck | `fill_pattern` | `fill_density` |
+`scripts/auslegung.mjs` rechnet aus Werkstoff, Art und Größe der Last die nötige Wand, die drei Varianten und die Fülldichte. Grundsätze, nach denen es rechnet:
+
+| Zweck | Wand normal | Füllung |
 |---|---|---|
-| Deko, Figur, Halter ohne nennenswerte Last (Brillenhalter, Vase, Schild) | `gyroid` | `"15%"` |
-| Leichte Last (Haken für Schlüssel, Kabelhalter) | `gyroid` | `"20%"` |
-| Mittlere bis hohe Last | `gyroid` | `"25%"` bis `"40%"`, dazu Außenwand „dick“ |
+| Deko, Figur (muss Sturz vom Tisch und Daumendruck aushalten) | 1,2 mm (zäh) bzw. 1,6 mm (spröde, PLA), auf Wandlinien gerundet | 20 % gyroid, stützt auch innenliegende Deckflächen |
+| Leichte Last (unter etwa 1 kg) | 1,6 mm | 25 % |
+| Schlaufe, Öse (Zug) | aus dem nötigen Querschnitt je Strang | ab 10 kg 100 % (massiv), sonst 50 % |
+| Haken, Arm (Biegung) | aus Biegemoment und Querschnitt | 35 bis 50 %, massiv, wenn die Wand fast den ganzen Querschnitt füllt |
+| Füße, Unterlagen (Druck) | 1,6 mm | aus der Flächenpressung, bis 100 % |
 
-Nie unter 15 % und nie `lightning`: Der Code würde es ohnehin überschreiben, also gleich richtig eintragen, damit `begruendung` stimmt.
+Rechnung: Last × 1,5 (ruckartig × 2), Sicherheitsfaktor 2, Festigkeit quer zu den Schichten, wenn die Kraft die Schichten auseinanderziehen kann (Vorgabe). Hält ein Querschnitt selbst massiv nicht, meldet das Skript WARNUNG: dann das Modell dicker konstruieren. Ab etwa 20 kg Zug oder 10 kg Biegung empfiehlt es PC Blend oder PA.
+
+Innenliegende obere Flächen (Absätze, Deckel innen) bekommen immer mindestens 1,2 mm geschlossene Lagen (`top_solid_min_thickness`, setzt der Code) über mindestens 15 %, bei Deko 20 % Füllung, damit sie ohne Löcher schließen.
 
 ## Druckprofil und Werte nach Schwerpunkt
 
@@ -108,7 +115,7 @@ Nur Werte eintragen, die vom Profil abweichen sollen. Was das Profil schon richt
   "drucker": "Prusa CORE One HF0.4 nozzle",
   "druckprofil": "0.20mm STRUCTURAL @COREONE 0.4",
   "material": "Prusament PETG @COREONE HF0.4",
-  "wand": { "variante": "normal" },
+  "wand": { "variante": "normal", "mm": { "sehr_duenn": 0.9, "normal": 1.8, "dick": 3.2 } },
   "einstellungen": { "fill_pattern": "gyroid", "fill_density": "20%", "support_material": 0 },
   "begruendung": [
     "PETG, weil das Teil am Fenster Wärme abbekommt.",

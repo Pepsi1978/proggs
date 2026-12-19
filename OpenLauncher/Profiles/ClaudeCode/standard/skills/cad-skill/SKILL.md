@@ -16,7 +16,8 @@ Alle Skripte liegen im Ordner `scripts/` neben dieser Datei. Ruf sie mit vollem 
 | `einrichten.mjs` | PrusaSlicer prüfen, Drucker einrichten, falls er fehlt |
 | `profile.mjs` | Drucker, Düse, eingelegtes Filament und Materiallager aus Prusa Connect, dazu Druckprofile, Filamente, echte Werte |
 | `neu.mjs "<Name>" [Fotos …]` | Projektordner unter `~/3D-Druck/` anlegen |
-| `pruefen.mjs <Ordner> [--slicen]` | Modell, Maße, Maßlinien, Symmetrie und Einstellungen prüfen, Vorschau zeichnen |
+| `auslegung.mjs --werkstoff … --art …` | Wandstärke, drei Wandvarianten mit Empfehlung und Fülldichte aus Werkstoff, Funktion und Last berechnen |
+| `pruefen.mjs <Ordner> [--slicen]` | Modell, Maße, Maßlinien, Symmetrie und Einstellungen prüfen, Vorschau zeichnen, mit `--slicen` Druckregel nachmessen und Schwachstellen suchen |
 | `seite.mjs <Ordner>` | Maß-Seite starten und im Browser öffnen; gleicht bei Aufträgen aus Jarvis Modell und Maße mit dem Handy ab |
 
 Was schnell und günstig macht: Die Seite ist fertig und für jedes Objekt gleich. Du schreibst je Objekt nur zwei kleine Dateien, `modell.mjs` und `auftrag.json`. Baue keine eigene Seite und kein eigenes 3D-Format.
@@ -52,29 +53,36 @@ Die Fotos liegen danach im Projekt unter `fotos/` und erscheinen auf der Seite n
 node scripts/neu.mjs "Elefant Brillenhalter" "$HOME/Prusa Drucke/elefante_porta_oculos_v4.stl"
 ```
 
-Das Skript übernimmt die Datei (3MF, STEP und AMF wandelt es über PrusaSlicer in STL, ein ZIP packt es aus und nimmt die erste 3D-Datei, 3MF vor STL; die übrigen nennt es in einer HINWEIS-Zeile), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen und bei A `wert` und `hinweis` auf die Größe setzen, die danach nach oben zeigt (die NETZ-Zeile und der Kopf von `modell.mjs` nennen X, Y und Z), sonst skaliert der Skill die Figur auf die falsche Höhe. Nennt die Ausgabe mehrere Objekte, die jetzt ein Netz sind, und passen sie nicht zusammen, frag Frank, welches Teil er will. In den Rückfragen nur Schwerpunkt, Filament, Außenhaut, Außenwand und bei Bedarf Zweck stellen.
+Das Skript übernimmt die Datei (3MF, STEP und AMF wandelt es über PrusaSlicer in STL, ein ZIP packt es aus und nimmt die erste 3D-Datei, 3MF vor STL; die übrigen nennt es in einer HINWEIS-Zeile), schreibt `modell.mjs` gleich fertig mit `netzDatei` und nur einem Maß, der Gesamthöhe (Startwert = Originalgröße), und meldet in der Zeile NETZ Größe, Dreiecke und ob das Netz geschlossen ist. Schritt 4 entfällt dann bis auf das Prüfen der Lage: Steht das Modell in `vorschau.png` falsch herum oder liegt es ungünstig, in `bauen` ein `.drehe([…])` einfügen und bei A `wert` und `hinweis` auf die Größe setzen, die danach nach oben zeigt (die NETZ-Zeile und der Kopf von `modell.mjs` nennen X, Y und Z), sonst skaliert der Skill die Figur auf die falsche Höhe. Nennt die Ausgabe mehrere Objekte, die jetzt ein Netz sind, und passen sie nicht zusammen, frag Frank, welches Teil er will. Die Rückfragen und die Auslegung aus Schritt 3 gelten für fertige Dateien genauso.
 
-### 3. Rückfragen: ein Block, nur das Nötige
+### 3. Rückfragen und Auslegung: vor der Seite, für jeden Eingabeweg
 
-Stell alle Fragen auf einmal, mit dem Frage-Werkzeug deiner CLI (in Claude Code `AskUserQuestion`), sonst als kurze nummerierte Liste. Höchstens vier Fragen je Block. Hängt die Filament-Bewertung am Zweck oder Einsatzort und ist der unklar, oder passen nicht alle Fragen in einen Block: zuerst ein Block mit Datei-Wahl und Zweck, Einsatzort oder Belastung, danach ein zweiter mit Filament, Außenhaut, Außenwand und Schwerpunkt. Frag nichts, was Fotos oder Beschreibung schon beantworten, und frag keine Maße ab: Die trägt Frank auf der Seite ein.
+Gilt gleich für alle drei Eingabewege: nur Beschreibung, Fotos mit Beschreibung und fertige heruntergeladene Datei. **Die Seite (Schritt 7) und `modell.mjs` entstehen erst, wenn alle Fragen beantwortet sind, die für die Auslegung zählen.** So steht die Stabilität fest, bevor konstruiert wird (Anlass: Beim Elefanten war die Füllung zu schwach, eine Ebene und innenliegende Deckflächen wurden fehlerhaft).
 
-Immer dabei:
+Frank sagt bei jedem Auftrag, wozu er das Teil druckt und was es leisten soll. Daraus leitest du ab, was physikalisch gefordert ist: Art der Last (Zug über eine Schlaufe, Biegung an Haken oder Arm, Druck auf Füße, bei Deko Herunterfallen und Daumendruck), Größe der Last, Stöße, Wärme, Feuchte, Sonne. Fehlt etwas davon, frag es.
 
-- **Worauf kommt es an?** Passgenauigkeit, Optik und feine Oberfläche, Stabilität, Tempo (Mehrfachwahl, das Erstgenannte zählt am meisten).
-- **Welches Filament?** Das eingelegte Filament (Zeile EINGELEGT) für den Zweck bewerten und in der Frage nennen, etwa „Eingelegt ist PETG: gut geeignet, weil … Welches Filament?“. Antworten nach references/druck.md („Auswahl für Frank“): das eingelegte zuerst mit „(Empfohlen)“, wenn es taugt, dazu nur gut geeignete Lagerspulen mit Material, Farbe und Gramm, zwei bis vier Antworten. Gibt es nur eine sinnvolle Wahl, nicht fragen: nehmen und in der Abschlussmeldung nennen.
-- **Wie fein soll die Außenhaut werden?** Antworten in dieser Reihenfolge, „Standard“ immer als erste und mit „(Empfohlen)“, damit sie vorausgewählt ist (Franks Vorgabe, auch bei Schwerpunkt Optik): „Standard (0,20 mm)“, „Fein (0,15 mm)“, „Ganz fein (0,10 mm)“, „Grob und schnell (0,28 mm)“. Biete nur Schichthöhen an, für die DRUCKPROFILE in `profile.mjs` ein Profil nennt; fehlt eine (andere Düse), nimm die nächstliegende vorhandene und schreib die echte Höhe in die Antwort. Die Antwort legt die Schichthöhe fest (references/druck.md). Innen druckt der Skill immer so dick wie möglich, das wird nicht gefragt.
-- **Wie dick soll die Außenwand werden?** Genau drei Antworten mit den Millimetern aus der Zeile WANDDICKE von `profile.mjs` (Franks aktuelle Werte, nie aus dem Gedächtnis): „sehr dünn (0,8 mm)“, „normal (1,6 mm) (Empfohlen)“, „dick (5 mm), für Teile, die stabiler sein müssen“. Bei Schwerpunkt Stabilität „dick“ empfehlen, sonst „normal“. Die Antwort kommt als `"wand": { "variante": "sehr_duenn" | "normal" | "dick" }` in `auftrag.json` (ohne `mm`, die kommen aus Franks Werten). Frank kann Variante und Millimeter später auf der Seite ändern; der Code setzt daraus Wände und Ober-/Unterseite selbst (references/druck.md).
+**Fragen:** bis zu zehn, so viele wie für die bestmögliche Auslegung nötig, nicht mehr. Jede als Auswahl mit zwei bis vier Antworten; das Frage-Werkzeug (in Claude Code `AskUserQuestion`) bietet immer zusätzlich eine eigene Antwort an. Das Werkzeug nimmt höchstens vier Fragen je Aufruf, deshalb in bis zu drei Blöcken nacheinander, jeder mit allem, was gerade offen ist:
 
-Nur wenn ungeklärt und für Form, Material oder Einstellungen entscheidend:
+1. **Block Funktion** (immer zuerst): Wozu dient das Teil? (nur fragen, wenn Frank es nicht schon gesagt hat) · Welche Last trägt es, wie und wie stark? (Antworten passend zum Teil, etwa „keine, nur Deko“, „leicht, unter 1 kg“, „30 bis 50 kg Zug über die Schlaufe“, „ruckartig“) · Wo wird es benutzt? (innen, draußen und Sonne, Wärme über 60 °C, feucht) · bei Bedarf Befestigung und Gegenstück, bei fertigen Dateien „Welche Datei?“.
+2. **Block Druck:** Welcher Werkstoff? (Antworten nach references/druck.md „Auswahl für Frank“, mit Härte und Reißfestigkeit im Satz, etwa „PC Blend: sehr zäh, hält Zug quer zu den Schichten etwa 40 MPa“) · Wie fein soll die Außenschicht sein? (immer fragen, Reihenfolge und Empfehlung unten) · Worauf kommt es an? (Passgenauigkeit, Optik, Stabilität, Tempo; Mehrfachwahl).
+3. **Auslegung rechnen** mit Franks Antworten (Werkstoff aus Block 2, bei einer Spanne der größte Wert):
 
-- Zweck und Einsatzort (innen, draußen, Wärme, Feuchtigkeit)
-- Befestigung (Schrauben und welche, Kleben, Klemmen, Stecken) und das Gegenstück
-- Belastung (wie viel Gewicht oder Kraft, aus welcher Richtung)
-- Symmetrie, falls auf den Fotos nicht sicher erkennbar
+   ```
+   node scripts/auslegung.mjs --werkstoff <PLA|PETG|ASA|PC|PA|TPU> --art <deko|leicht|schlaufe|biegung|druck> [--last-kg 50] [--ruckartig] [--richtung xy|z] …
+   ```
 
-Nie fragen: Drucker oder Düse (Ausnahme oben). Das liefert `profile.mjs` aus Prusa Connect. Auch nie nach Infill fragen: Den wählt der Skill nach Zweck selbst (references/druck.md).
+   `--art schlaufe` mit `--strang-breite`/`--strang-hoehe`, `--art biegung` mit `--hebel`, `--breite`, `--hoehe`, `--art druck` mit `--flaeche`; Maße, die erst konstruiert werden, aus Fotos und Beschreibung schätzen. Die Ausgabe nennt Rechnung, die drei Wandvarianten mit Millimetern, die Empfehlung, die Fülldichte (15 bis 100 %), bei Bedarf einen besseren Werkstoff (WERKSTOFF-EMPFEHLUNG) und WARNUNG, wenn ein Querschnitt selbst massiv nicht hält: Dann das Modell entsprechend dicker konstruieren und erneut rechnen.
+4. **Block Wand** (immer): „Wie dick soll die Außenwand werden?“ mit genau den drei Varianten aus der Zeile WAND, die empfohlene zuerst mit „(Empfohlen)“, etwa „dick (6,3 mm) (Empfohlen)“, „normal (3,2 mm)“, „sehr dünn (1,8 mm)“; in der Beschreibung der Antworten die Begründung aus EMPFEHLUNG und die Fülldichte. Schlägt WERKSTOFF-EMPFEHLUNG einen anderen Werkstoff vor als gewählt, frag im selben Block, ob er wechseln will (falls die Spule da ist, sonst Nachkauf nennen), und rechne nach der Antwort neu.
 
-Bei einem Auftrag aus Jarvis erscheint derselbe Frageblock auf Franks Handy; die Fragen also genauso stellen.
+Die **Außenschicht** fragst du immer, als ausdrückliche Wahl zwischen Optik und Zeit. Standard ist die beste Optik: „Sehr fein (0,10 mm), beste Optik (Empfohlen)“, „Fein (0,15 mm)“, „Standard (0,20 mm), schneller“, „Grob (0,28 mm), am schnellsten“. Gröber nur, wenn Frank das wählt. Biete nur Schichthöhen an, für die DRUCKPROFILE in `profile.mjs` ein Profil nennt; fehlt eine (andere Düse), nimm die nächstliegende und schreib die echte Höhe in die Antwort. Die Wanddicke hängt nicht von der Schichthöhe ab.
+
+Frag nichts, was Fotos oder Beschreibung schon beantworten, und frag keine Maße ab: Die trägt Frank auf der Seite ein. Nie fragen: Drucker oder Düse (Ausnahme in Schritt 1), Fülldichte (die rechnet `auslegung.mjs`). Gibt es nur eine sinnvolle Wahl, nicht fragen: nehmen und in der Abschlussmeldung nennen.
+
+Ergebnis in `auftrag.json` (Schritt 5): `wand` und `einstellungen.fill_density`/`fill_pattern` aus der Zeile AUFTRAG, `wand.variante` nach Franks Antwort; die Rechnung kurz in `begruendung`.
+
+Bei einem Auftrag aus Jarvis erscheinen dieselben Frageblöcke auf Franks Handy; die Fragen also genauso stellen.
+
+**Fertige Datei (fremde Vorlage):** Nie ungeprüft übernehmen. Nach den Fragen und vor der Seite: `pruefen.mjs <Ordner> --slicen` laufen lassen und die Zeilen NETZ (geschlossen?), SCHWACHSTELLEN (dünne Stellen, Überhänge, innenliegende obere Flächen) und die HINWEISE lesen, `vorschau.png` ansehen. Dünne Stellen, die für den Zweck zu schwach sind (Beine, Rüssel, Stege, Ösen), im Modell verstärken: in `modell.mjs` mit `H.knete` oder Zylindern verdicken, die Figur größer skalieren oder günstiger aufs Bett legen; dann erneut prüfen. Was eine 3MF-Vorlage an eigenen Druckeinstellungen mitbringt, zählt nicht: Es gelten immer Auslegung und Druckregel dieses Skills. Nenn Frank in einem Satz, welche Schwächen die Vorlage hatte und was du geändert hast.
 
 ### 4. Modell schreiben
 
@@ -97,7 +105,7 @@ Das Wichtigste:
 
 ### 5. Material und Einstellungen wählen
 
-Lies `references/druck.md`. Das Material ist Franks Antwort auf „Welches Filament?“; das Filamentprofil steht hinter dem Pfeil in EINGELEGT bzw. LAGER (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Wäre ein Material, das nicht im LAGER liegt, deutlich besser, empfiehl es zum Nachkauf. Das Druckprofil wählst du nach Franks Antwort zur Außenhaut (Schichthöhe) und seinem Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Immer gilt die feste Druckregel (references/druck.md): außen fein in der gewählten Schichthöhe, innen die Füllung über mehrere Schichten kombiniert, so dick wie die Düse erlaubt, mindestens 15 % und ein stabiles Muster wie gyroid, nie lightning. Der Code setzt das bei jedem Druck selbst durch. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
+Lies `references/druck.md`. Das Material ist Franks Antwort auf „Welches Filament?“; das Filamentprofil steht hinter dem Pfeil in EINGELEGT bzw. LAGER (die Gramm prüfst du nach dem Probeschnitt in Schritt 6). Wäre ein Material, das nicht im LAGER liegt, deutlich besser, empfiehl es zum Nachkauf. Das Druckprofil wählst du nach Franks Antwort zur Außenhaut (Schichthöhe) und seinem Schwerpunkt, beides nur aus der Ausgabe von `profile.mjs`. Wand und Fülldichte kommen aus `auslegung.mjs` (Schritt 3). Immer gilt die feste Druckregel (references/druck.md): außen in der gewählten feinen Schichthöhe, innen die Füllung über mehrere Schichten kombiniert, so dick wie Düse und Drucker zulassen, 15 bis 100 % und ein stabiles Muster wie gyroid, nie lightning. Der Code setzt das bei jedem Druck selbst durch. Beim Neuschreiben von `auftrag.json` `drucker_id` und `wand` immer übernehmen: `wand` enthält Franks Wahl und Millimeter von der Seite. Schreib `auftrag.json` mit Begründung in zwei bis vier Sätzen; eine Nachkauf-Empfehlung steht dort mit drin.
 
 ### 6. Prüfen
 

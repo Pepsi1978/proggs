@@ -553,58 +553,79 @@ function druckAnzeigen() {
   for (const g of Array.isArray(a.begruendung) ? a.begruendung : a.begruendung ? [a.begruendung] : []) liste.append(neu("li", null, g));
 }
 
-/** Auswahl der Außenwanddicke: drei Varianten per Klick, Millimeter je Variante änderbar. */
-function wandAnzeigen(erzwingen = false) {
+/**
+ * Auswahl der Außenwanddicke: drei Varianten per Klick, Millimeter je Variante änderbar. Die Karte wird einmal
+ * gebaut und danach nur aufgefrischt: Ein Feld, in dem Frank gerade tippt, behält Fokus und Inhalt.
+ */
+function wandAnzeigen() {
   const w = z.stand?.wand;
   const karte = $("wandKarte");
   karte.hidden = !w || !z.modul;
   if (karte.hidden) return;
   const box = $("wand");
-  // Nicht neu zeichnen, während Frank gerade eine Zahl eintippt.
-  if (!erzwingen && box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
-  box.textContent = "";
-  for (const v of w.varianten) {
-    const zeile = neu("div", `wahl${v.id === w.variante ? " gewaehlt" : ""}`);
-    const knopf = neu("button", null, v.name);
-    knopf.type = "button";
-    knopf.setAttribute("role", "radio");
-    knopf.setAttribute("aria-checked", String(v.id === w.variante));
-    knopf.addEventListener("click", () => wandSenden({ variante: v.id }));
-    const feld = neu("input");
-    feld.type = "text";
-    feld.inputMode = "decimal";
-    feld.value = zahlText(w.mm[v.id]);
-    feld.setAttribute("aria-label", `${v.name} in Millimetern`);
-    const uebernehmen = () => {
-      const n = zahlLesen(feld.value);
-      if (!Number.isFinite(n) || n < 0.3 || n > 30) {
-        feld.value = zahlText(w.mm[v.id]);
-        $("meldung").className = "fehler";
-        $("meldung").textContent = "Die Wanddicke muss zwischen 0,3 und 30 mm liegen.";
-        return;
-      }
-      if (n !== w.mm[v.id]) wandSenden({ mm: { ...w.mm, [v.id]: n } });
-    };
-    feld.addEventListener("change", uebernehmen);
-    feld.addEventListener("keydown", (e) => e.key === "Enter" && feld.blur());
-    zeile.append(knopf, feld, neu("span", null, "mm"));
-    box.append(zeile);
+  if (box.dataset.varianten !== w.varianten.map((v) => v.id).join("|")) {
+    box.dataset.varianten = w.varianten.map((v) => v.id).join("|");
+    box.textContent = "";
+    for (const v of w.varianten) {
+      const zeile = neu("div", "wahl");
+      zeile.dataset.id = v.id;
+      const knopf = neu("button", null, v.name);
+      knopf.type = "button";
+      knopf.setAttribute("role", "radio");
+      knopf.addEventListener("click", () => wandSenden({ variante: v.id }));
+      const feld = neu("input");
+      feld.type = "text";
+      feld.inputMode = "decimal";
+      feld.setAttribute("aria-label", `${v.name} in Millimetern`);
+      feld.addEventListener("change", () => {
+        const n = zahlLesen(feld.value);
+        const bisher = z.stand.wand.mm[v.id];
+        if (!Number.isFinite(n) || n < 0.3 || n > 30) {
+          feld.value = zahlText(bisher);
+          $("meldung").className = "fehler";
+          $("meldung").textContent = "Die Wanddicke muss zwischen 0,3 und 30 mm liegen.";
+          return;
+        }
+        if (n !== bisher) wandSenden({ mm: { [v.id]: n } });
+      });
+      feld.addEventListener("keydown", (e) => e.key === "Enter" && feld.blur());
+      // Nach dem Tippen den gespeicherten Stand zeigen, falls inzwischen etwas anderes kam.
+      feld.addEventListener("blur", () => setTimeout(wandAnzeigen, 0));
+      zeile.append(knopf, feld, neu("span", null, "mm"));
+      box.append(zeile);
+    }
+  }
+  for (const zeile of box.children) {
+    const id = zeile.dataset.id;
+    zeile.classList.toggle("gewaehlt", id === w.variante);
+    zeile.querySelector("button").setAttribute("aria-checked", String(id === w.variante));
+    const feld = zeile.querySelector("input");
+    if (document.activeElement !== feld) feld.value = zahlText(w.mm[id]);
   }
 }
 
-async function wandSenden(daten) {
-  try {
-    const r = await fetch("api/wand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ variante: z.stand.wand.variante, mm: z.stand.wand.mm, ...daten }) });
-    if (!r.ok) throw new Error();
-    z.stand = await r.json();
-    z.ergebnis = null;
-    druckAnzeigen();
-    wandAnzeigen(true);
-    statusAktualisieren();
-  } catch {
-    $("meldung").className = "fehler";
-    $("meldung").textContent = "Die Wanddicke konnte nicht gespeichert werden: Der Helfer antwortet nicht.";
-  }
+const WAND_FELDER = ["wand", "auftrag", "auftragStand", "druckBereit", "druckFehler", "bett"];
+// Änderungen nacheinander senden, damit eine ältere Antwort nie eine neuere Eingabe zurückdreht.
+let wandKette = Promise.resolve();
+let wandZaehler = 0; // steigt mit jeder gespeicherten Wand-Änderung
+function wandSenden(daten) {
+  wandKette = wandKette.then(async () => {
+    try {
+      const r = await fetch("api/wand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) });
+      if (!r.ok) throw new Error();
+      const neuerStand = await r.json();
+      // Nur die Druck-Angaben übernehmen: Modell- und Handy-Stand erkennt weiter die regelmäßige Abfrage.
+      for (const k of WAND_FELDER) z.stand[k] = neuerStand[k];
+      wandZaehler++;
+      z.ergebnis = null;
+      druckAnzeigen();
+      wandAnzeigen();
+      statusAktualisieren();
+    } catch {
+      $("meldung").className = "fehler";
+      $("meldung").textContent = "Die Wanddicke konnte nicht gespeichert werden: Der Helfer antwortet nicht.";
+    }
+  });
 }
 
 function fotosAnzeigen() {
@@ -802,7 +823,10 @@ async function start() {
   // Änderungen des Assistenten an Modell oder Druckeinstellungen kommen ohne Neuladen an.
   setInterval(async () => {
     try {
+      const zaehlerVorher = wandZaehler;
       const neuerStand = await standHolen();
+      // Kam während der Abfrage eine Wand-Änderung zurück, ist deren Stand neuer als diese Antwort.
+      if (wandZaehler !== zaehlerVorher) for (const k of WAND_FELDER) neuerStand[k] = z.stand[k];
       const modellNeu = neuerStand.modellStand !== z.stand.modellStand;
       const auftragNeu = neuerStand.auftragStand !== z.stand.auftragStand || neuerStand.druckBereit !== z.stand.druckBereit;
       const warGetrennt = z.getrennt;

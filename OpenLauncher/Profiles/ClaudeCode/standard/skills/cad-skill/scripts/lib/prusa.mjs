@@ -185,34 +185,18 @@ export const WAND_VARIANTEN = [
   { id: "normal", name: "normal", mm: 1.6 },
   { id: "dick", name: "dick", mm: 5 },
 ];
-const WAND_DATEI = () => path.join(MERKORDNER, "wanddicke.json");
-const wandMm = (v) => {
+export const wandMm = (v) => {
   const n = Number(String(v).replace(",", "."));
   return Number.isFinite(n) && n >= 0.3 && n <= 30 ? Math.round(n * 100) / 100 : null;
 };
 
-/** Franks gemerkte Millimeterwerte der drei Varianten (gelten für alle Projekte, auf der Seite änderbar). */
-export function wandVorgaben() {
-  const gemerkt = jsonLesen(WAND_DATEI(), {})?.mm || {};
-  return Object.fromEntries(WAND_VARIANTEN.map((v) => [v.id, wandMm(gemerkt[v.id]) ?? v.mm]));
-}
-
-/** Merkt neue Millimeterwerte für künftige Projekte. */
-export function wandVorgabenSpeichern(mm) {
-  const neu = { ...wandVorgaben() };
-  for (const v of WAND_VARIANTEN) if (wandMm(mm?.[v.id]) != null) neu[v.id] = wandMm(mm[v.id]);
-  jsonSchreiben(WAND_DATEI(), { mm: neu, stand: new Date().toISOString() });
-  return neu;
-}
-
 /**
- * Gewählte Außenwand eines Auftrags: { variante, mm (alle drei), dicke }. Ohne Wahl gilt „normal“;
- * Millimeterwerte aus auftrag.json gehen den gemerkten vor, fehlende kommen aus den gemerkten.
+ * Gewählte Außenwand eines Auftrags: { variante, mm (alle drei), dicke }. Die Millimeter legt die Auslegung
+ * (scripts/auslegung.mjs) je Projekt fest, Frank kann sie auf der Seite ändern; fehlt etwas, gelten die Werkswerte.
  */
 export function wandAus(auftrag) {
   const w = auftrag?.wand && typeof auftrag.wand === "object" ? auftrag.wand : {};
-  const vorgaben = wandVorgaben();
-  const mm = Object.fromEntries(WAND_VARIANTEN.map((v) => [v.id, wandMm(w.mm?.[v.id]) ?? vorgaben[v.id]]));
+  const mm = Object.fromEntries(WAND_VARIANTEN.map((v) => [v.id, wandMm(w.mm?.[v.id]) ?? v.mm]));
   const variante = WAND_VARIANTEN.some((v) => v.id === w.variante) ? w.variante : "normal";
   return { variante, mm, dicke: mm[variante] };
 }
@@ -239,7 +223,10 @@ export function wandAnwenden(text, wand) {
   // Abstand benachbarter Wände: Breite minus die Überlappung der abgerundeten Ränder.
   const abstand = breite(werte.get("perimeter_extrusion_width"), duese) - schicht * (1 - Math.PI / 4);
   const anzahl = Math.max(1, 1 + Math.round((wand.dicke - aussen) / abstand));
-  const setzen = { perimeters: String(anzahl), top_solid_min_thickness: String(wand.dicke), bottom_solid_min_thickness: String(wand.dicke) };
+  // Ober- und Unterseite mindestens so dick wie die Wand, oben nie unter 1,2 mm und unten nie unter 0,8 mm: So viele
+  // geschlossene Lagen überbrücken die Füllung darunter sauber, auch innenliegende obere Flächen bleiben ohne Löcher.
+  const oben = Math.max(wand.dicke, 1.2), unten = Math.max(wand.dicke, 0.8);
+  const setzen = { perimeters: String(anzahl), top_solid_min_thickness: String(oben), bottom_solid_min_thickness: String(unten) };
   const zeilen = text.split("\n");
   for (const [k, v] of Object.entries(setzen)) {
     const i = zeilen.findIndex((z) => z.startsWith(`${k} = `) || z === `${k} =`);
@@ -250,40 +237,50 @@ export function wandAnwenden(text, wand) {
 
 /** Kleinste erlaubte Füllung in Prozent (Franks feste Regel). */
 export const MIN_FUELLUNG = 15;
-/** Füllmuster, die innen tragen; alles andere (etwa lightning) wird durch gyroid ersetzt. */
-const STABILE_MUSTER = new Set(["gyroid", "cubic", "adaptivecubic", "grid", "triangles", "stars", "honeycomb", "3dhoneycomb"]);
+/** Füllmuster, die innen kaum tragen; sie werden durch gyroid ersetzt. Alle anderen bleiben, wie gewählt. */
+const SCHWACHE_MUSTER = new Set(["lightning", "hilbertcurve", "archimedeanchords", "octagramspiral"]);
+
+/** Fülldichte in Prozent; PrusaSlicer liest eine Zahl ohne „%“ als Anteil (0.3 = 30 %). */
+export function dichteProzent(wert) {
+  const t = String(wert ?? "").trim();
+  const n = parseFloat(t);
+  if (!Number.isFinite(n)) return NaN;
+  return t.endsWith("%") ? n : n * 100;
+}
 
 /**
  * Franks feste Druckregel, gilt für jeden Druck und geht auftrag.json vor:
  * Außenhaut (Wände, Ober- und Unterseiten) in der gewählten feinen Schichthöhe, die Füllung innen über
- * mehrere Schichten kombiniert, so dick wie die Düse erlaubt; Füllung nie unter 15 %, immer ein stabiles Muster.
+ * mehrere Schichten kombiniert, bis zur größten Schichtdicke, die Düse und Drucker zulassen; Füllung 15 bis 100 %,
+ * immer ein stabiles Muster. Im Vasenmodus (keine Füllung) bleiben Dichte und Muster unberührt.
  */
 export function druckregelAnwenden(text) {
   const werte = iniLesen(text);
+  // Fehlt ein Schlüssel der Regel, hat eine neue PrusaSlicer-Fassung ihn umbenannt: dann laut scheitern statt still falsch drucken.
+  const pflicht = ["layer_height", "nozzle_diameter", "fill_density", "fill_pattern", "infill_every_layers", "solid_infill_every_layers", "automatic_infill_combination", "automatic_infill_combination_max_layer_height"];
+  const fehlend = pflicht.filter((k) => !werte.has(k));
+  if (fehlend.length) throw new Error(`Druckregel: Diese Einstellungen gibt es in der installierten PrusaSlicer-Fassung nicht mehr: ${fehlend.join(", ")}. scripts/lib/prusa.mjs (druckregelAnwenden) an die neue Fassung anpassen.`);
   const zahlAus = (k) => Math.min(...String(werte.get(k) || "").split(",").map(Number).filter((n) => n > 0));
   const schicht = Number(werte.get("layer_height")) || 0.2;
   const duese = zahlAus("nozzle_diameter");
+  // max_layer_height ist die größte Schicht, die der Drucker mit dieser Düse zulässt (0 = Düsendurchmesser).
   const druckerMax = zahlAus("max_layer_height");
   const dick = Math.min(Number.isFinite(duese) ? duese : 0.4, Number.isFinite(druckerMax) ? druckerMax : Infinity);
   const alleN = Math.max(1, Math.floor(dick / schicht + 1e-9));
-  const dichte = parseFloat(String(werte.get("fill_density") || "0"));
-  const muster = String(werte.get("fill_pattern") || "");
   const setzen = {
-    automatic_infill_combination: "1",
-    // Grenze in mm: Düse, aber nie dicker als der Drucker überhaupt Schichten zulässt („100%“ hieße 0,4 mm bei 0,4-mm-Düse).
+    automatic_infill_combination: alleN > 1 ? "1" : "0",
+    // Grenze in mm statt Werkswert „100%“ (der hieße 0,4 mm bei 0,4-mm-Düse, über der Druckergrenze).
     automatic_infill_combination_max_layer_height: String(Math.round(alleN * schicht * 1000) / 1000),
     infill_every_layers: String(alleN),
     solid_infill_every_layers: "0",
   };
-  if (!(dichte >= MIN_FUELLUNG)) setzen.fill_density = `${MIN_FUELLUNG}%`;
-  if (!STABILE_MUSTER.has(muster)) setzen.fill_pattern = "gyroid";
-  // Fehlt ein Schlüssel der Regel, hat eine neue PrusaSlicer-Fassung ihn umbenannt: dann laut scheitern statt still falsch drucken.
-  const pflicht = ["layer_height", "fill_density", "fill_pattern", "infill_every_layers"];
-  const fehlend = pflicht.filter((k) => !werte.has(k));
-  if (fehlend.length) throw new Error(`Druckregel: Diese Einstellungen gibt es in der installierten PrusaSlicer-Fassung nicht mehr: ${fehlend.join(", ")}. scripts/lib/prusa.mjs (druckregelAnwenden) an die neue Fassung anpassen.`);
+  if (werte.get("spiral_vase") !== "1") {
+    const dichte = dichteProzent(werte.get("fill_density"));
+    setzen.fill_density = `${Number.isFinite(dichte) ? Math.min(100, Math.max(MIN_FUELLUNG, Math.round(dichte * 100) / 100)) : MIN_FUELLUNG}%`;
+    if (SCHWACHE_MUSTER.has(String(werte.get("fill_pattern") || ""))) setzen.fill_pattern = "gyroid";
+  }
   const zeilen = text.split("\n");
   for (const [k, v] of Object.entries(setzen)) {
-    if (!werte.has(k)) continue;
     const i = zeilen.findIndex((z) => z.startsWith(`${k} = `) || z === `${k} =`);
     zeilen[i] = `${k} = ${v}`;
   }
