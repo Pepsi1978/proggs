@@ -168,14 +168,36 @@
       "beleg": "Sitzung b4be088d: versionCode 620 von Hand gesetzt, eine parallele Sitzung hatte 620 schon vergeben; Build rot, aber im selben Befehl committet und gepusht, Korrektur-Commit nötig (~2 min). | 04.12.2026 Mac, Sitzung 0619b414: Jarvis 1014 von Hand per python-Heredoc gesetzt, parallele Sitzung hatte 1014 vergeben; Gradle-Prüfung rot nach 0,4 s, ~1 min. Ursache: Hinweis auf eintrag.py steht nur im apk-update-Skill, der erst nach dem Bump gelesen wird; Profilregel 19 nennt das Skript nicht (Vorschlag an Frank).",
       "ort": [
         "Werkzeuge/versionslog/eintrag.py",
-        "skills/apk-update/SKILL.md (Abschnitt Versionslog)"
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/SKILL.md (Abschnitt Versionslog)",
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 8)",
+        "Mac-Gedächtnis (lokal): MEMORY.md Zeile [Versionslog per Skript] und versionslog-per-skript.md"
       ],
       "fehler_regex": "letzte versionCode \\(\\d+\\) muss größer sein",
       "aufruf_regex": "versionslog",
       "werkzeug": "Bash|PowerShell",
       "pruefung": "fehler_regex zählt rote Builds wegen doppelter versionCode; nachher 0 erwartet.",
       "ruecknahme": "eintrag.py löschen und die drei Zeilen im apk-update-SKILL.md entfernen.",
-      "kosten": "kein Dauerkontext, nur Bedarfsdatei (Skill) und Skript"
+      "kosten": "kein Dauerkontext, nur Bedarfsdatei (Skill) und Skript",
+      "auch_ohne_fehlerstatus": true,
+      "zusammengelegt": [
+        {
+          "id": "M60",
+          "titel": "Versionslog: doppelter versionCode nach Rebase neben paralleler Sitzung",
+          "datum": "2026-12-09T13:28",
+          "status": "zusammengelegt in M7 (2026-12-19)",
+          "beleg": "Sitzung e95ae708 (Jarvis, 09.12.2026): Eintrag von Hand angehängt, parallele Sitzung bumpte zeitgleich; git pull --rebase ergab zweimal versionCode 1035 -> Bau rot, Berichtigungs-Commit, Neubau (ca. 2 min).",
+          "ort": [
+            "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Zeile 8)"
+          ],
+          "werkzeug": "Bash|PowerShell",
+          "fehler_regex": "muss größer sein als der vorletzte",
+          "auch_ohne_fehlerstatus": true,
+          "pruefung": "Nach 10 Sitzungen kein Bauabbruch 'muss größer sein als der vorletzte' -> wirkt.",
+          "ruecknahme": "Zeile, die mit '| 8 | Versionslog-Eintrag von Hand geschrieben' beginnt, aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
+          "kosten": "kein Dauerkontext, 1 Zeile in Bedarfsdatei"
+        }
+      ],
+      "konsolidiert_2026-12-19": "M60 (doppelter versionCode nach Rebase) eingegliedert: gleiche Ursache, handgeschriebener Eintrag statt eintrag.py. auch_ohne_fehlerstatus, weil der Bauabbruch meist erst beim Lesen des Baulogs (Exit 0) sichtbar wird; vorher zählte M7 ihn nicht (0 F) und M60 schon (1 F am 18.12. 15:55). Mac: vor der Gedächtniszeile (18.12. 17:01) 13 Sitzungen mit Handeinträgen und 1 mit eintrag.py, danach 0 und 12."
     },
     {
       "id": "M8",
@@ -575,7 +597,8 @@
       "beleg": "Sitzung ef033cc3: 2 Fehlaufrufe (ssh $K, git add $F), je ein Wiederholaufruf; zsh zerlegt $VAR nicht",
       "ort": [
         "bugs/desktop/macos-zsh-wortaufteilung.md",
-        "bugs/README.md"
+        "bugs/README.md",
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 17, verweist auf den Almanach)"
       ],
       "werkzeug": "Bash",
       "fehler_regex": "Identity file [^ ]+ -o |(Pfadspezifikation|pathspec) '[^']+ [^']+' (stimmt mit keinen|did not match)",
@@ -587,7 +610,30 @@
       "pruefung": "Nach 10 Mac-Sitzungen: keine Treffer von fehler_regex",
       "ruecknahme": "Almanach-Datei und README-Zeile löschen, Eintrag entfernen",
       "kosten": "keine Pflichtlektüre, nur Bedarfsdatei",
-      "status": "aktiv"
+      "status": "aktiv",
+      "zusammengelegt": [
+        {
+          "id": "M85",
+          "titel": "zsh zerlegt Pfadvariable nicht: git add/commit mit Array statt $F",
+          "datum": "2026-12-19T14:13",
+          "beleg": "Sitzung ee4dc554: git add/commit mit F=\"a b …\" und $F scheiterte (pathspec … stimmt mit keinen Dateien überein), ein Zusatzaufruf",
+          "ort": [
+            "bugs/werkzeuge/git-parallele-sitzungen.md"
+          ],
+          "fehler_regex": "Pfadspezifikation '[^']* [^']*' stimmt mit keinen Dateien|pathspec '[^']* [^']*' did not match",
+          "werkzeug": "Bash",
+          "fehler_am_aufruf": false,
+          "pruefung": "Keine git-Aufrufe mehr mit Leerzeichen-Pfadliste in einem einzigen pathspec",
+          "ruecknahme": "Zeile „| 17 | Pfadliste für `git add`“ in bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
+          "kosten": "eine Almanachzeile, nur bei Bedarf gelesen",
+          "status": "zusammengelegt in M31 (2026-12-19)",
+          "plattform": [
+            "mac",
+            "linux"
+          ]
+        }
+      ],
+      "konsolidiert_2026-12-19": "M85 (19.12., git add/commit mit $F) eingegliedert: gleiche Ursache wie M31 (zsh ohne SH_WORD_SPLIT), seine Regex ist in der von M31 enthalten. plattform bleibt mac: Der Server führt das Bash-Werkzeug in bash aus (PRUEFRUNDEN.md), dort wird zerlegt. Mac: 3/40 Sitzungen mit Treffer, 0 F."
     },
     {
       "id": "M32",
@@ -1129,22 +1175,6 @@
       ]
     },
     {
-      "id": "M60",
-      "titel": "Versionslog: doppelter versionCode nach Rebase neben paralleler Sitzung",
-      "datum": "2026-12-09T13:28",
-      "status": "aktiv",
-      "beleg": "Sitzung e95ae708 (Jarvis, 09.12.2026): Eintrag von Hand angehängt, parallele Sitzung bumpte zeitgleich; git pull --rebase ergab zweimal versionCode 1035 -> Bau rot, Berichtigungs-Commit, Neubau (ca. 2 min).",
-      "ort": [
-        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Zeile 8)"
-      ],
-      "werkzeug": "Bash|PowerShell",
-      "fehler_regex": "muss größer sein als der vorletzte",
-      "auch_ohne_fehlerstatus": true,
-      "pruefung": "Nach 10 Sitzungen kein Bauabbruch 'muss größer sein als der vorletzte' -> wirkt.",
-      "ruecknahme": "Zeile, die mit '| 8 | Versionslog-Eintrag von Hand geschrieben' beginnt, aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
-      "kosten": "kein Dauerkontext, 1 Zeile in Bedarfsdatei"
-    },
-    {
       "id": "M61",
       "titel": "Write nach git stash/checkout/rebase im Worktree scheitert mit 'modified since read'",
       "datum": "2026-12-09T13:49",
@@ -1158,25 +1188,6 @@
       "ruecknahme": "Zeile '| 9 | `git stash`, `checkout` oder `rebase` im Worktree' in bugs/werkzeuge/git-parallele-sitzungen.md entfernen und M61 aus 'Wirkungsprüfung' streichen",
       "kosten": "1 Zeile in einer Bedarfsdatei, kein Dauer-Kontext",
       "status": "aktiv"
-    },
-    {
-      "id": "M62",
-      "titel": "swiftc meldet 'input file … was modified during the build', obwohl die Datei unverändert ist",
-      "datum": "2026-12-09T14:20",
-      "beleg": "Sitzung 2b9cbfe9 (09.12.2026): JarvisMac build.sh check zweimal rot mit diesem Fehler bei stabiler mtime, erst nach touch der Datei grün; ca. 2 min Agent-Zeit",
-      "ort": [
-        "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23)"
-      ],
-      "werkzeug": "Bash",
-      "fehler_regex": "was modified during the build",
-      "fehler_am_aufruf": true,
-      "pruefung": "Wiederholte Fehlschläge mit 'was modified during the build' je Sitzung zählen; nachher höchstens einer je Sitzung erwartet",
-      "ruecknahme": "Zeile '| 23 | `swiftc`: „input file … was modified during the build“' in bugs/desktop/swift-appkit-kurzcheck.md entfernen und M62 streichen",
-      "kosten": "1 Zeile in einer Bedarfsdatei, kein Dauer-Kontext",
-      "status": "aktiv",
-      "plattform": [
-        "mac"
-      ]
     },
     {
       "id": "M63",
@@ -1530,7 +1541,8 @@
       "datum": "2026-12-19T14:05",
       "beleg": "Sitzung eb3738ef: zwei JarvisMac-Bauten (je ~2,5 min) scheiterten mit 'was modified during the build', weil eine parallele Sitzung per Autostash committete",
       "ort": [
-        "bugs/werkzeuge/git-parallele-sitzungen.md"
+        "bugs/werkzeuge/git-parallele-sitzungen.md",
+        "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23, verweist auf Nr. 16)"
       ],
       "fehler_regex": "was modified during the build",
       "werkzeug": "Bash|PowerShell",
@@ -1543,27 +1555,29 @@
         "mac",
         "windows",
         "linux"
-      ]
-    },
-    {
-      "id": "M85",
-      "titel": "zsh zerlegt Pfadvariable nicht: git add/commit mit Array statt $F",
-      "datum": "2026-12-19T14:13",
-      "beleg": "Sitzung ee4dc554: git add/commit mit F=\"a b …\" und $F scheiterte (pathspec … stimmt mit keinen Dateien überein), ein Zusatzaufruf",
-      "ort": [
-        "bugs/werkzeuge/git-parallele-sitzungen.md"
       ],
-      "fehler_regex": "Pfadspezifikation '[^']* [^']*' stimmt mit keinen Dateien|pathspec '[^']* [^']*' did not match",
-      "werkzeug": "Bash",
-      "fehler_am_aufruf": false,
-      "pruefung": "Keine git-Aufrufe mehr mit Leerzeichen-Pfadliste in einem einzigen pathspec",
-      "ruecknahme": "Zeile „| 17 | Pfadliste für `git add`“ in bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
-      "kosten": "eine Almanachzeile, nur bei Bedarf gelesen",
-      "status": "aktiv",
-      "plattform": [
-        "mac",
-        "linux"
-      ]
+      "zusammengelegt": [
+        {
+          "id": "M62",
+          "titel": "swiftc meldet 'input file … was modified during the build', obwohl die Datei unverändert ist",
+          "datum": "2026-12-09T14:20",
+          "beleg": "Sitzung 2b9cbfe9 (09.12.2026): JarvisMac build.sh check zweimal rot mit diesem Fehler bei stabiler mtime, erst nach touch der Datei grün; ca. 2 min Agent-Zeit",
+          "ort": [
+            "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23)"
+          ],
+          "werkzeug": "Bash",
+          "fehler_regex": "was modified during the build",
+          "fehler_am_aufruf": true,
+          "pruefung": "Wiederholte Fehlschläge mit 'was modified during the build' je Sitzung zählen; nachher höchstens einer je Sitzung erwartet",
+          "ruecknahme": "Zeile '| 23 | `swiftc`: „input file … was modified during the build“' in bugs/desktop/swift-appkit-kurzcheck.md entfernen und M62 streichen",
+          "kosten": "1 Zeile in einer Bedarfsdatei, kein Dauer-Kontext",
+          "status": "zusammengelegt in M84 (2026-12-19)",
+          "plattform": [
+            "mac"
+          ]
+        }
+      ],
+      "konsolidiert_2026-12-19": "Mac: M62 (09.12., gleiche fehler_regex) eingegliedert. Sein Rat „touch, neu bauen“ half nicht: danach 8 F in 6 Sitzungen, Ursache war der fremde Autostash (M84). Kurzcheck Nr. 23 verweist jetzt auf den Worktree-Weg, der build/*.o-Fall bleibt."
     },
     {
       "id": "M86",

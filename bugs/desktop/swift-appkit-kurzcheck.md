@@ -34,7 +34,7 @@
 | 20 | Zweiter Recorder-Start, erste Aufnahme leer | `start()` muss bei laufender Aufnahme werfen, nicht überschreiben | §M2 |
 | 21 | Zweite Spracheingabe löscht die erste | Im Eingabefeld anhängen statt `setText` | §M3 |
 | 22 | Test schreibt in `~/Library/Application Support` | Vorher sichern + Hash-Vergleich; nie fremde Einträge löschen | §M4 |
-| 23 | `swiftc`: „input file … was modified during the build“, Datei unverändert | `touch <datei>`, dann erneut bauen; nicht mehrmals blind wiederholen; betrifft es `build/*.o`, laufen zwei `build.sh` zugleich (gemeinsamer Ordner `JarvisMac/build`): nacheinander bauen | — |
+| 23 | `swiftc`: „input file … was modified during the build“, Datei unverändert | Im gemeinsamen Checkout meist der `pull --rebase --autostash` einer parallelen Sitzung: nicht dort neu bauen, sondern im Worktree (`bugs/werkzeuge/git-parallele-sitzungen.md` Nr. 16, M84); betrifft es `build/*.o`, laufen zwei `build.sh` zugleich (gemeinsamer Ordner `JarvisMac/build`): nacheinander bauen | — |
 
 > **Vor jedem „plattformübergreifend"-Commit:** die andere Plattform WIRKLICH übersetzen.
 > Ein reiner Compile-Check (`swiftc -o /tmp/x <alle Dateien>`) dauert Sekunden und braucht weder
