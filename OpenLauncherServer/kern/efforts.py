@@ -110,7 +110,7 @@ def stufen(anbieter: str, slug_roh: str) -> list:
     if a == "kimi-code-plan-global":
         return ["low", "high", "max"] if slug in KIMI else []
     if a == "google":
-        if slug.startswith(("gemini-4-neon", "gemini-4-hydrogen")):
+        if slug.startswith(("gemini-4-neon", "gemini-helium", "gemini-4-hydrogen")):
             return ["low", "medium", "high", "xhigh"]
         return BREIT
     return _openrouter(slug) if a == "openrouter" else []
