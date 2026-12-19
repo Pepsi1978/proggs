@@ -2753,10 +2753,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Eine neu über Plus eingesprochene Entscheidung, die die Ansicht öffnen soll (gespeichert ist sie schon); null = keine. */
     var entscheidungNeuOffen by mutableStateOf<Long?>(null)
 
+    /** Entscheidungen, deren Kurzsatz die KI gerade aus dem Eingesprochenen erzeugt. */
+    var entscheidungSatzErzeugt by mutableStateOf<Set<Long>>(emptySet()); private set
+
     /**
-     * Mikrofon in Tools → Entscheidungen: Plus ([feld] „entscheidung:neu:<reiter>“) legt eine neue Entscheidung an, „entscheidung:<id>:satz“
-     * bzw. „…:grund“ hängen an Satz bzw. Begründung an. Gespeichert wird hier, nicht in der Ansicht: Kommt die Mitschrift erst nach dem
-     * Schließen an, geht sie trotzdem nicht verloren.
+     * Mikrofon in Tools → Entscheidungen: Plus ([feld] „entscheidung:neu:<reiter>“) legt eine neue Entscheidung an, das ganze Eingesprochene
+     * wird die Begründung, den Entscheidungssatz erzeugt danach die KI ([entscheidungSatzErzeugen]). „entscheidung:<id>:satz“ ersetzt den Satz
+     * durch das Eingesprochene, „…:grund“ hängt an die Begründung an. Gespeichert wird hier, nicht in der Ansicht: Kommt die Mitschrift erst
+     * nach dem Schließen an, geht sie trotzdem nicht verloren.
      */
     fun entscheidungMikrofonTippen(feld: String) {
         val app = getApplication<android.app.Application>()
@@ -2768,14 +2772,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val ergebnis = kotlinx.coroutines.withContext(Dispatchers.IO) {
                     when {
                         feld.startsWith("entscheidung:neu:") ->
-                            de.frank.jarvis.entscheidung.Entscheidungen.anlegen(app, text, reiterId = teile.last().toLongOrNull() ?: de.frank.jarvis.entscheidung.Entscheidungen.gewaehlterReiter.value)
-                        teile.size == 3 && teile[2] == "satz" -> teile[1].toLongOrNull()?.let { de.frank.jarvis.entscheidung.Entscheidungen.satzErgaenzen(app, it, text) }
+                            de.frank.jarvis.entscheidung.Entscheidungen.anlegen(app, "", begruendung = text, reiterId = teile.last().toLongOrNull() ?: de.frank.jarvis.entscheidung.Entscheidungen.gewaehlterReiter.value)
+                        teile.size == 3 && teile[2] == "satz" -> teile[1].toLongOrNull()?.let { de.frank.jarvis.entscheidung.Entscheidungen.satzSetzen(app, it, text) }
                         teile.size == 3 && teile[2] == "grund" -> teile[1].toLongOrNull()?.let { de.frank.jarvis.entscheidung.Entscheidungen.begruendungErgaenzen(app, it, text) }
                         else -> null
                     }
                 }
                 if (ergebnis == null) meldung = "Das Eingesprochene ließ sich nicht speichern (Entscheidung gelöscht oder Speicher voll?)."
-                else if (feld.startsWith("entscheidung:neu:")) entscheidungNeuOffen = ergebnis.id
+                else if (feld.startsWith("entscheidung:neu:")) { entscheidungNeuOffen = ergebnis.id; entscheidungSatzErzeugen(ergebnis.id, text) }
+            }
+        }
+    }
+
+    /**
+     * Erzeugt aus dem eingesprochenen [text] einen knappen Entscheidungssatz in Franks Ich-Form und speichert ihn, solange der Satz
+     * noch leer ist (hat Frank ihn inzwischen selbst getippt oder eingesprochen, bleibt seiner).
+     */
+    fun entscheidungSatzErzeugen(id: Long, text: String) {
+        if (!modellBereit) { meldung = "Für den automatischen Entscheidungssatz bitte zuerst ${zuerstVerbinden()}. Tippe oder sprich den Satz so lange selbst ein."; return }
+        entscheidungSatzErzeugt = entscheidungSatzErzeugt + id
+        viewModelScope.launch {
+            try {
+                val satz = auth.streamChat(ENTSCHEIDUNG_SATZ_KI, listOf(ChatTurn("user", text.trim())), einstellungen.modell, einstellungen.denkstufe)
+                    .trim().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().trim('"', '„', '“', '*').trim()
+                if (satz.length < 2) meldung = "Die KI hat keinen Entscheidungssatz geliefert. Tippe oder sprich ihn bitte selbst ein."
+                else withContext(Dispatchers.IO) { de.frank.jarvis.entscheidung.Entscheidungen.satzWennLeer(getApplication(), id, satz) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logbuch.fehler("Entscheidungssatz erzeugen", e)
+                meldung = "Der Entscheidungssatz ließ sich nicht erzeugen. Tippe oder sprich ihn bitte selbst ein."
+            } finally {
+                entscheidungSatzErzeugt = entscheidungSatzErzeugt - id
             }
         }
     }
@@ -5622,6 +5650,13 @@ private const val ENTSCHEIDUNG_BEGRUENDUNG_KI =
         "lass Füllwörter, Wiederholungen und Selbstkorrekturen weg und fasse Doppeltes zusammen. Behalte jeden inhaltlichen Gedanken, jeden Namen und jede Zahl, " +
         "erfinde nichts hinzu und bewerte die Entscheidung nicht. Fließtext in kurzen Absätzen, ohne Überschriften, ohne Aufzählungszeichen und ohne Markdown. " +
         "Antworte nur mit der fertigen Begründung, ohne Anführungszeichen, Einleitung oder Erklärung."
+
+/** Auftrag an das Modell: aus Franks eingesprochener Entscheidung den kurzen Entscheidungssatz machen. */
+private const val ENTSCHEIDUNG_SATZ_KI =
+    "Frank hat eine Entscheidung eingesprochen, meist ungeordnet und mit Begründung, Hintergründen und Hörfehlern der Spracherkennung. " +
+        "Fasse zusammen, WAS er entschieden hat, in genau einem kurzen, klaren deutschen Satz in seiner Ich-Form, zum Beispiel: " +
+        "„Ich wechsle zum Sommer in die Tagschicht.“ Nur die Entscheidung selbst, keine Begründung, nichts erfunden, nicht bewertet, " +
+        "Namen, Zahlen und Zeitpunkte der Entscheidung behalten. Antworte nur mit diesem einen Satz, ohne Anführungszeichen, Einleitung oder Markdown."
 
 /** Auftrag an das Modell für die KI-Korrektur einer einzelnen Regel. */
 private const val REGEL_KORREKTUR =

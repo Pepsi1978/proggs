@@ -321,7 +321,8 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                                     color = f.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    "Tippe unten rechts auf Plus und sprich deine Entscheidung ein. Danach öffnet sie sich, und du sprichst die Begründung dazu: warum, wieso, welche Hintergründe. " +
+                                    "Tippe unten rechts auf Plus und sprich deine Entscheidung samt Begründung ein: was, warum, welche Hintergründe. Alles Gesagte wird die Begründung, " +
+                                        "Jarvis fasst daraus den Entscheidungssatz in einem Satz zusammen. Beides kannst du danach tippen oder neu einsprechen. " +
                                         "Du kannst Jarvis auch einfach sagen: „Ich habe mich entschieden, … weil …“.",
                                     color = f.textLeise, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp),
                                 )
@@ -366,7 +367,7 @@ fun EntscheidungenBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                     Text(
                         when {
                             nimmtAuf -> "Ich höre zu … tippe zum Speichern"
-                            schreibtMit -> "Entscheidung wird erkannt …"
+                            schreibtMit -> "Entscheidung wird mitgeschrieben …"
                             else -> "Mikrofon startet …"
                         },
                         color = if (nimmtAuf) f.gefahr else f.text, fontSize = 14.sp, fontWeight = FontWeight.Medium,
@@ -525,7 +526,7 @@ private fun EntscheidungKarte(
             Column(Modifier.weight(1f).padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
                 // Der Entscheidungssatz immer vollständig, auch über zwei, drei oder vier Zeilen.
                 Text(
-                    e.satz.ifBlank { "Noch kein Entscheidungssatz – tippen zum Einsprechen" },
+                    e.satz.ifBlank { "Noch kein Entscheidungssatz – tippen zum Bearbeiten" },
                     color = if (e.satz.isBlank()) f.textSchwach else f.text,
                     fontSize = 16.sp,
                     lineHeight = 22.sp,
@@ -547,7 +548,7 @@ private fun EntscheidungKarte(
 
 /**
  * Vollbildansicht einer Entscheidung: oben der Satz, darunter die Begründung; beide bearbeitbar (speichert beim Tippen nach kurzer Ruhe),
- * je mit Mikrofon (hängt das Gesagte an) und kleinem Papierkorb (leert nach „Möchten Sie wirklich löschen?“). An der Begründung der KI-Knopf
+ * je mit Mikrofon (Satz: ersetzt ihn, Begründung: hängt an) und kleinem Papierkorb (leert nach „Möchten Sie wirklich löschen?“). An der Begründung der KI-Knopf
  * (verbessert mit Jarvis' eingestelltem Modell) und „Rückgängig“ (stellt die Fassung vor der KI wieder her).
  */
 @Composable
@@ -563,6 +564,7 @@ private fun EntscheidungDetail(vm: AppViewModel, e: Entscheidung, schliessen: ()
     var grundGespeichert by remember(e.id) { mutableStateOf(e.begruendung) }
     var leerenFrage by remember(e.id) { mutableStateOf<String?>(null) }
     val kiLaeuft = vm.antwortFormuliertFeld == grundFeld
+    val satzKi = e.id in vm.entscheidungSatzErzeugt && e.satz.isBlank()
     val aktuellerSatz by rememberUpdatedState(satz)
     val aktuellerGrund by rememberUpdatedState(grund)
 
@@ -622,12 +624,13 @@ private fun EntscheidungDetail(vm: AppViewModel, e: Entscheidung, schliessen: ()
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             ) {
                 FeldKopf("Entscheidungssatz") { leerenFrage = "satz" }
-                EntTextFeld(satz, { satz = it }, "Was hast du entschieden?", minZeilen = 2, fett = true)
-                EntMikrofon(vm, satzFeld, "Satz einsprechen") { satzSichern(satz) }
+                EntTextFeld(satz, { satz = it }, if (satzKi) "Jarvis fasst deine Entscheidung zusammen …" else "Was hast du entschieden?", minZeilen = 2, fett = true)
+                if (satzKi) Text("Jarvis erzeugt den Entscheidungssatz aus dem Eingesprochenen …", Modifier.padding(top = 6.dp), color = ENT_AKZENT, fontSize = 13.sp)
+                EntMikrofon(vm, satzFeld, "Satz neu einsprechen (ersetzt ihn)") { satzSichern(satz) }
 
                 FeldKopf("Begründung · warum, wieso, Hintergründe") { leerenFrage = "grund" }
                 EntTextFeld(grund, { grund = it }, "Warum hast du dich so entschieden?", minZeilen = 6, nurLesen = kiLaeuft)
-                EntMikrofon(vm, grundFeld, "Begründung einsprechen") { grundSichern(grund) }
+                EntMikrofon(vm, grundFeld, "Begründung einsprechen (wird angehängt)") { grundSichern(grund) }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Knopf(
                         if (kiLaeuft) "KI verbessert …" else "Mit KI verbessern",
@@ -716,7 +719,7 @@ private fun EntTextFeld(wert: String, setze: (String) -> Unit, platzhalter: Stri
     )
 }
 
-/** Rundes Mikrofon unter einem Feld: Tippen startet, nochmal Tippen hängt das Gesagte an (gleiche Transkription wie überall in Jarvis). */
+/** Rundes Mikrofon unter einem Feld: Tippen startet, nochmal Tippen übernimmt das Gesagte (Satz: ersetzt, Begründung: angehängt; gleiche Transkription wie überall in Jarvis). */
 @Composable
 private fun EntMikrofon(vm: AppViewModel, feld: String, beschriftung: String, vorher: () -> Unit) {
     val f = LocalFarben.current

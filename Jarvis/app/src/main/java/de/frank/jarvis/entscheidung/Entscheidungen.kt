@@ -192,9 +192,9 @@ object Entscheidungen {
     fun begruendungErgaenzen(context: Context, id: Long, mehr: String): Entscheidung? =
         schreibe(context, id) { it.copy(begruendung = listOf(it.begruendung.trim(), mehr.trim()).filter { t -> t.isNotEmpty() }.joinToString(" "), begruendungVorKi = null) }
 
-    /** Hängt [mehr] an den Entscheidungssatz an (Diktat in der Detailansicht). */
-    fun satzErgaenzen(context: Context, id: Long, mehr: String): Entscheidung? =
-        schreibe(context, id) { it.copy(satz = listOf(it.satz.trim(), mehr.trim()).filter { t -> t.isNotEmpty() }.joinToString(" ")) }
+    /** KI-Kurzsatz nach dem Einsprechen: nur, solange Frank den Satz nicht inzwischen selbst getippt oder eingesprochen hat. */
+    fun satzWennLeer(context: Context, id: Long, satz: String): Entscheidung? =
+        schreibe(context, id) { if (it.satz.isBlank()) it.copy(satz = satz.trim()) else it }
 
     /**
      * KI-Fassung übernehmen, nur wenn die Begründung noch genau [vorher] ist (sonst bleibt alles, wie es ist, und der Aufrufer meldet es).
