@@ -1,0 +1,28 @@
+{
+ "anspruch": "ebec3adacfcf",
+ "anbieter": "google",
+ "anbieterName": "Google Gemini",
+ "familie": "helium",
+ "familienName": "Gemini Helium",
+ "eingebaut": "",
+ "version": "",
+ "alt": [],
+ "alteNamen": [],
+ "aeltere": [],
+ "neu": "gemini-helium",
+ "name": "Gemini Helium",
+ "quellen": [
+  "OpenRouter: google/gemini-helium",
+  "OpenRouter: google/gemini-helium:batch",
+  "models.dev google: gemini-helium"
+ ],
+ "hinzufuegen": true,
+ "vorbild": "gemini-4-neon",
+ "status": "in_arbeit",
+ "bestaetigt": false,
+ "host": "MacBook-Air-von-Frank",
+ "zeit": "2026-12-19T14:52:45+01:00",
+ "versuch": 1,
+ "modell": "claude-opus-5-5[1m]",
+ "manuell": true
+}
