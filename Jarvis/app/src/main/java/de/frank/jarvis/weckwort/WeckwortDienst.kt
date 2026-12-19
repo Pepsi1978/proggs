@@ -341,6 +341,8 @@ class WeckwortDienst : Service() {
     @Volatile private var ankerSperreBis = 0L
     /** Knapp an der Stimme gescheitert: Wann (elapsedRealtime), damit ein wiederholter Ruf als Nachdruck durchgeht, auch über einen Neustart des Lauschens. */
     @Volatile private var knappUm = 0L
+    /** Wie [knappUm], für „Hey Claude“: der erste knapp abgewiesene kurze Ruf. */
+    @Volatile private var claudeKnappUm = 0L
     /** Lauschte der letzte Durchgang über den Anker? Nur für knappe Logbuch-Einträge beim Wechsel. */
     @Volatile private var zuletztAnker = false
 
@@ -594,13 +596,27 @@ class WeckwortDienst : Service() {
                             Stimmprofil.pruefeStimme(fp, dauer, dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())
                         } else null
                         // Franks Stimmproben stammen aus Rufen der Jarvis-Phrase. Bei „Hey Claude“ liegt er deutlich tiefer (19.12.2026:
-                        // 0,32 bis 0,43 statt Median 0,61 bei Jarvis) und scheiterte so an jedem Ruf. Hier nur klar fremde Stimmen abweisen.
-                        val passt = !mitStimme || (stimme != null && (stimme.ok || stimme.aehnlich >= CLAUDE_STIMM_BODEN))
-                        WeckwortProtokoll.treffer(this, "claude", null, null, if (passt) "gerufen" else "abgewiesen", stimme, mitStimme, claude.letzterTreffer)
+                        // 0,32 bis 0,43 statt Median 0,61 bei Jarvis) und scheiterte so an jedem Ruf. Darum gilt ein kurzer Einzelruf
+                        // (davor ruhig, kein Dauergerede wie im Fernsehen) schon ab [CLAUDE_STIMM_BODEN], und ein zweiter Ruf binnen
+                        // 10 s ab [CLAUDE_NACHDRUCK_BODEN] als Nachdruck. Lange Sprache am Stück braucht die volle Schwelle.
+                        val jetzt = SystemClock.elapsedRealtime()
+                        val kurzerRuf = stimme?.dauer?.let { it <= Stimmprofil.KURZ_RUF_S } == true
+                        val nachdruck = stimme != null && kurzerRuf && stimme.aehnlich >= CLAUDE_NACHDRUCK_BODEN &&
+                            jetzt - claudeKnappUm in NACHDRUCK_ABSTAND_MS..NACHDRUCK_MS
+                        // Angelerntes Profil, aber Sprechermodell nicht geladen: nie ungeprüft durchlassen.
+                        val ohneModell = !mitStimme && Stimmprofil.stimmeAktiv
+                        val passt = !ohneModell && (!mitStimme || (stimme != null &&
+                            (stimme.ok || (stimme.einzelruf && stimme.aehnlich >= CLAUDE_STIMM_BODEN) || nachdruck)))
+                        WeckwortProtokoll.treffer(this, "claude", null, null, if (passt) (if (nachdruck && stimme?.ok != true) "gerufen (Nachdruck)" else "gerufen") else "abgewiesen", stimme, mitStimme, claude.letzterTreffer)
                         if (!passt) {
-                            Logbuch.system("Hey Claude abgewiesen", stimme?.let { "Stimme ${"%.2f".format(it.aehnlich)} unter ${"%.2f".format(CLAUDE_STIMM_BODEN)}" }
-                                ?: "zu wenig Sprache für die Stimmerkennung")
+                            if (stimme != null && kurzerRuf && stimme.aehnlich >= CLAUDE_NACHDRUCK_BODEN && jetzt - claudeKnappUm > NACHDRUCK_MS) claudeKnappUm = jetzt
+                            Logbuch.system("Hey Claude abgewiesen", when {
+                                ohneModell -> "Stimmerkennung nicht geladen"
+                                stimme == null -> "zu wenig Sprache für die Stimmerkennung"
+                                else -> "Stimme ${"%.2f".format(stimme.aehnlich)}, ${if (stimme.einzelruf) "Einzelruf" else "kein Einzelruf"}; nochmal rufen zählt als Nachdruck"
+                            })
                         } else if (an.compareAndSet(true, false)) {
+                            claudeKnappUm = 0L
                             Logbuch.system("Hey Claude erkannt", stimme?.let { "Stimme ${"%.2f".format(it.aehnlich)}" } ?: "ohne Stimmprüfung")
                             bereich.launch { if (lauf === an) claudeRufen() }
                             break
@@ -979,8 +995,10 @@ class WeckwortDienst : Service() {
         private const val VAD_MASKE = 0.3f
         /** Nachdruck: der zweite knappe Einzelruf binnen dieser Zeit, frühestens nach einer Fingerabdruck-Länge (eigener Ton). */
         private const val NACHDRUCK_MS = 10_000L
-        /** „Hey Claude“: Stimmwert, ab dem Frank gilt (sein Profil stammt aus der Jarvis-Phrase, Fremde liegen meist darunter). */
-        private const val CLAUDE_STIMM_BODEN = 0.30f
+        /** „Hey Claude“: Stimmwert, ab dem ein kurzer Einzelruf als Frank gilt (sein Profil stammt aus der Jarvis-Phrase). */
+        private const val CLAUDE_STIMM_BODEN = 0.33f
+        /** „Hey Claude“: zweiter kurzer Ruf binnen [NACHDRUCK_MS] ab diesem Wert (wie „Sehr hoch“ beim Jarvis-Nachdruck). */
+        private const val CLAUDE_NACHDRUCK_BODEN = 0.25f
         private const val NACHDRUCK_ABSTAND_MS = 2_200L // = Länge von TON_WERTE (2,2 s)
         /** Aktivität der letzten 6 s (75 Blöcke); ab Block 28 (2,24 s) zurück liegt sie vor dem Fenster des Fingerabdrucks. */
         private const val AKTIV_BLOECKE = 75
