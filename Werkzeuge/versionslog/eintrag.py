@@ -36,7 +36,14 @@ def main() -> int:
     if len(sys.argv) != 3 or not sys.argv[2].strip():
         print('Aufruf: eintrag.py <App-Ordner> "<Notiz>"', file=sys.stderr)
         return 2
-    datei = pathlib.Path(sys.argv[1]) / "app/src/main/assets/versionslog.json"
+    # App-Ordner auch relativ zu ~/proggs auflösen (Aufruf aus einem Unterordner, etwa „Jarvis“ aus ~/proggs/Jarvis heraus).
+    app = pathlib.Path(sys.argv[1])
+    if not (app / "app/src/main/assets/versionslog.json").is_file() and not app.is_absolute():
+        kandidat = pathlib.Path(__file__).resolve().parents[2] / app
+        if (kandidat / "app/src/main/assets/versionslog.json").is_file():
+            app = kandidat
+    sys.argv[1] = str(app)
+    datei = app / "app/src/main/assets/versionslog.json"
     if not datei.is_file():
         print(f"VERSIONSLOG_FEHLER: {datei} fehlt", file=sys.stderr)
         return 3
