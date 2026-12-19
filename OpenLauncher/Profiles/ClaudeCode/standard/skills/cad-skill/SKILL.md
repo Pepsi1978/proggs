@@ -99,7 +99,7 @@ Das Wichtigste:
 
 - Drucklage: Z nach oben, Unterseite auf Z = 0, größte ebene Fläche aufs Bett.
 - Jedes Maß hat einen Buchstaben, ein Feld und eine Maßlinie am Modell.
-- **Frank misst nur, was nötig ist.** Symmetrische Gegenstücke und alles, was sich ausrechnen lässt, bekommen `aus` und `grund` statt `wert`. Die Seite füllt diese Felder selbst aus und führt sie nach, sobald sich die Grundwerte ändern.
+- **Frank misst nur, was nötig ist.** Erst den Maßplan aus allen Fotos und Ansichten machen (references/modell.md, „Nur die nötigen Maße messen lassen“): Passmaße und Grundmaße messen, Symmetrisches, Berechenbares und nicht Passkritisches mit `aus` und `grund` ableiten. Die Seite zeigt in der Eingabe nur die Messwerte, füllt alle anderen selbst aus und führt sie nach, sobald sich die Grundwerte ändern.
 - Startwerte aus den Fotos schätzen, so gut es geht (Vergleichsgrößen im Bild nutzen). Sie sind als „geschätzt“ markiert, bis Frank sie eingibt.
 - Ab etwa zwölf Maßen jedem Maß eine `gruppe` geben („Grundkörper“, „Bohrung 3“). Die Seite ordnet die Felder dann unter Überschriften, zeigt den Fortschritt und blendet am Modell nur die Linien der gewählten Gruppe ein. So bleiben auch 50 Maße übersichtlich.
 

@@ -26,7 +26,16 @@ export function linien(m) { … }      // gibt die Maßlinien zurück
 
 ### Nur die nötigen Maße messen lassen
 
-Frank misst nur, was sich nicht anders ergibt. Vor dem Schreiben der Liste drei Fragen stellen:
+Frank misst nur, was sich nicht anders ergibt. **Maßplan zuerst (Pflicht, vor dem Schreiben von `modell.mjs`):** Leg alle Fotos nebeneinander (vorn, hinten, Seiten, oben, unten, schräg) und liste jede Kante, jede Bohrung, jeden Abstand und jedes Längenverhältnis, das die Form bestimmt. Ordne jedes Maß genau einer Art zu und schreib sie als Kommentar über `masse` in `modell.mjs`:
+
+- **messen** (`wert`): Passmaße, die an ein Gegenstück, eine Schraube, eine Wand oder ein Gerät passen müssen, und Grundmaße, aus denen alles andere folgt (meist Länge, Breite, Höhe). Passmaße nie aus Fotoverhältnissen schätzen, sie werden immer gemessen; ein Foto liefert keine Millimeter.
+- **Symmetrie** (`aus`): Gegenstück, das eine andere Ansicht als gleich zeigt. Erst als symmetrisch werten, wenn mindestens zwei Ansichten es bestätigen; sonst Frank in den Rückfragen fragen.
+- **Rechnung** (`aus`): eindeutig aus gemessenen Maßen bestimmbar (Summe, Differenz, Mitte, Innen = Außen − 2 · Wand, Lochabstand bei gleichmäßiger Teilung).
+- **Verhältnis aus den Fotos** (`aus`): nicht passkritisch und nicht messbar (Rundungen, Wölbungen, Fasen, Übergänge), aus der Ansicht abgelesen, in der es am geradesten zu sehen ist, als Anteil eines gemessenen Maßes.
+
+Ziel: so wenige Messwerte wie möglich, aber jedes Maß, das für die Passgenauigkeit zählt und sich nicht eindeutig ableiten lässt, bleibt ein Messwert. Die Seite zeigt Frank in der Eingabe nur die Messwerte; berechnete Maße füllt sie selbst aus und blendet sie nur auf Wunsch ein. `pruefen.mjs` meldet gleiche Startwerte und Spiegelsymmetrie als Hinweis auf übersehene Ableitungen.
+
+Für die Zuordnung diese Fragen stellen:
 
 1. **Symmetrie:** Ist das Teil links/rechts, vorn/hinten oder rundum gleich? Dann nur eine Seite als `wert`, das Gegenstück als `aus: (m) => m.E, grund: "Symmetrie zu E"`. Gebaut wird mit `H.symX`, `H.symY`, `H.symXY`, `H.kreismuster`.
 2. **Rechnung:** Ergibt sich ein Maß aus anderen (Restbreite, Lochabstand, Innenmaß aus Außenmaß und Wand)? Dann `aus: (m) => m.A - 2 * m.D, grund: "A − 2 · D"`.

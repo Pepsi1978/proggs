@@ -292,6 +292,11 @@ renderer.domElement.addEventListener("pointerup", (e) => {
       $("nurOffene").checked = false;
       $("masse").classList.remove("nur-offene");
     }
+    // Ein berechnetes Maß, auf dessen Buchstaben Frank am Modell klickt, wird zum Nachsehen eingeblendet.
+    if (feld.closest(".zeile").offsetParent === null) {
+      $("masse").classList.add("berechnete");
+      uebersichtAktualisieren();
+    }
     feld.scrollIntoView({ block: "center", behavior: "smooth" });
     feld.focus({ preventScroll: true });
     feld.select?.();
@@ -301,6 +306,10 @@ for (const knopf of document.querySelectorAll("#ansichtsknoepfe button")) knopf.
 $("linienArt").addEventListener("change", () => {
   z.linienArtGewaehlt = true;
   hervorheben(z.aktiv);
+});
+$("berechneteZeigen").addEventListener("click", () => {
+  $("masse").classList.toggle("berechnete");
+  uebersichtAktualisieren();
 });
 $("nurOffene").addEventListener("change", () => $("masse").classList.toggle("nur-offene", $("nurOffene").checked));
 
@@ -321,7 +330,7 @@ function formularBauen() {
   const berechnet = masse.length - zuMessen;
   $("massErklaerung").textContent =
     berechnet > 0
-      ? `${zuMessen} ${zuMessen === 1 ? "Maß" : "Maße"} selbst messen. ${berechnet} ${berechnet === 1 ? "weiteres ergibt" : "weitere ergeben"} sich daraus und ${berechnet === 1 ? "wird" : "werden"} automatisch ausgefüllt.`
+      ? `Nur ${zuMessen} ${zuMessen === 1 ? "Maß" : "Maße"} selbst messen. ${berechnet} ${berechnet === 1 ? "weiteres ergibt" : "weitere ergeben"} sich daraus (Symmetrie, Rechnung, Fotos) und ${berechnet === 1 ? "wird" : "werden"} automatisch berechnet.`
       : `${zuMessen} ${zuMessen === 1 ? "Maß" : "Maße"} messen und eintragen. Die Buchstaben stehen am Modell.`;
   box.classList.toggle("viele", masse.length > 16);
   $("uebersicht").hidden = masse.length <= 10;
@@ -456,8 +465,17 @@ function uebersichtAktualisieren() {
   const zuMessen = zeilen.filter((e) => !e.classList.contains("abgeleitet"));
   const fertig = zuMessen.filter((e) => e.classList.contains("erledigt")).length;
   $("fortschritt").textContent = `${fertig} von ${zuMessen.length} eingetragen${zeilen.length > zuMessen.length ? ` · ${zeilen.length - zuMessen.length} berechnet` : ""}`;
+  // Berechnete Maße stehen nicht in der Eingabe; ein Knopf blendet sie zum Nachsehen oder Selbstmessen ein.
+  const anzahlBerechnet = zeilen.length - zuMessen.length;
+  const knopf = $("berechneteZeigen");
+  knopf.hidden = anzahlBerechnet === 0;
+  const offen = $("masse").classList.contains("berechnete");
+  knopf.textContent = offen
+    ? "berechnete Maße ausblenden"
+    : `${anzahlBerechnet} ${anzahlBerechnet === 1 ? "berechnetes Maß" : "berechnete Maße"} zeigen (nur zum Nachsehen oder Selbstmessen)`;
   for (const d of document.querySelectorAll("#masse details.gruppe")) {
     const eigene = [...d.querySelectorAll(".zeile")].filter((e) => !e.classList.contains("abgeleitet"));
+    d.classList.toggle("nur-berechnet", eigene.length === 0);
     const erledigt = eigene.filter((e) => e.classList.contains("erledigt")).length;
     const zaehler = d.querySelector(".zaehler");
     zaehler.textContent = eigene.length ? `${erledigt} von ${eigene.length}` : "berechnet";

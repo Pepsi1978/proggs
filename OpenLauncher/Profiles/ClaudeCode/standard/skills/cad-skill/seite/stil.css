@@ -204,3 +204,8 @@ footer {
 .wahl.gewaehlt button { font-weight: 600; }
 .wahl input { width: 4.6em; font: inherit; color: var(--text); background: var(--feld); border: 1px solid var(--linie); border-radius: 6px; padding: 4px 6px; text-align: right; }
 .wahl span { color: var(--leise); }
+
+/* Nur die Maße, die Frank selbst messen muss, stehen in der Liste; berechnete erst auf Wunsch. */
+#masse:not(.berechnete) .zeile.abgeleitet { display: none; }
+#masse:not(.berechnete) details.gruppe.nur-berechnet { display: none; }
+button.leise { margin-top: 6px; font: inherit; font-size: 0.88rem; color: var(--mass); background: none; border: 0; padding: 4px 0; cursor: pointer; text-decoration: underline; }
