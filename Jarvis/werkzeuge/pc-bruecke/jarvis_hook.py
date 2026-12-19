@@ -854,13 +854,13 @@ def auftrag_rahmen(anzahl: int, teile: str, vorspann: str = "") -> str:
             f"Installation, war sie in dieser Sitzung schon, ohne erneute Review- oder Tablet-Frage, die Tablet-Wahl gilt weiter; erst danach einmal "
             f"bauen und installieren) und melde "
             f"{melde_weg()}. "
-            f"{'Ist er unklar, entscheide selbst sinnvoll und nenne das in der Meldung (Rückfragen gehen in dieser Sitzung nicht). ' if FREMDE_CLI == 'antigravity' else 'Ist er unklar, frag mit ' + ('dem Werkzeug question' if FREMDE_CLI else 'AskUserQuestion') + '. '}"
+            f"{'Ist er unklar, entscheide selbst sinnvoll und nenne das in der Meldung (Rückfragen gehen in dieser Sitzung nicht). ' if FREMDE_CLI in ('antigravity', 'codex') else 'Ist er unklar, frag mit ' + ('dem Werkzeug question' if FREMDE_CLI else 'AskUserQuestion') + '. '}"
             f"{ZITAT_ANWEISUNG}\n\n{teile}")
 
 
 def melde_weg() -> str:
-    """Wie die Sitzung ihre Fertig-Meldung schickt: Antigravity (agy) und der Server kennen programmier_fortschritt nicht."""
-    if FREMDE_CLI == "antigravity":
+    """Wie die Sitzung ihre Fertig-Meldung schickt: Antigravity (agy), Codex (jarvis_codex_warter.py) und der Server kennen programmier_fortschritt nicht."""
+    if FREMDE_CLI in ("antigravity", "codex"):
         return f'mit {"python" if os.name == "nt" else "python3"} "{Path(__file__).resolve()}" melde fertig "<Sätze>"'
     return "mit jarvis_hook.py melde fertig" if os.environ.get("JARVIS_SERVER") else "stand=fertig mit programmier_fortschritt"
 

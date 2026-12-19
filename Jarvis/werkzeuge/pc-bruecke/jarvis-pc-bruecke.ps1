@@ -509,6 +509,7 @@ Raeume-Auf
 $pause = 2
 # Am PC direkt gestartete Claude-Code-Sitzungen ohne Hooks liest jarvis_lokal.py für Jarvis mit (eigener Prozess, endet nach Sekunden).
 $scanner = (Join-Path $proggs 'Jarvis\werkzeuge\pc-bruecke\jarvis_lokal.py')
+$codexWaechter = (Join-Path $proggs 'Jarvis\werkzeuge\pc-bruecke\jarvis_codex_warter.py')
 $letzterScan = [DateTime]::MinValue
 # Victron-Anlage (Batterie, Laderegler) per Bluetooth: jede Minute ein kurzer Scan, der Stand geht an den Relay (jarvis_victron.py).
 $victron = (Join-Path $proggs 'Jarvis\werkzeuge\pc-bruecke\jarvis_victron.py')
@@ -522,6 +523,9 @@ while ($true) {
             $letzterScan = Get-Date
             try { Start-Process -FilePath 'python' -ArgumentList @("`"$scanner`"", 'scan') -WindowStyle Hidden | Out-Null }
             catch { Schreib "Scanner nicht gestartet: $($_.Exception.Message)" }
+            # Nachträge für Codex-Sitzungen (ohne Hooks): ein Wächter je Rechner, ein zweiter Start endet sofort (jarvis_codex_warter.py).
+            try { Start-Process -FilePath 'python' -ArgumentList @("`"$codexWaechter`"", 'waechter') -WindowStyle Hidden | Out-Null }
+            catch { Schreib "Codex-Wächter nicht gestartet: $($_.Exception.Message)" }
         }
         if (((Get-Date) - $letzterVictron).TotalSeconds -ge 60 -and (Test-Path -LiteralPath (Join-Path $env:USERPROFILE 'SK\Victron\victron.json'))) {
             $letzterVictron = Get-Date

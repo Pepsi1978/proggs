@@ -3600,12 +3600,13 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 "${frei.beschreibung()}. " + when (frei.cli) {
                     CLI_CLAUDE -> "Sie ist in der Claude-App unter Code zu sehen; Schritte und Rückfragen laufen über Jarvis."
                     CLI_OPENCODE -> "Schritte, Rückfragen und Nachträge laufen wie bei Claude Code über Jarvis."
+                    CLI_CODEX -> "Sie meldet ihre Schritte selbst; Nachträge kommen über Jarvis hinein, Rückfragen gehen dort nicht."
                     else -> "Sie meldet ihre Schritte selbst; Rückfragen und Nachträge gehen dort nicht."
                 })
             else if (openCode) Start("", "Die Sitzung „Jarvis: $app (Sol 6.2, OpenCode)“ läuft auf $rechner im OpenCode CLI mit Sol 6.2 (Minimalprofil, Schnellmodus, Effort High). " +
                 "Schritte, Rückfragen und Nachträge laufen wie bei Claude Code über Jarvis; meist kommt die App danach per WLAN aufs Handy.")
             else if (sol) Start("", "Die Sitzung „Jarvis: $app (Sol 6.2)“ läuft auf $rechner im Codex CLI mit Sol 6.2 (Minimalprofil, Schnellmodus, Effort High). " +
-                "Sie meldet ihre Schritte selbst; Rückfragen und Nachträge gehen dort nicht.")
+                "Sie meldet ihre Schritte selbst; Nachträge kommen über Jarvis hinein, Rückfragen gehen dort nicht.")
             else Start("", "Die Sitzung „Jarvis: $app“ läuft auf $rechner und ist in der Claude-App unter Code zu sehen. " +
                 "Meist dauert es wenige Minuten, dann wird die App per WLAN installiert.")
         }

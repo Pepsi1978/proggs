@@ -23,6 +23,8 @@ Programmier-CLI aufräumen: Auf Franks Ja (Mac-Zentrale) oder geplant (Schalter 
 ~/Library/Application Support/JarvisPcBruecke/cli-aufraeumen.json) beendet jarvis_cli_aufraeumen.py nur eindeutig seit mehr als
 einer Stunde inaktive CLI-Sitzungen; Stand und Liste gehen mit POST /pc/updatezentrale („cli“) ans Handy.
 Tenda: Einmal je Stunde Funkwerte, Modus und Ping des Heimanschlusses (jarvis_tenda.py, POST /pc/tenda); Aufträge des Handys über /pc/mac-befehl.
+Codex-Nachträge: Alle 30 s stößt die Brücke jarvis_codex_warter.py waechter an (einer je Rechner); er gibt Nachträge in laufende
+Codex-Sitzungen von Jarvis-Aufträgen und meldet sie bei beendeten Sitzungen als nicht zustellbar.
 Jarvis Mac OS: Ein eigener Faden fragt /pc/mac-befehl ab und startet die Mac-App, wenn das Handy es verlangt oder Post für sie hat.
 Protokoll: ~/Library/Logs/JarvisPcBruecke/bruecke.log
 """
@@ -1079,6 +1081,7 @@ def main() -> int:
     pause = 2
     # Am Mac direkt gestartete Claude-Code-Sitzungen ohne Hooks liest jarvis_lokal.py für Jarvis mit (eigener Prozess).
     scanner = Path(__file__).resolve().with_name("jarvis_lokal.py")
+    codex_waechter = Path(__file__).resolve().with_name("jarvis_codex_warter.py")
     letzter_scan = 0.0
     # Neue Fassung (git pull): beenden, launchd (KeepAlive) startet die neue.
     eigener_stand = Path(__file__).stat().st_mtime
@@ -1098,6 +1101,12 @@ def main() -> int:
                                      stderr=subprocess.DEVNULL)
                 except Exception as fehler:
                     schreib(f"Scanner nicht gestartet: {fehler}")
+                # Nachträge für Codex-Sitzungen (ohne Hooks): ein Wächter je Rechner, ein zweiter Start endet sofort.
+                try:
+                    subprocess.Popen([sys.executable, str(codex_waechter), "waechter"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=True)
+                except Exception as fehler:
+                    schreib(f"Codex-Wächter nicht gestartet: {fehler}")
             zugang = lies_zugang()
             pruefe_anmeldung_nebenher()
             code, roh = rufe(f"https://{zugang['host']}/pc/auftrag", zugang["token"], 40)
