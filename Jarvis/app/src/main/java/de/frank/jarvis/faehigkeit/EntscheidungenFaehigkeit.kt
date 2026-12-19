@@ -110,6 +110,7 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
                 "loeschen" to text("„ja“ = ganze Entscheidung löschen.", listOf("ja")),
             ),
             nurLesen = false,
+            loeschend = true,
             taetigkeit = "ändert eine Entscheidung",
         ) { a ->
             val (e, fehler) = finde(a)
@@ -118,56 +119,72 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
                 Entscheidungen.loeschen(context, e.id) ?: return@Werkzeug Ergebnis("Das Löschen hat nicht geklappt.", fehler = true)
                 return@Werkzeug Ergebnis("Gelöscht: „${e.satz}“. Sag Frank das kurz.")
             }
-            var neu: Entscheidung = e
             val zielReiter = textAus(a, "reiter")?.let {
                 Entscheidungen.reiterFinden(it) ?: return@Werkzeug Ergebnis("Einen Reiter „$it“ gibt es unter Entscheidungen nicht; nichts geändert. Vorhanden: ${namen()}. Frag Frank oder lege ihn erst mit entscheidung_reiter_anlegen an.", fehler = true)
             }
-            val platzAngabe = textAus(a, "platz")
-            val platz = platzAngabe?.let { p ->
+            val platz = textAus(a, "platz")?.let { p ->
                 when (Entscheidungen.normiert(p)) {
                     "oben", "ganzoben", "anfang", "erste", "erster" -> 1
                     "unten", "ganzunten", "ende", "letzte", "letzter" -> Int.MAX_VALUE
                     else -> p.filter(Char::isDigit).toIntOrNull()?.takeIf { it >= 1 }
                 } ?: return@Werkzeug Ergebnis("Nichts geändert: „$p“ ist kein Platz. Gib eine Zahl ab 1, „oben“ oder „unten“ an.", fehler = true)
             }
-            when (textAus(a, "leeren")) {
-                "satz" -> neu = Entscheidungen.satzSetzen(context, e.id, "") ?: return@Werkzeug Ergebnis("Der Satz ließ sich nicht leeren.", fehler = true)
-                "begruendung" -> neu = Entscheidungen.begruendungLeeren(context, e.id) ?: return@Werkzeug Ergebnis("Die Begründung ließ sich nicht leeren.", fehler = true)
-                null -> Unit
-                else -> return@Werkzeug Ergebnis("Nichts geändert: leeren kennt nur „satz“ oder „begruendung“.", fehler = true)
+            val leeren = textAus(a, "leeren")
+            if (leeren != null && leeren != "satz" && leeren != "begruendung") return@Werkzeug Ergebnis("Nichts geändert: leeren kennt nur „satz“ oder „begruendung“.", fehler = true)
+            val rueck = textAus(a, "rueckgaengig") == "ja"
+            val verbessert = textAus(a, "begruendung_verbessert")
+            val satzNeu = textAus(a, "satz")
+            val grundNeu = textAus(a, "begruendung")
+            val grundMehr = textAus(a, "begruendung_ergaenzen")
+            // Alle Prüfungen vor dem ersten Schreiben, damit ein Fehler nie eine halb gespeicherte Änderung verschweigt.
+            if (listOf(leeren == "begruendung", rueck, verbessert != null, grundNeu != null || grundMehr != null).count { it } > 1)
+                return@Werkzeug Ergebnis("Nichts geändert: Leeren, Rückgängig, Verbessern und neue Begründung schließen einander aus. Rufe das Werkzeug je Änderung der Begründung einzeln auf.", fehler = true)
+            if (leeren == "satz" && satzNeu != null) return@Werkzeug Ergebnis("Nichts geändert: Den Satz gleichzeitig leeren und neu setzen geht nicht; nimm nur satz.", fehler = true)
+            val frisch = Entscheidungen.finde(context, e.id) ?: e
+            if (rueck && frisch.begruendungVorKi == null) return@Werkzeug Ergebnis("Es gibt keine KI-Fassung, die sich rückgängig machen ließe; nichts geändert.", fehler = true, keineAenderung = true)
+            if (verbessert != null && frisch.begruendung.isBlank()) return@Werkzeug Ergebnis("Nichts geändert: Die Entscheidung hat noch keine Begründung zum Verbessern; nimm dafür begruendung.", fehler = true)
+
+            var neu: Entscheidung = e
+            val erledigt = mutableListOf<String>()
+            fun abbruch(grund: String) = Ergebnis(grund + (if (erledigt.isEmpty()) " Nichts geändert." else " Bereits gespeichert: ${erledigt.joinToString(", ")}. Sag Frank beides."), fehler = true)
+            when (leeren) {
+                "satz" -> { neu = Entscheidungen.satzSetzen(context, e.id, "") ?: return@Werkzeug abbruch("Der Satz ließ sich nicht leeren."); erledigt += "Satz geleert" }
+                "begruendung" -> { neu = Entscheidungen.begruendungLeeren(context, e.id) ?: return@Werkzeug abbruch("Die Begründung ließ sich nicht leeren."); erledigt += "Begründung geleert" }
             }
-            if (textAus(a, "rueckgaengig") == "ja") {
-                if (Entscheidungen.finde(context, e.id)?.begruendungVorKi == null) return@Werkzeug Ergebnis("Es gibt keine KI-Fassung, die sich rückgängig machen ließe; nichts geändert.", fehler = true, keineAenderung = true)
-                neu = Entscheidungen.kiRueckgaengig(context, e.id) ?: return@Werkzeug Ergebnis("Das Rückgängigmachen hat nicht geklappt.", fehler = true)
+            if (rueck) {
+                val original = frisch.begruendungVorKi.orEmpty().trim()
+                val r = Entscheidungen.kiRueckgaengig(context, e.id) ?: return@Werkzeug abbruch("Das Rückgängigmachen hat nicht geklappt.")
+                if (r.begruendungVorKi != null || r.begruendung.trim() != original) return@Werkzeug abbruch("Die Begründung wurde inzwischen auf einem anderen Gerät geändert; Rückgängig wurde nicht ausgeführt. Lies sie mit entscheidungen_lesen neu.")
+                neu = r; erledigt += "Begründung vor der KI-Verbesserung wiederhergestellt"
             }
-            textAus(a, "begruendung_verbessert")?.let { fassung ->
-                val vorher = Entscheidungen.finde(context, e.id)?.begruendung.orEmpty()
-                if (vorher.isBlank()) return@Werkzeug Ergebnis("Nichts geändert: Die Entscheidung hat noch keine Begründung zum Verbessern; nimm dafür begruendung.", fehler = true)
-                if (fassung.trim() != vorher.trim()) {
-                    neu = Entscheidungen.kiFassungSetzen(context, e.id, vorher, fassung) ?: return@Werkzeug Ergebnis("Die verbesserte Begründung ließ sich nicht speichern.", fehler = true)
+            var hinweis = ""
+            verbessert?.let { fassung ->
+                if (fassung.trim() == frisch.begruendung.trim()) hinweis += " Die Begründung entsprach schon genau dieser Fassung."
+                else {
+                    val r = Entscheidungen.kiFassungSetzen(context, e.id, frisch.begruendung, fassung) ?: return@Werkzeug abbruch("Die verbesserte Begründung ließ sich nicht speichern.")
+                    if (r.begruendung.trim() != fassung.trim()) return@Werkzeug abbruch("Die Begründung wurde inzwischen geändert; die verbesserte Fassung wurde verworfen. Lies sie mit entscheidungen_lesen neu und verbessere erneut.")
+                    neu = r; erledigt += "verbesserte Begründung (Original bleibt für Rückgängig)"
                 }
             }
-            textAus(a, "satz")?.let { neu = Entscheidungen.satzSetzen(context, e.id, it) ?: return@Werkzeug Ergebnis("Der Satz ließ sich nicht speichern.", fehler = true) }
-            textAus(a, "begruendung")?.let { neu = Entscheidungen.begruendungSetzen(context, e.id, it) ?: return@Werkzeug Ergebnis("Die Begründung ließ sich nicht speichern.", fehler = true) }
-            textAus(a, "begruendung_ergaenzen")?.let { mehr ->
-                neu = Entscheidungen.begruendungErgaenzen(context, e.id, mehr)
-                    ?: return@Werkzeug Ergebnis("Die Begründung ließ sich nicht speichern.", fehler = true)
-            }
-            var bewegt = ""
+            satzNeu?.let { neu = Entscheidungen.satzSetzen(context, e.id, it) ?: return@Werkzeug abbruch("Der Satz ließ sich nicht speichern."); erledigt += "neuer Satz" }
+            grundNeu?.let { neu = Entscheidungen.begruendungSetzen(context, e.id, it) ?: return@Werkzeug abbruch("Die Begründung ließ sich nicht speichern."); erledigt += "neue Begründung" }
+            grundMehr?.let { neu = Entscheidungen.begruendungErgaenzen(context, e.id, it) ?: return@Werkzeug abbruch("Die Begründung ließ sich nicht ergänzen."); erledigt += "Begründung ergänzt" }
             zielReiter?.let { r ->
-                if (Entscheidungen.effektiverReiter(neu) == r.id) bewegt += " Sie stand schon im Reiter „${r.name}“."
+                if (Entscheidungen.effektiverReiter(neu) == r.id) hinweis += " Sie stand schon im Reiter „${r.name}“."
                 else {
-                    neu = Entscheidungen.verschieben(context, e.id, r.id) ?: return@Werkzeug Ergebnis("Das Verschieben hat nicht geklappt.", fehler = true)
-                    bewegt += " Verschoben in den Reiter „${r.name}“ (dort unten angehängt)."
+                    val v = Entscheidungen.verschieben(context, e.id, r.id) ?: return@Werkzeug abbruch("Das Verschieben hat nicht geklappt.")
+                    if (Entscheidungen.effektiverReiter(v) != r.id) return@Werkzeug abbruch("Das Verschieben hat nicht geklappt: Den Reiter „${r.name}“ gibt es inzwischen nicht mehr. Vorhanden: ${namen()}.")
+                    neu = v; erledigt += "verschoben in den Reiter „${r.name}“ (dort unten angehängt)"
                 }
             }
             platz?.let { p ->
-                neu = Entscheidungen.anPlatz(context, e.id, p) ?: return@Werkzeug Ergebnis("Das Umsortieren hat nicht geklappt.", fehler = true)
+                neu = Entscheidungen.anPlatz(context, e.id, p) ?: return@Werkzeug abbruch("Das Umsortieren hat nicht geklappt.")
                 val liste = Entscheidungen.imReiter(Entscheidungen.effektiverReiter(neu))
-                bewegt += " Jetzt Platz ${liste.indexOfFirst { it.id == e.id } + 1} von ${liste.size} im Reiter."
+                hinweis += " Jetzt Platz ${liste.indexOfFirst { it.id == e.id } + 1} von ${liste.size} im Reiter."
             }
-            if (neu === e && bewegt.isEmpty()) return@Werkzeug Ergebnis("Nichts geändert: Es fehlte, was geändert werden soll.", fehler = true, keineAenderung = true)
-            Ergebnis("Gespeichert: ${zeile(neu)}.$bewegt Bestätige Frank kurz.")
+            if (erledigt.isEmpty() && hinweis.isEmpty() && satzNeu == null && grundNeu == null)
+                return@Werkzeug Ergebnis("Nichts geändert: Es fehlte, was geändert werden soll.", fehler = true, keineAenderung = true)
+            Ergebnis("Gespeichert: ${zeile(neu)}." + (if (erledigt.isEmpty()) "" else " Geändert: ${erledigt.joinToString(", ")}.") + "$hinweis Bestätige Frank kurz.")
         },
         Werkzeug(
             name = "entscheidung_reiter_umbenennen",
@@ -222,26 +239,31 @@ class EntscheidungenFaehigkeit(private val context: Context) : Faehigkeit {
             name = "entscheidung_reiter_loeschen",
             titel = "Entscheidungs-Reiter löschen",
             beschreibung = "Jarvis: löscht einen Reiter unter Tools → Entscheidungen samt allen Entscheidungen darin (nicht wiederherstellbar), nur auf Franks ausdrücklichen Wunsch. " +
-                "Enthält er Entscheidungen, meldet das Werkzeug zuerst ihre Zahl: Frank das sagen, nachfragen und erst nach seinem Ja mit bestaetigt = ja erneut aufrufen. " +
+                "Enthält er Entscheidungen, meldet der erste Aufruf (ohne bestaetigt) ihre Zahl: Frank das sagen, nachfragen und erst nach seinem Ja mit bestaetigt = ja und genau dieser anzahl erneut aufrufen. " +
                 "Einzelne Entscheidungen vorher retten → entscheidung_aendern mit reiter. Der letzte Reiter bleibt immer.",
             schema = schema(
                 "reiter" to text("Name des Reiters, der gelöscht werden soll."),
                 "bestaetigt" to text("„ja“, nachdem Frank das Löschen samt der genannten Entscheidungen bestätigt hat.", listOf("ja")),
+                "anzahl" to text("Die Zahl der Entscheidungen, die der erste Aufruf genannt und Frank bestätigt hat."),
                 pflicht = listOf("reiter"),
             ),
             nurLesen = false,
+            loeschend = true,
             taetigkeit = "löscht einen Entscheidungs-Reiter",
         ) { a ->
             Entscheidungen.sicher(context)
             val angabe = textAus(a, "reiter") ?: return@Werkzeug Ergebnis("Nichts gelöscht: Es fehlt, welcher Reiter. Vorhanden: ${namen()}.", fehler = true)
+            // Wiederholter Aufruf nach verlorener Antwort: der Reiter ist schon weg, das ist kein Fehler.
             val r = Entscheidungen.reiterFinden(angabe)
-                ?: return@Werkzeug Ergebnis("Einen Reiter „$angabe“ gibt es unter Entscheidungen nicht (mehr); nichts gelöscht. Vorhanden: ${namen()}.", fehler = true, keineAenderung = true)
+                ?: return@Werkzeug Ergebnis("Einen Reiter „$angabe“ gibt es unter Entscheidungen nicht (mehr); nichts weiter zu tun. Vorhanden: ${namen()}. Hast du ihn eben gelöscht, ist das erledigt; sonst frag Frank, welchen er meint.", keineAenderung = true)
             if (Entscheidungen.reiter.value.size <= 1) return@Werkzeug Ergebnis("Nichts gelöscht: „${r.name}“ ist der letzte Reiter und bleibt. Umbenennen geht mit entscheidung_reiter_umbenennen.", fehler = true)
             val darin = Entscheidungen.imReiter(r.id)
-            if (darin.isNotEmpty() && textAus(a, "bestaetigt") != "ja") return@Werkzeug Ergebnis(
-                "Noch nichts gelöscht: Im Reiter „${r.name}“ stehen ${darin.size} Entscheidung(en), die mit gelöscht würden und sich nicht wiederherstellen lassen:\n" +
+            val bestaetigteAnzahl = textAus(a, "anzahl")?.filter(Char::isDigit)?.toIntOrNull()
+            if (darin.isNotEmpty() && (textAus(a, "bestaetigt") != "ja" || bestaetigteAnzahl != darin.size)) return@Werkzeug Ergebnis(
+                (if (textAus(a, "bestaetigt") == "ja" && bestaetigteAnzahl != null) "Noch nichts gelöscht: Inzwischen stehen ${darin.size} statt $bestaetigteAnzahl Entscheidung(en) im Reiter „${r.name}“. " else "Noch nichts gelöscht: ") +
+                    "Im Reiter „${r.name}“ stehen ${darin.size} Entscheidung(en), die mit gelöscht würden und sich nicht wiederherstellen lassen:\n" +
                     darin.take(10).joinToString("\n") { "- " + zeile(it) } +
-                    "\nFrag Frank, ob er den Reiter samt diesen Entscheidungen wirklich löschen will (oder sie vorher verschieben). Erst nach seinem Ja mit bestaetigt = ja erneut aufrufen.",
+                    "\nFrag Frank, ob er den Reiter samt diesen ${darin.size} Entscheidungen wirklich löschen will (oder sie vorher verschieben). Erst nach seinem Ja mit bestaetigt = ja und anzahl = ${darin.size} erneut aufrufen.",
                 keineAenderung = true,
             )
             if (!Entscheidungen.reiterLoeschen(context, r.id)) return@Werkzeug Ergebnis("Das Löschen des Reiters „${r.name}“ hat nicht geklappt.", fehler = true)
