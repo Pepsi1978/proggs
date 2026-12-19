@@ -627,6 +627,12 @@ private fun EntscheidungDetail(vm: AppViewModel, e: Entscheidung, schliessen: ()
                 EntTextFeld(satz, { satz = it }, if (satzKi) "Jarvis fasst deine Entscheidung zusammen …" else "Was hast du entschieden?", minZeilen = 2, fett = true)
                 if (satzKi) Text("Jarvis erzeugt den Entscheidungssatz aus dem Eingesprochenen …", Modifier.padding(top = 6.dp), color = ENT_AKZENT, fontSize = 13.sp)
                 EntMikrofon(vm, satzFeld, "Satz neu einsprechen (ersetzt ihn)") { satzSichern(satz) }
+                if (satz.isBlank() && grund.isNotBlank() && !satzKi) {
+                    Knopf("Satz per KI aus der Begründung", Modifier.fillMaxWidth().padding(top = 10.dp), icon = Icons.Rounded.AutoAwesome, farbe = ENT_AKZENT) {
+                        grundSichern(grund)
+                        vm.entscheidungSatzErzeugen(e.id, grund)
+                    }
+                }
 
                 FeldKopf("Begründung · warum, wieso, Hintergründe") { leerenFrage = "grund" }
                 EntTextFeld(grund, { grund = it }, "Warum hast du dich so entschieden?", minZeilen = 6, nurLesen = kiLaeuft)

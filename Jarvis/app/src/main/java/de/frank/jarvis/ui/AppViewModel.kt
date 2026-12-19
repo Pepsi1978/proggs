@@ -2786,10 +2786,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Erzeugt aus dem eingesprochenen [text] einen knappen Entscheidungssatz in Franks Ich-Form und speichert ihn, solange der Satz
-     * noch leer ist (hat Frank ihn inzwischen selbst getippt oder eingesprochen, bleibt seiner).
+     * noch leer ist (hat Frank ihn inzwischen selbst getippt oder eingesprochen, bleibt seiner). Scheitert es, bietet die Detailansicht
+     * „Satz per KI aus der Begründung“ zum erneuten Versuch an.
      */
     fun entscheidungSatzErzeugen(id: Long, text: String) {
-        if (!modellBereit) { meldung = "Für den automatischen Entscheidungssatz bitte zuerst ${zuerstVerbinden()}. Tippe oder sprich den Satz so lange selbst ein."; return }
+        if (id in entscheidungSatzErzeugt || text.isBlank()) return
+        if (!modellBereit) { meldung = "Für den automatischen Entscheidungssatz bitte zuerst ${zuerstVerbinden()}. Oder tippe bzw. sprich den Satz selbst ein."; return }
         entscheidungSatzErzeugt = entscheidungSatzErzeugt + id
         viewModelScope.launch {
             try {
