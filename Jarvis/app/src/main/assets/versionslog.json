@@ -1127,6 +1127,7 @@
     {"versionCode": 1118, "versionName": "1.8.1107", "stand": "19.12.2026, 12:22 Uhr", "notiz": "Neues Tool „Entscheidungen“ unter Tools: Entscheidungen mit Begründung je Bereich festhalten, einsprechen, mit KI verbessern, vorlesen lassen und im Gespräch per „Ich habe mich entschieden“ anlegen."},
     {"versionCode": 1119, "versionName": "1.8.1108", "stand": "19.12.2026, 12:41 Uhr", "notiz": "Entscheidungen zuverlässiger: Diktate gehen auch nach dem Schließen nicht verloren, Änderungen vom Tablet oder per Sprache erscheinen sofort, Rückgängig nimmt nur die letzte KI-Fassung zurück, und Mentalität bleibt von der Entscheidungen-Wiedergabe unberührt."},
     {"versionCode": 1120, "versionName": "1.8.1109", "stand": "19.12.2026, 13:02 Uhr", "notiz": "Neue Entscheidungen per Sprache: Das ganze Eingesprochene wird die Begründung, Jarvis fasst daraus per KI einen kurzen Entscheidungssatz in Ich-Form, und der Satz lässt sich nachträglich neu einsprechen."},
-    {"versionCode": 1121, "versionName": "1.8.1110", "stand": "19.12.2026, 13:06 Uhr", "notiz": "Fehlt einer Entscheidung der Satz, erzeugt ihn der Knopf „Satz per KI aus der Begründung“ jederzeit neu."}
+    {"versionCode": 1121, "versionName": "1.8.1110", "stand": "19.12.2026, 13:06 Uhr", "notiz": "Fehlt einer Entscheidung der Satz, erzeugt ihn der Knopf „Satz per KI aus der Begründung“ jederzeit neu."},
+    {"versionCode": 1122, "versionName": "1.8.1111", "stand": "19.12.2026, 13:10 Uhr", "notiz": "Programmieraufträge über Jarvis, Claude oder ChatGPT starten jetzt sofort, ohne dass vorher um Erlaubnis oder Bestätigung gefragt wird."}
 ]
 }

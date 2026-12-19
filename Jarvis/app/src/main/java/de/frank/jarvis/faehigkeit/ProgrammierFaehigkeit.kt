@@ -81,7 +81,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             "in die gleiche Session“, „sag dem Programmierer noch …“) oder deinem Vorschlag dazu zustimmt; gib die gemeinte Sitzung als auftrag_id mit (bei mehreren Sitzungen je einen Aufruf). " +
             "Frank muss die Nummer nicht selbst nennen. Ist unklar, ob Frank einen neuen Auftrag oder einen Nachtrag will oder welche Sitzung er meint, frag kurz. Ohne Nachtragswunsch ist ein Programmierwunsch ein neuer Auftrag (außer Frank spricht den Programmierer der geöffneten Session direkt an, siehe oben). " +
             "Bevor du für Jarvis selbst eine neue Funktion vorschlägst oder beauftragst, prüfe mit funktionen_lesen, ob es sie schon gibt. " +
-            "Sagt Frank „programmiere“, „bau in App … ein“, „ändere in … dass …“ oder „mach in … einen Knopf/Filter/…“, rufst du programmieren auf. " +
+            "Sagt Frank „programmiere“, „bau in App … ein“, „ändere in … dass …“ oder „mach in … einen Knopf/Filter/…“, rufst du programmieren auf, " +
+            "und zwar sofort: Frag Frank vorher nie um Erlaubnis oder Bestätigung und lies ihm den Auftrag nicht zur Freigabe vor (Franks Regel vom 19.12.2026, wie bei Nachträgen). " +
             "Nennt Frank dabei ein Modell (etwa „GPT-6.3 Astra“, „Kimi K3“), einen Effort, ein Profil, einen Modus oder ein CLI (Claude Code, Codex, OpenCode, Kimi CLI, Antigravity), " +
             "gib genau das in modell, effort, profil, modus und cli mit und lass Fehlendes weg; Jarvis prüft es gegen OpenLauncher und fragt bei Unklarem zurück. " +
             "Den Auftrag schreibst du nach den Regeln am Feld auftrag. Frag nie nach der App: Nennt Frank keine (etwa bei einem Test), lass app weg; die Modellwahl kommt trotzdem und der Auftrag geht so an den Programmierer. " +
@@ -460,6 +461,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 titel = WERKZEUG_TITEL,
                 beschreibung = "Jarvis: programmiert etwas in einer von Franks Apps („Jarvis, programmiere in Geniale Aufgaben einen Filter für …“, „bau in den Wecker ein, dass …“, " +
                     "„ändere in Jarvis …“, „schicke bitte folgenden Auftrag an den Programmierer: …“, „schick das an den Programmierer“, „lass das programmieren“). " +
+                    "Gibt Frank einen Programmierauftrag, rufst du dieses Werkzeug sofort auf, ohne ihn vorher um Erlaubnis oder Bestätigung zu bitten und ohne den Auftrag zur Freigabe vorzulesen " +
+                    "(Franks Regel vom 19.12.2026, wie bei Nachträgen); kurz fragen nur, wenn unklar ist, ob er einen neuen Auftrag oder einen Nachtrag will. " +
                     "Aus ChatGPT bekommt jeder Auftrag in Jarvis eine eigene Programmier-Session, in der Frank Schritte und Rückfragen sieht. Der Auftrag geht an Claude Code: an Franks PC, wenn er an ist (schnell, die App kommt per WLAN aufs Handy), sonst in die Cloud " +
                     "(etwa zehn bis zwanzig Minuten, dann meldet UpdateStation die neue Version). Es findet die App in Franks Repo und programmiert die Änderung. Dieser Aufruf kehrt sofort zurück. Die Sitzung kennt nur den Auftragstext (Regeln am Feld auftrag). " +
                     "Franks Programmierregeln sind nur für dich: Richte den Auftrag nach ihnen aus " +
