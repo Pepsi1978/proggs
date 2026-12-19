@@ -609,6 +609,22 @@ internal fun formatHeroVo2Max(w: AmazfitWorkoutEntity, restingHrForDay: Int?): S
  * Pflicht-Vorpruefung mit [isVo2MaxSport] — Krafttraining, Yoga, Crosstrainer etc. liefern keinen
  * sinnvollen Wert.
  */
+/**
+ * Warum für diesen Lauf keine VO2max berechnet werden kann (null = berechenbar, mit Ruhepuls-Rückfall 60). Dieselben
+ * Voraussetzungen wie [computeVo2MaxOrNull]; für Detailansicht und Vollständigkeitsmeldung ([de.frank.jarvis.bio.LaufVollstaendigkeit]).
+ */
+internal fun vo2MaxFehlgrund(w: AmazfitWorkoutEntity): String? {
+    if (!isVo2MaxSport(w.sportName)) return null
+    val fehlt = listOfNotNull(
+        "kein Durchschnittspuls".takeIf { w.avgHeartRate == null },
+        "keine Distanz".takeIf { w.distanceMeters == null },
+        "keine Dauer".takeIf { w.durationSeconds == null },
+    )
+    if (fehlt.isNotEmpty()) return fehlt.joinToString(", ")
+    if (computeVo2MaxOrNull(w, null) != null) return null
+    return "Werte unplausibel für die Schätzung (Dauer unter 1 Minute, unter 100 m oder Puls außerhalb 80 bis 220)"
+}
+
 internal fun computeVo2MaxOrNull(w: AmazfitWorkoutEntity, restingHrForDay: Int?): Double? {
     if (!isVo2MaxSport(w.sportName)) return null
     val avgHr = w.avgHeartRate ?: return null

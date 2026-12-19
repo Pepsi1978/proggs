@@ -203,6 +203,22 @@ class HealthConnectManager constructor(
         return granted.containsAll(boneMassPermissions)
     }
 
+    /**
+     * Leserechte, ohne die ein Lauf unvollständig ankommt, die Jarvis aber nicht hat (lesbare Namen; leer = alles erteilt oder
+     * Health Connect nicht prüfbar). Einzige Ursache, die Jarvis bei fehlenden Laufdaten sicher feststellen kann.
+     */
+    suspend fun fehlendeTrainingsRechte(): List<String> = runCatchingCancellable {
+        val c = client() ?: return@runCatchingCancellable emptyList()
+        val granted = c.permissionController.getGrantedPermissions()
+        listOf(
+            "android.permission.health.READ_EXERCISE" to "Trainings",
+            "android.permission.health.READ_HEART_RATE" to "Puls",
+            "android.permission.health.READ_DISTANCE" to "Distanz",
+            "android.permission.health.READ_SPEED" to "Tempo",
+            "android.permission.health.READ_TOTAL_CALORIES_BURNED" to "Kalorien",
+        ).filter { it.first !in granted }.map { it.second }
+    }.getOrDefault(emptyList())
+
     /** Pruefen ob READ_HEALTH_DATA_HISTORY erteilt ist (Frank-Befund 2026-05-10). */
     suspend fun hasHistoryReadPermission(): Boolean {
         val c = client() ?: return false

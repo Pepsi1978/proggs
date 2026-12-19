@@ -440,7 +440,11 @@ constructor(
                                 altitudeGainMeters = match.altitudeGainMeters ?: newEntity.altitudeGainMeters,
                                 altitudeLossMeters = match.altitudeLossMeters ?: newEntity.altitudeLossMeters,
                             )
-                        val updated = base.withPolarCoreValues(newEntity)
+                        // Franks Auftrag 19.12.2026: Ein mit Polar vervollständigter Health-Connect-Lauf trägt jetzt auch Polar als
+                        // Quelle, sonst hielte die Vollständigkeitsprüfung ihn weiter für „nur Teildaten aus Zepp“. Strava und
+                        // Bulk-Einträge behalten ihre Quelle.
+                        val polarQuelle = if (match.source?.startsWith("health_connect") == true) newEntity.source else match.source
+                        val updated = base.withPolarCoreValues(newEntity).copy(source = polarQuelle)
                         if (updated != match) {
                             workoutDao.upsert(updated)
                             known.remove(match)
@@ -501,6 +505,13 @@ constructor(
         )
         return inserted + replaced
     }
+
+    /** Trainings ab [seitMs] bis jetzt, für die Vollständigkeitsprüfung der Läufe nach dem Abgleich. */
+    suspend fun trainingsSeit(seitMs: Long): List<AmazfitWorkoutEntity> =
+        workoutDao.observeRange(seitMs, System.currentTimeMillis()).first()
+
+    /** In Health Connect nicht erteilte Leserechte, ohne die Läufe unvollständig ankommen (lesbare Namen). */
+    suspend fun fehlendeTrainingsRechte(): List<String> = healthConnect.fehlendeTrainingsRechte()
 
     /**
      * Behaelt den Namen, den diese Sportart in der Historie schon traegt.

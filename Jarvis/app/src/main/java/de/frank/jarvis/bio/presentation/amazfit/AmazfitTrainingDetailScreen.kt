@@ -257,6 +257,7 @@ fun AmazfitTrainingDetailScreen(
                     return@LazyColumn
                 }
                 item { HeroCard(w, onEditClick = { editDialogOpen = true }) }
+                item { LaufLueckeCard(w) }
                 item {
                     PaceAndHrGrid(
                         w,
@@ -558,6 +559,36 @@ private fun StatsGrid(
 }
 
 /* ============================== TRAININGSEFFEKT ============================== */
+
+/**
+ * Franks Auftrag 19.12.2026: Fehlen einem jüngeren Lauf Pflichtwerte oder die Polar-Daten, steht hier, was fehlt, aus welcher
+ * Quelle die vorhandenen Werte kommen, warum VO2max fehlt und was zu tun ist. Dieselbe Prüfung wie nach dem Abgleich
+ * ([de.frank.jarvis.bio.LaufVollstaendigkeit]); vollständige Läufe zeigen nichts.
+ */
+@Composable
+private fun LaufLueckeCard(w: AmazfitWorkoutEntity) {
+    val l = remember(w) {
+        de.frank.jarvis.bio.LaufVollstaendigkeit.pruefe(w, polarErwartet = true, jetztMs = System.currentTimeMillis(), internet = true)
+    } ?: return
+    val cosmos = LocalCosmos.current
+    val fehler = l.zustand == de.frank.jarvis.bio.LaufVollstaendigkeit.Zustand.FEHLER
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Text(
+                text = if (fehler) "⚠ Laufdaten unvollständig" else "Laufdaten werden noch übertragen",
+                style = MaterialTheme.typography.titleSmall,
+                color = if (fehler) cosmos.crit else cosmos.warn,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (fehler) de.frank.jarvis.bio.LaufVollstaendigkeit.meldung(l, emptyList()) else de.frank.jarvis.bio.LaufVollstaendigkeit.hinweis(l),
+                style = MaterialTheme.typography.bodySmall,
+                color = cosmos.textSecondary,
+            )
+        }
+    }
+}
 
 @Composable
 private fun TrainingseffektCard(w: AmazfitWorkoutEntity) {

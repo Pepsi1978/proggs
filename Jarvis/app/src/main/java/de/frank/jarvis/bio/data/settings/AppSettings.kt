@@ -57,6 +57,10 @@ class AppSettings(context: Context) {
     suspend fun getDeletedWorkoutStarts(): Set<Long> =
         ds.data.first()[KEY_DELETED_WORKOUTS]?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
 
+    /** Schon gemeldete, noch offene Lücken unvollständiger Läufe (siehe LaufVollstaendigkeit): je Lücke genau eine Meldung. */
+    suspend fun gemeldeteLaufLuecken(): Set<String> = ds.data.first()[KEY_LAUF_LUECKEN_GEMELDET] ?: emptySet()
+    suspend fun setGemeldeteLaufLuecken(werte: Set<String>) = ds.edit { it[KEY_LAUF_LUECKEN_GEMELDET] = werte }
+
     suspend fun isPolarFullResyncV1Done(): Boolean = ds.data.map { it[KEY_POLAR_FULL_RESYNC_V1] ?: false }.first()
     suspend fun setPolarFullResyncV1Done(value: Boolean) = ds.edit { it[KEY_POLAR_FULL_RESYNC_V1] = value }
 
@@ -112,6 +116,7 @@ class AppSettings(context: Context) {
         val KEY_NEUESTE_MESSUNG = stringPreferencesKey("bio_neueste_messung_json")
         val KEY_DELETED_WORKOUTS = stringSetPreferencesKey("deleted_workout_starts")
         val KEY_POLAR_FULL_RESYNC_V1 = booleanPreferencesKey("polar_full_resync_v1_done")
+        val KEY_LAUF_LUECKEN_GEMELDET = stringSetPreferencesKey("lauf_luecken_gemeldet")
         private val LANG = listOf(KEY_LAST_WHOOP_SYNC, KEY_LAST_WHOOP_GAP_FILL, KEY_LAST_WHOOP_ATTEMPT, KEY_LAST_OURA_SYNC, KEY_LAST_AMAZFIT_SYNC, KEY_LAST_ZEPP_BODY_SYNC, KEY_LAST_REFRESH_FOOTER_AT)
         private val TEXT = listOf(KEY_LAST_REFRESH_FOOTER, KEY_WHOOP_LUECKEN_GEPRUEFT_BIS, KEY_BIOMARKER_SYNC_STATUS, KEY_WHOOP_ABRUF_STAND)
     }

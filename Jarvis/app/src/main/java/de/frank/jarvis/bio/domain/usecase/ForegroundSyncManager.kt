@@ -227,12 +227,37 @@ class ForegroundSyncManager(
             stand(QUELLE_WAAGE, "Waage (Zepp)", ergebnisse[2], 0L),
             stand(QUELLE_TRAINING, "Trainings (Health Connect)", ergebnisse[3], 0L),
         )
-        val bericht = ApiSyncBericht(versuchMs = jetzt, anlass = reason, quellen = quellen)
+        // Franks Auftrag 19.12.2026: Nach dem Trainings-Abgleich prüfen, ob die jüngsten Läufe vollständig sind. Teildaten einer
+        // anderen App (etwa Zepp) verdecken so keinen fehlenden Polar-Abgleich mehr; die Lücke steht bei der Quelle „Trainings“.
+        val laufLuecken = if (trainingAktiv && ergebnisse[3]?.isSuccess == true) {
+            runCatchingCancellable {
+                de.frank.jarvis.bio.LaufVollstaendigkeit.pruefe(
+                    amazfit.trainingsSeit(jetzt - de.frank.jarvis.bio.LaufVollstaendigkeit.POLAR_ERWARTET_MS), jetzt, internet,
+                )
+            }.onFailure { Diag.w(DiagnosticArea.AMAZFIT, "BioAbgleich", "Vollständigkeitsprüfung der Läufe gescheitert", it) }.getOrNull()
+        } else null
+        val laufFehler = laufLuecken.orEmpty().filter { it.zustand == de.frank.jarvis.bio.LaufVollstaendigkeit.Zustand.FEHLER }
+        val laufRechte = if (laufFehler.isEmpty()) emptyList() else runCatchingCancellable { amazfit.fehlendeTrainingsRechte() }.getOrDefault(emptyList())
+        val quellenGeprueft = if (laufLuecken == null) quellen else quellen.map { q ->
+            if (q.id != QUELLE_TRAINING) return@map q
+            val offen = laufLuecken.filter { it.zustand != de.frank.jarvis.bio.LaufVollstaendigkeit.Zustand.FEHLER }
+            val hinweis = offen.joinToString(" · ") { de.frank.jarvis.bio.LaufVollstaendigkeit.hinweis(it) }.ifEmpty { null }
+            if (laufFehler.isEmpty()) q.copy(hinweis = hinweis)
+            else q.copy(
+                ok = false,
+                fehler = "Laufdaten unvollständig – " + laufFehler.joinToString(" ") { de.frank.jarvis.bio.LaufVollstaendigkeit.wasFehlt(it) } +
+                    (if (laufRechte.isNotEmpty()) " Health Connect: Leseberechtigung fehlt für ${laufRechte.joinToString(", ")}." else " Bitte Synchronisierung in ${if (laufFehler.any { it.polarFehlt }) "Polar Flow" else laufFehler.first().quelle} prüfen und danach aktualisieren."),
+                hinweis = hinweis,
+            )
+        }
+        val bericht = ApiSyncBericht(versuchMs = jetzt, anlass = reason, quellen = quellenGeprueft)
         letzterBericht = bericht
         letzterAnlass = anlass
         runCatchingCancellable { appSettings.setBiomarkerSyncStatus(bericht.alsJson().toString()) }
             .onFailure { Diag.w(DiagnosticArea.APP, "BioAbgleich", "Abgleich-Stand nicht gespeichert", it) }
         runCatchingCancellable { appSettings.setLastRefreshFooter(bericht.kurzfassung(), jetzt) }
+        if (laufLuecken != null) runCatchingCancellable { meldeLaufLuecken(laufLuecken, laufRechte, internet) }
+            .onFailure { Diag.w(DiagnosticArea.AMAZFIT, "BioAbgleich", "Meldung unvollständiger Läufe gescheitert", it) }
         // Eine Waagen-Störung meldet ZeppBodyRepository schon selbst (eine Fehlermeldung); hier nicht ein zweites Mal als Fehler.
         val ohneWaage = bericht.copy(quellen = bericht.quellen.filter { it.id != QUELLE_WAAGE }).probleme
         when {
@@ -245,6 +270,39 @@ class ForegroundSyncManager(
             else -> Diag.w(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG mit Problemen ($reason): ${bericht.probleme.joinToString(" | ")}")
         }
         return bericht
+    }
+
+    /**
+     * Löst für jede NEUE unvollständige Laufaufzeichnung genau einmal die bestehende Fehlerbenachrichtigung aus (Tipp → Reparaturauftrag
+     * mit Diagnose an den Programmierer). Gemerkt wird dauerhaft je Lücke ([LaufVollstaendigkeit.Luecke.schluessel]): dieselbe
+     * ungelöste Lücke meldet sich nicht wieder, auch nicht nach einem Neustart oder während einer Netzunterbrechung. Ist eine Lücke
+     * geschlossen, fällt sie aus dem Gedächtnis; eine spätere neue Lücke meldet sich dann wieder.
+     */
+    private suspend fun meldeLaufLuecken(
+        luecken: List<de.frank.jarvis.bio.LaufVollstaendigkeit.Luecke>,
+        rechte: List<String>,
+        internet: Boolean,
+    ) {
+        val gemeldet = appSettings.gemeldeteLaufLuecken()
+        val alleSchluessel = luecken.map { it.schluessel }.toSet()
+        val neu = mutableSetOf<String>()
+        for (l in luecken) {
+            if (l.zustand != de.frank.jarvis.bio.LaufVollstaendigkeit.Zustand.FEHLER || l.schluessel in gemeldet) continue
+            val diagnose = "Diagnose: trackId=${l.trackId}, Quelle=${l.quelle}, fehlende Felder=${l.fehlt.ifEmpty { listOf("keine") }.joinToString("/")}, " +
+                "Polar fehlt=${l.polarFehlt}, VO2max=${l.vo2Grund ?: "berechenbar"}, Internet=$internet, " +
+                "fehlende Health-Connect-Rechte=${rechte.ifEmpty { listOf("keine") }.joinToString("/")}"
+            de.frank.jarvis.observability.Logbuch.fehler(
+                "Biomarker: Laufdaten unvollständig", null,
+                de.frank.jarvis.bio.LaufVollstaendigkeit.meldung(l, rechte) + " | " + diagnose,
+            )
+            neu += l.schluessel
+        }
+        val erledigt = gemeldet - alleSchluessel
+        if (erledigt.isNotEmpty()) {
+            de.frank.jarvis.observability.Logbuch.system("Biomarker: Laufdaten vervollständigt", erledigt.joinToString(", ") { it.substringBefore('|') })
+        }
+        val bleibt = (gemeldet intersect alleSchluessel) + neu
+        if (bleibt != gemeldet) appSettings.setGemeldeteLaufLuecken(bleibt)
     }
 
     /**
@@ -340,6 +398,8 @@ data class QuellenStand(
     val neuesteMessungMs: Long = 0L,
     /** Wann zuletzt ein Abruf neue Werte brachte (ms), 0 = unbekannt. */
     val zuletztNeuMs: Long = 0L,
+    /** Kein Fehler, aber noch offen (z. B. Lauf wartet auf die Polar-Übertragung). */
+    val hinweis: String? = null,
 )
 
 /** Ergebnis eines Abgleichs über alle Quellen. Wird gespeichert und geht an die Anzeige und an Jarvis' Werkzeuge. */
@@ -357,6 +417,7 @@ data class ApiSyncBericht(val versuchMs: Long, val anlass: String, val quellen: 
             q.pausiert -> "pausiert"
             !q.verbunden -> "nicht verbunden"
             !q.gefragt -> "nicht gefragt"
+            q.ok && q.hinweis != null -> (if (q.neueWerte) "neu, " else "") + "Hinweis: " + q.hinweis
             q.ok && q.neueWerte -> "neu"
             q.ok && q.id == ForegroundSyncManager.QUELLE_WAAGE && q.neuesteMessungMs > 0L -> "ohne neue Messung (letzte vom ${de.frank.jarvis.bio.WaagenRegeln.messdatum(q.neuesteMessungMs)})"
             q.ok -> "ohne neue Messung"
@@ -385,6 +446,7 @@ data class ApiSyncBericht(val versuchMs: Long, val anlass: String, val quellen: 
                 .put("zuletzt_ok_ms", q.zuletztOkMs).put("eingriff_noetig", q.eingriffNoetig)
                 .put("pausiert", q.pausiert).put("gefragt", q.gefragt).put("nicht_gefragt_grund", q.nichtGefragtGrund ?: JSONObject.NULL)
                 .put("neue_werte", q.neueWerte).put("neueste_messung_ms", q.neuesteMessungMs).put("zuletzt_neu_ms", q.zuletztNeuMs)
+                .put("hinweis", q.hinweis ?: JSONObject.NULL)
         }))
 
     companion object {
@@ -410,6 +472,7 @@ data class ApiSyncBericht(val versuchMs: Long, val anlass: String, val quellen: 
                         pausiert = q.optBoolean("pausiert"), gefragt = q.optBoolean("gefragt", true),
                         nichtGefragtGrund = if (q.isNull("nicht_gefragt_grund")) null else q.optString("nicht_gefragt_grund").ifEmpty { null },
                         neueWerte = q.optBoolean("neue_werte"), neuesteMessungMs = q.optLong("neueste_messung_ms"), zuletztNeuMs = q.optLong("zuletzt_neu_ms"),
+                        hinweis = if (q.isNull("hinweis")) null else q.optString("hinweis").ifEmpty { null },
                     )
                 }.filter { it.id != "kalender" },
             )
