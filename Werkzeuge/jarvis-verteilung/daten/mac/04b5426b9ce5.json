@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Datei-Knopf des Handy-Drucker-Skills (Download-Ordner des Handys); am Mac nimmt der CAD Skill im CLI 3D-Dateien direkt",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-19T13:45:35+01:00",
- "versuch": 1
+ "zeit": "2026-12-19T14:01:45+01:00"
 }
