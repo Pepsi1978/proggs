@@ -1544,6 +1544,26 @@
         "windows",
         "linux"
       ]
+    },
+    {
+      "id": "M85",
+      "titel": "zsh zerlegt Pfadvariable nicht: git add/commit mit Array statt $F",
+      "datum": "2026-12-19T14:13",
+      "beleg": "Sitzung ee4dc554: git add/commit mit F=\"a b …\" und $F scheiterte (pathspec … stimmt mit keinen Dateien überein), ein Zusatzaufruf",
+      "ort": [
+        "bugs/werkzeuge/git-parallele-sitzungen.md"
+      ],
+      "fehler_regex": "Pfadspezifikation '[^']* [^']*' stimmt mit keinen Dateien|pathspec '[^']* [^']*' did not match",
+      "werkzeug": "Bash",
+      "fehler_am_aufruf": false,
+      "pruefung": "Keine git-Aufrufe mehr mit Leerzeichen-Pfadliste in einem einzigen pathspec",
+      "ruecknahme": "Zeile „| 17 | Pfadliste für `git add`“ in bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
+      "kosten": "eine Almanachzeile, nur bei Bedarf gelesen",
+      "status": "aktiv",
+      "plattform": [
+        "mac",
+        "linux"
+      ]
     }
   ]
 }
