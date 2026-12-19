@@ -23,6 +23,8 @@ class PhrasenErkenner(
     schwelle: Float,
     /** Aussprache-Varianten (Tokens), nur im [breit]en Modus: wenn die Stimmerkennung Fremde aussiebt. */
     private val varianten: List<String> = emptyList(),
+    /** Gleichwertige vollständige Phrasen, auch ohne angelerntes Stimmprofil. */
+    private val weiterePhrasen: List<String> = emptyList(),
 ) : AutoCloseable {
     private val spotter = KeywordSpotter(
         context.assets,
@@ -73,7 +75,7 @@ class PhrasenErkenner(
      */
     private fun zeilen(): String {
         val boost = if (breit) BOOST_BREIT else BOOST
-        return (listOf(tokens) + if (breit) varianten else emptyList()).distinct().joinToString("/") { "$it :$boost #$schwelle" }
+        return (listOf(tokens) + weiterePhrasen + if (breit) varianten else emptyList()).distinct().joinToString("/") { "$it :$boost #$schwelle" }
     }
 
     /** Schwelle und Breite einstellen; eine Änderung gilt ab sofort (neuer Strom). */

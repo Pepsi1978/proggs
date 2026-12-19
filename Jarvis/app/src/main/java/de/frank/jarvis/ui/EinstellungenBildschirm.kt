@@ -1020,26 +1020,24 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
     val hoert by de.frank.jarvis.weckwort.Weckwort.hoertZu.collectAsState()
     var installiert by remember { mutableStateOf(false) }
     var verbunden by remember { mutableStateOf(false) }
-    LaunchedEffect(activity) {
-        while (true) {
-            installiert = ClaudeSprachchat.verfuegbar(activity)
-            verbunden = ProscenicBedienung.instanz != null
-            kotlinx.coroutines.delay(1500)
-        }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        installiert = ClaudeSprachchat.verfuegbar(activity)
+        verbunden = ProscenicBedienung.eingeschaltet(activity)
+        onPauseOrDispose { }
     }
     Bereich("Hey Claude", aufklappbar = false) {
         Text("Sag bei entsperrtem Gerät „Hey Claude“. Jarvis öffnet einen neuen Chat in Claude und drückt dort die Sprachtaste. Sobald Claude zuhört, kannst du die App wechseln.", color = f.textLeise, fontSize = 14.sp)
-        val konflikt = e.weckwortAn && e.weckwortArt == "phrase" &&
-            de.frank.jarvis.weckwort.PhrasenTokens.normiert(e.weckwortPhrase) in listOf("HEY CLAUDE", "HEY CLOUD")
+        val konflikt = e.claudeKonflikt
         val an = e.claudeWeckwort
         Zeile("Auf „Hey Claude“ hören", when {
             !an -> "Aus"
+            konflikt -> "Pausiert"
             !installiert -> "Claude fehlt"
             !verbunden -> "Bedienungshilfe fehlt"
             !vm.weckwortMikro -> "Mikrofon fehlt"
             hoert -> "Hört zu"
             else -> "Pausiert"
-        }, if (an && hoert && installiert && verbunden) f.erfolg else f.textLeise)
+        }, if (e.claudeAktiviert && hoert && installiert && verbunden) f.erfolg else f.textLeise)
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((wert, name) in listOf(true to "An", false to "Aus")) {
                 Chip(name, aktiv = an == wert) {
@@ -1053,14 +1051,15 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
             }
         }
         Text("Melde dich in Claude an und erlaube dort das Mikrofon. Die Bedienungshilfe „Jarvis Staubsauger“ sucht die Sprachtaste auf Deutsch oder Englisch. Während des Gesprächs pausiert die Weckworterkennung.", color = f.textSchwach, fontSize = 13.sp)
-        if (konflikt) Text("Diese Phrase ist schon für Jarvis vergeben.", color = f.gefahr)
+        if (konflikt) Text("Diese Phrase ist schon für Jarvis vergeben. Hey Claude bleibt aus, solange Jarvis sie nutzt.", color = f.gefahr)
         if (!installiert) Text("Die Claude-App mit Unterstützung für neue Chats fehlt.", color = f.gefahr)
         if (!verbunden) Knopf("Bedienungshilfe öffnen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) {
             activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         if (an && !vm.weckwortMikro) Knopf("Mikrofon erlauben", Modifier.fillMaxWidth()) { vm.weckwortMikroAnfragen() }
         if (an && status.isNotBlank()) Text(status, color = f.textLeise, modifier = Modifier.padding(top = 10.dp))
-        if (an && hoert && installiert && verbunden) Knopf("Neuen Sprachchat starten", Modifier.padding(top = 10.dp).fillMaxWidth()) {
+        val profil by de.frank.jarvis.weckwort.Stimmprofil.stand.collectAsState()
+        if (e.claudeAktiviert && hoert && installiert && verbunden && profil.anlernen == null) Knopf("Neuen Sprachchat starten", Modifier.padding(top = 10.dp).fillMaxWidth()) {
             WeckwortDienst.claudeStarten(activity)
         }
     }

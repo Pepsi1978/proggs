@@ -103,11 +103,11 @@ class WeckwortDienst : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (gestartet) {
             val e = Einstellungen.get(this)
-            if (intent?.action == AKTION_NEU_LADEN || jarvisGewuenscht != e.weckwortAn || claudeGewuenscht != e.claudeWeckwort) {
+            if (intent?.action == AKTION_NEU_LADEN || jarvisGewuenscht != e.weckwortAn || claudeGewuenscht != e.claudeAktiviert) {
                 hinweisErneuern(this, nurSichtbare = true)
                 bereich.launch { neuLaden() }
             }
-            if (intent?.action == AKTION_CLAUDE && e.claudeWeckwort && !Weckwort.belegt.value) bereich.launch { claudeRufen() }
+            if (intent?.action == AKTION_CLAUDE && e.claudeAktiviert && !Weckwort.belegt.value && !Stimmprofil.lerntAn) bereich.launch { claudeRufen() }
             // Nur einen neuen Durchgang beginnen (Mitschnitt): Modelle und Verstärkung bleiben, wie sie sind.
             if (intent?.action == AKTION_NEU_STARTEN) bereich.launch {
                 anhalten()
@@ -190,7 +190,7 @@ class WeckwortDienst : Service() {
     private fun einstellungenUebernehmen() {
         val e = Einstellungen.get(this)
         jarvisGewuenscht = e.weckwortAn
-        claudeGewuenscht = e.claudeWeckwort
+        claudeGewuenscht = e.claudeAktiviert
         Weckwort.schwelle = e.weckwortSchwelle
         phrasenTokens = if (e.weckwortArt == "phrase") PhrasenTokens.zerlege(this, e.weckwortPhrase).also {
             if (it == null) Log.w(TAG, "Phrase ${e.weckwortPhrase} nicht zerlegbar, nehme Hey Jarvis")
@@ -214,7 +214,7 @@ class WeckwortDienst : Service() {
 
     /** Startet den Weckwort-Faden. Die Modelle lädt er selbst, das dauert bis über eine Sekunde und hielte sonst die App an. */
     private fun lauschen() {
-        if (claudeAktiv || faden?.isAlive == true) return
+        if (!gestartet || claudeAktiv || faden?.isAlive == true) return
         val tokens = phrasenTokens
         val schwelle = phrasenSchwelle
         val varianten = phrasenVarianten
@@ -222,7 +222,7 @@ class WeckwortDienst : Service() {
         val e = Einstellungen.get(this)
         val phrase = e.weckwortPhrase
         val jarvisAn = e.weckwortAn
-        val claudeAn = e.claudeWeckwort
+        val claudeAn = e.claudeAktiviert
         val vorher = letzterFaden
         val an = AtomicBoolean(true)
         lauf = an
@@ -241,10 +241,13 @@ class WeckwortDienst : Service() {
                 return@Thread
             }
             if (!an.get()) return@Thread
-            ladeFehler = 0
             // Nach einem gescheiterten Laden freigegeben (siehe [modelleSpaeterNeu]): fürs Lauschen wieder wach halten.
             runCatching { wach?.takeIf { !it.isHeld }?.acquire() }
-            Weckwort.aktivesWort(if (m.phr != null) PhrasenTokens.normiert(phrase) else "Hey Jarvis")
+            Weckwort.aktivesWort(when {
+                !jarvisAn -> "Hey Claude"
+                m.phr != null -> PhrasenTokens.normiert(phrase)
+                else -> "Hey Jarvis"
+            })
             // Eigenes Modell auf denselben Tonblöcken. Jarvis behält seine Phrase und Schwellen.
             val claude = synchronized(modellSperre) {
                 if (!claudeAn) {
@@ -252,7 +255,7 @@ class WeckwortDienst : Service() {
                     null
                 } else claudeErkenner ?: runCatching {
                     val tokensClaude = requireNotNull(PhrasenTokens.zerlege(this, "Hey Claude"))
-                    PhrasenErkenner(this, tokensClaude, 0.25f, listOfNotNull(PhrasenTokens.zerlege(this, "Hey Cloud")))
+                    PhrasenErkenner(this, tokensClaude, 0.25f, weiterePhrasen = listOfNotNull(PhrasenTokens.zerlege(this, "Hey Cloud")))
                 }.onFailure {
                     ClaudeSprachchat.status.value = "Das Modell für Hey Claude konnte nicht geladen werden."
                     Logbuch.fehler("Hey Claude", it)
@@ -262,6 +265,7 @@ class WeckwortDienst : Service() {
                 if (an.get()) modelleSpaeterNeu(an)
                 return@Thread
             }
+            ladeFehler = 0
             schleife(erk, m.phr, m.spr, m.vad, an, claude, jarvisAn)
         }, "Weckwort").also { letzterFaden = it; it.start() }
     }
@@ -582,8 +586,10 @@ class WeckwortDienst : Service() {
                         }
                     }
                     if (erkannt || claude.erkannt(block, boden)) {
-                        val passt = !Stimmprofil.stimmeAktiv ||
-                            Stimmprofil.pruefeStimme(fingerabdruck(), spr?.letzteDauer, vorlaufRuhig())?.ok == true
+                        val passt = !Stimmprofil.stimmeAktiv || fingerabdruck()?.let { fp ->
+                            val dauer = spr?.letzteDauer
+                            Stimmprofil.pruefeStimme(fp, dauer, dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())?.ok
+                        } == true
                         if (passt && an.compareAndSet(true, false)) {
                             bereich.launch { if (lauf === an) claudeRufen() }
                             break
@@ -776,14 +782,14 @@ class WeckwortDienst : Service() {
         try {
             anhalten()
             delay(450)
-            if (Einstellungen.get(this).claudeWeckwort && !Weckwort.belegt.value &&
+            if (Einstellungen.get(this).claudeAktiviert && !Weckwort.belegt.value &&
                 vorleser?.stand?.value?.zustand == VorleseZustand.AUS) {
                 ClaudeSprachchat.starten(this)
             }
         } catch (abbruch: kotlinx.coroutines.CancellationException) {
             throw abbruch
         } catch (fehler: Exception) {
-            ClaudeSprachchat.status.value = "Claude konnte nicht gestartet werden."
+            ClaudeSprachchat.fehler(this, "Claude konnte nicht gestartet werden.")
             Logbuch.fehler("Hey Claude", fehler, melden = false)
         } finally {
             claudeAktiv = false
@@ -913,7 +919,7 @@ class WeckwortDienst : Service() {
             return NotificationCompat.Builder(context, KANAL)
                 .setSmallIcon(R.drawable.ic_stat_jarvis)
                 .setContentTitle(when {
-                    !e.claudeWeckwort -> "Jarvis hört auf „$wort“"
+                    !e.claudeAktiviert -> "Jarvis hört auf „$wort“"
                     e.weckwortAn -> "Jarvis hört auf „$wort“ und „Hey Claude“"
                     else -> "Jarvis hört auf „Hey Claude“"
                 })

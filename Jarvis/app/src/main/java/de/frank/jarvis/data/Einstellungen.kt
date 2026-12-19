@@ -500,6 +500,10 @@ class Einstellungen private constructor(context: Context) {
     var handyVerstaerkung: Int get() = prefs.getInt("handy_verstaerkung", 1).coerceIn(1, 8); set(v) = put { putInt("handy_verstaerkung", v.coerceIn(1, 8)) }
     var ankerWeckwort: Boolean get() = prefs.getBoolean("anker_weckwort", !Geraet.istTablet); set(v) = put { putBoolean("anker_weckwort", v) }
     var claudeWeckwort: Boolean get() = prefs.getBoolean("claude_weckwort", false); set(v) = put { putBoolean("claude_weckwort", v) }
+    /** Auch bei Sprachsteuerung, Wiederherstellung und Wechsel zur gespeicherten Phrase hat Jarvis Vorrang. */
+    val claudeKonflikt: Boolean get() = weckwortAn && weckwortArt == "phrase" &&
+        de.frank.jarvis.weckwort.PhrasenTokens.normiert(weckwortPhrase) in listOf("HEY CLAUDE", "HEY CLOUD")
+    val claudeAktiviert: Boolean get() = claudeWeckwort && !claudeKonflikt
     val weckdienstAn: Boolean get() = weckwortAn || claudeWeckwort
     /** Dauerhaft auf „Hey Jarvis“ lauschen, auch bei gesperrtem Handy. */
     var weckwortAn: Boolean get() = prefs.getBoolean("weckwort_an", !Geraet.istTablet); set(v) = put { putBoolean("weckwort_an", v) }

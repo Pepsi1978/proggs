@@ -12,6 +12,8 @@ import de.frank.jarvis.data.Einstellungen
 import de.frank.jarvis.staubsauger.ProscenicBedienung
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 
@@ -35,6 +37,7 @@ internal object ClaudeSprachchat {
         val offen = ArrayDeque<AccessibilityNodeInfo>()
         offen.add(root)
         var neuerChat = false
+        var eingabe = false
         var knopf: AccessibilityNodeInfo? = null
         var anzahl = 0
         while (offen.isNotEmpty() && ++anzahl <= 240) {
@@ -43,11 +46,15 @@ internal object ClaudeSprachchat {
             if (n.isVisibleToUser) {
                 val beschreibung = n.contentDescription?.toString()?.trim()
                 val hinweis = n.hintText?.toString()?.trim()
-                val text = if (n.isEditable && !n.isShowingHintText) null else n.text?.toString()?.trim()
+                val text = n.text?.toString()?.trim()
+                if (n.isEditable) {
+                    if (!text.isNullOrEmpty() && !n.isShowingHintText && neu.none { it.equals(text, true) }) return null
+                    eingabe = true
+                }
                 fun passt(woerter: List<String>) = woerter.any {
                     it.equals(beschreibung, true) || it.equals(hinweis, true) || it.equals(text, true)
                 }
-                if (passt(antwort)) return null
+                if (passt(antwort) || n.isPassword) return null
                 if (passt(neu)) neuerChat = true
                 if (tasten.any { it.equals(beschreibung, true) || (n.className == "android.widget.Button" && it.equals(text, true)) }) {
                     var ziel = n
@@ -60,10 +67,10 @@ internal object ClaudeSprachchat {
             }
             for (i in 0 until n.childCount) n.getChild(i)?.let { offen.add(it) }
         }
-        return knopf.takeIf { neuerChat && offen.isEmpty() }
+        return knopf.takeIf { neuerChat && eingabe && offen.isEmpty() }
     }
 
-    private fun fehler(context: Context, grund: String) {
+    fun fehler(context: Context, grund: String) {
         status.value = grund
         Toast.makeText(context, grund, Toast.LENGTH_LONG).show()
     }
@@ -75,24 +82,37 @@ internal object ClaudeSprachchat {
         if (sperre.isKeyguardLocked) return fehler(context, "Für „Hey Claude“ bitte zuerst entsperren.")
         val audio = context.getSystemService(AudioManager::class.java)
         fun belegt() = audio.mode != AudioManager.MODE_NORMAL || audio.activeRecordingConfigurations.isNotEmpty()
+        // Bluetooth und der Audiotreiber können die Freigabe verzögert melden.
+        val freigabe = SystemClock.elapsedRealtime()
+        while (belegt() && SystemClock.elapsedRealtime() - freigabe < 1_500) delay(150)
         if (belegt()) return fehler(context, "Das Mikrofon ist noch belegt.")
+        fun erlaubt() = !sperre.isKeyguardLocked && Einstellungen.get(context).claudeAktiviert &&
+            !Weckwort.belegt.value && dienst === ProscenicBedienung.instanz
+        if (!erlaubt()) return
         if (!verfuegbar(context)) return fehler(context, "Die Claude-App kann den neuen Chat nicht öffnen.")
         status.value = "Öffne neuen Claude-Chat …"
         dienst.startActivity(absicht())
         val beginn = SystemClock.elapsedRealtime()
         delay(600)
         var geklickt = false
-        while (SystemClock.elapsedRealtime() - beginn < 10_000) {
-            if (sperre.isKeyguardLocked || !Einstellungen.get(context).claudeWeckwort ||
-                Weckwort.belegt.value || dienst !== ProscenicBedienung.instanz) break
-            geklickt = withContext(Dispatchers.Default) {
-                val root = dienst.rootInActiveWindow
-                val knopf = if (root?.packageName == PAKET) taste(root) else null
-                knopf != null && knopf.refresh() && knopf.isVisibleToUser &&
-                    dienst.rootInActiveWindow?.windowId == root?.windowId &&
-                    knopf.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        var fenster: Int? = null
+        var vorher: AccessibilityNodeInfo? = null
+        while (SystemClock.elapsedRealtime() - beginn < 10_000 && erlaubt()) {
+            val root = dienst.rootInActiveWindow
+            if (fenster != null && (root?.windowId != fenster || root?.packageName != PAKET)) break
+            if (root?.packageName == PAKET) {
+                val knopf = withContext(Dispatchers.Default) { if (root.refresh()) taste(root) else null }
+                // Ein einzelnes Zwischenbild beim Wechsel aus einem alten Chat genügt nicht.
+                if (knopf != null && vorher == knopf && knopf.refresh() && knopf.isEnabled && knopf.isVisibleToUser) {
+                    currentCoroutineContext().ensureActive()
+                    if (!erlaubt() || belegt() || dienst.rootInActiveWindow?.windowId != root.windowId ||
+                        SystemClock.elapsedRealtime() - beginn >= 10_000) break
+                    geklickt = knopf.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    break
+                }
+                vorher = knopf
+                if (knopf != null) fenster = root.windowId
             }
-            if (geklickt) break
             delay(220)
         }
         if (!geklickt) return fehler(context, "Keine eindeutige Sprachtaste im neuen Claude-Chat gefunden.")
