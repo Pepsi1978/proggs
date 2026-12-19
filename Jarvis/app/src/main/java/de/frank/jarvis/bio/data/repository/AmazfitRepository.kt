@@ -599,6 +599,8 @@ constructor(
             de.frank.jarvis.observability.Logbuch.netz("Trainings-Wetter zurückgestellt", "Kein nutzbares Internet, ${candidates.size} Training(s) offen")
             return 0
         }
+        // Vorübergehend gestörte Abrufe in diesem Lauf: nur der erste darf wiederholen (Pausenbudget im 75-s-Abgleich), beim zweiten endet der Lauf.
+        var gestoert = 0
         for ((processed, w) in candidates.withIndex()) {
             if (processed >= maxPerRun) break
             val now = System.currentTimeMillis()
@@ -615,12 +617,19 @@ constructor(
                     startMs = w.startMs,
                     cityHint = w.city,
                     durationMinutes = w.durationSeconds?.let { it / 60 },
+                    wiederholen = gestoert == 0,
                 )
             } catch (g: OpenMeteoVoruebergehendGestoert) {
-                // Open-Meteo trotz Wiederholungen vorübergehend gestört (bereits gemeldet): dieses und die übrigen Trainings
-                // offen lassen (kein Abruf-Zeitstempel), der nächste Abgleich holt ihr Wetter nach. Lauf beenden, den Anbieter nicht weiter belasten.
-                de.frank.jarvis.observability.Logbuch.aktion("Trainings-Wetter zurückgestellt", "Open-Meteo HTTP ${g.code}, ${candidates.size - processed} Training(s) bleiben offen")
-                break
+                // Open-Meteo trotz Wiederholung vorübergehend gestört (bereits gemeldet). Junge Trainings bleiben offen (kein Abruf-Zeitstempel),
+                // der nächste Abgleich holt ihr Wetter nach; ab OFFEN_HOECHSTENS_MS alt gilt der Abruf als erledigt, damit eine dauerhaft
+                // gestörte Anfrage nie ewig offen bleibt. Ein einzelnes Training blockiert die übrigen nicht; erst beim zweiten endet der Lauf.
+                gestoert++
+                if (w.startMs < now - WETTER_OFFEN_HOECHSTENS_MS) writes.add(WeatherWrite(w.trackId, null, null, now))
+                if (gestoert >= 2) {
+                    de.frank.jarvis.observability.Logbuch.aktion("Trainings-Wetter zurückgestellt", "Open-Meteo HTTP ${g.code}, ${candidates.size - processed} Training(s) bleiben offen")
+                    break
+                }
+                continue
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 de.frank.jarvis.observability.Logbuch.fehler("Trainings-Wetter", t, "${writes.size} geschrieben", melden = false)
@@ -895,7 +904,10 @@ constructor(
          * VOR diesem Zeitpunkt ohne Temperatur blieb, werden genau einmal erneut abgefragt; danach trägt der Zeitstempel ein späteres
          * Datum und fällt von selbst heraus.
          */
-        private const val WETTER_REPARATUR_BIS_MS = 1_797_676_000_000L
+        private const val WETTER_REPARATUR_BIS_MS = 1_797_685_200_000L // 19.12.2026 14:00 Uhr, nach der Installation von 1.8.1104
+
+        /** So lange (nach Trainingsbeginn) bleibt ein Training bei vorübergehender Open-Meteo-Störung offen; danach gilt der Abruf als erledigt. */
+        private const val WETTER_OFFEN_HOECHSTENS_MS = 14L * 24 * 3_600_000L
 
         /**
          * Frank-Wunsch 2026-09-30: Fenster fuer den Voll-Abgleich aller Trainings mit Polar —

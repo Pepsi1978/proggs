@@ -36,7 +36,7 @@ class OpenMeteoWiederholungTest {
         }
         assertEquals("ok", ergebnis)
         assertEquals(2, aufrufe)
-        assertEquals(listOf(10_000L), pausen)
+        assertEquals(listOf(8_000L), pausen)
         assertEquals(1, vermerke.size)
     }
 
@@ -55,7 +55,7 @@ class OpenMeteoWiederholungTest {
             assertSame(letzter, e)
         }
         assertEquals(3, aufrufe)
-        assertEquals(listOf(10_000L, 20_000L), pausen)
+        assertEquals(listOf(8_000L, 17_000L), pausen)
         assertEquals(503, OpenMeteoWiederholung.voruebergehenderCode(letzter))
     }
 
@@ -88,7 +88,34 @@ class OpenMeteoWiederholungTest {
     @Test
     fun `Retry-After wird beachtet und gedeckelt`() {
         assertEquals(5_000L, OpenMeteoWiederholung.pauseMs(http(429, "5"), 0))
-        assertEquals(60_000L, OpenMeteoWiederholung.pauseMs(http(503, "3600"), 0))
-        assertEquals(20_000L, OpenMeteoWiederholung.pauseMs(http(503), 1))
+        assertEquals(15_000L, OpenMeteoWiederholung.pauseMs(http(503, "3600"), 0))
+        assertEquals(17_000L, OpenMeteoWiederholung.pauseMs(http(503), 1))
+    }
+
+    @Test
+    fun `Pausen bleiben auch mit Retry-After im Budget des 75-s-Abgleichs`() = runBlocking {
+        val pausen = mutableListOf<Long>()
+        var aufrufe = 0
+        try {
+            OpenMeteoWiederholung.abrufen<String>({ pausen += it }, {}) { aufrufe++; throw http(429, "3600") }
+            fail("Fehler erwartet")
+        } catch (e: HttpException) {
+            assertEquals(429, e.code())
+        }
+        // 15 s + 15 s läge über 25 s: nach der ersten Pause ist Schluss.
+        assertEquals(listOf(15_000L), pausen)
+        assertEquals(2, aufrufe)
+    }
+
+    @Test
+    fun `ohne Wiederholung genau ein Abruf`() = runBlocking {
+        var aufrufe = 0
+        try {
+            OpenMeteoWiederholung.abrufen<String>({ fail("keine Pause erwartet") }, {}, wiederholen = false) { aufrufe++; throw http(503) }
+            fail("Fehler erwartet")
+        } catch (e: HttpException) {
+            assertEquals(503, e.code())
+        }
+        assertEquals(1, aufrufe)
     }
 }

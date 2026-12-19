@@ -21,7 +21,7 @@ import java.time.ZoneOffset
  * keine Wetterdaten"):
  *   - GPS-Punkt nicht parsebar → null (kein Wetter)
  *   - Open-Meteo-Fehler → null, aber ins Diag-Log
- *   - Vorübergehende Antwort (etwa 503 zur vollen Stunde): bis zu zwei neue Versuche ([OpenMeteoWiederholung]);
+ *   - Vorübergehende Antwort (etwa 503 zur vollen Stunde): bis zu zwei neue Versuche ([OpenMeteoWiederholung], mit [wiederholen]);
  *     scheitern auch die, wird wie bisher gemeldet und [OpenMeteoVoruebergehendGestoert] geworfen, damit das Training offen bleibt.
  */
 class WeatherRepository
@@ -47,6 +47,7 @@ constructor(
         startMs: Long,
         cityHint: String? = null,
         durationMinutes: Long? = null,
+        wiederholen: Boolean = true,
     ): WeatherInfo? {
         // Grobes Datum in Geraete-Zeitzone — nur fuer die Wahl des Endpunkts und das
         // Archive-Datumsfenster. Die exakte Ziel-Stunde wird NACH dem Call in der ORTSZEIT
@@ -58,7 +59,7 @@ constructor(
         val useRecentEndpoint = !sysDate.isBefore(today.minusDays(7))
 
         return try {
-            val response = OpenMeteoWiederholung.abrufen(warten, { Diag.i(DiagnosticArea.BIOMARKER, TAG, it) }) {
+            val response = OpenMeteoWiederholung.abrufen(warten, { Diag.i(DiagnosticArea.BIOMARKER, TAG, it) }, wiederholen) {
                 if (useRecentEndpoint) {
                     openMeteo.getRecentWeather(latitude = lat, longitude = lon)
                 } else {
