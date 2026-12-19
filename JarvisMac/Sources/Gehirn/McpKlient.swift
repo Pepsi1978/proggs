@@ -33,7 +33,9 @@ actor McpKlient {
     static let nurFuerOberflaeche: Set<String> = ["ablage_struktur", "ablage_datei", "jarvis_mac_starten", "jarvis_mac_sprechen", "jarvis_mac_lesen",
                                                   "jarvis_windows_hp_starten", "jarvis_windows_hp_sprechen", "jarvis_windows_hp_lesen",
                                                   "jarvis_windows_power_starten", "jarvis_windows_power_sprechen", "jarvis_windows_power_lesen",
-                                                  "jarvis_windows_strix_starten", "jarvis_windows_strix_sprechen", "jarvis_windows_strix_lesen"]
+                                                  "jarvis_windows_strix_starten", "jarvis_windows_strix_sprechen", "jarvis_windows_strix_lesen",
+                                                  // Rückweg des Drucker-Skills: nur für den CAD Skill im CLI und seine Seite, nie im eigenen Gespräch (Handy 1.8.1093).
+                                                  "drucker_auftrag_lesen", "drucker_teil_anlegen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen"]
     static let privateWerkzeuge: Set<String> = ["kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
                                                 "gedaechtnis_suchen", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
                                                 "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",

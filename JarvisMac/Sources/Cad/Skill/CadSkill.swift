@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import Observation
 
-// CAD Skill am Mac (Handy `cad/CadSkill.kt`, `cad/CadAndroid.kt`, `faehigkeit/CadSkillFaehigkeit.kt`; Windows `Sources/Cad/CadSkill.cs`):
+// Drucker-Skill am Mac (früher „CAD Skill“; Handy `cad/CadSkill.kt`, `cad/CadAndroid.kt`, `faehigkeit/CadSkillFaehigkeit.kt`; Windows `Sources/Cad/CadSkill.cs`):
 // Speicher, Astra-Auswertung, Gesprächswerkzeug, Export und Übergabe. Liegt unter Cad/Skill, weil es App-Teile braucht:
 // `tools/cad-selbsttest.sh` baut nur den reinen Kern in Sources/Cad (ohne diesen Ordner).
 
@@ -21,9 +21,9 @@ import Observation
     var fehler: [String: String] = [:]
 }
 
-/// Öffnet und schließt den CAD Skill (Handy `CadAndroid.oeffnen`).
+/// Öffnet und schließt den Drucker-Skill (Handy `CadAndroid.oeffnen`).
 @MainActor enum CadSkillStart {
-    /// Wechselt zum Bereich CAD Skill; mitgebrachte Fotos werden ein neuer Entwurf (leer = nur öffnen).
+    /// Wechselt zum Bereich Drucker-Skill; mitgebrachte Fotos werden ein neuer Entwurf (leer = nur öffnen).
     static func oeffnen(fotos: [Data]) {
         let z = CadSkillZustand.shared
         z.startFotos = fotos
@@ -31,7 +31,7 @@ import Observation
         z.stand += 1
         AppSteuerung.shared.bereich = .cad
         AppSteuerung.shared.fensterZeigen()
-        log("aktion", "CAD Skill geöffnet" + (fotos.isEmpty ? "" : " mit \(fotos.count) Foto(s)"), wo: "CAD Skill")
+        log("aktion", "Drucker-Skill geöffnet" + (fotos.isEmpty ? "" : " mit \(fotos.count) Foto(s)"), wo: "Drucker-Skill")
     }
 
     static func zeigen(_ id: String?) {
@@ -88,7 +88,7 @@ enum CadSpeicher {
             let o = ordner(e.id)
             try? FileManager.default.createDirectory(at: o, withIntermediateDirectories: true)
             do { try Data(Cad.jsonText(e.json()).utf8).write(to: o.appendingPathComponent("entwurf.json"), options: .atomic) }
-            catch { log("fehler", "CAD Skill: Speichern", wo: "CAD Skill", fehler: error.localizedDescription) }
+            catch { log("fehler", "Drucker-Skill: Speichern", wo: "Drucker-Skill", fehler: error.localizedDescription) }
         }
     }
 
@@ -181,12 +181,12 @@ enum CadSpeicher {
                     return erg.planNeu && erg.entwurf.nichtAbbildbar.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         ? erg.entwurf.versionSichern("Astra-Auswertung").entwurf : erg.entwurf
                 }) else { throw Cad.Fehler(text: "Den Entwurf gibt es nicht mehr.") }
-                log("aktion", "CAD Skill: Astra-Auswertung fertig", wo: "CAD Skill")
+                log("aktion", "Drucker-Skill: Astra-Auswertung fertig", wo: "Drucker-Skill")
                 return (neu, nil)
             } catch {
                 let text = "Auswertung fehlgeschlagen: " + error.localizedDescription
                 z.fehler[id] = text
-                log("fehler", "CAD Skill: Auswertung", wo: "CAD Skill", fehler: error.localizedDescription, ursache: error)
+                log("fehler", "Drucker-Skill: Auswertung", wo: "Drucker-Skill", fehler: error.localizedDescription, ursache: error)
                 return (nil, text)
             }
         }
@@ -300,7 +300,7 @@ enum CadExport {
     static func inAblage(_ p: CadPaket, _ fotos: [URL]) async throws -> String {
         // Mit Kurzkennung des Entwurfs: Zwei Teile gleichen Namens landen nie im selben Ablage-Eintrag.
         let titel = "CAD: \(p.entwurf.name) V\(p.version.nr) (\(p.entwurf.id.prefix(4)))"
-        try await AblageAbgleich.shared.dateienAlsEintrag(titel: titel, dateien: p.dateien + fotos, herkunft: "CAD Skill", beschreibung: "Version \(p.version.nr), Maße in mm")
+        try await AblageAbgleich.shared.dateienAlsEintrag(titel: titel, dateien: p.dateien + fotos, herkunft: "Drucker-Skill", beschreibung: "Version \(p.version.nr), Maße in mm")
         return titel
     }
 
@@ -321,7 +321,7 @@ enum CadExport {
     /// Auftragstext für den Jarvis-Programmierer zu genau dieser Version.
     static func programmiererAuftrag(_ p: CadPaket, _ mitFotos: Int, _ ablage: String?) -> String {
         let e = p.entwurf
-        var b = "Weiterbearbeitung eines Teils aus dem Jarvis-Plugin „CAD Skill“: \(e.name), Version \(p.version.nr) (\(stand(p.version.zeit))).\n"
+        var b = "Weiterbearbeitung eines Teils aus dem Jarvis-Plugin „Drucker-Skill“: \(e.name), Version \(p.version.nr) (\(stand(p.version.zeit))).\n"
         b += "Angehängt sind ausschließlich Dateien dieser Version: " + p.dateien.map(\.lastPathComponent).joined(separator: ", ")
         if mitFotos > 0 { b += " sowie \(mitFotos) von mir ausgewählte Referenzfoto(s)" }
         b += ".\n"
@@ -361,12 +361,13 @@ enum CadExport {
     }
 }
 
-/// CAD Skill im Gespräch (Text und Sprache), Handy `faehigkeit/CadSkillFaehigkeit.kt`: starten mit Fotos oder einer Objektidee,
+/// Drucker-Skill im Gespräch (früher „CAD Skill“; Text und Sprache), Handy `faehigkeit/CadSkillFaehigkeit.kt`: starten mit Fotos oder einer Objektidee,
 /// Maße per Buchstabe setzen, Astra antworten, Stand lesen, in der App zeigen. Nur im Gespräch mit Frank und nur auf ausdrücklichen Wunsch.
 enum CadWerkzeuge {
     static let hinweise =
-        "CAD Skill nur, wenn Frank ihn nennt (sinngemäß, auch „CAD-Skill“, von der Spracherkennung oft „Cat Skill“, „Kat Skill“, „Kett Skill“) " +
-        "oder ein laufendes CAD-Skill-Gespräch fortsetzt (Maß mit Buchstabe wie „A ist 42 Millimeter“, Antwort auf Fragen zum Entwurf). " +
+        "Drucker-Skill (so heißt der frühere „CAD Skill“ in Jarvis) nur, wenn Frank ihn nennt (sinngemäß, auch „Druckerskill“, „Drucker Skill“) " +
+        "oder ein laufendes Drucker-Skill-Gespräch fortsetzt (Maß mit Buchstabe wie „A ist 42 Millimeter“, Antwort auf Fragen zum Entwurf). " +
+        "Nennt Frank den „CAD Skill“, meint er den Skill im CLI am Rechner, nicht dieses Werkzeug. " +
         "Gewöhnliche Fotos oder Fragen nie damit bearbeiten. Geschätzte oder vorgeschlagene Maße nie als gemessen bezeichnen; Rückfragen des Skills an Frank weitergeben."
 
     private static func textFeld(_ beschreibung: String, _ werte: [String]? = nil) -> JSONObjekt {
@@ -377,9 +378,9 @@ enum CadWerkzeuge {
 
     static let alle: [LokalesWerkzeug] = [
         LokalesWerkzeug(definition: WerkzeugDefinition(
-            name: "cad_skill",
-            beschreibung: "Jarvis: CAD Skill. aktion starten: neuer Entwurf; fotos=true nimmt die Fotos aus diesem Gespräch bzw. der Eingabe " +
-                "(„Wir nutzen den CAD Skill für diese Fotos“), sonst idee = Franks Beschreibung („Mach mit dem CAD Skill einen Entwurf für einen Abstandshalter …“). " +
+            name: "drucker_skill",
+            beschreibung: "Jarvis: Drucker-Skill am Mac (früher „CAD Skill“). aktion starten: neuer Entwurf mit Astra; fotos=true nimmt die Fotos aus diesem Gespräch bzw. der Eingabe " +
+                "(„Wir nutzen den Drucker-Skill für diese Fotos“), sonst idee = Franks Beschreibung („Mach mit dem Drucker-Skill einen Entwurf für einen Abstandshalter …“). " +
                 "aktion mass: buchstabe, wert, einheit (Standard mm) setzt Franks Wert („A ist 42 Millimeter“, „B auf 3,5 cm“). " +
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge ausdrücklich übernehmen will. aktion stand: Maßtabelle, Fragen, Prüfung. " +
@@ -396,15 +397,18 @@ enum CadWerkzeuge {
                 "buchstaben": ["type": "array", "items": ["type": "string"] as JSONObjekt, "description": "Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]."] as JSONObjekt,
                 "entwurf": textFeld("Optional: Name eines anderen gespeicherten Entwurfs."),
             ] as JSONObjekt, "required": ["aktion"]])) { a in
-            if let nein = AstraPflicht.pruefen("Der CAD Skill") { return nein }
+            // Astra nur fürs Entwerfen (Handy 1.8.1094): Maße setzen, Vorschläge übernehmen, Stand lesen und Öffnen gehen mit jedem Modell.
+            if astraAktionen.contains(a["aktion"] as? String ?? ""), let nein = AstraPflicht.pruefen("Das Entwerfen im Drucker-Skill") { return nein }
             return await ausfuehren(a)
         },
     ]
 
+    private static let astraAktionen: Set<String> = ["starten", "antwort"]
+
     private static func fehler(_ t: String) -> WerkzeugErgebnis { WerkzeugErgebnis(text: t, fehler: true) }
 
     private static func ausfuehren(_ a: JSONObjekt) async -> WerkzeugErgebnis {
-        if AgentenKanal.imLauf { return fehler("Den CAD Skill nutzt Jarvis nur im Gespräch mit Frank, nicht im Agentenkanal oder in Hintergrund-Aufträgen.") }
+        if AgentenKanal.imLauf { return fehler("Den Drucker-Skill nutzt Jarvis nur im Gespräch mit Frank, nicht im Agentenkanal oder in Hintergrund-Aufträgen.") }
         // Das Gespräch des Aufrufs, solange der Lauf-Kontext noch da ist.
         let kennung = JarvisAgent.franksNachricht
         switch a["aktion"] as? String ?? "" {
@@ -446,7 +450,7 @@ enum CadWerkzeuge {
             e = t
         } else {
             guard let id = CadSitzung.aktuell(), let t = CadSpeicher.laden(id) else {
-                return .failure(Absage(ergebnis: fehler("Es gibt noch keinen aktuellen CAD-Entwurf. Starte ihn mit Fotos oder einer Objektidee (aktion starten).")))
+                return .failure(Absage(ergebnis: fehler("Es gibt noch keinen aktuellen Entwurf im Drucker-Skill. Starte ihn mit Fotos oder einer Objektidee (aktion starten).")))
             }
             e = t
         }
@@ -476,7 +480,7 @@ enum CadWerkzeuge {
         await CadSpeicher.einreihen { CadSpeicher.speichern(fertig) }
         CadSitzung.setzeAktuell(e.id)
         await MainActor.run { CadAuswertung.geaendert() }
-        log("aktion", "CAD Skill: im Gespräch gestartet, \(namen.count) Foto(s)" + (namen.isEmpty ? ", aus Objektidee" : ""), wo: "CAD Skill")
+        log("aktion", "Drucker-Skill: im Gespräch gestartet, \(namen.count) Foto(s)" + (namen.isEmpty ? ", aus Objektidee" : ""), wo: "Drucker-Skill")
         return await auswerten(e, idee)
     }
 
@@ -551,7 +555,7 @@ enum CadWerkzeuge {
     /// Stand für das Modell: Maße mit Status (nie geschätzt als gemessen), Fragen, Prüfung.
     static func zusammenfassung(_ e: Cad.Entwurf) -> String {
         let p = Cad.pruefen(e)
-        var b = "CAD Skill – Entwurf „\(e.name)“ (" + (e.ausIdee ? "aus Objektidee, Werte sind Vorschläge bis Frank sie festlegt" : "aus \(e.fotos.count) Foto(s)") + ")"
+        var b = "Drucker-Skill – Entwurf „\(e.name)“ (" + (e.ausIdee ? "aus Objektidee, Werte sind Vorschläge bis Frank sie festlegt" : "aus \(e.fotos.count) Foto(s)") + ")"
         if let v = e.versionen.last { b += ", Version \(v.nr)" }
         b += ".\n"
         if !e.erkannt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { b += e.erkannt + "\n" }

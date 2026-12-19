@@ -108,7 +108,7 @@ final class JarvisAgent {
         let e = Einstellungen.shared
         if e.modell == ModellPflicht.astra { return false }
         e.modell = ModellPflicht.astra
-        log("system", "Modell automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder CAD Skill)", wo: "Modell")
+        log("system", "Modell automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder Drucker-Skill)", wo: "Modell")
         return true
     }
 
@@ -141,6 +141,13 @@ final class JarvisAgent {
         name.range(of: #"(lesen|status|suchen|zeigen|werkzeuge|kontext|info|bildschirm|liste|auftraege|vorgaenge)$|^web_|^gedaechtnis_suchen$|^gezielte_suche$"#, options: .regularExpression) != nil
     }
 
+    /// Wie `nurLesend`, mit den Argumenten: Der Drucker-Skill läuft für Stand und Öffnen mit jedem Modell (Astra nur fürs Entwerfen); diese
+    /// Aufrufe müssen beim Neustart mit Astra wieder laufen dürfen, sonst antwortete Astra ohne die Maßtabelle.
+    private static func nurLesend(_ name: String, _ eingabe: JSONObjekt) -> Bool {
+        if name == "drucker_skill", let aktion = eingabe["aktion"] as? String { return aktion == "stand" || aktion == "oeffnen" }
+        return nurLesend(name)
+    }
+
     /// Schreibt den Hinweis auf Claude Opus 5.5 ins Gespräch, vor die Antwort dieser Runde, bevor gesucht wird (nicht vorgelesen, ohne
     /// Aktionsleiste, nicht im Verlauf fürs Modell und nicht im Lernen, wie der Astra-Hinweis). Wer danach über einen Index auf die Antwort
     /// zugreift, löst ihn neu über ihre id auf.
@@ -151,7 +158,7 @@ final class JarvisAgent {
     }
 
     /// Stellt Jarvis eine Frage im Gespräch. Gibt den fertigen Antworttext zurück.
-    /// astra: Die Aufgabe verlangt GPT-6.3 Astra (CAD Skill), auch ohne Stichwort im Text.
+    /// astra: Die Aufgabe verlangt GPT-6.3 Astra (Entwerfen im Drucker-Skill), auch ohne Stichwort im Text.
     /// video: Angehängtes Video: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise).
     @discardableResult
     func frage(_ text: String, in g: Gespraech, gesprochen: Bool = false, bild: Data? = nil, ohneWerkzeuge: Set<String> = [], nurWerkzeuge: Set<String>? = nil,
@@ -197,7 +204,7 @@ final class JarvisAgent {
         // nicht bei Programmieraufträgen). Ohne ChatGPT-Anmeldung nie still mit einem anderen Modell.
         let imGespraech = !AgentenKanal.imLauf
         let codexDa = await CodexAnmeldung.shared.angemeldet
-        // Ein bloßes Stichwort („Suno“, „CAD Skill“) wählt Astra nur mit ChatGPT-Anmeldung vorab; ohne sie antwortet der normale Chat
+        // Ein bloßes Stichwort („Suno“) wählt Astra nur mit ChatGPT-Anmeldung vorab; ohne sie antwortet der normale Chat
         // (eine Frage über Suno braucht kein Suno), und die Werkzeuge selbst lehnen echte Suno- oder CAD-Arbeit ab.
         let astraPflicht = imGespraech && !programmierauftrag && (astraVerlangt || video != nil || (codexDa && AstraPflicht.stichwort(text)))
         if astraPflicht && !codexDa {
@@ -491,7 +498,7 @@ final class JarvisAgent {
                 let erg = ergebnisse[i]
                 g.nachrichten[jarvisIndex].schritte[indizes[i]].ok = !erg.fehler
                 let werkzeugName = auf["name"] as? String ?? ""
-                if !erg.fehler && !Self.nurLesend(werkzeugName) { erledigt.append("\(werkzeugName): \(Self.kurz(werkzeugName, auf["input"] as? JSONObjekt ?? [:]))") }
+                if !erg.fehler && !Self.nurLesend(werkzeugName, auf["input"] as? JSONObjekt ?? [:]) { erledigt.append("\(werkzeugName): \(Self.kurz(werkzeugName, auf["input"] as? JSONObjekt ?? [:]))") }
                 if (auf["name"] as? String) == "programmieren",
                    let treffer = erg.text.range(of: #"Nummer [A-Za-z0-9]{1,20}"#, options: .regularExpression) {
                     g.auftragId = String(erg.text[treffer].dropFirst(7))

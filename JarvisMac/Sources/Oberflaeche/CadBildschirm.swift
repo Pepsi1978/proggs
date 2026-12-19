@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// CAD Skill: Übersicht der Entwürfe und der vollständige Arbeitsablauf je Teil (Handy `ui/CadBildschirm.kt`, Windows `Cad/CadBildschirm.cs`).
+/// Drucker-Skill (früher „CAD Skill“): Übersicht der Entwürfe und der vollständige Arbeitsablauf je Teil (Handy `ui/CadBildschirm.kt`, Windows `Cad/CadBildschirm.cs`).
 /// Am Mac ein eigener Bereich in der Leiste; Fotos kommen per „Fotos auswählen …“, Bildschirmfoto oder Ziehen statt Kamera und Galerie.
 struct CadBildschirm: View {
     @State private var zustand = CadSkillZustand.shared
@@ -116,16 +116,16 @@ struct CadBildschirm: View {
 
     private var fehlt: some View {
         VStack(alignment: .leading, spacing: 12) {
-            kopf("CAD Skill", nil) { CadSkillStart.uebersicht() }
+            kopf("Drucker-Skill", nil) { CadSkillStart.uebersicht() }
             Text("Dieser Entwurf ist nicht mehr da.").font(.jarvis(14)).foregroundStyle(Farbe.text2)
         }
     }
 
     private var uebersicht: some View {
         VStack(alignment: .leading, spacing: 12) {
-            kopf("CAD Skill", "Fotos oder Idee → bemaßte Zeichnung, 3D-Modell, STEP, 3MF/STL", zurueck: nil)
+            kopf("Drucker-Skill", "Fotos oder Idee → bemaßte Zeichnung, 3D-Modell, STEP, 3MF/STL", zurueck: nil)
             Text("Fotografiere ein einfaches Teil (Kappe, Abstandshalter, Hülse, Lochplatte) aus mehreren Richtungen oder beschreibe eine Objektidee. GPT-6.3 Astra schlägt Form und Messstellen vor; " +
-                 "du misst oder legst die Buchstaben-Maße in mm fest. Deine Werte sind verbindlich, Schätzungen und Vorschläge bleiben gekennzeichnet. Im Gespräch: „Mach mit dem CAD Skill …“, „A ist 42 Millimeter“.")
+                 "du misst oder legst die Buchstaben-Maße in mm fest. Deine Werte sind verbindlich, Schätzungen und Vorschläge bleiben gekennzeichnet. Im Gespräch: „Mach mit dem Drucker-Skill …“, „A ist 42 Millimeter“.")
                 .font(.jarvis(14)).foregroundStyle(Farbe.text2).fixedSize(horizontal: false, vertical: true)
             KapselKnopf(symbol: "plus", titel: "Neues Teil", hervorgehoben: true) {
                 Task { let e = await Task.detached { CadSpeicher.neu() }.value; CadSkillStart.zeigen(e.id) }
@@ -180,7 +180,7 @@ struct CadBildschirm: View {
         let geo = Cad.geometrie(angezeigt)
         let ansichten = geo.map { Cad.ansichten($0) } ?? []
         VStack(alignment: .leading, spacing: 14) {
-            kopf(basis.name, "CAD Skill · " + (basis.ausIdee ? "Entwurf aus Idee · " : "") + "Maße in mm") { CadSkillStart.uebersicht() }
+            kopf(basis.name, "Drucker-Skill · " + (basis.ausIdee ? "Entwurf aus Idee · " : "") + "Maße in mm") { CadSkillStart.uebersicht() }
             if bearbeitbar { CadNameFeld(name: basis.name) { neu in if let e = entwurf, neu != e.name { let name = String(neu.prefix(60)); aendern { var x = $0; x.name = name; return x } } }.id(basis.id) }
             fotoAbschnitt(basis, bearbeitbar)
             if bearbeitbar { astraAbschnitt(basis) }
@@ -360,7 +360,7 @@ struct CadBildschirm: View {
     // MARK: - Aktionen
 
     private func astraStarten(_ basis: Cad.Entwurf) {
-        // CAD Skill nur mit GPT-6.3 Astra: Modellwahl umstellen (Hinweis im Chat); ohne ChatGPT-Anmeldung nichts starten.
+        // Entwerfen im Drucker-Skill nur mit GPT-6.3 Astra: Modellwahl umstellen (Hinweis im Chat); ohne ChatGPT-Anmeldung nichts starten.
         Task {
             let text = nachricht.trimmingCharacters(in: .whitespacesAndNewlines)
             if basis.fotos.isEmpty && basis.idee.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.isEmpty { return }
@@ -647,7 +647,7 @@ struct CadAnsichtBild: View {
     }
 }
 
-/// Die 3D-Ansicht des CAD Skills: dieselbe SceneKit-Ansicht wie das CAD-Fenster der Ablage (Maße, 1:1, Draht, Passprobe, Vollbild).
+/// Die 3D-Ansicht des Drucker-Skills: dieselbe SceneKit-Ansicht wie das CAD-Fenster der Ablage (Maße, 1:1, Draht, Passprobe, Vollbild).
 struct CadSkill3D: View {
     let entwurf: Cad.Entwurf
     let geo: Cad.Geometrie
@@ -682,7 +682,7 @@ struct CadSkill3D: View {
             if an && daten == nil { blick.vollbild = false; return }
             if an {
                 vollbild.oeffnen(CadModell3D(entwurf: entwurf, geo: geo, daten: daten, blick: blick, imVollbild: true).padding(10).background(Farbe.grund2),
-                                 blick: blick, titel: "CAD Skill: \(entwurf.name)")
+                                 blick: blick, titel: "Drucker-Skill: \(entwurf.name)")
             } else { vollbild.schliessen() }
         }
         .onDisappear { vollbild.schliessen() }
@@ -814,7 +814,7 @@ struct CadUebergabeBlatt: View {
                 try await aktion(p, fotos)
             } catch {
                 meldung = ("Fehlgeschlagen: " + error.localizedDescription, true)
-                log("fehler", "CAD Skill: Übergabe", wo: "CAD Skill", fehler: error.localizedDescription, ursache: error)
+                log("fehler", "Drucker-Skill: Übergabe", wo: "Drucker-Skill", fehler: error.localizedDescription, ursache: error)
             }
         }
     }

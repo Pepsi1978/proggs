@@ -88,7 +88,7 @@ struct EingabeBlase: View {
         .onAppear {
             weg.fort = false
             fokus = true
-            // Der CAD Skill im Gespräch („starte mit diesem Foto“) nimmt das noch nicht gesendete Bild der Blase und leert sie danach.
+            // Der Drucker-Skill im Gespräch („starte mit diesem Foto“) nimmt das noch nicht gesendete Bild der Blase und leert sie danach.
             let bindung = $anhang
             CadSitzung.blaseLeeren = { bindung.wrappedValue = nil }
             CadSitzung.blaseMelden(gespraech: gespraech?.id, bild: anhang)
@@ -133,8 +133,8 @@ struct EingabeBlase: View {
             Button("Bildschirmfoto anhängen") { Task { anhang = await Self.bildschirmfoto() } }
             Button("Bild auswählen …") { bildWaehlen() }
             Button("Video auswählen …") { videoWaehlen() }
-            // CAD Skill nur auf ausdrücklichen Aufruf: ein angehängtes Bild wird das erste Foto eines neuen Entwurfs.
-            Button(anhang != nil ? "CAD Skill mit diesem Bild" : "CAD Skill öffnen") { cadOeffnen() }
+            // Drucker-Skill nur auf ausdrücklichen Aufruf: ein angehängtes Bild wird das erste Foto eines neuen Entwurfs.
+            Button(anhang != nil ? "Drucker-Skill mit diesem Bild" : "Drucker-Skill öffnen") { cadOeffnen() }
             Divider()
             Button("An den Programmierer übergeben") { steuerung.programmiererUmschalten() }
             if steuerung.nachtragMoeglich { Button("Nachtrag") { steuerung.nachtragUmschalten() } }

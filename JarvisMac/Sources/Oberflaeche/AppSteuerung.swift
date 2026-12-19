@@ -11,7 +11,7 @@ enum Bereich: String, CaseIterable, Identifiable {
         case .zentrale: return "Zentrale"
         case .ablage: return "Ablage"
         case .listen: return "Listen"
-        case .cad: return "CAD Skill"
+        case .cad: return "Drucker-Skill"
         case .gespraech: return "Gespräch"
         case .biomarker: return "Biomarker"
         case .einstellungen: return "Einstellungen"
@@ -362,13 +362,13 @@ final class AppSteuerung {
         bereich = .gespraech
     }
 
-    /// CAD Skill nur mit GPT-6.3 Astra (Handy `astraFuerCad`): Modellwahl umstellen, Hinweis im offenen Gespräch; ohne ChatGPT-Anmeldung
+    /// Entwerfen im Drucker-Skill nur mit GPT-6.3 Astra (Handy `astraFuerCad`): Modellwahl umstellen, Hinweis im offenen Gespräch; ohne ChatGPT-Anmeldung
     /// eine Meldung und nichts starten.
     func astraFuerCad() async -> Bool {
         guard await CodexAnmeldung.shared.angemeldet else {
             let a = NSAlert()
-            a.messageText = "CAD Skill"
-            a.informativeText = "Der CAD Skill läuft nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."
+            a.messageText = "Drucker-Skill"
+            a.informativeText = "Die Auswertung mit Astra im Drucker-Skill läuft nur über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden."
             a.runModal()
             return false
         }
@@ -378,14 +378,14 @@ final class AppSteuerung {
             g.speichern()
         } else {
             let a = NSAlert()
-            a.messageText = "CAD Skill"
+            a.messageText = "Drucker-Skill"
             a.informativeText = AstraPflicht.hinweis
             a.runModal()
         }
         return true
     }
 
-    /// Übergabe aus dem CAD Skill: wie der Reparaturauftrag ein neues Gespräch mit dem vorbereiteten Programmierauftrag in der Blase
+    /// Übergabe aus dem Drucker-Skill: wie der Reparaturauftrag ein neues Gespräch mit dem vorbereiteten Programmierauftrag in der Blase
     /// (Frank ergänzt, was geändert werden soll, und sendet selbst). Die Dateien liegen in der Ablage; der Text nennt Titel und Ordner.
     func cadAnProgrammierer(_ text: String) {
         fensterZeigen()
@@ -398,7 +398,7 @@ final class AppSteuerung {
         eingabeText = ProgrammierVorspann.mitAuftrag(text)
         geleerterText = rueckgaengig
         blaseFokus += 1
-        log("oberflaeche", "Übergabe aus dem CAD Skill vorbereitet", wo: "CAD Skill")
+        log("oberflaeche", "Übergabe aus dem Drucker-Skill vorbereitet", wo: "Drucker-Skill")
     }
 
     /// Das Video für die nächste Frage (Plus → „Video“, Handy 1.8.1061): nur ein Verweis auf die Datei, sie wird nicht kopiert.
