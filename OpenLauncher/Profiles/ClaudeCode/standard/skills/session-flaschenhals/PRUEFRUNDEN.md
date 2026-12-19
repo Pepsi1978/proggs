@@ -64,8 +64,15 @@ dieselbe wie in auf-beide/apk-install, frühere Server-Läufe fehlerfrei (M4/M14
 Bash bekommt den Befehl meist per stdin (`read -N`, Text nicht in der Befehlszeile), selten per `bash -c "… eval '…'"` (2 von 13);
 PowerShell immer per Umgebungsvariable `CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT` (3 von 3). Folgen: Heredoc-Sperre (M1) entfernt, der
 CommandLine-Kill-Schutz für PowerShell greift nur noch nach einer verschachtelten Shell; Bash-Kill-Schutz (M2) und M34 bleiben.
-Offen für Mac und Server: denselben Weg prüfen (Marker im Befehl, dann `ps -o args= -p $$` bzw. `/proc/$$/cmdline`). Steht der Text
-dort nie in der Befehlszeile, sind M2 und M34 dort ebenfalls zu lockern.
+Mac geprüft am 19.12.2026 (Text steht in der Befehlszeile, M2/M34 bleiben). Offen für den Server: `/proc/$$/cmdline` mit Marker;
+steht der Text dort nie in der Befehlszeile, sind M2 und M34 dort zu lockern.
+
+## macOS, 19.12.2026 15:15 (Konsolidierung)
+
+Übergabeweg geprüft (offen seit 12.12.): Das Bash-Werkzeug startet `zsh -c 'source …snapshot… && eval …'`, der Befehlstext
+steht in der Befehlszeile (`ps -o args= -p $$`). M2 und M34 bleiben am Mac scharf; beide Sperren in 40 Sitzungen waren echte
+Selbsttreffer. Deploy-Wächter-Zeile aus `.claude/settings.json` per stdin: `killall`/`open -a OpenLauncher` blocken, `git status` frei.
+Offen für den Server: denselben Weg prüfen (`/proc/$$/cmdline`).
 
 ## Offen für die nächste Prüfrunde am Mac und am Windows-PC
 

@@ -494,7 +494,7 @@ def analysiere(pfad):
         "nutzer_prompts": nutzer_prompts, "unterbrechungen": unterbrechungen,
         "lange_werkzeuge": sorted(lang, reverse=True), "lange_modell": sorted(lange_modell, reverse=True),
         "doppelt": sorted(doppelt, reverse=True), "mehrfach_gelesen": sorted(mehrfach_gelesen, reverse=True),
-        "fehler": [(fkurz(a), a["fehlertext"]) for a in fehler],
+        "fehler": [(fkurz(a), a["fehlertext"] + bekannt(a.get("fehlertext_lang") or a["fehlertext"])) for a in fehler],
         "fehler_befehle": [{"quelle": a["quelle"], "werkzeug": a["name"],
                             "befehl": a["eingabe"].get("command") or a["eingabe"],
                             "fehler": a["fehlertext_lang"]} for a in fehler],
@@ -504,6 +504,19 @@ def analysiere(pfad):
                                   if (a := aufrufe[i])["ausgabe"] > 15000), reverse=True),
         "subagenten": sub_info,
     }
+
+
+def bekannt(txt):
+    """Passt ein Fehlertext auf die fehler_regex einer Massnahme, diese nennen: dann sie verbessern statt eine neue
+    anlegen (Konsolidierung 19.12.2026: M85 doppelte M31, M84 doppelte M62, M60 doppelte M7)."""
+    ids = []
+    for mn in massnahmen():
+        try:
+            if mn.get("fehler_regex") and re.search(mn["fehler_regex"], str(txt)):
+                ids.append(mn["id"])
+        except re.error:
+            pass
+    return f"  [bekannt: {', '.join(ids)}]" if ids else ""
 
 
 def m(s):
@@ -575,11 +588,12 @@ def vergleich(berichte, top):
     if BERLIN is None and PLATTFORM != "windows":  # Windows-PC laeuft ohnehin in Berliner Zeit
         z.append("- (Hinweis: zoneinfo/tzdata fehlt, Stichtage als Ortszeit gelesen)")
     liste = massnahmen()
+    still, unmessbar = [], []
     for mn in liste:
         titel = str(mn.get("titel", ""))[:50]
         status = status_von(mn)
         if mn.get("messbar") is False:
-            z.append(f"- {mn.get('id', '?')} [{status}] nicht automatisch messbar  | {titel}")
+            unmessbar.append(mn.get("id", "?"))
             continue
         datum = str(mn.get("datum", "")).strip()
         stichtag = stichtag_von(datum)
@@ -592,7 +606,18 @@ def vergleich(berichte, top):
         vor = [r for r in berichte if r["beginn"] < stichtag]
         nach = [r for r in berichte if r["beginn"] >= stichtag]
         hinweis = "  ← status in massnahmen.json nachtragen" if status == "STATUS FEHLT" else ""
+        tn = [r["massnahmen"].get(mn["id"], (0, 0)) for r in nach]
+        f_alle = sum(x[0] for x in tn) + sum(r["massnahmen"].get(mn["id"], (0, 0))[0] for r in vor)
+        if not hinweis and status == "aktiv" and not f_alle and sum(1 for x in tn if any(x)) >= 10:
+            hinweis = "  ← Kandidat wirkt"
+        if not (hinweis or f_alle):  # ohne Fehler und ohne Handlungsbedarf: nur gezaehlt
+            still.append(mn.get("id", "?"))
+            continue
         z.append(f"- {mn.get('id', '?')} [{status}] vorher {summe(vor)} · nachher {summe(nach)}  | {titel}{hinweis}")
+    if still:
+        z.append(f"- ohne Fehler, kein Handlungsbedarf ({len(still)}): {' '.join(still)}")
+    if unmessbar:
+        z.append(f"- nur von Hand prüfbar ({len(unmessbar)}): {' '.join(unmessbar)}  (Zahlen je Maßnahme: --json)")
     if not liste:
         z.append("- keine Maßnahmen eingetragen")
     eigen = [r["eigen_s"] for r in berichte if r["eigen_s"]]

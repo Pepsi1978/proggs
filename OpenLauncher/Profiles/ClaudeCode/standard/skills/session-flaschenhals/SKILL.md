@@ -26,7 +26,8 @@ Mac und Hostinger-Server: `python3` statt `python`. Ablauf überall gleich; das 
 Profilordner selbst (`CLAUDE_CONFIG_DIR`, Server `~/.openlauncher/claude/minimal`) und liest standardmäßig
 alle Geschwister-Profile (minimal, standard, strict; `--nur-profil` = nur das aktive). Subagenten zählen bei
 Fehlern und Maßnahmen mit. `--json` (auch mit `--letzte=N`) liefert die vollen Befehle hinter Fehlern und Treffern.
-Sitzungs-ID = die UUID im Scratchpad-Pfad. Das Skript liest nur, braucht ~1 s und gibt < 1k Tokens aus.
+Sitzungs-ID = die UUID im Scratchpad-Pfad. Das Skript liest nur, braucht ~1 s und gibt < 1k Tokens aus; der Vergleich
+listet nur Maßnahmen mit Fehlern oder „Kandidat wirkt“ einzeln. `[bekannt: Mxx]` an einem Fehler: diese Maßnahme verbessern, keine neue.
 Andere CLIs (Codex, OpenCode) ohne eigenen Claude-Verlauf: nur den Vergleich laufen lassen und die
 eigene Sitzung aus dem Gedächtnis nach denselben Kriterien einordnen.
 
