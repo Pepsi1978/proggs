@@ -564,6 +564,8 @@ public sealed class SchwebeKnoepfe : Decorator
                 var t = Tx(m.Label, 14, FontWeights.SemiBold, weiss ? Farbe.Schwarz : Farbe.Weiss, zeilen: 1);
                 t.VerticalAlignment = VerticalAlignment.Center;
                 var knopf = new Border { Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(19), Background = weiss ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Child = t, Margin = new Thickness(erste ? 0 : 8, 0, 0, 0) };
+                // Im Dunkelmodus sind alle weiß: das erste Modell (Vorgabe) bekommt dann einen orangen Rand.
+                if (erste && DesignStand.Shared.Dunkel) { knopf.BorderBrush = Farbe.Haupt; knopf.BorderThickness = new Thickness(2.5); }
                 knopf.Klick(() => s.ProgrammierVorwahl(m));
                 reihe.Children.Add(knopf);
                 i++;
@@ -594,7 +596,7 @@ public sealed class SchwebeKnoepfe : Decorator
             var knopf = new Border
             {
                 Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(19), Child = t, Margin = new Thickness(erste ? 0 : 8, 0, 0, 0),
-                Background = weiss ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Opacity = geprueft && !an ? 0.45 : 1,
+                Background = weiss ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Opacity = geprueft && !an ? 0.45 : !geprueft && DesignStand.Shared.Dunkel ? 0.7 : 1,
             };
             knopf.Hilfe(an ? $"Fernwartung zu {z.Dativ} öffnen" : geprueft ? $"{z.Label} ist gerade nicht erreichbar" : "Wird geprüft …");
             var ziel = z;
@@ -619,7 +621,8 @@ internal sealed class SchwebeKnopf : Border
         // Im Dunkelmodus weiße Knöpfe mit schwarzem Symbol (Franks Wunsch vom 20.12.2026); aktiv bleibt grün.
         var dunkel = DesignStand.Shared.Dunkel;
         Child = Sym.Bild(symbol, 14, leuchtet || dunkel ? Farbe.Schwarz : Farbe.Text2);
-        if (leuchtet) Background = Farbe.Gruen;
+        // Aktiv im Dunkelmodus orange: Mintgrün wäre neben den weißen Knöpfen kaum zu unterscheiden.
+        if (leuchtet) Background = dunkel ? Farbe.Haupt : Farbe.Gruen;
         else if (dunkel) this.SchwebeFlaeche(Farbe.Weiss, Farbe.Mit(Farbe.Weiss, 0.8), 100);
         else this.SchwebeFlaeche(Farbe.Glas(0.05), Farbe.Glas(0.13), 100);
         this.Hilfe(hilfe);
