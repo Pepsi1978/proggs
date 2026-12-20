@@ -511,7 +511,7 @@ public sealed class SchwebeKnoepfe : Decorator
 
     public SchwebeKnoepfe()
     {
-        var reaktiv = new Reaktiv(Bauen, new[] { nameof(AppSteuerung.Gespraech), nameof(AppSteuerung.GespraechInhalt), nameof(AppSteuerung.NachtragMoeglich), nameof(AppSteuerung.NachtragAktiv), nameof(AppSteuerung.ProgrammiererAktiv), nameof(AppSteuerung.ProgrammierVorwahlOffen), nameof(Blitz) }, steuerung, BlitzMelder);
+        var reaktiv = new Reaktiv(Bauen, new[] { nameof(AppSteuerung.Gespraech), nameof(AppSteuerung.GespraechInhalt), nameof(AppSteuerung.NachtragMoeglich), nameof(AppSteuerung.NachtragAktiv), nameof(AppSteuerung.ProgrammiererAktiv), nameof(AppSteuerung.ProgrammierVorwahlOffen), nameof(Blitz), nameof(Fernwartung.Offen), nameof(Fernwartung.Erreichbar) }, steuerung, BlitzMelder, Fernwartung.Shared);
         Child = reaktiv;
     }
 
@@ -523,6 +523,7 @@ public sealed class SchwebeKnoepfe : Decorator
     {
         var s = steuerung;
         var v = V(10);
+        v.Children.Add(FernwartungsKnopf());
         v.Children.Add(new SchwebeKnopf("plus.bubble.fill", "Neue Session", () =>
         {
             s.NeueSession();
@@ -570,6 +571,39 @@ public sealed class SchwebeKnoepfe : Decorator
         }
         v.Children.Add(prog);
         return v;
+    }
+
+    /// <summary>Fernwartung über „Neue Session“: klappt links die Rechner auf (Mac, Hostinger, Power-PC, ROG Strix …); nicht erreichbare sind gedimmt.</summary>
+    private static UIElement FernwartungsKnopf()
+    {
+        var f = Fernwartung.Shared;
+        var g = new Grid();
+        g.Children.Add(new SchwebeKnopf("macbook", "Fernwartung: einen anderen Rechner bedienen", f.Umschalten, f.Offen));
+        if (!f.Offen) return g;
+        var reihe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(-1200, 0, 46, 0) };
+        var i = 0;
+        foreach (var z in Fernziel.Alle)
+        {
+            var geprueft = f.Erreichbar.TryGetValue(z.Kennung, out var an);
+            var erste = i == 0;
+            var t = Tx(geprueft ? z.Label : z.Label + " …", 14, FontWeights.SemiBold, an ? Farbe.Schwarz : Farbe.Weiss, zeilen: 1);
+            t.VerticalAlignment = VerticalAlignment.Center;
+            var knopf = new Border
+            {
+                Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(19), Child = t, Margin = new Thickness(erste ? 0 : 8, 0, 0, 0),
+                Background = an ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Opacity = geprueft && !an ? 0.45 : 1,
+            };
+            knopf.Hilfe(an ? $"Fernwartung zu {z.Dativ} öffnen" : geprueft ? $"{z.Label} ist gerade nicht erreichbar" : "Wird geprüft …");
+            var ziel = z;
+            knopf.Klick(() =>
+            {
+                if (f.Oeffnen(ziel) is { } fehler) Dialog.Zeige("Fernwartung", fehler, new DialogKnopf("OK", null));
+            });
+            reihe.Children.Add(knopf);
+            i++;
+        }
+        g.Children.Add(reihe);
+        return g;
     }
 }
 

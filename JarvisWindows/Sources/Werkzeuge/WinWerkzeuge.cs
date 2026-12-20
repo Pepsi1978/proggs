@@ -455,6 +455,16 @@ public static partial class WinWerkzeuge
                 if (Shell.Sperre(null, a.Text("skript")) is { } g3) return g3;
                 return BefehlsText(await Shell.Pwsh(a.Text("skript") ?? "", sekunden: 90));
             }),
+        Werkzeug("fernwartung_oeffnen",
+            "PC: öffnet hier am Bildschirm die Fernwartung eines anderen Rechners (Live-Bild mit Maus, Mausrad und Tastatur, Vollbild mit F11) bzw. beim Hostinger-Server dessen Konsole. Beispiele: „Öffne die Fernwartung zum Mac“, „Zeig mir den Hostinger“, „Ich will den Power-PC bedienen“.",
+            Schema(new[] { "ziel" }, ("ziel", "string", "mac, server (Hostinger), hp, power (Power-PC) oder strix (ROG Strix)")),
+            a =>
+            {
+                var z = Fernziel.Aus(a.Text("ziel"));
+                if (z == null) return Task.FromResult(new WerkzeugErgebnis("Unbekanntes Ziel. Möglich: " + string.Join(", ", Fernziel.Alle.Select(x => $"{x.Kennung} ({x.Label})")), Fehler: true));
+                var fehler = Fernwartung.Shared.Oeffnen(z);
+                return Task.FromResult(fehler != null ? new WerkzeugErgebnis(fehler, Fehler: true) : new WerkzeugErgebnis($"Fernwartung zu {z.Dativ} ist geöffnet (F11 für Vollbild)."));
+            }),
         Werkzeug("windows_oeffnen",
             "PC: öffnet ein Programm (Name wie 'Edge', 'ChatGPT', 'UpdateZentrale'), eine Webadresse, eine Datei oder einen Ordner. Mit 'mit' das Programm, das eine Datei/Adresse öffnen soll.",
             Schema(new[] { "ziel" }, ("ziel", "string", "Programmname, URL oder Pfad"), ("mit", "string", "optional: Programm zum Öffnen")),
