@@ -1639,6 +1639,21 @@
       "ruecknahme": "Absatz „Eingabe in fremde Terminal-Tabs am Mac (19.12.2026, ATM47)“ in bugs/claude-tooling/claude-hooks.md entfernen",
       "kosten": "1 Absatz in einer Bedarfsdatei, kein Dauerkontext",
       "status": "aktiv"
+    },
+    {
+      "id": "M88",
+      "titel": "Pull/Commit durch alte UU-Konflikte blockiert: über Worktree auf origin/main committen",
+      "datum": "2026-12-20T08:00",
+      "beleg": "Sitzung f8bf14ad: pull --rebase --autostash Exit 128 (unmerged files, 3 alte UU-Einträge); Worktree-Weg danach 2× ohne Fehler",
+      "ort": [
+        "bugs/werkzeuge/git-parallele-sitzungen.md"
+      ],
+      "fehler_regex": "Pulling is not possible because you have unmerged files|Committing is not possible because you have unmerged files",
+      "werkzeug": "Bash|PowerShell",
+      "pruefung": "Fehler kommt in späteren Sitzungen höchstens einmal je Sitzung vor (danach Worktree-Weg statt Wiederholung)",
+      "ruecknahme": "Satz „Gleicher Weg bei „Pulling is not possible because you have unmerged files““ in Zeile 10 von bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
+      "kosten": "1 Satz in einer Bedarfsdatei, kein Dauerkontext",
+      "status": "aktiv"
     }
   ]
 }
