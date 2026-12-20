@@ -31,9 +31,12 @@ public sealed record Fernziel(string Kennung, string Label, string Adresse, int 
     public static Fernziel? Aus(string? kennung)
     {
         var k = (kennung ?? "").Trim().ToLowerInvariant();
-        return Alle.FirstOrDefault(z => z.Kennung == k || z.Label.ToLowerInvariant() == k
-            || (k.Contains("mac") && z == Mac) || ((k.Contains("hosting") || k.Contains("server")) && z == Server)
-            || (k.Contains("power") && z == Power) || ((k.Contains("rog") || k.Contains("strix")) && z == Strix) || ((k.Contains("hp") || k.Contains("laptop")) && z == Hp));
+        var alle = Alle;
+        if (alle.FirstOrDefault(z => z.Kennung == k || z.Label.ToLowerInvariant() == k) is { } genau) return genau;
+        // Eindeutige Namen zuerst; „Laptop“ allein meint den HP erst ganz zum Schluss (der ROG Strix ist auch einer).
+        Fernziel? Treffer(Fernziel z, params string[] woerter) => alle.Contains(z) && woerter.Any(k.Contains) ? z : null;
+        return Treffer(Strix, "strix", "rog") ?? Treffer(Power, "power") ?? Treffer(Mac, "mac") ?? Treffer(Server, "hosting", "server", "konsole")
+            ?? Treffer(Hp, "hp") ?? Treffer(Hp, "laptop");
     }
 }
 
@@ -82,27 +85,38 @@ public sealed class Fernwartung : Beobachtbar
         catch { return false; }
     }
 
-    /// <summary>Gemeinsamer Zugang der Fernsteuerungsdienste (wie fernsteuerung-token.txt am Handy); einmal aus ~/SK übernommen, danach aus dem Tresor.</summary>
+    /// <summary>Gemeinsamer Zugang der Fernsteuerungsdienste (wie fernsteuerung-token.txt am Handy). Die Dienste lesen die Datei in ~/SK bei jeder Anmeldung,
+    /// darum gilt sie zuerst (ein neuer Zugang wird übernommen); der Tresor ist nur der Rückfall, wenn die Datei fehlt.</summary>
     public static string Token()
     {
-        var t = Tresor.Lade<string>("fernsteuerung") ?? "";
-        if (t.Length == 0)
-        {
-            try { t = File.ReadAllText(Pfade.Sk("Jarvis/fernsteuerung-token.txt")).Trim(); } catch { }
-            if (t.Length > 0) Tresor.Sichere(t, "fernsteuerung");
-        }
+        var datei = "";
+        try { datei = File.ReadAllText(Pfade.Sk("Jarvis/fernsteuerung-token.txt")).Trim(); } catch { }
+        var tresor = Tresor.Lade<string>("fernsteuerung") ?? "";
+        if (datei.Length > 0 && datei != tresor) Tresor.Sichere(datei, "fernsteuerung");
+        var t = datei.Length > 0 ? datei : tresor;
         if (t.Length > 0) Geheimnisse.Setzen("fernsteuerung", new[] { t });
         return t;
     }
 
-    /// <summary>Öffnet die Fernwartung zum Ziel (Server: Konsole). Gibt eine Fehlermeldung zurück oder null.</summary>
+    /// <summary>Offene Fenster je Ziel: Die Dienste nehmen nur eine Live-Sitzung an, ein zweites Fenster würde das erste abhängen.</summary>
+    private readonly Dictionary<string, Window> fenster = new();
+
+    /// <summary>Öffnet die Fernwartung zum Ziel (Server: Konsole); ist sie schon offen, kommt das Fenster nach vorn. Gibt eine Fehlermeldung zurück oder null.</summary>
     public string? Oeffnen(Fernziel z)
     {
         Offen = false;
         if (Token().Length == 0) return $"Der Zugang zu {z.Dativ} fehlt (SK/Jarvis/fernsteuerung-token.txt).";
         Haupt.Post(() =>
         {
+            if (fenster.TryGetValue(z.Kennung, out var offen))
+            {
+                if (offen.WindowState == WindowState.Minimized) offen.WindowState = WindowState.Normal;
+                offen.Activate();
+                return;
+            }
             Window f = z.Konsole ? new ServerKonsoleFenster(z) : new FernFenster(z);
+            fenster[z.Kennung] = f;
+            f.Closed += (_, _) => { if (fenster.TryGetValue(z.Kennung, out var w) && ReferenceEquals(w, f)) fenster.Remove(z.Kennung); };
             f.Show();
             f.Activate();
         });
@@ -120,7 +134,10 @@ public sealed class FernFenster : Window
     private readonly TextBlock vollbildText;
     private TcpClient? client;
     private NetworkStream? strom;
-    private readonly object sendeSperre = new();
+    /// <summary>Ein einziger Schreiber hält die Reihenfolge (Tippen, runter/hoch) wie der SingleThreadExecutor in FernVerbindung.kt.</summary>
+    private readonly System.Threading.Channels.Channel<(byte[] Rahmen, bool Verwerfbar)> ausgang = System.Threading.Channels.Channel.CreateUnbounded<(byte[], bool)>(new() { SingleReader = true });
+    private int wartend;
+    private (double X, double Y) letzterPunkt = (0.5, 0.5);
     private volatile bool beendet;
     private Dekoder? dekoder;
     private int breite, hoehe;
@@ -171,6 +188,7 @@ public sealed class FernFenster : Window
         {
             Keyboard.Focus(grid);
             var (x, y) = Punkt(e);
+            letzterPunkt = (x, y);
             if (e.ClickCount == 2) { Senden(Eingabe("klick", ("x", x), ("y", y), ("doppel", true))); e.Handled = true; return; }
             linksGedrueckt = true;
             bild.CaptureMouse();
@@ -191,8 +209,12 @@ public sealed class FernFenster : Window
             if ((DateTime.UtcNow - letzteBewegung).TotalMilliseconds < 25) return;
             letzteBewegung = DateTime.UtcNow;
             var (x, y) = Punkt(e);
-            Senden(Eingabe(linksGedrueckt ? "ziehen" : "bewegen", ("x", x), ("y", y)));
+            letzterPunkt = (x, y);
+            Senden(Eingabe(linksGedrueckt ? "ziehen" : "bewegen", ("x", x), ("y", y)), verwerfbar: true);
         };
+        // Geht der Fang verloren (Alt+Tab, Windows-Taste, UAC mitten im Ziehen), bleibt die Taste drüben sonst gedrückt.
+        bild.LostMouseCapture += (_, _) => TasteLoslassen();
+        Deactivated += (_, _) => TasteLoslassen();
         bild.MouseWheel += (_, e) =>
         {
             var (x, y) = Punkt(e);
@@ -217,6 +239,13 @@ public sealed class FernFenster : Window
         Closed += (_, _) => Beenden();
         puls = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         puls.Tick += (_, _) => Senden(Eingabe("puls"));
+    }
+
+    private void TasteLoslassen()
+    {
+        if (!linksGedrueckt) return;
+        linksGedrueckt = false;
+        Senden(Eingabe("hoch", ("x", letzterPunkt.X), ("y", letzterPunkt.Y)));
     }
 
     private static Border Knopf(UIElement inhalt, Action aktion)
@@ -285,13 +314,22 @@ public sealed class FernFenster : Window
         e.Handled = true;
     }
 
+    /// <summary>Höchstens so viele Zeichen auf einmal: Größere Texte sprengen den Rahmen der Dienste oder tippen minutenlang.</summary>
+    private const int MaxEinfuegen = 10_000;
+
     private void ZwischenablageTippen()
     {
         try
         {
             if (!Clipboard.ContainsText()) return;
-            var t = Clipboard.GetText();
-            if (t.Length > 0) Senden(Eingabe("text", ("s", t.Replace("\r\n", "\n"))));
+            var t = Clipboard.GetText().Replace("\r\n", "\n");
+            if (t.Length == 0) return;
+            if (t.Length > MaxEinfuegen)
+            {
+                Meldung($"Die Zwischenablage ist zu lang ({t.Length:N0} Zeichen, höchstens {MaxEinfuegen:N0}). Nichts eingetippt.");
+                return;
+            }
+            Senden(Eingabe("text", ("s", t)));
         }
         catch { }
     }
@@ -325,34 +363,87 @@ public sealed class FernFenster : Window
         status.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     });
 
+    /// <summary>Kurze Meldung über dem Bild; verschwindet nach 4 s, aber nur, wenn inzwischen nichts anderes (etwa ein Verbindungsfehler) dort steht.</summary>
+    private void Meldung(string t)
+    {
+        Zeige(t);
+        _ = Task.Delay(4000).ContinueWith(_ => Haupt.Post(() =>
+        {
+            if (bildDa && !verbindungWeg && status.Text == t) Zeige(null);
+        }));
+    }
+
+    private volatile bool verbindungWeg;
+    private volatile bool infoErhalten;
+
     private void Verbinden()
     {
         var token = Fernwartung.Token();
+        if (Dekoder.FfmpegFehlt())
+        {
+            Zeige("ffmpeg fehlt auf diesem Rechner (winget install Gyan.FFmpeg). Ohne ffmpeg kann Jarvis das Bild nicht anzeigen.");
+            return;
+        }
         Task.Run(async () =>
         {
             var verbunden = false;
+            var c = new TcpClient { NoDelay = true, ReceiveBufferSize = 1 << 20 };
+            // Stockt der Tunnel, bricht das Senden nach 5 s ab und beendet die Sitzung, statt Fäden zu blockieren.
+            c.Client.SendTimeout = 5000;
+            client = c;
             try
             {
-                var c = new TcpClient { NoDelay = true, ReceiveBufferSize = 1 << 20 };
-                client = c;
                 using (var cts = new CancellationTokenSource(8000)) await c.ConnectAsync(ziel.Adresse, ziel.Port, cts.Token);
                 verbunden = true;
-                strom = c.GetStream();
+                var s = c.GetStream();
+                strom = s;
+                _ = Task.Run(() => Schreiben(s));
                 Senden(new Dictionary<string, object?> { ["token"] = token }, 0x10);
                 Senden(Eingabe("schluesselbild"));
-                Haupt.Post(() => puls.Start());
+                Haupt.Post(() => { if (!beendet) puls.Start(); });
                 Log("fernwartung", $"Fernwartung zu {ziel.Label} verbunden", wo: "Fernwartung");
-                await Lesen(strom);
-                if (!beendet) Zeige($"{ziel.Label} hat die Verbindung beendet.");
+                await Lesen(s);
             }
             catch (Exception ex)
             {
                 if (beendet) return;
+                verbindungWeg = true;
                 Log("fernwartung", $"Fernwartung zu {ziel.Label} beendet", wo: "Fernwartung", fehler: ex.Message);
-                Zeige(verbunden ? $"Verbindung zu {ziel.Dativ} unterbrochen: {ex.Message}" : $"{ziel.Label} ist nicht erreichbar (Tunnel, Rechner aus oder Fernsteuerungsdienst aus).");
+                Zeige(!verbunden ? $"{ziel.Label} ist nicht erreichbar (Tunnel, Rechner aus oder Fernsteuerungsdienst aus)."
+                    : ex is EndOfStreamException && !infoErhalten ? $"{ziel.Label} hat die Anmeldung abgelehnt oder die Verbindung sofort beendet (Zugang in SK/Jarvis/fernsteuerung-token.txt prüfen)."
+                    : ex is EndOfStreamException ? $"{ziel.Label} hat die Verbindung beendet."
+                    : $"Verbindung zu {ziel.Dativ} unterbrochen: {ex.Message}");
+            }
+            finally
+            {
+                // Sonst hielte drüben eine tote Sitzung den Rechner wach und sperrte das Handy aus.
+                ausgang.Writer.TryComplete();
+                Haupt.Post(() => puls.Stop());
+                try { c.Close(); } catch { }
+                lock (dekoderSperre) { dekoder?.Dispose(); dekoder = null; }
             }
         });
     }
+
+    /// <summary>Der eine Schreiber: Rahmen in Reihenfolge; Mausbewegungen fallen bei Rückstau weg.</summary>
+    private async Task Schreiben(NetworkStream s)
+    {
+        try
+        {
+            await foreach (var (rahmen, _) in ausgang.Reader.ReadAllAsync())
+            {
+                Interlocked.Decrement(ref wartend);
+                s.Write(rahmen);
+            }
+        }
+        catch
+        {
+            // Senden stockt (Zeitlimit) oder die Verbindung ist zu: Lesen endet mit, die Sitzung wird sauber beendet.
+            try { client?.Close(); } catch { }
+        }
+    }
+
+    private readonly object dekoderSperre = new();
 
     private async Task Lesen(NetworkStream s)
     {
@@ -365,44 +456,63 @@ public sealed class FernFenster : Window
             if (n < 0 || n > 20_000_000) throw new IOException($"Rahmen zu groß: {n}");
             var daten = new byte[n];
             await s.ReadExactlyAsync(daten);
-            switch (typ)
+            try { Verarbeiten(typ, daten); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
-                case 0x01:
-                    {
-                        using var d = JsonDocument.Parse(daten);
-                        var w = d.RootElement.TryGetProperty("w", out var we) ? we.GetInt32() : 0;
-                        var h = d.RootElement.TryGetProperty("h", out var he) ? he.GetInt32() : 0;
-                        var ok = !d.RootElement.TryGetProperty("ok", out var oe) || oe.ValueKind != JsonValueKind.False;
-                        if (!ok) Zeige($"{ziel.Label}: Bildschirm aus oder nicht aufnehmbar – wird geweckt …");
-                        if (w > 0 && h > 0 && (w != breite || h != hoehe))
-                        {
-                            breite = w; hoehe = h;
-                            dekoder?.Dispose();
-                            dekoder = new Dekoder(w, h, BildZeigen, () => Senden(Eingabe("schluesselbild")));
-                        }
-                        break;
-                    }
-                case 0x02:
-                    dekoder?.Bild(daten);
-                    break;
-                case 0x03:
-                    {
-                        using var d = JsonDocument.Parse(daten);
-                        var gesperrt = d.RootElement.TryGetProperty("gesperrt", out var g) && g.ValueKind == JsonValueKind.True;
-                        Haupt.Post(() => Title = $"Fernwartung – {ziel.Label}{(gesperrt ? " (gesperrt)" : "")}");
-                        break;
-                    }
-                case 0x04:
-                    {
-                        using var d = JsonDocument.Parse(daten);
-                        if (d.RootElement.TryGetProperty("meldung", out var m) && m.GetString() is { Length: > 0 } t)
-                        {
-                            Zeige(t);
-                            _ = Task.Delay(4000).ContinueWith(_ => { if (bildDa) Zeige(null); });
-                        }
-                        break;
-                    }
+                // Ein unlesbarer Zustand oder eine Meldung beendet die Sitzung nicht.
+                Log("fernwartung", "Unlesbarer Rahmen übersprungen", wo: "Fernwartung", fehler: ex.Message);
             }
+        }
+    }
+
+    private static int Zahl(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? (int)Math.Round(d) : 0;
+
+    private void Verarbeiten(byte typ, byte[] daten)
+    {
+        switch (typ)
+        {
+            case 0x01:
+                {
+                    infoErhalten = true;
+                    using var d = JsonDocument.Parse(daten);
+                    var w = Zahl(d.RootElement, "w");
+                    var h = Zahl(d.RootElement, "h");
+                    var ok = !d.RootElement.TryGetProperty("ok", out var oe) || oe.ValueKind != JsonValueKind.False;
+                    if (!ok)
+                    {
+                        // Das nächste Bild blendet den Hinweis wieder aus.
+                        bildDa = false;
+                        Zeige($"{ziel.Label}: Bildschirm aus oder nicht aufnehmbar – wird geweckt …");
+                    }
+                    if (w > 0 && h > 0 && w <= 8192 && h <= 8192 && (w != breite || h != hoehe))
+                    {
+                        breite = w; hoehe = h;
+                        lock (dekoderSperre)
+                        {
+                            dekoder?.Dispose();
+                            dekoder = beendet ? null : new Dekoder(w, h, BildZeigen, () => Senden(Eingabe("schluesselbild")), Zeige);
+                        }
+                    }
+                    break;
+                }
+            case 0x02:
+                lock (dekoderSperre) dekoder?.Bild(daten);
+                break;
+            case 0x03:
+                {
+                    using var d = JsonDocument.Parse(daten);
+                    var gesperrt = d.RootElement.TryGetProperty("gesperrt", out var g) && g.ValueKind == JsonValueKind.True;
+                    Haupt.Post(() => Title = $"Fernwartung – {ziel.Label}{(gesperrt ? " (gesperrt)" : "")}");
+                    break;
+                }
+            case 0x04:
+                {
+                    using var d = JsonDocument.Parse(daten);
+                    if (d.RootElement.TryGetProperty("meldung", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() is { Length: > 0 } t)
+                        Meldung(t);
+                    break;
+                }
         }
     }
 
@@ -410,62 +520,72 @@ public sealed class FernFenster : Window
     private volatile bool bildDa;
     private int zeichnetGerade;
 
-    /// <summary>Vom Dekoderfaden: nur das neueste Bild zeichnen, ältere fallen weg, wenn die Oberfläche hinterherhinkt.</summary>
-    private void BildZeigen(byte[] bgra, int w, int h)
+    /// <summary>Vom Dekoderfaden: nur das neueste Bild zeichnen, ältere fallen weg, wenn die Oberfläche hinterherhinkt.
+    /// true = angenommen; der Puffer gehört dann bis zum Ende des Zeichnens der Oberfläche.</summary>
+    private bool BildZeigen(byte[] bgra, int w, int h)
     {
-        if (Interlocked.Exchange(ref zeichnetGerade, 1) == 1) return;
-        Haupt.D?.BeginInvoke(() =>
+        if (Interlocked.Exchange(ref zeichnetGerade, 1) == 1) return false;
+        var d = Haupt.D;
+        if (d == null) { Interlocked.Exchange(ref zeichnetGerade, 0); return false; }
+        d.BeginInvoke(() =>
         {
             try
             {
+                if (beendet) return;
                 if (wb == null || wb.PixelWidth != w || wb.PixelHeight != h)
                 {
                     wb = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr32, null);
                     bild.Source = wb;
                 }
                 wb.WritePixels(new Int32Rect(0, 0, w, h), bgra, w * 4, 0);
-                if (!bildDa) { bildDa = true; Zeige(null); }
+                if (!bildDa) { bildDa = true; if (!verbindungWeg) Zeige(null); }
             }
             finally { Interlocked.Exchange(ref zeichnetGerade, 0); }
         }, DispatcherPriority.Render);
+        return true;
     }
 
-    private void Senden(Dictionary<string, object?> j, byte typ = 0x11)
+    private void Senden(Dictionary<string, object?> j, byte typ = 0x11, bool verwerfbar = false)
     {
-        var s = strom;
-        if (s == null || beendet) return;
+        if (strom == null || beendet) return;
+        // Rückstau (Tunnel stockt): Mausbewegungen verwerfen, Klicks und Tasten behalten.
+        if (verwerfbar && Volatile.Read(ref wartend) > 20) return;
         var nutz = JsonSerializer.SerializeToUtf8Bytes(j);
         var rahmen = new byte[5 + nutz.Length];
         rahmen[0] = typ;
         BinaryPrimitives.WriteInt32BigEndian(rahmen.AsSpan(1), nutz.Length);
         nutz.CopyTo(rahmen, 5);
-        Task.Run(() =>
-        {
-            try { lock (sendeSperre) s.Write(rahmen); } catch { }
-        });
+        if (ausgang.Writer.TryWrite((rahmen, verwerfbar))) Interlocked.Increment(ref wartend);
     }
 
     private void Beenden()
     {
         beendet = true;
         puls.Stop();
+        ausgang.Writer.TryComplete();
+        // Das Schließen beendet das Lesen; dessen finally räumt den Dekoder im Hintergrund weg (nie auf dem Oberflächenfaden auf die Sperre warten).
         try { client?.Close(); } catch { }
-        dekoder?.Dispose();
     }
 
-    /// <summary>H.264 (Annex B) → ffmpeg → rohe BGRA-Bilder. Startet erst mit einem Schlüsselbild; bei Fehlern frisch und mit neuem Schlüsselbild.</summary>
+    /// <summary>H.264 (Annex B) → ffmpeg → rohe BGRA-Bilder. Startet erst mit einem Schlüsselbild; bei Fehlern frisch und mit neuem Schlüsselbild.
+    /// Alle Aufrufe kommen unter der dekoderSperre des Fensters, Starten und Beenden können sich also nicht überholen.</summary>
     private sealed class Dekoder : IDisposable
     {
         private readonly int w, h;
-        private readonly Action<byte[], int, int> ausgabe;
+        private readonly Func<byte[], int, int, bool> ausgabe;
         private readonly Action schluesselbildHolen;
+        private readonly Action<string?> zeige;
         private Process? ffmpeg;
         private bool wartetAufSchluessel = true;
+        private int fehlstarts;
         private volatile bool aus;
+        /// <summary>Access Unit Delimiter: schließt das Bild im h264-Zerleger von ffmpeg sofort ab. Ohne ihn hinge das letzte Bild fest,
+        /// bis das nächste kommt; der Mac schickt bei ruhigem Bildschirm aber keins.</summary>
+        private static readonly byte[] Trenner = { 0, 0, 0, 1, 9, 0xF0 };
 
-        public Dekoder(int w, int h, Action<byte[], int, int> ausgabe, Action schluesselbildHolen)
+        public Dekoder(int w, int h, Func<byte[], int, int, bool> ausgabe, Action schluesselbildHolen, Action<string?> zeige)
         {
-            this.w = w; this.h = h; this.ausgabe = ausgabe; this.schluesselbildHolen = schluesselbildHolen;
+            this.w = w; this.h = h; this.ausgabe = ausgabe; this.schluesselbildHolen = schluesselbildHolen; this.zeige = zeige;
             schluesselbildHolen();
         }
 
@@ -474,8 +594,15 @@ public sealed class FernFenster : Window
             var e = Environment.GetEnvironmentVariable("FERNSTEUERUNG_FFMPEG");
             if (!string.IsNullOrEmpty(e)) return e;
             var winget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Links", "ffmpeg.exe");
-            return File.Exists(winget) ? winget : "ffmpeg";
+            if (File.Exists(winget)) return winget;
+            foreach (var ordner in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try { var p = Path.Combine(ordner.Trim('"'), "ffmpeg.exe"); if (File.Exists(p)) return p; } catch { }
+            }
+            return "";
         }
+
+        public static bool FfmpegFehlt() => Ffmpeg().Length == 0;
 
         private Process Starten()
         {
@@ -495,15 +622,18 @@ public sealed class FernFenster : Window
 
         private void AusgabeLesen(Process p)
         {
+            // Zwei Puffer im Wechsel statt eines neuen je Bild (je Bild mehrere MB auf dem Large Object Heap):
+            // Die Oberfläche hält höchstens einen, der andere wird gefüllt.
             var groesse = w * h * 4;
+            var puffer = new[] { new byte[groesse], new byte[groesse] };
+            var i = 0;
             try
             {
                 var s = p.StandardOutput.BaseStream;
                 while (!aus)
                 {
-                    var puffer = new byte[groesse];
-                    s.ReadExactly(puffer);
-                    ausgabe(puffer, w, h);
+                    s.ReadExactly(puffer[i]);
+                    if (ausgabe(puffer[i], w, h)) i ^= 1;
                 }
             }
             catch { }
@@ -512,6 +642,12 @@ public sealed class FernFenster : Window
         public void Bild(byte[] d)
         {
             if (aus) return;
+            if (ffmpeg != null && ffmpeg.HasExited)
+            {
+                // Ein frischer Dekoder braucht SPS/PPS und ein Schlüsselbild, sonst bleibt das Bild lange grau.
+                Neustart("ffmpeg beendet");
+                return;
+            }
             if (wartetAufSchluessel)
             {
                 if (!HatSchluesselbild(d)) return;
@@ -519,17 +655,29 @@ public sealed class FernFenster : Window
             }
             try
             {
-                if (ffmpeg == null || ffmpeg.HasExited) ffmpeg = Starten();
-                ffmpeg.StandardInput.BaseStream.Write(d);
-                ffmpeg.StandardInput.BaseStream.Flush();
+                ffmpeg ??= Starten();
+                var ein = ffmpeg.StandardInput.BaseStream;
+                ein.Write(d);
+                ein.Write(Trenner);
+                ein.Flush();
+                fehlstarts = 0;
             }
-            catch (Exception ex)
+            catch (Exception ex) { Neustart(ex.Message); }
+        }
+
+        private void Neustart(string grund)
+        {
+            Stoppen();
+            wartetAufSchluessel = true;
+            if (++fehlstarts > 3)
             {
-                Log("fernwartung", "Dekoder neu gestartet", wo: "Fernwartung", fehler: ex.Message);
-                Stoppen();
-                wartetAufSchluessel = true;
-                schluesselbildHolen();
+                aus = true;
+                Log("fernwartung", "Dekoder aufgegeben", wo: "Fernwartung", fehler: grund);
+                zeige($"Das Bild lässt sich nicht dekodieren (ffmpeg: {grund}). Fenster schließen und neu öffnen.");
+                return;
             }
+            Log("fernwartung", "Dekoder neu gestartet", wo: "Fernwartung", fehler: grund);
+            schluesselbildHolen();
         }
 
         /// <summary>NAL-Typ 5 (IDR) im Anfang des Rahmens; SPS/PPS stehen davor.</summary>

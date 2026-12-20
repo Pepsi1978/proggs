@@ -460,6 +460,7 @@ public static partial class WinWerkzeuge
             Schema(new[] { "ziel" }, ("ziel", "string", "mac, server (Hostinger), hp, power (Power-PC) oder strix (ROG Strix)")),
             a =>
             {
+                if (Gesperrt() is { } g) return Task.FromResult(g);
                 var z = Fernziel.Aus(a.Text("ziel"));
                 if (z == null) return Task.FromResult(new WerkzeugErgebnis("Unbekanntes Ziel. Möglich: " + string.Join(", ", Fernziel.Alle.Select(x => $"{x.Kennung} ({x.Label})")), Fehler: true));
                 var fehler = Fernwartung.Shared.Oeffnen(z);
