@@ -1,0 +1,13 @@
+{
+ "quelle": "c1d3ac540137b96be5a46e4b8eb651914056e22b",
+ "plattform": "windows",
+ "titel": "Jarvis: brücken starten opus über den alias opus[1m], damit immer das neueste claude opus standard ist (1.8.1113)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Codi",
+ "zeit": "2026-12-20T07:16:32+01:00"
+}
