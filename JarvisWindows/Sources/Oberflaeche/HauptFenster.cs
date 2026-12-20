@@ -560,9 +560,10 @@ public sealed class SchwebeKnoepfe : Decorator
             foreach (var m in ProgrammierVorspann.Modelle)
             {
                 var erste = i == 0;
-                var t = Tx(m.Label, 14, FontWeights.SemiBold, erste ? Farbe.Schwarz : Farbe.Weiss, zeilen: 1);
+                var weiss = erste || DesignStand.Shared.Dunkel;
+                var t = Tx(m.Label, 14, FontWeights.SemiBold, weiss ? Farbe.Schwarz : Farbe.Weiss, zeilen: 1);
                 t.VerticalAlignment = VerticalAlignment.Center;
-                var knopf = new Border { Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(19), Background = erste ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Child = t, Margin = new Thickness(erste ? 0 : 8, 0, 0, 0) };
+                var knopf = new Border { Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(19), Background = weiss ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Child = t, Margin = new Thickness(erste ? 0 : 8, 0, 0, 0) };
                 knopf.Klick(() => s.ProgrammierVorwahl(m));
                 reihe.Children.Add(knopf);
                 i++;
@@ -586,12 +587,14 @@ public sealed class SchwebeKnoepfe : Decorator
         {
             var geprueft = f.Erreichbar.TryGetValue(z.Kennung, out var an);
             var erste = i == 0;
-            var t = Tx(geprueft ? z.Label : z.Label + " …", 14, FontWeights.SemiBold, an ? Farbe.Schwarz : Farbe.Weiss, zeilen: 1);
+            // Im Dunkelmodus alle weiß mit schwarzer Schrift; nicht erreichbare sind dann nur gedimmt.
+            var weiss = an || DesignStand.Shared.Dunkel;
+            var t = Tx(geprueft ? z.Label : z.Label + " …", 14, FontWeights.SemiBold, weiss ? Farbe.Schwarz : Farbe.Weiss, zeilen: 1);
             t.VerticalAlignment = VerticalAlignment.Center;
             var knopf = new Border
             {
                 Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(19), Child = t, Margin = new Thickness(erste ? 0 : 8, 0, 0, 0),
-                Background = an ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Opacity = geprueft && !an ? 0.45 : 1,
+                Background = weiss ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Opacity = geprueft && !an ? 0.45 : 1,
             };
             knopf.Hilfe(an ? $"Fernwartung zu {z.Dativ} öffnen" : geprueft ? $"{z.Label} ist gerade nicht erreichbar" : "Wird geprüft …");
             var ziel = z;
@@ -613,8 +616,12 @@ internal sealed class SchwebeKnopf : Border
     {
         Width = 38; Height = 38;
         CornerRadius = new CornerRadius(19);
-        Child = Sym.Bild(symbol, 14, leuchtet ? Farbe.Schwarz : Farbe.Text2);
-        if (leuchtet) Background = Farbe.Gruen; else this.SchwebeFlaeche(Farbe.Glas(0.05), Farbe.Glas(0.13), 100);
+        // Im Dunkelmodus weiße Knöpfe mit schwarzem Symbol (Franks Wunsch vom 20.12.2026); aktiv bleibt grün.
+        var dunkel = DesignStand.Shared.Dunkel;
+        Child = Sym.Bild(symbol, 14, leuchtet || dunkel ? Farbe.Schwarz : Farbe.Text2);
+        if (leuchtet) Background = Farbe.Gruen;
+        else if (dunkel) this.SchwebeFlaeche(Farbe.Weiss, Farbe.Mit(Farbe.Weiss, 0.8), 100);
+        else this.SchwebeFlaeche(Farbe.Glas(0.05), Farbe.Glas(0.13), 100);
         this.Hilfe(hilfe);
         this.Klick(aktion);
     }
