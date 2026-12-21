@@ -10,7 +10,7 @@ namespace UpdateZentrale.Providers;
 /// OpenCode with the Windows fix, updated by a programming session instead of by the build script
 /// alone. The script stops whenever the fix no longer applies to the new upstream source, and
 /// merging the fix into the new version is work only a CLI can do. So an open update starts an
-/// OpenLauncher session (Opus 5.5, profile minimal, fast mode, effort high) through the launcher's
+/// OpenLauncher session (Opus 5.6, profile minimal, fast mode, effort high) through the launcher's
 /// windowless entry point (--jarvis-auftrag), with the task as its first message.
 ///
 /// The card then shows a pending update: the session runs on its own, and the next check confirms
@@ -25,7 +25,7 @@ public sealed class OpenCodeSitzungAktualisierer : IAktualisierer
 
     internal const string Profil = "minimal";
     internal const string Modus = "schnell";
-    internal const string Modell = "claude-opus-5-5[1m]";
+    internal const string Modell = "claude-opus-5-6[1m]";
     internal const string Effort = "high";
     internal const string SitzungsName = "UpdateZentrale: OpenCode-Update";
 
@@ -94,7 +94,7 @@ public sealed class OpenCodeSitzungAktualisierer : IAktualisierer
         StartMerken(npm.Version);
         protokoll.Report("Sitzung gestartet, Auftrag: " + datei);
         return new PruefErgebnis(UpdateZustand.Fertig,
-            Meldung: "OpenLauncher-Sitzung gestartet (Opus 5.5, minimal, Schnellmodus, high): sie baut " + npm.Version
+            Meldung: "OpenLauncher-Sitzung gestartet (Opus 5.6, minimal, Schnellmodus, high): sie baut " + npm.Version
                      + " mit dem Windows-Fix. Die Karte bestätigt das Update, sobald die neue Version aktiv ist.",
             ErstNachNeustart: true);
     }

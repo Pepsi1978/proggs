@@ -10,7 +10,7 @@ namespace UpdateZentrale.Services;
 
 /// <summary>
 /// Hands a failed run or a whole pending update to a fresh Claude Code session in the terminal:
-/// Opus 5.5, profile minimal, fast mode, effort high. Uses the same OpenLauncher start as the
+/// Opus 5.6, profile minimal, fast mode, effort high. Uses the same OpenLauncher start as the
 /// OpenCode session card (--jarvis-auftrag, unelevated, exit code checked), with the task as first message.
 /// </summary>
 public static class ClaudeUebergabe

@@ -33,7 +33,7 @@ public sealed class UzPortiererTests
     [Fact]
     public void Startargumente_tragen_Effort_high()
     {
-        var ohne = UzPortiererAktualisierer.Argumente(@"C:\a\f.md", "n \"x\"", "claude-opus-5-5[1m]", JsonDocument.Parse("{}").RootElement.Clone());
+        var ohne = UzPortiererAktualisierer.Argumente(@"C:\a\f.md", "n \"x\"", "claude-opus-5-6[1m]", JsonDocument.Parse("{}").RootElement.Clone());
         Assert.Contains("--effort high", ohne);
         Assert.Contains("--profil minimal", ohne);
         Assert.Contains("--modus schnell", ohne);

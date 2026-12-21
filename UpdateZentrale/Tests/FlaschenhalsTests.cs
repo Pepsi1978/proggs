@@ -44,11 +44,11 @@ public sealed class FlaschenhalsTests
     public void Startargumente_tragen_Effort_max_aus_dem_Skript()
     {
         var g = JsonDocument.Parse("{\"profil\":\"minimal\",\"modus\":\"schnell\",\"effort\":\"max\"}").RootElement.Clone();
-        var args = FlaschenhalsAktualisierer.Argumente(@"C:\a\flaschenhals.md", "UpdateZentrale: Flaschenhals-Konsolidierer", "claude-opus-5-5[1m]", g);
+        var args = FlaschenhalsAktualisierer.Argumente(@"C:\a\flaschenhals.md", "UpdateZentrale: Flaschenhals-Konsolidierer", "claude-opus-5-6[1m]", g);
         Assert.Contains("--effort max", args);
         Assert.Contains("--profil minimal", args);
         Assert.Contains("--modus schnell", args);
-        Assert.Contains("--modell \"claude-opus-5-5[1m]\"", args);
+        Assert.Contains("--modell \"claude-opus-5-6[1m]\"", args);
         var ohne = FlaschenhalsAktualisierer.Argumente(@"C:\a\f.md", "n \"x\"", "m", JsonDocument.Parse("{}").RootElement.Clone());
         Assert.Contains("--effort max", ohne);   // never silently fall back to a lower effort
         Assert.DoesNotContain("\"x\"", ohne);
