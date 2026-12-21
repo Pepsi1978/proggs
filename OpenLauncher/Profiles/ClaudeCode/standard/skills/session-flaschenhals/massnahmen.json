@@ -603,6 +603,7 @@
     {
       "id": "M31",
       "titel": "Mac: Argumentlisten in zsh als Array statt String-Variable",
+      "nachtrag_2026-12-21": "Sitzung 1038175e: erneut git add/commit -- $paths (61 Pfade, ein Zusatzaufruf); der Almanach wird vor dem Commit nicht gelesen. Mac-Gedächtnis: Zeile „Commit nur eigene Pfade“ um --pathspec-from-file ergänzt (lokal, plattform mac).",
       "datum": "2026-11-13T22:38",
       "beleg": "Sitzung ef033cc3: 2 Fehlaufrufe (ssh $K, git add $F), je ein Wiederholaufruf; zsh zerlegt $VAR nicht",
       "ort": [
