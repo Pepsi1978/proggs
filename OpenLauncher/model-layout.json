@@ -20,15 +20,15 @@
         "Ausgeblendet": false
       },
       {
-        "Slug": "claude-opus-5-5[1m]",
-        "Name": "Claude Opus 5.5",
+        "Slug": "claude-opus-5-6[1m]",
+        "Name": "Claude Opus 5.6",
         "EigenerName": true,
         "Eigen": true,
         "Ausgeblendet": false
       },
       {
-        "Slug": "claude-sonnet-5-5[1m]",
-        "Name": "Claude Sonnet 5.5",
+        "Slug": "claude-sonnet-5-6[1m]",
+        "Name": "Claude Sonnet 5.6",
         "EigenerName": true,
         "Eigen": true,
         "Ausgeblendet": false
@@ -3918,7 +3918,7 @@
       "gpt-6.2-sol"
     ],
     "openai": [
-      "claude-sonnet-5-5[1m]"
+      "claude-sonnet-5-6[1m]"
     ],
     "google": [],
     "moonshot": [],

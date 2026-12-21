@@ -17,7 +17,7 @@
     "ThinkingValue": "high",
     "CliTargetId": "opencode"
   },
-  "anthropic/claude-sonnet-5-5[1m]": {
+  "anthropic/claude-sonnet-5-6[1m]": {
     "ProfileId": "minimal",
     "WorkModeId": "schnell",
     "ThinkingValue": "high",
@@ -89,7 +89,7 @@
     "ThinkingValue": "high",
     "CliTargetId": "opencode"
   },
-  "anthropic/claude-opus-5-5[1m]": {
+  "anthropic/claude-opus-5-6[1m]": {
     "ProfileId": "minimal",
     "WorkModeId": "schnell",
     "ThinkingValue": "high",

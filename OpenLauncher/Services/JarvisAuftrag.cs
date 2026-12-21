@@ -5,7 +5,7 @@ namespace OpenLauncher.Services;
 /// <summary>
 /// Startbefehl ohne Fenster für Programmieraufträge von Jarvis (Franks Sprachassistent):
 /// <c>OpenLauncher.exe --jarvis-auftrag &lt;auftrag.txt&gt; [--name "Jarvis: App"] [--profil minimal] [--modus schnell]
-/// [--modell claude-opus-5-5[1m]] [--effort high] [--ordner C:\Users\…\proggs] [--auftrag-id NUMMER]
+/// [--modell claude-opus-5-6[1m]] [--effort high] [--ordner C:\Users\…\proggs] [--auftrag-id NUMMER]
 /// [--cli claude|codex|opencode|kimi|antigravity] [--anbieter openai]</c>. Ab 1.24.111 jedes Modell aus dem Angebot:
 /// --anbieter wählt bei OpenCode die Modellgruppe, kimi und antigravity starten wie die CLI-Kacheln.
 /// Mit --cli codex (etwa --modell gpt-6.2-sol) startet stattdessen das Codex CLI wie der Startknopf, ohne Remote Control;
@@ -43,7 +43,10 @@ public static class JarvisAuftrag
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var profil = Wert("--profil", "minimal");
             var modus = Wert("--modus", "schnell");
-            var modell = Wert("--modell", "claude-opus-5-5[1m]");
+            var modell = Wert("--modell", "claude-opus-5-6[1m]");
+            // Opus/Sonnet 5.6 ersetzen 5.5: aeltere Jarvis-Fassungen schicken noch die alte Kennung.
+            if (modell.StartsWith("claude-opus-5-5", StringComparison.Ordinal)) modell = "claude-opus-5-6" + modell["claude-opus-5-5".Length..];
+            if (modell.StartsWith("claude-sonnet-5-5", StringComparison.Ordinal)) modell = "claude-sonnet-5-6" + modell["claude-sonnet-5-5".Length..];
             // GPT-6.3 Astra ersetzt 6.2 und 6 Astra: aeltere Jarvis-Fassungen schicken noch die alte Kennung.
             if (modell is "gpt-6.2-astra" or "gpt-6-astra") modell = "gpt-6.3-astra";
             var effort = Wert("--effort", "high");

@@ -300,10 +300,10 @@ final class MainViewModel {
     /// (Schluessel BuildTimestamp in der Info.plist), damit hier nie ein von Hand getippter - und
     /// damit moeglicherweise falscher - Zeitpunkt steht. Gegenstueck zum MSBuild-Target
     /// "SetBuildTimestamp" im Windows-Projekt.
-    /// Startauswahl fuer neue Sessions: Claude Opus 5.5, sonst das erste sichtbare Modell.
+    /// Startauswahl fuer neue Sessions: Claude Opus 5.6, sonst das erste sichtbare Modell.
     private func defaultStartModel() -> ModelEntry? {
         let visible = modelGroups.flatMap(\.models).filter { !$0.isHidden }
-        return visible.first { $0.slug.hasPrefix("claude-opus-5-5") } ?? visible.first
+        return visible.first { $0.slug.hasPrefix("claude-opus-5-6") } ?? visible.first
     }
 
     private static func buildVersionText() -> String {

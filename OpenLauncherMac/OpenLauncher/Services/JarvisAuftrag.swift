@@ -2,7 +2,7 @@ import Foundation
 
 /// Startbefehl ohne Fenster für Programmieraufträge von Jarvis (Franks Sprachassistent), Gegenstück zu JarvisAuftrag.cs:
 /// `OpenLauncher --jarvis-auftrag <auftrag.txt> [--name "Jarvis: App"] [--profil minimal] [--modus schnell]
-/// [--modell claude-opus-5-5[1m]] [--effort high] [--ordner ~/proggs] [--auftrag-id NUMMER]
+/// [--modell claude-opus-5-6[1m]] [--effort high] [--ordner ~/proggs] [--auftrag-id NUMMER]
 /// [--cli claude|codex|opencode|kimi|antigravity] [--anbieter openai]`.
 /// Mit --auftrag-id bekommt die Sitzung die Jarvis-Hooks (Fortschritt und Rückfragen in den Jarvis-Chat).
 /// Ab 1.24.45 jedes Modell aus models.json mit seinen CLIs (Franks Wahl in Jarvis per Sprache): --cli wählt das Werkzeug
@@ -36,7 +36,10 @@ enum JarvisAuftrag {
             let profil = wert("--profil", "minimal")
             let modus = wert("--modus", "schnell")
             // GPT-6.3 Astra ersetzt 6.2 und 6 Astra: aeltere Jarvis-Fassungen schicken noch die alte Kennung.
-            let roh = wert("--modell", "claude-opus-5-5[1m]")
+            // Opus/Sonnet 5.6 ersetzen 5.5 ebenso (21.12.2026).
+            let roh = wert("--modell", "claude-opus-5-6[1m]")
+                .replacingOccurrences(of: "claude-opus-5-5", with: "claude-opus-5-6")
+                .replacingOccurrences(of: "claude-sonnet-5-5", with: "claude-sonnet-5-6")
             let modell = ["gpt-6.2-astra", "gpt-6-astra"].contains(roh) ? "gpt-6.3-astra" : roh
             let effort = wert("--effort", "high")
             let name = wert("--name", "Jarvis")

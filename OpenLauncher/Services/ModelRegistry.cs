@@ -49,6 +49,9 @@ public sealed class ModelRegistry
         ("claude-sonnet-5[1m]", "claude-sonnet-5-5[1m]", "Claude Sonnet 5.5 (1M)"),
         // Fable 5.2 loest Fable 5.1 ab: der bisherige Eintrag wird einmalig umgestellt.
         ("claude-fable-5-1[1m]", "claude-fable-5-2[1m]", "Claude Fable 5.2 (1M)"),
+        // Opus 5.6 und Sonnet 5.6 loesen 5.5 ab (21.12.2026): der bisherige Eintrag wird einmalig umgestellt.
+        ("claude-opus-5-5[1m]", "claude-opus-5-6[1m]", "Claude Opus 5.6 (1M)"),
+        ("claude-sonnet-5-5[1m]", "claude-sonnet-5-6[1m]", "Claude Sonnet 5.6 (1M)"),
     ];
 
     private static IEnumerable<string> AnthropicManagedSlugs =>
@@ -985,6 +988,10 @@ public sealed class ModelRegistry
                             outdated.DisplayName = migration.DisplayName;
                         else if (outdated.DisplayName.StartsWith("Claude Fable 5.1", StringComparison.OrdinalIgnoreCase))
                             outdated.DisplayName = "Claude Fable 5.2" + outdated.DisplayName["Claude Fable 5.1".Length..];
+                        else if (outdated.DisplayName.StartsWith("Claude Opus 5.5", StringComparison.OrdinalIgnoreCase))
+                            outdated.DisplayName = "Claude Opus 5.6" + outdated.DisplayName["Claude Opus 5.5".Length..];
+                        else if (outdated.DisplayName.StartsWith("Claude Sonnet 5.5", StringComparison.OrdinalIgnoreCase))
+                            outdated.DisplayName = "Claude Sonnet 5.6" + outdated.DisplayName["Claude Sonnet 5.5".Length..];
                         Logger.Instance.Info("ModelRegistry", "RepairAndNormalize", $"1M-Variante gesetzt: {migration.OldSlug} -> {migration.NewSlug}");
                     }
                     AddUnique(group.KnownSyncedModelSlugs, migration.NewSlug);
@@ -1014,7 +1021,7 @@ public sealed class ModelRegistry
             Model(ClaudeOpus5Slug, "Claude Opus 5 (1M)", "anthropic", "Anthropic"),
             Model("claude-fable-5-2[1m]", "Claude Fable 5.2 (1M)", "anthropic", "Anthropic"),
             Model("claude-opus-4-8[1m]", "Claude Opus 4.8 (1M)", "anthropic", "Anthropic"),
-            Model("claude-sonnet-5-5[1m]", "Claude Sonnet 5.5 (1M)", "anthropic", "Anthropic"),
+            Model("claude-sonnet-5-6[1m]", "Claude Sonnet 5.6 (1M)", "anthropic", "Anthropic"),
             Model("claude-haiku-5-5", "Claude Haiku 5.5", "anthropic", "Anthropic"),
             Model("claude-haiku-4-5", "Claude Haiku 4.5", "anthropic", "Anthropic"),
             Model("claude-opus-4-7", "Claude Opus 4.7", "anthropic", "Anthropic"),

@@ -13,14 +13,14 @@
                                                      "xhigh",
                                                      "max"
                                                  ],
-    "anthropic/claude-opus-5-5[1m] [claude-code]":  [
+    "anthropic/claude-opus-5-6[1m] [claude-code]":  [
                                                         "low",
                                                         "medium",
                                                         "high",
                                                         "xhigh",
                                                         "max"
                                                     ],
-    "anthropic/claude-sonnet-5-5[1m] [claude-code]":  [
+    "anthropic/claude-sonnet-5-6[1m] [claude-code]":  [
                                                           "low",
                                                           "medium",
                                                           "high",

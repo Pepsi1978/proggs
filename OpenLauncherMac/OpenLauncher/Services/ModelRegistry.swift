@@ -35,7 +35,10 @@ final class ModelRegistry {
         // Sonnet 5.5 loest Sonnet 5 ab: der bisherige Eintrag wird einmalig umgestellt.
         ("claude-sonnet-5[1m]", "claude-sonnet-5-5[1m]", "Claude Sonnet 5.5 (1M)"),
         // Fable 5.2 loest Fable 5.1 ab: der bisherige Eintrag wird einmalig umgestellt (Windows 1.24.120).
-        ("claude-fable-5-1[1m]", "claude-fable-5-2[1m]", "Claude Fable 5.2 (1M)")
+        ("claude-fable-5-1[1m]", "claude-fable-5-2[1m]", "Claude Fable 5.2 (1M)"),
+        // Opus 5.6 und Sonnet 5.6 loesen 5.5 ab (Windows 1.24.144, 21.12.2026): der bisherige Eintrag wird einmalig umgestellt.
+        ("claude-opus-5-5[1m]", "claude-opus-5-6[1m]", "Claude Opus 5.6 (1M)"),
+        ("claude-sonnet-5-5[1m]", "claude-sonnet-5-6[1m]", "Claude Sonnet 5.6 (1M)")
     ]
 
     private static var anthropicManagedSlugs: [String] {
@@ -789,6 +792,10 @@ final class ModelRegistry {
                         } else if outdated.displayName.lowercased().hasPrefix("claude fable 5.1") {
                             // Eigener Name wie "Claude Fable 5.1": nur die Versionsnummer mitziehen, den Rest behalten.
                             outdated.displayName = "Claude Fable 5.2" + outdated.displayName.dropFirst("Claude Fable 5.1".count)
+                        } else if outdated.displayName.lowercased().hasPrefix("claude opus 5.5") {
+                            outdated.displayName = "Claude Opus 5.6" + outdated.displayName.dropFirst("Claude Opus 5.5".count)
+                        } else if outdated.displayName.lowercased().hasPrefix("claude sonnet 5.5") {
+                            outdated.displayName = "Claude Sonnet 5.6" + outdated.displayName.dropFirst("Claude Sonnet 5.5".count)
                         }
                         Logger.shared.info("ModelRegistry", "repairAndNormalize",
                                            "1M-Variante gesetzt: \(migration.oldSlug) -> \(migration.newSlug)")
@@ -821,7 +828,7 @@ final class ModelRegistry {
                 model(claudeOpus5Slug, "Claude Opus 5 (1M)", "anthropic", "Anthropic"),
                 model("claude-fable-5-2[1m]", "Claude Fable 5.2 (1M)", "anthropic", "Anthropic"),
                 model("claude-opus-4-8[1m]", "Claude Opus 4.8 (1M)", "anthropic", "Anthropic"),
-                model("claude-sonnet-5-5[1m]", "Claude Sonnet 5.5 (1M)", "anthropic", "Anthropic"),
+                model("claude-sonnet-5-6[1m]", "Claude Sonnet 5.6 (1M)", "anthropic", "Anthropic"),
                 model("claude-haiku-5-5", "Claude Haiku 5.5", "anthropic", "Anthropic"),
                 model("claude-haiku-4-5", "Claude Haiku 4.5", "anthropic", "Anthropic"),
                 model("claude-opus-4-7", "Claude Opus 4.7", "anthropic", "Anthropic"),
