@@ -461,6 +461,29 @@ class EinstellungsKatalog(context: Context) {
                 e.weckwortArt = "phrase"
                 de.frank.jarvis.weckwort.WeckwortDienst.neuLaden(app)
             },
+            // ---- Claude-Weckwort (Einstellungen → Stimme → Claude) ----
+            schalter("claude_weckwort", "Claude-Weckwort", "Auf das Claude-Weckwort hören", "Startet bei entsperrtem Handy auf das eigene Claude-Aktivierungswort einen neuen Claude-Chat im Sprachmodus; läuft neben dem Jarvis-Weckwort mit derselben Erkennung.", { e.claudeWeckwort }) {
+                if (it && e.claudeKonflikt) throw IllegalArgumentException("Jarvis nutzt dieselbe Phrase; bitte zuerst ein anderes Claude-Aktivierungswort festlegen.")
+                e.claudeWeckwort = it
+                de.frank.jarvis.weckwort.ClaudeSprachchat.status.value = ""
+                de.frank.jarvis.weckwort.WeckwortDienst.abgleichen(app)
+            },
+            // Wie „Übernehmen“ im Claude-Bereich: prüfen, speichern, Weckwort neu laden.
+            Eintrag("claude_phrase", "Claude-Weckwort", "Claude-Aktivierungswort", "Das Wort, auf das Jarvis einen Claude-Sprachchat öffnet, englisch ausgesprochen; drei Wörter mit verschiedenen Anfangslauten erkennt es am sichersten. Eine neue Phrase braucht ein neues Stimm-Anlernen.",
+                "zwei bis drei englische Wörter, nur A bis Z, z. B. HEY CLAUDE", { e.claudePhrase }) { w ->
+                val phrase = de.frank.jarvis.weckwort.PhrasenTokens.normiert(w)
+                if (phrase.split(' ').size < 2) throw IllegalArgumentException("Bitte mindestens zwei Wörter, besser drei.")
+                val zerlegt = try {
+                    de.frank.jarvis.weckwort.PhrasenTokens.zerlege(app, phrase)
+                } catch (f: Exception) { // no-cancellation-rethrow
+                    throw IllegalArgumentException("Das Phrasen-Modell ließ sich nicht laden (${f.message ?: f.javaClass.simpleName}); die alte Phrase bleibt.")
+                }
+                if (zerlegt == null) throw IllegalArgumentException("Das Modell kennt nur englische Buchstaben A bis Z, ohne Umlaute und Ziffern.")
+                if (e.weckwortArt == "phrase" && de.frank.jarvis.weckwort.PhrasenTokens.normiert(e.weckwortPhrase) == phrase)
+                    throw IllegalArgumentException("Diese Phrase nutzt schon Jarvis. Bitte eine andere für Claude.")
+                e.claudePhrase = phrase
+                de.frank.jarvis.weckwort.WeckwortDienst.neuLaden(app)
+            },
 
             // ---- Kalender und Wetter ----
             Eintrag("wetter_ort", "Kalender und Wetter", "Ort für die Wettervorhersage", "Für welchen Ort Jarvis das Wetter vorhersagt; der Name wird gesucht wie in der App.",

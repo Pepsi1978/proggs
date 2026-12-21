@@ -61,6 +61,8 @@ class PhrasenErkenner(
     /** Breit: Phrase samt Aussprache-Varianten und stärkerem Boost (nur mit Stimmerkennung). */
     var breit = false
         private set
+    /** Aussprache-Varianten mitnehmen (Vorgabe: im breiten Modus). */
+    private var mitVarianten = false
     private var zeile = zeilen()
     private var strom: OnlineStream = spotter.createStream(zeile)
     private val puffer = FloatArray(WeckwortErkenner.BLOCK)
@@ -75,14 +77,15 @@ class PhrasenErkenner(
      */
     private fun zeilen(): String {
         val boost = if (breit) BOOST_BREIT else BOOST
-        return (listOf(tokens) + weiterePhrasen + if (breit) varianten else emptyList()).distinct().joinToString("/") { "$it :$boost #$schwelle" }
+        return (listOf(tokens) + weiterePhrasen + if (mitVarianten) varianten else emptyList()).distinct().joinToString("/") { "$it :$boost #$schwelle" }
     }
 
     /** Schwelle und Breite einstellen; eine Änderung gilt ab sofort (neuer Strom). */
-    fun einstellen(schwelle: Float, breit: Boolean) {
-        if (schwelle == this.schwelle && breit == this.breit) return
+    fun einstellen(schwelle: Float, breit: Boolean, varianten: Boolean = breit) {
+        if (schwelle == this.schwelle && breit == this.breit && varianten == mitVarianten) return
         this.schwelle = schwelle
         this.breit = breit
+        mitVarianten = varianten
         zeile = zeilen()
         zuruecksetzen()
     }
@@ -225,6 +228,8 @@ object PhrasenTokens {
         "ONE" to listOf("WON", "WAN", "WHAN"),
         // Nicht „JAVA“ oder „JA“: Im Test lösten sie bei „Ja, mein Smartphone …“ und „Java … Smartphone“ aus.
         "JARVIS" to listOf("JARVES", "JAVIS"),
+        // Claude-Weckwort: „Claude“ wie „Cloud“ gesprochen (bis 1.8.x fest als zweite Phrase „Hey Cloud“).
+        "CLAUDE" to listOf("CLOUD", "CLOD"),
         // Deutsches „Handy“ klingt wie „Hendi“.
         "HANDY" to listOf("HENDY", "HENDI", "HANDI"),
         "OKAY" to listOf("OK", "OKEY"),

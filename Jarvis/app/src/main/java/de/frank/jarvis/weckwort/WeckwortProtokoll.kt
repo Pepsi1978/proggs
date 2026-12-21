@@ -20,8 +20,8 @@ object WeckwortProtokoll {
     private const val BEHALTEN = 1500
 
     fun treffer(
-        context: Context, art: String, modellwert: Float?, pruefung: Stimmprofil.Pruefung?, urteil: String,
-        stimme: Stimmprofil.StimmPruefung? = null, mitStimme: Boolean = false, variante: String? = null,
+        context: Context, art: String, modellwert: Float?, pruefung: StimmprofilSpeicher.Pruefung?, urteil: String,
+        stimme: StimmprofilSpeicher.StimmPruefung? = null, mitStimme: Boolean = false, variante: String? = null,
     ) {
         val j = JSONObject().put("ereignis", "treffer").put("art", art).put("urteil", urteil)
         modellwert?.let { j.put("modell", runde(it)) }

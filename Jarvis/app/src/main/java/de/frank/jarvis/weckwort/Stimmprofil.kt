@@ -24,16 +24,39 @@ import org.json.JSONObject
  *
  * Fehlalarme lernt Jarvis von allein: Kommt nach dem Piepton nichts, hat ihn wohl niemand gemeint.
  */
-object Stimmprofil {
+object Stimmprofil : StimmprofilSpeicher("weckwort_stimme.json", "jarvis", "Stimmprofil") {
     /** So viele Proben braucht das Anlernen: 1–5 nah, 6–10 aus etwa zwei Metern, 11–15 aus etwa fünf Metern. */
-    const val ANLERN_ZIEL = 15
-    private const val MIN_PROBEN = 3
-    private const val MIN_STIMMEN = 5
-    private const val MAX_FEHLALARME = 40
-    /** So viel ähnlicher als Franks Proben darf ein gelernter Fehlalarm sein, ohne Frank selbst auszusperren. */
-    private const val FEHLALARM_SPIEL = 0.03f
-    private const val TAG = "Stimmprofil"
+    const val ANLERN_ZIEL = ANLERN_ZIEL_WERT
+    /**
+     * Darunter fängt CAM++ an, fremde Stimmen durchzulassen (gemessen am Wert zur Mitte, 0,40). Der Wert aus den drei
+     * ähnlichsten Einzelproben liegt für Fremde etwas höher, daher 0,45. Darunter nur Einzelrufe bei „Sehr hoch“ und der Nachdruck
+     * bei „Hoch“/„Sehr hoch“ ([kurzerRufBoden], [nachdruckBoden]).
+     */
+    const val STIMM_BODEN = STIMM_BODEN_WERT
+    /** Boden für kurze Einzelrufe bei „Sehr hoch“: Im Nachspielen des Protokolls ließ er 7 abgewiesene Rufe von Frank durch, keinen fremden. */
+    const val STIMM_BODEN_KURZ = STIMM_BODEN_KURZ_WERT
+    /** Bis so viele Sekunden Sprache im Ton gilt ein Ruf als kurzer Einzelruf (Frank meist 0,9 bis 1,6 s, Fernseher über 2 s). */
+    const val KURZ_RUF_S = KURZ_RUF_S_WERT
+}
 
+/**
+ * Eigenes Stimmprofil für das Claude-Weckwort (Einstellungen → Claude), angelernt genau wie das von Jarvis, aber in eigener Datei:
+ * Ein Claude-Training darf Franks Jarvis-Profil nie überschreiben. Schlüssel „claude:<PHRASE>“, eine neue Phrase braucht neue Proben.
+ */
+object ClaudeStimmprofil : StimmprofilSpeicher("weckwort_stimme_claude.json", "claude:HEY CLAUDE", "ClaudeStimmprofil")
+
+private const val ANLERN_ZIEL_WERT = 15
+private const val MIN_PROBEN = 3
+private const val MIN_STIMMEN = 5
+private const val MAX_FEHLALARME = 40
+/** So viel ähnlicher als Franks Proben darf ein gelernter Fehlalarm sein, ohne Frank selbst auszusperren. */
+private const val FEHLALARM_SPIEL = 0.03f
+private const val STIMM_BODEN_WERT = 0.45f
+private const val STIMM_BODEN_KURZ_WERT = 0.38f
+private const val KURZ_RUF_S_WERT = 1.6f
+
+/** Ein angelerntes Weckwort-Profil mit eigener Datei ([Stimmprofil] für Jarvis, [ClaudeStimmprofil] für Claude). */
+open class StimmprofilSpeicher(private val dateiname: String, private val standardSchluessel: String, private val TAG: String) {
     data class Stand(
         val proben: Int, val fehlalarme: Int, val anlernen: Int?, val letzteAehnlichkeit: Float?, val letzteSchwelle: Float?,
         /** Angelernte Stimm-Fingerabdrücke (echte Stimmerkennung); ab fünf entscheidet sie allein. */
@@ -66,19 +89,19 @@ object Stimmprofil {
      * [STIMM_BODEN_KURZ], sonst [STIMM_BODEN]. Im Protokoll (14.10. bis 22.11.2026) lagen Franks leise und schnelle Rufe bei
      * 0,26 bis 0,44 und kurzer Sprache, Fernseher und Fremde bei 0,11 bis 0,24 mit meist über 2 s durchgehender Sprache.
      */
-    @Volatile var kurzerRufBoden = STIMM_BODEN
+    @Volatile var kurzerRufBoden = STIMM_BODEN_WERT
         private set
     /**
      * Ab hier zählt ein abgewiesener Einzelruf als knapp (Nachdruck): „Sehr hoch“ 0,25 (Franks wiederholte leise Rufe ab 0,26),
      * „Hoch“ 0,33, sonst [STIMM_BODEN] (dann greift der Nachdruck praktisch nicht, wie bis 1.8.902).
      */
-    @Volatile var nachdruckBoden = STIMM_BODEN
+    @Volatile var nachdruckBoden = STIMM_BODEN_WERT
         private set
 
     /** Übernimmt die Empfindlichkeit aus den Einstellungen für Einzelruf-Boden und Nachdruck. */
     fun empfindlichkeitSetzen(empfindlichkeit: String) {
-        kurzerRufBoden = if (empfindlichkeit == "sehr_hoch") STIMM_BODEN_KURZ else STIMM_BODEN
-        nachdruckBoden = when (empfindlichkeit) { "sehr_hoch" -> 0.25f; "hoch" -> 0.33f; else -> STIMM_BODEN }
+        kurzerRufBoden = if (empfindlichkeit == "sehr_hoch") STIMM_BODEN_KURZ_WERT else STIMM_BODEN_WERT
+        nachdruckBoden = when (empfindlichkeit) { "sehr_hoch" -> 0.25f; "hoch" -> 0.33f; else -> STIMM_BODEN_WERT }
     }
 
     /** Ist das Franks Stimme? null = keine Stimmerkennung angelernt oder zu wenig Sprache in der Aufnahme. */
@@ -88,7 +111,7 @@ object Stimmprofil {
         val aehnlich = stimmWert(fingerabdruck, s)
         // Kurze Rufe (schnell gesprochen, unter 1,2 s Sprache) geben CAM++ wenig Stimme: bis zu 0,04 Spielraum.
         val kurz = dauer?.let { (1.2f - it).coerceIn(0f, 0.4f) * 0.1f } ?: 0f
-        val boden = if (einzelruf) kurzerRufBoden else STIMM_BODEN
+        val boden = if (einzelruf) kurzerRufBoden else STIMM_BODEN_WERT
         val schwelle = maxOf(stimmSchwelle(s) - schwellenAbzug - kurz, boden)
         val ok = aehnlich >= schwelle
         _stand.value = _stand.value.copy(letzteStimme = aehnlich, stimmSchwelle = schwelle)
@@ -116,20 +139,9 @@ object Stimmprofil {
         // Hängt nur an den Proben: einmal je Profil rechnen, nicht bei jedem Treffer (n² Kosinusse).
         schwellenMerker?.let { (liste, wert) -> if (liste === s) return wert }
         val min = s.indices.minOf { i -> stimmWert(s[i], s.filterIndexed { j, _ -> j != i }) }
-        return (min - 0.10f).coerceIn(STIMM_BODEN, 0.55f).also { schwellenMerker = s to it }
+        return (min - 0.10f).coerceIn(STIMM_BODEN_WERT, 0.55f).also { schwellenMerker = s to it }
     }
     @Volatile private var schwellenMerker: Pair<List<FloatArray>, Float>? = null
-
-    /**
-     * Darunter fängt CAM++ an, fremde Stimmen durchzulassen (gemessen am Wert zur Mitte, 0,40). Der Wert aus den drei
-     * ähnlichsten Einzelproben liegt für Fremde etwas höher, daher 0,45. Darunter nur Einzelrufe bei „Sehr hoch“ und der Nachdruck
-     * bei „Hoch“/„Sehr hoch“ ([kurzerRufBoden], [nachdruckBoden]).
-     */
-    const val STIMM_BODEN = 0.45f
-    /** Boden für kurze Einzelrufe bei „Sehr hoch“: Im Nachspielen des Protokolls ließ er 7 abgewiesene Rufe von Frank durch, keinen fremden. */
-    const val STIMM_BODEN_KURZ = 0.38f
-    /** Bis so viele Sekunden Sprache im Ton gilt ein Ruf als kurzer Einzelruf (Frank meist 0,9 bis 1,6 s, Fernseher über 2 s). */
-    const val KURZ_RUF_S = 1.6f
 
     private fun mittel(s: List<FloatArray>): FloatArray = FloatArray(s.first().size) { k -> s.sumOf { it[k].toDouble() }.toFloat() / s.size }
 
@@ -146,11 +158,11 @@ object Stimmprofil {
     /** Vor dem Ende des Ladens geändert (Anlernen, Löschen): Dann gilt die Änderung, nicht die alte Datei. */
     @Volatile private var geaendert = false
     /** Lesen und Schreiben der Profildatei laufen hier, nie auf dem Hauptfaden oder im Audiofaden. */
-    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "jarvis-stimmprofil").apply { isDaemon = true } }
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "jarvis-$TAG").apply { isDaemon = true } }
 
     /** Für welches Weckwort das Profil gilt („jarvis“ oder „phrase:OKAY COMPUTER JARVIS“): Eine neue Phrase braucht neue Proben. */
-    @Volatile private var gespeicherterSchluessel = "jarvis"
-    @Volatile var schluessel = "jarvis"
+    @Volatile private var gespeicherterSchluessel = standardSchluessel
+    @Volatile var schluessel = standardSchluessel
         private set
 
     val aktiv: Boolean get() = proben.size >= MIN_PROBEN && gespeicherterSchluessel == schluessel
@@ -159,7 +171,7 @@ object Stimmprofil {
     /** Lädt das Profil im Hintergrund (einige hundert Millisekunden bei großem Profil). Bis dahin gilt „kein Profil“. */
     fun laden(context: Context) {
         synchronized(this) { if (ladeStart) return; ladeStart = true }
-        val d = File(context.applicationContext.filesDir, "weckwort_stimme.json")
+        val d = File(context.applicationContext.filesDir, dateiname)
         io.execute {
             val beginn = System.currentTimeMillis()
             synchronized(this) {
@@ -169,7 +181,7 @@ object Stimmprofil {
                     proben = liste(json.optJSONArray("proben"))
                     fehl = liste(json.optJSONArray("fehlalarme"))
                     hintergrund = json.optJSONArray("hintergrund")?.let { feld(it) }
-                    gespeicherterSchluessel = json.optString("schluessel", "jarvis")
+                    gespeicherterSchluessel = json.optString("schluessel", standardSchluessel)
                     stimmen = liste(json.optJSONArray("stimmen"))
                 }.onFailure { Log.w(TAG, "Stimmprofil nicht lesbar", it); Logbuch.fehler("Stimmprofil nicht lesbar", it) }
                 datei = d
@@ -253,7 +265,7 @@ object Stimmprofil {
         val liste = neu ?: return false
         liste += merkmale.copyOf()
         fingerabdruck?.let { neueStimmen?.add(it.copyOf()) }
-        if (liste.size < ANLERN_ZIEL) { melden(); return false }
+        if (liste.size < ANLERN_ZIEL_WERT) { melden(); return false }
         proben = liste.toList()
         gespeicherterSchluessel = schluessel
         // Ein neues Profil fängt auch bei den Fehlalarmen von vorn an.

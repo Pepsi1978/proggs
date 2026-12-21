@@ -501,8 +501,16 @@ class Einstellungen private constructor(context: Context) {
     var ankerWeckwort: Boolean get() = prefs.getBoolean("anker_weckwort", !Geraet.istTablet); set(v) = put { putBoolean("anker_weckwort", v) }
     var claudeWeckwort: Boolean get() = prefs.getBoolean("claude_weckwort", false); set(v) = put { putBoolean("claude_weckwort", v) }
     /** Auch bei Sprachsteuerung, Wiederherstellung und Wechsel zur gespeicherten Phrase hat Jarvis Vorrang. */
+    /** Das selbst festgelegte Claude-Weckwort (Einstellungen → Claude), englisch ausgesprochen, erkannt wie Jarvis' eigene Phrase. */
+    var claudePhrase: String get() = s("claude_phrase", CLAUDE_PHRASE_STANDARD); set(v) = put { putString("claude_phrase", v) }
+    /** Für Texte: die Vorgabe als „Hey Claude“, eine eigene Phrase so, wie sie eingestellt ist. */
+    val claudeWort: String get() = claudePhrase.let { if (it == CLAUDE_PHRASE_STANDARD) "Hey Claude" else it }
+    /** Jarvis nutzt dieselbe Phrase: Dann bleibt das Claude-Weckwort aus (sonst startete ein Ruf beide). */
     val claudeKonflikt: Boolean get() = weckwortAn && weckwortArt == "phrase" &&
-        de.frank.jarvis.weckwort.PhrasenTokens.normiert(weckwortPhrase) in listOf("HEY CLAUDE", "HEY CLOUD")
+        de.frank.jarvis.weckwort.PhrasenTokens.normiert(weckwortPhrase).let { jarvis ->
+            jarvis == de.frank.jarvis.weckwort.PhrasenTokens.normiert(claudePhrase) ||
+                (claudePhrase == CLAUDE_PHRASE_STANDARD && jarvis == "HEY CLOUD")
+        }
     val claudeAktiviert: Boolean get() = claudeWeckwort && !claudeKonflikt
     val weckdienstAn: Boolean get() = weckwortAn || claudeWeckwort
     /** Dauerhaft auf „Hey Jarvis“ lauschen, auch bei gesperrtem Handy. */
@@ -633,6 +641,7 @@ class Einstellungen private constructor(context: Context) {
     var promptsNachQuelle: Boolean get() = prefs.getBoolean("prompts_nach_quelle", false); set(v) = put { putBoolean("prompts_nach_quelle", v) }
 
     companion object {
+        const val CLAUDE_PHRASE_STANDARD = "HEY CLAUDE"
         const val STILLE_STANDARD_MS = 4_000
         const val STILLE_MIN_MS = 1_000
         const val STILLE_MAX_MS = 15_000

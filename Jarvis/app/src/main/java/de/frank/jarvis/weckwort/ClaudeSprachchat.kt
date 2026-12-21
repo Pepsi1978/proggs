@@ -115,7 +115,7 @@ internal object ClaudeSprachchat {
         if (belegt()) return fehler(context, "Das Mikrofon ist noch belegt.")
         val dienst = ProscenicBedienung.instanz ?: return fehler(context, "Bitte die Bedienungshilfe „Jarvis Staubsauger“ einschalten.")
         val sperre = context.getSystemService(KeyguardManager::class.java)
-        if (sperre.isKeyguardLocked) return fehler(context, "Für „Hey Claude“ bitte zuerst entsperren.")
+        if (sperre.isKeyguardLocked) return fehler(context, "Für „${Einstellungen.get(context).claudeWort}“ bitte zuerst entsperren.")
         fun erlaubt() = !sperre.isKeyguardLocked && Einstellungen.get(context).claudeAktiviert &&
             !Weckwort.belegt.value && dienst === ProscenicBedienung.instanz
         if (!erlaubt()) return

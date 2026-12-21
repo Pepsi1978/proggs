@@ -425,7 +425,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stimmeAnlernen() {
         if (!einstellungen.weckwortAn || !weckwortMikro) { meldung = "Zum Anlernen bitte zuerst „Hey Jarvis“ einschalten und das Mikrofon erlauben."; return }
+        // Nie zwei Anlernläufe zugleich: Ein laufendes Claude-Anlernen endet.
+        de.frank.jarvis.weckwort.ClaudeStimmprofil.takeIf { it.lerntAn }?.anlernenAbbrechen()
         de.frank.jarvis.weckwort.Stimmprofil.anlernenStarten()
+    }
+
+    // ---- Stimmprofil für das Claude-Weckwort (eigene Datei, gleicher Ablauf wie bei Jarvis) ----
+
+    fun claudeStimmeAnlernen() {
+        if (!einstellungen.claudeAktiviert || !weckwortMikro) { meldung = "Zum Anlernen bitte zuerst das Claude-Weckwort einschalten und das Mikrofon erlauben."; return }
+        de.frank.jarvis.weckwort.Stimmprofil.takeIf { it.lerntAn }?.anlernenAbbrechen()
+        de.frank.jarvis.weckwort.ClaudeStimmprofil.anlernenStarten()
+    }
+
+    fun claudeStimmeAnlernenAbbrechen() = de.frank.jarvis.weckwort.ClaudeStimmprofil.anlernenAbbrechen()
+
+    fun claudeStimmeLoeschen() {
+        de.frank.jarvis.weckwort.ClaudeStimmprofil.loeschen()
+        meldung = "Claude-Stimmprofil gelöscht. „${einstellungen.claudeWort}“ prüft wieder mit dem Jarvis-Profil."
+    }
+
+    /** Neues Claude-Weckwort: wie die Jarvis-Phrase nur übernehmen, wenn das (englische) Modell sie zerlegen kann. */
+    fun claudePhraseSetzen(text: String): Boolean {
+        val app = getApplication<Application>()
+        val normiert = de.frank.jarvis.weckwort.PhrasenTokens.normiert(text)
+        if (normiert.split(' ').size < 2) { meldung = "Bitte mindestens zwei Wörter, besser drei."; return false }
+        if (de.frank.jarvis.weckwort.PhrasenTokens.zerlege(app, normiert) == null) {
+            meldung = "Das Modell kennt nur englische Buchstaben A bis Z, ohne Umlaute und Ziffern."
+            return false
+        }
+        if (einstellungen.weckwortArt == "phrase" && de.frank.jarvis.weckwort.PhrasenTokens.normiert(einstellungen.weckwortPhrase) == normiert) {
+            meldung = "Diese Phrase nutzt schon Jarvis. Bitte eine andere für Claude."
+            return false
+        }
+        einstellungen.claudePhrase = normiert
+        de.frank.jarvis.weckwort.WeckwortDienst.neuLaden(app)
+        meldung = "Claude-Weckwort: „$normiert“"
+        return true
     }
 
     fun stimmeAnlernenAbbrechen() = de.frank.jarvis.weckwort.Stimmprofil.anlernenAbbrechen()
@@ -4390,7 +4426,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Angetippte, noch nicht eingesetzte Reparaturaufträge (Jarvis wurde beim Warten beendet): weiter vorbereiten, sobald es still ist.
         if (de.frank.jarvis.observability.FehlerAuftrag.wartende(app).isNotEmpty()) fehlerAuftragAbarbeiten()
         // Das Stimmprofil braucht erst „Hey Jarvis“ (und der Weckwort-Dienst lädt es selbst): nicht den ersten Frame aufhalten.
-        viewModelScope.launch(Dispatchers.IO) { de.frank.jarvis.weckwort.Stimmprofil.laden(app) }
+        viewModelScope.launch(Dispatchers.IO) { de.frank.jarvis.weckwort.Stimmprofil.laden(app); de.frank.jarvis.weckwort.ClaudeStimmprofil.laden(app) }
     }
 
     /** Alle Gespräche; die mit Auftrag im Auftragsbuch kommen dauerhaft in den Reiter „Programmierung“ (auch der Bestand). */

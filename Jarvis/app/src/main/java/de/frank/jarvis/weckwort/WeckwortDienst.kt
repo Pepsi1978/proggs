@@ -92,6 +92,12 @@ class WeckwortDienst : Service() {
     private var claudeGewuenscht = false
     private var claudeAktiv = false
     private var claudeErkenner: PhrasenErkenner? = null
+    /** Für welchen [phrasenStand] [claudeErkenner] geladen wurde: Neue Claude-Phrase oder Empfindlichkeit laden ihn neu. */
+    private var claudeErkennerStand = -1
+    /** Das Claude-Weckwort wie Jarvis' eigene Phrase: Tokens, Aussprache-Varianten und (nur bei der Vorgabe) „Hey Cloud“. */
+    private var claudeTokens: String? = null
+    private var claudeVarianten: List<String> = emptyList()
+    private var claudeWeitere: List<String> = emptyList()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -108,7 +114,7 @@ class WeckwortDienst : Service() {
                 hinweisErneuern(this, nurSichtbare = true)
                 bereich.launch { neuLaden() }
             }
-            if (intent?.action == AKTION_CLAUDE && e.claudeAktiviert && !Weckwort.belegt.value && !Stimmprofil.lerntAn) bereich.launch { claudeRufen(perWort = false) }
+            if (intent?.action == AKTION_CLAUDE && e.claudeAktiviert && !Weckwort.belegt.value && !Stimmprofil.lerntAn && !ClaudeStimmprofil.lerntAn) bereich.launch { claudeRufen(perWort = false) }
             // Nur einen neuen Durchgang beginnen (Mitschnitt): Modelle und Verstärkung bleiben, wie sie sind.
             if (intent?.action == AKTION_NEU_STARTEN) bereich.launch {
                 anhalten()
@@ -134,6 +140,7 @@ class WeckwortDienst : Service() {
         }
         gestartet = true
         Stimmprofil.laden(this)
+        ClaudeStimmprofil.laden(this)
         einstellungenUebernehmen()
         wach = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:weckwort")
             .apply { setReferenceCounted(false); runCatching { acquire() } }
@@ -201,6 +208,14 @@ class WeckwortDienst : Service() {
         Stimmprofil.schwellenAbzug = e.weckwortStimmAbzug
         Stimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
         Stimmprofil.schluesselSetzen(if (phrasenTokens != null) "phrase:" + PhrasenTokens.normiert(e.weckwortPhrase) else "jarvis")
+        // Claude: dieselbe Engine und dieselben Aussprache-Varianten wie Jarvis' eigene Phrase, eigenes Stimmprofil.
+        val claudePhrase = PhrasenTokens.normiert(e.claudePhrase)
+        claudeTokens = PhrasenTokens.zerlege(this, claudePhrase) ?: PhrasenTokens.zerlege(this, Einstellungen.CLAUDE_PHRASE_STANDARD)
+        claudeVarianten = PhrasenTokens.varianten(this, claudePhrase)
+        claudeWeitere = if (claudePhrase == Einstellungen.CLAUDE_PHRASE_STANDARD) listOfNotNull(PhrasenTokens.zerlege(this, "HEY CLOUD")) else emptyList()
+        ClaudeStimmprofil.schwellenAbzug = e.weckwortStimmAbzug
+        ClaudeStimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
+        ClaudeStimmprofil.schluesselSetzen("claude:$claudePhrase")
     }
 
     /** Einstellungen geändert: neu einlesen und mit dem neuen Weckwort weiterlauschen. */
@@ -224,6 +239,10 @@ class WeckwortDienst : Service() {
         val phrase = e.weckwortPhrase
         val jarvisAn = e.weckwortAn
         val claudeAn = e.claudeAktiviert
+        val claudeWort = e.claudeWort
+        val tokensClaude = claudeTokens
+        val variantenClaude = claudeVarianten
+        val weitereClaude = claudeWeitere
         val vorher = letzterFaden
         val an = AtomicBoolean(true)
         lauf = an
@@ -245,22 +264,25 @@ class WeckwortDienst : Service() {
             // Nach einem gescheiterten Laden freigegeben (siehe [modelleSpaeterNeu]): fürs Lauschen wieder wach halten.
             runCatching { wach?.takeIf { !it.isHeld }?.acquire() }
             Weckwort.aktivesWort(when {
-                !jarvisAn -> "Hey Claude"
+                !jarvisAn -> claudeWort
                 m.phr != null -> PhrasenTokens.normiert(phrase)
                 else -> "Hey Jarvis"
             })
             // Eigenes Modell auf denselben Tonblöcken. Jarvis behält seine Phrase und Schwellen.
             val claude = synchronized(modellSperre) {
-                if (!claudeAn) {
-                    if (vorgaengerFertig) { claudeErkenner?.close(); claudeErkenner = null }
-                    null
-                } else claudeErkenner ?: runCatching {
-                    val tokensClaude = requireNotNull(PhrasenTokens.zerlege(this, "Hey Claude"))
-                    PhrasenErkenner(this, tokensClaude, 0.25f, weiterePhrasen = listOfNotNull(PhrasenTokens.zerlege(this, "Hey Cloud")))
+                // Altes Modell (andere Phrase oder Empfindlichkeit) wie bei Jarvis nur schließen, wenn kein Faden es mehr nutzt.
+                val alt = claudeErkenner
+                if (alt != null && (!claudeAn || claudeErkennerStand != stand)) {
+                    claudeErkenner = null
+                    if (vorgaengerFertig) runCatching { alt.close() }
+                }
+                if (!claudeAn) null
+                else claudeErkenner ?: runCatching {
+                    PhrasenErkenner(this, requireNotNull(tokensClaude), schwelle, variantenClaude, weitereClaude)
                 }.onFailure {
-                    ClaudeSprachchat.status.value = "Das Modell für Hey Claude konnte nicht geladen werden."
+                    ClaudeSprachchat.status.value = "Das Modell für „$claudeWort“ konnte nicht geladen werden."
                     Logbuch.fehler("Hey Claude", it)
-                }.getOrNull()?.also { claudeErkenner = it }
+                }.getOrNull()?.also { claudeErkenner = it; claudeErkennerStand = stand }
             }
             if (!jarvisAn && claude == null) {
                 if (an.get()) modelleSpaeterNeu(an)
@@ -354,7 +376,7 @@ class WeckwortDienst : Service() {
 
     /** Kann das Weckwort gerade über die Mikrofone des Anker gehört werden (Schalter, verbunden, keine fremde Musik, kein Telefonat)? */
     private fun ankerMoeglich(): Boolean {
-        if (Build.VERSION.SDK_INT < 31 || !Einstellungen.get(this).ankerWeckwort || Stimmprofil.lerntAn || Weckwort.nurHandy) return false
+        if (Build.VERSION.SDK_INT < 31 || !Einstellungen.get(this).ankerWeckwort || Stimmprofil.lerntAn || ClaudeStimmprofil.lerntAn || Weckwort.nurHandy) return false
         if (SystemClock.elapsedRealtime() < ankerSperreBis || telefoniert()) return false
         // Spielt eine andere App Musik, bliebe sie sonst in Telefonqualität: dann lauscht das Handy.
         if (getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true) return false
@@ -413,7 +435,7 @@ class WeckwortDienst : Service() {
             // Am Handy wirkt sie nur auf das, was die Modelle hören: Stille-Filter, Silero, Rauschboden und Stimm-Fingerabdruck
             // bekommen den unverstärkten Ton (sonst schliefe das Weckwort in ruhigen Räumen nie und die Stimmerkennung hörte Rauschen).
             var handyStufe = Einstellungen.get(this).handyVerstaerkung.toFloat()
-            fun weckVerstaerkung(): Float = if (ueberAnker) Einstellungen.get(this).ankerVerstaerkung.toFloat() else if (Stimmprofil.lerntAn) 1f else handyStufe
+            fun weckVerstaerkung(): Float = if (ueberAnker) Einstellungen.get(this).ankerVerstaerkung.toFloat() else if (Stimmprofil.lerntAn || ClaudeStimmprofil.lerntAn) 1f else handyStufe
             var verstaerkung = weckVerstaerkung()
             // Diagnose-Mitschnitt (nur per adb angestoßen): unverstärkter Ton und je Block, was der Filter und der Spotter taten.
             mitschnitt = WeckwortMitschnitt.oeffnen(this)
@@ -504,7 +526,7 @@ class WeckwortDienst : Service() {
                     val wechsel = if (ueberAnker) {
                         val abgerissen = !de.frank.jarvis.audio.KonferenzMikrofon.kanalSteht(this)
                         if (abgerissen) ankerSperreBis = SystemClock.elapsedRealtime() + 30_000L
-                        abgerissen || !Einstellungen.get(this).ankerWeckwort || Stimmprofil.lerntAn || Weckwort.nurHandy || telefoniert() || de.frank.jarvis.audio.AnkerVerbindung.fremdesAudioGeraet(this) != null || getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true
+                        abgerissen || !Einstellungen.get(this).ankerWeckwort || Stimmprofil.lerntAn || ClaudeStimmprofil.lerntAn || Weckwort.nurHandy || telefoniert() || de.frank.jarvis.audio.AnkerVerbindung.fremdesAudioGeraet(this) != null || getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true
                     } else ankerMoeglich()
                     if (wechsel) { neuStart = true; break }
                 }
@@ -529,7 +551,10 @@ class WeckwortDienst : Service() {
                 val handyFaktor = if (!ueberAnker && verstaerkung > 1f) verstaerkung else 1f
                 // Über den Anker leise Rufe hörbar machen: verstärken, Spitzen weich begrenzen (kein hartes Übersteuern).
                 if (ueberAnker && verstaerkung > 1f) verstaerken(block, verstaerkung)
-                val anlernen = Stimmprofil.lerntAn
+                val jarvisLernt = Stimmprofil.lerntAn
+                // Claude-Weckwort anlernen (Einstellungen → Claude): derselbe Ablauf wie bei Jarvis, Proben ins eigene Profil.
+                val claudeLernt = claude != null && !jarvisLernt && ClaudeStimmprofil.lerntAn
+                val anlernen = jarvisLernt || claudeLernt
                 // Mit angelernter Stimmerkennung springt das Weckwort leichter an (auch aus fünf Metern); Fremde
                 // weist danach die Stimmerkennung ab. Beim Anlernen so leicht wie möglich.
                 val mitStimme = Stimmprofil.stimmeAktiv && spr != null
@@ -574,15 +599,50 @@ class WeckwortDienst : Service() {
                     phr == null -> Unit
                     // Beim Anlernen mit allen Aussprache-Varianten und so leicht wie möglich: Sonst kommen nur
                     // deutliche Proben ins Profil, und später scheitern gerade die schnellen, leisen Rufe daran.
-                    anlernen -> phr.einstellen(PhrasenErkenner.SCHWELLE_ANLERNEN, breit = true)
+                    jarvisLernt -> phr.einstellen(PhrasenErkenner.SCHWELLE_ANLERNEN, breit = true)
                     mitStimme -> phr.einstellen((phrasenSchwelle - PhrasenErkenner.SPRECHER_BONUS).coerceAtLeast(PhrasenErkenner.SCHWELLE_MIN), breit = true)
                     else -> phr.einstellen(phrasenSchwelle, breit = false)
                 }
                 // Die Phrase bekommt den rohen Ton und hebt ihn in ihrer eigenen, gehaltenen Verstärkung um den Regler mit an.
                 phr?.zusatz = handyFaktor
-                if (claude != null && !anlernen && !Weckwort.nurHandy) {
+                if (claude != null && claudeLernt) {
+                    // Wie Jarvis' Anlernen mit eigener Phrase: lockerer Spotter mit allen Varianten, 2 s Vorlauf nach Stille, je Treffer
+                    // Lautmerkmale und Stimm-Fingerabdruck als Probe, ein Ton (am Ende zwei). Jarvis selbst ruht so lange.
                     claude.zusatz = handyFaktor
-                    claude.einstellen(if (mitStimme) 0.18f else 0.25f, breit = mitStimme)
+                    claude.einstellen(PhrasenErkenner.SCHWELLE_ANLERNEN, breit = true)
+                    var treffer = false
+                    if (uebersprungen > 0 || ((laut || stimmeImLaerm) && stilleVorher >= FRISCH_NACH_STILLE)) {
+                        claude.zuruecksetzen()
+                        for (k in minOf(NACHHOLEN, seitUrteil - 1) downTo 1) {
+                            val frueher = frueherBlock(k)
+                            if (k <= uebersprungen) erk.bewerte(halten.anwenden(frueher, erkZiel))
+                            if (claude.erkannt(frueher, boden)) treffer = true
+                        }
+                        uebersprungen = 0
+                    }
+                    erk.bewerte(halten.anwenden(block, erkZiel))
+                    if (!(treffer || claude.erkannt(block, boden))) continue
+                    seitUrteil = 0
+                    erk.letzteMerkmale?.let { merkmale ->
+                        val fingerabdruck = fingerabdruck()
+                        Log.i(TAG, "Probe fürs Claude-Stimmprofil, Stimm-Fingerabdruck: ${fingerabdruck != null}")
+                        val fertig = ClaudeStimmprofil.probe(merkmale, fingerabdruck)
+                        bereich.launch { piepKurz(); if (fertig) { delay(150); piepKurz() } }
+                    }
+                    claude.zuruecksetzen()
+                    continue
+                }
+                if (claude != null && !anlernen && !Weckwort.nurHandy) {
+                    // Mit eigenem Claude-Stimmprofil gilt genau Jarvis' Logik: Schwelle je Empfindlichkeit (mit Stimmerkennung um den
+                    // Sprecher-Bonus tiefer, samt Aussprache-Varianten), Stimmprüfung mit Einzelruf und Nachdruck. Ohne bleibt es beim
+                    // bisherigen Rückfall: feste Schwellen und Franks Jarvis-Profil mit den tieferen Claude-Böden.
+                    val eigenesProfil = ClaudeStimmprofil.stimmeAktiv
+                    val claudeMitStimme = eigenesProfil && spr != null
+                    claude.zusatz = handyFaktor
+                    if (eigenesProfil) {
+                        if (claudeMitStimme) claude.einstellen((phrasenSchwelle - PhrasenErkenner.SPRECHER_BONUS).coerceAtLeast(PhrasenErkenner.SCHWELLE_MIN), breit = true)
+                        else claude.einstellen(phrasenSchwelle, breit = false)
+                    } else claude.einstellen(if (mitStimme) 0.18f else 0.25f, breit = mitStimme, varianten = false)
                     var erkannt = false
                     if (uebersprungen > 0 || ((laut || stimmeImLaerm) && stilleVorher >= FRISCH_NACH_STILLE)) {
                         claude.zuruecksetzen()
@@ -591,34 +651,53 @@ class WeckwortDienst : Service() {
                         }
                     }
                     if (erkannt || claude.erkannt(block, boden)) {
-                        val stimme = if (mitStimme) fingerabdruck()?.let { fp ->
-                            val dauer = spr?.letzteDauer
-                            Stimmprofil.pruefeStimme(fp, dauer, dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())
-                        } else null
-                        // Franks Stimmproben stammen aus Rufen der Jarvis-Phrase. Bei „Hey Claude“ liegt er deutlich tiefer (19.12.2026:
-                        // 0,32 bis 0,46 statt Median 0,61 bei Jarvis) und scheiterte so an fast jedem Ruf. Darum gilt ein kurzer Ruf
-                        // (höchstens 1,6 s Sprache, kein Dauergerede wie im Fernsehen) schon ab [CLAUDE_STIMM_BODEN], und ein zweiter Ruf
-                        // binnen 10 s ab [CLAUDE_NACHDRUCK_BODEN] als Nachdruck. Lange Sprache am Stück braucht die volle Schwelle.
-                        // Den ruhigen Vorlauf (Einzelruf) verlangt Claude nicht: Im Test am 19.12.2026 fehlte er bei jedem Ruf.
                         val jetzt = SystemClock.elapsedRealtime()
-                        val kurzerRuf = stimme?.dauer?.let { it <= Stimmprofil.KURZ_RUF_S } == true
-                        val nachdruck = stimme != null && kurzerRuf && stimme.aehnlich >= CLAUDE_NACHDRUCK_BODEN &&
-                            jetzt - claudeKnappUm in NACHDRUCK_ABSTAND_MS..NACHDRUCK_MS
-                        // Angelerntes Profil, aber Sprechermodell nicht geladen: nie ungeprüft durchlassen.
-                        val ohneModell = !mitStimme && Stimmprofil.stimmeAktiv
-                        val passt = !ohneModell && (!mitStimme || (stimme != null &&
-                            (stimme.ok || (kurzerRuf && stimme.aehnlich >= CLAUDE_STIMM_BODEN) || nachdruck)))
-                        WeckwortProtokoll.treffer(this, "claude", null, null, if (passt) (if (nachdruck && stimme?.ok != true) "gerufen (Nachdruck)" else "gerufen") else "abgewiesen", stimme, mitStimme, claude.letzterTreffer)
+                        val stimme: StimmprofilSpeicher.StimmPruefung?
+                        val nachdruck: Boolean
+                        val passt: Boolean
+                        val knapp: Boolean
+                        val ohneModell: Boolean
+                        if (eigenesProfil) {
+                            stimme = if (claudeMitStimme) fingerabdruck().let { fp ->
+                                val dauer = spr?.letzteDauer
+                                ClaudeStimmprofil.pruefeStimme(fp, dauer, einzelruf = dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())
+                            } else null
+                            knapp = stimme != null && !stimme.ok && stimme.einzelruf && stimme.aehnlich >= ClaudeStimmprofil.nachdruckBoden
+                            nachdruck = knapp && jetzt - claudeKnappUm in NACHDRUCK_ABSTAND_MS..NACHDRUCK_MS
+                            // Angelerntes Claude-Profil, aber Sprechermodell nicht geladen: nie ungeprüft durchlassen.
+                            ohneModell = !claudeMitStimme
+                            passt = claudeMitStimme && (stimme?.ok == true || nachdruck)
+                        } else {
+                            stimme = if (mitStimme) fingerabdruck()?.let { fp ->
+                                val dauer = spr?.letzteDauer
+                                Stimmprofil.pruefeStimme(fp, dauer, dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())
+                            } else null
+                            // Franks Stimmproben stammen aus Rufen der Jarvis-Phrase. Bei „Hey Claude“ liegt er deutlich tiefer (19.12.2026:
+                            // 0,32 bis 0,46 statt Median 0,61 bei Jarvis) und scheiterte so an fast jedem Ruf. Darum gilt ein kurzer Ruf
+                            // (höchstens 1,6 s Sprache, kein Dauergerede wie im Fernsehen) schon ab [CLAUDE_STIMM_BODEN], und ein zweiter Ruf
+                            // binnen 10 s ab [CLAUDE_NACHDRUCK_BODEN] als Nachdruck. Lange Sprache am Stück braucht die volle Schwelle.
+                            // Den ruhigen Vorlauf (Einzelruf) verlangt Claude nicht: Im Test am 19.12.2026 fehlte er bei jedem Ruf.
+                            // Mit eigenem Claude-Profil (oben) entfällt dieser Rückfall.
+                            val kurzerRuf = stimme?.dauer?.let { it <= Stimmprofil.KURZ_RUF_S } == true
+                            knapp = stimme != null && kurzerRuf && stimme.aehnlich >= CLAUDE_NACHDRUCK_BODEN
+                            nachdruck = knapp && jetzt - claudeKnappUm in NACHDRUCK_ABSTAND_MS..NACHDRUCK_MS
+                            // Angelerntes Profil, aber Sprechermodell nicht geladen: nie ungeprüft durchlassen.
+                            ohneModell = !mitStimme && Stimmprofil.stimmeAktiv
+                            passt = !ohneModell && (!mitStimme || (stimme != null &&
+                                (stimme.ok || (kurzerRuf && stimme.aehnlich >= CLAUDE_STIMM_BODEN) || nachdruck)))
+                        }
+                        WeckwortProtokoll.treffer(this, "claude", null, null, if (passt) (if (nachdruck && stimme?.ok != true) "gerufen (Nachdruck)" else "gerufen") else if (knapp) "knapp abgewiesen" else "abgewiesen", stimme, if (eigenesProfil) claudeMitStimme else mitStimme, claude.letzterTreffer)
                         if (!passt) {
-                            if (stimme != null && kurzerRuf && stimme.aehnlich >= CLAUDE_NACHDRUCK_BODEN && jetzt - claudeKnappUm > NACHDRUCK_MS) claudeKnappUm = jetzt
+                            // Der erste knappe Ruf bleibt der Anker des Fensters; ein zu früher zweiter verschiebt ihn nicht.
+                            if (knapp && jetzt - claudeKnappUm > NACHDRUCK_MS) claudeKnappUm = jetzt
                             Logbuch.system("Hey Claude abgewiesen", when {
                                 ohneModell -> "Stimmerkennung nicht geladen"
                                 stimme == null -> "zu wenig Sprache für die Stimmerkennung"
-                                else -> "Stimme ${"%.2f".format(stimme.aehnlich)}, Sprache ${"%.1f".format(stimme.dauer ?: 0f)} s; nochmal rufen zählt als Nachdruck"
+                                else -> "Stimme ${"%.2f".format(stimme.aehnlich)}, Sprache ${"%.1f".format(stimme.dauer ?: 0f)} s${if (eigenesProfil) " (Claude-Profil)" else ""}; nochmal rufen zählt als Nachdruck"
                             })
                         } else if (an.compareAndSet(true, false)) {
                             claudeKnappUm = 0L
-                            Logbuch.system("Hey Claude erkannt", stimme?.let { "Stimme ${"%.2f".format(it.aehnlich)}" } ?: "ohne Stimmprüfung")
+                            Logbuch.system("Hey Claude erkannt", (stimme?.let { "Stimme ${"%.2f".format(it.aehnlich)}" } ?: "ohne Stimmprüfung") + if (eigenesProfil) " (Claude-Profil)" else "")
                             bereich.launch { if (lauf === an) claudeRufen() }
                             break
                         }
@@ -654,7 +733,7 @@ class WeckwortDienst : Service() {
                     val spotterTreffer = nachgeholt || phr.erkannt(block, boden)
                     mitschnitt?.zeile(rms, boden, laut, stimmeImLaerm, false, phr.verstaerkung, ueberAnker, spotterTreffer, nachgeholtBloecke)
                     if (!spotterTreffer) {
-                        if (merkmale != null && wert < 0.1f && !ueberAnker && erkZiel <= 1f) Stimmprofil.hintergrundLernen(merkmale)
+                        if (merkmale != null && wert < 0.1f && !ueberAnker && erkZiel <= 1f) hintergrundLernen(merkmale)
                         continue
                     }
                 } else {
@@ -667,7 +746,7 @@ class WeckwortDienst : Service() {
                     mitschnitt?.zeile(rms, boden, laut, stimmeImLaerm, false, halten.faktor, ueberAnker, wert >= schwelle, nachgeholtBloecke)
                     if (wert < schwelle) {
                         inFolge = 0
-                        if (merkmale != null && wert < 0.1f && !ueberAnker && erkZiel <= 1f) Stimmprofil.hintergrundLernen(merkmale)
+                        if (merkmale != null && wert < 0.1f && !ueberAnker && erkZiel <= 1f) hintergrundLernen(merkmale)
                         continue
                     }
                     // Schnell gesprochen ist der Gipfel oft nur einen Block (80 ms) breit: Beim Anlernen und mit
@@ -772,6 +851,12 @@ class WeckwortDienst : Service() {
             val aktuell = lauf
             if (aktuell == null || aktuell === an) Weckwort.hoertZu(false)
         }
+    }
+
+    /** Hintergrund der Lautmerkmale für beide Profile (Jarvis und Claude) aktuell halten. */
+    private fun hintergrundLernen(merkmale: FloatArray) {
+        Stimmprofil.hintergrundLernen(merkmale)
+        ClaudeStimmprofil.hintergrundLernen(merkmale)
     }
 
     /**
@@ -948,8 +1033,8 @@ class WeckwortDienst : Service() {
                 .setSmallIcon(R.drawable.ic_stat_jarvis)
                 .setContentTitle(when {
                     !e.claudeAktiviert -> "Jarvis hört auf „$wort“"
-                    e.weckwortAn -> "Jarvis hört auf „$wort“ und „Hey Claude“"
-                    else -> "Jarvis hört auf „Hey Claude“"
+                    e.weckwortAn -> "Jarvis hört auf „$wort“ und „${e.claudeWort}“"
+                    else -> "Jarvis hört auf „${e.claudeWort}“"
                 })
                 .setContentText("Einstellen unter Einstellungen → Benachrichtigungen")
                 .setOngoing(!minimiert)
@@ -989,7 +1074,10 @@ class WeckwortDienst : Service() {
             Weckwort.schwelle = e.weckwortSchwelle
             Stimmprofil.schwellenAbzug = e.weckwortStimmAbzug
             Stimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
-            if (e.weckwortArt == "phrase") neuLaden(context)
+            ClaudeStimmprofil.schwellenAbzug = e.weckwortStimmAbzug
+            ClaudeStimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
+            // Das Claude-Weckwort nutzt dieselbe Phrasen-Schwelle wie Jarvis' eigene Phrase.
+            if (e.weckwortArt == "phrase" || e.claudeAktiviert) neuLaden(context)
         }
         /** Silero-Werte: ab hier zählt ein Rahmen im Lärm als Stimme (Stille-Filter) bzw. für den Fingerabdruck. */
         private const val VAD_STIMME = 0.5f

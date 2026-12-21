@@ -137,7 +137,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
         if (reiter == "stimme") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Jarvis", aktiv = !claudeReiter) { claudeReiter = false }
-                Chip("Hey Claude", aktiv = claudeReiter) { claudeReiter = true }
+                Chip("Claude", aktiv = claudeReiter) { claudeReiter = true }
             }
             if (claudeReiter) ClaudeEinstellungen(vm, activity) else StillezeitKarte(vm)
         }
@@ -344,23 +344,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
                         Zeile("Anlernen läuft", "Probe ${minOf(anlernen + 1, ziel)} von $ziel", f.primaer)
                         // Je Probe Abstand, Richtung und Sprechweise: So lernt Jarvis deine Stimme nah, im Raum und von weitem,
                         // schnell und langsam, leise und laut, auch wenn du vom Handy weg sprichst.
-                        val (abstand, anleitung) = when (anlernen) {
-                            0 -> "Nah, normal" to "Halte das Handy wie gewohnt und sag „$wort“ in normaler Lautstärke."
-                            1 -> "Nah, schnell" to "Sag „$wort“ schnell, in einem Zug, so wie es dir im Alltag rausrutscht."
-                            2 -> "Nah, leise" to "Sag „$wort“ leise, fast beiläufig."
-                            3 -> "Nah, betont" to "Sag „$wort“ deutlich lauter und mit Nachdruck."
-                            4 -> "Nah, langsam" to "Sag „$wort“ langsam und gedehnt."
-                            5 -> "2 Meter, von vorn" to "Leg das Handy hin, geh etwa zwei Meter weg und sag „$wort“ normal zum Handy hin."
-                            6 -> "2 Meter, von links" to "Stell dich etwa zwei Meter links vom Handy hin und sag „$wort“ schnell."
-                            7 -> "2 Meter, von rechts" to "Stell dich etwa zwei Meter rechts vom Handy hin und sag „$wort“ normal."
-                            8 -> "2 Meter, von hinten" to "Geh etwa zwei Meter hinter das Handy und sag „$wort“ etwas tiefer, entspannt."
-                            9 -> "2 Meter, abgewandt" to "Dreh dem Handy in etwa zwei Metern den Rücken zu und sag „$wort“ schnell."
-                            10 -> "5 Meter, normal" to "Geh etwa fünf Meter weg, zum Beispiel in die Küche, und sag „$wort“ so laut, wie du es von dort sagen würdest."
-                            11 -> "5 Meter, schnell" to "Aus etwa fünf Metern: Sag „$wort“ schnell, in einem Zug."
-                            12 -> "5 Meter, gerufen" to "Aus etwa fünf Metern: Ruf „$wort“ laut."
-                            13 -> "5 Meter, Nebenraum" to "Geh in den Nebenraum oder hinter eine Ecke und sag „$wort“ so, wie du es von dort sagen würdest."
-                            else -> "5 Meter, beiläufig" to "Aus etwa fünf Metern, vom Handy abgewandt: Sag „$wort“ schnell und beiläufig, wie beim Hantieren in der Küche."
-                        }
+                        val (abstand, anleitung) = anlernAnleitung(anlernen, wort)
                         Text(
                             if (hoertZu) "$abstand: $anleitung Nach jedem erkannten Mal kommt ein kurzer Ton, dann kurz warten und noch einmal. " +
                                 "Hörst du keinen Ton, etwas lauter oder einen Schritt näher."
@@ -1025,11 +1009,13 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
         verbunden = ProscenicBedienung.eingeschaltet(activity)
         onPauseOrDispose { }
     }
-    Bereich("Hey Claude", aufklappbar = false) {
-        Text("Sag bei entsperrtem Gerät „Hey Claude“. Jarvis öffnet einen neuen Chat in Claude und drückt dort die Sprachtaste. Sobald Claude zuhört, kannst du die App wechseln.", color = f.textLeise, fontSize = 14.sp)
+    val wort = e.claudeWort
+    Bereich("Claude-Weckwort", aufklappbar = false) {
+        Text("Sag bei entsperrtem Gerät „$wort“. Jarvis öffnet einen neuen Chat in Claude und drückt dort die Sprachtaste. Sobald Claude zuhört, kannst du die App wechseln. " +
+            "Erkannt wird es mit derselben Weckwort-Technik wie Jarvis' eigene Phrase, gleichzeitig mit Jarvis.", color = f.textLeise, fontSize = 14.sp)
         val konflikt = e.claudeKonflikt
         val an = e.claudeWeckwort
-        Zeile("Auf „Hey Claude“ hören", when {
+        Zeile("Auf „$wort“ hören", when {
             !an -> "Aus"
             konflikt -> "Pausiert"
             !installiert -> "Claude fehlt"
@@ -1051,7 +1037,7 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
             }
         }
         Text("Melde dich in Claude an und erlaube dort das Mikrofon. Die Bedienungshilfe „Jarvis Staubsauger“ sucht die Sprachtaste auf Deutsch oder Englisch. Während des Gesprächs pausiert die Weckworterkennung.", color = f.textSchwach, fontSize = 13.sp)
-        if (konflikt) Text("Diese Phrase ist schon für Jarvis vergeben. Hey Claude bleibt aus, solange Jarvis sie nutzt.", color = f.gefahr)
+        if (konflikt) Text("Diese Phrase ist schon für Jarvis vergeben. „$wort“ bleibt aus, solange Jarvis sie nutzt.", color = f.gefahr)
         if (!installiert) Text("Die Claude-App mit Unterstützung für neue Chats fehlt.", color = f.gefahr)
         if (!verbunden) Knopf("Bedienungshilfe öffnen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) {
             activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -1059,8 +1045,94 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
         if (an && !vm.weckwortMikro) Knopf("Mikrofon erlauben", Modifier.fillMaxWidth()) { vm.weckwortMikroAnfragen() }
         if (an && status.isNotBlank()) Text(status, color = f.textLeise, modifier = Modifier.padding(top = 10.dp))
         val profil by de.frank.jarvis.weckwort.Stimmprofil.stand.collectAsState()
-        if (e.claudeAktiviert && hoert && installiert && verbunden && profil.anlernen == null) Knopf("Neuen Sprachchat starten", Modifier.padding(top = 10.dp).fillMaxWidth()) {
+        val claudeProfil by de.frank.jarvis.weckwort.ClaudeStimmprofil.stand.collectAsState()
+        if (e.claudeAktiviert && hoert && installiert && verbunden && profil.anlernen == null && claudeProfil.anlernen == null) Knopf("Neuen Sprachchat starten", Modifier.padding(top = 10.dp).fillMaxWidth()) {
             WeckwortDienst.claudeStarten(activity)
+        }
+
+        // Eigenes Aktivierungswort für Claude, eingegeben und geprüft wie Jarvis' eigene Phrase.
+        Unterzeile("Aktivierungswort")
+        var phrase by rememberSaveable { mutableStateOf(e.claudePhrase) }
+        Text(
+            "Aktiv: „${e.claudePhrase}“. Das Modell kennt nur englische Laute: Sprich das Wort englisch aus. " +
+                "Drei Wörter mit verschiedenen Anfangslauten erkennt es am sichersten. Wie leicht es anspringt, stellst du bei Jarvis unter Empfindlichkeit ein; sie gilt für beide.",
+            color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eingabe(phrase, { phrase = it }, "z. B. HEY CLAUDE", Modifier.weight(1f), senden = { vm.claudePhraseSetzen(phrase) })
+            Spacer(Modifier.width(8.dp))
+            Knopf("Übernehmen", haupt = phrase.trim().uppercase() != e.claudePhrase) { vm.claudePhraseSetzen(phrase) }
+        }
+        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("HEY CLAUDE", "OKAY HELLO CLAUDE", "HEY BUDDY CLAUDE", "CLAUDE WAKE UP").forEach { vorschlag ->
+                Chip(vorschlag, aktiv = e.claudePhrase == vorschlag) { phrase = vorschlag; vm.claudePhraseSetzen(vorschlag) }
+            }
+        }
+
+        // Stimmprofil für das Claude-Weckwort: derselbe Ablauf wie bei Jarvis (15 Proben), in eigener Datei.
+        Unterzeile("Nur auf meine Stimme hören")
+        val anlernen = claudeProfil.anlernen
+        when {
+            anlernen != null -> {
+                val ziel = de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL
+                Zeile("Anlernen läuft", "Probe ${minOf(anlernen + 1, ziel)} von $ziel", f.primaer)
+                val (abstand, anleitung) = anlernAnleitung(anlernen, wort)
+                Text(
+                    if (hoert) "$abstand: $anleitung Nach jedem erkannten Mal kommt ein kurzer Ton, dann kurz warten und noch einmal. " +
+                        "Hörst du keinen Ton, etwas lauter oder einen Schritt näher. Claude startet beim Anlernen nicht."
+                    else "Jarvis hört gerade nicht zu (er liest vor oder nimmt auf). Sobald „Hört zu“ oben steht, kann es losgehen.",
+                    color = f.text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp),
+                )
+                Knopf("Abbrechen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) { vm.claudeStimmeAnlernenAbbrechen() }
+            }
+            claudeProfil.proben > 0 || claudeProfil.stimmen > 0 -> {
+                Zeile("Stimmerkennung", if (claudeProfil.stimmen > 0) "Aktiv" else "Nur Klangprofil", if (claudeProfil.stimmen > 0) f.erfolg else f.primaer)
+                Text(
+                    if (claudeProfil.stimmen > 0) "Jarvis kennt deinen Stimm-Fingerabdruck für „$wort“ (${claudeProfil.stimmen} Proben, nah bis fünf Meter). Nach dem Wort prüft er, ob wirklich du sprichst; " +
+                        "andere Menschen, Fernseher und Radio weist er ab, auch wenn sie „$wort“ sagen." +
+                        (claudeProfil.letzteStimme?.let { s -> " Zuletzt: Übereinstimmung ${(s * 100).toInt()} %, nötig ${((claudeProfil.stimmSchwelle ?: 0f) * 100).toInt()} %." } ?: "") +
+                        (if (claudeProfil.stimmen < de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL) " Bitte neu anlernen: Mit ${de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL} Proben (schnell, leise, aus allen Richtungen) erkennt Jarvis dich viel sicherer." else "")
+                    else "Angelernt mit ${claudeProfil.proben} Proben für „$wort“ (Klangprofil, unterscheidet Wörter, aber Menschen nur teilweise). " +
+                        "Neu anlernen, dann lernt Jarvis auch deinen Stimm-Fingerabdruck.",
+                    color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+                )
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Knopf("Neu anlernen", Modifier.weight(1f), haupt = false) { vm.claudeStimmeAnlernen() }
+                    Knopf("Löschen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { vm.claudeStimmeLoeschen() }
+                }
+            }
+            else -> {
+                Text(
+                    "Sag fünfzehnmal „$wort“: fünfmal nah, fünfmal aus etwa zwei Metern, fünfmal aus etwa fünf Metern, mal schnell, mal langsam, leise, laut und " +
+                        "aus verschiedenen Richtungen; Jarvis sagt dir jedes Mal, wie. Er lernt deinen Stimm-Fingerabdruck für dieses Wort und startet Claude danach nur noch auf deine " +
+                        "Stimme, auch schnell gesprochen, von weitem und bei Lärm. Dauert drei Minuten.",
+                    color = f.textSchwach, fontSize = 13.sp,
+                )
+                Knopf("Stimme anlernen", Modifier.padding(top = 10.dp).fillMaxWidth()) { vm.claudeStimmeAnlernen() }
+            }
         }
     }
 }
+
+/**
+ * Anleitung je Probe beim Anlernen eines Weckworts (Jarvis und Claude gleich): Abstand, Richtung und Sprechweise, damit das Profil
+ * die Stimme nah, im Raum und von weitem lernt, schnell und langsam, leise und laut, auch vom Handy weg gesprochen.
+ */
+private fun anlernAnleitung(anlernen: Int, wort: String): Pair<String, String> =
+    when (anlernen) {
+        0 -> "Nah, normal" to "Halte das Handy wie gewohnt und sag „$wort“ in normaler Lautstärke."
+        1 -> "Nah, schnell" to "Sag „$wort“ schnell, in einem Zug, so wie es dir im Alltag rausrutscht."
+        2 -> "Nah, leise" to "Sag „$wort“ leise, fast beiläufig."
+        3 -> "Nah, betont" to "Sag „$wort“ deutlich lauter und mit Nachdruck."
+        4 -> "Nah, langsam" to "Sag „$wort“ langsam und gedehnt."
+        5 -> "2 Meter, von vorn" to "Leg das Handy hin, geh etwa zwei Meter weg und sag „$wort“ normal zum Handy hin."
+        6 -> "2 Meter, von links" to "Stell dich etwa zwei Meter links vom Handy hin und sag „$wort“ schnell."
+        7 -> "2 Meter, von rechts" to "Stell dich etwa zwei Meter rechts vom Handy hin und sag „$wort“ normal."
+        8 -> "2 Meter, von hinten" to "Geh etwa zwei Meter hinter das Handy und sag „$wort“ etwas tiefer, entspannt."
+        9 -> "2 Meter, abgewandt" to "Dreh dem Handy in etwa zwei Metern den Rücken zu und sag „$wort“ schnell."
+        10 -> "5 Meter, normal" to "Geh etwa fünf Meter weg, zum Beispiel in die Küche, und sag „$wort“ so laut, wie du es von dort sagen würdest."
+        11 -> "5 Meter, schnell" to "Aus etwa fünf Metern: Sag „$wort“ schnell, in einem Zug."
+        12 -> "5 Meter, gerufen" to "Aus etwa fünf Metern: Ruf „$wort“ laut."
+        13 -> "5 Meter, Nebenraum" to "Geh in den Nebenraum oder hinter eine Ecke und sag „$wort“ so, wie du es von dort sagen würdest."
+        else -> "5 Meter, beiläufig" to "Aus etwa fünf Metern, vom Handy abgewandt: Sag „$wort“ schnell und beiläufig, wie beim Hantieren in der Küche."
+    }
