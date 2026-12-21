@@ -31,16 +31,17 @@ enum class KiAnbieter(val label: String) { OPENAI("OpenAI"), ANTHROPIC("Anthropi
 
 /** Die Claude-Modelle, die über die Anthropic Messages API mit eigenem API-Schlüssel laufen. */
 enum class ClaudeModell(val label: String, val apiId: String) {
-    OPUS("Claude Opus 5.5", "claude-opus-5-5"),
+    OPUS("Claude Opus 5.6", "claude-opus-5-6"),
     FABLE("Claude Fable 5.2", "claude-fable-5-2"),
-    SONNET("Claude Sonnet 5.5", "claude-sonnet-5-5"),
+    SONNET("Claude Sonnet 5.6", "claude-sonnet-5-6"),
     HAIKU("Claude Haiku 5.5", "claude-haiku-5-5"),
     ;
 
     companion object {
         fun von(wert: String?): ClaudeModell? = wert?.trim()?.let { w ->
             entries.firstOrNull { it.apiId.equals(w, true) || it.label.equals(w, true) || it.name.equals(w, true) }
-                ?: FABLE.takeIf { w.contains("fable", true) } // alte Wahl (z. B. claude-fable-5-1) zieht auf das aktuelle Fable um
+                ?: FABLE.takeIf { w.contains("fable", true) }
+                ?: OPUS.takeIf { w.contains("opus", true) } ?: SONNET.takeIf { w.contains("sonnet", true) } // Opus/Sonnet 5.5 ziehen auf 5.6 um // alte Wahl (z. B. claude-fable-5-1) zieht auf das aktuelle Fable um
         }
         fun istClaude(wert: String?): Boolean = von(wert) != null
 
