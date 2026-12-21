@@ -43,7 +43,7 @@ object Stimmprofil : StimmprofilSpeicher("weckwort_stimme.json", "jarvis", "Stim
  * Eigenes Stimmprofil für das Claude-Weckwort (Einstellungen → Claude), angelernt genau wie das von Jarvis, aber in eigener Datei:
  * Ein Claude-Training darf Franks Jarvis-Profil nie überschreiben. Schlüssel „claude:<PHRASE>“, eine neue Phrase braucht neue Proben.
  */
-object ClaudeStimmprofil : StimmprofilSpeicher("weckwort_stimme_claude.json", "claude:HEY CLAUDE", "ClaudeStimmprofil")
+object ClaudeStimmprofil : StimmprofilSpeicher("weckwort_stimme_claude.json", "claude:HEY CLAUDE", "ClaudeStimmprofil", stimmenJePhrase = true)
 
 private const val ANLERN_ZIEL_WERT = 15
 private const val MIN_PROBEN = 3
@@ -56,7 +56,11 @@ private const val STIMM_BODEN_KURZ_WERT = 0.38f
 private const val KURZ_RUF_S_WERT = 1.6f
 
 /** Ein angelerntes Weckwort-Profil mit eigener Datei ([Stimmprofil] für Jarvis, [ClaudeStimmprofil] für Claude). */
-open class StimmprofilSpeicher(private val dateiname: String, private val standardSchluessel: String, private val TAG: String) {
+open class StimmprofilSpeicher(
+    private val dateiname: String, private val standardSchluessel: String, private val TAG: String,
+    /** Die Stimm-Fingerabdrücke gelten nur für die angelernte Phrase (Claude: sie entscheiden dort allein, mit strengen Schwellen). */
+    private val stimmenJePhrase: Boolean = false,
+) {
     data class Stand(
         val proben: Int, val fehlalarme: Int, val anlernen: Int?, val letzteAehnlichkeit: Float?, val letzteSchwelle: Float?,
         /** Angelernte Stimm-Fingerabdrücke (echte Stimmerkennung); ab fünf entscheidet sie allein. */
@@ -73,7 +77,7 @@ open class StimmprofilSpeicher(private val dateiname: String, private val standa
     @Volatile private var neueStimmen: MutableList<FloatArray>? = null
 
     /** Echte Stimmerkennung angelernt: Sie entscheidet, ob Frank spricht. */
-    val stimmeAktiv: Boolean get() = stimmen.size >= MIN_STIMMEN
+    val stimmeAktiv: Boolean get() = stimmen.size >= MIN_STIMMEN && (!stimmenJePhrase || gespeicherterSchluessel == schluessel)
 
     /** Ergebnis der Stimmerkennung, auch fürs Protokoll. [dauer]: Sekunden Sprache im Fingerabdruck. */
     data class StimmPruefung(val ok: Boolean, val aehnlich: Float, val schwelle: Float, val dauer: Float? = null, val einzelruf: Boolean = false)
@@ -107,7 +111,7 @@ open class StimmprofilSpeicher(private val dateiname: String, private val standa
     /** Ist das Franks Stimme? null = keine Stimmerkennung angelernt oder zu wenig Sprache in der Aufnahme. */
     fun pruefeStimme(fingerabdruck: FloatArray?, dauer: Float? = null, einzelruf: Boolean = false): StimmPruefung? {
         val s = stimmen
-        if (s.size < MIN_STIMMEN || fingerabdruck == null) return null
+        if (!stimmeAktiv || fingerabdruck == null) return null
         val aehnlich = stimmWert(fingerabdruck, s)
         // Kurze Rufe (schnell gesprochen, unter 1,2 s Sprache) geben CAM++ wenig Stimme: bis zu 0,04 Spielraum.
         val kurz = dauer?.let { (1.2f - it).coerceIn(0f, 0.4f) * 0.1f } ?: 0f
@@ -303,7 +307,7 @@ open class StimmprofilSpeicher(private val dateiname: String, private val standa
 
     private fun melden() {
         val passend = gespeicherterSchluessel == schluessel
-        _stand.value = _stand.value.copy(proben = if (passend) proben.size else 0, fehlalarme = if (passend) fehl.size else 0, anlernen = neu?.size, stimmen = stimmen.size)
+        _stand.value = _stand.value.copy(proben = if (passend) proben.size else 0, fehlalarme = if (passend) fehl.size else 0, anlernen = neu?.size, stimmen = if (stimmenJePhrase && !passend) 0 else stimmen.size)
     }
 
     @Synchronized

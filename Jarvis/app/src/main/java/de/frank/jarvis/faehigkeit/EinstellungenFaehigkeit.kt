@@ -465,6 +465,7 @@ class EinstellungsKatalog(context: Context) {
             schalter("claude_weckwort", "Claude-Weckwort", "Auf das Claude-Weckwort hören", "Startet bei entsperrtem Handy auf das eigene Claude-Aktivierungswort einen neuen Claude-Chat im Sprachmodus; läuft neben dem Jarvis-Weckwort mit derselben Erkennung.", { e.claudeWeckwort }) {
                 if (it && e.claudeKonflikt) throw IllegalArgumentException("Jarvis nutzt dieselbe Phrase; bitte zuerst ein anderes Claude-Aktivierungswort festlegen.")
                 e.claudeWeckwort = it
+                if (!it) de.frank.jarvis.weckwort.ClaudeStimmprofil.takeIf { p -> p.lerntAn }?.anlernenAbbrechen()
                 de.frank.jarvis.weckwort.ClaudeSprachchat.status.value = ""
                 de.frank.jarvis.weckwort.WeckwortDienst.abgleichen(app)
             },
@@ -479,8 +480,8 @@ class EinstellungsKatalog(context: Context) {
                     throw IllegalArgumentException("Das Phrasen-Modell ließ sich nicht laden (${f.message ?: f.javaClass.simpleName}); die alte Phrase bleibt.")
                 }
                 if (zerlegt == null) throw IllegalArgumentException("Das Modell kennt nur englische Buchstaben A bis Z, ohne Umlaute und Ziffern.")
-                if (e.weckwortArt == "phrase" && de.frank.jarvis.weckwort.PhrasenTokens.normiert(e.weckwortPhrase) == phrase)
-                    throw IllegalArgumentException("Diese Phrase nutzt schon Jarvis. Bitte eine andere für Claude.")
+                if (de.frank.jarvis.weckwort.PhrasenTokens.ueberschneidet(phrase, e.weckwortArt, e.weckwortPhrase))
+                    throw IllegalArgumentException("Das überschneidet sich mit dem Jarvis-Weckwort. Bitte ein anderes Wort für Claude, ohne „Jarvis“.")
                 e.claudePhrase = phrase
                 de.frank.jarvis.weckwort.WeckwortDienst.neuLaden(app)
             },

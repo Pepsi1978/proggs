@@ -454,8 +454,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             meldung = "Das Modell kennt nur englische Buchstaben A bis Z, ohne Umlaute und Ziffern."
             return false
         }
-        if (einstellungen.weckwortArt == "phrase" && de.frank.jarvis.weckwort.PhrasenTokens.normiert(einstellungen.weckwortPhrase) == normiert) {
-            meldung = "Diese Phrase nutzt schon Jarvis. Bitte eine andere für Claude."
+        if (de.frank.jarvis.weckwort.PhrasenTokens.ueberschneidet(normiert, einstellungen.weckwortArt, einstellungen.weckwortPhrase)) {
+            meldung = "Das überschneidet sich mit dem Jarvis-Weckwort. Bitte ein anderes Wort für Claude, ohne „Jarvis“."
             return false
         }
         einstellungen.claudePhrase = normiert

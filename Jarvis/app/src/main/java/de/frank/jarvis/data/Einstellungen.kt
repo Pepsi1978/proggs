@@ -506,11 +506,8 @@ class Einstellungen private constructor(context: Context) {
     /** Für Texte: die Vorgabe als „Hey Claude“, eine eigene Phrase so, wie sie eingestellt ist. */
     val claudeWort: String get() = claudePhrase.let { if (it == CLAUDE_PHRASE_STANDARD) "Hey Claude" else it }
     /** Jarvis nutzt dieselbe Phrase: Dann bleibt das Claude-Weckwort aus (sonst startete ein Ruf beide). */
-    val claudeKonflikt: Boolean get() = weckwortAn && weckwortArt == "phrase" &&
-        de.frank.jarvis.weckwort.PhrasenTokens.normiert(weckwortPhrase).let { jarvis ->
-            jarvis == de.frank.jarvis.weckwort.PhrasenTokens.normiert(claudePhrase) ||
-                (claudePhrase == CLAUDE_PHRASE_STANDARD && jarvis == "HEY CLOUD")
-        }
+    val claudeKonflikt: Boolean get() = weckwortAn && (de.frank.jarvis.weckwort.PhrasenTokens.ueberschneidet(claudePhrase, weckwortArt, weckwortPhrase) ||
+        (weckwortArt == "phrase" && claudePhrase == CLAUDE_PHRASE_STANDARD && de.frank.jarvis.weckwort.PhrasenTokens.normiert(weckwortPhrase) == "HEY CLOUD"))
     val claudeAktiviert: Boolean get() = claudeWeckwort && !claudeKonflikt
     val weckdienstAn: Boolean get() = weckwortAn || claudeWeckwort
     /** Dauerhaft auf „Hey Jarvis“ lauschen, auch bei gesperrtem Handy. */

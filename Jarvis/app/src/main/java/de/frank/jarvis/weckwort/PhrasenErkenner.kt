@@ -269,6 +269,25 @@ object PhrasenTokens {
         return sortiert.take(16).mapNotNull { zerlege(context, it) }
     }
 
+    /**
+     * Überschneidet sich das Claude-Weckwort mit dem von Jarvis? Dann fängt der Claude-Spotter (er läuft je Block zuerst) Jarvis-Rufe ab
+     * oder umgekehrt. Verboten: „Jarvis“ (samt gleich klingender Schreibweisen) im Claude-Wort, und eine Phrase, die in der anderen
+     * steckt (wortweise) oder einer ihrer Aussprache-Varianten gleicht.
+     */
+    fun ueberschneidet(claude: String, jarvisArt: String, jarvisPhrase: String): Boolean {
+        val c = normiert(claude)
+        val woerter = c.split(' ')
+        if (woerter.any { it == "JARVIS" || it in gleichKlingend["JARVIS"].orEmpty() }) return true
+        if (jarvisArt != "phrase") return false
+        val j = normiert(jarvisPhrase)
+        fun steckt(a: String, b: String) = " $b ".contains(" $a ")
+        if (steckt(c, j) || steckt(j, c)) return true
+        // Varianten als Klartext: dieselben Schreibweisen wie in [varianten], ohne Tokenisierung.
+        var formen = listOf(emptyList<String>())
+        for (w in j.split(' ')) formen = formen.flatMap { f -> (listOf(w) + gleichKlingend[w].orEmpty()).map { f + it } }
+        return formen.any { it.joinToString(" ") == c }
+    }
+
     /** Die Phrase so, wie das Modell sie erwartet: Großbuchstaben, einfache Leerzeichen. */
     fun normiert(text: String): String = text.trim().uppercase().replace(Regex("\\s+"), " ")
 

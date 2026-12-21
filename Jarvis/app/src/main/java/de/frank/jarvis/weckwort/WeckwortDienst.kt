@@ -216,6 +216,8 @@ class WeckwortDienst : Service() {
         ClaudeStimmprofil.schwellenAbzug = e.weckwortStimmAbzug
         ClaudeStimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
         ClaudeStimmprofil.schluesselSetzen("claude:$claudePhrase")
+        // Claude aus (auch durch Überschneidung mit Jarvis): Ein laufendes Claude-Anlernen endet, sonst hielte es Anker und Verstärkung gedrosselt.
+        if (!e.claudeAktiviert && ClaudeStimmprofil.lerntAn) ClaudeStimmprofil.anlernenAbbrechen()
     }
 
     /** Einstellungen geändert: neu einlesen und mit dem neuen Weckwort weiterlauschen. */
@@ -284,6 +286,8 @@ class WeckwortDienst : Service() {
                     Logbuch.fehler("Hey Claude", it)
                 }.getOrNull()?.also { claudeErkenner = it; claudeErkennerStand = stand }
             }
+            // Ohne Claude-Modell kann kein Claude-Anlernen laufen: beenden, statt Anker und Verstärkung gedrosselt zu halten.
+            if (claude == null && ClaudeStimmprofil.lerntAn) ClaudeStimmprofil.anlernenAbbrechen()
             if (!jarvisAn && claude == null) {
                 if (an.get()) modelleSpaeterNeu(an)
                 return@Thread
@@ -660,7 +664,8 @@ class WeckwortDienst : Service() {
                         if (eigenesProfil) {
                             stimme = if (claudeMitStimme) fingerabdruck().let { fp ->
                                 val dauer = spr?.letzteDauer
-                                ClaudeStimmprofil.pruefeStimme(fp, dauer, einzelruf = dauer != null && dauer <= Stimmprofil.KURZ_RUF_S && vorlaufRuhig())
+                                // Einzelruf ohne ruhigen Vorlauf: Bei Claude-Rufen fehlte er im Test am 19.12.2026 jedes Mal (siehe Rückfall unten).
+                                ClaudeStimmprofil.pruefeStimme(fp, dauer, einzelruf = dauer != null && dauer <= Stimmprofil.KURZ_RUF_S)
                             } else null
                             knapp = stimme != null && !stimme.ok && stimme.einzelruf && stimme.aehnlich >= ClaudeStimmprofil.nachdruckBoden
                             nachdruck = knapp && jetzt - claudeKnappUm in NACHDRUCK_ABSTAND_MS..NACHDRUCK_MS

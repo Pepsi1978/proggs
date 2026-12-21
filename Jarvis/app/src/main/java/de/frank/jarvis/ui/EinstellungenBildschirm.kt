@@ -1029,6 +1029,7 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
                 Chip(name, aktiv = an == wert) {
                     if (!wert || !konflikt) {
                         e.claudeWeckwort = wert
+                        if (!wert) vm.claudeStimmeAnlernenAbbrechen()
                         ClaudeSprachchat.status.value = ""
                         if (wert && !vm.weckwortMikro) vm.weckwortMikroAnfragen()
                         WeckwortDienst.abgleichen(activity)
@@ -1086,14 +1087,14 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
                 Knopf("Abbrechen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) { vm.claudeStimmeAnlernenAbbrechen() }
             }
             claudeProfil.proben > 0 || claudeProfil.stimmen > 0 -> {
-                Zeile("Stimmerkennung", if (claudeProfil.stimmen > 0) "Aktiv" else "Nur Klangprofil", if (claudeProfil.stimmen > 0) f.erfolg else f.primaer)
+                Zeile("Stimmerkennung", if (claudeProfil.stimmen > 0) "Aktiv" else "Unvollständig", if (claudeProfil.stimmen > 0) f.erfolg else f.primaer)
                 Text(
                     if (claudeProfil.stimmen > 0) "Jarvis kennt deinen Stimm-Fingerabdruck für „$wort“ (${claudeProfil.stimmen} Proben, nah bis fünf Meter). Nach dem Wort prüft er, ob wirklich du sprichst; " +
                         "andere Menschen, Fernseher und Radio weist er ab, auch wenn sie „$wort“ sagen." +
                         (claudeProfil.letzteStimme?.let { s -> " Zuletzt: Übereinstimmung ${(s * 100).toInt()} %, nötig ${((claudeProfil.stimmSchwelle ?: 0f) * 100).toInt()} %." } ?: "") +
                         (if (claudeProfil.stimmen < de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL) " Bitte neu anlernen: Mit ${de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL} Proben (schnell, leise, aus allen Richtungen) erkennt Jarvis dich viel sicherer." else "")
-                    else "Angelernt mit ${claudeProfil.proben} Proben für „$wort“ (Klangprofil, unterscheidet Wörter, aber Menschen nur teilweise). " +
-                        "Neu anlernen, dann lernt Jarvis auch deinen Stimm-Fingerabdruck.",
+                    else "Beim Anlernen von „$wort“ kam zu wenig Sprache für den Stimm-Fingerabdruck an. Bis du neu anlernst, prüft Jarvis Claude-Rufe mit deinem Jarvis-Profil. " +
+                        "Bitte neu anlernen, etwas deutlicher oder näher.",
                     color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
                 )
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
