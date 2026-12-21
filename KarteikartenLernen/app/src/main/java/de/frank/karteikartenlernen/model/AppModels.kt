@@ -8,6 +8,9 @@ enum class CardStatus { NEW, KNOWN, UNKNOWN }
 internal fun normalizeModelName(value: String): String = when {
     // Alte Fable-Wahl zieht auf das aktuelle Fable um.
     value.contains("fable", ignoreCase = true) -> "Claude Fable 5.2"
+    // Alte Opus-/Sonnet-Wahl (5.5) zieht auf 5.6 um.
+    value.contains("opus", ignoreCase = true) -> "Claude Opus 5.6"
+    value.contains("sonnet", ignoreCase = true) -> "Claude Sonnet 5.6"
     value.startsWith("Claude", ignoreCase = true) -> value
     value.contains("sol", ignoreCase = true) || value.contains("soul", ignoreCase = true) -> "GPT 6.2 Sol"
     value.contains("luna", ignoreCase = true) -> "GPT 6 Luna"

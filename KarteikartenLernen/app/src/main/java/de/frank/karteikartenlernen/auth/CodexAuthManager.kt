@@ -352,9 +352,9 @@ internal val RESEARCH_MODELS = mapOf(
     "GPT 5.6 Terra" to "gpt-5.6-terra",
     "GPT 6 Luna" to "gpt-6-luna",
     // Claude-Modelle laufen über einen eigenen Anthropic-API-Schlüssel (wie in Jarvis).
-    "Claude Opus 5.5" to "claude-opus-5-5",
+    "Claude Opus 5.6" to "claude-opus-5-6",
     "Claude Fable 5.2" to "claude-fable-5-2",
-    "Claude Sonnet 5.5" to "claude-sonnet-5-5",
+    "Claude Sonnet 5.6" to "claude-sonnet-5-6",
     "Claude Haiku 5.5" to "claude-haiku-5-5",
 )
 
