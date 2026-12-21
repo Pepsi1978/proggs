@@ -8,14 +8,14 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * „Nadel im Heuhaufen“ (Franks Auftrag vom 12.12.2026): Verlangt Frank, in einem großen Bestand etwas ganz Bestimmtes zu finden,
- * führt Claude Opus 5.5 die Suche, nur für diese eine Runde (die Modellwahl in den Einstellungen bleibt). Das Chat-Modell erkennt
+ * führt Claude Opus 5.6 die Suche, nur für diese eine Runde (die Modellwahl in den Einstellungen bleibt). Das Chat-Modell erkennt
  * den Wunsch in natürlicher Sprache und ruft [WERKZEUG] vor jedem Suchzugriff auf; läuft die Runde nicht nachweislich mit Opus,
  * sucht es nicht, und Jarvis wiederholt die Frage mit Opus (vom Server bestätigt, ohne Ersatzmodell). Fehlt Opus oder das nötige
  * Suchwerkzeug, meldet Jarvis das, statt still mit einem anderen Modell zu suchen. Astra-Pflicht (Video, Suno, CAD) geht vor.
  */
 object NadelSuche {
     const val WERKZEUG = "gezielte_suche"
-    const val HINWEIS = "Für diese Suche wähle ich Claude Opus 5.5, weil es besonders gut darin ist, die Nadel im Heuhaufen zu finden."
+    const val HINWEIS = "Für diese Suche wähle ich Claude Opus 5.6, weil es besonders gut darin ist, die Nadel im Heuhaufen zu finden."
 
     /** Wie Opus sucht und antwortet (geht mit dem Neustart und mit der Bestätigung des Werkzeugs an Opus). */
     const val REGELN = "Führe die Suche selbst mit den vorhandenen Jarvis-Werkzeugen (web_suche, web_seite_lesen, repo_lesen, ablage_lesen, mail_lesen, gedaechtnis_suchen …). " +
@@ -23,7 +23,7 @@ object NadelSuche {
         "Frank verlangt hier ausdrücklich überprüfbare Fundstellen: Antworte getrennt nach „Gefunden“ (mit Link, Dokument und Seite oder Repo-Pfad), " +
         "„Vermutung“ (als solche gekennzeichnet) und „Nicht gefunden“ (was du durchsucht hast). Erfinde keine Fundstelle."
 
-    private const val BESTAETIGT = "Bestätigt: Diese gezielte Suche läuft mit Claude Opus 5.5, Frank sieht den Hinweis schon. Suche jetzt. "
+    private const val BESTAETIGT = "Bestätigt: Diese gezielte Suche läuft mit Claude Opus 5.6, Frank sieht den Hinweis schon. Suche jetzt. "
 
     /**
      * Die Runde im Jarvis-Chat oder Sprachgespräch. [pflicht] = Neustart mit Opus (ModellPflicht: Server muss Opus melden, kein Ersatzmodell;
@@ -51,7 +51,7 @@ object NadelSuche {
         /** Vor jedem Werkzeugaufruf der Runde: null = ausführen, sonst der Grund der Ablehnung. */
         suspend fun vorWerkzeug(name: String): String? {
             if (name == WERKZEUG) return null
-            if (gesperrt) return "Abgelehnt, nichts ausgeführt: Diese gezielte Suche führt nur Claude Opus 5.5. Rufe keine weiteren Werkzeuge auf."
+            if (gesperrt) return "Abgelehnt, nichts ausgeführt: Diese gezielte Suche führt nur Claude Opus 5.6. Rufe keine weiteren Werkzeuge auf."
             if (aktiv) ansagenEinmal()
             return null
         }
@@ -59,8 +59,8 @@ object NadelSuche {
 
     /** Was für [bestand] fehlt, für Frank in einem Satz; null = Opus und das Suchwerkzeug sind da. Rein, damit es als Unit-Test läuft. */
     fun fehlendes(bestand: String, anthropicSchluessel: Boolean, tavily: Boolean): String? = when {
-        !anthropicSchluessel -> "Für diese gezielte Suche bräuchte ich Claude Opus 5.5, aber in Jarvis ist kein Anthropic-API-Schlüssel eingetragen (Einstellungen → Jarvis' Kopf). Ich habe deshalb nicht gesucht und kein anderes Modell genommen."
-        istWeb(bestand) && !tavily -> "Für die gezielte Websuche mit Claude Opus 5.5 fehlt die Tavily-Suche (kein Schlüssel hinterlegt); die ChatGPT-Websuche würde mit einem anderen Modell suchen. Ich habe deshalb nicht gesucht."
+        !anthropicSchluessel -> "Für diese gezielte Suche bräuchte ich Claude Opus 5.6, aber in Jarvis ist kein Anthropic-API-Schlüssel eingetragen (Einstellungen → Jarvis' Kopf). Ich habe deshalb nicht gesucht und kein anderes Modell genommen."
+        istWeb(bestand) && !tavily -> "Für die gezielte Websuche mit Claude Opus 5.6 fehlt die Tavily-Suche (kein Schlüssel hinterlegt); die ChatGPT-Websuche würde mit einem anderen Modell suchen. Ich habe deshalb nicht gesucht."
         else -> null
     }
 
@@ -68,13 +68,13 @@ object NadelSuche {
 
     /** Hinweis an Opus beim Neustart. */
     fun auftrag(ziel: String, bestand: String): String =
-        "\n\n(Gezielte Suche, Nadel im Heuhaufen: Jarvis hat dich, Claude Opus 5.5, für diese Suche gewählt; Frank sieht das schon. " +
+        "\n\n(Gezielte Suche, Nadel im Heuhaufen: Jarvis hat dich, Claude Opus 5.6, für diese Suche gewählt; Frank sieht das schon. " +
             "Suchziel laut erster Einschätzung: ${ziel.trim().take(400)}. Bestand: ${bestand.trim().ifBlank { "nicht genannt" }.take(60)}. $REGELN)"
 
     /** Das Werkzeug: Annahme, Bestätigung oder ehrliche Absage. */
     suspend fun pruefen(context: Context, ziel: String, bestand: String): Ergebnis {
         val ctx = currentCoroutineContext()
-        val lauf = ctx[Lauf] ?: return Ergebnis("Die gezielte Suche mit Claude Opus 5.5 gibt es nur im Jarvis-Chat und Sprachgespräch.", fehler = true, keineAenderung = true)
+        val lauf = ctx[Lauf] ?: return Ergebnis("Die gezielte Suche mit Claude Opus 5.6 gibt es nur im Jarvis-Chat und Sprachgespräch.", fehler = true, keineAenderung = true)
         if (ziel.isBlank()) return Ergebnis("Kein Suchziel: Frag Frank gezielt, was genau gefunden werden soll, statt zu suchen.", fehler = true, keineAenderung = true)
         if (lauf.gesperrt) return Ergebnis("Schon angenommen: Rufe keine weiteren Werkzeuge auf.", keineAenderung = true)
         val schluessel = de.frank.jarvis.data.settings.SecureSettings.get(context).anthropicApiKey.isNotBlank()
@@ -91,8 +91,8 @@ object NadelSuche {
         }
         lauf.gesperrt = true
         lauf.anfordern(ziel, bestand)
-        return Ergebnis("Angenommen, noch nichts gesucht: Jarvis führt diese Suche gleich automatisch mit Claude Opus 5.5. " +
-            "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu Claude Opus 5.5.“", keineAenderung = true)
+        return Ergebnis("Angenommen, noch nichts gesucht: Jarvis führt diese Suche gleich automatisch mit Claude Opus 5.6. " +
+            "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu Claude Opus 5.6.“", keineAenderung = true)
     }
 }
 
@@ -100,7 +100,7 @@ object NadelSuche {
 class NadelSucheFaehigkeit(private val context: Context) : Faehigkeit {
     override val id = "nadelsuche"
     override val name = "Gezielte Suche"
-    override val beschreibung = "Nadel im Heuhaufen: gezielte Suche in großen Beständen mit Claude Opus 5.5."
+    override val beschreibung = "Nadel im Heuhaufen: gezielte Suche in großen Beständen mit Claude Opus 5.6."
     override val imPlugin: Boolean get() = false
     override val nurImGespraech: Boolean get() = true
     override val hinweise =
@@ -113,9 +113,9 @@ class NadelSucheFaehigkeit(private val context: Context) : Faehigkeit {
     override val werkzeuge: List<Werkzeug> = listOf(
         Werkzeug(
             name = NadelSuche.WERKZEUG,
-            titel = "Gezielte Suche mit Claude Opus 5.5",
+            titel = "Gezielte Suche mit Claude Opus 5.6",
             beschreibung = "Jarvis: Vor einer gezielten Suche nach etwas ganz Bestimmtem in einem großen Bestand (Nadel im Heuhaufen) zuerst und allein aufrufen, vor jedem Suchzugriff. " +
-                "Jarvis führt die Suche dann mit Claude Opus 5.5 (nur für diese Suche). Nicht für gewöhnliche Webfragen, Zusammenfassungen oder kleines Nachschlagen. " +
+                "Jarvis führt die Suche dann mit Claude Opus 5.6 (nur für diese Suche). Nicht für gewöhnliche Webfragen, Zusammenfassungen oder kleines Nachschlagen. " +
                 "Ohne konkretes Suchziel nicht aufrufen, sondern Frank gezielt fragen.",
             schema = schema(
                 "ziel" to text("Was genau gefunden werden soll, in Franks Sinn (z. B. „der Originalwortlaut des Zitats … mit Quelle“)."),

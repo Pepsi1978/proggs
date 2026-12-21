@@ -104,7 +104,7 @@ public sealed class GedaechtnisAnsicht : Decorator
     public GedaechtnisAnsicht()
     {
         TextFeld merkFeld = null!;
-        merkFeld = new TextFeld("z. B. „Ich arbeite am PC meistens mit Opus 5.5.“", 13);
+        merkFeld = new TextFeld("z. B. „Ich arbeite am PC meistens mit Opus 5.6.“", 13);
         var merkKarte = new GlasKarte(V(10,
             new KartenTitel("plus.circle.fill", "Etwas merken", Farbe.Gruen),
             H(8,

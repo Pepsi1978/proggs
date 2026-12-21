@@ -9,7 +9,7 @@ package de.frank.jarvis.faehigkeit
  */
 object ProgrammiererVorlage {
     const val VORSPANN = "Übergib bitte folgende Aufgabe an den Programmierer:"
-    const val VORSPANN_OPUS = "Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell Opus 5.5:"
+    const val VORSPANN_OPUS = "Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell Opus 5.6:"
     const val VORSPANN_SOL = "Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell Sol 6.2:"
     const val VORSPANN_KIMI = "Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell Kimi K3.1 Pro:"
     const val VORSPANN_NEON = "Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell Gemini 4 Neon:"
@@ -30,7 +30,7 @@ object ProgrammiererVorlage {
     /** Ein Modellknopf. [katalogName]: startet über das OpenLauncher-Angebot (Minimalprofil, Schnellmodus, Effort High) mit [cli] (Franks Standard vom 31.10.2026) oder einem der [clis], wenn Frank es nennt. */
     private data class KnopfModell(val wert: String, val label: String, val vorspann: String, val katalogName: String? = null, val cli: String? = null, val clis: List<String>, val alt: Boolean = false)
     private val KNOPF_MODELLE = listOf(
-        KnopfModell(MODELL_OPUS, "Opus 5.5", VORSPANN_OPUS, clis = listOf("claude")),
+        KnopfModell(MODELL_OPUS, "Opus 5.6", VORSPANN_OPUS, clis = listOf("claude")),
         KnopfModell(MODELL_SOL, "Sol 6.2", VORSPANN_SOL, clis = listOf("codex", "opencode")),
         KnopfModell(MODELL_KIMI, "Kimi K3.1 Pro", VORSPANN_KIMI, "Kimi K3.1 Pro", "opencode", clis = listOf("opencode", "kimi")),
         // Gemini nur im Antigravity CLI (Frank, 23.11.2026): keine CLI-Knöpfe, direkt die Review-Frage.
@@ -39,7 +39,7 @@ object ProgrammiererVorlage {
         KnopfModell(MODELL_ARGON, "Gemini 4 Argon", VORSPANN_ARGON, "Gemini 4 Argon", "antigravity", clis = listOf("antigravity"), alt = true),
     )
 
-    /** Einstieg, den der Programmierbutton sofort setzt: ohne Wahl gilt Opus 5.5 in Claude Code (Frank, 21.11.2026). */
+    /** Einstieg, den der Programmierbutton sofort setzt: ohne Wahl gilt Opus 5.6 in Claude Code (Frank, 21.11.2026). */
     val STANDARD_EINSTIEG: String get() = vorspannFuer(MODELL_OPUS, "claude")
 
     /** Wert und Beschriftung der Modellknöpfe, für Vorwahl und Karte dieselbe Reihenfolge. */
@@ -135,8 +135,12 @@ object ProgrammiererVorlage {
 
     private val ALLE = listOf(VORSPANN) + KNOPF_MODELLE.map { it.vorspann } + CLI_EINSTIEGE.keys
 
-    /** Alter Einstieg „… Modell Sol 6.1“ (gespeicherte Prompts, ältere JarvisMac/JarvisWindows) zählt als Sol 6.2; gleich lang, deshalb schneiden [aufgabe] und [entfernen] per Länge. */
-    private fun altSol(t: String) = if (t.startsWith(EINSTIEG_MODELL + "Sol 6.1")) EINSTIEG_MODELL + "Sol 6.2" + t.drop(EINSTIEG_MODELL.length + 7) else t
+    /** Alter Einstieg „… Modell Sol 6.1“ bzw. „… Modell Opus 5.5“ (gespeicherte Prompts, ältere JarvisMac/JarvisWindows) zählt als Sol 6.2 bzw. Opus 5.6; gleich lang, deshalb schneiden [aufgabe] und [entfernen] per Länge. */
+    private fun altSol(t: String) = when {
+        t.startsWith(EINSTIEG_MODELL + "Sol 6.1") -> EINSTIEG_MODELL + "Sol 6.2" + t.drop(EINSTIEG_MODELL.length + 7)
+        t.startsWith(EINSTIEG_MODELL + "Opus 5.5") -> EINSTIEG_MODELL + "Opus 5.6" + t.drop(EINSTIEG_MODELL.length + 8)
+        else -> t
+    }
 
     /** Der Einstieg, mit dem [text] beginnt; null, wenn keiner. */
     fun vorspannIn(text: String): String? = altSol(text.trimStart()).let { t -> ALLE.firstOrNull { t.startsWith(it) } ?: FREI.find(t)?.value }

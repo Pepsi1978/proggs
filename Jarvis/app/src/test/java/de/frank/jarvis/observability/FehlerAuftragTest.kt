@@ -13,7 +13,7 @@ class FehlerAuftragTest {
 
     @Test fun einstiegOpusInClaudeCodeVerbindlich() {
         val text = FehlerAuftrag.text(diagnose())
-        assertTrue(text.startsWith("Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell Opus 5.5 in Claude Code:\n"))
+        assertTrue(text.startsWith("Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell Opus 5.6 in Claude Code:\n"))
         assertEquals(ProgrammiererVorlage.MODELL_OPUS, ProgrammiererVorlage.modell(text))
         assertEquals("claude", ProgrammiererVorlage.cli(text))
         assertFalse(ProgrammiererVorlage.ohneAufgabe(text))

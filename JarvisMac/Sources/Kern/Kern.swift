@@ -276,8 +276,8 @@ struct ModellWahl: Identifiable, Hashable {
     let name: String
     let anbieter: Anbieter
     static let alle: [ModellWahl] = [
-        .init(id: "claude-opus-5-5", name: "Claude Opus 5.5", anbieter: .anthropic),
-        .init(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", anbieter: .anthropic),
+        .init(id: "claude-opus-5-6", name: "Claude Opus 5.6", anbieter: .anthropic),
+        .init(id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", anbieter: .anthropic),
         .init(id: "claude-haiku-5-5", name: "Claude Haiku 5.5", anbieter: .anthropic),
         .init(id: "claude-fable-5-2", name: "Claude Fable 5.2", anbieter: .anthropic),
         .init(id: "gpt-6.3-astra", name: "GPT-6.3 Astra", anbieter: .openai),
@@ -295,6 +295,8 @@ struct ModellWahl: Identifiable, Hashable {
         case "gpt-6.1-sol", "gpt-6-sol": return "gpt-6.2-sol"
         case "gpt-6-astra", "gpt-6.2-astra": return "gpt-6.3-astra"
         case "claude-fable-5-1": return "claude-fable-5-2"
+        case "claude-opus-5-5": return "claude-opus-5-6"
+        case "claude-sonnet-5-5": return "claude-sonnet-5-6"
         default: return id
         }
     }

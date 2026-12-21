@@ -52,7 +52,7 @@ class VorschlagRegelReviewTest {
         assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja, mit Kimi")))
         assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Gerne, schick es an Codex")))
         assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja, mit Effort Max")))
-        assertEquals(VorschlagRegel.ZUGESTIMMT, stand(jarvis(angebot), frank("Ja, mit Opus 5.5")))
+        assertEquals(VorschlagRegel.ZUGESTIMMT, stand(jarvis(angebot), frank("Ja, mit Opus 5.6")))
     }
 
     @Test fun direkteAuftraegeAuchMitRueckfrage() {

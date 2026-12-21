@@ -10,8 +10,8 @@ public sealed class ModellPflicht
 {
     public const string Astra = "gpt-6.3-astra";
     public static ModellPflicht AstraPflichtig => new(Astra);
-    /// <summary>Gezielte Suche (Nadel im Heuhaufen): Claude Opus 5.5 über den Anthropic-Schlüssel, ohne Ersatzmodell.</summary>
-    public const string Opus = "claude-opus-5-5";
+    /// <summary>Gezielte Suche (Nadel im Heuhaufen): Claude Opus 5.6 über den Anthropic-Schlüssel, ohne Ersatzmodell.</summary>
+    public const string Opus = "claude-opus-5-6";
     public static ModellPflicht OpusPflichtig => new(Opus);
 
     public string Modell { get; }

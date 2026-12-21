@@ -7,7 +7,7 @@ import java.util.Locale
  * deshalb zählt der Klang, nicht die Schreibweise („Oppos 5.5“, „Kimmi“, „Aragon“, „Kodex“, „Open Kot“). Vergleich je Wort über
  * die Kölner Phonetik und kleine Tippabstände, dazu die gesprochene Versionsnummer („… 5.5“ = Opus, „… 6.1“ = Sol).
  *
- * [antwort] ist streng: Als Wahl gilt nur eine reine Antwort aus dem Namen und Füllwörtern („nimm bitte Opus 5.5“). Jedes andere
+ * [antwort] ist streng: Als Wahl gilt nur eine reine Antwort aus dem Namen und Füllwörtern („nimm bitte Opus 5.6“). Jedes andere
  * Wort („Wie viele Tokens hat Opus verbraucht?“, „keinen Codex“) macht daraus keine Wahl. [modell] ist locker (für den Weg über das Modell).
  */
 object ModellGehoert {

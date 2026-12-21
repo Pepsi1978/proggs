@@ -16,8 +16,8 @@ struct ModellAntwort {
 /// Listenpreise der Claude-API in Dollar je Million Tokens (Stand 12.11.2026). Cache schreiben = 1,25 × Eingabe. Websuche ist nicht enthalten.
 enum ClaudePreis {
     private static let tabelle: [String: (ein: Double, aus: Double, cacheLesen: Double)] = [
-        "claude-opus-5-5": (4, 20, 0.20),
-        "claude-sonnet-5-5": (2, 10, 0.20),
+        "claude-opus-5-6": (4, 20, 0.20),
+        "claude-sonnet-5-6": (2, 10, 0.10),
         "claude-fable-5-2": (8, 40, 0.20),
         "claude-fable-5-1": (10, 50, 0.25),
         "claude-haiku-5-5": (0.10, 0.50, 0.01),
@@ -69,13 +69,13 @@ struct AnthropicKlient: ModellAnbieter {
         // Modellpflicht (gezielte Suche mit Opus): kein Ersatzmodell, und der Server muss genau dieses Modell melden. Nur für genau dieses
         // Modell: Gestalter, Titel und Lernen erben die Pflicht als TaskLocal, laufen aber mit anderen Modellen.
         let pflicht: ModellPflicht? = ModellPflicht.aktuell.flatMap { $0.modell == modell ? $0 : nil }
-        let mitFallback = pflicht == nil && ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"].contains(modell)
+        let mitFallback = pflicht == nil && ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-fable-5-1"].contains(modell)
         if mitFallback { req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
 
         // Prompt-Cache: tools → system → messages. Stabiles zuerst, Haltepunkte am letzten Werkzeug und an den Systemteilen.
         var tools: [JSONObjekt] = werkzeuge.map { ["name": $0.name, "description": String($0.beschreibung.prefix(4000)), "input_schema": $0.schema] }
         if websuche {
-            let neu = ["claude-opus-5-5", "claude-sonnet-5-5"].contains(modell)
+            let neu = ["claude-opus-5-6", "claude-sonnet-5-6"].contains(modell)
             tools.append(["type": neu ? "web_search_20260209" : "web_search_20250305", "name": "web_search", "max_uses": 3])
         }
         if !tools.isEmpty { tools[tools.count - 1]["cache_control"] = ["type": "ephemeral"] }

@@ -808,7 +808,7 @@ public static partial class WinWerkzeuge
                 }
             }),
         Werkzeug("openlauncher_sitzung",
-            "PC: startet über den OpenLauncher direkt hier am PC eine neue Programmier-Sitzung im Terminal (Claude Code, Codex, OpenCode, Kimi, Antigravity) mit einem ersten Auftrag. Vorgaben wie bei Frank: Profil minimal, Modus schnell, Effort high, Modell claude-opus-5-5[1m], CLI claude, Ordner ~/proggs. Für Aufträge mit Rückmeldung ans Handy stattdessen programmieren nehmen.",
+            "PC: startet über den OpenLauncher direkt hier am PC eine neue Programmier-Sitzung im Terminal (Claude Code, Codex, OpenCode, Kimi, Antigravity) mit einem ersten Auftrag. Vorgaben wie bei Frank: Profil minimal, Modus schnell, Effort high, Modell claude-opus-5-6[1m], CLI claude, Ordner ~/proggs. Für Aufträge mit Rückmeldung ans Handy stattdessen programmieren nehmen.",
             Schema(new[] { "auftrag" }, ("auftrag", "string", "Erste Nachricht/Auftrag an die Sitzung"), ("name", "string", "Fenstertitel, z. B. 'Jarvis: OpenLauncher'"),
                 ("cli", "string", "claude | codex | opencode | kimi | antigravity"), ("modell", "string", "Modell-Kennung aus OpenLauncher/models.json"),
                 ("anbieter", "string", "Modellgruppe, falls nötig"), ("profil", "string", "minimal | standard | strikt"),

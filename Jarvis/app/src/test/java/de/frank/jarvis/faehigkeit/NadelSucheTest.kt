@@ -21,7 +21,7 @@ class NadelSucheTest {
     }
 
     @Test fun hinweisWortlautWieVerlangt() {
-        assertEquals("Für diese Suche wähle ich Claude Opus 5.5, weil es besonders gut darin ist, die Nadel im Heuhaufen zu finden.", NadelSuche.HINWEIS)
+        assertEquals("Für diese Suche wähle ich Claude Opus 5.6, weil es besonders gut darin ist, die Nadel im Heuhaufen zu finden.", NadelSuche.HINWEIS)
     }
 
     @Test fun auftragNenntZielUndFundstellenpflicht() {

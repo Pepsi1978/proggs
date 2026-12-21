@@ -516,11 +516,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 val wortlaut = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.FranksWorte]?.aktuell
                     ?.let { ProgrammiererVorlage.aufgabe(it.substringBefore(ProgrammiererVorlage.HINWEIS)) }?.takeIf { HandyUse.druckerAuftrag(it) }
                 val auftrag = wortlaut ?: DiktatTrenner.auftrag(a.optString("auftrag"))
-                // Antwortet Frank auf eine offene Modellwahl kurz mit genau einem Modell („Opus 5.5“, „Sol bitte“), gilt das als Wahl,
+                // Antwortet Frank auf eine offene Modellwahl kurz mit genau einem Modell („Opus 5.6“, „Sol bitte“), gilt das als Wahl,
                 // auch wenn das Modell modell nicht mitgab: keine zweite Nachfrage.
                 val worte = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.FranksWorte]
                 // Franks Wahl vom 24.10.2026: In Jarvis kommen bei jedem neuen Auftrag ohne Modell im Einstieg die Knöpfe, auch wenn das Modell modell mitgibt.
-                // Früher genügte ein Modellname in Franks letzten zwei Nachrichten (etwa „für Opus 5.5“ als Antwort auf „Für welche
+                // Früher genügte ein Modellname in Franks letzten zwei Nachrichten (etwa „für Opus 5.6“ als Antwort auf „Für welche
                 // App?“), und der Auftrag startete ohne Karte. modell zählt nur noch aus ChatGPT (dort gibt es keine Karte) oder als
                 // Antwort auf eine offene Modellkarte dieses Gesprächs.
                 val (ausChatGpt, gespraech) = herkunft()
@@ -565,7 +565,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     a.put("modell", ProgrammiererVorlage.katalogName(m))
                     a.put("cli", ProgrammiererVorlage.katalogCliFuer(m, a.optString("cli").trim(), worte?.aktuell.orEmpty()))
                 }
-                // Franks Regel vom 11.12.2026: Jarvis hat die Übergabe selbst vorgeschlagen und Frank stimmt zu: Opus 5.5 mit allen Standardvorgaben,
+                // Franks Regel vom 11.12.2026: Jarvis hat die Übergabe selbst vorgeschlagen und Frank stimmt zu: Opus 5.6 mit allen Standardvorgaben,
                 // ohne Karte. In der App entscheidet das gespeicherte Gespräch ([VorschlagRegel.stand]); die Angabe vorschlag des Modells zählt dort nur,
                 // wenn wirklich ein Angebot offen ist. Aus ChatGPT (kein Gespräch in Jarvis) zählt die Angabe allein. Ein von Frank genanntes Modell,
                 // ein Programmierer-Einstieg oder eine Antwort auf eine offene Karte gehen vor.
@@ -584,7 +584,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     listOf("cli", "effort", "profil", "modus", "review", "review_umfang", "tablet").forEach { a.remove(it) }
                     // Auch der Rechner nur, wenn Frank ihn selbst nennt; sonst Franks Reihenfolge.
                     if (!ausChatGpt && !Regex("(?i)\\b(mac|windows|laptop|power|server|cloud|rechner|pc)\\b").containsMatchIn(worte?.text.orEmpty())) a.remove("ziel")
-                    Logbuch.aktion("Programmierauftrag: Jarvis-Vorschlag bestätigt", "startet ohne Modellwahl mit Opus 5.5")
+                    Logbuch.aktion("Programmierauftrag: Jarvis-Vorschlag bestätigt", "startet ohne Modellwahl mit Opus 5.6")
                 }
                 val offeneModellKarte = offeneWahlen.values.any { it.gespraech == gespraech && it.stufe == STUFE_MODELL }
                 val modellRoh = when {
@@ -613,7 +613,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     else -> knopfStartIn(gespraech, aktuell)
                 }
                 // Franks Wahl vom 25.10.2026: Nennt er ein Modell aus dem OpenLauncher-Angebot (oder zu Opus/Sol Effort, Profil, Modus,
-                // ein anderes CLI), startet genau das am Mac oder Windows-PC. Ohne solche Angaben bleibt alles wie bisher (Knöpfe Opus 5.5 / Sol 6.2).
+                // ein anderes CLI), startet genau das am Mac oder Windows-PC. Ohne solche Angaben bleibt alles wie bisher (Knöpfe Opus 5.6 / Sol 6.2).
                 // Stammt die Vorwahl aus der vorigen Nachricht, gehört deren Einstieg zu Franks Worten, sonst fielen Effort und Co. still weg.
                 val katalogWorte = if (vorwahl != null && vorwahl.text != aktuell) aktuell + "\n" + vorwahl.text else worte?.aktuell
                 // Über das Plugin ohne Modell, aber mit Effort, Profil, Modus oder einem CLI: Opus mit genau diesen Angaben über das
@@ -858,11 +858,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         }
     }
 
-    /** Name des neuesten Claude Opus im OpenLauncher-Angebot (höchste Fassung nach claude-opus-N-M), sonst „Claude Opus 5.5“. */
+    /** Name des neuesten Claude Opus im OpenLauncher-Angebot (höchste Fassung nach claude-opus-N-M), sonst „Claude Opus 5.6“. */
     private fun neuestesOpus(alle: List<OpenLauncherKatalog.Modell>): String =
         alle.mapNotNull { m -> Regex("^claude-opus-(\\d+)(?:-(\\d+))?").find(m.slug.substringAfterLast('/').lowercase(Locale.ROOT))
             ?.let { r -> Triple(r.groupValues[1].toInt(), r.groupValues[2].toIntOrNull() ?: 0, m.name) } }
-            .maxWithOrNull(compareBy<Triple<Int, Int, String>>({ it.first }, { it.second }))?.third ?: "Claude Opus 5.5"
+            .maxWithOrNull(compareBy<Triple<Int, Int, String>>({ it.first }, { it.second }))?.third ?: "Claude Opus 5.6"
 
     /**
      * Die bereiten Ziele für [ziel] (pc, cloud, sonst automatisch). Sol 6.2 läuft am Windows-PC, ist der aus, am Sol-fähigen Mac, sonst in Codex Cloud;
@@ -1015,7 +1015,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private fun vorReview(a: JSONObject) = if (!a.optBoolean("review")) REVIEW_NEIN else reviewUmfang(a) ?: REVIEW_STANDARD
 
     private fun modellName(modell: String, cli: String) = ProgrammiererVorlage.katalogName(modell) ?: modell.takeIf { it.isNotEmpty() && it !in listOf(MODELL_OPUS, MODELL_SOL) } ?:
-        if (modell == MODELL_SOL) "Sol 6.2 (" + (if (cli == CLI_OPENCODE) "OpenCode CLI" else "Codex CLI") + ")" else "Opus 5.5"
+        if (modell == MODELL_SOL) "Sol 6.2 (" + (if (cli == CLI_OPENCODE) "OpenCode CLI" else "Codex CLI") + ")" else "Opus 5.6"
 
     /** Die Angebotswahl zum Knopf [wert] (Standards minimal, schnell, high): [OpenLauncherKatalog.Wahl] oder [Ergebnis] mit dem Grund. */
     private suspend fun festeKatalogWahl(wert: String, cli: String, zusatz: String): Any {
@@ -1046,14 +1046,14 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         "biete an, es mit programmier_nachtrag an Nummer ${k.nummer} zu geben. Will er ausdrücklich einen weiteren, eigenen Auftrag, rufe programmieren mit neu=true auf.")
 
     /**
-     * Sol möglich, Modell offen: In der App kommt eine Karte mit „Opus 5.5“ und „Sol 6.2“ ins Gespräch, der Start folgt
+     * Sol möglich, Modell offen: In der App kommt eine Karte mit „Opus 5.6“ und „Sol 6.2“ ins Gespräch, der Start folgt
      * auf den Tipp ([modellGewaehlt]). Aus ChatGPT gibt es keine Karte: Das Modell fragt Frank und ruft mit modell erneut auf.
      */
     private suspend fun modellWahlAnbieten(appName: String, auftrag: String, review: Boolean, neu: Boolean, ziel: String, runde: String): Ergebnis {
         val (ausChatGpt, gespraech) = herkunft()
         if (ausChatGpt || gespraech.isEmpty()) return Ergebnis("Noch nichts gestartet: Frank wählt das Modell (Sol 6.2 läuft am Windows-PC, ist der aus, am Mac, sonst in Codex Cloud). Frag ihn kurz: " +
-            "„Opus 5.5, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?“ und rufe programmieren danach mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro mit cli=opencode bzw. modell=Gemini 4 Neon mit cli=antigravity erneut auf. " +
-            "Hast du die Übergabe selbst vorgeschlagen und Frank hat zugestimmt, frag nicht, sondern rufe programmieren mit demselben Auftrag und vorschlag=true auf (Opus 5.5).")
+            "„Opus 5.6, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?“ und rufe programmieren danach mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro mit cli=opencode bzw. modell=Gemini 4 Neon mit cli=antigravity erneut auf. " +
+            "Hast du die Übergabe selbst vorgeschlagen und Frank hat zugestimmt, frag nicht, sondern rufe programmieren mit demselben Auftrag und vorschlag=true auf (Opus 5.6).")
         // Ruft das Modell in derselben Runde ([runde] = Franks Nachricht) noch einmal auf, keine zweite Karte: Die frische übernimmt
         // den neu gefassten Auftrag, ein schon per Knopf gewähltes Sol wird nicht noch einmal erfragt. Eine offene Karte aus einer
         // früheren Runde gehört zu einem eigenen Auftrag: Sie bleibt offen, unten kommt eine neue.
@@ -1071,11 +1071,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 STUFE_REVIEW -> "Frank hat schon ${modellName(alt.modell, alt.cli)} gewählt; im Chat stehen die Knöpfe „Ja“ und „Nein“ zum Review."
                 STUFE_REVIEW_UMFANG -> "Frank will ein Review; im Chat stehen die Knöpfe „Standard“ und „Sehr ausführlich“ (bis 100 Findings)."
                 STUFE_TABLET -> "Das Review ist gewählt; im Chat stehen die Knöpfe „Ja“ und „Nein“ zum Tablet."
-                else -> "Im Chat stehen schon die Knöpfe „Opus 5.5“, „Sol 6.2“, „Kimi K3.1 Pro“ und „Gemini 4 Neon“."
+                else -> "Im Chat stehen schon die Knöpfe „Opus 5.6“, „Sol 6.2“, „Kimi K3.1 Pro“ und „Gemini 4 Neon“."
             } + " Frag NICHT noch einmal nach dem Modell; der Tipp startet den Auftrag in der neuen Fassung. $KARTE_FRAGT")
         }
         karte(OffeneWahl(appName, auftrag, review, neu, gespraech, kotlinx.coroutines.currentCoroutineContext()[de.frank.jarvis.speech.SprachUrsprung], ziel, runde = runde, anhaenge = anhangPfade()))
-        return Ergebnis("Noch nicht gestartet: Im Chat stehen die Knöpfe „Opus 5.5“, „Sol 6.2“, „Kimi K3.1 Pro“ und „Gemini 4 Neon“. $KARTE_FRAGT " +
+        return Ergebnis("Noch nicht gestartet: Im Chat stehen die Knöpfe „Opus 5.6“, „Sol 6.2“, „Kimi K3.1 Pro“ und „Gemini 4 Neon“. $KARTE_FRAGT " +
             "Sagt Frank das Modell später, rufe programmieren mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro bzw. modell=Gemini 4 Neon auf; sonst starte nichts.")
     }
 
@@ -1197,7 +1197,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         STUFE_REVIEW -> "Programmierauftrag${fuer(w.app)}: " + (if (w.cli == CLI_ANTIGRAVITY) "Review: Ja oder Nein?"
             else "Soll ${ProgrammiererVorlage.katalogName(w.modell) ?: w.modell.takeIf { w.gewaehlt.isNotEmpty() } ?: "Codex"} nach Commit und Push ein Review machen, bevor die App gebaut und installiert wird?") to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
         STUFE_TABLET -> "Programmierauftrag${fuer(w.app)}: Soll die fertige Version zusätzlich aufs Tablet?" to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
-        else -> "Programmierauftrag${fuer(w.app)}: Opus 5.5, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?" to ProgrammiererVorlage.MODELL_OPTIONEN
+        else -> "Programmierauftrag${fuer(w.app)}: Opus 5.6, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?" to ProgrammiererVorlage.MODELL_OPTIONEN
     }
 
     /** Die offenen Modellwahl-Knöpfe eines Gesprächs gelten nicht mehr (Frank hat per Sprache gewählt). */
@@ -1209,7 +1209,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     /**
-     * Tipp auf „Opus 5.5“ oder „Sol 6.2“: startet den gemerkten Auftrag genau einmal. Scheitert der Start, steht der Grund im
+     * Tipp auf „Opus 5.6“ oder „Sol 6.2“: startet den gemerkten Auftrag genau einmal. Scheitert der Start, steht der Grund im
      * Gespräch und die Knöpfe sind wieder offen (Frank kann das andere Modell nehmen, ohne den Auftrag neu zu sagen).
      * Ein unklarer Start (Zeitüberschreitung) bleibt gewählt: Er läuft womöglich.
      */
@@ -1241,7 +1241,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val name = when (vorher.stufe) {
             STUFE_CLI -> (if (vorher.modell == ProgrammiererVorlage.MODELL_NEON) "Gemini 4 Neon im Antigravity CLI"
                 else "Sol 6.2 im " + (if (wert == CLI_OPENCODE) "OpenCode CLI" else "Codex CLI"))
-            STUFE_MODELL -> ProgrammiererVorlage.katalogName(wert) ?: if (wert == MODELL_SOL) "Sol 6.2" else "Opus 5.5"
+            STUFE_MODELL -> ProgrammiererVorlage.katalogName(wert) ?: if (wert == MODELL_SOL) "Sol 6.2" else "Opus 5.6"
             else -> modellName(vorher.modell, vorher.cli)
         }
         return when {
@@ -1914,7 +1914,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     /** [nachtragPerKnopf] im App-weiten Bereich: Schließt Frank die App während der Aufbereitung, geht der Nachtrag trotzdem raus. */
     /**
      * Reparaturauftrag aus der Einrichtungs-Checkliste (Franks Wunsch vom 14.12.2026): startet [auftrag] direkt, ohne Modellrunde und ohne
-     * Modellfrage, mit Opus 5.5 in Claude Code nach Franks Reihenfolge der Rechner, als eigene Session unter „Programmierung“.
+     * Modellfrage, mit Opus 5.6 in Claude Code nach Franks Reihenfolge der Rechner, als eigene Session unter „Programmierung“.
      * Liefert die Nummer und das Ergebnis; „Unklar …“ gilt wie gestartet (nie ein zweiter Start).
      */
     fun einrichtungsReparaturStarten(zeile: String, appName: String, auftrag: String): kotlinx.coroutines.Deferred<Pair<String, Ergebnis>> =
@@ -2863,7 +2863,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     suspend fun herkunftFuerHelfer(): Pair<Boolean, String> = herkunft()
     fun neueNummerFuerHelfer(): String = Auftragsbuch.neueNummer()
 
-    /** Startet die Bausitzung mit Opus 5.5 über die normale Reihenfolge der Rechner, ohne Modellkarte (die gehört zu Franks eigenen Aufträgen). */
+    /** Startet die Bausitzung mit Opus 5.6 über die normale Reihenfolge der Rechner, ohne Modellkarte (die gehört zu Franks eigenen Aufträgen). */
     suspend fun helferAuftragStarten(nummer: String, appName: String, auftrag: String, nurFuerSitzung: String): Ergebnis {
         val wahl = zieleFuer("automatisch", MODELL_OPUS)
         if (wahl.isEmpty()) return Ergebnis(fehltFuer(MODELL_OPUS), fehler = true)
@@ -3565,7 +3565,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 einzel != null && code == 504 -> throw IllegalStateException("Der $einzel hat den Auftrag nicht abgeholt, er ist nicht gestartet.")
                 // Frei gewählte Modelle starten nur Mac, Windows-PC, Power-PC oder Server: kein Ersatz in der Cloud.
                 frei != null && code == 409 -> throw IllegalStateException("Weder Mac noch Windows-PC noch Power-PC noch Hostinger-Server nimmt gerade an; ein frei gewähltes Modell (${frei.modell.name}) startet nur dort. " +
-                    "Bitte die Jarvis-Brücke prüfen, oder ohne Modellangabe mit Opus 5.5 bzw. Sol 6.2 starten.")
+                    "Bitte die Jarvis-Brücke prüfen, oder ohne Modellangabe mit Opus 5.6 bzw. Sol 6.2 starten.")
                 frei != null && code == 504 -> throw IllegalStateException("${antwort.optString("rechner").ifEmpty { "Der Rechner" }} hat den Auftrag nicht abgeholt, er ist nicht gestartet.")
                 frei != null && code in 200..299 && !antwort.optBoolean("ok") -> throw IllegalStateException(antwort.optString("text").take(300).ifEmpty { "Der Rechner konnte die Sitzung nicht starten." })
                 // OpenCode gibt es nur am Windows-PC: kein Ersatz in Codex Cloud.
@@ -3857,7 +3857,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         /** Läuft der Auftrag in einer Cloud-Sitzung (Claude Code oder Codex)? Sie meldet selbst, Nachträge reisen mit der Antwort. */
         fun inDerCloud(ziel: String) = ziel == ZIEL_CLOUD || ziel == ZIEL_CODEX || ziel == ZIEL_CODEX_ALT
 
-        /** Modellwahl beim Start am Rechner: Claude Opus 5.5 (wie bisher) oder Sol 6.2 im Codex CLI. */
+        /** Modellwahl beim Start am Rechner: Claude Opus 5.6 (wie bisher) oder Sol 6.2 im Codex CLI. */
         const val MODELL_OPUS = ProgrammiererVorlage.MODELL_OPUS
         const val MODELL_SOL = ProgrammiererVorlage.MODELL_SOL
 
@@ -3951,7 +3951,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         /** Hörbare Erinnerung an eine noch offene Modellwahl (siehe modellErinnerung), je wahl_id höchstens eine. */
         private val erinnerungen = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
         private const val ERINNERUNG_NACH_MS = 30_000L
-        private const val ERINNERUNG_TEXT = "Welches Modell möchtest du verwenden: Claude Opus 5.5, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?"
+        private const val ERINNERUNG_TEXT = "Welches Modell möchtest du verwenden: Claude Opus 5.6, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?"
         /**
          * Wahlen, die unten Knöpfe bekommen (Franks Wunsch vom 24.10.2026: erst nach dem Abschicken): nur die jüngste Modellfrage je
          * Gespräch samt ihren Folgefragen. Nach einem Neustart nur, was höchstens [FRISCH_NACH_NEUSTART_MS] alt ist; liegengebliebene
@@ -3998,7 +3998,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         private val OPUS_GEHOERT = Regex("\\boh?p{1,2}(?:u|o|ou)s{1,2}\\b")
 
         /**
-         * Franks Antwort auf eine offene Auswahlfrage (Modell, CLI, Review), etwa „Opus 5.5“ über das Weckwort außerhalb der App:
+         * Franks Antwort auf eine offene Auswahlfrage (Modell, CLI, Review), etwa „Opus 5.6“ über das Weckwort außerhalb der App:
          * Karten-Id und Knopfwert der neuesten offenen Karte, sonst null. Gilt dann wie der Tipp. Nur eine reine Antwort zählt
          * ([ModellGehoert.antwort]), nach dem Klang, damit Hörfehler der Mitschrift („Oppos 5.5“) nicht zu einer zweiten Frage führen.
          * Hat das Gespräch [gespraech] selbst keine Karte (außerhalb der App beginnt mit jedem „Hey Jarvis“ ein neues, etwa nach der

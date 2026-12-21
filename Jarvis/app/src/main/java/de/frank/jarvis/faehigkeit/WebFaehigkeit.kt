@@ -83,7 +83,7 @@ class WebFaehigkeit(private val context: Context) : Faehigkeit {
         val nadel = kontext[NadelSuche.Lauf]?.aktiv == true
         val imAgenten = nadel || kontext[de.frank.jarvis.ablage.AgentenKontext]?.eintragTitel != null || kontext[ProgrammierChat.AusChatGpt] != null
         val wege = SuchRegel.wege(imAgenten, modell = codex.isConnected && !nadel, tavily = schluessel.isNotBlank())
-        if (nadel && wege.isEmpty()) return Ergebnis("Für die gezielte Websuche mit Claude Opus 5.5 fehlt die Tavily-Suche; die ChatGPT-Websuche würde mit einem anderen Modell suchen. Sag Frank das ehrlich.", fehler = true)
+        if (nadel && wege.isEmpty()) return Ergebnis("Für die gezielte Websuche mit Claude Opus 5.6 fehlt die Tavily-Suche; die ChatGPT-Websuche würde mit einem anderen Modell suchen. Sag Frank das ehrlich.", fehler = true)
         if (wege.isEmpty()) return Ergebnis(SuchRegel.KEINE_SUCHE + " " + SuchRegel.EHRLICH, fehler = true)
         val fehler = mutableListOf<String>()
         for (weg in wege) {

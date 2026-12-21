@@ -46,7 +46,7 @@ final class JarvisAgent {
     - Franks Projekte liegen in ~/proggs (Monorepo). Zugangsdaten (~/SK, Tresor von Jarvis) sind für dich gesperrt: nie lesen, nie ausgeben, nie vorlesen.
     - OpenLauncher, TerminalVoiceOverlay und ClaudeVoiceOverlay nur über ihre Update-Skripte aktualisieren, nie von Hand bauen.
     - Beginnt Franks Nachricht mit „Übergib bitte folgende Aufgabe an den Programmierer:“ oder „Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell …:“, ist alles danach ausdrücklich ein NEUER Programmierauftrag für das CLI auf diesem Mac: \
-    programmieren mit ziel pc und, wenn Frank nichts anderes nennt, modell opus; ein Modell im Einstieg (Opus 5.5, Sol 6.2, GPT-6.3 Astra, Kimi K3.1 Pro, Gemini 4 Neon, Gemini Helium) gilt verbindlich, frag nicht nach dem Modell, die App setzt es selbst in den Aufruf. Bei Sol 6.2 stellst du die CLI- und Review-Frage, wenn das Ergebnis sie verlangt; bei Gemini 4 Neon und Gemini Helium im Antigravity CLI fragst du vor dem Aufruf kurz, ob am Ende ein Review laufen soll, und gibst review mit, denn Antigravity kann nicht selbst fragen. Effort, Profil, Modus und CLI nur, wenn Frank sie nennt; vollständig ausformuliert, beantworte oder programmiere ihn nicht selbst, nimm nicht programmier_nachtrag. \
+    programmieren mit ziel pc und, wenn Frank nichts anderes nennt, modell opus; ein Modell im Einstieg (Opus 5.6, Sol 6.2, GPT-6.3 Astra, Kimi K3.1 Pro, Gemini 4 Neon, Gemini Helium) gilt verbindlich, frag nicht nach dem Modell, die App setzt es selbst in den Aufruf. Bei Sol 6.2 stellst du die CLI- und Review-Frage, wenn das Ergebnis sie verlangt; bei Gemini 4 Neon und Gemini Helium im Antigravity CLI fragst du vor dem Aufruf kurz, ob am Ende ein Review laufen soll, und gibst review mit, denn Antigravity kann nicht selbst fragen. Effort, Profil, Modus und CLI nur, wenn Frank sie nennt; vollständig ausformuliert, beantworte oder programmiere ihn nicht selbst, nimm nicht programmier_nachtrag. \
     Nur so bekommt die Sitzung eine Auftragsnummer für Nachträge und Rückfragen. Nenne Frank den Rechner aus dem Ergebnis; läuft der Auftrag nicht am Mac, sag ihm das ausdrücklich. Alle durch „ ; “ getrennten Aufgaben gehen unverändert getrennt in genau EINEN Aufruf, also eine Sitzung. \
     Ist das Handy nicht erreichbar, startest du denselben Auftrag direkt mit openlauncher_sitzung und sagst Frank, dass Nachträge an diese Sitzung dann nicht gehen. \
     „Starte eine OpenLauncher-Session …“ mit genanntem Modell/CLI = openlauncher_sitzung.
@@ -105,7 +105,7 @@ final class JarvisAgent {
         case .anthropic where !claudeGeht && openaiGeht:
             return (OpenAIKlient(schluessel: e.zugang.openai), "gpt-6.3-astra")
         case .openai where !openaiGeht && claudeGeht:
-            return (AnthropicKlient(schluessel: e.zugang.anthropic), "claude-opus-5-5")
+            return (AnthropicKlient(schluessel: e.zugang.anthropic), "claude-opus-5-6")
         case .anthropic: return (AnthropicKlient(schluessel: e.zugang.anthropic), e.modell)
         case .openai: return (OpenAIKlient(schluessel: e.zugang.openai), e.modell)
         }
@@ -157,11 +157,11 @@ final class JarvisAgent {
         return nurLesend(name)
     }
 
-    /// Schreibt den Hinweis auf Claude Opus 5.5 ins Gespräch, vor die Antwort dieser Runde, bevor gesucht wird (nicht vorgelesen, ohne
+    /// Schreibt den Hinweis auf Claude Opus 5.6 ins Gespräch, vor die Antwort dieser Runde, bevor gesucht wird (nicht vorgelesen, ohne
     /// Aktionsleiste, nicht im Verlauf fürs Modell und nicht im Lernen, wie der Astra-Hinweis). Wer danach über einen Index auf die Antwort
     /// zugreift, löst ihn neu über ihre id auf.
     private static func nadelAnsagen(_ g: Gespraech, antwort: UUID) {
-        log("aktion", "gezielte Suche mit Claude Opus 5.5 (nur diese Runde)", wo: "Modell")
+        log("aktion", "gezielte Suche mit Claude Opus 5.6 (nur diese Runde)", wo: "Modell")
         let stelle = g.nachrichten.firstIndex { $0.id == antwort } ?? g.nachrichten.count
         g.nachrichten.insert(Nachricht(rolle: .hinweis, text: NadelSuche.hinweis), at: stelle)
     }
@@ -304,7 +304,7 @@ final class JarvisAgent {
         }
         if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) { jarvisIndex = j; g.nachrichten[j].text = "" }
 
-        // Gezielte Suche (Nadel im Heuhaufen): Das Werkzeug verlangt Claude Opus 5.5 nur für diese Runde; die Modellwahl bleibt. Nur in Franks
+        // Gezielte Suche (Nadel im Heuhaufen): Das Werkzeug verlangt Claude Opus 5.6 nur für diese Runde; die Modellwahl bleibt. Nur in Franks
         // Gesprächen, nicht bei Programmieraufträgen; Astra-Pflicht geht vor.
         let nadelErlaubt = imGespraech && !programmierauftrag
         let nadelAnsage: @Sendable () async -> Void = { await MainActor.run { Self.nadelAnsagen(g, antwort: antwortId) } }
@@ -353,7 +353,7 @@ final class JarvisAgent {
         // des schon Erledigten.
         func neuerLauf(_ nachtrag: String?) {
             // Gesprochen: Der vorige Lauf hat schon Text gestreamt („Einen Moment, ich wechsle …“). Ohne Absatz davor läse die Stimme
-            // „…Opus 5.5.Gefunden“ zusammen und erkennte kein Satzende.
+            // „…Opus 5.6.Gefunden“ zusammen und erkennte kein Satzende.
             if textTeile.contains(where: { !$0.isEmpty }) || !puffer.text.isEmpty { onText?("\n\n") }
             g.verlauf.removeSubrange(laufAb..<g.verlauf.count)
             if laufAb > 0 {
@@ -376,7 +376,7 @@ final class JarvisAgent {
                 g.nachrichten[j].text = ""
             }
         }
-        // Läuft genau einmal, außer ein Werkzeug verlangt GPT-6.3 Astra oder Claude Opus 5.5: dann noch einmal mit diesem Modell (unten).
+        // Läuft genau einmal, außer ein Werkzeug verlangt GPT-6.3 Astra oder Claude Opus 5.6: dann noch einmal mit diesem Modell (unten).
         while true {
         let pflicht: ModellPflicht? = mitOpus ? .opusPflichtig : (mitAstra ? .astraPflichtig : nil)
         let nadelJetzt = nadel
@@ -567,7 +567,7 @@ final class JarvisAgent {
         // des vorigen Laufs (der nach der Sperre ohnehin nichts mehr suchen durfte).
         if let ziel = nadel?.neustartAbholen(), !opusGelaufen {
             opusGelaufen = true
-            fruehAbbrechen(antwortId, grund: "Neustart mit Claude Opus 5.5")
+            fruehAbbrechen(antwortId, grund: "Neustart mit Claude Opus 5.6")
             mitAstra = false
             mitOpus = true
             let opusLauf = nadelLauf(true)
@@ -580,7 +580,7 @@ final class JarvisAgent {
             // Hinweis vor dem ersten Suchzugriff: Opus sucht im Web schon serverseitig im ersten Schritt.
             await opusLauf.ansagenEinmal()
             if let j = g.nachrichten.firstIndex(where: { $0.id == antwortId }) { jarvisIndex = j }
-            log("gehirn", "Neustart der Runde mit Claude Opus 5.5 (gezielte Suche)")
+            log("gehirn", "Neustart der Runde mit Claude Opus 5.6 (gezielte Suche)")
             continue
         }
         break

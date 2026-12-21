@@ -268,7 +268,7 @@ final class AppSteuerung {
     @ObservationIgnored private var eingesetzt: (kennung: String, text: String)?
 
     /// Klick auf eine Fehlermitteilung: Startbildschirm mit dem Reparaturauftrag genau dieser Meldung in der Blase, Programmierknopf leuchtet
-    /// (Opus 5.5, keine Modellfrage). Nichts wird gesendet. Laufen Diktat, Mitschrift, Sprachgespräch oder Vorlesen, wartet die Vorbereitung
+    /// (Opus 5.6, keine Modellfrage). Nichts wird gesendet. Laufen Diktat, Mitschrift, Sprachgespräch oder Vorlesen, wartet die Vorbereitung
     /// ohne jeden Eingriff, bis es still ist. `kennung` stammt aus der Mitteilung; der Text liegt app-privat, eine unbekannte Kennung öffnet nur Jarvis.
     func fehlerAuftragOeffnen(_ kennung: String) {
         guard FehlerAuftrag.holen(kennung) != nil else {

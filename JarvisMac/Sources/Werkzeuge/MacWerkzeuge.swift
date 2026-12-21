@@ -390,7 +390,7 @@ enum MacWerkzeuge {
             return befehlsText(await Shell.osascript("tell application \"Terminal\"\nactivate\ndo script \"\(esc)\"\nend tell"))
         },
         werkzeug("openlauncher_sitzung",
-                 "Mac: startet über den OpenLauncher direkt hier am Mac eine neue Programmier-Sitzung im Terminal (Claude Code, Codex, OpenCode, Kimi, Antigravity) mit einem ersten Auftrag. Vorgaben wie bei Frank: Profil minimal, Modus schnell, Effort high, Modell claude-opus-5-5[1m], CLI claude, Ordner ~/proggs. Für Aufträge mit Rückmeldung ans Handy stattdessen programmieren nehmen.",
+                 "Mac: startet über den OpenLauncher direkt hier am Mac eine neue Programmier-Sitzung im Terminal (Claude Code, Codex, OpenCode, Kimi, Antigravity) mit einem ersten Auftrag. Vorgaben wie bei Frank: Profil minimal, Modus schnell, Effort high, Modell claude-opus-5-6[1m], CLI claude, Ordner ~/proggs. Für Aufträge mit Rückmeldung ans Handy stattdessen programmieren nehmen.",
                  schema(["auftrag": ("string", "Erste Nachricht/Auftrag an die Sitzung"), "name": ("string", "Fenstertitel, z. B. 'Jarvis: OpenLauncher'"),
                          "cli": ("string", "claude | codex | opencode | kimi | antigravity"), "modell": ("string", "Modell-Kennung aus OpenLauncher/models.json"),
                          "anbieter": ("string", "Modellgruppe, falls nötig"), "profil": ("string", "minimal | standard | strikt"),

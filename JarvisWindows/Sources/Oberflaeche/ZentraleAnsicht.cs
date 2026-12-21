@@ -196,7 +196,7 @@ public sealed class ZentraleAnsicht : Decorator
         var gitter = new AdaptivGitter { Minimum = 190, Abstand = 10 };
         var kacheln = new List<WinKachel>();
         void Kachel(string symbol, string titel, Brush farbe, Action a) => kacheln.Add(new WinKachel(symbol, titel, farbe, a) { Tag = titel });
-        Kachel("terminal.fill", "Programmier-Session", Farbe.Haupt, () => { steuerung.NeuesGespraech(); steuerung.Entwurf = "Starte eine OpenLauncher-Session mit Opus 5.5 für folgende Aufgabe: "; });
+        Kachel("terminal.fill", "Programmier-Session", Farbe.Haupt, () => { steuerung.NeuesGespraech(); steuerung.Entwurf = "Starte eine OpenLauncher-Session mit Opus 5.6 für folgende Aufgabe: "; });
         Kachel("arrow.triangle.2.circlepath", "Updates prüfen", Farbe.Gruen, () => { steuerung.Gespraech = null; steuerung.Sende("Prüfe in der Updater-Zentrale, welche Programme auf dem PC ein Update brauchen, und sag mir das Ergebnis."); });
         Kachel("eye.fill", "Bildschirm ansehen", Farbe.Gold, () => { steuerung.Gespraech = null; steuerung.Sende("Schau dir meinen Bildschirm an und sag mir kurz, was du siehst."); });
         Kachel("gauge.with.dots.needle.67percent", "PC-Status", Farbe.Warnung, () => { steuerung.Gespraech = null; steuerung.Sende("Wie geht es meinem PC? Kurzer Status."); });

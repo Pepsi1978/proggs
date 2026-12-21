@@ -5,7 +5,7 @@
 # beim Relay als da, und Jarvis schickt Aufträge hierher statt in die Cloud. Ist der PC aus, nimmt Jarvis die Cloud.
 # Start: Aufgabenplanung „JarvisPcBruecke“ bei der Anmeldung (einrichten.ps1). Zugang aus ~/SK/Jarvis/relay.properties.
 #
-# Sitzung: Profil Minimal, Schnellmodus, Claude Opus 5.5 (1M), Effort High (Franks Vorgabe vom 15.10.2026), siehe unten.
+# Sitzung: Profil Minimal, Schnellmodus, Claude Opus 5.6 (1M), Effort High (Franks Vorgabe vom 15.10.2026), siehe unten.
 # Anmeldung: Jede Abfrage trägt den lokalen Anmeldestand von Claude Code (X-Jarvis-Anmeldung: lokal, abgemeldet, unbekannt,
 # dazu die Prüfzeit), wie die Mac-Brücke: `claude auth status` im Profilordner, höchstens alle fünf Minuten und frisch vor
 # jedem Start, nur „loggedIn“. Abgemeldet startet keine Sitzung (Quittung mit anmeldung_fehlt, das Handy nimmt nicht die Cloud).
@@ -315,7 +315,7 @@ $unklar2
     $nummer = "$($auftrag.nummer)"
     $mitHooks = $nummer -match '^[A-Za-z0-9]{1,20}$'
 
-    # Normalfall: über den OpenLauncher, genau wie der Startknopf (Profil Minimal, Schnellmodus, Opus 5.5, Effort High),
+    # Normalfall: über den OpenLauncher, genau wie der Startknopf (Profil Minimal, Schnellmodus, Opus 5.6, Effort High),
     # dazu Remote Control mit Namen und der Auftrag als erste Nachricht. Ab OpenLauncher 1.24.89 (--jarvis-auftrag).
     $openLauncher = Finde-OpenLauncher
     $kannJarvis = $false

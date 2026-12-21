@@ -77,7 +77,7 @@ final class Lernen {
         {"eintraege":[{"art":"info|regel|ziel|entscheidung|stil","text":"Eintrag in der dritten Person"}]}
         Ist nichts Neues dabei: {"eintraege":[]}
         """
-        guard let antwort = await Kurzauftrag.frage(prompt, modell: "claude-sonnet-5-5") else { return }
+        guard let antwort = await Kurzauftrag.frage(prompt, modell: "claude-sonnet-5-6") else { return }
         defer { g.gelerntBis = stand; g.speichern() }
         guard let a = antwort.firstIndex(of: "{"), let b = antwort.lastIndex(of: "}"), a < b,
               let o = JSON.objekt(String(antwort[a...b])), let liste = o["eintraege"] as? [JSONObjekt] else { return }
@@ -152,7 +152,7 @@ final class Verdichter {
         Antworte nur mit JSON: {"eintraege":[{"id":1,"text":"Neufassung"}],"zusammenlegen":[{"id":5,"in":1}]}
         Bei zusammenlegen steht der Inhalt von id danach in der Neufassung von in (die dann in eintraege stehen muss). Ist nichts zu tun: {"eintraege":[],"zusammenlegen":[]}
         """
-        guard let antwort = await Kurzauftrag.frage(prompt, modell: "claude-opus-5-5"),
+        guard let antwort = await Kurzauftrag.frage(prompt, modell: "claude-opus-5-6"),
               let a = antwort.firstIndex(of: "{"), let z = antwort.lastIndex(of: "}"), a < z,
               let o = JSON.objekt(String(antwort[a...z])) else { return nil }
         let alt = Dictionary(b.eintraege.map { ($0.id, $0.text) }, uniquingKeysWith: { x, _ in x })

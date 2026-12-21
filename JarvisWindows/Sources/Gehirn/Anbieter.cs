@@ -220,8 +220,8 @@ public static class ClaudePreis
 {
     private static readonly Dictionary<string, (double ein, double aus, double cacheLesen)> Tabelle = new()
     {
-        ["claude-opus-5-5"] = (4, 20, 0.20),
-        ["claude-sonnet-5-5"] = (2, 10, 0.20),
+        ["claude-opus-5-6"] = (4, 20, 0.20),
+        ["claude-sonnet-5-6"] = (2, 10, 0.10),
         ["claude-fable-5-2"] = (8, 40, 0.20),
         ["claude-fable-5-1"] = (10, 50, 0.25),
         ["claude-haiku-5-5"] = (0.10, 0.50, 0.01),
@@ -293,7 +293,7 @@ public sealed class AnthropicKlient : ModellAnbieter
 
         // Modellpflicht (gezielte Suche mit Opus): kein Ersatzmodell, und der Server muss genau dieses Modell melden.
         var pflicht = ModellPflicht.Aktuell is { } p && p.Modell == modell ? p : null;
-        var mitFallback = pflicht == null && modell is "claude-opus-5-5" or "claude-sonnet-5-5" or "claude-fable-5-2" or "claude-fable-5-1";
+        var mitFallback = pflicht == null && modell is "claude-opus-5-6" or "claude-sonnet-5-6" or "claude-fable-5-2" or "claude-fable-5-1";
         if (mitFallback) req.Headers.TryAddWithoutValidation("anthropic-beta", "server-side-fallback-2026-07-01");
 
         // Prompt-Cache: tools → system → messages. Stabiles zuerst, Haltepunkte am letzten Werkzeug und an den Systemteilen.
@@ -303,7 +303,7 @@ public sealed class AnthropicKlient : ModellAnbieter
         }).ToList();
         if (websuche)
         {
-            var neu = modell is "claude-opus-5-5" or "claude-sonnet-5-5";
+            var neu = modell is "claude-opus-5-6" or "claude-sonnet-5-6";
             tools.Add(new JSONObjekt { ["type"] = neu ? "web_search_20260209" : "web_search_20250305", ["name"] = "web_search", ["max_uses"] = 3 });
         }
         if (tools.Count > 0) tools[^1]["cache_control"] = EineStunde;

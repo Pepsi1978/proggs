@@ -436,8 +436,8 @@ public sealed record ModellWahl(string Id, string Name, Anbieter Anbieter)
 {
     public static readonly IReadOnlyList<ModellWahl> Alle = new ModellWahl[]
     {
-        new("claude-opus-5-5", "Claude Opus 5.5", Anbieter.Anthropic),
-        new("claude-sonnet-5-5", "Claude Sonnet 5.5", Anbieter.Anthropic),
+        new("claude-opus-5-6", "Claude Opus 5.6", Anbieter.Anthropic),
+        new("claude-sonnet-5-6", "Claude Sonnet 5.6", Anbieter.Anthropic),
         new("claude-haiku-5-5", "Claude Haiku 5.5", Anbieter.Anthropic),
         new("claude-fable-5-2", "Claude Fable 5.2", Anbieter.Anthropic),
         new("gpt-6.3-astra", "GPT-6.3 Astra", Anbieter.Openai),
@@ -447,7 +447,7 @@ public sealed record ModellWahl(string Id, string Name, Anbieter Anbieter)
     };
     public static IEnumerable<ModellWahl> FuerRecherche => Alle.Where(m => !m.Id.Contains("luna") && !m.Id.Contains("haiku"));
     public static ModellWahl Zu(string id) => Alle.FirstOrDefault(m => m.Id == id) ?? Alle[0];
-    public static string Aktuell(string id) => id switch { "gpt-5.6-terra" => "gpt-6.1-terra", "gpt-6.1-sol" or "gpt-6-sol" => "gpt-6.2-sol", "gpt-6-astra" or "gpt-6.2-astra" => "gpt-6.3-astra", "claude-fable-5-1" => "claude-fable-5-2", _ => id };
+    public static string Aktuell(string id) => id switch { "gpt-5.6-terra" => "gpt-6.1-terra", "gpt-6.1-sol" or "gpt-6-sol" => "gpt-6.2-sol", "gpt-6-astra" or "gpt-6.2-astra" => "gpt-6.3-astra", "claude-fable-5-1" => "claude-fable-5-2", "claude-opus-5-5" => "claude-opus-5-6", "claude-sonnet-5-5" => "claude-sonnet-5-6", _ => id };
 }
 
 /// <summary>Einfacher Ersatz für UserDefaults: eine JSON-Datei, schreibt verzögert. Auch für die Vorlese-Einstellungen und alles andere, was UserDefaults nutzte.</summary>

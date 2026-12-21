@@ -101,7 +101,7 @@ class HelferFaehigkeit(context: Context) : Faehigkeit {
             Werkzeug(
                 name = "helfer_bauen",
                 titel = "Fehlenden Helfer bauen lassen",
-                beschreibung = "Jarvis: beauftragt im von Frank freigegebenen Rahmen den Programmierer (Claude Opus 5.5 über die vorhandenen Wege), einen fehlenden Helfer zu bauen oder einen vorhandenen zu verbessern, und erledigt danach die ursprüngliche Aufgabe selbst. " +
+                beschreibung = "Jarvis: beauftragt im von Frank freigegebenen Rahmen den Programmierer (Claude Opus 5.6 über die vorhandenen Wege), einen fehlenden Helfer zu bauen oder einen vorhandenen zu verbessern, und erledigt danach die ursprüngliche Aufgabe selbst. " +
                     "Kehrt sofort zurück und nennt die geschätzte Dauer; sag sie Frank als Schätzung. Doppelte Bauten verhindert Jarvis. Nur bei wirklich fehlender Fähigkeit, nach helfer_suchen. " +
                     "Recherche nach Bedarf: keine bei vorhandenem Wissen, programmierer für große Fragen (Vorgabe, wenn ein Programmierer da ist), handy oder mac nur für Vorwissen oder wenn der Programmierer nur über die Cloud kommt. " +
                     "auswahl nur bei wirklich verschiedenen Wegen, die Frank betreffen; erste Option ist deine Empfehlung, Vor- und Nachteile knapp in description. Ohne Antwort gilt nach 150 Sekunden die Empfehlung.",

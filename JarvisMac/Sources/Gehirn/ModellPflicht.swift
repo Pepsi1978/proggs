@@ -7,8 +7,8 @@ import Foundation
 struct ModellPflicht: Sendable, Equatable {
     static let astra = "gpt-6.3-astra"
     static let astraPflichtig = ModellPflicht(modell: astra)
-    /// Gezielte Suche (Nadel im Heuhaufen, Handy 1.8.1066–1.8.1067): Claude Opus 5.5 über den Anthropic-Schlüssel, ohne Ersatzmodell.
-    static let opus = "claude-opus-5-5"
+    /// Gezielte Suche (Nadel im Heuhaufen, Handy 1.8.1066–1.8.1067): Claude Opus 5.6 über den Anthropic-Schlüssel, ohne Ersatzmodell.
+    static let opus = "claude-opus-5-6"
     static let opusPflichtig = ModellPflicht(modell: opus)
 
     let modell: String

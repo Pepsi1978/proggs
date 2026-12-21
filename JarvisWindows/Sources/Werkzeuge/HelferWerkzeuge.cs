@@ -225,11 +225,11 @@ public static class HelferWerkzeuge
                 var text = Auftrag(aufgabe, faehigkeit, kennung, NeuerBauSchluessel(kennung), e.RechercheModell, e.RechercheEffort);
                 var ergebnis = await start.Ausfuehren(new JSONObjekt
                 {
-                    ["auftrag"] = text, ["name"] = "Jarvis: Helfer", ["cli"] = "claude", ["modell"] = "claude-opus-5-5[1m]", ["profil"] = "minimal", ["modus"] = "schnell", ["effort"] = "high",
+                    ["auftrag"] = text, ["name"] = "Jarvis: Helfer", ["cli"] = "claude", ["modell"] = "claude-opus-5-6[1m]", ["profil"] = "minimal", ["modus"] = "schnell", ["effort"] = "high",
                 });
                 if (ergebnis.Fehler) return ergebnis;
                 TagesZaehlerErhoehen();
-                return new WerkzeugErgebnis("Der Helferbau läuft direkt am PC mit Claude Opus 5.5. Fertig ist er erst, wenn er nach bestandener Prüfung im Katalog als bereit steht (windows_helfer_suchen).");
+                return new WerkzeugErgebnis("Der Helferbau läuft direkt am PC mit Claude Opus 5.6. Fertig ist er erst, wenn er nach bestandener Prüfung im Katalog als bereit steht (windows_helfer_suchen).");
             }),
     };
 }

@@ -169,7 +169,7 @@ final class Guthaben {
     }
 }
 
-/// Modellwahl mit Guthaben und Kosten, in jeder Eingabeblase gleich: „12,34 $ −0,08 $ · Opus 5.5“.
+/// Modellwahl mit Guthaben und Kosten, in jeder Eingabeblase gleich: „12,34 $ −0,08 $ · Opus 5.6“.
 struct ModellKapsel: View {
     @State private var einst = Einstellungen.shared
     @State private var guthaben = Guthaben.shared

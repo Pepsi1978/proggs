@@ -6,7 +6,7 @@ beim Relay als da. Die Mac-Brücke meldet sich mit X-Jarvis-Rang: ersatz (nur de
 der Mac Vorrang, der Windows-PC bekommt Opus-Aufträge nur, wenn der Mac nicht abfragt; Sol 6.2 geht zuerst an den PC. Ist keiner da, nimmt Jarvis
 die Cloud. Start: LaunchAgent de.frank.jarvis.pc-bruecke (einrichten.sh). Zugang aus ~/SK/Jarvis/relay.properties.
 
-Sitzung: Profil Minimal, Schnellmodus, Claude Opus 5.5 (1M), Effort High, wie unter Windows. Nennt Frank in Jarvis ein
+Sitzung: Profil Minimal, Schnellmodus, Claude Opus 5.6 (1M), Effort High, wie unter Windows. Nennt Frank in Jarvis ein
 Modell aus dem OpenLauncher-Angebot (Auftrag mit modell=katalog), startet die Brücke genau das: slug, anbieter, effort,
 profil, modus und cli (claude, codex, opencode, kimi, antigravity). Das können auch die Windows-Brücke und der Server (X-Jarvis-Katalog: 1).
 Anmeldung: Mit jeder Abfrage meldet die Brücke den lokalen Anmeldestand von Claude Code (X-Jarvis-Anmeldung: lokal,

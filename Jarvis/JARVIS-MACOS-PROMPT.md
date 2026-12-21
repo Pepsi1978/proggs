@@ -92,7 +92,7 @@ müssen alle diese Einträge und `plugin-url.txt` nachgezogen werden – schreib
 So läuft es unter Windows: „Jarvis, programmiere in App … ein, dass …“ → Jarvis schickt den Auftrag an den Relay
 (`POST /geraet/pc-auftrag`). Die PC-Brücke fragt den Relay in einer Dauerschleife ab (`GET /pc/auftrag`, Long-Polling bis
 25 s, Header `X-Jarvis-Token` und `X-Jarvis-Rechner`), startet für einen Auftrag sofort eine Claude-Code-Sitzung mit Remote
-Control „Jarvis: <App>“ (Profil Minimal, Schnellmodus, `claude-opus-5-5[1m]`, Effort `high`, Auftrag als erste Nachricht)
+Control „Jarvis: <App>“ (Profil Minimal, Schnellmodus, `claude-opus-5-6[1m]`, Effort `high`, Auftrag als erste Nachricht)
 und quittiert binnen 30 s über `POST /pc/quittung`. Fragt keine Brücke ab (45 s), antwortet der Relay 409 und das Handy nimmt
 die Cloud-Routine – dafür ist am Mac nichts zu tun.
 
@@ -114,7 +114,7 @@ Baue die Mac-Fassung **in Python 3** (eine Sprache mit dem Hook, `python3` ist v
   Terminal-Fenster laufen (Terminal.app oder das Terminal, das der OpenLauncherMac sonst nimmt), damit ich sie am Mac sehe;
   per Remote Control steht sie zusätzlich in der Claude-App unter Code.
   Notweg, falls der Launcher-Umbau scheitert: Die Brücke startet `claude` selbst mit `CLAUDE_CONFIG_DIR` des Profils
-  minimal, `--dangerously-skip-permissions --model 'claude-opus-5-5[1m]' --effort high --remote-control 'Jarvis: <App>'`,
+  minimal, `--dangerously-skip-permissions --model 'claude-opus-5-6[1m]' --effort high --remote-control 'Jarvis: <App>'`,
   dem Auftrag als erster Nachricht und `--settings <temp.json>` mit den Hooks (unten). Dann die aktive `CLAUDE.md` mit dem
   Schnellmodus so schreiben, wie der OpenLauncherMac es tut, nicht nachbauen.
 - **Hooks (wichtig, sonst kein Fortschritt und keine Rückfragen im Jarvis-Chat):** Nur wenn der Auftrag eine `nummer` hat,

@@ -227,7 +227,7 @@ struct ZentraleAnsicht: View {
         switch titel {
         case "Programmier-Session":
             MacKachel(symbol: symbol, titel: titel, farbe: Farbe.haupt) {
-                steuerung.neuesGespraech(); steuerung.entwurf = "Starte eine OpenLauncher-Session mit Opus 5.5 für folgende Aufgabe: "
+                steuerung.neuesGespraech(); steuerung.entwurf = "Starte eine OpenLauncher-Session mit Opus 5.6 für folgende Aufgabe: "
             }
         case "Updates prüfen":
             MacKachel(symbol: symbol, titel: titel, farbe: Farbe.gruen) {

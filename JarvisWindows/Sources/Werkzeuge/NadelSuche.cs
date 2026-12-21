@@ -1,7 +1,7 @@
 namespace JarvisWindows;
 
 /// <summary>„Nadel im Heuhaufen“ (Franks Auftrag vom 12.12.2026, Handy `faehigkeit/NadelSuche.kt`): Verlangt Frank, in einem großen Bestand etwas
-/// ganz Bestimmtes zu finden, führt Claude Opus 5.5 die Suche, nur für diese eine Runde (die Modellwahl in den Einstellungen bleibt). Das Chat-Modell
+/// ganz Bestimmtes zu finden, führt Claude Opus 5.6 die Suche, nur für diese eine Runde (die Modellwahl in den Einstellungen bleibt). Das Chat-Modell
 /// erkennt den Wunsch in natürlicher Sprache und ruft <see cref="WERKZEUG"/> vor jedem Suchzugriff auf; Jarvis wiederholt die Frage dann mit Opus
 /// (vom Server bestätigt, ohne Ersatzmodell), auch wenn Opus schon gewählt ist. Fehlt Opus oder das nötige Suchwerkzeug, meldet Jarvis das, statt
 /// still mit einem anderen Modell zu suchen. Astra-Pflicht (Video, Suno, CAD) geht vor.
@@ -10,7 +10,7 @@ namespace JarvisWindows;
 public static class NadelSuche
 {
     public const string WERKZEUG = "gezielte_suche";
-    public const string HINWEIS = "Für diese Suche wähle ich Claude Opus 5.5, weil es besonders gut darin ist, die Nadel im Heuhaufen zu finden.";
+    public const string HINWEIS = "Für diese Suche wähle ich Claude Opus 5.6, weil es besonders gut darin ist, die Nadel im Heuhaufen zu finden.";
 
     /// <summary>Wie Opus sucht und antwortet (geht mit dem Neustart und mit der Bestätigung des Werkzeugs an Opus).</summary>
     public const string REGELN = "Führe die Suche selbst mit den vorhandenen Jarvis-Werkzeugen (deine eingebaute Websuche, web_seite_lesen, repo_lesen, ablage_lesen, mail_lesen, gedaechtnis_suchen …). " +
@@ -18,7 +18,7 @@ public static class NadelSuche
         "Frank verlangt hier ausdrücklich überprüfbare Fundstellen: Antworte getrennt nach „Gefunden“ (mit Link, Dokument und Seite oder Repo-Pfad), " +
         "„Vermutung“ (als solche gekennzeichnet) und „Nicht gefunden“ (was du durchsucht hast). Erfinde keine Fundstelle.";
 
-    private const string BESTAETIGT = "Bestätigt: Diese gezielte Suche läuft mit Claude Opus 5.5, Frank sieht den Hinweis schon. Suche jetzt. ";
+    private const string BESTAETIGT = "Bestätigt: Diese gezielte Suche läuft mit Claude Opus 5.6, Frank sieht den Hinweis schon. Suche jetzt. ";
 
     /// <summary>web_suche des Handys sucht über die ChatGPT-Websuche, also mit einem anderen Modell.</summary>
     private const string HANDY_WEBSUCHE = "web_suche";
@@ -66,7 +66,7 @@ public static class NadelSuche
         public async Task<string?> VorWerkzeug(string name)
         {
             if (name == WERKZEUG) return null;
-            if (gesperrt) return "Abgelehnt, nichts ausgeführt: Diese gezielte Suche führt nur Claude Opus 5.5. Rufe keine weiteren Werkzeuge auf.";
+            if (gesperrt) return "Abgelehnt, nichts ausgeführt: Diese gezielte Suche führt nur Claude Opus 5.6. Rufe keine weiteren Werkzeuge auf.";
             if (aktiv && name == HANDY_WEBSUCHE)
                 return "Abgelehnt, nichts ausgeführt: web_suche des Handys sucht mit einem anderen Modell. Nutze für diese gezielte Suche deine eingebaute Websuche.";
             if (aktiv) await AnsagenEinmal();
@@ -83,9 +83,9 @@ public static class NadelSuche
     public static string? Fehlendes(string bestand, bool anthropicSchluessel, bool websuche)
     {
         if (!anthropicSchluessel)
-            return "Für diese gezielte Suche bräuchte ich Claude Opus 5.5, aber in Jarvis ist kein Anthropic-API-Schlüssel eingetragen (Einstellungen → Jarvis' Kopf). Ich habe deshalb nicht gesucht und kein anderes Modell genommen.";
+            return "Für diese gezielte Suche bräuchte ich Claude Opus 5.6, aber in Jarvis ist kein Anthropic-API-Schlüssel eingetragen (Einstellungen → Jarvis' Kopf). Ich habe deshalb nicht gesucht und kein anderes Modell genommen.";
         if (IstWeb(bestand) && !websuche)
-            return "Für die gezielte Websuche mit Claude Opus 5.5 fehlt hier die eingebaute Websuche; die Websuche des Handys würde mit einem anderen Modell suchen. Ich habe deshalb nicht gesucht.";
+            return "Für die gezielte Websuche mit Claude Opus 5.6 fehlt hier die eingebaute Websuche; die Websuche des Handys würde mit einem anderen Modell suchen. Ich habe deshalb nicht gesucht.";
         return null;
     }
 
@@ -95,7 +95,7 @@ public static class NadelSuche
     public static string Auftrag(string ziel, string bestand)
     {
         var b = bestand.Trim();
-        return "\n\n(Gezielte Suche, Nadel im Heuhaufen: Jarvis hat dich, Claude Opus 5.5, für diese Suche gewählt; Frank sieht das schon. " +
+        return "\n\n(Gezielte Suche, Nadel im Heuhaufen: Jarvis hat dich, Claude Opus 5.6, für diese Suche gewählt; Frank sieht das schon. " +
                $"Suchziel laut erster Einschätzung: {ziel.Trim().Kappe(400)}. Bestand: {(b.Length == 0 ? "nicht genannt" : b).Kappe(60)}. {REGELN})";
     }
 
@@ -103,7 +103,7 @@ public static class NadelSuche
     public static async Task<WerkzeugErgebnis> Pruefen(string ziel, string bestand)
     {
         if (Lauf.Aktuell is not { } lauf)
-            return new WerkzeugErgebnis("Die gezielte Suche mit Claude Opus 5.5 gibt es nur im Jarvis-Chat und Sprachgespräch.", true);
+            return new WerkzeugErgebnis("Die gezielte Suche mit Claude Opus 5.6 gibt es nur im Jarvis-Chat und Sprachgespräch.", true);
         if (string.IsNullOrWhiteSpace(ziel))
             return new WerkzeugErgebnis("Kein Suchziel: Frag Frank gezielt, was genau gefunden werden soll, statt zu suchen.", true);
         if (lauf.Gesperrt) return new WerkzeugErgebnis("Schon angenommen: Rufe keine weiteren Werkzeuge auf.");
@@ -121,8 +121,8 @@ public static class NadelSuche
         }
         lauf.Gesperrt = true;
         lauf.Anfordern(ziel, bestand);
-        return new WerkzeugErgebnis("Angenommen, noch nichts gesucht: Jarvis führt diese Suche gleich automatisch mit Claude Opus 5.5. " +
-                                    "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu Claude Opus 5.5.“");
+        return new WerkzeugErgebnis("Angenommen, noch nichts gesucht: Jarvis führt diese Suche gleich automatisch mit Claude Opus 5.6. " +
+                                    "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu Claude Opus 5.6.“");
     }
 
     /// <summary>Das Werkzeug im Jarvis-Chat und Sprachgespräch (nicht im Agentenkanal, nicht in Helfern, nicht bei Programmieraufträgen).</summary>
@@ -130,7 +130,7 @@ public static class NadelSuche
     {
         new LokalesWerkzeug(new WerkzeugDefinition(WERKZEUG,
             "Jarvis: Vor einer gezielten Suche nach etwas ganz Bestimmtem in einem großen Bestand (Nadel im Heuhaufen) zuerst und allein aufrufen, vor jedem Suchzugriff. " +
-            "Jarvis führt die Suche dann mit Claude Opus 5.5 (nur für diese Suche). Nicht für gewöhnliche Webfragen, Zusammenfassungen oder kleines Nachschlagen. " +
+            "Jarvis führt die Suche dann mit Claude Opus 5.6 (nur für diese Suche). Nicht für gewöhnliche Webfragen, Zusammenfassungen oder kleines Nachschlagen. " +
             "Ohne konkretes Suchziel nicht aufrufen, sondern Frank gezielt fragen. " +
             "Verlangt Frank, in einem großen Bestand etwas ganz Bestimmtes zu finden (exakter Originalbeleg im Web, eine bestimmte Passage in vielen oder langen Dokumenten, " +
             "ein konkreter Eintrag in einer umfangreichen Ablage, eine bestimmte Stelle im Repository), rufst du " + WERKZEUG + " zuerst und allein auf, vor jedem Suchwerkzeug. " +

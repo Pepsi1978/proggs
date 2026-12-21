@@ -5,7 +5,7 @@ import java.util.Locale
 /**
  * Was der Windows-OpenLauncher zur Wahl stellt. [stufen] folgt OpenCodeVariantCatalog.GetLauncherLevels, [name] und
  * [beschreibung] folgen MainViewModel.ToThinkingOption, [PROFILE] und [MODI] den Listen im Konstruktor von MainViewModel.
- * Ändert sich dort etwas, muss es hier mit. Einzige Abweichung: Claude Opus 5.5 kennt Windows nur aus seinem gemerkten Stand. Rein und ohne Android.
+ * Ändert sich dort etwas, muss es hier mit. Einzige Abweichung: Claude Opus 5.6 kennt Windows nur aus seinem gemerkten Stand. Rein und ohne Android.
  */
 object OpenLauncherEfforts {
     data class Eintrag(val wert: String, val name: String, val beschreibung: String)
@@ -61,7 +61,7 @@ object OpenLauncherEfforts {
     }
 
     private fun anthropic(roh: String): List<String> = when (roh.removeSuffix("[1m]")) {
-        "claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5" ->
+        "claude-opus-5-6", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5-6", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5" ->
             listOf("low", "medium", "high", "xhigh", "max")
         "claude-opus-4-6", "claude-sonnet-4-6" -> listOf("low", "medium", "high", "max")
         "claude-opus-4-5" -> BREIT

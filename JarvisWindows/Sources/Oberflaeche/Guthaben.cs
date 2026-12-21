@@ -201,7 +201,7 @@ public sealed class Guthaben : Beobachtbar
         text.Replace("z. B.", "z. B.").Replace(" · ", ". ").Split(". ").Select(x => x.Trim('.', ' ')).Where(x => x.Length > 0).ToList();
 }
 
-/// <summary>Modellwahl mit Guthaben und Kosten, in jeder Eingabeblase gleich: „12,34 $ −0,08 $ · Opus 5.5“.</summary>
+/// <summary>Modellwahl mit Guthaben und Kosten, in jeder Eingabeblase gleich: „12,34 $ −0,08 $ · Opus 5.6“.</summary>
 public sealed class ModellKapsel : LebendeAnsicht
 {
     private readonly Einstellungen einst = Einstellungen.Shared;

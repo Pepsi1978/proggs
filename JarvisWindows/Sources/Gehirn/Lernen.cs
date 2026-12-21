@@ -91,7 +91,7 @@ public sealed class Lernen
         {"eintraege":[{"art":"info|regel|ziel|entscheidung|stil","text":"Eintrag in der dritten Person"}]}
         Ist nichts Neues dabei: {"eintraege":[]}
         """;
-        var antwort = await Kurzauftrag.Frage(prompt, modell: "claude-sonnet-5-5");
+        var antwort = await Kurzauftrag.Frage(prompt, modell: "claude-sonnet-5-6");
         if (antwort == null) return;
         try
         {
@@ -169,7 +169,7 @@ public sealed class Verdichter : Beobachtbar
                 Antworte nur mit JSON: {"eintraege":[{"id":1,"text":"Neufassung"}],"zusammenlegen":[{"id":5,"in":1}]}
                 Bei zusammenlegen steht der Inhalt von id danach in der Neufassung von in (die dann in eintraege stehen muss). Ist nichts zu tun: {"eintraege":[],"zusammenlegen":[]}
                 """;
-                var antwort = await Kurzauftrag.Frage(prompt, modell: "claude-opus-5-5");
+                var antwort = await Kurzauftrag.Frage(prompt, modell: "claude-opus-5-6");
                 if (antwort == null) return null;
                 var a = antwort.IndexOf('{');
                 var z = antwort.LastIndexOf('}');

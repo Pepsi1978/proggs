@@ -308,7 +308,7 @@ public sealed class AppSteuerung : Beobachtbar
     private static readonly TimeSpan FehlerAuftragHoechstensAlt = TimeSpan.FromDays(1);
 
     /// <summary>
-    /// Klick auf eine Fehlermeldung: neues Gespräch, Eingabeblase mit Einstieg Opus 5.5 und dem Auftrag darunter. Nichts wird gesendet.
+    /// Klick auf eine Fehlermeldung: neues Gespräch, Eingabeblase mit Einstieg Opus 5.6 und dem Auftrag darunter. Nichts wird gesendet.
     /// Läuft gerade eine Aufnahme, ihre Mitschrift, ein Sprachgespräch oder ein Vorlesen, wartet die Vorbereitung ohne jeden Eingriff, bis
     /// es still ist, auch über einen Neustart hinweg; mehrere Klicks werden der Reihe nach eingesetzt, der letzte steht danach im Feld.
     /// </summary>

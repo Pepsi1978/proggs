@@ -52,6 +52,8 @@ object OpenLauncherKatalog {
             val slug = when (f.slug) {
                 "gpt-6.2-astra" -> "gpt-6.3-astra"
                 "claude-fable-5-1[1m]", "claude-fable-5[1m]" -> "claude-fable-5-2[1m]"
+                "claude-opus-5-5[1m]" -> "claude-opus-5-6[1m]"
+                "claude-sonnet-5-5[1m]" -> "claude-sonnet-5-6[1m]"
                 else -> f.slug
             }
             val m = modelle.firstOrNull { it.slug == slug && it.anbieterName == f.anbieter } ?: return null
@@ -65,8 +67,8 @@ object OpenLauncherKatalog {
         }
     }
 
-    /** Modelle, die Jarvis nicht mehr anbietet, auch wenn OpenLauncher sie noch führt: GPT-6.2 Astra ist durch 6.3 ersetzt (Frank, 11.12.2026). */
-    private val ERSETZT = setOf("openai/gpt-6.2-astra")
+    /** Modelle, die Jarvis nicht mehr anbietet, auch wenn OpenLauncher sie noch führt: GPT-6.2 Astra ist durch 6.3 ersetzt (Frank, 11.12.2026), Claude Opus/Sonnet 5.5 durch 5.6 (21.12.2026). */
+    private val ERSETZT = setOf("openai/gpt-6.2-astra", "anthropic/claude-opus-5-5[1m]", "anthropic/claude-sonnet-5-5[1m]")
     private fun ersetzt(anbieter: String, slug: String) = "${anbieter.lowercase(Locale.ROOT)}/${slug.lowercase(Locale.ROOT)}" in ERSETZT
 
     /** Die Gruppen in Franks Reihenfolge: Anthropic, OpenAI, Moonshot, Google, danach die übrigen wie im OpenLauncher. */

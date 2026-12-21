@@ -88,7 +88,7 @@ enum ProgrammierVorspann {
     private static let standard = ["effort": "high", "profil": "minimal", "modus": "schnell"]
     private static func mitStandard(_ d: [String: String]) -> [String: String] { d.merging(standard) { a, _ in a } }
     static let modelle: [Modell] = [
-        Modell("Opus 5.5", handy: ["modell": "opus"], mac: mitStandard(["modell": "claude-opus-5-5[1m]", "cli": "claude"]), clis: ["claude"]),
+        Modell("Opus 5.6", handy: ["modell": "opus"], mac: mitStandard(["modell": "claude-opus-5-6[1m]", "cli": "claude"]), clis: ["claude"]),
         Modell("Sol 6.2", handy: ["modell": "sol"], mac: mitStandard(["modell": "gpt-6.2-sol", "anbieter": "openai", "cli": "codex"]), clis: ["codex", "opencode"]),
         Modell("GPT-6.3 Astra", handy: mitStandard(["modell": "GPT-6.3 Astra", "cli": "opencode"]),
                mac: mitStandard(["modell": "gpt-6.3-astra", "anbieter": "openai", "cli": "opencode"]), clis: ["opencode", "codex"]),

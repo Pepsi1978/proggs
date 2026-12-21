@@ -11,7 +11,7 @@ import org.json.JSONObject
 /**
  * Reparaturauftrag aus der Einrichtungs-Checkliste (Franks Wunsch vom 14.12.2026): Zeigt eine angebundene App oder Brücke dort einen
  * Fehler, steht statt „Prüfen“ das Programmierer-Symbol. Ein Tipp prüft die Brücke frisch und übergibt das Problem sofort als eigenen
- * Auftrag an den Programmierer (Opus 5.5 in Claude Code, ohne Modellfrage, mit Standard-Review). Der Text ist eigenständig verständlich:
+ * Auftrag an den Programmierer (Opus 5.6 in Claude Code, ohne Modellfrage, mit Standard-Review). Der Text ist eigenständig verständlich:
  * App und Brücke, genaue Meldung, erwartet und tatsächlich, Versionen, Paketzustand, Logbuch; Beobachtungen und Vermutungen getrennt.
  * Text und Vermutung rein und ohne Android (EinrichtungsReparaturTest); Zugangsdaten werden wie beim Fehler-Reparaturauftrag geschwärzt.
  */

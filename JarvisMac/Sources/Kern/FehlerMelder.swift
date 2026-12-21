@@ -7,7 +7,7 @@ import UserNotifications
 /// selbst eine Sprachausgabe. Schutz vor Schleifen und Flut: Das Melden schreibt selbst nie einen Fehler ins Logbuch (nur NSLog);
 /// je Funktion, Fehlerart und Ausgang höchstens eine Mitteilung in 30 Minuten; je Stunde höchstens 12, mit eigenem Kontingent für
 /// Vorrang-Meldungen (Sprachausgabe), damit häufige andere Fehler sie nicht verdrängen.
-/// Ab 1.0.87 wie am Handy (1.8.1016/1.8.1018): Ein Klick auf die Mitteilung bereitet einen Reparaturauftrag an Opus 5.5 vor (FehlerAuftrag).
+/// Ab 1.0.87 wie am Handy (1.8.1016/1.8.1018): Ein Klick auf die Mitteilung bereitet einen Reparaturauftrag an Opus 5.6 vor (FehlerAuftrag).
 /// Dafür erscheint sie über UNUserNotificationCenter; ohne Erlaubnis oder wenn das scheitert, wie bisher per osascript ohne Auftrag.
 @MainActor final class FehlerMelder {
     static let shared = FehlerMelder()

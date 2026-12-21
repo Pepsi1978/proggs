@@ -494,7 +494,7 @@ Jarvis und die angebundenen Apps müssen mit demselben Schlüssel signiert sein 
 
 1. **Rechner** (zuerst der Mac, siehe „Mac“ unten, sonst der Windows-PC): Läuft am PC die Brücke `werkzeuge/pc-bruecke/jarvis-pc-bruecke.ps1` (Aufgabe „JarvisPcBruecke“ bei der
    Anmeldung, eingerichtet mit `einrichten.ps1`), holt sie den Auftrag über den Relay (`/pc/auftrag`, Long-Polling) ab und startet
-   über `OpenLauncher.exe --jarvis-auftrag` eine Sitzung wie der Startknopf: Profil Minimal, Schnellmodus, Opus 5.5 (1M),
+   über `OpenLauncher.exe --jarvis-auftrag` eine Sitzung wie der Startknopf: Profil Minimal, Schnellmodus, Opus 5.6 (1M),
    Effort High, dazu Remote Control „Jarvis: <App>“. Die Sitzung steht in der Claude-App unter Code. Ob der PC an ist, erkennt
    der Relay an der Brücke selbst (fragt sie 45 s nicht ab, gilt der PC als aus), nicht an offenen Remote-Control-Sitzungen.
    Protokoll: `%LOCALAPPDATA%\JarvisPcBruecke\bruecke.log`.
@@ -551,7 +551,7 @@ Stand 17.10.2026 (OpenLauncherMac 1.24.39). Voraussetzung: `~/SK/Jarvis/` (`rela
   Auftragstext und Quittung, nur IPv4, Rechnername aus `scutil --get ComputerName`, eine Brücke je Benutzer (`fcntl.flock`),
   PATH und JAVA_HOME vor jedem Auftrag frisch aus der Login-Shell. Startet die Sitzung über
   `/Applications/OpenLauncher.app/Contents/MacOS/OpenLauncher --jarvis-auftrag …` (ab 1.24.39, `Services/JarvisAuftrag.swift`):
-  Terminal.app, Profil Minimal (`Profiles/ClaudeCodeMac/minimal`), Schnellmodus, Opus 5.5 (1M), Effort High, Remote Control
+  Terminal.app, Profil Minimal (`Profiles/ClaudeCodeMac/minimal`), Schnellmodus, Opus 5.6 (1M), Effort High, Remote Control
   „Jarvis: <App>“, mit Nummer dieselben Hooks wie unter Windows (`python3 …/jarvis_hook.py`). Notweg ohne passenden Launcher:
   `claude` direkt in Terminal.app mit eigenem `--settings`.
 - **Vorrang einstellbar** (Franks Wahl vom 25.10.2026, Standard Mac, vorher fest Windows): Die Mac-Brücke fragt mit

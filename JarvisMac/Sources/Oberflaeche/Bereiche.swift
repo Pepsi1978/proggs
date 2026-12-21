@@ -100,7 +100,7 @@ struct GedaechtnisAnsicht: View {
                                 Text("Entscheidung").tag("entscheidung"); Text("Stil").tag("stil")
                             }
                             .labelsHidden().frame(width: 150)
-                            TextField("z. B. „Ich arbeite am Mac meistens mit Opus 5.5.“", text: $merken).textFieldStyle(.plain)
+                            TextField("z. B. „Ich arbeite am Mac meistens mit Opus 5.6.“", text: $merken).textFieldStyle(.plain)
                                 .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Farbe.glas(0.05)))
                             KapselKnopf(symbol: "checkmark", titel: "Merken", hervorgehoben: true) {
                                 let t = merken, a = art

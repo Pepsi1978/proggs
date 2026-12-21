@@ -12,7 +12,7 @@ class ProgrammiererVorlageTest {
         assertEquals(ProgrammiererVorlage.MODELL_OPUS, ProgrammiererVorlage.modell("${ProgrammiererVorlage.VORSPANN_OPUS} A ; B"))
         assertEquals(ProgrammiererVorlage.MODELL_SOL, ProgrammiererVorlage.modell("  ${ProgrammiererVorlage.VORSPANN_SOL} A"))
         assertNull(ProgrammiererVorlage.modell("$VORSPANN A"))
-        assertNull(ProgrammiererVorlage.modell("Nimm bitte Opus 5.5"))
+        assertNull(ProgrammiererVorlage.modell("Nimm bitte Opus 5.6"))
         assertTrue(ProgrammiererVorlage.hinweis("${ProgrammiererVorlage.VORSPANN_SOL} A").contains("modell=sol"))
         assertEquals(ProgrammiererVorlage.HINWEIS, ProgrammiererVorlage.hinweis("$VORSPANN A"))
     }

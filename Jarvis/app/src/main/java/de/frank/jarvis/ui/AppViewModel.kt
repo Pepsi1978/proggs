@@ -206,7 +206,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         @Volatile var modellHinweis = false
         /** Ein Werkzeug (Suno, Drucker-Skill) verlangt Astra, die Runde lief aber mit einem anderen Modell: einmal mit Astra wiederholen. */
         @Volatile var astraNeustart = false
-        /** Gezielte Suche: einmal mit Claude Opus 5.5 wiederholen (Ziel und Bestand für Opus); [nadelFehlt] = Opus oder Suchwerkzeug fehlt, Antwort ist dieser Text. */
+        /** Gezielte Suche: einmal mit Claude Opus 5.6 wiederholen (Ziel und Bestand für Opus); [nadelFehlt] = Opus oder Suchwerkzeug fehlt, Antwort ist dieser Text. */
         @Volatile var nadelNeustart: Pair<String, String>? = null
         @Volatile var nadelFehlt: String? = null
         var schritt by mutableStateOf("")
@@ -348,7 +348,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Programmierer-Symbol an einer gestörten Zeile der Einrichtung: prüft die Verbindung frisch und übergibt das Problem direkt als eigenen
-     * Reparaturauftrag (Opus 5.5 in Claude Code, Standard-Review). Läuft schon einer für diese Zeile, öffnet der Tipp dessen Session.
+     * Reparaturauftrag (Opus 5.6 in Claude Code, Standard-Review). Läuft schon einer für diese Zeile, öffnet der Tipp dessen Session.
      */
     fun einrichtungReparieren(id: String, fehlertext: String, erwartet: String) {
         val app = getApplication<Application>()
@@ -391,7 +391,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // „Unklar …“: womöglich gestartet, also wie gestartet behandeln (nie ein zweiter Auftrag).
                 if (!e.fehler || e.text.startsWith("Unklar")) {
                     reparaturen = reparaturen + (id to Reparatur(false, nummer))
-                    meldung = if (!e.fehler) "✅ Reparaturauftrag $nummer für ${b.titel} übergeben: Opus 5.5 in Claude Code. Fortschritt unter Programmierung."
+                    meldung = if (!e.fehler) "✅ Reparaturauftrag $nummer für ${b.titel} übergeben: Opus 5.6 in Claude Code. Fortschritt unter Programmierung."
                         else "Reparaturauftrag $nummer für ${b.titel} ist unterwegs, die Startbestätigung steht noch aus. Nicht noch einmal senden; der Stand erscheint unter Programmierung."
                     Logbuch.aktion("Einrichtung: Reparaturauftrag", "${b.titel}, Nummer $nummer")
                 } else {
@@ -533,7 +533,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (anhaenge.isEmpty() && !programmierer && navigieren(text, vorlesen)) return true
         // Die Antwort, die bei „Hey Jarvis“ lief, weicht jetzt der neuen Frage (nur genau sie und nur, wenn sie noch läuft).
         weichendeRunde?.let { w -> weichendeRunde = null; if (vorlesen && sitzungId?.let { laufende[it] } === w) abbrechen() }
-        // Reine Antwort auf eine offene Auswahlfrage (Modell, CLI, Review), nach dem Klang erkannt („Opus 5.5“, auch als „Oppos 5.5“
+        // Reine Antwort auf eine offene Auswahlfrage (Modell, CLI, Review), nach dem Klang erkannt („Opus 5.6“, auch als „Oppos 5.5“
         // mitgeschrieben), etwa über das Weckwort außerhalb der App: gilt wie der Tipp auf den Knopf, ohne Umweg über das Modell.
         // So startet genau ein Auftrag, ohne zweite gleiche Frage. Frank spricht fast immer ein, deshalb für jede Eingabe.
         if (anhaenge.isEmpty() && !programmierer) {
@@ -665,7 +665,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .takeLast(2).map { it.text }
         val worte = de.frank.jarvis.faehigkeit.ProgrammierChat.FranksWorte(eigene.joinToString("\n"), streng = true,
             aktuell = text, vorher = eigene.dropLast(1).lastOrNull(), angebot = letzteRueckfrage(gespraech.take(frage)),
-            // Stimmt Frank einem Programmier-Angebot von Jarvis zu, startet der Auftrag ohne Modellwahl mit Opus 5.5 (Franks Regel vom 11.12.2026).
+            // Stimmt Frank einem Programmier-Angebot von Jarvis zu, startet der Auftrag ohne Modellwahl mit Opus 5.6 (Franks Regel vom 11.12.2026).
             vorschlag = de.frank.jarvis.faehigkeit.VorschlagRegel.stand(
                 gespraech.take(frage).map { de.frank.jarvis.faehigkeit.VorschlagRegel.Zug(it.vonMir, it.art, it.text) } +
                     de.frank.jarvis.faehigkeit.VorschlagRegel.Zug(true, "antwort", text)), frage = frage)
@@ -684,7 +684,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (astraPflicht && kiVerbunden && astraEinstellen()) runde.modellHinweis = true
         // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und Drucker-Skill ab und die Runde liefe doppelt).
         val mitAstra = astraPflicht || (!ProgrammiererVorlage.aktiv(text) && einstellungen.modell == CodexModel.ASTRA)
-        // Gezielte Suche (Nadel im Heuhaufen): das Werkzeug verlangt Claude Opus 5.5 nur für diese Runde; die Modellwahl bleibt. Astra-Pflicht geht vor.
+        // Gezielte Suche (Nadel im Heuhaufen): das Werkzeug verlangt Claude Opus 5.6 nur für diese Runde; die Modellwahl bleibt. Astra-Pflicht geht vor.
         val nadelLauf = if (astraPflicht || ProgrammiererVorlage.aktiv(text)) null else nadelLauf(runde, pflicht = false)
         val astraKontext = (if (mitAstra) de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA) else kotlin.coroutines.EmptyCoroutineContext) +
             de.frank.jarvis.auth.AstraAnforderung { runde.astraNeustart = true } +
@@ -793,7 +793,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             runde.nadelNeustart = null
                             opusGelaufen = true
                             art = "antwort"; laufAbgebrochen = false
-                            runde.zeige("wechselt zu Claude Opus 5.5")
+                            runde.zeige("wechselt zu Claude Opus 5.6")
                             // Opus kostet über den Anthropic-Schlüssel: der Verbrauch zählt wie bei gewähltem Claude-Modell (dort läuft der Zähler schon).
                             val zaehlen = !einstellungen.modell.istAnthropic
                             if (zaehlen) anthropicKostenStart()
@@ -841,10 +841,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fehlt = { runde.nadelFehlt = it },
         ansagen = { nadelAnsagen(runde) })
 
-    /** Schreibt den Hinweis auf Claude Opus 5.5 sofort ins Gespräch der Runde, bevor gesucht wird (nicht vorgelesen, nicht im Verlauf fürs Modell). */
+    /** Schreibt den Hinweis auf Claude Opus 5.6 sofort ins Gespräch der Runde, bevor gesucht wird (nicht vorgelesen, nicht im Verlauf fürs Modell). */
     private suspend fun nadelAnsagen(runde: Runde) = withContext(Dispatchers.Main) {
-        runde.zeige("sucht gezielt mit Claude Opus 5.5")
-        Logbuch.aktion("Modell", "gezielte Suche mit Claude Opus 5.5 (nur diese Runde)")
+        runde.zeige("sucht gezielt mit Claude Opus 5.6")
+        Logbuch.aktion("Modell", "gezielte Suche mit Claude Opus 5.6 (nur diese Runde)")
         if (laufende[runde.sitzung] !== runde) return@withContext
         val hinweis = de.frank.jarvis.faehigkeit.NadelSuche.HINWEIS
         val art = de.frank.jarvis.faehigkeit.AstraPflicht.ART
@@ -1051,7 +1051,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             synchronized(runde.erledigt) { runde.erledigt.any { e -> de.frank.jarvis.agent.Taetigkeit.UEBERGABE_TITEL.any(e::startsWith) } } -> de.frank.jarvis.agent.Taetigkeit.Ende.UEBERGEBEN
             else -> de.frank.jarvis.agent.Taetigkeit.Ende.FERTIG
         })
-        // Hat die Runde nur eine Auswahlkarte gestellt (Opus 5.5 / Sol 6.2 usw.), ist die Karte die Antwort: keine freie Rückfrage des
+        // Hat die Runde nur eine Auswahlkarte gestellt (Opus 5.6 / Sol 6.2 usw.), ist die Karte die Antwort: keine freie Rückfrage des
         // Modells daneben. Vorgelesen wird nur ihr fester Wortlaut; nach einem schnellen Tipp nichts (leer) bzw. nur eine Folgefrage. Hat die Runde
         // daneben noch etwas anderes erledigt (Timer, Aufgabe …), bleibt die Antwort des Modells stehen.
         val nurAuftrag = synchronized(runde.erledigt) { runde.erledigt.all { it.startsWith(de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.WERKZEUG_TITEL) } }
@@ -1497,7 +1497,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Drucker-Skill „Abschicken“: Fotos und Beschreibung gehen als neuer Programmierauftrag direkt an den CAD Skill im CLI
-     * ([cli] codex = Sol 6.2 im Codex CLI, sonst Opus 5.5 in Claude Code). Neues Gespräch wie beim Programmierknopf, aber gleich gesendet.
+     * ([cli] codex = Sol 6.2 im Codex CLI, sonst Opus 5.6 in Claude Code). Neues Gespräch wie beim Programmierknopf, aber gleich gesendet.
      * Liefert das Gespräch der Sitzung (für spätere Ergänzungen), leer, wenn der Auftrag nur im Eingabefeld bereitsteht; null = nichts geschehen.
      */
     fun druckerAbschicken(text: String, dateien: List<java.io.File>, cli: String): String? {
@@ -1793,8 +1793,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val programmiererLeuchtet: Boolean get() = programmiererAktiv || programmierVorwahlOffen
 
     /**
-     * Programmierbutton (Schwebesymbol und Plus-Menü): öffnet die Modellwahl und setzt gleich den Einstieg mit Opus 5.5 ein; wählt Frank
-     * nichts, gilt Opus 5.5 (Frank, 21.11.2026), ein Knopf ersetzt den Einstieg. Erneutes Antippen schließt die Wahl bzw. nimmt den Einstieg heraus.
+     * Programmierbutton (Schwebesymbol und Plus-Menü): öffnet die Modellwahl und setzt gleich den Einstieg mit Opus 5.6 ein; wählt Frank
+     * nichts, gilt Opus 5.6 (Frank, 21.11.2026), ein Knopf ersetzt den Einstieg. Erneutes Antippen schließt die Wahl bzw. nimmt den Einstieg heraus.
      */
     fun programmiererTippen() {
         if (programmierVorwahlOffen) {
@@ -1822,8 +1822,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (sitzungId == null) sitzungProgrammierung = false
     }
 
-    /** Einstieg ohne Wahl: der erste Favorit (hervorgehoben); unbelegt Opus 5.5 in Claude Code. */
-    // Antigravity braucht die Review-Wahl vor dem Absenden (nur per Knopf): Ein solcher erster Favorit gilt deshalb nicht still, es bleibt Opus 5.5.
+    /** Einstieg ohne Wahl: der erste Favorit (hervorgehoben); unbelegt Opus 5.6 in Claude Code. */
+    // Antigravity braucht die Review-Wahl vor dem Absenden (nur per Knopf): Ein solcher erster Favorit gilt deshalb nicht still, es bleibt Opus 5.6.
     private fun standardEinstieg() = favoritenBelegung[0]?.takeUnless { ProgrammiererVorlage.reviewVorwahl(it.cli) }
         ?.let { ProgrammiererVorlage.vorspannFrei(it) } ?: ProgrammiererVorlage.STANDARD_EINSTIEG
 
@@ -1883,7 +1883,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var fehlerAuftragSetzt = false
 
     /**
-     * Tipp auf eine Fehlerbenachrichtigung: Startbildschirm, neues Gespräch, Eingabeblase offen mit Einstieg Opus 5.5 in Claude Code
+     * Tipp auf eine Fehlerbenachrichtigung: Startbildschirm, neues Gespräch, Eingabeblase offen mit Einstieg Opus 5.6 in Claude Code
      * (Programmierknopf leuchtet, keine Modellfrage) und dem Auftrag darunter. Nichts wird gesendet. Läuft gerade eine Aufnahme
      * (auch mitgenommen), ihre Mitschrift, ein Sprachgespräch oder ein Vorlesen, wartet die Vorbereitung ohne jeden Eingriff, bis es still
      * ist. [kennung] stammt aus der Meldung; der Text liegt app-privat, eine unbekannte Kennung bewirkt nichts.
@@ -1921,7 +1921,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Drucker-Skill: Übergabe einer Version an den Programmierer über den gewohnten Weg. Neues Gespräch, Einstieg wie beim
-     * Programmierknopf (Opus 5.5 in Claude Code), Auftragstext und die Dateien als Anhänge. Nichts wird gesendet; Frank ergänzt und sendet.
+     * Programmierknopf (Opus 5.6 in Claude Code), Auftragstext und die Dateien als Anhänge. Nichts wird gesendet; Frank ergänzt und sendet.
      * false, solange eine Aufnahme, ein Sprachgespräch oder Vorlesen läuft.
      */
     fun cadAnProgrammierer(text: String, dateien: List<java.io.File>): Boolean {
@@ -4252,7 +4252,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Jede offene Auswahlkarte (Opus 5.5 / Sol 6.2 usw.) des offenen Gesprächs steht im Chat, mit Knöpfen: Fehlt sie dort, weil
+     * Jede offene Auswahlkarte (Opus 5.6 / Sol 6.2 usw.) des offenen Gesprächs steht im Chat, mit Knöpfen: Fehlt sie dort, weil
      * die Zustellung sie verlor (Neustart durch ein Update, ein Speicherstand überholte die Datei), trägt die App sie nach.
      * Damit gehört das Gespräch zugleich unter „Programmierung“.
      */
@@ -4324,7 +4324,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Laufende Sprachwahlen; der Gesprächsmodus wartet darauf wie auf eine Antwort. */
     private var sprachWahlen by mutableStateOf(0)
 
-    /** Knopf „Opus 5.5“ oder „Sol 6.2“ vor einem Programmierauftrag am Rechner: startet ihn mit diesem Modell. */
+    /** Knopf „Opus 5.6“ oder „Sol 6.2“ vor einem Programmierauftrag am Rechner: startet ihn mit diesem Modell. */
     // Auch „Codex CLI“/„OpenCode CLI“ und „Ja“/„Nein“ zum Review: [modell] ist der Wert des getippten Knopfs.
     fun programmierModell(wahlId: String, modell: String) {
         // Liest Jarvis gerade die Frage dieser Auswahl vor, ist sie mit dem Tipp beantwortet.

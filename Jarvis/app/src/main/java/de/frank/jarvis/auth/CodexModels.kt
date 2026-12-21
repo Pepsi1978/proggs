@@ -9,9 +9,9 @@ enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbi
     SOL("GPT-6.2 Sol", "gpt-6.2-sol"),
     LUNA("GPT-6 Luna", "gpt-6-luna"),
     TERRA("GPT-6.1 Terra", "gpt-6.1-terra"),
-    OPUS("Claude Opus 5.5", "claude-opus-5-5", KiAnbieter.ANTHROPIC),
+    OPUS("Claude Opus 5.6", "claude-opus-5-6", KiAnbieter.ANTHROPIC),
     FABLE("Claude Fable 5.2", "claude-fable-5-2", KiAnbieter.ANTHROPIC),
-    SONNET("Claude Sonnet 5.5", "claude-sonnet-5-5", KiAnbieter.ANTHROPIC),
+    SONNET("Claude Sonnet 5.6", "claude-sonnet-5-6", KiAnbieter.ANTHROPIC),
     HAIKU("Claude Haiku 5.5", "claude-haiku-5-5", KiAnbieter.ANTHROPIC),
     ;
 
@@ -34,6 +34,9 @@ enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbi
             "gpt-6.1-sol", "gpt-6-sol" -> SOL.apiId
             "gpt-6-astra", "gpt-6.2-astra" -> ASTRA.apiId
             "claude-fable-5", "claude-fable-5-1" -> FABLE.apiId
+            // Claude Opus/Sonnet 5.6 ersetzen 5.5 (21.12.2026); die Enum-Namen OPUS und SONNET bleiben, damit eine gespeicherte Wahl mitwandert.
+            "claude-opus-5-5" -> OPUS.apiId
+            "claude-sonnet-5-5" -> SONNET.apiId
             else -> id
         }
 
@@ -41,6 +44,8 @@ enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbi
             it.label.equals(value.trim(), ignoreCase = true) || it.apiId.equals(value.trim(), ignoreCase = true)
         } ?: when {
             value.contains("fable", ignoreCase = true) -> FABLE
+            value.contains("opus", ignoreCase = true) -> OPUS
+            value.contains("sonnet", ignoreCase = true) -> SONNET
             value.contains("sol", ignoreCase = true) -> SOL
             value.contains("luna", ignoreCase = true) -> LUNA
             value.contains("astra", ignoreCase = true) -> ASTRA

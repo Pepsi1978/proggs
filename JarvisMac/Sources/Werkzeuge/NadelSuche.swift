@@ -1,7 +1,7 @@
 import Foundation
 
 /// „Nadel im Heuhaufen“ (Franks Auftrag vom 12.12.2026, Handy `faehigkeit/NadelSuche.kt` 1.8.1066–1.8.1067, Windows `NadelSuche.cs`):
-/// Verlangt Frank, in einem großen Bestand etwas ganz Bestimmtes zu finden, führt Claude Opus 5.5 die Suche, nur für diese eine Runde
+/// Verlangt Frank, in einem großen Bestand etwas ganz Bestimmtes zu finden, führt Claude Opus 5.6 die Suche, nur für diese eine Runde
 /// (die Modellwahl in den Einstellungen bleibt). Das Chat-Modell erkennt den Wunsch in natürlicher Sprache und ruft `werkzeug` vor jedem
 /// Suchzugriff auf; Jarvis wiederholt die Frage dann mit Opus (vom Server bestätigt, ohne Ersatzmodell), auch wenn Opus schon gewählt ist.
 /// Fehlt Opus oder das nötige Suchwerkzeug, meldet Jarvis das, statt still mit einem anderen Modell zu suchen. Astra-Pflicht (Video, Suno,
@@ -10,7 +10,7 @@ import Foundation
 /// ChatGPT-Websuche, also mit einem anderen Modell: Sie ist in der gezielten Suche gesperrt.
 enum NadelSuche {
     static let werkzeug = "gezielte_suche"
-    static let hinweis = "Für diese Suche wähle ich Claude Opus 5.5, weil es besonders gut darin ist, die Nadel im Heuhaufen zu finden."
+    static let hinweis = "Für diese Suche wähle ich Claude Opus 5.6, weil es besonders gut darin ist, die Nadel im Heuhaufen zu finden."
 
     /// Wie Opus sucht und antwortet (geht mit dem Neustart und mit der Bestätigung des Werkzeugs an Opus).
     static let regeln = "Führe die Suche selbst mit den vorhandenen Jarvis-Werkzeugen (deine eingebaute Websuche, web_seite_lesen, repo_lesen, ablage_lesen, mail_lesen, gedaechtnis_suchen …). " +
@@ -18,7 +18,7 @@ enum NadelSuche {
         "Frank verlangt hier ausdrücklich überprüfbare Fundstellen: Antworte getrennt nach „Gefunden“ (mit Link, Dokument und Seite oder Repo-Pfad), " +
         "„Vermutung“ (als solche gekennzeichnet) und „Nicht gefunden“ (was du durchsucht hast). Erfinde keine Fundstelle."
 
-    private static let bestaetigt = "Bestätigt: Diese gezielte Suche läuft mit Claude Opus 5.5, Frank sieht den Hinweis schon. Suche jetzt. "
+    private static let bestaetigt = "Bestätigt: Diese gezielte Suche läuft mit Claude Opus 5.6, Frank sieht den Hinweis schon. Suche jetzt. "
 
     /// web_suche des Handys sucht über die ChatGPT-Websuche, also mit einem anderen Modell.
     private static let handyWebsuche = "web_suche"
@@ -77,7 +77,7 @@ enum NadelSuche {
         func vorWerkzeug(_ name: String) async -> String? {
             if name == NadelSuche.werkzeug { return nil }
             let (gesperrt, aktiv) = sperre.withLock { (_gesperrt, _aktiv) }
-            if gesperrt { return "Abgelehnt, nichts ausgeführt: Diese gezielte Suche führt nur Claude Opus 5.5. Rufe keine weiteren Werkzeuge auf." }
+            if gesperrt { return "Abgelehnt, nichts ausgeführt: Diese gezielte Suche führt nur Claude Opus 5.6. Rufe keine weiteren Werkzeuge auf." }
             if aktiv && name == NadelSuche.handyWebsuche {
                 return "Abgelehnt, nichts ausgeführt: web_suche des Handys sucht mit einem anderen Modell. Nutze für diese gezielte Suche deine eingebaute Websuche."
             }
@@ -89,10 +89,10 @@ enum NadelSuche {
     /// Was für `bestand` fehlt, für Frank in einem Satz; nil = Opus und das Suchwerkzeug sind da.
     static func fehlendes(bestand: String, anthropicSchluessel: Bool, websuche: Bool) -> String? {
         if !anthropicSchluessel {
-            return "Für diese gezielte Suche bräuchte ich Claude Opus 5.5, aber in Jarvis ist kein Anthropic-API-Schlüssel eingetragen (Einstellungen → Jarvis' Kopf). Ich habe deshalb nicht gesucht und kein anderes Modell genommen."
+            return "Für diese gezielte Suche bräuchte ich Claude Opus 5.6, aber in Jarvis ist kein Anthropic-API-Schlüssel eingetragen (Einstellungen → Jarvis' Kopf). Ich habe deshalb nicht gesucht und kein anderes Modell genommen."
         }
         if istWeb(bestand) && !websuche {
-            return "Für die gezielte Websuche mit Claude Opus 5.5 fehlt hier die eingebaute Websuche; die Websuche des Handys würde mit einem anderen Modell suchen. Ich habe deshalb nicht gesucht."
+            return "Für die gezielte Websuche mit Claude Opus 5.6 fehlt hier die eingebaute Websuche; die Websuche des Handys würde mit einem anderen Modell suchen. Ich habe deshalb nicht gesucht."
         }
         return nil
     }
@@ -105,7 +105,7 @@ enum NadelSuche {
     /// Hinweis an Opus beim Neustart.
     static func auftrag(ziel: String, bestand: String) -> String {
         let b = bestand.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\n\n(Gezielte Suche, Nadel im Heuhaufen: Jarvis hat dich, Claude Opus 5.5, für diese Suche gewählt; Frank sieht das schon. " +
+        return "\n\n(Gezielte Suche, Nadel im Heuhaufen: Jarvis hat dich, Claude Opus 5.6, für diese Suche gewählt; Frank sieht das schon. " +
             "Suchziel laut erster Einschätzung: \(String(ziel.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))). " +
             "Bestand: \(String((b.isEmpty ? "nicht genannt" : b).prefix(60))). \(regeln))"
     }
@@ -113,7 +113,7 @@ enum NadelSuche {
     /// Das Werkzeug: Annahme, Bestätigung oder ehrliche Absage.
     static func pruefen(ziel: String, bestand: String, anthropicSchluessel: Bool) async -> WerkzeugErgebnis {
         guard let lauf = Lauf.aktuell else {
-            return WerkzeugErgebnis(text: "Die gezielte Suche mit Claude Opus 5.5 gibt es nur im Jarvis-Chat und Sprachgespräch.", fehler: true)
+            return WerkzeugErgebnis(text: "Die gezielte Suche mit Claude Opus 5.6 gibt es nur im Jarvis-Chat und Sprachgespräch.", fehler: true)
         }
         if ziel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return WerkzeugErgebnis(text: "Kein Suchziel: Frag Frank gezielt, was genau gefunden werden soll, statt zu suchen.", fehler: true)
@@ -129,15 +129,15 @@ enum NadelSuche {
             return WerkzeugErgebnis(text: bestaetigt + regeln)
         }
         lauf.anfordern(ziel: ziel, bestand: bestand)
-        return WerkzeugErgebnis(text: "Angenommen, noch nichts gesucht: Jarvis führt diese Suche gleich automatisch mit Claude Opus 5.5. " +
-            "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu Claude Opus 5.5.“")
+        return WerkzeugErgebnis(text: "Angenommen, noch nichts gesucht: Jarvis führt diese Suche gleich automatisch mit Claude Opus 5.6. " +
+            "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu Claude Opus 5.6.“")
     }
 
     /// Das Werkzeug im Jarvis-Chat und Sprachgespräch (nicht im Agentenkanal, nicht in Helfern, nicht bei Programmieraufträgen).
     static var alle: [LokalesWerkzeug] {
         [LokalesWerkzeug(definition: WerkzeugDefinition(name: werkzeug, beschreibung:
             "Jarvis: Vor einer gezielten Suche nach etwas ganz Bestimmtem in einem großen Bestand (Nadel im Heuhaufen) zuerst und allein aufrufen, vor jedem Suchzugriff. " +
-            "Jarvis führt die Suche dann mit Claude Opus 5.5 (nur für diese Suche). Nicht für gewöhnliche Webfragen, Zusammenfassungen oder kleines Nachschlagen. " +
+            "Jarvis führt die Suche dann mit Claude Opus 5.6 (nur für diese Suche). Nicht für gewöhnliche Webfragen, Zusammenfassungen oder kleines Nachschlagen. " +
             "Ohne konkretes Suchziel nicht aufrufen, sondern Frank gezielt fragen. " +
             "Verlangt Frank, in einem großen Bestand etwas ganz Bestimmtes zu finden (exakter Originalbeleg im Web, eine bestimmte Passage in vielen oder langen Dokumenten, " +
             "ein konkreter Eintrag in einer umfangreichen Ablage, eine bestimmte Stelle im Repository), rufst du \(werkzeug) zuerst und allein auf, vor jedem Suchwerkzeug. " +

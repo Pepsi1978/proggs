@@ -105,7 +105,7 @@ public static class ProgrammierVorspann
 
     public static readonly IReadOnlyList<Modell> Modelle = new[]
     {
-        new Modell("Opus 5.5", new() { ["modell"] = "opus" }, MitStandard(new() { ["modell"] = "claude-opus-5-5[1m]", ["cli"] = "claude" }), new[] { "claude" }),
+        new Modell("Opus 5.6", new() { ["modell"] = "opus" }, MitStandard(new() { ["modell"] = "claude-opus-5-6[1m]", ["cli"] = "claude" }), new[] { "claude" }),
         new Modell("Sol 6.2", new() { ["modell"] = "sol" }, MitStandard(new() { ["modell"] = "gpt-6.2-sol", ["anbieter"] = "openai", ["cli"] = "codex" }), new[] { "codex", "opencode" }),
         new Modell("GPT-6.3 Astra", MitStandard(new() { ["modell"] = "GPT-6.3 Astra", ["cli"] = "opencode" }),
             MitStandard(new() { ["modell"] = "gpt-6.3-astra", ["anbieter"] = "openai", ["cli"] = "opencode" }), new[] { "opencode", "codex" }),

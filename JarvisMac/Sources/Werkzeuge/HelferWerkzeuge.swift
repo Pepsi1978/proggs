@@ -152,9 +152,9 @@ enum HelferWerkzeuge {
             guard tagesZaehlerErhoehen() else { return WerkzeugErgebnis(text: "Heute wurden schon \(tagesGrenze) Helfer direkt am Mac beauftragt; das ist die Grenze.", fehler: true) }
             guard let start = MacWerkzeuge.alle.first(where: { $0.definition.name == "openlauncher_sitzung" }) else { return WerkzeugErgebnis(text: "OpenLauncher-Weg fehlt.", fehler: true) }
             let text = auftrag(aufgabe: aufgabe, faehigkeit: faehigkeit, kennung: kennung, schluessel: neuerBauSchluessel(kennung: kennung), modell: modell, effort: effort)
-            let e = await start.ausfuehren(["auftrag": text, "name": "Jarvis: Helfer", "cli": "claude", "modell": "claude-opus-5-5[1m]", "profil": "minimal", "modus": "schnell", "effort": "high"])
+            let e = await start.ausfuehren(["auftrag": text, "name": "Jarvis: Helfer", "cli": "claude", "modell": "claude-opus-5-6[1m]", "profil": "minimal", "modus": "schnell", "effort": "high"])
             if e.fehler { return e }
-            return WerkzeugErgebnis(text: "Das Handy ist nicht erreichbar, deshalb läuft der Helferbau direkt am Mac mit Claude Opus 5.5. Fertig ist er erst, wenn er nach bestandener Prüfung im Katalog als bereit steht (mac_helfer_suchen).")
+            return WerkzeugErgebnis(text: "Das Handy ist nicht erreichbar, deshalb läuft der Helferbau direkt am Mac mit Claude Opus 5.6. Fertig ist er erst, wenn er nach bestandener Prüfung im Katalog als bereit steht (mac_helfer_suchen).")
         },
     ]
 }
