@@ -1,56 +1,54 @@
-#!/bin/bash
-# Pre-push hook: automatic fetch + rebase before push
-# Prevents push rejections when other CLIs (Codex, Gemini) pushed in the meantime
+#!/bin/sh
+# Pre-push hook: automatic fetch + rebase BEFORE push
+# Prevents push rejections when other CLIs (Codex, Gemini, macOS) pushed in the meantime.
+# Single source: claude-code-setup/hooks/pre-push-fetch-rebase.sh, copied to .git/hooks/pre-push by
+# setup-windows.ps1 and setup-macos.sh — reinstall after every clone.
 #
-# Installation:
-#   cp claude-code-setup/hooks/pre-push-fetch-rebase.sh .git/hooks/pre-push
-#   chmod +x .git/hooks/pre-push
+# Rebases only when the push carries HEAD itself. Tools that push a detached commit (ledgers written with
+# commit-tree, e.g. the Flaschenhals-Konsolidierer) never touch the work tree; a rebase there is useless and
+# blocked every such push while unrelated files were unmerged. Never rebases over unresolved conflicts and
+# only pops a stash it created itself (a failed stash used to pop someone else's older stash).
 
 REMOTE="$1"
+EINGABE=$(cat)
+HEAD_SHA=$(git rev-parse HEAD 2>/dev/null) || HEAD_SHA="-"
 
-# Only for pushes to origin
-if [ "$REMOTE" != "origin" ]; then
-    exit 0
+case "$EINGABE" in
+    *" $HEAD_SHA "*) PUSHT_HEAD=1 ;;
+    *) PUSHT_HEAD=0 ;;
+esac
+
+if [ "$PUSHT_HEAD" = 1 ] && { [ "$REMOTE" = "origin" ] || [ -z "$REMOTE" ]; }; then
+    if [ -n "$(git ls-files -u 2>/dev/null)" ]; then
+        echo "[pre-push] Ungelöste Konflikte im Arbeitsbaum — kein automatisches Rebase."
+    elif git fetch origin 2>/dev/null; then
+        REMOTE_MAIN=$(git rev-parse origin/main 2>/dev/null) || true
+        BASE=$(git merge-base HEAD origin/main 2>/dev/null) || true
+        if [ -n "$REMOTE_MAIN" ] && [ -n "$BASE" ] && [ "$BASE" != "$REMOTE_MAIN" ]; then
+            echo "[pre-push] Behind origin/main — rebasing..."
+            DIRTY=0
+            if ! git diff --quiet 2>/dev/null || ! git diff --cached --quiet 2>/dev/null; then
+                if git stash --quiet 2>/dev/null; then
+                    DIRTY=1
+                else
+                    echo "[pre-push] ERROR: Stash fehlgeschlagen — Push abgebrochen."
+                    exit 1
+                fi
+            fi
+            if git rebase origin/main --quiet 2>/dev/null; then
+                echo "[pre-push] Rebase successful."
+            else
+                echo "[pre-push] ERROR: Rebase conflict! Push aborted."
+                echo "[pre-push] Fix manually: git rebase --abort && git fetch origin && git rebase origin/main"
+                git rebase --abort 2>/dev/null
+                [ "$DIRTY" -eq 1 ] && git stash pop --quiet 2>/dev/null
+                exit 1
+            fi
+            [ "$DIRTY" -eq 1 ] && git stash pop --quiet 2>/dev/null
+        fi
+    fi
 fi
 
-echo "[pre-push] Syncing with origin/main..."
-
-# Fetch latest
-if ! git fetch origin 2>/dev/null; then
-    echo "[pre-push] Warning: fetch failed, continuing with push."
-    exit 0
-fi
-
-# Check if rebase is needed
-REMOTE_MAIN=$(git rev-parse origin/main 2>/dev/null) || exit 0
-BASE=$(git merge-base HEAD origin/main 2>/dev/null) || exit 0
-
-if [ "$BASE" = "$REMOTE_MAIN" ]; then
-    echo "[pre-push] Already up-to-date."
-    exit 0
-fi
-
-echo "[pre-push] Behind origin/main — rebasing..."
-
-# Stash dirty changes (e.g. Whiteboard auto-updates)
-DIRTY=0
-if ! git diff --quiet 2>/dev/null || ! git diff --cached --quiet 2>/dev/null; then
-    git stash --quiet 2>/dev/null
-    DIRTY=1
-fi
-
-# Rebase
-if git rebase origin/main --quiet 2>/dev/null; then
-    echo "[pre-push] Rebase successful."
-else
-    echo "[pre-push] ERROR: Rebase conflict! Push aborted."
-    echo "[pre-push] Fix manually: git rebase --abort && git fetch origin && git rebase origin/main"
-    git rebase --abort 2>/dev/null
-    [ "$DIRTY" -eq 1 ] && git stash pop --quiet 2>/dev/null
-    exit 1
-fi
-
-# Restore stashed changes
-[ "$DIRTY" -eq 1 ] && git stash pop --quiet 2>/dev/null
-
-exit 0
+# Git LFS pre-push check (reads the same ref lines from stdin)
+command -v git-lfs >/dev/null 2>&1 || { printf >&2 "\n%s\n\n" "This repository is configured for Git LFS but 'git-lfs' was not found on your path."; exit 2; }
+if [ -n "$EINGABE" ]; then printf '%s\n' "$EINGABE"; fi | git lfs pre-push "$@"
