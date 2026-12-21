@@ -18,6 +18,7 @@
     {"versionCode": 29, "versionName": "0.6.24", "stand": "30.10.2026, 19:33 Uhr", "notiz": "Im Automatikmodus wechselt die App abends am Ende der Dämmerung auf dunkel und morgens bei Sonnenaufgang auf hell, passend für Neuenhagen bei Berlin."},
     {"versionCode": 30, "versionName": "0.6.25", "stand": "03.11.2026, 16:39 Uhr", "notiz": "Der Automatikmodus schaltet früher um: abends schon bei Sonnenuntergang in den Dunkelmodus und morgens schon mit Beginn der Morgendämmerung in den Hellmodus."},
     {"versionCode": 31, "versionName": "0.6.26", "stand": "18.11.2026, 08:45 Uhr", "notiz": "Die OpenAI-Modellwahl bietet jetzt die neuen Modelle GPT-6.2 Sol und GPT-6.2 Astra statt GPT-6.1 Sol und GPT-6 Astra; gespeicherte Auswahlen wechseln automatisch mit."},
-    {"versionCode": 32, "versionName": "0.6.27", "stand": "16.12.2026, 16:22 Uhr", "notiz": "Die KI-Auswahl nutzt jetzt Claude Fable 5.2 und GPT-6.3 Astra; eine gespeicherte ältere Wahl zieht automatisch mit."}
+    {"versionCode": 32, "versionName": "0.6.27", "stand": "16.12.2026, 16:22 Uhr", "notiz": "Die KI-Auswahl nutzt jetzt Claude Fable 5.2 und GPT-6.3 Astra; eine gespeicherte ältere Wahl zieht automatisch mit."},
+    {"versionCode": 33, "versionName": "0.6.28", "stand": "21.12.2026, 21:26 Uhr", "notiz": "Claude Opus 5.6 und Claude Sonnet 5.6 ersetzen 5.5 in der Modellwahl; eine gespeicherte alte Wahl wechselt automatisch."}
 ]
 }
