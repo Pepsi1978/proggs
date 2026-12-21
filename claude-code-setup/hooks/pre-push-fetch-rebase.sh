@@ -13,7 +13,10 @@ REMOTE="$1"
 EINGABE=$(cat)
 HEAD_SHA=$(git rev-parse HEAD 2>/dev/null) || HEAD_SHA="-"
 
+# Empty stdin: git already knows the push is non-fast-forward (origin/main fetched earlier) and leaves the ref
+# out — that is the classic "behind" case of a normal push, so it counts as a HEAD push.
 case "$EINGABE" in
+    "") PUSHT_HEAD=1 ;;
     *" $HEAD_SHA "*) PUSHT_HEAD=1 ;;
     *) PUSHT_HEAD=0 ;;
 esac
@@ -36,7 +39,10 @@ if [ "$PUSHT_HEAD" = 1 ] && { [ "$REMOTE" = "origin" ] || [ -z "$REMOTE" ]; }; t
                 fi
             fi
             if git rebase origin/main --quiet 2>/dev/null; then
-                echo "[pre-push] Rebase successful."
+                [ "$DIRTY" -eq 1 ] && git stash pop --quiet 2>/dev/null
+                # Git fixed the pushed SHAs before this hook ran: the old commits would be rejected anyway.
+                echo "[pre-push] Rebase erfolgreich — dieser Push trägt noch den alten Stand. Bitte jetzt erneut pushen."
+                exit 1
             else
                 echo "[pre-push] ERROR: Rebase conflict! Push aborted."
                 echo "[pre-push] Fix manually: git rebase --abort && git fetch origin && git rebase origin/main"
@@ -44,7 +50,6 @@ if [ "$PUSHT_HEAD" = 1 ] && { [ "$REMOTE" = "origin" ] || [ -z "$REMOTE" ]; }; t
                 [ "$DIRTY" -eq 1 ] && git stash pop --quiet 2>/dev/null
                 exit 1
             fi
-            [ "$DIRTY" -eq 1 ] && git stash pop --quiet 2>/dev/null
         fi
     fi
 fi
