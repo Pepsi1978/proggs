@@ -16,7 +16,7 @@ os.environ["FLASCHENHALS_SIM"] = str(SIM)
 os.environ["FLASCHENHALS_HOST"] = "testrechner"
 MODELS = SIM / "models.json"
 MODELS.write_text(json.dumps([{"ProviderId": "anthropic", "Models": [
-    {"Slug": "claude-opus-5-5[1m]", "DisplayName": "Claude Opus 5.5", "IsHidden": False},
+    {"Slug": "claude-opus-5-6[1m]", "DisplayName": "Claude Opus 5.6", "IsHidden": False},
     {"Slug": "claude-opus-6[1m]", "DisplayName": "Claude Opus 6", "IsHidden": True},
     {"Slug": "claude-fable-5-2[1m]", "DisplayName": "Claude Fable 5.2", "IsHidden": False}]}]), encoding="utf-8")
 os.environ["FLASCHENHALS_MODELS"] = str(MODELS)
@@ -75,7 +75,7 @@ class Konsolidierer(unittest.TestCase):
         d = self.lauf("starten")
         g = d["gestartet"]
         self.assertTrue(g["ok"])
-        self.assertEqual(g["modell"], "claude-opus-5-5[1m]")  # Opus 6 ist ausgeblendet
+        self.assertEqual(g["modell"], "claude-opus-5-6[1m]")  # Opus 6 ist ausgeblendet
         self.assertEqual((g["profil"], g["modus"], g["effort"]), ("minimal", "schnell", "max"))
         text = Path(g["auftrag"]).read_text(encoding="utf-8")
         self.assertIn("REVIEW: Ja, sehr ausführlich", text)
@@ -209,7 +209,7 @@ class Konsolidierer(unittest.TestCase):
         try:
             MODELS.write_text(json.dumps([{"ProviderId": "anthropic", "Models": [
                 {"Slug": "claude-opus-4-20250514", "IsHidden": False},
-                {"Slug": "claude-opus-5-5[1m]", "IsHidden": False},
+                {"Slug": "claude-opus-5-6[1m]", "IsHidden": False},
                 {"Slug": "claude-opus-6[1m]", "IsHidden": False}]},
                 {"ProviderId": "openrouter", "Models": [{"Slug": "anthropic/claude-opus-9", "IsHidden": False}]}]), encoding="utf-8")
             self.assertEqual(fk.sitzungs_modell(), "claude-opus-6[1m]")

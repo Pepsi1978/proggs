@@ -15,7 +15,7 @@ SIM = Path(tempfile.mkdtemp(prefix="uzopt-test-"))
 os.environ["UZOPT_SIM"] = str(SIM)
 os.environ.pop("UZOPT_HOST", None)
 MODELS = SIM / "models.json"
-MODELS.write_text(json.dumps([{"ProviderId": "anthropic", "Models": [{"Slug": "claude-opus-5-5[1m]", "IsHidden": False}]}]), encoding="utf-8")
+MODELS.write_text(json.dumps([{"ProviderId": "anthropic", "Models": [{"Slug": "claude-opus-5-6[1m]", "IsHidden": False}]}]), encoding="utf-8")
 os.environ["UZOPT_MODELS"] = str(MODELS)
 os.environ["UZOPT_JSON"] = str(SIM / "ausgabe.json")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -64,7 +64,7 @@ class Optimierer(unittest.TestCase):
         self.assertEqual((uz.stand_lesen()["status"], uz.stand_lesen()["host"]), ("in_arbeit", "Power-PC"))
 
     def test_auftrag_ist_vollstaendig_ersetzt(self):
-        self.assertNotIn("{{", uz.auftrag_text("claude-opus-5-5[1m]", {}))
+        self.assertNotIn("{{", uz.auftrag_text("claude-opus-5-6[1m]", {}))
 
 
 if __name__ == "__main__":

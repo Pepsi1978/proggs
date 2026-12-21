@@ -51,7 +51,7 @@
     "profil": "minimal",
     "modus": "schnell",
     "effort": "high",
-    "ersatzModell": "claude-opus-5-5[1m]"
+    "ersatzModell": "claude-opus-5-6[1m]"
   },
   "vorbildCommits": {
     "text": "GPT-6.2 Astra -> GPT-6.3 Astra",

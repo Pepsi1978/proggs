@@ -45,7 +45,7 @@ MODELS_JSON = "OpenLauncher/models.json"
 SIM = os.environ.get("UZPORT_SIM") or ""
 IST_WINDOWS = os.name == "nt"
 OHNE_FENSTER = 0x08000000 if IST_WINDOWS else 0
-ERSATZ_MODELL = "claude-opus-5-5[1m]"
+ERSATZ_MODELL = "claude-opus-5-6[1m]"
 K = json.loads((HIER / "konfig.json").read_text(encoding="utf-8"))
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 # Port-Commits und frühere Gleichstand-Commits zählen nie als neue Funktion der Quelle.

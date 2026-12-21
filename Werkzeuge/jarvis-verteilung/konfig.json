@@ -40,7 +40,7 @@
   "launcher": {
     "profil": "minimal",
     "modus": "normal",
-    "modell": "claude-opus-5-5[1m]",
+    "modell": "claude-opus-5-6[1m]",
     "effort": "high"
   }
 }
