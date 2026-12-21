@@ -1,0 +1,29 @@
+{
+ "anspruch": "4c2fa423c999",
+ "anbieter": "anthropic",
+ "anbieterName": "Anthropic",
+ "familie": "opus",
+ "familienName": "Claude Opus",
+ "eingebaut": "5.5",
+ "version": "5.6",
+ "alt": [
+  "claude-opus-5-5[1m]"
+ ],
+ "alteNamen": [
+  "Claude Opus 5.5"
+ ],
+ "aeltere": [],
+ "neu": "claude-opus-5-6",
+ "name": "Claude Opus 5.6",
+ "quellen": [
+  "OpenRouter: anthropic/claude-opus-5.6",
+  "models.dev anthropic: claude-opus-5-6"
+ ],
+ "status": "in_arbeit",
+ "bestaetigt": false,
+ "host": "MacBook-Air-von-Frank",
+ "zeit": "2026-12-21T21:18:51+01:00",
+ "versuch": 1,
+ "modell": "claude-opus-5-5[1m]",
+ "manuell": true
+}
