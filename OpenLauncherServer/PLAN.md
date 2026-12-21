@@ -66,7 +66,7 @@ Handy (Jarvis) ── POST /geraet/pc-auftrag ──► Relay ◄── Long-Pol
 5. **OpenLauncher Server portiert die Logik, nicht die Oberfläche.** Kern in Python: Profil → `CLAUDE_CONFIG_DIR`, Modus →
    aktive `CLAUDE.md`/`AGENTS.md`, Modell, Effort und CLI → Startbefehl. Gelesen werden dieselben Dateien wie am Mac:
    `models.json`, `model-defaults.json`, `WorkModes/*.md`. Vorlage ist `OpenLauncherService.swift`, Skripte in bash.
-6. **Standards wie auf Mac und Windows:** Opus 5.5 · Minimal · Schnellmodus · High, bei OpenAI GPT 6.2 Sol · Minimal ·
+6. **Standards wie auf Mac und Windows:** Opus 5.6 · Minimal · Schnellmodus · High, bei OpenAI GPT 6.2 Sol · Minimal ·
    Schnellmodus · High. Neu ist nur, dass Sol und das Katalog-Angebot auch auf dem Server laufen.
 7. **Eigener Profilsatz `Profiles/ClaudeCodeServer/`** mit eigenen Regeln: Installation über GitHub Actions statt adb,
    kein Emulator, keine Updateskripte. Merkmal `JARVIS_SERVER=1` steuert Skills wie `apk-update-cloud`. Nicht

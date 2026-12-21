@@ -488,7 +488,7 @@ async function ladeKatalog() {
     if (m.gruppe !== gruppe) { gruppe = m.gruppe; ort = document.createElement("optgroup"); ort.label = gruppe; s.append(ort); }
     const o = element("option", "", m.name); o.value = String(i); ort.append(o);
   });
-  const opus = angebot.modelle.findIndex((m) => m.slug.startsWith("claude-opus-5-5"));
+  const opus = angebot.modelle.findIndex((m) => m.slug.startsWith("claude-opus-5-6"));
   if (opus >= 0) s.value = String(opus);
   modellGewaehlt();
 }

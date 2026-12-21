@@ -4,7 +4,7 @@ Liest dieselben Dateien wie Mac und Windows (models.json, model-defaults.json, P
 CLI in einer eigenen tmux-Sitzung. Vorlage: OpenLauncherMac/OpenLauncher/Services/OpenLauncherService.swift und
 InstructionProfileService.swift. Benutzt von der Brücke (bruecke/server_bruecke.py) und der Konsole (web/app.py).
 
-Aufruf von Hand: python3 launcher.py starten --cli claude --modell 'claude-opus-5-5[1m]'
+Aufruf von Hand: python3 launcher.py starten --cli claude --modell 'claude-opus-5-6[1m]'
 """
 from __future__ import annotations
 
@@ -881,7 +881,7 @@ def main() -> int:
     unter = teil.add_subparsers(dest="aktion", required=True)
     s = unter.add_parser("starten")
     s.add_argument("--cli", default="claude")
-    s.add_argument("--modell", default="claude-opus-5-5[1m]")
+    s.add_argument("--modell", default="claude-opus-5-6[1m]")
     s.add_argument("--anbieter", default="")
     s.add_argument("--effort", default="high")
     s.add_argument("--profil", default="minimal")
@@ -893,7 +893,9 @@ def main() -> int:
     z.add_argument("name")
     a = teil.parse_args()
     if a.aktion == "starten":
-        print(starten(a.cli, a.modell, a.anbieter, a.effort, a.profil, a.modus))
+        # Opus/Sonnet 5.6 ersetzen 5.5 (21.12.2026): eine alte Kennung startet mit dem Nachfolger.
+        modell = a.modell.replace("claude-opus-5-5", "claude-opus-5-6").replace("claude-sonnet-5-5", "claude-sonnet-5-6")
+        print(starten(a.cli, modell, a.anbieter, a.effort, a.profil, a.modus))
     elif a.aktion == "liste":
         print(json.dumps(sitzungen(), ensure_ascii=False, indent=1))
     elif a.aktion == "browser":

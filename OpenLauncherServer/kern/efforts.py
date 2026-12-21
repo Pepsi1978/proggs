@@ -1,6 +1,6 @@
 """Effort-Stufen je Modell für die Server-Konsole: dieselbe Tabelle wie Jarvis/.../faehigkeit/OpenLauncherEfforts.kt (Vorlage: OpenCodeVariantCatalog.GetLauncherLevels).
 
-Ändert sich die Tabelle dort, muss sie hier mit. Einzige Abweichung vom PC: Claude Opus 5.5 kennt Windows nur aus seinem gemerkten Stand.
+Ändert sich die Tabelle dort, muss sie hier mit. Einzige Abweichung vom PC: Claude Opus 5.6 kennt Windows nur aus seinem gemerkten Stand.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ AKTUELL = ["low", "medium", "high", "xhigh", "max", "ultra"]
 LUNA = ["low", "medium", "high", "xhigh", "max"]
 SOL_FAMILIE = {"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-5.6-terra"}
 KIMI = {"k3.1-pro", "k3.1-pro-highspeed", "k3", "k3-256k", "kimi-for-coding"}
-ANTHROPIC_FUENF = {"claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5-5", "claude-sonnet-5",
+ANTHROPIC_FUENF = {"claude-opus-5-6", "claude-opus-5", "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5-6", "claude-sonnet-5",
                    "claude-haiku-5-5", "claude-haiku-4-5"}
 NVIDIA_DENKEN = {"z-ai/glm-5.2", "minimaxai/minimax-m3", "google/gemma-4-31b-it", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "nvidia/nemotron-3-nano-30b-a3b",
                  "nvidia/llama-3.1-nemotron-ultra-253b-v1", "nvidia/llama-3.3-nemotron-super-49b-v1.5", "nvidia/llama-3.3-nemotron-super-49b-v1",
