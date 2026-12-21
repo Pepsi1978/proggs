@@ -541,6 +541,8 @@ def starten(cli: str, modell: str, anbieter: str = "", effort: str = "high", pro
             titel: str = "", prompt: str = "", nummer: str = "") -> str:
     """Startet eine CLI und liefert den Namen der tmux-Sitzung."""
     anbieter = anbieter.lower()
+    # Opus/Sonnet 5.6 ersetzen 5.5 (21.12.2026): eine alte Kennung (ältere Jarvis-Fassung, Konsole, Handaufruf) startet mit dem Nachfolger.
+    modell = modell.replace("claude-opus-5-5", "claude-opus-5-6").replace("claude-sonnet-5-5", "claude-sonnet-5-6")
     pruefe_start(cli, anbieter, profil, modus)
     if nummer and not re.fullmatch(r"[A-Za-z0-9]{1,20}", nummer):
         raise ValueError("Ungültige Auftragsnummer")
@@ -893,9 +895,7 @@ def main() -> int:
     z.add_argument("name")
     a = teil.parse_args()
     if a.aktion == "starten":
-        # Opus/Sonnet 5.6 ersetzen 5.5 (21.12.2026): eine alte Kennung startet mit dem Nachfolger.
-        modell = a.modell.replace("claude-opus-5-5", "claude-opus-5-6").replace("claude-sonnet-5-5", "claude-sonnet-5-6")
-        print(starten(a.cli, modell, a.anbieter, a.effort, a.profil, a.modus))
+        print(starten(a.cli, a.modell, a.anbieter, a.effort, a.profil, a.modus))
     elif a.aktion == "liste":
         print(json.dumps(sitzungen(), ensure_ascii=False, indent=1))
     elif a.aktion == "browser":
