@@ -5,9 +5,9 @@ enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbi
     SOL("GPT-6.2 Sol", "gpt-6.2-sol"),
     TERRA("GPT-6.1 Terra", "gpt-6.1-terra"),
     LUNA("GPT-6 Luna", "gpt-6-luna"),
-    OPUS("Claude Opus 5.5", "claude-opus-5-5", KiAnbieter.ANTHROPIC),
+    OPUS("Claude Opus 5.6", "claude-opus-5-6", KiAnbieter.ANTHROPIC),
     FABLE("Claude Fable 5.2", "claude-fable-5-2", KiAnbieter.ANTHROPIC),
-    SONNET("Claude Sonnet 5.5", "claude-sonnet-5-5", KiAnbieter.ANTHROPIC),
+    SONNET("Claude Sonnet 5.6", "claude-sonnet-5-6", KiAnbieter.ANTHROPIC),
     HAIKU("Claude Haiku 5.5", "claude-haiku-5-5", KiAnbieter.ANTHROPIC),
     ;
 
@@ -34,6 +34,8 @@ enum class CodexModel(val label: String, val apiId: String, val anbieter: KiAnbi
             "gpt-6-astra", "gpt 6 astra", "gpt-6 astra",
             "gpt-6.2-astra", "gpt 6.2 astra", "gpt-6.2 astra" -> ASTRA
             "claude-fable-5-1", "claude fable 5.1", "claude-fable-5" -> FABLE
+            "claude-opus-5-5", "claude opus 5.5" -> OPUS
+            "claude-sonnet-5-5", "claude sonnet 5.5" -> SONNET
             "gpt-5.6-luna", "gpt 5.6 luna", "gpt-5.6 luna" -> LUNA
             else -> TERRA
         }
