@@ -23,14 +23,15 @@ object ModellGehoert {
     private val WORT = Regex("[a-zäöüß]+|\\d+")
     private val KIMI_K3 = Regex("\\bk\\s*3\\b(?![.,]\\s*1)")
     private val PRO = Regex("\\bpro\\b")
-    private val OPUS_ZAHL = Regex("\\b5\\s*[.,]\\s*5\\b|fünf\\s*(punkt|komma)?\\s*fünf")
-    private val SOL_ZAHL = Regex("\\b6\\s*[.,]\\s*1\\b|sechs\\s*(punkt|komma)?\\s*eins")
+    // Opus 5.6 (früher 5.5), Sol 6.2 (früher 6.1): die gezeigte und die gewohnte Fassung gelten beide.
+    private val OPUS_ZAHL = Regex("\\b5\\s*[.,]\\s*[56]\\b|fünf\\s*(punkt|komma)?\\s*(fünf|sechs)")
+    private val SOL_ZAHL = Regex("\\b6\\s*[.,]\\s*[12]\\b|sechs\\s*(punkt|komma)?\\s*(eins|zwei)")
     private val KIMI_ZAHL = Regex("\\b3\\s*[.,]\\s*1\\b|drei\\s*(punkt|komma)?\\s*eins")
 
     /** Wörter, die eine reine Antwort begleiten dürfen (Höflichkeit, „nimm“, Versionsangaben, Herstellernamen). */
     private val FUELLWOERTER = setOf(
         "ja", "jo", "okay", "ok", "oke", "gut", "bitte", "danke", "gerne", "gern", "nimm", "nehm", "nehme", "nehmen", "mit", "das", "den", "dem",
-        "die", "der", "modell", "model", "version", "punkt", "komma", "fünf", "sechs", "eins", "drei", "vier", "pro", "k", "claude", "gpt",
+        "die", "der", "modell", "model", "version", "punkt", "komma", "fünf", "sechs", "eins", "zwei", "drei", "vier", "pro", "k", "claude", "gpt",
         "google", "kimmi", "mach", "machs", "starte", "start", "starten", "los", "wir", "ich", "es", "ist", "jetzt", "einfach", "lieber",
         "dann", "also", "mal", "will", "möchte", "hätte", "für", "auftrag", "jarvis", "hey", "hallo", "und", "im", "in", "cli", "bitteschön",
         "genau", "richtig", "klar", "sicher", "natürlich", "doch", "dafür", "nimmst", "nimmt", "verwende", "verwenden", "benutze", "benutzen",

@@ -56,7 +56,9 @@ object OpenLauncherKatalog {
                 "claude-sonnet-5-5[1m]" -> "claude-sonnet-5-6[1m]"
                 else -> f.slug
             }
-            val m = modelle.firstOrNull { it.slug == slug && it.anbieterName == f.anbieter } ?: return null
+            // Fehlt der Nachfolger noch im Angebot, gilt die gespeicherte alte Kennung weiter.
+            val m = modelle.firstOrNull { it.slug == slug && it.anbieterName == f.anbieter }
+                ?: modelle.firstOrNull { it.slug == f.slug && it.anbieterName == f.anbieter } ?: return null
             val stufen = efforts(m)
             val effort = if (f.effort == ProgrammiererVorlage.OHNE_EFFORT) "".takeIf { stufen.isEmpty() } else stufen.firstOrNull { OpenLauncherEfforts.name(it) == f.effort }
             val profil = OpenLauncherEfforts.PROFILE.firstOrNull { it.name == f.profil }?.wert
@@ -68,8 +70,14 @@ object OpenLauncherKatalog {
     }
 
     /** Modelle, die Jarvis nicht mehr anbietet, auch wenn OpenLauncher sie noch führt: GPT-6.2 Astra ist durch 6.3 ersetzt (Frank, 11.12.2026), Claude Opus/Sonnet 5.5 durch 5.6 (21.12.2026). */
-    private val ERSETZT = setOf("openai/gpt-6.2-astra", "anthropic/claude-opus-5-5[1m]", "anthropic/claude-sonnet-5-5[1m]")
-    private fun ersetzt(anbieter: String, slug: String) = "${anbieter.lowercase(Locale.ROOT)}/${slug.lowercase(Locale.ROOT)}" in ERSETZT
+    // Ausgeblendet wird ein altes Modell nur, wenn sein Nachfolger im Angebot steht (sonst fehlte Opus, solange OpenLauncher noch 5.5 führt).
+    private val ERSETZT = mapOf(
+        "openai/gpt-6.2-astra" to "openai/gpt-6.3-astra",
+        "anthropic/claude-opus-5-5[1m]" to "anthropic/claude-opus-5-6[1m]",
+        "anthropic/claude-sonnet-5-5[1m]" to "anthropic/claude-sonnet-5-6[1m]",
+    )
+    private fun schluessel(anbieter: String, slug: String) = "${anbieter.lowercase(Locale.ROOT)}/${slug.lowercase(Locale.ROOT)}"
+    private fun ersetzt(anbieter: String, slug: String, vorhanden: Set<String>) = ERSETZT[schluessel(anbieter, slug)]?.let { it in vorhanden } == true
 
     /** Die Gruppen in Franks Reihenfolge: Anthropic, OpenAI, Moonshot, Google, danach die übrigen wie im OpenLauncher. */
     fun sortiert(gruppen: List<Gruppe>) =
@@ -181,6 +189,10 @@ object OpenLauncherKatalog {
             obj?.keys()?.asSequence()?.firstOrNull { it.equals(id, true) }?.let { obj.lies(it) }
         val gruppenFolge = anordnung?.optJSONArray("Gruppen")?.let { a -> (0 until a.length()).map { a.optString(it).lowercase(Locale.ROOT) } }.orEmpty()
         val liste = mutableListOf<Gruppe>()
+        val vorhanden = (0 until gruppen.length()).flatMap { g ->
+            val m = gruppen.optJSONObject(g)?.optJSONArray("Models") ?: return@flatMap emptyList()
+            (0 until m.length()).mapNotNull { i -> m.optJSONObject(i)?.let { schluessel(it.optString("ProviderId"), it.optString("Slug")) } }
+        }.toSet()
         for (g in 0 until gruppen.length()) {
             val gruppe = gruppen.optJSONObject(g) ?: continue
             val modelle = gruppe.optJSONArray("Models") ?: continue
@@ -192,7 +204,7 @@ object OpenLauncherKatalog {
                 val m = modelle.optJSONObject(i) ?: continue
                 val anbieter = m.optString("ProviderId")
                 val slug = m.optString("Slug")
-                if (anbieter.isBlank() || slug.isBlank() || ersetzt(anbieter, slug)) continue
+                if (anbieter.isBlank() || slug.isBlank() || ersetzt(anbieter, slug, vorhanden)) continue
                 // Doppelte Slugs oder Gruppen ließen das Raster der Auswahl abstürzen.
                 alle.getOrPut(slug.lowercase(Locale.ROOT)) {
                     Modell(anbieter, slug, m.optString("DisplayName").ifBlank { slug }, m.optString("ProviderName").ifBlank { anbieter }) to m.optBoolean("IsHidden")
@@ -210,7 +222,7 @@ object OpenLauncherKatalog {
                     val e = eintraege.optJSONObject(i) ?: continue
                     val slug = e.optString("Slug")
                     val schluessel = slug.lowercase(Locale.ROOT)
-                    if (slug.isBlank() || ersetzt(gruppenAnbieter, slug) || !bekannt.add(schluessel)) continue
+                    if (slug.isBlank() || ersetzt(gruppenAnbieter, slug, vorhanden) || !bekannt.add(schluessel)) continue
                     val name = e.optString("Name")
                     val modell = alle[schluessel]?.first
                         ?: if (e.optBoolean("Eigen") && gruppenAnbieter.isNotBlank()) Modell(gruppenAnbieter, slug, name.ifBlank { slug }, gruppenAnbieterName) else null

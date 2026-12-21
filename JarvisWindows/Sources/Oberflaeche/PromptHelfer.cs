@@ -119,6 +119,8 @@ public static class ProgrammierVorspann
     /// <summary>Früherer Argon-Knopf (bis 23.11.2026): kein Knopf mehr, gespeicherte Prompts mit seinem Einstieg gelten weiter.</summary>
     private static readonly Modell[] AltModelle =
     {
+        // Alter Einstieg „… Modell Opus 5.5:“ (gespeicherte Prompts) startet mit Opus 5.6.
+        new Modell("Opus 5.5", new() { ["modell"] = "opus" }, MitStandard(new() { ["modell"] = "claude-opus-5-6[1m]", ["cli"] = "claude" }), new[] { "claude" }),
         new Modell("Gemini 4 Argon", MitStandard(new() { ["modell"] = "Gemini 4 Argon", ["cli"] = "antigravity" }),
             MitStandard(new() { ["modell"] = "gemini-4-argon", ["anbieter"] = "google", ["cli"] = "antigravity" }), new[] { "antigravity", "opencode" }),
     };

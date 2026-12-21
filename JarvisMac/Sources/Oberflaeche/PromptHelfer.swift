@@ -101,6 +101,8 @@ enum ProgrammierVorspann {
     ]
     /// Früherer Argon-Knopf (bis 23.11.2026): kein Knopf mehr, gespeicherte Prompts mit seinem Einstieg gelten weiter.
     private static let altModelle: [Modell] = [
+        // Alter Einstieg „… Modell Opus 5.5:“ (gespeicherte Prompts) startet mit Opus 5.6.
+        Modell("Opus 5.5", handy: ["modell": "opus"], mac: mitStandard(["modell": "claude-opus-5-6[1m]", "cli": "claude"]), clis: ["claude"]),
         Modell("Gemini 4 Argon", handy: mitStandard(["modell": "Gemini 4 Argon", "cli": "antigravity"]),
                mac: mitStandard(["modell": "gemini-4-argon", "anbieter": "google", "cli": "antigravity"]), clis: ["antigravity", "opencode"]),
     ]

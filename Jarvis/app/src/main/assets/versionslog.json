@@ -1155,6 +1155,7 @@
     {"versionCode": 1146, "versionName": "1.8.1135", "stand": "19.12.2026, 18:50 Uhr", "notiz": "Nach dem Beenden eines Claude-Gesprächs hört Jarvis nach gut einer Sekunde wieder auf „Hey Claude“ statt erst nach über zehn Sekunden."},
     {"versionCode": 1147, "versionName": "1.8.1136", "stand": "21.12.2026, 17:35 Uhr", "notiz": "Das Claude-Weckwort ist jetzt im eigenen Claude-Bereich frei festlegbar, wird mit derselben Erkennung wie Jarvis' eigene Phrase gehört und lässt sich wie bei Jarvis mit 15 Proben auf deine Stimme anlernen."},
     {"versionCode": 1148, "versionName": "1.8.1137", "stand": "21.12.2026, 17:42 Uhr", "notiz": "Das Claude-Anlernen endet sauber, wenn Claude ausgeschaltet wird, ein zweiter knapper Claude-Ruf zählt wieder als Nachdruck, eine neue Claude-Phrase verlangt neues Anlernen und Überschneidungen mit dem Jarvis-Wort werden abgelehnt."},
-    {"versionCode": 1149, "versionName": "1.8.1138", "stand": "21.12.2026, 21:22 Uhr", "notiz": "Claude Opus 5.6 und Claude Sonnet 5.6 ersetzen 5.5 in allen Modellauswahlen, auch beim Programmierknopf; eine gespeicherte alte Wahl wechselt automatisch."}
+    {"versionCode": 1149, "versionName": "1.8.1138", "stand": "21.12.2026, 21:22 Uhr", "notiz": "Claude Opus 5.6 und Claude Sonnet 5.6 ersetzen 5.5 in allen Modellauswahlen, auch beim Programmierknopf; eine gespeicherte alte Wahl wechselt automatisch."},
+    {"versionCode": 1150, "versionName": "1.8.1139", "stand": "21.12.2026, 21:28 Uhr", "notiz": "Opus bleibt in der OpenLauncher-Auswahl, bis der Rechner Opus 5.6 kennt, und gesprochene Versionsnummern wie „5.6“ werden bei der Modellwahl erkannt."}
 ]
 }
