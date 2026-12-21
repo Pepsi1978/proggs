@@ -6,9 +6,9 @@ enum class CodexModel(val apiId: String, private val anzeige: String? = null) {
     TERRA("gpt-5.6-terra"),
     LUNA("gpt-6-luna"),
     // Claude-Modelle laufen über einen eigenen Anthropic-API-Schlüssel (wie in Jarvis).
-    OPUS("claude-opus-5-5", "Claude Opus 5.5"),
+    OPUS("claude-opus-5-6", "Claude Opus 5.6"),
     FABLE("claude-fable-5-2", "Claude Fable 5.2"),
-    SONNET("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+    SONNET("claude-sonnet-5-6", "Claude Sonnet 5.6"),
     HAIKU("claude-haiku-5-5", "Claude Haiku 5.5");
 
     val istAnthropic: Boolean get() = anzeige != null
@@ -23,6 +23,8 @@ enum class CodexModel(val apiId: String, private val anzeige: String? = null) {
     companion object {
         fun fromApiId(value: String?): CodexModel = entries.firstOrNull { it.apiId == value } ?: when {
             value?.contains("fable", ignoreCase = true) == true -> FABLE
+            value?.contains("opus", ignoreCase = true) == true -> OPUS
+            value?.contains("sonnet", ignoreCase = true) == true -> SONNET
             value?.contains("sol", ignoreCase = true) == true -> SOL
             value?.contains("luna", ignoreCase = true) == true -> LUNA
             value?.contains("astra", ignoreCase = true) == true -> ASTRA
