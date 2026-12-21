@@ -3,7 +3,7 @@ import Network
 
 /// Failed CHECKS (a card's version query, single, via „Alle prüfen“ or in the start check) go to a
 /// Claude Code session automatically -- the same start path as the update failures
-/// (`ClaudeUebergabe.sitzungStarten`: OpenLauncher, Opus 5.5, profile minimal).
+/// (`ClaudeUebergabe.sitzungStarten`: OpenLauncher, Opus 5.6, profile minimal).
 ///
 /// Collected instead of one start each: every failure enters a queue; 20 seconds after the last new
 /// failure, and only once no batch operation runs, ONE session starts for all of them.

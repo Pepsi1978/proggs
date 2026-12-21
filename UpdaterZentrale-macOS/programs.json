@@ -120,7 +120,7 @@
       "neuStartenNachUpdate": false,
       "ausblendenWennFehlt": true,
       "akzent": "#CB3837",
-      "hinweis": "Ein offenes Update startet eine OpenLauncher-Sitzung (Opus 5.5, minimal, Schnellmodus, high), die die neue Version mit dem Mac-Fix verschmilzt und baut (build-install-macos-tuifix.sh). Die Karte bestätigt es, sobald die neue Version aktiv ist.",
+      "hinweis": "Ein offenes Update startet eine OpenLauncher-Sitzung (Opus 5.6, minimal, Schnellmodus, high), die die neue Version mit dem Mac-Fix verschmilzt und baut (build-install-macos-tuifix.sh). Die Karte bestätigt es, sobald die neue Version aktiv ist.",
       "uebernahmeText": "Eine OpenLauncher-Sitzung baut die neue Version mit dem Mac-Fix. Sobald sie aktiv ist, bestätigt die nächste Prüfung das Update – laufende OpenCode-Sitzungen behalten bis dahin die alte Version.",
       "dauerSchaetzungSekunden": 30,
       "parallel": true

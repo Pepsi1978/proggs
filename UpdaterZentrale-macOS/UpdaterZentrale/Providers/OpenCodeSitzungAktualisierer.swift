@@ -7,7 +7,7 @@ import Foundation
 ///
 /// Das Bauskript bricht ab, sobald die Patches nicht mehr auf den neuen Quellstand passen -- sie
 /// anzupassen ist Arbeit fuer ein CLI. Ein offenes Update startet deshalb eine OpenLauncher-Sitzung
-/// (Opus 5.5, Profil minimal, Schnellmodus, Effort high) ueber den fensterlosen Einstieg des
+/// (Opus 5.6, Profil minimal, Schnellmodus, Effort high) ueber den fensterlosen Einstieg des
 /// Launchers (--jarvis-auftrag), mit dem Auftrag als erster Nachricht.
 ///
 /// Die Karte steht danach auf "Sitzung baut" (ausstehend); die naechste Pruefung bestaetigt das
@@ -17,7 +17,7 @@ struct OpenCodeSitzungAktualisierer: Aktualisierer {
 
     static let profil = "minimal"
     static let modus = "schnell"
-    static let modell = "claude-opus-5-5[1m]"
+    static let modell = "claude-opus-5-6[1m]"
     static let effort = "high"
     static let sitzungsName = "Updater-Zentrale: OpenCode-Update"
 
@@ -125,7 +125,7 @@ struct OpenCodeSitzungAktualisierer: Aktualisierer {
         Self.startMerken(version)
         protokoll.berichte("Sitzung gestartet, Auftrag: " + datei)
         return PruefErgebnis(zustand: .fertig,
-                             meldung: "OpenLauncher-Sitzung gestartet (Opus 5.5, minimal, Schnellmodus, high): sie baut \(version) "
+                             meldung: "OpenLauncher-Sitzung gestartet (Opus 5.6, minimal, Schnellmodus, high): sie baut \(version) "
                                     + "mit dem Mac-Fix. Die Karte bestätigt das Update, sobald die neue Version aktiv ist.",
                              erstNachNeustart: true)
     }

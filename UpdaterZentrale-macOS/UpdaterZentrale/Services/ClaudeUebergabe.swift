@@ -1,7 +1,7 @@
 import Foundation
 
 /// Uebergibt einen gescheiterten Lauf oder ein ganzes anstehendes Update an eine neue
-/// Claude-Code-Sitzung im Terminal: Opus 5.5, Profil minimal, Schnellmodus, Effort high. Nutzt
+/// Claude-Code-Sitzung im Terminal: Opus 5.6, Profil minimal, Schnellmodus, Effort high. Nutzt
 /// denselben OpenLauncher-Start wie die OpenCode-Sitzungskarte (--jarvis-auftrag, Exit-Code
 /// geprueft), mit dem Auftrag als erster Nachricht. Port von Services/ClaudeUebergabe.cs.
 enum ClaudeUebergabe {

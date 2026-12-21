@@ -128,7 +128,7 @@ final class ProgrammKarteView: KartenView {
             ("Ausblenden", #selector(fehlerQuittierenGeklickt))
         ])
         claudeSchalter = fehlerSchalter[1]
-        claudeSchalter?.toolTip = "Startet eine neue Claude-Code-Sitzung (Opus 5.5, Minimal, Schnellmodus, Effort High) "
+        claudeSchalter?.toolTip = "Startet eine neue Claude-Code-Sitzung (Opus 5.6, Minimal, Schnellmodus, Effort High) "
                                 + "mit Problem und Protokoll, um es zu analysieren und zu lösen"
 
         let mitte = NSStackView(views: [
@@ -154,7 +154,7 @@ final class ProgrammKarteView: KartenView {
         abbrechenSchalter.isHidden = true
         cliSchalter.target = self
         cliSchalter.action = #selector(cliGeklickt)
-        cliSchalter.toolTip = "Startet über den OpenLauncher eine neue Claude-Code-Sitzung (Opus 5.5, Minimal, Schnellmodus, Effort High), "
+        cliSchalter.toolTip = "Startet über den OpenLauncher eine neue Claude-Code-Sitzung (Opus 5.6, Minimal, Schnellmodus, Effort High), "
                             + "die dieses Update als Auftrag vollständig ausführt"
         pruefenSchalter.target = self
         pruefenSchalter.action = #selector(pruefenGeklickt)
