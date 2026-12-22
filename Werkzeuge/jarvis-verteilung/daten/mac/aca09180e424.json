@@ -5,9 +5,10 @@
  "quellen": [
   "windows"
  ],
- "status": "in_arbeit",
+ "status": "freigegeben",
+ "grund": "",
+ "review": "ok",
+ "tests": "ok",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-22T18:54:07+01:00",
- "versuch": 1
+ "zeit": "2026-12-22T19:29:31+01:00"
 }
