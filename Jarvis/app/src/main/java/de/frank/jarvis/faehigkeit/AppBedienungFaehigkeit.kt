@@ -181,7 +181,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 "Beispiele: „Ja, starte die Fernwartung“ → ja. „Nein, jetzt nicht“ auf diese Frage → nein. „Was wartet gerade am Mac?“ → lesen.",
             schema = schema(
                 "aktion" to text("Was geschehen soll.", listOf("lesen", "ja", "nein")),
-                "rechner" to text("Welcher Rechner, nur bei mehreren offenen Rückfragen.", de.frank.jarvis.fernsteuerung.Fernziel.entries.map { it.name.lowercase(Locale.ROOT) }),
+                "rechner" to text("Welcher Rechner, nur bei mehreren offenen Rückfragen (windows = HP-Laptop).", de.frank.jarvis.fernsteuerung.Fernziel.entries.map { it.name.lowercase(Locale.ROOT) }),
                 pflicht = listOf("aktion"),
             ),
             nurLesen = false,

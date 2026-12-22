@@ -1161,6 +1161,7 @@
     {"versionCode": 1152, "versionName": "1.8.1141", "stand": "22.12.2026, 13:03 Uhr", "notiz": "Tippst du bei der Fernwartungsfrage auf Ja oder Nein, hört Jarvis sofort auf, sie vorzulesen."},
     {"versionCode": 1153, "versionName": "1.8.1142", "stand": "22.12.2026, 13:07 Uhr", "notiz": "„Kimi Flash“ wird auch undeutlich gesprochen als Kimi K3.2 Flash erkannt und startet nie mehr versehentlich Kimi K3.1 Pro oder Opus."},
     {"versionCode": 1154, "versionName": "1.8.1143", "stand": "22.12.2026, 13:51 Uhr", "notiz": "Drucker-Skill: Modell, Maße und Druckdaten stehen oben, Schätzungen mit „passt“ übernehmen, feste Ansichten, „In PrusaSlicer öffnen“ vom Handy, Abschicken auch vom Tablet und immer mit Opus 5.6."},
-    {"versionCode": 1155, "versionName": "1.8.1144", "stand": "22.12.2026, 14:10 Uhr", "notiz": "Die Fernwartungsfrage verstummt bei Ja auf Handy und Tablet, ein Nein stoppt auch eine schon startende Fernwartung, Auf- und Zuklappen verliert dein Ja nicht mehr, und du kannst sie per Sprache beantworten."}
+    {"versionCode": 1155, "versionName": "1.8.1144", "stand": "22.12.2026, 14:10 Uhr", "notiz": "Die Fernwartungsfrage verstummt bei Ja auf Handy und Tablet, ein Nein stoppt auch eine schon startende Fernwartung, Auf- und Zuklappen verliert dein Ja nicht mehr, und du kannst sie per Sprache beantworten."},
+    {"versionCode": 1156, "versionName": "1.8.1145", "stand": "22.12.2026, 14:12 Uhr", "notiz": "Löst ein anderes Vorlesen eine Ansage ab, spricht es sofort wieder in seiner eigenen Lautstärke."}
 ]
 }

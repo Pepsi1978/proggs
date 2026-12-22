@@ -133,8 +133,9 @@ object Ansage {
                             // Die Frist darf nicht enden, während die eigene Stimme danach ohne Lautstärkeschutz weiterläuft.
                             if (ende == null) { if (vorleser.stand.value.quelle == quelle) vorleser.stopp() }
                             // Hat sich eine Antwort angehängt (sprichDanach), gehört ihr schon der Stand, diese Stimme spricht aber noch: bis zu
-                            // ihrem wirklichen Ende warten, sonst erreichte Franks Ja oder Nein sie nicht mehr.
-                            else if (withTimeoutOrNull(hoechstens) { lauf?.join(); true } == null) lauf?.cancel()
+                            // ihrem wirklichen Ende warten, sonst erreichte Franks Ja oder Nein sie nicht mehr. Hat ein anderes Vorlesen sie
+                            // abgelöst, ist ihr Lauf schon abgebrochen: nicht warten, sonst spräche das neue mit ihrer Lautstärke.
+                            else if (lauf?.isActive == true && withTimeoutOrNull(hoechstens) { lauf?.join(); true } == null) lauf?.cancel()
                         }
                     } catch (abbruch: kotlinx.coroutines.CancellationException) {
                         // Erst verstummen, dann stellt mitLautstaerke den Tonweg zurück.
