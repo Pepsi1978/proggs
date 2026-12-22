@@ -1,0 +1,13 @@
+{
+ "quelle": "9e440869bb22e421e1be07c9d0d3e6ca1dbb7430",
+ "plattform": "windows",
+ "titel": "Jarvis: nachtrags-schutzregel entfernen: angesagte oder zugestimmte nachträge gehen auch über claude und chatgpt mit auftrag_id ohne ablehnung raus (1.8.1095)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "ziel": "power",
+ "zeit": "2026-12-22T12:18:11+01:00",
+ "versuch": 1
+}
