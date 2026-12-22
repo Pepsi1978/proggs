@@ -1823,6 +1823,26 @@
       "pruefung": "Nach 10 Sitzungen kein solcher Fehler -> wirkt. Entfernt Frank die Hüllen, ist die Ursache weg -> überholt.",
       "ruecknahme": "Abschnitt '## Bug 4: PowerShell-Skript mit `git` aus Git Bash gestartet' aus agenten-shell-aliase.md entfernen.",
       "kosten": "drei Zeilen in einer Bedarfsdatei"
+    },
+    {
+      "id": "M95",
+      "titel": "jarvis-install.sh: Pflicht-Teil auch ohne unzip (Git Bash) aus der APK holen",
+      "datum": "2026-12-22T14:56",
+      "status": "aktiv",
+      "plattform": [
+        "windows"
+      ],
+      "beleg": "Sitzung 850cd816: Sammelinstallation mit Jarvis aus Git Bash endete nach vollem Upload (150 MB) mit INSTALL_FAILED_MISSING_SPLIT, zweiter Lauf nötig (~2 min). Git Bash hat kein unzip, das Skript hielt das still für „APK ohne Teil“.",
+      "ort": [
+        "Werkzeuge/jarvis-install/jarvis-install.sh"
+      ],
+      "werkzeug": "Bash|PowerShell",
+      "aufruf_regex": "jarvis-install\\.sh",
+      "fehler_regex": "Jarvis: nicht installiert \\([^\\n]*INSTALL_FAILED_MISSING_SPLIT",
+      "auch_ohne_fehlerstatus": true,
+      "pruefung": "Nach 10 Sitzungen kein solcher Fehler -> wirkt.",
+      "ruecknahme": "Funktion teil_holen in jarvis-install.sh durch die direkten unzip-Aufrufe ersetzen.",
+      "kosten": "keine"
     }
   ]
 }

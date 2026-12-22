@@ -51,6 +51,24 @@ WLAN_SKRIPT="$WERKZEUGE/adb-wlan/adb-wlan.sh"
 # Delta-Übertragung: nur geänderte Einträge durch den Tunnel, Rest aus der installierten APK am Handy.
 source "$WERKZEUGE/apk-delta/delta-push.sh"
 
+# Pflicht-Teil aus der APK ($1) nach $2 holen. Rückgabe 3 = APK enthält ihn nicht. Git Bash hat kein unzip: dann Python.
+teil_holen() {
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -l "$1" "$TEIL_IM_APK" >/dev/null 2>&1 || return 3
+    unzip -p "$1" "$TEIL_IM_APK" > "$2"
+    return
+  fi
+  local py; for py in python3 python; do
+    "$py" -c 'import zipfile' >/dev/null 2>&1 || continue
+    "$py" -c 'import sys,zipfile
+z=zipfile.ZipFile(sys.argv[1])
+if sys.argv[2] not in z.namelist(): sys.exit(3)
+open(sys.argv[3],"wb").write(z.read(sys.argv[2]))' "$1" "$TEIL_IM_APK" "$2"
+    return
+  done
+  return 1
+}
+
 ende() { echo "JARVIS_INSTALL_STATUS=$1${2:+ ($2)}"; [ "$1" = fehler ] && exit 1; exit 0; }
 
 ARG_I=(); GERAET=""; ZIEL=handy
@@ -279,12 +297,16 @@ bereite_vor() {
   fi
   groesse=$(wc -c < "$apk" | tr -d ' ')
   # Ältere Jarvis-APKs haben den Teil noch nicht und brauchen ihn auch nicht.
-  if [ "$paket" = "$JARVIS" ] && unzip -l "$apk" "$TEIL_IM_APK" >/dev/null 2>&1; then
+  if [ "$paket" = "$JARVIS" ]; then
     teil=$(mktemp) || { GRUND="Keine Temp-Datei für den Pflicht-Teil"; return 1; }
     command -v cygpath >/dev/null 2>&1 && teil="$(cygpath -m "$teil")"
     TEIL_I[$i]="$teil"
-    unzip -p "$apk" "$TEIL_IM_APK" > "$teil" || { GRUND="Pflicht-Teil ließ sich nicht aus der APK holen"; return 1; }
-    teil_groesse=$(wc -c < "$teil" | tr -d ' ')
+    teil_holen "$apk" "$teil"
+    case $? in
+      0) teil_groesse=$(wc -c < "$teil" | tr -d ' ') ;;
+      3) rm -f "$teil"; teil=""; TEIL_I[$i]="" ;;
+      *) GRUND="Pflicht-Teil ließ sich nicht aus der APK holen"; return 1 ;;
+    esac
   fi
   ausgabe=$(handy pm install-create -r -S "$(( groesse + teil_groesse ))")
   sitzung=$(echo "$ausgabe" | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')
