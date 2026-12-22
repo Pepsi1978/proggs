@@ -15,7 +15,8 @@ Folge: Sperren gegen Selbsttreffer (M2 Kill-Schutz, M34 Warteschleife) sind nur 
 ## Gesichert (nicht erneut prüfen)
 
 - Ein Vordergrundbefehl wird nach 60 s in den Hintergrund verschoben, nicht abgebrochen (Server 19.11., echter Gradle-Bau).
-- Bau-Wächter: Heredocs an python/node/cat, Commit-Texte und Suchmuster sind Daten; Heredocs an bash/pwsh werden geprüft; Schalter
+- Bau-Wächter: Heredocs an python/node/cat, Commit-Texte und Suchmuster sind Daten (nur die Bump-Prüfung liest Python-Heredocs weiter, sie
+  können den Versionslog schreiben, M5); Heredocs an bash/pwsh werden geprüft; Schalter
   mit Wert (`pkill -u jarvis -f X`) werden übersprungen; adb-Pfad in Anführungszeichen wird erkannt. Windows 22.12.: 13 von 13
   Eingaben richtig (pwsh-Heredoc mit Stop-Process blockt, Python-Heredoc mit Kill- oder adb-Text frei).
 - Lauf-Wächter: CPU als Zuwachs je Prozess, zsh-Hülle zählt nicht, adb-Schritte = ÜBERTRÄGT, flock-Warten (Server) und
@@ -30,7 +31,7 @@ Folge: Sperren gegen Selbsttreffer (M2 Kill-Schutz, M34 Warteschleife) sind nur 
 
 - eintrag.py schreibt nicht atomar: Das Fenster ist winzig, und `os.replace` scheitert unter Windows an einer offenen Datei.
 - `update-launcher.sh; open -a OpenLauncher` bleibt frei: Ein echter Skriptaufruf gibt den ganzen Befehl frei, unter Windows genauso.
-- M42 behält den Stichtag 12.11.2026 (jüngste Teil-Ausnahme). Ein späterer Stichtag unterschätzte die Wirkung höchstens.
+- Stichtag eines Sammeleintrags = jüngste gemessene Teilmaßnahme (M42: 23.11.2026). Später unterschätzt er die Wirkung höchstens.
 - `sleep` in einer Warteschleife heißt WARTET (Regel 24); endlose Prozess-Warteschleifen deckt M34 ab.
 - Regel 24 nennt noch „auf dem Server Gradle mit run_in_background“: spart 60 s Warten, ist aber keine Pflicht mehr.
 

@@ -211,7 +211,7 @@ def arbeitssitzung(pfad):
 UEBERSPRUNGEN = 0
 
 
-def abgeschlossene(n):
+def abgeschlossene(n, leer_erlaubt=False):
     """Die n juengsten abgeschlossenen Arbeitssitzungen (>= 15 min unveraendert, > 20 kB)."""
     global UEBERSPRUNGEN
     jetzt = time.time()
@@ -224,7 +224,7 @@ def abgeschlossene(n):
             erg.append(p)
         else:
             UEBERSPRUNGEN += 1
-    if not erg:
+    if not erg and not leer_erlaubt:
         sys.exit("Keine abgeschlossene Arbeitssitzung gefunden (alle < 15 min alt, leer oder Konsolidierung).")
     return erg
 
@@ -303,8 +303,25 @@ def ergebnis_eintragen(a, b, t):
     a["fehlerroh"] = a["roh"] if a["fehler"] else ""
 
 
-HINTERGRUND = re.compile(r"ID: (\w+)\)?\. Output is being written to")
+HINTERGRUND = re.compile(r"ID: (\w+)\b[^\n]*?Output is being written to")
 ENDE_FEHLER = re.compile(r"\[exited with code [1-9]\d*\]")
+
+
+def hintergrund_fehler(start, txt):
+    flach = re.sub(r"\s+", " ", txt)
+    start.update(fehler=True, fehlertext=flach[-120:], fehlertext_lang=flach[-600:], fehlerklasse="Hintergrundlauf: " + fehlerklasse(txt[-600:]),
+                 fehlerroh=start.get("roh") or txt, nur_status=bool(re.search(r"^Minute \d+ · |^Background command", txt.strip())))
+
+
+def meldungen(pfad):
+    """Abschlussmeldungen gescheiterter Hintergrundläufe {tool_use_id: Text}: Deren Ausgabedatei liest oft niemand."""
+    erg = {}
+    with open(pfad, encoding="utf-8", errors="replace") as f:
+        for l in f:
+            if "<task-notification>" in l and "<status>failed" in l:
+                for k, t in re.findall(r"<tool-use-id>(\w+)</tool-use-id>.*?<status>failed</status>.*?<summary>(.*?)</summary>", l):
+                    erg[k] = t.replace('\\"', '"')
+    return erg
 
 
 def hintergrund_zuordnen(alle):
@@ -312,15 +329,18 @@ def hintergrund_zuordnen(alle):
     gehört zum ursprünglichen Befehl (22.12.2026: roter Gradle-Bau wegen doppelter versionCode fehlte so bei M7)."""
     laeufe = {}
     for a in alle:
-        for kennung, start in laeufe.items():
-            if kennung + ".output" in json.dumps(a["eingabe"], ensure_ascii=False):
-                txt = a.get("roh") or ""
-                start["roh"] = (start.get("roh") or "")[:20000] + "\n" + txt
-                if ENDE_FEHLER.search(txt) and not start["fehler"]:
-                    start.update(fehler=True, fehlertext=re.sub(r"\s+", " ", txt)[-120:], fehlertext_lang=re.sub(r"\s+", " ", txt)[-600:],
-                                 fehlerklasse="Hintergrundlauf: " + fehlerklasse(txt[-600:]))
-                if start["fehler"]:
-                    start["fehlerroh"] = start["roh"]
+        eingabe = json.dumps(a["eingabe"], ensure_ascii=False)
+        genannt = [start for kennung, start in laeufe.items() if kennung + ".output" in eingabe]
+        for start in genannt:
+            txt = a.get("roh") or ""
+            start["roh"] = (start.get("roh") or "")[:20000] + "\n" + txt
+            # Zwei Ausgabedateien in einem Befehl: Welcher Lauf scheiterte, ist offen, also keinen Fehler setzen.
+            if ENDE_FEHLER.search(txt) and not start["fehler"] and len(genannt) == 1:
+                hintergrund_fehler(start, txt)
+            elif start.get("nur_status") and txt.strip() and "minute.py" not in eingabe:
+                hintergrund_fehler(start, txt)  # die Statuszeile von minute.py durch die echte Ausgabe ersetzen
+            if start["fehler"]:
+                start["fehlerroh"] = start["roh"]
         m = HINTERGRUND.search(a.get("roh") or "")
         if m:
             laeufe[m.group(1)] = a
@@ -435,6 +455,9 @@ def analysiere(pfad):
                         ergebnis_eintragen(a, b, t)
     alle = [aufrufe[i] for i in reihenfolge + sub_reihe]
     hintergrund_zuordnen(alle)
+    for k, t in meldungen(pfad).items():
+        if k in aufrufe and not aufrufe[k]["fehler"]:
+            hintergrund_fehler(aufrufe[k], t)
 
     lang = []
     namen = Counter()
@@ -724,16 +747,17 @@ if __name__ == "__main__":
         i += 1
     als_json = "--json" in args
     if mehrere:
-        # --diese zuerst: Fehlt die Sitzungs-ID (Codex, OpenCode), bleibt der Vergleich trotzdem nutzbar.
-        kopf = ""
-        if "--diese" in args and not als_json:
-            kopf = (bericht(analysiere(finde_datei("--diese")), top) if os.environ.get("CLAUDE_CODE_SESSION_ID")
-                    else "(Keine Sitzungs-ID in der Umgebung: nur Vergleich)") + "\n\n"
-        berichte = [analysiere(p) for p in abgeschlossene(mehrere)]
+        # Die gewünschte Sitzung (--diese oder ID) zuerst, auch bei --json. Fehlt die ID in der Umgebung (Codex, OpenCode) oder gibt es
+        # keine andere Arbeitssitzung, bleibt der jeweils andere Teil trotzdem nutzbar.
+        ziel = next((a for a in args if a not in ("--json", "--letzte")), None)
+        ohne_id = ziel == "--diese" and not os.environ.get("CLAUDE_CODE_SESSION_ID")
+        eigene = analysiere(finde_datei(ziel)) if ziel and not ohne_id else None
+        berichte = [analysiere(p) for p in abgeschlossene(mehrere, leer_erlaubt=bool(eigene)) if not eigene or p != eigene["datei"]]
         if als_json:
-            print(json.dumps(berichte, ensure_ascii=False, indent=1, default=str))
+            print(json.dumps(([eigene] if eigene else []) + berichte, ensure_ascii=False, indent=1, default=str))
             sys.exit(0)
-        txt = kopf + vergleich(berichte, top)
+        kopf = bericht(eigene, top) + "\n\n" if eigene else "(Keine Sitzungs-ID in der Umgebung: nur Vergleich)\n\n" if ohne_id else ""
+        txt = kopf + (vergleich(berichte, top) if berichte else "Kein Vergleich möglich: keine andere abgeschlossene Arbeitssitzung.")
     else:
         ziel = next((a for a in args if a != "--json"), "--letzte")
         r = analysiere(finde_datei(ziel))

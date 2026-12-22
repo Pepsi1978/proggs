@@ -5,7 +5,8 @@ Aufruf:  python -X utf8 Werkzeuge/flaschenhals-konsolidierer/pruefen.py   (Mac, 
 1. Orte: Gibt es jede Datei aus `ort`, stehen die Textanker aus `ruecknahme` noch darin?
 2. Dauerkontext: Bytes jeder MEMORY.md der Profile dieses Rechners, Länge der Skill-Beschreibung.
 3. Hook-Wartezeit: alle wartenden PreToolUse-Hooks ZUSAMMEN mit echter Eingabe. Sie laufen parallel, der langsamste bestimmt
-   die Wartezeit; einen Hook allein zu messen führte am 12.12.2026 zu einer wirkungslosen Verbesserung (M92).
+   die Wartezeit; einen Hook allein zu messen führte am 12.12.2026 zu einer wirkungslosen Verbesserung (M92). Hooks aktiver Plugins
+   fehlen hier (claude-security am 22.12.2026: ~62 ms, verlängert nichts).
 4. Maßnahmen: Sitzungen mit Treffer / Fehler / Aufrufe vor und nach dem Stichtag über alle Arbeitssitzungen dieses Rechners.
 """
 import glob
@@ -58,7 +59,8 @@ def dauerkontext():
         for p in glob.glob(os.path.join(k, "projects", "*", "memory", "MEMORY.md")):
             print(f"- {os.path.getsize(p)} B  {os.path.relpath(p, os.path.dirname(k))}")
     kopf = open(os.path.join(SKILL, "SKILL.md"), encoding="utf-8").read().split("---")[1]
-    print(f"- Skill-Beschreibung {len(re.sub(r'\s+', ' ', kopf.split('description: >')[1]).strip())} Zeichen, "
+    beschreibung = " ".join(kopf.split("description: >")[1].split())
+    print(f"- Skill-Beschreibung {len(beschreibung)} Zeichen, "
           f"SKILL.md {os.path.getsize(os.path.join(SKILL, 'SKILL.md'))} B, massnahmen.json {os.path.getsize(os.path.join(SKILL, 'massnahmen.json'))} B")
 
 
@@ -123,7 +125,7 @@ if __name__ == "__main__":
     orte(alle)
     print("\n## Dauerkontext")
     dauerkontext()
-    print("\n## Hook-Wartezeit je Shell-Aufruf (alle parallel)")
+    print("\n## Hook-Wartezeit je Shell-Aufruf (alle aus Profil und Projekt parallel, ohne Plugins)")
     hookzeit()
     print("\n## Maßnahmen (S = Sitzungen mit Treffer, F = Fehler, A = Aufrufe)")
     massnahmen(A.massnahmen())

@@ -12,7 +12,7 @@ metadata:
 
 **Ersetzskripte:** Kotlin-Dateien im Repo haben oft CRLF. Nach dem Lesen CRLF in LF umwandeln (`chr(13) + chr(10)` → `chr(10)`, nie per sed oder printf einsetzen), beim Schreiben zurückwandeln, sonst scheitert jeder mehrzeilige Treffer (Sitzung 9d83ba1b, ~2 min). Für alle Rechner: `bugs/claude-tooling/python-windows.md` §10.2.
 
-**PowerShell und deutsche Anführungszeichen:** PowerShell liest „ (U+201E) und “ (U+201C) wie ein normales doppeltes Anführungszeichen. In einem String mit `"…"` bricht deshalb der Parser ab („Unerwartetes Token“, „Fehlender Eigenschaftsname nach Verweisoperator“; Sitzung e52f3b2f, 2 Fehlschläge). In `'…'` und in Here-Strings (`@'…'@`, `@"…"@`) sind sie unkritisch, dort beendet dafür ein ’ (U+2019) den String `'…'` (22.12.2026 mit dem Parser geprüft). In Suchmustern geht auch `\u201e`.
+**PowerShell und deutsche Anführungszeichen:** PowerShell liest „ (U+201E) und “ (U+201C) wie ein normales doppeltes Anführungszeichen. In einem String mit `"…"` bricht deshalb der Parser ab („Unerwartetes Token“, „Fehlender Eigenschaftsname nach Verweisoperator“; Sitzung e52f3b2f, 2 Fehlschläge). In `'…'` und in Here-Strings (`@'…'@`, `@"…"@`) sind sie unkritisch, dort beendet dafür jedes der Zeichen ‘ ’ ‚ ‛ (U+2018 bis U+201B) den String `'…'` (22.12.2026 mit dem Parser geprüft). In Suchmustern geht auch `\u201e`.
 
 **PowerShell-Fallen (Sitzung 6fc10676, 5 Fehlschläge):** In doppelt gequoteten Strings `"$var:"` als `"${var}:"` schreiben. Hilfsfunktionen nie `R`, `H`, `r` nennen (eingebaute Aliase, `R` = Invoke-History). Text mit `$`-Zeichen (Gradle `$projectDir`) nur in `'…'` oder per Edit/Write. Mehrzeilige `.Replace()` scheitern still an CRLF: Treffer prüfen oder Edit nehmen.
 

@@ -28,11 +28,11 @@
 | 2 | Hook endet normal | Standalone-Hook IMMER mit `exit 0` beenden | §1.1 |
 | 3 | Kontext an Claude geben | Nur `hookSpecificOutput.{hookEventName,additionalContext}` | §2.1 |
 | 4 | PowerShell-JSON-Output | `ConvertTo-Json -Depth 5` (sonst flach) | §2.2 |
-| 5 | Hook tut nichts nach Edit | Session neu starten — Config ist gecacht | §4.1 |
+| 5 | Hook tut nichts nach Edit | Seit 2.1.355 lädt eine laufende Sitzung geänderte Hook-Zeilen live; greift es nicht: Session neu starten | §4.1 |
 | 6 | settings.json geaendert | Ein JSON-Fehler killt ALLE Hooks still — validieren | §3.1 |
 | 7 | stdin (Event-JSON) lesen | Robust lesen, bei leer/falsch sauber `exit 0` | §5.2 |
 | 8 | Windows: settings schreiben | UTF-8-BOM bricht Parse — BOM-frei speichern | §12.1 |
-| 9 | Windows-Hook starten | Immer `pwsh`, nie `powershell.exe` | §12.2 |
+| 9 | Windows-Hook starten | Nie `powershell.exe`. `pwsh` kostet ~270 ms je Start: für Hooks an jedem Shell-Aufruf `python` (~60 ms) oder Vorfilter (Nr. 28) | §12.2 |
 | 10 | Stop-Hook bauen | ZUERST `stop_hook_active` pruefen (sonst Endlosschleife) | §6.1 |
 | 11 | SubagentStop/Stop-Hook | Input-Guard noetig (feuert auch ohne Trigger) | §7.2 |
 | 12 | SessionStart-Hook | Kein `type:"prompt"` (kein ToolUseContext) | §8.1 |
@@ -44,13 +44,14 @@
 | 18 | Dot-sourced `.sh`-Bibliothek (hook-log/whiteboard-insert) | NIE top-level `exit` darin — killt in bash den `source`-Aufrufer (PS harmlos → Bug nur auf macOS) | §13.7 |
 | 19 | Hook gibt `hookSpecificOutput` aus | STRIKT spec-konform bauen — non-spec JSON crasht die ganze Session (TypeError, keine Recovery) | §16.1 |
 | 20 | Hook liest stdin (Security-Guard) | NIE `jq` — Control-Chars im stdin-JSON brechen jq → Guard wird STILL umgangen; `python json.loads` + fail-closed | §16.2 |
-| 21 | Tool-Hook soll im Subagent feuern | PreToolUse/PostToolUse feuern NICHT fuer Tool-Calls IN Subagents — SubagentStart/Stop nutzen | §16.3 |
+| 21 | Tool-Hook soll im Subagent feuern | Ältere Fassungen: feuert dort nicht. Seit 2.1.346 (12.12.2026) belegt: PreToolUse feuert auch für Tool-Calls in Subagents | §16.3 |
 | 22 | Windows: `.sh`-Hook-Pfad mit Leerzeichen | Pfad in settings.json `"..."` quoten + Forward-Slashes + voller Interpreter-Pfad (sonst Arg-Splitting) | §16.6 |
 | 23 | Statusline zeigt nach langer Pause falsche 5h/7d-Werte | Uralte `state/rate-limits-*.json` gewinnen das MAX. Beim LESEN Eintraege mit **abgelaufenem** 5h-Fenster verwerfen + Cleanup deterministisch per Marker statt Modulo-Lotterie | §13.8 |
 | 24 | Hook laeuft rc=0, tut aber NICHTS | `timeout` fehlt auf macOS (GNU-coreutils); `\|\| true` schluckt rc=127 → ganzer Block tot | §13.9 |
 | 25 | Log voll `ERROR … command failed at line N` | Letzter Befehl einer Funktion ist ein Test → Funktion gibt 1 zurueck; `return 0` ergaenzen | §13.10 |
 | 26 | `echo` scheitert in async SessionEnd-Hook | stdout schon zu → EPIPE ist der Normalfall; `echo … \|\| true` | §13.11 |
 | 27 | Geteilte Projekt-`settings.json`, zwei Plattformen | NIE absoluten Plattform-Pfad hart kodieren — `uname`-Weiche im `command` | §16.5 |
+| 28 | Hook an jedem Tool-Aufruf ist langsam | Alle Hooks eines Ereignisses laufen parallel, der langsamste bestimmt die Wartezeit: immer alle zusammen messen (`Werkzeuge/flaschenhals-konsolidierer/pruefen.py`). Teure Prüfung nur bei Bezug starten: `i=$(cat); case "$i" in *[Ww][Oo][Rr][Tt]*) printf '%s' "$i" \| pwsh … ;; esac` (M92) | §12.2 |
 | 28 | Hook liest stdin per `python3 - <<'EOF'` | Heredoc belegt stdin → Daten kommen NIE an, Hook waehlt still den Default; `python3 -c` nutzen | §13.12 |
 | 29 | Hook schreibt Diagnose ins Whiteboard | NIE konstanten Fehlertext — echte Fehlerart auswerten, sonst falsche Erinnerungen | §13.13 |
 
@@ -255,6 +256,8 @@ Beispiel pruefen.
 **Versionen:** per Design (Issue #22679).
 **FIX:** Session neu starten (`/clear` oder Neustart). So entsteht der Eindruck "Hook kaputt",
 obwohl er nur noch nicht geladen ist — beim Debuggen ZUERST ausschliessen.
+**Stand 22.12.2026 (2.1.355, Windows):** Geaenderte Hook-Zeilen in Profil- und Projekt-`settings.json` griffen in der laufenden
+Sitzung sofort, ohne Neustart (mit einer Sperre live geprueft).
 
 ---
 
@@ -469,6 +472,9 @@ in cp1252 (kein 3-Byte-UTF-8).
 **Versionen:** Windows.
 **FIX:** IMMER `pwsh` (PowerShell 7+), nie `powershell.exe`. Im Code `--` statt `—`. Fuer
 Umlaute `[Console]::OutputEncoding=[Text.Encoding]::UTF8`.
+**Laufzeit (22.12.2026, M92):** Ein `pwsh`-Start kostet ~270 ms, `python` ~60 ms, ein Vorfilter in der Hook-Zeile (`case` auf die
+Eingabe) ~50 ms. Zwei pwsh-Hooks an jedem Shell-Aufruf kosteten so ~18 s je Sitzung. Der Vorfilter muss eine Obermenge der
+Sperrbedingung sein (Wort in jeder Schreibweise), sonst schaltet er den Waechter stumm.
 
 ### 12.3 Inline `pwsh -Command` scheitert am Git-Bash-Quoting
 **Symptom:** Hook-Command bricht; `$_` wird von Bash vor pwsh expandiert; `C:\Users` → `C:Users`.
@@ -861,6 +867,8 @@ aber NICHT fuer Tool-Calls, die ein Subagent (Agent-Tool) intern ausfuehrt.
 **Ursache:** Tool-Hooks sind an die Haupt-Tool-Loop gebunden; Subagent-interne Tool-Calls laufen
 ausserhalb.
 **Versionen:** Issue #34692 **CLOSED NOT_PLANNED (2026-05-30)** → won't fix.
+**Ueberholt seit spaetestens 2.1.346 (12.12.2026):** PreToolUse feuert auch in Subagents: 8 Heredoc-Sperren in Subagenten-Aufrufen und
+`hook_success`-Eintraege in `subagents/*.jsonl`. Den FIX unten nur noch fuer aeltere Fassungen brauchen.
 **FIX (funktionserhaltend):** Hook-abhaengige Policy NICHT innerhalb von Subagents erwarten. Fuer
 Subagent-Kontext `SubagentStart`/`SubagentStop` nutzen; harte Policy zusaetzlich an der Stelle
 verankern, wo der Subagent gespawnt wird.

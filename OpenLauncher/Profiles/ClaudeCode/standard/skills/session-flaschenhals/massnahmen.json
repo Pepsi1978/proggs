@@ -1,5 +1,5 @@
 {
-  "hinweis": "Nur dieser Skill liest die Datei. Je Massnahme: Beleg, Ort, Pruefung (fehler_regex/aufruf_regex werden von analyse.py vorher/nachher gezaehlt), Ruecknahme. datum: ISO yyyy-MM-ddTHH:mm, Berliner Zeit (Get-Date -Format yyyy-MM-ddTHH:mm). werkzeug: ein Name, 'Bash|PowerShell' oder Liste; gilt immer, Lese-/Suchaufrufe (Read/Grep/Glob, cat/grep/sed -n) zaehlen nie; Aufrufe, die massnahmen.json oder die --json-Ausgabe anfassen, nur bei Massnahmen mit eigener aufruf_regex. Grundsatz: Praezision vor Vollstaendigkeit, im Zweifel nicht zaehlen (lieber messbar: false als eine Regex, die normale Arbeit mitzaehlt). fehler_am_aufruf: true = nur Fehler genau der Aufrufe zaehlen, die auf aufruf_regex passen (Pflicht, wenn fehler_regex eine Hook-Meldung oder eine allgemeine Meldung ist). auch_ohne_fehlerstatus: true = fehler_regex in allen Ergebnissen der auf aufruf_regex passenden Aufrufe suchen (Zeitlimit-Meldungen tragen is_error=False). messbar: false = keine automatische Bewertung, nur von Hand pruefen. plattform: Liste (windows/mac/linux, fehlt = alle). status: aktiv | wirkt | wirkungslos | ueberholt | zurueckgenommen, Text oder je Plattform {\"windows\": .., \"mac\": .., \"linux\": ..}. zusammengelegt: fruehere Einzelmassnahmen (id, datum, status, ruecknahme) eines Sammeleintrags. Ruecknahmen nennen eindeutige Textanker, nie Positionen ('letzter Absatz', 'Zeile N').",
+  "hinweis": "Nur dieser Skill liest die Datei. Je Massnahme: Beleg, Ort, Pruefung (fehler_regex/aufruf_regex werden von analyse.py vorher/nachher gezaehlt), Ruecknahme. datum: ISO yyyy-MM-ddTHH:mm, Berliner Zeit (Get-Date -Format yyyy-MM-ddTHH:mm). werkzeug: ein Name, 'Bash|PowerShell' oder Liste; gilt immer, Lese-/Suchaufrufe (Read/Grep/Glob, cat/grep/sed -n) zaehlen nie; Aufrufe, die massnahmen.json oder die --json-Ausgabe anfassen, nur bei Massnahmen mit eigener aufruf_regex und fehler_am_aufruf oder auch_ohne_fehlerstatus. Grundsatz: Praezision vor Vollstaendigkeit, im Zweifel nicht zaehlen (lieber messbar: false als eine Regex, die normale Arbeit mitzaehlt). fehler_am_aufruf: true = nur Fehler genau der Aufrufe zaehlen, die auf aufruf_regex passen (Pflicht, wenn fehler_regex eine Hook-Meldung oder eine allgemeine Meldung ist). auch_ohne_fehlerstatus: true = fehler_regex in allen Ergebnissen der auf aufruf_regex passenden Aufrufe suchen (Zeitlimit-Meldungen tragen is_error=False). messbar: false = keine automatische Bewertung, nur von Hand pruefen. plattform: Liste (windows/mac/linux, fehlt = alle). status: aktiv | wirkt | wirkungslos | ueberholt | zurueckgenommen, Text oder je Plattform {\"windows\": .., \"mac\": .., \"linux\": ..}. zusammengelegt: fruehere Einzelmassnahmen (id, datum, status, ruecknahme) eines Sammeleintrags. Ruecknahmen nennen eindeutige Textanker, nie Positionen ('letzter Absatz', 'Zeile N').",
   "massnahmen": [
     {
       "id": "M1",
@@ -56,7 +56,7 @@
     {
       "id": "M42",
       "titel": "Bump-Wächter: Fehlalarme (Bump im selben Befehl, eintrag.py, committeter Bump, git pull vor dem Bau, ganz neue App)",
-      "datum": "2026-11-12T11:14",
+      "datum": "2026-11-23T19:26",
       "status": {
         "mac": "wirkt",
         "windows": "aktiv",
@@ -137,13 +137,14 @@
         "claude-code-setup/hooks/build-ablauf-guard.py (bau_ohne_bump, SCHREIBEN, eigener_bump_ungebaut)"
       ],
       "werkzeug": "Bash|PowerShell",
-      "aufruf_regex": "(?:(WriteAllText|Set-Content|Add-Content|Out-File|sed\\s+-i|\\btee\\b|write_text|json\\.dump|>>?)[^\\n]*versionslog\\.json[\\s\\S]*gradlew|versionslog\\.json[^\\n]*(WriteAllText|Set-Content|Out-File)[\\s\\S]*gradlew)|(?:versionslog\\.json[\\s\\S]*open\\([\\s\\S]*gradlew)|(?:versionslog[\\\\/]+eintrag\\.py[\\s\\S]*gradlew)|(?:(^|[;&|\\n({]\\s*)git(\\s+-[Cc]\\s+\\S+)*\\s+pull\\b[\\s\\S]*gradlew)",
+      "aufruf_regex": "(?:(WriteAllText|Set-Content|Add-Content|Out-File|sed\\s+-i|\\btee\\b|write_text|json\\.dump|>>?)[^\\n]*versionslog\\.json[\\s\\S]*gradlew|versionslog\\.json[^\\n]*(WriteAllText|Set-Content|Out-File)[\\s\\S]*gradlew)|(?:versionslog\\.json[\\s\\S]*open\\([\\s\\S]*gradlew)|(?:versionslog[\\\\/]+eintrag\\.py[\\s\\S]*gradlew)|(?:(^|[;&|\\n({]\\s*)git(\\s+-[Cc]\\s+\\S+)*\\s+(?:pull|rebase)\\b[\\s\\S]*gradlew)",
       "fehler_regex": "erst die Version bumpen",
       "fehler_am_aufruf": true,
       "pruefung": "Gezählt wird ein STOPP nur bei Befehlen, die einer der Ausnahmen entsprechen (Versionslog im Befehl geschrieben, eintrag.py vor gradlew, git pull vor gradlew). Nach 10 Sitzungen 0 F -> wirkt. Die Ausnahme 'committeter Bump' (früher M20) ist nicht per Regex trennbar (jeder Bau passt): von Hand prüfen, dass nach eigenem Bump-Commit kein Fehlblock kommt. Datum = jüngste Teil-Ausnahme, damit 'nachher' alle Ausnahmen enthält. Hook-Test 12.11.2026 siehe zusammengelegt[M20].pruefung.",
       "ruecknahme": "Je Ausnahme einzeln laut zusammengelegt[].ruecknahme.",
       "kosten": "kein Kontext; ein stat je Bau-Befehl",
-      "konsolidiert_2026-12-22": "M48 (ganz neue, unversionierte App) eingegliedert: weitere Ausnahme derselben Prüfung. Windows seit 12.12.2026: 0 Bump-Sperren. Fehlender Linux-Status ergänzt."
+      "konsolidiert_2026-12-22": "M48 (ganz neue, unversionierte App) eingegliedert: weitere Ausnahme derselben Prüfung. Windows seit 12.12.2026: 0 Bump-Sperren. Fehlender Linux-Status ergänzt.",
+      "datum_vorher": "2026-11-12T11:14"
     },
     {
       "id": "M4",
@@ -169,7 +170,7 @@
     {
       "id": "M6",
       "titel": "Bau-Hook: adb-Installation nur auf eine Adresse, die adb devices gerade meldet (adb connect/adb-wlan davor und Befehle per ssh ausgenommen)",
-      "datum": "2026-11-09T14:40",
+      "datum": "2026-11-13T17:19",
       "status": "aktiv",
       "beleg": "Sitzung 406cc1b7: adb devices und Installation in einem Befehl, Ziel 10.8.0.7:5555 geraten, verbunden war 192.168.0.197:5555; Fehlschlag und ein Extra-Durchlauf. Review 12.11.2026: alle Installationen im Befehl werden geprueft, Ausnahme nur fuer echten adb-wlan-Lauf oder adb connect auf genau diese Adresse. Mac 19.11.2026: Heredoc-Daten (cat > datei <<EOF) und Text in Anführungszeichen (Commit-Nachricht) blockten wie eine Installation; jetzt wie bei Bau und Kill ausgeblendet.",
       "ort": [
@@ -201,7 +202,8 @@
           "status": "zusammengelegt in M6 (2026-12-22)"
         }
       ],
-      "konsolidiert_2026-12-22": "M29 (Ausnahme für Befehle per ssh) eingegliedert: gleiche Prüfung adb_ziel_fehlt(). Ein Fehlalarm zeigt sich jetzt im Abschnitt Hook-Sperren des Vergleichs. Windows geprüft: falsche Adresse blockt (auch & \"…\\adb.exe\"), Heredoc- und Commit-Text frei."
+      "konsolidiert_2026-12-22": "M29 (Ausnahme für Befehle per ssh) eingegliedert: gleiche Prüfung adb_ziel_fehlt(). Ein Fehlalarm zeigt sich jetzt im Abschnitt Hook-Sperren des Vergleichs. Windows geprüft: falsche Adresse blockt (auch & \"…\\adb.exe\"), Heredoc- und Commit-Text frei.",
+      "datum_vorher": "2026-11-09T14:40"
     },
     {
       "id": "M7",
@@ -498,7 +500,7 @@
     {
       "id": "M21",
       "titel": "Versionslog-Konflikt neben paralleler Sitzung: rebase + eintrag.py direkt vor dem letzten Bau; eintrag.py bricht ab, wenn origin/main schon höher ist",
-      "datum": "2026-11-12T11:10",
+      "datum": "2026-11-17T15:51",
       "status": {
         "windows": "wirkt",
         "mac": "wirkt",
@@ -539,7 +541,8 @@
           "konsolidiert_2026-12-12": "Windows nachher 21/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt."
         }
       ],
-      "konsolidiert_2026-12-22": "M38 eingegliedert: identische fehler_regex, jeder echte Konflikt zählte doppelt. Windows: 32/37 Sitzungen mit Treffer, 0 F."
+      "konsolidiert_2026-12-22": "M38 eingegliedert: identische fehler_regex, jeder echte Konflikt zählte doppelt. Windows: 32/37 Sitzungen mit Treffer, 0 F.",
+      "datum_vorher": "2026-11-12T11:10"
     },
     {
       "id": "M22",
@@ -652,7 +655,7 @@
       "datum": "2026-12-22T13:30",
       "beleg": "Sitzung 2d05ad7c: Start-Process python + Pfad ~/.openlauncher/vorwaermen/log.txt als 'Starten des OpenLaunchers' geblockt; Umweg kostete je einen Aufruf Mac-Prüfrunde 19.11.2026: Der Mac-Zweig suchte OpenLauncherMac.app, die App heißt aber OpenLauncher.app (Prozess OpenLauncher, Bundle de.frank.OpenLauncher); killall OpenLauncher, open -a OpenLauncher und open /Applications/OpenLauncher.app blieben frei. Jetzt am echten Namen; frei bleiben build.sh (Kompilier-Check), dotnet build zur Probe, open -R und Lesen.",
       "ort": [
-        ".claude/hooks/openlauncher-deploy-guard.py (windows_treffer, mac_treffer)",
+        ".claude/hooks/openlauncher-deploy-guard.py (windows_treffer mit bau_harmlos, beenden_harmlos, starten_harmlos; mac_treffer)",
         ".claude/hooks/openlauncher-deploy-guard.ps1 und .claude/hooks/openlauncher-deploy-guard.sh (nur noch Hüllen für Sitzungen mit alter Hook-Zeile)",
         ".claude/settings.json (Hook-Zeile: Vorfilter „openlauncher“, dann python/python3 mit der .py; Linux endet sofort)",
         "Werkzeuge/flaschenhals-konsolidierer/test_deploy_guard.py (Tabelle: was blocken und was frei sein muss)"
@@ -690,12 +693,12 @@
             "mac"
           ],
           "pruefung": "Nach einer Sperre folgt direkt der freie Prüfbau, ohne den Wächter zu lesen; die Sperren selbst sind unverändert",
-          "ruecknahme": "In .ps1 und .sh die Zeile „Kompilieren ohne Installation ist frei: …“ entfernen",
+          "ruecknahme": "In openlauncher-deploy-guard.py die Zeile „Kompilieren ohne Installation ist frei: …“ entfernen.",
           "kosten": "1 Zeile, nur in der Sperrmeldung",
           "status": "zusammengelegt in M30 (2026-12-22)"
         }
       ],
-      "konsolidiert_2026-12-22": "M90 eingegliedert (seine Meldung half nicht, 420a7815 lief danach wieder hinein). Windows: 5 Sperren seit 12.12., alle Fehlalarme (python-Heredoc mit Pfadtext, -o \"$D\" mit TEMP-Pfad aus demselben Befehl, Skriptdatei per cat-Heredoc, Stop-Process auf CLI-Testsitzungen). Jetzt zählt das Ziel: beim Bau das Projekt (Pfad, sonst letztes cd, sonst cwd), beim Beenden/Starten Prozess oder EXE; unklar = blocken. Geprüft: Tabelle 74/74 (47 blocken), Replay 622 Befehle: 8 Abweichungen, alle alte Fehlalarme; Mac-Zweig wortgleich, 639 Befehle ohne Abweichung.",
+      "konsolidiert_2026-12-22": "M90 eingegliedert (seine Meldung half nicht, 420a7815 lief danach wieder hinein). Windows: 5 Sperren seit 12.12., alle Fehlalarme (python-Heredoc mit Pfadtext, -o \"$D\" mit TEMP-Pfad aus demselben Befehl, Skriptdatei per Heredoc, Stop-Process auf CLI-Testsitzungen). Grundregel bleibt „Handgriff + Launcher im Befehl = blocken“; frei ist nur eindeutig Harmloses. Die erste Fassung vom selben Tag löste Ziele selbst auf und ließ dadurch Umwege durch (Review: 12 Befunde), sie ist ersetzt. Geprüft: 115 Fälle (78 blocken), Replay 622 Befehle: nur die 8 alten Fehlalarme weichen ab, Mac 640 ohne Abweichung.",
       "datum_vorher": "2026-11-13T18:41"
     },
     {
@@ -870,7 +873,7 @@
         "Werkzeuge/lauf-waechter/minute.py"
       ],
       "werkzeug": "Bash|PowerShell",
-      "aufruf_regex": "lauf-waechter/minute\\.py",
+      "aufruf_regex": "lauf-waechter[\\\\/]+minute\\.py",
       "fehler_regex": "(?s)HÄNGER\\?.*?\\badb(?!-wlan)",
       "auch_ohne_fehlerstatus": true,
       "pruefung": "Bei Jarvis-Installationen zeigt der Wächter ÜBERTRÄGT statt HÄNGER? 19.11.2026: apk-install.sh (Server-Standard, delta-push nur per source) zählt mit.",
@@ -1084,7 +1087,7 @@
     {
       "id": "M50",
       "titel": "Gerätetests am Handy über handy-use: keine blinden Tipp-Ketten, Bilder nur über H, Eigenheiten der Jarvis- und CAD-Ansicht",
-      "datum": "2026-11-24T11:46",
+      "datum": "2026-12-11T12:39",
       "beleg": "Sitzung b84998f9: Handytest per nacktem adb, Display-Fehler (Fold ohne -d), Tipps nach verschwundenem Vollbild öffneten ‚Gespräch löschen?‘ und tippten Text ins Feld, ca. 6 min Mehraufwand",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md (Punkt 'Keine blinden Tipp-Ketten', Zeile 'expand-notifications', Absatz 'Jarvis-Tests (11.12.2026)' samt CAD Skill)"
@@ -1144,7 +1147,8 @@
       "aufruf_regex": "SPRACH_MESSLAUF",
       "fehler_regex": "abgelehnt: Jarvis ist vorn",
       "auch_ohne_fehlerstatus": true,
-      "konsolidiert_2026-12-22": "M56, M64 (Kurzpfad in ort berichtigt) und M73 eingegliedert: gleiche Datei, gleiche Ursache. M65 bleibt eigen (nur Mac-Gedächtnis)."
+      "konsolidiert_2026-12-22": "M56, M64 (Kurzpfad in ort berichtigt) und M73 eingegliedert: gleiche Datei, gleiche Ursache. M65 bleibt eigen (nur Mac-Gedächtnis).",
+      "datum_vorher": "2026-11-24T11:46"
     },
     {
       "id": "M51",

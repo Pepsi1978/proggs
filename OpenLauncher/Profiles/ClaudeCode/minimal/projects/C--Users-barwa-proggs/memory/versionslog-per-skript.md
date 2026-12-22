@@ -4,7 +4,7 @@ description: "Versionslog-Eintrag (Android) nur per Werkzeuge/versionslog/eintra
 metadata:
   node_type: memory
   type: feedback
-  modified: 2026-12-22T12:45:00.000Z
+  modified: 2026-12-22T13:24:14.684Z
 ---
 
 Jeden Eintrag in `app/src/main/assets/versionslog.json` (Profilregel 19) schreibt
