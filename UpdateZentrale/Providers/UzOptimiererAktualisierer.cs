@@ -9,7 +9,7 @@ namespace UpdateZentrale.Providers;
 /// UpdateZentrale-Optimierer: thin card over the shared logic <c>Werkzeuge/updatezentrale-optimierer/optimierer.py</c>
 /// (the Mac center uses the same file). Every 8 days, on exactly one computer (Power-PC, HP laptop or Mac), a session
 /// audits the UpdateZentrale itself (Windows and Mac, every card and provider, the big updates like Jarvis, OpenLauncher
-/// and the center itself) for logic errors, bugs and bottlenecks, and improves it with the advisor at equal quality. Prüfen reads the ledger on origin/main (last run, next due date);
+/// and the center itself) for logic errors, bugs and bottlenecks, and improves it at equal quality. Prüfen reads the ledger on origin/main (last run, next due date);
 /// Aktualisieren claims the run atomically (push into the ledger) and starts one OpenLauncher session (newest Opus
 /// from models.json, profile minimal, fast mode, effort max) with the prompt from auftrag-vorlage.md.
 ///
@@ -100,7 +100,7 @@ public sealed class UzOptimiererAktualisierer : IAktualisierer
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
             Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort max): prüft die UpdateZentrale auf "
-                     + "Fehler, Logikfehler und Flaschenhälse und verbessert sie mit dem Berater, danach Review mit bis zu 100 Befunden. "
+                     + "Fehler, Logikfehler und Flaschenhälse und verbessert sie, danach Review mit bis zu 100 Befunden. "
                      + "Danach meldet sie sich als erledigt, und die Karte ist 8 Tage lang aktuell.",
             Protokoll: lauf.Ausgabe);
     }

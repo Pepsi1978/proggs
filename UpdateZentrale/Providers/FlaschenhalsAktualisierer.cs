@@ -100,7 +100,7 @@ public sealed class FlaschenhalsAktualisierer : IAktualisierer
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
             Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort max): prüft und konsolidiert alle "
-                     + "Session-Flaschenhals-Regeln mit dem Berater, danach Review mit bis zu 100 Befunden. Danach meldet sie sich "
+                     + "Session-Flaschenhals-Regeln, danach Review mit bis zu 100 Befunden. Danach meldet sie sich "
                      + "als erledigt, und die Karte ist eine Woche lang aktuell.",
             Protokoll: lauf.Ausgabe);
     }
