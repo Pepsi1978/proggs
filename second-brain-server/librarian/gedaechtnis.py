@@ -561,48 +561,52 @@ def _spaeter(a: str, b: str) -> bool:
         return False
 
 
-def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "") -> str:
-    """Eine Tatsache einarbeiten. [zeit] = wann Frank es gesagt hat. Liefert neu, bekannt, ersetzt, ergaenzt oder gefragt."""
+AUSDRUECKLICH = """
+Frank hat ausdrücklich verlangt, das zu merken oder zu berichtigen. "fragen" ist deshalb nicht erlaubt: Widerspricht es einem Eintrag, gilt die neue Angabe (ersetzen).
+Berichtigt er eine einzelne Stelle, änderst du nur diese Stelle, der übrige Text bleibt Wort für Wort."""
+
+
+def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklich: bool = False) -> tuple[str, str]:
+    """Eine Tatsache einarbeiten. [zeit] = wann Frank es gesagt hat. Liefert (neu | bekannt | ersetzt | ergaenzt | gefragt, Titel des Eintrags).
+    [ausdruecklich]: Frank hat das Merken oder Korrigieren selbst verlangt, dann wird nicht zurückgefragt."""
     zeit = zeit or _jetzt()
     titel, text = (fakt.get("titel") or "").strip()[:180], (fakt.get("text") or "").strip()[:6000]
     if len(text) < 12:
-        return "bekannt"
+        return "bekannt", titel
     titel = titel or text[:60]
     kategorie = (fakt.get("kategorie") or "Persönlich").strip()
     if L._is_phone_only_category(kategorie) or _kopf(kategorie) in TECHNIK or _betrieb([kategorie]):
         kategorie = "Persönlich"
     aehnlich = _aehnliche(f"{titel}. {text}")
     if not aehnlich:
-        _lege_an(titel, text, kategorie, anlass)
-        return "neu"
-    u = _frag(ABGLEICH_SYSTEM, f"HEUTE: {datetime.now(L.TZ):%d.%m.%Y}\nNEUE ANGABE vom {zeit[8:10]}.{zeit[5:7]}.{zeit[:4]} ({titel}):\n{text}\n\n" + "\n\n".join(
+        return "neu", _lege_an(titel, text, kategorie, anlass)["titel"]
+    u = _frag(ABGLEICH_SYSTEM + (AUSDRUECKLICH if ausdruecklich else ""), f"HEUTE: {datetime.now(L.TZ):%d.%m.%Y}\nNEUE ANGABE vom {zeit[8:10]}.{zeit[5:7]}.{zeit[:4]} ({titel}):\n{text}\n\n" + "\n\n".join(
         f"EINTRAG {chr(65 + i)} (Titel: {e['titel']}, Stand {e['stand']}):\n{e['text'][:GESEHEN]}" for i, e in enumerate(aehnlich)), modell=modell, denken="medium", tokens=6000)
     urteil = u.get("urteil")
-    if urteil == "bekannt":
-        return "bekannt"
     i = _buchstabe(u.get("eintrag"), len(aehnlich))
     e = aehnlich[i] if i is not None else None
+    if urteil == "bekannt":
+        return "bekannt", e["titel"] if e else titel
     neu_text = (u.get("text") or "").strip()
     if e and urteil in ("ersetzen", "fragen") and _nachher_geaendert(e["doc_id"], zeit):
-        return "bekannt"                                       # ein nachgereichtes älteres Gespräch dreht nichts zurück
+        return "bekannt", e["titel"]                           # ein nachgereichtes älteres Gespräch dreht nichts zurück
     if e and urteil in ("ersetzen", "ergaenzen") and neu_text:
         art = "ersetzt" if urteil == "ersetzen" else "ergaenzt"
         frisch = _eintrag(e["doc_id"])                         # der Text aus der Suche kann inzwischen überholt sein
         if frisch and _abdruck(frisch["text"]) == _abdruck(e["text"]) and _darf_umschreiben(frisch["text"], neu_text):
-            _aendere(frisch, neu_text, u.get("titel") or "", art, anlass)
-            return art
+            did = _aendere(frisch, neu_text, u.get("titel") or "", art, anlass)
+            return art, (_eintrag(did) or frisch)["titel"]
         if frisch and len(frisch["text"]) > GESEHEN:
             _haenge_an(frisch, text, anlass)
-            return "ergaenzt"
-    if e and urteil == "fragen" and (u.get("frage") or "").strip() and len(_offene()) < FRAGEN_OFFEN:
+            return "ergaenzt", frisch["titel"]
+    if e and urteil == "fragen" and not ausdruecklich and (u.get("frage") or "").strip() and len(_offene()) < FRAGEN_OFFEN:
         key = "widerspruch:" + e["doc_id"] + ":" + _abdruck(text)
         if _stelle_frage(key, u["frage"], f"Gespeichert ({e['stand']}): {e['text'][:350]}\nNeu gesagt: {text[:350]}", [
                 {"text": (u.get("option_neu") or text)[:120], "aktion": {"typ": "einarbeiten", "doc_id": e["doc_id"], "titel": titel, "text": text}},
                 {"text": (u.get("option_alt") or e["text"])[:120], "aktion": {"typ": "behalten"}},
                 {"text": "Beides stimmt", "aktion": {"typ": "neu", "titel": titel, "text": text, "kategorie": kategorie}}], [e["doc_id"]], "widerspruch"):
-            return "gefragt"
-    _lege_an(titel, text, kategorie, anlass)
-    return "neu"
+            return "gefragt", e["titel"]
+    return "neu", _lege_an(titel, text, kategorie, anlass)["titel"]
 
 
 def _bearbeite_gespraech(g: dict) -> dict:
@@ -616,7 +620,7 @@ def _bearbeite_gespraech(g: dict) -> dict:
         marke = _abdruck(f"{f.get('titel')}|{f.get('text')}")
         if marke in (g.get("fertig") or []):
             continue
-        art = uebernimm(f, f"Gespräch am {z[8:10]}.{z[5:7]}.{z[:4]} ({g['quelle']})", modell, z)
+        art, _ = uebernimm(f, f"Gespräch am {z[8:10]}.{z[5:7]}.{z[:4]} ({g['quelle']})", modell, z)
         g.setdefault("fertig", []).append(marke)
         zahl[art] = zahl.get(art, 0) + 1
     L.checkpoint("gespraech", "Gespräch ins Langzeitgedächtnis übernommen", ok=True, zeichen=len(g["text"]), **zahl)
@@ -780,7 +784,7 @@ class _Lauf:
             _lege_an(a.get("titel") or "", a.get("text") or "", a["kategorie"], item.get("taskname") or "Nachtlauf")
             art = "neu"
         else:
-            art = uebernimm({"titel": a.get("titel"), "text": a.get("text"), "kategorie": a.get("kategorie")}, item.get("taskname") or "Nachtlauf", self.modell, item.get("erstellt") or "")
+            art, _ = uebernimm({"titel": a.get("titel"), "text": a.get("text"), "kategorie": a.get("kategorie")}, item.get("taskname") or "Nachtlauf", self.modell, item.get("erstellt") or "")
         self.schliesse(item, {"bekannt": "Steht schon da", "gefragt": "Als Frage gestellt"}.get(art, "Übernommen"), "umgesetzt", ja=True)
 
     def merge(self, item: dict, a: dict, ids: list[str]) -> None:
@@ -916,6 +920,29 @@ class GespraechReq(BaseModel):
     zeit: str = Field(default="", max_length=40, description="Wann das Gespräch stattfand (ISO); leer = jetzt")
 
 
+class MerkenReq(BaseModel):
+    text: str = Field(..., min_length=3, max_length=20_000)
+    titel: str = Field(default="", max_length=180)
+    kategorie: str = Field(default="Persönlich", max_length=120)
+
+
+def merke_ausdruecklich(req: MerkenReq) -> dict:
+    """„Merk dir …“ und „Richtig ist …“: ersetzt Überholtes statt es daneben zu legen. Geht der Abgleich nicht, wird einfach neu gemerkt: Franks Angabe geht nie verloren."""
+    text, titel, kategorie = req.text.strip(), req.titel.strip() or req.text.strip()[:60], req.kategorie.strip() or "Persönlich"
+    if 12 <= len(text) <= 6000 and _kopf(kategorie) not in TECHNIK:
+        try:
+            art, t = uebernimm({"titel": titel, "text": text, "kategorie": kategorie}, "Du hast es Jarvis gesagt", _modell(L.load_config(), "gespraech_model"), ausdruecklich=True)
+            e = _brain("GET", "/by-title", params={"title": t, "user_id": L.USER_ID})
+            kats = e.get("categories") or [e.get("category") or kategorie]
+            return {"ok": True, "neu": art != "bekannt", "art": art, "titel": t, "kategorie": kats[0]}
+        except L.httpx.TransportError:
+            raise HTTPException(status_code=502, detail="Das Langzeitgedächtnis antwortet gerade nicht.") from None      # womöglich schon geändert: kein zweiter Versuch
+        except Exception as x:  # noqa: BLE001
+            L._log(logging.WARNING, "Merken ohne Abgleich", fehler=repr(x)[:300])
+    d = _lege_an(titel, text, kategorie, "Du hast es Jarvis gesagt")
+    return {"ok": True, "neu": bool(d.get("neu")), "art": "neu" if d.get("neu") else "bekannt", "titel": d["titel"], "kategorie": d.get("kategorie") or kategorie}
+
+
 class AntwortReq(BaseModel):
     id: str = Field(..., min_length=1, max_length=40)
     option: "int | None" = None
@@ -972,6 +999,10 @@ def einrichten(modul: Any) -> None:
         o = sorted(_offene(), key=lambda f: f["erstellt"])
         return {"ok": True, "fragen": [{"id": f["id"], "art": f["art"], "frage": f["frage"], "hintergrund": f["hintergrund"], "erstellt": f["erstellt"],
                                         "optionen": [x["text"] for x in f["optionen"]], "wirkungen": [_wirkung(x["aktion"]) for x in f["optionen"]]} for f in o]}
+
+    @app.post("/jarvis/merken", dependencies=nur)
+    def merken(req: MerkenReq) -> dict:
+        return merke_ausdruecklich(req)
 
     @app.post("/jarvis/antwort", dependencies=nur)
     def antwort(req: AntwortReq) -> dict:

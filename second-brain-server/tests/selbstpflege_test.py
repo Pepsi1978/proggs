@@ -105,7 +105,13 @@ pruefe("„Eintrag B“ trifft B, nicht A", E[a]["text"] == "Alpha." and E[b]["t
 KORB += [{"urteil": "ersetzen", "eintrag": "?", "titel": "Z", "text": "Irgendwas anderes."}]; G.uebernimm({"titel": "Z", "text": "Unklare Zuordnung hier.", "kategorie": "Persönlich"}, "t", "m")
 pruefe("unklare Zuordnung ändert nichts, legt neu an", E[a]["text"] == "Alpha." and did("Z") in E)
 KORB += [{"urteil": "ersetzen", "eintrag": "B", "titel": "B", "text": "Beta uralt, Frank."}]; alt = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
-r = G.uebernimm({"titel": "B", "text": "Beta von vorgestern.", "kategorie": "Persönlich"}, "t", "m", alt); pruefe("nachgereichtes älteres Gespräch dreht nichts zurück", r == "bekannt" and E[b]["text"] == "Beta neu, Frank.")
+r = G.uebernimm({"titel": "B", "text": "Beta von vorgestern.", "kategorie": "Persönlich"}, "t", "m", alt); pruefe("nachgereichtes älteres Gespräch dreht nichts zurück", r[0] == "bekannt" and E[b]["text"] == "Beta neu, Frank.")
+
+leer(); k = lege("Katzen", "Manu hat drei Katzen: Lilly, Paula und Viki. Paula ist die älteste.", stand=AB); M = lambda **x: G.merke_ausdruecklich(G.MerkenReq(**x))
+KORB += [{"urteil": "ersetzen", "eintrag": "A", "titel": "Katzen", "text": "Manu hat drei Katzen: Lilly, Paula und Vicky. Paula ist die älteste."}]; r = M(text="Manus Katze heißt Vicky, nicht Viki.", titel="Katzen Name")
+pruefe("ausdrückliche Korrektur ändert den bestehenden Eintrag, kein zweiter", len(E) == 1 and "Vicky" in E[k]["text"] and "älteste" in E[k]["text"] and r["titel"] == "Katzen" and r["neu"])
+KORB += [{"urteil": "fragen", "eintrag": "A", "frage": "?"}]; r = M(text="Manu hat jetzt auch einen Hund.", titel="Hund"); pruefe("ausdrücklich Gemerktes wird nie zur Rückfrage", r["art"] == "neu" and not G._offene())
+r = M(text="Manu wohnt jetzt in einer neuen Stadt.", titel="Umzug"); pruefe("Modell fällt aus: trotzdem gemerkt", r["art"] == "neu" and did("Umzug") in E)
 
 leer(); w = lege("Wohnung", "Adresse, Vermieter. " * 100, stand=AB); KORB += [{"urteil": "fragen", "eintrag": "A", "frage": "Welche Miete stimmt?", "option_neu": "950", "option_alt": "900"}]
 G.uebernimm({"titel": "Miete", "text": "Franks Miete beträgt 950 Euro.", "kategorie": "Wohnung"}, "t", "m"); f = G._offene()[0]; KORB += [{"titel": "Wohnung", "text": "Franks Miete beträgt 950 Euro."}]
