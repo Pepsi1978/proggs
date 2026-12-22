@@ -106,7 +106,7 @@ internal sealed record NachrichtStand(Guid Id, Rolle Rolle, string Text, DateTim
 
 /// <summary>Eine eingelesene Datei: Das teure JSON läuft im Hintergrund, angelegt wird das Gespräch auf dem Hauptfaden.</summary>
 internal sealed record GeleseneDatei(Guid Id, string Titel, DateTime Erstellt, DateTime Geaendert, List<JSONObjekt> Nachrichten, List<JSONObjekt> Verlauf,
-                                     string Kontext, int GelerntBis, string? Projekt, string? AuftragId, List<string> GesendeteNachtraege);
+                                     string Kontext, int GelerntBis, int CortexBis, string? Projekt, string? AuftragId, List<string> GesendeteNachtraege);
 
 internal static class GespraechsDatei
 {
@@ -133,6 +133,8 @@ public sealed class Gespraech : Beobachtbar
     public bool Arbeitet { get => _arbeitet; set => Setze(ref _arbeitet, value); }
     /// <summary>Bis zu dieser Nachrichtenzahl hat „Lernen am Laptop“ das Gespräch schon ausgewertet.</summary>
     public int GelerntBis { get; set; }
+    /// <summary>Bis hierhin hat Cortex das Gespräch bestätigt bekommen; getrennt von GelerntBis, damit ein gescheiterter Lauf den anderen nicht mitreißt.</summary>
+    public int CortexBis { get; set; }
     private string? _projekt;
     /// <summary>Projekt, zu dem das Gespräch gehört (null = normales Gespräch).</summary>
     public string? Projekt { get => _projekt; set => Setze(ref _projekt, value); }
@@ -192,7 +194,7 @@ public sealed class Gespraech : Beobachtbar
         var nachrichten = Nachrichten.Select(n => n.Stand()).ToList();
         var verlauf = new List<JSONObjekt>(Verlauf);
         var nachtraege = new List<string>(GesendeteNachtraege);
-        var (id, titel, erstellt, geaendert, kontext, gelerntBis, projekt, auftragId, url) = (Id, Titel, Erstellt, Geaendert, Kontext, GelerntBis, Projekt, AuftragId, DateiURL);
+        var (id, titel, erstellt, geaendert, kontext, gelerntBis, cortexBis, projekt, auftragId, url) = (Id, Titel, Erstellt, Geaendert, Kontext, GelerntBis, CortexBis, Projekt, AuftragId, DateiURL);
         // Das Gespräch samt Bildern kodieren und schreiben dauert: nicht auf dem Hauptfaden, sonst stocken Oberfläche und Pegel.
         var nr = StandNeu(id);
         Schreiber(() =>
@@ -201,7 +203,7 @@ public sealed class Gespraech : Beobachtbar
             var o = new JSONObjekt
             {
                 ["id"] = id.ToString(), ["titel"] = titel, ["erstellt"] = GespraechsDatei.Zeit(erstellt), ["geaendert"] = GespraechsDatei.Zeit(geaendert),
-                ["nachrichten"] = nachrichten.Select(n => n.Daten()).ToList(), ["verlauf"] = verlauf, ["kontext"] = kontext, ["gelerntBis"] = gelerntBis,
+                ["nachrichten"] = nachrichten.Select(n => n.Daten()).ToList(), ["verlauf"] = verlauf, ["kontext"] = kontext, ["gelerntBis"] = gelerntBis, ["cortexBis"] = cortexBis,
                 ["projekt"] = projekt, ["auftragId"] = auftragId, ["gesendeteNachtraege"] = nachtraege,
             };
             GehirnHilfe.SchreibeAtomar(url, JSON.Daten(o));
@@ -218,6 +220,7 @@ public sealed class Gespraech : Beobachtbar
         Verlauf = d.Verlauf;
         _kontext = d.Kontext;
         GelerntBis = d.GelerntBis;
+        CortexBis = d.CortexBis;
         _projekt = d.Projekt;
         _auftragId = d.AuftragId;
         GesendeteNachtraege = d.GesendeteNachtraege;
@@ -237,7 +240,7 @@ public sealed class Gespraech : Beobachtbar
             return null;
         }
         return new GeleseneDatei(id, o.Text("titel") ?? "", GespraechsDatei.Zeit(o.Text("erstellt")), GespraechsDatei.Zeit(o.Text("geaendert")), nachrichten, o.Objekte("verlauf"),
-            o.Text("kontext") ?? "", (int)(o.Ganz("gelerntBis") ?? 0), o.Text("projekt"), o.Text("auftragId"), o.Texte("gesendeteNachtraege"));
+            o.Text("kontext") ?? "", (int)(o.Ganz("gelerntBis") ?? 0), (int)(o.Ganz("cortexBis") ?? o.Ganz("gelerntBis") ?? 0), o.Text("projekt"), o.Text("auftragId"), o.Texte("gesendeteNachtraege"));
     }
 }
 

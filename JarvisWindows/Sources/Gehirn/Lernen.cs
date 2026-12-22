@@ -27,7 +27,7 @@ public sealed class Lernen
         Haupt.Post(() =>
         {
             // Im Kanalgespräch spricht Jarvis am Handy, nicht Frank: Daraus wird nichts über Frank gelernt.
-            if (!Einstellungen.Shared.LernenAn || g.Titel == AgentenKanal.Titel) return;
+            if (!(Einstellungen.Shared.LernenAn || Einstellungen.Shared.CortexLernen) || g.Titel == AgentenKanal.Titel) return;
             if (zeitgeber.TryGetValue(g.Id, out var alt)) alt.Cancel();
             var neu = new CancellationTokenSource();
             zeitgeber[g.Id] = neu;
@@ -40,7 +40,7 @@ public sealed class Lernen
     {
         Haupt.Post(() =>
         {
-            if (!Einstellungen.Shared.LernenAn) return;
+            if (!(Einstellungen.Shared.LernenAn || Einstellungen.Shared.CortexLernen)) return;
             if (zeitgeber.TryGetValue(g.Id, out var alt)) alt.Cancel();
             var neu = new CancellationTokenSource();
             zeitgeber[g.Id] = neu;
@@ -60,12 +60,27 @@ public sealed class Lernen
         catch (Exception ex) { Log("fehler", "Lernen gescheitert", wo: "Lernen", fehler: ex.Message, ursache: ex); }
     }
 
+    /// <summary>Der neue Teil des Gesprächs geht ans Langzeitgedächtnis, unabhängig vom Lernlauf darunter und mit eigenem Merker.</summary>
+    private static async Task AnCortex(Gespraech g)
+    {
+        var stand = g.Nachrichten.Count;
+        var neu = g.Nachrichten.Skip(Math.Min(g.CortexBis, stand)).Where(n => n.Rolle != Rolle.Hinweis).ToList();
+        // Ausgeschaltet: Was jetzt gesprochen wird, geht auch nach dem Wiedereinschalten nicht raus.
+        var fertig = !Einstellungen.Shared.CortexLernen || !neu.Any(n => n.Rolle == Rolle.Frank && n.Text.Trim().Length >= 12)
+            || await Cortex.Gespraech(g.Id.ToString(), string.Join("\n", neu.Select(n => n.Rolle == Rolle.Frank ? "FRANK: " + n.Text.Kappe(12_000) : "JARVIS: " + n.Text.Kappe(500))), neu[^1].Zeit);
+        if (!fertig || g.CortexBis == stand) return;
+        g.CortexBis = stand;
+        g.Speichern();
+    }
+
     private async Task Lerne(Gespraech g)
     {
         // Gelöscht: Dazu gehören auch die Läufe der Helfer. Dort redet nicht Frank, daraus wird nichts über ihn gelernt.
         if (g.Geloescht) return;
         // Läuft gerade etwas, später noch einmal versuchen statt diese Phase zu verlieren.
         if (g.Arbeitet) { MerkeAktivitaet(g); return; }
+        await AnCortex(g);
+        if (!Einstellungen.Shared.LernenAn) return;
         var neu = g.Nachrichten.Skip(Math.Min(g.GelerntBis, g.Nachrichten.Count)).ToList();
         if (!neu.Any(n => n.Rolle == Rolle.Frank)) return;
         // Ohne nutzbares Internet still zurückstellen und bei Wiederkehr nachholen (wie der Lernlauf am Handy ab 1.8.1023), nie als Fehlversuch.
@@ -77,8 +92,6 @@ public sealed class Lernen
         }
         var stand = g.Nachrichten.Count;
         var verlauf = string.Join("\n", neu.Where(n => n.Rolle != Rolle.Hinweis).TakeLast(30).Select(n => $"{(n.Rolle == Rolle.Frank ? "Frank" : "Jarvis")}: {n.Text.Kappe(1500)}"));
-        if (neu.Any(n => n.Rolle == Rolle.Frank && n.Text.Trim().Length >= 12))
-            _ = Cortex.Gespraech(g.Id.ToString(), string.Join("\n", neu.Where(n => n.Rolle != Rolle.Hinweis).Select(n => n.Rolle == Rolle.Frank ? "FRANK: " + n.Text.Kappe(12_000) : "JARVIS: " + n.Text.Kappe(500))));
         var bekannt = await McpKlient.Shared.Text("jarvis_gemerktes_lesen", new JSONObjekt()) ?? "";
         var prompt = $$"""
         Gespräch zwischen Frank und Jarvis am Laptop:
