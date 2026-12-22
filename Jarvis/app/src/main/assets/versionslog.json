@@ -1182,6 +1182,7 @@
     {"versionCode": 1173, "versionName": "1.8.1162", "stand": "22.12.2026, 17:43 Uhr", "notiz": "Langzeitgedächtnis nach Prüfung abgesichert: Lange Einträge gehen nie verloren, Löschen per Sprache fragt nach, und bei ausgeschaltetem Merken wird auch später nichts nachgereicht."},
     {"versionCode": 1174, "versionName": "1.8.1163", "stand": "22.12.2026, 17:50 Uhr", "notiz": "Du kannst Einträge im Langzeitgedächtnis per Sprache berichtigen: Jarvis ändert den bestehenden Eintrag, statt einen zweiten anzulegen."},
     {"versionCode": 1175, "versionName": "1.8.1164", "stand": "22.12.2026, 17:53 Uhr", "notiz": "Jarvis kann jetzt einzelne Textstellen in bestehenden Einträgen des Langzeitgedächtnisses berichtigen oder entfernen, ohne einen neuen Eintrag anzulegen; fällt Text weg, fragt er vorher nach."},
-    {"versionCode": 1176, "versionName": "1.8.1165", "stand": "22.12.2026, 18:13 Uhr", "notiz": "Beim Ändern im Langzeitgedächtnis fragt Jarvis jetzt immer nach, sobald Text wegfällt, meldet unklare Ergebnisse ehrlich und zeigt im Verlauf genau die geänderte Stelle."}
+    {"versionCode": 1176, "versionName": "1.8.1165", "stand": "22.12.2026, 18:13 Uhr", "notiz": "Beim Ändern im Langzeitgedächtnis fragt Jarvis jetzt immer nach, sobald Text wegfällt, meldet unklare Ergebnisse ehrlich und zeigt im Verlauf genau die geänderte Stelle."},
+    {"versionCode": 1177, "versionName": "1.8.1166", "stand": "22.12.2026, 18:19 Uhr", "notiz": "Beim Speichern ins Langzeitgedächtnis kann Jarvis jetzt einen eigenen Eintrag erzwingen und sagt klar, ob etwas neu angelegt, ersetzt oder an welchen Eintrag es angehängt wurde."}
 ]
 }

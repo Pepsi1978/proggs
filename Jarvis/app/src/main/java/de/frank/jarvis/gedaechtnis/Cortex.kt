@@ -136,18 +136,20 @@ object Cortex {
         treffer(rufe(anfrage(context, "suche", JSONObject().put("frage", frage.take(3_000)).put("anzahl", anzahl.coerceIn(1, 30)).put("strenge", "grosszuegig")
             .put("zeichen", 2_000).put("technik", technik).put("zeitlimit_ms", 8_000)))).also { ausfaelle = 0; pauseBis = 0L }
 
-    /** [art]: neu, ersetzt, ergaenzt (bestehender Eintrag auf den neuen Stand gebracht) oder bekannt (stand schon da). */
-    data class Gemerkt(val titel: String, val kategorie: String, val art: String)
+    /** [art]: neu, ersetzt, ergaenzt (bestehender Eintrag auf den neuen Stand gebracht) oder bekannt (stand schon da). [titelVorher]: so hieß der geänderte Eintrag davor. */
+    data class Gemerkt(val titel: String, val kategorie: String, val art: String, val titelVorher: String)
 
-    /** Merkt oder berichtigt eine Angabe ([AusgangOffen] = womöglich trotzdem gespeichert). Cortex gleicht sie mit dem Bestand ab: Überholtes wird ersetzt, nicht daneben gelegt. */
-    suspend fun speichere(context: Context, text: String, titel: String, kategorie: String): Gemerkt {
+    /** Merkt oder berichtigt eine Angabe ([AusgangOffen] = womöglich trotzdem gespeichert). Cortex gleicht sie mit dem Bestand ab: Überholtes wird ersetzt, nicht daneben gelegt.
+     *  [neuErzwingen] überspringt den Abgleich: immer ein eigener Eintrag, nur derselbe Text unter demselben Titel entsteht nicht doppelt. */
+    suspend fun speichere(context: Context, text: String, titel: String, kategorie: String, neuErzwingen: Boolean = false): Gemerkt {
         val j = try {
-            rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorie.ifBlank { "Persönlich" }.take(120))), PFLEGE)
+            rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorie.ifBlank { "Persönlich" }.take(120)).put("neu_erzwingen", neuErzwingen)), PFLEGE)
         } catch (e: java.net.SocketTimeoutException) {
             // Beim Verbinden ist noch nichts angekommen, beim Warten auf die Antwort vielleicht schon.
             throw if (e.message?.contains("connect", ignoreCase = true) == true) e else AusgangOffen()
         }
-        return Gemerkt(j.optString("titel"), j.optString("kategorie"), j.optString("art").ifBlank { if (j.optBoolean("neu", true)) "neu" else "bekannt" })
+        return Gemerkt(j.optString("titel"), j.optString("kategorie"), j.optString("art").ifBlank { if (j.optBoolean("neu", true)) "neu" else "bekannt" },
+            j.optString("titel_vorher").ifBlank { j.optString("titel") })
     }
 
     /** Ein Eintrag mit vollem Text, Zeichen für Zeichen. */

@@ -75,12 +75,14 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             titel = "Im Langzeitgedächtnis speichern",
             beschreibung = "Jarvis: merkt oder berichtigt eine dauerhafte Angabe von Frank im Langzeitgedächtnis Cortex (Second Brain). Nutze es, wenn er es verlangt („Merk dir das langfristig“, „Leg das in Cortex ab“, „In Cortex steht das falsch, richtig ist …“), " +
                 "und in Gesprächen über ChatGPT oder Claude von dir aus, wenn er etwas Bleibendes über sich erzählt: Besitz, Wünsche, Vorhaben, Ziele, Vorlieben, Gesundheit, Menschen, Erlebnisse. " +
-                "Ein Eintrag je Thema, nur was Frank selbst gesagt hat, nichts Flüchtiges (Wetter, Termine, Smalltalk), keine Passwörter. Cortex gleicht selbst ab: Gibt es zum selben Thema schon einen Eintrag, ändert es genau diesen, statt einen zweiten anzulegen (der alte Stand bleibt im Verlauf). " +
+                "Ein Eintrag je Thema, nur was Frank selbst gesagt hat, nichts Flüchtiges (Wetter, Termine, Smalltalk), keine Passwörter. Cortex gleicht selbst ab: Gibt es zum selben Thema schon einen Eintrag, ändert es genau diesen, statt einen zweiten anzulegen (der alte Stand bleibt im Verlauf). Die Rückmeldung nennt den Titel, unter dem es steht. " +
+                "Ist es ein eigenes Thema, das nur einem anderen ähnelt, oder will Frank einen eigenen Eintrag („Leg das als eigenen Eintrag an“, „Nicht an den anderen anhängen“): neu_erzwingen true. " +
                 "Bei einer Korrektur in text sagen, was falsch war und was richtig ist, und als titel den Titel des bestehenden Eintrags nehmen. Soll nur eine bestimmte Textstelle anders lauten oder weg (Schreibweise, Zusatz, Satz) und alles andere wörtlich bleiben: langzeitgedaechtnis_aendern. Danach in einem kurzen Satz bestätigen.",
             schema = schema(
                 "text" to text("Die Angabe in ganzen Sätzen, ohne Vorwissen verständlich, mit Namen und Zahlen, z. B. „Frank möchte 2027 einen Toyota RAV4 leasen, am liebsten in Grün.“"),
                 "titel" to text("Kurzer, eindeutiger Titel, z. B. „Ziel: Toyota RAV4 leasen“."),
                 "kategorie" to text("Eine passende Kategorie: Persönlich, Ziele, Wünsche, Gesundheit, Fitness, Geräte, Auto, Wohnung, Finanzen, Beruf, Interessen, Hobbys, Gewohnheiten, Ideen, Überzeugungen, Philosophie, Rezepte, Gefühle. Weglassen = Persönlich."),
+                "neu_erzwingen" to schalter("true = ohne Abgleich immer als eigenen Eintrag unter diesem Titel anlegen. Nur wenn es wirklich ein eigenes Thema ist oder Frank es verlangt, nie für Korrekturen. Weglassen = Cortex gleicht ab."),
                 pflicht = listOf("text", "titel"),
             ),
             nurLesen = false,
@@ -89,13 +91,9 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             val text = a.optString("text").trim()
             if (text.length < 3) Ergebnis("Was soll ich speichern? Der Text fehlt.", fehler = true)
             else versuche("Nicht gespeichert, das Langzeitgedächtnis ist gerade nicht erreichbar") {
-                val g = Cortex.speichere(context, text, a.optString("titel").trim(), a.optString("kategorie").trim())
-                Ergebnis(when (g.art) {
-                    "bekannt" -> "Das steht schon so im Langzeitgedächtnis: „${g.titel}“."
-                    "ersetzt" -> "Berichtigt im Langzeitgedächtnis: „${g.titel}“ ist auf dem neuen Stand."
-                    "ergaenzt" -> "Ergänzt im Langzeitgedächtnis: „${g.titel}“."
-                    else -> "Gespeichert im Langzeitgedächtnis: „${g.titel}“ (Kategorie ${g.kategorie})."
-                }, keineAenderung = g.art == "bekannt")
+                val titel = a.optString("titel").trim()
+                val g = Cortex.speichere(context, text, titel, a.optString("kategorie").trim(), a.optBoolean("neu_erzwingen"))
+                Ergebnis(speicherMeldung(titel, g), keineAenderung = g.art == "bekannt")
             }
         },
         Werkzeug(
@@ -186,6 +184,22 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             }
         },
     )
+}
+
+/** Sagt, ob neu angelegt, ersetzt oder ergänzt wurde und wo es steht. Landet es in einem Eintrag mit anderem Titel als [gewuenscht], steht der Weg zum eigenen Eintrag dabei. */
+private fun speicherMeldung(gewuenscht: String, g: Cortex.Gemerkt): String {
+    fun gleich(x: String, y: String) = x.trim().replace(Regex("\\s+"), " ").equals(y.trim().replace(Regex("\\s+"), " "), ignoreCase = true)
+    val woanders = gewuenscht.isNotEmpty() && !gleich(gewuenscht.take(180), g.titelVorher)
+    val umbenannt = if (gleich(g.titel, g.titelVorher)) "" else ", der Eintrag heißt jetzt „${g.titel}“"
+    val zurueck = " Das ist ein bestehender Eintrag mit anderem Titel als „$gewuenscht“. Gehört es dort nicht hin: die Änderung mit langzeitgedaechtnis_verlauf zurücknehmen und mit neu_erzwingen true noch einmal speichern."
+    return when (g.art) {
+        "bekannt" -> "Nichts geändert, das steht schon so im Langzeitgedächtnis: „${g.titel}“." +
+            if (woanders) " Soll es trotzdem ein eigener Eintrag „$gewuenscht“ werden: mit neu_erzwingen true noch einmal speichern." else ""
+        "ersetzt" -> "Ersetzt im Langzeitgedächtnis: „${g.titelVorher}“ ist auf dem neuen Stand$umbenannt." + if (woanders) zurueck else ""
+        "ergaenzt" -> "Ergänzt im Langzeitgedächtnis, angehängt an „${g.titelVorher}“$umbenannt." + if (woanders) zurueck else ""
+        else -> "Neu angelegt im Langzeitgedächtnis: „${g.titel}“ (Kategorie ${g.kategorie})." +
+            if (woanders) " Den Titel „$gewuenscht“ gab es schon mit anderem Text, deshalb der Zusatz." else ""
+    }
 }
 
 /** So viel Text eines Eintrags bekommt das Modell je Aufruf höchstens. */
