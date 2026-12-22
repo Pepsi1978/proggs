@@ -219,6 +219,8 @@ Optionen (`-dontoptimize`/`-dontobfuscate`) abgelehnt (`android.r8.globalOptions
 **Versionen:** ab AGP 9.0 (`enableJetifier` warnt schon unter AGP 8).
 **FIX:** Vor dem AGP-9-Upgrade `android.useAndroidX` und `android.enableJetifier` aus `gradle.properties` entfernen.
 (Hinweis: beide Projekte haben `android.useAndroidX=true` — beim Upgrade entfernen.)
+**Umgekehrter Fall bis AGP 8:** `checkDebugAarMetadata` bricht bei einem neuen Projekt ab, AndroidX sei nicht aktiviert → es fehlt
+die `gradle.properties`; mit `android.useAndroidX=true`, `org.gradle.jvmargs` und `kotlin.code.style=official` anlegen (17.07.2026).
 **Quelle:** developer.android.com/build/releases/past-releases/agp-7-2-0-release-notes
 
 ---

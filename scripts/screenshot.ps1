@@ -31,6 +31,8 @@
 .EXAMPLE
     .\screenshot.ps1 -s RFCX70KTDFX -o C:\Users\barwa\Desktop\test.png
     Spezifisches Geraet und Pfad.
+    Bekannter Fehler (17.07.2026): Die Kurzoption -o meldet „Parametername ist mehrdeutig“ (PowerShell deutet sie als OutVariable/OutBuffer).
+    Dann scripts/screenshot.sh direkt ueber Git Bash aufrufen.
 #>
 [CmdletBinding(PositionalBinding=$false)]
 param(
