@@ -1178,6 +1178,7 @@
     {"versionCode": 1169, "versionName": "1.8.1158", "stand": "22.12.2026, 16:51 Uhr", "notiz": "Review-Wahl per Sprache versteht „maximal“ genauer: „maximal 50 Befunde“ startet das maximale Review, „Standard, maximal 10 Befunde“ und „nicht maximal“ starten es nicht."},
     {"versionCode": 1170, "versionName": "1.8.1159", "stand": "22.12.2026, 17:05 Uhr", "notiz": "Neue Stufe beim Code-Review: „Ja, gründliches Review“ (bis 35 Befunde, vier Agenten) liegt zwischen Standard und maximal, auch per Sprache und bei Codex, Kimi und Antigravity."},
     {"versionCode": 1171, "versionName": "1.8.1160", "stand": "22.12.2026, 17:22 Uhr", "notiz": "Langzeitgedächtnis pflegt sich selbst: Jarvis merkt sich Bleibendes aus euren Gesprächen und ersetzt Überholtes; in Tools beantwortest du Rückfragen per Auswahl und nimmst Änderungen zurück."},
-    {"versionCode": 1172, "versionName": "1.8.1161", "stand": "22.12.2026, 17:33 Uhr", "notiz": "Frei gesprochene Antworten auf die Review-Frage werden richtig verstanden: „gründlich statt maximal“ oder „nicht so gründlich“ startet nicht mehr das große Review, und ein neuer Auftrag geht nicht mehr verloren."}
+    {"versionCode": 1172, "versionName": "1.8.1161", "stand": "22.12.2026, 17:33 Uhr", "notiz": "Frei gesprochene Antworten auf die Review-Frage werden richtig verstanden: „gründlich statt maximal“ oder „nicht so gründlich“ startet nicht mehr das große Review, und ein neuer Auftrag geht nicht mehr verloren."},
+    {"versionCode": 1173, "versionName": "1.8.1162", "stand": "22.12.2026, 17:43 Uhr", "notiz": "Langzeitgedächtnis nach Prüfung abgesichert: Lange Einträge gehen nie verloren, Löschen per Sprache fragt nach, und bei ausgeschaltetem Merken wird auch später nichts nachgereicht."}
 ]
 }

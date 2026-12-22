@@ -145,45 +145,55 @@ object Cortex {
 
     // ---------------------------------------------------------------- Selbstpflege: Gespräche, Fragen, Verlauf
 
-    data class Frage(val id: String, val art: String, val frage: String, val hintergrund: String, val optionen: List<String>)
+    /** [wirkungen]: was jede Auswahl auslöst (behalten, entfernen, aendern …), für den Löschschutz der Sprache. */
+    data class Frage(val id: String, val art: String, val frage: String, val hintergrund: String, val optionen: List<String>, val wirkungen: List<String>)
+
+    /** Eine freie Antwort würde den Eintrag löschen, Frank hat das aber noch nicht ausdrücklich bestätigt. Die Frage bleibt offen. */
+    class LoeschenNoetig(text: String) : Exception(text)
 
     /** Eine Änderung, die Cortex selbst gemacht hat. [art]: neu, ersetzt, ergaenzt, zusammengelegt, entfernt, kategorien. */
     data class Aenderung(val id: String, val zeit: String, val art: String, val titel: String, val vorher: String, val nachher: String, val anlass: String, val zurueck: Boolean)
 
-    data class Pflege(val fragen: Int, val woche: Int, val wocheNeu: Int, val wocheErsetzt: Int, val warteschlange: Int)
+    data class Pflege(val fragen: Int, val woche: Int, val wocheNeu: Int, val wocheErsetzt: Int, val warteschlange: Int, val haengt: Int)
 
     private val _fragenOffen = MutableStateFlow(0)
     /** Wie viele Fragen Cortex an Frank hat, für die Zahl auf der Karte in den Tools. */
     val fragenOffen: StateFlow<Int> = _fragenOffen.asStateFlow()
 
-    suspend fun gespraech(context: Context, id: String, quelle: String, text: String) {
-        rufe(anfrage(context, "gespraech", JSONObject().put("id", id.take(80)).put("quelle", quelle).put("text", text.take(60_000))))
+    /** Die zuletzt gelesenen Fragen und Änderungen: Der Löschschutz muss ohne Netz wissen, was eine Antwort oder ein Zurücknehmen löscht. */
+    @Volatile var bekannteFragen: Map<String, Frage> = emptyMap(); private set
+    @Volatile var bekannteAenderungen: Map<String, Aenderung> = emptyMap(); private set
+
+    suspend fun gespraech(context: Context, id: String, quelle: String, text: String, zeit: Long) {
+        rufe(anfrage(context, "gespraech", JSONObject().put("id", id.take(80)).put("quelle", quelle).put("text", text.takeLast(190_000)).put("zeit", java.time.Instant.ofEpochMilli(zeit).toString())))
     }
 
     suspend fun fragen(context: Context): List<Frage> {
         val a = rufe(anfrage(context, "fragen", null)).optJSONArray("fragen") ?: org.json.JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { f ->
-            val o = f.optJSONArray("optionen") ?: org.json.JSONArray()
-            Frage(f.optString("id"), f.optString("art"), f.optString("frage"), f.optString("hintergrund"), (0 until o.length()).map { o.optString(it) })
-        }.also { _fragenOffen.value = it.size }
+            fun liste(name: String) = f.optJSONArray(name)?.let { o -> (0 until o.length()).map { o.optString(it) } }.orEmpty()
+            Frage(f.optString("id"), f.optString("art"), f.optString("frage"), f.optString("hintergrund"), liste("optionen"), liste("wirkungen"))
+        }.also { l -> _fragenOffen.value = l.size; bekannteFragen = l.associateBy { it.id } }
     }
 
     /** Beantwortet eine Frage: mit der Auswahl [option] (ab 0), in eigenen Worten [text] oder gar nicht ([spaeter]). Liefert, was Cortex daraufhin getan hat. */
-    suspend fun antworte(context: Context, id: String, option: Int? = null, text: String = "", spaeter: Boolean = false): String =
-        rufe(anfrage(context, "antwort", JSONObject().put("id", id).put("text", text.take(2_000)).put("spaeter", spaeter).apply { option?.let { put("option", it) } }), PFLEGE)
+    suspend fun antworte(context: Context, id: String, option: Int? = null, text: String = "", spaeter: Boolean = false, ohneEntfernen: Boolean = false): String =
+        rufe(anfrage(context, "antwort", JSONObject().put("id", id).put("text", text.take(2_000)).put("spaeter", spaeter).put("ohne_entfernen", ohneEntfernen).apply { option?.let { put("option", it) } }), PFLEGE)
+            .also { if (it.optBoolean("entfernen")) throw LoeschenNoetig(it.optString("ergebnis")) }
             .optString("ergebnis").also { _fragenOffen.value = (_fragenOffen.value - 1).coerceAtLeast(0) }
 
     suspend fun verlauf(context: Context): List<Aenderung> {
         val a = rufe(anfrage(context, "verlauf", null)).optJSONArray("verlauf") ?: org.json.JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
             .map { Aenderung(it.optString("id"), it.optString("zeit"), it.optString("art"), it.optString("titel"), it.optString("vorher"), it.optString("nachher"), it.optString("anlass"), it.optBoolean("zurueck")) }
+            .also { l -> bekannteAenderungen = l.associateBy { it.id } }
     }
 
     /** Nimmt eine Änderung zurück; der Server lehnt ab, wenn der Eintrag seitdem noch einmal geändert wurde. */
     suspend fun zurueck(context: Context, id: String): String = rufe(anfrage(context, "zurueck", JSONObject().put("id", id)), PFLEGE).optString("ergebnis")
 
     suspend fun pflege(context: Context): Pflege = rufe(anfrage(context, "pflege", null)).let {
-        Pflege(it.optInt("fragen"), it.optInt("woche"), it.optInt("woche_neu"), it.optInt("woche_ersetzt"), it.optInt("warteschlange"))
+        Pflege(it.optInt("fragen"), it.optInt("woche"), it.optInt("woche_neu"), it.optInt("woche_ersetzt"), it.optInt("warteschlange"), it.optInt("haengt"))
     }.also { _fragenOffen.value = it.fragen }
 
     suspend fun stand(context: Context): Stand {

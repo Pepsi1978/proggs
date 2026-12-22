@@ -132,6 +132,7 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                         color = f.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text(when {
                         p == null -> fehler.ifEmpty { "Einen Moment" }
+                        p.haengt > 0 -> "${p.haengt} ${if (p.haengt == 1) "Gespräch wartet" else "Gespräche warten"} noch: Cortex erreicht sein KI-Modell gerade nicht und versucht es weiter."
                         p.warteschlange > 0 -> "Liest gerade ein Gespräch aus"
                         else -> "${p.wocheNeu} neu gemerkt, ${p.wocheErsetzt} auf den neuen Stand gebracht. Eindeutiges erledigt Cortex nachts allein."
                     }, color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))

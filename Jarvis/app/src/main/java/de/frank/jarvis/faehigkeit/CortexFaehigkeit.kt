@@ -82,6 +82,7 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = false,
             taetigkeit = "sieht nach, was das Langzeitgedächtnis wissen will",
+            loeschPruefung = { a -> loeschtAntwort(a) },
         ) { a ->
             val id = a.optString("frage_id").trim()
             versuche(if (id.isEmpty()) "Die Fragen sind gerade nicht erreichbar" else "Die Antwort ist nicht angekommen") {
@@ -94,7 +95,11 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
                     val antwort = a.optString("antwort").trim()
                     val spaeter = a.optBoolean("spaeter")
                     if (antwort.isEmpty() && !spaeter) Ergebnis("Was hat Frank geantwortet? Die Nummer der Auswahl oder seine Worte fehlen.", fehler = true)
-                    else antwort.toIntOrNull().let { nr -> Ergebnis(Cortex.antworte(context, id, option = nr?.minus(1), text = if (nr == null) antwort else "", spaeter = spaeter)) }
+                    else antwort.toIntOrNull().let { nr ->
+                        // Ohne Franks bestätigtes Ja darf eine freie Antwort nichts löschen; die Frage bleibt dann offen.
+                        try { Ergebnis(Cortex.antworte(context, id, option = nr?.minus(1), text = if (nr == null) antwort else "", spaeter = spaeter, ohneEntfernen = !LoeschSchutz.bestaetigt(a))) }
+                        catch (e: Cortex.LoeschenNoetig) { Ergebnis("${e.message} Frag Frank, ob der Eintrag wirklich weg soll, und antworte bei Ja mit „löschen“.", keineAenderung = true) }
+                    }
                 }
             }
         },
@@ -106,6 +111,8 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             schema = schema("zuruecknehmen" to text("Kennung der Änderung, die rückgängig gemacht werden soll. Weglassen = nur zeigen.")),
             nurLesen = false,
             taetigkeit = "sieht nach, was im Langzeitgedächtnis neu ist",
+            // Etwas neu Gemerktes zurückzunehmen, legt den Eintrag in den Papierkorb; alles andere stellt nur den alten Stand her.
+            loeschPruefung = { a -> a.optString("zuruecknehmen").trim().takeIf { it.isNotEmpty() }?.let { id -> Cortex.bekannteAenderungen[id].let { if (it == null || it.art == "neu") "den gemerkten Eintrag „${it?.titel ?: id}“" else null } } },
         ) { a ->
             versuche("Der Verlauf ist gerade nicht erreichbar") {
                 val id = a.optString("zuruecknehmen").trim()
@@ -118,6 +125,17 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             }
         },
     )
+}
+
+/** Was eine Antwort auf eine Frage von Cortex löschen würde (für [LoeschSchutz]); null = löscht nichts. */
+private fun loeschtAntwort(a: org.json.JSONObject): String? {
+    val id = a.optString("frage_id").trim().ifEmpty { return null }
+    if (a.optBoolean("spaeter")) return null
+    val antwort = a.optString("antwort").trim()
+    val f = Cortex.bekannteFragen[id]
+    val nr = antwort.toIntOrNull()
+    val loescht = if (nr != null) f == null || f.wirkungen.getOrNull(nr - 1) == "entfernen" else Regex("lösch|entfern|papierkorb|streich|kann weg|soll weg|vergiss", RegexOption.IGNORE_CASE).containsMatchIn(antwort)
+    return if (loescht) "den Eintrag im Langzeitgedächtnis" + (f?.let { " zur Frage „${it.frage.take(120)}“" } ?: "") else null
 }
 
 private suspend fun versuche(vorn: String, lauf: suspend () -> Ergebnis): Ergebnis =

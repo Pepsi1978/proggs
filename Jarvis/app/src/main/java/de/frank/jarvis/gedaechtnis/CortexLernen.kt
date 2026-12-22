@@ -37,7 +37,9 @@ object CortexLernen {
     fun gespeichert(context: Context, id: String, nachrichten: List<GespeicherteNachricht>, neuesGespraech: Boolean, programmierung: Boolean) {
         val app = context.applicationContext
         val e = Einstellungen.vorhanden() ?: return
-        if (!e.cortexLernen || programmierung || e.serverHost.isBlank() || nachrichten.lastOrNull()?.let { it.vonMir || it.art == "antwort" } != true) return
+        // Ausgeschaltet: Was jetzt gesprochen wird, geht auch nach dem Wiedereinschalten nicht raus.
+        if (!e.cortexLernen) { if (!programmierung) merker(app).edit().putInt(id, nachrichten.size).apply(); wartend.remove(id)?.cancel(); return }
+        if (programmierung || e.serverHost.isBlank() || nachrichten.lastOrNull()?.let { it.vonMir || it.art == "antwort" } != true) return
         val m = merker(app)
         // Ein Gespräch aus der Zeit davor: nur die letzte Runde zählt, nicht der ganze alte Verlauf.
         if (!m.contains(id)) m.edit().putInt(id, if (neuesGespraech) 0 else (nachrichten.size - 2).coerceAtLeast(0)).apply()
@@ -58,15 +60,14 @@ object CortexLernen {
             val alle = Gespraeche.alle(app)
             alle.filter { it.geaendert > grenze && !it.programmierung && merker(app).contains(it.id) && merker(app).getInt(it.id, 0) < it.anzahl && wartend[it.id]?.isActive != true }
                 .take(10).forEach { sende(app, it.id) }
-            // Merker gelöschter Gespräche wegräumen.
-            val da = alle.mapTo(HashSet()) { it.id }
-            merker(app).all.keys.filter { it !in da }.takeIf { it.isNotEmpty() }?.let { weg -> merker(app).edit().apply { weg.forEach { remove(it) } }.apply() }
+            // Merker gelöschter Gespräche wegräumen; geprüft an der Datei, nicht an der Liste von vorhin (inzwischen kann ein neues Gespräch laufen).
+            merker(app).all.keys.filter { !Gespraeche.vorhanden(app, it) && wartend[it]?.isActive != true }.takeIf { it.isNotEmpty() }?.let { weg -> merker(app).edit().apply { weg.forEach { remove(it) } }.apply() }
         }
     }
 
     private suspend fun sende(app: Context, id: String) {
         val (sitzung, nachrichten) = Gespraeche.laden(app, id) ?: return
-        if (sitzung.programmierung) return
+        if (sitzung.programmierung || Einstellungen.vorhanden()?.cortexLernen != true) return
         val ab = merker(app).getInt(id, 0).coerceAtMost(nachrichten.size)
         val neu = nachrichten.drop(ab).filter { it.text.isNotBlank() && (it.vonMir || it.art == "antwort") }
         // Eine Runde davor als Zusammenhang („Ja, genau“ versteht sonst niemand), gekennzeichnet, damit sie nicht zweimal zählt.
@@ -75,7 +76,7 @@ object CortexLernen {
         if (neu.none { it.vonMir && it.text.trim().length >= 12 }) { merker(app).edit().putInt(id, nachrichten.size).apply(); return }
         val text = (if (davor.isEmpty()) "" else "(Schon verarbeitet, nur zum Verständnis:)\n" + davor.joinToString("\n") { zeile(it) } + "\n(Neu:)\n") + neu.joinToString("\n") { zeile(it) }
         try {
-            Cortex.gespraech(app, id, if (Geraet.istTablet) "Jarvis Tablet" else "Jarvis Handy", text)
+            Cortex.gespraech(app, id, if (Geraet.istTablet) "Jarvis Tablet" else "Jarvis Handy", text, sitzung.geaendert)
             merker(app).edit().putInt(id, nachrichten.size).apply()
             Logbuch.gedaechtnis("Gespräch ans Langzeitgedächtnis übergeben", "${neu.size} Nachrichten, ${text.length} Zeichen")
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
