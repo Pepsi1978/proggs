@@ -688,7 +688,7 @@ def installations_sperre(plattform: str, buch: dict, alle: list[dict]) -> str | 
 #: Review jedes Jarvis-Updates (Franks Vorgabe vom 12.12.2026): immer das maximale statt des Standard-Reviews, seit 22.12.2026 mit höchstens
 #: 50 Befunden und gebündelter Gegenprüfung (vorher startete jeder Verdacht einen eigenen Agenten).
 REVIEW_MAX = "/code-review max --max-findings 50"
-REVIEW_TEXT = ("Alle Fehlerarten prüfen und zusätzlich ausdrücklich Logikfehler. Prüfbereich: alle Änderungen dieser Aufgabe und ihre Auswirkungen auf bestehenden Code. "
+REVIEW_TEXT = ("Alle Fehlerarten prüfen und zusätzlich ausdrücklich Logikfehler. Prüfbereich: alle Änderungen dieser Aufgabe (bei NUR FREIGABE die genannten Port-Commits) und ihre Auswirkungen auf bestehenden Code. "
                "Die Gegenprüfung auf 2 Agenten bündeln, nie ein eigener Agent je Verdacht.")
 #: Jarvis-Werkzeuge (MCP „Jarvis“), über die das CLI jeden Rechner-Jarvis erreicht; Brückenprüfung jedes Updates (Franks Vorgabe vom 12.12.2026).
 BRUECKEN_WERKZEUG = {"hp": "jarvis_windows_hp", "power": "jarvis_windows_power", "strix": "jarvis_windows_strix", "mac": "jarvis_mac"}

@@ -23,10 +23,11 @@ def ist_sehr_ausfuehrlich(antwort: str) -> bool:
     # Von Jarvis selbst entschieden (Frank hat nicht gewählt) zählt nicht als Franks Auswahl.
     if not a or re.match(r"(?i)^(?:nein|no)\b", a) or re.search(r"(?i)standard|von jarvis|keine antwort", a):
         return False
-    if re.search(r"(?i)\b(?:kein\w*|nicht)\s+(?:(?:so|sehr|das|ein)\s+)*(?:ausf|gr(?:ü|ue)nd|max)", a):
+    if re.search(r"(?i)\b(?:kein\w*|nicht|ohne)\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\s+)*(?:ausf|gr(?:ü|ue)nd|max)", a):
         return False
-    # „maximal 5 Befunde“ ist eine Obergrenze, nicht die Stufe.
-    return bool(re.search(r"(?i)ausf(?:ü|ue)hrlich|gr(?:ü|ue)ndlich|\b100\b|hundert|\bmax(?:imal(?:e[mnrs]?)?)?\b(?!\.?\s*\d)", a))
+    # „maximal“ zählt nur allein oder vor „Review“ und der Zahl des Knopfs; „maximal zehn Befunde“, „maximal die Datei X“ sind Grenzen.
+    return bool(re.search(r"(?i)ausf(?:ü|ue)hrlich|gr(?:ü|ue)ndlich|\b(?:50|100)\b|f(?:ü|ue)nfzig|hundert|"
+                          r"\bmax(?:imal(?:e[mnrs]?)?)?\b(?=[\s.-]*(?:$|[,;!?(]|bitte\b|(?:code[\s-]*)?review))", a))
 
 
 def review_max_antwort(antwort: str, fremde_cli: str = "") -> str:

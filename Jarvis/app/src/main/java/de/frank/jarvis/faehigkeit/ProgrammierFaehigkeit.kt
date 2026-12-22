@@ -969,13 +969,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val t = worte.trim().lowercase(Locale.ROOT)
         if (t.isEmpty() || t.length > 40) return null
         if (offen.value.stufe == STUFE_TABLET) return ModellGehoert.antwort(t, STUFE_TABLET).takeIf { it.isNotEmpty() }?.let { offen.key to it }
-        val wert = when {
-            Regex("\\b(nein|kein|keins|keines|ohne)\\b").containsMatchIn(t) -> REVIEW_NEIN
-            Regex("ausf(ü|ue)hrlich|\\b(?:50|100)\\b|\\bmaximal").containsMatchIn(t) -> REVIEW_SEHR_AUSFUEHRLICH
-            Regex("\\bstandard\\b").containsMatchIn(t) -> REVIEW_STANDARD
-            Regex("\\bja\\b").containsMatchIn(t) -> REVIEW_JA
-            else -> return null
-        }
+        val wert = reviewWort(t) ?: return null
         return offen.key to wert
     }
 
@@ -3701,6 +3695,20 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     companion object {
+        /** Franks Review-Wahl in [t] (klein geschrieben), sonst null. „Standard“ geht vor, „maximal 10 Befunde“ ist eine Grenze und keine Stufe. */
+        internal fun reviewWort(t: String): String? {
+            val standard = Regex("(?<!nicht )(?<!kein )\\bstandard\\b").containsMatchIn(t)
+            return when {
+                // „Nicht maximal“ allein ist noch keine Wahl.
+                Regex("\\b(?:kein\\p{L}*|nicht|ohne)\\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\\s+)*(?:ausf|gründ|max)").containsMatchIn(t) -> REVIEW_STANDARD.takeIf { standard }
+                Regex("\\b(nein|kein|keins|keines|ohne)\\b").containsMatchIn(t) -> REVIEW_NEIN
+                standard -> REVIEW_STANDARD
+                Regex("ausf(ü|ue)hrlich|\\b(?:50|100)\\b|fünfzig|hundert|\\bmax(?:imal(?:e[mnrs]?)?)?\\b(?=[\\s.-]*(?:$|[,;!?(]|bitte\\b|(?:code[\\s-]*)?review))").containsMatchIn(t) -> REVIEW_SEHR_AUSFUEHRLICH
+                Regex("\\bja\\b").containsMatchIn(t) -> REVIEW_JA
+                else -> null
+            }
+        }
+
         /** Ein Auftrag hat fertig oder Problem gemeldet: seine Nummer (die Einrichtung prüft danach frisch). */
         val beendet = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
 

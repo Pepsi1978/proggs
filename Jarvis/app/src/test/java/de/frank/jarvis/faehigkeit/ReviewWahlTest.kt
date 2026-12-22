@@ -1,0 +1,20 @@
+package de.frank.jarvis.faehigkeit
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Review-Befunde vom 22.12.2026: „maximal“ ist die Stufe, „maximal 10“ eine Obergrenze, „Standard“ geht vor. */
+class ReviewWahlTest {
+    @Test fun wort() {
+        for (s in listOf("ja, maximal", "maximales review bitte", "maximal 50 befunde", "sehr ausführlich", "mit 50 befunden")) assertEquals(s, "sehr_ausfuehrlich", ProgrammierFaehigkeit.reviewWort(s))
+        for (s in listOf("standard", "standard, maximal 10 befunde", "nicht maximal, standard")) assertEquals(s, "standard", ProgrammierFaehigkeit.reviewWort(s))
+        assertEquals("nein", ProgrammierFaehigkeit.reviewWort("nein, kein review"))
+        assertEquals(null, ProgrammierFaehigkeit.reviewWort("nicht maximal"))
+    }
+
+    @Test fun knopfwort() {
+        for (s in listOf("ja, maximal", "maximales review", "maximal 50")) assertEquals(s, "sehr_ausfuehrlich", ModellGehoert.antwort(s, "review"))
+        for (s in listOf("ja, maximal 10", "maximal fünf")) assertEquals(s, "", ModellGehoert.antwort(s, "review"))
+        assertEquals("standard", ModellGehoert.antwort("standard", "review_umfang"))
+    }
+}

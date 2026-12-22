@@ -1174,6 +1174,7 @@
     {"versionCode": 1165, "versionName": "1.8.1154", "stand": "22.12.2026, 16:08 Uhr", "notiz": "Standard-Code-Review nachgebessert: Es startet nur noch bei der echten Review-Frage, „kein Review“ wird beachtet, dein Zusatz erreicht beide Agenten, und die Karte zeigt nur deine Antwort statt der langen Anweisung."},
     {"versionCode": 1166, "versionName": "1.8.1155", "stand": "22.12.2026, 16:09 Uhr", "notiz": "Langzeitgedächtnis nach Prüfung verbessert: bessere Treffer bei kurzen Fragen und langen Notizen, Hintergrund-Agenten können dort nichts speichern, und bei unklarem Ausgang sagt Jarvis das ehrlich."},
     {"versionCode": 1167, "versionName": "1.8.1156", "stand": "22.12.2026, 16:19 Uhr", "notiz": "Langzeitgedächtnis: Je Frage lassen sich jetzt auch 15, 20 oder 30 Einträge wählen, und bei der Wartezeit gibt es zusätzlich 2 und 2,5 Sekunden."},
-    {"versionCode": 1168, "versionName": "1.8.1157", "stand": "22.12.2026, 16:42 Uhr", "notiz": "Code-Review neu geordnet: „Sehr ausführlich“ heißt jetzt „Maximales Review“ (bis 50 Befunde), beide Reviews starten mit kurzen Befehlen, und auch automatische Aufträge starten kein riesiges Review mehr."}
+    {"versionCode": 1168, "versionName": "1.8.1157", "stand": "22.12.2026, 16:42 Uhr", "notiz": "Code-Review neu geordnet: „Sehr ausführlich“ heißt jetzt „Maximales Review“ (bis 50 Befunde), beide Reviews starten mit kurzen Befehlen, und auch automatische Aufträge starten kein riesiges Review mehr."},
+    {"versionCode": 1169, "versionName": "1.8.1158", "stand": "22.12.2026, 16:51 Uhr", "notiz": "Review-Wahl per Sprache versteht „maximal“ genauer: „maximal 50 Befunde“ startet das maximale Review, „Standard, maximal 10 Befunde“ und „nicht maximal“ starten es nicht."}
 ]
 }

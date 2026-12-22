@@ -38,6 +38,8 @@ object ModellGehoert {
         "genau", "richtig", "klar", "sicher", "natürlich", "doch", "dafür", "nimmst", "nimmt", "verwende", "verwenden", "benutze", "benutzen",
     )
 
+    private val NACH_MAXIMAL = setOf("50", "fünfzig", "100", "hundert", "review", "reviews", "code", "bitte", "ausführlich")
+
     /** Knopfwert, wenn [worte] eine reine Antwort auf die Frage der [stufe] ist (modell, cli, review, review_umfang), sonst leer. */
     fun antwort(worte: String?, stufe: String): String {
         val t = worte?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -68,7 +70,9 @@ object ModellGehoert {
                     "ja", "jo", "jawohl", "gerne", "gern", "mit" -> "ja"
                     "nein", "nee", "ne", "kein", "keins", "keines", "keinen", "ohne", "nicht" -> "nein"
                     "standard", "normal" -> "standard"
-                    "ausführlich", "ausführliches", "gründlich", "maximal", "maximales", "maximale", "max", "50", "fünfzig", "100", "hundert" -> "sehr_ausfuehrlich"
+                    "ausführlich", "ausführliches", "gründlich", "50", "fünfzig", "100", "hundert" -> "sehr_ausfuehrlich"
+                    // „maximal 10“ ist eine Obergrenze, keine Wahl der Stufe.
+                    "maximal", "maximales", "maximale", "max" -> if (naechstes == null || naechstes in NACH_MAXIMAL) "sehr_ausfuehrlich" else return ""
                     else -> null
                 }
                 // Tablet-Frage der Vorabfrage (nur Jarvis, CLIs ohne Rückfrageweg): nur ein klares Ja oder Nein.
@@ -79,7 +83,9 @@ object ModellGehoert {
                 }
                 "review_umfang" -> when (w) {
                     "standard", "normal", "normales" -> "standard"
-                    "ausführlich", "ausführliches", "gründlich", "maximal", "maximales", "maximale", "max", "50", "fünfzig", "100", "hundert", "sehr" -> "sehr_ausfuehrlich"
+                    "ausführlich", "ausführliches", "gründlich", "50", "fünfzig", "100", "hundert", "sehr" -> "sehr_ausfuehrlich"
+                    // „maximal 10“ ist eine Obergrenze, keine Wahl der Stufe.
+                    "maximal", "maximales", "maximale", "max" -> if (naechstes == null || naechstes in NACH_MAXIMAL) "sehr_ausfuehrlich" else return ""
                     else -> null
                 }
                 else -> wortModell(w)

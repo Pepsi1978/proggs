@@ -32,8 +32,11 @@ class ReviewMax(unittest.TestCase):
         # Der alte Knopftext aus einer noch laufenden Sitzung gilt weiter.
         self.assertIn("max --max-findings 50", self.antwort("Ja, sehr ausführlich (bis 100 Befunde)")[REVIEW])
         self.assertNotIn("Franks Zusatz", self.antwort("Ja, sehr ausführlich (bis 100 Befunde)")[REVIEW])
-        self.assertFalse(rm.ist_sehr_ausfuehrlich("Ja, aber maximal 5 Befunde"))
-        self.assertFalse(rm.ist_sehr_ausfuehrlich("Ja, aber nicht so ausführlich"))
+        for satz in ("Ja, maximal", "ja maximales Review bitte", "Ja, Max-Review", "Ja, maximal 50 Befunde", "Ja, mit fünfzig Befunden", "Ja, max 50"):
+            self.assertTrue(rm.ist_sehr_ausfuehrlich(satz), satz)
+        for satz in ("Ja, aber maximal 5 Befunde", "Ja, aber maximal zehn Befunde", "Ja, maximal die Datei X", "Ja, aber nicht so ausführlich",
+                     "Ja, nicht zu ausführlich", "ohne maximales Review", "Standard, maximal 10 Befunde"):
+            self.assertFalse(rm.ist_sehr_ausfuehrlich(satz), satz)
         self.assertNotIn("Franks Zusatz", a)
 
     def test_andere_optionen_unveraendert(self):
@@ -71,7 +74,7 @@ class ReviewMax(unittest.TestCase):
     def test_opencode_meldet_fehlendes_max(self):
         a = rm.review_max_antwort("Ja, maximales Review (bis 50 Befunde)", "opencode")
         self.assertIn("Effort Max für das Review hier nicht verfügbar", a)
-        self.assertNotIn("Starte jetzt hier in der Sitzung wie gewohnt den Skill", a)
+        self.assertNotIn("Starte jetzt hier in der Sitzung den Skill", a)
         self.assertIn("zusätzlich ausdrücklich Logikfehler", a)
 
     def test_ohne_franks_auswahl_kein_max(self):
