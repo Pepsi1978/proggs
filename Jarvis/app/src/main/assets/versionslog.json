@@ -1184,6 +1184,7 @@
     {"versionCode": 1175, "versionName": "1.8.1164", "stand": "22.12.2026, 17:53 Uhr", "notiz": "Jarvis kann jetzt einzelne Textstellen in bestehenden Einträgen des Langzeitgedächtnisses berichtigen oder entfernen, ohne einen neuen Eintrag anzulegen; fällt Text weg, fragt er vorher nach."},
     {"versionCode": 1176, "versionName": "1.8.1165", "stand": "22.12.2026, 18:13 Uhr", "notiz": "Beim Ändern im Langzeitgedächtnis fragt Jarvis jetzt immer nach, sobald Text wegfällt, meldet unklare Ergebnisse ehrlich und zeigt im Verlauf genau die geänderte Stelle."},
     {"versionCode": 1177, "versionName": "1.8.1166", "stand": "22.12.2026, 18:19 Uhr", "notiz": "Beim Speichern ins Langzeitgedächtnis kann Jarvis jetzt einen eigenen Eintrag erzwingen und sagt klar, ob etwas neu angelegt, ersetzt oder an welchen Eintrag es angehängt wurde."},
-    {"versionCode": 1178, "versionName": "1.8.1167", "stand": "22.12.2026, 18:26 Uhr", "notiz": "Erzwungene eigene Einträge im Langzeitgedächtnis bleiben dauerhaft getrennt, und die Rückmeldung beim Speichern stimmt auch in Sonderfällen."}
+    {"versionCode": 1178, "versionName": "1.8.1167", "stand": "22.12.2026, 18:26 Uhr", "notiz": "Erzwungene eigene Einträge im Langzeitgedächtnis bleiben dauerhaft getrennt, und die Rückmeldung beim Speichern stimmt auch in Sonderfällen."},
+    {"versionCode": 1179, "versionName": "1.8.1168", "stand": "22.12.2026, 19:19 Uhr", "notiz": "Baut Jarvis einen neuen Helfer, läuft dabei nur noch das schnellere Standard-Review mit zwei Agenten statt des maximalen."}
 ]
 }
