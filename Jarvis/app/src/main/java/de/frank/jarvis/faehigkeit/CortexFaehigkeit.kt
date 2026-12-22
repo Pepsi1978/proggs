@@ -93,7 +93,7 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             else versuche("Nicht gespeichert, das Langzeitgedächtnis ist gerade nicht erreichbar") {
                 val titel = a.optString("titel").trim()
                 val g = Cortex.speichere(context, text, titel, a.optString("kategorie").trim(), a.optBoolean("neu_erzwingen"))
-                Ergebnis(speicherMeldung(titel, g), keineAenderung = g.art == "bekannt")
+                Ergebnis(speicherMeldung(titel, g, a.optBoolean("neu_erzwingen")), keineAenderung = g.art == "bekannt")
             }
         },
         Werkzeug(
@@ -187,14 +187,14 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
 }
 
 /** Sagt, ob neu angelegt, ersetzt oder ergänzt wurde und wo es steht. Landet es in einem Eintrag mit anderem Titel als [gewuenscht], steht der Weg zum eigenen Eintrag dabei. */
-private fun speicherMeldung(gewuenscht: String, g: Cortex.Gemerkt): String {
+private fun speicherMeldung(gewuenscht: String, g: Cortex.Gemerkt, erzwungen: Boolean): String {
     fun gleich(x: String, y: String) = x.trim().replace(Regex("\\s+"), " ").equals(y.trim().replace(Regex("\\s+"), " "), ignoreCase = true)
     val woanders = gewuenscht.isNotEmpty() && !gleich(gewuenscht.take(180), g.titelVorher)
     val umbenannt = if (gleich(g.titel, g.titelVorher)) "" else ", der Eintrag heißt jetzt „${g.titel}“"
     val zurueck = " Das ist ein bestehender Eintrag mit anderem Titel als „$gewuenscht“. Gehört es dort nicht hin: die Änderung mit langzeitgedaechtnis_verlauf zurücknehmen und mit neu_erzwingen true noch einmal speichern."
     return when (g.art) {
         "bekannt" -> "Nichts geändert, das steht schon so im Langzeitgedächtnis: „${g.titel}“." +
-            if (woanders) " Soll es trotzdem ein eigener Eintrag „$gewuenscht“ werden: mit neu_erzwingen true noch einmal speichern." else ""
+            if (woanders && !erzwungen) " Soll es trotzdem ein eigener Eintrag „$gewuenscht“ werden: mit neu_erzwingen true noch einmal speichern." else ""
         "ersetzt" -> "Ersetzt im Langzeitgedächtnis: „${g.titelVorher}“ ist auf dem neuen Stand$umbenannt." + if (woanders) zurueck else ""
         "ergaenzt" -> "Ergänzt im Langzeitgedächtnis, angehängt an „${g.titelVorher}“$umbenannt." + if (woanders) zurueck else ""
         else -> "Neu angelegt im Langzeitgedächtnis: „${g.titel}“ (Kategorie ${g.kategorie})." +

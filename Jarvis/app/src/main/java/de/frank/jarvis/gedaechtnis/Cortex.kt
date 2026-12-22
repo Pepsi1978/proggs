@@ -140,7 +140,7 @@ object Cortex {
     data class Gemerkt(val titel: String, val kategorie: String, val art: String, val titelVorher: String)
 
     /** Merkt oder berichtigt eine Angabe ([AusgangOffen] = womöglich trotzdem gespeichert). Cortex gleicht sie mit dem Bestand ab: Überholtes wird ersetzt, nicht daneben gelegt.
-     *  [neuErzwingen] überspringt den Abgleich: immer ein eigener Eintrag, nur derselbe Text unter demselben Titel entsteht nicht doppelt. */
+     *  [neuErzwingen] überspringt den Abgleich: immer ein eigener Eintrag. Ist der Titel mit anderem Text vergeben, kommt das Datum dazu. */
     suspend fun speichere(context: Context, text: String, titel: String, kategorie: String, neuErzwingen: Boolean = false): Gemerkt {
         val j = try {
             rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorie.ifBlank { "Persönlich" }.take(120)).put("neu_erzwingen", neuErzwingen)), PFLEGE)

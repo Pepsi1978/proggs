@@ -97,6 +97,9 @@ class Wiederholschutz(private val fensterMs: Long = 180_000L, private val uhr: (
         }
     }
 
+    /** Hebt das Gemerkte eines Bereichs auf, wenn ein Werkzeug ohne diesen Schutz dort etwas geändert oder zurückgenommen hat. */
+    fun vergiss(bereich: String) = synchronized(this) { zuletzt.keys.removeAll { bereich(it) == bereich }; Unit }
+
     companion object {
         /** Name und Angaben in fester Reihenfolge der Schlüssel, damit gleiche Aufrufe gleich aussehen. */
         fun schluessel(name: String, argumente: JSONObject): String = name + "|" + kanonisch(argumente)
