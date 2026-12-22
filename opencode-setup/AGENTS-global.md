@@ -37,7 +37,7 @@ nie ASCII-Ersatz. Ausnahmen: Code, Pfade, Commit-Messages und etablierte englisc
 zählt nicht, Semikola in Code/SQL/URLs ebenfalls nicht. Aufgaben nach Abhängigkeiten ordnen, bei
 Widerspruch nachfragen, bei mindestens zwei Aufgaben kurz nummeriert anzeigen, jede vollständig
 erledigen und nach jeder einzeln committen+pushen. App-Build/Install nur einmal ganz am Ende. Abschließend
-prüfen, dass keine Teilaufgabe vergessen wurde. Voller Ablauf: `Programmierung/Rules`.
+prüfen, dass keine Teilaufgabe vergessen wurde. Voller Ablauf: `rules-opencode/semicolon-task-separator.md`.
 
 ### 3. Nach jeder Aufgabe automatisch committen und pushen (KRITISCH)
 Jede fertige Änderung (Code, Doku, Config, Regel, Fix) sofort ohne weitere Aufforderung committen und

@@ -291,5 +291,5 @@ cp ~/proggs/opencode-setup/sounds/*.wav     ~/.config/opencode/sounds/
   Windows-Installer erneut ausführen. Der Vorgang ist idempotent und sichert bestehende Config-Dateien.
 - `opencode.jsonc` enthaelt **keine** Klartext-Secrets (nur `{file:}`/`{env:}`-Referenzen) — daher
   unbedenklich im Repo.
-- `rules-opencode/` sind kompakte Regel-Fassungen fuer das Gehirn (Token-Sparen) — sie werden NICHT
-  nach `~/.config/opencode/` kopiert, sondern dienen dem Zurueckspeichern in `Programmierung/Rules`.
+- `rules-opencode/` sind kompakte Regel-Fassungen (Token-Sparen) — sie werden NICHT nach
+  `~/.config/opencode/` kopiert, sondern direkt aus dem Repo gelesen.
