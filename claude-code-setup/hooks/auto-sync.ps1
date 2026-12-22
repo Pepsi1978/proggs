@@ -63,26 +63,17 @@ if ($diffStat) {
     Write-Status $diffStat
 }
 
-# Discard uncommitted changes so rebase can proceed cleanly.
-# At session start, uncommitted changes are only hook artifacts (MEMORY.md etc.)
-# — all real work was committed and pushed in the previous session.
-$dirty = git status --porcelain 2>$null
-if ($dirty) {
-    $null = git checkout -- . 2>&1
-    Write-Status "Auto-Sync: Hook-Reste verworfen (nur Schmierzettel, nichts Wichtiges)."
-}
-
-# Pull with rebase
-$null = git pull --rebase --quiet 2>&1
+# Offene Aenderungen nie verwerfen: Im gemeinsamen Checkout arbeiten oft mehrere Sitzungen. Bis 22.12.2026 loeschte hier
+# "git checkout -- ." alles Unkommittierte, auch deren Arbeit. Nur Fast-Forward, wie der Abgleich des OpenLaunchers: Ueberschneiden
+# sich lokale Aenderungen oder gibt es eigene Commits, lehnt git ab und laesst alles unangetastet.
+$null = git merge --ff-only --quiet '@{u}' 2>&1
 if ($LASTEXITCODE -ne 0) {
-    Hook-LogError "git pull --rebase failed — merge conflict?"
-    $entry = "### $(Get-Date -Format 'yyyy-MM-dd HH:mm') — Hook: auto-sync.ps1 — git pull --rebase fehlgeschlagen (Merge-Konflikt?) — Status: OFFEN"
-    Insert-WhiteboardEntry -Section "Offene Fehler & Probleme" -Entry $entry
-    Write-Status "Auto-Sync: FEHLER beim Pull (Merge-Konflikt?). Bitte manuell pruefen: cd ~/proggs; git status"
-    exit 0  # SessionStart hooks must NEVER return exit 1 — error already logged to whiteboard
+    Hook-LogWarn "merge --ff-only abgelehnt (lokale Aenderungen oder eigene Commits), nichts angefasst"
+    Write-Status "Auto-Sync: Nicht aktualisiert, lokale Aenderungen oder eigene Commits stehen im Weg. Nichts angefasst. Abgleich: git fetch; git rebase --autostash origin/main"
+    exit 0  # SessionStart hooks must NEVER return exit 1
 }
 
-Write-Status "Auto-Sync: Git Pull erfolgreich."
+Write-Status "Auto-Sync: Repo aktualisiert."
 
 # --- Sync config files from setup backup to active Claude Code config ---
 

@@ -54,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pwsh -ExecutionPolicy Bypass -File \"$USERPROFILE/.claude/hooks/auto-sync.ps1\"",
+            "command": "pwsh -ExecutionPolicy Bypass -File \"$USERPROFILE/proggs/claude-code-setup/hooks/auto-sync.ps1\"",
             "timeout": 30
           }
         ]

@@ -4,6 +4,9 @@
 # stdout → AI context (system-reminder), stderr → user terminal
 # Platform: macOS / Linux (bash equivalent of auto-sync.ps1)
 
+# Hostinger-Server: Dort gleicht ein eigener Dienst das Repo ab; das Kopieren nach ~/.claude/hooks schaltete ungepruefte Hooks scharf.
+[ "$(uname -s 2>/dev/null)" = Linux ] && exit 0
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/hook-log.sh"
 source "$SCRIPT_DIR/whiteboard-insert.sh"
@@ -65,25 +68,16 @@ if [ -n "$diff_stat" ]; then
     write_status "$diff_stat"
 fi
 
-# Discard uncommitted changes so rebase can proceed cleanly.
-# At session start, uncommitted changes are only hook artifacts (MEMORY.md etc.)
-# — all real work was committed and pushed in the previous session.
-dirty=$(git status --porcelain 2>/dev/null)
-if [ -n "$dirty" ]; then
-    git checkout -- . 2>/dev/null || true
-    write_status "Auto-Sync: Hook-Reste verworfen (nur Schmierzettel, nichts Wichtiges)."
+# Offene Aenderungen nie verwerfen: Im gemeinsamen Checkout arbeiten oft mehrere Sitzungen. Bis 22.12.2026 loeschte hier
+# "git checkout -- ." alles Unkommittierte, auch deren Arbeit. Nur Fast-Forward, wie der Abgleich des OpenLaunchers: Ueberschneiden
+# sich lokale Aenderungen oder gibt es eigene Commits, lehnt git ab und laesst alles unangetastet.
+if ! git merge --ff-only --quiet '@{u}' >/dev/null 2>&1; then
+    hook_log_warn "merge --ff-only abgelehnt (lokale Aenderungen oder eigene Commits), nichts angefasst"
+    write_status "Auto-Sync: Nicht aktualisiert, lokale Aenderungen oder eigene Commits stehen im Weg. Nichts angefasst. Abgleich: git fetch; git rebase --autostash origin/main"
+    exit 0  # SessionStart hooks must NEVER return exit 1
 fi
 
-# Pull with rebase
-if ! git pull --rebase --quiet 2>/dev/null; then
-    hook_log_error "git pull --rebase failed — merge conflict?"
-    entry="### $(date '+%Y-%m-%d %H:%M') — Hook: auto-sync.sh — git pull --rebase fehlgeschlagen (Merge-Konflikt?) — Status: OFFEN"
-    insert_whiteboard_entry "Offene Fehler & Probleme" "$entry"
-    write_status "Auto-Sync: FEHLER beim Pull (Merge-Konflikt?). Bitte manuell pruefen: cd ~/proggs; git status"
-    exit 1
-fi
-
-write_status "Auto-Sync: Git Pull erfolgreich."
+write_status "Auto-Sync: Repo aktualisiert."
 
 
 # --- Sync config files from setup backup to active Claude Code config ---

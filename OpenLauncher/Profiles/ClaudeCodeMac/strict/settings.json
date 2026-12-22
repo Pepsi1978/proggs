@@ -80,7 +80,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/hooks/auto-sync.sh",
+            "command": "bash \"$HOME/proggs/claude-code-setup/hooks/auto-sync.sh\"",
             "timeout": 30
           }
         ]

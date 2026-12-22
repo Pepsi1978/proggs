@@ -199,7 +199,15 @@ function Hotspot-Name {
         $repo = Split-Path (Split-Path $PSScriptRoot)
         # fetch + rebase statt pull: pull scheitert neben einem parallelen fetch (M71), der Fehler fiele hier nicht auf.
         git -C $repo fetch -q origin 2>&1 | Out-Null
-        git -C $repo rebase -q --autostash origin/main 2>&1 | Out-Null
+        # Einen schon laufenden Rebase (andere Sitzung) nie anfassen; den eigenen bei einem Konflikt sauber zurücknehmen. Ohne
+        # Abgleich keine Nummer vergeben: Sie gälte nur hier und käme doppelt vor.
+        $fremd = @('rebase-merge', 'rebase-apply') | Where-Object { Test-Path (Join-Path $repo ".git/$_") }
+        if (-not $fremd) { git -C $repo rebase -q --autostash origin/main 2>&1 | Out-Null }
+        if ($fremd -or $LASTEXITCODE -ne 0) {
+            if (-not $fremd) { git -C $repo rebase --abort 2>&1 | Out-Null }
+            Melde "Direktverbindung: Hotspot-Nummer noch nicht vergeben, der Repo-Abgleich ist gescheitert (der nächste Aufruf versucht es erneut)"
+            return $null
+        }
         $namen = Get-Content $NamenDatei -Raw -Encoding utf8 | ConvertFrom-Json
         $nr = 1 + (@($namen.PSObject.Properties | ForEach-Object { [int]$_.Value }) + 0 | Measure-Object -Maximum).Maximum
         $namen | Add-Member -NotePropertyName $pc -NotePropertyValue $nr
