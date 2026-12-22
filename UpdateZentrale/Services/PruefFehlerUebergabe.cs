@@ -153,7 +153,7 @@ public static class PruefFehlerUebergabe
         sb.AppendLine("3. Halte Ursache und Vorbeugung im passenden Bug-Almanach unter proggs\\bugs fest.");
         sb.AppendLine("4. Prüfe die betroffenen Programme mit der reparierten Logik erneut und bestätige, dass die Prüfung jetzt sauber durchläuft. Ein Update selbst ist nicht Teil dieses Auftrags.");
         sb.AppendLine("5. Version bumpen, Prüfbau ohne Installation, committen, pushen.");
-        sb.AppendLine("6. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review), behebe die Befunde, bumpe, committe und pushe. Ohne Codeänderung entfällt das Review.");
+        sb.AppendLine("6. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (" + ClaudeUebergabe.ReviewAblauf + "), behebe die Befunde, bumpe, committe und pushe. Ohne Codeänderung entfällt das Review.");
         sb.AppendLine("7. Baue als allerletzten Schritt die UpdateZentrale neu, sobald sich in " + projekt + " etwas geändert hat: pwsh -File "
                       + Path.Combine(projekt, "update-zentrale.ps1") + ", mit dem höchsten erlaubten Zeitlimit (das Skript zeigt mir ein Ja/Nein-Fenster). "
                       + "Läuft noch ein Sammellauf, warte vorher auf sein Ende, höchstens zwei Stunden: " + Fernsteuerung.BeschaeftigtRegel);

@@ -175,7 +175,7 @@ public sealed class OpenCodeSitzungAktualisierer : IAktualisierer
         + "1. Baue sie mit dem vorhandenen Skript: `pwsh -NoProfile -File ~/proggs/opencode-setup/build-install-windows-mousefix.ps1 -Version " + version + "`.\n"
         + "2. Bricht das Skript ab, weil die Patches unter `opencode-setup/patches` nicht mehr zur neuen Version passen, "
         + "verschmilz den Windows-Fix mit der neuen Version: Patches an den neuen Quellstand anpassen und die Patch-Revision im Skript erhöhen "
-        + "(das ist der Versionssprung dieses Projekts), committen und pushen, dann das Standard-Code-Review über deine Änderungen, Befunde beheben, "
+        + "(das ist der Versionssprung dieses Projekts), committen und pushen, dann das Standard-Code-Review über deine Änderungen (" + ClaudeUebergabe.ReviewAblauf + "), Befunde beheben, "
         + "committen, pushen. Erst danach das Skript genau einmal erneut ausführen: dieser Lauf ist der eine Bau samt Aktivierung. "
         + "Keine Fix-Funktion weglassen (alle `capabilities` in current.json müssen wieder `present` sein).\n"
         + "3. Meldet das Skript `OPENCODE_UPDATE_STATUS=busy`, läuft schon ein Bau (meist der OpenLauncher): kurz warten und erneut starten.\n"

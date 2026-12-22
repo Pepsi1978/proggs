@@ -200,7 +200,7 @@ final class PruefFehlerUebergabe {
         t += "3. Halte Ursache und Vorbeugung im passenden Bug-Almanach unter ~/proggs/bugs fest.\n"
         t += "4. Führe die Prüfung jedes betroffenen Programms erneut aus (auf dem reparierten Weg, notfalls hier von Hand nachgestellt) und bestätige, dass sie jetzt durchläuft.\n"
         t += "5. Bumpe die Version (Regeln in der CLAUDE.md von \(ordner), bei Windows-Änderungen auch dort), Prüfbau ohne Installation, committe und pushe.\n"
-        t += "6. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review), behebe die Befunde, bumpe, committe und pushe. Ohne Codeänderung entfällt das Review.\n"
+        t += "6. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (\(ClaudeUebergabe.reviewAblauf)), behebe die Befunde, bumpe, committe und pushe. Ohne Codeänderung entfällt das Review.\n"
         t += "7. Baue als allerletzten Schritt die Updater-Zentrale neu, sobald sich in \(ordner) etwas geändert hat: bash \(ordner)/update-zentrale.sh, mit dem höchsten erlaubten Zeitlimit. "
            + "Läuft die App, zeigt mir das Skript ein Ja/Nein-Fenster und schließt sie danach. Prüfe danach in ~/Library/Logs/UpdaterZentrale-selbstupdate.log, ob die neue Fassung gestartet ist.\n\n"
         t += "Regeln für diese Sitzung:\n"

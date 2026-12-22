@@ -140,7 +140,10 @@ enum ClaudeUebergabe {
 
     /// Profilregel 22: Ohne REVIEW-Zeile fragt eine Sitzung, die Code geaendert hat, nach dem Review und
     /// wartet -- eine unbeaufsichtigte Uebergabe bleibt dann vor ihrem einen Bau stehen (Windows 1.3.125).
-    static let reviewZeile = "REVIEW: Ja, Standard (nur falls du Code änderst: nach Commit und Push das Standard-Code-Review ohne Rückfrage, keine Review-Frage stellen)"
+    static let reviewZeile = "REVIEW: Ja, Standard (nur falls du Code änderst: nach Commit und Push das Standard-Code-Review ohne Rückfrage, keine Review-Frage stellen; Ablauf: \(reviewAblauf))"
+
+    /// The standard review of profile rule 22 since 22.12.2026: one searching agent, one independent checker.
+    static let reviewAblauf = "genau zwei Agenten mit Effort high, am Ende höchstens 20 Befunde: zuerst der Skill /code-review mit den Argumenten high --max-findings 20 <deine Commits> Zusätzlich ausdrücklich Logikfehler prüfen: fachliche Logik, Zustandsübergänge, Randfälle, Fehlerpfade; danach EIN frischer Agent, der jeden Befund am Code zu widerlegen versucht und nach Übersehenem sucht; widerlegte Befunde weglassen"
 
     static func sitzungStarten(dateiName: String, sitzungsName: String,
                                        auftrag: @autoclosure () -> String) async -> (problem: String?, vielleicht: Bool) {
@@ -223,7 +226,7 @@ enum ClaudeUebergabe {
         t += "3. Halte Ursache und Vorbeugung im passenden Bug-Almanach unter ~/proggs/bugs fest, damit die Updater-Zentrale aus jedem Fehler lernt. Committe und pushe die Änderungen.\n"
         t += "4. Führe danach das Update jeder gescheiterten Software zu Ende und prüfe die installierte Version nach. Nutze schon geladene Downloads im Homebrew- bzw. Paket-Cache und lade große Dateien nicht unnötig erneut. "
            + "Wirkt die Reparatur erst in der neu gebauten Updater-Zentrale, führe den reparierten Weg hier selbst aus.\n"
-        t += "5. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review), behebe die Befunde, committe und pushe. Ohne Codeänderung entfällt das Review.\n"
+        t += "5. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (\(reviewAblauf)), behebe die Befunde, committe und pushe. Ohne Codeänderung entfällt das Review.\n"
         t += "6. Baue als allerletzten Schritt die Updater-Zentrale neu, sobald sich in " + Pfade.projektOrdner + " etwas geändert hat: bash " + Pfade.projektOrdner
            + "/update-zentrale.sh, mit dem höchsten erlaubten Zeitlimit. Läuft die App, zeigt mir das Skript ein Ja/Nein-Fenster und schließt sie danach. "
            + "Prüfe danach in ~/Library/Logs/UpdaterZentrale-selbstupdate.log, ob die neue Fassung gestartet ist.\n\n"

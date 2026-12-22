@@ -207,7 +207,10 @@ public static class ClaudeUebergabe
     /// Profile rule 22: without a REVIEW line a session that changed code asks for the review and
     /// waits -- an unattended hand-over then stalls before its one build (12.12.2026).
     /// </summary>
-    internal const string ReviewZeile = "REVIEW: Ja, Standard (nur falls du Code änderst: nach Commit und Push das Standard-Code-Review ohne Rückfrage, keine Review-Frage stellen)";
+    internal const string ReviewZeile = "REVIEW: Ja, Standard (nur falls du Code änderst: nach Commit und Push das Standard-Code-Review ohne Rückfrage, keine Review-Frage stellen; Ablauf: " + ReviewAblauf + ")";
+
+    /// <summary>The standard review of profile rule 22 since 22.12.2026: one searching agent, one independent checker.</summary>
+    internal const string ReviewAblauf = "genau zwei Agenten mit Effort high, am Ende höchstens 20 Befunde: zuerst der Skill /code-review mit den Argumenten high --max-findings 20 <deine Commits> Zusätzlich ausdrücklich Logikfehler prüfen: fachliche Logik, Zustandsübergänge, Randfälle, Fehlerpfade; danach EIN frischer Agent, der jeden Befund am Code zu widerlegen versucht und nach Übersehenem sucht; widerlegte Befunde weglassen";
 
     internal const string OhneAdminHinweis = "Diese Sitzung läuft ohne Administratorrechte. Eine Windows-Rechteabfrage bei Installern unter „Program Files“ ist deshalb normal und kein Fehler des Update-Wegs.";
     internal const string BeendenHinweis ="Beende andere laufende Programme nicht ohne Rückfrage.";
@@ -275,7 +278,7 @@ public static class ClaudeUebergabe
         sb.AppendLine("3. Halte Ursache und Vorbeugung im passenden Bug-Almanach unter proggs\\bugs fest, damit die UpdateZentrale aus jedem Fehler lernt. Committe und pushe die Änderungen.");
         sb.AppendLine("4. Führe danach das Update jeder gescheiterten Software zu Ende und prüfe die installierte Version nach. Nutze schon geladene Installer und lade große Dateien nicht unnötig erneut. "
                       + "Wirkt die Reparatur erst in der neu gebauten UpdateZentrale, führe den reparierten Weg hier selbst aus.");
-        sb.AppendLine("5. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (Skill /code-review), behebe die Befunde, committe und pushe. Ohne Codeänderung entfällt das Review.");
+        sb.AppendLine("5. Führe danach ohne Rückfrage das Standard-Code-Review über die Änderungen dieser Sitzung aus (" + ReviewAblauf + "), behebe die Befunde, committe und pushe. Ohne Codeänderung entfällt das Review.");
         sb.AppendLine("6. Baue als allerletzten Schritt die UpdateZentrale neu, sobald sich in " + projekt + " etwas geändert hat: pwsh -File " + Path.Combine(projekt, "update-zentrale.ps1")
                       + ", mit dem höchsten erlaubten Zeitlimit. Das Skript zeigt mir ein Ja/Nein-Fenster und schließt die laufende UpdateZentrale. "
                       + "Prüfe danach in " + Path.Combine(Protokollierung.Ordner, "selbstupdate.log") + ", ob die neue Fassung gestartet ist.");

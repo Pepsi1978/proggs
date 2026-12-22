@@ -168,7 +168,7 @@ struct OpenCodeSitzungAktualisierer: Aktualisierer {
         + "1. Baue sie mit dem vorhandenen Skript: `bash ~/proggs/opencode-setup/build-install-macos-tuifix.sh --version \(version)`.\n"
         + "2. Bricht das Skript ab, weil die Patches unter `opencode-setup/patches` nicht mehr zur neuen Version passen, "
         + "verschmilz den Mac-Fix mit der neuen Version: Patches an den neuen Quellstand anpassen und die Patch-Revision im Skript erhöhen "
-        + "(das ist der Versionssprung dieses Projekts), committen und pushen, dann das Standard-Code-Review über deine Änderungen, Befunde beheben, "
+        + "(das ist der Versionssprung dieses Projekts), committen und pushen, dann das Standard-Code-Review über deine Änderungen (\(ClaudeUebergabe.reviewAblauf)), Befunde beheben, "
         + "committen, pushen. Erst danach das Skript genau einmal erneut ausführen: dieser Lauf ist der eine Bau samt Aktivierung. "
         + "Keine Fix-Funktion weglassen (alle `capabilities` in current.json müssen wieder `present` sein).\n"
         + "3. Meldet das Skript `OPENCODE_UPDATE_STATUS=busy` (Exit 75), baut schon eine andere Sitzung: nicht daneben bauen, sondern warten, bis sie fertig ist, und dann Schritt 4 prüfen.\n"
