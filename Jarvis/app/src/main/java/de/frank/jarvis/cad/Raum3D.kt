@@ -85,6 +85,34 @@ object Raum3D {
         return true
     }
 
+    /** Feste Ansichten: Name → (gier, nick). „Vorne“ blickt von der Vorderkante (kleine y) auf das Teil, wie auf der Seite des CAD Skills. */
+    val ANSICHTEN = listOf("Schräg" to (GIER_START to NICK_START), "Vorne" to (0.0 to 0.0), "Rechts" to (-90.0 to 0.0), "Hinten" to (180.0 to 0.0),
+        "Links" to (90.0 to 0.0), "Oben" to (0.0 to 90.0), "Unten" to (0.0 to -90.0))
+
+    /**
+     * Freier Platz für ein Maßschild (Breite [b], Höhe [h]) an der Linie von (ax, ay) nach (ex, ey): erst auf der Linie, dann daneben, ohne ein
+     * Rechteck aus [belegt] (x, y, b, h) zu überdecken und im Bild. Ist nirgends Platz, die Stelle mit der kleinsten Überdeckung.
+     * Gleiche Regel wie schildPlatz in der Seite des CAD Skills.
+     */
+    fun schildPlatz(ax: Float, ay: Float, ex: Float, ey: Float, b: Float, h: Float, belegt: List<FloatArray>, breite: Float, hoehe: Float): FloatArray {
+        val dx = ex - ax; val dy = ey - ay
+        val lang = hypot(dx, dy).coerceAtLeast(1f)
+        val nx = -dy / lang; val ny = dx / lang
+        val quer = abs(nx) * b / 2 + abs(ny) * h / 2 + h * 0.15f
+        val kurz = lang < abs(dx / lang) * b + abs(dy / lang) * h + h * 0.7f
+        var best = floatArrayOf(ax, ay, b, h)
+        var wenigste = Float.MAX_VALUE
+        for (seite in if (kurz) intArrayOf(1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 0) else intArrayOf(0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5)) for (t in floatArrayOf(0.5f, 0.35f, 0.65f, 0.2f, 0.8f)) {
+            val x = (ax + dx * t + nx * quer * seite - b / 2).coerceIn(0f, max(0f, breite - b))
+            val y = (ay + dy * t + ny * quer * seite - h / 2).coerceIn(0f, max(0f, hoehe - h))
+            var ueber = 0f
+            for (r in belegt) ueber += max(0f, min(x + b, r[0] + r[2]) - max(x, r[0])) * max(0f, min(y + h, r[1] + r[3]) - max(y, r[1]))
+            if (ueber < wenigste) { wenigste = ueber; best = floatArrayOf(x, y, b, h) }
+            if (ueber == 0f) return best
+        }
+        return best
+    }
+
     /** 3×3-Drehmatrix zeilenweise. */
     fun drehung(gier: Double, nick: Double): DoubleArray {
         val g = gier * PI / 180; val n = nick * PI / 180

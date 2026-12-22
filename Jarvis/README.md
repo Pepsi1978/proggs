@@ -623,4 +623,4 @@ Stand 10.11.2026 (ab 1.8.604/1.8.605). Dieselbe APK läuft auf dem Handy (Galaxy
   `programmier_fortschritt`) an Handy und Tablet; was nur auf einem Gerät entsteht, geht über `POST /geraet/spiegel` ans andere
   (`faehigkeit/ProgrammierSpiegel.kt`): neuer Auftrag samt Gespräch mit derselben id, Franks und Jarvis' Zeilen, Nachträge unter
   derselben Nummer, gelöschte Sessions. Den Verlauf schickt jedes Gerät einmal je Version, das andere übernimmt nur, was fehlt.
-  Selbst gemeldete Fortschritte leitet der Server an das Gerät des Auftrags (`AUFTRAG_WERKZEUGE` in `relay.py`). Beide Geräte brauchen dieselbe Jarvis-Fassung.
+  Selbst gemeldete Fortschritte leitet der Server an das Gerät des Auftrags (`AUFTRAG_WERKZEUGE` in `relay.py`), die Aufrufe des CAD Skills an das Gerät, auf dem das Teil liegt (`DRUCKER_WERKZEUGE`). Beide Geräte brauchen dieselbe Jarvis-Fassung.

@@ -44,10 +44,11 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 "(„Wir nutzen den Drucker-Skill für diese Fotos“), sonst idee = Franks Beschreibung („Mach mit dem Drucker-Skill einen Entwurf für einen Abstandshalter …“). " +
                 "aktion mass: buchstabe, wert, einheit (Standard mm) setzt Franks Wert („A ist 42 Millimeter“, „B auf 3,5 cm“), auch bei einem Modell vom CAD Skill im CLI (gleicht sich mit dessen Seite ab). " +
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
-                "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge ausdrücklich übernehmen will. aktion stand: Maßtabelle, Fragen, Prüfung. " +
+                "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge oder Schätzungen ausdrücklich übernehmen will („C passt so“, „die Schätzungen stimmen alle“). aktion stand: Maßtabelle, Druckzeit, Fragen, Prüfung. " +
+                "aktion in_prusaslicer_oeffnen: öffnet das Teil vom CAD Skill am Rechner in PrusaSlicer, druckt nichts („Öffne den Halter am PC in PrusaSlicer“, „schick das Teil an den Slicer“). " +
                 "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf.",
             schema = schema(
-                "aktion" to text("starten, mass, antwort, vorschlag_uebernehmen, stand oder oeffnen.", listOf("starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen")),
+                "aktion" to text("starten, mass, antwort, vorschlag_uebernehmen, in_prusaslicer_oeffnen, stand oder oeffnen.", listOf("starten", "mass", "antwort", "vorschlag_uebernehmen", "in_prusaslicer_oeffnen", "stand", "oeffnen")),
                 "fotos" to schalter("Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen."),
                 "idee" to text("Bei starten ohne Fotos: Franks Beschreibung des Objekts, möglichst wörtlich."),
                 "name" to text("Optional: kurzer Name des Teils."),
@@ -74,6 +75,13 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 if (t.isEmpty()) Ergebnis("Bitte den Text für den Konstrukteur angeben.", fehler = true) else auswerten(e, t)
             }
             "vorschlag_uebernehmen" -> mitEntwurf(a) { vorschlaege(it, a) }
+            "in_prusaslicer_oeffnen" -> mitEntwurf(a) { e ->
+                if (e.modell == null || e.bauplan != null) return@mitEntwurf Ergebnis("Zu „${e.name}“ gibt es noch kein Modell vom CAD Skill, das PrusaSlicer öffnen könnte.", fehler = true)
+                CadSpeicher.inPrusaSlicerOeffnen(context, e.id)
+                val laeuft = de.frank.jarvis.cad.DruckerKontakt.laeuft(e.id)
+                Ergebnis("Der Wunsch für „${e.name}“ ist vermerkt. " + if (laeuft) "Der CAD Skill am Rechner öffnet PrusaSlicer innerhalb einer Minute; gedruckt wird nichts."
+                    else "Der CAD Skill am Rechner meldet sich gerade nicht: Der Rechner muss an sein und die Maß-Seite dieses Teils gestartet.")
+            }
             "oeffnen" -> mitEntwurf(a) { e ->
                 withContext(Dispatchers.Main) { CadAnsicht.offen = true; CadAnsicht.entwurfId = e.id }
                 Ergebnis("Der Entwurf „${e.name}“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe).", keineAenderung = true)
@@ -144,15 +152,8 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
     private fun vorschlaege(e: Entwurf, a: JSONObject): Ergebnis {
         val liste = (0 until (a.optJSONArray("buchstaben")?.length() ?: 0)).map { a.optJSONArray("buchstaben")!!.optString(it).trim().uppercase(Locale.ROOT) }
         val alle = liste.isEmpty() || "ALLE" in liste
-        // Berechnete Maße legt niemand fest: Ihr Wert kommt vom CAD Skill.
-        fun passt(m: de.frank.jarvis.cad.Mass) = m.wert == null && m.schaetzung != null && !m.berechnet && (alle || m.buchstabe in liste)
-        val betroffen = e.masse.filter { passt(it) }
+        val (neu, betroffen) = CadSpeicher.schaetzungUebernehmen(context, e.id, if (alle) null else liste.toSet()) ?: return Ergebnis("Den Entwurf gibt es nicht mehr.", fehler = true)
         if (betroffen.isEmpty()) return Ergebnis("Es gibt keine offenen Vorschläge oder Schätzungen zu übernehmen.", keineAenderung = true)
-        val jetzt = System.currentTimeMillis()
-        // Auf dem Stand im Speicher: Ein gleichzeitig angekommener Abgleich bleibt erhalten.
-        val neu = CadSpeicher.aendern(context, e.id) { akt -> akt.copy(masse = akt.masse.map { m -> if (passt(m)) m.copy(wert = m.schaetzung, festgelegt = true, zeit = jetzt) else m }, geaendert = jetzt) }
-            ?: return Ergebnis("Den Entwurf gibt es nicht mehr.", fehler = true)
-        CadAuswertung.geaendert()
         return Ergebnis("Als festgelegt übernommen (nicht gemessen): " + betroffen.joinToString { "${it.buchstabe} = ${mm(it.schaetzung!!)} mm" } + ".\n\n" + zusammenfassung(neu))
     }
 
@@ -169,7 +170,11 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
         b.append(".\n")
         if (e.erkannt.isNotBlank()) b.append(e.erkannt).append('\n')
         if (e.nichtAbbildbar.isNotBlank()) b.append("Nicht abbildbar: ").append(e.nichtAbbildbar).append('\n')
-        e.modell?.let { b.append("3D-Modell vom CAD Skill im CLI liegt vor").append(if (it.hinweis.isNotBlank()) ": " + it.hinweis else ".").append('\n') }
+        e.modell?.let { m ->
+            b.append("3D-Modell vom CAD Skill im CLI liegt vor").append(if (m.hinweis.isNotBlank()) ": " + m.hinweis else ".").append('\n')
+            if (m.druck.isNotEmpty()) b.append("Druck: ").append(m.druck.joinToString("; ") { it.first + " " + it.second }).append('\n')
+        }
+        e.oeffnen?.let { b.append("In PrusaSlicer öffnen: ").append(if (it.offen) "gewünscht, der Rechner hat noch nicht geantwortet" else it.meldung).append('\n') }
         if (e.bauplan == null && e.modell == null && e.sendungen.isNotEmpty()) b.append("An den CAD Skill im CLI abgeschickt; das Modell ist noch nicht zurück.\n")
         if (e.bauplan != null || e.modell != null) {
             b.append("Maße (mm):\n")

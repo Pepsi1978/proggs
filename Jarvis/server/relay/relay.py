@@ -98,6 +98,10 @@ MERKBAR = {"initialize", "tools/list"}
 # Plugin-Adresse: Der Mac nutzt die Adresse des Handys, ein Auftrag vom Tablet scheiterte sonst mit „Unbekannte auftrag_id“.
 AUFTRAG_WERKZEUGE = {"programmier_fortschritt", "helfer_registrieren"}
 AUFTRAG_UNBEKANNT = ("Unbekannte auftrag_id", "Auftrag unbekannt:", "Unbekannter Werkzeugbau")
+# Drucker-Skill: Jedes Teil liegt nur auf dem Geraet, auf dem Frank es angelegt hat. Der CAD Skill am Rechner nutzt aber die
+# Plugin-Adresse des Handys; Teile vom Tablet faende er dort nie. Aufrufe mit drucker_id gehen deshalb an das Geraet, das sie kennt.
+DRUCKER_WERKZEUGE = {"drucker_auftrag_lesen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen"}
+DRUCKER_UNBEKANNT = ("Im Drucker-Skill gibt es kein Teil mit der DRUCKER-ID",)
 
 RCLONE_KONFIG = os.environ.get("JARVIS_RCLONE_KONFIG", "/data/rclone.conf")
 TAGEBUCH_ORDNER = Path(os.environ.get("JARVIS_TAGEBUCH", "/data/tagebuch"))
@@ -215,6 +219,7 @@ class Geraet:
 class Relay:
     def __init__(self):
         self.geraete = {HAUPTGERAET: Geraet(HAUPTGERAET)}
+        self.drucker_geraet = {}     # DRUCKER-ID -> Kennung des Geraets, auf dem das Teil liegt (nur im Speicher)
         self.offen = {}              # Aufruf-id -> (Future, WebSocket, ueber die der Aufruf ging)
         self.kanaele = []            # AgentenKanal je Rechner: reichen beim Verbinden unquittierte Post nach
         self.dialoge = None          # RechnerDialoge: reicht beim Verbinden den Stand offener Bestätigungsdialoge nach
@@ -579,6 +584,8 @@ class Relay:
             return self._json({"jsonrpc": "2.0", "id": einzeln["id"], "result": {}})
         if methode == "tools/call" and name in AUFTRAG_WERKZEUGE:
             return await self._auftrag_aufruf(einzeln, rumpf, geraet)
+        if methode == "tools/call" and name in DRUCKER_WERKZEUGE:
+            geraet = await self._drucker_geraet(parameter, geraet)
 
         if geraet.ws is None:
             try:
@@ -608,6 +615,30 @@ class Relay:
             except ValueError:
                 pass
         return web.Response(text=antwort, content_type="application/json")
+
+    async def _drucker_geraet(self, parameter: dict, adresse: Geraet) -> Geraet:
+        """Das Geraet, auf dem das Teil mit dieser drucker_id liegt. Beim ersten Mal fragt das Relay die Geraete der Reihe nach mit
+        einem rein lesenden Aufruf, danach merkt es sich die Antwort. Kennt es keines, bleibt es bei dem der Adresse (dessen
+        Meldung nennt den Grund)."""
+        argumente = parameter.get("arguments")
+        kennung = str(argumente.get("drucker_id") or "").strip() if isinstance(argumente, dict) else ""
+        if not kennung:
+            return adresse
+        gemerkt = self.geraete.get(self.drucker_geraet.get(kennung, ""))
+        if gemerkt is not None:
+            return gemerkt
+        frage = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                            "params": {"name": "drucker_masse_lesen", "arguments": {"drucker_id": kennung}}})
+        for geraet in dict.fromkeys([adresse, *self.geraete.values()]):
+            if not geraet.verbunden():
+                continue
+            antwort = await self._frage_handy(frage, geraet)
+            if isinstance(antwort, str) and not self._unbekannt(antwort, DRUCKER_UNBEKANNT):
+                if len(self.drucker_geraet) > 500:
+                    self.drucker_geraet.clear()
+                self.drucker_geraet[kennung] = geraet.kennung
+                return geraet
+        return adresse
 
     async def _auftrag_aufruf(self, einzeln: dict, rumpf: str, adresse: Geraet) -> web.Response:
         """Meldung einer Sitzung an ihren Auftrag: zuerst an das Geraet, das ihn gestellt hat, dann an das der Adresse, dann an
@@ -663,12 +694,17 @@ class Relay:
         return self._json({"jsonrpc": "2.0", "id": einzeln["id"],
                            "result": {"content": [{"type": "text", "text": text}], "isError": True}})
 
+    @classmethod
+    def _auftrag_unbekannt(cls, antwort) -> bool:
+        return cls._unbekannt(antwort, AUFTRAG_UNBEKANNT)
+
     @staticmethod
-    def _auftrag_unbekannt(antwort) -> bool:
+    def _unbekannt(antwort, anfaenge: tuple) -> bool:
+        """Sagt das Geraet mit einem Fehler, der so anfaengt, dass es den Auftrag bzw. das Teil nicht kennt?"""
         try:
             ergebnis = json.loads(antwort).get("result") or {}
             text = " ".join(str(t.get("text", "")) for t in ergebnis.get("content") or [] if isinstance(t, dict)).strip()
-            return bool(ergebnis.get("isError")) and text.startswith(AUFTRAG_UNBEKANNT)
+            return bool(ergebnis.get("isError")) and text.startswith(anfaenge)
         except (ValueError, AttributeError, TypeError):
             return False
 

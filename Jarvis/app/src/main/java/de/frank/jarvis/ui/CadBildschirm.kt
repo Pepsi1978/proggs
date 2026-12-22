@@ -169,6 +169,9 @@ private fun FotoKachel(datei: File, groesse: androidx.compose.ui.unit.Dp, modifi
     }
 }
 
+/** „Opus 5.6“, wie es der Programmierknopf nennt: zieht beim nächsten Opus von selbst mit. */
+private val opusName = de.frank.jarvis.faehigkeit.ProgrammiererVorlage.run { MODELL_OPTIONEN.first { it.first == MODELL_OPUS }.second }
+
 @Composable
 private fun CadEntwurf(vm: AppViewModel, id: String) {
     val f = LocalFarben.current
@@ -232,8 +235,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     /** Auswahl in der Maßliste eines Modells vom CAD Skill: leer = von selbst (bei vielen Maßen zuerst die zu messenden). */
     var massFilter by rememberSaveable(id) { mutableStateOf("") }
     var sendet by remember { mutableStateOf(false) }
-    val prefs = remember { app.getSharedPreferences("cad_skill", android.content.Context.MODE_PRIVATE) }
-    var cli by remember { mutableStateOf(prefs.getString("cli", "claude") ?: "claude") }
+    // Immer Opus in Claude Code (Franks Vorgabe vom 22.12.2026); Codex gilt nur für das eine Abschicken und wird nicht gemerkt.
+    var cli by remember { mutableStateOf("claude") }
     // Eingesprochenes kommt über das ViewModel an, auch wenn die Ansicht zwischendurch zu war.
     val diktat = vm.antwortDiktate[diktatFeld]
     LaunchedEffect(diktat) {
@@ -247,7 +250,138 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
         Kopf(entwurf.name, "Drucker-Skill · " + (if (entwurf.ausIdee) "Entwurf aus Idee · " else "") + "Maße in mm") { CadAnsicht.entwurfId = null }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val breit = maxWidth >= 760.dp
+            val druckModell = entwurf.modell?.takeIf { entwurf.bauplan == null && bearbeitbar }
+            /** 3D-Modell, Maße und Druck vom CAD Skill. Steht ganz oben, sobald ein Modell da ist: Das ist dann, was Frank sehen und eintragen will. */
+            @Composable
+            fun ModellTeil(druckModell: DruckModell) {
+                val modellDatei = remember(druckModell.datei) { CadSpeicher.modellDatei(app, entwurf) }
+                // Ein Wert gilt erst als geändert, wenn er wirklich anders ist (sonst gewönne er grundlos gegen die Seite des CAD Skills).
+                fun massSetzen(b: String, wert: Double?) {
+                    val t = System.currentTimeMillis()
+                    aendern { a -> if (a.mass(b)?.wert == wert) a else a.copy(masse = a.masse.map { x -> if (x.buchstabe == b) x.copy(wert = wert, zeit = t, festgelegt = false) else x }) }
+                }
+                // Die Schätzung stimmt: als festgelegt übernehmen (nicht gemessen), gleich hier und auf der Seite des CAD Skills.
+                fun passt(b: String) {
+                    val t = System.currentTimeMillis()
+                    aendern { a -> a.copy(masse = a.masse.map { x -> if (x.buchstabe == b && x.wert == null && x.schaetzung != null) x.copy(wert = x.schaetzung, festgelegt = true, zeit = t) else x }) }
+                }
+                Abschnitt("3D-Modell vom CAD Skill") {
+                    if (blick.vollbild) {
+                        Box(Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(14.dp)).background(f.flaeche).antippen { blick.vollbild = false }, contentAlignment = Alignment.Center) {
+                            Text("Im Vollbild geöffnet – antippen zum Zurückkehren", color = f.textLeise, fontSize = 13.sp)
+                        }
+                    } else DruckModell3D(entwurf, druckModell, modellDatei, blick, Modifier.fillMaxWidth().height(if (breit) 460.dp else 340.dp), auswahl) { auswahl = it }
+                    // Das am Modell angetippte Maß gleich hier eintragen (bei vielen Maßen spart das die Suche in der Liste).
+                    auswahl?.let { b -> entwurf.mass(b) }?.let { m -> key(m.buchstabe) { ModellMassZeile(m, true, { auswahl = null }, { passt(m.buchstabe) }) { wert -> massSetzen(m.buchstabe, wert) } } }
+                        ?: if (druckModell.linien.isNotEmpty()) Text("Buchstaben am Modell antippen: Das Maß erscheint hier zum Eintragen.", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) else Unit
+                    if (druckModell.dreiecke > NetzLeser.MAX_DREIECKE) Text("Sehr feines Modell (${druckModell.dreiecke} Dreiecke): Die Anzeige ist ausgedünnt, Form und Größe stimmen; gedruckt wird die Datei in voller Feinheit.",
+                        color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    if (druckModell.hinweis.isNotBlank()) Text(druckModell.hinweis, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text("Stand " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(druckModell.zeit)) + ". Ein Finger dreht frei, zwei Finger zoomen. " +
+                        "Die Buchstaben A, B, C … an den Linien sind die Maße unten. Nach geänderten Maßen rechnet der CAD Skill das Modell neu und schickt es wieder.",
+                        color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    if (modellDatei != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Knopf("Öffnen", Modifier.weight(1f), icon = Icons.Rounded.ViewInAr, haupt = false) {
+                            val i = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(CadExport.uri(ctx, modellDatei), CadExport.mime(modellDatei))
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try { ctx.startActivity(i) } catch (_: android.content.ActivityNotFoundException) { vm.meldung = "Keine App für diese Datei gefunden. Über „Teilen“ weitergeben." }
+                        }
+                        Knopf("Teilen", Modifier.weight(1f), icon = Icons.Rounded.IosShare, haupt = false) {
+                            val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType(CadExport.mime(modellDatei)).putExtra(android.content.Intent.EXTRA_STREAM, CadExport.uri(ctx, modellDatei))
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            runCatching { ctx.startActivity(android.content.Intent.createChooser(i, "3D-Datei teilen").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        }
+                    }
+                }
+                val zuMessen = entwurf.masse.filter { it.wert == null && !it.berechnet }
+                val eingetragen = entwurf.masse.filter { it.wert != null && !it.berechnet }
+                val berechnet = entwurf.masse.filter { it.berechnet }
+                if (entwurf.masse.isNotEmpty()) Abschnitt("Maße (${eingetragen.size} von ${zuMessen.size + eingetragen.size} eingetragen" + (if (berechnet.isNotEmpty()) ", ${berechnet.size} berechnet" else "") + ")") {
+                    Text("Hier oder auf der Seite des CAD Skills eintragen: Beide Stellen gleichen sich ab, der zuletzt eingetragene Wert gilt.", color = f.textLeise, fontSize = 13.sp)
+                    // Läuft der Abgleich am Rechner gerade? Er fragt etwa alle zehn Sekunden; danach richtet sich die Anzeige.
+                    val jetzt by produceState(System.currentTimeMillis()) { while (true) { delay(5000); value = System.currentTimeMillis() } }
+                    val kontakt = DruckerKontakt.zuletzt[id]
+                    val laeuft = kontakt != null && jetzt - kontakt < DruckerKontakt.FRISCH_MS
+                    // Werte, die neuer sind als das Modell: Der CAD Skill hat sie noch nicht eingerechnet.
+                    val neuere = entwurf.masse.filter { it.zeit > druckModell.zeit && !it.berechnet && it.wert != null }
+                    Text(when {
+                        laeuft && neuere.isEmpty() -> "● Abgleich mit dem CAD Skill läuft."
+                        laeuft -> "● Abgleich läuft: Der CAD Skill rechnet das Modell mit " + neuere.joinToString(", ") { it.buchstabe } + " neu und schickt es von selbst."
+                        kontakt != null -> "○ Der CAD Skill gleicht gerade nicht ab (zuletzt " + SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(kontakt)) + " Uhr). Deine Werte bleiben hier gespeichert."
+                        else -> "○ Der CAD Skill am Rechner hat sich für dieses Teil noch nicht gemeldet. Deine Werte bleiben hier gespeichert."
+                    }, color = if (laeuft) f.erfolg else Color(0xFFE08A1E), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    // Rückfallweg, solange am Rechner kein Abgleich läuft: die geänderten Maße als Ergänzung in die Sitzung des Teils.
+                    if (!laeuft && neuere.isNotEmpty()) Knopf("Geänderte Maße an den CAD Skill schicken", Modifier.fillMaxWidth().padding(top = 6.dp),
+                        icon = Icons.AutoMirrored.Rounded.Send, haupt = false, unterdruecken = { sendet }) {
+                        val stand = entwurf
+                        val text = "Maße im Handy geändert: " + neuere.joinToString(", ") { "${it.buchstabe} (${it.name}) = ${mm(it.wert!!)} ${it.einheit}" } +
+                            ". Bitte das Modell mit diesen Werten neu rechnen"
+                        fun fotos(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
+                        val dreiD = stand.dateien.map { CadSpeicher.datei(app, id, it) }.filter { it.isFile }
+                        sendet = true
+                        vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, 0), emptyList(),
+                            ersatz = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD.map { it.name }), fotos(stand.fotos) + dreiD, cli) }) { g, nachtrag ->
+                            sendet = false
+                            if (!g.isNullOrEmpty()) {
+                                val t = System.currentTimeMillis()
+                                CadSpeicher.hintergrund.launch {
+                                    CadSpeicher.aendern(app, id) { a -> a.copy(sendungen = a.sendungen + Verlaufseintrag(if (nachtrag) "nachtrag" else "auftrag", text, t), gespraech = g, geaendert = t) }
+                                    CadAuswertung.geaendert()
+                                }
+                                if (nachtrag) vm.meldung = "Die geänderten Maße sind beim CAD Skill."
+                            }
+                        }
+                    }
+                    // Viele Maße (etwa 50): zuerst nur, was Frank messen soll; den Rest rechnet der CAD Skill. Die Auswahl lässt sich umstellen.
+                    val wahl = massFilter.ifEmpty { if (entwurf.masse.size > 12 && zuMessen.isNotEmpty()) "offen" else "alle" }
+                    if (entwurf.masse.size > 6) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CadChip("Zu messen (${zuMessen.size})", wahl == "offen") { massFilter = "offen" }
+                        CadChip("Eingetragen (${eingetragen.size})", wahl == "eingetragen") { massFilter = "eingetragen" }
+                        if (berechnet.isNotEmpty()) CadChip("Berechnet (${berechnet.size})", wahl == "berechnet") { massFilter = "berechnet" }
+                        CadChip("Alle (${entwurf.masse.size})", wahl == "alle") { massFilter = "alle" }
+                    }
+                    // Was in dieser Auswahl einmal zu sehen war, bleibt stehen: Ein Maß verschwindet nicht mitten im Eintragen aus „Zu messen“.
+                    val gehalten = remember(wahl) { mutableStateListOf<String>() }
+                    val liste = entwurf.masse.filter { m ->
+                        m.buchstabe in gehalten || when (wahl) { "offen" -> m.wert == null && !m.berechnet; "eingetragen" -> m.wert != null && !m.berechnet; "berechnet" -> m.berechnet; else -> true }
+                    }
+                    LaunchedEffect(liste.map { it.buchstabe }) { liste.forEach { if (it.buchstabe !in gehalten) gehalten += it.buchstabe } }
+                    if (liste.isEmpty()) Text(if (wahl == "offen") "Alles eingetragen, was zu messen war." else "Keine Maße in dieser Auswahl.", color = f.erfolg, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                    // Maße mit Gruppe („Grundkörper“, „Bohrung 3“) unter ihrer Überschrift, in der Reihenfolge des CAD Skills.
+                    liste.groupBy { it.gruppe }.forEach { (gruppe, eigene) ->
+                        if (gruppe.isNotEmpty()) Text(gruppe, color = f.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                        eigene.forEach { m -> key(m.buchstabe) { ModellMassZeile(m, auswahl == m.buchstabe, { auswahl = m.buchstabe }, { passt(m.buchstabe) }) { wert -> massSetzen(m.buchstabe, wert) } } }
+                    }
+                }
+
+                // ---- Druck: was der CAD Skill eingestellt hat, und die Übergabe an PrusaSlicer am Rechner
+                Abschnitt("Druck") {
+                    druckModell.druck.forEach { (name, wert) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Text(name, color = f.textLeise, fontSize = 14.sp, modifier = Modifier.weight(0.4f))
+                            Text(wert, color = f.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.6f))
+                        }
+                    }
+                    val wunsch = entwurf.oeffnen
+                    val jetzt by produceState(System.currentTimeMillis()) { while (true) { delay(2000); value = System.currentTimeMillis() } }
+                    val rechnerDa = DruckerKontakt.zuletzt[id]?.let { jetzt - it < DruckerKontakt.FRISCH_MS } == true
+                    val laeuftGerade = wunsch?.offen == true && jetzt - wunsch.gewuenscht < 90_000
+                    Knopf(if (laeuftGerade) "Wird am Rechner geöffnet …" else "In PrusaSlicer öffnen", Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Rounded.ViewInAr, unterdruecken = { laeuftGerade }) {
+                        CadSpeicher.hintergrund.launch { CadSpeicher.inPrusaSlicerOeffnen(app, id) }
+                    }
+                    val offen = entwurf.masse.filter { it.wert == null && !it.berechnet }.map { it.buchstabe }
+                    Text(when {
+                        laeuftGerade && rechnerDa -> "Der CAD Skill am Rechner übernimmt gerade deine Maße und öffnet PrusaSlicer."
+                        wunsch?.offen == true -> "Der Rechner hat nicht geantwortet. Er muss an sein und die Maß-Seite dieses Teils gestartet; sonst unten eine Ergänzung abschicken."
+                        wunsch != null && wunsch.meldung.isNotEmpty() -> SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(wunsch.erledigt)) + " Uhr: " + wunsch.meldung
+                        !rechnerDa -> "Der Rechner meldet sich gerade nicht. Er muss an sein und die Maß-Seite dieses Teils gestartet."
+                        offen.isNotEmpty() -> "Noch geschätzt: " + offen.joinToString(", ") + ". Geöffnet wird mit den Schätzungen."
+                        else -> "Öffnet das Teil mit deinen Maßen am Rechner. Gedruckt wird erst, wenn du dort „Jetzt slicen“ und den Druck startest."
+                    }, color = if (wunsch?.offen == true && !laeuftGerade) Color(0xFFE08A1E) else f.textLeise, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (druckModell != null) ModellTeil(druckModell)
                 // ---- Name und Fotos
                 if (bearbeitbar) Eingabe(entwurf.name, { n -> aendern { it.copy(name = n.take(60)) } }, "Name des Teils", Modifier.fillMaxWidth())
                 Abschnitt(if (entwurf.dateien.isEmpty()) "Fotos (${entwurf.fotos.size})" else "Fotos (${entwurf.fotos.size}) und 3D-Dateien (${entwurf.dateien.size})") {
@@ -328,15 +462,11 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     val leer = entwurf.beschreibung.isBlank() && (if (erstmals) entwurf.fotos.isEmpty() && entwurf.dateien.isEmpty() else neueFotos.isEmpty() && neueDateien.isEmpty())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Geht an:", color = f.textLeise, fontSize = 13.sp)
-                        CadChip("Claude Code", cli == "claude") { cli = "claude"; prefs.edit().putString("cli", "claude").apply() }
-                        CadChip("Codex", cli == "codex") { cli = "codex"; prefs.edit().putString("cli", "codex").apply() }
+                        CadChip(opusName, cli == "claude") { cli = "claude" }
+                        CadChip("Codex (nur diesmal)", cli == "codex") { cli = "codex" }
                     }
-                    // Das Modell kommt über den MCP-Server des Handys zurück, die Teile liegen je Gerät: Vom Tablet aus fände der CAD Skill das Teil nicht.
-                    val amTablet = de.frank.jarvis.data.Geraet.istTablet
-                    if (amTablet) Text("Abschicken geht nur am Handy: Der CAD Skill schickt Modell und Maße an das Handy zurück, dieses Teil liegt aber nur auf dem Tablet. Bitte das Teil am Handy anlegen.",
-                        color = Color(0xFFE08A1E), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                     Knopf(if (erstmals) "An den CAD Skill abschicken" else "Ergänzung an den CAD Skill abschicken", Modifier.fillMaxWidth().padding(top = 8.dp),
-                        icon = Icons.AutoMirrored.Rounded.Send, unterdruecken = { amTablet || leer || sendet || vm.nimmtAuf || vm.schreibtMit }) {
+                        icon = Icons.AutoMirrored.Rounded.Send, unterdruecken = { leer || sendet || vm.nimmtAuf || vm.schreibtMit }) {
                         val stand = entwurf
                         val text = stand.beschreibung.trim()
                         fun dateien(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
@@ -378,101 +508,6 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         entwurf.modell == null -> "Abgeschickt. Das 3D-Modell erscheint hier, sobald der CAD Skill es zurückschickt. Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung."
                         else -> "Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung; danach kommt das geänderte Modell zurück."
                     }, color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                }
-
-                // ---- 3D-Modell und Maße vom CAD Skill
-                val druckModell = entwurf.modell?.takeIf { entwurf.bauplan == null && bearbeitbar }
-                if (druckModell != null) {
-                    val modellDatei = remember(druckModell.datei) { CadSpeicher.modellDatei(app, entwurf) }
-                    // Ein Wert gilt erst als geändert, wenn er wirklich anders ist (sonst gewönne er grundlos gegen die Seite des CAD Skills).
-                    fun massSetzen(b: String, wert: Double?) {
-                        val t = System.currentTimeMillis()
-                        aendern { a -> if (a.mass(b)?.wert == wert) a else a.copy(masse = a.masse.map { x -> if (x.buchstabe == b) x.copy(wert = wert, zeit = t, festgelegt = false) else x }) }
-                    }
-                    Abschnitt("3D-Modell vom CAD Skill") {
-                        if (blick.vollbild) {
-                            Box(Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(14.dp)).background(f.flaeche).antippen { blick.vollbild = false }, contentAlignment = Alignment.Center) {
-                                Text("Im Vollbild geöffnet – antippen zum Zurückkehren", color = f.textLeise, fontSize = 13.sp)
-                            }
-                        } else DruckModell3D(entwurf, druckModell, modellDatei, blick, Modifier.fillMaxWidth().height(if (breit) 460.dp else 340.dp), auswahl) { auswahl = it }
-                        // Das am Modell angetippte Maß gleich hier eintragen (bei vielen Maßen spart das die Suche in der Liste).
-                        auswahl?.let { b -> entwurf.mass(b) }?.let { m -> key(m.buchstabe) { ModellMassZeile(m, true, { auswahl = null }) { wert -> massSetzen(m.buchstabe, wert) } } }
-                            ?: if (druckModell.linien.isNotEmpty()) Text("Buchstaben am Modell antippen: Das Maß erscheint hier zum Eintragen.", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) else Unit
-                        if (druckModell.dreiecke > NetzLeser.MAX_DREIECKE) Text("Sehr feines Modell (${druckModell.dreiecke} Dreiecke): Die Anzeige ist ausgedünnt, Form und Größe stimmen; gedruckt wird die Datei in voller Feinheit.",
-                            color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                        if (druckModell.hinweis.isNotBlank()) Text(druckModell.hinweis, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-                        Text("Stand " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(druckModell.zeit)) + ". Ein Finger dreht frei, zwei Finger zoomen. " +
-                            "Die Buchstaben A, B, C … an den Linien sind die Maße unten. Nach geänderten Maßen rechnet der CAD Skill das Modell neu und schickt es wieder.",
-                            color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                        if (modellDatei != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Knopf("Öffnen", Modifier.weight(1f), icon = Icons.Rounded.ViewInAr, haupt = false) {
-                                val i = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(CadExport.uri(ctx, modellDatei), CadExport.mime(modellDatei))
-                                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                try { ctx.startActivity(i) } catch (_: android.content.ActivityNotFoundException) { vm.meldung = "Keine App für diese Datei gefunden. Über „Teilen“ weitergeben." }
-                            }
-                            Knopf("Teilen", Modifier.weight(1f), icon = Icons.Rounded.IosShare, haupt = false) {
-                                val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType(CadExport.mime(modellDatei)).putExtra(android.content.Intent.EXTRA_STREAM, CadExport.uri(ctx, modellDatei))
-                                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                runCatching { ctx.startActivity(android.content.Intent.createChooser(i, "3D-Datei teilen").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            }
-                        }
-                    }
-                    val zuMessen = entwurf.masse.filter { it.wert == null && !it.berechnet }
-                    val eingetragen = entwurf.masse.filter { it.wert != null && !it.berechnet }
-                    val berechnet = entwurf.masse.filter { it.berechnet }
-                    if (entwurf.masse.isNotEmpty()) Abschnitt("Maße (${eingetragen.size} von ${zuMessen.size + eingetragen.size} eingetragen" + (if (berechnet.isNotEmpty()) ", ${berechnet.size} berechnet" else "") + ")") {
-                        Text("Hier oder auf der Seite des CAD Skills eintragen: Beide Stellen gleichen sich ab, der zuletzt eingetragene Wert gilt.", color = f.textLeise, fontSize = 13.sp)
-                        // Läuft der Abgleich am Rechner gerade? Er fragt etwa alle zehn Sekunden; danach richtet sich die Anzeige.
-                        val jetzt by produceState(System.currentTimeMillis()) { while (true) { delay(5000); value = System.currentTimeMillis() } }
-                        val kontakt = DruckerKontakt.zuletzt[id]
-                        val laeuft = kontakt != null && jetzt - kontakt < DruckerKontakt.FRISCH_MS
-                        // Werte, die neuer sind als das Modell: Der CAD Skill hat sie noch nicht eingerechnet.
-                        val neuere = entwurf.masse.filter { it.zeit > druckModell.zeit && !it.berechnet && it.wert != null }
-                        Text(when {
-                            laeuft && neuere.isEmpty() -> "● Abgleich mit dem CAD Skill läuft."
-                            laeuft -> "● Abgleich läuft: Der CAD Skill rechnet das Modell mit " + neuere.joinToString(", ") { it.buchstabe } + " neu und schickt es von selbst."
-                            kontakt != null -> "○ Der CAD Skill gleicht gerade nicht ab (zuletzt " + SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(kontakt)) + " Uhr). Deine Werte bleiben hier gespeichert."
-                            else -> "○ Der CAD Skill am Rechner hat sich für dieses Teil noch nicht gemeldet. Deine Werte bleiben hier gespeichert."
-                        }, color = if (laeuft) f.erfolg else Color(0xFFE08A1E), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                        // Rückfallweg, solange am Rechner kein Abgleich läuft: die geänderten Maße als Ergänzung in die Sitzung des Teils.
-                        if (!laeuft && neuere.isNotEmpty() && !de.frank.jarvis.data.Geraet.istTablet) Knopf("Geänderte Maße an den CAD Skill schicken", Modifier.fillMaxWidth().padding(top = 6.dp),
-                            icon = Icons.AutoMirrored.Rounded.Send, haupt = false, unterdruecken = { sendet }) {
-                            val stand = entwurf
-                            val text = "Maße im Handy geändert: " + neuere.joinToString(", ") { "${it.buchstabe} (${it.name}) = ${mm(it.wert!!)} ${it.einheit}" } +
-                                ". Bitte das Modell mit diesen Werten neu rechnen"
-                            fun fotos(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
-                            val dreiD = stand.dateien.map { CadSpeicher.datei(app, id, it) }.filter { it.isFile }
-                            sendet = true
-                            vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, 0), emptyList(),
-                                ersatz = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD.map { it.name }), fotos(stand.fotos) + dreiD, cli) }) { g, nachtrag ->
-                                sendet = false
-                                if (!g.isNullOrEmpty()) {
-                                    val t = System.currentTimeMillis()
-                                    CadSpeicher.hintergrund.launch {
-                                        CadSpeicher.aendern(app, id) { a -> a.copy(sendungen = a.sendungen + Verlaufseintrag(if (nachtrag) "nachtrag" else "auftrag", text, t), gespraech = g, geaendert = t) }
-                                        CadAuswertung.geaendert()
-                                    }
-                                    if (nachtrag) vm.meldung = "Die geänderten Maße sind beim CAD Skill."
-                                }
-                            }
-                        }
-                        // Viele Maße (etwa 50): zuerst nur, was Frank messen soll; den Rest rechnet der CAD Skill. Die Auswahl lässt sich umstellen.
-                        val wahl = massFilter.ifEmpty { if (entwurf.masse.size > 12 && zuMessen.isNotEmpty()) "offen" else "alle" }
-                        if (entwurf.masse.size > 6) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CadChip("Zu messen (${zuMessen.size})", wahl == "offen") { massFilter = "offen" }
-                            CadChip("Eingetragen (${eingetragen.size})", wahl == "eingetragen") { massFilter = "eingetragen" }
-                            if (berechnet.isNotEmpty()) CadChip("Berechnet (${berechnet.size})", wahl == "berechnet") { massFilter = "berechnet" }
-                            CadChip("Alle (${entwurf.masse.size})", wahl == "alle") { massFilter = "alle" }
-                        }
-                        // Was in dieser Auswahl einmal zu sehen war, bleibt stehen: Ein Maß verschwindet nicht mitten im Eintragen aus „Zu messen“.
-                        val gehalten = remember(wahl) { mutableStateListOf<String>() }
-                        val liste = entwurf.masse.filter { m ->
-                            m.buchstabe in gehalten || when (wahl) { "offen" -> m.wert == null && !m.berechnet; "eingetragen" -> m.wert != null && !m.berechnet; "berechnet" -> m.berechnet; else -> true }
-                        }
-                        LaunchedEffect(liste.map { it.buchstabe }) { liste.forEach { if (it.buchstabe !in gehalten) gehalten += it.buchstabe } }
-                        if (liste.isEmpty()) Text(if (wahl == "offen") "Alles eingetragen, was zu messen war." else "Keine Maße in dieser Auswahl.", color = f.erfolg, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-                        liste.forEach { m -> key(m.buchstabe) { ModellMassZeile(m, auswahl == m.buchstabe, { auswahl = m.buchstabe }) { wert -> massSetzen(m.buchstabe, wert) } } }
-                    }
                 }
 
                 // ---- Astra (bisheriger Weg im Handy): nur noch auf Wunsch oder bei Entwürfen, die so entstanden sind
@@ -706,7 +741,7 @@ private fun MassZeile(m: Mass, wertWort: String, gewaehlt: Boolean, bearbeitbar:
 
 /** Ein Maß eines Modells vom CAD Skill: Frank trägt den Wert ein; berechnete Maße sind nur Anzeige. Min und Max warnen, sperren aber nicht. */
 @Composable
-private fun ModellMassZeile(m: Mass, gewaehlt: Boolean, waehlen: () -> Unit, setzen: (Double?) -> Unit) {
+private fun ModellMassZeile(m: Mass, gewaehlt: Boolean, waehlen: () -> Unit, passt: () -> Unit, setzen: (Double?) -> Unit) {
     val f = LocalFarben.current
     val farbe = Color(ZeichnungMaler.farbe(m.status))
     var text by remember(m.buchstabe, m.wert) { mutableStateOf(m.wert?.let { mm(it) } ?: "") }
@@ -740,11 +775,16 @@ private fun ModellMassZeile(m: Mass, gewaehlt: Boolean, waehlen: () -> Unit, set
             val stand = when {
                 m.berechnet -> "berechnet" + (if (m.grund.isNotBlank()) ": " + m.grund else "") + " – kommt von der Seite des CAD Skills"
                 m.wert != null -> (if (m.festgelegt) "festgelegt (übernommene Schätzung, nicht gemessen)" else "gemessen") + (m.schaetzung?.let { " · Schätzung ≈ ${mm(it)}" } ?: "")
-                m.schaetzung != null -> "≈ ${mm(m.schaetzung)} ${m.einheit}, aus den Fotos geschätzt – bitte messen"
+                m.schaetzung != null -> "≈ ${mm(m.schaetzung)} ${m.einheit} geschätzt: messen oder „passt“"
                 else -> "offen – bitte messen"
             }
             Text(stand, color = farbe, fontSize = 12.sp)
             if (ausserhalb) Text("Außerhalb des erwarteten Bereichs" + (m.min?.let { " ab ${mm(it)}" } ?: "") + (m.max?.let { " bis ${mm(it)}" } ?: "") + " ${m.einheit}", color = f.gefahr, fontSize = 12.sp)
+        }
+        // Nur solange nichts getippt ist: Der Knopf soll eine begonnene Eingabe nie überschreiben.
+        if (m.wert == null && m.schaetzung != null && !m.berechnet && text.isBlank()) Box(Modifier.padding(end = 8.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, f.erfolg, RoundedCornerShape(16.dp))
+            .antippen { passt() }.semantics { contentDescription = "Schätzung für ${m.buchstabe} übernehmen" }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text("passt", color = f.erfolg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         if (m.berechnet) Text((m.wert?.let { mm(it) } ?: "?") + " " + m.einheit, color = farbe, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         else Eingabe(text, { neu -> text = neu; wartet = true }, m.einheit, Modifier.width(96.dp).then(if (ungueltig) Modifier.border(1.dp, f.gefahr, RoundedCornerShape(16.dp)) else Modifier), tastatur = KeyboardType.Decimal)

@@ -1159,6 +1159,7 @@
     {"versionCode": 1150, "versionName": "1.8.1139", "stand": "21.12.2026, 21:28 Uhr", "notiz": "Opus bleibt in der OpenLauncher-Auswahl, bis der Rechner Opus 5.6 kennt, und gesprochene Versionsnummern wie „5.6“ werden bei der Modellwahl erkannt."},
     {"versionCode": 1151, "versionName": "1.8.1140", "stand": "22.12.2026, 12:58 Uhr", "notiz": "Kimi K3.2 Flash ist neu in der OpenLauncher-Auswahl beim Programmierknopf (Effort Low, High, Max), auch gesprochen als „Kimi Flash“."},
     {"versionCode": 1152, "versionName": "1.8.1141", "stand": "22.12.2026, 13:03 Uhr", "notiz": "Tippst du bei der Fernwartungsfrage auf Ja oder Nein, hört Jarvis sofort auf, sie vorzulesen."},
-    {"versionCode": 1153, "versionName": "1.8.1142", "stand": "22.12.2026, 13:07 Uhr", "notiz": "„Kimi Flash“ wird auch undeutlich gesprochen als Kimi K3.2 Flash erkannt und startet nie mehr versehentlich Kimi K3.1 Pro oder Opus."}
+    {"versionCode": 1153, "versionName": "1.8.1142", "stand": "22.12.2026, 13:07 Uhr", "notiz": "„Kimi Flash“ wird auch undeutlich gesprochen als Kimi K3.2 Flash erkannt und startet nie mehr versehentlich Kimi K3.1 Pro oder Opus."},
+    {"versionCode": 1154, "versionName": "1.8.1143", "stand": "22.12.2026, 13:51 Uhr", "notiz": "Drucker-Skill: Modell, Maße und Druckdaten stehen oben, Schätzungen mit „passt“ übernehmen, feste Ansichten, „In PrusaSlicer öffnen“ vom Handy, Abschicken auch vom Tablet und immer mit Opus 5.6."}
 ]
 }

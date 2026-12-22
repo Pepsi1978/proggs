@@ -132,4 +132,56 @@ class DruckerAbgleichTest {
         val v = spaeter.copy(bauplan = Bauplan.Platte("A", "B", "C", emptyList())).versionSichern("Test").first
         assertTrue(v.mitWert("C", 3.2, 9999).letzteVersionGleich() != null)
     }
+
+    private fun liste(vararg m: JSONObject) = JSONArray(m.toList())
+    private fun def(wert: Any?, zeit: Long, gruppe: String = "") = JSONObject().put("buchstabe", "A").put("name", "Länge").put("wert", wert ?: JSONObject.NULL).put("schaetzung", 80).put("zeit", zeit).put("gruppe", gruppe)
+
+    @Test fun `auf der Seite zurück zur Schätzung - der neuere Zeitstempel löscht den Wert, ein älterer nicht`() {
+        val e = Entwurf(id = "t", masse = listOf(Mass("A", "Länge", wert = 82.0, zeit = 1000)))
+        assertNull(DruckerAbgleich.definitionen(e, liste(def(null, 2000)), 5000).first[0].wert)
+        assertEquals(82.0, DruckerAbgleich.definitionen(e, liste(def(null, 500)), 5000).first[0].wert!!, 0.0)
+        // Wie bisher: Die Seite kennt den Wert noch gar nicht (Zeit 0), dann bleibt er.
+        assertEquals(82.0, DruckerAbgleich.definitionen(e, liste(def(null, 0)), 5000).first[0].wert!!, 0.0)
+    }
+
+    @Test fun `Gruppe und Druckangaben überstehen Speichern und Laden`() {
+        val m = DruckerAbgleich.definitionen(Entwurf(id = "t"), liste(def(null, 0, "Bohrung 3"))).first
+        val druck = DruckModell.druckZeilen(JSONArray("""[{"name":"Druckzeit","wert":"etwa 43 min"},{"name":"","wert":"x"}]"""))
+        val e = Entwurf.aus(JSONObject(Entwurf(id = "t", masse = m, modell = DruckModell("a.3mf", 1, druck = druck)).json().toString()))
+        assertEquals("Bohrung 3", e.masse[0].gruppe)
+        assertEquals(listOf("Druckzeit" to "etwa 43 min"), e.modell!!.druck)
+    }
+
+    @Test fun `In PrusaSlicer öffnen - offener Wunsch steht in der Maßliste und ändert den Stand, erledigt verschwindet er`() {
+        val ohne = Entwurf(id = "t", masse = listOf(Mass("A", "Länge")))
+        val offen = ohne.copy(oeffnen = OeffnenWunsch(7000))
+        assertEquals(0L, DruckerAbgleich.masseJson(ohne).getLong("oeffnen"))
+        assertEquals(7000L, DruckerAbgleich.masseJson(offen).getLong("oeffnen"))
+        assertTrue(DruckerAbgleich.stand(ohne) != DruckerAbgleich.stand(offen))
+        val fertig = Entwurf.aus(JSONObject(offen.copy(oeffnen = OeffnenWunsch(7000, 7000, "Geöffnet.")).json().toString()))
+        assertEquals(0L, DruckerAbgleich.masseJson(fertig).getLong("oeffnen"))
+        assertEquals("Geöffnet.", fertig.oeffnen!!.meldung)
+    }
+
+    @Test fun `Maßschilder überdecken sich nicht und bleiben im Bild`() {
+        val belegt = ArrayList<FloatArray>()
+        // Zehn Maße dicht beieinander, zwei davon ganz am Rand.
+        repeat(10) { i -> belegt += Raum3D.schildPlatz(20f + i * 9, 200f, 60f + i * 9, 220f, 70f, 24f, belegt, 420f, 400f) }
+        belegt += Raum3D.schildPlatz(415f, 5f, 419f, 5f, 70f, 24f, belegt, 420f, 400f)
+        for (i in belegt.indices) {
+            val a = belegt[i]
+            assertTrue(a[0] >= 0 && a[1] >= 0 && a[0] + a[2] <= 420f && a[1] + a[3] <= 400f)
+            for (j in 0 until i) { val b = belegt[j]; assertTrue("$i über $j", a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]) }
+        }
+    }
+
+    @Test fun `feste Ansichten zeigen die richtige Seite`() {
+        // Zum Betrachter zeigt im Sichtraum die z-Achse: Für jede Ansicht muss die genannte Seite des Teils vorn liegen.
+        val erwartet = mapOf("Vorne" to doubleArrayOf(0.0, -1.0, 0.0), "Hinten" to doubleArrayOf(0.0, 1.0, 0.0), "Rechts" to doubleArrayOf(1.0, 0.0, 0.0),
+            "Links" to doubleArrayOf(-1.0, 0.0, 0.0), "Oben" to doubleArrayOf(0.0, 0.0, 1.0), "Unten" to doubleArrayOf(0.0, 0.0, -1.0))
+        for ((name, w) in Raum3D.ANSICHTEN) erwartet[name]?.let { v ->
+            val r = Raum3D.drehung(w.first, w.second)
+            assertEquals(name, 1.0, r[6] * v[0] + r[7] * v[1] + r[8] * v[2], 1e-9)
+        }
+    }
 }

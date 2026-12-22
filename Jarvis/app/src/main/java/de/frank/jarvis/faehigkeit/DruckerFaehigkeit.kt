@@ -99,11 +99,15 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                         .put("bis", punkt("Ende der Maßlinie [x, y, z] in mm."))
                         .put("versatz", punkt("Optional: schiebt die Maßlinie vom Körper weg [x, y, z]."))
                         .put("durchmesser", schalter("Optional: true = Durchmesser (Beschriftung mit Ø)."))
+                        .put("gruppe", text("Optional: Überschrift, unter der das Maß steht, etwa „Bohrung 3“."))
                     ).put("required", JSONArray().put("buchstabe").put("name"))),
                 "linien_verschiebung" to punkt("Optional: [x, y, z] in mm, um die alle Maßlinien verschoben werden. Damit geht genau die Datei, die auch an PrusaSlicer geht " +
                     "(Modell mittig auf dem Druckbett), während von/bis im Koordinatensystem des Modells bleiben."),
                 "seite_url" to text("Optional: Adresse der Seite des CAD Skills (Artefakt), nur am Rechner erreichbar."),
                 "hinweis" to text("Optional: ein Satz für Frank zum Modell (etwa was noch zu messen ist)."),
+                "druck" to JSONObject().put("type", "array").put("description", "Optional: Zeilen der Karte „Druck“ im Handy, etwa Filament, Druckzeit, Verbrauch.")
+                    .put("items", JSONObject().put("type", "object").put("properties", JSONObject().put("name", text("Bezeichnung.")).put("wert", text("Wert als fertiger Text.")))
+                        .put("required", JSONArray().put("name").put("wert"))),
                 pflicht = listOf("drucker_id"),
             ),
             nurLesen = false,
@@ -121,7 +125,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             taetigkeit = "liest die Maße im Drucker-Skill",
         ) { a -> io { if (a.optString("drucker_id").isBlank()) alleStaende() else mitEntwurf(a) { e ->
             val stand = DruckerAbgleich.stand(e)
-            if (a.has("seit") && a.optLong("seit") == stand) JSONObject().put("unveraendert", true).put("stand", stand).let { Ergebnis(it.toString(), struktur = it, keineAenderung = true) }
+            if (a.has("seit") && a.optLong("seit") == stand) JSONObject().put("unveraendert", true).put("stand", stand).put("offen", siehtGerade(e.id)).let { Ergebnis(it.toString(), struktur = it, keineAenderung = true) }
             else masseErgebnis(e, keineAenderung = true)
         } } },
         Werkzeug(
@@ -140,6 +144,8 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                         .put("zeit", zahl("Wann Frank den Wert eingetragen hat, Millisekunden seit 1970; Vorgabe jetzt."))
                         .put("geloest", schalter("Optional: abgeleitetes Maß gelöst (true) oder wieder berechnet (false)."))
                     ).put("required", JSONArray().put("buchstabe"))),
+                "geoeffnet" to zahl("Nur der Helfer des CAD Skills: Zeitstempel „oeffnen“ aus der Maßliste, den er gerade ausgeführt hat (PrusaSlicer am Rechner geöffnet)."),
+                "geoeffnet_meldung" to text("Zu geoeffnet: ein Satz für Frank, ob es geklappt hat."),
                 pflicht = listOf("drucker_id", "setzen"),
             ),
             nurLesen = false,
@@ -216,9 +222,12 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
     private val sperren = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private fun <T> jeTeil(id: String, arbeit: () -> T): T = synchronized(sperren.getOrPut(id) { Any() }) { arbeit() }
 
+    /** Hat Frank genau dieses Teil gerade vor sich? Dann fragt der Helfer am Rechner im Sekundentakt nach, sonst selten (Akku). */
+    private fun siehtGerade(id: String) = de.frank.jarvis.MainActivity.sichtbar && de.frank.jarvis.cad.CadAnsicht.offen && de.frank.jarvis.cad.CadAnsicht.entwurfId == id
+
     /** Die Maßliste als Text (reines JSON) und zusätzlich als Struktur. */
     private fun masseErgebnis(e: Entwurf, davor: String = "", keineAenderung: Boolean = false): Ergebnis {
-        val o = DruckerAbgleich.masseJson(e)
+        val o = DruckerAbgleich.masseJson(e).put("offen", siehtGerade(e.id))
         return Ergebnis(davor + o.toString(), struktur = o, keineAenderung = keineAenderung)
     }
 
@@ -226,7 +235,12 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         val liste = a.optJSONArray("setzen") ?: return@mitEntwurf Ergebnis("Bitte setzen als Liste angeben.", fehler = true)
         jeTeil(e.id) {
             var betroffen = emptyList<String>()
-            val neu = CadSpeicher.aendern(context, e.id) { akt -> DruckerAbgleich.setzen(akt, liste).also { betroffen = it.second }.first } ?: return@jeTeil Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
+            val geoeffnet = a.optLong("geoeffnet")
+            val neu = CadSpeicher.aendern(context, e.id) { akt ->
+                val n = DruckerAbgleich.setzen(akt, liste).also { betroffen = it.second }.first
+                n.oeffnen?.takeIf { geoeffnet > 0 }?.let { n.copy(oeffnen = it.copy(erledigt = geoeffnet, meldung = a.optString("geoeffnet_meldung").trim().take(300))) } ?: n
+            } ?: return@jeTeil Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
+            if (geoeffnet > 0) { CadAuswertung.geaendert(); Logbuch.aktion("Drucker-Skill", "In PrusaSlicer öffnen: " + a.optString("geoeffnet_meldung").take(200)) }
             if (betroffen.isNotEmpty()) { CadAuswertung.geaendert(); Logbuch.aktion("Drucker-Skill", "Maße vom CAD Skill abgeglichen: " + betroffen.joinToString(", ")) }
             masseErgebnis(neu, keineAenderung = betroffen.isEmpty())
         }
@@ -290,6 +304,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                 val modell = DruckModell(
                     datei = datei?.name ?: altesModell!!.datei, zeit = jetzt, dreiecke = if (datei != null) dreiecke else altesModell!!.dreiecke,
                     seiteUrl = a.optString("seite_url").trim().ifEmpty { altesModell?.seiteUrl.orEmpty() }, hinweis = if (a.has("hinweis")) a.optString("hinweis").trim() else altesModell?.hinweis.orEmpty(), linien = linien,
+                    druck = if (a.has("druck")) DruckModell.druckZeilen(a.optJSONArray("druck")) else altesModell?.druck.orEmpty(),
                 )
                 // Nichts geht still verloren: Ein Astra-Entwurf aus dem Handy und gemessene Werte, die die neue Liste nicht mehr führt, bleiben als Version.
                 val basis = when {

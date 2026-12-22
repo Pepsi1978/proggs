@@ -109,6 +109,23 @@ object CadSpeicher {
         }
     }
 
+    /** Wunsch „In PrusaSlicer öffnen“ vermerken; der Helfer des CAD Skills am Rechner holt ihn beim nächsten Abgleich. */
+    fun inPrusaSlicerOeffnen(c: Context, id: String): Entwurf? =
+        aendern(c, id) { it.copy(oeffnen = OeffnenWunsch(System.currentTimeMillis())) }.also { CadAuswertung.geaendert() }
+
+    /** Übernimmt Schätzungen als festgelegt („passt“): [buchstaben] oder alle offenen. Berechnete Maße bleiben beim CAD Skill. Liefert den neuen Stand und die übernommenen Maße. */
+    fun schaetzungUebernehmen(c: Context, id: String, buchstaben: Set<String>? = null): Pair<Entwurf, List<Mass>>? {
+        var betroffen = emptyList<Mass>()
+        val jetzt = System.currentTimeMillis()
+        val neu = aendern(c, id) { akt ->
+            betroffen = akt.masse.filter { it.wert == null && it.schaetzung != null && !it.berechnet && (buchstaben == null || it.buchstabe in buchstaben) }
+            val ids = betroffen.map { it.buchstabe }.toSet()
+            if (ids.isEmpty()) akt else akt.copy(masse = akt.masse.map { if (it.buchstabe in ids) it.copy(wert = it.schaetzung, festgelegt = true, zeit = jetzt) else it }, geaendert = jetzt)
+        } ?: return null
+        CadAuswertung.geaendert()
+        return neu to betroffen
+    }
+
     /** Ordner des vom CAD Skill zurückgeschickten 3D-Modells. */
     fun modellOrdner(c: Context, id: String) = File(ordner(c, id), "modell").apply { mkdirs() }
     fun modellDatei(c: Context, e: Entwurf): File? = e.modell?.let { File(modellOrdner(c, e.id), it.datei) }?.takeIf { it.isFile }
@@ -374,7 +391,7 @@ object CadExport {
             beschreibung.trim().ifEmpty { if (dateien.isNotEmpty()) "siehe die angehängte(n) Datei(en)" else "siehe die neuen Fotos" } +
             (if (fotos > 0) " ($fotos neue(s) Foto(s) angehängt)" else "") +
             (if (dateien.isNotEmpty()) ". " + NACHTRAG_DATEI.format(dateien.joinToString(", ")) else "") +
-            ". Danach das geänderte Modell wieder mit drucker_modell_senden an Jarvis zurückschicken."
+            ". Danach pruefen.mjs und seite.mjs mit --kein-browser für das Projekt aufrufen: Der Helfer schickt das geänderte Modell von selbst an Jarvis."
 
     /** Neue 3D-Datei als Nachtrag: ins bestehende Projekt, nie ein zweites (zwei Helfer mit derselben DRUCKER-ID überschrieben sich). */
     private const val NACHTRAG_DATEI = "Neu angehängt als fertige 3D-Datei: %s. Nimm sie ins BESTEHENDE Projekt dieses Teils auf (dorthin kopieren, 3MF, STEP und AMF " +
@@ -384,10 +401,9 @@ object CadExport {
     private const val FERTIGE_DATEI = "Angehängt als fertige 3D-Datei (heruntergeladen, etwa von Printables): %s. Übernimm sie mit scripts/neu.mjs als fertige Datei " +
         "(STL und OBJ direkt, 3MF, STEP und AMF über PrusaSlicer als STL, ZIP auspacken); konstruiere das Teil nicht neu, außer die Beschreibung verlangt Änderungen.\n"
 
-    private const val RUECKWEG = "Rückweg (MCP-Server „jarvis“): Bereite das Modell für PrusaSlicer auf und schicke gleichzeitig die 3D-Druckdatei (3MF oder STL, " +
-        "Millimeter, unverschobenes Modell-Koordinatensystem) mit den Maßen A, B, C … samt ihren Maßlinien über drucker_modell_senden mit dieser DRUCKER-ID zurück. " +
-        "Gib die Datei nie selbst als Base64 aus: Ein Skript schickt sie per HTTP-POST (JSON-RPC tools/call) an die Adresse des MCP-Servers, große Dateien in Stücken. " +
-        "Die Maße gleichst du über drucker_masse_lesen und drucker_masse_setzen ab (je Buchstabe gewinnt der neuere Zeitstempel), damit Jarvis und deine Seite denselben Stand haben. " +
+    /** Modell und Maße gleicht allein der Helfer des Skills ab: Ein zweiter Absender brächte die Zeitstempel durcheinander. */
+    private const val RUECKWEG = "Rückweg: Trag die DRUCKER-ID als drucker_id in auftrag.json ein, bevor du seite.mjs zum ersten Mal startest. Der Helfer von seite.mjs schickt Modell, Druckangaben " +
+        "und Maße dann von selbst an Jarvis und gleicht sie laufend ab; ruf drucker_modell_senden, drucker_masse_lesen und drucker_masse_setzen nie selbst auf. " +
         "drucker_auftrag_lesen liefert Beschreibung und Maße erneut. Starte keinen Druck automatisch.\n"
 
     /** Fragt Astra mit allen Fotos des Entwurfs; Rückgabe: Astras rohe Antwort. */

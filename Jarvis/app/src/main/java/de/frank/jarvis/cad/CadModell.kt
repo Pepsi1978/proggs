@@ -46,6 +46,8 @@ data class Mass(
     val abgeleitet: Boolean = false,
     val grund: String = "",
     val geloest: Boolean = false,
+    /** Überschrift, unter der das Maß steht („Grundkörper“, „Bohrung 3“); leer = ohne Gruppe. */
+    val gruppe: String = "",
 ) {
     /** Berechnetes Maß: Der Wert kommt von der Seite des CAD Skills, Frank trägt hier nichts ein. */
     val berechnet: Boolean get() = abgeleitet && !geloest
@@ -61,7 +63,7 @@ data class Mass(
         .put("wert", wert ?: JSONObject.NULL).put("schaetzung", schaetzung ?: JSONObject.NULL)
         .put("schaetzart", schaetzart.kennung).put("festgelegt", festgelegt)
         .put("zeit", zeit).put("einheit", einheit).put("min", min ?: JSONObject.NULL).put("max", max ?: JSONObject.NULL)
-        .put("abgeleitet", abgeleitet).put("grund", grund).put("geloest", geloest)
+        .put("abgeleitet", abgeleitet).put("grund", grund).put("geloest", geloest).put("gruppe", gruppe)
 
     companion object {
         fun aus(o: JSONObject) = Mass(
@@ -79,6 +81,7 @@ data class Mass(
             abgeleitet = o.optBoolean("abgeleitet"),
             grund = o.optString("grund"),
             geloest = o.optBoolean("geloest"),
+            gruppe = o.optString("gruppe"),
         )
     }
 }
@@ -190,14 +193,29 @@ data class ModellLinie(val buchstabe: String, val von: List<Double>, val bis: Li
  * Das vom CAD Skill im CLI zurückgeschickte 3D-Modell (3MF oder STL im Ordner „modell“ des Entwurfs) mit den Maßlinien für die
  * Beschriftung A, B, C … Die Werte selbst stehen in [Entwurf.masse].
  */
-data class DruckModell(val datei: String, val zeit: Long, val dreiecke: Int = 0, val seiteUrl: String = "", val hinweis: String = "", val linien: List<ModellLinie> = emptyList()) {
+data class DruckModell(val datei: String, val zeit: Long, val dreiecke: Int = 0, val seiteUrl: String = "", val hinweis: String = "", val linien: List<ModellLinie> = emptyList(),
+                      /** Zeilen der Karte „Druck“ (Name → Wert), etwa Filament, Druckzeit, Verbrauch; der CAD Skill bestimmt, was darin steht. */
+                      val druck: List<Pair<String, String>> = emptyList()) {
     fun json(): JSONObject = JSONObject().put("datei", datei).put("zeit", zeit).put("dreiecke", dreiecke).put("seite_url", seiteUrl).put("hinweis", hinweis)
         .put("linien", JSONArray(linien.map { it.json() }))
+        .put("druck", JSONArray(druck.map { JSONObject().put("name", it.first).put("wert", it.second) }))
 
     companion object {
+        fun druckZeilen(a: JSONArray?): List<Pair<String, String>> =
+            a?.objekte().orEmpty().map { it.optString("name").trim().take(40) to it.optString("wert").trim().take(200) }.filter { it.first.isNotEmpty() && it.second.isNotEmpty() }.take(16)
         fun aus(o: JSONObject) = DruckModell(o.optString("datei"), o.optLong("zeit"), o.optInt("dreiecke"), o.optString("seite_url"), o.optString("hinweis"),
-            (o.optJSONArray("linien") ?: JSONArray()).objekte().mapNotNull { ModellLinie.aus(it) })
+            (o.optJSONArray("linien") ?: JSONArray()).objekte().mapNotNull { ModellLinie.aus(it) }, druckZeilen(o.optJSONArray("druck")))
     }
+}
+
+/**
+ * Franks Wunsch „In PrusaSlicer öffnen“: [gewuenscht] steht in der Maßliste, der Helfer des CAD Skills am Rechner führt ihn aus und
+ * meldet [erledigt] (derselbe Zeitstempel) mit [meldung] zurück. Öffnet nur das Programm, druckt nie.
+ */
+data class OeffnenWunsch(val gewuenscht: Long, val erledigt: Long = 0, val meldung: String = "") {
+    val offen: Boolean get() = gewuenscht > erledigt
+    fun json(): JSONObject = JSONObject().put("gewuenscht", gewuenscht).put("erledigt", erledigt).put("meldung", meldung)
+    companion object { fun aus(o: JSONObject) = OeffnenWunsch(o.optLong("gewuenscht"), o.optLong("erledigt"), o.optString("meldung")) }
 }
 
 data class AstraFrage(val text: String, val art: String = "info")
@@ -253,6 +271,7 @@ data class Entwurf(
     val projektOrdner: String = "",
     /** Das vom CAD Skill zurückgeschickte 3D-Modell; null, solange noch keins da ist. */
     val modell: DruckModell? = null,
+    val oeffnen: OeffnenWunsch? = null,
 ) {
     /** Setzt Franks Wert für [b] mit Zeitstempel (Abgleich mit der Seite des CAD Skills: Der neuere Stand gewinnt). */
     fun mitWert(b: String, wert: Double?, zeit: Long = System.currentTimeMillis()) =
@@ -301,6 +320,7 @@ data class Entwurf(
         .put("fotos_gesendet", JSONArray(fotosGesendet.sorted())).put("gespraech", gespraech)
         .put("projekt_schluessel", projektSchluessel).put("projekt_ordner", projektOrdner)
         .put("modell", modell?.json() ?: JSONObject.NULL)
+        .put("oeffnen", oeffnen?.json() ?: JSONObject.NULL)
 
     companion object {
         fun aus(o: JSONObject) = Entwurf(
@@ -328,6 +348,7 @@ data class Entwurf(
             projektSchluessel = o.optString("projekt_schluessel"),
             projektOrdner = o.optString("projekt_ordner"),
             modell = o.optJSONObject("modell")?.let { runCatching { DruckModell.aus(it) }.getOrNull() },
+            oeffnen = o.optJSONObject("oeffnen")?.let { OeffnenWunsch.aus(it) },
         )
     }
 }

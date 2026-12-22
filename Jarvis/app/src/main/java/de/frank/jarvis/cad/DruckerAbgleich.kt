@@ -57,6 +57,7 @@ object DruckerAbgleich {
                 einheit = o.optString("einheit").trim().ifEmpty { "mm" },
                 min = o.zahl("min"), max = o.zahl("max"),
                 abgeleitet = abgeleitet, grund = o.optString("grund").trim(), geloest = geloest,
+                gruppe = o.optString("gruppe").trim().take(60),
             )
             ModellLinie.aus(JSONObject().put("buchstabe", b).put("von", o.optJSONArray("von")).put("bis", o.optJSONArray("bis"))
                 .put("versatz", o.optJSONArray("versatz")).put("durchmesser", o.optBoolean("durchmesser")))?.let { linien += it }
@@ -104,12 +105,15 @@ object DruckerAbgleich {
      * Gleichheit verglichen (drucker_masse_lesen mit „seit“).
      */
     fun stand(e: Entwurf): Long = CRC32().apply {
-        update(e.masse.joinToString("|") { m -> listOf(m.buchstabe, m.name, m.messhinweis, m.einheit, m.wert, m.schaetzung, m.zeit, m.abgeleitet, m.geloest, m.festgelegt, m.grund, m.min, m.max).joinToString(";") }.toByteArray())
+        update(e.masse.joinToString("|") { m -> listOf(m.buchstabe, m.name, m.messhinweis, m.einheit, m.wert, m.schaetzung, m.zeit, m.abgeleitet, m.geloest, m.festgelegt, m.grund, m.min, m.max, m.gruppe).joinToString(";") }.toByteArray())
+        update("|${e.oeffnen?.gewuenscht ?: 0}".toByteArray())
     }.value
 
     /** Die ganze Maßliste mit Stand, wie sie beide Seiten lesen. */
     fun masseJson(e: Entwurf): JSONObject = JSONObject()
         .put("drucker_id", e.id).put("name", e.name).put("stand", stand(e))
+        // Offener Wunsch „In PrusaSlicer öffnen“ (Zeitstempel); 0 = keiner.
+        .put("oeffnen", e.oeffnen?.takeIf { it.offen }?.gewuenscht ?: 0L)
         .put("masse", JSONArray(e.masse.map { m ->
             JSONObject().put("buchstabe", m.buchstabe).put("name", m.name).put("hinweis", m.messhinweis).put("einheit", m.einheit)
                 .put("wert", m.wert ?: JSONObject.NULL).put("schaetzung", m.schaetzung ?: JSONObject.NULL).put("zeit", m.zeit)

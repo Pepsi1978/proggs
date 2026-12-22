@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -146,12 +147,10 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
         // Bei vielen Maßen (Figuren, große Teile) stehen am Modell nur die Buchstaben; der Wert steht beim gewählten Maß.
         val viele = linien.size > 12
         val dichte = LocalDensity.current.density
-        Modell3DFlaeche(netz, blick, f.dunkel, Modifier.fillMaxSize(), tippen = { abb, x, y ->
-            // Tipp auf einen Buchstaben (Mitte seiner Maßlinie): dieses Maß wählen.
-            if (blick.masseAn) linien.mapNotNull { l ->
-                val a = abb.bild(l.a[0], l.a[1], l.a[2]); val b = abb.bild(l.b[0], l.b[1], l.b[2])
-                if (a == null || b == null) null else l.buchstabe to kotlin.math.hypot((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - y)
-            }.minByOrNull { it.second }?.takeIf { it.second < 36 * dichte }?.let { waehlen(it.first) }
+        // Wo die Schilder gerade stehen (Buchstabe → x, y, Breite, Höhe): Ein Tipp trifft genau das Schild, das Frank sieht.
+        val schilder = remember { HashMap<String, FloatArray>() }
+        Modell3DFlaeche(netz, blick, f.dunkel, Modifier.fillMaxSize(), tippen = { _, x, y ->
+            if (blick.masseAn) schilder.map { (b, r) -> b to kotlin.math.hypot((r[0] + r[2] / 2 - x).toDouble(), (r[1] + r[3] / 2 - y).toDouble()) }.minByOrNull { it.second }?.takeIf { it.second < 36 * dichte }?.let { waehlen(it.first) }
         }) { abb ->
             if (blick.masseAn) {
                 // Das gewählte Maß kräftig unterlegt, damit es zwischen vielen Linien sofort auffällt.
@@ -167,10 +166,15 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
                     }
                 }
                 fun schrift(l: Masslinie3D) = massText(entwurf, l).let { t -> if (viele && l.buchstabe != auswahl) MassText(l.buchstabe, t.status) else t }
-                linien.forEach { l -> masslinie(abb, l, schrift(l), false) }
-                linien.forEach { l -> if (l.buchstabe != auswahl) masslinie(abb, l, schrift(l), true) }
-                // Das gewählte Maß zuletzt: Seine Beschriftung liegt über allen anderen.
-                linien.firstOrNull { it.buchstabe == auswahl }?.let { l -> masslinie(abb, l, schrift(l), true) }
+                // Von der Stirnseite gesehen ist eine Maßlinie nur ein Punkt: Dort sagt sie nichts und verdeckt nur (außer sie ist gewählt).
+                val zeigen = linien.filter { l ->
+                    val a = abb.bild(l.a[0], l.a[1], l.a[2]); val b = abb.bild(l.b[0], l.b[1], l.b[2])
+                    a != null && b != null && (l.buchstabe == auswahl || kotlin.math.hypot(b[0] - a[0], b[1] - a[1]) > 4 * dichte)
+                }
+                zeigen.forEach { l -> masslinie(abb, l, schrift(l), false) }
+                // Das gewählte Maß bekommt zuerst seinen Platz, die übrigen weichen aus.
+                schilder.clear()
+                zeigen.sortedByDescending { it.buchstabe == auswahl }.forEach { l -> massschild(abb, l, schrift(l), schilder) }
             }
             if (blick.einsZuEins) netz?.let { n -> val passt = Raum3D.passtGanz(abb, n.grenzen()); if (ausschnitt == passt) ausschnitt = !passt }
         }
@@ -196,7 +200,14 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
         }
         RundKnopf(if (blick.vollbild) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (blick.vollbild) "Vollbild verlassen" else "Vollbild",
             Modifier.align(Alignment.TopEnd).padding(8.dp)) { blick.vollbild = !blick.vollbild }
-        RundKnopf(Icons.Rounded.CenterFocusStrong, "Ansicht zurücksetzen", Modifier.align(Alignment.BottomEnd).padding(8.dp)) { blick.zuruecksetzen() }
+        // Feste Ansichten: ein Tipp dreht das Teil gerade; „Schräg“ ist die Ausgangslage samt Abstand.
+        Row(Modifier.align(Alignment.BottomStart).padding(8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Raum3D.ANSICHTEN.forEach { (name, w) ->
+                KleinerKnopf(name, null, Raum3D.winkel(blick.gier) == Raum3D.winkel(w.first) && Raum3D.winkel(blick.nick) == Raum3D.winkel(w.second)) {
+                    if (name == "Schräg") blick.zuruecksetzen() else { blick.gier = w.first; blick.nick = w.second }
+                }
+            }
+        }
     }
     if (kalibrieren) KalibrierDialog { kalibrieren = false }
 }
@@ -321,6 +332,21 @@ private fun DrawScope.masslinie(abb: Abbildung, l: Masslinie3D, t: MassText, bes
         val hint = FUELLUNG.apply { color = farbe.toArgb() }
         c.nativeCanvas.drawRoundRect(mitte.x - w / 2 - pad, mitte.y - h / 2, mitte.x + w / 2 + pad, mitte.y + h / 2, h / 2, h / 2, hint)
         c.nativeCanvas.drawText(t.text, mitte.x - w / 2, mitte.y + p.textSize * 0.35f, p)
+    }
+}
+
+/** Beschriftung einer Maßlinie an einem freien Platz; [schilder] sammelt die belegten Rechtecke. */
+private fun DrawScope.massschild(abb: Abbildung, l: Masslinie3D, t: MassText, schilder: HashMap<String, FloatArray>) {
+    val a = abb.bild(l.a[0], l.a[1], l.a[2]) ?: return
+    val b = abb.bild(l.b[0], l.b[1], l.b[2]) ?: return
+    val farbe = when (t.status) { MassStatus.GEMESSEN -> GEMESSEN; MassStatus.GESCHAETZT -> GESCHAETZT; MassStatus.FEHLT -> OFFEN }
+    drawIntoCanvas { c ->
+        val p = SCHRIFT.apply { textSize = 13.sp.toPx() }
+        val h = 20.dp.toPx(); val pad = 6.dp.toPx()
+        val r = Raum3D.schildPlatz(a[0].toFloat(), a[1].toFloat(), b[0].toFloat(), b[1].toFloat(), p.measureText(t.text) + 2 * pad, h, schilder.values.toList(), size.width, size.height)
+        schilder[l.buchstabe] = r
+        c.nativeCanvas.drawRoundRect(r[0], r[1], r[0] + r[2], r[1] + r[3], h / 2, h / 2, FUELLUNG.apply { color = farbe.toArgb() })
+        c.nativeCanvas.drawText(t.text, r[0] + pad, r[1] + h / 2 + p.textSize * 0.35f, p)
     }
 }
 
