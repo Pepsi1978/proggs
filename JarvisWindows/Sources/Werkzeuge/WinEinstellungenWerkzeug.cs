@@ -89,9 +89,9 @@ public static class WinEinstellungsKatalog
                         if (string.Equals(w, wert, StringComparison.OrdinalIgnoreCase) || string.Equals(w, name, StringComparison.OrdinalIgnoreCase)) { e.CortexStrenge = wert; return null; }
                     return "Erlaubt: streng, normal, grosszuegig";
                 }),
-                new("cortex_anzahl", "Langzeitgedächtnis", "Einträge je Frage", "So viele Einträge aus Cortex fließen höchstens ein.", "1–12", () => e.CortexAnzahl.ToString(), w =>
+                new("cortex_anzahl", "Langzeitgedächtnis", "Einträge je Frage", "So viele Einträge aus Cortex fließen höchstens ein.", "1–30", () => e.CortexAnzahl.ToString(), w =>
                 {
-                    if (!int.TryParse(w, out var n) || n is < 1 or > 12) return "Zahl 1–12";
+                    if (!int.TryParse(w, out var n) || n is < 1 or > 30) return "Zahl 1–30";
                     e.CortexAnzahl = n;
                     return null;
                 }),

@@ -586,8 +586,8 @@ public sealed class Einstellungen : Beobachtbar
     public bool CortexTechnik { get => _cortexTechnik; set => Merke(ref _cortexTechnik, value); }
     private string _cortexStrenge = Vorgaben.Text("cortexStrenge") ?? "normal";
     public string CortexStrenge { get => _cortexStrenge; set => Merke(ref _cortexStrenge, value); }
-    private int _cortexAnzahl = Math.Clamp(Vorgaben.Ganz("cortexAnzahl", 5), 1, 12);
-    public int CortexAnzahl { get => _cortexAnzahl; set => Merke(ref _cortexAnzahl, Math.Clamp(value, 1, 12)); }
+    private int _cortexAnzahl = Math.Clamp(Vorgaben.Ganz("cortexAnzahl", 5), 1, 30);
+    public int CortexAnzahl { get => _cortexAnzahl; set => Merke(ref _cortexAnzahl, Math.Clamp(value, 1, 30)); }
     /// <summary>So lange (ms) wartet eine Antwort höchstens auf die Suche.</summary>
     private int _cortexWarten = Math.Clamp(Vorgaben.Ganz("cortexWarten", 1000), 300, 5000);
     public int CortexWarten { get => _cortexWarten; set => Merke(ref _cortexWarten, Math.Clamp(value, 300, 5000)); }

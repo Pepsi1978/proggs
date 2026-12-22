@@ -109,7 +109,7 @@ public sealed class EinstellungenAnsicht : UserControl
         CortexStand(),
         Rand(V(8, T("Wie genau muss es passen?", 14, FontWeights.SemiBold),
             new StufenWahl(Cortex.Strengen, () => einst.CortexStrenge, v => einst.CortexStrenge = v)), o: 6, u: 6),
-        Zeile("Einträge je Frage", "So viele Einträge aus Cortex fließen höchstens in eine Antwort ein.", Stepper(() => einst.CortexAnzahl, v => einst.CortexAnzahl = v, 1, 12, 1)),
+        Zeile("Einträge je Frage", "So viele Einträge aus Cortex fließen höchstens in eine Antwort ein.", Stepper(() => einst.CortexAnzahl, v => einst.CortexAnzahl = v, 1, 30, 1)),
         Zeile("Höchste Wartezeit (ms)", "Danach antwortet Jarvis ohne Langzeitgedächtnis.", Stepper(() => einst.CortexWarten, v => einst.CortexWarten = v, 500, 5000, 500)),
         Zeile("Programmierwissen einbeziehen", "Auch Almanache und Best Practices aus Cortex.", new Schalter(() => einst.CortexTechnik, v => einst.CortexTechnik = v)),
         Zeile("Antwortdesign", "Klassisch oder dynamisch (Google A2UI) wählst du jetzt im Reiter „UI“, mit Vorschau.", new Border())));
