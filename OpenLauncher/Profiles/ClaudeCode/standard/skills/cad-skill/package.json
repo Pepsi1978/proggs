@@ -1,6 +1,6 @@
 {
   "name": "cad-skill",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "CAD Skill: aus Fotos und Beschreibung zum maßgenauen 3D-Modell in PrusaSlicer (Prusa CORE One+)",

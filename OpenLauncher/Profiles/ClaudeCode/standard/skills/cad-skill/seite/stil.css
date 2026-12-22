@@ -97,13 +97,25 @@ main {
 #bedienung { left: 14px; top: 10px; }
 #bedienung.weg { display: none; }
 #auswahl {
-  position: absolute; left: 10px; right: 10px; top: 10px; z-index: 3; pointer-events: none;
+  position: absolute; left: 10px; right: 60px; top: 10px; z-index: 3; pointer-events: none;
   display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
 }
 #auswahl > * { border-radius: 999px; padding: 5px 13px; font: inherit; font-size: 0.88rem; }
 #auswahlText { background: var(--aktiv); color: var(--flaeche); font-weight: 600; }
 #auswahl button { pointer-events: auto; cursor: pointer; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); }
 #auswahl button:hover { border-color: var(--aktiv); }
+#vollbild {
+  position: absolute; right: 10px; top: 10px; z-index: 4; width: 40px; height: 40px; padding: 0;
+  display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--linie); border-radius: 10px; background: var(--flaeche); color: var(--text);
+}
+#vollbild:hover { border-color: var(--mass); }
+#vollbild .klein, #ansicht.vollbild #vollbild .gross { display: none; }
+#ansicht.vollbild #vollbild .klein { display: inline; }
+/* Vollbild: das Bild füllt den Schirm, Blickrichtungen und Schnitt bleiben darunter bedienbar. */
+#ansicht.vollbild { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; padding: 10px; background: var(--grund); }
+#ansicht.vollbild #buehne { min-height: 0; }
+#ansicht.vollbild #fotos { display: none; }
 #groesse.zu-gross { color: var(--fehler); font-weight: 600; }
 .leiste { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
 #ansichtsknoepfe button {

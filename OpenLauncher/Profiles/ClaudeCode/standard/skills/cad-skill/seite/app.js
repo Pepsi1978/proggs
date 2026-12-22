@@ -428,10 +428,29 @@ function auswahlAnzeigen() {
   $("auswahlText").textContent = `${m.id} · ${m.name}: ${zahlText(z.werte[m.id])} ${m.einheit || "mm"}${linie ? "" : " (ohne Linie am Modell)"}`;
   $("heranholen").hidden = !linie;
 }
+// Vollbild: der ganze Bildschirm, wo der Browser es erlaubt, sonst das ganze Fenster.
+function vollbildAnzeigen(an) {
+  $("ansicht").classList.toggle("vollbild", an);
+  $("vollbild").setAttribute("aria-pressed", String(an));
+  $("vollbild").title = an ? "Vollbild verlassen (Esc)" : "Vollbild";
+  $("vollbild").setAttribute("aria-label", $("vollbild").title);
+}
+$("vollbild").addEventListener("click", () => {
+  const an = !$("ansicht").classList.contains("vollbild");
+  vollbildAnzeigen(an);
+  if (an) $("ansicht").requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen();
+});
+document.addEventListener("fullscreenchange", () => vollbildAnzeigen(Boolean(document.fullscreenElement)));
 $("heranholen").addEventListener("click", heranholen);
 $("alleZeigen").addEventListener("click", () => waehlen(null));
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || !z.gewaehlt) return;
+  if (e.key !== "Escape") return;
+  if ($("ansicht").classList.contains("vollbild")) {
+    if (!document.fullscreenElement) vollbildAnzeigen(false);
+    return;
+  }
+  if (!z.gewaehlt) return;
   document.activeElement?.blur?.();
   waehlen(null);
 });
