@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace JarvisWindows;
 
-/// <summary>Öffnet und schließt den CAD Skill (Handy `cad/CadAndroid.kt` → CadAnsicht). Am Rechner ein eigener Bereich in der Leiste.</summary>
+/// <summary>Öffnet und schließt den Drucker-Skill (Handy `cad/CadAndroid.kt` → CadAnsicht). Am Rechner ein eigener Bereich in der Leiste.</summary>
 public static class CadAnsicht
 {
     /// <summary>Geöffneter Entwurf; null = Übersicht.</summary>
@@ -81,7 +81,7 @@ public static class CadSpeicher
             kette = kette.ContinueWith(_ =>
             {
                 try { a(); }
-                catch (Exception ex) { Log("fehler", "CAD Skill: Speichern", wo: "CAD Skill", fehler: ex.Message, ursache: ex); }
+                catch (Exception ex) { Log("fehler", "Drucker-Skill: Speichern", wo: "Drucker-Skill", fehler: ex.Message, ursache: ex); }
             }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
             return kette;
         }
@@ -136,7 +136,7 @@ public static class CadSpeicher
     }
 }
 
-/// <summary>Astra-Auswertungen des CAD Skills, unabhängig davon, ob sie aus der Oberfläche oder aus dem Gespräch kommen. Läuft weiter, wenn
+/// <summary>Astra-Auswertungen des Drucker-Skills, unabhängig davon, ob sie aus der Oberfläche oder aus dem Gespräch kommen. Läuft weiter, wenn
 /// die Ansicht zugeht; das Ergebnis landet im Speicher und <see cref="Geaendert"/> meldet es, damit offene Ansichten neu laden.</summary>
 public static class CadAuswertung
 {
@@ -170,14 +170,14 @@ public static class CadAuswertung
                     var erg = CadAstra.Uebernehmen(MitNachricht(akt), antwort);
                     return erg.PlanNeu && erg.Entwurf.NichtAbbildbar.Trim().Length == 0 ? erg.Entwurf.VersionSichern("Astra-Auswertung").Entwurf : erg.Entwurf;
                 }) ?? throw new InvalidOperationException("Den Entwurf gibt es nicht mehr.");
-                Log("aktion", "CAD Skill: Astra-Auswertung fertig", wo: "CAD Skill");
+                Log("aktion", "Drucker-Skill: Astra-Auswertung fertig", wo: "Drucker-Skill");
                 return ((Entwurf?)neu, (string?)null);
             }
             catch (Exception ex)
             {
                 var text = "Auswertung fehlgeschlagen: " + ex.Message;
                 Fehler[id] = text;
-                Log("fehler", "CAD Skill: Auswertung", wo: "CAD Skill", fehler: ex.Message, ursache: ex);
+                Log("fehler", "Drucker-Skill: Auswertung", wo: "Drucker-Skill", fehler: ex.Message, ursache: ex);
                 return (null, text);
             }
             finally
@@ -192,7 +192,7 @@ public static class CadAuswertung
     }
 }
 
-/// <summary>Was der CAD Skill aus dem laufenden Gespräch braucht: die Fotos der letzten Nachrichten, das Foto in der Eingabeblase und den Entwurf,
+/// <summary>Was der Drucker-Skill aus dem laufenden Gespräch braucht: die Fotos der letzten Nachrichten, das Foto in der Eingabeblase und den Entwurf,
 /// an dem gerade gearbeitet wird.</summary>
 public static class CadSitzung
 {
@@ -297,7 +297,7 @@ public static class CadExport
     {
         // Mit Kurzkennung des Entwurfs: Zwei Teile gleichen Namens landen nie im selben Ablage-Eintrag.
         var titel = $"CAD: {p.Entwurf.Name} V{p.Version.Nr} ({p.Entwurf.Id[..4]})";
-        await AblageAbgleich.Shared.DateienAlsEintrag(titel, p.Dateien.Concat(fotos).ToList(), "CAD Skill", $"Version {p.Version.Nr}, Maße in mm");
+        await AblageAbgleich.Shared.DateienAlsEintrag(titel, p.Dateien.Concat(fotos).ToList(), "Drucker-Skill", $"Version {p.Version.Nr}, Maße in mm");
         return titel;
     }
 
@@ -338,7 +338,7 @@ public static class CadExport
     {
         var e = p.Entwurf;
         var b = new StringBuilder();
-        b.Append($"Weiterbearbeitung eines Teils aus dem Jarvis-Plugin „CAD Skill“: {e.Name}, Version {p.Version.Nr} ({Stand(p.Version.Zeit)}).\n");
+        b.Append($"Weiterbearbeitung eines Teils aus dem Jarvis-Plugin „Drucker-Skill“: {e.Name}, Version {p.Version.Nr} ({Stand(p.Version.Zeit)}).\n");
         b.Append("Angehängt sind ausschließlich Dateien dieser Version: ").Append(string.Join(", ", p.Dateien.Select(Path.GetFileName)));
         if (mitFotos > 0) b.Append($" sowie {mitFotos} von mir ausgewählte Referenzfoto(s)");
         b.Append(".\n");
@@ -380,13 +380,14 @@ public static class CadExport
     }
 }
 
-/// <summary>CAD Skill im Gespräch (Text und Sprache), Handy `faehigkeit/CadSkillFaehigkeit.kt`: starten mit Fotos oder einer Objektidee,
+/// <summary>Drucker-Skill im Gespräch (früher „CAD Skill“; Text und Sprache), Handy `faehigkeit/CadSkillFaehigkeit.kt`: starten mit Fotos oder einer Objektidee,
 /// Maße per Buchstabe setzen, Astra antworten, Stand lesen, in der App zeigen. Nur im Gespräch mit Frank und nur auf ausdrücklichen Wunsch.</summary>
 public static class CadWerkzeuge
 {
     public const string Hinweise =
-        "CAD Skill nur, wenn Frank ihn nennt (sinngemäß, auch „CAD-Skill“, von der Spracherkennung oft „Cat Skill“, „Kat Skill“, „Kett Skill“) " +
-        "oder ein laufendes CAD-Skill-Gespräch fortsetzt (Maß mit Buchstabe wie „A ist 42 Millimeter“, Antwort auf Fragen zum Entwurf). " +
+        "Drucker-Skill (so heißt der frühere „CAD Skill“ in Jarvis) nur, wenn Frank ihn nennt (sinngemäß, auch „Druckerskill“, „Drucker Skill“) " +
+        "oder ein laufendes Drucker-Skill-Gespräch fortsetzt (Maß mit Buchstabe wie „A ist 42 Millimeter“, Antwort auf Fragen zum Entwurf). " +
+        "Nennt Frank den „CAD Skill“, meint er den Skill im CLI am Rechner, nicht dieses Werkzeug. " +
         "Gewöhnliche Fotos oder Fragen nie damit bearbeiten. Geschätzte oder vorgeschlagene Maße nie als gemessen bezeichnen; Rückfragen des Skills an Frank weitergeben.";
 
     private static JSONObjekt Text(string beschreibung, IEnumerable<string>? werte = null)
@@ -399,9 +400,9 @@ public static class CadWerkzeuge
     public static readonly IReadOnlyList<LokalesWerkzeug> Alle = new[]
     {
         new LokalesWerkzeug(new WerkzeugDefinition(
-            "cad_skill",
-            "Jarvis: CAD Skill. aktion starten: neuer Entwurf; fotos=true nimmt die Fotos aus diesem Gespräch bzw. der Eingabe " +
-                "(„Wir nutzen den CAD Skill für diese Fotos“), sonst idee = Franks Beschreibung („Mach mit dem CAD Skill einen Entwurf für einen Abstandshalter …“). " +
+            "drucker_skill",
+            "Jarvis: Drucker-Skill am PC (früher „CAD Skill“). aktion starten: neuer Entwurf mit Astra; fotos=true nimmt die Fotos aus diesem Gespräch bzw. der Eingabe " +
+                "(„Wir nutzen den Drucker-Skill für diese Fotos“), sonst idee = Franks Beschreibung („Mach mit dem Drucker-Skill einen Entwurf für einen Abstandshalter …“). " +
                 "aktion mass: buchstabe, wert, einheit (Standard mm) setzt Franks Wert („A ist 42 Millimeter“, „B auf 3,5 cm“). " +
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge ausdrücklich übernehmen will. aktion stand: Maßtabelle, Fragen, Prüfung. " +
@@ -423,14 +424,21 @@ public static class CadWerkzeuge
                     ["entwurf"] = Text("Optional: Name eines anderen gespeicherten Entwurfs."),
                 },
                 ["required"] = new List<object?> { "aktion" },
-            }), a => AstraPflicht.Pruefen("Der CAD Skill") is { } nein ? Task.FromResult(nein) : Ausfuehren(a)),
+            }), a =>
+            {
+                // Astra nur fürs Entwerfen (Handy 1.8.1094): Maße setzen, Vorschläge übernehmen, Stand lesen und Öffnen gehen mit jedem Modell.
+                if (AstraAktionen.Contains(a.Text("aktion") ?? "") && AstraPflicht.Pruefen("Das Entwerfen im Drucker-Skill") is { } nein) return Task.FromResult(nein);
+                return Ausfuehren(a);
+            }),
     };
+
+    private static readonly HashSet<string> AstraAktionen = new() { "starten", "antwort" };
 
     private static WerkzeugErgebnis Fehler(string t) => new(t, true);
 
     private static async Task<WerkzeugErgebnis> Ausfuehren(JSONObjekt a)
     {
-        if (AgentenKanal.ImLauf) return Fehler("Den CAD Skill nutzt Jarvis nur im Gespräch mit Frank, nicht im Agentenkanal oder in Hintergrund-Aufträgen.");
+        if (AgentenKanal.ImLauf) return Fehler("Den Drucker-Skill nutzt Jarvis nur im Gespräch mit Frank, nicht im Agentenkanal oder in Hintergrund-Aufträgen.");
         return await Task.Run(async () =>
         {
             switch (a.Text("aktion"))
@@ -469,7 +477,7 @@ public static class CadWerkzeuge
         else
         {
             e = CadSitzung.Aktuell() is { } id ? CadSpeicher.Laden(id) : null;
-            if (e == null) { fehler = Fehler("Es gibt noch keinen aktuellen CAD-Entwurf. Starte ihn mit Fotos oder einer Objektidee (aktion starten)."); return false; }
+            if (e == null) { fehler = Fehler("Es gibt noch keinen aktuellen Entwurf im Drucker-Skill. Starte ihn mit Fotos oder einer Objektidee (aktion starten)."); return false; }
         }
         CadSitzung.SetzeAktuell(e.Id);
         return true;
@@ -493,7 +501,7 @@ public static class CadWerkzeuge
         CadSpeicher.Speichern(e);
         CadSitzung.SetzeAktuell(e.Id);
         CadAuswertung.Geaendert();
-        Log("aktion", $"CAD Skill: im Gespräch gestartet, {namen.Count} Foto(s)" + (namen.Count == 0 ? ", aus Objektidee" : ""), wo: "CAD Skill");
+        Log("aktion", $"Drucker-Skill: im Gespräch gestartet, {namen.Count} Foto(s)" + (namen.Count == 0 ? ", aus Objektidee" : ""), wo: "Drucker-Skill");
         return await Auswerten(e, idee);
     }
 
@@ -546,7 +554,7 @@ public static class CadWerkzeuge
     {
         var p = CadGeometrie.Pruefen(e);
         var b = new StringBuilder();
-        b.Append("CAD Skill – Entwurf „").Append(e.Name).Append("“ (").Append(e.AusIdee ? "aus Objektidee, Werte sind Vorschläge bis Frank sie festlegt" : $"aus {e.Fotos.Count} Foto(s)").Append(')');
+        b.Append("Drucker-Skill – Entwurf „").Append(e.Name).Append("“ (").Append(e.AusIdee ? "aus Objektidee, Werte sind Vorschläge bis Frank sie festlegt" : $"aus {e.Fotos.Count} Foto(s)").Append(')');
         if (e.Versionen.LastOrDefault() is { } v) b.Append(", Version ").Append(v.Nr);
         b.Append(".\n");
         if (e.Erkannt.Trim().Length > 0) b.Append(e.Erkannt).Append('\n');

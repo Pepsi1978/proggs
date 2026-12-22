@@ -13,7 +13,7 @@ public static class BereichInfo
     {
         public string Titel => b switch
         {
-            Bereich.Start => "Start", Bereich.Zentrale => "Zentrale", Bereich.Biomarker => "Biomarker", Bereich.Ablage => "Ablage", Bereich.Listen => "Listen", Bereich.Cad => "CAD Skill", Bereich.Gespraech => "Gespräch", _ => "Einstellungen",
+            Bereich.Start => "Start", Bereich.Zentrale => "Zentrale", Bereich.Biomarker => "Biomarker", Bereich.Ablage => "Ablage", Bereich.Listen => "Listen", Bereich.Cad => "Drucker-Skill", Bereich.Gespraech => "Gespräch", _ => "Einstellungen",
         };
         public string Symbol => b switch
         {
@@ -109,13 +109,13 @@ public sealed class AppSteuerung : Beobachtbar
     /// <summary>Ein Anhang ließ sich nicht übernehmen (etwa ein Videoformat, das Windows nicht dekodiert): die Blase zeigt es an.</summary>
     public string? AnhangFehler { get => _anhangFehler; set => Setze(ref _anhangFehler, value); }
 
-    /// <summary>CAD Skill nur mit GPT-6.3 Astra (Handy `astraFuerCad`): Modellwahl umstellen, Hinweis im offenen Gespräch; ohne ChatGPT-Anmeldung
+    /// <summary>Entwerfen im Drucker-Skill nur mit GPT-6.3 Astra (Handy `astraFuerCad`): Modellwahl umstellen, Hinweis im offenen Gespräch; ohne ChatGPT-Anmeldung
     /// eine Meldung und nichts starten.</summary>
     public async Task<bool> AstraFuerCad()
     {
         if (!await CodexAnmeldung.Shared.Angemeldet())
         {
-            Dialog.Zeige("CAD Skill", "Der CAD Skill läuft nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.", new DialogKnopf("OK"));
+            Dialog.Zeige("Drucker-Skill", "Die Auswertung mit Astra im Drucker-Skill läuft nur über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.", new DialogKnopf("OK"));
             return false;
         }
         if (!JarvisAgent.AstraEinstellen()) return true;
@@ -124,16 +124,16 @@ public sealed class AppSteuerung : Beobachtbar
             g.Nachrichten.Add(new Nachricht(Rolle.Hinweis, AstraPflicht.HINWEIS));
             g.Speichern();
         }
-        else Dialog.Zeige("CAD Skill", AstraPflicht.HINWEIS, new DialogKnopf("OK"));
+        else Dialog.Zeige("Drucker-Skill", AstraPflicht.HINWEIS, new DialogKnopf("OK"));
         return true;
     }
 
-    /// <summary>Übergabe aus dem CAD Skill: wie der Reparaturauftrag ein neues Gespräch mit dem vorbereiteten Programmierauftrag in der Blase
+    /// <summary>Übergabe aus dem Drucker-Skill: wie der Reparaturauftrag ein neues Gespräch mit dem vorbereiteten Programmierauftrag in der Blase
     /// (Frank ergänzt, was geändert werden soll, und sendet selbst). Die Dateien liegen in der Ablage; der Text nennt Titel und Ordner.</summary>
     public void CadAnProgrammierer(string text)
     {
         FehlerAuftragEinsetzen(ProgrammierVorspann.MitAuftrag(text), zeigen: true);
-        Log("oberflaeche", "Übergabe aus dem CAD Skill vorbereitet", wo: "CAD Skill");
+        Log("oberflaeche", "Übergabe aus dem Drucker-Skill vorbereitet", wo: "Drucker-Skill");
     }
 
     /// <summary>Hängt ein Video an: prüft gleich, ob Windows es öffnen und dekodieren kann, und meldet es sonst sofort.</summary>

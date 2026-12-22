@@ -8,7 +8,7 @@ using static JarvisWindows.Ui;
 
 namespace JarvisWindows;
 
-/// <summary>CAD Skill: Übersicht der Entwürfe und der vollständige Arbeitsablauf je Teil (Handy `ui/CadBildschirm.kt`). Am Rechner ein eigener
+/// <summary>Drucker-Skill (früher „CAD Skill“): Übersicht der Entwürfe und der vollständige Arbeitsablauf je Teil (Handy `ui/CadBildschirm.kt`). Am Rechner ein eigener
 /// Bereich in der Leiste; Fotos kommen per „Bild auswählen …“ oder Ziehen statt Kamera und Galerie.</summary>
 public sealed class CadBildschirm : Decorator
 {
@@ -119,14 +119,14 @@ public sealed class CadBildschirm : Decorator
         return H(8, pfeil, text);
     }
 
-    private UIElement Fehlt() => V(12, Kopf("CAD Skill", null, CadAnsicht.Uebersicht), Tx("Dieser Entwurf ist nicht mehr da.", 14, null, Farbe.Text2));
+    private UIElement Fehlt() => V(12, Kopf("Drucker-Skill", null, CadAnsicht.Uebersicht), Tx("Dieser Entwurf ist nicht mehr da.", 14, null, Farbe.Text2));
 
     private UIElement Uebersicht()
     {
         var v = V(12,
-            Kopf("CAD Skill", "Fotos oder Idee → bemaßte Zeichnung, 3D-Modell, STEP, 3MF/STL", null),
+            Kopf("Drucker-Skill", "Fotos oder Idee → bemaßte Zeichnung, 3D-Modell, STEP, 3MF/STL", null),
             Tx("Fotografiere ein einfaches Teil (Kappe, Abstandshalter, Hülse, Lochplatte) aus mehreren Richtungen oder beschreibe eine Objektidee. GPT-6.3 Astra schlägt Form und Messstellen vor; " +
-               "du misst oder legst die Buchstaben-Maße in mm fest. Deine Werte sind verbindlich, Schätzungen und Vorschläge bleiben gekennzeichnet. Im Gespräch: „Mach mit dem CAD Skill …“, „A ist 42 Millimeter“.", 14, null, Farbe.Text2),
+               "du misst oder legst die Buchstaben-Maße in mm fest. Deine Werte sind verbindlich, Schätzungen und Vorschläge bleiben gekennzeichnet. Im Gespräch: „Mach mit dem Drucker-Skill …“, „A ist 42 Millimeter“.", 14, null, Farbe.Text2),
             new KapselKnopf("plus", "Neues Teil", () => Starte(async () => { var e = await Task.Run(CadSpeicher.Neu); CadAnsicht.Zeigen(e.Id); }), hervorgehoben: true));
         foreach (var e in CadSpeicher.Alle())
         {
@@ -197,7 +197,7 @@ public sealed class CadBildschirm : Decorator
         var pruefung = CadGeometrie.Pruefen(angezeigt);
         var geo = CadGeometrie.Geometrie(angezeigt);
         var ansichten = geo != null ? CadGeometrie.Ansichten(geo) : new List<Ansicht>();
-        var v = V(14, Kopf(basis.Name, "CAD Skill · " + (basis.AusIdee ? "Entwurf aus Idee · " : "") + "Maße in mm", CadAnsicht.Uebersicht));
+        var v = V(14, Kopf(basis.Name, "Drucker-Skill · " + (basis.AusIdee ? "Entwurf aus Idee · " : "") + "Maße in mm", CadAnsicht.Uebersicht));
 
         // ---- Name und Fotos
         if (bearbeitbar) v.Children.Add(Box(new TextFeld("Name des Teils", 15, text: basis.Name, schreiben: t => { if (entwurf != null && t != entwurf.Name) { entwurf = entwurf with { Name = t.Length > 60 ? t[..60] : t, Geaendert = Jetzt() }; var n = entwurf; _ = CadSpeicher.SpeichernSpaeter(n); } }), Farbe.Glas(0.06), 14, 14, 10));
@@ -374,7 +374,7 @@ public sealed class CadBildschirm : Decorator
 
     private void AstraStarten(Entwurf basis)
     {
-        // CAD Skill nur mit GPT-6.3 Astra: Modellwahl umstellen (Hinweis im Chat); ohne ChatGPT-Anmeldung nichts starten.
+        // Entwerfen im Drucker-Skill nur mit GPT-6.3 Astra: Modellwahl umstellen (Hinweis im Chat); ohne ChatGPT-Anmeldung nichts starten.
         Starte(async () =>
         {
             if (basis.Fotos.Count == 0 && basis.Idee.Trim().Length == 0 && nachricht.Trim().Length == 0) return;
@@ -489,7 +489,7 @@ public sealed class CadBildschirm : Decorator
                     var fotos = gewaehlteFotos.Select(n => CadSpeicher.Foto(basis.Id, n)).Where(File.Exists).ToList();
                     await aktion(p, fotos);
                 }
-                catch (Exception ex) { Melden("Fehlgeschlagen: " + ex.Message, true); Log("fehler", "CAD Skill: Übergabe", wo: "CAD Skill", fehler: ex.Message, ursache: ex); }
+                catch (Exception ex) { Melden("Fehlgeschlagen: " + ex.Message, true); Log("fehler", "Drucker-Skill: Übergabe", wo: "Drucker-Skill", fehler: ex.Message, ursache: ex); }
                 finally { arbeitet = false; }
             });
         }

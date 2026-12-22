@@ -2,14 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace JarvisWindows;
 
-/// <summary>Suno, CAD Skill und Videoanalyse laufen in Jarvis nur mit GPT-6.3 Astra (Franks Nachträge vom 12.12.2026, Handy
+/// <summary>Suno, Drucker-Skill und Videoanalyse laufen in Jarvis nur mit GPT-6.3 Astra (Franks Nachträge vom 12.12.2026, Handy
 /// `faehigkeit/AstraPflicht.kt`). Läuft eine Runde mit einem anderen Chat-Modell (Jarvis hat die Aufgabe vorab nicht erkannt), lehnt das
 /// Werkzeug ab, bevor es etwas tut; die Runde läuft danach automatisch noch einmal mit Astra. Nie still mit einem anderen Modell weiterarbeiten.</summary>
 public static class AstraPflicht
 {
     public const string HINWEIS = "Ich habe das Modell auf GPT‑6.3 Astra geändert.";
-    public const string OhneAnmeldung = "Video, Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.";
-    public const string NeustartOhneAnmeldung = "Suno und CAD Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.";
+    public const string OhneAnmeldung = "Video, Suno und Drucker-Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.";
+    public const string NeustartOhneAnmeldung = "Suno und Drucker-Skill laufen nur mit GPT‑6.3 Astra über die ChatGPT-Anmeldung. Bitte zuerst mit ChatGPT verbinden.";
 
     /// <summary>null = die Runde läuft nachweislich mit Astra (Modellpflicht); sonst die Ablehnung für das Modell.</summary>
     public static WerkzeugErgebnis? Pruefen(string bereich)
@@ -22,7 +22,8 @@ public static class AstraPflicht
             "Rufe keine weiteren Werkzeuge auf und antworte nur: „Einen Moment, ich wechsle zu GPT-6.3 Astra.“", true);
     }
 
-    /// <summary>Erkennt am Wortlaut Arbeit mit Suno („Zuno“) oder dem CAD Skill („Cutskill“), damit die Runde gleich mit Astra beginnt.</summary>
-    private static readonly Regex Stichworte = new(@"\b(suno|zuno|suhno|sunoh)\b|\b(cad|kad|cut|katt)[ -]?skills?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    /// <summary>Erkennt am Wortlaut Arbeit mit Suno („Zuno“), damit die Runde gleich mit Astra beginnt (Handy 1.8.1094). „Drucker-Skill“ meint seit
+    /// Handy 1.8.1093 den Skill im CLI am Rechner; der Drucker-Skill verlangt Astra erst beim Entwerfen (Werkzeug `drucker_skill`).</summary>
+    private static readonly Regex Stichworte = new(@"\b(suno|zuno|suhno|sunoh)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     public static bool Stichwort(string text) => Stichworte.IsMatch(text);
 }

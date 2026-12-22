@@ -265,8 +265,8 @@ public sealed class EingabeBlase : Decorator
                 new("Bildschirmfoto anhängen", () => Starte(async () => steuerung.Anhang = await Task.Run(Bildschirmfoto))),
                 new("Bild auswählen …", BildWaehlen),
                 new("Video auswählen …", VideoWaehlen),
-                // CAD Skill nur auf ausdrücklichen Aufruf: ein angehängtes Bild wird das erste Foto eines neuen Entwurfs.
-                new(steuerung.Anhang != null ? "CAD Skill mit diesem Bild" : "CAD Skill öffnen", CadOeffnen),
+                // Drucker-Skill nur auf ausdrücklichen Aufruf: ein angehängtes Bild wird das erste Foto eines neuen Entwurfs.
+                new(steuerung.Anhang != null ? "Drucker-Skill mit diesem Bild" : "Drucker-Skill öffnen", CadOeffnen),
                 MenuEintrag.Linie,
                 new("An den Programmierer übergeben", steuerung.ProgrammiererUmschalten),
             };
@@ -378,7 +378,7 @@ public sealed class EingabeBlase : Decorator
     }
 
     /// <summary>Hauptbildschirm als JPEG (höchstens 1440 px, Qualität 60), wie `screencapture -x -m` + `sips` am Mac.</summary>
-    /// <summary>Für den CAD Skill: dasselbe Bildschirmfoto wie im Plus-Menü.</summary>
+    /// <summary>Für den Drucker-Skill: dasselbe Bildschirmfoto wie im Plus-Menü.</summary>
     internal static byte[]? BildschirmfotoDaten() => Bildschirmfoto();
 
     private static byte[]? Bildschirmfoto()

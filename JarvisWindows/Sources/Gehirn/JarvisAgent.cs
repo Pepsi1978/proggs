@@ -102,7 +102,7 @@ public sealed class JarvisAgent
         => DateTime.Now.ToString("dddd, dd.MM.yyyy, HH:mm", CultureInfo.GetCultureInfo("de-DE")) + " Uhr";
 
     /// <summary>Stellt Jarvis eine Frage im Gespräch. Gibt den fertigen Antworttext zurück.</summary>
-    /// <param name="astra">Die Aufgabe verlangt GPT-6.3 Astra (CAD Skill aus dem Vollbild), auch ohne Stichwort im Text.</param>
+    /// <param name="astra">Die Aufgabe verlangt GPT-6.3 Astra (Entwerfen im Drucker-Skill), auch ohne Stichwort im Text.</param>
     /// <param name="video">Angehängtes Video: Die Antwort kommt von der Videoanalyse (GPT-6.3 Astra liest Bilder und Ton abschnittsweise).</param>
     public Task<string> Frage(string text, Gespraech g, bool gesprochen = false, byte[]? bild = null, IEnumerable<string>? ohneWerkzeuge = null, IEnumerable<string>? nurWerkzeuge = null,
                               Action<string>? onText = null, CancellationToken ct = default, bool? websuche = null, bool astra = false, VideoVerweis? video = null)
@@ -134,13 +134,21 @@ public sealed class JarvisAgent
         var e = Einstellungen.Shared;
         if (e.Modell == ModellPflicht.Astra) return false;
         e.Modell = ModellPflicht.Astra;
-        Log("system", "Modell automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder CAD Skill)", wo: "Modell");
+        Log("system", "Modell automatisch auf GPT-6.3 Astra gestellt (Video, Suno oder Drucker-Skill)", wo: "Modell");
         return true;
     }
 
     /// <summary>Werkzeuge, die nur lesen: Beim Neustart mit Astra dürfen sie wieder laufen (ihre Ergebnisse fehlen dem neuen Lauf sonst).</summary>
     private static bool NurLesend(string name)
         => Regex.IsMatch(name, "(lesen|status|suchen|zeigen|werkzeuge|kontext|info|bildschirm|liste|auftraege|vorgaenge)$|^web_|^gedaechtnis_suchen$|^gezielte_suche$");
+
+    /// <summary>Wie <see cref="NurLesend(string)"/>, mit den Argumenten: Der Drucker-Skill läuft für Stand und Öffnen mit jedem Modell (Astra nur fürs
+    /// Entwerfen); diese Aufrufe müssen beim Neustart mit Astra wieder laufen dürfen, sonst antwortete Astra ohne die Maßtabelle.</summary>
+    private static bool NurLesend(string name, JSONObjekt eingabe)
+    {
+        if (name == "drucker_skill" && eingabe.Text("aktion") is { } aktion) return aktion == "stand" || aktion == "oeffnen";
+        return NurLesend(name);
+    }
 
     /// <summary>Schreibt den Hinweis auf Claude Opus 5.6 ins Gespräch, vor die Antwort dieser Runde, bevor gesucht wird (nicht vorgelesen, ohne
     /// Aktionsleiste, nicht im Verlauf fürs Modell und nicht im Lernen, wie der Astra-Hinweis).</summary>
@@ -209,7 +217,7 @@ public sealed class JarvisAgent
             g.Nachrichten.Add(jarvis);
             laufend = jarvis;
 
-            // Video, Suno, CAD Skill: immer GPT-6.3 Astra (Franks Nachträge vom 12.12.2026), nur in Franks Gesprächen (nicht im Agentenkanal,
+            // Video, Suno, Drucker-Skill: immer GPT-6.3 Astra (Franks Nachträge vom 12.12.2026), nur in Franks Gesprächen (nicht im Agentenkanal,
             // nicht bei Programmieraufträgen). Ohne ChatGPT-Anmeldung nie still mit einem anderen Modell.
             var imGespraech = !AgentenKanal.ImLauf;
             var programmierauftrag = ProgrammierVorspann.HatAuftrag(text) || ProgrammierVorspann.HatNachtrag(text);
@@ -231,7 +239,7 @@ public sealed class JarvisAgent
                 g.Nachrichten.Insert(stelle < 0 ? g.Nachrichten.Count : stelle, new Nachricht(Rolle.Hinweis, AstraPflicht.HINWEIS));
             }
             if (astraPflicht && AstraEinstellen()) HinweisZeigen();
-            // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und CAD Skill ab und die Runde liefe doppelt).
+            // Läuft die Runde ohnehin mit Astra, gilt die Pflicht auch (sonst lehnten Suno und Drucker-Skill ab und die Runde liefe doppelt).
             var mitAstra = astraPflicht || (imGespraech && !programmierauftrag && codexDa && e.Modell == ModellPflicht.Astra);
             var astraNeustart = false;
             // Programmieraufträge sind von der Astra-Pflicht ausgenommen: Dort bleibt Franks Modell, auch wenn ein Werkzeug Astra verlangt.
@@ -352,7 +360,7 @@ public sealed class JarvisAgent
 
             // Die Schleife endete mit einer echten Antwort (kein Abbruch, Fehler, Schrittlimit, Längenlimit oder Ablehnung).
             var echteAntwort = false;
-            // Höchstens je ein Neustart mit Astra (Suno, CAD Skill) und mit Opus (gezielte Suche), in der Reihenfolge, in der sie verlangt werden.
+            // Höchstens je ein Neustart mit Astra (Suno, Drucker-Skill) und mit Opus (gezielte Suche), in der Reihenfolge, in der sie verlangt werden.
             var astraGelaufen = false;
             var opusGelaufen = false;
             // Franks Frage im Verlauf, wie sie vor dem ersten Neustart war: Jeder Neustart baut seine Notizen daran neu, statt sie zu stapeln.
@@ -520,7 +528,7 @@ public sealed class JarvisAgent
                         var auf = aufrufe[i];
                         var erg = ergebnisse[i];
                         schritte[i].Ok = !erg.Fehler;
-                        if (!erg.Fehler && !NurLesend(auf.Text("name") ?? "")) erledigt.Add($"{auf.Text("name")}: {Kurz(auf.Text("name") ?? "", auf.Obj("input") ?? new JSONObjekt())}");
+                        if (!erg.Fehler && !NurLesend(auf.Text("name") ?? "", auf.Obj("input") ?? new JSONObjekt())) erledigt.Add($"{auf.Text("name")}: {Kurz(auf.Text("name") ?? "", auf.Obj("input") ?? new JSONObjekt())}");
                         if (auf.Text("name") == "programmieren")
                         {
                             var treffer = Regex.Match(erg.Text, "Nummer [A-Za-z0-9]{1,20}");
@@ -547,7 +555,7 @@ public sealed class JarvisAgent
                     echteAntwort = false;
                     break;
                 }
-                // Ein Werkzeug (Suno, CAD Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die vorige Antwort entfällt.
+                // Ein Werkzeug (Suno, Drucker-Skill) hat Astra verlangt: dieselbe Frage einmal mit Astra, vom Server bestätigt; die vorige Antwort entfällt.
                 // Nicht nach Fehler oder Limit; schon Erledigtes läuft nicht doppelt.
                 if (astraNeustart && !astraGelaufen && echteAntwort)
                 {
