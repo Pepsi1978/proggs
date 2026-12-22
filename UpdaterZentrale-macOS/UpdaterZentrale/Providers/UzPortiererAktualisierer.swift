@@ -6,7 +6,7 @@ import Foundation
 /// geaendert haben (nicht im Gleichschritt gebaut, keine Portierungs-Markierung); Aktualisieren beansprucht die Richtung
 /// atomar (Push ins Buch, Basis-Commit festgehalten) und startet eine OpenLauncher-Sitzung (neuestes Opus aus models.json,
 /// Profil minimal, Schnellmodus, Effort high), die jede portierbare neue Funktion in die Mac-Zentrale uebernimmt, den
-/// Berater fragt und mit einem Review mit bis zu 100 Befunden abschliesst.
+/// Berater fragt und mit einem Review mit bis zu 50 Befunden abschliesst.
 ///
 /// Gleiche Kartensemantik wie `UzOptimiererAktualisierer`: Der Fingerabdruck enthaelt den Anspruch, eine laufende Sitzung
 /// gilt als "aktuell", der versteckte Anmeldestart liest nur.
@@ -102,7 +102,7 @@ struct UzPortiererAktualisierer: Aktualisierer {
         protokoll.berichte("Sitzung gestartet, Auftrag: " + auftrag)
         return PruefErgebnis(zustand: .fertig, installierteVersion: daten?["eingebaut"] as? String ?? "",
                              meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort high): portiert die neuen, portierbaren "
-                                    + "Funktionen der Windows-UpdateZentrale in die macOS-UpdaterZentrale, mit Berater und Review mit bis zu 100 Befunden. "
+                                    + "Funktionen der Windows-UpdateZentrale in die macOS-UpdaterZentrale, mit Berater und Review mit bis zu 50 Befunden. "
                                     + "Danach meldet sie sich als erledigt, und die Karte ist aktuell, bis unter Windows wieder etwas Neues dazukommt.",
                              protokoll: erg.ausgabe)
     }

@@ -143,7 +143,7 @@ enum ClaudeUebergabe {
     static let reviewZeile = "REVIEW: Ja, Standard (nur falls du Code änderst: nach Commit und Push das Standard-Code-Review ohne Rückfrage, keine Review-Frage stellen; Ablauf: \(reviewAblauf))"
 
     /// The standard review of profile rule 22 since 22.12.2026: one searching agent, one independent checker.
-    static let reviewAblauf = "genau zwei Agenten mit Effort high, am Ende höchstens 20 Befunde: zuerst der Skill /code-review mit den Argumenten high --max-findings 20 <deine Commits> Zusätzlich ausdrücklich Logikfehler prüfen: fachliche Logik, Zustandsübergänge, Randfälle, Fehlerpfade; danach EIN frischer Agent, der jeden Befund am Code zu widerlegen versucht und nach Übersehenem sucht; widerlegte Befunde weglassen"
+    static let reviewAblauf = "genau zwei Agenten mit Effort high, am Ende höchstens 20 Befunde: zuerst der Skill /code-review mit den Argumenten high --max-findings 20 <deine Commits> Alle Fehlerarten prüfen und zusätzlich ausdrücklich Logikfehler. Prüfbereich: alle Änderungen dieser Aufgabe und ihre Auswirkungen auf bestehenden Code; danach EIN frischer Agent, der jeden Befund am Code zu widerlegen versucht und nach Übersehenem sucht; widerlegte Befunde weglassen"
 
     static func sitzungStarten(dateiName: String, sitzungsName: String,
                                        auftrag: @autoclosure () -> String) async -> (problem: String?, vielleicht: Bool) {

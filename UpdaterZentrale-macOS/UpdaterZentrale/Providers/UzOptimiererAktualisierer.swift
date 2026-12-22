@@ -84,7 +84,7 @@ struct UzOptimiererAktualisierer: Aktualisierer {
         protokoll.berichte("Sitzung gestartet, Auftrag: " + auftrag)
         return PruefErgebnis(zustand: .fertig, installierteVersion: daten?["eingebaut"] as? String ?? "",
                              meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort max): prüft die Update-Zentrale auf "
-                                    + "Fehler, Logikfehler und Flaschenhälse und verbessert sie mit dem Berater, danach Review mit bis zu 100 Befunden. "
+                                    + "Fehler, Logikfehler und Flaschenhälse und verbessert sie mit dem Berater, danach Review mit bis zu 50 Befunden. "
                                     + "Danach meldet sie sich als erledigt, und die Karte ist 8 Tage lang aktuell.",
                              protokoll: erg.ausgabe)
     }

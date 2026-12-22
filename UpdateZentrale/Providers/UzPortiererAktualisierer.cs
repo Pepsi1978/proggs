@@ -99,7 +99,7 @@ public sealed class UzPortiererAktualisierer : IAktualisierer
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
             Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort high): portiert die neuen, portierbaren "
-                     + "Funktionen der macOS-UpdaterZentrale in die Windows-UpdateZentrale, danach Review mit bis zu 100 Befunden. "
+                     + "Funktionen der macOS-UpdaterZentrale in die Windows-UpdateZentrale, danach Review mit bis zu 50 Befunden. "
                      + "Danach meldet sie sich als erledigt, und die Karte ist aktuell, bis am Mac wieder etwas Neues dazukommt.",
             Protokoll: lauf.Ausgabe);
     }

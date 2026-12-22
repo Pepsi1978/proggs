@@ -78,8 +78,8 @@ class Konsolidierer(unittest.TestCase):
         self.assertEqual(g["modell"], "claude-opus-5-6[1m]")  # Opus 6 ist ausgeblendet
         self.assertEqual((g["profil"], g["modus"], g["effort"]), ("minimal", "schnell", "max"))
         text = Path(g["auftrag"]).read_text(encoding="utf-8")
-        self.assertIn("REVIEW: Ja, sehr ausführlich", text)
-        self.assertIn("--max-findings 100", text)
+        self.assertIn("REVIEW: Ja, maximal", text)
+        self.assertIn("--max-findings 50", text)
         self.assertIn("TABLET: nein", text)
         self.assertNotRegex(text, r"(?i)advisor|berater")  # Frank, 22.12.2026: kein Berater mehr
         self.assertNotIn("{{", text)

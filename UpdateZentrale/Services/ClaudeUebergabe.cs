@@ -210,7 +210,7 @@ public static class ClaudeUebergabe
     internal const string ReviewZeile = "REVIEW: Ja, Standard (nur falls du Code änderst: nach Commit und Push das Standard-Code-Review ohne Rückfrage, keine Review-Frage stellen; Ablauf: " + ReviewAblauf + ")";
 
     /// <summary>The standard review of profile rule 22 since 22.12.2026: one searching agent, one independent checker.</summary>
-    internal const string ReviewAblauf = "genau zwei Agenten mit Effort high, am Ende höchstens 20 Befunde: zuerst der Skill /code-review mit den Argumenten high --max-findings 20 <deine Commits> Zusätzlich ausdrücklich Logikfehler prüfen: fachliche Logik, Zustandsübergänge, Randfälle, Fehlerpfade; danach EIN frischer Agent, der jeden Befund am Code zu widerlegen versucht und nach Übersehenem sucht; widerlegte Befunde weglassen";
+    internal const string ReviewAblauf = "genau zwei Agenten mit Effort high, am Ende höchstens 20 Befunde: zuerst der Skill /code-review mit den Argumenten high --max-findings 20 <deine Commits> Alle Fehlerarten prüfen und zusätzlich ausdrücklich Logikfehler. Prüfbereich: alle Änderungen dieser Aufgabe und ihre Auswirkungen auf bestehenden Code; danach EIN frischer Agent, der jeden Befund am Code zu widerlegen versucht und nach Übersehenem sucht; widerlegte Befunde weglassen";
 
     internal const string OhneAdminHinweis = "Diese Sitzung läuft ohne Administratorrechte. Eine Windows-Rechteabfrage bei Installern unter „Program Files“ ist deshalb normal und kein Fehler des Update-Wegs.";
     internal const string BeendenHinweis ="Beende andere laufende Programme nicht ohne Rückfrage.";
