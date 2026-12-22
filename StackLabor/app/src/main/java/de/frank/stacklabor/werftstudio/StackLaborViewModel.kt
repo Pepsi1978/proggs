@@ -63,7 +63,6 @@ import de.frank.stacklabor.werftstudio.service.tts.TtsProviderId
 import de.frank.stacklabor.werftstudio.service.tts.TtsUsage
 import de.frank.stacklabor.werftstudio.service.work.CodexRetryWorker
 import de.frank.stacklabor.werftstudio.ui.model.Appearance
-import de.frank.stacklabor.werftstudio.ui.theme.Sonnenstand
 import de.frank.stacklabor.werftstudio.ui.model.CodexLoginState
 import de.frank.stacklabor.werftstudio.ui.model.CompetitionUi
 import de.frank.stacklabor.werftstudio.ui.model.DayLogGroupUi
@@ -192,14 +191,15 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
     fun onEvent(event: StackLaborEvent) {
         when (event) {
             is StackLaborEvent.RouteChanged -> routeChanged(event.route)
+            // Drei Stufen reihum: Hell, Dunkel, Automatisch (nach der Sonne).
             StackLaborEvent.ToggleAppearance -> launchAction {
-                // Bei Automatik gilt, was die Sonne gerade zeigt; der Druck macht daraus eine feste Wahl.
-                val dunkelJetzt = when (settings.erscheinung) {
-                    Erscheinung.HELL -> false
-                    Erscheinung.DUNKEL -> true
-                    Erscheinung.AUTOMATIK -> Sonnenstand.istDunkel()
+                val (naechste, meldung) = when (settings.erscheinung) {
+                    Erscheinung.HELL -> Erscheinung.DUNKEL to "Dunkelprofil"
+                    Erscheinung.DUNKEL -> Erscheinung.AUTOMATIK to "Automatisch: hell und dunkel nach der Sonne"
+                    Erscheinung.AUTOMATIK -> Erscheinung.HELL to "Hellprofil"
                 }
-                container.settings.setzeErscheinung(if (dunkelJetzt) Erscheinung.HELL else Erscheinung.DUNKEL)
+                container.settings.setzeErscheinung(naechste)
+                message(meldung)
             }
             StackLaborEvent.SelectDay -> {
                 pruefeTageswechsel()

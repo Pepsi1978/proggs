@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
@@ -106,6 +107,7 @@ import androidx.compose.ui.zIndex
 import de.frank.stacklabor.werftstudio.ui.components.StackCard
 import de.frank.stacklabor.werftstudio.ui.components.WerftScreen
 import de.frank.stacklabor.werftstudio.ui.components.color
+import de.frank.stacklabor.werftstudio.ui.model.Appearance
 import de.frank.stacklabor.werftstudio.ui.model.DoseVariant
 import de.frank.stacklabor.werftstudio.ui.model.EvaluationState
 import de.frank.stacklabor.werftstudio.ui.model.GoalInputState
@@ -148,11 +150,19 @@ fun HomeScreen(state: StackLaborUiState, animationsEnabled: Boolean, callbacks: 
                 )
                 Row(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 12.dp)) {
                     IconTouchButton(
-                        if (StackLaborTheme.dark) "Helle Darstellung einschalten" else "Dunkle Darstellung einschalten",
+                        when (state.appearance) {
+                            Appearance.Light -> "Hellprofil aktiv, Dunkelprofil einschalten"
+                            Appearance.Dark -> "Dunkelprofil aktiv, Automatisch einschalten"
+                            Appearance.Auto -> "Automatisch aktiv, Hellprofil einschalten"
+                        },
                         { callbacks.onEvent(StackLaborEvent.ToggleAppearance) },
                     ) {
                         Icon(
-                            if (StackLaborTheme.dark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                            when (state.appearance) {
+                                Appearance.Light -> Icons.Default.LightMode
+                                Appearance.Dark -> Icons.Default.DarkMode
+                                Appearance.Auto -> Icons.Default.BrightnessAuto
+                            },
                             null,
                             Modifier.size(22.dp),
                             tint = headerContentColor,

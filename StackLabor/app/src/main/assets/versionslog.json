@@ -42,6 +42,7 @@
     {"versionCode": 93, "versionName": "0.3.75", "stand": "22.12.2026, 15:10 Uhr", "notiz": "Datumsansicht: Jeder Reiter zeigt jetzt alle Mittel aus allen Stacks alphabetisch zum Anhaken, und die Anzahl (1x bis 5x) lässt sich je Mittel für heute per Dropdown ändern."},
     {"versionCode": 94, "versionName": "0.3.76", "stand": "22.12.2026, 15:14 Uhr", "notiz": "Datumsansicht verfeinert: Anderswo genommene Mittel gelten nicht mehr als ausgelassen, die Planmenge bleibt im Anzahl-Dropdown wählbar, und die gewählte Anzahl bleibt auch nach einem App-Neustart erhalten."},
     {"versionCode": 95, "versionName": "0.3.77", "stand": "22.12.2026, 15:25 Uhr", "notiz": "Datumsansicht: Heute genommene Mittel springen im Reiter nach oben, darunter stehen die übrigen weiter alphabetisch."},
-    {"versionCode": 96, "versionName": "0.3.78", "stand": "22.12.2026, 15:28 Uhr", "notiz": "Datumsansicht: Ein Doppeltipp hakt kein zweites Mittel mehr an, und ein gerade angehaktes Mittel ist oben ganz zu sehen."}
+    {"versionCode": 96, "versionName": "0.3.78", "stand": "22.12.2026, 15:28 Uhr", "notiz": "Datumsansicht: Ein Doppeltipp hakt kein zweites Mittel mehr an, und ein gerade angehaktes Mittel ist oben ganz zu sehen."},
+    {"versionCode": 97, "versionName": "0.3.79", "stand": "22.12.2026, 20:11 Uhr", "notiz": "Der Schalter oben kennt jetzt drei Stufen: Hellprofil, Dunkelprofil und Automatisch, das bei Sonnenuntergang auf Dunkel und am Morgen auf Hell wechselt."}
 ]
 }
