@@ -19,8 +19,10 @@ fun Mittel.darreichungsformAnzeige(): String {
         ?: eigenerText.mitDeutschenUmlauten().ifBlank { darreichungsform.anzeige() }
 }
 
-fun Mittel.darreichungsformAnzeige(stueckzahl: BigDecimal): String {
-    val form = darreichungsformAnzeige()
+fun Mittel.darreichungsformAnzeige(stueckzahl: BigDecimal): String = formAnzeige(darreichungsformAnzeige(), stueckzahl)
+
+/** „Kapsel“ oder „Kapseln“, passend zur Stückzahl. */
+fun formAnzeige(form: String, stueckzahl: BigDecimal): String {
     if (stueckzahl.compareTo(BigDecimal.ONE) == 0) return form
     return when (form.lowercase(Locale.GERMANY)) {
         "kapsel" -> "Kapseln"

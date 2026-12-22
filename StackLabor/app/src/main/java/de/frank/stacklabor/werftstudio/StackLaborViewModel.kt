@@ -68,6 +68,7 @@ import de.frank.stacklabor.werftstudio.ui.model.CodexLoginState
 import de.frank.stacklabor.werftstudio.ui.model.CompetitionUi
 import de.frank.stacklabor.werftstudio.ui.model.DayLogGroupUi
 import de.frank.stacklabor.werftstudio.ui.model.DayLogUi
+import de.frank.stacklabor.werftstudio.ui.model.DayTickUi
 import de.frank.stacklabor.werftstudio.ui.model.DoseSummaryUi
 import de.frank.stacklabor.werftstudio.ui.model.DoseVariant
 import de.frank.stacklabor.werftstudio.ui.model.EvaluationRunUi
@@ -223,13 +224,20 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             is StackLaborEvent.ChangeSearch -> mutableState.update { it.copy(searchQuery = event.query) }
             // Tagesansicht: Der Haken gilt nur für heute. Die Sperre schützt den Plan, nicht das Abhaken.
             is StackLaborEvent.ToggleMedicine -> if (mutableState.value.dayMode) {
-                if (!pruefeTageswechsel()) launchAction { container.tagesLog.schalteUm(today.value, event.stackId, event.medicineId, settings.dosisVariante) }
+                if (!pruefeTageswechsel()) {
+                    val pieces = mutableState.value.dayPieces[event.stackId to event.medicineId]
+                    launchAction { container.tagesLog.schalteUm(today.value, event.stackId, event.medicineId, settings.dosisVariante, pieces) }
+                }
             } else if (!gesperrtGemeldet(event.stackId)) launchAction {
                 // Das Repository liest und schreibt in einer Transaktion: zwei schnelle Taps heben
                 // sich auf, und der Eintrag wird nach der Anhak-Reihenfolge einsortiert.
                 currentEntries.firstOrNull { it.stackId == event.stackId && it.mittelId == event.medicineId }?.let {
                     repository.schalteEintragAktivUm(it.id)
                 }
+            }
+            is StackLaborEvent.ChangeDayPieces -> if (!pruefeTageswechsel()) {
+                mutableState.update { it.copy(dayPieces = it.dayPieces + ((event.stackId to event.medicineId) to event.pieces)) }
+                launchAction { container.tagesLog.setzeStueck(today.value, event.stackId, event.medicineId, event.pieces) }
             }
             is StackLaborEvent.DeactivateAllMedicines -> if (mutableState.value.dayMode) {
                 // Vor der Prüfung auf Tageswechsel: Ein älteres Rückgängig darf diese Leiste nie auslösen.
@@ -366,8 +374,13 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
     private fun observeDay() {
         viewModelScope.launch {
             today.collectLatest { date ->
-                mutableState.update { it.copy(dayLabel = date.format(DAY_LABEL), dayTicks = emptySet(), dayUntouched = true) }
-                container.tagesLog.beobachteHaken(date).collect { ticks -> mutableState.update { it.copy(dayTicks = ticks.orEmpty(), dayUntouched = ticks == null) } }
+                mutableState.update { it.copy(dayLabel = date.format(DAY_LABEL), dayTicks = emptyMap(), dayPieces = emptyMap(), dayUntouched = true) }
+                container.tagesLog.beobachteTag(date).collect { ticks ->
+                    val ui = ticks.orEmpty().mapValues { (_, tick) ->
+                        DayTickUi(pieces = tick.variante?.let(tick.zeile::stueck)?.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString() ?: "1", dose = tick.zeile.dosisText(tick.variante))
+                    }
+                    mutableState.update { it.copy(dayTicks = ui, dayUntouched = ticks == null) }
+                }
             }
         }
         viewModelScope.launch {
@@ -490,6 +503,7 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                 fingerprintEnabled = settings.fingerabdruckAktiv,
                 appLocked = if (startsperreGeprueft) current.appLocked else settings.fingerabdruckAktiv,
                 catalogMedicines = catalogUi,
+                dayMedicines = dayMedicines(stacks, entries, medicines, settings.dosisVariante),
                 goals = goalCatalogUi,
                 dailyDoses = dailyDoses(
                     entries.filter { entry -> current.selectedAllStackIds.isEmpty() || entry.stackId in current.selectedAllStackIds },
@@ -2126,6 +2140,17 @@ private fun Mittel.toUi(entry: StackEintrag, signal: Ampel, variant: DosisVarian
         note = entry.zusatztext,
         alternates = entry.alternationsPartnerMittelIds.joinToString(", "),
     )
+}
+
+/** Jedes Mittel aus allen Stacks einmal, alphabetisch; die Dosis kommt vom ersten Stack, in dem es aktiv ist (wie im TagesLog). */
+private fun dayMedicines(stacks: List<Stack>, entries: List<StackEintrag>, medicines: List<Mittel>, variant: DosisVariante): List<MedicineUi> {
+    val byStack = entries.groupBy { it.stackId }
+    val byMedicine = stacks.flatMap { byStack[it.id].orEmpty() }.groupBy { it.mittelId }
+    val collator = java.text.Collator.getInstance(Locale.GERMAN)
+    return medicines.mapNotNull { medicine ->
+        val found = byMedicine[medicine.id] ?: return@mapNotNull null
+        medicine.toUi(found.firstOrNull { it.aktiv } ?: found.first(), Ampel.GRAU, variant).copy(reason = "")
+    }.sortedWith { a, b -> collator.compare(a.name, b.name) }
 }
 
 private fun dailyDoses(entries: List<StackEintrag>, medicines: List<Mittel>, stacks: List<Stack>, variant: DosisVariante): List<DoseSummaryUi> {

@@ -120,6 +120,12 @@ data class LogZeile(
     /** Weder täglich noch nach Bedarf: An einem Standard-Tag ist offen, ob es genau dieser Tag war. */
     val nichtTaeglich: Boolean get() = !nachBedarf && intervall.isNotEmpty()
 
+    /** Stückzahl der gewählten Variante („2“); null, wenn keine Dosis hinterlegt ist. */
+    fun stueck(variante: DosisVariante): String? = ((if (variante == DosisVariante.DIENST) dienst else null) ?: frei)?.stueck
+
+    /** Dieselbe Einnahme mit anderer Stückzahl; die Menge je Stück bleibt. */
+    fun mitStueck(stueck: String): LogZeile = copy(frei = (frei ?: LogDosis(stueck)).copy(stueck = stueck), dienst = dienst?.copy(stueck = stueck))
+
     private fun text(d: LogDosis): String {
         val dosis = StackEintragDosis("", DosisVariante.FREI, BigDecimal(d.stueck), d.menge?.let(::BigDecimal), d.einheit?.let { c -> Einheit.entries.firstOrNull { it.code == c } }, d.einheitText)
         val stueck = "${dosis.stueckzahl.stripTrailingZeros().toPlainString()} ${mittelDomain().darreichungsformAnzeige(dosis.stueckzahl)}"
@@ -163,8 +169,14 @@ class TagesLog(
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Angehakte Mittel des Tages als Paare aus Stack und Mittel; null, solange der Tag unberührt ist. */
-    fun beobachteHaken(datum: LocalDate): Flow<Set<Pair<String, String>>?> = dao.beobachteHaken(datum.toString())
-        .map { liste -> if (liste.isEmpty()) null else liste.filter { it.stackId != NICHTS }.map { it.stackId to it.mittelId }.toSet() }
+    fun beobachteHaken(datum: LocalDate): Flow<Set<Pair<String, String>>?> = beobachteTag(datum).map { it?.keys }.distinctUntilChanged()
+
+    /** Wie [beobachteHaken], dazu je Haken die Momentaufnahme mit der wirklich genommenen Dosis. */
+    fun beobachteTag(datum: LocalDate): Flow<Map<Pair<String, String>, LogEintrag>?> = dao.beobachteHaken(datum.toString())
+        .map { liste ->
+            if (liste.isEmpty()) null
+            else liste.filter { it.stackId != NICHTS }.associate { (it.stackId to it.mittelId) to LogEintrag(json.decodeFromString<LogZeile>(it.inhalt), it.variante, it.angehaktUm) }
+        }
         .distinctUntilChanged()
 
     /** Hält den heutigen Planstand fest, wenn er sich geändert hat; ohne Änderung wird nichts geschrieben. */
@@ -178,10 +190,22 @@ class TagesLog(
         }
     }
 
-    /** Hakt ein Mittel für den Tag an oder wieder ab; der Plan bleibt unberührt. */
-    suspend fun schalteUm(datum: LocalDate, stackId: String, mittelId: String, variante: DosisVariante) {
+    /**
+     * Hakt ein Mittel für den Tag an oder wieder ab; der Plan bleibt unberührt. Das Mittel darf auch aus einem anderen Stack
+     * stammen. [stueck]: abweichende Stückzahl für heute, sonst gilt die aus dem Plan.
+     */
+    suspend fun schalteUm(datum: LocalDate, stackId: String, mittelId: String, variante: DosisVariante, stueck: String? = null) {
         database.withTransaction {
-            if (dao.entferneHaken(datum.toString(), stackId, mittelId) == 0) hakeAn(datum, setOf(stackId to mittelId), variante)
+            if (dao.entferneHaken(datum.toString(), stackId, mittelId) == 0) hakeAn(datum, setOf(stackId to mittelId), variante, stueck)
+        }
+    }
+
+    /** Ändert die Stückzahl eines gesetzten Hakens; ohne Haken geschieht nichts. */
+    suspend fun setzeStueck(datum: LocalDate, stackId: String, mittelId: String, stueck: String) {
+        database.withTransaction {
+            val tag = datum.toString()
+            val haken = dao.haken(tag, tag).firstOrNull { it.stackId == stackId && it.mittelId == mittelId } ?: return@withTransaction
+            dao.speichereHaken(listOf(haken.copy(inhalt = json.encodeToString(json.decodeFromString<LogZeile>(haken.inhalt).mitStueck(stueck)))))
         }
     }
 
@@ -307,12 +331,20 @@ class TagesLog(
         return TagesProtokoll(tag, selbst = true, genommen = genommen, ausgelassen = plan.filter { (it.stackId to it.mittelId) !in schluessel && !it.nachBedarf }, nachBedarf = emptyList())
     }
 
-    private suspend fun hakeAn(datum: LocalDate, ziele: Set<Pair<String, String>>, variante: DosisVariante) {
+    private suspend fun hakeAn(datum: LocalDate, ziele: Set<Pair<String, String>>, variante: DosisVariante, stueck: String? = null) {
         if (ziele.isEmpty()) return
         dao.entferneHaken(datum.toString(), NICHTS, NICHTS)
         val zeit = jetzt()
+        val alle = alleZeilen()
+        val eigene = alle.map { it.first }.filter { (it.stackId to it.mittelId) in ziele }
+        // Mittel aus einem anderen Stack: Die Dosis kommt von dort (aktiver Eintrag zuerst), gezählt wird es im gewählten Stack.
+        val fremde = (ziele - eigene.map { it.stackId to it.mittelId }.toSet()).mapNotNull { (stackId, mittelId) ->
+            val stack = stackDao.holeAlleStacks().map { it.toDomain() }.firstOrNull { it.id == stackId } ?: return@mapNotNull null
+            val vorlage = alle.filter { it.first.mittelId == mittelId }.let { l -> l.firstOrNull { it.second.aktiv } ?: l.firstOrNull() } ?: return@mapNotNull null
+            vorlage.first.copy(stackId = stackId, stack = stack.name, imWechsel = false)
+        }
         dao.speichereHaken(
-            alleZeilen().map { it.first }.filter { (it.stackId to it.mittelId) in ziele }
+            (eigene + fremde).map { if (stueck == null) it else it.mitStueck(stueck) }
                 .map { TagesHakenEntity(datum.toString(), it.stackId, it.mittelId, variante, zeit, json.encodeToString(it)) },
         )
     }

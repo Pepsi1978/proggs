@@ -232,16 +232,19 @@ class JarvisStackDienst(
         val angehakt = log.beobachteHaken(heute).first()
         // Zurücknehmen lässt sich, was heute angehakt ist; an einem unberührten Tag das, was der Standard als genommen annähme.
         fun zuruecknehmbar(e: StackEintrag) = angehakt?.contains(e.stackId to e.mittelId) ?: (e.aktiv && !e.istNachBedarf())
+        // Heute im Stack angehakt, obwohl das Mittel nur in anderen Stacks steht (Tagesansicht): lässt sich ebenso zurücknehmen.
+        val fremde = angehakt.orEmpty().filter { (s, m) -> (stack == null || s == stack.id) && b.eintraege.none { it.stackId == s && it.mittelId == m } }
         if (namen.isEmpty() && !genommen) {
             if (stack == null) return fehler("Welches Mittel oder welcher Stack? Beides fehlt. Hat Frank heute gar nichts genommen, gar_nichts setzen.", rueckfrage = true)
             auswahl.filter(::zuruecknehmbar).forEach { ziele += it.stackId to it.mittelId }
+            ziele += fremde
         } else if (namen.isEmpty()) {
             if (stack == null) return fehler("Welches Mittel oder welcher Stack? Beides fehlt.", rueckfrage = true)
             auswahl.filter { it.aktiv && !it.istNachBedarf() }.forEach { ziele += it.stackId to it.mittelId }
             if (ziele.isEmpty()) return fehler("In ${stack.name} ist kein Mittel aktiv. Nenne die Mittel einzeln.", rueckfrage = true)
         }
         namen.forEach { name ->
-            val kandidaten = auswahl.map { it.mittelId }.distinct().mapNotNull { id -> b.mittel[id]?.let { Kandidat(it.id, it.name) } }
+            val kandidaten = (auswahl.map { it.mittelId } + if (genommen) emptyList() else fremde.map { it.second }).distinct().mapNotNull { id -> b.mittel[id]?.let { Kandidat(it.id, it.name) } }
             val m = when (val r = Namensaufloesung.mittel(name, kandidaten)) {
                 is Aufloesung.Eindeutig -> r.kandidat
                 is Aufloesung.Mehrdeutig -> return mehrdeutig("Mittel", name, r.kandidaten)
@@ -255,6 +258,7 @@ class JarvisStackDienst(
             }
             if (passend.size > 1 && genommen) return fehler("${m.name} steht in mehreren Stacks: ${passend.joinToString(", ") { stackName(b, it.stackId) }}. Frage Frank, welcher gemeint ist, und gib stack mit an.", rueckfrage = true)
             passend.forEach { ziele += it.stackId to it.mittelId }
+            if (!genommen) ziele += fremde.filter { it.second == m.id }
         }
         if (ziele.isEmpty()) return ok("Nichts geändert: Davon gilt heute ohnehin nichts als genommen.")
         log.sicherePlan()

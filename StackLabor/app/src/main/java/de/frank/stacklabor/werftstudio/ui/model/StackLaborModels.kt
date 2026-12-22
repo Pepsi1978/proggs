@@ -1,5 +1,6 @@
 package de.frank.stacklabor.werftstudio.ui.model
 
+import de.frank.stacklabor.werftstudio.domain.model.formAnzeige
 import de.frank.stacklabor.werftstudio.service.tts.TtsConfiguration
 import de.frank.stacklabor.werftstudio.ui.navigation.StackLaborRoute
 
@@ -89,7 +90,18 @@ data class MedicineUi(
                     !part.startsWith("Konkurrenzprüfung nicht möglich")
             }
         }.orEmpty()
+
+    /** Dasselbe Mittel mit anderer Stückzahl („4“): Gesamtmenge und Dosiszeile rechnen mit. */
+    fun withPieces(count: String): MedicineUi {
+        val n = count.toBigDecimalOrNull() ?: return this
+        val total = amount.toBigDecimalOrNull()?.multiply(n)?.stripTrailingZeros()?.toPlainString()
+        val text = "$count ${formAnzeige(form, n)}"
+        return copy(pieces = count, dose = if (total == null) text else "$total ${unit.ifBlank { "Stück" }} · $text")
+    }
 }
+
+/** Ein Haken von heute: Stückzahl und Dosis, wie sie wirklich genommen wurden. */
+data class DayTickUi(val pieces: String, val dose: String)
 
 data class GoalUi(
     val id: String,
@@ -179,8 +191,12 @@ data class StackLaborUiState(
     val dayMode: Boolean = false,
     /** „Di, 22.12.“ */
     val dayLabel: String = "",
-    /** Heute angehakt, als Paare aus Stack und Mittel. */
-    val dayTicks: Set<Pair<String, String>> = emptySet(),
+    /** Heute angehakt, je Paar aus Stack und Mittel. */
+    val dayTicks: Map<Pair<String, String>, DayTickUi> = emptyMap(),
+    /** Heute gewählte Stückzahl je Paar aus Stack und Mittel, auch schon vor dem Anhaken. */
+    val dayPieces: Map<Pair<String, String>, String> = emptyMap(),
+    /** Alle Mittel aus allen Stacks, jedes einmal, alphabetisch: die Auswahl der Tagesansicht in jedem Stack. */
+    val dayMedicines: List<MedicineUi> = emptyList(),
     /** Heute ist nichts erfasst: Es gilt der Standard. */
     val dayUntouched: Boolean = true,
     val dayLogs: List<DayLogUi> = emptyList(),
@@ -307,6 +323,8 @@ sealed interface StackLaborEvent {
     data class ChangeSortMode(val mode: SortMode) : StackLaborEvent
     data class ChangeSearch(val query: String) : StackLaborEvent
     data class ToggleMedicine(val stackId: String, val medicineId: String) : StackLaborEvent
+    /** Tagesansicht: So viele Stück (Kapseln, Tabletten …) nimmt Frank heute davon. */
+    data class ChangeDayPieces(val stackId: String, val medicineId: String, val pieces: String) : StackLaborEvent
     /** Nimmt alle Häkchen im Stack weg. Schaltet bewusst nie alle wieder an. */
     data class DeactivateAllMedicines(val stackId: String) : StackLaborEvent
     data class RemoveMedicineFromStack(val stackId: String, val medicineId: String) : StackLaborEvent

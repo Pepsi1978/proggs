@@ -471,7 +471,7 @@ fun StackCard(
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 Text(
-                    if (tickedToday == null) "${stack.medicineCount} Mittel" else "$tickedToday von ${maxOf(tickedToday, stack.medicineCount)}",
+                    if (tickedToday == null) "${stack.medicineCount} Mittel" else "$tickedToday genommen",
                     Modifier.clip(CircleShape).background(colors.accent.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 3.dp),
                     style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                     color = colors.accent,

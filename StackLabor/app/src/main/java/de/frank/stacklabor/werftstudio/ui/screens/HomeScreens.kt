@@ -49,6 +49,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
@@ -313,7 +315,7 @@ private fun StackList(
                 onCatalog = {
                     callbacks.onNavigate(if (state.dayMode) StackLaborRoute.StackDetail(stack.id) else StackLaborRoute.MedicineCatalog(stack.id, Origin.Home))
                 },
-                tickedToday = if (state.dayMode) state.dayTicks.count { it.first == stack.id } else null,
+                tickedToday = if (state.dayMode) state.dayTicks.keys.count { it.first == stack.id } else null,
                 modifier = Modifier
                     .zIndex(if (gezogen) 1f else 0f)
                     .then(if (animationsEnabled && !gezogen) Modifier.animateItem() else Modifier)
@@ -338,12 +340,22 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
         }
     }
     val dayMode = state.dayMode
-    // Tagesansicht: gleiche Mittel, gleiche Reihenfolge, aber die Haken von heute statt der aus dem Plan.
-    val shown = if (dayMode) state.medicines.map { it.copy(active = (stackId to it.id) in state.dayTicks) } else state.medicines
-    val planned = if (dayMode) state.medicines.filter { it.active }.mapTo(hashSetOf()) { it.id } else null
+    // Tagesansicht: in jedem Stack alle Mittel aus allen Stacks, alphabetisch, mit den Haken und Stückzahlen von heute.
+    // Steht ein Mittel auch in diesem Stack, gilt dessen Dosis.
+    val own = if (state.selectedStackId == stackId) state.medicines.associateBy { it.id } else emptyMap()
+    val shown = if (dayMode) state.dayMedicines.map { any ->
+        val medicine = own[any.id] ?: any
+        val key = stackId to any.id
+        val tick = state.dayTicks[key]
+        when {
+            // Die Dosis des Hakens nennt die Beistoffe schon selbst.
+            tick != null -> medicine.copy(active = true, pieces = tick.pieces, dose = tick.dose, excipients = "")
+            else -> (state.dayPieces[key]?.let(medicine::withPieces) ?: medicine).copy(active = false)
+        }
+    } else state.medicines
     val filtered = shown.filter { it.name.contains(state.searchQuery, ignoreCase = true) }
     // Nur Mittel dieses Stacks zählen: Während eines Stackwechsels kann state noch den alten zeigen.
-    val anyActive = state.selectedStackId == stackId && (shown.any { it.active } || dayMode && state.dayTicks.any { it.first == stackId })
+    val anyActive = state.selectedStackId == stackId && (shown.any { it.active } || dayMode && state.dayTicks.keys.any { it.first == stackId })
     var uncheckUndoVisible by remember(stackId, dayMode) { mutableStateOf(false) }
     val deleteCandidate = deleteCandidateId?.let { id -> state.medicines.firstOrNull { it.id == id } }
     WerftScreen {
@@ -366,7 +378,7 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                     StackLockButton(state.stackLocked) { callbacks.onEvent(StackLaborEvent.ToggleStackLock(stackId)) }
                 },
             )
-            if (dayMode) DayStrip(state.dayLabel, shown.count { it.active }, shown.size, state.dayUntouched) { callbacks.onNavigate(StackLaborRoute.DayLog) }
+            if (dayMode) DayStrip(state.dayLabel, state.dayTicks.keys.count { it.first == stackId }, state.dayUntouched) { callbacks.onNavigate(StackLaborRoute.DayLog) }
             else TargetStrip(state) { callbacks.onNavigate(StackLaborRoute.StackGoals(stackId, Origin.StackDetail)) }
             ToolsRow(state, searchOpen, { searchOpen = !searchOpen }, callbacks)
             AnimatedVisibility(searchOpen) {
@@ -380,7 +392,7 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                 }
             }
             Box(Modifier.fillMaxSize()) {
-                MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, planned = planned, modifier = Modifier.fillMaxSize().padding(bottom = if (dayMode) 0.dp else if (state.evaluationState == EvaluationState.Running) 148.dp else if (stale) 52.dp + StaleBandHeight else 52.dp), onRequestTransfer = requestTransfer)
+                MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, dayMode = dayMode, onSignalInDay = own.keys, modifier = Modifier.fillMaxSize().padding(bottom = if (dayMode) 0.dp else if (state.evaluationState == EvaluationState.Running) 148.dp else if (stale) 52.dp + StaleBandHeight else 52.dp), onRequestTransfer = requestTransfer)
                 if (!dayMode) EvaluateFooter(
                     callbacks = callbacks,
                     running = state.evaluationState == EvaluationState.Running,
@@ -570,7 +582,7 @@ private fun UncheckAllUndoBar(visible: Boolean, onUndo: () -> Unit, onTimeout: (
 
 /** Leiste der Tagesansicht: welcher Tag, wie viel angehakt ist und was ohne Haken gilt. */
 @Composable
-private fun DayStrip(day: String, ticked: Int, total: Int, dayUntouched: Boolean, onClick: () -> Unit) {
+private fun DayStrip(day: String, ticked: Int, dayUntouched: Boolean, onClick: () -> Unit) {
     val colors = StackLaborTheme.colors
     Row(
         Modifier.fillMaxWidth().height(40.dp)
@@ -583,7 +595,7 @@ private fun DayStrip(day: String, ticked: Int, total: Int, dayUntouched: Boolean
         Text("Heute, $day", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accent, maxLines = 1)
         Spacer(Modifier.width(10.dp))
         Text(
-            if (dayUntouched) "Nichts angehakt: Standard gilt" else "$ticked von $total genommen",
+            if (dayUntouched) "Nichts angehakt: Standard gilt" else "$ticked genommen",
             Modifier.weight(1f),
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
             color = colors.textMuted,
@@ -640,14 +652,16 @@ private fun ToolsRow(state: StackLaborUiState, searchOpen: Boolean, onSearch: ()
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Die Tagesansicht ist immer alphabetisch, damit sich ein Mittel nach dem Namen finden lässt.
+        if (state.dayMode) Text("Alle Mittel, A bis Z", style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = StackLaborTheme.colors.textMuted, maxLines = 1)
         // Ist die Ansicht aktiv, sagt die Beschriftung auch, welche Richtung gerade gilt.
-        SelectPill(
+        else SelectPill(
             if (state.sortMode == SortMode.Loeslichkeit) {
                 if (state.solubilityFatFirst) "Fett zuerst" else "Wasser zuerst"
             } else "Löslichkeit",
             state.sortMode == SortMode.Loeslichkeit,
         ) { callbacks.onEvent(StackLaborEvent.ChangeSortMode(SortMode.Loeslichkeit)) }
-        SelectPill("Einnahme", state.sortMode == SortMode.Einnahme) { callbacks.onEvent(StackLaborEvent.ChangeSortMode(SortMode.Einnahme)) }
+        if (!state.dayMode) SelectPill("Einnahme", state.sortMode == SortMode.Einnahme) { callbacks.onEvent(StackLaborEvent.ChangeSortMode(SortMode.Einnahme)) }
         Spacer(Modifier.weight(1f))
         IconTouchButton("Mittel suchen", onSearch) { Icon(Icons.Default.Search, null, tint = if (searchOpen) StackLaborTheme.colors.accent else StackLaborTheme.colors.textStrong) }
     }
@@ -670,8 +684,10 @@ private fun MedicineList(
     locked: Boolean,
     callbacks: StackLaborCallbacks,
     onRequestDelete: (MedicineUi) -> Unit,
-    /** Nur in der Tagesansicht: die im Plan aktiven Mittel. Dort lässt sich nur anhaken, der Plan bleibt unberührt. */
-    planned: Set<String>?,
+    /** Tagesansicht: Dort lassen sich nur Haken und Stückzahl für heute setzen, der Plan bleibt unberührt. */
+    dayMode: Boolean,
+    /** Tagesansicht: Mittel, die in diesem Stack stehen und deshalb eine Ampel-Begründung haben. */
+    onSignalInDay: Set<String>,
     modifier: Modifier,
     onRequestTransfer: (MedicineUi, Boolean) -> Unit,
 ) {
@@ -681,7 +697,7 @@ private fun MedicineList(
         keyOf = { it.id },
         listState = listState,
         rowHeight = MedicineRowHeight,
-        enabled = !locked && planned == null,
+        enabled = !locked && !dayMode,
         onGrabbed = {
             // Die Löslichkeits-Ansicht sortiert selbst — eine von Hand gezogene Reihenfolge
             // wäre dort sofort wieder überschrieben. Deshalb beim Greifen umschalten.
@@ -699,7 +715,7 @@ private fun MedicineList(
         state = listState,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 80.dp),
     ) {
-        if (filtered.isEmpty() && planned != null) {
+        if (filtered.isEmpty() && dayMode) {
             item {
                 Text(
                     "Nichts gefunden",
@@ -736,7 +752,7 @@ private fun MedicineList(
             SwipeToDeleteRow(
                 offset = shownOffset,
                 width = swipeWidth,
-                enabled = !locked && planned == null,
+                enabled = !locked && !dayMode,
                 modifier = gestureModifier,
                 onWidth = { swipeWidth = it },
                 onDrag = { amount ->
@@ -753,21 +769,24 @@ private fun MedicineList(
             ) {
                 StackMedicineRow(
                     medicine = medicine,
-                    intakePosition = if (sortMode == SortMode.Einnahme) index + 1 else null,
-                    dayPlanned = planned?.contains(medicine.id),
+                    intakePosition = if (sortMode == SortMode.Einnahme && !dayMode) index + 1 else null,
+                    onPieces = if (dayMode) { pieces -> callbacks.onEvent(StackLaborEvent.ChangeDayPieces(stackId, medicine.id, pieces)) } else null,
                     onOpen = {
-                        if (planned != null) callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, medicine.id))
+                        if (dayMode) callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, medicine.id))
                         else if (locked) callbacks.onEvent(StackLaborEvent.ReportStackLocked)
                         else callbacks.onNavigate(StackLaborRoute.MedicineEdit(medicine.id, stackId, Origin.StackDetail))
                     },
-                    onSignal = { callbacks.onNavigate(StackLaborRoute.Breakdown(stackId, medicine.id, Origin.StackDetail)) },
+                    onSignal = {
+                        if (dayMode && medicine.id !in onSignalInDay) callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, medicine.id))
+                        else callbacks.onNavigate(StackLaborRoute.Breakdown(stackId, medicine.id, Origin.StackDetail))
+                    },
                     onToggle = { callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, medicine.id)) },
                     onCopy = { onRequestTransfer(medicine, false) },
                     onMove = { onRequestTransfer(medicine, true) },
                 )
             }
         }
-        if (planned == null) item {
+        if (!dayMode) item {
             EvaluationLink(evaluationMeta) {
                 evaluationId?.let { callbacks.onNavigate(StackLaborRoute.Evaluation(it, Origin.StackDetail)) }
             }
@@ -889,12 +908,12 @@ private fun StackMedicineRow(
     onCopy: () -> Unit,
     onMove: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Tagesansicht: steht das Mittel im Plan? null = normale Ansicht. */
-    dayPlanned: Boolean? = null,
+    /** Tagesansicht: Stückzahl für heute ändern. null = normale Ansicht. */
+    onPieces: ((String) -> Unit)? = null,
 ) {
     val colors = StackLaborTheme.colors
-    // In der Tagesansicht ist „noch nicht angehakt“ der Normalfall: geplante Mittel bleiben gut lesbar.
-    val opacity = if (medicine.active || dayPlanned == true) 1f else if (dayPlanned == false) 0.55f else 0.38f
+    // In der Tagesansicht ist „noch nicht angehakt“ der Normalfall: Dort bleiben alle Mittel gut lesbar.
+    val opacity = if (medicine.active || onPieces != null) 1f else 0.38f
     Box(modifier.fillMaxWidth().height(MedicineRowHeight)) {
         RaisedPanel(
             Modifier.fillMaxWidth().height(MedicineRowHeight - 8.dp),
@@ -933,7 +952,7 @@ private fun StackMedicineRow(
                                 Text("!", color = colors.red, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             }
                             Spacer(Modifier.width(8.dp))
-                            if (dayPlanned == null) {
+                            if (onPieces == null) {
                                 IconButton(onClick = onCopy, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.ContentCopy, "${medicine.name} kopieren", Modifier.size(24.dp), tint = colors.accent)
                                 }
@@ -967,9 +986,10 @@ private fun StackMedicineRow(
                             }
                         }
                     }
+                    if (onPieces != null) PiecesDropdown(medicine, onPieces)
                     IconTouchButton(
                         when {
-                            dayPlanned != null -> if (medicine.active) "${medicine.name} heute doch nicht genommen" else "${medicine.name} heute genommen"
+                            onPieces != null -> if (medicine.active) "${medicine.name} heute doch nicht genommen" else "${medicine.name} heute genommen"
                             medicine.active -> "${medicine.name} deaktivieren"
                             else -> "${medicine.name} aktivieren"
                         },
@@ -979,6 +999,50 @@ private fun StackMedicineRow(
                     }
                 }
                 Box(Modifier.width(44.dp).fillMaxHeight().clickable(onClick = onSignal))
+            }
+        }
+    }
+}
+
+/** „2x“: Stückzahl für heute, auf Tipp wählbar von 1x bis 5x. Eine krumme oder größere Planmenge bleibt mit wählbar. */
+@Composable
+private fun PiecesDropdown(medicine: MedicineUi, onPieces: (String) -> Unit) {
+    val colors = StackLaborTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    val initial = remember(medicine.id) { medicine.pieces }
+    val options = remember(initial) { ((1..5).map(Int::toString) + initial).distinct().sortedBy { it.toBigDecimalOrNull() } }
+    fun label(count: String) = count.replace('.', ',') + "x"
+    Box {
+        Box(
+            Modifier.height(48.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = "Anzahl von ${medicine.name} für heute ändern") { expanded = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                Modifier.clip(CircleShape).background(colors.accent.copy(alpha = 0.12f)).border(1.dp, colors.accent.copy(alpha = 0.45f), CircleShape)
+                    .padding(start = 11.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label(medicine.pieces), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accent, maxLines = 1)
+                Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = colors.accent)
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = colors.surface,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, colors.border),
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(label(option), color = if (option == medicine.pieces) colors.accent else colors.textStrong, fontWeight = if (option == medicine.pieces) FontWeight.SemiBold else null) },
+                    onClick = {
+                        expanded = false
+                        onPieces(option)
+                    },
+                )
             }
         }
     }
