@@ -681,7 +681,7 @@ done
 manuellen Zurücksetzen bleibt `seven_d_resets` gleich, nur das 5h-Fenster beginnt neu. Eine kurz vorher
 beendete Session erfüllt deshalb beide Lebend-Kriterien und gewinnt das 7d-MAX. Fix in
 `statusline.{sh,ps1}`: 5h- und 7d-MAX nur über Sessions aus dem neuesten `five_h_resets` bilden
-(Obergrenze now + 5h10m gegen Anomalie-Timestamps).
+(Obergrenze `ts_seen` + 5h10m gegen Anomalie-Timestamps; frischeste Session ohne Reset geht vor; Antigravity je `quota_grp` getrennt).
 
 ### 13.9 `timeout` fehlt auf macOS — `|| true` macht daraus einen STILLEN Totalausfall  ⭐ KRITISCH
 

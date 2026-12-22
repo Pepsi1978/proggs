@@ -348,6 +348,13 @@ if [ -z "$_fp_from_cache" ]; then
         && mv -f "$fp_cache.tmp" "$fp_cache" 2>/dev/null
 fi
 
+# Antigravity: Gemini und Claude/GPT haben getrennte Kontingente mit eigenen Resets.
+# Eigenes Feld statt Fingerprint-Zusatz, weil der Konto-Cleanup fremde Fingerprints loescht.
+quota_grp=""
+if [ "$product_name" = "antigravity" ]; then
+    case "$model" in *[Gg]emini*) quota_grp="gemini" ;; *) quota_grp="3p" ;; esac
+fi
+
 # Plausibilitaet: Prozent muss 0..100 sein (nur Ziffern + optional . — keine UUIDs)
 is_valid_pct() {
     local v="$1"
@@ -428,8 +435,8 @@ if is_valid_sid "$session_id" \
     fi
     # Atomic write: tmp + mv (Schicht 3: Eliminierung von Half-Read)
     tmp_state="$my_state.tmp"
-    printf '{"ts_seen":%s,"session_id":"%s","account_fp":"%s","five_h":%s,"five_h_resets":%s,"seven_d":%s,"seven_d_resets":%s}\n' \
-        "$now_ts" "$session_id" "$account_fp" "$five_h_used_raw" "$resets_safe" "$seven_d_safe" "$week_resets_safe" \
+    printf '{"ts_seen":%s,"session_id":"%s","account_fp":"%s","quota_grp":"%s","five_h":%s,"five_h_resets":%s,"seven_d":%s,"seven_d_resets":%s}\n' \
+        "$now_ts" "$session_id" "$account_fp" "$quota_grp" "$five_h_used_raw" "$resets_safe" "$seven_d_safe" "$week_resets_safe" \
         > "$tmp_state" 2>/dev/null \
         && mv -f "$tmp_state" "$my_state" 2>/dev/null
 fi
@@ -483,13 +490,14 @@ fi
 #    werden sie hier verworfen statt blind angezeigt zu werden.
 #    Account-Filter: wenn account_fp im File leer ist (alte Files vor dem Fix),
 #    wird er akzeptiert — sonst muss er exakt zum aktuellen passen.
-fresh=$(jq -sr --arg fp "$account_fp" --argjson nowTs "$now_ts" '
+fresh=$(jq -sr --arg fp "$account_fp" --arg grp "$quota_grp" --argjson nowTs "$now_ts" '
     map(select(
         (.session_id // "" | tostring) != ""
         and (.session_id | tostring | test("^[A-Za-z0-9_-]+$"))
         and (.five_h | type == "number") and .five_h >= 0 and .five_h <= 100
         and ((.seven_d == null) or ((.seven_d | type == "number") and .seven_d >= 0 and .seven_d <= 100))
         and ((.account_fp // "") == "" or (.account_fp // "") == $fp)
+        and (.quota_grp // "") == $grp
         # TOTES-FENSTER-FILTER (Frank-Bug-Report 2026-08-26): Ein State-File dessen
         # 5h-Fenster nachweislich ABGELAUFEN ist beschreibt ein abgeschlossenes Fenster —
         # sein Verbrauchswert ist fuer die aktuelle Anzeige per Definition wertlos.
@@ -522,7 +530,11 @@ fresh=$(jq -sr --arg fp "$account_fp" --argjson nowTs "$now_ts" '
         # neu. Eine vorher beendete Session (7d 68%) galt darum weiter als gueltig und gewann
         # das 7d-MAX gegen die echten 2%. Deshalb zaehlen fuer 5h UND 7d nur Sessions aus dem
         # neuesten 5h-Fenster. Obergrenze now+5h10m haelt Anomalie-Timestamps draussen.
-        (($valid | map(.five_h_resets // 0) | map(select(. <= $nowTs + 18600)) | max) // 0) as $newR |
+        # Die Obergrenze gilt ab ts_seen, nicht ab jetzt: sonst rutscht eine Anomalie spaeter
+        # doch darunter. Hat die frischeste Session keinen Reset (0, direkt nach dem
+        # Zuruecksetzen), bestimmt sie das Fenster, nicht ein aelterer Reset.
+        (if (($valid | max_by(.ts_seen // 0)) | .five_h_resets // 0) == 0 then 0
+         else (($valid | map(select((.five_h_resets // 0) <= ((.ts_seen // 0) + 18600)) | .five_h_resets // 0) | max) // 0) end) as $newR |
         ($valid | map(select(((.five_h_resets // 0) - $newR) | fabs <= 60))) as $inWin |
         (if ($inWin | length) > 0 then $inWin else $valid end) as $win |
         ($win | max_by(.ts_seen // 0)) as $freshest |

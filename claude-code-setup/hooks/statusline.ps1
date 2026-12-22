@@ -332,6 +332,9 @@ try {
     $stateDir = if ($product_name -eq 'antigravity') { Join-Path $env:USERPROFILE '.gemini\antigravity-cli\state' } else { Join-Path $env:USERPROFILE '.claude\state' }
     if (-not (Test-Path $stateDir)) { New-Item -ItemType Directory -Path $stateDir -Force | Out-Null }
     $nowTs = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    # Antigravity: Gemini und Claude/GPT haben getrennte Kontingente mit eigenen Resets.
+    # Eigenes Feld statt Fingerprint-Zusatz, weil der Konto-Cleanup fremde Fingerprints loescht.
+    $quotaGrp = if ($product_name -ne 'antigravity') { '' } elseif ($model -match '(?i)gemini') { 'gemini' } else { '3p' }
 
     # Account-Fingerprint (Frank-Bug-Report 2026-05-10): Nach Account-Wechsel
     # (Logout/Login mit anderem Account) zeigte die Statusline noch die rate_limits
@@ -420,6 +423,7 @@ try {
             ts_seen        = $nowTs
             session_id     = $sessionId
             account_fp     = $accountFp
+            quota_grp      = $quotaGrp
             five_h         = [int]$five_h_used
             five_h_resets  = [long]$five_h_resets
             seven_d        = $sevenDValue
@@ -508,6 +512,7 @@ try {
         # aber Files mit anderem Fingerprint werden ignoriert.
         $entryFp = if ($entry.PSObject.Properties['account_fp']) { [string]$entry.account_fp } else { '' }
         if ($entryFp -and $entryFp -ne $accountFp) { return }
+        if ([string]$entry.quota_grp -ne $quotaGrp) { return }
         # TOTES-FENSTER-FILTER (Frank-Bug-Report 2026-08-26): Ein State-File dessen
         # 5h-Fenster nachweislich ABGELAUFEN ist beschreibt ein abgeschlossenes Fenster —
         # sein Verbrauchswert ist fuer die aktuelle Anzeige per Definition wertlos.
@@ -564,7 +569,14 @@ try {
         # neu. Eine vorher beendete Session (7d 68%) galt darum weiter als gueltig und gewann
         # das 7d-MAX gegen die echten 2%. Deshalb zaehlen fuer 5h UND 7d nur Sessions aus dem
         # neuesten 5h-Fenster. Obergrenze now+5h10m haelt Anomalie-Timestamps draussen.
-        $newestResets = [long](($allEntries | ForEach-Object { [long]$_.five_h_resets } | Where-Object { $_ -le ($nowTs + 18600) } | Measure-Object -Maximum).Maximum)
+        # Die Obergrenze gilt ab ts_seen, nicht ab jetzt: sonst rutscht eine Anomalie spaeter
+        # doch darunter. Hat die frischeste Session keinen Reset (0, direkt nach dem
+        # Zuruecksetzen), bestimmt sie das Fenster, nicht ein aelterer Reset.
+        $newestEntry = $allEntries | Sort-Object -Property @{Expression={[long]$_.ts_seen}} -Descending | Select-Object -First 1
+        $newestResets = 0
+        if ([long]$newestEntry.five_h_resets -ne 0) {
+            $newestResets = [long](($allEntries | Where-Object { [long]$_.five_h_resets -le ([long]$_.ts_seen + 18600) } | ForEach-Object { [long]$_.five_h_resets } | Measure-Object -Maximum).Maximum)
+        }
         $windowEntries = @($allEntries | Where-Object { [Math]::Abs([long]$_.five_h_resets - $newestResets) -le 60 })
         if ($windowEntries.Count -gt 0) { $allEntries = $windowEntries }
         $freshest = $allEntries | Sort-Object -Property @{Expression={[long]$_.ts_seen}} -Descending | Select-Object -First 1
