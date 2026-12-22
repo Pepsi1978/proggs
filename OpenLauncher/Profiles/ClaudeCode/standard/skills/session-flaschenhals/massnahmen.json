@@ -1655,6 +1655,23 @@
       "ruecknahme": "Satz „Gleicher Weg bei „Pulling is not possible because you have unmerged files““ in Zeile 10 von bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
       "kosten": "1 Satz in einer Bedarfsdatei, kein Dauerkontext",
       "status": "aktiv"
+    },
+    {
+      "id": "M89",
+      "titel": "Brückenprüfung: Relay-Host und Messbefehl im Verteilungsauftrag genannt",
+      "datum": "2026-12-22T12:36",
+      "beleg": "Sitzung 89f4d283: 2 fehlgeschlagene PowerShell-Aufrufe beim Raten des Formats von relay.properties (Schlüssel host/token)",
+      "ort": [
+        "Werkzeuge/jarvis-verteilung/jarvis_verteilung.py"
+      ],
+      "werkzeug": "PowerShell|Bash",
+      "aufruf_regex": "relay\\.properties",
+      "fehler_regex": "Nullwert|Value cannot be null|cannot call a method on a null",
+      "fehler_am_aufruf": true,
+      "pruefung": "Fehler bei Aufrufen mit relay.properties in Portierungssitzungen = 0",
+      "ruecknahme": "In jarvis_verteilung.py den Klammerzusatz ab „(Host steht als `host=`“ bis „Geheimnis nie ausgeben)“ entfernen",
+      "kosten": "1 Satz im Auftragstext der Portierungsprüfung, nur dort",
+      "status": "aktiv"
     }
   ]
 }
