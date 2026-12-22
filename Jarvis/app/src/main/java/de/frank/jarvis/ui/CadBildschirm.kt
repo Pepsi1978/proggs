@@ -229,6 +229,8 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     var uebergabe by remember { mutableStateOf<String?>(null) } // "programmierer" | "cad" | "export"
     // Blick, Zoom, Maßanzeige, Auswahl und Vollbild überstehen Drehen und Auf-/Zuklappen des Fold.
     val blick = rememberSaveable(id, saver = Blick.Sicherung) { Blick() }
+    // Per Sprache gewünschte Ansicht („Zeig mir den Halter von hinten“): derselbe Weg wie die Knöpfe am Modell.
+    LaunchedEffect(CadAnsicht.ansicht) { CadAnsicht.ansicht?.let { blick.ansicht(it); CadAnsicht.ansicht = null } }
     var loeschenFragen by remember { mutableStateOf(false) }
     var nachricht by remember { mutableStateOf("") }
     var astraOffen by rememberSaveable(id) { mutableStateOf(false) }
@@ -261,10 +263,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     aendern { a -> if (a.mass(b)?.wert == wert) a else a.copy(masse = a.masse.map { x -> if (x.buchstabe == b) x.copy(wert = wert, zeit = t, festgelegt = false) else x }) }
                 }
                 // Die Schätzung stimmt: als festgelegt übernehmen (nicht gemessen), gleich hier und auf der Seite des CAD Skills.
-                fun passt(b: String) {
-                    val t = System.currentTimeMillis()
-                    aendern { a -> a.copy(masse = a.masse.map { x -> if (x.buchstabe == b && x.wert == null && x.schaetzung != null) x.copy(wert = x.schaetzung, festgelegt = true, zeit = t) else x }) }
-                }
+                fun passt(b: String) { CadSpeicher.hintergrund.launch { CadSpeicher.schaetzungUebernehmen(app, id, setOf(b)) } }
                 Abschnitt("3D-Modell vom CAD Skill") {
                     if (blick.vollbild) {
                         Box(Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(14.dp)).background(f.flaeche).antippen { blick.vollbild = false }, contentAlignment = Alignment.Center) {
@@ -322,6 +321,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                         vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, 0), emptyList(),
                             ersatz = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD.map { it.name }), fotos(stand.fotos) + dreiD, cli) }) { g, nachtrag ->
                             sendet = false
+                            if (g != null) cli = "claude"
                             if (!g.isNullOrEmpty()) {
                                 val t = System.currentTimeMillis()
                                 CadSpeicher.hintergrund.launch {
@@ -365,15 +365,23 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     val wunsch = entwurf.oeffnen
                     val jetzt by produceState(System.currentTimeMillis()) { while (true) { delay(2000); value = System.currentTimeMillis() } }
                     val rechnerDa = DruckerKontakt.zuletzt[id]?.let { jetzt - it < DruckerKontakt.FRISCH_MS } == true
-                    val laeuftGerade = wunsch?.offen == true && jetzt - wunsch.gewuenscht < 90_000
+                    var getippt by remember { mutableStateOf(false) }
+                    val laeuftGerade = getippt || (wunsch?.offen == true && jetzt - wunsch.gewuenscht < 90_000)
                     Knopf(if (laeuftGerade) "Wird am Rechner geöffnet …" else "In PrusaSlicer öffnen", Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Rounded.ViewInAr, unterdruecken = { laeuftGerade }) {
-                        CadSpeicher.hintergrund.launch { CadSpeicher.inPrusaSlicerOeffnen(app, id) }
+                        getippt = true
+                        CadSpeicher.hintergrund.launch {
+                            // Ein eben getippter Wert wird erst nach 1,2 s Tipp-Pause gespeichert (ModellMassZeile). Der Wunsch folgt danach, sonst öffnete der Rechner mit dem alten Maß.
+                            delay(1300)
+                            CadSpeicher.inPrusaSlicerOeffnen(app, id)
+                            withContext(Dispatchers.Main) { getippt = false }
+                        }
                     }
                     val offen = entwurf.masse.filter { it.wert == null && !it.berechnet }.map { it.buchstabe }
                     Text(when {
                         laeuftGerade && rechnerDa -> "Der CAD Skill am Rechner übernimmt gerade deine Maße und öffnet PrusaSlicer."
                         wunsch?.offen == true -> "Der Rechner hat nicht geantwortet. Er muss an sein und die Maß-Seite dieses Teils gestartet; sonst unten eine Ergänzung abschicken."
-                        wunsch != null && wunsch.meldung.isNotEmpty() -> SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(wunsch.erledigt)) + " Uhr: " + wunsch.meldung
+                        // Nur kurz nach dem Öffnen: Später verdeckte die alte Meldung, dass der Rechner fehlt oder Maße noch geschätzt sind.
+                        wunsch != null && wunsch.meldung.isNotEmpty() && jetzt - wunsch.erledigt < 600_000 -> SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(wunsch.erledigt)) + " Uhr: " + wunsch.meldung
                         !rechnerDa -> "Der Rechner meldet sich gerade nicht. Er muss an sein und die Maß-Seite dieses Teils gestartet."
                         offen.isNotEmpty() -> "Noch geschätzt: " + offen.joinToString(", ") + ". Geöffnet wird mit den Schätzungen."
                         else -> "Öffnet das Teil mit deinen Maßen am Rechner. Gedruckt wird erst, wenn du dort „Jetzt slicen“ und den Druck startest."
@@ -494,6 +502,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                             vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, dateien(neueFotos).size, dreiD(neuDreiD).map { it.name }),
                                 dateien(neueFotos) + dreiD(neuDreiD), ersatz = neuerAuftrag) { g, nachtrag ->
                                 sendet = false
+                                if (g != null) cli = "claude"
                                 vermerken(g, if (nachtrag) "nachtrag" else "auftrag", if (nachtrag) neueFotos + neuDreiD else stand.fotos + stand.dateien)
                                 if (g != null && nachtrag) vm.meldung = "Die Ergänzung ist beim CAD Skill."
                             }

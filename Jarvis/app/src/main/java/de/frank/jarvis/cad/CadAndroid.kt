@@ -35,6 +35,8 @@ object CadAnsicht {
     var offen by mutableStateOf(false)
     /** Geöffneter Entwurf; null = Übersicht. */
     var entwurfId by mutableStateOf<String?>(null)
+    /** Per Sprache gewünschte feste Ansicht des 3D-Modells (Name aus [Raum3D.ANSICHTEN]); der geöffnete Entwurf dreht sich dorthin und leert sie. */
+    var ansicht by mutableStateOf<String?>(null)
     /** Fotos, die beim Start aus der Eingabeblase übernommen werden sollen (nur auf ausdrücklichen Aufruf). */
     var startFotos: List<Uri> = emptyList()
 

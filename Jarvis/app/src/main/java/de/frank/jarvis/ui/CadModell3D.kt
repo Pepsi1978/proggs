@@ -150,7 +150,8 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
         // Wo die Schilder gerade stehen (Buchstabe → x, y, Breite, Höhe): Ein Tipp trifft genau das Schild, das Frank sieht.
         val schilder = remember { HashMap<String, FloatArray>() }
         Modell3DFlaeche(netz, blick, f.dunkel, Modifier.fillMaxSize(), tippen = { _, x, y ->
-            if (blick.masseAn) schilder.map { (b, r) -> b to kotlin.math.hypot((r[0] + r[2] / 2 - x).toDouble(), (r[1] + r[3] / 2 - y).toDouble()) }.minByOrNull { it.second }?.takeIf { it.second < 36 * dichte }?.let { waehlen(it.first) }
+            // Abstand zum Rand des Schilds (0 = darauf getippt): Nach der Mitte gewänne neben einem breiten Schild das Nachbarmaß.
+            if (blick.masseAn) schilder.map { (b, r) -> b to kotlin.math.hypot(maxOf(r[0] - x, 0f, x - r[0] - r[2]), maxOf(r[1] - y, 0f, y - r[1] - r[3])) }.minByOrNull { it.second }?.takeIf { it.second < 24 * dichte }?.let { waehlen(it.first) }
         }) { abb ->
             if (blick.masseAn) {
                 // Das gewählte Maß kräftig unterlegt, damit es zwischen vielen Linien sofort auffällt.
@@ -204,7 +205,7 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
         Row(Modifier.align(Alignment.BottomStart).padding(8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Raum3D.ANSICHTEN.forEach { (name, w) ->
                 KleinerKnopf(name, null, Raum3D.winkel(blick.gier) == Raum3D.winkel(w.first) && Raum3D.winkel(blick.nick) == Raum3D.winkel(w.second)) {
-                    if (name == "Schräg") blick.zuruecksetzen() else { blick.gier = w.first; blick.nick = w.second }
+                    blick.ansicht(name)
                 }
             }
         }
@@ -343,7 +344,7 @@ private fun DrawScope.massschild(abb: Abbildung, l: Masslinie3D, t: MassText, sc
     drawIntoCanvas { c ->
         val p = SCHRIFT.apply { textSize = 13.sp.toPx() }
         val h = 20.dp.toPx(); val pad = 6.dp.toPx()
-        val r = Raum3D.schildPlatz(a[0].toFloat(), a[1].toFloat(), b[0].toFloat(), b[1].toFloat(), p.measureText(t.text) + 2 * pad, h, schilder.values.toList(), size.width, size.height)
+        val r = Raum3D.schildPlatz(a[0].toFloat(), a[1].toFloat(), b[0].toFloat(), b[1].toFloat(), p.measureText(t.text) + 2 * pad, h, schilder.values.toList(), size.width, size.height, daneben = l.durchmesser)
         schilder[l.buchstabe] = r
         c.nativeCanvas.drawRoundRect(r[0], r[1], r[0] + r[2], r[1] + r[3], h / 2, h / 2, FUELLUNG.apply { color = farbe.toArgb() })
         c.nativeCanvas.drawText(t.text, r[0] + pad, r[1] + h / 2 + p.textSize * 0.35f, p)

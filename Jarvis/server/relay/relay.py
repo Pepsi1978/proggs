@@ -618,8 +618,9 @@ class Relay:
 
     async def _drucker_geraet(self, parameter: dict, adresse: Geraet) -> Geraet:
         """Das Geraet, auf dem das Teil mit dieser drucker_id liegt. Beim ersten Mal fragt das Relay die Geraete der Reihe nach mit
-        einem rein lesenden Aufruf, danach merkt es sich die Antwort. Kennt es keines, bleibt es bei dem der Adresse (dessen
-        Meldung nennt den Grund)."""
+        einem rein lesenden Aufruf, danach merkt es sich das Geraet, das die Masse geliefert hat (nie eines, das nur mit irgendeinem
+        Fehler geantwortet hat). Kennt es keines, bleibt es bei dem der Adresse (dessen Meldung nennt den Grund); fehlt gerade genau
+        ein Geraet, liegt das Teil wohl dort, und „hat keine Verbindung“ ist die richtige Meldung statt „gibt es nicht“."""
         argumente = parameter.get("arguments")
         kennung = str(argumente.get("drucker_id") or "").strip() if isinstance(argumente, dict) else ""
         if not kennung:
@@ -629,16 +630,31 @@ class Relay:
             return gemerkt
         frage = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                             "params": {"name": "drucker_masse_lesen", "arguments": {"drucker_id": kennung}}})
+        unbekannt = False
         for geraet in dict.fromkeys([adresse, *self.geraete.values()]):
             if not geraet.verbunden():
                 continue
             antwort = await self._frage_handy(frage, geraet)
-            if isinstance(antwort, str) and not self._unbekannt(antwort, DRUCKER_UNBEKANNT):
+            if not isinstance(antwort, str):
+                continue
+            if self._unbekannt(antwort, DRUCKER_UNBEKANNT):
+                unbekannt = unbekannt or geraet is adresse
+            elif self._gelungen(antwort):
                 if len(self.drucker_geraet) > 500:
                     self.drucker_geraet.clear()
                 self.drucker_geraet[kennung] = geraet.kennung
                 return geraet
-        return adresse
+        fern = [g for g in self.geraete.values() if not g.verbunden()]
+        return fern[0] if unbekannt and len(fern) == 1 else adresse
+
+    @staticmethod
+    def _gelungen(antwort: str) -> bool:
+        """Hat das Geraet den Aufruf wirklich ausgefuehrt (Ergebnis ohne Fehler)?"""
+        try:
+            ergebnis = json.loads(antwort).get("result")
+            return isinstance(ergebnis, dict) and not ergebnis.get("isError")
+        except (ValueError, AttributeError):
+            return False
 
     async def _auftrag_aufruf(self, einzeln: dict, rumpf: str, adresse: Geraet) -> web.Response:
         """Meldung einer Sitzung an ihren Auftrag: zuerst an das Geraet, das ihn gestellt hat, dann an das der Adresse, dann an

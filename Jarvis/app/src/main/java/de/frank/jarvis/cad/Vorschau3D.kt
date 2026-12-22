@@ -39,6 +39,12 @@ class Blick {
 
     fun zuruecksetzen() { gier = Raum3D.GIER_START; nick = Raum3D.NICK_START; abstand = Raum3D.ABSTAND_START }
 
+    /** Feste Ansicht aus [Raum3D.ANSICHTEN] (Knöpfe am Modell und Sprache); „Schräg“ ist die Ausgangslage samt Abstand. */
+    fun ansicht(name: String) {
+        if (name == "Schräg") zuruecksetzen()
+        else Raum3D.ANSICHTEN.firstOrNull { it.first == name }?.second?.let { (g, n) -> gier = g; nick = n }
+    }
+
     /** Abstand, mit dem gerade gezeichnet wird. */
     fun wirksamerAbstand(grenzen: FloatArray, hoehePx: Double, pxProMm: Double) =
         if (einsZuEins) Raum3D.abstandEinsZuEins(grenzen, hoehePx, pxProMm) else abstand

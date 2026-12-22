@@ -46,7 +46,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge oder Schätzungen ausdrücklich übernehmen will („C passt so“, „die Schätzungen stimmen alle“). aktion stand: Maßtabelle, Druckzeit, Fragen, Prüfung. " +
                 "aktion in_prusaslicer_oeffnen: öffnet das Teil vom CAD Skill am Rechner in PrusaSlicer, druckt nichts („Öffne den Halter am PC in PrusaSlicer“, „schick das Teil an den Slicer“). " +
-                "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf.",
+                "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D), mit ansicht gleich aus dieser Richtung („Zeig mir den Halter von hinten“, „und jetzt von unten“). Ohne entwurf gilt der aktuelle Entwurf.",
             schema = schema(
                 "aktion" to text("starten, mass, antwort, vorschlag_uebernehmen, in_prusaslicer_oeffnen, stand oder oeffnen.", listOf("starten", "mass", "antwort", "vorschlag_uebernehmen", "in_prusaslicer_oeffnen", "stand", "oeffnen")),
                 "fotos" to schalter("Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen."),
@@ -57,6 +57,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 "einheit" to text("Bei mass: mm (Standard), cm, m oder zoll.", listOf("mm", "cm", "m", "zoll")),
                 "text" to text("Bei antwort: Franks Antwort oder Wunsch, möglichst wörtlich."),
                 "buchstaben" to textListe("Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]."),
+                "ansicht" to text("Optional bei oeffnen: feste Ansicht des 3D-Modells.", de.frank.jarvis.cad.Raum3D.ANSICHTEN.map { it.first }),
                 "entwurf" to text("Optional: Name eines anderen gespeicherten Entwurfs."),
                 pflicht = listOf("aktion"),
             ),
@@ -83,7 +84,8 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                     else "Der CAD Skill am Rechner meldet sich gerade nicht: Der Rechner muss an sein und die Maß-Seite dieses Teils gestartet.")
             }
             "oeffnen" -> mitEntwurf(a) { e ->
-                withContext(Dispatchers.Main) { CadAnsicht.offen = true; CadAnsicht.entwurfId = e.id }
+                val ansicht = a.optString("ansicht").trim().takeIf { w -> de.frank.jarvis.cad.Raum3D.ANSICHTEN.any { it.first == w } }
+                withContext(Dispatchers.Main) { CadAnsicht.offen = true; CadAnsicht.entwurfId = e.id; CadAnsicht.ansicht = ansicht }
                 Ergebnis("Der Entwurf „${e.name}“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe).", keineAenderung = true)
             }
             else -> mitEntwurf(a) { Ergebnis(zusammenfassung(it), keineAenderung = true) }
@@ -174,7 +176,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
             b.append("3D-Modell vom CAD Skill im CLI liegt vor").append(if (m.hinweis.isNotBlank()) ": " + m.hinweis else ".").append('\n')
             if (m.druck.isNotEmpty()) b.append("Druck: ").append(m.druck.joinToString("; ") { it.first + " " + it.second }).append('\n')
         }
-        e.oeffnen?.let { b.append("In PrusaSlicer öffnen: ").append(if (it.offen) "gewünscht, der Rechner hat noch nicht geantwortet" else it.meldung).append('\n') }
+        e.oeffnen?.takeIf { System.currentTimeMillis() - it.gewuenscht < 3_600_000 }?.let { b.append("In PrusaSlicer öffnen: ").append(if (it.offen) "gewünscht, der Rechner hat noch nicht geantwortet" else it.meldung).append('\n') }
         if (e.bauplan == null && e.modell == null && e.sendungen.isNotEmpty()) b.append("An den CAD Skill im CLI abgeschickt; das Modell ist noch nicht zurück.\n")
         if (e.bauplan != null || e.modell != null) {
             b.append("Maße (mm):\n")

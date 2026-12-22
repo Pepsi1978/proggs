@@ -99,6 +99,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                         .put("bis", punkt("Ende der Maßlinie [x, y, z] in mm."))
                         .put("versatz", punkt("Optional: schiebt die Maßlinie vom Körper weg [x, y, z]."))
                         .put("durchmesser", schalter("Optional: true = Durchmesser (Beschriftung mit Ø)."))
+                        .put("festgelegt", schalter("Optional: true = Frank hat die Schätzung übernommen („passt“), nicht nachgemessen."))
                         .put("gruppe", text("Optional: Überschrift, unter der das Maß steht, etwa „Bohrung 3“."))
                     ).put("required", JSONArray().put("buchstabe").put("name"))),
                 "linien_verschiebung" to punkt("Optional: [x, y, z] in mm, um die alle Maßlinien verschoben werden. Damit geht genau die Datei, die auch an PrusaSlicer geht " +

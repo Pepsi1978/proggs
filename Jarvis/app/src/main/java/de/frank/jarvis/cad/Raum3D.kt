@@ -92,14 +92,14 @@ object Raum3D {
     /**
      * Freier Platz für ein Maßschild (Breite [b], Höhe [h]) an der Linie von (ax, ay) nach (ex, ey): erst auf der Linie, dann daneben, ohne ein
      * Rechteck aus [belegt] (x, y, b, h) zu überdecken und im Bild. Ist nirgends Platz, die Stelle mit der kleinsten Überdeckung.
-     * Gleiche Regel wie schildPlatz in der Seite des CAD Skills.
+     * Gleiche Regel wie schildPlatz in der Seite des CAD Skills. [daneben]: gleich neben der Linie anfangen (ein Durchmesser läge sonst über seiner Bohrung).
      */
-    fun schildPlatz(ax: Float, ay: Float, ex: Float, ey: Float, b: Float, h: Float, belegt: List<FloatArray>, breite: Float, hoehe: Float): FloatArray {
+    fun schildPlatz(ax: Float, ay: Float, ex: Float, ey: Float, b: Float, h: Float, belegt: List<FloatArray>, breite: Float, hoehe: Float, daneben: Boolean = false): FloatArray {
         val dx = ex - ax; val dy = ey - ay
         val lang = hypot(dx, dy).coerceAtLeast(1f)
         val nx = -dy / lang; val ny = dx / lang
         val quer = abs(nx) * b / 2 + abs(ny) * h / 2 + h * 0.15f
-        val kurz = lang < abs(dx / lang) * b + abs(dy / lang) * h + h * 0.7f
+        val kurz = daneben || lang < abs(dx / lang) * b + abs(dy / lang) * h + h * 0.7f
         var best = floatArrayOf(ax, ay, b, h)
         var wenigste = Float.MAX_VALUE
         for (seite in if (kurz) intArrayOf(1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 0) else intArrayOf(0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5)) for (t in floatArrayOf(0.5f, 0.35f, 0.65f, 0.2f, 0.8f)) {

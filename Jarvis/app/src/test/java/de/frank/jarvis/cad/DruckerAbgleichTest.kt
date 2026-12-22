@@ -144,6 +144,14 @@ class DruckerAbgleichTest {
         assertEquals(82.0, DruckerAbgleich.definitionen(e, liste(def(null, 0)), 5000).first[0].wert!!, 0.0)
     }
 
+    @Test fun `passt auf der Seite - festgelegt, nie als gemessen, bis Frank wirklich misst`() {
+        val e = Entwurf(id = "t", masse = listOf(Mass("A", "Länge", schaetzung = 80.0)))
+        val passt = DruckerAbgleich.definitionen(e, liste(def(80.0, 2000).put("festgelegt", true)), 5000).first[0]
+        assertEquals(80.0, passt.wert!!, 0.0); assertTrue(passt.festgelegt)
+        val gemessen = DruckerAbgleich.definitionen(e.copy(masse = listOf(passt)), liste(def(81.0, 3000)), 5000).first[0]
+        assertEquals(81.0, gemessen.wert!!, 0.0); assertTrue(!gemessen.festgelegt)
+    }
+
     @Test fun `Gruppe und Druckangaben überstehen Speichern und Laden`() {
         val m = DruckerAbgleich.definitionen(Entwurf(id = "t"), liste(def(null, 0, "Bohrung 3"))).first
         val druck = DruckModell.druckZeilen(JSONArray("""[{"name":"Druckzeit","wert":"etwa 43 min"},{"name":"","wert":"x"}]"""))

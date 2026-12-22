@@ -48,7 +48,7 @@ object DruckerAbgleich {
                 wert = if (eigener) alt!!.wert else wertNeu,
                 schaetzung = o.zahl("schaetzung")?.takeIf { it >= 0 },
                 schaetzart = Schaetzart.FOTO,
-                festgelegt = if (eigener) alt!!.festgelegt else false,
+                festgelegt = if (eigener) alt!!.festgelegt else wertNeu != null && o.optBoolean("festgelegt"),
                 zeit = when {
                     eigener -> alt!!.zeit
                     abgeleitet && !geloest -> maxOf(zeitNeu, alt?.zeit ?: 0)
