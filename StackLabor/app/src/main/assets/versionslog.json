@@ -40,6 +40,7 @@
     {"versionCode": 91, "versionName": "0.3.73", "stand": "22.12.2026, 14:42 Uhr", "notiz": "Neuer Datumsknopf neben Frei und Dienst: Hake dort an, was du heute wirklich genommen hast; das Einnahme-Protokoll zeigt jeden Tag, ohne Haken gilt dein Standard."},
     {"versionCode": 92, "versionName": "0.3.74", "stand": "22.12.2026, 14:50 Uhr", "notiz": "Einnahme-Protokoll verfeinert: Tage ganz ohne Einnahme, abwechselnde Mittel, Zusammenführen und Verschieben stimmen, und die JSON-Sicherung enthält jetzt auch das Protokoll."},
     {"versionCode": 93, "versionName": "0.3.75", "stand": "22.12.2026, 15:10 Uhr", "notiz": "Datumsansicht: Jeder Reiter zeigt jetzt alle Mittel aus allen Stacks alphabetisch zum Anhaken, und die Anzahl (1x bis 5x) lässt sich je Mittel für heute per Dropdown ändern."},
-    {"versionCode": 94, "versionName": "0.3.76", "stand": "22.12.2026, 15:14 Uhr", "notiz": "Datumsansicht verfeinert: Anderswo genommene Mittel gelten nicht mehr als ausgelassen, die Planmenge bleibt im Anzahl-Dropdown wählbar, und die gewählte Anzahl bleibt auch nach einem App-Neustart erhalten."}
+    {"versionCode": 94, "versionName": "0.3.76", "stand": "22.12.2026, 15:14 Uhr", "notiz": "Datumsansicht verfeinert: Anderswo genommene Mittel gelten nicht mehr als ausgelassen, die Planmenge bleibt im Anzahl-Dropdown wählbar, und die gewählte Anzahl bleibt auch nach einem App-Neustart erhalten."},
+    {"versionCode": 95, "versionName": "0.3.77", "stand": "22.12.2026, 15:25 Uhr", "notiz": "Datumsansicht: Heute genommene Mittel springen im Reiter nach oben, darunter stehen die übrigen weiter alphabetisch."}
 ]
 }

@@ -340,7 +340,8 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
         }
     }
     val dayMode = state.dayMode
-    // Tagesansicht: in jedem Stack alle Mittel aus allen Stacks, alphabetisch, mit den Haken und Stückzahlen von heute.
+    // Tagesansicht: in jedem Stack alle Mittel aus allen Stacks, mit den Haken und Stückzahlen von heute.
+    // Heute Genommenes steht oben, darunter der Rest; beide Teile alphabetisch.
     // Steht ein Mittel auch in diesem Stack, gilt dessen Dosis.
     val own = if (state.selectedStackId == stackId) state.medicines.associateBy { it.id } else emptyMap()
     val shown = if (dayMode) state.dayMedicines.map { any ->
@@ -352,7 +353,7 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
             tick != null -> medicine.copy(active = true, pieces = tick.pieces, dose = tick.dose, excipients = "")
             else -> (state.dayPieces[key]?.let(medicine::withPieces) ?: medicine).copy(active = false)
         }
-    } else state.medicines
+    }.sortedBy { !it.active } else state.medicines
     val filtered = shown.filter { it.name.contains(state.searchQuery, ignoreCase = true) }
     // Nur Mittel dieses Stacks zählen: Während eines Stackwechsels kann state noch den alten zeigen.
     val anyActive = state.selectedStackId == stackId && (shown.any { it.active } || dayMode && state.dayTicks.keys.any { it.first == stackId })
@@ -653,7 +654,7 @@ private fun ToolsRow(state: StackLaborUiState, searchOpen: Boolean, onSearch: ()
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Die Tagesansicht ist immer alphabetisch, damit sich ein Mittel nach dem Namen finden lässt.
-        if (state.dayMode) Text("Alle Mittel, A bis Z", style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = StackLaborTheme.colors.textMuted, maxLines = 1)
+        if (state.dayMode) Text("Genommene oben, sonst A bis Z", style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = StackLaborTheme.colors.textMuted, maxLines = 1)
         // Ist die Ansicht aktiv, sagt die Beschriftung auch, welche Richtung gerade gilt.
         else SelectPill(
             if (state.sortMode == SortMode.Loeslichkeit) {
@@ -709,6 +710,20 @@ private fun MedicineList(
     // ein Sortierwechsel die Geometrie der laufenden Geste jedoch nicht teleportieren.
     LaunchedEffect(sortMode, fatFirst) {
         if (reorder.draggedKey == null) listState.scrollToItem(0)
+    }
+    // Tagesansicht: Ein angehaktes Mittel springt nach oben. Ist es gerade die oberste sichtbare Zeile, würde die Liste ihm
+    // folgen und Frank seine Stelle verlieren; dann bleibt sie stehen. Ganz oben bleibt sie oben, damit Genommenes sichtbar ist.
+    val previous = remember(stackId, dayMode) { arrayOf(filtered) }
+    androidx.compose.runtime.SideEffect {
+        val before = previous[0]
+        if (dayMode && before !== filtered && before != filtered) {
+            val first = listState.firstVisibleItemIndex
+            val anchor = before.getOrNull(first)
+            if (first == 0 || anchor != null && filtered.firstOrNull { it.id == anchor.id }?.active != anchor.active) {
+                listState.requestScrollToItem(first, listState.firstVisibleItemScrollOffset)
+            }
+        }
+        previous[0] = filtered
     }
     LazyColumn(
         modifier.padding(horizontal = 12.dp).then(reorder.dragModifier()),
