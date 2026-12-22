@@ -677,6 +677,12 @@ done
 
 ---
 
+**Variante: Limits manuell zurückgesetzt (2026-12-22):** Leiste blieb bei `7d 68%` statt `2%`. Beim
+manuellen Zurücksetzen bleibt `seven_d_resets` gleich, nur das 5h-Fenster beginnt neu. Eine kurz vorher
+beendete Session erfüllt deshalb beide Lebend-Kriterien und gewinnt das 7d-MAX. Fix in
+`statusline.{sh,ps1}`: 5h- und 7d-MAX nur über Sessions aus dem neuesten `five_h_resets` bilden
+(Obergrenze now + 5h10m gegen Anomalie-Timestamps).
+
 ### 13.9 `timeout` fehlt auf macOS — `|| true` macht daraus einen STILLEN Totalausfall  ⭐ KRITISCH
 
 **Symptom:** Ein Hook laeuft scheinbar fehlerfrei (rc=0, kein stderr, kein Log-Eintrag), tut

@@ -516,11 +516,20 @@ fresh=$(jq -sr --arg fp "$account_fp" --argjson nowTs "$now_ts" '
         # Test-/Anomalie-Datei mit kuenstlich grossem Timestamp den Countdown kapern
         # (zeigte 3D10H statt echter 1D23H). Die frischeste API-Antwort hat per
         # Definition den korrekten aktuellen Reset. Verbrauch bleibt max (zaehlt hoch).
-        ($valid | max_by(.ts_seen // 0)) as $freshest |
+        #
+        # NEUESTES 5h-FENSTER ZUERST (Frank-Bug-Report 2026-12-22): Beim manuellen
+        # Zuruecksetzen der Limits bleibt seven_d_resets gleich, nur das 5h-Fenster beginnt
+        # neu. Eine vorher beendete Session (7d 68%) galt darum weiter als gueltig und gewann
+        # das 7d-MAX gegen die echten 2%. Deshalb zaehlen fuer 5h UND 7d nur Sessions aus dem
+        # neuesten 5h-Fenster. Obergrenze now+5h10m haelt Anomalie-Timestamps draussen.
+        (($valid | map(.five_h_resets // 0) | map(select(. <= $nowTs + 18600)) | max) // 0) as $newR |
+        ($valid | map(select(((.five_h_resets // 0) - $newR) | fabs <= 60))) as $inWin |
+        (if ($inWin | length) > 0 then $inWin else $valid end) as $win |
+        ($win | max_by(.ts_seen // 0)) as $freshest |
         ($freshest.ts_seen // 0) as $freshTs |
         ($freshest.five_h_resets // 0) as $freshR |
         # Fenster mit 60 s Toleranz: agy /usage und stdin-Quota liefern denselben Reset ~1 s versetzt (Review 23.11.2026)
-        ($valid | map(select(((.five_h_resets // 0) - $freshR) | fabs <= 60)) | max_by(.five_h // 0)) as $bestF |
+        ($win | map(select(((.five_h_resets // 0) - $freshR) | fabs <= 60)) | max_by(.five_h // 0)) as $bestF |
         ($freshest.seven_d_resets // 0) as $maxSR |
         # 7d-Verbrauch NUR aus dem AKTUELLEN 7d-Fenster (gleiches seven_d_resets wie die
         # frischeste Session) — analog zur 5h-Fenster-Logik. Verhindert dass eine idle Session
@@ -537,7 +546,7 @@ fresh=$(jq -sr --arg fp "$account_fp" --argjson nowTs "$now_ts" '
         # (immer frisch, bleiben drin); tote Vortags-Sessions eines alten Kontos fallen raus.
         # Lossless: kein echter aktueller Wert wird verworfen, nur veraltete Fremdkonto-Reste.
         # Abgelaufenes 7d-Fenster zaehlt nicht mehr (sonst holt das MAX nach dem Wochenreset den Altwert zurueck)
-        ($valid | (if $maxSR > 0 then map(select((((.seven_d_resets // 0) - $maxSR) | fabs <= 60) and (.seven_d_resets // 0) > $nowTs)) else . end)
+        ($win | (if $maxSR > 0 then map(select((((.seven_d_resets // 0) - $maxSR) | fabs <= 60) and (.seven_d_resets // 0) > $nowTs)) else . end)
                 | map(select((.ts_seen // 0) >= ($freshTs - 18000))) | map(.seven_d // 0) | (max // 0)) as $bestS |
         "\($bestF.five_h // 0)|\($freshR)|\($bestS)|\($bestF.session_id // "")|\($maxSR)"
     end

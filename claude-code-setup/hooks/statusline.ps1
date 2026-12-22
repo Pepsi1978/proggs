@@ -558,6 +558,15 @@ try {
         # Test-/Anomalie-Datei mit kuenstlich grossem Timestamp den Countdown kapern
         # (zeigte 3D10H statt echter 1D23H). Die frischeste API-Antwort hat per
         # Definition den korrekten aktuellen Reset. Verbrauch bleibt max (zaehlt hoch).
+        #
+        # NEUESTES 5h-FENSTER ZUERST (Frank-Bug-Report 2026-12-22): Beim manuellen
+        # Zuruecksetzen der Limits bleibt seven_d_resets gleich, nur das 5h-Fenster beginnt
+        # neu. Eine vorher beendete Session (7d 68%) galt darum weiter als gueltig und gewann
+        # das 7d-MAX gegen die echten 2%. Deshalb zaehlen fuer 5h UND 7d nur Sessions aus dem
+        # neuesten 5h-Fenster. Obergrenze now+5h10m haelt Anomalie-Timestamps draussen.
+        $newestResets = [long](($allEntries | ForEach-Object { [long]$_.five_h_resets } | Where-Object { $_ -le ($nowTs + 18600) } | Measure-Object -Maximum).Maximum)
+        $windowEntries = @($allEntries | Where-Object { [Math]::Abs([long]$_.five_h_resets - $newestResets) -le 60 })
+        if ($windowEntries.Count -gt 0) { $allEntries = $windowEntries }
         $freshest = $allEntries | Sort-Object -Property @{Expression={[long]$_.ts_seen}} -Descending | Select-Object -First 1
         $freshResets = [long]$freshest.five_h_resets
         # Fenster mit 60 s Toleranz vergleichen: agy /usage und stdin-Quota liefern denselben Reset um ~1 s versetzt (Review 23.11.2026)
@@ -667,9 +676,9 @@ if ($five_h_resets -gt 0) {
     $diff = $five_h_resets - $now
     # 21600 = 6h Toleranz oberhalb der nominellen 5h-Fenstergrenze
     if ($diff -gt 0 -and $diff -le 21600) {
-        $mins = [int]($diff / 60)
+        $mins = [int][Math]::Floor($diff / 60)
         if ($mins -ge 60) {
-            $h = [int]($mins / 60); $m = $mins % 60
+            $h = [int][Math]::Floor($mins / 60); $m = $mins % 60
             $five_h_countdown = "${h}h${m}m"
         } else {
             $five_h_countdown = "${mins}m"
