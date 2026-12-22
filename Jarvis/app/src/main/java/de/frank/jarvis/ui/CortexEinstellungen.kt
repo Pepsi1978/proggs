@@ -68,11 +68,11 @@ internal fun CortexEinstellungen(e: Einstellungen) {
             Text("Streng: nur klare Treffer. Großzügig: auch entfernt Verwandtes.", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             Unterzeile("Höchstens so viele Einträge je Frage")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf(3, 5, 8, 12) + e.cortexAnzahl).distinct().sorted().forEach { n -> Chip("$n", aktiv = e.cortexAnzahl == n) { setze { e.cortexAnzahl = n } } }
+                (listOf(3, 5, 8, 12, 15, 20, 30) + e.cortexAnzahl).distinct().sorted().forEach { n -> Chip("$n", aktiv = e.cortexAnzahl == n) { setze { e.cortexAnzahl = n } } }
             }
             Unterzeile("Höchstens so lange warten")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf(500, 1_000, 1_500, 3_000) + e.cortexWarten).distinct().sorted().forEach { ms -> Chip("${(ms / 1000.0).toString().replace('.', ',').removeSuffix(",0")} s", aktiv = e.cortexWarten == ms) { setze { e.cortexWarten = ms } } }
+                (listOf(500, 1_000, 1_500, 2_000, 2_500, 3_000) + e.cortexWarten).distinct().sorted().forEach { ms -> Chip("${(ms / 1000.0).toString().replace('.', ',').removeSuffix(",0")} s", aktiv = e.cortexWarten == ms) { setze { e.cortexWarten = ms } } }
             }
             Text("Die Suche läuft neben den übrigen Vorbereitungen und dauert meist unter einer halben Sekunde. Ist die Zeit um, antwortet Jarvis ohne sie.", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }

@@ -126,7 +126,7 @@ object Cortex {
 
     /** Gezielte Suche für das Werkzeug: großzügiger und mit mehr Text als die automatische. */
     suspend fun suche(context: Context, frage: String, anzahl: Int, technik: Boolean): List<Treffer> =
-        treffer(rufe(anfrage(context, "suche", JSONObject().put("frage", frage.take(3_000)).put("anzahl", anzahl.coerceIn(1, 12)).put("strenge", "grosszuegig")
+        treffer(rufe(anfrage(context, "suche", JSONObject().put("frage", frage.take(3_000)).put("anzahl", anzahl.coerceIn(1, 30)).put("strenge", "grosszuegig")
             .put("zeichen", 2_000).put("technik", technik).put("zeitlimit_ms", 8_000)))).also { ausfaelle = 0; pauseBis = 0L }
 
     /** Legt einen neuen Eintrag an ([AusgangOffen] = womöglich trotzdem gespeichert); liefert Titel und Kategorie, unter denen er liegt, und ob er neu ist (false = stand schon genau so da). */

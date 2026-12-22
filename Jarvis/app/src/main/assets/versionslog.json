@@ -1172,6 +1172,7 @@
     {"versionCode": 1163, "versionName": "1.8.1152", "stand": "22.12.2026, 15:53 Uhr", "notiz": "Jarvis nutzt dein Langzeitgedächtnis Cortex: Bei jeder Frage sucht er nebenher nach Passendem, das du früher erzählt hast, und kann Neues dort ablegen (Einstellungen → Jarvis → Langzeitgedächtnis)."},
     {"versionCode": 1164, "versionName": "1.8.1153", "stand": "22.12.2026, 16:01 Uhr", "notiz": "Code-Review „Ja, Standard“ prüft jetzt mit zwei Agenten: Der erste sucht bis zu 20 Fehler, auch Logikfehler, der zweite prüft jeden Befund unabhängig gegen und sucht nach Übersehenem."},
     {"versionCode": 1165, "versionName": "1.8.1154", "stand": "22.12.2026, 16:08 Uhr", "notiz": "Standard-Code-Review nachgebessert: Es startet nur noch bei der echten Review-Frage, „kein Review“ wird beachtet, dein Zusatz erreicht beide Agenten, und die Karte zeigt nur deine Antwort statt der langen Anweisung."},
-    {"versionCode": 1166, "versionName": "1.8.1155", "stand": "22.12.2026, 16:09 Uhr", "notiz": "Langzeitgedächtnis nach Prüfung verbessert: bessere Treffer bei kurzen Fragen und langen Notizen, Hintergrund-Agenten können dort nichts speichern, und bei unklarem Ausgang sagt Jarvis das ehrlich."}
+    {"versionCode": 1166, "versionName": "1.8.1155", "stand": "22.12.2026, 16:09 Uhr", "notiz": "Langzeitgedächtnis nach Prüfung verbessert: bessere Treffer bei kurzen Fragen und langen Notizen, Hintergrund-Agenten können dort nichts speichern, und bei unklarem Ausgang sagt Jarvis das ehrlich."},
+    {"versionCode": 1167, "versionName": "1.8.1156", "stand": "22.12.2026, 16:19 Uhr", "notiz": "Langzeitgedächtnis: Je Frage lassen sich jetzt auch 15, 20 oder 30 Einträge wählen, und bei der Wartezeit gibt es zusätzlich 2 und 2,5 Sekunden."}
 ]
 }

@@ -268,7 +268,7 @@ class Einstellungen private constructor(context: Context) {
     /** Auch Programmier-Almanache und Cortex-Interna (gut zwei Drittel des Bestands), im Alltag nur Ballast. */
     var cortexTechnik: Boolean get() = prefs.getBoolean("cortex_technik", false); set(v) = put { putBoolean("cortex_technik", v) }
     var cortexStrenge: String get() = s("cortex_strenge", "normal").takeIf { w -> CORTEX_STRENGE.any { it.first == w } } ?: "normal"; set(v) = put { putString("cortex_strenge", v) }
-    var cortexAnzahl: Int get() = prefs.getInt("cortex_anzahl", 5).coerceIn(1, 12); set(v) = put { putInt("cortex_anzahl", v.coerceIn(1, 12)) }
+    var cortexAnzahl: Int get() = prefs.getInt("cortex_anzahl", 5).coerceIn(1, 30); set(v) = put { putInt("cortex_anzahl", v.coerceIn(1, 30)) }
     /** So lange (ms ab der Frage) wartet eine Antwort höchstens auf die Suche. */
     var cortexWarten: Int get() = prefs.getInt("cortex_warten", 1_000).coerceIn(300, 5_000); set(v) = put { putInt("cortex_warten", v.coerceIn(300, 5_000)) }
 

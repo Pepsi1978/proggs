@@ -21,7 +21,7 @@ class CortexFaehigkeit(private val context: Context) : Faehigkeit {
                 "Nutze es bei Fragen zu Frank, deren Antwort du nicht schon im Kontext hast. Beispiele: „Welches Auto wollte ich mir holen?“, „Was habe ich mal über Schweden erzählt?“, „Schau im Second Brain nach meiner Drohne“.",
             schema = schema(
                 "frage" to text("Wonach gesucht wird, als ganze Frage oder Thema mit Zusammenhang, z. B. „neues Auto, Leasing“."),
-                "anzahl" to zahl("Höchstens so viele Treffer, 1 bis 12. Weglassen = 6."),
+                "anzahl" to zahl("Höchstens so viele Treffer, 1 bis 30. Weglassen = 6."),
                 "technik" to schalter("true = auch Programmierwissen (Almanache, Best Practices). Nur bei Programmierfragen."),
                 pflicht = listOf("frage"),
             ),
