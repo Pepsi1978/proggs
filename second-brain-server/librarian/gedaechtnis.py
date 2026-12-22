@@ -112,7 +112,7 @@ def _eintrag(doc_id: str) -> "dict | None":
         return None
     kats = [k for k in (d.get("categories") or [d.get("category")]) if k]
     return {"doc_id": doc_id, "titel": d.get("title") or "", "text": d.get("text") or "", "kategorien": kats,
-            "stand": (d.get("updated_at") or d.get("created_at") or "")[:10]}
+            "stand": (d.get("updated_at") or d.get("created_at") or "")[:10], "geaendert": d.get("updated_at") or ""}
 
 
 def _kopf(k: str) -> str:
@@ -234,13 +234,20 @@ def _lege_an(titel: str, text: str, kategorie: str, anlass: str) -> dict:
     return d
 
 
-def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict | None" = None) -> str:
-    """Ersetzt den Text eines Eintrags. Der Titel wechselt nur, wenn der neue sicher frei ist."""
+def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict | None" = None,
+             nur_auf_stand: bool = False) -> str:
+    """Ersetzt den Text eines Eintrags. Der Titel wechselt nur, wenn der neue sicher frei ist.
+    nur_auf_stand: Hat jemand den Eintrag seit dem Lesen geändert, lehnt Cortex mit 409 ab."""
     titel = titel.strip()[:180]
     neu_titel = titel if titel and titel != e["titel"] and _titel_frei(titel) else None
     vid = _verlauf(art, neu_titel or e["titel"], doc_id=e["doc_id"], vorher=e["text"], vorher_titel=e["titel"], nachher=text, anlass=anlass, extra=extra)
     try:
-        r = L.brain_update(e["doc_id"], text, neu_titel)
+        r = L.brain_update(e["doc_id"], text, neu_titel, **({"erwartet_stand": e["geaendert"]} if nur_auf_stand else {}))
+    except L.httpx.HTTPStatusError as fehler:
+        # 4xx heißt: abgelehnt, nichts geschrieben. Bei 5xx ist der alte Stand wiederhergestellt oder der Ausgang offen; dann bleibt die Spur.
+        if fehler.response.status_code < 500:
+            _verlauf_weg(vid)
+        raise
     except Exception:
         # Nur bei sicher unverändertem Eintrag die Spur löschen; nach einem Zeitlimit kann die Änderung angekommen sein.
         jetzt = None
@@ -354,6 +361,77 @@ def zuruecknehmen(vid: str) -> str:
         erg = f"Wieder der alte Stand: „{alt_titel}“."
     _verlauf_setze(vid, zurueck=_jetzt())
     return erg
+
+
+# ------------------------------------------------------------------ Gezielt ändern (auf Franks Wunsch, aus Jarvis und über MCP)
+
+_stelle_sperre = threading.Lock()
+WIEDERHOLT_S = 600                    # so lange gilt derselbe Auftrag auf demselben Stand als Wiederholung
+
+
+def _per_titel(titel: str) -> dict:
+    d = _brain("GET", "/by-title", params={"title": titel.strip(), "user_id": L.USER_ID})
+    e = _eintrag(d["doc_id"]) if d.get("found") and d.get("doc_id") else None
+    if e is None:
+        raise HTTPException(status_code=404, detail=f"Es gibt keinen Eintrag mit dem Titel „{titel.strip()}“. Erst suchen und den Titel genau übernehmen.")
+    return e
+
+
+def _umfeld(text: str, von: int, bis: int, rand: int = 70) -> str:
+    a, b = max(0, von - rand), min(len(text), bis + rand)
+    return ("…" if a else "") + text[a:b] + ("…" if b < len(text) else "")
+
+
+def _fundstelle(text: str, alt: str) -> int:
+    """Die eine Stelle, an der alt steht, Zeichen für Zeichen. Keine oder mehrere: Ablehnung mit dem Grund."""
+    i = text.find(alt)
+    if i >= 0:
+        if text.find(alt, i + 1) >= 0:
+            raise HTTPException(status_code=422, detail="Diese Textstelle steht mehrmals im Eintrag. Nimm mehr Text davor oder danach dazu, damit sie eindeutig ist.")
+        return i
+    muster = r"\s+".join(re.escape(w) for w in alt.split())
+    aehnlich = re.search(muster, text, re.IGNORECASE) if muster else None
+    raise HTTPException(status_code=422, detail="Diese Textstelle steht so nicht im Eintrag. " + (
+        f"Dort steht sie in anderer Schreibweise oder mit anderen Leerzeichen: „{text[aehnlich.start():aehnlich.end()]}“." if aehnlich else "Erst den Eintrag vollständig lesen und die Stelle Zeichen für Zeichen übernehmen."))
+
+
+def aendere_stelle(titel: str, alt: str, neu: str, nur_pruefen: bool = False) -> dict:
+    """Ersetzt genau eine Textstelle eines bestehenden Eintrags (neu leer = entfernen). Titel, Kategorien, Erstellungsdatum und der übrige
+    Text bleiben, es entsteht nie ein neuer Eintrag. Danach wird nachgelesen; die Änderung steht im Verlauf und lässt sich zurücknehmen."""
+    if not alt.strip():
+        raise HTTPException(status_code=422, detail="Welche Textstelle? Sie fehlt.")
+    if alt == neu:
+        raise HTTPException(status_code=422, detail="Alte und neue Fassung sind gleich.")
+    with _stelle_sperre:
+        e = _per_titel(titel)
+        aus = {"ok": True, "titel": e["titel"], "kategorie": ", ".join(e["kategorien"])}
+        # Kam nur die Antwort nicht an, darf ein zweiter Versuch nicht noch einmal ersetzen („Lilly“ → „Lilly, die Katze“).
+        with _sperre:
+            letzte = next((v for v in reversed(_lies("verlauf.json")) if v.get("doc_id") == e["doc_id"] and v["art"] != "kategorien"), None)
+        x = (letzte or {}).get("extra") or {}
+        if letzte and not letzte["zurueck"] and x.get("stelle") == [alt, neu] and letzte["nachher"] == e["text"] and _alter_tage(letzte["zeit"]) * 86400 < WIEDERHOLT_S:
+            return {**aus, "schon": True, "vorher": x.get("vorher", ""), "nachher": x.get("nachher", "")}
+        if _geschuetzt(e["kategorien"]) or "EntropieReductor:" in e["titel"]:
+            raise HTTPException(status_code=422, detail="Dieser Eintrag kommt aus einer von Franks Apps und würde von dort wieder überschrieben. Er muss in der App geändert werden.")
+        i = _fundstelle(e["text"], alt)
+        text = e["text"][:i] + neu + e["text"][i + len(alt):]
+        if len(text.strip()) < 3:
+            raise HTTPException(status_code=422, detail="Danach wäre der Eintrag leer. Einen ganzen Eintrag entfernt diese Funktion nicht.")
+        aus |= {"schon": False, "vorher": _umfeld(e["text"], i, i + len(alt)), "nachher": _umfeld(text, i, i + len(neu))}
+        if nur_pruefen:
+            return aus
+        try:
+            did = _aendere(e, text, "", "ersetzt", "Gezielt geändert auf Franks Wunsch", {"stelle": [alt, neu], "vorher": aus["vorher"], "nachher": aus["nachher"]}, nur_auf_stand=True)
+        except L.httpx.HTTPStatusError as fehler:
+            if fehler.response.status_code in (404, 409):
+                raise HTTPException(status_code=409, detail="Der Eintrag wurde im selben Moment von anderer Stelle geändert. Nichts wurde überschrieben; bitte neu lesen und noch einmal versuchen.") from fehler
+            raise
+        n = _eintrag(did)
+        if did != e["doc_id"] or n is None or n["text"] != text or n["titel"] != e["titel"] or set(n["kategorien"]) != set(e["kategorien"]):
+            L._log(logging.ERROR, "Gezielte Änderung beim Nachlesen nicht bestätigt", doc_id=e["doc_id"])
+            raise HTTPException(status_code=500, detail="Die Änderung ist geschrieben, stimmt beim Nachlesen aber nicht. Bitte den Eintrag lesen; der alte Stand liegt im Verlauf.")
+        L._log(logging.INFO, "Textstelle gezielt geändert", doc_id=did, entfernt=not neu, zeichen_alt=len(alt), zeichen_neu=len(neu))
+        return aus
 
 
 # ------------------------------------------------------------------ Fragen
@@ -955,6 +1033,17 @@ class ZurueckReq(BaseModel):
     id: str = Field(..., min_length=1, max_length=40)
 
 
+class EintragReq(BaseModel):
+    titel: str = Field(..., min_length=1, max_length=400)
+
+
+class AendernReq(BaseModel):
+    titel: str = Field(..., min_length=1, max_length=400, description="Genauer Titel des bestehenden Eintrags")
+    alt: str = Field(..., min_length=1, max_length=20_000, description="Die Textstelle, Zeichen für Zeichen; muss genau einmal vorkommen")
+    neu: str = Field(default="", max_length=20_000, description="Neue Fassung; leer = Stelle entfernen")
+    nur_pruefen: bool = Field(default=False, description="true = nur zeigen, was sich ändern würde")
+
+
 def require_jarvis(authorization: str = Header(default="")) -> None:
     """Der eingeschränkte Schlüssel des Jarvis-Relays (nur /jarvis/*) oder der normale."""
     for s in (SB_JARVIS_KEY, L.SB_API_KEY):
@@ -1017,6 +1106,15 @@ def einrichten(modul: Any) -> None:
     @app.post("/jarvis/zurueck", dependencies=nur)
     def zurueck(req: ZurueckReq) -> dict:
         return {"ok": True, "ergebnis": zuruecknehmen(req.id)}
+
+    @app.post("/jarvis/eintrag", dependencies=nur)
+    def eintrag(req: EintragReq) -> dict:
+        e = _per_titel(req.titel)
+        return {"ok": True, "titel": e["titel"], "kategorie": ", ".join(e["kategorien"]), "stand": e["stand"], "text": e["text"]}
+
+    @app.post("/jarvis/aendern", dependencies=nur)
+    def aendern(req: AendernReq) -> dict:
+        return aendere_stelle(req.titel, req.alt, req.neu, req.nur_pruefen)
 
     @app.get("/jarvis/pflege", dependencies=nur)
     def pflege() -> dict:

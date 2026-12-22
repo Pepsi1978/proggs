@@ -31,11 +31,13 @@ VERSION = "1.4.0 (10.07.2026, 19:47 Uhr)"  # 1.4.0: Neues read-only Werkzeug get
 VERSION = "1.4.1 (10.07.2026, 20:55 Uhr)"  # 1.4.1 HALF-OPEN-KEEP-ALIVE-FIX (Frank-Bug 2026-07-10, intermittierende MCP-Timeouts): uvicorn-Default timeout_keep_alive=5s schloss idle Verbindungen; die FIN-Pakete gingen ueber Docker-NAT+WireGuard teils verloren -> CLI-Clients (undici-Pool in Claude Code/mcp-remote) hielten HALF-OPEN-Sockets (bewiesen: 4x ESTABLISHED am PC vs. 0 am VPS) und liefen beim naechsten Aufruf in 'socket closed unexpectedly' bzw. -32001. Fix: uvicorn direkt mit timeout_keep_alive=MCP_KEEP_ALIVE_S (Default 620s > undici keepAliveMaxTimeout 600s) starten -> der Server schliesst idle Verbindungen NIE vor dem Client (Standard-Regel Server-KA > Client-KA); Fallback auf mcp.run() falls die SDK-App-API sich aendert. Alt: 1.4.0.
 VERSION = "1.4.2 (13.07.2026, 13:24 Uhr)"  # 1.4.2: remember blockiert die entfernte Kategorie bugfixes samt Unterpfaden deterministisch. Alt: 1.4.1.
 VERSION = "1.4.3 (14.07.2026, 13:08 Uhr)"  # 1.4.3 TRACEBACK-FIX: _log() versenkte exc_info im **ctx (ging nie an log.log) -> der 'trace'-Zweig im JsonFormatter blieb tot, Fehler-Logs (remember/recall/... except mit exc_info=True) hatten NIE einen Stacktrace. Jetzt exc_info=ctx.pop('exc_info', None) und an log.log durchgereicht. Alt: 1.4.2.
+VERSION = "1.5.0 (22.12.2026, 17:52 Uhr)"  # 1.5.0: Neues Werkzeug edit_memory(title, old_text, new_text): ändert genau eine Textstelle eines bestehenden Eintrags (über den Librarian, mit Verlauf und Nachlesen). Alt: 1.4.3.
 
 # ---------------------------------------------------------------------------
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
 # ---------------------------------------------------------------------------
 BRAIN_URL = os.getenv("BRAIN_URL", "http://brain-api:8000").rstrip("/")  # interner Compose-DNS (Service heisst brain-api)
+LIBRARIAN_URL = os.getenv("LIBRARIAN_URL", "http://librarian:8004").rstrip("/")  # gezielte Änderungen mit Verlauf
 SB_API_KEY = os.getenv("SB_API_KEY", "")
 USER_ID = os.getenv("SB_USER_ID", "frank")
 MCP_HOST = os.getenv("MCP_HOST", "0.0.0.0")
@@ -181,6 +183,28 @@ def remember(text: str, title: str = "", category: str = "") -> str:
     bits.append(f"{data.get('chars', '?')} Zeichen")
     suffix = " (alte Version ersetzt)" if data.get("replaced") else ""
     return f"Gespeichert 1:1: {', '.join(bits)}{suffix}."
+
+
+@mcp.tool()
+def edit_memory(title: str, old_text: str, new_text: str = "") -> str:
+    """Aendere gezielt EINE Textstelle eines bestehenden Eintrags, statt ihn mit remember neu zu schreiben: old_text wird durch
+    new_text ersetzt (new_text leer = Stelle entfernen). Nur Stellen, die der Nutzer ausdruecklich genannt oder bestaetigt hat.
+    Vorher mit get_by_title lesen und old_text Zeichen fuer Zeichen uebernehmen; es muss genau einmal vorkommen (beim Entfernen ein
+    angrenzendes Leerzeichen mitnehmen). Titel, Kategorien und uebriger Text bleiben, es entsteht kein neuer Eintrag. Der Server
+    liest danach nach; der alte Stand bleibt im Verlauf und laesst sich in Jarvis zuruecknehmen."""
+    try:
+        r = _HTTP.post(f"{LIBRARIAN_URL}/jarvis/aendern", json={"titel": title, "alt": old_text, "neu": new_text}, headers=HEADERS, timeout=200.0)
+        data = r.json() if "json" in r.headers.get("content-type", "") else {}
+        if r.status_code >= 400:
+            _log(logging.WARNING, "edit_memory abgelehnt", title=title, status=r.status_code)
+            grund = data.get("detail") or f"HTTP {r.status_code}"
+            return f"{'Nicht geändert' if r.status_code < 500 else 'Fehler, Ausgang mit get_by_title prüfen'}: {grund}"
+    except Exception as e:  # noqa: BLE001
+        _log(logging.ERROR, "edit_memory fehlgeschlagen", exc_info=True)
+        return f"Fehler, Ausgang mit get_by_title prüfen: {type(e).__name__}: {e}"
+    _log(logging.INFO, "edit_memory ok", title=data.get("titel"), schon=data.get("schon"))
+    kopf = "War schon geändert" if data.get("schon") else "Geändert und nachgelesen"
+    return f"{kopf}: „{data.get('titel')}“ [{data.get('kategorie')}].\nVorher: {data.get('vorher')}\nJetzt: {data.get('nachher')}"
 
 
 @mcp.tool()

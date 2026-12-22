@@ -14,6 +14,7 @@ E, KORB, PAPIER = {}, [], {}          # aktive Einträge, Modellantworten (Warte
 did = lambda t: "t_" + hashlib.sha1(t.encode()).hexdigest()[:12]
 jetzt = lambda: datetime.now(timezone.utc).isoformat()
 FEHLER = {"kategorien": False, "titel": False}
+STOER = []                            # läuft einmal unmittelbar vor dem Schreiben (fremde Änderung)
 
 
 def lege(titel, text, kats=("Persönlich",), stand=None):
@@ -42,7 +43,10 @@ def brain(m, w, daten=None, params=None):
     raise AssertionError(w)
 
 
-def update(d, text, titel=None):
+def update(d, text, titel=None, erwartet_stand=None):
+    if STOER: STOER.pop()(d)
+    if erwartet_stand is not None and E[d]["updated_at"] != erwartet_stand:
+        r = httpx.Response(409, request=httpx.Request("PUT", "http://x")); raise httpx.HTTPStatusError("409", request=r.request, response=r)
     e = E.pop(d); e = {**e, "text": text, "updated_at": jetzt()}
     if titel: e["title"] = titel; e["doc_id"] = did(titel)
     E[e["doc_id"]] = e; return {"doc_id": e["doc_id"], "title": e["title"]}
@@ -151,5 +155,27 @@ try: G._bearbeite_gespraech(g)
 except RuntimeError: pass
 KORB += [{"fakten": [{"titel": "T1", "text": "Frank mag Tee sehr gern.", "kategorie": "P"}, {"titel": "T2", "text": "Frank mag Käse sehr gern.", "kategorie": "P"}]}]; G._bearbeite_gespraech(g); L.brain_search = echt_s
 pruefe("Abbruch mitten im Gespräch: zweiter Versuch doppelt nichts", len(E) == 2)
+
+KATZE = "Manu hat zwei Katzen. Lilly (ausdrücklich L-I-L-L-Y geschrieben) ist orange-weiß.\n\nPaula ist grau-weiß. Paula schläft viel."
+STELLE = " (ausdrücklich L-I-L-L-Y geschrieben)"
+leer(); a = lege("Katzen", KATZE, ["Persönlich", "Familie"], AB); r = G.aendere_stelle("Katzen", STELLE, "", nur_pruefen=True)
+pruefe("Vorschau ändert nichts", E[a]["text"] == KATZE and not verlauf() and "Lilly ist orange-weiß" in r["nachher"] and STELLE in r["vorher"])
+r = G.aendere_stelle("Katzen", STELLE, "")
+pruefe("Stelle entfernt, alles andere bleibt, kein neuer Eintrag", E[a]["text"] == KATZE.replace(STELLE, "") and len(E) == 1 and E[a]["title"] == "Katzen" and E[a]["categories"] == ["Persönlich", "Familie"] and E[a]["created_at"] == AB)
+n = len(verlauf()); r = G.aendere_stelle("Katzen", STELLE, ""); pruefe("Wiederholung nach verlorener Antwort meldet Erfolg, ändert nichts", r["schon"] and len(verlauf()) == n)
+G.zuruecknehmen(verlauf()[-1]["id"]); pruefe("Zurücknehmen stellt den alten Text her", E[a]["text"] == KATZE)
+G.aendere_stelle("Katzen", "Lilly", "Lilly, die Katze"); G.aendere_stelle("Katzen", "Lilly", "Lilly, die Katze")
+pruefe("Wiederholung ersetzt nicht doppelt", E[a]["text"].count("die Katze") == 1)
+stand = dict(E[a])
+pruefe("mehrdeutige, fehlende, leere und gleiche Stellen ändern nichts", [abgelehnt(lambda x=x: G.aendere_stelle("Katzen", *x)) for x in (("Paula", "P"), ("Hund", "x"), ("  ", "x"), ("Paula ist", "Paula ist"))] == [422] * 4 and E[a] == stand)
+pruefe("überlappende Fundstellen gelten als mehrdeutig", (lege("Üb", "xaaax und Text", stand=AB), abgelehnt(lambda: G.aendere_stelle("Üb", "aa", "b")))[1] == 422)
+try: G.aendere_stelle("Katzen", "paula  ist GRAU-weiß", ""); t = ""
+except G.HTTPException as x: t = x.detail
+pruefe("andere Schreibweise: die echte Stelle wird genannt", "„Paula ist grau-weiß“" in t)
+pruefe("unbekannter Titel legt nichts an", (n := len(E)) and abgelehnt(lambda: G.aendere_stelle("Gibt es nicht", "a", "b")) == 404 and len(E) == n)
+b = lege("Kurz", "Nur das.", stand=AB); pruefe("ganzer Eintrag lässt sich so nicht leeren", abgelehnt(lambda: G.aendere_stelle("Kurz", "Nur das.", "")) == 422 and E[b]["text"] == "Nur das.")
+t = lege("Tag", "Heute war schön.", ["Tagebuch"], AB); pruefe("Einträge aus Franks App bleiben unberührt", abgelehnt(lambda: G.aendere_stelle("Tag", "schön", "gut")) == 422 and "schön" in E[t]["text"])
+n = len(verlauf()); STOER.append(lambda d: E[d].update(text="Nur das. Und mehr.", updated_at=jetzt()))
+pruefe("fremde Änderung im selben Moment wird nicht überschrieben, keine Spur im Verlauf", abgelehnt(lambda: G.aendere_stelle("Kurz", "das", "dies")) == 409 and E[b]["text"] == "Nur das. Und mehr." and len(verlauf()) == n)
 
 print(f"{sum(ERG)} von {len(ERG)} bestanden"); sys.exit(0 if all(ERG) else 1)

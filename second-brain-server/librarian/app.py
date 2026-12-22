@@ -72,6 +72,7 @@ VERSION = "0.16.0 (14.07.2026, 13:55 Uhr)"  # 0.16.0 (Cortex-Debugging-Loop 2, 4
 VERSION = "0.16.1 (14.07.2026, 14:19 Uhr)"  # 0.16.1 (Cortex-Debugging-Loop 3): Auch die beiden AUTO-Aufgaben (Gedaechtnis-Befoerderung, Nachzuegler-Verknuepfung) melden ihre Tagesbilanz jetzt ehrlich — ihre Zahlen werden ueber gleichtaegige Laeufe AKKUMULIERT statt beim zweiten (manuellen) Lauf mit 0 ueberschrieben (der 2. Lauf findet 0 Neue). Vorher log die Bilanz 'nichts faellig', obwohl der 04:10-Auto-Lauf real befoerdert/verknuepft hatte. Schliesst dieselbe Ehrlichkeitsklasse wie 0.16.0(3) fuer die LLM-Tasks, nun auch fuer die AUTO-Tasks. Alt: 0.16.0.
 VERSION = "0.17.0 (22.12.2026, 17:18 Uhr)"  # 0.17.0: Selbstpflege (gedaechtnis.py): Gespräche aus Jarvis auslesen und Überholtes ersetzen, Vorschläge nachts selbst umsetzen, nur Unklares als Auswahlfrage in Jarvis, Verlauf mit Zurücknehmen. Paar-Urteil sagt, ob es sicher ist. Nur OpenAI-Modelle, Astra 6.3 und Terra 6.1. Alt: 0.16.2.
 VERSION = "0.17.2 (22.12.2026, 17:50 Uhr)"  # 0.17.2: ausdrueckliches Merken und Berichtigen (/jarvis/merken) aendert den bestehenden Eintrag. 0.17.1 (Review): Selbstpflege ohne Datenverlust: nur ganz gesehene Eintraege umschreiben, veraltete Vorschlaege verwerfen, Verlauf vor der Aenderung, belegte Titel nie ueberschreiben, Ziele/Wuensche/Gesundheit nie von selbst entfernen. Alt: 0.17.0.
+VERSION = "0.18.0 (22.12.2026, 17:53 Uhr)"  # 0.18.0: Gezielt ändern: /jarvis/eintrag liest einen Eintrag ganz, /jarvis/aendern ersetzt genau eine eindeutige Textstelle (oder entfernt sie), liest nach und schreibt in den Verlauf. Alt: 0.17.2.
 _VERSION_ALT = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")   # LLM-Durchgriff fuer Codex/GPT (agent 0.52.0)
 # Stille Notbremse gegen Endlosschleifen, wenn 'Ohne Begrenzung' aktiv ist (Almanach ai-agent §2.1:
@@ -587,8 +588,10 @@ def brain_store(text: str, title: str, category: str, categories: "list[str] | N
     return r.json()
 
 
-def brain_update(doc_id: str, text: str, title: "str | None" = None) -> dict:
+def brain_update(doc_id: str, text: str, title: "str | None" = None, erwartet_stand: "str | None" = None) -> dict:
     payload: dict = {"doc_id": doc_id, "text": text, "user_id": USER_ID}
+    if erwartet_stand is not None:
+        payload["erwartet_stand"] = erwartet_stand
     if title is not None:
         payload["title"] = title
     r = _HTTP.put(f"{BRAIN_URL}/entry", json=payload, headers=HEADERS, timeout=180.0)

@@ -519,6 +519,7 @@ VERSION = "1.38.2 (19.07.2026, 13:17 Uhr)"  # 1.38.2: Der reine Listen-Vorschaut
 VERSION = "1.39.0 (22.12.2026, 15:47 Uhr)"  # 1.39.0: Langzeitgedächtnis für Jarvis. NEU /kontext, /kontext/merken, /kontext/stand, /kontext/warm (eigener, eingeschränkter Schlüssel SB_JARVIS_KEY). FLASCHENHALS behoben: Der BM25-Index lief nach 60 s ab, und die nächste Suche wartete 5 s auf den Neubau; jetzt antwortet der vorhandene Index sofort und erneuert sich im Hintergrund, unveränderte Chunks werden nicht neu zerlegt. Füllwörter zählen in der Stichwortsuche nicht mehr. Suchvektoren gleicher Fragen kommen aus einem kleinen Zwischenspeicher. Alt: 1.38.2.
 VERSION = "1.39.1 (22.12.2026, 16:07 Uhr)"  # 1.39.1 (Review): Index nur aus vollständig geladenem Qdrant und nach JEDER Payload-Änderung verworfen (auch Umbenennen, Lösen, Gültigkeit); /kontext filtert Technik schon in Qdrant, sucht Anschlussfragen erst allein, zählt unbekannte Fragewörter mit, trifft Wortstämme, rechnet Gültigkeit in Ortszeit und wartet nie auf Google-Wiederholungen; /kontext/merken ersetzt auch bei gleichzeitigen Aufrufen nichts. Alt: 1.39.0.
 VERSION = "1.39.2 (22.12.2026, 16:19 Uhr)"  # 1.39.2: /kontext liefert auf Wunsch bis zu 30 statt 12 Einträge. Alt: 1.39.1.
+VERSION = "1.40.0 (22.12.2026, 17:52 Uhr)"  # 1.40.0: PUT /entry nimmt optional erwartet_stand (updated_at) und lehnt mit 409 ab, wenn der Eintrag inzwischen anders ist. Grundlage für gezielte Textänderungen. Alt: 1.39.2.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -1335,6 +1336,7 @@ class UpdateReq(BaseModel):
     text: str = Field(..., min_length=1, max_length=1_000_000, description="Neuer 1:1-Text — ersetzt den alten Vektor komplett. Sehr grosse Dokumente OK (brain-api chunkt selbst); max_length ist NUR ein OOM-Backstop (fastapi §8), KEINE stille Kuerzung — ueber der Grenze lehnt Pydantic laut via 422 ab.")
     title: str | None = Field(default=None, max_length=200, description="Optionaler NEUER Titel. None -> alter Titel bleibt. Aendert sich der Titel, wandert der Eintrag auf die neue (titel-basierte) doc_id (Frank-Wunsch: Titel im Drawer bearbeiten).")
     categories: list[str] | None = Field(default=None, max_length=12, description="Optional NEUE Kategorie-Liste (Multi-Category). None -> bisherige Kategorien bleiben.")
+    erwartet_stand: str | None = Field(default=None, max_length=60, description="Optional: updated_at, auf dem der neue Text beruht. Hat der Eintrag inzwischen einen anderen Stand -> 409, nichts wird geschrieben.")
     user_id: str = Field(default="frank")
 
 
@@ -2773,6 +2775,9 @@ def update_entry(req: UpdateReq) -> dict:
             raise HTTPException(status_code=404, detail="Eintrag nicht gefunden")
         pl = old[0].payload
         base_updated_at = pl.get("updated_at")   # Versionstoken der ERHALTENEN Felder (Kategorien/Titel/created_at)
+        # Auch nach einem _WriteConflict neu geprüft: Ein aus dem alten Text abgeleiteter Text überschreibt nie eine fremde Änderung.
+        if req.erwartet_stand is not None and (base_updated_at or "") != req.erwartet_stand:
+            raise HTTPException(status_code=409, detail="Der Eintrag wurde inzwischen geändert")
         old_title = (pl.get("title") or "").strip()
         cats = norm_cats(req.categories, None) or cats_from_payload(pl)   # req.categories ueberschreibt; sonst bisherige Kategorien behalten
         category = cats[0] if cats else ""
