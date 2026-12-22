@@ -151,7 +151,7 @@ enum LoeschSchutz {
     /// Antworten des Schutzes (hier oder am Handy), die nichts ausgeführt haben: zählen nie als erledigt.
     static func istRueckfrage(_ text: String) -> Bool {
         let kopf = text.prefix(40)
-        return ["RÜCKFRAGE NÖTIG", "NOCH NICHT", "NICHTS GELÖSCHT", "NICHT GELÖSCHT", "WIEDERHOLUNG ERKANNT"].contains { kopf.hasPrefix($0) }
+        return ["RÜCKFRAGE NÖTIG", "NOCH NICHT", "NICHTS GELÖSCHT", "NICHTS AUSGEFÜHRT", "NICHT GELÖSCHT", "WIEDERHOLUNG ERKANNT"].contains { kopf.hasPrefix($0) }
     }
 
     // MARK: Prüfung

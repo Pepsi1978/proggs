@@ -15,6 +15,12 @@ struct CadBildschirm: View {
     @State private var uebergabe: CadUebergabeArt?
     @State private var loeschenFrage = false
     @State private var fotoHinweis: String?
+    /// Projekte des CAD Skills auf diesem Mac, unter den eigenen Entwürfen.
+    @State private var projekte: [CadProjekt] = []
+    @State private var alleProjekte = false
+    /// Projekt, dessen Maß-Seite gerade startet (der erste Abgleich mit dem Handy kann einige Sekunden dauern).
+    @State private var startet: String?
+    @State private var projektFehler: String?
     /// Blick der 3D-Ansicht je Entwurf: Neuzeichnen baut alles neu, Drehung, Zoom, Maßanzeige und Auswahl bleiben.
     @State private var blicke = CadBlickVorrat()
 
@@ -53,6 +59,9 @@ struct CadBildschirm: View {
         .alert("Fotos", isPresented: Binding(get: { fotoHinweis != nil }, set: { if !$0 { fotoHinweis = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(fotoHinweis ?? "") }
+        .alert("Maß-Seite", isPresented: Binding(get: { projektFehler != nil }, set: { if !$0 { projektFehler = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(projektFehler ?? "") }
     }
 
     // MARK: - Laden
@@ -84,6 +93,7 @@ struct CadBildschirm: View {
         } else {
             entwurf = nil
             liste = await Task.detached { CadSpeicher.alle() }.value
+            projekte = await Task.detached { CadProjekte.alle() }.value
         }
     }
 
@@ -153,7 +163,43 @@ struct CadBildschirm: View {
                 }
                 .buttonStyle(.plain)
             }
+            if !projekte.isEmpty {
+                Text("Vom CAD Skill auf diesem Rechner").font(.jarvis(18, .bold))
+                Text("Klick öffnet die Maß-Seite im Browser: Modell ansehen, Maße eintragen, an PrusaSlicer senden. Sie gleicht sich mit dem Drucker-Skill im Handy ab.")
+                    .font(.jarvis(13)).foregroundStyle(Farbe.text2).fixedSize(horizontal: false, vertical: true)
+                ForEach(alleProjekte ? projekte : Array(projekte.prefix(12))) { projektZeile($0) }
+                if !alleProjekte && projekte.count > 12 {
+                    KapselKnopf(symbol: "chevron.down", titel: "Alle \(projekte.count) zeigen") { alleProjekte = true }
+                }
+            }
         }
+    }
+
+    private func projektZeile(_ p: CadProjekt) -> some View {
+        Button {
+            guard startet == nil else { return }
+            startet = p.id
+            Task {
+                let grund = await CadProjekte.seiteOeffnen(p)
+                startet = nil
+                projektFehler = grund
+            }
+        } label: {
+            GlasKarte(ecke: 18, abstand: 12) {
+                HStack(spacing: 12) {
+                    CadProjektKachel(projekt: p, groesse: 64)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.name).font(.jarvis(17, .semibold)).foregroundStyle(Farbe.text)
+                        Text(p.material.isEmpty ? "Druckeinstellungen noch nicht gewählt" : p.material).font(.jarvis(13)).foregroundStyle(Farbe.text2)
+                        Text(Self.zeit(Int64(p.geaendert.timeIntervalSince1970 * 1000))).font(.jarvis(12)).foregroundStyle(Farbe.text3)
+                    }
+                    Spacer()
+                    if startet == p.id { Text("wird geöffnet …").font(.jarvis(12)).foregroundStyle(Farbe.haupt) }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     static func zeit(_ ms: Int64) -> String {
@@ -465,6 +511,26 @@ struct CadFotoKachel: View {
         }
         .frame(width: groesse, height: groesse)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// Vorschaubild eines Projekts vom CAD Skill; gelesen neben der Oberfläche und nur, wenn es neu ist.
+struct CadProjektKachel: View {
+    let projekt: CadProjekt
+    let groesse: CGFloat
+    @State private var bild: CGImage?
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12).fill(Farbe.glas(0.08))
+            if let bild { Image(decorative: bild, scale: 2).resizable().scaledToFill() }
+            else { Image(systemName: "square.stack.3d.up.fill").font(.system(size: groesse / 3)).foregroundStyle(Farbe.text3) }
+        }
+        .frame(width: groesse, height: groesse)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .task(id: projekt.bildStand) {
+            let p = projekt, h = Int(groesse * 2)
+            bild = await Task.detached(priority: .utility) { p.bild(h) }.value
+        }
     }
 }
 

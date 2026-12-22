@@ -25,7 +25,9 @@ final class AgentenKanal {
                                                 // Entscheidungen nur im Gespräch mit Frank (Handy 1.8.1119: nurImGespraech); fremde Texte legen keine an und löschen keine.
                                                 "entscheidung_anlegen", "entscheidung_aendern", "entscheidung_reiter_anlegen", "entscheidung_reiter_loeschen", "entscheidung_reiter_umbenennen",
                                                 // Die Jarvis-App am Handy bedient nur das Gespräch mit Frank (Handy 1.8.1121: AppBedienungFaehigkeit nurImGespraech).
-                                                "jarvis_ansicht", "jarvis_gespraeche", "jarvis_reihenfolge", "jarvis_wartung", "atemuebung", "geraete_aktion",
+                                                "jarvis_ansicht", "jarvis_gespraeche", "jarvis_reihenfolge", "jarvis_wartung", "atemuebung", "geraete_aktion", "fernwartungsfrage",
+                                                // Eine neue Sitzung verdrängte Franks laufende Fernsteuerung vom Handy.
+                                                "fernwartung_oeffnen",
                                                 "helfer_ausfuehren", "helfer_verwalten", "helfer_bauen", "helfer_registrieren", "helfer_auftraege"]
     private let eingangDatei = Pfade.unterstuetzung.appendingPathComponent("agentenkanal-eingang.json")
     private let verlaufDatei = Pfade.unterstuetzung.appendingPathComponent("agentenkanal-verlauf.json")

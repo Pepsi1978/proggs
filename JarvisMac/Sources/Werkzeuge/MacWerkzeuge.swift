@@ -170,6 +170,16 @@ enum MacWerkzeuge {
             if let g = Tresor.sperre(a["skript"] as? String) { return g }
             return befehlsText(await Shell.osascript(a["skript"] as? String ?? ""))
         },
+        werkzeug("fernwartung_oeffnen",
+                 "Mac: öffnet hier am Bildschirm die Fernwartung eines anderen Rechners (Live-Bild mit Maus, Mausrad und Tastatur, Vollbild mit ⌃⌘F) bzw. beim Hostinger-Server dessen Konsole. Beispiele: „Öffne die Fernwartung zum Power-PC“, „Zeig mir den Hostinger“, „Ich will den HP-Laptop bedienen“.",
+                 schema(["ziel": ("string", "server (Hostinger), hp, power (Power-PC) oder strix (ROG Strix)")], pflicht: ["ziel"])) { a in
+            if let g = await gesperrt() { return g }
+            guard let z = Fernziel.aus(a["ziel"] as? String) else {
+                return WerkzeugErgebnis(text: "Unbekanntes Ziel. Möglich: " + Fernziel.alle.map { "\($0.kennung) (\($0.label))" }.joined(separator: ", "), fehler: true)
+            }
+            if let fehler = await Fernwartung.shared.oeffnen(z) { return WerkzeugErgebnis(text: fehler, fehler: true) }
+            return WerkzeugErgebnis(text: "Fernwartung zu \(z.dativ) ist geöffnet" + (z.konsole ? "." : " (⌃⌘F für Vollbild)."))
+        },
         werkzeug("mac_oeffnen",
                  "Mac: öffnet ein Programm (Name wie 'Safari', 'ChatGPT', 'Updater-Zentrale macOS'), eine Webadresse, eine Datei oder einen Ordner. Mit 'mit' das Programm, das eine Datei/Adresse öffnen soll.",
                  schema(["ziel": ("string", "Programmname, URL oder Pfad"), "mit": ("string", "optional: Programm zum Öffnen")], pflicht: ["ziel"])) { a in
@@ -537,7 +547,8 @@ enum Screenshot {
         if let name, !name.isEmpty { basis = name }
         let datei: String = (ordner as String) + "/" + basis + ".png"
         let versteckt = await MainActor.run { () -> Bool in
-            guard NSApp.isActive else { return false }
+            // Die Fernwartung bleibt stehen: Dann will Frank gerade ihr Bild aufnehmen.
+            guard NSApp.isActive, !(NSApp.mainWindow is FernwartungsFenster) else { return false }
             NSApp.hide(nil); return true
         }
         if versteckt { try? await Task.sleep(for: .milliseconds(500)) }

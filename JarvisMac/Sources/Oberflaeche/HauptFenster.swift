@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HauptFenster: View {
+    @Environment(\.openWindow) private var fensterOeffnen
     @State private var steuerung = AppSteuerung.shared
     @State private var guthaben = Guthaben.shared
 
@@ -33,6 +34,7 @@ struct HauptFenster: View {
                 }
             }
         }
+        .onAppear { let o = fensterOeffnen; steuerung.hauptfensterOeffnen = { o(id: "haupt") } }
         .background(JarvisHintergrund())
         .foregroundStyle(Farbe.text)
         .tint(Farbe.haupt)
@@ -222,7 +224,7 @@ struct Seitenleiste: View {
     }
 }
 
-/// Die schwebenden Knöpfe nach dem Stapel des Handys: Neue Session, Papierkorb, ein freier Platz, Nachtrag, Programmierung. Ohne eigene Fläche, Papierkorb und Nachtrag nur, wenn sie etwas tun können.
+/// Die schwebenden Knöpfe nach dem Stapel des Handys: Fernwartung (wie in JarvisWindows), Neue Session, Papierkorb, ein freier Platz, Nachtrag, Programmierung. Ohne eigene Fläche, Papierkorb und Nachtrag nur, wenn sie etwas tun können.
 struct SchwebeKnoepfe: View {
     @State private var steuerung = AppSteuerung.shared
     @State private var loeschenZiel: Gespraech?
@@ -242,18 +244,14 @@ struct SchwebeKnoepfe: View {
     }
 
     private func modellKnopf(_ m: ProgrammierVorspann.Modell, erster: Bool) -> some View {
-        Button { steuerung.programmierVorwahl(m) } label: {
-            Text(m.label).font(.jarvis(14)).fontWeight(.semibold).lineLimit(1)
-                .foregroundStyle(erster ? Color.black : Color.white)
-                .padding(.horizontal, 14).frame(height: 38)
-                .background(Capsule().fill(erster ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color(white: 0.2))))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        let dunkel = DesignStand.shared.dunkel
+        // Im Dunkelmodus sind alle weiß: Das erste Modell (Vorgabe) bekommt dann einen orangen Rand.
+        return SchwebeKapsel(text: m.label, weiss: erster || dunkel, rand: erster && dunkel) { steuerung.programmierVorwahl(m) }
     }
 
     var body: some View {
         VStack(spacing: 10) {
+            FernwartungsKnopf()
             SchwebeKnopf(symbol: "plus.bubble.fill", hilfe: "Neue Session", leuchtet: sessionBlitz) {
                 steuerung.neueSession()
                 sessionBlitz = true
@@ -296,19 +294,47 @@ struct SchwebeKnoepfe: View {
     }
 }
 
-private struct SchwebeKnopf: View {
+/// Beschrifteter Knopf der aufklappenden Reihen (Modelle, Rechner der Fernwartung).
+struct SchwebeKapsel: View {
+    let text: String
+    let weiss: Bool
+    var rand = false
+    let aktion: () -> Void
+
+    var body: some View {
+        Button(action: aktion) {
+            Text(text).font(.jarvis(14)).fontWeight(.semibold).lineLimit(1)
+                .foregroundStyle(weiss ? Color.black : Color.white)
+                .padding(.horizontal, 14).frame(height: 38)
+                .background(Capsule().fill(weiss ? Color.white : Color(white: 0.2)))
+                .overlay(Capsule().strokeBorder(rand ? Farbe.haupt : Color.clear, lineWidth: 2.5))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Im Dunkelmodus weiß mit schwarzem Symbol (Franks Wunsch vom 20.12.2026, wie JarvisWindows ab 1.0.63); aktiv ist dann orange, denn
+/// Mintgrün wäre neben den weißen Knöpfen kaum zu unterscheiden.
+struct SchwebeKnopf: View {
     let symbol: String
     let hilfe: String
     var leuchtet = false
     let aktion: () -> Void
     @State private var schwebt = false
 
+    private var flaeche: AnyShapeStyle {
+        let dunkel = DesignStand.shared.dunkel
+        if leuchtet { return dunkel ? AnyShapeStyle(Farbe.haupt) : AnyShapeStyle(Farbe.gruen) }
+        return AnyShapeStyle(dunkel ? Color.white.opacity(schwebt ? 0.8 : 1) : Farbe.glas(schwebt ? 0.13 : 0.05))
+    }
+
     var body: some View {
         Button(action: aktion) {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(leuchtet ? Color.black : Farbe.text2)
+                .foregroundStyle(leuchtet || DesignStand.shared.dunkel ? Color.black : Farbe.text2)
                 .frame(width: 38, height: 38)
-                .background(Circle().fill(leuchtet ? AnyShapeStyle(Farbe.gruen) : AnyShapeStyle(Farbe.glas(schwebt ? 0.13 : 0.05))))
+                .background(Circle().fill(flaeche))
                 .glassEffect(.regular, in: .circle)
                 .contentShape(Circle())
         }

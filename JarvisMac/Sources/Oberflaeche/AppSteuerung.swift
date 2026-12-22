@@ -77,6 +77,13 @@ final class AppSteuerung {
     private var hotKeyHandler = false
     /// Jarvis ist die vordere App. Danach richten sich die Animationen: Im Hintergrund rechnen sie nicht.
     private(set) var appVorn = true
+    /// Stand von `fensterVorn` bei der letzten Fensteränderung: Nur die Rückkehr zu Jarvis zeigt das Sprachgespräch, nicht jeder Dialog.
+    @ObservationIgnored private var warVorn = false
+    /// Öffnet das geschlossene Hauptfenster neu (setzt `HauptFenster`): macOS selbst täte das nicht, solange noch eine Fernwartung offen ist.
+    @ObservationIgnored var hauptfensterOeffnen: (() -> Void)?
+    /// Jarvis' eigene Fenster, ohne Fernwartungen.
+    private var eigeneFenster: [NSWindow] { NSApp.windows.filter { $0.canBecomeMain && !($0 is FernwartungsFenster) } }
+    var hauptfensterDa: Bool { eigeneFenster.contains { $0.isVisible || $0.isMiniaturized } }
     private let pille = SprachPille()
     /// Laufende Fragen aus der Eingabeblase, zum Abbrechen.
     private var fragen: [Int: (gespraech: UUID, aufgabe: Task<Void, Never>)] = [:]
@@ -477,22 +484,25 @@ final class AppSteuerung {
     }
 
     func fensterZeigen() {
+        if NSApp.isHidden { NSApp.unhide(nil) }
         NSApp.activate()
-        let fenster = NSApp.windows.filter(\.canBecomeMain)
-        for w in fenster {
+        // Offene Fernwartungen bleiben, wo sie sind: Gemeint ist Jarvis selbst.
+        for w in eigeneFenster {
             if w.isMiniaturized { w.deminiaturize(nil) }
             w.makeKeyAndOrderFront(nil)
         }
         // Geschlossen gibt es kein Fenster mehr zum Zeigen: Das erneute Öffnen der App legt es wieder an.
         Task {
             try? await Task.sleep(for: .milliseconds(200))
-            if !NSApp.windows.contains(where: { $0.canBecomeMain && $0.isVisible }) { NSWorkspace.shared.open(Bundle.main.bundleURL) }
+            guard !eigeneFenster.contains(where: \.isVisible) else { return }
+            if let hauptfensterOeffnen { hauptfensterOeffnen() } else { NSWorkspace.shared.open(Bundle.main.bundleURL) }
         }
     }
 
-    /// Ist Jarvis wirklich vorn? Dann ist die Blase unten die Anzeige, sonst die Pille.
+    /// Ist Jarvis wirklich vorn? Dann ist die Blase unten die Anzeige, sonst die Pille. Eine Fernwartung davor verdeckt die Blase.
     var fensterVorn: Bool {
-        NSApp.isActive && NSApp.windows.contains { $0.canBecomeMain && $0.isVisible && !$0.isMiniaturized }
+        // mainWindow statt keyWindow: Auch eine Rückfrage über der Fernwartung gehört zu ihr.
+        NSApp.isActive && !(NSApp.mainWindow is FernwartungsFenster) && eigeneFenster.contains { $0.isVisible && !$0.isMiniaturized }
     }
 
     /// Bildschirm gesperrt oder im Ruhezustand: NSApp.isActive kann dann weiter true sein.
@@ -543,7 +553,7 @@ final class AppSteuerung {
         appVorn = NSApp.isActive
         let nc = NotificationCenter.default
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification, NSWindow.didMiniaturizeNotification,
-                     NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification] {
+                     NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification, NSWindow.didBecomeKeyNotification] {
             nc.addObserver(forName: name, object: nil, queue: .main) { _ in
                 // Einen Schritt später: Beim Schließen zählt das Fenster in diesem Moment noch als sichtbar.
                 DispatchQueue.main.async {
@@ -551,8 +561,10 @@ final class AppSteuerung {
                         let s = AppSteuerung.shared
                         if s.appVorn != NSApp.isActive { s.appVorn = NSApp.isActive }
                         s.pilleAbgleichen()
+                        let vorn = s.fensterVorn, zurueck = vorn && !s.warVorn
+                        s.warVorn = vorn
                         // Zurück in Jarvis, während das Gespräch im Hintergrund schon Inhalt hat: Es erscheint.
-                        if NSApp.isActive, let g = SprachSchleife.shared.gespraech, SprachSchleife.shared.zustand != .aus, !g.nachrichten.isEmpty, s.gespraech !== g {
+                        if zurueck, let g = SprachSchleife.shared.gespraech, SprachSchleife.shared.zustand != .aus, !g.nachrichten.isEmpty, s.gespraech !== g {
                             s.gespraech = g
                             s.bereich = .gespraech
                         }

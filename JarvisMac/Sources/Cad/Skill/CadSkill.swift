@@ -384,12 +384,13 @@ enum CadWerkzeuge {
                 "aktion mass: buchstabe, wert, einheit (Standard mm) setzt Franks Wert („A ist 42 Millimeter“, „B auf 3,5 cm“). " +
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge ausdrücklich übernehmen will. aktion stand: Maßtabelle, Fragen, Prüfung. " +
-                "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf. " + hinweise,
+                "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf. " +
+                "aktion mass_seite: öffnet die Maß-Seite eines Projekts vom CAD Skill auf diesem Mac im Browser, name = Projektname, ohne name das neueste („Öffne die Maß-Seite vom Kabelhalter“, „zeig mir mein letztes Druckteil“). " + hinweise,
             schema: ["type": "object", "properties": [
-                "aktion": textFeld("starten, mass, antwort, vorschlag_uebernehmen, stand oder oeffnen.", ["starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen"]),
+                "aktion": textFeld("starten, mass, antwort, vorschlag_uebernehmen, stand, oeffnen oder mass_seite.", ["starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen", "mass_seite"]),
                 "fotos": ["type": "boolean", "description": "Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen."] as JSONObjekt,
                 "idee": textFeld("Bei starten ohne Fotos: Franks Beschreibung des Objekts, möglichst wörtlich."),
-                "name": textFeld("Optional: kurzer Name des Teils."),
+                "name": textFeld("Optional: kurzer Name des Teils; bei mass_seite der Name des Projekts."),
                 "buchstabe": textFeld("Bei mass: der Maßbuchstabe, etwa A."),
                 "wert": ["type": "number", "description": "Bei mass: der Zahlenwert."] as JSONObjekt,
                 "einheit": textFeld("Bei mass: mm (Standard), cm, m oder zoll.", ["mm", "cm", "m", "zoll"]),
@@ -431,6 +432,21 @@ enum CadWerkzeuge {
                 return WerkzeugErgebnis(text: "Der Entwurf „\(e.name)“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe).")
             case .failure(let f): return f.ergebnis
             }
+        case "mass_seite":
+            let projekte = CadProjekte.alle()
+            let wunsch = (a["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            // Der genaue Name geht vor: „Halter“ meint nicht den neueren „Kabelhalter“.
+            let genau = projekte.first { $0.name.caseInsensitiveCompare(wunsch) == .orderedSame }
+            let teils = projekte.filter { wunsch.isEmpty || $0.name.range(of: wunsch, options: .caseInsensitive) != nil }
+            if genau == nil, !wunsch.isEmpty, Set(teils.map(\.name)).count > 1 {
+                return fehler("Mehrere Projekte passen zu „\(wunsch)“: " + teils.prefix(8).map { "„\($0.name)“" }.joined(separator: ", ") + ". Frag Frank, welches er meint.")
+            }
+            guard let p = genau ?? teils.first else {
+                return fehler(projekte.isEmpty ? "Auf diesem Rechner gibt es noch keine Projekte vom CAD Skill."
+                    : "Ein Projekt „\(wunsch)“ gibt es auf diesem Rechner nicht. Vorhanden: " + projekte.prefix(8).map { "„\($0.name)“" }.joined(separator: ", "))
+            }
+            if let grund = await CadProjekte.seiteOeffnen(p) { return fehler(grund) }
+            return WerkzeugErgebnis(text: "Die Maß-Seite von „\(p.name)“ ist im Browser geöffnet.")
         default:
             switch mitEntwurf(a) { case .success(let e): return WerkzeugErgebnis(text: zusammenfassung(e)); case .failure(let f): return f.ergebnis }
         }

@@ -55,6 +55,8 @@ final class SprachPille {
         p.isOpaque = false
         p.hasShadow = true
         p.hidesOnDeactivate = false
+        // Ist Jarvis ausgeblendet, holte die Pille sonst das große Fenster mit hervor.
+        p.canHide = false
         p.isMovable = false
         p.sharingType = .none
         p.title = "Jarvis-Sprachpille"

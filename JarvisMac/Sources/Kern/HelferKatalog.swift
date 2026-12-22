@@ -37,8 +37,9 @@ final class HelferKatalog {
     nonisolated private static let kanalDateien = 700_000
     nonisolated private static let ohneVollzugriff = "Der Vollzugriff ist am Mac ausgeschaltet; Helfer laufen dort gerade nicht (Einstellungen → Mac)."
     /// entscheidung_*: Entscheidungen nur im Gespräch mit Frank (Handy 1.8.1119: nurImGespraech); entscheidungen_lesen bleibt erlaubt.
-    /// Die Jarvis-App am Handy bedienen (jarvis_ansicht … geraete_aktion) nur im Gespräch mit Frank (Handy 1.8.1121: nurImGespraech).
-    nonisolated private static let gesperrteWerkzeuge = try! NSRegularExpression(pattern: "^(programmier.*|helfer_.*|mac_helfer_.*|agent_starten|mail_senden|langzeitgedaechtnis_(?:speichern|aendern|fragen|verlauf)|.*loeschen|.*einstellungen.*|mac_.*|openlauncher_sitzung|terminal_befehl|suno_.*|entscheidung_.*|jarvis_ansicht|jarvis_gespraeche|jarvis_reihenfolge|jarvis_wartung|atemuebung|geraete_aktion)$")
+    /// Die Jarvis-App am Handy bedienen (jarvis_ansicht … geraete_aktion, fernwartungsfrage ab 1.8.1144) nur im Gespräch mit Frank (Handy 1.8.1121: nurImGespraech);
+    /// ebenso die Fernwartung hier am Mac.
+    nonisolated private static let gesperrteWerkzeuge = try! NSRegularExpression(pattern: "^(programmier.*|helfer_.*|mac_helfer_.*|agent_starten|mail_senden|langzeitgedaechtnis_(?:speichern|aendern|fragen|verlauf)|.*loeschen|.*einstellungen.*|mac_.*|openlauncher_sitzung|terminal_befehl|suno_.*|entscheidung_.*|jarvis_ansicht|jarvis_gespraeche|jarvis_reihenfolge|jarvis_wartung|atemuebung|geraete_aktion|fernwartung.*)$")
 
     private(set) var eintraege: [HelferEintrag] = []
     private var installiertGerade: Set<String> = []
