@@ -14,6 +14,7 @@ enum Cortex {
         return a.hasSuffix("/mcp") ? String(a.dropLast(4)) + "/cortex/" : nil
     }
 
+    /// `sekunden` gilt für den ganzen Aufruf: Das Zeitlimit von URLRequest misst nur Leerlauf und begänne mit jedem Stück neu.
     private static func rufe(_ weg: String, _ rumpf: JSONObjekt?, sekunden: Double) async throws -> JSONObjekt {
         guard let basis, let url = URL(string: basis + weg) else { throw URLError(.badURL) }
         var anfrage = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: sekunden)
@@ -22,8 +23,14 @@ enum Cortex {
             anfrage.setValue("application/json", forHTTPHeaderField: "Content-Type")
             anfrage.httpBody = try JSONSerialization.data(withJSONObject: rumpf)
         }
-        let (daten, antwort) = try await URLSession.shared.data(for: anfrage)
-        let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
+        let fertig = anfrage
+        let lauf = Task { () throws -> (Data, Int) in
+            let (daten, antwort) = try await URLSession.shared.data(for: fertig)
+            return (daten, (antwort as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        let wecker = Task { try await Task.sleep(for: .milliseconds(Int(sekunden * 1000))); lauf.cancel() }
+        defer { wecker.cancel() }
+        let (daten, code) = try await withTaskCancellationHandler { try await lauf.value } onCancel: { lauf.cancel() }
         guard code == 200 else { throw NSError(domain: "Cortex", code: code, userInfo: [NSLocalizedDescriptionKey: "Cortex antwortet mit \(code)"]) }
         return (try JSONSerialization.jsonObject(with: daten) as? JSONObjekt) ?? [:]
     }
