@@ -178,4 +178,33 @@ t = lege("Tag", "Heute war schön.", ["Tagebuch"], AB); pruefe("Einträge aus Fr
 n = len(verlauf()); STOER.append(lambda d: E[d].update(text="Nur das. Und mehr.", updated_at=jetzt()))
 pruefe("fremde Änderung im selben Moment wird nicht überschrieben, keine Spur im Verlauf", abgelehnt(lambda: G.aendere_stelle("Kurz", "das", "dies")) == 409 and E[b]["text"] == "Nur das. Und mehr." and len(verlauf()) == n)
 
+def status(c): r = httpx.Response(c, request=httpx.Request("PUT", "http://x")); return httpx.HTTPStatusError(str(c), request=r.request, response=r)
+def wirft(x):
+    def f(d): raise x
+    return f
+leer(); a = lege("Auto", "Frank fährt einen Toyota.", ["Auto"], AB); n = len(verlauf()); STOER.append(wirft(status(503)))
+pruefe("Serverfehler ohne Schreiben: klare Absage, keine falsche Spur", abgelehnt(lambda: G.aendere_stelle("Auto", "Toyota", "Lexus")) == 409 and len(verlauf()) == n)
+KORB += [{"urteil": "ersetzen", "eintrag": "A", "titel": "Auto", "text": "Frank fährt einen Lexus UX."}] * 2; STOER.append(wirft(status(500))); F = {"titel": "Auto", "text": "Frank fährt einen Lexus UX.", "kategorie": "Auto"}; z = jetzt()
+try: G.uebernimm(F, "t", "m", z)
+except httpx.HTTPStatusError: pass
+pruefe("Gespräch nach Serverfehler: zweiter Versuch übernimmt die Angabe", G.uebernimm(F, "t", "m", z)[0] == "ersetzt" and "Lexus" in E[a]["text"])
+
+leer(); a = lege("Katzen", KATZE, stand=AB); KORB += [{"urteil": "ersetzen", "eintrag": "A", "titel": "Katzen", "text": KATZE.replace("zwei Katzen", "drei Katzen")}, {"urteil": "ersetzen", "eintrag": "A", "titel": "Katzen", "text": KATZE.replace("zwei Katzen", "drei Katzen").replace("viel", "gern")}]
+STOER.append(lambda d: E[d].update(text=E[d]["text"].replace("viel", "gern"), updated_at=jetzt() + "x")); r = M(text="Manu hat jetzt drei Katzen.", titel="Katzen")
+pruefe("Merken trifft auf gleichzeitige Änderung: beide bleiben, kein zweiter Eintrag", len(E) == 1 and "drei Katzen" in E[a]["text"] and "gern" in E[a]["text"] and r["art"] == "ersetzt")
+
+leer(); lang = "Vorspann. " * 100; a = lege("Lang", lang + "Lilli ist lieb.", stand=AB); alt = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(); G.aendere_stelle("Lang", "Lilli", "Lilly")
+class App:
+    def __init__(s): s.w = {}
+    def _m(s, p, **k): return lambda f: s.w.setdefault(p, f)
+    get = post = _m
+L.app, faden = App(), G.threading.Thread; G.threading.Thread = lambda *a, **k: types.SimpleNamespace(start=lambda: None); G.einrichten(L); G.threading.Thread = faden
+v = L.app.w["/jarvis/verlauf"]()["verlauf"][0]; pruefe("Verlauf zeigt die geänderte Stelle, nicht den Anfang", "Lilli ist" in v["vorher"] and "Lilly ist" in v["nachher"])
+KORB += [{"urteil": "ersetzen", "eintrag": "A", "titel": "Lang", "text": lang + "Lilly ist frech."}]; r = G.uebernimm({"titel": "Lang", "text": "Lilly ist inzwischen frech.", "kategorie": "Persönlich"}, "t", "m", alt)
+pruefe("Schreibkorrektur verdrängt keine ältere Angabe: Frank wird gefragt", r[0] == "gefragt" and len(G._offene()) == 1 and "lieb" in E[a]["text"])
+
+import unicodedata
+leer(); a = lege("Mac", unicodedata.normalize("NFD", "Grüße aus Köln") + "\u00a0und Bonn.", stand=AB); G.aendere_stelle("Mac", " aus Köln und", " aus Bern und")
+pruefe("unsichtbare Unterschiede verhindern die Änderung nicht", E[a]["text"] == unicodedata.normalize("NFD", "Grüße") + " aus Bern und Bonn.")
+
 print(f"{sum(ERG)} von {len(ERG)} bestanden"); sys.exit(0 if all(ERG) else 1)

@@ -520,6 +520,7 @@ VERSION = "1.39.0 (22.12.2026, 15:47 Uhr)"  # 1.39.0: Langzeitgedächtnis für J
 VERSION = "1.39.1 (22.12.2026, 16:07 Uhr)"  # 1.39.1 (Review): Index nur aus vollständig geladenem Qdrant und nach JEDER Payload-Änderung verworfen (auch Umbenennen, Lösen, Gültigkeit); /kontext filtert Technik schon in Qdrant, sucht Anschlussfragen erst allein, zählt unbekannte Fragewörter mit, trifft Wortstämme, rechnet Gültigkeit in Ortszeit und wartet nie auf Google-Wiederholungen; /kontext/merken ersetzt auch bei gleichzeitigen Aufrufen nichts. Alt: 1.39.0.
 VERSION = "1.39.2 (22.12.2026, 16:19 Uhr)"  # 1.39.2: /kontext liefert auf Wunsch bis zu 30 statt 12 Einträge. Alt: 1.39.1.
 VERSION = "1.40.0 (22.12.2026, 17:52 Uhr)"  # 1.40.0: PUT /entry nimmt optional erwartet_stand (updated_at) und lehnt mit 409 ab, wenn der Eintrag inzwischen anders ist. Grundlage für gezielte Textänderungen. Alt: 1.39.2.
+VERSION = "1.40.1 (22.12.2026, 18:13 Uhr)"  # 1.40.1 (Review): erwartet_stand vergleicht unter der Schreibsperre auch den Text, zwei Änderungen in derselben Sekunde überschreiben sich nicht. Alt: 1.40.0.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -2775,7 +2776,7 @@ def update_entry(req: UpdateReq) -> dict:
             raise HTTPException(status_code=404, detail="Eintrag nicht gefunden")
         pl = old[0].payload
         base_updated_at = pl.get("updated_at")   # Versionstoken der ERHALTENEN Felder (Kategorien/Titel/created_at)
-        # Auch nach einem _WriteConflict neu geprüft: Ein aus dem alten Text abgeleiteter Text überschreibt nie eine fremde Änderung.
+        # Ein aus dem alten Text abgeleiteter Text überschreibt nie eine fremde Änderung (unter dem Guard unten noch einmal geprüft).
         if req.erwartet_stand is not None and (base_updated_at or "") != req.erwartet_stand:
             raise HTTPException(status_code=409, detail="Der Eintrag wurde inzwischen geändert")
         old_title = (pl.get("title") or "").strip()
@@ -2824,7 +2825,10 @@ def update_entry(req: UpdateReq) -> dict:
                 # Optimistische Nebenlaeufigkeit (1.38.0), VOR jedem Upsert: hat ein paralleler Schreiber den
                 # QUELL-Eintrag seit dem Lesen oben ersetzt (updated_at neu), sind die daraus abgeleiteten
                 # ERHALTENEN Felder (Kategorien/Titel/created_at) stale -> ohne Teil-Schreibvorgang neu ableiten.
-                if (source_snapshot[0].payload or {}).get("updated_at") != base_updated_at:
+                # Auch der Text zählt: updated_at hat nur ganze Sekunden.
+                if (source_snapshot[0].payload or {}).get("updated_at") != base_updated_at or (source_snapshot[0].payload or {}).get("full_text") != pl.get("full_text"):
+                    if req.erwartet_stand is not None:
+                        raise HTTPException(status_code=409, detail="Der Eintrag wurde inzwischen geändert")
                     raise _WriteConflict()
                 target_snapshot = source_snapshot if target_doc_id == req.doc_id \
                     else _dedup_snapshot_full_text(_scroll(target_filter, with_vectors=True))

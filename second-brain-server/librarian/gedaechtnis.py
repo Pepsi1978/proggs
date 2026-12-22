@@ -28,6 +28,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Any
@@ -234,19 +235,28 @@ def _lege_an(titel: str, text: str, kategorie: str, anlass: str) -> dict:
     return d
 
 
-def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict | None" = None,
-             nur_auf_stand: bool = False) -> str:
-    """Ersetzt den Text eines Eintrags. Der Titel wechselt nur, wenn der neue sicher frei ist.
-    nur_auf_stand: Hat jemand den Eintrag seit dem Lesen geändert, lehnt Cortex mit 409 ab."""
+def _aktualisiere(e: dict, text: str, titel: "str | None") -> dict:
+    """PUT /entry auf dem Stand, den e zeigt. Eine Ablehnung (4xx, sicher nichts geschrieben) kommt als HTTPException, alles andere unverändert."""
+    try:
+        return L.brain_update(e["doc_id"], text, titel, erwartet_stand=e.get("geaendert") or None)
+    except L.httpx.HTTPStatusError as fehler:
+        code = fehler.response.status_code
+        if code >= 500:
+            raise
+        raise HTTPException(status_code=409 if code in (404, 409) else code, detail="Der Eintrag wurde im selben Moment von anderer Stelle geändert. Nichts wurde überschrieben; bitte neu lesen und noch einmal versuchen."
+                            if code in (404, 409) else "Cortex nimmt gerade keine Änderung an. Nichts ist geändert; bitte später noch einmal.") from fehler
+
+
+def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict | None" = None) -> str:
+    """Ersetzt den Text eines Eintrags. Der Titel wechselt nur, wenn der neue sicher frei ist. Hat jemand den Eintrag seit dem Lesen
+    geändert (Franks gezielte Korrektur, während das Modell noch schreibt), wird nichts überschrieben: 409."""
     titel = titel.strip()[:180]
     neu_titel = titel if titel and titel != e["titel"] and _titel_frei(titel) else None
     vid = _verlauf(art, neu_titel or e["titel"], doc_id=e["doc_id"], vorher=e["text"], vorher_titel=e["titel"], nachher=text, anlass=anlass, extra=extra)
     try:
-        r = L.brain_update(e["doc_id"], text, neu_titel, **({"erwartet_stand": e["geaendert"]} if nur_auf_stand else {}))
-    except L.httpx.HTTPStatusError as fehler:
-        # 4xx heißt: abgelehnt, nichts geschrieben. Bei 5xx ist der alte Stand wiederhergestellt oder der Ausgang offen; dann bleibt die Spur.
-        if fehler.response.status_code < 500:
-            _verlauf_weg(vid)
+        r = _aktualisiere(e, text, neu_titel)
+    except HTTPException:
+        _verlauf_weg(vid)                                      # abgelehnt, nichts geschrieben
         raise
     except Exception:
         # Nur bei sicher unverändertem Eintrag die Spur löschen; nach einem Zeitlimit kann die Änderung angekommen sein.
@@ -255,7 +265,7 @@ def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict
             jetzt = _eintrag(e["doc_id"])
         except Exception:  # noqa: BLE001
             pass
-        if jetzt and _abdruck(jetzt["text"]) == _abdruck(e["text"]):
+        if jetzt and jetzt["text"] == e["text"]:
             _verlauf_weg(vid)
         raise
     did = r.get("doc_id") or e["doc_id"]
@@ -354,7 +364,7 @@ def zuruecknehmen(vid: str) -> str:
         # Erst die übrigen Originale zurückholen, dann den gemeinsamen Text ersetzen: Scheitert das Erste, ist noch nichts verändert.
         for o in x.get("originale") or []:
             _hole_zurueck(o)
-        did = L.brain_update(e["doc_id"], e["vorher"], alt_titel if alt_titel != jetzt["titel"] and _titel_frei(alt_titel) else None).get("doc_id") or e["doc_id"]
+        did = _aktualisiere(jetzt, e["vorher"], alt_titel if alt_titel != jetzt["titel"] and _titel_frei(alt_titel) else None).get("doc_id") or e["doc_id"]
         _id_nachziehen(e["doc_id"], did)
         if x.get("originale") and x.get("kategorien"):
             L.brain_set_categories(did, x["kategorien"])
@@ -382,14 +392,19 @@ def _umfeld(text: str, von: int, bis: int, rand: int = 70) -> str:
     return ("…" if a else "") + text[a:b] + ("…" if b < len(text) else "")
 
 
-def _fundstelle(text: str, alt: str) -> int:
-    """Die eine Stelle, an der alt steht, Zeichen für Zeichen. Keine oder mehrere: Ablehnung mit dem Grund."""
+def _fundstelle(text: str, alt: str) -> tuple[int, int]:
+    """Anfang und Ende der einen Stelle, an der alt steht. Keine oder mehrere: Ablehnung mit dem Grund.
+    Unsichtbares darf abweichen (geschütztes Leerzeichen, Umbruch, zerlegte Umlaute vom Mac), solange es genau eine Stelle gibt."""
     i = text.find(alt)
     if i >= 0:
         if text.find(alt, i + 1) >= 0:
             raise HTTPException(status_code=422, detail="Diese Textstelle steht mehrmals im Eintrag. Nimm mehr Text davor oder danach dazu, damit sie eindeutig ist.")
-        return i
-    muster = r"\s+".join(re.escape(w) for w in alt.split())
+        return i, i + len(alt)
+    muster = r"\s+".join("(?:%s|%s)" % tuple(re.escape(unicodedata.normalize(f, w)) for f in ("NFC", "NFD")) for w in alt.split())
+    if muster:
+        genau = list(re.finditer((r"\s+" if alt[0].isspace() else "") + muster + (r"\s+" if alt[-1].isspace() else ""), text))
+        if len(genau) == 1:
+            return genau[0].span()
     aehnlich = re.search(muster, text, re.IGNORECASE) if muster else None
     raise HTTPException(status_code=422, detail="Diese Textstelle steht so nicht im Eintrag. " + (
         f"Dort steht sie in anderer Schreibweise oder mit anderen Leerzeichen: „{text[aehnlich.start():aehnlich.end()]}“." if aehnlich else "Erst den Eintrag vollständig lesen und die Stelle Zeichen für Zeichen übernehmen."))
@@ -413,18 +428,19 @@ def aendere_stelle(titel: str, alt: str, neu: str, nur_pruefen: bool = False) ->
             return {**aus, "schon": True, "vorher": x.get("vorher", ""), "nachher": x.get("nachher", "")}
         if _geschuetzt(e["kategorien"]) or "EntropieReductor:" in e["titel"]:
             raise HTTPException(status_code=422, detail="Dieser Eintrag kommt aus einer von Franks Apps und würde von dort wieder überschrieben. Er muss in der App geändert werden.")
-        i = _fundstelle(e["text"], alt)
-        text = e["text"][:i] + neu + e["text"][i + len(alt):]
+        i, ende = _fundstelle(e["text"], alt)
+        text = e["text"][:i] + neu + e["text"][ende:]
         if len(text.strip()) < 3:
             raise HTTPException(status_code=422, detail="Danach wäre der Eintrag leer. Einen ganzen Eintrag entfernt diese Funktion nicht.")
-        aus |= {"schon": False, "vorher": _umfeld(e["text"], i, i + len(alt)), "nachher": _umfeld(text, i, i + len(neu))}
+        aus |= {"schon": False, "vorher": _umfeld(e["text"], i, ende), "nachher": _umfeld(text, i, i + len(neu))}
         if nur_pruefen:
             return aus
         try:
-            did = _aendere(e, text, "", "ersetzt", "Gezielt geändert auf Franks Wunsch", {"stelle": [alt, neu], "vorher": aus["vorher"], "nachher": aus["nachher"]}, nur_auf_stand=True)
+            did = _aendere(e, text, "", "ersetzt", "Gezielt geändert auf Franks Wunsch", {"stelle": [alt, neu], "vorher": aus["vorher"], "nachher": aus["nachher"]})
         except L.httpx.HTTPStatusError as fehler:
-            if fehler.response.status_code in (404, 409):
-                raise HTTPException(status_code=409, detail="Der Eintrag wurde im selben Moment von anderer Stelle geändert. Nichts wurde überschrieben; bitte neu lesen und noch einmal versuchen.") from fehler
+            # Der Server hat geantwortet, der Vorgang ist also zu Ende: Steht noch der alte Text da, ist sicher nichts geändert.
+            if (jetzt := _eintrag(e["doc_id"])) and jetzt["text"] == e["text"]:
+                raise HTTPException(status_code=409, detail="Cortex konnte gerade nicht schreiben. Nichts ist geändert; bitte gleich noch einmal versuchen.") from fehler
             raise
         n = _eintrag(did)
         if did != e["doc_id"] or n is None or n["text"] != text or n["titel"] != e["titel"] or set(n["kategorien"]) != set(e["kategorien"]):
@@ -625,9 +641,11 @@ def _kategorien() -> list[str]:
     return sorted(k for k in L.brain_category_counts() if k and _kopf(k) not in TECHNIK and not L._is_phone_only_category(k) and _kopf(k) != "gespräche")
 
 
-def _nachher_geaendert(doc_id: str, zeit: str) -> bool:
-    """Hat sich der Inhalt dieses Eintrags nach dem Gespräch schon einmal geändert? Dann ist die Angabe aus dem Gespräch die ältere."""
-    return any(e["doc_id"] == doc_id and e["art"] not in ("kategorien",) and not e["zurueck"] and _spaeter(e["zeit"], zeit) for e in _lies("verlauf.json"))
+def _nachher_geaendert(doc_id: str, zeit: str) -> str:
+    """Hat sich der Inhalt dieses Eintrags nach dem Gespräch schon einmal geändert? Dann ist die Angabe aus dem Gespräch die ältere.
+    „inhalt“, „stelle“ (nur einzelne Textstellen, etwa eine Schreibweise: sagt über die Angabe wenig) oder leer."""
+    spaeter = [e for e in _lies("verlauf.json") if e["doc_id"] == doc_id and e["art"] not in ("kategorien",) and not e["zurueck"] and _spaeter(e["zeit"], zeit)]
+    return "" if not spaeter else "stelle" if all((e.get("extra") or {}).get("stelle") for e in spaeter) else "inhalt"
 
 
 def _spaeter(a: str, b: str) -> bool:
@@ -666,8 +684,11 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
     if urteil == "bekannt":
         return "bekannt", e["titel"] if e else titel
     neu_text = (u.get("text") or "").strip()
-    if e and urteil in ("ersetzen", "fragen") and _nachher_geaendert(e["doc_id"], zeit):
+    seitdem = _nachher_geaendert(e["doc_id"], zeit) if e and urteil in ("ersetzen", "fragen") else ""
+    if seitdem == "inhalt":
         return "bekannt", e["titel"]                           # ein nachgereichtes älteres Gespräch dreht nichts zurück
+    if seitdem:
+        urteil, u = "fragen", {**u, "frage": u.get("frage") or f"Zu „{e['titel']}“: Was stimmt?"}
     if e and urteil in ("ersetzen", "ergaenzen") and neu_text:
         art = "ersetzt" if urteil == "ersetzen" else "ergaenzt"
         frisch = _eintrag(e["doc_id"])                         # der Text aus der Suche kann inzwischen überholt sein
@@ -684,6 +705,8 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
                 {"text": (u.get("option_alt") or e["text"])[:120], "aktion": {"typ": "behalten"}},
                 {"text": "Beides stimmt", "aktion": {"typ": "neu", "titel": titel, "text": text, "kategorie": kategorie}}], [e["doc_id"]], "widerspruch"):
             return "gefragt", e["titel"]
+    if seitdem:
+        return "bekannt", e["titel"]
     return "neu", _lege_an(titel, text, kategorie, anlass)["titel"]
 
 
@@ -1008,11 +1031,22 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
     """„Merk dir …“ und „Richtig ist …“: ersetzt Überholtes statt es daneben zu legen. Geht der Abgleich nicht, wird einfach neu gemerkt: Franks Angabe geht nie verloren."""
     text, titel, kategorie = req.text.strip(), req.titel.strip() or req.text.strip()[:60], req.kategorie.strip() or "Persönlich"
     if 12 <= len(text) <= 6000 and _kopf(kategorie) not in TECHNIK:
+        def abgleich() -> tuple[str, str]:
+            return uebernimm({"titel": titel, "text": text, "kategorie": kategorie}, "Du hast es Jarvis gesagt", _modell(L.load_config(), "gespraech_model"), ausdruecklich=True)
         try:
-            art, t = uebernimm({"titel": titel, "text": text, "kategorie": kategorie}, "Du hast es Jarvis gesagt", _modell(L.load_config(), "gespraech_model"), ausdruecklich=True)
+            try:
+                art, t = abgleich()
+            except HTTPException as x:
+                if x.status_code != 409:
+                    raise
+                art, t = abgleich()                            # gerade von anderer Stelle geändert: noch einmal auf dem neuen Stand, nie daneben ein zweiter Eintrag
             e = _brain("GET", "/by-title", params={"title": t, "user_id": L.USER_ID})
             kats = e.get("categories") or [e.get("category") or kategorie]
             return {"ok": True, "neu": art != "bekannt", "art": art, "titel": t, "kategorie": kats[0]}
+        except HTTPException as x:
+            if x.status_code == 409:
+                raise
+            L._log(logging.WARNING, "Merken ohne Abgleich", fehler=repr(x)[:300])
         except L.httpx.TransportError:
             raise HTTPException(status_code=502, detail="Das Langzeitgedächtnis antwortet gerade nicht.") from None      # womöglich schon geändert: kein zweiter Versuch
         except Exception as x:  # noqa: BLE001
@@ -1100,7 +1134,11 @@ def einrichten(modul: Any) -> None:
     @app.get("/jarvis/verlauf", dependencies=nur)
     def verlauf() -> dict:
         v = [e for e in _lies("verlauf.json") if e["art"] != "kategorien"][-80:][::-1]
-        return {"ok": True, "verlauf": [{"id": e["id"], "zeit": e["zeit"], "art": e["art"], "titel": e["titel"], "vorher": e["vorher"][:600], "nachher": e["nachher"][:600],
+        def text(e: dict, name: str) -> str:
+            # Bei einer gezielten Änderung die Stelle mit Umfeld: Die ersten 600 Zeichen eines langen Eintrags sähen vorher und nachher gleich aus.
+            x = e.get("extra") or {}
+            return (x.get(name) if x.get("stelle") else e[name] or "")[:600]
+        return {"ok": True, "verlauf": [{"id": e["id"], "zeit": e["zeit"], "art": e["art"], "titel": e["titel"], "vorher": text(e, "vorher"), "nachher": text(e, "nachher"),
                                          "anlass": e["anlass"], "zurueck": bool(e["zurueck"])} for e in v]}
 
     @app.post("/jarvis/zurueck", dependencies=nur)
