@@ -1,0 +1,43 @@
+{
+ "anspruch": "2585d40b0c7b",
+ "anbieter": "android",
+ "anbieterName": "Android-Apps",
+ "familie": "apps",
+ "familienName": "Android-Apps",
+ "eingebaut": "1 von 30 Apps veraltet",
+ "version": "f976707739",
+ "alt": [
+  "claude-sonnet-4-6"
+ ],
+ "alteNamen": [],
+ "aeltere": [],
+ "neu": "",
+ "name": "Android-Apps (1 Apps)",
+ "quellen": [],
+ "android": [
+  {
+   "app": "BestJournalAndroid",
+   "anbieter": "anthropic",
+   "familie": "sonnet",
+   "familienName": "Claude Sonnet",
+   "alt": [
+    "claude-sonnet-4-6"
+   ],
+   "neu": "claude-sonnet-5-6",
+   "neuerName": "Claude Sonnet 5.6",
+   "dateien": [
+    "BestJournalAndroid/.android-shield/audit-log.md"
+   ]
+  }
+ ],
+ "wechsel": [
+  "claude-sonnet-4-6 → claude-sonnet-5-6"
+ ],
+ "status": "in_arbeit",
+ "bestaetigt": false,
+ "host": "Power-PC",
+ "zeit": "2026-12-22T13:17:07+01:00",
+ "versuch": 1,
+ "modell": "claude-opus-5-6[1m]",
+ "manuell": false
+}
