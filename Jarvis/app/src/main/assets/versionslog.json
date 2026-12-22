@@ -1165,6 +1165,7 @@
     {"versionCode": 1156, "versionName": "1.8.1145", "stand": "22.12.2026, 14:12 Uhr", "notiz": "Löst ein anderes Vorlesen eine Ansage ab, spricht es sofort wieder in seiner eigenen Lautstärke."},
     {"versionCode": 1157, "versionName": "1.8.1146", "stand": "22.12.2026, 14:40 Uhr", "notiz": "Drucker-Skill: „In PrusaSlicer öffnen“ nimmt auch eben getippte Maße mit, Maßschilder lassen sich genau antippen, übernommene Schätzungen heißen nie gemessen, Ansichten gehen auch per Sprache."},
     {"versionCode": 1158, "versionName": "1.8.1147", "stand": "22.12.2026, 14:42 Uhr", "notiz": "Jarvis kennt dein Einnahme-Protokoll aus Stack-Labor: Er liest, was du an welchem Tag genommen hast, hakt auf Zuruf ab und vergleicht deine Biomarker mit und ohne ein Mittel."},
-    {"versionCode": 1159, "versionName": "1.8.1148", "stand": "22.12.2026, 14:48 Uhr", "notiz": "Drucker-Skill: Ein Tipp auf „3D-Modell da“ öffnet direkt das Teil, und bei jeder Maßänderung am Rechner kommt nicht mehr jedes Mal eine neue Meldung."}
+    {"versionCode": 1159, "versionName": "1.8.1148", "stand": "22.12.2026, 14:48 Uhr", "notiz": "Drucker-Skill: Ein Tipp auf „3D-Modell da“ öffnet direkt das Teil, und bei jeder Maßänderung am Rechner kommt nicht mehr jedes Mal eine neue Meldung."},
+    {"versionCode": 1160, "versionName": "1.8.1149", "stand": "22.12.2026, 14:49 Uhr", "notiz": "Drucker-Skill: Die vorgelesene Meldung zu einem neuen 3D-Modell nennt das Teil beim Namen und sagt, wie viele Maße noch fehlen."}
 ]
 }

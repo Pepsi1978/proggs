@@ -328,7 +328,8 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         if (datei != null && jetzt - (e.modell?.zeit ?: 0) > 10 * 60_000L && !(de.frank.jarvis.cad.CadAnsicht.offen && de.frank.jarvis.cad.CadAnsicht.entwurfId == neu.id)) runCatching {
             val offen = neu.masse.filter { it.wert == null && !it.berechnet }.map { it.buchstabe }
             de.frank.jarvis.meldung.Meldungen.ereignis(context, de.frank.jarvis.meldung.Meldungsarten.ABLAGE, 0x44520000 or (neu.id.hashCode() and 0xFFFF),
-                "3D-Modell da: ${neu.name}", "Der CAD Skill hat das Modell in den Drucker-Skill geschickt." + if (offen.isEmpty()) "" else " Noch zu messen: " + offen.joinToString(", ") + ".") { putExtra(de.frank.jarvis.cad.CadAnsicht.EXTRA_TEIL, neu.id) }
+                "3D-Modell da: ${neu.name}", // Wird auch vorgelesen: Der Satz muss ohne Blick auf den Bildschirm verständlich sein (Teil beim Namen, Anzahl statt Buchstabenliste).
+                "Das 3D-Modell für dein Druckteil „${neu.name}“ ist fertig und liegt im Drucker-Skill." + (when (offen.size) { 0 -> ""; 1 -> " Ein Maß fehlt noch."; else -> " ${offen.size} Maße fehlen noch." }) + " Tippe auf die Meldung, um es zu öffnen.") { putExtra(de.frank.jarvis.cad.CadAnsicht.EXTRA_TEIL, neu.id) }
         }
         Logbuch.aktion("Drucker-Skill", "Modell vom CAD Skill für „${neu.name}“" + (if (datei != null) ", $dreiecke Dreiecke" else " (nur Maße)") + ", ${neu.masse.size} Maße")
         return masseErgebnis(neu, "Angekommen: Frank sieht das Modell von „${neu.name}“ jetzt im Drucker-Skill von Jarvis" + (if (datei != null) " ($dreiecke Dreiecke)" else "") +
