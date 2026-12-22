@@ -334,17 +334,24 @@ function schilderStellen() {
 }
 
 const RICHTUNG = { schraeg: [1, -1.15, 0.85], vorne: [0, -1, 0], hinten: [0, 1, 0], links: [-1, 0, 0], rechts: [1, 0, 0], oben: [0, -0.0001, 1], unten: [0, -0.0001, -1] };
+let herangeholt = false; // ein Maß füllt gerade das Bild („Heranholen“)
 let flug = null; // laufender Schwenk zu einer Ansicht
 
-/** Schwenkt in eine Ansicht und passt Modell und Maßlinien formatfüllend ein. */
+/** Schwenkt in eine Ansicht. */
 function blick(art, sofort = false) {
-  const n = z.netz;
-  if (!n) return;
+  if (!z.netz) return;
   for (const k of document.querySelectorAll("#ansichtsknoepfe button")) k.classList.toggle("an", k.dataset.blick === art);
-  const richtung = new THREE.Vector3(...RICHTUNG[art]).normalize();
+  einpassen(new THREE.Vector3(...RICHTUNG[art]).normalize(), sofort);
+}
+
+/** Passt Modell und sichtbare Maßlinien aus einer Blickrichtung formatfüllend ein. */
+function einpassen(richtung, sofort = false) {
+  const n = z.netz;
+  herangeholt = false;
   const ecken = [];
   for (const x of [n.min[0], n.max[0]]) for (const y of [n.min[1], n.max[1]]) for (const w of [n.min[2], n.max[2]]) ecken.push(new THREE.Vector3(x, y, w));
-  if ($("linienArt").value !== "aus") for (const l of massLinien) if ($("linienArt").value !== "einzeln" || !z.gewaehlt || l.id === z.gewaehlt) ecken.push(l.a, l.b);
+  const allein = $("linienArt").value === "einzeln" && massLinien.some((l) => l.id === z.gewaehlt);
+  if ($("linienArt").value !== "aus") for (const l of massLinien) if (!allein || l.id === z.gewaehlt) ecken.push(l.a, l.b);
   const blickAuf = new THREE.Matrix4().lookAt(richtung, new THREE.Vector3(), kamera.up), kehr = blickAuf.clone().invert();
   const box = new THREE.Box3().setFromPoints(ecken.map((e) => e.clone().applyMatrix4(kehr)));
   const mitte = box.getCenter(new THREE.Vector3()).applyMatrix4(blickAuf), g = box.getSize(new THREE.Vector3());
@@ -370,6 +377,7 @@ function hinfliegen(ziel, sofort = false) {
 function heranholen() {
   const l = massLinien.find((x) => x.id === z.gewaehlt);
   if (!l) return;
+  herangeholt = true;
   const box = new THREE.Box3().setFromPoints([l.von, l.nach, l.a, l.b]), mitte = box.getCenter(new THREE.Vector3());
   const seiten = buehne.clientWidth / Math.max(1, buehne.clientHeight);
   const versatz = kamera.position.clone().sub(steuerung.target);
@@ -406,6 +414,7 @@ function hervorheben(id) {
 
 /** Wählt ein Maß fest (null = keins): Am Modell steht dann nur noch dieses, das Teil lässt sich weiter drehen und zoomen. */
 function waehlen(id) {
+  const vorher = z.gewaehlt;
   z.gewaehlt = id && z.modul.masse.some((m) => m.id === id) ? id : null;
   // „aus“ zeigte auch das gewählte Maß nicht.
   if (z.gewaehlt && $("linienArt").value === "aus") $("linienArt").value = "einzeln";
@@ -413,6 +422,11 @@ function waehlen(id) {
   schilderBeschriften();
   hervorheben(z.gewaehlt);
   zeichnen();
+  if (z.gewaehlt === vorher || !z.netz) return;
+  // Liegt das neue Maß außerhalb des Bilds (nach dem Heranholen eines anderen), kommt es ins Bild; ohne Auswahl wieder das ganze Teil.
+  const l = massLinien.find((x) => x.id === z.gewaehlt);
+  if (l && [l.a, l.b].some((p) => { const q = p.clone().project(kamera); return Math.abs(q.x) > 1 || Math.abs(q.y) > 1; })) heranholen();
+  else if (!z.gewaehlt && herangeholt) einpassen(kamera.position.clone().sub(steuerung.target).normalize());
 }
 
 /** Häkchen in der Liste und die Zeile oben im Bild: welches Maß gerade allein zu sehen ist. */
@@ -438,6 +452,8 @@ function vollbildAnzeigen(an) {
 $("vollbild").addEventListener("click", () => {
   const an = !$("ansicht").classList.contains("vollbild");
   vollbildAnzeigen(an);
+  // Auch ein vorher angeklicktes Feld bekommt im Vollbild keine Tasten mehr.
+  if (an) document.activeElement?.blur?.();
   if (an) $("ansicht").requestFullscreen?.().catch(() => {});
   else if (document.fullscreenElement) document.exitFullscreen();
 });
@@ -458,6 +474,8 @@ document.addEventListener("keydown", (e) => {
 /** Klick auf ein Schild am Modell wählt das Maß und springt ins zugehörige Feld. */
 function feldZeigen(id) {
   waehlen(id);
+  // Im Vollbild ist das Feld verdeckt: Ein Tastendruck änderte dort unbemerkt das Maß.
+  if ($("ansicht").classList.contains("vollbild")) return;
   const feld = document.querySelector(`.zeile[data-id="${id}"] .feld input`);
   if (!feld) return;
   // Das Feld kann in einer zugeklappten Gruppe liegen oder durch „nur offene“ ausgeblendet sein.
