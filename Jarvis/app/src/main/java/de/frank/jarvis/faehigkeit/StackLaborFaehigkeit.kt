@@ -119,6 +119,7 @@ class StackLaborFaehigkeit(private val context: Context) : Faehigkeit {
                     "mittel" to textListe("Die Mittel, wie Frank sie nennt. Weglassen, wenn er einen ganzen Stack meint."),
                     "stack" to text("Der Stack, wenn Frank ihn nennt; ohne mittel gilt er ganz (alle aktiven Mittel)."),
                     "genommen" to schalter("true = genommen (Vorgabe), false = doch nicht genommen."),
+                    "gar_nichts" to schalter("Nur wenn Frank sagt, dass er heute gar nichts genommen hat: hält den Tag ohne Einnahme fest und nimmt alle Haken weg."),
                 ),
                 nurLesen = false,
                 taetigkeit = "hakt eine Einnahme ab",

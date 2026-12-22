@@ -613,7 +613,7 @@ object Symbiose : Merkdatei("symbiose.json", 30, "", SYMBIOSE_VORGABE) {
     internal fun kopfTextFuerTest(eintraege: List<Regel>): String = kopfText(eintraege)
 
     /** Überholte Vorgaben (alt → neu); ersetzt wird nur, was noch wörtlich so dasteht. Was Frank selbst umformuliert hat, bleibt. */
-    internal val ERSETZTE_VORGABEN = listOf(SYMBIOSE_LANGE_ARBEIT_ALT to SYMBIOSE_SUCHE, SYMBIOSE_SUCHE_MIT_QUELLE_ALT to SYMBIOSE_SUCHE)
+    internal val ERSETZTE_VORGABEN = listOf(SYMBIOSE_LANGE_ARBEIT_ALT to SYMBIOSE_SUCHE, SYMBIOSE_SUCHE_MIT_QUELLE_ALT to SYMBIOSE_SUCHE, SYMBIOSE_AUSLOESER_ALT to SYMBIOSE_AUSLOESER)
 
     /**
      * Ersetzt einmal überholte, unverändert gebliebene Vorgaben (beim Start der App). Danach weicht die Fassung ab; ChatGPT sagt Frank
@@ -657,6 +657,19 @@ internal const val SYMBIOSE_SUCHE = "Websuche und Agenten: Aktuelles suchst du s
     "ausdrücklich Recherche verlange. Fertiges holst du mit vorgaenge, sagst es mir passend und bestätigst mit vorgaenge (aktion mitgeteilt), auch bei „VORGANG FERTIG“. " +
     "Jarvis kann dich nicht von sich aus ansprechen."
 
+/** Regel „Auslöser“ bis 22.12.2026: ohne das Einnahme-Protokoll aus Stack-Labor. Unverändert wird sie einmal durch [SYMBIOSE_AUSLOESER] ersetzt. */
+internal const val SYMBIOSE_AUSLOESER_ALT = "Auslöser: „Erstelle eine Aufgabe …“, „erinnere mich …“, „hake ab …“ → Aufgaben-App (aufgabe_anlegen). „Ich habe eine Idee …“ → Geniale Ideen (idee_speichern). Termin, Dienst, " +
+    "„wann muss ich arbeiten“ → kalender_eintragen, dienstplan_lesen. „Stell den Wecker …“ → wecker_stellen. „Timer …“, „Stoppuhr …“ → timer, stoppuhr. Schlaf, HRV, Erholung, Training → " +
+    "biomarker_auswertung, trainings_lesen. Wetter, „wie lange zur Arbeit“ → wetter_lesen, fahrzeit_lesen. Tagebuch → tagebuch_lesen. Nahrungsergänzung → stacks_lesen; Epigenetik → " +
+    "epigenetik_lesen. Mail → mail_lesen, mail_senden. „Leg das in die Ablage“, Bild → ablage_schreiben, bild_erzeugen. „Guten Morgen“, Tagesauswertung → tagesauswertung_lesen. " +
+    "Jarvis-Einstellung → einstellungen. „Bist du da?“ → jarvis_status."
+
+internal const val SYMBIOSE_AUSLOESER = "Auslöser: „Erstelle eine Aufgabe …“, „erinnere mich …“, „hake ab …“ → Aufgaben-App (aufgabe_anlegen). Idee → Geniale Ideen (idee_speichern). Termin, Dienst " +
+    "→ kalender_eintragen, dienstplan_lesen. Wecker → wecker_stellen. Timer, Stoppuhr → timer, stoppuhr. Schlaf, HRV, Erholung, Training → " +
+    "biomarker_auswertung, trainings_lesen. Wetter, Fahrzeit → wetter_lesen, fahrzeit_lesen. Tagebuch → tagebuch_lesen. Nahrungsergänzung: Plan → stacks_lesen, genommen → stack_protokoll_lesen; Epigenetik → " +
+    "epigenetik_lesen. Mail → mail_lesen, mail_senden. Ablage, Bild → ablage_schreiben, bild_erzeugen. „Guten Morgen“, Tagesauswertung → tagesauswertung_lesen. " +
+    "Jarvis-Einstellung → einstellungen. „Bist du da?“ → jarvis_status."
+
 /** Die erste Fassung der Symbiose-Regeln (Stand 17.10.2026, Regel 6 seit 21.10.2026). Danach gilt, was Frank in der App daraus macht. */
 internal val SYMBIOSE_VORGABE = listOf(
     "Rollen: Du bist ChatGPT Live, mein Gesprächspartner. Jarvis ist meine App auf dem Handy, angebunden als Konnektor „Jarvis“: mein dauerhaftes Gedächtnis, Zugang zu meinen Apps und Daten, " +
@@ -674,11 +687,7 @@ internal val SYMBIOSE_VORGABE = listOf(
     "Programmierer: „Schicke bitte folgenden Auftrag an den Programmierer“, „schick das an den Programmierer“ oder „lass das programmieren“ heißt: Auftrag mit programmieren an Claude Code; " +
         "Jarvis legt dafür eine eigene Programmier-Session an. Nenne die App und schreib den Auftrag vollständig aus dem Gespräch: Ziel, was sich ändern soll, woran man erkennt, dass es fertig ist. " +
         "Unklare App: kurz fragen. Rückfragen der Sitzung beantwortest du mit programmier_antwort, den Stand holst du mit vorgaenge.",
-    "Auslöser: „Erstelle eine Aufgabe …“, „erinnere mich …“, „hake ab …“ → Aufgaben-App (aufgabe_anlegen). „Ich habe eine Idee …“ → Geniale Ideen (idee_speichern). Termin, Dienst, " +
-        "„wann muss ich arbeiten“ → kalender_eintragen, dienstplan_lesen. „Stell den Wecker …“ → wecker_stellen. „Timer …“, „Stoppuhr …“ → timer, stoppuhr. Schlaf, HRV, Erholung, Training → " +
-        "biomarker_auswertung, trainings_lesen. Wetter, „wie lange zur Arbeit“ → wetter_lesen, fahrzeit_lesen. Tagebuch → tagebuch_lesen. Nahrungsergänzung: Plan → stacks_lesen, wirklich genommen → stack_protokoll_lesen; Epigenetik → " +
-        "epigenetik_lesen. Mail → mail_lesen, mail_senden. „Leg das in die Ablage“, Bild → ablage_schreiben, bild_erzeugen. „Guten Morgen“, Tagesauswertung → tagesauswertung_lesen. " +
-        "Jarvis-Einstellung → einstellungen. „Bist du da?“ → jarvis_status.",
+    SYMBIOSE_AUSLOESER,
     "Sprechen: kurz und natürlich; nie Kennungen oder Werkzeugnamen vorlesen. Datum und Uhrzeit nimmst du von Jarvis. Fehlt Tag oder Uhrzeit oder ist etwas mehrdeutig, frag kurz nach. " +
         "Dienst, Schlafzeiten, Wetter und Erholung nennst du von dir aus, wenn sie zählen. Mehrere Dinge in einem Satz = mehrere Aufrufe.",
     "Abgleich: Nennt jarvis_kontext unter SYMBIOSE eine andere Fassung als oben, sag mir einmal, dass ich diesen Text in der Jarvis-App neu kopieren soll; bis dahin gilt die Fassung aus Jarvis.",
