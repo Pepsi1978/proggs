@@ -11,7 +11,7 @@ namespace UpdateZentrale.Providers;
 /// checks, consolidates and improves every rule the session-flaschenhals skill has set up, so the rules speed up
 /// programming instead of slowing it down. Prüfen reads the ledger on origin/main (last run, next due date);
 /// Aktualisieren claims the week atomically (push into the ledger) and starts one OpenLauncher session (newest Opus
-/// from models.json, profile minimal, fast mode, effort max) with the prompt from auftrag-vorlage.md.
+/// from models.json, profile minimal, fast mode, effort xhigh) with the prompt from auftrag-vorlage.md.
 ///
 /// The button's job is the claim plus the session start, and that is what the chain verifies right away: the
 /// fingerprint also carries the claim, so it moves the moment the week is claimed, and a running session (here or
@@ -25,7 +25,7 @@ public sealed class FlaschenhalsAktualisierer : IAktualisierer
     internal static string Skript => Path.Combine(Pfade.RepoWurzel, "Werkzeuge", "flaschenhals-konsolidierer", "konsolidierer.py");
 
     public static string Befehlsbeschreibung => "python Werkzeuge/flaschenhals-konsolidierer/konsolidierer.py starten → OpenLauncher.exe "
-                                                + "--jarvis-auftrag <auftrag> --profil minimal --modus schnell --modell <neuestes Opus> --effort max";
+                                                + "--jarvis-auftrag <auftrag> --profil minimal --modus schnell --modell <neuestes Opus> --effort xhigh";
 
     private const string OhnePython = "Python nicht gefunden – über die UpdateZentrale oder winget installieren.";
 
@@ -99,7 +99,7 @@ public sealed class FlaschenhalsAktualisierer : IAktualisierer
         }
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
-            Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort max): prüft und konsolidiert alle "
+            Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort xhigh): prüft und konsolidiert alle "
                      + "Session-Flaschenhals-Regeln, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). Danach meldet sie sich "
                      + "als erledigt, und die Karte ist eine Woche lang aktuell.",
             Protokoll: lauf.Ausgabe);
@@ -115,7 +115,7 @@ public sealed class FlaschenhalsAktualisierer : IAktualisierer
     {
         string Feld(string n, string ersatz) => gestartet.TryGetProperty(n, out var w) ? w.GetString() ?? ersatz : ersatz;
         return "--jarvis-auftrag \"" + auftrag + "\" --name \"" + name.Replace("\"", "'") + "\" --profil " + Feld("profil", "minimal")
-               + " --modus " + Feld("modus", "schnell") + " --modell \"" + modell + "\" --effort " + Feld("effort", "max")
+               + " --modus " + Feld("modus", "schnell") + " --modell \"" + modell + "\" --effort " + Feld("effort", "xhigh")
                + " --ordner \"" + Pfade.RepoWurzel + "\"";
     }
 

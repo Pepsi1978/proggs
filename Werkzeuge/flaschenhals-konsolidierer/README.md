@@ -13,7 +13,7 @@ Fehlalarme auslösen oder sich widersprechen, werden verbessert, zusammengelegt 
    7 Tage her ist. War ein Rechner ein paar Tage aus, ist sie beim nächsten Öffnen einfach fällig.
 3. „Aktualisieren“ (oder der Sammelknopf „nicht CLI-kritisch“) ruft `konsolidierer.py starten`: Anspruch per Push ins
    Buch `daten/stand.json` (nur ein Rechner gewinnt), Auftrag aus `auftrag-vorlage.md`, dann eine OpenLauncher-Sitzung
-   mit dem neuesten Opus aus `OpenLauncher/models.json`, Profil minimal, Schnellmodus, Effort max.
+   mit dem neuesten Opus aus `OpenLauncher/models.json`, Profil minimal, Schnellmodus, Effort xhigh.
 4. Die Sitzung misst, konsolidiert, schreibt einen Bericht nach `berichte/`, macht ein
    Standard-Review (zwei Agenten, höchstens 20 Befunde) und meldet `konsolidierer.py melden --ergebnis erledigt --zusammenfassung "…"`.
    Erst dann ist die Karte eine Woche lang aktuell; während die Sitzung läuft, zeigt sie auf allen Rechnern „aktuell“

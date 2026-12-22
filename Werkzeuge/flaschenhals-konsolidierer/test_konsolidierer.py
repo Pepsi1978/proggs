@@ -71,12 +71,12 @@ class Konsolidierer(unittest.TestCase):
         self.assertEqual(fk.lage({"status": "fehler", "zeit": vor(stunden=2)})["zustand"], "blockiert")
         self.assertEqual(fk.lage({"status": "fehler", "zeit": vor(stunden=25)})["zustand"], "faellig")
 
-    def test_starten_beansprucht_mit_neuestem_sichtbarem_opus_und_effort_max(self):
+    def test_starten_beansprucht_mit_neuestem_sichtbarem_opus_und_effort_xhigh(self):
         d = self.lauf("starten")
         g = d["gestartet"]
         self.assertTrue(g["ok"])
         self.assertEqual(g["modell"], "claude-opus-5-6[1m]")  # Opus 6 ist ausgeblendet
-        self.assertEqual((g["profil"], g["modus"], g["effort"]), ("minimal", "schnell", "max"))
+        self.assertEqual((g["profil"], g["modus"], g["effort"]), ("minimal", "schnell", "xhigh"))
         text = Path(g["auftrag"]).read_text(encoding="utf-8")
         self.assertIn("REVIEW: Ja, Standard", text)
         self.assertIn("/code-review high --max-findings 20", text)

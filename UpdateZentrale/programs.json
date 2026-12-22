@@ -528,7 +528,7 @@
       "id": "flaschenhals-konsolidierer",
       "name": "Session-Flaschenhals-Regel-Konsolidierer",
       "gruppe": "Eigene Werkzeuge",
-      "beschreibung": "Prüft einmal pro Woche alle Regeln, die der Skill session-flaschenhals aufgestellt hat: noch nötig, wirksam, fehlerfrei, ohne Fehlalarme? Eine OpenLauncher-Sitzung (neuestes Opus, Effort max) konsolidiert und verbessert sie, damit Programmieraufgaben schneller laufen statt gebremst zu werden, und schließt mit einem Standard-Code-Review (zwei Agenten, höchstens 20 Befunde) ab.",
+      "beschreibung": "Prüft einmal pro Woche alle Regeln, die der Skill session-flaschenhals aufgestellt hat: noch nötig, wirksam, fehlerfrei, ohne Fehlalarme? Eine OpenLauncher-Sitzung (neuestes Opus, Effort xhigh) konsolidiert und verbessert sie, damit Programmieraufgaben schneller laufen statt gebremst zu werden, und schließt mit einem Standard-Code-Review (zwei Agenten, höchstens 20 Befunde) ab.",
       "art": "flaschenhals",
       "prozesse": [],
       "helferProzesse": [],
@@ -536,7 +536,7 @@
       "neuStartenNachUpdate": false,
       "zeitlimitMinuten": 15,
       "akzent": "#E11D48",
-      "hinweis": "Fällig, wenn die letzte Konsolidierung mindestens 7 Tage her ist – auf irgendeinem Rechner (Power-PC, HP-Laptop, Mac). Nur ein Rechner startet die Sitzung (Anspruch per Push ins Buch Werkzeuge/flaschenhals-konsolidierer/daten); sie läuft mit dem neuesten Opus aus dem OpenLauncher, Profil minimal, Schnellmodus, Effort max. Die Karte zeigt letzte und nächste Prüfung.",
+      "hinweis": "Fällig, wenn die letzte Konsolidierung mindestens 7 Tage her ist – auf irgendeinem Rechner (Power-PC, HP-Laptop, Mac). Nur ein Rechner startet die Sitzung (Anspruch per Push ins Buch Werkzeuge/flaschenhals-konsolidierer/daten); sie läuft mit dem neuesten Opus aus dem OpenLauncher, Profil minimal, Schnellmodus, Effort xhigh. Die Karte zeigt letzte und nächste Prüfung.",
       "uebernahmeText": "Eine OpenLauncher-Sitzung misst, prüft und konsolidiert alle Session-Flaschenhals-Regeln und meldet sich danach als erledigt; solange sie läuft, zeigt die Karte auf allen Rechnern, wo, und danach ist sie eine Woche lang aktuell.",
       "dauerSchaetzungSekunden": 30,
       "parallel": true

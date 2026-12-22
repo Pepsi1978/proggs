@@ -9,7 +9,7 @@ Gemeinsame Logik für beide Update-Zentralen (Windows: UpdateZentrale, Mac: Upda
    beim nächsten Öffnen der Zentrale angeboten.
 2. `starten` beansprucht den Lauf atomar per Push ins Buch (abgelehnter Push = ein anderer Rechner war schneller) und
    schreibt den Auftrag aus `auftrag-vorlage.md`. Die Zentrale startet damit genau eine OpenLauncher-Sitzung: neuestes
-   Opus aus OpenLauncher/models.json, Profil minimal, Schnellmodus, Effort max (konfig.json).
+   Opus aus OpenLauncher/models.json, Profil minimal, Schnellmodus, Effort xhigh (konfig.json).
 3. Die Sitzung meldet am Ende `melden --ergebnis erledigt`; erst das schreibt `letzteKonsolidierung` und schaltet die
    Karte für eine Woche auf „aktuell“. Ein Anspruch ohne Meldung verfällt nach `claimStunden`, nach `maxVersuche`
    Fehlstarts pausiert die Karte `fehlerPauseStunden`.

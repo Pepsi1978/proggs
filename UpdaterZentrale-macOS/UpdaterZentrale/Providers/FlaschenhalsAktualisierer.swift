@@ -5,7 +5,7 @@ import Foundation
 /// genau einem Rechner (Power-PC, HP-Laptop oder Mac), prueft und konsolidiert eine Sitzung alle Regeln, die der Skill
 /// session-flaschenhals aufgestellt hat, damit sie das Programmieren beschleunigen statt bremsen. Pruefen liest das Buch
 /// auf origin/main (letzter Lauf, naechster Termin); Aktualisieren beansprucht die Woche atomar (Push ins Buch) und
-/// startet eine OpenLauncher-Sitzung (neuestes Opus aus models.json, Profil minimal, Schnellmodus, Effort max).
+/// startet eine OpenLauncher-Sitzung (neuestes Opus aus models.json, Profil minimal, Schnellmodus, Effort xhigh).
 ///
 /// Der Knopf beansprucht und startet; genau das bestaetigt die Kette sofort: Der Fingerabdruck enthaelt den Anspruch und
 /// bewegt sich damit beim Beanspruchen, eine laufende Sitzung (hier oder anderswo) gilt als "aktuell". Kein
@@ -18,7 +18,7 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
     }
 
     static let befehlsbeschreibung = "python3 Werkzeuge/flaschenhals-konsolidierer/konsolidierer.py starten → OpenLauncher --jarvis-auftrag <auftrag> "
-        + "--profil minimal --modus schnell --modell <neuestes Opus> --effort max"
+        + "--profil minimal --modus schnell --modell <neuestes Opus> --effort xhigh"
 
     private static func lauf(_ befehl: [String], zeit: TimeInterval) async -> (BefehlErgebnis, [String: Any]?) {
         let json = (NSTemporaryDirectory() as NSString).appendingPathComponent("flaschenhals-\(UUID().uuidString).json")
@@ -69,7 +69,7 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
         }
         let argumente = ["--jarvis-auftrag", auftrag, "--name", name,
                          "--profil", g["profil"] as? String ?? "minimal", "--modus", g["modus"] as? String ?? "schnell",
-                         "--modell", modell, "--effort", g["effort"] as? String ?? "max", "--ordner", Pfade.repoWurzel]
+                         "--modell", modell, "--effort", g["effort"] as? String ?? "xhigh", "--ordner", Pfade.repoWurzel]
         protokoll.berichte("OpenLauncher " + argumente.joined(separator: " "))
         guard let code = await OpenCodeSitzungAktualisierer.launcherStarten(argumente) else {
             return PruefErgebnis(zustand: .fertig,
@@ -83,7 +83,7 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
         }
         protokoll.berichte("Sitzung gestartet, Auftrag: " + auftrag)
         return PruefErgebnis(zustand: .fertig, installierteVersion: daten?["eingebaut"] as? String ?? "",
-                             meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort max): prüft und konsolidiert alle "
+                             meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort xhigh): prüft und konsolidiert alle "
                                     + "Session-Flaschenhals-Regeln, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). Danach meldet sie "
                                     + "sich als erledigt, und die Karte ist eine Woche lang aktuell.",
                              protokoll: erg.ausgabe)
