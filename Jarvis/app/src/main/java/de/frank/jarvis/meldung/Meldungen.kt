@@ -19,6 +19,7 @@ import de.frank.jarvis.speech.StimmWahl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -373,70 +374,119 @@ object Meldungen {
     private fun sichtbar(context: Context, nummer: Int) =
         runCatching { context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == nummer } }.getOrDefault(false)
 
-    /** Wartendes Vorlesen je Art und Meldung („art:schlüssel“), damit „Heute still“ oder ein Abschalten es noch verhindern kann. */
-    private val wartend = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    /** Ein angemeldetes Vorlesen. [spricht]: Seine Stimme hat begonnen. [davor]: die ältere Fassung derselben Meldung, die noch zu Ende spricht. */
+    private class Vorlesung(val job: Job) {
+        var spricht = false
+        var davor: Job? = null
+    }
+
+    /**
+     * Angemeldetes Vorlesen je Art und Meldung („art:schlüssel“), damit Franks Antwort, „Heute still“ oder ein Abschalten es noch
+     * verhindern kann; Rückfragen und Rechnerdialoge bleiben bis zum Ende ihrer Stimme angemeldet. Nur unter synchronized(wartend) anfassen.
+     */
+    private val wartend = HashMap<String, Vorlesung>()
 
     /**
      * Liest im Hintergrund vor, mit Stimme, Tempo und Lautstärke dieser Art; wartet ein laufendes Gespräch ab. Je [schluessel]
      * gilt nur das neueste Vorlesen (eine aktualisierte Losfahr-Meldung ersetzt die alte), verschiedene Meldungen warten nebeneinander.
+     * Beim Zurückkehren ist es schon angemeldet: Eine Antwort gleich danach ([vorlesenAbbrechen]) greift nie ins Leere.
      */
     fun vorlesenSpaeter(context: Context, art: Meldungsart, titel: String, text: String, schluessel: String = "", solange: (() -> Boolean)? = null, ausdruecklich: Boolean = false) {
-        val app = context.applicationContext
-        nebenher.launch { vorlesenWartend(app, art, titel, text, schluessel, solange, ausdruecklich) }
+        nebenher.anmelden(context.applicationContext, art, titel, text, schluessel, solange, ausdruecklich)
     }
 
-    /** Wie [vorlesenSpaeter], aber kehrt erst nach dem Start der Stimme (oder dem Verwerfen) zurück; bleibt dabei abbrechbar. */
-    suspend fun vorlesenWartend(context: Context, art: Meldungsart, titel: String, text: String, schluessel: String = "", solange: (() -> Boolean)? = null, ausdruecklich: Boolean = false) = coroutineScope {
+    /**
+     * Wie [vorlesenSpaeter], kehrt aber erst nach dem Start der Stimme zurück (Rückfrage und Rechnerdialog: nach ihrem Ende) oder nach
+     * dem Verwerfen; bleibt dabei abbrechbar.
+     */
+    suspend fun vorlesenWartend(context: Context, art: Meldungsart, titel: String, text: String, schluessel: String = "", solange: (() -> Boolean)? = null, ausdruecklich: Boolean = false) =
+        coroutineScope { anmelden(context, art, titel, text, schluessel, solange, ausdruecklich).join() }
+
+    private fun CoroutineScope.anmelden(context: Context, art: Meldungsart, titel: String, text: String, schluessel: String, solange: (() -> Boolean)?, ausdruecklich: Boolean): Job {
         val name = "${art.id}:$schluessel"
-        val job = launch(start = CoroutineStart.LAZY) { sprich(context, art, titel, text, solange, ausdruecklich) }
-        wartend.put(name, job)?.cancel()
-        job.invokeOnCompletion { wartend.remove(name, job) }
-        job.start()
-        job.join()
+        lateinit var neu: Vorlesung
+        neu = Vorlesung(launch(start = CoroutineStart.LAZY) {
+            sprich(context, art, titel, text, solange, ausdruecklich) { synchronized(wartend) { neu.spricht = true } }
+        })
+        synchronized(wartend) {
+            val alt = wartend.put(name, neu)
+            // Rechnerdialog: Spricht die ältere Fassung schon, spricht sie zu Ende und die neue folgt ihr ([sprichEinzeln]), statt mitten im
+            // Satz abzubrechen. Eine noch wartende wird wie bei jeder Art sofort ersetzt.
+            if (alt != null && alt.spricht && art === Meldungsarten.RECHNERDIALOG) neu.davor = alt.job
+            else if (alt != null) { neu.davor = alt.davor; alt.davor = null; alt.job.cancel() }
+        }
+        // Mit der neuen ist die ältere Fassung überholt, auch wenn sie nur noch wegen einer offenen Rückfrage steht.
+        neu.job.invokeOnCompletion { synchronized(wartend) { if (wartend[name] === neu) wartend.remove(name); neu.davor }?.cancel() }
+        neu.job.start()
+        return neu.job
     }
 
-    /** Noch nicht gesprochenes Vorlesen dieser Art verwerfen (etwa nach „Heute still“); mit [schluessel] nur das einer Meldung. */
-    /** Wartet für diese Meldung noch ein Vorlesen (es hat noch nicht begonnen oder spricht gerade)? */
-    fun vorlesenWartet(art: Meldungsart, schluessel: String): Boolean = wartend.containsKey("${art.id}:$schluessel")
+    /** Wartet für diese Meldung noch ein Vorlesen, dessen Stimme nicht begonnen hat? Eine laufende Ansage zählt nicht mehr dazu. */
+    fun vorlesenWartet(art: Meldungsart, schluessel: String): Boolean = synchronized(wartend) { wartend["${art.id}:$schluessel"]?.spricht == false }
 
+    /**
+     * Vorlesen dieser Art verwerfen (etwa nach „Heute still“); mit [schluessel] nur das einer Meldung. Rückfragen und Rechnerdialoge
+     * verstummen auch mitten im Satz, bei den anderen Arten nur, was noch nicht begonnen hat.
+     */
     fun vorlesenAbbrechen(art: Meldungsart, schluessel: String? = null) {
-        wartend.keys.filter { if (schluessel == null) it.startsWith("${art.id}:") else it == "${art.id}:$schluessel" }.forEach { wartend.remove(it)?.cancel() }
+        val weg = synchronized(wartend) {
+            wartend.keys.filter { if (schluessel == null) it.startsWith("${art.id}:") else it == "${art.id}:$schluessel" }
+                .mapNotNull { wartend.remove(it) }.flatMap { listOfNotNull(it.job, it.davor) }
+        }
+        // Je Meldung erst die wartende, dann die sprechende Fassung: Sonst rückte die wartende noch kurz nach.
+        weg.forEach { it.cancel() }
     }
 
     /**
      * Wartet ein Gespräch (und [solange], etwa einen klingelnden Wecker) ab und spricht dann. Der Live-Sprachmodus hat Vorrang:
      * höchstens 15 Minuten warten (dringend 90 Sekunden), dann verwerfen. Danach gilt der Stand von dann: ausgeschaltet,
      * Vorlesen abgewählt oder inzwischen Ruhezeit heißt still. [ausdruecklich] = Frank hat das Vorlesen eigens verlangt.
+     * [beginnt] kommt unmittelbar vor dem Start der Stimme.
      */
-    private suspend fun sprich(context: Context, art: Meldungsart, titel: String, text: String, solange: (() -> Boolean)?, ausdruecklich: Boolean) {
+    private suspend fun sprich(context: Context, art: Meldungsart, titel: String, text: String, solange: (() -> Boolean)?, ausdruecklich: Boolean, beginnt: () -> Unit) {
         // Franks Vorgabe vom 24.10.2026: Jede Rückfrage wird einzeln angesagt, auch bei gleichem Wortlaut aus einer anderen
         // Session. Die nächste wartet, bis die vorige gesprochen ist; ihr Start schnitt sonst die laufende mitten im Satz ab.
         // Ausnahme (21.11.2026): Code-Review-Fragen, solange die vorige noch offen ist, siehe ReviewAnsage in ProgrammierFaehigkeit.kt.
-        if (art === Meldungsarten.RUECKFRAGE) rueckfrageReihe.withLock { sprichEinzeln(context, art, titel, text, solange, ausdruecklich, warten = true) }
+        if (art === Meldungsarten.RUECKFRAGE) rueckfrageReihe.withLock { sprichEinzeln(context, art, titel, text, solange, ausdruecklich, warten = true, beginnt) }
         // Rechnerdialog: bis zum Ende der Stimme warten, damit Franks Ja oder Nein auch die schon laufende Ansage abbricht (vorlesenAbbrechen).
-        else sprichEinzeln(context, art, titel, text, solange, ausdruecklich, warten = art === Meldungsarten.RECHNERDIALOG)
+        else sprichEinzeln(context, art, titel, text, solange, ausdruecklich, warten = art === Meldungsarten.RECHNERDIALOG, beginnt)
     }
 
     private val rueckfrageReihe = kotlinx.coroutines.sync.Mutex()
+    /** Diese laufenden Ansagen schneidet ein Rechnerdialog nicht ab, denn wiederholt würden sie nicht: Er wartet ihr Ende ab. */
+    private val rechnerdialogNach = listOf(Meldungsarten.RUECKFRAGE.id, Meldungsarten.RECHNERDIALOG.id)
 
-    private suspend fun sprichEinzeln(context: Context, art: Meldungsart, titel: String, text: String, solange: (() -> Boolean)?, ausdruecklich: Boolean, warten: Boolean) {
+    private suspend fun sprichEinzeln(context: Context, art: Meldungsart, titel: String, text: String, solange: (() -> Boolean)?, ausdruecklich: Boolean, warten: Boolean, beginnt: () -> Unit) {
         // Erst den Weckton zu Ende klingeln lassen (er endet selbst, spätestens nach seiner Höchstdauer), dann das Gespräch abwarten.
         if (solange != null) withTimeoutOrNull(WECKTON_HOECHSTENS_MS + 5_000L) { while (solange()) delay(500L) }
-        // Während einer Sprachaufnahme nichts vorlesen, sonst landet die Ansage in Franks Mitschrift. Ohne Zeitgrenze: Ein Diktat
-        // darf lange laufen; eine inzwischen erledigte Rückfrage bricht ihre Ansage selbst ab.
-        while (GespraechsFokus.aufnahme) delay(1_000L)
-        val frei = withTimeoutOrNull(if (art.dringend) 90_000L else 15 * 60_000L) {
-            // Steht das Vorlesen wegen einer Rückfrage (auch eine Antwort im Gesprächsmodus), kommt ihre Ansage sofort. Im Live-Gespräch steht es nie.
-            val rueckfrage = art === Meldungsarten.RUECKFRAGE
-            while (GespraechsFokus.stilleHinweise && !(rueckfrage && de.frank.jarvis.speech.Vorleser.aktuell()?.unterbrochen == true))
-                delay(if (rueckfrage) 250L else 2_000L)
-            true
+        while (true) {
+            // Während einer Sprachaufnahme nichts vorlesen, sonst landet die Ansage in Franks Mitschrift. Ohne Zeitgrenze: Ein Diktat
+            // darf lange laufen; eine inzwischen erledigte Rückfrage bricht ihre Ansage selbst ab.
+            while (GespraechsFokus.aufnahme) delay(1_000L)
+            val frei = withTimeoutOrNull(if (art.dringend) 90_000L else 15 * 60_000L) {
+                // Steht das Vorlesen wegen einer Rückfrage (auch eine Antwort im Gesprächsmodus), kommt ihre Ansage sofort. Im Live-Gespräch steht es nie.
+                val rueckfrage = art === Meldungsarten.RUECKFRAGE
+                while (GespraechsFokus.stilleHinweise && !(rueckfrage && de.frank.jarvis.speech.Vorleser.aktuell()?.unterbrochen == true))
+                    delay(if (rueckfrage) 250L else 2_000L)
+                true
+            }
+            if (frei != true) return
+            val p = profil(context, art)
+            if (!ausdruecklich && (!an(context, art) || inRuhe(context, art) || (art.vorlesen && !p.vorlesen))) return
+            if (!warten) {
+                beginnt()
+                Ansage.sprich(context, art.id, titel, text, p.lautstaerke, p.stimmWahl)
+                return
+            }
+            // Eine Rückfrage hat Vorrang vor einem Rechnerdialog, auch wenn ihre Ansage gerade erst an die Reihe kommt.
+            val rechnerdialog = art === Meldungsarten.RECHNERDIALOG
+            if (rechnerdialog && rueckfrageReihe.isLocked) { rueckfrageReihe.withLock { }; continue }
+            if (Ansage.sprichUndWarte(context, art.id, titel, text, p.lautstaerke, p.stimmWahl, if (rechnerdialog) rechnerdialogNach else emptyList(), beginnt)) return
+            // Es sprach erst noch eine Ansage, die diese nicht abschneiden darf (Rückfrage, anderer Rechner, ältere Fassung). Inzwischen kann ein
+            // Gespräch oder eine Aufnahme begonnen haben oder die Meldung abgeschaltet sein, darum alles neu prüfen. Der kurze Atem lässt eine
+            // Rückfrage vor, die die laufende Ansage gerade erst angehalten hat.
+            delay(1_000L)
         }
-        if (frei != true) return
-        val p = profil(context, art)
-        if (!ausdruecklich && (!an(context, art) || inRuhe(context, art) || (art.vorlesen && !p.vorlesen))) return
-        if (warten) Ansage.sprichUndWarte(context, art.id, titel, text, p.lautstaerke, p.stimmWahl)
-        else Ansage.sprich(context, art.id, titel, text, p.lautstaerke, p.stimmWahl)
     }
 
     /** Probe aus den Einstellungen: zeigt (und liest) eine Beispielmeldung mit den aktuellen Einstellungen. */

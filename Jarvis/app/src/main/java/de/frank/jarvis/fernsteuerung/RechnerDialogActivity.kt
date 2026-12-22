@@ -50,7 +50,8 @@ import kotlinx.coroutines.launch
  * Vollbild der Rechnerdialoge (auch über dem Sperrbildschirm): je Rechner mit offenen Dialogen eine Karte mit Programm, Grund,
  * Hinweisen zu geschützten Abfragen und den Knöpfen Ja und Nein. Ja verlangt bei gesperrtem Handy erst das Entsperren
  * (Android fragt selbst, Jarvis hebt die Sperre nie auf) und öffnet dann die bestehende Fernwartung zu genau diesem Rechner,
- * wenn er gerade antwortet; sonst sagt es das. Nein schließt nur die Rückfrage. Sind keine Dialoge mehr offen, schließt das Fenster sich.
+ * wenn er gerade antwortet; sonst sagt es das. Nein schließt nur die Rückfrage und nimmt auch ein Ja zurück, das noch prüft. Sind keine
+ * Dialoge mehr offen, schließt das Fenster sich. Falten und Drehen bauen es nicht neu auf (Manifest), sonst ginge ein laufendes Ja verloren.
  */
 class RechnerDialogActivity : ComponentActivity() {
     private var verbindet by mutableStateOf<Fernziel?>(null)
@@ -59,6 +60,8 @@ class RechnerDialogActivity : ComponentActivity() {
     private var geladen by mutableStateOf(RechnerDialoge.lage.value.isNotEmpty())
     /** „Ja, Fernwartung“ aus der Benachrichtigung: erst in onResume ausführen, vorher scheitert das Entsperren (Fenster noch unsichtbar). */
     private var ausstehendJa: Fernziel? = null
+    /** Rechner des gerade laufenden Ja: Solange kommen weitere Dialoge dort still ([RechnerDialoge.jaUnterwegs]). */
+    private var jaZiel: Fernziel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +85,12 @@ class RechnerDialogActivity : ComponentActivity() {
         ausstehendJa?.let { ausstehendJa = null; ja(it) }
     }
 
+    /** Fenster verlassen oder von der Fernwartung abgelöst (sie merkt sich ab da selbst, dass sie vorn ist). */
+    override fun onStop() {
+        super.onStop()
+        jaVorbei()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -96,33 +105,63 @@ class RechnerDialogActivity : ComponentActivity() {
     }
 
     private fun ja(ziel: Fernziel) {
-        // Schon beim Tippen still, nicht erst nach dem Entsperren und der Prüfung, ob der Rechner antwortet.
+        // Schon beim Tippen still, hier und am anderen Gerät, nicht erst nach dem Entsperren und der Prüfung, ob der Rechner antwortet. Nur „Ja,
+        // Fernwartung“ in der Benachrichtigung kommt bei gesperrtem Gerät später hier an: Android verlangt dort das Entsperren vor dem Öffnen.
         RechnerDialoge.verstummen(ziel)
-        if (verbindet != null) return
+        RechnerDialoge.andereVerstummen(this, ziel)
+        verbindet?.let { laufend ->
+            if (laufend != ziel) hinweis("Jarvis verbindet gerade mit ${laufend.dativ}. Die Rückfrage zum ${RechnerDialoge.rechnerWort(ziel)} bleibt offen.")
+            return
+        }
+        jaBeginnt(ziel)
+        val gefragt = RechnerDialoge.offeneIds(ziel)
         val km = getSystemService(KeyguardManager::class.java)
         if (km.isKeyguardLocked) {
             km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() { oeffnen(ziel) }
-                override fun onDismissCancelled() { hinweis("Zum Öffnen der Fernwartung bitte das Handy entsperren.") }
-                override fun onDismissError() { hinweis("Zum Öffnen der Fernwartung bitte das Handy entsperren.") }
+                override fun onDismissSucceeded() { oeffnen(ziel, gefragt) }
+                override fun onDismissCancelled() { gesperrt() }
+                override fun onDismissError() { gesperrt() }
+                private fun gesperrt() { jaVorbei(); hinweis("Zum Öffnen der Fernwartung bitte das Handy entsperren.") }
             })
-        } else oeffnen(ziel)
+        } else oeffnen(ziel, gefragt)
     }
 
-    /** Wie der seitliche Fernwartungsknopf: nur zu einem Rechner, der gerade wirklich antwortet, nie blind. */
-    private fun oeffnen(ziel: Fernziel) {
+    private fun jaBeginnt(ziel: Fernziel) { jaZiel = ziel; RechnerDialoge.jaUnterwegs = ziel }
+
+    private fun jaVorbei() {
+        if (RechnerDialoge.jaUnterwegs == jaZiel) RechnerDialoge.jaUnterwegs = null
+        jaZiel = null
+    }
+
+    /** Nein gilt auch, während ein Ja noch prüft, ob der Rechner antwortet: Sonst öffnete sich die Fernwartung trotzdem. */
+    private fun nein(l: RechnerLage) {
+        if (verbindet == l.ziel) { start?.cancel(); verbindet = null; jaVorbei() }
+        RechnerDialoge.antworten(this, l.ziel, "nein", l.offen.map { it.id }.toSet())
+    }
+
+    /**
+     * Wie der seitliche Fernwartungsknopf: nur zu einem Rechner, der gerade wirklich antwortet, nie blind. [gefragt]: die Dialoge, zu
+     * denen Frank Ja gesagt hat; antwortet er bis zum Verbinden woanders doch mit Nein, bleibt die Fernwartung zu.
+     */
+    private fun oeffnen(ziel: Fernziel, gefragt: Set<String>) {
         verbindet = ziel
+        jaBeginnt(ziel)
         start?.cancel()
         start = lifecycleScope.launch {
             if (!geladen) { RechnerDialoge.laden(this@RechnerDialogActivity); geladen = true }
+            val ids = gefragt.ifEmpty { RechnerDialoge.offeneIds(ziel) }
             val da = RechnerStatus.schnell()
             verbindet = null
+            if (RechnerDialoge.verneint(ziel, ids)) { jaVorbei(); return@launch }
             if (ziel in da) {
                 RechnerDialoge.antworten(this@RechnerDialogActivity, ziel, "ja")
                 // In die normale Jarvis-Aufgabe: Dieses Fenster hat eine eigene, die nicht in den letzten Apps steht.
                 Fernwartung.oeffnen(this@RechnerDialogActivity, ziel, neueAufgabe = true)
                 finish()
-            } else hinweis("${ziel.nominativ} ist für die Fernwartung gerade nicht erreichbar. Die Rückfrage bleibt offen.")
+            } else {
+                jaVorbei()
+                hinweis("${ziel.nominativ} ist für die Fernwartung gerade nicht erreichbar. Die Rückfrage bleibt offen.")
+            }
         }
     }
 
@@ -160,7 +199,7 @@ class RechnerDialogActivity : ComponentActivity() {
                 color = f.textLeise, fontSize = 13.sp)
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton({ RechnerDialoge.antworten(this@RechnerDialogActivity, l.ziel, "nein") }, Modifier.weight(1f).height(56.dp)) {
+                OutlinedButton({ nein(l) }, Modifier.weight(1f).height(56.dp)) {
                     Text("Nein", fontSize = 18.sp, color = f.text)
                 }
                 Button({ ja(l.ziel) }, Modifier.weight(1f).height(56.dp), enabled = verbindet == null,
@@ -175,5 +214,7 @@ class RechnerDialogActivity : ComponentActivity() {
     companion object {
         const val EXTRA_ZIEL = "rechner_ziel"
         const val EXTRA_WAHL = "rechner_wahl"
+        /** Kennungen der Dialoge, die die Benachrichtigung zeigt: „Nein“ gilt genau für sie. */
+        const val EXTRA_IDS = "rechner_dialoge"
     }
 }

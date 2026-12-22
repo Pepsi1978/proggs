@@ -119,6 +119,12 @@ class Vorleser(
     private class Danach(val quelle: String, val titel: String, val text: String)
     private val nachDemHalt = ArrayDeque<Danach>()
 
+    /** Quelle einer stehenden Ansage, die inzwischen erledigt ist ([beende]): Nach dem Halt endet sie, statt weiterzusprechen. Nur auf dem Hauptfaden. */
+    private var verworfen: String? = null
+
+    /** Der Lauf des zuletzt begonnenen Vorlesens; wer ihn sich merkt, erkennt sein wirkliches Ende, auch wenn der Stand schon etwas Angehängtem gehört ([sprichDanach]). */
+    val lauf: Job? get() = laufenderJob
+
     /**
      * Kurzes holt den Tonfokus nur vorübergehend: Musik anderer Apps pausiert und läuft danach von selbst weiter.
      * Gesprächsantworten exklusiv (keine Hinweistöne währenddessen), lange Ablage-Texte dauerhaft.
@@ -627,7 +633,8 @@ class Vorleser(
     fun weiter() {
         if (!pausiert && !unterbrochen) return
         haltLeeren()
-        if (unterbrochen) pausiert = false else tonFortsetzen()
+        if (unterbrochen || verworfen != null) pausiert = false
+        if (!unterbrochen && !verworfenesBeenden()) tonFortsetzen()
     }
 
     private fun tonFortsetzen() {
@@ -706,10 +713,49 @@ class Vorleser(
         }
         if (unterbrochen) letzterHaltEnde = System.currentTimeMillis()
         unterbrochen = false
+        if (verworfenesBeenden()) return
         // Hat Frank selbst pausiert, bleibt es pausiert. Nur ein vom Halt angehaltenes Vorlesen läuft von selbst weiter.
         if (!mussWeiter) return
         if (pausiertDurchFokus) pausiert = true else tonFortsetzen()
         if (!pausiert) Logbuch.sprache("Vorlesen nach Rückfrage fortgesetzt", "absatz=${_stand.value.absatzNummer}/${_stand.value.absaetzeGesamt}")
+    }
+
+    /**
+     * Beendet nur das Vorlesen [quelle] mit seinem [lauf], etwa eine beantwortete Ansage. Unberührt bleibt, was darüber spricht (eine
+     * Rückfrage, eine andere Ansage als Einschub), was nach dem Halt noch kommt und was sich dahinter angehängt hat. [stopp] beendet dagegen alles.
+     */
+    fun beende(quelle: String, lauf: Job?) {
+        if (_stand.value.quelle != quelle) {
+            // Der Stand gehört schon einer angehängten Antwort ([fortsetzen]): Nur der eigene Lauf endet, die Antwort folgt sofort.
+            if (lauf != null && lauf in vorgaenger) lauf.cancel()
+            return
+        }
+        verworfen = quelle
+        // Steht es gerade, ist es nicht zu hören: Es endet mit dem Halt, sonst bräche mit ihm auch die Ansage der Rückfrage ab.
+        if (!unterbrochen) verworfenesBeenden()
+    }
+
+    /** Beendet die erledigte Ansage ([beende]), statt sie fortzusetzen; wartende Antworten rücken nach. true = es gab eine. */
+    private fun verworfenesBeenden(): Boolean {
+        val quelle = verworfen ?: return false
+        verworfen = null
+        if (_stand.value.quelle != quelle) return false
+        val danach = nachDemHalt.removeFirstOrNull()
+        if (danach == null) {
+            stopp()
+            return true
+        }
+        laufenderJob?.cancel()
+        // Der Tonfokus ist gerade weg (Telefonat): Die Antwort beginnt angehalten und läuft mit ihm von selbst los.
+        if (pausiertDurchFokus) pausiert = true
+        fortsetzen(danach.quelle, danach.titel, danach.text)
+        return true
+    }
+
+    /** Spricht gerade eine Ansage einer dieser [arten], die eine neue abschneiden würde? Steht sie wegen einer Rückfrage, nicht: Dann läuft die neue als Einschub ([einschieben]). */
+    fun sagtAn(arten: List<String>): Boolean {
+        val stand = _stand.value
+        return !unterbrochen && stand.zustand != VorleseZustand.AUS && arten.any { stand.quelle?.startsWith("$it:") == true }
     }
 
     /** Soll eine Ansage dieser [art] als Einschub laufen? Beim Halt immer; eine Rückfrage-Ansage auch nach aufgehobenem Halt, damit sie das fortgesetzte Vorlesen nicht beendet. */
@@ -803,6 +849,7 @@ class Vorleser(
         laufenderJob?.cancel()
         laufenderJob = null
         pausiert = false
+        verworfen = null
         nachDemHalt.clear()
         einschuebeAbbrechen()
         haltLeeren()

@@ -32,7 +32,8 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
         "Alles, was Frank in der Jarvis-App per Finger tun kann, geht auch per Sprache. Erst die passenden App-Werkzeuge (Aufgaben, Listen, Ablage, Einstellungen …); " +
             "was sie nicht abdecken, machen jarvis_ansicht (Bildschirm öffnen: „zeig mir die Ablage“, „geh in die Einstellungen zu Stimme“), jarvis_gespraeche (Gespräche und Projekte " +
             "umbenennen, markieren, öffnen, löschen), atemuebung (starten, Pause, beenden, Profile), jarvis_reihenfolge (Karten, Listen, Prompts, Profile umsortieren), " +
-            "jarvis_wartung (Tagesauswertung jetzt, Lernlauf, Funktionsübersicht, Logbuch, Abmelden, Stimmprofil, Offline-Modell, Sicherung, Probe) und geraete_aktion " +
+            "jarvis_wartung (Tagesauswertung jetzt, Lernlauf, Funktionsübersicht, Logbuch, Abmelden, Stimmprofil, Offline-Modell, Sicherung, Probe), fernwartungsfrage " +
+            "(Ja oder Nein, wenn auf einem Rechner ein Fenster auf Frank wartet) und geraete_aktion " +
             "(Wecklicht testen, Timer schlummern, Raumklima jetzt messen, Mac-Updates, CLI aufräumen). Frank spricht frei: ordne seinen Wunsch selbst zu, ohne feste Befehle zu verlangen."
 
     override fun stoerung(): String? = null
@@ -172,6 +173,21 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             },
         ) { a -> wartung(a) },
         Werkzeug(
+            name = "fernwartungsfrage",
+            titel = "Fernwartungsfrage beantworten",
+            beschreibung = "Jarvis: die Rückfrage „Bestätigung am Rechner“ (auf Mac, HP-Laptop, Power-PC, ROG Strix oder Hostinger-Server wartet ein Fenster auf Frank). aktion: lesen (was gerade offen ist), " +
+                "ja (öffnet auf diesem Gerät die Fernwartung zu diesem Rechner, das Fenster dort bestätigt Frank selbst), nein (schließt nur die Rückfrage, am Rechner ändert sich nichts). " +
+                "ja und nein nur, wenn Frank es gerade zu dieser Frage sagt; rechner nur, wenn mehrere warten. " +
+                "Beispiele: „Ja, starte die Fernwartung“ → ja. „Nein, jetzt nicht“ auf diese Frage → nein. „Was wartet gerade am Mac?“ → lesen.",
+            schema = schema(
+                "aktion" to text("Was geschehen soll.", listOf("lesen", "ja", "nein")),
+                "rechner" to text("Welcher Rechner, nur bei mehreren offenen Rückfragen.", de.frank.jarvis.fernsteuerung.Fernziel.entries.map { it.name.lowercase(Locale.ROOT) }),
+                pflicht = listOf("aktion"),
+            ),
+            nurLesen = false,
+            taetigkeit = "kümmert sich um die Fernwartungsfrage",
+        ) { a -> fernwartungsfrage(a) },
+        Werkzeug(
             name = "geraete_aktion",
             titel = "Handgriffe an Geräten",
             beschreibung = "Jarvis: Knöpfe der Startkarten. aktion: wecklicht_testen (Schlafzimmerlampe, eine Minute Sonnenaufgang), wecklicht_abbrechen, timer_schlummern, " +
@@ -250,6 +266,29 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         }.onFailure { return false }
         return withTimeoutOrNull(4_000) { MainActivity.sichtbarFluss.first { it } } != null
+    }
+
+    // ---- Fernwartungsfrage ----
+
+    /** Dieselben Wege wie Ja und Nein im Vollbild und in der Benachrichtigung ([de.frank.jarvis.fernsteuerung.RechnerDialoge]). */
+    private suspend fun fernwartungsfrage(a: JSONObject): Ergebnis {
+        val dialoge = de.frank.jarvis.fernsteuerung.RechnerDialoge
+        if (dialoge.lage.value.isEmpty()) dialoge.laden(app)
+        val offen = dialoge.lage.value.values.filter { it.offen.isNotEmpty() }.sortedBy { it.ziel.ordinal }
+        if (offen.isEmpty()) return Ergebnis("Gerade wartet auf keinem Rechner ein Fenster auf eine Bestätigung.")
+        val aktion = a.optString("aktion")
+        if (aktion == "lesen") return Ergebnis(offen.joinToString("\n") { l -> (dialoge.unklarSatz(l)?.let { "$it " }.orEmpty()) + dialoge.satz(l) })
+        if (aktion != "ja" && aktion != "nein") return Ergebnis("Unbekannte Aktion „$aktion“.", fehler = true)
+        val namen = offen.joinToString(", ") { dialoge.rechnerWort(it.ziel) }
+        val l = if (a.gesetzt("rechner")) offen.firstOrNull { it.ziel.name.equals(a.optString("rechner"), true) } ?: return Ergebnis("An diesem Rechner wartet gerade nichts. Offen: $namen.", fehler = true)
+            else offen.singleOrNull() ?: return Ergebnis("Mehrere Rechner warten: $namen. Frag Frank, welchen er meint.", fehler = true)
+        val wort = dialoge.rechnerWort(l.ziel)
+        if (aktion == "nein") {
+            dialoge.antworten(app, l.ziel, "nein", l.offen.map { it.id }.toSet())
+            return Ergebnis("Die Rückfrage zum $wort ist geschlossen, am Rechner selbst ändert sich nichts. Bestätige kurz.")
+        }
+        return if (dialoge.jaOeffnen(app, l.ziel)) Ergebnis("Jarvis prüft jetzt, ob der $wort antwortet, und öffnet dann die Fernwartung; bei gesperrtem Gerät muss Frank es zuerst entsperren. Bestätige kurz.")
+            else Ergebnis("Jarvis darf sich gerade nicht nach vorn holen („Über anderen Apps einblenden“ fehlt). Frank kann in der Benachrichtigung auf „Ja, Fernwartung“ tippen.", fehler = true)
     }
 
     // ---- Gespräche ----

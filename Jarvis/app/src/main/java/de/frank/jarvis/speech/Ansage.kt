@@ -11,9 +11,11 @@ import de.frank.jarvis.observability.Logbuch
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -93,40 +95,59 @@ object Ansage {
         CoroutineScope(Dispatchers.Main).launch { sprichUndWarte(context, art, titel, text, lautstaerke, wahl) }
     }
 
-    /** Wie [sprich], kehrt aber erst zurück, wenn die Stimme fertig ist (oder ein anderes Vorlesen übernommen hat). */
-    suspend fun sprichUndWarte(context: Context, art: String, titel: String, text: String, lautstaerke: Int, wahl: StimmWahl? = null) {
+    /**
+     * Wie [sprich], kehrt aber erst zurück, wenn die Stimme fertig ist (oder ein anderes Vorlesen übernommen hat). Ein Abbruch des
+     * Aufrufers lässt nur diese Ansage verstummen, nie eine Rückfrage oder Antwort, die gerade darüber spricht oder dahinter wartet.
+     * [nichtUeber]: Arten, deren laufende Ansage diese nicht abschneiden darf. Spricht eine davon, wartet sie nur deren Ende ab und liefert
+     * false: Der Aufrufer prüft neu, ob noch gesprochen werden soll. [beginnt] kommt unmittelbar vor dem Start der Stimme.
+     */
+    suspend fun sprichUndWarte(context: Context, art: String, titel: String, text: String, lautstaerke: Int, wahl: StimmWahl? = null,
+                               nichtUeber: List<String> = emptyList(), beginnt: () -> Unit = {}): Boolean {
         val app = context.applicationContext
-        withContext(Dispatchers.Main) {
+        return withContext(Dispatchers.Main) {
             val wach = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:$art-stimme").apply { setReferenceCounted(false) }
             // Lange Texte (Agenten-Zusammenfassung) brauchen länger als zwei Minuten: Grenze nach der Textlänge, gut 12 Zeichen je Sekunde.
             val hoechstens = (60_000L + text.length * 80L).coerceIn(110_000L, 10 * 60_000L)
             runCatching { wach.acquire(hoechstens + 10_000L) }
             var quelle = ""
+            var lauf: Job? = null
             try {
+                val vorleser = Vorleser.hole(app, SecureSettings(app))
+                if (vorleser.sagtAn(nichtUeber)) {
+                    withTimeoutOrNull(hoechstens) { vorleser.stand.first { !vorleser.sagtAn(nichtUeber) } }
+                    return@withContext false
+                }
+                // Ab hier bis zum Start ohne Unterbrechung auf dem Hauptfaden: Eine zweite wartende Ansage sieht diese schon.
+                beginnt()
                 mitLautstaerke(app, lautstaerke) {
                     try {
-                        val vorleser = Vorleser.hole(app, SecureSettings(app))
                         // Das Vorlesen steht wegen einer Rückfrage: Die Ansage kommt obendrauf und nimmt ihm nicht seine Stelle.
                         if (vorleser.einschieben(art)) withTimeoutOrNull(hoechstens) { vorleser.einschub(text, wahl) }
                         else {
                             // Eigene Quelle je Meldung: Dieselbe Quelle ein zweites Mal würde das Vorlesen anhalten statt starten.
                             quelle = "$art:" + System.currentTimeMillis()
                             vorleser.sprich(quelle, titel, text, wahl = wahl)
+                            lauf = vorleser.lauf
                             // Steht sie wegen einer Rückfrage, bleiben Lautstärke und Wachhaltung bis zu ihrem Ende.
                             val ende = vorleser.warteAufEnde(quelle, hoechstens) { runCatching { wach.acquire(hoechstens + 10_000L) } }
                             // Die Frist darf nicht enden, während die eigene Stimme danach ohne Lautstärkeschutz weiterläuft.
-                            if (ende == null && vorleser.stand.value.quelle == quelle) vorleser.stopp()
+                            if (ende == null) { if (vorleser.stand.value.quelle == quelle) vorleser.stopp() }
+                            // Hat sich eine Antwort angehängt (sprichDanach), gehört ihr schon der Stand, diese Stimme spricht aber noch: bis zu
+                            // ihrem wirklichen Ende warten, sonst erreichte Franks Ja oder Nein sie nicht mehr.
+                            else if (withTimeoutOrNull(hoechstens) { lauf?.join(); true } == null) lauf?.cancel()
                         }
                     } catch (abbruch: kotlinx.coroutines.CancellationException) {
                         // Erst verstummen, dann stellt mitLautstaerke den Tonweg zurück.
-                        runCatching { Vorleser.hole(app, SecureSettings(app)).let { v -> if (quelle.isNotEmpty() && v.stand.value.quelle == quelle) v.stopp() } }
+                        runCatching { vorleser.beende(quelle, lauf) }
                         throw abbruch
                     }
                 }
+                true
             } catch (abbruch: kotlinx.coroutines.CancellationException) {
                 throw abbruch
             } catch (f: Exception) {
                 Log.w(TAG, "Vorlesen nicht möglich", f)
+                true
             } finally {
                 runCatching { if (wach.isHeld) wach.release() }
             }

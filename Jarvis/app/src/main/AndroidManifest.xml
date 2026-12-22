@@ -185,7 +185,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode"
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
-        <!-- Bestätigungsdialoge auf Franks Rechnern (fernsteuerung/RechnerDialoge.kt): Vollbild mit Ja/Nein, auch über dem Sperrbildschirm. -->
+        <!-- Bestätigungsdialoge auf Franks Rechnern (fernsteuerung/RechnerDialoge.kt): Vollbild mit Ja/Nein, auch über dem Sperrbildschirm. Falten/Drehen ohne Neuaufbau. -->
         <activity
             android:name=".fernsteuerung.RechnerDialogActivity"
             android:exported="false"
@@ -194,6 +194,7 @@
             android:taskAffinity="de.frank.jarvis.rechnerdialog"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode"
             android:theme="@style/Theme.Jarvis" />
         <receiver android:name=".fernsteuerung.RechnerDialogEmpfaenger" android:exported="false" />
 

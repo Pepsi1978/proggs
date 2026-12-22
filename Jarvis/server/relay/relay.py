@@ -2708,7 +2708,8 @@ class RechnerDialoge:
     sonst sagte ein Gerät nach einem Funkloch einen längst geschlossenen Dialog an. Bleibt das Lebenszeichen über drei Pulse aus,
     gilt der Rechner als „nicht erreichbar“ (Stand unbekannt, nicht „geschlossen“). POST /geraet/dialog-antwort (Handy, Tablet):
     Frank hat Ja (Fernwartung geöffnet) oder Nein gewählt; das schließt die Rückfrage auf allen Geräten. Der Dialog am Rechner bleibt
-    davon unberührt. Verschwindet ein Dialog am Rechner, fällt auch seine Antwort weg.
+    davon unberührt. Verschwindet ein Dialog am Rechner, fällt auch seine Antwort weg. POST /geraet/dialog-still: Ja ist getippt, die
+    Verbindung aber noch nicht da; die anderen Geräte verstummen, die Rückfrage bleibt offen.
     Nur Auftragsdialoge (Franks Vorgabe vom 16.12.2026): An die Geräte geht ein Dialog nur, wenn er aufging, während auf diesem Rechner
     ein Auftrag von Handy oder Tablet lief (PcBruecke.fern_aktiv); dann bleibt er gemeldet, bis er schließt. Was Frank am Rechner
     selbst öffnet, bleibt still. Der Server hat keinen Platz davor: Seine Dialoge gehen immer durch."""
@@ -2870,6 +2871,20 @@ class RechnerDialoge:
             await self._sichern()
             await self._verteilen()
         return web.json_response({"ok": True, "erledigt": treffer})
+
+    async def still(self, request: web.Request) -> web.Response:
+        """POST /geraet/dialog-still (Handy, Tablet): {"adresse"}. Die anderen Geräte lesen die Rückfrage zu diesem Rechner nicht weiter
+        vor. Ohne Warteschlange: Wer gerade nicht verbunden ist, spricht auch nicht."""
+        if not darf_handy(request):
+            return web.Response(status=404, text="Not found")
+        try:
+            adresse = str(json.loads((await request.read()).decode("utf-8")).get("adresse") or "")
+            if not TUNNEL_ADRESSE.match(adresse):
+                raise ValueError
+        except Exception:
+            return web.Response(status=400, text="ungueltig")
+        await self.relay.an_alle({"signal": "rechnerdialog_still", "adresse": adresse}, ausser=self.relay.geraete.get(geraet_kennung(request)))
+        return web.json_response({"ok": True})
 
     async def holen(self, request: web.Request) -> web.Response:
         """GET /geraet/dialoge (Handy, Tablet): der aktuelle Stand, wie ihn das Signal trägt."""
@@ -3432,6 +3447,7 @@ def app() -> web.Application:
     anwendung.on_startup.append(dialoge.waechter)
     anwendung.router.add_post("/pc/dialoge", dialoge.melden)
     anwendung.router.add_post("/geraet/dialog-antwort", dialoge.antwort)
+    anwendung.router.add_post("/geraet/dialog-still", dialoge.still)
     anwendung.router.add_get("/geraet/dialoge", dialoge.holen)
     anwendung.router.add_post("/switchbot/hook/{geheim}", switchbot.webhook)
     anwendung.router.add_get("/geraet/switchbot-hook", switchbot.hook_adresse)

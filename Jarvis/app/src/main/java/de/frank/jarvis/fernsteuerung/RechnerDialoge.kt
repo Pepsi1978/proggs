@@ -64,11 +64,13 @@ data class RechnerLage(
  * Je Rechner eine Meldung (Meldungsart [Meldungsarten.RECHNERDIALOG]: Ton, Vorlesen, Ruhezeit wie eingestellt) und das Vollbild
  * [RechnerDialogActivity] mit Ja und Nein. Ja öffnet nur die Fernwartung zu diesem Rechner, Nein schließt die Rückfrage; den Dialog am
  * Rechner verändert Jarvis nie. Angesagt wird nur ein neuer Dialog; schon gemeldete (auch nach einem Neustart, [DATEI]) bleiben still.
- * Geschlossene Dialoge nehmen Meldung, Vollbild und noch wartendes Vorlesen sofort zurück. Meldet sich ein Rechner nicht mehr, sagt die
+ * Ist an einem Rechner kein Dialog mehr offen, nimmt das Meldung, Vollbild und wartendes oder laufendes Vorlesen sofort zurück; schließt sich
+ * nur einer von mehreren, spricht eine laufende Ansage zu Ende. Mehrere Rechner werden nacheinander angesagt. Meldet sich ein Rechner nicht mehr, sagt die
  * Meldung das, statt einen Stand zu behaupten. Rechner werden über ihre Tunnel-Adresse dem [Fernziel] zugeordnet, nie über den Namen.
  * Signale kommen parallel an: Ein Stand mit kleinerer „folge“ als der zuletzt verarbeitete wird verworfen. Franks Antworten bleiben in
  * [ANTWORTEN] gesichert und werden bei jedem Stand erneut gesendet, bis der Relay sie trägt; bis dahin gelten sie hier schon.
- * Während die Fernwartung zu genau diesem Rechner vorn ist, und in der Ruhezeit kommt kein Vollbild und keine Ansage.
+ * Während die Fernwartung zu genau diesem Rechner vorn oder nach einem Ja unterwegs ist ([jaUnterwegs]), und in der Ruhezeit kommt kein
+ * Vollbild und keine Ansage.
  */
 object RechnerDialoge {
     val lage = MutableStateFlow<Map<Fernziel, RechnerLage>>(emptyMap())
@@ -78,6 +80,8 @@ object RechnerDialoge {
     @Volatile private var letzteFolge = 0L
     /** Rechner, dessen Fernwartung bzw. Server-Konsole gerade vorn ist (FernsteuerungActivity, ServerKonsoleActivity). */
     @Volatile var fernwartungVorn: Fernziel? = null
+    /** Rechner, zu dem Frank gerade Ja gesagt hat, bis seine Fernwartung vorn ist (Entsperren, Erreichbarkeit prüfen; setzt [RechnerDialogActivity]). */
+    @Volatile var jaUnterwegs: Fernziel? = null
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val NETZ = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     private val sperre = Any()
@@ -163,12 +167,14 @@ object RechnerDialoge {
             Logbuch.netz("Rechnerdialog: ${ziel.name} meldet", offen.joinToString { "${it.programm} [${it.schutz.ifEmpty { "frei" }}]" })
             zeigen(app, l, lautGewuenscht = true)
         } else {
-            // Nur weniger oder unveränderte Dialoge: still aktualisieren. Wartet die Ansage noch, kommt sie mit dem neuen Stand.
+            // Nur weniger oder unveränderte Dialoge: still aktualisieren. Wartet die Ansage noch, kommt sie mit dem neuen Stand; spricht sie
+            // schon, spricht sie zu Ende (je Fenster nur eine Ansage). Ist die Fernwartung zu diesem Rechner schon vorn, entfällt die wartende.
             val schluessel = nummer(ziel).toString()
-            val nachlesen = ids != bisher && Meldungen.vorlesenWartet(Meldungsarten.RECHNERDIALOG, schluessel)
-            if (ids != bisher) Meldungen.vorlesenAbbrechen(Meldungsarten.RECHNERDIALOG, schluessel)
+            if (ids != bisher && Meldungen.vorlesenWartet(Meldungsarten.RECHNERDIALOG, schluessel)) {
+                if (siehtSelbst(ziel)) Meldungen.vorlesenAbbrechen(Meldungsarten.RECHNERDIALOG, schluessel)
+                else Meldungen.vorlesenSpaeter(app, Meldungsarten.RECHNERDIALOG, "Bestätigung am ${rechnerWort(ziel)}", satz(l), schluessel)
+            }
             zeigen(app, l, lautGewuenscht = false)
-            if (nachlesen) Meldungen.vorlesenSpaeter(app, Meldungsarten.RECHNERDIALOG, "Bestätigung am ${rechnerWort(ziel)}", satz(l), schluessel)
         }
         gemeldet[ziel.name] = ids
     }
@@ -178,6 +184,32 @@ object RechnerDialoge {
         Meldungen.vorlesenAbbrechen(Meldungsarten.RECHNERDIALOG, nummer(ziel).toString())
         de.frank.jarvis.meldung.WeckerTon.stopp(nummer(ziel))
     }
+
+    /** Frank hat diesen Rechner in der Fernwartung vor sich oder ist nach einem Ja gerade dorthin unterwegs: Er sieht den Dialog selbst. */
+    private fun siehtSelbst(ziel: Fernziel) = fernwartungVorn == ziel || jaUnterwegs == ziel
+
+    /**
+     * Ja auf diesem Gerät: Das andere liest dieselbe Frage nicht weiter vor. Offen bleibt sie dort, bis die Fernwartung wirklich aufgeht
+     * ([antworten]). Kommt das nicht an, spricht das andere Gerät nur seinen Satz zu Ende; deshalb kein zweiter Versuch und kein Fehler.
+     */
+    fun andereVerstummen(context: Context, ziel: Fernziel) {
+        val app = context.applicationContext
+        bereich.launch {
+            runCatching { senden(Einstellungen.get(app), "dialog-still", JSONObject().put("adresse", ziel.adresse)) }
+                .onFailure { Logbuch.netz("Rechnerdialog: ${ziel.name}, anderes Gerät nicht verstummt", it.message.orEmpty()) }
+        }
+    }
+
+    /** Signal „rechnerdialog_still“: Frank hat am anderen Gerät Ja getippt (siehe [andereVerstummen]). */
+    fun stillVomAnderen(nachricht: JSONObject) {
+        Fernziel.entries.firstOrNull { it.adresse == nachricht.optString("adresse") }?.let { verstummen(it) }
+    }
+
+    /** Kennungen der Dialoge, die an diesem Rechner gerade auf Franks Antwort warten. */
+    fun offeneIds(ziel: Fernziel): Set<String> = lage.value[ziel]?.offen?.map { it.id }.orEmpty().toSet()
+
+    /** Hat Frank einen dieser Dialoge inzwischen mit Nein beantwortet (hier, in der Benachrichtigung oder am anderen Gerät)? */
+    fun verneint(ziel: Fernziel, ids: Set<String>): Boolean = lage.value[ziel]?.dialoge?.any { it.id in ids && it.antwort == "nein" } == true
 
     private fun zuruecknehmen(app: Context, ziel: Fernziel) {
         verstummen(ziel)
@@ -217,8 +249,8 @@ object RechnerDialoge {
 
     private fun zeigen(app: Context, l: RechnerLage, lautGewuenscht: Boolean) {
         val ziel = l.ziel
-        // Hat Frank diesen Rechner gerade in der Fernwartung vor sich, sieht er den Dialog selbst: nur still melden.
-        val laut = lautGewuenscht && fernwartungVorn != ziel
+        // Sieht Frank den Dialog gleich oder schon selbst, nur still melden.
+        val laut = lautGewuenscht && !siehtSelbst(ziel)
         val nr = nummer(ziel)
         val titel = "Bestätigung am ${rechnerWort(ziel)}"
         val text = (unklarSatz(l)?.let { "$it " }.orEmpty()) + satz(l)
@@ -227,8 +259,8 @@ object RechnerDialoge {
         val tippen = PendingIntent.getActivity(app, nr, vollbild, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val ja = PendingIntent.getActivity(app, nr + 1000, Intent(vollbild).putExtra(RechnerDialogActivity.EXTRA_WAHL, "ja"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val nein = PendingIntent.getBroadcast(app, nr + 2000, Intent(app, RechnerDialogEmpfaenger::class.java).putExtra(RechnerDialogActivity.EXTRA_ZIEL, ziel.name),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val nein = PendingIntent.getBroadcast(app, nr + 2000, Intent(app, RechnerDialogEmpfaenger::class.java).putExtra(RechnerDialogActivity.EXTRA_ZIEL, ziel.name)
+            .putExtra(RechnerDialogActivity.EXTRA_IDS, l.offen.map { it.id }.toTypedArray()), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // Während eines Sprachgesprächs oder einer Aufnahme kein Vollbild: Es nähme der Spracherkennung den Vordergrund. Meldung und Ansage
         // folgen dann den Regeln der Meldungsart (lautlos, Vorlesen wartet das Gespräch ab).
         // In der Ruhezeit (oder abgeschaltet) auch kein Vollbild: Es schaltete nachts den Bildschirm ein.
@@ -251,22 +283,46 @@ object RechnerDialoge {
      * Franks Antwort: „ja“ (Fernwartung geöffnet) oder „nein“. Schließt die Rückfrage sofort hier und über den Relay auch auf dem anderen
      * Gerät; der Dialog am Rechner bleibt unverändert. Die Antwort wird gesichert und bis zum Erfolg erneut gesendet. Fehlt der Stand
      * (Jarvis wurde neu gestartet, die Benachrichtigung stand noch), holt Jarvis ihn zuerst vom Relay.
+     * [gezeigt]: die Dialoge, nach denen Frank gefragt wurde. Ein inzwischen neu aufgegangener bleibt offen und gemeldet, statt ungesehen
+     * mit beantwortet zu werden. null = alle offenen (Ja: Die sieht er gleich selbst in der Fernwartung).
      */
-    fun antworten(context: Context, ziel: Fernziel, wahl: String) {
+    fun antworten(context: Context, ziel: Fernziel, wahl: String, gezeigt: Set<String>? = null) {
         val app = context.applicationContext
         zuruecknehmen(app, ziel)
         bereich.launch {
             if (lage.value[ziel] == null) laden(app)
-            val ids = lage.value[ziel]?.offen?.map { it.id }.orEmpty()
-            if (ids.isEmpty()) return@launch
+            var anzahl = 0
             synchronized(sperre) {
-                lage.update { m -> m[ziel]?.let { l -> m + (ziel to l.copy(dialoge = l.dialoge.map { if (it.id in ids) it.copy(antwort = wahl) else it })) } ?: m }
-                antwortenSchreiben(app, antwortenLesen(app).filter { it.ziel != ziel } + Antwort(ziel, ids, wahl))
-                zuruecknehmen(app, ziel)
+                val offen = offeneIds(ziel)
+                val ids = if (gezeigt == null) offen else offen intersect gezeigt
+                anzahl = ids.size
+                if (ids.isNotEmpty()) {
+                    lage.update { m -> m[ziel]?.let { l -> m + (ziel to l.copy(dialoge = l.dialoge.map { if (it.id in ids) it.copy(antwort = wahl) else it })) } ?: m }
+                    // Eine ältere, noch nicht angekommene Antwort zu anderen Dialogen dieses Rechners bleibt gesichert.
+                    val uebrige = antwortenLesen(app).map { if (it.ziel == ziel) it.copy(ids = it.ids - ids) else it }.filter { it.ids.isNotEmpty() }
+                    antwortenSchreiben(app, uebrige + Antwort(ziel, ids.toList(), wahl))
+                }
+                // Was nicht zur Frage gehörte, bleibt gemeldet; nur wenn nichts mehr offen ist, geht die Meldung ganz weg.
+                val l = lage.value[ziel]
+                if (l == null || l.offen.isEmpty()) zuruecknehmen(app, ziel) else if (ids.isNotEmpty()) zeigen(app, l, lautGewuenscht = false)
             }
-            Logbuch.netz("Rechnerdialog: ${ziel.name} $wahl", "${ids.size} Dialog(e)")
+            if (anzahl == 0) return@launch
+            Logbuch.netz("Rechnerdialog: ${ziel.name} $wahl", "$anzahl Dialog(e)")
             ausstehendSenden(app)
         }
+    }
+
+    /**
+     * „Ja“ per Sprache: derselbe Weg wie „Ja, Fernwartung“ in der Benachrichtigung (Entsperren, prüfen, öffnen). false = Jarvis darf sich
+     * gerade nicht nach vorn holen.
+     */
+    fun jaOeffnen(context: Context, ziel: Fernziel): Boolean {
+        val app = context.applicationContext
+        if (!de.frank.jarvis.Hintergrundstart.darf(app)) return false
+        return runCatching {
+            app.startActivity(Intent(app, RechnerDialogActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(RechnerDialogActivity.EXTRA_ZIEL, ziel.name).putExtra(RechnerDialogActivity.EXTRA_WAHL, "ja"))
+        }.onFailure { Logbuch.fehler("Rechnerdialog: Ja per Sprache", it) }.isSuccess
     }
 
     /** Holt den Stand vom Relay (GET /geraet/dialoge), etwa wenn das Vollbild nach einem Neustart von Jarvis ohne Stand öffnet. */
@@ -293,14 +349,18 @@ object RechnerDialoge {
         if (e.serverToken.isBlank()) return@withLock
         for (a in synchronized(sperre) { antwortenLesen(app) }) {
             val ok = runCatching {
-                val rumpf = JSONObject().put("adresse", a.ziel.adresse).put("ids", JSONArray(a.ids)).put("wahl", a.wahl).toString()
-                    .toRequestBody("application/json; charset=UTF-8".toMediaType())
-                val anfrage = Request.Builder().url("https://${e.serverHost}/geraet/dialog-antwort").header("X-Jarvis-Token", e.serverToken)
-                    .header(Geraet.KOPFZEILE, Geraet.kennung).post(rumpf).build()
-                NETZ.newCall(anfrage).execute().use { check(it.isSuccessful) { "HTTP ${it.code}" } }
+                senden(e, "dialog-antwort", JSONObject().put("adresse", a.ziel.adresse).put("ids", JSONArray(a.ids)).put("wahl", a.wahl))
             }.onFailure { Logbuch.fehler("Rechnerdialog: Antwort an den Server", it) }.isSuccess
             if (ok) synchronized(sperre) { antwortenSchreiben(app, antwortenLesen(app).filter { it != a }) }
         }
+    }
+
+    /** POST an den Relay; wirft, wenn er nicht annimmt. */
+    private fun senden(e: Einstellungen, weg: String, rumpf: JSONObject) {
+        check(e.serverToken.isNotBlank()) { "kein Server-Zugang" }
+        val anfrage = Request.Builder().url("https://${e.serverHost}/geraet/$weg").header("X-Jarvis-Token", e.serverToken)
+            .header(Geraet.KOPFZEILE, Geraet.kennung).post(rumpf.toString().toRequestBody("application/json; charset=UTF-8".toMediaType())).build()
+        NETZ.newCall(anfrage).execute().use { check(it.isSuccessful) { "HTTP ${it.code}" } }
     }
 
     private fun antwortenLesen(app: Context): List<Antwort> = runCatching {
@@ -338,6 +398,6 @@ object RechnerDialoge {
 class RechnerDialogEmpfaenger : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val ziel = Fernziel.entries.firstOrNull { it.name == intent.getStringExtra(RechnerDialogActivity.EXTRA_ZIEL) } ?: return
-        RechnerDialoge.antworten(context, ziel, "nein")
+        RechnerDialoge.antworten(context, ziel, "nein", intent.getStringArrayExtra(RechnerDialogActivity.EXTRA_IDS)?.toSet())
     }
 }

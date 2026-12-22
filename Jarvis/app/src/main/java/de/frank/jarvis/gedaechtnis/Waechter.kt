@@ -148,6 +148,11 @@ object Waechter {
             runCatching { de.frank.jarvis.fernsteuerung.RechnerDialoge.empfangen(app, nachricht) }.onFailure { Logbuch.fehler("Signal Rechnerdialoge", it) }
             return
         }
+        if (art == "rechnerdialog_still") {
+            // Frank hat die Fernwartungsfrage am anderen Gerät mit Ja beantwortet: hier nicht weiter vorlesen.
+            de.frank.jarvis.fernsteuerung.RechnerDialoge.stillVomAnderen(nachricht)
+            return
+        }
         if (art == "agentenkanal") {
             // Post von Jarvis Mac OS, Jarvis Windows HP, Jarvis Windows Power-PC oder Jarvis Windows ROG Strix (Feld geraet): kann beim Neuverbinden wiederkommen, die Fähigkeit erkennt das an der id.
             runCatching {
