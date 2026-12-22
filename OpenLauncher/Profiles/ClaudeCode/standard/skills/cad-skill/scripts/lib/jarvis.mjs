@@ -1,6 +1,6 @@
 // Zugang zu Jarvis (Franks Handy) für den Rückweg des Drucker-Skills: Modell und Maße hinschicken,
 // Werte abgleichen. Jarvis ist ein zustandsloser MCP-Server; jeder Aufruf ist ein einzelner HTTP-POST.
-// Die Adresse enthält einen geheimen Teil und steht deshalb nur in den Konfigurationen der CLIs,
+// Die Adresse enthält einen geheimen Teil und steht deshalb nur in den Konfigurationen der CLIs und in ~/SK,
 // nie im Skill: Sie wird bei jedem Start von dort gelesen und nie ausgegeben.
 import fs from "node:fs";
 import os from "node:os";
@@ -18,7 +18,7 @@ function lies(datei) {
   }
 }
 
-/** Sucht die Adresse des Jarvis-Servers in den Konfigurationen von Claude Code, Codex und OpenCode. */
+/** Sucht die Adresse des Jarvis-Servers in den Konfigurationen von Claude Code, Codex und OpenCode, sonst in ~/SK/Jarvis. */
 export function jarvisAdresse() {
   if (adresse !== undefined) return adresse;
   adresse = null;
@@ -51,7 +51,8 @@ export function jarvisAdresse() {
     const u = text && ausJson(text, ["mcp", "jarvis", "url"]);
     if (u) return (adresse = u);
   }
-  return adresse;
+  // Zentrale Ablage aller Zugänge: Wo Jarvis in den CLIs nur als claude.ai-Konnektor läuft, steht seine Adresse in keiner Konfiguration.
+  return (adresse = gueltig(lies(path.join(HOME, "SK", "Jarvis", "plugin-url.txt"))?.trim().split(/\s/)[0]));
 }
 
 /**
