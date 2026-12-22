@@ -49,7 +49,7 @@ object OpenLauncherEfforts {
             "opencode" -> zen(slug)
             "nvidia" -> nvidia(slug)
             "anthropic" -> anthropic(slug)
-            "kimi-code-plan-global" -> if (slug in setOf("k3.1-pro", "k3.1-pro-highspeed", "k3", "k3-256k", "kimi-for-coding")) listOf("low", "high", "max") else emptyList()
+            "kimi-code-plan-global" -> if (slug in setOf("k3.1-pro", "k3.1-pro-highspeed", "k3.2-flash", "k3", "k3-256k", "kimi-for-coding")) listOf("low", "high", "max") else emptyList()
             "google" -> when {
                 slug.startsWith("gemini-4-argon") -> listOf("medium", "high")
                 slug.startsWith("gemini-4-neon") || slug.startsWith("gemini-helium") || slug.startsWith("gemini-4-hydrogen") -> listOf("low", "medium", "high", "xhigh")

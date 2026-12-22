@@ -71,7 +71,7 @@ enum ProgrammierVorspann {
     static let auftrag = "Übergib bitte folgende Aufgabe an den Programmierer:"
     static let nachtrag = "Nachtrag:"
 
-    /// Die Modelle des Programmierknopfs, wie am Handy (ProgrammiererVorlage.kt), dazu GPT-6.3 Astra und Gemini Helium. `handy` geht an `programmieren`, `mac` an `openlauncher_sitzung`, `clis` sind die wählbaren CLIs.
+    /// Die Modelle des Programmierknopfs, wie am Handy (ProgrammiererVorlage.kt), dazu GPT-6.3 Astra, Kimi K3.2 Flash und Gemini Helium. `handy` geht an `programmieren`, `mac` an `openlauncher_sitzung`, `clis` sind die wählbaren CLIs.
     struct Modell: Identifiable {
         let label: String
         let vorspann: String
@@ -94,6 +94,8 @@ enum ProgrammierVorspann {
                mac: mitStandard(["modell": "gpt-6.3-astra", "anbieter": "openai", "cli": "opencode"]), clis: ["opencode", "codex"]),
         Modell("Kimi K3.1 Pro", handy: mitStandard(["modell": "Kimi K3.1 Pro", "cli": "opencode"]),
                mac: mitStandard(["modell": "k3.1-pro", "anbieter": "kimi-code-plan-global", "cli": "opencode"]), clis: ["opencode", "kimi"]),
+        Modell("Kimi K3.2 Flash", handy: mitStandard(["modell": "Kimi K3.2 Flash", "cli": "opencode"]),
+               mac: mitStandard(["modell": "k3.2-flash", "anbieter": "kimi-code-plan-global", "cli": "opencode"]), clis: ["opencode", "kimi"]),
         Modell("Gemini 4 Neon", handy: mitStandard(["modell": "Gemini 4 Neon", "cli": "antigravity"]),
                mac: mitStandard(["modell": "gemini-4-neon", "anbieter": "google", "cli": "antigravity"]), clis: ["antigravity", "opencode"]),
         Modell("Gemini Helium", handy: mitStandard(["modell": "Gemini Helium", "cli": "antigravity"]),
