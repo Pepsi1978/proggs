@@ -154,8 +154,14 @@ object LoeschSchutz {
         return if (JA_ANTWORT.containsMatchIn(t)) true else null
     }
 
+    /** Wirft eine [Werkzeug.loeschVorschau], wenn das Löschen so gar nicht geht: Dann wird Frank nicht erst gefragt, das Modell bekommt gleich den Grund. */
+    class NichtMoeglich(grund: String) : Exception(grund)
+
     /** Die eigentliche Prüfung vor jedem Werkzeugaufruf eines Modells. */
-    suspend fun pruefe(w: Werkzeug, a: JSONObject, weg: Weg): Entscheidung {
+    suspend fun pruefe(w: Werkzeug, a: JSONObject, weg: Weg): Entscheidung =
+        try { pruefeEinzeln(w, a, weg) } catch (e: NichtMoeglich) { Entscheidung.Halt(Ergebnis("NICHTS AUSGEFÜHRT, Frank nicht fragen: ${e.message}", fehler = true, keineAenderung = true)) }
+
+    private suspend fun pruefeEinzeln(w: Werkzeug, a: JSONObject, weg: Weg): Entscheidung {
         val code = a.optString(FELD).trim().uppercase()
         val sauber = JSONObject(a.toString()).apply { remove(FELD); remove(FRANK_HAT_BESTAETIGT) }
         val was = loescht(w, sauber) ?: return Entscheidung.Frei(sauber)
@@ -171,7 +177,7 @@ object LoeschSchutz {
             return Entscheidung.Halt(Ergebnis("WIEDERHOLUNG ERKANNT: Dieses Löschen ist mit diesem Code schon ausgeführt, es wird nichts ein zweites Mal gelöscht. " +
                 (v.ergebnis?.let { "Ergebnis damals: $it" } ?: "Es läuft womöglich noch; prüfe das Ergebnis mit dem passenden Lese-Werkzeug."), keineAenderung = true))
         }
-        val vorschau = suspend { w.loeschVorschau?.let { v -> runCatching { v(sauber) }.getOrNull() } }
+        val vorschau = suspend { w.loeschVorschau?.let { v -> runCatching { v(sauber) }.getOrElse { if (it is NichtMoeglich) throw it else null } } }
         val lauf = (weg as? Weg.Gespraech)?.lauf
         val gespraech = (weg as? Weg.Gespraech)?.gespraech
         // Die offene Rückfrage: über den Code oder, im eigenen Gespräch, über Werkzeug und Angaben dieser Session.

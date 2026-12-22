@@ -42,6 +42,9 @@ object Cortex {
     /** Der Auftrag war beim Server, die Antwort kam aber nicht: Ob gespeichert wurde, ist offen. */
     class AusgangOffen : IOException("Ausgang offen")
 
+    /** Cortex hat den Auftrag abgelehnt (4xx): Es ist sicher nichts geändert, die Meldung nennt den Grund. */
+    class Abgelehnt(text: String) : IOException(text)
+
     private const val PAUSE_MS = 2 * 60_000L
     private val JSON = "application/json".toMediaType()
     private val client = OkHttpClient.Builder()
@@ -78,7 +81,8 @@ object Cortex {
                     response.use { r ->
                         val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
                         if (r.code == 504) throw AusgangOffen()
-                        if (!r.isSuccessful) throw IOException(j.optString("fehler").ifBlank { j.optString("detail") }.ifBlank { if (r.code == 404) "Der Server kennt diesen Weg noch nicht oder lehnt das Gerät ab" else "Cortex antwortet mit ${r.code}" })
+                        if (!r.isSuccessful) (j.optString("fehler").ifBlank { j.optString("detail") }.ifBlank { if (r.code == 404) "Der Server kennt diesen Weg noch nicht oder lehnt das Gerät ab" else "Cortex antwortet mit ${r.code}" })
+                            .let { throw if (r.code in 400..499) Abgelehnt(it) else IOException(it) }
                         j
                     }
                 }
@@ -162,8 +166,11 @@ object Cortex {
     suspend fun aendere(context: Context, titel: String, alt: String, neu: String, nurPruefen: Boolean = false): Stelle {
         val j = try {
             rufe(anfrage(context, "aendern", JSONObject().put("titel", titel.trim().take(400)).put("alt", alt).put("neu", neu).put("nur_pruefen", nurPruefen)), if (nurPruefen) client else PFLEGE)
-        } catch (e: java.net.SocketTimeoutException) {
-            throw if (e.message?.contains("connect", ignoreCase = true) == true) e else AusgangOffen()
+        } catch (e: IOException) {
+            // Nur bei einer Ablehnung oder ohne Verbindung ist sicher nichts geändert; Serverfehler und Abbrüche danach lassen es offen.
+            val nichtGesendet = e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.NoRouteToHostException || e is javax.net.ssl.SSLHandshakeException ||
+                (e is java.net.SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) == true)
+            throw if (nurPruefen || e is Abgelehnt || nichtGesendet) e else AusgangOffen()
         }
         return Stelle(j.optString("titel"), j.optString("kategorie"), j.optString("vorher"), j.optString("nachher"), j.optBoolean("schon"))
     }
@@ -171,13 +178,7 @@ object Cortex {
     /** Fällt durch die Änderung Text weg, statt nur anders zu lauten? Dann gilt sie als Löschen und braucht Franks Ja ([de.frank.jarvis.faehigkeit.LoeschSchutz]). */
     fun entferntText(alt: String, neu: String): Boolean {
         fun worte(t: String) = t.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
-        val a = worte(alt)
-        val n = worte(neu)
-        if (neu.isBlank()) return true
-        if (n.size >= a.size) return false
-        var i = 0
-        a.forEach { if (i < n.size && it == n[i]) i++ }
-        return i == n.size || n.size * 2 < a.size
+        return neu.isBlank() || worte(neu).size < worte(alt).size
     }
 
     // ---------------------------------------------------------------- Selbstpflege: Gespräche, Fragen, Verlauf

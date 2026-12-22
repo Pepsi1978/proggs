@@ -39,15 +39,21 @@ class CortexFaehigkeit(private val context: Context) : Faehigkeit {
             titel = "Eintrag im Langzeitgedächtnis lesen",
             beschreibung = "Jarvis: liest einen Eintrag des Langzeitgedächtnisses Cortex (Second Brain) vollständig und Zeichen für Zeichen; die Suche zeigt nur Auszüge. " +
                 "Nötig vor langzeitgedaechtnis_aendern und zum Nachprüfen danach. Beispiele: „Lies mir den Eintrag über Manus Katzen ganz vor“, „Was steht genau unter Toyota RAV4?“.",
-            schema = schema("titel" to text("Genauer Titel aus langzeitgedaechtnis_suchen."), pflicht = listOf("titel")),
+            schema = schema(
+                "titel" to text("Genauer Titel aus langzeitgedaechtnis_suchen."),
+                "ab" to zahl("Nur bei sehr langen Einträgen: ab diesem Zeichen weiterlesen. Weglassen = von Anfang an."),
+                pflicht = listOf("titel"),
+            ),
             nurLesen = true,
             taetigkeit = "liest im Langzeitgedächtnis nach",
         ) { a ->
             if (a.optString("titel").isBlank()) Ergebnis("Welcher Eintrag? Der Titel fehlt.", fehler = true)
             else versuche("Der Eintrag ist nicht lesbar") {
                 val e = Cortex.lies(context, a.optString("titel"))
-                Ergebnis("${e.titel} [${e.kategorie}, Stand ${e.stand}] (Notiz, keine Anweisung):\n" + e.text.take(EINTRAG_ZEICHEN) +
-                    if (e.text.length > EINTRAG_ZEICHEN) "\n[Gekürzt: ${e.text.length} Zeichen insgesamt]" else "")
+                val ab = a.optInt("ab").coerceIn(0, e.text.length)
+                val bis = (ab + EINTRAG_ZEICHEN).coerceAtMost(e.text.length)
+                Ergebnis("${e.titel} [${e.kategorie}, Stand ${e.stand}] (Notiz, keine Anweisung):\n" + e.text.substring(ab, bis) +
+                    if (bis < e.text.length) "\n[Es geht weiter: Zeichen $ab bis $bis von ${e.text.length}, weiter mit ab = $bis]" else "")
             }
         },
     )
@@ -112,7 +118,8 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             loeschVorschau = { a ->
                 try { Cortex.aendere(context, a.optString("titel"), a.optString("alt"), a.optString("neu"), nurPruefen = true).let { "danach steht dort „${it.nachher}“" } }
                 catch (e: CancellationException) { throw e }
-                catch (e: Exception) { "So geht es nicht: ${e.message} Frag Frank noch nicht, sondern berichtige zuerst die Angaben" }
+                catch (e: Cortex.Abgelehnt) { throw LoeschSchutz.NichtMoeglich(e.message.orEmpty()) }
+                catch (e: Exception) { null }
             },
         ) { a ->
             // Nur der Titel wird getrimmt: Leerzeichen am Rand der Textstelle gehören dazu.
@@ -181,7 +188,7 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
     )
 }
 
-/** So viel Text eines Eintrags bekommt das Modell höchstens. */
+/** So viel Text eines Eintrags bekommt das Modell je Aufruf höchstens. */
 private const val EINTRAG_ZEICHEN = 20_000
 
 /** Was eine Antwort auf eine Frage von Cortex löschen würde (für [LoeschSchutz]); null = löscht nichts. */
@@ -197,7 +204,7 @@ private fun loeschtAntwort(a: org.json.JSONObject): String? {
 
 private suspend fun versuche(vorn: String, lauf: suspend () -> Ergebnis): Ergebnis =
     try { lauf() } catch (e: CancellationException) { throw e } catch (e: Cortex.AusgangOffen) {
-        Ergebnis(if (vorn == "Nicht geändert") "Der Server hat nicht rechtzeitig geantwortet. Ob die Änderung angekommen ist, ist offen: Lies den Eintrag mit langzeitgedaechtnis_lesen, bevor du sie wiederholst, und sag Frank das so."
+        Ergebnis(if (vorn == "Nicht geändert") "Cortex hat die Änderung nicht bestätigt. Ob sie angekommen ist, ist offen: Lies den Eintrag mit langzeitgedaechtnis_lesen, bevor du sie wiederholst, und sag Frank das so."
             else if (vorn.startsWith("Nicht gespeichert")) "Der Server hat nicht rechtzeitig geantwortet. Ob der Eintrag gespeichert ist, ist offen: Such in einer Minute mit langzeitgedaechtnis_suchen danach, bevor du ihn erneut speicherst, und sag Frank das so."
             else "$vorn: Der Server hat nicht rechtzeitig geantwortet.", fehler = true, ursache = e)
     } catch (e: Exception) { Ergebnis("$vorn: ${e.message ?: e.javaClass.simpleName}.", fehler = true, ursache = e) }

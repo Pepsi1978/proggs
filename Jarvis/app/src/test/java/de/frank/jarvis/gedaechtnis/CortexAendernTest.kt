@@ -10,6 +10,8 @@ class CortexAendernTest {
         assertTrue(Cortex.entferntText(" (ausdrücklich L-I-L-L-Y geschrieben)", ""))
         assertTrue(Cortex.entferntText("Lilly (ausdrücklich so geschrieben) ist", "Lilly ist"))
         assertTrue(Cortex.entferntText("Frank mag keinen Kaffee", "Frank mag Kaffee"))
+        assertTrue(Cortex.entferntText("Lilly ist orange-weiß und schläft gern im Bett", "Lilly ist rot-weiß und schläft"))
+        assertTrue(Cortex.entferntText("5 mg Ramipril, morgens, und verträgt es gut", "10 mg Ramipril morgens"))
         assertTrue(Cortex.entferntText("Eine lange Stelle mit vielen Angaben über Vermieter und Adresse", "Etwas anderes"))
     }
 
