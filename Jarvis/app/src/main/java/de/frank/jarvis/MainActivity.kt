@@ -212,7 +212,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) rueckfragePruefen(intent)
         if (savedInstanceState == null) erinnerungPruefen(intent)
         if (savedInstanceState == null) biomarkerPruefen(intent)
-        if (savedInstanceState == null) listePruefen(intent)
+        if (savedInstanceState == null) { listePruefen(intent); druckerTeilPruefen(intent) }
         // Auch nach einem Neuaufbau aus gesichertem Zustand: Die Kennung sorgt dafür, dass derselbe Tipp nur einmal vorbereitet wird.
         fehlerAuftragPruefen(intent)
     }
@@ -225,6 +225,7 @@ class MainActivity : FragmentActivity() {
         erinnerungPruefen(intent)
         biomarkerPruefen(intent)
         listePruefen(intent)
+        druckerTeilPruefen(intent)
         fehlerAuftragPruefen(intent)
     }
 
@@ -248,6 +249,14 @@ class MainActivity : FragmentActivity() {
         intent.removeExtra(de.frank.jarvis.listen.ListenWidget.EXTRA_OEFFNEN)
         intent.removeExtra(de.frank.jarvis.listen.ListenWidget.EXTRA_NEU)
         de.frank.jarvis.ui.ListenAnsicht.oeffnen(liste, neu)
+    }
+
+    /** Tipp auf „3D-Modell da“: gleich dieses Teil im Drucker-Skill öffnen (nur, wenn es das Teil noch gibt). */
+    private fun druckerTeilPruefen(intent: Intent?) {
+        val id = intent?.getStringExtra(de.frank.jarvis.cad.CadAnsicht.EXTRA_TEIL) ?: return
+        intent.removeExtra(de.frank.jarvis.cad.CadAnsicht.EXTRA_TEIL)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 || !Regex("[A-Za-z0-9]{6,40}").matches(id)) return
+        if (de.frank.jarvis.cad.CadSpeicher.ordner(this, id).isDirectory) de.frank.jarvis.cad.CadAnsicht.zeigen(id)
     }
 
     /** Tipp auf die Biomarker-Meldung (etwa „Whoop neu anmelden“): den Biomarker-Bereich öffnen. */

@@ -275,11 +275,12 @@ object Meldungen {
         return id
     }
 
-    fun ereignis(context: Context, art: Meldungsart, nummer: Int, titel: String, text: String, vorlesen: Boolean = true) {
+    /** [ziel] ergänzt den Intent des Antippens, etwa welches Teil sich öffnen soll; ohne öffnet sich nur Jarvis. */
+    fun ereignis(context: Context, art: Meldungsart, nummer: Int, titel: String, text: String, vorlesen: Boolean = true, ziel: Intent.() -> Unit = {}) {
         val app = context.applicationContext
         val b = NotificationCompat.Builder(app, normalerKanal(app, art)).setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle(titel).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(app, nummer, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setContentIntent(PendingIntent.getActivity(app, nummer, Intent(app, MainActivity::class.java).apply(ziel), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         zeige(app, art, nummer, b, titel, if (art.formFest || !vorlesen) null else text)
     }
 

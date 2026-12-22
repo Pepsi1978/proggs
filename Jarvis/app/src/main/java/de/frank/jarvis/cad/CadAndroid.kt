@@ -41,6 +41,9 @@ object CadAnsicht {
     var startFotos: List<Uri> = emptyList()
 
     fun oeffnen(fotos: List<Uri> = emptyList()) { startFotos = fotos; entwurfId = null; offen = true }
+    /** Zusatz am Intent der Meldung „3D-Modell da“: das Teil, das sich beim Antippen öffnet. */
+    const val EXTRA_TEIL = "drucker_teil"
+    fun zeigen(id: String) { startFotos = emptyList(); entwurfId = id; offen = true }
     fun schliessen() { offen = false; entwurfId = null; startFotos = emptyList() }
 }
 

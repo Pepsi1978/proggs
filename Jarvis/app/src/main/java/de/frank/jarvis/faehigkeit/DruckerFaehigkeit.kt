@@ -323,11 +323,12 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         // Alte Modelldateien aufräumen (nur die aktuelle bleibt).
         if (datei != null) ordner.listFiles()?.filter { it.isFile && it.name != neu.modell?.datei }?.forEach { it.delete() }
         CadAuswertung.geaendert()
-        // Ein neues oder geändertes Modell meldet sich von selbst (außer Frank sieht das Teil gerade an).
-        if (datei != null && !(de.frank.jarvis.cad.CadAnsicht.offen && de.frank.jarvis.cad.CadAnsicht.entwurfId == neu.id)) runCatching {
+        // Ein neues Modell meldet sich von selbst (außer Frank sieht das Teil gerade an). Rechnet der CAD Skill es nach jedem Maß neu,
+        // bleibt es still: Erst nach zehn Minuten Ruhe gilt ein geändertes Modell wieder als Neuigkeit.
+        if (datei != null && jetzt - (e.modell?.zeit ?: 0) > 10 * 60_000L && !(de.frank.jarvis.cad.CadAnsicht.offen && de.frank.jarvis.cad.CadAnsicht.entwurfId == neu.id)) runCatching {
             val offen = neu.masse.filter { it.wert == null && !it.berechnet }.map { it.buchstabe }
             de.frank.jarvis.meldung.Meldungen.ereignis(context, de.frank.jarvis.meldung.Meldungsarten.ABLAGE, 0x44520000 or (neu.id.hashCode() and 0xFFFF),
-                "3D-Modell da: ${neu.name}", "Der CAD Skill hat das Modell in den Drucker-Skill geschickt." + if (offen.isEmpty()) "" else " Noch zu messen: " + offen.joinToString(", ") + ".")
+                "3D-Modell da: ${neu.name}", "Der CAD Skill hat das Modell in den Drucker-Skill geschickt." + if (offen.isEmpty()) "" else " Noch zu messen: " + offen.joinToString(", ") + ".") { putExtra(de.frank.jarvis.cad.CadAnsicht.EXTRA_TEIL, neu.id) }
         }
         Logbuch.aktion("Drucker-Skill", "Modell vom CAD Skill für „${neu.name}“" + (if (datei != null) ", $dreiecke Dreiecke" else " (nur Maße)") + ", ${neu.masse.size} Maße")
         return masseErgebnis(neu, "Angekommen: Frank sieht das Modell von „${neu.name}“ jetzt im Drucker-Skill von Jarvis" + (if (datei != null) " ($dreiecke Dreiecke)" else "") +
