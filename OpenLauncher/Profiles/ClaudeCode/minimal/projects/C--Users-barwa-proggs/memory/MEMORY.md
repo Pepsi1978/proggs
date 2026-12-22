@@ -6,6 +6,7 @@
 - [Rückfrage](jarvis-rueckfrage-nie-stehen-bleiben.md): PC + Jarvis je 5 min, dann selbst entscheiden (auch Review)
 - [HTML](html-immer-in-chrome-oeffnen.md): sofort per Start-Process chrome öffnen; selbst ansehen per http.server, nie file://
 - [3D-Druck](3d-druck-erst-vorschau.md): erst drehbare Vorschau, Frank ändert per Zuruf, nie ungesehen an Drucker
+- [CAD/Drucker-Skill](cad-skill-und-drucker-skill.md): „Cut Skill“ = CLI, Drucker-Skill = Handy; immer neuestes Opus High; PrusaSlicer nur stabil
 - [Grafik](grafik-erst-selbst-ansehen.md): Animation/Optik nie ungesehen ausliefern: Skizze + Tablet-Foto zuerst
 - [Fehler an Anthropic](fehler-an-anthropic-als-github-issue.md): `gh issue create` in anthropics/claude-code, /feedback gesperrt
 - [HTTP-Timeout](http-timeouts-fallback-wartezeit.md): scheitert genau am Limit → curl -4 gegen -6, IPv4 zuerst
