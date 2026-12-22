@@ -462,6 +462,8 @@ scp -i ~/SK/second-brain/id_ed25519 server/relay/relay.py server/relay/Dockerfil
 ssh -i ~/SK/second-brain/id_ed25519 root@168.231.83.205 "cd /opt/jarvis && docker compose up -d --build"
 ```
 
+Nur das Relay: `docker compose up -d --build relay` (der Dienst heißt `relay`, erst der Container `jarvis-relay`). Vorher den Hash der Datei auf dem Server mit den letzten Commits vergleichen: Parallele Sitzungen rollen auch aus.
+
 Handy-Wege (`/geraet/…`) von außen testen: Sie verlangen `JARVIS_HANDY_TOKEN`, der nur auf dem Server in `/opt/jarvis/.env` steht (per ssh in eine Variable lesen, nie ausgeben); `JARVIS_GERAET_TOKEN` aus `~/SK/Jarvis/server.env` bekommt dort „Not found“. `relay.py` lokal importieren braucht `aiohttp` (venv im Scratchpad) und `JARVIS_GERAET_TOKEN=x`.
 Zustand des Relays (Warteschlangen wie `nachtraege.json`, `fragen.json`, `auftrag-geraete.json`) liegt im Volume `/var/lib/docker/volumes/jarvis_relay_data/_data` (im Container `/data`); dort direkt lesen, nie `find /` (läuft über eine Minute). Hook-Protokoll am Mac: `~/Library/Logs/JarvisPcBruecke/hook.log`.
 
