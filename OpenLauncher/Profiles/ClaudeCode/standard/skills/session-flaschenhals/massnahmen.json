@@ -1644,9 +1644,10 @@
       "id": "M84",
       "titel": "Bau im gemeinsamen Checkout neben paralleler Sitzung: im Worktree bauen (fremder Autostash schreibt Dateien neu, fremde halbfertige Änderungen brechen den Bau)",
       "datum": "2026-12-19T14:05",
-      "beleg": "Sitzung eb3738ef: zwei JarvisMac-Bauten (je ~2,5 min) scheiterten mit 'was modified during the build', weil eine parallele Sitzung per Autostash committete",
+      "beleg": "Sitzung eb3738ef: zwei JarvisMac-Bauten (je ~2,5 min) scheiterten mit 'was modified during the build', weil eine parallele Sitzung per Autostash committete. 2026-12-22T19:32: Sitzung eda6c4eb erneut 2 Abbrüche, darum baut JarvisMac/build.sh jetzt aus einer Momentaufnahme der Quellen",
       "ort": [
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 5 und 16)",
+        "JarvisMac/build.sh (Momentaufnahme QUELLEN)",
         "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23, verweist auf Nr. 16)",
         "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Vor dem Bauen ebenso')"
       ],

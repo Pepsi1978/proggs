@@ -11,10 +11,15 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/Jarvis.app"
 SDK="$(xcrun --show-sdk-path)"
+# Aus einer Momentaufnahme bauen (APFS-Klon, Millisekunden): Berührt eine parallele Sitzung die Quellen mitten im Bau (git pull --autostash),
+# bricht swiftc sonst mit „was modified during the build“ ab.
+QUELLEN="$(mktemp -d "${TMPDIR:-/tmp}/jarvis-quellen.XXXXXX")"
+trap 'rm -rf "$QUELLEN"' EXIT
+cp -Rc "$PROJECT_DIR/Sources" "$QUELLEN/Sources"
 SWIFT_FILES=()
-while IFS= read -r f; do SWIFT_FILES+=("$f"); done < <(find "$PROJECT_DIR/Sources" -name '*.swift' | sort)
+while IFS= read -r f; do SWIFT_FILES+=("$f"); done < <(find "$QUELLEN/Sources" -name '*.swift' | sort)
 OBJC_FILES=()
-while IFS= read -r f; do OBJC_FILES+=("$f"); done < <(find "$PROJECT_DIR/Sources" -name '*.m' | sort)
+while IFS= read -r f; do OBJC_FILES+=("$f"); done < <(find "$QUELLEN/Sources" -name '*.m' | sort)
 
 # sherpa-onnx (C-API) für Parakeet primeline offline – dasselbe Skript wie TVO/CVO, Bibliothek einmal in ~/Library/Caches.
 source "$PROJECT_DIR/../voice-overlay-sherpa.sh"
@@ -26,7 +31,7 @@ FLAGS=(-target arm64-apple-macos26.0 -sdk "$SDK" -swift-version 5 -parse-as-libr
        -framework AppKit -framework SwiftUI -framework AVFoundation -framework Speech
        -framework CoreAudio -framework AudioToolbox -framework Carbon -framework UserNotifications
        -framework LocalAuthentication -framework Security -framework CryptoKit -framework PDFKit
-       -import-objc-header "$PROJECT_DIR/Sources/ObjC/JarvisObjC.h" -Xcc -I"$(dirname "$SHERPA_HEADER")")
+       -import-objc-header "$QUELLEN/Sources/ObjC/JarvisObjC.h" -Xcc -I"$(dirname "$SHERPA_HEADER")")
 
 OBJC_FLAGS=(-fobjc-arc -target arm64-apple-macos26.0 -isysroot "$SDK" -I "$(dirname "$SHERPA_HEADER")")
 
