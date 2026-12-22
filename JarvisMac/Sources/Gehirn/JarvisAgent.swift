@@ -311,6 +311,9 @@ final class JarvisAgent {
         func nadelLauf(_ pflicht: Bool) -> NadelSuche.Lauf { NadelSuche.Lauf(pflicht: pflicht, websuche: true, ansagen: nadelAnsage) }
         var nadel: NadelSuche.Lauf? = nadelErlaubt && !astraPflicht ? nadelLauf(false) : nil
 
+        // Langzeitgedächtnis: nebenher suchen, während Werkzeuge und Live-Gedächtnis kommen.
+        let vorigeFrage = g.nachrichten.filter { $0.rolle == .frank }.dropLast().last?.text ?? ""
+        async let langzeitSuche = Cortex.zurFrage(text, vorher: vorigeFrage)
         async let mcpListe = McpKlient.shared.werkzeuge()
         if g.kontext.isEmpty {
             g.kontext = await McpKlient.shared.kontextFuerGespraech()
@@ -322,6 +325,12 @@ final class JarvisAgent {
         var alleWerkzeuge = (lokale.map(\.definition) + handyWerkzeuge.filter { !lokaleNamen.contains($0.name) && !McpKlient.nurFuerOberflaeche.contains($0.name) }).filter { !ohneWerkzeuge.contains($0.name) && nurWerkzeuge?.contains($0.name) != false }
             .filter { $0.name != NadelSuche.werkzeug || nadel != nil }
         var erlaubteNamen = Set(alleWerkzeuge.map(\.name))
+        // In Franks Nachricht statt in die Anweisung: So bleibt der Zwischenspeicher für Anweisung und Verlauf gültig. Vor die Frage, damit sie zuletzt steht.
+        let langzeit = await langzeitSuche
+        if !langzeit.isEmpty, g.verlauf.indices.contains(laufAb - 1), var bloecke = g.verlauf[laufAb - 1]["content"] as? [JSONObjekt] {
+            bloecke.insert(["type": "text", "text": langzeit], at: max(0, bloecke.count - 1))
+            g.verlauf[laufAb - 1]["content"] = bloecke
+        }
         let system = await systemTeile(g: g)
         var (a, modell): (ModellAnbieter, String) = mitAstra ? (OpenAIKlient(schluessel: e.zugang.openai), ModellPflicht.astra) : await anbieter()
         let effort = gesprochen ? e.sprachEffort : e.effort

@@ -37,7 +37,7 @@ actor McpKlient {
                                                   // Rückweg des Drucker-Skills: nur für den CAD Skill im CLI und seine Seite, nie im eigenen Gespräch (Handy 1.8.1093).
                                                   "drucker_auftrag_lesen", "drucker_teil_anlegen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen"]
     static let privateWerkzeuge: Set<String> = ["kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
-                                                "gedaechtnis_suchen", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
+                                                "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_speichern", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
                                                 "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
                                                 "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen"]
 
@@ -221,7 +221,7 @@ actor McpKlient {
 
     /// Was nur liest, ändert das Gedächtnis nicht. Alles andere kann es ändern, etwa jarvis_merken: Dann gilt der Vorrat nicht mehr.
     private static func nurLesend(_ name: String) -> Bool {
-        name.hasSuffix("_lesen") || ["jarvis_kontext", "gedaechtnis_suchen", "web_suche", "ablage_datei", "ablage_struktur", "vorgaenge"].contains(name)
+        name.hasSuffix("_lesen") || ["jarvis_kontext", "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "web_suche", "ablage_datei", "ablage_struktur", "vorgaenge"].contains(name)
     }
 
     private static let aendertVorgaben: Set<String> = ["jarvis_merken", "jarvis_vergessen", "jarvis_gemerktes_verdichten", "jarvis_langzeitkontext_ersetzen"]

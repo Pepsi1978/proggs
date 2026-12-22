@@ -357,6 +357,12 @@ final class Einstellungen {
     }
     static func stilleText(_ s: Double) -> String { stilleZahl(s) + (s == 1 ? " Sekunde" : " Sekunden") }
     var vollzugriff: Bool { didSet { d.set(vollzugriff, forKey: "vollzugriff"); Logbuch.shared.einstellung("vollzugriff", "\(vollzugriff)", wo: "Einstellungen") } }
+    // Langzeitgedächtnis (Cortex): dieselben Einstellungen wie am Handy (cortex_*). cortexWarten in Millisekunden.
+    var cortexAn: Bool { didSet { d.set(cortexAn, forKey: "cortexAn"); Logbuch.shared.einstellung("cortexAn", "\(cortexAn)", wo: "Einstellungen") } }
+    var cortexTechnik: Bool { didSet { d.set(cortexTechnik, forKey: "cortexTechnik"); Logbuch.shared.einstellung("cortexTechnik", "\(cortexTechnik)", wo: "Einstellungen") } }
+    var cortexStrenge: String { didSet { d.set(cortexStrenge, forKey: "cortexStrenge"); Logbuch.shared.einstellung("cortexStrenge", "\(cortexStrenge)", wo: "Einstellungen") } }
+    var cortexAnzahl: Int { didSet { d.set(cortexAnzahl, forKey: "cortexAnzahl"); Logbuch.shared.einstellung("cortexAnzahl", "\(cortexAnzahl)", wo: "Einstellungen") } }
+    var cortexWarten: Int { didSet { d.set(cortexWarten, forKey: "cortexWarten"); Logbuch.shared.einstellung("cortexWarten", "\(cortexWarten)", wo: "Einstellungen") } }
     var lernenAn: Bool { didSet { d.set(lernenAn, forKey: "lernenAn"); Logbuch.shared.einstellung("lernenAn", "\(lernenAn)", wo: "Einstellungen") } }
     var globalesKuerzel: Bool { didSet { d.set(globalesKuerzel, forKey: "globalesKuerzel"); Logbuch.shared.einstellung("globalesKuerzel", "\(globalesKuerzel)", wo: "Einstellungen") } }
     /// Reihenfolge der Karten in der Zentrale, Kennungen mit Komma; leer = Werks-Reihenfolge.
@@ -398,6 +404,11 @@ final class Einstellungen {
         stilleInAppSek = Self.stilleGeladen(d, "stilleInAppSek")
         stilleAussenSek = Self.stilleGeladen(d, "stilleAussenSek")
         vollzugriff = b("vollzugriff", true)
+        cortexAn = b("cortexAn", true)
+        cortexTechnik = b("cortexTechnik", false)
+        cortexStrenge = d.string(forKey: "cortexStrenge") ?? "normal"
+        cortexAnzahl = min(12, max(1, d.object(forKey: "cortexAnzahl") as? Int ?? 5))
+        cortexWarten = min(5000, max(300, d.object(forKey: "cortexWarten") as? Int ?? 1000))
         lernenAn = b("lernenAn", true)
         globalesKuerzel = b("globalesKuerzel", true)
         zentraleReihenfolge = s("zentraleReihenfolge", "")

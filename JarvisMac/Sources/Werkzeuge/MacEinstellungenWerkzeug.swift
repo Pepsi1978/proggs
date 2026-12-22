@@ -83,6 +83,29 @@ enum MacEinstellungsKatalog {
                     werte: "an | aus", lesen: { e.lernenAn ? "an" : "aus" }) { v in
                 guard let b = wahr(v) else { return "an oder aus" }; e.lernenAn = b; return nil
             },
+            Eintrag(kennung: "cortex_an", bereich: "Langzeitgedächtnis", titel: "Bei jeder Frage mitsuchen", beschreibung: "Bei jeder Frage nebenher in Franks Vektordatenbank Cortex (Second Brain) nach Passendem suchen.",
+                    werte: "an | aus", lesen: { e.cortexAn ? "an" : "aus" }) { v in
+                guard let b = wahr(v) else { return "an oder aus" }; e.cortexAn = b; return nil
+            },
+            Eintrag(kennung: "cortex_technik", bereich: "Langzeitgedächtnis", titel: "Programmierwissen einbeziehen", beschreibung: "Auch Programmier-Almanache und Best Practices aus Cortex.",
+                    werte: "an | aus", lesen: { e.cortexTechnik ? "an" : "aus" }) { v in
+                guard let b = wahr(v) else { return "an oder aus" }; e.cortexTechnik = b; return nil
+            },
+            Eintrag(kennung: "cortex_strenge", bereich: "Langzeitgedächtnis", titel: "Wie genau es passen muss", beschreibung: "streng = nur klare Treffer, grosszuegig = auch entfernt Verwandtes.",
+                    werte: "streng | normal | grosszuegig", lesen: { e.cortexStrenge }) { v in
+                guard let s = Cortex.strengen.first(where: { $0.wert == v.lowercased() || $0.name.lowercased() == v.lowercased() }) else { return "Erlaubt: streng, normal, grosszuegig" }
+                e.cortexStrenge = s.wert; return nil
+            },
+            Eintrag(kennung: "cortex_anzahl", bereich: "Langzeitgedächtnis", titel: "Einträge je Frage", beschreibung: "So viele Einträge aus Cortex fließen höchstens ein.",
+                    werte: "1–12", lesen: { "\(e.cortexAnzahl)" }) { v in
+                guard let n = Int(v), (1...12).contains(n) else { return "Zahl 1–12" }
+                e.cortexAnzahl = n; return nil
+            },
+            Eintrag(kennung: "cortex_warten", bereich: "Langzeitgedächtnis", titel: "Höchste Wartezeit", beschreibung: "So viele Millisekunden wartet eine Antwort höchstens auf die Suche in Cortex.",
+                    werte: "300–5000", lesen: { "\(e.cortexWarten)" }) { v in
+                guard let n = Int(v), (300...5000).contains(n) else { return "Zahl 300–5000 (Millisekunden)" }
+                e.cortexWarten = n; return nil
+            },
             Eintrag(kennung: "vorlesen", bereich: "Stimme", titel: "Antworten vorlesen", beschreibung: "Im Sprachgespräch die Antworten vorlesen.",
                     werte: "an | aus", lesen: { e.vorlesen ? "an" : "aus" }) { v in
                 guard let b = wahr(v) else { return "an oder aus" }; e.vorlesen = b; return nil

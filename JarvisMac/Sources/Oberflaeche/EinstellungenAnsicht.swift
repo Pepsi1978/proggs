@@ -101,6 +101,7 @@ struct EinstellungenAnsicht: View {
                 zeile("Lernen am Mac", "Ruht ein Gespräch 10 Minuten, gibt Jarvis neue dauerhafte Angaben von dir ins gemeinsame Gedächtnis.") {
                     Toggle("", isOn: $einst.lernenAn).toggleStyle(.switch)
                 }
+                CortexZeilen()
                 zeile("Antwortdesign", "Klassisch oder dynamisch (Google A2UI) wählst du jetzt im Reiter „UI“, mit Vorschau.") { EmptyView() }
             }
         }
@@ -172,6 +173,36 @@ struct EinstellungenAnsicht: View {
 }
 
 /// Gleich breite Stufen, die immer in ihre Karte passen (ein Segmented-Picker wächst mit seinen Beschriftungen aus der Karte heraus).
+/// Langzeitgedächtnis (Cortex) unter „Jarvis' Kopf“, wie am Handy und am Windows-PC.
+struct CortexZeilen: View {
+    @State private var einst = Einstellungen.shared
+    @State private var stand = "Verbindung wird geprüft …"
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Langzeitgedächtnis (Cortex)").font(.jarvis(14, .semibold)).foregroundStyle(Farbe.text)
+                    Text("Bei jeder Frage nebenher in deiner Vektordatenbank nach Passendem suchen. " + stand).font(.jarvis(12)).foregroundStyle(Farbe.text2)
+                }
+                Spacer()
+                Toggle("", isOn: $einst.cortexAn).labelsHidden().toggleStyle(.switch)
+            }
+            HStack {
+                Text("Wie genau muss es passen?").font(.jarvis(12)).foregroundStyle(Farbe.text2)
+                Spacer()
+                Picker("", selection: $einst.cortexStrenge) { ForEach(Cortex.strengen, id: \.wert) { Text($0.name).tag($0.wert) } }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 260)
+            }
+            HStack {
+                Stepper("Einträge je Frage: \(einst.cortexAnzahl)", value: $einst.cortexAnzahl, in: 1...12)
+                Spacer()
+                Stepper("Höchste Wartezeit: \(einst.cortexWarten) ms", value: $einst.cortexWarten, in: 500...5000, step: 500)
+            }.font(.jarvis(12)).foregroundStyle(Farbe.text2)
+            Toggle("Programmierwissen einbeziehen (Almanache, Best Practices)", isOn: $einst.cortexTechnik).font(.jarvis(12)).foregroundStyle(Farbe.text2)
+        }
+        .task { stand = await Cortex.stand() }
+    }
+}
+
 struct StufenWahl: View {
     let stufen: [String]
     @Binding var wahl: String
