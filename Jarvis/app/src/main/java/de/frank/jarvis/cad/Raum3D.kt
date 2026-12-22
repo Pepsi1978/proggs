@@ -26,6 +26,10 @@ object Raum3D {
     const val ABSTAND_START = 2.6
     const val ABSTAND_MIN = 1.2
     const val ABSTAND_MAX = 8.0
+    /** Näher als [ABSTAND_MIN] vergrößert die Lupe (engerer Öffnungswinkel) statt der Kamera: Sie fährt so nie in das Teil hinein. */
+    const val LUPE_MAX = 12.0
+    /** Kameraabstand mit Lupe oder verschobener Bildmitte: weit genug weg, dass kein Teil des Modells hinter der Kamera liegt. */
+    const val ABSTAND_LUPE = 4.0
     /** Grad je Pixel beim Ziehen. */
     const val ZUG = 0.45
     /** Grad je Pfeiltaste bzw. Steuerkreuz-Druck. */
@@ -57,7 +61,7 @@ object Raum3D {
     fun abstandNachEinsZuEins(a: Double) = a * tan(SICHTWINKEL_EINS * PI / 360) / tan(SICHTWINKEL * PI / 360)
 
     /** Nahebene: im engen 1:1-Winkel dicht vor das Teil (Einheitsgröße, Halbdiagonale < 0,9), sonst fest. Gute Tiefenauflösung. */
-    fun nah(abstand: Double, sichtwinkel: Double) = if (sichtwinkel < SICHTWINKEL) max(NAH, abstand - 1.5) else NAH
+    fun nah(abstand: Double, sichtwinkel: Double) = if (sichtwinkel < SICHTWINKEL) max(NAH, abstand - 1.8) else NAH
     /** Fernebene: wandert mit, damit auch weit entfernte (sehr kleine) Teile nie abgeschnitten werden. */
     fun fern(abstand: Double) = max(FERN, abstand + 2)
 
@@ -137,8 +141,9 @@ object Raum3D {
  * [grenzen] = Netz-Grenzen (minX, minY, minZ, maxX, maxY, maxZ).
  */
 class Abbildung(grenzen: FloatArray, val gier: Double, val nick: Double, val abstand: Double, val breite: Double, val hoehe: Double,
-                val sichtwinkel: Double = Raum3D.SICHTWINKEL) {
-    val mitte = doubleArrayOf((grenzen[0] + grenzen[3]) / 2.0, (grenzen[1] + grenzen[4]) / 2.0, (grenzen[2] + grenzen[5]) / 2.0)
+                val sichtwinkel: Double = Raum3D.SICHTWINKEL, fokus: DoubleArray? = null) {
+    /** Punkt des Modells in der Bildmitte, um ihn wird gedreht: [fokus] oder die Mitte der Grenzen. */
+    val mitte = fokus ?: doubleArrayOf((grenzen[0] + grenzen[3]) / 2.0, (grenzen[1] + grenzen[4]) / 2.0, (grenzen[2] + grenzen[5]) / 2.0)
     val massstab = Raum3D.massstab(grenzen)
     val r = Raum3D.drehung(gier, nick)
     private val f = 1.0 / tan(sichtwinkel * PI / 360)

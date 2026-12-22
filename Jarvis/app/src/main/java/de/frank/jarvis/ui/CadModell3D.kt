@@ -126,17 +126,24 @@ fun CadModell3D(entwurf: Entwurf, geo: Geometrie, blick: Blick, modifier: Modifi
 
 /**
  * Das vom CAD Skill im CLI zurückgeschickte Modell ([datei]: 3MF oder STL) mit den beschrifteten Maßlinien A, B, C …
+ * Ist ein Maß gewählt ([auswahl]), steht nur dieses am Modell, bis Frank es abwählt (waehlen mit null).
  * Derselbe [blick] inline und im Vollbild; die Werte der Beschriftung kommen aus [entwurf].
  */
 @Composable
-fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick, modifier: Modifier, auswahl: String? = null, waehlen: (String) -> Unit = {}) {
+fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick, modifier: Modifier, auswahl: String? = null, waehlen: (String?) -> Unit = {}) {
     val f = LocalFarben.current
     val geladen by produceState<Result<Netz>?>(null, datei?.path) {
         value = withContext(Dispatchers.Default) { runCatching { NetzLeser.lesen(datei ?: throw IllegalStateException("Die Modelldatei liegt nicht mehr auf dem Handy.")) } }
     }
     val netz = geladen?.getOrNull()
-    val linien = remember(modell) { masslinien3D(modell) }
-    val hilfen = remember(modell) { modell.linien.filter { l -> l.versatz.size == 3 && l.versatz.any { it != 0.0 } } }
+    val alleLinien = remember(modell) { masslinien3D(modell) }
+    val gewaehlt = alleLinien.firstOrNull { it.buchstabe == auswahl }
+    val linien = if (gewaehlt != null) listOf(gewaehlt) else alleLinien
+    val hilfen = remember(modell, gewaehlt) { modell.linien.filter { l -> (gewaehlt == null || l.buchstabe == gewaehlt.buchstabe) && l.versatz.size == 3 && l.versatz.any { it != 0.0 } } }
+    // Per Sprache gewünschtes Heranholen, sobald Modell und Auswahl da sind.
+    LaunchedEffect(netz, gewaehlt, CadAnsicht.heranholen) {
+        if (CadAnsicht.heranholen && netz != null && gewaehlt != null) { blick.heranholen(gewaehlt, netz.grenzen()); CadAnsicht.heranholen = false }
+    }
     var kalibrieren by remember { mutableStateOf(false) }
     var ausschnitt by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -163,8 +170,13 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
                 hilfen.forEach { l ->
                     listOf(l.von, l.bis).forEach { p ->
                         val a = abb.bild(p[0], p[1], p[2]); val b = abb.bild(p[0] + l.versatz[0], p[1] + l.versatz[1], p[2] + l.versatz[2])
-                        if (a != null && b != null) drawLine(Color(0x99FFFFFF), Offset(a[0].toFloat(), a[1].toFloat()), Offset(b[0].toFloat(), b[1].toFloat()), strokeWidth = 1.dp.toPx())
+                        if (a != null && b != null) drawLine(Color(0x99FFFFFF), Offset(a[0].toFloat(), a[1].toFloat()), Offset(b[0].toFloat(), b[1].toFloat()), strokeWidth = (if (gewaehlt != null) 2.dp else 1.dp).toPx(),
+                            pathEffect = if (gewaehlt != null) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null)
                     }
+                }
+                // Beim gewählten Maß ein Punkt genau dort, wo am Teil gemessen wird.
+                if (gewaehlt != null) modell.linien.firstOrNull { it.buchstabe == gewaehlt.buchstabe }?.let { l ->
+                    listOf(l.von, l.bis).forEach { p -> abb.bild(p[0], p[1], p[2])?.let { drawCircle(Color(0xFFC026D3), 5.dp.toPx(), Offset(it[0].toFloat(), it[1].toFloat())) } }
                 }
                 fun schrift(l: Masslinie3D) = massText(entwurf, l).let { t -> if (viele && l.buchstabe != auswahl) MassText(l.buchstabe, t.status) else t }
                 // Von der Stirnseite gesehen ist eine Maßlinie nur ein Punkt: Dort sagt sie nichts und verdeckt nur (außer sie ist gewählt).
@@ -175,7 +187,7 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
                 zeigen.forEach { l -> masslinie(abb, l, schrift(l), false) }
                 // Das gewählte Maß bekommt zuerst seinen Platz, die übrigen weichen aus.
                 schilder.clear()
-                zeigen.sortedByDescending { it.buchstabe == auswahl }.forEach { l -> massschild(abb, l, schrift(l), schilder) }
+                zeigen.sortedByDescending { it.buchstabe == auswahl }.forEach { l -> massschild(abb, l, schrift(l), schilder, frei = if (l === gewaehlt) modell.linien.firstOrNull { it.buchstabe == l.buchstabe } else null) }
             }
             if (blick.einsZuEins) netz?.let { n -> val passt = Raum3D.passtGanz(abb, n.grenzen()); if (ausschnitt == passt) ausschnitt = !passt }
         }
@@ -189,6 +201,14 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 KleinerKnopf("Maße", Icons.Rounded.Straighten, blick.masseAn) { blick.masseAn = !blick.masseAn }
                 KleinerKnopf("1:1", Icons.Rounded.AspectRatio, blick.einsZuEins) { blick.einsZuEins = !blick.einsZuEins }
+            }
+            if (gewaehlt != null) {
+                Text(gewaehlt.buchstabe + " · " + (entwurf.mass(gewaehlt.buchstabe)?.name ?: "Maß"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFC026D3)).padding(horizontal = 10.dp, vertical = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    KleinerKnopf("Heranholen", null, false) { netz?.let { blick.heranholen(gewaehlt, it.grenzen()) } }
+                    KleinerKnopf("Alle Maße zeigen", null, false) { waehlen(null) }
+                }
             }
             if (blick.einsZuEins) {
                 Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC2A2D34)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +235,7 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
 
 /** Vollbild des Modells vom CAD Skill: derselbe [blick]. */
 @Composable
-fun DruckModell3DVollbild(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick, auswahl: String? = null, waehlen: (String) -> Unit = {}) {
+fun DruckModell3DVollbild(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Blick, auswahl: String? = null, waehlen: (String?) -> Unit = {}) {
     Dialog(onDismissRequest = { blick.vollbild = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         DruckModell3D(entwurf, modell, datei, blick, Modifier.fillMaxSize(), auswahl, waehlen)
     }
@@ -294,7 +314,7 @@ private fun Modell3DFlaeche(netz: Netz?, blick: Blick, dunkel: Boolean, modifier
             }.also { ansicht = it }
         }, modifier = Modifier.fillMaxSize(), update = { v ->
             // Liest den Blick: jede Änderung (Ziehen, Zoom, Knöpfe) zeichnet genau einmal neu.
-            blick.gier; blick.nick; blick.abstand; blick.einsZuEins; blick.draht; CadKalibrierung.faktor
+            blick.gier; blick.nick; blick.abstand; blick.lupe; blick.fokus; blick.einsZuEins; blick.draht; CadKalibrierung.faktor
             v.requestRender()
         })
         val n = netz
@@ -336,15 +356,25 @@ private fun DrawScope.masslinie(abb: Abbildung, l: Masslinie3D, t: MassText, bes
     }
 }
 
-/** Beschriftung einer Maßlinie an einem freien Platz; [schilder] sammelt die belegten Rechtecke. */
-private fun DrawScope.massschild(abb: Abbildung, l: Masslinie3D, t: MassText, schilder: HashMap<String, FloatArray>) {
+/** Beschriftung einer Maßlinie an einem freien Platz; [schilder] sammelt die belegten Rechtecke; die Linien von [frei] verdeckt es nicht. */
+private fun DrawScope.massschild(abb: Abbildung, l: Masslinie3D, t: MassText, schilder: HashMap<String, FloatArray>, frei: ModellLinie? = null) {
     val a = abb.bild(l.a[0], l.a[1], l.a[2]) ?: return
     val b = abb.bild(l.b[0], l.b[1], l.b[2]) ?: return
     val farbe = when (t.status) { MassStatus.GEMESSEN -> GEMESSEN; MassStatus.GESCHAETZT -> GESCHAETZT; MassStatus.FEHLT -> OFFEN }
     drawIntoCanvas { c ->
         val p = SCHRIFT.apply { textSize = 13.sp.toPx() }
         val h = 20.dp.toPx(); val pad = 6.dp.toPx()
-        val r = Raum3D.schildPlatz(a[0].toFloat(), a[1].toFloat(), b[0].toFloat(), b[1].toFloat(), p.measureText(t.text) + 2 * pad, h, schilder.values.toList(), size.width, size.height, daneben = l.durchmesser)
+        // Kleine Kästchen entlang der Maßlinie und ihrer Hilfslinien.
+        val eigene = if (frei == null) emptyList() else buildList {
+            fun strecke(p: DoubleArray, q: DoubleArray) {
+                val n = kotlin.math.ceil(kotlin.math.hypot(q[0] - p[0], q[1] - p[1]) / pad).toInt().coerceIn(1, 60)
+                for (i in 0..n) add(floatArrayOf((p[0] + (q[0] - p[0]) * i / n).toFloat() - pad / 2, (p[1] + (q[1] - p[1]) * i / n).toFloat() - pad / 2, pad, pad))
+            }
+            strecke(a, b)
+            abb.bild(frei.von[0], frei.von[1], frei.von[2])?.let { strecke(it, a) }
+            abb.bild(frei.bis[0], frei.bis[1], frei.bis[2])?.let { strecke(it, b) }
+        }
+        val r = Raum3D.schildPlatz(a[0].toFloat(), a[1].toFloat(), b[0].toFloat(), b[1].toFloat(), p.measureText(t.text) + 2 * pad, h, schilder.values.toList() + eigene, size.width, size.height, daneben = l.durchmesser)
         schilder[l.buchstabe] = r
         c.nativeCanvas.drawRoundRect(r[0], r[1], r[0] + r[2], r[1] + r[3], h / 2, h / 2, FUELLUNG.apply { color = farbe.toArgb() })
         c.nativeCanvas.drawText(t.text, r[0] + pad, r[1] + h / 2 + p.textSize * 0.35f, p)

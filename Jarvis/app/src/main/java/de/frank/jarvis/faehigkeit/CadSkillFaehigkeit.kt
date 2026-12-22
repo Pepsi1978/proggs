@@ -46,18 +46,21 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge oder Schätzungen ausdrücklich übernehmen will („C passt so“, „die Schätzungen stimmen alle“). aktion stand: Maßtabelle, Druckzeit, Fragen, Prüfung. " +
                 "aktion in_prusaslicer_oeffnen: öffnet das Teil vom CAD Skill am Rechner in PrusaSlicer, druckt nichts („Öffne den Halter am PC in PrusaSlicer“, „schick das Teil an den Slicer“). " +
-                "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D), mit ansicht gleich aus dieser Richtung („Zeig mir den Halter von hinten“, „und jetzt von unten“). Ohne entwurf gilt der aktuelle Entwurf.",
+                "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D), mit ansicht gleich aus dieser Richtung („Zeig mir den Halter von hinten“, „und jetzt von unten“), mit buchstabe nur dieses eine Maß am Modell („Zeig mir nur Maß F“; alle = wieder alle Maße), " +
+                "heranholen=true holt es groß ins Bild, vollbild=true oder false schaltet das Vollbild. Ohne entwurf gilt der aktuelle Entwurf.",
             schema = schema(
                 "aktion" to text("starten, mass, antwort, vorschlag_uebernehmen, in_prusaslicer_oeffnen, stand oder oeffnen.", listOf("starten", "mass", "antwort", "vorschlag_uebernehmen", "in_prusaslicer_oeffnen", "stand", "oeffnen")),
                 "fotos" to schalter("Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen."),
                 "idee" to text("Bei starten ohne Fotos: Franks Beschreibung des Objekts, möglichst wörtlich."),
                 "name" to text("Optional: kurzer Name des Teils."),
-                "buchstabe" to text("Bei mass: der Maßbuchstabe, etwa A."),
+                "buchstabe" to text("Bei mass: der Maßbuchstabe, etwa A. Bei oeffnen: nur dieses Maß am Modell zeigen, oder alle."),
                 "wert" to JSONObject().put("type", "number").put("description", "Bei mass: der Zahlenwert."),
                 "einheit" to text("Bei mass: mm (Standard), cm, m oder zoll.", listOf("mm", "cm", "m", "zoll")),
                 "text" to text("Bei antwort: Franks Antwort oder Wunsch, möglichst wörtlich."),
                 "buchstaben" to textListe("Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]."),
                 "ansicht" to text("Optional bei oeffnen: feste Ansicht des 3D-Modells.", de.frank.jarvis.cad.Raum3D.ANSICHTEN.map { it.first }),
+                "heranholen" to schalter("Bei oeffnen mit buchstabe: true = das Maß groß ins Bild holen."),
+                "vollbild" to schalter("Bei oeffnen: true = 3D-Modell im Vollbild, false = Vollbild verlassen."),
                 "entwurf" to text("Optional: Name eines anderen gespeicherten Entwurfs."),
                 pflicht = listOf("aktion"),
             ),
@@ -85,7 +88,19 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
             }
             "oeffnen" -> mitEntwurf(a) { e ->
                 val ansicht = a.optString("ansicht").trim().takeIf { w -> de.frank.jarvis.cad.Raum3D.ANSICHTEN.any { it.first == w } }
-                withContext(Dispatchers.Main) { CadAnsicht.offen = true; CadAnsicht.entwurfId = e.id; CadAnsicht.ansicht = ansicht }
+                val wunsch = a.optString("buchstabe").trim()
+                val mass = when {
+                    wunsch.isEmpty() -> null
+                    wunsch.equals("alle", ignoreCase = true) -> ""
+                    else -> e.masse.firstOrNull { it.buchstabe.equals(wunsch, ignoreCase = true) }?.buchstabe
+                        ?: return@mitEntwurf Ergebnis("Ein Maß „$wunsch“ gibt es bei „${e.name}“ nicht. Vorhanden: " + e.masse.joinToString { it.buchstabe }.ifEmpty { "keine" }, fehler = true)
+                }
+                withContext(Dispatchers.Main) {
+                    CadAnsicht.offen = true; CadAnsicht.entwurfId = e.id; CadAnsicht.ansicht = ansicht
+                    CadAnsicht.mass = mass
+                    CadAnsicht.heranholen = !mass.isNullOrEmpty() && a.optBoolean("heranholen")
+                    CadAnsicht.vollbild = if (a.has("vollbild")) a.optBoolean("vollbild") else null
+                }
                 Ergebnis("Der Entwurf „${e.name}“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe).", keineAenderung = true)
             }
             else -> mitEntwurf(a) { Ergebnis(zusammenfassung(it), keineAenderung = true) }

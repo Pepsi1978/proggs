@@ -231,6 +231,9 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     val blick = rememberSaveable(id, saver = Blick.Sicherung) { Blick() }
     // Per Sprache gewünschte Ansicht („Zeig mir den Halter von hinten“): derselbe Weg wie die Knöpfe am Modell.
     LaunchedEffect(CadAnsicht.ansicht) { CadAnsicht.ansicht?.let { blick.ansicht(it); CadAnsicht.ansicht = null } }
+    // „Zeig mir nur Maß F“, „im Vollbild“: dieselbe Auswahl und derselbe Schalter wie am Modell.
+    LaunchedEffect(CadAnsicht.mass) { CadAnsicht.mass?.let { auswahl = it.ifEmpty { null }; CadAnsicht.mass = null } }
+    LaunchedEffect(CadAnsicht.vollbild) { CadAnsicht.vollbild?.let { blick.vollbild = it; CadAnsicht.vollbild = null } }
     var loeschenFragen by remember { mutableStateOf(false) }
     var nachricht by remember { mutableStateOf("") }
     var astraOffen by rememberSaveable(id) { mutableStateOf(false) }
@@ -272,11 +275,11 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     } else DruckModell3D(entwurf, druckModell, modellDatei, blick, Modifier.fillMaxWidth().height(if (breit) 460.dp else 340.dp), auswahl) { auswahl = it }
                     // Das am Modell angetippte Maß gleich hier eintragen (bei vielen Maßen spart das die Suche in der Liste).
                     auswahl?.let { b -> entwurf.mass(b) }?.let { m -> key(m.buchstabe) { ModellMassZeile(m, true, { auswahl = null }, { passt(m.buchstabe) }) { wert -> massSetzen(m.buchstabe, wert) } } }
-                        ?: if (druckModell.linien.isNotEmpty()) Text("Buchstaben am Modell antippen: Das Maß erscheint hier zum Eintragen.", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) else Unit
+                        ?: if (druckModell.linien.isNotEmpty()) Text("Buchstaben am Modell oder ein Maß unten antippen: Dann steht nur noch dieses am Modell und erscheint hier zum Eintragen.", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) else Unit
                     if (druckModell.dreiecke > NetzLeser.MAX_DREIECKE) Text("Sehr feines Modell (${druckModell.dreiecke} Dreiecke): Die Anzeige ist ausgedünnt, Form und Größe stimmen; gedruckt wird die Datei in voller Feinheit.",
                         color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                     if (druckModell.hinweis.isNotBlank()) Text(druckModell.hinweis, color = f.text, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-                    Text("Stand " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(druckModell.zeit)) + ". Ein Finger dreht frei, zwei Finger zoomen. " +
+                    Text("Stand " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(druckModell.zeit)) + ". Ein Finger dreht frei, zwei Finger zoomen und verschieben. " +
                         "Die Buchstaben A, B, C … an den Linien sind die Maße unten. Nach geänderten Maßen rechnet der CAD Skill das Modell neu und schickt es wieder.",
                         color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                     if (modellDatei != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -350,7 +353,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     // Maße mit Gruppe („Grundkörper“, „Bohrung 3“) unter ihrer Überschrift, in der Reihenfolge des CAD Skills.
                     liste.groupBy { it.gruppe }.forEach { (gruppe, eigene) ->
                         if (gruppe.isNotEmpty()) Text(gruppe, color = f.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                        eigene.forEach { m -> key(m.buchstabe) { ModellMassZeile(m, auswahl == m.buchstabe, { auswahl = m.buchstabe }, { passt(m.buchstabe) }) { wert -> massSetzen(m.buchstabe, wert) } } }
+                        eigene.forEach { m -> key(m.buchstabe) { ModellMassZeile(m, auswahl == m.buchstabe, { auswahl = if (auswahl == m.buchstabe) null else m.buchstabe }, { passt(m.buchstabe) }) { wert -> massSetzen(m.buchstabe, wert) } } }
                     }
                 }
 

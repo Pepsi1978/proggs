@@ -37,7 +37,37 @@ class Blick {
     /** Drahtmodell: Flächen durchsichtig, alle Modelllinien sichtbar, auch die hinteren. */
     var draht by mutableStateOf(false)
 
-    fun zuruecksetzen() { gier = Raum3D.GIER_START; nick = Raum3D.NICK_START; abstand = Raum3D.ABSTAND_START }
+    /** Zusätzliche Vergrößerung, wenn [abstand] schon am nächsten ist (1 = aus). */
+    var lupe by mutableStateOf(1.0)
+    /** Modellpunkt (mm) in der Bildmitte; null = Mitte des Teils. */
+    var fokus by mutableStateOf<DoubleArray?>(null)
+
+    fun zuruecksetzen() { gier = Raum3D.GIER_START; nick = Raum3D.NICK_START; abstand = Raum3D.ABSTAND_START; lupe = 1.0; fokus = null }
+
+    /** Holt eine Maßlinie groß in die Bildmitte, ohne die Blickrichtung zu ändern; gedreht wird danach um sie. */
+    fun heranholen(l: Masslinie3D, grenzen: FloatArray) {
+        einsZuEins = false
+        fokus = DoubleArray(3) { (l.a[it] + l.b[it]) / 2 }
+        val lang = kotlin.math.sqrt((0..2).sumOf { (l.b[it] - l.a[it]) * (l.b[it] - l.a[it]) })
+        // Sichtbare Höhe: gut das Doppelte der Linie, mindestens 16 mm, damit die Umgebung erkennbar bleibt.
+        naehe(max(lang * 2.2, 16.0) * Raum3D.massstab(grenzen) / (2 * kotlin.math.tan(Math.toRadians(Raum3D.SICHTWINKEL / 2))))
+    }
+
+    /** Setzt den gedachten Kameraabstand [w]; was näher wäre als erlaubt, übernimmt die Lupe. */
+    private fun naehe(w: Double) {
+        abstand = w.coerceIn(Raum3D.ABSTAND_MIN, Raum3D.ABSTAND_MAX)
+        lupe = (Raum3D.ABSTAND_MIN / w).coerceIn(1.0, Raum3D.LUPE_MAX)
+    }
+
+    /** Verschiebt das Bild um ([dx], [dy]) Bildpunkte (zwei Finger). */
+    fun verschieben(dx: Double, dy: Double, grenzen: FloatArray, hoehePx: Double, pxProMm: Double) {
+        val mm = if (einsZuEins) 1 / pxProMm
+            else 2 * abstand / lupe * kotlin.math.tan(Math.toRadians(Raum3D.SICHTWINKEL / 2)) / hoehePx / Raum3D.massstab(grenzen)
+        val r = Raum3D.drehung(gier, nick)
+        val m = fokus ?: DoubleArray(3) { (grenzen[it] + grenzen[it + 3]) / 2.0 }
+        // Nie weiter als bis an den Rand des Teils: Es kann nicht aus dem Bild verloren gehen.
+        fokus = DoubleArray(3) { (m[it] - (r[it] * dx - r[it + 3] * dy) * mm).coerceIn(grenzen[it].toDouble(), grenzen[it + 3].toDouble()) }
+    }
 
     /** Feste Ansicht aus [Raum3D.ANSICHTEN] (Knöpfe am Modell und Sprache); „Schräg“ ist die Ausgangslage samt Abstand. */
     fun ansicht(name: String) {
@@ -49,24 +79,34 @@ class Blick {
     fun wirksamerAbstand(grenzen: FloatArray, hoehePx: Double, pxProMm: Double) =
         if (einsZuEins) Raum3D.abstandEinsZuEins(grenzen, hoehePx, pxProMm) else abstand
 
-    fun abbildung(grenzen: FloatArray, breite: Double, hoehe: Double, pxProMm: Double) =
-        Abbildung(grenzen, gier, nick, wirksamerAbstand(grenzen, hoehe, pxProMm), breite, hoehe, if (einsZuEins) Raum3D.SICHTWINKEL_EINS else Raum3D.SICHTWINKEL)
+    fun abbildung(grenzen: FloatArray, breite: Double, hoehe: Double, pxProMm: Double): Abbildung {
+        if (einsZuEins || (lupe == 1.0 && fokus == null))
+            return Abbildung(grenzen, gier, nick, wirksamerAbstand(grenzen, hoehe, pxProMm), breite, hoehe, if (einsZuEins) Raum3D.SICHTWINKEL_EINS else Raum3D.SICHTWINKEL, fokus)
+        // Gleich große Darstellung von weiter weg mit engerem Winkel: Auch am Rand des Teils liegt nichts hinter der Kamera.
+        val fern = max(abstand, Raum3D.ABSTAND_LUPE)
+        val winkel = 2 * Math.toDegrees(kotlin.math.atan(kotlin.math.tan(Math.toRadians(Raum3D.SICHTWINKEL / 2)) * abstand / fern / lupe))
+        return Abbildung(grenzen, gier, nick, fern, breite, hoehe, winkel, fokus)
+    }
 
     /** Zoomen; im 1:1 vom gerade gezeigten Bild aus (gleich groß mit normalem Winkel), dann ist 1:1 aus. */
     fun zoomen(faktor: Double, einsZuEinsAbstand: Double) {
         if (einsZuEins) { abstand = Raum3D.abstandNachEinsZuEins(einsZuEinsAbstand); einsZuEins = false }
-        abstand = Raum3D.zoomen(abstand, faktor)
+        if (lupe > 1.0 || (faktor > 1 && abstand / faktor < Raum3D.ABSTAND_MIN)) naehe(abstand / lupe / faktor)
+        else abstand = Raum3D.zoomen(abstand, faktor)
     }
     fun umschalten(id: Int) { auswahl = if (id in auswahl) auswahl - id else auswahl + id }
 
     companion object {
         val Sicherung: Saver<Blick, Any> = listSaver(
-            save = { listOf(it.gier, it.nick, it.abstand, it.masseAn, it.auswahl.toList(), it.vollbild, it.einsZuEins, it.draht) },
+            save = { listOf(it.gier, it.nick, it.abstand, it.masseAn, it.auswahl.toList(), it.vollbild, it.einsZuEins, it.draht, it.lupe, it.fokus?.toList() ?: emptyList<Double>()) },
             restore = { l ->
                 Blick().apply {
                     gier = l[0] as Double; nick = l[1] as Double; abstand = l[2] as Double; masseAn = l[3] as Boolean
                     @Suppress("UNCHECKED_CAST") auswahl = (l[4] as List<Int>).toSet(); vollbild = l[5] as Boolean
                     einsZuEins = l[6] as Boolean; draht = l[7] as Boolean
+                    // Ein Stand von vor dem Update hat diese beiden noch nicht.
+                    lupe = l.getOrNull(8) as? Double ?: 1.0
+                    @Suppress("UNCHECKED_CAST") fokus = (l.getOrNull(9) as? List<Double>)?.takeIf { it.size == 3 }?.toDoubleArray()
                 }
             },
         )
@@ -109,7 +149,7 @@ object CadKalibrierung {
 
 /**
  * 3D-Ansicht mit Tiefenpuffer (OpenGL ES 2) vor einem ruhigen Zeichenbrett mit Raster: ein Finger dreht frei über 360° in beide Richtungen,
- * zwei Finger zoomen, kurzes Tippen meldet die Stelle ([tippen]) zur Auswahl. Zeigt genau das Netz, das auch in 3MF/STL geht.
+ * zwei Finger zoomen und verschieben, kurzes Tippen meldet die Stelle ([tippen]) zur Auswahl. Zeigt genau das Netz, das auch in 3MF/STL geht.
  * Gezeichnet wird nur bei Änderungen (RENDERMODE_WHEN_DIRTY).
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
@@ -123,6 +163,8 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
     private var gezogen = false
     private var mehrfinger = false
     private var richtung = 1.0
+    private var paarX = Float.NaN
+    private var paarY = Float.NaN
     private val schwelle = ViewConfiguration.get(context).scaledTouchSlop
     private val zoom = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
@@ -145,6 +187,8 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
     override fun onTouchEvent(e: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
         zoom.onTouchEvent(e)
+        // Neuer Finger oder einer weniger: Die Mitte der Finger springt, der Zug beginnt neu.
+        if (e.actionMasked != MotionEvent.ACTION_MOVE) { paarX = Float.NaN; paarY = Float.NaN }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 letztX = e.x; letztY = e.y; startX = e.x; startY = e.y; startZeit = System.currentTimeMillis()
@@ -153,7 +197,14 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
                 richtung = Raum3D.gierRichtung(blick.nick)
             }
             MotionEvent.ACTION_POINTER_DOWN -> mehrfinger = true
-            MotionEvent.ACTION_MOVE -> if (e.pointerCount == 1 && !zoom.isInProgress && !mehrfinger) {
+            MotionEvent.ACTION_MOVE -> if (e.pointerCount == 2) {
+                val x = (e.getX(0) + e.getX(1)) / 2; val y = (e.getY(0) + e.getY(1)) / 2
+                val g = maler.netzGrenzen
+                if (!paarX.isNaN() && g != null) {
+                    blick.verschieben((x - paarX).toDouble(), (y - paarY).toDouble(), g, max(1, height).toDouble(), CadKalibrierung.pxProMm(context)); requestRender()
+                }
+                paarX = x; paarY = y
+            } else if (e.pointerCount == 1 && !zoom.isInProgress && !mehrfinger) {
                 if (!gezogen && hypot(e.x - startX, e.y - startY) > schwelle) gezogen = true
                 if (gezogen) {
                     blick.gier = Raum3D.winkel(blick.gier + richtung * (e.x - letztX) * Raum3D.ZUG)
@@ -181,13 +232,15 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
         private var grenzen = FloatArray(6)
         private var breite = 1
         private var hoehe = 1
+        /** Grenzen des gezeigten Netzes für die Bedienung; null, solange nichts gezeigt wird. */
+        @Volatile var netzGrenzen: FloatArray? = null
         @Volatile var zuletztAbstand = Raum3D.ABSTAND_START
         private val proj = FloatArray(16); private val sicht = FloatArray(16)
         private val mvp = FloatArray(16); private val tmp = FloatArray(16)
         private val flaeche = puffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
 
         fun netz(n: Netz?, auswahl: Set<Int>) {
-            if (n == null || n.dreiecke == 0) { anzahl = 0; return }
+            if (n == null || n.dreiecke == 0) { anzahl = 0; netzGrenzen = null; return }
             // Reicht der Speicher für die Puffer nicht (sehr feines Modell vom CAD Skill): nichts zeichnen statt abzustürzen.
             try {
                 val f = FloatArray(n.dreiecke * 9)
@@ -199,6 +252,7 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
                 val p = puffer(n.pos); val no = puffer(n.nor); val fa = puffer(f)
                 pos = p; nor = no; farbe = fa
                 grenzen = n.grenzen()
+                netzGrenzen = grenzen
                 anzahl = n.dreiecke * 3
             } catch (_: OutOfMemoryError) {
                 anzahl = 0
