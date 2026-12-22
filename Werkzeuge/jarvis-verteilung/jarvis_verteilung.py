@@ -527,7 +527,7 @@ def wiederherstellen(ziel: str, s: Path) -> str:
         f"$exe='{exe}'; if (Test-Path $exe) {{ $b = Start-Process -FilePath $exe -ArgumentList '--beenden' -PassThru; $null = $b.WaitForExit(5000) }};"
         f"Get-Process JarvisWindows -EA 0 | Where-Object {{ $_.Path -ieq $exe }} | Stop-Process -Force;"
         f"robocopy '{s / ordner.name}' '{ordner}' /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null; $rc = $LASTEXITCODE;"
-        f"if ($rc -ge 8) {{ exit $rc }}; Start-Process -FilePath $exe; exit 0", zeit=300)
+        f"if ($rc -ge 8) {{ exit $rc }}; Start-Process -FilePath $exe -ArgumentList '--hintergrund'; exit 0", zeit=300)
     return "wiederhergestellt" if r.returncode == 0 else f"NICHT vollständig wiederhergestellt (robocopy {r.returncode}), Sicherung liegt unter {s}"
 
 
@@ -579,7 +579,8 @@ def bauen_und_installieren(ziel: str) -> tuple[bool, str]:
     if (live := live_aktiv()):
         return False, "abgebrochen vor dem Tausch: " + live
     # publish.ps1 baut dann nur noch inkrementell (Sekunden) und tauscht die App.
-    ok, info = ausfuehren(basis + geraet, ziel, "Installation")
+    # Ohne Fenster starten: Aus der Hintergrundaufgabe darf Jarvis nicht nach vorn und meldete das sonst als Fehler.
+    ok, info = ausfuehren(basis + geraet + ["-ImHintergrund"], ziel, "Installation")
     return ok, ("gebaut und installiert" if ok else info)
 
 

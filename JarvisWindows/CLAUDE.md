@@ -6,7 +6,7 @@ Native .NET-10-WPF-App ohne XAML, Port von `JarvisMac` nach `PORT-VERTRAG.md`: g
 `<Version>` in `JarvisWindows.csproj`, Form `1.0.0`, pro Commit genau einmal die letzte Stelle erhöhen. Den Zeitstempel setzt der Bau selbst. Die App zeigt beides unten links und unter Einstellungen → Über.
 
 ## Bauen und installieren
-`pwsh -File publish.ps1` baut, installiert nach `%LOCALAPPDATA%\Programs\JarvisWindowsHP`, richtet die Aufgabe `JarvisWindowsWecker` ein und startet die App.
+`pwsh -File publish.ps1` baut, installiert nach `%LOCALAPPDATA%\Programs\JarvisWindowsHP`, richtet die Aufgabe `JarvisWindowsWecker` ein und startet die App. Unbeaufsichtigte Läufe (Jarvis-Verteilung) immer mit `-ImHintergrund`: Ein Hintergrundprozess darf das Fenster nicht nach vorn holen, die App meldete sonst „Fenster ließ sich nicht nach vorn holen“.
 Power-PC: `pwsh -File publish.ps1 -Geraet power` → Ordner `JarvisWindowsPower`, Aufgabe `JarvisWindowsWeckerPower`, Verknüpfung „Jarvis Windows Power-PC.lnk“, `geraet.json` neben der EXE. Eine HP-Installation auf demselben Rechner wird dabei beendet und entfernt (auf dem Power-PC läuft nur die Power-Identität). Aufräumen, Einzelinstanz-Mutex (`Local\JarvisWindows-Einzelinstanz`, Power mit `-power`) und Fensterbotschaften gelten je Identität; Texte an Modell und Kanal kommen aus `AppInfo` (`Kurz`, `Geschwister`), nie fest „Laptop“.
 
 ## Anbindung ans Handy

@@ -5,7 +5,8 @@
 #         pwsh -File publish.ps1 -Geraet strix   → dasselbe für den ASUS ROG Strix: Ordner JarvisWindowsStrix, Aufgabe JarvisWindowsWeckerStrix,
 #                                                  Verknüpfung "Jarvis Windows ROG Strix.lnk"
 #         pwsh -File publish.ps1 -NurBauen       → nur bauen
-param([switch]$NurBauen, [ValidateSet('hp', 'power', 'strix')][string]$Geraet = 'hp')
+#         … -ImHintergrund                       → nach dem Installieren ohne Fenster starten (Jarvis-Verteilung, siehe unten)
+param([switch]$NurBauen, [switch]$ImHintergrund, [ValidateSet('hp', 'power', 'strix')][string]$Geraet = 'hp')
 $ErrorActionPreference = 'Stop'
 $projekt = $PSScriptRoot
 if ($Geraet -eq 'power') {
@@ -122,5 +123,7 @@ Wecker-Prozesse $ziel | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -E
 for ($i = 0; $i -lt 10 -and (Get-ScheduledTask -TaskName $aufgabe).State -eq 'Running'; $i++) { Start-Sleep -Milliseconds 500 }
 Start-ScheduledTask -TaskName $aufgabe
 
-Start-Process -FilePath $exe
+# Unbeaufsichtigt (Jarvis-Verteilung) hat dieser Prozess kein Recht auf den Vordergrund: Die App käme nicht nach vorn, etwa vor der als
+# Administrator laufenden UpdateZentrale, und meldete das als Fehler. Sie startet dann ohne Fenster wie beim Wecker; Strg+Alt+K öffnet sie.
+if ($ImHintergrund) { Start-Process -FilePath $exe -ArgumentList '--hintergrund' } else { Start-Process -FilePath $exe }
 Write-Output "Installiert und gestartet: $exe"
