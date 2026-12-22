@@ -158,6 +158,7 @@ object Taetigkeit {
         "epigenetik_schalter" to "schaut in die Epigenetik",
         "epigenetik_recherchieren" to "recherchiert die Epigenetik neu",
         "stacks_lesen" to "schaut ins Stack-Labor",
+        "stack_protokoll_lesen" to "schaut ins Einnahme-Protokoll",
         "wetter_lesen" to "schaut aufs Wetter",
         "fahrzeit_lesen" to "prüft die Fahrzeit",
         "abfahrt_einstellen" to "stellt die Losfahr-Meldung",

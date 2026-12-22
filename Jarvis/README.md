@@ -68,6 +68,7 @@ welche Einzelfunktion arbeitet, entscheidet die Eingabe. So bleibt die Auswahl f
 | `ideen_lesen`, `idee_speichern`, `idee_loeschen` | Geniale Ideen; `ideen_lesen` mit `id` liefert den Volltext, `idee_speichern` legt an oder ändert |
 | `epigenetik_lesen`, `epigenetik_recherchieren`, `epigenetik_schalter`, `epigenetik_uebersicht` | App Epigenetik (`de.frank.epigenetik.jarvis`); `epigenetik_lesen` liefert die fertige Auswertung zu Mittel, Wirkung, Ziel oder Frage und startet fehlende Recherchen (wartet bis 50 s, sonst läuft sie in der App weiter); `epigenetik_schalter` zeigt ohne Recherche, welche Mittel auf einen Schalter wirken; `epigenetik_uebersicht` listet Bibliothek oder Stack mit Analyse |
 | `stacks_lesen` | Stack-Labor lesen: alle Stacks, ein Stack vollständig, alle vollständig, ein Mittel, der Katalog, die Ziele |
+| `stack_protokoll_lesen`, `stack_einnahme_setzen`, `stack_wirkung` | Einnahme-Protokoll aus Stack-Labor: je Tag lesen, heute abhaken, Biomarker mit und ohne ein Mittel vergleichen |
 | `stack_mittel_setzen`, `stack_speichern`, `mittel_speichern` | Stack-Labor ändern: Mittel in einem Stack (hinzufügen, Dosis, aktiv/inaktiv, kopieren, verschieben), Stacks, Mittel-Katalog |
 | `stacklabor_loeschen` | Stack-Labor: Mittel aus Stack, Stack, Mittel aus Katalog, Ziel, Frage löschen oder Mittel zusammenführen; nur mit Bestätigung |
 | `tagebuch_lesen` | Tagebucheinträge für einen Tag, einen Zeitraum oder ein Suchwort |

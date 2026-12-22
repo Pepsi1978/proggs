@@ -54,6 +54,10 @@ class BiomarkerFaehigkeit(private val context: Context) : Faehigkeit {
         }.trim()
     }
 
+    /** Tageswerte einzelner Messgrößen als Daten (für den Vergleich mit dem Einnahme-Protokoll), ohne neuen Abgleich. */
+    internal suspend fun verlaufRoh(von: java.time.LocalDate, bis: java.time.LocalDate, metriken: List<String>): JSONObject =
+        rufe("verlauf", JSONObject().put("von", von.toString()).put("bis", bis.toString()).put("aufloesung", "tag").put("metriken", JSONArray(metriken)))
+
     /** Trainings der letzten [tage] Tage, ohne neuen Abgleich. */
     suspend fun trainingsLive(tage: Int): String {
         val a = rufe("trainings", JSONObject().put("von", java.time.LocalDate.now().minusDays(tage.toLong()).toString()).put("limit", 20))

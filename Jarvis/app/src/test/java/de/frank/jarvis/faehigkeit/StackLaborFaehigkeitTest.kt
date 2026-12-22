@@ -31,7 +31,7 @@ class StackLaborFaehigkeitTest {
     }
 
     @Test fun nurLesendeMethodenBekommenDasKurzeZeitlimit() {
-        listOf("status", "stacks", "stack", "mittel", "ziele").forEach { assertTrue(it, StackLaborFaehigkeit.lesend(it)) }
-        listOf("eintrag", "stack_speichern", "mittel_speichern", "loeschen").forEach { assertFalse(it, StackLaborFaehigkeit.lesend(it)) }
+        listOf("status", "stacks", "stack", "mittel", "ziele", "protokoll").forEach { assertTrue(it, StackLaborFaehigkeit.lesend(it)) }
+        listOf("eintrag", "einnahme", "stack_speichern", "mittel_speichern", "loeschen").forEach { assertFalse(it, StackLaborFaehigkeit.lesend(it)) }
     }
 }

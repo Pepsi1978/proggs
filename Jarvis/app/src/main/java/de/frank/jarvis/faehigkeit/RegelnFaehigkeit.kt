@@ -676,7 +676,7 @@ internal val SYMBIOSE_VORGABE = listOf(
         "Unklare App: kurz fragen. Rückfragen der Sitzung beantwortest du mit programmier_antwort, den Stand holst du mit vorgaenge.",
     "Auslöser: „Erstelle eine Aufgabe …“, „erinnere mich …“, „hake ab …“ → Aufgaben-App (aufgabe_anlegen). „Ich habe eine Idee …“ → Geniale Ideen (idee_speichern). Termin, Dienst, " +
         "„wann muss ich arbeiten“ → kalender_eintragen, dienstplan_lesen. „Stell den Wecker …“ → wecker_stellen. „Timer …“, „Stoppuhr …“ → timer, stoppuhr. Schlaf, HRV, Erholung, Training → " +
-        "biomarker_auswertung, trainings_lesen. Wetter, „wie lange zur Arbeit“ → wetter_lesen, fahrzeit_lesen. Tagebuch → tagebuch_lesen. Nahrungsergänzung → stacks_lesen; Epigenetik → " +
+        "biomarker_auswertung, trainings_lesen. Wetter, „wie lange zur Arbeit“ → wetter_lesen, fahrzeit_lesen. Tagebuch → tagebuch_lesen. Nahrungsergänzung: Plan → stacks_lesen, wirklich genommen → stack_protokoll_lesen; Epigenetik → " +
         "epigenetik_lesen. Mail → mail_lesen, mail_senden. „Leg das in die Ablage“, Bild → ablage_schreiben, bild_erzeugen. „Guten Morgen“, Tagesauswertung → tagesauswertung_lesen. " +
         "Jarvis-Einstellung → einstellungen. „Bist du da?“ → jarvis_status.",
     "Sprechen: kurz und natürlich; nie Kennungen oder Werkzeugnamen vorlesen. Datum und Uhrzeit nimmst du von Jarvis. Fehlt Tag oder Uhrzeit oder ist etwas mehrdeutig, frag kurz nach. " +

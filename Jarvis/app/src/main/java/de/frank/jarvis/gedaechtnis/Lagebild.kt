@@ -72,7 +72,7 @@ enum class Bereich(
     WECKER("wecker", "Genialer Wecker", "WECKER (Genialer Wecker)", 30 * 60_000L, true, true, 4_000L),
     STACKS(
         "stacks", "Stack-Labor",
-        "STACKS (GEPLANTE Nahrungsergänzung; nur aktive Mittel, INAKTIV = aus; belegt keine Einnahme; alles mit stacks_lesen)",
+        "STACKS (Nahrungsergänzung; PROTOKOLL = genommen, PLAN = nur geplant, INAKTIV = aus; alles mit stacks_lesen)",
         30 * 60_000L, true, true, 5_000L,
     ),
     GESPRAECHE("gespraeche", "Gespräche mit Jarvis", "GESPRÄCHE MIT JARVIS (was Frank zuletzt beschäftigt hat)", 15 * 60_000L, true, false, 3_000L),
