@@ -1,0 +1,149 @@
+"""Selbstpflege (librarian/gedaechtnis.py) gegen ein nachgebautes Gedächtnis: Nichts darf verloren gehen.
+
+Aufruf: python -X utf8 tests/selbstpflege_test.py   (braucht fastapi, pydantic, httpx; kein Netz, kein Modell)
+"""
+import hashlib, json, logging, sys, tempfile, types
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "librarian"))
+import httpx
+import gedaechtnis as G
+
+E, KORB, PAPIER = {}, [], {}          # aktive Einträge, Modellantworten (Warteschlange), Papierkorb
+did = lambda t: "t_" + hashlib.sha1(t.encode()).hexdigest()[:12]
+jetzt = lambda: datetime.now(timezone.utc).isoformat()
+FEHLER = {"kategorien": False, "titel": False}
+
+
+def lege(titel, text, kats=("Persönlich",), stand=None):
+    E[did(titel)] = {"doc_id": did(titel), "title": titel, "text": text, "categories": list(kats), "updated_at": stand or jetzt(), "created_at": stand or jetzt()}
+    return did(titel)
+
+
+def fehler404():
+    r = httpx.Response(404, request=httpx.Request("GET", "http://x")); return httpx.HTTPStatusError("404", request=r.request, response=r)
+
+
+def brain(m, w, daten=None, params=None):
+    if w == "/by-id":
+        e = E.get(params["doc_id"]); return {"found": bool(e), **(e or {})}
+    if w == "/by-title":
+        if FEHLER["titel"]: raise RuntimeError("weg")
+        e = E.get(did(params["title"])); return {"found": bool(e), **(e or {})}
+    if w == "/kontext/merken":
+        t = daten["titel"]
+        if did(t) in E and E[did(t)]["text"] == daten["text"]: return {"neu": False, "titel": t}
+        while did(t) in E: t += " (2)"
+        lege(t, daten["text"], [daten["kategorie"]]); return {"neu": True, "titel": t}
+    if w == "/trash/restore":
+        if daten["doc_id"] not in PAPIER: raise fehler404()
+        E[daten["doc_id"]] = PAPIER.pop(daten["doc_id"]); return {"ok": True}
+    raise AssertionError(w)
+
+
+def update(d, text, titel=None):
+    e = E.pop(d); e = {**e, "text": text, "updated_at": jetzt()}
+    if titel: e["title"] = titel; e["doc_id"] = did(titel)
+    E[e["doc_id"]] = e; return {"doc_id": e["doc_id"], "title": e["title"]}
+
+
+def loesche(d): PAPIER[d] = E.pop(d); return {"deleted": True}
+def kategorien(d, k):
+    if FEHLER["kategorien"]: raise RuntimeError("503")
+    E[d]["categories"] = list(k)
+
+
+tmp = Path(tempfile.mkdtemp()); ST = {"finding_keys": {}}; REPS = {}
+PHONE = {"tagebuch", "entropie", "mental"}
+L = types.SimpleNamespace(
+    DATA_DIR=tmp, TZ=timezone(timedelta(hours=1)), USER_ID="frank", httpx=httpx,
+    _read_json=lambda p, d: json.loads(p.read_text("utf-8")) if p.exists() else d, _write_json=lambda p, d: p.write_text(json.dumps(d, ensure_ascii=False), "utf-8"),
+    load_config=lambda: {"model": "gpt-x", "gespraech_model": "gpt-x"}, _extract_json=lambda s: s, llm=lambda *a, **k: json.dumps(KORB.pop(0)),
+    brain_update=update, brain_delete=loesche, brain_set_categories=kategorien, brain_store=lambda t, ti, k, categories=None: lege(ti, t, categories or [k]),
+    brain_search=lambda q, limit=5: [{**e, "dense_score": 0.9, "score": 0.9} for e in list(E.values())[:limit]],
+    brain_category_counts=lambda: {k: 1 for e in E.values() for k in e["categories"]},
+    _is_phone_only_category=lambda k: (k or "").split("/")[0].casefold() in PHONE, _is_worklike=lambda e: not e["category"].startswith(("Gespräche", "bugfixes")),
+    _action_targets_phone_only=lambda a, i=None: False, _execute_action=lambda a, i=None: "ok", _log=lambda *a, **k: None, checkpoint=lambda *a, **k: None,
+    _all_entries_with_text=lambda: {d: {**e} for d, e in E.items()}, load_state=lambda: json.loads(json.dumps(ST)), save_state=lambda s: ST.update(s),
+    _mark_finding=lambda st, k, s: st.setdefault("finding_keys", {}).__setitem__(k, {"status": s}), save_report=lambda r: None,
+    _collect_open_items=lambda: (REPS, [{"day": "2026-12-22", "item": i} for r in REPS.values() for i in r["items"] if i["status"] == "offen"]))
+G.L, G._brain = L, brain
+AB = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()      # so alt sind die Einträge, Vorschläge sind jünger
+
+
+def leer(): E.clear(); PAPIER.clear(); KORB.clear(); REPS.clear(); ST["finding_keys"] = {}; FEHLER.update(kategorien=False, titel=False); [p.unlink() for p in tmp.glob("*.json")]
+def vorschlag(**k): i = {"id": "i%d" % len(REPS.setdefault("r", {"items": []})["items"]), "status": "offen", "titel": "x", "beschreibung": "b", "erstellt": jetzt(), **k}; i.setdefault("key", i["id"]); REPS["r"]["items"].append(i); return i
+def verlauf(): return [e for e in G._lies("verlauf.json")]
+def abgelehnt(f):
+    try: f()
+    except G.HTTPException as e: return e.status_code
+    raise AssertionError("hätte ablehnen müssen")
+def pruefe(name, ok): print(("ok   " if ok else "FEHLER ") + name); ERG.append(ok)
+ERG = []
+
+leer(); a = lege("A", "a" * 3000, stand=AB); b = lege("B", "b" * 3000, stand=AB)
+i = vorschlag(task="dubletten", aktion={"typ": "merge", "doc_ids": [a, b], "titel": "A", "text": "kurz " * 300, "sicher": True}); G.autopilot()
+pruefe("lange Einträge werden nie aus Auszügen zusammengelegt", len(E) == 2 and E[a]["text"] == "a" * 3000)
+
+leer(); a = lege("A", "Frank hat A.", stand=AB); b = lege("B", "Frank hat B.", stand=AB); c = lege("C", "Frank hat C.", stand=AB)
+for x, t in ((b, "Frank hat A und B."), (c, "Frank hat A und C.")): vorschlag(task="dubletten", aktion={"typ": "merge", "doc_ids": [a, x], "titel": "A", "text": t, "sicher": True})
+G.autopilot(); pruefe("zweite Zusammenlegung im selben Lauf überschreibt die erste nicht", E[a]["text"] == "Frank hat A und B." and c in E)
+v = verlauf()[-1]; loesche_papier = PAPIER.clear(); G.zuruecknehmen(v["id"])
+pruefe("Zusammenlegen zurücknehmen, auch bei geleertem Papierkorb", E[a]["text"] == "Frank hat A." and E[b]["text"] == "Frank hat B.")
+
+leer(); a = lege("A", "Frank hat A.", stand=AB); b = lege("B", "Frank hat B.", stand=AB); FEHLER["kategorien"] = True
+vorschlag(task="dubletten", aktion={"typ": "merge", "doc_ids": [a, b], "titel": "A", "text": "Frank hat A und B.", "sicher": True}); G.autopilot()
+pruefe("Folgeschritt scheitert: alter Text steht im Verlauf", any(e["vorher"] == "Frank hat A." for e in verlauf()) and b in E)
+
+leer(); a = lege("Auto", "Frank fährt einen Toyota C-HR.", ["Gespräche"], AB); KORB += [{"fakten": [{"titel": "Auto", "text": "Frank hat einen RAV4 geleast.", "kategorie": "Auto"}]}]
+G._bearbeite_gespraech({"zeit": jetzt(), "quelle": "T", "text": "x"}); pruefe("wörtliche Protokolle bleiben unberührt, die Tatsache wird trotzdem gemerkt", E[a]["text"].endswith("C-HR.") and len(E) == 2)
+
+leer(); a = lege("A", "Alpha.", stand=AB); b = lege("B", "Beta alt.", stand=AB)
+KORB += [{"urteil": "ersetzen", "eintrag": "Eintrag B", "titel": "B", "text": "Beta neu, Frank."}]; G.uebernimm({"titel": "B", "text": "Beta ist jetzt neu.", "kategorie": "Persönlich"}, "t", "m")
+pruefe("„Eintrag B“ trifft B, nicht A", E[a]["text"] == "Alpha." and E[b]["text"] == "Beta neu, Frank.")
+KORB += [{"urteil": "ersetzen", "eintrag": "?", "titel": "Z", "text": "Irgendwas anderes."}]; G.uebernimm({"titel": "Z", "text": "Unklare Zuordnung hier.", "kategorie": "Persönlich"}, "t", "m")
+pruefe("unklare Zuordnung ändert nichts, legt neu an", E[a]["text"] == "Alpha." and did("Z") in E)
+KORB += [{"urteil": "ersetzen", "eintrag": "B", "titel": "B", "text": "Beta uralt, Frank."}]; alt = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+r = G.uebernimm({"titel": "B", "text": "Beta von vorgestern.", "kategorie": "Persönlich"}, "t", "m", alt); pruefe("nachgereichtes älteres Gespräch dreht nichts zurück", r == "bekannt" and E[b]["text"] == "Beta neu, Frank.")
+
+leer(); w = lege("Wohnung", "Adresse, Vermieter. " * 100, stand=AB); KORB += [{"urteil": "fragen", "eintrag": "A", "frage": "Welche Miete stimmt?", "option_neu": "950", "option_alt": "900"}]
+G.uebernimm({"titel": "Miete", "text": "Franks Miete beträgt 950 Euro.", "kategorie": "Wohnung"}, "t", "m"); f = G._offene()[0]; KORB += [{"titel": "Wohnung", "text": "Franks Miete beträgt 950 Euro."}]
+G.beantworte(f["id"], 0, "", False); pruefe("neue Angabe ersetzt nie den ganzen langen Eintrag", "Vermieter" in E[w]["text"] and "950" in E[w]["text"])
+
+leer(); a = lege("Ziel: Auto kaufen", "Frank will ein Auto kaufen.", ["Ziele"], AB); G._entferne(G._eintrag(a), "t"); v = verlauf()[-1]; lege("Ziel: Auto kaufen", "Frank will 2027 ein E-Auto.", ["Ziele"])
+pruefe("Zurücknehmen überschreibt keinen neueren Eintrag gleichen Titels", abgelehnt(lambda: G.zuruecknehmen(v["id"])) == 409 and "E-Auto" in E[a]["text"])
+FEHLER["titel"] = True; b = lege("Neu", "Frank mag Tee sehr.", stand=AB); G._aendere(G._eintrag(b), "Frank mag Kaffee sehr.", "Ziel: Auto kaufen", "ersetzt", "t"); pruefe("unsicherer Titel wird nicht vergeben", "E-Auto" in E[a]["text"] and "Kaffee" in E[b]["text"])
+
+leer(); a = lege("Ziel: Schweden", "Im Sommer 2026 nach Schweden.", ["Ziele 2026"], AB); KORB += [{"entscheidung": "entfernen", "frage": "Willst du noch nach Schweden?", "antworten": []}]
+vorschlag(task="veraltet", key="alt:" + a, aktion={"typ": "papierkorb", "doc_id": a}); G.autopilot(); f = G._offene()
+pruefe("Ziele entfernt Cortex nie selbst, es fragt", a in E and len(f) == 1 and [o["text"] for o in f[0]["optionen"]] == ["Ja, stimmt noch", "Nein, kann weg"])
+pruefe("eine gestellte Frage sperrt den Eintrag nicht für immer", ST["finding_keys"]["alt:" + a]["status"] == "abgelehnt")
+KORB += [{"typ": "unklar"}]; pruefe("Unverstandenes lässt die Frage offen", abgelehnt(lambda: G.beantworte(f[0]["id"], None, "hm", False)) == 422 and len(G._offene()) == 1)
+KORB += [{"typ": "auswahl", "nummer": 2}]; r = G.beantworte(f[0]["id"], None, "kann weg", False, ohne_entfernen=True); pruefe("Sprache löscht nicht ohne Bestätigung", r["entfernen"] and a in E and len(G._offene()) == 1)
+KORB += [{"typ": "auswahl", "nummer": 2}]; G.beantworte(f[0]["id"], None, "kann weg", False); pruefe("freie Antwort trifft die Auswahl", a in PAPIER)
+
+leer(); a = lege("X", "Frank hat X.", stand=AB); G._stelle_frage("k", "?", "", [{"text": "neu", "aktion": {"typ": "aendern", "doc_id": a, "text": "Frank hat X neu."}}, {"text": "alt", "aktion": {"typ": "behalten"}}], [a], "t")
+n = G._aendere(G._eintrag(a), "Frank hat X, seit gestern auch in Rot.", "X Rot", "ersetzt", "t"); f = G._offene()[0]; KORB += [{"titel": "X Rot", "text": "Frank hat X neu, seit gestern auch in Rot."}]
+G.beantworte(f["id"], 0, "", False); pruefe("umbenannter und geänderter Eintrag: Antwort landet beim richtigen, Ergänztes bleibt", "neu" in E[n]["text"] and "Rot" in E[n]["text"])
+
+leer(); a = lege("A", "Frank hat A.", ["Auto"], AB); vorschlag(task="custom", aktion={"typ": "kategorie", "doc_id": a, "kategorie": "Wünsche"}); lege("W", "Frank wünscht W.", ["Wünsche"], AB)
+echt = L._all_entries_with_text; L._all_entries_with_text = lambda: (lambda d: (E[a]["categories"].append("Finanzen"), d)[1])(echt()); G.autopilot(); L._all_entries_with_text = echt
+pruefe("nebenher gesetzte Kategorien bleiben", set(E[a]["categories"]) == {"Auto", "Finanzen", "Wünsche"})
+
+leer(); a = lege("Blut A", "Franks Blutgruppe ist A.", ["Gesundheit"], AB); b = lege("Blut B", "Franks Blutgruppe ist B.", ["Gesundheit"], AB)
+vorschlag(task="widersprueche", aktion={"typ": "hinweis"}, kontext=[{"doc_id": a}, {"doc_id": b}]); G.autopilot(); pruefe("unklarer Widerspruch wird gefragt, nicht geschlossen", len(G._offene()) == 1 and len(E) == 2)
+
+leer(); KORB += [{"fakten": [{"titel": "T1", "text": "Frank mag Tee sehr gern.", "kategorie": "P"}, {"titel": "T2", "text": "Frank mag Käse sehr gern.", "kategorie": "P"}]}]
+g = {"zeit": jetzt(), "quelle": "T", "text": "x"}; echt_s = L.brain_search; zaehl = [0]
+def bricht(q, limit=5):
+    zaehl[0] += 1
+    if zaehl[0] == 2: raise RuntimeError("Netz weg")
+    return []
+L.brain_search = bricht
+try: G._bearbeite_gespraech(g)
+except RuntimeError: pass
+KORB += [{"fakten": [{"titel": "T1", "text": "Frank mag Tee sehr gern.", "kategorie": "P"}, {"titel": "T2", "text": "Frank mag Käse sehr gern.", "kategorie": "P"}]}]; G._bearbeite_gespraech(g); L.brain_search = echt_s
+pruefe("Abbruch mitten im Gespräch: zweiter Versuch doppelt nichts", len(E) == 2)
+
+print(f"{sum(ERG)} von {len(ERG)} bestanden"); sys.exit(0 if all(ERG) else 1)
