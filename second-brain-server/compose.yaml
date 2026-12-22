@@ -199,6 +199,9 @@ services:
       LIB_DATA_DIR: /app/data            # Config + State + Tages-Reports (persistent)
       LIB_LOG_PATH: /app/logs/librarian.jsonl
       LIB_BACKUP_STATUS: /gedanken/.gdrive-backup-status.json   # Host-Backup-Status (nur lesen)
+    networks:
+      - default
+      - cortex_bruecke                 # Fragen, Verlauf und Gespräche aus Jarvis: nur /jarvis/* mit SB_JARVIS_KEY
     volumes:
       # Config/State/Reports ueberleben Neustart/Rebuild. Host-Ordner muss uid 1000 gehoeren
       # (chown beim Deploy — Container laeuft als uid 1000, bugs/server/docker.md §4).

@@ -1,7 +1,15 @@
 {
-	"stand": "22.12.2026, 15:51 Uhr",
+	"stand": "22.12.2026, 17:23 Uhr",
 	"hinweis": "PFLEGE-PFLICHT: Bei JEDEM Deploy, der ein neues System/Feature einbaut, hier einen Eintrag ERGÄNZEN (neueste zuerst). SCHREIBWEISE (Dauer-Regel): leichtes, verständliches Deutsch, kurze Sätze; ALLE Fachbegriffe, Namen und Zahlen (z.B. BM25, RRF, Qdrant, ENV-Variablen, Endpunkt-Namen) BEHALTEN, aber jeden in einem kurzen Halbsatz erklären — NIE durch Weglassen vereinfachen; kompakt halten (der Hauptagent liest über das Werkzeug 'was_kann_cortex' ALLE Einträge auf einmal ein), aber vollständig genug, dass man erkennt WAS eingebaut wurde; einfache Überschrift. Ähnliche/redundante Einträge dürfen zusammengefasst werden — Datum sekundär, entscheidend ist WAS Cortex kann. Quelle des Info-Bereichs in den Dashboard-Einstellungen (GET /api/features). Verankert in DEPLOY.md.",
 	"features": [
+		{
+			"id": "selbstpflege",
+			"eingebaut": "22.12.2026, 17:23 Uhr",
+			"dienst": "librarian 0.17.0 + Jarvis",
+			"name": "Cortex pflegt sich selbst und fragt nur bei Unklarem",
+			"kurz": "Gespräche mit Jarvis landen von selbst im Gedächtnis und ersetzen Überholtes. Nachts erledigt Cortex eindeutige Vorschläge allein, nur Unklares wird zur Auswahlfrage in Jarvis.",
+			"erklaerung": "Drei Teile in librarian/gedaechtnis.py. (1) Gespräche: Jarvis schickt nach einer Pause den neuen Teil eines Gesprächs an POST /jarvis/gespraech. Das Modell GPT-6 Luna zieht heraus, was dauerhaft über Frank gilt, und vergleicht jede Angabe mit ähnlichen Einträgen: neu anlegen, ersetzen, ergänzen, schon bekannt oder fragen. (2) Autopilot: Nach jedem Nachtlauf arbeitet Cortex alle offenen Vorschläge ab. Kategorien ergänzt es, sichere Dubletten legt es zusammen, Abgelaufenes kommt in den Papierkorb, Hinweise schließt es. Höchstens 6 neue Fragen je Nacht und 12 offene insgesamt bleiben für Frank; er beantwortet sie in Jarvis unter Tools, Langzeitgedächtnis, per Auswahl, in eigenen Worten oder später. (3) Verlauf: Jede eigene Änderung steht mit dem Text davor in verlauf.json und lässt sich zurücknehmen. Entropie, Thesen, Tagebuch, Mental und Gewohnheiten ändert Cortex nie. Alles läuft über die ChatGPT-Anmeldung, also nur mit OpenAI-Modellen und ohne Zusatzkosten."
+		},
 		{
 			"id": "jarvis-langzeitgedaechtnis",
 			"eingebaut": "22.12.2026, 15:51 Uhr",

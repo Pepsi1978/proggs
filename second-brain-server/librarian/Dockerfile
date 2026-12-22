@@ -12,7 +12,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
-COPY app.py .
+COPY app.py gedaechtnis.py ./
 
 RUN mkdir -p /app/logs /app/data && chown -R appuser:appuser /app
 USER appuser

@@ -30,6 +30,7 @@ import logging
 import os
 import random
 import re
+import sys
 import threading
 import time
 import uuid
@@ -69,7 +70,8 @@ VERSION = "0.15.0 (14.07.2026, 13:14 Uhr)"  # 0.15.0 (Tiefen-Debugging 2026-07-1
 VERSION = "0.15.1 (14.07.2026, 13:30 Uhr)"  # 0.15.1 (Loop-1-Verifikation): Aktivitaets-Gate haerter — _start_night/process/apply_rules geben den reservierten Gate jetzt per try/except frei, falls die Thread-Erzeugung/-Start fehlschlaegt (der freigebende finally des Worker-Threads liefe sonst NIE -> Gate dauerhaft belegt -> alle kuenftigen Laeufe 409). Alt: 0.15.0.
 VERSION = "0.16.0 (14.07.2026, 13:55 Uhr)"  # 0.16.0 (Cortex-Debugging-Loop 2, 4 Funde): (1) Phone-only-Schutz vollstaendig — _action_targets_phone_only prueft jetzt AUCH die Kategorie-Namen name (kategorie_abloesen) und alt/neu (kategorie_umbenennen), nicht nur kategorie/doc_id/zuordnung; zusaetzlich filtert _task_kategorien Phone-only-Bereiche (Mental/Gewohnheiten/Thesen/Tagebuch/Entropie inkl. Unterpfaden) schon beim Erzeugen der Aufteilen-/Verwaist-Vorschlaege aus (Guard + Vorschlagsfilter), sodass _PHONE_ONLY_POLICY nicht mehr per Ablosen/Umbenennen umgangen werden kann. (2) Kein LLM-Call mehr unter _mutation_lock: learn_update und learn_backfill_titles generieren die KI-Regel-Titel jetzt VOR der Lock-Akquise (backfill: Titel titelloser Regeln ohne Lock sammeln, dann unter dem Lock nur noch existierende + weiterhin titellose Regeln zuweisen) — der Lock blockiert nicht mehr fuer die Dauer der Modell-Aufrufe. (3) Nacht-Bilanz ehrlich nach zweitem Lauf: die Task-Zahlen (report['zahlen']) werden vor Bilanz/Zusammenfassung aus den tatsaechlich OFFENEN Items ihres Typs abgeleitet statt absolut mit den nur NEU hinzugefuegten ueberschrieben -> ein zweiter Lauf am selben Tag meldet nicht mehr faelschlich 'keine gefunden', obwohl offene Funde aus Lauf 1 vorliegen. (4) _task_veraltet: budget.take() erst NACH dem _finding_blocked-Check (wie _task_dubletten) -> kein LLM-Budget-Verbrauch fuer bereits bekannte Funde. Alt: 0.15.1.
 VERSION = "0.16.1 (14.07.2026, 14:19 Uhr)"  # 0.16.1 (Cortex-Debugging-Loop 3): Auch die beiden AUTO-Aufgaben (Gedaechtnis-Befoerderung, Nachzuegler-Verknuepfung) melden ihre Tagesbilanz jetzt ehrlich — ihre Zahlen werden ueber gleichtaegige Laeufe AKKUMULIERT statt beim zweiten (manuellen) Lauf mit 0 ueberschrieben (der 2. Lauf findet 0 Neue). Vorher log die Bilanz 'nichts faellig', obwohl der 04:10-Auto-Lauf real befoerdert/verknuepft hatte. Schliesst dieselbe Ehrlichkeitsklasse wie 0.16.0(3) fuer die LLM-Tasks, nun auch fuer die AUTO-Tasks. Alt: 0.16.0.
-VERSION = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
+VERSION = "0.17.0 (22.12.2026, 17:18 Uhr)"  # 0.17.0: Selbstpflege (gedaechtnis.py): Gespräche aus Jarvis auslesen und Überholtes ersetzen, Vorschläge nachts selbst umsetzen, nur Unklares als Auswahlfrage in Jarvis, Verlauf mit Zurücknehmen. Paar-Urteil sagt, ob es sicher ist. Nur OpenAI-Modelle, Astra 6.3 und Terra 6.1. Alt: 0.16.2.
+_VERSION_ALT = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")   # LLM-Durchgriff fuer Codex/GPT (agent 0.52.0)
 # Stille Notbremse gegen Endlosschleifen, wenn 'Ohne Begrenzung' aktiv ist (Almanach ai-agent §2.1:
 # ein Cap muss STOPPEN koennen). 5000 Calls erreicht ehrliche Nacht-Arbeit nie — nur ein Amoklauf.
@@ -236,7 +238,8 @@ STANDARD_TASKS: dict[str, dict] = {
 DEFAULT_CONFIG: dict = {
     "enabled": True,
     "start_time": "04:10",
-    "model": "gemini-2.5-flash",          # Nacht darf gruendlicher sein als der Tages-Default; Frank stellt es im Dashboard um
+    "model": "gpt-6.2-sol",               # OpenAI laeuft kostenlos ueber die ChatGPT-Anmeldung des Agenten. Nacht darf gruendlicher sein als der Tages-Default; Frank stellt es im Dashboard um
+    "gespraech_model": "gpt-6-luna",       # liest tagsueber die Gespraeche aus Jarvis aus (gedaechtnis.py)
     "reasoning": "high",                   # Thinking-Stufe der Nacht (GPT reasoning.effort / Gemini thinking_budget)
     "unlimited": True,                     # Frank-Wunsch 2026-07-05: OHNE Begrenzung durcharbeiten, bis alles erledigt ist
     "tasks": {k: True for k in STANDARD_TASKS},
@@ -269,7 +272,7 @@ def load_config() -> dict:
                 merged[k] = v
     model = str(merged.get("model") or "")
     if model.lower().startswith("gpt-"):
-        model = "gpt-6.2-sol" if "sol" in model else "gpt-6-luna" if "luna" in model else "gpt-6.2-astra" if "astra" in model else "gpt-5.6-terra"
+        model = "gpt-6.2-sol" if "sol" in model else "gpt-6-luna" if "luna" in model else "gpt-6.3-astra" if "astra" in model else "gpt-6.1-terra"
         merged["model"] = model
     if model not in AVAILABLE_MODELS and not model.lower().startswith("gpt-"):
         merged["model"] = DEFAULT_CONFIG["model"]
@@ -734,9 +737,13 @@ Du bekommst ZWEI gespeicherte Eintraege (A und B). Beurteile ihr Verhaeltnis:
   empfehlung: EIN konkreter, vorsichtiger Vorschlag (z.B. 'Eintrag A ist aelter und wirkt ueberholt —
   A in den Papierkorb, B behalten'). Der aeltere Eintrag ist NICHT automatisch falsch — begruende.
 - "verschieden": kein besonderes Verhaeltnis.
+- sicher: true NUR, wenn ein vernuenftiger Mensch ohne Rueckfrage genauso entscheiden wuerde. Bei "dublette": wirklich dieselbe
+  Aussage UND der zusammengefuehrte Text enthaelt alles. Bei "widerspruch": Der neuere Eintrag loest den aelteren erkennbar ab
+  (z.B. neues Geraet ersetzt altes, Plan wurde umgesetzt). Sonst false.
+- frage: nur bei "widerspruch" und sicher=false: eine kurze Frage an Frank in Du-Form, was davon stimmt.
 {_UNTRUSTED}
 Antworte NUR mit diesem JSON:
-{{"verhaeltnis":"dublette|widerspruch|verschieden","begruendung":"1-2 Saetze, leichtes Deutsch",
+{{"verhaeltnis":"dublette|widerspruch|verschieden","sicher":true/false,"frage":"","begruendung":"1-2 Saetze, leichtes Deutsch",
  "merged_title":"nur bei dublette","merged_text":"nur bei dublette — vollstaendiger zusammengefuehrter Text",
  "empfehlung":"nur bei widerspruch — konkreter Vorschlag","papierkorb_doc":"nur bei widerspruch, wenn ein Eintrag in den Papierkorb soll: A oder B, sonst leer"}}"""
 
@@ -1248,6 +1255,9 @@ def _task_dubletten_widersprueche(cfg: dict, st: dict, budget: NightBudget, entr
             oe = entries.get(other)
             if not oe or not _is_worklike(oe):
                 continue
+            # Eintraege aus Franks App (Tagebuch, Entropie, Mental …) und reine Technik: nie aendern, also auch nicht beurteilen.
+            if any(_is_phone_only_category(c) for c in [*(e.get("categories") or []), *(oe.get("categories") or [])]):
+                continue
             pair = "|".join(sorted([did, other]))
             key = f"paar:{pair}"
             if _finding_blocked(st, key):
@@ -1285,7 +1295,7 @@ def _task_dubletten_widersprueche(cfg: dict, st: dict, budget: NightBudget, entr
                                  f"Zu EINEM Eintrag „{mt}“ zusammenführen (die Originale werden ersetzt bzw. wandern in den Papierkorb — wiederherstellbar).",
                                  {"typ": "merge", "doc_ids": [did, other], "titel": mt,
                                   "kategorie": union_cats[0] if union_cats else "",
-                                  "kategorien": union_cats[:12], "text": mx},
+                                  "kategorien": union_cats[:12], "text": mx, "sicher": verdict.get("sicher") is True},
                                  kontext, ja_label="Zusammenführen", nein_label="Getrennt lassen")
                 report["items"].append(item)
                 _mark_finding(st, key, "offen")
@@ -1297,6 +1307,11 @@ def _task_dubletten_widersprueche(cfg: dict, st: dict, budget: NightBudget, entr
                     aktion = {"typ": "papierkorb", "doc_id": did}
                 elif drop == "B":
                     aktion = {"typ": "papierkorb", "doc_id": other}
+                elif (verdict.get("frage") or "").strip():
+                    aktion = {"typ": "papierkorb", "doc_id": did}   # nur Platzhalter: Welcher gilt, entscheidet Frank per Auswahl
+                    verdict["sicher"] = False
+                if aktion:
+                    aktion.update(sicher=verdict.get("sicher") is True, frage=(verdict.get("frage") or "").strip()[:300])
                 item = _new_item("widersprueche", key,
                                  f"Widerspruch: „{e['title'] or did}“ ↔ „{oe['title'] or other}“",
                                  verdict.get("begruendung") or "Die beiden Einträge widersprechen sich.",
@@ -1999,6 +2014,19 @@ def _run_night(manual: bool) -> None:
             st["last_auto_date"] = day
             st.pop("auto_fail", None)   # Erfolg: Fehlversuchs-Bremse zuruecksetzen
         save_state(st)
+        _set_night(task="selbstpflege", detail="Erledigt Eindeutiges selbst …")
+        try:
+            z = gedaechtnis.autopilot("nacht")
+            rep2 = load_report(day) or report
+            rep2["selbst"] = z
+            rep2.setdefault("bilanz", []).append(f"Selbst erledigt: {z.get('umgesetzt', 0)} umgesetzt, {z.get('geschlossen', 0)} geschlossen, "
+                                                 f"{z.get('gefragt', 0)} als Frage in Jarvis, {z.get('offen', 0)} für die nächste Nacht")
+            save_report(rep2)
+            st3 = load_state()
+            st3["last_run"] = {**(st3.get("last_run") or {}), "offen": z.get("offen", 0), "bilanz": rep2["bilanz"], "selbst": z}
+            save_state(st3)
+        except Exception:  # noqa: BLE001 — die Nacht selbst ist schon gespeichert
+            _log(logging.ERROR, "Selbstpflege fehlgeschlagen", exc_info=True)
         _prune_reports()
         checkpoint("night_run", "Nachtlauf abgeschlossen", ok=True, dauer_s=report["dauer_s"],
                    funde=len(offen), llm_calls=budget.used, manual=manual)
@@ -2387,6 +2415,7 @@ def require_auth(authorization: str = Header(default="")) -> None:
 
 
 app = FastAPI(title="Second Brain — Nachtschicht-Bibliothekar", version=VERSION)
+import gedaechtnis  # noqa: E402 — Selbstpflege; braucht app und die Helfer oben
 
 
 @app.exception_handler(Exception)
@@ -2898,3 +2927,6 @@ def learn_delete(rule_id: str) -> dict:
 def root() -> dict:
     return {"service": "sb-librarian", "version": VERSION,
             "hinweis": "Nachtschicht-Bibliothekar — Vorschlaege nachts, Frank bestaetigt morgens im Dashboard."}
+
+
+gedaechtnis.einrichten(sys.modules[__name__])
