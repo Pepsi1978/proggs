@@ -673,6 +673,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 if (katalog is OpenLauncherKatalog.Wahl && katalog.cli !in listOf(CLI_CLAUDE, CLI_OPENCODE)) {
                     // Wie beim Modell: In der App zählt eine Review-Angabe nur, wenn Franks eigene Worte sie enthalten. Die Brücke nennt sie verbindlich seine Wahl.
                     if (!ausChatGpt && gespraech.isNotEmpty() && !Regex("(?i)review").containsMatchIn(katalogWorte.orEmpty())) { a.remove("review"); a.remove("review_umfang") }
+                    // „Modus gründlich“ meint den Arbeitsmodus, nicht den Umfang des Reviews.
+                    val ohneModus = katalogWorte.orEmpty().replace(Regex("(?i)modus\\s+gründlich\\p{L}*|gründlich\\p{L}*\\s+modus"), "")
+                    if (!ausChatGpt && gespraech.isNotEmpty() && reviewUmfang(a) == REVIEW_GRUENDLICH && !Regex("(?i)gründlich|\\b35\\b|fünfunddreißig").containsMatchIn(ohneModus)) a.remove("review_umfang")
                     if (a.opt("review") !is Boolean) a.remove("review")
                     if (reviewUmfang(a) != null && !a.has("review")) a.put("review", true)
                 }
@@ -3695,20 +3698,40 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     companion object {
-        /** Franks Review-Wahl in [t] (klein geschrieben), sonst null. „Standard“ geht vor, „maximal 10 Befunde“ ist eine Grenze und keine Stufe. */
+        // Wie review_stufe in werkzeuge/pc-bruecke/jarvis_review_max.py.
+        private const val R_ZAHL = "(?:50|100|35|fünfzig|hundert|fünfunddreißig)\\b"
+        private const val R_STUFE = "(?:standard\\p{L}*|gründlich\\p{L}*|(?:sehr\\s+)?ausführlich\\p{L}*|max(?:imal\\p{L}*)?\\b|$R_ZAHL)"
+        private const val R_WORT = "[\\p{L}\\d]+"
+        private val R_ALS = Regex("($R_STUFE(?:\\s+review)?)\\s+als\\s+$R_STUFE")
+        private val R_ABGELEHNT = Regex("\\b(?:kein\\p{L}*|nicht|ohne|statt|anstatt|weniger|kaum)\\s+(?:(?!sondern|aber|lieber|dann|nur)$R_WORT\\s+){0,3}?$R_STUFE" +
+            "(?:\\s+(?:und|oder)\\s+(?:so\\s+|sehr\\s+)?$R_STUFE)*|$R_STUFE\\s+(?:reicht|genügt|langt)\\s+(?:$R_WORT\\s+)?nicht\\b")
+        private val R_GENANNT = Regex("(\\bstandard)|(\\bgründlich)|(\\b(?:ausführlich\\p{L}*|max(?:imal(?:e[mnrs]?)?)?\\b)(?=[\\s.-]*(?:$|[,;.!?()]|bitte\\b|und\\b|aber\\b|(?:code[\\s-]*)?review)))" +
+            "|\\bmax(?:imal)?\\s+($R_ZAHL)(?=\\s*(?:$|[,;.!?()]|befund|finding))|(?<!höchstens )\\b($R_ZAHL)(?=\\s+(?:befund|finding))" +
+            "|^(?:ja|sondern|lieber|mit|nur|bis|die|[^\\p{L}\\d])*($R_ZAHL)[^\\p{L}\\d]*$")
+        /** Nur daraus darf eine kurze Antwort bestehen: „Räum die App gründlich auf“ ist ein neuer Auftrag, „Modus gründlich“ keine Review-Wahl. */
+        private val R_ERLAUBT = Regex("(?:ja|jo|jawohl|nein|nee|ne|kein\\p{L}*|nicht|ohne|statt|anstatt|weniger|kaum|sondern|aber|lieber|dann|nur|als|und|oder|bitte|danke|okay|ok|gerne?|klar|natürlich|" +
+            "ich|wir|es|das|die|den|dem|der|eine?[mnrs]?|eins|will|möchte|nimm|nehmen|mach|machen|mal|doch|jetzt|mit|bis|zu|für|höchstens|so|sehr|ganz|allzu|besonders|wirklich|unbedingt|" +
+            "reicht|genügt|langt|mir|code|reviews?|befund\\p{L}*|findings?|umfang|stufe|standard\\p{L}*|normal\\p{L}*|gründlich\\p{L}*|ausführlich\\p{L}*|max(?:imal\\p{L}*)?|\\d+|" +
+            "fünfzig|hundert|fünfunddreißig|fünf|zehn|zwanzig|dreißig)")
+
+        /** Franks Review-Wahl in [t] (klein geschrieben), sonst null: Abgelehnte Stufen fallen weg, dann zählt die zuerst genannte. */
         internal fun reviewWort(t: String): String? {
-            fun verneint(wort: String) = Regex("\\b(?:kein\\p{L}*|nicht|ohne)\\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\\s+)*(?:$wort)").containsMatchIn(t)
-            val standard = Regex("(?<!nicht )(?<!kein )\\bstandard\\b").containsMatchIn(t)
-            val keinMax = verneint("ausf|max")
-            val keinGruendlich = verneint("gründ")
-            val maximal = !keinMax && Regex("ausf(ü|ue)hrlich|\\b(?:50|100)\\b|fünfzig|hundert|\\bmax(?:imal(?:e[mnrs]?)?)?\\b(?=[\\s.-]*(?:$|[,;!?(]|bitte\\b|(?:code[\\s-]*)?review))").containsMatchIn(t)
-            val gruendlich = !keinGruendlich && Regex("gründlich|\\b35\\b|fünfunddreißig").containsMatchIn(t)
+            if (Regex(R_WORT).findAll(t).any { !R_ERLAUBT.matches(it.value) }) return null
+            if (Regex("\\b(?:nein|nee|ne)\\b").containsMatchIn(t)) return REVIEW_NEIN
+            val ohneAls = R_ALS.replace(t, "$1")
+            val rest = R_ABGELEHNT.replace(ohneAls, " ")
+            R_GENANNT.find(rest)?.groupValues?.let { g ->
+                return when {
+                    g[1].isNotEmpty() -> REVIEW_STANDARD
+                    g[2].isNotEmpty() -> REVIEW_GRUENDLICH
+                    g[3].isNotEmpty() -> REVIEW_SEHR_AUSFUEHRLICH
+                    else -> if ((g[4] + g[5] + g[6]).let { it == "35" || it.startsWith("fünfund") }) REVIEW_GRUENDLICH else REVIEW_SEHR_AUSFUEHRLICH
+                }
+            }
+            // „Nicht maximal“ allein ist noch keine Wahl.
+            if (rest != ohneAls) return null
             return when {
-                keinMax || keinGruendlich -> when { standard -> REVIEW_STANDARD; maximal -> REVIEW_SEHR_AUSFUEHRLICH; gruendlich -> REVIEW_GRUENDLICH; else -> null }
-                Regex("\\b(nein|kein|keins|keines|ohne)\\b").containsMatchIn(t) -> REVIEW_NEIN
-                standard -> REVIEW_STANDARD
-                maximal -> REVIEW_SEHR_AUSFUEHRLICH
-                gruendlich -> REVIEW_GRUENDLICH
+                Regex("\\b(?:kein|keins|keines|ohne)\\b").containsMatchIn(t) -> REVIEW_NEIN
                 Regex("\\bja\\b").containsMatchIn(t) -> REVIEW_JA
                 else -> null
             }

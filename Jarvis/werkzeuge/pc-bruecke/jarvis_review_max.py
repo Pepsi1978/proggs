@@ -24,27 +24,49 @@ GRUENDLICH_AGENTEN = ("Mit genau 4 Unteragenten arbeiten: 2 suchen, 1 prüft all
                       "nie ein eigener Agent je Verdacht.")
 
 
-def ist_sehr_ausfuehrlich(antwort: str) -> bool:
-    """Franks Auswahl „Ja, maximales Review“ (früher „sehr ausführlich“) oder dasselbe frei gesprochen; nie Nein oder Standard."""
-    a = str(antwort or "").strip()
+_ZAHL = r"(?:50|100|35|f(?:ü|ue)nfzig|hundert|f(?:ü|ue)nfunddrei(?:ß|ss)ig)\b"
+_STUFE = r"(?:standard\w*|gr(?:ü|ue)ndlich\w*|(?:sehr\s+)?ausf(?:ü|ue)hrlich\w*|max(?:imal\w*)?\b|" + _ZAHL + ")"
+# Abgelehnte Stufen: „nicht so gründlich und ausführlich“, „statt maximal“, „weniger gründlich“, „Standard reicht nicht“.
+_ABGELEHNT = re.compile(r"\b(?:kein\w*|nicht|ohne|statt|anstatt|weniger|kaum)\s+(?:(?!sondern|aber|lieber|dann|nur)\w+\s+){0,3}?" + _STUFE
+                        + r"(?:\s+(?:und|oder)\s+(?:so\s+|sehr\s+)?" + _STUFE + r")*|" + _STUFE + r"\s+(?:reicht|gen(?:ü|ue)gt|langt)\s+(?:\w+\s+)?nicht\b")
+_ENDE = r"(?=[\s.-]*(?:$|[,;.!?()]|bitte\b|und\b|aber\b|(?:code[\s-]*)?review))"
+# Zahlen zählen nur als Umfang („50 Befunde“, „maximal 50“, allein), nie als Zeile, Version oder Obergrenze („höchstens 50“).
+_GENANNT = re.compile(r"(?P<standard>\bstandard)|(?P<gruendlich>\bgr(?:ü|ue)ndlich)|(?P<maximal>\b(?:ausf(?:ü|ue)hrlich\w*|max(?:imal(?:e[mnrs]?)?)?\b)" + _ENDE + r")"
+                      r"|(?:\bmax(?:imal)?\s+(?P<a>" + _ZAHL + r")(?=\s*(?:$|[,;.!?()]|befund|finding))|(?<!höchstens )\b(?P<b>" + _ZAHL + r")(?=\s+(?:befund|finding))"
+                      r"|^(?:ja|sondern|lieber|mit|nur|bis|die|\W)*\b(?P<c>" + _ZAHL + r")\W*$)")
+
+
+def review_stufe(antwort: str) -> str:
+    """Die Stufe aus Franks Antwort auf das Review-Angebot (Knopf oder frei gesprochen): standard, gruendlich, maximal oder leer.
+    Abgelehnte Stufen fallen zuerst weg, dann zählt die zuerst genannte; der übrige Wortlaut geht als Franks Zusatz mit. Leer heißt:
+    unverändert an die Sitzung. Gegenstück in der App: ProgrammierFaehigkeit.reviewWort."""
+    a = str(antwort or "").strip().lower()
     # Von Jarvis selbst entschieden (Frank hat nicht gewählt) zählt nicht als Franks Auswahl.
-    if not a or re.match(r"(?i)^(?:nein|no)\b", a) or re.search(r"(?i)standard|von jarvis|keine antwort", a):
-        return False
-    if re.search(r"(?i)\b(?:kein\w*|nicht|ohne)\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\s+)*(?:ausf|max)", a):
-        return False
-    # „maximal“ zählt nur allein oder vor „Review“ und der Zahl des Knopfs; „maximal zehn Befunde“, „maximal die Datei X“ sind Grenzen.
-    return bool(re.search(r"(?i)ausf(?:ü|ue)hrlich|\b(?:50|100)\b|f(?:ü|ue)nfzig|hundert|"
-                          r"\bmax(?:imal(?:e[mnrs]?)?)?\b(?=[\s.-]*(?:$|[,;!?(]|bitte\b|(?:code[\s-]*)?review))", a))
+    if not a or re.match(r"(?:nein|no)\b", a) or re.search(r"von jarvis|keine antwort", a):
+        return ""
+    a = re.sub(r"\b(?:modus|effort|profil)\s+\S+|\bgründlichen\s+modus\b", " ", a)
+    a = re.sub(r"(" + _STUFE + r"(?:\s+review)?)\s+als\s+" + _STUFE, r"\1", a)
+    rest = _ABGELEHNT.sub(" ", a)
+    m = _GENANNT.search(rest)
+    if m:
+        for stufe in ("standard", "gruendlich", "maximal"):
+            if m.group(stufe):
+                return stufe
+        return "gruendlich" if re.match(r"35|f(?:ü|ue)nfund", m.group("a") or m.group("b") or m.group("c")) else "maximal"
+    # Ein Ja ohne Stufe heißt Standard; mit Verneinung („kein Review“) oder nur zum Tablet geht der Wortlaut unverändert an die Sitzung.
+    if rest != a or re.search(r"\b(?:kein\w*|ohne|nicht|nein)\b", a) or ("tablet" in a and "review" not in a):
+        return ""
+    return "standard" if re.match(r"(?:ja|yes)\b", a) else ""
+
+
+def ist_sehr_ausfuehrlich(antwort: str) -> bool:
+    """„Ja, maximales Review“ (früher „sehr ausführlich“) oder dasselbe frei gesprochen."""
+    return review_stufe(antwort) == "maximal"
 
 
 def ist_gruendlich(antwort: str) -> bool:
-    """Franks Auswahl „Ja, gründliches Review“ oder dasselbe frei gesprochen; nie Nein, Standard oder maximal."""
-    a = str(antwort or "").strip()
-    if not a or re.match(r"(?i)^(?:nein|no)\b", a) or re.search(r"(?i)standard|von jarvis|keine antwort", a) or ist_sehr_ausfuehrlich(a):
-        return False
-    if re.search(r"(?i)\b(?:kein\w*|nicht|ohne)\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\s+)*gr(?:ü|ue)nd", a):
-        return False
-    return bool(re.search(r"(?i)gr(?:ü|ue)ndlich|\b35\b|f(?:ü|ue)nfunddrei(?:ß|ss)ig", a))
+    """„Ja, gründliches Review“ oder dasselbe frei gesprochen."""
+    return review_stufe(antwort) == "gruendlich"
 
 
 def review_gruendlich_antwort(antwort: str, fremde_cli: str = "") -> str:
@@ -88,14 +110,8 @@ GEGENPRUEFUNG = ("Er bekommt die Commit-Hashes und alle Befunde, ändert nichts 
 
 
 def ist_standard(antwort: str) -> bool:
-    """Franks Auswahl „Ja, Standard“ oder ein Ja (auch gesprochen); nie Nein, gründlich, maximal oder von Jarvis entschieden. Mit einer
-    Verneinung („Ja, aufs Tablet, aber kein Review“) oder nur zum Tablet geht der Wortlaut unverändert an die Sitzung."""
-    a = str(antwort or "").strip()
-    if ist_sehr_ausfuehrlich(a) or ist_gruendlich(a) or re.search(r"(?i)von jarvis|keine antwort|\b(?:kein\w*|ohne|nicht|nein)\b", a):
-        return False
-    if re.search(r"(?i)tablet", a) and not re.search(r"(?i)standard|review", a):
-        return False
-    return bool(re.match(r"(?i)^(?:ja|yes|standard)\b", a))
+    """„Ja, Standard“ oder ein Ja ohne Stufe."""
+    return review_stufe(antwort) == "standard"
 
 
 def bietet_standard(frage: dict) -> bool:

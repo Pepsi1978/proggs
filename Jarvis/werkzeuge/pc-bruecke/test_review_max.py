@@ -72,12 +72,26 @@ class ReviewMax(unittest.TestCase):
         # Franks Zusatz steht in den Argumenten von Agent 1 und in der Vorgabe für Agent 2.
         self.assertEqual(self.antwort("Ja, Standard, nur Datei X")[REVIEW].count("Franks Zusatz"), 2)
 
+    def test_freie_antworten(self):
+        erwartet = {
+            "maximal": ("Standard reicht nicht, mach es sehr ausführlich", "Ja, mit 50 Befunden", "ja, 50", "Ja, maximal und gründlich", "Nicht gründlich, sondern maximal"),
+            "gruendlich": ("Ja, gründlich, vor allem Zeile 100 in relay.py", "Ja, gründliches Review, die Befunde ausführlich erklären", "Nicht 50, sondern 35",
+                           "lieber gründlich als maximal", "gründlich statt maximal", "Ja, 35 Befunde", "Ja, gründlich, aber nicht die Tests"),
+            "standard": ("Ja, nur Zeile 35 bis 60", "Ja, Version 1.0.35", "Ja", "Standard, maximal 10 Befunde", "Nicht maximal, Standard", "Ja, maximal die Datei X",
+                         "Ja, die Befunde ausführlich erklären", "Ja, Modus gründlich", "Ja, Standard (Recommended)"),
+            "": ("Nein", "Ja, nicht besonders gründlich", "Ja, weniger gründlich", "ohne maximales Review", "Ja, kein Review", "Ja, maximal (von Jarvis entschieden)", ""),
+        }
+        for stufe, saetze in erwartet.items():
+            for satz in saetze:
+                self.assertEqual(rm.review_stufe(satz), stufe, satz)
+
     def test_standard_nur_beim_review_angebot(self):
-        for satz in ("Ja, aufs Tablet, aber kein Review", "Ja, aufs Tablet", "Standard reicht nicht, mach es sehr ausführlich"):
+        for satz in ("Ja, aufs Tablet, aber kein Review", "Ja, aufs Tablet", "Ja, nicht so gründlich und ausführlich", "Ja, nicht so gründlich, höchstens 50 Befunde"):
             self.assertEqual(self.antwort(satz)[REVIEW], satz)
         frage = "Das Code-Review hat 3 Befunde, sollen sie behoben werden?"
         fragen = [{"question": frage, "header": "Review", "options": [{"label": "Ja"}, {"label": "Nein"}]}]
         self.assertEqual(jarvis_hook.antwort_aus_jarvis({"antworten": {frage: "Ja"}}, fragen)[frage], "Ja")
+        self.assertEqual(jarvis_hook.antwort_aus_jarvis({"antworten": {frage: "Ja, alle 35 Befunde"}}, fragen)[frage], "Ja, alle 35 Befunde")
 
     def test_sprache_und_freitext(self):
         a = jarvis_hook.antwort_aus_jarvis({"text": "ja, maximal, vor allem Datei X"}, FRAGEN)

@@ -2089,14 +2089,14 @@ def review_max(antworten: dict, fragen: list) -> dict:
     beide über /pc/antwort) bekommt die Zusatzvorgaben für /code-review max (jarvis_review_max.py). „Ja, Standard“ bekommt seit
     22.12.2026 die Vorgaben für zwei Agenten (high, 20 Befunde, Gegenprüfung); Nein bleibt unverändert."""
     import jarvis_review_max
-    review_texte = {str(f.get("question", "")) for f in fragen if isinstance(f, dict) and ist_review_frage(f)}
-    standard_texte = {str(f.get("question", "")) for f in fragen if isinstance(f, dict) and ist_review_frage(f) and jarvis_review_max.bietet_standard(f)}
+    # Nur das Angebot selbst (Option „Ja, Standard“), nie eine andere Frage, in der „Review“ vorkommt („… 35 Befunde, beheben?“).
+    angebote = {str(f.get("question", "")) for f in fragen if isinstance(f, dict) and ist_review_frage(f) and jarvis_review_max.bietet_standard(f)}
     for frage_text, antwort in list(antworten.items()):
-        if frage_text in review_texte and jarvis_review_max.ist_sehr_ausfuehrlich(antwort):
+        if frage_text in angebote and jarvis_review_max.ist_sehr_ausfuehrlich(antwort):
             antworten[frage_text] = jarvis_review_max.review_max_antwort(antwort, FREMDE_CLI)
-        elif frage_text in review_texte and jarvis_review_max.ist_gruendlich(antwort):
+        elif frage_text in angebote and jarvis_review_max.ist_gruendlich(antwort):
             antworten[frage_text] = jarvis_review_max.review_gruendlich_antwort(antwort, FREMDE_CLI)
-        elif frage_text in standard_texte and jarvis_review_max.ist_standard(antwort):
+        elif frage_text in angebote and jarvis_review_max.ist_standard(antwort):
             antworten[frage_text] = jarvis_review_max.review_standard_antwort(antwort, FREMDE_CLI)
     return antworten
 

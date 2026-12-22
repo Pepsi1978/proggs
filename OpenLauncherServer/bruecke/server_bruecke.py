@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "kern"))
 import launcher  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Jarvis" / "werkzeuge" / "pc-bruecke"))
+import jarvis_review  # noqa: E402
 from jarvis_review import review_zeile, tablet_zeile  # noqa: E402
 import dialogwaechter  # noqa: E402
 
@@ -265,7 +266,7 @@ def main() -> int:
     threading.Thread(target=fortschritt_faden, daemon=True).start()
     # Wartende Abfragen in den tmux-Sitzungen an Jarvis melden (dialogwaechter.py); Ja öffnet dort die Server-Konsole.
     threading.Thread(target=dialogwaechter.faden, args=(lies_zugang, schreib), daemon=True).start()
-    quellen = [Path(__file__), Path(dialogwaechter.__file__)]
+    quellen = [Path(__file__), Path(dialogwaechter.__file__), Path(jarvis_review.__file__)]
     stand = launcher.quellstand(quellen)
     pause, geprueft = 2, False
     letzter_scan = 0.0

@@ -1087,12 +1087,15 @@ def main() -> int:
     letzter_scan = 0.0
     # Neue Fassung (git pull): beenden, launchd (KeepAlive) startet die neue.
     eigener_stand = Path(__file__).stat().st_mtime
-    # Auch eine neue Fassung von jarvis_tenda.py: Der Faden hält das Modul im Speicher.
+    # Auch eine neue Fassung von jarvis_tenda.py und jarvis_review.py: Die laufende Brücke hält beide Module im Speicher.
+    review_datei = Path(__file__).resolve().with_name("jarvis_review.py")
+    review_stand = review_datei.stat().st_mtime if review_datei.exists() else 0
     tenda_datei = Path(__file__).resolve().with_name("jarvis_tenda.py")
     tenda_stand = tenda_datei.stat().st_mtime if tenda_datei.exists() else 0
     while True:
         try:
-            if (Path(__file__).stat().st_mtime != eigener_stand or (tenda_datei.exists() and tenda_datei.stat().st_mtime != tenda_stand)) \
+            if (Path(__file__).stat().st_mtime != eigener_stand or (review_datei.exists() and review_datei.stat().st_mtime != review_stand)
+                    or (tenda_datei.exists() and tenda_datei.stat().st_mtime != tenda_stand)) \
                     and not TENDA_SCHALTET[0]:
                 schreib("Neue Fassung, Neustart")
                 return 0
