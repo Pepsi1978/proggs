@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Datei-Knopf des Handy-Drucker-Skills (Download-Ordner des Handys); am PC nimmt der CAD Skill im CLI 3D-Dateien direkt",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-22T12:18:11+01:00",
- "versuch": 1
+ "zeit": "2026-12-22T12:30:28+01:00"
 }
