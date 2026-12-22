@@ -753,6 +753,11 @@ final class OpenLauncherService {
         if let effortLevel, isPersistableClaudeEffort(effortLevel) {
             root["effortLevel"] = .string(effortLevel)
         }
+        // LEEREN, nicht setzen: ~/proggs/.claude/settings.json pinnt CLAUDE_CODE_EFFORT_LEVEL=high für Cloud-Sitzungen. Das
+        // gälte auch hier und überstimmte --effort und /effort. Leer = nicht gesetzt ("auto" ignoriert dagegen die Auswahl).
+        let env = JSONNode.object()
+        env["CLAUDE_CODE_EFFORT_LEVEL"] = .string("")
+        root["env"] = env
         if jarvisHooks { root["hooks"] = jarvisHooksNode() }
         guard Paths.writeAtomic(root.serialized(), to: tempSettings) else {
             throw LauncherError.message("Sitzungs-Settings konnten nicht geschrieben werden: \(tempSettings)")

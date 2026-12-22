@@ -477,7 +477,9 @@ def starte_sitzung(auftrag: dict) -> str:
         raise RuntimeError("Keine Claude-Code-Installation gefunden.")
     config_dir = PROGGS / "OpenLauncher" / "Profiles" / "ClaudeCodeMac" / PROFIL
     einstellungen = TEMP / f"settings-{stempel}.json"
-    daten = {"model": MODELL, "effortLevel": EFFORT}
+    # Leer = nicht gesetzt: hebt CLAUDE_CODE_EFFORT_LEVEL=high aus ~/proggs/.claude/settings.json auf (nur für die Cloud), sonst
+    # bliebe /effort in der Sitzung wirkungslos.
+    daten = {"model": MODELL, "effortLevel": EFFORT, "env": {"CLAUDE_CODE_EFFORT_LEVEL": ""}}
     if mit_hooks:
         daten["hooks"] = jarvis_hooks()
     einstellungen.write_text(json.dumps(daten, ensure_ascii=False), encoding="utf-8")
