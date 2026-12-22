@@ -160,7 +160,7 @@ Weitere Details:
    Updates später **immer** über `pwsh ~/proggs/OpenLauncher/update-launcher.ps1` (schließt
    laufenden Launcher, baut Release, startet neu) — siehe Sperr-Hinweis bei Schritt 5.
 
-   > **Erzwungen per Wächter:** `.claude/hooks/openlauncher-deploy-guard.ps1` (eingehängt als
+   > **Erzwungen per Wächter:** `.claude/hooks/openlauncher-deploy-guard.py` (eingehängt als
    > `PreToolUse`-Hook in `.claude/settings.json`) blockiert Bauen, Beenden und Starten des
    > Launchers von Hand und verweist auf `update-launcher.ps1`. Grund: Vor Einführung des Skripts
    > wurde mehrfach die **alte** EXE gestartet und als neue Version gemeldet — das Skript prüft

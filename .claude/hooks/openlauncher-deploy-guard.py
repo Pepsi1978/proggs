@@ -7,10 +7,10 @@ Datei entstand, und erkennt einen sofortigen Absturz. Von Hand (Stop-Process + d
 Prüfungen. Der Wächter blockt deshalb Bauen, Beenden und Starten des Launchers von Hand. Nur-Lese-Befehle (Get-Process, Get-Item,
 Test-Path) bleiben frei, damit die Versionsprüfung nach dem Deploy möglich ist.
 
-Eine Logik für Windows und Mac (bis 22.12.2026 doppelt in .ps1 und .sh, die jetzt nur noch hierher weiterreichen). Windows
-bestimmt seitdem das wirkliche Ziel: beim Bau das Projekt, beim Beenden und Starten den Launcher-Prozess bzw. seine EXE. Vorher
-genügte das Wort OpenLauncher irgendwo im Befehl; alle 5 Sperren vom 12. bis 22.12.2026 waren dadurch Fehlalarme (M30).
-Bleibt das Ziel unklar (Variable nicht auflösbar), gilt weiter: im Zweifel blocken.
+Eine Logik für Windows und Mac (bis 22.12.2026 doppelt in .ps1 und .sh, die jetzt nur noch hierher weiterreichen). Grundregel
+unter Windows: Handgriff im Befehl und der OpenLauncher kommt darin vor = blocken. Frei ist nur, was im Text eindeutig harmlos
+ist: Prüfbau nach TEMP, wörtlich genanntes anderes Projekt, anderer Prozess oder anderes Programm, Text, den niemand ausführt.
+Alle 5 Sperren vom 12. bis 22.12.2026 waren Fehlalarme dieser Art (M30). Variablen werden nie zugunsten einer Freigabe gedeutet.
 
 Notausstieg: Der Marker "guard-aus" im Befehl lässt ihn durch; er steht dann sichtbar im Befehl.
 Protokoll: Block per permissionDecision=deny und exit 0 (claude-hooks.md 1.6), stdin per Python statt jq (16.2).
@@ -23,22 +23,55 @@ import sys
 
 # update-launcher zählt nur als echter Skriptaufruf (Befehlsanfang, -File, &, pwsh/bash), nicht als Text irgendwo im Befehl.
 SKRIPT_AUFRUF = re.compile(r'(?:^|[;&|\n(]\s*|-File\s+|&\s*|\b(?:pwsh|powershell|bash|sh|zsh)(?:\s+-\S+)*\s+)["\']?[^\s;&|"\']*update-launcher\.(?:ps1|sh)\b', re.I)
-HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*['\"]?([A-Za-z_]\w*)['\"]?[^\n]*\n")
+MARKE = re.compile(r'<<(-?)\s*(?:"([^"\n]+)"|\'([^\'\n]+)\'|\\?([\w.-]+))')
 SHELL_ZEILE = re.compile(r'(?:^|[\s|;&(])(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?(?:\s|$)', re.I)
 
 
+def heredocs(c):
+    """(zeile, start, stop, ende) jedes echten Heredocs: "<<" in Anführungszeichen und Kommentaren zählt nicht, ohne Endmarke auch nicht."""
+    erg, i, q = [], 0, None
+    while i < len(c):
+        z = c[i]
+        if q:
+            if z == '\\' and q == '"':
+                i += 1
+            elif z == q:
+                q = None
+        elif z in '"\'':
+            q = z
+        elif z == '\\':
+            i += 1
+        elif z == '#' and (i == 0 or c[i - 1] in ' \t\n;&|('):
+            i = c.find('\n', i)
+            if i < 0:
+                break
+        elif c.startswith('<<', i):
+            m = None if c.startswith('<<<', i) else MARKE.match(c, i)
+            zeilenende = c.find('\n', m.end()) if m else -1
+            if zeilenende >= 0:
+                name = m.group(2) or m.group(3) or m.group(4)
+                ende = re.compile(r'^' + (r'\t*' if m.group(1) else '') + re.escape(name) + r'[ \t]*\r?$', re.M).search(c, zeilenende + 1)
+                if ende:
+                    erg.append((c[c.rfind('\n', 0, i) + 1:zeilenende], zeilenende + 1, ende.start(), ende.end()))
+                    i = ende.end()
+                    continue
+            i += 2
+        i += 1
+    return erg
+
+
 def heredoc_daten(c, daten):
-    """Spannen (start, stop) der Heredoc-Inhalte, für deren Zeile daten(zeile) wahr ist; ohne Endmarker bis zum Befehlsende."""
-    spannen, pos = [], 0
-    while True:
-        m = HEREDOC.search(c, pos)
-        if not m:
-            return spannen
-        ende = re.compile(r'(?m)^' + (r'\t*' if m.group(1) else '') + re.escape(m.group(2)) + r'[ \t]*$').search(c, m.end())
-        stop = ende.start() if ende else len(c)
-        if daten(c[c.rfind('\n', 0, m.start()) + 1:m.end()]):
-            spannen.append((m.end(), stop))
-        pos = ende.end() if ende else len(c)
+    """Spannen (start, stop) der Heredocs, die niemand ausführt: daten(zeile) wahr und die geschriebene Datei startet danach keine Shell."""
+    spannen = []
+    for zeile, start, stop, ende in heredocs(c):
+        if not daten(zeile):
+            continue
+        m = re.search(r'(?:>>?|\btee\b(?:\s+-a)?)\s*("[^"]+"|\'[^\']+\'|[^\s;&|<]+)', zeile)
+        name = re.split(r'[\\/]', m.group(1).strip('"\''))[-1] if m else ''
+        if name and re.search(r'(?:\b(?:bash|sh|zsh|pwsh|powershell|source|cmd)\b|(?:^|[\n;&|(])\s*(?:\.|&)\s|\./)[^\n;&|]*' + re.escape(name), c[ende:], re.I):
+            continue
+        spannen.append((start, stop))
+    return spannen
 
 
 # ---------------------------------------------------------------- Mac
@@ -75,25 +108,20 @@ def mac_treffer(command):
 
 
 # ---------------------------------------------------------------- Windows
-AUSGEFUEHRT = re.compile(r'(?:\b(?:bash|sh|zsh|pwsh|powershell|cmd)(?:\.exe)?["\']?(?:\s+[^\s;&|"\']+)*?\s+(?:-l?c|-Command|//?c)|\beval)\s*$', re.I)
-BAU = re.compile(r'\bdotnet(?:\.exe)?["\']?\s+(build|publish|msbuild)\b', re.I)
-BEENDEN = re.compile(r'Stop-Process|taskkill|CloseMainWindow|\.Kill\(', re.I)
-STARTEN = re.compile(r'Start-Process|Invoke-Item', re.I)
-CD = re.compile(r'(?:^|[;&|({\s])(?:(popd|Pop-Location)\b|(?:cd|pushd|Set-Location|Push-Location|sl)\s+(?:-(?:Literal)?Path\s+)?'
-                r'(?:"([^"]*)"|\'([^\']*)\'|([^\s;&|)]+)))', re.I)
-NAME = r'OpenLauncher(?:\.exe|\.lnk)?'
-# Der Launcher als Prozess oder EXE. Nicht gemeint: Pfade in den Quellordner, OpenLauncher.csproj, die Commit-Vorsilbe "OpenLauncher: …",
-# OpenLauncherMac/Server und CLI-Sitzungen, deren Befehlszeile openlauncher-claude-settings enthält.
-LAUNCHER = re.compile(
-    r'["\'][*%]?' + NAME + r'[*%]?["\']'                                           # 'OpenLauncher' als ganzer Text
-    r'|(?<![\w.-])OpenLauncher\.(?:exe|lnk)(?![\w.])'                              # …\OpenLauncher.exe
-    r'|(?<![\w.-])OpenLauncher[\\/]+bin\b'                                         # Ausgabeordner
-    r'|\b(?:Get-Process|gps|Stop-Process|spps|taskkill|Start-Process|Invoke-Item)\b[^;|&\n]*?(?<![\w.\\/-])' + NAME + r'(?![\w\\/.-])'
-    r'|-[ci]?(?:eq|like|match|in|contains)\s+["\'(@][^"\'\n]*OpenLauncher(?![\w-])'  # Where-Object … -like '*OpenLauncher*'
-    r'|\bStart-Process\b[^;|&\n]*OpenLauncher\.(?:csproj|slnx?)\b', re.I)
-WERT_OPTION = re.compile(r'^(?:-c|--configuration|-f|--framework|-r|--runtime|-v|--verbosity|-a|--arch|--os|-s|--source|'
-                         r'--version-suffix|--artifacts-path|--property|-o|--output)$', re.I)
-WEGWERF = re.compile(r'temp|tmp|scratchpad', re.I)
+# Der Launcher kommt vor. Nicht gemeint: Zustandsordner .openlauncher, Profile, OpenLauncherServer/Mac und CLI-Sitzungen, deren
+# Befehlszeile openlauncher-claude-settings bzw. -code enthält.
+ERWAEHNT = re.compile(r'(?<![\w.])OpenLauncher(?!\w|-claude|[\\/]+Profiles\b)', re.I)
+AUSGEFUEHRT = re.compile(r'(?:\b(?:bash|sh|zsh|pwsh|powershell|cmd)(?:\.exe)?["\']?(?:\s+(?:"[^"]*"|\'[^\']*\'|[^\s;&|"\']+))*?\s+(?:-l?c|-Command|//?c)'
+                         r'|\b(?:eval|iex|Invoke-Expression))\s*$', re.I)
+BAU = re.compile(r'\bdotnet(?:\.exe)?["\']?\s+(build|publish|msbuild|run)(?![\w-])', re.I)
+BEENDEN = re.compile(r'Stop-Process|\bspps\b|taskkill|CloseMainWindow|\.Kill\(|\|\s*kill\b', re.I)
+STARTEN = re.compile(r'Start-Process|\bsaps\b|Invoke-Item|(?:^|[;&|({\n])\s*["\']?[^\s"\'|;&]*OpenLauncher\.exe\b', re.I)
+CD = re.compile(r'(?<![\w$./\\-])(?:cd|pushd|Set-Location|Push-Location|sl)\s+(?:-(?:Literal)?Path\s+|--\s+)?', re.I)
+WORT = r'(?:"[^"]*"|\'[^\']*\'|[^\s;&|,"\']+)'
+NAMEN = WORT + r'(?:\s*,\s*' + WORT + r')*'
+UNKLAR = re.compile(r'[$({`*]')
+WEGWERF = re.compile(r'(?:^|[\\/$:%{"\'\s])(?:temp|tmp|scratchpad)(?=[\\/%}"\'\s]|$)', re.I)  # als Ordner oder Variable, nicht in "template"
+INTERPRETER = {'dotnet', 'msbuild', 'cmd', 'pwsh', 'powershell', 'bash', 'sh', 'wsl', 'wt', 'start', 'conhost'}
 
 
 def leer(text, a, b):
@@ -109,123 +137,110 @@ def ohne_daten(cmd, ps):
     else:
         for a, b in heredoc_daten(cmd, lambda z: not SHELL_ZEILE.search(z)):
             cmd = leer(cmd, a, b)
-    for m in re.finditer(r'\s(?:-m|--message)[\s=]+("(?:[^"\\]|\\.)*"|\'[^\']*\')', cmd):
+    for m in re.finditer(r'\bcommit\b[^\n;|]*?\s(?:-\w*m|--message)[\s=]+("(?:[^"\\]|\\.)*"|\'[^\']*\')', cmd):
         cmd = leer(cmd, m.start(1) + 1, m.end(1) - 1)
     return cmd
 
 
 def ohne_text(cmd, ps):
-    """Text in Anführungszeichen leeren, damit dort kein Handgriff gefunden wird; ausgeführter Text (bash -c "…", -Command "…") bleibt."""
+    """Text in Anführungszeichen leeren, damit dort kein Handgriff zählt. Sichtbar bleiben ausgeführter Text (bash -c "…", -Command "…",
+    iex '…') und ein Programmpfad in Anführungszeichen ("…\\dotnet.exe" build, & "…\\OpenLauncher.exe")."""
     def ersatz(m):
-        s = m.group(0)
-        if AUSGEFUEHRT.search(cmd[max(0, m.start() - 300):m.start()]):
+        s, davor = m.group(0), cmd[max(0, m.start() - 400):m.start()]
+        if AUSGEFUEHRT.search(davor):
+            return s
+        if re.search(r'(?:dotnet|OpenLauncher|taskkill)(?:\.exe)?$', s[1:-1], re.I) and re.search(r'&\s*$' if ps else r'(?:^|[;&|({\n])\s*$', davor):
             return s
         return s[0] + re.sub(r'[^\n]', '_', s[1:-1]) + s[-1]
     return re.sub(r'"[^"]*"|\'[^\']*\'' if ps else r'"(?:[^"\\]|\\.)*"|\'[^\']*\'', ersatz, cmd)
 
 
-def variablen(cmd, ps):
-    """Zuweisungen im selben Befehl: D="…/Temp/x" (Bash) bzw. $D = '…' (PowerShell, Groß-/Kleinschreibung egal)."""
-    muster = r'\$((?:env:)?\w+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s;|)]+))' if ps else \
-        r'(?:^|[;&|\n(]\s*|\bexport\s+|\blocal\s+)([A-Za-z_]\w*)=(?:"([^"]*)"|\'([^\']*)\'|([^\s;&|)]*))'
-    return {m.group(1).lower() if ps else m.group(1): m.group(2) or m.group(3) or m.group(4) or '' for m in re.finditer(muster, cmd)}
+def stueck_ende(sicht, ab):
+    m = re.compile(r'[;&|\n)}]').search(sicht, ab)
+    return m.start() if m else len(sicht)
 
 
-def aufloesen(wert, var, ps):
-    """Variablen aus demselben Befehl oder der Umgebung einsetzen; None, wenn etwas offen bleibt ($(…), unbekannter Name)."""
-    for _ in range(6):
-        m = re.search(r'\$\{?((?:env:)?[A-Za-z_]\w*)\}?', wert, re.I)
-        if not m:
-            break
-        name = m.group(1)
-        ersatz = var.get(name.lower() if ps else name)
-        if ersatz is None and name.upper() == 'HOME':
-            ersatz = os.path.expanduser('~')
-        if ersatz is None:
-            ersatz = os.environ.get(re.sub(r'(?i)^env:', '', name))
-        if ersatz is None:
-            return None
-        wert = wert[:m.start()] + ersatz + wert[m.end():]
-    if '$' in wert or '`' in wert:
-        return None
-    wert = re.sub(r'^/([A-Za-z])(?=/|$)', lambda m: m.group(1) + ':', wert)  # Git Bash: /c/Users/… -> c:/Users/…
-    return os.path.expanduser(wert)
+def ausgeschrieben(text, davor, ps):
+    """Variablen durch den Text ihrer letzten Zuweisung davor ersetzen; dient nur der Frage, ob ein Ausgabeordner in TEMP liegt."""
+    def wert(m):
+        n = re.escape(m.group(1))
+        alle = re.findall(r'\$' + n + r'\s*=\s*([^\n;]+)' if ps else r'(?:^|[\s;&|(])' + n + r'=("[^"]*"|\'[^\']*\'|[^\s;&|]*)', davor, re.I if ps else 0)
+        return alle[-1] if alle else m.group(0)
+    for _ in range(4):
+        text = re.sub(r'\$\{?(\w+)\}?(?!\w*:)', wert, text)
+    return text
 
 
-def ordner_vor(cmd, stelle, cwd, var, ps):
-    """Arbeitsordner an dieser Stelle: cwd der Sitzung, danach jedes cd davor im selben Befehl; None = nicht bestimmbar."""
-    for m in CD.finditer(cmd, 0, stelle):
-        ziel = m.group(2) or m.group(3) or m.group(4)
-        ziel = None if m.group(1) or not ziel or ziel == '-' else aufloesen(ziel, var, ps)
-        if ziel is None:
-            cwd = None
-        elif os.path.isabs(ziel):
-            cwd = ziel
-        elif cwd is not None:
-            cwd = os.path.join(cwd, ziel)
-    return cwd
-
-
-def ist_launcher(pfad):
-    """Projekt im Launcher-Ordner; eine Kopie im Scratchpad oder TEMP (Worktree neben parallelen Sitzungen) berührt die EXE nicht."""
-    teile = os.path.normpath(pfad).replace('\\', '/').lower().split('/')
-    if {'temp', 'tmp', 'scratchpad'} & set(teile):
-        return False
-    return 'openlauncher' in teile or teile[-1] in ('openlauncher.csproj', 'openlauncher.sln', 'openlauncher.slnx')
-
-
-def bau_trifft_launcher(cmd, sicht, m, cwd, var, ps):
-    """Baut dieses dotnet-Teilstück den Launcher in seinen echten Ausgabeordner?"""
-    ende = re.compile(r'[;&|\n]').search(sicht, m.end())
-    stueck = cmd[m.end():ende.start() if ende else len(cmd)]
-    projekt = ausgabe = None
-    werte = iter(re.findall(r'(?:"[^"]*"|\'[^\']*\'|[^\s"\'])+', stueck))
-    for t in werte:
-        if re.match(r'^\d*>', t):                       # Umleitung: > datei bzw. 2>datei
-            if re.match(r'^\d*>>?$', t):
-                next(werte, None)
-            continue
-        t = re.sub(r'\\?["\']', '', t)
-        if '(' not in t:
-            t = t.rstrip(')')                           # Ende einer Gruppe: (cd X && dotnet build)
-        if t.startswith('-') or re.match(r'^/[A-Za-z]+(?::|$)', t):
-            o = re.match(r'^(?:-o|--output)[=:](.+)$', t, re.I)
-            if o:
-                ausgabe = o.group(1)
-            elif WERT_OPTION.match(t):
-                wert = re.sub(r'["\']', '', next(werte, ''))
-                if t.lower() in ('-o', '--output'):
-                    ausgabe = wert
-        elif projekt is None and t:
-            projekt = t
+def bau_harmlos(cmd, sicht, m, ps):
+    stueck, davor = cmd[m.end():stueck_ende(sicht, m.end())], sicht[:m.start()]
     # Prüfbau (Profilregel 9/22): dotnet build nach TEMP, tmp oder in den Scratchpad berührt die Launcher-EXE nicht und täuscht
     # update-launcher.ps1 keinen aktuellen Build vor.
-    if m.group(1).lower() == 'build' and ausgabe is not None:
-        ziel = aufloesen(ausgabe, var, ps)
-        if WEGWERF.search(ziel if ziel is not None else ausgabe):
-            return False
-    ordner = ordner_vor(cmd, m.start(), cwd, var, ps)
-    pfad = ordner if not projekt else None if projekt.startswith('(') else aufloesen(projekt, var, ps)
-    if pfad is not None and not os.path.isabs(pfad):
-        pfad = os.path.join(ordner, pfad) if ordner is not None else (pfad if ist_launcher(pfad) else None)
-    if pfad is None:  # Ziel nicht bestimmbar: wie früher blocken, sobald der Befehl den Launcher-Ordner überhaupt nennt
-        return bool(re.search(r'(?<![\w.])OpenLauncher(?![\w-]|[\\/]+Profiles\b)', cmd, re.I))
-    return ist_launcher(pfad)
+    aus = re.search(r'\s(?:-o|--output)[\s=:]+(' + WORT + ')', stueck)
+    if aus and m.group(1).lower() == 'build' and WEGWERF.search(ausgeschrieben(aus.group(1), cmd[:m.start()], ps)):
+        return True
+    stueck = re.sub(r'\d*>>?\s*' + WORT, ' ', stueck)  # Umleitungen
+    if UNKLAR.search(stueck) or re.search(r'\bxargs\b[^;&|\n]*$', davor):
+        return False
+    projekt = re.search(r'[^\s"\']*\.(?:\w*proj|slnx?)\b', stueck, re.I)
+    if projekt or ERWAEHNT.search(stueck):
+        ziel = projekt.group(0) if projekt else stueck
+        return not ERWAEHNT.search(stueck) or bool(WEGWERF.search(ziel))
+    # Kein Projekt genannt: Dann zählt das letzte cd davor (ohne geschlossene Klammergruppen), wenn es wörtlich woandershin führt.
+    for _ in range(5):
+        davor = re.sub(r'\([^()]*\)', lambda k: ' ' * len(k.group(0)), davor)
+    letztes = list(CD.finditer(davor))
+    if not letztes or re.search(r'\b(?:popd|Pop-Location)\b', davor):
+        return False
+    ziel = re.match(r'(?:"[^"]*"|\'[^\']*\'|[^\s;&|()"\'])*', cmd[letztes[-1].end():]).group(0)
+    ziel = re.sub(r'(?i)\$\{?(?:HOME|env:USERPROFILE)\}?', '~', re.sub(r'["\']', '', ziel))
+    return not UNKLAR.search(ziel) and not ERWAEHNT.search(ziel) and bool(re.search(r'(?:^|[\\/])\w[\w .-]*[\\/]?$', ziel))
+
+
+def beenden_harmlos(cmd, sicht, m, ps):
+    """Nur wörtlich genannte andere Prozesse; PID, Variable, Platzhalter und Filter bleiben unklar."""
+    stueck, verb = cmd[m.end():stueck_ende(sicht, m.end())], m.group(0).lower()
+    if verb == 'taskkill':
+        namen = [] if re.search(r'//?(?:PID|FI)\b', stueck, re.I) else re.findall(r'//?IM\s+(' + WORT + ')', stueck, re.I)
+    elif verb in ('stop-process', 'spps'):
+        n = re.search(r'-(?:Process)?Name\s+(' + NAMEN + ')', stueck, re.I)
+        if not n:  # Get-Process X | Stop-Process
+            anfang = max(sicht.rfind(z, 0, m.start()) for z in ';\n&{}()') + 1
+            n = re.fullmatch(r'\s*(?:Get-Process|gps)\s+(?:-Name\s+)?(' + NAMEN + r')(?:\s+-(?:ErrorAction|EA)\s+\w+)?\s*\|\s*', cmd[anfang:m.start()], re.I)
+        namen = re.findall(WORT, n.group(1)) if n else []
+    else:
+        namen = []
+    namen = [re.sub(r'["\']', '', n) for n in namen]
+    return bool(namen) and all(re.fullmatch(r'[\w .-]+', n) and not re.match(r'OpenLauncher(?:\.exe)?$', n, re.I) for n in namen)
+
+
+def starten_harmlos(cmd, sicht, m, ps):
+    stueck = cmd[m.start():stueck_ende(sicht, m.end())]
+    # --jarvis-auftrag startet nur eine CLI-Sitzung neben dem offenen Launcher (OpenLauncher/Services/JarvisAuftrag.cs).
+    if '--jarvis-auftrag' in stueck or re.search(r'update-launcher\.(?:ps1|sh)', stueck, re.I):
+        return True
+    p = re.search(r'-FilePath\s+(' + WORT + ')', stueck, re.I) or re.match(r'[\w-]+\s+(' + WORT + ')', stueck)
+    programm = re.sub(r'["\']', '', p.group(1)) if p else ''
+    if not re.match(r'Start-Process|saps|Invoke-Item', stueck, re.I) or not programm or programm[0] == '-' or UNKLAR.search(programm) \
+            or re.search(r'OpenLauncher(?:\.exe|\.lnk)?$|OpenLauncher[\\/]+bin\b', programm, re.I) and not re.match(r'\w+:.*OpenLauncher$', programm):
+        return False
+    return re.sub(r'\.exe$', '', re.split(r'[\\/]', programm)[-1].lower()) not in INTERPRETER or not ERWAEHNT.search(stueck)
+
+
+def im_launcherordner(cwd, sicht, m):
+    """dotnet build ohne Projekt und ohne cd davor, während die Sitzung schon im Launcher-Ordner steht."""
+    davor = sicht[:m.start()]
+    for _ in range(5):
+        davor = re.sub(r'\([^()]*\)', ' ', davor)
+    return bool(re.search(r'[\\/]OpenLauncher[\\/]?$', cwd or '', re.I)) and not CD.search(davor)
 
 
 def windows_treffer(cmd, ps, cwd):
     cmd = re.sub(r'`\r?\n' if ps else r'\\\r?\n', lambda m: ' ' * len(m.group(0)), cmd)  # Zeilenfortsetzung
     cmd = ohne_daten(cmd, ps)
-    sicht = ohne_text(cmd, ps)
-    var = variablen(cmd, ps)
-    treffer = []
-    if any(bau_trifft_launcher(cmd, sicht, m, cwd, var, ps) for m in BAU.finditer(sicht)):
-        treffer.append('Bauen')
-    gemeint = LAUNCHER.search(re.sub(r'[\\`]"', '"', cmd))
-    if gemeint and BEENDEN.search(sicht):
-        treffer.append('Beenden')
-    if gemeint and STARTEN.search(sicht):
-        treffer.append('Starten')
+    sicht, erwaehnt, treffer = ohne_text(cmd, ps), bool(ERWAEHNT.search(cmd)), []
+    for handgriff, muster, harmlos in (('Bauen', BAU, bau_harmlos), ('Beenden', BEENDEN, beenden_harmlos), ('Starten', STARTEN, starten_harmlos)):
+        if any((erwaehnt or handgriff == 'Bauen' and im_launcherordner(cwd, sicht, m)) and not harmlos(cmd, sicht, m, ps) for m in muster.finditer(sicht)):
+            treffer.append(handgriff)
     return treffer
 
 

@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -X utf8 \"$USERPROFILE/proggs/claude-code-setup/hooks/build-ablauf-guard.py\"",
+            "command": "f=\"$USERPROFILE/proggs/claude-code-setup/hooks/build-ablauf-guard.py\"; [ -f \"$f\" ] || exit 0; exec python -X utf8 \"$f\"",
             "timeout": 10
           }
         ]

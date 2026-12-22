@@ -285,7 +285,7 @@ def selbstmord(cmd, powershell=False):
     return None
 
 
-GIT_PULL = re.compile(r'(?:^|[;&|\n({]\s*)git(?:\s+-[Cc]\s+(?:"[^"]*"|\'[^\']*\'|\S+))*\s+pull\b')
+GIT_PULL = re.compile(r'(?:^|[;&|\n({]\s*)git(?:\s+-[Cc]\s+(?:"[^"]*"|\'[^\']*\'|\S+))*\s+(?:pull|rebase)\b')
 
 
 def eigener_bump_ungebaut(basis, log):
@@ -334,7 +334,7 @@ def bau_ohne_bump(cmd, cwd, powershell=False):
         if re.search(r'versionslog[\\/]+eintrag\.py', davor, re.IGNORECASE):
             continue
         # git pull vor dem Bau im selben Befehl: Der Pull bringt den Bump einer parallelen Sitzung erst während des Befehls (M23).
-        # Nur ein echter git-pull-Aufruf am Befehlsanfang zählt, nicht "pull" in einer Commit-Nachricht.
+        # Nur ein echter git-pull- oder git-rebase-Aufruf (fetch + rebase, M71) am Befehlsanfang zählt, nicht das Wort in einer Nachricht.
         if GIT_PULL.search(davor):
             continue
         basis = cwd

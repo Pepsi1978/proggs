@@ -12,6 +12,7 @@ guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard)
 
 R = r"C:\Users\barwa\proggs"
+OL = R + r"\OpenLauncher"
 B, P = "Bash", "PowerShell"
 TAB = [  # (Handgriffe erwartet, Werkzeug, cwd, Befehl)
     # --- muss weiter blocken
@@ -90,6 +91,53 @@ TAB = [  # (Handgriffe erwartet, Werkzeug, cwd, Befehl)
     ("", B, R, "dotnet build OpenLauncherServer/x.csproj"),
     ("", P, R, r"dotnet build OpenLauncher\OpenLauncher.csproj -c Release # guard-aus"),
     ("", B, R, "echo hallo"),
+]
+# Review und Gegencheck vom 22.12.2026
+TAB += [
+    # --- Review 22.12.2026: muss blocken
+    ("Bauen", P, R, r"$proj = Join-Path $HOME 'proggs\OpenLauncher\OpenLauncher.csproj'; dotnet build $proj -c Release"),
+    ("Bauen", P, R, r"Get-ChildItem OpenLauncher\*.csproj | ForEach-Object { dotnet build $_ -c Release }"),
+    ("Bauen", P, R, r"foreach ($path in 'OpenLauncher') { dotnet build $path }"),
+    ("Bauen", B, R, 'pwsh -NoProfile -Command "Set-Location OpenLauncher; dotnet build -c Release"'),
+    ("Bauen", B, R, "bash -c 'cd OpenLauncher && dotnet build'"),
+    ("Bauen", B, R, 'cd "$HOME"/proggs/OpenLauncher && dotnet build'),
+    ("Bauen", B, R, "dotnet publish -c Release -r win-x64 --self-contained false OpenLauncher/OpenLauncher.csproj"),
+    ("Bauen", B, R, "dotnet build //p:Configuration=Release OpenLauncher/OpenLauncher.csproj"),
+    ("Bauen", B, R, 'P=OpenLauncher/OpenLauncher.csproj; dotnet build "$P"; P=UpdateZentrale/UpdateZentrale.csproj; dotnet build "$P"'),
+    ("Beenden", P, R, "Get-Process | Where-Object Name -eq OpenLauncher | Stop-Process -Force"),
+    ("Beenden", P, R, "Get-Process | ? Name -like *OpenLauncher* | Stop-Process"),
+    ("Beenden", B, R, "tasklist | grep -i openlauncher; taskkill //PID 12345 //F"),
+    ("Beenden", B, R, "APP=OpenLauncher; taskkill //IM $APP.exe //F"),
+    ("Starten", P, R, r"Start-Process dotnet -ArgumentList 'run' -WorkingDirectory C:\Users\barwa\proggs\OpenLauncher"),
+    ("Bauen", B, R, "cat > /tmp/b.sh <<'EOF'\ndotnet build OpenLauncher/OpenLauncher.csproj -c Release\nEOF\nbash /tmp/b.sh"),
+    ("Bauen", B, R, "grep -n 'cat <<EOF' skript.sh\ndotnet build OpenLauncher/OpenLauncher.csproj"),
+    ("Beenden", B, R, 'pwsh -NoProfile -WorkingDirectory "C:/x" -Command "Stop-Process -Name OpenLauncher"'),
+    ("Bauen", B, R, "pwsh -WorkingDirectory OpenLauncher -Command 'dotnet build -c Release'"),
+    ("Bauen", B, OL, "(cd ../UpdateZentrale && git status); dotnet build -c Release"),
+    ("Beenden", P, R, "Get-Process OpenLauncher | kill"),
+    ("Starten", P, R, r"& C:\Users\barwa\proggs\OpenLauncher\bin\Release\OpenLauncher.exe"),
+    ("Starten", P, R, r'& "C:\Users\barwa\proggs\OpenLauncher\bin\Release\OpenLauncher.exe"'),
+    ("Bauen", P, R, r"dotnet run --project OpenLauncher\OpenLauncher.csproj"),
+    ("Bauen", P, R, r'& "C:\Program Files\dotnet\dotnet.exe" build OpenLauncher\OpenLauncher.csproj'),
+    # --- Gegencheck: muss blocken
+    ("Beenden", B, R, "tasklist | grep -i openlauncher | awk '{print $2}' | xargs -I{} taskkill //PID {} //F"),
+    ("Beenden", P, R, "# OpenLauncher beenden\nStop-Process -Id 4242 -Force"),
+    ("Bauen", B, R, "ls OpenLauncher/*.csproj | xargs dotnet build -c Release"),
+    ("Bauen", B, R, "find . -name OpenLauncher.csproj -exec dotnet build {} \\;"),
+    ("Bauen", B, R, "dotnet build -c Release OpenLauncher/OpenLauncher.csproj -o OpenLauncher/bin/template"),
+    ("Bauen", P, R, r"Invoke-Expression 'dotnet build OpenLauncher\OpenLauncher.csproj'"),
+    ("Bauen", B, R, "for p in OpenLauncher UpdateZentrale; do (cd $p && dotnet build -c Release); done"),
+    # --- muss frei sein
+    ("", P, R, r"$out = Join-Path $env:TEMP 'ol'; dotnet build OpenLauncher\OpenLauncher.csproj -o $out"),
+    ("", P, R, r"Get-CimInstance Win32_Process | ? { $_.CommandLine -like '*OpenLauncher\Profiles\ClaudeCode*' } | % { Stop-Process -Id $_.ProcessId -Force }"),
+    ("", B, OL, "dotnet build-server shutdown"),
+    ("", P, R, "Get-Process OpenLauncher | Select Id; Stop-Process -Name UpdateZentrale"),
+    ("", P, R, r"(Get-Item OpenLauncher\bin\Release\OpenLauncher.exe).VersionInfo.FileVersion; Start-Process chrome x.html"),
+    ("", P, R, "Get-Content OpenLauncher\\README.md; Get-Process TerminalVoiceOverlay -ErrorAction SilentlyContinue | Stop-Process -Force"),
+    ("", B, R, "git commit -q -F - <<'0EOF'\nOpenLauncher: Stop-Process im Text\n0EOF"),
+    ("", B, R, "cat > \"$S/echt.ps1\" <<'E'\n$exe='C:\\Users\\barwa\\proggs\\OpenLauncher\\bin\\Release\\OpenLauncher.exe'\nStart-Process $exe -ArgumentList '--jarvis-auftrag',$x\nE\npwsh -NoProfile -File \"$S/echt.ps1\""),
+    ("", B, R, "S=\"$TEMP/s/scratchpad\"; (cd OpenLauncher && timeout 57 dotnet build OpenLauncher.csproj -c Release -o \"$S/ol-pruef\" --nologo 2>&1 | grep error)"),
+    ("", P, R, r"Start-Process explorer.exe C:\Users\barwa\proggs\OpenLauncher"),
 ]
 
 # Mac: (Handgriffe erwartet, Befehl), Stand der .sh-Fassung vom 19.11.2026

@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "i=$(cat); j=$(printf '%s' \"$i\" | sed 's#OpenLauncher[\\\\/][\\\\/]*Profiles##g'); case \"$j\" in *[Oo][Pp][Ee][Nn][Ll][Aa][Uu][Nn][Cc][Hh][Ee][Rr]*) ;; *) exit 0 ;; esac; case \"$(uname -s)\" in Linux) exit 0 ;; Darwin) p=python3; d=\"$CLAUDE_PROJECT_DIR\" ;; *) p=python; d=\"C:/Users/barwa/proggs\" ;; esac; printf '%s' \"$i\" | \"$p\" -X utf8 \"$d/.claude/hooks/openlauncher-deploy-guard.py\"",
+            "command": "i=$(cat); j=$(printf '%s' \"$i\" | sed 's#OpenLauncher[\\\\/][\\\\/]*Profiles##g'); case \"$j\" in *[Oo][Pp][Ee][Nn][Ll][Aa][Uu][Nn][Cc][Hh][Ee][Rr]*) ;; *) exit 0 ;; esac; case \"$(uname -s)\" in Linux) exit 0 ;; Darwin) p=python3; f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/openlauncher-deploy-guard.py\" ;; *) p=python; f=\"C:/Users/barwa/proggs/.claude/hooks/openlauncher-deploy-guard.py\" ;; esac; [ -f \"$f\" ] && printf '%s' \"$i\" | \"$p\" -X utf8 \"$f\"; exit 0",
             "timeout": 15,
             "statusMessage": "Prüfe OpenLauncher-Deploy-Weg …"
           }
