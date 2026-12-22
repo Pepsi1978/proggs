@@ -90,6 +90,7 @@ VERSION = "0.89.2 (22.12.2026, 16:19 Uhr)"  # 0.89.2: Gesamtzaehler fuer brain-a
 VERSION = "0.90.2 (22.12.2026, 17:50 Uhr)"  # 0.90.2: Gesamtzaehler fuer librarian 0.17.2. 0.90.1: Gesamtzaehler fuer librarian 0.17.1 (Review Selbstpflege). 0.90.0: Gesamtzaehler fuer librarian 0.17.0 (Selbstpflege) und agent. Alt: 0.89.2.
 VERSION = "0.91.0 (22.12.2026, 17:55 Uhr)"  # 0.91.0: Gesamtzaehler fuer brain-api 1.40.0, librarian 0.18.0 und MCP 1.5.0 (eine Textstelle gezielt aendern). Alt: 0.90.2.
 VERSION = "0.91.1 (22.12.2026, 18:13 Uhr)"  # 0.91.1: Gesamtzaehler fuer brain-api 1.40.1 und librarian 0.18.1. Alt: 0.91.0.
+VERSION = "0.92.0 (22.12.2026, 18:19 Uhr)"  # 0.92.0: Gesamtzaehler fuer librarian 0.19.0 (neu_erzwingen beim Merken). Alt: 0.91.1.
 BRAIN_URL = os.getenv("BRAIN_URL", "http://brain-api:8000").rstrip("/")
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")
 SB_API_KEY = os.getenv("SB_API_KEY", "")

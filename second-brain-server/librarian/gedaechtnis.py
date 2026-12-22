@@ -227,12 +227,17 @@ def _id_nachziehen(alt: str, neu: str) -> None:
             _schreib(datei, d)
 
 
-def _lege_an(titel: str, text: str, kategorie: str, anlass: str) -> dict:
+def _lege_an(titel: str, text: str, kategorie: str, anlass: str, extra: "dict | None" = None) -> dict:
     d = _brain("POST", "/kontext/merken", daten={"text": text, "titel": titel[:180], "kategorie": kategorie or "Persönlich"})
     if d.get("neu"):
         treffer = _brain("GET", "/by-title", params={"title": d["titel"], "user_id": L.USER_ID})
-        _verlauf("neu", d["titel"], doc_id=treffer.get("doc_id") or "", nachher=text, anlass=anlass)
+        _verlauf("neu", d["titel"], doc_id=treffer.get("doc_id") or "", nachher=text, anlass=anlass, extra=extra)
     return d
+
+
+def _eigenstaendig(doc_ids: list[str]) -> bool:
+    """Hat Frank einen dieser Einträge ausdrücklich als eigenen angelegt (neu_erzwingen)? Dann legt ihn die Selbstpflege nicht wieder zusammen."""
+    return any(e["doc_id"] in doc_ids and (e.get("extra") or {}).get("eigen") and not e["zurueck"] for e in _lies("verlauf.json"))
 
 
 def _aktualisiere(e: dict, text: str, titel: "str | None") -> dict:
@@ -890,7 +895,7 @@ class _Lauf:
 
     def merge(self, item: dict, a: dict, ids: list[str]) -> None:
         alte = [e for e in (_eintrag(d) for d in ids) if e]
-        if any(_technisch(e["kategorien"]) or _betrieb(e["kategorien"]) for e in alte) or not _merge_moeglich(alte, a.get("text") or ""):
+        if _eigenstaendig(ids) or any(_technisch(e["kategorien"]) or _betrieb(e["kategorien"]) for e in alte) or not _merge_moeglich(alte, a.get("text") or ""):
             return self.schliesse(item, "Getrennt gelassen")
         if a.get("sicher"):
             erg = _lege_zusammen(a, "Doppelt gespeichert")
@@ -1025,11 +1030,27 @@ class MerkenReq(BaseModel):
     text: str = Field(..., min_length=3, max_length=20_000)
     titel: str = Field(default="", max_length=180)
     kategorie: str = Field(default="Persönlich", max_length=120)
+    neu_erzwingen: bool = Field(default=False, description="Ohne Abgleich immer als eigenen Eintrag anlegen")
+
+
+def _merke_eigen(titel: str, text: str, kategorie: str) -> dict:
+    """neu_erzwingen: kein Abgleich, kein Modell. Ist der Titel mit anderem Text vergeben, bekommt der neue Eintrag das Datum dazu."""
+    if L._is_phone_only_category(kategorie) or _betrieb([kategorie]):
+        kategorie = "Persönlich"
+    try:
+        d = _lege_an(titel, text, kategorie, "Du hast es Jarvis gesagt, als eigenen Eintrag", {"eigen": True})
+    except L.httpx.TransportError as x:
+        # Ohne Verbindung ist sicher nichts gespeichert, nach einem Abbruch beim Warten vielleicht schon (504: Jarvis lässt es dann offen).
+        sicher_nicht = isinstance(x, (L.httpx.ConnectError, L.httpx.ConnectTimeout))
+        raise HTTPException(status_code=502 if sicher_nicht else 504, detail="Das Langzeitgedächtnis antwortet gerade nicht.") from None
+    return {"ok": True, "neu": bool(d.get("neu")), "art": "neu" if d.get("neu") else "bekannt", "titel": d["titel"], "kategorie": d.get("kategorie") or kategorie}
 
 
 def merke_ausdruecklich(req: MerkenReq) -> dict:
     """„Merk dir …“ und „Richtig ist …“: ersetzt Überholtes statt es daneben zu legen. Geht der Abgleich nicht, wird einfach neu gemerkt: Franks Angabe geht nie verloren."""
     text, titel, kategorie = req.text.strip(), req.titel.strip() or req.text.strip()[:60], req.kategorie.strip() or "Persönlich"
+    if req.neu_erzwingen:
+        return _merke_eigen(titel, text, kategorie)
     if 12 <= len(text) <= 6000 and _kopf(kategorie) not in TECHNIK:
         def abgleich() -> tuple[str, str]:
             return uebernimm({"titel": titel, "text": text, "kategorie": kategorie}, "Du hast es Jarvis gesagt", _modell(L.load_config(), "gespraech_model"), ausdruecklich=True)
@@ -1042,7 +1063,9 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
                 art, t = abgleich()                            # gerade von anderer Stelle geändert: noch einmal auf dem neuen Stand, nie daneben ein zweiter Eintrag
             e = _brain("GET", "/by-title", params={"title": t, "user_id": L.USER_ID})
             kats = e.get("categories") or [e.get("category") or kategorie]
-            return {"ok": True, "neu": art != "bekannt", "art": art, "titel": t, "kategorie": kats[0]}
+            # Unter welchem Titel der geänderte Eintrag vorher stand: Der Abgleich darf ihn umbenennen, Jarvis soll trotzdem sagen können, wo es gelandet ist.
+            vorher = next((v["vorher_titel"] for v in reversed(_lies("verlauf.json")) if v["art"] == art and v["titel"] == t), "") if art in ("ersetzt", "ergaenzt") else ""
+            return {"ok": True, "neu": art != "bekannt", "art": art, "titel": t, "titel_vorher": vorher or t, "kategorie": kats[0]}
         except HTTPException as x:
             if x.status_code == 409:
                 raise

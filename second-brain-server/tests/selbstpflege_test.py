@@ -203,6 +203,17 @@ v = L.app.w["/jarvis/verlauf"]()["verlauf"][0]; pruefe("Verlauf zeigt die geänd
 KORB += [{"urteil": "ersetzen", "eintrag": "A", "titel": "Lang", "text": lang + "Lilly ist frech."}]; r = G.uebernimm({"titel": "Lang", "text": "Lilly ist inzwischen frech.", "kategorie": "Persönlich"}, "t", "m", alt)
 pruefe("Schreibkorrektur verdrängt keine ältere Angabe: Frank wird gefragt", r[0] == "gefragt" and len(G._offene()) == 1 and "lieb" in E[a]["text"])
 
+leer(); a = lege("PS und Ashwagandha", "Frank ist damit entspannter, auch in einer Borreliose-Nacht.", ["Gesundheit"], AB)
+KORB += [{"urteil": "ergaenzen", "eintrag": "A", "titel": "Entspannter mit PS", "text": "Frank ist damit entspannter. Borreliose: Symptome beim Einschlafen."}]; r = M(text="Borreliose-Restsymptome beim Einschlafen.", titel="Borreliose: Verlauf", kategorie="Gesundheit")
+pruefe("ohne Schalter wie bisher, der alte Titel des ergänzten Eintrags wird genannt", len(E) == 1 and r["art"] == "ergaenzt" and r["titel"] == "Entspannter mit PS" and r["titel_vorher"] == "PS und Ashwagandha")
+a = did("Entspannter mit PS"); vor = E[a]["text"]; r = M(text="Borreliose-Restsymptome beim Einschlafen.", titel="Borreliose: Verlauf", kategorie="Gesundheit", neu_erzwingen=True); b = did("Borreliose: Verlauf")
+pruefe("neu_erzwingen legt ohne Modell einen eigenen Eintrag an", not KORB and r["art"] == "neu" and r["titel"] == "Borreliose: Verlauf" and b in E and E[a]["text"] == vor)
+r = M(text="Borreliose-Restsymptome beim Einschlafen.", titel="Borreliose: Verlauf", neu_erzwingen=True); pruefe("derselbe erzwungene Eintrag entsteht nicht doppelt", r["art"] == "bekannt" and len(E) == 2)
+r = M(text="Ganz anderer Verlauf im Winter.", titel="Borreliose: Verlauf", neu_erzwingen=True); pruefe("vergebener Titel: eigener Eintrag mit Zusatz, der alte bleibt", r["art"] == "neu" and r["titel"] != "Borreliose: Verlauf" and len(E) == 3 and "Restsymptome" in E[b]["text"])
+vorschlag(task="dubletten", aktion={"typ": "merge", "doc_ids": [a, b], "titel": "A", "text": E[a]["text"] + E[b]["text"], "sicher": True}); G.autopilot()
+pruefe("die Selbstpflege legt einen erzwungenen Eintrag nicht wieder zusammen", a in E and b in E)
+G.zuruecknehmen(next(v["id"] for v in verlauf() if v["doc_id"] == b)); pruefe("ein erzwungener Eintrag lässt sich zurücknehmen", b not in E and b in PAPIER)
+
 import unicodedata
 leer(); a = lege("Mac", unicodedata.normalize("NFD", "Grüße aus Köln") + "\u00a0und Bonn.", stand=AB); G.aendere_stelle("Mac", " aus Köln und", " aus Bern und")
 pruefe("unsichtbare Unterschiede verhindern die Änderung nicht", E[a]["text"] == unicodedata.normalize("NFD", "Grüße") + " aus Bern und Bonn.")
