@@ -194,7 +194,7 @@ function Review-Zeile($auftrag) {
     }
     $herkunft = if ("$($auftrag.review_umfang)" -eq 'standard') { 'von Frank vor dem Start in Jarvis gewählt' } else { 'Umfang nicht übermittelt, nenne das in der Fertig-Meldung' }
     return "REVIEW: Ja, Standard ($herkunft, verbindlich: $ablauf den gesamten Diff " +
-        "gründlich auf Fehler prüfen, die Befunde beheben, committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)`r`n"
+        "gründlich auf Fehler und ausdrücklich auf Logikfehler prüfen, höchstens 20 Befunde, danach jeden Befund in einem zweiten, unabhängigen Durchgang (möglichst als Unteragent) am Code zu widerlegen versuchen und nach Übersehenem suchen, die nicht widerlegten Befunde beheben, committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)`r`n"
 }
 
 function Tablet-Zeile($auftrag) {

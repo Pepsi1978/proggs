@@ -1169,6 +1169,7 @@
     {"versionCode": 1160, "versionName": "1.8.1149", "stand": "22.12.2026, 14:49 Uhr", "notiz": "Drucker-Skill: Die vorgelesene Meldung zu einem neuen 3D-Modell nennt das Teil beim Namen und sagt, wie viele Maße noch fehlen."},
     {"versionCode": 1161, "versionName": "1.8.1150", "stand": "22.12.2026, 14:50 Uhr", "notiz": "Einnahme-Protokoll: Jarvis hält auf Zuruf auch einen Tag ganz ohne Einnahme fest, und doppelte Aufrufe haken nichts Falsches ab."},
     {"versionCode": 1162, "versionName": "1.8.1151", "stand": "22.12.2026, 14:55 Uhr", "notiz": "Reparaturaufträge aus der Einrichtung verlangen keinen Berater (Advisor) mehr, er ist abgeschafft."},
-    {"versionCode": 1163, "versionName": "1.8.1152", "stand": "22.12.2026, 15:53 Uhr", "notiz": "Jarvis nutzt dein Langzeitgedächtnis Cortex: Bei jeder Frage sucht er nebenher nach Passendem, das du früher erzählt hast, und kann Neues dort ablegen (Einstellungen → Jarvis → Langzeitgedächtnis)."}
+    {"versionCode": 1163, "versionName": "1.8.1152", "stand": "22.12.2026, 15:53 Uhr", "notiz": "Jarvis nutzt dein Langzeitgedächtnis Cortex: Bei jeder Frage sucht er nebenher nach Passendem, das du früher erzählt hast, und kann Neues dort ablegen (Einstellungen → Jarvis → Langzeitgedächtnis)."},
+    {"versionCode": 1164, "versionName": "1.8.1153", "stand": "22.12.2026, 16:01 Uhr", "notiz": "Code-Review „Ja, Standard“ prüft jetzt mit zwei Agenten: Der erste sucht bis zu 20 Fehler, auch Logikfehler, der zweite prüft jeden Befund unabhängig gegen und sucht nach Übersehenem."}
 ]
 }

@@ -1,6 +1,6 @@
 """Nachweis (SAX7L, N7F895): Franks Auswahl „Ja, sehr ausführlich“ aus Jarvis (Handy und Tablet antworten beide über
 /geraet/antwort -> /pc/antwort, ohne Gerätezweig) kommt in der Sitzung als Anweisung an, das gewohnte /code-review mit Stufe max,
---max-findings 100 und allen Zusatzvorgaben zu starten; Nein und Standard bleiben unverändert."""
+--max-findings 100 und allen Zusatzvorgaben zu starten; „Ja, Standard“ als Anweisung für zwei Agenten (high, 20 Befunde); Nein bleibt unverändert."""
 import os
 import sys
 import unittest
@@ -34,9 +34,19 @@ class ReviewMax(unittest.TestCase):
 
     def test_andere_optionen_unveraendert(self):
         self.assertEqual(self.antwort("Nein")[REVIEW], "Nein")
-        self.assertEqual(self.antwort("Ja, Standard")[REVIEW], "Ja, Standard")
         self.assertEqual(self.antwort("Ja", tablet="Ja")[TABLET], "Ja")
         self.assertEqual(self.antwort("Ja, sehr ausführlich (bis 100 Befunde)")[TABLET][:4], "Nein")
+
+    def test_standard_zwei_agenten_high_20_befunde(self):
+        a = self.antwort("Ja, Standard")[REVIEW]
+        for teil in ("Ja, Standard → ", "genau zwei Agenten", "high --max-findings 20 <HASHES>", "Logikfehler", "genau EIN frischer Agent",
+                     "widerlegen", "übersehenen Fehlern"):
+            self.assertIn(teil, a)
+        self.assertNotIn("Franks Zusatz", a)
+        self.assertNotIn("max --max-findings 100", a)
+        self.assertIn("Franks Zusatz (geht vor): „Ja, Standard, nur Datei X“", self.antwort("Ja, Standard, nur Datei X")[REVIEW])
+        self.assertIn("gibt es /code-review nicht", rm.review_standard_antwort("Ja, Standard", "opencode"))
+        self.assertFalse(rm.ist_standard("Ja, Standard (von Jarvis entschieden)"))
 
     def test_sprache_und_freitext(self):
         a = jarvis_hook.antwort_aus_jarvis({"text": "ja, sehr gründlich, vor allem Datei X"}, FRAGEN)
