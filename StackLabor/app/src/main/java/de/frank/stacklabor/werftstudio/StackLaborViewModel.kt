@@ -193,13 +193,12 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             is StackLaborEvent.RouteChanged -> routeChanged(event.route)
             // Drei Stufen reihum: Hell, Dunkel, Automatisch (nach der Sonne).
             StackLaborEvent.ToggleAppearance -> launchAction {
-                val (naechste, meldung) = when (settings.erscheinung) {
-                    Erscheinung.HELL -> Erscheinung.DUNKEL to "Dunkelprofil"
-                    Erscheinung.DUNKEL -> Erscheinung.AUTOMATIK to "Automatisch: hell und dunkel nach der Sonne"
-                    Erscheinung.AUTOMATIK -> Erscheinung.HELL to "Hellprofil"
+                val meldung = when (container.settings.schalteErscheinungWeiter()) {
+                    Erscheinung.HELL -> "Hellprofil"
+                    Erscheinung.DUNKEL -> "Dunkelprofil"
+                    Erscheinung.AUTOMATIK -> "Automatisch: hell und dunkel nach der Sonne"
                 }
-                container.settings.setzeErscheinung(naechste)
-                message(meldung)
+                sendEffect(StackLaborUiEffect.AppearanceMessage(meldung))
             }
             StackLaborEvent.SelectDay -> {
                 pruefeTageswechsel()

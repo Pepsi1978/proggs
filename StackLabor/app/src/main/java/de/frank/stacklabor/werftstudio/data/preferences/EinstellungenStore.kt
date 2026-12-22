@@ -86,6 +86,20 @@ class EinstellungenStore(
         .map(::mappe)
 
     suspend fun setzeErscheinung(value: Erscheinung): Unit = schreibe(ERSCHEINUNG, value.code)
+
+    /** Hell → Dunkel → Automatisch → Hell, aus dem gespeicherten Wert berechnet, damit schnelle Tipps keine Stufe verlieren. */
+    suspend fun schalteErscheinungWeiter(): Erscheinung {
+        var naechste = Erscheinung.AUTOMATIK
+        dataStore.edit { preferences ->
+            naechste = when (preferences[ERSCHEINUNG] ?: Erscheinung.AUTOMATIK.code) {
+                Erscheinung.HELL.code -> Erscheinung.DUNKEL
+                Erscheinung.DUNKEL.code -> Erscheinung.AUTOMATIK
+                else -> Erscheinung.HELL
+            }
+            preferences[ERSCHEINUNG] = naechste.code
+        }
+        return naechste
+    }
     suspend fun setzeDosisVariante(value: DosisVariante): Unit = schreibe(DOSIS_VARIANTE, value.code)
     suspend fun setzeTtsAnbieter(value: TtsAnbieter): Unit = schreibe(TTS_ANBIETER, value.code)
     suspend fun setzeTtsStimme(value: String): Unit = schreibe(TTS_STIMME, value)

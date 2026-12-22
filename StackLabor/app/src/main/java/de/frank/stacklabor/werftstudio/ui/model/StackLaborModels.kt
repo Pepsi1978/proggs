@@ -314,6 +314,7 @@ sealed interface StackLaborUiEffect {
     /** Bittet die Activity, die Fingerabdruck-Abfrage anzuzeigen. */
     data class RequestFingerprint(val purpose: FingerprintPurpose, val title: String, val subtitle: String) : StackLaborUiEffect
     data class Message(val text: String) : StackLaborUiEffect
+    data class AppearanceMessage(val text: String) : StackLaborUiEffect
 }
 
 sealed interface StackLaborEvent {

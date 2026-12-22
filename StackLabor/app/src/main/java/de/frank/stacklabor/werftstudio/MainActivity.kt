@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
     private lateinit var viewModel: StackLaborViewModel
+    private var appearanceToast: Toast? = null
     private var pendingExport: String? = null
     private var pendingTextExport: String? = null
     private var pendingTts: Triple<String, TtsConfiguration, Int>? = null
@@ -126,6 +127,7 @@ class MainActivity : FragmentActivity() {
                         StackLaborUiEffect.RequestMicrophonePermission -> requestMicrophonePermission()
                         is StackLaborUiEffect.RequestFingerprint -> requestFingerprint(effect.purpose, effect.title, effect.subtitle)
                         is StackLaborUiEffect.Message -> showMessage(effect.text)
+                        is StackLaborUiEffect.AppearanceMessage -> showAppearanceMessage(effect.text)
                     }
                 }
             }
@@ -211,5 +213,11 @@ class MainActivity : FragmentActivity() {
 
     private fun showMessage(text: String) {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    }
+
+    /** Ersetzt die vorige Stufenmeldung, damit beim Durchschalten nie eine veraltete Stufe stehen bleibt. */
+    private fun showAppearanceMessage(text: String) {
+        appearanceToast?.cancel()
+        appearanceToast = Toast.makeText(this, text, Toast.LENGTH_SHORT).also { it.show() }
     }
 }
