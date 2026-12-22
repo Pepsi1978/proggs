@@ -1694,6 +1694,20 @@
       "ruecknahme": "In .ps1 und .sh die Zeile „Kompilieren ohne Installation ist frei: …“ entfernen",
       "kosten": "1 Zeile, nur in der Sperrmeldung",
       "status": "aktiv"
+    },
+    {
+      "id": "M91",
+      "titel": "KI-Modell-Auftrag nennt drei Fallen: Kimi-200 auf jeden Namen, model-layout.json wird minütlich zurückgesetzt, Versionslog per eintrag.py",
+      "datum": "2026-12-22T13:13",
+      "beleg": "Sitzung 420a7815: Eintrag in model-layout.json vom Launcher verworfen (3 Aufrufe Suche und Neueintrag), versionCode 1152 doppelt von Hand vergeben (roter Bau, 3 Aufrufe), Kimi-Probe musste wiederholt werden",
+      "ort": [
+        "Werkzeuge/ki-modelle/ki_modelle.py"
+      ],
+      "messbar": false,
+      "pruefung": "Nächster Kimi- oder NEUES-MODELL-Auftrag: model-layout.json nur einmal eingetragen, Versionslog über eintrag.py, Kimi-Prüfung über /models",
+      "ruecknahme": "In ki_modelle.py die Klammern „Kimi antwortet auf jeden erfundenen Namen“, „Werkzeuge/versionslog/eintrag.py, nie von Hand“ und „model-layout.json setzt der laufende Launcher“ entfernen",
+      "kosten": "3 Halbsätze, nur im Auftragstext",
+      "status": "aktiv"
     }
   ]
 }

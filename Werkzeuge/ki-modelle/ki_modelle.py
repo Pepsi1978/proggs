@@ -1151,7 +1151,7 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "",
         "Vorgehen (Arbeitsordner ~/proggs, direkt auf main, alle Regeln der CLAUDE.md):",
         "1. Nutzbarkeit zuerst (auch im Schnellmodus): Prüfe mit einem echten, kurzen Aufruf über Franks Zugang (ChatGPT-Abo/Codex für "
-        "OpenAI, Kimi-Code-Plan, Gemini-Schlüssel, Claude Code), ob das neue Modell dort schon antwortet. Antwortet es noch nicht, NICHTS "
+        "OpenAI, Kimi-Code-Plan, Gemini-Schlüssel, Claude Code), ob das neue Modell dort schon antwortet (Kimi antwortet auf jeden erfundenen Namen mit 200: dort zählt nur GET https://api.kimi.ai/coding/v1/models). Antwortet es noch nicht, NICHTS "
         f"ersetzen und `{melden} <schluessel> --ergebnis spaeter --grund \"<was der Zugang meldet>\"`; die Zentrale versucht es nach einem Tag erneut.",
         f"2. Landkarte: Der letzte Wechsel dieser Art ({v['text']}) steckt in den Commits {' '.join(v['commits'])}. Lies je Commit "
         "`git show --stat <sha>` und bei Bedarf den Diff: Modelllisten, Vorgaben, Umzug einer gespeicherten alten Wahl auf das neue Modell "
@@ -1171,12 +1171,12 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "Einstellungen.kt, CodexModels.kt, CodexAuthManager.kt, funktionen.md), bei einem Ersatz das alte Modell dort entfernen und eine gespeicherte "
         "alte Wahl automatisch auf das neue Modell umstellen; ein NEUES MODELL nur hinzufügen. Im SELBEN Commit dieselbe Änderung in JarvisWindows und JarvisMac (je eigener Versions-Bump), OHNE "
         "Trailer `Jarvis-Portierung:` – ein Commit, der alle drei Jarvis-Plattformen ändert, braucht keine Portierung, ein Trailer würde die "
-        "Installation auf den anderen Rechnern sperren. Versionslog, Prüfbau, Commit, Push, dann das Standard-Review nur über die Pfade "
+        "Installation auf den anderen Rechnern sperren. Versionslog (Werkzeuge/versionslog/eintrag.py, nie von Hand), Prüfbau, Commit, Push, dann das Standard-Review nur über die Pfade "
         "dieses Commits (`/code-review <Pfade>`), Befunde beheben (Bump, Commit, Push), erst dann genau einmal bauen und mit jarvis-install aufs Handy "
         "(Fold 8) und aufs Tablet installieren (so bleibt die Reihenfolge der Abschlussrunde: Review vor dem einen Bau). Erst danach weiter.",
         "4. Danach überall sonst, jedes Projekt mit eigenem Versions-Bump und eigenem Commit: OpenLauncher (Windows) und OpenLauncherMac "
         "(ModelRegistry-Umzug, models.json: neuen Slug in Models[] und KnownSyncedModelSlugs, alten Slug in KnownSyncedModelSlugs stehen lassen; "
-        "models.json ändert der Launcher laufend selbst – nur den eigenen Hunk stagen, z. B. per `git apply --cached`, nie die ganze Datei), "
+        "models.json ändert der Launcher laufend selbst – nur den eigenen Hunk stagen, z. B. per `git apply --cached`, nie die ganze Datei; model-layout.json setzt der laufende Launcher jede Minute auf den GitHub-Stand zurück: in einem Befehl eintragen, committen und pushen), "
         "OpenLauncherServer (Hostinger-Konsole, kern/efforts.py; Deploy wie in C:\\Users\\barwa\\SK beschrieben), opencode-setup (opencode.jsonc, "
         "Kostenleiste mit dem offiziellen Tarif samt Test), VoiceAgent, second-brain-server und jede weitere App aus dem git grep. Jede Android-App: "
         "Versionslog, Prüfbau, Commit, Push, Bau, Installation auf Handy und Tablet (auf-beide.sh), apk-update.",
