@@ -104,7 +104,7 @@ Das Wichtigste:
 - Jedes Maß hat einen Buchstaben, ein Feld und eine Maßlinie am Modell.
 - **Frank misst nur, was nötig ist.** Erst den Maßplan aus allen Fotos und Ansichten machen (references/modell.md, „Nur die nötigen Maße messen lassen“): Passmaße und Grundmaße messen, Symmetrisches, Berechenbares und nicht Passkritisches mit `aus` und `grund` ableiten. Die Seite zeigt in der Eingabe nur die Messwerte, füllt alle anderen selbst aus und führt sie nach, sobald sich die Grundwerte ändern.
 - Startwerte aus den Fotos schätzen, so gut es geht (Vergleichsgrößen im Bild nutzen). Sie sind als „geschätzt“ markiert, bis Frank sie eingibt.
-- Ab etwa zwölf Maßen jedem Maß eine `gruppe` geben („Grundkörper“, „Bohrung 3“). Die Seite ordnet die Felder dann unter Überschriften, zeigt den Fortschritt und blendet am Modell nur die Linien der gewählten Gruppe ein. So bleiben auch 50 Maße übersichtlich.
+- Ab etwa zwölf Maßen jedem Maß eine `gruppe` geben („Grundkörper“, „Bohrung 3“). Die Seite ordnet die Felder dann unter Überschriften, zeigt den Fortschritt und blendet am Modell nur das gewählte Maß ein. So bleiben auch 50 Maße übersichtlich.
 
 ### 5. Material und Einstellungen wählen
 
@@ -136,7 +136,7 @@ Das Skript startet einen kleinen Helfer im Hintergrund, öffnet die Seite im Bro
 - falls ein Material, das weder eingelegt noch im Lager ist, besser wäre: welches er nachkaufen sollte und warum,
 - dass „An PrusaSlicer senden“ unten auf der Seite PrusaSlicer mit Modell und Einstellungen öffnet und er dort nur noch kontrolliert und auf „Jetzt slicen“ klickt.
 
-Auf der Seite sieht Frank das schwenkbare Modell mit Buchstaben und Zahlen an den Maßlinien (orange geschätzt, grün eingetragen, blau berechnet), sieben Ansichten und einen Schnitt durchs Innere. Ein Klick auf ein Schild springt ins Feld. „passt“ übernimmt eine Schätzung, Felder rechnen mit (80/2), Strg+Z nimmt zurück. Oberfläche (Schichthöhe), Stützen, Rand und Außenwand stellt er dort selbst um; Druckzeit, Gramm und Kosten rechnet die Seite nach jeder Änderung von selbst neu. Was er dort wählt, steht in `auftrag.json`: vor dem Ändern frisch lesen, nie überschreiben.
+Auf der Seite sieht Frank das schwenkbare Modell mit Buchstaben und Zahlen an den Maßlinien (orange geschätzt, grün eingetragen, blau berechnet), sieben Ansichten und einen Schnitt durchs Innere. Ein Klick auf Häkchen, Zeile, Feld oder Schild wählt ein Maß: Am Modell ist dann nur noch dieses zu sehen, mit Punkten an den Messstellen, frei dreh- und zoombar; „Heranholen“ zeigt es groß, „Alle Maße zeigen“ oder Esc hebt die Auswahl auf. Im Drucker-Skill auf dem Handy gilt dasselbe beim Antippen. „passt“ übernimmt eine Schätzung, Felder rechnen mit (80/2), Strg+Z nimmt zurück. Oberfläche (Schichthöhe), Stützen, Rand und Außenwand stellt er dort selbst um; Druckzeit, Gramm und Kosten rechnet die Seite nach jeder Änderung von selbst neu. Was er dort wählt, steht in `auftrag.json`: vor dem Ändern frisch lesen, nie überschreiben.
 
 ### 8. Nachbessern
 

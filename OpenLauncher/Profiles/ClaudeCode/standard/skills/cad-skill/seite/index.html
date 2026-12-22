@@ -23,6 +23,11 @@
     <div id="buehne">
       <div id="schilder"></div>
       <p id="groesse"></p>
+      <div id="auswahl" hidden>
+        <span id="auswahlText"></span>
+        <button type="button" id="heranholen">Heranholen</button>
+        <button type="button" id="alleZeigen" title="Esc">Alle Maße zeigen</button>
+      </div>
       <p id="bedienung">Ziehen: drehen · Rad: zoomen · rechte Taste: verschieben</p>
     </div>
     <div class="leiste" id="ansichtsknoepfe" role="group" aria-label="Blickrichtung">
@@ -37,9 +42,9 @@
     <div class="leiste werkzeuge">
       <label>Maße
         <select id="linienArt">
-          <option value="alle">alle</option>
-          <option value="gruppe">nur gewählte Gruppe</option>
-          <option value="einzeln">nur gewähltes Maß</option>
+          <option value="einzeln" selected>nur gewähltes Maß</option>
+          <option value="gruppe">Gruppe des gewählten</option>
+          <option value="alle">immer alle</option>
           <option value="aus">aus</option>
         </select>
       </label>

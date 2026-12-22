@@ -36,7 +36,8 @@ const z = {
   sendet: false,
   ergebnis: null,
   getrennt: false,
-  aktiv: null,
+  aktiv: null, // hervorgehoben: das gewählte Maß, sonst das unter dem Mauszeiger
+  gewaehlt: null, // fest gewählt (Häkchen, Zeile, Feld oder Schild): Am Modell steht dann nur dieses Maß, bis Frank es abwählt
 };
 
 const NAMEN = {
@@ -67,6 +68,7 @@ const szene = new THREE.Scene();
 const kamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1000, 5000);
 kamera.up.set(0, 0, 1);
 const steuerung = new OrbitControls(kamera, renderer.domElement);
+steuerung.zoomToCursor = true; // das Rad holt die Stelle unter dem Mauszeiger heran
 steuerung.addEventListener("change", zeichnen);
 steuerung.addEventListener("start", () => {
   flug = null;
@@ -195,8 +197,6 @@ function massArt(m, a = aktiv()) {
 
 function linienBauen() {
   const alle = linienVon(z.modul, z.werte, z.netz);
-  // Bei vielen Maßen zeigt die Ansicht von sich aus nur die Linien der gewählten Gruppe oder des gewählten Maßes.
-  if (!z.linienArtGewaehlt) $("linienArt").value = alle.length > 14 ? (z.modul.masse.some((m) => m.gruppe) ? "gruppe" : "einzeln") : "alle";
   $("schilder").textContent = "";
   massLinien = [];
   for (const l of alle) {
@@ -212,7 +212,7 @@ function linienBauen() {
     schild.append(neu("b", null, l.id), neu("span"));
     schild.addEventListener("click", () => feldZeigen(l.id));
     schild.addEventListener("pointerenter", () => hervorheben(l.id));
-    schild.addEventListener("pointerleave", () => hervorheben(fokusId()));
+    schild.addEventListener("pointerleave", () => hervorheben(null));
     $("schilder").append(schild);
     massLinien.push({ id: l.id, m, von, nach, a: von.clone().add(v), b: nach.clone().add(v), schild });
   }
@@ -228,6 +228,7 @@ function schilderBeschriften() {
     l.schild.lastChild.textContent = viele && l.id !== z.aktiv ? "" : ` ${/durchmesser|ø/i.test(l.m.name) ? "Ø " : ""}${zahlText(z.werte[l.id])}`;
     l.groesse = null;
   }
+  auswahlAnzeigen();
 }
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -241,6 +242,15 @@ $("schilder").addEventListener("wheel", (e) => {
   e.preventDefault();
   renderer.domElement.dispatchEvent(new WheelEvent("wheel", e));
 }, { passive: false });
+/** Kleine Kästchen entlang der Strecken [p, q]: Das Schild des gewählten Maßes soll seine eigenen Linien nicht verdecken. */
+function strecken(...paare) {
+  const k = [];
+  for (const [p, q] of paare) {
+    const n = Math.min(60, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 8));
+    for (let i = 0; i <= n; i++) k.push({ x: p[0] + ((q[0] - p[0]) * i) / (n || 1) - 5, y: p[1] + ((q[1] - p[1]) * i) / (n || 1) - 5, b: 10, h: 10 });
+  }
+  return k;
+}
 function schilderStellen() {
   const b = buehne.clientWidth, h = buehne.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (flaeche2d.width !== Math.round(b * dpr) || flaeche2d.height !== Math.round(h * dpr)) {
@@ -256,14 +266,16 @@ function schilderStellen() {
   };
   const art = $("linienArt").value, gruppeVon = (id) => z.modul?.masse.find((m) => m.id === id)?.gruppe || "";
   const farben = { gemessen: css("--gut"), geschaetzt: css("--geschaetzt"), berechnet: css("--mass"), aktiv: css("--aktiv") };
+  // Mit gewähltem Maß steht nur dieses am Modell. Ohne Auswahl alle, bei vielen Maßen blass, damit das Teil erkennbar bleibt.
+  const gewaehlt = massLinien.some((l) => l.id === z.gewaehlt) ? z.gewaehlt : null, ohneWahl = massLinien.length > 14 ? 1 : 2;
   const belegt = [], rahmen = [6, 6, b - 6, h - 6];
   const sichtbar = [];
   for (const l of massLinien) {
     const an = l.id === z.aktiv;
     // stufe 2 = voll, 1 = blass (damit das Modell nie ohne Buchstaben dasteht), 0 = weg
     let stufe = art === "aus" ? 0 : 2;
-    if (art === "einzeln") stufe = z.aktiv ? (an ? 2 : 0) : 1;
-    else if (art === "gruppe") stufe = z.aktiv ? (gruppeVon(l.id) === gruppeVon(z.aktiv) ? 2 : 0) : 1;
+    if (art === "einzeln") stufe = gewaehlt ? (l.id === gewaehlt ? 2 : 0) : an ? 2 : ohneWahl;
+    else if (art === "gruppe") stufe = gewaehlt ? (gruppeVon(l.id) === gruppeVon(gewaehlt) ? 2 : 0) : an ? 2 : ohneWahl;
     const pa = bild(l.a), pb = bild(l.b);
     // Von der Stirnseite gesehen ist die Linie nur ein Punkt: Dort sagt sie nichts und verdeckt nur.
     if (!an && Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) < 3) stufe = 0;
@@ -275,14 +287,21 @@ function schilderStellen() {
     const farbe = an ? farben.aktiv : farben[l.art];
     g.globalAlpha = stufe === 1 ? 0.35 : 1;
     g.strokeStyle = farbe;
-    g.lineWidth = 1;
-    g.setLineDash([3, 3]);
+    g.lineWidth = an ? 2 : 1;
+    g.setLineDash(an ? [6, 4] : [3, 3]);
     for (const [p, q] of [[l.von, pa], [l.nach, pb]]) {
       const s = bild(p);
       g.beginPath();
       g.moveTo(...s);
       g.lineTo(...q);
       g.stroke();
+      // Beim gewählten Maß ein Punkt genau dort, wo am Teil gemessen wird.
+      if (an) {
+        g.beginPath();
+        g.arc(s[0], s[1], 4.5, 0, 7);
+        g.fillStyle = farbe;
+        g.fill();
+      }
     }
     g.setLineDash([]);
     g.lineWidth = an ? 3.5 : 2;
@@ -304,7 +323,7 @@ function schilderStellen() {
     l.groesse ??= [l.schild.offsetWidth, l.schild.offsetHeight];
     // Unter dem Mauszeiger bleibt ein Schild stehen: Mit dem Vorrang des gewählten Maßes spränge es sonst beim Anfassen weg.
     const lage = `${pa},${pb}`, [sb, sh] = l.groesse;
-    const ort = l.lage === lage && l.schild.matches(":hover") ? { ...l.ort, b: sb, h: sh } : schildPlatz(pa, pb, sb, sh, belegt, rahmen);
+    const ort = l.lage === lage && l.schild.matches(":hover") ? { ...l.ort, b: sb, h: sh } : schildPlatz(pa, pb, sb, sh, an ? [...belegt, ...strecken([pa, pb], [bild(l.von), pa], [bild(l.nach), pb])] : belegt, rahmen);
     Object.assign(l, { lage, ort });
     belegt.push(ort);
     l.schild.style.transform = `translate(${Math.round(ort.x)}px, ${Math.round(ort.y)}px)`;
@@ -325,7 +344,7 @@ function blick(art, sofort = false) {
   const richtung = new THREE.Vector3(...RICHTUNG[art]).normalize();
   const ecken = [];
   for (const x of [n.min[0], n.max[0]]) for (const y of [n.min[1], n.max[1]]) for (const w of [n.min[2], n.max[2]]) ecken.push(new THREE.Vector3(x, y, w));
-  if ($("linienArt").value !== "aus") for (const l of massLinien) ecken.push(l.a, l.b);
+  if ($("linienArt").value !== "aus") for (const l of massLinien) if ($("linienArt").value !== "einzeln" || !z.gewaehlt || l.id === z.gewaehlt) ecken.push(l.a, l.b);
   const blickAuf = new THREE.Matrix4().lookAt(richtung, new THREE.Vector3(), kamera.up), kehr = blickAuf.clone().invert();
   const box = new THREE.Box3().setFromPoints(ecken.map((e) => e.clone().applyMatrix4(kehr)));
   const mitte = box.getCenter(new THREE.Vector3()).applyMatrix4(blickAuf), g = box.getSize(new THREE.Vector3());
@@ -334,11 +353,27 @@ function blick(art, sofort = false) {
   const ziel = { mitte, ort: mitte.clone().addScaledVector(richtung, weite), halb: Math.max(g.y / 2, g.x / 2 / seiten, 2) * 1.22 };
   kamera.near = -weite * 2;
   kamera.far = weite * 4;
-  if (sofort || matchMedia("(prefers-reduced-motion: reduce)").matches) blickSetzen(ziel, 1, ziel);
-  else {
+  hinfliegen(ziel, sofort);
+}
+
+function hinfliegen(ziel, sofort = false) {
+  if (sofort || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    flug = null;
+    blickSetzen(ziel, 1, ziel);
+  } else {
     flug = { ziel, start: { mitte: steuerung.target.clone(), ort: kamera.position.clone(), halb: halb / kamera.zoom }, zeit: performance.now() };
     zeichnen();
   }
+}
+
+/** Holt das gewählte Maß groß in die Bildmitte, ohne die Blickrichtung zu ändern; gedreht wird danach um dieses Maß. */
+function heranholen() {
+  const l = massLinien.find((x) => x.id === z.gewaehlt);
+  if (!l) return;
+  const box = new THREE.Box3().setFromPoints([l.von, l.nach, l.a, l.b]), mitte = box.getCenter(new THREE.Vector3());
+  const seiten = buehne.clientWidth / Math.max(1, buehne.clientHeight);
+  const versatz = kamera.position.clone().sub(steuerung.target);
+  hinfliegen({ mitte, ort: mitte.clone().add(versatz), halb: Math.max((box.getSize(new THREE.Vector3()).length() / 2 / Math.min(1, seiten)) * 1.5, 8) });
 }
 function blickSetzen(ziel, t, start) {
   kamera.zoom = 1;
@@ -358,9 +393,9 @@ function fliegen() {
   blickSetzen(ziel, t * t * (3 - 2 * t), start);
 }
 
-const fokusId = () => document.activeElement?.closest?.(".zeile")?.dataset.id || null;
-
+/** Hebt ein Maß unter dem Mauszeiger hervor. Ist eines fest gewählt, bleibt es dabei: Der Weg der Maus zum Modell ändert nichts. */
 function hervorheben(id) {
+  id = z.gewaehlt || id;
   if (id !== z.aktiv) {
     z.aktiv = id;
     schilderBeschriften();
@@ -369,9 +404,42 @@ function hervorheben(id) {
   for (const zeile of document.querySelectorAll(".zeile")) zeile.classList.toggle("aktiv", zeile.dataset.id === id);
 }
 
-/** Klick auf ein Schild am Modell springt ins zugehörige Feld. */
+/** Wählt ein Maß fest (null = keins): Am Modell steht dann nur noch dieses, das Teil lässt sich weiter drehen und zoomen. */
+function waehlen(id) {
+  z.gewaehlt = id && z.modul.masse.some((m) => m.id === id) ? id : null;
+  // „aus“ zeigte auch das gewählte Maß nicht.
+  if (z.gewaehlt && $("linienArt").value === "aus") $("linienArt").value = "einzeln";
+  z.aktiv = z.gewaehlt;
+  schilderBeschriften();
+  hervorheben(z.gewaehlt);
+  zeichnen();
+}
+
+/** Häkchen in der Liste und die Zeile oben im Bild: welches Maß gerade allein zu sehen ist. */
+function auswahlAnzeigen() {
+  for (const zeile of document.querySelectorAll(".zeile")) {
+    zeile.querySelector(".nurDieses").checked = zeile.dataset.id === z.gewaehlt;
+    zeile.classList.toggle("aktiv", zeile.dataset.id === z.aktiv);
+  }
+  const m = z.modul?.masse.find((x) => x.id === z.gewaehlt), linie = massLinien.some((l) => l.id === z.gewaehlt);
+  $("auswahl").hidden = !m;
+  $("bedienung").classList.toggle("weg", Boolean(m));
+  if (!m) return;
+  $("auswahlText").textContent = `${m.id} · ${m.name}: ${zahlText(z.werte[m.id])} ${m.einheit || "mm"}${linie ? "" : " (ohne Linie am Modell)"}`;
+  $("heranholen").hidden = !linie;
+}
+$("heranholen").addEventListener("click", heranholen);
+$("alleZeigen").addEventListener("click", () => waehlen(null));
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !z.gewaehlt) return;
+  document.activeElement?.blur?.();
+  waehlen(null);
+});
+
+/** Klick auf ein Schild am Modell wählt das Maß und springt ins zugehörige Feld. */
 function feldZeigen(id) {
-  const feld = document.querySelector(`.zeile[data-id="${id}"] input`);
+  waehlen(id);
+  const feld = document.querySelector(`.zeile[data-id="${id}"] .feld input`);
   if (!feld) return;
   // Das Feld kann in einer zugeklappten Gruppe liegen oder durch „nur offene“ ausgeblendet sein.
   const gruppe = feld.closest("details");
@@ -390,10 +458,7 @@ function feldZeigen(id) {
   feld.select();
 }
 for (const knopf of document.querySelectorAll("#ansichtsknoepfe button")) knopf.addEventListener("click", () => blick(knopf.dataset.blick));
-$("linienArt").addEventListener("change", () => {
-  z.linienArtGewaehlt = true;
-  zeichnen();
-});
+$("linienArt").addEventListener("change", zeichnen);
 $("schnittAchse").addEventListener("change", () => szeneAktualisieren());
 $("schnittLage").addEventListener("input", () => {
   schnittStellen();
@@ -422,7 +487,7 @@ function formularBauen() {
   const zuMessen = masse.filter((m) => !istAbgeleitet(m)).length;
   const berechnet = masse.length - zuMessen;
   $("massErklaerung").textContent =
-    `${zuMessen === 1 ? "Ein Maß" : `${zuMessen} Maße`} nachmessen und eintragen, die Buchstaben stehen am Modell. Stimmt eine Schätzung, genügt „passt“. Rechnen geht auch: 80/2 oder 12,5+3.${berechnet ? ` ${berechnet === 1 ? "Ein weiteres Maß ergibt" : `${berechnet} weitere Maße ergeben`} sich daraus.` : ""}`;
+    `${zuMessen === 1 ? "Ein Maß" : `${zuMessen} Maße`} nachmessen und eintragen, die Buchstaben stehen am Modell. Ein Klick auf ein Maß zeigt am Modell nur dieses. Stimmt eine Schätzung, genügt „passt“. Rechnen geht auch: 80/2 oder 12,5+3.${berechnet ? ` ${berechnet === 1 ? "Ein weiteres Maß ergibt" : `${berechnet} weitere Maße ergeben`} sich daraus.` : ""}`;
   box.classList.toggle("viele", masse.length > 16);
   $("offeneWahl").hidden = zuMessen <= 6;
   // Maße mit „gruppe“ stehen unter einer aufklappbaren Überschrift; ohne Gruppen bleibt es eine einfache Liste.
@@ -446,7 +511,16 @@ function formularBauen() {
   for (const m of masse) {
     const zeile = neu("div", "zeile");
     zeile.dataset.id = m.id;
-    zeile.append(neu("span", "marke", m.id));
+    const haken = neu("input", "nurDieses");
+    haken.type = "checkbox";
+    haken.title = "Am Modell nur dieses Maß zeigen";
+    haken.setAttribute("aria-label", `Am Modell nur ${m.id} zeigen: ${m.name}`);
+    haken.addEventListener("change", () => waehlen(haken.checked ? m.id : null));
+    zeile.append(haken, neu("span", "marke", m.id));
+    // Die ganze Zeile ist die Schaltfläche; Feld, Häkchen und Knopf darin behalten ihre eigene Aufgabe.
+    zeile.addEventListener("click", (e) => {
+      if (!e.target.closest("input, button")) waehlen(z.gewaehlt === m.id ? null : m.id);
+    });
     const text = neu("div");
     text.append(neu("span", "name", m.name));
     if (m.hinweis) text.append(neu("span", "hinweis", m.hinweis));
@@ -496,7 +570,7 @@ function formularBauen() {
     });
     feld.addEventListener("focus", () => {
       gemerkt = false;
-      hervorheben(m.id);
+      waehlen(m.id);
       feld.select();
     });
     feld.addEventListener("blur", () => {
@@ -518,13 +592,13 @@ function formularBauen() {
         return;
       }
       if (e.key !== "Enter") return;
-      const felder = [...document.querySelectorAll("#masse input:not([readonly])")].filter((f) => f.offsetParent);
+      const felder = [...document.querySelectorAll("#masse .feld input:not([readonly])")].filter((f) => f.offsetParent);
       const naechstes = felder[felder.indexOf(feld) + (e.shiftKey ? -1 : 1)];
       if (naechstes) naechstes.focus();
       else feld.blur();
     });
     zeile.addEventListener("pointerenter", () => hervorheben(m.id));
-    zeile.addEventListener("pointerleave", () => hervorheben(fokusId()));
+    zeile.addEventListener("pointerleave", () => hervorheben(null));
   }
 }
 
@@ -569,7 +643,7 @@ function felderAktualisieren() {
   for (const m of z.modul.masse) {
     const zeile = document.querySelector(`.zeile[data-id="${m.id}"]`);
     if (!zeile) continue;
-    const feld = zeile.querySelector("input");
+    const feld = zeile.querySelector(".feld input");
     const art = zeile.querySelector(".art");
     const loesen = zeile.querySelector(".loesen");
     const abgeleitet = istAbgeleitet(m);
@@ -1041,6 +1115,7 @@ async function modellLaden() {
   $("titel").textContent = name;
   document.title = `${name} · CAD Skill`;
   formularBauen();
+  if (!z.modul.masse.some((m) => m.id === z.gewaehlt)) z.gewaehlt = z.aktiv = null;
 }
 
 // Nur solange Frank die Seite wirklich bedient, fragt der Helfer das Handy im Schnelltakt.

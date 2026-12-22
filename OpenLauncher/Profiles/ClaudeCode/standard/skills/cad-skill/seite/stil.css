@@ -95,6 +95,15 @@ main {
 #groesse, #bedienung { position: absolute; margin: 0; pointer-events: none; font-size: 0.82rem; color: var(--leise); }
 #groesse { left: 14px; bottom: 10px; }
 #bedienung { left: 14px; top: 10px; }
+#bedienung.weg { display: none; }
+#auswahl {
+  position: absolute; left: 10px; right: 10px; top: 10px; z-index: 3; pointer-events: none;
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+}
+#auswahl > * { border-radius: 999px; padding: 5px 13px; font: inherit; font-size: 0.88rem; }
+#auswahlText { background: var(--aktiv); color: var(--flaeche); font-weight: 600; }
+#auswahl button { pointer-events: auto; cursor: pointer; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); }
+#auswahl button:hover { border-color: var(--aktiv); }
 #groesse.zu-gross { color: var(--fehler); font-weight: 600; }
 .leiste { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
 #ansichtsknoepfe button {
@@ -139,7 +148,8 @@ details.gruppe > summary .zaehler.fertig { color: var(--gut); }
 
 .zeile {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 132px;
+  grid-template-columns: 20px 34px minmax(0, 1fr) 132px;
+  cursor: pointer;
   gap: 10px;
   align-items: center;
   padding: 9px 6px;
@@ -147,6 +157,7 @@ details.gruppe > summary .zaehler.fertig { color: var(--gut); }
   border-radius: 8px;
 }
 .zeile.aktiv { background: var(--mass-hell); }
+.nurDieses { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--aktiv); }
 .marke {
   width: 30px; height: 30px; border-radius: 50%;
   background: var(--mass); color: #fff;
