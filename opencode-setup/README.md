@@ -45,7 +45,8 @@ Code ist davon nicht betroffen.
 
 **Nicht in einer Profildatei:** `AGENTS-global.md` weist OpenCode an, zu Session-Beginn die Arbeitsregeln aus
 `opencode-setup/rules-opencode/` im Repo zu lesen. Bis zum 22.12.2026 kamen sie aus dem zweiten Gehirn
-(Cortex); dort liegt seitdem kein Programmierwissen mehr.
+(Cortex); dort liegt seitdem kein Programmierwissen mehr. Das gilt nur beim direkten Start von `opencode` nach dem Installer:
+Der OpenLauncher leert die globale `AGENTS.md` vor jedem Start, dort gelten allein die Regeln des gewählten Profils.
 
 > **NICHT versioniert** (von OpenCode/Bun beziehungsweise dem Updater selbst erzeugt und nur lokal):
 > `node_modules/`, `package.json`, `package-lock.json`, `bun.lock`, `opencode-notifier-state.json`,
@@ -129,7 +130,7 @@ Der Installer zeigt am Ende eine `OK`/`FEHLT`-Liste. Diese Dinge sind manuell zu
 Unter Windows über die erzeugte Desktop-Verknüpfung **OpenLauncher** starten. Ein nacktes `opencode`
 im PATH ist nur der ungepatchte offizielle Fallback. Unter macOS/Linux weiterhin `cd ~/proggs && opencode`.
 
-Beim ersten Prompt MUSS OpenCode melden: **"N Regeln aus dem Repo eingelesen."** — dann ist
+Beim ersten Prompt nach einem direkten Start (nicht über den OpenLauncher) MUSS OpenCode melden: **"N Regeln aus dem Repo eingelesen."** — dann ist
 die Umgebung komplett. Die npm-Plugins (`@mohak34/opencode-notifier`, `@plannotator/opencode`)
 installiert OpenCode beim Start selbst aus der `plugin`-Liste.
 
@@ -292,4 +293,4 @@ cp ~/proggs/opencode-setup/sounds/*.wav     ~/.config/opencode/sounds/
 - `opencode.jsonc` enthaelt **keine** Klartext-Secrets (nur `{file:}`/`{env:}`-Referenzen) — daher
   unbedenklich im Repo.
 - `rules-opencode/` sind kompakte Regel-Fassungen (Token-Sparen) — sie werden NICHT nach
-  `~/.config/opencode/` kopiert, sondern direkt aus dem Repo gelesen.
+  `~/.config/opencode/` kopiert, sondern beim direkten Start von `opencode` aus dem Repo gelesen (nicht über den OpenLauncher).

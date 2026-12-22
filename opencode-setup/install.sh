@@ -195,7 +195,7 @@ fi
 echo ""
 yellow "Noch manuell (interaktiv, nicht skriptbar):"
 echo "  - opencode auth login   (bzw. /connect in der TUI) fuer das Go-Abo (opencode-go/MiniMax + Plan)"
-echo "  - Beim ERSTEN Prompt muss OpenCode melden: 'N Regeln aus dem Repo eingelesen.'"
+echo "  - Beim ERSTEN Prompt nach direktem Start (nicht über den OpenLauncher) muss OpenCode melden: 'N Regeln aus dem Repo eingelesen.'"
 echo "  - @plannotator/opencode installiert OpenCode beim Start; der Notifier wurde lokal als Guard-Abhaengigkeit installiert."
 
 echo ""

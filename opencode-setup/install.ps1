@@ -261,7 +261,7 @@ if (Test-Connection -ComputerName 10.8.0.1 -Count 1 -Quiet -ErrorAction Silently
 Write-Host ''
 Warn 'Noch manuell (interaktiv, nicht skriptbar):'
 Write-Host '  - opencode auth login   (bzw. /connect in der TUI) fuer das Go-Abo (opencode-go/MiniMax + Plan)'
-Write-Host "  - Beim ERSTEN Prompt muss OpenCode melden: 'N Regeln aus dem Repo eingelesen.'"
+Write-Host "  - Beim ERSTEN Prompt nach direktem Start (nicht über den OpenLauncher) muss OpenCode melden: 'N Regeln aus dem Repo eingelesen.'"
 Write-Host '  - @plannotator/opencode installiert OpenCode beim Start; der Notifier wurde lokal als Guard-Abhängigkeit installiert.'
 
 Write-Host ''
