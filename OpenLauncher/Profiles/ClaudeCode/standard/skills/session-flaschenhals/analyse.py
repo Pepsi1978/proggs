@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Session-Flaschenhals: misst einen abgeschlossenen Claude-Code-Verlauf (JSONL).
 
-Aufruf:  python analyse.py <sitzung.jsonl | sitzungs-id | --letzte | --letzte=N> [--json] [--top N] [--nur-profil]
+Aufruf:  python analyse.py <--diese | sitzung.jsonl | sitzungs-id | --letzte> [--letzte=N] [--json] [--top N] [--nur-profil]
+--diese = die laufende Sitzung (CLAUDE_CODE_SESSION_ID); mit --letzte=N folgt darunter der Vergleich.
 Ohne Pfad nimmt --letzte die juengste abgeschlossene Arbeitssitzung (>= 15 min unveraendert, >= 5 Werkzeugaufrufe,
 keine Konsolidierung). Eine einzelne Sitzungs-ID wird immer ausgewertet.
 Gesucht wird in allen Geschwister-Profilen des aktiven Profils (minimal, standard, strict), denn
@@ -180,6 +181,10 @@ def nur_lesen(a):
 
 
 def finde_datei(arg):
+    if arg == "--diese":
+        arg = os.environ.get("CLAUDE_CODE_SESSION_ID")
+        if not arg:
+            sys.exit("CLAUDE_CODE_SESSION_ID fehlt (andere CLI?): Sitzungs-ID angeben oder nur --letzte=N nutzen.")
     if arg and os.path.isfile(arg):
         return arg
     if arg and arg != "--letzte":
@@ -298,6 +303,29 @@ def ergebnis_eintragen(a, b, t):
     a["fehlerroh"] = a["roh"] if a["fehler"] else ""
 
 
+HINTERGRUND = re.compile(r"ID: (\w+)\)?\. Output is being written to")
+ENDE_FEHLER = re.compile(r"\[exited with code [1-9]\d*\]")
+
+
+def hintergrund_zuordnen(alle):
+    """Jeder Lauf über 60 s geht in den Hintergrund; seinen Fehler zeigt erst ein späteres tail/Read der Ausgabedatei. Dieser Text
+    gehört zum ursprünglichen Befehl (22.12.2026: roter Gradle-Bau wegen doppelter versionCode fehlte so bei M7)."""
+    laeufe = {}
+    for a in alle:
+        for kennung, start in laeufe.items():
+            if kennung + ".output" in json.dumps(a["eingabe"], ensure_ascii=False):
+                txt = a.get("roh") or ""
+                start["roh"] = (start.get("roh") or "")[:20000] + "\n" + txt
+                if ENDE_FEHLER.search(txt) and not start["fehler"]:
+                    start.update(fehler=True, fehlertext=re.sub(r"\s+", " ", txt)[-120:], fehlertext_lang=re.sub(r"\s+", " ", txt)[-600:],
+                                 fehlerklasse="Hintergrundlauf: " + fehlerklasse(txt[-600:]))
+                if start["fehler"]:
+                    start["fehlerroh"] = start["roh"]
+        m = HINTERGRUND.search(a.get("roh") or "")
+        if m:
+            laeufe[m.group(1)] = a
+
+
 def neuer_aufruf(b, t, quelle):
     return {"name": b.get("name"), "eingabe": b.get("input") or {}, "start": t, "ende": None,
             "fehler": False, "ausgabe": 0, "quelle": quelle}
@@ -406,6 +434,7 @@ def analysiere(pfad):
                     if a and a["quelle"] == name:
                         ergebnis_eintragen(a, b, t)
     alle = [aufrufe[i] for i in reihenfolge + sub_reihe]
+    hintergrund_zuordnen(alle)
 
     lang = []
     namen = Counter()
@@ -695,11 +724,16 @@ if __name__ == "__main__":
         i += 1
     als_json = "--json" in args
     if mehrere:
+        # --diese zuerst: Fehlt die Sitzungs-ID (Codex, OpenCode), bleibt der Vergleich trotzdem nutzbar.
+        kopf = ""
+        if "--diese" in args and not als_json:
+            kopf = (bericht(analysiere(finde_datei("--diese")), top) if os.environ.get("CLAUDE_CODE_SESSION_ID")
+                    else "(Keine Sitzungs-ID in der Umgebung: nur Vergleich)") + "\n\n"
         berichte = [analysiere(p) for p in abgeschlossene(mehrere)]
         if als_json:
             print(json.dumps(berichte, ensure_ascii=False, indent=1, default=str))
             sys.exit(0)
-        txt = vergleich(berichte, top)
+        txt = kopf + vergleich(berichte, top)
     else:
         ziel = next((a for a in args if a != "--json"), "--letzte")
         r = analysiere(finde_datei(ziel))
