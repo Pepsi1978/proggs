@@ -173,9 +173,14 @@ object RechnerDialoge {
         gemeldet[ziel.name] = ids
     }
 
-    private fun zuruecknehmen(app: Context, ziel: Fernziel) {
+    /** Frank hat entschieden: wartende oder laufende Ansage (und Weckton) zu diesem Rechner sofort beenden; Meldung und Rückfrage bleiben. */
+    fun verstummen(ziel: Fernziel) {
         Meldungen.vorlesenAbbrechen(Meldungsarten.RECHNERDIALOG, nummer(ziel).toString())
         de.frank.jarvis.meldung.WeckerTon.stopp(nummer(ziel))
+    }
+
+    private fun zuruecknehmen(app: Context, ziel: Fernziel) {
+        verstummen(ziel)
         runCatching { app.getSystemService(NotificationManager::class.java).cancel(nummer(ziel)) }
     }
 

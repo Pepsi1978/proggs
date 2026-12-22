@@ -413,7 +413,8 @@ object Meldungen {
         // Session. Die nächste wartet, bis die vorige gesprochen ist; ihr Start schnitt sonst die laufende mitten im Satz ab.
         // Ausnahme (21.11.2026): Code-Review-Fragen, solange die vorige noch offen ist, siehe ReviewAnsage in ProgrammierFaehigkeit.kt.
         if (art === Meldungsarten.RUECKFRAGE) rueckfrageReihe.withLock { sprichEinzeln(context, art, titel, text, solange, ausdruecklich, warten = true) }
-        else sprichEinzeln(context, art, titel, text, solange, ausdruecklich, warten = false)
+        // Rechnerdialog: bis zum Ende der Stimme warten, damit Franks Ja oder Nein auch die schon laufende Ansage abbricht (vorlesenAbbrechen).
+        else sprichEinzeln(context, art, titel, text, solange, ausdruecklich, warten = art === Meldungsarten.RECHNERDIALOG)
     }
 
     private val rueckfrageReihe = kotlinx.coroutines.sync.Mutex()

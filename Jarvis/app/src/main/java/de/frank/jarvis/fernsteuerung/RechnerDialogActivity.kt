@@ -96,6 +96,8 @@ class RechnerDialogActivity : ComponentActivity() {
     }
 
     private fun ja(ziel: Fernziel) {
+        // Schon beim Tippen still, nicht erst nach dem Entsperren und der Prüfung, ob der Rechner antwortet.
+        RechnerDialoge.verstummen(ziel)
         if (verbindet != null) return
         val km = getSystemService(KeyguardManager::class.java)
         if (km.isKeyguardLocked) {

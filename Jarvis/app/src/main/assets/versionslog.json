@@ -1157,6 +1157,7 @@
     {"versionCode": 1148, "versionName": "1.8.1137", "stand": "21.12.2026, 17:42 Uhr", "notiz": "Das Claude-Anlernen endet sauber, wenn Claude ausgeschaltet wird, ein zweiter knapper Claude-Ruf zählt wieder als Nachdruck, eine neue Claude-Phrase verlangt neues Anlernen und Überschneidungen mit dem Jarvis-Wort werden abgelehnt."},
     {"versionCode": 1149, "versionName": "1.8.1138", "stand": "21.12.2026, 21:22 Uhr", "notiz": "Claude Opus 5.6 und Claude Sonnet 5.6 ersetzen 5.5 in allen Modellauswahlen, auch beim Programmierknopf; eine gespeicherte alte Wahl wechselt automatisch."},
     {"versionCode": 1150, "versionName": "1.8.1139", "stand": "21.12.2026, 21:28 Uhr", "notiz": "Opus bleibt in der OpenLauncher-Auswahl, bis der Rechner Opus 5.6 kennt, und gesprochene Versionsnummern wie „5.6“ werden bei der Modellwahl erkannt."},
-    {"versionCode": 1151, "versionName": "1.8.1140", "stand": "22.12.2026, 12:58 Uhr", "notiz": "Kimi K3.2 Flash ist neu in der OpenLauncher-Auswahl beim Programmierknopf (Effort Low, High, Max), auch gesprochen als „Kimi Flash“."}
+    {"versionCode": 1151, "versionName": "1.8.1140", "stand": "22.12.2026, 12:58 Uhr", "notiz": "Kimi K3.2 Flash ist neu in der OpenLauncher-Auswahl beim Programmierknopf (Effort Low, High, Max), auch gesprochen als „Kimi Flash“."},
+    {"versionCode": 1152, "versionName": "1.8.1141", "stand": "22.12.2026, 13:03 Uhr", "notiz": "Tippst du bei der Fernwartungsfrage auf Ja oder Nein, hört Jarvis sofort auf, sie vorzulesen."}
 ]
 }
