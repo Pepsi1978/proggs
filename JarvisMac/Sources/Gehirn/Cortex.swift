@@ -8,6 +8,8 @@ enum Cortex {
     static let strengen: [(wert: String, name: String)] = [("streng", "Streng"), ("normal", "Normal"), ("grosszuegig", "Großzügig")]
     private static var ausfaelle = 0
     private static var pauseBis = Date.distantPast
+    /// So viele Millisekunden bricht der Wecker früher ab: Der Abbruch braucht selbst etwas Zeit, die eingestellte Wartezeit ist aber die Obergrenze.
+    private nonisolated static let vorlauf = 20
 
     private static var basis: String? {
         let a = Einstellungen.shared.zugang.relay.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -24,14 +26,21 @@ enum Cortex {
             anfrage.httpBody = try JSONSerialization.data(withJSONObject: rumpf)
         }
         let fertig = anfrage
-        let lauf = Task { () throws -> (Data, Int) in
+        // Anfrage und Wecker laufen abseits des Hauptthreads: Ist er beschäftigt, bricht der Wecker sonst eine Suche ab, die nie gesendet wurde.
+        let lauf = Task.detached { () throws -> (Data, Int) in
             let (daten, antwort) = try await URLSession.shared.data(for: fertig)
             return (daten, (antwort as? HTTPURLResponse)?.statusCode ?? 0)
         }
-        // Etwas früher und abseits des Hauptthreads: Der Abbruch braucht selbst einige Millisekunden, die Wartezeit ist aber die Obergrenze.
-        let wecker = Task.detached { try await Task.sleep(for: .milliseconds(max(1, Int(sekunden * 1000) - 40)), tolerance: .milliseconds(5)); lauf.cancel() }
+        let grenze = Int(sekunden * 1000)
+        let wecker = Task.detached { try await Task.sleep(for: .milliseconds(max(1, grenze - vorlauf)), tolerance: .milliseconds(1)); lauf.cancel() }
         defer { wecker.cancel() }
-        let (daten, code) = try await withTaskCancellationHandler { try await lauf.value } onCancel: { lauf.cancel() }
+        let daten: Data, code: Int
+        do { (daten, code) = try await withTaskCancellationHandler { try await lauf.value } onCancel: { lauf.cancel() } } catch {
+            // Der Wecker oder das Zeitlimit von URLRequest, nicht Franks Abbruch: ein lesbarer Grund für Logbuch und Einstellungen.
+            let abgelaufen = error is CancellationError || [.cancelled, .timedOut].contains((error as? URLError)?.code)
+            guard abgelaufen, !Task.isCancelled else { throw error }
+            throw NSError(domain: "Cortex", code: 408, userInfo: [NSLocalizedDescriptionKey: "keine Antwort innerhalb von \(grenze) ms"])
+        }
         guard code == 200 else { throw NSError(domain: "Cortex", code: code, userInfo: [NSLocalizedDescriptionKey: "Cortex antwortet mit \(code)"]) }
         return (try JSONSerialization.jsonObject(with: daten) as? JSONObjekt) ?? [:]
     }
@@ -44,7 +53,7 @@ enum Cortex {
         func ms() -> Int { Int(Date().timeIntervalSince(beginn) * 1000) }
         do {
             let j = try await rufe("suche", ["frage": String(frage.prefix(3000)), "vorher": String(vorher.prefix(3000)), "anzahl": e.cortexAnzahl, "strenge": e.cortexStrenge,
-                                             "technik": e.cortexTechnik, "zeitlimit_ms": max(200, e.cortexWarten - 150)], sekunden: Double(e.cortexWarten) / 1000)
+                                             "technik": e.cortexTechnik, "zeitlimit_ms": max(200, e.cortexWarten - 150 - vorlauf)], sekunden: Double(e.cortexWarten) / 1000)
             ausfaelle = 0
             let treffer = j["treffer"] as? [JSONObjekt] ?? []
             log("gedaechtnis", "Langzeitgedächtnis: \(treffer.count) Treffer", wo: "Cortex", dauerMs: ms())
@@ -57,7 +66,7 @@ enum Cortex {
             if Task.isCancelled { return "" }
             ausfaelle += 1
             if ausfaelle >= 2 { ausfaelle = 0; pauseBis = Date().addingTimeInterval(120) }
-            log("gedaechtnis", "Langzeitgedächtnis nicht erreichbar, Antwort ohne", wo: "Cortex", ergebnis: error is CancellationError || (error as? URLError)?.code == .cancelled ? "keine Antwort innerhalb von \(e.cortexWarten) ms" : error.localizedDescription, dauerMs: ms())
+            log("gedaechtnis", "Langzeitgedächtnis nicht erreichbar, Antwort ohne", wo: "Cortex", ergebnis: error.localizedDescription, dauerMs: ms())
             return ""
         }
     }
