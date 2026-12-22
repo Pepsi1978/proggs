@@ -1,0 +1,13 @@
+{
+ "quelle": "dd10653a3ef5192efe0d644a0fa33f9b9d0b0480",
+ "plattform": "mac",
+ "titel": "JarvisWindows: starte nach automatischer installation ohne fenster, damit kein vergeblicher griff nach dem vordergrund als fehler erscheint (1.0.67)",
+ "quellen": [
+  "windows"
+ ],
+ "status": "uebersprungen",
+ "grund": "Windows-Installationsweg; nur Doku; nur Versionsnummer/Projektdatei",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-22T12:51:32+01:00"
+}
