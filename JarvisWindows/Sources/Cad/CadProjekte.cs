@@ -7,6 +7,9 @@ namespace JarvisWindows;
 /// <summary>Ein Projekt des CAD Skills auf diesem Rechner (Ordner unter ~/3D-Druck mit modell.mjs).</summary>
 public sealed record CadProjekt(string Ordner, string Name, string Material, DateTime Geaendert)
 {
+    /// <summary>Gelesene Vorschaubilder je Datei und Stand: Die Übersicht zeichnet sich oft neu, ein Bild zu lesen dauert (nur Oberflächenfaden).</summary>
+    private static readonly Dictionary<string, (DateTime Stand, BitmapSource Bild)> bilder = new();
+
     /// <summary>Schräge Ansicht aus vorschau.png (links oben in den acht Ansichten); null ohne Vorschau.</summary>
     public BitmapSource? Bild(int hoehe)
     {
@@ -14,6 +17,8 @@ public sealed record CadProjekt(string Ordner, string Name, string Material, Dat
         {
             var datei = Path.Combine(Ordner, "vorschau.png");
             if (!File.Exists(datei)) return null;
+            var stand = File.GetLastWriteTimeUtc(datei);
+            if (bilder.TryGetValue(datei, out var gemerkt) && gemerkt.Stand == stand) return gemerkt.Bild;
             var ganz = new BitmapImage();
             ganz.BeginInit();
             ganz.CacheOption = BitmapCacheOption.OnLoad;
@@ -25,6 +30,7 @@ public sealed record CadProjekt(string Ordner, string Name, string Material, Dat
             var spalten = ganz.PixelWidth > ganz.PixelHeight * 1.7 ? 4 : 2;
             var teil = new CroppedBitmap(ganz, new System.Windows.Int32Rect(0, 0, ganz.PixelWidth / spalten, ganz.PixelHeight / 2));
             teil.Freeze();
+            bilder[datei] = (stand, teil);
             return teil;
         }
         catch { return null; }
@@ -88,10 +94,13 @@ public static class CadProjekte
             var psi = new ProcessStartInfo("node") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = p.Ordner };
             psi.ArgumentList.Add(skript);
             psi.ArgumentList.Add(p.Ordner);
+            // Jarvis kennt die Adresse selbst; der CAD Skill sucht sie sonst in den CLI-Konfigurationen, und dort steht sie nicht auf jedem Rechner.
+            if (Einstellungen.Shared.Zugang.Relay.Trim() is { Length: > 0 } adresse) psi.Environment["CAD_SKILL_JARVIS_URL"] = adresse;
             using var lauf = Process.Start(psi);
             if (lauf == null) return "Node ließ sich nicht starten.";
-            // Der Aufruf wartet auch auf den ersten Abgleich mit dem Handy; der Browser öffnet sich danach.
-            using var frist = new CancellationTokenSource(TimeSpan.FromMinutes(2.5));
+            // Der Aufruf wartet auch auf den ersten Abgleich mit dem Handy; der Browser öffnet sich danach. Die Frist liegt über den eigenen
+            // Zeitlimits von seite.mjs (Teil anlegen 60 s, Abgleich 120 s, Start 8 s): Sonst meldete Jarvis „antwortet nicht“, kurz bevor sie aufgeht.
+            using var frist = new CancellationTokenSource(TimeSpan.FromMinutes(3.5));
             try { await lauf.WaitForExitAsync(frist.Token); }
             catch (OperationCanceledException) { return "Die Maß-Seite antwortet nicht. Bitte den CAD Skill im CLI bitten, sie zu starten."; }
             return lauf.ExitCode == 0 ? null : $"Die Maß-Seite von „{p.Name}“ ließ sich nicht starten (modell.mjs fehlerhaft?). Bitte den CAD Skill im CLI bitten, das Projekt zu prüfen.";

@@ -108,8 +108,13 @@ public sealed class CadBildschirm : Decorator
         var inhalt = CadAnsicht.EntwurfId == null ? Uebersicht() : entwurf == null ? Fehlt() : Bearbeiten(entwurf);
         var neu = new Scroller(new Border { Child = inhalt, MaxWidth = 1000, Padding = new Thickness(36, 24, 36, 60), HorizontalAlignment = HorizontalAlignment.Stretch }, indikator: true);
         Child = neu;
-        if (CadAnsicht.EntwurfId != null && scroller != null) Spaeter(() => neu.Sv.ScrollToVerticalOffset(offset), System.Windows.Threading.DispatcherPriority.Loaded);
+        // Dieselbe Ansicht neu gezeichnet (auch die Übersicht, etwa „wird geöffnet …“ an einem Projekt weiter unten): Die Stelle bleibt.
+        var ansicht = CadAnsicht.EntwurfId ?? "";
+        if (scroller != null && ansicht == gezeichnet) Spaeter(() => neu.Sv.ScrollToVerticalOffset(offset), System.Windows.Threading.DispatcherPriority.Loaded);
+        gezeichnet = ansicht;
     }
+    /// <summary>Zuletzt gezeichnete Ansicht: Entwurf-ID, leer = Übersicht.</summary>
+    private string? gezeichnet;
 
     private static UIElement Kopf(string titel, string? unter, Action? zurueck)
     {
