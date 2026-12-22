@@ -140,7 +140,9 @@ public static class JarvisApp
         BotschaftenAnlegen();
         SymbolAnlegen();
         AppSteuerung.Shared.Hochfahren();
+        var warOffen = FensterWarOffen();
         if (!hintergrund) AppSteuerung.Shared.FensterZeigen();
+        else if (warOffen) HauptFenster.Anlegen().LeiseZeigen();
         else AppSteuerung.Shared.FensterZustandGeaendert();
     }
 
@@ -166,6 +168,27 @@ public static class JarvisApp
 
     public static void Beenden() => Application.Current.Shutdown();
 
+    private static string FensterMarke => Path.Combine(Pfade.Unterstuetzung, "fenster-offen" + Zusatz);
+
+    /// <summary>`--beenden` kommt nur von einer Installation: War das Fenster offen, soll es der Hintergrundstart danach wieder in die Taskleiste legen.</summary>
+    private static void FensterMerken()
+    {
+        try { if (HauptFenster.Aktuell is { IsVisible: true }) File.WriteAllText(FensterMarke, ""); else File.Delete(FensterMarke); } catch { }
+    }
+
+    /// <summary>Gilt einmal und nur kurz: Nach einer abgebrochenen Installation soll nicht irgendwann später ein Fenster auftauchen.</summary>
+    private static bool FensterWarOffen()
+    {
+        try
+        {
+            if (!File.Exists(FensterMarke)) return false;
+            var frisch = DateTime.UtcNow - File.GetLastWriteTimeUtc(FensterMarke) < TimeSpan.FromMinutes(10);
+            File.Delete(FensterMarke);
+            return frisch;
+        }
+        catch { return false; }
+    }
+
     /// <summary>Unsichtbares Fenster oberster Ebene: Es bekommt WM_HOTKEY, die Nachricht des Zweitstarts und den Anzeigestand, auch solange es kein Hauptfenster gibt.</summary>
     private static void BotschaftenAnlegen()
     {
@@ -177,7 +200,7 @@ public static class JarvisApp
     private static IntPtr Botschaft(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool erledigt)
     {
         if (msg == nachrichtZeigen) { AppSteuerung.Shared.FensterZeigen(); erledigt = true; return IntPtr.Zero; }
-        if (msg == nachrichtBeenden) { Beenden(); erledigt = true; return IntPtr.Zero; }
+        if (msg == nachrichtBeenden) { FensterMerken(); Beenden(); erledigt = true; return IntPtr.Zero; }
         switch (msg)
         {
             case Nativ.WM_HOTKEY:

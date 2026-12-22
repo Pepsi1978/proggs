@@ -36,6 +36,20 @@ public sealed class HauptFenster : Window
     private Border? groesseKnopf;
     /// <summary>War das Fenster vor dem Minimieren maximiert?</summary>
     public bool VorherGross { get; private set; }
+    private bool leiseGezeigt;
+
+    /// <summary>Ohne Fokus und ohne Franks Arbeit zu verdecken: nur als Knopf in der Taskleiste. (Maximiert ohne Aktivierung verbietet WPF.)</summary>
+    public void LeiseZeigen()
+    {
+        if (IsVisible) return;
+        leiseGezeigt = true;
+        VorherGross = true;
+        WindowState = WindowState.Minimized;
+        ShowActivated = false;
+        Show();
+        ShowActivated = true;
+        AppSteuerung.Shared.FensterZustandGeaendert();
+    }
 
     private HauptFenster()
     {
@@ -59,6 +73,12 @@ public sealed class HauptFenster : Window
         Deactivated += (_, _) => AppSteuerung.Shared.FensterZustandGeaendert();
         StateChanged += (_, _) =>
         {
+            if (leiseGezeigt && WindowState != WindowState.Minimized)
+            {
+                // Windows kennt nach dem minimierten Start keine maximierte Größe: Der Klick in der Taskleiste soll sie trotzdem bringen.
+                leiseGezeigt = false;
+                if (WindowState == WindowState.Normal) { WindowState = WindowState.Maximized; return; }
+            }
             if (WindowState != WindowState.Minimized) VorherGross = WindowState == WindowState.Maximized;
             // Maximiert ragt das Fenster um den Rahmen über den Schirm hinaus.
             wurzel.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);

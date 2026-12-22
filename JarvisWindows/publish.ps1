@@ -124,6 +124,7 @@ for ($i = 0; $i -lt 10 -and (Get-ScheduledTask -TaskName $aufgabe).State -eq 'Ru
 Start-ScheduledTask -TaskName $aufgabe
 
 # Unbeaufsichtigt (Jarvis-Verteilung) hat dieser Prozess kein Recht auf den Vordergrund: Die App käme nicht nach vorn, etwa vor der als
-# Administrator laufenden UpdateZentrale, und meldete das als Fehler. Sie startet dann ohne Fenster wie beim Wecker; Strg+Alt+K öffnet sie.
+# Administrator laufenden UpdateZentrale, und meldete das als Fehler. Sie startet dann wie beim Wecker im Hintergrund; war ihr Fenster vorher offen, legt sie es selbst
+# ohne Fokus in die Taskleiste (JarvisApp.FensterMerken).
 if ($ImHintergrund) { Start-Process -FilePath $exe -ArgumentList '--hintergrund' } else { Start-Process -FilePath $exe }
 Write-Output "Installiert und gestartet: $exe"
