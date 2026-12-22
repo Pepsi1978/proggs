@@ -89,19 +89,26 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
             "oeffnen" -> mitEntwurf(a) { e ->
                 val ansicht = a.optString("ansicht").trim().takeIf { w -> de.frank.jarvis.cad.Raum3D.ANSICHTEN.any { it.first == w } }
                 val wunsch = a.optString("buchstabe").trim()
+                if (wunsch.isEmpty() && a.optBoolean("heranholen")) return@mitEntwurf Ergebnis("Welches Maß soll groß ins Bild? Bitte den Buchstaben angeben.", fehler = true)
                 val mass = when {
                     wunsch.isEmpty() -> null
                     wunsch.equals("alle", ignoreCase = true) -> ""
                     else -> e.masse.firstOrNull { it.buchstabe.equals(wunsch, ignoreCase = true) }?.buchstabe
                         ?: return@mitEntwurf Ergebnis("Ein Maß „$wunsch“ gibt es bei „${e.name}“ nicht. Vorhanden: " + e.masse.joinToString { it.buchstabe }.ifEmpty { "keine" }, fehler = true)
                 }
+                // Allein am 3D-Modell steht ein Maß nur beim Modell vom CAD Skill, und nur wenn es dort eine Linie hat.
+                val allein = !mass.isNullOrEmpty() && e.bauplan == null && e.modell?.linien?.any { it.buchstabe == mass } == true
                 withContext(Dispatchers.Main) {
                     CadAnsicht.offen = true; CadAnsicht.entwurfId = e.id; CadAnsicht.ansicht = ansicht
                     CadAnsicht.mass = mass
-                    CadAnsicht.heranholen = !mass.isNullOrEmpty() && a.optBoolean("heranholen")
+                    CadAnsicht.heranholen = if (allein && a.optBoolean("heranholen")) e.id to mass!! else null
                     CadAnsicht.vollbild = if (a.has("vollbild")) a.optBoolean("vollbild") else null
                 }
-                Ergebnis("Der Entwurf „${e.name}“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe).", keineAenderung = true)
+                Ergebnis("Der Entwurf „${e.name}“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe)." + when {
+                    allein -> " Am Modell steht nur Maß $mass."
+                    !mass.isNullOrEmpty() -> " Maß $mass ist ausgewählt, lässt sich am 3D-Modell aber nicht allein zeigen (keine eigene Linie vom CAD Skill)."
+                    else -> ""
+                }, keineAenderung = true)
             }
             else -> mitEntwurf(a) { Ergebnis(zusammenfassung(it), keineAenderung = true) }
         }

@@ -1187,6 +1187,7 @@
     {"versionCode": 1178, "versionName": "1.8.1167", "stand": "22.12.2026, 18:26 Uhr", "notiz": "Erzwungene eigene Einträge im Langzeitgedächtnis bleiben dauerhaft getrennt, und die Rückmeldung beim Speichern stimmt auch in Sonderfällen."},
     {"versionCode": 1179, "versionName": "1.8.1168", "stand": "22.12.2026, 19:19 Uhr", "notiz": "Baut Jarvis einen neuen Helfer, läuft dabei nur noch das schnellere Standard-Review mit zwei Agenten statt des maximalen."},
     {"versionCode": 1180, "versionName": "1.8.1169", "stand": "22.12.2026, 19:21 Uhr", "notiz": "Im Drucker-Skill zeigt ein angetipptes Maß am 3D-Modell nur noch dieses eine Maß, mit Heranholen, stärkerem Zoom und Verschieben mit zwei Fingern."},
-    {"versionCode": 1181, "versionName": "1.8.1170", "stand": "22.12.2026, 19:25 Uhr", "notiz": "Verbessert Jarvis einen vorhandenen Helfer, findet das Standard-Review jetzt auch Fehler, die schon vorher darin steckten."}
+    {"versionCode": 1181, "versionName": "1.8.1170", "stand": "22.12.2026, 19:25 Uhr", "notiz": "Verbessert Jarvis einen vorhandenen Helfer, findet das Standard-Review jetzt auch Fehler, die schon vorher darin steckten."},
+    {"versionCode": 1182, "versionName": "1.8.1171", "stand": "22.12.2026, 19:33 Uhr", "notiz": "Die 3D-Ansicht im Drucker-Skill zoomt und verschiebt ohne Sprünge, holt jedes gewählte Maß vollständig ins Bild und folgt Sprachwünschen zuverlässig."}
 ]
 }

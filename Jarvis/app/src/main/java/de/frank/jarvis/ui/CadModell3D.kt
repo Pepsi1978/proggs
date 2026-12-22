@@ -140,17 +140,30 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
     val gewaehlt = alleLinien.firstOrNull { it.buchstabe == auswahl }
     val linien = if (gewaehlt != null) listOf(gewaehlt) else alleLinien
     val hilfen = remember(modell, gewaehlt) { modell.linien.filter { l -> (gewaehlt == null || l.buchstabe == gewaehlt.buchstabe) && l.versatz.size == 3 && l.versatz.any { it != 0.0 } } }
-    // Per Sprache gewünschtes Heranholen, sobald Modell und Auswahl da sind.
-    LaunchedEffect(netz, gewaehlt, CadAnsicht.heranholen) {
-        if (CadAnsicht.heranholen && netz != null && gewaehlt != null) { blick.heranholen(gewaehlt, netz.grenzen()); CadAnsicht.heranholen = false }
+    var groesse by remember { mutableStateOf(IntSize(0, 0)) }
+    // Die gewählte Maßlinie und ihre Messstellen am Teil.
+    val stellen = gewaehlt?.let { g -> listOf(g.a, g.b) + modell.linien.filter { it.buchstabe == g.buchstabe }.flatMap { listOf(it.von.toDoubleArray(), it.bis.toDoubleArray()) } }.orEmpty()
+    fun heranholen(n: Netz) = blick.heranholen(stellen, n.grenzen(), if (groesse.height > 0) groesse.width.toDouble() / groesse.height else 1.0)
+    // Per Sprache gewünschtes Heranholen, sobald Modell, Ansicht und genau dieses Maß da sind.
+    val wunsch = CadAnsicht.heranholen
+    LaunchedEffect(netz, gewaehlt?.buchstabe, wunsch, CadAnsicht.ansicht, groesse) {
+        if (wunsch == null || netz == null || groesse.height == 0 || CadAnsicht.ansicht != null || wunsch != (entwurf.id to gewaehlt?.buchstabe)) return@LaunchedEffect
+        heranholen(netz); CadAnsicht.heranholen = null
     }
     var kalibrieren by remember { mutableStateOf(false) }
     var ausschnitt by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val dpi = androidx.compose.ui.platform.LocalConfiguration.current.densityDpi
     LaunchedEffect(dpi) { CadKalibrierung.pxProMm(ctx) }
+    // Liegt ein neu gewähltes Maß außerhalb des Bilds (nach dem Heranholen eines anderen), kommt es ins Bild: Sonst stünde gar kein Maß am Modell.
+    LaunchedEffect(netz != null, gewaehlt?.buchstabe) {
+        val g = gewaehlt ?: return@LaunchedEffect
+        if (netz == null || groesse.height == 0) return@LaunchedEffect
+        val abb = blick.abbildung(netz.grenzen(), groesse.width.toDouble(), groesse.height.toDouble(), CadKalibrierung.pxProMm(ctx))
+        if (listOf(g.a, g.b).any { p -> abb.bild(p[0], p[1], p[2]).let { it == null || it[0] < 0 || it[1] < 0 || it[0] > abb.breite || it[1] > abb.hoehe } }) heranholen(netz)
+    }
 
-    Box(modifier.clip(RoundedCornerShape(14.dp))) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).onSizeChanged { groesse = it }) {
         // Bei vielen Maßen (Figuren, große Teile) stehen am Modell nur die Buchstaben; der Wert steht beim gewählten Maß.
         val viele = linien.size > 12
         val dichte = LocalDensity.current.density
@@ -206,8 +219,8 @@ fun DruckModell3D(entwurf: Entwurf, modell: DruckModell, datei: File?, blick: Bl
                 Text(gewaehlt.buchstabe + " · " + (entwurf.mass(gewaehlt.buchstabe)?.name ?: "Maß"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFC026D3)).padding(horizontal = 10.dp, vertical = 6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KleinerKnopf("Heranholen", null, false) { netz?.let { blick.heranholen(gewaehlt, it.grenzen()) } }
-                    KleinerKnopf("Alle Maße zeigen", null, false) { waehlen(null) }
+                    KleinerKnopf("Heranholen", null, false) { netz?.let { heranholen(it) } }
+                    KleinerKnopf("Alle Maße zeigen", null, false) { waehlen(null); blick.ganzesTeil() }
                 }
             }
             if (blick.einsZuEins) {

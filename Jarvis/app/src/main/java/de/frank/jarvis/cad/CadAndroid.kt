@@ -37,9 +37,10 @@ object CadAnsicht {
     var entwurfId by mutableStateOf<String?>(null)
     /** Per Sprache gewünschte feste Ansicht des 3D-Modells (Name aus [Raum3D.ANSICHTEN]); der geöffnete Entwurf dreht sich dorthin und leert sie. */
     var ansicht by mutableStateOf<String?>(null)
-    /** Per Sprache gewünschtes Maß, das allein am Modell stehen soll (Buchstabe; "" = wieder alle), ob es groß herangeholt wird, und Vollbild. */
+    /** Per Sprache gewünschtes Maß, das allein am Modell stehen soll (Buchstabe; "" = wieder alle). */
     var mass by mutableStateOf<String?>(null)
-    var heranholen by mutableStateOf(false)
+    /** Entwurf und Buchstabe, damit der Wunsch nie bei einem anderen Teil oder Maß wirkt. */
+    var heranholen by mutableStateOf<Pair<String, String>?>(null)
     var vollbild by mutableStateOf<Boolean?>(null)
     /** Fotos, die beim Start aus der Eingabeblase übernommen werden sollen (nur auf ausdrücklichen Aufruf). */
     var startFotos: List<Uri> = emptyList()
@@ -48,7 +49,7 @@ object CadAnsicht {
     /** Zusatz am Intent der Meldung „3D-Modell da“: das Teil, das sich beim Antippen öffnet. */
     const val EXTRA_TEIL = "drucker_teil"
     fun zeigen(id: String) { startFotos = emptyList(); entwurfId = id; offen = true }
-    fun schliessen() { offen = false; entwurfId = null; startFotos = emptyList(); mass = null; heranholen = false; vollbild = null }
+    fun schliessen() { offen = false; entwurfId = null; startFotos = emptyList(); mass = null; heranholen = null; vollbild = null }
 }
 
 /** Speicher der Entwürfe: files/cad/<id>/entwurf.json, Fotos in fotos/, erzeugte Dateien je Version in v<n>/. */

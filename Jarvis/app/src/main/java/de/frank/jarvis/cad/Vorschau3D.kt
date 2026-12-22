@@ -44,13 +44,22 @@ class Blick {
 
     fun zuruecksetzen() { gier = Raum3D.GIER_START; nick = Raum3D.NICK_START; abstand = Raum3D.ABSTAND_START; lupe = 1.0; fokus = null }
 
-    /** Holt eine Maßlinie groß in die Bildmitte, ohne die Blickrichtung zu ändern; gedreht wird danach um sie. */
-    fun heranholen(l: Masslinie3D, grenzen: FloatArray) {
-        einsZuEins = false
-        fokus = DoubleArray(3) { (l.a[it] + l.b[it]) / 2 }
-        val lang = kotlin.math.sqrt((0..2).sumOf { (l.b[it] - l.a[it]) * (l.b[it] - l.a[it]) })
-        // Sichtbare Höhe: gut das Doppelte der Linie, mindestens 16 mm, damit die Umgebung erkennbar bleibt.
-        naehe(max(lang * 2.2, 16.0) * Raum3D.massstab(grenzen) / (2 * kotlin.math.tan(Math.toRadians(Raum3D.SICHTWINKEL / 2))))
+    /** Wieder das ganze Teil, Blickrichtung bleibt. Nur nach Lupe, Heranholen oder Verschieben, sonst gilt Franks Zoom weiter. */
+    fun ganzesTeil() {
+        if (lupe > 1.0 || fokus != null) { abstand = Raum3D.ABSTAND_START; lupe = 1.0; fokus = null }
+    }
+
+    /**
+     * Holt [punkte] (Maßlinie und Messstellen am Teil) groß in die Bildmitte, ohne die Blickrichtung zu ändern; gedreht wird danach um sie.
+     * [seiten] = Breite durch Höhe der Ansicht. Im Maßstab 1:1 rückt nur die Bildmitte dorthin, die Größe bleibt echt.
+     */
+    fun heranholen(punkte: List<DoubleArray>, grenzen: FloatArray, seiten: Double) {
+        val von = DoubleArray(3) { i -> punkte.minOf { it[i] } }; val bis = DoubleArray(3) { i -> punkte.maxOf { it[i] } }
+        fokus = DoubleArray(3) { (von[it] + bis[it]) / 2 }
+        if (einsZuEins) return
+        val lang = kotlin.math.sqrt((0..2).sumOf { (bis[it] - von[it]) * (bis[it] - von[it]) })
+        // Sichtbare Höhe: Diagonale mit Rand, mindestens 16 mm, damit die Umgebung erkennbar bleibt; im Hochformat zählt die Breite.
+        naehe(max(lang * 1.5, 16.0) / seiten.coerceIn(0.2, 1.0) * Raum3D.massstab(grenzen) / (2 * kotlin.math.tan(Math.toRadians(Raum3D.SICHTWINKEL / 2))))
     }
 
     /** Setzt den gedachten Kameraabstand [w]; was näher wäre als erlaubt, übernimmt die Lupe. */
@@ -65,32 +74,27 @@ class Blick {
             else 2 * abstand / lupe * kotlin.math.tan(Math.toRadians(Raum3D.SICHTWINKEL / 2)) / hoehePx / Raum3D.massstab(grenzen)
         val r = Raum3D.drehung(gier, nick)
         val m = fokus ?: DoubleArray(3) { (grenzen[it] + grenzen[it + 3]) / 2.0 }
-        // Nie weiter als bis an den Rand des Teils: Es kann nicht aus dem Bild verloren gehen.
-        fokus = DoubleArray(3) { (m[it] - (r[it] * dx - r[it + 3] * dy) * mm).coerceIn(grenzen[it].toDouble(), grenzen[it + 3].toDouble()) }
+        // Nie weiter als bis an den Rand des Teils (oder wo die Bildmitte nach dem Heranholen schon liegt): Es geht nicht aus dem Bild verloren.
+        fokus = DoubleArray(3) { (m[it] - (r[it] * dx - r[it + 3] * dy) * mm).coerceIn(minOf(grenzen[it].toDouble(), m[it]), maxOf(grenzen[it + 3].toDouble(), m[it])) }
     }
 
     /** Feste Ansicht aus [Raum3D.ANSICHTEN] (Knöpfe am Modell und Sprache); „Schräg“ ist die Ausgangslage samt Abstand. */
     fun ansicht(name: String) {
         if (name == "Schräg") zuruecksetzen()
-        else Raum3D.ANSICHTEN.firstOrNull { it.first == name }?.second?.let { (g, n) -> gier = g; nick = n }
+        else Raum3D.ANSICHTEN.firstOrNull { it.first == name }?.second?.let { (g, n) -> gier = g; nick = n; ganzesTeil() }
     }
 
-    /** Abstand, mit dem gerade gezeichnet wird. */
-    fun wirksamerAbstand(grenzen: FloatArray, hoehePx: Double, pxProMm: Double) =
-        if (einsZuEins) Raum3D.abstandEinsZuEins(grenzen, hoehePx, pxProMm) else abstand
-
     fun abbildung(grenzen: FloatArray, breite: Double, hoehe: Double, pxProMm: Double): Abbildung {
-        if (einsZuEins || (lupe == 1.0 && fokus == null))
-            return Abbildung(grenzen, gier, nick, wirksamerAbstand(grenzen, hoehe, pxProMm), breite, hoehe, if (einsZuEins) Raum3D.SICHTWINKEL_EINS else Raum3D.SICHTWINKEL, fokus)
-        // Gleich große Darstellung von weiter weg mit engerem Winkel: Auch am Rand des Teils liegt nichts hinter der Kamera.
-        val fern = max(abstand, Raum3D.ABSTAND_LUPE)
+        if (einsZuEins) return Abbildung(grenzen, gier, nick, Raum3D.abstandEinsZuEins(grenzen, hoehe, pxProMm), breite, hoehe, Raum3D.SICHTWINKEL_EINS, fokus)
+        // Gleich große Darstellung von weiter weg mit engerem Winkel (siehe ABSTAND_KAMERA).
+        val fern = max(abstand, Raum3D.ABSTAND_KAMERA)
         val winkel = 2 * Math.toDegrees(kotlin.math.atan(kotlin.math.tan(Math.toRadians(Raum3D.SICHTWINKEL / 2)) * abstand / fern / lupe))
         return Abbildung(grenzen, gier, nick, fern, breite, hoehe, winkel, fokus)
     }
 
     /** Zoomen; im 1:1 vom gerade gezeigten Bild aus (gleich groß mit normalem Winkel), dann ist 1:1 aus. */
     fun zoomen(faktor: Double, einsZuEinsAbstand: Double) {
-        if (einsZuEins) { abstand = Raum3D.abstandNachEinsZuEins(einsZuEinsAbstand); einsZuEins = false }
+        if (einsZuEins) { abstand = Raum3D.abstandNachEinsZuEins(einsZuEinsAbstand); lupe = 1.0; einsZuEins = false }
         if (lupe > 1.0 || (faktor > 1 && abstand / faktor < Raum3D.ABSTAND_MIN)) naehe(abstand / lupe / faktor)
         else abstand = Raum3D.zoomen(abstand, faktor)
     }
@@ -167,7 +171,12 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
     private var paarY = Float.NaN
     private val schwelle = ViewConfiguration.get(context).scaledTouchSlop
     private val zoom = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        private var gesamt = 1.0
+        override fun onScaleBegin(d: ScaleGestureDetector): Boolean { gesamt = 1.0; return true }
         override fun onScale(d: ScaleGestureDetector): Boolean {
+            // Beim Verschieben ändert sich der Fingerabstand immer ein wenig: 1:1 endet erst bei deutlichem Zoomen.
+            gesamt *= d.scaleFactor
+            if (blick.einsZuEins && kotlin.math.abs(gesamt - 1) < 0.08) return true
             // Zoomen verlässt den Maßstab 1:1 ohne Sprung: vom gerade gezeigten Abstand aus weiter.
             blick.zoomen(d.scaleFactor.toDouble(), maler.zuletztAbstand); requestRender(); return true
         }
@@ -331,7 +340,7 @@ class Vorschau3D(context: Context, private val dunkel: Boolean, private val blic
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             val abb = blick.abbildung(grenzen, breite.toDouble(), hoehe.toDouble(), CadKalibrierung.pxProMm(context))
             zuletztAbstand = abb.abstand
-            Matrix.perspectiveM(proj, 0, abb.sichtwinkel.toFloat(), breite.toFloat() / hoehe, Raum3D.nah(abb.abstand, abb.sichtwinkel).toFloat(), Raum3D.fern(abb.abstand).toFloat())
+            Matrix.perspectiveM(proj, 0, abb.sichtwinkel.toFloat(), breite.toFloat() / hoehe, abb.nah.toFloat(), abb.fern.toFloat())
             Matrix.setLookAtM(sicht, 0, 0f, 0f, abb.abstand.toFloat(), 0f, 0f, 0f, 0f, 1f, 0f)
             Matrix.multiplyMM(tmp, 0, sicht, 0, abb.glModell(), 0)
             Matrix.multiplyMM(mvp, 0, proj, 0, tmp, 0)

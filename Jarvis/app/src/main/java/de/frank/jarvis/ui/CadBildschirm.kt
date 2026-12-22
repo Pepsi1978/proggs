@@ -232,8 +232,10 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     // Per Sprache gewünschte Ansicht („Zeig mir den Halter von hinten“): derselbe Weg wie die Knöpfe am Modell.
     LaunchedEffect(CadAnsicht.ansicht) { CadAnsicht.ansicht?.let { blick.ansicht(it); CadAnsicht.ansicht = null } }
     // „Zeig mir nur Maß F“, „im Vollbild“: dieselbe Auswahl und derselbe Schalter wie am Modell.
-    LaunchedEffect(CadAnsicht.mass) { CadAnsicht.mass?.let { auswahl = it.ifEmpty { null }; CadAnsicht.mass = null } }
-    LaunchedEffect(CadAnsicht.vollbild) { CadAnsicht.vollbild?.let { blick.vollbild = it; CadAnsicht.vollbild = null } }
+    LaunchedEffect(CadAnsicht.mass) { CadAnsicht.mass?.let { auswahl = it.ifEmpty { null }; if (it.isEmpty()) blick.ganzesTeil(); CadAnsicht.mass = null } }
+    // Wer ein Maß wählt, will es sehen, auch wenn die Maße am Modell ausgeschaltet waren.
+    LaunchedEffect(auswahl) { if (auswahl != null) blick.masseAn = true }
+    LaunchedEffect(CadAnsicht.vollbild) { CadAnsicht.vollbild?.let { blick.vollbild = it && (geo != null || (entwurf.modell != null && entwurf.bauplan == null)); CadAnsicht.vollbild = null } }
     var loeschenFragen by remember { mutableStateOf(false) }
     var nachricht by remember { mutableStateOf("") }
     var astraOffen by rememberSaveable(id) { mutableStateOf(false) }

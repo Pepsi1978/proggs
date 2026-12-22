@@ -7,6 +7,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
@@ -28,8 +29,11 @@ object Raum3D {
     const val ABSTAND_MAX = 8.0
     /** Näher als [ABSTAND_MIN] vergrößert die Lupe (engerer Öffnungswinkel) statt der Kamera: Sie fährt so nie in das Teil hinein. */
     const val LUPE_MAX = 12.0
-    /** Kameraabstand mit Lupe oder verschobener Bildmitte: weit genug weg, dass kein Teil des Modells hinter der Kamera liegt. */
-    const val ABSTAND_LUPE = 4.0
+    /**
+     * Mindestabstand der Kamera beim Zeichnen: Näheres entsteht durch einen engeren Winkel. So liegt auch bei verschobener Bildmitte nichts
+     * hinter der Kamera, und die Perspektive springt beim Zoomen und Verschieben nie.
+     */
+    const val ABSTAND_KAMERA = 4.0
     /** Grad je Pixel beim Ziehen. */
     const val ZUG = 0.45
     /** Grad je Pfeiltaste bzw. Steuerkreuz-Druck. */
@@ -59,11 +63,6 @@ object Raum3D {
 
     /** Gleich große Darstellung beim Verlassen von 1:1: Abstand mit normalem Öffnungswinkel. */
     fun abstandNachEinsZuEins(a: Double) = a * tan(SICHTWINKEL_EINS * PI / 360) / tan(SICHTWINKEL * PI / 360)
-
-    /** Nahebene: im engen 1:1-Winkel dicht vor das Teil (Einheitsgröße, Halbdiagonale < 0,9), sonst fest. Gute Tiefenauflösung. */
-    fun nah(abstand: Double, sichtwinkel: Double) = if (sichtwinkel < SICHTWINKEL) max(NAH, abstand - 1.8) else NAH
-    /** Fernebene: wandert mit, damit auch weit entfernte (sehr kleine) Teile nie abgeschnitten werden. */
-    fun fern(abstand: Double) = max(FERN, abstand + 2)
 
     /** Normierung des Modells auf Einheitsgröße (1 / größte Kantenlänge der Netz-Grenzen). */
     fun massstab(grenzen: FloatArray): Double =
@@ -146,6 +145,14 @@ class Abbildung(grenzen: FloatArray, val gier: Double, val nick: Double, val abs
     val mitte = fokus ?: doubleArrayOf((grenzen[0] + grenzen[3]) / 2.0, (grenzen[1] + grenzen[4]) / 2.0, (grenzen[2] + grenzen[5]) / 2.0)
     val massstab = Raum3D.massstab(grenzen)
     val r = Raum3D.drehung(gier, nick)
+    /** Weiteste Ecke der Grenzen von der Bildmitte aus (Einheitsgröße), mit Luft für Maßlinien neben dem Teil. */
+    private val reichweite = massstab * (0..7).maxOf { i ->
+        val dx = grenzen[if (i and 1 == 0) 0 else 3] - mitte[0]; val dy = grenzen[if (i and 2 == 0) 1 else 4] - mitte[1]; val dz = grenzen[if (i and 4 == 0) 2 else 5] - mitte[2]
+        sqrt(dx * dx + dy * dy + dz * dz)
+    } + 0.6
+    /** Nahebene dicht vor dem Teil (gute Tiefenauflösung), Fernebene dahinter: Beide wandern mit, nichts wird abgeschnitten. */
+    val nah = max(Raum3D.NAH, abstand - reichweite)
+    val fern = max(Raum3D.FERN, abstand + reichweite)
     private val f = 1.0 / tan(sichtwinkel * PI / 360)
     private val seiten = if (hoehe > 0) breite / hoehe else 1.0
 
@@ -159,7 +166,7 @@ class Abbildung(grenzen: FloatArray, val gier: Double, val nick: Double, val abs
     fun bild(x: Double, y: Double, z: Double): DoubleArray? {
         val s = sicht(x, y, z)
         val tiefe = abstand - s[2]
-        if (tiefe < Raum3D.nah(abstand, sichtwinkel)) return null
+        if (tiefe < nah) return null
         val nx = f / seiten * s[0] / tiefe; val ny = f * s[1] / tiefe
         return doubleArrayOf((nx + 1) / 2 * breite, (1 - ny) / 2 * hoehe)
     }
