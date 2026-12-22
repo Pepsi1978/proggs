@@ -1,5 +1,5 @@
 {
-  "hinweis": "Nur dieser Skill liest die Datei. Je Massnahme: Beleg, Ort, Pruefung (fehler_regex/aufruf_regex werden von analyse.py vorher/nachher gezaehlt), Ruecknahme. datum: ISO yyyy-MM-ddTHH:mm, Berliner Zeit (Get-Date -Format yyyy-MM-ddTHH:mm). werkzeug: ein Name, 'Bash|PowerShell' oder Liste; gilt immer, Lese-/Suchaufrufe (Read/Grep/Glob, cat/grep/sed -n) zaehlen nie. Grundsatz: Praezision vor Vollstaendigkeit, im Zweifel nicht zaehlen (lieber messbar: false als eine Regex, die normale Arbeit mitzaehlt). fehler_am_aufruf: true = nur Fehler genau der Aufrufe zaehlen, die auf aufruf_regex passen (Pflicht, wenn fehler_regex eine Hook-Meldung oder eine allgemeine Meldung ist). auch_ohne_fehlerstatus: true = fehler_regex in allen Ergebnissen der auf aufruf_regex passenden Aufrufe suchen (Zeitlimit-Meldungen tragen is_error=False). messbar: false = keine automatische Bewertung, nur von Hand pruefen. plattform: Liste (windows/mac/linux, fehlt = alle). status: aktiv | wirkt | wirkungslos | ueberholt | zurueckgenommen, Text oder je Plattform {\"windows\": .., \"mac\": .., \"linux\": ..}. zusammengelegt: fruehere Einzelmassnahmen (id, datum, status, ruecknahme) eines Sammeleintrags. Ruecknahmen nennen eindeutige Textanker, nie Positionen ('letzter Absatz', 'Zeile N').",
+  "hinweis": "Nur dieser Skill liest die Datei. Je Massnahme: Beleg, Ort, Pruefung (fehler_regex/aufruf_regex werden von analyse.py vorher/nachher gezaehlt), Ruecknahme. datum: ISO yyyy-MM-ddTHH:mm, Berliner Zeit (Get-Date -Format yyyy-MM-ddTHH:mm). werkzeug: ein Name, 'Bash|PowerShell' oder Liste; gilt immer, Lese-/Suchaufrufe (Read/Grep/Glob, cat/grep/sed -n) zaehlen nie; Aufrufe, die massnahmen.json oder die --json-Ausgabe anfassen, nur bei Massnahmen mit eigener aufruf_regex. Grundsatz: Praezision vor Vollstaendigkeit, im Zweifel nicht zaehlen (lieber messbar: false als eine Regex, die normale Arbeit mitzaehlt). fehler_am_aufruf: true = nur Fehler genau der Aufrufe zaehlen, die auf aufruf_regex passen (Pflicht, wenn fehler_regex eine Hook-Meldung oder eine allgemeine Meldung ist). auch_ohne_fehlerstatus: true = fehler_regex in allen Ergebnissen der auf aufruf_regex passenden Aufrufe suchen (Zeitlimit-Meldungen tragen is_error=False). messbar: false = keine automatische Bewertung, nur von Hand pruefen. plattform: Liste (windows/mac/linux, fehlt = alle). status: aktiv | wirkt | wirkungslos | ueberholt | zurueckgenommen, Text oder je Plattform {\"windows\": .., \"mac\": .., \"linux\": ..}. zusammengelegt: fruehere Einzelmassnahmen (id, datum, status, ruecknahme) eines Sammeleintrags. Ruecknahmen nennen eindeutige Textanker, nie Positionen ('letzter Absatz', 'Zeile N').",
   "massnahmen": [
     {
       "id": "M1",
@@ -24,7 +24,8 @@
       "ruecknahme": "Erledigt 12.12.2026 (Hook-Block und langes_heredoc() entfernt, MEMORY-Zeile ohne Heredoc-Teil). Wiederherstellen: Block aus Commit f3a2813e6^ in build-ablauf-guard.py zurückholen.",
       "kosten": "keine mehr (Sperre und Gedächtnis-Teil entfernt)",
       "fehler_am_aufruf": true,
-      "konsolidiert_2026-12-12": "Windows, 33 Sitzungen: Die Sperre feuerte 14x in 7 Sitzungen (8 davon in Subagenten), jedes Mal musste das ganze Skript neu ausgegeben werden. Ursache belegt: Der Fehler entsteht nur, wenn der Befehlstext über die Windows-Befehlszeile an bash.exe geht (alle 14 geblockten Körper nachgespielt: 4 von 14 scheitern so, 0 von 14 über stdin; ein anfälliger Körper mit 93 Zeilen lief fehlerfrei durch das echte Bash-Werkzeug). Claude Code 2.1.346 reicht Befehle meist per stdin weiter (gelegentlich Rückfall auf eval über die Befehlszeile). Restrisiko grob 4 % je langem Heredoc gegen 100 % Neuausgabe durch die Sperre: Hook-Block entfernt, MEMORY.md-Zeile umbenannt in [PowerShell-Fallen] ohne Heredoc-Teil, Absatz in der Memory-Datei und Almanach §10.1/Kurzcheck 16 auf den Fehlerfall umgestellt. fehler_regex misst weiter: kommen lange Heredocs nachher wieder öfter mit unexpected EOF zurück, Sperre gezielt neu prüfen."
+      "konsolidiert_2026-12-12": "Windows, 33 Sitzungen: Die Sperre feuerte 14x in 7 Sitzungen (8 davon in Subagenten), jedes Mal musste das ganze Skript neu ausgegeben werden. Ursache belegt: Der Fehler entsteht nur, wenn der Befehlstext über die Windows-Befehlszeile an bash.exe geht (alle 14 geblockten Körper nachgespielt: 4 von 14 scheitern so, 0 von 14 über stdin; ein anfälliger Körper mit 93 Zeilen lief fehlerfrei durch das echte Bash-Werkzeug). Claude Code 2.1.346 reicht Befehle meist per stdin weiter (gelegentlich Rückfall auf eval über die Befehlszeile). Restrisiko grob 4 % je langem Heredoc gegen 100 % Neuausgabe durch die Sperre: Hook-Block entfernt, MEMORY.md-Zeile umbenannt in [PowerShell-Fallen] ohne Heredoc-Teil, Absatz in der Memory-Datei und Almanach §10.1/Kurzcheck 16 auf den Fehlerfall umgestellt. fehler_regex misst weiter: kommen lange Heredocs nachher wieder öfter mit unexpected EOF zurück, Sperre gezielt neu prüfen.",
+      "konsolidiert_2026-12-22": "Windows: seit Wegfall der Sperre keine Rückkehr des Fehlers (0 F bei langen Heredocs seit 12.12.), bleibt überholt."
     },
     {
       "id": "M2",
@@ -49,15 +50,17 @@
       "kosten": "kein Kontext; je Bash/PowerShell-Aufruf unter Windows ~100 ms (python direkt aus settings.json, gemessen 12.11.2026; vorher pwsh-Wrapper ~360 ms)",
       "fehler_am_aufruf": true,
       "konsolidiert_2026-12-12": "Windows: 3 PowerShell-Sperren in 33 Sitzungen, alle Fehlalarme. Das PowerShell-Werkzeug übergibt den Befehl per Umgebungsvariable (CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT), die eigene pwsh trägt ihn nicht in der Befehlszeile (3 von 3 geprüft). CommandLine-Filter blockt unter Windows jetzt nur nach einer verschachtelten Shell (pwsh -Command, bash -c, cmd /c, VERSCHACHTELT). Bash-Teil (pkill/pgrep -f) unverändert: Bash fällt gelegentlich auf eval über die Befehlszeile zurück (2 von 13 Aufrufen), dann trägt die Shell den Text. Mac/Server nicht geändert (offen: dort Weg der Befehlsübergabe prüfen).",
-      "konsolidiert_2026-12-19": "Mac: 10/40 Sitzungen mit pkill/pgrep -f, 0× Exit 144; 2 Sperren, beide echte Selbsttreffer (eb3738ef, 6d371baf). Übergabeweg am Mac geprüft: das Bash-Werkzeug startet `zsh -c 'source … && eval …'`, der Befehlstext steht in der Befehlszeile (`ps -o args= -p $$`), pkill -f träfe die eigene Shell. Kill-Schutz bleibt am Mac unverändert."
+      "konsolidiert_2026-12-19": "Mac: 10/40 Sitzungen mit pkill/pgrep -f, 0× Exit 144; 2 Sperren, beide echte Selbsttreffer (eb3738ef, 6d371baf). Übergabeweg am Mac geprüft: das Bash-Werkzeug startet `zsh -c 'source … && eval …'`, der Befehlstext steht in der Befehlszeile (`ps -o args= -p $$`), pkill -f träfe die eigene Shell. Kill-Schutz bleibt am Mac unverändert.",
+      "konsolidiert_2026-12-22": "Windows: Git Bash hat weder pkill noch pgrep, der Bash-Teil ist dort nur ein Hinweis; der PowerShell-Teil (verschachtelte Shell) bleibt, 4 Fälle geprüft, seit 12.12. keine Sperre."
     },
     {
       "id": "M42",
-      "titel": "Bump-Wächter: Fehlalarme (Bump im selben Befehl, eintrag.py, committeter Bump, git pull vor dem Bau)",
+      "titel": "Bump-Wächter: Fehlalarme (Bump im selben Befehl, eintrag.py, committeter Bump, git pull vor dem Bau, ganz neue App)",
       "datum": "2026-11-12T11:14",
       "status": {
         "mac": "wirkt",
-        "windows": "aktiv"
+        "windows": "aktiv",
+        "linux": "aktiv"
       },
       "zusammengelegt": [
         {
@@ -110,6 +113,23 @@
           "ruecknahme": "git-pull-Zeile in bau_ohne_bump entfernen",
           "fehler_regex": "erst die Version bumpen",
           "pruefung": "kein Bump-Fehlalarm bei Pull+Bau in den nächsten 10 Sitzungen"
+        },
+        {
+          "id": "M48",
+          "titel": "build-ablauf-guard: ganz neue, unversionierte App nicht als 'Version nicht gebumpt' blocken (git status -uall)",
+          "datum": "2026-11-23T19:26",
+          "beleg": "Sitzung 40f80399: erster Bau der neuen App AntigravityKompass wurde geblockt, weil git status nur '?? ./' statt des neuen versionslog.json zeigte; 1 Fehlblock, Umweg über git add -N",
+          "ort": [
+            "claude-code-setup/hooks/build-ablauf-guard.py"
+          ],
+          "fehler_regex": "STOPP - erst die Version bumpen",
+          "fehler_am_aufruf": true,
+          "werkzeug": "Bash",
+          "messbar": false,
+          "pruefung": "Von Hand: Blockt der Hook den ersten Bau einer neu angelegten, noch nie committeten App, wirkt die Maßnahme nicht.",
+          "ruecknahme": "In build-ablauf-guard.py \"'--porcelain', '-uall', '--', '.'\" wieder zu \"'--porcelain', '--', '.'\" machen und die Kommentarzeile mit '-uall: Eine ganz neue' entfernen.",
+          "kosten": "keine (nur bei Bauaufrufen, git status listet unversionierte Dateien des App-Ordners einzeln)",
+          "status": "zusammengelegt in M42 (2026-12-22)"
         }
       ],
       "beleg": "M3 (2026-11-08): Sitzung 19b81a92: ein PowerShell-Aufruf schrieb versionslog.json und baute danach; der Hook prüfte den Git-Stand vor dem Befehl und blockte fälschlich, kostete einen zusätzlichen Durchlauf. | M5 (2026-11-08): Sitzung 148d96af (Server): Bash-Befehl schrieb versionslog.json per python3-Heredoc mit open(p,'w') und baute danach; SCHREIBEN kannte open() nicht, Hook blockte, ein zusätzlicher Durchlauf. | M13 (2026-11-11): Sitzung 41aad0bc: eintrag.py + gradlew in einem Befehl vom Bau-Hook geblockt, ein zusätzlicher Aufruf. | M20 (2026-11-12): Sitzung a56e3dee: 2 Fehlblocks nach committetem Bump 1.8.639 wegen fremder Dateien (Einstellungen.kt, HeuteAufgabenKarte.kt), Notaus nötig | M23 (2026-11-12): Sitzung ea31bf4c: 1 Fehlalarm, parallele Sitzung hatte gebumpt, Pull und Bau in einem Befehl, Umweg über Notaus-Flag",
@@ -122,7 +142,8 @@
       "fehler_am_aufruf": true,
       "pruefung": "Gezählt wird ein STOPP nur bei Befehlen, die einer der Ausnahmen entsprechen (Versionslog im Befehl geschrieben, eintrag.py vor gradlew, git pull vor gradlew). Nach 10 Sitzungen 0 F -> wirkt. Die Ausnahme 'committeter Bump' (früher M20) ist nicht per Regex trennbar (jeder Bau passt): von Hand prüfen, dass nach eigenem Bump-Commit kein Fehlblock kommt. Datum = jüngste Teil-Ausnahme, damit 'nachher' alle Ausnahmen enthält. Hook-Test 12.11.2026 siehe zusammengelegt[M20].pruefung.",
       "ruecknahme": "Je Ausnahme einzeln laut zusammengelegt[].ruecknahme.",
-      "kosten": "kein Kontext; ein stat je Bau-Befehl"
+      "kosten": "kein Kontext; ein stat je Bau-Befehl",
+      "konsolidiert_2026-12-22": "M48 (ganz neue, unversionierte App) eingegliedert: weitere Ausnahme derselben Prüfung. Windows seit 12.12.2026: 0 Bump-Sperren. Fehlender Linux-Status ergänzt."
     },
     {
       "id": "M4",
@@ -147,7 +168,7 @@
     },
     {
       "id": "M6",
-      "titel": "Bau-Hook: adb-Installation nur auf eine Adresse, die adb devices gerade meldet (adb connect/adb-wlan im selben Befehl davor ausgenommen)",
+      "titel": "Bau-Hook: adb-Installation nur auf eine Adresse, die adb devices gerade meldet (adb connect/adb-wlan davor und Befehle per ssh ausgenommen)",
       "datum": "2026-11-09T14:40",
       "status": "aktiv",
       "beleg": "Sitzung 406cc1b7: adb devices und Installation in einem Befehl, Ziel 10.8.0.7:5555 geraten, verbunden war 192.168.0.197:5555; Fehlschlag und ein Extra-Durchlauf. Review 12.11.2026: alle Installationen im Befehl werden geprueft, Ausnahme nur fuer echten adb-wlan-Lauf oder adb connect auf genau diese Adresse. Mac 19.11.2026: Heredoc-Daten (cat > datei <<EOF) und Text in Anführungszeichen (Commit-Nachricht) blockten wie eine Installation; jetzt wie bei Bau und Kill ausgeblendet.",
@@ -160,29 +181,52 @@
       "pruefung": "Nach 10 Sitzungen kein 'device ... not found' bei adb install -> wirkt. Mehrkosten gemessen ~45 ms nur bei Installationsbefehlen.",
       "ruecknahme": "adb_ziel_fehlt-Aufruf in main() entfernen; nur die Ausnahme: Zeile mit adb-wlan|connect in adb_ziel_fehlt entfernen.",
       "kosten": "kein Kontext, ~45 ms je adb install",
-      "fehler_am_aufruf": true
+      "fehler_am_aufruf": true,
+      "zusammengelegt": [
+        {
+          "id": "M29",
+          "titel": "build-ablauf-guard: adb-Installziel-Prüfung überspringt Befehle, die per ssh auf einem anderen Rechner laufen",
+          "datum": "2026-11-13T17:19",
+          "beleg": "Sitzung 0aadec04: Installation auf dem Server per ssh geblockt, weil das lokale adb devices die Tunnel-Adresse nicht kannte; Umweg über Skriptdatei kostete ~2 Aufrufe",
+          "ort": [
+            "claude-code-setup/hooks/build-ablauf-guard.py"
+          ],
+          "werkzeug": "Bash|PowerShell",
+          "fehler_regex": "ist gerade nicht verbunden",
+          "aufruf_regex": "ssh\\s[^\\n]*adb[^\\n]*-s\\s",
+          "fehler_am_aufruf": true,
+          "pruefung": "Nach 10 Sitzungen mit ssh+adb -s: keine Meldung 'ist gerade nicht verbunden' bei ssh-Befehlen; lokale Installationen auf falsche Adresse blocken weiter",
+          "ruecknahme": "Funktion in_ssh_argument() und ihren Aufruf in adb_ziel_fehlt() aus build-ablauf-guard.py entfernen.",
+          "kosten": "keine (nur Regex im Hook)",
+          "status": "zusammengelegt in M6 (2026-12-22)"
+        }
+      ],
+      "konsolidiert_2026-12-22": "M29 (Ausnahme für Befehle per ssh) eingegliedert: gleiche Prüfung adb_ziel_fehlt(). Ein Fehlalarm zeigt sich jetzt im Abschnitt Hook-Sperren des Vergleichs. Windows geprüft: falsche Adresse blockt (auch & \"…\\adb.exe\"), Heredoc- und Commit-Text frei."
     },
     {
       "id": "M7",
       "titel": "Versionslog-Eintrag per Skript statt handgesetzter Nummer",
-      "datum": "2026-11-10T16:33",
+      "datum": "2026-12-22T13:30",
       "status": {
-        "windows": "wirkt",
-        "mac": "wirkt"
+        "windows": "aktiv",
+        "mac": "wirkt",
+        "linux": "aktiv"
       },
       "beleg": "Sitzung b4be088d: versionCode 620 von Hand gesetzt, eine parallele Sitzung hatte 620 schon vergeben; Build rot, aber im selben Befehl committet und gepusht, Korrektur-Commit nötig (~2 min). | 04.12.2026 Mac, Sitzung 0619b414: Jarvis 1014 von Hand per python-Heredoc gesetzt, parallele Sitzung hatte 1014 vergeben; Gradle-Prüfung rot nach 0,4 s, ~1 min. Ursache: Hinweis auf eintrag.py steht nur im apk-update-Skill, der erst nach dem Bump gelesen wird; Profilregel 19 nennt das Skript nicht (Vorschlag an Frank).",
       "ort": [
         "Werkzeuge/versionslog/eintrag.py",
         "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/SKILL.md (Abschnitt Versionslog)",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 8)",
-        "Mac-Gedächtnis (lokal): MEMORY.md Zeile [Versionslog per Skript] und versionslog-per-skript.md"
+        "Mac-Gedächtnis (lokal): MEMORY.md Zeile [Versionslog per Skript] und versionslog-per-skript.md",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [Versionslog])",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/versionslog-per-skript.md"
       ],
       "fehler_regex": "letzte versionCode \\(\\d+\\) muss größer sein",
       "aufruf_regex": "versionslog|gradlew",
       "werkzeug": "Bash|PowerShell",
-      "pruefung": "fehler_regex zählt rote Builds wegen doppelter versionCode; nachher 0 erwartet.",
-      "ruecknahme": "eintrag.py löschen und die drei Zeilen im apk-update-SKILL.md entfernen.",
-      "kosten": "kein Dauerkontext, nur Bedarfsdatei (Skill) und Skript",
+      "pruefung": "fehler_regex zählt rote Builds wegen doppelter versionCode; nachher 0 erwartet. Der Fehler steht meist erst in der gelesenen Ausgabedatei des Hintergrundlaufs; analyse.py ordnet ihn seit 22.12.2026 dem Bau zu. Dazu von Hand: Befehle, die versionslog.json ohne eintrag.py schreiben (vorher am Mac 13 von 14, unter Windows 2 von 2 Sitzungen).",
+      "ruecknahme": "eintrag.py löschen und die drei Zeilen im apk-update-SKILL.md entfernen; in MEMORY.md die Zeile '- [Versionslog](versionslog-per-skript.md)' entfernen.",
+      "kosten": "eine Zeile Dauerkontext in MEMORY.md (Windows und Mac), Rest Bedarfsdatei und Skript",
       "auch_ohne_fehlerstatus": true,
       "zusammengelegt": [
         {
@@ -202,7 +246,9 @@
           "kosten": "kein Dauerkontext, 1 Zeile in Bedarfsdatei"
         }
       ],
-      "konsolidiert_2026-12-19": "M60 (doppelter versionCode nach Rebase) eingegliedert: gleiche Ursache, handgeschriebener Eintrag statt eintrag.py. auch_ohne_fehlerstatus und aufruf_regex versionslog|gradlew, weil der Bauabbruch meist erst beim Lesen des Baulogs (Exit 0) sichtbar wird; vorher zählte M7 ihn nicht (0 F) und M60 schon (1 F am 18.12. 16:55). Mac: vor der Gedächtniszeile (18.12. 17:01) 13 Sitzungen mit Handeinträgen und 1 mit eintrag.py, danach 0 und 12. Mac wirkt seit der Gedächtniszeile vom 18.12. 17:01: 12 Sitzungen mit eintrag.py, 0 mit Handeintrag."
+      "konsolidiert_2026-12-19": "M60 (doppelter versionCode nach Rebase) eingegliedert: gleiche Ursache, handgeschriebener Eintrag statt eintrag.py. auch_ohne_fehlerstatus und aufruf_regex versionslog|gradlew, weil der Bauabbruch meist erst beim Lesen des Baulogs (Exit 0) sichtbar wird; vorher zählte M7 ihn nicht (0 F) und M60 schon (1 F am 18.12. 16:55). Mac: vor der Gedächtniszeile (18.12. 17:01) 13 Sitzungen mit Handeinträgen und 1 mit eintrag.py, danach 0 und 12. Mac wirkt seit der Gedächtniszeile vom 18.12. 17:01: 12 Sitzungen mit eintrag.py, 0 mit Handeintrag.",
+      "konsolidiert_2026-12-22": "Windows wirkt -> aktiv: Beide Android-Sitzungen vom 22.12. bumpten von Hand, 420a7815 vergab 1152 doppelt (roter Bau). Ursache wie am Mac: Profilregel 19 lehrt den Handeintrag, eintrag.py steht nur in Bedarfsdateien. Am Mac half die Gedächtniszeile (13:1 -> 0:12), jetzt auch in Windows. Stünde der Skriptname in Regel 19 (Vorschlag an Frank), könnte die Zeile weg.",
+      "datum_vorher": "2026-11-10T16:33"
     },
     {
       "id": "M8",
@@ -220,24 +266,6 @@
       "pruefung": "Nicht automatisch messbar: AUF_BEIDE_STATUS=teilweise entsteht schon, wenn das Tablet aus ist. Von Hand: Laufzeit je auf-beide.sh-Aufruf in den langen Werkzeugläufen vergleichen (vorher 3 bis 6 min für fünf APKs, nachher etwa 40 s je APK) -> wirkt. Server 19.11.2026: Der Jarvis-Filter *[Jj]arvis*.apk traf jeden Pfad unter /home/jarvis und lehnte jede APK ab; jetzt nur App-Ordner Jarvis/app oder Dateiname. apk-install.sh nahm das erste Netzgerät, obwohl Handy und Tablet beide im Tunnel hängen; jetzt die Seriennummer des Ziels (Vorgabe handy).",
       "ruecknahme": "In auf-beide.sh die Funktion ein_geraet wieder nacheinander statt im Hintergrund aufrufen.",
       "kosten": "kein Dauerkontext, nur das Skript",
-      "messbar": false
-    },
-    {
-      "id": "M9",
-      "titel": "Fremde halbfertige App-Änderungen: sofort im Worktree bauen",
-      "datum": "2026-11-11T14:28",
-      "status": "aktiv",
-      "beleg": "Sitzung 2f166e55: Jarvis-Bau im Arbeitsbaum scheiterte zweimal (2.2 min + 76 s) an der unfertigen Biomarker-Integration einer Parallelsitzung (?? bio/, M build.gradle.kts); im Worktree danach grün.",
-      "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md",
-        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 5)"
-      ],
-      "fehler_regex": "Unresolved reference",
-      "aufruf_regex": "gradlew(\\.bat)? assemble",
-      "werkzeug": "Bash|PowerShell",
-      "pruefung": "Nicht automatisch messbar: 'Unresolved reference' in eigenen Dateien ist normale Entwicklung, die Regex trennt das nicht (frühere Einstufung wirkt beruhte darauf, am 19.11.2026 auf aktiv zurückgesetzt). Von Hand: kein Fehlbau an fremden halbfertigen Dateien in 10 Sitzungen mit Parallelarbeit -> wirkt.",
-      "ruecknahme": "Den Punkt, der mit 'Vor dem Bauen ebenso' beginnt, aus parallele-sitzung-nimmt-dateien-mit.md und Kurzcheck Nr. 5 aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
-      "kosten": "kein Dauerkontext, nur Bedarfsdatei",
       "messbar": false
     },
     {
@@ -262,7 +290,7 @@
       "titel": "Python-Ersetzskripte: CRLF vor dem Suchen normalisieren",
       "datum": "2026-11-11T16:48",
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
@@ -277,28 +305,74 @@
       "pruefung": "Nach 10 Sitzungen mit Ersetzskripten (str.replace im Bash-Befehl) kein AssertionError mehr -> wirkt. Skripte per Write und Aufruf sieht die Messung nicht.",
       "ruecknahme": "Absatz, der mit '**Ersetzskripte:**' beginnt, aus lange-skripte-per-write.md, §10.2 und die Kurzcheck-Zeile '| 17 | Ersetzskript auf Repo-Datei' aus python-windows.md und python-windows-kurzcheck.md entfernen.",
       "kosten": "kein Dauerkontext, nur Bedarfsdatei",
-      "fehler_am_aufruf": true
+      "fehler_am_aufruf": true,
+      "konsolidiert_2026-12-22": "Windows: 14/38 Sitzungen, 95 Ersetzskripte, 0 echte F (der eine AssertionError in 01750ea0 kam von einer parallelen Sitzung, die Datei hatte kein CRLF, siehe M69) -> wirkt."
     },
     {
       "id": "M12",
-      "titel": "PowerShell: deutsche Anführungszeichen nie in Befehlen, per Edit/Write",
-      "datum": "2026-11-11T16:58",
+      "titel": "PowerShell-Fallen: „“ nie in \"…\", \"$var:\", Alias-Namen als Funktion, [IO.File] nur mit absoluten Pfaden",
+      "datum": "2026-12-22T13:30",
       "status": "aktiv",
       "plattform": [
         "windows"
       ],
       "beleg": "Sitzung e52f3b2f: 2 PowerShell-Aufrufe mit U+201E/U+201C scheiterten am Parser (~1 min plus Umweg); in 2 von 40 Sitzungen.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz PowerShell)",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absätze **PowerShell und deutsche Anführungszeichen**, **PowerShell-Fallen (Sitzung 6fc10676**, **PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98**)",
         "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [PowerShell-Fallen])"
       ],
       "werkzeug": "PowerShell",
-      "aufruf_regex": "[„“]",
-      "fehler_regex": "Unerwartetes Token .„|Fehlender Eigenschaftsname nach Verweisoperator",
-      "pruefung": "Nach 10 Sitzungen ohne diesen Parserfehler -> wirkt.",
-      "ruecknahme": "Absatz, der mit '**PowerShell und deutsche Anführungszeichen:**' beginnt, aus lange-skripte-per-write.md und den Zusatz zu „“ in der MEMORY.md-Zeile [PowerShell-Fallen] entfernen.",
-      "kosten": "rund 60 Zeichen Dauerkontext in einer vorhandenen MEMORY.md-Zeile",
-      "konsolidiert_2026-12-12": "Indexzeile heißt jetzt [PowerShell-Fallen] (Heredoc-Teil von M1 entfernt); Anker angepasst."
+      "aufruf_regex": "[„“]|\\.Replace\\(|function \\w\\(|\\[IO\\.File\\]::|\"[^\"\\n]*\\$(?!env:|script:|global:|using:|private:|local:)\\w+:[^:]",
+      "fehler_regex": "Unerwartetes Token .„|Fehlender Eigenschaftsname nach Verweisoperator|Variablenverweis ist ungültig|Invoke-History|fehlt im Methodenaufruf|fehlt das Abschlusszeichen|Could not find a part of the path|Syntax für den Dateinamen, Verzeichnisnamen",
+      "pruefung": "Nach 10 Sitzungen mit passenden PowerShell-Aufrufen kein solcher Fehler mehr -> wirkt.",
+      "ruecknahme": "Den Zusatz hinter '[PowerShell-Fallen](lange-skripte-per-write.md):' in MEMORY.md und den Absatz '**PowerShell und deutsche Anführungszeichen:**' aus lange-skripte-per-write.md entfernen; M15 und M24 je laut zusammengelegt[].ruecknahme.",
+      "kosten": "rund 80 Zeichen Dauerkontext in einer MEMORY.md-Zeile, Rest Bedarfsdatei",
+      "konsolidiert_2026-12-12": "Indexzeile heißt jetzt [PowerShell-Fallen] (Heredoc-Teil von M1 entfernt); Anker angepasst.",
+      "zusammengelegt": [
+        {
+          "id": "M15",
+          "titel": "PowerShell-Fallen: $var: in Strings, Alias-Namen für Hilfsfunktionen, $-Text per Edit (ergänzt M12)",
+          "datum": "2026-11-11T17:52",
+          "status": "zusammengelegt in M12 (2026-12-22)",
+          "plattform": [
+            "windows"
+          ],
+          "beleg": "Sitzung 6fc10676: 5 Fehlschläge (Invoke-Expression 'Variablenverweis ungültig', ')' fehlt, Funktion R = Invoke-History, stille CRLF-Nichttreffer), je 1-2 min Nacharbeit.",
+          "ort": [
+            "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **PowerShell-Fallen (Sitzung 6fc10676**, nur Windows-Gedächtnis)"
+          ],
+          "werkzeug": "PowerShell",
+          "aufruf_regex": "\\.Replace\\(|function \\w\\(",
+          "fehler_regex": "Variablenverweis ist ungültig|Invoke-History|fehlt im Methodenaufruf",
+          "pruefung": "Nach 10 Sitzungen: diese Parserfehler seltener -> wirkt; sonst Hebel 1 (Hook-Warnung) prüfen.",
+          "ruecknahme": "Absatz, der mit '**PowerShell-Fallen (Sitzung 6fc10676' beginnt, aus der Memory-Datei entfernen; der eigene Absatz '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' gehört zu M24 und bleibt.",
+          "kosten": "kein Dauerkontext, nur Bedarfsdatei"
+        },
+        {
+          "id": "M24",
+          "titel": "PowerShell: [IO.File] mit absoluten Pfaden, Variablennamen ohne Groß-/Kleinkollision",
+          "datum": "2026-11-12T14:32",
+          "beleg": "Sitzung 3320ad98: 1 Fehlschlag mit 19k Zeichen Fehlerausgabe ([IO.File] relativ gegen Prozess-Verzeichnis), 1 Fehlschlag durch $B/$b-Kollision; Wiederholung kostete je ~1 min",
+          "ort": [
+            "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98**)"
+          ],
+          "werkzeug": "PowerShell",
+          "fehler_regex": "Could not find a part of the path|Syntax für den Dateinamen, Verzeichnisnamen",
+          "aufruf_regex": "\\[IO\\.File\\]::",
+          "pruefung": "Fehler mit [IO.File] und falschem Pfad in späteren Sitzungen zählen",
+          "ruecknahme": "Absatz, der mit '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' beginnt, aus lange-skripte-per-write.md entfernen; in MEMORY.md den Zusatz '; [IO.File] nur mit absoluten Pfaden' der Zeile [PowerShell-Fallen] entfernen.",
+          "nachtrag_2026-11-30T09:15": "Sitzung aceecb77: erneut 1 Fehler (relativer Pfad nach Set-Location); Absatz stand nur in der Bedarfsdatei, nicht in der Indexzeile → Zusatz in MEMORY.md-Zeile [Lange Skripte].",
+          "kosten": "eine Zeile in einer Bedarfsdatei",
+          "plattform": [
+            "windows"
+          ],
+          "status": "zusammengelegt in M12 (2026-12-22)",
+          "konsolidiert_2026-12-12": "Indexzeile heißt jetzt [PowerShell-Fallen] (Heredoc-Teil von M1 entfernt); Anker angepasst."
+        }
+      ],
+      "fehler_am_aufruf": true,
+      "konsolidiert_2026-12-22": "M15 und M24 eingegliedert (dieselbe Datei und Ursachenklasse). Berichtigt: „“ brechen nur in \"…\"; in '…' und Here-Strings sind sie unkritisch, dafür beendet ’ (U+2019) ein '…' (7 Fälle mit dem PowerShell-Parser geprüft). Die alte Zeile „brechen jeden Befehl → Edit/Write“ erzwang Umwege. Vorher 12/38 Sitzungen, 1 F (30.11.).",
+      "datum_vorher": "2026-11-11T16:58"
     },
     {
       "id": "M14",
@@ -316,25 +390,6 @@
       "pruefung": "Nach 10 Sitzungen mit jarvis-install: kein INSTALL_FAILED_VERSION_DOWNGRADE mehr, stattdessen sofort 'Am Gerät ist schon versionCode' -> wirkt.",
       "ruecknahme": "Den Block 'Vor dem minutenlangen Hochladen' in beiden Skripten entfernen.",
       "kosten": "kein Kontext, ~1 s (aapt2 dump badging + dumpsys) je Installation"
-    },
-    {
-      "id": "M15",
-      "titel": "PowerShell-Fallen: $var: in Strings, Alias-Namen für Hilfsfunktionen, $-Text per Edit (ergänzt M12)",
-      "datum": "2026-11-11T17:52",
-      "status": "aktiv",
-      "plattform": [
-        "windows"
-      ],
-      "beleg": "Sitzung 6fc10676: 5 Fehlschläge (Invoke-Expression 'Variablenverweis ungültig', ')' fehlt, Funktion R = Invoke-History, stille CRLF-Nichttreffer), je 1-2 min Nacharbeit.",
-      "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **PowerShell-Fallen (Sitzung 6fc10676**, nur Windows-Gedächtnis)"
-      ],
-      "werkzeug": "PowerShell",
-      "aufruf_regex": "\\.Replace\\(|function \\w\\(",
-      "fehler_regex": "Variablenverweis ist ungültig|Invoke-History|fehlt im Methodenaufruf",
-      "pruefung": "Nach 10 Sitzungen: diese Parserfehler seltener -> wirkt; sonst Hebel 1 (Hook-Warnung) prüfen.",
-      "ruecknahme": "Absatz, der mit '**PowerShell-Fallen (Sitzung 6fc10676' beginnt, aus der Memory-Datei entfernen; der eigene Absatz '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' gehört zu M24 und bleibt.",
-      "kosten": "kein Dauerkontext, nur Bedarfsdatei"
     },
     {
       "id": "M16",
@@ -358,21 +413,52 @@
     },
     {
       "id": "M17",
-      "titel": "Nie ganze Ordner vormerken (git add <ordner>), nur einzelne Dateien",
+      "titel": "Commit neben paralleler Sitzung: nur einzelne eigene Dateien vormerken, Index vorher prüfen, eigene Hunks aus dem Worktree-Diff",
       "datum": "2026-11-11T18:53",
       "status": "aktiv",
       "beleg": "Sitzung db10fa32: git add Jarvis/.../faehigkeit nahm VictronFaehigkeit.kt + Faehigkeit.kt einer parallelen Sitzung in Commit af845ca08 mit.",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/commit-nur-mit-pfaden.md",
-        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 2)"
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 2, 11 und 18)"
       ],
       "werkzeug": "PowerShell",
       "aufruf_regex": "git add -- ",
       "fehler_regex": "VORMERKUNG_FREMD",
-      "pruefung": "Nicht automatisch messbar (VORMERKUNG_FREMD gibt kein Werkzeug aus). Von Hand: in den naechsten 10 Sitzungen kein Commit mit fremden Dateien -> wirkt.",
+      "pruefung": "Nicht automatisch messbar (VORMERKUNG_FREMD gibt kein Werkzeug aus). Von Hand: in den nächsten 10 Sitzungen kein Commit mit fremden Dateien oder Hunks (git show --stat) -> wirkt.",
       "ruecknahme": "Die Zeile 'Nie einen Ordner vormerken' aus commit-nur-mit-pfaden.md und Kurzcheck Nr. 2 aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
       "kosten": "kein Dauerkontext, nur Bedarfsdatei",
-      "messbar": false
+      "messbar": false,
+      "zusammengelegt": [
+        {
+          "id": "M66",
+          "titel": "Eigene Hunks gemeinsamer Dateien aus dem geprüften Worktree-Diff vormerken",
+          "datum": "2026-12-11T13:05",
+          "beleg": "Sitzung fd205b32: git add AppViewModel.kt nahm Sekunden nach sauberer Diff-Prüfung fremde A2UI-Hunks mit; Commit ce466ee1e baute allein nicht, Review-Befund 1, ca. 3 min Nacharbeit",
+          "ort": [
+            "bugs/werkzeuge/git-parallele-sitzungen.md Kurzcheck Zeile 11"
+          ],
+          "messbar": false,
+          "pruefung": "Enthält ein Commit neben paralleler Sitzung fremde Hunks (Review-Befund ‚baut nicht allein‘ oder fremde Änderungen im eigenen Commit)? Dann wirkungslos.",
+          "ruecknahme": "Zeile '| 11 | Gemeinsame Datei (etwa `AppViewModel.kt`)' aus dem Kurzcheck von bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
+          "kosten": "0 (Bedarfsdatei)",
+          "status": "zusammengelegt in M17 (2026-12-22)"
+        },
+        {
+          "id": "M86",
+          "titel": "Vor dem Commit fremde gestagte Dateien ausschließen",
+          "datum": "2026-12-19T14:57",
+          "beleg": "Sitzung a293cfbb: git add (10 eigene Pfade) && git commit nahm die von einer parallelen Sitzung gestagte OpenLauncher/models.json mit und pushte sie",
+          "ort": [
+            "bugs/werkzeuge/git-parallele-sitzungen.md"
+          ],
+          "messbar": false,
+          "pruefung": "Von Hand: in späteren Sitzungen git log --stat auf Commits mit fremden Projektpfaden prüfen",
+          "ruecknahme": "Zeile „| 18 | `git add <eigene> && git commit -m …` im gemeinsamen Checkout“ in bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
+          "kosten": "1 Zeile in einer Bedarfsdatei",
+          "status": "zusammengelegt in M17 (2026-12-22)"
+        }
+      ],
+      "konsolidiert_2026-12-22": "M66 (fremde Hunks) und M86 (fremde gestagte Dateien) eingegliedert: gleiche Ursache, gleiche Stelle."
     },
     {
       "id": "M18",
@@ -411,7 +497,7 @@
     },
     {
       "id": "M21",
-      "titel": "Worktree-Bau neben paralleler Jarvis-Sitzung: rebase + Versionseintrag direkt vor dem letzten Bau, Konfliktmarker vor Commit suchen",
+      "titel": "Versionslog-Konflikt neben paralleler Sitzung: rebase + eintrag.py direkt vor dem letzten Bau; eintrag.py bricht ab, wenn origin/main schon höher ist",
       "datum": "2026-11-12T11:10",
       "status": {
         "windows": "wirkt",
@@ -421,16 +507,39 @@
       "beleg": "Sitzung 3e1741cc: 3 Rebase-Konflikte in versionslog.json (je Neubau ~2-4 min), 1 Konfliktmarker in funktionen.md mitcommittet, eigener Korrektur-Commit. Korrektur 12.11.2026: Die erste Fassung bumpte nach dem Bau, das widersprach M2/M16 (APK mit alter versionCode, jarvis-install-Abbruch 645 gegen 644).",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Versionseintrag im Worktree erst direkt vor dem letzten Bau')",
-        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 6)"
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 6)",
+        "Werkzeuge/versionslog/eintrag.py (entfernter_code)"
       ],
       "werkzeug": "Bash|PowerShell",
-      "aufruf_regex": "git\\b[^\\n]*\\b(rebase|pull\\s+--rebase)",
+      "aufruf_regex": "git\\b[^\\n]*\\b(rebase|pull)\\b",
       "fehler_regex": "(CONFLICT \\(content\\): Merge conflict|KONFLIKT \\(Inhalt\\): Merge-Konflikt) in .*versionslog\\.json",
       "pruefung": "Versionslog-Konflikte beim Rebase seltener in den naechsten 10 Sitzungen mit Worktree-Bau; ein Konflikt kann bleiben, wenn waehrend des Baus eine andere Sitzung pusht (dann: fremden Stand nehmen, eintrag.py, neu bauen). Kein jarvis-install-Abbruch 'Auf origin/main liegt schon' mehr nach eigenem Bump.",
       "ruecknahme": "Punkt, der mit 'Versionseintrag im Worktree erst direkt vor dem letzten Bau' beginnt, aus parallele-sitzung-nimmt-dateien-mit.md und Kurzcheck Nr. 6 aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
       "kosten": "eine Zeile in einer Bedarfsdatei",
       "fehler_am_aufruf": true,
-      "konsolidiert_2026-12-12": "Windows nachher 23/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt."
+      "konsolidiert_2026-12-12": "Windows nachher 23/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt.",
+      "zusammengelegt": [
+        {
+          "id": "M38",
+          "titel": "Versionslog-Eintrag bricht ab, wenn origin/main schon höher ist",
+          "datum": "2026-11-17T15:51",
+          "beleg": "Sitzung 1a46fdab: parallele Sitzung pushte 1.8.760 um 15:45, eintrag.py vergab 15:46 dieselbe Nummer; Rebase-Konflikt, Neubau, abgebrochene Installation (~3 min)",
+          "ort": [
+            "Werkzeuge/versionslog/eintrag.py"
+          ],
+          "werkzeug": "Bash|PowerShell",
+          "aufruf_regex": "git (rebase|pull)",
+          "fehler_regex": "(CONFLICT \\(content\\): Merge conflict|KONFLIKT \\(Inhalt\\): Merge-Konflikt) in .*versionslog\\.json",
+          "pruefung": "Kein Rebase-Konflikt mehr in versionslog.json; stattdessen VERSIONSLOG_FEHLER vor dem Eintrag",
+          "ruecknahme": "Funktion entfernter_code und ihren Aufruf aus eintrag.py entfernen",
+          "kosten": "0 Kontext, ein git fetch je Eintrag",
+          "messbar": true,
+          "fehler_am_aufruf": true,
+          "status": "zusammengelegt in M21 (2026-12-22)",
+          "konsolidiert_2026-12-12": "Windows nachher 21/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt."
+        }
+      ],
+      "konsolidiert_2026-12-22": "M38 eingegliedert: identische fehler_regex, jeder echte Konflikt zählte doppelt. Windows: 32/37 Sitzungen mit Treffer, 0 F."
     },
     {
       "id": "M22",
@@ -450,27 +559,6 @@
       "pruefung": "höchstens 1 solcher Fehler je Sitzung in den nächsten 10 Sitzungen",
       "ruecknahme": "Erledigt 19.11.2026: der Punkt 'Kommt ein Programmierauftrag vom Tablet …' wurde aus jarvis-tablet-zweites-geraet.md entfernt (Ursache ist nicht das Tablet). Messung läuft weiter, um die Häufigkeit zu sehen.",
       "kosten": "eine Zeile in einer Bedarfsdatei"
-    },
-    {
-      "id": "M24",
-      "titel": "PowerShell: [IO.File] mit absoluten Pfaden, Variablennamen ohne Groß-/Kleinkollision",
-      "datum": "2026-11-12T14:32",
-      "beleg": "Sitzung 3320ad98: 1 Fehlschlag mit 19k Zeichen Fehlerausgabe ([IO.File] relativ gegen Prozess-Verzeichnis), 1 Fehlschlag durch $B/$b-Kollision; Wiederholung kostete je ~1 min",
-      "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98**)"
-      ],
-      "werkzeug": "PowerShell",
-      "fehler_regex": "Could not find a part of the path|Syntax für den Dateinamen, Verzeichnisnamen",
-      "aufruf_regex": "\\[IO\\.File\\]::",
-      "pruefung": "Fehler mit [IO.File] und falschem Pfad in späteren Sitzungen zählen",
-      "ruecknahme": "Absatz, der mit '**PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98' beginnt, aus lange-skripte-per-write.md entfernen; in MEMORY.md den Zusatz '; [IO.File] nur mit absoluten Pfaden' der Zeile [PowerShell-Fallen] entfernen.",
-      "nachtrag_2026-11-30T09:15": "Sitzung aceecb77: erneut 1 Fehler (relativer Pfad nach Set-Location); Absatz stand nur in der Bedarfsdatei, nicht in der Indexzeile → Zusatz in MEMORY.md-Zeile [Lange Skripte].",
-      "kosten": "eine Zeile in einer Bedarfsdatei",
-      "plattform": [
-        "windows"
-      ],
-      "status": "aktiv",
-      "konsolidiert_2026-12-12": "Indexzeile heißt jetzt [PowerShell-Fallen] (Heredoc-Teil von M1 entfernt); Anker angepasst."
     },
     {
       "id": "M25",
@@ -529,8 +617,10 @@
       "kosten": "kein Dauerkontext, ein adb-cat je Warterunde",
       "status": {
         "mac": "wirkt",
-        "windows": "aktiv"
-      }
+        "windows": "aktiv",
+        "linux": "aktiv"
+      },
+      "konsolidiert_2026-12-22": "Fehlender Linux-Status ergänzt (hieß dort STATUS FEHLT)."
     },
     {
       "id": "M28",
@@ -557,48 +647,56 @@
       "konsolidiert_2026-12-12": "Windows nachher 19/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt."
     },
     {
-      "id": "M29",
-      "titel": "build-ablauf-guard: adb-Installziel-Prüfung überspringt Befehle, die per ssh auf einem anderen Rechner laufen",
-      "datum": "2026-11-13T17:19",
-      "beleg": "Sitzung 0aadec04: Installation auf dem Server per ssh geblockt, weil das lokale adb devices die Tunnel-Adresse nicht kannte; Umweg über Skriptdatei kostete ~2 Aufrufe",
-      "ort": [
-        "claude-code-setup/hooks/build-ablauf-guard.py"
-      ],
-      "werkzeug": "Bash|PowerShell",
-      "fehler_regex": "ist gerade nicht verbunden",
-      "aufruf_regex": "ssh\\s[^\\n]*adb[^\\n]*-s\\s",
-      "fehler_am_aufruf": true,
-      "pruefung": "Nach 10 Sitzungen mit ssh+adb -s: keine Meldung 'ist gerade nicht verbunden' bei ssh-Befehlen; lokale Installationen auf falsche Adresse blocken weiter",
-      "ruecknahme": "Funktion in_ssh_argument() und ihren Aufruf in adb_ziel_fehlt() aus build-ablauf-guard.py entfernen.",
-      "kosten": "keine (nur Regex im Hook)",
-      "status": "aktiv"
-    },
-    {
       "id": "M30",
-      "titel": "openlauncher-deploy-guard: Launcher-Erkennung mit Groß-/Kleinschreibung, der Zustandsordner ~/.openlauncher löst nicht mehr aus",
-      "datum": "2026-11-13T18:41",
+      "titel": "openlauncher-deploy-guard: blockt nur echte Handgriffe am Launcher (Ziel statt Wort im Befehl), eine Python-Logik für Windows und Mac",
+      "datum": "2026-12-22T13:30",
       "beleg": "Sitzung 2d05ad7c: Start-Process python + Pfad ~/.openlauncher/vorwaermen/log.txt als 'Starten des OpenLaunchers' geblockt; Umweg kostete je einen Aufruf Mac-Prüfrunde 19.11.2026: Der Mac-Zweig suchte OpenLauncherMac.app, die App heißt aber OpenLauncher.app (Prozess OpenLauncher, Bundle de.frank.OpenLauncher); killall OpenLauncher, open -a OpenLauncher und open /Applications/OpenLauncher.app blieben frei. Jetzt am echten Namen; frei bleiben build.sh (Kompilier-Check), dotnet build zur Probe, open -R und Lesen.",
       "ort": [
-        ".claude/hooks/openlauncher-deploy-guard.ps1",
-        ".claude/hooks/openlauncher-deploy-guard.sh",
-        ".claude/hooks/openlauncher-deploy-guard.sh: unter Linux sofort exit 0 (Server-Prüfrunde 19.11.2026)",
-        ".claude/settings.json (Vorfilter in der Hook-Zeile: pwsh/.sh nur bei \"openlauncher\" in der Eingabe, 12.12.2026)",
-        ".claude/hooks/openlauncher-deploy-guard.ps1/.sh: Prüfbau dotnet build -o <TEMP|tmp|scratchpad> frei (Frank, 12.12.2026)"
+        ".claude/hooks/openlauncher-deploy-guard.py (windows_treffer, mac_treffer)",
+        ".claude/hooks/openlauncher-deploy-guard.ps1 und .claude/hooks/openlauncher-deploy-guard.sh (nur noch Hüllen für Sitzungen mit alter Hook-Zeile)",
+        ".claude/settings.json (Hook-Zeile: Vorfilter „openlauncher“, dann python/python3 mit der .py; Linux endet sofort)",
+        "Werkzeuge/flaschenhals-konsolidierer/test_deploy_guard.py (Tabelle: was blocken und was frei sein muss)"
       ],
       "werkzeug": "Bash|PowerShell",
       "fehler_regex": "des OpenLaunchers von Hand",
-      "aufruf_regex": "\\.openlauncher[\\\\/]",
+      "aufruf_regex": "(?i)openlauncher",
       "fehler_am_aufruf": true,
-      "pruefung": "Nach 10 Sitzungen mit ~/.openlauncher im Befehl: keine Blockade ohne echten Launcher-Bezug; dotnet build/Stop-Process auf OpenLauncher blocken weiter Server: dotnet build -p:EnableWindowsTargeting=true (erlaubte WPF-Fehlerprüfung) wurde mit Windows-Pfad als Hinweis geblockt; dort läuft kein OpenLauncher, der Wächter prüft unter Linux nichts mehr.",
-      "ruecknahme": "In .ps1 und .sh die Entfernung von .openlauncher[\\\\/] vor der Bezugsprüfung (bezug = …) streichen; Mac-Zweig (mac_verbote) bleibt. Vorfilter: in .claude/settings.json den Anfang 'i=$(cat); j=$(… sed …); case \"$j\" in *[Oo][Pp]…*) ;; *) exit 0 ;; esac; ' entfernen und printf '%s' \"$i\" | vor bash/pwsh streichen. Prüfbau-Freigabe: in der .ps1 die Zeilen mit $baue/$pruefbaue, in der .sh die Zeilen mit baue/pruefbaue entfernen.",
-      "kosten": "kein Kontext; ~87 ms je Bash/PowerShell-Aufruf mit echter Hook-Eingabe (vorher ~340 ms durch pwsh-Start bei jedem Aufruf)",
+      "pruefung": "Treffer = jede Sperre. Einzeln ansehen (Abschnitt Hook-Sperren im Vergleich, Befehl in --json): Fehlalarm -> Muster in der .py schärfen und Fall in test_deploy_guard.py aufnehmen; eine berechtigte Sperre ist kein Fehler. Nach 10 Sitzungen ohne Sperre -> wirkt.",
+      "ruecknahme": "Die Fassung vor dem 22.12.2026 steht in Commit 48fabd584^ (.ps1, .sh und die Hook-Zeile in .claude/settings.json): diese drei Dateien von dort zurückholen und die .py löschen.",
+      "kosten": "kein Kontext; ~60 ms je Shell-Aufruf ohne OpenLauncher-Bezug, ~140 ms mit (parallel zu den anderen Hooks)",
       "status": {
         "windows": "aktiv",
         "mac": "wirkt",
         "linux": "aktiv"
       },
       "konsolidiert_2026-12-12": "Laufzeit: Der Wächter startete bei jedem Bash/PowerShell-Aufruf pwsh (~340 ms mit echter Hook-Eingabe gemessen), obwohl er bei fast allen sofort endet. Vorfilter in der Hook-Zeile (entfernt vorher den Profilpfad OpenLauncher/Profiles, der in transcript_path jeder Eingabe steht), Logik bleibt allein in .ps1/.sh (der Filter ist eine Obermenge ihres ersten Ausstiegs). Offen (Profilregel-Konflikt, an Frank): der Wächter blockt auch den Prüfbau dotnet build -o <TEMP> (c44afad1), den Regel 9/22 verlangt; außerdem 1 Fehlalarm bei Stop-Process auf LM Studio in einem Befehl mit OpenLauncher.csproj-Pfad. Nachtrag (Frank, 12.12.2026): Prüfbau freigegeben, wenn jeder dotnet-Bau im Befehl ein dotnet build mit -o/--output in TEMP, tmp oder Scratchpad ist (16/16 Testfälle in .ps1 und .sh).",
-      "konsolidiert_2026-12-19": "Mac: 11/40 Sitzungen, 0 F. Hook-Zeile aus .claude/settings.json per stdin geprüft: killall OpenLauncher und open -a OpenLauncher blocken, git status frei; 27 ms ohne „openlauncher“ im Text, ~65 ms mit."
+      "konsolidiert_2026-12-19": "Mac: 11/40 Sitzungen, 0 F. Hook-Zeile aus .claude/settings.json per stdin geprüft: killall OpenLauncher und open -a OpenLauncher blocken, git status frei; 27 ms ohne „openlauncher“ im Text, ~65 ms mit.",
+      "zusammengelegt": [
+        {
+          "id": "M90",
+          "titel": "openlauncher-deploy-guard nennt in der Sperrmeldung die freie Prüfbau-Form",
+          "datum": "2026-12-22T12:48",
+          "beleg": "Sitzung 18b6186a: Prüfbau mit -o \"$D\" (Variable) geblockt, die erlaubte Form musste im Wächter nachgelesen werden (2 Aufrufe)",
+          "ort": [
+            ".claude/hooks/openlauncher-deploy-guard.ps1",
+            ".claude/hooks/openlauncher-deploy-guard.sh"
+          ],
+          "werkzeug": "Bash|PowerShell",
+          "aufruf_regex": "dotnet\\s+build[^\\n]*\\s(?:-o|--output)[\\s=]+[\"']?\\$",
+          "fehler_regex": "Blockiert: Bauen des OpenLaunchers",
+          "fehler_am_aufruf": true,
+          "plattform": [
+            "windows",
+            "mac"
+          ],
+          "pruefung": "Nach einer Sperre folgt direkt der freie Prüfbau, ohne den Wächter zu lesen; die Sperren selbst sind unverändert",
+          "ruecknahme": "In .ps1 und .sh die Zeile „Kompilieren ohne Installation ist frei: …“ entfernen",
+          "kosten": "1 Zeile, nur in der Sperrmeldung",
+          "status": "zusammengelegt in M30 (2026-12-22)"
+        }
+      ],
+      "konsolidiert_2026-12-22": "M90 eingegliedert. Windows: 4 Sperren seit 12.12., alle Fehlalarme (python-Heredoc mit Pfadtext, -o \"$D\" mit TEMP-Pfad aus demselben Befehl, Skriptdatei per cat-Heredoc, Stop-Process auf CLI-Testsitzungen). Jetzt zählt das Ziel: beim Bau das Projekt (Pfad, sonst letztes cd, sonst cwd), beim Beenden/Starten Prozess oder EXE; unklar = blocken. Geprüft: Tabelle 74/74 (47 blocken), Replay 622 Befehle: 8 Abweichungen, alle alte Fehlalarme; Mac-Zweig wortgleich, 639 Befehle ohne Abweichung.",
+      "datum_vorher": "2026-11-13T18:41"
     },
     {
       "id": "M31",
@@ -685,11 +783,12 @@
       "ruecknahme": "mit_zeitlimit-Aufrufe im Hook entfernen, Regel aus den Profilen streichen",
       "kosten": "eine Profilregel",
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
-      "konsolidiert_2026-12-12": "Ort berichtigt. Windows nachher 29/32 Sitzungen, 1 F (19.11., 120-s-Limit samt altem Wrapper-Fehler), seither 0: bleibt aktiv bis 10 weitere Sitzungen ohne F."
+      "konsolidiert_2026-12-12": "Ort berichtigt. Windows nachher 29/32 Sitzungen, 1 F (19.11., 120-s-Limit samt altem Wrapper-Fehler), seither 0: bleibt aktiv bis 10 weitere Sitzungen ohne F.",
+      "konsolidiert_2026-12-22": "Windows: 38/38 Sitzungen seit 25.11., 0 F -> wirkt."
     },
     {
       "id": "M34",
@@ -708,9 +807,14 @@
       "kosten": "kein Kontext",
       "status": {
         "mac": "wirkt",
-        "windows": "aktiv"
+        "linux": "aktiv"
       },
-      "konsolidiert_2026-12-19": "Mac: 13/40 Sitzungen mit Schleifen, 0 Sperren, 0 Hänger. Befehlstext steht am Mac in der zsh-Befehlszeile (siehe M2), die Sperre bleibt."
+      "konsolidiert_2026-12-19": "Mac: 13/40 Sitzungen mit Schleifen, 0 Sperren, 0 Hänger. Befehlstext steht am Mac in der zsh-Befehlszeile (siehe M2), die Sperre bleibt.",
+      "plattform": [
+        "mac",
+        "linux"
+      ],
+      "konsolidiert_2026-12-22": "Windows herausgenommen: Git Bash hat kein pgrep, die Ursache kann dort nicht auftreten. Hook unverändert."
     },
     {
       "id": "M35",
@@ -765,7 +869,7 @@
       "ort": [
         "Werkzeuge/lauf-waechter/minute.py"
       ],
-      "werkzeug": "Bash",
+      "werkzeug": "Bash|PowerShell",
       "aufruf_regex": "lauf-waechter/minute\\.py",
       "fehler_regex": "(?s)HÄNGER\\?.*?\\badb(?!-wlan)",
       "auch_ohne_fehlerstatus": true,
@@ -774,35 +878,13 @@
       "kosten": "0 Kontext",
       "messbar": true,
       "status": {
-        "windows": "aktiv",
-        "mac": "wirkt",
-        "linux": "aktiv"
-      },
-      "fehler_am_aufruf": true,
-      "konsolidiert_2026-12-19": "Mac: 29/40 Sitzungen, 4 F, alle in 3cbc2d4b (17.12.): HÄNGER? während adb-wlan.sh des eigenen Handy-Laufs (parallel zur Tablet-Installation) den adb-Server neu startete, also echte adb-Störung (Ursprung von M80), keine Fehldeutung einer Übertragung; fehler_regex zählt adb-wlan seither nicht mehr als adb. In den übrigen 28 Sitzungen 0 F."
-    },
-    {
-      "id": "M38",
-      "titel": "Versionslog-Eintrag bricht ab, wenn origin/main schon höher ist",
-      "datum": "2026-11-17T15:51",
-      "beleg": "Sitzung 1a46fdab: parallele Sitzung pushte 1.8.760 um 15:45, eintrag.py vergab 15:46 dieselbe Nummer; Rebase-Konflikt, Neubau, abgebrochene Installation (~3 min)",
-      "ort": [
-        "Werkzeuge/versionslog/eintrag.py"
-      ],
-      "werkzeug": "Bash|PowerShell",
-      "aufruf_regex": "git (rebase|pull)",
-      "fehler_regex": "(CONFLICT \\(content\\): Merge conflict|KONFLIKT \\(Inhalt\\): Merge-Konflikt) in .*versionslog\\.json",
-      "pruefung": "Kein Rebase-Konflikt mehr in versionslog.json; stattdessen VERSIONSLOG_FEHLER vor dem Eintrag",
-      "ruecknahme": "Funktion entfernter_code und ihren Aufruf aus eintrag.py entfernen",
-      "kosten": "0 Kontext, ein git fetch je Eintrag",
-      "messbar": true,
-      "fehler_am_aufruf": true,
-      "status": {
         "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
-      "konsolidiert_2026-12-12": "Windows nachher 21/32 Sitzungen mit Treffer, 0 F (analyse.py --letzte=40) -> wirkt."
+      "fehler_am_aufruf": true,
+      "konsolidiert_2026-12-19": "Mac: 29/40 Sitzungen, 4 F, alle in 3cbc2d4b (17.12.): HÄNGER? während adb-wlan.sh des eigenen Handy-Laufs (parallel zur Tablet-Installation) den adb-Server neu startete, also echte adb-Störung (Ursprung von M80), keine Fehldeutung einer Übertragung; fehler_regex zählt adb-wlan seither nicht mehr als adb. In den übrigen 28 Sitzungen 0 F.",
+      "konsolidiert_2026-12-22": "Windows ruft minute.py meist aus dem PowerShell-Werkzeug auf, werkzeug ergänzt. 14 Sitzungen, 31 Prüfungen, 0× HÄNGER? -> wirkt."
     },
     {
       "id": "M39",
@@ -824,13 +906,14 @@
       "kosten": "eine Zeile in einer Bedarfsdatei, kein Dauerkontext",
       "fehler_am_aufruf": true,
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
       "datum_vorher": "2026-11-18T09:14",
       "konsolidiert_2026-12-12": "5 F nachher in 5 Sitzungen, alle durch minimal/.gitignore (*): Selbst die versionierte MEMORY.md wurde mit Exit 1 vorgemerkt (bricht add && commit), neue Gedächtnisdateien nie (7 lagen nur lokal, 5 davon im Index verlinkt). Ausnahme für den Gedächtnisordner eingetragen (Verläufe, Token, andere Projekte bleiben ignoriert, geprüft), die 5 verlinkten Dateien nachgetragen. datum auf den Fix gesetzt, damit nachher den neuen Stand misst.",
-      "konsolidiert_2026-12-19": "Mac: 36/40 Sitzungen mit git add, 0 F."
+      "konsolidiert_2026-12-19": "Mac: 36/40 Sitzungen mit git add, 0 F.",
+      "konsolidiert_2026-12-22": "Windows: seit dem Fix vom 12.12. 11/13 Sitzungen mit git add, 0 F -> wirkt."
     },
     {
       "id": "M40",
@@ -892,7 +975,8 @@
       ],
       "datum_vorher": "2026-11-19T16:32",
       "konsolidiert_2026-12-12": "Mit M53 zusammengelegt (gleiche Ursache: Gradle-Konfigurations-Cache sieht den Versionslog nicht; Muster M42). datum = jüngste Teilmaßnahme. fehler_regex bleibt bei der Jarvis-Meldung (beide früheren Treffer liegen vor dem Stichtag, bca5256b ist der Ursprungsfall), ergänzt um Build veraltet? aus apk-update.",
-      "konsolidiert_2026-12-19": "Mac: 25/40 Sitzungen mit jarvis-install/apk-update, 0 F."
+      "konsolidiert_2026-12-19": "Mac: 25/40 Sitzungen mit jarvis-install/apk-update, 0 F.",
+      "konsolidiert_2026-12-22": "Gedächtnisdatei gradle-config-cache-versionslog.md ging in versionslog-per-skript.md auf."
     },
     {
       "id": "M43",
@@ -983,23 +1067,6 @@
       ]
     },
     {
-      "id": "M48",
-      "titel": "build-ablauf-guard: ganz neue, unversionierte App nicht als 'Version nicht gebumpt' blocken (git status -uall)",
-      "datum": "2026-11-23T19:26",
-      "beleg": "Sitzung 40f80399: erster Bau der neuen App AntigravityKompass wurde geblockt, weil git status nur '?? ./' statt des neuen versionslog.json zeigte; 1 Fehlblock, Umweg über git add -N",
-      "ort": [
-        "claude-code-setup/hooks/build-ablauf-guard.py"
-      ],
-      "fehler_regex": "STOPP - erst die Version bumpen",
-      "fehler_am_aufruf": true,
-      "werkzeug": "Bash",
-      "messbar": false,
-      "pruefung": "Von Hand: Blockt der Hook den ersten Bau einer neu angelegten, noch nie committeten App, wirkt die Maßnahme nicht.",
-      "ruecknahme": "In build-ablauf-guard.py \"'--porcelain', '-uall', '--', '.'\" wieder zu \"'--porcelain', '--', '.'\" machen und die Kommentarzeile mit '-uall: Eine ganz neue' entfernen.",
-      "kosten": "keine (nur bei Bauaufrufen, git status listet unversionierte Dateien des App-Ordners einzeln)",
-      "status": "aktiv"
-    },
-    {
       "id": "M49",
       "titel": "Drag-Modul M1.2: order/onMove müssen State live lesen (nur ein Tausch pro Geste)",
       "datum": "2026-11-23T20:41",
@@ -1016,17 +1083,68 @@
     },
     {
       "id": "M50",
-      "titel": "Handy-Tests in Jarvis über handy-use, keine blinden Tipp-Ketten",
+      "titel": "Gerätetests am Handy über handy-use: keine blinden Tipp-Ketten, Bilder nur über H, Eigenheiten der Jarvis- und CAD-Ansicht",
       "datum": "2026-11-24T11:46",
       "beleg": "Sitzung b84998f9: Handytest per nacktem adb, Display-Fehler (Fold ohne -d), Tipps nach verschwundenem Vollbild öffneten ‚Gespräch löschen?‘ und tippten Text ins Feld, ca. 6 min Mehraufwand",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md"
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md (Punkt 'Keine blinden Tipp-Ketten', Zeile 'expand-notifications', Absatz 'Jarvis-Tests (11.12.2026)' samt CAD Skill)"
       ],
-      "messbar": false,
-      "pruefung": "Von Hand: In späteren Jarvis-Gerätetests wird handy-use geladen, und kein Logbuch- oder Bildbefund zeigt Fehltipps nach einem Ansichtswechsel.",
+      "pruefung": "Automatisch zählt nur der abgelehnte Messlauf (M64). Von Hand: Gerätetests laden handy-use, kein Fehltipp nach einem Ansichtswechsel, kein nacktes screencap oder uiautomator dump.",
       "ruecknahme": "In handy-use/SKILL.md den Punkt beginnend mit ‚Keine blinden Tipp-Ketten über einen Ansichtswechsel‘ entfernen.",
       "kosten": "eine Zeile in einer Bedarfsdatei",
-      "status": "aktiv"
+      "status": "aktiv",
+      "zusammengelegt": [
+        {
+          "id": "M56",
+          "titel": "Handy-Use: Benachrichtigung antippen und Bilder nur über H",
+          "datum": "2026-12-05T14:43",
+          "beleg": "Sitzung dff91b91: nacktes adb screencap am Fold (zwei Displays) lieferte Text statt Bild, uiautomator dump hing; 4 Fehlschritte",
+          "ort": [
+            "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md"
+          ],
+          "messbar": false,
+          "pruefung": "Von Hand: Gerätetests mit Benachrichtigungen nutzen H sh expand-notifications + H tree statt screencap/uiautomator dump",
+          "ruecknahme": "Zeile mit 'cmd statusbar expand-notifications' in handy-use/SKILL.md entfernen",
+          "kosten": "1 Zeile in Bedarfsdatei",
+          "status": "zusammengelegt in M50 (2026-12-22)"
+        },
+        {
+          "id": "M64",
+          "titel": "Jarvis-Gerätetest per handy-use: Senden, Leiste, Messlauf und Logbuch ohne Umwege",
+          "datum": "2026-12-11T12:39",
+          "beleg": "Sitzung eb64fcd0: erstes Senden ging verloren (Tipp auf Elternknoten + key back), Randwisch x=20 schaltete auf ChatGPT, Messlauf direkt nach Home abgelehnt, logbuch_lesen lieferte 35k Zeichen; zusammen ca. 4 min",
+          "ort": [
+            "handy-use/SKILL.md §Jarvis"
+          ],
+          "fehler_regex": "abgelehnt: Jarvis ist vorn",
+          "aufruf_regex": "SPRACH_MESSLAUF",
+          "werkzeug": "Bash",
+          "auch_ohne_fehlerstatus": true,
+          "pruefung": "Kommen in Jarvis-Gerätetests weitere verlorene Sendungen, Randwisch-Fehltritte oder abgelehnte Messläufe vor?",
+          "ruecknahme": "Absatz 'Jarvis-Tests (11.12.2026):' in handy-use/SKILL.md entfernen",
+          "kosten": "0 (Bedarfsdatei)",
+          "status": "zusammengelegt in M50 (2026-12-22)"
+        },
+        {
+          "id": "M73",
+          "titel": "handy-use: scroll dreht 3D-Ansicht im CAD Skill",
+          "datum": "2026-12-14T19:51",
+          "status": "zusammengelegt in M50 (2026-12-22)",
+          "beleg": "Sitzung 5dd5831c: `H scroll down` über der GL-Fläche drehte die Maus kopfüber; Fehldeutung als Rendering-Fehler kostete ~4 min (Nachrechnen, Zusatztest).",
+          "ort": [
+            "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md (Absatz Jarvis-Tests, Satz „CAD Skill (14.12.2026)“)"
+          ],
+          "messbar": false,
+          "pruefung": "Von Hand: bei künftigen CAD-Gerätetests keine Fehldeutung durch gedrehte Ansicht.",
+          "ruecknahme": "Satz „CAD Skill (14.12.2026): `scroll` wischt …“ aus handy-use/SKILL.md entfernen.",
+          "kosten": "nur bei Bedarf gelesen"
+        }
+      ],
+      "werkzeug": "Bash",
+      "aufruf_regex": "SPRACH_MESSLAUF",
+      "fehler_regex": "abgelehnt: Jarvis ist vorn",
+      "auch_ohne_fehlerstatus": true,
+      "konsolidiert_2026-12-22": "M56, M64 (Kurzpfad in ort berichtigt) und M73 eingegliedert: gleiche Datei, gleiche Ursache. M65 bleibt eigen (nur Mac-Gedächtnis)."
     },
     {
       "id": "M51",
@@ -1062,25 +1180,6 @@
       "status": "aktiv"
     },
     {
-      "id": "M54",
-      "titel": "jarvis-install: paralleler Lauf (Handy+Tablet) startet adb nicht neu",
-      "datum": "2026-12-05T14:33",
-      "beleg": "Sitzung 5c0844c6: Handy- und Tablet-Installation parallel gestartet, adb-wlan des Tablet-Laufs brach die Handy-Übertragung ab (Delta verworfen, ganze APK erneut, ca. 2-3 min); danach redundanter adb-wlan-Versuch (60 s), obwohl das Skript ihn schon gemacht hatte.",
-      "ort": [
-        "Werkzeuge/jarvis-install/jarvis-install.sh",
-        "Werkzeuge/jarvis-install/jarvis-install.ps1"
-      ],
-      "werkzeug": "Bash|PowerShell",
-      "aufruf_regex": "jarvis-install\\.(sh|ps1)",
-      "fehler_regex": "Neuer Versuch über",
-      "auch_ohne_fehlerstatus": true,
-      "messbar": false,
-      "pruefung": "Von Hand: in Sitzungen mit parallelem Handy- und Tablet-jarvis-install darf im Handy-Log kein 'Neuer Versuch über' nach einem adb-Neustart stehen.",
-      "ruecknahme": "Funktion andere_installation und den Zusatz '|| andere_installation' in wlan_neu (sh) sowie Andere-Installation in Verbinde (ps1) entfernen; Meldungszusatz ', adb-wlan schon versucht' darf bleiben.",
-      "kosten": "keine Kontextkosten, ein pgrep je fehlender Verbindung",
-      "status": "aktiv"
-    },
-    {
       "id": "M55",
       "titel": "Samsung-Diagnose per adb gezielt statt dumpsys/logcat -b all",
       "datum": "2026-12-05T14:41",
@@ -1096,20 +1195,6 @@
       "pruefung": "Treffer von aufruf_regex mit Zeitlimit-Meldung zählen",
       "ruecknahme": "Zeile mit 'Diagnose über WLAN am Samsung' aus dem Kurzcheck entfernen",
       "kosten": "eine Zeile in einer Bedarfsdatei",
-      "status": "aktiv"
-    },
-    {
-      "id": "M56",
-      "titel": "Handy-Use: Benachrichtigung antippen und Bilder nur über H",
-      "datum": "2026-12-05T14:43",
-      "beleg": "Sitzung dff91b91: nacktes adb screencap am Fold (zwei Displays) lieferte Text statt Bild, uiautomator dump hing; 4 Fehlschritte",
-      "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md"
-      ],
-      "messbar": false,
-      "pruefung": "Von Hand: Gerätetests mit Benachrichtigungen nutzen H sh expand-notifications + H tree statt screencap/uiautomator dump",
-      "ruecknahme": "Zeile mit 'cmd statusbar expand-notifications' in handy-use/SKILL.md entfernen",
-      "kosten": "1 Zeile in Bedarfsdatei",
       "status": "aktiv"
     },
     {
@@ -1230,23 +1315,6 @@
       "status": "aktiv"
     },
     {
-      "id": "M64",
-      "titel": "Jarvis-Gerätetest per handy-use: Senden, Leiste, Messlauf und Logbuch ohne Umwege",
-      "datum": "2026-12-11T12:39",
-      "beleg": "Sitzung eb64fcd0: erstes Senden ging verloren (Tipp auf Elternknoten + key back), Randwisch x=20 schaltete auf ChatGPT, Messlauf direkt nach Home abgelehnt, logbuch_lesen lieferte 35k Zeichen; zusammen ca. 4 min",
-      "ort": [
-        "handy-use/SKILL.md §Jarvis"
-      ],
-      "fehler_regex": "abgelehnt: Jarvis ist vorn",
-      "aufruf_regex": "SPRACH_MESSLAUF",
-      "werkzeug": "Bash",
-      "auch_ohne_fehlerstatus": true,
-      "pruefung": "Kommen in Jarvis-Gerätetests weitere verlorene Sendungen, Randwisch-Fehltritte oder abgelehnte Messläufe vor?",
-      "ruecknahme": "Absatz 'Jarvis-Tests (11.12.2026):' in handy-use/SKILL.md entfernen",
-      "kosten": "0 (Bedarfsdatei)",
-      "status": "aktiv"
-    },
-    {
       "id": "M65",
       "titel": "Gerätetests am Handy nur über handy-use, nie rohes adb",
       "datum": "2026-12-11T13:05",
@@ -1262,20 +1330,6 @@
       "plattform": [
         "mac"
       ]
-    },
-    {
-      "id": "M66",
-      "titel": "Eigene Hunks gemeinsamer Dateien aus dem geprüften Worktree-Diff vormerken",
-      "datum": "2026-12-11T13:05",
-      "beleg": "Sitzung fd205b32: git add AppViewModel.kt nahm Sekunden nach sauberer Diff-Prüfung fremde A2UI-Hunks mit; Commit ce466ee1e baute allein nicht, Review-Befund 1, ca. 3 min Nacharbeit",
-      "ort": [
-        "bugs/werkzeuge/git-parallele-sitzungen.md Kurzcheck Zeile 11"
-      ],
-      "messbar": false,
-      "pruefung": "Enthält ein Commit neben paralleler Sitzung fremde Hunks (Review-Befund ‚baut nicht allein‘ oder fremde Änderungen im eigenen Commit)? Dann wirkungslos.",
-      "ruecknahme": "Zeile '| 11 | Gemeinsame Datei (etwa `AppViewModel.kt`)' aus dem Kurzcheck von bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
-      "kosten": "0 (Bedarfsdatei)",
-      "status": "aktiv"
     },
     {
       "id": "M67",
@@ -1325,22 +1379,28 @@
     },
     {
       "id": "M71",
-      "titel": "git pull ohne Remote/Branch scheitert neben parallelem fetch (Cannot rebase onto multiple branches)",
-      "datum": "2026-12-12T14:45",
+      "titel": "git pull scheitert neben parallelem fetch („Cannot rebase onto multiple branches“), auch mit origin main: fetch + rebase --autostash origin/main",
+      "datum": "2026-12-22T13:30",
       "status": "aktiv",
       "beleg": "Sitzung f26fad40 (Konsolidierung): zweimal 'fatal: Cannot rebase onto multiple branches' bei git pull -q --rebase --autostash nach einem Commit, Push blieb aus; mit 'origin main' lief der Pull jeweils sofort (je ~30 s und ein Zusatzaufruf). 19.12.2026 Sitzung 366d066a (Mac, deutsche git-Meldung): erneut, Regex um den deutschen Text ergänzt.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/standard/skills/session-flaschenhals/SKILL.md (Schritt 5, git pull --rebase --autostash origin main)",
-        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 14)"
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/session-flaschenhals/SKILL.md (Schritt 5)",
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 14 und 15)",
+        "Werkzeuge/versionslog/eintrag.py (Meldung „origin/main ist schon bei versionCode“)",
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/SKILL.md (Status vorbereitet)",
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/port-macos/SKILL.md (zwei Stellen)",
+        "Werkzeuge/adb-wlan/adb-wlan.ps1 (Hotspot-Name)"
       ],
       "werkzeug": "Bash|PowerShell",
       "aufruf_regex": "git (-C \\S+ )?pull\\b",
-      "fehler_regex": "Cannot rebase onto multiple branches|Kann Rebase nicht auf mehrere Branches",
+      "fehler_regex": "Cannot rebase onto multiple branches|Kann Rebase nicht auf mehrere Branches|no such ref was fetched|no candidate for rebasing against",
       "fehler_am_aufruf": true,
       "auch_ohne_fehlerstatus": true,
-      "pruefung": "Nach 10 Sitzungen mit git pull: keine 'Cannot rebase onto multiple branches' mehr -> wirkt.",
-      "ruecknahme": "Kurzcheck-Zeile '| 14 | `git pull --rebase` meldet' aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen und in SKILL.md Schritt 5 wieder '`git pull --rebase`, dann push.' schreiben.",
-      "kosten": "kein Dauerkontext, eine Zeile in Skill und Almanach"
+      "pruefung": "Nach 10 Sitzungen mit git pull: kein solcher Fehler -> wirkt. Solange Profilregel 16 den Pull lehrt, sind weitere Fehler zu erwarten.",
+      "ruecknahme": "Kurzcheck-Zeile '| 14 | `git pull --rebase` meldet' aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen und an den übrigen Orten 'rebase --autostash origin/main' wieder durch 'pull --rebase --autostash' ersetzen.",
+      "kosten": "kein Dauerkontext, eine Zeile in Skill und Almanach",
+      "konsolidiert_2026-12-22": "Der bisherige Rat (origin main anhängen) war falsch: Am 22.12. 13:18 scheiterte genau dieser Aufruf. Nachgestellt mit drei parallelen fetch-Schleifen: pull 20/48 Fehler, pull origin main 20/48, fetch + rebase origin/main 0/36. pull liest .git/FETCH_HEAD, in das jeder parallele fetch desselben Checkouts schreibt; rebase liest nur die Referenz.",
+      "datum_vorher": "2026-12-12T14:45"
     },
     {
       "id": "M72",
@@ -1363,20 +1423,6 @@
       "pruefung": "Nach 10 Sitzungen mit dotnet build/run: kein CS0103 zu File/Path/Directory mehr -> wirkt.",
       "ruecknahme": "Zeile '| 18 | `UseWPF` + ImplicitUsings' aus bugs/desktop/dotnet-csharp-kurzcheck.md entfernen.",
       "kosten": "kein Dauerkontext, eine Zeile im Almanach-Kurzcheck"
-    },
-    {
-      "id": "M73",
-      "titel": "handy-use: scroll dreht 3D-Ansicht im CAD Skill",
-      "datum": "2026-12-14T19:51",
-      "status": "aktiv",
-      "beleg": "Sitzung 5dd5831c: `H scroll down` über der GL-Fläche drehte die Maus kopfüber; Fehldeutung als Rendering-Fehler kostete ~4 min (Nachrechnen, Zusatztest).",
-      "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md (Absatz Jarvis-Tests, Satz „CAD Skill (14.12.2026)“)"
-      ],
-      "messbar": false,
-      "pruefung": "Von Hand: bei künftigen CAD-Gerätetests keine Fehldeutung durch gedrehte Ansicht.",
-      "ruecknahme": "Satz „CAD Skill (14.12.2026): `scroll` wischt …“ aus handy-use/SKILL.md entfernen.",
-      "kosten": "nur bei Bedarf gelesen"
     },
     {
       "id": "M74",
@@ -1502,20 +1548,44 @@
     },
     {
       "id": "M80",
-      "titel": "adb-wlan startet den adb-Server nicht neu, solange eine andere adb-Übertragung läuft",
+      "titel": "Parallele Installation (Handy und Tablet): weder jarvis-install noch adb-wlan starten den adb-Server neu, solange der andere Lauf überträgt",
       "datum": "2026-12-17T13:02",
       "status": "aktiv",
       "beleg": "Sitzung 3cbc2d4b: jarvis-install für Handy und Tablet parallel gestartet; adb-wlan (Handy nicht erreichbar) machte adb kill-server, die laufende Tablet-Installation scheiterte mit leerem Grund ('Installation gescheitert: '). Kostete einen zweiten Tablet-Lauf (~2 min).",
       "ort": [
         "Werkzeuge/adb-wlan/adb-wlan.sh",
-        "Werkzeuge/adb-wlan/adb-wlan.ps1"
+        "Werkzeuge/adb-wlan/adb-wlan.ps1",
+        "Werkzeuge/jarvis-install/jarvis-install.sh (andere_installation)",
+        "Werkzeuge/jarvis-install/jarvis-install.ps1 (Andere-Installation)"
       ],
       "werkzeug": "Bash|PowerShell",
       "fehler_regex": "JARVIS_INSTALL_STATUS=fehler \\(Installation gescheitert: \\)",
       "auch_ohne_fehlerstatus": true,
       "pruefung": "Kommt 'Installation gescheitert: ' mit leerem Grund bei parallelen jarvis-install-Läufen weiter vor?",
       "ruecknahme": "In adb-wlan.sh die Bedingung '&& ! pgrep -f \"adb .*(pm install|push )\"' und in adb-wlan.ps1 die Variable $uebertragung samt '-and $uebertragung.Count -eq 0' entfernen (Anker: 'andere adb-Übertragung läuft').",
-      "kosten": "keine Kontextkosten; ein pgrep bzw. CIM-Abfrage nur im seltenen Neustart-Fall"
+      "kosten": "keine Kontextkosten; ein pgrep bzw. CIM-Abfrage nur im seltenen Neustart-Fall",
+      "zusammengelegt": [
+        {
+          "id": "M54",
+          "titel": "jarvis-install: paralleler Lauf (Handy+Tablet) startet adb nicht neu",
+          "datum": "2026-12-05T14:33",
+          "beleg": "Sitzung 5c0844c6: Handy- und Tablet-Installation parallel gestartet, adb-wlan des Tablet-Laufs brach die Handy-Übertragung ab (Delta verworfen, ganze APK erneut, ca. 2-3 min); danach redundanter adb-wlan-Versuch (60 s), obwohl das Skript ihn schon gemacht hatte.",
+          "ort": [
+            "Werkzeuge/jarvis-install/jarvis-install.sh",
+            "Werkzeuge/jarvis-install/jarvis-install.ps1"
+          ],
+          "werkzeug": "Bash|PowerShell",
+          "aufruf_regex": "jarvis-install\\.(sh|ps1)",
+          "fehler_regex": "Neuer Versuch über",
+          "auch_ohne_fehlerstatus": true,
+          "messbar": false,
+          "pruefung": "Von Hand: in Sitzungen mit parallelem Handy- und Tablet-jarvis-install darf im Handy-Log kein 'Neuer Versuch über' nach einem adb-Neustart stehen.",
+          "ruecknahme": "Funktion andere_installation und den Zusatz '|| andere_installation' in wlan_neu (sh) sowie Andere-Installation in Verbinde (ps1) entfernen; Meldungszusatz ', adb-wlan schon versucht' darf bleiben.",
+          "kosten": "keine Kontextkosten, ein pgrep je fehlender Verbindung",
+          "status": "zusammengelegt in M80 (2026-12-22)"
+        }
+      ],
+      "konsolidiert_2026-12-22": "M54 eingegliedert: gleiche Ursache (adb kill-server), anderes Skript."
     },
     {
       "id": "M81",
@@ -1568,12 +1638,13 @@
     },
     {
       "id": "M84",
-      "titel": "Bau im gemeinsamen Checkout bricht durch fremden Autostash ab: im Worktree bauen",
+      "titel": "Bau im gemeinsamen Checkout neben paralleler Sitzung: im Worktree bauen (fremder Autostash schreibt Dateien neu, fremde halbfertige Änderungen brechen den Bau)",
       "datum": "2026-12-19T14:05",
       "beleg": "Sitzung eb3738ef: zwei JarvisMac-Bauten (je ~2,5 min) scheiterten mit 'was modified during the build', weil eine parallele Sitzung per Autostash committete",
       "ort": [
-        "bugs/werkzeuge/git-parallele-sitzungen.md",
-        "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23, verweist auf Nr. 16)"
+        "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 5 und 16)",
+        "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23, verweist auf Nr. 16)",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Vor dem Bauen ebenso')"
       ],
       "fehler_regex": "was modified during the build",
       "werkzeug": "Bash|PowerShell",
@@ -1606,23 +1677,28 @@
           "plattform": [
             "mac"
           ]
+        },
+        {
+          "id": "M9",
+          "titel": "Fremde halbfertige App-Änderungen: sofort im Worktree bauen",
+          "datum": "2026-11-11T14:28",
+          "status": "zusammengelegt in M84 (2026-12-22)",
+          "beleg": "Sitzung 2f166e55: Jarvis-Bau im Arbeitsbaum scheiterte zweimal (2.2 min + 76 s) an der unfertigen Biomarker-Integration einer Parallelsitzung (?? bio/, M build.gradle.kts); im Worktree danach grün.",
+          "ort": [
+            "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md",
+            "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 5)"
+          ],
+          "fehler_regex": "Unresolved reference",
+          "aufruf_regex": "gradlew(\\.bat)? assemble",
+          "werkzeug": "Bash|PowerShell",
+          "pruefung": "Nicht automatisch messbar: 'Unresolved reference' in eigenen Dateien ist normale Entwicklung, die Regex trennt das nicht (frühere Einstufung wirkt beruhte darauf, am 19.11.2026 auf aktiv zurückgesetzt). Von Hand: kein Fehlbau an fremden halbfertigen Dateien in 10 Sitzungen mit Parallelarbeit -> wirkt.",
+          "ruecknahme": "Den Punkt, der mit 'Vor dem Bauen ebenso' beginnt, aus parallele-sitzung-nimmt-dateien-mit.md und Kurzcheck Nr. 5 aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen.",
+          "kosten": "kein Dauerkontext, nur Bedarfsdatei",
+          "messbar": false
         }
       ],
-      "konsolidiert_2026-12-19": "Mac: M62 (09.12., gleiche fehler_regex) eingegliedert. Sein Rat „touch, neu bauen“ half nicht: danach 8 F in 6 Sitzungen, Ursache war der fremde Autostash (M84). Kurzcheck Nr. 23 verweist jetzt auf den Worktree-Weg, der build/*.o-Fall bleibt."
-    },
-    {
-      "id": "M86",
-      "titel": "Vor dem Commit fremde gestagte Dateien ausschließen",
-      "datum": "2026-12-19T14:57",
-      "beleg": "Sitzung a293cfbb: git add (10 eigene Pfade) && git commit nahm die von einer parallelen Sitzung gestagte OpenLauncher/models.json mit und pushte sie",
-      "ort": [
-        "bugs/werkzeuge/git-parallele-sitzungen.md"
-      ],
-      "messbar": false,
-      "pruefung": "Von Hand: in späteren Sitzungen git log --stat auf Commits mit fremden Projektpfaden prüfen",
-      "ruecknahme": "Zeile „| 18 | `git add <eigene> && git commit -m …` im gemeinsamen Checkout“ in bugs/werkzeuge/git-parallele-sitzungen.md entfernen",
-      "kosten": "1 Zeile in einer Bedarfsdatei",
-      "status": "aktiv"
+      "konsolidiert_2026-12-19": "Mac: M62 (09.12., gleiche fehler_regex) eingegliedert. Sein Rat „touch, neu bauen“ half nicht: danach 8 F in 6 Sitzungen, Ursache war der fremde Autostash (M84). Kurzcheck Nr. 23 verweist jetzt auf den Worktree-Weg, der build/*.o-Fall bleibt.",
+      "konsolidiert_2026-12-22": "M9 (fremde halbfertige App-Änderungen) eingegliedert: gleiche Lage, gleicher Ausweg. Automatisch zählt nur der Autostash-Fall."
     },
     {
       "id": "M87",
@@ -1674,28 +1750,6 @@
       "status": "aktiv"
     },
     {
-      "id": "M90",
-      "titel": "openlauncher-deploy-guard nennt in der Sperrmeldung die freie Prüfbau-Form",
-      "datum": "2026-12-22T12:48",
-      "beleg": "Sitzung 18b6186a: Prüfbau mit -o \"$D\" (Variable) geblockt, die erlaubte Form musste im Wächter nachgelesen werden (2 Aufrufe)",
-      "ort": [
-        ".claude/hooks/openlauncher-deploy-guard.ps1",
-        ".claude/hooks/openlauncher-deploy-guard.sh"
-      ],
-      "werkzeug": "Bash|PowerShell",
-      "aufruf_regex": "dotnet\\s+build[^\\n]*\\s(?:-o|--output)[\\s=]+[\"']?\\$",
-      "fehler_regex": "Blockiert: Bauen des OpenLaunchers",
-      "fehler_am_aufruf": true,
-      "plattform": [
-        "windows",
-        "mac"
-      ],
-      "pruefung": "Nach einer Sperre folgt direkt der freie Prüfbau, ohne den Wächter zu lesen; die Sperren selbst sind unverändert",
-      "ruecknahme": "In .ps1 und .sh die Zeile „Kompilieren ohne Installation ist frei: …“ entfernen",
-      "kosten": "1 Zeile, nur in der Sperrmeldung",
-      "status": "aktiv"
-    },
-    {
       "id": "M91",
       "titel": "KI-Modell-Auftrag nennt drei Fallen: Kimi-200 auf jeden Namen, model-layout.json wird minütlich zurückgesetzt, Versionslog per eintrag.py",
       "datum": "2026-12-22T13:13",
@@ -1708,6 +1762,23 @@
       "ruecknahme": "In ki_modelle.py die Klammern „Kimi antwortet auf jeden erfundenen Namen“, „Werkzeuge/versionslog/eintrag.py, nie von Hand“ und „model-layout.json setzt der laufende Launcher“ entfernen",
       "kosten": "3 Halbsätze, nur im Auftragstext",
       "status": "aktiv"
+    },
+    {
+      "id": "M92",
+      "titel": "Hook-Wartezeit je Shell-Aufruf: Emulator- und Research-Wächter starten pwsh nur noch bei Bezug (Vorfilter in der Hook-Zeile)",
+      "datum": "2026-12-22T13:30",
+      "status": "aktiv",
+      "plattform": [
+        "windows"
+      ],
+      "beleg": "Alle PreToolUse-Hooks laufen parallel, der langsamste bestimmt die Wartezeit. Der Vorfilter vom 12.12. am Deploy-Wächter (340 -> 87 ms) brachte deshalb nichts: emulator-start-guard.ps1 (270 ms) und research-approval.ps1 (285 ms) starteten weiter bei jedem Bash/PowerShell-Aufruf pwsh. Gemessen mit echter Hook-Eingabe über Git Bash: alle zusammen 280 bis 306 ms, jetzt 72 bis 76 ms. 37 Sitzungen: im Mittel 86 Shell-Aufrufe (mit Subagenten).",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/{minimal,standard,strict}/settings.json (PreToolUse, Anfang 'i=$(cat); case')"
+      ],
+      "messbar": false,
+      "pruefung": "Von Hand: python -X utf8 Werkzeuge/flaschenhals-konsolidierer/pruefen.py nennt die Wartezeit aller Hooks zusammen; unter 120 ms (Profil minimal) -> wirkt. Nie einen Hook allein messen.",
+      "ruecknahme": "In den drei settings.json bei beiden Hooks alles vor pwsh (ab i=$(cat) bis zum senkrechten Strich) und das Ende ;; esac entfernen.",
+      "kosten": "kein Kontext. Der Vorfilter ist eine Obermenge der Sperrbedingung (Wort emulator bzw. research/firecrawl, Schreibweise egal); 16 Eingaben alt gegen neu mit gleicher Entscheidung."
     }
   ]
 }
