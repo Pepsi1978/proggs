@@ -82,6 +82,7 @@ public static class WinEinstellungsKatalog
                 }),
                 new("lernen", "Jarvis' Kopf", "Lernen am PC", "Neue Angaben aus ruhenden PC-Gesprächen ins gemeinsame Gedächtnis.", "an | aus", () => AnAus(e.LernenAn), w => Schalte(w, b => e.LernenAn = b)),
                 new("cortex_an", "Langzeitgedächtnis", "Bei jeder Frage mitsuchen", "Bei jeder Frage nebenher in Franks Vektordatenbank Cortex (Second Brain) nach Passendem suchen.", "an | aus", () => AnAus(e.CortexAn), w => Schalte(w, b => e.CortexAn = b)),
+                new("cortex_lernen", "Langzeitgedächtnis", "Aus Gesprächen merken", "Was dauerhaft über Frank gilt, landet nach einem Gespräch von selbst in Cortex; Überholtes wird ersetzt.", "an | aus", () => AnAus(e.CortexLernen), w => Schalte(w, b => e.CortexLernen = b)),
                 new("cortex_technik", "Langzeitgedächtnis", "Programmierwissen einbeziehen", "Auch Programmier-Almanache und Best Practices aus Cortex.", "an | aus", () => AnAus(e.CortexTechnik), w => Schalte(w, b => e.CortexTechnik = b)),
                 new("cortex_strenge", "Langzeitgedächtnis", "Wie genau es passen muss", "streng = nur klare Treffer, grosszuegig = auch entfernt Verwandtes.", "streng | normal | grosszuegig", () => e.CortexStrenge, w =>
                 {

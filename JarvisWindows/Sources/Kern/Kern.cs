@@ -582,6 +582,9 @@ public sealed class Einstellungen : Beobachtbar
     // Langzeitgedächtnis (Cortex): dieselben Einstellungen wie am Handy (cortex_*).
     private bool _cortexAn = Vorgaben.Wahr("cortexAn", true);
     public bool CortexAn { get => _cortexAn; set => Merke(ref _cortexAn, value); }
+    private bool _cortexLernen = Vorgaben.Wahr("cortexLernen", true);
+    /// <summary>Ruhende Gespräche von selbst auswerten: Dauerhaftes über Frank landet im Langzeitgedächtnis.</summary>
+    public bool CortexLernen { get => _cortexLernen; set => Merke(ref _cortexLernen, value); }
     private bool _cortexTechnik = Vorgaben.Wahr("cortexTechnik", false);
     public bool CortexTechnik { get => _cortexTechnik; set => Merke(ref _cortexTechnik, value); }
     private string _cortexStrenge = Vorgaben.Text("cortexStrenge") ?? "normal";

@@ -73,6 +73,19 @@ public static class Cortex
 
     private static string Anfang(string s) => s.Length > 3000 ? s[..3000] : s;
 
+    /// <summary>Übergibt den neuen Teil eines ruhenden Gesprächs: Cortex merkt sich, was dauerhaft über Frank gilt, und ersetzt Überholtes
+    /// (`second-brain-server/librarian/gedaechtnis.py`). Fragen und Verlauf beantwortet Frank in Jarvis am Handy (Tools → Langzeitgedächtnis).</summary>
+    public static async Task Gespraech(string id, string text)
+    {
+        if (!Einstellungen.Shared.CortexLernen || Basis == null || text.Length < 20) return;
+        try
+        {
+            await Rufe(HttpMethod.Post, "gespraech", new JSONObjekt { ["id"] = id, ["quelle"] = AppInfo.Name, ["text"] = text.Length > 60_000 ? text[^60_000..] : text }, default).ConfigureAwait(false);
+            Log("gedaechtnis", $"Gespräch ans Langzeitgedächtnis übergeben ({text.Length} Zeichen)", wo: "Cortex");
+        }
+        catch (Exception ex) { Log("gedaechtnis", "Gespräch nicht ans Langzeitgedächtnis übergeben", wo: "Cortex", ergebnis: ex.Message); }
+    }
+
     /// <summary>Für die Einstellungen: „Verbunden, 226 persönliche Einträge, 80 ms“ oder der Grund, warum nicht.</summary>
     public static async Task<string> Stand()
     {

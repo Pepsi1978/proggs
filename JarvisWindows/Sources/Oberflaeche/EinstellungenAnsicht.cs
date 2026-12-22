@@ -107,6 +107,8 @@ public sealed class EinstellungenAnsicht : UserControl
         Zeile("Langzeitgedächtnis (Cortex)", "Bei jeder Frage nebenher in deiner Vektordatenbank nach Passendem suchen.",
             new Schalter(() => einst.CortexAn, v => einst.CortexAn = v)),
         CortexStand(),
+        Zeile("Aus Gesprächen merken", "Was dauerhaft über dich gilt, merkt sich Cortex nach dem Gespräch von selbst. Prüfen: Jarvis am Handy, Tools → Langzeitgedächtnis.",
+            new Schalter(() => einst.CortexLernen, v => einst.CortexLernen = v)),
         Rand(V(8, T("Wie genau muss es passen?", 14, FontWeights.SemiBold),
             new StufenWahl(Cortex.Strengen, () => einst.CortexStrenge, v => einst.CortexStrenge = v)), o: 6, u: 6),
         Zeile("Einträge je Frage", "So viele Einträge aus Cortex fließen höchstens in eine Antwort ein.", Stepper(() => einst.CortexAnzahl, v => einst.CortexAnzahl = v, 1, 30, 1)),
