@@ -64,7 +64,9 @@ class Optimierer(unittest.TestCase):
         self.assertEqual((uz.stand_lesen()["status"], uz.stand_lesen()["host"]), ("in_arbeit", "Power-PC"))
 
     def test_auftrag_ist_vollstaendig_ersetzt(self):
-        self.assertNotIn("{{", uz.auftrag_text("claude-opus-5-6[1m]", {}))
+        text = uz.auftrag_text("claude-opus-5-6[1m]", {})
+        self.assertNotIn("{{", text)
+        self.assertNotRegex(text, r"(?i)advisor|berater")  # Frank, 22.12.2026: kein Berater mehr
 
 
 if __name__ == "__main__":

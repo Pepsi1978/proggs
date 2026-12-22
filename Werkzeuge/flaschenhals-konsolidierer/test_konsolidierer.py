@@ -81,7 +81,7 @@ class Konsolidierer(unittest.TestCase):
         self.assertIn("REVIEW: Ja, sehr ausführlich", text)
         self.assertIn("--max-findings 100", text)
         self.assertIn("TABLET: nein", text)
-        self.assertIn("advisor", text)
+        self.assertNotRegex(text, r"(?i)advisor|berater")  # Frank, 22.12.2026: kein Berater mehr
         self.assertNotIn("{{", text)
         self.assertEqual(json.loads((SIM / "daten" / "stand.json").read_text(encoding="utf-8"))["status"], "in_arbeit")
         # Zweiter Start (anderer Rechner) läuft ins Leere.

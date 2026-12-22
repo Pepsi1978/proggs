@@ -12,8 +12,8 @@ Qualität zuverlässiger und schneller aktualisiert.
    Wurde auf dem Mac geprüft, ist sie auf Windows bis zur nächsten Fälligkeit „aktuell“ (gemeinsames Buch auf origin/main).
 3. „Aktualisieren“ ruft `optimierer.py starten`: Anspruch per Push ins Buch `daten/stand.json` (nur ein Rechner gewinnt),
    Auftrag aus `auftrag-vorlage.md`, dann eine OpenLauncher-Sitzung mit dem neuesten Opus aus `OpenLauncher/models.json`,
-   Profil minimal, Schnellmodus, Effort max. Der Berater ist im Profil der Alias `fable`, also immer das neueste Fable.
-4. Die Sitzung wertet Läufe aus, belegt Fehler und Flaschenhälse, fragt den Berater, behebt (Windows und Mac gleich),
+   Profil minimal, Schnellmodus, Effort max.
+4. Die Sitzung wertet Läufe aus, belegt Fehler und Flaschenhälse, behebt (Windows und Mac gleich),
    schreibt einen Bericht nach `berichte/`, macht ein Review mit bis zu 100 Befunden (`/code-review max --max-findings 100`)
    und meldet `optimierer.py melden --ergebnis erledigt --zusammenfassung "…"`.
 

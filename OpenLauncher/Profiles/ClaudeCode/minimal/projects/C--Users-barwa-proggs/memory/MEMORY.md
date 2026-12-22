@@ -18,7 +18,7 @@
 - [Config-Ordner](aktiver-config-ordner-openlauncher-profil.md): OpenLauncher-Profil, nicht ~/.claude
 - [Regeln](profilregeln-aus-sources-generiert.md): kommen aus sources/; fehlt eine → Repo veraltet
 - [OpenLauncher](openlauncher-update-dialog-immer.md): Regel 13; Prüfbau nur mit -o in TEMP
-- [advisorModel](advisormodel-alias-statt-modell-id.md): Alias, keine Modell-ID (sonst still aus)
+- [Kein Berater](berater-abgeschafft.md): Advisor nie eintragen, nur Modell + Code-Review
 - [Synced-Plugins](synced-plugins-abschalten.md): "name@synced": false in enabledPlugins
 - [Claude Desktop](claude-desktop-store-pfade.md): Store-Version, Pfade nicht unter %APPDATA%\Claude
 - [Anthropic-Schlüssel](anthropic-schluessel-praefix.md): beginnt mit sk-ant-user, nie Präfix prüfen

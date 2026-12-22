@@ -52,6 +52,7 @@ class Portierer(unittest.TestCase):
                 text = self.auftrag(richtung)
                 self.assertNotIn("SCHON PORTIERT", text)
                 self.assertIn("stand.json", text)
+                self.assertNotRegex(text, r"(?i)advisor|berater")  # Frank, 22.12.2026: kein Berater mehr
                 self.assertNotIn("{{", text)
 
 

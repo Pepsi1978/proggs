@@ -637,7 +637,6 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "_comment_PermissionRequest": "Intentionally removed -- caused bypassPermissions mode reset (2026-03-20)",
-  "advisorModel": "fable",
   "enabledPlugins": {
     "bio-research@synced": false,
     "sales@synced": false,

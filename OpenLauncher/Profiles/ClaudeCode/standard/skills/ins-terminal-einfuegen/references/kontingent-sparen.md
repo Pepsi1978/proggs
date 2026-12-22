@@ -11,8 +11,8 @@ breite Suche, Variantenanalyse und Vorprüfung. Codex plant, orchestriert, formu
 Abnahmekriterien, verarbeitet Nutzersteuerung und nimmt risikobasiert ab. Codex schreibt
 nur ausnahmsweise, wenn Claude technisch nicht handeln kann oder die Änderung zwingend
 bei Codex liegt; dann prüft Claude vor Commit/Deployment den vollständigen relevanten
-Codex-Diff samt Tests und Risiken. Ein ausdrücklich gewünschter Advisor ist anhand des
-tatsächlichen Aufrufs und Ergebnisses nachzuweisen; keine zusätzlichen Ersatzagenten
+Codex-Diff samt Tests und Risiken. Kein Advisor (Frank, 22.12.2026): Claude
+arbeitet mit dem gewählten Modell, geprüft wird per Code-Review; keine Ersatzagenten
 oder ungefragten Modellwechsel.
 
 Ein zusammenhängender Umsetzungssatz erhält eine gebündelte Review-Rückmeldung:
@@ -46,8 +46,7 @@ Ein Codebericht enthält knapp: Auftragskennung, `ziel_rev`, effektiv angewandte
 Arbeitsprofil, `risk` (low|medium|high),
 vorgeschlagene `review_depth` (compact|targeted|full), tatsächlich geprüften Worktree und
 Commit bzw. genaue Arbeitsstand-Zuordnung, betroffene Pfade, Testkommandos mit Ergebnis,
-Befunde mit Fundstellen, offene Punkte sowie `advisor_used`, `advisor_reason` und
-`advisor_effect`. Bei uncommittierter Arbeit
+Befunde mit Fundstellen und offene Punkte. Bei uncommittierter Arbeit
 Dateihashes oder einen eindeutig gesicherten Diffstand verwenden; ein Commit allein
 belegt dort nicht die Dateiversion. Umfangreiche Logs separat referenzieren, nur
 relevante Ausschnitte lesen. Rund 180 Wörter sind ein Richtwert, keine Erlaubnis,
@@ -112,16 +111,6 @@ laufenden Abschluss verhindern, setzt Codex daher zusätzlich atomar `status=sto
 neuer `rev`. Ohne vereinbarte Steuerdatei bleibt das bisherige STOP-Verhalten unverändert.
 Der Bericht nennt `processed_ziel_rev`; Codex vergleicht sie mit der neuesten `rev`.
 Ohne vereinbarten Pfad gibt es keine Steuerdatei.
-
-## Advisor Fable
-
-Claude ruft den konfigurierten Advisor Fable selbst auf bei schwieriger Architektur- oder
-Logikentscheidung, nach mindestens einem gescheiterten Ansatz, bei festgefahrener
-Fehlersuche, bei mehreren plausiblen Lösungen mit hohem Folgerisiko, vor irreversiblen
-Entscheidungen oder wenn eine neue Lösungsrichtung nötig ist. Bei Routine kein
-Pflichtaufruf. Claude prüft die Empfehlung kritisch; keine Modellmehrheit. Ist Fable nicht
-verfügbar: `advisor_used=false` mit Grund, kein Ersatzmodell. Fable berät, Claude
-entscheidet und implementiert, Codex orchestriert und nimmt ab.
 
 ## Sparsam beobachten und ehrlich messen
 

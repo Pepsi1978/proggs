@@ -150,9 +150,9 @@ auftrag = sitzungen("mac")[0].read_text(encoding="utf-8") if sitzungen("mac") el
 pruefe(w1[:12] in auftrag and "REVIEW: Ja, sehr ausführlich" in auftrag and "/code-review max --max-findings 100" in auftrag
        and "Standard-Code-Review" not in auftrag, "Auftrag nennt den Commit und legt das sehr ausführliche Review fest")
 pruefe("Brückenprüfung" in auftrag and "jarvis_windows_power_lesen" in auftrag and "jarvis_mac_lesen" in auftrag and "repo-status.json" in auftrag
-       and "Optimierungsphase" in auftrag and "`advisor`" in auftrag and "`fable`" in auftrag and "Funktionsgleichstand" in auftrag
+       and "Optimierungsphase" in auftrag and "advisor" not in auftrag.lower() and "berater" not in auftrag.lower() and "Funktionsgleichstand" in auftrag
        and auftrag.index("Optimierungsphase") < auftrag.index("das sehr ausführliche Code-Review"),
-       "Auftrag prüft Brücken, optimiert mit dem Advisor und reviewt danach sehr ausführlich")
+       "Auftrag prüft Brücken, optimiert ohne Berater (Frank, 22.12.2026) und reviewt danach sehr ausführlich")
 pruefe("nur lesend" in auftrag and "kein `…_sprechen`" in auftrag and "Werkzeuge/vorwaermen" not in auftrag
        and "mac-fernsteuerung" in auftrag and "windows-fernsteuerung" not in auftrag.split("Ist eine Brücke dieses Rechners gestört")[1].split("5. Kurze")[0]
        and "<deine geänderten Pfade>" in auftrag and "`bugs/`" in auftrag.split("10. ")[1],

@@ -12,10 +12,6 @@ Gleiche die Liste an tatsächlichen Datei-Meilensteinen mit Code und vorhandenen
 
 Prüfe nach der ersten zusammenhängenden Umsetzung am Review-Checkpoint risikobasiert gemäß [Kontingent sparsam nutzen](../../ins-terminal-einfuegen/references/kontingent-sparen.md): Mindestprüfung immer, Stichprobe oder vollständiger Diff einschließlich neuer Dateien nach den dortigen Auslösern. Bündele zusammengehörige Befunde in einer Rückmeldung: Datei/Funktion, konkreter Auslöser, Auswirkung und kleinster notwendiger Korrekturumfang. Vermeide nacheinander entdeckte Stilwünsche und kleinteilige Promptserien. Neue belegte Fehler innerhalb derselben Runde bleiben korrigierbar; erfinde keine Folgearbeit, wenn der Auftrag erfüllt ist.
 
-## Gewünschten Advisor nachweisen
-
-Wünscht der Nutzer einen bestimmten Advisor, übergib das an dieselbe Claude-Sitzung und prüfe tatsächlichen Aufruf und Ergebnis. Eine sichtbare Modellbezeichnung am Aufruf ist ein Beleg, auch wenn das Tool selbst keine Modellmetadaten zurückgibt. Fehlende Metadaten allein bedeuten nicht, dass der Advisor unbenutzt blieb. Ohne belastbaren Beleg die Unsicherheit benennen; kein stiller Modelltausch oder zusätzlicher Ersatzagent.
-
 ## Ergebnisse genau benennen
 
 Unterscheide Vorlagen-/Assetprüfung, Codeprüfung, erfolgreichen Build, Installation und visuelle Geräteabnahme. Ein freigestelltes Bild auf hellem und dunklem Hintergrund zu betrachten belegt das Asset, nicht dessen tatsächliche Darstellung auf dem Handy. Ein Build belegt weder vollständige Designabdeckung noch Bedienbarkeit aller Geräteansichten. Berichte nur die tatsächlich vorhandenen Nachweise und ihre Grenzen; keine unbelegte pixelgenaue Übereinstimmung oder Kontingentersparnis.

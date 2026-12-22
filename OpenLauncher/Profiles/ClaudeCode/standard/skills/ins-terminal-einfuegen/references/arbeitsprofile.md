@@ -89,12 +89,8 @@ beantwortet, ohne eine neue Runde oder Lieferkette auszulösen.
 | Planung | Abdeckungsliste nur bei mehreren Varianten; direkt gebündelter Auftrag, Diskussion nur bei echtem Risiko | kurzer Plan, Konsens bei Abwägungen | Plan mit Abdeckungsliste, Alternativen und Risiken vor der Umsetzung |
 | Prüfung durch die CLI | Build plus je gebündelter Verbesserung ein knapper Wirknachweis des geänderten Pfads, soweit Rang 1 ihn zulässt oder verlangt | passende Tests, naheliegende Regressionen, relevante Randfälle | vollständige relevante Tests, Randfälle, Aufrufer, verwandte Fehlerklassen, Gerätepfad |
 | Mindest-`review_depth` des Koordinators | compact | compact, nach Risiko targeted | targeted, nach Risiko full |
-| Advisor | bestehende Auslöser | bestehende Auslöser | bestehende Auslöser, zusätzlich folgenreiche Architekturentscheidungen mit echter Unsicherheit |
 
-Advisor meint den in [Kontingent sparsam nutzen](kontingent-sparen.md) beschriebenen
-konfigurierten Advisor der Claude-Sitzung. Kein Profil fügt automatisch weitere Advisors,
-Ersatzmodelle oder Agenten hinzu; fehlt der Advisor (etwa bei OpenCode oder Codex CLI),
-`advisor_used=false` mit Grund.
+Kein Profil fügt automatisch Ersatzmodelle oder Agenten hinzu.
 
 **Prüfumfang und Stoppkriterium, alle Profile:** Das Profil bestimmt die Breite, das Risiko
 die Mindesttiefe. Eine nach Risiko, Projektregel oder Kriterium erforderliche Prüfung

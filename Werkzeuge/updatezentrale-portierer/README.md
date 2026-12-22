@@ -19,8 +19,8 @@ Ohne `--richtung` gilt die Richtung der Plattform (Windows: mac-nach-windows, Ma
    `basis` (origin/main) wird festgehalten, Auftrag aus `auftrag-vorlage.md`, dann eine OpenLauncher-Sitzung mit dem
    neuesten Opus aus `OpenLauncher/models.json`, Profil minimal, Schnellmodus, Effort high. Startet nicht, solange
    UpdateZentrale-Optimierer oder Flaschenhals-Konsolidierer laufen (gleiche Dateien).
-4. Die Sitzung ordnet jede neue Funktion ein (portieren / schon da / nicht portierbar), fragt den Berater, portiert, baut,
-   committet mit der Markierung, fragt den Berater erneut, macht ein Review mit bis zu 100 Befunden
+4. Die Sitzung ordnet jede neue Funktion ein (portieren / schon da / nicht portierbar), portiert, baut,
+   committet mit der Markierung, macht ein Review mit bis zu 100 Befunden
    (`/code-review max --max-findings 100`) und meldet `portierer.py melden --richtung … --bis <basis> --ergebnis erledigt`.
    `bisCommit` wird genau `basis`: Was während der Sitzung an der Quelle dazukam, prüft der nächste Lauf.
 

@@ -224,7 +224,6 @@
       "effortLevel": "high"
     }
   },
-  "advisorModel": "fable",
   "askUserQuestionTimeout": "5m",
   "dialogExpiry": "5m",
   "timeFormat": "24-hour",

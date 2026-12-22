@@ -22,7 +22,7 @@ folgt dem Rhythmus.
 3. Den Rest beansprucht der Rechner atomar über einen Push ins Verteil-Buch (`daten/`, eine Datei je Quelle und
    Plattform): Wird der Push abgelehnt, hat ein anderer Rechner gewonnen. Danach startet genau eine Claude-Code-Sitzung
    (OpenLauncher, Opus 5.5, Minimal, Standardmodus, Effort High) mit Prüfung, Portierung, Funktionsgleichstand, Tests,
-   Brückenprüfung (CLI, Handy, Hostinger, andere Rechner, Handy-Jarvis zu seinen Apps samt Logikfehlern), kurzer Optimierungsphase mit Advisor und dem sehr ausführlichen Review.
+   Brückenprüfung (CLI, Handy, Hostinger, andere Rechner, Handy-Jarvis zu seinen Apps samt Logikfehlern), kurzer Optimierungsphase und dem sehr ausführlichen Review.
    Die Sitzung meldet ihr Ergebnis mit `melden` zurück: freigegeben (nur mit Review ok und Tests ok), übersprungen
    (mit Grund) oder blockiert.
 4. Installieren, wenn der Quellstand neuer ist als der installierte und nichts sperrt (laufende oder blockierte
@@ -761,7 +761,7 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         "art=fehler, art=netz und art=dauer (tage=2) auswerten: wiederkehrende Fehler je App oder Werkzeug, abgelehnte Aufrufe (etwa eine Kennung oder ein "
         "Parameter, den eine Desktop-Fassung schickt und das Handy nicht kennt), Zeitüberschreitungen, auffällig langsame Abläufe und Logikfehler (falsch "
         "eingeordnete Fehlerursachen, doppelte Einträge, Meldungen, die nicht zur Ursache passen, Fehler, die still als Erfolg gelten). Je Befund Ursache "
-        "und Fundstelle im Code belegen (`Jarvis/app/src/main/java/…` bzw. die Desktop-Fassungen) und mit dem Advisor bewerten. Liegt die Ursache in "
+        "und Fundstelle im Code belegen (`Jarvis/app/src/main/java/…` bzw. die Desktop-Fassungen). Liegt die Ursache in "
         f"{ordner}, behebe sie dort wie in Schritt 2; Ursachen in der Handy-App nennst du mit Datei, Zeile und konkretem Vorschlag im Abschlussbericht "
         "(kein Android-Bau in dieser Sitzung). Nur lesend über die Jarvis-Werkzeuge, keine Eingriffe am Handy oder Tablet. Einmalige Störungen fremder "
         "Dienste (etwa ein 503 des Wetterdienstes) sind kein Brückenfehler; ein abgelaufener Schlüssel ist einer, den nur Frank beheben kann: nennen.",
@@ -774,7 +774,6 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         "Rechnern installieren oder neu starten, den Live-Sprachmodus und laufende CLI-Sitzungen nicht stören.",
         "5. Kurze Optimierungsphase der Brücken: Aus den gemessenen Zeiten und den Protokollen den klarsten Flaschenhals finden (Wartezeiten, Zeitlimits, "
         "Wiederholungen, Abfragetakt, doppelte Anfragen) und höchstens zwei klar belegte Verbesserungen in denselben erlaubten Pfaden umsetzen. "
-        "Vor jeder Änderung den Advisor fragen (Werkzeug `advisor`; die Profile stellen ihn mit dem Alias `fable` immer auf die neueste Fable-Version, heute Fable 5.2). "
         "An der Brückenseite misst du vorher und nachher selbst (nach dem Neustart über das Einrichtungsskript); eine Änderung am App-Kanal kannst du erst nach der "
         "Installation messen: Nenne dann den Vorher-Wert und die erwartete Wirkung, die nächste Brückenprüfung misst nach. Nichts darf langsamer werden, keine "
         "Funktion darf verloren gehen; ohne klaren Flaschenhals nichts ändern.",

@@ -14,7 +14,7 @@ Fehlalarme auslösen oder sich widersprechen, werden verbessert, zusammengelegt 
 3. „Aktualisieren“ (oder der Sammelknopf „nicht CLI-kritisch“) ruft `konsolidierer.py starten`: Anspruch per Push ins
    Buch `daten/stand.json` (nur ein Rechner gewinnt), Auftrag aus `auftrag-vorlage.md`, dann eine OpenLauncher-Sitzung
    mit dem neuesten Opus aus `OpenLauncher/models.json`, Profil minimal, Schnellmodus, Effort max.
-4. Die Sitzung misst, fragt den Berater (Fable), konsolidiert, schreibt einen Bericht nach `berichte/`, macht ein
+4. Die Sitzung misst, konsolidiert, schreibt einen Bericht nach `berichte/`, macht ein
    Review mit bis zu 100 Befunden und meldet `konsolidierer.py melden --ergebnis erledigt --zusammenfassung "…"`.
    Erst dann ist die Karte eine Woche lang aktuell; während die Sitzung läuft, zeigt sie auf allen Rechnern „aktuell“
    mit dem Hinweis, wo und seit wann sie läuft. Pausiert nach zwei Fehlstarts steht sie ebenfalls auf „aktuell“, mit dem Zeitpunkt des nächsten Versuchs.

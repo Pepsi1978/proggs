@@ -691,7 +691,6 @@
       }
     ]
   },
-  "advisorModel": "fable",
   "enabledPlugins": {
     "bio-research@synced": false,
     "sales@synced": false,
