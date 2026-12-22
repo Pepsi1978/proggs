@@ -29,7 +29,7 @@ Aufgabe: Portiere die Windows-Desktop-App <App> (Ordner ~/proggs/<App>) funktion
 - Monorepo: Die App liegt im Repo https://github.com/Pepsi1978/proggs (öffentlich), Branch `main`, Ordner `<App>/`. Alle anderen Apps im Repo bleiben unberührt.
 - Gearbeitet wird direkt auf `main` (Regel 10), kein Feature-Branch, kein Pull Request. Weil `main` der Live-Stand ist, darf kein Push die Windows-Version kaputt machen: Jeder Commit muss für sich lauffähig sein.
 - Der Schnellmodus gilt für diesen Auftrag NICHT. Tests, lokale Prüfungen und CI-Läufe sind Pflicht, sie sind der Kern des Auftrags.
-- Vor der ersten Dateiänderung: `git -C ~/proggs fetch --quiet` und `git -C ~/proggs status -sb`. Steht dort `behind`: `git -C ~/proggs pull --rebase --autostash`. Bei Konflikten stoppen und melden.
+- Vor der ersten Dateiänderung: `git -C ~/proggs fetch --quiet` und `git -C ~/proggs status -sb`. Steht dort `behind`: `git -C ~/proggs rebase --autostash origin/main` (kein pull, es scheitert neben einem parallelen fetch). Bei Konflikten stoppen und melden.
 - Die globalen Regeln gelten weiter: Commit-Stil `<App>: <was geändert wurde>` auf Deutsch mit echten Umlauten, Versions-Bump genau einmal pro Commit mit echter Systemzeit (`Get-Date -Format "dd.MM.yyyy HH:mm"`), vor jedem Push rebasen.
 - Lies vorher den Skill `cross-platform` (Plattform-Mapping Windows ↔ macOS) sowie die passenden Dateien in ~/proggs/best-practices und ~/proggs/bugs.
 
@@ -79,7 +79,7 @@ Regeln für diesen Prompt:
 
 Der Mac-Prompt muss Claude Code auf dem Mac anweisen:
 1. Umgebung prüfen und Fehlendes installieren: Xcode Command Line Tools, Homebrew, die benötigte Laufzeit bzw. Toolchain in der richtigen Version (genau benennen), git-Zugriff auf GitHub, `gh` mit `gh auth status`.
-2. Projekt holen: Existiert `/Users/frank/proggs` nicht, klonen; sonst `git -C /Users/frank/proggs fetch --quiet`, `git -C /Users/frank/proggs status -sb` und bei `behind` `git -C /Users/frank/proggs pull --rebase --autostash`. Bei Konflikten stoppen und melden. Gearbeitet wird auf `main`.
+2. Projekt holen: Existiert `/Users/frank/proggs` nicht, klonen; sonst `git -C /Users/frank/proggs fetch --quiet`, `git -C /Users/frank/proggs status -sb` und bei `behind` `git -C /Users/frank/proggs rebase --autostash origin/main`. Bei Konflikten stoppen und melden. Gearbeitet wird auf `main`.
 3. Lokal aus dem Quellcode bauen (nicht das CI-Artefakt verwenden), alle Tests ausführen, das .app-Paket erzeugen, nach /Applications installieren und die App starten.
 4. Build- oder Testfehler, die nur auf dem echten Mac auftreten, selbst beheben, committen und auf `main` pushen (vorher rebasen, Commit-Stil und Versions-Bump wie oben). Jeder Push muss den Windows-Job des Workflows `<app>-build.yml` grün lassen; das mit `gh run watch` prüfen. Nicht anhalten und melden, anhalten nur, wenn das Ziel selbst unerreichbar ist.
 5. Danach die Checkliste aus Teil B Punkt für Punkt mit dem Benutzer durchgehen: Claude führt selbst aus, was es kann (App starten, Testdateien anlegen, Ausgaben und Logs prüfen), fragt nur bei Punkten, die einen Menschen brauchen (Menüleiste, Dialoge, Berechtigungs-Popups, Optik), und hält für jeden Punkt ✅ oder ❌ mit kurzer Beobachtung fest.

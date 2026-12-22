@@ -153,7 +153,8 @@ separate Skill `apk-update-cloud` nutzt einen `claude/…`-Branch mit Pull Reque
 
      Diese Pfade zusammen mit der eigentlichen App-Änderung committen (genau ein Versionsbump,
      **nur mit Pfaden** — im Monorepo liegen fremde Änderungen, nie pauschal stagen), dann
-     `git -C ~/proggs pull --rebase --autostash`, `git -C ~/proggs push origin HEAD:main` und das Skript erneut
+     `git -C ~/proggs fetch -q origin && git -C ~/proggs rebase --autostash origin/main` (kein pull, M71),
+     `git -C ~/proggs push origin HEAD:main` und das Skript erneut
      starten. Z. B.:
      `git -C ~/proggs commit -m "<Projekt>: Version für APK-Update anheben" -- <Pfade aus APK_UPDATE_COMMIT_NOETIG>`.
    - `APK_UPDATE_NEUES_PROJEKT=…` → Projekt fehlt in `projekte.json`, läuft mit den Standards.

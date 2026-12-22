@@ -83,7 +83,7 @@ def neuer_text(text: str, entfernt):
     # Hat eine parallele Sitzung schon einen höheren Stand gepusht, gäbe der Eintrag beim Rebase einen Konflikt und eine doppelte Nummer.
     if entfernt is not None and entfernt > int(letzter["versionCode"]):
         print(f"VERSIONSLOG_FEHLER: origin/main ist schon bei versionCode {entfernt}; zuerst auf origin/main rebasen "
-              "(git pull --rebase --autostash bzw. im Worktree git rebase origin/main), dann erneut aufrufen", file=sys.stderr)
+              "(git rebase --autostash origin/main), dann erneut aufrufen", file=sys.stderr)
         return None, None, 4
     teile = str(letzter["versionName"]).split(".")
     m = re.match(r"(\d+)(.*)", teile[-1])

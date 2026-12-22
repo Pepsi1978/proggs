@@ -13,4 +13,4 @@ apk-update.ps1 über `pwsh -File …` aus dem **Bash-Tool** (Git Bash) gestartet
 Derselbe Aufruf über das **PowerShell-Tool** läuft sauber durch (22.10.2026, 20 Apps).
 
 **Why:** Ursache nicht geklärt (vermutlich andere git/Umgebung, die Git Bash an pwsh vererbt).
-**How to apply:** apk-update immer über das PowerShell-Tool starten, auch in Schleifen über mehrere Apps. Siehe [[gradle-config-cache-versionslog]].
+**How to apply:** apk-update immer über das PowerShell-Tool starten, auch in Schleifen über mehrere Apps. Siehe [[versionslog-per-skript]].

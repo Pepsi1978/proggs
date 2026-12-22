@@ -197,7 +197,9 @@ function Hotspot-Name {
     if (-not $nr) {
         if ($Leise) { return $null }   # Nummer nur im direkten Aufruf vergeben (Commit + Push)
         $repo = Split-Path (Split-Path $PSScriptRoot)
-        git -C $repo pull --rebase --autostash -q 2>&1 | Out-Null
+        # fetch + rebase statt pull: pull scheitert neben einem parallelen fetch (M71), der Fehler fiele hier nicht auf.
+        git -C $repo fetch -q origin 2>&1 | Out-Null
+        git -C $repo rebase -q --autostash origin/main 2>&1 | Out-Null
         $namen = Get-Content $NamenDatei -Raw -Encoding utf8 | ConvertFrom-Json
         $nr = 1 + (@($namen.PSObject.Properties | ForEach-Object { [int]$_.Value }) + 0 | Measure-Object -Maximum).Maximum
         $namen | Add-Member -NotePropertyName $pc -NotePropertyValue $nr
