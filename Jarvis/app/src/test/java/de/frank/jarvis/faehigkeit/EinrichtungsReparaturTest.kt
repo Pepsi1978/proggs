@@ -30,8 +30,9 @@ class EinrichtungsReparaturTest {
     @Test fun pflichtteileStehenImAuftrag() {
         val text = EinrichtungsReparatur.text(diagnose("Geniale Ideen antwortet nicht (Zeitlimit).", listOf(adresse())))
         listOf("Geniale Ideen", "GenialeIdeen", "de.frank.genialeideen.jarvis", "Erwartet:", "Tatsächlich:", "1.8.1068", "1.7.48", "REVIEW: Ja, Standard",
-            "TABLET: Nein", "Advisor", "überprüfen", "Code-Review", "<<<DIAGNOSEDATEN", "<<<ENDE DIAGNOSEDATEN>>>").forEach { assertTrue(it, text.contains(it)) }
+            "TABLET: Nein", "überprüfen", "Code-Review", "<<<DIAGNOSEDATEN", "<<<ENDE DIAGNOSEDATEN>>>").forEach { assertTrue(it, text.contains(it)) }
         assertTrue(text.contains("ins Zeitlimit"))
+        assertFalse(text.contains("Advisor") || text.contains("Berater")) // Frank, 22.12.2026: kein Berater mehr
     }
 
     @Test fun tabletUebergabeInstalliertAuchAufsTablet() {
