@@ -1179,7 +1179,11 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "models.json ändert der Launcher laufend selbst – nur den eigenen Hunk stagen, z. B. per `git apply --cached`, nie die ganze Datei; model-layout.json setzt der laufende Launcher jede Minute auf den GitHub-Stand zurück: in einem Befehl eintragen, committen und pushen), "
         "OpenLauncherServer (Hostinger-Konsole, kern/efforts.py; Deploy wie in C:\\Users\\barwa\\SK beschrieben), opencode-setup (opencode.jsonc, "
         "Kostenleiste mit dem offiziellen Tarif samt Test), VoiceAgent, second-brain-server und jede weitere App aus dem git grep. Jede Android-App: "
-        "Versionslog, Prüfbau, Commit, Push, Bau, Installation auf Handy und Tablet (auf-beide.sh), apk-update.",
+        "Versionslog, Prüfbau, Commit, Push, Bau, Installation auf Handy und Tablet (auf-beide.sh), apk-update. "
+        "Cortex (second-brain-server) nutzt nur OpenAI-Modelle, weil sie über die ChatGPT-Anmeldung nichts kosten; Claude, Gemini und Kimi dort nie eintragen. "
+        "Bei einem OpenAI-Modell ziehst du agent/app.py (CODEX_GPT56_MODELS, CODEX_MODELS_FALLBACK, _current_codex_model, _valid_reasoning_for_model), "
+        "librarian/app.py (DEFAULT_CONFIG, load_config) und librarian/gedaechtnis.py (_modell) nach und ROLLST ES AUS (second-brain-server/DEPLOY.md: agent, librarian "
+        "und dashboard): Erst wenn `GET /config` des Agenten das neue Modell meldet, ist Cortex fertig.",
         "5. Bei einem Opus-Wechsel zusätzlich die festen Sitzungsmodelle heben: UpdateZentrale/Providers/OpenCodeSitzungAktualisierer.cs, "
         "UpdaterZentrale-macOS/UpdaterZentrale/Providers/OpenCodeSitzungAktualisierer.swift, Werkzeuge/jarvis-verteilung/konfig.json, die "
         "--modell-Vorgabe in OpenLauncher JarvisAuftrag.cs/.swift und launcher.ersatzModell in Werkzeuge/ki-modelle/konfig.json. "
