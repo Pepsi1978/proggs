@@ -1,0 +1,13 @@
+{
+ "quelle": "f91512df6ca991d3475ae8c0c96185c00abfe4c0",
+ "plattform": "windows",
+ "titel": "Jarvis: standard-code-review mit zwei agenten (high, höchstens 20 befunde, zusätzlich logikfehler, unabhängige gegenprüfung), gleich am rechner und auf dem handy (1.8.1153)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-22T16:18:23+01:00"
+}
