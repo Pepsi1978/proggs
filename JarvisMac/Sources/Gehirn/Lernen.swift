@@ -20,7 +20,7 @@ final class Lernen {
 
     func merkeAktivitaet(_ g: Gespraech) {
         // Im Kanalgespräch spricht Jarvis am Handy, nicht Frank: Daraus wird nichts über Frank gelernt.
-        guard Einstellungen.shared.lernenAn, g.titel != AgentenKanal.titel else { return }
+        guard Einstellungen.shared.lernenAn || Einstellungen.shared.cortexLernen, g.titel != AgentenKanal.titel else { return }
         zeitgeber[g.id]?.cancel()
         zeitgeber[g.id] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(600))
@@ -31,7 +31,7 @@ final class Lernen {
 
     /// Nach einer Netzunterbrechung: kurz nach der Wiederkehr nachholen (über den normalen Zeitgeber, damit nichts doppelt läuft).
     func nachholen(_ g: Gespraech) {
-        guard Einstellungen.shared.lernenAn else { return }
+        guard Einstellungen.shared.lernenAn || Einstellungen.shared.cortexLernen else { return }
         zeitgeber[g.id]?.cancel()
         zeitgeber[g.id] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(20))
@@ -40,9 +40,25 @@ final class Lernen {
         }
     }
 
+    /// Der neue Teil des Gesprächs geht ans Langzeitgedächtnis, unabhängig vom Lernlauf darunter und mit eigenem Merker.
+    private func anCortex(_ g: Gespraech) async {
+        let stand = g.nachrichten.count
+        let neu = g.nachrichten.dropFirst(min(g.cortexBis, stand)).filter { $0.rolle != .hinweis }
+        // Ausgeschaltet: Was jetzt gesprochen wird, geht auch nach dem Wiedereinschalten nicht raus.
+        if Einstellungen.shared.cortexLernen, let letzte = neu.last, neu.contains(where: { $0.rolle == .frank && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12 }) {
+            let text = neu.map { $0.rolle == .frank ? "FRANK: \($0.text.prefix(12_000))" : "JARVIS: \($0.text.prefix(500))" }.joined(separator: "\n")
+            guard await Cortex.gespraech(g.id.uuidString, text, zeit: letzte.zeit) else { return }
+        }
+        guard g.cortexBis != stand else { return }
+        g.cortexBis = stand
+        g.speichern()
+    }
+
     private func lerne(aus g: Gespraech) async {
         // Läuft gerade etwas, später noch einmal versuchen statt diese Phase zu verlieren.
         if g.arbeitet { merkeAktivitaet(g); return }
+        await anCortex(g)
+        guard Einstellungen.shared.lernenAn else { return }
         let neu = Array(g.nachrichten.dropFirst(min(g.gelerntBis, g.nachrichten.count)))
         guard neu.contains(where: { $0.rolle == .frank }) else { return }
         // Ohne nutzbares Internet still zurückstellen und bei Wiederkehr nachholen (wie der Lernlauf am Handy ab 1.8.1023), nie als Fehlversuch.
@@ -53,11 +69,6 @@ final class Lernen {
         }
         let stand = g.nachrichten.count
         let verlauf = neu.filter { $0.rolle != .hinweis }.suffix(30).map { "\($0.rolle == .frank ? "Frank" : "Jarvis"): \($0.text.prefix(1500))" }.joined(separator: "\n")
-        if neu.contains(where: { $0.rolle == .frank && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12 }) {
-            let fuerCortex = neu.filter { $0.rolle != .hinweis }.map { $0.rolle == .frank ? "FRANK: \($0.text.prefix(12_000))" : "JARVIS: \($0.text.prefix(500))" }.joined(separator: "\n")
-            let kennung = g.id.uuidString
-            Task { @MainActor in await Cortex.gespraech(kennung, fuerCortex) }
-        }
         let bekannt = await McpKlient.shared.text("jarvis_gemerktes_lesen", [:]) ?? ""
         // Was das Gespräch schon unter Tools → Entscheidungen angelegt hat, kommt nicht noch einmal ins Gemerkte (Handy 1.8.1119).
         let entscheidungen = await McpKlient.shared.text("entscheidungen_lesen", [:]) ?? "(nicht lesbar)"

@@ -27,7 +27,7 @@ struct Nachricht: Codable, Identifiable, Hashable {
 
 private struct GespraechsDatei: Codable {
     var id: UUID; var titel: String; var erstellt: Date; var geaendert: Date
-    var nachrichten: [Nachricht]; var verlauf: Data; var kontext: String; var gelerntBis: Int?; var projekt: String?; var auftragId: String?; var gesendeteNachtraege: [String]?
+    var nachrichten: [Nachricht]; var verlauf: Data; var kontext: String; var gelerntBis: Int?; var cortexBis: Int?; var projekt: String?; var auftragId: String?; var gesendeteNachtraege: [String]?
 }
 
 /// Eine eingelesene Datei, fertig entschlüsselt: Das teure JSON läuft im Hintergrund, angelegt wird das Gespräch auf dem Hauptfaden.
@@ -50,6 +50,8 @@ final class Gespraech: Identifiable {
     var arbeitet = false
     /// Bis zu dieser Nachrichtenzahl hat „Lernen am Mac“ das Gespräch schon ausgewertet.
     var gelerntBis = 0
+    /// Bis hierhin hat Cortex das Gespräch bestätigt bekommen; getrennt von gelerntBis, damit ein gescheiterter Lauf den anderen nicht mitreißt.
+    var cortexBis = 0
     /// Projekt, zu dem das Gespräch gehört (nil = normales Gespräch).
     var projekt: String?
     /// Nummer des Programmierauftrags, der aus diesem Gespräch gestartet wurde: das Ziel für „Nachtrag“.
@@ -91,14 +93,14 @@ final class Gespraech: Identifiable {
         guard !nachrichten.isEmpty, !geloescht else { return }
         geaendert = Date()
         GespraechsSpeicher.shared.aufnehmen(self)
-        let (id, titel, erstellt, geaendert, nachrichten, verlauf, kontext, gelerntBis, projekt, auftragId, nachtraege, url) =
-            (self.id, self.titel, self.erstellt, self.geaendert, self.nachrichten, self.verlauf, self.kontext, self.gelerntBis, self.projekt, self.auftragId, self.gesendeteNachtraege, dateiURL)
+        let (id, titel, erstellt, geaendert, nachrichten, verlauf, kontext, gelerntBis, cortexBis, projekt, auftragId, nachtraege, url) =
+            (self.id, self.titel, self.erstellt, self.geaendert, self.nachrichten, self.verlauf, self.kontext, self.gelerntBis, self.cortexBis, self.projekt, self.auftragId, self.gesendeteNachtraege, dateiURL)
         // Das Gespräch samt Bildern kodieren und schreiben dauert: nicht auf dem Hauptfaden, sonst stocken Oberfläche und Pegel.
         let nr = Self.stand.neu(id)
         Self.schreiber.async {
             guard Self.stand.aktuell(id, nr) else { return }
             let d = GespraechsDatei(id: id, titel: titel, erstellt: erstellt, geaendert: geaendert, nachrichten: nachrichten,
-                                    verlauf: JSON.daten(verlauf), kontext: kontext, gelerntBis: gelerntBis, projekt: projekt, auftragId: auftragId, gesendeteNachtraege: nachtraege)
+                                    verlauf: JSON.daten(verlauf), kontext: kontext, gelerntBis: gelerntBis, cortexBis: cortexBis, projekt: projekt, auftragId: auftragId, gesendeteNachtraege: nachtraege)
             if let daten = try? JSONEncoder().encode(d) { try? daten.write(to: url, options: .atomic) }
         }
     }
@@ -107,7 +109,7 @@ final class Gespraech: Identifiable {
         let d = gelesen.datei
         id = d.id; titel = d.titel; erstellt = d.erstellt; geaendert = d.geaendert
         nachrichten = d.nachrichten; verlauf = gelesen.verlauf
-        kontext = d.kontext; gelerntBis = d.gelerntBis ?? 0; projekt = d.projekt; auftragId = d.auftragId; gesendeteNachtraege = d.gesendeteNachtraege ?? []
+        kontext = d.kontext; gelerntBis = d.gelerntBis ?? 0; cortexBis = d.cortexBis ?? d.gelerntBis ?? 0; projekt = d.projekt; auftragId = d.auftragId; gesendeteNachtraege = d.gesendeteNachtraege ?? []
         programmierungPruefen()
     }
 
