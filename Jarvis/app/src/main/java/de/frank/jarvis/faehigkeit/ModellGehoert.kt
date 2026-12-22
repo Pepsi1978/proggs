@@ -23,8 +23,7 @@ object ModellGehoert {
     private val WORT = Regex("[a-zäöüß]+|\\d+")
     private val KIMI_K3 = Regex("\\bk\\s*3\\b(?![.,]\\s*1)")
     private val PRO = Regex("\\bpro\\b")
-    /** Kimi K3.2 Flash im Satz („Kimi Flash“, „Kimi 3.2“): dann ist „Kimi“ kein Beleg für den Knopf Kimi K3.1 Pro. */
-    private val ANDERES_KIMI = Regex("\\bflash\\b|\\b(?:k\\s*)?3\\s*[.,]\\s*2\\b|drei\\s*(punkt|komma)?\\s*zwei")
+    private val KIMI_32 = Regex("\\bk?\\s*3\\s*[.,]?\\s*2\\b|drei\\s*(punkt|komma)?\\s*zwei")
     // Opus 5.6 (früher 5.5), Sol 6.2 (früher 6.1): die gezeigte und die gewohnte Fassung gelten beide.
     private val OPUS_ZAHL = Regex("\\b5\\s*[.,]\\s*[56]\\b|fünf\\s*(punkt|komma)?\\s*(fünf|sechs)")
     private val SOL_ZAHL = Regex("\\b6\\s*[.,]\\s*[12]\\b|sechs\\s*(punkt|komma)?\\s*(eins|zwei)")
@@ -104,7 +103,7 @@ object ModellGehoert {
             if ("nein" in treffer && treffer.size > 1) return ""
         }
         if (stufe == "modell" || stufe.isEmpty()) {
-            if (KIMI in treffer && (ANDERES_KIMI.containsMatchIn(t) || (KIMI_K3.containsMatchIn(t) && !PRO.containsMatchIn(t)))) treffer -= KIMI
+            if (KIMI in treffer && (kimiFlash(t) || (KIMI_K3.containsMatchIn(t) && !PRO.containsMatchIn(t)))) treffer -= KIMI
             if (NEON in treffer && "neon" !in woerter && ANDERES_GEMINI.containsMatchIn(t)) treffer -= NEON
             if (treffer.isEmpty()) zahlModell(t)?.let { treffer += it }
             if (treffer.isEmpty() && soll) treffer += SOL
@@ -119,10 +118,21 @@ object ModellGehoert {
         val woerter = WORT.findAll(t).map { it.value }.toList()
         val treffer = woerter.mapNotNull { if (it == "soll") null else wortModell(it) }.toMutableSet()
         if (treffer.isEmpty() && "soll" in woerter) treffer += SOL
-        if (KIMI in treffer && (ANDERES_KIMI.containsMatchIn(t) || (KIMI_K3.containsMatchIn(t) && !PRO.containsMatchIn(t)))) treffer -= KIMI
+        if (KIMI in treffer && (kimiFlash(t) || (KIMI_K3.containsMatchIn(t) && !PRO.containsMatchIn(t)))) treffer -= KIMI
         if (NEON in treffer && "neon" !in woerter && ANDERES_GEMINI.containsMatchIn(t)) treffer -= NEON
         if (treffer.isEmpty()) zahlModell(t)?.let { treffer += it }
         return treffer.singleOrNull().orEmpty()
+    }
+
+    /** Kimi K3.2 Flash im Satz, auch verhört („Kimi Flasch“, „Kimi 3 2“): dann ist „Kimi“ kein Beleg für den Knopf Kimi K3.1 Pro. */
+    private fun kimiFlash(t: String) = KIMI_32.containsMatchIn(t) || WORT.findAll(t).any { it.value[0] == 'f' && koelner(it.value) == FLASH }
+    private val FLASH = koelner("flash")
+
+    /** Meint die kurze Antwort eindeutig Kimi K3.2 Flash (das keinen eigenen Knopf hat)? */
+    fun nurKimiFlash(worte: String?): Boolean {
+        val t = OpenLauncherKatalog.gesprochen(worte?.trim().orEmpty()).lowercase(Locale.ROOT)
+        return t.length <= 60 && kimiFlash(t) && !PRO.containsMatchIn(t) && !KIMI_ZAHL.containsMatchIn(t) &&
+            WORT.findAll(t).mapNotNull { wortModell(it.value) }.toSet() == setOf(KIMI)
     }
 
     private fun zahlModell(t: String): String? = when {

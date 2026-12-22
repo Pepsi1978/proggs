@@ -575,22 +575,27 @@ public sealed class SchwebeKnoepfe : Decorator
         // Links neben dem Symbol, ohne den Stapel zu verschieben.
         if (s.ProgrammierVorwahlOffen)
         {
-            var reihe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(-1200, 0, 46, 0) };
+            // Höchstens vier je Zeile, sonst schneidet das kleinste Fenster die ersten Knöpfe ab; weitere Zeilen wachsen nach oben.
+            var zeilen = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(-1200, -46 * ((ProgrammierVorspann.Modelle.Count - 1) / 4), 46, 0) };
+            StackPanel reihe = null!;
             var i = 0;
             foreach (var m in ProgrammierVorspann.Modelle)
             {
+                if (i % 4 == 0)
+                    zeilen.Children.Add(reihe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, i == 0 ? 0 : 8, 0, 0) });
                 var erste = i == 0;
                 var weiss = erste || DesignStand.Shared.Dunkel;
                 var t = Tx(m.Label, 14, FontWeights.SemiBold, weiss ? Farbe.Schwarz : Farbe.Weiss, zeilen: 1);
                 t.VerticalAlignment = VerticalAlignment.Center;
-                var knopf = new Border { Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(19), Background = weiss ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Child = t, Margin = new Thickness(erste ? 0 : 8, 0, 0, 0) };
+                var knopf = new Border { Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(19), Background = weiss ? Farbe.Weiss : new SolidColorBrush(Color.FromRgb(51, 51, 51)), Child = t, Margin = new Thickness(i % 4 == 0 ? 0 : 8, 0, 0, 0) };
                 // Im Dunkelmodus sind alle weiß: das erste Modell (Vorgabe) bekommt dann einen orangen Rand.
                 if (erste && DesignStand.Shared.Dunkel) { knopf.BorderBrush = Farbe.Haupt; knopf.BorderThickness = new Thickness(2.5); }
                 knopf.Klick(() => s.ProgrammierVorwahl(m));
                 reihe.Children.Add(knopf);
                 i++;
             }
-            prog.Children.Add(reihe);
+            prog.Children.Add(zeilen);
         }
         v.Children.Add(prog);
         return v;

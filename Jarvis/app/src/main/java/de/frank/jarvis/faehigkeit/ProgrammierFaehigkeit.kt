@@ -559,8 +559,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     a.remove("modell"); a.remove("cli")
                 }
                 // Kurze Antwort „Kimi“ oder „Neon“ auf eine offene Modellkarte gilt wie der Tipp auf den Knopf.
-                val antwortModell = if (knopfModell == null && !ausChatGpt && !karteZurRunde && offeneWahlen.values.any { it.gespraech == gespraech && it.stufe == STUFE_MODELL })
-                    festesModellAusAntwort(worte?.aktuell).takeIf { it.isNotEmpty() } else null
+                val antwortAufKarte = knopfModell == null && !ausChatGpt && !karteZurRunde && offeneWahlen.values.any { it.gespraech == gespraech && it.stufe == STUFE_MODELL }
+                val antwortModell = if (antwortAufKarte) festesModellAusAntwort(worte?.aktuell).takeIf { it.isNotEmpty() } else null
+                // „Kimi Flash“ hat keinen Knopf: Setzt das LLM dafür Kimi K3.1 Pro ein, gilt trotzdem Franks Wort.
+                if (antwortAufKarte && antwortModell == null && ModellGehoert.nurKimiFlash(worte?.aktuell)) a.put("modell", "Kimi K3.2 Flash")
                 antwortModell?.let { m ->
                     a.put("modell", ProgrammiererVorlage.katalogName(m))
                     a.put("cli", ProgrammiererVorlage.katalogCliFuer(m, a.optString("cli").trim(), worte?.aktuell.orEmpty()))
@@ -1052,7 +1054,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private suspend fun modellWahlAnbieten(appName: String, auftrag: String, review: Boolean, neu: Boolean, ziel: String, runde: String): Ergebnis {
         val (ausChatGpt, gespraech) = herkunft()
         if (ausChatGpt || gespraech.isEmpty()) return Ergebnis("Noch nichts gestartet: Frank wählt das Modell (Sol 6.2 läuft am Windows-PC, ist der aus, am Mac, sonst in Codex Cloud). Frag ihn kurz: " +
-            "„Opus 5.6, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?“ und rufe programmieren danach mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro mit cli=opencode bzw. modell=Gemini 4 Neon mit cli=antigravity erneut auf. " +
+            "„Opus 5.6, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?“ und rufe programmieren danach mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro mit cli=opencode bzw. modell=Gemini 4 Neon mit cli=antigravity erneut auf; nennt er ein anderes Modell (etwa Kimi K3.2 Flash), genau dessen Namen in modell. " +
             "Hast du die Übergabe selbst vorgeschlagen und Frank hat zugestimmt, frag nicht, sondern rufe programmieren mit demselben Auftrag und vorschlag=true auf (Opus 5.6).")
         // Ruft das Modell in derselben Runde ([runde] = Franks Nachricht) noch einmal auf, keine zweite Karte: Die frische übernimmt
         // den neu gefassten Auftrag, ein schon per Knopf gewähltes Sol wird nicht noch einmal erfragt. Eine offene Karte aus einer
@@ -1076,7 +1078,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         }
         karte(OffeneWahl(appName, auftrag, review, neu, gespraech, kotlinx.coroutines.currentCoroutineContext()[de.frank.jarvis.speech.SprachUrsprung], ziel, runde = runde, anhaenge = anhangPfade()))
         return Ergebnis("Noch nicht gestartet: Im Chat stehen die Knöpfe „Opus 5.6“, „Sol 6.2“, „Kimi K3.1 Pro“ und „Gemini 4 Neon“. $KARTE_FRAGT " +
-            "Sagt Frank das Modell später, rufe programmieren mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro bzw. modell=Gemini 4 Neon auf; sonst starte nichts.")
+            "Sagt Frank das Modell später, rufe programmieren mit demselben Auftrag und modell=opus, modell=sol, modell=Kimi K3.1 Pro bzw. modell=Gemini 4 Neon auf, bei einem anderen Modell (etwa Kimi K3.2 Flash) mit genau dessen Namen; sonst starte nichts.")
     }
 
     /**

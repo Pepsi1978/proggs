@@ -228,6 +228,30 @@ struct SchwebeKnoepfe: View {
     @State private var loeschenZiel: Gespraech?
     @State private var sessionBlitz = false
 
+    /// Höchstens vier Modellknöpfe je Zeile, sonst ragen die ersten im kleinen Fenster über die Leiste; weitere Zeilen wachsen nach oben.
+    private var modellKnoepfe: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            ForEach(Array(stride(from: 0, to: ProgrammierVorspann.modelle.count, by: 4)), id: \.self) { ab in
+                HStack(spacing: 8) {
+                    ForEach(Array(ProgrammierVorspann.modelle.dropFirst(ab).prefix(4))) { m in
+                        modellKnopf(m, erster: m.id == ProgrammierVorspann.modelle.first?.id)
+                    }
+                }
+            }
+        }
+    }
+
+    private func modellKnopf(_ m: ProgrammierVorspann.Modell, erster: Bool) -> some View {
+        Button { steuerung.programmierVorwahl(m) } label: {
+            Text(m.label).font(.jarvis(14)).fontWeight(.semibold).lineLimit(1)
+                .foregroundStyle(erster ? Color.black : Color.white)
+                .padding(.horizontal, 14).frame(height: 38)
+                .background(Capsule().fill(erster ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color(white: 0.2))))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
     var body: some View {
         VStack(spacing: 10) {
             SchwebeKnopf(symbol: "plus.bubble.fill", hilfe: "Neue Session", leuchtet: sessionBlitz) {
@@ -247,23 +271,12 @@ struct SchwebeKnoepfe: View {
             SchwebeKnopf(symbol: "chevron.left.forwardslash.chevron.right", hilfe: "Neuer Programmierauftrag", leuchtet: steuerung.programmiererAktiv || steuerung.programmierVorwahlOffen) {
                 steuerung.programmiererUmschalten()
             }
-            .overlay(alignment: .trailing) {
+            .overlay(alignment: .bottomTrailing) {
                 // Links neben dem Symbol, ohne den Stapel zu verschieben.
                 if steuerung.programmierVorwahlOffen {
-                    HStack(spacing: 8) {
-                        ForEach(Array(ProgrammierVorspann.modelle.enumerated()), id: \.element.id) { i, m in
-                            Button { steuerung.programmierVorwahl(m) } label: {
-                                Text(m.label).font(.jarvis(14)).fontWeight(.semibold).lineLimit(1)
-                                    .foregroundStyle(i == 0 ? Color.black : Color.white)
-                                    .padding(.horizontal, 14).frame(height: 38)
-                                    .background(Capsule().fill(i == 0 ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color(white: 0.2))))
-                                    .contentShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .fixedSize()
-                    .offset(x: -46)
+                    modellKnoepfe
+                        .fixedSize()
+                        .offset(x: -46)
                 }
             }
         }

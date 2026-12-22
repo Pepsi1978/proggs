@@ -50,6 +50,7 @@ class VorschlagRegelReviewTest {
 
     @Test fun eigenesModellBehaeltWeg() {
         assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja, mit Kimi")))
+        assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja, mit Flash")))
         assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Gerne, schick es an Codex")))
         assertEquals(VorschlagRegel.KEIN, stand(jarvis(angebot), frank("Ja, mit Effort Max")))
         assertEquals(VorschlagRegel.ZUGESTIMMT, stand(jarvis(angebot), frank("Ja, mit Opus 5.6")))
