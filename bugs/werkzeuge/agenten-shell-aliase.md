@@ -17,6 +17,10 @@ Stand: 15.11.2026 (macOS, zsh, Claude Code mit Shell-Schnappschuss, eza 0.2x)
 - **Symptom:** `S=$(wc -l < log); … tail -n +$S log | grep -q "Meldung fertig"` wartete 60 min, obwohl die Meldung nach 14 min im Log stand (24.11.2026).
 - **Ursache/Fix:** BSD-`wc` liefert `    4313`; `tail -n +    4313` scheitert bei jedem Durchlauf („illegal offset“) auf stderr, `grep -q` sieht nichts. Zahl normieren: `S=$(( $(wc -l < log) ))`, und eine Warte-Schleife beim ersten Fehler abbrechen lassen (`|| exit 1`), statt sie still weiterlaufen zu lassen.
 
+## Bug 4: PowerShell-Skript mit `git` aus Git Bash gestartet: Fenster „App auswählen“, Befehl hängt (Windows, 22.12.2026)
+`pwsh -File x.ps1` aus dem Bash-Werkzeug erbt dessen PATH und nimmt für `git` eine Shell-Hülle ohne Endung (`~/.local/bin/git`, `~/bin/git`).
+Skripte mit git-Aufrufen im PowerShell-Werkzeug starten oder darin `git.exe` schreiben; prüfen mit `(Get-Command git).Source` (M94).
+
 ## Verwandte Fallen (geprüft)
 - `cat`→`bat`: im Nicht-Terminal unkritisch, aber ebenfalls nur noch im echten Terminal aktiv.
 - `Jarvis/gradlew` ohne Ausführungsrecht: immer `bash gradlew`; eine Pipe auf grep verschluckt den Fehler, deshalb die APK mit aapt2 prüfen (siehe Gedächtnis „OpenLauncher Server“).

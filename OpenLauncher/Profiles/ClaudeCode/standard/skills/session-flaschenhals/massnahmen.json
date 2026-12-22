@@ -1783,6 +1783,46 @@
       "pruefung": "Von Hand: python -X utf8 Werkzeuge/flaschenhals-konsolidierer/pruefen.py nennt die Wartezeit aller Hooks zusammen; unter 120 ms (Profil minimal) -> wirkt. Nie einen Hook allein messen.",
       "ruecknahme": "In den drei settings.json bei beiden Hooks alles vor pwsh (ab i=$(cat) bis zum senkrechten Strich) und das Ende ;; esac entfernen.",
       "kosten": "kein Kontext. Der Vorfilter ist eine Obermenge der Sperrbedingung (Wort emulator bzw. research/firecrawl, Schreibweise egal); 16 Eingaben alt gegen neu mit gleicher Entscheidung."
+    },
+    {
+      "id": "M93",
+      "titel": "Kein Berater (Advisor) mehr, weder in Aufträgen noch in Profilen oder Skills (Frank)",
+      "datum": "2026-12-22T14:48",
+      "status": "aktiv",
+      "beleg": "Sitzung 9bc4c123: zwei advisor-Aufrufe liefen je 6,0 min ins Zeitlimit (12 min). Anthropic schaltet ihn im Abo am 05.01.2027 ab. Frank, 22.12.2026: überall entfernen, auch in Zukunft nicht mehr.",
+      "ort": [
+        "Werkzeuge/flaschenhals-konsolidierer/auftrag-vorlage.md",
+        "Werkzeuge/updatezentrale-optimierer/auftrag-vorlage.md",
+        "Werkzeuge/updatezentrale-portierer/auftrag-vorlage.md",
+        "Werkzeuge/jarvis-verteilung/jarvis_verteilung.py",
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/berater-abgeschafft.md"
+      ],
+      "messbar": false,
+      "pruefung": "Von Hand: advisorModel steht in keiner settings.json; die Tests der vier Aufträge schlagen an, sobald einer den Berater wieder nennt.",
+      "ruecknahme": "Nur auf Franks ausdrücklichen Wunsch.",
+      "kosten": "keine, Gedächtniszeile ersetzt eine ältere"
+    },
+    {
+      "id": "M94",
+      "titel": "PowerShell-Skript mit git aus Git Bash gestartet: Hülle ohne Endung, Fenster „App auswählen“, Hänger",
+      "datum": "2026-12-22T14:48",
+      "status": "aktiv",
+      "plattform": [
+        "windows"
+      ],
+      "beleg": "Sitzung 9bc4c123: zwei Fenster bei Frank, ein Testlauf hing 2 min. Gleiche Ursache wie apk-update „origin/main ist nicht verfügbar“ (22.10.2026, 20 Apps), bisher ungeklärt. Get-Command git in pwsh aus dem Bash-Werkzeug: C:\\Users\\barwa\\.local\\bin\\git; Hooks sind nicht betroffen (Git\\ucrt64\\bin\\git.exe).",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/apk-update-nicht-aus-git-bash.md",
+        "bugs/werkzeuge/agenten-shell-aliase.md (Bug 4)"
+      ],
+      "werkzeug": "Bash",
+      "aufruf_regex": "pwsh[^\\n]*-File[^\\n]*\\.ps1",
+      "fehler_regex": "origin/main ist nicht verfügbar",
+      "auch_ohne_fehlerstatus": true,
+      "fehler_am_aufruf": true,
+      "pruefung": "Nach 10 Sitzungen kein solcher Fehler -> wirkt. Entfernt Frank die Hüllen, ist die Ursache weg -> überholt.",
+      "ruecknahme": "Abschnitt '## Bug 4: PowerShell-Skript mit `git` aus Git Bash gestartet' aus agenten-shell-aliase.md entfernen.",
+      "kosten": "drei Zeilen in einer Bedarfsdatei"
     }
   ]
 }

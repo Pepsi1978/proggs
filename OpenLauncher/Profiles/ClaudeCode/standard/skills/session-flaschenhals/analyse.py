@@ -156,7 +156,7 @@ EIGENE_DATEN = re.compile(r"massnahmen(\.json|_treffer)")
 MIN_AUFRUFE = 5      # darunter keine Arbeitssitzung (22.12.2026: 29 der 40 jüngsten waren „Antworte nur mit: ok“)
 KONSOLIDIERUNG = '"role":"user","content":"Auftrag vom Flaschenhals-Konsolidierer'
 LANG_S = 60          # Werkzeuglauf ab hier = Kandidat fuer Wartezeit
-MODELL_LANG_S = 120  # Modellpause ab hier = Kandidat (z. B. Advisor, langes Denken)
+MODELL_LANG_S = 120  # Modellpause ab hier = Kandidat (z. B. langes Denken)
 
 
 def ts(s):
