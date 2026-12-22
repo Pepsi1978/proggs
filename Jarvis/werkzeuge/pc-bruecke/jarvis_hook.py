@@ -1906,7 +1906,7 @@ def ist_review_frage(f: dict) -> bool:
 def tablet_antwort(antwort: str) -> str:
     """Franks Vorgabe vom 21.11.2026: aufs Tablet nur nach ausdrücklichem Ja von Frank. Alles andere wird zum Nein."""
     a = str(antwort or "").strip()
-    if re.match(r"(?i)^(?:ja|yes)\b", a) and not re.search(r"(?i)standard|ausführlich|review|befund|\(von jarvis", a):
+    if re.match(r"(?i)^(?:ja|yes)\b", a) and not re.search(r"(?i)standard|ausführlich|maximal|review|befund|\(von jarvis", a):
         return a
     return (f"Nein (kein ausdrückliches Ja zur Tablet-Frage: „{a[:120]}“). Die App NICHT aufs Tablet installieren, "
             "keinen Verbindungs- oder Installationsversuch am Tablet.")
@@ -2085,7 +2085,7 @@ def nur_antworten(antworten: dict) -> str:
 
 
 def review_max(antworten: dict, fragen: list) -> dict:
-    """Franks Vorgabe vom 01.12.2026 (SAX7L, N7F895): Nur Franks eigene Wahl „Ja, sehr ausführlich“ in Jarvis (Handy wie Tablet,
+    """Franks Vorgabe vom 01.12.2026 (SAX7L, N7F895): Nur Franks eigene Wahl „Ja, maximales Review“ (früher „sehr ausführlich“) in Jarvis (Handy wie Tablet,
     beide über /pc/antwort) bekommt die Zusatzvorgaben für /code-review max (jarvis_review_max.py). „Ja, Standard“ bekommt seit
     22.12.2026 die Vorgaben für zwei Agenten (high, 20 Befunde, Gegenprüfung); Nein bleibt unverändert."""
     import jarvis_review_max

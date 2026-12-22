@@ -484,7 +484,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "auftrag" to text(AUFTRAGS_REGELN),
                     "review" to schalter("Nur bei modell=sol und cli=codex oder bei einem frei gewählten Modell im Codex CLI, Kimi Code CLI oder Antigravity CLI: Franks Antwort, ob nach Commit und Push, " +
                         "vor dem einen Bau und der Installation, ein Review laufen soll (diese CLIs können nicht selbst fragen). Sonst weglassen: Opus und OpenCode fragen nach Commit und Push selbst."),
-                    "review_umfang" to text("Nur im Codex CLI, Kimi Code CLI oder Antigravity CLI und nur zusammen mit review=true: Franks Antwort, wie gründlich das Review sein soll: standard oder sehr_ausfuehrlich (bis zu 100 Findings). Nie raten; fehlt sie, fragt Jarvis.",
+                    "review_umfang" to text("Nur im Codex CLI, Kimi Code CLI oder Antigravity CLI und nur zusammen mit review=true: Franks Antwort, wie gründlich das Review sein soll: standard oder sehr_ausfuehrlich (= maximales Review, bis zu 50 Befunde). Nie raten; fehlt sie, fragt Jarvis.",
                         listOf(REVIEW_STANDARD, REVIEW_SEHR_AUSFUEHRLICH)),
                     "tablet" to schalter("Nur für die App Jarvis im Codex CLI, Kimi Code CLI oder Antigravity CLI: Franks ausdrückliche Antwort, ob die fertige Version (nach dem Review) zusätzlich aufs Tablet soll. " +
                         "Nie raten; fehlt sie, fragt Jarvis. Sonst weglassen: Opus und OpenCode fragen das nach Commit und Push selbst."),
@@ -696,7 +696,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     reviewSprache != null -> {
                         val (karteId, wert) = reviewSprache
                         if (wert == REVIEW_JA && offeneWahlen[karteId]?.stufe == STUFE_REVIEW_UMFANG)
-                            Ergebnis("Noch nicht gestartet: Die Karte fragt nach dem Umfang: Standard oder sehr ausführlich mit bis zu 100 Findings? Starte nichts selbst.")
+                            Ergebnis("Noch nicht gestartet: Die Karte fragt nach dem Umfang: Standard oder maximal mit bis zu 50 Befunden? Starte nichts selbst.")
                         else {
                             modellGewaehlt(karteId, wert)
                             Ergebnis("Franks Review-Antwort ist übernommen. Starte nichts selbst und frag nicht noch einmal; steht noch eine Karte offen, fragt sie weiter.")
@@ -971,7 +971,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         if (offen.value.stufe == STUFE_TABLET) return ModellGehoert.antwort(t, STUFE_TABLET).takeIf { it.isNotEmpty() }?.let { offen.key to it }
         val wert = when {
             Regex("\\b(nein|kein|keins|keines|ohne)\\b").containsMatchIn(t) -> REVIEW_NEIN
-            Regex("ausf(ü|ue)hrlich|\\b100\\b").containsMatchIn(t) -> REVIEW_SEHR_AUSFUEHRLICH
+            Regex("ausf(ü|ue)hrlich|\\b(?:50|100)\\b|\\bmaximal").containsMatchIn(t) -> REVIEW_SEHR_AUSFUEHRLICH
             Regex("\\bstandard\\b").containsMatchIn(t) -> REVIEW_STANDARD
             Regex("\\bja\\b").containsMatchIn(t) -> REVIEW_JA
             else -> return null
@@ -997,8 +997,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val modellArg = if (w.modell == MODELL_SOL) "modell=sol" else "modell=$name"
         val jarvis = istJarvis(w.app)
         val fragen = buildList {
-            if (w.stufe == STUFE_REVIEW) add("„Code-Review nach Commit und Push, vor Bau und Installation: Nein, Standard oder sehr ausführlich mit bis zu 100 Findings?“")
-            if (w.stufe == STUFE_REVIEW_UMFANG) add("„Review Standard oder sehr ausführlich mit bis zu 100 Findings?“")
+            if (w.stufe == STUFE_REVIEW) add("„Code-Review nach Commit und Push, vor Bau und Installation: Nein, Standard oder maximal mit bis zu 50 Befunden?“")
+            if (w.stufe == STUFE_REVIEW_UMFANG) add("„Review Standard oder maximal mit bis zu 50 Befunden?“")
             if (jarvis && w.vorTablet.isEmpty()) add("„Soll die fertige Version zusätzlich aufs Tablet? Ja oder Nein?“")
         }
         val werte = buildList {
@@ -1071,7 +1071,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 STUFE_CLI -> if (alt.modell == ProgrammiererVorlage.MODELL_NEON) "Frank hat schon Gemini 4 Neon gewählt; es läuft nur im Antigravity CLI, im Chat steht der Knopf „Antigravity CLI“."
                     else "Frank hat schon Sol 6.2 gewählt; im Chat stehen die Knöpfe „Codex CLI“ und „OpenCode CLI“."
                 STUFE_REVIEW -> "Frank hat schon ${modellName(alt.modell, alt.cli)} gewählt; im Chat stehen die Knöpfe „Ja“ und „Nein“ zum Review."
-                STUFE_REVIEW_UMFANG -> "Frank will ein Review; im Chat stehen die Knöpfe „Standard“ und „Sehr ausführlich“ (bis 100 Findings)."
+                STUFE_REVIEW_UMFANG -> "Frank will ein Review; im Chat stehen die Knöpfe „Standard“ und „Maximal“ (bis 50 Befunde)."
                 STUFE_TABLET -> "Das Review ist gewählt; im Chat stehen die Knöpfe „Ja“ und „Nein“ zum Tablet."
                 else -> "Im Chat stehen schon die Knöpfe „Opus 5.6“, „Sol 6.2“, „Kimi K3.1 Pro“ und „Gemini 4 Neon“."
             } + " Frag NICHT noch einmal nach dem Modell; der Tipp startet den Auftrag in der neuen Fassung. $KARTE_FRAGT")
@@ -1110,7 +1110,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 ". $KARTE_FRAGT Der Tipp startet den Auftrag (nach dem Review gegebenenfalls noch die Tablet-Frage); starte nichts selbst.")
         }
         if (w.cli == CLI_ANTIGRAVITY) {
-            if (ausChatGpt || gespraech.isEmpty()) return Ergebnis("Noch nichts gestartet: Frag Frank kurz: „Review: Ja oder Nein?“, bei Ja danach: „Standard oder sehr ausführlich mit bis zu 100 Findings?“ " +
+            if (ausChatGpt || gespraech.isEmpty()) return Ergebnis("Noch nichts gestartet: Frag Frank kurz: „Review: Ja oder Nein?“, bei Ja danach: „Standard oder maximal mit bis zu 50 Befunden?“ " +
                 "Rufe programmieren danach mit demselben Auftrag, modell=$festName und cli=antigravity erneut auf: bei Nein review=false, bei Ja review=true und review_umfang=$REVIEW_STANDARD bzw. $REVIEW_SEHR_AUSFUEHRLICH.")
             // Zweiter Aufruf derselben Runde: keine zweite Karte, die offene übernimmt den neu gefassten Auftrag.
             offeneWahlen.entries.firstOrNull { it.value.gespraech == gespraech && w.runde.isNotEmpty() && it.value.runde == w.runde &&
@@ -1195,7 +1195,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         STUFE_CLI -> if (w.modell == ProgrammiererVorlage.MODELL_NEON)
             "Programmierauftrag${fuer(w.app)}: Gemini 4 Neon läuft im Antigravity CLI." to listOf(CLI_ANTIGRAVITY to "Antigravity CLI")
             else "Programmierauftrag${fuer(w.app)}: Sol 6.2 mit Codex CLI oder OpenCode CLI?" to listOf(CLI_CODEX to "Codex CLI", CLI_OPENCODE to "OpenCode CLI")
-        STUFE_REVIEW_UMFANG -> "Programmierauftrag${fuer(w.app)}: Review Standard oder sehr ausführlich mit bis zu 100 Findings?" to listOf(REVIEW_STANDARD to "Standard", REVIEW_SEHR_AUSFUEHRLICH to "Sehr ausführlich")
+        STUFE_REVIEW_UMFANG -> "Programmierauftrag${fuer(w.app)}: Review Standard oder maximal mit bis zu 50 Befunden?" to listOf(REVIEW_STANDARD to "Standard", REVIEW_SEHR_AUSFUEHRLICH to "Maximal")
         STUFE_REVIEW -> "Programmierauftrag${fuer(w.app)}: " + (if (w.cli == CLI_ANTIGRAVITY) "Review: Ja oder Nein?"
             else "Soll ${ProgrammiererVorlage.katalogName(w.modell) ?: w.modell.takeIf { w.gewaehlt.isNotEmpty() } ?: "Codex"} nach Commit und Push ein Review machen, bevor die App gebaut und installiert wird?") to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
         STUFE_TABLET -> "Programmierauftrag${fuer(w.app)}: Soll die fertige Version zusätzlich aufs Tablet?" to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
@@ -2825,7 +2825,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // Eine freie Rückfrage trägt die ganze letzte Nachricht der Sitzung: Die eigentliche Frage steht an ihrem Ende.
         val frageText = if (frage.optBoolean("frei")) kurz.lines().map { it.trim() }.filter { it.isNotEmpty() }.takeLast(2).joinToString(" ").takeLast(300)
             else kurz.take(300)
-        // „bis 100 Befunde“ gehört zur Antwortmöglichkeit „Ja, sehr ausführlich“ der Review-Frage, nicht zu einer Frage nach Befunden.
+        // „bis 50 Befunde“ gehört zur Antwortmöglichkeit „Ja, maximales Review“ der Review-Frage, nicht zu einer Frage nach Befunden.
         val ohneUmfang = frageText.replace(Regex("(?i)(?:bis(?:\\s+zu)?|max\\.?|maximal|höchstens)\\s+\\d+\\s+befund\\w*"), "")
         val review = Regex("(?i)code[- ]?review").containsMatchIn(ohneUmfang) && !Regex("(?i)\\b(?:befund|beheb|fix)").containsMatchIn(ohneUmfang)
         // Ein kurzer fester Satz gleich beim Eintreffen (= Beginn des Countdowns), nach dem kurzen Ton der Benachrichtigung;

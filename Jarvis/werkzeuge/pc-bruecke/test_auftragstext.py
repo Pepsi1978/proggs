@@ -42,7 +42,7 @@ class AuftragstextTest(unittest.TestCase):
         basis = {"app": "X", "auftrag": "a", "modell": "katalog", "cli": "antigravity", "slug": "s", "anbieter": "google"}
         self.assertIn("REVIEW: Nein (", auftragstext({**basis, "review": False}))
         self.assertIn("REVIEW: Ja, Standard (", auftragstext({**basis, "review": True, "review_umfang": "standard"}))
-        self.assertIn("REVIEW: Ja, sehr ausführlich (", auftragstext({**basis, "review": True, "review_umfang": "sehr_ausfuehrlich"}))
+        self.assertIn("REVIEW: Ja, maximal (", auftragstext({**basis, "review": True, "review_umfang": "sehr_ausfuehrlich"}))
         self.assertIn("Umfang nicht übermittelt", auftragstext({**basis, "review": True}))
 
     def test_vorabfrage_sechs_kombinationen(self):
@@ -51,7 +51,7 @@ class AuftragstextTest(unittest.TestCase):
         for cli in ("codex", "kimi", "antigravity"):
             basis = {"app": "Jarvis", "auftrag": "a", "modell": "katalog", "cli": cli, "slug": "s", "anbieter": "x"}
             for review, umfang, erwartet in ((False, None, "REVIEW: Nein ("), (True, "standard", "REVIEW: Ja, Standard ("),
-                                             (True, "sehr_ausfuehrlich", "REVIEW: Ja, sehr ausführlich (")):
+                                             (True, "sehr_ausfuehrlich", "REVIEW: Ja, maximal (")):
                 for tablet in (True, False):
                     with self.subTest(cli=cli, review=erwartet, tablet=tablet):
                         text = auftragstext({**basis, "review": review, "review_umfang": umfang, "tablet": tablet})

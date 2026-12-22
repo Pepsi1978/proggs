@@ -65,12 +65,14 @@ object ProgrammiererVorlage {
     private val REVIEW_ZUSATZ = linkedMapOf(
         REVIEW_NEIN to ", ohne Code-Review",
         REVIEW_STANDARD to ", mit Code-Review Standard",
-        REVIEW_SEHR_AUSFUEHRLICH to ", mit sehr ausführlichem Code-Review (bis 100 Findings)",
+        REVIEW_SEHR_AUSFUEHRLICH to ", mit maximalem Code-Review (bis 50 Befunde)",
     )
+    /** Gespeicherte Einstiege bis 1.8.1156 gelten weiter. */
+    private const val REVIEW_ZUSATZ_ALT = ", mit sehr ausführlichem Code-Review (bis 100 Findings)"
     const val REVIEW_FRAGE = "Soll nach der Programmierung ein Code-Review durchgeführt werden?"
-    const val REVIEW_UMFANG_FRAGE = "Wie ausführlich? Sehr ausführlich = bis zu 100 Findings."
+    const val REVIEW_UMFANG_FRAGE = "Wie ausführlich? Maximal = bis zu 50 Befunde."
     val REVIEW_OPTIONEN = listOf("ja" to "Ja", REVIEW_NEIN to "Nein")
-    val REVIEW_UMFANG_OPTIONEN = listOf(REVIEW_STANDARD to "Standard", REVIEW_SEHR_AUSFUEHRLICH to "Sehr ausführlich")
+    val REVIEW_UMFANG_OPTIONEN = listOf(REVIEW_STANDARD to "Standard", REVIEW_SEHR_AUSFUEHRLICH to "Maximal")
 
     /** Fragt der Programmierbutton nach Modell und CLI noch das Review? Nur im Antigravity CLI (die Sitzung kann nicht selbst fragen). */
     fun reviewVorwahl(cli: String): Boolean = OpenLauncherKatalog.cliAus(cli) == "antigravity" || cli == "antigravity"
@@ -79,7 +81,8 @@ object ProgrammiererVorlage {
 
     /** Einstieg je Modell und gewähltem CLI → (Modell, CLI); bei Antigravity auch je Review-Wahl. */
     private val REVIEW_EINSTIEGE: Map<String, Triple<String, String, String>> =
-        KNOPF_MODELLE.flatMap { k -> k.clis.filter { reviewVorwahl(it) }.flatMap { c -> REVIEW_ZUSATZ.keys.map { r -> mitReview(cliEinstieg(k, c), r) to Triple(k.wert, c, r) } } }.toMap()
+        KNOPF_MODELLE.flatMap { k -> k.clis.filter { reviewVorwahl(it) }.flatMap { c -> REVIEW_ZUSATZ.keys.map { r -> mitReview(cliEinstieg(k, c), r) to Triple(k.wert, c, r) } +
+            (cliEinstieg(k, c).removeSuffix(":") + REVIEW_ZUSATZ_ALT + ":" to Triple(k.wert, c, REVIEW_SEHR_AUSFUEHRLICH)) } }.toMap()
     private val CLI_EINSTIEGE: Map<String, Pair<String, String>> =
         KNOPF_MODELLE.flatMap { k -> k.clis.map { cliEinstieg(k, it) to (k.wert to it) } }.toMap() +
             REVIEW_EINSTIEGE.mapValues { (_, t) -> t.first to t.second } +
@@ -91,7 +94,7 @@ object ProgrammiererVorlage {
 
     /** Die im Einstieg per Knopf gewählte Review-Wahl (nein, standard, sehr_ausfuehrlich); null ohne. */
     fun review(text: String): String? = vorspannIn(text)?.let { v ->
-        REVIEW_EINSTIEGE[v]?.third ?: FREI.find(v)?.groupValues?.get(8)?.let { z -> REVIEW_ZUSATZ.entries.firstOrNull { it.value == z }?.key }
+        REVIEW_EINSTIEGE[v]?.third ?: FREI.find(v)?.groupValues?.get(8)?.let { z -> REVIEW_ZUSATZ.entries.firstOrNull { it.value == z }?.key ?: REVIEW_SEHR_AUSFUEHRLICH.takeIf { z == REVIEW_ZUSATZ_ALT } }
     }
 
     /** Der Einstieg zum Knopf [modell] mit gewähltem [cli]. */

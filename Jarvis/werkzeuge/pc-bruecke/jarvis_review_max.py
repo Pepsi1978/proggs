@@ -1,62 +1,52 @@
 """
-Zusatzvorgaben für das sehr gründliche Code-Review (Franks Vorgabe vom 01.12.2026, Auftrag SAX7L, Nachtrag N7F895).
+Befehlszeilen für das Code-Review nach Franks Auswahl in Jarvis (Handy oder Tablet, beide über denselben Relay-Weg /geraet/antwort ->
+/pc/antwort). jarvis_hook.antwort_aus_jarvis hängt sie an seine Antwort an. Franks Vorgabe vom 22.12.2026: kurz, ohne Beispiele, denn die
+lenken die Suche; wortgleich in der Profilregel „Abschlussrunde vor Bau und Installation“ (Antwort am Rechner).
 
-Wählt Frank nach einem Programmierauftrag in Jarvis (Handy oder Tablet, beide über denselben Relay-Weg /geraet/antwort ->
-/pc/antwort) bei der Review-Frage „Ja, sehr ausführlich (bis 100 Befunde)“, ergänzt jarvis_hook.antwort_aus_jarvis die Antwort
-um review_max_antwort(): Die Sitzung startet wie bisher selbst /code-review, mit der Review-Stufe max (Effort des Reviews; die
-Sitzung bleibt auf ihrem Effort) und --max-findings 100, dazu als Argument die Vorgaben unten. Befundzahl und Fixes laufen wie
-bisher über die Sitzung.
-
-Standard (Franks Vorgabe vom 22.12.2026): „Ja, Standard“ bekommt über review_standard_antwort() genau zwei Agenten mit Effort high:
-/code-review high --max-findings 20 mit Zusatz Logikfehler, danach einen frischen Agenten für Gegenprüfung und Lückensuche.
+„Ja, Standard“: /code-review high --max-findings 20, danach ein frischer Agent für Gegenprüfung und Lückensuche.
+„Ja, maximales Review (bis 50 Befunde)“, früher „Ja, sehr ausführlich (bis 100 Befunde)“: /code-review max --max-findings 50, die
+Suche ohne Agentengrenze, die Gegenprüfung gebündelt (sonst startet jeder Verdacht einen eigenen Agenten, bis etwa 56). Beide Namen gelten weiter, intern heißt die Wahl „sehr_ausfuehrlich“.
 """
 import re
 
-MAX_BEFUNDE = 100
+PRUEFUNG = ("Alle Fehlerarten prüfen und zusätzlich ausdrücklich Logikfehler. Prüfbereich: alle Änderungen dieser Aufgabe und ihre Auswirkungen "
+            "auf bestehenden Code.")
 
-VORGABEN = ("sehr gründliches, ausführliches Code-Review, alles gründlich durchdenken. Vollständiges normales Code-Review aller "
-            "Fehlerarten (Code- und Korrektheitsfehler, Abstürze, Nebenläufigkeit, Sicherheit, Datenverlust, Ressourcen, falsche "
-            "API-Nutzung, Verstöße gegen CLAUDE.md und AGENTS.md) und ZUSÄTZLICH ausdrücklich Logikfehler: fachliche Logik, "
-            "Zustandsübergänge, Randfälle und Fehlerpfade. Prüfbereich: alle Commits dieses Programmierauftrags <HASHES>, "
-            "Schwerpunkt auf dem letzten Commit. Über den reinen Diff hinaus: bestehenden Code und frühere Commits einbeziehen, "
-            "soweit sie für das Verhalten der betroffenen Bereiche, ihre Abhängigkeiten oder mögliche Regressionen relevant sind. "
-            f"Höchstens {MAX_BEFUNDE} Befunde insgesamt, eine Obergrenze, kein Soll: nur konkrete, nachvollziehbare Befunde, nach "
-            "Schweregrad priorisiert, ohne Dopplungen. Pro Befund Fundstelle (Datei:Zeile), konkrete Auswirkung und nachvollziehbare "
-            "Begründung.")
+MAX_BEFUNDE = 50
+
+MAX_GEGENPRUEFUNG = "Die Gegenprüfung auf 2 Agenten bündeln, nie ein eigener Agent je Verdacht."
 
 
 def ist_sehr_ausfuehrlich(antwort: str) -> bool:
-    """Franks Auswahl „Ja, sehr ausführlich (bis 100 Befunde)“ oder dasselbe frei gesprochen; nie Nein oder Standard."""
+    """Franks Auswahl „Ja, maximales Review“ (früher „sehr ausführlich“) oder dasselbe frei gesprochen; nie Nein oder Standard."""
     a = str(antwort or "").strip()
     # Von Jarvis selbst entschieden (Frank hat nicht gewählt) zählt nicht als Franks Auswahl.
     if not a or re.match(r"(?i)^(?:nein|no)\b", a) or re.search(r"(?i)standard|von jarvis|keine antwort", a):
         return False
-    return bool(re.search(r"(?i)ausf(?:ü|ue)hrlich|gr(?:ü|ue)ndlich|\b100\b|hundert|\bmax\b", a))
+    if re.search(r"(?i)\b(?:kein\w*|nicht)\s+(?:(?:so|sehr|das|ein)\s+)*(?:ausf|gr(?:ü|ue)nd|max)", a):
+        return False
+    # „maximal 5 Befunde“ ist eine Obergrenze, nicht die Stufe.
+    return bool(re.search(r"(?i)ausf(?:ü|ue)hrlich|gr(?:ü|ue)ndlich|\b100\b|hundert|\bmax(?:imal(?:e[mnrs]?)?)?\b(?!\.?\s*\d)", a))
 
 
 def review_max_antwort(antwort: str, fremde_cli: str = "") -> str:
-    """Franks Antwort plus die Anweisung, das gewohnte /code-review mit Stufe max und den Zusatzvorgaben zu starten.
-    Weicht seine Antwort vom Optionstext ab (Freitext, etwa ein Schwerpunkt), steht sie zusätzlich in den Vorgaben."""
-    standard = re.fullmatch(r"(?i)ja,?\s*sehr ausführlich(?:\s*\(bis 100 befunde\))?", antwort.strip())
-    zusatz = "" if standard else f" Franks Zusatz: „{antwort.strip()[:500]}“."
-    # Der Prüfbereich gilt statt „nur die in dieser Sitzung geänderten Stellen“ aus Profilregel 22.
-    bereich = "(der Prüfbereich unten ersetzt für dieses Review „nur die in dieser Sitzung geänderten Stellen“ aus Profilregel 22) "
-    abschluss = (" Danach wie bisher Befundzahl melden, die Befunde beheben, Version, Commit, Push; erst danach genau einmal bauen und "
+    """Franks Antwort plus die Anweisung für das maximale Review. Weicht seine Antwort vom Optionstext ab (Freitext, etwa ein
+    Schwerpunkt), steht sie zusätzlich in den Argumenten."""
+    schlicht = re.fullmatch(r"(?i)ja,?\s*(?:sehr ausführlich|maximal(?:es review)?)(?:\s*\(bis (?:50|100) befunde\))?", antwort.strip())
+    zusatz = "" if schlicht else f" Franks Zusatz: „{antwort.strip()[:500]}“."
+    abschluss = (" Danach Befundzahl melden, die Befunde beheben, Version, Commit, Push; erst danach genau einmal bauen und "
                  "installieren (ohne erneute Review- oder Tablet-Frage).")
     if fremde_cli:
         # OpenCode und andere CLIs haben kein /code-review und keine Review-Stufe max: nie still niedriger, sondern melden.
         return (f"{antwort} → In dieser CLI ({fremde_cli}) gibt es /code-review mit Stufe max nicht. Melde Frank das zuerst klar "
-                "(Effort Max für das Review hier nicht verfügbar), dann führe selbst eine sehr gründliche Prüfung durch "
-                f"{bereich}mit diesen Vorgaben: {VORGABEN}{zusatz} (<HASHES> = die Commit-Hashes dieses Auftrags).{abschluss}")
-    return (f"{antwort} → Starte jetzt hier in der Sitzung wie gewohnt den Skill /code-review {bereich}mit genau diesen Argumenten: "
-            f"max --max-findings {MAX_BEFUNDE} {VORGABEN}{zusatz} (<HASHES> durch die Commit-Hashes dieses Auftrags ersetzen). "
-            "Die Stufe max ist der Effort des Reviews; die Sitzung selbst bleibt auf ihrem Effort." + abschluss)
+                "(Effort Max für das Review hier nicht verfügbar), dann prüfe selbst sehr gründlich die Commits dieses Auftrags, höchstens "
+                f"{MAX_BEFUNDE} Befunde: {PRUEFUNG} {MAX_GEGENPRUEFUNG}{zusatz}{abschluss}")
+    return (f"{antwort} → Starte jetzt hier in der Sitzung den Skill /code-review mit genau diesen Argumenten: "
+            f"max --max-findings {MAX_BEFUNDE} <HASHES> {PRUEFUNG} {MAX_GEGENPRUEFUNG}{zusatz} (<HASHES> durch die Commit-Hashes dieses Auftrags "
+            "ersetzen)." + abschluss)
 
 
 STANDARD_BEFUNDE = 20
-
-STANDARD_ZUSATZ = ("Zusätzlich zum normalen Review ausdrücklich Logikfehler prüfen: fachliche Logik, Zustandsübergänge, Randfälle, Fehlerpfade. "
-                   "Nur diese Commits prüfen, je Befund Fundstelle (Datei:Zeile), Auswirkung und Begründung.")
 
 GEGENPRUEFUNG = ("Er bekommt die Commit-Hashes und alle Befunde, ändert nichts und startet keine weiteren Agenten. Zuerst versucht er, jeden Befund "
                  "am Code zu widerlegen, und urteilt je Befund „bestätigt“, „möglich“ oder „widerlegt“ mit der entscheidenden Codezeile. Danach liest er "
@@ -91,10 +81,10 @@ def review_standard_antwort(antwort: str, fremde_cli: str = "") -> str:
     zusatz = "" if schlicht else f" Franks Zusatz (geht vor): „{antwort.strip()[:500]}“."
     if fremde_cli:
         erster = (f"In dieser CLI ({fremde_cli}) gibt es /code-review nicht: Prüfe die Commits dieses Auftrags selbst gründlich, höchstens "
-                  f"{STANDARD_BEFUNDE} Befunde. {STANDARD_ZUSATZ}{zusatz}")
+                  f"{STANDARD_BEFUNDE} Befunde. {PRUEFUNG}{zusatz}")
         zweiter = "ein frischer Unteragent (gibt es keinen, ein eigener zweiter Durchgang)"
     else:
-        erster = (f"Starte den Skill /code-review mit genau diesen Argumenten: high --max-findings {STANDARD_BEFUNDE} <HASHES> {STANDARD_ZUSATZ}{zusatz} "
+        erster = (f"Starte den Skill /code-review mit genau diesen Argumenten: high --max-findings {STANDARD_BEFUNDE} <HASHES> {PRUEFUNG}{zusatz} "
                   "(<HASHES> durch die Commit-Hashes dieses Auftrags ersetzen)")
         zweiter = "genau EIN frischer Agent über das Agent-Werkzeug (general-purpose, effort high)"
     return (f"{antwort} → Standard-Review mit genau zwei Agenten, am Ende höchstens {STANDARD_BEFUNDE} Befunde: die schwersten, "

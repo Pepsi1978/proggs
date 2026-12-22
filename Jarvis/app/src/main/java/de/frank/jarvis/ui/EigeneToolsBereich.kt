@@ -109,7 +109,7 @@ fun EigeneToolsBereich(vm: AppViewModel) {
         ZahlChips(listOf(1, 2, 3), e.helferParallel) { e.helferParallel = it }
         Unterzeile("Werkzeugbauten je Tag höchstens")
         ZahlChips(listOf(3, 10, 30), e.helferProTag) { e.helferProTag = it }
-        Text("Der Programmierer ist Claude Opus 5.6 über die vorhandenen Wege. Jeder neue Helfer wird automatisch getestet und gründlich geprüft (höchstens 100 Befunde). Kosten, neue Konten und zusätzliche Zugriffe brauchen immer deine Freigabe; Schweigen ersetzt sie nie.",
+        Text("Der Programmierer ist Claude Opus 5.6 über die vorhandenen Wege. Jeder neue Helfer wird automatisch getestet und gründlich geprüft (höchstens 50 Befunde). Kosten, neue Konten und zusätzliche Zugriffe brauchen immer deine Freigabe; Schweigen ersetzt sie nie.",
             color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
     }
 }

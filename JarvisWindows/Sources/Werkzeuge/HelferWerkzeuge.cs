@@ -118,10 +118,10 @@ public static class HelferWerkzeuge
             Ziel: {{{faehigkeit}}}
             Franks ursprüngliche Aufgabe, für die er gebraucht wird: {{{aufgabe}}}
             Ort: {{{AppInfo.Geraet}}} (dieser Windows-PC). Quellstand nach JarvisHelfer/<kennung>/, committen und pushen.
-            Vorgehen: kleinste tragfähige Lösung, praktische Tests für Normal- und Fehlerfälle im Steckbrief, danach gründliches Review mit /code-review max --max-findings 100, kritische Befunde beheben.
+            Vorgehen: kleinste tragfähige Lösung, praktische Tests für Normal- und Fehlerfälle im Steckbrief, danach maximales Review mit /code-review max --max-findings 50 (alle Fehlerarten und zusätzlich ausdrücklich Logikfehler; die Gegenprüfung auf 2 Agenten bündeln, nie ein eigener Agent je Verdacht), kritische Befunde beheben.
             Recherche nur bei echten Lücken; dabei bevorzugt {{{modell}}} mit Effort {{{effort}}}, keine kleinen Modelle, höchstens sieben parallele Unteragenten.
             Abschluss: Paket nach {{{eingang}}}\<kennung>\ kopieren (helfer.json, Programmdatei) und zuletzt registrierung.json dazu: {"bau_schluessel":"{{{schluessel}}}","review":{"befunde":n,"kritisch_offen":0,"zusammenfassung":"..."}}. Jarvis prüft es dann selbst.
-            Nichts anlegen, das Kosten, neue Konten, Veröffentlichungen oder zusätzliche Rechte ohne Franks Ja bedeutet. REVIEW: ja, sehr ausführlich.
+            Nichts anlegen, das Kosten, neue Konten, Veröffentlichungen oder zusätzliche Rechte ohne Franks Ja bedeutet. REVIEW: ja, maximal.
             """;
     }
 

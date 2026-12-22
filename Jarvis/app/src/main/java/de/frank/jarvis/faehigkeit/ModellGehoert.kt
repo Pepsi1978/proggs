@@ -68,7 +68,7 @@ object ModellGehoert {
                     "ja", "jo", "jawohl", "gerne", "gern", "mit" -> "ja"
                     "nein", "nee", "ne", "kein", "keins", "keines", "keinen", "ohne", "nicht" -> "nein"
                     "standard", "normal" -> "standard"
-                    "ausführlich", "ausführliches", "gründlich", "100", "hundert" -> "sehr_ausfuehrlich"
+                    "ausführlich", "ausführliches", "gründlich", "maximal", "maximales", "maximale", "max", "50", "fünfzig", "100", "hundert" -> "sehr_ausfuehrlich"
                     else -> null
                 }
                 // Tablet-Frage der Vorabfrage (nur Jarvis, CLIs ohne Rückfrageweg): nur ein klares Ja oder Nein.
@@ -79,7 +79,7 @@ object ModellGehoert {
                 }
                 "review_umfang" -> when (w) {
                     "standard", "normal", "normales" -> "standard"
-                    "ausführlich", "ausführliches", "gründlich", "100", "hundert", "sehr" -> "sehr_ausfuehrlich"
+                    "ausführlich", "ausführliches", "gründlich", "maximal", "maximales", "maximale", "max", "50", "fünfzig", "100", "hundert", "sehr" -> "sehr_ausfuehrlich"
                     else -> null
                 }
                 else -> wortModell(w)
@@ -98,7 +98,7 @@ object ModellGehoert {
         if (unbekannt > 0) return if (unbekannt == 1 && treffer.isEmpty()) zahlModell(t).orEmpty() else ""
         if (stufe == "tablet" && treffer.size > 1) return ""
         if (stufe == "review") {
-            // „Ja, sehr ausführlich“: der Umfang zählt; „Ja“ und „Nein“ zugleich ist keine Antwort.
+            // „Ja, maximal“: der Umfang zählt; „Ja“ und „Nein“ zugleich ist keine Antwort.
             treffer.remove("ja").let { if (it && treffer.isEmpty()) treffer += "ja" }
             if ("nein" in treffer && treffer.size > 1) return ""
         }

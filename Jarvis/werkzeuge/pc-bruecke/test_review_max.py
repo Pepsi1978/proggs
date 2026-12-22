@@ -1,6 +1,6 @@
 """Nachweis (SAX7L, N7F895): Franks Auswahl „Ja, sehr ausführlich“ aus Jarvis (Handy und Tablet antworten beide über
 /geraet/antwort -> /pc/antwort, ohne Gerätezweig) kommt in der Sitzung als Anweisung an, das gewohnte /code-review mit Stufe max,
---max-findings 100 und allen Zusatzvorgaben zu starten; „Ja, Standard“ als Anweisung für zwei Agenten (high, 20 Befunde); Nein bleibt unverändert."""
+--max-findings 50 und allen Zusatzvorgaben zu starten; „Ja, Standard“ als Anweisung für zwei Agenten (high, 20 Befunde); Nein bleibt unverändert."""
 import os
 import sys
 import unittest
@@ -14,7 +14,7 @@ TABLET = "Soll Jarvis auch auf dem Tablet installiert werden?"
 REVIEW = "Zusätzliches Code-Review?"
 FRAGEN = [{"question": TABLET, "header": "Tablet", "options": [{"label": "Ja"}, {"label": "Nein"}]},
           {"question": REVIEW, "header": "Review", "options": [{"label": "Nein"}, {"label": "Ja, Standard"},
-                                                                {"label": "Ja, sehr ausführlich (bis 100 Befunde)"}]}]
+                                                                {"label": "Ja, maximales Review (bis 50 Befunde)"}]}]
 
 
 class ReviewMax(unittest.TestCase):
@@ -22,20 +22,24 @@ class ReviewMax(unittest.TestCase):
         return jarvis_hook.antwort_aus_jarvis({"antworten": {TABLET: tablet, REVIEW: review}}, FRAGEN)
 
     def test_sehr_ausfuehrlich_startet_code_review_max_mit_vorgaben(self):
-        a = self.antwort("Ja, sehr ausführlich (bis 100 Befunde)")[REVIEW]
-        self.assertTrue(a.startswith("Ja, sehr ausführlich (bis 100 Befunde) → "))
-        self.assertIn("mit genau diesen Argumenten: max --max-findings 100 ", a)
+        a = self.antwort("Ja, maximales Review (bis 50 Befunde)")[REVIEW]
+        self.assertTrue(a.startswith("Ja, maximales Review (bis 50 Befunde) → "))
+        self.assertIn("mit genau diesen Argumenten: max --max-findings 50 ", a)
         self.assertIn("den Skill /code-review", a)
-        for teil in ("alles gründlich durchdenken", "aller Fehlerarten", "ZUSÄTZLICH ausdrücklich Logikfehler", "Zustandsübergänge",
-                     "Randfälle", "Fehlerpfade", "Schwerpunkt auf dem letzten Commit", "frühere Commits", "Obergrenze, kein Soll",
-                     "ohne Dopplungen", "Schweregrad", "Fundstelle", "Auswirkung", "Begründung", "Sitzung selbst bleibt", "Profilregel 22"):
-            self.assertIn(teil, a)
+        self.assertIn("max --max-findings 50 <HASHES> Alle Fehlerarten prüfen und zusätzlich ausdrücklich Logikfehler. Prüfbereich: ", a)
+        self.assertIn("Die Gegenprüfung auf 2 Agenten bündeln", a)
+        self.assertNotIn("10 Agenten", a)
+        # Der alte Knopftext aus einer noch laufenden Sitzung gilt weiter.
+        self.assertIn("max --max-findings 50", self.antwort("Ja, sehr ausführlich (bis 100 Befunde)")[REVIEW])
+        self.assertNotIn("Franks Zusatz", self.antwort("Ja, sehr ausführlich (bis 100 Befunde)")[REVIEW])
+        self.assertFalse(rm.ist_sehr_ausfuehrlich("Ja, aber maximal 5 Befunde"))
+        self.assertFalse(rm.ist_sehr_ausfuehrlich("Ja, aber nicht so ausführlich"))
         self.assertNotIn("Franks Zusatz", a)
 
     def test_andere_optionen_unveraendert(self):
         self.assertEqual(self.antwort("Nein")[REVIEW], "Nein")
         self.assertEqual(self.antwort("Ja", tablet="Ja")[TABLET], "Ja")
-        self.assertEqual(self.antwort("Ja, sehr ausführlich (bis 100 Befunde)")[TABLET][:4], "Nein")
+        self.assertEqual(self.antwort("Ja, maximales Review (bis 50 Befunde)")[TABLET][:4], "Nein")
 
     def test_standard_zwei_agenten_high_20_befunde(self):
         a = self.antwort("Ja, Standard")[REVIEW]
@@ -43,7 +47,7 @@ class ReviewMax(unittest.TestCase):
                      "widerlegen", "übersehenen Fehlern"):
             self.assertIn(teil, a)
         self.assertNotIn("Franks Zusatz", a)
-        self.assertNotIn("max --max-findings 100", a)
+        self.assertNotIn("max --max-findings 50", a)
         self.assertIn("Franks Zusatz (geht vor): „Ja, Standard, nur Datei X“", self.antwort("Ja, Standard, nur Datei X")[REVIEW])
         self.assertIn("gibt es /code-review nicht", rm.review_standard_antwort("Ja, Standard", "opencode"))
         self.assertFalse(rm.ist_standard("Ja, Standard (von Jarvis entschieden)"))
@@ -60,15 +64,15 @@ class ReviewMax(unittest.TestCase):
 
     def test_sprache_und_freitext(self):
         a = jarvis_hook.antwort_aus_jarvis({"text": "ja, sehr gründlich, vor allem Datei X"}, FRAGEN)
-        self.assertIn("max --max-findings 100", a[REVIEW])
+        self.assertIn("max --max-findings 50", a[REVIEW])
         self.assertIn("Franks Zusatz: „ja, sehr gründlich, vor allem Datei X“", a[REVIEW])
         self.assertNotIn("max --max-findings", a[TABLET])
 
     def test_opencode_meldet_fehlendes_max(self):
-        a = rm.review_max_antwort("Ja, sehr ausführlich (bis 100 Befunde)", "opencode")
+        a = rm.review_max_antwort("Ja, maximales Review (bis 50 Befunde)", "opencode")
         self.assertIn("Effort Max für das Review hier nicht verfügbar", a)
         self.assertNotIn("Starte jetzt hier in der Sitzung wie gewohnt den Skill", a)
-        self.assertIn("ZUSÄTZLICH ausdrücklich Logikfehler", a)
+        self.assertIn("zusätzlich ausdrücklich Logikfehler", a)
 
     def test_ohne_franks_auswahl_kein_max(self):
         antworten = jarvis_hook.ohne_antwort({"questions": FRAGEN}, FRAGEN, "abgelaufen")["hookSpecificOutput"]["updatedInput"]["answers"]
