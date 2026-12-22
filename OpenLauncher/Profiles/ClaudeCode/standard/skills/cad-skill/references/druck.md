@@ -45,6 +45,7 @@ Gibt es für die gewählte Höhe kein Druckprofil der eingebauten Düse, nimm di
 - Außenhaut (Wände, Ober- und Unterseiten) in der gewählten feinen Schichthöhe, für eine schöne Optik.
 - Füllung innen über mehrere Schichten kombiniert, so dick wie die Düse erlaubt: `automatic_infill_combination = 1`, `infill_every_layers` = Düsendurchmesser (höchstens `max_layer_height` des Druckers) geteilt durch die Schichthöhe, abgerundet, und `automatic_infill_combination_max_layer_height` = genau diese Dicke in mm. Bei 0,10 mm und 0,4-mm-Düse sind das 3 Schichten, 0,30 mm dick (Grenze des CORE One). Mit dem Werkswert „100%“ hätte PrusaSlicer 0,40 mm dicke Füllung gedruckt, über der Druckergrenze und mit schwacher Haftung.
 - Füllung 15 bis 100 %: darunter hebt der Code auf 15 %, eine Zahl ohne „%“ liest er wie PrusaSlicer als Anteil (0.3 = 30 %). Im Vasenmodus (`spiral_vase`) bleibt die Füllung unberührt, dort gibt es keine.
+- Bei 100 % wird jedes Muster außer `rectilinear`, `alignedrectilinear` und `concentric` zu `rectilinear`: PrusaSlicer lehnt gyroid massiv ab.
 - Schwache Muster (`lightning`, `hilbertcurve`, `archimedeanchords`, `octagramspiral`) werden zu `gyroid`; alle anderen bleiben, wie gewählt.
 - Bei 0,20 mm und mehr ist schon jede Schicht so dick, wie der CORE One zulässt (0,30 mm Grenze): Dann bleibt die Füllung einfach, die Kombination greift erst bei feineren Schichten.
 

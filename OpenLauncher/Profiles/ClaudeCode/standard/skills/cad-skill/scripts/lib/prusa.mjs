@@ -285,6 +285,8 @@ export function wandAnwenden(text, wand) {
 
 /** Kleinste erlaubte Füllung in Prozent (Franks feste Regel). */
 export const MIN_FUELLUNG = 15;
+/** Füllmuster, die PrusaSlicer bei 100 % zulässt; jedes andere (auch gyroid) lehnt es dort ab. */
+const MASSIV_MUSTER = new Set(["rectilinear", "alignedrectilinear", "concentric"]);
 /** Füllmuster, die innen kaum tragen; sie werden durch gyroid ersetzt. Alle anderen bleiben, wie gewählt. */
 const SCHWACHE_MUSTER = new Set(["lightning", "hilbertcurve", "archimedeanchords", "octagramspiral"]);
 
@@ -327,6 +329,7 @@ export function druckregelAnwenden(text) {
     const dichte = dichteProzent(werte.get("fill_density"));
     setzen.fill_density = `${Number.isFinite(dichte) ? Math.min(100, Math.max(MIN_FUELLUNG, Math.round(dichte * 100) / 100)) : MIN_FUELLUNG}%`;
     if (SCHWACHE_MUSTER.has(String(werte.get("fill_pattern") || ""))) setzen.fill_pattern = "gyroid";
+    if (setzen.fill_density === "100%" && !MASSIV_MUSTER.has(setzen.fill_pattern || String(werte.get("fill_pattern") || ""))) setzen.fill_pattern = "rectilinear";
   }
   const zeilen = text.split("\n");
   for (const [k, v] of Object.entries(setzen)) {

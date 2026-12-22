@@ -1872,6 +1872,23 @@
       "ruecknahme": "Tabellenzeile 19 in bugs/werkzeuge/git-parallele-sitzungen.md („setzt Konfliktmarken in die Dateien der anderen Sitzung“) entfernen",
       "kosten": "eine Tabellenzeile in einer Bedarfsdatei",
       "status": "aktiv"
+    },
+    {
+      "id": "M98",
+      "titel": "CAD Skill: massiver Druck mit gyroid von PrusaSlicer abgelehnt",
+      "datum": "2026-12-22T19:38",
+      "beleg": "Mac, Sitzung 0abd569c, 22.12.2026: auslegung.mjs gab 100 % gyroid vor, Probeschnitt scheiterte, 1 Prüfrunde doppelt",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/cad-skill/scripts/lib/prusa.mjs",
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/cad-skill/scripts/auslegung.mjs"
+      ],
+      "fehler_regex": "selected fill pattern is not supposed to work at 100% density",
+      "aufruf_regex": "cad-skill[\\s\\S]*(pruefen|seite)\\.mjs",
+      "werkzeug": "Bash|PowerShell",
+      "pruefung": "analyse.py: Fehler nachher 0",
+      "ruecknahme": "MASSIV_MUSTER in prusa.mjs und die Variable muster in auslegung.mjs entfernen",
+      "kosten": "kein Kontext",
+      "status": "aktiv"
     }
   ]
 }

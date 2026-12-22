@@ -208,7 +208,8 @@ if (durchbiegung) {
   zeile(`DURCHBIEGUNG: am Ende etwa ${text(Math.max(0.1, f))} mm unter ruhender Last (E-Modul etwa ${werkstoff.steif} MPa; unter Dauerlast mit den Monaten etwa das Doppelte)`);
   if (f > hebel / 50) warnungen.push(`Das Teil gibt unter Last sichtbar nach (${text(f)} mm auf ${text(hebel)} mm). Höhe in Lastrichtung vergrößern: Doppelte Höhe biegt sich nur noch ein Achtel so weit.`);
 }
-zeile(`FUELLUNG: ${fuellung} %, gyroid${fuellung >= 100 ? " (massiv)" : ""}`);
+const muster = fuellung >= 100 ? "rectilinear" : "gyroid"; // gyroid lehnt PrusaSlicer bei 100 % ab
+zeile(`FUELLUNG: ${fuellung} %, ${muster}${fuellung >= 100 ? " (massiv)" : ""}`);
 for (const w of warnungen) zeile(`WARNUNG: ${w}`);
-zeile(`AUFTRAG: ${JSON.stringify({ wand: { variante: empfehlung, mm }, einstellungen: { fill_density: `${fuellung}%`, fill_pattern: "gyroid" } })}`);
+zeile(`AUFTRAG: ${JSON.stringify({ wand: { variante: empfehlung, mm }, einstellungen: { fill_density: `${fuellung}%`, fill_pattern: muster } })}`);
 console.log(zeilen.join("\n"));
