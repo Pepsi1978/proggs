@@ -58,7 +58,7 @@ export function wertePruefen(eigene, vorhanden, k) {
     const erlaubt = k[name]?.werte;
     if (erlaubt?.length > 1 && erlaubt.includes(alt)) {
       if (!erlaubt.includes(wert)) gruende.push(`${name} = ${wert}: erlaubt sind ${erlaubt.join(", ")}`);
-    } else if (ZAHL.test(alt) && !wert.split(",").every((w) => ZAHL.test(w))) gruende.push(`${name} = ${wert}: erwartet wird eine Zahl wie ${alt}`);
+    } else if (ZAHL.test(alt) && !ZAHL.test(wert)) gruende.push(`${name} = ${wert}: erwartet wird eine Zahl wie ${alt} (Punkt statt Komma, PrusaSlicer läse 2,5 als 2)`);
   }
   return gruende;
 }

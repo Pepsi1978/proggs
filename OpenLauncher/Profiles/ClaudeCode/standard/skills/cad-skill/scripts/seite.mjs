@@ -17,7 +17,7 @@ import { abgleichStarten, hatDruckerId } from "./lib/abgleich.mjs";
 import { jarvis, jarvisAdresse } from "./lib/jarvis.mjs";
 import { druckdatei, einstellungen } from "./lib/druckdatei.mjs";
 import { probeschnitt, zeitText } from "./lib/probe.mjs";
-import { auftragLesen, dateiStand, modellLaden, projektNetz, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
+import { auftragLesen, dateiStand, modellLaden, netzStand, projektNetz, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
 import { bettAus, dichteProzent, jsonLesen, jsonSchreiben, oeffnen, profileGemerkt, PROJEKTE, WAND_VARIANTEN, wandAus, wandMm } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
@@ -35,13 +35,17 @@ function zustandsDatei(ordner) {
   return path.join(ordner, ".seite.json");
 }
 
-/** Fassung des laufenden Helfers, null wenn keiner antwortet. */
+/** Fassung des laufenden Helfers dieses Projekts, null wenn keiner antwortet. */
 async function erreichbar(zustand) {
   if (!zustand?.port || !zustand?.token) return null;
+  // Fünf Sekunden: Rechnet der Helfer gerade ein großes Modell, antwortet er verzögert; ein zweiter Helfer wäre falsch.
+  const hole = (weg) => fetch(`http://127.0.0.1:${zustand.port}/${zustand.token}/${weg}`, { signal: AbortSignal.timeout(5000) });
   try {
-    const r = await fetch(`http://127.0.0.1:${zustand.port}/${zustand.token}/api/lebt`, { signal: AbortSignal.timeout(1500) });
-    // Helfer vor 2.0 kennen api/lebt nicht: Sie antworten mit 404, aber mit der eigenen JSON-Antwort.
-    return (await r.json())?.fassung || "alt";
+    const r = await hole("api/lebt");
+    if (r.ok) return (await r.json())?.fassung || "alt";
+    // Helfer vor 2.0 kennen api/lebt nicht, wohl aber api/stand. Der Helfer eines anderen Projekts am selben Port kennt unsere
+    // Kennung nicht und antwortet auf beides mit 404: Dann läuft hier keiner, und die gemerkte Prozessnummer darf niemand beenden.
+    return (await hole("api/stand")).ok ? "alt" : null;
   } catch {
     return null;
   }
@@ -151,7 +155,7 @@ function helfer() {
   let letzterZugriff = Date.now(); // irgendein Abruf, auch von einer Seite, die nur offen steht
   let letzteArbeit = Date.now(); // Frank sieht die Seite an und bedient sie: danach richtet sich, wie oft das Handy gefragt wird
   let bettCache = { kennung: "", bett: { x: 250, y: 220, z: 270, mitte: [125, 110] }, fehler: null, zeit: 0, druck: null };
-  let fernZaehler = 0; // zählt hoch, sobald Werte aus dem Handy übernommen wurden; die Seite lädt dann nach
+  let fernZaehler = Date.now(); // zählt hoch, sobald Werte aus dem Handy übernommen wurden; die Seite lädt dann nach. Beginnt je Start anders: Eine wieder verbundene Seite lädt immer nach
   let letzteAenderung = 0;
   let abgleichUhr = null;
   const abgleich = abgleichStarten({
@@ -211,15 +215,6 @@ function helfer() {
       req.on("error", fehler);
     });
 
-  /** Stand der Netzdateien im Projektordner: Ändert sich eine, lädt die Seite das Modell neu. */
-  const netzStand = () => {
-    try {
-      return fs.readdirSync(ordner).filter((n) => /\.(stl|obj)$/i.test(n)).sort().map((n) => `|${n}:${dateiStand(ordner, n)}`).join("");
-    } catch {
-      return "";
-    }
-  };
-
   const fotos = () => {
     try {
       return fs.readdirSync(path.join(ordner, "fotos")).filter((n) => /\.(png|jpe?g|webp|gif)$/i.test(n)).sort();
@@ -270,7 +265,7 @@ function helfer() {
     return {
       skillVersion: SKILL_VERSION,
       ordner,
-      modellStand: `${dateiStand(ordner, "modell.mjs")}${netzStand()}`,
+      modellStand: `${dateiStand(ordner, "modell.mjs")}${netzStand(ordner)}`,
       auftragStand: kennung,
       auftrag,
       druckBereit: vollstaendig && passt && !bettCache.fehler,
@@ -342,7 +337,7 @@ function helfer() {
    * haben und kurz Ruhe ist. Immer nur einer; ändert sich währenddessen etwas, folgt danach der nächste.
    */
   const schaetzung = { ergebnis: null, laeuft: false, kennung: "", gesehen: "", seit: 0 };
-  const schaetzKennung = () => `${dateiStand(ordner, "modell.mjs")}|${dateiStand(ordner, "werte.json")}|${dateiStand(ordner, "auftrag.json")}${netzStand()}`;
+  const schaetzKennung = () => `${dateiStand(ordner, "modell.mjs")}|${dateiStand(ordner, "werte.json")}|${dateiStand(ordner, "auftrag.json")}${netzStand(ordner)}`;
   const schaetzen = async () => {
     const auftrag = auftragLesen(ordner);
     if (schaetzung.laeuft || !auftrag.drucker || !auftrag.druckprofil || !auftrag.material) return;
@@ -360,6 +355,8 @@ function helfer() {
       }
     } catch (e) {
       schaetzung.ergebnis = { fehler: e.message.split("\n")[0] };
+      // Lag es an den Druckeinstellungen, lässt es sich auch außerhalb der Dateien beheben (Drucker in PrusaSlicer eingerichtet): in einer Minute noch einmal.
+      if (bettCache.fehler) Object.assign(schaetzung, { kennung: "", seit: Date.now() + 60000 });
       console.error(new Date().toISOString(), "Probeschnitt:", e.message);
     }
     schaetzung.laeuft = false;
@@ -369,7 +366,7 @@ function helfer() {
   /** Zeilen der Karte „Druck“ im Handy. */
   const druckAngaben = () => {
     const a = auftragLesen(ordner), d = bettCache.kennung === dateiStand(ordner, "auftrag.json") ? bettCache.druck : null, w = wandAus(a), s = schaetzung.ergebnis;
-    if (!a.material) return [];
+    if (!a.material || !a.druckprofil) return [];
     return [
       ["Filament", String(a.material).split(/\s*@/)[0]],
       ["Druckprofil", String(a.druckprofil).split(/\s*@/)[0]],
@@ -390,7 +387,7 @@ function helfer() {
     const zeiten = {};
     for (const [k, v] of Object.entries(d.zeiten && typeof d.zeiten === "object" ? d.zeiten : {})) if (/^[A-Z]{1,2}$/.test(k) && Number.isFinite(v) && v > 0) zeiten[k] = Math.round(v);
     // Mit dem vorhandenen Stand zusammenführen: Ein inzwischen aus dem Handy übernommener, neuerer Wert bleibt.
-    const neu = zusammenfuehren(werteLesen(ordner), { werte: zahlen, gemessen: liste(d.gemessen), geloest: liste(d.geloest), namen, zeiten });
+    const neu = zusammenfuehren(werteLesen(ordner), { werte: zahlen, gemessen: liste(d.gemessen), geloest: liste(d.geloest), festgelegt: liste(d.festgelegt), namen, zeiten });
     jsonSchreiben(path.join(ordner, "werte.json"), { ...neu, stand: new Date().toISOString() });
     letzteAenderung = Date.now();
   };

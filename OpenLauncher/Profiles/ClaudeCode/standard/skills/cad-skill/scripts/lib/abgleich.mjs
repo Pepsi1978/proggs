@@ -8,7 +8,7 @@ import path from "node:path";
 import { bedeutung, eingabenFuer, istAbgeleitet, linienVon, zusammenfuehren } from "../../seite/kern.js";
 import { druckdatei } from "./druckdatei.mjs";
 import { jarvis, jarvisAdresse } from "./jarvis.mjs";
-import { auftragLesen, dateiStand, kurzname, modellLaden, projektNetz, werteLesen } from "./projekt.mjs";
+import { auftragLesen, dateiStand, kurzname, modellLaden, netzStand, projektNetz, werteLesen } from "./projekt.mjs";
 import { jsonLesen, jsonSchreiben } from "./prusa.mjs";
 
 /** Größe eines Stücks der Modelldatei vor der Base64-Umwandlung (Jarvis: Stücke bis etwa 500 kB). */
@@ -44,7 +44,7 @@ const rund = (v) => Math.round(v * 1000) / 1000;
  * Die Maßliste in der Form, die Jarvis erwartet. `verschiebung` legt die Maßlinien in das Koordinatensystem
  * der gesendeten Datei (die Druckdatei liegt mittig auf dem Bett, die Modelldatei rechnet um ihren Ursprung).
  */
-export function jarvisMasse(modul, sicht, zeiten, linien, verschiebung = [0, 0, 0]) {
+export function jarvisMasse(modul, sicht, zeiten, linien, verschiebung = [0, 0, 0], festgelegt = []) {
   const lage = (p) => p.map((v, i) => rund(v + verschiebung[i]));
   const gemessen = new Set(sicht.a.gemessen), geloest = new Set(sicht.a.geloest);
   return modul.masse.map((m) => {
@@ -68,6 +68,7 @@ export function jarvisMasse(modul, sicht, zeiten, linien, verschiebung = [0, 0, 
       abgeleitet,
       grund: m.grund || "",
       geloest: frei,
+      festgelegt: eigen && festgelegt.includes(m.id),
       gruppe: m.gruppe || "",
       durchmesser: m.durchmesser === true || (m.durchmesser !== false && /durchmesser|ø/i.test(m.name)),
       von: linie ? lage(linie.von) : null,
@@ -86,6 +87,7 @@ export function fernUebernehmen(modul, liste, gespeichert) {
     werte: { ...gespeichert.werte },
     gemessen: [...gespeichert.gemessen],
     geloest: [...gespeichert.geloest],
+    festgelegt: [...(gespeichert.festgelegt || [])],
     namen: { ...gespeichert.namen },
     zeiten: { ...gespeichert.zeiten },
   };
@@ -113,6 +115,7 @@ export function fernUebernehmen(modul, liste, gespeichert) {
         delete neu.werte[m.id];
         neu.gemessen = ohne(neu.gemessen, m.id);
         neu.geloest = ohne(neu.geloest, m.id);
+        neu.festgelegt = ohne(neu.festgelegt, m.id);
         neu.zeiten[m.id] = zeitDort;
         geaendert.push(m.id);
       }
@@ -122,6 +125,7 @@ export function fernUebernehmen(modul, liste, gespeichert) {
       neu.werte[m.id] = wertDort;
       neu.namen[m.id] = m.name;
       neu.zeiten[m.id] = Math.max(zeitDort, 1);
+      neu.festgelegt = r.festgelegt ? [...new Set([...neu.festgelegt, m.id])] : ohne(neu.festgelegt, m.id);
       if (abgeleitet) {
         if (!neu.geloest.includes(m.id)) neu.geloest.push(m.id);
       } else if (!neu.gemessen.includes(m.id)) neu.gemessen.push(m.id);
@@ -147,19 +151,25 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
   let zustand = { aktiv: false, verbunden: false, meldung: "", zeit: 0, uebernommen: [] };
 
   const merkDatei = path.join(ordner, ".jarvis-teil.json");
-  /** Wunsch „In PrusaSlicer öffnen“ aus dem Handy genau einmal ausführen und das Ergebnis zurückmelden. */
+  /**
+   * Wunsch „In PrusaSlicer öffnen“ aus dem Handy genau einmal ausführen und das Ergebnis zurückmelden. Kommt die Rückmeldung
+   * nicht an, steht der Wunsch im Handy weiter offen: Dann holt die nächste Runde nur sie nach, geöffnet wird nicht noch einmal.
+   */
   async function oeffnenWunsch(id, wunsch) {
     const merk = jsonLesen(merkDatei, {}) || {};
-    if (!beiOeffnen || !(wunsch > (merk.geoeffnet || 0))) return;
-    jsonSchreiben(merkDatei, { ...merk, geoeffnet: wunsch });
-    let meldung;
-    if (Date.now() - wunsch > 15 * 60000) meldung = "Der Rechner war nicht erreichbar, als du getippt hast. Bitte noch einmal tippen.";
-    else {
-      try {
-        meldung = await beiOeffnen();
-      } catch (e) {
-        meldung = `Nicht geöffnet: ${e.message}`;
+    if (!beiOeffnen || wunsch < (merk.geoeffnet || 0)) return;
+    let meldung = merk.geoeffnet_meldung || "Der Wunsch ist am Rechner angekommen. Bitte dort nachsehen, ob PrusaSlicer offen ist.";
+    if (wunsch !== merk.geoeffnet) {
+      jsonSchreiben(merkDatei, { ...merk, geoeffnet: wunsch, geoeffnet_meldung: "" });
+      if (Date.now() - wunsch > 15 * 60000) meldung = "Der Rechner war nicht erreichbar, als du getippt hast. Bitte noch einmal tippen.";
+      else {
+        try {
+          meldung = await beiOeffnen();
+        } catch (e) {
+          meldung = `Nicht geöffnet: ${e.message}`;
+        }
       }
+      jsonSchreiben(merkDatei, { ...(jsonLesen(merkDatei, {}) || {}), geoeffnet: wunsch, geoeffnet_meldung: meldung });
     }
     await jarvis("drucker_masse_setzen", { drucker_id: id, setzen: [], geoeffnet: wunsch, geoeffnet_meldung: meldung });
   }
@@ -210,7 +220,7 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
     let uebernommen = [];
     try {
       let antwort, modul;
-      const staende = [id, ...["modell.mjs", "auftrag.json", "werte.json"].map((n) => dateiStand(ordner, n)), JSON.stringify(druckAngaben())].join("|");
+      const staende = [id, ...["modell.mjs", "auftrag.json", "werte.json"].map((n) => dateiStand(ordner, n)), netzStand(ordner), JSON.stringify(druckAngaben())].join("|");
       if (nurHolen) {
         modul = await modellLaden(ordner);
         antwort = await jarvis("drucker_masse_lesen", { drucker_id: id });
@@ -223,7 +233,7 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
         modul = p.modul;
         // Gesendet wird genau die Druckdatei, die auch PrusaSlicer bekommt. Fehlen die Druckeinstellungen noch,
         // geht das reine Netz als STL, damit Frank das Modell trotzdem schon sieht.
-        let sendung = null, verschiebung = [0, 0, 0];
+        let sendung = null, verschiebung = [0, 0, 0], nochEinmal = false;
         if (netz) {
           try {
             const d = await druckdatei(ordner, modul, netz);
@@ -231,6 +241,8 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
             verschiebung = d.verschiebung;
           } catch {
             sendung = { datei: stl(netz.positionen, netz.dreiecke), dateiname: `${kurzname(modul.name)}.stl`, ziel: null };
+            // Sind die Einstellungen gewählt, liegt es an PrusaSlicer (etwa Drucker noch nicht eingerichtet): nächste Runde wieder versuchen.
+            nochEinmal = Boolean(auftrag.drucker && auftrag.druckprofil && auftrag.material);
           }
         }
         // Jarvis nimmt höchstens 40 MB an (DruckerFaehigkeit.MAX_BYTES). Größere Dateien (etwa sehr feine
@@ -241,7 +253,7 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
           zuGross = `Das Modell ist mit ${Math.round(sendung.datei.length / 1e6)} MB zu groß fürs Handy (Grenze 40 MB). Ansehen und senden geht auf der Seite am Rechner.`;
           sendung = null;
         }
-        const masse = jarvisMasse(modul, sicht, gespeichert.zeiten, netz ? linienVon(modul, sicht.werte, netz) : [], verschiebung);
+        const masse = jarvisMasse(modul, sicht, gespeichert.zeiten, netz ? linienVon(modul, sicht.werte, netz) : [], verschiebung, gespeichert.festgelegt);
         if (netz) {
           letzteLinien = new Map(masse.map((m) => [m.buchstabe, { von: m.von, bis: m.bis, versatz: m.versatz }]));
         } else {
@@ -270,7 +282,7 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
         } else {
           antwort = await jarvis("drucker_masse_lesen", stand === null ? { drucker_id: id } : { drucker_id: id, seit: stand });
         }
-        geprueft = staende;
+        geprueft = nochEinmal ? "" : staende;
       }
       const daten = antwort?.daten;
       if (daten && Array.isArray(daten.masse)) {
@@ -287,6 +299,7 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
       zustand = { aktiv: true, verbunden: true, meldung: "", zeit: Date.now(), uebernommen, offen: daten?.offen === true };
     } catch (e) {
       geprueft = "";
+      stand = null; // die ganze Liste neu holen: Ein offener Wunsch aus dem Handy steht nur dort
       const text = /gibt es nicht/.test(e.message) && /Werkzeug/.test(e.message) ? "Jarvis auf dem Handy kennt den Drucker-Skill noch nicht. Bitte Jarvis aktualisieren." : e.message;
       zustand = { aktiv: true, verbunden: false, meldung: text, zeit: zustand.zeit, uebernommen: [] };
       console.error(new Date().toISOString(), "Jarvis:", text);

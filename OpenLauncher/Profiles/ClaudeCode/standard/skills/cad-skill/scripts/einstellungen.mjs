@@ -40,17 +40,20 @@ try {
   }
   let auftrag = auftragLesen(ordner);
   if (setze || zurueck) {
-    const eigene = { ...(auftrag.einstellungen || {}) };
+    const werte = {};
     for (const paar of setze || []) {
       const m = /^([\w]+)=(.*)$/s.exec(paar);
       if (!m) throw new Error(`„${paar}“ verstehe ich nicht. Schreibweise: schluessel=wert`);
-      eigene[m[1]] = /^-?\d+(\.\d+)?$/.test(m[2]) ? Number(m[2]) : m[2];
+      werte[m[1]] = /^-?\d+(\.\d+)?$/.test(m[2]) ? Number(m[2]) : m[2];
     }
-    for (const n of zurueck || []) delete eigene[n];
-    const neu = { ...auftrag, einstellungen: eigene };
-    await einstellungenErzeugen(neu); // wirft bei unbekanntem Schlüssel oder falschem Wert, dann bleibt auftrag.json unberührt
-    // Zwischen Lesen und Schreiben kann Frank auf der Seite etwas geändert haben: nur „einstellungen“ ersetzen.
-    auftrag = { ...auftragLesen(ordner), einstellungen: eigene };
+    const geaendert = (a) => {
+      const e = { ...a.einstellungen, ...werte };
+      for (const n of zurueck || []) delete e[n];
+      return { ...a, einstellungen: e };
+    };
+    await einstellungenErzeugen(geaendert(auftrag)); // wirft bei unbekanntem Schlüssel oder falschem Wert, dann bleibt auftrag.json unberührt
+    // Zwischen Lesen und Schreiben kann Frank auf der Seite etwas geändert haben (Stützen, Rand, Wand): nur die genannten Schlüssel ersetzen.
+    auftrag = geaendert(auftragLesen(ordner));
     jsonSchreiben(path.join(ordner, "auftrag.json"), auftrag);
     console.log(`GESETZT in auftrag.json: ${[...(setze || []), ...(zurueck || []).map((n) => `${n} (Profilwert)`)].join(", ")}`);
   }

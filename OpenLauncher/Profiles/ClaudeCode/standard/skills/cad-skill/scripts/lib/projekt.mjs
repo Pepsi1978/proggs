@@ -46,10 +46,20 @@ export function dateiStand(ordner, name) {
   }
 }
 
+/** Stand der Netzdateien (STL, OBJ) im Projektordner: Ändert sich eine, ist das Modell neu, auch bei unveränderter modell.mjs. */
+export function netzStand(ordner) {
+  try {
+    return fs.readdirSync(ordner).filter((n) => /\.(stl|obj)$/i.test(n)).sort().map((n) => `|${n}:${dateiStand(ordner, n)}`).join("");
+  } catch {
+    return "";
+  }
+}
+
 /** Lädt die Modelldatei frisch (ohne Zwischenspeicher) und prüft ihren Aufbau. */
 export async function modellLaden(ordner) {
   const datei = path.join(ordner, "modell.mjs");
-  const modul = await import(`${pathToFileURL(datei).href}?v=${dateiStand(ordner, "modell.mjs")}`);
+  // Mit dem Stand der Netzdateien, wie auf der Seite: Was H.merke aus einer STL gebaut hat, gilt nach deren Austausch nicht mehr.
+  const modul = await import(`${pathToFileURL(datei).href}?v=${encodeURIComponent(dateiStand(ordner, "modell.mjs") + netzStand(ordner))}`);
   const fehler = [];
   if (!Array.isArray(modul.masse) || modul.masse.length === 0) fehler.push("modell.mjs braucht eine Liste „masse“ mit mindestens einem Maß.");
   if (typeof modul.bauen !== "function") fehler.push("modell.mjs braucht die Funktion bauen(H, m).");
@@ -110,6 +120,7 @@ export function werteLesen(ordner) {
     werte: d.werte && typeof d.werte === "object" ? d.werte : {},
     gemessen: Array.isArray(d.gemessen) ? d.gemessen : [],
     geloest: Array.isArray(d.geloest) ? d.geloest : [],
+    festgelegt: Array.isArray(d.festgelegt) ? d.festgelegt : [],
     namen: d.namen && typeof d.namen === "object" ? d.namen : {},
     zeiten: d.zeiten && typeof d.zeiten === "object" ? d.zeiten : {},
   };

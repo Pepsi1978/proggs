@@ -17,17 +17,19 @@ export function zahlText(v) {
 
 /**
  * Eingabetext lesen: Komma oder Punkt, „mm“, „cm“ und Zoll sind erlaubt, dazu einfaches Rechnen („80/2“, „12,5+3“, „2x4“).
- * Liefert NaN, solange der Text keine vollständige Rechnung ist.
+ * Die Einheit gilt für den ganzen Bruch davor (1/2" = 12,7 mm), auch als gemischte Zahl (1 1/2"). Liefert NaN, solange der Text
+ * keine vollständige Rechnung ist.
  */
 export function zahlLesen(text) {
   const t = String(text)
     .toLowerCase()
+    .replace(/(\d+)\s+([1-9]\d*)\s*\/\s*(\d+)/g, (g, ganz, z, n) => (Number(z) < Number(n) ? `(${ganz}+${z}/${n})` : g))
     .replace(/\s|mm|°|stück/g, "")
     .replace(/,/g, ".")
     .replace(/[x×·]/g, "*")
     .replace(/[:÷]/g, "/")
     .replace(/[−–]/g, "-")
-    .replace(/(\d*\.?\d+)(cm|zoll|")/g, (_, n, e) => `(${n}*${e === "cm" ? 10 : 25.4})`);
+    .replace(/(\([^()]*\)|\d*\.?\d+(?:\/\d*\.?\d+)?)(cm|zoll|")/g, (_, n, e) => `(${n}*${e === "cm" ? 10 : 25.4})`);
   if (!/^[\d.+\-*/()]+$/.test(t)) return NaN;
   let i = 0;
   const summe = () => {
@@ -86,7 +88,8 @@ export function bedeutung(name) {
 
 /**
  * Führt zwei gespeicherte Stände zusammen: Je Buchstabe gilt der Stand mit dem neueren Zeitstempel,
- * bei gleichem Zeitstempel der aus `neu`. Ein Stand besteht aus werte, gemessen, geloest, namen, zeiten.
+ * bei gleichem Zeitstempel der aus `neu`. Ein Stand besteht aus werte, gemessen, geloest, namen, zeiten und festgelegt
+ * (mit „passt“ übernommene Schätzungen: gelten wie eingetragen, heißen im Handy aber nie „gemessen“).
  * So überschreibt keine Seite (diese Seite, der Helfer, Jarvis auf dem Handy) eine neuere Eingabe der anderen.
  */
 export function zusammenfuehren(alt = {}, neu = {}) {
@@ -94,7 +97,7 @@ export function zusammenfuehren(alt = {}, neu = {}) {
   const liste = (o, k) => (Array.isArray(o[k]) ? o[k] : []);
   const ids = new Set();
   for (const o of [alt, neu]) for (const id of [...Object.keys(feld(o, "werte")), ...Object.keys(feld(o, "zeiten")), ...liste(o, "gemessen"), ...liste(o, "geloest")]) ids.add(id);
-  const aus = { werte: {}, gemessen: [], geloest: [], namen: {}, zeiten: {} };
+  const aus = { werte: {}, gemessen: [], geloest: [], festgelegt: [], namen: {}, zeiten: {} };
   for (const id of ids) {
     const zAlt = Number(feld(alt, "zeiten")[id]) || 0, zNeu = Number(feld(neu, "zeiten")[id]) || 0;
     const kenntNeu = id in feld(neu, "werte") || id in feld(neu, "zeiten") || liste(neu, "gemessen").includes(id) || liste(neu, "geloest").includes(id);
@@ -103,6 +106,7 @@ export function zusammenfuehren(alt = {}, neu = {}) {
     if (Number.isFinite(wert)) aus.werte[id] = wert;
     if (liste(q, "gemessen").includes(id)) aus.gemessen.push(id);
     if (liste(q, "geloest").includes(id)) aus.geloest.push(id);
+    if (liste(q, "festgelegt").includes(id)) aus.festgelegt.push(id);
     if (typeof feld(q, "namen")[id] === "string") aus.namen[id] = feld(q, "namen")[id];
     const zeit = Math.max(zAlt, zNeu);
     if (zeit > 0) aus.zeiten[id] = zeit;
@@ -570,8 +574,10 @@ export function modellBauen(modul, wasm, werte, dateien = new Map()) {
   try {
     koerper = modul.bauen(helfer(wasm, dateien, modul), werte);
   } catch (e) {
-    // Meldungen des Geometriekerns sind englisch und sagen Frank nichts: übersetzen, eigene deutsche Meldungen durchlassen.
-    if (/manifold|cross.?section|invalid|finite|parameter|memory|unreachable|out of bounds/i.test(e?.message || "")) throw new Error("Diese Maße passen nicht zusammen: Ein Teil des Körpers bekäme eine Größe von null oder weniger. Bitte den zuletzt geänderten Wert prüfen.");
+    // Meldungen des Geometriekerns sind englisch und sagen Frank nichts: übersetzen (Original in cause), eigene deutsche Meldungen durchlassen.
+    // TypeError und BindingError sind Fehler in modell.mjs, kein falsches Maß: Der Assistent braucht den Wortlaut.
+    if (!["TypeError", "BindingError"].includes(e?.name) && /manifold|cross.?section|invalid|finite|parameter|memory|unreachable|out of bounds/i.test(e?.message || ""))
+      throw new Error("Diese Maße passen nicht zusammen: Ein Teil des Körpers bekäme eine Größe von null oder weniger. Bitte den zuletzt geänderten Wert prüfen.", { cause: e });
     throw e;
   }
   if (koerper?.istRohnetz) {

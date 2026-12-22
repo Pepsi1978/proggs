@@ -73,7 +73,7 @@ Die Schichthöhe bleibt davon unberührt: Wände und Oberflächen druckt PrusaSl
 | Haken, Arm (Biegung) | aus Biegemoment und Querschnitt | 35 bis 50 %, massiv, wenn die Wand fast den ganzen Querschnitt füllt |
 | Füße, Unterlagen (Druck) | 1,6 mm | aus der Flächenpressung, bis 100 % |
 
-Rechnung: Last × 1,5 (ruckartig × 2), Sicherheitsfaktor 2, Festigkeit quer zu den Schichten, wenn die Kraft die Schichten auseinanderziehen kann (Vorgabe). Hält ein Querschnitt selbst massiv nicht, meldet das Skript WARNUNG: dann das Modell dicker konstruieren. Ab etwa 20 kg Zug oder 10 kg Biegung empfiehlt es PC Blend oder PA. Bei Biegung nennt es die Durchbiegung (E-Modul, ruhende Last), mit `--temperatur` prüft es die Wärmefestigkeit am Einsatzort (10 °C Abstand).
+Rechnung: Last × 1,5 (ruckartig × 2), Sicherheitsfaktor 2, Festigkeit quer zu den Schichten, wenn die Kraft die Schichten auseinanderziehen kann (Vorgabe). Hält ein Querschnitt selbst massiv nicht, meldet das Skript WARNUNG: dann das Modell dicker konstruieren. Ab etwa 20 kg Zug oder 10 kg Biegung empfiehlt es PC Blend oder PA. Bei Biegung nennt es die Durchbiegung (E-Modul, ruhende Last), mit `--temperatur` prüft es die Wärmefestigkeit am Einsatzort (10 °C Abstand, also strenger als die Spitzenwerte der Materialtabelle oben).
 
 Innenliegende obere Flächen (Absätze, Deckel innen) bekommen immer mindestens 1,2 mm geschlossene Lagen (`top_solid_min_thickness`, setzt der Code) über mindestens 15 %, bei Deko 20 % Füllung, damit sie ohne Löcher schließen.
 

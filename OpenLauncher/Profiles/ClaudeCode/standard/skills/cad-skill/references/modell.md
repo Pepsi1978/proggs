@@ -153,7 +153,7 @@ Bei freien Formen zählt das Bild: `vorschau.png` genau mit den Fotos vergleiche
 ## Für den Druck konstruieren
 
 - **Wandstärke:** mindestens 1,2 mm, tragend 2 bis 3 mm. Bei 0,4er Düse sind Vielfache von 0,45 mm günstig.
-- **Überhänge:** bis 45 Grad ohne Stützen (`pruefen.mjs` misst sie, Zeile ÜBERHÄNGE). Lieber eine Schräge oder Fase als eine waagerechte Auskragung. Liegende Bohrungen ab 6 mm oben mit einer Spitze (Tropfenform) versehen.
+- **Überhänge:** bis 45 Grad ohne Stützen konstruieren. `pruefen.mjs` meldet in der Zeile ÜBERHÄNGE erst, was wirklich durchhängt: Flächen flacher als etwa 30 Grad zum Bett und breiter als 3 mm. Lieber eine Schräge oder Fase als eine waagerechte Auskragung. Liegende Bohrungen ab 6 mm oben mit einer Spitze (Tropfenform) versehen.
 - **Belastung:** Schichten halten quer am schlechtesten. Haken, Clips und Laschen so legen, dass die Kraft entlang der Schichten läuft, nicht sie auseinanderzieht.
 - **Passungen (gilt für Passgenauigkeit als Schwerpunkt):** Loch für einen Stift, der klemmen soll: Nennmaß + 0,1 mm. Leicht steckbar: + 0,2 mm. Frei beweglich: + 0,4 mm. Teil, das in eine Öffnung soll: Nennmaß − 0,2 mm. Diese Zugabe steht als eigenes Maß „Spiel“ (frei wählbar) in der Liste oder im Hinweis, damit Frank weiß, dass er das reine Messmaß einträgt.
 - **Schrauben:** Durchgangsloch M3 3,4 mm, M4 4,5 mm, M5 5,5 mm, M6 6,6 mm. Schraube direkt ins Plastik: M3 2,8 mm, M4 3,6 mm. Einschmelzmutter M3: 4,0 mm Loch, 5 mm tief. Gewinde unter M6 nicht drucken.

@@ -67,7 +67,8 @@ export function cli(argumente, { zeitlimit = 120000 } = {}) {
   const args = [...argumente];
   if (process.env.CAD_SKILL_DATADIR) args.unshift("--datadir", process.env.CAD_SKILL_DATADIR);
   return new Promise((ok, fehler) => {
-    execFile(prusaSlicerPfad(), args, { timeout: zeitlimit, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+    // windowsHide: Der Helfer der Seite hat keine eigene Konsole, sonst ginge unter Windows bei jedem Aufruf ein schwarzes Fenster auf.
+    execFile(prusaSlicerPfad(), args, { timeout: zeitlimit, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (err) {
         const text = `${stderr || ""}${stdout || ""}`.trim().split("\n").slice(-6).join("\n");
         fehler(new Error(text || err.message));

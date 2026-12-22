@@ -66,7 +66,7 @@ try {
     try {
       netz = modellBauen(modul, wasm, werte, dateien);
     } catch (e) {
-      fehler.push(`Modell lässt sich nicht bauen: ${e.message}`);
+      fehler.push(`Modell lässt sich nicht bauen: ${e.message}${e.cause ? ` (Geometriekern: ${e.cause.message})` : ""}`);
     }
   }
 

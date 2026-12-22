@@ -21,9 +21,11 @@ const z = {
   eingaben: {},
   gemessen: new Set(),
   geloest: new Set(),
+  festgelegt: new Set(), // mit „passt“ übernommene Schätzungen: gelten, sind aber nicht gemessen
   namen: {}, // Buchstabe → Name des Maßes zum Zeitpunkt der Eingabe
   zeiten: {}, // Buchstabe → Zeitpunkt der letzten Eingabe (Millisekunden); der neuere Stand gewinnt beim Abgleich
-  verlauf: [], // frühere Stände der Eingaben für „Rückgängig“
+  verlauf: [], // je Schritt das eine geänderte Maß mit seinem früheren Stand, für „Rückgängig“
+  gesichert: true, // false, solange der Helfer die letzte Eingabe noch nicht bestätigt hat
   vomHandy: [], // Buchstaben, die beim letzten Abgleich aus Jarvis übernommen wurden
   werte: {},
   netz: null,
@@ -234,6 +236,11 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const flaeche2d = document.createElement("canvas");
 flaeche2d.id = "linien";
 buehne.insertBefore(flaeche2d, $("schilder"));
+// Die Schilder liegen über dem Modell: Das Mausrad zoomt auch dort.
+$("schilder").addEventListener("wheel", (e) => {
+  e.preventDefault();
+  renderer.domElement.dispatchEvent(new WheelEvent("wheel", e));
+}, { passive: false });
 function schilderStellen() {
   const b = buehne.clientWidth, h = buehne.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (flaeche2d.width !== Math.round(b * dpr) || flaeche2d.height !== Math.round(h * dpr)) {
@@ -295,7 +302,10 @@ function schilderStellen() {
       g.fill();
     }
     l.groesse ??= [l.schild.offsetWidth, l.schild.offsetHeight];
-    const ort = schildPlatz(pa, pb, l.groesse[0], l.groesse[1], belegt, rahmen);
+    // Unter dem Mauszeiger bleibt ein Schild stehen: Mit dem Vorrang des gewählten Maßes spränge es sonst beim Anfassen weg.
+    const lage = `${pa},${pb}`, [sb, sh] = l.groesse;
+    const ort = l.lage === lage && l.schild.matches(":hover") ? { ...l.ort, b: sb, h: sh } : schildPlatz(pa, pb, sb, sh, belegt, rahmen);
+    Object.assign(l, { lage, ort });
     belegt.push(ort);
     l.schild.style.transform = `translate(${Math.round(ort.x)}px, ${Math.round(ort.y)}px)`;
     l.schild.style.opacity = stufe === 1 ? 0.75 : 1;
@@ -447,16 +457,17 @@ function formularBauen() {
     knopf.type = "button";
     knopf.addEventListener("click", () => {
       const a = aktiv(), abgeleitet = istAbgeleitet(m), eigen = (abgeleitet ? a.geloest : a.gemessen).has(m.id);
-      merken();
+      merken(m.id);
       if (eigen) {
         z.geloest.delete(m.id);
         z.gemessen.delete(m.id);
+        z.festgelegt.delete(m.id);
         delete z.eingaben[m.id];
         delete z.namen[m.id];
         z.zeiten[m.id] = Date.now();
         geaendert();
       } else {
-        eintragen(m, Math.round(z.werte[m.id] * 100) / 100);
+        eintragen(m, Math.round(z.werte[m.id] * 100) / 100, !abgeleitet);
         if (abgeleitet) feld.focus();
       }
     });
@@ -473,7 +484,7 @@ function formularBauen() {
 
     let gemerkt = false; // ein „Rückgängig“-Schritt je Besuch im Feld, nicht je Tastendruck
     const uebernehmen = (v) => {
-      if (!gemerkt) merken();
+      if (!gemerkt) merken(m.id);
       gemerkt = true;
       eintragen(m, v);
     };
@@ -518,17 +529,18 @@ function formularBauen() {
 }
 
 /** Trägt einen Wert von Frank ein (gemessen, bestätigt oder ein gelöstes berechnetes Maß). */
-function eintragen(m, v) {
+function eintragen(m, v, passt = false) {
   z.eingaben[m.id] = v;
   (istAbgeleitet(m) ? z.geloest : z.gemessen).add(m.id);
+  z.festgelegt[passt ? "add" : "delete"](m.id);
   z.namen[m.id] = m.name;
   z.zeiten[m.id] = Date.now();
   geaendert();
 }
 
-/** Merkt den jetzigen Stand für „Rückgängig“ (die letzten 50 Schritte). */
-function merken() {
-  z.verlauf.push({ eingaben: { ...z.eingaben }, gemessen: new Set(z.gemessen), geloest: new Set(z.geloest), namen: { ...z.namen } });
+/** Merkt den jetzigen Stand eines Maßes für „Rückgängig“ (die letzten 50 Schritte). Nur dieses eine: Was inzwischen aus dem Handy kam, bleibt. */
+function merken(id) {
+  z.verlauf.push({ id, wert: z.eingaben[id], name: z.namen[id], gemessen: z.gemessen.has(id), geloest: z.geloest.has(id), festgelegt: z.festgelegt.has(id) });
   if (z.verlauf.length > 50) z.verlauf.shift();
   $("rueckgaengig").disabled = false;
 }
@@ -537,10 +549,11 @@ function rueckgaengig() {
   const alt = z.verlauf.pop();
   $("rueckgaengig").disabled = !z.verlauf.length;
   if (!alt) return;
-  // Nur was sich wirklich ändert, bekommt einen neuen Zeitstempel: Eingaben, die inzwischen aus dem Handy kamen, bleiben sonst gültig.
-  for (const id of new Set([...Object.keys(alt.eingaben), ...Object.keys(z.eingaben)]))
-    if (alt.eingaben[id] !== z.eingaben[id] || alt.gemessen.has(id) !== z.gemessen.has(id) || alt.geloest.has(id) !== z.geloest.has(id)) z.zeiten[id] = Date.now();
-  Object.assign(z, alt);
+  for (const [ziel, wert] of [[z.eingaben, alt.wert], [z.namen, alt.name]])
+    if (wert === undefined) delete ziel[alt.id];
+    else ziel[alt.id] = wert;
+  for (const [menge, war] of [[z.gemessen, alt.gemessen], [z.geloest, alt.geloest], [z.festgelegt, alt.festgelegt]]) menge[war ? "add" : "delete"](alt.id);
+  z.zeiten[alt.id] = Date.now();
   document.activeElement?.blur?.();
   geaendert();
 }
@@ -579,7 +592,7 @@ function felderAktualisieren() {
         loesen.className = "loesen";
       } else if (a.gemessen.has(m.id)) {
         art.className = "art gemessen";
-        art.textContent = "eingetragen";
+        art.textContent = z.festgelegt.has(m.id) ? "Schätzung übernommen" : "eingetragen";
         loesen.textContent = "zurück zur Schätzung";
         loesen.className = "loesen";
       } else {
@@ -694,7 +707,7 @@ function schaetzungAnzeigen() {
   const e = $("schaetzung"), s = z.stand?.schaetzung;
   e.hidden = !s && !z.stand?.schaetzungLaeuft;
   if (e.hidden) return;
-  const text = s?.zeit ? `Druckzeit etwa ${s.zeit} · ${zahlText(Math.ceil(s.gramm))} g Filament${s.kosten ? ` · etwa ${s.kosten.toFixed(2).replace(".", ",")} €` : ""}` : s?.fehler ? `Probeschnitt nicht möglich: ${s.fehler}` : "";
+  const text = s?.zeit ? `Druckzeit etwa ${s.zeit}${s.gramm ? ` · ${zahlText(Math.ceil(s.gramm))} g Filament` : ""}${s.kosten ? ` · etwa ${s.kosten.toFixed(2).replace(".", ",")} €` : ""}` : s?.fehler ? `Probeschnitt nicht möglich: ${s.fehler}` : "";
   e.textContent = z.stand.schaetzungLaeuft ? text ? `${text} · wird neu berechnet …` : "Druckzeit und Filament werden berechnet …" : text;
   e.classList.toggle("alt", Boolean(z.stand.schaetzungLaeuft));
 }
@@ -813,24 +826,32 @@ const druckSenden = (daten) => wandSenden(daten, "api/druck");
 $("druckprofil").addEventListener("change", (e) => druckSenden({ druckprofil: e.target.value }));
 $("stuetzen").addEventListener("change", (e) => druckSenden({ stuetzen: e.target.value }));
 $("rand").addEventListener("change", (e) => druckSenden({ rand: Number(e.target.value) }));
+/** Gibt die eben benutzte Druck-Auswahl frei (ihre id heißt wie der Wert in `daten`), damit sie den gespeicherten Stand zeigt. Jedes andere Feld behält den Fokus. */
+function auswahlLoslassen(daten) {
+  if (document.activeElement?.id in daten) document.activeElement.blur();
+}
 function wandSenden(daten, weg = "api/wand") {
   wandKette = wandKette.then(async () => {
     try {
-      const r = await fetch(weg, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) });
-      if (!r.ok) throw new Error();
+      const r = await fetch(weg, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) }).catch(() => {
+        throw new Error("Der Helfer antwortet nicht.");
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || `Fehler ${r.status}.`);
       const neuerStand = await r.json();
       // Nur die Druck-Angaben übernehmen: Modell- und Handy-Stand erkennt weiter die regelmäßige Abfrage.
       for (const k of WAND_FELDER) z.stand[k] = neuerStand[k];
       wandZaehler++;
       z.ergebnis = null;
-      document.activeElement?.blur?.();
+      auswahlLoslassen(daten);
       druckAnzeigen();
       wandAnzeigen();
       statusAktualisieren();
       if (daten.stuetzen) szeneAktualisieren(); // Überhänge sind nur ohne Stützen rot
-    } catch {
+    } catch (e) {
+      auswahlLoslassen(daten);
+      druckWahlAnzeigen(); // nicht gespeichert: Die Auswahl zeigt wieder, was wirklich gilt
       $("meldung").className = "fehler";
-      $("meldung").textContent = "Die Auswahl konnte nicht gespeichert werden: Der Helfer antwortet nicht.";
+      $("meldung").textContent = `Die Auswahl konnte nicht gespeichert werden: ${e.message}`;
     }
   });
 }
@@ -890,6 +911,7 @@ function rechnen() {
 
 let rechenUhr = 0, speicherUhr = 0;
 function geaendert() {
+  z.gesichert = false;
   z.bestaetigt = false;
   z.ergebnis = null;
   felderAktualisieren();
@@ -906,15 +928,19 @@ function geaendert() {
 }
 
 function speicherDaten() {
-  return { werte: z.eingaben, gemessen: [...z.gemessen], geloest: [...z.geloest], namen: z.namen, zeiten: z.zeiten };
+  return { werte: z.eingaben, gemessen: [...z.gemessen], geloest: [...z.geloest], festgelegt: [...z.festgelegt], namen: z.namen, zeiten: z.zeiten };
 }
 
 /** Übernimmt einen Stand vom Helfer (Datei oder Handy): je Buchstabe gilt der neuere Zeitstempel, bei Gleichstand der vom Helfer. */
 function standUebernehmen(gespeichert) {
   const d = zusammenfuehren(speicherDaten(), gespeichert || {});
+  // Was im Handy neuer eingetragen wurde, nimmt „Rückgängig“ nicht mehr zurück.
+  z.verlauf = z.verlauf.filter((s) => (d.zeiten[s.id] || 0) === (z.zeiten[s.id] || 0));
+  $("rueckgaengig").disabled = !z.verlauf.length;
   z.eingaben = d.werte;
   z.gemessen = new Set(d.gemessen);
   z.geloest = new Set(d.geloest);
+  z.festgelegt = new Set(d.festgelegt);
   z.namen = d.namen;
   z.zeiten = d.zeiten;
 }
@@ -931,8 +957,14 @@ function jarvisAnzeigen() {
     : `Kein Abgleich mit Jarvis: ${j.meldung || "Das Handy antwortet nicht."} Es gelten die Werte dieser Seite.`;
 }
 
-function speichern() {
-  fetch("api/werte", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(speicherDaten()) }).catch(() => {});
+/** Speichert die Eingaben beim Helfer. Nimmt er sie nicht an (neu gestartet, Datei kurz gesperrt), holt die Abfrage alle zwei Sekunden es nach. */
+async function speichern() {
+  speicherUhr = 0;
+  const daten = JSON.stringify(speicherDaten());
+  try {
+    const r = await fetch("api/werte", { method: "POST", headers: { "Content-Type": "application/json" }, body: daten });
+    if (r.ok && daten === JSON.stringify(speicherDaten())) z.gesichert = true;
+  } catch {}
 }
 
 $("senden").addEventListener("click", async () => {
@@ -949,11 +981,13 @@ $("senden").addEventListener("click", async () => {
   statusAktualisieren();
   // Zuerst abgleichen: Was Frank eben noch im Handy eingetragen hat, gehört in das Modell, das gedruckt wird.
   clearTimeout(speicherUhr);
+  speicherUhr = 0;
   let jarvisHinweis = "";
   try {
     const vorher = JSON.stringify(aktiv().werte);
     const r = await fetch("api/abgleich", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(speicherDaten()) });
     if (r.ok) {
+      z.gesichert = true;
       z.stand = await r.json();
       standUebernehmen(z.stand.gespeichert);
       jarvisAnzeigen();
@@ -1028,6 +1062,7 @@ async function start() {
     for (const [k, v] of Object.entries(g.werte || {})) if (Number.isFinite(v)) z.eingaben[k] = v;
     z.gemessen = new Set(g.gemessen || []);
     z.geloest = new Set(g.geloest || []);
+    z.festgelegt = new Set(g.festgelegt || []);
     z.namen = g.namen && typeof g.namen === "object" ? { ...g.namen } : {};
     z.zeiten = g.zeiten && typeof g.zeiten === "object" ? { ...g.zeiten } : {};
     $("fassung").textContent = `CAD Skill ${z.stand.skillVersion}`;
@@ -1053,11 +1088,16 @@ async function start() {
       // Kam während der Abfrage eine Wand-Änderung zurück, ist deren Stand neuer als diese Antwort.
       if (wandZaehler !== zaehlerVorher) for (const k of WAND_FELDER) neuerStand[k] = z.stand[k];
       const modellNeu = neuerStand.modellStand !== z.stand.modellStand;
-      const auftragNeu = neuerStand.auftragStand !== z.stand.auftragStand || neuerStand.druckBereit !== z.stand.druckBereit;
+      // Auch „wird geprüft“ → Fehler ist neu: Beides ist nicht druckbereit, der Grund stünde sonst nie da.
+      const auftragGeschrieben = neuerStand.auftragStand !== z.stand.auftragStand;
+      const auftragNeu = auftragGeschrieben || ["druckBereit", "druckPrueft", "druckFehler"].some((k) => neuerStand[k] !== z.stand[k]);
       const warGetrennt = z.getrennt;
       const fernNeu = neuerStand.fernZaehler !== z.stand.fernZaehler;
+      // Kommt während des Sendens etwas aus dem Handy, übernimmt es die nächste Abfrage danach.
+      if (z.sendet) neuerStand.fernZaehler = z.stand.fernZaehler;
       z.getrennt = false;
       z.stand = neuerStand;
+      if (!z.gesichert && !speicherUhr && !z.sendet) speichern();
       jarvisAnzeigen();
       schaetzungAnzeigen();
       if (fernNeu && !z.sendet) {
@@ -1083,7 +1123,7 @@ async function start() {
       }
       fotosAnzeigen();
       if (auftragNeu || warGetrennt) {
-        if (auftragNeu) z.ergebnis = null;
+        if (auftragGeschrieben) z.ergebnis = null;
         statusAktualisieren();
         if (auftragNeu && !modellNeu) szeneAktualisieren();
       }

@@ -46,7 +46,7 @@ const WERKSTOFFE = {
 };
 // Der Werkstoff steht oft mitten im Namen („Prusament PETG“, „rPLA“, „PC Blend“): das längste Kürzel zuerst suchen,
 // sonst gälte PCTG als PC und PETG-CF als PETG.
-const KUERZEL = [["PCTG", "PCTG"], ["PETG", "PETG"], ["PLA", "PLA"], ["ASA", "ASA"], ["ABS", "ASA"], ["TPU", "TPU"], ["FLEX", "TPU"], ["NYLON", "PA"], ["PC", "PC"], ["PA", "PA"]];
+const KUERZEL = [["PCTG", "PCTG"], ["PETG", "PETG"], ["PLA", "PLA"], ["ASA", "ASA"], ["ABS", "ASA"], ["TPU", "TPU"], ["FLEX", "TPU"], ["NYLON", "PA"], ["PAHT", "PA"], ["PC", "PC"], ["PA", "PA"]];
 const werkstoffAus = (t) => {
   const woerter = String(t || "").toUpperCase().split(/[^A-Z]+/).filter(Boolean);
   for (const [k, id] of KUERZEL)
