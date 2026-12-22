@@ -14,7 +14,7 @@ Qualität zuverlässiger und schneller aktualisiert.
    Auftrag aus `auftrag-vorlage.md`, dann eine OpenLauncher-Sitzung mit dem neuesten Opus aus `OpenLauncher/models.json`,
    Profil minimal, Schnellmodus, Effort max.
 4. Die Sitzung wertet Läufe aus, belegt Fehler und Flaschenhälse, behebt (Windows und Mac gleich),
-   schreibt einen Bericht nach `berichte/`, macht ein Review mit bis zu 50 Befunden (`/code-review max --max-findings 50`)
+   schreibt einen Bericht nach `berichte/`, macht ein Standard-Review (zwei Agenten, höchstens 20 Befunde) (`/code-review high --max-findings 20`)
    und meldet `optimierer.py melden --ergebnis erledigt --zusammenfassung "…"`.
 
 Der versteckte Anmeldestart der Zentrale liest nur, er startet nie eine Sitzung.

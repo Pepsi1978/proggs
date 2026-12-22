@@ -11,7 +11,7 @@ namespace UpdateZentrale.Providers;
 /// the last sync that changed only <c>UpdaterZentrale-macOS/</c> (not built in lockstep, no port marker); Aktualisieren
 /// claims the direction atomically (push into the ledger, base commit recorded) and starts one OpenLauncher session
 /// (newest Opus from models.json, profile minimal, fast mode, effort high) that ports every portable new function to the
-/// Windows center and finishes with a review of up to 100 findings.
+/// Windows center and finishes with the standard review (two agents, at most 20 findings).
 ///
 /// Same card semantics as <see cref="UzOptimiererAktualisierer"/>: the fingerprint carries the claim, a running session
 /// reads as "aktuell", the hidden logon check only reads.
@@ -99,7 +99,7 @@ public sealed class UzPortiererAktualisierer : IAktualisierer
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
             Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort high): portiert die neuen, portierbaren "
-                     + "Funktionen der macOS-UpdaterZentrale in die Windows-UpdateZentrale, danach Review mit bis zu 50 Befunden. "
+                     + "Funktionen der macOS-UpdaterZentrale in die Windows-UpdateZentrale, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). "
                      + "Danach meldet sie sich als erledigt, und die Karte ist aktuell, bis am Mac wieder etwas Neues dazukommt.",
             Protokoll: lauf.Ausgabe);
     }

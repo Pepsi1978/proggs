@@ -147,12 +147,12 @@ pruefe(not sitzungen("power"), "Power-PC startet keine CLI (kein Portierungsbeda
 st, d, _ = motor("mac", "auto")
 pruefe(len(sitzungen("mac")) == 1, "Mac startet genau eine Portierungssitzung")
 auftrag = sitzungen("mac")[0].read_text(encoding="utf-8") if sitzungen("mac") else ""
-pruefe(w1[:12] in auftrag and "REVIEW: Ja, maximal" in auftrag and "/code-review max --max-findings 50" in auftrag
-       and "Standard-Code-Review" not in auftrag, "Auftrag nennt den Commit und legt das maximale Review fest")
+pruefe(w1[:12] in auftrag and "REVIEW: Ja, Standard" in auftrag and "/code-review high --max-findings 20" in auftrag
+       and "/code-review max" not in auftrag and "EIN frischer Agent" in auftrag, "Auftrag nennt den Commit und legt das Standard-Review fest")
 pruefe("Brückenprüfung" in auftrag and "jarvis_windows_power_lesen" in auftrag and "jarvis_mac_lesen" in auftrag and "repo-status.json" in auftrag
        and "Optimierungsphase" in auftrag and "advisor" not in auftrag.lower() and "berater" not in auftrag.lower() and "Funktionsgleichstand" in auftrag
-       and auftrag.index("Optimierungsphase") < auftrag.index("das maximale Code-Review"),
-       "Auftrag prüft Brücken, optimiert ohne Berater (Frank, 22.12.2026) und reviewt danach maximal")
+       and auftrag.index("Optimierungsphase") < auftrag.index("das Standard-Code-Review"),
+       "Auftrag prüft Brücken, optimiert ohne Berater (Frank, 22.12.2026) und macht danach das Standard-Review")
 pruefe("nur lesend" in auftrag and "kein `…_sprechen`" in auftrag and "Werkzeuge/vorwaermen" not in auftrag
        and "mac-fernsteuerung" in auftrag and "windows-fernsteuerung" not in auftrag.split("Ist eine Brücke dieses Rechners gestört")[1].split("5. Kurze")[0]
        and "<deine geänderten Pfade>" in auftrag and "`bugs/`" in auftrag.split("10. ")[1],

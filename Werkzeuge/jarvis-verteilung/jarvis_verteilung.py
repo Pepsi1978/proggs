@@ -22,7 +22,7 @@ folgt dem Rhythmus.
 3. Den Rest beansprucht der Rechner atomar über einen Push ins Verteil-Buch (`daten/`, eine Datei je Quelle und
    Plattform): Wird der Push abgelehnt, hat ein anderer Rechner gewonnen. Danach startet genau eine Claude-Code-Sitzung
    (OpenLauncher, Opus 5.5, Minimal, Standardmodus, Effort High) mit Prüfung, Portierung, Funktionsgleichstand, Tests,
-   Brückenprüfung (CLI, Handy, Hostinger, andere Rechner, Handy-Jarvis zu seinen Apps samt Logikfehlern), kurzer Optimierungsphase und dem maximalen Review.
+   Brückenprüfung (CLI, Handy, Hostinger, andere Rechner, Handy-Jarvis zu seinen Apps samt Logikfehlern), kurzer Optimierungsphase und dem Standard-Review (zwei Agenten).
    Die Sitzung meldet ihr Ergebnis mit `melden` zurück: freigegeben (nur mit Review ok und Tests ok), übersprungen
    (mit Grund) oder blockiert.
 4. Installieren, wenn der Quellstand neuer ist als der installierte und nichts sperrt (laufende oder blockierte
@@ -685,11 +685,11 @@ def installations_sperre(plattform: str, buch: dict, alle: list[dict]) -> str | 
 
 # ---------------------------------------------------------------- Portierungsaufträge
 
-#: Review jedes Jarvis-Updates (Franks Vorgabe vom 12.12.2026): immer das maximale statt des Standard-Reviews, seit 22.12.2026 mit höchstens
-#: 50 Befunden und gebündelter Gegenprüfung (vorher startete jeder Verdacht einen eigenen Agenten).
-REVIEW_MAX = "/code-review max --max-findings 50"
-REVIEW_TEXT = ("Alle Fehlerarten prüfen und zusätzlich ausdrücklich Logikfehler. Prüfbereich: alle Änderungen dieser Aufgabe (bei NUR FREIGABE die genannten Port-Commits) und ihre Auswirkungen auf bestehenden Code. "
-               "Die Gegenprüfung auf 2 Agenten bündeln, nie ein eigener Agent je Verdacht.")
+#: Review jedes Jarvis-Updates (Franks Vorgabe vom 22.12.2026): das Standard-Review mit genau zwei Agenten, nie das maximale (dauerte zu lange).
+REVIEW_BEFEHL = "/code-review high --max-findings 20"
+REVIEW_TEXT = ("Alle Fehlerarten prüfen und zusätzlich ausdrücklich Logikfehler. Prüfbereich: alle Änderungen dieser Aufgabe (bei NUR FREIGABE die genannten Port-Commits) und ihre Auswirkungen auf bestehenden Code.")
+REVIEW_GEGENPRUEFUNG = ("danach EIN frischer Agent (Effort high, startet keine weiteren), der jeden Befund am Code zu widerlegen versucht "
+                        "(bestätigt, möglich, widerlegt) und anschließend nur nach Übersehenem sucht; bestätigte Befunde beheben, mögliche vorher selbst prüfen, widerlegte weglassen")
 #: Jarvis-Werkzeuge (MCP „Jarvis“), über die das CLI jeden Rechner-Jarvis erreicht; Brückenprüfung jedes Updates (Franks Vorgabe vom 12.12.2026).
 BRUECKEN_WERKZEUG = {"hp": "jarvis_windows_hp", "power": "jarvis_windows_power", "strix": "jarvis_windows_strix", "mac": "jarvis_mac"}
 #: Brücken-Bausteine außerhalb der App-Ordner, die eine Portierungssitzung reparieren und optimieren darf: nur die eigene Plattformseite,
@@ -722,8 +722,8 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         wecker = "die Fernsteuerung (`Jarvis/werkzeuge/mac-fernsteuerung`)"
     zeilen = [
         f"Auftrag von der Jarvis-Verteilung der Update-Zentrale ({K['ziele'][ziel]['name']}): Portierungsprüfung für Jarvis {pn} ({ordner}).",
-        f"REVIEW: Ja, maximal (von Frank für jedes Jarvis-Update festgelegt, verbindlich: am Ende `{REVIEW_MAX}` (alle Argumente in Schritt 6) über alle Änderungen "
-        "dieser Sitzung, ohne Rückfrage; keine Review- oder Tablet-Frage stellen. Ohne Codeänderung entfällt das Review).",
+        f"REVIEW: Ja, Standard (von Frank für jedes Jarvis-Update festgelegt, verbindlich: am Ende `{REVIEW_BEFEHL}` (alle Argumente in Schritt 6) und EIN Gegenprüfer über alle Änderungen "
+        "dieser Sitzung, ohne Rückfrage, nie eine höhere Review-Stufe; keine Review- oder Tablet-Frage stellen. Ohne Codeänderung entfällt das Review).",
         "",
         "Diese Commits haben Jarvis auf einer anderen Plattform geändert. Prüfe jeden einzeln:",
     ]
@@ -780,9 +780,9 @@ def auftrag_text(plattform: str, faelle: list[dict], ziel: str) -> str:
         "An der Brückenseite misst du vorher und nachher selbst (nach dem Neustart über das Einrichtungsskript); eine Änderung am App-Kanal kannst du erst nach der "
         "Installation messen: Nenne dann den Vorher-Wert und die erwartete Wirkung, die nächste Brückenprüfung misst nach. Nichts darf langsamer werden, keine "
         "Funktion darf verloren gehen; ohne klaren Flaschenhals nichts ändern.",
-        f"6. Danach, nur wenn du in Schritt 2, 4 oder 5 Code geändert hast, das maximale Code-Review `{REVIEW_MAX} <deine geänderten Pfade> {REVIEW_TEXT}` "
-        "(nur die Pfade, die du in dieser Sitzung geändert hast, nie der ganze Arbeitsbaum mit Änderungen anderer Sitzungen; Effort des Reviews max, höchstens "
-        "50 Befunde als Obergrenze, nur konkrete, nachvollziehbare Befunde). Behebe alle Befunde in deinen Pfaden, Befunde in fremdem Code nennst du nur. Dann Tests erneut.",
+        f"6. Danach, nur wenn du in Schritt 2, 4 oder 5 Code geändert hast, das Standard-Code-Review mit genau zwei Agenten: zuerst `{REVIEW_BEFEHL} <deine geänderten Pfade> {REVIEW_TEXT}`, {REVIEW_GEGENPRUEFUNG} "
+        "(nur die Pfade, die du in dieser Sitzung geändert hast, nie der ganze Arbeitsbaum mit Änderungen anderer Sitzungen; Effort des Reviews high, am Ende höchstens "
+        "20 Befunde, nur konkrete, nachvollziehbare). Behebe die Befunde in deinen Pfaden, Befunde in fremdem Code nennst du nur. Dann Tests erneut.",
         f"7. Nur wenn Review und Tests grün sind: Jede Änderung in {ordner} (Portierung oder Korrektur am App-Kanal) braucht den Versionssprung (echte Systemzeit), "
         "sonst installiert die Verteilung sie nie; funktionen.md der Zielplattform knapp nachziehen, committen mit der "
         f"Commit-Nachricht `{ordner}: <was portiert wurde>` und dem Trailer `{TRAILER} <sha12>[, <sha12>]` (12 Zeichen) als eigene letzte Zeile vor Co-Authored-By, "

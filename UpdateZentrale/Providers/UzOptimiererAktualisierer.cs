@@ -100,7 +100,7 @@ public sealed class UzOptimiererAktualisierer : IAktualisierer
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
             Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort max): prüft die UpdateZentrale auf "
-                     + "Fehler, Logikfehler und Flaschenhälse und verbessert sie, danach Review mit bis zu 50 Befunden. "
+                     + "Fehler, Logikfehler und Flaschenhälse und verbessert sie, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). "
                      + "Danach meldet sie sich als erledigt, und die Karte ist 8 Tage lang aktuell.",
             Protokoll: lauf.Ausgabe);
     }
