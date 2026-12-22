@@ -41,8 +41,8 @@ handy.py do "tap WLAN; wait; tree"       mehrere Befehle in einem Aufruf (am sch
 Reine Zahlen als Text: text:5 (tap text:5, wait text:100)
 Schalter: --serial IP:5555   --kein-baum   --frei (Schutz aus, nur nach Franks Ja)"""
 INFO = ("getprop ro.product.model; getprop ro.build.version.release; wm size | tail -1; wm density | tail -1; "
-        "dumpsys power | grep -m1 mWakefulness=; dumpsys window | grep -m1 isKeyguardShowing; "
-        "cmd device_state state 2>/dev/null | head -2; dumpsys battery | grep -E 'level|status' ")
+        "dumpsys power 2>/dev/null | grep -m1 mWakefulness=; dumpsys window 2>/dev/null | grep -m1 isKeyguardShowing; "
+        "cmd device_state state 2>/dev/null | head -2; dumpsys battery | grep -E '^  (level|status):' ")
 ADB = None
 
 

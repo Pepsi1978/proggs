@@ -1889,6 +1889,20 @@
       "ruecknahme": "MASSIV_MUSTER in prusa.mjs und die Variable muster in auslegung.mjs entfernen",
       "kosten": "kein Kontext",
       "status": "aktiv"
+    },
+    {
+      "id": "M99",
+      "titel": "handy-use: info gab den ganzen Akku-Verlauf aus",
+      "datum": "2026-12-23T00:27",
+      "beleg": "Mac, Sitzung 3f3195a9, 23.12.2026: rund 20 Zeilen ACTION_BATTERY_CHANGED (~8k Zeichen) und Broken-pipe-Meldungen je info-Aufruf",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/scripts/handy.py"
+      ],
+      "messbar": false,
+      "pruefung": "handy.py info ausführen: beim Akku nur status und level, keine Zeile ACTION_BATTERY_CHANGED",
+      "ruecknahme": "In INFO von handy.py das grep-Muster '^  (level|status):' wieder auf 'level|status' setzen",
+      "kosten": "kein Kontext",
+      "status": "aktiv"
     }
   ]
 }
