@@ -97,7 +97,8 @@ class CortexFaehigkeit(private val context: Context) : Faehigkeit {
                         ".\nNur aus Entropie Reductor gefüllt, hier nicht wählbar: " + k.filter { !it.waehlbar }.joinToString(", ") { "${it.name} ${it.anzahl}" }.ifEmpty { "keine" } + ".")
                 }
                 val alle = Cortex.eintraege(context, suche)
-                val l = if (kategorie.isEmpty()) alle else alle.filter { it.unter(kategorie, false) || it.unter(kategorie, true) }
+                val gemeint = Cortex.meint(kategorie, alle.flatMap { it.kategorien }.distinct()) ?: kategorie
+                val l = if (kategorie.isEmpty()) alle else alle.filter { it.unter(gemeint, true) || it.unter(gemeint, false) }
                 val ab = a.optInt("ab").coerceIn(0, l.size)
                 val teil = l.drop(ab).take(EINTRAEGE_JE_SEITE)
                 Ergebnis(when {
@@ -198,18 +199,27 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             ),
             nurLesen = false,
             taetigkeit = "ordnet einen Eintrag im Langzeitgedächtnis ein",
-            // Nur wegnehmen, ohne Ersatz: Da ginge bei einem Hörfehler eine Zuordnung verloren, deshalb erst nach Franks Ja. Dazunehmen und Verschieben laufen direkt.
+            // Fällt eine Zuordnung ersatzlos weg, ginge sie bei einem Hörfehler verloren: erst nach Franks Ja. Dazunehmen und Verschieben laufen direkt;
+            // dass beim Verschieben wirklich eine andere dazukommt, prüft der Server (nurTausch).
             loeschPruefung = { a ->
                 val weg = kategorienAus(a, "wegnehmen")
-                if (weg.isNotEmpty() && kategorienAus(a, "hinzufuegen").isEmpty() && kategorienAus(a, "ersetzen").isEmpty())
+                val ersetzen = kategorienAus(a, "ersetzen")
+                if (ersetzen.isNotEmpty()) "alle Zuordnungen des Eintrags „${a.optString("titel").trim()}“ außer ${ersetzen.joinToString(", ") { "„$it“" }} (der Eintrag selbst bleibt)"
+                else if (weg.isNotEmpty() && kategorienAus(a, "hinzufuegen").isEmpty())
                     "die Zuordnung zu ${weg.joinToString(", ") { "„$it“" }} beim Eintrag „${a.optString("titel").trim()}“ (der Eintrag selbst bleibt)" else null
+            },
+            loeschVorschau = { a ->
+                try { Cortex.lies(context, a.optString("titel")).let { "jetzt steht er unter ${it.kategorien.joinToString(", ")}" } }
+                catch (e: CancellationException) { throw e }
+                catch (e: Cortex.Abgelehnt) { throw LoeschSchutz.NichtMoeglich(e.message.orEmpty()) }
+                catch (e: Exception) { null }
             },
         ) { a ->
             val hinzu = kategorienAus(a, "hinzufuegen"); val weg = kategorienAus(a, "wegnehmen"); val ersetzen = kategorienAus(a, "ersetzen"); val neu = a.optString("neuer_titel").trim()
             if (a.optString("titel").isBlank()) Ergebnis("Welcher Eintrag? Der Titel fehlt.", fehler = true)
             else if (hinzu.isEmpty() && weg.isEmpty() && ersetzen.isEmpty() && neu.isEmpty()) Ergebnis("Was soll sich ändern? Kategorien oder neuer Titel fehlen.", fehler = true)
             else versuche("Nicht geändert") {
-                val r = Cortex.ordneEin(context, titel = a.optString("titel"), hinzu = hinzu, weg = weg, setzen = ersetzen.ifEmpty { null }, neuerTitel = neu)
+                val r = Cortex.ordneEin(context, titel = a.optString("titel"), hinzu = hinzu, weg = weg, setzen = ersetzen.ifEmpty { null }, neuerTitel = neu, nurTausch = !LoeschSchutz.bestaetigt(a))
                 val hinweise = r.hinweise.joinToString("") { " $it" }
                 Ergebnis((if (r.geaendert) "Geändert und nachgelesen: „${r.eintrag.titel}“ steht jetzt unter ${r.eintrag.kategorien.joinToString(", ")} (vorher ${r.vorher.joinToString(", ")})."
                     else "Nichts geändert: „${r.eintrag.titel}“ steht unter ${r.eintrag.kategorien.joinToString(", ")}.") + hinweise, keineAenderung = !r.geaendert)

@@ -231,6 +231,12 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 ?: de.frank.jarvis.listen.Listen.stand.value.listen.filter { !it.geloescht && it.name.contains(name, true) }.singleOrNull()?.id
                 ?: return Ergebnis("Eine Liste „$name“ finde ich nicht.", fehler = true)
         } else null
+        // Gesprochen heißt es „Katze“, gespeichert „Katzen“: vorher auflösen, sonst wäre die Liste leer. Ohne Netz gilt das Gesagte.
+        val kategorie = a.optString("kategorie").trim().let { k ->
+            if (ziel != "langzeitgedaechtnis_eintraege" || k.isEmpty()) k
+            else try { kotlinx.coroutines.withTimeoutOrNull(4_000) { val c = de.frank.jarvis.gedaechtnis.Cortex; c.meint(k, c.kategorien(app).map { it.name }) } ?: k }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { k }
+        }
         withContext(Dispatchers.Main) {
             val vm = AppViewModel.hole(app)
             de.frank.jarvis.ui.GedaechtnisAnsicht.offen = false
@@ -243,7 +249,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 "atem", "mentalitaet", "veraenderungen", "entscheidungen", "langzeitgedaechtnis" -> { vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ListenAnsicht.schliessen(); de.frank.jarvis.ui.ToolsAnsicht.tool = ziel }
                 "langzeitgedaechtnis_eintraege" -> {
                     vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ListenAnsicht.schliessen(); de.frank.jarvis.ui.ToolsAnsicht.tool = "langzeitgedaechtnis"
-                    de.frank.jarvis.ui.LangzeitAnsicht.zeigeEintraege(a.optString("kategorie").trim())
+                    de.frank.jarvis.ui.LangzeitAnsicht.zeigeEintraege(kategorie)
                 }
                 "listen" -> { vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ToolsAnsicht.tool = "listen"; de.frank.jarvis.ui.ListenAnsicht.oeffnen(listeId) }
                 "einstellungen", "gedaechtnis", "funktionen" -> {

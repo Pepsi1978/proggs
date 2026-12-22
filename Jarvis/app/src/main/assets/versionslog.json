@@ -1190,6 +1190,7 @@
     {"versionCode": 1181, "versionName": "1.8.1170", "stand": "22.12.2026, 19:25 Uhr", "notiz": "Verbessert Jarvis einen vorhandenen Helfer, findet das Standard-Review jetzt auch Fehler, die schon vorher darin steckten."},
     {"versionCode": 1182, "versionName": "1.8.1171", "stand": "22.12.2026, 19:33 Uhr", "notiz": "Die 3D-Ansicht im Drucker-Skill zoomt und verschiebt ohne Sprünge, holt jedes gewählte Maß vollständig ins Bild und folgt Sprachwünschen zuverlässig."},
     {"versionCode": 1183, "versionName": "1.8.1172", "stand": "23.12.2026, 00:01 Uhr", "notiz": "Tools → Langzeitgedächtnis zeigt, wie viele Einträge Cortex hat, mit Anzahl je Kategorie und Programmierwissen getrennt; auf Zuruf nennt Jarvis dieselben Zahlen."},
-    {"versionCode": 1184, "versionName": "1.8.1173", "stand": "23.12.2026, 00:11 Uhr", "notiz": "Im Langzeitgedächtnis zeigt der neue Reiter „Einträge“ alles Gespeicherte zum Filtern und Bearbeiten, und ein Eintrag kann in mehreren Kategorien stehen, auch per Sprache."}
+    {"versionCode": 1184, "versionName": "1.8.1173", "stand": "23.12.2026, 00:11 Uhr", "notiz": "Im Langzeitgedächtnis zeigt der neue Reiter „Einträge“ alles Gespeicherte zum Filtern und Bearbeiten, und ein Eintrag kann in mehreren Kategorien stehen, auch per Sprache."},
+    {"versionCode": 1185, "versionName": "1.8.1174", "stand": "23.12.2026, 00:26 Uhr", "notiz": "Einträge im Langzeitgedächtnis lassen sich sicherer bearbeiten: Entwürfe gehen nicht verloren, Kategorieänderungen stehen unter „Zuletzt geändert“ und lassen sich zurücknehmen."}
 ]
 }

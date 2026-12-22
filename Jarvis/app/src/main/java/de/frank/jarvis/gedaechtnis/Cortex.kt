@@ -174,12 +174,23 @@ object Cortex {
 
     /** Eine Zeile der Eintragsliste. [technik] = Programmierwissen, steht nur unter seinen technischen Bereichen. */
     data class Kurz(val id: String, val titel: String, val kategorien: List<String>, val technik: Boolean, val stand: String, val auszug: String) {
-        /** Steht der Eintrag unter dieser Kategorie? Zählt genau wie [stand]: Programmierwissen nach Hauptbereich, Persönliches nach voller Kategorie. */
-        fun unter(kategorie: String, technik: Boolean): Boolean = this.technik == technik && kategorien.any { (if (technik) it.substringBefore('/').trim() else it).equals(kategorie, ignoreCase = true) }
+        /** Steht der Eintrag unter dieser Kategorie? Zählt genau wie [stand]: technische Kategorien ([technik]) auch nach Hauptbereich, alle anderen nach vollem Namen. */
+        fun unter(kategorie: String, technik: Boolean): Boolean = (!technik && kategorien.isEmpty() && kategorie == OHNE_KATEGORIE) ||
+            kategorien.any { it.equals(kategorie, ignoreCase = true) || (technik && it.substringBefore('/').trim().equals(kategorie, ignoreCase = true)) }
     }
 
-    /** Eine wählbare Kategorie für die Zuordnung, auch leere mit [anzahl] 0. */
-    data class Wahl(val name: String, val anzahl: Int, val waehlbar: Boolean)
+    /** So nennt der Server die Einträge ohne Kategorie. */
+    const val OHNE_KATEGORIE = "Ohne Kategorie"
+
+    /** Eine wählbare Kategorie für die Zuordnung, auch leere mit [anzahl] 0. [abgleich]: Entropie Reductor gleicht sie ab, der Eintrag erscheint dann auch dort. */
+    data class Wahl(val name: String, val anzahl: Int, val waehlbar: Boolean, val abgleich: Boolean = false)
+
+    /** Die vorhandene Kategorie, die ein gesprochener Name meint: genau, sonst fast gleich („Katze“ → „Katzen“) oder als Unterkategorie. null = keine. */
+    fun meint(name: String, vorhanden: List<String>): String? {
+        val n = name.trim().lowercase().ifEmpty { return null }
+        fun nah(v: String) = n.length >= 4 && v.length >= 4 && kotlin.math.abs(n.length - v.length) <= 2 && n.commonPrefixWith(v).length >= maxOf(4, minOf(n.length, v.length) - 1)
+        return vorhanden.firstOrNull { it.lowercase() == n } ?: vorhanden.firstOrNull { nah(it.lowercase()) } ?: vorhanden.firstOrNull { it.lowercase().substringAfterLast('/').trim() == n }
+    }
 
     /** Was nach dem Einordnen gilt. [hinweise]: was anders kam als gewünscht (vorhandene Schreibweise genommen, Kategorie der App bleibt). */
     data class Eingeordnet(val eintrag: Eintrag, val vorher: List<String>, val geaendert: Boolean, val hinweise: List<String>)
@@ -196,23 +207,23 @@ object Cortex {
 
     suspend fun kategorien(context: Context): List<Wahl> {
         val a = rufe(anfrage(context, "kategorien", null)).optJSONArray("kategorien") ?: JSONArray()
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Wahl(it.optString("name"), it.optInt("anzahl"), it.optBoolean("waehlbar", true)) }
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Wahl(it.optString("name"), it.optInt("anzahl"), it.optBoolean("waehlbar", true), it.optBoolean("abgleich")) }
     }
 
     suspend fun liesId(context: Context, id: String): Eintrag = eintrag(rufe(anfrage(context, "eintrag", JSONObject().put("id", id))))
 
-    /** Titel und Text eines Eintrags von Hand ändern. Kategorien bleiben. Wurde er seit [e] woanders geändert, lehnt der Server ab. */
-    suspend fun bearbeite(context: Context, e: Eintrag, titel: String, text: String): Eintrag =
-        eintrag(schreibe(anfrage(context, "bearbeiten", JSONObject().put("id", e.id).put("stand", e.geaendert).put("titel", titel.trim().take(400)).put("text", text))))
+    /** Titel und Text eines Eintrags von Hand ändern. Kategorien bleiben. Wurde er seit [e] woanders geändert, lehnt der Server ab. Dazu Hinweise, was nicht übernommen ist. */
+    suspend fun bearbeite(context: Context, e: Eintrag, titel: String, text: String): Pair<Eintrag, List<String>> =
+        schreibe(anfrage(context, "bearbeiten", JSONObject().put("id", e.id).put("stand", e.geaendert).put("titel", titel.take(400)).put("text", text.trim()))).let { eintrag(it) to texte(it, "hinweise") }
 
     /**
      * Kategorien dazu ([hinzu]), weg ([weg]) oder ganz neu ([setzen]) und auf Wunsch umbenennen. Es bleibt ein einziger Eintrag. [aehnlich]: „Katze“ nimmt das
-     * vorhandene „Katzen“ (Sprache); von Hand gilt genau das Gewählte.
+     * vorhandene „Katzen“ (Sprache); von Hand gilt genau das Gewählte. [nurTausch]: Ohne neue Kategorie fällt auch keine alte weg.
      */
     suspend fun ordneEin(context: Context, id: String = "", titel: String = "", hinzu: List<String> = emptyList(), weg: List<String> = emptyList(), setzen: List<String>? = null,
-        neuerTitel: String = "", aehnlich: Boolean = true): Eingeordnet {
+        neuerTitel: String = "", aehnlich: Boolean = true, nurTausch: Boolean = false): Eingeordnet {
         val j = schreibe(anfrage(context, "einordnen", JSONObject().put("id", id).put("titel", titel.trim().take(400)).put("neuer_titel", neuerTitel.trim().take(400))
-            .put("hinzu", JSONArray(hinzu)).put("weg", JSONArray(weg)).put("aehnlich", aehnlich).apply { setzen?.let { put("setzen", JSONArray(it)) } }))
+            .put("hinzu", JSONArray(hinzu)).put("weg", JSONArray(weg)).put("aehnlich", aehnlich).put("nur_tausch", nurTausch).apply { setzen?.let { put("setzen", JSONArray(it)) } }))
         return Eingeordnet(eintrag(j), texte(j, "vorher"), j.optBoolean("geaendert_wurde"), texte(j, "hinweise"))
     }
 

@@ -101,6 +101,7 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     var filter by rememberSaveable { mutableStateOf("") }
     var filterTechnik by rememberSaveable { mutableStateOf(false) }
     var offen by rememberSaveable { mutableStateOf<String?>(null) }
+    var zurueckGetippt by remember { mutableIntStateOf(0) }
     BackHandler { ToolsAnsicht.tool = null }
     // Per Sprache geöffnet: gleich der Reiter „Einträge“, auf Wunsch mit Kategorie.
     val wunsch = LangzeitAnsicht.wunsch
@@ -148,13 +149,14 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).antippen { ToolsAnsicht.tool = null }, contentAlignment = Alignment.Center) {
+            // In einem geöffneten Eintrag führt der Pfeil wie die Zurück-Geste zur Liste, mit Nachfrage bei Ungespeichertem.
+            Box(Modifier.size(46.dp).antippen { if (offen != null) zurueckGetippt++ else ToolsAnsicht.tool = null }, contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück", tint = f.text, modifier = Modifier.size(24.dp))
             }
             Text("Langzeitgedächtnis", Modifier.weight(1f).padding(start = 2.dp), color = f.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         offen?.let { id ->
-            EintragAnsicht(vm, id, Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp), geaendert = { zaehlen++ }, schliessen = { offen = null })
+            EintragAnsicht(vm, id, Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp), zurueckGetippt, geaendert = { zaehlen++ }, schliessen = { offen = null })
             return@Column
         }
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
@@ -283,7 +285,7 @@ private fun FragenAnsicht(
     }
 }
 
-private val ART = mapOf("neu" to "Neu gemerkt", "ersetzt" to "Auf neuem Stand", "ergaenzt" to "Ergänzt", "zusammengelegt" to "Zusammengelegt", "entfernt" to "Entfernt", "kategorien" to "Kategorien")
+private val ART = mapOf("neu" to "Neu gemerkt", "ersetzt" to "Auf neuem Stand", "ergaenzt" to "Ergänzt", "zusammengelegt" to "Zusammengelegt", "entfernt" to "Entfernt", "eingeordnet" to "Kategorien geändert", "kategorien" to "Kategorien")
 
 @Composable
 private fun VerlaufAnsicht(verlauf: List<Cortex.Aenderung>?, arbeitet: String, zurueck: (Cortex.Aenderung) -> Unit) {

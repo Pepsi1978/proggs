@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,7 +57,14 @@ import kotlinx.coroutines.launch
 object LangzeitAnsicht {
     var wunsch by mutableStateOf<String?>(null)
     fun zeigeEintraege(kategorie: String) { wunsch = kategorie }
+
+    /** Angefangene Änderungen je Eintrag, solange Jarvis läuft: Ein Sprung per Sprache oder ein anderer Reiter verwirft nichts. Nicht im gespeicherten
+     *  Zustand der Ansicht, dort sprengte ein sehr langer Text die Grenze von Android. */
+    internal val entwuerfe = androidx.compose.runtime.mutableStateMapOf<String, EintragEntwurf>()
 }
+
+/** [grundlage] = Fassung, auf der der Entwurf beruht, [vorlage] = ihr Text. */
+internal data class EintragEntwurf(val titel: String, val text: String, val grundlage: String, val vorlage: String)
 
 private fun zeitText(iso: String): String = runCatching { zeitKurz(java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()) }.getOrDefault(iso.take(10))
 
@@ -96,7 +102,7 @@ internal fun EintraegeAnsicht(
                             Text(Cortex.anzeigeTitel(e.titel), Modifier.weight(1f).padding(end = 10.dp), color = f.text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(zeitText(e.stand), color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                         }
-                        Text(e.kategorien.joinToString(" · "), color = f.erfolg, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 3.dp))
+                        Text(e.kategorien.joinToString(" · ").ifEmpty { Cortex.OHNE_KATEGORIE }, color = f.erfolg, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 3.dp))
                         if (e.auszug.isNotBlank()) Text(e.auszug, color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
@@ -107,25 +113,29 @@ internal fun EintraegeAnsicht(
 
 /** Ein Eintrag ganz: Kategorien dazu und weg wirken sofort, Titel und Text nach „Bearbeiten“ und „Speichern“. */
 @Composable
-internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, geaendert: () -> Unit, schliessen: () -> Unit) {
+internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, zurueckGetippt: Int, geaendert: () -> Unit, schliessen: () -> Unit) {
     val f = LocalFarben.current
     val app = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
+    // Läuft weiter, wenn Frank die Ansicht verlässt: Der Server ändert trotzdem, und Liste und Zahlen müssen es danach zeigen.
+    val scope = ToolsAnsicht.hintergrund
     // Ein neuer Titel gibt dem Eintrag eine neue Kennung.
     var kennung by rememberSaveable(id) { mutableStateOf(id) }
     var e by remember(id) { mutableStateOf<Cortex.Eintrag?>(null) }
     var fehler by remember(id) { mutableStateOf("") }
     var laden by remember(id) { mutableIntStateOf(0) }
-    var bearbeiten by rememberSaveable(id) { mutableStateOf(false) }
-    var titel by rememberSaveable(id) { mutableStateOf("") }
-    var text by rememberSaveable(id) { mutableStateOf("") }
-    /** Die Fassung, auf der Franks Entwurf beruht: Lädt der Eintrag beim Bearbeiten neu, überschreibt er so keine fremde Änderung. */
-    var grundlage by rememberSaveable(id) { mutableStateOf("") }
+    val entwurf = LangzeitAnsicht.entwuerfe[kennung]
+    val bearbeiten = entwurf != null
     var arbeitet by remember(id) { mutableStateOf(false) }
     var waehlen by remember(id) { mutableStateOf(false) }
     var verwerfen by remember(id) { mutableStateOf(false) }
+    var abgleichFrage by remember(id) { mutableStateOf<String?>(null) }
+    /** Neuer Stand vom Server. Ist der Text derselbe wie die Vorlage des Entwurfs (nur Kategorien geändert), bleibt der Entwurf ohne Nachfrage speicherbar. */
+    fun stand(n: Cortex.Eintrag) {
+        e = n
+        LangzeitAnsicht.entwuerfe[kennung]?.let { if (it.vorlage == n.text) LangzeitAnsicht.entwuerfe[kennung] = it.copy(grundlage = n.geaendert) }
+    }
     LaunchedEffect(id, laden) {
-        try { fehler = ""; e = Cortex.liesId(app, kennung) } catch (x: CancellationException) { throw x } catch (x: Exception) { fehler = if (x is Cortex.AusgangOffen) "Der Server antwortet nicht rechtzeitig" else x.message ?: "keine Verbindung" }
+        try { fehler = ""; stand(Cortex.liesId(app, kennung)) } catch (x: CancellationException) { throw x } catch (x: Exception) { fehler = if (x is Cortex.AusgangOffen) "Der Server antwortet nicht rechtzeitig" else x.message ?: "keine Verbindung" }
     }
 
     fun los(tun: suspend () -> Unit) {
@@ -140,18 +150,20 @@ internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, ge
     }
     fun ordne(hinzu: List<String> = emptyList(), weg: List<String> = emptyList()) = los {
         val r = Cortex.ordneEin(app, id = kennung, hinzu = hinzu, weg = weg, aehnlich = false)
-        // Die eigene Zuordnung ändert die Fassung, nicht den Text: Ein offener Entwurf darf danach gespeichert werden, eine fremde Textänderung nicht überschreiben.
-        if (grundlage == e?.geaendert && r.eintrag.text == e?.text) grundlage = r.eintrag.geaendert
-        e = r.eintrag
+        stand(r.eintrag)
         if (r.hinweise.isNotEmpty()) vm.meldung = r.hinweise.joinToString(" ")
     }
     fun zurueck() {
         val x = e
-        if (bearbeiten && x != null && (text != x.text || titel != x.titel)) verwerfen = true
-        else if (bearbeiten) bearbeiten = false
+        val w = LangzeitAnsicht.entwuerfe[kennung]
+        if (arbeitet && w != null) return                      // wird gerade gespeichert
+        if (w != null && x != null && (w.text != w.vorlage || w.titel != x.titel)) verwerfen = true
+        else if (w != null) LangzeitAnsicht.entwuerfe.remove(kennung)
         else schliessen()
     }
     BackHandler { zurueck() }
+    val zurueckAnfang = remember(id) { zurueckGetippt }
+    LaunchedEffect(zurueckGetippt) { if (zurueckGetippt != zurueckAnfang) zurueck() }
 
     val x = e
     if (x == null) {
@@ -169,7 +181,7 @@ internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, ge
     }
     val titelFest = x.ausApp || x.fest.isNotEmpty()
     Column(modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 28.dp)) {
-        if (bearbeiten && !titelFest) Feld(titel, { titel = it.replace("\n", " ") }, 20, 56, FontWeight.SemiBold)
+        if (entwurf != null && !titelFest) Feld(entwurf.titel, { LangzeitAnsicht.entwuerfe[kennung] = entwurf.copy(titel = it.replace("\n", " ")) }, 20, 56, arbeitet, FontWeight.SemiBold)
         else SelectionContainer { Text(Cortex.anzeigeTitel(x.titel), color = f.text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold) }
         Text("Stand ${zeitText(x.geaendert.ifEmpty { x.stand })}", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,45 +196,62 @@ internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, ge
         }
         if (x.fest.isNotEmpty() || x.ausApp) Text("Diesen Eintrag gleicht Entropie Reductor ab. Titel und ${x.fest.joinToString(", ") { "„$it“" }.ifEmpty { "Herkunft" }} bleiben deshalb. Änderst du ihn später dort, ersetzt das den Text hier.",
             color = f.textSchwach, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+        // Beim Bearbeiten kam eine andere Fassung dazu: Frank sieht sie und entscheidet, sein Entwurf bleibt.
+        val fremd = entwurf != null && entwurf.grundlage != x.geaendert
+        if (fremd) Column(Modifier.fillMaxWidth().padding(top = 14.dp).glas(f, 18.dp, erhoeht = 0.3f, toenung = f.gefahr).padding(16.dp)) {
+            Text("Der Eintrag wurde inzwischen woanders geändert. Jetzt gespeichert ist:", color = f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            SelectionContainer { Text(x.text, Modifier.padding(top = 6.dp), color = f.textLeise, fontSize = 14.sp, lineHeight = 20.sp) }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!bearbeiten) Knopf("Bearbeiten", Modifier.weight(1f), haupt = false, unterdruecken = { arbeitet }) { titel = x.titel; text = x.text; grundlage = x.geaendert; bearbeiten = true }
+            if (entwurf == null) Knopf("Bearbeiten", Modifier.weight(1f), haupt = false, unterdruecken = { arbeitet }) { LangzeitAnsicht.entwuerfe[kennung] = EintragEntwurf(x.titel, x.text, x.geaendert, x.text) }
             else {
                 Knopf("Abbrechen", Modifier.weight(1f), haupt = false, unterdruecken = { arbeitet }) { zurueck() }
-                Knopf(if (arbeitet) "Wird gespeichert …" else "Speichern", Modifier.weight(1f), unterdruecken = { arbeitet || text.isBlank() || (!titelFest && titel.isBlank()) }) {
+                Knopf(if (arbeitet) "Wird gespeichert …" else if (fremd) "Meine Fassung speichern" else "Speichern", Modifier.weight(1f), unterdruecken = { arbeitet || entwurf.text.isBlank() || (!titelFest && entwurf.titel.isBlank()) }) {
                     los {
-                        val n = Cortex.bearbeite(app, x.copy(id = kennung, geaendert = grundlage), if (titelFest) x.titel else titel, text)
-                        kennung = n.id; e = n; bearbeiten = false
-                        vm.meldung = "Gespeichert. Der alte Stand liegt unter „Zuletzt geändert“."
+                        val (n, hinweise) = Cortex.bearbeite(app, x.copy(id = kennung, geaendert = if (fremd) x.geaendert else entwurf.grundlage), if (titelFest) x.titel else entwurf.titel, entwurf.text)
+                        LangzeitAnsicht.entwuerfe.remove(kennung)
+                        kennung = n.id; e = n
+                        vm.meldung = hinweise.joinToString(" ").ifEmpty { "Gespeichert. Der alte Stand liegt unter „Zuletzt geändert“." }
                     }
                 }
             }
         }
-        if (bearbeiten) Feld(text, { text = it }, 16, 220)
+        if (entwurf != null) Feld(entwurf.text, { LangzeitAnsicht.entwuerfe[kennung] = entwurf.copy(text = it) }, 16, 220, arbeitet)
         else SelectionContainer { Text(x.text, Modifier.fillMaxWidth().glas(f, 18.dp, erhoeht = 0.3f).padding(16.dp), color = f.text, fontSize = 16.sp, lineHeight = 24.sp) }
     }
 
-    if (waehlen) KategorieWahl(x.kategorien, { waehlen = false }) { k -> waehlen = false; ordne(hinzu = listOf(k)) }
+    if (waehlen) KategorieWahl(x.kategorien, { waehlen = false }) { k, abgleich -> waehlen = false; if (abgleich) abgleichFrage = k else ordne(hinzu = listOf(k)) }
+    abgleichFrage?.let { k ->
+        AlertDialog(
+            onDismissRequest = { abgleichFrage = null },
+            containerColor = f.hgOben,
+            title = { Text("Auch in Entropie Reductor?", color = f.text) },
+            text = { Text("„$k“ gleicht Entropie Reductor ab: Der Eintrag erscheint dann auch dort, und Titel und diese Kategorie bleiben hier fest. Rückgängig geht das nur unter „Zuletzt geändert“.", color = f.textLeise) },
+            confirmButton = { TextButton({ abgleichFrage = null; ordne(hinzu = listOf(k)) }) { Text("Hinzufügen", color = f.text) } },
+            dismissButton = { TextButton({ abgleichFrage = null }) { Text("Abbrechen", color = f.text) } },
+        )
+    }
     if (verwerfen) AlertDialog(
         onDismissRequest = { verwerfen = false },
         containerColor = f.hgOben,
         title = { Text("Änderungen verwerfen?", color = f.text) },
         text = { Text("Was du an diesem Eintrag geschrieben hast, ist noch nicht gespeichert.", color = f.textLeise) },
-        confirmButton = { TextButton({ verwerfen = false; bearbeiten = false }) { Text("Verwerfen", color = f.gefahr) } },
+        confirmButton = { TextButton({ verwerfen = false; LangzeitAnsicht.entwuerfe.remove(kennung) }) { Text("Verwerfen", color = f.gefahr) } },
         dismissButton = { TextButton({ verwerfen = false }) { Text("Weiter bearbeiten", color = f.text) } },
     )
 }
 
 /** Mehrzeiliges Feld ohne Höhengrenze: Die ganze Seite scrollt, nicht ein kleines Fenster darin. */
 @Composable
-private fun Feld(wert: String, setze: (String) -> Unit, groesse: Int, hoehe: Int, dicke: FontWeight = FontWeight.Normal) {
+private fun Feld(wert: String, setze: (String) -> Unit, groesse: Int, hoehe: Int, gesperrt: Boolean, dicke: FontWeight = FontWeight.Normal) {
     val f = LocalFarben.current
-    BasicTextField(wert, setze, Modifier.fillMaxWidth().heightIn(min = hoehe.dp).glas(f, 18.dp, erhoeht = 0.3f, fuellung = f.flaecheStark).padding(16.dp),
-        textStyle = TextStyle(color = f.text, fontSize = groesse.sp, lineHeight = (groesse * 1.5f).sp, fontWeight = dicke), cursorBrush = SolidColor(f.primaer))
+    BasicTextField(wert, setze, Modifier.fillMaxWidth().heightIn(min = hoehe.dp).glas(f, 18.dp, erhoeht = 0.3f, fuellung = f.flaecheStark).padding(16.dp), readOnly = gesperrt,
+        textStyle = TextStyle(color = if (gesperrt) f.textSchwach else f.text, fontSize = groesse.sp, lineHeight = (groesse * 1.5f).sp, fontWeight = dicke), cursorBrush = SolidColor(f.primaer))
 }
 
 /** Vorhandene Kategorie wählen oder eine neue anlegen. Beim Tippen zeigt die Liste Ähnliches, damit keine zweite Schreibweise entsteht. */
 @Composable
-private fun KategorieWahl(schon: List<String>, zu: () -> Unit, nimm: (String) -> Unit) {
+private fun KategorieWahl(schon: List<String>, zu: () -> Unit, nimm: (String, Boolean) -> Unit) {
     val f = LocalFarben.current
     val app = LocalContext.current.applicationContext
     var alle by remember { mutableStateOf<List<Cortex.Wahl>?>(null) }
@@ -241,13 +270,13 @@ private fun KategorieWahl(schon: List<String>, zu: () -> Unit, nimm: (String) ->
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(top = 10.dp)) {
                     if (alle == null) item(key = "stand") { Text(if (fehler) "Die Kategorien sind gerade nicht erreichbar." else "Wird geladen …", Modifier.padding(vertical = 12.dp), color = f.textLeise, fontSize = 15.sp) }
                     else if (neu.isNotEmpty() && alle.orEmpty().none { it.name.equals(neu, true) }) item(key = "neu") {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).antippen { nimm(neu) }, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).antippen { nimm(neu, false) }, verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Add, null, tint = LANGZEIT_GRUEN, modifier = Modifier.size(20.dp))
                             Text("„$neu“ neu anlegen", Modifier.padding(start = 10.dp), color = f.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     items(passend, key = { "k:" + it.name }) { w ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).antippen { nimm(w.name) }, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).antippen { nimm(w.name, w.abgleich) }, verticalAlignment = Alignment.CenterVertically) {
                             Text(w.name, Modifier.weight(1f), color = f.text, fontSize = 16.sp)
                             Text(zahl(w.anzahl), color = f.textSchwach, fontSize = 14.sp)
                         }

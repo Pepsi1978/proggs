@@ -97,6 +97,7 @@ VERSION = "0.85.0 (05.08.2026, 14:04 Uhr)"  # 0.85.0: SPEICHERMODUS formuliert s
 VERSION = "0.85.1 (22.10.2026, 22:03 Uhr)"  # Aktuelle Codex-Modellfamilien mit passenden Denkstufen.
 VERSION = "0.85.2 (18.11.2026, 08:45 Uhr)"  # 0.85.2: GPT-6.2 Sol und GPT-6.2 Astra ersetzen GPT-6.1 Sol und GPT-6 Astra.
 VERSION = "0.85.3 (22.12.2026, 17:18 Uhr)"  # 0.85.3: GPT-6.3 Astra und GPT-6.1 Terra statt der Vorgaenger. Alt: 0.85.2.
+VERSION = "0.85.4 (23.12.2026, 00:25 Uhr)"  # 0.85.4: Quittung nach dem Ersetzen nennt alle erhaltenen Kategorien. Alt: 0.85.3.
 
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
 # ---------------------------------------------------------------------------
@@ -4414,6 +4415,8 @@ def _store_final(quote: str, cat: str, title: str, replace_title: str, store_tim
         return {"reply": f"Das Speichern hat gerade nicht geklappt ({type(e).__name__}). Versuch es bitte gleich nochmal.",
                 "action": "error", "pending": None}
     replaced = bool(stored.get("replaced"))
+    # Beim Ersetzen behält der Eintrag seine bisherigen Kategorien: Die Quittung zeigt alle, sonst löschte eine Nachbearbeitung den Rest.
+    cats = [c for c in (stored.get("categories") or []) if isinstance(c, str) and c.strip()] or cats
     doc_id = (stored.get("doc_id") or "").strip()
     if not doc_id:   # B3 "no receipt, no claim": ohne Point-ID-Quittung NICHT "gespeichert" behaupten
         _log(logging.ERROR, "Speichern ohne doc_id-Quittung — gilt als NICHT bestaetigt", stored=str(stored)[:200])

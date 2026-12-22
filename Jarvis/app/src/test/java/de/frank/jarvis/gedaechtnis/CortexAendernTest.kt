@@ -18,9 +18,17 @@ class CortexAendernTest {
     @Test fun einEintragStehtUnterJederSeinerKategorien() {
         val katzen = Cortex.Kurz("1", "Manus Katzen", listOf("Manu", "Katzen"), false, "", "")
         assertTrue(katzen.unter("Manu", false) && katzen.unter("katzen", false))
-        assertFalse(katzen.unter("Persönlich", false) || katzen.unter("Manu", true))
+        assertFalse(katzen.unter("Persönlich", false) || katzen.unter("Bug-Cases", true))
+        assertTrue(Cortex.Kurz("3", "x", listOf("Ziele", "Programmierung/Rules"), false, "", "").let { it.unter("Ziele", false) && it.unter("Programmierung", true) })
+        assertTrue(Cortex.Kurz("4", "x", emptyList(), false, "", "").unter("Ohne Kategorie", false))
         assertTrue(Cortex.Kurz("2", "x", listOf("bug-cases/android/ai"), true, "", "").unter("Bug-Cases", true))
         assertTrue(Cortex.anzeigeTitel("Gedanke · EntropieReductor:ideas · 77") == "Gedanke")
+    }
+
+    @Test fun gesprocheneKategorieFindetDieVorhandene() {
+        val da = listOf("Katzen", "Ziele", "Ziele 2026", "KI/KI-Arbeitsweise", "Auto")
+        assertTrue(Cortex.meint("katze", da) == "Katzen" && Cortex.meint("Ziel", da) == "Ziele" && Cortex.meint("ki-arbeitsweise", da) == "KI/KI-Arbeitsweise")
+        assertTrue(Cortex.meint("Autobahn", da) == null && Cortex.meint("Musik", da) == null && Cortex.meint("", da) == null)
     }
 
     @Test fun berichtigenLaeuftDirekt() {

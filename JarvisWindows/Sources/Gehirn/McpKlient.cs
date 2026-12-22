@@ -30,7 +30,7 @@ public sealed class McpKlient
     public static readonly IReadOnlySet<string> PrivateWerkzeuge = new HashSet<string>
     {
         "kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
-        "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_lesen", "langzeitgedaechtnis_speichern", "langzeitgedaechtnis_aendern", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
+        "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_lesen", "langzeitgedaechtnis_speichern", "langzeitgedaechtnis_aendern", "langzeitgedaechtnis_einordnen", "langzeitgedaechtnis_eintraege", "langzeitgedaechtnis_zahlen", "langzeitgedaechtnis_fragen", "langzeitgedaechtnis_verlauf", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
         "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
         "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen",
     };

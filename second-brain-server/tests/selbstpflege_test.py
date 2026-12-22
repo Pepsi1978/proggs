@@ -265,6 +265,21 @@ G.merke_ausdruecklich(G.MerkenReq(text="Manus Katzen heißen Lilly und Leonie.",
 pruefe("ältere Aufrufer mit einer Kategorie ändern die Zuordnung nicht", E[did("Manus Katzen")]["categories"] == ["Manu", "Katzen", "Haustiere", "Familie"])
 leer(); KORB += [{"fakten": [{"titel": "Leo", "text": "Franks Freundin Manu hat den Kater Leo.", "kategorien": ["Manu", "Katzen"]}]}]
 G._bearbeite_gespraech({"zeit": jetzt(), "quelle": "T", "text": "x"}); pruefe("aus Gesprächen kommen mehrere Kategorien", E[did("Leo")]["categories"] == ["Manu", "Katzen"])
+# ---------- Befunde aus dem Review
+leer(); a = lege("K", "Text K.", ["Persönlich", "Gesundheit"]); lege("L", "Text L.", ["Auto"])
+pruefe("Verschieben auf Verbotenes lässt alles, wie es ist", abgelehnt(lambda: ein(id=a, hinzu=["Mental"], weg=["Persönlich"])) == 422 and E[a]["categories"] == ["Persönlich", "Gesundheit"])
+pruefe("Tausch gegen schon Vorhandenes ist nur ein Wegnehmen", abgelehnt(lambda: ein(id=a, hinzu=["Gesundheit"], weg=["Persönlich"], nur_tausch=True)) == 422 and len(E[a]["categories"]) == 2)
+ein(id=a, hinzu=["Auto"]); v = verlauf()[-1]; ein(id=a, hinzu=["Sport"]); G.zuruecknehmen(v["id"])
+pruefe("Franks Kategorieänderung steht im Verlauf, Späteres bleibt beim Zurücknehmen", v["art"] == "eingeordnet" and E[a]["categories"] == ["Persönlich", "Gesundheit", "Sport"])
+leer(); lang = "Titel  " + "lang " * 50; a = lege(lang, "Alt genug.", ["Auto"]); G.bearbeite(a, "", lang, "Neu genug."); pruefe("langer Titel bleibt beim Bearbeiten unverändert", E[a]["title"] == lang and E[a]["text"] == "Neu genug.")
+leer(); a = lege("Alt", "Text eins.", ["Auto"]); st = E[a]["updated_at"]; G.bearbeite(a, st, "Neu", "Text zwei."); r = G.bearbeite(a, st, "Neu", "Text zwei.")
+pruefe("zweiter Versuch nach verlorener Antwort ist ein Erfolg", r["titel"] == "Neu" and len(E) == 1)
+leer(); lege("Alt", "Manus Katzen.", ["Manu"]); lege("Z", "Zz.", ["Familie"]); KORB += [{"urteil": "ersetzen", "eintrag": "A", "titel": "Alt", "text": "Manus Katzen und mehr."}]
+r = G.merke_ausdruecklich(G.MerkenReq(text="Manus Katzen und noch mehr.", titel="Alt", kategorien=["Familie", "Ideen"]))
+pruefe("nicht Ergänztes wird genannt", E[did("Alt")]["categories"] == ["Manu", "Familie"] and any("Ideen" in h for h in r["hinweise"]))
+G.zuruecknehmen(next(v for v in reversed(verlauf()) if v["art"] == "ersetzt")["id"]); pruefe("Merken zurücknehmen nimmt auch die ergänzten Kategorien zurück", E[did("Alt")] ["categories"] == ["Manu"] and E[did("Alt")]["text"] == "Manus Katzen.")
+leer(); lege("Alt", "Anderes.", ["Auto"]); KORB += [{"urteil": "neu"}]; G.merke_ausdruecklich(G.MerkenReq(text="Frank will Kotlin lernen.", titel="Kotlin", kategorien=["Ziele", "Programmierung"]))
+pruefe("technische Zweitkategorie bleibt beim ausdrücklichen Merken", E[did("Kotlin")]["categories"] == ["Ziele", "Programmierung"])
 pruefe("Stämme: gleich und verschieden", G._kat_stamm("Filme") == G._kat_stamm("Film") and G._kat_stamm("Idee") == G._kat_stamm("Ideen") and G._kat_stamm("Ziele 2026") != G._kat_stamm("Ziele 2027") and G._kat_stamm("KI") != G._kat_stamm("KI/KI-Arbeitsweise"))
 
 print(f"{sum(ERG)} von {len(ERG)} bestanden"); sys.exit(0 if all(ERG) else 1)

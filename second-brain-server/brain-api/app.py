@@ -522,7 +522,7 @@ VERSION = "1.39.2 (22.12.2026, 16:19 Uhr)"  # 1.39.2: /kontext liefert auf Wunsc
 VERSION = "1.40.0 (22.12.2026, 17:52 Uhr)"  # 1.40.0: PUT /entry nimmt optional erwartet_stand (updated_at) und lehnt mit 409 ab, wenn der Eintrag inzwischen anders ist. Grundlage für gezielte Textänderungen. Alt: 1.39.2.
 VERSION = "1.40.1 (22.12.2026, 18:13 Uhr)"  # 1.40.1 (Review): erwartet_stand vergleicht unter der Schreibsperre auch den Text, zwei Änderungen in derselben Sekunde überschreiben sich nicht. Alt: 1.40.0.
 VERSION = "1.40.2 (22.12.2026, 18:26 Uhr)"  # 1.40.2: /kontext/merken liefert die doc_id mit. Alt: 1.40.1.
-VERSION = "1.42.0 (23.12.2026, 00:06 Uhr)"  # 1.42.0: /store behält beim Ersetzen alle Kategorien, /kontext/merken mit mehreren Kategorien, /kontext/eintraege, /entry/categories mit erwartet. 1.41.0: /kontext/stand zählt exakt in Qdrant und liefert die Anzahl je Kategorie, Technik getrennt. Alt: 1.40.2.
+VERSION = "1.42.1 (23.12.2026, 00:25 Uhr)"  # 1.42.1 (Review): Kategorien überstehen auch das Umbenennen in Entropie Reductor ohne Kennung, /store nennt die gespeicherten. 1.42.0: /store behält beim Ersetzen alle Kategorien, /kontext/merken mit mehreren Kategorien, /kontext/eintraege, /entry/categories mit erwartet. 1.41.0: /kontext/stand zählt exakt in Qdrant und liefert die Anzahl je Kategorie, Technik getrennt. Alt: 1.40.2.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -1507,39 +1507,78 @@ class TitelVergeben(Exception):
     """Unter diesem Titel gibt es schon einen Eintrag, und der Aufrufer will nichts ersetzen."""
 
 
-_APP_SPIEGEL_RE = re.compile(r"·\s*(EntropieReductor:\w+\s*·\s*\S+)\s*$")
+_APP_SPIEGEL_RE = re.compile(r"\s*·\s*(?:EntropieReductor:\w+|Lernen)\s*·\s*\S+\s*$")
+SPIEGEL_BEREICHE = {"ideen", "lernen", "gewohnheiten", "mental", "entropie", "thesen", "tagebuch", "tagebucheinträge"}   # gleicht Entropie Reductor ab
 SPIEGEL_KATEGORIEN_PATH = os.path.join(DATA_DIR, "spiegel_kategorien.json")
+SPIEGEL_TITEL_S = 86_400          # so lange findet ein Eintrag ohne Kennung über seinen Titel zurück
+SPIEGEL_EBEN_S = 120              # so kurz nach dem Löschen gilt der nächste Eintrag desselben Bereichs als der umbenannte
 _spiegel_lock = threading.Lock()
 
 
 def _spiegel_marke(titel: "str | None") -> str:
     """Kennung eines aus Entropie Reductor gespiegelten Eintrags: Sie bleibt gleich, auch wenn die App den Titel davor ändert."""
     m = _APP_SPIEGEL_RE.search(titel or "")
-    return " ".join(m.group(1).split()) if m else ""
+    return " ".join(m.group(0).split()).lstrip("· ").replace("Lernen ·", "EntropieReductor:learning ·") if m else ""   # „· Lernen ·“ schrieben ältere Fassungen der App
 
 
-def _spiegel_kategorien(marke: str, setzen: "list[str] | None" = None, weg: bool = False) -> list[str]:
-    """Die App benennt um, indem sie löscht und neu speichert. Dazwischen liegen die von Frank ergänzten Kategorien hier."""
-    if not marke:
-        return []
-    with _spiegel_lock:
-        try:
-            with open(SPIEGEL_KATEGORIEN_PATH, encoding="utf-8") as f:
-                stand = json.load(f)
-        except (OSError, ValueError):
-            stand = {}
-        alt = stand.get(marke) or []
-        if setzen is None and not (weg and alt):
-            return alt
-        if weg:
-            stand.pop(marke, None)
-        else:
-            stand[marke] = setzen
+def _spiegel_titel(titel: "str | None") -> str:
+    return "titel:" + category_key(_APP_SPIEGEL_RE.sub("", titel or ""))
+
+
+def _spiegel_lies() -> dict:
+    try:
+        with open(SPIEGEL_KATEGORIEN_PATH, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _spiegel_schreib(stand: dict) -> None:
+    """Beiwerk: Scheitert es, darf weder Speichern noch Löschen daran hängen."""
+    try:
         tmp = SPIEGEL_KATEGORIEN_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(stand, f, ensure_ascii=False)
         os.replace(tmp, SPIEGEL_KATEGORIEN_PATH)
-        return alt
+    except OSError:
+        _log(logging.WARNING, "Kategorien eines App-Eintrags nicht gemerkt")
+
+
+def _spiegel_merke(titel: str, kategorien: list[str]) -> None:
+    """Entropie Reductor benennt um, indem es löscht und neu speichert, und kennt dabei nur seine eine Kategorie. Dazwischen liegen
+    die übrigen hier: unter der Kennung, bei Einträgen ohne Kennung (aus Cortex in die App gekommen) unter dem Titel."""
+    marke = _spiegel_marke(titel)
+    if len(kategorien) < 2 or not (marke or any(category_key(k) in SPIEGEL_BEREICHE for k in kategorien)):
+        return
+    with _spiegel_lock:
+        stand = {k: v for k, v in _spiegel_lies().items() if not k.startswith("titel:") or time.time() - v.get("zeit", 0) < SPIEGEL_TITEL_S}
+        stand[marke or _spiegel_titel(titel)] = {"kategorien": kategorien, "zeit": time.time()}
+        _spiegel_schreib(stand)
+
+
+def _spiegel_hole(titel: "str | None", kategorien: list[str]) -> tuple[str, list[str]]:
+    """Zu einem neu gespeicherten App-Eintrag: (Schlüssel, gemerkte Kategorien). Nur für Titel mit Kennung, ein anderer Schreiber bekommt nichts."""
+    marke = _spiegel_marke(titel)
+    if not marke:
+        return "", []
+    with _spiegel_lock:
+        stand = _spiegel_lies()
+    gesucht = {category_key(k) for k in kategorien}
+    # Der Bereich muss passen: Eine Idee übernimmt nichts von einem gleichnamigen Lerneintrag.
+    offen = {k: v for k, v in stand.items() if k.startswith("titel:") and time.time() - v.get("zeit", 0) < SPIEGEL_TITEL_S
+             and gesucht & {category_key(x) for x in v.get("kategorien") or []}}
+    eben = [k for k, v in offen.items() if time.time() - v.get("zeit", 0) < SPIEGEL_EBEN_S]
+    schluessel = marke if marke in stand else _spiegel_titel(titel) if _spiegel_titel(titel) in offen else eben[0] if len(eben) == 1 else ""
+    return schluessel, list((stand.get(schluessel) or {}).get("kategorien") or []) if schluessel else []
+
+
+def _spiegel_weg(schluessel: str) -> None:
+    if schluessel:
+        with _spiegel_lock:
+            stand = _spiegel_lies()
+            if stand.pop(schluessel, None) is not None:
+                _spiegel_schreib(stand)
 
 
 def _speichere(req: StoreReq, nur_neu: bool = False) -> dict:
@@ -1564,10 +1603,16 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
     doc_id = make_doc_id(req.user_id, req.title)
 
     cats = norm_cats(req.categories, req.category)
-    marke = _spiegel_marke(req.title)
+    gelesen: "set[str] | None" = None     # Kategorien des ersetzten Eintrags beim Lesen; None = gab es nicht
+    spiegel = ""
     if req.title and req.title.strip() and not nur_neu:
         da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1, with_payload=["category", "categories"])
-        cats = _dedup(cats + (cats_from_payload(da[0].payload or {}) if da else _spiegel_kategorien(marke)))[:12]
+        if da:
+            bisher = cats_from_payload(da[0].payload or {})
+            gelesen = {category_key(c) for c in bisher}
+        else:
+            spiegel, bisher = _spiegel_hole(req.title, cats)
+        cats = _dedup(cats + bisher)[:12]
     category = cats[0] if cats else ""        # primaere Kategorie (Abwaertskompat)
     parents = category_parents(cats)
     parent = parents[0] if parents else ""    # primaerer Haupt-Teil (Abwaertskompat)
@@ -1593,8 +1638,8 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
             replaced = bool(existing)
             if replaced and nur_neu:
                 raise TitelVergeben(req.title)
-            if replaced and len(cats) < 12 and {category_key(c) for c in cats_from_payload(existing[0].payload or {})} - {category_key(c) for c in cats}:
-                raise _CategoryConflict()     # während des Einbettens kam eine Kategorie dazu: neu ableiten
+            if not nur_neu and ({category_key(c) for c in cats_from_payload(existing[0].payload or {})} if existing else None) != gelesen:
+                raise _CategoryConflict()     # während des Einbettens kam eine Kategorie dazu oder fiel weg: neu ableiten
             if replaced:
                 created_at = existing[0].payload.get("created_at", now)  # Erstellungsdatum erhalten, nur updated_at neu
         points = []
@@ -1662,16 +1707,13 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
 
     # Intent-Checkpoint: beweist, dass der gespeicherte Volltext EXAKT die Eingabe ist (1:1)
     stored_ok = bool(points) and points[0].payload["full_text"] == req.text
-    try:
-        _spiegel_kategorien(marke, weg=True)
-    except OSError:
-        _log(logging.WARNING, "Gemerkte Kategorien eines App-Eintrags nicht aufgeräumt")
+    _spiegel_weg(spiegel)
     checkpoint("store", "Text wird WORTWOERTLICH 1:1 gespeichert (keine KI-Bearbeitung)", ok=stored_ok,
                title=req.title or None, category=req.category or None, chunks=len(chunks),
                chars=len(req.text), replaced=replaced, source=source, ms=int((time.time() - t0) * 1000))
     return {"ok": True, "doc_id": doc_id, "title": req.title or None,
             "category": req.category or None, "chunks": len(chunks), "chars": len(req.text),
-            "source": source, "replaced": replaced}
+            "source": source, "replaced": replaced, "categories": cats}
 
 
 def _sort_recent(items) -> list[dict]:
@@ -2775,12 +2817,9 @@ def forget(title: str, user_id: str = "frank") -> dict:
     if not resolved:
         return {"ok": True, "deleted": False, "title": title}
     real_title, doc_id = resolved
-    marke = _spiegel_marke(real_title)
-    if marke:
-        da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1, with_payload=["category", "categories"])
-        kats = cats_from_payload(da[0].payload or {}) if da else []
-        if len(kats) > 1:
-            _spiegel_kategorien(marke, setzen=kats)
+    da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1, with_payload=["category", "categories"])
+    if da:
+        _spiegel_merke(real_title, cats_from_payload(da[0].payload or {}))
     _delete_doc(doc_id)
     checkpoint("forget", "Eintrag per Titel geloescht", ok=True, title=real_title, angefragt=title)
     return {"ok": True, "deleted": True, "title": real_title}
@@ -3615,6 +3654,9 @@ def _bestand(felder: list[str]) -> dict[str, dict]:
         raise HTTPException(status_code=503, detail="Cortex startet gerade, gleich ist alles wieder da")
     docs: dict[str, dict] = {}
     for p in _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value="frank")), FieldCondition(key="chunk_index", match=MatchValue(value=0))]), with_payload=felder):
+        kats = cats_from_payload(p.payload)
+        if kats and all(is_overview_total_excluded(k) for k in kats):
+            continue          # Gesprächsprotokolle und Fehlerakten zählt auch die Cortex-Übersicht nicht als Einträge
         docs.setdefault(p.payload.get("doc_id"), p.payload)
     return docs
 
@@ -3645,15 +3687,13 @@ def kontext_stand() -> dict:
     persoenlich, je_kategorie, je_technik = 0, {}, {}
     for pl in docs.values():
         kats = cats_from_payload(pl)
-        if _ist_technik(kats):
-            # Technik nur nach Hauptteil: Die Almanache haben Dutzende Unterkategorien, teils in zwei Schreibweisen.
-            ziel, namen = je_technik, {category_key(k.split("/")[0]): k.split("/")[0].strip() for k in kats}
-        else:
-            persoenlich += 1
-            # Technische Zweitkategorien eines persönlichen Eintrags gehören nicht in die persönliche Liste.
-            ziel, namen = je_kategorie, {category_key(k): k for k in kats if not _ist_technik([k])} or {"": "Ohne Kategorie"}
-        for schluessel, name in namen.items():
-            ziel.setdefault(schluessel, [name, 0])[1] += 1
+        persoenlich += not _ist_technik(kats)
+        # Jeder Eintrag zählt unter jeder seiner Kategorien einmal. Technische stehen in der eigenen Liste, und zwar nach Hauptteil:
+        # Die Almanache haben Dutzende Unterkategorien, teils in zwei Schreibweisen.
+        for ziel, namen in ((je_kategorie, {category_key(k): k for k in kats if not _ist_technik([k])} if kats else {"": "Ohne Kategorie"}),
+                            (je_technik, {category_key(k.split("/")[0]): k.split("/")[0].strip() for k in kats if _ist_technik([k])})):
+            for schluessel, name in namen.items():
+                ziel.setdefault(schluessel, [name, 0])[1] += 1
 
     def liste(zahlen: dict) -> list[dict]:
         return [{"name": n, "anzahl": z} for n, z in sorted(zahlen.values(), key=lambda e: (-e[1], e[0].lower()))]

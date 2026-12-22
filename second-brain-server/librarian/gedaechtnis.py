@@ -172,15 +172,15 @@ def _kategorien_alle() -> dict[str, int]:
     return aus
 
 
-def _waehle_kategorien(roh: "list[str]", *, aehnlich: bool, technik: bool) -> tuple[list[str], list[str]]:
+def _waehle_kategorien(roh: "list[str]", *, aehnlich: bool, technik: bool) -> tuple[list[str], list[str], list[str]]:
     """Gewünschte Kategorien → erlaubte in der vorhandenen Schreibweise, dazu Hinweise in ganzen Sätzen. [aehnlich]: „Katze“ nimmt das vorhandene
-    „Katzen“, statt daneben eine neue anzulegen. Was es nicht gibt, wird neu angelegt."""
+    „Katzen“, statt daneben eine neue anzulegen. Was es nicht gibt, wird neu angelegt. Als Drittes: was abgelehnt wurde."""
     alle = _kategorien_alle()
     genau = {_kat_schluessel(k): k for k in alle}
     stamm: dict[str, str] = {}
     for k in sorted(alle, key=lambda k: -alle[k]):
         stamm.setdefault(_kat_stamm(k), k)
-    aus, hinweise = [], []
+    aus, hinweise, nein = [], [], []
     for r in roh:
         name = _kat_name(str(r))
         if not name:
@@ -191,38 +191,66 @@ def _waehle_kategorien(roh: "list[str]", *, aehnlich: bool, technik: bool) -> tu
         name = treffer or name
         if L._is_phone_only_category(name):
             hinweise.append(f"„{name}“ füllt nur Entropie Reductor, dort kommt von hier nichts dazu.")
+            nein.append(name)
         elif _betrieb([name]) or (_kopf(name) in TECHNIK and not technik):
             hinweise.append(f"„{name}“ passt nicht zu persönlichen Einträgen.")
+            nein.append(name)
         elif _kat_schluessel(name) not in {_kat_schluessel(x) for x in aus}:
             aus.append(name)
-    return aus, hinweise
+    return aus, hinweise, nein
 
 
-def _setze_kategorien(e: dict, ziel: list[str], anlass: str) -> None:
-    """Setzt die Kategorien auf dem Stand, den e zeigt (sonst 409), und schreibt den alten in den Verlauf."""
+def _setze_kategorien(e: dict, ziel: list[str], anlass: str, art: str = "kategorien") -> None:
+    """Setzt die Kategorien auf dem Stand, den e zeigt (sonst 409), und schreibt den alten in den Verlauf. [art] „eingeordnet“: von Frank veranlasst,
+    steht unter „Zuletzt geändert“; „kategorien“: von selbst ergänzt, bleibt dort ausgeblendet. Leer: kein Verlauf (Zurücknehmen)."""
     try:
         _brain("POST", "/entry/categories", daten={"doc_id": e["doc_id"], "categories": ziel, "erwartet": e["kategorien"], "user_id": L.USER_ID})
     except L.httpx.HTTPStatusError as x:
         if x.response.status_code in (404, 409):
             raise HTTPException(status_code=409, detail="Der Eintrag wurde im selben Moment von anderer Stelle geändert. Bitte noch einmal versuchen.") from x
         raise
-    _verlauf("kategorien", e["titel"], doc_id=e["doc_id"], vorher=", ".join(e["kategorien"]), nachher=", ".join(ziel), anlass=anlass, extra={"kategorien": e["kategorien"]})
+    if art:
+        _verlauf(art, e["titel"], doc_id=e["doc_id"], vorher=", ".join(e["kategorien"]), nachher=", ".join(ziel), anlass=anlass, extra={"kategorien": e["kategorien"], "danach": ziel})
 
 
-def _ergaenze_kategorien(doc_id: str, kategorien: list[str], anlass: str) -> list[str]:
-    """Zu einem aktualisierten Eintrag passende Kategorien dazu, nie eine weg. Beiwerk: Scheitert es, bleibt der Eintrag, wie er ist."""
+def _nimm_kategorien_zurueck(e: dict, vorher: list[str], danach: list[str]) -> None:
+    """Macht nur diesen einen Schritt rückgängig: Was seitdem sonst dazukam oder wegfiel, bleibt so."""
+    alt, neu = {_kat_schluessel(k) for k in vorher}, {_kat_schluessel(k) for k in danach}
+    da = {_kat_schluessel(k) for k in e["kategorien"]}
+    ziel = [k for k in vorher if _kat_schluessel(k) in da or _kat_schluessel(k) not in neu] + [k for k in e["kategorien"] if _kat_schluessel(k) not in alt and _kat_schluessel(k) not in neu]
+    ziel = ziel[:KATEGORIEN_HOECHSTENS] or vorher
+    if ziel and ziel != e["kategorien"]:
+        _setze_kategorien(e, ziel, "", art="")
+
+
+def _ergaenze_kategorien(doc_id: str, kategorien: list[str], anlass: str, *, ausdruecklich: bool = False, zur_aenderung: bool = False) -> tuple[list[str], list[str]]:
+    """Zu einem bestehenden Eintrag passende Kategorien dazu, nie eine weg: (ergänzt, Hinweise). Von selbst bleibt es bei KATEGORIEN_VON_SELBST,
+    ausdrücklich Genanntes kommt ganz dazu, und was nicht geht, wird gesagt. [zur_aenderung]: gehört zur Textänderung eben, wird mit ihr zurückgenommen.
+    Beiwerk: Scheitert es, bleibt der Eintrag, wie er ist."""
     try:
         e = _eintrag(doc_id) if doc_id else None
         if e is None:
-            return []
+            return [], []
         da = {_kat_schluessel(k) for k in e["kategorien"]}
-        neu = [k for k in kategorien if _kat_schluessel(k) not in da and _kat_schluessel(k) != "persönlich" and not _app_bereich(k)][:max(0, KATEGORIEN_VON_SELBST - len(e["kategorien"]))]
+        fehlt = [k for k in kategorien if _kat_schluessel(k) not in da and (ausdruecklich or _kat_schluessel(k) != "persönlich")]
+        # „Ideen“ und „Lernen“ holen einen bestehenden Eintrag in Entropie Reductor und sind dort dann fest: nur, wenn Frank genau das will.
+        fest = [k for k in fehlt if _app_bereich(k)]
+        offen = [k for k in fehlt if not _app_bereich(k)]
+        neu = offen[:max(0, (KATEGORIEN_HOECHSTENS if ausdruecklich else KATEGORIEN_VON_SELBST) - len(e["kategorien"]))]
         if neu:
-            _setze_kategorien(e, e["kategorien"] + neu, anlass)
-        return neu
+            _setze_kategorien(e, e["kategorien"] + neu, anlass, art="eingeordnet" if ausdruecklich and not zur_aenderung else "kategorien")
+            if zur_aenderung:
+                with _sperre:
+                    v = _lies("verlauf.json")
+                    if (x := next((x for x in reversed(v) if x["doc_id"] == doc_id and x["art"] in ("ersetzt", "ergaenzt")), None)):
+                        x["extra"] = {**(x.get("extra") or {}), "dazu": neu}
+                        _schreib("verlauf.json", v)
+        hinweise = [f"„{k}“ ist nicht ergänzt, weil der bestehende Eintrag damit auch in Entropie Reductor erscheint. Will Frank das, geht es über das Einordnen." for k in fest]
+        hinweise += [f"„{k}“ ist nicht ergänzt, mehr als {KATEGORIEN_HOECHSTENS} Kategorien gehen nicht." for k in offen[len(neu):]]
+        return neu, hinweise if ausdruecklich else []
     except Exception as x:  # noqa: BLE001
         L._log(logging.WARNING, "Kategorien nicht ergänzt", fehler=repr(x)[:200])
-        return []
+        return [], ["Die Kategorien ließen sich gerade nicht ergänzen."] if ausdruecklich else []
 
 
 def _betrieb(kategorien: list[str]) -> bool:
@@ -243,10 +271,17 @@ def _darf_umschreiben(alt: str, neu: str, gesehen: int = GESEHEN) -> bool:
     return len(neu.strip()) >= 12 and len(alt) <= gesehen and not (len(alt) > 400 and len(neu) < 0.5 * len(alt))
 
 
-def _titel_frei(titel: str) -> bool:
-    """Sicher frei? Ein Fehler heißt nein (brain_by_title_exists meldet dann „frei“ und ein fremder Eintrag ginge verloren)."""
+def _titel_gleich(a: str, b: str) -> bool:
+    """Derselbe Eintrag? Die doc_id entsteht aus dem Titel in Kleinbuchstaben."""
+    return unicodedata.normalize("NFC", a.strip()).lower() == unicodedata.normalize("NFC", b.strip()).lower()
+
+
+def _titel_frei(titel: str, eigen: str = "") -> bool:
+    """Sicher frei? Ein Fehler heißt nein (brain_by_title_exists meldet dann „frei“ und ein fremder Eintrag ginge verloren). [eigen]: doc_id des Eintrags,
+    der umbenannt wird; er steht sich nie selbst im Weg. /by-title sucht erst genau und dann ungenau („1. Plan“ für „Plan“): Ein ungenauer Fund belegt den Titel nicht."""
     try:
-        return not _brain("GET", "/by-title", params={"title": titel, "user_id": L.USER_ID}).get("found")
+        d = _brain("GET", "/by-title", params={"title": titel, "user_id": L.USER_ID})
+        return not d.get("found") or bool(eigen and d.get("doc_id") == eigen) or bool(d.get("title") and not _titel_gleich(d["title"], titel))
     except Exception:  # noqa: BLE001
         return False
 
@@ -368,9 +403,7 @@ def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict
     """Ersetzt den Text eines Eintrags. Der Titel wechselt nur, wenn der neue sicher frei ist. Hat jemand den Eintrag seit dem Lesen
     geändert (Franks gezielte Korrektur, während das Modell noch schreibt), wird nichts überschrieben: 409."""
     titel = titel.strip()[:180]
-    # Nur anders groß geschrieben ist derselbe Eintrag (die doc_id entsteht aus dem kleingeschriebenen Titel), der Titel also nicht „vergeben“.
-    gleich = unicodedata.normalize("NFC", titel).lower() == unicodedata.normalize("NFC", e["titel"]).lower()
-    neu_titel = titel if titel and titel != e["titel"] and (gleich or _titel_frei(titel)) else None
+    neu_titel = titel if titel and titel != e["titel"] and _titel_frei(titel, e["doc_id"]) else None
     vid = _verlauf(art, neu_titel or e["titel"], doc_id=e["doc_id"], vorher=e["text"], vorher_titel=e["titel"], nachher=text, anlass=anlass, extra=extra)
     try:
         r = _aktualisiere(e, text, neu_titel)
@@ -473,9 +506,11 @@ def zuruecknehmen(vid: str) -> str:
     elif e["art"] == "entfernt":
         _hole_zurueck({"doc_id": e["doc_id"], "titel": e["titel"], "text": e["vorher"], "kategorien": x.get("kategorien")})
         erg = f"Wiederhergestellt: „{e['titel']}“."
-    elif e["art"] == "kategorien":
-        if jetzt and x.get("kategorien"):
-            L.brain_set_categories(e["doc_id"], x["kategorien"])
+    elif e["art"] in ("kategorien", "eingeordnet"):
+        if not jetzt:
+            raise HTTPException(status_code=409, detail="Den Eintrag gibt es nicht mehr.")
+        if x.get("kategorien"):
+            _nimm_kategorien_zurueck(jetzt, x["kategorien"], x.get("danach") or [k.strip() for k in e["nachher"].split(",")])
         erg = f"Die Kategorien von „{e['titel']}“ sind wieder wie vorher."
     else:
         if not jetzt:
@@ -485,10 +520,12 @@ def zuruecknehmen(vid: str) -> str:
         # Erst die übrigen Originale zurückholen, dann den gemeinsamen Text ersetzen: Scheitert das Erste, ist noch nichts verändert.
         for o in x.get("originale") or []:
             _hole_zurueck(o)
-        did = _aktualisiere(jetzt, e["vorher"], alt_titel if alt_titel != jetzt["titel"] and _titel_frei(alt_titel) else None).get("doc_id") or e["doc_id"]
+        did = _aktualisiere(jetzt, e["vorher"], alt_titel if alt_titel != jetzt["titel"] and _titel_frei(alt_titel, jetzt["doc_id"]) else None).get("doc_id") or e["doc_id"]
         _id_nachziehen(e["doc_id"], did)
         if x.get("originale") and x.get("kategorien"):
             L.brain_set_categories(did, x["kategorien"])
+        elif x.get("dazu") and (n := _eintrag(did)):
+            _nimm_kategorien_zurueck(n, [k for k in n["kategorien"] if _kat_schluessel(k) not in {_kat_schluessel(d) for d in x["dazu"]}], n["kategorien"])
         erg = f"Wieder der alte Stand: „{alt_titel}“."
     _verlauf_setze(vid, zurueck=_jetzt())
     return erg
@@ -543,7 +580,7 @@ def aendere_stelle(titel: str, alt: str, neu: str, nur_pruefen: bool = False) ->
         aus = {"ok": True, "titel": e["titel"], "kategorie": ", ".join(e["kategorien"])}
         # Kam nur die Antwort nicht an, darf ein zweiter Versuch nicht noch einmal ersetzen („Lilly“ → „Lilly, die Katze“).
         with _sperre:
-            letzte = next((v for v in reversed(_lies("verlauf.json")) if v.get("doc_id") == e["doc_id"] and v["art"] != "kategorien"), None)
+            letzte = next((v for v in reversed(_lies("verlauf.json")) if v.get("doc_id") == e["doc_id"] and v["art"] not in ("kategorien", "eingeordnet")), None)
         x = (letzte or {}).get("extra") or {}
         if letzte and not letzte["zurueck"] and x.get("stelle") == [alt, neu] and letzte["nachher"] == e["text"] and _alter_tage(letzte["zeit"]) * 86400 < WIEDERHOLT_S:
             return {**aus, "schon": True, "vorher": x.get("vorher", ""), "nachher": x.get("nachher", "")}
@@ -767,7 +804,7 @@ def _kategorien() -> list[str]:
 def _nachher_geaendert(doc_id: str, zeit: str) -> str:
     """Hat sich der Inhalt dieses Eintrags nach dem Gespräch schon einmal geändert? Dann ist die Angabe aus dem Gespräch die ältere.
     „inhalt“, „stelle“ (nur einzelne Textstellen, etwa eine Schreibweise: sagt über die Angabe wenig) oder leer."""
-    spaeter = [e for e in _lies("verlauf.json") if e["doc_id"] == doc_id and e["art"] not in ("kategorien",) and not e["zurueck"] and _spaeter(e["zeit"], zeit)]
+    spaeter = [e for e in _lies("verlauf.json") if e["doc_id"] == doc_id and e["art"] not in ("kategorien", "eingeordnet") and not e["zurueck"] and _spaeter(e["zeit"], zeit)]
     return "" if not spaeter else "stelle" if all((e.get("extra") or {}).get("stelle") for e in spaeter) else "inhalt"
 
 
@@ -798,7 +835,8 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
         return "bekannt", titel
     titel = titel or text[:60]
     roh = fakt.get("kategorien") if isinstance(fakt.get("kategorien"), list) else [fakt.get("kategorie") or ""]
-    kategorie = _waehle_kategorien([k for k in roh if isinstance(k, str)], aehnlich=True, technik=False)[0][:KATEGORIEN_VON_SELBST] or ["Persönlich"]
+    # Beim ausdrücklichen Merken hat merke_ausdruecklich schon gewählt; eine zweite Auswahl ließe Kategorien still wegfallen.
+    kategorie = (list(roh) if ausdruecklich else _waehle_kategorien([k for k in roh if isinstance(k, str)], aehnlich=True, technik=False)[0][:KATEGORIEN_VON_SELBST]) or ["Persönlich"]
     aehnlich = _aehnliche(f"{titel}. {text}")
     if not aehnlich:
         return _neu_oder_bekannt(_lege_an(titel, text, kategorie, anlass))
@@ -821,10 +859,12 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
         if frisch and _abdruck(frisch["text"]) == _abdruck(e["text"]) and _darf_umschreiben(frisch["text"], neu_text):
             did = _aendere(frisch, neu_text, u.get("titel") or "", art, anlass)
             if not ausdruecklich:                              # beim ausdrücklichen Merken ergänzt merke_ausdruecklich und sagt es Frank
-                _ergaenze_kategorien(did, kategorie, anlass)
+                _ergaenze_kategorien(did, kategorie, anlass, zur_aenderung=True)
             return art, (_eintrag(did) or frisch)["titel"]
         if frisch and len(frisch["text"]) > GESEHEN:
-            _haenge_an(frisch, text, anlass)
+            did = _haenge_an(frisch, text, anlass)
+            if not ausdruecklich:
+                _ergaenze_kategorien(did, kategorie, anlass, zur_aenderung=True)
             return "ergaenzt", frisch["titel"]
     if e and urteil == "fragen" and not ausdruecklich and (u.get("frage") or "").strip() and len(_offene()) < FRAGEN_OFFEN:
         key = "widerspruch:" + e["doc_id"] + ":" + _abdruck(text)
@@ -1157,7 +1197,7 @@ class MerkenReq(BaseModel):
     neu_erzwingen: bool = Field(default=False, description="Ohne Abgleich immer als eigenen Eintrag anlegen")
 
 
-def _merke_eigen(titel: str, text: str, kategorien: list[str], hinweise: list[str]) -> dict:
+def _merke_eigen(titel: str, text: str, kategorien: list[str], hinweise: list[str], ergaenzen: bool) -> dict:
     """neu_erzwingen: kein Abgleich, kein Modell. Ist der Titel mit anderem Text vergeben, bekommt der neue Eintrag das Datum dazu."""
     try:
         d = _lege_an(titel, text, kategorien, "Du hast es Jarvis gesagt, als eigenen Eintrag")
@@ -1166,13 +1206,14 @@ def _merke_eigen(titel: str, text: str, kategorien: list[str], hinweise: list[st
         sicher_nicht = isinstance(x, (L.httpx.ConnectError, L.httpx.ConnectTimeout))
         raise HTTPException(status_code=502 if sicher_nicht else 504, detail="Das Langzeitgedächtnis antwortet gerade nicht.") from None
     _merke_eigenstaendig(d["doc_id"], text)                    # auch bei „bekannt“: Frank will ihn jetzt ausdrücklich als eigenen
-    return _gemerkt(d, kategorien, hinweise)
+    return _gemerkt(d, kategorien, hinweise, ergaenzen)
 
 
-def _gemerkt(d: dict, kategorien: list[str], hinweise: list[str]) -> dict:
-    """Antwort nach dem Anlegen. Gab es genau diesen Text schon, kommen fehlende Kategorien dazu."""
+def _gemerkt(d: dict, kategorien: list[str], hinweise: list[str], ergaenzen: bool) -> dict:
+    """Antwort nach dem Anlegen. Gab es genau diesen Text schon, kommen ausdrücklich genannte Kategorien dazu ([ergaenzen])."""
     neu = bool(d.get("neu"))
-    dazu = [] if neu else _ergaenze_kategorien(d.get("doc_id") or "", kategorien, "Du hast es Jarvis gesagt")
+    dazu, mehr = ([], []) if neu or not ergaenzen else _ergaenze_kategorien(d.get("doc_id") or "", kategorien, "Du hast es Jarvis gesagt", ausdruecklich=True)
+    hinweise = [*hinweise, *mehr]
     kats = kategorien if neu else ((_eintrag(d["doc_id"]) or {}).get("kategorien") if d.get("doc_id") else None) or kategorien
     return {"ok": True, "neu": neu, "art": "neu" if neu else "bekannt", "titel": d["titel"], "kategorie": ", ".join(kats), "kategorien": kats, "kategorien_dazu": dazu, "hinweise": hinweise}
 
@@ -1182,12 +1223,12 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
     text, titel = req.text.strip(), req.titel.strip() or req.text.strip()[:60]
     roh = [k for k in req.kategorien or [] if k.strip()] or [req.kategorie.strip() or "Persönlich"]
     try:
-        kategorien, hinweise = _waehle_kategorien(roh, aehnlich=True, technik=True)
+        kategorien, hinweise, _ = _waehle_kategorien(roh, aehnlich=True, technik=True)
     except Exception:  # noqa: BLE001 — ohne Kategorienliste trotzdem merken
         kategorien, hinweise = [k for k in map(_kat_name, roh) if k and not L._is_phone_only_category(k) and not _betrieb([k])], []
     kategorien = kategorien or ["Persönlich"]
     if req.neu_erzwingen:
-        return _merke_eigen(titel, text, kategorien, hinweise)
+        return _merke_eigen(titel, text, kategorien, hinweise, bool(req.kategorien))
     if 12 <= len(text) <= 6000 and not _technisch(kategorien):
         def abgleich() -> tuple[str, str]:
             return uebernimm({"titel": titel, "text": text, "kategorien": kategorien}, "Du hast es Jarvis gesagt", _modell(L.load_config(), "gespraech_model"), ausdruecklich=True)
@@ -1204,8 +1245,8 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
                 e = {}
             kats = e.get("categories") or [k for k in [e.get("category")] if k] or kategorien
             # Nur ausdrücklich genannte Kategorien kommen zu einem bestehenden Eintrag dazu; seine bisherigen bleiben immer.
-            dazu = _ergaenze_kategorien(e.get("doc_id") or "", kategorien, "Du hast es Jarvis gesagt") if art != "neu" and req.kategorien else []
-            kats = [*kats, *dazu]
+            dazu, mehr = _ergaenze_kategorien(e.get("doc_id") or "", kategorien, "Du hast es Jarvis gesagt", ausdruecklich=True, zur_aenderung=art in ("ersetzt", "ergaenzt")) if art != "neu" and req.kategorien else ([], [])
+            kats, hinweise = [*kats, *dazu], [*hinweise, *mehr]
             # Unter welchem Titel der geänderte Eintrag vorher stand: Der Abgleich darf ihn umbenennen, Jarvis soll trotzdem sagen können, wo es gelandet ist.
             vorher = next((v["vorher_titel"] for v in reversed(_lies("verlauf.json")) if v["art"] == art and v["titel"] == t), "") if art in ("ersetzt", "ergaenzt") else ""
             return {"ok": True, "neu": art != "bekannt", "art": art, "titel": t, "titel_vorher": vorher or t, "kategorie": ", ".join(kats), "kategorien": kats, "kategorien_dazu": dazu, "hinweise": hinweise}
@@ -1217,7 +1258,7 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
             raise HTTPException(status_code=502, detail="Das Langzeitgedächtnis antwortet gerade nicht.") from None      # womöglich schon geändert: kein zweiter Versuch
         except Exception as x:  # noqa: BLE001
             L._log(logging.WARNING, "Merken ohne Abgleich", fehler=repr(x)[:300])
-    return _gemerkt(_lege_an(titel, text, kategorien, "Du hast es Jarvis gesagt"), kategorien, hinweise)
+    return _gemerkt(_lege_an(titel, text, kategorien, "Du hast es Jarvis gesagt"), kategorien, hinweise, bool(req.kategorien))
 
 
 # ------------------------------------------------------------------ Einträge ansehen, bearbeiten und einordnen (Reiter „Einträge“ in Jarvis, Sprache, MCP)
@@ -1240,12 +1281,12 @@ def _als_antwort(e: dict) -> dict:
 
 def _pruefe_titel(e: dict, titel: str) -> str:
     """Der neue Titel, wenn er sich ändert und erlaubt ist; leer = bleibt."""
-    neu = " ".join(titel.split())[:180]
-    if not neu or neu == e["titel"]:
+    if " ".join(titel.split()) in ("", " ".join(e["titel"].split())):      # unverändert, auch wenn der gespeicherte sehr lang ist oder doppelte Leerzeichen hat
         return ""
+    neu = " ".join(titel.split())[:180]
     if any(_app_bereich(k) for k in e["kategorien"]) or "EntropieReductor:" in e["titel"]:
         raise HTTPException(status_code=422, detail="Diesen Eintrag gleicht Entropie Reductor über den Titel ab. Mit einem anderen Titel würde die App ihr Gegenstück löschen; bitte dort umbenennen.")
-    if unicodedata.normalize("NFC", neu).lower() != unicodedata.normalize("NFC", e["titel"]).lower() and not _titel_frei(neu):
+    if not _titel_frei(neu, e["doc_id"]):
         raise HTTPException(status_code=409, detail=f"Den Titel „{neu}“ gibt es schon. Bitte einen anderen nehmen.")
     return neu
 
@@ -1256,19 +1297,28 @@ def bearbeite(doc_id: str, stand: str, titel: str, text: str) -> dict:
     if len(text) < 3:
         raise HTTPException(status_code=422, detail="Der Text darf nicht leer sein.")
     with _stelle_sperre:
-        e = _finde(doc_id, "")
+        e = _eintrag(doc_id)
+        if (e is None or e["text"] == text) and titel.strip():
+            # Kam nur die Antwort des ersten Versuchs nicht an, steht diese Fassung schon da, womöglich unter neuer Kennung: Das ist ein Erfolg.
+            try:
+                da = _per_titel(titel)
+            except HTTPException:
+                da = None
+            if da and (e is None or da["doc_id"] == e["doc_id"]) and da["text"] == text and _titel_gleich(da["titel"], " ".join(titel.split())[:180]) and da["titel"] in (titel.strip(), " ".join(titel.split())[:180]):
+                return {**_als_antwort(da), "hinweise": []}
+        if e is None:
+            raise HTTPException(status_code=404, detail="Diesen Eintrag gibt es so nicht mehr. Bitte die Liste neu laden.")
         if stand and e["geaendert"] != stand:
             raise HTTPException(status_code=409, detail="Der Eintrag wurde inzwischen von anderer Stelle geändert. Nichts wurde überschrieben; bitte neu laden.")
         neu_titel = _pruefe_titel(e, titel)
         if not neu_titel and text == e["text"].strip():
-            return _als_antwort(e)
+            return {**_als_antwort(e), "hinweise": []}
         did = _aendere(e, text, neu_titel, "ersetzt", "Von dir in Jarvis bearbeitet")
         n = _eintrag(did)
         if n is None or n["text"] != text or set(n["kategorien"]) != set(e["kategorien"]):
             raise HTTPException(status_code=500, detail="Die Änderung stimmt beim Nachlesen nicht. Der alte Stand liegt im Verlauf.")
-        if neu_titel and n["titel"] != neu_titel:
-            raise HTTPException(status_code=409, detail=f"Der Text ist gespeichert, der Titel „{neu_titel}“ war aber gerade vergeben.")
-        return _als_antwort(n)
+        offen = [f"Der Text ist gespeichert, der Titel „{neu_titel}“ war aber gerade vergeben."] if neu_titel and n["titel"] != neu_titel else []
+        return {**_als_antwort(n), "hinweise": offen}
 
 
 def ordne_ein(req: "EinordnenReq") -> dict:
@@ -1285,10 +1335,13 @@ def ordne_ein(req: "EinordnenReq") -> dict:
             if req.setzen is not None:
                 # Schon zugeordnete Kategorien gelten immer als erlaubt, auch solche, die von hier niemand neu vergeben darf.
                 behalten = [k for r in req.setzen if (k := finde_in(ziel, r))]
-                dazu, hinweise = _waehle_kategorien([r for r in req.setzen if not finde_in(ziel, r)], aehnlich=req.aehnlich, technik=True)
+                dazu, hinweise, nein = _waehle_kategorien([r for r in req.setzen if not finde_in(ziel, r)], aehnlich=req.aehnlich, technik=True)
+                if nein:
+                    raise HTTPException(status_code=422, detail="Nichts geändert. " + " ".join(hinweise))
                 fest = [k for k in ziel if _app_bereich(k) and k not in behalten]
                 hinweise += [f"„{k}“ bleibt, weil Entropie Reductor den Eintrag darüber abgleicht." for k in fest]
                 ziel = list(dict.fromkeys([*behalten, *dazu, *fest]))
+            weg = 0
             for r in req.weg:
                 k = finde_in(ziel, r)
                 if k is None:
@@ -1297,9 +1350,16 @@ def ordne_ein(req: "EinordnenReq") -> dict:
                     hinweise.append(f"„{k}“ bleibt, weil Entropie Reductor den Eintrag darüber abgleicht; die App würde ihn sonst löschen.")
                 else:
                     ziel.remove(k)
-            dazu, mehr = _waehle_kategorien([r for r in req.hinzu if not finde_in(ziel, r)], aehnlich=req.aehnlich, technik=True)
+                    weg += 1
+            dazu, mehr, nein = _waehle_kategorien([r for r in req.hinzu if not finde_in(ziel, r)], aehnlich=req.aehnlich, technik=True)
             hinweise += mehr
-            ziel += [k for k in dazu if _kat_schluessel(k) not in {_kat_schluessel(z) for z in ziel}]
+            if weg and nein:                                   # Verschieben geht ganz oder gar nicht, sonst verlöre der Eintrag nur die alte Kategorie
+                raise HTTPException(status_code=422, detail="Nichts geändert. " + " ".join(hinweise))
+            dazu = [k for k in dazu if _kat_schluessel(k) not in {_kat_schluessel(z) for z in ziel}]
+            if weg and not dazu and req.nur_tausch:
+                raise HTTPException(status_code=422, detail="Nichts geändert: Unter der neuen Kategorie steht der Eintrag schon, es fiele also nur eine weg. Frag Frank, ob sie wirklich weg soll, und nimm sie dann allein mit wegnehmen weg.")
+            hinweise += [f"Mit „{k}“ erscheint der Eintrag auch in Entropie Reductor. Rückgängig geht das nur über den Verlauf." for k in dazu if _app_bereich(k)]
+            ziel += dazu
             if not ziel:
                 raise HTTPException(status_code=422, detail="Ein Eintrag braucht mindestens eine Kategorie. " + " ".join(hinweise))
             if len(ziel) > KATEGORIEN_HOECHSTENS:
@@ -1308,7 +1368,7 @@ def ordne_ein(req: "EinordnenReq") -> dict:
             if ziel == vorher:
                 break
             try:
-                _setze_kategorien(e, ziel, "Kategorien geändert auf Franks Wunsch")
+                _setze_kategorien(e, ziel, "Kategorien geändert auf Franks Wunsch", art="eingeordnet")
                 break
             except HTTPException:
                 if versuch == 2:
@@ -1320,8 +1380,14 @@ def ordne_ein(req: "EinordnenReq") -> dict:
             try:
                 n = _finde(_aendere(n, n["text"], neu_titel, "ersetzt", "Umbenannt auf Franks Wunsch"), "")
             except HTTPException as x:
-                raise HTTPException(status_code=x.status_code, detail=("Die Kategorien sind geändert, der Titel aber nicht: " if ziel != vorher else "") + str(x.detail)) from x
-        if {_kat_schluessel(k) for k in n["kategorien"]} != {_kat_schluessel(k) for k in ziel} or (neu_titel and n["titel"] != neu_titel):
+                if ziel == vorher:
+                    raise
+                hinweise.append(f"Der Titel ist nicht geändert: {x.detail}")
+                neu_titel = ""
+        if neu_titel and n["titel"] != neu_titel:
+            hinweise.append(f"Der Titel „{neu_titel}“ war gerade vergeben, der alte bleibt.")
+            neu_titel = ""
+        if {_kat_schluessel(k) for k in n["kategorien"]} != {_kat_schluessel(k) for k in ziel}:
             raise HTTPException(status_code=500, detail="Die Änderung stimmt beim Nachlesen nicht. Bitte den Eintrag ansehen.")
         return {**_als_antwort(n), "vorher": vorher, "geaendert_wurde": ziel != vorher or bool(neu_titel), "hinweise": hinweise}
 
@@ -1358,6 +1424,7 @@ class EinordnenReq(BaseModel):
     weg: list[str] = Field(default_factory=list, max_length=KATEGORIEN_HOECHSTENS)
     setzen: "list[str] | None" = Field(default=None, max_length=KATEGORIEN_HOECHSTENS, description="Ersetzt die ganze Liste")
     aehnlich: bool = Field(default=True, description="„Katze“ nimmt das vorhandene „Katzen“")
+    nur_tausch: bool = Field(default=False, description="true = weg gilt nur, wenn dafür eine andere dazukommt (Sprache ohne Franks Ja)")
 
 
 class AendernReq(BaseModel):
@@ -1449,7 +1516,7 @@ def einrichten(modul: Any) -> None:
     @app.get("/jarvis/kategorien", dependencies=nur)
     def kategorien() -> dict:
         alle = _kategorien_alle()
-        return {"ok": True, "kategorien": [{"name": k, "anzahl": alle[k], "waehlbar": not L._is_phone_only_category(k) and not _betrieb([k]), "technik": _kopf(k) in TECHNIK}
+        return {"ok": True, "kategorien": [{"name": k, "anzahl": alle[k], "waehlbar": not L._is_phone_only_category(k) and not _betrieb([k]), "abgleich": _app_bereich(k), "technik": _kopf(k) in TECHNIK}
                                            for k in sorted(alle, key=lambda k: (-alle[k], k.casefold()))]}
 
     @app.post("/jarvis/aendern", dependencies=nur)
