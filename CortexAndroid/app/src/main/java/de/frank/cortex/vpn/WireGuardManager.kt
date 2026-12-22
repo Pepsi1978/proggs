@@ -13,6 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.StringReader
@@ -47,6 +49,12 @@ object WireGuardManager {
     // nur ein VPN) und disconnect() laesst das fremde VPN unangetastet.
     @Volatile var usingExternalTunnel = false
         private set
+    // Übernahme eines fremden Tunnels und Trennen laufen nie gleichzeitig: Ein zweiter
+    // Verbinden-Tipp wartet auf das Ergebnis der laufenden Prüfung, statt sie als "kein fremdes
+    // VPN" zu deuten und es per VpnService.prepare zu trennen. NICHT reentrant.
+    private val tunnelMutex = Mutex()
+    // Meldet den Wegfall des übernommenen fremden VPN. Nur unter tunnelMutex ändern.
+    private var externalVpnCallback: android.net.ConnectivityManager.NetworkCallback? = null
 
     private val tunnelImpl = object : Tunnel {
         override fun getName(): String = "cortex"
@@ -114,13 +122,55 @@ object WireGuardManager {
         return parseConfig(saved)
     }
 
+    private fun connectivityManager(): android.net.ConnectivityManager? =
+        de.frank.cortex.CortexApp.appContext
+            .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+
+    /** Beobachtet VPN-Netze, solange ein fremder Tunnel genutzt wird. Aufruf nur unter tunnelMutex. */
+    private fun watchExternalVpn() {
+        unwatchExternalVpn()
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: android.net.Network) {
+                scope.launch { onExternalVpnLost() }
+            }
+        }
+        try {
+            val request = android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            connectivityManager()?.registerNetworkCallback(request, callback) ?: return
+            externalVpnCallback = callback
+        } catch (e: Exception) {   // no-cancellation-rethrow (kein suspend im try)
+            CortexLog.warn("WireGuard", "watchExternalVpn", "VPN-Beobachtung nicht möglich: ${e.message}")
+        }
+    }
+
+    private fun unwatchExternalVpn() {
+        val callback = externalVpnCallback ?: return
+        externalVpnCallback = null
+        try {
+            connectivityManager()?.unregisterNetworkCallback(callback)
+        } catch (e: Exception) {   // no-cancellation-rethrow (kein suspend im try)
+            CortexLog.warn("WireGuard", "unwatchExternalVpn", "Abmelden fehlgeschlagen: ${e.message}")
+        }
+    }
+
+    private suspend fun onExternalVpnLost() = tunnelMutex.withLock {
+        // Inzwischen getrennt, oder der Server ist über ein anderes VPN weiter erreichbar.
+        if (!usingExternalTunnel || serverReachableViaExistingVpn()) return@withLock
+        unwatchExternalVpn()
+        usingExternalTunnel = false
+        ApiClient.resetAgentConnections("external_vpn_lost")
+        _state.value = TunnelState.DISCONNECTED
+        CortexLog.info("WireGuard", "onExternalVpnLost", "Vorhandener Tunnel (fremdes VPN) ist weggefallen")
+    }
+
     /** Prueft, ob irgendein Netz mit TRANSPORT_VPN aktiv ist UND der Server per TCP erreichbar ist. */
     private fun serverReachableViaExistingVpn(): Boolean {
-        val cm = de.frank.cortex.CortexApp.appContext
-            .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-            ?: return false
-        // Die Prüfung ist nur eine Optimierung und läuft bei jedem App-Start: Ein Fehler des
-        // Systemdienstes darf Cortex nie beenden, dann wird normal der eigene Tunnel aufgebaut.
+        val cm = connectivityManager() ?: return false
+        // Läuft bei jedem App-Start: Ein Fehler des Systemdienstes darf Cortex nie beenden.
+        // Ob ein VPN aktiv ist, bleibt dann offen, also entscheidet allein der TCP-Test.
         val vpnActive = try {
             @Suppress("DEPRECATION")
             cm.allNetworks.any {
@@ -128,7 +178,7 @@ object WireGuardManager {
             }
         } catch (e: Exception) {   // no-cancellation-rethrow (kein suspend im try)
             CortexLog.warn("WireGuard", "connect", "Prüfung auf vorhandenes VPN fehlgeschlagen: ${e.message}")
-            false
+            true
         }
         if (!vpnActive) return false
         val host = SettingsStore.serverHost.trim().ifBlank { "10.8.0.1" }
@@ -147,32 +197,40 @@ object WireGuardManager {
      * dann KEIN eigener Tunnel und KEIN VpnService.prepare-Dialog. false = eigenen Tunnel bauen.
      */
     suspend fun adoptExistingTunnel(): Boolean = withContext(Dispatchers.IO) {
-        if (_state.value == TunnelState.CONNECTED) return@withContext true
+        tunnelMutex.withLock { adoptExistingTunnelLocked() }
+    }
+
+    private fun adoptExistingTunnelLocked(): Boolean {
+        if (_state.value == TunnelState.CONNECTED) return true
         // Eigener Tunnel steht (noch) -> das aktive VPN ist unseres, kein fremder Tunnel.
         val ownUp = try {
             val b = backend; val t = tunnel
             b != null && t != null && b.getState(t) == Tunnel.State.UP
         } catch (_: Exception) { false }   // no-cancellation-rethrow (kein suspend im try)
-        if (ownUp) return@withContext false
-        if (!connectInFlight.compareAndSet(false, true)) return@withContext false
+        if (ownUp) return false
+        if (!connectInFlight.compareAndSet(false, true)) return false
         val prev = _state.value
         try {
             abortConnect = false
+            // Vor dem Test anmelden, damit ein Wegfall währenddessen nicht verloren geht.
+            watchExternalVpn()
             val reachable = serverReachableViaExistingVpn()
             if (abortConnect) {
+                unwatchExternalVpn()
                 _state.value = TunnelState.DISCONNECTED
-                return@withContext true
+                return true
             }
             if (!reachable) {
+                unwatchExternalVpn()
                 _state.value = prev
-                return@withContext false
+                return false
             }
             usingExternalTunnel = true
             lastError = null
             if (_state.value != TunnelState.CONNECTED) ApiClient.resetAgentConnections("external_vpn_up")
             _state.value = TunnelState.CONNECTED
             CortexLog.info("WireGuard", "connect", "Verbunden über vorhandenen Tunnel (fremdes VPN) — kein eigener Tunnel")
-            true
+            return true
         } finally {
             connectInFlight.set(false)
         }
@@ -352,25 +410,31 @@ object WireGuardManager {
 
     suspend fun disconnect(): Boolean = withContext(Dispatchers.IO) {
         // Laufenden Connect-Versuch (Retry-Fenster) mit abbrechen.
+        // Vor dem Sperren setzen, damit eine laufende Prüfung den Abbruch sofort sieht.
         abortConnect = true
+        tunnelMutex.withLock { disconnectLocked() }
+    }
+
+    private fun disconnectLocked(): Boolean {
         if (usingExternalTunnel) {
             // Fremdes VPN NIE anfassen — nur den eigenen Zustand zuruecksetzen.
+            unwatchExternalVpn()
             usingExternalTunnel = false
             if (_state.value != TunnelState.DISCONNECTED) ApiClient.resetAgentConnections("external_vpn_released")
             _state.value = TunnelState.DISCONNECTED
             lastError = null
             CortexLog.info("WireGuard", "disconnect", "Vorhandenen Tunnel freigegeben (fremdes VPN bleibt aktiv)")
-            return@withContext true
+            return true
         }
         val currentBackend = backend
         val currentTunnel = tunnel
 
         if (currentBackend == null || currentTunnel == null) {
             _state.value = TunnelState.DISCONNECTED
-            return@withContext true
+            return true
         }
 
-        try {
+        return try {
             currentBackend.setState(currentTunnel, Tunnel.State.DOWN, null)
             _state.value = TunnelState.DISCONNECTED
             lastError = null

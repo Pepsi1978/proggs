@@ -65,6 +65,7 @@ class CortexApp : Application() {
                 AppLockState.authenticatedThisForeground = false
                 AppLockState.appUnlocked = false
                 AppLockState.foregroundAuthHandled = false
+                AppLockState.vpnStartPending = false
                 appScope.launch { WireGuardManager.disconnect() }
             }
         })

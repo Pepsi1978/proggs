@@ -61,6 +61,10 @@ internal object AppLockState {
     // das als "App verlassen", setzte alle Flags zurueck und trennte das VPN: Endlosschleife
     // der PIN-Abfrage. Der CortexApp-Observer ueberspringt Reset+Disconnect, solange true.
     var authInProgress = false
+    // true, solange startVpn() noch nicht zu Ende gelaufen ist. Wird die Activity währenddessen
+    // neu erstellt (Fold auf-/zuklappen, Rotation), bricht ihr lifecycleScope die Prüfung ab;
+    // die neue Activity holt den Verbindungsaufbau dann nach.
+    var vpnStartPending = false
 }
 
 class MainActivity : FragmentActivity() {
@@ -84,14 +88,23 @@ class MainActivity : FragmentActivity() {
         if (SettingsStore.wgConfig.isBlank()) return
         // Erreicht ein bereits aktives fremdes VPN (z.B. WireGuard-App) den Server, KEIN eigener
         // Tunnel und KEIN prepare-Dialog — der wuerde das fremde VPN rauswerfen.
+        AppLockState.vpnStartPending = true
         lifecycleScope.launch {
-            if (WireGuardManager.adoptExistingTunnel()) return@launch
-            val prepareIntent = VpnService.prepare(this@MainActivity)
-            if (prepareIntent != null) {
-                vpnConsentLauncher.launch(prepareIntent)
-            } else {
-                WireGuardManager.connect(checkExisting = false)
+            if (!WireGuardManager.adoptExistingTunnel()) {
+                // prepare() und der Dialog-Start können je nach Systemzustand werfen — das darf
+                // die App beim Start nicht beenden. connect() meldet den Fehler dann sichtbar.
+                val consentShown = try {
+                    VpnService.prepare(this@MainActivity)?.let { vpnConsentLauncher.launch(it) } != null
+                } catch (e: Exception) {   // no-cancellation-rethrow (kein suspend im try)
+                    de.frank.cortex.observability.CortexLog.warn(
+                        "MainActivity", "startVpn", "VPN-Erlaubnis nicht abfragbar: ${e.message}"
+                    )
+                    false
+                }
+                if (!consentShown) WireGuardManager.connect(checkExisting = false)
             }
+            // Bei Abbruch durch Activity-Neuerstellung wird diese Zeile nicht erreicht.
+            AppLockState.vpnStartPending = false
         }
     }
 
@@ -162,6 +175,8 @@ class MainActivity : FragmentActivity() {
             if (!AppLockState.foregroundAuthHandled) {
                 AppLockState.foregroundAuthHandled = true
                 authenticateThenConnect()
+            } else if (AppLockState.vpnStartPending && AppLockState.appUnlocked) {
+                startVpn()
             }
         }
     }
