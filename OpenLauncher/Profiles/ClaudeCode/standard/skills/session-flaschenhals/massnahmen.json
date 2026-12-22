@@ -1843,6 +1843,20 @@
       "pruefung": "Nach 10 Sitzungen kein solcher Fehler -> wirkt.",
       "ruecknahme": "Funktion teil_holen in jarvis-install.sh durch die direkten unzip-Aufrufe ersetzen.",
       "kosten": "keine"
+    },
+    {
+      "id": "M96",
+      "titel": "brain-api: Testrezept neben dem laufenden Dienst und Ausgaben ohne VERSION-Riesenzeilen",
+      "datum": "2026-12-22T16:13",
+      "status": "aktiv",
+      "messbar": false,
+      "beleg": "Sitzung d937b621: vier Ausgaben von brain-api/app.py mit zusammen über 100k Zeichen, davon gut ein Drittel VERSION-Zeilen; Testcontainer-Aufruf von Hand zusammengesucht (~2 min).",
+      "ort": [
+        "second-brain-server/DEPLOY.md"
+      ],
+      "pruefung": "Nächste brain-api-Sitzung: keine Ausgabe über 15k Zeichen aus app.py, Test direkt mit dem Rezept.",
+      "ruecknahme": "In DEPLOY.md den Punkt „0. **Schnell arbeiten:**“ entfernen.",
+      "kosten": "3 Zeilen, nur bei Arbeit am Cortex-Server gelesen"
     }
   ]
 }
