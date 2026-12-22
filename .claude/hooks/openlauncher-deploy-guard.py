@@ -9,7 +9,7 @@ Test-Path) bleiben frei, damit die Versionsprüfung nach dem Deploy möglich ist
 
 Eine Logik für Windows und Mac (bis 22.12.2026 doppelt in .ps1 und .sh, die jetzt nur noch hierher weiterreichen). Windows
 bestimmt seitdem das wirkliche Ziel: beim Bau das Projekt, beim Beenden und Starten den Launcher-Prozess bzw. seine EXE. Vorher
-genügte das Wort OpenLauncher irgendwo im Befehl; alle 4 Sperren vom 12. bis 22.12.2026 waren dadurch Fehlalarme (M30).
+genügte das Wort OpenLauncher irgendwo im Befehl; alle 5 Sperren vom 12. bis 22.12.2026 waren dadurch Fehlalarme (M30).
 Bleibt das Ziel unklar (Variable nicht auflösbar), gilt weiter: im Zweifel blocken.
 
 Notausstieg: Der Marker "guard-aus" im Befehl lässt ihn durch; er steht dann sichtbar im Befehl.

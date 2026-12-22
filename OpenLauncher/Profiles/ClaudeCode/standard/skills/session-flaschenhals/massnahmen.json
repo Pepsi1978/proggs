@@ -695,7 +695,7 @@
           "status": "zusammengelegt in M30 (2026-12-22)"
         }
       ],
-      "konsolidiert_2026-12-22": "M90 eingegliedert. Windows: 4 Sperren seit 12.12., alle Fehlalarme (python-Heredoc mit Pfadtext, -o \"$D\" mit TEMP-Pfad aus demselben Befehl, Skriptdatei per cat-Heredoc, Stop-Process auf CLI-Testsitzungen). Jetzt zählt das Ziel: beim Bau das Projekt (Pfad, sonst letztes cd, sonst cwd), beim Beenden/Starten Prozess oder EXE; unklar = blocken. Geprüft: Tabelle 74/74 (47 blocken), Replay 622 Befehle: 8 Abweichungen, alle alte Fehlalarme; Mac-Zweig wortgleich, 639 Befehle ohne Abweichung.",
+      "konsolidiert_2026-12-22": "M90 eingegliedert (seine Meldung half nicht, 420a7815 lief danach wieder hinein). Windows: 5 Sperren seit 12.12., alle Fehlalarme (python-Heredoc mit Pfadtext, -o \"$D\" mit TEMP-Pfad aus demselben Befehl, Skriptdatei per cat-Heredoc, Stop-Process auf CLI-Testsitzungen). Jetzt zählt das Ziel: beim Bau das Projekt (Pfad, sonst letztes cd, sonst cwd), beim Beenden/Starten Prozess oder EXE; unklar = blocken. Geprüft: Tabelle 74/74 (47 blocken), Replay 622 Befehle: 8 Abweichungen, alle alte Fehlalarme; Mac-Zweig wortgleich, 639 Befehle ohne Abweichung.",
       "datum_vorher": "2026-11-13T18:41"
     },
     {

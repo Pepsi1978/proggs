@@ -644,7 +644,7 @@ def vergleich(berichte, top):
         w = wiederkehrend(schl)
         z.append(f"\n## {titel}")
         z.extend(fmt(*e) for e in w[:top]) if w else z.append("- keine")
-    # Sperren unserer Hooks: 17 von 21 (12.12.2026) und 4 von 4 (22.12.2026) waren Fehlalarme, jeder kostet eine Neuausgabe.
+    # Sperren unserer Hooks: 17 von 21 (12.12.2026) und 5 von 5 (22.12.2026) waren Fehlalarme, jeder kostet eine Neuausgabe.
     sperren = Counter()
     mit_sperre = 0
     for r in berichte:
