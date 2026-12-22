@@ -49,6 +49,7 @@ gechunkt; der volle Text liegt 1:1 im Payload. Schema-Details: `best-practices/s
   GEMINI_API_KEY=...        # Google Gemini, NUR fuer Embeddings (kein LLM mehr)
   GOOGLE_API_KEY=...        # = GEMINI_API_KEY (google-genai liest auch GOOGLE_API_KEY)
   SB_API_KEY=...            # REST-Bearer-Token: python -c "import secrets;print(secrets.token_urlsafe(48))"
+  SB_JARVIS_KEY=...         # nur für das Jarvis-Relay, darf nur /kontext* (= CORTEX_SCHLUESSEL in /opt/jarvis/.env)
   ```
 
 ## Zugang von außen (WireGuard-VPN)
@@ -224,6 +225,7 @@ grep '"kind": "CHECKPOINT"' /opt/second-brain/brain-logs/brain-api.jsonl
 
 ## Deployment (auf dem Server, Verzeichnis /opt/second-brain)
 ```bash
+docker network create cortex_bruecke 2>/dev/null || true   # einmalig, gemeinsames Netz mit dem Jarvis-Relay
 docker compose up -d --build   # bauen + starten
 docker compose ps              # Status
 docker compose logs -f         # Logs

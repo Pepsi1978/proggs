@@ -83,6 +83,8 @@ restore_volume "$WORK/caddy_data.tar.gz" caddy_data
 restore_volume "$WORK/caddy_config.tar.gz" caddy_config
 
 # 4) Stack starten
+# Gemeinsames Netz mit dem Jarvis-Relay: in compose.yaml als extern eingetragen, ohne es bricht compose sofort ab.
+docker network create cortex_bruecke >/dev/null 2>&1 || true
 log "Starte den Stack (docker compose up -d --build)…"
 ( cd "$APP_DIR" && $DC up -d --build )
 

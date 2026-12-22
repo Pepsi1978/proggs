@@ -355,7 +355,9 @@ gesichert und 1:1 reproduzierbar.
 7. **Ordner-Rechte (chown-Fallen):** `agent-data`/`agent-logs`, `librarian-data`/`librarian-logs`,
    `/srv/samba/gedanken/{Logbuch,Eval-Logs}` → `chown -R 1000:1000`. `brain-data` → uid **10001**.
    `dashboard-data` → uid **10002**. Sonst können die Container ihre Configs/Logs nicht schreiben.
-8. **Starten:** `cd /opt/second-brain && docker compose up -d --build`.
+8. **Starten:** erst einmalig `docker network create cortex_bruecke` (gemeinsames Netz mit dem Jarvis-Relay, in `compose.yaml` als extern
+   eingetragen), dann `cd /opt/second-brain && docker compose up -d --build`. Für Jarvis zusätzlich `SB_JARVIS_KEY` in die `.env`
+   (Kopie in `~/SK/second-brain/brain.env`); derselbe Wert steht als `CORTEX_SCHLUESSEL` in `/opt/jarvis/.env`.
 9. **Daten übernehmen:** das Volume `qdrant-data/` vom alten Server kopieren (das ist das eigentliche
    Gedächtnis). Alternativ die Qdrant-Snapshots von Z: (`/srv/samba/gedanken`) restoren.
 

@@ -437,7 +437,7 @@ try:
         FieldCondition,
         Filter,
         MatchAny,
-        MatchValue,
+        MatchExcept, MatchValue,
         PointStruct,
         VectorParams,
     )
@@ -517,6 +517,7 @@ VERSION = "1.38.0 (14.07.2026, 15:00 Uhr)"  # 1.38.0 (Cortex-Debugging-Loop 5): 
 VERSION = "1.38.1 (19.07.2026, 13:06 Uhr)"  # 1.38.1: Kategorie-Listen koennen mit include_text=false nur Metadaten plus kurzen Vorschautext liefern; dadurch entfallen bis zu N serielle Volltext-Nachladeaufrufe fuer das Cortex-Dashboard. Standard bleibt include_text=true und damit abwaertskompatibel. Alt: 1.38.0.
 VERSION = "1.38.2 (19.07.2026, 13:17 Uhr)"  # 1.38.2: Der reine Listen-Vorschautext ist auf 320 Zeichen begrenzt; das Dashboard zeigte ohnehin nur 260. Volltextabrufe bleiben unveraendert und vollstaendig. Alt: 1.38.1.
 VERSION = "1.39.0 (22.12.2026, 15:47 Uhr)"  # 1.39.0: Langzeitgedächtnis für Jarvis. NEU /kontext, /kontext/merken, /kontext/stand, /kontext/warm (eigener, eingeschränkter Schlüssel SB_JARVIS_KEY). FLASCHENHALS behoben: Der BM25-Index lief nach 60 s ab, und die nächste Suche wartete 5 s auf den Neubau; jetzt antwortet der vorhandene Index sofort und erneuert sich im Hintergrund, unveränderte Chunks werden nicht neu zerlegt. Füllwörter zählen in der Stichwortsuche nicht mehr. Suchvektoren gleicher Fragen kommen aus einem kleinen Zwischenspeicher. Alt: 1.38.2.
+VERSION = "1.39.1 (22.12.2026, 16:07 Uhr)"  # 1.39.1 (Review): Index nur aus vollständig geladenem Qdrant und nach JEDER Payload-Änderung verworfen (auch Umbenennen, Lösen, Gültigkeit); /kontext filtert Technik schon in Qdrant, sucht Anschlussfragen erst allein, zählt unbekannte Fragewörter mit, trifft Wortstämme, rechnet Gültigkeit in Ortszeit und wartet nie auf Google-Wiederholungen; /kontext/merken ersetzt auch bei gleichzeitigen Aufrufen nichts. Alt: 1.39.0.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -596,21 +597,44 @@ def embed(text: str, task_type: str) -> list[float]:
     embed_input als 'title: … | text: …' formatiert. task_type wird NICHT an die API gesendet
     (bei gemini-embedding-2 entfernt, bugs/apis/google-gemini-api.md §J24)."""
     frage = task_type == "RETRIEVAL_QUERY"
-    if frage:
-        with _frage_vektoren_lock:
-            gemerkt = _frage_vektoren.get(text)
-            if gemerkt is not None:
-                _frage_vektoren.move_to_end(text)
-                return list(gemerkt)
-    content = f"task: search result | query: {text}" if frage else text
-    resp = _embed_call(content)
+    if frage and (gemerkt := _frage_vektor_gemerkt(text)) is not None:
+        return gemerkt
+    resp = _embed_call(f"task: search result | query: {text}" if frage else text)
     vec = list(resp.embeddings[0].values)
     ok = probe(len(vec) == EMBED_DIMS, "Embedding-Dimension weicht ab", got=len(vec), want=EMBED_DIMS)
     if frage and ok:
-        with _frage_vektoren_lock:
-            _frage_vektoren[text] = array("f", vec)   # 12 KB statt 100 KB je Frage
-            while len(_frage_vektoren) > FRAGE_VEKTOREN_MAX:
-                _frage_vektoren.popitem(last=False)
+        _frage_vektor_merken(text, vec)
+    return vec
+
+
+def _frage_vektor_gemerkt(text: str) -> "list[float] | None":
+    with _frage_vektoren_lock:
+        gemerkt = _frage_vektoren.get(text)
+        if gemerkt is None:
+            return None
+        _frage_vektoren.move_to_end(text)
+        return list(gemerkt)
+
+
+def _frage_vektor_merken(text: str, vec: list[float]) -> None:
+    with _frage_vektoren_lock:
+        _frage_vektoren[text] = array("f", vec)   # 12 KB statt 100 KB je Frage
+        while len(_frage_vektoren) > FRAGE_VEKTOREN_MAX:
+            _frage_vektoren.popitem(last=False)
+
+
+def _frage_vektor_schnell(text: str) -> list[float]:
+    """Suchvektor für /kontext: ein Versuch, 10 s Zeitlimit (das Minimum von Google). Die Wiederholungen von _embed_call
+    hielten bei einer Google-Störung die Plätze im Pool minutenlang besetzt, und neue Fragen bekamen keinen Vektor mehr."""
+    gemerkt = _frage_vektor_gemerkt(text)
+    if gemerkt is not None:
+        return gemerkt
+    resp = gclient.models.embed_content(
+        model=EMBED_MODEL, contents=f"task: search result | query: {text}",
+        config=genai_types.EmbedContentConfig(output_dimensionality=EMBED_DIMS, http_options=genai_types.HttpOptions(timeout=10_000)))
+    vec = list(resp.embeddings[0].values)
+    if probe(len(vec) == EMBED_DIMS, "Embedding-Dimension weicht ab", got=len(vec), want=EMBED_DIMS):
+        _frage_vektor_merken(text, vec)
     return vec
 
 
@@ -955,7 +979,7 @@ _FUELLWOERTER = frozenset("""
 ab aber alle allem allen aller alles als also am an andere anderen auch auf aus bei beim bin bis bist bitte da dabei dafür damit danach dann daran darauf
 darf darüber das dass dein deine deinen deiner dem den denn der des dessen dich die dies diese diesem diesen dieser dieses dir doch dort du durch eben ein
 eine einem einen einer eines einfach einmal er es etwas euch euer für gab ganz geben gegen gerade gern gerne gibt gleich habe haben hab hat hatte hatten
-hast hattest hier hin ich ihm ihn ihnen ihr ihre im immer in ins irgendwas irgendwie ist ja jarvis jede jeden jeder jedes jetzt kann kannst kein keine keinen
+hast hattest hier hin ich ihm ihn ihnen ihr ihre im immer in ins irgendwas irgendwie ist ja jede jeden jeder jedes jetzt kann kannst kein keine keinen
 könnte könntest können machen mache macht mach mal man mehr mein meine meinem meinen meiner meines mich mir mit möchte möchtest muss musst müssen nach nicht
 nichts noch nochmal nun nur ob oder ohne sag sage sagen schon sehr sein seine seinen seiner seit sich sie sind so soll sollen sollte sollst sowas über um und
 uns unser unter vom von vor war waren warst warum was weil weißt welche welchem welchen welcher welches wenn wer werde werden wie wieder wieso will willst wir
@@ -1004,6 +1028,8 @@ class _Bm25Index:
         self.avgdl = (sum(self.dl) / n) if chunks else 0.0
         # IDF nach BM25+ (nie negativ — haeufige Woerter zaehlen einfach wenig)
         self.idf = {t: math.log(1.0 + (n - d + 0.5) / (d + 0.5)) for t, d in df.items()}
+        self.idf_unbekannt = math.log(1.0 + (n + 0.5) / 0.5)        # Wort, das nirgends steht
+        self.idf_selten = math.log(1.0 + (0.99 * n + 0.5) / (0.01 * n + 0.5))   # steht in höchstens 1 % der Chunks
 
     def search(self, query: str, limit: int, allow) -> list[tuple[dict, float]]:
         """Top-Chunks fuer die Query, doc_id-dedupliziert. 'allow' = Praedikat ueber die
@@ -1118,23 +1144,56 @@ def _bm25_erneuern(user_id: str, gen: int, ev: threading.Event) -> None:
         log.warning("BM25-Erneuerung fehlgeschlagen (%s): %s", user_id, e)
 
 
+def _qdrant_bereit() -> bool:
+    """Direkt nach einem Neustart liefert Qdrant beim Scroll still nur einen Teil der Punkte (siehe /health, /list)."""
+    try:
+        return getattr(qc.get_collection(COLLECTION).status, "value", "").lower() in ("green", "yellow")
+    except Exception:  # noqa: BLE001 — nicht erreichbar heißt nicht bereit
+        return False
+
+
+_bm25_nachholen: "set[str]" = set()   # Nutzer, für die nach dem Ladefenster ein neuer Bau ansteht
+
+
+def _bm25_spaeter(user_id: str) -> None:
+    with _bm25_lock:
+        if user_id in _bm25_nachholen:
+            return
+        _bm25_nachholen.add(user_id)
+
+    def lauf() -> None:
+        with _bm25_lock:
+            _bm25_nachholen.discard(user_id)
+        _bm25_warm([user_id])
+    t = threading.Timer(5.0, lauf)
+    t.daemon = True
+    t.start()
+
+
 def _bm25_bauen(user_id: str, gen: int, ev: threading.Event) -> "_Bm25Index":
     """Baut den Index; der Aufrufer hat [ev] unter dem Lock als laufenden Bau eingetragen."""
     try:
         t0 = time.time()
+        bereit = _qdrant_bereit()
         # Build AUSSERHALB des Locks (Scroll/Bau nicht serialisieren, fastapi §2-Prinzip)
         pts = _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=user_id))]),
                       with_payload=["doc_id", "title", "category", "categories", "parent", "parents",
-                                    "created_at", "updated_at", "chunk_text"])
+                                    "created_at", "updated_at", "chunk_text", "valid_until"])
+        bereit = bereit and _qdrant_bereit()
         chunks = [{
             "pid": str(p.id),
             "doc_id": p.payload.get("doc_id"), "title": p.payload.get("title") or "",
             "category": p.payload.get("category") or "", "categories": cats_from_payload(p.payload),
             "parent": p.payload.get("parent") or "", "parents": p.payload.get("parents") or [],
             "created_at": p.payload.get("created_at") or "", "updated_at": p.payload.get("updated_at"),
-            "text": p.payload.get("chunk_text") or "",
+            "text": p.payload.get("chunk_text") or "", "valid_until": p.payload.get("valid_until"),
         } for p in pts]
         idx = _Bm25Index(chunks, _bm25_letzter.get(user_id))
+        if not bereit:
+            # Womöglich unvollständig: nur für diese eine Suche verwenden, nicht ablegen, gleich neu bauen.
+            _log(logging.WARNING, "BM25-Index aus noch ladendem Qdrant, wird nachgeholt", chunks=len(chunks))
+            _bm25_spaeter(user_id)
+            return idx
         with _bm25_lock:
             # Nur cachen, wenn seit Build-Beginn KEINE Invalidierung lief — sonst wuerde ein
             # Vor-Schreib-Stand als frisch gelten (Zusicherung von _bm25_invalidate).
@@ -1434,6 +1493,15 @@ def put_limits(req: LimitsReq) -> dict:
 @app.post("/store", dependencies=[Depends(require_auth)])
 def store(req: StoreReq) -> dict:
     """Speichert Text WORTWOERTLICH 1:1. Mit Titel: ersetzt einen vorhandenen Eintrag gleichen Titels."""
+    return _speichere(req)
+
+
+class TitelVergeben(Exception):
+    """Unter diesem Titel gibt es schon einen Eintrag, und der Aufrufer will nichts ersetzen."""
+
+
+def _speichere(req: StoreReq, nur_neu: bool = False) -> dict:
+    """Kern von /store. nur_neu=True prüft UNTER der Schreibsperre, dass der Titel frei ist (sonst TitelVergeben)."""
     if _is_automatic_programming_session(req):
         _log(logging.WARNING, "Automatisches Programmier-Session-Protokoll abgelehnt",
              title=(req.title or "")[:200], category=req.category)
@@ -1465,6 +1533,8 @@ def store(req: StoreReq) -> dict:
             existing = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]),
                                limit=1, with_payload=["created_at"])
             replaced = bool(existing)
+            if replaced and nur_neu:
+                raise TitelVergeben(req.title)
             if replaced:
                 created_at = existing[0].payload.get("created_at", now)  # Erstellungsdatum erhalten, nur updated_at neu
         points = []
@@ -1810,6 +1880,7 @@ def backfill_parent(user_id: str = "frank") -> dict:
     for par, ids in by_par.items():
         qc.set_payload(collection_name=COLLECTION, payload={"parent": par}, points=ids, wait=True)
         updated += len(ids)
+    _bm25_invalidate()
     checkpoint("backfill_parent", "parent-Feld auf Altbestand gesetzt (set_payload, kein Re-Embed)",
                ok=True, chunks_updated=updated, groups=len(by_par))
     return {"ok": True, "chunks_updated": updated, "groups": len(by_par)}
@@ -1857,6 +1928,7 @@ def entry_validity(req: ValidityReq) -> dict:
             qc.delete_payload(collection_name=COLLECTION, keys=to_clear, points=ids, wait=True)
         except Exception:  # noqa: BLE001 — Felder existierten evtl. nie; Loeschen ist dann ein No-Op
             pass
+    _bm25_invalidate()
     checkpoint("entry_validity", "Gueltigkeit (bi-temporal) manuell gesetzt — Eintrag bleibt voll erhalten",
                ok=True, doc_id=req.doc_id, valid_from=vf or None, valid_until=vu or None)
     return {"ok": True, "doc_id": req.doc_id, "valid_from": vf or None, "valid_until": vu or None}
@@ -2000,6 +2072,7 @@ def rename_category(req: RenameCategoryReq) -> dict:
         for payload, ids in groups.values():
             # wait=True: Operation abgeschlossen bevor das Dashboard neu laedt (sonst alte Werte sichtbar)
             qc.set_payload(collection_name=COLLECTION, payload=payload, points=ids, wait=True)
+    _bm25_invalidate()
     checkpoint("rename_category", "Kategorie in allen Payloads umbenannt (inkl. categories-Array + parent/parents; Vektor unangetastet, kein Re-Embed)",
                ok=True, old=old, new=new, points=len(pts), entries=len(docs))
     return {"ok": True, "old": old, "new": new, "points": len(pts), "entries": len(docs)}
@@ -2044,6 +2117,7 @@ def detach_category(req: DetachCategoryReq) -> dict:
             groups.setdefault(key, (payload, []))[1].append(p.id)
         for payload, ids in groups.values():
             qc.set_payload(collection_name=COLLECTION, payload=payload, points=ids, wait=True)
+    _bm25_invalidate()
     checkpoint("detach_category", "Kategorie-Etikett entfernt (auch aus dem categories-Array) — Eintraege bleiben 1:1 erhalten",
                ok=True, name=name, points=len(pts), entries=len(docs))
     return {"ok": True, "name": name, "points": len(pts), "entries": len(docs)}
@@ -3261,6 +3335,9 @@ KONTEXT_ABSTAND = 0.12          # so weit darf ein Treffer höchstens hinter dem
 KONTEXT_WORTBONUS = 0.04        # volle wörtliche Abdeckung der Frage hebt einen Treffer um so viel
 _KONTEXT_POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="kontext")
 _SPIEGEL_RE = re.compile(r"\s*·\s*EntropieReductor:\w+\s*·\s*\S+\s*$")
+_ANREDE_RE = re.compile(r"^\s*(?:hey|hallo|hi|okay|ok)?[\s,]*jarvis\b[\s,.:!]*", re.IGNORECASE)
+# Klare Anschlussfrage: beginnt mit „und …“ oder endet auf ein Fürwort („Wie alt ist der?“). „es“ fehlt bewusst („Wie spät ist es?“).
+_ANSCHLUSS_RE = re.compile(r"^\s*(?:und|aber|oder)\b|\b(?:der|die|das|er|sie|ihn|ihm|ihr|ihnen|denen|davon|dazu|damit|dafür|darüber|dort)\s*[?.!]*\s*$", re.IGNORECASE)
 _letzter_warm = [0.0]
 
 
@@ -3286,23 +3363,41 @@ def _ist_technik(kategorien: list[str]) -> bool:
 
 
 def _auszug(text: str, begriffe: dict[str, float], zeichen: int) -> str:
-    """Kurze Texte ganz, aus langen die Stelle mit den meisten (seltenen) Fragewörtern, an Satzgrenzen."""
+    """Kurze Texte ganz, aus langen die Stelle mit den meisten (seltenen) Fragewörtern, an Satzgrenzen. Wortstämme zählen
+    abgeschwächt mit („leasen“ findet „geleast“). Trifft gar nichts, kommt der Anfang, dafür doppelt so lang."""
     text = (text or "").strip()
     if len(text) <= zeichen:
         return text
+    staemme = {b: b[:max(4, len(b) - 2)] for b in begriffe if len(b) >= 4}
+    wert_von: dict[str, dict[str, float]] = {}
+
+    def werte(satz: str) -> dict[str, float]:
+        aus: dict[str, float] = {}
+        for w in set(_bm25_tokens(satz)):
+            if w not in wert_von:
+                wert_von[w] = {b: (g if b == w else 0.6 * g) for b, g in begriffe.items() if b == w or (b in staemme and staemme[b] in w)}
+            for b, g in wert_von[w].items():
+                aus[b] = max(aus.get(b, 0.0), g)
+        return aus
+
     teile = [t for t in re.split(r"(?<=[.!?])\s+|\n+", text) if t.strip()]
-    woerter = [{w for w in _bm25_tokens(t) if w in begriffe} for t in teile]
-    bester, wert = 0, -1.0
+    je_teil = [werte(t) for t in teile]
+    bester, wert = 0, 0.0
     for i in range(len(teile)):
-        laenge, gesehen = 0, set()
+        laenge, gesehen = 0, {}
         for k in range(i, len(teile)):
             laenge += len(teile[k]) + 1
             if laenge > zeichen and k > i:
                 break
-            gesehen |= woerter[k]
-        w = sum(begriffe[x] for x in gesehen)
+            for b, g in je_teil[k].items():
+                gesehen[b] = max(gesehen.get(b, 0.0), g)
+        w = sum(gesehen.values())
         if w > wert + 1e-9:
             bester, wert = i, w
+    if wert <= 0:
+        zeichen *= 2
+        if len(text) <= zeichen:
+            return text
     aus = ""
     for t in teile[bester:]:
         if aus and len(aus) + len(t) + 1 > zeichen:
@@ -3316,54 +3411,76 @@ def kontext(req: KontextReq) -> dict:
     """Was Franks Langzeitgedächtnis zu dieser Frage weiß. Leere Trefferliste = nichts Passendes (der Normalfall)."""
     _require_store()
     t0 = time.time()
-    frage = " ".join(req.frage.split())[:1500]
-    # „Und wie alt ist der?“ trägt allein keinen Inhalt: dann zählt die vorige Nachricht mit.
-    if req.vorher.strip() and len([t for t in _bm25_tokens(frage) if t not in _FUELLWOERTER]) < 3:
-        frage = " ".join(req.vorher.split())[:600] + "\n" + frage
-    _guard_embed_budget(1)
-    vektor = _KONTEXT_POOL.submit(embed, frage, "RETRIEVAL_QUERY")
+    frage = " ".join(_ANREDE_RE.sub("", req.frage).split())[:1500] or req.frage.strip()[:1500]
     idx = _bm25_index("frank", sofort=True)
-    begriffe = {t: idx.idf.get(t, 0.0) for t in set(_frage_tokens(frage)) if idx.idf.get(t, 0.0) > 0}
 
-    def erlaubt(kategorien: list[str]) -> bool:
-        return req.technik or not _ist_technik(kategorien)
+    def gewichte(text: str) -> dict[str, float]:
+        # Unbekannte Wörter zählen voll mit: Sonst ergäbe ein einziges bekanntes Allerweltswort 100 % Abdeckung.
+        return {t: idx.idf.get(t, idx.idf_unbekannt) for t in set(_frage_tokens(text))}
 
-    t1 = time.time()
-    try:
-        qvec = vektor.result(timeout=max(0.05, req.zeitlimit_ms / 1000 - (t1 - t0)))
-    except FutureTimeout:
-        qvec = None   # läuft weiter und liegt für die nächste gleiche Frage bereit
-    except Exception as e:  # noqa: BLE001 — Google gestört: Stichworte müssen reichen
-        _log(logging.WARNING, "Kontext: Suchvektor fehlt", fehler=type(e).__name__)
-        qvec = None
-    t2 = time.time()
+    # „Und wie alt ist der?“ meint die Person von eben, nicht das Ziel „110 Jahre alt werden“: Bei einer klaren Anschlussfrage
+    # zählt zuerst die Fassung mit der vorigen Nachricht, dann die Frage allein. Alles andere wird nur für sich gesucht, damit
+    # ein Themenwechsel nicht am alten Thema klebt. Beide Vektoren entstehen gleichzeitig, das kostet keine Zeit.
+    fassungen = [frage]
+    if req.vorher.strip() and (_ANSCHLUSS_RE.search(frage) or not [t for t in _bm25_tokens(frage) if t not in _FUELLWOERTER]):
+        fassungen.insert(0, " ".join(req.vorher.split())[:600] + "\n" + frage)
+    _guard_embed_budget(len(fassungen))
+    vektoren = [_KONTEXT_POOL.submit(_frage_vektor_schnell, f) for f in fassungen]
     schwelle = KONTEXT_STRENGE.get(req.strenge, KONTEXT_STRENGE["normal"])
-    kandidaten: dict[str, dict] = {}
-    if qvec is not None:
-        filt = [FieldCondition(key="user_id", match=MatchValue(value="frank"))]
-        felder = ["doc_id", "title", "category", "categories", "created_at", "updated_at", "chunk_text", "valid_until"]
-        # Technik ist gut die Hälfte des Bestands: genug holen, damit nach dem Aussortieren noch Persönliches übrig ist.
-        for grenze in (40, 200):
-            punkte = qc.query_points(collection_name=COLLECTION, query=qvec, query_filter=Filter(must=filt), limit=grenze, with_payload=felder).points
-            passend = [p for p in punkte if erlaubt(cats_from_payload(p.payload))]
-            # Endet die Liste unter der Schwelle, fehlt nichts mehr; sonst einmal tiefer suchen.
-            if len({p.payload.get("doc_id") for p in passend}) >= req.anzahl or not punkte or punkte[-1].score < schwelle - KONTEXT_WORTBONUS:
-                break
-        for p in passend:
+    heute = datetime.now(_LOCAL_TZ).strftime("%Y-%m-%d")
+
+    def gueltig(pl: dict) -> bool:
+        return not ((pl.get("valid_until") or "9999")[:10] < heute)   # der letzte Tag gilt noch ganz
+
+    def vektor(i: int) -> "list[float] | None":
+        try:
+            return vektoren[i].result(timeout=max(0.05, req.zeitlimit_ms / 1000 - (time.time() - t0)))
+        except FutureTimeout:
+            vektoren[i].cancel()   # noch in der Warteschlange: gar nicht erst anfangen. Läuft er schon, liegt er fürs nächste Mal bereit.
+        except Exception as e:  # noqa: BLE001 — Google gestört: Stichworte müssen reichen
+            _log(logging.WARNING, "Kontext: Suchvektor fehlt", fehler=type(e).__name__)
+        return None
+
+    filt = [FieldCondition(key="user_id", match=MatchValue(value="frank"))]
+    if not req.technik:
+        # Gut zwei Drittel des Bestands sind Technik. In Qdrant ausschließen, sonst verdrängen sie bei „Android-Handy“ alles Persönliche.
+        # „except“ auf einem Feld mit mehreren Werten: mindestens eine Hauptkategorie ist nicht technisch, genau wie _ist_technik.
+        namen = sorted({(k or "").split("/")[0].strip() for c in idx.chunks for k in (c.get("categories") or []) if _ist_technik([k])})
+        if namen:
+            filt.append(FieldCondition(key="parents", match=MatchExcept(**{"except": namen})))
+
+    def suche(qvec: list[float], begriffe: dict[str, float]) -> list[dict]:
+        aus: dict[str, dict] = {}
+        for p in qc.query_points(collection_name=COLLECTION, query=qvec, query_filter=Filter(must=filt), limit=max(40, req.anzahl * 8),
+                                 with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "chunk_text", "valid_until"]).points:
             d = p.payload.get("doc_id")
-            if d and (d not in kandidaten or p.score > kandidaten[d]["roh"]):
-                kandidaten[d] = {"roh": float(p.score), "pl": p.payload}
-        for d, k in kandidaten.items():
+            if d and gueltig(p.payload) and (d not in aus or p.score > aus[d]["roh"]):
+                aus[d] = {"roh": float(p.score), "pl": p.payload}
+        for d, k in aus.items():
             k["wert"] = k["roh"] + KONTEXT_WORTBONUS * idx.abdeckung(d, begriffe)
-    else:
-        # Ohne Suchvektor nur, was die Frage überwiegend wörtlich trifft.
-        for c, _w in idx.search(frage, limit=20, allow=lambda c: erlaubt(c.get("categories") or [])):
+        return sorted(aus.values(), key=lambda k: k["wert"], reverse=True)
+
+    begriffe, reihe, bester, qvec = gewichte(frage), [], None, None
+    for i, fassung in enumerate(fassungen):
+        qvec = vektor(i)
+        if qvec is None:
+            break
+        b = gewichte(fassung)
+        kandidaten = suche(qvec, b)
+        bester = max(bester or 0.0, kandidaten[0]["wert"]) if kandidaten else bester
+        reihe = [k for k in kandidaten if k["wert"] >= schwelle]
+        if reihe:
+            begriffe = b
+            break
+    t2 = time.time()
+    if qvec is None and not reihe:
+        # Ohne Suchvektor nur, was die Frage überwiegend wörtlich trifft: zwei bedeutsame Wörter oder ein wirklich seltenes.
+        for c, _w in idx.search(frage, limit=20, allow=lambda c: (req.technik or not _ist_technik(c.get("categories") or [])) and gueltig(c)):
             anteil = idx.abdeckung(c["doc_id"], begriffe)
-            if anteil >= 0.6:
-                kandidaten[c["doc_id"]] = {"wert": schwelle + KONTEXT_WORTBONUS * anteil, "pl": {**c, "chunk_text": c.get("text")}}
-    jetzt = iso_now()
-    reihe = sorted((k for k in kandidaten.values() if k["wert"] >= schwelle and not ((k["pl"].get("valid_until") or "9") < jetzt)),
-                   key=lambda k: k["wert"], reverse=True)
+            da = [t for t in begriffe if idx.abdeckung(c["doc_id"], {t: 1.0}) > 0]
+            if anteil >= 0.6 and (len(da) >= 2 or (da and begriffe[da[0]] >= idx.idf_selten)):
+                reihe.append({"wert": schwelle + KONTEXT_WORTBONUS * anteil, "pl": {**c, "chunk_text": c.get("text")}})
+        reihe.sort(key=lambda k: k["wert"], reverse=True)
     treffer, gesehen = [], set()
     for k in reihe:
         if len(treffer) >= req.anzahl or k["wert"] < reihe[0]["wert"] - KONTEXT_ABSTAND:
@@ -3376,9 +3493,9 @@ def kontext(req: KontextReq) -> dict:
         kats = cats_from_payload(pl)
         treffer.append({"titel": _SPIEGEL_RE.sub("", pl.get("title") or ""), "kategorie": ", ".join(kats[:3]),
                         "stand": (pl.get("updated_at") or pl.get("created_at") or "")[:10], "text": text, "wert": round(k["wert"], 3)})
-    ms = {"gesamt": int((time.time() - t0) * 1000), "vektor": int((t2 - t0) * 1000), "suche": int((time.time() - t2) * 1000)}
+    ms = {"gesamt": int((time.time() - t0) * 1000), "vektor_und_suche": int((t2 - t0) * 1000)}
     checkpoint("kontext", "Jarvis fragt das Langzeitgedächtnis", ok=True, query_len=len(frage), hits=len(treffer),
-               bester=max((round(k["wert"], 3) for k in kandidaten.values()), default=None), nur_stichworte=qvec is None, **ms)
+               bester=round(bester, 3) if bester else None, nur_stichworte=qvec is None, fassungen=len(fassungen), **ms)
     return {"ok": True, "treffer": treffer, "nur_stichworte": qvec is None, "ms": ms}
 
 
@@ -3392,14 +3509,17 @@ def kontext_merken(req: KontextMerkenReq) -> dict:
     basis = titel
     for versuch in range(1, 20):
         da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=make_doc_id("frank", titel)))]), limit=1, with_payload=["full_text"])
-        if not da:
-            break
-        if (da[0].payload.get("full_text") or "").strip() == text:
+        if da and (da[0].payload.get("full_text") or "").strip() == text:
             return {"ok": True, "neu": False, "titel": titel, "kategorie": kategorie}
+        if not da:
+            try:
+                _speichere(StoreReq(text=text, title=titel, category=kategorie, source="jarvis", layer="langzeit"), nur_neu=True)
+                break
+            except TitelVergeben:
+                continue   # ein anderes Gerät war im selben Moment schneller: denselben Titel noch einmal ansehen
         titel = f"{basis} ({date.today().strftime('%d.%m.%Y')}" + (f", {versuch})" if versuch > 1 else ")")
     else:
         raise HTTPException(status_code=409, detail="Zu viele Einträge mit diesem Titel")
-    store(StoreReq(text=text, title=titel, category=kategorie, source="jarvis", layer="langzeit"))
     return {"ok": True, "neu": True, "titel": titel, "kategorie": kategorie}
 
 
@@ -3426,7 +3546,8 @@ def kontext_warm() -> dict:
         def lauf() -> None:
             try:
                 _guard_embed_budget(1)
-                _embed_call("warm")
+                gclient.models.embed_content(model=EMBED_MODEL, contents="warm", config=genai_types.EmbedContentConfig(
+                    output_dimensionality=EMBED_DIMS, http_options=genai_types.HttpOptions(timeout=10_000)))
                 _bm25_index("frank", sofort=True)
             except Exception as e:  # noqa: BLE001 — nur Beschleunigung
                 _log(logging.WARNING, "Kontext: Vorwärmen gescheitert", fehler=type(e).__name__)
