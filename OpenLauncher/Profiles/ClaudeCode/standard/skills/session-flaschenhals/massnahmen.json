@@ -1672,6 +1672,28 @@
       "ruecknahme": "In jarvis_verteilung.py den Klammerzusatz ab „(Host steht als `host=`“ bis „Geheimnis nie ausgeben)“ entfernen",
       "kosten": "1 Satz im Auftragstext der Portierungsprüfung, nur dort",
       "status": "aktiv"
+    },
+    {
+      "id": "M90",
+      "titel": "openlauncher-deploy-guard nennt in der Sperrmeldung die freie Prüfbau-Form",
+      "datum": "2026-12-22T12:48",
+      "beleg": "Sitzung 18b6186a: Prüfbau mit -o \"$D\" (Variable) geblockt, die erlaubte Form musste im Wächter nachgelesen werden (2 Aufrufe)",
+      "ort": [
+        ".claude/hooks/openlauncher-deploy-guard.ps1",
+        ".claude/hooks/openlauncher-deploy-guard.sh"
+      ],
+      "werkzeug": "Bash|PowerShell",
+      "aufruf_regex": "dotnet\\s+build[^\\n]*\\s(?:-o|--output)[\\s=]+[\"']?\\$",
+      "fehler_regex": "Blockiert: Bauen des OpenLaunchers",
+      "fehler_am_aufruf": true,
+      "plattform": [
+        "windows",
+        "mac"
+      ],
+      "pruefung": "Nach einer Sperre folgt direkt der freie Prüfbau, ohne den Wächter zu lesen; die Sperren selbst sind unverändert",
+      "ruecknahme": "In .ps1 und .sh die Zeile „Kompilieren ohne Installation ist frei: …“ entfernen",
+      "kosten": "1 Zeile, nur in der Sperrmeldung",
+      "status": "aktiv"
     }
   ]
 }

@@ -470,3 +470,9 @@ Diese Bereiche ueberschneiden sich mit diesem Almanach — bei Arbeit hier oft e
 
 - [orchestrator-agent](../agents/orchestrator-agent.md)
 - [cowork](cowork.md)
+
+## OpenLauncher: gewählte Effort-Stufe wirkt nicht, CLI zeigt immer High (22.12.2026)
+
+- **Ursache:** `env.CLAUDE_CODE_EFFORT_LEVEL=high` in `.claude/settings.json` (nötig für die Cloud) schlägt lokal `--effort` und `/effort`. **Fix:** Launcher schreibt `"env": {"CLAUDE_CODE_EFFORT_LEVEL": ""}` in seine `--settings`-Datei (`auto` taugt nicht, es ignoriert `--effort`).
+- **Schnell messen:** `claude -p --settings <datei> --model … --effort …` mit einem Stop-Hook, der `effort.level` aus der Hook-Eingabe schreibt; 24 Kombinationen parallel in rund 1 min. `/effort` überschreibt die `settings.json` des Profils: vorher sichern.
+- **Fenstertest:** Das Modell wählt der OpenLauncher nur per echtem Mausklick, UIA-`Select()` bleibt wirkungslos (Effort und Start gehen per UIA). Testsitzungen mit `/exit` beenden; aus Git Bash mit `MSYS_NO_PATHCONV=1`.

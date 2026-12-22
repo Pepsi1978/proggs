@@ -78,6 +78,7 @@ Das Skript prueft den Build-Exit-Code, prueft dass eine neue Datei entstand und 
 sofortigen Absturz der neuen Version. Es fragt Frank per Dialog und schliesst den Launcher
 sauber statt ihn abzuschiessen. Siehe OpenLauncher/SETUP.md, Schritt 5 und 6.
 
+Kompilieren ohne Installation ist frei: dotnet build ... -o <TEMP-Pfad direkt im Befehl, keine Variable>.
 Nach dem Deploy die laufende Version auslesen und die Nummer nennen (Get-Process ist erlaubt).
 "@
 
