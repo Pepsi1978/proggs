@@ -1,6 +1,7 @@
 package de.frank.stacklabor.werftstudio.bruecke
 
 import de.frank.stacklabor.werftstudio.data.repository.StackLaborRepository
+import de.frank.stacklabor.werftstudio.data.tageslog.TagesLog
 import de.frank.stacklabor.werftstudio.domain.model.Darreichungsform
 import de.frank.stacklabor.werftstudio.domain.model.DosisVariante
 import de.frank.stacklabor.werftstudio.domain.model.EigeneFrage
@@ -16,10 +17,12 @@ import de.frank.stacklabor.werftstudio.domain.model.anzeige
 import de.frank.stacklabor.werftstudio.domain.model.darreichungsformAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.einheitAnzeige
 import de.frank.stacklabor.werftstudio.domain.model.frequenzAnzeige
+import de.frank.stacklabor.werftstudio.domain.model.istNachBedarf
 import de.frank.stacklabor.werftstudio.domain.model.istTaeglichText
 import de.frank.stacklabor.werftstudio.domain.model.toDarreichungsformOrNull
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -49,6 +52,9 @@ class JarvisStackDienst(
     private val neueId: () -> String = { UUID.randomUUID().toString() },
     /** Nach dem Anlegen eines Mittels ohne Löslichkeit: die App bestimmt sie wie in der Oberfläche mit ihrer KI. */
     private val nachNeuemMittel: (Mittel) -> Unit = {},
+    /** Einnahme-Protokoll; fehlt nur in Tests. */
+    private val tagesLog: TagesLog? = null,
+    private val dosisVariante: suspend () -> DosisVariante = { DosisVariante.FREI },
 ) {
     private val schreibSperre = Mutex()
 
@@ -58,6 +64,8 @@ class JarvisStackDienst(
         "stack" -> stack(a)
         "mittel" -> mittel(a)
         "ziele" -> ziele()
+        "protokoll" -> protokoll(a)
+        "einnahme" -> schreibSperre.withLock { einnahme(a) }
         "eintrag" -> schreibSperre.withLock { eintrag(a) }
         "stack_speichern" -> schreibSperre.withLock { stackSpeichern(a) }
         "mittel_speichern" -> schreibSperre.withLock { mittelSpeichern(a) }
@@ -157,6 +165,98 @@ class JarvisStackDienst(
             }
         }.trim()
         return JSONObject().put("text", text)
+    }
+
+    // ------------------------------------------------------------------ Einnahme-Protokoll
+
+    /** Lesen: ein Tag (`datum`), ein Zeitraum (`von`, `bis`, Vorgabe die letzten 7 Tage) oder ein Mittel über den Zeitraum. */
+    private suspend fun protokoll(a: JSONObject): JSONObject {
+        val log = tagesLog ?: return fehler("Das Einnahme-Protokoll ist nicht verfügbar.")
+        log.sicherePlan()
+        val heute = log.heute()
+        fun lies(feld: String): LocalDate? = a.str(feld)?.let { ProtokollText.datum(it, heute) ?: throw IllegalArgumentException("Das Datum „$it“ verstehe ich nicht (heute, gestern oder JJJJ-MM-TT).") }
+        val tag = lies("datum")
+        val mittel = a.str("mittel")
+        val beginn = log.beginn() ?: return fehler("Das Einnahme-Protokoll ist noch leer: In Stack-Labor gibt es noch keine aktiven Mittel.")
+        val bis = tag ?: lies("bis") ?: heute
+        val von = tag ?: lies("von") ?: if (mittel != null) bis.minusDays(365) else bis.minusDays(6)
+        if (von.isAfter(bis)) return fehler("Der Zeitraum ist verdreht: von $von bis $bis.")
+        if (von.isAfter(heute)) return fehler("$von liegt in der Zukunft; das Protokoll reicht bis heute ($heute).")
+        if (bis.isBefore(beginn)) return fehler("Für diese Zeit gibt es kein Einnahme-Protokoll. Es beginnt am $beginn.")
+        val grenze = if (mittel != null) 1100L else 62L
+        val ab = maxOf(von, bis.minusDays(grenze))
+        val tage = log.lies(ab, bis)
+        if (tage.isEmpty()) return fehler("Für diese Zeit gibt es kein Einnahme-Protokoll. Es beginnt am $beginn.")
+        val hinweis = when {
+            von.isBefore(beginn) && (tag != null || a.str("von") != null) -> "\nDavor gibt es keine Aufzeichnung: Das Protokoll beginnt am $beginn."
+            ab.isAfter(von) -> "\nGekürzt auf die Tage ab $ab; für frühere Tage von und bis enger wählen."
+            else -> ""
+        }
+        if (mittel != null) {
+            // Auch Mittel, die inzwischen aus dem Katalog gelöscht sind, bleiben im Protokoll auffindbar.
+            val katalog = repository.beobachteMittel().first().map { Kandidat(it.id, it.name) }
+            val nurProtokoll = tage.flatMap { t -> t.genommen.map { it.zeile } + t.nachBedarf + t.ausgelassen }.map { Kandidat(it.mittelId, it.mittel) }
+            val alle = (katalog + nurProtokoll).distinctBy { it.id }
+            val m = when (val r = Namensaufloesung.mittel(mittel, alle)) {
+                is Aufloesung.Eindeutig -> r.kandidat
+                is Aufloesung.Mehrdeutig -> return mehrdeutig("Mittel", mittel, r.kandidaten)
+                is Aufloesung.Keiner -> return fehler("Kein Mittel gefunden, das zu „$mittel“ passt." + if (r.aehnlich.isNotEmpty()) " Ähnlich: ${r.aehnlich.take(5).joinToString(", ") { it.name }}." else "", rueckfrage = true)
+            }
+            return ProtokollText.mittel(m.id, m.name, tage, heute).let { it.put("text", it.getString("text") + hinweis) }
+        }
+        val kurz = a.optBoolean("kurz", false)
+        val kopf = if (kurz) "" else "Einnahme-Protokoll aus Stack-Labor, ${tage.first().datum} bis ${tage.last().datum}. ${ProtokollText.ERKLAERUNG}\n"
+        return ok(kopf + ProtokollText.tage(tage, heute, kurz) + hinweis)
+    }
+
+    /**
+     * Haken für heute setzen oder wegnehmen, wie in der Tagesansicht der App. Ändert nie den Plan und gilt deshalb auch bei
+     * gesperrten Stacks. Erst wenn alle Namen eindeutig sind, wird geschrieben.
+     */
+    private suspend fun einnahme(a: JSONObject): JSONObject {
+        val log = tagesLog ?: return fehler("Das Einnahme-Protokoll ist nicht verfügbar.")
+        val genommen = a.optBoolean("genommen", true)
+        val b = bestand()
+        val stack = a.str("stack")?.let { when (val r = findeStack(it, b)) { is Gefunden -> r.wert; is Antwort -> return r.json } }
+        val namen = a.optJSONArray("mittel")?.let { l -> (0 until l.length()).map { l.optString(it).trim() }.filter { it.isNotEmpty() } } ?: listOfNotNull(a.str("mittel"))
+        val auswahl = b.eintraege.filter { stack == null || it.stackId == stack.id }
+        val ziele = linkedSetOf<Pair<String, String>>()
+        if (namen.isEmpty()) {
+            if (stack == null) return fehler("Welches Mittel oder welcher Stack? Beides fehlt.", rueckfrage = true)
+            auswahl.filter { it.aktiv && !it.istNachBedarf() }.forEach { ziele += it.stackId to it.mittelId }
+            if (ziele.isEmpty()) return fehler("In ${stack.name} ist kein Mittel aktiv. Nenne die Mittel einzeln.", rueckfrage = true)
+        }
+        val heute = log.heute()
+        val schonAngehakt = log.beobachteHaken(heute).first()
+        namen.forEach { name ->
+            val kandidaten = auswahl.map { it.mittelId }.distinct().mapNotNull { id -> b.mittel[id]?.let { Kandidat(it.id, it.name) } }
+            val m = when (val r = Namensaufloesung.mittel(name, kandidaten)) {
+                is Aufloesung.Eindeutig -> r.kandidat
+                is Aufloesung.Mehrdeutig -> return mehrdeutig("Mittel", name, r.kandidaten)
+                is Aufloesung.Keiner -> return fehler("Nichts eingetragen: „$name“ steht in ${stack?.name ?: "keinem Stack"}${if (stack != null) " nicht" else ""}." + if (r.aehnlich.isNotEmpty()) " Ähnlich: ${r.aehnlich.take(5).joinToString(", ") { it.name }}." else "", rueckfrage = true)
+            }
+            val stellen = auswahl.filter { it.mittelId == m.id }
+            val passend = when {
+                stellen.size == 1 -> stellen
+                // Zurücknehmen trifft zuerst, was heute wirklich angehakt ist; an einem unberührten Tag alle geplanten Stellen.
+                !genommen -> stellen.filter { (it.stackId to it.mittelId) in schonAngehakt }.ifEmpty { stellen.filter { it.aktiv } }
+                else -> stellen.filter { it.aktiv }.ifEmpty { stellen }
+            }
+            if (passend.size > 1 && genommen) return fehler("${m.name} steht in mehreren Stacks: ${passend.joinToString(", ") { stackName(b, it.stackId) }}. Frage Frank, welcher gemeint ist, und gib stack mit an.", rueckfrage = true)
+            passend.forEach { ziele += it.stackId to it.mittelId }
+        }
+        if (ziele.isEmpty()) return ok("Nichts geändert: Davon ist heute nichts angehakt und nichts im Plan aktiv.")
+        log.sicherePlan()
+        log.setze(heute, ziele, genommen, dosisVariante())
+        val tag = log.lies(heute, heute).firstOrNull() ?: return fehler("Nach dem Speichern nicht lesbar; bitte in der App prüfen.")
+        val gelesen = tag.genommen.mapTo(hashSetOf()) { it.zeile.stackId to it.zeile.mittelId }
+        if (tag.selbst && ziele.any { (it in gelesen) != genommen }) return fehler("Stack-Labor hat die Änderung nicht vollständig übernommen; bitte in der App prüfen.")
+        val was = ziele.joinToString(", ") { (s, m) -> (b.mittel[m]?.name ?: m) + " (" + stackName(b, s) + ")" }
+        return ok(
+            "Gespeichert und nachgelesen: heute ($heute) " + (if (genommen) "als genommen angehakt: " else "als nicht genommen eingetragen: ") + was + ".\n" +
+                (if (tag.selbst) "Für heute zählt damit nur das Angehakte.\n" else "Heute ist jetzt nichts mehr angehakt; damit gilt für heute wieder der Standard.\n") +
+                ProtokollText.tage(listOf(tag), heute, kurz = true),
+        )
     }
 
     // ------------------------------------------------------------------ Mittel in einem Stack

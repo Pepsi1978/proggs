@@ -421,6 +421,8 @@ fun StackCard(
     onOpen: () -> Unit,
     onCatalog: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Tagesansicht: so viele Mittel dieses Stacks sind heute angehakt. */
+    tickedToday: Int? = null,
 ) {
     val colors = StackLaborTheme.colors
     val aura = if (animationsEnabled && stack.signal == SignalState.Red) {
@@ -469,7 +471,7 @@ fun StackCard(
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 Text(
-                    "${stack.medicineCount} Mittel",
+                    if (tickedToday == null) "${stack.medicineCount} Mittel" else "$tickedToday von ${stack.medicineCount}",
                     Modifier.clip(CircleShape).background(colors.accent.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 3.dp),
                     style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                     color = colors.accent,

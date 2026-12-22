@@ -26,6 +26,9 @@ import de.frank.stacklabor.werftstudio.data.local.entity.StackSortieransichtEnti
 import de.frank.stacklabor.werftstudio.data.local.entity.StackZielEntity
 import de.frank.stacklabor.werftstudio.data.local.entity.WirkstoffkomponenteEntity
 import de.frank.stacklabor.werftstudio.data.local.entity.ZielEntity
+import de.frank.stacklabor.werftstudio.data.tageslog.TagesHakenEntity
+import de.frank.stacklabor.werftstudio.data.tageslog.TagesLogDao
+import de.frank.stacklabor.werftstudio.data.tageslog.TagesPlanEntity
 
 @Database(
     entities = [
@@ -43,8 +46,10 @@ import de.frank.stacklabor.werftstudio.data.local.entity.ZielEntity
         KonkurrenzEntity::class,
         FrageAntwortEntity::class,
         StackSortieransichtEntity::class,
+        TagesPlanEntity::class,
+        TagesHakenEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(RoomConverters::class)
@@ -54,6 +59,7 @@ abstract class StackLaborDatabase : RoomDatabase() {
     abstract fun zielDao(): ZielDao
     abstract fun bewertungDao(): BewertungDao
     abstract fun bestandDao(): BestandDao
+    abstract fun tagesLogDao(): TagesLogDao
 
     companion object {
         const val DATEINAME: String = "stacklabor.db"
@@ -93,6 +99,17 @@ abstract class StackLaborDatabase : RoomDatabase() {
             }
         }
 
+        /** Einnahme-Protokoll: Planstände und Haken je Tag. */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS `tageslog_plan` (`datum` TEXT NOT NULL, `inhalt` TEXT NOT NULL, PRIMARY KEY(`datum`))")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `tageslog_haken` (`datum` TEXT NOT NULL, `stackId` TEXT NOT NULL, `mittelId` TEXT NOT NULL, " +
+                        "`variante` INTEGER NOT NULL, `angehaktUm` INTEGER NOT NULL, `inhalt` TEXT NOT NULL, PRIMARY KEY(`datum`, `stackId`, `mittelId`))",
+                )
+            }
+        }
+
         @Volatile
         private var instance: StackLaborDatabase? = null
 
@@ -101,7 +118,7 @@ abstract class StackLaborDatabase : RoomDatabase() {
                 context.applicationContext,
                 StackLaborDatabase::class.java,
                 DATEINAME,
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
         }
     }
 }

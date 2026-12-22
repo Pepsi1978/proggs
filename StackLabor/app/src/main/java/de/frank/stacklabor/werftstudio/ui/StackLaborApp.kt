@@ -21,6 +21,7 @@ import de.frank.stacklabor.werftstudio.ui.navigation.rememberStackLaborNavigator
 import de.frank.stacklabor.werftstudio.ui.screens.AllStacksScreen
 import de.frank.stacklabor.werftstudio.ui.screens.BreakdownSheet
 import de.frank.stacklabor.werftstudio.ui.screens.CodexLoginScreen
+import de.frank.stacklabor.werftstudio.ui.screens.DayLogScreen
 import de.frank.stacklabor.werftstudio.ui.screens.EvaluationScreen
 import de.frank.stacklabor.werftstudio.ui.screens.GoalCatalogScreen
 import de.frank.stacklabor.werftstudio.ui.screens.HistorySheet
@@ -116,6 +117,7 @@ fun StackLaborScreenHost(
         }
         StackLaborRoute.AllStacks -> AllStacksScreen(state, callbacks)
         StackLaborRoute.Settings -> SettingsScreen(state, callbacks)
+        StackLaborRoute.DayLog -> DayLogScreen(state, callbacks)
         is StackLaborRoute.CodexLogin -> CodexLoginScreen(state, callbacks)
         is StackLaborRoute.ReorderGoals -> ReorderGoalsScreen(route.stackId, state, callbacks)
         is StackLaborRoute.StackEdit -> StackEditSheet(route.stackId, state, callbacks) {

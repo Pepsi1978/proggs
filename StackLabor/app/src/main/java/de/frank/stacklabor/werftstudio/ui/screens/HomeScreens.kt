@@ -166,7 +166,7 @@ fun HomeScreen(state: StackLaborUiState, animationsEnabled: Boolean, callbacks: 
                         Icon(Icons.Default.MoreVert, null, Modifier.size(24.dp), tint = headerContentColor)
                     }
                 }
-                DoseVariantSwitch(state.doseVariant, callbacks, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 14.dp))
+                DoseVariantSwitch(state, callbacks, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 14.dp))
             }
             val stripAccent = StackLaborTheme.colors.accent
             Row(
@@ -178,21 +178,31 @@ fun HomeScreen(state: StackLaborUiState, animationsEnabled: Boolean, callbacks: 
                     .background(StackLaborTheme.colors.surface)
                     .border(1.dp, StackLaborTheme.colors.border.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
                     .clickable {
-                        callbacks.onNavigate(StackLaborRoute.AllStacks)
+                        callbacks.onNavigate(if (state.dayMode) StackLaborRoute.DayLog else StackLaborRoute.AllStacks)
                     }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(stripAccent.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.AutoAwesome, null, Modifier.size(17.dp), tint = stripAccent) }
+                ) { Icon(if (state.dayMode) Icons.Default.Check else Icons.Default.AutoAwesome, null, Modifier.size(17.dp), tint = stripAccent) }
                 Spacer(Modifier.width(12.dp))
-                Text("Alle Stacks zusammen prüfen", Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, maxLines = 1)
-                Text(state.evaluationMeta, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = StackLaborTheme.colors.textMuted, maxLines = 1)
+                Text(
+                    when {
+                        !state.dayMode -> "Alle Stacks zusammen prüfen"
+                        state.dayTicks.isEmpty() -> "Noch nichts angehakt: Standard gilt"
+                        else -> "Heute genommen: ${state.dayTicks.size} Mittel"
+                    },
+                    Modifier.weight(1f),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(if (state.dayMode) "Protokoll" else state.evaluationMeta, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = StackLaborTheme.colors.textMuted, maxLines = 1)
             }
             Box(Modifier.weight(1f)) {
                 StackList(state, animationsEnabled, callbacks, Modifier.fillMaxSize())
-                BreathingFab(
+                if (!state.dayMode) BreathingFab(
                     description = "Stack anlegen",
                     animationsEnabled = animationsEnabled,
                     onClick = { callbacks.onNavigate(StackLaborRoute.StackEdit(null, Origin.Home)) },
@@ -202,6 +212,11 @@ fun HomeScreen(state: StackLaborUiState, animationsEnabled: Boolean, callbacks: 
         }
         if (homeMenuOpen) {
             OverflowMenu(Modifier.align(Alignment.TopEnd).padding(top = 96.dp, end = 8.dp)) {
+                MenuItem("Einnahme-Protokoll") {
+                    homeMenuOpen = false
+                    callbacks.onNavigate(StackLaborRoute.DayLog)
+                }
+                MenuTrenner()
                 MenuItem("Alle Stacks exportieren") {
                     homeMenuOpen = false
                     callbacks.onEvent(StackLaborEvent.ExportAllStacks)
@@ -222,11 +237,11 @@ fun HomeScreen(state: StackLaborUiState, animationsEnabled: Boolean, callbacks: 
 }
 
 @Composable
-private fun DoseVariantSwitch(variant: DoseVariant, callbacks: StackLaborCallbacks, modifier: Modifier = Modifier) {
-    val colors = StackLaborTheme.colors
+private fun DoseVariantSwitch(state: StackLaborUiState, callbacks: StackLaborCallbacks, modifier: Modifier = Modifier) {
+    val variant = state.doseVariant.takeIf { !state.dayMode }
     Row(
         modifier
-            .width(128.dp)
+            .width(218.dp)
             .height(32.dp)
             .clip(CircleShape)
             // Durchscheinende Spur auf dem Farbverlauf, der gewählte Teil ist ein weißer Knopf.
@@ -239,6 +254,10 @@ private fun DoseVariantSwitch(variant: DoseVariant, callbacks: StackLaborCallbac
         }
         DoseVariantOption("Dienst", variant == DoseVariant.Dienst, Modifier.weight(1f)) {
             callbacks.onEvent(StackLaborEvent.ChangeDoseVariant(DoseVariant.Dienst))
+        }
+        // Heute: dieselben Stacks ohne Haken; angehakt wird nur, was wirklich genommen wurde.
+        DoseVariantOption(state.dayLabel, state.dayMode, Modifier.weight(1.4f)) {
+            callbacks.onEvent(StackLaborEvent.SelectDay)
         }
     }
 }
@@ -291,7 +310,10 @@ private fun StackList(
                 stack = stack,
                 animationsEnabled = animationsEnabled,
                 onOpen = { callbacks.onNavigate(StackLaborRoute.StackDetail(stack.id)) },
-                onCatalog = { callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stack.id, Origin.Home)) },
+                onCatalog = {
+                    callbacks.onNavigate(if (state.dayMode) StackLaborRoute.StackDetail(stack.id) else StackLaborRoute.MedicineCatalog(stack.id, Origin.Home))
+                },
+                tickedToday = if (state.dayMode) state.dayTicks.count { it.first == stack.id } else null,
                 modifier = Modifier
                     .zIndex(if (gezogen) 1f else 0f)
                     .then(if (animationsEnabled && !gezogen) Modifier.animateItem() else Modifier)
@@ -315,10 +337,14 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
             transferMove = move
         }
     }
-    val filtered = state.medicines.filter { it.name.contains(state.searchQuery, ignoreCase = true) }
+    val dayMode = state.dayMode
+    // Tagesansicht: gleiche Mittel, gleiche Reihenfolge, aber die Haken von heute statt der aus dem Plan.
+    val shown = if (dayMode) state.medicines.map { it.copy(active = (stackId to it.id) in state.dayTicks) } else state.medicines
+    val planned = if (dayMode) state.medicines.filter { it.active }.mapTo(hashSetOf()) { it.id } else null
+    val filtered = shown.filter { it.name.contains(state.searchQuery, ignoreCase = true) }
     // Nur Mittel dieses Stacks zählen: Während eines Stackwechsels kann state noch den alten zeigen.
-    val anyActive = state.selectedStackId == stackId && state.medicines.any { it.active }
-    var uncheckUndoVisible by remember(stackId) { mutableStateOf(false) }
+    val anyActive = state.selectedStackId == stackId && shown.any { it.active }
+    var uncheckUndoVisible by remember(stackId, dayMode) { mutableStateOf(false) }
     val deleteCandidate = deleteCandidateId?.let { id -> state.medicines.firstOrNull { it.id == id } }
     WerftScreen {
         Column(Modifier.fillMaxSize()) {
@@ -328,9 +354,9 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                 onBack = callbacks.onBack,
                 onOverflow = { menuOpen = !menuOpen },
                 trailing = {
-                    StackUncheckAllButton(anyActive, state.stackLocked) {
+                    StackUncheckAllButton(anyActive, state.stackLocked && !dayMode) {
                         when {
-                            state.stackLocked -> callbacks.onEvent(StackLaborEvent.ReportStackLocked)
+                            state.stackLocked && !dayMode -> callbacks.onEvent(StackLaborEvent.ReportStackLocked)
                             anyActive -> {
                                 callbacks.onEvent(StackLaborEvent.DeactivateAllMedicines(stackId))
                                 uncheckUndoVisible = true
@@ -340,21 +366,22 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                     StackLockButton(state.stackLocked) { callbacks.onEvent(StackLaborEvent.ToggleStackLock(stackId)) }
                 },
             )
-            TargetStrip(state) { callbacks.onNavigate(StackLaborRoute.StackGoals(stackId, Origin.StackDetail)) }
+            if (dayMode) DayStrip(state.dayLabel, shown.count { it.active }, shown.size, state.dayTicks.isEmpty()) { callbacks.onNavigate(StackLaborRoute.DayLog) }
+            else TargetStrip(state) { callbacks.onNavigate(StackLaborRoute.StackGoals(stackId, Origin.StackDetail)) }
             ToolsRow(state, searchOpen, { searchOpen = !searchOpen }, callbacks)
             AnimatedVisibility(searchOpen) {
                 SearchField(state.searchQuery, "Mittel suchen", { callbacks.onEvent(StackLaborEvent.ChangeSearch(it)) }, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
             }
             // „Stand veraltet“ steht unten direkt über dem Auswerten-Knopf (EvaluateFooter), nicht über den Mitteln.
             val stale = state.evaluationState == EvaluationState.Stale
-            if (state.evaluationState != EvaluationState.Valid && state.evaluationState != EvaluationState.Running && !stale) {
+            if (!dayMode && state.evaluationState != EvaluationState.Valid && state.evaluationState != EvaluationState.Running && !stale) {
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                     EvaluationStateCard(state.evaluationState, callbacks, withoutGoals = state.goals.none { it.selected })
                 }
             }
             Box(Modifier.fillMaxSize()) {
-                MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, modifier = Modifier.fillMaxSize().padding(bottom = if (state.evaluationState == EvaluationState.Running) 148.dp else if (stale) 52.dp + StaleBandHeight else 52.dp), onRequestTransfer = requestTransfer)
-                EvaluateFooter(
+                MedicineList(stackId = stackId, filtered = filtered, sortMode = state.sortMode, fatFirst = state.solubilityFatFirst, evaluationId = state.latestEvaluationId, evaluationMeta = state.evaluationMeta, locked = state.stackLocked, callbacks = callbacks, onRequestDelete = { deleteCandidateId = it.id }, planned = planned, modifier = Modifier.fillMaxSize().padding(bottom = if (dayMode) 0.dp else if (state.evaluationState == EvaluationState.Running) 148.dp else if (stale) 52.dp + StaleBandHeight else 52.dp), onRequestTransfer = requestTransfer)
+                if (!dayMode) EvaluateFooter(
                     callbacks = callbacks,
                     running = state.evaluationState == EvaluationState.Running,
                     stale = stale,
@@ -368,7 +395,7 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                     onTimeout = { uncheckUndoVisible = false },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = if (stale) 68.dp + StaleBandHeight else 68.dp),
                 )
-                BreathingFab("Mittel hinzufügen", animationsEnabled, { if (state.stackLocked) callbacks.onEvent(StackLaborEvent.ReportStackLocked) else callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stackId, Origin.StackDetail)) }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (stale) 68.dp + StaleBandHeight else 68.dp))
+                if (!dayMode) BreathingFab("Mittel hinzufügen", animationsEnabled, { if (state.stackLocked) callbacks.onEvent(StackLaborEvent.ReportStackLocked) else callbacks.onNavigate(StackLaborRoute.MedicineCatalog(stackId, Origin.StackDetail)) }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (stale) 68.dp + StaleBandHeight else 68.dp))
             }
         }
         if (menuOpen) {
@@ -541,6 +568,32 @@ private fun UncheckAllUndoBar(visible: Boolean, onUndo: () -> Unit, onTimeout: (
     }
 }
 
+/** Leiste der Tagesansicht: welcher Tag, wie viel angehakt ist und was ohne Haken gilt. */
+@Composable
+private fun DayStrip(day: String, ticked: Int, total: Int, dayUntouched: Boolean, onClick: () -> Unit) {
+    val colors = StackLaborTheme.colors
+    Row(
+        Modifier.fillMaxWidth().height(40.dp)
+            .background(colors.accent.copy(alpha = 0.12f))
+            .clickable(onClick = onClick).padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = colors.accent)
+        Spacer(Modifier.width(10.dp))
+        Text("Heute, $day", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accent, maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            if (dayUntouched) "Nichts angehakt: Standard gilt" else "$ticked von $total genommen",
+            Modifier.weight(1f),
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            color = colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text("Protokoll", style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = colors.accent, maxLines = 1)
+    }
+}
+
 @Composable
 private fun TargetStrip(state: StackLaborUiState, onClick: () -> Unit) {
     val selectedGoals = state.goals.filter { it.selected }
@@ -617,6 +670,8 @@ private fun MedicineList(
     locked: Boolean,
     callbacks: StackLaborCallbacks,
     onRequestDelete: (MedicineUi) -> Unit,
+    /** Nur in der Tagesansicht: die im Plan aktiven Mittel. Dort lässt sich nur anhaken, der Plan bleibt unberührt. */
+    planned: Set<String>?,
     modifier: Modifier,
     onRequestTransfer: (MedicineUi, Boolean) -> Unit,
 ) {
@@ -626,7 +681,7 @@ private fun MedicineList(
         keyOf = { it.id },
         listState = listState,
         rowHeight = MedicineRowHeight,
-        enabled = !locked,
+        enabled = !locked && planned == null,
         onGrabbed = {
             // Die Löslichkeits-Ansicht sortiert selbst — eine von Hand gezogene Reihenfolge
             // wäre dort sofort wieder überschrieben. Deshalb beim Greifen umschalten.
@@ -647,7 +702,7 @@ private fun MedicineList(
         if (filtered.isEmpty()) {
             item {
                 de.frank.stacklabor.werftstudio.ui.components.EmptyState("Nichts gefunden", "Neu anlegen") {
-                    if (locked) callbacks.onEvent(StackLaborEvent.ReportStackLocked)
+                    if (locked && planned == null) callbacks.onEvent(StackLaborEvent.ReportStackLocked)
                     else callbacks.onNavigate(StackLaborRoute.MedicineEdit(null, stackId, Origin.StackDetail))
                 }
             }
@@ -672,7 +727,7 @@ private fun MedicineList(
             SwipeToDeleteRow(
                 offset = shownOffset,
                 width = swipeWidth,
-                enabled = !locked,
+                enabled = !locked && planned == null,
                 modifier = gestureModifier,
                 onWidth = { swipeWidth = it },
                 onDrag = { amount ->
@@ -690,8 +745,10 @@ private fun MedicineList(
                 StackMedicineRow(
                     medicine = medicine,
                     intakePosition = if (sortMode == SortMode.Einnahme) index + 1 else null,
+                    dayPlanned = planned?.contains(medicine.id),
                     onOpen = {
-                        if (locked) callbacks.onEvent(StackLaborEvent.ReportStackLocked)
+                        if (planned != null) callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, medicine.id))
+                        else if (locked) callbacks.onEvent(StackLaborEvent.ReportStackLocked)
                         else callbacks.onNavigate(StackLaborRoute.MedicineEdit(medicine.id, stackId, Origin.StackDetail))
                     },
                     onSignal = { callbacks.onNavigate(StackLaborRoute.Breakdown(stackId, medicine.id, Origin.StackDetail)) },
@@ -701,7 +758,7 @@ private fun MedicineList(
                 )
             }
         }
-        item {
+        if (planned == null) item {
             EvaluationLink(evaluationMeta) {
                 evaluationId?.let { callbacks.onNavigate(StackLaborRoute.Evaluation(it, Origin.StackDetail)) }
             }
@@ -823,9 +880,12 @@ private fun StackMedicineRow(
     onCopy: () -> Unit,
     onMove: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Tagesansicht: steht das Mittel im Plan? null = normale Ansicht. */
+    dayPlanned: Boolean? = null,
 ) {
     val colors = StackLaborTheme.colors
-    val opacity = if (medicine.active) 1f else 0.38f
+    // In der Tagesansicht ist „noch nicht angehakt“ der Normalfall: geplante Mittel bleiben gut lesbar.
+    val opacity = if (medicine.active || dayPlanned == true) 1f else if (dayPlanned == false) 0.55f else 0.38f
     Box(modifier.fillMaxWidth().height(MedicineRowHeight)) {
         RaisedPanel(
             Modifier.fillMaxWidth().height(MedicineRowHeight - 8.dp),
@@ -864,14 +924,16 @@ private fun StackMedicineRow(
                                 Text("!", color = colors.red, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             }
                             Spacer(Modifier.width(8.dp))
-                            IconButton(onClick = onCopy, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.ContentCopy, "${medicine.name} kopieren", Modifier.size(24.dp), tint = colors.accent)
+                            if (dayPlanned == null) {
+                                IconButton(onClick = onCopy, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Default.ContentCopy, "${medicine.name} kopieren", Modifier.size(24.dp), tint = colors.accent)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                IconButton(onClick = onMove, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.AutoMirrored.Filled.DriveFileMove, "${medicine.name} verschieben", Modifier.size(24.dp), tint = colors.accent)
+                                }
+                                Spacer(Modifier.width(16.dp))
                             }
-                            Spacer(Modifier.width(12.dp))
-                            IconButton(onClick = onMove, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.DriveFileMove, "${medicine.name} verschieben", Modifier.size(24.dp), tint = colors.accent)
-                            }
-                            Spacer(Modifier.width(16.dp))
                             SolubilityLabel(medicine.solubility)
                         }
                         Row(Modifier.fillMaxWidth()) {
@@ -896,7 +958,14 @@ private fun StackMedicineRow(
                             }
                         }
                     }
-                    IconTouchButton(if (medicine.active) "${medicine.name} deaktivieren" else "${medicine.name} aktivieren", onToggle) {
+                    IconTouchButton(
+                        when {
+                            dayPlanned != null -> if (medicine.active) "${medicine.name} heute doch nicht genommen" else "${medicine.name} heute genommen"
+                            medicine.active -> "${medicine.name} deaktivieren"
+                            else -> "${medicine.name} aktivieren"
+                        },
+                        onToggle,
+                    ) {
                         WerftCheckbox(medicine.active)
                     }
                 }

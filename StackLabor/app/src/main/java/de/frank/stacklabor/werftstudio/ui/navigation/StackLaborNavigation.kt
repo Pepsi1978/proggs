@@ -21,6 +21,7 @@ sealed interface StackLaborRoute {
     data class Questions(val stackId: String, val origin: Origin) : StackLaborRoute
     data object AllStacks : StackLaborRoute
     data object Settings : StackLaborRoute
+    data object DayLog : StackLaborRoute
     data class CodexLogin(val origin: Origin) : StackLaborRoute
     data class ReorderGoals(val stackId: String) : StackLaborRoute
     data class StackEdit(val stackId: String?, val origin: Origin) : StackLaborRoute
@@ -68,6 +69,7 @@ private fun encodeRoute(route: StackLaborRoute): String = when (route) {
     is StackLaborRoute.Questions -> "questions|${route.stackId}|${route.origin.name}"
     StackLaborRoute.AllStacks -> "allStacks"
     StackLaborRoute.Settings -> "settings"
+    StackLaborRoute.DayLog -> "dayLog"
     is StackLaborRoute.CodexLogin -> "codex|${route.origin.name}"
     is StackLaborRoute.ReorderGoals -> "reorder|${route.stackId}"
     is StackLaborRoute.StackEdit -> "stackEdit|${route.stackId.orEmpty()}|${route.origin.name}"
@@ -88,6 +90,7 @@ private fun decodeRoute(encoded: String): StackLaborRoute = runCatching {
         "questions" -> StackLaborRoute.Questions(parts[1], origin(2))
         "allStacks" -> StackLaborRoute.AllStacks
         "settings" -> StackLaborRoute.Settings
+        "dayLog" -> StackLaborRoute.DayLog
         "codex" -> StackLaborRoute.CodexLogin(origin(1))
         "reorder" -> StackLaborRoute.ReorderGoals(parts[1])
         "stackEdit" -> StackLaborRoute.StackEdit(parts[1].ifEmpty { null }, origin(2))

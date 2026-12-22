@@ -66,6 +66,8 @@ import de.frank.stacklabor.werftstudio.ui.model.Appearance
 import de.frank.stacklabor.werftstudio.ui.theme.Sonnenstand
 import de.frank.stacklabor.werftstudio.ui.model.CodexLoginState
 import de.frank.stacklabor.werftstudio.ui.model.CompetitionUi
+import de.frank.stacklabor.werftstudio.ui.model.DayLogGroupUi
+import de.frank.stacklabor.werftstudio.ui.model.DayLogUi
 import de.frank.stacklabor.werftstudio.ui.model.DoseSummaryUi
 import de.frank.stacklabor.werftstudio.ui.model.DoseVariant
 import de.frank.stacklabor.werftstudio.ui.model.EvaluationRunUi
@@ -99,6 +101,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -112,6 +115,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -119,6 +123,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+private val DAY_LABEL: DateTimeFormatter = DateTimeFormatter.ofPattern("EE, dd.MM.", Locale.GERMANY)
+private val DAY_TITLE: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", Locale.GERMANY)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
@@ -170,7 +177,11 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
     /** Welcher Stack auf einen Fingerabdruck wartet, um sein Schloss umzulegen. */
     private var wartenderSchlossStack: String? = null
 
+    /** Der Tag, den der Datumsknopf zeigt und für den angehakt wird. */
+    private val today = MutableStateFlow(LocalDate.now())
+
     init {
+        observeDay()
         observeGlobalData()
         observeSelectedStack()
         observeTagEvaluation()
@@ -189,7 +200,12 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 container.settings.setzeErscheinung(if (dunkelJetzt) Erscheinung.HELL else Erscheinung.DUNKEL)
             }
+            StackLaborEvent.SelectDay -> {
+                pruefeTageswechsel()
+                mutableState.update { it.copy(dayMode = true) }
+            }
             is StackLaborEvent.ChangeDoseVariant -> launchAction {
+                mutableState.update { it.copy(dayMode = false) }
                 container.settings.setzeDosisVariante(if (event.variant == DoseVariant.Frei) DosisVariante.FREI else DosisVariante.DIENST)
             }
             is StackLaborEvent.ChangeSortMode -> launchAction {
@@ -205,14 +221,23 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             is StackLaborEvent.ChangeSearch -> mutableState.update { it.copy(searchQuery = event.query) }
-            is StackLaborEvent.ToggleMedicine -> if (!gesperrtGemeldet(event.stackId)) launchAction {
+            // Tagesansicht: Der Haken gilt nur für heute. Die Sperre schützt den Plan, nicht das Abhaken.
+            is StackLaborEvent.ToggleMedicine -> if (mutableState.value.dayMode) {
+                if (!pruefeTageswechsel()) launchAction { container.tagesLog.schalteUm(today.value, event.stackId, event.medicineId, settings.dosisVariante) }
+            } else if (!gesperrtGemeldet(event.stackId)) launchAction {
                 // Das Repository liest und schreibt in einer Transaktion: zwei schnelle Taps heben
                 // sich auf, und der Eintrag wird nach der Anhak-Reihenfolge einsortiert.
                 currentEntries.firstOrNull { it.stackId == event.stackId && it.mittelId == event.medicineId }?.let {
                     repository.schalteEintragAktivUm(it.id)
                 }
             }
-            is StackLaborEvent.DeactivateAllMedicines -> if (!gesperrtGemeldet(event.stackId)) launchAction {
+            is StackLaborEvent.DeactivateAllMedicines -> if (mutableState.value.dayMode) {
+                if (!pruefeTageswechsel()) launchAction {
+                    undoAction = null
+                    val removed = container.tagesLog.entferneAlle(today.value, event.stackId)
+                    if (removed.isNotEmpty()) undoAction = { container.tagesLog.stelleWiederHer(removed) }
+                }
+            } else if (!gesperrtGemeldet(event.stackId)) launchAction {
                 // Keine Erfolgsmeldung: Die Stack-Ansicht zeigt selbst eine Leiste mit „Rückgängig“.
                 // Ein zweiter Tipp findet nichts mehr und bleibt still, statt zu widersprechen.
                 // Ein älteres Rückgängig darf die Leiste dieser Aktion nie auslösen, auch wenn sie scheitert.
@@ -335,6 +360,51 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             StackLaborEvent.Stop -> sendEffect(StackLaborUiEffect.StopTts)
             is StackLaborEvent.MergeMedicines -> mergeMedicines(event.keepId, event.replaceId)
         }
+    }
+
+    private fun observeDay() {
+        viewModelScope.launch {
+            today.collectLatest { date ->
+                mutableState.update { it.copy(dayLabel = date.format(DAY_LABEL), dayTicks = emptySet()) }
+                container.tagesLog.beobachteHaken(date).collect { ticks -> mutableState.update { it.copy(dayTicks = ticks) } }
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(30_000)
+                pruefeTageswechsel()
+            }
+        }
+    }
+
+    /** Stellt den Datumsknopf auf heute; true, wenn inzwischen ein neuer Tag begonnen hat (dann gilt der letzte Tipp nicht). */
+    fun pruefeTageswechsel(): Boolean {
+        val jetzt = LocalDate.now()
+        if (jetzt == today.value) return false
+        today.value = jetzt
+        if (mutableState.value.dayMode) message("Ein neuer Tag hat begonnen: ${jetzt.format(DAY_LABEL)}")
+        return true
+    }
+
+    private fun loadDayLogs() = launchAction {
+        container.tagesLog.sicherePlan()
+        val date = LocalDate.now()
+        val logs = container.tagesLog.lies(date.minusDays(365), date).asReversed().map { log ->
+            DayLogUi(
+                id = log.datum.toString(),
+                title = log.datum.format(DAY_TITLE),
+                edited = log.selbst,
+                today = log.datum == date,
+                count = log.genommen.size,
+                groups = log.genommen.groupBy { it.zeile.stackId }.values.map { group ->
+                    DayLogGroupUi(group.first().zeile.stack, group.map { entry ->
+                        listOf(entry.zeile.mittel, entry.zeile.dosisText(entry.variante), entry.zeile.intervall).filter(String::isNotBlank).joinToString(" · ")
+                    })
+                },
+                skipped = log.ausgelassen.groupBy { it.stackId }.values.map { group -> DayLogGroupUi(group.first().stack, group.map { it.mittel }) },
+            )
+        }
+        mutableState.update { it.copy(dayLogs = logs) }
     }
 
     private fun observeGlobalData() {
@@ -644,6 +714,7 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             is StackLaborRoute.MedicineEdit -> prepareMedicineDraft(route.medicineId, route.stackId)
             is StackLaborRoute.CodexLogin -> if (container.oauth.state.value is CodexAuthState.SignedOut && mutableState.value.codexDeviceCode.isBlank()) startCodexLogin()
             StackLaborRoute.AllStacks -> openAllStacksSetup(reset = true)
+            StackLaborRoute.DayLog -> loadDayLogs()
             is StackLaborRoute.Evaluation -> (
                 currentHistory.firstOrNull { it.bewertung.id == route.evaluationId }
                     ?: tagEvaluation?.takeIf { it.bewertung.id == route.evaluationId }

@@ -36,6 +36,7 @@
     {"versionCode": 87, "versionName": "0.3.69", "stand": "04.12.2026, 01:55 Uhr", "notiz": "Neben dem Schloss jedes Stacks zeigt ein rundes Kontrollkästchen, ob Mittel angehakt sind, und nimmt mit einem Tippen alle Häkchen des Stacks weg, ohne die Mittel zu verändern."},
     {"versionCode": 88, "versionName": "0.3.70", "stand": "04.12.2026, 02:00 Uhr", "notiz": "Nach dem Entfernen aller Häkchen erscheint kurz eine Leiste mit Rückgängig, und bei gesperrtem Stack ist der neue Knopf gedämpft."},
     {"versionCode": 89, "versionName": "0.3.71", "stand": "16.12.2026, 16:22 Uhr", "notiz": "Die KI-Auswahl nutzt jetzt Claude Fable 5.2 und GPT-6.3 Astra; eine gespeicherte ältere Wahl zieht automatisch mit."},
-    {"versionCode": 90, "versionName": "0.3.72", "stand": "21.12.2026, 21:26 Uhr", "notiz": "Claude Opus 5.6 und Claude Sonnet 5.6 ersetzen 5.5 in der Modellwahl; eine gespeicherte alte Wahl wechselt automatisch."}
+    {"versionCode": 90, "versionName": "0.3.72", "stand": "21.12.2026, 21:26 Uhr", "notiz": "Claude Opus 5.6 und Claude Sonnet 5.6 ersetzen 5.5 in der Modellwahl; eine gespeicherte alte Wahl wechselt automatisch."},
+    {"versionCode": 91, "versionName": "0.3.73", "stand": "22.12.2026, 14:42 Uhr", "notiz": "Neuer Datumsknopf neben Frei und Dienst: Hake dort an, was du heute wirklich genommen hast; das Einnahme-Protokoll zeigt jeden Tag, ohne Haken gilt dein Standard."}
 ]
 }

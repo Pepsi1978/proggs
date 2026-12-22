@@ -98,6 +98,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Nach Mitternacht oder langer Pause zeigt der Datumsknopf sofort den neuen Tag.
+        viewModel.pruefeTageswechsel()
+    }
+
     private fun collectEffects() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

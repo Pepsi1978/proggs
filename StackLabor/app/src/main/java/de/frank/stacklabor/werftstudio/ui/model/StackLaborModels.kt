@@ -159,8 +159,29 @@ sealed interface MedicineSolubilityAiState {
     data class Error(val name: String, val message: String) : MedicineSolubilityAiState
 }
 
+/** Ein Tag im Einnahme-Protokoll, fertig beschriftet. */
+data class DayLogUi(
+    val id: String,
+    val title: String,
+    /** Von Hand angehakt; sonst gilt der Standard dieses Tages. */
+    val edited: Boolean,
+    val today: Boolean,
+    val count: Int,
+    val groups: List<DayLogGroupUi>,
+    val skipped: List<DayLogGroupUi>,
+)
+
+data class DayLogGroupUi(val stack: String, val lines: List<String>)
+
 data class StackLaborUiState(
     val loading: Boolean = true,
+    /** Tagesansicht (Datumsknopf im Kopf): Haken gelten nur für heute, der Plan bleibt unberührt. */
+    val dayMode: Boolean = false,
+    /** „Di, 22.12.“ */
+    val dayLabel: String = "",
+    /** Heute angehakt, als Paare aus Stack und Mittel. */
+    val dayTicks: Set<Pair<String, String>> = emptySet(),
+    val dayLogs: List<DayLogUi> = emptyList(),
     val appearance: Appearance = Appearance.Auto,
     val reducedMotion: Boolean = false,
     val doseVariant: DoseVariant = DoseVariant.Frei,
@@ -279,6 +300,8 @@ sealed interface StackLaborEvent {
     data class RouteChanged(val route: StackLaborRoute) : StackLaborEvent
     data object ToggleAppearance : StackLaborEvent
     data class ChangeDoseVariant(val variant: DoseVariant) : StackLaborEvent
+    /** Öffnet die Tagesansicht mit dem heutigen Datum. */
+    data object SelectDay : StackLaborEvent
     data class ChangeSortMode(val mode: SortMode) : StackLaborEvent
     data class ChangeSearch(val query: String) : StackLaborEvent
     data class ToggleMedicine(val stackId: String, val medicineId: String) : StackLaborEvent

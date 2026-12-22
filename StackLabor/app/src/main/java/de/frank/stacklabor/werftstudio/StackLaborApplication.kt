@@ -12,7 +12,10 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 
 class StackLaborApplication : Application() {
@@ -32,7 +35,22 @@ class StackLaborApplication : Application() {
             )
         }
         meldeAenderungenAnJarvis()
-        applicationScope.launch { container.repository.initialisiereStartbestandWennLeer() }
+        applicationScope.launch {
+            container.repository.initialisiereStartbestandWennLeer()
+            halteTagesplanFest()
+        }
+    }
+
+    /**
+     * Jede Änderung am Plan hält das Einnahme-Protokoll mit dem heutigen Datum fest: So bleibt der Standard vergangener Tage,
+     * wie er damals war. Ohne echte Änderung wird nichts geschrieben (wichtig für den Geräteabgleich, siehe TagesLog).
+     */
+    @OptIn(FlowPreview::class)
+    private suspend fun halteTagesplanFest() {
+        val repository = container.repository
+        combine(repository.beobachteStacks(), repository.beobachteAlleEintraege(), repository.beobachteMittel()) { _, _, _ -> }
+            .debounce(400)
+            .collect { runCatching { container.tagesLog.sicherePlan() } }
     }
 
     /** Eigener Faden für das Signal an Jarvis, hält den Hauptfaden frei. */
@@ -50,7 +68,7 @@ class StackLaborApplication : Application() {
         container.database.invalidationTracker.addObserver(
             object : InvalidationTracker.Observer(
                 "stack", "stack_eintrag", "stack_eintrag_dosis", "alternations_partner", "mittel", "wirkstoffkomponente",
-                "ziel", "stack_ziel", "eigene_frage",
+                "ziel", "stack_ziel", "eigene_frage", "tageslog_haken",
             ) {
                 override fun onInvalidated(tables: Set<String>) {
                     jarvisSignal?.cancel(false)

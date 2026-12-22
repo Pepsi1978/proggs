@@ -10,6 +10,7 @@ import de.frank.stacklabor.werftstudio.data.repository.AssetStartbestandQuelle
 import de.frank.stacklabor.werftstudio.data.repository.DateiRueckfallsicherungStore
 import de.frank.stacklabor.werftstudio.data.repository.RoomStackLaborRepository
 import de.frank.stacklabor.werftstudio.data.repository.StackLaborRepository
+import de.frank.stacklabor.werftstudio.data.tageslog.TagesLog
 import de.frank.stacklabor.werftstudio.data.transfer.StackLaborJson
 import de.frank.stacklabor.werftstudio.service.auth.CodexOAuthClient
 import de.frank.stacklabor.werftstudio.service.auth.KeystoreCodexTokenStore
@@ -65,6 +66,9 @@ class AppContainer(context: Context) {
         rueckfallsicherungStore = DateiRueckfallsicherungStore(appContext),
     )
 
+    /** Einnahme-Protokoll: was Frank an welchem Tag genommen hat. */
+    val tagesLog = TagesLog(database)
+
     val settings = EinstellungenStore(
         dataStore = appContext.stackLaborEinstellungenDataStore,
         systemBewegungReduziert = runCatching {
@@ -90,7 +94,7 @@ class AppContainer(context: Context) {
      * Bearbeiten-Bildschirm. Ohne Codex-Anmeldung bleibt die Vorgabe stehen.
      */
     val jarvisDienst: JarvisStackDienst by lazy {
-        JarvisStackDienst(repository, nachNeuemMittel = { mittel ->
+        JarvisStackDienst(repository, tagesLog = tagesLog, dosisVariante = { settings.einstellungen.first().dosisVariante }, nachNeuemMittel = { mittel ->
             containerScope.launch {
                 runCatching { solubilityClassifier.determine(mittel.name) }.onSuccess { ergebnis ->
                     repository.beobachteMittel().first()

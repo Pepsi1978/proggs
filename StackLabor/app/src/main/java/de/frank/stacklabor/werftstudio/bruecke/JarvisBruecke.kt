@@ -20,7 +20,7 @@ import org.json.JSONObject
  * Aufruf: `ContentResolver.call(content://de.frank.stacklabor.werftstudio.jarvis, methode, null, Bundle("json" → Anfrage))`,
  * Antwort im Bundle unter "json". Fachliche Fehler kommen als `{"fehler": "..."}` zurück.
  *
- * Lesend: `status`, `stacks`, `stack`, `mittel`, `ziele`. Schreibend: `eintrag`, `stack_speichern`, `mittel_speichern`,
+ * Lesend: `status`, `stacks`, `stack`, `mittel`, `ziele`, `protokoll`. Schreibend: `eintrag`, `einnahme`, `stack_speichern`, `mittel_speichern`,
  * `loeschen`. Die Fachlogik steht in [JarvisStackDienst]; jede Datenänderung meldet die App über den Room-Änderungsmelder
  * an Jarvis (`notifyChange` auf diese Adresse, siehe StackLaborApplication).
  */
