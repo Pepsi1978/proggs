@@ -70,7 +70,8 @@ object ModellGehoert {
                     "ja", "jo", "jawohl", "gerne", "gern", "mit" -> "ja"
                     "nein", "nee", "ne", "kein", "keins", "keines", "keinen", "ohne", "nicht" -> "nein"
                     "standard", "normal" -> "standard"
-                    "ausführlich", "ausführliches", "gründlich", "50", "fünfzig", "100", "hundert" -> "sehr_ausfuehrlich"
+                    "gründlich", "gründliches", "gründliche", "35", "fünfunddreißig" -> "gruendlich"
+                    "ausführlich", "ausführliches", "50", "fünfzig", "100", "hundert" -> "sehr_ausfuehrlich"
                     // „maximal 10“ ist eine Obergrenze, keine Wahl der Stufe.
                     "maximal", "maximales", "maximale", "max" -> if (naechstes == null || naechstes in NACH_MAXIMAL) "sehr_ausfuehrlich" else return ""
                     else -> null
@@ -83,7 +84,10 @@ object ModellGehoert {
                 }
                 "review_umfang" -> when (w) {
                     "standard", "normal", "normales" -> "standard"
-                    "ausführlich", "ausführliches", "gründlich", "50", "fünfzig", "100", "hundert", "sehr" -> "sehr_ausfuehrlich"
+                    "gründlich", "gründliches", "gründliche", "35", "fünfunddreißig" -> "gruendlich"
+                    "ausführlich", "ausführliches", "50", "fünfzig", "100", "hundert" -> "sehr_ausfuehrlich"
+                    // „Sehr“ allein meint die höchste Stufe, „sehr gründlich“ die mittlere.
+                    "sehr" -> if (naechstes?.startsWith("gründlich") == true) null else "sehr_ausfuehrlich"
                     // „maximal 10“ ist eine Obergrenze, keine Wahl der Stufe.
                     "maximal", "maximales", "maximale", "max" -> if (naechstes == null || naechstes in NACH_MAXIMAL) "sehr_ausfuehrlich" else return ""
                     else -> null

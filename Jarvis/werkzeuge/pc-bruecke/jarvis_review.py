@@ -18,6 +18,11 @@ def review_zeile(auftrag: dict) -> str:
         return (f"REVIEW: Ja, maximal (von Frank vor dem Start in Jarvis gewählt, verbindlich: {ABLAUF} die Änderungen dieser Sitzung "
                 "sehr gründlich auf alle Fehlerarten und ausdrücklich auf Logikfehler prüfen, höchstens 50 Befunde, die Befunde beheben, committen und pushen, erst danach einmal bauen "
                 "und installieren; frag nicht nach einem Review)\n")
+    if umfang == "gruendlich":
+        return (f"REVIEW: Ja, gründlich (von Frank vor dem Start in Jarvis gewählt, verbindlich: {ABLAUF} die Änderungen dieser Sitzung gründlich auf "
+                "alle Fehlerarten und ausdrücklich auf Logikfehler prüfen, höchstens 35 Befunde, "
+                "möglichst mit vier Unteragenten (zwei suchen, einer prüft alle Befunde gegen, einer sucht danach nach Lücken), sonst als eigene Durchgänge, die Befunde beheben, "
+                "committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)\n")
     # Ohne Umfang (ältere App oder älterer Relay) stammt „Standard“ nicht von Frank: nicht als seine Wahl ausgeben, und in der Meldung nennen.
     herkunft = "von Frank vor dem Start in Jarvis gewählt" if umfang == "standard" else "Umfang nicht übermittelt, nenne das in der Fertig-Meldung"
     return (f"REVIEW: Ja, Standard ({herkunft}, verbindlich: {ABLAUF} den gesamten Diff gründlich auf Fehler und ausdrücklich auf "

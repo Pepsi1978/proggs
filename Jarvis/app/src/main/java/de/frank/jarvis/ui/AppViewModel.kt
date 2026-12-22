@@ -1658,7 +1658,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Review-Frage der Vorwahl im Antigravity CLI (Franks Wunsch vom 23.11.2026: vor dem Absenden, nur per Knopf): Modell und CLI des Knopfs
-     * oder die Vollbildauswahl [frei]; [umfang] = nach „Ja“ steht die Frage nach Standard oder maximal. Gilt nur bei offener Vorwahl.
+     * oder die Vollbildauswahl [frei]; [umfang] = nach „Ja“ steht die Frage nach Standard, gründlich oder maximal. Gilt nur bei offener Vorwahl.
      */
     data class ReviewVorwahl(val modell: String? = null, val cli: String? = null, val frei: ProgrammiererVorlage.FreieWahl? = null, val umfang: Boolean = false)
     var programmierReviewFrage by mutableStateOf<ReviewVorwahl?>(null); private set
@@ -1743,7 +1743,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tastaturWeg++
     }
 
-    /** Knopf der Review-Frage: „Ja“ öffnet die Frage nach dem Umfang, „Nein“, „Standard“ oder „Maximal“ setzen den fertigen Einstieg. */
+    /** Knopf der Review-Frage: „Ja“ öffnet die Frage nach dem Umfang, „Nein“, „Standard“, „Gründlich“ oder „Maximal“ setzen den fertigen Einstieg. */
     fun programmierVorwahlReview(wert: String) {
         val frage = programmierReviewFrage ?: return
         if (wert == "ja") { programmierReviewFrage = frage.copy(umfang = true); return }

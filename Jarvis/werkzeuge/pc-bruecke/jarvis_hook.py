@@ -1906,7 +1906,7 @@ def ist_review_frage(f: dict) -> bool:
 def tablet_antwort(antwort: str) -> str:
     """Franks Vorgabe vom 21.11.2026: aufs Tablet nur nach ausdrücklichem Ja von Frank. Alles andere wird zum Nein."""
     a = str(antwort or "").strip()
-    if re.match(r"(?i)^(?:ja|yes)\b", a) and not re.search(r"(?i)standard|ausführlich|maximal|review|befund|\(von jarvis", a):
+    if re.match(r"(?i)^(?:ja|yes)\b", a) and not re.search(r"(?i)standard|ausführlich|maximal|gründlich|review|befund|\(von jarvis", a):
         return a
     return (f"Nein (kein ausdrückliches Ja zur Tablet-Frage: „{a[:120]}“). Die App NICHT aufs Tablet installieren, "
             "keinen Verbindungs- oder Installationsversuch am Tablet.")
@@ -2094,6 +2094,8 @@ def review_max(antworten: dict, fragen: list) -> dict:
     for frage_text, antwort in list(antworten.items()):
         if frage_text in review_texte and jarvis_review_max.ist_sehr_ausfuehrlich(antwort):
             antworten[frage_text] = jarvis_review_max.review_max_antwort(antwort, FREMDE_CLI)
+        elif frage_text in review_texte and jarvis_review_max.ist_gruendlich(antwort):
+            antworten[frage_text] = jarvis_review_max.review_gruendlich_antwort(antwort, FREMDE_CLI)
         elif frage_text in standard_texte and jarvis_review_max.ist_standard(antwort):
             antworten[frage_text] = jarvis_review_max.review_standard_antwort(antwort, FREMDE_CLI)
     return antworten

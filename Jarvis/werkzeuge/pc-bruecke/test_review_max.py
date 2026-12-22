@@ -14,6 +14,7 @@ TABLET = "Soll Jarvis auch auf dem Tablet installiert werden?"
 REVIEW = "Zusätzliches Code-Review?"
 FRAGEN = [{"question": TABLET, "header": "Tablet", "options": [{"label": "Ja"}, {"label": "Nein"}]},
           {"question": REVIEW, "header": "Review", "options": [{"label": "Nein"}, {"label": "Ja, Standard"},
+                                                                {"label": "Ja, gründliches Review (bis 35 Befunde)"},
                                                                 {"label": "Ja, maximales Review (bis 50 Befunde)"}]}]
 
 
@@ -44,6 +45,19 @@ class ReviewMax(unittest.TestCase):
         self.assertEqual(self.antwort("Ja", tablet="Ja")[TABLET], "Ja")
         self.assertEqual(self.antwort("Ja, maximales Review (bis 50 Befunde)")[TABLET][:4], "Nein")
 
+    def test_gruendlich_xhigh_35_vier_agenten(self):
+        a = self.antwort("Ja, gründliches Review (bis 35 Befunde)")[REVIEW]
+        self.assertIn("mit genau diesen Argumenten: xhigh --max-findings 35 <HASHES> Alle Fehlerarten prüfen", a)
+        self.assertIn("Mit genau 4 Unteragenten arbeiten: 2 suchen, 1 prüft alle Befunde gegen, 1 sucht danach nach Lücken; nie ein eigener Agent je Verdacht.", a)
+        self.assertNotIn("Franks Zusatz", a)
+        self.assertEqual(jarvis_hook.nur_antworten({"a": a}), "Ja, gründliches Review (bis 35 Befunde)")
+        for satz in ("ja, gründlich", "Ja, sehr gründlich", "Ja, nicht maximal, sondern gründlich", "Ja, gründlich, maximal 35 Befunde"):
+            self.assertIn("xhigh --max-findings 35", self.antwort(satz)[REVIEW], satz)
+        for satz in ("Ja, Standard", "Ja, maximal", "Nein", "Ja, nicht so gründlich"):
+            self.assertNotIn("xhigh", self.antwort(satz)[REVIEW], satz)
+        self.assertEqual(self.antwort("Ja", tablet="Ja, gründliches Review (bis 35 Befunde)")[TABLET][:4], "Nein")
+        self.assertIn("gibt es /code-review nicht", rm.review_gruendlich_antwort("Ja, gründliches Review (bis 35 Befunde)", "opencode"))
+
     def test_standard_zwei_agenten_high_20_befunde(self):
         a = self.antwort("Ja, Standard")[REVIEW]
         for teil in ("Ja, Standard → ", "genau zwei Agenten", "high --max-findings 20 <HASHES>", "Logikfehler", "genau EIN frischer Agent",
@@ -66,9 +80,9 @@ class ReviewMax(unittest.TestCase):
         self.assertEqual(jarvis_hook.antwort_aus_jarvis({"antworten": {frage: "Ja"}}, fragen)[frage], "Ja")
 
     def test_sprache_und_freitext(self):
-        a = jarvis_hook.antwort_aus_jarvis({"text": "ja, sehr gründlich, vor allem Datei X"}, FRAGEN)
+        a = jarvis_hook.antwort_aus_jarvis({"text": "ja, maximal, vor allem Datei X"}, FRAGEN)
         self.assertIn("max --max-findings 50", a[REVIEW])
-        self.assertIn("Franks Zusatz: „ja, sehr gründlich, vor allem Datei X“", a[REVIEW])
+        self.assertIn("Franks Zusatz: „ja, maximal, vor allem Datei X“", a[REVIEW])
         self.assertNotIn("max --max-findings", a[TABLET])
 
     def test_opencode_meldet_fehlendes_max(self):

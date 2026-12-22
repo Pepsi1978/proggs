@@ -192,6 +192,10 @@ function Review-Zeile($auftrag) {
         return "REVIEW: Ja, maximal (von Frank vor dem Start in Jarvis gewählt, verbindlich: $ablauf die Änderungen dieser Sitzung " +
             "sehr gründlich auf alle Fehlerarten und ausdrücklich auf Logikfehler prüfen, höchstens 50 Befunde, die Befunde beheben, committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)`r`n"
     }
+    if ("$($auftrag.review_umfang)" -eq 'gruendlich') {
+        return "REVIEW: Ja, gründlich (von Frank vor dem Start in Jarvis gewählt, verbindlich: $ablauf die Änderungen dieser Sitzung gründlich auf " +
+            "alle Fehlerarten und ausdrücklich auf Logikfehler prüfen, höchstens 35 Befunde, möglichst mit vier Unteragenten (zwei suchen, einer prüft alle Befunde gegen, einer sucht danach nach Lücken), sonst als eigene Durchgänge, die Befunde beheben, committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)`r`n"
+    }
     $herkunft = if ("$($auftrag.review_umfang)" -eq 'standard') { 'von Frank vor dem Start in Jarvis gewählt' } else { 'Umfang nicht übermittelt, nenne das in der Fertig-Meldung' }
     return "REVIEW: Ja, Standard ($herkunft, verbindlich: $ablauf den gesamten Diff " +
         "gründlich auf Fehler und ausdrücklich auf Logikfehler prüfen, höchstens 20 Befunde, danach jeden Befund in einem zweiten, unabhängigen Durchgang (möglichst als Unteragent) am Code zu widerlegen versuchen und nach Übersehenem suchen, bestätigte Befunde beheben, mögliche vorher am Code prüfen, widerlegte weglassen, committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)`r`n"

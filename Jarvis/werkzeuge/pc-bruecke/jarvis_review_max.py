@@ -4,6 +4,7 @@ Befehlszeilen für das Code-Review nach Franks Auswahl in Jarvis (Handy oder Tab
 lenken die Suche; wortgleich in der Profilregel „Abschlussrunde vor Bau und Installation“ (Antwort am Rechner).
 
 „Ja, Standard“: /code-review high --max-findings 20, danach ein frischer Agent für Gegenprüfung und Lückensuche.
+„Ja, gründliches Review (bis 35 Befunde)“: /code-review xhigh --max-findings 35 mit vier Unteragenten.
 „Ja, maximales Review (bis 50 Befunde)“, früher „Ja, sehr ausführlich (bis 100 Befunde)“: /code-review max --max-findings 50, die
 Suche ohne Agentengrenze, die Gegenprüfung gebündelt (sonst startet jeder Verdacht einen eigenen Agenten, bis etwa 56). Beide Namen gelten weiter, intern heißt die Wahl „sehr_ausfuehrlich“.
 """
@@ -17,17 +18,48 @@ MAX_BEFUNDE = 50
 MAX_GEGENPRUEFUNG = "Die Gegenprüfung auf 2 Agenten bündeln, nie ein eigener Agent je Verdacht."
 
 
+GRUENDLICH_BEFUNDE = 35
+
+GRUENDLICH_AGENTEN = ("Mit genau 4 Unteragenten arbeiten: 2 suchen, 1 prüft alle Befunde gegen, 1 sucht danach nach Lücken; "
+                      "nie ein eigener Agent je Verdacht.")
+
+
 def ist_sehr_ausfuehrlich(antwort: str) -> bool:
     """Franks Auswahl „Ja, maximales Review“ (früher „sehr ausführlich“) oder dasselbe frei gesprochen; nie Nein oder Standard."""
     a = str(antwort or "").strip()
     # Von Jarvis selbst entschieden (Frank hat nicht gewählt) zählt nicht als Franks Auswahl.
     if not a or re.match(r"(?i)^(?:nein|no)\b", a) or re.search(r"(?i)standard|von jarvis|keine antwort", a):
         return False
-    if re.search(r"(?i)\b(?:kein\w*|nicht|ohne)\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\s+)*(?:ausf|gr(?:ü|ue)nd|max)", a):
+    if re.search(r"(?i)\b(?:kein\w*|nicht|ohne)\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\s+)*(?:ausf|max)", a):
         return False
     # „maximal“ zählt nur allein oder vor „Review“ und der Zahl des Knopfs; „maximal zehn Befunde“, „maximal die Datei X“ sind Grenzen.
-    return bool(re.search(r"(?i)ausf(?:ü|ue)hrlich|gr(?:ü|ue)ndlich|\b(?:50|100)\b|f(?:ü|ue)nfzig|hundert|"
+    return bool(re.search(r"(?i)ausf(?:ü|ue)hrlich|\b(?:50|100)\b|f(?:ü|ue)nfzig|hundert|"
                           r"\bmax(?:imal(?:e[mnrs]?)?)?\b(?=[\s.-]*(?:$|[,;!?(]|bitte\b|(?:code[\s-]*)?review))", a))
+
+
+def ist_gruendlich(antwort: str) -> bool:
+    """Franks Auswahl „Ja, gründliches Review“ oder dasselbe frei gesprochen; nie Nein, Standard oder maximal."""
+    a = str(antwort or "").strip()
+    if not a or re.match(r"(?i)^(?:nein|no)\b", a) or re.search(r"(?i)standard|von jarvis|keine antwort", a) or ist_sehr_ausfuehrlich(a):
+        return False
+    if re.search(r"(?i)\b(?:kein\w*|nicht|ohne)\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\s+)*gr(?:ü|ue)nd", a):
+        return False
+    return bool(re.search(r"(?i)gr(?:ü|ue)ndlich|\b35\b|f(?:ü|ue)nfunddrei(?:ß|ss)ig", a))
+
+
+def review_gruendlich_antwort(antwort: str, fremde_cli: str = "") -> str:
+    """Franks Antwort plus die Anweisung für das gründliche Review (xhigh, 35 Befunde, vier Unteragenten)."""
+    schlicht = re.fullmatch(r"(?i)ja,?\s*gründlich(?:es review)?(?:\s*\(bis 35 befunde\))?", antwort.strip())
+    zusatz = "" if schlicht else f" Franks Zusatz: „{antwort.strip()[:500]}“."
+    abschluss = (" Danach Befundzahl melden, die Befunde beheben, Version, Commit, Push; erst danach genau einmal bauen und "
+                 "installieren (ohne erneute Review- oder Tablet-Frage).")
+    if fremde_cli:
+        return (f"{antwort} → In dieser CLI ({fremde_cli}) gibt es /code-review nicht: Prüfe die Commits dieses Auftrags selbst gründlich, höchstens "
+                f"{GRUENDLICH_BEFUNDE} Befunde: {PRUEFUNG} {GRUENDLICH_AGENTEN} Gibt es keine Unteragenten, dieselben Schritte als eigene "
+                f"Durchgänge.{zusatz}{abschluss}")
+    return (f"{antwort} → Starte jetzt hier in der Sitzung den Skill /code-review mit genau diesen Argumenten: "
+            f"xhigh --max-findings {GRUENDLICH_BEFUNDE} <HASHES> {PRUEFUNG} {GRUENDLICH_AGENTEN}{zusatz} (<HASHES> durch die Commit-Hashes dieses "
+            "Auftrags ersetzen)." + abschluss)
 
 
 def review_max_antwort(antwort: str, fremde_cli: str = "") -> str:
@@ -56,10 +88,10 @@ GEGENPRUEFUNG = ("Er bekommt die Commit-Hashes und alle Befunde, ändert nichts 
 
 
 def ist_standard(antwort: str) -> bool:
-    """Franks Auswahl „Ja, Standard“ oder ein Ja (auch gesprochen); nie Nein, sehr ausführlich oder von Jarvis entschieden. Mit einer
+    """Franks Auswahl „Ja, Standard“ oder ein Ja (auch gesprochen); nie Nein, gründlich, maximal oder von Jarvis entschieden. Mit einer
     Verneinung („Ja, aufs Tablet, aber kein Review“) oder nur zum Tablet geht der Wortlaut unverändert an die Sitzung."""
     a = str(antwort or "").strip()
-    if ist_sehr_ausfuehrlich(a) or re.search(r"(?i)von jarvis|keine antwort|\b(?:kein\w*|ohne|nicht|nein)\b", a):
+    if ist_sehr_ausfuehrlich(a) or ist_gruendlich(a) or re.search(r"(?i)von jarvis|keine antwort|\b(?:kein\w*|ohne|nicht|nein)\b", a):
         return False
     if re.search(r"(?i)tablet", a) and not re.search(r"(?i)standard|review", a):
         return False

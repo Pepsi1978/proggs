@@ -57,22 +57,24 @@ object ProgrammiererVorlage {
     fun cliOptionen(modell: String): List<Pair<String, String>> =
         KNOPF_MODELLE.firstOrNull { it.wert == modell }?.clis.orEmpty().map { it to CLI_KNOPF.getValue(it) }
 
-    /** Review-Werte der Vorwahl (gleich wie in ProgrammierFaehigkeit): nein, standard, sehr_ausfuehrlich. */
+    /** Review-Werte der Vorwahl (gleich wie in ProgrammierFaehigkeit): nein, standard, gruendlich, sehr_ausfuehrlich. */
     const val REVIEW_NEIN = "nein"
     const val REVIEW_STANDARD = "standard"
+    const val REVIEW_GRUENDLICH = "gruendlich"
     const val REVIEW_SEHR_AUSFUEHRLICH = "sehr_ausfuehrlich"
     /** Zusatz vor dem Doppelpunkt des Einstiegs je Review-Wahl (Antigravity, Franks Wunsch vom 23.11.2026: Wahl vor dem Absenden). */
     private val REVIEW_ZUSATZ = linkedMapOf(
         REVIEW_NEIN to ", ohne Code-Review",
         REVIEW_STANDARD to ", mit Code-Review Standard",
+        REVIEW_GRUENDLICH to ", mit gründlichem Code-Review (bis 35 Befunde)",
         REVIEW_SEHR_AUSFUEHRLICH to ", mit maximalem Code-Review (bis 50 Befunde)",
     )
     /** Gespeicherte Einstiege bis 1.8.1156 gelten weiter. */
     private const val REVIEW_ZUSATZ_ALT = ", mit sehr ausführlichem Code-Review (bis 100 Findings)"
     const val REVIEW_FRAGE = "Soll nach der Programmierung ein Code-Review durchgeführt werden?"
-    const val REVIEW_UMFANG_FRAGE = "Wie ausführlich? Maximal = bis zu 50 Befunde."
+    const val REVIEW_UMFANG_FRAGE = "Wie ausführlich? Gründlich = bis zu 35, maximal = bis zu 50 Befunde."
     val REVIEW_OPTIONEN = listOf("ja" to "Ja", REVIEW_NEIN to "Nein")
-    val REVIEW_UMFANG_OPTIONEN = listOf(REVIEW_STANDARD to "Standard", REVIEW_SEHR_AUSFUEHRLICH to "Maximal")
+    val REVIEW_UMFANG_OPTIONEN = listOf(REVIEW_STANDARD to "Standard", REVIEW_GRUENDLICH to "Gründlich", REVIEW_SEHR_AUSFUEHRLICH to "Maximal")
 
     /** Fragt der Programmierbutton nach Modell und CLI noch das Review? Nur im Antigravity CLI (die Sitzung kann nicht selbst fragen). */
     fun reviewVorwahl(cli: String): Boolean = OpenLauncherKatalog.cliAus(cli) == "antigravity" || cli == "antigravity"
@@ -89,10 +91,10 @@ object ProgrammiererVorlage {
             // Gespeicherte Einstiege „Gemini 4 Neon/Argon im OpenCode CLI“ (bis 1.8.937) gelten weiter, jetzt im Antigravity CLI.
             KNOPF_MODELLE.filter { it.clis == listOf("antigravity") }.associate { cliEinstieg(it, "opencode") to (it.wert to "antigravity") }
 
-    /** Der Einstieg zum Knopf [modell] im [cli] mit der Review-Wahl [review] (nein, standard, sehr_ausfuehrlich). */
+    /** Der Einstieg zum Knopf [modell] im [cli] mit der Review-Wahl [review] (nein, standard, gruendlich, sehr_ausfuehrlich). */
     fun vorspannFuer(modell: String, cli: String, review: String): String = mitReview(vorspannFuer(modell, cli), review)
 
-    /** Die im Einstieg per Knopf gewählte Review-Wahl (nein, standard, sehr_ausfuehrlich); null ohne. */
+    /** Die im Einstieg per Knopf gewählte Review-Wahl (nein, standard, gruendlich, sehr_ausfuehrlich); null ohne. */
     fun review(text: String): String? = vorspannIn(text)?.let { v ->
         REVIEW_EINSTIEGE[v]?.third ?: FREI.find(v)?.groupValues?.get(8)?.let { z -> REVIEW_ZUSATZ.entries.firstOrNull { it.value == z }?.key ?: REVIEW_SEHR_AUSFUEHRLICH.takeIf { z == REVIEW_ZUSATZ_ALT } }
     }

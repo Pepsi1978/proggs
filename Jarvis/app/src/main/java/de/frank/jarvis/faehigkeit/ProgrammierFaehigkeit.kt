@@ -484,8 +484,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "auftrag" to text(AUFTRAGS_REGELN),
                     "review" to schalter("Nur bei modell=sol und cli=codex oder bei einem frei gewählten Modell im Codex CLI, Kimi Code CLI oder Antigravity CLI: Franks Antwort, ob nach Commit und Push, " +
                         "vor dem einen Bau und der Installation, ein Review laufen soll (diese CLIs können nicht selbst fragen). Sonst weglassen: Opus und OpenCode fragen nach Commit und Push selbst."),
-                    "review_umfang" to text("Nur im Codex CLI, Kimi Code CLI oder Antigravity CLI und nur zusammen mit review=true: Franks Antwort, wie gründlich das Review sein soll: standard oder sehr_ausfuehrlich (= maximales Review, bis zu 50 Befunde). Nie raten; fehlt sie, fragt Jarvis.",
-                        listOf(REVIEW_STANDARD, REVIEW_SEHR_AUSFUEHRLICH)),
+                    "review_umfang" to text("Nur im Codex CLI, Kimi Code CLI oder Antigravity CLI und nur zusammen mit review=true: Franks Antwort, wie gründlich das Review sein soll: standard, gruendlich (bis zu 35 Befunde) oder sehr_ausfuehrlich (= maximales Review, bis zu 50 Befunde). Nie raten; fehlt sie, fragt Jarvis.",
+                        listOf(REVIEW_STANDARD, REVIEW_GRUENDLICH, REVIEW_SEHR_AUSFUEHRLICH)),
                     "tablet" to schalter("Nur für die App Jarvis im Codex CLI, Kimi Code CLI oder Antigravity CLI: Franks ausdrückliche Antwort, ob die fertige Version (nach dem Review) zusätzlich aufs Tablet soll. " +
                         "Nie raten; fehlt sie, fragt Jarvis. Sonst weglassen: Opus und OpenCode fragen das nach Commit und Push selbst."),
                     "ziel" to text("Nur wenn Frank es ausdrücklich sagt: mac, windows (HP-Laptop) oder power (Power-PC) für genau diesen Rechner, pc (erster erreichbarer davon nach Franks Reihenfolge), " +
@@ -696,7 +696,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     reviewSprache != null -> {
                         val (karteId, wert) = reviewSprache
                         if (wert == REVIEW_JA && offeneWahlen[karteId]?.stufe == STUFE_REVIEW_UMFANG)
-                            Ergebnis("Noch nicht gestartet: Die Karte fragt nach dem Umfang: Standard oder maximal mit bis zu 50 Befunden? Starte nichts selbst.")
+                            Ergebnis("Noch nicht gestartet: Die Karte fragt nach dem Umfang: Standard, gründlich mit bis zu 35 oder maximal mit bis zu 50 Befunden? Starte nichts selbst.")
                         else {
                             modellGewaehlt(karteId, wert)
                             Ergebnis("Franks Review-Antwort ist übernommen. Starte nichts selbst und frag nicht noch einmal; steht noch eine Karte offen, fragt sie weiter.")
@@ -940,7 +940,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                                   val zusatz: String = "",
                                   /** Antigravity: das schon geprüfte Modell (Anbieter, Slug, Name; Tab-getrennt), damit der Tipp genau dieses startet. */
                                   val gewaehlt: String = "",
-                                  /** Tablet-Stufe: die schon getroffene Review-Wahl (nein, standard, sehr_ausfuehrlich). */
+                                  /** Tablet-Stufe: die schon getroffene Review-Wahl (nein, standard, gruendlich, sehr_ausfuehrlich). */
                                   val vorReview: String = "",
                                   /** Schon bekannte Tablet-Wahl (ja, nein) aus Franks Worten; leer = die Tablet-Karte fragt. */
                                   val vorTablet: String = "")
@@ -981,7 +981,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         return OpenLauncherKatalog.Wahl(OpenLauncherKatalog.Modell(m[0], m[1], m[2]), z[0], z[1], z[2], w.cli)
     }
 
-    private fun reviewUmfang(a: JSONObject) = a.optString("review_umfang").trim().lowercase().takeIf { it == REVIEW_STANDARD || it == REVIEW_SEHR_AUSFUEHRLICH }
+    private fun reviewUmfang(a: JSONObject) = a.optString("review_umfang").trim().lowercase().takeIf { it == REVIEW_STANDARD || it == REVIEW_GRUENDLICH || it == REVIEW_SEHR_AUSFUEHRLICH }
 
     /** CLIs ohne Rückfrageweg: Review offen oder Ja ohne Umfang (Nein, Standard oder Ausführlich, Franks Wunsch vom 04.12.2026). */
     /** Aus ChatGPT gibt es keine Karte: Das Modell fragt Frank die fehlenden Entscheidungen und ruft programmieren erneut auf. */
@@ -991,12 +991,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val modellArg = if (w.modell == MODELL_SOL) "modell=sol" else "modell=$name"
         val jarvis = istJarvis(w.app)
         val fragen = buildList {
-            if (w.stufe == STUFE_REVIEW) add("„Code-Review nach Commit und Push, vor Bau und Installation: Nein, Standard oder maximal mit bis zu 50 Befunden?“")
-            if (w.stufe == STUFE_REVIEW_UMFANG) add("„Review Standard oder maximal mit bis zu 50 Befunden?“")
+            if (w.stufe == STUFE_REVIEW) add("„Code-Review nach Commit und Push, vor Bau und Installation: Nein, Standard, gründlich mit bis zu 35 oder maximal mit bis zu 50 Befunden?“")
+            if (w.stufe == STUFE_REVIEW_UMFANG) add("„Review Standard, gründlich mit bis zu 35 oder maximal mit bis zu 50 Befunden?“")
             if (jarvis && w.vorTablet.isEmpty()) add("„Soll die fertige Version zusätzlich aufs Tablet? Ja oder Nein?“")
         }
         val werte = buildList {
-            if (w.stufe != STUFE_TABLET) add("review=false bzw. review=true mit review_umfang=$REVIEW_STANDARD oder $REVIEW_SEHR_AUSFUEHRLICH")
+            if (w.stufe != STUFE_TABLET) add("review=false bzw. review=true mit review_umfang=$REVIEW_STANDARD, $REVIEW_GRUENDLICH oder $REVIEW_SEHR_AUSFUEHRLICH")
             else add(if (w.vorReview.isEmpty() || w.vorReview == REVIEW_NEIN) "review=false" else "review=true, review_umfang=${w.vorReview}")
             if (jarvis) add(if (w.vorTablet.isNotEmpty()) "tablet=${w.vorTablet == REVIEW_JA}" else "tablet=true nur bei Franks ausdrücklichem Ja, sonst tablet=false")
         }
@@ -1007,7 +1007,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
     private fun reviewFehlt(a: JSONObject) = !a.has("review") || a.optBoolean("review") && reviewUmfang(a) == null
     private fun reviewStufe(a: JSONObject) = if (a.has("review")) STUFE_REVIEW_UMFANG else STUFE_REVIEW
-    /** Die feste Review-Wahl als Kartenwert für die Tablet-Stufe: nein, standard oder sehr_ausfuehrlich. */
+    /** Die feste Review-Wahl als Kartenwert für die Tablet-Stufe: nein, standard, gruendlich oder sehr_ausfuehrlich. */
     private fun vorReview(a: JSONObject) = if (!a.optBoolean("review")) REVIEW_NEIN else reviewUmfang(a) ?: REVIEW_STANDARD
 
     private fun modellName(modell: String, cli: String) = ProgrammiererVorlage.katalogName(modell) ?: modell.takeIf { it.isNotEmpty() && it !in listOf(MODELL_OPUS, MODELL_SOL) } ?:
@@ -1065,7 +1065,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 STUFE_CLI -> if (alt.modell == ProgrammiererVorlage.MODELL_NEON) "Frank hat schon Gemini 4 Neon gewählt; es läuft nur im Antigravity CLI, im Chat steht der Knopf „Antigravity CLI“."
                     else "Frank hat schon Sol 6.2 gewählt; im Chat stehen die Knöpfe „Codex CLI“ und „OpenCode CLI“."
                 STUFE_REVIEW -> "Frank hat schon ${modellName(alt.modell, alt.cli)} gewählt; im Chat stehen die Knöpfe „Ja“ und „Nein“ zum Review."
-                STUFE_REVIEW_UMFANG -> "Frank will ein Review; im Chat stehen die Knöpfe „Standard“ und „Maximal“ (bis 50 Befunde)."
+                STUFE_REVIEW_UMFANG -> "Frank will ein Review; im Chat stehen die Knöpfe „Standard“, „Gründlich“ (bis 35 Befunde) und „Maximal“ (bis 50 Befunde)."
                 STUFE_TABLET -> "Das Review ist gewählt; im Chat stehen die Knöpfe „Ja“ und „Nein“ zum Tablet."
                 else -> "Im Chat stehen schon die Knöpfe „Opus 5.6“, „Sol 6.2“, „Kimi K3.1 Pro“ und „Gemini 4 Neon“."
             } + " Frag NICHT noch einmal nach dem Modell; der Tipp startet den Auftrag in der neuen Fassung. $KARTE_FRAGT")
@@ -1104,8 +1104,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 ". $KARTE_FRAGT Der Tipp startet den Auftrag (nach dem Review gegebenenfalls noch die Tablet-Frage); starte nichts selbst.")
         }
         if (w.cli == CLI_ANTIGRAVITY) {
-            if (ausChatGpt || gespraech.isEmpty()) return Ergebnis("Noch nichts gestartet: Frag Frank kurz: „Review: Ja oder Nein?“, bei Ja danach: „Standard oder maximal mit bis zu 50 Befunden?“ " +
-                "Rufe programmieren danach mit demselben Auftrag, modell=$festName und cli=antigravity erneut auf: bei Nein review=false, bei Ja review=true und review_umfang=$REVIEW_STANDARD bzw. $REVIEW_SEHR_AUSFUEHRLICH.")
+            if (ausChatGpt || gespraech.isEmpty()) return Ergebnis("Noch nichts gestartet: Frag Frank kurz: „Review: Ja oder Nein?“, bei Ja danach: „Standard, gründlich mit bis zu 35 oder maximal mit bis zu 50 Befunden?“ " +
+                "Rufe programmieren danach mit demselben Auftrag, modell=$festName und cli=antigravity erneut auf: bei Nein review=false, bei Ja review=true und review_umfang=$REVIEW_STANDARD, $REVIEW_GRUENDLICH bzw. $REVIEW_SEHR_AUSFUEHRLICH.")
             // Zweiter Aufruf derselben Runde: keine zweite Karte, die offene übernimmt den neu gefassten Auftrag.
             offeneWahlen.entries.firstOrNull { it.value.gespraech == gespraech && w.runde.isNotEmpty() && it.value.runde == w.runde &&
                 System.currentTimeMillis() - it.value.seit < KNOPF_FRIST_MS && it.value.stufe in listOf(STUFE_REVIEW, STUFE_REVIEW_UMFANG) }?.let { (id, alt) ->
@@ -1120,7 +1120,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             offeneWahlen.filterValues { it.gespraech == gespraech && it.stufe == STUFE_MODELL }.keys.forEach { erinnerungen.remove(it)?.cancel() }
             karte(w.copy(gespraech = gespraech, ursprung = kotlinx.coroutines.currentCoroutineContext()[de.frank.jarvis.speech.SprachUrsprung]))
             return Ergebnis("Noch nicht gestartet: Im Chat stehen die Review-Knöpfe. $KARTE_FRAGT Der Tipp startet den Auftrag; starte nichts selbst. " +
-                "Sagt Frank es später: bei Nein review=false, bei Ja review=true und review_umfang=$REVIEW_STANDARD bzw. $REVIEW_SEHR_AUSFUEHRLICH.")
+                "Sagt Frank es später: bei Nein review=false, bei Ja review=true und review_umfang=$REVIEW_STANDARD, $REVIEW_GRUENDLICH bzw. $REVIEW_SEHR_AUSFUEHRLICH.")
         }
         if (festName != null) return if (ausChatGpt || gespraech.isEmpty())
             Ergebnis("Noch nichts gestartet: $festName im ${OpenLauncherKatalog.CLI_NAMEN[w.cli]} kann keine Rückfragen stellen. Frag Frank kurz: „Soll ein Review laufen, wenn die App oder das APK-Update fertig programmiert ist? Ja oder Nein?“ " +
@@ -1189,7 +1189,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         STUFE_CLI -> if (w.modell == ProgrammiererVorlage.MODELL_NEON)
             "Programmierauftrag${fuer(w.app)}: Gemini 4 Neon läuft im Antigravity CLI." to listOf(CLI_ANTIGRAVITY to "Antigravity CLI")
             else "Programmierauftrag${fuer(w.app)}: Sol 6.2 mit Codex CLI oder OpenCode CLI?" to listOf(CLI_CODEX to "Codex CLI", CLI_OPENCODE to "OpenCode CLI")
-        STUFE_REVIEW_UMFANG -> "Programmierauftrag${fuer(w.app)}: Review Standard oder maximal mit bis zu 50 Befunden?" to listOf(REVIEW_STANDARD to "Standard", REVIEW_SEHR_AUSFUEHRLICH to "Maximal")
+        STUFE_REVIEW_UMFANG -> "Programmierauftrag${fuer(w.app)}: Review Standard, gründlich mit bis zu 35 oder maximal mit bis zu 50 Befunden?" to listOf(REVIEW_STANDARD to "Standard", REVIEW_GRUENDLICH to "Gründlich", REVIEW_SEHR_AUSFUEHRLICH to "Maximal")
         STUFE_REVIEW -> "Programmierauftrag${fuer(w.app)}: " + (if (w.cli == CLI_ANTIGRAVITY) "Review: Ja oder Nein?"
             else "Soll ${ProgrammiererVorlage.katalogName(w.modell) ?: w.modell.takeIf { w.gewaehlt.isNotEmpty() } ?: "Codex"} nach Commit und Push ein Review machen, bevor die App gebaut und installiert wird?") to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
         STUFE_TABLET -> "Programmierauftrag${fuer(w.app)}: Soll die fertige Version zusätzlich aufs Tablet?" to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
@@ -1275,7 +1275,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val reviewWert = if (w.stufe == STUFE_TABLET) w.vorReview else wert
         val review = when (w.stufe) { STUFE_REVIEW, STUFE_REVIEW_UMFANG, STUFE_TABLET -> reviewWert.isNotEmpty() && reviewWert != REVIEW_NEIN; else -> w.review && cli != CLI_OPENCODE }
         // Per Sprache kann Frank auf „Ja oder Nein?“ gleich den Umfang nennen.
-        val umfang = reviewWert.takeIf { it == REVIEW_STANDARD || it == REVIEW_SEHR_AUSFUEHRLICH }.orEmpty()
+        val umfang = reviewWert.takeIf { it == REVIEW_STANDARD || it == REVIEW_GRUENDLICH || it == REVIEW_SEHR_AUSFUEHRLICH }.orEmpty()
         val tablet = if (w.stufe == STUFE_TABLET) wert == REVIEW_JA else w.vorTablet.takeIf { it.isNotEmpty() && istJarvis(w.app) }?.let { it == REVIEW_JA }
         val nummer = Auftragsbuch.neueNummer()
         val ergebnis = withContext(umgebung + ServerWahl(w.ziel) + AbschlussWahl(umfang, tablet)) {
@@ -3697,13 +3697,18 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     companion object {
         /** Franks Review-Wahl in [t] (klein geschrieben), sonst null. „Standard“ geht vor, „maximal 10 Befunde“ ist eine Grenze und keine Stufe. */
         internal fun reviewWort(t: String): String? {
+            fun verneint(wort: String) = Regex("\\b(?:kein\\p{L}*|nicht|ohne)\\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\\s+)*(?:$wort)").containsMatchIn(t)
             val standard = Regex("(?<!nicht )(?<!kein )\\bstandard\\b").containsMatchIn(t)
+            val keinMax = verneint("ausf|max")
+            val keinGruendlich = verneint("gründ")
+            val maximal = !keinMax && Regex("ausf(ü|ue)hrlich|\\b(?:50|100)\\b|fünfzig|hundert|\\bmax(?:imal(?:e[mnrs]?)?)?\\b(?=[\\s.-]*(?:$|[,;!?(]|bitte\\b|(?:code[\\s-]*)?review))").containsMatchIn(t)
+            val gruendlich = !keinGruendlich && Regex("gründlich|\\b35\\b|fünfunddreißig").containsMatchIn(t)
             return when {
-                // „Nicht maximal“ allein ist noch keine Wahl.
-                Regex("\\b(?:kein\\p{L}*|nicht|ohne)\\s+(?:(?:so|sehr|das|zu|ganz|allzu|unbedingt|eine?n?)\\s+)*(?:ausf|gründ|max)").containsMatchIn(t) -> REVIEW_STANDARD.takeIf { standard }
+                keinMax || keinGruendlich -> when { standard -> REVIEW_STANDARD; maximal -> REVIEW_SEHR_AUSFUEHRLICH; gruendlich -> REVIEW_GRUENDLICH; else -> null }
                 Regex("\\b(nein|kein|keins|keines|ohne)\\b").containsMatchIn(t) -> REVIEW_NEIN
                 standard -> REVIEW_STANDARD
-                Regex("ausf(ü|ue)hrlich|\\b(?:50|100)\\b|fünfzig|hundert|\\bmax(?:imal(?:e[mnrs]?)?)?\\b(?=[\\s.-]*(?:$|[,;!?(]|bitte\\b|(?:code[\\s-]*)?review))").containsMatchIn(t) -> REVIEW_SEHR_AUSFUEHRLICH
+                maximal -> REVIEW_SEHR_AUSFUEHRLICH
+                gruendlich -> REVIEW_GRUENDLICH
                 Regex("\\bja\\b").containsMatchIn(t) -> REVIEW_JA
                 else -> null
             }
@@ -3884,6 +3889,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         const val REVIEW_NEIN = "nein"
         /** Umfang des Reviews im Antigravity CLI. */
         const val REVIEW_STANDARD = "standard"
+        const val REVIEW_GRUENDLICH = "gruendlich"
         const val REVIEW_SEHR_AUSFUEHRLICH = "sehr_ausfuehrlich"
         /** Was eine Auswahlkarte gerade fragt. */
         private const val STUFE_MODELL = "modell"
