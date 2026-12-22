@@ -227,6 +227,7 @@ object Gespraeche {
                     val neu = nachrichten.filter { n -> val k = if (n.vonMir) "true|${n.text}" else "false|${n.art}|${n.text}"; val z = vorhanden[k] ?: 0; if (z > 0) { vorhanden[k] = z - 1; false } else true }
                     if (neu.isNotEmpty()) runCatching { de.frank.jarvis.faehigkeit.ProgrammierSpiegel.neueZeilen(context.applicationContext, id, neu) }
                 }
+                runCatching { de.frank.jarvis.gedaechtnis.CortexLernen.gespeichert(context, id, nachrichten, neuesGespraech = alt == null, programmierung = json.optBoolean("programmierung")) }
                 Sitzung(id, titel, erstellt, jetzt, nachrichten.size, zuProjekt, json.optBoolean("programmierung"), json.optLong("auftragStart"), json.optBoolean("favorit"))
             }.onFailure { Log.w(TAG, "Gespräch nicht gespeichert", it) }.getOrNull()
         }

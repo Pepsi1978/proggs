@@ -133,6 +133,7 @@ private val TOOLS = listOf(
     Tool("listen", "Listen", Color(0xFFFFB259)),
     Tool("veraenderungen", "Veränderungen", Color(0xFFFF6E87)),
     Tool("entscheidungen", "Entscheidungen", Color(0xFF3FB6E8)),
+    Tool("langzeitgedaechtnis", "Langzeitgedächtnis", LANGZEIT_GRUEN),
 )
 
 @Composable
@@ -296,12 +297,10 @@ private fun ToolsUebersicht(vm: AppViewModel) {
                                 .padding(start = innenRand, end = innenRand, top = innenRand, bottom = if (breit) 11.dp else 9.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            ToolKarten3DBuehne(
-                                toolId = t.id,
-                                zeitMs = zeitMs,
-                                eckenRadius = buehnenRadius,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                ToolKarten3DBuehne(toolId = t.id, zeitMs = zeitMs, eckenRadius = buehnenRadius, modifier = Modifier.fillMaxSize())
+                                if (t.id == "langzeitgedaechtnis") LangzeitZahl(Modifier.align(Alignment.TopEnd).padding(6.dp))
+                            }
                             Text(
                                 text = t.titel,
                                 modifier = Modifier.padding(top = if (breit) 9.dp else 7.dp, start = 2.dp, end = 2.dp),

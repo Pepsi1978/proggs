@@ -46,6 +46,8 @@ class JarvisApplication : Application(), ViewModelStoreOwner {
         // Dienst bei jedem Prozessstart sicherstellen: Samsung überspringt MY_PACKAGE_REPLACED, wenn Jarvis
         // beim Update vorn war. Dann fehlten Tunnel und Update-Signale bis zum nächsten Öffnen.
         JarvisDienst.abgleichen(this)
+        // Gespräche, die vor einem Neustart nicht mehr ans Langzeitgedächtnis gingen.
+        runCatching { de.frank.jarvis.gedaechtnis.CortexLernen.nachholen(this) }
         // Tablet: Kommt Jarvis nach vorn (keine Activity sichtbar → eine sichtbar), sofort nach einem neuen Biomarker-Stand vom
         // Handy schauen, unabhängig davon, welcher Bildschirm oder welche Startkarte gerade gezeigt wird.
         if (de.frank.jarvis.data.Geraet.istTablet) registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

@@ -37,10 +37,10 @@ val START_BEREICHE = listOf("heute_aufgaben", "auswertung", "schnellstart", "bio
 val START_BEREICH_NAMEN = mapOf("auswertung" to "Tagesauswertung", "schnellstart" to "Schnellstart", "heute_aufgaben" to "Heutige Aufgaben", "biomarker" to "Biomarker", "raumklima" to "Raumklima", "victron" to "Solarbatterie", "staubsauger" to "Staubsauger", "kaffee" to "Kaffeemaschine", "licht" to "LED-Licht", "govee" to "Schlafzimmerlampe", "tenda" to "Tenda Internet", "wichtige_mails" to "Wichtige E-Mails", "mac_update" to "Mac-Zentrale")
 
 /** Die eingebauten Werkzeuge im Reiter „Tools“ in ihrer Grundreihenfolge (Kennungen für [Einstellungen.toolsReihenfolge]). */
-val TOOLS_REIHENFOLGE = listOf("atem", "mentalitaet", "listen", "veraenderungen", "entscheidungen")
+val TOOLS_REIHENFOLGE = listOf("atem", "mentalitaet", "listen", "veraenderungen", "entscheidungen", "langzeitgedaechtnis")
 
 /** Anzeigenamen der Werkzeuge im Reiter „Tools“, etwa für die Sprachsteuerung der Reihenfolge. */
-val TOOL_NAMEN = mapOf("atem" to "Atemübungen", "mentalitaet" to "Mentalität", "listen" to "Listen", "veraenderungen" to "Veränderungen", "entscheidungen" to "Entscheidungen")
+val TOOL_NAMEN = mapOf("atem" to "Atemübungen", "mentalitaet" to "Mentalität", "listen" to "Listen", "veraenderungen" to "Veränderungen", "entscheidungen" to "Entscheidungen", "langzeitgedaechtnis" to "Langzeitgedächtnis")
 
 /** Alle Einstellungen und Schlüssel, verschlüsselt abgelegt. */
 class Einstellungen private constructor(context: Context) {
@@ -263,6 +263,8 @@ class Einstellungen private constructor(context: Context) {
     // ---- Langzeitgedächtnis (Cortex) ----
     /** Bei jeder Frage nebenher in Cortex nach Passendem suchen ([de.frank.jarvis.gedaechtnis.Cortex]). */
     var cortexAn: Boolean get() = prefs.getBoolean("cortex_an", true); set(v) = put { putBoolean("cortex_an", v) }
+    /** Gespräche von selbst auswerten: Dauerhaftes über Frank landet im Langzeitgedächtnis ([de.frank.jarvis.gedaechtnis.CortexLernen]). */
+    var cortexLernen: Boolean get() = prefs.getBoolean("cortex_lernen", true); set(v) = put { putBoolean("cortex_lernen", v) }
     /** Auch Hintergrund-Agenten bekommen Passendes zu ihrem Auftrag. */
     var cortexAgenten: Boolean get() = prefs.getBoolean("cortex_agenten", true); set(v) = put { putBoolean("cortex_agenten", v) }
     /** Auch Programmier-Almanache und Cortex-Interna (gut zwei Drittel des Bestands), im Alltag nur Ballast. */

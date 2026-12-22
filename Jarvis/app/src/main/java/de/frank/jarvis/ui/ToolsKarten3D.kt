@@ -99,6 +99,7 @@ internal fun ToolKarten3DBuehne(
             "listen" -> LISTE_KUPFER
             "veraenderungen" -> WANDEL_KORALLE
             "entscheidungen" -> ENT_BLAU
+            "langzeitgedaechtnis" -> LANGZEIT_GRUEN
             else -> HIRN_KREATIV
         }
         akzent.copy(alpha = if (f.dunkel) 0.34f else 0.44f)
@@ -109,6 +110,7 @@ internal fun ToolKarten3DBuehne(
     val listenPuffer = remember(toolId) { if (toolId == "listen") ListenZeichenPuffer() else null }
     val wandelPuffer = remember(toolId) { if (toolId == "veraenderungen") VeraenderungenZeichenPuffer() else null }
     val entPuffer = remember(toolId) { if (toolId == "entscheidungen") EntscheidungenZeichenPuffer() else null }
+    val langPuffer = remember(toolId) { if (toolId == "langzeitgedaechtnis") LangzeitZeichenPuffer() else null }
 
     Box(
         modifier
@@ -129,6 +131,7 @@ internal fun ToolKarten3DBuehne(
                 "listen" -> zeichneListen3D(t, listenPuffer ?: return@Canvas)
                 "veraenderungen" -> zeichneVeraenderungen3D(t, wandelPuffer ?: return@Canvas)
                 "entscheidungen" -> zeichneEntscheidungen3D(t, entPuffer ?: return@Canvas)
+                "langzeitgedaechtnis" -> zeichneLangzeit3D(t, langPuffer ?: return@Canvas)
             }
         }
     }
@@ -158,6 +161,12 @@ private fun buehnenVerlauf(toolId: String, f: Farben): Brush = when (toolId) {
         Brush.verticalGradient(listOf(Color(0xFF0D3346), Color(0xFF08202F), Color(0xFF04121C)))
     } else {
         Brush.verticalGradient(listOf(Color(0xFF13506B), Color(0xFF0C3247), Color(0xFF071D2B)))
+    }
+    // Langzeitgedächtnis: tiefer Waldgrund in Moosgrün (dunkler und gelblicher als das luftige Meergrün der Atemübungen)
+    "langzeitgedaechtnis" -> if (f.dunkel) {
+        Brush.radialGradient(listOf(Color(0xFF1F4A22), Color(0xFF10290F), Color(0xFF071307)))
+    } else {
+        Brush.radialGradient(listOf(Color(0xFF2F6A31), Color(0xFF1B4119), Color(0xFF0D220C)))
     }
     // Mentalität: tiefes Nacht-Indigo/Violett
     else -> if (f.dunkel) {

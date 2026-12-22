@@ -151,6 +151,9 @@ fun JarvisApp(vm: AppViewModel, activity: ComponentActivity) {
             } else if (!vm.gesperrt && vm.reiter == Reiter.TOOLS && ToolsAnsicht.tool == "entscheidungen") {
                 // Vollbildansicht „Entscheidungen“ auf Handy und Tablet, ohne untere Leiste.
                 EntscheidungenBildschirm(vm, Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding())
+            } else if (!vm.gesperrt && vm.reiter == Reiter.TOOLS && ToolsAnsicht.tool == "langzeitgedaechtnis") {
+                // Vollbildansicht „Langzeitgedächtnis“: Fragen von Cortex beantworten, Gemerktes ansehen und zurücknehmen.
+                LangzeitBildschirm(vm, Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding())
             } else if (!vm.gesperrt && ListenAnsicht.offen && ListenAnsicht.liste != null) {
                 // Geöffnete Liste im Vollbild ohne Leiste, scrollbar; die Zurück-Geste führt zur Listen-Übersicht unter Tools.
                 ListenBildschirm(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding())

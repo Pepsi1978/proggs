@@ -69,6 +69,54 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
                 Ergebnis(if (neu) "Gespeichert im Langzeitgedächtnis: „$titel“ (Kategorie $kategorie)." else "Das steht schon genau so im Langzeitgedächtnis: „$titel“.", keineAenderung = !neu)
             }
         },
+        Werkzeug(
+            name = "langzeitgedaechtnis_fragen",
+            titel = "Fragen des Langzeitgedächtnisses",
+            beschreibung = "Jarvis: Cortex pflegt sich nachts selbst und fragt Frank nur bei Unklarem. Ohne Angaben kommen die offenen Fragen mit ihren Auswahlen; mit frage_id und antwort beantwortest du eine " +
+                "(antwort = die Nummer der Auswahl ab 1, oder Franks eigene Worte), mit spaeter=true stellst du sie zurück. Stell Frank immer nur EINE Frage auf einmal, kurz und mit ihren Auswahlen, und beantworte nie selbst für ihn. " +
+                "Beispiele: „Was will mein Langzeitgedächtnis wissen?“, „Lass uns die Fragen zum Gedächtnis durchgehen“, „Das Zweite stimmt“.",
+            schema = schema(
+                "frage_id" to text("Beim Antworten: die Kennung der Frage aus der Liste."),
+                "antwort" to text("Beim Antworten: Nummer der Auswahl (1, 2, 3) oder Franks Antwort in seinen Worten."),
+                "spaeter" to schalter("true = die Frage zwei Wochen zurückstellen."),
+            ),
+            nurLesen = false,
+            taetigkeit = "sieht nach, was das Langzeitgedächtnis wissen will",
+        ) { a ->
+            val id = a.optString("frage_id").trim()
+            versuche(if (id.isEmpty()) "Die Fragen sind gerade nicht erreichbar" else "Die Antwort ist nicht angekommen") {
+                if (id.isEmpty()) {
+                    val f = Cortex.fragen(context)
+                    Ergebnis(if (f.isEmpty()) "Cortex hat gerade keine Fragen an Frank." else "Offene Fragen: ${f.size}\n\n" + f.joinToString("\n\n") { q ->
+                        "[frage_id ${q.id}] ${q.frage}\n" + q.optionen.mapIndexed { i, o -> "${i + 1}. $o" }.joinToString("\n") + "\nHintergrund: ${q.hintergrund.take(400)}"
+                    }, keineAenderung = true)
+                } else {
+                    val antwort = a.optString("antwort").trim()
+                    val spaeter = a.optBoolean("spaeter")
+                    if (antwort.isEmpty() && !spaeter) Ergebnis("Was hat Frank geantwortet? Die Nummer der Auswahl oder seine Worte fehlen.", fehler = true)
+                    else antwort.toIntOrNull().let { nr -> Ergebnis(Cortex.antworte(context, id, option = nr?.minus(1), text = if (nr == null) antwort else "", spaeter = spaeter)) }
+                }
+            }
+        },
+        Werkzeug(
+            name = "langzeitgedaechtnis_verlauf",
+            titel = "Was Cortex sich gemerkt hat",
+            beschreibung = "Jarvis: zeigt, was das Langzeitgedächtnis zuletzt von selbst gemerkt, ersetzt, zusammengelegt oder entfernt hat, und nimmt eine Änderung zurück. " +
+                "Beispiele: „Was hast du dir zuletzt über mich gemerkt?“, „Das mit dem Auto stimmt nicht, nimm das zurück“ → zuruecknehmen mit der Kennung aus der Liste.",
+            schema = schema("zuruecknehmen" to text("Kennung der Änderung, die rückgängig gemacht werden soll. Weglassen = nur zeigen.")),
+            nurLesen = false,
+            taetigkeit = "sieht nach, was im Langzeitgedächtnis neu ist",
+        ) { a ->
+            versuche("Der Verlauf ist gerade nicht erreichbar") {
+                val id = a.optString("zuruecknehmen").trim()
+                if (id.isNotEmpty()) Ergebnis(Cortex.zurueck(context, id))
+                else Cortex.verlauf(context).filter { it.art != "kategorien" }.take(20).let { v ->
+                    Ergebnis(if (v.isEmpty()) "Cortex hat zuletzt nichts von selbst geändert." else v.joinToString("\n") { x ->
+                        "[${x.id}] ${x.zeit.take(16).replace('T', ' ')} ${x.art}${if (x.zurueck) " (zurückgenommen)" else ""}: ${x.titel} – ${x.nachher.take(200).ifEmpty { x.vorher.take(120) }}"
+                    }, keineAenderung = true)
+                }
+            }
+        },
     )
 }
 

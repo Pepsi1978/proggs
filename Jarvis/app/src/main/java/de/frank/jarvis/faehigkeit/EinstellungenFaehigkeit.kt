@@ -525,6 +525,7 @@ class EinstellungsKatalog(context: Context) {
 
             // ---- Langzeitgedächtnis (Cortex) ----
             schalter("cortex_an", "Langzeitgedächtnis", "Bei jeder Frage mitsuchen", "Jarvis sieht bei jeder Frage nebenher in Franks Vektordatenbank Cortex (Second Brain) nach Passendem; aus = nur auf Verlangen.", { e.cortexAn }) { e.cortexAn = it },
+            schalter("cortex_lernen", "Langzeitgedächtnis", "Aus Gesprächen merken", "Was Frank mit Jarvis bespricht und dauerhaft über ihn gilt, landet von selbst in Cortex; Überholtes wird dabei ersetzt.", { e.cortexLernen }) { e.cortexLernen = it },
             schalter("cortex_agenten", "Langzeitgedächtnis", "Auch für Agenten", "Hintergrund-Agenten bekommen Passendes aus Cortex zu ihrem Auftrag.", { e.cortexAgenten }) { e.cortexAgenten = it },
             schalter("cortex_technik", "Langzeitgedächtnis", "Programmierwissen einbeziehen", "Auch Programmier-Almanache und Best Practices aus Cortex, im Alltag meist unnötig.", { e.cortexTechnik }) { e.cortexTechnik = it },
             auswahl("cortex_strenge", "Langzeitgedächtnis", "Wie genau es passen muss", "Streng = nur klare Treffer, Großzügig = auch entfernt Verwandtes.", { Einstellungen.CORTEX_STRENGE }, { e.cortexStrenge }) { e.cortexStrenge = it },

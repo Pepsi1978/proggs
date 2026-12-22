@@ -57,6 +57,7 @@ internal fun CortexEinstellungen(e: Einstellungen) {
     Knopf(if (prueft) "Prüfe …" else "Verbindung prüfen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) { pruefung++ }
 
     key(zaehler) {
+        SchalterReihe("Aus Gesprächen merken", "Was du mit Jarvis besprichst und dauerhaft über dich gilt, merkt sich Cortex von selbst und ersetzt dabei Überholtes. Prüfen und zurücknehmen: Tools → Langzeitgedächtnis.", e.cortexLernen) { setze { e.cortexLernen = it } }
         SchalterReihe("Bei jeder Frage mitsuchen", "Im Chat, im Sprachgespräch und auf dem Tablet. Aus: Jarvis sucht nur, wenn du es verlangst.", e.cortexAn) { setze { e.cortexAn = it } }
         if (e.cortexAn) {
             SchalterReihe("Auch für Agenten", "Recherche- und andere Hintergrund-Agenten bekommen Passendes zu ihrem Auftrag. Speichern können sie nicht.", e.cortexAgenten) { setze { e.cortexAgenten = it } }

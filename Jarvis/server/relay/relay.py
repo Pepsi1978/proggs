@@ -56,7 +56,7 @@ die Geräte bekommen ihn als {"signal": "rechnerdialoge"} und bieten die Fernwar
 während eines Auftrags von Handy oder Tablet auf diesem Rechner aufgehen; was Frank am Rechner selbst öffnet, bleibt still.
 
 Zwölfte Aufgabe: das Langzeitgedächtnis Cortex (Klasse Cortex). Cortex läuft auf demselben Server, aber nur im VPN. Der Relay reicht
-genau vier Aufrufe durch (/j/<Geheimnis>/cortex/suche, merken, stand, warm), mit einem eigenen Schlüssel, der in Cortex sonst nichts
+nur wenige feste Aufrufe durch (/j/<Geheimnis>/cortex/…, siehe WEGE: suchen, merken, Gespräche, Fragen, Verlauf), mit einem eigenen Schlüssel, der in Cortex sonst nichts
 darf. So braucht kein Jarvis-Gerät das VPN, und der Weg vom Relay zu Cortex kostet unter einer Millisekunde.
 
 Neunte Aufgabe: die gemeinsame Ablage aller Jarvis-Versionen (Klasse AblageAbgleich). Einträge, Prompts und ihre Reihenfolge liegen als
@@ -3312,11 +3312,17 @@ class AblageAbgleich:
 
 class Cortex:
     """Franks Langzeitgedächtnis für alle Jarvis-Versionen. Die Adresse in Cortex ist fest, nie aus der Anfrage."""
-    WEGE = {"suche": ("POST", "/kontext", 12), "merken": ("POST", "/kontext/merken", 30), "stand": ("GET", "/kontext/stand", 10), "warm": ("POST", "/kontext/warm", 5)}
+    # Brain-API (suchen, merken) und Nachtdienst (Gespräche auslesen, Fragen, Verlauf); Zeitlimit in Sekunden.
+    WEGE = {"suche": ("POST", "/kontext", 12), "merken": ("POST", "/kontext/merken", 30), "stand": ("GET", "/kontext/stand", 10), "warm": ("POST", "/kontext/warm", 5),
+            "gespraech": ("POST", "/jarvis/gespraech", 15), "fragen": ("GET", "/jarvis/fragen", 15), "antwort": ("POST", "/jarvis/antwort", 75),
+            "verlauf": ("GET", "/jarvis/verlauf", 15), "zurueck": ("POST", "/jarvis/zurueck", 45), "pflege": ("GET", "/jarvis/pflege", 15)}
+    # Was etwas ändert, geht nie ein zweites Mal raus.
+    EINMAL = {"/kontext/merken", "/jarvis/antwort", "/jarvis/zurueck"}
 
     def __init__(self, relay):
         self.relay = relay
         self.basis = os.environ.get("CORTEX_ADRESSE", "http://sb-brain-api:8000").rstrip("/")
+        self.pflege = os.environ.get("CORTEX_PFLEGE_ADRESSE", "http://sb-librarian:8004").rstrip("/")
         self.schluessel = os.environ.get("CORTEX_SCHLUESSEL", "").strip()
         self.sitzung = None
 
@@ -3339,14 +3345,14 @@ class Cortex:
         rumpf = await request.read() if methode == "POST" else None
         for versuch in (1, 2):
             try:
-                async with self.sitzung.request(methode, self.basis + pfad, data=rumpf or None, headers={"Content-Type": "application/json"},
+                async with self.sitzung.request(methode, (self.pflege if pfad.startswith("/jarvis/") else self.basis) + pfad, data=rumpf or None, headers={"Content-Type": "application/json"},
                                                 timeout=ClientTimeout(total=grenze, connect=2)) as antwort:
                     return web.Response(body=await antwort.read(), status=antwort.status, content_type="application/json")
             except asyncio.TimeoutError:
                 return web.json_response({"ok": False, "fehler": "Cortex antwortet nicht rechtzeitig"}, status=504)
             except ClientError as fehler:
                 # Eine gerade geschlossene Leerlauf-Verbindung: einmal neu. Merken nie doppelt, Cortex erkennt denselben Text aber ohnehin.
-                if versuch == 2 or pfad == "/kontext/merken":
+                if versuch == 2 or pfad in self.EINMAL:
                     log.warning("Cortex nicht erreichbar: %s", type(fehler).__name__)
                     return web.json_response({"ok": False, "fehler": "Cortex ist nicht erreichbar"}, status=502)
 

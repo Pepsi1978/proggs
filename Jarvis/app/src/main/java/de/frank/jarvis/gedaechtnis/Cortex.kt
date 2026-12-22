@@ -51,6 +51,9 @@ object Cortex {
         .connectionPool(ConnectionPool(2, 4, TimeUnit.MINUTES))
         .build()
 
+    /** Freie Antworten deutet ein Modell auf dem Server: Das darf länger dauern als eine Suche. */
+    private val PFLEGE = client.newBuilder().readTimeout(80, TimeUnit.SECONDS).build()
+
     private val _letzte = MutableStateFlow<Fund?>(null)
     /** Die letzte automatische Suche, für die Einstellungen. */
     val letzte: StateFlow<Fund?> = _letzte.asStateFlow()
@@ -65,8 +68,8 @@ object Cortex {
     }
 
     /** Führt [anfrage] aus; ein Abbruch der Coroutine (Zeitlimit) bricht auch die Übertragung ab. Fehler kommen als Ausnahme. */
-    private suspend fun rufe(anfrage: Request): JSONObject = suspendCancellableCoroutine<Result<JSONObject>> { weiter ->
-        val ruf = client.newCall(anfrage)
+    private suspend fun rufe(anfrage: Request, mit: OkHttpClient = client): JSONObject = suspendCancellableCoroutine<Result<JSONObject>> { weiter ->
+        val ruf = mit.newCall(anfrage)
         weiter.invokeOnCancellation { ruf.cancel() }
         ruf.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) { if (weiter.isActive) weiter.resume(Result.failure(e)) }
@@ -75,7 +78,7 @@ object Cortex {
                     response.use { r ->
                         val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
                         if (r.code == 504) throw AusgangOffen()
-                        if (!r.isSuccessful) throw IOException(j.optString("fehler").ifBlank { if (r.code == 404) "Der Server kennt diesen Weg noch nicht oder lehnt das Gerät ab" else "Cortex antwortet mit ${r.code}" })
+                        if (!r.isSuccessful) throw IOException(j.optString("fehler").ifBlank { j.optString("detail") }.ifBlank { if (r.code == 404) "Der Server kennt diesen Weg noch nicht oder lehnt das Gerät ab" else "Cortex antwortet mit ${r.code}" })
                         j
                     }
                 }
@@ -139,6 +142,49 @@ object Cortex {
         }
         return Triple(j.optString("titel"), j.optString("kategorie"), j.optBoolean("neu", true))
     }
+
+    // ---------------------------------------------------------------- Selbstpflege: Gespräche, Fragen, Verlauf
+
+    data class Frage(val id: String, val art: String, val frage: String, val hintergrund: String, val optionen: List<String>)
+
+    /** Eine Änderung, die Cortex selbst gemacht hat. [art]: neu, ersetzt, ergaenzt, zusammengelegt, entfernt, kategorien. */
+    data class Aenderung(val id: String, val zeit: String, val art: String, val titel: String, val vorher: String, val nachher: String, val anlass: String, val zurueck: Boolean)
+
+    data class Pflege(val fragen: Int, val woche: Int, val wocheNeu: Int, val wocheErsetzt: Int, val warteschlange: Int)
+
+    private val _fragenOffen = MutableStateFlow(0)
+    /** Wie viele Fragen Cortex an Frank hat, für die Zahl auf der Karte in den Tools. */
+    val fragenOffen: StateFlow<Int> = _fragenOffen.asStateFlow()
+
+    suspend fun gespraech(context: Context, id: String, quelle: String, text: String) {
+        rufe(anfrage(context, "gespraech", JSONObject().put("id", id.take(80)).put("quelle", quelle).put("text", text.take(60_000))))
+    }
+
+    suspend fun fragen(context: Context): List<Frage> {
+        val a = rufe(anfrage(context, "fragen", null)).optJSONArray("fragen") ?: org.json.JSONArray()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { f ->
+            val o = f.optJSONArray("optionen") ?: org.json.JSONArray()
+            Frage(f.optString("id"), f.optString("art"), f.optString("frage"), f.optString("hintergrund"), (0 until o.length()).map { o.optString(it) })
+        }.also { _fragenOffen.value = it.size }
+    }
+
+    /** Beantwortet eine Frage: mit der Auswahl [option] (ab 0), in eigenen Worten [text] oder gar nicht ([spaeter]). Liefert, was Cortex daraufhin getan hat. */
+    suspend fun antworte(context: Context, id: String, option: Int? = null, text: String = "", spaeter: Boolean = false): String =
+        rufe(anfrage(context, "antwort", JSONObject().put("id", id).put("text", text.take(2_000)).put("spaeter", spaeter).apply { option?.let { put("option", it) } }), PFLEGE)
+            .optString("ergebnis").also { _fragenOffen.value = (_fragenOffen.value - 1).coerceAtLeast(0) }
+
+    suspend fun verlauf(context: Context): List<Aenderung> {
+        val a = rufe(anfrage(context, "verlauf", null)).optJSONArray("verlauf") ?: org.json.JSONArray()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            .map { Aenderung(it.optString("id"), it.optString("zeit"), it.optString("art"), it.optString("titel"), it.optString("vorher"), it.optString("nachher"), it.optString("anlass"), it.optBoolean("zurueck")) }
+    }
+
+    /** Nimmt eine Änderung zurück; der Server lehnt ab, wenn der Eintrag seitdem noch einmal geändert wurde. */
+    suspend fun zurueck(context: Context, id: String): String = rufe(anfrage(context, "zurueck", JSONObject().put("id", id)), PFLEGE).optString("ergebnis")
+
+    suspend fun pflege(context: Context): Pflege = rufe(anfrage(context, "pflege", null)).let {
+        Pflege(it.optInt("fragen"), it.optInt("woche"), it.optInt("woche_neu"), it.optInt("woche_ersetzt"), it.optInt("warteschlange"))
+    }.also { _fragenOffen.value = it.fragen }
 
     suspend fun stand(context: Context): Stand {
         val beginn = System.currentTimeMillis()
