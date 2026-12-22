@@ -16,6 +16,11 @@ services:
       - .env                      # JARVIS_GERAET_TOKEN (NICHT im Repo, liegt in ~/SK/Jarvis/)
     volumes:
       - relay_data:/data          # gemerktes Geheimnis + Werkzeugliste, überlebt Neustarts
+    networks:
+      - default
+      # Nur die Brain-API von Cortex hängt noch in diesem Netz, nicht Qdrant oder die übrigen Dienste.
+      # Schlüssel: CORTEX_SCHLUESSEL in .env = SB_JARVIS_KEY in /opt/second-brain/.env (darf nur /kontext*).
+      - cortex_bruecke
     deploy:
       resources:
         limits:
@@ -43,6 +48,10 @@ services:
         limits:
           memory: 128M
           cpus: "0.5"
+
+networks:
+  cortex_bruecke:
+    external: true                # einmalig: docker network create cortex_bruecke
 
 volumes:
   relay_data:

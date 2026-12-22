@@ -260,6 +260,18 @@ class Einstellungen private constructor(context: Context) {
             put { putInt("tokenlimit", v) }
         }
 
+    // ---- Langzeitgedächtnis (Cortex) ----
+    /** Bei jeder Frage nebenher in Cortex nach Passendem suchen ([de.frank.jarvis.gedaechtnis.Cortex]). */
+    var cortexAn: Boolean get() = prefs.getBoolean("cortex_an", true); set(v) = put { putBoolean("cortex_an", v) }
+    /** Auch Hintergrund-Agenten bekommen Passendes zu ihrem Auftrag. */
+    var cortexAgenten: Boolean get() = prefs.getBoolean("cortex_agenten", true); set(v) = put { putBoolean("cortex_agenten", v) }
+    /** Auch Programmier-Almanache und Cortex-Interna (gut zwei Drittel des Bestands), im Alltag nur Ballast. */
+    var cortexTechnik: Boolean get() = prefs.getBoolean("cortex_technik", false); set(v) = put { putBoolean("cortex_technik", v) }
+    var cortexStrenge: String get() = s("cortex_strenge", "normal").takeIf { w -> CORTEX_STRENGE.any { it.first == w } } ?: "normal"; set(v) = put { putString("cortex_strenge", v) }
+    var cortexAnzahl: Int get() = prefs.getInt("cortex_anzahl", 5).coerceIn(1, 12); set(v) = put { putInt("cortex_anzahl", v.coerceIn(1, 12)) }
+    /** So lange (ms ab der Frage) wartet eine Antwort höchstens auf die Suche. */
+    var cortexWarten: Int get() = prefs.getInt("cortex_warten", 1_000).coerceIn(300, 5_000); set(v) = put { putInt("cortex_warten", v.coerceIn(300, 5_000)) }
+
     // ---- Plugin und Server ----
     /** Adresse des eigenen Servers (Jarvis-Relay). Vorgabe aus dem Bau oder zugang.json, hier nur zum Überschreiben. */
     var serverHost: String
@@ -726,6 +738,8 @@ class Einstellungen private constructor(context: Context) {
         const val STANDARD_ROUTINE = "https://api.anthropic.com/v1/claude_code/routines/trig_01HkrhPAiYAJ7msGLn5UUcyo/fire"
         @Volatile private var instanz: Einstellungen? = null
         /** Die Instanz, falls schon angelegt (für Stellen ohne Context wie den Tunnel). */
+        /** Wie gut ein Eintrag aus dem Langzeitgedächtnis zur Frage passen muss: Kennung (auch für den Server) und Anzeige. */
+        val CORTEX_STRENGE = listOf("streng" to "Streng", "normal" to "Normal", "grosszuegig" to "Großzügig")
         fun vorhanden(): Einstellungen? = instanz
         fun get(context: Context): Einstellungen = instanz ?: synchronized(this) {
             instanz ?: Einstellungen(context).also { instanz = it }

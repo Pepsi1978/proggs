@@ -3100,7 +3100,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             aufnahmeWachen()
             piepAbBytes = PIEP_KEINER
             // Verbindungen schon jetzt öffnen: DNS und TLS fallen nicht mehr in die Wartezeit nach der Frage.
-            runCatching { agent.auth.vorwaermen(einstellungen.modell); vorleser.vorwaermen() }
+            runCatching { agent.auth.vorwaermen(einstellungen.modell); vorleser.vorwaermen(); de.frank.jarvis.gedaechtnis.Cortex.vorwaermen(getApplication()) }
             // Offline: Das Modell lädt, während Frank spricht, statt danach.
             if (sprache.transkriptionLokal) viewModelScope.launch(Dispatchers.Default) { de.frank.jarvis.speech.ParakeetLokal.vorwaermen(getApplication()) }
             return true

@@ -523,6 +523,14 @@ class EinstellungsKatalog(context: Context) {
                 e.repoName = w
             },
 
+            // ---- Langzeitgedächtnis (Cortex) ----
+            schalter("cortex_an", "Langzeitgedächtnis", "Bei jeder Frage mitsuchen", "Jarvis sieht bei jeder Frage nebenher in Franks Vektordatenbank Cortex (Second Brain) nach Passendem; aus = nur auf Verlangen.", { e.cortexAn }) { e.cortexAn = it },
+            schalter("cortex_agenten", "Langzeitgedächtnis", "Auch für Agenten", "Hintergrund-Agenten bekommen Passendes aus Cortex zu ihrem Auftrag.", { e.cortexAgenten }) { e.cortexAgenten = it },
+            schalter("cortex_technik", "Langzeitgedächtnis", "Programmierwissen einbeziehen", "Auch Programmier-Almanache und Best Practices aus Cortex, im Alltag meist unnötig.", { e.cortexTechnik }) { e.cortexTechnik = it },
+            auswahl("cortex_strenge", "Langzeitgedächtnis", "Wie genau es passen muss", "Streng = nur klare Treffer, Großzügig = auch entfernt Verwandtes.", { Einstellungen.CORTEX_STRENGE }, { e.cortexStrenge }) { e.cortexStrenge = it },
+            zahl("cortex_anzahl", "Langzeitgedächtnis", "Einträge je Frage", "So viele Einträge aus Cortex fließen höchstens in eine Antwort ein.", 1, 12, "Einträge", { e.cortexAnzahl }) { e.cortexAnzahl = it },
+            zahl("cortex_warten", "Langzeitgedächtnis", "Höchste Wartezeit", "So lange wartet eine Antwort höchstens auf die Suche in Cortex, danach geht es ohne sie weiter.", 300, 5_000, "Millisekunden", { e.cortexWarten }) { e.cortexWarten = it },
+
             // ---- Tagesauswertung ----
             schalter("auswertung_an", "Tagesauswertung", "Tagesauswertung", "Erstellt regelmäßig die Tagesauswertung.", { e.auswertungAn }) { e.auswertungAn = it; zeitplanNeu() },
             zahl("auswertung_abstand", "Tagesauswertung", "Abstand", "Alle wie viele Stunden die Auswertung läuft.", 1, 12, "Stunden", { e.auswertungAbstand }) { e.auswertungAbstand = it; zeitplanNeu() },

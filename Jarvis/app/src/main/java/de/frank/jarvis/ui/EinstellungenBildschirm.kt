@@ -259,6 +259,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
                 Text("Was Jarvis in der installierten Version kann, knapp nach Bereichen. Jarvis liest sie nur bei Bedarf (auch in ChatGPT und ohne GitHub), nicht bei jeder Antwort, und pflegt sie nach jedem Update selbst.", color = f.textSchwach, fontSize = 13.sp)
                 Knopf("Funktionsübersicht ansehen und bearbeiten", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) { FunktionenAnsicht.offen = true }
             }
+            Bereich("Langzeitgedächtnis (Cortex)") { CortexEinstellungen(e) }
         }
 
         if (reiter == "stimme" && !claudeReiter) {

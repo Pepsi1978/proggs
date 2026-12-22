@@ -55,6 +55,10 @@ Elfte Aufgabe: Bestätigungsdialoge auf Franks Rechnern (Klasse RechnerDialoge):
 die Geräte bekommen ihn als {"signal": "rechnerdialoge"} und bieten die Fernwartung zu genau diesem Rechner an. Nur Dialoge, die
 während eines Auftrags von Handy oder Tablet auf diesem Rechner aufgehen; was Frank am Rechner selbst öffnet, bleibt still.
 
+Zwölfte Aufgabe: das Langzeitgedächtnis Cortex (Klasse Cortex). Cortex läuft auf demselben Server, aber nur im VPN. Der Relay reicht
+genau vier Aufrufe durch (/j/<Geheimnis>/cortex/suche, merken, stand, warm), mit einem eigenen Schlüssel, der in Cortex sonst nichts
+darf. So braucht kein Jarvis-Gerät das VPN, und der Weg vom Relay zu Cortex kostet unter einer Millisekunde.
+
 Neunte Aufgabe: die gemeinsame Ablage aller Jarvis-Versionen (Klasse AblageAbgleich). Einträge, Prompts und ihre Reihenfolge liegen als
 Dokumente mit fortlaufendem Stand in /data/ablage/ablage.db, Dateien und Texte nach ihrem SHA-256 unter /data/ablage/blobs. Jede Version
 meldet sich mit dem Geheimnis ihrer MCP-Adresse (/j/<Geheimnis>/ablage/...) und ihrem Namen („Jarvis Handy“, „Jarvis Mac OS“, „Jarvis Windows“).
@@ -76,7 +80,7 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-from aiohttp import WSMsgType, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, TCPConnector, WSMsgType, web
 
 # Zwei Rollen (Befund Token im APK): Der bisherige Geraete-Token gilt fuer die PC-Bruecken (/pc/*) und fuer /geraet/signal
 # (apk-update, Cloud-Bau). Das Handy bekommt einen eigenen Token (JARVIS_HANDY_TOKEN) fuer seine /geraet/*-Routen.
@@ -3306,6 +3310,47 @@ class AblageAbgleich:
         _im_hintergrund(lauf())
 
 
+class Cortex:
+    """Franks Langzeitgedächtnis für alle Jarvis-Versionen. Die Adresse in Cortex ist fest, nie aus der Anfrage."""
+    WEGE = {"suche": ("POST", "/kontext", 12), "merken": ("POST", "/kontext/merken", 30), "stand": ("GET", "/kontext/stand", 10), "warm": ("POST", "/kontext/warm", 5)}
+
+    def __init__(self, relay):
+        self.relay = relay
+        self.basis = os.environ.get("CORTEX_ADRESSE", "http://sb-brain-api:8000").rstrip("/")
+        self.schluessel = os.environ.get("CORTEX_SCHLUESSEL", "").strip()
+        self.sitzung = None
+
+    async def start(self, _: web.Application) -> None:
+        self.sitzung = ClientSession(connector=TCPConnector(limit=20, keepalive_timeout=60), headers={"Authorization": f"Bearer {self.schluessel}"})
+
+    async def ende(self, _: web.Application) -> None:
+        if self.sitzung:
+            await self.sitzung.close()
+
+    async def rufe(self, request: web.Request) -> web.Response:
+        if not self.relay.passt(request.match_info["geheimnis"]):
+            return web.Response(status=404, text="Not found")
+        weg = self.WEGE.get(request.match_info["weg"])
+        if weg is None or weg[0] != request.method:
+            return web.Response(status=404, text="Not found")
+        if not self.schluessel:
+            return web.json_response({"ok": False, "fehler": "Cortex ist im Relay nicht eingerichtet"}, status=503)
+        methode, pfad, grenze = weg
+        rumpf = await request.read() if methode == "POST" else None
+        for versuch in (1, 2):
+            try:
+                async with self.sitzung.request(methode, self.basis + pfad, data=rumpf or None, headers={"Content-Type": "application/json"},
+                                                timeout=ClientTimeout(total=grenze, connect=2)) as antwort:
+                    return web.Response(body=await antwort.read(), status=antwort.status, content_type="application/json")
+            except asyncio.TimeoutError:
+                return web.json_response({"ok": False, "fehler": "Cortex antwortet nicht rechtzeitig"}, status=504)
+            except ClientError as fehler:
+                # Eine gerade geschlossene Leerlauf-Verbindung: einmal neu. Merken nie doppelt, Cortex erkennt denselben Text aber ohnehin.
+                if versuch == 2 or pfad == "/kontext/merken":
+                    log.warning("Cortex nicht erreichbar: %s", type(fehler).__name__)
+                    return web.json_response({"ok": False, "fehler": "Cortex ist nicht erreichbar"}, status=502)
+
+
 async def gesund(_: web.Request) -> web.Response:
     return web.Response(text="ok")
 
@@ -3467,6 +3512,10 @@ def app() -> web.Application:
     anwendung.router.add_get("/geraet/dialoge", dialoge.holen)
     anwendung.router.add_post("/switchbot/hook/{geheim}", switchbot.webhook)
     anwendung.router.add_get("/geraet/switchbot-hook", switchbot.hook_adresse)
+    cortex = Cortex(relay)
+    anwendung.on_startup.append(cortex.start)
+    anwendung.on_cleanup.append(cortex.ende)
+    anwendung.router.add_route("*", "/j/{geheimnis}/cortex/{weg}", cortex.rufe)
     anwendung.router.add_route("*", "/j/{geheimnis}/mcp", relay.mcp)
     anwendung.router.add_get("/gesund", gesund)
     anwendung.router.add_route("*", "/{rest:.*}", unbekannt)

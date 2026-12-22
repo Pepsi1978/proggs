@@ -235,6 +235,10 @@ class JarvisAgent(context: Context) {
         val worte = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.FranksWorte]
         // Löschen per Sprache nur nach Franks Ja: Jede Nachricht von Frank ist ein eigener Lauf; sein Ja in der nächsten Nachricht bestätigt. Hintergrundläufe löschen nie.
         val loeschWeg = if (lernen) de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Gespraech(Any(), gespraechId, worte?.aktuell ?: auftrag) else de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Hintergrund
+        // Langzeitgedächtnis (Cortex): sofort nebenher suchen, abgeholt wird erst nach dem Gesamtbild. Die Tagesauswertung sucht nicht, ihr Auftrag ist ein Datenblatt.
+        val langzeitSuche = if (einstellungen.cortexAn && (if (rolle != null) einstellungen.cortexAgenten else lernen)) HINTERGRUND.async {
+            de.frank.jarvis.gedaechtnis.Cortex.zurFrage(app, worte?.aktuell ?: auftrag, worte?.vorher ?: verlauf.lastOrNull { it.role == "user" }?.text)
+        } else null
         val wahl = if (lernen && rolle == null) runCatching {
             withContext(Dispatchers.IO) { de.frank.jarvis.gedaechtnis.KontextWahl.waehle(app, worte?.aktuell ?: auftrag, worte?.vorher ?: verlauf.lastOrNull { it.role == "user" }?.text, gespraechId) }
         }.onFailure { if (it is CancellationException) throw it; Logbuch.fehler("Kontextwahl", it) }.getOrNull() else null
@@ -266,9 +270,12 @@ class JarvisAgent(context: Context) {
         // sonst wartet Frank bei jeder Frage bis zu 2,5 Sekunden, bevor das Denk-Modell überhaupt anfängt.
         // wartenMs = 0: Die schnellen Bereiche frischen im Hintergrund für die nächste Frage auf, ohne dass diese Frage wartet;
         // nur beim allerersten Start (Bereiche fehlen ganz) wird kurz gewartet. Abbruch wird nie verschluckt.
-        val gesamtbild = if (gezielt != null) gezielt else if (schnell) try { withContext(Dispatchers.IO) { de.frank.jarvis.gedaechtnis.Lagebild.kontext(app, wartenMs = 0L, trenner = de.frank.jarvis.auth.CACHE_TRENNER) + Programmierregeln.alsKontext(app) } }
+        val bild = if (gezielt != null) gezielt else if (schnell) try { withContext(Dispatchers.IO) { de.frank.jarvis.gedaechtnis.Lagebild.kontext(app, wartenMs = 0L, trenner = de.frank.jarvis.auth.CACHE_TRENNER) + Programmierregeln.alsKontext(app) } }
             catch (e: CancellationException) { throw e } catch (e: Exception) { Logbuch.fehler("Gesamtbild", e); gesamtbildMitZeitlimit() }
             else if (lernen || rolle != null) gesamtbildMitZeitlimit() else withContext(Dispatchers.IO) { merkKontextOhneSymbiose(app) }
+        // Hinten angehängt, also hinter dem Zwischenspeicher-Trenner: Der gleichbleibende Anfang bleibt bei jeder Frage derselbe.
+        val langzeit = try { langzeitSuche?.await() } catch (e: CancellationException) { langzeitSuche?.cancel(); throw e }
+        val gesamtbild = bild + de.frank.jarvis.gedaechtnis.Cortex.alsKontext(langzeit)
         // Die Anweisung einmal bauen statt bei jedem Schritt: Sie ist groß und ändert sich während einer Antwort nicht.
         // Nur im Gespräch mit Frank: Agenten, Tagesauswertung und Helfer bekommen nie eine Darstellungs-Anleitung.
         val anweisungText = anweisung(faehigkeiten, rolle, gesamtbild)
@@ -280,7 +287,7 @@ class JarvisAgent(context: Context) {
             gesamtbild.startsWith("GESAMTBILD NICHT VERFÜGBAR") -> listOf("nur Gemerktes (Gesamtbild nicht verfügbar)")
             wahl == null || (gezielt == null && !wahl.voll) -> if (lernen || rolle != null || schnell) listOf("gesamtes Live-Gedächtnis") else listOf("Gemerktes")
             else -> wahl.titel()
-        }
+        } + listOfNotNull(langzeit?.treffer?.size?.takeIf { it > 0 }?.let { "Langzeitgedächtnis ($it)" })
         val zaehler = currentCoroutineContext()[de.frank.jarvis.auth.TokenZaehler]
         val messen = currentCoroutineContext()[Antwortkette.Marke] != null
         if (messen) Antwortkette.punkt("Kontext")

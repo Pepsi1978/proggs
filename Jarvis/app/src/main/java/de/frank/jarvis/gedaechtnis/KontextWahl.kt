@@ -362,7 +362,7 @@ object KontextWahl {
         return aus
     }
 
-    private val KERN_NAMEN = setOf("gemerkt", "gemerktes", "regeln", "franks regeln", "regel", "stil", "antwort-stil", "franks antwort-stil", "entscheidungen", "franks entscheidungen", "franks ziele", "kern")
+    private val KERN_NAMEN = setOf("gemerkt", "gemerktes", "regeln", "franks regeln", "regel", "stil", "antwort-stil", "franks antwort-stil", "entscheidungen", "franks entscheidungen", "franks ziele", "kern", "cortex", "langzeitgedächtnis", "langzeitgedaechtnis")
 
     /** Die gültigen Kennungen in [kennungen], klein geschrieben. */
     fun gueltige(kennungen: Collection<String>): Set<String> = kennungen.map { it.trim().lowercase(Locale.GERMAN) }.filterTo(LinkedHashSet()) { gueltig(it) }
