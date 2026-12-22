@@ -2,7 +2,8 @@
 """Session-Flaschenhals: misst einen abgeschlossenen Claude-Code-Verlauf (JSONL).
 
 Aufruf:  python analyse.py <sitzung.jsonl | sitzungs-id | --letzte | --letzte=N> [--json] [--top N] [--nur-profil]
-Ohne Pfad nimmt --letzte die juengste abgeschlossene Sitzung (>= 15 min unveraendert).
+Ohne Pfad nimmt --letzte die juengste abgeschlossene Arbeitssitzung (>= 15 min unveraendert, >= 5 Werkzeugaufrufe,
+keine Konsolidierung). Eine einzelne Sitzungs-ID wird immer ausgewertet.
 Gesucht wird in allen Geschwister-Profilen des aktiven Profils (minimal, standard, strict), denn
 massnahmen.json gilt fuer alle drei; --nur-profil beschraenkt auf das aktive Profil.
 Subagenten-Verlaeufe (<id>/subagents/*.jsonl): ihre Aufrufe und Fehler zaehlen bei Fehlern und
@@ -142,10 +143,17 @@ LESE_WERKZEUGE = {"Read", "Grep", "Glob", "NotebookRead", "WebFetch", "WebSearch
 # Nur Befehle, deren Ausgabe Dateiinhalt ist; ls/find bleiben Arbeit (M35 misst ein haengendes ls -t).
 # ls zählt als Lesen, nur ls -t (M35, hing am Mac) bleibt Arbeit: Sonst machte ein angehängtes "ls … | head" ein grep im
 # Quelltext zum Treffer (Server 19.11.2026, M27: grep in jarvis-install.sh fand den Meldungstext).
-LESE_BEFEHL = re.compile(r"(cat|bat|grep|egrep|rg|head|tail|less|more|wc|nl|awk|sed\s+-n|ls(?!\s+-\w*t)|"
-                         r"get-content|gc|select-string|sls|type|"
-                         r"git\s+(-C\s+\S+\s+)?(grep|log|show|diff|blame))\b", re.I)
-NEBENBEFEHL = re.compile(r"(cd|set-location|sl|echo|printf|write-host|write-output|true|export)\b", re.I)
+# cut, sort, git status u. ä. seit 22.12.2026: "grep … | cut -c1-170" im Quelltext von minute.py zählte sonst als Fehler (M37, M41, M54).
+LESE_BEFEHL = re.compile(r"(cat|bat|grep|egrep|rg|head|tail|less|more|wc|nl|awk|cut|sort|uniq|tr|column|jq|diff|stat|file|tree|"
+                         r"sed\s+-n|ls(?!\s+-\w*t)|get-content|gc|select-string|sls|type|"
+                         r"git\s+(-C\s+\S+\s+)?(grep|log|show|diff|blame|status|ls-files|check-ignore|rev-parse|cat-file))\b", re.I)
+# Zählt weder als Lesen noch als Arbeit: Ausgabe, Ordnerwechsel, reine Zuweisungen, Formatierung in PowerShell-Pipes.
+NEBENBEFEHL = re.compile(r"(cd|set-location|sl|echo|printf|write-host|write-output|true|export|select-object|where-object|"
+                         r"sort-object|measure-object|format-\w+|out-string)\b|[A-Za-z_]\w*=\S*$|\$\w+\s*=\s*\"\"$", re.I)
+# Die Maßnahmenliste und die eigene --json-Ausgabe enthalten jede Fehlermeldung wörtlich: Wer sie ausgibt, hat den Fehler nicht.
+EIGENE_DATEN = re.compile(r"massnahmen(\.json|_treffer)")
+MIN_AUFRUFE = 5      # darunter keine Arbeitssitzung (22.12.2026: 29 der 40 jüngsten waren „Antworte nur mit: ok“)
+KONSOLIDIERUNG = '"role":"user","content":"Auftrag vom Flaschenhals-Konsolidierer'
 LANG_S = 60          # Werkzeuglauf ab hier = Kandidat fuer Wartezeit
 MODELL_LANG_S = 120  # Modellpause ab hier = Kandidat (z. B. Advisor, langes Denken)
 
@@ -182,13 +190,38 @@ def finde_datei(arg):
     return abgeschlossene(1)[0]
 
 
+def arbeitssitzung(pfad):
+    """Mindestens MIN_AUFRUFE Werkzeugaufrufe und keine Konsolidierung: Die liest alle Fehlermeldungen und löst sie zur Probe aus."""
+    n = 0
+    with open(pfad, encoding="utf-8", errors="replace") as f:
+        for l in f:
+            if KONSOLIDIERUNG in l:
+                return False
+            n += l.count('"type":"tool_use"')
+            if n >= MIN_AUFRUFE:
+                return True
+    return False
+
+
+UEBERSPRUNGEN = 0
+
+
 def abgeschlossene(n):
-    """Die n juengsten abgeschlossenen Hauptsitzungen (>= 15 min unveraendert, > 20 kB)."""
+    """Die n juengsten abgeschlossenen Arbeitssitzungen (>= 15 min unveraendert, > 20 kB)."""
+    global UEBERSPRUNGEN
     jetzt = time.time()
     kand = [p for p in alle_verlaeufe() if jetzt - os.path.getmtime(p) > 900 and os.path.getsize(p) > 20000]
-    if not kand:
-        sys.exit("Keine abgeschlossene Sitzung gefunden (alle < 15 min alt oder zu klein).")
-    return sorted(kand, key=os.path.getmtime, reverse=True)[:n]
+    erg = []
+    for p in sorted(kand, key=os.path.getmtime, reverse=True):
+        if len(erg) == n:
+            break
+        if arbeitssitzung(p):
+            erg.append(p)
+        else:
+            UEBERSPRUNGEN += 1
+    if not erg:
+        sys.exit("Keine abgeschlossene Arbeitssitzung gefunden (alle < 15 min alt, leer oder Konsolidierung).")
+    return erg
 
 
 def befehlsklasse(name, eingabe):
@@ -452,9 +485,14 @@ def analysiere(pfad):
         wz = mn.get("werkzeug")
         wz = set(wz) if isinstance(wz, list) else set(wz.split("|")) if wz else None  # "Bash|PowerShell" = beide
 
+        # An einen bestimmten Aufruf gebundene Massnahmen (M71: git pull) bleiben auch neben einem Zugriff auf die Liste messbar.
+        eng = bool(ar and ar.pattern != "." and (mn.get("fehler_am_aufruf") or mn.get("auch_ohne_fehlerstatus")))
+
         def im_werkzeug(a):
             # werkzeug-Filter gilt immer; Lese-/Suchaufrufe zaehlen nie (Treffer im Quelltext), ausser die Massnahme
             # betrifft den Suchbefehl selbst (auch_lesebefehle, z. B. M36: grep --include=*.kt in zsh)
+            if not eng and EIGENE_DATEN.search(str(a["eingabe"].get("command") or "")):
+                return False
             return (mn.get("auch_lesebefehle") or not nur_lesen(a)) and (not wz or a["name"] in wz)
 
         def passt(a):
@@ -549,13 +587,14 @@ def vergleich(berichte, top):
     profile = Counter(r["profil"] for r in berichte)
     z = [f"# Vergleich der {n} jüngsten abgeschlossenen Sitzungen "
          f"(Profile: {', '.join(f'{p} {k}' for p, k in profile.most_common())}; gelesen: "
-         f"{', '.join(os.path.basename(p) for p in PROFILORDNER)})"]
-    for r in berichte[:top + 4]:
+         f"{', '.join(os.path.basename(p) for p in PROFILORDNER)}"
+         + (f"; {UEBERSPRUNGEN} ohne Arbeit oder Konsolidierung übersprungen" if UEBERSPRUNGEN else "") + ")"]
+    for r in berichte[:5]:
         z.append(f"- {os.path.basename(r['datei'])[:8]}  {m(r['gesamt_s'])}  W {m(r['werkzeug_s'])} · "
                  f"M {m(r['modell_s'])} · F {m(r['mensch_s'])}  {r['aufrufe']} Aufr., "
                  f"{len(r['fehler'])} Fehler  | {r['auftrag'][:60]}")
-    if n > top + 4:
-        z.append(f"  … {n - top - 4} ältere Sitzungen nur in der Auswertung unten")
+    if n > 5:
+        z.append(f"  … {n - 5} ältere Sitzungen nur in der Auswertung unten")
     def wiederkehrend(schl):
         sitz, summe = Counter(), Counter()
         for r in berichte:
@@ -576,6 +615,16 @@ def vergleich(berichte, top):
         w = wiederkehrend(schl)
         z.append(f"\n## {titel}")
         z.extend(fmt(*e) for e in w[:top]) if w else z.append("- keine")
+    # Sperren unserer Hooks: 17 von 21 (12.12.2026) und 4 von 4 (22.12.2026) waren Fehlalarme, jeder kostet eine Neuausgabe.
+    sperren = Counter()
+    mit_sperre = 0
+    for r in berichte:
+        grund = [re.sub(r"^\w+:\w+ hook error:\s*", "", f["fehler"])[:60] for f in r["fehler_befehle"] if "hook error" in f["fehler"][:60]]
+        sperren.update(grund)
+        mit_sperre += bool(grund)
+    if sperren:
+        z.append(f"\n## Hook-Sperren: {sum(sperren.values())} in {mit_sperre} Sitzungen (Befehle in --json; Fehlalarm → Hook schärfen)")
+        z.extend(f"- {k}×  {g}" for g, k in sperren.most_common(top))
     z.append("\n## Wirkung der Maßnahmen (Sitzungen mit Treffer / Fehler / Aufrufe)")
     if BERLIN is None and PLATTFORM != "windows":  # Windows-PC laeuft ohnehin in Berliner Zeit
         z.append("- (Hinweis: zoneinfo/tzdata fehlt, Stichtage als Ortszeit gelesen)")
