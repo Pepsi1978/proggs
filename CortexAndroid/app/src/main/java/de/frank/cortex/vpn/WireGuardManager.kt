@@ -119,9 +119,16 @@ object WireGuardManager {
         val cm = de.frank.cortex.CortexApp.appContext
             .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
             ?: return false
-        @Suppress("DEPRECATION")
-        val vpnActive = cm.allNetworks.any {
-            cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+        // Die Prüfung ist nur eine Optimierung und läuft bei jedem App-Start: Ein Fehler des
+        // Systemdienstes darf Cortex nie beenden, dann wird normal der eigene Tunnel aufgebaut.
+        val vpnActive = try {
+            @Suppress("DEPRECATION")
+            cm.allNetworks.any {
+                cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+            }
+        } catch (e: Exception) {   // no-cancellation-rethrow (kein suspend im try)
+            CortexLog.warn("WireGuard", "connect", "Prüfung auf vorhandenes VPN fehlgeschlagen: ${e.message}")
+            false
         }
         if (!vpnActive) return false
         val host = SettingsStore.serverHost.trim().ifBlank { "10.8.0.1" }

@@ -15,6 +15,7 @@
     {"versionCode": 129, "versionName": "0.10.24", "stand": "03.11.2026, 16:39 Uhr", "notiz": "Der Automatikmodus schaltet früher um: abends schon bei Sonnenuntergang in den Dunkelmodus und morgens schon mit Beginn der Morgendämmerung in den Hellmodus."},
     {"versionCode": 130, "versionName": "0.10.25", "stand": "18.11.2026, 08:45 Uhr", "notiz": "Die OpenAI-Modellwahl bietet jetzt die neuen Modelle GPT-6.2 Sol und GPT-6.2 Astra statt GPT-6.1 Sol und GPT-6 Astra; gespeicherte Auswahlen wechseln automatisch mit."},
     {"versionCode": 131, "versionName": "0.10.26", "stand": "16.12.2026, 16:22 Uhr", "notiz": "Cortex nutzt jetzt GPT-6.3 Astra und Gemini 3.8 Flash; ältere Astra- und Flash-Auswahlen ziehen automatisch mit."},
-    {"versionCode": 132, "versionName": "0.10.27", "stand": "16.12.2026, 16:43 Uhr", "notiz": "Die Agentenmodelle bleiben bei der Auswahl des Cortex-Servers; Textverbesserung und Titel laufen direkt über Gemini 3.8 Flash."}
+    {"versionCode": 132, "versionName": "0.10.27", "stand": "16.12.2026, 16:43 Uhr", "notiz": "Die Agentenmodelle bleiben bei der Auswahl des Cortex-Servers; Textverbesserung und Titel laufen direkt über Gemini 3.8 Flash."},
+    {"versionCode": 133, "versionName": "0.10.28", "stand": "23.12.2026, 00:19 Uhr", "notiz": "Cortex stürzt beim Öffnen nicht mehr ab; die fehlende Netzwerkstatus-Berechtigung für die VPN-Prüfung ist ergänzt und die Prüfung abgesichert."}
 ]
 }
