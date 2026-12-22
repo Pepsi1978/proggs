@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Android-Rückfrage und Ansage der Fernwartungsfrage; die Rückfrage erscheint nur am Handy und Tablet",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-22T18:54:07+01:00",
- "versuch": 1
+ "zeit": "2026-12-22T19:23:40+01:00"
 }
