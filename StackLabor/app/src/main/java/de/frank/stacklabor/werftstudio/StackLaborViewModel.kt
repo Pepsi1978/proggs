@@ -232,8 +232,9 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             is StackLaborEvent.DeactivateAllMedicines -> if (mutableState.value.dayMode) {
+                // Vor der Prüfung auf Tageswechsel: Ein älteres Rückgängig darf diese Leiste nie auslösen.
+                undoAction = null
                 if (!pruefeTageswechsel()) launchAction {
-                    undoAction = null
                     val removed = container.tagesLog.entferneAlle(today.value, event.stackId)
                     if (removed.isNotEmpty()) undoAction = { container.tagesLog.stelleWiederHer(removed) }
                 }
@@ -365,8 +366,8 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
     private fun observeDay() {
         viewModelScope.launch {
             today.collectLatest { date ->
-                mutableState.update { it.copy(dayLabel = date.format(DAY_LABEL), dayTicks = emptySet()) }
-                container.tagesLog.beobachteHaken(date).collect { ticks -> mutableState.update { it.copy(dayTicks = ticks) } }
+                mutableState.update { it.copy(dayLabel = date.format(DAY_LABEL), dayTicks = emptySet(), dayUntouched = true) }
+                container.tagesLog.beobachteHaken(date).collect { ticks -> mutableState.update { it.copy(dayTicks = ticks.orEmpty(), dayUntouched = ticks == null) } }
             }
         }
         viewModelScope.launch {

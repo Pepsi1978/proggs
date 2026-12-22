@@ -190,7 +190,7 @@ fun HomeScreen(state: StackLaborUiState, animationsEnabled: Boolean, callbacks: 
                 Text(
                     when {
                         !state.dayMode -> "Alle Stacks zusammen prüfen"
-                        state.dayTicks.isEmpty() -> "Noch nichts angehakt: Standard gilt"
+                        state.dayUntouched -> "Noch nichts angehakt: Standard gilt"
                         else -> "Heute genommen: ${state.dayTicks.size} Mittel"
                     },
                     Modifier.weight(1f),
@@ -343,7 +343,7 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
     val planned = if (dayMode) state.medicines.filter { it.active }.mapTo(hashSetOf()) { it.id } else null
     val filtered = shown.filter { it.name.contains(state.searchQuery, ignoreCase = true) }
     // Nur Mittel dieses Stacks zählen: Während eines Stackwechsels kann state noch den alten zeigen.
-    val anyActive = state.selectedStackId == stackId && shown.any { it.active }
+    val anyActive = state.selectedStackId == stackId && (shown.any { it.active } || dayMode && state.dayTicks.any { it.first == stackId })
     var uncheckUndoVisible by remember(stackId, dayMode) { mutableStateOf(false) }
     val deleteCandidate = deleteCandidateId?.let { id -> state.medicines.firstOrNull { it.id == id } }
     WerftScreen {
@@ -366,7 +366,7 @@ fun StackDetailScreen(stackId: String, state: StackLaborUiState, animationsEnabl
                     StackLockButton(state.stackLocked) { callbacks.onEvent(StackLaborEvent.ToggleStackLock(stackId)) }
                 },
             )
-            if (dayMode) DayStrip(state.dayLabel, shown.count { it.active }, shown.size, state.dayTicks.isEmpty()) { callbacks.onNavigate(StackLaborRoute.DayLog) }
+            if (dayMode) DayStrip(state.dayLabel, shown.count { it.active }, shown.size, state.dayUntouched) { callbacks.onNavigate(StackLaborRoute.DayLog) }
             else TargetStrip(state) { callbacks.onNavigate(StackLaborRoute.StackGoals(stackId, Origin.StackDetail)) }
             ToolsRow(state, searchOpen, { searchOpen = !searchOpen }, callbacks)
             AnimatedVisibility(searchOpen) {
@@ -699,10 +699,19 @@ private fun MedicineList(
         state = listState,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 80.dp),
     ) {
-        if (filtered.isEmpty()) {
+        if (filtered.isEmpty() && planned != null) {
+            item {
+                Text(
+                    "Nichts gefunden",
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    color = StackLaborTheme.colors.textMuted,
+                )
+            }
+        } else if (filtered.isEmpty()) {
             item {
                 de.frank.stacklabor.werftstudio.ui.components.EmptyState("Nichts gefunden", "Neu anlegen") {
-                    if (locked && planned == null) callbacks.onEvent(StackLaborEvent.ReportStackLocked)
+                    if (locked) callbacks.onEvent(StackLaborEvent.ReportStackLocked)
                     else callbacks.onNavigate(StackLaborRoute.MedicineEdit(null, stackId, Origin.StackDetail))
                 }
             }

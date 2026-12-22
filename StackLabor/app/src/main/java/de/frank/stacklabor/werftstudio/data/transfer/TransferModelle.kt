@@ -22,6 +22,22 @@ data class TransferDokument(
     val konkurrenzen: List<KonkurrenzTransfer> = emptyList(),
     val antworten: List<AntwortTransfer> = emptyList(),
     val sortieransichten: List<SortieransichtTransfer> = emptyList(),
+    /** Einnahme-Protokoll; fehlt in älteren Sicherungen. */
+    val tagesplaene: List<TagesplanTransfer> = emptyList(),
+    val tageshaken: List<TageshakenTransfer> = emptyList(),
+)
+
+@Serializable
+data class TagesplanTransfer(val datum: String, val inhalt: String)
+
+@Serializable
+data class TageshakenTransfer(
+    val datum: String,
+    @SerialName("stack_id") val stackId: String,
+    @SerialName("mittel_id") val mittelId: String,
+    val variante: String,
+    @SerialName("angehakt_um") val angehaktUm: Long,
+    val inhalt: String,
 )
 
 @Serializable

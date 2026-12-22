@@ -181,6 +181,8 @@ data class StackLaborUiState(
     val dayLabel: String = "",
     /** Heute angehakt, als Paare aus Stack und Mittel. */
     val dayTicks: Set<Pair<String, String>> = emptySet(),
+    /** Heute ist nichts erfasst: Es gilt der Standard. */
+    val dayUntouched: Boolean = true,
     val dayLogs: List<DayLogUi> = emptyList(),
     val appearance: Appearance = Appearance.Auto,
     val reducedMotion: Boolean = false,

@@ -33,9 +33,11 @@ internal object ProtokollText {
     fun tage(tage: List<TagesProtokoll>, heute: LocalDate, kurz: Boolean): String = buildString {
         var standard: TagesProtokoll? = null
         tage.sortedByDescending { it.datum }.forEach { p ->
-            append("- ").append(kopf(p, heute)).append(": ")
+            // Kurzform fürs Live-Gedächtnis mit „•“: Zeilen mit „- “ gälten dort bei jedem Haken als neuer Eintrag.
+            append(if (kurz) "• " else "- ").append(kopf(p, heute)).append(": ")
             val vorher = standard
             when {
+                p.selbst && p.genommen.isEmpty() -> append("SELBST ERFASST, nichts genommen")
                 p.selbst -> {
                     append("SELBST ERFASST, ").append(p.genommen.size).append(" genommen")
                     if (p.datum == heute) append(" (bisher, der Tag läuft noch)")

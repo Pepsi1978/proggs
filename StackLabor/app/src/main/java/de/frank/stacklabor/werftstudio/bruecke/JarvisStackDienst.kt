@@ -178,10 +178,10 @@ class JarvisStackDienst(
         val tag = lies("datum")
         val mittel = a.str("mittel")
         val beginn = log.beginn() ?: return fehler("Das Einnahme-Protokoll ist noch leer: In Stack-Labor gibt es noch keine aktiven Mittel.")
-        val bis = tag ?: lies("bis") ?: heute
+        val bis = tag ?: minOf(lies("bis") ?: heute, heute)
         val von = tag ?: lies("von") ?: if (mittel != null) bis.minusDays(365) else bis.minusDays(6)
-        if (von.isAfter(bis)) return fehler("Der Zeitraum ist verdreht: von $von bis $bis.")
         if (von.isAfter(heute)) return fehler("$von liegt in der Zukunft; das Protokoll reicht bis heute ($heute).")
+        if (von.isAfter(bis)) return fehler("Der Zeitraum ist verdreht: von $von bis $bis.")
         if (bis.isBefore(beginn)) return fehler("Für diese Zeit gibt es kein Einnahme-Protokoll. Es beginnt am $beginn.")
         val grenze = if (mittel != null) 1100L else 62L
         val ab = maxOf(von, bis.minusDays(grenze))
@@ -216,18 +216,30 @@ class JarvisStackDienst(
     private suspend fun einnahme(a: JSONObject): JSONObject {
         val log = tagesLog ?: return fehler("Das Einnahme-Protokoll ist nicht verfügbar.")
         val genommen = a.optBoolean("genommen", true)
+        if (a.optBoolean("gar_nichts", false)) {
+            log.sicherePlan()
+            log.setzeNichtsGenommen(log.heute(), dosisVariante())
+            val tag = log.lies(log.heute(), log.heute()).firstOrNull()
+            if (tag == null || !tag.selbst || tag.genommen.isNotEmpty()) return fehler("Stack-Labor hat die Änderung nicht übernommen; bitte in der App prüfen.")
+            return ok("Gespeichert und nachgelesen: Für heute (${log.heute()}) ist eingetragen, dass Frank gar nichts genommen hat.")
+        }
         val b = bestand()
         val stack = a.str("stack")?.let { when (val r = findeStack(it, b)) { is Gefunden -> r.wert; is Antwort -> return r.json } }
         val namen = a.optJSONArray("mittel")?.let { l -> (0 until l.length()).map { l.optString(it).trim() }.filter { it.isNotEmpty() } } ?: listOfNotNull(a.str("mittel"))
         val auswahl = b.eintraege.filter { stack == null || it.stackId == stack.id }
         val ziele = linkedSetOf<Pair<String, String>>()
-        if (namen.isEmpty()) {
+        val heute = log.heute()
+        val angehakt = log.beobachteHaken(heute).first()
+        // Zurücknehmen lässt sich, was heute angehakt ist; an einem unberührten Tag das, was der Standard als genommen annähme.
+        fun zuruecknehmbar(e: StackEintrag) = angehakt?.contains(e.stackId to e.mittelId) ?: (e.aktiv && !e.istNachBedarf())
+        if (namen.isEmpty() && !genommen) {
+            if (stack == null) return fehler("Welches Mittel oder welcher Stack? Beides fehlt. Hat Frank heute gar nichts genommen, gar_nichts setzen.", rueckfrage = true)
+            auswahl.filter(::zuruecknehmbar).forEach { ziele += it.stackId to it.mittelId }
+        } else if (namen.isEmpty()) {
             if (stack == null) return fehler("Welches Mittel oder welcher Stack? Beides fehlt.", rueckfrage = true)
             auswahl.filter { it.aktiv && !it.istNachBedarf() }.forEach { ziele += it.stackId to it.mittelId }
             if (ziele.isEmpty()) return fehler("In ${stack.name} ist kein Mittel aktiv. Nenne die Mittel einzeln.", rueckfrage = true)
         }
-        val heute = log.heute()
-        val schonAngehakt = log.beobachteHaken(heute).first()
         namen.forEach { name ->
             val kandidaten = auswahl.map { it.mittelId }.distinct().mapNotNull { id -> b.mittel[id]?.let { Kandidat(it.id, it.name) } }
             val m = when (val r = Namensaufloesung.mittel(name, kandidaten)) {
@@ -237,24 +249,23 @@ class JarvisStackDienst(
             }
             val stellen = auswahl.filter { it.mittelId == m.id }
             val passend = when {
+                !genommen -> stellen.filter(::zuruecknehmbar)
                 stellen.size == 1 -> stellen
-                // Zurücknehmen trifft zuerst, was heute wirklich angehakt ist; an einem unberührten Tag alle geplanten Stellen.
-                !genommen -> stellen.filter { (it.stackId to it.mittelId) in schonAngehakt }.ifEmpty { stellen.filter { it.aktiv } }
                 else -> stellen.filter { it.aktiv }.ifEmpty { stellen }
             }
             if (passend.size > 1 && genommen) return fehler("${m.name} steht in mehreren Stacks: ${passend.joinToString(", ") { stackName(b, it.stackId) }}. Frage Frank, welcher gemeint ist, und gib stack mit an.", rueckfrage = true)
             passend.forEach { ziele += it.stackId to it.mittelId }
         }
-        if (ziele.isEmpty()) return ok("Nichts geändert: Davon ist heute nichts angehakt und nichts im Plan aktiv.")
+        if (ziele.isEmpty()) return ok("Nichts geändert: Davon gilt heute ohnehin nichts als genommen.")
         log.sicherePlan()
         log.setze(heute, ziele, genommen, dosisVariante())
         val tag = log.lies(heute, heute).firstOrNull() ?: return fehler("Nach dem Speichern nicht lesbar; bitte in der App prüfen.")
         val gelesen = tag.genommen.mapTo(hashSetOf()) { it.zeile.stackId to it.zeile.mittelId }
-        if (tag.selbst && ziele.any { (it in gelesen) != genommen }) return fehler("Stack-Labor hat die Änderung nicht vollständig übernommen; bitte in der App prüfen.")
+        if (!tag.selbst || ziele.any { (it in gelesen) != genommen }) return fehler("Stack-Labor hat die Änderung nicht vollständig übernommen; bitte in der App prüfen.")
         val was = ziele.joinToString(", ") { (s, m) -> (b.mittel[m]?.name ?: m) + " (" + stackName(b, s) + ")" }
         return ok(
             "Gespeichert und nachgelesen: heute ($heute) " + (if (genommen) "als genommen angehakt: " else "als nicht genommen eingetragen: ") + was + ".\n" +
-                (if (tag.selbst) "Für heute zählt damit nur das Angehakte.\n" else "Heute ist jetzt nichts mehr angehakt; damit gilt für heute wieder der Standard.\n") +
+                "Für heute zählt damit nur das Angehakte.\n" +
                 ProtokollText.tage(listOf(tag), heute, kurz = true),
         )
     }

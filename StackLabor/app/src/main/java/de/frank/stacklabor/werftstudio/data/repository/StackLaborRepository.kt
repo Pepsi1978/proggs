@@ -12,7 +12,13 @@ import de.frank.stacklabor.werftstudio.data.local.entity.StackEintragDosisEntity
 import de.frank.stacklabor.werftstudio.data.local.entity.StackEintragEntity
 import de.frank.stacklabor.werftstudio.data.local.entity.StackSortieransichtEntity
 import de.frank.stacklabor.werftstudio.data.local.entity.StackZielEntity
+import de.frank.stacklabor.werftstudio.data.tageslog.TagesHakenEntity
+import de.frank.stacklabor.werftstudio.data.tageslog.TagesLog
+import de.frank.stacklabor.werftstudio.data.tageslog.TagesPlanEntity
 import de.frank.stacklabor.werftstudio.data.transfer.StackLaborJson
+import de.frank.stacklabor.werftstudio.data.transfer.TageshakenTransfer
+import de.frank.stacklabor.werftstudio.data.transfer.TagesplanTransfer
+import de.frank.stacklabor.werftstudio.data.transfer.TransferDokument
 import de.frank.stacklabor.werftstudio.domain.AmpelBerechnung
 import de.frank.stacklabor.werftstudio.domain.Pruefsumme
 import de.frank.stacklabor.werftstudio.domain.PruefsummenDosis
@@ -123,6 +129,7 @@ class RoomStackLaborRepository(
     private val zielDao = database.zielDao()
     private val bewertungDao = database.bewertungDao()
     private val bestandDao = database.bestandDao()
+    private val tagesLog = TagesLog(database)
 
     override fun beobachteMittel(): Flow<List<Mittel>> = katalogDao.beobachteAlle()
         .map { liste -> liste.map { it.toDomain() } }
@@ -239,6 +246,7 @@ class RoomStackLaborRepository(
                 .map { it.copy(partnerMittelId = behalteneMittelId) }
                 .distinct()
             if (partnerNeu.isNotEmpty()) stackDao.speichereAlternationsPartner(partnerNeu)
+            tagesLog.ersetzeMittel(alt = zuErsetzendeMittelId, neu = behalteneMittelId)
             katalogDao.loesche(quelle.mittel)
         }
     }
@@ -304,6 +312,7 @@ class RoomStackLaborRepository(
                 dosen = eintrag.dosen.map { it.copy(stackEintragId = id) },
             ))
             if (verschieben) {
+                tagesLog.verschiebeHaken(quellStackId, zielStackId, ziel.name, mittelId)
                 bewertungDao.loescheZellenFuerStackMittel(quellStackId, mittelId)
                 bewertungDao.loescheKonkurrenzenFuerStackMittel(quellStackId, mittelId)
             }
@@ -518,7 +527,19 @@ class RoomStackLaborRepository(
         }
 
     override suspend fun exportiere(): String = json.kodieren(
-        database.withTransaction { leseBestand() }.toTransfer(jetzt()),
+        database.withTransaction {
+            val (plaene, haken) = tagesLog.exportiere()
+            leseBestand().toTransfer(jetzt()).copy(
+                tagesplaene = plaene.map { TagesplanTransfer(it.datum, it.inhalt) },
+                tageshaken = haken.map { TageshakenTransfer(it.datum, it.stackId, it.mittelId, it.variante.name, it.angehaktUm, it.inhalt) },
+            )
+        },
+    )
+
+    /** Das Einnahme-Protokoll aus einer Sicherung; ältere Dateien enthalten keines, dann bleibt das vorhandene unberührt. */
+    private suspend fun uebernehmeTagesLog(dokument: TransferDokument) = tagesLog.uebernehme(
+        dokument.tagesplaene.map { TagesPlanEntity(it.datum, it.inhalt) },
+        dokument.tageshaken.map { TagesHakenEntity(it.datum, it.stackId, it.mittelId, DosisVariante.valueOf(it.variante), it.angehaktUm, it.inhalt) },
     )
 
     override suspend fun importiere(json: String, modus: ImportModus) {
@@ -535,6 +556,7 @@ class RoomStackLaborRepository(
                 }
                 ImportModus.DAZU -> schreibeBestand(vereinige(importBestand))
             }
+            uebernehmeTagesLog(dokument)
             begrenzeAlleHistorien()
         }
     }
@@ -545,6 +567,7 @@ class RoomStackLaborRepository(
         database.withTransaction {
             loescheGesamtenBestand()
             schreibeBestand(dokument.toBestand())
+            uebernehmeTagesLog(dokument)
             begrenzeAlleHistorien()
         }
     }
