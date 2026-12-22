@@ -1078,6 +1078,7 @@ public sealed class ModelRegistry
         {
             Model("k3.1-pro", "Kimi K3.1 Pro", MoonshotProviderId, "Moonshot AI"),
             Model("k3.1-pro-highspeed", "Kimi K3.1 Pro HighSpeed", MoonshotProviderId, "Moonshot AI"),
+            Model("k3.2-flash", "Kimi K3.2 Flash", MoonshotProviderId, "Moonshot AI"),
             Model("k3", "Kimi K3 (1M)", MoonshotProviderId, "Moonshot AI"),
             Model("k3-256k", "Kimi K3 256K", MoonshotProviderId, "Moonshot AI"),
             Model("kimi-for-coding", "Kimi for Coding (K2.8 Preview)", MoonshotProviderId, "Moonshot AI"),

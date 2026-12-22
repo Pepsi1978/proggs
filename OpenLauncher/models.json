@@ -149,6 +149,15 @@
         "IsUserDefined": false,
         "ProviderId": "kimi-code-plan-global",
         "ProviderName": "Moonshot AI",
+        "Slug": "k3.2-flash",
+        "DisplayName": "Kimi K3.2 Flash",
+        "IsHidden": false
+      },
+      {
+        "HasCustomDisplayName": false,
+        "IsUserDefined": false,
+        "ProviderId": "kimi-code-plan-global",
+        "ProviderName": "Moonshot AI",
         "Slug": "k3-256k",
         "DisplayName": "Kimi K3 256K",
         "IsHidden": false
@@ -185,6 +194,7 @@
     "KnownSyncedModelSlugs": [
       "k3.1-pro",
       "k3.1-pro-highspeed",
+      "k3.2-flash",
       "k3",
       "k3-256k",
       "kimi-for-coding",

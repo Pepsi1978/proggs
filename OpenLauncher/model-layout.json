@@ -138,6 +138,13 @@
         "Ausgeblendet": false
       },
       {
+        "Slug": "k3.2-flash",
+        "Name": "Kimi K3.2 Flash",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
         "Slug": "k3-256k",
         "Name": "Kimi K3 256K",
         "EigenerName": false,

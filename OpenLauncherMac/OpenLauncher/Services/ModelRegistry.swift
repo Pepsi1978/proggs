@@ -881,6 +881,7 @@ final class ModelRegistry {
             createGroup(moonshotGroupId, "Moonshot AI", moonshotProviderId, "Moonshot AI", [
                 model("k3.1-pro", "Kimi K3.1 Pro", moonshotProviderId, "Moonshot AI"),
                 model("k3.1-pro-highspeed", "Kimi K3.1 Pro HighSpeed", moonshotProviderId, "Moonshot AI"),
+                model("k3.2-flash", "Kimi K3.2 Flash", moonshotProviderId, "Moonshot AI"),
                 model("k3", "Kimi K3 (1M)", moonshotProviderId, "Moonshot AI"),
                 model("k3-256k", "Kimi K3 256K", moonshotProviderId, "Moonshot AI"),
                 model("kimi-for-coding", "Kimi for Coding (K2.8 Preview)", moonshotProviderId, "Moonshot AI"),
