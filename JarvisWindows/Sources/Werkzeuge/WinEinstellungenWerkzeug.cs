@@ -81,6 +81,26 @@ public static class WinEinstellungsKatalog
                     return null;
                 }),
                 new("lernen", "Jarvis' Kopf", "Lernen am PC", "Neue Angaben aus ruhenden PC-Gesprächen ins gemeinsame Gedächtnis.", "an | aus", () => AnAus(e.LernenAn), w => Schalte(w, b => e.LernenAn = b)),
+                new("cortex_an", "Langzeitgedächtnis", "Bei jeder Frage mitsuchen", "Bei jeder Frage nebenher in Franks Vektordatenbank Cortex (Second Brain) nach Passendem suchen.", "an | aus", () => AnAus(e.CortexAn), w => Schalte(w, b => e.CortexAn = b)),
+                new("cortex_technik", "Langzeitgedächtnis", "Programmierwissen einbeziehen", "Auch Programmier-Almanache und Best Practices aus Cortex.", "an | aus", () => AnAus(e.CortexTechnik), w => Schalte(w, b => e.CortexTechnik = b)),
+                new("cortex_strenge", "Langzeitgedächtnis", "Wie genau es passen muss", "streng = nur klare Treffer, grosszuegig = auch entfernt Verwandtes.", "streng | normal | grosszuegig", () => e.CortexStrenge, w =>
+                {
+                    foreach (var (wert, name) in Cortex.Strengen)
+                        if (string.Equals(w, wert, StringComparison.OrdinalIgnoreCase) || string.Equals(w, name, StringComparison.OrdinalIgnoreCase)) { e.CortexStrenge = wert; return null; }
+                    return "Erlaubt: streng, normal, grosszuegig";
+                }),
+                new("cortex_anzahl", "Langzeitgedächtnis", "Einträge je Frage", "So viele Einträge aus Cortex fließen höchstens ein.", "1–12", () => e.CortexAnzahl.ToString(), w =>
+                {
+                    if (!int.TryParse(w, out var n) || n is < 1 or > 12) return "Zahl 1–12";
+                    e.CortexAnzahl = n;
+                    return null;
+                }),
+                new("cortex_warten", "Langzeitgedächtnis", "Höchste Wartezeit", "So viele Millisekunden wartet eine Antwort höchstens auf die Suche in Cortex.", "300–5000", () => e.CortexWarten.ToString(), w =>
+                {
+                    if (!int.TryParse(w, out var n) || n is < 300 or > 5000) return "Zahl 300–5000 (Millisekunden)";
+                    e.CortexWarten = n;
+                    return null;
+                }),
                 new("vorlesen", "Stimme", "Antworten vorlesen", "Im Sprachgespräch die Antworten vorlesen.", "an | aus", () => AnAus(e.Vorlesen), w => Schalte(w, b => e.Vorlesen = b)),
                 new("vorlese_anbieter", "Stimme", "Vorlese-Anbieter", "Wer vorliest.", string.Join(" | ", VorleseAnbieter.AllCases.Select(a => a.RawValue)), () => v.Anbieter.RawValue, w =>
                 {

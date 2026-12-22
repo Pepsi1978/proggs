@@ -322,6 +322,8 @@ public sealed class JarvisAgent
             }
             jarvis.Text = "";
 
+            // Langzeitgedächtnis: nebenher suchen, während Werkzeuge und Live-Gedächtnis kommen.
+            var langzeitSuche = Cortex.ZurFrage(text, g.Nachrichten.LastOrDefault(n => n.Rolle == Rolle.Frank && n != frankNachricht)?.Text ?? "", ct);
             var mcpListe = McpKlient.Shared.Werkzeuge(ct: ct);
             if (g.Kontext.Length == 0) g.Kontext = await McpKlient.Shared.KontextFuerGespraech();
             // Ist die Liste nicht schon warm, wartet die Antwort höchstens kurz darauf: Ohne Handy antwortet Jarvis eben ohne seine Werkzeuge.
@@ -335,6 +337,9 @@ public sealed class JarvisAgent
                 .Where(w => w.Name != NadelSuche.WERKZEUG || NadelSuche.Lauf.Aktuell != null)
                 .ToList();
             var erlaubteNamen = alleWerkzeuge.Select(w => w.Name).ToHashSet();
+            // In Franks Nachricht statt in die Anweisung: So bleibt der Zwischenspeicher für Anweisung und Verlauf gültig. Vor die Frage, damit sie zuletzt steht.
+            var langzeit = await langzeitSuche;
+            if (langzeit.Length > 0) inhalt.Insert(inhalt.Count - 1, new JSONObjekt { ["type"] = "text", ["text"] = langzeit });
             var system = await SystemTeile(g, erlaubteNamen.Contains("suno_ausfuehren"));
             var (a, modell) = mitAstra ? ((ModellAnbieter)new OpenAIKlient(e.Zugang.Openai), ModellPflicht.Astra) : await AnbieterWahl();
             var effort = gesprochen ? e.SprachEffort : e.Effort;

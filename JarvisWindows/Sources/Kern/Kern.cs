@@ -579,6 +579,18 @@ public sealed class Einstellungen : Beobachtbar
 
     private bool _vollzugriff = Vorgaben.Wahr("vollzugriff", true);
     public bool Vollzugriff { get => _vollzugriff; set => Merke(ref _vollzugriff, value); }
+    // Langzeitgedächtnis (Cortex): dieselben Einstellungen wie am Handy (cortex_*).
+    private bool _cortexAn = Vorgaben.Wahr("cortexAn", true);
+    public bool CortexAn { get => _cortexAn; set => Merke(ref _cortexAn, value); }
+    private bool _cortexTechnik = Vorgaben.Wahr("cortexTechnik", false);
+    public bool CortexTechnik { get => _cortexTechnik; set => Merke(ref _cortexTechnik, value); }
+    private string _cortexStrenge = Vorgaben.Text("cortexStrenge") ?? "normal";
+    public string CortexStrenge { get => _cortexStrenge; set => Merke(ref _cortexStrenge, value); }
+    private int _cortexAnzahl = Math.Clamp(Vorgaben.Ganz("cortexAnzahl", 5), 1, 12);
+    public int CortexAnzahl { get => _cortexAnzahl; set => Merke(ref _cortexAnzahl, Math.Clamp(value, 1, 12)); }
+    /// <summary>So lange (ms) wartet eine Antwort höchstens auf die Suche.</summary>
+    private int _cortexWarten = Math.Clamp(Vorgaben.Ganz("cortexWarten", 1000), 300, 5000);
+    public int CortexWarten { get => _cortexWarten; set => Merke(ref _cortexWarten, Math.Clamp(value, 300, 5000)); }
     private bool _lernenAn = Vorgaben.Wahr("lernenAn", true);
     public bool LernenAn { get => _lernenAn; set => Merke(ref _lernenAn, value); }
     private string _zentraleReihenfolge = Vorgaben.Text("zentraleReihenfolge") ?? "";

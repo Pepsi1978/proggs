@@ -104,7 +104,24 @@ public sealed class EinstellungenAnsicht : UserControl
             Stepper(() => einst.SchrittLimit, v => einst.SchrittLimit = v, 0, 200, 10)),
         Zeile("Lernen am PC", "Ruht ein Gespräch 10 Minuten, gibt Jarvis neue dauerhafte Angaben von dir ins gemeinsame Gedächtnis.",
             new Schalter(() => einst.LernenAn, v => einst.LernenAn = v)),
+        Zeile("Langzeitgedächtnis (Cortex)", "Bei jeder Frage nebenher in deiner Vektordatenbank nach Passendem suchen.",
+            new Schalter(() => einst.CortexAn, v => einst.CortexAn = v)),
+        CortexStand(),
+        Rand(V(8, T("Wie genau muss es passen?", 14, FontWeights.SemiBold),
+            new StufenWahl(Cortex.Strengen, () => einst.CortexStrenge, v => einst.CortexStrenge = v)), o: 6, u: 6),
+        Zeile("Einträge je Frage", "So viele Einträge aus Cortex fließen höchstens in eine Antwort ein.", Stepper(() => einst.CortexAnzahl, v => einst.CortexAnzahl = v, 1, 12, 1)),
+        Zeile("Höchste Wartezeit (ms)", "Danach antwortet Jarvis ohne Langzeitgedächtnis.", Stepper(() => einst.CortexWarten, v => einst.CortexWarten = v, 500, 5000, 500)),
+        Zeile("Programmierwissen einbeziehen", "Auch Almanache und Best Practices aus Cortex.", new Schalter(() => einst.CortexTechnik, v => einst.CortexTechnik = v)),
         Zeile("Antwortdesign", "Klassisch oder dynamisch (Google A2UI) wählst du jetzt im Reiter „UI“, mit Vorschau.", new Border())));
+
+    /// <summary>Zeigt nach kurzer Prüfung, ob Cortex erreichbar ist.</summary>
+    private static UIElement CortexStand()
+    {
+        var t = T("Verbindung wird geprüft …", 12, null, Farbe.Text2);
+        _ = Zeige();
+        return t;
+        async Task Zeige() { var s = await Cortex.Stand(); Haupt.Post(() => t.Text = s); }
+    }
 
     private UIElement Stimme_() => V(18,
         Karte(V(8,
