@@ -84,6 +84,7 @@ VERSION = "0.86.3 (19.07.2026, 13:40 Uhr)"  # 0.86.3: Browser-Zurueck/Vor stellt
 VERSION = "0.87.0 (19.07.2026, 14:47 Uhr)"  # 0.87.0: Sichtbarer Gesamtzaehler fuer agent 0.84.0 und Cortex Android 0.9.0; jede neue Agentenantwort zeigt Gedächtnis, Internet, Gedächtnis + Internet oder Ohne Suche vor ihrer Antwortzeit. Alt: 0.86.3.
 VERSION = "0.88.0 (05.08.2026, 14:02 Uhr)"  # 0.88.0: Sichtbarer Gesamtzaehler fuer agent 0.32.0 (Speichermodus). Cortex zitiert beim Speichern keinen Satzausschnitt mehr, sondern erkennt die Absicht und schlaegt sie als vollstaendigen deutschen Satz vor; der automatische Faktenwaechter, der gute Formulierungen still verwarf, ist entfernt — freigegeben wird per Ja/Nein im Dialog. Alt: 0.87.0.
 VERSION = "0.88.2 (22.10.2026, 22:52 Uhr)"  # Review: Thinking-Auswahl bleibt beim Anbieterwechsel vollständig.
+VERSION = "0.89.0 (22.12.2026, 15:49 Uhr)"  # 0.89.0: Gesamtzaehler fuer brain-api 1.39.0 (Langzeitgedaechtnis fuer Jarvis: /kontext, Index ohne Wartezeit); neuer Eintrag in der Feature-Chronik. Alt: 0.88.2.
 BRAIN_URL = os.getenv("BRAIN_URL", "http://brain-api:8000").rstrip("/")
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")
 SB_API_KEY = os.getenv("SB_API_KEY", "")

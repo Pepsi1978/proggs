@@ -47,7 +47,10 @@ import time
 import traceback
 import unicodedata
 import uuid
+from array import array
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
@@ -70,6 +73,8 @@ VERSION = "1.18.0 (06.07.2026, 13:47 Uhr)"  # 1.18.0: Runtime-Limits fuer Cortex
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", "")
 SB_API_KEY = os.getenv("SB_API_KEY", "")
+# Eingeschränkter Schlüssel des öffentlichen Jarvis-Relays: gilt NUR für /kontext*, nie zum Löschen oder Ändern.
+SB_JARVIS_KEY = os.getenv("SB_JARVIS_KEY", "")
 QDRANT_HOST = os.getenv("QDRANT_HOST", "sb-qdrant")
 QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
 # Explizite http-URL: mit gesetztem api_key wuerde qdrant-client sonst https=True annehmen und TLS
@@ -511,6 +516,7 @@ VERSION = "1.37.0 (14.07.2026, 14:19 Uhr)"  # 1.37.0 (Cortex-Debugging-Loop 3): 
 VERSION = "1.38.0 (14.07.2026, 15:00 Uhr)"  # 1.38.0 (Cortex-Debugging-Loop 5): (a) LOST-UPDATE-Schutz ueber optimistische Nebenlaeufigkeit (updated_at-Versionstoken + begrenzter Retry, max 4) auf allen drei Schreibwegen, die zu ERHALTENDE Felder AUSSERHALB des Guards lesen+embedden — set_entry_category (POST /entry/category), _set_entry_categories_impl (POST /entry/categories + /entry/categories/add) und update_entry (PUT /entry). Bisher pruefte der Guard nur die Existenz (Loop-3) bzw. im add-Pfad die Kategorie-Schluessel, NICHT ob sich der Dokumentinhalt (full_text/Titel/erhaltene Kategorien) waehrend des minutenlangen Embeddings aenderte: ersetzte ein paralleler /store oder PUT denselben Eintrag (Text V1→V2), schrieb die danach committende Operation den stalen full_text (V1) mit deterministischen Chunk-IDs zurueck → frischer Text V2 still weg. Neue interne _WriteConflict-Exception (analog _CategoryConflict, nie ungefangen — Loop-3-Lehre): unter dem Guard wird updated_at frisch nachgelesen; weicht es vom base_updated_at des ausserhalb gelesenen Standes ab → _WriteConflict → frisch neu lesen+embedden+neu versuchen (Embedding bleibt IMMER ausserhalb des Guards); nach den Retries HTTP 409. Impl bekommt Parameter expected_updated_at (Default None → kein Check → nie ungefangen); beide Wrapper kapseln den Aufruf in die Retry-Schleife; require_current_keys bleibt zusaetzlich (schuetzt gegen verlorene parallele Kategorie-ADDITION, gerade im Sub-Sekunden-Fenster gleicher updated_at). update_entry: Versionscheck VOR dem Upsert (direkt nach source_snapshot-Existenz) → Konflikt ohne Teil-Schreibvorgang zum Retry; Rollback-Logik unveraendert. Normalfall (kein Parallelschreiber) exakt unveraendert: updated_at gleich → genau ein Durchlauf. (b) /search: Datumsfeld GESETZT (date/date_from/date_to nicht-leer), aber _date_bounds leitet KEINE Grenze ab (kalendarisch unmoegliches Datum wie 2026-02-30 → (None,None)) → jetzt konsistent zu /by-date sofort leer (count 0) statt ungefiltert zu suchen und die Treffer faelschlich als datumsgefiltert auszugeben; Teil-Gueltigkeit (eine Seite gueltig) ergibt >=1 Grenze und ist NICHT betroffen. Alt: 1.37.0.
 VERSION = "1.38.1 (19.07.2026, 13:06 Uhr)"  # 1.38.1: Kategorie-Listen koennen mit include_text=false nur Metadaten plus kurzen Vorschautext liefern; dadurch entfallen bis zu N serielle Volltext-Nachladeaufrufe fuer das Cortex-Dashboard. Standard bleibt include_text=true und damit abwaertskompatibel. Alt: 1.38.0.
 VERSION = "1.38.2 (19.07.2026, 13:17 Uhr)"  # 1.38.2: Der reine Listen-Vorschautext ist auf 320 Zeichen begrenzt; das Dashboard zeigte ohnehin nur 260. Volltextabrufe bleiben unveraendert und vollstaendig. Alt: 1.38.1.
+VERSION = "1.39.0 (22.12.2026, 15:47 Uhr)"  # 1.39.0: Langzeitgedächtnis für Jarvis. NEU /kontext, /kontext/merken, /kontext/stand, /kontext/warm (eigener, eingeschränkter Schlüssel SB_JARVIS_KEY). FLASCHENHALS behoben: Der BM25-Index lief nach 60 s ab, und die nächste Suche wartete 5 s auf den Neubau; jetzt antwortet der vorhandene Index sofort und erneuert sich im Hintergrund, unveränderte Chunks werden nicht neu zerlegt. Füllwörter zählen in der Stichwortsuche nicht mehr. Suchvektoren gleicher Fragen kommen aus einem kleinen Zwischenspeicher. Alt: 1.38.2.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -578,15 +584,33 @@ def _embed_call(content: str):
     raise last  # pragma: no cover — logisch unerreichbar (raise oben), Sicherheitsnetz
 
 
+# Vektoren der letzten Fragen: Dieselbe Frage (Wiederholung, Jarvis und danach recall) kostet keinen zweiten Google-Aufruf.
+FRAGE_VEKTOREN_MAX = 256
+_frage_vektoren: "OrderedDict[str, array]" = OrderedDict()
+_frage_vektoren_lock = threading.Lock()
+
+
 def embed(text: str, task_type: str) -> list[float]:
     """Text -> Vektor via gemini-embedding-2. task_type ist der interne Modus-Indikator: bei
     'RETRIEVAL_QUERY' wird das offizielle Query-Praefix vorangestellt; Dokumente sind bereits via
     embed_input als 'title: … | text: …' formatiert. task_type wird NICHT an die API gesendet
     (bei gemini-embedding-2 entfernt, bugs/apis/google-gemini-api.md §J24)."""
-    content = f"task: search result | query: {text}" if task_type == "RETRIEVAL_QUERY" else text
+    frage = task_type == "RETRIEVAL_QUERY"
+    if frage:
+        with _frage_vektoren_lock:
+            gemerkt = _frage_vektoren.get(text)
+            if gemerkt is not None:
+                _frage_vektoren.move_to_end(text)
+                return list(gemerkt)
+    content = f"task: search result | query: {text}" if frage else text
     resp = _embed_call(content)
     vec = list(resp.embeddings[0].values)
-    probe(len(vec) == EMBED_DIMS, "Embedding-Dimension weicht ab", got=len(vec), want=EMBED_DIMS)
+    ok = probe(len(vec) == EMBED_DIMS, "Embedding-Dimension weicht ab", got=len(vec), want=EMBED_DIMS)
+    if frage and ok:
+        with _frage_vektoren_lock:
+            _frage_vektoren[text] = array("f", vec)   # 12 KB statt 100 KB je Frage
+            while len(_frage_vektoren) > FRAGE_VEKTOREN_MAX:
+                _frage_vektoren.popitem(last=False)
     return vec
 
 
@@ -912,7 +936,7 @@ def _scroll(flt: "Filter | None", limit: "int | None" = None, with_payload=True,
 # OOM-SICHER: der Index laedt NUR chunk_text (max ~4 KB je Chunk) + kleine Metadaten,
 # NIEMALS full_text (qdrant §8 / fastapi §8). Cache: TTL + Invalidierung bei jedem Schreibweg.
 HYBRID_ENABLED = os.getenv("SB_HYBRID", "1").strip() not in ("0", "false", "no")
-BM25_TTL_S = float(os.getenv("SB_BM25_TTL_S", "60"))    # Index-Cache-Lebensdauer
+BM25_TTL_S = float(os.getenv("SB_BM25_TTL_S", "600"))   # danach Auffrischen IM HINTERGRUND (jeder Schreibweg verwirft den Index ohnehin sofort)
 BM25_K1 = float(os.getenv("SB_BM25_K1", "1.5"))
 BM25_B = float(os.getenv("SB_BM25_B", "0.75"))
 RRF_K = int(os.getenv("SB_RRF_K", "60"))                # Standard-Konstante der RRF-Formel
@@ -925,23 +949,55 @@ def _bm25_tokens(text: str) -> list[str]:
     return _TOKEN_RE.findall((text or "").lower())
 
 
+# Füllwörter einer gesprochenen Frage. Ohne diesen Filter gewannen lange Tagebucheinträge jede Stichwortsuche,
+# nur weil „ich“, „mein“ und „wie“ oft darin stehen (gemessen 22.12.2026).
+_FUELLWOERTER = frozenset("""
+ab aber alle allem allen aller alles als also am an andere anderen auch auf aus bei beim bin bis bist bitte da dabei dafür damit danach dann daran darauf
+darf darüber das dass dein deine deinen deiner dem den denn der des dessen dich die dies diese diesem diesen dieser dieses dir doch dort du durch eben ein
+eine einem einen einer eines einfach einmal er es etwas euch euer für gab ganz geben gegen gerade gern gerne gibt gleich habe haben hab hat hatte hatten
+hast hattest hier hin ich ihm ihn ihnen ihr ihre im immer in ins irgendwas irgendwie ist ja jarvis jede jeden jeder jedes jetzt kann kannst kein keine keinen
+könnte könntest können machen mache macht mach mal man mehr mein meine meinem meinen meiner meines mich mir mit möchte möchtest muss musst müssen nach nicht
+nichts noch nochmal nun nur ob oder ohne sag sage sagen schon sehr sein seine seinen seiner seit sich sie sind so soll sollen sollte sollst sowas über um und
+uns unser unter vom von vor war waren warst warum was weil weißt welche welchem welchen welcher welches wenn wer werde werden wie wieder wieso will willst wir
+wird wirst wo wohl wollen wollte worden wurde wurden würde würdest zeig zeige zu zum zur zwischen
+""".split())
+
+
+def _frage_tokens(frage: str) -> list[str]:
+    """Bedeutsame Wörter einer Suchfrage; besteht sie nur aus Füllwörtern, bleiben alle (Titel wie „Was ist das?“)."""
+    alle = _bm25_tokens(frage)
+    return [t for t in alle if t not in _FUELLWOERTER] or alle
+
+
 class _Bm25Index:
     """BM25 ueber alle Chunks eines Nutzers. Dokumente = Chunks (Titel+Kategorien+chunk_text),
     Ergebnis wird auf doc_id-Ebene dedupliziert (bestes Chunk gewinnt)."""
 
-    def __init__(self, chunks: list[dict]):
+    def __init__(self, chunks: list[dict], vorher: "_Bm25Index | None" = None):
         import math
+        bekannt = vorher.nach_punkt if vorher is not None else {}
+        self.nach_punkt: dict[str, tuple] = {}     # Punkt-ID -> (Fassung, Term-Frequenzen, Länge): spart beim Neubau das Zerlegen
+        self.nach_doc: dict[str, list[int]] = {}   # doc_id -> Chunk-Positionen
         self.chunks = chunks                       # je: {doc_id,title,category,categories,parent,parents,created_at,updated_at,text}
         self.tf: list[dict] = []                   # Term-Frequenzen je Chunk
         self.dl: list[int] = []                    # Dokumentlaengen
         df: dict[str, int] = {}                    # Dokument-Frequenz je Term
-        for c in chunks:
-            toks = _bm25_tokens(f"{c.get('title') or ''} {' '.join(c.get('categories') or [])} {c.get('text') or ''}")
-            freq: dict[str, int] = {}
-            for t in toks:
-                freq[t] = freq.get(t, 0) + 1
+        for i, c in enumerate(chunks):
+            fassung = (c.get("title"), tuple(c.get("categories") or []), c.get("updated_at"), len(c.get("text") or ""))
+            alt = bekannt.get(c.get("pid"))
+            if alt is not None and alt[0] == fassung:
+                freq, laenge = alt[1], alt[2]
+            else:
+                toks = _bm25_tokens(f"{c.get('title') or ''} {' '.join(c.get('categories') or [])} {c.get('text') or ''}")
+                freq = {}
+                for t in toks:
+                    freq[t] = freq.get(t, 0) + 1
+                laenge = len(toks)
+            if c.get("pid"):
+                self.nach_punkt[c["pid"]] = (fassung, freq, laenge)
+            self.nach_doc.setdefault(c.get("doc_id") or "", []).append(i)
             self.tf.append(freq)
-            self.dl.append(len(toks))
+            self.dl.append(laenge)
             for t in freq:
                 df[t] = df.get(t, 0) + 1
         n = max(1, len(chunks))
@@ -952,7 +1008,7 @@ class _Bm25Index:
     def search(self, query: str, limit: int, allow) -> list[tuple[dict, float]]:
         """Top-Chunks fuer die Query, doc_id-dedupliziert. 'allow' = Praedikat ueber die
         Chunk-Metadaten (Kategorie-/Parent-/Datums-Scope wie im dense-Pfad)."""
-        q = _bm25_tokens(query)
+        q = _frage_tokens(query)
         if not q or not self.chunks:
             return []
         best: dict[str, tuple[dict, float]] = {}
@@ -975,8 +1031,16 @@ class _Bm25Index:
         ranked = sorted(best.values(), key=lambda x: x[1], reverse=True)
         return ranked[:limit]
 
+    def abdeckung(self, doc_id: str, begriffe: dict[str, float]) -> float:
+        """Welcher Anteil der (nach Seltenheit gewichteten) Fragewörter wörtlich im Dokument steht, 0 bis 1."""
+        gesamt = sum(begriffe.values())
+        if gesamt <= 0:
+            return 0.0
+        return max((sum(g for t, g in begriffe.items() if t in self.tf[i]) for i in self.nach_doc.get(doc_id, ())), default=0.0) / gesamt
+
 
 _bm25_cache: dict[str, tuple[float, "_Bm25Index"]] = {}   # user_id -> (built_at, index)
+_bm25_letzter: dict[str, "_Bm25Index"] = {}               # zuletzt gebauter Index, auch nach einem Schreibweg (für /kontext und schnellen Neubau)
 _bm25_lock = threading.Lock()
 _bm25_builds: dict[str, threading.Event] = {}              # laufender Build je user (Single-Flight)
 _bm25_generation = 0                                        # zaehlt Invalidierungen (Build-Race-Schutz)
@@ -1014,15 +1078,23 @@ def _bm25_warm(users: list[str]) -> None:
             log.warning("BM25-Warm-Rebuild fehlgeschlagen (%s): %s", u, e)
 
 
-def _bm25_index(user_id: str) -> "_Bm25Index":
+def _bm25_index(user_id: str, sofort: bool = False) -> "_Bm25Index":
     """Gecachter BM25-Index (TTL + Schreib-Invalidierung). Baut aus NUR chunk_text + Metadaten.
     Single-Flight: es baut immer nur EIN Thread; parallele Suchen warten auf denselben Build,
-    statt N-fach gleichzeitig zu scrollen/tokenisieren (Thundering-Herd-Schutz)."""
+    statt N-fach gleichzeitig zu scrollen/tokenisieren (Thundering-Herd-Schutz).
+    Ein abgelaufener Index ist inhaltlich aktuell (jeder Schreibweg verwirft ihn): Er antwortet sofort und wird
+    im Hintergrund erneuert. sofort=True (/kontext) nimmt auch direkt nach einem Schreibweg den letzten Stand,
+    statt auf den Neubau zu warten; den neuen Eintrag findet dann schon die Vektorsuche."""
     while True:
         with _bm25_lock:
             hit = _bm25_cache.get(user_id)
-            if hit and time.monotonic() - hit[0] < BM25_TTL_S:
+            if hit:
+                if time.monotonic() - hit[0] >= BM25_TTL_S and user_id not in _bm25_builds:
+                    _bm25_builds[user_id] = threading.Event()
+                    threading.Thread(target=_bm25_erneuern, args=(user_id, _bm25_generation, _bm25_builds[user_id]), daemon=True).start()
                 return hit[1]
+            if sofort and user_id in _bm25_letzter:
+                return _bm25_letzter[user_id]
             gen = _bm25_generation   # Stand VOR dem Build merken (Race-Schutz, s.u.)
             ev = _bm25_builds.get(user_id)
             if ev is None:
@@ -1035,31 +1107,47 @@ def _bm25_index(user_id: str) -> "_Bm25Index":
             # Ein anderer Thread baut gerade: auf dessen Ergebnis warten, dann Cache neu pruefen.
             ev.wait(timeout=60.0)
             continue
-        try:
-            # Build AUSSERHALB des Locks (Scroll/Bau nicht serialisieren, fastapi §2-Prinzip)
-            pts = _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=user_id))]),
-                          with_payload=["doc_id", "title", "category", "categories", "parent", "parents",
-                                        "created_at", "updated_at", "chunk_text"])
-            chunks = [{
-                "doc_id": p.payload.get("doc_id"), "title": p.payload.get("title") or "",
-                "category": p.payload.get("category") or "", "categories": cats_from_payload(p.payload),
-                "parent": p.payload.get("parent") or "", "parents": p.payload.get("parents") or [],
-                "created_at": p.payload.get("created_at") or "", "updated_at": p.payload.get("updated_at"),
-                "text": p.payload.get("chunk_text") or "",
-            } for p in pts]
-            idx = _Bm25Index(chunks)
-            with _bm25_lock:
-                # Nur cachen, wenn seit Build-Beginn KEINE Invalidierung lief — sonst wuerde ein
-                # Vor-Schreib-Stand bis zu BM25_TTL_S als frisch gelten (Zusicherung von
-                # _bm25_invalidate: keine Suche sieht je einen veralteten Index).
-                if gen == _bm25_generation:
-                    _bm25_cache[user_id] = (time.monotonic(), idx)
-            probe(len(chunks) < 200_000, "BM25-Index ungewoehnlich gross", chunks=len(chunks))
-            return idx
-        finally:
-            with _bm25_lock:
-                _bm25_builds.pop(user_id, None)
-            ev.set()
+        return _bm25_bauen(user_id, gen, ev)
+
+
+def _bm25_erneuern(user_id: str, gen: int, ev: threading.Event) -> None:
+    """Hintergrund-Erneuerung eines abgelaufenen Index; scheitert sie, bleibt der bisherige in Gebrauch."""
+    try:
+        _bm25_bauen(user_id, gen, ev)
+    except Exception as e:  # noqa: BLE001 — reine Auffrischung, darf nie etwas kaputt machen
+        log.warning("BM25-Erneuerung fehlgeschlagen (%s): %s", user_id, e)
+
+
+def _bm25_bauen(user_id: str, gen: int, ev: threading.Event) -> "_Bm25Index":
+    """Baut den Index; der Aufrufer hat [ev] unter dem Lock als laufenden Bau eingetragen."""
+    try:
+        t0 = time.time()
+        # Build AUSSERHALB des Locks (Scroll/Bau nicht serialisieren, fastapi §2-Prinzip)
+        pts = _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=user_id))]),
+                      with_payload=["doc_id", "title", "category", "categories", "parent", "parents",
+                                    "created_at", "updated_at", "chunk_text"])
+        chunks = [{
+            "pid": str(p.id),
+            "doc_id": p.payload.get("doc_id"), "title": p.payload.get("title") or "",
+            "category": p.payload.get("category") or "", "categories": cats_from_payload(p.payload),
+            "parent": p.payload.get("parent") or "", "parents": p.payload.get("parents") or [],
+            "created_at": p.payload.get("created_at") or "", "updated_at": p.payload.get("updated_at"),
+            "text": p.payload.get("chunk_text") or "",
+        } for p in pts]
+        idx = _Bm25Index(chunks, _bm25_letzter.get(user_id))
+        with _bm25_lock:
+            # Nur cachen, wenn seit Build-Beginn KEINE Invalidierung lief — sonst wuerde ein
+            # Vor-Schreib-Stand als frisch gelten (Zusicherung von _bm25_invalidate).
+            if gen == _bm25_generation:
+                _bm25_cache[user_id] = (time.monotonic(), idx)
+            _bm25_letzter[user_id] = idx
+        probe(len(chunks) < 200_000, "BM25-Index ungewoehnlich gross", chunks=len(chunks))
+        _log(logging.INFO, "BM25-Index gebaut", chunks=len(chunks), ms=int((time.time() - t0) * 1000))
+        return idx
+    finally:
+        with _bm25_lock:
+            _bm25_builds.pop(user_id, None)
+        ev.set()
 
 
 def _rrf_fuse(ranked_lists: list[list[str]], k: int = None) -> dict[str, float]:
@@ -1081,6 +1169,14 @@ def require_auth(authorization: str = Header(default="")) -> None:
     # hmac.compare_digest: konstantzeitiger Vergleich (kein Timing-Seitenkanal aufs Token)
     if not SB_API_KEY or not hmac.compare_digest(authorization.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def require_jarvis(authorization: str = Header(default="")) -> None:
+    """Nur /kontext*: der eingeschränkte Jarvis-Schlüssel oder der normale."""
+    for schluessel in (SB_JARVIS_KEY, SB_API_KEY):
+        if schluessel and hmac.compare_digest(authorization.encode(), f"Bearer {schluessel}".encode()):
+            return
+    raise HTTPException(status_code=401, detail="Unauthorized")
 
 
 def _require_store() -> None:
@@ -3154,8 +3250,197 @@ def entities_delete(name: str, user_id: str = "frank") -> dict:
     return {"ok": True, "deleted": True, "name": (hit.payload or {}).get("name") or name}
 
 
+# ---------------------------------------------------------------------------
+# Langzeitgedächtnis für Jarvis: bei jeder Frage in Sekundenbruchteilen das Passende, sonst nichts
+# ---------------------------------------------------------------------------
+# Unterschied zu /search: kein Volltext-Nachladen, eine echte Relevanzschwelle (lieber nichts als Unpassendes, sonst
+# färbt jede Frage nach dem Wetter auf Tagebucheinträge ab), kurze Auszüge und ein hartes Zeitlimit für Google.
+KONTEXT_TECHNIK = frozenset({"programmierung", "bug-cases", "cortex", "project-preferences"})   # Hauptteile der Kategorien
+KONTEXT_STRENGE = {"streng": 0.71, "normal": 0.67, "grosszuegig": 0.63}
+KONTEXT_ABSTAND = 0.12          # so weit darf ein Treffer höchstens hinter dem besten liegen
+KONTEXT_WORTBONUS = 0.04        # volle wörtliche Abdeckung der Frage hebt einen Treffer um so viel
+_KONTEXT_POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="kontext")
+_SPIEGEL_RE = re.compile(r"\s*·\s*EntropieReductor:\w+\s*·\s*\S+\s*$")
+_letzter_warm = [0.0]
+
+
+class KontextReq(BaseModel):
+    frage: str = Field(..., min_length=1, max_length=4000)
+    vorher: str = Field(default="", max_length=4000, description="Vorige Nachricht: ergänzt sehr kurze Anschlussfragen")
+    anzahl: int = Field(default=5, ge=1, le=12)
+    strenge: str = Field(default="normal", max_length=20)
+    zeichen: int = Field(default=600, ge=100, le=4000, description="Höchstlänge je Treffer")
+    technik: bool = Field(default=False, description="true = auch Programmier-Almanache und Cortex-Interna")
+    zeitlimit_ms: int = Field(default=1500, ge=200, le=10000)
+
+
+class KontextMerkenReq(BaseModel):
+    text: str = Field(..., min_length=3, max_length=20_000)
+    titel: str = Field(default="", max_length=180)
+    kategorie: str = Field(default="Persönlich", max_length=120)
+
+
+def _ist_technik(kategorien: list[str]) -> bool:
+    """Nur wenn ALLE Kategorien technisch sind: Ein Eintrag in „Ziele“ und „Programmierung“ bleibt persönlich."""
+    return bool(kategorien) and all((k or "").split("/")[0].strip().lower() in KONTEXT_TECHNIK for k in kategorien)
+
+
+def _auszug(text: str, begriffe: dict[str, float], zeichen: int) -> str:
+    """Kurze Texte ganz, aus langen die Stelle mit den meisten (seltenen) Fragewörtern, an Satzgrenzen."""
+    text = (text or "").strip()
+    if len(text) <= zeichen:
+        return text
+    teile = [t for t in re.split(r"(?<=[.!?])\s+|\n+", text) if t.strip()]
+    woerter = [{w for w in _bm25_tokens(t) if w in begriffe} for t in teile]
+    bester, wert = 0, -1.0
+    for i in range(len(teile)):
+        laenge, gesehen = 0, set()
+        for k in range(i, len(teile)):
+            laenge += len(teile[k]) + 1
+            if laenge > zeichen and k > i:
+                break
+            gesehen |= woerter[k]
+        w = sum(begriffe[x] for x in gesehen)
+        if w > wert + 1e-9:
+            bester, wert = i, w
+    aus = ""
+    for t in teile[bester:]:
+        if aus and len(aus) + len(t) + 1 > zeichen:
+            break
+        aus = (aus + " " + t).strip()
+    return ("… " if bester > 0 else "") + aus[:zeichen].rstrip() + " …"
+
+
+@app.post("/kontext", dependencies=[Depends(require_jarvis)])
+def kontext(req: KontextReq) -> dict:
+    """Was Franks Langzeitgedächtnis zu dieser Frage weiß. Leere Trefferliste = nichts Passendes (der Normalfall)."""
+    _require_store()
+    t0 = time.time()
+    frage = " ".join(req.frage.split())[:1500]
+    # „Und wie alt ist der?“ trägt allein keinen Inhalt: dann zählt die vorige Nachricht mit.
+    if req.vorher.strip() and len([t for t in _bm25_tokens(frage) if t not in _FUELLWOERTER]) < 3:
+        frage = " ".join(req.vorher.split())[:600] + "\n" + frage
+    _guard_embed_budget(1)
+    vektor = _KONTEXT_POOL.submit(embed, frage, "RETRIEVAL_QUERY")
+    idx = _bm25_index("frank", sofort=True)
+    begriffe = {t: idx.idf.get(t, 0.0) for t in set(_frage_tokens(frage)) if idx.idf.get(t, 0.0) > 0}
+
+    def erlaubt(kategorien: list[str]) -> bool:
+        return req.technik or not _ist_technik(kategorien)
+
+    t1 = time.time()
+    try:
+        qvec = vektor.result(timeout=max(0.05, req.zeitlimit_ms / 1000 - (t1 - t0)))
+    except FutureTimeout:
+        qvec = None   # läuft weiter und liegt für die nächste gleiche Frage bereit
+    except Exception as e:  # noqa: BLE001 — Google gestört: Stichworte müssen reichen
+        _log(logging.WARNING, "Kontext: Suchvektor fehlt", fehler=type(e).__name__)
+        qvec = None
+    t2 = time.time()
+    schwelle = KONTEXT_STRENGE.get(req.strenge, KONTEXT_STRENGE["normal"])
+    kandidaten: dict[str, dict] = {}
+    if qvec is not None:
+        filt = [FieldCondition(key="user_id", match=MatchValue(value="frank"))]
+        felder = ["doc_id", "title", "category", "categories", "created_at", "updated_at", "chunk_text", "valid_until"]
+        # Technik ist gut die Hälfte des Bestands: genug holen, damit nach dem Aussortieren noch Persönliches übrig ist.
+        for grenze in (40, 200):
+            punkte = qc.query_points(collection_name=COLLECTION, query=qvec, query_filter=Filter(must=filt), limit=grenze, with_payload=felder).points
+            passend = [p for p in punkte if erlaubt(cats_from_payload(p.payload))]
+            # Endet die Liste unter der Schwelle, fehlt nichts mehr; sonst einmal tiefer suchen.
+            if len({p.payload.get("doc_id") for p in passend}) >= req.anzahl or not punkte or punkte[-1].score < schwelle - KONTEXT_WORTBONUS:
+                break
+        for p in passend:
+            d = p.payload.get("doc_id")
+            if d and (d not in kandidaten or p.score > kandidaten[d]["roh"]):
+                kandidaten[d] = {"roh": float(p.score), "pl": p.payload}
+        for d, k in kandidaten.items():
+            k["wert"] = k["roh"] + KONTEXT_WORTBONUS * idx.abdeckung(d, begriffe)
+    else:
+        # Ohne Suchvektor nur, was die Frage überwiegend wörtlich trifft.
+        for c, _w in idx.search(frage, limit=20, allow=lambda c: erlaubt(c.get("categories") or [])):
+            anteil = idx.abdeckung(c["doc_id"], begriffe)
+            if anteil >= 0.6:
+                kandidaten[c["doc_id"]] = {"wert": schwelle + KONTEXT_WORTBONUS * anteil, "pl": {**c, "chunk_text": c.get("text")}}
+    jetzt = iso_now()
+    reihe = sorted((k for k in kandidaten.values() if k["wert"] >= schwelle and not ((k["pl"].get("valid_until") or "9") < jetzt)),
+                   key=lambda k: k["wert"], reverse=True)
+    treffer, gesehen = [], set()
+    for k in reihe:
+        if len(treffer) >= req.anzahl or k["wert"] < reihe[0]["wert"] - KONTEXT_ABSTAND:
+            break
+        pl = k["pl"]
+        text = _auszug(pl.get("chunk_text") or "", begriffe, req.zeichen)
+        if text[:200] in gesehen:   # derselbe Text unter zwei Titeln (App-Spiegel)
+            continue
+        gesehen.add(text[:200])
+        kats = cats_from_payload(pl)
+        treffer.append({"titel": _SPIEGEL_RE.sub("", pl.get("title") or ""), "kategorie": ", ".join(kats[:3]),
+                        "stand": (pl.get("updated_at") or pl.get("created_at") or "")[:10], "text": text, "wert": round(k["wert"], 3)})
+    ms = {"gesamt": int((time.time() - t0) * 1000), "vektor": int((t2 - t0) * 1000), "suche": int((time.time() - t2) * 1000)}
+    checkpoint("kontext", "Jarvis fragt das Langzeitgedächtnis", ok=True, query_len=len(frage), hits=len(treffer),
+               bester=max((round(k["wert"], 3) for k in kandidaten.values()), default=None), nur_stichworte=qvec is None, **ms)
+    return {"ok": True, "treffer": treffer, "nur_stichworte": qvec is None, "ms": ms}
+
+
+@app.post("/kontext/merken", dependencies=[Depends(require_jarvis)])
+def kontext_merken(req: KontextMerkenReq) -> dict:
+    """Neuer Eintrag aus Jarvis. Überschreibt nie: Gibt es den Titel schon mit anderem Text, bekommt der neue das Datum dazu."""
+    _require_store()
+    text = req.text.strip()
+    kategorie = canonical_category(req.kategorie.strip()) or "Persönlich"
+    titel = " ".join(req.titel.split()) or " ".join(text.split())[:60].rstrip()
+    basis = titel
+    for versuch in range(1, 20):
+        da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=make_doc_id("frank", titel)))]), limit=1, with_payload=["full_text"])
+        if not da:
+            break
+        if (da[0].payload.get("full_text") or "").strip() == text:
+            return {"ok": True, "neu": False, "titel": titel, "kategorie": kategorie}
+        titel = f"{basis} ({date.today().strftime('%d.%m.%Y')}" + (f", {versuch})" if versuch > 1 else ")")
+    else:
+        raise HTTPException(status_code=409, detail="Zu viele Einträge mit diesem Titel")
+    store(StoreReq(text=text, title=titel, category=kategorie, source="jarvis", layer="langzeit"))
+    return {"ok": True, "neu": True, "titel": titel, "kategorie": kategorie}
+
+
+@app.get("/kontext/stand", dependencies=[Depends(require_jarvis)])
+def kontext_stand() -> dict:
+    """Für die Einstellungsseite von Jarvis: Bestand und neuester Eintrag, aus dem Index im Speicher."""
+    _require_store()
+    idx = _bm25_index("frank", sofort=True)
+    docs: dict[str, dict] = {}
+    for c in idx.chunks:
+        docs.setdefault(c["doc_id"], c)
+    persoenlich = [c for c in docs.values() if not _ist_technik(c.get("categories") or [])]
+    neuester = max(docs.values(), key=lambda c: c.get("created_at") or "", default=None)
+    return {"ok": True, "eintraege": len(docs), "persoenlich": len(persoenlich), "version": VERSION,
+            "neuester": {"titel": _SPIEGEL_RE.sub("", neuester["title"]), "stand": (neuester.get("created_at") or "")[:10]} if neuester else None}
+
+
+@app.post("/kontext/warm", dependencies=[Depends(require_jarvis)])
+def kontext_warm() -> dict:
+    """Frank beginnt zu sprechen: Verbindung zu Google und Index bereitlegen, bevor die Frage kommt. Höchstens alle 45 s."""
+    if time.monotonic() - _letzter_warm[0] > 45:
+        _letzter_warm[0] = time.monotonic()
+
+        def lauf() -> None:
+            try:
+                _guard_embed_budget(1)
+                _embed_call("warm")
+                _bm25_index("frank", sofort=True)
+            except Exception as e:  # noqa: BLE001 — nur Beschleunigung
+                _log(logging.WARNING, "Kontext: Vorwärmen gescheitert", fehler=type(e).__name__)
+        _KONTEXT_POOL.submit(lauf)
+    return {"ok": True}
+
+
 @app.get("/")
 def root() -> dict:
     return {"service": "Second Brain — brain-api (1:1-Speicher)", "version": VERSION,
             "endpoints": ["/health", "/store", "/by-title", "/by-category", "/by-parent", "/by-date", "/search", "/list", "/entry", "/entry/categories", "/entry/categories/add", "/reembed-all", "/forget",
                           "/entities/upsert", "/entities/find", "/entities/list", "/entities/docs", "/entities/unlink"]}
+
+
+# Nach dem Start den Stichwort-Index gleich bauen: Sonst zahlte die erste Frage nach einem Neustart den vollen Aufbau.
+if init_error is None:
+    threading.Timer(1.0, _bm25_warm, args=([_BM25_DEFAULT_USER],)).start()

@@ -1,7 +1,15 @@
 {
-	"stand": "19.07.2026, 14:47 Uhr",
+	"stand": "22.12.2026, 15:51 Uhr",
 	"hinweis": "PFLEGE-PFLICHT: Bei JEDEM Deploy, der ein neues System/Feature einbaut, hier einen Eintrag ERGÄNZEN (neueste zuerst). SCHREIBWEISE (Dauer-Regel): leichtes, verständliches Deutsch, kurze Sätze; ALLE Fachbegriffe, Namen und Zahlen (z.B. BM25, RRF, Qdrant, ENV-Variablen, Endpunkt-Namen) BEHALTEN, aber jeden in einem kurzen Halbsatz erklären — NIE durch Weglassen vereinfachen; kompakt halten (der Hauptagent liest über das Werkzeug 'was_kann_cortex' ALLE Einträge auf einmal ein), aber vollständig genug, dass man erkennt WAS eingebaut wurde; einfache Überschrift. Ähnliche/redundante Einträge dürfen zusammengefasst werden — Datum sekundär, entscheidend ist WAS Cortex kann. Quelle des Info-Bereichs in den Dashboard-Einstellungen (GET /api/features). Verankert in DEPLOY.md.",
 	"features": [
+		{
+			"id": "jarvis-langzeitgedaechtnis",
+			"eingebaut": "22.12.2026, 15:51 Uhr",
+			"dienst": "brain-api 1.39.0 + Jarvis-Relay",
+			"name": "Cortex ist das Langzeitgedächtnis von Jarvis",
+			"kurz": "Jarvis (Handy, Tablet, Windows, Mac) prüft bei jeder Frage in etwa 0,3 Sekunden, ob Cortex etwas Passendes weiß, und kann neue Angaben hier ablegen.",
+			"erklaerung": "Neuer Endpunkt POST /kontext: Er sucht mit dem Suchvektor (gemini-embedding-2) und hebt Treffer an, in denen die Fragewörter wörtlich stehen (BM25-Index). Anders als /search hat er eine Relevanzschwelle: Passt nichts, kommt nichts zurück. Programmier-Almanache und Cortex-Interna bleiben außen vor, wenn Jarvis sie nicht ausdrücklich verlangt. POST /kontext/merken legt neue Einträge an (source = jarvis) und überschreibt nie einen vorhandenen. Der Weg läuft über das Jarvis-Relay auf demselben Server, deshalb braucht Jarvis kein VPN; der Schlüssel SB_JARVIS_KEY darf nur /kontext*, nichts löschen oder ändern. Beschleunigt wurde auch die normale Suche: Der BM25-Index lief früher nach 60 Sekunden ab, und die nächste Suche wartete rund 5 Sekunden auf den Neubau. Jetzt antwortet der vorhandene Index sofort und erneuert sich im Hintergrund; Füllwörter wie „ich“ und „mein“ zählen in der Stichwortsuche nicht mehr."
+		},
 		{
 			"id": "chat-antwort-quellenstatus",
 			"eingebaut": "19.07.2026, 14:47 Uhr",

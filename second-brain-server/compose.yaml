@@ -69,6 +69,9 @@ services:
       SB_EMBED_DIMS: "3072"           # gemini-embedding-2 @ 3072 (MUSS zur Qdrant-Collection passen)
       GEMINI_EMBED_MODEL: gemini-embedding-2     # multimodal-faehig (Text-Phase); gemini-embedding-001 vollstaendig ausgebaut (Frank-Wunsch 2026-07-08)
       SB_LOG_PATH: /app/logs/brain-api.jsonl
+    networks:
+      - default
+      - cortex_bruecke                # gemeinsames Netz NUR mit dem Jarvis-Relay (/opt/jarvis); Qdrant und Agenten bleiben draußen
     volumes:
       - ./brain-logs:/app/logs        # Logs persistent + vom Host tailbar (Observability-First)
       - ./brain-data:/app/data        # Papierkorb (trash.json) persistent — Host-Ordner muss uid 10001 gehoeren (bugs/server/docker.md §4)
@@ -284,6 +287,10 @@ services:
           cpus: "0.5"
         reservations:
           memory: 32M
+
+networks:
+  cortex_bruecke:
+    external: true                    # einmalig: docker network create cortex_bruecke
 
 volumes:
   caddy_data:
