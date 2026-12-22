@@ -80,7 +80,7 @@ def main():
     for art, start, laenge in ops:
         quelle = '"$A"' if art == 'c' else '"$P"'
         zeilen.append(f'dd if={quelle} bs=1048576 iflag=skip_bytes,count_bytes skip={start} count={laenge} status=none >> "$Z"')
-    with open(os.path.join(aus, 'plan.sh'), 'w') as f:
+    with open(os.path.join(aus, 'plan.sh'), 'w', newline='\n') as f:
         f.write('\n'.join(zeilen) + '\n')
     print(f'DELTA {len(patch)} {len(neu_bytes)} {len(ops)}')
 

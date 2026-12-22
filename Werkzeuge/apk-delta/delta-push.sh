@@ -8,6 +8,9 @@
 
 DELTA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DELTA_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/apk-delta"
+# Git Bash: jarvis-install.ps1 schaltet die Pfadumwandlung ab (sonst litten die Handy-Pfade). Windows-Python und adb finden
+# „/c/Users/…“ dann nicht, das Delta scheiterte immer still. „C:/Users/…“ verstehen alle drei.
+if command -v cygpath >/dev/null 2>&1; then DELTA_DIR=$(cygpath -m "$DELTA_DIR"); DELTA_CACHE=$(cygpath -m "$DELTA_CACHE"); fi
 DELTA_TMP=/data/local/tmp/apk-delta-$$
 
 _delta_sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }

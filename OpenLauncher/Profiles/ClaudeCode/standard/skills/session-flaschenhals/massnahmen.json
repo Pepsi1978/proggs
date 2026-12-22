@@ -398,7 +398,7 @@
       "titel": "jarvis-install (Windows): Delta-Upload wie am Mac und Abbruch, wenn origin/main schon einen neueren Jarvis hat",
       "datum": "2026-11-11T18:53",
       "status": "aktiv",
-      "beleg": "Sitzung db10fa32: 136-MB-Jarvis-APK mit 0,43 MB/s (zwei Sitzungen luden parallel über dasselbe 2,4-GHz-WLAN), zwei Warteläufe à 10 min ins Zeitlimit; der Tablet-Upload (1.8.630) war vergeudet, weil proggs-35 schon 1.8.631 gebaut und installiert hatte.",
+      "beleg": "Sitzung db10fa32: 136-MB-Jarvis-APK mit 0,43 MB/s (zwei Sitzungen luden parallel über dasselbe 2,4-GHz-WLAN), zwei Warteläufe à 10 min ins Zeitlimit; der Tablet-Upload (1.8.630) war vergeudet, weil proggs-35 schon 1.8.631 gebaut und installiert hatte. | 22.12.2026, Sitzung d937b621: Das Delta lief unter Windows nie („Delta passte nicht“ bei jeder Installation): Python bekam /c/Users-Pfade ohne Umwandlung, plan.sh hatte CRLF. Behoben in Werkzeuge/apk-delta (cygpath, newline), gemessen 7,5 statt 144 MB und 6,7 statt 49 s.",
       "ort": [
         "Werkzeuge/jarvis-install/jarvis-install.ps1 (delta_push/delta_merken über Git Bash, origin/main-Prüfung)",
         "Werkzeuge/jarvis-install/jarvis-install.sh (origin/main-Prüfung)"
