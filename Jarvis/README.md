@@ -443,6 +443,7 @@ einer Sekunde Werkzeugzeit, und es geht nie die ganze Historie über die Leitung
 (`jarvis_auftrag`) ist für mehrstufige Aufträge gedacht und für Sprache zu langsam.
 
 Nach neuen Werkzeugen muss ChatGPT die Werkzeugliste neu laden (Plugin öffnen → aktualisieren bzw. neu verbinden).
+Auch eine laufende Claude-Code-Sitzung kennt sie nicht: zum Testen direkt `tools/call` per POST an die Adresse `mcpServers.jarvis.url` aus `~/.claude.json` (nie ausgeben).
 
 ## Einrichten
 

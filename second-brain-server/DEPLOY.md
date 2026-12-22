@@ -149,6 +149,7 @@ Hat sich die `compose.yaml` selbst geaendert: die compose.yaml ebenfalls hochlad
 0. **Schnell arbeiten:** `app.py` hat `VERSION`-Zeilen mit bis zu 10.000 Zeichen: jede grep-/sed-Ausgabe durch `| cut -c1-200`. Neue brain-api vor dem Deploy neben der laufenden testen:
    Ordner nach `/tmp/bau` laden, `docker build -q -t brain-api-test ./brain-api`, dann `docker run --rm --network second-brain_default --env-file /opt/second-brain/.env -e QDRANT_HOST=qdrant -e SB_COLLECTION=brain__e2
    -e SB_ENTITY_COLLECTION=brain_entities__e2 -e SB_LOG_PATH=/tmp/x.jsonl -e SB_DATA_DIR=/tmp -v /tmp/bau/test.py:/tmp/test.py:ro brain-api-test python /tmp/test.py` (`sys.path.insert(0,'/app'); import app`; echte Daten, nur lesen).
+   Tests lokal: `uv run -q --with fastapi --with pydantic --with httpx python tests/<name>.py`; `brain_update_safety_test` und `librarian_category_union_test` scheitern seit brain-api 1.38 (Test veraltet, kein Befund).
 1. **KEIN `git pull` auf dem VPS** — `/opt/second-brain` ist kein git-Repo. Immer scp + `--build`.
 2. **`--build --no-deps` ist Pflicht fuer Einzelservice-Deploys** — der Code ist ins Image gebacken;
    ohne `--build` bleibt der alte Code aktiv, ohne `--no-deps` werden unveraenderte Abhaengigkeiten
