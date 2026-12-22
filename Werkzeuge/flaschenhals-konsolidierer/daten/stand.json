@@ -1,15 +1,15 @@
 {
- "status": "in_arbeit",
+ "status": "erledigt",
  "host": "Power-PC",
- "zeit": "2026-12-22T12:51:45+01:00",
- "versuch": 1,
+ "zeit": "2026-12-22T14:25:20+01:00",
+ "versuch": 0,
  "modell": "claude-opus-5-6[1m]",
  "grund": "",
- "gemeldetVon": "MacBook-Air-von-Frank",
+ "gemeldetVon": "Power-PC",
  "letzteKonsolidierung": {
-  "zeit": "2026-12-12T14:24:02+01:00",
+  "zeit": "2026-12-22T14:25:20+01:00",
   "host": "Power-PC",
-  "zusammenfassung": "65 Maßnahmen geprüft (64 + neue M70), 18 geändert, 1 zurückgenommen (M1 Heredoc-Sperre überholt), 2 zusammengelegt (M53→M41, M70→M57 mit Hook-Sperre); 17 von 21 Hook-Sperren waren Fehlalarme und entfallen, Deploy-Wächter 340→87 ms je Shell-Aufruf, git add im Gedächtnisordner repariert; Dauerkontext MEMORY.md 5679→5654 B.",
-  "commit": "ab50bb3c2"
+  "zusammenfassung": "81 Maßnahmen geprüft, 23 geändert, 13 zusammengelegt (69 übrig), keine zurückgenommen, M92 neu; Hook-Wartezeit je Shell-Aufruf 270–306 → 67–77 ms, 5 von 5 Hook-Sperren waren Fehlalarme und entfallen, falscher git-pull-Rat (M71) ersetzt; Dauerkontext MEMORY.md 5671 → 5662 B, Skill-Beschreibung 385 → 299 Zeichen; Review 37 Befunde, alle wichtigen behoben.",
+  "commit": "bcf04be0d"
  }
 }
