@@ -407,7 +407,7 @@ final class Einstellungen {
         cortexAn = b("cortexAn", true)
         cortexTechnik = b("cortexTechnik", false)
         cortexStrenge = d.string(forKey: "cortexStrenge") ?? "normal"
-        cortexAnzahl = min(12, max(1, d.object(forKey: "cortexAnzahl") as? Int ?? 5))
+        cortexAnzahl = min(30, max(1, d.object(forKey: "cortexAnzahl") as? Int ?? 5))
         cortexWarten = min(5000, max(300, d.object(forKey: "cortexWarten") as? Int ?? 1000))
         lernenAn = b("lernenAn", true)
         globalesKuerzel = b("globalesKuerzel", true)

@@ -97,8 +97,8 @@ enum MacEinstellungsKatalog {
                 e.cortexStrenge = s.wert; return nil
             },
             Eintrag(kennung: "cortex_anzahl", bereich: "Langzeitgedächtnis", titel: "Einträge je Frage", beschreibung: "So viele Einträge aus Cortex fließen höchstens ein.",
-                    werte: "1–12", lesen: { "\(e.cortexAnzahl)" }) { v in
-                guard let n = Int(v), (1...12).contains(n) else { return "Zahl 1–12" }
+                    werte: "1–30", lesen: { "\(e.cortexAnzahl)" }) { v in
+                guard let n = Int(v), (1...30).contains(n) else { return "Zahl 1–30" }
                 e.cortexAnzahl = n; return nil
             },
             Eintrag(kennung: "cortex_warten", bereich: "Langzeitgedächtnis", titel: "Höchste Wartezeit", beschreibung: "So viele Millisekunden wartet eine Antwort höchstens auf die Suche in Cortex.",

@@ -193,7 +193,7 @@ struct CortexZeilen: View {
                 Picker("", selection: $einst.cortexStrenge) { ForEach(Cortex.strengen, id: \.wert) { Text($0.name).tag($0.wert) } }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 260)
             }
             HStack {
-                Stepper("Einträge je Frage: \(einst.cortexAnzahl)", value: $einst.cortexAnzahl, in: 1...12)
+                Stepper("Einträge je Frage: \(einst.cortexAnzahl)", value: $einst.cortexAnzahl, in: 1...30)
                 Spacer()
                 Stepper("Höchste Wartezeit: \(einst.cortexWarten) ms", value: $einst.cortexWarten, in: 500...5000, step: 500)
             }.font(.jarvis(12)).foregroundStyle(Farbe.text2)
