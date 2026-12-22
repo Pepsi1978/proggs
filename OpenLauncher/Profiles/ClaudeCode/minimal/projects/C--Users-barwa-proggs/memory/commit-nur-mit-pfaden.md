@@ -14,7 +14,7 @@ Im gemeinsamen Repo `~/proggs` laufen oft mehrere Sitzungen gleichzeitig. Nackte
 
 **How to apply:**
 - Datei ohne fremde Änderungen: `git commit -- <pfade>` ist richtig.
-- Nie einen Ordner vormerken (`git add <ordner>`), nur einzelne Dateien: Am 11.11.2026 nahm `git add Jarvis/…/faehigkeit` die halbfertige `VictronFaehigkeit.kt` einer parallelen Sitzung mit.
+- Nie einen Ordner vormerken (`git add <ordner>`), nur einzelne Dateien: Am 11.11.2026 nahm `git add Jarvis/…/faehigkeit` die halbfertige `VictronFaehigkeit.kt` einer parallelen Sitzung mit. Auch nie die Pfadliste aus `git diff --name-only -- <ordner>` bilden (22.12.2026: vier fremde Cortex-Dateien gepusht).
 - Datei mit fremden Änderungen: nur den eigenen Teil vormerken (`git hash-object -w` + `git update-index --cacheinfo`), `git diff --cached --name-only` prüfen, dann `git commit` **ohne** Pfade.
 - `git add <pfade>` bricht komplett ab, wenn ein Pfad schon per `git rm` weg ist („pathspec … did not match“): gelöschte Dateien nicht erneut nennen, `add && commit` verketten (13.11.2026: Commit nur mit der Löschung, Rest fehlte).
 - Nur geänderte, schon versionierte Dateien: `git add -u -- <pfade>`. Plain `git add` bricht komplett ab, wenn ein Pfad in einem .gitignore-Ordner liegt (18.11.2026: `token-cost-sidebar/dist/pricing.ts`, „durch eine Ihrer .gitignore Dateien ignoriert“).

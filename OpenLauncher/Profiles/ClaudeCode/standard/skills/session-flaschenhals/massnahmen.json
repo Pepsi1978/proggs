@@ -418,7 +418,7 @@
       "titel": "Commit neben paralleler Sitzung: nur einzelne eigene Dateien vormerken, Index vorher prüfen, eigene Hunks aus dem Worktree-Diff",
       "datum": "2026-11-11T18:53",
       "status": "aktiv",
-      "beleg": "Sitzung db10fa32: git add Jarvis/.../faehigkeit nahm VictronFaehigkeit.kt + Faehigkeit.kt einer parallelen Sitzung in Commit af845ca08 mit.",
+      "beleg": "Sitzung db10fa32: git add Jarvis/.../faehigkeit nahm VictronFaehigkeit.kt + Faehigkeit.kt einer parallelen Sitzung in Commit af845ca08 mit. | 22.12.2026, Sitzung 47004958: Pfadliste aus git diff --name-only -- Jarvis nahm vier fremde Cortex-Dateien in 6d0328e88 mit; Kurzcheck Nr. 2 ergänzt.",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/commit-nur-mit-pfaden.md",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 2, 11 und 18)"
