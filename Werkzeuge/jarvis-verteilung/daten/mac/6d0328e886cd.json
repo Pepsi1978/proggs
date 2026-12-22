@@ -1,0 +1,13 @@
+{
+ "quelle": "6d0328e886cd19e2023fe23c6b4ba667b8cba335",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde am standard-review behoben (nur bei der echten review-frage, verneinung beachtet, zusatz an beide agenten, karte zeigt nur die antwort) (1.8.1154)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

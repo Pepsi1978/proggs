@@ -1,0 +1,13 @@
+{
+ "quelle": "3ee6faab2f70ebf703077dbd7f870ed10b5d2eb5",
+ "plattform": "mac",
+ "titel": "Jarvis: lass „Hey Claude“ bei laufendem Claude-Gespräch wirkungslos",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

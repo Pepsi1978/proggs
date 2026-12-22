@@ -1,0 +1,13 @@
+{
+ "quelle": "df5d23d1cdc0023a3f0e910a483af17806748378",
+ "plattform": "mac",
+ "titel": "JarvisWindows: zeige die Schwebeknöpfe rechts im Dunkelmodus weiß mit schwarzer Schrift (1.0.63)",
+ "quellen": [
+  "windows"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

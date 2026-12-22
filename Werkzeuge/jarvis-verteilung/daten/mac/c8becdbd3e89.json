@@ -1,0 +1,13 @@
+{
+ "quelle": "c8becdbd3e8948e3dcba25eb54523f72435f8d13",
+ "plattform": "mac",
+ "titel": "Jarvis (1.8.1141): beende die Ansage der Fernwartungsfrage sofort beim Tippen auf Ja oder Nein",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

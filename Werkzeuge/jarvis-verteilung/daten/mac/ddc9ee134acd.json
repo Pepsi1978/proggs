@@ -1,0 +1,13 @@
+{
+ "quelle": "ddc9ee134acd2ec81ae889cf8075da758602d4d7",
+ "plattform": "mac",
+ "titel": "JarvisWindows: behebe review-befund, vorher offenes fenster liegt nach automatischer installation ohne fokus in der taskleiste (1.0.68)",
+ "quellen": [
+  "windows"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

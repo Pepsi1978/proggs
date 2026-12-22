@@ -1,0 +1,13 @@
+{
+ "quelle": "868e65be46e7fed2194e32fde8d9dfd14bfdcf6c",
+ "plattform": "mac",
+ "titel": "Jarvis: schließe Chattexte und vorhandene Eingaben beim Claude-Start aus",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

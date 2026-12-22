@@ -1,0 +1,13 @@
+{
+ "quelle": "3c0b5935cfeeeb8001bcc274b44155a3c40e4e95",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde behoben, freie antworten auf die review-frage einheitlich ausgewertet, mac- und server-brücke laden neue review-texte von selbst (1.8.1161)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

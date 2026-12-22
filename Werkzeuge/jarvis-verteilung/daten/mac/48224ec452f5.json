@@ -1,0 +1,13 @@
+{
+ "quelle": "48224ec452f51c244ade3c9760668e151375b864",
+ "plattform": "mac",
+ "titel": "Jarvis: gib das Weckwort nach dem Beenden eines Claude-Gesprächs nach 1,5 s statt 12 s frei (1.8.1135)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

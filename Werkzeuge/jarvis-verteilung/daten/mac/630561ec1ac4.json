@@ -1,0 +1,13 @@
+{
+ "quelle": "630561ec1ac4177e44dd85cd8c76120376d8ffb9",
+ "plattform": "mac",
+ "titel": "Jarvis: behebe Review-Befunde des Hey-Claude-Stimmtors (Einzelruf, Nachdruck, fehlendes Sprechermodell) (1.8.1133)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

@@ -1,0 +1,13 @@
+{
+ "quelle": "a70682f8bd64acf61835da5be53f55ad144cf89d",
+ "plattform": "mac",
+ "titel": "Jarvis: warte bei abgelöster ansage nicht auf ihr ende, damit das neue vorlesen sofort seine eigene lautstärke hat (1.8.1145)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

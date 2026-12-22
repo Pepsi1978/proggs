@@ -1,0 +1,13 @@
+{
+ "quelle": "58dd71245238b4c7028a858b8660d590df74da56",
+ "plattform": "mac",
+ "titel": "JarvisWindows: behebe 17 Review-Befunde der Fernwartung (Eingabe-Reihenfolge, Tunnel-Stau, Mac-Bildverzug, Maustaste, Token, Doppelfenster) (1.0.62)",
+ "quellen": [
+  "windows"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

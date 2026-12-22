@@ -1,0 +1,13 @@
+{
+ "quelle": "458c92657530f57addaa5858a4d7e09d0e9d6fb0",
+ "plattform": "mac",
+ "titel": "Jarvis: halte Weckwörter nach einem Claude-Chat nicht mehr eine Minute stumm und lass kurze Hey-Claude-Rufe ohne ruhigen Vorlauf zu (1.8.1134)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

@@ -1,0 +1,13 @@
+{
+ "quelle": "2e594bacce15b186b035b037c4e137057541e32a",
+ "plattform": "mac",
+ "titel": "Jarvis: prüfe den neuen Claude-Chat zweimal und gib Jarvis bei gleichen Phrasen Vorrang",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}

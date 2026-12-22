@@ -1,0 +1,13 @@
+{
+ "quelle": "a1141cfea3c2bc7973abfd1cc630441126a77ba9",
+ "plattform": "mac",
+ "titel": "Jarvis: erkenne laufendes Claude-Gespräch genauer und halte Weckwörter nicht unnötig stumm",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-22T18:54:07+01:00",
+ "versuch": 1
+}
