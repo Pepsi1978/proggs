@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pwsh -NoProfile -ExecutionPolicy Bypass -File \"$USERPROFILE/proggs/claude-code-setup/hooks/emulator-start-guard.ps1\"",
+            "command": "i=$(cat); case \"$i\" in *[Ee][Mm][Uu][Ll][Aa][Tt][Oo][Rr]*) printf '%s' \"$i\" | pwsh -NoProfile -ExecutionPolicy Bypass -File \"$USERPROFILE/proggs/claude-code-setup/hooks/emulator-start-guard.ps1\" ;; esac",
             "timeout": 5
           }
         ]
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pwsh -NoProfile -ExecutionPolicy Bypass -File \"$USERPROFILE/proggs/claude-code-setup/hooks/research-approval.ps1\"",
+            "command": "i=$(cat); case \"$i\" in *[Rr][Ee][Ss][Ee][Aa][Rr][Cc][Hh]*|*[Ff][Ii][Rr][Ee][Cc][Rr][Aa][Ww][Ll]*) printf '%s' \"$i\" | pwsh -NoProfile -ExecutionPolicy Bypass -File \"$USERPROFILE/proggs/claude-code-setup/hooks/research-approval.ps1\" ;; esac",
             "timeout": 8
           }
         ]
