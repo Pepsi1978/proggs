@@ -714,13 +714,23 @@ private fun MedicineList(
     // Tagesansicht: Ein angehaktes Mittel springt nach oben. Ist es gerade die oberste sichtbare Zeile, würde die Liste ihm
     // folgen und Frank seine Stelle verlieren; dann bleibt sie stehen. Ganz oben bleibt sie oben, damit Genommenes sichtbar ist.
     val previous = remember(stackId, dayMode) { arrayOf(filtered) }
+    // Nach dem Anhaken rutscht sofort die nächste Zeile unter den Finger: Ein Doppeltipp darf sie nicht mit anhaken.
+    val lastToggle = remember(stackId, dayMode) { arrayOf<Pair<String, Long>?>(null) }
+    val toggle: (String) -> Unit = { id ->
+        val now = android.os.SystemClock.uptimeMillis()
+        val last = lastToggle[0]
+        if (!dayMode || last == null || last.first == id || now - last.second > 400) {
+            lastToggle[0] = id to now
+            callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, id))
+        }
+    }
     androidx.compose.runtime.SideEffect {
         val before = previous[0]
         if (dayMode && before !== filtered && before != filtered) {
             val first = listState.firstVisibleItemIndex
             val anchor = before.getOrNull(first)
             if (first == 0 || anchor != null && filtered.firstOrNull { it.id == anchor.id }?.active != anchor.active) {
-                listState.requestScrollToItem(first, listState.firstVisibleItemScrollOffset)
+                listState.requestScrollToItem(first, if (first == 0) 0 else listState.firstVisibleItemScrollOffset)
             }
         }
         previous[0] = filtered
@@ -787,15 +797,15 @@ private fun MedicineList(
                     intakePosition = if (sortMode == SortMode.Einnahme && !dayMode) index + 1 else null,
                     onPieces = if (dayMode) { pieces -> callbacks.onEvent(StackLaborEvent.ChangeDayPieces(stackId, medicine.id, pieces)) } else null,
                     onOpen = {
-                        if (dayMode) callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, medicine.id))
+                        if (dayMode) toggle(medicine.id)
                         else if (locked) callbacks.onEvent(StackLaborEvent.ReportStackLocked)
                         else callbacks.onNavigate(StackLaborRoute.MedicineEdit(medicine.id, stackId, Origin.StackDetail))
                     },
                     onSignal = {
-                        if (dayMode && medicine.id !in onSignalInDay) callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, medicine.id))
+                        if (dayMode && medicine.id !in onSignalInDay) toggle(medicine.id)
                         else callbacks.onNavigate(StackLaborRoute.Breakdown(stackId, medicine.id, Origin.StackDetail))
                     },
-                    onToggle = { callbacks.onEvent(StackLaborEvent.ToggleMedicine(stackId, medicine.id)) },
+                    onToggle = { toggle(medicine.id) },
                     onCopy = { onRequestTransfer(medicine, false) },
                     onMove = { onRequestTransfer(medicine, true) },
                 )
