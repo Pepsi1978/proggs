@@ -731,7 +731,7 @@ export function schildPlatz(a, e, b, h, belegt, rahmen) {
   let best = null, wenigste = Infinity;
   // Kurze Linien verdeckt ihr eigenes Schild: gleich daneben anfangen.
   const kurz = lang < Math.abs(dx / lang) * b + Math.abs(dy / lang) * h + 14;
-  for (const seite of kurz ? [1, -1, 2, -2, 3, -3, 0] : [0, 1, -1, 2, -2, 3, -3])
+  for (const seite of kurz ? [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 0] : [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5])
     for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
       const x = Math.min(rahmen[2] - b, Math.max(rahmen[0], a[0] + dx * t + nx * quer * seite * 1.05 - b / 2));
       const y = Math.min(rahmen[3] - h, Math.max(rahmen[1], a[1] + dy * t + ny * quer * seite * 1.05 - h / 2));
