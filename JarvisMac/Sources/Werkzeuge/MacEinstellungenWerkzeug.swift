@@ -87,6 +87,10 @@ enum MacEinstellungsKatalog {
                     werte: "an | aus", lesen: { e.cortexAn ? "an" : "aus" }) { v in
                 guard let b = wahr(v) else { return "an oder aus" }; e.cortexAn = b; return nil
             },
+            Eintrag(kennung: "cortex_lernen", bereich: "Langzeitgedächtnis", titel: "Aus Gesprächen merken", beschreibung: "Was dauerhaft über Frank gilt, landet nach einem Gespräch von selbst in Cortex; Überholtes wird ersetzt.",
+                    werte: "an | aus", lesen: { e.cortexLernen ? "an" : "aus" }) { v in
+                guard let b = wahr(v) else { return "an oder aus" }; e.cortexLernen = b; return nil
+            },
             Eintrag(kennung: "cortex_technik", bereich: "Langzeitgedächtnis", titel: "Programmierwissen einbeziehen", beschreibung: "Auch Programmier-Almanache und Best Practices aus Cortex.",
                     werte: "an | aus", lesen: { e.cortexTechnik ? "an" : "aus" }) { v in
                 guard let b = wahr(v) else { return "an oder aus" }; e.cortexTechnik = b; return nil

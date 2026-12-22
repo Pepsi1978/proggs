@@ -53,6 +53,11 @@ final class Lernen {
         }
         let stand = g.nachrichten.count
         let verlauf = neu.filter { $0.rolle != .hinweis }.suffix(30).map { "\($0.rolle == .frank ? "Frank" : "Jarvis"): \($0.text.prefix(1500))" }.joined(separator: "\n")
+        if neu.contains(where: { $0.rolle == .frank && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12 }) {
+            let fuerCortex = neu.filter { $0.rolle != .hinweis }.map { $0.rolle == .frank ? "FRANK: \($0.text.prefix(12_000))" : "JARVIS: \($0.text.prefix(500))" }.joined(separator: "\n")
+            let kennung = g.id.uuidString
+            Task { @MainActor in await Cortex.gespraech(kennung, fuerCortex) }
+        }
         let bekannt = await McpKlient.shared.text("jarvis_gemerktes_lesen", [:]) ?? ""
         // Was das Gespräch schon unter Tools → Entscheidungen angelegt hat, kommt nicht noch einmal ins Gemerkte (Handy 1.8.1119).
         let entscheidungen = await McpKlient.shared.text("entscheidungen_lesen", [:]) ?? "(nicht lesbar)"

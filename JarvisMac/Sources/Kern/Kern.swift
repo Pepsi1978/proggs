@@ -359,6 +359,7 @@ final class Einstellungen {
     var vollzugriff: Bool { didSet { d.set(vollzugriff, forKey: "vollzugriff"); Logbuch.shared.einstellung("vollzugriff", "\(vollzugriff)", wo: "Einstellungen") } }
     // Langzeitgedächtnis (Cortex): dieselben Einstellungen wie am Handy (cortex_*). cortexWarten in Millisekunden.
     var cortexAn: Bool { didSet { d.set(cortexAn, forKey: "cortexAn"); Logbuch.shared.einstellung("cortexAn", "\(cortexAn)", wo: "Einstellungen") } }
+    var cortexLernen: Bool { didSet { d.set(cortexLernen, forKey: "cortexLernen"); Logbuch.shared.einstellung("cortexLernen", "\(cortexLernen)", wo: "Einstellungen") } }
     var cortexTechnik: Bool { didSet { d.set(cortexTechnik, forKey: "cortexTechnik"); Logbuch.shared.einstellung("cortexTechnik", "\(cortexTechnik)", wo: "Einstellungen") } }
     var cortexStrenge: String { didSet { d.set(cortexStrenge, forKey: "cortexStrenge"); Logbuch.shared.einstellung("cortexStrenge", "\(cortexStrenge)", wo: "Einstellungen") } }
     var cortexAnzahl: Int { didSet { d.set(cortexAnzahl, forKey: "cortexAnzahl"); Logbuch.shared.einstellung("cortexAnzahl", "\(cortexAnzahl)", wo: "Einstellungen") } }
@@ -405,6 +406,7 @@ final class Einstellungen {
         stilleAussenSek = Self.stilleGeladen(d, "stilleAussenSek")
         vollzugriff = b("vollzugriff", true)
         cortexAn = b("cortexAn", true)
+        cortexLernen = b("cortexLernen", true)
         cortexTechnik = b("cortexTechnik", false)
         cortexStrenge = d.string(forKey: "cortexStrenge") ?? "normal"
         cortexAnzahl = min(30, max(1, d.object(forKey: "cortexAnzahl") as? Int ?? 5))

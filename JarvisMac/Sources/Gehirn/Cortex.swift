@@ -62,6 +62,16 @@ enum Cortex {
         }
     }
 
+    /// Übergibt den neuen Teil eines ruhenden Gesprächs: Cortex merkt sich, was dauerhaft über Frank gilt, und ersetzt Überholtes
+    /// (`second-brain-server/librarian/gedaechtnis.py`). Fragen und Verlauf beantwortet Frank in Jarvis am Handy (Tools → Langzeitgedächtnis).
+    static func gespraech(_ id: String, _ text: String) async {
+        guard Einstellungen.shared.cortexLernen, basis != nil, text.count >= 20 else { return }
+        do {
+            _ = try await rufe("gespraech", ["id": id, "quelle": "Jarvis Mac OS", "text": String(text.suffix(60_000))], sekunden: 20)
+            log("gedaechtnis", "Gespräch ans Langzeitgedächtnis übergeben (\(text.count) Zeichen)", wo: "Cortex")
+        } catch { log("gedaechtnis", "Gespräch nicht ans Langzeitgedächtnis übergeben", wo: "Cortex", ergebnis: error.localizedDescription) }
+    }
+
     /// Für die Einstellungen: „Verbunden: 226 persönliche Einträge, 80 ms.“ oder der Grund, warum nicht.
     static func stand() async -> String {
         let beginn = Date()

@@ -197,6 +197,7 @@ struct CortexZeilen: View {
                 Spacer()
                 Stepper("Höchste Wartezeit: \(einst.cortexWarten) ms", value: $einst.cortexWarten, in: 500...5000, step: 500)
             }.font(.jarvis(12)).foregroundStyle(Farbe.text2)
+            Toggle("Aus Gesprächen merken (prüfen: Jarvis am Handy, Tools → Langzeitgedächtnis)", isOn: $einst.cortexLernen).font(.jarvis(12)).foregroundStyle(Farbe.text2)
             Toggle("Programmierwissen einbeziehen (Almanache, Best Practices)", isOn: $einst.cortexTechnik).font(.jarvis(12)).foregroundStyle(Farbe.text2)
         }
         .task { stand = await Cortex.stand() }
