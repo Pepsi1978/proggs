@@ -1,15 +1,15 @@
 {
  "status": "erledigt",
  "host": "Power-PC",
- "zeit": "2026-12-22T14:25:20+01:00",
+ "zeit": "2026-12-22T14:38:02+01:00",
  "versuch": 0,
  "modell": "claude-opus-5-6[1m]",
  "grund": "",
  "gemeldetVon": "Power-PC",
  "letzteKonsolidierung": {
-  "zeit": "2026-12-22T14:25:20+01:00",
+  "zeit": "2026-12-22T14:38:02+01:00",
   "host": "Power-PC",
-  "zusammenfassung": "81 Maßnahmen geprüft, 23 geändert, 13 zusammengelegt (69 übrig), keine zurückgenommen, M92 neu; Hook-Wartezeit je Shell-Aufruf 270–306 → 67–77 ms, 5 von 5 Hook-Sperren waren Fehlalarme und entfallen, falscher git-pull-Rat (M71) ersetzt; Dauerkontext MEMORY.md 5671 → 5662 B, Skill-Beschreibung 385 → 299 Zeichen; Review 37 Befunde, alle wichtigen behoben.",
-  "commit": "bcf04be0d"
+  "zusammenfassung": "81 Maßnahmen geprüft, 20 geändert, 13 zusammengelegt (69 übrig), keine zurückgenommen, M92 neu; Hook-Wartezeit je Shell-Aufruf 270–306 → 67–77 ms, 5 von 5 Hook-Sperren waren Fehlalarme und entfallen, falscher git-pull-Rat (M71) ersetzt, auto-sync löscht keine fremden Änderungen mehr; Dauerkontext MEMORY.md 5671 → 5662 B, Skill-Beschreibung 385 → 299 Zeichen; Review 37 Befunde, alle 21 wichtigen behoben.",
+  "commit": "2f61a62a7"
  }
 }
