@@ -212,7 +212,14 @@ r = M(text="Borreliose-Restsymptome beim Einschlafen.", titel="Borreliose: Verla
 r = M(text="Ganz anderer Verlauf im Winter.", titel="Borreliose: Verlauf", neu_erzwingen=True); pruefe("vergebener Titel: eigener Eintrag mit Zusatz, der alte bleibt", r["art"] == "neu" and r["titel"] != "Borreliose: Verlauf" and len(E) == 3 and "Restsymptome" in E[b]["text"])
 vorschlag(task="dubletten", aktion={"typ": "merge", "doc_ids": [a, b], "titel": "A", "text": E[a]["text"] + E[b]["text"], "sicher": True}); G.autopilot()
 pruefe("die Selbstpflege legt einen erzwungenen Eintrag nicht wieder zusammen", a in E and b in E)
-G.zuruecknehmen(next(v["id"] for v in verlauf() if v["doc_id"] == b)); pruefe("ein erzwungener Eintrag lässt sich zurücknehmen", b not in E and b in PAPIER)
+c = did("Umbenannt"); E[c] = {**E.pop(b), "doc_id": c, "title": "Umbenannt"}; pruefe("der Schutz übersteht Umbenennen im Dashboard", G._eigenstaendig([c]) and not G._eigenstaendig([a])); E[b] = {**E.pop(c), "doc_id": b, "title": "Borreliose: Verlauf"}
+G.zuruecknehmen(next(v["id"] for v in verlauf() if v["doc_id"] == b)); pruefe("ein erzwungener Eintrag lässt sich zurücknehmen", b not in E and b in PAPIER and not G._eigenstaendig([b]))
+
+leer(); a = lege("Drohne", "Die Drohne ist rot.", ["Geräte"], AB); b = lege("Drohne 2", "Die Drohne ist blau.", ["Geräte"], AB); r = M(text="Die Drohne ist blau.", titel="Drohne 2", kategorie="Geräte", neu_erzwingen=True)
+i = vorschlag(task="widersprueche", aktion={"typ": "papierkorb", "doc_id": b, "sicher": True}, kontext=[{"doc_id": a}, {"doc_id": b}]); G.autopilot(); pruefe("auch ein schon vorhandener wird geschützt, bei Widerspruch wird gefragt statt entfernt", r["art"] == "bekannt" and b in E and len(G._offene()) == 1)
+KORB += [{"urteil": "bekannt", "eintrag": "?"}]; r = M(text="Franks Auto ist inzwischen grün.", titel="Autofarbe"); pruefe("„bekannt“ ohne Eintrag geht nicht verloren", r["art"] == "neu" and did("Autofarbe") in E)
+KORB += [{"urteil": "neu"}]; r = M(text="Franks Auto ist inzwischen grün.", titel="Autofarbe"); pruefe("nichts angelegt heißt nicht neu", r["art"] == "bekannt" and not r["neu"])
+FEHLER["titel"] = True; r = M(text="Frank mag Himbeeren am liebsten.", titel="Obst", neu_erzwingen=True); pruefe("Nachlesen fällt aus: gespeichert ist gespeichert", r["art"] == "neu" and G._eigenstaendig([did("Obst")]) and verlauf()[-1]["titel"] == "Obst"); FEHLER["titel"] = False
 
 import unicodedata
 leer(); a = lege("Mac", unicodedata.normalize("NFD", "Grüße aus Köln") + "\u00a0und Bonn.", stand=AB); G.aendere_stelle("Mac", " aus Köln und", " aus Bern und")

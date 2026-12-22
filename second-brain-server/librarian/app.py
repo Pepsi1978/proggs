@@ -75,6 +75,7 @@ VERSION = "0.17.2 (22.12.2026, 17:50 Uhr)"  # 0.17.2: ausdrueckliches Merken und
 VERSION = "0.18.0 (22.12.2026, 17:53 Uhr)"  # 0.18.0: Gezielt ändern: /jarvis/eintrag liest einen Eintrag ganz, /jarvis/aendern ersetzt genau eine eindeutige Textstelle (oder entfernt sie), liest nach und schreibt in den Verlauf. Alt: 0.17.2.
 VERSION = "0.18.1 (22.12.2026, 18:13 Uhr)"  # 0.18.1 (Review): Auch Selbstpflege und Zurücknehmen überschreiben keine gleichzeitige Änderung, keine falsche Verlaufsspur nach Serverfehlern, Verlauf zeigt die geänderte Stelle, unsichtbare Zeichenunterschiede stören nicht. Alt: 0.18.0.
 VERSION = "0.19.0 (22.12.2026, 18:19 Uhr)"  # 0.19.0: /jarvis/merken mit neu_erzwingen legt ohne Abgleich immer einen eigenen Eintrag an, die Selbstpflege legt ihn nicht wieder zusammen; Antwort nennt mit titel_vorher den geaenderten Eintrag. Alt: 0.18.1.
+VERSION = "0.19.1 (22.12.2026, 18:26 Uhr)"  # 0.19.1 (Review): Schutz erzwungener Eintraege dauerhaft in eigen.json, auch nach Umbenennen, bei Widerspruch und Veraltet wird gefragt; Merken geht bei unklarem Abgleich nicht verloren und meldet nie faelschlich neu oder nicht gespeichert. Alt: 0.19.0.
 _VERSION_ALT = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")   # LLM-Durchgriff fuer Codex/GPT (agent 0.52.0)
 # Stille Notbremse gegen Endlosschleifen, wenn 'Ohne Begrenzung' aktiv ist (Almanach ai-agent §2.1:

@@ -521,6 +521,7 @@ VERSION = "1.39.1 (22.12.2026, 16:07 Uhr)"  # 1.39.1 (Review): Index nur aus vol
 VERSION = "1.39.2 (22.12.2026, 16:19 Uhr)"  # 1.39.2: /kontext liefert auf Wunsch bis zu 30 statt 12 Einträge. Alt: 1.39.1.
 VERSION = "1.40.0 (22.12.2026, 17:52 Uhr)"  # 1.40.0: PUT /entry nimmt optional erwartet_stand (updated_at) und lehnt mit 409 ab, wenn der Eintrag inzwischen anders ist. Grundlage für gezielte Textänderungen. Alt: 1.39.2.
 VERSION = "1.40.1 (22.12.2026, 18:13 Uhr)"  # 1.40.1 (Review): erwartet_stand vergleicht unter der Schreibsperre auch den Text, zwei Änderungen in derselben Sekunde überschreiben sich nicht. Alt: 1.40.0.
+VERSION = "1.40.2 (22.12.2026, 18:26 Uhr)"  # 1.40.2: /kontext/merken liefert die doc_id mit. Alt: 1.40.1.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -3520,7 +3521,7 @@ def kontext_merken(req: KontextMerkenReq) -> dict:
     for versuch in range(1, 20):
         da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=make_doc_id("frank", titel)))]), limit=1, with_payload=["full_text"])
         if da and (da[0].payload.get("full_text") or "").strip() == text:
-            return {"ok": True, "neu": False, "titel": titel, "kategorie": kategorie}
+            return {"ok": True, "neu": False, "titel": titel, "kategorie": kategorie, "doc_id": make_doc_id("frank", titel)}
         if not da:
             try:
                 _speichere(StoreReq(text=text, title=titel, category=kategorie, source="jarvis", layer="langzeit"), nur_neu=True)
@@ -3530,7 +3531,7 @@ def kontext_merken(req: KontextMerkenReq) -> dict:
         titel = f"{basis} ({date.today().strftime('%d.%m.%Y')}" + (f", {versuch})" if versuch > 1 else ")")
     else:
         raise HTTPException(status_code=409, detail="Zu viele Einträge mit diesem Titel")
-    return {"ok": True, "neu": True, "titel": titel, "kategorie": kategorie}
+    return {"ok": True, "neu": True, "titel": titel, "kategorie": kategorie, "doc_id": make_doc_id("frank", titel)}
 
 
 @app.get("/kontext/stand", dependencies=[Depends(require_jarvis)])

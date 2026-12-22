@@ -209,7 +209,7 @@ def _id_nachziehen(alt: str, neu: str) -> None:
     if not neu or alt == neu:
         return
     with _sperre:
-        for datei in ("fragen.json", "verlauf.json"):
+        for datei in ("fragen.json", "verlauf.json", "eigen.json"):
             d = _lies(datei)
             for x in d:
                 if x.get("doc_id") == alt:
@@ -227,17 +227,31 @@ def _id_nachziehen(alt: str, neu: str) -> None:
             _schreib(datei, d)
 
 
-def _lege_an(titel: str, text: str, kategorie: str, anlass: str, extra: "dict | None" = None) -> dict:
+def _lege_an(titel: str, text: str, kategorie: str, anlass: str) -> dict:
     d = _brain("POST", "/kontext/merken", daten={"text": text, "titel": titel[:180], "kategorie": kategorie or "Persönlich"})
+    if not d.get("doc_id"):                                    # ältere brain-api: nachschlagen. Scheitert das, ist der Eintrag trotzdem gespeichert.
+        try:
+            d["doc_id"] = _brain("GET", "/by-title", params={"title": d["titel"], "user_id": L.USER_ID}).get("doc_id") or ""
+        except Exception:  # noqa: BLE001
+            d["doc_id"] = ""
     if d.get("neu"):
-        treffer = _brain("GET", "/by-title", params={"title": d["titel"], "user_id": L.USER_ID})
-        _verlauf("neu", d["titel"], doc_id=treffer.get("doc_id") or "", nachher=text, anlass=anlass, extra=extra)
+        _verlauf("neu", d["titel"], doc_id=d["doc_id"], nachher=text, anlass=anlass)
     return d
 
 
+def _merke_eigenstaendig(doc_id: str, text: str) -> None:
+    """Dauerhaft, nicht im gekürzten Verlauf. Der Fingerabdruck findet den Eintrag auch, wenn ihn das Dashboard umbenannt hat (neue doc_id)."""
+    with _sperre:
+        _schreib("eigen.json", [e for e in _lies("eigen.json") if e["doc_id"] != doc_id or not doc_id] + [{"doc_id": doc_id, "abdruck": _abdruck(text)}])
+
+
 def _eigenstaendig(doc_ids: list[str]) -> bool:
-    """Hat Frank einen dieser Einträge ausdrücklich als eigenen angelegt (neu_erzwingen)? Dann legt ihn die Selbstpflege nicht wieder zusammen."""
-    return any(e["doc_id"] in doc_ids and (e.get("extra") or {}).get("eigen") and not e["zurueck"] for e in _lies("verlauf.json"))
+    """Hat Frank einen dieser Einträge ausdrücklich als eigenen angelegt (neu_erzwingen)? Dann legt ihn die Selbstpflege weder zusammen noch ungefragt weg."""
+    eigen = _lies("eigen.json")
+    if not eigen:
+        return False
+    ids, texte = {e["doc_id"] for e in eigen}, {e["abdruck"] for e in eigen}
+    return any(d in ids or ((x := _eintrag(d)) and _abdruck(x["text"]) in texte) for d in doc_ids if d)
 
 
 def _aktualisiere(e: dict, text: str, titel: "str | None") -> dict:
@@ -353,6 +367,8 @@ def zuruecknehmen(vid: str) -> str:
             raise HTTPException(status_code=409, detail="Der Eintrag wurde seitdem noch einmal geändert.")
         if jetzt:
             L.brain_delete(e["doc_id"])
+            with _sperre:
+                _schreib("eigen.json", [m for m in _lies("eigen.json") if m["doc_id"] != e["doc_id"]])
         erg = f"Entfernt: „{e['titel']}“ (liegt im Papierkorb)." if jetzt else "Den Eintrag gibt es schon nicht mehr."
     elif e["art"] == "entfernt":
         _hole_zurueck({"doc_id": e["doc_id"], "titel": e["titel"], "text": e["vorher"], "kategorien": x.get("kategorien")})
@@ -667,6 +683,10 @@ Frank hat ausdrücklich verlangt, das zu merken oder zu berichtigen. "fragen" is
 Berichtigt er eine einzelne Stelle, änderst du nur diese Stelle, der übrige Text bleibt Wort für Wort."""
 
 
+def _neu_oder_bekannt(d: dict) -> tuple[str, str]:
+    return ("neu" if d.get("neu") else "bekannt"), d["titel"]
+
+
 def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklich: bool = False) -> tuple[str, str]:
     """Eine Tatsache einarbeiten. [zeit] = wann Frank es gesagt hat. Liefert (neu | bekannt | ersetzt | ergaenzt | gefragt, Titel des Eintrags).
     [ausdruecklich]: Frank hat das Merken oder Korrigieren selbst verlangt, dann wird nicht zurückgefragt."""
@@ -680,13 +700,13 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
         kategorie = "Persönlich"
     aehnlich = _aehnliche(f"{titel}. {text}")
     if not aehnlich:
-        return "neu", _lege_an(titel, text, kategorie, anlass)["titel"]
+        return _neu_oder_bekannt(_lege_an(titel, text, kategorie, anlass))
     u = _frag(ABGLEICH_SYSTEM + (AUSDRUECKLICH if ausdruecklich else ""), f"HEUTE: {datetime.now(L.TZ):%d.%m.%Y}\nNEUE ANGABE vom {zeit[8:10]}.{zeit[5:7]}.{zeit[:4]} ({titel}):\n{text}\n\n" + "\n\n".join(
         f"EINTRAG {chr(65 + i)} (Titel: {e['titel']}, Stand {e['stand']}):\n{e['text'][:GESEHEN]}" for i, e in enumerate(aehnlich)), modell=modell, denken="medium", tokens=6000)
     urteil = u.get("urteil")
     i = _buchstabe(u.get("eintrag"), len(aehnlich))
     e = aehnlich[i] if i is not None else None
-    if urteil == "bekannt":
+    if urteil == "bekannt" and (e or not ausdruecklich):       # „steht schon da“ ohne erkennbaren Eintrag: Ausdrückliches lieber anlegen als verlieren
         return "bekannt", e["titel"] if e else titel
     neu_text = (u.get("text") or "").strip()
     seitdem = _nachher_geaendert(e["doc_id"], zeit) if e and urteil in ("ersetzen", "fragen") else ""
@@ -712,7 +732,7 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
             return "gefragt", e["titel"]
     if seitdem:
         return "bekannt", e["titel"]
-    return "neu", _lege_an(titel, text, kategorie, anlass)["titel"]
+    return _neu_oder_bekannt(_lege_an(titel, text, kategorie, anlass))
 
 
 def _bearbeite_gespraech(g: dict) -> dict:
@@ -924,7 +944,7 @@ class _Lauf:
             {"text": "Beides stimmt", "aktion": {"typ": "behalten"}}], [x, y], "widerspruch")
 
     def nur_mit_frage(self, did: str) -> bool:
-        return any(_kopf(k).startswith(NUR_MIT_FRAGE) for k in self.alle[did]["categories"])
+        return any(_kopf(k).startswith(NUR_MIT_FRAGE) for k in self.alle[did]["categories"]) or _eigenstaendig([did])
 
     def veraltet(self, item: dict, did: str) -> None:
         if did in self.geprueft or not _frage_moeglich("alt:" + did):
@@ -1038,11 +1058,12 @@ def _merke_eigen(titel: str, text: str, kategorie: str) -> dict:
     if L._is_phone_only_category(kategorie) or _betrieb([kategorie]):
         kategorie = "Persönlich"
     try:
-        d = _lege_an(titel, text, kategorie, "Du hast es Jarvis gesagt, als eigenen Eintrag", {"eigen": True})
+        d = _lege_an(titel, text, kategorie, "Du hast es Jarvis gesagt, als eigenen Eintrag")
     except L.httpx.TransportError as x:
         # Ohne Verbindung ist sicher nichts gespeichert, nach einem Abbruch beim Warten vielleicht schon (504: Jarvis lässt es dann offen).
         sicher_nicht = isinstance(x, (L.httpx.ConnectError, L.httpx.ConnectTimeout))
         raise HTTPException(status_code=502 if sicher_nicht else 504, detail="Das Langzeitgedächtnis antwortet gerade nicht.") from None
+    _merke_eigenstaendig(d["doc_id"], text)                    # auch bei „bekannt“: Frank will ihn jetzt ausdrücklich als eigenen
     return {"ok": True, "neu": bool(d.get("neu")), "art": "neu" if d.get("neu") else "bekannt", "titel": d["titel"], "kategorie": d.get("kategorie") or kategorie}
 
 
@@ -1061,7 +1082,10 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
                 if x.status_code != 409:
                     raise
                 art, t = abgleich()                            # gerade von anderer Stelle geändert: noch einmal auf dem neuen Stand, nie daneben ein zweiter Eintrag
-            e = _brain("GET", "/by-title", params={"title": t, "user_id": L.USER_ID})
+            try:
+                e = _brain("GET", "/by-title", params={"title": t, "user_id": L.USER_ID})
+            except Exception:  # noqa: BLE001 — nur für die Anzeige; die Angabe ist schon eingearbeitet und darf nicht noch einmal angelegt werden
+                e = {}
             kats = e.get("categories") or [e.get("category") or kategorie]
             # Unter welchem Titel der geänderte Eintrag vorher stand: Der Abgleich darf ihn umbenennen, Jarvis soll trotzdem sagen können, wo es gelandet ist.
             vorher = next((v["vorher_titel"] for v in reversed(_lies("verlauf.json")) if v["art"] == art and v["titel"] == t), "") if art in ("ersetzt", "ergaenzt") else ""
