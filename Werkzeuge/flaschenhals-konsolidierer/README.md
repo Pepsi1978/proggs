@@ -38,6 +38,12 @@ Windows `python -X utf8 Werkzeuge/flaschenhals-konsolidierer/konsolidierer.py <b
 `fehlerPauseStunden` 24), `launcher` mit Profil, Modus und Effort der Sitzung. Den Prompt ändert man in
 `auftrag-vorlage.md` (Platzhalter `{{name}}`), ohne Neubau der Zentralen.
 
+## Prüfwerkzeuge für die Sitzung
+
+- `pruefen.py` (~10 s, liest nur): fehlende Dateien und Rücknahme-Anker, Bytes aller `MEMORY.md`, Wartezeit aller PreToolUse-Hooks
+  zusammen, Vorher/Nachher-Zahlen jeder Maßnahme über alle Arbeitssitzungen dieses Rechners.
+- `test_deploy_guard.py`: was der OpenLauncher-Wächter blocken und freigeben muss. Neuer Fehlalarm → Fall dort aufnehmen.
+
 ## Tests
 
-`python -X utf8 -m unittest test_konsolidierer` (ohne git und Netz: `FLASCHENHALS_SIM`, `FLASCHENHALS_MODELS`).
+`python -X utf8 -m unittest test_konsolidierer test_deploy_guard` (ohne git und Netz: `FLASCHENHALS_SIM`, `FLASCHENHALS_MODELS`).
