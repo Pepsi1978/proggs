@@ -339,7 +339,12 @@ public sealed class JarvisAgent
             var erlaubteNamen = alleWerkzeuge.Select(w => w.Name).ToHashSet();
             // In Franks Nachricht statt in die Anweisung: So bleibt der Zwischenspeicher für Anweisung und Verlauf gültig. Vor die Frage, damit sie zuletzt steht.
             var langzeit = await langzeitSuche;
-            if (langzeit.Length > 0) inhalt.Insert(inhalt.Count - 1, new JSONObjekt { ["type"] = "text", ["text"] = langzeit });
+            // Über g.Verlauf, nicht über inhalt: Verdichte hat die Nachricht in langen Gesprächen durch eine Kopie ersetzt.
+            if (langzeit.Length > 0 && laufAb - 1 < g.Verlauf.Count && g.Verlauf[laufAb - 1]["content"] is List<JSONObjekt> { Count: > 0 } bloeckeFrage)
+                g.Verlauf[laufAb - 1] = new JSONObjekt(g.Verlauf[laufAb - 1])
+                {
+                    ["content"] = bloeckeFrage.Take(bloeckeFrage.Count - 1).Append(new JSONObjekt { ["type"] = "text", ["text"] = langzeit }).Append(bloeckeFrage[^1]).ToList(),
+                };
             var system = await SystemTeile(g, erlaubteNamen.Contains("suno_ausfuehren"));
             var (a, modell) = mitAstra ? ((ModellAnbieter)new OpenAIKlient(e.Zugang.Openai), ModellPflicht.Astra) : await AnbieterWahl();
             var effort = gesprochen ? e.SprachEffort : e.Effort;
