@@ -95,7 +95,16 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     var bestand by remember { mutableStateOf<Cortex.Stand?>(null) }
     var bestandFehler by remember { mutableStateOf("") }
     var zaehlen by remember { mutableIntStateOf(0) }
+    var eintraege by remember { mutableStateOf<List<Cortex.Kurz>?>(null) }
+    var eintraegeFehler by remember { mutableStateOf("") }
+    var suche by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var filterTechnik by rememberSaveable { mutableStateOf(false) }
+    var offen by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler { ToolsAnsicht.tool = null }
+    // Per Sprache geöffnet: gleich der Reiter „Einträge“, auf Wunsch mit Kategorie.
+    val wunsch = LangzeitAnsicht.wunsch
+    LaunchedEffect(wunsch) { if (wunsch != null) { reiter = 2; filter = wunsch; filterTechnik = false; suche = ""; offen = null; LangzeitAnsicht.wunsch = null } }
     // Beim Öffnen, bei der Rückkehr in die App und nach jeder Änderung neu gezählt. Scheitert das, verschwindet die alte Zahl.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { zaehlen++; onPauseOrDispose { } }
     LaunchedEffect(zaehlen, neuLaden) {
@@ -107,6 +116,14 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(neuLaden) {
         try { fehler = ""; fragen = Cortex.fragen(app); pflege = Cortex.pflege(app); verlauf = Cortex.verlauf(app) }
         catch (e: CancellationException) { throw e } catch (e: Exception) { fehler = e.message ?: "keine Verbindung" }
+    }
+
+    LaunchedEffect(zaehlen, neuLaden, suche, reiter == 2) {
+        if (reiter != 2 || zaehlen == 0) return@LaunchedEffect
+        if (suche.isNotBlank()) kotlinx.coroutines.delay(350)
+        try { eintraege = Cortex.eintraege(app, suche); eintraegeFehler = "" }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { eintraege = null; eintraegeFehler = if (e is Cortex.AusgangOffen) "Der Server antwortet nicht rechtzeitig" else e.message ?: "keine Verbindung" }
     }
 
     /** Führt [tun] aus; eine Frage verschwindet erst, wenn der Server die Antwort bestätigt hat. */
@@ -136,8 +153,13 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
             }
             Text("Langzeitgedächtnis", Modifier.weight(1f).padding(start = 2.dp), color = f.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        offen?.let { id ->
+            EintragAnsicht(vm, id, Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp), geaendert = { zaehlen++ }, schliessen = { offen = null })
+            return@Column
+        }
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Bei den Einträgen gehört der Platz der Liste.
+            if (reiter != 2) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ToolKarten3DBuehne("langzeitgedaechtnis", uhr, Modifier.size(104.dp), eckenRadius = 18.dp)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     val p = pflege
@@ -151,13 +173,15 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                     }, color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            BestandKarte(bestand, bestandFehler) { if (bestand == null) { bestandFehler = ""; zaehlen++ } else reiter = 2 }
+            BestandKarte(bestand, bestandFehler) { if (bestand == null) { bestandFehler = ""; zaehlen++ } else reiter = 3 }
             FlowRow(Modifier.padding(top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Fragen" + (fragen?.size?.takeIf { it > 0 }?.let { " ($it)" } ?: ""), aktiv = reiter == 0) { reiter = 0 }
                 Chip("Zuletzt geändert", aktiv = reiter == 1) { reiter = 1 }
-                Chip("Kategorien", aktiv = reiter == 2) { reiter = 2 }
+                Chip("Einträge", aktiv = reiter == 2) { reiter = 2 }
+                Chip("Kategorien", aktiv = reiter == 3) { reiter = 3 }
             }
-            if (reiter == 2) KategorienAnsicht(bestand, bestandFehler)
+            if (reiter == 2) EintraegeAnsicht(eintraege, eintraegeFehler, bestand, suche, { suche = it }, filter, filterTechnik, { k, t -> filter = k; filterTechnik = t }, nochmal = { eintraegeFehler = ""; zaehlen++ }) { offen = it }
+            else if (reiter == 3) KategorienAnsicht(bestand, bestandFehler) { k, t -> filter = k; filterTechnik = t; suche = ""; reiter = 2 }
             else if (fehler.isNotEmpty() && fragen == null) {
                 Text("Cortex ist gerade nicht erreichbar: $fehler", color = f.textLeise, fontSize = 15.sp)
                 Knopf("Erneut versuchen", Modifier.padding(top = 12.dp).fillMaxWidth(), haupt = false) { neuLaden++ }
@@ -170,7 +194,7 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     }
 }
 
-private fun zahl(n: Int): String = String.format(java.util.Locale.GERMAN, "%,d", n)
+internal fun zahl(n: Int): String = String.format(java.util.Locale.GERMAN, "%,d", n)
 
 /** Wie viele Einträge Cortex enthält, mit Datenstand. Antippen zeigt alle Kategorien, bei einem Fehler zählt es neu. */
 @Composable
@@ -192,21 +216,21 @@ private fun BestandKarte(s: Cortex.Stand?, fehler: String, tippen: () -> Unit) {
     }
 }
 
-/** Alle Kategorien mit Anzahl; Programmierwissen steht für sich. */
+/** Alle Kategorien mit Anzahl; Programmierwissen steht für sich. Antippen zeigt die Einträge darunter. */
 @Composable
-private fun KategorienAnsicht(s: Cortex.Stand?, fehler: String) {
+private fun KategorienAnsicht(s: Cortex.Stand?, fehler: String, zeige: (String, Boolean) -> Unit) {
     val f = LocalFarben.current
     if (s == null) {
         if (fehler.isEmpty()) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = LANGZEIT_GRUEN, strokeWidth = 3.dp) }
         else Text("Ohne Verbindung zu Cortex gibt es hier keine Zahlen.", color = f.textLeise, fontSize = 15.sp)
         return
     }
-    @Composable fun gruppe(titel: String, anzahl: Int, liste: List<Cortex.Kategorie>) {
+    @Composable fun gruppe(titel: String, anzahl: Int, liste: List<Cortex.Kategorie>, technik: Boolean) {
         Text("$titel (${zahl(anzahl)})", Modifier.padding(top = 6.dp, bottom = 6.dp), color = f.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).glas(f, 18.dp, erhoeht = 0.4f).padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (liste.isEmpty()) Text("Keine Einträge", Modifier.padding(vertical = 5.dp), color = f.textLeise, fontSize = 15.sp)
             liste.forEach { k ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).antippen(haptik = false) { zeige(k.name, technik) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(k.name, Modifier.weight(1f).padding(end = 12.dp), color = f.text, fontSize = 15.sp)
                     Text(zahl(k.anzahl), color = f.textLeise, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -214,8 +238,8 @@ private fun KategorienAnsicht(s: Cortex.Stand?, fehler: String) {
         }
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        gruppe("Persönliche Einträge", s.persoenlich, s.kategorien)
-        gruppe("Programmierwissen", s.technisch, s.technik)
+        gruppe("Persönliche Einträge", s.persoenlich, s.kategorien, false)
+        gruppe("Programmierwissen", s.technisch, s.technik, true)
         Text("Ein Eintrag kann in mehreren Kategorien stehen. Zusammengezählt ergeben sie deshalb mehr als die Gesamtzahl.", color = f.textSchwach, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }

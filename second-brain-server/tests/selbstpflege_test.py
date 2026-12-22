@@ -14,6 +14,7 @@ E, KORB, PAPIER = {}, [], {}          # aktive Einträge, Modellantworten (Warte
 did = lambda t: "t_" + hashlib.sha1(t.encode()).hexdigest()[:12]
 jetzt = lambda: datetime.now(timezone.utc).isoformat()
 FEHLER = {"kategorien": False, "titel": False}
+STOER_KAT = []
 STOER = []                            # läuft einmal unmittelbar vor dem Schreiben (fremde Änderung)
 
 
@@ -36,7 +37,12 @@ def brain(m, w, daten=None, params=None):
         t = daten["titel"]
         if did(t) in E and E[did(t)]["text"] == daten["text"]: return {"neu": False, "titel": t}
         while did(t) in E: t += " (2)"
-        lege(t, daten["text"], [daten["kategorie"]]); return {"neu": True, "titel": t}
+        lege(t, daten["text"], daten.get("kategorien") or [daten["kategorie"]]); return {"neu": True, "titel": t, "doc_id": did(t)}
+    if w == "/entry/categories":
+        if STOER_KAT: STOER_KAT.pop()(daten["doc_id"])
+        if {k.casefold() for k in daten["erwartet"]} != {k.casefold() for k in E[daten["doc_id"]]["categories"]}:
+            r = httpx.Response(409, request=httpx.Request("POST", "http://x")); raise httpx.HTTPStatusError("409", request=r.request, response=r)
+        E[daten["doc_id"]] = {**E[daten["doc_id"]], "categories": list(daten["categories"]), "updated_at": jetzt()}; return {"ok": True}
     if w == "/trash/restore":
         if daten["doc_id"] not in PAPIER: raise fehler404()
         E[daten["doc_id"]] = PAPIER.pop(daten["doc_id"]); return {"ok": True}
@@ -83,7 +89,7 @@ def abgelehnt(f):
     try: f()
     except G.HTTPException as e: return e.status_code
     raise AssertionError("hätte ablehnen müssen")
-def pruefe(name, ok): print(("ok   " if ok else "FEHLER ") + name); ERG.append(ok)
+def pruefe(name, ok): ok = bool(ok); print(("ok   " if ok else "FEHLER ") + name); ERG.append(ok)
 ERG = []
 
 leer(); a = lege("A", "a" * 3000, stand=AB); b = lege("B", "b" * 3000, stand=AB)
@@ -224,5 +230,41 @@ FEHLER["titel"] = True; r = M(text="Frank mag Himbeeren am liebsten.", titel="Ob
 import unicodedata
 leer(); a = lege("Mac", unicodedata.normalize("NFD", "Grüße aus Köln") + "\u00a0und Bonn.", stand=AB); G.aendere_stelle("Mac", " aus Köln und", " aus Bern und")
 pruefe("unsichtbare Unterschiede verhindern die Änderung nicht", E[a]["text"] == unicodedata.normalize("NFD", "Grüße") + " aus Bern und Bonn.")
+
+# ---------- mehrere Kategorien je Eintrag
+ein = lambda **k: G.ordne_ein(G.EinordnenReq(**k))
+leer(); a = lege("Manus Katzen", "Manu hat zwei Katzen.", ["Manu"]); lege("Mieze", "Eine Katze.", ["Katzen"])
+r = ein(titel="Manus Katzen", hinzu=["Katze"])
+pruefe("zweite Kategorie: ein Eintrag, unter beiden, vorhandene Schreibweise", E[a]["categories"] == ["Manu", "Katzen"] and len(E) == 2 and "Katzen" in r["hinweise"][0] and E[a]["text"] == "Manu hat zwei Katzen.")
+r = ein(titel="Manus Katzen", hinzu=["katzen"]); pruefe("schon zugeordnet: nichts geändert", not r["geaendert_wurde"] and E[a]["categories"] == ["Manu", "Katzen"])
+r = ein(titel="Manus Katzen", hinzu=["Haustiere"], weg=["Manu"]); pruefe("neue Kategorie anlegen und eine wegnehmen", E[a]["categories"] == ["Katzen", "Haustiere"] and r["vorher"] == ["Manu", "Katzen"])
+G.zuruecknehmen(verlauf()[-1]["id"]); pruefe("Kategorien zurücknehmen", E[a]["categories"] == ["Manu", "Katzen"])
+pruefe("letzte Kategorie bleibt", abgelehnt(lambda: ein(titel="Manus Katzen", weg=["Manu", "Katzen"])) == 422 and E[a]["categories"] == ["Manu", "Katzen"])
+r = ein(id=a, setzen=["Katze", "Persönlich"], aehnlich=False); pruefe("von Hand gilt die genaue Schreibweise", E[a]["categories"] == ["Katze", "Persönlich"])
+STOER_KAT.append(lambda d: E[d].update(categories=["Katze", "Persönlich", "Fremd"])); ein(id=a, hinzu=["Manu"]); pruefe("gleichzeitige Änderung geht nicht verloren", E[a]["categories"] == ["Katze", "Persönlich", "Fremd", "Manu"])
+
+leer(); a = lege("Tag · EntropieReductor:journal · 1", "Tagebuch.", ["Tagebuch"]); b = lege("Idee", "Eine Idee.", ["Ideen", "Auto"]); lege("X", "X x.", ["Auto"])
+r = ein(id=a, hinzu=["Auto"], weg=["Tagebuch"]); pruefe("App-Kategorie bleibt, eigene kommt dazu", E[a]["categories"] == ["Tagebuch", "Auto"] and len(r["hinweise"]) == 1)
+ein(id=b, setzen=["Auto"]); pruefe("„Ideen“ fällt beim Setzen nicht weg", E[b]["categories"] == ["Auto", "Ideen"])
+pruefe("Einträge der App behalten ihren Titel", abgelehnt(lambda: ein(id=b, neuer_titel="Anders")) == 422 and abgelehnt(lambda: G.bearbeite(a, "", "Anders", "Neu.")) == 422 and b in E and a in E)
+r = ein(titel="X", hinzu=["Mental"]); pruefe("von hier kommt nichts in Bereiche der App", E[did("X")]["categories"] == ["Auto"] and r["hinweise"])
+
+leer(); a = lege("A", "Alter Text.", ["Auto", "Ziel"]); lege("B", "Anderes.")
+G.bearbeite(a, E[a]["updated_at"], "A", "Neuer Text."); pruefe("von Hand bearbeitet, Kategorien bleiben", E[a]["text"] == "Neuer Text." and E[a]["categories"] == ["Auto", "Ziel"])
+pruefe("veralteter Stand und vergebener Titel überschreiben nichts", abgelehnt(lambda: G.bearbeite(a, AB, "A", "Falsch.")) == 409 and abgelehnt(lambda: G.bearbeite(a, "", "B", "Falsch.")) == 409 and E[a]["text"] == "Neuer Text." and E[did("B")]["text"] == "Anderes.")
+G.zuruecknehmen(verlauf()[-1]["id"]); pruefe("Bearbeiten lässt sich zurücknehmen", E[a]["text"] == "Alter Text.")
+
+leer(); lege("Alt", "Ganz anderes Thema.", ["Katzen"])
+KORB += [{"urteil": "neu"}]; r = G.merke_ausdruecklich(G.MerkenReq(text="Manus Katzen heißen Lilly und Leo.", titel="Manus Katzen", kategorien=["Manu", "Katze", "Haustiere"]))
+pruefe("Speichern mit mehreren und neuen Kategorien, ein Eintrag", r["art"] == "neu" and E[did("Manus Katzen")]["categories"] == ["Manu", "Katzen", "Haustiere"] and len(E) == 2)
+KORB += [{"urteil": "ersetzen", "eintrag": "B", "titel": "Manus Katzen", "text": "Manus Katzen heißen Lilly und Leon."}]
+r = G.merke_ausdruecklich(G.MerkenReq(text="Manus Katzen heißen Lilly und Leon.", titel="Manus Katzen", kategorien=["Familie"]))
+pruefe("Aktualisieren behält alle Kategorien und ergänzt die genannte", E[did("Manus Katzen")]["categories"] == ["Manu", "Katzen", "Haustiere", "Familie"] and r["kategorien_dazu"] == ["Familie"])
+KORB += [{"urteil": "ersetzen", "eintrag": "B", "titel": "Manus Katzen", "text": "Manus Katzen heißen Lilly und Leonie."}]
+G.merke_ausdruecklich(G.MerkenReq(text="Manus Katzen heißen Lilly und Leonie.", titel="Manus Katzen", kategorie="Auto"))
+pruefe("ältere Aufrufer mit einer Kategorie ändern die Zuordnung nicht", E[did("Manus Katzen")]["categories"] == ["Manu", "Katzen", "Haustiere", "Familie"])
+leer(); KORB += [{"fakten": [{"titel": "Leo", "text": "Franks Freundin Manu hat den Kater Leo.", "kategorien": ["Manu", "Katzen"]}]}]
+G._bearbeite_gespraech({"zeit": jetzt(), "quelle": "T", "text": "x"}); pruefe("aus Gesprächen kommen mehrere Kategorien", E[did("Leo")]["categories"] == ["Manu", "Katzen"])
+pruefe("Stämme: gleich und verschieden", G._kat_stamm("Filme") == G._kat_stamm("Film") and G._kat_stamm("Idee") == G._kat_stamm("Ideen") and G._kat_stamm("Ziele 2026") != G._kat_stamm("Ziele 2027") and G._kat_stamm("KI") != G._kat_stamm("KI/KI-Arbeitsweise"))
 
 print(f"{sum(ERG)} von {len(ERG)} bestanden"); sys.exit(0 if all(ERG) else 1)

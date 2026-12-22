@@ -455,7 +455,7 @@ Auch eine laufende Claude-Code-Sitzung kennt sie nicht: zum Testen direkt `tools
 
 ## Server ausrollen
 
-Langzeitgedächtnis: `/j/<Geheimnis>/cortex/{suche,merken,stand,warm}` reicht an die Brain-API von Cortex weiter (`second-brain-server`, Endpunkte `/kontext*`), `{eintrag,aendern,gespraech,fragen,antwort,verlauf,zurueck,pflege}` an den Librarian (`/jarvis/*`), über das gemeinsame Docker-Netz
+Langzeitgedächtnis: `/j/<Geheimnis>/cortex/{suche,stand,eintraege,warm}` reicht an die Brain-API von Cortex weiter (`second-brain-server`, Endpunkte `/kontext*`), `{merken,eintrag,aendern,bearbeiten,einordnen,kategorien,gespraech,fragen,antwort,verlauf,zurueck,pflege}` an den Librarian (`/jarvis/*`), über das gemeinsame Docker-Netz
 `cortex_bruecke` (einmalig `docker network create cortex_bruecke`; darin hängen nur Relay und Brain-API). `CORTEX_SCHLUESSEL` in `/opt/jarvis/.env` = `SB_JARVIS_KEY` in `/opt/second-brain/.env`, Kopie in
 `~/SK/second-brain/brain.env`; er darf nur `/kontext*`. App-Seite: `gedaechtnis/Cortex.kt`.
 

@@ -74,6 +74,39 @@ class CortexFaehigkeit(private val context: Context) : Faehigkeit {
                     "Ein Eintrag kann in mehreren Kategorien stehen, die Kategorien ergeben zusammen deshalb mehr als die Gesamtzahl.")
             }
         },
+        Werkzeug(
+            name = "langzeitgedaechtnis_eintraege",
+            titel = "Einträge und Kategorien im Langzeitgedächtnis auflisten",
+            beschreibung = "Jarvis: ohne Angaben alle Kategorien des Langzeitgedächtnisses Cortex (Second Brain), auch leere; mit kategorie oder suche die Einträge darunter mit genauem Titel und allen ihren Kategorien. " +
+                "Ruf es ohne Angaben auf, bevor du beim Speichern oder Einordnen eine Kategorie wählst, die du nicht sicher kennst. " +
+                "Beispiele: „Welche Einträge stehen unter Katzen?“, „Welche Kategorien gibt es in Cortex?“, „Zeig mir alle Einträge, in denen Schweden vorkommt“. Nach Bedeutung suchen: langzeitgedaechtnis_suchen.",
+            schema = schema(
+                "kategorie" to text("Nur Einträge dieser Kategorie."),
+                "suche" to text("Nur Einträge, in denen alle diese Wörter wörtlich vorkommen."),
+                "ab" to zahl("Weiterblättern: ab diesem Eintrag. Weglassen = von vorn."),
+            ),
+            nurLesen = true,
+            taetigkeit = "sieht die Einträge im Langzeitgedächtnis durch",
+        ) { a ->
+            versuche("Das Langzeitgedächtnis ist gerade nicht erreichbar") {
+                val kategorie = a.optString("kategorie").trim()
+                val suche = a.optString("suche").trim()
+                if (kategorie.isEmpty() && suche.isEmpty()) {
+                    val k = Cortex.kategorien(context)
+                    return@versuche Ergebnis("Vorhandene Kategorien mit Anzahl: " + k.filter { it.waehlbar }.joinToString(", ") { "${it.name} ${it.anzahl}" } +
+                        ".\nNur aus Entropie Reductor gefüllt, hier nicht wählbar: " + k.filter { !it.waehlbar }.joinToString(", ") { "${it.name} ${it.anzahl}" }.ifEmpty { "keine" } + ".")
+                }
+                val alle = Cortex.eintraege(context, suche)
+                val l = if (kategorie.isEmpty()) alle else alle.filter { it.unter(kategorie, false) || it.unter(kategorie, true) }
+                val ab = a.optInt("ab").coerceIn(0, l.size)
+                val teil = l.drop(ab).take(EINTRAEGE_JE_SEITE)
+                Ergebnis(when {
+                    l.isEmpty() -> "Dazu gibt es keinen Eintrag." + if (kategorie.isEmpty()) "" else " Die vorhandenen Kategorien nennt derselbe Aufruf ohne Angaben."
+                    else -> "${l.size} ${if (l.size == 1) "Eintrag" else "Einträge"}, die neuesten zuerst:\n" + teil.joinToString("\n") { "- ${it.titel} [${it.kategorien.joinToString(", ")}]" } +
+                        if (ab + teil.size < l.size) "\n[Weiter mit ab = ${ab + teil.size}]" else ""
+                })
+            }
+        },
     )
 }
 
@@ -83,7 +116,7 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
     override val name = "Langzeitgedächtnis ergänzen"
     override val beschreibung = "Legt neue Angaben von Frank in Cortex („Second Brain“) ab."
     override val hinweise = "langzeitgedaechtnis_speichern ist das große Archiv; was Jarvis bei jeder Antwort vor Augen haben soll (Regeln, wichtige Tatsachen), gehört weiter nach jarvis_merken. Nie beides für dasselbe. " +
-        "Eine bestimmte Textstelle in einem Eintrag berichtigen oder streichen: langzeitgedaechtnis_aendern."
+        "Eine bestimmte Textstelle in einem Eintrag berichtigen oder streichen: langzeitgedaechtnis_aendern. Kategorien ändern oder umbenennen: langzeitgedaechtnis_einordnen."
     override val nurImGespraech = true
     override fun stoerung(): String? = null
 
@@ -95,11 +128,14 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
                 "und in Gesprächen über ChatGPT oder Claude von dir aus, wenn er etwas Bleibendes über sich erzählt: Besitz, Wünsche, Vorhaben, Ziele, Vorlieben, Gesundheit, Menschen, Erlebnisse. " +
                 "Ein Eintrag je Thema, nur was Frank selbst gesagt hat, nichts Flüchtiges (Wetter, Termine, Smalltalk), keine Passwörter. Cortex gleicht selbst ab: Gibt es zum selben Thema schon einen Eintrag, ändert es genau diesen, statt einen zweiten anzulegen (der alte Stand bleibt im Verlauf). Die Rückmeldung nennt den Titel, unter dem es steht. " +
                 "Ist es ein eigenes Thema, das nur einem anderen ähnelt, oder will Frank einen eigenen Eintrag („Leg das als eigenen Eintrag an“, „Nicht an den anderen anhängen“): neu_erzwingen true. " +
-                "Bei einer Korrektur in text sagen, was falsch war und was richtig ist, und als titel den Titel des bestehenden Eintrags nehmen. Soll nur eine bestimmte Textstelle anders lauten oder weg (Schreibweise, Zusatz, Satz) und alles andere wörtlich bleiben: langzeitgedaechtnis_aendern. Danach in einem kurzen Satz bestätigen.",
+                "Bei einer Korrektur in text sagen, was falsch war und was richtig ist, und als titel den Titel des bestehenden Eintrags nehmen. Soll nur eine bestimmte Textstelle anders lauten oder weg (Schreibweise, Zusatz, Satz) und alles andere wörtlich bleiben: langzeitgedaechtnis_aendern. " +
+                "Ordne in kategorien alle wirklich zutreffenden zu, oft zwei bis vier; der Eintrag bleibt trotzdem einer und steht unter jeder davon. Ein bestehender Eintrag behält seine Kategorien, genannte kommen dazu. Danach in einem kurzen Satz bestätigen.",
             schema = schema(
                 "text" to text("Die Angabe in ganzen Sätzen, ohne Vorwissen verständlich, mit Namen und Zahlen, z. B. „Frank möchte 2027 einen Toyota RAV4 leasen, am liebsten in Grün.“"),
                 "titel" to text("Kurzer, eindeutiger Titel, z. B. „Ziel: Toyota RAV4 leasen“."),
-                "kategorie" to text("Eine passende Kategorie: Persönlich, Ziele, Wünsche, Gesundheit, Fitness, Geräte, Auto, Wohnung, Finanzen, Beruf, Interessen, Hobbys, Gewohnheiten, Ideen, Überzeugungen, Philosophie, Rezepte, Gefühle. Weglassen = Persönlich."),
+                "kategorien" to textListe("Alle zutreffenden Kategorien, die wichtigste zuerst, z. B. [„Manu“, „Katzen“]. Häufige: Persönlich, Ziele, Wünsche, Gesundheit, Fitness, Geräte, Auto, Wohnung, Finanzen, Beruf, Interessen, Hobbys, Ideen, Überzeugungen, Philosophie, Rezepte, Gefühle, Katzen, Manu, Papa. " +
+                    "Alle vorhandenen nennt langzeitgedaechtnis_eintraege ohne Angaben. Vorhandene genau so schreiben; passt keine, nenn eine neue (kurzes Substantiv), sie wird angelegt. Weglassen = Persönlich."),
+                "kategorie" to text("Veraltet, nur für eine einzelne Kategorie; besser kategorien."),
                 "neu_erzwingen" to schalter("true = ohne Abgleich immer als eigenen Eintrag unter diesem Titel anlegen. Nur wenn es wirklich ein eigenes Thema ist oder Frank es verlangt, nie für Korrekturen. Weglassen = Cortex gleicht ab."),
                 pflicht = listOf("text", "titel"),
             ),
@@ -110,8 +146,8 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             if (text.length < 3) Ergebnis("Was soll ich speichern? Der Text fehlt.", fehler = true)
             else versuche("Nicht gespeichert, das Langzeitgedächtnis ist gerade nicht erreichbar") {
                 val titel = a.optString("titel").trim()
-                val g = Cortex.speichere(context, text, titel, a.optString("kategorie").trim(), a.optBoolean("neu_erzwingen"))
-                Ergebnis(speicherMeldung(titel, g, a.optBoolean("neu_erzwingen")), keineAenderung = g.art == "bekannt")
+                val g = Cortex.speichere(context, text, titel, kategorienAus(a, "kategorien").ifEmpty { kategorienAus(a, "kategorie") }, a.optBoolean("neu_erzwingen"))
+                Ergebnis(speicherMeldung(titel, g, a.optBoolean("neu_erzwingen")), keineAenderung = g.art == "bekannt" && g.dazu.isEmpty())
             }
         },
         Werkzeug(
@@ -144,6 +180,39 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             else versuche("Nicht geändert") {
                 val s = Cortex.aendere(context, a.optString("titel"), alt, a.optString("neu"))
                 Ergebnis("${if (s.schon) "Das war schon geändert" else "Geändert und nachgelesen"}: „${s.titel}“ (Kategorie ${s.kategorie}). Vorher: „${s.vorher}“ Jetzt: „${s.nachher}“", keineAenderung = s.schon)
+            }
+        },
+        Werkzeug(
+            name = "langzeitgedaechtnis_einordnen",
+            titel = "Eintrag einordnen oder umbenennen",
+            beschreibung = "Jarvis: ändert die Kategorien eines bestehenden Eintrags im Langzeitgedächtnis Cortex (Second Brain) oder seinen Titel. Der Text bleibt, es entsteht keine Kopie: Ein Eintrag mit zwei Kategorien steht unter beiden und zählt einmal. " +
+                "Ablauf: Titel mit langzeitgedaechtnis_suchen oder langzeitgedaechtnis_eintraege finden → hier. Gibt es eine Kategorie noch nicht, wird sie angelegt; für fast Gleiches („Katze“) gilt die vorhandene („Katzen“). " +
+                "Beispiele: „Der Eintrag über Manus Katzen gehört auch unter Katzen“ → hinzufuegen, „Verschieb das Sofa von Persönlich nach Wohnung“ → hinzufuegen und wegnehmen, „Nenn den Eintrag lieber Traumauto“ → neuer_titel.",
+            schema = schema(
+                "titel" to text("Genauer Titel des bestehenden Eintrags."),
+                "hinzufuegen" to textListe("Diese Kategorien kommen dazu, alle bisherigen bleiben."),
+                "wegnehmen" to textListe("Diese Kategorien gelten nicht mehr. Der Eintrag selbst bleibt."),
+                "ersetzen" to textListe("Genau diese Kategorien gelten danach, alle anderen fallen weg. Nur wenn Frank die ganze Liste nennt."),
+                "neuer_titel" to text("Neuer Titel. Weglassen = bleibt."),
+                pflicht = listOf("titel"),
+            ),
+            nurLesen = false,
+            taetigkeit = "ordnet einen Eintrag im Langzeitgedächtnis ein",
+            // Nur wegnehmen, ohne Ersatz: Da ginge bei einem Hörfehler eine Zuordnung verloren, deshalb erst nach Franks Ja. Dazunehmen und Verschieben laufen direkt.
+            loeschPruefung = { a ->
+                val weg = kategorienAus(a, "wegnehmen")
+                if (weg.isNotEmpty() && kategorienAus(a, "hinzufuegen").isEmpty() && kategorienAus(a, "ersetzen").isEmpty())
+                    "die Zuordnung zu ${weg.joinToString(", ") { "„$it“" }} beim Eintrag „${a.optString("titel").trim()}“ (der Eintrag selbst bleibt)" else null
+            },
+        ) { a ->
+            val hinzu = kategorienAus(a, "hinzufuegen"); val weg = kategorienAus(a, "wegnehmen"); val ersetzen = kategorienAus(a, "ersetzen"); val neu = a.optString("neuer_titel").trim()
+            if (a.optString("titel").isBlank()) Ergebnis("Welcher Eintrag? Der Titel fehlt.", fehler = true)
+            else if (hinzu.isEmpty() && weg.isEmpty() && ersetzen.isEmpty() && neu.isEmpty()) Ergebnis("Was soll sich ändern? Kategorien oder neuer Titel fehlen.", fehler = true)
+            else versuche("Nicht geändert") {
+                val r = Cortex.ordneEin(context, titel = a.optString("titel"), hinzu = hinzu, weg = weg, setzen = ersetzen.ifEmpty { null }, neuerTitel = neu)
+                val hinweise = r.hinweise.joinToString("") { " $it" }
+                Ergebnis((if (r.geaendert) "Geändert und nachgelesen: „${r.eintrag.titel}“ steht jetzt unter ${r.eintrag.kategorien.joinToString(", ")} (vorher ${r.vorher.joinToString(", ")})."
+                    else "Nichts geändert: „${r.eintrag.titel}“ steht unter ${r.eintrag.kategorien.joinToString(", ")}.") + hinweise, keineAenderung = !r.geaendert)
             }
         },
         Werkzeug(
@@ -210,15 +279,24 @@ private fun speicherMeldung(gewuenscht: String, g: Cortex.Gemerkt, erzwungen: Bo
     val woanders = gewuenscht.isNotEmpty() && !gleich(gewuenscht.take(180), g.titelVorher)
     val umbenannt = if (gleich(g.titel, g.titelVorher)) "" else ", der Eintrag heißt jetzt „${g.titel}“"
     val zurueck = " Das ist ein bestehender Eintrag mit anderem Titel als „$gewuenscht“. Gehört es dort nicht hin: die Änderung mit langzeitgedaechtnis_verlauf zurücknehmen und mit neu_erzwingen true noch einmal speichern."
-    return when (g.art) {
-        "bekannt" -> "Nichts geändert, das steht schon so im Langzeitgedächtnis: „${g.titel}“." +
+    val kategorien = (if (g.dazu.isEmpty()) "" else " Neue Kategorien an diesem Eintrag: ${g.dazu.joinToString(", ")}.") + g.hinweise.joinToString("") { " $it" }
+    return kategorien.let { k -> when (g.art) {
+        "bekannt" -> "Der Text bleibt, das steht schon so im Langzeitgedächtnis: „${g.titel}“." +
             if (woanders && !erzwungen) " Soll es trotzdem ein eigener Eintrag „$gewuenscht“ werden: mit neu_erzwingen true noch einmal speichern." else ""
         "ersetzt" -> "Ersetzt im Langzeitgedächtnis: „${g.titelVorher}“ ist auf dem neuen Stand$umbenannt." + if (woanders) zurueck else ""
         "ergaenzt" -> "Ergänzt im Langzeitgedächtnis, angehängt an „${g.titelVorher}“$umbenannt." + if (woanders) zurueck else ""
-        else -> "Neu angelegt im Langzeitgedächtnis: „${g.titel}“ (Kategorie ${g.kategorie})." +
+        else -> "Neu angelegt im Langzeitgedächtnis: „${g.titel}“ (${if (", " in g.kategorie) "Kategorien" else "Kategorie"} ${g.kategorie})." +
             if (woanders) " Den Titel „$gewuenscht“ gab es schon mit anderem Text, deshalb der Zusatz." else ""
-    }
+    } + k }
 }
+
+/** Kategorien aus einer Liste oder, wie Modelle es auch schicken, aus einem Text mit Kommas. */
+internal fun kategorienAus(a: org.json.JSONObject, feld: String): List<String> {
+    val liste = a.optJSONArray(feld)?.let { l -> (0 until l.length()).map { l.optString(it) } } ?: a.optString(feld).split(',', ';')
+    return liste.map { it.trim().trim('„', '“', '"') }.filter { it.isNotEmpty() && it != "null" }.distinctBy { it.lowercase() }.take(12)
+}
+
+private const val EINTRAEGE_JE_SEITE = 80
 
 /** So viel Text eines Eintrags bekommt das Modell je Aufruf höchstens. */
 private const val EINTRAG_ZEICHEN = 20_000

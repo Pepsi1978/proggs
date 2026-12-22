@@ -3315,9 +3315,10 @@ class Cortex:
     # Brain-API (suchen) und Nachtdienst (merken mit Abgleich, Gespräche auslesen, Fragen, Verlauf); Zeitlimit in Sekunden.
     WEGE = {"suche": ("POST", "/kontext", 12), "merken": ("POST", "/jarvis/merken", 45), "stand": ("GET", "/kontext/stand", 10), "warm": ("POST", "/kontext/warm", 5),
             "gespraech": ("POST", "/jarvis/gespraech", 15), "fragen": ("GET", "/jarvis/fragen", 15), "antwort": ("POST", "/jarvis/antwort", 75),
-            "verlauf": ("GET", "/jarvis/verlauf", 15), "zurueck": ("POST", "/jarvis/zurueck", 45), "eintrag": ("POST", "/jarvis/eintrag", 15), "aendern": ("POST", "/jarvis/aendern", 75), "pflege": ("GET", "/jarvis/pflege", 15)}
+            "verlauf": ("GET", "/jarvis/verlauf", 15), "zurueck": ("POST", "/jarvis/zurueck", 45), "eintrag": ("POST", "/jarvis/eintrag", 15), "aendern": ("POST", "/jarvis/aendern", 75), "pflege": ("GET", "/jarvis/pflege", 15),
+            "eintraege": ("POST", "/kontext/eintraege", 15), "kategorien": ("GET", "/jarvis/kategorien", 15), "bearbeiten": ("POST", "/jarvis/bearbeiten", 75), "einordnen": ("POST", "/jarvis/einordnen", 75)}
     # Was etwas ändert, geht nie ein zweites Mal raus.
-    EINMAL = {"/jarvis/merken", "/jarvis/antwort", "/jarvis/zurueck", "/jarvis/aendern"}
+    EINMAL = {"/jarvis/merken", "/jarvis/antwort", "/jarvis/zurueck", "/jarvis/aendern", "/jarvis/bearbeiten", "/jarvis/einordnen"}
 
     def __init__(self, relay):
         self.relay = relay

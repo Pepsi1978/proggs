@@ -48,13 +48,14 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             name = "jarvis_ansicht",
             titel = "Ansicht in Jarvis öffnen",
             beschreibung = "Jarvis: öffnet einen Bildschirm der Jarvis-App auf dem Handy und holt die App nach vorn. ziel: start (Gesprächsbildschirm), ablage, tools, aktivitaet, " +
-                "einstellungen, atem, mentalitaet, listen, veraenderungen, entscheidungen, langzeitgedaechtnis (Fragen, Verlauf und Anzahl der Einträge von Cortex), gedaechtnis (Live-Gedächtnis), funktionen (Funktionsübersicht). " +
+                "einstellungen, atem, mentalitaet, listen, veraenderungen, entscheidungen, langzeitgedaechtnis (Fragen, Verlauf und Anzahl der Einträge von Cortex), langzeitgedaechtnis_eintraege (alle Einträge zum Ansehen und Bearbeiten, optional kategorie), gedaechtnis (Live-Gedächtnis), funktionen (Funktionsübersicht). " +
                 "Bei einstellungen optional bereich: ui, jarvis, tools, meldungen, stimme, alltag, biomarker, konten, guthaben, kontingente, archiv, system, faehigkeiten. " +
                 "Bei listen optional liste (Name). Beispiele: „Zeig mir die Ablage“ → ziel ablage. „Geh in die Einstellungen zu den Benachrichtigungen“ → ziel einstellungen, bereich meldungen.",
             schema = schema(
                 "ziel" to text("Welcher Bildschirm.", ZIELE),
                 "bereich" to text("Nur bei einstellungen: welcher Bereich.", EINSTELLUNGS_BEREICHE.keys.toList()),
                 "liste" to text("Nur bei listen: Name der Liste, die gleich offen sein soll."),
+                "kategorie" to text("Nur bei langzeitgedaechtnis_eintraege: nur diese Kategorie zeigen, z. B. Katzen."),
                 pflicht = listOf("ziel"),
             ),
             nurLesen = false,
@@ -240,6 +241,10 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 "aktivitaet" -> vm.reiter = Reiter.AKTIVITAET
                 "tools" -> { vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ToolsAnsicht.tool = null; de.frank.jarvis.ui.ListenAnsicht.schliessen() }
                 "atem", "mentalitaet", "veraenderungen", "entscheidungen", "langzeitgedaechtnis" -> { vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ListenAnsicht.schliessen(); de.frank.jarvis.ui.ToolsAnsicht.tool = ziel }
+                "langzeitgedaechtnis_eintraege" -> {
+                    vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ListenAnsicht.schliessen(); de.frank.jarvis.ui.ToolsAnsicht.tool = "langzeitgedaechtnis"
+                    de.frank.jarvis.ui.LangzeitAnsicht.zeigeEintraege(a.optString("kategorie").trim())
+                }
                 "listen" -> { vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ToolsAnsicht.tool = "listen"; de.frank.jarvis.ui.ListenAnsicht.oeffnen(listeId) }
                 "einstellungen", "gedaechtnis", "funktionen" -> {
                     vm.reiter = Reiter.EINSTELLUNGEN
@@ -675,10 +680,10 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
     } }
 
     private companion object {
-        val ZIELE = listOf("start", "ablage", "tools", "aktivitaet", "einstellungen", "atem", "mentalitaet", "listen", "veraenderungen", "entscheidungen", "langzeitgedaechtnis", "gedaechtnis", "funktionen")
+        val ZIELE = listOf("start", "ablage", "tools", "aktivitaet", "einstellungen", "atem", "mentalitaet", "listen", "veraenderungen", "entscheidungen", "langzeitgedaechtnis", "langzeitgedaechtnis_eintraege", "gedaechtnis", "funktionen")
         val ZIEL_NAMEN = mapOf(
             "start" to "Gesprächsbildschirm", "ablage" to "Ablage", "tools" to "Tools", "aktivitaet" to "Aktivität", "einstellungen" to "Einstellungen", "atem" to "Atemübungen",
-            "mentalitaet" to "Mentalität", "listen" to "Listen", "veraenderungen" to "Veränderungen", "entscheidungen" to "Entscheidungen", "langzeitgedaechtnis" to "Langzeitgedächtnis", "gedaechtnis" to "Live-Gedächtnis",
+            "mentalitaet" to "Mentalität", "listen" to "Listen", "veraenderungen" to "Veränderungen", "entscheidungen" to "Entscheidungen", "langzeitgedaechtnis" to "Langzeitgedächtnis", "langzeitgedaechtnis_eintraege" to "Langzeitgedächtnis → Einträge", "gedaechtnis" to "Live-Gedächtnis",
             "funktionen" to "Funktionsübersicht",
         )
         val EINSTELLUNGS_BEREICHE = linkedMapOf(

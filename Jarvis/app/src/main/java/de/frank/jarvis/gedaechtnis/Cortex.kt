@@ -20,6 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -144,43 +145,97 @@ object Cortex {
             .put("zeichen", 2_000).put("technik", technik).put("zeitlimit_ms", 8_000)))).also { ausfaelle = 0; pauseBis = 0L }
 
     /** [art]: neu, ersetzt, ergaenzt (bestehender Eintrag auf den neuen Stand gebracht) oder bekannt (stand schon da). [titelVorher]: so hieß der geänderte Eintrag davor. */
-    data class Gemerkt(val titel: String, val kategorie: String, val art: String, val titelVorher: String)
+    data class Gemerkt(val titel: String, val kategorie: String, val art: String, val titelVorher: String, val dazu: List<String> = emptyList(), val hinweise: List<String> = emptyList())
 
     /** Merkt oder berichtigt eine Angabe ([AusgangOffen] = womöglich trotzdem gespeichert). Cortex gleicht sie mit dem Bestand ab: Überholtes wird ersetzt, nicht daneben gelegt.
+     *  [kategorien]: alle zutreffenden, die wichtigste zuerst; ein bestehender Eintrag behält seine und bekommt fehlende dazu.
      *  [neuErzwingen] überspringt den Abgleich: immer ein eigener Eintrag. Ist der Titel mit anderem Text vergeben, kommt das Datum dazu. */
-    suspend fun speichere(context: Context, text: String, titel: String, kategorie: String, neuErzwingen: Boolean = false): Gemerkt {
+    suspend fun speichere(context: Context, text: String, titel: String, kategorien: List<String>, neuErzwingen: Boolean = false): Gemerkt {
         val j = try {
-            rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorie.ifBlank { "Persönlich" }.take(120)).put("neu_erzwingen", neuErzwingen)), PFLEGE)
+            rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorien.firstOrNull() ?: "Persönlich")
+                .apply { if (kategorien.isNotEmpty()) put("kategorien", JSONArray(kategorien.take(12))) }.put("neu_erzwingen", neuErzwingen)), PFLEGE)
         } catch (e: java.net.SocketTimeoutException) {
             // Beim Verbinden ist noch nichts angekommen, beim Warten auf die Antwort vielleicht schon.
             throw if (e.message?.contains("connect", ignoreCase = true) == true) e else AusgangOffen()
         }
         return Gemerkt(j.optString("titel"), j.optString("kategorie"), j.optString("art").ifBlank { if (j.optBoolean("neu", true)) "neu" else "bekannt" },
-            j.optString("titel_vorher").ifBlank { j.optString("titel") })
+            j.optString("titel_vorher").ifBlank { j.optString("titel") }, texte(j, "kategorien_dazu"), texte(j, "hinweise"))
     }
 
-    /** Ein Eintrag mit vollem Text, Zeichen für Zeichen. */
-    data class Eintrag(val titel: String, val kategorie: String, val stand: String, val text: String)
+    private fun texte(j: JSONObject, name: String): List<String> = j.optJSONArray(name)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+
+    /** Ein Eintrag mit vollem Text, Zeichen für Zeichen. [geaendert] = Fassung, auf der eine Änderung beruht. [fest]: Kategorien, die Entropie Reductor abgleicht;
+     *  sie bleiben, sonst löscht die App ihr Gegenstück, und auch der Titel bleibt dann. [ausApp]: Der Text kommt von dort und kann von dort überschrieben werden. */
+    data class Eintrag(val titel: String, val kategorie: String, val stand: String, val text: String, val id: String = "", val kategorien: List<String> = emptyList(),
+        val geaendert: String = "", val fest: List<String> = emptyList(), val ausApp: Boolean = false)
+
+    private fun eintrag(j: JSONObject) = Eintrag(j.optString("titel"), j.optString("kategorie"), j.optString("stand"), j.optString("text"), j.optString("id"), texte(j, "kategorien"),
+        j.optString("geaendert"), texte(j, "fest"), j.optBoolean("aus_app"))
+
+    /** Eine Zeile der Eintragsliste. [technik] = Programmierwissen, steht nur unter seinen technischen Bereichen. */
+    data class Kurz(val id: String, val titel: String, val kategorien: List<String>, val technik: Boolean, val stand: String, val auszug: String) {
+        /** Steht der Eintrag unter dieser Kategorie? Zählt genau wie [stand]: Programmierwissen nach Hauptbereich, Persönliches nach voller Kategorie. */
+        fun unter(kategorie: String, technik: Boolean): Boolean = this.technik == technik && kategorien.any { (if (technik) it.substringBefore('/').trim() else it).equals(kategorie, ignoreCase = true) }
+    }
+
+    /** Eine wählbare Kategorie für die Zuordnung, auch leere mit [anzahl] 0. */
+    data class Wahl(val name: String, val anzahl: Int, val waehlbar: Boolean)
+
+    /** Was nach dem Einordnen gilt. [hinweise]: was anders kam als gewünscht (vorhandene Schreibweise genommen, Kategorie der App bleibt). */
+    data class Eingeordnet(val eintrag: Eintrag, val vorher: List<String>, val geaendert: Boolean, val hinweise: List<String>)
+
+    /** Titel ohne die technische Kennung, die Entropie Reductor an seine Einträge hängt. */
+    fun anzeigeTitel(titel: String): String = titel.replace(APP_KENNUNG, "").ifBlank { titel }
+    private val APP_KENNUNG = Regex("\\s*·\\s*EntropieReductor:\\w+\\s*·\\s*\\S+\\s*$")
+
+    /** Alle Einträge, die neuesten zuerst; mit [suche] nur die, in denen alle Wörter vorkommen (auch im vollen Text). */
+    suspend fun eintraege(context: Context, suche: String = ""): List<Kurz> {
+        val a = rufe(anfrage(context, "eintraege", JSONObject().put("suche", suche.trim().take(200)))).optJSONArray("eintraege") ?: throw IOException("Cortex hat keine Einträge geliefert")
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Kurz(it.optString("id"), it.optString("titel"), texte(it, "kategorien"), it.optBoolean("technik"), it.optString("stand"), it.optString("auszug")) }
+    }
+
+    suspend fun kategorien(context: Context): List<Wahl> {
+        val a = rufe(anfrage(context, "kategorien", null)).optJSONArray("kategorien") ?: JSONArray()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Wahl(it.optString("name"), it.optInt("anzahl"), it.optBoolean("waehlbar", true)) }
+    }
+
+    suspend fun liesId(context: Context, id: String): Eintrag = eintrag(rufe(anfrage(context, "eintrag", JSONObject().put("id", id))))
+
+    /** Titel und Text eines Eintrags von Hand ändern. Kategorien bleiben. Wurde er seit [e] woanders geändert, lehnt der Server ab. */
+    suspend fun bearbeite(context: Context, e: Eintrag, titel: String, text: String): Eintrag =
+        eintrag(schreibe(anfrage(context, "bearbeiten", JSONObject().put("id", e.id).put("stand", e.geaendert).put("titel", titel.trim().take(400)).put("text", text))))
+
+    /**
+     * Kategorien dazu ([hinzu]), weg ([weg]) oder ganz neu ([setzen]) und auf Wunsch umbenennen. Es bleibt ein einziger Eintrag. [aehnlich]: „Katze“ nimmt das
+     * vorhandene „Katzen“ (Sprache); von Hand gilt genau das Gewählte.
+     */
+    suspend fun ordneEin(context: Context, id: String = "", titel: String = "", hinzu: List<String> = emptyList(), weg: List<String> = emptyList(), setzen: List<String>? = null,
+        neuerTitel: String = "", aehnlich: Boolean = true): Eingeordnet {
+        val j = schreibe(anfrage(context, "einordnen", JSONObject().put("id", id).put("titel", titel.trim().take(400)).put("neuer_titel", neuerTitel.trim().take(400))
+            .put("hinzu", JSONArray(hinzu)).put("weg", JSONArray(weg)).put("aehnlich", aehnlich).apply { setzen?.let { put("setzen", JSONArray(it)) } }))
+        return Eingeordnet(eintrag(j), texte(j, "vorher"), j.optBoolean("geaendert_wurde"), texte(j, "hinweise"))
+    }
+
+    /** Ein ändernder Aufruf: Nur bei einer Ablehnung oder ohne Verbindung ist sicher nichts geändert; Serverfehler und Abbrüche danach lassen es offen. */
+    private suspend fun schreibe(anfrage: Request): JSONObject = try { rufe(anfrage, PFLEGE) } catch (e: IOException) {
+        val nichtGesendet = e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.NoRouteToHostException || e is javax.net.ssl.SSLHandshakeException ||
+            (e is java.net.SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) == true)
+        throw if (e is Abgelehnt || nichtGesendet) e else AusgangOffen()
+    }
 
     /** Eine gezielte Änderung: der Satz davor und danach. [schon] = war mit genau diesen Angaben gerade schon geändert. */
     data class Stelle(val titel: String, val kategorie: String, val vorher: String, val nachher: String, val schon: Boolean)
 
     suspend fun lies(context: Context, titel: String): Eintrag =
-        rufe(anfrage(context, "eintrag", JSONObject().put("titel", titel.trim().take(400)))).let { Eintrag(it.optString("titel"), it.optString("kategorie"), it.optString("stand"), it.optString("text")) }
+        rufe(anfrage(context, "eintrag", JSONObject().put("titel", titel.trim().take(400)))).let(::eintrag)
 
     /**
      * Ersetzt genau eine Textstelle eines bestehenden Eintrags ([neu] leer = entfernen); der Server prüft die Eindeutigkeit und liest nach.
      * [alt] und [neu] gehen unverändert hin, auch Leerzeichen am Rand. [nurPruefen] = nur zeigen, was sich ändern würde.
      */
     suspend fun aendere(context: Context, titel: String, alt: String, neu: String, nurPruefen: Boolean = false): Stelle {
-        val j = try {
-            rufe(anfrage(context, "aendern", JSONObject().put("titel", titel.trim().take(400)).put("alt", alt).put("neu", neu).put("nur_pruefen", nurPruefen)), if (nurPruefen) client else PFLEGE)
-        } catch (e: IOException) {
-            // Nur bei einer Ablehnung oder ohne Verbindung ist sicher nichts geändert; Serverfehler und Abbrüche danach lassen es offen.
-            val nichtGesendet = e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.NoRouteToHostException || e is javax.net.ssl.SSLHandshakeException ||
-                (e is java.net.SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) == true)
-            throw if (nurPruefen || e is Abgelehnt || nichtGesendet) e else AusgangOffen()
-        }
+        val a = anfrage(context, "aendern", JSONObject().put("titel", titel.trim().take(400)).put("alt", alt).put("neu", neu).put("nur_pruefen", nurPruefen))
+        val j = if (nurPruefen) rufe(a) else schreibe(a)
         return Stelle(j.optString("titel"), j.optString("kategorie"), j.optString("vorher"), j.optString("nachher"), j.optBoolean("schon"))
     }
 
@@ -216,7 +271,7 @@ object Cortex {
     }
 
     suspend fun fragen(context: Context): List<Frage> {
-        val a = rufe(anfrage(context, "fragen", null)).optJSONArray("fragen") ?: org.json.JSONArray()
+        val a = rufe(anfrage(context, "fragen", null)).optJSONArray("fragen") ?: JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { f ->
             fun liste(name: String) = f.optJSONArray(name)?.let { o -> (0 until o.length()).map { o.optString(it) } }.orEmpty()
             Frage(f.optString("id"), f.optString("art"), f.optString("frage"), f.optString("hintergrund"), liste("optionen"), liste("wirkungen"))
@@ -230,7 +285,7 @@ object Cortex {
             .optString("ergebnis").also { _fragenOffen.value = (_fragenOffen.value - 1).coerceAtLeast(0) }
 
     suspend fun verlauf(context: Context): List<Aenderung> {
-        val a = rufe(anfrage(context, "verlauf", null)).optJSONArray("verlauf") ?: org.json.JSONArray()
+        val a = rufe(anfrage(context, "verlauf", null)).optJSONArray("verlauf") ?: JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
             .map { Aenderung(it.optString("id"), it.optString("zeit"), it.optString("art"), it.optString("titel"), it.optString("vorher"), it.optString("nachher"), it.optString("anlass"), it.optBoolean("zurueck")) }
             .also { l -> bekannteAenderungen = l.associateBy { it.id } }

@@ -1,14 +1,14 @@
 {
-	"stand": "23.12.2026, 00:00 Uhr",
+	"stand": "23.12.2026, 00:06 Uhr",
 	"hinweis": "PFLEGE-PFLICHT: Bei JEDEM Deploy, der ein neues System/Feature einbaut, hier einen Eintrag ERGÄNZEN (neueste zuerst). SCHREIBWEISE (Dauer-Regel): leichtes, verständliches Deutsch, kurze Sätze; ALLE Fachbegriffe, Namen und Zahlen (z.B. BM25, RRF, Qdrant, ENV-Variablen, Endpunkt-Namen) BEHALTEN, aber jeden in einem kurzen Halbsatz erklären — NIE durch Weglassen vereinfachen; kompakt halten (der Hauptagent liest über das Werkzeug 'was_kann_cortex' ALLE Einträge auf einmal ein), aber vollständig genug, dass man erkennt WAS eingebaut wurde; einfache Überschrift. Ähnliche/redundante Einträge dürfen zusammengefasst werden — Datum sekundär, entscheidend ist WAS Cortex kann. Quelle des Info-Bereichs in den Dashboard-Einstellungen (GET /api/features). Verankert in DEPLOY.md.",
 	"features": [
 		{
 			"id": "bestand-in-jarvis",
-			"eingebaut": "23.12.2026, 00:00 Uhr",
-			"dienst": "brain-api 1.41.0 + Jarvis",
-			"name": "Jarvis zeigt, wie viele Einträge Cortex hat",
-			"kurz": "Gesamtzahl und Anzahl je Kategorie, in Jarvis unter Tools, Langzeitgedächtnis, und per Sprache.",
-			"erklaerung": "GET /kontext/stand zählt bei jedem Aufruf frisch in Qdrant (der Vektordatenbank). Lange Einträge liegen dort in mehreren Teilen, gezählt wird nur Teil 0, also jeder Eintrag einmal. Programmierwissen (Bug-Almanache, Best Practices, Cortex-Notizen) steht getrennt von Franks persönlichen Einträgen. Ein Eintrag kann in mehreren Kategorien stehen, deshalb ist die Summe der Kategorien größer als die Gesamtzahl. Es wird nur gelesen, nie geändert."
+			"eingebaut": "23.12.2026, 00:06 Uhr",
+			"dienst": "brain-api 1.42.0 + librarian 0.20.0 + Jarvis",
+			"name": "Einträge in Jarvis zählen, ansehen und in mehrere Kategorien einordnen",
+			"kurz": "Jarvis zeigt Gesamtzahl und Anzahl je Kategorie, listet alle Einträge zum Bearbeiten und ordnet einen Eintrag mehreren Kategorien zu, auch per Sprache.",
+			"erklaerung": "GET /kontext/stand zählt bei jedem Aufruf frisch in Qdrant (der Vektordatenbank). Lange Einträge liegen dort in mehreren Teilen, gezählt wird nur Teil 0, also jeder Eintrag einmal. Programmierwissen (Bug-Almanache, Best Practices, Cortex-Notizen) steht getrennt von Franks persönlichen Einträgen. Ein Eintrag kann in mehreren Kategorien stehen, deshalb ist die Summe der Kategorien größer als die Gesamtzahl. Es wird nur gelesen, nie geändert. Der Reiter „Einträge“ (POST /kontext/eintraege) listet alles, nach Kategorie gefiltert. POST /jarvis/bearbeiten ändert Titel und Text, POST /jarvis/einordnen die Kategorien; der Eintrag bleibt dabei genau einer. Beim Speichern ordnet die KI mehrere Kategorien zu (/jarvis/merken, auch aus Gesprächen) und nimmt vorhandene, statt fast gleiche anzulegen („Katze“ wird „Katzen“). Ersetzt jemand einen Eintrag über /store, bleiben seine Kategorien erhalten. Kategorien, die Entropie Reductor abgleicht (zum Beispiel Tagebucheinträge, Ideen), lassen sich hier nicht wegnehmen: Die App würde ihren Eintrag sonst löschen."
 		},
 		{
 			"id": "selbstpflege",

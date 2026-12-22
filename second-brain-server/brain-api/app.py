@@ -522,7 +522,7 @@ VERSION = "1.39.2 (22.12.2026, 16:19 Uhr)"  # 1.39.2: /kontext liefert auf Wunsc
 VERSION = "1.40.0 (22.12.2026, 17:52 Uhr)"  # 1.40.0: PUT /entry nimmt optional erwartet_stand (updated_at) und lehnt mit 409 ab, wenn der Eintrag inzwischen anders ist. Grundlage für gezielte Textänderungen. Alt: 1.39.2.
 VERSION = "1.40.1 (22.12.2026, 18:13 Uhr)"  # 1.40.1 (Review): erwartet_stand vergleicht unter der Schreibsperre auch den Text, zwei Änderungen in derselben Sekunde überschreiben sich nicht. Alt: 1.40.0.
 VERSION = "1.40.2 (22.12.2026, 18:26 Uhr)"  # 1.40.2: /kontext/merken liefert die doc_id mit. Alt: 1.40.1.
-VERSION = "1.41.0 (23.12.2026, 00:00 Uhr)"  # 1.41.0: /kontext/stand zählt exakt in Qdrant und liefert die Anzahl je Kategorie, Technik getrennt. Alt: 1.40.2.
+VERSION = "1.42.0 (23.12.2026, 00:06 Uhr)"  # 1.42.0: /store behält beim Ersetzen alle Kategorien, /kontext/merken mit mehreren Kategorien, /kontext/eintraege, /entry/categories mit erwartet. 1.41.0: /kontext/stand zählt exakt in Qdrant und liefert die Anzahl je Kategorie, Technik getrennt. Alt: 1.40.2.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -1346,6 +1346,7 @@ class UpdateReq(BaseModel):
 class EntryCategoriesReq(BaseModel):
     doc_id: str = Field(..., min_length=1, description="ID des Eintrags, dessen Kategorie-Liste gesetzt wird")
     categories: list[str] = Field(..., min_length=1, max_length=12, description="Vollstaendige neue Kategorie-Liste (Multi-Category, 1:1 deutsche Rechtschreibung). Re-Embed, da die Kategorien den Vektor mitpraegen.")
+    erwartet: list[str] | None = Field(default=None, max_length=50, description="Stand, auf dem die neue Liste beruht; weicht der Bestand ab: 409, nichts geschrieben")
     user_id: str = Field(default="frank")
 
 
@@ -1506,8 +1507,55 @@ class TitelVergeben(Exception):
     """Unter diesem Titel gibt es schon einen Eintrag, und der Aufrufer will nichts ersetzen."""
 
 
+_APP_SPIEGEL_RE = re.compile(r"·\s*(EntropieReductor:\w+\s*·\s*\S+)\s*$")
+SPIEGEL_KATEGORIEN_PATH = os.path.join(DATA_DIR, "spiegel_kategorien.json")
+_spiegel_lock = threading.Lock()
+
+
+def _spiegel_marke(titel: "str | None") -> str:
+    """Kennung eines aus Entropie Reductor gespiegelten Eintrags: Sie bleibt gleich, auch wenn die App den Titel davor ändert."""
+    m = _APP_SPIEGEL_RE.search(titel or "")
+    return " ".join(m.group(1).split()) if m else ""
+
+
+def _spiegel_kategorien(marke: str, setzen: "list[str] | None" = None, weg: bool = False) -> list[str]:
+    """Die App benennt um, indem sie löscht und neu speichert. Dazwischen liegen die von Frank ergänzten Kategorien hier."""
+    if not marke:
+        return []
+    with _spiegel_lock:
+        try:
+            with open(SPIEGEL_KATEGORIEN_PATH, encoding="utf-8") as f:
+                stand = json.load(f)
+        except (OSError, ValueError):
+            stand = {}
+        alt = stand.get(marke) or []
+        if setzen is None and not (weg and alt):
+            return alt
+        if weg:
+            stand.pop(marke, None)
+        else:
+            stand[marke] = setzen
+        tmp = SPIEGEL_KATEGORIEN_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(stand, f, ensure_ascii=False)
+        os.replace(tmp, SPIEGEL_KATEGORIEN_PATH)
+        return alt
+
+
 def _speichere(req: StoreReq, nur_neu: bool = False) -> dict:
-    """Kern von /store. nur_neu=True prüft UNTER der Schreibsperre, dass der Titel frei ist (sonst TitelVergeben)."""
+    """/store mit Wiederholung, falls sich die Kategorien des ersetzten Eintrags während des Einbettens ändern."""
+    for _ in range(4):
+        try:
+            return _speichere_einmal(req, nur_neu)
+        except _CategoryConflict:
+            continue
+    raise HTTPException(status_code=409, detail="Eintrag wurde parallel geaendert; bitte erneut versuchen")
+
+
+def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
+    """Kern von /store. nur_neu=True prüft UNTER der Schreibsperre, dass der Titel frei ist (sonst TitelVergeben).
+    Ersetzt der Text einen Eintrag, bleiben dessen Kategorien erhalten und die mitgeschickten kommen dazu (Franks Vorgabe
+    23.12.2026): Viele Schreiber kennen nur eine Kategorie. Entfernen geht nur ausdrücklich, über /entry/categories oder PUT /entry."""
     if _is_automatic_programming_session(req):
         _log(logging.WARNING, "Automatisches Programmier-Session-Protokoll abgelehnt",
              title=(req.title or "")[:200], category=req.category)
@@ -1516,6 +1564,10 @@ def _speichere(req: StoreReq, nur_neu: bool = False) -> dict:
     doc_id = make_doc_id(req.user_id, req.title)
 
     cats = norm_cats(req.categories, req.category)
+    marke = _spiegel_marke(req.title)
+    if req.title and req.title.strip() and not nur_neu:
+        da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1, with_payload=["category", "categories"])
+        cats = _dedup(cats + (cats_from_payload(da[0].payload or {}) if da else _spiegel_kategorien(marke)))[:12]
     category = cats[0] if cats else ""        # primaere Kategorie (Abwaertskompat)
     parents = category_parents(cats)
     parent = parents[0] if parents else ""    # primaerer Haupt-Teil (Abwaertskompat)
@@ -1537,10 +1589,12 @@ def _speichere(req: StoreReq, nur_neu: bool = False) -> dict:
             # Nur created_at laden (Performance 2026-07-02): der volle Payload (inkl. full_text des
             # ALTEN Dokuments) wurde hier nur fuer das Erstellungsdatum in den RAM gezogen.
             existing = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]),
-                               limit=1, with_payload=["created_at"])
+                               limit=1, with_payload=["created_at", "category", "categories"])
             replaced = bool(existing)
             if replaced and nur_neu:
                 raise TitelVergeben(req.title)
+            if replaced and len(cats) < 12 and {category_key(c) for c in cats_from_payload(existing[0].payload or {})} - {category_key(c) for c in cats}:
+                raise _CategoryConflict()     # während des Einbettens kam eine Kategorie dazu: neu ableiten
             if replaced:
                 created_at = existing[0].payload.get("created_at", now)  # Erstellungsdatum erhalten, nur updated_at neu
         points = []
@@ -1608,6 +1662,10 @@ def _speichere(req: StoreReq, nur_neu: bool = False) -> dict:
 
     # Intent-Checkpoint: beweist, dass der gespeicherte Volltext EXAKT die Eingabe ist (1:1)
     stored_ok = bool(points) and points[0].payload["full_text"] == req.text
+    try:
+        _spiegel_kategorien(marke, weg=True)
+    except OSError:
+        _log(logging.WARNING, "Gemerkte Kategorien eines App-Eintrags nicht aufgeräumt")
     checkpoint("store", "Text wird WORTWOERTLICH 1:1 gespeichert (keine KI-Bearbeitung)", ok=stored_ok,
                title=req.title or None, category=req.category or None, chunks=len(chunks),
                chars=len(req.text), replaced=replaced, source=source, ms=int((time.time() - t0) * 1000))
@@ -2350,7 +2408,10 @@ def set_entry_categories(req: EntryCategoriesReq) -> dict:
             raise HTTPException(status_code=404, detail="Eintrag nicht gefunden")
         try:
             return _set_entry_categories_impl(req.doc_id, req.user_id, req.categories,
+                                              require_current_keys=None if req.erwartet is None else {category_key(c) for c in _dedup(req.erwartet)},
                                               expected_updated_at=(base[0].payload or {}).get("updated_at"))
+        except _CategoryConflict:
+            raise HTTPException(status_code=409, detail="Die Kategorien wurden inzwischen geaendert") from None
         except _WriteConflict:
             continue   # Inhalt wurde parallel ersetzt -> frisch neu lesen + neu embedden + neu versuchen
     raise HTTPException(status_code=409, detail="Eintrag wurde parallel geaendert; bitte erneut versuchen")
@@ -2714,6 +2775,12 @@ def forget(title: str, user_id: str = "frank") -> dict:
     if not resolved:
         return {"ok": True, "deleted": False, "title": title}
     real_title, doc_id = resolved
+    marke = _spiegel_marke(real_title)
+    if marke:
+        da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1, with_payload=["category", "categories"])
+        kats = cats_from_payload(da[0].payload or {}) if da else []
+        if len(kats) > 1:
+            _spiegel_kategorien(marke, setzen=kats)
     _delete_doc(doc_id)
     checkpoint("forget", "Eintrag per Titel geloescht", ok=True, title=real_title, angefragt=title)
     return {"ok": True, "deleted": True, "title": real_title}
@@ -3367,6 +3434,11 @@ class KontextMerkenReq(BaseModel):
     text: str = Field(..., min_length=3, max_length=20_000)
     titel: str = Field(default="", max_length=180)
     kategorie: str = Field(default="Persönlich", max_length=120)
+    kategorien: list[str] | None = Field(default=None, max_length=12, description="Mehrere Kategorien; geht vor kategorie, die erste ist die Hauptkategorie")
+
+
+class KontextEintraegeReq(BaseModel):
+    suche: str = Field(default="", max_length=200, description="Nur Einträge, in deren Titel, Kategorien oder Volltext alle Wörter vorkommen")
 
 
 def _ist_technik(kategorien: list[str]) -> bool:
@@ -3516,7 +3588,8 @@ def kontext_merken(req: KontextMerkenReq) -> dict:
     """Neuer Eintrag aus Jarvis. Überschreibt nie: Gibt es den Titel schon mit anderem Text, bekommt der neue das Datum dazu."""
     _require_store()
     text = req.text.strip()
-    kategorie = canonical_category(req.kategorie.strip()) or "Persönlich"
+    kategorien = norm_cats(req.kategorien, req.kategorie) or ["Persönlich"]
+    kategorie = kategorien[0]
     titel = " ".join(req.titel.split()) or " ".join(text.split())[:60].rstrip()
     basis = titel
     for versuch in range(1, 20):
@@ -3525,7 +3598,7 @@ def kontext_merken(req: KontextMerkenReq) -> dict:
             return {"ok": True, "neu": False, "titel": titel, "kategorie": kategorie, "doc_id": make_doc_id("frank", titel)}
         if not da:
             try:
-                _speichere(StoreReq(text=text, title=titel, category=kategorie, source="jarvis", layer="langzeit"), nur_neu=True)
+                _speichere(StoreReq(text=text, title=titel, category=kategorie, categories=kategorien, source="jarvis", layer="langzeit"), nur_neu=True)
                 break
             except TitelVergeben:
                 continue   # ein anderes Gerät war im selben Moment schneller: denselben Titel noch einmal ansehen
@@ -3535,17 +3608,40 @@ def kontext_merken(req: KontextMerkenReq) -> dict:
     return {"ok": True, "neu": True, "titel": titel, "kategorie": kategorie, "doc_id": make_doc_id("frank", titel)}
 
 
+def _bestand(felder: list[str]) -> dict[str, dict]:
+    """Alle Einträge, jeder einmal. Lädt Qdrant nach einem Neustart noch, käme still nur ein Teil: dann lieber ein Fehler als falsche Zahlen."""
+    _require_store()
+    if not _qdrant_bereit():
+        raise HTTPException(status_code=503, detail="Cortex startet gerade, gleich ist alles wieder da")
+    docs: dict[str, dict] = {}
+    for p in _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value="frank")), FieldCondition(key="chunk_index", match=MatchValue(value=0))]), with_payload=felder):
+        docs.setdefault(p.payload.get("doc_id"), p.payload)
+    return docs
+
+
+@app.post("/kontext/eintraege", dependencies=[Depends(require_jarvis)])
+def kontext_eintraege(req: KontextEintraegeReq) -> dict:
+    """Alle Einträge für den Reiter „Einträge“ in Jarvis, die neuesten zuerst: Titel, Kategorien, Stand und Anfang des Textes. Nur lesend."""
+    worte = unicodedata.normalize("NFC", req.suche).casefold().split()
+    felder = ["doc_id", "title", "category", "categories", "created_at", "updated_at", "chunk_text"] + (["full_text"] if worte else [])
+    aus = []
+    for did, pl in _bestand(felder).items():
+        kats, titel = cats_from_payload(pl), pl.get("title") or ""
+        if worte:
+            heu = unicodedata.normalize("NFC", " ".join([titel, *kats, pl.get("full_text") or ""])).casefold()
+            if not all(w in heu for w in worte):
+                continue
+        aus.append({"id": did, "titel": titel, "kategorien": kats, "technik": _ist_technik(kats),
+                    "stand": pl.get("updated_at") or pl.get("created_at") or "", "auszug": " ".join((pl.get("chunk_text") or "")[:400].split())[:160]})
+    aus.sort(key=lambda e: e["stand"], reverse=True)
+    return {"ok": True, "eintraege": aus}
+
+
 @app.get("/kontext/stand", dependencies=[Depends(require_jarvis)])
 def kontext_stand() -> dict:
     """Bestand für Jarvis: Gesamtzahl, Anzahl je Kategorie und neuester Eintrag. Zählt in Qdrant statt im Suchindex, der direkt nach
     einem Schreibweg noch den alten Stand zeigen kann. Nur Teil 0 je Eintrag und nur Zählfelder (wie /category-counts), rein lesend."""
-    _require_store()
-    if not _qdrant_bereit():   # lädt Qdrant noch, käme still nur ein Teil: lieber keine Zahl als eine falsche
-        raise HTTPException(status_code=503, detail="Cortex startet gerade, die Zahlen stehen gleich bereit")
-    docs: dict[str, dict] = {}
-    for p in _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value="frank")), FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
-                     with_payload=["doc_id", "title", "category", "categories", "created_at"]):
-        docs.setdefault(p.payload.get("doc_id"), p.payload)
+    docs = _bestand(["doc_id", "title", "category", "categories", "created_at"])
     persoenlich, je_kategorie, je_technik = 0, {}, {}
     for pl in docs.values():
         kats = cats_from_payload(pl)

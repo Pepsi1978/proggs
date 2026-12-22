@@ -15,6 +15,14 @@ class CortexAendernTest {
         assertTrue(Cortex.entferntText("Eine lange Stelle mit vielen Angaben über Vermieter und Adresse", "Etwas anderes"))
     }
 
+    @Test fun einEintragStehtUnterJederSeinerKategorien() {
+        val katzen = Cortex.Kurz("1", "Manus Katzen", listOf("Manu", "Katzen"), false, "", "")
+        assertTrue(katzen.unter("Manu", false) && katzen.unter("katzen", false))
+        assertFalse(katzen.unter("Persönlich", false) || katzen.unter("Manu", true))
+        assertTrue(Cortex.Kurz("2", "x", listOf("bug-cases/android/ai"), true, "", "").unter("Bug-Cases", true))
+        assertTrue(Cortex.anzeigeTitel("Gedanke · EntropieReductor:ideas · 77") == "Gedanke")
+    }
+
     @Test fun berichtigenLaeuftDirekt() {
         assertFalse(Cortex.entferntText("Lilli", "Lilly"))
         assertFalse(Cortex.entferntText("Baujahr 2018", "Baujahr 2019"))
