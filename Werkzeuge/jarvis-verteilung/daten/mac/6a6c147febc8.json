@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Langzeitgedächtnis: am Mac schon enthalten (1.0.115 bis 1.0.125), Suchen, Speichern und Berichtigen kommen über das Relay vom Handy",
+ "review": "",
+ "tests": "",
  "host": "Mac.lan",
- "ziel": "mac",
- "zeit": "2026-12-22T18:54:07+01:00",
- "versuch": 1
+ "zeit": "2026-12-22T19:23:55+01:00"
 }
