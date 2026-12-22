@@ -244,12 +244,15 @@ class JarvisStackDienst(
             if (ziele.isEmpty()) return fehler("In ${stack.name} ist kein Mittel aktiv. Nenne die Mittel einzeln.", rueckfrage = true)
         }
         namen.forEach { name ->
-            val kandidaten = (auswahl.map { it.mittelId } + if (genommen) emptyList() else fremde.map { it.second }).distinct().mapNotNull { id -> b.mittel[id]?.let { Kandidat(it.id, it.name) } }
+            val kandidaten = (auswahl.map { it.mittelId } + if (genommen && stack != null) emptyList() else fremde.map { it.second }).distinct().mapNotNull { id -> b.mittel[id]?.let { Kandidat(it.id, it.name) } }
             val m = when (val r = Namensaufloesung.mittel(name, kandidaten)) {
                 is Aufloesung.Eindeutig -> r.kandidat
                 is Aufloesung.Mehrdeutig -> return mehrdeutig("Mittel", name, r.kandidaten)
                 is Aufloesung.Keiner -> return fehler("Nichts eingetragen: „$name“ steht in ${stack?.name ?: "keinem Stack"}${if (stack != null) " nicht" else ""}." + if (r.aehnlich.isNotEmpty()) " Ähnlich: ${r.aehnlich.take(5).joinToString(", ") { it.name }}." else "", rueckfrage = true)
             }
+            // Ohne Stack genannt und heute schon woanders angehakt: dieselbe Einnahme, nicht ein zweites Mal eintragen.
+            val schonWoanders = if (genommen && stack == null) fremde.filter { it.second == m.id } else emptyList()
+            if (schonWoanders.isNotEmpty()) { ziele += schonWoanders; return@forEach }
             val stellen = auswahl.filter { it.mittelId == m.id }
             val passend = when {
                 !genommen -> stellen.filter(::zuruecknehmbar)

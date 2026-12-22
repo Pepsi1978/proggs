@@ -464,7 +464,7 @@ fun StackCard(
             }
             Box(
                 Modifier
-                    .width(88.dp)
+                    .width(if (tickedToday == null) 88.dp else 124.dp)
                     .fillMaxHeight()
                     .clickable(onClick = onCatalog)
                     .padding(end = 12.dp, bottom = 9.dp),

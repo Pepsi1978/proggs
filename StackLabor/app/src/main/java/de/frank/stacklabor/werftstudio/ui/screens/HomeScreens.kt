@@ -1009,8 +1009,7 @@ private fun StackMedicineRow(
 private fun PiecesDropdown(medicine: MedicineUi, onPieces: (String) -> Unit) {
     val colors = StackLaborTheme.colors
     var expanded by remember { mutableStateOf(false) }
-    val initial = remember(medicine.id) { medicine.pieces }
-    val options = remember(initial) { ((1..5).map(Int::toString) + initial).distinct().sortedBy { it.toBigDecimalOrNull() } }
+    val options = remember(medicine.planPieces, medicine.pieces) { ((1..5).map(Int::toString) + medicine.planPieces + medicine.pieces).distinct().sortedBy { it.toBigDecimalOrNull() } }
     fun label(count: String) = count.replace('.', ',') + "x"
     Box {
         Box(

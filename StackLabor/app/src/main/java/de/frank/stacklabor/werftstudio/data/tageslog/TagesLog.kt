@@ -266,9 +266,15 @@ class TagesLog(
     suspend fun verschiebeHaken(quellStackId: String, zielStackId: String, zielStackName: String, mittelId: String) {
         database.withTransaction {
             val tag = heute().toString()
-            val haken = dao.haken(tag, tag).firstOrNull { it.stackId == quellStackId && it.mittelId == mittelId } ?: return@withTransaction
+            val heutige = dao.haken(tag, tag).filter { it.mittelId == mittelId }
+            val haken = heutige.firstOrNull { it.stackId == quellStackId } ?: return@withTransaction
             dao.entferneHaken(tag, quellStackId, mittelId)
-            val zeile = json.decodeFromString<LogZeile>(haken.inhalt).copy(stackId = zielStackId, stack = zielStackName)
+            var zeile = json.decodeFromString<LogZeile>(haken.inhalt).copy(stackId = zielStackId, stack = zielStackName)
+            // Im Ziel-Stack heute schon angehakt: Beide Einnahmen zählen, die Stückzahlen werden addiert.
+            heutige.firstOrNull { it.stackId == zielStackId }?.let { dort ->
+                val summe = listOf(zeile.stueck(haken.variante), json.decodeFromString<LogZeile>(dort.inhalt).stueck(dort.variante)).sumOf { it?.toBigDecimalOrNull() ?: BigDecimal.ONE }
+                zeile = zeile.mitStueck(summe.toPlainString())
+            }
             dao.speichereHaken(listOf(haken.copy(stackId = zielStackId, inhalt = json.encodeToString(zeile))))
         }
     }
@@ -328,7 +334,14 @@ class TagesLog(
         val genommen = haken.filter { it.stackId != NICHTS }.map { LogEintrag(json.decodeFromString<LogZeile>(it.inhalt), it.variante, it.angehaktUm) }
             .sortedWith(compareBy({ stackFolge[it.zeile.stackId] ?: Int.MAX_VALUE }, { it.zeile.stackId }, { folge[it.zeile.stackId to it.zeile.mittelId] ?: Int.MAX_VALUE }, { it.angehaktUm }))
         val schluessel = haken.mapTo(hashSetOf()) { it.stackId to it.mittelId }
-        return TagesProtokoll(tag, selbst = true, genommen = genommen, ausgelassen = plan.filter { (it.stackId to it.mittelId) !in schluessel && !it.nachBedarf }, nachBedarf = emptyList())
+        // In einem anderen Stack genommen als geplant: Jede solche Einnahme ersetzt eine geplante, sie gilt nicht als ausgelassen.
+        val ersatz = haken.filter { (it.stackId to it.mittelId) !in folge }.groupingBy { it.mittelId }.eachCount().toMutableMap()
+        val ausgelassen = plan.filter { (it.stackId to it.mittelId) !in schluessel && !it.nachBedarf }.filter { z ->
+            val rest = ersatz[z.mittelId] ?: 0
+            if (rest > 0) ersatz[z.mittelId] = rest - 1
+            rest == 0
+        }
+        return TagesProtokoll(tag, selbst = true, genommen = genommen, ausgelassen = ausgelassen, nachBedarf = emptyList())
     }
 
     private suspend fun hakeAn(datum: LocalDate, ziele: Set<Pair<String, String>>, variante: DosisVariante, stueck: String? = null) {

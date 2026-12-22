@@ -237,6 +237,7 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
             }
             is StackLaborEvent.ChangeDayPieces -> if (!pruefeTageswechsel()) {
                 mutableState.update { it.copy(dayPieces = it.dayPieces + ((event.stackId to event.medicineId) to event.pieces)) }
+                saveDayPieces()
                 launchAction { container.tagesLog.setzeStueck(today.value, event.stackId, event.medicineId, event.pieces) }
             }
             is StackLaborEvent.DeactivateAllMedicines -> if (mutableState.value.dayMode) {
@@ -374,7 +375,7 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
     private fun observeDay() {
         viewModelScope.launch {
             today.collectLatest { date ->
-                mutableState.update { it.copy(dayLabel = date.format(DAY_LABEL), dayTicks = emptyMap(), dayPieces = emptyMap(), dayUntouched = true) }
+                mutableState.update { it.copy(dayLabel = date.format(DAY_LABEL), dayTicks = emptyMap(), dayPieces = loadDayPieces(date), dayUntouched = true) }
                 container.tagesLog.beobachteTag(date).collect { ticks ->
                     val ui = ticks.orEmpty().mapValues { (_, tick) ->
                         DayTickUi(pieces = tick.variante?.let(tick.zeile::stueck)?.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString() ?: "1", dose = tick.zeile.dosisText(tick.variante))
@@ -389,6 +390,21 @@ class StackLaborViewModel(private val container: AppContainer) : ViewModel() {
                 pruefeTageswechsel()
             }
         }
+    }
+
+    private fun dayPiecesStore() = containerContext().getSharedPreferences("tagesanzahl", android.content.Context.MODE_PRIVATE)
+
+    /** Die für heute gewählten Stückzahlen überstehen auch ein Beenden der App; es gibt immer nur die des laufenden Tages. */
+    private fun saveDayPieces() {
+        val editor = dayPiecesStore().edit().clear().putString("datum", today.value.toString())
+        mutableState.value.dayPieces.forEach { (key, pieces) -> editor.putString("${key.first}\n${key.second}", pieces) }
+        editor.apply()
+    }
+
+    private fun loadDayPieces(date: LocalDate): Map<Pair<String, String>, String> {
+        val stored = dayPiecesStore().all
+        if (stored["datum"] != date.toString()) return emptyMap()
+        return stored.filterKeys { '\n' in it }.entries.associate { (key, pieces) -> (key.substringBefore('\n') to key.substringAfter('\n')) to pieces.toString() }
     }
 
     /** Stellt den Datumsknopf auf heute; true, wenn inzwischen ein neuer Tag begonnen hat (dann gilt der letzte Tipp nicht). */

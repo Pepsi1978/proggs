@@ -70,6 +70,8 @@ data class MedicineUi(
     val diarrheaRisk: Boolean = false,
     val excipients: String = "",
     val pieces: String = "1",
+    /** Stückzahl aus dem Plan; bleibt beim Ändern der Anzahl für heute stehen. */
+    val planPieces: String = pieces,
     val amount: String = "",
     val unit: String = "",
     val frequency: String = "Täglich",

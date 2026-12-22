@@ -39,6 +39,7 @@
     {"versionCode": 90, "versionName": "0.3.72", "stand": "21.12.2026, 21:26 Uhr", "notiz": "Claude Opus 5.6 und Claude Sonnet 5.6 ersetzen 5.5 in der Modellwahl; eine gespeicherte alte Wahl wechselt automatisch."},
     {"versionCode": 91, "versionName": "0.3.73", "stand": "22.12.2026, 14:42 Uhr", "notiz": "Neuer Datumsknopf neben Frei und Dienst: Hake dort an, was du heute wirklich genommen hast; das Einnahme-Protokoll zeigt jeden Tag, ohne Haken gilt dein Standard."},
     {"versionCode": 92, "versionName": "0.3.74", "stand": "22.12.2026, 14:50 Uhr", "notiz": "Einnahme-Protokoll verfeinert: Tage ganz ohne Einnahme, abwechselnde Mittel, Zusammenführen und Verschieben stimmen, und die JSON-Sicherung enthält jetzt auch das Protokoll."},
-    {"versionCode": 93, "versionName": "0.3.75", "stand": "22.12.2026, 15:10 Uhr", "notiz": "Datumsansicht: Jeder Reiter zeigt jetzt alle Mittel aus allen Stacks alphabetisch zum Anhaken, und die Anzahl (1x bis 5x) lässt sich je Mittel für heute per Dropdown ändern."}
+    {"versionCode": 93, "versionName": "0.3.75", "stand": "22.12.2026, 15:10 Uhr", "notiz": "Datumsansicht: Jeder Reiter zeigt jetzt alle Mittel aus allen Stacks alphabetisch zum Anhaken, und die Anzahl (1x bis 5x) lässt sich je Mittel für heute per Dropdown ändern."},
+    {"versionCode": 94, "versionName": "0.3.76", "stand": "22.12.2026, 15:14 Uhr", "notiz": "Datumsansicht verfeinert: Anderswo genommene Mittel gelten nicht mehr als ausgelassen, die Planmenge bleibt im Anzahl-Dropdown wählbar, und die gewählte Anzahl bleibt auch nach einem App-Neustart erhalten."}
 ]
 }
