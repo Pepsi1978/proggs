@@ -1,34 +1,32 @@
 Bekannte Bugs ZUERST lesen, bevor an einer Technologie gearbeitet wird
 
-Vor echter Arbeit an einem technischen Bereich IMMER zuerst im zweiten Gehirn (MCP `second-brain`)
+Vor echter Arbeit an einem technischen Bereich IMMER zuerst im Repo (`~/proggs/bugs/` und `~/proggs/best-practices/`)
 nachschlagen, ob ein Bug-Almanach (bekannte Fehler+Fix) und Best Practices (wie man's richtig macht)
 existieren — damit bekannte Fehler gar nicht erst passieren. Kategorie-Baum: siehe Tabelle unten.
 
-## Digest-Modell — 4 Stufen (ueber second-brain-Tools, NIE eine ganze Kategorie als Block laden)
-- **A (vor JEDER echten Arbeit):** `recall(query="<Bereich>", category="Programmierung/Almanache/Kurzchecks")`
-  lesen, DANACH dieselbe Suche mit `category="Programmierung/Best Practices/Kurzchecks"`. Reihenfolge:
+## Digest-Modell — 4 Stufen (Dateien im Repo, nur die passende lesen)
+- **A (vor JEDER echten Arbeit):** `bugs/<bereich>/<thema>-kurzcheck.md` lesen, DANACH
+  `best-practices/<bereich>/<thema>-kurzcheck.md`. Reihenfolge:
   erst Almanach-Kurzcheck, dann Best-Practices-Kurzcheck, dann erst coden.
-- **B (ab dem ERSTEN Fehler im Bereich):** Volltext holen via `get_by_title` — GLEICHER Titel, aber ohne
-  " Kurzcheck" und mit geaendertem Klammerzusatz: "X Kurzcheck (Almanach Kurzcheck)" -> "X (Almanach)",
-  "X Kurzcheck (Best Practices Kurzcheck)" -> "X (Best Practices)". Kurzcheck reicht ab jetzt nicht mehr.
+- **B (ab dem ERSTEN Fehler im Bereich):** Volltext lesen: dieselbe Datei ohne `-kurzcheck`. Der Kurzcheck reicht ab
+  jetzt nicht mehr.
   Zuerst pruefen ob bekannter Bug -> dokumentierten Fix anwenden.
 - **C (Hochrisiko: Claude-Hooks/-Config, R8, Firebase-Billing):** gleich vorab den Volltext lesen.
 - **D (WIEDERKEHRENDER Bug — schon einmal gefixt, tritt erneut auf):** Kurzcheck UEBERSPRINGEN, sofort
-  Volltext von Almanach UND Best Practices per `get_by_title`. Keine Loesung dort -> Grundproblem ueber
-  den `researcher`-Subagenten recherchieren, dann Almanach+Best-Practices im Gehirn nachziehen.
+  Volltext von Almanach UND Best Practices lesen. Keine Loesung dort -> Grundproblem ueber
+  den `researcher`-Subagenten recherchieren, dann Almanach und Best Practices im Repo nachziehen.
 
-## Kein Eintrag im Gehirn fuer den Bereich
+## Keine Datei fuer den Bereich
 - Trivialer Kleinkram (String, Doku, Kommentar, Versions-Bump): normal weiterarbeiten.
 - Echte Bereichs-Arbeit UND vom Modell als nicht-trivial/schwierig eingeschaetzt: IMMER kurz anzeigen
   `Risiko: gering/mittel/hoch — <1 Satz warum>`. Bei mittel/hoch ZUERST den `researcher`-Subagenten fuer
   eine kurze gezielte Recherche starten, bevor programmiert wird.
 
-## Inhaltsverzeichnis: Programmierung/Almanache/* + Programmierung/Best Practices/* (Second Brain)
-Gleiche Unterkategorie-Namen in beiden Zweigen (Ausnahme markiert); je Bereich meist Kurzcheck +
-Volltext (s.o.). Daneben: `Programmierung/Rules` (Arbeitsregeln), `Programmierung/Projekte`
-(-> `projekt-wissen-aus-gehirn.md`), `Programmierung/Direktiven`.
+## Inhaltsverzeichnis: `bugs/*` (Alm) + `best-practices/*` (BP)
+Gleiche Ordnernamen in beiden Zweigen, klein geschrieben mit Bindestrich (Ausnahme markiert); je Bereich meist Kurzcheck +
+Volltext (s.o.).
 
-| Unterkategorie | Alm | BP | Stichworte |
+| Ordner | Alm | BP | Stichworte |
 |---|---|---|---|
 | API | x | x | Anthropic/OpenAI/OpenRouter/Gemini/Mistral/Groq/DeepSeek/xAI, Firecrawl, OAuth Device-Code, CLI-Impersonation |
 | Agenten | x | x | Orchestrator-/Boss-Agent, Loop Engineering, Multi-Agent-Patterns |
@@ -55,6 +53,5 @@ Jeden NEU erlebten Bug lokal in `.claude/agent-memory/shared/bug-cases.jsonl`, `
 - An einem Bereich mit vorhandenem Kurzcheck arbeiten, ohne ihn gelesen zu haben (Stufe A).
 - Nach einem Fehler im Bereich weiterarbeiten ohne den Volltext (Stufe B).
 - In einem Hochrisiko-Bereich nur den Kurzcheck lesen (Stufe C verlangt Volltext).
-- Eine ganze Gehirn-Kategorie als EINEN Block laden (immer einzeln/gezielt: recall/get_by_title).
 - Bei unbekanntem UND schwierigem Terrain ohne Risiko-Hinweis + Research einfach drauflos programmieren.
 - Einen Bug "loesen", indem Funktionalitaet entfernt wird (Loesungen sind funktionserhaltend).

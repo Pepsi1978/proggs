@@ -52,7 +52,6 @@ NICHT verwechseln: `string-extraktor` ERSTELLT dt. Originale, `uebersetzung` KON
 
 | Deutsche Phrase | Skill |
 |-----------------|-------|
-| "Cortex Update", "synchronisiere ins Gehirn", "Gehirn-Sync", "was ist neu fürs Gehirn" | `cortex-update` |
 
 ## 6. Code Review (richtig waehlen)
 

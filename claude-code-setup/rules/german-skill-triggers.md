@@ -10,7 +10,7 @@
   Lokalisierung" → `uebersetzung` (konsumiert dt.) — NICHT verwechseln
 - "finde den Bug/geht nicht" → `superpowers:systematic-debugging` · "Tiefen-Debugging/alle Bugs" → `tiefen-debugging`
 - "recherchiere/such im Web" → `research` (Protokoll: Empfehlung + Frage 1 A/B/C/D) · "Best-Practices" → `best-practices`
-- "Cortex Update/ins Gehirn" → `cortex-update` · "reviewe den PR" → `code-review:code-review`
+- "reviewe den PR" → `code-review:code-review`
 - "erstelle einen Skill" → `skill-creator:skill-creator` · "erstelle/fixe Hook" → `hook-forge` (ZUERST)
 - "portiere zu cowork" → `cowork-portierung` (Muss) · "weiter/fortsetzen" → `aufgaben-bruecke`
 - "Android/Kotlin/Compose" → `android-dev` · "Sound-Effekt" → `sound-search` · "Web-UI bauen" → `frontend-design`

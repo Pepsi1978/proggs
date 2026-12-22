@@ -26,15 +26,13 @@ Chronologie/Recall).
 
 ## 3. IMMER EINZELN laden — nie ganze grosse Kategorien
 
-`get_by_category('Programmierung/Rules')` = ~14 Regeln / ~32k Token → sprengt das Tool-Response-Limit
+(Programmierwissen liegt seit dem 22.12.2026 nicht mehr in Cortex, nur im Repo.) Eine große Kategorie sprengt das Tool-Response-Limit
 (truncated → Modell behauptet faelschlich "gelesen"). Daher Second-Brain-Daten IMMER EINZELN laden:
 - Ganze Kategorie → per Nummer iterieren `get_category_item('<Kategorie>', 1)` (liefert 1 Eintrag +
   nennt `total`), dann 2, 3 … bis `total` (kein Titel-Raten — Poka-Yoke Stufe 3).
 - Einzelner bekannter Eintrag → `get_by_title` (tolerant gegen angehaengtes `[Kategorie]`/`— N Zeichen`/`92.`).
-- `get_by_category` NUR fuer KLEINE Kategorien/Ueberblick — NIE fuer grosse (Rules, Almanache/*).
-Wo eine CLI ihre Regeln aus dem Gehirn bezieht (v.a. OpenCode), ist das Laden Session-Start-Pflicht (per
-Nummer durchiteriern, dann "N Regeln eingelesen" — nur so viele wie wirklich abgerufen). Claude Code
-laedt lokal aus `~/.claude/rules/` — aber sobald es SELBST Second-Brain-Daten abruft, gilt Einzeln.
+- `get_by_category` NUR fuer KLEINE Kategorien/Ueberblick — NIE fuer grosse.
+Keine CLI bezieht ihre Regeln mehr aus dem Gehirn: Claude Code liest `~/.claude/rules/`, OpenCode `opencode-setup/rules-opencode/`.
 
 ## Was NIEMALS
 

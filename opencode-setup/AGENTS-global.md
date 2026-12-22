@@ -1,7 +1,7 @@
 # Globale OpenCode-Regeln (jede Session, jedes Projekt)
 
 > Wird bei jedem OpenCode-Start aus `~/.config/opencode/AGENTS.md` geladen. Diese kompakte Datei
-> enthält die immer geltenden Kernregeln; die ausführlichen Arbeitsregeln liegen im zweiten Gehirn.
+> enthält die immer geltenden Kernregeln; die ausführlichen Arbeitsregeln liegen im Repo unter `~/proggs/opencode-setup/rules-opencode/`.
 
 ## ZUERST: Repository mit origin/main synchronisieren (PFLICHT)
 
@@ -13,15 +13,14 @@
 
 So beginnt jede Session auf dem neuesten Remote-Stand. Existiert kein `origin/main`, normal fortfahren.
 
-## DANACH: Arbeitsregeln einzeln aus dem zweiten Gehirn laden (PFLICHT)
+## DANACH: Arbeitsregeln aus dem Repo laden (PFLICHT)
 
 **Zweite Handlung jeder Session, vor der eigentlichen Aufgabe:**
-1. `second-brain_get_category_item(category='Programmierung/Rules', index=1)` aufrufen.
-2. Aus „Eintrag 1 von N“ die Gesamtzahl N ablesen und danach Index 2, 3, ... bis N einzeln laden.
-3. Jeden Eintrag vollständig lesen und erst danach bestätigen: „N Regeln aus dem zweiten Gehirn eingelesen.“
+1. Alle `.md`-Dateien in `~/proggs/opencode-setup/rules-opencode/` außer `README.md` einzeln und vollständig lesen.
+2. Erst danach bestätigen: „N Regeln aus dem Repo eingelesen.“
 
-**P1:** Ohne vollständigen Abruf 1 bis N ist die Session nicht arbeitsbereit. Scheitert der MCP-Abruf,
-gelten die Kernregeln unten trotzdem vollständig.
+**P1:** Fehlt der Ordner, gelten die Kernregeln unten trotzdem vollständig. Im zweiten Gehirn (Cortex) liegt seit
+dem 22.12.2026 kein Programmierwissen mehr, nur noch Persönliches.
 
 **P2:** Second-Brain-Daten immer einzeln holen: ganze Kategorien per `get_category_item` nummernweise,
 bekannte Einträge per `get_by_title`. Niemals eine große Kategorie mit `get_by_category` gesammelt laden;
@@ -99,8 +98,7 @@ Das Plugin `tool-first-guard` warnt bei Änderungen ohne vorherigen Read; Vollte
 
 ### 9. Bekannte Bugs und Best Practices zuerst (KRITISCH)
 Vor echter Arbeit an einem technischen Bereich (nicht bei Planung oder Kleinkram) just-in-time einzeln:
-1. `second-brain_recall("<Bereich> Almanach Kurzcheck")` lesen.
-2. `second-brain_recall("<Bereich> Best Practices Kurzcheck")` lesen.
-3. Tritt ein Fehler auf, den passenden Volltext einzeln per `get_by_title`/`recall` lesen.
-Gibt es keinen passenden Eintrag, Frank kurz melden. Nie große Kategorien gesammelt laden. Hintergrund:
-`bugs/SYSTEM.md` und `best-practices/`.
+1. `~/proggs/bugs/<bereich>/<thema>-kurzcheck.md` lesen.
+2. `~/proggs/best-practices/<bereich>/<thema>-kurzcheck.md` lesen.
+3. Tritt ein Fehler auf, die gleichnamige Datei ohne `-kurzcheck` lesen.
+Gibt es keine passende Datei, Frank kurz melden. Hintergrund: `bugs/SYSTEM.md` und `best-practices/`.

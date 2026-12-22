@@ -43,10 +43,9 @@ Sitzungssnapshots über `OPENCODE_CONFIG`. Das bestehende Standardprofil wird be
 verlustfrei übernommen; erst danach ersetzt der Launcher die globale Datei durch den Bootstrap. Claude
 Code ist davon nicht betroffen.
 
-**Nicht in einer Profildatei (kommt zentral vom Server):** Das Standardprofil weist OpenCode an, zu
-Session-Beginn alle Arbeitsregeln aus dem **zweiten Gehirn** zu laden (`second-brain`-MCP, Kategorie
-`Programmierung/Rules`, per Nummer iteriert). Diese Regeln liegen also zentral — auf jedem Rechner
-identisch, ohne Kopieren. Dafuer muss der WireGuard-Tunnel stehen (siehe Voraussetzungen).
+**Nicht in einer Profildatei:** `AGENTS-global.md` weist OpenCode an, zu Session-Beginn die Arbeitsregeln aus
+`opencode-setup/rules-opencode/` im Repo zu lesen. Bis zum 22.12.2026 kamen sie aus dem zweiten Gehirn
+(Cortex); dort liegt seitdem kein Programmierwissen mehr.
 
 > **NICHT versioniert** (von OpenCode/Bun beziehungsweise dem Updater selbst erzeugt und nur lokal):
 > `node_modules/`, `package.json`, `package-lock.json`, `bun.lock`, `opencode-notifier-state.json`,
@@ -130,7 +129,7 @@ Der Installer zeigt am Ende eine `OK`/`FEHLT`-Liste. Diese Dinge sind manuell zu
 Unter Windows über die erzeugte Desktop-Verknüpfung **OpenLauncher** starten. Ein nacktes `opencode`
 im PATH ist nur der ungepatchte offizielle Fallback. Unter macOS/Linux weiterhin `cd ~/proggs && opencode`.
 
-Beim ersten Prompt MUSS OpenCode melden: **"N Regeln aus dem zweiten Gehirn eingelesen."** — dann ist
+Beim ersten Prompt MUSS OpenCode melden: **"N Regeln aus dem Repo eingelesen."** — dann ist
 die Umgebung komplett. Die npm-Plugins (`@mohak34/opencode-notifier`, `@plannotator/opencode`)
 installiert OpenCode beim Start selbst aus der `plugin`-Liste.
 
@@ -286,8 +285,8 @@ cp ~/proggs/opencode-setup/sounds/*.wav     ~/.config/opencode/sounds/
 - Aenderst du `~/.config/opencode/` (Config, AGENTS.md, agents, plugins, sounds), **spiegle die
   Aenderung sofort hierher** (`opencode-setup/`) und committe — sonst hat der andere Rechner den
   alten Stand. (Gleiche Idee wie `claude-code-setup/` fuer Claude Code, nur fuer OpenCode.)
-- Die eigentlichen **Arbeitsregeln** aenderst du NICHT hier, sondern zentral im **zweiten Gehirn**
-  (Kategorie `Programmierung/Rules`) — von dort holt sie jeder Rechner automatisch.
+- Die eigentlichen **Arbeitsregeln** aenderst du in `opencode-setup/rules-opencode/`; jeder Rechner bekommt sie
+  mit dem naechsten `git pull`.
 - Nach Änderungen an Config/Plugin/Launcher auf dem zweiten Rechner zuerst `git pull`, danach den
   Windows-Installer erneut ausführen. Der Vorgang ist idempotent und sichert bestehende Config-Dateien.
 - `opencode.jsonc` enthaelt **keine** Klartext-Secrets (nur `{file:}`/`{env:}`-Referenzen) — daher
