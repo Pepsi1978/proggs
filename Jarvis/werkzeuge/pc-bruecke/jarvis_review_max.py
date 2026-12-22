@@ -60,30 +60,45 @@ STANDARD_ZUSATZ = ("Zusätzlich zum normalen Review ausdrücklich Logikfehler pr
 
 GEGENPRUEFUNG = ("Er bekommt die Commit-Hashes und alle Befunde, ändert nichts und startet keine weiteren Agenten. Zuerst versucht er, jeden Befund "
                  "am Code zu widerlegen, und urteilt je Befund „bestätigt“, „möglich“ oder „widerlegt“ mit der entscheidenden Codezeile. Danach liest er "
-                 "die Änderung noch einmal und sucht nur nach übersehenen Fehlern, Logikfehler eingeschlossen (auch wenn es keine Befunde gab).")
+                 "die Änderung noch einmal, sucht nur nach übersehenen Fehlern, Logikfehler eingeschlossen (auch wenn es keine Befunde gab), und stuft "
+                 "seine neuen Funde ebenso als „bestätigt“ oder „möglich“ ein.")
 
 
 def ist_standard(antwort: str) -> bool:
-    """Franks Auswahl „Ja, Standard“ oder ein schlichtes Ja (auch gesprochen); nie Nein, sehr ausführlich oder von Jarvis entschieden."""
+    """Franks Auswahl „Ja, Standard“ oder ein Ja (auch gesprochen); nie Nein, sehr ausführlich oder von Jarvis entschieden. Mit einer
+    Verneinung („Ja, aufs Tablet, aber kein Review“) oder nur zum Tablet geht der Wortlaut unverändert an die Sitzung."""
     a = str(antwort or "").strip()
-    if ist_sehr_ausfuehrlich(a) or re.search(r"(?i)von jarvis|keine antwort", a):
+    if ist_sehr_ausfuehrlich(a) or re.search(r"(?i)von jarvis|keine antwort|\b(?:kein\w*|ohne|nicht|nein)\b", a):
+        return False
+    if re.search(r"(?i)tablet", a) and not re.search(r"(?i)standard|review", a):
         return False
     return bool(re.match(r"(?i)^(?:ja|yes|standard)\b", a))
 
 
+def bietet_standard(frage: dict) -> bool:
+    """Das Review-Angebot selbst (Option „Ja, Standard“), nicht irgendeine Ja/Nein-Frage, in der „Review“ vorkommt."""
+    return any(re.match(r"(?i)^ja\b.*\bstandard", str(o.get("label", "") if isinstance(o, dict) else o).strip()) for o in frage.get("options") or [])
+
+
+def nur_antwort(text: str) -> str:
+    """Franks Antwort ohne die angehängte Anweisung, für die Anzeige in Jarvis."""
+    return re.split(r" → (?=Standard-Review mit genau|Starte jetzt hier in der Sitzung|In dieser CLI \()", str(text), maxsplit=1)[0]
+
+
 def review_standard_antwort(antwort: str, fremde_cli: str = "") -> str:
     """Franks Antwort plus die Anweisung für das Standard-Review: zwei Agenten, Effort high, zusammen höchstens 20 Befunde."""
-    schlicht = re.fullmatch(r"(?i)(?:ja|yes)?[,.!]?\s*(?:standard)?[.!]?", antwort.strip())
+    schlicht = re.fullmatch(r"(?i)(?:ja|yes)?[,.!]?\s*(?:standard)?[.!]?(?:\s*\((?:recommended|empfohlen)\))?", antwort.strip())
     zusatz = "" if schlicht else f" Franks Zusatz (geht vor): „{antwort.strip()[:500]}“."
     if fremde_cli:
         erster = (f"In dieser CLI ({fremde_cli}) gibt es /code-review nicht: Prüfe die Commits dieses Auftrags selbst gründlich, höchstens "
-                  f"{STANDARD_BEFUNDE} Befunde. {STANDARD_ZUSATZ}")
+                  f"{STANDARD_BEFUNDE} Befunde. {STANDARD_ZUSATZ}{zusatz}")
         zweiter = "ein frischer Unteragent (gibt es keinen, ein eigener zweiter Durchgang)"
     else:
-        erster = (f"Starte den Skill /code-review mit genau diesen Argumenten: high --max-findings {STANDARD_BEFUNDE} <HASHES> {STANDARD_ZUSATZ} "
+        erster = (f"Starte den Skill /code-review mit genau diesen Argumenten: high --max-findings {STANDARD_BEFUNDE} <HASHES> {STANDARD_ZUSATZ}{zusatz} "
                   "(<HASHES> durch die Commit-Hashes dieses Auftrags ersetzen)")
         zweiter = "genau EIN frischer Agent über das Agent-Werkzeug (general-purpose, effort high)"
-    return (f"{antwort} → Standard-Review mit genau zwei Agenten, zusammen höchstens {STANDARD_BEFUNDE} Befunde.{zusatz} "
-            f"Agent 1, Suche: {erster}. Agent 2, Gegenprüfung nach dem Ergebnis: {zweiter}. {GEGENPRUEFUNG} "
-            "Danach bestätigte Befunde beheben, mögliche vorher selbst am Code prüfen, widerlegte weglassen; Zahl der bestätigten, möglichen und "
+    return (f"{antwort} → Standard-Review mit genau zwei Agenten, am Ende höchstens {STANDARD_BEFUNDE} Befunde: die schwersten, "
+            "widerlegte zählen nicht mit. "
+            f"Agent 1, Suche: {erster}. Agent 2, Gegenprüfung nach dem Ergebnis: {zweiter}. {GEGENPRUEFUNG}{zusatz} "
+            "Danach bestätigte Befunde und Funde beheben, mögliche vorher selbst am Code prüfen, widerlegte weglassen; Zahl der bestätigten, möglichen und "
             "widerlegten Befunde melden, Version, Commit, Push; erst danach genau einmal bauen und installieren (ohne erneute Review- oder Tablet-Frage).")

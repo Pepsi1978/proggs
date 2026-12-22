@@ -22,7 +22,7 @@ def review_zeile(auftrag: dict) -> str:
     herkunft = "von Frank vor dem Start in Jarvis gewählt" if umfang == "standard" else "Umfang nicht übermittelt, nenne das in der Fertig-Meldung"
     return (f"REVIEW: Ja, Standard ({herkunft}, verbindlich: {ABLAUF} den gesamten Diff gründlich auf Fehler und ausdrücklich auf "
             "Logikfehler prüfen, höchstens 20 Befunde, danach jeden Befund in einem zweiten, unabhängigen Durchgang (möglichst als Unteragent) am Code "
-            "zu widerlegen versuchen und nach Übersehenem suchen, die nicht widerlegten Befunde beheben, "
+            "zu widerlegen versuchen und nach Übersehenem suchen, bestätigte Befunde beheben, mögliche vorher am Code prüfen, widerlegte weglassen, "
             "committen und pushen, erst danach einmal bauen und installieren; frag nicht nach einem Review)\n")
 
 

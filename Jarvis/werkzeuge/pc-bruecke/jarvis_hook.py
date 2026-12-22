@@ -2078,16 +2078,23 @@ def antwort_aus_jarvis(antwort: dict, fragen: list) -> dict:
     return review_max(antworten, fragen)
 
 
+def nur_antworten(antworten: dict) -> str:
+    """Für die Anzeige in Jarvis nur Franks Wahl; die angehängte Review-Anweisung geht allein an die Sitzung."""
+    import jarvis_review_max
+    return "; ".join(jarvis_review_max.nur_antwort(v) for v in antworten.values())
+
+
 def review_max(antworten: dict, fragen: list) -> dict:
     """Franks Vorgabe vom 01.12.2026 (SAX7L, N7F895): Nur Franks eigene Wahl „Ja, sehr ausführlich“ in Jarvis (Handy wie Tablet,
     beide über /pc/antwort) bekommt die Zusatzvorgaben für /code-review max (jarvis_review_max.py). „Ja, Standard“ bekommt seit
     22.12.2026 die Vorgaben für zwei Agenten (high, 20 Befunde, Gegenprüfung); Nein bleibt unverändert."""
     import jarvis_review_max
     review_texte = {str(f.get("question", "")) for f in fragen if isinstance(f, dict) and ist_review_frage(f)}
+    standard_texte = {str(f.get("question", "")) for f in fragen if isinstance(f, dict) and ist_review_frage(f) and jarvis_review_max.bietet_standard(f)}
     for frage_text, antwort in list(antworten.items()):
         if frage_text in review_texte and jarvis_review_max.ist_sehr_ausfuehrlich(antwort):
             antworten[frage_text] = jarvis_review_max.review_max_antwort(antwort, FREMDE_CLI)
-        elif frage_text in review_texte and jarvis_review_max.ist_standard(antwort):
+        elif frage_text in standard_texte and jarvis_review_max.ist_standard(antwort):
             antworten[frage_text] = jarvis_review_max.review_standard_antwort(antwort, FREMDE_CLI)
     return antworten
 
@@ -2178,7 +2185,7 @@ def frage_warter(pfad: str) -> int:
     minuten = max(1, round(FRAGE_WARTEN_S / 60))
     if antwort:
         antworten = antwort_aus_jarvis(antwort, fragen)
-        text = "; ".join(antworten.values())
+        text = nur_antworten(antworten)
         jarvis_selbst = bool(re.search(r"\((automatisch von Jarvis|von Jarvis entschieden)", text))
         eingabe = ((WARTER_PRAEFIXE[1] + ", nicht von Frank) zu deiner Rückfrage: " if jarvis_selbst else WARTER_PRAEFIXE[0] + " ")
                    + " | ".join(f"„{k}“ → {v}" for k, v in antworten.items()) + ". Arbeite damit weiter, ohne erneut zu fragen.")
@@ -2352,7 +2359,7 @@ def frage(eingabe: dict) -> None:
         merke_frage(tool_use_id, frage_id, "beantwortet")
         frage_status(frage_id, "erledigt", grund="leer")
         return
-    text = "; ".join(f"{v}" for v in antworten.values())
+    text = nur_antworten(antworten)
     # Angekommen: Jarvis zeigt die Frage überall als beantwortet (auch auf einem zweiten Weg, etwa per ChatGPT).
     ausgabe = {"hookSpecificOutput": {
         "hookEventName": "PreToolUse",

@@ -121,7 +121,7 @@ object EinrichtungsReparatur {
             .append("von Jarvis direkt übergeben; er beschreibt es nicht weiter. Alles Bekannte steht unten.\n")
         append("Betroffen: ").append(b.titel).append(" (Ordner im Repo: ").append(b.repo).append(") und Jarvis (Ordner Jarvis), ").append(bruecke).append(".\n")
         append("REVIEW: Ja, Standard (für Reparaturaufträge aus der Einrichtung fest vorgegeben, verbindlich: nach Commit und Push, vor dem einen Bau und der Installation ")
-            .append("den gesamten Diff gründlich auf Fehler prüfen (in Claude Code /code-review), die Befunde beheben, committen und pushen; frag nicht nach einem Review)\n")
+            .append("das Standard-Review nach der Profilregel „Abschlussrunde vor Bau und Installation“ mit zwei Agenten: Suche samt Logikfehlern, höchstens 20 Befunde, dann unabhängige Gegenprüfung; Befunde beheben, committen und pushen; frag nicht nach einem Review)\n")
         append(if (d.tablet) "TABLET: Ja (Frank hat die Reparatur am Tablet übergeben, verbindlich: ändert sich Jarvis, dieselbe endgültige APK nach dem Handy auch aufs Tablet; frag nicht danach)\n"
             else "TABLET: Nein (Frank hat die Reparatur am Handy übergeben, verbindlich: Jarvis nur aufs Handy; frag nicht danach)\n")
         append('\n').append(DATEN_BEGINN).append('\n')

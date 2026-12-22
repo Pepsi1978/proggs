@@ -39,6 +39,9 @@ object Cortex {
 
     data class Stand(val eintraege: Int, val persoenlich: Int, val neuester: String, val neuesterStand: String, val ms: Long)
 
+    /** Der Auftrag war beim Server, die Antwort kam aber nicht: Ob gespeichert wurde, ist offen. */
+    class AusgangOffen : IOException("Ausgang offen")
+
     private const val PAUSE_MS = 2 * 60_000L
     private val JSON = "application/json".toMediaType()
     private val client = OkHttpClient.Builder()
@@ -71,6 +74,7 @@ object Cortex {
                 val ergebnis = runCatching {
                     response.use { r ->
                         val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                        if (r.code == 504) throw AusgangOffen()
                         if (!r.isSuccessful) throw IOException(j.optString("fehler").ifBlank { if (r.code == 404) "Der Server kennt diesen Weg noch nicht oder lehnt das Gerät ab" else "Cortex antwortet mit ${r.code}" })
                         j
                     }
@@ -100,7 +104,7 @@ object Cortex {
                 ?.let { Fund(treffer(it), System.currentTimeMillis() - beginn) }
                 ?: Fund(emptyList(), System.currentTimeMillis() - beginn, "keine Antwort innerhalb von $grenze ms")
         } catch (ex: CancellationException) { throw ex } catch (ex: Exception) {
-            Fund(emptyList(), System.currentTimeMillis() - beginn, ex.message ?: ex.javaClass.simpleName)
+            Fund(emptyList(), System.currentTimeMillis() - beginn, if (ex is AusgangOffen) "Cortex antwortet nicht rechtzeitig" else ex.message ?: ex.javaClass.simpleName)
         }
         if (fund.fehler == null) ausfaelle = 0 else if (++ausfaelle >= 2) { ausfaelle = 0; pauseBis = System.currentTimeMillis() + PAUSE_MS }
         _letzte.value = fund
@@ -125,9 +129,14 @@ object Cortex {
         treffer(rufe(anfrage(context, "suche", JSONObject().put("frage", frage.take(3_000)).put("anzahl", anzahl.coerceIn(1, 12)).put("strenge", "grosszuegig")
             .put("zeichen", 2_000).put("technik", technik).put("zeitlimit_ms", 8_000)))).also { ausfaelle = 0; pauseBis = 0L }
 
-    /** Legt einen neuen Eintrag an; liefert Titel und Kategorie, unter denen er liegt, und ob er neu ist (false = stand schon genau so da). */
+    /** Legt einen neuen Eintrag an ([AusgangOffen] = womöglich trotzdem gespeichert); liefert Titel und Kategorie, unter denen er liegt, und ob er neu ist (false = stand schon genau so da). */
     suspend fun speichere(context: Context, text: String, titel: String, kategorie: String): Triple<String, String, Boolean> {
-        val j = rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorie.ifBlank { "Persönlich" }.take(120))))
+        val j = try {
+            rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorie.ifBlank { "Persönlich" }.take(120))))
+        } catch (e: java.net.SocketTimeoutException) {
+            // Beim Verbinden ist noch nichts angekommen, beim Warten auf die Antwort vielleicht schon.
+            throw if (e.message?.contains("connect", ignoreCase = true) == true) e else AusgangOffen()
+        }
         return Triple(j.optString("titel"), j.optString("kategorie"), j.optBoolean("neu", true))
     }
 

@@ -1075,7 +1075,7 @@ def android_abschnitt(n: dict, skript: str, melden: str) -> list[str]:
         "b) Jede App einzeln: Versionslog-Eintrag (Regel 19), Prüfbau, eigener Commit `<App>: KI-Modelle auf aktuellen Stand`, Push.",
         "c) Ist Jarvis dabei: dieselbe Änderung im selben Commit in JarvisWindows und JarvisMac (je eigener Bump), ohne Trailer "
         "`Jarvis-Portierung:`; Installation nur mit jarvis-install (Handy und Tablet).",
-        "d) Nach allen Commits einmal das Standard-Review über die geänderten Pfade (`/code-review <Pfade>`), Befunde beheben "
+        "d) Nach allen Commits einmal das Standard-Review nach der Profilregel „Abschlussrunde“ (zwei Agenten) über die geänderten Pfade, Befunde beheben "
         "(Bump, Commit, Push). Erst dann je App genau einmal bauen, mit ~/proggs/Werkzeuge/adb-wlan/auf-beide.sh auf Handy und "
         "Tablet installieren und per Skill apk-update bereitstellen. Ein Prüfbau allein reicht nie: Jede geänderte App (Jarvis "
         "eingeschlossen) ist erst fertig, wenn sie gebaut und auf Handy UND Tablet installiert ist. Ist ein Gerät trotz Neuverbindung "
@@ -1172,7 +1172,7 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "alte Wahl automatisch auf das neue Modell umstellen; ein NEUES MODELL nur hinzufügen. Im SELBEN Commit dieselbe Änderung in JarvisWindows und JarvisMac (je eigener Versions-Bump), OHNE "
         "Trailer `Jarvis-Portierung:` – ein Commit, der alle drei Jarvis-Plattformen ändert, braucht keine Portierung, ein Trailer würde die "
         "Installation auf den anderen Rechnern sperren. Versionslog (Werkzeuge/versionslog/eintrag.py, nie von Hand), Prüfbau, Commit, Push, dann das Standard-Review nur über die Pfade "
-        "dieses Commits (`/code-review <Pfade>`), Befunde beheben (Bump, Commit, Push), erst dann genau einmal bauen und mit jarvis-install aufs Handy "
+        "dieses Commits (nach der Profilregel „Abschlussrunde“, zwei Agenten), Befunde beheben (Bump, Commit, Push), erst dann genau einmal bauen und mit jarvis-install aufs Handy "
         "(Fold 8) und aufs Tablet installieren (so bleibt die Reihenfolge der Abschlussrunde: Review vor dem einen Bau). Erst danach weiter.",
         "4. Danach überall sonst, jedes Projekt mit eigenem Versions-Bump und eigenem Commit: OpenLauncher (Windows) und OpenLauncherMac "
         "(ModelRegistry-Umzug, models.json: neuen Slug in Models[] und KnownSyncedModelSlugs, alten Slug in KnownSyncedModelSlugs stehen lassen; "

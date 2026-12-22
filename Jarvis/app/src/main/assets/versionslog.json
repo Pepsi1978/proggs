@@ -1170,6 +1170,8 @@
     {"versionCode": 1161, "versionName": "1.8.1150", "stand": "22.12.2026, 14:50 Uhr", "notiz": "Einnahme-Protokoll: Jarvis hält auf Zuruf auch einen Tag ganz ohne Einnahme fest, und doppelte Aufrufe haken nichts Falsches ab."},
     {"versionCode": 1162, "versionName": "1.8.1151", "stand": "22.12.2026, 14:55 Uhr", "notiz": "Reparaturaufträge aus der Einrichtung verlangen keinen Berater (Advisor) mehr, er ist abgeschafft."},
     {"versionCode": 1163, "versionName": "1.8.1152", "stand": "22.12.2026, 15:53 Uhr", "notiz": "Jarvis nutzt dein Langzeitgedächtnis Cortex: Bei jeder Frage sucht er nebenher nach Passendem, das du früher erzählt hast, und kann Neues dort ablegen (Einstellungen → Jarvis → Langzeitgedächtnis)."},
-    {"versionCode": 1164, "versionName": "1.8.1153", "stand": "22.12.2026, 16:01 Uhr", "notiz": "Code-Review „Ja, Standard“ prüft jetzt mit zwei Agenten: Der erste sucht bis zu 20 Fehler, auch Logikfehler, der zweite prüft jeden Befund unabhängig gegen und sucht nach Übersehenem."}
+    {"versionCode": 1164, "versionName": "1.8.1153", "stand": "22.12.2026, 16:01 Uhr", "notiz": "Code-Review „Ja, Standard“ prüft jetzt mit zwei Agenten: Der erste sucht bis zu 20 Fehler, auch Logikfehler, der zweite prüft jeden Befund unabhängig gegen und sucht nach Übersehenem."},
+    {"versionCode": 1165, "versionName": "1.8.1154", "stand": "22.12.2026, 16:08 Uhr", "notiz": "Standard-Code-Review nachgebessert: Es startet nur noch bei der echten Review-Frage, „kein Review“ wird beachtet, dein Zusatz erreicht beide Agenten, und die Karte zeigt nur deine Antwort statt der langen Anweisung."},
+    {"versionCode": 1166, "versionName": "1.8.1155", "stand": "22.12.2026, 16:09 Uhr", "notiz": "Langzeitgedächtnis nach Prüfung verbessert: bessere Treffer bei kurzen Fragen und langen Notizen, Hintergrund-Agenten können dort nichts speichern, und bei unklarem Ausgang sagt Jarvis das ehrlich."}
 ]
 }

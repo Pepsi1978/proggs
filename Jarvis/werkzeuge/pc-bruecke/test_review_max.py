@@ -47,6 +47,16 @@ class ReviewMax(unittest.TestCase):
         self.assertIn("Franks Zusatz (geht vor): „Ja, Standard, nur Datei X“", self.antwort("Ja, Standard, nur Datei X")[REVIEW])
         self.assertIn("gibt es /code-review nicht", rm.review_standard_antwort("Ja, Standard", "opencode"))
         self.assertFalse(rm.ist_standard("Ja, Standard (von Jarvis entschieden)"))
+        self.assertEqual(jarvis_hook.nur_antworten({"a": a, "b": "Nein"}), "Ja, Standard; Nein")
+        # Franks Zusatz steht in den Argumenten von Agent 1 und in der Vorgabe für Agent 2.
+        self.assertEqual(self.antwort("Ja, Standard, nur Datei X")[REVIEW].count("Franks Zusatz"), 2)
+
+    def test_standard_nur_beim_review_angebot(self):
+        for satz in ("Ja, aufs Tablet, aber kein Review", "Ja, aufs Tablet", "Standard reicht nicht, mach es sehr ausführlich"):
+            self.assertEqual(self.antwort(satz)[REVIEW], satz)
+        frage = "Das Code-Review hat 3 Befunde, sollen sie behoben werden?"
+        fragen = [{"question": frage, "header": "Review", "options": [{"label": "Ja"}, {"label": "Nein"}]}]
+        self.assertEqual(jarvis_hook.antwort_aus_jarvis({"antworten": {frage: "Ja"}}, fragen)[frage], "Ja")
 
     def test_sprache_und_freitext(self):
         a = jarvis_hook.antwort_aus_jarvis({"text": "ja, sehr gründlich, vor allem Datei X"}, FRAGEN)

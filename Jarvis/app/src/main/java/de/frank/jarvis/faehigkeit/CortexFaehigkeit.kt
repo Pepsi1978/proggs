@@ -73,4 +73,7 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
 }
 
 private suspend fun versuche(vorn: String, lauf: suspend () -> Ergebnis): Ergebnis =
-    try { lauf() } catch (e: CancellationException) { throw e } catch (e: Exception) { Ergebnis("$vorn: ${e.message ?: e.javaClass.simpleName}.", fehler = true, ursache = e) }
+    try { lauf() } catch (e: CancellationException) { throw e } catch (e: Cortex.AusgangOffen) {
+        Ergebnis(if (vorn.startsWith("Nicht gespeichert")) "Der Server hat nicht rechtzeitig geantwortet. Ob der Eintrag gespeichert ist, ist offen: Such in einer Minute mit langzeitgedaechtnis_suchen danach, bevor du ihn erneut speicherst, und sag Frank das so."
+            else "$vorn: Der Server hat nicht rechtzeitig geantwortet.", fehler = true, ursache = e)
+    } catch (e: Exception) { Ergebnis("$vorn: ${e.message ?: e.javaClass.simpleName}.", fehler = true, ursache = e) }
