@@ -406,16 +406,17 @@ public static class CadWerkzeuge
                 "aktion mass: buchstabe, wert, einheit (Standard mm) setzt Franks Wert („A ist 42 Millimeter“, „B auf 3,5 cm“). " +
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge ausdrücklich übernehmen will. aktion stand: Maßtabelle, Fragen, Prüfung. " +
-                "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf. " + Hinweise,
+                "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf. " +
+                "aktion mass_seite: öffnet die Maß-Seite eines Projekts vom CAD Skill auf diesem Rechner im Browser, name = Projektname, ohne name das neueste („Öffne die Maß-Seite vom Kabelhalter“, „zeig mir mein letztes Druckteil“). " + Hinweise,
             new JSONObjekt
             {
                 ["type"] = "object",
                 ["properties"] = new JSONObjekt
                 {
-                    ["aktion"] = Text("starten, mass, antwort, vorschlag_uebernehmen, stand oder oeffnen.", new[] { "starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen" }),
+                    ["aktion"] = Text("starten, mass, antwort, vorschlag_uebernehmen, stand, oeffnen oder mass_seite.", new[] { "starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen", "mass_seite" }),
                     ["fotos"] = new JSONObjekt { ["type"] = "boolean", ["description"] = "Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen." },
                     ["idee"] = Text("Bei starten ohne Fotos: Franks Beschreibung des Objekts, möglichst wörtlich."),
-                    ["name"] = Text("Optional: kurzer Name des Teils."),
+                    ["name"] = Text("Optional: kurzer Name des Teils; bei mass_seite der Name des Projekts."),
                     ["buchstabe"] = Text("Bei mass: der Maßbuchstabe, etwa A."),
                     ["wert"] = new JSONObjekt { ["type"] = "number", ["description"] = "Bei mass: der Zahlenwert." },
                     ["einheit"] = Text("Bei mass: mm (Standard), cm, m oder zoll.", new[] { "mm", "cm", "m", "zoll" }),
@@ -454,6 +455,13 @@ public static class CadWerkzeuge
                     if (!MitEntwurf(a, out var e4, out var f4)) return f4!;
                     CadAnsicht.Zeigen(e4!.Id);
                     return new WerkzeugErgebnis($"Der Entwurf „{e4.Name}“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe).");
+                case "mass_seite":
+                    var projekte = CadProjekte.Alle();
+                    var wunsch = (a.Text("name") ?? "").Trim();
+                    var p = projekte.FirstOrDefault(x => wunsch.Length == 0 || x.Name.Contains(wunsch, StringComparison.OrdinalIgnoreCase));
+                    if (p == null) return Fehler(projekte.Count == 0 ? "Auf diesem Rechner gibt es noch keine Projekte vom CAD Skill."
+                        : $"Ein Projekt „{wunsch}“ gibt es auf diesem Rechner nicht. Vorhanden: " + string.Join(", ", projekte.Take(8).Select(x => $"„{x.Name}“")));
+                    return await CadProjekte.SeiteOeffnen(p) is { } grund ? Fehler(grund) : new WerkzeugErgebnis($"Die Maß-Seite von „{p.Name}“ ist im Browser geöffnet.");
                 default: return MitEntwurf(a, out var e5, out var f5) ? new WerkzeugErgebnis(Zusammenfassung(e5!)) : f5!;
             }
         });

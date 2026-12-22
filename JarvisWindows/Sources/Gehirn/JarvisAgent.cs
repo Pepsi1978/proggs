@@ -146,7 +146,7 @@ public sealed class JarvisAgent
     /// Entwerfen); diese Aufrufe müssen beim Neustart mit Astra wieder laufen dürfen, sonst antwortete Astra ohne die Maßtabelle.</summary>
     private static bool NurLesend(string name, JSONObjekt eingabe)
     {
-        if (name == "drucker_skill" && eingabe.Text("aktion") is { } aktion) return aktion == "stand" || aktion == "oeffnen";
+        if (name == "drucker_skill" && eingabe.Text("aktion") is { } aktion) return aktion is "stand" or "oeffnen" or "mass_seite";
         return NurLesend(name);
     }
 

@@ -141,7 +141,40 @@ public sealed class CadBildschirm : Decorator
             var id = e.Id;
             v.Children.Add(new GlasKarte(zeile, 18, 12).Klick(() => CadAnsicht.Zeigen(id)));
         }
+        var projekte = CadProjekte.Alle();
+        if (projekte.Count > 0)
+        {
+            v.Children.Add(Tx("Vom CAD Skill auf diesem Rechner", 18, FontWeights.Bold, Farbe.Text));
+            v.Children.Add(Tx("Klick öffnet die Maß-Seite im Browser: Modell ansehen, Maße eintragen, an PrusaSlicer senden. Sie gleicht sich mit dem Drucker-Skill im Handy ab.", 13, null, Farbe.Text2));
+            foreach (var p in projekte.Take(alleProjekte ? int.MaxValue : 12)) v.Children.Add(ProjektZeile(p));
+            if (!alleProjekte && projekte.Count > 12) v.Children.Add(new KapselKnopf("chevron.down", $"Alle {projekte.Count} zeigen", () => { alleProjekte = true; Zeichnen(); }));
+        }
         return v;
+    }
+
+    private bool alleProjekte;
+    /// <summary>Projekt, dessen Maß-Seite gerade startet (der erste Abgleich mit dem Handy kann einige Sekunden dauern).</summary>
+    private string? startet;
+
+    private UIElement ProjektZeile(CadProjekt p)
+    {
+        var bild = p.Bild(128);
+        FrameworkElement kachel = bild == null ? FotoKachel(null, 64)
+            : new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(12), Background = new ImageBrush(bild) { Stretch = Stretch.UniformToFill } };
+        var unter = p.Material.Length > 0 ? p.Material : "Druckeinstellungen noch nicht gewählt";
+        var zeile = H(12, kachel,
+            V(2, Tx(p.Name, 17, FontWeights.SemiBold, Farbe.Text), Tx(unter, 13, null, Farbe.Text2), Tx(p.Geaendert.ToString("dd.MM.yyyy HH:mm", De), 12, null, Farbe.Text3)).Fuell(),
+            startet == p.Ordner ? Tx("wird geöffnet …", 12, null, Farbe.Haupt) : null);
+        return new GlasKarte(zeile, 18, 12).Klick(() => Starte(async () =>
+        {
+            if (startet != null) return;
+            startet = p.Ordner;
+            Zeichnen();
+            string? grund;
+            try { grund = await Task.Run(() => CadProjekte.SeiteOeffnen(p)); }
+            finally { startet = null; if (!weg) Zeichnen(); }
+            if (grund != null && !weg) Dialog.Zeige("Maß-Seite", grund, new DialogKnopf("OK"));
+        }));
     }
 
     private static FrameworkElement FotoKachel(string? datei, double groesse)
