@@ -365,7 +365,8 @@ $unklar2
     $configDir = Join-Path $proggs "OpenLauncher\Profiles\ClaudeCode\$Profil"
     $claude = Finde-Claude
     $einstellungen = Join-Path $ordner "settings-$stempel.json"
-    $daten = [ordered]@{ model = $Modell; effortLevel = $Effort }
+    # Leer hebt CLAUDE_CODE_EFFORT_LEVEL=high aus .claude/settings.json auf (nur für die Cloud), sonst wirkt --effort nicht.
+    $daten = [ordered]@{ model = $Modell; effortLevel = $Effort; env = @{ CLAUDE_CODE_EFFORT_LEVEL = '' } }
     if ($mitHooks) { $daten.hooks = Jarvis-Hooks }
     [System.IO.File]::WriteAllText($einstellungen, ($daten | ConvertTo-Json -Depth 10 -Compress), [System.Text.UTF8Encoding]::new($false))
     # Ohne Hooks nie eine geerbte Nummer stehen lassen: Mit ihr schwiegen die Profil-Hooks der Sitzung (28.10.2026).

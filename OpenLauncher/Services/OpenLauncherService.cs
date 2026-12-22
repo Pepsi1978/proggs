@@ -1498,6 +1498,9 @@ try {
             ["model"] = modelId
         };
         if (IsPersistableClaudeEffort(effortLevel)) root["effortLevel"] = effortLevel;
+        // Das Repo setzt CLAUDE_CODE_EFFORT_LEVEL=high in .claude/settings.json (nur für die Cloud gedacht). Die Variable schlägt
+        // --effort und /effort; leer in --settings hebt sie auf. "auto" taugt nicht, es ignoriert --effort.
+        root["env"] = new JsonObject { ["CLAUDE_CODE_EFFORT_LEVEL"] = "" };
         if (jarvisHooks) root["hooks"] = JarvisHooks();
         File.WriteAllText(tempSettings, root.ToJsonString(JsonOpts), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         return tempSettings;
