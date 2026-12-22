@@ -3,6 +3,8 @@
 // „An PrusaSlicer senden“. Der kleine Helfer läuft nur auf diesem Rechner (127.0.0.1), bleibt nach
 // dem Aufruf im Hintergrund aktiv und beendet sich nach sechs Stunden ohne Zugriff selbst.
 //
+// Adresse und Port bleiben je Projekt gleich: Eine offene Seite verbindet sich nach einem Neustart von selbst wieder.
+//
 // Aufruf: node seite.mjs <projektordner> [--kein-browser] [--stopp] [--port N]
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
@@ -10,16 +12,17 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { zusammenfuehren } from "../seite/kern.js";
+import { ueberhaenge, zahlText, zusammenfuehren } from "../seite/kern.js";
 import { abgleichStarten, hatDruckerId } from "./lib/abgleich.mjs";
 import { jarvis, jarvisAdresse } from "./lib/jarvis.mjs";
-import { druckdatei } from "./lib/druckdatei.mjs";
-import { auftragLesen, dateiStand, modellLaden, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
-import { bettAus, einstellungenErzeugen, jsonLesen, jsonSchreiben, oeffnen, PROJEKTE, WAND_VARIANTEN, wandAus, wandMm } from "./lib/prusa.mjs";
+import { druckdatei, einstellungen } from "./lib/druckdatei.mjs";
+import { probeschnitt, zeitText } from "./lib/probe.mjs";
+import { auftragLesen, dateiStand, modellLaden, projektNetz, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
+import { bettAus, dichteProzent, jsonLesen, jsonSchreiben, oeffnen, profileGemerkt, PROJEKTE, WAND_VARIANTEN, wandAus, wandMm } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const schalter = new Set(args.filter((a) => a.startsWith("--")));
-const portWunsch = Number(args[args.indexOf("--port") + 1]) || 8756;
+const portWunsch = Number(args[args.indexOf("--port") + 1]) || 0;
 const angabe = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--port");
 
 const LEERLAUF_MS = 6 * 60 * 60 * 1000;
@@ -32,13 +35,15 @@ function zustandsDatei(ordner) {
   return path.join(ordner, ".seite.json");
 }
 
+/** Fassung des laufenden Helfers, null wenn keiner antwortet. */
 async function erreichbar(zustand) {
-  if (!zustand?.port || !zustand?.token) return false;
+  if (!zustand?.port || !zustand?.token) return null;
   try {
-    const r = await fetch(`http://127.0.0.1:${zustand.port}/${zustand.token}/api/stand`, { signal: AbortSignal.timeout(1500) });
-    return r.ok;
+    const r = await fetch(`http://127.0.0.1:${zustand.port}/${zustand.token}/api/lebt`, { signal: AbortSignal.timeout(1500) });
+    // Helfer vor 2.0 kennen api/lebt nicht: Sie antworten mit 404, aber mit der eigenen JSON-Antwort.
+    return (await r.json())?.fassung || "alt";
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -78,10 +83,19 @@ async function aufrufer() {
   await modellLaden(ordner); // Fehler in der Modelldatei sofort melden, nicht erst im Browser.
   const datei = zustandsDatei(ordner);
   let zustand = jsonLesen(datei);
-  if (!(await erreichbar(zustand))) {
+  let laeuftSchon = await erreichbar(zustand);
+  if (laeuftSchon && laeuftSchon !== SKILL_VERSION && Number.isInteger(zustand.pid)) {
+    // Der Skill wurde aktualisiert: Der alte Helfer passt nicht mehr zur neuen Seite.
+    try {
+      process.kill(zustand.pid);
+    } catch {}
+    for (let i = 0; i < 20 && (await erreichbar(zustand)); i++) await new Promise((r) => setTimeout(r, 100));
+    laeuftSchon = null;
+  }
+  if (!laeuftSchon) {
     fs.rmSync(datei, { force: true });
     const protokoll = fs.openSync(path.join(ordner, ".seite.log"), "a");
-    const kind = spawn(process.execPath, [fileURLToPath(import.meta.url), ordner, "--helfer", "--port", String(portWunsch)], {
+    const kind = spawn(process.execPath, [fileURLToPath(import.meta.url), ordner, "--helfer", ...(portWunsch ? ["--port", String(portWunsch)] : [])], {
       detached: true,
       stdio: ["ignore", protokoll, protokoll],
       env: process.env,
@@ -131,9 +145,12 @@ const TYPEN = {
 
 function helfer() {
   const ordner = projektOrdner(angabe);
-  const token = crypto.randomBytes(12).toString("hex");
-  let letzterZugriff = Date.now();
-  let bettCache = { kennung: "", bett: { x: 250, y: 220, z: 270, mitte: [125, 110] }, fehler: null, zeit: 0 };
+  const adressDatei = path.join(ordner, ".seite-adresse.json");
+  const adresse = jsonLesen(adressDatei, {}) || {};
+  const token = /^[0-9a-f]{24}$/.test(adresse.token) ? adresse.token : crypto.randomBytes(12).toString("hex");
+  let letzterZugriff = Date.now(); // irgendein Abruf, auch von einer Seite, die nur offen steht
+  let letzteArbeit = Date.now(); // Frank sieht die Seite an und bedient sie: danach richtet sich, wie oft das Handy gefragt wird
+  let bettCache = { kennung: "", bett: { x: 250, y: 220, z: 270, mitte: [125, 110] }, fehler: null, zeit: 0, druck: null };
   let fernZaehler = 0; // zählt hoch, sobald Werte aus dem Handy übernommen wurden; die Seite lädt dann nach
   let letzteAenderung = 0;
   let abgleichUhr = null;
@@ -144,16 +161,22 @@ function helfer() {
       fernZaehler++;
       letzteAenderung = letzterZugriff = Date.now();
     },
+    druckAngaben: () => druckAngaben(),
+    beiOeffnen: async () => {
+      await uebergeben(await projektNetz(ordner));
+      return "PrusaSlicer ist am Rechner geöffnet, mit deinen aktuellen Maßen. Dort kontrollieren und „Jetzt slicen“ klicken.";
+    },
   });
   /** Nächste Abgleichrunde: zügig, solange jemand arbeitet, sonst selten (jeder Aufruf steht im Logbuch des Handys). */
   const abgleichPlanen = (ms) => {
     clearTimeout(abgleichUhr);
     abgleichUhr = setTimeout(async () => {
       const z = await abgleich.runde();
-      // Takt: 10 Sekunden, solange jemand arbeitet (Seite offen oder Änderung in den letzten 10 Minuten),
-      // danach 30 Sekunden, nach einer Stunde Ruhe 2 Minuten.
-      const ruhe = Date.now() - Math.max(letzterZugriff, letzteAenderung);
-      abgleichPlanen(!z.aktiv ? 15000 : !z.verbunden ? 60000 : ruhe < 600000 ? 10000 : ruhe < 3600000 ? 30000 : 120000);
+      // Takt: 10 Sekunden, solange jemand arbeitet (Seite bedient oder Änderung in den letzten 10 Minuten),
+      // danach 30 Sekunden, nach einer Stunde Ruhe eine Minute.
+      // Hat Frank das Teil gerade im Handy offen, alle 4 Sekunden: Maße und „In PrusaSlicer öffnen“ wirken dann sofort.
+      const ruhe = Date.now() - Math.max(letzteArbeit, letzteAenderung);
+      abgleichPlanen(!z.aktiv ? 15000 : !z.verbunden ? 60000 : z.offen ? 4000 : ruhe < 600000 ? 10000 : ruhe < 3600000 ? 30000 : 60000);
     }, ms);
     abgleichUhr.unref?.();
   };
@@ -205,25 +228,43 @@ function helfer() {
     }
   };
 
-  /** Liest die Druckeinstellungen; das Druckbett wird je Stand von auftrag.json nur einmal ermittelt. */
-  const standDaten = async () => {
+  /** Prüft die Druckeinstellungen in PrusaSlicer (etwa eine Sekunde) und merkt das Ergebnis je Stand von auftrag.json. */
+  const druckPruefen = async (auftrag, kennung) => {
+    let bett = bettCache.bett, fehler = null, druck = null;
+    try {
+      const w = (await einstellungen(ordner)).werte;
+      bett = bettAus(w);
+      druck = {
+        schicht: Number(w.get("layer_height")),
+        fuellung: `${dichteProzent(w.get("fill_density"))} % ${w.get("fill_pattern")}`,
+        stuetzen: w.get("support_material") !== "1" || w.get("support_material_auto") !== "1" ? "aus" : w.get("support_material_buildplate_only") === "1" ? "bett" : "auto",
+        rand: w.get("brim_type") === "no_brim" ? 0 : Number(w.get("brim_width")) || 0,
+        profile: (await profileGemerkt(auftrag.drucker)).map((p) => ({ name: p.name, passt: (p.filament_profiles || []).includes(auftrag.material) })),
+      };
+    } catch (e) {
+      fehler = e.message;
+    }
+    // Nur eintragen, wenn die Datei während der Prüfung nicht schon wieder geändert wurde.
+    if (dateiStand(ordner, "auftrag.json") === kennung) bettCache = { kennung, bett, fehler, druck, zeit: Date.now() };
+  };
+  let pruefung = null;
+
+  /**
+   * Alles, was die Seite anzeigt. Die Prüfung in PrusaSlicer hält die Antwort nicht auf (das Modell erscheint sofort),
+   * außer `warten` verlangt das fertige Ergebnis, etwa direkt nach einer Auswahl.
+   */
+  const standDaten = async (warten = false) => {
     const auftrag = auftragLesen(ordner);
     const kennung = dateiStand(ordner, "auftrag.json");
     const vollstaendig = Boolean(auftrag.drucker && auftrag.druckprofil && auftrag.material);
     // Neu prüfen, wenn sich auftrag.json geändert hat. Ein Fehler wird nur kurz gemerkt: Seine Ursache kann
     // außerhalb der Datei behoben werden (Drucker in PrusaSlicer eingerichtet), dann muss er verschwinden.
     const veraltet = kennung !== bettCache.kennung || (bettCache.fehler && Date.now() - bettCache.zeit > 5000);
-    if (veraltet) {
-      let bett = bettCache.bett, fehler = null;
-      if (vollstaendig) {
-        try {
-          bett = bettAus((await einstellungenErzeugen(auftrag)).werte);
-        } catch (e) {
-          fehler = e.message;
-        }
-      }
-      // Nur eintragen, wenn die Datei während der Prüfung nicht schon wieder geändert wurde.
-      if (dateiStand(ordner, "auftrag.json") === kennung) bettCache = { kennung, bett, fehler, zeit: Date.now() };
+    if (veraltet && !vollstaendig) bettCache = { ...bettCache, kennung, fehler: null, druck: null, zeit: Date.now() };
+    else if (veraltet) {
+      if (pruefung && warten) await pruefung;
+      pruefung ??= druckPruefen(auftrag, kennung).finally(() => (pruefung = null));
+      await (warten ? pruefung : Promise.race([pruefung, new Promise((r) => setTimeout(r, 120))]));
     }
     const passt = bettCache.kennung === kennung;
     return {
@@ -233,8 +274,12 @@ function helfer() {
       auftragStand: kennung,
       auftrag,
       druckBereit: vollstaendig && passt && !bettCache.fehler,
+      druckPrueft: vollstaendig && !passt,
       druckFehler: passt ? bettCache.fehler : null,
       bett: bettCache.bett,
+      druck: passt ? bettCache.druck : null,
+      schaetzung: schaetzung.ergebnis,
+      schaetzungLaeuft: vollstaendig && !bettCache.fehler && (schaetzung.laeuft || schaetzKennung() !== schaetzung.kennung),
       gespeichert: werteLesen(ordner),
       fernZaehler,
       jarvis: (({ aktiv, verbunden, meldung, zeit }) => ({ aktiv, verbunden, meldung, zeit }))(abgleich.zustand()),
@@ -244,11 +289,10 @@ function helfer() {
   };
 
   /**
-   * Speichert eine Änderung der Außenwand von der Seite in auftrag.json: nur das, was mitkommt (die Variante oder
-   * einzelne Millimeterwerte), mit dem aktuellen Stand der Datei zusammengeführt. Gilt nur für dieses Projekt,
-   * weil die Millimeter je Projekt nach Werkstoff und Belastung ausgelegt sind.
+   * Ändert auftrag.json von der Seite aus: `aendere(auftrag)` bekommt den aktuellen Stand und liefert den neuen. Hat der
+   * Assistent die Datei inzwischen neu geschrieben, wird mit seinem Stand neu zusammengeführt, statt ihn zu überschreiben.
    */
-  const wandSpeichern = (d, versuch = 0) => {
+  const auftragAendern = (aendere, versuch = 0) => {
     if (versuch > 5) throw new Error("auftrag.json ändert sich gerade laufend, bitte gleich noch einmal wählen.");
     const datei = path.join(ordner, "auftrag.json");
     let auftrag = {};
@@ -257,18 +301,84 @@ function helfer() {
       auftrag = JSON.parse(fs.readFileSync(datei, "utf8"));
       if (!auftrag || typeof auftrag !== "object" || Array.isArray(auftrag)) throw new Error("auftrag.json enthält kein Objekt.");
     }
-    const alt = wandAus(auftrag);
-    const mm = { ...alt.mm };
-    for (const v of WAND_VARIANTEN) if (d?.mm && v.id in d.mm && wandMm(d.mm[v.id]) != null) mm[v.id] = wandMm(d.mm[v.id]);
-    const variante = WAND_VARIANTEN.some((v) => v.id === d?.variante) ? d.variante : alt.variante;
-    // Hat der Assistent die Datei inzwischen neu geschrieben, mit seinem Stand neu zusammenführen statt ihn zu überschreiben.
-    if (dateiStand(ordner, "auftrag.json") !== stand) return wandSpeichern(d, (versuch || 0) + 1);
-    // Erst in eine Nebendatei schreiben und dann umbenennen: Niemand liest je eine halb geschriebene auftrag.json.
-    const neu = path.join(ordner, `.auftrag.json.${process.pid}.tmp`);
-    fs.writeFileSync(neu, `${JSON.stringify({ ...auftrag, wand: { ...(auftrag.wand && typeof auftrag.wand === "object" ? auftrag.wand : {}), variante, mm } }, null, 2)}\n`);
-    fs.renameSync(neu, datei);
+    const neu = aendere(auftrag);
+    if (dateiStand(ordner, "auftrag.json") !== stand) return auftragAendern(aendere, versuch + 1);
+    jsonSchreiben(datei, neu);
     letzteAenderung = Date.now();
     abgleichPlanen(2500); // die neue Druckdatei geht auch an Jarvis
+  };
+
+  /** Außenwand: nur das, was mitkommt (Variante oder einzelne Millimeter). Gilt nur für dieses Projekt, weil sie dafür ausgelegt ist. */
+  const wandSpeichern = (d) =>
+    auftragAendern((auftrag) => {
+      const alt = wandAus(auftrag), mm = { ...alt.mm };
+      for (const v of WAND_VARIANTEN) if (d?.mm && v.id in d.mm && wandMm(d.mm[v.id]) != null) mm[v.id] = wandMm(d.mm[v.id]);
+      const variante = WAND_VARIANTEN.some((v) => v.id === d?.variante) ? d.variante : alt.variante;
+      return { ...auftrag, wand: { ...(auftrag.wand && typeof auftrag.wand === "object" ? auftrag.wand : {}), variante, mm } };
+    });
+
+  /** Druckprofil (Schichthöhe), Stützen und Haftrand von der Seite. */
+  const STUETZEN = { aus: { support_material: 0 }, auto: { support_material: 1, support_material_auto: 1, support_material_buildplate_only: 0 }, bett: { support_material: 1, support_material_auto: 1, support_material_buildplate_only: 1 } };
+  const druckSpeichern = (d) =>
+    auftragAendern((auftrag) => {
+      const e = { ...(auftrag.einstellungen || {}) };
+      if (STUETZEN[d?.stuetzen]) {
+        for (const k of Object.keys(STUETZEN.auto)) delete e[k];
+        Object.assign(e, STUETZEN[d.stuetzen]);
+      }
+      if (Number.isFinite(d?.rand) && d.rand >= 0 && d.rand <= 20) {
+        e.brim_width = d.rand;
+        if (d.rand > 0) e.brim_type = "outer_only";
+        else delete e.brim_type;
+      }
+      const profil = bettCache.druck?.profile.find((p) => p.name === d?.druckprofil && p.passt);
+      // Die Schichthöhe kommt aus dem gewählten Profil; ein eigener Wert von früher würde sie überdecken.
+      if (profil) delete e.layer_height;
+      return { ...auftrag, einstellungen: e, ...(profil ? { druckprofil: profil.name } : {}) };
+    });
+
+  /**
+   * Druckzeit, Filament und Kosten: Probeschnitt im Hintergrund, sobald sich Modell, Maße oder Druckeinstellungen geändert
+   * haben und kurz Ruhe ist. Immer nur einer; ändert sich währenddessen etwas, folgt danach der nächste.
+   */
+  const schaetzung = { ergebnis: null, laeuft: false, kennung: "", gesehen: "", seit: 0 };
+  const schaetzKennung = () => `${dateiStand(ordner, "modell.mjs")}|${dateiStand(ordner, "werte.json")}|${dateiStand(ordner, "auftrag.json")}${netzStand()}`;
+  const schaetzen = async () => {
+    const auftrag = auftragLesen(ordner);
+    if (schaetzung.laeuft || !auftrag.drucker || !auftrag.druckprofil || !auftrag.material) return;
+    const kennung = schaetzKennung();
+    if (kennung !== schaetzung.gesehen) Object.assign(schaetzung, { gesehen: kennung, seit: Date.now() });
+    if (kennung === schaetzung.kennung || Date.now() - schaetzung.seit < 1500) return;
+    Object.assign(schaetzung, { laeuft: true, kennung });
+    try {
+      await standDaten(true); // Druckangaben auch ohne offene Seite auffrischen (fürs Handy)
+      const { netz, modul } = await projektNetz(ordner);
+      if (!netz) schaetzung.ergebnis = null;
+      else {
+        const r = await probeschnitt({ name: modul.name || "Modell", netz, cfg: await einstellungen(ordner) });
+        schaetzung.ergebnis = { minuten: r.minuten, zeit: zeitText(r.minuten), gramm: r.gramm, kosten: r.kosten, ueberhaenge: ueberhaenge(netz).kritisch.length };
+      }
+    } catch (e) {
+      schaetzung.ergebnis = { fehler: e.message.split("\n")[0] };
+      console.error(new Date().toISOString(), "Probeschnitt:", e.message);
+    }
+    schaetzung.laeuft = false;
+    if (abgleich.zustand().aktiv) abgleichPlanen(300); // Druckzeit und Gramm auch im Handy zeigen
+  };
+
+  /** Zeilen der Karte „Druck“ im Handy. */
+  const druckAngaben = () => {
+    const a = auftragLesen(ordner), d = bettCache.kennung === dateiStand(ordner, "auftrag.json") ? bettCache.druck : null, w = wandAus(a), s = schaetzung.ergebnis;
+    if (!a.material) return [];
+    return [
+      ["Filament", String(a.material).split(/\s*@/)[0]],
+      ["Druckprofil", String(a.druckprofil).split(/\s*@/)[0]],
+      ["Außenwand", `${WAND_VARIANTEN.find((v) => v.id === w.variante).name}, ${zahlText(w.dicke)} mm`],
+      d && ["Füllung", d.fuellung],
+      d && ["Stützen", { aus: "keine", auto: "automatisch", bett: "nur vom Druckbett aus" }[d.stuetzen]],
+      s?.zeit && ["Druckzeit", `etwa ${s.zeit}`],
+      s?.gramm && ["Verbrauch", `${Math.ceil(s.gramm)} g${s.kosten ? `, etwa ${s.kosten.toFixed(2).replace(".", ",")} €` : ""}`],
+    ].filter(Boolean).map(([name, wert]) => ({ name, wert }));
   };
 
   const werteSpeichern = (d) => {
@@ -283,6 +393,16 @@ function helfer() {
     const neu = zusammenfuehren(werteLesen(ordner), { werte: zahlen, gemessen: liste(d.gemessen), geloest: liste(d.geloest), namen, zeiten });
     jsonSchreiben(path.join(ordner, "werte.json"), { ...neu, stand: new Date().toISOString() });
     letzteAenderung = Date.now();
+  };
+
+  /** Schreibt die Projektdatei und öffnet sie in PrusaSlicer. Liefert ihren Pfad. */
+  const uebergeben = async ({ modul, netz, fehlerText }) => {
+    if (!netz) throw new Error(fehlerText || "Das Modell lässt sich nicht bauen.");
+    const d = await druckdatei(ordner, modul, netz);
+    const ziel = path.join(ordner, d.dateiname);
+    fs.writeFileSync(ziel, d.inhalt);
+    if (process.env.CAD_SKILL_NICHT_OEFFNEN !== "1") await oeffnen(ziel);
+    return ziel;
   };
 
   /** Nimmt das auf der Seite angezeigte Netz entgegen, schreibt die Projektdatei und öffnet PrusaSlicer. */
@@ -301,11 +421,8 @@ function helfer() {
     for (let i = 0; i < dreiecke.length; i++) if (dreiecke[i] >= nP) throw new Error("Das Modell enthält ungültige Dreiecke.");
 
     werteSpeichern(kopf);
-    const d = await druckdatei(ordner, await modellLaden(ordner), { positionen, dreiecke });
-    const ziel = path.join(ordner, d.dateiname);
-    fs.writeFileSync(ziel, d.inhalt);
+    const ziel = await uebergeben({ modul: await modellLaden(ordner), netz: { positionen, dreiecke } });
     abgleichPlanen(300); // dieselbe Datei geht gleich auch an Jarvis
-    if (process.env.CAD_SKILL_NICHT_OEFFNEN !== "1") await oeffnen(ziel);
     return { ok: true, datei: ziel, meldung: "PrusaSlicer ist geöffnet. Bitte kurz kontrollieren und auf „Jetzt slicen“ klicken." };
   };
 
@@ -327,7 +444,11 @@ function helfer() {
           }
           return datei(res, SEITE, "index.html");
         }
-        if (pfad === "api/stand") return antwort(res, 200, await standDaten());
+        if (pfad === "api/lebt") return antwort(res, 200, { fassung: SKILL_VERSION });
+        if (pfad === "api/stand") {
+          if (url.searchParams.get("aktiv") === "1") letzteArbeit = Date.now();
+          return antwort(res, 200, await standDaten());
+        }
         if (pfad === "projekt/modell.mjs") return datei(res, ordner, "modell.mjs");
         // Fertige Netze (etwa eine aus Fotos erzeugte Figur), die die Modelldatei mit netzDatei anmeldet.
         if (pfad.startsWith("projekt/netz/")) {
@@ -343,14 +464,15 @@ function helfer() {
         const herkunft = req.headers.origin;
         if (herkunft && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(herkunft)) return antwort(res, 403, { fehler: "nicht erlaubt" });
         const roh = await koerper(req);
+        letzteArbeit = Date.now();
         if (pfad === "api/werte") {
           werteSpeichern(JSON.parse(roh.toString("utf8")));
           abgleichPlanen(2500); // kurz warten, bis die Eingabe fertig ist, dann an Jarvis weitergeben
           return antwort(res, 200, { ok: true });
         }
-        if (pfad === "api/wand") {
-          wandSpeichern(JSON.parse(roh.toString("utf8")));
-          return antwort(res, 200, await standDaten());
+        if (pfad === "api/wand" || pfad === "api/druck") {
+          (pfad === "api/wand" ? wandSpeichern : druckSpeichern)(JSON.parse(roh.toString("utf8")));
+          return antwort(res, 200, await standDaten(true));
         }
         if (pfad === "api/abgleich") {
           // Vor der Übergabe an PrusaSlicer (und beim Start): jetzt holen, was im Handy eingetragen wurde.
@@ -359,7 +481,7 @@ function helfer() {
           const voll = url.searchParams.get("voll") === "1";
           const warte = (ms) => new Promise((r) => setTimeout(r, ms));
           await Promise.race([abgleich.runde(voll ? {} : { nurHolen: true }), warte(voll ? 110000 : 10000)]);
-          abgleichPlanen(voll ? 10000 : 300);
+          abgleichPlanen(!voll ? 300 : abgleich.zustand().offen ? 4000 : 10000);
           return antwort(res, 200, await standDaten());
         }
         if (pfad === "api/senden") {
@@ -378,15 +500,17 @@ function helfer() {
     }
   });
 
-  let port = portWunsch;
+  // Zuerst der Port vom letzten Mal, damit die Adresse gleich bleibt; ist er belegt, der nächste freie ab 8756.
+  let port = portWunsch || adresse.port || 8756, versuche = 0;
   server.on("error", (e) => {
-    if (e.code === "EADDRINUSE" && port < portWunsch + 40) server.listen(++port, "127.0.0.1");
+    if (e.code === "EADDRINUSE" && versuche++ < 60) server.listen((port = versuche === 1 && port !== 8756 ? 8756 : port + 1), "127.0.0.1");
     else {
       console.error(e.message);
       process.exit(1);
     }
   });
   server.on("listening", () => {
+    jsonSchreiben(adressDatei, { port, token });
     jsonSchreiben(zustandsDatei(ordner), { pid: process.pid, port, token, gestartet: new Date().toISOString() });
     console.log(new Date().toISOString(), `Seite läuft auf Port ${port}`);
     abgleichPlanen(1500);
@@ -404,6 +528,7 @@ function helfer() {
     const grenze = abgleich.zustand().aktiv ? LEERLAUF_JARVIS_MS : LEERLAUF_MS;
     if (Date.now() - Math.max(letzterZugriff, letzteAenderung) > grenze) aufraeumen();
   }, 60000).unref?.();
+  setInterval(() => schaetzen().catch((e) => console.error(new Date().toISOString(), "Probeschnitt:", e.message)), 1000).unref?.();
 }
 
 if (schalter.has("--helfer")) helfer();

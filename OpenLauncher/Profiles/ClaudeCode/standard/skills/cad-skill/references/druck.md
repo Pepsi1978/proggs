@@ -48,7 +48,7 @@ Gibt es für die gewählte Höhe kein Druckprofil der eingebauten Düse, nimm di
 - Schwache Muster (`lightning`, `hilbertcurve`, `archimedeanchords`, `octagramspiral`) werden zu `gyroid`; alle anderen bleiben, wie gewählt.
 - Bei 0,20 mm und mehr ist schon jede Schicht so dick, wie der CORE One zulässt (0,30 mm Grenze): Dann bleibt die Füllung einfach, die Kombination greift erst bei feineren Schichten.
 
-Anlass: Beim Elefanten-Brillenhalter (0,10 mm, Lightning 8 %) wurde eine Ebene fehlerhaft, weil die innere Struktur zu dünn und schwach war. `pruefen.mjs` zeigt die wirksamen Werte in der Zeile `REGEL:`, mit `--slicen` misst es in `GEMESSEN:` die echte Dicke von Außenwand und Füllung im G-Code und meldet einen FEHLER, wenn die Kombination nicht greift. Fehlt nach einem PrusaSlicer-Update ein Schlüssel der Regel, bricht der Skill mit einem FEHLER ab, statt still falsch zu drucken; die Zeile `PRUSASLICER:` nennt die installierte und die neueste Fassung.
+Anlass: Beim Elefanten-Brillenhalter (0,10 mm, Lightning 8 %) wurde eine Ebene fehlerhaft, weil die innere Struktur zu dünn und schwach war. `pruefen.mjs` zeigt die wirksamen Werte in der Zeile `REGEL:`, mit `--slicen` misst es in `GEMESSEN:` die echte Dicke von Außenwand und Füllung im G-Code und meldet einen FEHLER, wenn die Kombination nicht greift. Fehlt nach einem PrusaSlicer-Update ein Schlüssel der Regel, bricht der Skill mit einem FEHLER ab, statt still falsch zu drucken. Neue 2.9.x-Fassungen empfiehlt ein HINWEIS; PrusaSlicer 3 liefert Profile und Einstellungen anders und darf 2.9.x nicht ersetzen (die Druckdateien des Skills öffnet es richtig).
 
 ## Außenwanddicke (Frank wählt, der Code setzt)
 
@@ -73,7 +73,7 @@ Die Schichthöhe bleibt davon unberührt: Wände und Oberflächen druckt PrusaSl
 | Haken, Arm (Biegung) | aus Biegemoment und Querschnitt | 35 bis 50 %, massiv, wenn die Wand fast den ganzen Querschnitt füllt |
 | Füße, Unterlagen (Druck) | 1,6 mm | aus der Flächenpressung, bis 100 % |
 
-Rechnung: Last × 1,5 (ruckartig × 2), Sicherheitsfaktor 2, Festigkeit quer zu den Schichten, wenn die Kraft die Schichten auseinanderziehen kann (Vorgabe). Hält ein Querschnitt selbst massiv nicht, meldet das Skript WARNUNG: dann das Modell dicker konstruieren. Ab etwa 20 kg Zug oder 10 kg Biegung empfiehlt es PC Blend oder PA.
+Rechnung: Last × 1,5 (ruckartig × 2), Sicherheitsfaktor 2, Festigkeit quer zu den Schichten, wenn die Kraft die Schichten auseinanderziehen kann (Vorgabe). Hält ein Querschnitt selbst massiv nicht, meldet das Skript WARNUNG: dann das Modell dicker konstruieren. Ab etwa 20 kg Zug oder 10 kg Biegung empfiehlt es PC Blend oder PA. Bei Biegung nennt es die Durchbiegung (E-Modul, ruhende Last), mit `--temperatur` prüft es die Wärmefestigkeit am Einsatzort (10 °C Abstand).
 
 Innenliegende obere Flächen (Absätze, Deckel innen) bekommen immer mindestens 1,2 mm geschlossene Lagen (`top_solid_min_thickness`, setzt der Code) über mindestens 15 %, bei Deko 20 % Füllung, damit sie ohne Löcher schließen.
 
@@ -92,7 +92,7 @@ Die Schichthöhe steht schon fest (Außenhaut). Gibt es das genannte Profil in d
 
 Stützen:
 
-- Keine nötig (Normalfall bei guter Drucklage): `support_material: 0`.
+- Keine nötig (Zeile ÜBERHÄNGE in `pruefen.mjs`, Normalfall bei guter Drucklage): `support_material: 0`. Das Feinprofil 0.10mm FAST DETAIL schaltet sie sonst halb ein (nur von Hand gemalte).
 - Überall automatisch: `support_material: 1`, `support_material_auto: 1`.
 - Nur vom Bett aus: zusätzlich `support_material_buildplate_only: 1`.
 
@@ -103,6 +103,15 @@ Jeder Schlüssel muss in PrusaSlicer existieren. Nachsehen und Ausgangswerte les
 ```
 node scripts/profile.mjs --werte "<Druckprofil>" "<Filament>"
 node scripts/profile.mjs --werte "<Druckprofil>" "<Filament>" --suche support
+```
+
+Im Projekt selbst ist `einstellungen.mjs` der kürzere Weg. Es kennt Beschreibung und erlaubte Werte jeder Einstellung der installierten Fassung und lehnt Unbekanntes und falsche Werte ab (PrusaSlicer ersetzte sie sonst still durch seine Vorgabe):
+
+```
+node scripts/einstellungen.mjs <Ordner>                                  Abweichungen vom Profil und wer sie gesetzt hat
+node scripts/einstellungen.mjs <Ordner> --setze brim_width=5 ironing=1
+node scripts/einstellungen.mjs <Ordner> --zurueck brim_width
+node scripts/einstellungen.mjs --suche elephant                          englisch suchen, --erklaere <schluessel> zeigt alles
 ```
 
 Nur Werte eintragen, die vom Profil abweichen sollen. Was das Profil schon richtig macht, bleibt weg.

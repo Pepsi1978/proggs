@@ -54,3 +54,15 @@
 - `--query-printer-models` und `--query-print-filament-profiles` enden auch bei Erfolg mit Fehlercode ungleich 0; die JSON-Datei aus `--output` ist trotzdem gültig. Fix: Datei auswerten, nicht den Rückgabewert.
 - Frische Installation (nur per Homebrew installiert, Einrichtungsassistent nie durchlaufen): `vendor/` im Einstellungsordner ist leer, `--query-printer-models` liefert nichts, `--printer-profile` findet kein Profil. Fix: `PrusaResearch.ini` aus `PrusaSlicer.app/Contents/Resources/profiles` nach `~/Library/Application Support/PrusaSlicer/vendor/` kopieren und in `PrusaSlicer.ini` den Abschnitt `[vendor:PrusaResearch]` mit `model:COREONE = HF0.4;…` ergänzen, nur wenn PrusaSlicer nicht läuft (es überschreibt die Datei beim Beenden). Umsetzung: `skills/cad-skill/scripts/einrichten.mjs`.
 - CORE One+ hat kein eigenes Druckermodell: Es läuft unter `COREONE` („Prusa CORE One && CORE One+“).
+
+## B12 PrusaSlicer 3.0.0-beta1 gegen 2.9.8 (selbst gemessen unter Windows, 22.12.2026)
+- **Einstellungen gehen still verloren:** Eine selbst geschriebene 3MF mit `<metadata name="Application">PrusaSlicer-CAD-Skill</metadata>` lädt 2.9.8 richtig, 3.0 nimmt nur das Netz und druckt mit Vorgaben (PLA, 2 Wände, 15 % grid statt PETG, 4 Wände, 25 % gyroid). Mit `PrusaSlicer-2.9.8` übernimmt 3.0 alles (gleiche 14,78 g); 2.9.8 liefert mit beiden Kennungen dasselbe Ergebnis.
+- **Andere Kommandozeile:** `PrusaSlicer.exe` statt `prusa-slicer-console.exe`, `--save` schreibt JSON, `--query-print-tool-filament-profiles` statt `--query-print-filament-profiles`, zusätzlich `--tool-print-profile`; Profilnamen lauten anders („… @COREONE 0.4HF“). Eigener Einstellungsordner, läuft neben 2.9.x. `--export-config-schema` liefert alle Einstellungen mit Typ, Grenzen und Auswahlwerten.
+- **Neu:** eingebauter MCP-Server für KI-Agenten (in den Einstellungen einschalten, `http://127.0.0.1:16193/mcp`, mit Schlüssel). Für den CAD Skill interessant, sobald 3.0 stabil ist.
+- **Regel:** Frank nutzt nur die neueste stabile Fassung. 2.9.x nie durch 3.x ersetzen, bevor `cad-skill` 3.x liest.
+
+## B13 PrusaSlicer unter Windows: ein Fenster je Übergabe
+`single_instance = 0` ist Vorgabe: Jeder Start mit Datei öffnet ein weiteres Programmfenster. Fix: `prusa-slicer.exe --single-instance <datei>` (am Mac macht das `open -a` von selbst).
+
+## B14 Überhänge nicht aus dem G-Code lesen
+`;TYPE:Bridge infill` enthält auch die erste geschlossene Lage über der eigenen Füllung. Eine flache Platte ohne Überhang kommt so auf 5,6 % „Brücken“. Überhänge am Netz messen (Flächennormale), wirksame Breite = 2 · Fläche / Umfang.

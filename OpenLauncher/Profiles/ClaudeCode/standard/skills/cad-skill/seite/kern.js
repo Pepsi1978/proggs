@@ -15,11 +15,45 @@ export function zahlText(v) {
   return String(Math.round(v * 100) / 100).replace(".", ",");
 }
 
-/** Eingabetext lesen: Komma oder Punkt, Leerzeichen und „mm“ sind erlaubt. */
+/**
+ * Eingabetext lesen: Komma oder Punkt, „mm“, „cm“ und Zoll sind erlaubt, dazu einfaches Rechnen („80/2“, „12,5+3“, „2x4“).
+ * Liefert NaN, solange der Text keine vollständige Rechnung ist.
+ */
 export function zahlLesen(text) {
-  const t = String(text).trim().replace(/\s|mm|°/g, "").replace(",", ".");
-  if (t === "" || !/^-?\d*\.?\d+$|^-?\d+\.$/.test(t)) return NaN;
-  return Number(t);
+  const t = String(text)
+    .toLowerCase()
+    .replace(/\s|mm|°|stück/g, "")
+    .replace(/,/g, ".")
+    .replace(/[x×·]/g, "*")
+    .replace(/[:÷]/g, "/")
+    .replace(/[−–]/g, "-")
+    .replace(/(\d*\.?\d+)(cm|zoll|")/g, (_, n, e) => `(${n}*${e === "cm" ? 10 : 25.4})`);
+  if (!/^[\d.+\-*/()]+$/.test(t)) return NaN;
+  let i = 0;
+  const summe = () => {
+    let v = produkt();
+    while (t[i] === "+" || t[i] === "-") v = t[i++] === "+" ? v + produkt() : v - produkt();
+    return v;
+  };
+  const produkt = () => {
+    let v = wert();
+    while (t[i] === "*" || t[i] === "/") v = t[i++] === "*" ? v * wert() : v / wert();
+    return v;
+  };
+  const wert = () => {
+    if (t[i] === "-") return i++, -wert();
+    if (t[i] === "(") {
+      i++;
+      const v = summe();
+      return t[i++] === ")" ? v : NaN;
+    }
+    const m = /^(\d+\.?\d*|\.\d+)/.exec(t.slice(i));
+    if (!m) return NaN;
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  const v = summe();
+  return i === t.length && Number.isFinite(v) ? v : NaN;
 }
 
 /**
@@ -532,7 +566,14 @@ function netzAusRoh(roh) {
 /** Baut das Modell aus der Modelldatei mit den gegebenen Werten. Wirft eine verständliche Meldung bei Fehlern. */
 export function modellBauen(modul, wasm, werte, dateien = new Map()) {
   if (typeof modul.bauen !== "function") throw new Error("In der Modelldatei fehlt die Funktion bauen(H, m).");
-  const koerper = modul.bauen(helfer(wasm, dateien, modul), werte);
+  let koerper;
+  try {
+    koerper = modul.bauen(helfer(wasm, dateien, modul), werte);
+  } catch (e) {
+    // Meldungen des Geometriekerns sind englisch und sagen Frank nichts: übersetzen, eigene deutsche Meldungen durchlassen.
+    if (/manifold|cross.?section|invalid|finite|parameter|memory|unreachable|out of bounds/i.test(e?.message || "")) throw new Error("Diese Maße passen nicht zusammen: Ein Teil des Körpers bekäme eine Größe von null oder weniger. Bitte den zuletzt geänderten Wert prüfen.");
+    throw e;
+  }
   if (koerper?.istRohnetz) {
     if (!koerper.dreiecke.length) throw new Error("Das Netz ist leer.");
     return netzAusRoh(koerper);
@@ -563,4 +604,144 @@ export function linienVon(modul, werte, netz = null) {
 /** Länge einer Maßlinie. */
 export function linienLaenge(l) {
   return Math.hypot(l.nach[0] - l.von[0], l.nach[1] - l.von[1], l.nach[2] - l.von[2]);
+}
+
+/** Normalen aller Dreiecke (Länge 1) und ihre Flächen. */
+function dreiecksNormalen({ positionen: p, dreiecke: t }) {
+  const n = t.length / 3, normal = new Float32Array(n * 3), flaeche = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = t[i * 3] * 3, b = t[i * 3 + 1] * 3, c = t[i * 3 + 2] * 3;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z);
+    flaeche[i] = l / 2;
+    if (l > 0) normal.set([x / l, y / l, z / l], i * 3);
+  }
+  return { normal, flaeche };
+}
+
+/**
+ * Netz für die Anzeige: je Dreiecksecke eine Normale. Flächen, die in flachem Winkel (unter `grad`) aneinanderstoßen,
+ * erscheinen rund, echte Kanten bleiben scharf. Dazu die Kanten als Linienpaare (bei sehr feinen Netzen leer).
+ */
+export function anzeigeNetz(netz, grad = 30) {
+  const { positionen: p, dreiecke: t } = netz;
+  const { normal, flaeche } = dreiecksNormalen(netz);
+  const nT = t.length / 3, nP = p.length / 3, grenze = Math.cos((grad * Math.PI) / 180);
+  const start = new Uint32Array(nP + 1);
+  for (let i = 0; i < t.length; i++) start[t[i] + 1]++;
+  for (let i = 0; i < nP; i++) start[i + 1] += start[i];
+  const fuell = start.slice(0, nP), nachbar = new Uint32Array(t.length);
+  for (let i = 0; i < t.length; i++) nachbar[fuell[t[i]]++] = (i / 3) | 0;
+  const punkte = new Float32Array(nT * 9), normalen = new Float32Array(nT * 9);
+  for (let i = 0; i < nT; i++) {
+    const nx = normal[i * 3], ny = normal[i * 3 + 1], nz = normal[i * 3 + 2];
+    for (let k = 0; k < 3; k++) {
+      const v = t[i * 3 + k], o = i * 9 + k * 3;
+      let x = 0, y = 0, z = 0;
+      for (let q = start[v]; q < start[v + 1]; q++) {
+        const d = nachbar[q], mx = normal[d * 3], my = normal[d * 3 + 1], mz = normal[d * 3 + 2];
+        if (nx * mx + ny * my + nz * mz < grenze) continue;
+        x += mx * flaeche[d];
+        y += my * flaeche[d];
+        z += mz * flaeche[d];
+      }
+      const l = Math.hypot(x, y, z);
+      punkte.set([p[v * 3], p[v * 3 + 1], p[v * 3 + 2]], o);
+      normalen.set(l > 0 ? [x / l, y / l, z / l] : [nx, ny, nz], o);
+    }
+  }
+  const kanten = [];
+  if (nT <= 300000) {
+    const erste = new Map();
+    const strecke = (a, b) => kanten.push(p[a * 3], p[a * 3 + 1], p[a * 3 + 2], p[b * 3], p[b * 3 + 1], p[b * 3 + 2]);
+    for (let i = 0; i < nT; i++)
+      for (let k = 0; k < 3; k++) {
+        const a = t[i * 3 + k], b = t[i * 3 + ((k + 1) % 3)], s = Math.min(a, b) * nP + Math.max(a, b);
+        const d = erste.get(s);
+        if (d === undefined) erste.set(s, i);
+        else {
+          erste.delete(s);
+          if (normal[i * 3] * normal[d * 3] + normal[i * 3 + 1] * normal[d * 3 + 1] + normal[i * 3 + 2] * normal[d * 3 + 2] < grenze) strecke(a, b);
+        }
+      }
+    for (const s of erste.keys()) strecke(Math.floor(s / nP), s % nP); // offene Ränder
+  }
+  return { punkte, normalen, kanten: new Float32Array(kanten) };
+}
+
+/** Bis zu dieser wirksamen Breite (mm) druckt der CORE One eine nach unten zeigende Fläche ohne Stützen sauber (Quadrat bis 6 × 6 mm). */
+const FREI_GEDRUCKT = 3;
+
+/**
+ * Sucht Flächen, die flacher als etwa 30 Grad über dem Druckbett nach unten zeigen und nicht aufliegen; steilere druckt der
+ * CORE One mit feinen Schichten frei. Gemessen wird am Modell selbst, nicht am G-Code: Dort zählt auch die Lage über der
+ * eigenen Füllung als Brücke, obwohl nichts in der Luft hängt. Liefert je Dreieck ein Kennzeichen und die Stellen, die ohne
+ * Stützen durchhängen (`kritisch`: flaeche in mm², breite = wirksame Breite, hoehe über dem Bett).
+ */
+export function ueberhaenge(netz) {
+  const { positionen: p, dreiecke: t } = netz;
+  const { normal, flaeche } = dreiecksNormalen(netz);
+  const nT = t.length / 3, nP = p.length / 3, unten = netz.min[2] + 0.3, zeichen = new Uint8Array(nT);
+  const eltern = Int32Array.from({ length: nP }, (_, i) => i);
+  const wurzel = (i) => {
+    while (eltern[i] !== i) i = eltern[i] = eltern[eltern[i]];
+    return i;
+  };
+  const frei = [];
+  for (let i = 0; i < nT; i++) {
+    if (normal[i * 3 + 2] > -0.85) continue;
+    const a = t[i * 3], b = t[i * 3 + 1], c = t[i * 3 + 2];
+    if (Math.max(p[a * 3 + 2], p[b * 3 + 2], p[c * 3 + 2]) <= unten) continue;
+    frei.push(i);
+    eltern[wurzel(b)] = wurzel(a);
+    eltern[wurzel(c)] = wurzel(a);
+  }
+  const stellen = new Map(), rand = new Map();
+  for (const i of frei) {
+    const w = wurzel(t[i * 3]);
+    const s = stellen.get(w) ?? stellen.set(w, { flaeche: 0, umfang: 0, unten: Infinity, dreiecke: [] }).get(w);
+    s.flaeche += flaeche[i];
+    s.dreiecke.push(i);
+    for (let k = 0; k < 3; k++) {
+      const a = t[i * 3 + k], b = t[i * 3 + ((k + 1) % 3)], e = Math.min(a, b) * nP + Math.max(a, b);
+      s.unten = Math.min(s.unten, p[a * 3 + 2]);
+      if (!rand.delete(e)) rand.set(e, [s, Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2])]);
+    }
+  }
+  for (const [s, lang] of rand.values()) s.umfang += lang;
+  // Wirksame Breite = 2 · Fläche / Umfang: bei einem schmalen Streifen oder Ring genau dessen Breite, egal wie weit er reicht.
+  const kritisch = [...stellen.values()]
+    .map((s) => ({ ...s, breite: (2 * s.flaeche) / (s.umfang || 1), hoehe: s.unten - netz.min[2] }))
+    .filter((s) => s.breite > FREI_GEDRUCKT && s.flaeche > 20)
+    .sort((a, b) => b.flaeche - a.flaeche);
+  for (const s of kritisch) for (const i of s.dreiecke) zeichen[i] = 1;
+  return { zeichen, kritisch };
+}
+
+/**
+ * Freier Platz für ein Maßschild (Breite b, Höhe h) an der Linie von a nach e in Bildpunkten: erst auf der Linie, dann daneben,
+ * ohne ein Schild aus `belegt` zu überdecken und innerhalb von `rahmen` [x0, y0, x1, y1]. Liefert { x, y, b, h } (linke obere
+ * Ecke); ist nirgends Platz, die Stelle mit der kleinsten Überdeckung.
+ */
+export function schildPlatz(a, e, b, h, belegt, rahmen) {
+  const dx = e[0] - a[0], dy = e[1] - a[1], lang = Math.hypot(dx, dy) || 1;
+  const nx = -dy / lang, ny = dx / lang;
+  const quer = Math.abs(nx) * b * 0.5 + Math.abs(ny) * h * 0.5 + 3;
+  let best = null, wenigste = Infinity;
+  // Kurze Linien verdeckt ihr eigenes Schild: gleich daneben anfangen.
+  const kurz = lang < Math.abs(dx / lang) * b + Math.abs(dy / lang) * h + 14;
+  for (const seite of kurz ? [1, -1, 2, -2, 3, -3, 0] : [0, 1, -1, 2, -2, 3, -3])
+    for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+      const x = Math.min(rahmen[2] - b, Math.max(rahmen[0], a[0] + dx * t + nx * quer * seite * 1.05 - b / 2));
+      const y = Math.min(rahmen[3] - h, Math.max(rahmen[1], a[1] + dy * t + ny * quer * seite * 1.05 - h / 2));
+      let ueber = 0;
+      for (const r of belegt) ueber += Math.max(0, Math.min(x + b, r.x + r.b) - Math.max(x, r.x) + 2) * Math.max(0, Math.min(y + h, r.y + r.h) - Math.max(y, r.y) + 2);
+      if (ueber < wenigste) {
+        wenigste = ueber;
+        best = { x, y, b, h };
+      }
+      if (ueber === 0) return best;
+    }
+  return best;
 }

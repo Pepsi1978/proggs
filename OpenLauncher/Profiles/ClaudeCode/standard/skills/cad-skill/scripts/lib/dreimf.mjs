@@ -101,8 +101,11 @@ export function lageVerschiebung(positionen, bettMitte) {
  * @param dreiecke Uint32Array (drei Punktnummern je Dreieck)
  * @param bettMitte [x, y] Mitte des Druckbetts
  * @param einstellungenIni vollständige PrusaSlicer-Einstellungen als Text
+ * @param fassung PrusaSlicer-Fassung, aus der die Einstellungen stammen („2.9.8“). Sie muss als „PrusaSlicer-<Fassung>“ in der
+ *   Datei stehen: PrusaSlicer 3 erkennt nur daran ein Projekt aus 2.x und verwirft sonst alle Einstellungen ohne Meldung.
  */
-export function dreimf({ name, positionen, dreiecke, bettMitte, einstellungenIni }) {
+export function dreimf({ name, positionen, dreiecke, bettMitte, einstellungenIni, fassung }) {
+  if (!/^\d+\.\d+/.test(String(fassung))) throw new Error("Druckdatei: Die PrusaSlicer-Fassung ist unbekannt.");
   const anzahl = positionen.length / 3;
   // Netz um die eigene Mitte legen und auf Z = 0 stellen, die Lage auf dem Bett kommt über die Verschiebung.
   const { cx, cy, minZ } = grenzen(positionen);
@@ -124,7 +127,7 @@ export function dreimf({ name, positionen, dreiecke, bettMitte, einstellungenIni
  <metadata name="Rating"></metadata>
  <metadata name="CreationDate">${heute}</metadata>
  <metadata name="ModificationDate">${heute}</metadata>
- <metadata name="Application">PrusaSlicer-CAD-Skill</metadata>
+ <metadata name="Application">PrusaSlicer-${xml(fassung)}</metadata>
  <resources>
   <object id="1" type="model">
    <mesh>

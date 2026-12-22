@@ -11,3 +11,6 @@
 - B10 CORE One+ Gen 2: Wiper-Position (Issue 5496) offen; Kammer nur über Bett → ABS/PC-Warping.
 Volltext: bugs/peripherie/3d-drucker.md
 - B11 PrusaSlicer-Kommandozeile 2.9.8: `--export-3mf` ohne Einstellungen und ohne Anordnung; Profilabfragen enden trotz Erfolg mit Fehlercode; frische Installation kennt keinen Drucker (CORE One+ = Modell `COREONE`). Lösung liegt im Skill `cad-skill`.
+- B12 PrusaSlicer 3 (Beta seit 16.12.2026) verwirft Einstellungen einer 3MF ohne Meldung, wenn `Application` nicht `PrusaSlicer-<Fassung>` heißt; Kommandozeile und Profile ganz anders als 2.9.x. Frank nutzt nur die stabile Fassung.
+- B13 Windows: Jeder Aufruf von `prusa-slicer.exe <datei>` öffnet ein weiteres Fenster; `--single-instance` nimmt das offene.
+- B14 „Bridge infill“ im G-Code ist auch die Lage über der eigenen Füllung, kein Beleg für einen Überhang.

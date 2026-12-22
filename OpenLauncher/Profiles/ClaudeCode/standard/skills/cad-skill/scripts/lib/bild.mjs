@@ -1,6 +1,7 @@
-// Zeichnet eine Vorschau des Modells als PNG (vier Ansichten mit beschrifteten Maßlinien),
-// ganz ohne Browser und Grafikkarte. Damit kann der Assistent Form und Maßlinien selbst prüfen.
+// Zeichnet eine Vorschau des Modells als PNG (acht Ansichten mit Kanten und beschrifteten Maßlinien, Überhänge rot),
+// ganz ohne Browser und Grafikkarte. Damit kann der Assistent Form, Maße und Drucklage selbst prüfen.
 import zlib from "node:zlib";
+import { anzeigeNetz, linienLaenge, schildPlatz } from "../../seite/kern.js";
 import { crc32 } from "./dreimf.mjs";
 
 const SCHRIFT = {
@@ -22,6 +23,7 @@ const SCHRIFT = {
   4: "00010,00110,01010,10010,11111,00010,00010", 5: "11111,10000,11110,00001,00001,10001,01110",
   6: "00110,01000,10000,11110,10001,10001,01110", 7: "11111,00001,00010,00100,01000,01000,01000",
   8: "01110,10001,10001,01110,10001,10001,01110", 9: "01110,10001,10001,01111,00001,00010,01100",
+  ",": "00000,00000,00000,00000,00110,00100,01000", "-": "00000,00000,00000,11111,00000,00000,00000", "Ä": "01010,00000,01110,10001,11111,10001,10001",
 };
 
 const norm = (v) => {
@@ -31,19 +33,33 @@ const norm = (v) => {
 const kreuz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const punkt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+/** Acht Blickrichtungen: w zeigt zum Betrachter, r nach rechts, u nach oben. Damit sind alle sechs Seiten der Fotos abgedeckt. */
 function ansichten() {
-  const w = norm([1, -1, 0.8]);
-  const r = norm(kreuz([0, 0, 1], w));
+  const schraeg = (titel, v) => {
+    const w = norm(v), r = norm(kreuz([0, 0, 1], w));
+    return { titel, r, u: kreuz(w, r), w, schraeg: true };
+  };
   return [
-    { titel: "3D", r, u: kreuz(w, r), w },
+    schraeg("SCHRÄG", [1, -1, 0.8]),
     { titel: "VORNE", r: [1, 0, 0], u: [0, 0, 1], w: [0, -1, 0] },
-    { titel: "OBEN", r: [1, 0, 0], u: [0, 1, 0], w: [0, 0, 1] },
     { titel: "RECHTS", r: [0, 1, 0], u: [0, 0, 1], w: [1, 0, 0] },
+    { titel: "OBEN", r: [1, 0, 0], u: [0, 1, 0], w: [0, 0, 1] },
+    schraeg("SCHRÄG VON UNTEN", [-1, -1, -0.7]),
+    { titel: "HINTEN", r: [-1, 0, 0], u: [0, 0, 1], w: [0, 1, 0] },
+    { titel: "LINKS", r: [0, -1, 0], u: [0, 0, 1], w: [-1, 0, 0] },
+    { titel: "UNTEN", r: [1, 0, 0], u: [0, -1, 0], w: [0, 0, -1] },
   ];
 }
 
-/** Erzeugt das PNG als Buffer. */
-export function vorschauPng({ positionen, dreiecke, linien = [] }, breite = 1400, hoehe = 1000) {
+const FARBEN = { gemessen: [46, 158, 91], geschaetzt: [214, 126, 20], berechnet: [52, 98, 168] };
+
+/**
+ * Erzeugt das PNG als Buffer. angaben: { A: { text: "80", art: "gemessen" | "geschaetzt" | "berechnet" } }, ueber: Ergebnis
+ * von ueberhaenge(). Jede Maßlinie steht in den Ansichten, in denen sie in wahrer Länge zu sehen ist, und in „SCHRÄG“.
+ */
+export function vorschauPng({ netz, linien = [], angaben = {}, ueber = null }, breite = 2000, hoehe = 1060) {
+  const { positionen, dreiecke } = netz;
+  const { normalen, kanten } = anzeigeNetz(netz);
   const bild = Buffer.alloc(breite * hoehe * 3, 247);
   const tiefe = new Float32Array(breite * hoehe).fill(-Infinity);
   const setze = (x, y, f) => {
@@ -53,38 +69,47 @@ export function vorschauPng({ positionen, dreiecke, linien = [] }, breite = 1400
     bild[i + 1] = f[1];
     bild[i + 2] = f[2];
   };
+  const kasten = (x0, y0, b, h, f) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + b; x++) setze(x, y, f);
+  };
   const scheibe = (cx, cy, rad, f) => {
     for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) if (x * x + y * y <= rad * rad) setze(Math.round(cx) + x, Math.round(cy) + y, f);
   };
-  const strich = (x0, y0, x1, y1, f, dick = 1) => {
-    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+  const strich = (p, q, f, dick = 1, tief = false) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1])));
     for (let i = 0; i <= n; i++) {
-      const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
-      if (dick <= 1) setze(Math.round(x), Math.round(y), f);
+      const x = Math.round(p[0] + ((q[0] - p[0]) * i) / n), y = Math.round(p[1] + ((q[1] - p[1]) * i) / n);
+      if (tief) {
+        // Modellkante: nur zeichnen, wo keine Fläche davor liegt.
+        if (x < 0 || y < 0 || x >= breite || y >= hoehe || p[2] + ((q[2] - p[2]) * i) / n < tiefe[y * breite + x] - tief) continue;
+        setze(x, y, f);
+      } else if (dick <= 1) setze(x, y, f);
       else scheibe(x, y, Math.floor(dick / 2), f);
     }
   };
+  const textBreite = (s, gross = 2) => String(s).length * 6 * gross - gross;
   const text = (s, x, y, f, gross = 2) => {
     let cx = x;
     for (const z of String(s).toUpperCase()) {
-      const g = SCHRIFT[z];
-      if (g) {
-        g.split(",").forEach((reihe, ry) => {
-          for (let rx = 0; rx < 5; rx++) if (reihe[rx] === "1") for (let a = 0; a < gross; a++) for (let b = 0; b < gross; b++) setze(cx + rx * gross + a, y + ry * gross + b, f);
-        });
-      }
+      SCHRIFT[z]?.split(",").forEach((reihe, ry) => {
+        for (let rx = 0; rx < 5; rx++) if (reihe[rx] === "1") kasten(cx + rx * gross, y + ry * gross, gross, gross, f);
+      });
       cx += 6 * gross;
     }
   };
 
-  const kachelB = breite / 2, kachelH = hoehe / 2;
-  const licht = (a) => norm([0.35 * a.r[0] + 0.45 * a.u[0] + 0.85 * a.w[0], 0.35 * a.r[1] + 0.45 * a.u[1] + 0.85 * a.w[1], 0.35 * a.r[2] + 0.45 * a.u[2] + 0.85 * a.w[2]]);
-  const nP = positionen.length / 3;
-  const P = (i) => [positionen[i * 3], positionen[i * 3 + 1], positionen[i * 3 + 2]];
+  const kachelB = breite / 4, kachelH = hoehe / 2;
   const plus = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const P = (i) => [positionen[i * 3], positionen[i * 3 + 1], positionen[i * 3 + 2]];
+  const diag = Math.hypot(...netz.groesse) || 1;
 
   ansichten().forEach((a, nr) => {
-    const ox = (nr % 2) * kachelB, oy = Math.floor(nr / 2) * kachelH;
+    const ox = (nr % 4) * kachelB, oy = Math.floor(nr / 4) * kachelH;
+    const sichtbar = linien.filter((l) => {
+      if (a.schraeg) return nr === 0;
+      const d = [l.nach[0] - l.von[0], l.nach[1] - l.von[1], l.nach[2] - l.von[2]];
+      return Math.abs(punkt(d, a.w)) < 0.2 * linienLaenge(l);
+    });
     // Bildausschnitt aus Netz und Maßlinien bestimmen.
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     const merke = (p) => {
@@ -94,29 +119,27 @@ export function vorschauPng({ positionen, dreiecke, linien = [] }, breite = 1400
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
     };
-    for (let i = 0; i < nP; i++) merke(P(i));
-    for (const l of linien) {
+    for (let i = 0; i < positionen.length / 3; i++) merke(P(i));
+    for (const l of sichtbar) {
       const v = l.versatz || [0, 0, 0];
-      merke(l.von); merke(l.nach); merke(plus(l.von, v)); merke(plus(l.nach, v));
+      merke(plus(l.von, v));
+      merke(plus(l.nach, v));
     }
-    const rand = 60;
+    const rand = 56;
     const mass = Math.min((kachelB - 2 * rand) / Math.max(1e-6, maxX - minX), (kachelH - 2 * rand) / Math.max(1e-6, maxY - minY));
     const mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
     const zuBild = (p) => [ox + kachelB / 2 + (punkt(p, a.r) - mx) * mass, oy + kachelH / 2 - (punkt(p, a.u) - my) * mass, punkt(p, a.w)];
-    const L = licht(a);
-    const x0k = Math.floor(ox), x1k = Math.floor(ox + kachelB) - 1, y0k = Math.floor(oy), y1k = Math.floor(oy + kachelH) - 1;
+    const L = norm([0, 1, 2].map((k) => 0.35 * a.r[k] + 0.45 * a.u[k] + 0.85 * a.w[k]));
+    const x1k = Math.floor(ox + kachelB) - 1, y1k = Math.floor(oy + kachelH) - 1;
 
     for (let t = 0; t < dreiecke.length; t += 3) {
-      const pa = P(dreiecke[t]), pb = P(dreiecke[t + 1]), pc = P(dreiecke[t + 2]);
-      const n = norm(kreuz([pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]], [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]]));
-      if (punkt(n, a.w) <= 0) continue;
-      const hell = 0.3 + 0.7 * Math.max(0, punkt(n, L));
-      const farbe = [Math.round(250 * hell), Math.round(120 * hell), Math.round(60 * hell)];
-      const A = zuBild(pa), B = zuBild(pb), C = zuBild(pc);
+      const A = zuBild(P(dreiecke[t])), B = zuBild(P(dreiecke[t + 1])), C = zuBild(P(dreiecke[t + 2]));
       const flaeche = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
-      if (Math.abs(flaeche) < 1e-9) continue;
-      const xa = Math.max(x0k, Math.floor(Math.min(A[0], B[0], C[0]))), xb = Math.min(x1k, Math.ceil(Math.max(A[0], B[0], C[0])));
-      const ya = Math.max(y0k, Math.floor(Math.min(A[1], B[1], C[1]))), yb = Math.min(y1k, Math.ceil(Math.max(A[1], B[1], C[1])));
+      if (flaeche > -1e-9) continue; // Rückseite oder von der Kante gesehen (Bild-Y zeigt nach unten)
+      const licht = [0, 3, 6].map((k) => Math.max(0, punkt(normalen.subarray(t * 3 + k, t * 3 + k + 3), L)));
+      const grund = ueber?.zeichen[t / 3] ? [226, 70, 60] : [132, 176, 222];
+      const xa = Math.max(ox, Math.floor(Math.min(A[0], B[0], C[0]))), xb = Math.min(x1k, Math.ceil(Math.max(A[0], B[0], C[0])));
+      const ya = Math.max(oy, Math.floor(Math.min(A[1], B[1], C[1]))), yb = Math.min(y1k, Math.ceil(Math.max(A[1], B[1], C[1])));
       for (let y = ya; y <= yb; y++) {
         for (let x = xa; x <= xb; x++) {
           const px = x + 0.5, py = y + 0.5;
@@ -124,37 +147,40 @@ export function vorschauPng({ positionen, dreiecke, linien = [] }, breite = 1400
           const w1 = ((C[0] - px) * (A[1] - py) - (C[1] - py) * (A[0] - px)) / flaeche;
           const w2 = 1 - w0 - w1;
           if (w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4) continue;
-          const z = w0 * A[2] + w1 * B[2] + w2 * C[2];
-          const i = y * breite + x;
-          if (z > tiefe[i]) {
-            tiefe[i] = z;
-            setze(x, y, farbe);
-          }
+          const z = w0 * A[2] + w1 * B[2] + w2 * C[2], i = y * breite + x;
+          if (z <= tiefe[i]) continue;
+          tiefe[i] = z;
+          const hell = 0.42 + 0.63 * (w0 * licht[0] + w1 * licht[1] + w2 * licht[2]);
+          setze(x, y, grund.map((g) => Math.min(255, Math.round(g * hell))));
         }
       }
     }
+    for (let k = 0; k < kanten.length; k += 6) strich(zuBild(kanten.subarray(k, k + 3)), zuBild(kanten.subarray(k + 3, k + 6)), [30, 44, 66], 1, diag * 0.004);
 
-    const blau = [21, 101, 192], hellblau = [120, 160, 210], weiss = [255, 255, 255];
-    for (const l of linien) {
-      const v = l.versatz || [0, 0, 0];
-      const s0 = zuBild(l.von), s1 = zuBild(l.nach), a0 = zuBild(plus(l.von, v)), a1 = zuBild(plus(l.nach, v));
-      strich(s0[0], s0[1], a0[0], a0[1], hellblau, 1);
-      strich(s1[0], s1[1], a1[0], a1[1], hellblau, 1);
-      strich(a0[0], a0[1], a1[0], a1[1], blau, 3);
-      scheibe(a0[0], a0[1], 4, blau);
-      scheibe(a1[0], a1[1], 4, blau);
-    }
-    for (const l of linien) {
-      const v = l.versatz || [0, 0, 0];
+    const schilder = [];
+    for (const l of sichtbar) {
+      const v = l.versatz || [0, 0, 0], f = FARBEN[angaben[l.id]?.art] || FARBEN.berechnet;
       const a0 = zuBild(plus(l.von, v)), a1 = zuBild(plus(l.nach, v));
-      const cx = Math.round((a0[0] + a1[0]) / 2), cy = Math.round((a0[1] + a1[1]) / 2);
-      const rad = l.id.length > 1 ? 17 : 13;
-      scheibe(cx, cy, rad, blau);
-      text(l.id, cx - (l.id.length * 12 - 2) / 2, cy - 7, weiss, 2);
+      strich(zuBild(l.von), a0, [150, 160, 175]);
+      strich(zuBild(l.nach), a1, [150, 160, 175]);
+      strich(a0, a1, f, 3);
+      scheibe(a0[0], a0[1], 4, f);
+      scheibe(a1[0], a1[1], 4, f);
+      schilder.push({ l, a0, a1, f });
     }
-    text(a.titel, ox + 16, oy + 14, [70, 70, 70], 2);
-    for (let x = x0k; x <= x1k; x++) setze(x, y1k, [215, 215, 215]);
-    for (let y = y0k; y <= y1k; y++) setze(x1k, y, [215, 215, 215]);
+    // Schilder entlang ihrer Linie so verschieben, dass sie sich nicht überdecken.
+    const belegt = [];
+    for (const { l, a0, a1, f } of schilder) {
+      const s = angaben[l.id]?.text ? `${l.id} ${angaben[l.id].text}` : l.id;
+      const b = textBreite(s) + 12, h = 24;
+      const ort = schildPlatz(a0, a1, b, h, belegt, [ox + 2, oy + 34, x1k - 2, y1k - 2]);
+      belegt.push(ort);
+      kasten(Math.round(ort.x), Math.round(ort.y), b, h, f);
+      text(s, Math.round(ort.x) + 6, Math.round(ort.y) + 5, [255, 255, 255]);
+    }
+    text(a.titel, ox + 14, oy + 12, [70, 70, 70]);
+    for (let x = ox; x <= x1k; x++) setze(x, y1k, [205, 205, 205]);
+    for (let y = oy; y <= y1k; y++) setze(x1k, y, [205, 205, 205]);
   });
 
   // PNG schreiben.

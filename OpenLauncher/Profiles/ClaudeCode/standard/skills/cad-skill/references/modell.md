@@ -23,6 +23,7 @@ export function linien(m) { … }      // gibt die Maßlinien zurück
 | `einheit` | `"mm"` ist Vorgabe; sonst `"°"` oder `"Stück"` |
 | `gruppe` | Überschrift, unter der das Maß auf der Seite steht („Grundkörper“, „Bohrung 3“). Ab etwa zwölf Maßen immer vergeben. |
 | `ohneLinie` | `true` für Maße ohne Strecke am Modell (Anzahl, Winkel) |
+| `durchmesser` | nur wenn der Name „Durchmesser“ nicht enthält: `true` zeigt im Handy das Ø vor der Zahl |
 
 ### Nur die nötigen Maße messen lassen
 
@@ -147,12 +148,12 @@ export function bauen(H, m) {
 
 Ein Netz aus `H.datei()` lässt sich drehen, skalieren und aufstellen. Für Schnitte und Bohrungen wandelt `.alsKoerper(H)` es in einen Körper um; das geht nur, wenn das Netz geschlossen ist. Über 250 000 Dreiecke wird die Anzeige im Handy ausgedünnt, über eine Million nimmt Jarvis die Datei nicht an.
 
-Bei freien Formen zählt das Bild: `vorschau.png` genau mit den Fotos vergleichen (Proportionen aus jeder der vier Ansichten) und nachbessern, bis es stimmt. Frank sieht das komplette Modell auf der Seite und im Handy, bevor er druckt.
+Bei freien Formen zählt das Bild: `vorschau.png` genau mit den Fotos vergleichen (Proportionen aus jeder der acht Ansichten) und nachbessern, bis es stimmt. Frank sieht das komplette Modell auf der Seite und im Handy, bevor er druckt.
 
 ## Für den Druck konstruieren
 
 - **Wandstärke:** mindestens 1,2 mm, tragend 2 bis 3 mm. Bei 0,4er Düse sind Vielfache von 0,45 mm günstig.
-- **Überhänge:** bis 45 Grad ohne Stützen. Lieber eine Schräge oder Fase als eine waagerechte Auskragung. Liegende Bohrungen ab 6 mm oben mit einer Spitze (Tropfenform) versehen.
+- **Überhänge:** bis 45 Grad ohne Stützen (`pruefen.mjs` misst sie, Zeile ÜBERHÄNGE). Lieber eine Schräge oder Fase als eine waagerechte Auskragung. Liegende Bohrungen ab 6 mm oben mit einer Spitze (Tropfenform) versehen.
 - **Belastung:** Schichten halten quer am schlechtesten. Haken, Clips und Laschen so legen, dass die Kraft entlang der Schichten läuft, nicht sie auseinanderzieht.
 - **Passungen (gilt für Passgenauigkeit als Schwerpunkt):** Loch für einen Stift, der klemmen soll: Nennmaß + 0,1 mm. Leicht steckbar: + 0,2 mm. Frei beweglich: + 0,4 mm. Teil, das in eine Öffnung soll: Nennmaß − 0,2 mm. Diese Zugabe steht als eigenes Maß „Spiel“ (frei wählbar) in der Liste oder im Hinweis, damit Frank weiß, dass er das reine Messmaß einträgt.
 - **Schrauben:** Durchgangsloch M3 3,4 mm, M4 4,5 mm, M5 5,5 mm, M6 6,6 mm. Schraube direkt ins Plastik: M3 2,8 mm, M4 3,6 mm. Einschmelzmutter M3: 4,0 mm Loch, 5 mm tief. Gewinde unter M6 nicht drucken.

@@ -10,6 +10,7 @@
 // --art: deko (Figur, Vase, Schild: Fallen und Daumendruck), leicht (Halter ohne nennenswerte Last),
 //        schlaufe (Zug über Schlaufe, Öse, Gurtführung), biegung (Haken, Arm, Konsole), druck (Füße, Unterlagen)
 // --richtung: xy = Kraft läuft entlang der Schichten, z = quer dazu (Schichthaftung, Vorgabe weil ungünstigster Fall)
+// --temperatur: höchste Temperatur am Einsatzort in °C; warnt, wenn der Werkstoff dort weich wird.
 // --ruckartig: Stöße oder ruckartige Last (Hund an der Leine, Sport): doppelte Last statt 1,5-facher.
 // Ausgabe: WERKSTOFF, LAST, RECHNUNG, WAND, EMPFEHLUNG, FUELLUNG, ggf. WERKSTOFF-EMPFEHLUNG und WARNUNG,
 // zuletzt AUFTRAG mit dem JSON-Stück für auftrag.json.
@@ -32,22 +33,25 @@ const text = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
 
 // Richtwerte (gerundet) aus den Datenblättern von Prusament und gängigen Herstellern. zug_xy = Zugfestigkeit
 // entlang der Schichten, zug_z = quer zu den Schichten (Schichthaftung, vorsichtig geschätzt), haerte = Shore,
-// dehnung = Bruchdehnung in %. Zähe Werkstoffe (hohe Dehnung) überstehen Stöße und Stürze besser.
+// dehnung = Bruchdehnung in %, steif = Zug-E-Modul in MPa (Durchbiegung). Zähe Werkstoffe (hohe Dehnung) überstehen Stöße und Stürze besser.
 const WERKSTOFFE = {
-  PLA: { name: "PLA", zug_xy: 57, zug_z: 30, haerte: "Shore D 80", dehnung: 3, zaeh: false, waerme: 55 },
-  PETG: { name: "PETG", zug_xy: 47, zug_z: 30, haerte: "Shore D 75", dehnung: 20, zaeh: true, waerme: 70 },
-  ASA: { name: "ASA", zug_xy: 41, zug_z: 25, haerte: "Shore D 76", dehnung: 10, zaeh: true, waerme: 95 },
-  PC: { name: "PC Blend", zug_xy: 63, zug_z: 40, haerte: "Shore D 80", dehnung: 50, zaeh: true, waerme: 110 },
-  PA: { name: "PA (Nylon, Carbon)", zug_xy: 80, zug_z: 35, haerte: "Shore D 77", dehnung: 25, zaeh: true, waerme: 120 },
-  PETGCF: { name: "PETG Carbon", zug_xy: 55, zug_z: 28, haerte: "Shore D 78", dehnung: 5, zaeh: false, waerme: 75 },
-  TPU: { name: "TPU (flexibel)", zug_xy: 30, zug_z: 20, haerte: "Shore A 95", dehnung: 400, zaeh: true, waerme: 60 },
+  PLA: { name: "PLA", steif: 2300, zug_xy: 57, zug_z: 30, haerte: "Shore D 80", dehnung: 3, zaeh: false, waerme: 55 },
+  PETG: { name: "PETG", steif: 1500, zug_xy: 47, zug_z: 30, haerte: "Shore D 75", dehnung: 20, zaeh: true, waerme: 70 },
+  ASA: { name: "ASA", steif: 1600, zug_xy: 41, zug_z: 25, haerte: "Shore D 76", dehnung: 10, zaeh: true, waerme: 95 },
+  PC: { name: "PC Blend", steif: 1900, zug_xy: 63, zug_z: 40, haerte: "Shore D 80", dehnung: 50, zaeh: true, waerme: 110 },
+  PA: { name: "PA (Nylon, Carbon)", steif: 3500, zug_xy: 80, zug_z: 35, haerte: "Shore D 77", dehnung: 25, zaeh: true, waerme: 120 },
+  PETGCF: { name: "PETG Carbon", steif: 2600, zug_xy: 55, zug_z: 28, haerte: "Shore D 78", dehnung: 5, zaeh: false, waerme: 75 },
+  PCTG: { name: "PCTG", steif: 1700, zug_xy: 45, zug_z: 32, haerte: "Shore D 75", dehnung: 60, zaeh: true, waerme: 72 },
+  TPU: { name: "TPU (flexibel)", steif: 50, zug_xy: 30, zug_z: 20, haerte: "Shore A 95", dehnung: 400, zaeh: true, waerme: 60 },
 };
+// Der Werkstoff steht oft mitten im Namen („Prusament PETG“, „rPLA“, „PC Blend“): das längste Kürzel zuerst suchen,
+// sonst gälte PCTG als PC und PETG-CF als PETG.
+const KUERZEL = [["PCTG", "PCTG"], ["PETG", "PETG"], ["PLA", "PLA"], ["ASA", "ASA"], ["ABS", "ASA"], ["TPU", "TPU"], ["FLEX", "TPU"], ["NYLON", "PA"], ["PC", "PC"], ["PA", "PA"]];
 const werkstoffAus = (t) => {
-  const k = String(t || "").toUpperCase().replace(/[^A-Z]/g, "");
-  if (k.startsWith("PETG") && k.includes("CF")) return WERKSTOFFE.PETGCF;
-  for (const key of ["PETG", "PLA", "ASA", "PC", "PA", "TPU"]) if (k.startsWith(key)) return WERKSTOFFE[key];
-  if (k.startsWith("NYLON")) return WERKSTOFFE.PA;
-  if (k.startsWith("ABS")) return WERKSTOFFE.ASA;
+  const woerter = String(t || "").toUpperCase().split(/[^A-Z]+/).filter(Boolean);
+  for (const [k, id] of KUERZEL)
+    if (woerter.some((w) => w === k || (k.length > 2 && w.includes(k)) || new RegExp(`^${k}(CF|GF)$`).test(w)))
+      return id === "PETG" && woerter.some((w) => /^(CF|GF|CARBON)$|(CF|GF)$/.test(w)) ? WERKSTOFFE.PETGCF : WERKSTOFFE[id];
   return null;
 };
 
@@ -73,9 +77,14 @@ const zeile = (t) => zeilen.push(t);
 const warnungen = [];
 zeile(`WERKSTOFF: ${werkstoff.name}: Zugfestigkeit ${werkstoff.zug_xy} MPa entlang, etwa ${werkstoff.zug_z} MPa quer zu den Schichten, ${werkstoff.haerte}, Bruchdehnung etwa ${werkstoff.dehnung} % (${werkstoff.zaeh ? "zäh" : "spröde"}), formstabil bis etwa ${werkstoff.waerme} °C`);
 
+const temperatur = zahl("--temperatur");
+if (temperatur && temperatur > werkstoff.waerme - 10)
+  warnungen.push(`${werkstoff.name} wird bei ${text(temperatur)} °C zu weich (formstabil bis etwa ${werkstoff.waerme} °C, 10 °C Abstand nötig). Geeignet: ${Object.values(WERKSTOFFE).filter((w) => w.waerme - 10 >= temperatur && w !== WERKSTOFFE.TPU).map((w) => w.name).join(", ") || "keiner dieser Werkstoffe"}.`);
+
 // Grundwerte je Art: Mindestwand normal, Fülldichte, empfohlene Variante.
 let normal, fuellung, empfehlung = "normal", grund;
 let massiv = false;
+let durchbiegung = null; // (Wand in mm) → Absenkung am Hebelende in mm
 const lastKg = zahl("--last-kg");
 
 if (art === "deko") {
@@ -139,6 +148,11 @@ if (art === "deko") {
     return (moment * (h / 2)) / traeg;
   };
   const voll = spannung(Math.max(b, h));
+  durchbiegung = (t) => {
+    const tt = Math.min(t, b / 2, h / 2);
+    const traeg = (b * h ** 3 - (b - 2 * tt) * (h - 2 * tt) ** 3) / 12;
+    return (lastKg * G * hebel ** 3) / (3 * werkstoff.steif * traeg);
+  };
   zeile(`LAST: ${text(lastKg)} kg × ${text(stoss)} = ${Math.round(kraft)} N am Hebel ${text(hebel)} mm, Biegemoment ${Math.round(moment / 1000)} Nm`);
   if (voll > erlaubt) {
     massiv = true;
@@ -189,6 +203,11 @@ if (art === "deko" || art === "leicht") mm.sehr_duenn = Math.max(0.8, Math.min(m
 const namen = Object.fromEntries(WAND_VARIANTEN.map((v) => [v.id, v.name]));
 zeile(`WAND: ${WAND_VARIANTEN.map((v) => `${v.name} ${text(mm[v.id])} mm`).join(" · ")}`);
 zeile(`EMPFEHLUNG: ${namen[empfehlung]} (${text(mm[empfehlung])} mm). ${grund}${empfehlung !== "sehr_duenn" ? ` „sehr dünn“ nur, wenn Frank Zeit sparen will und das Teil ${art === "deko" ? "nie herunterfällt" : "kaum belastet wird"}.` : ""}`);
+if (durchbiegung) {
+  const f = durchbiegung(massiv ? Infinity : mm[empfehlung]), hebel = zahl("--hebel");
+  zeile(`DURCHBIEGUNG: am Ende etwa ${text(Math.max(0.1, f))} mm unter ruhender Last (E-Modul etwa ${werkstoff.steif} MPa; unter Dauerlast mit den Monaten etwa das Doppelte)`);
+  if (f > hebel / 50) warnungen.push(`Das Teil gibt unter Last sichtbar nach (${text(f)} mm auf ${text(hebel)} mm). Höhe in Lastrichtung vergrößern: Doppelte Höhe biegt sich nur noch ein Achtel so weit.`);
+}
 zeile(`FUELLUNG: ${fuellung} %, gyroid${fuellung >= 100 ? " (massiv)" : ""}`);
 for (const w of warnungen) zeile(`WARNUNG: ${w}`);
 zeile(`AUFTRAG: ${JSON.stringify({ wand: { variante: empfehlung, mm }, einstellungen: { fill_density: `${fuellung}%`, fill_pattern: "gyroid" } })}`);

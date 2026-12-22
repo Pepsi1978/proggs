@@ -10,11 +10,9 @@
 //   node profile.mjs --merke-vorrat "Prusament PETG, Prusament PLA"   Vorrat von Hand merken (nur ohne lesbares Lager)
 //   node profile.mjs --filament asa           Filamentprofile mit „asa“ im Namen
 //   node profile.mjs --werte "<Druckprofil>" "<Filament>" [--suche infill]   echte Werte dieser Kombination
-import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { connectLesen, dueseAus, filamentprofilFuer, nichtDruckbar } from "./lib/connect.mjs";
-import { datenordner, druckerModelle, einstellungenErzeugen, jsonLesen, jsonSchreiben, MERKORDNER, profileFuer, version } from "./lib/prusa.mjs";
+import { druckerModelle, einstellungenErzeugen, jsonLesen, jsonSchreiben, MERKORDNER, profileGemerkt, version } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const nach = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -36,15 +34,16 @@ function ende(text, code = 0) {
 
 try {
   let modelle = [];
+  let grund = "";
   try {
     modelle = await druckerModelle();
-  } catch {
-    modelle = [];
+  } catch (e) {
+    grund = e.message;
   }
   const modell = modelle.find((m) => m.id === modellId);
   if (!modell) {
     ende(
-      `FEHLER: Der Drucker ${modellId} ist in PrusaSlicer nicht eingerichtet (eingerichtet: ${modelle.map((m) => m.id).join(", ") || "keiner"}).\nBitte zuerst ausführen: node einrichten.mjs`,
+      `FEHLER: Der Drucker ${modellId} ist in PrusaSlicer nicht eingerichtet (eingerichtet: ${modelle.map((m) => m.id).join(", ") || "keiner"}).\n${/2\.9/.test(grund) ? grund : "Bitte zuerst ausführen: node einrichten.mjs"}`,
       1,
     );
   }
@@ -69,7 +68,9 @@ try {
     delete gemerkt.duese_von_hand;
     jsonSchreiben(merkDatei, gemerkt);
   }
-  const duese = nach("--duese") || gemerkt.duese;
+  // Ist in PrusaSlicer genau eine Düse eingerichtet, ist sie es: Frank wählt sie dort selbst, also nicht noch einmal fragen.
+  const einzige = duesen.length === 1 ? duesen[0] : null;
+  const duese = nach("--duese") || gemerkt.duese || einzige;
   console.log(`PRUSASLICER: ${await version()}  ·  DRUCKER: ${modell.name.replace("&&", "&")}`);
   if (connect) {
     const stand = connect.stand ? new Date(connect.stand).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "";
@@ -95,7 +96,7 @@ try {
   const variante = modell.variants.find((v) => v.name === duese);
   if (!variante) ende(`FEHLER: Düse „${duese}“ gibt es nicht. Möglich: ${duesen.join(", ")}`, 1);
   const drucker = variante.printer_profiles[0].name;
-  console.log(`DÜSE: ${duese}${nach("--duese") ? "" : connectDuese === duese ? " (aus Prusa Connect)" : gemerkt.duese_von_hand ? " (von Hand gemerkt)" : " (gemerkt)"}  ·  DRUCKERPROFIL: ${drucker}`);
+  console.log(`DÜSE: ${duese}${nach("--duese") ? "" : connectDuese === duese ? " (aus Prusa Connect)" : gemerkt.duese_von_hand ? " (von Hand gemerkt)" : gemerkt.duese ? " (gemerkt)" : " (einzige in PrusaSlicer eingerichtete)"}  ·  DRUCKERPROFIL: ${drucker}`);
 
   if (args.includes("--werte")) {
     const i = args.indexOf("--werte");
@@ -111,20 +112,7 @@ try {
     process.exit(0);
   }
 
-  // Profile dieser Düse, zwischengespeichert bis sich die Profile der Installation ändern.
-  let stempel = "";
-  try {
-    const s = fs.statSync(path.join(datenordner(), "vendor", "PrusaResearch.ini"));
-    stempel = `${s.mtimeMs}-${s.size}`;
-  } catch {}
-  const kennung = crypto.createHash("sha1").update(`${datenordner()}|${drucker}|${stempel}`).digest("hex").slice(0, 16);
-  const zwischen = path.join(MERKORDNER, "cache", `${kennung}.json`);
-  let profile = jsonLesen(zwischen);
-  if (!profile) {
-    profile = await profileFuer(drucker);
-    jsonSchreiben(zwischen, profile);
-  }
-
+  const profile = await profileGemerkt(drucker);
   const filamente = [...new Set(profile.flatMap((p) => p.filament_profiles || []))].sort();
   const suchtext = nach("--filament");
   if (suchtext) {

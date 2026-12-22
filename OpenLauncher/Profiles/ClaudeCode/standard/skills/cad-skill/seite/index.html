@@ -13,20 +13,29 @@
 <header>
   <div>
     <h1 id="titel">Modell wird geladen …</h1>
-    <p id="untertitel">Maße eintragen, Modell prüfen, an PrusaSlicer senden.</p>
+    <p id="untertitel">Maße eintragen, Modell ansehen, an PrusaSlicer senden.</p>
   </div>
   <span id="fassung"></span>
 </header>
 
 <main>
   <section id="ansicht" aria-label="3D-Modell">
-    <div id="buehne"></div>
-    <div id="ansichtsknoepfe" role="group" aria-label="Blickrichtung">
-      <button type="button" data-blick="schraeg">Schräg</button>
+    <div id="buehne">
+      <div id="schilder"></div>
+      <p id="groesse"></p>
+      <p id="bedienung">Ziehen: drehen · Rad: zoomen · rechte Taste: verschieben</p>
+    </div>
+    <div class="leiste" id="ansichtsknoepfe" role="group" aria-label="Blickrichtung">
+      <button type="button" data-blick="schraeg" class="an">Schräg</button>
       <button type="button" data-blick="vorne">Vorne</button>
-      <button type="button" data-blick="oben">Oben</button>
+      <button type="button" data-blick="hinten">Hinten</button>
+      <button type="button" data-blick="links">Links</button>
       <button type="button" data-blick="rechts">Rechts</button>
-      <label class="schalter">Maßlinien
+      <button type="button" data-blick="oben">Oben</button>
+      <button type="button" data-blick="unten">Unten</button>
+    </div>
+    <div class="leiste werkzeuge">
+      <label>Maße
         <select id="linienArt">
           <option value="alle">alle</option>
           <option value="gruppe">nur gewählte Gruppe</option>
@@ -34,8 +43,17 @@
           <option value="aus">aus</option>
         </select>
       </label>
+      <label>Schnitt
+        <select id="schnittAchse">
+          <option value="">aus</option>
+          <option value="0">von rechts</option>
+          <option value="1">von vorn</option>
+          <option value="2">von oben</option>
+        </select>
+      </label>
+      <input type="range" id="schnittLage" min="0" max="1000" value="500" hidden aria-label="Lage des Schnitts">
+      <label class="haken" id="ueberhangWahl" hidden><input type="checkbox" id="ueberhangZeigen" checked> Überhänge rot</label>
     </div>
-    <p id="groesse"></p>
     <div id="fotos" hidden></div>
   </section>
 
@@ -44,28 +62,46 @@
       <h2>Maße in Millimetern</h2>
       <p class="erklaerung" id="massErklaerung"></p>
       <p id="jarvis" hidden></p>
-      <div id="uebersicht" hidden>
+      <div id="uebersicht">
         <span id="fortschritt"></span>
-        <label><input type="checkbox" id="nurOffene"> nur offene zeigen</label>
+        <progress id="balken" max="1" value="0" aria-label="Eingetragene Maße"></progress>
+        <button type="button" id="rueckgaengig" class="leise" disabled title="Strg+Z">Rückgängig</button>
+        <label id="offeneWahl"><input type="checkbox" id="nurOffene"> nur offene</label>
       </div>
       <div id="masse"></div>
       <button type="button" id="berechneteZeigen" class="leise" hidden></button>
     </div>
     <div class="karte" id="wandKarte" hidden>
       <h2>Außenwand</h2>
-      <p class="erklaerung">Dicke der Wände, Ober- und Unterseite. Geht automatisch an PrusaSlicer; die Millimeter sind für dieses Projekt nach Werkstoff und Last ausgelegt und hier änderbar. Die Füllung innen bleibt immer stabil.</p>
+      <p class="erklaerung">Für dieses Teil nach Werkstoff und Last ausgelegt. Dicker hält mehr, dünner druckt schneller.</p>
       <div id="wand" role="radiogroup" aria-label="Außenwanddicke"></div>
     </div>
     <div class="karte" id="druckKarte">
       <h2>Druck</h2>
+      <div id="druckWahl" hidden>
+        <label>Oberfläche <select id="druckprofil"></select></label>
+        <label>Stützen
+          <select id="stuetzen">
+            <option value="aus">keine</option>
+            <option value="auto">automatisch, wo nötig</option>
+            <option value="bett">nur vom Druckbett aus</option>
+          </select>
+        </label>
+        <label>Rand gegen Ablösen
+          <select id="rand"><option value="0">ohne</option><option value="5">5 mm</option></select>
+        </label>
+      </div>
       <dl id="druck"></dl>
-      <ul id="gruende"></ul>
+      <details id="begruendung" hidden><summary>Warum so?</summary><ul id="gruende"></ul></details>
     </div>
   </section>
 </main>
 
 <footer>
-  <p id="meldung" role="status" aria-live="polite"></p>
+  <div id="stand">
+    <p id="meldung" role="status" aria-live="polite"></p>
+    <p id="schaetzung" hidden></p>
+  </div>
   <button type="button" id="senden" disabled>An PrusaSlicer senden</button>
 </footer>
 

@@ -6,7 +6,7 @@
 //   node einrichten.mjs --pruefen  nur prüfen, nichts ändern
 import fs from "node:fs";
 import path from "node:path";
-import { datenordner, druckerModelle, laeuft, mitgelieferteProfile, neuesteFassung, prusaSlicerPfad, version } from "./lib/prusa.mjs";
+import { datenordner, druckerModelle, fassungHinweis, laeuft, mitgelieferteProfile, neuesteFassung, prusaSlicerPfad, version } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const nurPruefen = args.includes("--pruefen");
@@ -51,12 +51,10 @@ async function projektDialogAbstellen() {
 
 try {
   const programm = prusaSlicerPfad();
-  const fassung = await version();
-  const neueste = await neuesteFassung();
+  const [fassung, neueste] = await Promise.all([version(), neuesteFassung()]);
   zeile(`PRUSASLICER: ${fassung}  (${programm})`);
-  if (!neueste) zeile("AKTUELL: nicht geprüft (keine Verbindung zu GitHub).");
-  else if (neueste === fassung) zeile("AKTUELL: ja, das ist die neueste stabile Fassung.");
-  else zeile(`AKTUELL: nein, neueste stabile Fassung ist ${neueste}.${process.platform === "darwin" ? " Aktualisieren: brew upgrade --cask prusaslicer" : ""}`);
+  const stand = fassungHinweis(fassung, neueste);
+  zeile(`AKTUELL: ${!neueste ? "nicht geprüft (keine Verbindung zu GitHub)." : stand || "ja, das ist die neueste stabile Fassung."}`);
 
   // Wurde PrusaSlicer noch nie gestartet, fehlt der Einstellungsordner und die Abfrage schlägt fehl: Dann ist nichts eingerichtet.
   let modelle = [];

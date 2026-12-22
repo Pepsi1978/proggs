@@ -1,5 +1,6 @@
 // Zugriff auf die PrusaSlicer-Installation: Programm finden, Profile abfragen, Einstellungen erzeugen, öffnen.
 import { execFile, spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -75,11 +76,31 @@ export function cli(argumente, { zeitlimit = 120000 } = {}) {
   });
 }
 
-/** Version der Installation, zum Beispiel „2.9.8“. */
-export async function version() {
-  const { stdout } = await cli(["--help"]);
-  const m = stdout.match(/PrusaSlicer-([\w.+-]+)/);
-  return m ? m[1] : "unbekannt";
+let fassungCache = null;
+/** Version der Installation, zum Beispiel „2.9.8“ (einmal je Prozess gelesen). */
+export function version() {
+  return (fassungCache ??= cli(["--help"]).then(
+    ({ stdout }) => stdout.match(/PrusaSlicer-([\w.+-]+)/)?.[1] || "unbekannt",
+    (e) => {
+      fassungCache = null;
+      throw e;
+    },
+  ));
+}
+
+/** Hauptfassung, mit der die Profilabfragen und Einstellungen dieses Skills arbeiten. */
+const HAUPTFASSUNG = 2;
+const haupt = (v) => parseInt(v, 10) || 0;
+
+/**
+ * Satz zum Stand der Installation. Ein Sprung auf 3.x wird ausdrücklich nicht empfohlen: PrusaSlicer 3 liefert Profile und
+ * Einstellungen über andere Befehle und als JSON. Unsere Druckdateien öffnet es richtig, erzeugen muss sie 2.9.x.
+ */
+export function fassungHinweis(fassung, neueste) {
+  if (haupt(fassung) > HAUPTFASSUNG) return `PrusaSlicer ${fassung} ist hier als einzige Fassung gefunden worden. Der CAD Skill liest Profile bisher nur aus 2.9.x: Bitte 2.9.x zusätzlich installieren (beide laufen nebeneinander).`;
+  if (!neueste || neueste === fassung) return "";
+  if (haupt(neueste) > HAUPTFASSUNG) return `PrusaSlicer ${neueste} ist erschienen. Nicht ersetzen, sondern ${fassung} behalten und die neue höchstens daneben installieren: Der CAD Skill liest Profile bisher nur aus 2.9.x, die Druckdateien öffnen beide.`;
+  return `PrusaSlicer ${fassung} ist nicht die neueste Fassung (${neueste}). Aktualisieren: ${process.platform === "darwin" ? "brew upgrade --cask prusaslicer" : process.platform === "win32" ? "winget upgrade Prusa3D.PrusaSlicer" : "neue Fassung von prusa3d.com"}`;
 }
 
 function tmpDatei(endung) {
@@ -110,6 +131,8 @@ async function abfrage(argumente) {
 
 /** Eingerichtete Druckermodelle mit ihren Düsenvarianten und Druckerprofilen. */
 export async function druckerModelle() {
+  const fassung = await version();
+  if (haupt(fassung) > HAUPTFASSUNG) throw new Error(fassungHinweis(fassung));
   const daten = await abfrage(["--query-printer-models"]);
   const modelle = Array.isArray(daten.printer_models) ? daten.printer_models : [];
   // PrusaSlicer liefert Düsen wie 0.4 als Zahl und nur HF0.4 als Text: einheitlich als Text führen.
@@ -120,6 +143,23 @@ export async function druckerModelle() {
 export async function profileFuer(druckerprofil) {
   const daten = await abfrage(["--query-print-filament-profiles", "--printer-profile", druckerprofil]);
   return Array.isArray(daten.print_profiles) ? daten.print_profiles : [];
+}
+
+/** Wie profileFuer, zwischengespeichert, bis sich die Profile der Installation ändern. */
+export async function profileGemerkt(druckerprofil) {
+  let stempel = "";
+  try {
+    const s = fs.statSync(path.join(datenordner(), "vendor", "PrusaResearch.ini")), e = fs.statSync(path.join(datenordner(), "PrusaSlicer.ini"));
+    stempel = `${s.mtimeMs}-${s.size}-${e.mtimeMs}`; // PrusaSlicer.ini: dort steht, welche Filamente eingerichtet sind
+  } catch {}
+  const kennung = crypto.createHash("sha1").update(`${datenordner()}|${druckerprofil}|${stempel}`).digest("hex").slice(0, 16);
+  const datei = path.join(MERKORDNER, "cache", `${kennung}.json`);
+  let profile = jsonLesen(datei);
+  if (!profile?.length) {
+    profile = await profileFuer(druckerprofil);
+    jsonSchreiben(datei, profile);
+  }
+  return profile;
 }
 
 /** Liest eine PrusaSlicer-Einstellungsdatei in eine Zuordnung Schlüssel → Wert. */
@@ -161,7 +201,12 @@ export async function einstellungenErzeugen({ drucker, druckprofil, material, ei
   fs.rmSync(path.dirname(datei), { recursive: true, force: true });
   const vorhanden = iniLesen(text);
   const unbekannt = Object.keys(eigene).filter((k) => !vorhanden.has(k));
-  if (unbekannt.length) throw new Error(`Diese Einstellungen gibt es in PrusaSlicer nicht: ${unbekannt.join(", ")}`);
+  if (unbekannt.length) throw new Error(`Diese Einstellungen gibt es in PrusaSlicer nicht: ${unbekannt.join(", ")}. Suchen mit: node einstellungen.mjs --suche <Wort>`);
+  if (Object.keys(eigene).length) {
+    const { kunde, wertePruefen } = await import("./kunde.mjs");
+    const falsch = wertePruefen(eigene, vorhanden, await kunde().catch(() => ({})));
+    if (falsch.length) throw new Error(`Diese Werte nimmt PrusaSlicer nicht an: ${falsch.join("; ")}`);
+  }
   const zeilen = text.split(/\r?\n/);
   for (const [k, v] of Object.entries(eigene)) {
     // PrusaSlicer kennt nur 1 und 0; „true“ würde es stillschweigend als 0 lesen.
@@ -337,7 +382,8 @@ export function oeffnen(datei) {
       execFile("open", ["-a", app, datei], (e, _o, err) => (e ? fehler(new Error(String(err || e.message).trim())) : ok()));
     } else {
       try {
-        const kind = spawn(oberflaechePfad(), [datei], { detached: true, stdio: "ignore" });
+        // --single-instance: Jede Übergabe geht ins offene Fenster, statt jedes Mal ein weiteres PrusaSlicer zu starten.
+        const kind = spawn(oberflaechePfad(), ["--single-instance", datei], { detached: true, stdio: "ignore" });
         kind.on("error", (e) => fehler(e));
         kind.unref();
         setTimeout(ok, 300);
@@ -357,8 +403,10 @@ export function jsonLesen(datei, ersatz = null) {
   }
 }
 
-/** Schreibt eine JSON-Datei gut lesbar. */
+/** Schreibt eine JSON-Datei gut lesbar, erst daneben und dann umbenannt: Niemand liest je eine halbe Datei. */
 export function jsonSchreiben(datei, daten) {
   fs.mkdirSync(path.dirname(datei), { recursive: true });
-  fs.writeFileSync(datei, `${JSON.stringify(daten, null, 2)}\n`);
+  const neu = `${datei}.${process.pid}.tmp`;
+  fs.writeFileSync(neu, `${JSON.stringify(daten, null, 2)}\n`);
+  fs.renameSync(neu, datei);
 }

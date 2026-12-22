@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import Module from "./vendor/manifold.js";
-import { dateienLaden, eingabenFuer, istAbgeleitet, linienVon, modellBauen, werteBerechnen, zahlLesen, zahlText, zusammenfuehren } from "./kern.js";
+import { anzeigeNetz, dateienLaden, eingabenFuer, istAbgeleitet, linienVon, modellBauen, schildPlatz, ueberhaenge, werteBerechnen, zahlLesen, zahlText, zusammenfuehren } from "./kern.js";
 
 const $ = (id) => document.getElementById(id);
 const neu = (tag, klasse, text) => {
@@ -23,9 +23,11 @@ const z = {
   geloest: new Set(),
   namen: {}, // Buchstabe → Name des Maßes zum Zeitpunkt der Eingabe
   zeiten: {}, // Buchstabe → Zeitpunkt der letzten Eingabe (Millisekunden); der neuere Stand gewinnt beim Abgleich
+  verlauf: [], // frühere Stände der Eingaben für „Rückgängig“
   vomHandy: [], // Buchstaben, die beim letzten Abgleich aus Jarvis übernommen wurden
   werte: {},
   netz: null,
+  ueber: null,
   fehler: [],
   ersteAnsicht: true,
   bestaetigt: false,
@@ -35,15 +37,11 @@ const z = {
   aktiv: null,
 };
 
-const FARBE = { mass: 0x1565c0, aktiv: 0xd32f2f, koerper: 0xfa6831, kante: 0x5a2410 };
 const NAMEN = {
   fill_density: "Füllung",
   fill_pattern: "Füllmuster",
-  perimeters: "Wände",
   layer_height: "Schichthöhe",
-  support_material: "Stützen",
-  support_material_auto: "Stützen automatisch",
-  brim_width: "Rand (Brim)",
+  brim_type: "Rand, Art",
   top_solid_layers: "Deckschichten",
   bottom_solid_layers: "Bodenschichten",
   ironing: "Bügeln",
@@ -51,262 +49,347 @@ const NAMEN = {
   elefant_foot_compensation: "Elefantenfuß-Ausgleich",
   xy_size_compensation: "XY-Ausgleich",
 };
+/** Diese Werte stehen schon als Auswahl oder in eigenen Zeilen. */
+const SCHON_GEZEIGT = new Set(["support_material", "support_material_auto", "support_material_buildplate_only", "brim_width", "brim_type", "fill_density", "fill_pattern"]);
 
 // ------------------------------------------------------------------------------------------------
-// 3D-Ansicht
+// 3D-Ansicht: Parallelprojektion wie in CAD-Programmen, damit Längen in jeder Ansicht unverzerrt sind.
+// Gezeichnet wird nur, wenn sich etwas ändert.
 // ------------------------------------------------------------------------------------------------
 const buehne = $("buehne");
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-buehne.appendChild(renderer.domElement);
+renderer.localClippingEnabled = true;
+buehne.prepend(renderer.domElement);
 const szene = new THREE.Scene();
-const kamera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
+const kamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1000, 5000);
 kamera.up.set(0, 0, 1);
 const steuerung = new OrbitControls(kamera, renderer.domElement);
-steuerung.enableDamping = true;
-steuerung.dampingFactor = 0.12;
-const himmel = new THREE.HemisphereLight(0xffffff, 0x8a8478, 1.2);
-himmel.position.set(0, 0, 1);
-szene.add(himmel);
-const licht1 = new THREE.DirectionalLight(0xffffff, 1.7);
-licht1.position.set(1, -1.3, 2);
-const licht2 = new THREE.DirectionalLight(0xffffff, 0.6);
-licht2.position.set(-1.2, 1, 0.6);
-szene.add(licht1, licht2);
+steuerung.addEventListener("change", zeichnen);
+steuerung.addEventListener("start", () => {
+  flug = null;
+  for (const k of document.querySelectorAll("#ansichtsknoepfe button")) k.classList.remove("an");
+  $("bedienung").hidden = true;
+});
+szene.add(new THREE.HemisphereLight(0xffffff, 0x9aa3b2, 1.5));
+// Das Licht wandert mit der Kamera: So ist jede Seite gleich gut zu sehen, auch hinten und unten.
+const licht = new THREE.DirectionalLight(0xffffff, 1.9);
+szene.add(licht, licht.target);
 const modellGruppe = new THREE.Group();
-const linienGruppe = new THREE.Group();
 const bettGruppe = new THREE.Group();
+const linienGruppe = new THREE.Group();
 szene.add(bettGruppe, modellGruppe, linienGruppe);
-const massObjekte = new Map(); // Buchstabe → { material, schild, id }
-const schilder = [];
+const schnitt = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+/** Je Maßlinie: id, Endpunkte a und b der (weggeschobenen) Linie, von und nach am Körper, Schild. */
+let massLinien = [];
+let halb = 50; // halbe Bildhöhe in mm bei Zoom 1
+
+let gezeichnet = 0;
+function zeichnen() {
+  if (gezeichnet) return;
+  gezeichnet = requestAnimationFrame(() => {
+    gezeichnet = 0;
+    if (flug) fliegen();
+    const r = new THREE.Vector3().subVectors(kamera.position, steuerung.target).normalize();
+    const oben = new THREE.Vector3(0, 1, 0).applyQuaternion(kamera.quaternion), rechts = new THREE.Vector3(1, 0, 0).applyQuaternion(kamera.quaternion);
+    licht.position.copy(steuerung.target).addScaledVector(r, 1).addScaledVector(oben, 0.55).addScaledVector(rechts, 0.35);
+    licht.target.position.copy(steuerung.target);
+    renderer.render(szene, kamera);
+    schilderStellen();
+    if (flug) zeichnen();
+  });
+}
 
 function groesseAnpassen() {
   const b = buehne.clientWidth, h = buehne.clientHeight;
   if (!b || !h) return;
   renderer.setSize(b, h, false);
-  kamera.aspect = b / h;
+  kamera.left = (-halb * b) / h;
+  kamera.right = (halb * b) / h;
+  kamera.top = halb;
+  kamera.bottom = -halb;
   kamera.updateProjectionMatrix();
+  zeichnen();
 }
 new ResizeObserver(groesseAnpassen).observe(buehne);
-(function schleife() {
-  steuerung.update();
-  renderer.render(szene, kamera);
-  requestAnimationFrame(schleife);
-})();
 
 function leeren(gruppe) {
   for (const kind of [...gruppe.children]) {
     gruppe.remove(kind);
-    kind.traverse?.((o) => {
-      o.geometry?.dispose?.();
-      if (o.material && !o.material.userData?.behalten) o.material.dispose?.();
-    });
+    kind.geometry?.dispose();
+    for (const m of [kind.material].flat()) m?.dispose();
   }
 }
 
-const schildTexturen = new Map();
-function schildTextur(text, farbe) {
-  const schluessel = `${text}:${farbe}`;
-  if (schildTexturen.has(schluessel)) return schildTexturen.get(schluessel);
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const g = c.getContext("2d");
-  g.fillStyle = "#ffffff";
-  g.beginPath();
-  g.arc(64, 64, 62, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = `#${farbe.toString(16).padStart(6, "0")}`;
-  g.beginPath();
-  g.arc(64, 64, 55, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = "#ffffff";
-  g.font = `bold ${text.length > 1 ? 58 : 76}px -apple-system, "Segoe UI", Arial, sans-serif`;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(text, 64, 69);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  schildTexturen.set(schluessel, t);
-  return t;
-}
-
-const Y = new THREE.Vector3(0, 1, 0);
-function stab(a, b, r, material) {
-  const d = new THREE.Vector3().subVectors(b, a);
-  const lang = d.length();
-  if (lang < 1e-6) return null;
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, lang, 10), material);
-  m.position.copy(a).addScaledVector(d, 0.5);
-  m.quaternion.setFromUnitVectors(Y, d.normalize());
-  m.renderOrder = 5;
-  return m;
-}
-function spitze(ort, richtung, r, material) {
-  const hoch = r * 9;
-  const m = new THREE.Mesh(new THREE.ConeGeometry(r * 2.8, hoch, 14), material);
-  m.position.copy(ort).addScaledVector(richtung, -hoch / 2);
-  m.quaternion.setFromUnitVectors(Y, richtung);
-  m.renderOrder = 5;
-  return m;
-}
+const FARBE = { koerper: [0.52, 0.69, 0.87], ueberhang: [0.9, 0.27, 0.22] };
 
 function szeneAktualisieren() {
   leeren(modellGruppe);
-  leeren(linienGruppe);
   leeren(bettGruppe);
-  massObjekte.clear();
-  schilder.length = 0;
   const n = z.netz;
-  if (!n) return;
+  if (!n) return zeichnen();
+  z.ueber = ueberhaenge(n);
+  const stuetzenAn = z.stand?.druck && z.stand.druck.stuetzen !== "aus";
+  $("ueberhangWahl").hidden = !z.ueber.kritisch.length || stuetzenAn;
+  const rot = !$("ueberhangWahl").hidden && $("ueberhangZeigen").checked;
 
-  const roh = new THREE.BufferGeometry();
-  roh.setAttribute("position", new THREE.BufferAttribute(n.positionen, 3));
-  roh.setIndex(new THREE.BufferAttribute(n.dreiecke, 1));
-  const geo = roh.toNonIndexed();
-  roh.dispose();
-  geo.computeVertexNormals();
-  modellGruppe.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: FARBE.koerper, roughness: 0.78, metalness: 0, flatShading: true })));
-  modellGruppe.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 28), new THREE.LineBasicMaterial({ color: FARBE.kante })));
-
-  // Druckbett als Raster unter dem Modell (10-mm-Kästchen), damit die Größe sofort einzuschätzen ist.
-  const bett = z.stand?.bett || { x: 250, y: 220 };
-  const cx = (n.min[0] + n.max[0]) / 2, cy = (n.min[1] + n.max[1]) / 2, z0 = n.min[2];
-  const p = [];
-  for (let x = -bett.x / 2; x <= bett.x / 2 + 1e-6; x += 10) p.push(cx + x, cy - bett.y / 2, z0, cx + x, cy + bett.y / 2, z0);
-  for (let y = -bett.y / 2; y <= bett.y / 2 + 1e-6; y += 10) p.push(cx - bett.x / 2, cy + y, z0, cx + bett.x / 2, cy + y, z0);
-  const raster = new THREE.BufferGeometry();
-  raster.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
-  bettGruppe.add(new THREE.LineSegments(raster, new THREE.LineBasicMaterial({ color: 0x8a8478, transparent: true, opacity: 0.28 })));
-
-  // Maßlinien mit Buchstaben.
-  const diag = Math.hypot(...n.groesse) || 1;
-  const r = Math.max(0.05, diag * 0.0032);
-  const alleLinien = linienVon(z.modul, z.werte, n);
-  // Bei vielen Maßen zeigt die Ansicht von sich aus nur die Linien der gewählten Gruppe oder des gewählten Maßes.
-  if (!z.linienArtGewaehlt) $("linienArt").value = alleLinien.length > 14 ? (z.modul.masse.some((m) => m.gruppe) ? "gruppe" : "einzeln") : "alle";
-  for (const l of alleLinien) {
-    const material = new THREE.MeshBasicMaterial({ color: FARBE.mass, depthTest: false, transparent: true });
-    const von = new THREE.Vector3(...l.von), nach = new THREE.Vector3(...l.nach);
-    const v = new THREE.Vector3(...(l.versatz || [0, 0, 0]));
-    const a = von.clone().add(v), b = nach.clone().add(v);
-    const teile = [stab(a, b, r, material)];
-    if (v.lengthSq() > 1e-9) {
-      const ueber = v.clone().normalize().multiplyScalar(r * 5);
-      teile.push(stab(von, a.clone().add(ueber), r * 0.45, material), stab(nach, b.clone().add(ueber), r * 0.45, material));
-    }
-    const richtung = new THREE.Vector3().subVectors(b, a);
-    if (richtung.length() > r * 24) {
-      richtung.normalize();
-      teile.push(spitze(b, richtung, r, material), spitze(a, richtung.clone().negate(), r, material));
-    } else {
-      for (const ort of [a, b]) {
-        const kugel = new THREE.Mesh(new THREE.SphereGeometry(r * 2.2, 12, 8), material);
-        kugel.position.copy(ort);
-        kugel.renderOrder = 5;
-        teile.push(kugel);
-      }
-    }
-    const staebe = new THREE.Group();
-    for (const t of teile) if (t) staebe.add(t);
-    linienGruppe.add(staebe);
-    const schild = new THREE.Sprite(new THREE.SpriteMaterial({ map: schildTextur(l.id, FARBE.mass), depthTest: false, sizeAttenuation: false, transparent: true }));
-    schild.material.userData.behalten = false;
-    schild.position.copy(a).add(b).multiplyScalar(0.5);
-    schild.scale.setScalar(0.062);
-    schild.renderOrder = 10;
-    schild.userData.id = l.id;
-    linienGruppe.add(schild);
-    schilder.push(schild);
-    const liste = massObjekte.get(l.id) || [];
-    liste.push({ material, schild, staebe });
-    massObjekte.set(l.id, liste);
+  const { punkte, normalen, kanten } = anzeigeNetz(n);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(punkte, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(normalen, 3));
+  const farben = new Float32Array(punkte.length);
+  for (let i = 0; i < farben.length; i += 3) farben.set(rot && z.ueber.zeichen[(i / 9) | 0] ? FARBE.ueberhang : FARBE.koerper, i);
+  geo.setAttribute("color", new THREE.BufferAttribute(farben, 3));
+  const ebenen = schnittStellen();
+  modellGruppe.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, clippingPlanes: ebenen, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+  // Innenseiten in einer ruhigen Farbe: Beim Schnitt wirkt das Teil dadurch gefüllt.
+  if (ebenen.length) modellGruppe.add(new THREE.Mesh(geo.clone(), new THREE.MeshBasicMaterial({ color: 0xf0a35e, side: THREE.BackSide, clippingPlanes: ebenen })));
+  if (kanten.length) {
+    const k = new THREE.BufferGeometry();
+    k.setAttribute("position", new THREE.BufferAttribute(kanten, 3));
+    modellGruppe.add(new THREE.LineSegments(k, new THREE.LineBasicMaterial({ color: 0x1e2c42, clippingPlanes: ebenen })));
   }
-  hervorheben(z.aktiv);
+
+  // Druckbett als Raster unter dem Modell (10-mm-Kästchen, Rand kräftiger), damit die Größe sofort einzuschätzen ist.
+  const bett = z.stand?.bett || { x: 250, y: 220 };
+  const cx = (n.min[0] + n.max[0]) / 2, cy = (n.min[1] + n.max[1]) / 2, z0 = n.min[2] - 0.02;
+  const raster = (p, deckkraft) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    bettGruppe.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x808898, transparent: true, opacity: deckkraft })));
+  };
+  const p = [], bx = bett.x / 2, by = bett.y / 2;
+  for (let x = -bx; x <= bx + 1e-6; x += 10) p.push(cx + x, cy - by, z0, cx + x, cy + by, z0);
+  for (let y = -by; y <= by + 1e-6; y += 10) p.push(cx - bx, cy + y, z0, cx + bx, cy + y, z0);
+  raster(p, 0.22);
+  raster([cx - bx, cy - by, z0, cx + bx, cy - by, z0, cx + bx, cy - by, z0, cx + bx, cy + by, z0, cx + bx, cy + by, z0, cx - bx, cy + by, z0, cx - bx, cy + by, z0, cx - bx, cy - by, z0], 0.8);
+
+  linienBauen();
   if (z.ersteAnsicht) {
     z.ersteAnsicht = false;
-    groesseAnpassen();
-    blick("schraeg");
+    blick("schraeg", true);
+  }
+  zeichnen();
+}
+
+/** Schnittebene nach Auswahl und Regler; leer, wenn kein Schnitt gewählt ist. */
+function schnittStellen() {
+  const achse = $("schnittAchse").value, n = z.netz;
+  $("schnittLage").hidden = achse === "";
+  if (achse === "" || !n) return [];
+  const k = Number(achse), t = Number($("schnittLage").value) / 1000;
+  // „von vorn“ schneidet bei kleinen Y-Werten weg, die beiden anderen bei großen X- bzw. Z-Werten.
+  const seite = k === 1 ? 1 : -1, lage = seite > 0 ? n.min[k] + t * n.groesse[k] : n.max[k] - t * n.groesse[k];
+  schnitt.normal.set(0, 0, 0).setComponent(k, seite);
+  schnitt.constant = -seite * lage;
+  return [schnitt];
+}
+
+/** Art eines Maßes für Farbe und Text: gemessen, geschaetzt oder berechnet. */
+function massArt(m, a = aktiv()) {
+  if (istAbgeleitet(m)) return a.geloest.has(m.id) ? "gemessen" : "berechnet";
+  return a.gemessen.has(m.id) ? "gemessen" : "geschaetzt";
+}
+
+function linienBauen() {
+  const alle = linienVon(z.modul, z.werte, z.netz);
+  // Bei vielen Maßen zeigt die Ansicht von sich aus nur die Linien der gewählten Gruppe oder des gewählten Maßes.
+  if (!z.linienArtGewaehlt) $("linienArt").value = alle.length > 14 ? (z.modul.masse.some((m) => m.gruppe) ? "gruppe" : "einzeln") : "alle";
+  $("schilder").textContent = "";
+  massLinien = [];
+  for (const l of alle) {
+    const m = z.modul.masse.find((x) => x.id === l.id);
+    if (!m) continue;
+    const v = new THREE.Vector3(...(l.versatz || [0, 0, 0]));
+    const von = new THREE.Vector3(...l.von), nach = new THREE.Vector3(...l.nach);
+    const schild = neu("button", "schild");
+    schild.type = "button";
+    schild.tabIndex = -1; // mit der Tastatur geht es über die Felder
+    schild.dataset.id = l.id;
+    schild.title = m.name;
+    schild.append(neu("b", null, l.id), neu("span"));
+    schild.addEventListener("click", () => feldZeigen(l.id));
+    schild.addEventListener("pointerenter", () => hervorheben(l.id));
+    schild.addEventListener("pointerleave", () => hervorheben(fokusId()));
+    $("schilder").append(schild);
+    massLinien.push({ id: l.id, m, von, nach, a: von.clone().add(v), b: nach.clone().add(v), schild });
+  }
+  schilderBeschriften();
+}
+
+/** Zahlen und Farben der Schilder nachführen; bei sehr vielen Maßen steht die Zahl nur am gewählten. */
+function schilderBeschriften() {
+  const a = aktiv(), viele = massLinien.length > 24;
+  for (const l of massLinien) {
+    l.art = massArt(l.m, a);
+    l.schild.className = `schild ${l.art}${l.id === z.aktiv ? " aktiv" : ""}`;
+    l.schild.lastChild.textContent = viele && l.id !== z.aktiv ? "" : ` ${/durchmesser|ø/i.test(l.m.name) ? "Ø " : ""}${zahlText(z.werte[l.id])}`;
+    l.groesse = null;
   }
 }
 
-function blick(art) {
-  const n = z.netz;
-  if (!n) return;
-  const box = new THREE.Box3(new THREE.Vector3(...n.min), new THREE.Vector3(...n.max));
-  for (const s of schilder) box.expandByPoint(s.position);
-  const mitte = box.getCenter(new THREE.Vector3());
-  const radius = box.getSize(new THREE.Vector3()).length() / 2 || 10;
-  const hochkant = kamera.aspect < 1 ? 1 / kamera.aspect : 1;
-  const abstand = (radius / Math.sin(THREE.MathUtils.degToRad(kamera.fov / 2))) * 1.08 * hochkant;
-  const richtung = { schraeg: [1, -1.15, 0.85], vorne: [0, -1, 0.0001], oben: [0, -0.0001, 1], rechts: [1, 0, 0.0001] }[art] || [1, -1.15, 0.85];
-  kamera.position.copy(mitte).addScaledVector(new THREE.Vector3(...richtung).normalize(), abstand);
-  kamera.near = abstand / 200;
-  kamera.far = abstand * 30;
-  kamera.updateProjectionMatrix();
-  steuerung.target.copy(mitte);
-  steuerung.update();
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/** Maßlinien und Schilder in Bildpunkten: immer gleich dick, nie übereinander, Schilder innerhalb des Bilds. */
+const flaeche2d = document.createElement("canvas");
+flaeche2d.id = "linien";
+buehne.insertBefore(flaeche2d, $("schilder"));
+function schilderStellen() {
+  const b = buehne.clientWidth, h = buehne.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (flaeche2d.width !== Math.round(b * dpr) || flaeche2d.height !== Math.round(h * dpr)) {
+    flaeche2d.width = Math.round(b * dpr);
+    flaeche2d.height = Math.round(h * dpr);
+  }
+  const g = flaeche2d.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, b, h);
+  const bild = (p) => {
+    const q = p.clone().project(kamera);
+    return [((q.x + 1) / 2) * b, ((1 - q.y) / 2) * h];
+  };
+  const art = $("linienArt").value, gruppeVon = (id) => z.modul?.masse.find((m) => m.id === id)?.gruppe || "";
+  const farben = { gemessen: css("--gut"), geschaetzt: css("--geschaetzt"), berechnet: css("--mass"), aktiv: css("--aktiv") };
+  const belegt = [], rahmen = [6, 6, b - 6, h - 6];
+  const sichtbar = [];
+  for (const l of massLinien) {
+    const an = l.id === z.aktiv;
+    // stufe 2 = voll, 1 = blass (damit das Modell nie ohne Buchstaben dasteht), 0 = weg
+    let stufe = art === "aus" ? 0 : 2;
+    if (art === "einzeln") stufe = z.aktiv ? (an ? 2 : 0) : 1;
+    else if (art === "gruppe") stufe = z.aktiv ? (gruppeVon(l.id) === gruppeVon(z.aktiv) ? 2 : 0) : 1;
+    const pa = bild(l.a), pb = bild(l.b);
+    // Von der Stirnseite gesehen ist die Linie nur ein Punkt: Dort sagt sie nichts und verdeckt nur.
+    if (!an && Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) < 3) stufe = 0;
+    l.schild.hidden = !stufe;
+    if (stufe) sichtbar.push({ l, an, stufe, pa, pb });
+  }
+  // Das gewählte Maß bekommt zuerst seinen Platz und liegt obenauf.
+  for (const { l, an, stufe, pa, pb } of sichtbar.sort((x, y) => y.an - x.an)) {
+    const farbe = an ? farben.aktiv : farben[l.art];
+    g.globalAlpha = stufe === 1 ? 0.35 : 1;
+    g.strokeStyle = farbe;
+    g.lineWidth = 1;
+    g.setLineDash([3, 3]);
+    for (const [p, q] of [[l.von, pa], [l.nach, pb]]) {
+      const s = bild(p);
+      g.beginPath();
+      g.moveTo(...s);
+      g.lineTo(...q);
+      g.stroke();
+    }
+    g.setLineDash([]);
+    g.lineWidth = an ? 3.5 : 2;
+    g.beginPath();
+    g.moveTo(...pa);
+    g.lineTo(...pb);
+    g.stroke();
+    const lang = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) || 1, ux = (pb[0] - pa[0]) / lang, uy = (pb[1] - pa[1]) / lang;
+    g.fillStyle = farbe;
+    for (const [p, r] of [[pa, 1], [pb, -1]]) {
+      g.beginPath();
+      if (lang > 26) {
+        g.moveTo(...p);
+        g.lineTo(p[0] + r * ux * 9 - uy * 3.5, p[1] + r * uy * 9 + ux * 3.5);
+        g.lineTo(p[0] + r * ux * 9 + uy * 3.5, p[1] + r * uy * 9 - ux * 3.5);
+      } else g.arc(p[0], p[1], 3, 0, 7);
+      g.fill();
+    }
+    l.groesse ??= [l.schild.offsetWidth, l.schild.offsetHeight];
+    const ort = schildPlatz(pa, pb, l.groesse[0], l.groesse[1], belegt, rahmen);
+    belegt.push(ort);
+    l.schild.style.transform = `translate(${Math.round(ort.x)}px, ${Math.round(ort.y)}px)`;
+    l.schild.style.opacity = stufe === 1 ? 0.75 : 1;
+    l.schild.style.zIndex = an ? 2 : 1;
+  }
+  g.globalAlpha = 1;
 }
 
+const RICHTUNG = { schraeg: [1, -1.15, 0.85], vorne: [0, -1, 0], hinten: [0, 1, 0], links: [-1, 0, 0], rechts: [1, 0, 0], oben: [0, -0.0001, 1], unten: [0, -0.0001, -1] };
+let flug = null; // laufender Schwenk zu einer Ansicht
+
+/** Schwenkt in eine Ansicht und passt Modell und Maßlinien formatfüllend ein. */
+function blick(art, sofort = false) {
+  const n = z.netz;
+  if (!n) return;
+  for (const k of document.querySelectorAll("#ansichtsknoepfe button")) k.classList.toggle("an", k.dataset.blick === art);
+  const richtung = new THREE.Vector3(...RICHTUNG[art]).normalize();
+  const ecken = [];
+  for (const x of [n.min[0], n.max[0]]) for (const y of [n.min[1], n.max[1]]) for (const w of [n.min[2], n.max[2]]) ecken.push(new THREE.Vector3(x, y, w));
+  if ($("linienArt").value !== "aus") for (const l of massLinien) ecken.push(l.a, l.b);
+  const blickAuf = new THREE.Matrix4().lookAt(richtung, new THREE.Vector3(), kamera.up), kehr = blickAuf.clone().invert();
+  const box = new THREE.Box3().setFromPoints(ecken.map((e) => e.clone().applyMatrix4(kehr)));
+  const mitte = box.getCenter(new THREE.Vector3()).applyMatrix4(blickAuf), g = box.getSize(new THREE.Vector3());
+  const seiten = buehne.clientWidth / Math.max(1, buehne.clientHeight);
+  const weite = Math.hypot(...n.groesse) * 3 + 100;
+  const ziel = { mitte, ort: mitte.clone().addScaledVector(richtung, weite), halb: Math.max(g.y / 2, g.x / 2 / seiten, 2) * 1.22 };
+  kamera.near = -weite * 2;
+  kamera.far = weite * 4;
+  if (sofort || matchMedia("(prefers-reduced-motion: reduce)").matches) blickSetzen(ziel, 1, ziel);
+  else {
+    flug = { ziel, start: { mitte: steuerung.target.clone(), ort: kamera.position.clone(), halb: halb / kamera.zoom }, zeit: performance.now() };
+    zeichnen();
+  }
+}
+function blickSetzen(ziel, t, start) {
+  kamera.zoom = 1;
+  halb = start.halb + (ziel.halb - start.halb) * t;
+  steuerung.target.lerpVectors(start.mitte, ziel.mitte, t);
+  // Auf einer Kugel um das Modell schwenken, nicht hindurch.
+  const a = start.ort.clone().sub(start.mitte), b = ziel.ort.clone().sub(ziel.mitte);
+  const r = new THREE.Vector3().lerpVectors(a.clone().normalize(), b.clone().normalize(), t);
+  if (r.lengthSq() < 0.01) r.set(0.3, -0.3, 1).normalize();
+  kamera.position.copy(steuerung.target).addScaledVector(r.normalize(), a.length() + (b.length() - a.length()) * t);
+  groesseAnpassen();
+  steuerung.update();
+}
+function fliegen() {
+  const t = Math.min(1, (performance.now() - flug.zeit) / 260), { ziel, start } = flug;
+  if (t >= 1) flug = null;
+  blickSetzen(ziel, t * t * (3 - 2 * t), start);
+}
+
+const fokusId = () => document.activeElement?.closest?.(".zeile")?.dataset.id || null;
+
 function hervorheben(id) {
-  z.aktiv = id;
-  // Sichtbarkeit je nach gewählter Art: 2 = voll, 1 = blass (damit das Modell nie ohne Buchstaben dasteht), 0 = weg.
-  const art = $("linienArt").value;
-  linienGruppe.visible = art !== "aus";
-  const gruppeVon = (b) => z.modul?.masse.find((m) => m.id === b)?.gruppe || "";
-  const aktiveGruppe = id ? gruppeVon(id) : null;
-  for (const [buchstabe, liste] of massObjekte) {
-    const an = buchstabe === id;
-    let stufe = 2;
-    if (art === "einzeln") stufe = id ? (an ? 2 : 0) : 1;
-    else if (art === "gruppe") stufe = id ? (gruppeVon(buchstabe) === aktiveGruppe ? 2 : 0) : 1;
-    for (const { material, schild, staebe } of liste) {
-      material.color.setHex(an ? FARBE.aktiv : FARBE.mass);
-      material.opacity = stufe === 1 ? 0.3 : 1;
-      staebe.visible = stufe > 0;
-      schild.visible = stufe > 0;
-      schild.material.opacity = stufe === 1 ? 0.7 : 1;
-      schild.material.map = schildTextur(buchstabe, an ? FARBE.aktiv : FARBE.mass);
-      schild.scale.setScalar(an ? 0.08 : stufe === 1 ? 0.046 : 0.062);
-      schild.renderOrder = an ? 11 : 10;
-    }
+  if (id !== z.aktiv) {
+    z.aktiv = id;
+    schilderBeschriften();
+    zeichnen();
   }
   for (const zeile of document.querySelectorAll(".zeile")) zeile.classList.toggle("aktiv", zeile.dataset.id === id);
 }
 
-// Klick auf einen Buchstaben am Modell springt ins zugehörige Feld.
-const strahl = new THREE.Raycaster();
-let gedrueckt = null;
-renderer.domElement.addEventListener("pointerdown", (e) => (gedrueckt = [e.clientX, e.clientY]));
-renderer.domElement.addEventListener("pointerup", (e) => {
-  if (!gedrueckt || Math.hypot(e.clientX - gedrueckt[0], e.clientY - gedrueckt[1]) > 6 || !linienGruppe.visible) return;
-  const r = renderer.domElement.getBoundingClientRect();
-  strahl.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), kamera);
-  const treffer = strahl.intersectObjects(schilder.filter((s) => s.visible), false)[0];
-  if (!treffer) return;
-  const feld = document.querySelector(`.zeile[data-id="${treffer.object.userData.id}"] input`);
-  if (feld) {
-    // Das Feld kann in einer zugeklappten Gruppe liegen oder durch „nur offene“ ausgeblendet sein.
-    const gruppe = feld.closest("details");
-    if (gruppe) gruppe.open = true;
-    if (feld.closest(".zeile").offsetParent === null) {
-      $("nurOffene").checked = false;
-      $("masse").classList.remove("nur-offene");
-    }
-    // Ein berechnetes Maß, auf dessen Buchstaben Frank am Modell klickt, wird zum Nachsehen eingeblendet.
-    if (feld.closest(".zeile").offsetParent === null) {
-      $("masse").classList.add("berechnete");
-      uebersichtAktualisieren();
-    }
-    feld.scrollIntoView({ block: "center", behavior: "smooth" });
-    feld.focus({ preventScroll: true });
-    feld.select?.();
+/** Klick auf ein Schild am Modell springt ins zugehörige Feld. */
+function feldZeigen(id) {
+  const feld = document.querySelector(`.zeile[data-id="${id}"] input`);
+  if (!feld) return;
+  // Das Feld kann in einer zugeklappten Gruppe liegen oder durch „nur offene“ ausgeblendet sein.
+  const gruppe = feld.closest("details");
+  if (gruppe) gruppe.open = true;
+  if (feld.closest(".zeile").offsetParent === null) {
+    $("nurOffene").checked = false;
+    $("masse").classList.remove("nur-offene");
   }
-});
+  // Ein berechnetes Maß, das Frank am Modell anklickt, wird zum Nachsehen eingeblendet.
+  if (feld.closest(".zeile").offsetParent === null) {
+    $("masse").classList.add("berechnete");
+    uebersichtAktualisieren();
+  }
+  feld.scrollIntoView({ block: "center", behavior: "smooth" });
+  feld.focus({ preventScroll: true });
+  feld.select();
+}
 for (const knopf of document.querySelectorAll("#ansichtsknoepfe button")) knopf.addEventListener("click", () => blick(knopf.dataset.blick));
 $("linienArt").addEventListener("change", () => {
   z.linienArtGewaehlt = true;
-  hervorheben(z.aktiv);
+  zeichnen();
 });
+$("schnittAchse").addEventListener("change", () => szeneAktualisieren());
+$("schnittLage").addEventListener("input", () => {
+  schnittStellen();
+  zeichnen();
+});
+$("ueberhangZeigen").addEventListener("change", () => szeneAktualisieren());
 $("berechneteZeigen").addEventListener("click", () => {
   $("masse").classList.toggle("berechnete");
   uebersichtAktualisieren();
@@ -329,11 +412,9 @@ function formularBauen() {
   const zuMessen = masse.filter((m) => !istAbgeleitet(m)).length;
   const berechnet = masse.length - zuMessen;
   $("massErklaerung").textContent =
-    berechnet > 0
-      ? `Nur ${zuMessen} ${zuMessen === 1 ? "Maß" : "Maße"} selbst messen. ${berechnet} ${berechnet === 1 ? "weiteres ergibt" : "weitere ergeben"} sich daraus (Symmetrie, Rechnung, Fotos) und ${berechnet === 1 ? "wird" : "werden"} automatisch berechnet.`
-      : `${zuMessen} ${zuMessen === 1 ? "Maß" : "Maße"} messen und eintragen. Die Buchstaben stehen am Modell.`;
+    `${zuMessen === 1 ? "Ein Maß" : `${zuMessen} Maße`} nachmessen und eintragen, die Buchstaben stehen am Modell. Stimmt eine Schätzung, genügt „passt“. Rechnen geht auch: 80/2 oder 12,5+3.${berechnet ? ` ${berechnet === 1 ? "Ein weiteres Maß ergibt" : `${berechnet} weitere Maße ergeben`} sich daraus.` : ""}`;
   box.classList.toggle("viele", masse.length > 16);
-  $("uebersicht").hidden = masse.length <= 10;
+  $("offeneWahl").hidden = zuMessen <= 6;
   // Maße mit „gruppe“ stehen unter einer aufklappbaren Überschrift; ohne Gruppen bleibt es eine einfache Liste.
   const mitGruppen = masse.some((m) => m.gruppe);
   const kaesten = new Map();
@@ -361,27 +442,25 @@ function formularBauen() {
     if (m.hinweis) text.append(neu("span", "hinweis", m.hinweis));
     const art = neu("span", "art");
     text.append(art);
-    let loesen = null;
-    if (istAbgeleitet(m)) {
-      loesen = neu("button", "loesen");
-      loesen.type = "button";
-      loesen.addEventListener("click", () => {
-        const warFrei = aktiv().geloest.has(m.id);
-        if (warFrei) {
-          z.geloest.delete(m.id);
-          delete z.eingaben[m.id];
-          delete z.namen[m.id];
-        } else {
-          z.geloest.add(m.id);
-          z.eingaben[m.id] = Math.round(z.werte[m.id] * 100) / 100;
-          z.namen[m.id] = m.name;
-        }
+    // Ein Knopf je Zeile, je nach Zustand: Schätzung bestätigen, zurück zur Schätzung, selbst messen oder wieder berechnen.
+    const knopf = neu("button", "loesen");
+    knopf.type = "button";
+    knopf.addEventListener("click", () => {
+      const a = aktiv(), abgeleitet = istAbgeleitet(m), eigen = (abgeleitet ? a.geloest : a.gemessen).has(m.id);
+      merken();
+      if (eigen) {
+        z.geloest.delete(m.id);
+        z.gemessen.delete(m.id);
+        delete z.eingaben[m.id];
+        delete z.namen[m.id];
         z.zeiten[m.id] = Date.now();
         geaendert();
-        if (!warFrei) feld.focus();
-      });
-      text.append(loesen);
-    }
+      } else {
+        eintragen(m, Math.round(z.werte[m.id] * 100) / 100);
+        if (abgeleitet) feld.focus();
+      }
+    });
+    text.append(knopf);
     const feldBox = neu("div", "feld");
     const feld = neu("input");
     feld.type = "text";
@@ -392,18 +471,23 @@ function formularBauen() {
     zeile.append(text, feldBox);
     zielFuer(m).append(zeile);
 
+    let gemerkt = false; // ein „Rückgängig“-Schritt je Besuch im Feld, nicht je Tastendruck
+    const uebernehmen = (v) => {
+      if (!gemerkt) merken();
+      gemerkt = true;
+      eintragen(m, v);
+    };
     feld.addEventListener("input", () => {
       if (feld.readOnly) return;
       const v = zahlLesen(feld.value);
       feld.classList.toggle("ungueltig", !Number.isFinite(v));
-      if (!Number.isFinite(v)) return;
-      z.eingaben[m.id] = v;
-      z.gemessen.add(m.id);
-      z.namen[m.id] = m.name;
-      z.zeiten[m.id] = Date.now();
-      geaendert();
+      if (Number.isFinite(v)) uebernehmen(v);
     });
-    feld.addEventListener("focus", () => hervorheben(m.id));
+    feld.addEventListener("focus", () => {
+      gemerkt = false;
+      hervorheben(m.id);
+      feld.select();
+    });
     feld.addEventListener("blur", () => {
       if (!feld.readOnly && Number.isFinite(z.werte[m.id])) {
         feld.value = zahlText(z.werte[m.id]);
@@ -411,17 +495,61 @@ function formularBauen() {
       }
     });
     feld.addEventListener("keydown", (e) => {
+      if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !feld.readOnly && Number.isFinite(z.werte[m.id])) {
+        // Pfeiltasten: 0,1 mm, mit Umschalt 1 mm; bei Stückzahlen immer 1.
+        e.preventDefault();
+        const schritt = (e.shiftKey || /stück/i.test(m.einheit || "") ? 1 : 0.1) * (e.key === "ArrowUp" ? 1 : -1);
+        const v = Math.round((zahlLesen(feld.value) + schritt) * 100) / 100;
+        if (Number.isFinite(v) && v >= 0) {
+          feld.value = zahlText(v);
+          uebernehmen(v);
+        }
+        return;
+      }
       if (e.key !== "Enter") return;
-      const felder = [...document.querySelectorAll("#masse input:not([readonly])")];
-      felder[felder.indexOf(feld) + 1]?.focus();
+      const felder = [...document.querySelectorAll("#masse input:not([readonly])")].filter((f) => f.offsetParent);
+      const naechstes = felder[felder.indexOf(feld) + (e.shiftKey ? -1 : 1)];
+      if (naechstes) naechstes.focus();
+      else feld.blur();
     });
     zeile.addEventListener("pointerenter", () => hervorheben(m.id));
-    zeile.addEventListener("pointerleave", () => {
-      const fokus = document.activeElement?.closest?.(".zeile")?.dataset.id || null;
-      hervorheben(fokus);
-    });
+    zeile.addEventListener("pointerleave", () => hervorheben(fokusId()));
   }
 }
+
+/** Trägt einen Wert von Frank ein (gemessen, bestätigt oder ein gelöstes berechnetes Maß). */
+function eintragen(m, v) {
+  z.eingaben[m.id] = v;
+  (istAbgeleitet(m) ? z.geloest : z.gemessen).add(m.id);
+  z.namen[m.id] = m.name;
+  z.zeiten[m.id] = Date.now();
+  geaendert();
+}
+
+/** Merkt den jetzigen Stand für „Rückgängig“ (die letzten 50 Schritte). */
+function merken() {
+  z.verlauf.push({ eingaben: { ...z.eingaben }, gemessen: new Set(z.gemessen), geloest: new Set(z.geloest), namen: { ...z.namen } });
+  if (z.verlauf.length > 50) z.verlauf.shift();
+  $("rueckgaengig").disabled = false;
+}
+
+function rueckgaengig() {
+  const alt = z.verlauf.pop();
+  $("rueckgaengig").disabled = !z.verlauf.length;
+  if (!alt) return;
+  // Nur was sich wirklich ändert, bekommt einen neuen Zeitstempel: Eingaben, die inzwischen aus dem Handy kamen, bleiben sonst gültig.
+  for (const id of new Set([...Object.keys(alt.eingaben), ...Object.keys(z.eingaben)]))
+    if (alt.eingaben[id] !== z.eingaben[id] || alt.gemessen.has(id) !== z.gemessen.has(id) || alt.geloest.has(id) !== z.geloest.has(id)) z.zeiten[id] = Date.now();
+  Object.assign(z, alt);
+  document.activeElement?.blur?.();
+  geaendert();
+}
+$("rueckgaengig").addEventListener("click", rueckgaengig);
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z" || !z.verlauf.length) return;
+  e.preventDefault();
+  rueckgaengig();
+});
 
 function felderAktualisieren() {
   const a = aktiv();
@@ -441,18 +569,25 @@ function felderAktualisieren() {
       art.className = "art berechnet";
       art.textContent = `berechnet: ${m.grund}`;
       loesen.textContent = "selbst messen";
+      loesen.className = "loesen";
     } else {
       if (document.activeElement !== feld) feld.value = zahlText(z.werte[m.id]);
       if (frei) {
         art.className = "art gemessen";
         art.textContent = "selbst eingetragen";
         loesen.textContent = "wieder berechnen";
+        loesen.className = "loesen";
       } else if (a.gemessen.has(m.id)) {
         art.className = "art gemessen";
-        art.textContent = "gemessen";
+        art.textContent = "eingetragen";
+        loesen.textContent = "zurück zur Schätzung";
+        loesen.className = "loesen";
       } else {
         art.className = "art geschaetzt";
-        art.textContent = "geschätzt, bitte nachmessen";
+        art.textContent = "geschätzt";
+        loesen.textContent = "passt";
+        loesen.className = "loesen passt";
+        loesen.title = "Die Schätzung stimmt: als Maß übernehmen";
       }
     }
   }
@@ -464,7 +599,9 @@ function uebersichtAktualisieren() {
   const zeilen = [...document.querySelectorAll("#masse .zeile")];
   const zuMessen = zeilen.filter((e) => !e.classList.contains("abgeleitet"));
   const fertig = zuMessen.filter((e) => e.classList.contains("erledigt")).length;
-  $("fortschritt").textContent = `${fertig} von ${zuMessen.length} eingetragen${zeilen.length > zuMessen.length ? ` · ${zeilen.length - zuMessen.length} berechnet` : ""}`;
+  $("fortschritt").textContent = `${fertig} von ${zuMessen.length} eingetragen`;
+  $("balken").max = zuMessen.length || 1;
+  $("balken").value = fertig;
   // Berechnete Maße stehen nicht in der Eingabe; ein Knopf blendet sie zum Nachsehen oder Selbstmessen ein.
   const anzahlBerechnet = zeilen.length - zuMessen.length;
   const knopf = $("berechneteZeigen");
@@ -513,7 +650,7 @@ function statusAktualisieren() {
   }
   if (z.getrennt) {
     meldung.className = "fehler";
-    meldung.textContent = "Die Verbindung zum Helfer ist weg. Bitte im Assistenten die Seite neu starten lassen.";
+    meldung.textContent = "Der Helfer am Rechner antwortet nicht. Sobald der Assistent die Seite neu startet, geht es hier von selbst weiter; deine Eingaben bleiben stehen.";
     knopf.disabled = true;
   } else if (z.fehler.length) {
     meldung.className = "fehler";
@@ -524,7 +661,7 @@ function statusAktualisieren() {
     meldung.textContent = "Das Modell ist größer als der Druckraum.";
     knopf.disabled = true;
   } else if (!z.stand?.druckBereit) {
-    meldung.textContent = z.stand?.druckFehler || "Die Druckeinstellungen sind noch nicht gewählt.";
+    meldung.textContent = z.stand?.druckFehler || (z.stand?.druckPrueft ? "Die Druckeinstellungen werden geprüft …" : "Die Druckeinstellungen sind noch nicht gewählt.");
     if (z.stand?.druckFehler) meldung.className = "fehler";
     knopf.disabled = true;
   } else if (z.sendet) {
@@ -544,13 +681,59 @@ function statusAktualisieren() {
       knopf.textContent = "Trotzdem senden";
     } else if (offen.length) {
       meldung.textContent = `Noch geschätzt: ${offenText}. Am besten erst nachmessen.`;
+    } else if (z.ueber?.kritisch.length && z.stand.druck?.stuetzen === "aus") {
+      meldung.textContent = "Alle Maße sind eingetragen. Die roten Flächen hängen in der Luft: rechts unter „Druck“ Stützen einschalten.";
     } else {
       meldung.textContent = "Alle Maße sind eingetragen.";
     }
   }
 }
 
+/** Druckzeit, Filament und Kosten aus dem Probeschnitt, neben dem Knopf. */
+function schaetzungAnzeigen() {
+  const e = $("schaetzung"), s = z.stand?.schaetzung;
+  e.hidden = !s && !z.stand?.schaetzungLaeuft;
+  if (e.hidden) return;
+  const text = s?.zeit ? `Druckzeit etwa ${s.zeit} · ${zahlText(Math.ceil(s.gramm))} g Filament${s.kosten ? ` · etwa ${s.kosten.toFixed(2).replace(".", ",")} €` : ""}` : s?.fehler ? `Probeschnitt nicht möglich: ${s.fehler}` : "";
+  e.textContent = z.stand.schaetzungLaeuft ? text ? `${text} · wird neu berechnet …` : "Druckzeit und Filament werden berechnet …" : text;
+  e.classList.toggle("alt", Boolean(z.stand.schaetzungLaeuft));
+}
+
+/** Oberfläche, Stützen und Rand: Auswahl, die sofort in auftrag.json und in die nächste Druckdatei geht. */
+function druckWahlAnzeigen() {
+  const d = z.stand?.druck;
+  $("druckWahl").hidden = !d;
+  if (!d) return;
+  const wahl = $("druckprofil");
+  const liste = d.profile.filter((p) => p.passt || p.name === z.stand.auftrag.druckprofil);
+  if (wahl.dataset.liste !== liste.map((p) => p.name).join("|")) {
+    wahl.dataset.liste = liste.map((p) => p.name).join("|");
+    wahl.textContent = "";
+    for (const p of liste) {
+      const o = neu("option", null, profilText(p.name));
+      o.value = p.name;
+      wahl.append(o);
+    }
+  }
+  if (document.activeElement !== wahl) wahl.value = z.stand.auftrag.druckprofil;
+  if (document.activeElement !== $("stuetzen")) $("stuetzen").value = d.stuetzen;
+  const rand = $("rand");
+  if (![...rand.options].some((o) => Number(o.value) === d.rand)) {
+    const o = neu("option", null, `${zahlText(d.rand)} mm`);
+    o.value = d.rand;
+    rand.append(o);
+  }
+  if (document.activeElement !== rand) rand.value = String(d.rand);
+}
+const ART_TEXT = { "FAST DETAIL": "feinste Oberfläche", BALANCED: "ausgewogen", STRUCTURAL: "stabil und maßhaltig", SPEED: "schnell", DRAFT: "Entwurf, am schnellsten" };
+/** „0.10mm FAST DETAIL @COREONE 0.4“ → „0,10 mm, feinste Oberfläche“. */
+function profilText(name) {
+  const m = /^([\d.]+)\s*mm\s+(.+?)\s*(?:@.*)?$/.exec(name);
+  return m ? `${m[1].replace(".", ",")} mm, ${ART_TEXT[m[2]] || m[2]}` : name;
+}
+
 function druckAnzeigen() {
+  druckWahlAnzeigen();
   const a = z.stand?.auftrag || {};
   const dl = $("druck");
   dl.textContent = "";
@@ -560,15 +743,15 @@ function druckAnzeigen() {
   };
   eintrag("Worauf es ankommt", a.prioritaet);
   eintrag("Drucker", a.drucker);
-  eintrag("Material", a.material);
-  eintrag("Druckprofil", a.druckprofil);
-  const w = z.stand?.wand;
-  if (w) eintrag("Außenwand", `${w.varianten.find((v) => v.id === w.variante)?.name || w.variante}, ${zahlText(w.dicke)} mm`);
-  for (const [k, v] of Object.entries(a.einstellungen || {})) eintrag(NAMEN[k] || k, v === 1 || v === "1" ? "ja" : v === 0 || v === "0" ? "nein" : v);
+  eintrag("Filament", a.material?.split(/\s*@/)[0]);
+  if (!z.stand?.druck) eintrag("Druckprofil", a.druckprofil);
+  eintrag("Füllung innen", z.stand?.druck?.fuellung.replace(".", ","));
+  for (const [k, v] of Object.entries(a.einstellungen || {})) if (!SCHON_GEZEIGT.has(k)) eintrag(NAMEN[k] || k, v === 1 || v === "1" ? "ja" : v === 0 || v === "0" ? "nein" : v);
   if (!a.drucker) dl.append(neu("dd", null, "Noch nicht gewählt."));
   const liste = $("gruende");
   liste.textContent = "";
   for (const g of Array.isArray(a.begruendung) ? a.begruendung : a.begruendung ? [a.begruendung] : []) liste.append(neu("li", null, g));
+  $("begruendung").hidden = !liste.children.length;
 }
 
 /**
@@ -622,26 +805,32 @@ function wandAnzeigen() {
   }
 }
 
-const WAND_FELDER = ["wand", "auftrag", "auftragStand", "druckBereit", "druckFehler", "bett"];
+const WAND_FELDER = ["wand", "druck", "auftrag", "auftragStand", "druckBereit", "druckPrueft", "druckFehler", "bett"];
 // Änderungen nacheinander senden, damit eine ältere Antwort nie eine neuere Eingabe zurückdreht.
 let wandKette = Promise.resolve();
-let wandZaehler = 0; // steigt mit jeder gespeicherten Wand-Änderung
-function wandSenden(daten) {
+let wandZaehler = 0; // steigt mit jeder gespeicherten Änderung
+const druckSenden = (daten) => wandSenden(daten, "api/druck");
+$("druckprofil").addEventListener("change", (e) => druckSenden({ druckprofil: e.target.value }));
+$("stuetzen").addEventListener("change", (e) => druckSenden({ stuetzen: e.target.value }));
+$("rand").addEventListener("change", (e) => druckSenden({ rand: Number(e.target.value) }));
+function wandSenden(daten, weg = "api/wand") {
   wandKette = wandKette.then(async () => {
     try {
-      const r = await fetch("api/wand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) });
+      const r = await fetch(weg, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) });
       if (!r.ok) throw new Error();
       const neuerStand = await r.json();
       // Nur die Druck-Angaben übernehmen: Modell- und Handy-Stand erkennt weiter die regelmäßige Abfrage.
       for (const k of WAND_FELDER) z.stand[k] = neuerStand[k];
       wandZaehler++;
       z.ergebnis = null;
+      document.activeElement?.blur?.();
       druckAnzeigen();
       wandAnzeigen();
       statusAktualisieren();
+      if (daten.stuetzen) szeneAktualisieren(); // Überhänge sind nur ohne Stützen rot
     } catch {
       $("meldung").className = "fehler";
-      $("meldung").textContent = "Die Wanddicke konnte nicht gespeichert werden: Der Helfer antwortet nicht.";
+      $("meldung").textContent = "Die Auswahl konnte nicht gespeichert werden: Der Helfer antwortet nicht.";
     }
   });
 }
@@ -691,7 +880,11 @@ function rechnen() {
     if (++z.bauten % 40 === 0) geometrieLaden().then((w) => (z.wasm = w)).catch(() => {});
   }
   felderAktualisieren();
-  szeneAktualisieren();
+  if (z.fehler.length) {
+    // Das letzte gültige Modell bleibt stehen, nur die Schilder zeigen den neuen Stand.
+    schilderBeschriften();
+    zeichnen();
+  } else szeneAktualisieren();
   statusAktualisieren();
 }
 
@@ -700,6 +893,12 @@ function geaendert() {
   z.bestaetigt = false;
   z.ergebnis = null;
   felderAktualisieren();
+  schilderBeschriften();
+  zeichnen();
+  if (z.stand.schaetzung) {
+    z.stand.schaetzungLaeuft = true;
+    schaetzungAnzeigen();
+  }
   clearTimeout(rechenUhr);
   rechenUhr = setTimeout(rechnen, 120);
   clearTimeout(speicherUhr);
@@ -810,8 +1009,13 @@ async function modellLaden() {
   formularBauen();
 }
 
+// Nur solange Frank die Seite wirklich bedient, fragt der Helfer das Handy im Schnelltakt.
+let bedient = Date.now();
+for (const art of ["pointerdown", "pointermove", "keydown", "wheel"]) addEventListener(art, () => (bedient = Date.now()), { passive: true });
+
 async function standHolen() {
-  const r = await fetch("api/stand", { cache: "no-store" });
+  const aktivJetzt = document.visibilityState === "visible" && Date.now() - bedient < 5 * 60000;
+  const r = await fetch(`api/stand?aktiv=${aktivJetzt ? 1 : 0}`, { cache: "no-store" });
   if (!r.ok) throw new Error("stand");
   return r.json();
 }
@@ -832,10 +1036,13 @@ async function start() {
     wandAnzeigen();
     fotosAnzeigen();
     jarvisAnzeigen();
+    schaetzungAnzeigen();
     rechnen();
   } catch (e) {
+    // Etwa ein Tippfehler in modell.mjs: Sobald der Assistent ihn behoben hat, lädt die Seite von selbst.
     $("meldung").className = "fehler";
-    $("meldung").textContent = `Die Seite konnte das Modell nicht laden: ${e?.message || e}`;
+    $("meldung").textContent = `Die Seite konnte das Modell nicht laden: ${e?.message || e}. Neuer Versuch läuft …`;
+    setTimeout(() => location.reload(), 5000);
     return;
   }
   // Änderungen des Assistenten an Modell oder Druckeinstellungen kommen ohne Neuladen an.
@@ -852,6 +1059,7 @@ async function start() {
       z.getrennt = false;
       z.stand = neuerStand;
       jarvisAnzeigen();
+      schaetzungAnzeigen();
       if (fernNeu && !z.sendet) {
         // Im Handy wurde etwas eingetragen: übernehmen, Felder und Modell nachführen.
         standUebernehmen(neuerStand.gespeichert);

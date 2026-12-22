@@ -3,12 +3,13 @@
 import path from "node:path";
 import { dreimf, lageVerschiebung } from "./dreimf.mjs";
 import { auftragLesen, dateiStand, kurzname } from "./projekt.mjs";
-import { bettAus, einstellungenErzeugen } from "./prusa.mjs";
+import { bettAus, einstellungenErzeugen, version } from "./prusa.mjs";
 
 // Die Einstellungen kommen aus einem Aufruf von PrusaSlicer (knapp eine Sekunde): je Stand von auftrag.json nur einmal holen.
 const zwischenspeicher = new Map();
 
-async function einstellungen(ordner) {
+/** Geprüfte Einstellungen des Projekts samt Druckregel, je Stand von auftrag.json einmal erzeugt. */
+export async function einstellungen(ordner) {
   const kennung = `${ordner}|${dateiStand(ordner, "auftrag.json")}`;
   if (!zwischenspeicher.has(kennung)) {
     const cfg = await einstellungenErzeugen(auftragLesen(ordner));
@@ -30,7 +31,7 @@ export async function druckdatei(ordner, modul, netz) {
   return {
     name,
     dateiname: `${kurzname(name)}.3mf`,
-    inhalt: dreimf({ name, positionen: netz.positionen, dreiecke: netz.dreiecke, bettMitte: bett.mitte, einstellungenIni: cfg.text }),
+    inhalt: dreimf({ name, positionen: netz.positionen, dreiecke: netz.dreiecke, bettMitte: bett.mitte, einstellungenIni: cfg.text, fassung: await version() }),
     verschiebung: lageVerschiebung(netz.positionen, bett.mitte),
     bett,
   };

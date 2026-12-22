@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { eingabenFuer, modellBauen, werteBerechnen } from "../../seite/kern.js";
 import { jsonLesen, PROJEKTE } from "./prusa.mjs";
 
 export const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -74,6 +75,27 @@ export async function netzDateien(ordner, modul) {
     const b = fs.readFileSync(path.join(ordner, name));
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   });
+}
+
+let bauten = 0;
+/**
+ * Baut das Modell mit den gespeicherten Werten: { modul, gespeichert, sicht: { a, werte, fehler }, netz, fehlerText }.
+ * Lassen sich die Werte nicht bauen, ist netz null und fehlerText nennt den Grund.
+ */
+export async function projektNetz(ordner) {
+  const modul = await modellLaden(ordner), gespeichert = werteLesen(ordner);
+  const a = eingabenFuer(modul.masse, gespeichert);
+  const sicht = { a, ...werteBerechnen(modul.masse, a.werte, a.geloest) };
+  let netz = null, fehlerText = sicht.fehler[0] || "";
+  if (!fehlerText) {
+    try {
+      netz = modellBauen(modul, await geometrie(), sicht.werte, await netzDateien(ordner, modul));
+      if (++bauten % 30 === 0) geometrieVerwerfen();
+    } catch (e) {
+      fehlerText = e?.message || "Die Maße passen nicht zusammen.";
+    }
+  }
+  return { modul, gespeichert, sicht, netz, fehlerText };
 }
 
 /** Druckauftrag (Profile und Einstellungen) des Projekts, leer wenn noch nicht gewählt. */
