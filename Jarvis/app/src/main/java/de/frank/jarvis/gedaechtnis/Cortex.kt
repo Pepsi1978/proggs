@@ -37,7 +37,14 @@ object Cortex {
     /** Ergebnis einer Suche. [fehler] = warum nichts kam (null = Suche lief, auch wenn [treffer] leer ist). */
     data class Fund(val treffer: List<Treffer>, val ms: Long, val fehler: String? = null, val zeit: Long = System.currentTimeMillis())
 
-    data class Stand(val eintraege: Int, val persoenlich: Int, val neuester: String, val neuesterStand: String, val ms: Long)
+    data class Kategorie(val name: String, val anzahl: Int)
+
+    /** Der Bestand, frisch auf dem Server gezählt: jeder Eintrag einmal, auch wenn er intern aus mehreren Teilen besteht. [kategorien] gehört zu den persönlichen
+     *  Einträgen, [technik] zum Programmierwissen. Ein Eintrag kann in mehreren Kategorien stehen, die Summe ist deshalb größer als die Anzahl. */
+    data class Stand(val eintraege: Int, val persoenlich: Int, val neuester: String, val neuesterStand: String, val ms: Long,
+        val kategorien: List<Kategorie> = emptyList(), val technik: List<Kategorie> = emptyList(), val zeit: Long = System.currentTimeMillis()) {
+        val technisch get() = eintraege - persoenlich
+    }
 
     /** Der Auftrag war beim Server, die Antwort kam aber nicht: Ob gespeichert wurde, ist offen. */
     class AusgangOffen : IOException("Ausgang offen")
@@ -239,9 +246,13 @@ object Cortex {
     suspend fun stand(context: Context): Stand {
         val beginn = System.currentTimeMillis()
         val j = rufe(anfrage(context, "stand", null))
+        // Eine Antwort ohne Zahl darf nie als „0 Einträge“ erscheinen.
+        if (!j.has("eintraege")) throw IOException("Cortex hat keine Zahlen geliefert")
         ausfaelle = 0; pauseBis = 0L
+        fun liste(name: String) = j.optJSONArray(name)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Kategorie(it.optString("name"), it.optInt("anzahl")) } }.orEmpty()
         val n = j.optJSONObject("neuester")
-        return Stand(j.optInt("eintraege"), j.optInt("persoenlich"), n?.optString("titel").orEmpty(), n?.optString("stand").orEmpty(), System.currentTimeMillis() - beginn)
+        return Stand(j.optInt("eintraege"), j.optInt("persoenlich"), n?.optString("titel").orEmpty(), n?.optString("stand").orEmpty(), System.currentTimeMillis() - beginn,
+            liste("kategorien"), liste("technik_kategorien"))
     }
 
     /** Frank beginnt zu sprechen: Verbindung zum Server und von dort zu Google schon öffnen, damit die Suche danach nur noch sucht. */

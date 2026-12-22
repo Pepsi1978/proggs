@@ -92,6 +92,7 @@ VERSION = "0.91.0 (22.12.2026, 17:55 Uhr)"  # 0.91.0: Gesamtzaehler fuer brain-a
 VERSION = "0.91.1 (22.12.2026, 18:13 Uhr)"  # 0.91.1: Gesamtzaehler fuer brain-api 1.40.1 und librarian 0.18.1. Alt: 0.91.0.
 VERSION = "0.92.0 (22.12.2026, 18:19 Uhr)"  # 0.92.0: Gesamtzaehler fuer librarian 0.19.0 (neu_erzwingen beim Merken). Alt: 0.91.1.
 VERSION = "0.92.1 (22.12.2026, 18:26 Uhr)"  # 0.92.1: Gesamtzaehler fuer librarian 0.19.1 und brain-api 1.40.2. Alt: 0.92.0.
+VERSION = "0.93.0 (23.12.2026, 00:00 Uhr)"  # 0.93.0: Gesamtzaehler fuer brain-api 1.41.0 (Bestand je Kategorie fuer Jarvis). Alt: 0.92.1.
 BRAIN_URL = os.getenv("BRAIN_URL", "http://brain-api:8000").rstrip("/")
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")
 SB_API_KEY = os.getenv("SB_API_KEY", "")

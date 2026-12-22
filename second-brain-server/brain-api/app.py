@@ -522,6 +522,7 @@ VERSION = "1.39.2 (22.12.2026, 16:19 Uhr)"  # 1.39.2: /kontext liefert auf Wunsc
 VERSION = "1.40.0 (22.12.2026, 17:52 Uhr)"  # 1.40.0: PUT /entry nimmt optional erwartet_stand (updated_at) und lehnt mit 409 ab, wenn der Eintrag inzwischen anders ist. Grundlage für gezielte Textänderungen. Alt: 1.39.2.
 VERSION = "1.40.1 (22.12.2026, 18:13 Uhr)"  # 1.40.1 (Review): erwartet_stand vergleicht unter der Schreibsperre auch den Text, zwei Änderungen in derselben Sekunde überschreiben sich nicht. Alt: 1.40.0.
 VERSION = "1.40.2 (22.12.2026, 18:26 Uhr)"  # 1.40.2: /kontext/merken liefert die doc_id mit. Alt: 1.40.1.
+VERSION = "1.41.0 (23.12.2026, 00:00 Uhr)"  # 1.41.0: /kontext/stand zählt exakt in Qdrant und liefert die Anzahl je Kategorie, Technik getrennt. Alt: 1.40.2.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -3536,16 +3537,35 @@ def kontext_merken(req: KontextMerkenReq) -> dict:
 
 @app.get("/kontext/stand", dependencies=[Depends(require_jarvis)])
 def kontext_stand() -> dict:
-    """Für die Einstellungsseite von Jarvis: Bestand und neuester Eintrag, aus dem Index im Speicher."""
+    """Bestand für Jarvis: Gesamtzahl, Anzahl je Kategorie und neuester Eintrag. Zählt in Qdrant statt im Suchindex, der direkt nach
+    einem Schreibweg noch den alten Stand zeigen kann. Nur Teil 0 je Eintrag und nur Zählfelder (wie /category-counts), rein lesend."""
     _require_store()
-    idx = _bm25_index("frank", sofort=True)
+    if not _qdrant_bereit():   # lädt Qdrant noch, käme still nur ein Teil: lieber keine Zahl als eine falsche
+        raise HTTPException(status_code=503, detail="Cortex startet gerade, die Zahlen stehen gleich bereit")
     docs: dict[str, dict] = {}
-    for c in idx.chunks:
-        docs.setdefault(c["doc_id"], c)
-    persoenlich = [c for c in docs.values() if not _ist_technik(c.get("categories") or [])]
+    for p in _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value="frank")), FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
+                     with_payload=["doc_id", "title", "category", "categories", "created_at"]):
+        docs.setdefault(p.payload.get("doc_id"), p.payload)
+    persoenlich, je_kategorie, je_technik = 0, {}, {}
+    for pl in docs.values():
+        kats = cats_from_payload(pl)
+        if _ist_technik(kats):
+            # Technik nur nach Hauptteil: Die Almanache haben Dutzende Unterkategorien, teils in zwei Schreibweisen.
+            ziel, namen = je_technik, {category_key(k.split("/")[0]): k.split("/")[0].strip() for k in kats}
+        else:
+            persoenlich += 1
+            # Technische Zweitkategorien eines persönlichen Eintrags gehören nicht in die persönliche Liste.
+            ziel, namen = je_kategorie, {category_key(k): k for k in kats if not _ist_technik([k])} or {"": "Ohne Kategorie"}
+        for schluessel, name in namen.items():
+            ziel.setdefault(schluessel, [name, 0])[1] += 1
+
+    def liste(zahlen: dict) -> list[dict]:
+        return [{"name": n, "anzahl": z} for n, z in sorted(zahlen.values(), key=lambda e: (-e[1], e[0].lower()))]
+
     neuester = max(docs.values(), key=lambda c: c.get("created_at") or "", default=None)
-    return {"ok": True, "eintraege": len(docs), "persoenlich": len(persoenlich), "version": VERSION,
-            "neuester": {"titel": _SPIEGEL_RE.sub("", neuester["title"]), "stand": (neuester.get("created_at") or "")[:10]} if neuester else None}
+    return {"ok": True, "eintraege": len(docs), "persoenlich": persoenlich, "version": VERSION,
+            "kategorien": liste(je_kategorie), "technik_kategorien": liste(je_technik),
+            "neuester": {"titel": _SPIEGEL_RE.sub("", neuester.get("title") or ""), "stand": (neuester.get("created_at") or "")[:10]} if neuester else None}
 
 
 @app.post("/kontext/warm", dependencies=[Depends(require_jarvis)])

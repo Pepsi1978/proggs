@@ -56,6 +56,24 @@ class CortexFaehigkeit(private val context: Context) : Faehigkeit {
                     if (bis < e.text.length) "\n[Es geht weiter: Zeichen $ab bis $bis von ${e.text.length}, weiter mit ab = $bis]" else "")
             }
         },
+        Werkzeug(
+            name = "langzeitgedaechtnis_zahlen",
+            titel = "Einträge im Langzeitgedächtnis zählen",
+            beschreibung = "Jarvis: wie viele Einträge Franks Langzeitgedächtnis Cortex (Second Brain) gerade enthält: Gesamtzahl, persönliche Einträge je Kategorie und getrennt davon Programmierwissen. Frisch gezählt, liest nur. " +
+                "Beispiele: „Wie viele Einträge hat mein Langzeitgedächtnis?“, „Wie viele Datensätze sind in Cortex?“, „Wie viel steht da über Gesundheit?“. " +
+                "Gesprochen: Gesamtzahl, persönlich und Programmierwissen, dazu die größten Kategorien; alle nur auf Wunsch.",
+            schema = schema(),
+            nurLesen = true,
+            taetigkeit = "zählt die Einträge im Langzeitgedächtnis",
+        ) { _ ->
+            versuche("Das Langzeitgedächtnis ist gerade nicht erreichbar, deshalb gibt es keine aktuelle Zahl") {
+                val s = Cortex.stand(context)
+                fun liste(l: List<Cortex.Kategorie>) = l.joinToString(", ") { "${it.name} ${it.anzahl}" }.ifEmpty { "keine" }
+                Ergebnis("Langzeitgedächtnis Cortex, gezählt ${de.frank.jarvis.ui.zeitKurz(s.zeit)} Uhr: ${s.eintraege} Einträge insgesamt, davon ${s.persoenlich} persönliche und ${s.technisch} mit Programmierwissen.\n" +
+                    "Persönliche Einträge je Kategorie: ${liste(s.kategorien)}.\nProgrammierwissen je Bereich: ${liste(s.technik)}.\n" +
+                    "Ein Eintrag kann in mehreren Kategorien stehen, die Kategorien ergeben zusammen deshalb mehr als die Gesamtzahl.")
+            }
+        },
     )
 }
 

@@ -48,7 +48,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             name = "jarvis_ansicht",
             titel = "Ansicht in Jarvis öffnen",
             beschreibung = "Jarvis: öffnet einen Bildschirm der Jarvis-App auf dem Handy und holt die App nach vorn. ziel: start (Gesprächsbildschirm), ablage, tools, aktivitaet, " +
-                "einstellungen, atem, mentalitaet, listen, veraenderungen, entscheidungen, langzeitgedaechtnis (Fragen und Verlauf von Cortex), gedaechtnis (Live-Gedächtnis), funktionen (Funktionsübersicht). " +
+                "einstellungen, atem, mentalitaet, listen, veraenderungen, entscheidungen, langzeitgedaechtnis (Fragen, Verlauf und Anzahl der Einträge von Cortex), gedaechtnis (Live-Gedächtnis), funktionen (Funktionsübersicht). " +
                 "Bei einstellungen optional bereich: ui, jarvis, tools, meldungen, stimme, alltag, biomarker, konten, guthaben, kontingente, archiv, system, faehigkeiten. " +
                 "Bei listen optional liste (Name). Beispiele: „Zeig mir die Ablage“ → ziel ablage. „Geh in die Einstellungen zu den Benachrichtigungen“ → ziel einstellungen, bereich meldungen.",
             schema = schema(
