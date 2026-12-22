@@ -35,6 +35,8 @@
 | 21 | Zweite Spracheingabe löscht die erste | Im Eingabefeld anhängen statt `setText` | §M3 |
 | 22 | Test schreibt in `~/Library/Application Support` | Vorher sichern + Hash-Vergleich; nie fremde Einträge löschen | §M4 |
 | 23 | `swiftc`: „input file … was modified during the build“, Datei unverändert | Im gemeinsamen Checkout meist der `pull --rebase --autostash` einer parallelen Sitzung: nicht dort neu bauen, sondern im Worktree (`bugs/werkzeuge/git-parallele-sitzungen.md` Nr. 16, M84); betrifft es `build/*.o`, laufen zwei `build.sh` zugleich (gemeinsamer Ordner `JarvisMac/build`): nacheinander bauen | — |
+| 24 | Nach `NSApp.hide` taucht das große Fenster wieder auf, sobald ein Overlay-Panel erscheint | `orderFrontRegardless()`/`makeKeyAndOrderFront` heben das Ausblenden für die ganze App auf (gemessen 22.12.2026, macOS 26): am Panel `canHide = false` setzen, dann bleibt die App ausgeblendet und nur das Panel erscheint | — |
+| 25 | SwiftUI-`Window` geschlossen, Kürzel oder Dock öffnet es nicht mehr | Solange ein anderes Fenster (eigenes `NSWindow`) sichtbar ist, legt `NSWorkspace.open(Bundle.main.bundleURL)` kein neues an (`hasVisibleWindows`): `openWindow` der Szene merken und selbst aufrufen, dazu `applicationShouldHandleReopen` | — |
 
 > **Vor jedem „plattformübergreifend"-Commit:** die andere Plattform WIRKLICH übersetzen.
 > Ein reiner Compile-Check (`swiftc -o /tmp/x <alle Dateien>`) dauert Sekunden und braucht weder
