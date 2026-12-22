@@ -3312,12 +3312,12 @@ class AblageAbgleich:
 
 class Cortex:
     """Franks Langzeitgedächtnis für alle Jarvis-Versionen. Die Adresse in Cortex ist fest, nie aus der Anfrage."""
-    # Brain-API (suchen, merken) und Nachtdienst (Gespräche auslesen, Fragen, Verlauf); Zeitlimit in Sekunden.
-    WEGE = {"suche": ("POST", "/kontext", 12), "merken": ("POST", "/kontext/merken", 30), "stand": ("GET", "/kontext/stand", 10), "warm": ("POST", "/kontext/warm", 5),
+    # Brain-API (suchen) und Nachtdienst (merken mit Abgleich, Gespräche auslesen, Fragen, Verlauf); Zeitlimit in Sekunden.
+    WEGE = {"suche": ("POST", "/kontext", 12), "merken": ("POST", "/jarvis/merken", 45), "stand": ("GET", "/kontext/stand", 10), "warm": ("POST", "/kontext/warm", 5),
             "gespraech": ("POST", "/jarvis/gespraech", 15), "fragen": ("GET", "/jarvis/fragen", 15), "antwort": ("POST", "/jarvis/antwort", 75),
             "verlauf": ("GET", "/jarvis/verlauf", 15), "zurueck": ("POST", "/jarvis/zurueck", 45), "pflege": ("GET", "/jarvis/pflege", 15)}
     # Was etwas ändert, geht nie ein zweites Mal raus.
-    EINMAL = {"/kontext/merken", "/jarvis/antwort", "/jarvis/zurueck"}
+    EINMAL = {"/jarvis/merken", "/jarvis/antwort", "/jarvis/zurueck"}
 
     def __init__(self, relay):
         self.relay = relay

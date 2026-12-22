@@ -50,9 +50,10 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
         Werkzeug(
             name = "langzeitgedaechtnis_speichern",
             titel = "Im Langzeitgedächtnis speichern",
-            beschreibung = "Jarvis: legt eine dauerhafte Angabe von Frank im Langzeitgedächtnis Cortex (Second Brain) ab. Nutze es, wenn er es verlangt („Speicher das im Second Brain“, „Merk dir das langfristig“, „Leg das in Cortex ab“), " +
+            beschreibung = "Jarvis: merkt oder berichtigt eine dauerhafte Angabe von Frank im Langzeitgedächtnis Cortex (Second Brain). Nutze es, wenn er es verlangt („Merk dir das langfristig“, „Leg das in Cortex ab“, „In Cortex steht das falsch, richtig ist …“), " +
                 "und in Gesprächen über ChatGPT oder Claude von dir aus, wenn er etwas Bleibendes über sich erzählt: Besitz, Wünsche, Vorhaben, Ziele, Vorlieben, Gesundheit, Menschen, Erlebnisse. " +
-                "Ein Eintrag je Thema, nur was Frank selbst gesagt hat, nichts Flüchtiges (Wetter, Termine, Smalltalk), keine Passwörter. Überschreibt nie etwas. Danach in einem kurzen Satz bestätigen.",
+                "Ein Eintrag je Thema, nur was Frank selbst gesagt hat, nichts Flüchtiges (Wetter, Termine, Smalltalk), keine Passwörter. Cortex gleicht selbst ab: Gibt es zum selben Thema schon einen Eintrag, ändert es genau diesen, statt einen zweiten anzulegen (der alte Stand bleibt im Verlauf). " +
+                "Bei einer Korrektur in text sagen, was falsch war und was richtig ist, und als titel den Titel des bestehenden Eintrags nehmen. Danach in einem kurzen Satz bestätigen.",
             schema = schema(
                 "text" to text("Die Angabe in ganzen Sätzen, ohne Vorwissen verständlich, mit Namen und Zahlen, z. B. „Frank möchte 2027 einen Toyota RAV4 leasen, am liebsten in Grün.“"),
                 "titel" to text("Kurzer, eindeutiger Titel, z. B. „Ziel: Toyota RAV4 leasen“."),
@@ -65,8 +66,13 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             val text = a.optString("text").trim()
             if (text.length < 3) Ergebnis("Was soll ich speichern? Der Text fehlt.", fehler = true)
             else versuche("Nicht gespeichert, das Langzeitgedächtnis ist gerade nicht erreichbar") {
-                val (titel, kategorie, neu) = Cortex.speichere(context, text, a.optString("titel").trim(), a.optString("kategorie").trim())
-                Ergebnis(if (neu) "Gespeichert im Langzeitgedächtnis: „$titel“ (Kategorie $kategorie)." else "Das steht schon genau so im Langzeitgedächtnis: „$titel“.", keineAenderung = !neu)
+                val g = Cortex.speichere(context, text, a.optString("titel").trim(), a.optString("kategorie").trim())
+                Ergebnis(when (g.art) {
+                    "bekannt" -> "Das steht schon so im Langzeitgedächtnis: „${g.titel}“."
+                    "ersetzt" -> "Berichtigt im Langzeitgedächtnis: „${g.titel}“ ist auf dem neuen Stand."
+                    "ergaenzt" -> "Ergänzt im Langzeitgedächtnis: „${g.titel}“."
+                    else -> "Gespeichert im Langzeitgedächtnis: „${g.titel}“ (Kategorie ${g.kategorie})."
+                }, keineAenderung = g.art == "bekannt")
             }
         },
         Werkzeug(

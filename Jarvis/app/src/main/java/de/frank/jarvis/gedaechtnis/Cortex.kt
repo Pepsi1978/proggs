@@ -132,15 +132,18 @@ object Cortex {
         treffer(rufe(anfrage(context, "suche", JSONObject().put("frage", frage.take(3_000)).put("anzahl", anzahl.coerceIn(1, 30)).put("strenge", "grosszuegig")
             .put("zeichen", 2_000).put("technik", technik).put("zeitlimit_ms", 8_000)))).also { ausfaelle = 0; pauseBis = 0L }
 
-    /** Legt einen neuen Eintrag an ([AusgangOffen] = womöglich trotzdem gespeichert); liefert Titel und Kategorie, unter denen er liegt, und ob er neu ist (false = stand schon genau so da). */
-    suspend fun speichere(context: Context, text: String, titel: String, kategorie: String): Triple<String, String, Boolean> {
+    /** [art]: neu, ersetzt, ergaenzt (bestehender Eintrag auf den neuen Stand gebracht) oder bekannt (stand schon da). */
+    data class Gemerkt(val titel: String, val kategorie: String, val art: String)
+
+    /** Merkt oder berichtigt eine Angabe ([AusgangOffen] = womöglich trotzdem gespeichert). Cortex gleicht sie mit dem Bestand ab: Überholtes wird ersetzt, nicht daneben gelegt. */
+    suspend fun speichere(context: Context, text: String, titel: String, kategorie: String): Gemerkt {
         val j = try {
-            rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorie.ifBlank { "Persönlich" }.take(120))))
+            rufe(anfrage(context, "merken", JSONObject().put("text", text).put("titel", titel.take(180)).put("kategorie", kategorie.ifBlank { "Persönlich" }.take(120))), PFLEGE)
         } catch (e: java.net.SocketTimeoutException) {
             // Beim Verbinden ist noch nichts angekommen, beim Warten auf die Antwort vielleicht schon.
             throw if (e.message?.contains("connect", ignoreCase = true) == true) e else AusgangOffen()
         }
-        return Triple(j.optString("titel"), j.optString("kategorie"), j.optBoolean("neu", true))
+        return Gemerkt(j.optString("titel"), j.optString("kategorie"), j.optString("art").ifBlank { if (j.optBoolean("neu", true)) "neu" else "bekannt" })
     }
 
     // ---------------------------------------------------------------- Selbstpflege: Gespräche, Fragen, Verlauf
