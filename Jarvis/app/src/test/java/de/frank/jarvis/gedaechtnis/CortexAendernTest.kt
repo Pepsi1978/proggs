@@ -1,0 +1,22 @@
+package de.frank.jarvis.gedaechtnis
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Wann eine gezielte Änderung als Löschen gilt und Franks Ja braucht. */
+class CortexAendernTest {
+    @Test fun entfernenUndKuerzenBrauchtEinJa() {
+        assertTrue(Cortex.entferntText(" (ausdrücklich L-I-L-L-Y geschrieben)", ""))
+        assertTrue(Cortex.entferntText("Lilly (ausdrücklich so geschrieben) ist", "Lilly ist"))
+        assertTrue(Cortex.entferntText("Frank mag keinen Kaffee", "Frank mag Kaffee"))
+        assertTrue(Cortex.entferntText("Eine lange Stelle mit vielen Angaben über Vermieter und Adresse", "Etwas anderes"))
+    }
+
+    @Test fun berichtigenLaeuftDirekt() {
+        assertFalse(Cortex.entferntText("Lilli", "Lilly"))
+        assertFalse(Cortex.entferntText("Baujahr 2018", "Baujahr 2019"))
+        assertFalse(Cortex.entferntText("Lilly, ist", "Lilly ist"))
+        assertFalse(Cortex.entferntText("ein RAV4", "ein Toyota RAV4 in Grün"))
+    }
+}

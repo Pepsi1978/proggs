@@ -56,7 +56,7 @@ die Geräte bekommen ihn als {"signal": "rechnerdialoge"} und bieten die Fernwar
 während eines Auftrags von Handy oder Tablet auf diesem Rechner aufgehen; was Frank am Rechner selbst öffnet, bleibt still.
 
 Zwölfte Aufgabe: das Langzeitgedächtnis Cortex (Klasse Cortex). Cortex läuft auf demselben Server, aber nur im VPN. Der Relay reicht
-nur wenige feste Aufrufe durch (/j/<Geheimnis>/cortex/…, siehe WEGE: suchen, merken, Gespräche, Fragen, Verlauf), mit einem eigenen Schlüssel, der in Cortex sonst nichts
+nur wenige feste Aufrufe durch (/j/<Geheimnis>/cortex/…, siehe WEGE: suchen, merken, Einträge lesen und gezielt ändern, Gespräche, Fragen, Verlauf), mit einem eigenen Schlüssel, der in Cortex sonst nichts
 darf. So braucht kein Jarvis-Gerät das VPN, und der Weg vom Relay zu Cortex kostet unter einer Millisekunde.
 
 Neunte Aufgabe: die gemeinsame Ablage aller Jarvis-Versionen (Klasse AblageAbgleich). Einträge, Prompts und ihre Reihenfolge liegen als
@@ -3315,9 +3315,9 @@ class Cortex:
     # Brain-API (suchen) und Nachtdienst (merken mit Abgleich, Gespräche auslesen, Fragen, Verlauf); Zeitlimit in Sekunden.
     WEGE = {"suche": ("POST", "/kontext", 12), "merken": ("POST", "/jarvis/merken", 45), "stand": ("GET", "/kontext/stand", 10), "warm": ("POST", "/kontext/warm", 5),
             "gespraech": ("POST", "/jarvis/gespraech", 15), "fragen": ("GET", "/jarvis/fragen", 15), "antwort": ("POST", "/jarvis/antwort", 75),
-            "verlauf": ("GET", "/jarvis/verlauf", 15), "zurueck": ("POST", "/jarvis/zurueck", 45), "pflege": ("GET", "/jarvis/pflege", 15)}
+            "verlauf": ("GET", "/jarvis/verlauf", 15), "zurueck": ("POST", "/jarvis/zurueck", 45), "eintrag": ("POST", "/jarvis/eintrag", 15), "aendern": ("POST", "/jarvis/aendern", 75), "pflege": ("GET", "/jarvis/pflege", 15)}
     # Was etwas ändert, geht nie ein zweites Mal raus.
-    EINMAL = {"/jarvis/merken", "/jarvis/antwort", "/jarvis/zurueck"}
+    EINMAL = {"/jarvis/merken", "/jarvis/antwort", "/jarvis/zurueck", "/jarvis/aendern"}
 
     def __init__(self, relay):
         self.relay = relay

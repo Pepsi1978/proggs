@@ -454,7 +454,7 @@ Nach neuen Werkzeugen muss ChatGPT die Werkzeugliste neu laden (Plugin öffnen �
 
 ## Server ausrollen
 
-Langzeitgedächtnis: `/j/<Geheimnis>/cortex/{suche,merken,stand,warm}` reicht an die Brain-API von Cortex weiter (`second-brain-server`, Endpunkte `/kontext*`), über das gemeinsame Docker-Netz
+Langzeitgedächtnis: `/j/<Geheimnis>/cortex/{suche,merken,stand,warm}` reicht an die Brain-API von Cortex weiter (`second-brain-server`, Endpunkte `/kontext*`), `{eintrag,aendern,gespraech,fragen,antwort,verlauf,zurueck,pflege}` an den Librarian (`/jarvis/*`), über das gemeinsame Docker-Netz
 `cortex_bruecke` (einmalig `docker network create cortex_bruecke`; darin hängen nur Relay und Brain-API). `CORTEX_SCHLUESSEL` in `/opt/jarvis/.env` = `SB_JARVIS_KEY` in `/opt/second-brain/.env`, Kopie in
 `~/SK/second-brain/brain.env`; er darf nur `/kontext*`. App-Seite: `gedaechtnis/Cortex.kt`.
 

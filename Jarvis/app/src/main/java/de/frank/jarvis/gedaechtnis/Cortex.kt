@@ -146,6 +146,40 @@ object Cortex {
         return Gemerkt(j.optString("titel"), j.optString("kategorie"), j.optString("art").ifBlank { if (j.optBoolean("neu", true)) "neu" else "bekannt" })
     }
 
+    /** Ein Eintrag mit vollem Text, Zeichen für Zeichen. */
+    data class Eintrag(val titel: String, val kategorie: String, val stand: String, val text: String)
+
+    /** Eine gezielte Änderung: der Satz davor und danach. [schon] = war mit genau diesen Angaben gerade schon geändert. */
+    data class Stelle(val titel: String, val kategorie: String, val vorher: String, val nachher: String, val schon: Boolean)
+
+    suspend fun lies(context: Context, titel: String): Eintrag =
+        rufe(anfrage(context, "eintrag", JSONObject().put("titel", titel.trim().take(400)))).let { Eintrag(it.optString("titel"), it.optString("kategorie"), it.optString("stand"), it.optString("text")) }
+
+    /**
+     * Ersetzt genau eine Textstelle eines bestehenden Eintrags ([neu] leer = entfernen); der Server prüft die Eindeutigkeit und liest nach.
+     * [alt] und [neu] gehen unverändert hin, auch Leerzeichen am Rand. [nurPruefen] = nur zeigen, was sich ändern würde.
+     */
+    suspend fun aendere(context: Context, titel: String, alt: String, neu: String, nurPruefen: Boolean = false): Stelle {
+        val j = try {
+            rufe(anfrage(context, "aendern", JSONObject().put("titel", titel.trim().take(400)).put("alt", alt).put("neu", neu).put("nur_pruefen", nurPruefen)), if (nurPruefen) client else PFLEGE)
+        } catch (e: java.net.SocketTimeoutException) {
+            throw if (e.message?.contains("connect", ignoreCase = true) == true) e else AusgangOffen()
+        }
+        return Stelle(j.optString("titel"), j.optString("kategorie"), j.optString("vorher"), j.optString("nachher"), j.optBoolean("schon"))
+    }
+
+    /** Fällt durch die Änderung Text weg, statt nur anders zu lauten? Dann gilt sie als Löschen und braucht Franks Ja ([de.frank.jarvis.faehigkeit.LoeschSchutz]). */
+    fun entferntText(alt: String, neu: String): Boolean {
+        fun worte(t: String) = t.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        val a = worte(alt)
+        val n = worte(neu)
+        if (neu.isBlank()) return true
+        if (n.size >= a.size) return false
+        var i = 0
+        a.forEach { if (i < n.size && it == n[i]) i++ }
+        return i == n.size || n.size * 2 < a.size
+    }
+
     // ---------------------------------------------------------------- Selbstpflege: Gespräche, Fragen, Verlauf
 
     /** [wirkungen]: was jede Auswahl auslöst (behalten, entfernen, aendern …), für den Löschschutz der Sprache. */
