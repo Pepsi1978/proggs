@@ -1857,6 +1857,20 @@
       "pruefung": "Nächste brain-api-Sitzung: keine Ausgabe über 15k Zeichen aus app.py, Test direkt mit dem Rezept.",
       "ruecknahme": "In DEPLOY.md den Punkt „0. **Schnell arbeiten:**“ entfernen.",
       "kosten": "3 Zeilen, nur bei Arbeit am Cortex-Server gelesen"
+    },
+    {
+      "id": "M97",
+      "titel": "Autostash-Pull setzt Konfliktmarken in fremde uncommittete Dateien",
+      "datum": "2026-12-22T18:11",
+      "beleg": "Mac, Sitzung f3e251a6, 22.12.2026: 3 Dateien einer aktiven Sitzung mit Konfliktmarken, 2 Prüfrunden und eine Abstimmung zwischen den Sitzungen",
+      "ort": [
+        "bugs/werkzeuge/git-parallele-sitzungen.md"
+      ],
+      "messbar": false,
+      "pruefung": "In Verläufen nach „autostash“ mit UU-Dateien anderer Sitzungen suchen",
+      "ruecknahme": "Tabellenzeile 19 in bugs/werkzeuge/git-parallele-sitzungen.md („setzt Konfliktmarken in die Dateien der anderen Sitzung“) entfernen",
+      "kosten": "eine Tabellenzeile in einer Bedarfsdatei",
+      "status": "aktiv"
     }
   ]
 }
