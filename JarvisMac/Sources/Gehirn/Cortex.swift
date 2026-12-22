@@ -28,7 +28,8 @@ enum Cortex {
             let (daten, antwort) = try await URLSession.shared.data(for: fertig)
             return (daten, (antwort as? HTTPURLResponse)?.statusCode ?? 0)
         }
-        let wecker = Task { try await Task.sleep(for: .milliseconds(Int(sekunden * 1000))); lauf.cancel() }
+        // Etwas früher und abseits des Hauptthreads: Der Abbruch braucht selbst einige Millisekunden, die Wartezeit ist aber die Obergrenze.
+        let wecker = Task.detached { try await Task.sleep(for: .milliseconds(max(1, Int(sekunden * 1000) - 40)), tolerance: .milliseconds(5)); lauf.cancel() }
         defer { wecker.cancel() }
         let (daten, code) = try await withTaskCancellationHandler { try await lauf.value } onCancel: { lauf.cancel() }
         guard code == 200 else { throw NSError(domain: "Cortex", code: code, userInfo: [NSLocalizedDescriptionKey: "Cortex antwortet mit \(code)"]) }
@@ -56,7 +57,7 @@ enum Cortex {
             if Task.isCancelled { return "" }
             ausfaelle += 1
             if ausfaelle >= 2 { ausfaelle = 0; pauseBis = Date().addingTimeInterval(120) }
-            log("gedaechtnis", "Langzeitgedächtnis nicht erreichbar, Antwort ohne", wo: "Cortex", ergebnis: error.localizedDescription, dauerMs: ms())
+            log("gedaechtnis", "Langzeitgedächtnis nicht erreichbar, Antwort ohne", wo: "Cortex", ergebnis: error is CancellationError || (error as? URLError)?.code == .cancelled ? "keine Antwort innerhalb von \(e.cortexWarten) ms" : error.localizedDescription, dauerMs: ms())
             return ""
         }
     }
