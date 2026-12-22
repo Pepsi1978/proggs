@@ -86,6 +86,7 @@ VERSION = "0.88.0 (05.08.2026, 14:02 Uhr)"  # 0.88.0: Sichtbarer Gesamtzaehler f
 VERSION = "0.88.2 (22.10.2026, 22:52 Uhr)"  # Review: Thinking-Auswahl bleibt beim Anbieterwechsel vollständig.
 VERSION = "0.89.0 (22.12.2026, 15:49 Uhr)"  # 0.89.0: Gesamtzaehler fuer brain-api 1.39.0 (Langzeitgedaechtnis fuer Jarvis: /kontext, Index ohne Wartezeit); neuer Eintrag in der Feature-Chronik. Alt: 0.88.2.
 VERSION = "0.89.1 (22.12.2026, 16:08 Uhr)"  # 0.89.1: Gesamtzaehler fuer brain-api 1.39.1 (Review-Befunde zum Langzeitgedaechtnis). Alt: 0.89.0.
+VERSION = "0.89.2 (22.12.2026, 16:19 Uhr)"  # 0.89.2: Gesamtzaehler fuer brain-api 1.39.2. Alt: 0.89.1.
 BRAIN_URL = os.getenv("BRAIN_URL", "http://brain-api:8000").rstrip("/")
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")
 SB_API_KEY = os.getenv("SB_API_KEY", "")

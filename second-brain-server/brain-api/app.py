@@ -518,6 +518,7 @@ VERSION = "1.38.1 (19.07.2026, 13:06 Uhr)"  # 1.38.1: Kategorie-Listen koennen m
 VERSION = "1.38.2 (19.07.2026, 13:17 Uhr)"  # 1.38.2: Der reine Listen-Vorschautext ist auf 320 Zeichen begrenzt; das Dashboard zeigte ohnehin nur 260. Volltextabrufe bleiben unveraendert und vollstaendig. Alt: 1.38.1.
 VERSION = "1.39.0 (22.12.2026, 15:47 Uhr)"  # 1.39.0: Langzeitgedächtnis für Jarvis. NEU /kontext, /kontext/merken, /kontext/stand, /kontext/warm (eigener, eingeschränkter Schlüssel SB_JARVIS_KEY). FLASCHENHALS behoben: Der BM25-Index lief nach 60 s ab, und die nächste Suche wartete 5 s auf den Neubau; jetzt antwortet der vorhandene Index sofort und erneuert sich im Hintergrund, unveränderte Chunks werden nicht neu zerlegt. Füllwörter zählen in der Stichwortsuche nicht mehr. Suchvektoren gleicher Fragen kommen aus einem kleinen Zwischenspeicher. Alt: 1.38.2.
 VERSION = "1.39.1 (22.12.2026, 16:07 Uhr)"  # 1.39.1 (Review): Index nur aus vollständig geladenem Qdrant und nach JEDER Payload-Änderung verworfen (auch Umbenennen, Lösen, Gültigkeit); /kontext filtert Technik schon in Qdrant, sucht Anschlussfragen erst allein, zählt unbekannte Fragewörter mit, trifft Wortstämme, rechnet Gültigkeit in Ortszeit und wartet nie auf Google-Wiederholungen; /kontext/merken ersetzt auch bei gleichzeitigen Aufrufen nichts. Alt: 1.39.0.
+VERSION = "1.39.2 (22.12.2026, 16:19 Uhr)"  # 1.39.2: /kontext liefert auf Wunsch bis zu 30 statt 12 Einträge. Alt: 1.39.1.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -3344,7 +3345,7 @@ _letzter_warm = [0.0]
 class KontextReq(BaseModel):
     frage: str = Field(..., min_length=1, max_length=4000)
     vorher: str = Field(default="", max_length=4000, description="Vorige Nachricht: ergänzt sehr kurze Anschlussfragen")
-    anzahl: int = Field(default=5, ge=1, le=12)
+    anzahl: int = Field(default=5, ge=1, le=30)
     strenge: str = Field(default="normal", max_length=20)
     zeichen: int = Field(default=600, ge=100, le=4000, description="Höchstlänge je Treffer")
     technik: bool = Field(default=False, description="true = auch Programmier-Almanache und Cortex-Interna")
