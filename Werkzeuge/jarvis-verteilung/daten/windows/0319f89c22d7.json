@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Review-Nachzug zum Handy-Datei-Knopf (Ersatzauftrag, Dateinamen, Datensicherung des Handys); am PC kein Gegenstück",
+ "review": "",
+ "tests": "",
  "host": "Power-PC",
- "ziel": "power",
- "zeit": "2026-12-22T12:18:11+01:00",
- "versuch": 1
+ "zeit": "2026-12-22T12:30:35+01:00"
 }
