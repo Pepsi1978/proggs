@@ -1920,6 +1920,23 @@
       "plattform": [
         "mac"
       ]
+    },
+    {
+      "id": "M101",
+      "titel": "Lokale Foto-zu-3D-Modelle: bekannte Bremsen und Decoder-Fehler nachlesbar",
+      "datum": "2026-12-23T13:55",
+      "beleg": "Windows, Sitzung 7cc051bf, 23.12.2026: Freistellen 72 s statt 0,2 s, Laden 52 s statt 9 s, Decoder-Abbruch, zwei uv-Cache-Messungen über 50 s",
+      "ort": [
+        "bugs/peripherie/3d-drucker.md (B15)"
+      ],
+      "messbar": false,
+      "pruefung": "Nächste Sitzung zu lokalen Bild-zu-3D-Modellen: keiner der drei Punkte tritt erneut auf",
+      "ruecknahme": "In bugs/peripherie/3d-drucker.md den Abschnitt '## B15 Foto zu 3D lokal' entfernen",
+      "kosten": "nur bei Bedarf gelesen",
+      "status": "aktiv",
+      "plattform": [
+        "windows"
+      ]
     }
   ]
 }

@@ -66,3 +66,8 @@
 
 ## B14 Überhänge nicht aus dem G-Code lesen
 `;TYPE:Bridge infill` enthält auch die erste geschlossene Lage über der eigenen Füllung. Eine flache Platte ohne Überhang kommt so auf 5,6 % „Brücken“. Überhänge am Netz messen (Flächennormale), wirksame Breite = 2 · Fläche / Umfang.
+
+## B15 Foto zu 3D lokal (Hunyuan3D unter Windows, RTX 5090; selbst gemessen 23.12.2026)
+- `HierarchicalVolumeDecoding` bricht ab („expected a non-empty list of Tensors“): Die Schrittweite wird in eine Ganzzahl gewandelt, also 0. Eigener Ersatz: `3D-Druck/Foto3D/app/oberflaeche.py`.
+- Freistellen mit `rembg`/onnxruntime (BiRefNet) dauert 72 s auf dem Prozessor, dasselbe Netz in PyTorch auf der Grafikkarte 0,2 s. Modell laden 52 s → 9 s, wenn `torch.nn.init` beim Laden übersprungen wird (`_ohne_startwerte` in `erzeugen.py`).
+- Größe von `%LOCALAPPDATA%\uv\cache` nie mit `du`/`find` messen (über 1 min); den Download an seinem eigenen `.tmp…`-Ordner oder am Netzdurchsatz prüfen.
