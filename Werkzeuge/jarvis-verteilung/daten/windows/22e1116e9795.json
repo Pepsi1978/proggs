@@ -1,0 +1,13 @@
+{
+ "quelle": "22e1116e9795c17908c7f8f10f470f26c9118e0c",
+ "plattform": "windows",
+ "titel": "session-flaschenhals: JarvisMac/build.sh baut aus einer Momentaufnahme, parallele Sitzungen brechen den Bau nicht mehr ab (M84)",
+ "quellen": [
+  "mac"
+ ],
+ "status": "uebersprungen",
+ "grund": "Mac-Bauweg",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-23T12:39:24+01:00"
+}
