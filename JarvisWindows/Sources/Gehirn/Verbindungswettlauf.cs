@@ -11,12 +11,18 @@ public static class Verbindungswettlauf
     public static readonly TimeSpan JeAdresse = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan Staffel = TimeSpan.FromMilliseconds(250);
 
+    private const string ZeitlimitMarke = "JarvisWindows.Zeitlimits";
+
+    /// <summary>Mindestens zwei Adressen blieben stumm. Nacheinander lief dabei die Frist der Anfrage ab („Zeitüberschreitung der Anfrage.“);
+    /// der Wettlauf ist vorher fertig, und ohne dies stünde im Logbuch stattdessen „The operation was canceled“.</summary>
+    public static bool MehrereStumm(Exception? ex) => ex?.Data[ZeitlimitMarke] is int n && n >= 2;
+
     /// <summary>IPv4 zuerst: IPv6 ist hier oft vergeben, aber tot.</summary>
     public static List<IPAddress> Ordnen(IEnumerable<IPAddress> adressen)
         => adressen.Distinct().OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToList();
 
-    public static async Task<Socket> Verbinde(IReadOnlyList<IPAddress> adressen, int port, CancellationToken ct)
-        => await Lauf(adressen, (a, t) => VerbindeEine(a, port, t), JeAdresse, Staffel, ct).ConfigureAwait(false);
+    public static async Task<Socket> Verbinde(IReadOnlyList<IPAddress> adressen, int port, CancellationToken ct, TimeSpan? jeAdresse = null)
+        => await Lauf(adressen, (a, t) => VerbindeEine(a, port, t), jeAdresse ?? JeAdresse, Staffel, ct).ConfigureAwait(false);
 
     private static async Task<Socket> VerbindeEine(IPAddress a, int port, CancellationToken ct)
     {
@@ -65,7 +71,10 @@ public static class Verbindungswettlauf
                     if (takt != null) offen.Add(takt);
                     if (await Task.WhenAny(offen).ConfigureAwait(false) == takt) break;
                 }
-                if (letzte) return await alle[^1].ConfigureAwait(false);   // hier sind alle gescheitert: wirft den Fehler der letzten Adresse
+                if (!letzte) continue;
+                // Hier sind alle gescheitert: wirft den Fehler der letzten Adresse.
+                try { return await alle[^1].ConfigureAwait(false); }
+                catch (Exception ex) { ex.Data[ZeitlimitMarke] = alle.Count(t => t.IsCanceled); throw; }
             }
         }
         finally

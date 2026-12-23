@@ -47,24 +47,11 @@ public static class ConsoleSitzung
         ConnectCallback = VerbindeIPv4Zuerst,
     }) { Timeout = TimeSpan.FromSeconds(25) };
 
-    /// <summary>Ein totes IPv6 kostet sonst die ganze Wartezeit (best-practices: HTTP-Timeouts).</summary>
+    /// <summary>Ein totes IPv6 oder Sperradressen kosten sonst die ganze Wartezeit (Verbindungswettlauf).</summary>
     private static async ValueTask<Stream> VerbindeIPv4Zuerst(SocketsHttpConnectionContext k, CancellationToken ct)
     {
-        var adressen = await Dns.GetHostAddressesAsync(k.DnsEndPoint.Host, ct);
-        Exception? letzter = null;
-        foreach (var a in adressen.OrderBy(x => x.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1))
-        {
-            var s = new System.Net.Sockets.Socket(a.AddressFamily, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                using var frist = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                frist.CancelAfter(TimeSpan.FromSeconds(8));
-                await s.ConnectAsync(a, k.DnsEndPoint.Port, frist.Token);
-                return new System.Net.Sockets.NetworkStream(s, true);
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested) { s.Dispose(); letzter = ex; }
-        }
-        throw letzter ?? new HttpRequestException("Keine Adresse für " + k.DnsEndPoint.Host);
+        var adressen = Verbindungswettlauf.Ordnen(await Dns.GetHostAddressesAsync(k.DnsEndPoint.Host, ct));
+        return new System.Net.Sockets.NetworkStream(await Verbindungswettlauf.Verbinde(adressen, k.DnsEndPoint.Port, ct, TimeSpan.FromSeconds(8)), true);
     }
 
     private static List<Keks> kekse = Starte();

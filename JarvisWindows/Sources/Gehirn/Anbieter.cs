@@ -82,6 +82,10 @@ public static class GehirnNetz
         {
             throw new TimeoutException("Zeitüberschreitung der Anfrage.");
         }
+        catch (HttpRequestException ex) when (Verbindungswettlauf.MehrereStumm(ex.InnerException))
+        {
+            throw new TimeoutException("Zeitüberschreitung der Anfrage.");
+        }
     }
 
     /// <summary>Für Datenströme: kehrt zurück, sobald die Kopfzeilen da sind. Der Aufrufer gibt die Antwort frei.</summary>
@@ -94,6 +98,10 @@ public static class GehirnNetz
             return await (client ?? Client).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, frist.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException("Zeitüberschreitung der Anfrage.");
+        }
+        catch (HttpRequestException ex) when (Verbindungswettlauf.MehrereStumm(ex.InnerException))
         {
             throw new TimeoutException("Zeitüberschreitung der Anfrage.");
         }

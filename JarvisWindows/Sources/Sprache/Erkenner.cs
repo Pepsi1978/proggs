@@ -25,26 +25,9 @@ public static class SprachHttp
         ConnectTimeout = TimeSpan.FromSeconds(15),
         ConnectCallback = async (kontext, ct) =>
         {
-            var adressen = await Dns.GetHostAddressesAsync(kontext.DnsEndPoint.Host, ct).ConfigureAwait(false);
-            Exception? letzter = null;
-            foreach (var a in adressen.OrderBy(x => x.AddressFamily == AddressFamily.InterNetwork ? 0 : 1))
-            {
-                var s = new Socket(a.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                try
-                {
-                    using var frist = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    frist.CancelAfter(TimeSpan.FromSeconds(a.AddressFamily == AddressFamily.InterNetwork ? 8 : 4));
-                    await s.ConnectAsync(a, kontext.DnsEndPoint.Port, frist.Token).ConfigureAwait(false);
-                    return new NetworkStream(s, ownsSocket: true);
-                }
-                catch (Exception ex)
-                {
-                    s.Dispose();
-                    letzter = ex;
-                    ct.ThrowIfCancellationRequested();
-                }
-            }
-            throw letzter ?? new IOException($"{kontext.DnsEndPoint.Host} nicht erreichbar");
+            // Wie GehirnNetz im Wettlauf: Zwei Sperradressen verbrauchten nacheinander sonst die ganze ConnectTimeout.
+            var adressen = Verbindungswettlauf.Ordnen(await Dns.GetHostAddressesAsync(kontext.DnsEndPoint.Host, ct).ConfigureAwait(false));
+            return new NetworkStream(await Verbindungswettlauf.Verbinde(adressen, kontext.DnsEndPoint.Port, ct, TimeSpan.FromSeconds(8)).ConfigureAwait(false), ownsSocket: true);
         },
     };
 
