@@ -1903,6 +1903,23 @@
       "ruecknahme": "In INFO von handy.py das grep-Muster '^  (level|status):' wieder auf 'level|status' setzen",
       "kosten": "kein Kontext",
       "status": "aktiv"
+    },
+    {
+      "id": "M100",
+      "titel": "JarvisMac-Bau: swiftc übersetzte eine Datei nach der anderen",
+      "datum": "2026-12-23T13:01",
+      "beleg": "Mac, Sitzung 3dc3a1ac, 23.12.2026: Bau ~2,5 min, Typprüfung 36,5 s bei 98 % CPU; mit -j 6 gemessen 39 s bzw. 4,9 s, Binärdatei gleich groß",
+      "ort": [
+        "JarvisMac/build.sh (swiftc-Aufrufe mit -j 6)"
+      ],
+      "messbar": false,
+      "pruefung": "time bash JarvisMac/build.sh: unter 1 min; check unter 10 s",
+      "ruecknahme": "In JarvisMac/build.sh ' -j 6' und ' -enable-batch-mode' aus den swiftc-Aufrufen entfernen",
+      "kosten": "kein Kontext",
+      "status": "aktiv",
+      "plattform": [
+        "mac"
+      ]
     }
   ]
 }

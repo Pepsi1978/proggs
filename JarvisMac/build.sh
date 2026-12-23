@@ -37,7 +37,7 @@ OBJC_FLAGS=(-fobjc-arc -target arm64-apple-macos26.0 -isysroot "$SDK" -I "$(dirn
 
 if [ "$1" = "check" ]; then
     for m in "${OBJC_FILES[@]}"; do clang -fsyntax-only "${OBJC_FLAGS[@]}" "$m"; done
-    swiftc -typecheck "${FLAGS[@]}" "${SWIFT_FILES[@]}"
+    swiftc -typecheck -enable-batch-mode -j 6 "${FLAGS[@]}" "${SWIFT_FILES[@]}"
     echo "=== Typprüfung ok ==="
     exit 0
 fi
@@ -56,7 +56,8 @@ for m in "${OBJC_FILES[@]}"; do
     clang -c -O2 "${OBJC_FLAGS[@]}" "$m" -o "$o"
     OBJC_OBJEKTE+=("$o")
 done
-swiftc -o "$APP_BUNDLE/Contents/MacOS/Jarvis" -O "${FLAGS[@]}" \
+# -j 6: ohne Angabe übersetzt swiftc eine Datei nach der anderen (~2,5 min statt ~40 s). Hier kein -enable-batch-mode: mit -O fehlen dann die .o-Dateien.
+swiftc -o "$APP_BUNDLE/Contents/MacOS/Jarvis" -O -j 6 "${FLAGS[@]}" \
     -L "$SHERPA_LIB" -lsherpa-onnx-c-api -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     "${OBJC_OBJEKTE[@]}" "${SWIFT_FILES[@]}"
 
