@@ -42,6 +42,7 @@ actor McpKlient {
                                                 "stacks_lesen", "stack_speichern", "stack_mittel_setzen", "stack_protokoll_lesen", "stack_wirkung", "stack_einnahme_setzen",
                                                 "erinnerungen_lesen", "entscheidungen_lesen", "epigenetik_lesen", "ziele_lesen", "wichtige_mails", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
                                                 "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
+                                                "drucker_auftrag_lesen", // enthält die geheimen Adressen der Artefakte
                                                 "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen"]
 
     private var werkzeugCache: [WerkzeugDefinition] = []

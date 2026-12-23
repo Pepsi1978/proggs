@@ -102,8 +102,16 @@ struct HandyTeil: Identifiable, Equatable {
         if let b = NSImage(contentsOf: datei) { return b }
         var a: JSONObjekt = ["drucker_id": id, "kante": foto.isEmpty ? 256 : 640]
         if !foto.isEmpty { a["foto"] = foto }
-        let e = await McpKlient.shared.rufe("drucker_bild_lesen", a, sekunden: 60)
-        guard !e.fehler, let s = e.struktur?["inhalt_base64"] as? String, let d = Data(base64Encoded: s) else { return nil }
+        // Höchstens zwei Bilder zugleich: Das Handy lässt je Werkzeug nur vier Läufe zu und weist weitere sofort ab.
+        await BildSperre.shared.nehmen()
+        var daten: Data?
+        for versuch in 0..<3 where daten == nil && !Task.isCancelled {
+            if versuch > 0 { try? await Task.sleep(for: .seconds(4 * versuch)) }
+            let e = await McpKlient.shared.rufe("drucker_bild_lesen", a, sekunden: 60)
+            if !e.fehler, let s = e.struktur?["inhalt_base64"] as? String { daten = Data(base64Encoded: s) }
+        }
+        await BildSperre.shared.geben()
+        guard let d = daten else { return nil }
         if foto.isEmpty {
             for alt in (try? FileManager.default.contentsOfDirectory(at: ziel, includingPropertiesForKeys: nil)) ?? [] where alt.lastPathComponent.hasPrefix("\(id)_titel_") { try? FileManager.default.removeItem(at: alt) }
         }
@@ -111,11 +119,13 @@ struct HandyTeil: Identifiable, Equatable {
         return NSImage(data: d)
     }
 
-    /// Ergänzung oder „alles neu einlesen“ über das Handy an den CAD Skill. Liefert, ob es geklappt hat, und den Satz für Frank.
-    func abschicken(_ id: String, text: String, neu: Bool) async -> (ok: Bool, text: String) {
+    /// Ergänzung oder „alles neu einlesen“ über das Handy an den CAD Skill. Liefert, ob es geklappt hat, und den Satz für Frank;
+    /// sitzungLaeuft = nichts geschickt, weil noch eine Sitzung am Teil arbeitet (nach Franks Ja mit trotzdem erneut aufrufen).
+    func abschicken(_ id: String, text: String, neu: Bool, trotzdem: Bool = false) async -> (ok: Bool, text: String, sitzungLaeuft: Bool) {
         var a: JSONObjekt = ["drucker_id": id, "art": neu ? "neu_einlesen" : "ergaenzung"]
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty { a["text"] = t }
+        if trotzdem { a["trotzdem"] = true }
         let e = await McpKlient.shared.rufe("drucker_abschicken", a, sekunden: 90)
         Task {
             try? await Task.sleep(for: .seconds(2.5))
@@ -123,9 +133,9 @@ struct HandyTeil: Identifiable, Equatable {
             await laden(erzwingen: true)
         }
         if e.fehler, e.text.hasPrefix("Handy-Jarvis nicht erreichbar") || e.text.hasPrefix("Jarvis hat den Auftrag erhalten") {
-            return (false, "Das Handy hat nicht geantwortet. Bitte am Handy nachsehen, ob es angekommen ist, bevor du es noch einmal schickst.")
+            return (false, "Das Handy hat nicht geantwortet. Bitte am Handy nachsehen, ob es angekommen ist, bevor du es noch einmal schickst.", false)
         }
-        return (!e.fehler, e.text)
+        return (!e.fehler, e.text, e.struktur?["sitzung_laeuft"] as? Bool ?? false)
     }
 
     /// Öffnet das Artefakt eines Teils im Browser und richtet im Hintergrund ein, dass „An PrusaSlicer senden“ PrusaSlicer hier öffnet. nil = geöffnet.
@@ -181,6 +191,18 @@ struct HandyTeil: Identifiable, Equatable {
     }
 }
 
+/// Lässt höchstens zwei Bildabrufe gleichzeitig zu; die übrigen warten.
+private actor BildSperre {
+    static let shared = BildSperre()
+    private var frei = 2
+    private var wartende: [CheckedContinuation<Void, Never>] = []
+    func nehmen() async {
+        if frei > 0 { frei -= 1; return }
+        await withCheckedContinuation { wartende.append($0) }
+    }
+    func geben() { if wartende.isEmpty { frei += 1 } else { wartende.removeFirst().resume() } }
+}
+
 /// Bild eines Teils vom Handy; lädt neben der Oberfläche.
 struct HandyBildKachel: View {
     let id: String
@@ -196,7 +218,13 @@ struct HandyBildKachel: View {
         }
         .frame(width: groesse, height: groesse)
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .task(id: kennung) { bild = await DruckerHandy.bild(id, kennung: kennung, foto: foto) }
+        .task(id: kennung) {
+            // Handy gerade aus: jede Minute von selbst wieder, solange die Kachel zu sehen ist.
+            while !Task.isCancelled && !kennung.isEmpty {
+                if let b = await DruckerHandy.bild(id, kennung: kennung, foto: foto) { bild = b; return }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
     }
 }
 
@@ -265,6 +293,7 @@ struct HandyTeilAnsicht: View {
     @State private var sendet = false
     @State private var ergebnis: (ok: Bool, text: String)?
     @State private var neuFrage = false
+    @State private var laeuftFrage = false
 
     private func abschnitt<I: View>(_ titel: String, @ViewBuilder _ inhalt: () -> I) -> some View {
         GlasKarte(ecke: 18, abstand: 14) {
@@ -291,6 +320,12 @@ struct HandyTeilAnsicht: View {
             }
         }
         .task(id: id) { await handy.einzelheitenLaden(id) }
+        .alert("Es läuft noch eine Sitzung", isPresented: $laeuftFrage) {
+            Button("Trotzdem neu einlesen") { abschicken(neu: true, trotzdem: true) }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("An diesem Teil arbeitet gerade noch eine Sitzung, oder sie wartet auf deine Antwort. Zwei zugleich überschreiben sich gegenseitig. Lass sie besser erst fertig werden.")
+        }
         .alert("Alles neu einlesen?", isPresented: $neuFrage) {
             Button("Neu einlesen") { abschicken(neu: true) }
             Button("Abbrechen", role: .cancel) {}
@@ -364,15 +399,16 @@ struct HandyTeilAnsicht: View {
         }
     }
 
-    private func abschicken(neu: Bool) {
+    private func abschicken(neu: Bool, trotzdem: Bool = false) {
         if sendet { return }
         let text = ergaenzung
         sendet = true
         ergebnis = nil
         Task {
-            let e = await handy.abschicken(id, text: text, neu: neu)
+            let e = await handy.abschicken(id, text: text, neu: neu, trotzdem: trotzdem)
             sendet = false
-            ergebnis = e
+            if e.sitzungLaeuft { laeuftFrage = true; return }
+            ergebnis = (e.ok, e.text)
             if e.ok && ergaenzung == text { ergaenzung = "" }
         }
     }

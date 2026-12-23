@@ -425,6 +425,7 @@ public static class CadWerkzeuge
                     ["text"] = Text("Bei antwort, ergaenzung und neu_einlesen: Franks Antwort oder Wunsch, möglichst wörtlich."),
                     ["buchstaben"] = new JSONObjekt { ["type"] = "array", ["items"] = new JSONObjekt { ["type"] = "string" }, ["description"] = "Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]." },
                     ["entwurf"] = Text("Optional: Name eines anderen gespeicherten Entwurfs."),
+                    ["trotzdem"] = new JSONObjekt { ["type"] = "boolean", ["description"] = "Nur bei neu_einlesen, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt." },
                 },
                 ["required"] = new List<object?> { "aktion" },
             }), a =>
@@ -465,16 +466,19 @@ public static class CadWerkzeuge
                     await DruckerHandy.Laden();
                     if (HandyTeilZu(a.Text("name") ?? "", out var h1, out var g1) is false) return Fehler(g1);
                     if (h1 == null) return Fehler("Welches Teil? Vorhanden: " + string.Join(", ", DruckerHandy.Teile.Take(8).Select(x => $"„{x.Name}“")));
-                    var (gut, satz) = await DruckerHandy.Abschicken(h1.Id, a.Text("text") ?? "", a.Text("aktion") == "neu_einlesen");
+                    var (gut, satz, _) = await DruckerHandy.Abschicken(h1.Id, a.Text("text") ?? "", a.Text("aktion") == "neu_einlesen", a.Wahr("trotzdem") == true);
                     return gut ? new WerkzeugErgebnis(satz) : Fehler(satz);
                 case "mass_seite":
                     await DruckerHandy.Laden();
                     var wunsch = (a.Text("name") ?? "").Trim();
-                    if (HandyTeilZu(wunsch, out var h2, out var g2) is false) return Fehler(g2);
                     var projekte = CadProjekte.Alle();
+                    // Der genaue Name geht vor, am Handy wie auf diesem Rechner: „Halter“ meint nicht den „Kabelhalter“.
+                    HandyTeil? h2 = null;
+                    var genauHier = DruckerHandy.Teile.Any(x => x.Name.Equals(wunsch, StringComparison.OrdinalIgnoreCase)) ? null : projekte.FirstOrDefault(x => x.Name.Equals(wunsch, StringComparison.OrdinalIgnoreCase));
+                    if (genauHier == null && HandyTeilZu(wunsch, out h2, out var g2) is false) return Fehler(g2);
                     h2 ??= wunsch.Length == 0 ? DruckerHandy.Teile.FirstOrDefault(x => x.Modell) : null;
                     if (h2 != null) return await DruckerHandy.ArtefaktOeffnen(h2.Id) is { } warum ? Fehler(warum) : new WerkzeugErgebnis($"Das Artefakt von „{h2.Name}“ ist im Browser geöffnet.");
-                    var p = projekte.FirstOrDefault(x => wunsch.Length == 0 || x.Name.Contains(wunsch, StringComparison.OrdinalIgnoreCase));
+                    var p = genauHier ?? projekte.FirstOrDefault(x => wunsch.Length == 0 || x.Name.Contains(wunsch, StringComparison.OrdinalIgnoreCase));
                     if (p == null) return Fehler(projekte.Count == 0 ? "Auf diesem Rechner gibt es noch keine Projekte vom CAD Skill."
                         : $"Ein Projekt „{wunsch}“ gibt es auf diesem Rechner nicht. Vorhanden: " + string.Join(", ", projekte.Take(8).Select(x => $"„{x.Name}“")));
                     return await CadProjekte.SeiteOeffnen(p) is { } grund ? Fehler(grund) : new WerkzeugErgebnis($"Die Maß-Seite von „{p.Name}“ ist im Browser geöffnet.");

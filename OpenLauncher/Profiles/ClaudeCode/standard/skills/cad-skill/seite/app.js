@@ -1196,7 +1196,11 @@ async function start() {
     return;
   }
   // Änderungen des Assistenten an Modell oder Druckeinstellungen kommen ohne Neuladen an.
-  setInterval(async () => {
+  // Im Hintergrund ruht die Abfrage (Akku und Datenvolumen am Handy); beim Zurückkehren holt sie sofort nach.
+  let laeuft = false;
+  const nachsehen = async () => {
+    if (laeuft || (document.hidden && z.gesichert && !z.sendet)) return;
+    laeuft = true;
     try {
       const zaehlerVorher = wandZaehler;
       const neuerStand = await standHolen();
@@ -1247,7 +1251,11 @@ async function start() {
         z.getrennt = true;
         statusAktualisieren();
       }
+    } finally {
+      laeuft = false;
     }
-  }, 2000);
+  };
+  setInterval(nachsehen, 2000);
+  document.addEventListener("visibilitychange", nachsehen);
 }
 start();

@@ -107,8 +107,8 @@ AUFTRAG_UNBEKANNT = ("Unbekannte auftrag_id", "Auftrag unbekannt:", "Unbekannter
 DRUCKER_WERKZEUGE = {"drucker_auftrag_lesen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen",
                      "drucker_bild_lesen", "drucker_abschicken"}
 # Seiten-Dienst des CAD Skills (Container cad-seiten): Die Helfer auf Franks Rechnern erreichen ihn nur hierueber, mit dem Geheimnis
-# ihrer MCP-Adresse. Die Seiten selbst gehen an Caddy vorbei am Relay direkt dorthin (/cad/...).
-CAD_SEITEN = os.environ.get("CAD_SEITEN", "http://cad-seiten:8090")
+# ihrer MCP-Adresse. Die Seiten selbst gehen ueber Caddy am Relay vorbei direkt dorthin (/cad/..., Port 8090); den Helfer-Zugang auf 8091 kennt Caddy nicht.
+CAD_SEITEN = os.environ.get("CAD_SEITEN", "http://cad-seiten:8091")
 DRUCKER_UNBEKANNT = ("Im Drucker-Skill gibt es kein Teil mit der DRUCKER-ID",)
 
 RCLONE_KONFIG = os.environ.get("JARVIS_RCLONE_KONFIG", "/data/rclone.conf")

@@ -150,6 +150,8 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                     ).put("required", JSONArray().put("buchstabe"))),
                 "geoeffnet" to zahl("Nur der Helfer des CAD Skills: Zeitstempel „oeffnen“ aus der Maßliste, den er gerade ausgeführt hat (PrusaSlicer am Rechner geöffnet)."),
                 "geoeffnet_meldung" to text("Zu geoeffnet: ein Satz für Frank, ob es geklappt hat."),
+                "seite_url" to text("Nur der Seiten-Dienst auf dem Server: https-Adresse der Maß-Seite (Artefakt)."),
+                "ohne_rechner" to schalter("Nur der Seiten-Dienst: true = Der Aufruf kommt nicht vom Helfer am Rechner."),
                 pflicht = listOf("drucker_id", "setzen"),
             ),
             nurLesen = false,
@@ -168,17 +170,18 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             titel = "Teil an den CAD Skill abschicken",
             beschreibung = "Jarvis: schickt ein Teil aus dem Drucker-Skill an den CAD Skill, wie die Knöpfe am Handy. art ergaenzung: text und noch nicht gesendete Fotos in dieselbe Sitzung. " +
                 "art neu_einlesen: alle Fotos und bisherigen Beschreibungen noch einmal, die neue Form ersetzt die alte („Lies den Halter komplett neu ein“). Nur auf Franks Wunsch.",
-            schema = schema(idFeld, "art" to text("ergaenzung oder neu_einlesen.", listOf("ergaenzung", "neu_einlesen")), "text" to text("Franks Ergänzung, möglichst wörtlich."), pflicht = listOf("drucker_id", "art")),
+            schema = schema(idFeld, "art" to text("ergaenzung oder neu_einlesen.", listOf("ergaenzung", "neu_einlesen")), "text" to text("Franks Ergänzung, möglichst wörtlich."),
+                "trotzdem" to schalter("Nur bei neu_einlesen, nachdem Frank gewarnt wurde: true = auch, wenn noch eine Sitzung an dem Teil arbeitet."), pflicht = listOf("drucker_id", "art")),
             nurLesen = false,
             taetigkeit = "schickt ein Druckteil an den CAD Skill",
         ) { a ->
             val e = CadSpeicher.laden(context, a.optString("drucker_id").trim())
             if (e == null) Ergebnis("Im Drucker-Skill gibt es kein Teil mit der DRUCKER-ID ${a.optString("drucker_id")} (gelöscht oder falsch abgeschrieben).", fehler = true)
-            else abschicken(context, e, a.optString("text"), neu = a.optString("art") == "neu_einlesen")
+            else abschicken(context, e, a.optString("text"), neu = a.optString("art") == "neu_einlesen", trotzdem = a.optBoolean("trotzdem"))
         },
     )
 
-    private fun bild(a: JSONObject): Ergebnis = mitEntwurf(a) { e ->
+    private fun bild(a: JSONObject): Ergebnis = mitEntwurf(a, helfer = false) { e ->
         val foto = a.optString("foto").trim()
         val kante = a.optInt("kante", 384).coerceIn(64, 1600)
         val datei = when {
@@ -208,12 +211,13 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         try { arbeit() } catch (t: IllegalArgumentException) { Ergebnis(t.message ?: "Ungültige Angaben.", fehler = true) }
     }
 
-    private fun mitEntwurf(a: JSONObject, arbeit: (Entwurf) -> Ergebnis): Ergebnis {
+    private fun mitEntwurf(a: JSONObject, helfer: Boolean = true, arbeit: (Entwurf) -> Ergebnis): Ergebnis {
         val id = a.optString("drucker_id").trim()
         if (!Regex("[A-Za-z0-9]{6,40}").matches(id)) return Ergebnis("Bitte die DRUCKER-ID aus dem Auftrag angeben.", fehler = true)
         val e = CadSpeicher.laden(context, id) ?: return Ergebnis("Im Drucker-Skill gibt es kein Teil mit der DRUCKER-ID $id (gelöscht oder falsch abgeschrieben).", fehler = true)
-        // Der Drucker-Skill zeigt daran, dass der Abgleich mit dem CAD Skill gerade läuft.
-        de.frank.jarvis.cad.DruckerKontakt.melden(listOf(id))
+        // Der Drucker-Skill zeigt daran, dass der Abgleich mit dem CAD Skill gerade läuft: nur, wenn wirklich dessen Helfer am Rechner fragt
+        // (nicht die Seite auf dem Server und nicht die Liste oder ein Bild für Jarvis am Rechner).
+        if (helfer && !a.optBoolean("ohne_rechner")) de.frank.jarvis.cad.DruckerKontakt.melden(listOf(id))
         return arbeit(e)
     }
 
@@ -264,7 +268,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             val liste = CadSpeicher.alle(context).take(8)
             return Ergebnis(JSONObject().put("teile", JSONArray(liste.map { JSONObject().put("drucker_id", it.id).put("name", it.name).put("geaendert", zeit(it.geaendert)).put("fotos", it.fotos.size).put("dateien", it.dateien.size) })).toString(), keineAenderung = true)
         }
-        return mitEntwurf(a) { e ->
+        return mitEntwurf(a, helfer = false) { e ->
             val o = DruckerAbgleich.masseJson(e)
                 .put("fotos", e.fotos.size).put("foto_namen", JSONArray(e.fotos))
                 .put("artefakt", e.artefakt).put("standtext", DruckerAbgleich.standText(e)).put("druck", JSONArray(e.modell?.druck.orEmpty().map { JSONObject().put("name", it.first).put("wert", it.second) }))
@@ -294,10 +298,12 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         jeTeil(e.id) {
             var betroffen = emptyList<String>()
             val geoeffnet = a.optLong("geoeffnet")
+            val seite = a.optString("seite_url").trim().takeIf { it.startsWith("https://") }
+            if (seite != null && e.modell == null) return@jeTeil Ergebnis("Zu diesem Teil gibt es noch kein Modell, die Adresse kommt später.", fehler = true)
             val neu = CadSpeicher.aendern(context, e.id) { akt ->
                 val n = DruckerAbgleich.setzen(akt, liste).also { betroffen = it.second }.first
                 n.oeffnen?.takeIf { geoeffnet > 0 }?.let { n.copy(oeffnen = it.copy(erledigt = geoeffnet, meldung = a.optString("geoeffnet_meldung").trim().take(300))) } ?: n
-            } ?: return@jeTeil Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
+            }?.let { n -> if (seite == null || n.modell?.seiteUrl == seite) n else CadSpeicher.aendern(context, e.id) { it.copy(modell = it.modell?.copy(seiteUrl = seite)) }.also { CadAuswertung.geaendert() } } ?: return@jeTeil Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
             if (geoeffnet > 0) { CadAuswertung.geaendert(); Logbuch.aktion("Drucker-Skill", "In PrusaSlicer öffnen: " + a.optString("geoeffnet_meldung").take(200)) }
             if (betroffen.isNotEmpty()) { CadAuswertung.geaendert(); Logbuch.aktion("Drucker-Skill", "Maße vom CAD Skill abgeglichen: " + betroffen.joinToString(", ")) }
             masseErgebnis(neu, keineAenderung = betroffen.isEmpty())
@@ -361,7 +367,8 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                 if (datei == null && altesModell == null) throw IllegalArgumentException("Zu diesem Teil gibt es noch kein Modell: Bitte die Datei mitschicken.")
                 val modell = DruckModell(
                     datei = datei?.name ?: altesModell!!.datei, zeit = jetzt, dreiecke = if (datei != null) dreiecke else altesModell!!.dreiecke,
-                    seiteUrl = a.optString("seite_url").trim().ifEmpty { altesModell?.seiteUrl.orEmpty() }, hinweis = if (a.has("hinweis")) a.optString("hinweis").trim() else altesModell?.hinweis.orEmpty(), linien = linien,
+                    // Eine örtliche Adresse (127.0.0.1) verdrängt nie die auf dem Server.
+                    seiteUrl = a.optString("seite_url").trim().let { neu -> val alt = altesModell?.seiteUrl.orEmpty(); if (neu.isEmpty() || (alt.startsWith("https://") && !neu.startsWith("https://"))) alt else neu }, hinweis = if (a.has("hinweis")) a.optString("hinweis").trim() else altesModell?.hinweis.orEmpty(), linien = linien,
                     druck = if (a.has("druck")) DruckModell.druckZeilen(a.optJSONArray("druck")) else altesModell?.druck.orEmpty(),
                 )
                 // Nichts geht still verloren: Ein Astra-Entwurf aus dem Handy und gemessene Werte, die die neue Liste nicht mehr führt, bleiben als Version.
@@ -400,17 +407,23 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         /** Größte Datei bzw. größtes Stück je Aufruf. */
         private const val MAX_STUECK = 4_000_000
         /** Schickt ein Teil an den CAD Skill, für Sprache und Rechner: derselbe Weg wie die Knöpfe ([de.frank.jarvis.ui.AppViewModel.druckerSenden]). */
-        suspend fun abschicken(context: Context, e: Entwurf, text: String, neu: Boolean): Ergebnis {
+        suspend fun abschicken(context: Context, e: Entwurf, text: String, neu: Boolean, trotzdem: Boolean = false): Ergebnis {
             val t = text.trim()
             if (e.fotos.isEmpty() && e.dateien.isEmpty() && t.isEmpty() && e.beschreibung.isBlank() && e.sendungen.isEmpty()) return Ergebnis("„${e.name}“ hat weder Fotos noch Dateien noch eine Beschreibung.", fehler = true)
             if (!neu && t.isEmpty() && e.beschreibung.isBlank() && (e.fotos + e.dateien).all { it in e.fotosGesendet }) return Ergebnis("Es gibt nichts Neues zu schicken: Bitte die Ergänzung nennen.", fehler = true)
-            // Franks Text zuerst am Teil sichern: Scheitert das Senden, steht er dort im Feld.
+            val vm = withContext(Dispatchers.Main) { de.frank.jarvis.ui.AppViewModel.hole(context) }
+            // Zwei Sitzungen am selben Teil überschrieben sich gegenseitig: erst warnen, wie der Dialog am Handy.
+            if (neu && !trotzdem && vm.druckerSitzungLaeuft(e.gespraech)) return Ergebnis("An „${e.name}“ arbeitet gerade noch eine Sitzung, oder sie wartet auf Franks Antwort. Nichts wurde geschickt. " +
+                "Besser erst fertig werden lassen; will Frank es trotzdem jetzt, noch einmal mit trotzdem = true.", fehler = true, struktur = JSONObject().put("sitzung_laeuft", true))
+            // Franks Text zuerst am Teil sichern: Scheitert das Senden, steht er dort im Feld. Ein zweiter Versuch hängt ihn nicht noch einmal an.
             val stand = withContext(CadSpeicher.schreiber) {
-                CadSpeicher.aendern(context, e.id) { a -> if (t.isEmpty()) a else a.copy(beschreibung = listOf(a.beschreibung.trim(), t).filter { it.isNotEmpty() }.joinToString("\n")) }
+                CadSpeicher.aendern(context, e.id) { a -> if (t.isEmpty() || a.beschreibung.trim().endsWith(t)) a else a.copy(beschreibung = listOf(a.beschreibung.trim(), t).filter { it.isNotEmpty() }.joinToString("\n")) }
             } ?: return Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
             CadAuswertung.geaendert()
+            // Ein neuer Auftrag wechselt das Gespräch und geht deshalb nie mitten im Sprachgespräch raus: vormerken, er startet gleich danach von selbst.
+            if (withContext(Dispatchers.Main) { vm.druckerVormerken(stand, neu) }) return Ergebnis("„${e.name}“ geht an den CAD Skill, sobald dieses Sprachgespräch zu Ende ist." + if (neu) " Er liest dann alles neu ein; die neue Form ersetzt die alte." else "")
             val antwort = kotlinx.coroutines.CompletableDeferred<String?>()
-            withContext(Dispatchers.Main) { de.frank.jarvis.ui.AppViewModel.hole(context).druckerSenden(stand, neuEinlesen = neu) { antwort.complete(it) } }
+            withContext(Dispatchers.Main) { vm.druckerSenden(stand, neuEinlesen = neu) { antwort.complete(it) } }
             var da = false
             val grund = kotlinx.coroutines.withTimeoutOrNull(30_000) { antwort.await().also { da = true } }
             return when {

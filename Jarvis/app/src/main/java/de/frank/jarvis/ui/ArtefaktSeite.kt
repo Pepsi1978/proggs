@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -45,6 +46,13 @@ class ArtefaktSeite : ComponentActivity() {
                     if (request.url.scheme in listOf("http", "https")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                     return true
                 }
+                // Ein sehr großes Modell kann den Zeichenprozess beenden: Ohne dieses true beendete Android ganz Jarvis samt Aufnahme und Gespräch.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    abbauen()
+                    android.widget.Toast.makeText(applicationContext, "Das Modell ist für die Ansicht am Handy zu groß. Öffne das Artefakt am Rechner.", android.widget.Toast.LENGTH_LONG).show()
+                    finish()
+                    return true
+                }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) view.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='font:17px sans-serif;padding:24px;color:${if (dunkel) "#eee" else "#222"}'>" +
                         "Das Artefakt lässt sich gerade nicht laden. Bitte die Internetverbindung prüfen und noch einmal öffnen.</body>", "text/html", "utf-8", null)
@@ -63,11 +71,15 @@ class ArtefaktSeite : ComponentActivity() {
         w.loadUrl(adresse)
     }
 
-    override fun onDestroy() {
+    private fun abbauen() {
         web?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
         web = null
-        super.onDestroy()
     }
+
+    // Im Hintergrund ruht die Seite (app.js fragt bei document.hidden nicht mehr nach).
+    override fun onPause() { web?.onPause(); super.onPause() }
+    override fun onResume() { super.onResume(); web?.onResume() }
+    override fun onDestroy() { abbauen(); super.onDestroy() }
 
     companion object {
         fun oeffnen(c: Context, adresse: String): Boolean = runCatching {

@@ -459,18 +459,20 @@ Langzeitgedächtnis: `/j/<Geheimnis>/cortex/{suche,stand,eintraege,warm}` reicht
 `cortex_bruecke` (einmalig `docker network create cortex_bruecke`; darin hängen nur Relay und Brain-API). `CORTEX_SCHLUESSEL` in `/opt/jarvis/.env` = `SB_JARVIS_KEY` in `/opt/second-brain/.env`, Kopie in
 `~/SK/second-brain/brain.env`; er darf nur `/kontext*`. App-Seite: `gedaechtnis/Cortex.kt`.
 
-Wie beim Second Brain liegt auf dem Server kein Git. Dateien hochladen und neu bauen:
-
-```
-scp -i ~/SK/second-brain/id_ed25519 server/compose.yaml server/Caddyfile root@168.231.83.205:/opt/jarvis/
-scp -i ~/SK/second-brain/id_ed25519 server/relay/relay.py server/relay/Dockerfile root@168.231.83.205:/opt/jarvis/relay/
-ssh -i ~/SK/second-brain/id_ed25519 root@168.231.83.205 "cd /opt/jarvis && docker compose up -d --build"
-```
+Wie beim Second Brain liegt auf dem Server kein Git: Dateien hochladen und neu bauen.
 
 **Maß-Seiten des CAD Skills („Artefakte“, Dienst `cad-seiten`):** Jedes Druckteil liegt auf dem Server unter `https://<Server>/cad/<DRUCKER-ID>/<Zugriff>/`, dieselbe Seite wie am Rechner. Die Helfer der Rechner schicken Projekte über `/j/<Geheimnis>/cad/…` (Relay reicht durch), Daten im Volume `jarvis_cad_data`. Nach jeder Änderung an `cad-skill/seite`, `cad-skill/scripts/lib` oder `cad-skill/server` neu ausrollen (Git Bash, im Ordner `skills/cad-skill`):
 
 ```bash
 tar cz package.json seite scripts server | ssh -i ~/SK/second-brain/id_ed25519 root@168.231.83.205 "rm -rf /opt/jarvis/cad-skill && mkdir /opt/jarvis/cad-skill && tar xz -C /opt/jarvis/cad-skill && cd /opt/jarvis && docker compose up -d --build cad-seiten"
+```
+
+Alles zusammen (der Ordner `cad-skill` muss vorher auf dem Server liegen, siehe oben; eine geänderte Caddyfile gilt erst nach dem Neustart von Caddy):
+
+```
+scp -i ~/SK/second-brain/id_ed25519 server/compose.yaml server/Caddyfile root@168.231.83.205:/opt/jarvis/
+scp -i ~/SK/second-brain/id_ed25519 server/relay/relay.py server/relay/Dockerfile root@168.231.83.205:/opt/jarvis/relay/
+ssh -i ~/SK/second-brain/id_ed25519 root@168.231.83.205 "cd /opt/jarvis && docker compose up -d --build && docker compose restart caddy"
 ```
 
 Nur das Relay: `docker compose up -d --build relay` (der Dienst heißt `relay`, erst der Container `jarvis-relay`). Vorher den Hash der Datei auf dem Server mit den letzten Commits vergleichen: Parallele Sitzungen rollen auch aus.

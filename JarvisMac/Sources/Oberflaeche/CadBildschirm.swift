@@ -174,7 +174,8 @@ struct CadBildschirm: View {
                 .buttonStyle(.plain)
             }
             // Projekte, die schon oben bei den Teilen vom Handy stehen, nicht doppelt zeigen.
-            let oben = Set(DruckerHandy.shared.teile.map(\.id))
+            // Ohne Modell am Handy (etwa über 40 MB) hat das Teil oben keinen Knopf: Dann bleibt das Projekt hier zum Öffnen.
+            let oben = Set(DruckerHandy.shared.teile.filter(\.modell).map(\.id))
             let eigene = projekte.filter { !oben.contains($0.druckerId) }
             if !eigene.isEmpty {
                 Text("Nur auf diesem Rechner").font(.jarvis(18, .bold))

@@ -158,7 +158,8 @@ public sealed class CadBildschirm : Decorator
             v.Children.Add(new GlasKarte(zeile, 18, 12).Klick(() => CadAnsicht.Zeigen(id)));
         }
         // Projekte, die schon oben bei den Teilen vom Handy stehen, nicht doppelt zeigen.
-        var oben = DruckerHandy.Teile.Select(t => t.Id).ToHashSet();
+        // Ohne Modell am Handy (etwa über 40 MB) hat das Teil oben keinen Knopf: Dann bleibt das Projekt hier zum Öffnen.
+        var oben = DruckerHandy.Teile.Where(t => t.Modell).Select(t => t.Id).ToHashSet();
         var projekte = CadProjekte.Alle().Where(p => !oben.Contains(p.DruckerId)).ToList();
         if (projekte.Count > 0)
         {
@@ -253,17 +254,24 @@ public sealed class CadBildschirm : Decorator
         return v;
     }
 
-    private void HandyAbschicken(string id, bool neu) => Starte(async () =>
+    private void HandyAbschicken(string id, bool neu, bool trotzdem = false) => Starte(async () =>
     {
         if (sendet) return;
         var text = ergaenzung;
         sendet = true; sendeMeldung = null;
         Zeichnen();
-        (bool Ok, string Text) e;
-        try { e = await DruckerHandy.Abschicken(id, text, neu); }
+        (bool Ok, string Text, bool SitzungLaeuft) e;
+        try { e = await DruckerHandy.Abschicken(id, text, neu, trotzdem); }
         finally { sendet = false; }
         if (HandyId != id) return;
-        sendeMeldung = e;
+        if (e.SitzungLaeuft)
+        {
+            if (!weg) Zeichnen();
+            Dialog.Zeige("Es läuft noch eine Sitzung", "An diesem Teil arbeitet gerade noch eine Sitzung, oder sie wartet auf deine Antwort. Zwei zugleich überschreiben sich gegenseitig. Lass sie besser erst fertig werden.",
+                new DialogKnopf("Trotzdem neu einlesen", () => HandyAbschicken(id, neu, trotzdem: true)), new DialogKnopf("Abbrechen", Abbruch: true));
+            return;
+        }
+        sendeMeldung = (e.Ok, e.Text);
         if (e.Ok && ergaenzung == text) ergaenzung = "";
         if (!weg) Zeichnen();
     });

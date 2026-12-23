@@ -2,13 +2,13 @@
 // festen Adresse. Hier rechnet nichts: Das Modell baut der Browser, Druckzeit und PrusaSlicer übernimmt der Helfer (scripts/seite.mjs)
 // auf einem von Franks Rechnern. Projektdateien werden nur gespeichert und an den Browser gegeben, nie auf dem Server ausgeführt.
 //
-// Öffentlich:  /cad/<DRUCKER-ID>/<Zugriff>/…   die Seite; der Zugriff ist je Teil geheim und fest
-// Nur Relay:   /intern/…                        für die Helfer (Caddy leitet das nie von außen hierher)
+// Port 8090, öffentlich über Caddy:  /cad/<DRUCKER-ID>/<Zugriff>/…   die Seite; der Zugriff ist je Teil geheim und fest
+// Port 8091, nur im Docker-Netz:     /intern/…                        für die Helfer, über das Relay (prüft das Geheimnis)
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { zusammenfuehren } from "../seite/kern.js";
+import { bedeutung, zusammenfuehren } from "../seite/kern.js";
 import { fernUebernehmen } from "../scripts/lib/abgleich.mjs";
 import { druckWaehlen, eingabenPruefen, wandWaehlen } from "../scripts/lib/auftrag.mjs";
 import { jarvis } from "../scripts/lib/jarvis.mjs";
@@ -18,7 +18,7 @@ import { jsonLesen, jsonSchreiben, WAND_VARIANTEN, wandAus } from "../scripts/li
 
 const DATEN = process.env.CAD_DATEN || "/data";
 const ADRESSE = process.env.CAD_ADRESSE || "http://localhost:8090";
-const PORT = Number(process.env.PORT) || 8090;
+const PORT = Number(process.env.PORT) || 8090, PORT_INTERN = Number(process.env.PORT_INTERN) || PORT + 1;
 const PAKET_MAX = 120_000_000;
 
 const geheimDatei = path.join(DATEN, ".geheim");
@@ -37,7 +37,7 @@ const gibtEs = (id) => ID.test(id) && fs.existsSync(path.join(ordnerVon(id), "mo
 /** Was nur im Speicher liegt, je Teil. */
 const lebendig = new Map();
 const leben = (id) => {
-  if (!lebendig.has(id)) lebendig.set(id, { nr: Date.now(), fern: Date.now(), wartende: new Set(), helfer: 0, seite: 0, handy: { verbunden: true, meldung: "", zeit: 0 }, handyLauf: null });
+  if (!lebendig.has(id)) lebendig.set(id, { nr: Date.now(), fern: Date.now(), wartende: new Set(), helfer: 0, belegt: new Map(), handy: { verbunden: true, meldung: "", zeit: 0 }, handyLauf: null });
   return lebendig.get(id);
 };
 /** Etwas für die Helfer Neues: wartende Abfragen sofort beantworten. */
@@ -55,6 +55,7 @@ function werteMischen(id, neu) {
   const o = ordnerVon(id), alt = werteLesen(o), d = zusammenfuehren(alt, neu);
   if (JSON.stringify(d) === JSON.stringify(zusammenfuehren(alt, alt))) return false;
   jsonSchreiben(path.join(o, "werte.json"), { ...d, stand: new Date().toISOString() });
+  leben(id).fern++; // auch die Seite auf einem zweiten Gerät übernimmt den Wert; auf der eigenen ist er schon da
   melden(id);
   return true;
 }
@@ -66,15 +67,19 @@ function handyAbgleich(id) {
     try {
       const masse = (druckstand(id)?.masse || []).map((m) => ({ id: m.id, name: m.name, wert: m.wert, ...(m.abgeleitet ? { aus: () => 0 } : {}) }));
       if (!masse.length || !process.env.CAD_SKILL_JARVIS_URL) return;
-      const { daten } = await jarvis("drucker_masse_lesen", { drucker_id: id }, { zeitlimit: 15000 });
+      const { daten } = await jarvis("drucker_masse_lesen", { drucker_id: id, ohne_rechner: true }, { zeitlimit: 15000 });
       const r = fernUebernehmen({ masse }, daten?.masse, werteLesen(ordnerVon(id)));
-      if (r.geaendert.length && werteMischen(id, r.neu)) l.fern++;
+      if (r.geaendert.length) werteMischen(id, r.neu);
       const w = werteLesen(ordnerVon(id)), dort = new Map((daten?.masse || []).map((m) => [m.buchstabe, m]));
       const setzen = masse.filter((m) => {
         const d = dort.get(m.id);
-        return d && (Number(w.zeiten[m.id]) || 0) > (Number(d.zeit) || 0) && (!m.aus || w.geloest.includes(m.id) || d.geloest);
+        // Ein Buchstabe mit neuer Bedeutung („Alles neu einlesen“) nimmt den alten Wert nie mit; Gleiches geht nicht noch einmal hin.
+        if (!d || (w.namen[m.id] != null && bedeutung(w.namen[m.id]) !== bedeutung(m.name)) || bedeutung(d.name) !== bedeutung(m.name)) return false;
+        const eigen = m.id in w.werte ? w.werte[m.id] : null;
+        if (eigen === (d.wert ?? null) && (eigen === null || w.festgelegt.includes(m.id) === (d.festgelegt === true)) && (!m.aus || w.geloest.includes(m.id) === (d.geloest === true))) return false;
+        return (Number(w.zeiten[m.id]) || 0) > (Number(d.zeit) || 0) && (!m.aus || w.geloest.includes(m.id) || d.geloest);
       }).map((m) => ({ buchstabe: m.id, wert: m.id in w.werte ? w.werte[m.id] : null, zeit: w.zeiten[m.id], festgelegt: w.festgelegt.includes(m.id), ...(m.aus ? { geloest: w.geloest.includes(m.id) } : {}) }));
-      if (setzen.length) await jarvis("drucker_masse_setzen", { drucker_id: id, setzen }, { zeitlimit: 15000 });
+      if (setzen.length) await jarvis("drucker_masse_setzen", { drucker_id: id, setzen, ohne_rechner: true }, { zeitlimit: 15000 });
       l.handy = { verbunden: true, meldung: "", zeit: Date.now() };
     } catch (e) {
       l.handy = { verbunden: false, meldung: e.message, zeit: Date.now() };
@@ -82,6 +87,22 @@ function handyAbgleich(id) {
   })().finally(() => (l.handyLauf = null));
   return l.handyLauf;
 }
+
+/** Sagt dem Handy die Adresse der Seite („Artefakt öffnen“), bis es sie angenommen hat. */
+const ohneAdresse = new Set();
+async function adresseMelden(id) {
+  try {
+    await jarvis("drucker_masse_setzen", { drucker_id: id, setzen: [], seite_url: adresse(id), ohne_rechner: true }, { zeitlimit: 15000 });
+    jsonSchreiben(zusatzDatei(id, ".gemeldet.json"), { zeit: Date.now() });
+    ohneAdresse.delete(id);
+  } catch {
+    ohneAdresse.add(id);
+  }
+}
+if (fs.existsSync(path.join(DATEN, "teile"))) for (const id of fs.readdirSync(path.join(DATEN, "teile"))) if (gibtEs(id) && !fs.existsSync(zusatzDatei(id, ".gemeldet.json"))) ohneAdresse.add(id);
+setInterval(async () => {
+  for (const id of [...ohneAdresse].slice(0, 20)) gibtEs(id) ? await adresseMelden(id) : ohneAdresse.delete(id);
+}, 120000).unref();
 
 /** Alles, was die Seite anzeigt; dieselben Felder wie standDaten in scripts/seite.mjs. */
 function standDaten(id) {
@@ -111,16 +132,18 @@ async function anPrusaSlicer(id, pc) {
   const zeit = Date.now(), l = leben(id);
   jsonSchreiben(zusatzDatei(id, ".wunsch.json"), { zeit, pc });
   melden(id);
-  const ende = zeit + 45000;
-  while (Date.now() < ende) {
+  const da = Date.now() - l.helfer < 80000;
+  // Hat ein Rechner den Wunsch übernommen, darf er dauern: Er überträgt vielleicht gerade ein großes Modell.
+  while (Date.now() < zeit + (wunsch(id)?.rechner ? 180000 : 40000)) {
     await new Promise((r) => setTimeout(r, 400));
     const w = wunsch(id);
-    if (w?.zeit === zeit && w.erledigt) return { ok: w.ok === true, meldung: w.meldung };
     if (w?.zeit !== zeit) return { ok: false, meldung: "Es wurde inzwischen noch einmal gesendet." };
+    if (w.erledigt) return { ok: w.ok === true, meldung: w.meldung };
   }
-  // Nicht liegen lassen: Sonst ginge PrusaSlicer Stunden später von selbst auf.
+  // Nicht liegen lassen: Ohne diesen Eintrag übernimmt ihn auch später kein Rechner mehr.
+  const uebernommen = wunsch(id)?.rechner;
   fs.rmSync(zusatzDatei(id, ".wunsch.json"), { force: true });
-  return { ok: false, meldung: Date.now() - l.helfer < 80000 ? "Der Rechner hat nicht rechtzeitig geantwortet. Bitte noch einmal versuchen."
+  return { ok: false, meldung: uebernommen ? `${uebernommen} hat angefangen, aber nicht geantwortet. Bitte dort nachsehen, ob PrusaSlicer offen ist.` : da ? "Der Rechner hat nicht rechtzeitig geantwortet. Bitte noch einmal versuchen."
     : "Gerade ist kein Rechner mit PrusaSlicer bereit. Öffne das Artefakt einmal in Jarvis am PC oder Mac, danach klappt es von überall. Deine Maße sind gespeichert." };
 }
 
@@ -164,7 +187,6 @@ async function seite(req, res, url, id, pfad) {
     if (pfad === "") return datei(res, SEITE, "index.html");
     if (pfad === "api/stand") {
       if (url.searchParams.get("aktiv") === "1") {
-        l.seite = Date.now();
         if (Date.now() - l.handy.zeit > 8000) handyAbgleich(id);
       }
       return antwort(res, 200, standDaten(id));
@@ -221,14 +243,29 @@ async function intern(req, res, url, teile) {
   }
   const [art, id, was] = teile;
   if (art !== "projekt" || !ID.test(id || "")) return nichtGefunden(res);
-  const o = ordnerVon(id);
+  const o = ordnerVon(id), grab = path.join(DATEN, "geloescht", id);
+  if (req.method === "DELETE" && !was) {
+    // Frank hat das Teil am Handy gelöscht: Seite, Fotos und alle früheren Stände verschwinden auch hier. Der Vermerk verhindert, dass ein
+    // Rechner, der das Projekt noch hat, es wieder hochlädt.
+    fs.mkdirSync(path.dirname(grab), { recursive: true });
+    fs.writeFileSync(grab, "");
+    fs.rmSync(o, { recursive: true, force: true });
+    ohneAdresse.delete(id);
+    melden(id);
+    lebendig.delete(id);
+    console.log(new Date().toISOString(), `Projekt ${id} gelöscht`);
+    return antwort(res, 200, { ok: true });
+  }
+  if (fs.existsSync(grab)) return antwort(res, 410, { fehlt: true, geloescht: true, fehler: "Dieses Teil wurde am Handy gelöscht." });
   if (req.method === "PUT" && was === "paket") {
     const paket = await koerper(req, PAKET_MAX), q = url.searchParams;
     const hier = gibtEs(id) ? projektKennung(o).kennung : "";
     if (hier && hier !== q.get("erwartet") && hier !== q.get("kennung")) return antwort(res, 409, { fehler: "Ein anderer Rechner hat dieses Projekt inzwischen geändert; es wurde nichts ersetzt." });
-    auspacken(o, paket, Math.min(Number(q.get("stand")) || Date.now(), Date.now()));
+    const zeit = (n) => Math.min(Number(q.get(n)) || Date.now(), Date.now());
+    auspacken(o, paket, { form: zeit("form"), auftrag: zeit("auftrag") });
     console.log(new Date().toISOString(), `Projekt ${id} von ${(q.get("rechner") || "?").slice(0, 60)}, ${Math.round(paket.length / 1024)} kB`);
     melden(id);
+    if (!fs.existsSync(zusatzDatei(id, ".gemeldet.json"))) adresseMelden(id);
     return antwort(res, 200, { ok: true, url: adresse(id) });
   }
   if (!gibtEs(id)) return antwort(res, 404, { fehlt: true });
@@ -248,17 +285,34 @@ async function intern(req, res, url, teile) {
         res.on("close", fertig);
       });
     }
+    if (!gibtEs(id)) return antwort(res, 404, { fehlt: true });
     const w = wunsch(id);
     return antwort(res, 200, { nr: l.nr, ...projektKennung(o), werte: werteLesen(o), wunsch: w && !w.erledigt ? w : null, url: adresse(id) });
   }
-  if (req.method === "GET" && was === "paket") return antwort(res, 200, packen(o), { "Content-Type": "application/octet-stream", "X-Stand": String(projektKennung(o).stand) });
+  if (req.method === "GET" && was === "paket") return antwort(res, 200, packen(o), { "Content-Type": "application/octet-stream", "X-Stand": `${projektKennung(o).form.stand},${projektKennung(o).auftrag.stand}` });
   if (req.method === "POST" && was === "werte") {
-    if (werteMischen(id, eingabenPruefen(await jsonKoerper(req)))) l.fern++;
+    werteMischen(id, eingabenPruefen(await jsonKoerper(req)));
     return antwort(res, 200, { ok: true });
   }
   if (req.method === "POST" && was === "druckstand") {
-    jsonSchreiben(zusatzDatei(id, ".druckstand.json"), await jsonKoerper(req));
+    const d = await jsonKoerper(req), alt = druckstand(id);
+    // Ein Rechner ohne eingerichteten Drucker verdrängt nie den guten Stand eines anderen; nur die Maße gelten auch von ihm.
+    const schlechter = alt && alt.rechner !== d.rechner && alt.druck && !alt.fehler && (d.fehler || !d.druck);
+    jsonSchreiben(zusatzDatei(id, ".druckstand.json"), schlechter ? { ...alt, name: d.name, masse: d.masse } : d);
     return antwort(res, 200, { ok: true });
+  }
+  if (req.method === "POST" && was === "beanspruchen") {
+    // Genau ein Rechner führt einen Wunsch aus („An PrusaSlicer senden“ hier, „In PrusaSlicer öffnen“ am Handy): der erste, der fragt.
+    const d = await jsonKoerper(req), rechner = String(d.rechner || "?").slice(0, 60);
+    if (d.art === "handy") {
+      const schluessel = Number(d.zeit), frei = !l.belegt.has(schluessel);
+      if (frei) l.belegt.set(schluessel, rechner);
+      if (l.belegt.size > 50) l.belegt.delete(l.belegt.keys().next().value);
+      return antwort(res, 200, { ok: frei });
+    }
+    const w = wunsch(id), frei = Boolean(w) && w.zeit === d.zeit && !w.rechner && !w.erledigt;
+    if (frei) jsonSchreiben(zusatzDatei(id, ".wunsch.json"), { ...w, rechner });
+    return antwort(res, 200, { ok: frei });
   }
   if (req.method === "POST" && was === "erledigt") {
     const d = await jsonKoerper(req), w = wunsch(id);
@@ -268,21 +322,32 @@ async function intern(req, res, url, teile) {
   return nichtGefunden(res);
 }
 
-http.createServer(async (req, res) => {
+/** Der Pfad genau wie angefragt: „//cad/…“ darf nie als Rechnername gelesen werden. */
+const pfadTeile = (req) => {
+  const [weg] = String(req.url).split("?");
+  if (!weg.startsWith("/") || weg.includes("//") || weg.includes("\\")) return null;
+  return { url: new URL(`http://cad${req.url}`), teile: weg.split("/").slice(1).map(decodeURIComponent) };
+};
+const dienst = (behandle) => http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, "http://cad");
-    const teile = url.pathname.split("/").slice(1).map(decodeURIComponent);
-    const bereich = teile.shift();
-    if (bereich === "lebt") return antwort(res, 200, { fassung: SKILL_VERSION });
-    if (bereich === "intern") return await intern(req, res, url, teile);
-    if (bereich !== "cad") return nichtGefunden(res);
-    const [id, z, ...rest] = teile;
-    if (!gibtEs(id || "") || z?.length !== 32 || !crypto.timingSafeEqual(Buffer.from(z.padEnd(64).slice(0, 64)), Buffer.from(zugriff(id).padEnd(64)))) return nichtGefunden(res);
-    if (!rest.length) return antwort(res, 302, "", { Location: `/cad/${id}/${z}/${url.search}` });
-    return await seite(req, res, url, id, rest.join("/"));
+    const p = pfadTeile(req);
+    if (!p) return nichtGefunden(res);
+    await behandle(req, res, p.url, p.teile);
   } catch (e) {
     console.error(new Date().toISOString(), req.method, e.message);
     if (!res.headersSent) antwort(res, e.code === 413 ? 413 : e.code === 400 || e instanceof SyntaxError || e instanceof URIError ? 400 : 500, { fehler: e.message });
   }
+});
+
+dienst(async (req, res, url, [bereich, id, z, ...rest]) => {
+  if (bereich !== "cad" || !gibtEs(id || "") || !/^[0-9a-f]{32}$/.test(z || "") || !crypto.timingSafeEqual(Buffer.from(z), Buffer.from(zugriff(id)))) return nichtGefunden(res);
+  if (!rest.length) return antwort(res, 302, "", { Location: `/cad/${id}/${z}/${url.search}` });
+  return seite(req, res, url, id, rest.join("/"));
 }).listen(PORT, () => console.log(new Date().toISOString(), `CAD-Seiten ${SKILL_VERSION} auf Port ${PORT}`));
+
+// Eigener Port: Caddy kennt ihn nicht, von außen führt also kein Pfad hierher.
+dienst(async (req, res, url, [bereich, ...teile]) => {
+  if (bereich === "lebt") return antwort(res, 200, { fassung: SKILL_VERSION });
+  return bereich === "intern" ? intern(req, res, url, teile) : nichtGefunden(res);
+}).listen(PORT_INTERN, () => console.log(new Date().toISOString(), `Helfer-Zugang auf Port ${PORT_INTERN}`));
 process.on("SIGTERM", () => process.exit(0));

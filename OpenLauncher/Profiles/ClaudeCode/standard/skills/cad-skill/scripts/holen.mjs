@@ -10,10 +10,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { idVon, ID, merkSetzen, ordnerZuId, projektAbgleich, projektHolen, projektKennung } from "./lib/paket.mjs";
-import { kurzname } from "./lib/projekt.mjs";
+import { formSichern, idVon, ID, masseAngaben, merkSetzen, ordnerZuId, projektAbgleich, projektHolen } from "./lib/paket.mjs";
+import { kurzname, modellLaden } from "./lib/projekt.mjs";
 import { jsonSchreiben, PROJEKTE, prusaSlicerPfad } from "./lib/prusa.mjs";
-import { serverStand } from "./lib/server.mjs";
+import { server, serverStand } from "./lib/server.mjs";
 
 const args = process.argv.slice(2);
 const ergebnisDatei = args.includes("--ergebnis") ? args[args.indexOf("--ergebnis") + 1] : null;
@@ -42,19 +42,28 @@ function druckrechner() {
   }
 }
 
+/**
+ * Lädt die Projekte dieses Rechners hoch, ohne ihre Helfer zu starten: keine Meldung am Handy, keine Prozesse im Hintergrund.
+ * Nur was schon einmal als Seite gezeigt wurde: Davor steht in modell.mjs noch die Vorlage oder eine halbe Konstruktion.
+ */
 async function alleSenden() {
   let n = 0;
   const ids = new Set();
-  for (const e of fs.existsSync(PROJEKTE) ? fs.readdirSync(PROJEKTE, { withFileTypes: true }) : []) if (e.isDirectory()) ids.add(idVon(path.join(PROJEKTE, e.name)));
+  for (const e of fs.existsSync(PROJEKTE) ? fs.readdirSync(PROJEKTE, { withFileTypes: true }) : []) if (e.isDirectory() && !e.name.startsWith(".")) ids.add(idVon(path.join(PROJEKTE, e.name)));
   for (const teil of ids) {
     const ordner = teil && ordnerZuId(teil)[0];
-    if (!ordner) continue;
+    if (!ordner || !fs.existsSync(path.join(ordner, ".seite-adresse.json"))) continue;
     const s = await serverStand(teil);
     if (s === undefined) return melde(false, "PROJEKTE: Der Server ist gerade nicht erreichbar.");
-    if (s && (s.kennung === projektKennung(ordner).kennung || s.stand > projektKennung(ordner).stand)) continue;
     try {
-      seiteStarten(ordner, "--kein-browser");
-      n++;
+      const modul = await modellLaden(ordner);
+      const { gesendet } = await projektAbgleich(ordner, teil, s);
+      if (!s) {
+        await server(`projekt/${teil}/druckstand`, { methode: "POST", json: masseAngaben(modul) });
+        const werte = path.join(ordner, "werte.json");
+        if (fs.existsSync(werte)) await server(`projekt/${teil}/werte`, { methode: "POST", json: JSON.parse(fs.readFileSync(werte, "utf8")) });
+      }
+      if (gesendet) n++;
     } catch (e) {
       console.log(`${path.basename(ordner)}: ${e.message.split("\n")[0]}`);
     }
@@ -62,8 +71,34 @@ async function alleSenden() {
   melde(true, `PROJEKTE: ${n} auf den Server geschickt.`);
 }
 
+/** Immer nur ein Lauf je Teil holt: Zwei zugleich legten sonst zwei Ordner an, und einer verlöre seine Kennung. */
+async function gesperrt(arbeit) {
+  fs.mkdirSync(PROJEKTE, { recursive: true });
+  const sperre = path.join(PROJEKTE, `.holen-${id}.lock`), ende = Date.now() + 240000;
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(sperre, "wx"));
+      break;
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      let alt = 0;
+      try {
+        alt = Date.now() - fs.statSync(sperre).mtimeMs;
+      } catch {}
+      if (alt > 240000) fs.rmSync(sperre, { force: true });
+      else if (Date.now() > ende) throw new Error("Ein anderer Lauf holt dieses Projekt gerade. Bitte gleich noch einmal.");
+      else await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+  try {
+    return await arbeit();
+  } finally {
+    fs.rmSync(sperre, { force: true });
+  }
+}
+
 /** Projektordner auf diesem Rechner, auf dem Stand des Servers; legt ihn an, wenn er fehlt. */
-async function ordnerHolen(s, gast) {
+const ordnerHolen = (s, gast) => gesperrt(async () => {
   let ordner = ordnerZuId(id)[0];
   if (ordner) {
     await projektAbgleich(ordner, id, s, { nurHolen: true });
@@ -76,16 +111,19 @@ async function ordnerHolen(s, gast) {
   const quelle = fs.readFileSync(path.join(eingang, "modell.mjs"), "utf8");
   const wunsch = path.join(PROJEKTE, kurzname(/export const name = "((?:[^"\\]|\\.)*)"/.exec(quelle)?.[1] || id));
   ordner = fs.existsSync(wunsch) ? `${wunsch}-${id.slice(0, 6)}` : wunsch;
+  if (fs.existsSync(ordner)) ordner += `-${Date.now().toString(36)}`;
   fs.renameSync(eingang, ordner);
   merkSetzen(ordner, { gast });
   return ordner;
-}
+});
 
 async function einzeln() {
   if (!ID.test(id)) return melde(false, "Bitte die DRUCKER-ID angeben.");
   const s = await serverStand(id);
   if (nurHolen) {
     const da = s ? await ordnerHolen(s, false) : ordnerZuId(id)[0];
+    // Hier beginnt eine neue Arbeit am Teil: Die Form von vorher bleibt unter .frueher/ greifbar.
+    if (da) formSichern(da);
     return da ? melde(true, `ORDNER: ${da}`, da) : melde(false, s === null ? "KEIN PROJEKT: Zu diesem Teil gibt es noch keins." : "Der Server ist gerade nicht erreichbar, und hier liegt das Projekt nicht.");
   }
   if (!s) {

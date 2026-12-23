@@ -399,6 +399,7 @@ enum CadWerkzeuge {
                 "text": textFeld("Bei antwort, ergaenzung und neu_einlesen: Franks Antwort oder Wunsch, möglichst wörtlich."),
                 "buchstaben": ["type": "array", "items": ["type": "string"] as JSONObjekt, "description": "Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]."] as JSONObjekt,
                 "entwurf": textFeld("Optional: Name eines anderen gespeicherten Entwurfs."),
+                "trotzdem": ["type": "boolean", "description": "Nur bei neu_einlesen, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt."] as JSONObjekt,
             ] as JSONObjekt, "required": ["aktion"]])) { a in
             // Astra nur fürs Entwerfen (Handy 1.8.1094): Maße setzen, Vorschläge übernehmen, Stand lesen und Öffnen gehen mit jedem Modell.
             if astraAktionen.contains(a["aktion"] as? String ?? ""), let nein = AstraPflicht.pruefen("Das Entwerfen im Drucker-Skill") { return nein }
@@ -446,20 +447,23 @@ enum CadWerkzeuge {
                 let da = await MainActor.run { DruckerHandy.shared.teile }
                 return fehler("Welches Teil? Vorhanden: " + da.prefix(8).map { "„\($0.name)“" }.joined(separator: ", "))
             }
-            let e = await DruckerHandy.shared.abschicken(teil.id, text: a["text"] as? String ?? "", neu: a["aktion"] as? String == "neu_einlesen")
+            let e = await DruckerHandy.shared.abschicken(teil.id, text: a["text"] as? String ?? "", neu: a["aktion"] as? String == "neu_einlesen", trotzdem: a["trotzdem"] as? Bool ?? false)
             return e.ok ? WerkzeugErgebnis(text: e.text) : fehler(e.text)
         case "mass_seite":
             let wunsch = (a["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             await DruckerHandy.shared.laden()
-            let (vomHandy, rueckfrage) = await DruckerHandy.shared.zuName(wunsch)
+            let projekte = CadProjekte.alle()
+            let vomHandyAlle = await MainActor.run { DruckerHandy.shared.teile }
+            // Der genaue Name geht vor, am Handy wie auf diesem Mac: „Halter“ meint nicht den „Kabelhalter“.
+            let genauHier = !vomHandyAlle.contains { $0.name.caseInsensitiveCompare(wunsch) == .orderedSame } && projekte.contains { $0.name.caseInsensitiveCompare(wunsch) == .orderedSame }
+            var vomHandy: HandyTeil?, rueckfrage: String?
+            if !genauHier { let zu = await DruckerHandy.shared.zuName(wunsch); vomHandy = zu.teil; rueckfrage = zu.frage }
             if let rueckfrage { return fehler(rueckfrage) }
-            let neuestes = await MainActor.run { DruckerHandy.shared.teile.first { $0.modell } }
+            let neuestes = vomHandyAlle.first { $0.modell }
             if let t = vomHandy ?? (wunsch.isEmpty ? neuestes : nil) {
                 if let grund = await DruckerHandy.shared.artefaktOeffnen(t.id) { return fehler(grund) }
                 return WerkzeugErgebnis(text: "Das Artefakt von „\(t.name)“ ist im Browser geöffnet.")
             }
-            let projekte = CadProjekte.alle()
-            // Der genaue Name geht vor: „Halter“ meint nicht den neueren „Kabelhalter“.
             let genau = projekte.first { $0.name.caseInsensitiveCompare(wunsch) == .orderedSame }
             let teils = projekte.filter { wunsch.isEmpty || $0.name.range(of: wunsch, options: .caseInsensitive) != nil }
             if genau == nil, !wunsch.isEmpty, Set(teils.map(\.name)).count > 1 {

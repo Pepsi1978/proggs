@@ -66,9 +66,11 @@ function browserOeffnen(url) {
  * gestartete es. Sein Helfer endet und es meldet sich nicht mehr bei Jarvis; die Dateien bleiben liegen.
  */
 async function fruehereErsetzen(ordner) {
+  // Der wirkliche Pfad: „c:\\…“ und „C:\\…“ sind derselbe Ordner, das eigene Projekt darf nie als früheres gelten.
+  const echt = (o) => fs.realpathSync.native(o);
   const id = idVon(ordner);
   for (const alt of id ? ordnerZuId(id) : []) {
-    if (path.resolve(alt) === path.resolve(ordner)) continue;
+    if (echt(alt) === echt(ordner)) continue;
     const z = jsonLesen(zustandsDatei(alt));
     if ((await erreichbar(z)) && Number.isInteger(z.pid) && z.pid > 1) {
       try {
@@ -191,7 +193,6 @@ function helfer() {
   let abgleichUhr = null;
   const abgleich = abgleichStarten({
     ordner,
-    seiteUrl: () => `http://127.0.0.1:${port}/${token}/`,
     beiAenderung: () => {
       fernZaehler++;
       letzteAenderung = letzterZugriff = Date.now();

@@ -90,7 +90,8 @@ object DruckerAbgleich {
                 !hatWert -> alt.copy(geloest = geloest)
                 // Berechnete Maße kommen immer von der Gegenseite.
                 alt.abgeleitet && !geloest -> alt.copy(wert = wert, zeit = maxOf(alt.zeit, zeit ?: 0), geloest = geloest)
-                wert == alt.wert -> alt.copy(geloest = geloest)
+                // Gleicher Wert: Der Zeitstempel bleibt, nur „gemessen“ oder „festgelegt“ zieht nach, wenn die Gegenseite es neuer weiß.
+                wert == alt.wert -> alt.copy(geloest = geloest, festgelegt = o.wahr("festgelegt")?.takeIf { wert != null && zeit != null && zeit >= alt.zeit } ?: alt.festgelegt)
                 zeit == null -> if (alt.zeit == 0L) alt.copy(wert = wert, zeit = jetzt, festgelegt = false, geloest = geloest) else alt.copy(geloest = geloest)
                 // „passt“ auf der Seite: übernommen, nicht gemessen.
                 zeit >= alt.zeit -> alt.copy(wert = wert, zeit = zeit, festgelegt = wert != null && o.wahr("festgelegt") == true, geloest = geloest)

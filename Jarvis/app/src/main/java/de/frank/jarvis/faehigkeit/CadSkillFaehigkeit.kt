@@ -65,6 +65,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 "heranholen" to schalter("Bei oeffnen mit buchstabe: true = das Maß groß ins Bild holen."),
                 "vollbild" to schalter("Bei oeffnen: true = 3D-Modell im Vollbild, false = Vollbild verlassen."),
                 "entwurf" to text("Optional: Name eines anderen gespeicherten Entwurfs."),
+                "trotzdem" to schalter("Nur bei neu_einlesen, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt."),
                 pflicht = listOf("aktion"),
             ),
             nurLesen = false,
@@ -86,7 +87,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 if (e.artefakt.isEmpty()) Ergebnis("Zu „${e.name}“ liegt noch kein Artefakt auf dem Server.", fehler = true)
                 else withContext(Dispatchers.Main) { if (de.frank.jarvis.ui.ArtefaktSeite.oeffnen(context, e.artefakt)) Ergebnis("Das Artefakt von „${e.name}“ ist geöffnet.", keineAenderung = true) else Ergebnis("Das Artefakt ließ sich nicht öffnen.", fehler = true) }
             }
-            "ergaenzung", "neu_einlesen" -> mitEntwurf(a) { DruckerFaehigkeit.abschicken(context, it, a.optString("text"), neu = a.optString("aktion") == "neu_einlesen") }
+            "ergaenzung", "neu_einlesen" -> mitEntwurf(a) { DruckerFaehigkeit.abschicken(context, it, a.optString("text"), neu = a.optString("aktion") == "neu_einlesen", trotzdem = a.optBoolean("trotzdem")) }
             "in_prusaslicer_oeffnen" -> mitEntwurf(a) { e ->
                 if (e.modell == null || e.bauplan != null) return@mitEntwurf Ergebnis("Zu „${e.name}“ gibt es noch kein Modell vom CAD Skill, das PrusaSlicer öffnen könnte.", fehler = true)
                 CadSpeicher.inPrusaSlicerOeffnen(context, e.id)
@@ -124,7 +125,12 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
 
     private suspend fun mitEntwurf(a: JSONObject, arbeit: suspend (Entwurf) -> Ergebnis): Ergebnis {
         val gesucht = a.optString("entwurf").trim()
-        val e = if (gesucht.isNotEmpty()) CadSpeicher.alle(context).firstOrNull { it.name.contains(gesucht, ignoreCase = true) }
+        val alle = if (gesucht.isEmpty()) emptyList() else CadSpeicher.alle(context)
+        // Der genaue Name geht vor: „Halter“ meint nie den neueren „Kabelhalter“. Passen mehrere, wird nur beim Ansehen das neueste genommen, sonst gefragt.
+        val treffer = alle.filter { it.name.trim().equals(gesucht, ignoreCase = true) }.ifEmpty { alle.filter { it.name.contains(gesucht, ignoreCase = true) } }
+        if (treffer.size > 1 && a.optString("aktion") !in listOf("stand", "oeffnen", "artefakt_oeffnen"))
+            return Ergebnis("Mehrere Teile passen zu „$gesucht“: " + treffer.take(8).joinToString { "„${it.name}“ (${de.frank.jarvis.cad.DruckerAbgleich.standText(it)})" } + ". Frag Frank, welches er meint. Nichts ist geändert.", fehler = true, keineAenderung = true)
+        val e = if (gesucht.isNotEmpty()) treffer.firstOrNull()
             ?: return Ergebnis("Einen Entwurf „$gesucht“ gibt es nicht. Vorhanden: " + CadSpeicher.alle(context).take(8).joinToString { "„${it.name}“" }.ifEmpty { "keiner" }, fehler = true)
         else CadSitzung.aktuell(context)?.let { CadSpeicher.laden(context, it) }
             ?: return Ergebnis("Es gibt noch keinen aktuellen Entwurf im Drucker-Skill. Starte ihn mit Fotos oder einer Objektidee (aktion starten).", fehler = true)

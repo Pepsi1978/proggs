@@ -116,6 +116,7 @@ private fun Kopf(titel: String, unter: String? = null, zurueck: () -> Unit) {
 private fun CadUebersicht(ctx: android.content.Context) {
     val f = LocalFarben.current
     var liste by remember { mutableStateOf<List<Entwurf>>(emptyList()) }
+    LaunchedEffect(Unit) { ArtefaktServer.nachholen(ctx) }
     LaunchedEffect(CadAuswertung.stand) { liste = withContext(Dispatchers.IO) { CadSpeicher.alle(ctx) } }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
@@ -665,7 +666,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     if (loeschenFragen) AlertDialog(
         onDismissRequest = { loeschenFragen = false },
         title = { Text("Entwurf löschen?") },
-        text = { Text("„${entwurf.name}“ mit Fotos, Maßen und allen Versionen wird gelöscht. Dateien in der Ablage bleiben.") },
+        text = { Text("„${entwurf.name}“ mit Fotos, Maßen und allen Versionen wird gelöscht, auch sein Artefakt auf dem Server. Dateien in der Ablage bleiben.") },
         confirmButton = { TextButton({
             loeschenFragen = false
             // Über denselben Schreiber: Ausstehendes Speichern läuft vorher; danach lädt die Übersicht ohne den Entwurf.

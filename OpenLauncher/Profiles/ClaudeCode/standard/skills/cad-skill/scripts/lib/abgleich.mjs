@@ -9,7 +9,7 @@ import path from "node:path";
 import { bedeutung, eingabenFuer, istAbgeleitet, linienVon, zusammenfuehren } from "../../seite/kern.js";
 import { druckdatei } from "./druckdatei.mjs";
 import { jarvis, jarvisAdresse } from "./jarvis.mjs";
-import { merkLesen, merkSetzen, projektAbgleich, projektKennung } from "./paket.mjs";
+import { masseAngaben, merkLesen, merkSetzen, projektAbgleich, projektKennung } from "./paket.mjs";
 import { server, serverStand } from "./server.mjs";
 import { auftragLesen, dateiStand, kurzname, modellLaden, netzStand, projektNetz, werteLesen } from "./projekt.mjs";
 import { jsonLesen, jsonSchreiben } from "./prusa.mjs";
@@ -140,16 +140,17 @@ export function fernUebernehmen(modul, liste, gespeichert) {
 
 /**
  * Hält ein Projekt mit Jarvis im Gleichstand. `beiAenderung(buchstaben)` wird gerufen, wenn Werte aus
- * dem Handy übernommen wurden; `seiteUrl()` liefert die Adresse der Seite, `druckAngaben()` die Zeilen für die Karte „Druck“
+ * dem Handy übernommen wurden; `druckAngaben()` die Zeilen für die Karte „Druck“
  * im Handy. `beiOeffnen()` öffnet PrusaSlicer, wenn Frank das im Handy antippt, und liefert den Satz für ihn.
  */
-export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = () => "", druckAngaben = () => [], serverAngaben = () => ({}), beiOeffnen = null }) {
+export function abgleichStarten({ ordner, beiAenderung = () => {}, druckAngaben = () => [], serverAngaben = () => ({}), beiOeffnen = null }) {
   let gesendet = ""; // Kennung des zuletzt übertragenen Stands (Modell und Maße)
   let gesendeteDatei = ""; // Kennung der zuletzt übertragenen Modelldatei: Unverändert geht sie nicht noch einmal mit
   let geprueft = ""; // Dateistände der letzten Runde: Hat sich nichts getan, wird das Modell nicht neu gerechnet
   let modellDort = false; // Ob Jarvis schon ein Modell von uns hat
   let stand = null; // Prüfwert der Maßliste in Jarvis
   let fern; // Stand des Projekts auf Franks Server; undefined = noch nicht gefragt, null = liegt dort noch nicht
+  let serverOffen = false, zuletztBaubar = false; // Hochladen gescheitert: jede Runde holt es nach
   let angaben = ""; // zuletzt dorthin geschickte Druckangaben
   let still = false; // unveränderte Form auf einem weiteren Rechner geöffnet: keine Meldung „3D-Modell da“ am Handy
   let letzteLinien = new Map(); // Buchstabe → { von, bis, versatz } des zuletzt baubaren Modells
@@ -163,8 +164,13 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
    */
   async function oeffnenWunsch(id, wunsch) {
     const merk = jsonLesen(merkDatei, {}) || {};
-    // Nur mitlaufende Rechner (holen.mjs) überlassen das dem Rechner, auf dem das Teil entstand: Sonst ginge PrusaSlicer zweimal auf.
-    if (!beiOeffnen || merk.gast || wunsch < (merk.geoeffnet || 0)) return;
+    if (!beiOeffnen || wunsch < (merk.geoeffnet || 0)) return;
+    if (wunsch !== merk.geoeffnet) {
+      // Ein nur mitlaufender Rechner (holen.mjs) lässt dem Rechner, auf dem das Teil entstand, den Vortritt; ist der aus, übernimmt er.
+      if (merk.gast && Date.now() - wunsch < 20000) return void (stand = null);
+      const frei = await beanspruchen(id, wunsch, "handy");
+      if (frei === false || (frei === undefined && merk.gast)) return;
+    }
     let meldung = merk.geoeffnet_meldung || "Der Wunsch ist am Rechner angekommen. Bitte dort nachsehen, ob PrusaSlicer offen ist.";
     if (wunsch !== merk.geoeffnet) {
       jsonSchreiben(merkDatei, { ...merk, geoeffnet: wunsch, geoeffnet_meldung: "" });
@@ -189,57 +195,75 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
     jsonSchreiben(path.join(ordner, "werte.json"), { ...d, stand: new Date().toISOString() });
   }
 
-  /** Wunsch „An PrusaSlicer senden“ von der Seite auf dem Server: genau einmal ausführen und dort beantworten. */
+  /** Belegt einen Wunsch auf dem Server; nur einer der laufenden Rechner bekommt true. undefined = Server nicht erreichbar. */
+  async function beanspruchen(id, zeit, art = "seite") {
+    const r = await server(`projekt/${id}/beanspruchen`, { methode: "POST", json: { zeit, art, rechner: os.hostname() } });
+    return r?.ok ? (await r.json().catch(() => null))?.ok === true : undefined;
+  }
+
+  /** Ob dieser Rechner den Wunsch „An PrusaSlicer senden“ von der Seite auf dem Server übernimmt. Fragt sofort, auch während eine Runde läuft. */
   async function serverWunsch(id, w) {
-    if (!beiOeffnen || !(w?.zeit > (merkLesen(ordner).serverwunsch || 0)) || Date.now() - w.zeit > 120000) return;
-    const hier = os.hostname().toLowerCase();
-    if (w.pc && w.pc.toLowerCase() !== hier) return;
-    if (!w.pc && merkLesen(ordner).gast) {
-      await new Promise((r) => setTimeout(r, 6000));
-      if ((await serverStand(id))?.wunsch?.zeit !== w.zeit) return; // ein anderer Rechner hat es schon getan
-    }
+    if (!beiOeffnen || !(w?.zeit > (merkLesen(ordner).serverwunsch || 0)) || w.rechner) return false;
+    if (w.pc && w.pc.toLowerCase() !== os.hostname().toLowerCase()) return false;
+    // Ohne genannten Rechner (Handy, Tablet) hat der Rechner Vortritt, auf dem das Teil entstand.
+    if (!w.pc && merkLesen(ordner).gast) await new Promise((r) => setTimeout(r, 6000));
+    if ((await beanspruchen(id, w.zeit)) !== true) return false;
     merkSetzen(ordner, { serverwunsch: w.zeit });
+    return true;
+  }
+
+  async function wunschAusfuehren(id, w) {
     let ok = true, meldung;
     try {
-      meldung = await beiOeffnen();
+      meldung = `${await beiOeffnen()} (${os.hostname()})`;
     } catch (e) {
       ok = false;
       meldung = e.message;
     }
-    await server(`projekt/${id}/erledigt`, { methode: "POST", json: { zeit: w.zeit, ok, meldung: ok ? `${meldung} (${os.hostname()})` : meldung } });
+    await server(`projekt/${id}/erledigt`, { methode: "POST", json: { zeit: w.zeit, ok, meldung } });
   }
 
-  /** Übernimmt vom Server, was dort neuer ist: Franks Werte, eine neue Form, einen Wunsch. Liefert, ob sich hier etwas geändert hat. */
+  /** Übernimmt vom Server, was dort neuer ist: Franks Werte und eine neue Form. Liefert, ob sich hier etwas geändert hat; wirft, wenn das Holen scheitert. */
   async function vomServer(id, s) {
-    fern = s;
-    let neu = false;
-    if ((await projektAbgleich(ordner, id, s, { nurHolen: true })) === "geholt") neu = true;
+    let neu = (await projektAbgleich(ordner, id, s, { nurHolen: true })).geholt;
     const alt = werteLesen(ordner), d = zusammenfuehren(alt, s.werte);
     if (JSON.stringify(d) !== JSON.stringify(zusammenfuehren(alt, alt))) {
       jsonSchreiben(path.join(ordner, "werte.json"), { ...d, stand: new Date().toISOString() });
       neu = true;
     }
+    fern = s; // erst jetzt: Nach einem Fehler gilt der alte Stand weiter, und die nächste Abfrage versucht es noch einmal
     if (neu) beiAenderung([]);
-    await serverWunsch(id, s.wunsch);
     return neu;
   }
 
-  /** Bringt Form, Werte und Druckangaben auf den Server. Ein Fehler dort hält den Abgleich mit dem Handy nie auf. */
+  /** Bringt Form, Werte und Druckangaben auf den Server; scheitert das, holt es die nächste Runde nach. Der Abgleich mit dem Handy läuft davon unabhängig. */
   async function zumServer(id, modul, baubar) {
+    zuletztBaubar = baubar;
+    serverOffen = true;
     try {
-      if (fern === undefined) return;
+      if (fern === undefined) {
+        const s = await serverStand(id);
+        if (s) await vomServer(id, s);
+        else fern = s;
+        if (fern === undefined) return;
+      }
       if (baubar && projektKennung(ordner).kennung !== fern?.kennung) {
         await projektAbgleich(ordner, id, fern);
-        fern = await serverStand(id);
+        const s = await serverStand(id);
+        if (!s) return void (serverOffen = s === undefined);
+        fern = s;
       }
-      if (!fern) return;
+      if (!fern) return void (serverOffen = false);
       const hier = werteLesen(ordner);
-      if (JSON.stringify(zusammenfuehren(fern.werte, hier)) !== JSON.stringify(zusammenfuehren(fern.werte, fern.werte))) await server(`projekt/${id}/werte`, { methode: "POST", json: hier });
-      const d = { ...serverAngaben(), name: modul.name || "", masse: modul.masse.map((m) => ({ id: m.id, name: m.name, wert: Number.isFinite(m.wert) ? m.wert : null, abgeleitet: istAbgeleitet(m) })) };
-      const text = JSON.stringify(d);
-      if (text !== angaben && (await server(`projekt/${id}/druckstand`, { methode: "POST", json: d }))?.ok) angaben = text;
+      if (JSON.stringify(zusammenfuehren(fern.werte, hier)) !== JSON.stringify(zusammenfuehren(fern.werte, fern.werte)) && !(await server(`projekt/${id}/werte`, { methode: "POST", json: hier }))?.ok) return;
+      const d = { rechner: os.hostname(), ...serverAngaben(), ...masseAngaben(modul) }, text = JSON.stringify(d);
+      if (text !== angaben) {
+        if (!(await server(`projekt/${id}/druckstand`, { methode: "POST", json: d }))?.ok) return;
+        angaben = text;
+      }
+      serverOffen = false;
     } catch (e) {
-      fern = (await serverStand(id)) ?? fern;
+      fern = undefined; // Stand frisch holen, etwa nach „ein anderer Rechner hat inzwischen geändert“
       console.error(new Date().toISOString(), "Server:", e.message);
     }
   }
@@ -247,8 +271,8 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
   async function senden(id, masse, sendung, fehlerText, zusatz = "") {
     const hinweis = fehlerText ? `Mit diesen Werten lässt sich das Modell nicht bauen: ${fehlerText} Das Bild zeigt noch den letzten gültigen Stand.` : hinweisText(masse);
     const basis = { drucker_id: id, masse, hinweis: zusatz ? `${zusatz} ${hinweis}` : hinweis, druck: druckAngaben(), still };
-    const url = fern?.url || seiteUrl();
-    if (url) basis.seite_url = url;
+    // Nur die Adresse auf dem Server: Eine örtliche (127.0.0.1) nützt am Handy nichts und verdrängte dort die richtige.
+    if (fern?.url) basis.seite_url = fern.url;
     if (!sendung) return jarvis("drucker_modell_senden", basis);
     const { datei, dateiname } = sendung;
     const teile = Math.max(1, Math.ceil(datei.length / STUECK));
@@ -288,7 +312,7 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
       } catch (e) {
         console.error(new Date().toISOString(), "Server:", e.message);
       }
-      still = Boolean(s) && projektKennung(ordner).kennung === s.kennung;
+      still = gesendet === "" && Boolean(s) && projektKennung(ordner).kennung === s.kennung;
     }
     try {
       let antwort, modul;
@@ -298,6 +322,7 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
         antwort = await jarvis("drucker_masse_lesen", { drucker_id: id });
       } else if (staende === geprueft && stand !== null) {
         modul = await modellLaden(ordner);
+        if (serverOffen) await zumServer(id, modul, zuletztBaubar);
         antwort = await jarvis("drucker_masse_lesen", { drucker_id: id, seit: stand });
       } else {
         const p = await projektNetz(ordner);
@@ -392,8 +417,22 @@ export function abgleichStarten({ ordner, beiAenderung = () => {}, seiteUrl = ()
       if (!id || !fern) return ruhe(5000).then(() => false);
       const s = await serverStand(id, { seit: fern.nr, warte: 50 });
       if (!s) return ruhe(20000).then(() => false);
-      if (s.nr === fern.nr) return false;
-      return (schlange = schlange.then(() => vomServer(id, s), () => vomServer(id, s))).catch((e) => {
+      if (s.nr === fern?.nr) return false;
+      // Den Wunsch sofort belegen (die Seite weiß dann, dass etwas geschieht), ausführen erst mit dem neuesten Stand.
+      const meiner = s.wunsch ? await serverWunsch(id, s.wunsch) : false;
+      const arbeit = async () => {
+        let neu = false, fehler = null;
+        try {
+          neu = await vomServer(id, s);
+        } catch (e) {
+          fehler = e;
+        }
+        if (meiner && fehler) await server(`projekt/${id}/erledigt`, { methode: "POST", json: { zeit: s.wunsch.zeit, ok: false, meldung: `Der Rechner konnte die neueste Form nicht holen: ${fehler.message}` } });
+        else if (meiner) await wunschAusfuehren(id, s.wunsch);
+        if (fehler) throw fehler;
+        return neu;
+      };
+      return (schlange = schlange.then(arbeit, arbeit)).catch((e) => {
         console.error(new Date().toISOString(), "Server:", e.message);
         return ruhe(5000).then(() => false);
       });

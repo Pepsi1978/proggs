@@ -143,7 +143,7 @@ object CadSpeicher {
     fun neu(c: Context): Entwurf = Entwurf(id = UUID.randomUUID().toString().replace("-", "").take(16)).also { speichern(c, it) }
 
     @Synchronized
-    fun loeschen(c: Context, id: String) { geloescht += id; ordner(c, id).deleteRecursively(); File(c.noBackupFilesDir, "cad/$id").deleteRecursively() }
+    fun loeschen(c: Context, id: String) { geloescht += id; ordner(c, id).deleteRecursively(); File(c.noBackupFilesDir, "cad/$id").deleteRecursively(); ArtefaktServer.loeschen(c, id) }
 
     /** Übernimmt ein Foto (aufrecht gedreht, verkleinert wie Chat-Anhänge) in den Fotoordner des Entwurfs; liefert den Dateinamen. */
     fun fotoUebernehmen(c: Context, id: String, uri: Uri): String? = uebernehmen(c, id, uri)?.takeIf { it.first }?.second
@@ -382,12 +382,17 @@ object CadExport {
         b.append("Teil: ").append(e.name).append("\nDRUCKER-ID: ").append(e.id).append("\n")
         if (e.projektOrdner.isNotBlank() || e.modell != null || e.sendungen.isNotEmpty())
             b.append("BESTEHENDES PROJEKT: Ruf zuerst scripts/holen.mjs ").append(e.id).append(" --nur-holen auf. Nennt es einen ORDNER, dort weiterarbeiten (nicht neu.mjs, drucker_id behalten), danach pruefen.mjs und seite.mjs mit diesem Ordner. ")
-                .append("Findet es keins")
-                .append(e.projektOrdner.let { if (it.isBlank()) "" else " und liegt auch $it nicht hier" }).append(", leg es mit neu.mjs an.\n")
+                // Ein neues Projekt neben dem echten wäre jünger und ersetzte es später überall.
+                .append(if (e.modell != null || e.projektOrdner.isNotBlank()) "Findet es keins, liegt das Projekt nur auf einem anderen Rechner" + e.projektOrdner.let { if (it.isBlank()) "" else " ($it)" } +
+                    ": Melde das als Fehler und bitte Frank, dort einmal den Drucker-Skill in Jarvis zu öffnen; leg nie ein neues an.\n" else "Findet es keins, leg es mit neu.mjs an.\n")
         if (neuEinlesen) b.append("NEU EINLESEN: Lies alle angehängten Fotos und alle Angaben unten noch einmal ganz neu und konstruiere die Form von Grund auf neu, ohne die alte modell.mjs als Vorlage. ")
             .append("Die neue Form ersetzt die alte vollständig: derselbe Projektordner, dieselbe DRUCKER-ID, dieselbe Seite; nie ein zweites Projekt oder Artefakt daneben.\n")
         b.append(if (fotos > 0) "Angehängt: $fotos Foto(s) des Teils aus dem Drucker-Skill von Jarvis.\n" else if (dateien.isEmpty()) "Ohne Fotos, nur nach Beschreibung.\n" else "")
-        if (dateien.isNotEmpty()) b.append(FERTIGE_DATEI.format(dateien.joinToString(", ")))
+        if (dateien.isNotEmpty()) b.append(when {
+            neuEinlesen -> NEU_DATEI.format(dateien.joinToString(", "))
+            e.modell != null -> NACHTRAG_DATEI.format(dateien.joinToString(", ")) + ".\n"
+            else -> FERTIGE_DATEI.format(dateien.joinToString(", "))
+        })
         b.append("Rechner: nur einer mit PrusaSlicer (Mac, Windows-PC, Power-PC). Fehlt PrusaSlicer hier, melde das als Fehler, statt ohne ihn weiterzumachen.\n")
         b.append("Beschreibung von Frank: ").append(beschreibung.trim().ifEmpty { "(keine, siehe Fotos)" }).append("\n")
         val alt = e.sendungen.filter { it.text.isNotBlank() }
@@ -409,6 +414,10 @@ object CadExport {
     /** Neue 3D-Datei als Nachtrag: ins bestehende Projekt, nie ein zweites (zwei Helfer mit derselben DRUCKER-ID überschrieben sich). */
     private const val NACHTRAG_DATEI = "Neu angehängt als fertige 3D-Datei: %s. Nimm sie ins BESTEHENDE Projekt dieses Teils auf (dorthin kopieren, 3MF, STEP und AMF " +
         "über PrusaSlicer als STL, ZIP auspacken, netzDatei in modell.mjs darauf umstellen); kein neues Projekt mit neu.mjs und kein zweiter Helfer"
+
+    /** 3D-Datei bei „Alles neu einlesen“: Grundlage der neuen Form, aber im bestehenden Projekt. */
+    private const val NEU_DATEI = "Angehängt als fertige 3D-Datei: %s. Sie ist die Grundlage der neuen Form: Leg sie ins bestehende Projekt (3MF, STEP und AMF über PrusaSlicer als STL, ZIP auspacken), " +
+        "schreib modell.mjs dafür neu mit netzDatei und arbeite ein, was Fotos und Angaben verlangen. neu.mjs nur, wenn es noch kein Projekt gibt.\n"
 
     /** Hinweis für den CAD Skill zu angehängten fertigen 3D-Dateien (%s = Dateinamen). */
     private const val FERTIGE_DATEI = "Angehängt als fertige 3D-Datei (heruntergeladen, etwa von Printables): %s. Übernimm sie mit scripts/neu.mjs als fertige Datei " +

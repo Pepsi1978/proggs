@@ -306,7 +306,8 @@ class McpServer(context: Context) {
             .getOrElse { Logbuch.fehler("Plugin-Werkzeug $name", it, melden = name in TECHNISCH || leise); Ergebnis("Werkzeug fehlgeschlagen: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it) to false }
         (pruefung as? LoeschSchutz.Entscheidung.Frei)?.code?.let { LoeschSchutz.erledigt(it, r.text) }
         // Der Abgleich der Seite des CAD Skills fragt alle paar Sekunden: weder ins Logbuch noch ins Protokoll (sonst verdrängte er alles andere).
-        val abgleich = name == "drucker_masse_lesen"
+        // Ebenso Liste, Bilder und unveränderte Maße, die Jarvis am Rechner und der Seiten-Dienst laufend abrufen.
+        val abgleich = name == "drucker_masse_lesen" || (!r.fehler && (name == "drucker_auftrag_lesen" || name == "drucker_bild_lesen" || (name == "drucker_masse_setzen" && r.keineAenderung)))
         if (!abgleich) Logbuch.dauer("Plugin: $name", System.currentTimeMillis() - beginn, (if (wiederholt) "Wiederholung, nicht erneut ausgeführt; " else "") + if (r.fehler) "Fehler: " + r.text.take(200) else "${r.text.length} Zeichen")
         if (wiederholt) return inhalt("WIEDERHOLUNG ERKANNT: Derselbe Aufruf wurde gerade schon ausgeführt, es ist nichts doppelt passiert. Ergebnis des ersten Aufrufs:\n" + r.text, r.fehler)
             .apply { r.struktur?.let { put("structuredContent", it) }; r.meta?.let { put("_meta", it) } }
@@ -439,7 +440,7 @@ class McpServer(context: Context) {
         private val GESCHUETZT = setOf(
             "aufgabe_anlegen", "aufgabe_aendern", "aufgabe_loeschen", "kalender_eintragen", "kalender_loeschen", "idee_speichern", "idee_loeschen",
             "mail_senden", "agent_starten", "programmieren", "programmier_nachtrag", "ablage_schreiben", "in_ablage_uebernehmen", "langzeitgedaechtnis_speichern", "jarvis_merken", "jarvis_vergessen", "jarvis_gemerktes_verdichten", "wecker_stellen", "wecker_loeschen",
-            "stack_speichern", "mittel_speichern", "stack_mittel_setzen", "stack_einnahme_setzen", "staubsauger",
+            "stack_speichern", "mittel_speichern", "stack_mittel_setzen", "stack_einnahme_setzen", "staubsauger", "drucker_abschicken",
         )
         private val schutz = Wiederholschutz()
         /** Längste Wartezeit des Tunnel-Fadens auf ein Werkzeug; großzügig über der längsten legitimen Dauer (der Relay gibt nach 75 s auf). */

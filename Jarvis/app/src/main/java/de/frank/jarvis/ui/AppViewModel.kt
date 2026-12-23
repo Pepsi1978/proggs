@@ -1590,6 +1590,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val druckerVorgemerkt = mutableSetOf<String>()
+
+    /**
+     * Drucker-Skill per Sprache: Braucht das Teil einen neuen Auftrag und läuft gerade ein Sprachgespräch, eine Aufnahme oder Vorlesen, merkt Jarvis ihn vor und
+     * schickt ihn ab, sobald drei Sekunden Ruhe ist (höchstens 20 Minuten lang). false = nichts vorgemerkt, es kann gleich losgehen.
+     */
+    fun druckerVormerken(stand: de.frank.jarvis.cad.Entwurf, neuEinlesen: Boolean): Boolean {
+        val neuerAuftrag = neuEinlesen || stand.sendungen.isEmpty() || stand.gespraech.isEmpty()
+        if (!neuerAuftrag || fehlerAuftragFrei()) return false
+        if (!druckerVorgemerkt.add(stand.id)) return true
+        viewModelScope.launch {
+            try {
+                val ende = System.currentTimeMillis() + 20 * 60_000L
+                var ruhe = 0
+                while (ruhe < 3 && System.currentTimeMillis() < ende) { kotlinx.coroutines.delay(1000); ruhe = if (fehlerAuftragFrei()) ruhe + 1 else 0 }
+                val aktuell = withContext(Dispatchers.IO) { de.frank.jarvis.cad.CadSpeicher.laden(getApplication(), stand.id) } ?: return@launch
+                fun melde(grund: String) {
+                    meldung = "„${aktuell.name}“ ging nicht an den CAD Skill: $grund"
+                    de.frank.jarvis.meldung.Meldungen.ereignis(getApplication(), de.frank.jarvis.meldung.Meldungsarten.ABLAGE, 0x44530000 or (aktuell.id.hashCode() and 0xFFFF),
+                        "Nicht abgeschickt: ${aktuell.name}", "Der Auftrag für dein Druckteil „${aktuell.name}“ ging nicht raus. $grund Tippe auf die Meldung, um das Teil zu öffnen.") { putExtra(de.frank.jarvis.cad.CadAnsicht.EXTRA_TEIL, aktuell.id) }
+                }
+                if (ruhe < 3) melde("Es war zu lange keine Pause.") else druckerSenden(aktuell, neuEinlesen = neuEinlesen) { grund -> if (grund != null) melde(grund) }
+            } finally { druckerVorgemerkt.remove(stand.id) }
+        }
+        return true
+    }
+
     /** Arbeitet gerade noch eine Sitzung an diesem Teil? Dann warnt „Alles neu einlesen“ vorher. */
     fun druckerSitzungLaeuft(gespraech: String): Boolean = gespraech.isNotEmpty() && runCatching {
         Register.alle(getApplication()).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().first().sitzungLaeuft(gespraech)

@@ -11,7 +11,7 @@
 }
 
 srv1774016.hstgr.cloud {
-	# Maß-Seiten des CAD Skills („Artefakte“): je Teil eine feste, geheime Adresse. /intern gibt es nur im Docker-Netz.
+	# Maß-Seiten des CAD Skills („Artefakte“): je Teil eine feste, geheime Adresse. Der Zugang der Helfer liegt auf einem eigenen Port (8091), den nur das Relay anspricht.
 	handle /cad/* {
 		reverse_proxy cad-seiten:8090 {
 			flush_interval -1

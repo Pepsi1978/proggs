@@ -23,6 +23,7 @@ public static class DruckerHandy
     private static string ListenDatei => Path.Combine(Ordner, "teile.json");
     private static List<HandyTeil>? teile;
     private static readonly ConcurrentDictionary<string, byte> bilderUnterwegs = new();
+    private static readonly SemaphoreSlim bilderSperre = new(2);
     private static readonly ConcurrentDictionary<string, JSONObjekt> einzelheiten = new();
     private static DateTime zuletzt = DateTime.MinValue, zuletztGesendet = DateTime.MinValue;
 
@@ -90,8 +91,12 @@ public static class DruckerHandy
         _ = Task.Run(async () =>
         {
             var geholt = false;
+            // Höchstens zwei Bilder zugleich: Das Handy lässt je Werkzeug nur vier Läufe zu und weist weitere sofort ab.
+            await bilderSperre.WaitAsync();
+            for (var versuch = 0; versuch < 3 && !geholt; versuch++)
             try
             {
+                if (versuch > 0) await Task.Delay(4000 * versuch);
                 var a = new JSONObjekt { ["drucker_id"] = id, ["kante"] = foto.Length == 0 ? 256L : 640L };
                 if (foto.Length > 0) a["foto"] = foto;
                 var (_, s, _) = await McpKlient.Shared.RufeMitStruktur("drucker_bild_lesen", a, 60);
@@ -103,21 +108,24 @@ public static class DruckerHandy
                 }
             }
             catch (Exception ex) { Log("system", "Drucker-Skill: Bild nicht geladen: " + ex.Message, wo: "Drucker-Skill"); }
-            // Nach einem Fehlschlag erst in einer Minute wieder, sonst fragte jedes Zeichnen erneut.
+            bilderSperre.Release();
             if (geholt) { bilderUnterwegs.TryRemove(datei, out byte _); Melden(); }
-            else _ = Task.Delay(60_000).ContinueWith(_ => bilderUnterwegs.TryRemove(datei, out byte _));
+            // Nach drei Fehlschlägen (Handy aus) in einer Minute von selbst wieder.
+            else _ = Task.Delay(60_000).ContinueWith(_ => { bilderUnterwegs.TryRemove(datei, out byte _); Melden(); });
         });
         return null;
     }
 
-    /// <summary>Ergänzung oder „alles neu einlesen“ über das Handy an den CAD Skill. Liefert den Satz für Frank und ob es geklappt hat.</summary>
-    public static async Task<(bool Ok, string Text)> Abschicken(string id, string text, bool neu)
+    /// <summary>Ergänzung oder „alles neu einlesen“ über das Handy an den CAD Skill. Liefert den Satz für Frank und ob es geklappt hat;
+    /// SitzungLaeuft = nichts geschickt, weil noch eine Sitzung am Teil arbeitet (nach Franks Ja mit trotzdem erneut aufrufen).</summary>
+    public static async Task<(bool Ok, string Text, bool SitzungLaeuft)> Abschicken(string id, string text, bool neu, bool trotzdem = false)
     {
         var a = new JSONObjekt { ["drucker_id"] = id, ["art"] = neu ? "neu_einlesen" : "ergaenzung" };
         if (text.Trim().Length > 0) a["text"] = text.Trim();
-        var (e, _, offen) = await McpKlient.Shared.RufeMitStruktur("drucker_abschicken", a, 90);
+        if (trotzdem) a["trotzdem"] = true;
+        var (e, s, offen) = await McpKlient.Shared.RufeMitStruktur("drucker_abschicken", a, 90);
         _ = Task.Delay(2500).ContinueWith(async _ => { await EinzelheitenLaden(id); await Laden(erzwingen: true); });
-        return (!e.Fehler, offen ? "Das Handy hat nicht geantwortet. Bitte am Handy nachsehen, ob es angekommen ist, bevor du es noch einmal schickst." : e.Text);
+        return (!e.Fehler, offen ? "Das Handy hat nicht geantwortet. Bitte am Handy nachsehen, ob es angekommen ist, bevor du es noch einmal schickst." : e.Text, s?.Wahr("sitzung_laeuft") == true);
     }
 
     /// <summary>Startet holen.mjs; Ergebnis über eine Datei, denn der Helfer der Seite läuft weiter und hielte eine umgeleitete Ausgabe offen.</summary>

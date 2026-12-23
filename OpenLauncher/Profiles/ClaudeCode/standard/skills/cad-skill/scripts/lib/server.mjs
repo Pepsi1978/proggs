@@ -28,6 +28,6 @@ export async function serverStand(id, { seit = 0, warte = 0 } = {}) {
   const r = await server(`projekt/${id}?seit=${seit}&warte=${warte}`, { zeitlimit: (warte + 20) * 1000 });
   if (!r) return undefined;
   const d = await r.json().catch(() => null);
-  if (r.status === 404 && d?.fehlt === true) return null;
+  if ((r.status === 404 || r.status === 410) && d?.fehlt === true) return null;
   return r.ok && d ? d : undefined;
 }
