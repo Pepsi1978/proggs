@@ -52,7 +52,8 @@ async function alleSenden() {
   for (const e of fs.existsSync(PROJEKTE) ? fs.readdirSync(PROJEKTE, { withFileTypes: true }) : []) if (e.isDirectory() && !e.name.startsWith(".")) ids.add(idVon(path.join(PROJEKTE, e.name)));
   for (const teil of ids) {
     const ordner = teil && ordnerZuId(teil)[0];
-    if (!ordner || !fs.existsSync(path.join(ordner, ".seite-adresse.json"))) continue;
+    // .seite.log: Projekte aus Skill-Fassungen vor 2.0, die ihre Adresse noch nicht merkten.
+    if (!ordner || ![".seite-adresse.json", ".seite.log"].some((n) => fs.existsSync(path.join(ordner, n)))) continue;
     const s = await serverStand(teil);
     if (s === undefined) return melde(false, "PROJEKTE: Der Server ist gerade nicht erreichbar.");
     try {
