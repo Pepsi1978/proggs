@@ -387,7 +387,7 @@ enum CadWerkzeuge {
                 "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf. " +
                 "aktion mass_seite: öffnet das Artefakt (die Maß-Seite) eines Teils vom Handy oder eines Projekts auf diesem Mac im Browser, name = Name des Teils, ohne name das neueste („Öffne das Artefakt vom Elefanten“, „zeig mir mein letztes Druckteil“). " +
                 "aktion teile: alle Teile im Drucker-Skill am Handy und Tablet mit Stand. aktion ergaenzung: text zu einem Teil vom Handy (name) an den CAD Skill schicken („Sag dem CAD Skill, der Elefant soll größer werden“). " +
-                "aktion neu_einlesen: alle Fotos und Beschreibungen dieses Teils noch einmal schicken, die neue Form ersetzt die alte; beides nur auf Franks ausdrücklichen Wunsch. " + hinweise,
+                "aktion neu_einlesen: alle Fotos und Beschreibungen dieses Teils noch einmal schicken, die neue Form ersetzt die alte; beides nur auf Franks ausdrücklichen Wunsch. Sind mehrere Rechner online, fragt das Werkzeug zurück: Frag Frank, an welchen, und ruf mit rechner erneut auf; wähle nie selbst. " + hinweise,
             schema: ["type": "object", "properties": [
                 "aktion": textFeld("starten, mass, antwort, vorschlag_uebernehmen, stand, oeffnen, mass_seite, teile, ergaenzung oder neu_einlesen.", ["starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen", "mass_seite", "teile", "ergaenzung", "neu_einlesen"]),
                 "fotos": ["type": "boolean", "description": "Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen."] as JSONObjekt,
@@ -399,7 +399,8 @@ enum CadWerkzeuge {
                 "text": textFeld("Bei antwort, ergaenzung und neu_einlesen: Franks Antwort oder Wunsch, möglichst wörtlich."),
                 "buchstaben": ["type": "array", "items": ["type": "string"] as JSONObjekt, "description": "Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]."] as JSONObjekt,
                 "entwurf": textFeld("Optional: Name eines anderen gespeicherten Entwurfs."),
-                "trotzdem": ["type": "boolean", "description": "Nur bei neu_einlesen, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt."] as JSONObjekt,
+                "rechner": textFeld("Bei ergaenzung und neu_einlesen, nur wenn Frank einen Rechner nennt oder auf die Rückfrage geantwortet hat: mac, windows (HP-Laptop) oder power (Power-PC).", ["mac", "windows", "power"]),
+                "trotzdem": ["type": "boolean", "description": "Nur bei neu_einlesen und ergaenzung, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt."] as JSONObjekt,
             ] as JSONObjekt, "required": ["aktion"]])) { a in
             // Astra nur fürs Entwerfen (Handy 1.8.1094): Maße setzen, Vorschläge übernehmen, Stand lesen und Öffnen gehen mit jedem Modell.
             if astraAktionen.contains(a["aktion"] as? String ?? ""), let nein = AstraPflicht.pruefen("Das Entwerfen im Drucker-Skill") { return nein }
@@ -447,7 +448,7 @@ enum CadWerkzeuge {
                 let da = await MainActor.run { DruckerHandy.shared.teile }
                 return fehler("Welches Teil? Vorhanden: " + da.prefix(8).map { "„\($0.name)“" }.joined(separator: ", "))
             }
-            let e = await DruckerHandy.shared.abschicken(teil.id, text: a["text"] as? String ?? "", neu: a["aktion"] as? String == "neu_einlesen", trotzdem: a["trotzdem"] as? Bool ?? false)
+            let e = await DruckerHandy.shared.abschicken(teil.id, text: a["text"] as? String ?? "", neu: a["aktion"] as? String == "neu_einlesen", trotzdem: a["trotzdem"] as? Bool ?? false, rechner: a["rechner"] as? String ?? "")
             return e.ok ? WerkzeugErgebnis(text: e.text) : fehler(e.text)
         case "mass_seite":
             let wunsch = (a["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

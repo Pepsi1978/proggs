@@ -178,6 +178,11 @@ private fun FotoKachel(datei: File, groesse: androidx.compose.ui.unit.Dp, modifi
     }
 }
 
+/** Offene Frage „An welchen Rechner?“ vor dem Abschicken; [weiter] schickt an den gewählten. */
+private class RechnerFrage(val lage: de.frank.jarvis.faehigkeit.DruckLage, val ergaenzung: Boolean, val laeuft: Boolean, val weiter: (String, Boolean) -> Unit)
+
+private const val RECHNER_SATZ = "Sind mehrere Rechner online, fragt Jarvis vorher, an welchen."
+
 /** „Opus 5.6“, wie es der Programmierknopf nennt: zieht beim nächsten Opus von selbst mit. */
 private val opusName = de.frank.jarvis.faehigkeit.ProgrammiererVorlage.run { MODELL_OPTIONEN.first { it.first == MODELL_OPUS }.second }
 
@@ -252,6 +257,23 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     /** Auswahl in der Maßliste eines Modells vom CAD Skill: leer = von selbst (bei vielen Maßen zuerst die zu messenden). */
     var massFilter by rememberSaveable(id) { mutableStateOf("") }
     var sendet by remember { mutableStateOf(false) }
+    var rechnerFrage by remember { mutableStateOf<RechnerFrage?>(null) }
+    // Vor jedem Abschicken: Welche Rechner sind an? Bei mehreren wählt Frank, bei einem geht es gleich dorthin (Franks Wunsch vom 23.12.2026).
+    fun rechnerWaehlen(neu: Boolean, weiter: (ziel: String, neueSitzung: Boolean) -> Unit) {
+        val gespraech = entwurf.gespraech
+        val ergaenzung = !neu && entwurf.sendungen.isNotEmpty() && gespraech.isNotEmpty()
+        sendet = true
+        vm.druckerLageHolen(gespraech) { lage ->
+            val einziger = lage?.da?.singleOrNull()?.kennung
+            val laeuft = ergaenzung && vm.druckerSitzungLaeuft(gespraech)
+            when {
+                lage == null -> { sendet = false; vm.meldung = "Nicht abgeschickt: Der Jarvis-Server antwortet nicht, deshalb ist unklar, welcher Rechner an ist. Bitte gleich noch einmal." }
+                lage.da.isEmpty() -> { sendet = false; vm.meldung = "Nicht abgeschickt: Weder Mac noch Windows-PC noch Power-PC ist gerade online. Bitte einen davon einschalten." }
+                einziger != null && !(laeuft && lage.neueSitzung(einziger)) -> weiter(einziger, ergaenzung && lage.neueSitzung(einziger))
+                else -> rechnerFrage = RechnerFrage(lage, ergaenzung, laeuft, weiter)
+            }
+        }
+    }
     // Immer Opus in Claude Code (Franks Vorgabe vom 22.12.2026); Codex gilt nur für das eine Abschicken und wird nicht gemerkt.
     var cli by remember { mutableStateOf("claude") }
     // Eingesprochenes kommt über das ViewModel an, auch wenn die Ansicht zwischendurch zu war.
@@ -335,9 +357,9 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                             ". Bitte das Modell mit diesen Werten neu rechnen"
                         fun fotos(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
                         val dreiD = stand.dateien.map { CadSpeicher.datei(app, id, it) }.filter { it.isFile }
-                        sendet = true
-                        vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, 0), emptyList(),
-                            ersatz = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD.map { it.name }), fotos(stand.fotos) + dreiD, cli) }) { g, nachtrag ->
+                        // Ohne Gespräch startet druckerErgaenzen gleich den neuen Auftrag, hier also auf einem anderen Rechner als bisher.
+                        rechnerWaehlen(neu = false) { ziel, neueSitzung -> vm.druckerErgaenzen(if (neueSitzung) "" else stand.gespraech, CadExport.cadSkillNachtrag(stand, text, 0), emptyList(),
+                            ersatz = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD.map { it.name }, ziel = ziel), fotos(stand.fotos) + dreiD, cli) }) { g, nachtrag ->
                             sendet = false
                             if (g != null) cli = "claude"
                             if (!g.isNullOrEmpty()) {
@@ -348,7 +370,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                                 }
                                 if (nachtrag) vm.meldung = "Die geänderten Maße sind beim CAD Skill."
                             }
-                        }
+                        } }
                     }
                     // Viele Maße (etwa 50): zuerst nur, was Frank messen soll; den Rest rechnet der CAD Skill. Die Auswahl lässt sich umstellen.
                     val wahl = massFilter.ifEmpty { if (entwurf.masse.size > 12 && zuMessen.isNotEmpty()) "offen" else "alle" }
@@ -493,8 +515,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     }
                     Knopf(if (erstmals) "An den CAD Skill abschicken" else "Ergänzung an den CAD Skill abschicken", Modifier.fillMaxWidth().padding(top = 8.dp),
                         icon = Icons.AutoMirrored.Rounded.Send, unterdruecken = { leer || sendet || vm.nimmtAuf || vm.schreibtMit }) {
-                        sendet = true
-                        vm.druckerSenden(entwurf, cli) { sendet = false; cli = "claude" }
+                        rechnerWaehlen(neu = false) { ziel, neueSitzung -> vm.druckerSenden(entwurf, cli, ziel = ziel, neueSitzung = neueSitzung) { sendet = false; cli = "claude" } }
                     }
                     if (sendet) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -504,10 +525,10 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     if (!erstmals) Knopf("Alles neu einlesen und abschicken", Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Rounded.Refresh, haupt = false,
                         unterdruecken = { sendet || vm.nimmtAuf || vm.schreibtMit }) { neuFragen = true }
                     Text(when {
-                        erstmals -> "Fotos, 3D-Dateien und Beschreibung gehen als Auftrag an den CAD Skill im CLI. Jarvis wechselt dafür ins Gespräch der Sitzung; das fertige 3D-Modell erscheint danach hier beim Teil."
-                        entwurf.modell == null -> "Abgeschickt. Das 3D-Modell erscheint hier, sobald der CAD Skill es zurückschickt. Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung."
+                        erstmals -> "Fotos, 3D-Dateien und Beschreibung gehen als Auftrag an den CAD Skill im CLI. Jarvis wechselt dafür ins Gespräch der Sitzung; das fertige 3D-Modell erscheint danach hier beim Teil. $RECHNER_SATZ"
+                        entwurf.modell == null -> "Abgeschickt. Das 3D-Modell erscheint hier, sobald der CAD Skill es zurückschickt. Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung. $RECHNER_SATZ"
                         else -> "Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung; danach ersetzt das geänderte Modell das bisherige, auch am Rechner. " +
-                            "„Alles neu einlesen“ schickt alle ${entwurf.fotos.size} Fotos und alle Beschreibungen noch einmal."
+                            "„Alles neu einlesen“ schickt alle ${entwurf.fotos.size} Fotos und alle Beschreibungen noch einmal. $RECHNER_SATZ"
                     }, color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
 
@@ -659,9 +680,30 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
         text = { Text("Alle ${entwurf.fotos.size} Fotos" + (if (entwurf.dateien.isEmpty()) "" else ", ${entwurf.dateien.size} 3D-Datei(en)") + " und alle Beschreibungen gehen noch einmal an den CAD Skill ($opusName). " +
             "Er konstruiert das Teil von Grund auf neu; die neue Form ersetzt die alte. Deine gemessenen Maße gelten weiter." +
             (if (vm.druckerSitzungLaeuft(entwurf.gespraech)) "\n\nAchtung: Zu diesem Teil arbeitet gerade noch eine Sitzung oder sie wartet auf deine Antwort. Lass sie besser erst fertig werden." else "")) },
-        confirmButton = { TextButton({ neuFragen = false; sendet = true; vm.druckerSenden(entwurf, cli, neuEinlesen = true) { sendet = false; cli = "claude" } }) { Text("Neu einlesen") } },
+        confirmButton = { TextButton({ neuFragen = false; rechnerWaehlen(neu = true) { ziel, _ -> vm.druckerSenden(entwurf, cli, neuEinlesen = true, ziel = ziel) { sendet = false; cli = "claude" } } }) { Text("Neu einlesen") } },
         dismissButton = { TextButton({ neuFragen = false }) { Text("Abbrechen") } },
     )
+
+    rechnerFrage?.let { frage ->
+        AlertDialog(
+            onDismissRequest = { rechnerFrage = null; sendet = false },
+            title = { Text("An welchen Rechner?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (frage.lage.da.size == 1) "Gerade ist nur dieser Rechner online:" else "Diese Rechner sind gerade online:")
+                    frage.lage.da.forEach { r ->
+                        val neueSitzung = frage.ergaenzung && frage.lage.neueSitzung(r.kennung)
+                        Knopf(r.titel, Modifier.fillMaxWidth()) { rechnerFrage = null; frage.weiter(r.kennung, neueSitzung) }
+                        if (frage.ergaenzung) Text(if (neueSitzung) "Neue Sitzung; das Projekt kommt vom Server." else "Hier liegt die bisherige Sitzung, sie arbeitet weiter.", fontSize = 12.sp)
+                    }
+                    if (frage.laeuft && frage.lage.da.any { frage.lage.neueSitzung(it.kennung) }) Text("Achtung: An diesem Teil arbeitet noch eine Sitzung, oder sie wartet auf deine Antwort. " +
+                        "Eine zweite auf einem anderen Rechner überschreibt ihre Form.", color = LocalFarben.current.gefahr, fontSize = 13.sp)
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton({ rechnerFrage = null; sendet = false }) { Text("Abbrechen") } },
+        )
+    }
 
     if (loeschenFragen) AlertDialog(
         onDismissRequest = { loeschenFragen = false },

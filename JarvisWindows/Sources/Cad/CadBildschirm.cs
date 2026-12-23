@@ -254,21 +254,28 @@ public sealed class CadBildschirm : Decorator
         return v;
     }
 
-    private void HandyAbschicken(string id, bool neu, bool trotzdem = false) => Starte(async () =>
+    private void HandyAbschicken(string id, bool neu, bool trotzdem = false, string rechner = "") => Starte(async () =>
     {
         if (sendet) return;
         var text = ergaenzung;
         sendet = true; sendeMeldung = null;
         Zeichnen();
-        (bool Ok, string Text, bool SitzungLaeuft) e;
-        try { e = await DruckerHandy.Abschicken(id, text, neu, trotzdem); }
+        (bool Ok, string Text, bool SitzungLaeuft, List<(string Kennung, string Titel)> Wahl) e;
+        try { e = await DruckerHandy.Abschicken(id, text, neu, trotzdem, rechner); }
         finally { sendet = false; }
         if (HandyId != id) return;
+        if (e.Wahl.Count > 0)
+        {
+            if (!weg) Zeichnen();
+            Dialog.Zeige("An welchen Rechner?", "Diese Rechner sind gerade online. Der gewählte konstruiert das Teil und öffnet dort die Maß-Seite.",
+                e.Wahl.Select(r => new DialogKnopf(r.Titel, () => HandyAbschicken(id, neu, trotzdem, r.Kennung))).Append(new DialogKnopf("Abbrechen", Abbruch: true)).ToArray());
+            return;
+        }
         if (e.SitzungLaeuft)
         {
             if (!weg) Zeichnen();
             Dialog.Zeige("Es läuft noch eine Sitzung", "An diesem Teil arbeitet gerade noch eine Sitzung, oder sie wartet auf deine Antwort. Zwei zugleich überschreiben sich gegenseitig. Lass sie besser erst fertig werden.",
-                new DialogKnopf("Trotzdem neu einlesen", () => HandyAbschicken(id, neu, trotzdem: true)), new DialogKnopf("Abbrechen", Abbruch: true));
+                new DialogKnopf(neu ? "Trotzdem neu einlesen" : "Trotzdem abschicken", () => HandyAbschicken(id, neu, trotzdem: true, rechner)), new DialogKnopf("Abbrechen", Abbruch: true));
             return;
         }
         sendeMeldung = (e.Ok, e.Text);

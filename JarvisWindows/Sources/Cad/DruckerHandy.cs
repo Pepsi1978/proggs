@@ -117,15 +117,18 @@ public static class DruckerHandy
     }
 
     /// <summary>Ergänzung oder „alles neu einlesen“ über das Handy an den CAD Skill. Liefert den Satz für Frank und ob es geklappt hat;
-    /// SitzungLaeuft = nichts geschickt, weil noch eine Sitzung am Teil arbeitet (nach Franks Ja mit trotzdem erneut aufrufen).</summary>
-    public static async Task<(bool Ok, string Text, bool SitzungLaeuft)> Abschicken(string id, string text, bool neu, bool trotzdem = false)
+    /// SitzungLaeuft = nichts geschickt, weil noch eine Sitzung am Teil arbeitet (nach Franks Ja mit trotzdem erneut aufrufen).
+    /// Wahl = nichts geschickt, weil mehrere Rechner online sind (Kennung und Titel; nach Franks Wahl mit rechner erneut aufrufen).</summary>
+    public static async Task<(bool Ok, string Text, bool SitzungLaeuft, List<(string Kennung, string Titel)> Wahl)> Abschicken(string id, string text, bool neu, bool trotzdem = false, string rechner = "")
     {
         var a = new JSONObjekt { ["drucker_id"] = id, ["art"] = neu ? "neu_einlesen" : "ergaenzung" };
         if (text.Trim().Length > 0) a["text"] = text.Trim();
         if (trotzdem) a["trotzdem"] = true;
+        if (rechner.Length > 0) a["rechner"] = rechner;
         var (e, s, offen) = await McpKlient.Shared.RufeMitStruktur("drucker_abschicken", a, 90);
         _ = Task.Delay(2500).ContinueWith(async _ => { await EinzelheitenLaden(id); await Laden(erzwingen: true); });
-        return (!e.Fehler, offen ? "Das Handy hat nicht geantwortet. Bitte am Handy nachsehen, ob es angekommen ist, bevor du es noch einmal schickst." : e.Text, s?.Wahr("sitzung_laeuft") == true);
+        return (!e.Fehler, offen ? "Das Handy hat nicht geantwortet. Bitte am Handy nachsehen, ob es angekommen ist, bevor du es noch einmal schickst." : e.Text, s?.Wahr("sitzung_laeuft") == true,
+            s?.Objekte("rechner_wahl")?.Select(x => (x.Text("kennung") ?? "", x.Text("titel") ?? "")).ToList() ?? new());
     }
 
     /// <summary>Startet holen.mjs; Ergebnis über eine Datei, denn der Helfer der Seite läuft weiter und hielte eine umgeleitete Ausgabe offen.</summary>

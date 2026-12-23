@@ -409,7 +409,7 @@ public static class CadWerkzeuge
                 "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf. " +
                 "aktion mass_seite: öffnet das Artefakt (die Maß-Seite) eines Teils vom Handy oder eines Projekts auf diesem Rechner im Browser, name = Name des Teils, ohne name das neueste („Öffne das Artefakt vom Elefanten“, „zeig mir mein letztes Druckteil“). " +
                 "aktion teile: alle Teile im Drucker-Skill am Handy und Tablet mit Stand. aktion ergaenzung: text zu einem Teil vom Handy (name) an den CAD Skill schicken („Sag dem CAD Skill, der Elefant soll größer werden“). " +
-                "aktion neu_einlesen: alle Fotos und Beschreibungen dieses Teils noch einmal schicken, die neue Form ersetzt die alte; beides nur auf Franks ausdrücklichen Wunsch. " + Hinweise,
+                "aktion neu_einlesen: alle Fotos und Beschreibungen dieses Teils noch einmal schicken, die neue Form ersetzt die alte; beides nur auf Franks ausdrücklichen Wunsch. Sind mehrere Rechner online, fragt das Werkzeug zurück: Frag Frank, an welchen, und ruf mit rechner erneut auf; wähle nie selbst. " + Hinweise,
             new JSONObjekt
             {
                 ["type"] = "object",
@@ -425,7 +425,8 @@ public static class CadWerkzeuge
                     ["text"] = Text("Bei antwort, ergaenzung und neu_einlesen: Franks Antwort oder Wunsch, möglichst wörtlich."),
                     ["buchstaben"] = new JSONObjekt { ["type"] = "array", ["items"] = new JSONObjekt { ["type"] = "string" }, ["description"] = "Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]." },
                     ["entwurf"] = Text("Optional: Name eines anderen gespeicherten Entwurfs."),
-                    ["trotzdem"] = new JSONObjekt { ["type"] = "boolean", ["description"] = "Nur bei neu_einlesen, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt." },
+                    ["rechner"] = Text("Bei ergaenzung und neu_einlesen, nur wenn Frank einen Rechner nennt oder auf die Rückfrage geantwortet hat: mac, windows (HP-Laptop) oder power (Power-PC).", new[] { "mac", "windows", "power" }),
+                    ["trotzdem"] = new JSONObjekt { ["type"] = "boolean", ["description"] = "Nur bei neu_einlesen und ergaenzung, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt." },
                 },
                 ["required"] = new List<object?> { "aktion" },
             }), a =>
@@ -466,7 +467,7 @@ public static class CadWerkzeuge
                     await DruckerHandy.Laden();
                     if (HandyTeilZu(a.Text("name") ?? "", out var h1, out var g1) is false) return Fehler(g1);
                     if (h1 == null) return Fehler("Welches Teil? Vorhanden: " + string.Join(", ", DruckerHandy.Teile.Take(8).Select(x => $"„{x.Name}“")));
-                    var (gut, satz, _) = await DruckerHandy.Abschicken(h1.Id, a.Text("text") ?? "", a.Text("aktion") == "neu_einlesen", a.Wahr("trotzdem") == true);
+                    var (gut, satz, _, _) = await DruckerHandy.Abschicken(h1.Id, a.Text("text") ?? "", a.Text("aktion") == "neu_einlesen", a.Wahr("trotzdem") == true, a.Text("rechner") ?? "");
                     return gut ? new WerkzeugErgebnis(satz) : Fehler(satz);
                 case "mass_seite":
                     await DruckerHandy.Laden();

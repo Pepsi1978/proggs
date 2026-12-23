@@ -47,7 +47,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge oder Schätzungen ausdrücklich übernehmen will („C passt so“, „die Schätzungen stimmen alle“). aktion stand: Maßtabelle, Druckzeit, Fragen, Prüfung. " +
                 "aktion in_prusaslicer_oeffnen: öffnet das Teil vom CAD Skill am Rechner in PrusaSlicer, druckt nichts („Öffne den Halter am PC in PrusaSlicer“, „schick das Teil an den Slicer“). " +
                 "aktion ergaenzung: text als Ergänzung an den CAD Skill schicken („Sag dem CAD Skill, der Halter soll zwei Zentimeter breiter werden“). " +
-                "aktion neu_einlesen: alle Fotos und Beschreibungen des Teils noch einmal schicken, die neue Form ersetzt die alte („Lies den Kammaufsatz komplett neu ein“), optional mit text; beides nur auf Franks ausdrücklichen Wunsch. " +
+                "aktion neu_einlesen: alle Fotos und Beschreibungen des Teils noch einmal schicken, die neue Form ersetzt die alte („Lies den Kammaufsatz komplett neu ein“), optional mit text; beides nur auf Franks ausdrücklichen Wunsch. Sind mehrere Rechner online, fragt das Werkzeug zurück: Frag Frank, an welchen, und ruf mit rechner erneut auf; wähle nie selbst. " +
                 "aktion artefakt_oeffnen: öffnet das Artefakt, also die Maß-Seite des CAD Skills zu diesem Teil („Öffne das Artefakt vom Elefanten“). " +
                 "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D), mit ansicht gleich aus dieser Richtung („Zeig mir den Halter von hinten“, „und jetzt von unten“), mit buchstabe nur dieses eine Maß am Modell („Zeig mir nur Maß F“; alle = wieder alle Maße), " +
                 "heranholen=true holt es groß ins Bild, vollbild=true oder false schaltet das Vollbild. Ohne entwurf gilt der aktuelle Entwurf.",
@@ -65,7 +65,8 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 "heranholen" to schalter("Bei oeffnen mit buchstabe: true = das Maß groß ins Bild holen."),
                 "vollbild" to schalter("Bei oeffnen: true = 3D-Modell im Vollbild, false = Vollbild verlassen."),
                 "entwurf" to text("Optional: Name eines anderen gespeicherten Entwurfs."),
-                "trotzdem" to schalter("Nur bei neu_einlesen, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt."),
+                "rechner" to text("Nur wenn Frank einen Rechner nennt oder auf die Rückfrage geantwortet hat: mac, windows (HP-Laptop) oder power (Power-PC). Weglassen: Ist nur einer online, geht es dorthin, sonst kommt die Rückfrage.", listOf("mac", "windows", "power")),
+                "trotzdem" to schalter("Nur bei neu_einlesen und ergaenzung, wenn Frank nach der Warnung vor einer noch laufenden Sitzung ausdrücklich zustimmt."),
                 pflicht = listOf("aktion"),
             ),
             nurLesen = false,
@@ -87,7 +88,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 if (e.artefakt.isEmpty()) Ergebnis("Zu „${e.name}“ liegt noch kein Artefakt auf dem Server.", fehler = true)
                 else withContext(Dispatchers.Main) { if (de.frank.jarvis.ui.ArtefaktSeite.oeffnen(context, e.artefakt)) Ergebnis("Das Artefakt von „${e.name}“ ist geöffnet.", keineAenderung = true) else Ergebnis("Das Artefakt ließ sich nicht öffnen.", fehler = true) }
             }
-            "ergaenzung", "neu_einlesen" -> mitEntwurf(a) { DruckerFaehigkeit.abschicken(context, it, a.optString("text"), neu = a.optString("aktion") == "neu_einlesen", trotzdem = a.optBoolean("trotzdem")) }
+            "ergaenzung", "neu_einlesen" -> mitEntwurf(a) { DruckerFaehigkeit.abschicken(context, it, a.optString("text"), neu = a.optString("aktion") == "neu_einlesen", trotzdem = a.optBoolean("trotzdem"), rechner = a.optString("rechner")) }
             "in_prusaslicer_oeffnen" -> mitEntwurf(a) { e ->
                 if (e.modell == null || e.bauplan != null) return@mitEntwurf Ergebnis("Zu „${e.name}“ gibt es noch kein Modell vom CAD Skill, das PrusaSlicer öffnen könnte.", fehler = true)
                 CadSpeicher.inPrusaSlicerOeffnen(context, e.id)

@@ -169,15 +169,16 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             name = "drucker_abschicken",
             titel = "Teil an den CAD Skill abschicken",
             beschreibung = "Jarvis: schickt ein Teil aus dem Drucker-Skill an den CAD Skill, wie die Knöpfe am Handy. art ergaenzung: text und noch nicht gesendete Fotos in dieselbe Sitzung. " +
-                "art neu_einlesen: alle Fotos und bisherigen Beschreibungen noch einmal, die neue Form ersetzt die alte („Lies den Halter komplett neu ein“). Nur auf Franks Wunsch.",
+                "art neu_einlesen: alle Fotos und bisherigen Beschreibungen noch einmal, die neue Form ersetzt die alte („Lies den Halter komplett neu ein“). Nur auf Franks Wunsch. Sind mehrere Rechner online, kommt eine Rückfrage mit rechner_wahl: Frag Frank, welcher es sein soll, und ruf mit rechner erneut auf; wähle nie selbst.",
             schema = schema(idFeld, "art" to text("ergaenzung oder neu_einlesen.", listOf("ergaenzung", "neu_einlesen")), "text" to text("Franks Ergänzung, möglichst wörtlich."),
-                "trotzdem" to schalter("Nur bei neu_einlesen, nachdem Frank gewarnt wurde: true = auch, wenn noch eine Sitzung an dem Teil arbeitet."), pflicht = listOf("drucker_id", "art")),
+                "rechner" to text("Nur wenn Frank einen Rechner nennt oder auf die Rückfrage geantwortet hat: mac, windows (HP-Laptop) oder power (Power-PC). Weglassen: Ist nur einer online, geht es dorthin, sonst kommt die Rückfrage.", listOf("mac", "windows", "power")),
+                "trotzdem" to schalter("Nur nachdem Frank gewarnt wurde: true = auch, wenn noch eine Sitzung an dem Teil arbeitet."), pflicht = listOf("drucker_id", "art")),
             nurLesen = false,
             taetigkeit = "schickt ein Druckteil an den CAD Skill",
         ) { a ->
             val e = CadSpeicher.laden(context, a.optString("drucker_id").trim())
             if (e == null) Ergebnis("Im Drucker-Skill gibt es kein Teil mit der DRUCKER-ID ${a.optString("drucker_id")} (gelöscht oder falsch abgeschrieben).", fehler = true)
-            else abschicken(context, e, a.optString("text"), neu = a.optString("art") == "neu_einlesen", trotzdem = a.optBoolean("trotzdem"))
+            else abschicken(context, e, a.optString("text"), neu = a.optString("art") == "neu_einlesen", trotzdem = a.optBoolean("trotzdem"), rechner = a.optString("rechner"))
         },
     )
 
@@ -407,13 +408,25 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         /** Größte Datei bzw. größtes Stück je Aufruf. */
         private const val MAX_STUECK = 4_000_000
         /** Schickt ein Teil an den CAD Skill, für Sprache und Rechner: derselbe Weg wie die Knöpfe ([de.frank.jarvis.ui.AppViewModel.druckerSenden]). */
-        suspend fun abschicken(context: Context, e: Entwurf, text: String, neu: Boolean, trotzdem: Boolean = false): Ergebnis {
+        suspend fun abschicken(context: Context, e: Entwurf, text: String, neu: Boolean, trotzdem: Boolean = false, rechner: String = ""): Ergebnis {
             val t = text.trim()
             if (e.fotos.isEmpty() && e.dateien.isEmpty() && t.isEmpty() && e.beschreibung.isBlank() && e.sendungen.isEmpty()) return Ergebnis("„${e.name}“ hat weder Fotos noch Dateien noch eine Beschreibung.", fehler = true)
             if (!neu && t.isEmpty() && e.beschreibung.isBlank() && (e.fotos + e.dateien).all { it in e.fotosGesendet }) return Ergebnis("Es gibt nichts Neues zu schicken: Bitte die Ergänzung nennen.", fehler = true)
             val vm = withContext(Dispatchers.Main) { de.frank.jarvis.ui.AppViewModel.hole(context) }
+            // Erst prüfen, welche Rechner an sind; bei mehreren entscheidet Frank, wie im Dialog am Handy.
+            val lage = vm.druckerLage(e.gespraech)
+                ?: return Ergebnis("Nichts wurde geschickt: Der Jarvis-Server antwortet nicht, deshalb ist unklar, welcher Rechner an ist. Bitte gleich noch einmal.", fehler = true)
+            if (lage.da.isEmpty()) return Ergebnis("Nichts wurde geschickt: Weder Mac noch Windows-PC noch Power-PC ist gerade online.", fehler = true)
+            val online = lage.da.joinToString(", ") { it.titel }
+            val wunsch = rechner.trim().lowercase(Locale.ROOT)
+            val ziel = if (wunsch.isEmpty()) lage.da.singleOrNull() else lage.da.firstOrNull { it.kennung == wunsch }
+            if (ziel == null) return Ergebnis((if (wunsch.isEmpty()) "" else "Der ${de.frank.jarvis.data.RECHNER_NAMEN[wunsch] ?: wunsch} ist gerade nicht online. ") +
+                "An welchen Rechner soll „${e.name}“ gehen? Online: $online. Nichts wurde geschickt; frag Frank und ruf dann mit rechner = ${lage.da.joinToString(" oder ") { it.kennung }} erneut auf.", fehler = true,
+                struktur = JSONObject().put("rechner_wahl", org.json.JSONArray().apply { lage.da.forEach { put(JSONObject().put("kennung", it.kennung).put("titel", it.titel)) } }))
+            // Liegt die bisherige Sitzung auf einem anderen Rechner, startet dort eine neue; das Projekt kommt vom Server.
+            val neueSitzung = !neu && e.sendungen.isNotEmpty() && e.gespraech.isNotEmpty() && lage.neueSitzung(ziel.kennung)
             // Zwei Sitzungen am selben Teil überschrieben sich gegenseitig: erst warnen, wie der Dialog am Handy.
-            if (neu && !trotzdem && vm.druckerSitzungLaeuft(e.gespraech)) return Ergebnis("An „${e.name}“ arbeitet gerade noch eine Sitzung, oder sie wartet auf Franks Antwort. Nichts wurde geschickt. " +
+            if ((neu || neueSitzung) && !trotzdem && vm.druckerSitzungLaeuft(e.gespraech)) return Ergebnis("An „${e.name}“ arbeitet gerade noch eine Sitzung, oder sie wartet auf Franks Antwort. Nichts wurde geschickt. " +
                 "Besser erst fertig werden lassen; will Frank es trotzdem jetzt, noch einmal mit trotzdem = true.", fehler = true, struktur = JSONObject().put("sitzung_laeuft", true))
             // Franks Text zuerst am Teil sichern: Scheitert das Senden, steht er dort im Feld. Ein zweiter Versuch hängt ihn nicht noch einmal an.
             val stand = withContext(CadSpeicher.schreiber) {
@@ -421,14 +434,14 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             } ?: return Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
             CadAuswertung.geaendert()
             // Ein neuer Auftrag wechselt das Gespräch und geht deshalb nie mitten im Sprachgespräch raus: vormerken, er startet gleich danach von selbst.
-            if (withContext(Dispatchers.Main) { vm.druckerVormerken(stand, neu) }) return Ergebnis("„${e.name}“ geht an den CAD Skill, sobald dieses Sprachgespräch zu Ende ist." + if (neu) " Er liest dann alles neu ein; die neue Form ersetzt die alte." else "")
+            if (withContext(Dispatchers.Main) { vm.druckerVormerken(stand, neu, ziel.kennung, neueSitzung) }) return Ergebnis("„${e.name}“ geht an den CAD Skill, sobald dieses Sprachgespräch zu Ende ist." + if (neu) " Er liest dann alles neu ein; die neue Form ersetzt die alte." else "")
             val antwort = kotlinx.coroutines.CompletableDeferred<String?>()
-            withContext(Dispatchers.Main) { vm.druckerSenden(stand, neuEinlesen = neu) { antwort.complete(it) } }
+            withContext(Dispatchers.Main) { vm.druckerSenden(stand, neuEinlesen = neu, ziel = ziel.kennung, neueSitzung = neueSitzung) { antwort.complete(it) } }
             var da = false
             val grund = kotlinx.coroutines.withTimeoutOrNull(30_000) { antwort.await().also { da = true } }
             return when {
                 !da -> Ergebnis("„${e.name}“ wird gerade an den CAD Skill geschickt. Der Stand steht gleich im Drucker-Skill.")
-                grund == null -> Ergebnis("„${e.name}“ ist beim CAD Skill (Opus). " + if (neu) "Er liest alles neu ein; die neue Form ersetzt die alte." else "Die geänderte Form ersetzt danach die bisherige.")
+                grund == null -> Ergebnis("„${e.name}“ ist beim CAD Skill (Opus, ${ziel.titel}). " + if (neu) "Er liest alles neu ein; die neue Form ersetzt die alte." else "Die geänderte Form ersetzt danach die bisherige.")
                 else -> Ergebnis("Nicht abgeschickt: $grund Der Text steht am Handy beim Teil.", fehler = true)
             }
         }

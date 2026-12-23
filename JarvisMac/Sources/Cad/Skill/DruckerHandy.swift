@@ -121,11 +121,13 @@ struct HandyTeil: Identifiable, Equatable {
 
     /// Ergänzung oder „alles neu einlesen“ über das Handy an den CAD Skill. Liefert, ob es geklappt hat, und den Satz für Frank;
     /// sitzungLaeuft = nichts geschickt, weil noch eine Sitzung am Teil arbeitet (nach Franks Ja mit trotzdem erneut aufrufen).
-    func abschicken(_ id: String, text: String, neu: Bool, trotzdem: Bool = false) async -> (ok: Bool, text: String, sitzungLaeuft: Bool) {
+    /// wahl = nichts geschickt, weil mehrere Rechner online sind (nach Franks Wahl mit rechner erneut aufrufen).
+    func abschicken(_ id: String, text: String, neu: Bool, trotzdem: Bool = false, rechner: String = "") async -> (ok: Bool, text: String, sitzungLaeuft: Bool, wahl: [RechnerWahl]) {
         var a: JSONObjekt = ["drucker_id": id, "art": neu ? "neu_einlesen" : "ergaenzung"]
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty { a["text"] = t }
         if trotzdem { a["trotzdem"] = true }
+        if !rechner.isEmpty { a["rechner"] = rechner }
         let e = await McpKlient.shared.rufe("drucker_abschicken", a, sekunden: 90)
         Task {
             try? await Task.sleep(for: .seconds(2.5))
@@ -133,9 +135,10 @@ struct HandyTeil: Identifiable, Equatable {
             await laden(erzwingen: true)
         }
         if e.fehler, e.text.hasPrefix("Handy-Jarvis nicht erreichbar") || e.text.hasPrefix("Jarvis hat den Auftrag erhalten") {
-            return (false, "Das Handy hat nicht geantwortet. Bitte am Handy nachsehen, ob es angekommen ist, bevor du es noch einmal schickst.", false)
+            return (false, "Das Handy hat nicht geantwortet. Bitte am Handy nachsehen, ob es angekommen ist, bevor du es noch einmal schickst.", false, [])
         }
-        return (!e.fehler, e.text, e.struktur?["sitzung_laeuft"] as? Bool ?? false)
+        let wahl = (e.struktur?["rechner_wahl"] as? [JSONObjekt] ?? []).map { RechnerWahl(id: $0["kennung"] as? String ?? "", titel: $0["titel"] as? String ?? "") }
+        return (!e.fehler, e.text, e.struktur?["sitzung_laeuft"] as? Bool ?? false, wahl)
     }
 
     /// Öffnet das Artefakt eines Teils im Browser und richtet im Hintergrund ein, dass „An PrusaSlicer senden“ PrusaSlicer hier öffnet. nil = geöffnet.
@@ -284,6 +287,12 @@ struct HandyTeileListe: View {
     }
 }
 
+/// Ein Rechner, der gerade online ist und das Teil konstruieren kann (id: mac, windows, power).
+struct RechnerWahl: Identifiable, Sendable {
+    let id: String
+    let titel: String
+}
+
 /// Ein Teil vom Handy: Artefakt öffnen, Fotos und Beschreibungen ansehen, Ergänzung oder alles noch einmal an den CAD Skill schicken.
 struct HandyTeilAnsicht: View {
     let id: String
@@ -294,6 +303,10 @@ struct HandyTeilAnsicht: View {
     @State private var ergebnis: (ok: Bool, text: String)?
     @State private var neuFrage = false
     @State private var laeuftFrage = false
+    @State private var rechnerFrage = false
+    @State private var wahl: [RechnerWahl] = []
+    /// Was gerade abgeschickt wird; die Rückfragen setzen genau das fort.
+    @State private var auftrag: (neu: Bool, trotzdem: Bool, rechner: String) = (false, false, "")
 
     private func abschnitt<I: View>(_ titel: String, @ViewBuilder _ inhalt: () -> I) -> some View {
         GlasKarte(ecke: 18, abstand: 14) {
@@ -321,10 +334,16 @@ struct HandyTeilAnsicht: View {
         }
         .task(id: id) { await handy.einzelheitenLaden(id) }
         .alert("Es läuft noch eine Sitzung", isPresented: $laeuftFrage) {
-            Button("Trotzdem neu einlesen") { abschicken(neu: true, trotzdem: true) }
+            Button(auftrag.neu ? "Trotzdem neu einlesen" : "Trotzdem abschicken") { abschicken(neu: auftrag.neu, trotzdem: true, rechner: auftrag.rechner) }
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("An diesem Teil arbeitet gerade noch eine Sitzung, oder sie wartet auf deine Antwort. Zwei zugleich überschreiben sich gegenseitig. Lass sie besser erst fertig werden.")
+        }
+        .alert("An welchen Rechner?", isPresented: $rechnerFrage) {
+            ForEach(wahl) { r in Button(r.titel) { abschicken(neu: auftrag.neu, trotzdem: auftrag.trotzdem, rechner: r.id) } }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Diese Rechner sind gerade online. Der gewählte konstruiert das Teil und öffnet dort die Maß-Seite.")
         }
         .alert("Alles neu einlesen?", isPresented: $neuFrage) {
             Button("Neu einlesen") { abschicken(neu: true) }
@@ -399,14 +418,16 @@ struct HandyTeilAnsicht: View {
         }
     }
 
-    private func abschicken(neu: Bool, trotzdem: Bool = false) {
+    private func abschicken(neu: Bool, trotzdem: Bool = false, rechner: String = "") {
         if sendet { return }
+        auftrag = (neu, trotzdem, rechner)
         let text = ergaenzung
         sendet = true
         ergebnis = nil
         Task {
-            let e = await handy.abschicken(id, text: text, neu: neu, trotzdem: trotzdem)
+            let e = await handy.abschicken(id, text: text, neu: neu, trotzdem: trotzdem, rechner: rechner)
             sendet = false
+            if !e.wahl.isEmpty { wahl = e.wahl; rechnerFrage = true; return }
             if e.sitzungLaeuft { laeuftFrage = true; return }
             ergebnis = (e.ok, e.text)
             if e.ok && ergaenzung == text { ergaenzung = "" }

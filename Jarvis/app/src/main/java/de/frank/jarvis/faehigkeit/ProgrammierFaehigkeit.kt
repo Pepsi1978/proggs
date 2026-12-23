@@ -59,6 +59,15 @@ import org.json.JSONObject
 /** Was das Auftragsbuch über die Programmieraufträge eines Gesprächs weiß: App, Stand (laeuft, frage, fertig, fehler), letztes Lebenszeichen, Inhalt. */
 data class AuftragsLage(val app: String, val stand: String, val aktiv: Long, val inhalt: String)
 
+/** Ein Rechner mit PrusaSlicer, der gerade online ist: Kennung (mac, windows, power) und sein Name für Frank. */
+data class DruckRechner(val kennung: String, val titel: String)
+
+/** Rechner, die einen Auftrag an den CAD Skill gerade annehmen, und die Kennung des Rechners der bisherigen Sitzung ([heimat], leer = unbekannt). */
+data class DruckLage(val da: List<DruckRechner>, val heimat: String) {
+    /** Liegt die bisherige Sitzung nicht auf [ziel]? Dann geht eine Ergänzung dort als neue Sitzung los; das Projekt kommt vom Server. */
+    fun neueSitzung(ziel: String): Boolean = if (heimat.isEmpty()) da.size > 1 else heimat != ziel
+}
+
 class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private val baubereich = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val helferFragen = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -264,6 +273,29 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private suspend fun pcLage(): JSONObject? = withContext(Dispatchers.IO) {
         if (e.serverToken.isBlank()) return@withContext null
         runCatching { SITZUNGS_HTTP.newCall(pcAnfrage()).execute().use { a -> if (!a.isSuccessful) null else JSONObject(a.body?.string().orEmpty()).also { merkeFaehigkeiten(it) } } }.getOrNull()
+    }
+
+    /**
+     * Vor dem Abschicken aus dem Drucker-Skill: Welche Rechner mit PrusaSlicer (Mac, Windows-PC, Power-PC, nie der Hostinger-Server) sind gerade
+     * online, und auf welchem liegt die Sitzung des Gesprächs [gespraech]? null = Jarvis-Server nicht erreichbar.
+     */
+    suspend fun druckLage(gespraech: String): DruckLage? {
+        val pc = pcLage() ?: return null
+        val alle = pc.optJSONArray("rechner_alle") ?: JSONArray()
+        val rechner = (0 until alle.length()).mapNotNull { alle.optJSONObject(it) }
+            .map { it.optString("kennung").ifEmpty { KENNUNG_VON_PLATZ[it.optString("rang")].orEmpty() } to it }
+        val da = e.rechnerReihenfolge.filter { id -> id in EINZELRECHNER && rechner.any { (k, r) -> k == id && r.optBoolean("da") } }
+            .map { DruckRechner(it, de.frank.jarvis.data.RECHNER_NAMEN[it] ?: it) }
+        // Dieselbe Sitzung, die auch der Nachtrag nähme (siehe nachtragPerKnopf).
+        val auftraege = if (gespraech.isEmpty()) emptyList() else withContext(Dispatchers.IO) { Auftragsbuch.alleImGespraech(app, gespraech) }
+        val letzter = auftraege.lastOrNull { it.optString("stand") in listOf("laeuft", "frage") } ?: auftraege.lastOrNull()
+        val heimat = letzter?.let { a ->
+            val name = pc.optJSONObject("sitzungen")?.optJSONObject(a.optString("id").uppercase(Locale.ROOT))?.optString("rechner").orEmpty().ifEmpty { a.optString("rechner") }
+            // Ein Rechner, den der Server seit seinem Neustart nicht sah, fehlt in der Liste: dann zählt die Wahl im Auftrag, sonst sein Name.
+            rechner.firstOrNull { (_, r) -> name.isNotEmpty() && r.optString("rechner") == name }?.first?.takeIf { it.isNotEmpty() }
+                ?: HandyUse.zielrechner(a.optString("auftrag")).ifEmpty { name }
+        }.orEmpty()
+        return DruckLage(da, heimat)
     }
 
     /** Kennt der Relay das Feld reihenfolge (faehigkeiten.reihenfolge)? Aus der letzten erfolgreichen Statusabfrage; null = noch unbekannt. */
@@ -600,7 +632,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     else -> ""
                 }
                 // Der CAD Skill braucht PrusaSlicer: nur Mac, Windows-PC oder Power-PC, nie der Hostinger-Server oder die Cloud.
-                val ziel = a.optString("ziel").lowercase().let { z -> if (HandyUse.druckerAuftrag(auftrag) && z !in listOf("mac", "windows", "power", "pc")) "pc" else z }
+                // Hat Frank im Drucker-Skill einen Rechner gewählt, gilt genau der.
+                val ziel = HandyUse.zielrechner(auftrag).ifEmpty { a.optString("ziel").lowercase() }.let { z -> if (HandyUse.druckerAuftrag(auftrag) && z !in listOf("mac", "windows", "power", "pc")) "pc" else z }
                 // Früher lehnte Jarvis hier ab, sobald zum Gespräch oder zur App schon ein Auftrag lief, und schickte das Modell zu
                 // programmier_nachtrag: So landeten neue Wünsche ungefragt als Nachtrag in alten Sitzungen. Jetzt ist jeder Aufruf
                 // ein neuer Auftrag mit eigener Sitzung (siehe NachtragsRegel.eigenesGespraech).

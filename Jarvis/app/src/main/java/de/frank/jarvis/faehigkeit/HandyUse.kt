@@ -20,6 +20,10 @@ object HandyUse {
     /** Aufträge aus dem Drucker-Skill an den CAD Skill: Sie brauchen PrusaSlicer, also einen von Franks Rechnern. */
     private val DRUCKER = Regex("DRUCKER-ID: ?[A-Za-z0-9]{6,}")
     fun druckerAuftrag(auftrag: String): Boolean = DRUCKER.containsMatchIn(auftrag)
+
+    /** Der Rechner, den Frank beim Abschicken im Drucker-Skill gewählt hat (mac, windows, power); leer ohne Angabe. */
+    private val ZIELRECHNER = Regex("(?m)^ZIELRECHNER: (mac|windows|power)(?!\\p{L})")
+    fun zielrechner(auftrag: String): String = if (druckerAuftrag(auftrag)) ZIELRECHNER.find(auftrag)?.groupValues?.get(1).orEmpty() else ""
     private const val DRUCKER_KEIN_RECHNER = "Der Auftrag an den CAD Skill ist nicht gestartet: Kein Rechner mit PrusaSlicer (Mac, Windows-PC, Power-PC) nimmt ihn gerade an. In der Cloud gibt es keinen PrusaSlicer."
 
     /** Der Auftrag läuft nur an einem Rechner (Handy-Use oder CAD Skill), nie in der Cloud. */

@@ -1554,9 +1554,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Der eine Sendeweg des Drucker-Skills für Knöpfe, Sprache und Rechner. [neuEinlesen]: alle Fotos, Dateien und bisherigen Angaben gehen als
      * neuer Auftrag, dessen Form die alte ersetzt. Sonst das erste Abschicken oder eine Ergänzung mit dem, was neu ist. [stand] trägt den Text in
-     * beschreibung. [fertig] bekommt null bei Erfolg, sonst den Grund. Auf dem Hauptfaden aufrufen; läuft weiter, wenn die Ansicht zugeht.
+     * beschreibung. [ziel] ist der gewählte Rechner (mac, windows, power); mit [neueSitzung] startet eine Ergänzung dort neu, weil die bisherige
+     * Sitzung auf einem anderen liegt. [fertig] bekommt null bei Erfolg, sonst den Grund. Auf dem Hauptfaden aufrufen; läuft weiter, wenn die Ansicht zugeht.
      */
-    fun druckerSenden(stand: de.frank.jarvis.cad.Entwurf, cli: String = "claude", neuEinlesen: Boolean = false, fertig: (String?) -> Unit = {}) {
+    fun druckerSenden(stand: de.frank.jarvis.cad.Entwurf, cli: String = "claude", neuEinlesen: Boolean = false, ziel: String = "", neueSitzung: Boolean = false, fertig: (String?) -> Unit = {}) {
         val app = getApplication<Application>()
         val id = stand.id
         val text = stand.beschreibung.trim()
@@ -1582,8 +1583,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) { fertig(null) }
             }
         }
-        val neuerAuftrag = { druckerAbschicken(de.frank.jarvis.cad.CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD(stand.dateien).map { it.name }, neuEinlesen), fotos(stand.fotos) + dreiD(stand.dateien), cli) }
-        if (neuEinlesen || stand.sendungen.isEmpty() || stand.gespraech.isEmpty()) vermerken(neuerAuftrag(), if (neuEinlesen) "neu" else "auftrag", stand.fotos + stand.dateien)
+        val neuerAuftrag = { druckerAbschicken(de.frank.jarvis.cad.CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD(stand.dateien).map { it.name }, neuEinlesen, ziel), fotos(stand.fotos) + dreiD(stand.dateien), cli) }
+        if (neuEinlesen || neueSitzung || stand.sendungen.isEmpty() || stand.gespraech.isEmpty()) vermerken(neuerAuftrag(), if (neuEinlesen) "neu" else "auftrag", stand.fotos + stand.dateien)
         else druckerErgaenzen(stand.gespraech, de.frank.jarvis.cad.CadExport.cadSkillNachtrag(stand, text, fotos(neueFotos).size, dreiD(neueDateien).map { it.name }), fotos(neueFotos) + dreiD(neueDateien), ersatz = neuerAuftrag) { g, nachtrag ->
             if (g != null && nachtrag) meldung = "Die Ergänzung ist beim CAD Skill."
             vermerken(g, if (nachtrag) "nachtrag" else "auftrag", if (nachtrag) neueFotos + neueDateien else stand.fotos + stand.dateien)
@@ -1596,8 +1597,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Drucker-Skill per Sprache: Braucht das Teil einen neuen Auftrag und läuft gerade ein Sprachgespräch, eine Aufnahme oder Vorlesen, merkt Jarvis ihn vor und
      * schickt ihn ab, sobald drei Sekunden Ruhe ist (höchstens 20 Minuten lang). false = nichts vorgemerkt, es kann gleich losgehen.
      */
-    fun druckerVormerken(stand: de.frank.jarvis.cad.Entwurf, neuEinlesen: Boolean): Boolean {
-        val neuerAuftrag = neuEinlesen || stand.sendungen.isEmpty() || stand.gespraech.isEmpty()
+    fun druckerVormerken(stand: de.frank.jarvis.cad.Entwurf, neuEinlesen: Boolean, ziel: String = "", neueSitzung: Boolean = false): Boolean {
+        val neuerAuftrag = neuEinlesen || neueSitzung || stand.sendungen.isEmpty() || stand.gespraech.isEmpty()
         if (!neuerAuftrag || fehlerAuftragFrei()) return false
         if (!druckerVorgemerkt.add(stand.id)) return true
         viewModelScope.launch {
@@ -1611,11 +1612,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     de.frank.jarvis.meldung.Meldungen.ereignis(getApplication(), de.frank.jarvis.meldung.Meldungsarten.ABLAGE, 0x44530000 or (aktuell.id.hashCode() and 0xFFFF),
                         "Nicht abgeschickt: ${aktuell.name}", "Der Auftrag für dein Druckteil „${aktuell.name}“ ging nicht raus. $grund Tippe auf die Meldung, um das Teil zu öffnen.") { putExtra(de.frank.jarvis.cad.CadAnsicht.EXTRA_TEIL, aktuell.id) }
                 }
-                if (ruhe < 3) melde("Es war zu lange keine Pause.") else druckerSenden(aktuell, neuEinlesen = neuEinlesen) { grund -> if (grund != null) melde(grund) }
+                if (ruhe < 3) melde("Es war zu lange keine Pause.") else druckerSenden(aktuell, neuEinlesen = neuEinlesen, ziel = ziel, neueSitzung = neueSitzung) { grund -> if (grund != null) melde(grund) }
             } finally { druckerVorgemerkt.remove(stand.id) }
         }
         return true
     }
+
+    /** Welche Rechner sind für den CAD Skill online, und wo liegt die bisherige Sitzung? null = Jarvis-Server nicht erreichbar. */
+    suspend fun druckerLage(gespraech: String): de.frank.jarvis.faehigkeit.DruckLage? = try {
+        Register.alle(getApplication()).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().first().druckLage(gespraech)
+    } catch (t: kotlinx.coroutines.CancellationException) { throw t } catch (_: Throwable) { null }
+
+    /** [druckerLage] für die Knöpfe; [fertig] kommt auf dem Hauptfaden, auch wenn die Ansicht inzwischen zu ist. */
+    fun druckerLageHolen(gespraech: String, fertig: (de.frank.jarvis.faehigkeit.DruckLage?) -> Unit) { viewModelScope.launch { fertig(druckerLage(gespraech)) } }
 
     /** Arbeitet gerade noch eine Sitzung an diesem Teil? Dann warnt „Alles neu einlesen“ vorher. */
     fun druckerSitzungLaeuft(gespraech: String): Boolean = gespraech.isNotEmpty() && runCatching {

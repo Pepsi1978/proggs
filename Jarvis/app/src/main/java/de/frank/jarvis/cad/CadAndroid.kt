@@ -376,10 +376,12 @@ object CadExport {
      * Auftragstext für den CAD Skill im CLI (Claude Code oder Codex): Fotos hängen am Auftrag, die Beschreibung steht darin.
      * Die DRUCKER-ID verbindet die Sitzung mit diesem Entwurf: Über sie kommen Modell und Maße zurück.
      */
-    fun cadSkillAuftrag(e: Entwurf, beschreibung: String, fotos: Int, dateien: List<String> = emptyList(), neuEinlesen: Boolean = false): String {
+    fun cadSkillAuftrag(e: Entwurf, beschreibung: String, fotos: Int, dateien: List<String> = emptyList(), neuEinlesen: Boolean = false, ziel: String = ""): String {
         val b = StringBuilder()
         b.append("Das ist keine App-Änderung, sondern eine Arbeit am Rechner mit PrusaSlicer: Nutze den Skill „cad-skill“ (CAD Skill) und konstruiere daraus ein druckfertiges, maßgenaues Teil.\n")
         b.append("Teil: ").append(e.name).append("\nDRUCKER-ID: ").append(e.id).append("\n")
+        // Franks Wahl vor dem Abschicken; HandyUse.zielrechner liest sie wieder aus.
+        if (ziel.isNotEmpty()) b.append("ZIELRECHNER: ").append(ziel).append("\n")
         if (e.projektOrdner.isNotBlank() || e.modell != null || e.sendungen.isNotEmpty())
             b.append("BESTEHENDES PROJEKT: Ruf zuerst scripts/holen.mjs ").append(e.id).append(" --nur-holen auf. Nennt es einen ORDNER, dort weiterarbeiten (nicht neu.mjs, drucker_id behalten), danach pruefen.mjs und seite.mjs mit diesem Ordner. ")
                 // Ein neues Projekt neben dem echten wäre jünger und ersetzte es später überall.

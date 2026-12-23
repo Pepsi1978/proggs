@@ -1193,6 +1193,7 @@
     {"versionCode": 1184, "versionName": "1.8.1173", "stand": "23.12.2026, 00:11 Uhr", "notiz": "Im Langzeitgedächtnis zeigt der neue Reiter „Einträge“ alles Gespeicherte zum Filtern und Bearbeiten, und ein Eintrag kann in mehreren Kategorien stehen, auch per Sprache."},
     {"versionCode": 1185, "versionName": "1.8.1174", "stand": "23.12.2026, 00:26 Uhr", "notiz": "Einträge im Langzeitgedächtnis lassen sich sicherer bearbeiten: Entwürfe gehen nicht verloren, Kategorieänderungen stehen unter „Zuletzt geändert“ und lassen sich zurücknehmen."},
     {"versionCode": 1186, "versionName": "1.8.1175", "stand": "23.12.2026, 11:35 Uhr", "notiz": "Artefakte liegen auf dem Server und öffnen sich im Drucker-Skill überall, Teile lassen sich komplett neu einlesen, und Teile ohne Foto zeigen ein Bild ihres 3D-Modells."},
-    {"versionCode": 1187, "versionName": "1.8.1176", "stand": "23.12.2026, 12:16 Uhr", "notiz": "Artefakte und Drucker-Skill sind robuster: neue Formen gehen beim Abgleich nie verloren, Aufträge per Sprache starten nach dem Gespräch, gelöschte Teile verschwinden auch vom Server."}
+    {"versionCode": 1187, "versionName": "1.8.1176", "stand": "23.12.2026, 12:16 Uhr", "notiz": "Artefakte und Drucker-Skill sind robuster: neue Formen gehen beim Abgleich nie verloren, Aufträge per Sprache starten nach dem Gespräch, gelöschte Teile verschwinden auch vom Server."},
+    {"versionCode": 1188, "versionName": "1.8.1177", "stand": "23.12.2026, 12:37 Uhr", "notiz": "Der Drucker-Skill prüft vor dem Abschicken, welche Rechner online sind, und fragt bei mehreren, ob der Auftrag an den Mac, den Power-PC oder den Windows-PC geht."}
 ]
 }
