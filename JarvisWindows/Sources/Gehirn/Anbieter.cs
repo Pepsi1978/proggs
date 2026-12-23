@@ -8,7 +8,7 @@ using System.Text;
 
 namespace JarvisWindows;
 
-/// <summary>HTTP des Gehirns. Dieser PC hat totes IPv6: Verbunden wird immer zuerst über IPv4, je Adresse mit eigener kurzer Frist.
+/// <summary>HTTP des Gehirns. Dieser PC hat totes IPv6: Verbunden wird zuerst über IPv4, mehrere Adressen gestaffelt im Wettlauf (Verbindungswettlauf).
 /// HttpClient.Timeout ist aus: Die Fristen je Anfrage setzt `Anfrage` und bei Datenströmen `Zeilen` (wie timeoutInterval am Mac: Zeit ohne Daten, nicht Gesamtdauer).</summary>
 public static class GehirnNetz
 {
@@ -34,28 +34,8 @@ public static class GehirnNetz
     private static async ValueTask<Stream> VerbindeIPv4Zuerst(SocketsHttpConnectionContext kontext, CancellationToken ct)
     {
         var ziel = kontext.DnsEndPoint;
-        var adressen = (await Dns.GetHostAddressesAsync(ziel.Host, ct))
-            .OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToList();
-        Exception? letzter = null;
-        foreach (var a in adressen)
-        {
-            var s = new Socket(a.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                s.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
-                using var frist = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                frist.CancelAfter(TimeSpan.FromSeconds(10));
-                await s.ConnectAsync(a, ziel.Port, frist.Token);
-                return new NetworkStream(s, ownsSocket: true);
-            }
-            catch (Exception ex)
-            {
-                s.Dispose();
-                ct.ThrowIfCancellationRequested();
-                letzter = ex;
-            }
-        }
-        throw letzter ?? new SocketException((int)SocketError.HostNotFound);
+        var adressen = Verbindungswettlauf.Ordnen(await Dns.GetHostAddressesAsync(ziel.Host, ct));
+        return new NetworkStream(await Verbindungswettlauf.Verbinde(adressen, ziel.Port, ct), ownsSocket: true);
     }
 
     private static DateTime zuletztGewaermt = DateTime.MinValue;
