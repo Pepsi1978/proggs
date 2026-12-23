@@ -1811,7 +1811,7 @@
       "plattform": [
         "windows"
       ],
-      "beleg": "Sitzung 9bc4c123: zwei Fenster bei Frank, ein Testlauf hing 2 min. Gleiche Ursache wie apk-update „origin/main ist nicht verfügbar“ (22.10.2026, 20 Apps), bisher ungeklärt. Get-Command git in pwsh aus dem Bash-Werkzeug: C:\\Users\\barwa\\.local\\bin\\git; Hooks sind nicht betroffen (Git\\ucrt64\\bin\\git.exe).",
+      "beleg": "Sitzung 9bc4c123: zwei Fenster bei Frank, ein Testlauf hing 2 min. Gleiche Ursache wie apk-update „origin/main ist nicht verfügbar“ (22.10.2026, 20 Apps), bisher ungeklärt. Get-Command git in pwsh aus dem Bash-Werkzeug: C:\\Users\\barwa\\.local\\bin\\git; Hooks sind nicht betroffen (Git\\ucrt64\\bin\\git.exe). 23.12.2026 (Sitzung d2822ba9, Fenster kam erneut): Ursache am Power-PC beseitigt, die toten Codex-Hüllen liegen außerhalb des PATH in ~/.local/share/git-huelle-alt-2026-12-23; andere Windows-Rechner bei Bedarf ebenso.",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/apk-update-nicht-aus-git-bash.md",
         "bugs/werkzeuge/agenten-shell-aliase.md (Bug 4)"
