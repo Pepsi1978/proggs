@@ -89,6 +89,7 @@ function zeichneFelder() {
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", (e) => {
   e.preventDefault();
+  if (e.dataTransfer.getData("text/ansicht")) return; // eigenes Foto daneben losgelassen
   if (e.dataTransfer.files.length) verteile(e.dataTransfer.files, Object.keys(ANSICHTEN).find((a) => !fotos[a]) || "vorne");
 });
 
@@ -106,7 +107,7 @@ const licht = new THREE.DirectionalLight(0xffffff, 2.4);
 kamera.add(licht);
 licht.position.set(-1.2, 1.4, 0.6);
 szene.add(kamera);
-let koerper = null, platte = null;
+let koerper = null, platte = null, letzteGroesse = 0;
 const zeichne = () => renderer.render(szene, kamera);
 steuerung.addEventListener("change", zeichne);
 new ResizeObserver(() => {
@@ -153,8 +154,11 @@ async function modellZeigen(d, blickBehalten) {
   platte.material.opacity = 0.35;
   platte.rotation.x = Math.PI / 2;
   szene.add(koerper, platte);
-  if (!blickBehalten) kamera.position.set(gross * 1.1, -gross * 2.1, z / 2 + gross * 0.6);
-  steuerung.target.set(0, 0, z / 2);
+  const ziel = new THREE.Vector3(0, 0, z / 2);
+  if (blickBehalten && letzteGroesse) kamera.position.sub(steuerung.target).multiplyScalar(gross / letzteGroesse).add(ziel);
+  else kamera.position.set(gross * 1.1, -gross * 2.1, z / 2 + gross * 0.6);
+  letzteGroesse = gross;
+  steuerung.target.copy(ziel);
   steuerung.update();
   zeichne();
 }
@@ -165,8 +169,9 @@ const zahl = (v) => v.toLocaleString("de-DE");
 function zeige(d) {
   const laeuft = d.stand === "laeuft";
   $("leer").hidden = laeuft || d.stand === "fertig";
-  $("leer").textContent = d.stand === "fehler" ? d.text : "Hier erscheint dein Modell zum Drehen und Ansehen.";
-  $("leer").classList.toggle("fehler", d.stand === "fehler");
+  $("leertext").textContent = d.stand === "fehler" ? d.text : "Hier erscheint dein Modell zum Drehen und Ansehen.";
+  $("nochmalFehler").hidden = d.stand !== "fehler" || !d.ansichten;
+  $("leertext").classList.toggle("fehler", d.stand === "fehler");
   $("fortschritt").hidden = !laeuft;
   $("fertig").hidden = d.stand !== "fertig";
   $("bedienung").hidden = d.stand !== "fertig";
@@ -213,7 +218,8 @@ async function oeffne(kennung) {
 }
 
 async function liste() {
-  const alle = await hole("/api/auftraege").catch(() => []);
+  const alle = await hole("/api/auftraege").catch(() => null);
+  if (!alle) return; // Server weg: vorhandene Liste stehen lassen
   $("liste").replaceChildren(...(alle.length ? alle.map((d) => {
     const k = Object.assign(document.createElement("button"), { type: "button", className: "eintrag" + (d.id === aktuell?.id ? " an" : "") });
     const bild = d.freigestellt?.length ? Object.assign(new Image(), { src: `/datei/${d.id}/frei-${d.freigestellt[0]}.png`, alt: "", loading: "lazy" }) : document.createElement("i");
@@ -227,14 +233,16 @@ async function liste() {
   }) : [Object.assign(document.createElement("small"), { textContent: "Noch keine." })]));
 }
 
-async function mitKnopf(knopf, arbeit) {
-  knopf.disabled = true;
+async function mitKnopf(arbeit) {
+  const knoepfe = [...document.querySelectorAll("#fertig button, #nochmalFehler")];
+  for (const k of knoepfe) k.disabled = true;
   try {
     await arbeit();
   } catch (e) {
     $("meldung").textContent = e.message;
+    if (aktuell?.stand === "fehler") $("leertext").textContent = e.message;
   } finally {
-    knopf.disabled = false;
+    for (const k of knoepfe) k.disabled = false;
   }
 }
 
@@ -257,7 +265,7 @@ $("formular").onsubmit = async (e) => {
   }
 };
 
-$("anwenden").onclick = () => mitKnopf($("anwenden"), async () => {
+$("anwenden").onclick = () => mitKnopf(async () => {
   const id = aktuell.id;
   $("meldung").textContent = "Wird angepasst …";
   const d = await hole(`/api/auftrag/${id}/anpassen`, {
@@ -267,15 +275,15 @@ $("anwenden").onclick = () => mitKnopf($("anwenden"), async () => {
   if (aktuell?.id !== id) return;
   aktuell = d;
   zeige(d);
-  await modellZeigen(d);
+  await modellZeigen(d, true);
   $("meldung").textContent = "";
 });
-$("slicer").onclick = () => mitKnopf($("slicer"), async () => {
+$("slicer").onclick = () => mitKnopf(async () => {
   await hole(`/api/auftrag/${aktuell.id}/prusaslicer`, { method: "POST" });
   $("meldung").textContent = "PrusaSlicer öffnet sich.";
 });
-$("ordner").onclick = () => mitKnopf($("ordner"), () => hole(`/api/auftrag/${aktuell.id}/ordner`, { method: "POST" }));
-$("nochmal").onclick = () => mitKnopf($("nochmal"), async () => {
+$("ordner").onclick = () => mitKnopf(() => hole(`/api/auftrag/${aktuell.id}/ordner`, { method: "POST" }));
+$("nochmal").onclick = $("nochmalFehler").onclick = () => mitKnopf(async () => {
   const d = await hole(`/api/auftrag/${aktuell.id}/nochmal`, { method: "POST" });
   oeffne(d.id);
 });

@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 import manifold3d as m3d
@@ -11,6 +15,19 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 MAX_DREIECKE = 500_000
+ZEITGRENZE_REPARATUR = 60
+
+
+def ersetzen(neu: Path, ziel: Path) -> None:
+    """Tauscht eine Datei aus. Unter Windows scheitert das kurz, solange jemand die alte Fassung liest."""
+    for versuch in range(20):
+        try:
+            os.replace(neu, ziel)
+            return
+        except PermissionError:
+            if versuch == 19:
+                raise
+            time.sleep(0.15)
 
 
 def _manifold(netz: trimesh.Trimesh) -> m3d.Manifold | None:
@@ -37,19 +54,34 @@ def _netz(koerper: m3d.Manifold) -> trimesh.Trimesh:
 
 
 def _reparieren(netz: trimesh.Trimesh) -> m3d.Manifold | None:
-    """Zweiter Versuch: fehlerhafte Kanten auftrennen und Löcher schließen."""
+    """Zweiter Versuch: fehlerhafte Kanten auftrennen und Löcher schließen.
+
+    Läuft in einem eigenen Prozess, weil pymeshlab bei sehr wirren Netzen abbricht oder nicht mehr zurückkehrt.
+    """
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ordner:
+        ein, aus = Path(ordner) / "ein.ply", Path(ordner) / "aus.ply"
+        netz.export(ein)
+        try:
+            subprocess.run([sys.executable, "-X", "utf8", __file__, str(ein), str(aus)], check=True, timeout=ZEITGRENZE_REPARATUR,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return _manifold(trimesh.load(aus, force="mesh"))
+        except (subprocess.SubprocessError, OSError, ValueError):
+            return None
+
+
+def _reparatur_prozess(ein: str, aus: str) -> None:
     import pymeshlab
 
     ms = pymeshlab.MeshSet()
-    ms.add_mesh(pymeshlab.Mesh(netz.vertices, netz.faces))
+    ms.load_new_mesh(ein)
     ms.meshing_remove_duplicate_faces()
     ms.meshing_remove_duplicate_vertices()
     ms.meshing_repair_non_manifold_edges()
     ms.meshing_repair_non_manifold_vertices()
     ms.meshing_close_holes(maxholesize=2000, selfintersection=False)
     ms.meshing_re_orient_faces_coherently()
-    m = ms.current_mesh()
-    return _manifold(trimesh.Trimesh(m.vertex_matrix(), m.face_matrix(), process=False))
+    ms.save_current_mesh(aus)
 
 
 def _voxel(netz: trimesh.Trimesh) -> m3d.Manifold | None:
@@ -137,19 +169,23 @@ def druckfertig(roh: Path, ziel_ordner: Path, *, hoehe_mm: float, stand: str) ->
     # Überflüssige Dreiecke zusammenfassen. In der STL-Datei fallen Ecken mit gleichen Koordinaten zusammen; winzige
     # Dreiecke würden dort zu Fehlern. Deshalb so lange gröber werden, bis das Netz auch danach noch heil ist.
     toleranz = 0.01
+    bestes = None
     while True:
-        klein = koerper.simplify(toleranz)
-        fertig = _netz(klein)
+        fertig = _netz(koerper.simplify(toleranz))
         fertig.merge_vertices(digits_vertex=5)
         heil = fertig.is_watertight and fertig.is_winding_consistent
+        if heil:
+            bestes = fertig
         if (heil and len(fertig.faces) <= MAX_DREIECKE) or toleranz > 0.15:
             break
         toleranz *= 1.6
+    if bestes is not None:
+        fertig, heil = bestes, True
 
     for name in ("modell.stl", "modell.3mf"):
-        tmp = ziel_ordner / f"neu-{name}"
-        fertig.export(tmp)
-        os.replace(tmp, ziel_ordner / name)
+        fertig.export(ziel_ordner / f"neu-{name}")
+    for name in ("modell.stl", "modell.3mf"):
+        ersetzen(ziel_ordner / f"neu-{name}", ziel_ordner / name)
     x, y, z = (round(float(v), 1) for v in fertig.extents)
     if min(x, y) > 215 or max(x, y) > 245 or z > 265:
         hinweise.append("Das Modell ist größer als der Druckraum des CORE One+. Bitte eine kleinere Höhe wählen.")
@@ -160,3 +196,7 @@ def druckfertig(roh: Path, ziel_ordner: Path, *, hoehe_mm: float, stand: str) ->
         "geschlossen": bool(heil),
         "hinweise": hinweise,
     }
+
+
+if __name__ == "__main__":
+    _reparatur_prozess(sys.argv[1], sys.argv[2])

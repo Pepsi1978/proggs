@@ -7,6 +7,7 @@ Macht aus einem oder mehreren Fotos ein geschlossenes 3D-Modell für den Drucker
 1. **Starten:** „Foto zu 3D“ auf dem Desktop doppelklicken. Der Browser öffnet sich von selbst.
 2. **Fotos einfügen:** Ein Foto in „Vorne“ ziehen oder das Feld anklicken. Für mehrere Blickwinkel auch „Seite“, „Hinten“ und „Andere Seite“ füllen. Liegt ein Foto im falschen Feld, zieh es ins richtige.
 3. **„3D-Modell erzeugen“** klicken.
+   Klappt es einmal nicht, steht der Grund dort, und „Neuer Versuch“ nimmt dieselben Fotos noch einmal.
 4. **Ansehen:** Modell mit der Maus drehen. Gefällt es nicht, erzeugt „Neuer Versuch“ aus denselben Fotos eine andere Fassung.
 5. **Größe wählen:** Höhe in Millimetern eintragen, bei wackeligen Pfoten „Mit Sockel“ nehmen, „Übernehmen“ klicken.
 6. **„In PrusaSlicer öffnen“** klicken. Dort Filament und Druckprofil wählen, slicen, drucken.

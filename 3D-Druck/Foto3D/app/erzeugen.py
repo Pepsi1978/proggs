@@ -36,8 +36,9 @@ def foto_laden(pfad: Path) -> Image.Image:
     import pillow_heif
 
     pillow_heif.register_heif_opener()
-    bild = ImageOps.exif_transpose(Image.open(pfad))
-    bild = bild.convert("RGBA" if "A" in bild.getbands() or "transparency" in bild.info else "RGB")
+    with Image.open(pfad) as roh:
+        bild = ImageOps.exif_transpose(roh)
+        bild = bild.convert("RGBA" if "A" in bild.getbands() or "transparency" in bild.info else "RGB")
     bild.thumbnail((2048, 2048), Image.LANCZOS)
     return bild
 
@@ -62,7 +63,8 @@ def _maske(bild: Image.Image) -> Image.Image:
 
 def freistellen(bild: Image.Image) -> Image.Image:
     """Entfernt den Hintergrund. Ist er schon durchsichtig, bleibt das Bild, wie es ist."""
-    if bild.mode != "RGBA" or np.asarray(bild)[..., 3].min() > 250:
+    # Erst ab 5 % durchsichtiger Fläche: Runde Ecken eines Bildschirmfotos sind noch kein freigestelltes Motiv.
+    if bild.mode != "RGBA" or (np.asarray(bild)[..., 3] < 128).mean() < 0.05:
         bild = bild.convert("RGB")
         bild.putalpha(_maske(bild))
     daten = np.array(bild.convert("RGBA"))
@@ -130,13 +132,10 @@ def freigeben() -> None:
     """Gibt den Grafikspeicher wieder frei."""
     global _pipeline, _pipeline_art, _freisteller
     with _sperre:
-        if _pipeline is None and _freisteller is None:
-            return
         _pipeline, _pipeline_art, _freisteller = None, "", None
-        gc.collect()
-        import torch
-
-        torch.cuda.empty_cache()
+        if "torch" in sys.modules:
+            gc.collect()
+            sys.modules["torch"].cuda.empty_cache()
 
 
 def freigeben_wenn_ungenutzt(sekunden: float) -> None:
@@ -176,9 +175,6 @@ def form_erzeugen(bilder: dict[str, Image.Image], ziel: Path, *, qualitaet: str,
                 callback_steps=1,
                 output_type="trimesh",
             )[0]
-        except torch.cuda.OutOfMemoryError as e:
-            freigeben()
-            raise RuntimeError("Der Grafikspeicher reicht gerade nicht. Bitte Spiele oder andere KI-Programme schließen und erneut versuchen.") from e
         finally:
             _zuletzt = time.time()
         if netz is None or len(netz.faces) == 0:

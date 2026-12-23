@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import queue
 import random
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -24,6 +26,12 @@ RUHE_GRAFIKSPEICHER = 5 * 60
 RUHE_ENDE = 60 * 60
 
 if __name__ == "__main__":
+    # Zuerst den Anschluss belegen: Ein zweiter Start endet hier, bevor er das Protokoll des ersten leert.
+    ANSCHLUSS = socket.socket()
+    try:
+        ANSCHLUSS.bind(("127.0.0.1", PORT))
+    except OSError:
+        os._exit(3)
     # pythonw hat keine Konsole: Ohne Datei bricht die erste Ausgabe das Programm ab.
     DATEN.mkdir(parents=True, exist_ok=True)
     sys.stdout = sys.stderr = open(DATEN / "server.log", "w", encoding="utf-8", buffering=1)
@@ -47,6 +55,7 @@ app = FastAPI(title="Foto zu 3D", version=VERSION)
 warteschlange: "queue.Queue[str]" = queue.Queue()
 laufend: dict[str, dict] = {}
 schreibsperre = threading.Lock()
+modellsperre = threading.Lock()  # Anpassen und Öffnen nie gleichzeitig
 zuletzt_gesehen = time.time()
 
 
@@ -71,11 +80,12 @@ def ordner_von(kennung: str) -> Path:
 
 
 def lesen(kennung: str) -> dict:
-    if kennung in laufend:
-        return dict(laufend[kennung])
+    aktiv = laufend.get(kennung)
+    if aktiv is not None:
+        return dict(aktiv)
     daten = json.loads((ordner_von(kennung) / "auftrag.json").read_text(encoding="utf-8"))
     if daten["stand"] == "laeuft":  # Server wurde mittendrin beendet
-        daten.update(stand="fehler", text="Die Berechnung wurde unterbrochen. Bitte neu starten.")
+        daten.update(stand="fehler", text="Die Berechnung wurde unterbrochen.")
     return daten
 
 
@@ -84,7 +94,7 @@ def speichern(daten: dict) -> None:
     with schreibsperre:
         tmp = ziel.with_suffix(".tmp")
         tmp.write_text(json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        os.replace(tmp, ziel)
+        druckfertig.ersetzen(tmp, ziel)
 
 
 def dateiname(daten: dict, endung: str) -> str:
@@ -122,6 +132,7 @@ def ausfuehren(kennung: str) -> None:
         daten.update(text=text, anteil=round(anteil, 3))
 
     beginn = time.time()
+    fehler = ""
     try:
         bilder = {}
         for i, ansicht in enumerate(daten["ansichten"]):
@@ -137,15 +148,33 @@ def ausfuehren(kennung: str) -> None:
         daten.update(stand="fertig", text="Fertig", anteil=1, sekunden=round(time.time() - beginn))
     except Exception as e:
         traceback.print_exc()
-        text = str(e) if type(e) is RuntimeError and not str(e).startswith("CUDA") else f"Unerwarteter Fehler ({type(e).__name__}). Einzelheiten stehen in {DATEN / 'server.log'}."
+        fehler = type(e).__name__
+        if fehler == "OutOfMemoryError":
+            text = "Der Grafikspeicher reicht gerade nicht. Bitte Spiele oder andere KI-Programme schließen und erneut versuchen."
+        elif type(e) is RuntimeError and not str(e).startswith("CUDA"):  # eigene, verständliche Meldungen
+            text = str(e)
+        else:
+            text = f"Unerwarteter Fehler ({fehler}). Einzelheiten stehen in {DATEN / 'server.log'}."
         daten.update(stand="fehler", text=text)
-    speichern(daten)
-    laufend.pop(kennung, None)
+    # Erst hier, nach dem except-Block: Solange die Ausnahme lebt, hält sie das KI-Modell im Grafikspeicher fest.
+    if fehler == "OutOfMemoryError":
+        erzeugen.freigeben()
+    try:
+        speichern(daten)
+    except OSError:  # zum Beispiel Ordner währenddessen gelöscht
+        traceback.print_exc()
+    finally:
+        laufend.pop(kennung, None)
 
 
 def arbeiter() -> None:
     while True:
-        ausfuehren(warteschlange.get())
+        kennung = warteschlange.get()
+        try:
+            ausfuehren(kennung)
+        except Exception:
+            traceback.print_exc()
+            laufend.pop(kennung, None)
 
 
 def waechter() -> None:
@@ -155,12 +184,22 @@ def waechter() -> None:
             continue
         erzeugen.freigeben_wenn_ungenutzt(RUHE_GRAFIKSPEICHER)
         if time.time() - zuletzt_gesehen > RUHE_ENDE:
+            print(f"{datetime.now():%d.%m.%Y %H:%M} Uhr: beendet nach einer Stunde ohne Nutzung")
             os._exit(0)
 
 
 @app.get("/api/stand")
 def stand() -> dict:
     return {"programm": "foto3d", "version": VERSION, "laufend": len(laufend)}
+
+
+@app.post("/api/beenden")
+def beenden() -> dict:
+    """Für start.pyw nach einem Update: Der alte Server macht der neuen Fassung Platz."""
+    if laufend:
+        raise HTTPException(409, "Es läuft noch ein Auftrag.")
+    threading.Timer(0.3, os._exit, (0,)).start()
+    return {"ok": True}
 
 
 @app.get("/api/auftraege")
@@ -223,7 +262,7 @@ def neu(
         try:
             erzeugen.foto_laden(ziel)
         except Exception:
-            shutil.rmtree(ordner)
+            shutil.rmtree(ordner, ignore_errors=True)
             raise HTTPException(400, f"Das Foto „{ansicht.capitalize()}“ lässt sich nicht öffnen. Bitte JPG, PNG, WebP oder HEIC nehmen.")
     return einreihen(daten)
 
@@ -251,32 +290,36 @@ class Anpassung(BaseModel):
 @app.post("/api/auftrag/{kennung}/anpassen")
 def anpassen(kennung: str, neu_: Anpassung) -> dict:
     """Größe oder Standfläche ändern, ohne die Form neu zu berechnen."""
-    daten = lesen(kennung)
-    if daten["stand"] != "fertig":
-        raise HTTPException(409, "Das Modell ist noch nicht fertig.")
     if neu_.standflaeche not in STAENDE or not 10 <= neu_.hoehe <= 260:
         raise HTTPException(400, "Die Höhe muss zwischen 10 und 260 mm liegen.")
-    daten.update(hoehe=neu_.hoehe, standflaeche=neu_.standflaeche)
-    try:
-        aufbereiten(daten)
-    except RuntimeError as e:
-        raise HTTPException(500, str(e))
-    speichern(daten)
+    with modellsperre:
+        daten = lesen(kennung)
+        if daten["stand"] != "fertig":
+            raise HTTPException(409, "Das Modell ist noch nicht fertig.")
+        daten.update(hoehe=neu_.hoehe, standflaeche=neu_.standflaeche)
+        try:
+            aufbereiten(daten)
+            speichern(daten)
+        except Exception as e:
+            traceback.print_exc()
+            raise HTTPException(500, "Die Größe ließ sich nicht ändern, weil eine Modelldatei gerade benutzt wird. Bitte noch einmal „Übernehmen“ klicken."
+                                if isinstance(e, OSError) else "Die Größe ließ sich nicht ändern. Bitte einen neuen Versuch erzeugen.")
     return daten
 
 
 @app.post("/api/auftrag/{kennung}/prusaslicer")
 def in_prusaslicer(kennung: str) -> dict:
     ordner = ordner_von(kennung)
-    daten = lesen(kennung)
     exe = PRUSA / "prusa-slicer.exe"
-    if daten["stand"] != "fertig":
-        raise HTTPException(409, "Das Modell ist noch nicht fertig.")
     if not exe.is_file():
         raise HTTPException(500, "PrusaSlicer wurde nicht gefunden. Die STL-Datei lässt sich über „Ordner zeigen“ von Hand öffnen.")
     # Sprechender Name: So heißt das Objekt in PrusaSlicer und später die Druckdatei.
-    ziel = ordner / dateiname(daten, ".stl")
-    ziel.write_bytes((ordner / "modell.stl").read_bytes())
+    with modellsperre:
+        daten = lesen(kennung)
+        if daten["stand"] != "fertig":
+            raise HTTPException(409, "Das Modell ist noch nicht fertig.")
+        ziel = ordner / dateiname(daten, ".stl")
+        ziel.write_bytes((ordner / "modell.stl").read_bytes())
     subprocess.Popen([str(exe), str(ziel)], cwd=str(PRUSA), close_fds=True)
     return {"ok": True}
 
@@ -295,10 +338,11 @@ def datei(kennung: str, name: str) -> FileResponse:
     return FileResponse(pfad, filename=dateiname(lesen(kennung), pfad.suffix) if name.startswith("modell.") else None)
 
 
+mimetypes.add_type("text/javascript", ".js")  # die Registry kann etwas anderes sagen, dann blockiert der Browser die Seite
 app.mount("/", StaticFiles(directory=HIER / "web", html=True))
 
 if __name__ == "__main__":
     FIGUREN.mkdir(parents=True, exist_ok=True)
     threading.Thread(target=arbeiter, daemon=True).start()
     threading.Thread(target=waechter, daemon=True).start()
-    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
+    uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[ANSCHLUSS])
