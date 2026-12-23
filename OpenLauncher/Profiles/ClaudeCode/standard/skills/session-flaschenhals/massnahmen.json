@@ -1385,7 +1385,7 @@
       "id": "M71",
       "titel": "git pull scheitert neben parallelem fetch („Cannot rebase onto multiple branches“), auch mit origin main: fetch + rebase --autostash origin/main",
       "datum": "2026-12-22T13:30",
-      "status": "aktiv",
+      "status": {"windows": "aktiv", "mac": "wirkt", "linux": "aktiv"},
       "beleg": "Sitzung f26fad40 (Konsolidierung): zweimal 'fatal: Cannot rebase onto multiple branches' bei git pull -q --rebase --autostash nach einem Commit, Push blieb aus; mit 'origin main' lief der Pull jeweils sofort (je ~30 s und ein Zusatzaufruf). 19.12.2026 Sitzung 366d066a (Mac, deutsche git-Meldung): erneut, Regex um den deutschen Text ergänzt.",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/standard/skills/session-flaschenhals/SKILL.md (Schritt 5)",

@@ -45,6 +45,8 @@ Wecker von JarvisWindows, `jarvis_hook.py`, `jarvis_anhaenge.py`, Dialogwächter
 - Nur `-4` streichen: Auf Netzen mit nicht geroutetem IPv6 und Sperradressen scheitert auch Dual-Stack.
 - Die Brücke nur über die Aufgabenplanung neu starten; sie lädt eine geänderte Fassung selbst neu.
 
-## Offenes Risiko
-`JarvisWindows/Sources/Gehirn/Anbieter.cs` `VerbindeIPv4Zuerst` probiert Adressen nacheinander (Muster aus dem Deno-Fall).
-Am 12.12. ohne Kanalabbrüche im Logbuch, deshalb unverändert; bei Abbrüchen den Wettlauf aus `UpdateZentrale/Services/Netzdienst.cs` übernehmen.
+## Auch in JarvisWindows (behoben 23.12.2026, 1.0.87/1.0.88)
+`VerbindeIPv4Zuerst` probierte Adressen nacheinander, je 10 s: Am Power-PC liefert `GetHostAddresses` nur die beiden Sperradressen und die echte
+IPv6, also 2 × 10 s = Frist von `initialize` → beim App-Start „Handy-Jarvis nicht erreichbar: Zeitüberschreitung der Anfrage.“.
+Seitdem gestaffelter Wettlauf (`JarvisWindows/Sources/Gehirn/Verbindungswettlauf.cs`, 250 ms), auch für Sprachdienste und Konsolen-Anmeldung:
+bei gleicher DNS-Antwort 2,2 s nach dem Start verbunden. Kein DoH-Rückfall: Liefert DNS nur Sperradressen, scheitert die Verbindung weiter.
