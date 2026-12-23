@@ -315,7 +315,7 @@ class McpServer(context: Context) {
         // Teuer ist das nicht, melde() ändert nur den Speicher und schreibt die Datei gebündelt auf dem eigenen Faden.
         if (name !in TECHNISCH && !leise && !abgleich) runCatching { Protokoll.melde(Quelle.CHATGPT, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache, melden = !r.rueckfrage) }
         // Zurückgenommen oder von Hand geändert: Dieselbe Angabe darf danach wieder gespeichert werden, sie ist keine Wiederholung.
-        if ((name == "langzeitgedaechtnis_verlauf" || name == "langzeitgedaechtnis_aendern" || name == "langzeitgedaechtnis_einordnen") && !r.fehler && !r.keineAenderung) schutz.vergiss("langzeitgedaechtnis")
+        if ((name == "langzeitgedaechtnis_verlauf" || name == "langzeitgedaechtnis_aendern" || name == "langzeitgedaechtnis_einordnen" || name == "langzeitgedaechtnis_loeschen") && !r.fehler && !r.keineAenderung) schutz.vergiss("langzeitgedaechtnis")
         // Eine Schreibaktion landet sofort im Live-Gedächtnis (der betroffene Bereich wird neu gelesen).
         if (!werkzeug.nurLesen && !r.fehler && !r.keineAenderung) Lagebild.nachAktion(app, name, "ChatGPT")
         // Fertige Hintergrundaufträge, die Frank noch nicht erfahren hat: als kurze Zeile an passende Ergebnisse (nicht konsumierend;

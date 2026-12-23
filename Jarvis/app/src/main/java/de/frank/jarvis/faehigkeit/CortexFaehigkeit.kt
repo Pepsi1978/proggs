@@ -117,7 +117,8 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
     override val name = "Langzeitgedächtnis ergänzen"
     override val beschreibung = "Legt neue Angaben von Frank in Cortex („Second Brain“) ab."
     override val hinweise = "langzeitgedaechtnis_speichern ist das große Archiv; was Jarvis bei jeder Antwort vor Augen haben soll (Regeln, wichtige Tatsachen), gehört weiter nach jarvis_merken. Nie beides für dasselbe. " +
-        "Eine bestimmte Textstelle in einem Eintrag berichtigen oder streichen: langzeitgedaechtnis_aendern. Kategorien ändern oder umbenennen: langzeitgedaechtnis_einordnen."
+        "Eine bestimmte Textstelle in einem Eintrag berichtigen oder streichen: langzeitgedaechtnis_aendern. Kategorien ändern oder umbenennen: langzeitgedaechtnis_einordnen. " +
+        "Ganze Einträge oder Kategorien löschen: langzeitgedaechtnis_loeschen."
     override val nurImGespraech = true
     override fun stoerung(): String? = null
 
@@ -226,6 +227,55 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
             }
         },
         Werkzeug(
+            name = "langzeitgedaechtnis_loeschen",
+            titel = "Einträge oder Kategorien im Langzeitgedächtnis löschen",
+            beschreibung = "Jarvis: löscht ganze Einträge oder Kategorien im Langzeitgedächtnis Cortex (Second Brain), einen oder mehrere in einem Aufruf mit einer gemeinsamen Rückfrage. " +
+                "Der erste Aufruf löscht nie: Er nennt Anzahl und Titel, danach entscheidet Frank. Ablauf: genaue Titel mit langzeitgedaechtnis_suchen oder langzeitgedaechtnis_eintraege finden → hier. " +
+                "Beispiele: „Lösch den Eintrag über das alte Sofa“ → titel, „Lösch alle Einträge unter Bug-Cases“ → alle_aus_kategorien, „Lösch die leere Kategorie Bugs“ → kategorien. " +
+                "Steht in einer Kategorie noch etwas, sagt das Werkzeug wie viel; samt Inhalt nur, wenn Frank das will (mit_eintraegen). Rückgängig: langzeitgedaechtnis_verlauf. " +
+                "Nur eine Textstelle streichen: langzeitgedaechtnis_aendern. Nur eine Zuordnung lösen: langzeitgedaechtnis_einordnen.",
+            schema = schema(
+                "titel" to textListe("Genaue Titel der Einträge, die ganz weg sollen."),
+                "alle_aus_kategorien" to textListe("Alle Einträge unter diesen Kategorien löschen, auch wenn sie zusätzlich unter anderen stehen. Name genau wie in langzeitgedaechtnis_eintraege oder langzeitgedaechtnis_zahlen."),
+                "kategorien" to textListe("Diese Kategorien selbst löschen, gedacht für leere. Name genau wie in langzeitgedaechtnis_eintraege."),
+                "mit_eintraegen" to schalter("Nur zu kategorien: true = auch alle Einträge darin löschen. Nur wenn Frank das ausdrücklich sagt."),
+            ),
+            nurLesen = false,
+            loeschend = true,
+            taetigkeit = "löscht etwas im Langzeitgedächtnis",
+            loeschPruefung = { a ->
+                fun liste(l: List<String>) = l.joinToString(", ") { "„$it“" }
+                val t = titelAus(a)
+                val aus = kategorienAus(a, "alle_aus_kategorien")
+                val k = kategorienAus(a, "kategorien")
+                "im Langzeitgedächtnis löschen: " + listOfNotNull(
+                    if (t.isEmpty()) null else if (t.size == 1) "den Eintrag ${liste(t)}" else "${t.size} genannte Einträge",
+                    if (aus.isEmpty()) null else "alle Einträge unter ${liste(aus)}",
+                    if (k.isEmpty()) null else (if (k.size == 1) "die Kategorie " else "die Kategorien ") + liste(k) + if (a.optBoolean("mit_eintraegen")) " samt allen Einträgen darin" else "",
+                ).joinToString(" und ")
+            },
+            // Ohne die Titel wäre Franks Ja blind: Ist Cortex nicht erreichbar, kommt gar keine Rückfrage.
+            loeschVorschau = { a ->
+                loeschAngabenFehler(a)?.let { throw LoeschSchutz.NichtMoeglich(it) }
+                val l = try { Cortex.loesche(context, titelAus(a), kategorienAus(a, "alle_aus_kategorien"), kategorienAus(a, "kategorien"), a.optBoolean("mit_eintraegen"), nurPruefen = true) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Cortex.Abgelehnt) { throw LoeschSchutz.NichtMoeglich(e.message.orEmpty()) }
+                    catch (e: Exception) { throw LoeschSchutz.NichtMoeglich("Das Langzeitgedächtnis ist gerade nicht erreichbar. Gelöscht ist nichts; bitte gleich noch einmal versuchen.") }
+                loeschVorschauText(l)
+            },
+        ) { a ->
+            loeschAngabenFehler(a)?.let { return@Werkzeug Ergebnis(it, fehler = true) }
+            versuche("Nicht gelöscht") {
+                val l = Cortex.loesche(context, titelAus(a), kategorienAus(a, "alle_aus_kategorien"), kategorienAus(a, "kategorien"), a.optBoolean("mit_eintraegen"))
+                val weg = listOfNotNull(
+                    if (l.eintraege.isEmpty()) null else "${l.eintraege.size} ${if (l.eintraege.size == 1) "Eintrag" else "Einträge"}: ${l.eintraege.joinToString(", ") { "„$it“" }}",
+                    if (l.kategorien.isEmpty()) null else "${if (l.kategorien.size == 1) "Kategorie" else "Kategorien"} ${l.kategorien.joinToString(", ") { "„$it“" }}",
+                )
+                Ergebnis((if (weg.isEmpty()) "Nichts gelöscht." else "Gelöscht und nachgesehen: ${weg.joinToString("; ")}. Rückgängig geht das mit langzeitgedaechtnis_verlauf.") +
+                    (if (l.nicht.isEmpty()) "" else " Nicht gelöscht: ${l.nicht.joinToString(" ")}"), fehler = weg.isEmpty(), keineAenderung = weg.isEmpty())
+            }
+        },
+        Werkzeug(
             name = "langzeitgedaechtnis_fragen",
             titel = "Fragen des Langzeitgedächtnisses",
             beschreibung = "Jarvis: Cortex pflegt sich nachts selbst und fragt Frank nur bei Unklarem. Ohne Angaben kommen die offenen Fragen mit ihren Auswahlen; mit frage_id und antwort beantwortest du eine " +
@@ -262,8 +312,8 @@ class CortexSpeichernFaehigkeit(private val context: Context) : Faehigkeit {
         Werkzeug(
             name = "langzeitgedaechtnis_verlauf",
             titel = "Was Cortex sich gemerkt hat",
-            beschreibung = "Jarvis: zeigt, was das Langzeitgedächtnis zuletzt von selbst gemerkt, ersetzt, zusammengelegt oder entfernt hat, und nimmt eine Änderung zurück. " +
-                "Beispiele: „Was hast du dir zuletzt über mich gemerkt?“, „Das mit dem Auto stimmt nicht, nimm das zurück“ → zuruecknehmen mit der Kennung aus der Liste.",
+            beschreibung = "Jarvis: zeigt, was das Langzeitgedächtnis zuletzt von selbst gemerkt, ersetzt, zusammengelegt oder entfernt hat und was auf Franks Wunsch geändert oder gelöscht wurde, und nimmt eine Änderung zurück (eine Löschung immer ganz). " +
+                "Beispiele: „Was hast du dir zuletzt über mich gemerkt?“, „Das mit dem Auto stimmt nicht, nimm das zurück“, „Hol den gelöschten Eintrag zurück“ → zuruecknehmen mit der Kennung aus der Liste.",
             schema = schema("zuruecknehmen" to text("Kennung der Änderung, die rückgängig gemacht werden soll. Weglassen = nur zeigen.")),
             nurLesen = false,
             taetigkeit = "sieht nach, was im Langzeitgedächtnis neu ist",
@@ -306,6 +356,26 @@ internal fun kategorienAus(a: org.json.JSONObject, feld: String): List<String> {
     return liste.map { it.trim().trim('„', '“', '"') }.filter { it.isNotEmpty() && it != "null" }.distinctBy { it.lowercase() }.take(12)
 }
 
+/** Titel ganzer Einträge; ein einzelner Text ist ein Titel, auch mit Komma. */
+internal fun titelAus(a: org.json.JSONObject): List<String> =
+    (a.optJSONArray("titel")?.let { l -> (0 until l.length()).map { l.optString(it) } } ?: listOf(a.optString("titel"))).map { it.trim() }.filter { it.isNotEmpty() && it != "null" }.distinct()
+
+/** Warum die Angaben zum Löschen nicht reichen; null = alles da. */
+private fun loeschAngabenFehler(a: org.json.JSONObject): String? = when {
+    titelAus(a).isEmpty() && kategorienAus(a, "alle_aus_kategorien").isEmpty() && kategorienAus(a, "kategorien").isEmpty() -> "Was soll weg? Genaue Titel oder eine Kategorie fehlen."
+    titelAus(a).size > LOESCHEN_HOECHSTENS -> "Mehr als $LOESCHEN_HOECHSTENS Titel auf einmal gehen nicht. Teile die Liste auf."
+    else -> null
+}
+
+/** Was Frank vor seinem Ja erfährt: Anzahl, alle Titel, was mit verschwindet und was nicht geht. Alle Titel, damit der Löschschutz jede Änderung bis zum Ja bemerkt. */
+internal fun loeschVorschauText(l: Cortex.Loeschung): String = listOfNotNull(
+    if (l.eintraege.isEmpty()) null else "${l.eintraege.size} ${if (l.eintraege.size == 1) "Eintrag" else "Einträge"}: ${l.eintraege.joinToString(", ") { "„$it“" }}",
+    if (l.kategorien.isEmpty()) null else (if (l.kategorien.size == 1) "Kategorie " else "Kategorien ") + l.kategorien.joinToString(", ") { "„$it“" } + if (l.eintraege.isEmpty()) " (leer, kein Eintrag betroffen)" else "",
+).joinToString("; ") + (l.hinweise + l.nicht).joinToString("") { ". ${it.trimEnd('.')}" } +
+    ". Nenne Frank die Anzahl und die Titel" + (if (l.eintraege.size > 8) ", gesprochen nur einige davon und das Angebot, alle vorzulesen" else "") + "; zurückholen lässt es sich über den Verlauf"
+
+private const val LOESCHEN_HOECHSTENS = 300
+
 private const val EINTRAEGE_JE_SEITE = 80
 
 /** So viel Text eines Eintrags bekommt das Modell je Aufruf höchstens. */
@@ -325,6 +395,7 @@ private fun loeschtAntwort(a: org.json.JSONObject): String? {
 private suspend fun versuche(vorn: String, lauf: suspend () -> Ergebnis): Ergebnis =
     try { lauf() } catch (e: CancellationException) { throw e } catch (e: Cortex.AusgangOffen) {
         Ergebnis(if (vorn == "Nicht geändert") "Cortex hat die Änderung nicht bestätigt. Ob sie angekommen ist, ist offen: Lies den Eintrag mit langzeitgedaechtnis_lesen, bevor du sie wiederholst, und sag Frank das so."
+            else if (vorn == "Nicht gelöscht") "Cortex hat das Löschen nicht rechtzeitig bestätigt. Ob es angekommen ist, ist offen: Sieh mit langzeitgedaechtnis_eintraege nach, was noch da ist, bevor du es wiederholst, und sag Frank das so."
             else if (vorn.startsWith("Nicht gespeichert")) "Der Server hat nicht rechtzeitig geantwortet. Ob der Eintrag gespeichert ist, ist offen: Such in einer Minute mit langzeitgedaechtnis_suchen danach, bevor du ihn erneut speicherst, und sag Frank das so."
             else "$vorn: Der Server hat nicht rechtzeitig geantwortet.", fehler = true, ursache = e)
     } catch (e: Exception) { Ergebnis("$vorn: ${e.message ?: e.javaClass.simpleName}.", fehler = true, ursache = e) }

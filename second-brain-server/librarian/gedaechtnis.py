@@ -30,6 +30,7 @@ import threading
 import time
 import unicodedata
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any
 
@@ -159,16 +160,27 @@ def _kat_stamm(k: str) -> str:
     return "/".join(" ".join(wort(w) for w in re.findall(r"\w+", teil)) for teil in t.split("/"))
 
 
-def _kategorien_alle() -> dict[str, int]:
-    """Alle Kategorien mit Anzahl, auch leere, die Frank in der Cortex-App angelegt hat (dann 0)."""
+def _register() -> list[str]:
+    """Die im Cortex-Agenten von Hand angelegten Kategorien, auch leere."""
+    r = L._HTTP.get(f"{L.AGENT_URL}/categories/registry", headers=L.HEADERS, timeout=5.0)
+    r.raise_for_status()
+    return [k for k in r.json().get("categories") or [] if k]
+
+
+def _register_aendern(weg: str, name: str) -> None:
+    """[weg] „/categories“ legt eine leere Kategorie an, „/categories/delete“ nimmt sie heraus (Einträge bleiben dabei immer)."""
+    L._HTTP.post(f"{L.AGENT_URL}{weg}", json={"name": name}, headers=L.HEADERS, timeout=30.0).raise_for_status()
+
+
+def _kategorien_alle(streng: bool = False) -> dict[str, int]:
+    """Alle Kategorien mit Anzahl, auch leere, die Frank in der Cortex-App angelegt hat (dann 0). [streng]: ohne die leeren lieber ein Fehler."""
     aus = {k: n for k, n in L.brain_category_counts().items() if k and _kopf(k) not in ("gespräche", "gespraeche")}
     try:
-        r = L._HTTP.get(f"{L.AGENT_URL}/categories/registry", headers=L.HEADERS, timeout=5.0)
-        r.raise_for_status()
         da = {_kat_schluessel(k) for k in aus}
-        aus |= {k: 0 for k in r.json().get("categories") or [] if k and _kat_schluessel(k) not in da}
-    except Exception:  # noqa: BLE001 — leere Kategorien sind Beiwerk
-        pass
+        aus |= {k: 0 for k in _register() if _kat_schluessel(k) not in da}
+    except Exception as x:  # noqa: BLE001 — leere Kategorien sind Beiwerk
+        if streng:
+            raise HTTPException(status_code=503, detail="Die Liste der Kategorien ist gerade nicht erreichbar. Nichts ist gelöscht.") from x
     return aus
 
 
@@ -485,6 +497,34 @@ def _hole_zurueck(o: dict) -> None:
         L.brain_store(o["text"], o["titel"], (o.get("kategorien") or ["Persönlich"])[0], categories=o.get("kategorien") or None)
 
 
+def _hole_loeschung_zurueck(x: dict) -> str:
+    """Eine Löschung auf Franks Wunsch ganz zurück: erst die Einträge, dann die leeren Kategorien. Klappt etwas nicht, bleibt sie im Verlauf offen;
+    ein zweiter Versuch überspringt, was schon wieder da ist."""
+    def einer(o: dict) -> str:
+        try:
+            _hole_zurueck(o)
+            return ""
+        except HTTPException as f:
+            return str(f.detail)
+        except Exception as f:  # noqa: BLE001
+            L._log(logging.WARNING, "Löschung zurücknehmen: Eintrag kam nicht zurück", doc_id=o["doc_id"], fehler=repr(f)[:200])
+            return f"„{o['titel']}“ ließ sich gerade nicht wiederherstellen."
+    alle, namen = x.get("geloescht") or [], x.get("kategorien_weg") or []
+    with ThreadPoolExecutor(max_workers=4) as pool:            # jeder Eintrag wird neu eingebettet, nacheinander dauerten viele zu lange
+        fehler = [f for f in pool.map(einer, alle) if f]
+    zurueck = len(alle) - len(fehler)
+    for k in namen:
+        try:
+            _register_aendern("/categories", k)
+        except Exception as f:  # noqa: BLE001
+            L._log(logging.WARNING, "Löschung zurücknehmen: Kategorie kam nicht zurück", kategorie=k, fehler=repr(f)[:200])
+            fehler.append(f"Die Kategorie „{k}“ ließ sich gerade nicht wieder anlegen.")
+    if fehler:
+        raise HTTPException(status_code=409, detail=f"Nicht ganz zurückgenommen, {zurueck} von {len(alle)} Einträgen sind wieder da. " + " ".join(fehler))
+    teile = ([f"„{alle[0]['titel']}“" if len(alle) == 1 else f"{len(alle)} Einträge"] if alle else []) + [f"Kategorie „{k}“" for k in namen]
+    return f"Wiederhergestellt: {', '.join(teile)}."
+
+
 def zuruecknehmen(vid: str) -> str:
     with _sperre:
         e = next((x for x in _lies("verlauf.json") if x["id"] == vid), None)
@@ -503,6 +543,8 @@ def zuruecknehmen(vid: str) -> str:
             with _sperre:
                 _schreib("eigen.json", [m for m in _lies("eigen.json") if m["doc_id"] != e["doc_id"]])
         erg = f"Entfernt: „{e['titel']}“ (liegt im Papierkorb)." if jetzt else "Den Eintrag gibt es schon nicht mehr."
+    elif e["art"] == "entfernt" and ("geloescht" in x or "kategorien_weg" in x):
+        erg = _hole_loeschung_zurueck(x)
     elif e["art"] == "entfernt":
         _hole_zurueck({"doc_id": e["doc_id"], "titel": e["titel"], "text": e["vorher"], "kategorien": x.get("kategorien")})
         erg = f"Wiederhergestellt: „{e['titel']}“."
@@ -589,7 +631,7 @@ def aendere_stelle(titel: str, alt: str, neu: str, nur_pruefen: bool = False) ->
         i, ende = _fundstelle(e["text"], alt)
         text = e["text"][:i] + neu + e["text"][ende:]
         if len(text.strip()) < 3:
-            raise HTTPException(status_code=422, detail="Danach wäre der Eintrag leer. Einen ganzen Eintrag entfernt diese Funktion nicht.")
+            raise HTTPException(status_code=422, detail="Danach wäre der Eintrag leer. Einen ganzen Eintrag löscht langzeitgedaechtnis_loeschen.")
         aus |= {"schon": False, "vorher": _umfeld(e["text"], i, ende), "nachher": _umfeld(text, i, i + len(neu))}
         if nur_pruefen:
             return aus
@@ -1392,6 +1434,178 @@ def ordne_ein(req: "EinordnenReq") -> dict:
         return {**_als_antwort(n), "vorher": vorher, "geaendert_wurde": ziel != vorher or bool(neu_titel), "hinweise": hinweise}
 
 
+# ------------------------------------------------------------------ Ganze Einträge und Kategorien löschen (nur nach Franks Ja, das prüft Jarvis)
+
+LOESCHEN_ZEIT_S = 55                  # danach hört es auf und sagt, was noch steht; das Relay wartet 75 s
+
+
+def _loeschplan(req: "LoeschenReq") -> dict:
+    """Was genau wegfiele, ohne etwas zu ändern: Einträge, Kategorien (Name → Anzahl), was nicht geht und was Frank dazu wissen muss."""
+    bestand = _brain("POST", "/kontext/eintraege", daten={"suche": ""}).get("eintraege") or []
+    alle = _kategorien_alle(streng=True)
+    wahl: dict[str, dict] = {}
+    nicht: list[str] = []
+    hinweise: list[str] = []
+
+    def nimm(e: dict) -> None:
+        if e["id"] in wahl:
+            return
+        if _geschuetzt(e["kategorien"]) or "EntropieReductor:" in e["titel"]:
+            satz = f"„{e['titel'].split(' · EntropieReductor:')[0]}“ bleibt: Der Eintrag kommt aus Entropie Reductor und muss dort gelöscht werden."
+            if satz not in nicht:
+                nicht.append(satz)
+            return
+        wahl[e["id"]] = e
+
+    def gruppe(roh: str, mit_unter: bool) -> list[str]:
+        """Die gemeinten Kategorien, nur genau geschrieben. Technische stehen in Jarvis unter ihrem Hauptteil („Bug-Cases“), der dann alle darunter meint."""
+        genau = [k for k in alle if _kat_schluessel(k) == _kat_schluessel(_kat_name(roh))]
+        name = _kat_schluessel(_kat_name(roh))
+        unter = [k for k in alle if _kopf(k) == name] if name in TECHNIK and (mit_unter or not genau) else []
+        if not (genau or unter):
+            nah = next((k for k in alle if _kat_stamm(k) == _kat_stamm(roh)), "")
+            nicht.append(f"Eine Kategorie „{roh}“ gibt es nicht." + (f" Meinst du „{nah}“?" if nah else ""))
+        return list(dict.fromkeys(genau + unter))
+
+    def darin(namen: list[str]) -> list[dict]:
+        s = {_kat_schluessel(k) for k in namen}
+        return [e for e in bestand if s & {_kat_schluessel(k) for k in e["kategorien"]}]
+
+    for roh in dict.fromkeys(t.strip() for t in req.titel if t.strip()):
+        formen = (roh, roh.strip("„“”\"").strip())
+        e = next((e for f in formen for e in bestand if f and _titel_gleich(e["titel"], f)), None) or next(
+            (e for f in formen for e in bestand if f and _titel_gleich(e["titel"].split(" · EntropieReductor:")[0], f)), None)
+        if e is None:
+            # Gesprächsprotokolle und Fehlerakten stehen nicht in der Liste, über den Titel gibt es sie trotzdem. /by-title sucht auch ungenau: Das ist nur ein Vorschlag.
+            d = _brain("GET", "/by-title", params={"title": roh, "user_id": L.USER_ID})
+            if d.get("found") and d.get("doc_id") and _titel_gleich(d.get("title") or "", roh):
+                e = {"id": d["doc_id"], "titel": d["title"], "kategorien": [k for k in (d.get("categories") or [d.get("category")]) if k]}
+            else:
+                nicht.append(f"Einen Eintrag mit dem genauen Titel „{roh}“ gibt es nicht." + (f" Ähnlich heißt „{d['title']}“." if d.get("found") and d.get("title") else ""))
+                continue
+        nimm(e)
+    for roh in dict.fromkeys(k.strip() for k in req.alle_aus if k.strip()):
+        namen = gruppe(roh, True)
+        da = darin(namen)
+        if namen and not da:
+            nicht.append(f"Unter „{roh}“ steht kein Eintrag.")
+        for e in da:
+            nimm(e)
+    kats: dict[str, int] = {}
+    for roh in dict.fromkeys(k.strip() for k in req.kategorien if k.strip()):
+        namen = gruppe(roh, False)
+        da = darin(namen)
+        if req.mit_eintraegen:
+            for e in da:
+                nimm(e)
+        for k in namen:
+            bleiben = [e for e in darin([k]) if e["id"] not in wahl]
+            rest = max(len(bleiben), alle[k] - sum(e["id"] in wahl for e in darin([k])))
+            if rest <= 0:
+                kats[k] = alle[k]
+            elif req.mit_eintraegen:
+                nicht.append(f"Die Kategorie „{k}“ bleibt, weil {rest} {'Eintrag' if rest == 1 else 'Einträge'} darin nicht von hier gelöscht werden {'kann' if rest == 1 else 'können'}.")
+            else:
+                nicht.append(f"In der Kategorie „{k}“ {'steht noch 1 Eintrag' if rest == 1 else f'stehen noch {rest} Einträge'}, sie ist deshalb nicht leer. Frag Frank, ob {'er' if rest == 1 else 'sie'} mit gelöscht werden "
+                             f"{'soll' if rest == 1 else 'sollen'} (dann mit_eintraegen true) oder vorher in eine andere Kategorie {'soll' if rest == 1 else 'sollen'}.")
+
+    # Was über das Genannte hinaus wegfällt, gehört in die Rückfrage.
+    if req.alle_aus or (req.kategorien and req.mit_eintraegen):
+        gemeint = {_kat_schluessel(k) for roh in [*req.alle_aus, *req.kategorien] for k in alle if _kat_schluessel(k) == _kat_schluessel(_kat_name(roh)) or _kopf(k) == _kat_schluessel(roh)}
+        auch = sum(any(_kat_schluessel(k) not in gemeint for k in e["kategorien"]) for e in wahl.values())
+        if auch:
+            hinweise.append(f"{auch} davon {'steht' if auch == 1 else 'stehen'} auch unter anderen Kategorien und {'verschwindet' if auch == 1 else 'verschwinden'} dort mit.")
+    if (app := [e["titel"] for e in wahl.values() if any(_app_bereich(k) for k in e["kategorien"])]):
+        hinweise.append("Auch in Entropie Reductor " + ("verschwindet" if len(app) == 1 else "verschwinden") + ": " + ", ".join(f"„{t}“" for t in app) + ".")
+    register = {_kat_schluessel(k) for k in _register()} if wahl else set()
+    leer = [k for k, n in alle.items() if n and k not in kats and _kat_schluessel(k) not in register and n <= sum(_kat_schluessel(k) in {_kat_schluessel(x) for x in e["kategorien"]} for e in wahl.values())]
+    if leer:
+        hinweise.append(f"{'Die Kategorie' if len(leer) == 1 else 'Die Kategorien'} {', '.join(f'„{k}“' for k in leer)} {'ist' if len(leer) == 1 else 'sind'} danach leer und {'fällt' if len(leer) == 1 else 'fallen'} aus der Liste.")
+    return {"eintraege": list(wahl.values()), "kategorien": kats, "nicht": nicht, "hinweise": hinweise}
+
+
+def loesche_auf_wunsch(req: "LoeschenReq") -> dict:
+    """Ganze Einträge (in den Papierkorb) und Kategorien löschen. Der Verlauf bekommt eine einzige Zeile je Auftrag, geschrieben vor dem Löschen;
+    sie nimmt alles zusammen zurück. Gemeldet wird nur, was beim Nachsehen wirklich weg ist."""
+    if not any(x.strip() for x in [*req.titel, *req.alle_aus, *req.kategorien]):
+        raise HTTPException(status_code=422, detail="Was soll weg? Titel oder Kategorie fehlen.")
+    with _stelle_sperre:
+        plan = _loeschplan(req)
+        if not plan["eintraege"] and not plan["kategorien"]:
+            raise HTTPException(status_code=404, detail=" ".join(["Nichts gelöscht.", *plan["nicht"]]))
+        if req.nur_pruefen:
+            return {"ok": True, "eintraege": [e["titel"] for e in plan["eintraege"]], "kategorien": [{"name": k, "anzahl": n} for k, n in plan["kategorien"].items()],
+                    "nicht": plan["nicht"], "hinweise": plan["hinweise"]}
+        ende, nicht, voll = time.monotonic() + LOESCHEN_ZEIT_S, list(plan["nicht"]), []
+        for e in plan["eintraege"]:
+            if (n := _eintrag(e["id"])) is None:
+                nicht.append(f"„{e['titel']}“ gab es gerade schon nicht mehr.")
+            else:
+                voll.append({"doc_id": n["doc_id"], "titel": n["titel"], "text": n["text"], "kategorien": n["kategorien"]})
+
+        def zeile(weg: list[dict], kats: list[str]) -> dict:
+            namen = ", ".join([*(o["titel"] for o in weg), *(f"Kategorie {k}" for k in kats)])
+            titel = f"{len(weg)} Einträge: {namen}" if len(weg) > 1 else namen
+            return {"titel": titel if len(titel) <= 300 else titel[:299] + "…", "doc_id": weg[0]["doc_id"] if len(weg) == 1 else "",
+                    "vorher": weg[0]["text"] if len(weg) == 1 else "\n".join(f"{o['titel']}: {' '.join(o['text'].split())[:120]}" for o in weg),
+                    "extra": {"geloescht": weg, "kategorien_weg": kats}}
+        vid = _verlauf("entfernt", anlass="Gelöscht auf Franks Wunsch", **zeile(voll, list(plan["kategorien"])))
+        weg: list[dict] = []
+        sicher: list[dict] = []                                # beim Nachsehen wirklich weg
+        for o in voll:
+            if time.monotonic() > ende:
+                nicht.append(f"„{o['titel']}“ steht noch da, die Zeit reichte nicht. Bitte noch einmal löschen lassen.")
+                continue
+            try:
+                L.brain_delete(o["doc_id"])
+            except Exception as x:  # noqa: BLE001 — was wirklich gilt, zeigt das Nachsehen
+                L._log(logging.WARNING, "Löschen auf Wunsch: Fehler", doc_id=o["doc_id"], fehler=repr(x)[:200])
+            try:
+                da = _eintrag(o["doc_id"]) is not None
+            except Exception:  # noqa: BLE001
+                weg.append(o)
+                nicht.append(f"Ob „{o['titel']}“ gelöscht ist, ließ sich nicht nachsehen.")
+                continue
+            if da:
+                nicht.append(f"„{o['titel']}“ ließ sich nicht löschen und steht noch da.")
+            else:
+                weg.append(o)
+                sicher.append(o)
+        kats_weg: list[str] = []
+        kats_register: list[str] = []
+        for k in plan["kategorien"]:
+            schluessel = _kat_schluessel(k)
+            try:
+                noch = {_kat_schluessel(n): (n, z) for n, z in _kategorien_alle(streng=True).items()}.get(schluessel)
+                if noch and noch[1] == 0:
+                    kats_register.append(noch[0])              # vor dem Löschen vermerkt: Nach einem Zeitlimit kann es trotzdem angekommen sein
+                    _register_aendern("/categories/delete", noch[0])
+                    noch = {_kat_schluessel(n): (n, z) for n, z in _kategorien_alle(streng=True).items()}.get(schluessel)
+                if noch:
+                    nicht.append(f"Die Kategorie „{k}“ steht noch da" + (f", weil noch {noch[1]} {'Eintrag' if noch[1] == 1 else 'Einträge'} darin {'steht' if noch[1] == 1 else 'stehen'}." if noch[1] else "."))
+                else:
+                    kats_weg.append(k)
+            except Exception as x:  # noqa: BLE001
+                L._log(logging.WARNING, "Kategorie löschen: Fehler", kategorie=k, fehler=repr(x)[:200])
+                nicht.append(f"Ob die Kategorie „{k}“ gelöscht ist, ließ sich nicht nachsehen.")
+        if weg or kats_register or kats_weg:
+            z = zeile(weg, list(dict.fromkeys([*kats_register, *kats_weg])))
+            z["extra"]["kategorien_weg"] = kats_register       # nur eigens angelegte: Alle anderen kommen mit ihren Einträgen von selbst wieder
+            _verlauf_setze(vid, **z)
+        else:
+            _verlauf_weg(vid)
+        L._log(logging.INFO, "Gelöscht auf Wunsch", eintraege=len(sicher), kategorien=len(kats_weg), nicht=len(nicht))
+        return {"ok": True, "geloescht": [o["titel"] for o in sicher], "kategorien_geloescht": kats_weg, "nicht": nicht, "hinweise": plan["hinweise"] if sicher else [], "verlauf": vid if weg or kats_register or kats_weg else ""}
+
+
+class LoeschenReq(BaseModel):
+    titel: list[str] = Field(default_factory=list, max_length=300, description="Genaue Titel ganzer Einträge")
+    alle_aus: list[str] = Field(default_factory=list, max_length=40, description="Alle Einträge dieser Kategorien")
+    kategorien: list[str] = Field(default_factory=list, max_length=40, description="Diese Kategorien selbst; mit Einträgen darin nur zusammen mit mit_eintraegen")
+    mit_eintraegen: bool = False
+    nur_pruefen: bool = Field(default=False, description="true = nur zeigen, was wegfiele")
+
+
 class AntwortReq(BaseModel):
     id: str = Field(..., min_length=1, max_length=40)
     option: "int | None" = None
@@ -1512,6 +1726,10 @@ def einrichten(modul: Any) -> None:
     @app.post("/jarvis/einordnen", dependencies=nur)
     def einordnen(req: EinordnenReq) -> dict:
         return ordne_ein(req)
+
+    @app.post("/jarvis/loeschen", dependencies=nur)
+    def loeschen(req: LoeschenReq) -> dict:
+        return loesche_auf_wunsch(req)
 
     @app.get("/jarvis/kategorien", dependencies=nur)
     def kategorien() -> dict:

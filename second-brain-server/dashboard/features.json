@@ -1,7 +1,15 @@
 {
-	"stand": "23.12.2026, 00:06 Uhr",
+	"stand": "23.12.2026, 13:20 Uhr",
 	"hinweis": "PFLEGE-PFLICHT: Bei JEDEM Deploy, der ein neues System/Feature einbaut, hier einen Eintrag ERGÄNZEN (neueste zuerst). SCHREIBWEISE (Dauer-Regel): leichtes, verständliches Deutsch, kurze Sätze; ALLE Fachbegriffe, Namen und Zahlen (z.B. BM25, RRF, Qdrant, ENV-Variablen, Endpunkt-Namen) BEHALTEN, aber jeden in einem kurzen Halbsatz erklären — NIE durch Weglassen vereinfachen; kompakt halten (der Hauptagent liest über das Werkzeug 'was_kann_cortex' ALLE Einträge auf einmal ein), aber vollständig genug, dass man erkennt WAS eingebaut wurde; einfache Überschrift. Ähnliche/redundante Einträge dürfen zusammengefasst werden — Datum sekundär, entscheidend ist WAS Cortex kann. Quelle des Info-Bereichs in den Dashboard-Einstellungen (GET /api/features). Verankert in DEPLOY.md.",
 	"features": [
+		{
+			"id": "loeschen-aus-jarvis",
+			"eingebaut": "23.12.2026, 13:20 Uhr",
+			"dienst": "librarian 0.21.0 + Jarvis",
+			"name": "Ganze Einträge und Kategorien aus Jarvis löschen",
+			"kurz": "Jarvis löscht nach Rückfrage einen oder mehrere ganze Einträge, alle Einträge einer Kategorie oder eine leere Kategorie, auch per Sprache, Claude und ChatGPT.",
+			"erklaerung": "POST /jarvis/loeschen (im Nachtdienst librarian) bekommt genaue Titel oder Kategorien. Mit nur_pruefen zeigt es erst Anzahl und Titel, gelöscht wird danach nur auf Franks Ja. Einträge wandern in den Papierkorb. Eine Kategorie mit Inhalt geht nur zusammen mit ihren Einträgen (mit_eintraegen). Danach sieht Cortex nach und meldet nur, was wirklich weg ist. Der Verlauf bekommt eine Zeile je Löschung, die alles zusammen zurückholt. Einträge aus Entropie Reductor bleiben, man löscht sie dort."
+		},
 		{
 			"id": "bestand-in-jarvis",
 			"eingebaut": "23.12.2026, 00:06 Uhr",

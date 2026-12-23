@@ -46,6 +46,7 @@ def brain(m, w, daten=None, params=None):
     if w == "/trash/restore":
         if daten["doc_id"] not in PAPIER: raise fehler404()
         E[daten["doc_id"]] = PAPIER.pop(daten["doc_id"]); return {"ok": True}
+    if w == "/kontext/eintraege": return {"eintraege": [{"id": e["doc_id"], "titel": e["title"], "kategorien": list(e["categories"])} for e in E.values()]}
     raise AssertionError(w)
 
 
@@ -146,6 +147,17 @@ G.beantworte(f["id"], 0, "", False); pruefe("umbenannter und geänderter Eintrag
 leer(); a = lege("A", "Frank hat A.", ["Auto"], AB); vorschlag(task="custom", aktion={"typ": "kategorie", "doc_id": a, "kategorie": "Wünsche"}); lege("W", "Frank wünscht W.", ["Wünsche"], AB)
 echt = L._all_entries_with_text; L._all_entries_with_text = lambda: (lambda d: (E[a]["categories"].append("Finanzen"), d)[1])(echt()); G.autopilot(); L._all_entries_with_text = echt
 pruefe("nebenher gesetzte Kategorien bleiben", set(E[a]["categories"]) == {"Auto", "Finanzen", "Wünsche"})
+
+leer(); REG = ["Leer", "Voll"]; G._register = lambda: list(REG)
+def reg(weg, n): REG.remove(n) if weg.endswith("delete") else n in REG or REG.append(n)
+G._register_aendern = reg; W = lambda **k: G.loesche_auf_wunsch(G.LoeschenReq(**k))
+a = lege("Eins", "Text eins.", ["Test"], AB); b = lege("Zwei", "Text zwei.", ["Test", "Auto"], AB); c = lege("Drei", "Text drei.", ["Auto"], AB); t = lege("Tag", "Tagebuch.", ["Tagebuch", "Voll"], AB)
+r = W(alle_aus=["test"], nur_pruefen=True); pruefe("Löschen prüfen nennt alles und ändert nichts", sorted(r["eintraege"]) == ["Eins", "Zwei"] and len(r["hinweise"]) == 2 and len(E) == 4 and not verlauf())
+r = W(alle_aus=["Test"], titel=["Vier"], kategorien=["Leer"]); pruefe("Einträge und leere Kategorie weg, Fehlendes genannt", set(E) == {c, t} and REG == ["Voll"] and r["kategorien_geloescht"] == ["Leer"] and "Vier" in r["nicht"][0] and len(verlauf()) == 1)
+G.zuruecknehmen(r["verlauf"]); pruefe("eine Rücknahme holt alles zurück", len(E) == 4 and E[b]["categories"] == ["Test", "Auto"] and "Leer" in REG)
+pruefe("volle Kategorie nur ausdrücklich samt Inhalt", abgelehnt(lambda: W(kategorien=["Auto"])) == 404 and len(E) == 4)
+r = W(kategorien=["Auto"], mit_eintraegen=True); pruefe("Kategorie samt Inhalt", set(E) == {a, t} and r["kategorien_geloescht"] == ["Auto"] and len(r["geloescht"]) == 2)
+pruefe("Einträge der App bleiben, ihre Kategorie auch", abgelehnt(lambda: W(kategorien=["Voll"], mit_eintraegen=True)) == 404 and t in E and "Voll" in REG)
 
 leer(); a = lege("Blut A", "Franks Blutgruppe ist A.", ["Gesundheit"], AB); b = lege("Blut B", "Franks Blutgruppe ist B.", ["Gesundheit"], AB)
 vorschlag(task="widersprueche", aktion={"typ": "hinweis"}, kontext=[{"doc_id": a}, {"doc_id": b}]); G.autopilot(); pruefe("unklarer Widerspruch wird gefragt, nicht geschlossen", len(G._offene()) == 1 and len(E) == 2)
