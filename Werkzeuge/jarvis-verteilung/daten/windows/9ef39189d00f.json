@@ -1,0 +1,13 @@
+{
+ "quelle": "9ef39189d00f6a6f8e9186d360e3c782c99fdf3e",
+ "plattform": "windows",
+ "titel": "session-flaschenhals: JarvisMac/build.sh übersetzt parallel, Bau 39 s statt 2,5 min (M100)",
+ "quellen": [
+  "mac"
+ ],
+ "status": "uebersprungen",
+ "grund": "Mac-Bauweg",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-23T15:07:45+01:00"
+}
