@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foto zu 3D</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23d9541e' d='M12 1 22 6.5v11L12 23 2 17.5v-11z'/><path fill='%23ffb48f' d='M12 1 22 6.5 12 12 2 6.5z'/></svg>">
+<link rel="stylesheet" href="stil.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/OrbitControls.js": "./vendor/OrbitControls.js" } }
+</script>
+</head>
+<body>
+<header>
+  <h1>Foto zu 3D</h1>
+  <span id="fassung"></span>
+</header>
+<main>
+  <form id="formular">
+    <h2>Fotos</h2>
+    <p class="hilfe">Eins genügt. Mit Seiten- und Rückansicht stimmt auch, was von vorn nicht zu sehen ist. Du kannst mehrere Fotos auf einmal hierher ziehen und danach untereinander vertauschen.</p>
+    <div id="felder"></div>
+
+    <label for="name">Name</label>
+    <input id="name" maxlength="60" placeholder="Zum Beispiel Vicki" autocomplete="off">
+
+    <label for="qualitaet">Genauigkeit</label>
+    <select id="qualitaet">
+      <option value="schnell">Schnell, zum Ausprobieren</option>
+      <option value="standard" selected>Standard</option>
+      <option value="fein">Fein, für den endgültigen Druck</option>
+    </select>
+    <button type="submit" class="haupt" id="los">3D-Modell erzeugen</button>
+    <p id="formfehler" class="fehler" role="alert"></p>
+  </form>
+
+  <section id="ergebnis">
+    <div id="buehne">
+      <p id="leer">Hier erscheint dein Modell zum Drehen und Ansehen.</p>
+      <div id="fortschritt" hidden>
+        <p id="ftext"></p>
+        <progress id="fbalken" max="1" value="0"></progress>
+        <p id="fzeit"></p>
+      </div>
+      <p id="bedienung" hidden>Ziehen: drehen · Rad: zoomen · rechte Taste: verschieben</p>
+    </div>
+    <div id="fertig" hidden>
+      <div class="kopf">
+        <h2 id="titel"></h2>
+        <span id="pruefung"></span>
+      </div>
+      <p id="daten"></p>
+      <ul id="hinweise"></ul>
+      <div class="zeile">
+        <div>
+          <label for="hoehe">Höhe in mm</label>
+          <input id="hoehe" type="number" min="10" max="260" step="1">
+        </div>
+        <div>
+          <label for="standflaeche">Unterseite</label>
+          <select id="standflaeche">
+            <option value="flach">Flach schneiden</option>
+            <option value="sockel">Mit Sockel</option>
+            <option value="keine">Unverändert</option>
+          </select>
+        </div>
+        <button type="button" id="anwenden">Übernehmen</button>
+      </div>
+      <div class="zeile">
+        <button type="button" class="haupt" id="slicer">In PrusaSlicer öffnen</button>
+        <button type="button" id="nochmal">Neuer Versuch</button>
+        <a class="knopf" id="stl" download>STL</a>
+        <a class="knopf" id="dreimf" download>3MF</a>
+        <button type="button" id="ordner">Ordner zeigen</button>
+      </div>
+      <p id="meldung" role="status"></p>
+      <div id="frei"></div>
+    </div>
+  </section>
+
+  <aside>
+    <h2>Bisherige Modelle</h2>
+    <div id="liste"></div>
+  </aside>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
