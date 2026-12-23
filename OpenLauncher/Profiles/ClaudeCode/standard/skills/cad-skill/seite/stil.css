@@ -251,7 +251,8 @@ footer {
 
 @media (max-width: 860px) {
   body { height: auto; }
-  main { grid-template-columns: 1fr; padding: 0 12px 12px; }
+  /* minmax(0, …): Die Fotoleiste scrollt für sich, statt die ganze Seite breiter als das Handy zu machen. */
+  main { grid-template-columns: minmax(0, 1fr); padding: 0 12px 12px; }
   header { padding: 12px 14px 8px; }
   #buehne { min-height: 46vh; }
   #seitenleiste { overflow: visible; }
