@@ -74,21 +74,22 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
                 beschreibung = "Jarvis: spricht über den Agentenkanal mit deinem Schwester-Agenten ${ziel.name}, der den ganzen ${ziel.rechner} einsehen und bedienen kann. art=stand: aktueller Stand der " +
                     "Programmieraufgaben am Rechner. art=begutachten: Er begutachtet das gesamte Geschehen auf dem Rechner zu einer Aufgabe und sagt seine Einschätzung. art=frage: Rückfrage, Auftrag oder freies " +
                     "Gespräch. Bei diesen dreien wartest du bis zu einer Minute auf die Antwort; dauert es länger, kommt sie später ins Gespräch „${ziel.titel}“ " +
-                    "(nachlesen mit ${ziel.id}_lesen); eine Benachrichtigung bekommt Frank nur, wenn er in Jarvis selbst gefragt hat. art=info: Mitteilung ohne Antwort, zum Beispiel wer was wann übernimmt. Läuft die App dort nicht, startet sie von selbst.",
+                    "(nachlesen mit ${ziel.id}_lesen); über das Plugin bekommt Frank dafür nur mit melden=true eine Benachrichtigung. art=info: Mitteilung ohne Antwort, zum Beispiel wer was wann übernimmt. Läuft die App dort nicht, startet sie von selbst.",
                 schema = schema(
                     "art" to text("stand, begutachten, frage oder info.", listOf("stand", "begutachten", "frage", "info")),
                     "text" to text("Die Nachricht, vollständig und für sich verständlich, mit dem nötigen Kontext. Bei stand darf sie kurz sein (welche Aufgabe, sonst alle)."),
+                    "melden" to schalter("Nur über das Plugin: true = Frank hat gerade selbst im Gespräch gefragt und will eine späte Antwort als Benachrichtigung am Handy. Programmier-Sitzungen (Claude Code, Codex) lassen es weg."),
                     pflicht = listOf("art", "text"),
                 ),
                 nurLesen = false,
-            ) { a -> sprechen(a.optString("art").trim().lowercase(), a.optString("text").trim()) },
+            ) { a -> sprechen(a.optString("art").trim().lowercase(), a.optString("text").trim(), a.optBoolean("melden")) },
             Werkzeug(
                 name = ziel.id + "_lesen",
                 titel = "Agentenkanal mit " + ziel.name + " lesen",
-                beschreibung = "Jarvis: ob ${ziel.name} gerade läuft und die letzten Nachrichten des Agentenkanals in beide Richtungen, auch späte Antworten. Nutze es bei „Läuft ${ziel.name}?“ oder wenn du auf eine Antwort wartest.",
-                schema = schema(),
+                beschreibung = "Jarvis: ob ${ziel.name} gerade läuft und die letzten Nachrichten des Agentenkanals in beide Richtungen, auch späte Antworten. Nutze es bei „Läuft ${ziel.name}?“ oder wenn du auf eine Antwort wartest. Mit frage kommt genau die späte Antwort auf deine Frage, ungekürzt.",
+                schema = schema("frage" to text("Optional: die Kennung deiner Frage aus dem Ergebnis von ${ziel.id}_sprechen.")),
                 nurLesen = true,
-            ) { lesen() },
+            ) { a -> lesen(a.optString("frage").trim()) },
         )
     }
 
@@ -141,7 +142,8 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
         }
     }
 
-    private suspend fun lesen(): Ergebnis = withContext(Dispatchers.IO) {
+    private suspend fun lesen(frage: String): Ergebnis = withContext(Dispatchers.IO) {
+        if (frage.isNotEmpty()) nachrichten().lastOrNull { it.contains(spaetMarke(frage)) }?.let { return@withContext Ergebnis(it.take(LESEN_HOECHSTENS) + if (it.length > LESEN_HOECHSTENS) GEKUERZT else "") }
         val stand = runCatching { antwortJson(anfrage(ziel.kanalWeg + "/status").get().build()) }.getOrNull()
         val kopf = when {
             stand == null -> "Der Jarvis-Server ist gerade nicht erreichbar."
@@ -149,19 +151,20 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
             stand.optBoolean("bruecke") -> "Der ${ziel.rechner} ist verbunden, ${ziel.name} läuft gerade nicht (${ziel.id}_starten startet es)."
             else -> "Der ${ziel.rechner} ist nicht verbunden."
         }
-        val verlauf = verlaufText(12)
-        Ergebnis(kopf + "\n\n" + verlauf.ifEmpty { "Auf dem Kanal steht noch nichts." })
+        val verlauf = verlaufText(12, neuesteGanz = true)
+        Ergebnis(kopf + (if (frage.isNotEmpty()) "\nAuf die Frage $frage steht noch keine späte Antwort im Gespräch." else "") + "\n\n" + verlauf.ifEmpty { "Auf dem Kanal steht noch nichts." })
     }
 
-    private suspend fun sprechen(art: String, text: String): Ergebnis {
+    private suspend fun sprechen(art: String, text: String, melden: Boolean): Ergebnis {
         if (art !in setOf("stand", "begutachten", "frage", "info")) return Ergebnis("art muss stand, begutachten, frage oder info sein.", fehler = true)
         if (text.isEmpty() && art != "stand") return Ergebnis("Der Text ist leer.", fehler = true)
         val nachricht = text.ifEmpty { "Wie ist der aktuelle Stand aller Programmieraufgaben am Rechner?" }
         // Über das Plugin fragen meist Programmier-Sitzungen (Claude Code am Mac oder PC), nicht Frank: Ihre späten Antworten landen nur im Kanalgespräch.
+        // Unterscheiden lassen sich die Programme dort nicht; fragt Frank selbst über ChatGPT oder Claude, setzt das Modell [melden].
         // Die Marke steckt in der Kennung und kommt mit der Antwort zurück, gilt also auch nach einem Neustart der App.
-        val still = kotlin.coroutines.coroutineContext[ProgrammierChat.AusChatGpt] != null
-        val abholen = "Die Antwort kommt ins Gespräch „${ziel.titel}“, ohne Benachrichtigung; hol sie mit ${ziel.id}_lesen ab."
+        val still = kotlin.coroutines.coroutineContext[ProgrammierChat.AusChatGpt] != null && !melden
         val kennung = (if (still) STILL else "") + UUID.randomUUID()
+        val abholen = "Die Antwort kommt ins Gespräch „${ziel.titel}“, ohne Benachrichtigung; hol sie mit ${ziel.id}_lesen und frage=${kurz(kennung)} ab."
         val wartend = CompletableDeferred<String>().takeIf { art != "info" }?.also { wartende[kennung] = it }
         val beginn = System.currentTimeMillis()
         // Abgebrochen (Frank stoppt, Live endet), auch schon beim Senden: Die spätere Antwort soll sich melden, nicht einen toten Wartenden treffen.
@@ -218,14 +221,16 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
                         // Ergebnis ohne Wartenden (der Lauf dauerte länger): nichts wiederholen, nur Bescheid sagen.
                         val wartend = wartende.remove(nachricht.optString("antwort_auf"))
                         val nachher = spaete.remove(nachricht.optString("antwort_auf"))
-                        if (wartend != null) wartend.complete(text) else if (nachher != null) nachher.second(text) else melde("${ziel.rechner}-Helfer fertig", runCatching { JSONObject(text).optString("text") }.getOrDefault("").ifEmpty { "Das späte Ergebnis ist da." }.take(300))
+                        if (wartend != null) wartend.complete(text) else if (nachher != null) nachher.second(text)
+                        else melde("${ziel.rechner}-Helfer fertig", runCatching { JSONObject(text).optString("text") }.getOrDefault("").ifEmpty { "Das späte Ergebnis ist da." }.take(300), imGespraech = false)
                     } else {
-                        ins(ziel.name, "💻", text)
                         val frage = nachricht.optString("antwort_auf")
                         val wartend = wartende.remove(frage)
+                        // Mehrere Sitzungen fragen denselben Rechner: Die Marke sagt, zu welcher Frage eine späte Antwort gehört.
+                        val steht = ins(ziel.name, "💻", if (wartend == null && frage.startsWith(STILL)) spaetMarke(kurz(frage)) + "\n" + text else text)
                         if (wartend != null) wartend.complete(text)
-                        else if (frage.startsWith(STILL)) Logbuch.system("Agentenkanal: späte Antwort von ${ziel.name} still abgelegt", "${text.length} Zeichen, Frage über das Plugin")
-                        else melde("Antwort von ${ziel.name}", text)
+                        else if (steht && frage.startsWith(STILL)) Logbuch.system("Agentenkanal: späte Antwort von ${ziel.name} still abgelegt", "${text.length} Zeichen, Frage über das Plugin")
+                        else melde("Antwort von ${ziel.name}", text, imGespraech = steht)
                     }
                     "info" -> ins(ziel.name, "💻", text)
                     else -> {
@@ -343,20 +348,34 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
         return neu
     }
 
-    private fun ins(von: String, symbol: String, text: String) {
-        runCatching {
-            val id = gespraech()
-            if (id.isNotEmpty()) ProgrammierChat.poste(app, id, "$symbol $von · $text", "antwort")
-        }.onFailure { Logbuch.fehler("Agentenkanal: nicht ins Gespräch geschrieben", it) }
-    }
+    /** true = die Nachricht steht im Kanalgespräch. */
+    private fun ins(von: String, symbol: String, text: String): Boolean = runCatching {
+        val id = gespraech()
+        val nachricht = GespeicherteNachricht(false, "$symbol $von · $text", "antwort")
+        id.isNotEmpty() && (runCatching { ProgrammierChat.empfaenger?.invoke(id, nachricht) }.getOrNull() == true || Gespraeche.anhaengen(app, id, nachricht))
+    }.onFailure { Logbuch.fehler("Agentenkanal: nicht ins Gespräch geschrieben", it) }.getOrDefault(false)
 
-    private fun verlaufText(anzahl: Int): String {
+    private fun kurz(kennung: String) = kennung.takeLast(6)
+    private fun spaetMarke(frage: String) = "(Späte Antwort auf Frage $frage)"
+
+    private fun nachrichten(): List<String> {
         val id = speicher.getString("gespraech", "").orEmpty()
-        if (id.isEmpty()) return ""
-        return Gespraeche.laden(app, id)?.second.orEmpty().filter { it.art != ProgrammierChat.ART_STATUS }.takeLast(anzahl).joinToString("\n") { it.text.take(1500) }
+        if (id.isEmpty()) return emptyList()
+        return Gespraeche.laden(app, id)?.second.orEmpty().filter { it.art != ProgrammierChat.ART_STATUS }.map { it.text }
     }
 
-    private fun melde(titel: String, text: String) {
+    /** [neuesteGanz]: die letzte Nachricht des Rechners fast ungekürzt (zum Abholen), sonst alles knapp (Kontext für das Modell). */
+    private fun verlaufText(anzahl: Int, neuesteGanz: Boolean = false): String {
+        val liste = nachrichten().takeLast(anzahl)
+        val ganz = if (neuesteGanz) liste.indexOfLast { it.startsWith("💻") } else -1
+        return liste.withIndex().joinToString("\n") { (i, t) ->
+            val grenze = if (i == ganz) LESEN_HOECHSTENS else 1500
+            if (t.length > grenze) t.take(grenze) + GEKUERZT else t
+        }
+    }
+
+    /** [imGespraech] = der Text steht im Kanalgespräch; Helfer-Ergebnisse stehen nur in der Benachrichtigung. */
+    private fun melde(titel: String, text: String, imGespraech: Boolean) {
         runCatching {
             JarvisDienst.kanalAnlegen(app)
             val kurz = text.replace("**", "")
@@ -365,7 +384,7 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
                 NotificationCompat.Builder(app, "jarvis_ergebnisse").setSmallIcon(R.drawable.ic_stat_jarvis)
                     .setContentTitle(titel).setContentText(kurz).setStyle(NotificationCompat.BigTextStyle().bigText(kurz)).setAutoCancel(true),
                 // Rohausgaben und lange Berichte liest niemand gern vor: dann nur der Hinweis, wo die Antwort steht.
-                titel, if (kurz.length > 300 || kurz.trim().contains('\n') || kurz.contains('`')) "$titel ist da. Sie steht im Gespräch ${ziel.name}." else kurz,
+                titel, if (kurz.length > 300 || kurz.trim().contains('\n') || kurz.contains('`')) (if (imGespraech) "$titel ist da. Sie steht im Gespräch ${ziel.name}." else "$titel. Einzelheiten stehen in der Benachrichtigung.") else kurz,
             )
         }.onFailure { Logbuch.fehler("Agentenkanal: Meldung", it) }
     }
@@ -375,6 +394,8 @@ open class RechnerKanalFaehigkeit(context: Context, private val ziel: RechnerArt
         const val ANTWORT = "antwort:"
         /** Vorsatz der Kennung einer Frage über das Plugin: Ihre späte Antwort meldet sich nicht bei Frank. */
         const val STILL = "plugin-"
+        const val LESEN_HOECHSTENS = 20_000
+        const val GEKUERZT = " … (gekürzt)"
         /** So lange hält der Relay Post (KANAL_ALTER_S): Später kommt nichts mehr nach. */
         const val SPAET_FRIST_MS = 7 * 86_400_000L
         /** Samt Senden unter den 75 s des Relays: Der Aufruf kann auch aus ChatGPT kommen. */

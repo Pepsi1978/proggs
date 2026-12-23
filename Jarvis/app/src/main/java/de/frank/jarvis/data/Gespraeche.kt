@@ -305,19 +305,20 @@ object Gespraeche {
     /**
      * Hängt eine Nachricht an ein gespeichertes Gespräch, das gerade nicht in der App offen ist (Meldungen eines
      * Programmierauftrags). Gibt es das Gespräch nicht mehr, passiert nichts.
+     * true = die Nachricht steht im Gespräch (auch wenn sie schon da war), false = nicht gespeichert.
      */
-    fun anhaengen(context: Context, id: String, n: GespeicherteNachricht) {
+    fun anhaengen(context: Context, id: String, n: GespeicherteNachricht): Boolean =
         synchronized(sperre) {
             runCatching {
                 val d = datei(context, id)
-                if (!d.exists() && !File(d.path + ".bak").exists()) return@runCatching
+                if (!d.exists() && !File(d.path + ".bak").exists()) return@runCatching false
                 val j = lies(d)
                 val liste = j.optJSONArray("nachrichten") ?: JSONArray().also { j.put("nachrichten", it) }
                 // Dieselbe Rückfrage (frage_id) nur einmal: Der Hook wiederholt Meldungen, und der Abgleich mit dem Server reicht nach.
-                if (n.art == "rueckfrage" && rueckfrageIndex(liste, rueckfrageId(n.kontext)) >= 0) return@runCatching
+                if (n.art == "rueckfrage" && rueckfrageIndex(liste, rueckfrageId(n.kontext)) >= 0) return@runCatching true
                 // Dieselbe Modellwahl-Karte (wahl_id) nur einmal: Die App trägt fehlende Karten selbst nach.
                 if (n.art == ProgrammierChat.ART_MODELLWAHL && wahlId(n.kontext).let { w -> w.isNotEmpty() &&
-                        (0 until liste.length()).any { liste.optJSONObject(it)?.let { m -> m.optString("art") == n.art && wahlId(m.optString("kontext")) == w } == true } }) return@runCatching
+                        (0 until liste.length()).any { liste.optJSONObject(it)?.let { m -> m.optString("art") == n.art && wahlId(m.optString("kontext")) == w } == true } }) return@runCatching true
                 liste.put(JSONObject().put("mir", n.vonMir).put("text", n.text).apply {
                     if (n.art != "antwort") put("art", n.art)
                     if (n.kontext.isNotEmpty()) put("kontext", n.kontext)
@@ -331,9 +332,9 @@ object Gespraeche {
                 j.put("geaendert", System.currentTimeMillis())
                 if (n.art in PROGRAMMIER_ARTEN) j.put("programmierung", true)
                 schreiben(d, j)
-            }.onFailure { Log.w(TAG, "Nachricht nicht angehängt", it) }
+                true
+            }.onFailure { Log.w(TAG, "Nachricht nicht angehängt", it) }.getOrDefault(false)
         }
-    }
 
     /** Hängt an die letzte Nachricht, wenn sie von Frank ist, einen Kontext (was in einer abgebrochenen Runde schon erledigt war), in der Datei. */
     fun letzteFrageKontext(context: Context, id: String, kontext: String) {
