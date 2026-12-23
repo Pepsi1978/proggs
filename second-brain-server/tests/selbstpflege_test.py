@@ -157,7 +157,16 @@ r = W(alle_aus=["Test"], titel=["Vier"], kategorien=["Leer"]); pruefe("Einträge
 G.zuruecknehmen(r["verlauf"]); pruefe("eine Rücknahme holt alles zurück", len(E) == 4 and E[b]["categories"] == ["Test", "Auto"] and "Leer" in REG)
 pruefe("volle Kategorie nur ausdrücklich samt Inhalt", abgelehnt(lambda: W(kategorien=["Auto"])) == 404 and len(E) == 4)
 r = W(kategorien=["Auto"], mit_eintraegen=True); pruefe("Kategorie samt Inhalt", set(E) == {a, t} and r["kategorien_geloescht"] == ["Auto"] and len(r["geloescht"]) == 2)
-pruefe("Einträge der App bleiben, ihre Kategorie auch", abgelehnt(lambda: W(kategorien=["Voll"], mit_eintraegen=True)) == 404 and t in E and "Voll" in REG)
+E.clear(); REG[:] = ["Bug-Cases"]; a = lege("K1", "Fehler.", ["Bug-Cases/Kotlin"], AB); b = lege("K2", "Lose.", [], AB); t = lege("Tag", "Tagebuch.", ["Tagebuch", "Voll"], AB)
+r = W(kategorien=["Bug-Cases"], nur_pruefen=True); pruefe("Unterkategorien, die bleiben, werden genannt", r["eintraege"] == [] and "Bug-Cases/Kotlin" in r["hinweise"][0])
+pruefe("samt Inhalt gelten technische Unterkategorien mit", W(kategorien=["Bug-Cases"], mit_eintraegen=True, nur_pruefen=True)["eintraege"] == ["K1"] and W(alle_aus=["Ohne Kategorie"], nur_pruefen=True)["eintraege"] == ["K2"])
+G._stelle_frage("kk", "Gilt K1 noch?", "", [{"text": "neu", "aktion": {"typ": "aendern", "doc_id": a, "text": "x"}}, {"text": "alt", "aktion": {"typ": "behalten"}}], [a], "t")
+r = W(titel=["K1"]); zu = not G._offene(); G.zuruecknehmen(r["verlauf"]); pruefe("Fragen zu Gelöschtem entfallen und kommen beim Zurücknehmen wieder", zu and len(G._offene()) == 1 and a in E)
+echt_l, L.brain_delete = L.brain_delete, lambda d: {"deleted": False}; r = W(titel=["K1"]); L.brain_delete = echt_l
+pruefe("nicht Gelöschtes gilt nie als gelöscht", r["geloescht"] == [] and r["nicht"] and not r["verlauf"])
+r = W(titel=["K1", "K2"]); lege("K1", "Anderer neuer Text."); e = G.zuruecknehmen(r["verlauf"])
+pruefe("teilweise Rücknahme sagt es und bleibt offen", e.startswith(G.TEILWEISE) and b in E and "neuer" in E[a]["text"] and not verlauf()[-1]["zurueck"])
+pruefe("Einträge der App bleiben, ihre Kategorie auch", abgelehnt(lambda: W(kategorien=["Voll"], mit_eintraegen=True)) == 404 and t in E)
 
 leer(); a = lege("Blut A", "Franks Blutgruppe ist A.", ["Gesundheit"], AB); b = lege("Blut B", "Franks Blutgruppe ist B.", ["Gesundheit"], AB)
 vorschlag(task="widersprueche", aktion={"typ": "hinweis"}, kontext=[{"doc_id": a}, {"doc_id": b}]); G.autopilot(); pruefe("unklarer Widerspruch wird gefragt, nicht geschlossen", len(G._offene()) == 1 and len(E) == 2)

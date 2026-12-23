@@ -227,8 +227,9 @@ object Cortex {
         return Eingeordnet(eintrag(j), texte(j, "vorher"), j.optBoolean("geaendert_wurde"), texte(j, "hinweise"))
     }
 
-    /** Was eine Löschung trifft (vorher) oder nachweislich gelöscht hat (nachher). [nicht]: was nicht geht oder nicht geklappt hat, in ganzen Sätzen. */
-    data class Loeschung(val eintraege: List<String>, val kategorien: List<String>, val nicht: List<String>, val hinweise: List<String>)
+    /** Was eine Löschung trifft (vorher) oder nachweislich gelöscht hat (nachher). [nicht]: was nicht geht oder nicht geklappt hat,
+     *  [offen]: was vielleicht gelöscht ist, das Nachsehen ging nicht; beides in ganzen Sätzen. */
+    data class Loeschung(val eintraege: List<String>, val kategorien: List<String>, val nicht: List<String>, val hinweise: List<String>, val offen: List<String> = emptyList())
 
     /**
      * Ganze Einträge ([titel], alle unter [alleAus]) und Kategorien ([kategorien], mit Inhalt nur bei [mitEintraegen]) löschen. Der Server sieht danach nach und meldet
@@ -239,7 +240,7 @@ object Cortex {
             .put("mit_eintraegen", mitEintraegen).put("nur_pruefen", nurPruefen))
         val j = if (nurPruefen) rufe(a) else schreibe(a)
         val k = if (nurPruefen) j.optJSONArray("kategorien")?.let { l -> (0 until l.length()).mapNotNull { l.optJSONObject(it)?.optString("name") } }.orEmpty() else texte(j, "kategorien_geloescht")
-        return Loeschung(texte(j, if (nurPruefen) "eintraege" else "geloescht"), k, texte(j, "nicht"), texte(j, "hinweise"))
+        return Loeschung(texte(j, if (nurPruefen) "eintraege" else "geloescht"), k, texte(j, "nicht"), texte(j, "hinweise"), texte(j, "offen"))
     }
 
     /** Ein ändernder Aufruf: Nur bei einer Ablehnung oder ohne Verbindung ist sicher nichts geändert; Serverfehler und Abbrüche danach lassen es offen. */

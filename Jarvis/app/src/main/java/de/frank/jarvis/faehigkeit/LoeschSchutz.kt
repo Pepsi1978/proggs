@@ -144,7 +144,7 @@ object LoeschSchutz {
     }
 
     private val JA_ANTWORT = Regex("(?i)(?<!\\p{L})(ja|jawohl|jep|jo|genau|richtig|korrekt|bestätig\\p{L}*|lösch\\p{L}*|weg damit|mach(e)? (es|das|ruhig)|okay|ok|klar|sicher|gerne?|passt|auf jeden fall)(?!\\p{L})")
-    private val NEIN_ANTWORT = Regex("(?i)(?<!\\p{L})(nein|nee|nö|ne|stopp?|abbrechen|abbruch|lieber nicht|doch nicht|nicht löschen|bloß nicht|warte|halt|behalten|lass (es|das)|vergiss es)(?!\\p{L})")
+    private val NEIN_ANTWORT = Regex("(?i)(?<!\\p{L})(lösch\\p{L}*( \\p{L}+){0,3} nicht|nein|nee|nö|ne|stopp?|abbrechen|abbruch|lieber nicht|doch nicht|nicht löschen|bloß nicht|warte|halt|behalten|lass (es|das)|vergiss es)(?!\\p{L})")
 
     /** Franks Antwort auf die Rückfrage: true = ausdrücklich ja, false = nein, null = unklar. */
     fun antwort(worte: String?): Boolean? {
@@ -154,12 +154,12 @@ object LoeschSchutz {
         return if (JA_ANTWORT.containsMatchIn(t)) true else null
     }
 
-    /** Wirft eine [Werkzeug.loeschVorschau], wenn das Löschen so gar nicht geht: Dann wird Frank nicht erst gefragt, das Modell bekommt gleich den Grund. */
-    class NichtMoeglich(grund: String) : Exception(grund)
+    /** Wirft eine [Werkzeug.loeschVorschau], wenn das Löschen so gar nicht geht: Dann wird Frank nicht erst gefragt, das Modell bekommt gleich den Grund. [frankFragen]: Erst muss Frank etwas klären. */
+    class NichtMoeglich(grund: String, val frankFragen: Boolean = false) : Exception(grund)
 
     /** Die eigentliche Prüfung vor jedem Werkzeugaufruf eines Modells. */
     suspend fun pruefe(w: Werkzeug, a: JSONObject, weg: Weg): Entscheidung =
-        try { pruefeEinzeln(w, a, weg) } catch (e: NichtMoeglich) { Entscheidung.Halt(Ergebnis("NICHTS AUSGEFÜHRT, Frank nicht fragen: ${e.message}", fehler = true, keineAenderung = true)) }
+        try { pruefeEinzeln(w, a, weg) } catch (e: NichtMoeglich) { Entscheidung.Halt(Ergebnis("NICHTS AUSGEFÜHRT, ${if (e.frankFragen) "vorher ist etwas zu klären" else "Frank nicht fragen"}: ${e.message}", fehler = true, keineAenderung = true)) }
 
     private suspend fun pruefeEinzeln(w: Werkzeug, a: JSONObject, weg: Weg): Entscheidung {
         val code = a.optString(FELD).trim().uppercase()
