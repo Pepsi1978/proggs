@@ -1,5 +1,5 @@
 [project]
 name = "foto3d"
-version = "1.0.0"
+version = "1.0.1"
 description = "Foto zu 3D: aus Fotos ein druckfertiges Modell, lokal mit Hunyuan3D"
 requires-python = "==3.11.*"

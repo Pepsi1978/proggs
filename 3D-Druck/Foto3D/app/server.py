@@ -88,7 +88,7 @@ def speichern(daten: dict) -> None:
 
 
 def dateiname(daten: dict, endung: str) -> str:
-    """Zum Beispiel „Vicki_80mm.stl“."""
+    """Zum Beispiel „Katze_80mm.stl“."""
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", daten["name"]).strip(" .-") or "Figur"
     return f"{name}_{daten['hoehe']:g}mm{endung}"
 

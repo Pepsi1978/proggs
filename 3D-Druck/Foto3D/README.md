@@ -13,7 +13,7 @@ Macht aus einem oder mehreren Fotos ein geschlossenes 3D-Modell für den Drucker
 
 **In PrusaSlicer:** Figuren haben Überhänge (Kinn, Bauch, Schwanz). Stell „Stützen“ auf „Überall“ und bei den Stützen den Stil „Organisch“ ein. Die lassen sich leicht abbrechen.
 
-## Gute Fotos von Vicki
+## Gute Fotos von einer Katze
 
 - Die ganze Katze ist im Bild, mit Ohren, Pfoten und Schwanz. Was fehlt, erfindet das Programm.
 - Kamera auf Höhe der Katze, nicht von oben.
@@ -26,10 +26,10 @@ Macht aus einem oder mehreren Fotos ein geschlossenes 3D-Modell für den Drucker
 
 - **Genauigkeit:** „Schnell“ zum Ausprobieren, „Fein“ für den endgültigen Druck.
 - **Farbe:** Es entsteht nur die Form, keine Bemalung.
-- **Ablage:** Alle Modelle liegen unter `C:\Users\barwa\3D-Druck\Figuren`, jedes in einem eigenen Ordner mit Fotos, STL und 3MF. Was du nicht mehr brauchst, kannst du dort löschen.
+- **Ablage:** Alle Modelle liegen unter `3D-Druck\Figuren` im Benutzerordner, jedes in einem eigenen Ordner mit Fotos, STL und 3MF. Was du nicht mehr brauchst, kannst du dort löschen.
 - **Beenden:** Einfach den Browser-Tab schließen. Nach 5 Minuten ohne Auftrag wird die Grafikkarte frei, nach einer Stunde beendet sich das Programm.
 - **Meldung „Grafikspeicher reicht nicht“:** Spiele oder andere KI-Programme schließen und noch einmal versuchen.
-- **Lizenz:** Tencent erlaubt die Nutzung von Hunyuan3D in der EU nicht. Du hast dich am 23.12.2026 trotzdem dafür entschieden. Figuren daraus nicht verkaufen und nicht veröffentlichen.
+- **Lizenz:** Hunyuan3D gehört Tencent und liegt nicht in diesem Repo. Es gilt Tencents eigene Lizenz, die unter anderem die EU ausschließt. Text: `%LOCALAPPDATA%\Foto3D\modelle\tencent\Hunyuan3D-2.1\LICENSE`.
 
 ## Technik
 
