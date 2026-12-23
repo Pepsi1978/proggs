@@ -43,7 +43,8 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             beschreibung = "Jarvis: liefert zu einer DRUCKER-ID den Auftrag aus dem Drucker-Skill im Handy als JSON: Name des Teils, Franks Beschreibungen in Reihenfolge " +
                 "(auch spätere Ergänzungen), Anzahl der Fotos, die aktuelle Maßliste mit Zeitstempeln und ob schon ein Modell zurückgeschickt wurde. " +
                 "Ohne drucker_id: die zuletzt bearbeiteten Teile mit ihrer DRUCKER-ID. Die Fotos selbst hängen am Programmierauftrag.",
-            schema = schema("drucker_id" to text("Die DRUCKER-ID aus dem Auftrag. Weglassen = Liste der letzten Teile.")),
+            schema = schema("drucker_id" to text("Die DRUCKER-ID aus dem Auftrag. Weglassen = Liste der letzten Teile."),
+                "alle" to schalter("Nur ohne drucker_id, für Jarvis am Rechner: true = alle Teile (auch die vom Tablet) mit Stand, Bildkennung und Adresse des Artefakts.")),
             nurLesen = true,
             taetigkeit = "liest den Auftrag im Drucker-Skill",
         ) { a -> io { auftrag(a) } },
@@ -104,8 +105,9 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                     ).put("required", JSONArray().put("buchstabe").put("name"))),
                 "linien_verschiebung" to punkt("Optional: [x, y, z] in mm, um die alle Maßlinien verschoben werden. Damit geht genau die Datei, die auch an PrusaSlicer geht " +
                     "(Modell mittig auf dem Druckbett), während von/bis im Koordinatensystem des Modells bleiben."),
-                "seite_url" to text("Optional: Adresse der Seite des CAD Skills (Artefakt), nur am Rechner erreichbar."),
+                "seite_url" to text("Optional: Adresse der Maß-Seite (Artefakt); mit https öffnet Frank sie auch am Handy."),
                 "hinweis" to text("Optional: ein Satz für Frank zum Modell (etwa was noch zu messen ist)."),
+                "still" to schalter("Optional: true = unveränderte Form (Seite auf einem anderen Rechner geöffnet), keine Meldung an Frank."),
                 "druck" to JSONObject().put("type", "array").put("description", "Optional: Zeilen der Karte „Druck“ im Handy, etwa Filament, Druckzeit, Verbrauch.")
                     .put("items", JSONObject().put("type", "object").put("properties", JSONObject().put("name", text("Bezeichnung.")).put("wert", text("Wert als fertiger Text.")))
                         .put("required", JSONArray().put("name").put("wert"))),
@@ -144,6 +146,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
                         .put("wert", zahlFrei("Der Wert in der Einheit des Maßes; null löscht ihn."))
                         .put("zeit", zahl("Wann Frank den Wert eingetragen hat, Millisekunden seit 1970; Vorgabe jetzt."))
                         .put("geloest", schalter("Optional: abgeleitetes Maß gelöst (true) oder wieder berechnet (false)."))
+                        .put("festgelegt", schalter("Optional: true = Schätzung übernommen („passt“), nicht gemessen."))
                     ).put("required", JSONArray().put("buchstabe"))),
                 "geoeffnet" to zahl("Nur der Helfer des CAD Skills: Zeitstempel „oeffnen“ aus der Maßliste, den er gerade ausgeführt hat (PrusaSlicer am Rechner geöffnet)."),
                 "geoeffnet_meldung" to text("Zu geoeffnet: ein Satz für Frank, ob es geklappt hat."),
@@ -152,7 +155,51 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             nurLesen = false,
             taetigkeit = "gleicht die Maße mit dem CAD Skill ab",
         ) { a -> io { setzen(a) } },
+        Werkzeug(
+            name = "drucker_bild_lesen",
+            titel = "Bild eines Teils aus dem Drucker-Skill lesen",
+            beschreibung = "Jarvis: liefert ein Foto eines Teils als Base64, ohne foto sein Titelbild (erstes Foto, sonst ein Bild des 3D-Modells). Für Jarvis am Rechner und den CAD Skill.",
+            schema = schema(idFeld, "foto" to text("Dateiname aus foto_namen; weglassen = Titelbild."), "kante" to zahl("Längste Seite in Bildpunkten, 64 bis 1600 (Vorgabe 384)."), pflicht = listOf("drucker_id")),
+            nurLesen = true,
+            taetigkeit = "liest ein Bild im Drucker-Skill",
+        ) { a -> io { bild(a) } },
+        Werkzeug(
+            name = "drucker_abschicken",
+            titel = "Teil an den CAD Skill abschicken",
+            beschreibung = "Jarvis: schickt ein Teil aus dem Drucker-Skill an den CAD Skill, wie die Knöpfe am Handy. art ergaenzung: text und noch nicht gesendete Fotos in dieselbe Sitzung. " +
+                "art neu_einlesen: alle Fotos und bisherigen Beschreibungen noch einmal, die neue Form ersetzt die alte („Lies den Halter komplett neu ein“). Nur auf Franks Wunsch.",
+            schema = schema(idFeld, "art" to text("ergaenzung oder neu_einlesen.", listOf("ergaenzung", "neu_einlesen")), "text" to text("Franks Ergänzung, möglichst wörtlich."), pflicht = listOf("drucker_id", "art")),
+            nurLesen = false,
+            taetigkeit = "schickt ein Druckteil an den CAD Skill",
+        ) { a ->
+            val e = CadSpeicher.laden(context, a.optString("drucker_id").trim())
+            if (e == null) Ergebnis("Im Drucker-Skill gibt es kein Teil mit der DRUCKER-ID ${a.optString("drucker_id")} (gelöscht oder falsch abgeschrieben).", fehler = true)
+            else abschicken(context, e, a.optString("text"), neu = a.optString("art") == "neu_einlesen")
+        },
     )
+
+    private fun bild(a: JSONObject): Ergebnis = mitEntwurf(a) { e ->
+        val foto = a.optString("foto").trim()
+        val kante = a.optInt("kante", 384).coerceIn(64, 1600)
+        val datei = when {
+            foto.isEmpty() -> e.fotos.firstOrNull()?.let { CadSpeicher.foto(context, e.id, it) } ?: de.frank.jarvis.cad.TeilBild.datei(context, e)
+            foto in e.fotos -> CadSpeicher.foto(context, e.id, foto)
+            else -> null
+        }?.takeIf { it.isFile } ?: return@mitEntwurf Ergebnis("Zu diesem Teil gibt es dieses Bild nicht.", fehler = true)
+        val png = datei.extension.equals("png", true)
+        val masse = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { android.graphics.BitmapFactory.decodeFile(datei.path, it) }
+        val gross = maxOf(masse.outWidth, masse.outHeight)
+        val bytes = if (gross <= kante) datei.readBytes() else {
+            val roh = android.graphics.BitmapFactory.decodeFile(datei.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit((gross / kante).coerceAtLeast(1)) })
+                ?: return@mitEntwurf Ergebnis("Das Bild lässt sich nicht lesen.", fehler = true)
+            val f = kante.toFloat() / maxOf(roh.width, roh.height)
+            val klein = if (f < 1) android.graphics.Bitmap.createScaledBitmap(roh, (roh.width * f).toInt().coerceAtLeast(1), (roh.height * f).toInt().coerceAtLeast(1), true) else roh
+            java.io.ByteArrayOutputStream().also { klein.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+        }
+        if (bytes.size > 700_000) return@mitEntwurf Ergebnis("Das Bild ist zu groß. Bitte eine kleinere kante angeben.", fehler = true)
+        Ergebnis("Bild von „${e.name}“, ${bytes.size / 1024} kB.", keineAenderung = true,
+            struktur = JSONObject().put("typ", if (png) "image/png" else "image/jpeg").put("inhalt_base64", Base64.encodeToString(bytes, Base64.NO_WRAP)))
+    }
 
     private fun zahlFrei(beschreibung: String) = JSONObject().put("type", JSONArray().put("number").put("null")).put("description", beschreibung)
     private fun punkt(beschreibung: String) = JSONObject().put("type", JSONArray().put("array").put("null")).put("description", beschreibung).put("items", JSONObject().put("type", "number"))
@@ -204,13 +251,23 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     private fun auftrag(a: JSONObject): Ergebnis {
+        if (a.optString("drucker_id").isBlank() && a.optBoolean("alle")) {
+            val o = JSONObject().put("teile", JSONArray(CadSpeicher.alle(context).take(200).map { e ->
+                JSONObject().put("drucker_id", e.id).put("name", e.name).put("geaendert", e.geaendert).put("stand", DruckerAbgleich.standText(e))
+                    .put("fotos", e.fotos.size).put("dateien", e.dateien.size).put("abgeschickt", e.sendungen.isNotEmpty()).put("modell", e.modell != null && e.bauplan == null)
+                    .put("bild", de.frank.jarvis.cad.TeilBild.kennung(context, e))
+                    .put("artefakt", e.artefakt)
+            }))
+            return Ergebnis(o.toString(), struktur = o, keineAenderung = true)
+        }
         if (a.optString("drucker_id").isBlank()) {
             val liste = CadSpeicher.alle(context).take(8)
             return Ergebnis(JSONObject().put("teile", JSONArray(liste.map { JSONObject().put("drucker_id", it.id).put("name", it.name).put("geaendert", zeit(it.geaendert)).put("fotos", it.fotos.size).put("dateien", it.dateien.size) })).toString(), keineAenderung = true)
         }
         return mitEntwurf(a) { e ->
             val o = DruckerAbgleich.masseJson(e)
-                .put("fotos", e.fotos.size)
+                .put("fotos", e.fotos.size).put("foto_namen", JSONArray(e.fotos))
+                .put("artefakt", e.artefakt).put("standtext", DruckerAbgleich.standText(e)).put("druck", JSONArray(e.modell?.druck.orEmpty().map { JSONObject().put("name", it.first).put("wert", it.second) }))
                 .put("dateien", JSONArray(e.dateien))
                 .put("beschreibungen", JSONArray((e.sendungen.map { JSONObject().put("art", it.rolle).put("zeit", zeit(it.zeit)).put("text", it.text) }) +
                     listOfNotNull(e.beschreibung.trim().takeIf { it.isNotEmpty() }?.let { JSONObject().put("art", "noch nicht abgeschickt").put("text", it) })))
@@ -325,7 +382,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         CadAuswertung.geaendert()
         // Ein neues Modell meldet sich von selbst (außer Frank sieht das Teil gerade an). Rechnet der CAD Skill es nach jedem Maß neu,
         // bleibt es still: Erst nach zehn Minuten Ruhe gilt ein geändertes Modell wieder als Neuigkeit.
-        if (datei != null && jetzt - (e.modell?.zeit ?: 0) > 10 * 60_000L && !(de.frank.jarvis.cad.CadAnsicht.offen && de.frank.jarvis.cad.CadAnsicht.entwurfId == neu.id)) runCatching {
+        if (datei != null && !a.optBoolean("still") && jetzt - (e.modell?.zeit ?: 0) > 10 * 60_000L && !(de.frank.jarvis.cad.CadAnsicht.offen && de.frank.jarvis.cad.CadAnsicht.entwurfId == neu.id)) runCatching {
             val offen = neu.masse.filter { it.wert == null && !it.berechnet }.map { it.buchstabe }
             de.frank.jarvis.meldung.Meldungen.ereignis(context, de.frank.jarvis.meldung.Meldungsarten.ABLAGE, 0x44520000 or (neu.id.hashCode() and 0xFFFF),
                 "3D-Modell da: ${neu.name}", // Wird auch vorgelesen: Der Satz muss ohne Blick auf den Bildschirm verständlich sein (Teil beim Namen, Anzahl statt Buchstabenliste).
@@ -342,5 +399,25 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
         private const val MAX_BYTES = 40_000_000L
         /** Größte Datei bzw. größtes Stück je Aufruf. */
         private const val MAX_STUECK = 4_000_000
+        /** Schickt ein Teil an den CAD Skill, für Sprache und Rechner: derselbe Weg wie die Knöpfe ([de.frank.jarvis.ui.AppViewModel.druckerSenden]). */
+        suspend fun abschicken(context: Context, e: Entwurf, text: String, neu: Boolean): Ergebnis {
+            val t = text.trim()
+            if (e.fotos.isEmpty() && e.dateien.isEmpty() && t.isEmpty() && e.beschreibung.isBlank() && e.sendungen.isEmpty()) return Ergebnis("„${e.name}“ hat weder Fotos noch Dateien noch eine Beschreibung.", fehler = true)
+            if (!neu && t.isEmpty() && e.beschreibung.isBlank() && (e.fotos + e.dateien).all { it in e.fotosGesendet }) return Ergebnis("Es gibt nichts Neues zu schicken: Bitte die Ergänzung nennen.", fehler = true)
+            // Franks Text zuerst am Teil sichern: Scheitert das Senden, steht er dort im Feld.
+            val stand = withContext(CadSpeicher.schreiber) {
+                CadSpeicher.aendern(context, e.id) { a -> if (t.isEmpty()) a else a.copy(beschreibung = listOf(a.beschreibung.trim(), t).filter { it.isNotEmpty() }.joinToString("\n")) }
+            } ?: return Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
+            CadAuswertung.geaendert()
+            val antwort = kotlinx.coroutines.CompletableDeferred<String?>()
+            withContext(Dispatchers.Main) { de.frank.jarvis.ui.AppViewModel.hole(context).druckerSenden(stand, neuEinlesen = neu) { antwort.complete(it) } }
+            var da = false
+            val grund = kotlinx.coroutines.withTimeoutOrNull(30_000) { antwort.await().also { da = true } }
+            return when {
+                !da -> Ergebnis("„${e.name}“ wird gerade an den CAD Skill geschickt. Der Stand steht gleich im Drucker-Skill.")
+                grund == null -> Ergebnis("„${e.name}“ ist beim CAD Skill (Opus). " + if (neu) "Er liest alles neu ein; die neue Form ersetzt die alte." else "Die geänderte Form ersetzt danach die bisherige.")
+                else -> Ergebnis("Nicht abgeschickt: $grund Der Text steht am Handy beim Teil.", fehler = true)
+            }
+        }
     }
 }

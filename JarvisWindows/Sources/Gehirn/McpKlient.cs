@@ -26,6 +26,7 @@ public sealed class McpKlient
         "jarvis_windows_strix_starten", "jarvis_windows_strix_sprechen", "jarvis_windows_strix_lesen",
         // Rückweg des Drucker-Skills: nur für den CAD Skill im CLI und seine Seite, nie im eigenen Gespräch (Handy 1.8.1093).
         "drucker_auftrag_lesen", "drucker_teil_anlegen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen",
+        "drucker_bild_lesen", "drucker_abschicken",
     };
     public static readonly IReadOnlySet<string> PrivateWerkzeuge = new HashSet<string>
     {
@@ -335,7 +336,7 @@ public sealed class McpKlient
         => (await RufeMitStruktur(name, argumente, sekunden, ct)).Ergebnis;
 
     /// <summary>Werkzeuge, die am Handy selbst lange rechnen (KI-Aufbereitung des Nachtrags): nie nur kurz probieren, auch wenn das Handy als weg gilt.</summary>
-    private static readonly HashSet<string> OhneKurzprobe = new() { "programmier_nachtrag" };
+    private static readonly HashSet<string> OhneKurzprobe = new() { "programmier_nachtrag", "drucker_abschicken" };
 
     /// <summary>Anfang der Relay-Meldung, wenn der Aufruf beim Handy war, die Antwort aber ausblieb (relay.py, _UNKLAR).</summary>
     private const string RelayAntwortAusgeblieben = "Jarvis hat den Auftrag erhalten, aber die Antwort kam nicht an.";
@@ -376,7 +377,7 @@ public sealed class McpKlient
         if (AendertVorgaben.Contains(name)) lock (schloss) anweisungenZeit = DateTime.MinValue;
         var ms = (int)(DateTime.Now - start).TotalMilliseconds;
         // Das Logbuch soll die App verbessern, nicht das Leben mitschreiben: Private Inhalte nur als Länge, Dateiabrufe nur bei Fehlern.
-        if (name != "ablage_datei" || e.Fehler)
+        if (name is not ("ablage_datei" or "drucker_bild_lesen") || e.Fehler)
         {
             var privat = PrivateWerkzeuge.Contains(name);
             Log("werkzeug", $"Handy-Werkzeug {name}: {(e.Fehler ? "Fehler" : "ok")}", wo: "Handy über MCP", werkzeug: name,

@@ -407,20 +407,22 @@ public static class CadWerkzeuge
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge ausdrücklich übernehmen will. aktion stand: Maßtabelle, Fragen, Prüfung. " +
                 "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf. " +
-                "aktion mass_seite: öffnet die Maß-Seite eines Projekts vom CAD Skill auf diesem Rechner im Browser, name = Projektname, ohne name das neueste („Öffne die Maß-Seite vom Kabelhalter“, „zeig mir mein letztes Druckteil“). " + Hinweise,
+                "aktion mass_seite: öffnet das Artefakt (die Maß-Seite) eines Teils vom Handy oder eines Projekts auf diesem Rechner im Browser, name = Name des Teils, ohne name das neueste („Öffne das Artefakt vom Elefanten“, „zeig mir mein letztes Druckteil“). " +
+                "aktion teile: alle Teile im Drucker-Skill am Handy und Tablet mit Stand. aktion ergaenzung: text zu einem Teil vom Handy (name) an den CAD Skill schicken („Sag dem CAD Skill, der Elefant soll größer werden“). " +
+                "aktion neu_einlesen: alle Fotos und Beschreibungen dieses Teils noch einmal schicken, die neue Form ersetzt die alte; beides nur auf Franks ausdrücklichen Wunsch. " + Hinweise,
             new JSONObjekt
             {
                 ["type"] = "object",
                 ["properties"] = new JSONObjekt
                 {
-                    ["aktion"] = Text("starten, mass, antwort, vorschlag_uebernehmen, stand, oeffnen oder mass_seite.", new[] { "starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen", "mass_seite" }),
+                    ["aktion"] = Text("starten, mass, antwort, vorschlag_uebernehmen, stand, oeffnen, mass_seite, teile, ergaenzung oder neu_einlesen.", new[] { "starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen", "mass_seite", "teile", "ergaenzung", "neu_einlesen" }),
                     ["fotos"] = new JSONObjekt { ["type"] = "boolean", ["description"] = "Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen." },
                     ["idee"] = Text("Bei starten ohne Fotos: Franks Beschreibung des Objekts, möglichst wörtlich."),
-                    ["name"] = Text("Optional: kurzer Name des Teils; bei mass_seite der Name des Projekts."),
+                    ["name"] = Text("Optional: kurzer Name des Teils; bei mass_seite, ergaenzung und neu_einlesen der Name des Teils."),
                     ["buchstabe"] = Text("Bei mass: der Maßbuchstabe, etwa A."),
                     ["wert"] = new JSONObjekt { ["type"] = "number", ["description"] = "Bei mass: der Zahlenwert." },
                     ["einheit"] = Text("Bei mass: mm (Standard), cm, m oder zoll.", new[] { "mm", "cm", "m", "zoll" }),
-                    ["text"] = Text("Bei antwort: Franks Antwort oder Wunsch, möglichst wörtlich."),
+                    ["text"] = Text("Bei antwort, ergaenzung und neu_einlesen: Franks Antwort oder Wunsch, möglichst wörtlich."),
                     ["buchstaben"] = new JSONObjekt { ["type"] = "array", ["items"] = new JSONObjekt { ["type"] = "string" }, ["description"] = "Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]." },
                     ["entwurf"] = Text("Optional: Name eines anderen gespeicherten Entwurfs."),
                 },
@@ -455,9 +457,23 @@ public static class CadWerkzeuge
                     if (!MitEntwurf(a, out var e4, out var f4)) return f4!;
                     CadAnsicht.Zeigen(e4!.Id);
                     return new WerkzeugErgebnis($"Der Entwurf „{e4.Name}“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe).");
+                case "teile":
+                    await DruckerHandy.Laden(erzwingen: true);
+                    return new WerkzeugErgebnis((DruckerHandy.Meldung.Length > 0 ? DruckerHandy.Meldung + "\n" : "") + (DruckerHandy.Teile.Count == 0 ? "Keine Teile im Drucker-Skill." : string.Join("\n", DruckerHandy.Teile.Select(x => $"„{x.Name}“: {x.Stand}"))));
+                case "ergaenzung":
+                case "neu_einlesen":
+                    await DruckerHandy.Laden();
+                    if (HandyTeilZu(a.Text("name") ?? "", out var h1, out var g1) is false) return Fehler(g1);
+                    if (h1 == null) return Fehler("Welches Teil? Vorhanden: " + string.Join(", ", DruckerHandy.Teile.Take(8).Select(x => $"„{x.Name}“")));
+                    var (gut, satz) = await DruckerHandy.Abschicken(h1.Id, a.Text("text") ?? "", a.Text("aktion") == "neu_einlesen");
+                    return gut ? new WerkzeugErgebnis(satz) : Fehler(satz);
                 case "mass_seite":
-                    var projekte = CadProjekte.Alle();
+                    await DruckerHandy.Laden();
                     var wunsch = (a.Text("name") ?? "").Trim();
+                    if (HandyTeilZu(wunsch, out var h2, out var g2) is false) return Fehler(g2);
+                    var projekte = CadProjekte.Alle();
+                    h2 ??= wunsch.Length == 0 ? DruckerHandy.Teile.FirstOrDefault(x => x.Modell) : null;
+                    if (h2 != null) return await DruckerHandy.ArtefaktOeffnen(h2.Id) is { } warum ? Fehler(warum) : new WerkzeugErgebnis($"Das Artefakt von „{h2.Name}“ ist im Browser geöffnet.");
                     var p = projekte.FirstOrDefault(x => wunsch.Length == 0 || x.Name.Contains(wunsch, StringComparison.OrdinalIgnoreCase));
                     if (p == null) return Fehler(projekte.Count == 0 ? "Auf diesem Rechner gibt es noch keine Projekte vom CAD Skill."
                         : $"Ein Projekt „{wunsch}“ gibt es auf diesem Rechner nicht. Vorhanden: " + string.Join(", ", projekte.Take(8).Select(x => $"„{x.Name}“")));
@@ -465,6 +481,21 @@ public static class CadWerkzeuge
                 default: return MitEntwurf(a, out var e5, out var f5) ? new WerkzeugErgebnis(Zusammenfassung(e5!)) : f5!;
             }
         });
+    }
+
+    /// <summary>Das Teil vom Handy zu einem gesprochenen Namen; der genaue Name geht vor. false = mehrdeutig (mit Rückfrage), teil null = keins oder kein Name genannt.</summary>
+    private static bool HandyTeilZu(string name, out HandyTeil? teil, out string frage)
+    {
+        var n = name.Trim();
+        frage = "";
+        teil = null;
+        if (n.Length == 0) return true;
+        var treffer = DruckerHandy.Teile.Where(t => t.Name.Equals(n, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (treffer.Count == 0) treffer = DruckerHandy.Teile.Where(t => t.Name.Contains(n, StringComparison.OrdinalIgnoreCase)).ToList();
+        teil = treffer.FirstOrDefault();
+        if (treffer.Count < 2) return true;
+        frage = $"Mehrere Teile passen zu „{n}“: " + string.Join(", ", treffer.Take(8).Select(t => $"„{t.Name}“ ({t.Stand})")) + ". Frag Frank, welches er meint.";
+        return false;
     }
 
     private static bool MitEntwurf(JSONObjekt a, out Entwurf? e, out WerkzeugErgebnis? fehler)

@@ -27,6 +27,24 @@ services:
           memory: 128M
           cpus: "0.5"
 
+  # Maß-Seiten des CAD Skills („Artefakte“), siehe README. Quelle: OpenLauncher/…/skills/cad-skill, per scp nach ./cad-skill.
+  cad-seiten:
+    build:
+      context: ./cad-skill
+      dockerfile: server/Dockerfile
+    container_name: cad-seiten
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      CAD_ADRESSE: https://srv1774016.hstgr.cloud
+    volumes:
+      - cad_data:/data            # alle Projekte; hier liegt auch das Geheimnis der Adressen
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+          cpus: "1.0"
+
   caddy:
     image: caddy:2.11.7-alpine
     container_name: jarvis-caddy
@@ -55,5 +73,6 @@ networks:
 
 volumes:
   relay_data:
+  cad_data:
   caddy_data:
   caddy_config:

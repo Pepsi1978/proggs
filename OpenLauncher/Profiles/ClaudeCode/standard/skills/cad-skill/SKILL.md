@@ -7,7 +7,7 @@ description: "CAD Skill für den 3D-Druck: macht aus Handyfotos und/oder einer B
 
 Aus Fotos und Beschreibung entsteht in wenigen Schritten ein Modell, dessen Maße Frank auf einer Seite selbst einträgt. Ein Klick übergibt Modell und Druckeinstellungen an PrusaSlicer.
 
-**Namen (Franks Sprachgebrauch):** „CAD Skill“ (gesprochen oft „Cut Skill“) ist dieser Skill im CLI samt seiner Maß-Seite. „Drucker-Skill“ (Drucker-Plugin) ist die Handy-Seite in der Jarvis-App. Nennt Frank einen der beiden, ist nur diese Seite gemeint.
+**Namen (Franks Sprachgebrauch):** „CAD Skill“ (gesprochen oft „Cut Skill“) ist dieser Skill im CLI samt seiner Maß-Seite; „Artefakt“ nennt er genau diese Maß-Seite. Nie eine vereinfachte Ansicht als Claude-Artefakt danebenlegen (Franks Entscheidung vom 23.12.2026). „Drucker-Skill“ (Drucker-Plugin) ist die Handy-Seite in der Jarvis-App. Nennt Frank einen der beiden, ist nur diese Seite gemeint.
 
 Der Skill braucht Node ab Version 20 und PrusaSlicer 2.9.x auf demselben Rechner. Frank benutzt immer die neueste stabile Fassung, nie eine Beta: Schlag nie eine Alpha oder Beta vor und folge bei einem Versionshinweis genau dem Satz, den die Skripte ausgeben. Er läuft am Mac und an jedem Windows-Rechner, in jeder CLI (Claude Code, Codex, OpenCode, Antigravity, Kimi). Auf dem Hostinger-Server, in der Cloud und auf Rechnern ohne PrusaSlicer wird nicht gedruckt (Franks Entscheidung vom 18.12.2026): Melde das in einem Satz und schlag vor, den Auftrag am Mac oder Windows-Rechner zu starten.
 
@@ -21,6 +21,7 @@ Alle Skripte liegen im Ordner `scripts/` neben dieser Datei. Ruf sie mit vollem 
 | `auslegung.mjs --werkstoff … --art …` | Wandstärke, drei Wandvarianten mit Empfehlung und Fülldichte aus Werkstoff, Funktion und Last berechnen |
 | `einstellungen.mjs <Ordner>` | wirksame Druckeinstellungen lesen (und wer sie gesetzt hat), jede Einstellung der installierten PrusaSlicer-Fassung suchen und erklären, geprüft setzen |
 | `pruefen.mjs <Ordner> [--slicen]` | Modell, Maße, Maßlinien, Symmetrie, Überhänge und Einstellungen prüfen, Vorschau aus acht Richtungen zeichnen, mit `--slicen` Druckzeit, Gramm und Kosten, Druckregel nachmessen, Schwachstellen suchen |
+| `holen.mjs <DRUCKER-ID> --nur-holen` | Projekt eines Teils finden oder vom Server auf diesen Rechner holen (Zeile ORDNER); ohne `--nur-holen` öffnet es die Maß-Seite |
 | `seite.mjs <Ordner>` | Maß-Seite starten und im Browser öffnen; gleicht bei Aufträgen aus Jarvis Modell und Maße mit dem Handy ab |
 
 Was schnell und günstig macht: Die Seite ist fertig und für jedes Objekt gleich. Du schreibst je Objekt nur zwei kleine Dateien, `modell.mjs` und `auftrag.json`. Baue keine eigene Seite und kein eigenes 3D-Format.
@@ -130,7 +131,7 @@ node scripts/seite.mjs <Ordner>
 
 Das Skript startet einen kleinen Helfer im Hintergrund, öffnet die Seite im Browser und gibt ihre Adresse aus. **Jedes Projekt kommt auch in den Drucker-Skill von Jarvis**, auch wenn es am Rechner begonnen wurde (eigene Konstruktion oder fertige Datei): Fehlt `drucker_id` in `auftrag.json`, legt `seite.mjs` dort ein Teil an (Zeile `JARVIS: Teil … angelegt`), trägt die Kennung ein, und ab dann läuft der Abgleich wie unten bei Aufträgen aus Jarvis. So sieht Frank alle Drucke im Handy in 3D und kann sie von dort erneut drucken lassen. `drucker_id` in `auftrag.json` nie entfernen, auch nicht beim Neuschreiben der Datei. Nur wenn Frank es ausdrücklich nicht will: `--ohne-jarvis` (gilt dann dauerhaft für dieses Projekt). Meldet die Zeile „Teil nicht angelegt“, den Grund nennen; der nächste Start von `seite.mjs` versucht es erneut. Melde Frank dann kurz:
 
-- die Adresse der Seite,
+- die Adresse aus der Zeile ARTEFAKT (sie geht auf jedem Gerät auf; sie ist geheim, also nur Frank nennen und nie in Dateien oder Commits schreiben),
 - welche Maße er messen soll (Buchstabe und Name) und welche sich von selbst ergeben,
 - das gewählte Filament (eingelegt oder welche Lagerspule) und Druckprofil mit einem Satz Begründung, dazu Druckzeit und Filamentmenge,
 - falls ein Material, das weder eingelegt noch im Lager ist, besser wäre: welches er nachkaufen sollte und warum,
@@ -153,7 +154,9 @@ Gilt für jedes Projekt mit `drucker_id`, also auch für am Rechner begonnene (s
 Steht im Auftrag eine Zeile `DRUCKER-ID: <Kennung>`, kommt er aus dem Drucker-Skill der Jarvis-App. Frank arbeitet dann am Handy und sieht dein CLI nicht. Der Ablauf oben gilt unverändert, dazu:
 
 1. **Auftrag lesen:** Ruf das Jarvis-Werkzeug `drucker_auftrag_lesen` mit der DRUCKER-ID auf (MCP-Server „jarvis“). Es liefert den Namen des Teils und alle Beschreibungen in Reihenfolge, auch spätere Ergänzungen. Die Fotos hängen am Auftrag.
-2. **Kennung eintragen:** Schreib `"drucker_id": "<Kennung>"` in `auftrag.json`, direkt nach `neu.mjs` und vor dem ersten `seite.mjs` (sonst legt `seite.mjs` ein zweites Teil an). Nennt der Auftrag ein BESTEHENDES PROJEKT, dort weiterarbeiten statt `neu.mjs`.
+2. **Bestehendes Projekt zuerst:** Ruf `node scripts/holen.mjs <Kennung> --nur-holen` auf. Nennt es einen ORDNER, arbeite dort weiter (kein `neu.mjs`), auch wenn das Teil auf einem anderen Rechner entstand; neue Fotos kommen in `fotos/`. Meldet es, dass es noch kein Artefakt gibt, geht es mit `neu.mjs` los.
+   Steht im Auftrag „NEU EINLESEN“, konstruierst du die Form aus allen Fotos und Angaben von Grund auf neu, ohne die alte `modell.mjs` als Vorlage, und schreibst sie in denselben Ordner: Die neue Form ersetzt die alte unter derselben Adresse.
+   **Kennung eintragen:** Schreib `"drucker_id": "<Kennung>"` in `auftrag.json`, direkt nach `neu.mjs` und vor dem ersten `seite.mjs` (sonst legt `seite.mjs` ein zweites Teil an). 
 3. **Seite starten:** beim ersten Mal `node scripts/seite.mjs <Ordner>` (öffnet die Seite am Rechner, damit Frank dort später nur noch auf „An PrusaSlicer senden“ klicken muss), bei jedem weiteren Aufruf mit `--kein-browser`. Die Zeile `JARVIS: …` in der Ausgabe sagt, ob Modell und Maße im Handy angekommen sind.
 
 Ab dann läuft alles von selbst, ohne dass Frank oder du etwas anstößt:
@@ -163,6 +166,8 @@ Ab dann läuft alles von selbst, ohne dass Frank oder du etwas anstößt:
 - Nach jeder Eingabe rechnet der Helfer Modell und abgeleitete Maße neu und schickt beides wieder an Jarvis.
 - Ein Klick auf „An PrusaSlicer senden“ gleicht vorher noch einmal ab: Was Frank eben im Handy getippt hat, ist im gedruckten Modell enthalten.
 - Im Handy steht dazu die Karte „Druck“ (Filament, Schichthöhe, Wand, Stützen, Druckzeit, Gramm, Kosten) und der Knopf „In PrusaSlicer öffnen“: Der Helfer öffnet dann am Rechner die aktuelle Druckdatei. Gedruckt wird dadurch nichts.
+
+- **Die Maß-Seite liegt auf Franks Server** (Container `cad-seiten`), je Teil unter einer festen, geheimen Adresse, dieselbe Seite wie am Rechner. Der Helfer schickt `modell.mjs`, `auftrag.json`, Netze und Fotos dorthin; Frank öffnet das Artefakt in Jarvis auf Handy, Tablet, Windows und macOS mit „Artefakt öffnen“, auch Tage später und bei ausgeschaltetem Rechner. Ändert ein Rechner die Form, ersetzt sie überall die alte; der vorige Stand liegt unter `.frueher/`. „An PrusaSlicer senden“ dort führt der Helfer auf dem Rechner aus.
 
 Regeln dafür:
 
@@ -176,7 +181,7 @@ Regeln dafür:
 
 ## Gut zu wissen
 
-- Die Seite läuft nur auf dem Rechner mit PrusaSlicer (`127.0.0.1`), nicht auf dem Handy. Im Handy sieht Frank Modell und Maße im Drucker-Skill von Jarvis (siehe oben). Der Helfer beendet sich nach sechs Stunden ohne Zugriff, bei Aufträgen aus Jarvis nach drei Tagen; `seite.mjs <Ordner>` startet ihn unter derselben Adresse wieder (eine offene Seite verbindet sich von selbst neu, nach einem Skill-Update ersetzt der Aufruf den alten Helfer), `--stopp` beendet ihn, `--kein-browser` öffnet kein Fenster.
+- Geöffnet wird die Seite auf dem Server, ohne Verbindung dorthin die örtliche (`127.0.0.1`). PrusaSlicer, Druckzeit und Prüfung laufen immer auf dem Rechner. Wer `seite/`, `scripts/lib/` oder `server/` ändert, rollt den Server neu aus (Befehl in `Jarvis/README.md`, „Maß-Seiten des CAD Skills“). Der Helfer beendet sich nach sechs Stunden ohne Zugriff, bei Aufträgen aus Jarvis nach drei Tagen; `seite.mjs <Ordner>` startet ihn unter derselben Adresse wieder (eine offene Seite verbindet sich von selbst neu, nach einem Skill-Update ersetzt der Aufruf den alten Helfer), `--stopp` beendet ihn, `--kein-browser` öffnet kein Fenster.
 - Die Übergabe schreibt `<name>.3mf` in den Projektordner und öffnet sie in PrusaSlicer als Projekt. `einrichten.mjs` stellt dafür die Nachfrage „Als Projekt öffnen?“ in PrusaSlicer ab. Erscheint sie doch (PrusaSlicer lief beim Einrichten): „Als Projekt öffnen“ wählen, später PrusaSlicer beenden und `einrichten.mjs` erneut ausführen.
 - Hat das Projekt in PrusaSlicer ungespeicherte Änderungen, fragt PrusaSlicer vor dem Laden des neuen Modells nach dem Speichern.
 - In PrusaSlicer stehen Drucker, Filament und Druckprofil auf den gewählten Profilen. Abweichende Einzelwerte zeigt PrusaSlicer als geändert an. Das ist gewollt.

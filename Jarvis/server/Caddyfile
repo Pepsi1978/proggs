@@ -11,14 +11,22 @@
 }
 
 srv1774016.hstgr.cloud {
-	# Alles geht an den Relay; der beantwortet Unbekanntes selbst mit 404 und schreibt eine Zeile ins Log.
-	reverse_proxy relay:8080 {
-		# Werkzeugaufrufe dürfen dauern; Antworten sofort durchreichen.
-		flush_interval -1
-		# Der Relay verrät sonst nach außen seine aiohttp-Version.
-		header_down -Server
-		transport http {
-			response_header_timeout 90s
+	# Maß-Seiten des CAD Skills („Artefakte“): je Teil eine feste, geheime Adresse. /intern gibt es nur im Docker-Netz.
+	handle /cad/* {
+		reverse_proxy cad-seiten:8090 {
+			flush_interval -1
+		}
+	}
+	handle {
+		# Alles geht an den Relay; der beantwortet Unbekanntes selbst mit 404 und schreibt eine Zeile ins Log.
+		reverse_proxy relay:8080 {
+			# Werkzeugaufrufe dürfen dauern; Antworten sofort durchreichen.
+			flush_interval -1
+			# Der Relay verrät sonst nach außen seine aiohttp-Version.
+			header_down -Server
+			transport http {
+				response_header_timeout 90s
+			}
 		}
 	}
 }

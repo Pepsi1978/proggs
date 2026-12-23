@@ -296,6 +296,9 @@ data class Entwurf(
         return copy(versionen = versionen + v, geaendert = jetzt) to v
     }
 
+    /** Artefakt: die Maß-Seite dieses Teils auf Franks Server, von überall zu öffnen; leer, solange sie dort nicht liegt (127.0.0.1 = nur an einem Rechner). */
+    val artefakt: String get() = modell?.seiteUrl?.takeIf { it.startsWith("https://") }.orEmpty()
+
     fun mass(b: String): Mass? = masse.firstOrNull { it.buchstabe == b }
     val werte: Map<String, Double> get() = masse.mapNotNull { m -> m.wirksam?.let { m.buchstabe to it } }.toMap()
     /** Mit Bauplan dessen Buchstaben; bei einem Modell vom CAD Skill alle seine Maße. */

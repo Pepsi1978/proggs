@@ -1120,6 +1120,8 @@ $("senden").addEventListener("click", async () => {
   }
   try {
     const n = z.netz;
+    // Auf dem Server genügen die Werte: Das Modell baut der Rechner mit PrusaSlicer aus denselben Projektdateien.
+    const fern = z.stand.fern === true;
     const kopf = new TextEncoder().encode(JSON.stringify({ ...speicherDaten(), punkte: n.positionen.length / 3, dreiecke: n.dreiecke.length / 3 }));
     const start = 4 + kopf.length + ((4 - (kopf.length % 4)) % 4);
     const puffer = new ArrayBuffer(start + n.positionen.byteLength + n.dreiecke.byteLength);
@@ -1127,7 +1129,8 @@ $("senden").addEventListener("click", async () => {
     new Uint8Array(puffer).set(kopf, 4);
     new Uint8Array(puffer).set(new Uint8Array(n.positionen.buffer, n.positionen.byteOffset, n.positionen.byteLength), start);
     new Uint8Array(puffer).set(new Uint8Array(n.dreiecke.buffer, n.dreiecke.byteOffset, n.dreiecke.byteLength), start + n.positionen.byteLength);
-    const antwort = await fetch("api/senden", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: puffer });
+    const antwort = fern ? await fetch("api/senden", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(speicherDaten()) })
+      : await fetch("api/senden", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: puffer });
     z.ergebnis = await antwort.json();
     if (typeof z.ergebnis?.meldung !== "string") z.ergebnis = { ok: false, meldung: "Die Übergabe ist fehlgeschlagen." };
     else if (z.ergebnis.ok) z.ergebnis.meldung += jarvisHinweis;

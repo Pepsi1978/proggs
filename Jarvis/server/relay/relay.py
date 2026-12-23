@@ -104,7 +104,11 @@ AUFTRAG_WERKZEUGE = {"programmier_fortschritt", "helfer_registrieren"}
 AUFTRAG_UNBEKANNT = ("Unbekannte auftrag_id", "Auftrag unbekannt:", "Unbekannter Werkzeugbau")
 # Drucker-Skill: Jedes Teil liegt nur auf dem Geraet, auf dem Frank es angelegt hat. Der CAD Skill am Rechner nutzt aber die
 # Plugin-Adresse des Handys; Teile vom Tablet faende er dort nie. Aufrufe mit drucker_id gehen deshalb an das Geraet, das sie kennt.
-DRUCKER_WERKZEUGE = {"drucker_auftrag_lesen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen"}
+DRUCKER_WERKZEUGE = {"drucker_auftrag_lesen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen",
+                     "drucker_bild_lesen", "drucker_abschicken"}
+# Seiten-Dienst des CAD Skills (Container cad-seiten): Die Helfer auf Franks Rechnern erreichen ihn nur hierueber, mit dem Geheimnis
+# ihrer MCP-Adresse. Die Seiten selbst gehen an Caddy vorbei am Relay direkt dorthin (/cad/...).
+CAD_SEITEN = os.environ.get("CAD_SEITEN", "http://cad-seiten:8090")
 DRUCKER_UNBEKANNT = ("Im Drucker-Skill gibt es kein Teil mit der DRUCKER-ID",)
 
 RCLONE_KONFIG = os.environ.get("JARVIS_RCLONE_KONFIG", "/data/rclone.conf")
@@ -588,6 +592,11 @@ class Relay:
             return self._json({"jsonrpc": "2.0", "id": einzeln["id"], "result": {}})
         if methode == "tools/call" and name in AUFTRAG_WERKZEUGE:
             return await self._auftrag_aufruf(einzeln, rumpf, geraet)
+        if methode == "tools/call" and name == "drucker_auftrag_lesen" and isinstance(parameter.get("arguments"), dict) \
+                and parameter["arguments"].get("alle") is True and not parameter["arguments"].get("drucker_id"):
+            liste = await self._drucker_liste(einzeln, rumpf)
+            if liste is not None:
+                return liste
         if methode == "tools/call" and name in DRUCKER_WERKZEUGE:
             geraet = await self._drucker_geraet(parameter, geraet)
 
@@ -619,6 +628,56 @@ class Relay:
             except ValueError:
                 pass
         return web.Response(text=antwort, content_type="application/json")
+
+    async def cad_seiten(self, request: web.Request) -> web.StreamResponse:
+        """Reicht Aufrufe der CAD-Helfer an den Seiten-Dienst durch, grosse Projekte stueckweise (der Relay hat nur 128 MB)."""
+        geheimnis = request.match_info["geheimnis"]
+        if not self.passt(geheimnis):
+            return web.Response(status=404, text="Not found")
+        weg = request.match_info["weg"]
+        if not re.fullmatch(r"projekt/[A-Za-z0-9]{6,40}(/[a-z]{1,20})?", weg):
+            return web.Response(status=404, text="Not found")
+        kopf = {"X-Jarvis-Adresse": f"http://relay:8080/j/{geheimnis}/mcp", "Content-Type": request.headers.get("Content-Type", "application/octet-stream")}
+        daten = request.content.iter_chunked(65536) if request.method in ("PUT", "POST") else None
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=300, sock_connect=5)) as sitzung:
+                async with sitzung.request(request.method, f"{CAD_SEITEN}/intern/{weg}", params=request.query, data=daten, headers=kopf) as r:
+                    antwort = web.StreamResponse(status=r.status, headers={k: r.headers[k] for k in ("Content-Type", "X-Stand") if k in r.headers})
+                    await antwort.prepare(request)
+                    async for stueck in r.content.iter_chunked(65536):
+                        await antwort.write(stueck)
+                    await antwort.write_eof()
+                    return antwort
+        except (ClientError, asyncio.TimeoutError) as e:
+            log.warning("CAD-Seiten nicht erreichbar: %s", type(e).__name__)
+            return self._json({"fehler": "Der Seiten-Dienst antwortet nicht."}, 502)
+
+    async def _drucker_liste(self, einzeln: dict, rumpf: str):
+        """Alle Teile des Drucker-Skills von Handy und Tablet in einer Liste (Jarvis unter Windows und am Mac). „fehlt“ nennt Geraete ohne
+        Verbindung. None = kein Geraet hat geantwortet, dann gilt der normale Weg mit seiner Fehlermeldung."""
+        alle = list(self.geraete.values())
+        da = [g for g in alle if g.verbunden()]
+        antworten = await asyncio.gather(*(self._frage_handy(rumpf, g) for g in da), return_exceptions=True)
+        teile, fehlt, gefragt = [], [g.name for g in alle if g not in da], False
+        for geraet, antwort in zip(da, antworten):
+            try:
+                ergebnis = json.loads(antwort)["result"]
+                if ergebnis.get("isError"):
+                    raise ValueError
+                daten = ergebnis.get("structuredContent") or json.loads(ergebnis["content"][0]["text"])
+                eigene = [t for t in daten["teile"] if isinstance(t, dict) and t.get("drucker_id")]
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+                fehlt.append(geraet.name)
+                continue
+            gefragt = True
+            for t in eigene:
+                self.drucker_geraet[str(t["drucker_id"])] = geraet.kennung
+                teile.append({**t, "geraet": geraet.name})
+        if not gefragt:
+            return None
+        daten = {"teile": teile, "fehlt": fehlt}
+        return self._json({"jsonrpc": "2.0", "id": einzeln["id"], "result": {
+            "content": [{"type": "text", "text": json.dumps(daten, ensure_ascii=False)}], "structuredContent": daten, "isError": False}})
 
     async def _drucker_geraet(self, parameter: dict, adresse: Geraet) -> Geraet:
         """Das Geraet, auf dem das Teil mit dieser drucker_id liegt. Beim ersten Mal fragt das Relay die Geraete der Reihe nach mit
@@ -3403,6 +3462,7 @@ def app() -> web.Application:
     relay = Relay()
     anwendung = web.Application(client_max_size=MAX_RUMPF, middlewares=[mitschrift])
     anwendung.router.add_get("/geraet/ws", relay.geraet)
+    anwendung.router.add_route("*", "/j/{geheimnis}/cad/{weg:.+}", relay.cad_seiten)
     tagebuch = Tagebuch()
 
     async def tagebuch_waechter(_anwendung):

@@ -1551,6 +1551,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Der eine Sendeweg des Drucker-Skills für Knöpfe, Sprache und Rechner. [neuEinlesen]: alle Fotos, Dateien und bisherigen Angaben gehen als
+     * neuer Auftrag, dessen Form die alte ersetzt. Sonst das erste Abschicken oder eine Ergänzung mit dem, was neu ist. [stand] trägt den Text in
+     * beschreibung. [fertig] bekommt null bei Erfolg, sonst den Grund. Auf dem Hauptfaden aufrufen; läuft weiter, wenn die Ansicht zugeht.
+     */
+    fun druckerSenden(stand: de.frank.jarvis.cad.Entwurf, cli: String = "claude", neuEinlesen: Boolean = false, fertig: (String?) -> Unit = {}) {
+        val app = getApplication<Application>()
+        val id = stand.id
+        val text = stand.beschreibung.trim()
+        fun fotos(namen: List<String>) = namen.map { de.frank.jarvis.cad.CadSpeicher.foto(app, id, it) }.filter { it.isFile }
+        fun dreiD(namen: List<String>) = namen.map { de.frank.jarvis.cad.CadSpeicher.datei(app, id, it) }.filter { it.isFile }
+        val neueFotos = stand.fotos.filter { it !in stand.fotosGesendet }
+        val neueDateien = stand.dateien.filter { it !in stand.fotosGesendet }
+        val vorher = meldung
+        // Vermerkt die Sendung am Teil; im Hintergrund, denn das Abschicken wechselt ins Gespräch.
+        fun vermerken(gespraech: String?, rolle: String, mit: List<String>) {
+            // Leer = der Auftrag steht nur im Eingabefeld: Das Teil gilt dann nicht als abgeschickt.
+            if (gespraech.isNullOrEmpty()) { fertig(meldung?.takeIf { it != vorher } ?: "Der Auftrag ging nicht raus."); return }
+            val jetzt = System.currentTimeMillis()
+            de.frank.jarvis.cad.CadSpeicher.hintergrund.launch {
+                de.frank.jarvis.cad.CadSpeicher.aendern(app, id) { a ->
+                    a.copy(beschreibung = if (a.beschreibung.trim() == text) "" else a.beschreibung,
+                        sendungen = a.sendungen + de.frank.jarvis.cad.Verlaufseintrag(rolle, text.ifEmpty {
+                            if (neuEinlesen) "Alles neu eingelesen (${stand.fotos.size} Foto(s), ${stand.dateien.size} Datei(en))"
+                            else mit.filter { it in stand.dateien }.takeIf { it.isNotEmpty() }?.let { "3D-Datei(en) ohne Text: " + it.joinToString(", ") } ?: "${mit.size} Foto(s) ohne Text" }, jetzt),
+                        fotosGesendet = a.fotosGesendet + mit, gespraech = gespraech, geaendert = jetzt)
+                }
+                de.frank.jarvis.cad.CadAuswertung.geaendert()
+                withContext(Dispatchers.Main) { fertig(null) }
+            }
+        }
+        val neuerAuftrag = { druckerAbschicken(de.frank.jarvis.cad.CadExport.cadSkillAuftrag(stand, text, fotos(stand.fotos).size, dreiD(stand.dateien).map { it.name }, neuEinlesen), fotos(stand.fotos) + dreiD(stand.dateien), cli) }
+        if (neuEinlesen || stand.sendungen.isEmpty() || stand.gespraech.isEmpty()) vermerken(neuerAuftrag(), if (neuEinlesen) "neu" else "auftrag", stand.fotos + stand.dateien)
+        else druckerErgaenzen(stand.gespraech, de.frank.jarvis.cad.CadExport.cadSkillNachtrag(stand, text, fotos(neueFotos).size, dreiD(neueDateien).map { it.name }), fotos(neueFotos) + dreiD(neueDateien), ersatz = neuerAuftrag) { g, nachtrag ->
+            if (g != null && nachtrag) meldung = "Die Ergänzung ist beim CAD Skill."
+            vermerken(g, if (nachtrag) "nachtrag" else "auftrag", if (nachtrag) neueFotos + neueDateien else stand.fotos + stand.dateien)
+        }
+    }
+
+    /** Arbeitet gerade noch eine Sitzung an diesem Teil? Dann warnt „Alles neu einlesen“ vorher. */
+    fun druckerSitzungLaeuft(gespraech: String): Boolean = gespraech.isNotEmpty() && runCatching {
+        Register.alle(getApplication()).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().first().sitzungLaeuft(gespraech)
+    }.getOrDefault(false)
+
     /** Zugang zu den Modellen für Plugins (der Drucker-Skill nutzt fest GPT-6.3 Astra). */
     val kiZugang get() = agent.auth
 

@@ -24,10 +24,17 @@ struct CadBildschirm: View {
     /// Blick der 3D-Ansicht je Entwurf: Neuzeichnen baut alles neu, Drehung, Zoom, Maßanzeige und Auswahl bleiben.
     @State private var blicke = CadBlickVorrat()
 
+    /// Geöffnetes Teil vom Handy (`DruckerHandy`), sonst nil.
+    private var handyId: String? {
+        guard let id = zustand.entwurfId, id.hasPrefix(DruckerHandy.vorsilbe) else { return nil }
+        return String(id.dropFirst(DruckerHandy.vorsilbe.count))
+    }
+
     var body: some View {
         ScrollView {
             Group {
                 if zustand.entwurfId == nil { uebersicht }
+                else if let h = handyId { HandyTeilAnsicht(id: h) { projektFehler = $0 }.id(h) }
                 else if let e = entwurf, e.id == zustand.entwurfId { bearbeiten(e) }
                 else if geladenFuer == zustand.entwurfId { fehlt }
                 else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40) }
@@ -59,7 +66,7 @@ struct CadBildschirm: View {
         .alert("Fotos", isPresented: Binding(get: { fotoHinweis != nil }, set: { if !$0 { fotoHinweis = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(fotoHinweis ?? "") }
-        .alert("Maß-Seite", isPresented: Binding(get: { projektFehler != nil }, set: { if !$0 { projektFehler = nil } })) {
+        .alert("Artefakt", isPresented: Binding(get: { projektFehler != nil }, set: { if !$0 { projektFehler = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(projektFehler ?? "") }
     }
@@ -83,6 +90,7 @@ struct CadBildschirm: View {
         // Erst ausstehende eigene Speicherungen abwarten: Sonst käme ein älterer Stand von der Platte zurück.
         await CadSpeicher.einreihen {}
         let id = zustand.entwurfId
+        if handyId != nil { entwurf = nil; return }
         if let id {
             let neu = await Task.detached { CadSpeicher.laden(id) }.value
             if entwurf?.id != id { gewaehlt = nil; auswahl = nil; nachricht = "" }
@@ -133,11 +141,13 @@ struct CadBildschirm: View {
 
     private var uebersicht: some View {
         VStack(alignment: .leading, spacing: 12) {
-            kopf("Drucker-Skill", "Fotos oder Idee → bemaßte Zeichnung, 3D-Modell, STEP, 3MF/STL", zurueck: nil)
+            kopf("Drucker-Skill", "Alle Teile vom Handy und Tablet, dazu eigene Entwürfe am Mac", zurueck: nil)
+            HandyTeileListe { projektFehler = $0 }
+            Text("Am Mac entwerfen").font(.jarvis(18, .bold))
             Text("Fotografiere ein einfaches Teil (Kappe, Abstandshalter, Hülse, Lochplatte) aus mehreren Richtungen oder beschreibe eine Objektidee. GPT-6.3 Astra schlägt Form und Messstellen vor; " +
                  "du misst oder legst die Buchstaben-Maße in mm fest. Deine Werte sind verbindlich, Schätzungen und Vorschläge bleiben gekennzeichnet. Im Gespräch: „Mach mit dem Drucker-Skill …“, „A ist 42 Millimeter“.")
                 .font(.jarvis(14)).foregroundStyle(Farbe.text2).fixedSize(horizontal: false, vertical: true)
-            KapselKnopf(symbol: "plus", titel: "Neues Teil", hervorgehoben: true) {
+            KapselKnopf(symbol: "plus", titel: "Neues Teil") {
                 Task { let e = await Task.detached { CadSpeicher.neu() }.value; CadSkillStart.zeigen(e.id) }
             }
             ForEach(liste, id: \.id) { e in
@@ -163,13 +173,16 @@ struct CadBildschirm: View {
                 }
                 .buttonStyle(.plain)
             }
-            if !projekte.isEmpty {
-                Text("Vom CAD Skill auf diesem Rechner").font(.jarvis(18, .bold))
+            // Projekte, die schon oben bei den Teilen vom Handy stehen, nicht doppelt zeigen.
+            let oben = Set(DruckerHandy.shared.teile.map(\.id))
+            let eigene = projekte.filter { !oben.contains($0.druckerId) }
+            if !eigene.isEmpty {
+                Text("Nur auf diesem Rechner").font(.jarvis(18, .bold))
                 Text("Klick öffnet die Maß-Seite im Browser: Modell ansehen, Maße eintragen, an PrusaSlicer senden. Sie gleicht sich mit dem Drucker-Skill im Handy ab.")
                     .font(.jarvis(13)).foregroundStyle(Farbe.text2).fixedSize(horizontal: false, vertical: true)
-                ForEach(alleProjekte ? projekte : Array(projekte.prefix(12))) { projektZeile($0) }
-                if !alleProjekte && projekte.count > 12 {
-                    KapselKnopf(symbol: "chevron.down", titel: "Alle \(projekte.count) zeigen") { alleProjekte = true }
+                ForEach(alleProjekte ? eigene : Array(eigene.prefix(12))) { projektZeile($0) }
+                if !alleProjekte && eigene.count > 12 {
+                    KapselKnopf(symbol: "chevron.down", titel: "Alle \(eigene.count) zeigen") { alleProjekte = true }
                 }
             }
         }

@@ -46,17 +46,20 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge oder Schätzungen ausdrücklich übernehmen will („C passt so“, „die Schätzungen stimmen alle“). aktion stand: Maßtabelle, Druckzeit, Fragen, Prüfung. " +
                 "aktion in_prusaslicer_oeffnen: öffnet das Teil vom CAD Skill am Rechner in PrusaSlicer, druckt nichts („Öffne den Halter am PC in PrusaSlicer“, „schick das Teil an den Slicer“). " +
+                "aktion ergaenzung: text als Ergänzung an den CAD Skill schicken („Sag dem CAD Skill, der Halter soll zwei Zentimeter breiter werden“). " +
+                "aktion neu_einlesen: alle Fotos und Beschreibungen des Teils noch einmal schicken, die neue Form ersetzt die alte („Lies den Kammaufsatz komplett neu ein“), optional mit text; beides nur auf Franks ausdrücklichen Wunsch. " +
+                "aktion artefakt_oeffnen: öffnet das Artefakt, also die Maß-Seite des CAD Skills zu diesem Teil („Öffne das Artefakt vom Elefanten“). " +
                 "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D), mit ansicht gleich aus dieser Richtung („Zeig mir den Halter von hinten“, „und jetzt von unten“), mit buchstabe nur dieses eine Maß am Modell („Zeig mir nur Maß F“; alle = wieder alle Maße), " +
                 "heranholen=true holt es groß ins Bild, vollbild=true oder false schaltet das Vollbild. Ohne entwurf gilt der aktuelle Entwurf.",
             schema = schema(
-                "aktion" to text("starten, mass, antwort, vorschlag_uebernehmen, in_prusaslicer_oeffnen, stand oder oeffnen.", listOf("starten", "mass", "antwort", "vorschlag_uebernehmen", "in_prusaslicer_oeffnen", "stand", "oeffnen")),
+                "aktion" to text("starten, mass, antwort, vorschlag_uebernehmen, in_prusaslicer_oeffnen, ergaenzung, neu_einlesen, artefakt_oeffnen, stand oder oeffnen.", listOf("starten", "mass", "antwort", "vorschlag_uebernehmen", "in_prusaslicer_oeffnen", "ergaenzung", "neu_einlesen", "artefakt_oeffnen", "stand", "oeffnen")),
                 "fotos" to schalter("Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen."),
                 "idee" to text("Bei starten ohne Fotos: Franks Beschreibung des Objekts, möglichst wörtlich."),
                 "name" to text("Optional: kurzer Name des Teils."),
                 "buchstabe" to text("Bei mass: der Maßbuchstabe, etwa A. Bei oeffnen: nur dieses Maß am Modell zeigen, oder alle."),
                 "wert" to JSONObject().put("type", "number").put("description", "Bei mass: der Zahlenwert."),
                 "einheit" to text("Bei mass: mm (Standard), cm, m oder zoll.", listOf("mm", "cm", "m", "zoll")),
-                "text" to text("Bei antwort: Franks Antwort oder Wunsch, möglichst wörtlich."),
+                "text" to text("Bei antwort, ergaenzung und neu_einlesen: Franks Antwort oder Wunsch, möglichst wörtlich."),
                 "buchstaben" to textListe("Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]."),
                 "ansicht" to text("Optional bei oeffnen: feste Ansicht des 3D-Modells.", de.frank.jarvis.cad.Raum3D.ANSICHTEN.map { it.first }),
                 "heranholen" to schalter("Bei oeffnen mit buchstabe: true = das Maß groß ins Bild holen."),
@@ -79,6 +82,11 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
                 if (t.isEmpty()) Ergebnis("Bitte den Text für den Konstrukteur angeben.", fehler = true) else auswerten(e, t)
             }
             "vorschlag_uebernehmen" -> mitEntwurf(a) { vorschlaege(it, a) }
+            "artefakt_oeffnen" -> mitEntwurf(a) { e ->
+                if (e.artefakt.isEmpty()) Ergebnis("Zu „${e.name}“ liegt noch kein Artefakt auf dem Server.", fehler = true)
+                else withContext(Dispatchers.Main) { if (de.frank.jarvis.ui.ArtefaktSeite.oeffnen(context, e.artefakt)) Ergebnis("Das Artefakt von „${e.name}“ ist geöffnet.", keineAenderung = true) else Ergebnis("Das Artefakt ließ sich nicht öffnen.", fehler = true) }
+            }
+            "ergaenzung", "neu_einlesen" -> mitEntwurf(a) { DruckerFaehigkeit.abschicken(context, it, a.optString("text"), neu = a.optString("aktion") == "neu_einlesen") }
             "in_prusaslicer_oeffnen" -> mitEntwurf(a) { e ->
                 if (e.modell == null || e.bauplan != null) return@mitEntwurf Ergebnis("Zu „${e.name}“ gibt es noch kein Modell vom CAD Skill, das PrusaSlicer öffnen könnte.", fehler = true)
                 CadSpeicher.inPrusaSlicerOeffnen(context, e.id)
@@ -149,7 +157,7 @@ class CadSkillFaehigkeit(private val context: Context) : Faehigkeit {
     private suspend fun auswerten(e: Entwurf, nachricht: String): Ergebnis {
         // Ein Teil mit Modell vom CAD Skill bearbeitet nur dieser weiter: Astra würde Modell und Maße durch einen eigenen Bauplan ersetzen.
         if (e.modell != null && e.bauplan == null) return Ergebnis("„${e.name}“ bearbeitet der CAD Skill im CLI. Änderungen gehen dorthin: " +
-            "Frank spricht sie im Drucker-Skill unter Beschreibung ein und schickt sie als Ergänzung ab. Hier ist nichts geändert.", fehler = true, keineAenderung = true)
+            "Nimm aktion ergaenzung mit Franks Text. Hier ist nichts geändert.", fehler = true, keineAenderung = true)
         if (e.fotos.isEmpty() && e.idee.isBlank() && nachricht.isBlank()) return Ergebnis("Der Entwurf hat weder Fotos noch eine Beschreibung.", fehler = true)
         val lauf = withContext(Dispatchers.Main) { CadAuswertung.starten(context, auth, e.id, nachricht) }
         val erg = withTimeoutOrNull(100_000) { lauf.await() }

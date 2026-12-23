@@ -35,7 +35,8 @@ actor McpKlient {
                                                   "jarvis_windows_power_starten", "jarvis_windows_power_sprechen", "jarvis_windows_power_lesen",
                                                   "jarvis_windows_strix_starten", "jarvis_windows_strix_sprechen", "jarvis_windows_strix_lesen",
                                                   // Rückweg des Drucker-Skills: nur für den CAD Skill im CLI und seine Seite, nie im eigenen Gespräch (Handy 1.8.1093).
-                                                  "drucker_auftrag_lesen", "drucker_teil_anlegen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen"]
+                                                  "drucker_auftrag_lesen", "drucker_teil_anlegen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen",
+                                                  "drucker_bild_lesen", "drucker_abschicken"]
     static let privateWerkzeuge: Set<String> = ["kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
                                                 "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_lesen", "langzeitgedaechtnis_speichern", "langzeitgedaechtnis_aendern", "langzeitgedaechtnis_einordnen", "langzeitgedaechtnis_eintraege", "langzeitgedaechtnis_zahlen", "langzeitgedaechtnis_fragen", "langzeitgedaechtnis_verlauf",
                                                 "stacks_lesen", "stack_speichern", "stack_mittel_setzen", "stack_protokoll_lesen", "stack_wirkung", "stack_einnahme_setzen",

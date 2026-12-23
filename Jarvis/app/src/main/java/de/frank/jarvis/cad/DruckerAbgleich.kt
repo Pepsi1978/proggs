@@ -92,7 +92,8 @@ object DruckerAbgleich {
                 alt.abgeleitet && !geloest -> alt.copy(wert = wert, zeit = maxOf(alt.zeit, zeit ?: 0), geloest = geloest)
                 wert == alt.wert -> alt.copy(geloest = geloest)
                 zeit == null -> if (alt.zeit == 0L) alt.copy(wert = wert, zeit = jetzt, festgelegt = false, geloest = geloest) else alt.copy(geloest = geloest)
-                zeit >= alt.zeit -> alt.copy(wert = wert, zeit = zeit, festgelegt = false, geloest = geloest)
+                // „passt“ auf der Seite: übernommen, nicht gemessen.
+                zeit >= alt.zeit -> alt.copy(wert = wert, zeit = zeit, festgelegt = wert != null && o.wahr("festgelegt") == true, geloest = geloest)
                 else -> alt.copy(geloest = geloest)
             }
             if (neu != alt) { geaendert += b; masse = masse.map { if (it.buchstabe == b) neu else it } }
@@ -108,6 +109,20 @@ object DruckerAbgleich {
         update(e.masse.joinToString("|") { m -> listOf(m.buchstabe, m.name, m.messhinweis, m.einheit, m.wert, m.schaetzung, m.zeit, m.abgeleitet, m.geloest, m.festgelegt, m.grund, m.min, m.max, m.gruppe).joinToString(";") }.toByteArray())
         update("|${e.oeffnen?.gewuenscht ?: 0}".toByteArray())
     }.value
+
+    /** Der Stand eines Teils in einem Satz, gleich in der Übersicht am Handy und am Rechner. */
+    fun standText(e: Entwurf, pr: Pruefung = pruefen(e)): String {
+        val offen = e.masse.filter { it.wert == null && !it.berechnet }.map { it.buchstabe }
+        return when {
+            e.bauplan != null && pr.widersprueche.isNotEmpty() -> "Widerspruch in den Maßen"
+            e.bauplan != null && pr.exportbereit -> "Alle Maße gemessen · ${e.versionen.size} Version(en)"
+            e.bauplan != null -> "Noch zu messen: " + pr.ungemessen.joinToString(", ")
+            e.modell != null && offen.isEmpty() -> "3D-Modell da · alle Maße eingetragen"
+            e.modell != null -> "3D-Modell da · noch zu messen: " + offen.joinToString(", ")
+            e.sendungen.isNotEmpty() -> "Abgeschickt · wartet auf das Modell vom CAD Skill"
+            else -> "${e.fotos.size} Foto(s), noch nicht abgeschickt"
+        }
+    }
 
     /** Die ganze Maßliste mit Stand, wie sie beide Seiten lesen. */
     fun masseJson(e: Entwurf): JSONObject = JSONObject()

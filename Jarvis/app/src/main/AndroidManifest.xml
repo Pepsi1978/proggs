@@ -170,6 +170,14 @@
         </activity>
 
         <!-- Server-Konsole im Tunnel (OpenLauncherServer/web). Falten/Drehen ohne Neuaufbau, damit das Terminal bleibt. -->
+        <!-- Artefakt eines Druckteils: die Maß-Seite des CAD Skills von Franks Server (ui/ArtefaktSeite.kt). Falten/Drehen ohne Neuladen. -->
+        <activity
+            android:name=".ui.ArtefaktSeite"
+            android:exported="false"
+            android:label="Artefakt"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode" />
+
         <activity
             android:name=".fernsteuerung.ServerKonsoleActivity"
             android:exported="false"

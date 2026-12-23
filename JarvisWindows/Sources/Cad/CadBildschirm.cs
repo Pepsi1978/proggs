@@ -29,6 +29,7 @@ public sealed class CadBildschirm : Decorator
             weg = false;
             CadAnsicht.Gewechselt += Neu;
             CadAuswertung.Stand += VonAussen;
+            DruckerHandy.Geaendert += HandyNeu;
             StartFotosUebernehmen();
             Neu();
         };
@@ -38,6 +39,7 @@ public sealed class CadBildschirm : Decorator
             VollbildSchliessen();
             CadAnsicht.Gewechselt -= Neu;
             CadAuswertung.Stand -= VonAussen;
+            DruckerHandy.Geaendert -= HandyNeu;
         };
         AllowDrop = true;
         Drop += Abgelegt;
@@ -74,7 +76,7 @@ public sealed class CadBildschirm : Decorator
         {
             await CadSpeicher.Einreihen(() => { });
             if (weg) return;
-            if (CadAnsicht.EntwurfId is { } id) entwurf = await Task.Run(() => CadSpeicher.Laden(id));
+            if (HandyId == null && CadAnsicht.EntwurfId is { } id) entwurf = await Task.Run(() => CadSpeicher.Laden(id));
             Zeichnen();
         });
     }
@@ -89,7 +91,11 @@ public sealed class CadBildschirm : Decorator
         auswahl = null;
         nachricht = "";
         VollbildSchliessen();
-        entwurf = CadAnsicht.EntwurfId is { } id ? CadSpeicher.Laden(id) : null;
+        ergaenzung = "";
+        sendeMeldung = null;
+        if (HandyId is { } h) Starte(() => DruckerHandy.EinzelheitenLaden(h));
+        else if (CadAnsicht.EntwurfId == null) Starte(() => DruckerHandy.Laden());
+        entwurf = HandyId == null && CadAnsicht.EntwurfId is { } id ? CadSpeicher.Laden(id) : null;
         // Was Frank gerade ansieht, ist der aktuelle Entwurf für das Gespräch („A ist 42 Millimeter“).
         if (entwurf != null) CadSitzung.SetzeAktuell(entwurf.Id);
         Zeichnen();
@@ -105,7 +111,7 @@ public sealed class CadBildschirm : Decorator
         if (weg) return;
         var scroller = Child as Scroller;
         var offset = scroller?.Sv.VerticalOffset ?? 0;
-        var inhalt = CadAnsicht.EntwurfId == null ? Uebersicht() : entwurf == null ? Fehlt() : Bearbeiten(entwurf);
+        var inhalt = CadAnsicht.EntwurfId == null ? Uebersicht() : HandyId is { } h ? HandyAnsicht(h) : entwurf == null ? Fehlt() : Bearbeiten(entwurf);
         var neu = new Scroller(new Border { Child = inhalt, MaxWidth = 1000, Padding = new Thickness(36, 24, 36, 60), HorizontalAlignment = HorizontalAlignment.Stretch }, indikator: true);
         Child = neu;
         // Dieselbe Ansicht neu gezeichnet (auch die Übersicht, etwa „wird geöffnet …“ an einem Projekt weiter unten): Die Stelle bleibt.
@@ -129,10 +135,15 @@ public sealed class CadBildschirm : Decorator
     private UIElement Uebersicht()
     {
         var v = V(12,
-            Kopf("Drucker-Skill", "Fotos oder Idee → bemaßte Zeichnung, 3D-Modell, STEP, 3MF/STL", null),
+            Kopf("Drucker-Skill", "Alle Teile vom Handy und Tablet, dazu eigene Entwürfe am Rechner", null));
+        HandyListe(v);
+        foreach (var x in new UIElement[]
+        {
+            Tx("Am Rechner entwerfen", 18, FontWeights.Bold, Farbe.Text),
             Tx("Fotografiere ein einfaches Teil (Kappe, Abstandshalter, Hülse, Lochplatte) aus mehreren Richtungen oder beschreibe eine Objektidee. GPT-6.3 Astra schlägt Form und Messstellen vor; " +
                "du misst oder legst die Buchstaben-Maße in mm fest. Deine Werte sind verbindlich, Schätzungen und Vorschläge bleiben gekennzeichnet. Im Gespräch: „Mach mit dem Drucker-Skill …“, „A ist 42 Millimeter“.", 14, null, Farbe.Text2),
-            new KapselKnopf("plus", "Neues Teil", () => Starte(async () => { var e = await Task.Run(CadSpeicher.Neu); CadAnsicht.Zeigen(e.Id); }), hervorgehoben: true));
+            new KapselKnopf("plus", "Neues Teil", () => Starte(async () => { var e = await Task.Run(CadSpeicher.Neu); CadAnsicht.Zeigen(e.Id); })),
+        }) v.Children.Add(x);
         foreach (var e in CadSpeicher.Alle())
         {
             var pr = CadGeometrie.Pruefen(e);
@@ -146,16 +157,116 @@ public sealed class CadBildschirm : Decorator
             var id = e.Id;
             v.Children.Add(new GlasKarte(zeile, 18, 12).Klick(() => CadAnsicht.Zeigen(id)));
         }
-        var projekte = CadProjekte.Alle();
+        // Projekte, die schon oben bei den Teilen vom Handy stehen, nicht doppelt zeigen.
+        var oben = DruckerHandy.Teile.Select(t => t.Id).ToHashSet();
+        var projekte = CadProjekte.Alle().Where(p => !oben.Contains(p.DruckerId)).ToList();
         if (projekte.Count > 0)
         {
-            v.Children.Add(Tx("Vom CAD Skill auf diesem Rechner", 18, FontWeights.Bold, Farbe.Text));
+            v.Children.Add(Tx("Nur auf diesem Rechner", 18, FontWeights.Bold, Farbe.Text));
             v.Children.Add(Tx("Klick öffnet die Maß-Seite im Browser: Modell ansehen, Maße eintragen, an PrusaSlicer senden. Sie gleicht sich mit dem Drucker-Skill im Handy ab.", 13, null, Farbe.Text2));
             foreach (var p in projekte.Take(alleProjekte ? int.MaxValue : 12)) v.Children.Add(ProjektZeile(p));
             if (!alleProjekte && projekte.Count > 12) v.Children.Add(new KapselKnopf("chevron.down", $"Alle {projekte.Count} zeigen", () => { alleProjekte = true; Zeichnen(); }));
         }
         return v;
     }
+
+    // ---- Teile vom Handy und Tablet
+
+    private static string? HandyId => CadAnsicht.EntwurfId is { } id && id.StartsWith(DruckerHandy.Vorsilbe, StringComparison.Ordinal) ? id[DruckerHandy.Vorsilbe.Length..] : null;
+    private string ergaenzung = "";
+    private (bool Ok, string Text)? sendeMeldung;
+    private bool sendet;
+
+    /// <summary>Neues vom Handy (Liste, Bild, Einzelheiten): neu zeichnen, aber nie, während Frank gerade tippt.</summary>
+    private void HandyNeu()
+    {
+        if (weg || (CadAnsicht.EntwurfId != null && HandyId == null)) return;
+        if (Keyboard.FocusedElement is TextBox t && IsAncestorOf(t)) { t.LostKeyboardFocus -= NachTippen; t.LostKeyboardFocus += NachTippen; return; }
+        Zeichnen();
+    }
+    private void NachTippen(object s, KeyboardFocusChangedEventArgs e) { ((TextBox)s).LostKeyboardFocus -= NachTippen; Spaeter(() => { if (!weg) Zeichnen(); }, System.Windows.Threading.DispatcherPriority.Background); }
+
+    private void HandyListe(System.Windows.Controls.Panel v)
+    {
+        v.Children.Add(H(8, Tx("Vom Handy und Tablet", 18, FontWeights.Bold, Farbe.Text), DruckerHandy.Laedt ? new Spinner(16) : null, Spacer(),
+            new RundKnopf("arrow.clockwise", () => Starte(() => DruckerHandy.Laden(erzwingen: true)), hilfe: "Neu vom Handy laden", groesse: 28)));
+        if (DruckerHandy.Meldung.Length > 0) v.Children.Add(Tx(DruckerHandy.Meldung, 13, null, Orange));
+        if (DruckerHandy.Teile.Count == 0) v.Children.Add(Tx(DruckerHandy.Laedt ? "Teile werden geladen …" : "Noch keine Teile im Drucker-Skill am Handy.", 13, null, Farbe.Text2));
+        foreach (var t in DruckerHandy.Teile)
+        {
+            var id = t.Id;
+            var zeile = H(12, FotoKachel(DruckerHandy.Bild(id, t.Bild), 72),
+                V(2, Tx(t.Name, 17, FontWeights.SemiBold, Farbe.Text), Tx(t.Stand, 13, null, Farbe.Text2),
+                    Tx(Zeit(t.Geaendert) + (t.Geraet.Length > 0 ? " · " + t.Geraet : ""), 12, null, Farbe.Text3)).Fuell(),
+                t.Modell ? ArtefaktKnopf(id) : null);
+            v.Children.Add(new GlasKarte(zeile, 18, 12).Klick(() => CadAnsicht.Zeigen(DruckerHandy.Vorsilbe + id)));
+        }
+    }
+
+    private FrameworkElement ArtefaktKnopf(string id) => startet == id ? H(8, new Spinner(16), Tx("Artefakt wird geöffnet …", 13, null, Farbe.Haupt))
+        : new KapselKnopf("arrow.up.forward.app", "Artefakt öffnen", () => ArtefaktStarten(id), hervorgehoben: true);
+
+    private void ArtefaktStarten(string id) => Starte(async () =>
+    {
+        if (startet != null) return;
+        startet = id;
+        Zeichnen();
+        string? grund;
+        try { grund = await Task.Run(() => DruckerHandy.ArtefaktOeffnen(id)); }
+        finally { startet = null; if (!weg) Zeichnen(); }
+        if (grund != null && !weg) Dialog.Zeige("Artefakt", grund, new DialogKnopf("OK"));
+    });
+
+    /// <summary>Ein Teil vom Handy: Artefakt öffnen, Fotos und Beschreibungen ansehen, Ergänzung oder alles noch einmal an den CAD Skill schicken.</summary>
+    private UIElement HandyAnsicht(string id)
+    {
+        if (DruckerHandy.Teil(id) is not { } t) return Fehlt();
+        var d = DruckerHandy.Einzelheiten(id);
+        var v = V(14, Kopf(t.Name, t.Stand, CadAnsicht.Uebersicht));
+        var foto = FotoKachel(DruckerHandy.Bild(id, t.Bild), 150);
+        v.Children.Add(Abschnitt("Artefakt", H(16, foto, V(10,
+            t.Modell ? H(0, ArtefaktKnopf(id), Spacer()) : null,
+            Tx(t.Modell ? "Dieselbe Seite wie bisher: Modell drehen, Maße eintragen, an PrusaSlicer senden. Sie liegt auf deinem Server und geht auch Tage später auf jedem Rechner, am Handy und am Tablet auf, immer mit der neuesten Form."
+                : t.Abgeschickt ? "Der CAD Skill hat das Teil noch nicht zurückgeschickt. Danach lässt sich hier das Artefakt öffnen." : "Noch nicht abgeschickt. Danach lässt sich hier das Artefakt öffnen.", 13, null, Farbe.Text2),
+            t.Modell && t.Artefakt.Length == 0 ? Tx("Noch nicht auf dem Server: Öffne einmal den Drucker-Skill in Jarvis auf dem Rechner, auf dem das Teil entstanden ist.", 13, null, Orange) : null).Fuell())));
+        if (d?.Objekte("druck") is { Count: > 0 } druck)
+            v.Children.Add(Abschnitt("Druck", druck.Select(x => (UIElement?)H(8, new Border { Width = 130, Child = Tx(x.Text("name") ?? "", 14, null, Farbe.Text2) }, Tx(x.Text("wert") ?? "", 14, FontWeights.SemiBold, Farbe.Text))).ToArray()));
+        if (d?.Texte("foto_namen") is { Count: > 0 } namen)
+        {
+            var fotos = H(8);
+            foreach (var n in namen) fotos.Children.Add(FotoKachel(DruckerHandy.Bild(id, n, n), 110));
+            v.Children.Add(Abschnitt($"Fotos ({namen.Count})", new Scroller(fotos, waagerecht: true)));
+        }
+        if (d?.Objekte("beschreibungen") is { Count: > 0 } texte)
+            v.Children.Add(Abschnitt("Beschreibung", texte.Select(x => (UIElement?)Tx((x.Text("zeit") is { } z ? z + ": " : "Noch nicht abgeschickt: ") + (x.Text("text") ?? ""), 14, null, Farbe.Text)).ToArray()));
+
+        var feld = new TextFeld("Was soll anders werden? Die Ergänzung wird mit eingearbeitet …", 14, mehrzeilig: true, text: ergaenzung, schreiben: s => ergaenzung = s);
+        feld.Box.MinLines = 3;
+        v.Children.Add(Abschnitt(t.Abgeschickt ? "Ergänzung" : "Abschicken", Box(feld, Farbe.Glas(0.06), 14, 14, 10),
+            sendet ? H(8, new Spinner(16), Tx("Wird über das Handy abgeschickt …", 13, null, Farbe.Text2))
+                : H(8, new KapselKnopf("arrow.up", t.Abgeschickt ? "Ergänzung an den CAD Skill abschicken" : "An den CAD Skill abschicken", () => HandyAbschicken(id, false), hervorgehoben: true),
+                    t.Abgeschickt ? new KapselKnopf("arrow.clockwise", "Alles neu einlesen und abschicken", () => Dialog.Zeige("Alles neu einlesen?",
+                        $"Alle {t.Fotos} Fotos und alle Beschreibungen von „{t.Name}“ gehen noch einmal an den CAD Skill. Er konstruiert das Teil von Grund auf neu; die neue Form ersetzt die alte. Deine gemessenen Maße gelten weiter.",
+                        new DialogKnopf("Neu einlesen", () => HandyAbschicken(id, true)), new DialogKnopf("Abbrechen", Abbruch: true))) : null, Spacer()),
+            sendeMeldung is { } m ? Tx(m.Text, 13, null, m.Ok ? Farbe.Gruen : Farbe.Rot) : null,
+            Tx("Die geänderte Form ersetzt danach die bisherige, hier und am Handy. Neue Fotos machst du am Handy im selben Teil.", 12, null, Farbe.Text3)));
+        return v;
+    }
+
+    private void HandyAbschicken(string id, bool neu) => Starte(async () =>
+    {
+        if (sendet) return;
+        var text = ergaenzung;
+        sendet = true; sendeMeldung = null;
+        Zeichnen();
+        (bool Ok, string Text) e;
+        try { e = await DruckerHandy.Abschicken(id, text, neu); }
+        finally { sendet = false; }
+        if (HandyId != id) return;
+        sendeMeldung = e;
+        if (e.Ok && ergaenzung == text) ergaenzung = "";
+        if (!weg) Zeichnen();
+    });
 
     private bool alleProjekte;
     /// <summary>Projekt, dessen Maß-Seite gerade startet (der erste Abgleich mit dem Handy kann einige Sekunden dauern).</summary>

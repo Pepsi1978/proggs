@@ -467,6 +467,12 @@ scp -i ~/SK/second-brain/id_ed25519 server/relay/relay.py server/relay/Dockerfil
 ssh -i ~/SK/second-brain/id_ed25519 root@168.231.83.205 "cd /opt/jarvis && docker compose up -d --build"
 ```
 
+**Maß-Seiten des CAD Skills („Artefakte“, Dienst `cad-seiten`):** Jedes Druckteil liegt auf dem Server unter `https://<Server>/cad/<DRUCKER-ID>/<Zugriff>/`, dieselbe Seite wie am Rechner. Die Helfer der Rechner schicken Projekte über `/j/<Geheimnis>/cad/…` (Relay reicht durch), Daten im Volume `jarvis_cad_data`. Nach jeder Änderung an `cad-skill/seite`, `cad-skill/scripts/lib` oder `cad-skill/server` neu ausrollen (Git Bash, im Ordner `skills/cad-skill`):
+
+```bash
+tar cz package.json seite scripts server | ssh -i ~/SK/second-brain/id_ed25519 root@168.231.83.205 "rm -rf /opt/jarvis/cad-skill && mkdir /opt/jarvis/cad-skill && tar xz -C /opt/jarvis/cad-skill && cd /opt/jarvis && docker compose up -d --build cad-seiten"
+```
+
 Nur das Relay: `docker compose up -d --build relay` (der Dienst heißt `relay`, erst der Container `jarvis-relay`). Vorher den Hash der Datei auf dem Server mit den letzten Commits vergleichen: Parallele Sitzungen rollen auch aus.
 
 Handy-Wege (`/geraet/…`) von außen testen: Sie verlangen `JARVIS_HANDY_TOKEN`, der nur auf dem Server in `/opt/jarvis/.env` steht (per ssh in eine Variable lesen, nie ausgeben); `JARVIS_GERAET_TOKEN` aus `~/SK/Jarvis/server.env` bekommt dort „Not found“. `relay.py` lokal importieren braucht `aiohttp` (venv im Scratchpad) und `JARVIS_GERAET_TOKEN=x`.

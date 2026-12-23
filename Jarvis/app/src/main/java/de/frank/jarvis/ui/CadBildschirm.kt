@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.AlertDialog
@@ -128,19 +129,11 @@ private fun CadUebersicht(ctx: android.content.Context) {
             liste.forEach { e ->
                 val pr = remember(e) { pruefen(e) }
                 Row(Modifier.fillMaxWidth().glas(f, 18.dp).antippen { CadAnsicht.entwurfId = e.id }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FotoKachel(CadSpeicher.foto(ctx, e.id, e.fotos.firstOrNull() ?: "-"), 64.dp)
+                    TeilKachel(ctx, e, 72.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(e.name, color = f.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         val offen = e.masse.filter { it.wert == null && !it.berechnet }.map { it.buchstabe }
-                        val stand = when {
-                            e.bauplan != null && pr.widersprueche.isNotEmpty() -> "Widerspruch in den Maßen"
-                            e.bauplan != null && pr.exportbereit -> "Alle Maße gemessen · ${e.versionen.size} Version(en)"
-                            e.bauplan != null -> "Noch zu messen: " + pr.ungemessen.joinToString(", ")
-                            e.modell != null && offen.isEmpty() -> "3D-Modell da · alle Maße eingetragen"
-                            e.modell != null -> "3D-Modell da · noch zu messen: " + offen.joinToString(", ")
-                            e.sendungen.isNotEmpty() -> "Abgeschickt · wartet auf das Modell vom CAD Skill"
-                            else -> "${e.fotos.size} Foto(s), noch nicht abgeschickt"
-                        }
+                        val stand = DruckerAbgleich.standText(e, pr)
                         Text(stand, color = if (pr.exportbereit || (e.bauplan == null && e.modell != null && offen.isEmpty())) f.erfolg else f.textLeise, fontSize = 13.sp)
                         Text(SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(e.geaendert)), color = f.textSchwach, fontSize = 12.sp)
                     }
@@ -149,6 +142,21 @@ private fun CadUebersicht(ctx: android.content.Context) {
             }
             Spacer(Modifier.height(40.dp))
         }
+    }
+}
+
+/** Bild eines Teils in der Übersicht: das erste Foto, ohne Fotos das 3D-Modell aus einem guten Blickwinkel. */
+@Composable
+private fun TeilKachel(ctx: android.content.Context, e: Entwurf, groesse: androidx.compose.ui.unit.Dp) {
+    val foto = e.fotos.firstOrNull()?.let { CadSpeicher.foto(ctx, e.id, it) }
+    if (foto != null) { FotoKachel(foto, groesse); return }
+    val f = LocalFarben.current
+    val bild by produceState<android.graphics.Bitmap?>(null, e.id, e.modell?.datei, e.dateien) {
+        value = withContext(Dispatchers.IO) { TeilBild.datei(ctx, e)?.let { BitmapFactory.decodeFile(it.path) } }
+    }
+    Box(Modifier.size(groesse).clip(RoundedCornerShape(12.dp)).background(f.flaeche), contentAlignment = Alignment.Center) {
+        bild?.let { Image(it.asImageBitmap(), "3D-Modell von ${e.name}", Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit) }
+            ?: Icon(Icons.Rounded.ViewInAr, null, tint = f.textSchwach)
     }
 }
 
@@ -237,6 +245,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
     LaunchedEffect(auswahl) { if (auswahl != null) blick.masseAn = true }
     LaunchedEffect(CadAnsicht.vollbild) { CadAnsicht.vollbild?.let { blick.vollbild = it && (geo != null || (entwurf.modell != null && entwurf.bauplan == null)); CadAnsicht.vollbild = null } }
     var loeschenFragen by remember { mutableStateOf(false) }
+    var neuFragen by remember { mutableStateOf(false) }
     var nachricht by remember { mutableStateOf("") }
     var astraOffen by rememberSaveable(id) { mutableStateOf(false) }
     /** Auswahl in der Maßliste eines Modells vom CAD Skill: leer = von selbst (bei vielen Maßen zuerst die zu messenden). */
@@ -284,6 +293,9 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     Text("Stand " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(druckModell.zeit)) + ". Ein Finger dreht frei, zwei Finger zoomen und verschieben. " +
                         "Die Buchstaben A, B, C … an den Linien sind die Maße unten. Nach geänderten Maßen rechnet der CAD Skill das Modell neu und schickt es wieder.",
                         color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    // Dieselbe Seite wie am Rechner (Maße, Ansichten, Schnitt, „An PrusaSlicer senden“); sie liegt auf Franks Server.
+                    if (entwurf.artefakt.isNotEmpty()) Knopf("Artefakt öffnen", Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Rounded.ViewInAr) { ArtefaktSeite.oeffnen(ctx, entwurf.artefakt) }
+                    else Text("Das Artefakt lässt sich hier öffnen, sobald der CAD Skill es auf den Server gelegt hat.", color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                     if (modellDatei != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Knopf("Öffnen", Modifier.weight(1f), icon = Icons.Rounded.ViewInAr, haupt = false) {
                             val i = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(CadExport.uri(ctx, modellDatei), CadExport.mime(modellDatei))
@@ -461,7 +473,7 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     if (entwurf.sendungen.isNotEmpty()) {
                         Text("Schon abgeschickt:", color = f.textLeise, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                         entwurf.sendungen.forEach { s ->
-                            Text(SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(Date(s.zeit)) + (if (s.rolle == "nachtrag") " (Ergänzung): " else if (s.rolle == "rechner") " (am Rechner): " else ": ") + s.text,
+                            Text(SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(Date(s.zeit)) + (if (s.rolle == "nachtrag") " (Ergänzung): " else if (s.rolle == "neu") " (neu eingelesen): " else if (s.rolle == "rechner") " (am Rechner): " else ": ") + s.text,
                                 color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
@@ -480,47 +492,21 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
                     }
                     Knopf(if (erstmals) "An den CAD Skill abschicken" else "Ergänzung an den CAD Skill abschicken", Modifier.fillMaxWidth().padding(top = 8.dp),
                         icon = Icons.AutoMirrored.Rounded.Send, unterdruecken = { leer || sendet || vm.nimmtAuf || vm.schreibtMit }) {
-                        val stand = entwurf
-                        val text = stand.beschreibung.trim()
-                        fun dateien(namen: List<String>) = namen.map { CadSpeicher.foto(app, id, it) }.filter { it.isFile }
-                        fun dreiD(namen: List<String>) = namen.map { CadSpeicher.datei(app, id, it) }.filter { it.isFile }
-                        val neuDreiD = neueDateien
-                        // Vermerkt die Sendung am Teil; läuft im Hintergrund weiter, denn das Abschicken wechselt ins Gespräch.
-                        fun vermerken(gespraech: String?, rolle: String, mitFotos: List<String>) {
-                            // Leer = nichts gesendet (der Auftrag steht nur im Eingabefeld): Das Teil gilt dann nicht als abgeschickt.
-                            if (gespraech.isNullOrEmpty()) return
-                            val jetzt = System.currentTimeMillis()
-                            CadSpeicher.hintergrund.launch {
-                                CadSpeicher.aendern(app, id) { a ->
-                                    a.copy(beschreibung = if (a.beschreibung.trim() == text) "" else a.beschreibung,
-                                        sendungen = a.sendungen + Verlaufseintrag(rolle, text.ifEmpty { mitFotos.filter { it in stand.dateien }.takeIf { it.isNotEmpty() }?.let { "3D-Datei(en) ohne Text: " + it.joinToString(", ") } ?: "${mitFotos.size} Foto(s) ohne Text" }, jetzt),
-                                        fotosGesendet = a.fotosGesendet + mitFotos, gespraech = gespraech, geaendert = jetzt)
-                                }
-                                CadAuswertung.geaendert()
-                            }
-                        }
-                        val neuerAuftrag = { vm.druckerAbschicken(CadExport.cadSkillAuftrag(stand, text, dateien(stand.fotos).size, dreiD(stand.dateien).map { it.name }),
-                            dateien(stand.fotos) + dreiD(stand.dateien), cli) }
-                        if (erstmals || stand.gespraech.isEmpty()) vermerken(neuerAuftrag(), "auftrag", stand.fotos + stand.dateien)
-                        else {
-                            sendet = true
-                            vm.druckerErgaenzen(stand.gespraech, CadExport.cadSkillNachtrag(stand, text, dateien(neueFotos).size, dreiD(neuDreiD).map { it.name }),
-                                dateien(neueFotos) + dreiD(neuDreiD), ersatz = neuerAuftrag) { g, nachtrag ->
-                                sendet = false
-                                if (g != null) cli = "claude"
-                                vermerken(g, if (nachtrag) "nachtrag" else "auftrag", if (nachtrag) neueFotos + neuDreiD else stand.fotos + stand.dateien)
-                                if (g != null && nachtrag) vm.meldung = "Die Ergänzung ist beim CAD Skill."
-                            }
-                        }
+                        sendet = true
+                        vm.druckerSenden(entwurf, cli) { sendet = false; cli = "claude" }
                     }
                     if (sendet) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("Ergänzung wird gesendet …", color = f.text, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+                        Text("Wird gesendet …", color = f.text, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
                     }
+                    // Noch einmal ganz von vorn: alle Fotos und alles Gesagte, die neue Form ersetzt die alte.
+                    if (!erstmals) Knopf("Alles neu einlesen und abschicken", Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Rounded.Refresh, haupt = false,
+                        unterdruecken = { sendet || vm.nimmtAuf || vm.schreibtMit }) { neuFragen = true }
                     Text(when {
                         erstmals -> "Fotos, 3D-Dateien und Beschreibung gehen als Auftrag an den CAD Skill im CLI. Jarvis wechselt dafür ins Gespräch der Sitzung; das fertige 3D-Modell erscheint danach hier beim Teil."
                         entwurf.modell == null -> "Abgeschickt. Das 3D-Modell erscheint hier, sobald der CAD Skill es zurückschickt. Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung."
-                        else -> "Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung; danach kommt das geänderte Modell zurück."
+                        else -> "Ergänzungen (Text, ${neueFotos.size} neue(s) Foto(s)) gehen in dieselbe Sitzung; danach ersetzt das geänderte Modell das bisherige, auch am Rechner. " +
+                            "„Alles neu einlesen“ schickt alle ${entwurf.fotos.size} Fotos und alle Beschreibungen noch einmal."
                     }, color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
 
@@ -665,6 +651,16 @@ private fun CadEntwurf(vm: AppViewModel, id: String) {
             }
         }
     }
+
+    if (neuFragen) AlertDialog(
+        onDismissRequest = { neuFragen = false },
+        title = { Text("Alles neu einlesen?") },
+        text = { Text("Alle ${entwurf.fotos.size} Fotos" + (if (entwurf.dateien.isEmpty()) "" else ", ${entwurf.dateien.size} 3D-Datei(en)") + " und alle Beschreibungen gehen noch einmal an den CAD Skill ($opusName). " +
+            "Er konstruiert das Teil von Grund auf neu; die neue Form ersetzt die alte. Deine gemessenen Maße gelten weiter." +
+            (if (vm.druckerSitzungLaeuft(entwurf.gespraech)) "\n\nAchtung: Zu diesem Teil arbeitet gerade noch eine Sitzung oder sie wartet auf deine Antwort. Lass sie besser erst fertig werden." else "")) },
+        confirmButton = { TextButton({ neuFragen = false; sendet = true; vm.druckerSenden(entwurf, cli, neuEinlesen = true) { sendet = false; cli = "claude" } }) { Text("Neu einlesen") } },
+        dismissButton = { TextButton({ neuFragen = false }) { Text("Abbrechen") } },
+    )
 
     if (loeschenFragen) AlertDialog(
         onDismissRequest = { loeschenFragen = false },

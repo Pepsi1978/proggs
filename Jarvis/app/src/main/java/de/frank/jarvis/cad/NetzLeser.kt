@@ -29,6 +29,7 @@ object NetzLeser {
         val s = when (datei.extension.lowercase()) {
             "3mf" -> dreiMf(datei)
             "stl" -> stl(datei.length()) { datei.inputStream() }
+            "obj" -> obj(datei)
             else -> throw IllegalArgumentException("Nur 3MF und STL lassen sich anzeigen, nicht „.${datei.extension}“.")
         }
         return s.netz() to s.n / 9
@@ -141,6 +142,30 @@ object NetzLeser {
         }
         // Findet das Raster keine passende Feinheit (entartetes Netz): die ersten Dreiecke statt gar keiner Anzeige.
         return pos.copyOf(ziel * 9)
+    }
+
+    /** OBJ: Ecken („v x y z“) und Flächen („f 1 2 3 …“, auch 1/2/3 und von hinten gezählt); Vielecke werden als Fächer zerlegt. */
+    private fun obj(datei: File): Sammler {
+        val s = Sammler()
+        var e = FloatArray(3 * 4096)
+        var n = 0
+        datei.bufferedReader().useLines { zeilen ->
+            zeilen.forEach { zeile ->
+                if (zeile.startsWith("v ")) {
+                    val t = zeile.trim().split(Regex("\\s+"))
+                    require(t.size >= 4 && n < MAX_LESEN * 9) { "Die OBJ-Datei ist beschädigt oder zu groß." }
+                    if (n + 3 > e.size) e = e.copyOf(e.size * 2)
+                    for (j in 1..3) e[n++] = t[j].toFloatOrNull() ?: throw IllegalArgumentException("Die OBJ-Datei ist beschädigt.")
+                } else if (zeile.startsWith("f ")) {
+                    val i = zeile.trim().split(Regex("\\s+")).drop(1).map { w ->
+                        val k = w.substringBefore('/').toIntOrNull() ?: throw IllegalArgumentException("Die OBJ-Datei ist beschädigt.")
+                        ((if (k < 0) n / 3 + k else k - 1) * 3).also { require(it in 0..n - 3) { "Die OBJ-Datei ist beschädigt." } }
+                    }
+                    for (k in 1 until i.size - 1) s.tri(e[i[0]], e[i[0] + 1], e[i[0] + 2], e[i[k]], e[i[k] + 1], e[i[k] + 2], e[i[k + 1]], e[i[k + 1] + 1], e[i[k + 1] + 2])
+                }
+            }
+        }
+        return s
     }
 
     /** STL aus einem Strom: binär (Kopf nennt die Zahl der Dreiecke, sie passt zur Länge) oder als Text. */

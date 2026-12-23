@@ -376,13 +376,16 @@ object CadExport {
      * Auftragstext für den CAD Skill im CLI (Claude Code oder Codex): Fotos hängen am Auftrag, die Beschreibung steht darin.
      * Die DRUCKER-ID verbindet die Sitzung mit diesem Entwurf: Über sie kommen Modell und Maße zurück.
      */
-    fun cadSkillAuftrag(e: Entwurf, beschreibung: String, fotos: Int, dateien: List<String> = emptyList()): String {
+    fun cadSkillAuftrag(e: Entwurf, beschreibung: String, fotos: Int, dateien: List<String> = emptyList(), neuEinlesen: Boolean = false): String {
         val b = StringBuilder()
         b.append("Das ist keine App-Änderung, sondern eine Arbeit am Rechner mit PrusaSlicer: Nutze den Skill „cad-skill“ (CAD Skill) und konstruiere daraus ein druckfertiges, maßgenaues Teil.\n")
         b.append("Teil: ").append(e.name).append("\nDRUCKER-ID: ").append(e.id).append("\n")
-        if (e.projektOrdner.isNotBlank()) b.append("BESTEHENDES PROJEKT am Rechner: ").append(e.projektOrdner)
-            .append(" . Kein neues Projekt anlegen (nicht neu.mjs): dort weiterarbeiten (modell.mjs bzw. auftrag.json ändern, drucker_id behalten), dann pruefen.mjs und seite.mjs mit diesem Ordner. ")
-            .append("Liegt der Ordner nicht auf diesem Rechner, das als Fehler melden.\n")
+        if (e.projektOrdner.isNotBlank() || e.modell != null || e.sendungen.isNotEmpty())
+            b.append("BESTEHENDES PROJEKT: Ruf zuerst scripts/holen.mjs ").append(e.id).append(" --nur-holen auf. Nennt es einen ORDNER, dort weiterarbeiten (nicht neu.mjs, drucker_id behalten), danach pruefen.mjs und seite.mjs mit diesem Ordner. ")
+                .append("Findet es keins")
+                .append(e.projektOrdner.let { if (it.isBlank()) "" else " und liegt auch $it nicht hier" }).append(", leg es mit neu.mjs an.\n")
+        if (neuEinlesen) b.append("NEU EINLESEN: Lies alle angehängten Fotos und alle Angaben unten noch einmal ganz neu und konstruiere die Form von Grund auf neu, ohne die alte modell.mjs als Vorlage. ")
+            .append("Die neue Form ersetzt die alte vollständig: derselbe Projektordner, dieselbe DRUCKER-ID, dieselbe Seite; nie ein zweites Projekt oder Artefakt daneben.\n")
         b.append(if (fotos > 0) "Angehängt: $fotos Foto(s) des Teils aus dem Drucker-Skill von Jarvis.\n" else if (dateien.isEmpty()) "Ohne Fotos, nur nach Beschreibung.\n" else "")
         if (dateien.isNotEmpty()) b.append(FERTIGE_DATEI.format(dateien.joinToString(", ")))
         b.append("Rechner: nur einer mit PrusaSlicer (Mac, Windows-PC, Power-PC). Fehlt PrusaSlicer hier, melde das als Fehler, statt ohne ihn weiterzumachen.\n")
@@ -401,7 +404,7 @@ object CadExport {
             beschreibung.trim().ifEmpty { if (dateien.isNotEmpty()) "siehe die angehängte(n) Datei(en)" else "siehe die neuen Fotos" } +
             (if (fotos > 0) " ($fotos neue(s) Foto(s) angehängt)" else "") +
             (if (dateien.isNotEmpty()) ". " + NACHTRAG_DATEI.format(dateien.joinToString(", ")) else "") +
-            ". Danach pruefen.mjs und seite.mjs mit --kein-browser für das Projekt aufrufen: Der Helfer schickt das geänderte Modell von selbst an Jarvis."
+            ". Die geänderte Form ersetzt die bisherige im selben Projekt (kein zweites Artefakt). Danach pruefen.mjs und seite.mjs mit --kein-browser für das Projekt aufrufen: Der Helfer schickt das geänderte Modell von selbst an Jarvis."
 
     /** Neue 3D-Datei als Nachtrag: ins bestehende Projekt, nie ein zweites (zwei Helfer mit derselben DRUCKER-ID überschrieben sich). */
     private const val NACHTRAG_DATEI = "Neu angehängt als fertige 3D-Datei: %s. Nimm sie ins BESTEHENDE Projekt dieses Teils auf (dorthin kopieren, 3MF, STEP und AMF " +

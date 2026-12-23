@@ -5,7 +5,7 @@ using System.Windows.Media.Imaging;
 namespace JarvisWindows;
 
 /// <summary>Ein Projekt des CAD Skills auf diesem Rechner (Ordner unter ~/3D-Druck mit modell.mjs).</summary>
-public sealed record CadProjekt(string Ordner, string Name, string Material, DateTime Geaendert)
+public sealed record CadProjekt(string Ordner, string Name, string Material, DateTime Geaendert, string DruckerId = "")
 {
     /// <summary>Gelesene Vorschaubilder je Datei und Stand: Die Übersicht zeichnet sich oft neu, ein Bild zu lesen dauert (nur Oberflächenfaden).</summary>
     private static readonly Dictionary<string, (DateTime Stand, BitmapSource Bild)> bilder = new();
@@ -46,11 +46,12 @@ public static class CadProjekte
     private static string Heim => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static string Wurzel => Environment.GetEnvironmentVariable("CAD_SKILL_PROJEKTE") is { Length: > 0 } w ? w : Path.Combine(Heim, "3D-Druck");
 
-    private static string? SeitenSkript() => new[]
+    /// <summary>Ein Skript des CAD Skills auf diesem Rechner; null, wenn er fehlt.</summary>
+    public static string? Skript(string name) => new[]
     {
-        Path.Combine(Heim, "proggs", "OpenLauncher", "Profiles", "ClaudeCode", "standard", "skills", "cad-skill", "scripts", "seite.mjs"),
-        Path.Combine(Heim, ".claude", "skills", "cad-skill", "scripts", "seite.mjs"),
-        Path.Combine(Heim, ".agents", "skills", "cad-skill", "scripts", "seite.mjs"),
+        Path.Combine(Heim, "proggs", "OpenLauncher", "Profiles", "ClaudeCode", "standard", "skills", "cad-skill", "scripts", name),
+        Path.Combine(Heim, ".claude", "skills", "cad-skill", "scripts", name),
+        Path.Combine(Heim, ".agents", "skills", "cad-skill", "scripts", name),
     }.FirstOrDefault(File.Exists);
 
     /// <summary>Alle Projekte, das zuletzt geänderte zuerst.</summary>
@@ -66,7 +67,7 @@ public static class CadProjekte
 
     private static CadProjekt Lesen(string ordner)
     {
-        string name = Path.GetFileName(ordner), material = "";
+        string name = Path.GetFileName(ordner), material = "", id = "";
         var zeit = new[] { "modell.mjs", "auftrag.json", "werte.json" }.Select(n => Path.Combine(ordner, n)).Where(File.Exists).Max(File.GetLastWriteTime);
         try
         {
@@ -78,16 +79,19 @@ public static class CadProjekte
         {
             var auftrag = Path.Combine(ordner, "auftrag.json");
             if (File.Exists(auftrag)) using (var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(auftrag)))
+            {
+                if (d.RootElement.TryGetProperty("drucker_id", out var i) && i.ValueKind == System.Text.Json.JsonValueKind.String) id = i.GetString()!.Trim();
                 if (d.RootElement.TryGetProperty("material", out var w) && w.ValueKind == System.Text.Json.JsonValueKind.String) material = w.GetString()!.Split('@')[0].Trim();
+            }
         }
         catch { }
-        return new CadProjekt(ordner, name, material, zeit);
+        return new CadProjekt(ordner, name, material, zeit, id);
     }
 
     /// <summary>Startet die Maß-Seite und öffnet sie im Browser. Liefert null bei Erfolg, sonst den Grund für Frank.</summary>
     public static async Task<string?> SeiteOeffnen(CadProjekt p)
     {
-        if (SeitenSkript() is not { } skript) return "Der CAD Skill liegt nicht auf diesem Rechner (cad-skill/scripts/seite.mjs fehlt).";
+        if (Skript("seite.mjs") is not { } skript) return "Der CAD Skill liegt nicht auf diesem Rechner (cad-skill/scripts/seite.mjs fehlt).";
         try
         {
             // Ausgabe nicht umleiten: Der Helfer läuft nach dem Aufruf weiter und hielte die Leitung sonst offen.

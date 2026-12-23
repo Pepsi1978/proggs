@@ -8,6 +8,8 @@ struct CadProjekt: Identifiable, Sendable {
     let name: String
     let material: String
     let geaendert: Date
+    /// DRUCKER-ID aus auftrag.json; leer = nur auf diesem Rechner.
+    let druckerId: String
     /// Stand der Vorschau: Rechnet der CAD Skill sie neu, lädt die Kachel sie frisch.
     let bildStand: Date?
     var id: String { ordner.path }
@@ -35,9 +37,10 @@ enum CadProjekte {
         return Pfade.heim.appendingPathComponent("3D-Druck")
     }
 
-    private static var seitenSkript: URL? {
+    /// Ein Skript des CAD Skills auf diesem Mac; nil, wenn er fehlt.
+    static func skript(_ name: String) -> URL? {
         ["proggs/OpenLauncher/Profiles/ClaudeCode/standard/skills", ".claude/skills", ".agents/skills"]
-            .map { Pfade.heim.appendingPathComponent($0 + "/cad-skill/scripts/seite.mjs") }
+            .map { Pfade.heim.appendingPathComponent($0 + "/cad-skill/scripts/" + name) }
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
@@ -53,27 +56,33 @@ enum CadProjekte {
     private static let nameMuster = try! NSRegularExpression(pattern: #"export const name = "((?:[^"\\]|\\.)*)""#)
 
     private static func lesen(_ ordner: URL) -> CadProjekt {
-        var name = ordner.lastPathComponent, material = ""
+        var name = ordner.lastPathComponent, material = "", id = ""
         if let t = try? String(contentsOf: ordner.appendingPathComponent("modell.mjs"), encoding: .utf8),
            let m = nameMuster.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range(at: 1), in: t) {
             name = t[r].replacingOccurrences(of: "\\\"", with: "\"")
         }
-        if let d = try? Data(contentsOf: ordner.appendingPathComponent("auftrag.json")), let w = JSON.objekt(d)?["material"] as? String {
-            material = (w.components(separatedBy: "@").first ?? "").trimmingCharacters(in: .whitespaces)
+        if let d = try? Data(contentsOf: ordner.appendingPathComponent("auftrag.json")), let o = JSON.objekt(d) {
+            material = ((o["material"] as? String ?? "").components(separatedBy: "@").first ?? "").trimmingCharacters(in: .whitespaces)
+            id = (o["drucker_id"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         }
         let stand = ["modell.mjs", "auftrag.json", "werte.json"].compactMap { zeit(ordner.appendingPathComponent($0)) }.max()
-        return CadProjekt(ordner: ordner, name: name, material: material, geaendert: stand ?? .distantPast, bildStand: zeit(ordner.appendingPathComponent("vorschau.png")))
+        return CadProjekt(ordner: ordner, name: name, material: material, geaendert: stand ?? .distantPast, druckerId: id, bildStand: zeit(ordner.appendingPathComponent("vorschau.png")))
+    }
+
+    /// Umgebung für Node-Skripte: Programme aus Homebrew und die Adresse von Jarvis. Jarvis kennt sie selbst; der CAD Skill sucht sie sonst in den
+    /// CLI-Konfigurationen, und dort steht sie nicht auf jedem Rechner.
+    static func umgebung() async -> [String: String] {
+        var u = ProcessInfo.processInfo.environment
+        u["PATH"] = "/opt/homebrew/bin:/usr/local/bin:\(Pfade.heim.path)/.local/bin:" + (u["PATH"] ?? "/usr/bin:/bin")
+        let adresse = await MainActor.run { Einstellungen.shared.zugang.relay.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if !adresse.isEmpty { u["CAD_SKILL_JARVIS_URL"] = adresse }
+        return u
     }
 
     /// Startet die Maß-Seite und öffnet sie im Browser. Liefert nil bei Erfolg, sonst den Grund für Frank.
     static func seiteOeffnen(_ p: CadProjekt) async -> String? {
-        guard let skript = seitenSkript else { return "Der CAD Skill liegt nicht auf diesem Rechner (cad-skill/scripts/seite.mjs fehlt)." }
-        var umgebung = ProcessInfo.processInfo.environment
-        umgebung["PATH"] = "/opt/homebrew/bin:/usr/local/bin:\(Pfade.heim.path)/.local/bin:" + (umgebung["PATH"] ?? "/usr/bin:/bin")
-        // Jarvis kennt die Adresse selbst; der CAD Skill sucht sie sonst in den CLI-Konfigurationen, und dort steht sie nicht auf jedem Rechner.
-        let adresse = await MainActor.run { Einstellungen.shared.zugang.relay.trimmingCharacters(in: .whitespacesAndNewlines) }
-        if !adresse.isEmpty { umgebung["CAD_SKILL_JARVIS_URL"] = adresse }
-        let fest = umgebung
+        guard let skript = skript("seite.mjs") else { return "Der CAD Skill liegt nicht auf diesem Rechner (cad-skill/scripts/seite.mjs fehlt)." }
+        let fest = await umgebung()
         // Der Aufruf wartet auch auf den ersten Abgleich mit dem Handy; der Browser öffnet sich danach. Die Frist liegt über den eigenen
         // Zeitlimits von seite.mjs (Teil anlegen 60 s, Abgleich 120 s, Start 8 s): Sonst meldete Jarvis „antwortet nicht“, kurz bevor sie aufgeht.
         let code: Int32? = await withCheckedContinuation { fort in

@@ -385,16 +385,18 @@ enum CadWerkzeuge {
                 "aktion antwort: text an den Konstrukteur (Astra), etwa Antworten auf seine Fragen oder Geometrie-Wünsche. " +
                 "aktion vorschlag_uebernehmen: buchstaben, nur wenn Frank Vorschläge ausdrücklich übernehmen will. aktion stand: Maßtabelle, Fragen, Prüfung. " +
                 "aktion oeffnen: Entwurf in der App zeigen (Ansichten, 3D). Ohne entwurf gilt der aktuelle Entwurf. " +
-                "aktion mass_seite: öffnet die Maß-Seite eines Projekts vom CAD Skill auf diesem Mac im Browser, name = Projektname, ohne name das neueste („Öffne die Maß-Seite vom Kabelhalter“, „zeig mir mein letztes Druckteil“). " + hinweise,
+                "aktion mass_seite: öffnet das Artefakt (die Maß-Seite) eines Teils vom Handy oder eines Projekts auf diesem Mac im Browser, name = Name des Teils, ohne name das neueste („Öffne das Artefakt vom Elefanten“, „zeig mir mein letztes Druckteil“). " +
+                "aktion teile: alle Teile im Drucker-Skill am Handy und Tablet mit Stand. aktion ergaenzung: text zu einem Teil vom Handy (name) an den CAD Skill schicken („Sag dem CAD Skill, der Elefant soll größer werden“). " +
+                "aktion neu_einlesen: alle Fotos und Beschreibungen dieses Teils noch einmal schicken, die neue Form ersetzt die alte; beides nur auf Franks ausdrücklichen Wunsch. " + hinweise,
             schema: ["type": "object", "properties": [
-                "aktion": textFeld("starten, mass, antwort, vorschlag_uebernehmen, stand, oeffnen oder mass_seite.", ["starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen", "mass_seite"]),
+                "aktion": textFeld("starten, mass, antwort, vorschlag_uebernehmen, stand, oeffnen, mass_seite, teile, ergaenzung oder neu_einlesen.", ["starten", "mass", "antwort", "vorschlag_uebernehmen", "stand", "oeffnen", "mass_seite", "teile", "ergaenzung", "neu_einlesen"]),
                 "fotos": ["type": "boolean", "description": "Bei starten: true = Fotos aus diesem Gespräch und der Eingabe übernehmen."] as JSONObjekt,
                 "idee": textFeld("Bei starten ohne Fotos: Franks Beschreibung des Objekts, möglichst wörtlich."),
-                "name": textFeld("Optional: kurzer Name des Teils; bei mass_seite der Name des Projekts."),
+                "name": textFeld("Optional: kurzer Name des Teils; bei mass_seite, ergaenzung und neu_einlesen der Name des Teils."),
                 "buchstabe": textFeld("Bei mass: der Maßbuchstabe, etwa A."),
                 "wert": ["type": "number", "description": "Bei mass: der Zahlenwert."] as JSONObjekt,
                 "einheit": textFeld("Bei mass: mm (Standard), cm, m oder zoll.", ["mm", "cm", "m", "zoll"]),
-                "text": textFeld("Bei antwort: Franks Antwort oder Wunsch, möglichst wörtlich."),
+                "text": textFeld("Bei antwort, ergaenzung und neu_einlesen: Franks Antwort oder Wunsch, möglichst wörtlich."),
                 "buchstaben": ["type": "array", "items": ["type": "string"] as JSONObjekt, "description": "Bei vorschlag_uebernehmen: Buchstaben oder [\"alle\"]."] as JSONObjekt,
                 "entwurf": textFeld("Optional: Name eines anderen gespeicherten Entwurfs."),
             ] as JSONObjekt, "required": ["aktion"]])) { a in
@@ -432,9 +434,31 @@ enum CadWerkzeuge {
                 return WerkzeugErgebnis(text: "Der Entwurf „\(e.name)“ ist in Jarvis geöffnet (Ansichten, Maße, 3D-Vorschau, Übergabe).")
             case .failure(let f): return f.ergebnis
             }
+        case "teile":
+            await DruckerHandy.shared.laden(erzwingen: true)
+            let (teile, meldung) = await MainActor.run { (DruckerHandy.shared.teile, DruckerHandy.shared.meldung) }
+            return WerkzeugErgebnis(text: (meldung.isEmpty ? "" : meldung + "\n") + (teile.isEmpty ? "Keine Teile im Drucker-Skill." : teile.map { "„\($0.name)“: \($0.stand)" }.joined(separator: "\n")))
+        case "ergaenzung", "neu_einlesen":
+            await DruckerHandy.shared.laden()
+            let (teil, frage) = await DruckerHandy.shared.zuName(a["name"] as? String ?? "")
+            if let frage { return fehler(frage) }
+            guard let teil else {
+                let da = await MainActor.run { DruckerHandy.shared.teile }
+                return fehler("Welches Teil? Vorhanden: " + da.prefix(8).map { "„\($0.name)“" }.joined(separator: ", "))
+            }
+            let e = await DruckerHandy.shared.abschicken(teil.id, text: a["text"] as? String ?? "", neu: a["aktion"] as? String == "neu_einlesen")
+            return e.ok ? WerkzeugErgebnis(text: e.text) : fehler(e.text)
         case "mass_seite":
-            let projekte = CadProjekte.alle()
             let wunsch = (a["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            await DruckerHandy.shared.laden()
+            let (vomHandy, rueckfrage) = await DruckerHandy.shared.zuName(wunsch)
+            if let rueckfrage { return fehler(rueckfrage) }
+            let neuestes = await MainActor.run { DruckerHandy.shared.teile.first { $0.modell } }
+            if let t = vomHandy ?? (wunsch.isEmpty ? neuestes : nil) {
+                if let grund = await DruckerHandy.shared.artefaktOeffnen(t.id) { return fehler(grund) }
+                return WerkzeugErgebnis(text: "Das Artefakt von „\(t.name)“ ist im Browser geöffnet.")
+            }
+            let projekte = CadProjekte.alle()
             // Der genaue Name geht vor: „Halter“ meint nicht den neueren „Kabelhalter“.
             let genau = projekte.first { $0.name.caseInsensitiveCompare(wunsch) == .orderedSame }
             let teils = projekte.filter { wunsch.isEmpty || $0.name.range(of: wunsch, options: .caseInsensitive) != nil }

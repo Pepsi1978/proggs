@@ -9,16 +9,20 @@
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ueberhaenge, zahlText, zusammenfuehren } from "../seite/kern.js";
 import { abgleichStarten, hatDruckerId } from "./lib/abgleich.mjs";
 import { jarvis, jarvisAdresse } from "./lib/jarvis.mjs";
+import { druckWaehlen, eingabenPruefen, wandWaehlen } from "./lib/auftrag.mjs";
+import { auftragKennung, idVon, merkLesen, merkSetzen, ordnerZuId, rechenKennung } from "./lib/paket.mjs";
+import { serverStand } from "./lib/server.mjs";
 import { druckdatei, einstellungen } from "./lib/druckdatei.mjs";
 import { probeschnitt, zeitText } from "./lib/probe.mjs";
 import { auftragLesen, dateiStand, modellLaden, netzStand, projektNetz, projektOrdner, SEITE, SKILL_VERSION, werteLesen } from "./lib/projekt.mjs";
-import { bettAus, dichteProzent, jsonLesen, jsonSchreiben, oeffnen, profileGemerkt, PROJEKTE, WAND_VARIANTEN, wandAus, wandMm } from "./lib/prusa.mjs";
+import { bettAus, dichteProzent, jsonLesen, jsonSchreiben, oeffnen, profileGemerkt, PROJEKTE, WAND_VARIANTEN, wandAus } from "./lib/prusa.mjs";
 
 const args = process.argv.slice(2);
 const schalter = new Set(args.filter((a) => a.startsWith("--")));
@@ -57,6 +61,28 @@ function browserOeffnen(url) {
   else execFile("xdg-open", [url], () => {});
 }
 
+/**
+ * Je DRUCKER-ID gibt es genau ein Projekt: Liegt hier noch ein früheres (das Teil wurde komplett neu eingelesen), ersetzt das jetzt
+ * gestartete es. Sein Helfer endet und es meldet sich nicht mehr bei Jarvis; die Dateien bleiben liegen.
+ */
+async function fruehereErsetzen(ordner) {
+  const id = idVon(ordner);
+  for (const alt of id ? ordnerZuId(id) : []) {
+    if (path.resolve(alt) === path.resolve(ordner)) continue;
+    const z = jsonLesen(zustandsDatei(alt));
+    if ((await erreichbar(z)) && Number.isInteger(z.pid) && z.pid > 1) {
+      try {
+        process.kill(z.pid);
+      } catch {}
+    }
+    fs.rmSync(zustandsDatei(alt), { force: true });
+    merkSetzen(alt, { aus: true, drucker_id: undefined });
+    const { drucker_id, ...rest } = auftragLesen(alt);
+    jsonSchreiben(path.join(alt, "auftrag.json"), { ...rest, ersetzt_durch: path.basename(ordner), drucker_id_frueher: drucker_id });
+    console.log(`ERSETZT: Das frühere Projekt ${alt} gilt nicht mehr für dieses Teil.`);
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Aufrufer: startet den Helfer abgekoppelt und meldet die Adresse.
 // ---------------------------------------------------------------------------------------------
@@ -85,6 +111,7 @@ async function aufrufer() {
   }
   const ordner = projektOrdner(angabe);
   await modellLaden(ordner); // Fehler in der Modelldatei sofort melden, nicht erst im Browser.
+  await fruehereErsetzen(ordner);
   const datei = zustandsDatei(ordner);
   let zustand = jsonLesen(datei);
   let laeuftSchon = await erreichbar(zustand);
@@ -126,7 +153,11 @@ async function aufrufer() {
       console.log("JARVIS: nicht abgeglichen. Der Helfer hat nicht rechtzeitig geantwortet.");
     }
   }
-  if (!schalter.has("--kein-browser")) browserOeffnen(url);
+  // Geöffnet wird die Seite auf dem Server (überall dieselbe Adresse); nur ohne Verbindung dorthin die auf diesem Rechner.
+  const dort = await serverStand(idVon(ordner));
+  if (dort?.url) console.log(`ARTEFAKT: ${dort.url}\nDiese Adresse geht auf Handy, Tablet und jedem Rechner auf, auch wenn dieser Rechner aus ist.`);
+  else console.log("ARTEFAKT: noch nicht auf dem Server (keine Verbindung), nur auf diesem Rechner erreichbar.");
+  if (!schalter.has("--kein-browser")) browserOeffnen(dort?.url ? `${dort.url}?pc=${encodeURIComponent(os.hostname())}` : url);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -166,6 +197,10 @@ function helfer() {
       letzteAenderung = letzterZugriff = Date.now();
     },
     druckAngaben: () => druckAngaben(),
+    serverAngaben: () => {
+      const passt = bettCache.kennung === dateiStand(ordner, "auftrag.json"), fertig = !schaetzung.laeuft && schaetzung.kennung === schaetzKennung();
+      return { auftrag: passt ? auftragKennung(ordner) : "", bett: bettCache.bett, druck: bettCache.druck, fehler: passt ? bettCache.fehler : null, schaetzung: schaetzung.ergebnis, gerechnet: fertig ? rechenKennung(ordner) : "" };
+    },
     beiOeffnen: async () => {
       await uebergeben(await projektNetz(ordner));
       return "PrusaSlicer ist am Rechner geöffnet, mit deinen aktuellen Maßen. Dort kontrollieren und „Jetzt slicen“ klicken.";
@@ -303,34 +338,8 @@ function helfer() {
     abgleichPlanen(2500); // die neue Druckdatei geht auch an Jarvis
   };
 
-  /** Außenwand: nur das, was mitkommt (Variante oder einzelne Millimeter). Gilt nur für dieses Projekt, weil sie dafür ausgelegt ist. */
-  const wandSpeichern = (d) =>
-    auftragAendern((auftrag) => {
-      const alt = wandAus(auftrag), mm = { ...alt.mm };
-      for (const v of WAND_VARIANTEN) if (d?.mm && v.id in d.mm && wandMm(d.mm[v.id]) != null) mm[v.id] = wandMm(d.mm[v.id]);
-      const variante = WAND_VARIANTEN.some((v) => v.id === d?.variante) ? d.variante : alt.variante;
-      return { ...auftrag, wand: { ...(auftrag.wand && typeof auftrag.wand === "object" ? auftrag.wand : {}), variante, mm } };
-    });
-
-  /** Druckprofil (Schichthöhe), Stützen und Haftrand von der Seite. */
-  const STUETZEN = { aus: { support_material: 0 }, auto: { support_material: 1, support_material_auto: 1, support_material_buildplate_only: 0 }, bett: { support_material: 1, support_material_auto: 1, support_material_buildplate_only: 1 } };
-  const druckSpeichern = (d) =>
-    auftragAendern((auftrag) => {
-      const e = { ...(auftrag.einstellungen || {}) };
-      if (STUETZEN[d?.stuetzen]) {
-        for (const k of Object.keys(STUETZEN.auto)) delete e[k];
-        Object.assign(e, STUETZEN[d.stuetzen]);
-      }
-      if (Number.isFinite(d?.rand) && d.rand >= 0 && d.rand <= 20) {
-        e.brim_width = d.rand;
-        if (d.rand > 0) e.brim_type = "outer_only";
-        else delete e.brim_type;
-      }
-      const profil = bettCache.druck?.profile.find((p) => p.name === d?.druckprofil && p.passt);
-      // Die Schichthöhe kommt aus dem gewählten Profil; ein eigener Wert von früher würde sie überdecken.
-      if (profil) delete e.layer_height;
-      return { ...auftrag, einstellungen: e, ...(profil ? { druckprofil: profil.name } : {}) };
-    });
+  const wandSpeichern = (d) => auftragAendern((auftrag) => wandWaehlen(auftrag, d));
+  const druckSpeichern = (d) => auftragAendern((auftrag) => druckWaehlen(auftrag, d, bettCache.druck?.profile));
 
   /**
    * Druckzeit, Filament und Kosten: Probeschnitt im Hintergrund, sobald sich Modell, Maße oder Druckeinstellungen geändert
@@ -379,15 +388,8 @@ function helfer() {
   };
 
   const werteSpeichern = (d) => {
-    const zahlen = {};
-    for (const [k, v] of Object.entries(d.werte || {})) if (/^[A-Z]{1,2}$/.test(k) && Number.isFinite(v)) zahlen[k] = v;
-    const liste = (l) => (Array.isArray(l) ? l.filter((k) => typeof k === "string" && /^[A-Z]{1,2}$/.test(k)) : []);
-    const namen = {};
-    for (const [k, v] of Object.entries(d.namen && typeof d.namen === "object" ? d.namen : {})) if (/^[A-Z]{1,2}$/.test(k) && typeof v === "string") namen[k] = v.slice(0, 200);
-    const zeiten = {};
-    for (const [k, v] of Object.entries(d.zeiten && typeof d.zeiten === "object" ? d.zeiten : {})) if (/^[A-Z]{1,2}$/.test(k) && Number.isFinite(v) && v > 0) zeiten[k] = Math.round(v);
     // Mit dem vorhandenen Stand zusammenführen: Ein inzwischen aus dem Handy übernommener, neuerer Wert bleibt.
-    const neu = zusammenfuehren(werteLesen(ordner), { werte: zahlen, gemessen: liste(d.gemessen), geloest: liste(d.geloest), festgelegt: liste(d.festgelegt), namen, zeiten });
+    const neu = zusammenfuehren(werteLesen(ordner), eingabenPruefen(d));
     jsonSchreiben(path.join(ordner, "werte.json"), { ...neu, stand: new Date().toISOString() });
     letzteAenderung = Date.now();
   };
@@ -511,6 +513,10 @@ function helfer() {
     jsonSchreiben(zustandsDatei(ordner), { pid: process.pid, port, token, gestartet: new Date().toISOString() });
     console.log(new Date().toISOString(), `Seite läuft auf Port ${port}`);
     abgleichPlanen(1500);
+    // Dieselbe Seite auf Franks Server: Was dort eingetragen, gewählt oder gesendet wird, kommt sofort hier an.
+    (async () => {
+      for (;;) if (await abgleich.horchen()) abgleichPlanen(300);
+    })();
   });
   server.listen(port, "127.0.0.1");
 
@@ -522,7 +528,7 @@ function helfer() {
   process.on("SIGTERM", aufraeumen);
   process.on("SIGINT", aufraeumen);
   setInterval(() => {
-    const grenze = abgleich.zustand().aktiv ? LEERLAUF_JARVIS_MS : LEERLAUF_MS;
+    const grenze = abgleich.zustand().aktiv && !merkLesen(ordner).gast ? LEERLAUF_JARVIS_MS : LEERLAUF_MS;
     if (Date.now() - Math.max(letzterZugriff, letzteAenderung) > grenze) aufraeumen();
   }, 60000).unref?.();
   setInterval(() => schaetzen().catch((e) => console.error(new Date().toISOString(), "Probeschnitt:", e.message)), 1000).unref?.();

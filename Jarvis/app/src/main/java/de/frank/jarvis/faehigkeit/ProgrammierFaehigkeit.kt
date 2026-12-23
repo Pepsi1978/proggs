@@ -1934,6 +1934,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         return nummer to ergebnis
     }
 
+    /** Arbeitet in diesem Gespräch gerade eine Programmier-Sitzung oder wartet sie auf Franks Antwort? */
+    fun sitzungLaeuft(gespraech: String): Boolean = Auftragsbuch.alleImGespraech(app, gespraech).any { it.optString("stand") in listOf("laeuft", "frage") }
+
     fun nachtragPerKnopfStarten(gespraech: String, text: String, anhaenge: List<de.frank.jarvis.data.Anhang>): kotlinx.coroutines.Deferred<Ergebnis> =
         baubereich.async { runCatching { nachtragPerKnopf(gespraech, text, anhaenge) }.getOrElse { Ergebnis(it.message ?: "Der Nachtrag ging nicht raus.", fehler = true) } }
 
