@@ -20,6 +20,8 @@ Stand: 15.11.2026 (macOS, zsh, Claude Code mit Shell-Schnappschuss, eza 0.2x)
 ## Bug 4: PowerShell-Skript mit `git` aus Git Bash gestartet: Fenster „App auswählen“, Befehl hängt (Windows, 22.12.2026)
 `pwsh -File x.ps1` aus dem Bash-Werkzeug erbt dessen PATH und nimmt für `git` eine Shell-Hülle ohne Endung (`~/.local/bin/git`, `~/bin/git`).
 Skripte mit git-Aufrufen im PowerShell-Werkzeug starten oder darin `git.exe` schreiben; prüfen mit `(Get-Command git).Source` (M94).
+**Behoben am Power-PC (23.12.2026):** Die Hüllen (Codex-Git-Sperre vom 15.05.2026, `~/bin/git`, `~/bin/git.cmd`, `~/.local/bin/git`) waren tot, ihre Helfer unter `~/.codex/hooks` gab es nicht mehr. Sie liegen jetzt außerhalb des PATH in `~/.local/share/git-huelle-alt-2026-12-23`.
+Kommt das Fenster auf einem anderen Windows-Rechner: `(Get-Command git -All).Source` aus Git Bash heraus prüfen; jeder Treffer ohne `.exe` ist die Ursache. Nie ein Skript ohne Endung mit dem Namen eines Windows-Programms in einen PATH-Ordner legen.
 
 ## Verwandte Fallen (geprüft)
 - `cat`→`bat`: im Nicht-Terminal unkritisch, aber ebenfalls nur noch im echten Terminal aktiv.
