@@ -614,7 +614,7 @@ class JarvisAgent(context: Context) {
         }
         (pruefung as? de.frank.jarvis.faehigkeit.LoeschSchutz.Entscheidung.Frei)?.code?.let { de.frank.jarvis.faehigkeit.LoeschSchutz.erledigt(it, r.text) }
         Logbuch.dauer("Werkzeug: $name", System.currentTimeMillis() - werkzeugBeginn, if (r.fehler) "Fehler: " + r.text.take(160) else "${r.text.length} Zeichen")
-        Protokoll.melde(Quelle.JARVIS, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache)
+        Protokoll.melde(Quelle.JARVIS, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache, melden = !r.rueckfrage)
         if (!werkzeug.nurLesen && !r.fehler && !r.keineAenderung) {
             // Was Jarvis selbst geändert hat, steht sofort im Live-Gedächtnis.
             Lagebild.nachAktion(app, name, "Jarvis")

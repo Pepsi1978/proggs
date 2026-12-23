@@ -16,7 +16,10 @@ data class Ergebnis(
     val ursache: Throwable? = null,
     /** true = das Werkzeug hat nichts geändert (nur gelesen oder auf Franks Bestätigung zurückgestellt), auch wenn es ändern könnte. */
     val keineAenderung: Boolean = false,
-)
+) {
+    /** Nichts ist kaputt, das Werkzeug braucht nur Franks Entscheidung (Rechnerwahl, laufende Sitzung): kein Fehlerhinweis am Handy. */
+    val rueckfrage: Boolean get() = struktur?.let { s -> listOf("rechner_wahl", "sitzung_laeuft", "projekt_fehlt").any { s.has(it) } } == true
+}
 
 /**
  * Ein Werkzeug, das ChatGPT (über das Plugin) und das eigene Modell von Jarvis gleichermaßen aufrufen können.

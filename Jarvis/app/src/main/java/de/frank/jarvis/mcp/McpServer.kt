@@ -313,7 +313,7 @@ class McpServer(context: Context) {
             .apply { r.struktur?.let { put("structuredContent", it) }; r.meta?.let { put("_meta", it) } }
         // Synchron und vor der Auffrischung: Die Gespräche im Live-Gedächtnis lesen das Protokoll und sollen diese Aktion schon sehen.
         // Teuer ist das nicht, melde() ändert nur den Speicher und schreibt die Datei gebündelt auf dem eigenen Faden.
-        if (name !in TECHNISCH && !leise && !abgleich) runCatching { Protokoll.melde(Quelle.CHATGPT, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache) }
+        if (name !in TECHNISCH && !leise && !abgleich) runCatching { Protokoll.melde(Quelle.CHATGPT, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache, melden = !r.rueckfrage) }
         // Zurückgenommen oder von Hand geändert: Dieselbe Angabe darf danach wieder gespeichert werden, sie ist keine Wiederholung.
         if ((name == "langzeitgedaechtnis_verlauf" || name == "langzeitgedaechtnis_aendern" || name == "langzeitgedaechtnis_einordnen") && !r.fehler && !r.keineAenderung) schutz.vergiss("langzeitgedaechtnis")
         // Eine Schreibaktion landet sofort im Live-Gedächtnis (der betroffene Bereich wird neu gelesen).

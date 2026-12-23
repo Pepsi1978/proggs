@@ -24,6 +24,11 @@ object HandyUse {
     /** Der Rechner, den Frank beim Abschicken im Drucker-Skill gewählt hat (mac, windows, power); leer ohne Angabe. */
     private val ZIELRECHNER = Regex("(?m)^ZIELRECHNER: (mac|windows|power)(?!\\p{L})")
     fun zielrechner(auftrag: String): String = if (druckerAuftrag(auftrag)) ZIELRECHNER.find(auftrag)?.groupValues?.get(1).orEmpty() else ""
+
+    /** Nennt Frank später einen anderen Rechner („dann nimm den Mac“), ersetzt er die Wahl im Auftragstext. */
+    fun umgelenkt(auftrag: String, ziel: String): String =
+        if (ziel in listOf("mac", "windows", "power") && zielrechner(auftrag).isNotEmpty()) ZIELRECHNER.replaceFirst(auftrag, "ZIELRECHNER: $ziel") else auftrag
+
     private const val DRUCKER_KEIN_RECHNER = "Der Auftrag an den CAD Skill ist nicht gestartet: Kein Rechner mit PrusaSlicer (Mac, Windows-PC, Power-PC) nimmt ihn gerade an. In der Cloud gibt es keinen PrusaSlicer."
 
     /** Der Auftrag läuft nur an einem Rechner (Handy-Use oder CAD Skill), nie in der Cloud. */

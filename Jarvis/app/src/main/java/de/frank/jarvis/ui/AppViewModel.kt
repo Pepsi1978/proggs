@@ -1591,16 +1591,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val druckerVorgemerkt = mutableSetOf<String>()
+    private class DruckVorgemerkt(val neu: Boolean, val ziel: String, val trotzdem: Boolean)
+    private val druckerVorgemerkt = mutableMapOf<String, DruckVorgemerkt>()
 
     /**
      * Drucker-Skill per Sprache: Braucht das Teil einen neuen Auftrag und läuft gerade ein Sprachgespräch, eine Aufnahme oder Vorlesen, merkt Jarvis ihn vor und
      * schickt ihn ab, sobald drei Sekunden Ruhe ist (höchstens 20 Minuten lang). false = nichts vorgemerkt, es kann gleich losgehen.
+     * Ein weiterer Aufruf ändert den vorgemerkten Auftrag („nein, doch am Power-PC“); vor dem Absenden prüft Jarvis die Rechner noch einmal.
      */
-    fun druckerVormerken(stand: de.frank.jarvis.cad.Entwurf, neuEinlesen: Boolean, ziel: String = "", neueSitzung: Boolean = false): Boolean {
+    fun druckerVormerken(stand: de.frank.jarvis.cad.Entwurf, neuEinlesen: Boolean, ziel: String, neueSitzung: Boolean, trotzdem: Boolean): Boolean {
+        druckerVorgemerkt[stand.id]?.let { alt -> druckerVorgemerkt[stand.id] = DruckVorgemerkt(neuEinlesen || alt.neu, ziel, trotzdem); return true }
         val neuerAuftrag = neuEinlesen || neueSitzung || stand.sendungen.isEmpty() || stand.gespraech.isEmpty()
         if (!neuerAuftrag || fehlerAuftragFrei()) return false
-        if (!druckerVorgemerkt.add(stand.id)) return true
+        druckerVorgemerkt[stand.id] = DruckVorgemerkt(neuEinlesen, ziel, trotzdem)
         viewModelScope.launch {
             try {
                 val ende = System.currentTimeMillis() + 20 * 60_000L
@@ -1612,19 +1615,79 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     de.frank.jarvis.meldung.Meldungen.ereignis(getApplication(), de.frank.jarvis.meldung.Meldungsarten.ABLAGE, 0x44530000 or (aktuell.id.hashCode() and 0xFFFF),
                         "Nicht abgeschickt: ${aktuell.name}", "Der Auftrag für dein Druckteil „${aktuell.name}“ ging nicht raus. $grund Tippe auf die Meldung, um das Teil zu öffnen.") { putExtra(de.frank.jarvis.cad.CadAnsicht.EXTRA_TEIL, aktuell.id) }
                 }
-                if (ruhe < 3) melde("Es war zu lange keine Pause.") else druckerSenden(aktuell, neuEinlesen = neuEinlesen, ziel = ziel, neueSitzung = neueSitzung) { grund -> if (grund != null) melde(grund) }
+                if (ruhe < 3) { melde("Es war zu lange keine Pause."); return@launch }
+                val v = druckerVorgemerkt[stand.id] ?: return@launch
+                val ergaenzung = !v.neu && aktuell.sendungen.isNotEmpty() && aktuell.gespraech.isNotEmpty()
+                val lage = druckerLage(aktuell.gespraech, ergaenzung = ergaenzung)
+                val name = de.frank.jarvis.data.RECHNER_NAMEN[v.ziel] ?: v.ziel
+                val neueDort = ergaenzung && lage?.neueSitzung(v.ziel) == true
+                when {
+                    lage == null -> melde("Der Jarvis-Server antwortet nicht.")
+                    lage.da.none { it.kennung == v.ziel } -> melde("Der $name ist nicht mehr online.")
+                    lage.projektFehlt(aktuell, v.ziel) -> melde("Das Projekt liegt nur auf dem bisherigen Rechner (${lage.heimatTitel}).")
+                    (v.neu || neueDort) && !v.trotzdem && druckerSitzungLaeuft(aktuell.gespraech) -> melde("An dem Teil arbeitet noch eine Sitzung.")
+                    else -> druckerSenden(aktuell, neuEinlesen = v.neu, ziel = v.ziel, neueSitzung = neueDort) { grund -> if (grund != null) melde(grund) }
+                }
             } finally { druckerVorgemerkt.remove(stand.id) }
         }
         return true
     }
 
-    /** Welche Rechner sind für den CAD Skill online, und wo liegt die bisherige Sitzung? null = Jarvis-Server nicht erreichbar. */
-    suspend fun druckerLage(gespraech: String): de.frank.jarvis.faehigkeit.DruckLage? = try {
-        Register.alle(getApplication()).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().first().druckLage(gespraech)
-    } catch (t: kotlinx.coroutines.CancellationException) { throw t } catch (_: Throwable) { null }
+    /** Offene Frage „An welchen Rechner?“ zum Teil [stand]. Liegt hier und nicht in der Ansicht: So übersteht sie Falten, Drehen und Zurück. */
+    class DruckFrage(val stand: de.frank.jarvis.cad.Entwurf, val lage: de.frank.jarvis.faehigkeit.DruckLage, val ergaenzung: Boolean, val laeuft: Boolean,
+        val los: (String) -> Unit, val abbrechen: () -> Unit)
+    var druckFrage by mutableStateOf<DruckFrage?>(null)
+        private set
+    /** Teile, deren Abschicken gerade läuft oder auf Franks Rechnerwahl wartet. */
+    val druckSendet = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
 
-    /** [druckerLage] für die Knöpfe; [fertig] kommt auf dem Hauptfaden, auch wenn die Ansicht inzwischen zu ist. */
-    fun druckerLageHolen(gespraech: String, fertig: (de.frank.jarvis.faehigkeit.DruckLage?) -> Unit) { viewModelScope.launch { fertig(druckerLage(gespraech)) } }
+    fun druckFrageBeantworten(ziel: String?) {
+        val frage = druckFrage ?: return
+        druckFrage = null
+        if (ziel == null) frage.abbrechen() else frage.los(ziel)
+    }
+
+    /**
+     * Vor jedem Abschicken per Knopf: Welche Rechner sind an? Bei mehreren wählt Frank, bei einem geht es gleich dorthin (Franks Wunsch vom 23.12.2026).
+     * [senden] bekommt den frisch geladenen Stand des Teils, den Rechner, ob dort eine neue Sitzung startet, und muss am Ende fertig aufrufen.
+     */
+    fun druckerWaehlen(id: String, neu: Boolean, cli: String, senden: (de.frank.jarvis.cad.Entwurf, String, Boolean, () -> Unit) -> Unit) {
+        if (druckSendet[id] == true) return
+        druckSendet[id] = true
+        val fertig: () -> Unit = { druckSendet.remove(id) }
+        // Im selben Faden wie das Speichern: Eben Getipptes ist dann schon drin.
+        suspend fun laden() = withContext(de.frank.jarvis.cad.CadSpeicher.schreiber) { de.frank.jarvis.cad.CadSpeicher.laden(getApplication(), id) }
+        viewModelScope.launch {
+            val stand = laden() ?: run { fertig(); return@launch }
+            val ergaenzung = !neu && stand.sendungen.isNotEmpty() && stand.gespraech.isNotEmpty()
+            val lage = druckerLage(stand.gespraech, sol = cli == "codex", ergaenzung = ergaenzung)
+            if (lage == null || lage.da.isEmpty()) {
+                fertig()
+                meldung = "Nicht abgeschickt: " + when {
+                    lage == null -> "Der Jarvis-Server antwortet nicht, deshalb ist unklar, welcher Rechner an ist. Bitte gleich noch einmal."
+                    cli == "codex" -> "Kein Rechner, der Codex kann, ist gerade online."
+                    else -> "Weder Mac noch Windows-PC noch Power-PC ist gerade online. Bitte einen davon einschalten."
+                }
+                return@launch
+            }
+            val laeuft = ergaenzung && druckerSitzungLaeuft(stand.gespraech)
+            val los: (String) -> Unit = { ziel ->
+                viewModelScope.launch { val frisch = laden(); if (frisch == null) fertig() else senden(frisch, ziel, ergaenzung && lage.neueSitzung(ziel), fertig) }
+            }
+            val einziger = lage.da.singleOrNull()?.kennung
+            if (einziger != null && !(laeuft && lage.neueSitzung(einziger)) && !lage.projektFehlt(stand, einziger)) los(einziger)
+            else {
+                druckFrage?.abbrechen?.invoke()
+                druckFrage = DruckFrage(stand, lage, ergaenzung, laeuft, los, fertig)
+                if (!de.frank.jarvis.cad.CadAnsicht.offen) meldung = "„${stand.name}“ ist noch nicht abgeschickt: Öffne den Drucker-Skill und wähle den Rechner."
+            }
+        }
+    }
+
+    /** Welche Rechner sind für den CAD Skill online, und wo liegt die bisherige Sitzung? null = Jarvis-Server nicht erreichbar. */
+    suspend fun druckerLage(gespraech: String, sol: Boolean = false, ergaenzung: Boolean = false): de.frank.jarvis.faehigkeit.DruckLage? = try {
+        Register.alle(getApplication()).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().first().druckLage(gespraech, sol, ergaenzung)
+    } catch (t: kotlinx.coroutines.CancellationException) { throw t } catch (_: Throwable) { null }
 
     /** Arbeitet gerade noch eine Sitzung an diesem Teil? Dann warnt „Alles neu einlesen“ vorher. */
     fun druckerSitzungLaeuft(gespraech: String): Boolean = gespraech.isNotEmpty() && runCatching {

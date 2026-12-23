@@ -66,6 +66,12 @@ data class DruckRechner(val kennung: String, val titel: String)
 data class DruckLage(val da: List<DruckRechner>, val heimat: String) {
     /** Liegt die bisherige Sitzung nicht auf [ziel]? Dann geht eine Ergänzung dort als neue Sitzung los; das Projekt kommt vom Server. */
     fun neueSitzung(ziel: String): Boolean = if (heimat.isEmpty()) da.size > 1 else heimat != ziel
+
+    /** Liegt das Projekt von [e] nur auf dem bisherigen Rechner (noch nicht auf dem Server)? Dann fände eine Sitzung auf [ziel] es nicht. */
+    fun projektFehlt(e: de.frank.jarvis.cad.Entwurf, ziel: String): Boolean =
+        (e.modell != null || e.projektOrdner.isNotBlank()) && e.artefakt.isEmpty() && heimat.isNotEmpty() && heimat != ziel
+
+    val heimatTitel: String get() = de.frank.jarvis.data.RECHNER_NAMEN[heimat] ?: heimat
 }
 
 class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
@@ -277,15 +283,14 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
     /**
      * Vor dem Abschicken aus dem Drucker-Skill: Welche Rechner mit PrusaSlicer (Mac, Windows-PC, Power-PC, nie der Hostinger-Server) sind gerade
-     * online, und auf welchem liegt die Sitzung des Gesprächs [gespraech]? null = Jarvis-Server nicht erreichbar.
+     * online, und auf welchem liegt die Sitzung des Gesprächs [gespraech]? [sol]: nur Rechner, die Codex mit Sol nehmen; bei einer [ergaenzung]
+     * zählt der bisherige trotzdem, dort arbeitet die Sitzung weiter. null = Jarvis-Server nicht erreichbar.
      */
-    suspend fun druckLage(gespraech: String): DruckLage? {
+    suspend fun druckLage(gespraech: String, sol: Boolean = false, ergaenzung: Boolean = false): DruckLage? {
         val pc = pcLage() ?: return null
         val alle = pc.optJSONArray("rechner_alle") ?: JSONArray()
         val rechner = (0 until alle.length()).mapNotNull { alle.optJSONObject(it) }
             .map { it.optString("kennung").ifEmpty { KENNUNG_VON_PLATZ[it.optString("rang")].orEmpty() } to it }
-        val da = e.rechnerReihenfolge.filter { id -> id in EINZELRECHNER && rechner.any { (k, r) -> k == id && r.optBoolean("da") } }
-            .map { DruckRechner(it, de.frank.jarvis.data.RECHNER_NAMEN[it] ?: it) }
         // Dieselbe Sitzung, die auch der Nachtrag nähme (siehe nachtragPerKnopf).
         val auftraege = if (gespraech.isEmpty()) emptyList() else withContext(Dispatchers.IO) { Auftragsbuch.alleImGespraech(app, gespraech) }
         val letzter = auftraege.lastOrNull { it.optString("stand") in listOf("laeuft", "frage") } ?: auftraege.lastOrNull()
@@ -295,6 +300,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             rechner.firstOrNull { (_, r) -> name.isNotEmpty() && r.optString("rechner") == name }?.first?.takeIf { it.isNotEmpty() }
                 ?: HandyUse.zielrechner(a.optString("auftrag")).ifEmpty { name }
         }.orEmpty()
+        val da = e.rechnerReihenfolge.filter { id ->
+            id in EINZELRECHNER && rechner.any { (k, r) -> k == id && r.optBoolean("da") && (!sol || k == "windows" || r.optBoolean("sol") || (ergaenzung && k == heimat)) }
+        }.map { DruckRechner(it, de.frank.jarvis.data.RECHNER_NAMEN[it] ?: it) }
         return DruckLage(da, heimat)
     }
 
@@ -547,7 +555,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 // Ohne die DRUCKER-ID fände der CAD Skill das Teil nicht, und sein Modell käme nie zurück.
                 val wortlaut = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.FranksWorte]?.aktuell
                     ?.let { ProgrammiererVorlage.aufgabe(it.substringBefore(ProgrammiererVorlage.HINWEIS)) }?.takeIf { HandyUse.druckerAuftrag(it) }
-                val auftrag = wortlaut ?: DiktatTrenner.auftrag(a.optString("auftrag"))
+                val auftrag = wortlaut ?: HandyUse.umgelenkt(DiktatTrenner.auftrag(a.optString("auftrag")), a.optString("ziel").trim().lowercase())
                 // Antwortet Frank auf eine offene Modellwahl kurz mit genau einem Modell („Opus 5.6“, „Sol bitte“), gilt das als Wahl,
                 // auch wenn das Modell modell nicht mitgab: keine zweite Nachfrage.
                 val worte = kotlinx.coroutines.currentCoroutineContext()[ProgrammierChat.FranksWorte]
@@ -918,6 +926,14 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         ziel == "cloud" -> ziele.filterIsInstance<CloudRoutine>()
         else -> ziele
     }.filter { it.bereit() }
+
+    /** Warum der im Drucker-Skill gewählte Rechner den Auftrag nicht nahm; null, wenn keiner gewählt war. */
+    private fun gewaehlterFehlt(auftrag: String, grund: String?): String? = HandyUse.zielrechner(auftrag).ifEmpty { null }?.let { z ->
+        val name = de.frank.jarvis.data.RECHNER_NAMEN[z] ?: z
+        // Die Cloud, die manche Meldung empfiehlt, hat keinen PrusaSlicer.
+        val warum = grund?.replace(Regex("[^.]*ziel=cloud[^.]*\\."), "")?.trim().orEmpty().ifEmpty { "Der $name nimmt gerade nicht an oder ist nicht erreichbar." }
+        "Der Auftrag an den CAD Skill ist am gewählten Rechner ($name) nicht gestartet: $warum Nennt Frank einen anderen Rechner, ruf programmieren mit demselben Auftragstext und ziel = mac, windows oder power auf."
+    }
 
     /** Wie [zieleFuer]; ein Handy-Use-Auftrag bleibt bei den Rechnern, weil die Cloud das Handy nicht erreicht. */
     private fun zieleFuerAuftrag(auftrag: String, ziel: String, modell: String, cli: String = ""): List<ProgrammierZiel> =
@@ -1502,7 +1518,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "(Zeitüberschreitung), er läuft womöglich trotzdem. Starte ihn NICHT neu: Prüfe erst mit programmierauftraege, ob sich die Sitzung meldet, und sag Frank das so.", fehler = true)
             } catch (fehler: Exception) {
                 // Die Meldungen der Brücke empfehlen teils die Cloud, die für Handy-Use nicht in Frage kommt.
-                if (HandyUse.nurRechner(auftrag)) return Ergebnis(HandyUse.keinRechner(auftrag), fehler = true, ursache = fehler)
+                // Hat Frank den Rechner gewählt, zählt dessen eigener Grund (aus, nicht angemeldet …), nicht „kein Rechner“.
+                if (HandyUse.nurRechner(auftrag)) return Ergebnis(gewaehlterFehlt(auftrag, fehler.message) ?: HandyUse.keinRechner(auftrag), fehler = true, ursache = fehler)
                 // Verbindungsabbruch nach zustande gekommener Verbindung: Der Auftrag kam womöglich an. Wie bei der Zeitüberschreitung nie als
                 // „nicht gestartet“ ausgeben, sonst startete ein zweiter Versuch ihn doppelt.
                 if (de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !sicherNichtGesendet(fehler)) {
@@ -1529,7 +1546,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 (if (uebersprungen.isEmpty()) "" else " (${uebersprungen.joinToString(" ")})"))
         }
         // „Der PC ist nicht an, deshalb die Cloud“ stimmte hier nicht: Die Cloud ist für Handy-Use gesperrt.
-        if (HandyUse.nurRechner(auftrag)) return Ergebnis(HandyUse.keinRechner(auftrag), fehler = true)
+        if (HandyUse.nurRechner(auftrag)) return Ergebnis(gewaehlterFehlt(auftrag, null) ?: HandyUse.keinRechner(auftrag), fehler = true)
         return Ergebnis("Der Auftrag ist nicht gestartet: ${uebersprungen.joinToString(" ")}", fehler = true)
     }
 
@@ -1967,8 +1984,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         return nummer to ergebnis
     }
 
-    /** Arbeitet in diesem Gespräch gerade eine Programmier-Sitzung oder wartet sie auf Franks Antwort? */
-    fun sitzungLaeuft(gespraech: String): Boolean = Auftragsbuch.alleImGespraech(app, gespraech).any { it.optString("stand") in listOf("laeuft", "frage") }
+    /** Arbeitet in diesem Gespräch gerade eine Programmier-Sitzung, wartet sie (auf Franks Antwort, Anmeldung, Limit) oder ist ihr Start noch unbestätigt? */
+    fun sitzungLaeuft(gespraech: String): Boolean = Auftragsbuch.alleImGespraech(app, gespraech).any { it.optString("stand") in listOf("laeuft", "frage", STAND_UNKLAR) + GESPERRT }
 
     fun nachtragPerKnopfStarten(gespraech: String, text: String, anhaenge: List<de.frank.jarvis.data.Anhang>): kotlinx.coroutines.Deferred<Ergebnis> =
         baubereich.async { runCatching { nachtragPerKnopf(gespraech, text, anhaenge) }.getOrElse { Ergebnis(it.message ?: "Der Nachtrag ging nicht raus.", fehler = true) } }

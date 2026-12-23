@@ -414,17 +414,22 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             if (!neu && t.isEmpty() && e.beschreibung.isBlank() && (e.fotos + e.dateien).all { it in e.fotosGesendet }) return Ergebnis("Es gibt nichts Neues zu schicken: Bitte die Ergänzung nennen.", fehler = true)
             val vm = withContext(Dispatchers.Main) { de.frank.jarvis.ui.AppViewModel.hole(context) }
             // Erst prüfen, welche Rechner an sind; bei mehreren entscheidet Frank, wie im Dialog am Handy.
-            val lage = vm.druckerLage(e.gespraech)
+            val ergaenzung = !neu && e.sendungen.isNotEmpty() && e.gespraech.isNotEmpty()
+            val lage = vm.druckerLage(e.gespraech, ergaenzung = ergaenzung)
                 ?: return Ergebnis("Nichts wurde geschickt: Der Jarvis-Server antwortet nicht, deshalb ist unklar, welcher Rechner an ist. Bitte gleich noch einmal.", fehler = true)
             if (lage.da.isEmpty()) return Ergebnis("Nichts wurde geschickt: Weder Mac noch Windows-PC noch Power-PC ist gerade online.", fehler = true)
-            val online = lage.da.joinToString(", ") { it.titel }
+            // Rechner, auf denen die Sitzung das Projekt nicht fände (es liegt noch nicht auf dem Server), stehen nicht zur Wahl.
+            val moeglich = lage.da.filter { !lage.projektFehlt(e, it.kennung) }
+            if (moeglich.isEmpty()) return Ergebnis("Nichts wurde geschickt: Das Projekt zu „${e.name}“ liegt bisher nur auf dem bisherigen Rechner (${lage.heimatTitel}), und der ist nicht online. Bitte ihn einschalten.",
+                fehler = true, struktur = JSONObject().put("projekt_fehlt", true))
+            val online = moeglich.joinToString(", ") { it.titel }
             val wunsch = rechner.trim().lowercase(Locale.ROOT)
-            val ziel = if (wunsch.isEmpty()) lage.da.singleOrNull() else lage.da.firstOrNull { it.kennung == wunsch }
-            if (ziel == null) return Ergebnis((if (wunsch.isEmpty()) "" else "Der ${de.frank.jarvis.data.RECHNER_NAMEN[wunsch] ?: wunsch} ist gerade nicht online. ") +
-                "An welchen Rechner soll „${e.name}“ gehen? Online: $online. Nichts wurde geschickt; frag Frank und ruf dann mit rechner = ${lage.da.joinToString(" oder ") { it.kennung }} erneut auf.", fehler = true,
-                struktur = JSONObject().put("rechner_wahl", org.json.JSONArray().apply { lage.da.forEach { put(JSONObject().put("kennung", it.kennung).put("titel", it.titel)) } }))
+            val ziel = if (wunsch.isEmpty()) moeglich.singleOrNull() else moeglich.firstOrNull { it.kennung == wunsch }
+            if (ziel == null) return Ergebnis((if (wunsch.isEmpty()) "" else "Der ${de.frank.jarvis.data.RECHNER_NAMEN[wunsch] ?: wunsch} ist gerade nicht online oder hat das Projekt noch nicht. ") +
+                "An welchen Rechner soll „${e.name}“ gehen? Möglich: $online. Nichts wurde geschickt; frag Frank und ruf dann mit rechner = ${moeglich.joinToString(" oder ") { it.kennung }} erneut auf.", fehler = true,
+                struktur = JSONObject().put("rechner_wahl", org.json.JSONArray().apply { moeglich.forEach { put(JSONObject().put("kennung", it.kennung).put("titel", it.titel)) } }))
             // Liegt die bisherige Sitzung auf einem anderen Rechner, startet dort eine neue; das Projekt kommt vom Server.
-            val neueSitzung = !neu && e.sendungen.isNotEmpty() && e.gespraech.isNotEmpty() && lage.neueSitzung(ziel.kennung)
+            val neueSitzung = ergaenzung && lage.neueSitzung(ziel.kennung)
             // Zwei Sitzungen am selben Teil überschrieben sich gegenseitig: erst warnen, wie der Dialog am Handy.
             if ((neu || neueSitzung) && !trotzdem && vm.druckerSitzungLaeuft(e.gespraech)) return Ergebnis("An „${e.name}“ arbeitet gerade noch eine Sitzung, oder sie wartet auf Franks Antwort. Nichts wurde geschickt. " +
                 "Besser erst fertig werden lassen; will Frank es trotzdem jetzt, noch einmal mit trotzdem = true.", fehler = true, struktur = JSONObject().put("sitzung_laeuft", true))
@@ -434,7 +439,7 @@ class DruckerFaehigkeit(private val context: Context) : Faehigkeit {
             } ?: return Ergebnis("Das Teil gibt es nicht mehr.", fehler = true)
             CadAuswertung.geaendert()
             // Ein neuer Auftrag wechselt das Gespräch und geht deshalb nie mitten im Sprachgespräch raus: vormerken, er startet gleich danach von selbst.
-            if (withContext(Dispatchers.Main) { vm.druckerVormerken(stand, neu, ziel.kennung, neueSitzung) }) return Ergebnis("„${e.name}“ geht an den CAD Skill, sobald dieses Sprachgespräch zu Ende ist." + if (neu) " Er liest dann alles neu ein; die neue Form ersetzt die alte." else "")
+            if (withContext(Dispatchers.Main) { vm.druckerVormerken(stand, neu, ziel.kennung, neueSitzung, trotzdem) }) return Ergebnis("„${e.name}“ geht an den CAD Skill (${ziel.titel}), sobald dieses Sprachgespräch zu Ende ist." + if (neu) " Er liest dann alles neu ein; die neue Form ersetzt die alte." else "")
             val antwort = kotlinx.coroutines.CompletableDeferred<String?>()
             withContext(Dispatchers.Main) { vm.druckerSenden(stand, neuEinlesen = neu, ziel = ziel.kennung, neueSitzung = neueSitzung) { antwort.complete(it) } }
             var da = false
