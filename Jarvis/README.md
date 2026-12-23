@@ -482,7 +482,9 @@ Zustand des Relays (Warteschlangen wie `nachtraege.json`, `fragen.json`, `auftra
 
 `/opt/jarvis/.env` enthält `JARVIS_GERAET_TOKEN` (Kopie: `~/SK/Jarvis/server.env`). Für IPv6 gibt es die
 UFW-Regel „Jarvis-Relay (IPv6)“; IPv4 läuft über Dockers Portfreigabe an der Firewall vorbei.
-Prüfen von außen: `curl -4 -o /dev/null -w "%{http_code}" https://srv1774016.hstgr.cloud/` muss 404 liefern.
+Prüfen von außen: `curl -m 8 -o /dev/null -w "%{http_code}" https://srv1774016.hstgr.cloud/` muss 404 liefern. Vom Power-PC aus kein `-4`: IPv4 zum Server läuft dort ins Leere (23.12.2026), IPv6 geht; IPv4 über das Handy prüfen (`adb shell curl -4 …`).
+
+Den Mac von hier aus bauen und installieren lassen (kein SSH): `jarvis_mac_sprechen` mit `art=info` und den Shell-Befehlen, Ergebnis mit `jarvis_mac_lesen` holen. `art=frage` läuft bei Bauten nach zwei Minuten in die Zeitgrenze.
 
 ## Eine weitere App anbinden
 
