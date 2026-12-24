@@ -13,13 +13,17 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import de.frank.jarvis.data.Protokoll
+import de.frank.jarvis.meldung.Meldungen
+import de.frank.jarvis.meldung.Meldungsarten
 import java.util.concurrent.Executors
 
 /**
- * Zeigt Frank jeden Fehler von Jarvis als sichtbare, stille Benachrichtigung (Kanal „Jarvis-Fehler“), dauerhaft auf Handy und
- * Tablet: welche Funktion, welcher Fehler, bekannte Ursache, ob eine Rückfallebene gegriffen hat. Gespeist aus [Logbuch.fehler]
- * und gezielt aus der Sprachausgabe (auch wenn der Rückfall gelang). Bewusst ohne Ton und ohne Vorlesen: Eine Fehlermeldung
- * erzeugt so nie selbst eine Sprachausgabe, und Ruhezeiten und Lautstärken bleiben unberührt.
+ * Meldet Frank jeden Fehler von Jarvis dauerhaft auf Handy und Tablet, seit 24.12.2026 (Nachtrag NL6R59) nur noch mit dem allgemeinen
+ * Hinweis, dass ein Fehler auftrat: als Benachrichtigung ohne Ton (Kanal „Jarvis-Fehler“) und vorgelesen ([Meldungsarten.FEHLER], mit Ruhezeit).
+ * Funktion, Fehler, Ursache und Rückfallebene stehen unter Aktivität ([Protokoll.fehlerErgaenzen]). Gespeist aus [Logbuch.fehler] und gezielt
+ * aus der Sprachausgabe (auch wenn der Rückfall gelang). Vorgelesen wird höchstens alle [ANSAGE_ABSTAND_MS], damit ein Fehler der
+ * Sprachausgabe beim Vorlesen keine Schleife auslöst.
  * Schutz vor Schleifen und Flut: läuft auf eigenem Faden, eigene Fehler gehen nur ins Android-Log (nie zurück ins Logbuch);
  * je Funktion, Fehlerart und Ausgang höchstens eine Meldung in [SPERRE_MS]; je Stunde höchstens [HOECHSTENS_JE_STUNDE],
  * mit eigenem Kontingent für Vorrang-Meldungen (Sprachausgabe), damit häufige andere Fehler sie nicht verdrängen.
@@ -27,6 +31,7 @@ import java.util.concurrent.Executors
 object FehlerMelder {
     private const val TAG = "JarvisFehlerMelder"
     private const val KANAL = "jarvis_fehler"
+    private const val TITEL = "Fehler in Jarvis"
     private const val GRUPPE = "jarvis_fehler"
     /** Eigenes Tag: Die Nummern stoßen so nie mit Timer-, Stoppuhr- oder Dienst-Meldungen zusammen. */
     private const val MELDE_TAG = "jarvis_fehler"
@@ -92,25 +97,54 @@ object FehlerMelder {
         try {
             val schluessel = funktion.take(60) + "|" + art(fehler) + "|" + art(rueckfall.orEmpty())
             if (!faellig(schluessel, vorrang)) return
-            val text = buildString {
+            // Vor der Meldung: Sie schickt Frank zur Aktivität, dort muss der Fehler stehen.
+            Protokoll.fehlerErgaenzen(funktion, fehler, buildString {
                 if (stimme != null) append("Stimme: ").append(stimme).append('\n')
-                append("Fehler: ").append(fehler.replace('\n', ' ').take(300)).append('\n')
-                append("Ursache: ").append(ursache(fehler)).append('\n')
-                append("Rückfallebene: ").append(rueckfall ?: "nicht beteiligt oder unbekannt").append('\n')
-                append("Einzelheiten: Einstellungen → Logbuch.")
-            }
+                append(fehler).append("\nUrsache: ").append(ursache(fehler))
+                if (rueckfall != null) append("\nRückfallebene: ").append(rueckfall)
+                if (stelle != null) append("\nStelle im Code:\n").append(stelle)
+            }, zeit, sofort = !gruendlich)
             // Ohne Erlaubnis erscheint keine Meldung: dann auch keinen Auftrag bauen.
             val kennung = if (!erlaubt(ctx)) null else runCatching {
                 val auftrag = reparaturAuftrag(ctx, funktion, fehler, rueckfall, stimme, stelle, zeit, gruendlich)
                 java.util.UUID.randomUUID().toString().also { FehlerAuftrag.ablegen(ctx, it, auftrag) }
             }.onFailure { Log.w(TAG, "Reparaturauftrag nicht möglich", it) }.getOrNull()
             // Scheitert der Auftrag, bleibt die Meldung wie bisher (Tipp öffnet nur Jarvis).
-            zeige(ctx, schluessel.hashCode(), "Jarvis-Fehler: $funktion", text, kennung)
+            zeige(ctx, schluessel.hashCode(), kennung)
+            // Beim Absturz endet der Prozess gleich: keine Stimme mehr.
+            if (gruendlich) vorlesen(ctx)
             Logbuch.system("Fehlermeldung angezeigt", "$funktion | ${fehler.take(120)} | ${rueckfall ?: "-"}")
         } catch (t: Throwable) {
             Log.w(TAG, "Fehlermeldung nicht möglich", t)
         }
     }
+
+    /** Der allgemeine Hinweis; mit Franks eigenem Vorlesetext nur für die Stimme. */
+    private fun hinweis() = Meldungsarten.FEHLER.eigenerTextStandard.orEmpty().replace("{geraet}", de.frank.jarvis.data.Geraet.wort)
+
+    private const val ANSAGE_ABSTAND_MS = 5 * 60_000L
+    private var angesagt = 0L
+
+    /** Liest den Hinweis vor, wenn eingeschaltet und keine Ruhezeit; wartet Gespräch, Aufnahme und laufendes Vorlesen ab. */
+    private fun vorlesen(ctx: Context, probe: Boolean = false) {
+        if (!probe) {
+            if (!Meldungen.vorlesenAn(ctx, Meldungsarten.FEHLER)) return
+            val jetzt = SystemClock.elapsedRealtime()
+            if (angesagt > 0 && jetzt - angesagt < ANSAGE_ABSTAND_MS) return
+            angesagt = jetzt
+        }
+        Meldungen.vorlesenSpaeter(ctx, Meldungsarten.FEHLER, TITEL, Meldungen.profil(ctx, Meldungsarten.FEHLER).sprechtext(""), "hinweis", ausdruecklich = probe, solange = {
+            de.frank.jarvis.speech.Vorleser.aktuell()?.stand?.value?.zustand.let { it != null && it != de.frank.jarvis.speech.VorleseZustand.AUS && it != de.frank.jarvis.speech.VorleseZustand.PAUSIERT }
+        })
+    }
+
+    /** Probe aus Einstellungen → Benachrichtigungen: der Hinweis ohne Reparaturauftrag. */
+    fun probe(ctx: Context) { zeige(ctx, PROBE_ID, null); vorlesen(ctx, probe = true) }
+    private const val PROBE_ID = 1
+
+    /** Knopf „Aktivitäten öffnen“ der Meldung: ihre Nummer, damit sie danach verschwindet. */
+    const val EXTRA_AKTIVITAET = "de.frank.jarvis.fehler_aktivitaet"
+    fun entfernen(ctx: Context, id: Int) = NotificationManagerCompat.from(ctx).cancel(MELDE_TAG, id)
 
     private fun erlaubt(ctx: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -150,18 +184,19 @@ object FehlerMelder {
         return if (!gruendlich) roh else runCatching { de.frank.jarvis.helfer.KontenRegister.schwaerzen(ctx, roh) }.getOrDefault(roh)
     }
 
-    private fun zeige(ctx: Context, id: Int, titel: String, text: String, kennung: String? = null) {
+    private fun zeige(ctx: Context, id: Int, kennung: String?) {
+        val text = hinweis()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            Log.w(TAG, "Benachrichtigungen nicht erlaubt: $titel")
+            Log.w(TAG, "Benachrichtigungen nicht erlaubt")
             return
         }
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(KANAL) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(KANAL, "Jarvis-Fehler", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Zeigt jeden Fehler von Jarvis mit Ursache und ob eine Rückfallebene gegriffen hat."
+                    description = "Meldet, dass in Jarvis ein Fehler aufgetreten ist; Einzelheiten stehen unter Aktivität."
                     setSound(null, null)
                 },
             )
@@ -175,18 +210,19 @@ object FehlerMelder {
             if (kennung != null) putExtra(EXTRA_KENNUNG, kennung)
         }
         val tippen = PendingIntent.getActivity(ctx, id, oeffnen, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        // Auf dem Sperrbildschirm nur der Titel: Fehlertexte können Inhalte aus Werkzeugen oder Antworten der Anbieter enthalten.
-        val oeffentlich = NotificationCompat.Builder(ctx, KANAL)
-            .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(titel.take(80))
-            .build()
+        val aktivitaet = Intent(ctx, de.frank.jarvis.MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data = android.net.Uri.parse("jarvis-fehler://aktivitaet/$id")
+            putExtra(EXTRA_AKTIVITAET, id)
+        }
         val meldung = NotificationCompat.Builder(ctx, KANAL)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(titel.take(80))
-            .setContentText(text.substringAfter("Fehler: ").substringBefore('\n'))
+            .setContentTitle(TITEL)
+            .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(oeffentlich)
+            // Der Hinweis nennt nichts Vertrauliches mehr und darf auf dem Sperrbildschirm ganz stehen.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(0, "Aktivitäten öffnen", PendingIntent.getActivity(ctx, id, aktivitaet, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .setGroup(GRUPPE)
             .setSilent(true)
             .setAutoCancel(true)

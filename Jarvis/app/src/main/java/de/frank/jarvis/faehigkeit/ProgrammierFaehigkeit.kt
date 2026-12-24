@@ -1975,8 +1975,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             r
         }
 
-    private suspend fun einrichtungsReparatur(appName: String, auftrag: String): Pair<String, Ergebnis> {
-        val nummer = Auftragsbuch.neueNummer()
+    /**
+     * Startet [auftrag] unter der vorab vergebenen [nummer] ([neueNummerFuerHelfer]) wie einen Reparaturauftrag der Einrichtung: sofort, Opus 5.6 in
+     * Claude Code, eigene Session, ohne Modellfrage. Für den Knopf „Fehler an Programmierer senden“ unter Aktivität ([AktivitaetsAuftrag]).
+     */
+    suspend fun direktauftrag(appName: String, auftrag: String, nummer: String): Ergebnis {
+        if (zieleFuerAuftrag(auftrag, "", MODELL_OPUS).isEmpty()) return Ergebnis(fehltFuerAuftrag(auftrag, MODELL_OPUS), fehler = true)
+        return einrichtungsReparatur(appName, auftrag, nummer).second
+    }
+
+    private suspend fun einrichtungsReparatur(appName: String, auftrag: String, nummer: String = Auftragsbuch.neueNummer()): Pair<String, Ergebnis> {
         // Eigenes Gespräch erzwingen: Ohne Kennung nähme herkunft() das gerade offene Gespräch.
         val ergebnis = withContext(ProgrammierChat.GespraechKennung("") + ServerWahl("") + AbschlussWahl("", null)) {
             starteErstes(zieleFuerAuftrag(auftrag, "", MODELL_OPUS), appName, auftrag, false, nummer, neu = true, MODELL_OPUS, CLI_CODEX)
@@ -3806,6 +3814,17 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             return stand in listOf("laeuft", "frage") || System.currentTimeMillis() - maxOf(e.optLong("zeit"), e.optLong("aktiv")) < OFFEN_HOECHSTENS_MS
         }
         private const val OFFEN_HOECHSTENS_MS = 12 * 3_600_000L
+
+        /** Stand eines übergebenen Auftrags für den Knopf unter Aktivität; [wiederholbar] = gescheitert, abgebrochen oder nie bestätigt. */
+        data class UebergabeLage(val unbestaetigt: Boolean, val fertig: Boolean, val wiederholbar: Boolean, val gespraech: String)
+
+        /** null = Auftrag [id] steht nicht (mehr) im Auftragsbuch. */
+        fun uebergabeLage(context: Context, id: String): UebergabeLage? {
+            val e = Auftragsbuch.finde(context.applicationContext, id) ?: return null
+            val stand = e.optString("stand")
+            val wiederholbar = stand == "fehler" || (stand in listOf("laeuft", "frage", STAND_UNKLAR) + GESPERRT && !auftragOffen(context, id))
+            return UebergabeLage(stand == STAND_UNKLAR, stand == "fertig", wiederholbar, e.optString("gespraech"))
+        }
 
         /** Die Session (Gespräch) des Auftrags [id] in Jarvis; null = keine. */
         fun auftragsGespraech(context: Context, id: String): String? =

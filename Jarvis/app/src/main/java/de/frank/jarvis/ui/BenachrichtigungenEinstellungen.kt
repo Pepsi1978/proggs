@@ -324,6 +324,8 @@ private fun kanalVon(p: MeldungsProfil): String? = when {
     p.art == Meldungsarten.ERINNERUNG_WECKER -> p.art.kanal
     p.art == Meldungsarten.TIMER && p.wecker -> de.frank.jarvis.timer.Timer.KANAL_STILL
     p.wecker -> Meldungen.KANAL_WECKER
+    // Der Fehlermelder zeigt auf seinem eigenen, stummen Kanal.
+    p.art == Meldungsarten.FEHLER -> p.art.kanal
     !p.art.pflicht -> "jarvis_meldung_${p.art.id}"
     else -> p.art.kanal
 }

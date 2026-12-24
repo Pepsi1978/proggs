@@ -3,7 +3,7 @@ package de.frank.jarvis.observability
 import de.frank.jarvis.faehigkeit.ProgrammiererVorlage
 
 /**
- * Reparaturauftrag aus einer Fehlerbenachrichtigung (Franks Wunsch vom 05.12.2026): Ein Tipp auf „Jarvis-Fehler: …“ legt diesen
+ * Reparaturauftrag aus einer Fehlerbenachrichtigung (Franks Wunsch vom 05.12.2026): Ein Tipp auf „Fehler in Jarvis“ legt diesen
  * Text in die Eingabeblase eines neuen Gesprächs, mit dem Einstieg Opus 5.6 in Claude Code vorn; gesendet wird nur mit dem Pfeil.
  * Text und Schwärzung rein und ohne Android (FehlerAuftragTest). Fehlertexte und Logbuch-Zeilen gehen geschwärzt und klar als Daten
  * markiert hinein. Abgelegt wird der Text app-privat unter einer Kennung; die Meldung trägt nur die Kennung.
@@ -32,7 +32,7 @@ object FehlerAuftrag {
     fun text(d: Diagnose): String = buildString {
         append(EINSTIEG).append('\n')
         append("App: Jarvis (Android, Handy- und Tablet-Version). Behebe den folgenden Fehler, den Jarvis am ").append(d.zeit)
-            .append(" selbst als Benachrichtigung „Jarvis-Fehler: ").append(daten(einzeilig(d.funktion)).take(80)).append("“ gemeldet hat.\n\n")
+            .append(" selbst im Bereich „").append(daten(einzeilig(d.funktion)).take(80)).append("“ gemeldet hat.\n\n")
         append(DATEN_BEGINN).append('\n')
         append("Funktionsbereich: ").append(daten(einzeilig(d.funktion)).take(200)).append('\n')
         append("Zeitpunkt: ").append(d.zeit).append('\n')

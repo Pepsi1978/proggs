@@ -1,6 +1,15 @@
 package de.frank.jarvis.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -19,9 +28,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,12 +45,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.frank.jarvis.data.Protokoll
 import de.frank.jarvis.data.Quelle
+import de.frank.jarvis.faehigkeit.AktivitaetsAuftrag
+import de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit
 import de.frank.jarvis.ui.theme.LocalFarben
 import de.frank.jarvis.ui.theme.antippen
 import de.frank.jarvis.ui.theme.glas
@@ -62,7 +78,7 @@ fun AktivitaetBildschirm(vm: AppViewModel) {
     )
     // Angetippter Eintrag, gemerkt über seine Zeit: Die Liste zeigt nur eine Vorschau, das Vollbild den ganzen Text.
     var offen by rememberSaveable { mutableStateOf<Long?>(null) }
-    eintraege.firstOrNull { it.zeit == offen }?.let { e -> EintragVollbild(e) { offen = null } }
+    eintraege.firstOrNull { it.zeit == offen }?.let { e -> EintragVollbild(vm, e) { offen = null } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -83,10 +99,24 @@ fun AktivitaetBildschirm(vm: AppViewModel) {
             }
             return
         }
+        // Fehler unabhängig von ihrem Alter gesammelt ganz oben, darunter alles Übrige in zeitlicher Reihenfolge (Nachtrag vom 24.12.2026).
+        val (normale, fehler) = remember(eintraege) { eintraege.partition { it.ok } }
+        val staende by AktivitaetsAuftrag.staende.collectAsState()
+        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AktivitaetsAuftrag.sicher(app) } }
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(eintraege) { e ->
+            if (fehler.isNotEmpty()) {
+                item {
+                    Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Blinkpunkt(12.dp)
+                        Text(if (fehler.size == 1) "1 fehlgeschlagene Aktivität" else "${fehler.size} fehlgeschlagene Aktivitäten", Modifier.padding(start = 10.dp), color = f.gefahr, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                items(fehler) { e -> FehlerKarte(e, staende?.get(AktivitaetsAuftrag.schluessel(e))) { offen = e.zeit } }
+                if (normale.isNotEmpty()) item { Text("Weitere Aktivitäten", Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), color = f.textLeise, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            }
+            items(normale) { e ->
                 val farbe = when {
-                    !e.ok -> f.gefahr
                     e.quelle == Quelle.CHATGPT -> f.erfolg
                     else -> f.primaer
                 }
@@ -96,16 +126,43 @@ fun AktivitaetBildschirm(vm: AppViewModel) {
                         Text(e.werkzeug, Modifier.weight(1f).padding(start = 8.dp), color = f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(e.quelle.anzeige + " · " + zeitKurz(e.zeit), color = f.textSchwach, fontSize = 12.sp)
                     }
-                    Text(e.text, color = if (e.ok) f.textLeise else f.gefahr, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Text(e.text, color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
     }
 }
 
+/** Blinkender roter Punkt; geblinkt wird beim Zeichnen, ohne die Liste neu aufzubauen. */
+@Composable
+private fun Blinkpunkt(groesse: androidx.compose.ui.unit.Dp) {
+    val f = LocalFarben.current
+    val deckkraft = rememberInfiniteTransition(label = "fehler").animateFloat(1f, 0.15f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "blinken")
+    Box(Modifier.size(groesse).graphicsLayer { alpha = deckkraft.value }.background(f.gefahr, CircleShape))
+}
+
+/** Fehlgeschlagene Aktivität: roter Rahmen und blinkendes „Fehlgeschlagen“; ist sie schon beim Programmierer, steht das da, ohne Blinken. */
+@Composable
+private fun FehlerKarte(e: Eintrag, stand: AktivitaetsAuftrag.Stand?, oeffnen: () -> Unit) {
+    val f = LocalFarben.current
+    val uebergeben = stand?.phase == AktivitaetsAuftrag.Phase.UEBERGEBEN
+    Column(
+        Modifier.fillMaxWidth().glas(f, erhoeht = 0.9f, toenung = f.gefahr).background(f.gefahr.copy(alpha = 0.10f), RoundedCornerShape(f.radius))
+            .border(2.dp, f.gefahr, RoundedCornerShape(f.radius)).antippen { oeffnen() }.padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (uebergeben) Box(Modifier.size(10.dp).background(f.gefahr, CircleShape)) else Blinkpunkt(10.dp)
+            Text(if (uebergeben) "Fehlgeschlagen · an Programmierer übergeben" else "Fehlgeschlagen · antippen", Modifier.weight(1f).padding(start = 8.dp), color = f.gefahr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(e.quelle.anzeige + " · " + zeitKurz(e.zeit), color = f.textSchwach, fontSize = 12.sp)
+        }
+        Text(e.werkzeug, Modifier.padding(top = 4.dp), color = f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(e.text, Modifier.padding(top = 2.dp), color = f.gefahr, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** Ein Eintrag im Vollbild, ungekürzt und scrollbar; Zurück oder der Pfeil führt zur Liste. */
 @Composable
-private fun EintragVollbild(e: Eintrag, zurueck: () -> Unit) {
+private fun EintragVollbild(vm: AppViewModel, e: Eintrag, zurueck: () -> Unit) {
     val f = LocalFarben.current
     Dialog(zurueck, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(f.hgOben, f.hgUnten))).systemBarsPadding()) {
@@ -122,7 +179,46 @@ private fun EintragVollbild(e: Eintrag, zurueck: () -> Unit) {
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
                 )
             }
+            if (!e.ok) FehlerSenden(vm, e, zurueck)
         }
+    }
+}
+
+/**
+ * „Fehler an Programmierer senden“ unter einem Fehlereintrag (Franks Wunsch vom 24.12.2026): Ein Tipp lässt die KI den Reparaturauftrag formulieren
+ * und startet ihn sofort ([AktivitaetsAuftrag]). Der Stand steht direkt hier, weil Hinweise der App hinter dem Vollbild lägen.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.FehlerSenden(vm: AppViewModel, e: Eintrag, zurueck: () -> Unit) {
+    val f = LocalFarben.current
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val staende by AktivitaetsAuftrag.staende.collectAsState()
+    val stand = staende?.get(AktivitaetsAuftrag.schluessel(e))
+    // Stand der übergebenen Session, solange der Eintrag offen ist (bestätigt, fertig, gescheitert).
+    val lage by androidx.compose.runtime.produceState<ProgrammierFaehigkeit.Companion.UebergabeLage?>(null, stand) {
+        value = null
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AktivitaetsAuftrag.sicher(app) }
+        while (stand?.phase == AktivitaetsAuftrag.Phase.UEBERGEBEN) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ProgrammierFaehigkeit.uebergabeLage(app, stand.nummer) }
+            kotlinx.coroutines.delay(4_000)
+        }
+    }
+    val laeuft = stand?.phase == AktivitaetsAuftrag.Phase.VORBEREITEN || stand?.phase == AktivitaetsAuftrag.Phase.SENDEN
+    val uebergeben = stand?.phase == AktivitaetsAuftrag.Phase.UEBERGEBEN
+    val gescheitert = stand?.phase == AktivitaetsAuftrag.Phase.GESCHEITERT
+    Column(
+        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (stand != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            if (laeuft) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), color = f.primaer, strokeWidth = 2.dp)
+            Text(AktivitaetsAuftrag.standText(stand, lage), color = if (gescheitert || lage?.wiederholbar == true) f.gefahr else if (uebergeben) f.erfolg else f.textLeise, fontSize = 14.sp, lineHeight = 19.sp)
+        }
+        if (uebergeben && lage?.gespraech?.isNotEmpty() == true)
+            Knopf("Auftrag ansehen", Modifier.fillMaxWidth(), haupt = false) { zurueck(); vm.aktivitaetAuftragOeffnen(stand!!.nummer) }
+        // Erst nach dem Laden der gemerkten Übergaben, sonst böte ein schon gesendeter Fehler den Knopf kurz noch einmal an.
+        if (staende != null && !laeuft && (!uebergeben || lage?.wiederholbar == true))
+            Knopf(if (stand == null) "Fehler an Programmierer senden" else "Erneut an Programmierer senden", Modifier.fillMaxWidth(), icon = Icons.Rounded.Code) { AktivitaetsAuftrag.starten(app, e) }
     }
 }
 

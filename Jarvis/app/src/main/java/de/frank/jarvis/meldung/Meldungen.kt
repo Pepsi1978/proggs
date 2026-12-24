@@ -212,6 +212,16 @@ object Meldungsarten {
         "Sobald ein solches Fenster einige Sekunden offen ist; je Fenster nur einmal, bis es wieder zugeht.", ALLTAG, "jarvis_ergebnisse",
         ton = true, vorlesen = true, wecker = true, vorlesenStandard = true, ruhezeit = true,
     )
+    /**
+     * Franks Nachtrag vom 24.12.2026: Jarvis nennt den Fehler nicht mehr, sondern sagt nur, dass es einen gibt; alles Weitere steht unter Aktivität.
+     * Anzeige und Takt regelt der [de.frank.jarvis.observability.FehlerMelder] (eigener stummer Kanal), hier stehen nur Vorlesen, Text und Stimme.
+     */
+    val FEHLER = Meldungsart(
+        "fehler", "Fehler in Jarvis", "Sagt nur, dass ein Fehler aufgetreten ist; der Fehler selbst steht unter Aktivität ganz oben.",
+        "Bei jedem neuen Fehler, vorgelesen höchstens alle fünf Minuten.", ERGEBNISSE, "jarvis_fehler",
+        schaltbar = false, ton = false, wecker = false, vorlesen = true, vorlesenStandard = true, ruhezeit = true,
+        eigenerTextStandard = "In Jarvis auf dem {geraet} ist ein Fehler aufgetreten. Bitte öffne die Aktivitäten, um ihn zu bearbeiten.",
+    )
     val WECKWORT_HOERT = Meldungsart(
         "weckwort", "Jarvis hört zu", "Zeigt, dass Jarvis auf dein Weckwort lauscht, auch bei gesperrtem Handy.",
         "Immer, solange das Weckwort an ist.", WECKWORT, "jarvis_weckwort",
@@ -242,7 +252,7 @@ object Meldungsarten {
         pflicht = true, schaltbar = false,
     )
 
-    val alle = listOf(AGENT, PROGRAMMIEREN, RUECKFRAGE, ABLAGE, GEMINI, KONTINGENT, ABFAHRT, ANKER, TIMER, ERINNERUNG, ERINNERUNG_WECKER, ERINNERUNG_ORT, STOPPUHR, ANSAGE, INSTALLFRAGE, RECHNERDIALOG, WECKWORT_HOERT, RUF, WECKWORT_AUS, BEREITSCHAFT, AUFNAHME, VORLESEN)
+    val alle = listOf(AGENT, PROGRAMMIEREN, RUECKFRAGE, ABLAGE, GEMINI, KONTINGENT, ABFAHRT, ANKER, TIMER, ERINNERUNG, ERINNERUNG_WECKER, ERINNERUNG_ORT, STOPPUHR, ANSAGE, INSTALLFRAGE, RECHNERDIALOG, FEHLER, WECKWORT_HOERT, RUF, WECKWORT_AUS, BEREITSCHAFT, AUFNAHME, VORLESEN)
     val gruppen = listOf(ERGEBNISSE, ALLTAG, ERINNERUNGEN, WECKWORT, DAUER)
 }
 
@@ -496,6 +506,7 @@ object Meldungen {
         when (art) {
             Meldungsarten.ABFAHRT -> de.frank.jarvis.fahrt.Abfahrt.probe(app)
             Meldungsarten.TIMER -> de.frank.jarvis.timer.Timer.starten(app, 5_000L, "Probe-Timer")
+            Meldungsarten.FEHLER -> de.frank.jarvis.observability.FehlerMelder.probe(app)
             Meldungsarten.ANSAGE -> Ansage.ansage(app, "UpdateStation", "Ein Update von Jarvis ist bereit in UpdateStation.")
             Meldungsarten.ERINNERUNG, Meldungsarten.ERINNERUNG_WECKER, Meldungsarten.ERINNERUNG_ORT -> nebenher.launch { de.frank.jarvis.ablage.ErinnerungStimme.probe(app, art == Meldungsarten.ERINNERUNG_WECKER, art == Meldungsarten.ERINNERUNG_ORT) }
             else -> {

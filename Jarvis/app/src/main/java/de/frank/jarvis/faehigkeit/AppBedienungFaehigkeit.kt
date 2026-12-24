@@ -155,19 +155,22 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 "logbuch_exportieren (nach Download/Jarvis), funktionen_einarbeiten, funktionen_rueckgaengig, abmelden (dienst: claude_console, google, claude_ai, kimi, chatgpt, suno), " +
                 "suno_neu_lesen, stimme_anlernen, stimme_anlernen_abbrechen, stimmprofil_loeschen, claude_stimme_anlernen, claude_stimme_anlernen_abbrechen, " +
                 "claude_stimmprofil_loeschen (Claude-Aktivierungswort: „Lern mein Claude-Weckwort an“ → claude_stimme_anlernen), offline_modell_herunterladen, offline_modell_loeschen, cloud_sicherung_jetzt, " +
+                "fehler_an_programmierer (Fehler aus der Aktivität sofort als Reparaturauftrag senden, ohne Rückfrage; fehler: Wort aus dem Eintrag, ohne = der neueste Fehler: " +
+                "„Schick den letzten Fehler an den Programmierer“, „Lass den Fehler bei der Tagesauswertung reparieren“), " +
                 "meldung_probe (meldung: Name der Benachrichtigung), entscheidungen_vorlesen (reiter, oder ohne reiter alle zufällig), schnellstart_hinzufuegen / schnellstart_entfernen (app).",
             schema = schema(
                 "aktion" to text("Was geschehen soll.", listOf(
                     "tagesauswertung_jetzt", "lernlauf_starten", "lernberichte", "lernbericht_antworten", "notiz_loeschen", "aktivitaeten_loeschen", "logbuch_exportieren",
                     "funktionen_einarbeiten", "funktionen_rueckgaengig", "abmelden", "suno_neu_lesen", "stimme_anlernen", "stimme_anlernen_abbrechen", "stimmprofil_loeschen",
                     "claude_stimme_anlernen", "claude_stimme_anlernen_abbrechen", "claude_stimmprofil_loeschen",
-                    "offline_modell_herunterladen", "offline_modell_loeschen", "cloud_sicherung_jetzt", "meldung_probe", "entscheidungen_vorlesen", "schnellstart_hinzufuegen", "schnellstart_entfernen",
+                    "offline_modell_herunterladen", "offline_modell_loeschen", "cloud_sicherung_jetzt", "fehler_an_programmierer", "meldung_probe", "entscheidungen_vorlesen", "schnellstart_hinzufuegen", "schnellstart_entfernen",
                 )),
                 "dienst" to text("Nur abmelden.", listOf("claude_console", "google", "claude_ai", "kimi", "chatgpt", "suno")),
                 "bericht_id" to text("Nur lernbericht_antworten: id des Lernberichts."),
                 "schluessel" to text("Nur lernbericht_antworten: Schlüssel des Postens."),
                 "was" to text("Nur lernbericht_antworten.", listOf("behalten", "entfernen", "wiederherstellen")),
                 "notiz" to zahl("Nur notiz_loeschen: Nummer der Notiz („[Notiz N]“)."),
+                "fehler" to text("Nur fehler_an_programmierer: Wort aus Titel oder Text des Fehlereintrags oder seine Uhrzeit (14:32); weglassen = der neueste Fehler."),
                 "meldung" to text("Nur meldung_probe: Name der Benachrichtigung, z. B. Timer, Agent, Erinnerung."),
                 "reiter" to text("Nur entscheidungen_vorlesen: Reiter der Entscheidungen."),
                 "app" to text("Nur schnellstart_…: Name der App."),
@@ -624,6 +627,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 Ergebnis("Gesprächsnotiz $n gelöscht.")
             }
             "aktivitaeten_loeschen" -> { de.frank.jarvis.data.Protokoll.leere(); Ergebnis("Alle Einträge unter Aktivität gelöscht.") }
+            "fehler_an_programmierer" -> AktivitaetsAuftrag.perSprache(app, a.optString("fehler").trim())
             "logbuch_exportieren" -> withContext(Dispatchers.IO) {
                 val f = de.frank.jarvis.observability.Logbuch.export(app)
                 Ergebnis(de.frank.jarvis.ablage.Weitergabe.herunterladen(app, de.frank.jarvis.ablage.Freigabe(f, f.name, "text/plain")))

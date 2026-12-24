@@ -234,6 +234,17 @@ class MainActivity : FragmentActivity() {
      * Nie beim Öffnen aus der Übersicht der letzten Apps (dort hinge noch der alte Intent); gesendet wird nur mit dem Pfeil.
      */
     private fun fehlerAuftragPruefen(intent: Intent?) {
+        // Knopf „Aktivitäten öffnen“ derselben Meldung: nur dorthin, ohne Reparaturauftrag.
+        if (intent?.hasExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AKTIVITAET) == true) {
+            val id = intent.getIntExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AKTIVITAET, 0)
+            intent.removeExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AKTIVITAET)
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+            de.frank.jarvis.observability.FehlerMelder.entfernen(this, id)
+            de.frank.jarvis.ui.GedaechtnisAnsicht.offen = false
+            de.frank.jarvis.ui.FunktionenAnsicht.offen = false
+            vm.reiter = de.frank.jarvis.ui.Reiter.AKTIVITAET
+            return
+        }
         val kennung = intent?.getStringExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_KENNUNG) ?: return
         intent.removeExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_KENNUNG)
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return

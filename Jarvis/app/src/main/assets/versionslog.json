@@ -1209,6 +1209,7 @@
     {"versionCode": 1200, "versionName": "1.8.1189", "stand": "24.12.2026, 13:26 Uhr", "notiz": "Gedächtnis: Neue Regeln, Ziele, Infos, Entscheidungen und Stilregeln lassen sich wieder merken (Platz für 150 bis 300 statt 40 bis 120 Einträge), ersetzte Fassungen bleiben im Verlauf erhalten."},
     {"versionCode": 1201, "versionName": "1.8.1190", "stand": "24.12.2026, 13:33 Uhr", "notiz": "Gedächtnis: Frühere Fassungen geänderter oder verdichteter Einträge bleiben samt Geltung und Frist erhalten und lassen sich über die Gedächtnissuche wiederfinden."},
     {"versionCode": 1202, "versionName": "1.8.1191", "stand": "24.12.2026, 15:18 Uhr", "notiz": "Langzeitgedächtnis: Jeder Eintrag und jede Ergänzung zeigt beim Lesen, Suchen und im Zeitstrahl, aus welcher App und welchem Chat sie wann kam."},
-    {"versionCode": 1203, "versionName": "1.8.1192", "stand": "24.12.2026, 15:30 Uhr", "notiz": "Langzeitgedächtnis: Sagst du nur, woher ein Gedanke stammt, landet das immer am richtigen Eintrag, und der echte Titel des Jarvis-Gesprächs bleibt erhalten."}
+    {"versionCode": 1203, "versionName": "1.8.1192", "stand": "24.12.2026, 15:30 Uhr", "notiz": "Langzeitgedächtnis: Sagst du nur, woher ein Gedanke stammt, landet das immer am richtigen Eintrag, und der echte Titel des Jarvis-Gesprächs bleibt erhalten."},
+    {"versionCode": 1204, "versionName": "1.8.1193", "stand": "24.12.2026, 19:25 Uhr", "notiz": "Aktivität: Fehler stehen gesammelt und blinkend ganz oben und gehen per Knopf „Fehler an Programmierer senden“ sofort als Reparaturauftrag raus; die Fehlermeldung sagt und zeigt nur noch einen kurzen allgemeinen Hinweis."}
 ]
 }

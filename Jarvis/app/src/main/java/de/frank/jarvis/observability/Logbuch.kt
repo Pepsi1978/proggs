@@ -155,6 +155,40 @@ object Logbuch {
         return treffer.toList()
     }
 
+    /**
+     * Was das Logbuch rund um [zeit] weiß (für den Reparaturauftrag aus dem Aktivitätsprotokoll): die Zeile des Fehlers selbst (eins der [ereignisse]), die
+     * Jarvis-Version von damals und die Einträge zwei Minuten davor bis 30 Sekunden danach. Leer, wenn der Tag nicht mehr aufbewahrt ist.
+     */
+    data class Umfeld(val version: String?, val fehlerzeile: String?, val zeilen: List<String>)
+
+    fun umfeld(zeit: Long, ereignisse: Set<String>, hoechstens: Int = 25): Umfeld {
+        fun text(ms: Long) = ZEIT.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+        val von = text(zeit - 120_000); val bis = text(zeit + 30_000)
+        val fehlerVon = text(zeit - 1_000); val fehlerBis = text(zeit + 5_000)
+        var version: String? = null
+        var fehlerzeile: String? = null
+        val davor = ArrayDeque<String>()
+        val danach = ArrayList<String>()
+        val mitte = text(zeit)
+        dateien().filter { it.name.take(10) in setOf(von.take(10), bis.take(10)) }.sortedBy { it.name }.forEach { f ->
+            runCatching {
+                f.useLines { zeilen ->
+                    zeilen.forEach { roh ->
+                        // Erst die Zeit als Text vergleichen (gleiches Format sortiert richtig): Nur wenige Zeilen eines großen Tages werden zerlegt.
+                        val z = roh.substringAfter("\"z\":\"", "").take(von.length)
+                        if (z < von || z > bis) return@forEach
+                        val j = runCatching { JSONObject(roh) }.getOrNull() ?: return@forEach
+                        val zeile = z + " [" + j.optString("k") + "] " + j.optString("e") + j.optString("d").takeIf { it.isNotEmpty() }?.let { ": $it" }.orEmpty()
+                        if (z <= mitte || version == null) version = j.optString("v").takeIf { it.isNotEmpty() } ?: version
+                        if (fehlerzeile == null && j.optString("k") == "fehler" && ereignisse.any { it.take(200) == j.optString("e") } && z in fehlerVon..fehlerBis) { fehlerzeile = zeile; return@forEach }
+                        if (z <= mitte) { davor.addLast(zeile); if (davor.size > hoechstens) davor.removeFirst() } else if (danach.size < hoechstens / 3) danach += zeile
+                    }
+                }
+            }
+        }
+        return Umfeld(version, fehlerzeile, davor + danach)
+    }
+
     /** Alle Tagesdateien, neueste zuerst. */
     fun dateien(): List<File> = ordner?.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().sortedByDescending { it.name }
 

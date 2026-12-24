@@ -197,7 +197,7 @@ class AgentenFaehigkeit(private val context: Context) : Faehigkeit {
                     .filter { !a.optBoolean("nur_fehler") || !it.ok }
                     .filter { suche.isEmpty() || suche in it.werkzeug.lowercase(Locale.GERMAN) || suche in it.text.lowercase(Locale.GERMAN) }
                     .take(anzahl)
-                if (treffer.isEmpty()) Ergebnis("Im Protokoll steht dazu nichts (es hält die letzten 200 Einträge).")
+                if (treffer.isEmpty()) Ergebnis("Im Protokoll steht dazu nichts (es hält die letzten 200 Einträge und 100 Fehler).")
                 else Ergebnis(buildString {
                     append("Protokoll von Jarvis, neueste zuerst (").append(treffer.size).append(" Einträge):\n")
                     treffer.forEach { e ->

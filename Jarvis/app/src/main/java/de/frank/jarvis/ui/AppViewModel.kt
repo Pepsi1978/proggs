@@ -416,10 +416,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         meldung = "Der Reparaturauftrag $nummer für $titel läuft schon. Fortschritt unter Programmierung."
     }
 
-    /** Die Ergebnistexte sind fürs Modell geschrieben („Sag Frank …“): nur die Sätze für Frank. */
-    private fun fuerFrank(text: String): String = text.split(Regex("(?<=[.!?])\\s+"))
-        .filterNot { Regex("Sag Frank|Starte (ihn|nichts)|programmierauftraege|bitte ihn|Frag nicht").containsMatchIn(it) }
-        .joinToString(" ").ifBlank { text }.take(300)
+    private fun fuerFrank(text: String): String = de.frank.jarvis.faehigkeit.AktivitaetsAuftrag.fuerFrank(text)
+
+    /** Öffnet die Programmier-Session des Auftrags [nummer], den Frank unter Aktivität übergeben hat. */
+    fun aktivitaetAuftragOeffnen(nummer: String) {
+        val g = de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit.auftragsGespraech(getApplication(), nummer)
+        if (g == null) { meldung = "Zum Auftrag $nummer gibt es in Jarvis keine Session mehr."; return }
+        sitzungOeffnen(g)
+        reiter = Reiter.JARVIS
+    }
 
     // ---- Stimmprofil für „Hey Jarvis“ ----
 
