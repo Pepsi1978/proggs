@@ -113,3 +113,9 @@ Quelle der Einträge: eigene Messungen am Gerät (23.09.2026) + Sonnet-5-Recherc
 - **Symptom:** `adb -s 10.8.0.8:5555 install` bricht ab mit „device '10.8.0.8:5555' not found“.
 - **Ursache:** Der Wachhund sieht das Gerät im Heim-WLAN (mDNS), steigt auf die direkte Adresse um und trennt die Tunnelverbindung.
 - **Fix:** Unmittelbar vor der Installation die Adresse aus `adb devices` neu lesen; bei diesem Fehler über die WLAN-Adresse wiederholen.
+
+## 19. Mac: Voll-VPN (Windscribe) sperrt Heimnetz und Tunnel
+
+- **Symptom:** Handy und Tablet beide weg, auch `10.8.0.1` und der Router antworten nicht, das Internet geht. `netstat -rn -f inet` zeigt `0/1` über ein `utun`.
+- **Weg ohne Eingriff ins VPN (24.12.2026, beide Geräte):** `scp -i ~/SK/second-brain/id_ed25519 <apk> root@168.231.83.205:/tmp/x.apk` (35 s für 144 MB), `chmod 644`, dann per ssh `su - jarvis -c "bash ~/proggs/Werkzeuge/jarvis-install/jarvis-install.sh /tmp/x.apk --ziel handy"` (bzw. `tablet`, gleichzeitig möglich), danach die Datei dort löschen.
+- **Dauerhaft:** Frank kann in Windscribe den LAN-Verkehr erlauben oder die Firewall abschalten; nie selbst umstellen.

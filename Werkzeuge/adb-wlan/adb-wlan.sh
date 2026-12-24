@@ -327,6 +327,16 @@ if [ -n "$USB" ]; then
 fi
 SOLL=$(bekannte_serial)
 
+# Mac: Ein Voll-VPN (z. B. Windscribe, Route 0/1 über utun) mit Firewall sperrt Heimnetz und WireGuard-Tunnel. Dann ist jede Suche
+# vergeblich (24.12.2026: 75 s, falscher Grund gemeldet). Nur abbrechen, wenn Server, Tunnel- und letzte WLAN-Adresse alle stumm sind.
+offen() { [ -n "$1" ] && nc -z -G 2 "$1" "$2" >/dev/null 2>&1; }
+if [ $LEISE -eq 0 ] && [ -z "$USB" ] && [ "$(uname -s)" = Darwin ] && netstat -rn -f inet 2>/dev/null | grep -qE '^0/1 .*utun' \
+  && [ -z "$(netz_verbunden)" ] && ! offen 10.8.0.1 8090 && ! offen "$TUNNEL_IP" "$PORT" \
+  && ! offen "$(tr -d '[:space:]' 2>/dev/null <"$STATE")" "$PORT"; then
+  melde "FEHLER: Ein VPN am Mac (z. B. Windscribe) sperrt Heimnetz und Tunnel, das Gerät ist nicht schuld. VPN nicht selbst abschalten: APK per scp auf den Server und dort installieren (bugs/android/adb-wlan-debugging.md §19)."
+  exit 1
+fi
+
 for RUNDE in 1 2; do
   # 1. Schon per WLAN verbunden und antwortet?
   NETZ=$(netz_verbunden)

@@ -1937,6 +1937,24 @@
       "plattform": [
         "windows"
       ]
+    },
+    {
+      "id": "M102",
+      "titel": "adb-wlan.sh erkennt am Mac ein sperrendes Voll-VPN sofort und nennt den Weg über den Server",
+      "datum": "2026-12-24T10:15",
+      "beleg": "Mac, Sitzung 01fc44d7, 24.12.2026: beide Geräte über 60 s vergeblich gesucht, danach 4 Diagnosebefehle bis Windscribe als Ursache feststand",
+      "ort": [
+        "Werkzeuge/adb-wlan/adb-wlan.sh",
+        "bugs/android/adb-wlan-debugging.md (§19)"
+      ],
+      "messbar": false,
+      "pruefung": "adb-wlan.sh bei laufendem Windscribe endet in unter 15 s mit der Meldung „Ein VPN am Mac“",
+      "ruecknahme": "In adb-wlan.sh den Block von „# Mac: Ein Voll-VPN“ bis vor „for RUNDE in 1 2“ entfernen, im Almanach §19",
+      "kosten": "ohne Voll-VPN ein netstat-Aufruf",
+      "status": "aktiv",
+      "plattform": [
+        "mac"
+      ]
     }
   ]
 }
