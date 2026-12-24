@@ -360,5 +360,28 @@ alt_db = sqlite3.connect(ORDNER + "/alt.db"); alt_db.execute("""CREATE TABLE ere
     kategorien TEXT NOT NULL DEFAULT '[]', weg TEXT NOT NULL DEFAULT '', dazu TEXT NOT NULL DEFAULT '', angelegt TEXT NOT NULL DEFAULT '', vorher_seit TEXT NOT NULL DEFAULT '', stand INTEGER NOT NULL DEFAULT 1)""")
 alt_db.execute("INSERT INTO ereignis(lauf, doc_id, zeit, art, quelle) VALUES ('l', 'd', '2026-12-24T10:00:00.000Z', 'angelegt', 'Claude')"); alt_db.commit(); alt_db.close()
 z = B.Zeitstrahl(ORDNER + "/alt.db"); pruef(not z.beschaedigt and z.ereignisse()[0]["quelle"] == "Claude" and z.ereignisse()[0]["gespraech"] == "", "Datei von vor 1.44 wird ohne Verlust erweitert")
+
+# Titel mit wechselndem Stand (24.12.2026: ChatGPT las denselben Eintrag beim zweiten Mal ohne „, Stand …“ und scheiterte)
+LIVE = "ChatGPT Live soll Cortex genauso füllen wie Claude, Stand 24.12.2026, 13:17 Uhr"
+b("POST", "/store", json={"text": "Wunsch zu Cortex.", "title": LIVE, "category": "Wünsche"})
+def lies(t, erwartet=200): return j("/jarvis/eintrag", {"titel": t}, erwartet)
+for t in (LIVE, LIVE.split(", Stand")[0], "chatgpt live soll Cortex genauso füllen wie Claude", LIVE.split(", 13")[0], LIVE + " [Wünsche]"):
+    pruef(lies(t)["titel"] == LIVE, t)
+pruef(strahl(LIVE.split(", Stand")[0])["titel"] == LIVE, "Zeitstrahl ohne Stand")
+kurz = LIVE.split(", Stand")[0]
+pruef(not b("GET", "/by-title", params={"title": kurz})["found"] and G._titel_frei(kurz), "ohne gemeint bleibt der Abruf genau, der kurze Titel ist frei")
+BRAIN.delete("/by-title", params={"title": kurz}, headers=V)
+pruef(lies(LIVE)["titel"] == LIVE, "Löschen trifft nie über den kurzen Titel")
+lies(LIVE.replace("13:17", "09:00"), 404); lies(LIVE.replace("24.12.2026, 13:17 Uhr", "2025"), 404); lies("ChatGPT Live soll Cortex", 404); lies(kurz + " [2026]", 404)
+e = lies(LIVE); NEU = LIVE.replace("13:17", "19:13")
+j("/jarvis/bearbeiten", {"id": e["id"], "stand": e["geaendert"], "titel": NEU, "text": "Wunsch zu Cortex, ergänzt."})
+pruef(lies(LIVE)["titel"] == NEU and lies(kurz)["titel"] == NEU, "nach dem Umbenennen führen alter und kurzer Titel zum selben Eintrag")
+r = j("/jarvis/aendern", {"titel": LIVE, "alt": "ergänzt", "neu": "erweitert"}); pruef(r["titel"] == NEU and lies(NEU)["text"].endswith("erweitert."), "gezieltes Ändern trifft ihn auch")
+b("POST", "/store", json={"text": "Zweiter Stand.", "title": kurz + " (Stand Mai 2026)", "category": "Wünsche"})
+r = JARVIS.post("/jarvis/eintrag", headers=J, json={"titel": kurz}); pruef(r.status_code == 404 and NEU in r.json()["detail"] and "Mai 2026" in r.json()["detail"], r.text)
+for t in ("Evidenzstandard 2026", "Bericht, Stand der Technik", "Stand 2026"):
+    pruef(B._STAND_SUFFIX.sub("", t) == t, t)
+for t in ("Desktop-PC, Stand 2026-12-23", "Desktop-PC – Stand Dezember 2026", "Desktop-PC (Stand: 3.1.2026)", "Desktop-PC · Stand 24. Dezember 2026, 9:05 Uhr"):
+    pruef(B._STAND_SUFFIX.sub("", t) == "Desktop-PC", t)
 print(f"zeitstrahl_test: {OK} Prüfungen bestanden", flush=True)
 os._exit(0)

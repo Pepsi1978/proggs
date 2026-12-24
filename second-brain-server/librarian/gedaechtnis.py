@@ -728,10 +728,12 @@ WIEDERHOLT_S = 600                    # so lange gilt derselbe Auftrag auf demse
 
 
 def _per_titel(titel: str) -> dict:
-    d = _brain("GET", "/by-title", params={"title": titel.strip(), "user_id": L.USER_ID})
+    """Der Eintrag zu diesem Titel, auch ohne dessen „Stand …“ oder unter einem früheren Titel, wenn das eindeutig ist."""
+    d = _brain("GET", "/by-title", params={"title": titel.strip(), "user_id": L.USER_ID, "gemeint": True})
     e = _eintrag(d["doc_id"]) if d.get("found") and d.get("doc_id") else None
     if e is None:
-        raise HTTPException(status_code=404, detail=f"Es gibt keinen Eintrag mit dem Titel „{titel.strip()}“. Erst suchen und den Titel genau übernehmen.")
+        nah = ", ".join(f"„{t}“" for t in d.get("aehnlich") or [])
+        raise HTTPException(status_code=404, detail=f"Es gibt keinen Eintrag mit dem Titel „{titel.strip()}“. " + (f"Infrage kommen: {nah}. Den gemeinten Titel genau übernehmen." if nah else "Erst suchen und den Titel genau übernehmen."))
     return e
 
 
@@ -1700,7 +1702,7 @@ def _loeschplan(req: "LoeschenReq") -> dict:
             (e for f in formen for e in bestand if f and _titel_gleich(e["titel"].split(" · EntropieReductor:")[0], f)), None)
         if e is None:
             # Gesprächsprotokolle und Fehlerakten stehen nicht in der Liste, über den Titel gibt es sie trotzdem. /by-title sucht auch ungenau: Das ist nur ein Vorschlag.
-            d = _brain("GET", "/by-title", params={"title": roh, "user_id": L.USER_ID})
+            d = _brain("GET", "/by-title", params={"title": roh, "user_id": L.USER_ID, "gemeint": True})
             if d.get("found") and d.get("doc_id") and _titel_gleich(d.get("title") or "", roh):
                 e = {"id": d["doc_id"], "titel": d["title"], "kategorien": [k for k in (d.get("categories") or [d.get("category")]) if k]}
             else:

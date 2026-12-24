@@ -262,6 +262,12 @@ class Zeitstrahl:
         with self._lock:
             return [self._aus(e, voll) for e in self._db.execute("SELECT * FROM ereignis WHERE lauf = ? AND stand = 1 ORDER BY zeit, id", (lauf,))] if lauf else []
 
+    def titel_je_eintrag(self) -> list[tuple[str, str]]:
+        """(doc_id von heute, Titel) für jeden Titel, unter dem ein lebender Eintrag je stand."""
+        with self._lock:
+            return [(z["doc_id"], z["t"]) for z in self._db.execute("""SELECT z.doc_id, e.titel AS t FROM zuordnung z JOIN ereignis e ON e.lauf = z.lauf AND e.stand = 1 WHERE z.geloescht = '' AND e.titel <> ''
+                UNION SELECT z.doc_id, e.titel_vorher FROM zuordnung z JOIN ereignis e ON e.lauf = z.lauf AND e.stand = 1 WHERE z.geloescht = '' AND e.titel_vorher <> ''""")]
+
     def fruehere(self, doc_id: str) -> list[dict]:
         """Gelöschte Einträge, die einmal genau so hießen: Der heutige ist eine Neuanlage und führt sie nicht fort."""
         lauf = self.lauf_von(doc_id)

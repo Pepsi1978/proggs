@@ -39,6 +39,7 @@ VERSION = "1.5.0 (22.12.2026, 17:52 Uhr)"  # 1.5.0: Neues Werkzeug edit_memory(t
 VERSION = "1.6.0 (24.12.2026, 11:01 Uhr)"  # 1.6.0: Zeitstrahl. Alle Treffer nennen Erstellung, Stand und Entwicklung, NEU memory_timeline, forget löscht in den Papierkorb. Alt: 1.5.0.
 VERSION = "1.7.0 (24.12.2026, 15:18 Uhr)"  # 1.7.0: remember und edit_memory nehmen die Herkunft an (quelle, chat_titel, chat_kennung), alle Treffer zeigen sie.
 VERSION = "1.7.1 (24.12.2026, 15:30 Uhr)"  # 1.7.1 (Review): Quelle begrenzt, eigene App nicht als fremd.
+VERSION = "1.8.0 (24.12.2026, 19:44 Uhr)"  # 1.8.0: get_by_title findet Einträge auch ohne den „Stand …“ im Titel und unter einem früheren Titel.
 
 # ---------------------------------------------------------------------------
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
@@ -283,14 +284,15 @@ def get_by_title(title: str) -> str:
     """Hole einen Eintrag EXAKT per Titel — liefert das GANZE Dokument 1:1 (unveraendert) zurueck."""
     t0 = time.monotonic()
     try:
-        data = _get("/by-title", {"title": title, "user_id": USER_ID})
+        data = _get("/by-title", {"title": title, "user_id": USER_ID, "gemeint": True})
     except Exception as e:  # noqa: BLE001
         _log(logging.ERROR, "get_by_title fehlgeschlagen", exc_info=True)
         return f"Fehler beim Abrufen: {type(e).__name__}: {e}"
     if not data.get("found"):
         _log(logging.INFO, "get_by_title ok", title=title, found=False,
              ms=int((time.monotonic() - t0) * 1000))
-        return f"Kein Eintrag mit Titel '{title}'."
+        nah = ", ".join(f"'{t}'" for t in data.get("aehnlich") or [])
+        return f"Kein Eintrag mit Titel '{title}'." + (f" Infrage kommen: {nah}." if nah else "")
     # Den ECHTEN (vom Server aufgeloesten) Titel anzeigen, nicht den evtl. verschmutzten Roh-Parameter
     # — sonst erscheint bei toleranter Aufloesung das angehaengte ' [Kategorie]' doppelt (1.16.0-Resolver).
     shown = data.get("title") or title
