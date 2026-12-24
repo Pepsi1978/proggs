@@ -38,6 +38,17 @@ if ($LASTEXITCODE -eq 0 -and $orte.Count -eq 2) {
     if ($haupt -ne $hier -and (Test-Path $hauptSkript)) {
         $sha = git -C $PSScriptRoot rev-parse --verify --quiet "$Quelle^{commit}"
         if (-not $sha) { Write-Error "Quelle '$Quelle' ist kein Commit."; exit 1 }
+        # Beides vor dem Ja/Nein-Fenster: Ein Klon hat eigene Objekte, und ein veraltetes Skript ohne -Quelle
+        # wuerde den Parameter still ignorieren und seinen alten HEAD bauen.
+        git -C $haupt cat-file -e "$sha^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            git -C $haupt fetch --quiet $hier $sha
+            git -C $haupt cat-file -e "$sha^{commit}" 2>$null
+            if ($LASTEXITCODE -ne 0) { Write-Error "Commit $sha fehlt im Haupt-Checkout $haupt -- erst pushen und dort holen."; exit 1 }
+        }
+        if (-not (Get-Command $hauptSkript).Parameters.ContainsKey('Quelle')) {
+            Write-Error "Der Haupt-Checkout $haupt ist veraltet (Skript kennt -Quelle nicht) -- erst dort vorspulen."; exit 1
+        }
         Write-Output "Neben-Arbeitsbaum $hier -- gebaut wird $($sha.Substring(0, 9)) im Haupt-Checkout $haupt."
         & $hauptSkript -AppPid $AppPid -Quelle $sha
         exit $LASTEXITCODE

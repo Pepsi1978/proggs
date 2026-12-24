@@ -198,7 +198,8 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
         var installiert = z.GetProperty("installiert").GetString() ?? "";
         var bereit = z.GetProperty("bereitgestellt").GetString() ?? "";
         var zustand = z.GetProperty("zustand").GetString() ?? "";
-        if (nachInstallation && kurz == "fehlgeschlagen")
+        // Auch beim Prüfen: dort heißt „fehlgeschlagen“, dass der Hintergrundlauf abbrach – nie als „aktuell“ zeigen.
+        if (kurz == "fehlgeschlagen")
             return new PruefErgebnis(UpdateZustand.Fehler, installiert, bereit, text, lauf.Ausgabe);
         var uz = zustand switch
         {

@@ -323,6 +323,16 @@ sperre.unlink()
 st, d, _ = motor("mac", "auto", "--ohne-jetzt")
 pruefe(st not in ("fehler", "?", "laeuft_schon") and not st.startswith("ruht") and not uebergabe.exists(),
        f"freie Sperre: Übergabe wird ausgeführt und verbraucht ({st})")
+r9 = subprocess.run([sys.executable, "-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import jarvis_verteilung as j; "
+                     "print(j.uebergabe_schreiben(Path(sys.argv[2]), True, True), j.uebergabe_schreiben(Path(sys.argv[2]), False, True))",
+                     str(MOTOR.parent), str(uebergabe)], capture_output=True, text=True, env=env9)
+kennungen9 = r9.stdout.split()
+motor("mac", "auto", "--ohne-jetzt")
+warten9 = ("import sys; sys.path.insert(0, sys.argv[1]); import jarvis_verteilung as j; "
+           "print([bool(j.ergebnis_abwarten(k, 3)) for k in sys.argv[2:]], j.ergebnis_abwarten('fremd', 30, ohne_lauf=0))")
+r9 = subprocess.run([sys.executable, "-c", warten9, str(MOTOR.parent), *kennungen9], capture_output=True, text=True, env=env9)
+pruefe(len(kennungen9) == 2 and r9.stdout.strip() == "[True, True] None",
+       f"beide zusammengelegten Übergaben bekommen ihr Ergebnis, eine fremde Kennung nicht ({r9.stdout.strip() or r9.stderr[-200:]})")
 st, _, _ = motor("mac", "auto", "--ohne-jetzt")
 pruefe(st.startswith("ruht"), f"ohne Übergabe ruht die Aufgabe ({st})")
 

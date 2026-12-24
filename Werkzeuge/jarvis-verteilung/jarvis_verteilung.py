@@ -46,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
@@ -636,41 +637,64 @@ def uebergabe_lesen(datei: Path, frist: float) -> dict | None:
     return d if isinstance(d, dict) else None
 
 
-def uebergabe_schreiben(datei: Path, ohne_installation: bool, ohne_sitzung: bool, manuell: bool = False) -> None:
-    """A second hand-over within seconds (the update chain's pre-check, then its install) must not shrink the first one:
+def uebergabe_schreiben(datei: Path, ohne_installation: bool, ohne_sitzung: bool, manuell: bool = False) -> str:
+    """Returns the ID of this hand-over. A second hand-over within seconds (the update chain's pre-check, then its install) must not shrink the first one:
     whatever either of them asked for runs."""
+    kennung = uuid.uuid4().hex
+    kennungen = [kennung]
     if (alt := uebergabe_lesen(datei, UEBERGABE_FRIST)) is not None:
+        kennungen = list(alt.get("kennungen") or []) + kennungen
         ohne_installation = ohne_installation and bool(alt.get("ohne_installation"))
         ohne_sitzung = ohne_sitzung and bool(alt.get("ohne_sitzung"))
         manuell = manuell or bool(alt.get("manuell"))
-    datei.write_text(json.dumps({"zeit": jetzt(), "ohne_installation": ohne_installation, "ohne_sitzung": ohne_sitzung, "manuell": manuell}),
-                     encoding="utf-8")
+    datei.write_text(json.dumps({"zeit": jetzt(), "ohne_installation": ohne_installation, "ohne_sitzung": ohne_sitzung, "manuell": manuell,
+                                 "kennungen": kennungen}), encoding="utf-8")
+    return kennung
 
 
-def ergebnis_schreiben(beginn: float, kurz: str, meldungen: list[str]) -> None:
-    """Outcome of a handed-over run for the elevated caller, which waits for it (ergebnis_abwarten)."""
+def ergebnis_schreiben(kennungen: list[str], kurz: str, meldungen: list[str]) -> None:
+    """Outcome of a handed-over run under the ID of every hand-over it served, for the waiting callers (ergebnis_abwarten)."""
     ziel = zustand_ordner() / "ergebnis.json"
     try:
-        neu = ziel.with_suffix(".neu")
-        neu.write_text(json.dumps({"beginn": beginn, "kurz": kurz, "meldungen": meldungen}, ensure_ascii=False), encoding="utf-8")
-        os.replace(neu, ziel)
-    except OSError as e:
-        log(f"Ergebnis nicht gespeichert: {e}")
-
-
-def ergebnis_abwarten(uebergeben: float, sekunden: float) -> dict | None:
-    """The outcome of the run that consumed the hand-over written at `uebergeben`; None if it is not there in time or the
-    task does not pick the hand-over up within two minutes although no run holds the lock."""
-    ordner = zustand_ordner()
-    while (vergangen := time.time() - uebergeben) < sekunden:
+        alle = json.loads(ziel.read_text(encoding="utf-8"))
+        alle = alle if isinstance(alle, dict) and all(isinstance(e, dict) for e in alle.values()) else {}
+    except (OSError, ValueError):
+        alle = {}
+    for k in kennungen:
+        alle.pop(k, None)
+        alle[k] = {"kurz": kurz, "meldungen": meldungen, "zeit": jetzt()}
+    neu = ziel.with_suffix(".neu")
+    for versuch in range(30):
         try:
-            d = json.loads((ordner / "ergebnis.json").read_text(encoding="utf-8"))
-            if d.get("beginn", 0) >= uebergeben:
+            neu.write_text(json.dumps(dict(list(alle.items())[-20:]), ensure_ascii=False), encoding="utf-8")
+            os.replace(neu, ziel)
+            return
+        except OSError as e:  # Windows refuses the replace while a waiting caller has the file open
+            if versuch == 29:
+                log(f"Ergebnis nicht gespeichert: {e}")
+            time.sleep(0.1)
+
+
+def ergebnis_abwarten(kennung: str, sekunden: float, ohne_lauf: float = 120) -> dict | None:
+    """The outcome of the run that served this hand-over; None if it is not there in time or no living run has held the
+    lock for `ohne_lauf` seconds (the task never started, or its process died)."""
+    ordner = zustand_ordner()
+    ende, gelebt, naechste = time.time() + sekunden, time.time(), 0.0
+    while time.time() < ende:
+        try:
+            if (d := json.loads((ordner / "ergebnis.json").read_text(encoding="utf-8")).get(kennung)) is not None:
                 return d
-        except (OSError, ValueError):
+        except (OSError, ValueError, AttributeError):
             pass
-        if vergangen > 120 and (ordner / "uebergabe").exists() and not (ordner / "lauf.lock").exists():
-            return None
+        if time.time() >= naechste:  # pid_lebt starts tasklist: not every second
+            naechste = time.time() + 10
+            try:
+                if pid_lebt(int((ordner / "lauf.lock").read_text().strip() or 0)):
+                    gelebt = time.time()
+            except (OSError, ValueError):
+                pass
+            if time.time() - gelebt > ohne_lauf:
+                return None
         time.sleep(1)
     return None
 
@@ -1171,13 +1195,14 @@ def befehl_auto(args) -> int:
             args.ohne_installation = bool(modus.get("ohne_installation"))
             args.ohne_sitzung = bool(modus.get("ohne_sitzung"))
             args.manuell = bool(modus.get("manuell"))
+            kennungen = list(modus.get("kennungen") or [])
             beginn = time.time()
             # No card waits with a time limit here, so a slow start must not give up the porting session.
             ANSPRUCH_SPAETESTENS = 900
             try:
-                ergebnis = auto_lauf(args, ziel, sperre, beginn)
+                ergebnis = auto_lauf(args, ziel, sperre, kennungen)
             except Exception as e:
-                ergebnis_schreiben(beginn, "fehlgeschlagen", [f"Hintergrundlauf abgebrochen: {e}"[:400]])
+                ergebnis_schreiben(kennungen, "fehlgeschlagen", [f"Hintergrundlauf abgebrochen: {e}"[:400]])
                 raise
             # A hand-over written while this run worked counts however long the run took (a build: up to 35 minutes).
             if uebergabe_lesen(uebergabe, time.time() - beginn + UEBERGABE_FRIST) is None:
@@ -1185,9 +1210,9 @@ def befehl_auto(args) -> int:
         return ergebnis
     if ist_erhoeht():
         # Erhöht gestartet (Update-Zentrale als Administrator): Sitzungen und Jarvis sollen nicht erhöht laufen.
-        uebergeben = time.time()
+        kennung = ""
         try:
-            uebergabe_schreiben(uebergabe, args.ohne_installation, args.ohne_sitzung, getattr(args, "manuell", False))
+            kennung = uebergabe_schreiben(uebergabe, args.ohne_installation, args.ohne_sitzung, getattr(args, "manuell", False))
             r = subprocess.run(["schtasks", "/Run", "/TN", "JarvisVerteilung"], capture_output=True, text=True,
                                encoding="oem", errors="replace", creationflags=OHNE_FENSTER)
         except OSError as e:
@@ -1199,7 +1224,7 @@ def befehl_auto(args) -> int:
                 pass
         # Wait for the real outcome: "handed over" alone hid for days that the background run never got anywhere. The card
         # allows 10 minutes for a check and 35 for an installation.
-        fertig = ergebnis_abwarten(uebergeben, 120 if args.ohne_installation else 30 * 60) if r.returncode == 0 else None
+        fertig = ergebnis_abwarten(kennung, 120 if args.ohne_installation else 30 * 60) if r.returncode == 0 else None
         if fertig:
             lokal, kurz = {"meldungen": fertig.get("meldungen", [])}, fertig.get("kurz", "uebergeben")
         elif r.returncode == 0:
@@ -1220,8 +1245,8 @@ def befehl_auto(args) -> int:
     return auto_lauf(args, ziel, sperre)
 
 
-def auto_lauf(args, ziel: str, sperre: Path, uebergeben: float | None = None) -> int:
-    """One run under the held run lock; releases it. `uebergeben`: start of a handed-over background run, whose outcome
+def auto_lauf(args, ziel: str, sperre: Path, kennungen: list[str] | None = None) -> int:
+    """One run under the held run lock; releases it. `kennungen`: the hand-overs a background run serves; its outcome
     goes to the log and to the waiting caller (it has no console)."""
     global BEGINN
     BEGINN = time.monotonic()
@@ -1243,9 +1268,9 @@ def auto_lauf(args, ziel: str, sperre: Path, uebergeben: float | None = None) ->
             lokal["meldungen"].append(f"Installation hier: {inst['ergebnis']} – {inst['grund']}")
             kurz = inst["ergebnis"]
             buch = buch_lesen()
-        if uebergeben is not None:
+        if kennungen is not None:
             log(f"Hintergrundlauf {kurz}: " + " | ".join(lokal["meldungen"]))
-            ergebnis_schreiben(uebergeben, kurz, lokal["meldungen"])
+            ergebnis_schreiben(kennungen, kurz, lokal["meldungen"])
         ausgeben(status(buch, alle, lokal), args.json, kurz)
         return 0 if kurz != "fehlgeschlagen" else 1
     finally:

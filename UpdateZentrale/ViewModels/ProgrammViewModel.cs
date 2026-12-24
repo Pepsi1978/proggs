@@ -218,8 +218,10 @@ public sealed partial class ProgrammViewModel : ObservableObject
     /// <summary>
     /// Not for repo scripts and session starts: a script killed after closing its program leaves it
     /// closed or half built, and a session the launcher already started would not stop anyway.
+    /// The elevated Jarvis card only waits for the background task, which would install regardless.
     /// </summary>
     private bool AbbruchMoeglich => !Eintrag.Art.Equals("reposkript", StringComparison.OrdinalIgnoreCase)
+                                    && !(Eintrag.Art.Equals("jarvisverteilung", StringComparison.OrdinalIgnoreCase) && Rechte.IstErhoeht)
                                     && !StartetSitzung;
 
     public bool KannAbbrechen => AbbruchMoeglich && _updateAbbruch is { IsCancellationRequested: false };
