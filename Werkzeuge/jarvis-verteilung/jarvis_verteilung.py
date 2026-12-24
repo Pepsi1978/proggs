@@ -669,6 +669,8 @@ def installations_sperre(plattform: str, buch: dict, alle: list[dict]) -> str | 
         if not c["portiert"] or not any(f.startswith(ordner) for f in c["dateien"]):
             continue
         offen = [s for s in c["portiert"] if (buch.get(schluessel(plattform, s)) or {}).get("status") != "freigegeben"]
+        if any(set(s) - set("0123456789abcdef") for s in offen):  # Text statt Kennungen: So ein Trailer ließe sich nie freigeben
+            return f"Portierung {c['sha'][:8]}: Trailer nennt keine Commit-Kennungen – Quellen in konfig.json unter trailerKorrektur nachtragen, dann melden"
         if offen:
             return f"Portierung {c['sha'][:8]} ist noch nicht freigegeben (Review und Tests fehlen)"
     # Läuft eine Prüfsitzung und kam seit ihrem Start ein Commit in diesen Ordner, der kein freigegebenes Ergebnis ist

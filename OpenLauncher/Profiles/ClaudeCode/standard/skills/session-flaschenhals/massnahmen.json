@@ -1955,6 +1955,36 @@
       "plattform": [
         "mac"
       ]
+    },
+    {
+      "id": "M103",
+      "titel": "Jarvis-Verteilung nennt einen Port-Trailer ohne Commit-Kennungen als Ursache der Installationssperre",
+      "datum": "2026-12-24T12:30",
+      "beleg": "Mac, Sitzung 8d8cca6c, 24.12.2026: vier Port-Commits mit Text statt Kennungen im Trailer sperrten Windows und Mac dauerhaft; die Meldung nannte nur fehlendes Review, 3 Aufrufe bis zur Ursache",
+      "ort": [
+        "Werkzeuge/jarvis-verteilung/jarvis_verteilung.py",
+        "Werkzeuge/jarvis-verteilung/konfig.json"
+      ],
+      "messbar": false,
+      "pruefung": "installations_sperre mit portiert=['gleicher auf'] meldet „Trailer nennt keine Commit-Kennungen“",
+      "ruecknahme": "In installations_sperre die Zeilen mit set(\"0123456789abcdef\") entfernen; trailerKorrektur in konfig.json bleibt, solange die vier Commits nach basis liegen",
+      "kosten": "keine",
+      "status": "aktiv"
+    },
+    {
+      "id": "M104",
+      "titel": "Cortex-Deploy: Rechte der Backup-Skripte nach dem Hochladen prüfen, Dateien im Repo ausführbar",
+      "datum": "2026-12-24T12:30",
+      "beleg": "Mac, Sitzung 8d8cca6c, 24.12.2026: tar vom Mac nahm brain-backup.sh das x-Recht, das Backup um 4 Uhr wäre still ausgefallen; Bau der fünf Dienste 2 min",
+      "ort": [
+        "second-brain-server/DEPLOY.md",
+        "second-brain-server/scripts/brain-backup.sh"
+      ],
+      "messbar": false,
+      "pruefung": "git ls-files -s second-brain-server/scripts/brain-backup.sh zeigt 100755, auf dem VPS zeigt ls -l ein x",
+      "ruecknahme": "In DEPLOY.md den Satz ab „Danach Rechte prüfen:“ entfernen",
+      "kosten": "2 Zeilen in einer Bedarfsdatei",
+      "status": "aktiv"
     }
   ]
 }

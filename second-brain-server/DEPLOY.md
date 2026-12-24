@@ -151,6 +151,8 @@ Hat sich die `compose.yaml` selbst geaendert: die compose.yaml ebenfalls hochlad
    -e SB_ENTITY_COLLECTION=brain_entities__e2 -e SB_LOG_PATH=/tmp/x.jsonl -e SB_DATA_DIR=/tmp -v /tmp/bau/test.py:/tmp/test.py:ro brain-api-test python /tmp/test.py` (`sys.path.insert(0,'/app'); import app`; echte Daten, nur lesen).
    Tests lokal: `uv run -q --with fastapi --with pydantic --with httpx python tests/<name>.py`; `brain_update_safety_test` und `librarian_category_union_test` scheitern seit brain-api 1.38 (Test veraltet, kein Befund).
 1. **KEIN `git pull` auf dem VPS** — `/opt/second-brain` ist kein git-Repo. Immer scp + `--build`.
+   Danach Rechte prüfen: `ls -l /opt/second-brain/scripts/*backup*.sh` muss `x` zeigen (sonst fällt das Backup um 4 Uhr still aus), bei `tar` vom Mac
+   `COPYFILE_DISABLE=1` setzen und mit `--no-same-owner` entpacken. Mehrere Dienste: `docker compose build <a> <b>` in einem Aufruf (~2 min), dann starten.
 2. **`--build --no-deps` ist Pflicht fuer Einzelservice-Deploys** — der Code ist ins Image gebacken;
    ohne `--build` bleibt der alte Code aktiv, ohne `--no-deps` werden unveraenderte Abhaengigkeiten
    wie `brain-api` unnoetig mitgestartet oder recreated.
