@@ -1,0 +1,13 @@
+{
+ "quelle": "a911d99820df01e744561a83fcdb916cb999e5b2",
+ "plattform": "windows",
+ "titel": "Jarvis: rückfragen am rechner gestarteter sitzungen bleiben am rechner, am handy fragen nur noch jarvis-aufträge (1.8.1183)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-24T12:27:41+01:00"
+}
