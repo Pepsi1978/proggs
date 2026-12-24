@@ -30,6 +30,8 @@ final class GedaechtnisStand {
     var zoom: CGFloat = 1
     var offen: String?
     var entwuerfe: [String: Entwurf] = [:]
+    /// Was der Server zu einer Löschung sagt; der gelöschte Eintrag selbst kann es nicht mehr zeigen.
+    var hinweis = ""
     /// Per Sprache gewünscht, während die Ansicht noch zu war: gilt für dieses eine Öffnen.
     @ObservationIgnored private var gewuenscht = false
     @ObservationIgnored private(set) var sichtbar = false
@@ -37,13 +39,16 @@ final class GedaechtnisStand {
     /// Jedes Öffnen beginnt mit Aktualität und allen Einträgen; nur ein angefangener Entwurf bleibt offen.
     func geoeffnet() {
         sichtbar = true
-        if !gewuenscht {
-            sortierung = .aktualitaet; pfad = []; suche = ""; reiter = .eintraege
-            if let o = offen, entwuerfe[o] == nil { offen = nil }
-        }
+        if !gewuenscht { grundzustand() }
         gewuenscht = false
     }
-    func geschlossen() { sichtbar = false }
+    func geschlossen() { sichtbar = false; hinweis = "" }
+    /// Die Sprache stellt gleich etwas ein: War die Ansicht zu, zählt nicht, was beim letzten Mal ausgewählt war.
+    func vorbereiten() { if !sichtbar { grundzustand() } }
+    private func grundzustand() {
+        sortierung = .aktualitaet; pfad = []; suche = ""; reiter = .eintraege
+        if let o = offen, entwuerfe[o] == nil { offen = nil }
+    }
 
     /// Die Sprache öffnet die Ansicht mit einem bestimmten Bild.
     func zeige() {
@@ -152,6 +157,15 @@ struct LangzeitAnsicht: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 28).padding(.top, 20).padding(.bottom, 10)
+            if !stand.hinweis.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(stand.hinweis).font(.jarvis(13)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button { stand.hinweis = "" } label: { Image(systemName: "xmark").foregroundStyle(Farbe.text2) }.buttonStyle(.plain).help("Ausblenden").accessibilityLabel("Hinweis ausblenden")
+                }
+                .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Farbe.gruen.opacity(0.13))).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Farbe.gruen.opacity(0.3)))
+                .padding(.horizontal, 28).padding(.bottom, 10)
+            }
             switch stand.reiter {
             case .eintraege:
                 ZStack {
@@ -557,7 +571,7 @@ private struct EintragSeite: View {
         .alert("Eintrag löschen?", isPresented: $loeschen) {
             Button("Löschen", role: .destructive) { loescheJetzt() }
             Button("Abbrechen", role: .cancel) {}
-        } message: { Text("„\(GedaechtnisEintrag.ohneKennung(voll?.titel ?? vorrat?.titel ?? ""))“ kommt in den Papierkorb. Zurückholen geht unter „Zuletzt geändert“.") }
+        } message: { Text("„\(GedaechtnisEintrag.ohneKennung(voll?.titel ?? vorrat?.titel ?? ""))“ verschwindet aus dem Langzeitgedächtnis\(voll?.fest.isEmpty ?? true ? "" : " und aus Entropie Reductor"). Zurückholen kannst du ihn unter „Zuletzt geändert“.") }
         .alert("Änderungen verwerfen?", isPresented: $verwerfen) {
             Button("Verwerfen", role: .destructive) { stand.entwuerfe[id] = nil }
             Button("Weiter bearbeiten", role: .cancel) {}
@@ -734,6 +748,7 @@ private struct EintragSeite: View {
             let weg = j["geloescht"] as? [String] ?? [], grund = (j["nicht"] as? [String] ?? []) + (j["offen"] as? [String] ?? [])
             guard !weg.isEmpty else { throw Cortex.Fehler.abgelehnt(grund.isEmpty ? "Der Eintrag steht noch da." : grund.joined(separator: " ")) }
             stand.entwuerfe[id] = nil
+            if stand.sichtbar { stand.hinweis = (j["hinweise"] as? [String] ?? []).joined(separator: " ") }
             await bestand.nachAenderung()
             if stand.offen == id { stand.offen = nil }
         }

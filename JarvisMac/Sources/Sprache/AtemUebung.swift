@@ -78,6 +78,10 @@ final class AtemUebung {
     private(set) var profil: AtemProfil?
     private(set) var plan: [Abschnitt] = []
     private(set) var pausiert = false
+    /// Per Sprache gewünscht: Sie beginnt, sobald das Gespräch zu Ende ist, und lässt sich bis dahin absagen.
+    private(set) var wartet: AtemProfil?
+    /// Frank ist während der pausierten Übung zu einem anderen Tool gegangen; „Weiter“ holt sie zurück.
+    private(set) var verlassen = false
     /// Die Ansagen entstehen noch, die Uhr steht.
     private(set) var bereitet = false
     /// Der gerade gesprochene Satz des Profils, als Untertitel.
@@ -94,6 +98,7 @@ final class AtemUebung {
     @ObservationIgnored private var pauseDurchGespraech = false
     @ObservationIgnored private var lauf: Task<Void, Never>?
     @ObservationIgnored private var lader: Task<Void, Never>?
+    @ObservationIgnored private var warter: Task<Void, Never>?
     @ObservationIgnored private var wach: NSObjectProtocol?
     @ObservationIgnored private let ansage = ClipSpieler()
     /// Fertige Ansagen nach Text; ein leerer Eintrag heißt: ließ sich nicht erzeugen.
@@ -105,17 +110,32 @@ final class AtemUebung {
     @ObservationIgnored private var toene: [Bool: AVAudioPCMBuffer] = [:]
 
     var gesamt: Double { plan.last?.ende ?? 0 }
+    /// Läuft, oder läuft von selbst los, sobald das Gespräch zu Ende ist.
+    var willLaufen: Bool { wartet != nil || (profil != nil && !fertig && (!pausiert || pauseDurchGespraech)) }
     var fertig: Bool { profil != nil && !bereitet && zeit() >= gesamt }
     /// Verstrichene Übungszeit, steht in der Pause und während der Vorbereitung.
     func zeit() -> Double { bereitet ? 0 : max(0, (pauseSeit ?? Date()).timeIntervalSince(beginn) - pausen) }
     func abschnitt(_ t: Double) -> (Int, Abschnitt)? { plan.firstIndex { t < $0.ende }.map { ($0, plan[$0]) } }
+
+    /// Start aus dem Sprachgespräch: Mitten darin hielte die Übung sofort wieder an.
+    func vormerken(_ p: AtemProfil) {
+        beenden()
+        MentalSpieler.shared.pause()
+        wartet = p
+        warter = Task { [weak self] in
+            let bis = Date().addingTimeInterval(120)
+            while !Task.isCancelled, Stimme.belegt, Date() < bis { try? await Task.sleep(for: .milliseconds(250)) }
+            guard let self, !Task.isCancelled else { return }
+            if Stimme.belegt { wartet = nil; log("oberflaeche", "Atemübung nicht gestartet: Das Gespräch dauerte zu lange", wo: "Tools") } else { starten(p) }
+        }
+    }
 
     func starten(_ p: AtemProfil) {
         beenden()
         MentalSpieler.shared.pause()
         vorlesen = p.vorlesen; geraeusch = p.geraeusch
         profil = p; bereitet = true
-        wach = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "Atemübung")
+        wachHalten()
         log("oberflaeche", "Atemübung gestartet", wo: "Tools")
         ladeAnsagen(p)
         lauf = Task { [weak self] in
@@ -188,6 +208,8 @@ final class AtemUebung {
         case .intro: termine.append((x.start + 0.7, { [weak self] in self?.sprich(Self.begruessung) }))
         case .ausklang: verabschiede(ab: x.start + 0.9, bis: x.start + 5)
         case .ein, .aus, .haltOben, .haltUnten:
+            // Beim Wechsel des Audiogeräts hält die Tonausgabe an: für den nächsten Atemzug neu aufbauen.
+            if engine?.isRunning != true { baueTon() }
             if x.phase == .ein || x.phase == .aus, let ton = toene[x.phase == .ein], let spieler {
                 spieler.scheduleBuffer(ton)
                 if let f = JarvisSpielen(spieler) { log("fehler", "Atemgeräusch spielt nicht", ergebnis: f.localizedDescription, melden: false) }
@@ -220,9 +242,15 @@ final class AtemUebung {
     // MARK: Steuern
 
     func pause() {
+        if wartet != nil { warter?.cancel(); warter = nil; wartet = nil }
         guard profil != nil, !bereitet, !pausiert, !fertig else { return }
         pauseDurchGespraech = false
-        pausiert = true; pauseSeit = Date(); spieler?.pause(); ansage.pause()
+        pausiert = true; pauseSeit = Date(); spieler?.pause(); ansage.pause(); schlafErlauben()
+    }
+    /// Ein anderes Tool soll auf den Bildschirm: Die Bühne macht Platz, eine laufende Übung bleibt pausiert erhalten.
+    func verlasse() {
+        guard profil != nil else { return }
+        if fertig || bereitet { beenden() } else { anhalten(); verlassen = true }
     }
     /// Per Sprache pausiert: bleibt es auch nach dem Gespräch.
     func anhalten() { pause(); pauseDurchGespraech = false }
@@ -232,19 +260,21 @@ final class AtemUebung {
         if Stimme.belegt { pauseDurchGespraech = true; return }
         MentalSpieler.shared.pause()
         pauseDurchGespraech = false
-        pausen += Date().timeIntervalSince(p); pauseSeit = nil; pausiert = false
-        ansage.weiter()
+        pausen += Date().timeIntervalSince(p); pauseSeit = nil; pausiert = false; verlassen = false
+        wachHalten(); ansage.weiter()
         if let spieler, engine?.isRunning == true { _ = JarvisSpielen(spieler) }
     }
     func beenden() {
-        lauf?.cancel(); lauf = nil; lader?.cancel(); lader = nil
+        lauf?.cancel(); lauf = nil; lader?.cancel(); lader = nil; warter?.cancel(); warter = nil; wartet = nil; verlassen = false
         ansage.stopp(); spieler?.stop(); engine?.stop(); engine = nil; spieler = nil; toene = [:]; clips = [:]; termine = []
         profil = nil; plan = []; pausiert = false; pauseSeit = nil; pauseDurchGespraech = false; bereitet = false; satz = nil
         schlafErlauben()
     }
+    private func wachHalten() { if wach == nil { wach = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "Atemübung") } }
     private func schlafErlauben() { if let w = wach { ProcessInfo.processInfo.endActivity(w); wach = nil } }
 
     private func baueTon() {
+        spieler?.stop(); engine?.stop(); spieler = nil; engine = nil
         guard let f = toene.values.first?.format else { return }
         let e = AVAudioEngine(), s = AVAudioPlayerNode()
         e.attach(s); e.connect(s, to: e.mainMixerNode, format: f)

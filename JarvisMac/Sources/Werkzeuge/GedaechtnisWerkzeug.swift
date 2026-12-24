@@ -23,26 +23,37 @@ enum GedaechtnisWerkzeug {
             beschreibung: "Mac: öffnet den Bereich „Tools“ am Bildschirm, führt Atemübungen am Mac durch und liest dort die mentalen Sätze vor. Sitzt Frank am Mac, ist das der Weg für „Starte die Atemübung Schlaf“ → atem_starten, "
                 + "„Pausiere die Atemübung“ → atem_pause, „Mach weiter“ → atem_weiter, „Atemübung beenden“ → atem_beenden (atemuebung startet dagegen am Handy und verwaltet die Profile). "
                 + "Mentalität genauso: „Lies mir die Sätze aus Erfolg vor“ → mental_vorlesen, reiter Erfolg; „Lies meine mentalen Sätze zufällig vor“ → mental_vorlesen, reiter Zufall; „Pausiere das Vorlesen“ → mental_pause; "
-                + "„Lies weiter“ → mental_weiter; „Hör auf vorzulesen“ → mental_stopp. Nennt Frank keinen Reiter, frag kurz danach. "
+                + "„Lies weiter“ → mental_weiter; „Hör auf vorzulesen“ → mental_stopp; „Beende das nach 20 Minuten“ → mental_sleep, sleep_minuten 20 (0 = Timer aus). Nennt Frank keinen Reiter, frag kurz danach. "
                 + "„Zeig mir meine Veränderungen“ → oeffnen, tool veraenderungen. Inhalte ändern: die Handy-Werkzeuge veraenderung und entscheidung_*.",
             schema: ["type": "object", "required": ["aktion"], "properties": [
-                "aktion": ["type": "string", "enum": ["oeffnen", "atem_starten", "atem_pause", "atem_weiter", "atem_beenden", "mental_vorlesen", "mental_pause", "mental_weiter", "mental_stopp"], "description": "Was geschehen soll"],
+                "aktion": ["type": "string", "enum": ["oeffnen", "atem_starten", "atem_pause", "atem_weiter", "atem_beenden", "mental_vorlesen", "mental_pause", "mental_weiter", "mental_stopp", "mental_sleep"], "description": "Was geschehen soll"],
                 "tool": ["type": "string", "enum": ToolsAnsicht.Tool.allCases.map(\.rawValue), "description": "Nur oeffnen: welches Tool; weglassen = Übersicht"],
                 "profil": ["type": "string", "description": "Nur atem_starten: Name des Atemprofils; weglassen = das erste"],
                 "reiter": ["type": "string", "description": "Nur mental_vorlesen: Name des Reiters unter Mentalität oder „Zufall“ für alle Sätze in zufälliger Folge"],
+                "sleep_minuten": ["type": "integer", "description": "Nur mental_vorlesen und mental_sleep: Vorlesen endet nach so vielen Minuten, 1 bis 120; 0 schaltet den Timer aus"],
             ] as JSONObjekt]), ausfuehren: { a in await tools(a) }),
     ]
+
+    /// Gilt wie am Handy für alle Geräte; 0 = aus.
+    @MainActor private static func sleep(_ m: Int) {
+        let t = HandyTools.shared
+        t.mentalSleep = m > 0; t.stelle("mentalitaet_sleep_timer", m > 0 ? "an" : "aus")
+        if m > 0 { t.mentalSleepMinuten = m; t.stelle("mentalitaet_sleep_minuten", "\(m)"); MentalSpieler.shared.sleepAbJetzt() }
+    }
 
     @MainActor private static func tools(_ a: JSONObjekt) async -> WerkzeugErgebnis {
         let atem = AtemUebung.shared, mental = MentalSpieler.shared
         let aktion = a["aktion"] as? String ?? ""
+        let minuten = (a["sleep_minuten"] as? NSNumber)?.intValue ?? (a["sleep_minuten"] as? String).flatMap { Int($0) }
+        if let m = minuten, !(0...120).contains(m) { return WerkzeugErgebnis(text: "Nichts geändert: Der Sleep-Timer geht von 1 bis 120 Minuten.", fehler: true) }
         switch aktion {
         case "oeffnen":
             let t = (a["tool"] as? String).flatMap(ToolsAnsicht.Tool.init(rawValue:))
             ToolsAnsicht.oeffne(t); AppSteuerung.shared.fensterZeigen()
             return WerkzeugErgebnis(text: "„\(t?.titel ?? "Tools")“ steht am Bildschirm.")
         case "atem_starten":
-            if HandyTools.shared.profile == nil { await HandyTools.shared.ladeDaten() }
+            // Immer frisch: Was Frank eben am Handy geändert hat, soll gelten. Der alte Stand hilft nur ohne Verbindung.
+            await HandyTools.shared.ladeDaten(sekunden: 12)
             guard let alle = HandyTools.shared.profile, !alle.isEmpty else { return WerkzeugErgebnis(text: HandyTools.shared.fehler.isEmpty ? "Es gibt keine Atemprofile." : HandyTools.shared.fehler, fehler: true) }
             let name = (a["profil"] as? String ?? "").trimmingCharacters(in: .whitespaces).lowercased()
             let passend = alle.filter { $0.name.lowercased().contains(name) }
@@ -50,19 +61,20 @@ enum GedaechtnisWerkzeug {
                 return WerkzeugErgebnis(text: "Ein Profil „\(name)“ finde ich nicht eindeutig. Vorhanden: \(alle.map(\.name).joined(separator: ", ")).", fehler: true)
             }
             ToolsAnsicht.oeffne(.atem); AppSteuerung.shared.fensterZeigen()
-            // Erst wenn das Sprachgespräch zu Ende ist: Die Übung hielte sonst sofort wieder an.
-            Task { @MainActor in
-                for _ in 0..<240 where SprachSchleife.shared.zustand != .aus || Stimme.shared.spricht { try? await Task.sleep(for: .milliseconds(500)) }
-                atem.starten(p)
-            }
+            atem.vormerken(p)
             return WerkzeugErgebnis(text: "Atemübung „\(p.name)“ (\(AtemProfil.dauerText(p.dauer))) beginnt am Mac, sobald ihr fertig gesprochen habt. Sag Frank nur ein, zwei Worte.")
         case "atem_pause", "atem_weiter", "atem_beenden":
+            if let p = atem.wartet {
+                if aktion == "atem_weiter" { return WerkzeugErgebnis(text: "Die Atemübung „\(p.name)“ beginnt, sobald ihr fertig gesprochen habt.") }
+                atem.beenden()
+                return WerkzeugErgebnis(text: "Abgesagt: Die Atemübung „\(p.name)“ beginnt nicht.")
+            }
             guard atem.profil != nil else { return WerkzeugErgebnis(text: "Am Mac läuft gerade keine Atemübung.", fehler: true) }
             if aktion == "atem_pause" { atem.anhalten() } else if aktion == "atem_weiter" { atem.weiter() } else { atem.beenden() }
             return WerkzeugErgebnis(text: aktion == "atem_pause" ? "Atemübung pausiert." : aktion == "atem_weiter" ? "Atemübung läuft gleich weiter." : "Atemübung beendet.")
         case "mental_vorlesen":
             let tools = HandyTools.shared
-            if tools.mentalSaetze == nil { await tools.ladeDaten() }
+            await tools.ladeDaten(sekunden: 12)
             guard tools.mentalSaetze != nil else { return WerkzeugErgebnis(text: tools.fehler, fehler: true) }
             let name = (a["reiter"] as? String ?? "").trimmingCharacters(in: .whitespaces).lowercased()
             let namen = tools.mentalReiter.map(\.name).joined(separator: ", ")
@@ -72,8 +84,13 @@ enum GedaechtnisWerkzeug {
             guard reiter != nil || ["zufall", "zufällig", "alle"].contains(name) else { return WerkzeugErgebnis(text: "Einen Reiter „\(name)“ finde ich nicht eindeutig. Vorhanden: \(namen).", fehler: true) }
             mental.starten(reiter.map { .reiter($0.id) } ?? .zufall)
             guard mental.quelle != nil else { return WerkzeugErgebnis(text: mental.hinweis, fehler: true) }
+            if let m = minuten { sleep(m) }
             ToolsAnsicht.oeffne(.mentalitaet); AppSteuerung.shared.fensterZeigen()
             return WerkzeugErgebnis(text: "Das Vorlesen (\(reiter.map { "Reiter „\($0.name)“" } ?? "alle Sätze zufällig")) beginnt am Mac, sobald ihr fertig gesprochen habt. Sag Frank nur ein, zwei Worte.")
+        case "mental_sleep":
+            guard let m = minuten else { return WerkzeugErgebnis(text: "Nichts geändert: Frag Frank nach der Minutenzahl.", fehler: true) }
+            sleep(m)
+            return WerkzeugErgebnis(text: m == 0 ? "Sleep-Timer aus." : mental.quelle == nil ? "Sleep-Timer steht auf \(m) Minuten und gilt ab dem nächsten Vorlesen." : "Das Vorlesen endet in \(m) Minuten.")
         case "mental_pause", "mental_weiter", "mental_stopp":
             guard mental.quelle != nil else { return WerkzeugErgebnis(text: "Am Mac werden gerade keine mentalen Sätze vorgelesen.", fehler: true) }
             if aktion == "mental_pause" { mental.pause() } else if aktion == "mental_weiter" { mental.weiter() } else { mental.beenden() }
@@ -106,10 +123,15 @@ enum GedaechtnisWerkzeug {
             }
             offen = e
         }
-        if a["zuruecksetzen"] as? Bool == true { stand.sortierung = .aktualitaet; stand.pfad = []; stand.suche = ""; stand.offen = nil; stand.reiter = .eintraege }
-        if let s = GedaechtnisSortierung(rawValue: text("sortierung")) { stand.sortierung = s; stand.reiter = .eintraege; stand.offen = nil }
-        if let pfad { stand.pfad = pfad; stand.suche = ""; stand.reiter = .eintraege; stand.offen = nil }
-        if a["suche"] is String { stand.suche = text("suche"); stand.reiter = .eintraege; stand.offen = nil }
+        stand.vorbereiten()
+        // Ohne genannten Eintrag oder Reiter ist die Liste gemeint, auch wenn gerade ein Eintrag offen ist: Sonst beschriebe die Antwort etwas anderes als das Bild.
+        // Ein angefangener Entwurf bleibt an seinem Eintrag erhalten.
+        if offen == nil { stand.offen = nil }
+        if text("reiter").isEmpty { stand.reiter = .eintraege }
+        if a["zuruecksetzen"] as? Bool == true { stand.sortierung = .aktualitaet; stand.pfad = []; stand.suche = "" }
+        if let s = GedaechtnisSortierung(rawValue: text("sortierung")) { stand.sortierung = s }
+        if let pfad { stand.pfad = pfad; stand.suche = "" }
+        if a["suche"] is String { stand.suche = text("suche") }
         if let r = GedaechtnisStand.Reiter(rawValue: text("reiter")) { stand.reiter = r }
         if let z = (a["zoom"] as? Double) ?? (a["zoom"] as? Int).map(Double.init) { stand.zoome(auf: CGFloat(z)) }
         if let offen { stand.reiter = .eintraege; stand.offen = offen.id }

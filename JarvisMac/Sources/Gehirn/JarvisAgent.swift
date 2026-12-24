@@ -862,8 +862,9 @@ final class JarvisAgent {
         if lokal, let w = await MainActor.run(body: { MacWerkzeuge.alleLokal.first { $0.definition.name == name } }) {
             let start = Date()
             e = await w.ausfuehren(args)
-            log("werkzeug", "Mac-Werkzeug \(name): \(e.fehler ? "Fehler" : "ok")", wo: "Mac", werkzeug: name, eingabe: JSON.text(args),
-                ergebnis: e.fehler || name == "mac_logbuch" ? nil : e.text, fehler: e.fehler ? e.text : nil, dauerMs: Int(Date().timeIntervalSince(start) * 1000))
+            let privat = McpKlient.privateWerkzeuge.contains(name), text = privat ? "(\(e.text.count) Zeichen)" : e.text
+            log("werkzeug", "Mac-Werkzeug \(name): \(e.fehler ? "Fehler" : "ok")", wo: "Mac", werkzeug: name, eingabe: privat ? nil : JSON.text(args),
+                ergebnis: e.fehler || name == "mac_logbuch" ? nil : text, fehler: e.fehler ? text : nil, dauerMs: Int(Date().timeIntervalSince(start) * 1000))
         } else {
             e = await McpKlient.shared.rufe(name, args)
             // Am Mac nach Franks Ja freigegeben, aber der AblageAbgleich gab an das Handy ab (Eintrag nur dort): Franks Ja gilt für genau diesen

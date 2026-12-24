@@ -726,7 +726,10 @@ import Observation
                 await strom.ende(antwort)
                 guard lauf == meiner, !Task.isCancelled else { break }
             }
-            if g.nachrichten.last(where: { $0.rolle == .jarvis })?.schritte.contains(where: { $0.werkzeug == "sprachsession_beenden" }) == true { break }
+            let schritte = g.nachrichten.last(where: { $0.rolle == .jarvis })?.schritte ?? []
+            if schritte.contains(where: { $0.werkzeug == "sprachsession_beenden" }) { break }
+            // Atemübung oder mentale Sätze am Mac gestartet oder fortgesetzt: Das Mikrofon bleibt zu, sonst begännen sie erst nach der nächsten Stille.
+            if schritte.contains(where: { $0.werkzeug == "mac_tools_ansicht" }), AtemUebung.shared.willLaufen || MentalSpieler.shared.willLaufen { break }
             runde += 1
         }
     }

@@ -28,6 +28,8 @@ final class MentalSpieler {
     @ObservationIgnored private var wach: NSObjectProtocol?
 
     private var saetze: [MentalSatz] { HandyTools.shared.mentalSaetze ?? [] }
+    /// Liest, oder liest von selbst weiter, sobald das Gespräch zu Ende ist.
+    var willLaufen: Bool { quelle != nil && (!pausiert || pauseDurchGespraech) }
     /// Ende des Sleep-Timers; nil = aus.
     var schlafEnde: Date? { quelle != nil && HandyTools.shared.mentalSleep ? beginn.addingTimeInterval(Double(HandyTools.shared.mentalSleepMinuten) * 60) : nil }
 
@@ -35,7 +37,7 @@ final class MentalSpieler {
         beenden()
         zufall = MentalZufall()
         guard !plan(q).isEmpty else { hinweis = q == .zufall ? "Es gibt noch keine mentalen Sätze." : "In diesem Reiter sind noch keine Sätze."; return }
-        if AtemUebung.shared.profil != nil { AtemUebung.shared.beenden() }
+        AtemUebung.shared.beenden()
         probeTon.stopp()
         quelle = q; beginn = Date(); durchlauf = 1; phase = .laedt
         lautstaerkeAnwenden()
@@ -59,7 +61,7 @@ final class MentalSpieler {
         if Stimme.belegt { pauseDurchGespraech = true; return }
         // In der Pause abgelaufen: still enden, statt kurz weiterzulesen.
         if let e = schlafEnde, e <= Date() { beenden(); return }
-        if AtemUebung.shared.profil != nil { AtemUebung.shared.beenden() }
+        AtemUebung.shared.beenden()
         pauseDurchGespraech = false; pausiert = false
         wachHalten(true); ton.weiter()
     }
@@ -86,15 +88,18 @@ final class MentalSpieler {
         if !an, let w = wach { ProcessInfo.processInfo.endActivity(w); wach = nil }
     }
 
+    /// Per Sprache genannte Minuten zählen ab jetzt, nicht ab dem Vorlesestart (wie am Handy).
+    func sleepAbJetzt() { if quelle != nil { beginn = Date() } }
+
     /// Sprachgespräche gehen vor, und der Sleep-Timer beendet still. Schalter und Dauer gelten auch mitten in der Wiedergabe.
     private func wache() async {
-        var warAn = HandyTools.shared.mentalSleep
+        var war = (an: HandyTools.shared.mentalSleep, minuten: HandyTools.shared.mentalSleepMinuten)
         while !Task.isCancelled {
             if !pausiert, Stimme.belegt { pause(); pauseDurchGespraech = true } else if pausiert, pauseDurchGespraech, !Stimme.belegt { weiter() }
-            let an = HandyTools.shared.mentalSleep
-            // Erst jetzt eingeschaltet und die Dauer schon überschritten: Dann zählt er ab jetzt.
-            if an, !warAn, let e = schlafEnde, e <= Date() { beginn = Date() }
-            warAn = an
+            let ist = (an: HandyTools.shared.mentalSleep, minuten: HandyTools.shared.mentalSleepMinuten)
+            // Er zählt ab Vorlesestart. Gerade erst eingeschaltet oder verkürzt und schon überschritten: Dann zählt er ab jetzt, statt sofort abzubrechen.
+            if ist != war, let e = schlafEnde, e <= Date() { beginn = Date() }
+            war = ist
             if let e = schlafEnde, e <= Date() { log("oberflaeche", "Mentalität: Sleep-Timer abgelaufen", wo: "Tools"); beenden(); return }
             try? await Task.sleep(for: .milliseconds(200))
         }

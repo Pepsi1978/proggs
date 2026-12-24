@@ -31,13 +31,15 @@ final class HandyTools {
     private(set) var entscheidungen: [EntscheidungEintrag]?
     private(set) var fehler = ""
     private(set) var arbeitet = false
-    /// Ergebnis der letzten Änderung in einem Satz, für die offene Seite.
-    var meldung = ""
+    /// Ergebnis der letzten Änderung in einem Satz und das Werkzeug dazu: Ein spät fertiges Speichern gehört nicht auf die Seite eines anderen Tools.
+    private(set) var meldung = ""
     private(set) var meldungSchlecht = false
+    private(set) var meldungVon = ""
+    func melde(_ text: String, schlecht: Bool = false, von: String = "") { meldung = text; meldungSchlecht = schlecht; meldungVon = von }
 
     /// Atemprofile und mentale Sätze samt Einstellungen, vollständig in einem Abruf.
-    func ladeDaten() async {
-        let r = await McpKlient.shared.rufe("rechner_tools", [:], sekunden: 30)
+    func ladeDaten(sekunden: Double = 30) async {
+        let r = await McpKlient.shared.rufe("rechner_tools", [:], sekunden: sekunden)
         guard !r.fehler else {
             fehler = r.text.contains("gibt es nicht") ? "Bitte Jarvis am Handy aktualisieren: Diese Fassung liefert Atemübungen und Mentalität noch nicht an den Mac." : Self.unerreichbar
             return
@@ -73,7 +75,7 @@ final class HandyTools {
             let r = await McpKlient.shared.rufe("einstellungen", ["aktion": "aendern", "kennung": kennung, "wert": wert], sekunden: 30)
             guard !Task.isCancelled else { return }
             unterwegs[kennung] = nil
-            if r.fehler { meldung = "Die Einstellung ist nicht am Handy angekommen und gilt nur, bis neu geladen wird."; meldungSchlecht = true }
+            if r.fehler { melde("Die Einstellung ist nicht am Handy angekommen und gilt nur, bis neu geladen wird.", schlecht: true, von: "mentalitaet") }
         }
     }
 
@@ -90,8 +92,11 @@ final class HandyTools {
         guard let t = await lies("entscheidungen_lesen", [:]) else { return }
         guard let kopf = t.split(separator: "\n").first(where: { $0.contains("Reiter: „") }), let ab = kopf.range(of: "Reiter: ") else { fehler = "Das Handy hat die Entscheidungen in unbekannter Form geliefert."; return }
         reiter = kopf[ab.upperBound...].matches(of: #/„(.*?)“(?=, „|\.|$)/#).map { String($0.1) }
-        // Eine Begründung kann über viele Zeilen gehen: Sie reicht bis zum nächsten Eintrag.
-        let marken = t.matches(of: #/(?m)^- „(.*?)“ \[id (\d+), Reiter „(.*?)“, ([^\]]*)\] — /#)
+        // Satz und Begründung können über viele Zeilen gehen. Ein Satz läuft nie über den Anfang des nächsten Eintrags hinweg, sonst nähme er ein Zitat aus der
+        // Begründung davor mit; eine Begründung reicht bis zum nächsten Eintrag.
+        let marken = t.matches(of: #/(?ms)^- „((?:(?!\n- „).)*?)“ \[id (\d+), Reiter „([^\n]*?)“, ([^\]\n]*)\] — /#)
+        // Lieber nichts zeigen, als einen Eintrag in der Begründung davor zu verstecken.
+        guard marken.count == t.matches(of: #/“ \[id \d+, Reiter „/#).count else { fehler = "Das Handy hat die Entscheidungen in unbekannter Form geliefert."; return }
         entscheidungen = marken.enumerated().map { i, m in
             let bis = i + 1 < marken.count ? marken[i + 1].range.lowerBound : t.endIndex
             let rest = t[m.range.upperBound..<bis].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -108,12 +113,13 @@ final class HandyTools {
         return Self.ohneAnhang(r.text)
     }
 
+    /// Dieselbe Liste wie `Anhaenge` in JarvisWindows/Sources/Kern/HandyTools.cs.
+    private static let anhaenge = ["(Falls in diesem Gespräch", "GESAMTBILD FEHLT", "VORGANG FERTIG", "INZWISCHEN FERTIG", "NEU IN FRANKS APPS", "FRANKS REGELN (", "FRANKS ZIELE (",
+                                   "WAS JARVIS ÜBER FRANK WEISS (", "FRANKS PROGRAMMIERREGELN (", "FRANKS ANTWORT-STIL (", "FRANKS ENTSCHEIDUNGEN (", "SYMBIOSE CHATGPT LIVE"]
     /// Das Handy hängt an Ergebnisse Hinweise für Modelle an; in der Oberfläche und in Franks Texten haben sie nichts zu suchen.
     private static func ohneAnhang(_ t: String) -> String {
-        var s = t
-        for marke in ["\n\n(Falls in diesem Gespräch", "\n\nGESAMTBILD FEHLT", "\n\nVORGANG FERTIG", "\n\nINZWISCHEN FERTIG", "\n\nNEU IN FRANKS APPS"] {
-            if let r = s.range(of: marke) { s = String(s[..<r.lowerBound]) }
-        }
+        var s = t.replacingOccurrences(of: "\r", with: "")
+        for marke in anhaenge { if let r = s.range(of: "\n\n" + marke) { s = String(s[..<r.lowerBound]) } }
         return s
     }
 
@@ -122,7 +128,7 @@ final class HandyTools {
     @discardableResult
     func aendere(_ werkzeug: String, _ args: JSONObjekt, danach: () async -> Void) async -> Bool {
         guard !arbeitet else { return false }
-        arbeitet = true; meldung = ""
+        arbeitet = true; melde("")
         defer { arbeitet = false }
         var r = await McpKlient.shared.rufe(werkzeug, args, sekunden: 60)
         if let code = LoeschSchutz.code(in: r.text) {
@@ -133,10 +139,10 @@ final class HandyTools {
         }
         let text = Self.ohneAnhang(r.text)
         let kopf = text.prefix(30).uppercased()
-        meldungSchlecht = r.fehler || ["RÜCKFRAGE", "NICHTS", "NOCH NICHTS"].contains { kopf.hasPrefix($0) }
+        let schlecht = r.fehler || ["RÜCKFRAGE", "NICHTS", "NOCH NICHTS"].contains { kopf.hasPrefix($0) }
         // Anweisungen an ein Modell („Sag Frank …“) und Kennungen weglassen.
-        meldung = text.replacing(#/ ?(Bestätige|Sag Frank|Nenne Frank|Frag Frank)\b(?s:.*)/#, with: "").replacing(#/ ?\[(satz_)?id \d+[^\]]*\]/#, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        melde(text.replacing(#/ ?(Bestätige|Sag Frank|Nenne Frank|Frag Frank)\b(?s:.*)/#, with: "").replacing(#/ ?\[(satz_)?id \d+[^\]]*\]/#, with: "").trimmingCharacters(in: .whitespacesAndNewlines), schlecht: schlecht, von: werkzeug)
         await danach()
-        return !meldungSchlecht
+        return !schlecht
     }
 }

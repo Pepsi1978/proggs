@@ -43,7 +43,9 @@ actor McpKlient {
                                                 "erinnerungen_lesen", "entscheidungen_lesen", "epigenetik_lesen", "ziele_lesen", "wichtige_mails", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
                                                 "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
                                                 "drucker_auftrag_lesen", // enthält die geheimen Adressen der Artefakte
-                                                "rechner_tools", "mentalitaet_satz", "mentalitaet_reiter", "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen"]
+                                                "rechner_tools", "mentalitaet_satz", "mentalitaet_reiter", "veraenderungen_lesen", "veraenderung", "entscheidung_anlegen", "entscheidung_aendern",
+                                                "mac_gedaechtnis_ansicht", "mac_tools_ansicht", // laufen am Mac, nennen aber Einträge, Profile und Reiter
+                                                "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen"]
 
     private var werkzeugCache: [WerkzeugDefinition] = []
     private(set) var anweisungen = ""

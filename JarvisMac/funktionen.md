@@ -1,4 +1,4 @@
-<!-- stand: JarvisMac 1.0.134 -->
+<!-- stand: JarvisMac 1.0.135 -->
 Was Jarvis für macOS kann (geprüft am Code).
 
 ## Gehirn und Gedächtnis

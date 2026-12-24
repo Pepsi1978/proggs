@@ -56,14 +56,27 @@ struct ToolsAnsicht: View {
         switch t {
         case .listen: AppSteuerung.shared.bereich = .listen
         case .langzeitgedaechtnis: AppSteuerung.shared.bereich = .gedaechtnis
-        default: Stand.shared.tool = t; AppSteuerung.shared.bereich = .tools
+        default:
+            // Sonst läge das Tool unsichtbar hinter der Atembühne. Atemübungen selbst zeigt sie ja schon.
+            if t != .atem || AtemUebung.shared.fertig { AtemUebung.shared.verlasse() }
+            Stand.shared.tool = t; AppSteuerung.shared.bereich = .tools
         }
     }
 
     var body: some View {
-        if atem.profil != nil { AtemBuehne() } else {
+        if atem.profil != nil, !atem.verlassen { AtemBuehne() } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let p = atem.profil {
+                        HStack(spacing: 10) {
+                            Text("Atemübung „\(p.name)“ ist pausiert").font(.jarvis(14, .semibold))
+                            Spacer()
+                            KapselKnopf(symbol: "play.fill", titel: "Weiter", hervorgehoben: true) { atem.weiter() }
+                            KapselKnopf(symbol: "stop.fill", titel: "Beenden") { atem.beenden() }
+                        }
+                        .padding(14).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tool.atem.akzent.opacity(0.12)))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Tool.atem.akzent.opacity(0.4)))
+                    }
                     if let t = stand.tool {
                         HStack(spacing: 12) {
                             RundKnopf(symbol: "chevron.left", hilfe: "Alle Tools") { stand.tool = nil }.keyboardShortcut(.cancelAction)
@@ -114,6 +127,8 @@ private struct ToolKarte: View {
 /// Meldung der letzten Änderung und Zustand der Verbindung zum Handy, oben auf jeder Tool-Seite.
 private struct ToolStatus: View {
     let geladen: Bool
+    /// Anfang der Werkzeugnamen dieses Tools: Nur deren Meldungen gehören hierher.
+    let werkzeug: String
     let neu: () async -> Void
     @State private var tools = HandyTools.shared
     var body: some View {
@@ -124,7 +139,7 @@ private struct ToolStatus: View {
                     KapselKnopf(symbol: "arrow.clockwise", titel: "Erneut versuchen") { Task { await neu() } }
                 }
             } else if !geladen { ProgressView().controlSize(.small) }
-            if !tools.meldung.isEmpty { Text(tools.meldung).font(.jarvis(13)).foregroundStyle(tools.meldungSchlecht ? Farbe.warnung : Farbe.gruen).textSelection(.enabled) }
+            if !tools.meldung.isEmpty, tools.meldungVon.hasPrefix(werkzeug) { Text(tools.meldung).font(.jarvis(13)).foregroundStyle(tools.meldungSchlecht ? Farbe.warnung : Farbe.gruen).textSelection(.enabled) }
         }
     }
 }
@@ -137,6 +152,53 @@ private struct ToolFeld: View {
         TextField(titel, text: $text, axis: mehrzeilig ? .vertical : .horizontal).textFieldStyle(.plain).font(.jarvis(14)).lineLimit(mehrzeilig ? 2...14 : 1...1)
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 12).fill(Farbe.glas(0.05))).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Farbe.linie))
+    }
+}
+
+/// Angefangene Eingaben der Tools. Außerhalb der Seiten, damit Esc, ein anderes Tool oder ein anderer Bereich nichts verwirft: Weg sind sie erst nach dem
+/// Speichern oder mit „Abbrechen“.
+@MainActor @Observable private final class ToolEntwuerfe {
+    static let shared = ToolEntwuerfe()
+    struct Eingabe: Equatable { var eins = "", zwei = "" }
+    /// Je Formular ein Eintrag („v:neu“, „v:17“ …): Es steht offen, solange es ihn gibt.
+    var texte: [String: Eingabe] = [:]
+    var atem: AtemProfileSeite.Entwurf?
+
+    /// Ändert am Handy und schließt danach das Formular, außer Frank hat inzwischen weitergeschrieben.
+    func aendere(_ werkzeug: String, _ a: JSONObjekt, _ formular: String?, danach: @escaping () async -> Void, fertig: @escaping () -> Void) {
+        let gesendet = formular.flatMap { texte[$0] }
+        Task {
+            guard await HandyTools.shared.aendere(werkzeug, a, danach: danach) else { return }
+            if let formular, texte[formular] == gesendet { texte[formular] = nil }
+            fertig()
+        }
+    }
+}
+
+/// Ein oder zwei Textfelder mit Abbrechen und Speichern, deren Inhalt als Entwurf bleibt.
+private struct ToolFormular: View {
+    let schluessel: String
+    let eins: String
+    var zwei: String? = nil
+    var einsMehrzeilig = false
+    let speichern: String
+    /// Bekommt die Texte ohne Leerraum am Rand.
+    let tun: (ToolEntwuerfe.Eingabe) -> Void
+    @State private var tools = HandyTools.shared
+    @State private var ablage = ToolEntwuerfe.shared
+    var body: some View {
+        ToolFeld(titel: eins, text: feld(\.eins), mehrzeilig: einsMehrzeilig)
+        if let zwei { ToolFeld(titel: zwei, text: feld(\.zwei), mehrzeilig: true) }
+        HStack(spacing: 10) {
+            KapselKnopf(symbol: "xmark", titel: "Abbrechen") { ablage.texte[schluessel] = nil }
+            KapselKnopf(symbol: "checkmark", titel: tools.arbeitet ? "Wird gespeichert …" : speichern, hervorgehoben: true) {
+                if let w = ablage.texte[schluessel] { tun(.init(eins: knapp(w.eins), zwei: knapp(w.zwei))) }
+            }
+            .disabled(tools.arbeitet || knapp(ablage.texte[schluessel]?.eins ?? "").isEmpty)
+        }
+    }
+    private func feld(_ k: WritableKeyPath<ToolEntwuerfe.Eingabe, String>) -> Binding<String> {
+        Binding(get: { ablage.texte[schluessel]?[keyPath: k] ?? "" }, set: { ablage.texte[schluessel]?[keyPath: k] = $0 })
     }
 }
 
@@ -155,15 +217,16 @@ private func knapp(_ s: String) -> String { s.trimmingCharacters(in: .whitespace
 
 private struct AtemProfileSeite: View {
     @State private var tools = HandyTools.shared
-    @State private var bearbeite: Entwurf?
+    @State private var ablage = ToolEntwuerfe.shared
     @State private var loeschen: AtemProfil?
+    private var bearbeite: Entwurf? { get { ablage.atem } nonmutating set { ablage.atem = newValue } }
 
     /// Zeiten als Text, damit Frank „4,5“ tippen kann.
-    struct Entwurf { var alt: AtemProfil?; var name = "", ein = "4", halt1 = "0", aus = "6", halt2 = "0", zyklen = "20", vorlesen = true, geraeusch = true }
+    struct Entwurf: Equatable { var alt: AtemProfil?; var name = "", ein = "4", halt1 = "0", aus = "6", halt2 = "0", zyklen = "20", vorlesen = true, geraeusch = true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ToolStatus(geladen: tools.profile != nil) { await tools.ladeDaten() }
+            ToolStatus(geladen: tools.profile != nil, werkzeug: "atemuebung") { await tools.ladeDaten() }
             if bearbeite != nil { editor } else { KapselKnopf(symbol: "plus", titel: "Neues Profil") { bearbeite = Entwurf() } }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12)], spacing: 12) {
                 ForEach(tools.profile ?? []) { p in
@@ -177,6 +240,7 @@ private struct AtemProfileSeite: View {
                             RundKnopf(symbol: "pencil", hilfe: "Bearbeiten", groesse: 32) {
                                 bearbeite = Entwurf(alt: p, name: p.name, ein: AtemProfil.sekunden(p.ein), halt1: AtemProfil.sekunden(p.halt1), aus: AtemProfil.sekunden(p.aus), halt2: AtemProfil.sekunden(p.halt2), zyklen: "\(p.zyklen)", vorlesen: p.vorlesen, geraeusch: p.geraeusch)
                             }
+                            .disabled(bearbeite != nil)
                             RundKnopf(symbol: "trash", hilfe: "Löschen", groesse: 32) { loeschen = p }
                         }
                         .disabled(tools.arbeitet)
@@ -185,7 +249,7 @@ private struct AtemProfileSeite: View {
             }
         }
         .task { await tools.ladeDaten() }
-        .onDisappear { tools.meldung = "" }
+        .onDisappear { tools.melde("") }
         .alert("Profil löschen?", isPresented: Binding(get: { loeschen != nil }, set: { if !$0 { loeschen = nil } }), presenting: loeschen) { p in
             Button("Löschen", role: .destructive) { Task { await tools.aendere("atemuebung", ["aktion": "profil_loeschen", "profil": p.name]) { await tools.ladeDaten() } } }
             Button("Abbrechen", role: .cancel) {}
@@ -220,12 +284,15 @@ private struct AtemProfileSeite: View {
     }
     private func speichern() {
         guard let b = bearbeite else { return }
-        var a: JSONObjekt = ["aktion": "profil_speichern", "profil": b.alt?.name ?? knapp(b.name), "ein": b.ein, "halten_ein": b.halt1.isEmpty ? "0" : b.halt1, "aus": b.aus, "halten_aus": b.halt2.isEmpty ? "0" : b.halt2,
+        // Nie zwei Profile gleichen Namens: Das Handy ändert, startet und löscht sie nach dem Namen.
+        let n = knapp(b.name)
+        if tools.profile?.contains(where: { $0.id != b.alt?.id && $0.name.caseInsensitiveCompare(n) == .orderedSame }) == true {
+            tools.melde("Ein Profil „\(n)“ gibt es schon. Bitte einen anderen Namen nehmen.", schlecht: true, von: "atemuebung"); return
+        }
+        var a: JSONObjekt = ["aktion": "profil_speichern", "profil": b.alt?.name ?? n, "ein": b.ein, "halten_ein": b.halt1.isEmpty ? "0" : b.halt1, "aus": b.aus, "halten_aus": b.halt2.isEmpty ? "0" : b.halt2,
                              "zyklen": Int(b.zyklen) ?? b.alt?.zyklen ?? 10, "vorlesen": b.vorlesen, "geraeusch": b.geraeusch]
-        if let alt = b.alt, alt.name != knapp(b.name) { a["neuer_name"] = knapp(b.name) }
-        // Ein neues Profil darf kein vorhandenes gleichen Namens überschreiben.
-        if b.alt == nil, tools.profile?.contains(where: { $0.name.caseInsensitiveCompare(knapp(b.name)) == .orderedSame }) == true { tools.meldung = "Ein Profil „\(knapp(b.name))“ gibt es schon. Bitte einen anderen Namen nehmen."; return }
-        Task { if await tools.aendere("atemuebung", a, danach: { await tools.ladeDaten() }) { bearbeite = nil } }
+        if let alt = b.alt, alt.name != n { a["neuer_name"] = n }
+        Task { if await tools.aendere("atemuebung", a, danach: { await tools.ladeDaten() }), bearbeite == b { bearbeite = nil } }
     }
 }
 
@@ -398,13 +465,9 @@ private struct MentalitaetSeite: View {
     @State private var tools = HandyTools.shared
     @State private var spieler = MentalSpieler.shared
     @State private var reiter: Int64?
-    @State private var neu = false
-    @State private var bearbeite: Int64?
-    @State private var text = ""
+    @State private var ablage = ToolEntwuerfe.shared
     @State private var loeschen: MentalSatz?
     @State private var reiterLoeschen = false
-    @State private var reiterForm = false
-    @State private var reiterName = ""
     @State private var probt = false
     private let akzent = ToolsAnsicht.Tool.mentalitaet.akzent
 
@@ -416,21 +479,18 @@ private struct MentalitaetSeite: View {
             FlussLayout(abstand: 8) {
                 ForEach(tools.mentalReiter) { r in WahlKapsel(titel: "\(r.name) (\(alle.filter { $0.reiter == r.id }.count))", aktiv: r == hier) { reiter = r.id } }
                 Menu {
-                    Button("Neuer Reiter …") { reiterName = ""; reiterForm = true }
+                    Button("Neuer Reiter …") { if ablage.texte["m:reiter"] == nil { ablage.texte["m:reiter"] = .init() } }
                     if let hier { Button("„\(hier.name)“ löschen …", role: .destructive) { reiterLoeschen = true }.disabled(tools.mentalReiter.count < 2) }
                 } label: { Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundStyle(Farbe.text2) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Reiter verwalten")
             }
-            ToolStatus(geladen: tools.mentalSaetze != nil) { await tools.ladeDaten() }
-            if reiterForm {
-                HStack(spacing: 10) {
-                    ToolFeld(titel: "Name, z. B. Sport", text: $reiterName).frame(maxWidth: 300)
-                    KapselKnopf(symbol: "checkmark", titel: "Anlegen", hervorgehoben: true) {
-                        let n = knapp(reiterName)
-                        aendere("mentalitaet_reiter", ["aktion": "anlegen", "name": n]) { reiterForm = false; reiter = tools.mentalReiter.first { $0.name == n }?.id }
+            ToolStatus(geladen: tools.mentalSaetze != nil, werkzeug: "mentalitaet") { await tools.ladeDaten() }
+            if ablage.texte["m:reiter"] != nil {
+                ToolZeile {
+                    ToolFormular(schluessel: "m:reiter", eins: "Name des Reiters, z. B. Sport", speichern: "Anlegen") { w in
+                        let vorher = reiter
+                        aendere("mentalitaet_reiter", ["aktion": "anlegen", "name": w.eins], "m:reiter") { if reiter == vorher, let n = tools.mentalReiter.first(where: { $0.name == w.eins }) { reiter = n.id } }
                     }
-                    .disabled(tools.arbeitet || knapp(reiterName).isEmpty)
-                    KapselKnopf(symbol: "xmark", titel: "Abbrechen") { reiterForm = false }
                 }
             }
             if spieler.quelle != nil { MentalLeiste() } else if let hier, !alle.isEmpty {
@@ -442,32 +502,36 @@ private struct MentalitaetSeite: View {
             if !spieler.hinweis.isEmpty { Text(spieler.hinweis).font(.jarvis(13)).foregroundStyle(Farbe.warnung) }
             if tools.mentalSaetze != nil { regler }
             if let hier {
-                if neu {
-                    ToolZeile { formular("Anlegen") { aendere("mentalitaet_satz", ["aktion": "anlegen", "text": knapp(text), "ziel_reiter": hier.name]) { neu = false } } abbrechen: { neu = false } }
-                } else if bearbeite == nil { KapselKnopf(symbol: "plus", titel: "Neuer Satz") { text = ""; neu = true } }
+                if ablage.texte["m:neu"] != nil {
+                    ToolZeile {
+                        ToolFormular(schluessel: "m:neu", eins: "Mentaler Satz …", einsMehrzeilig: true, speichern: "Anlegen") { w in
+                            aendere("mentalitaet_satz", ["aktion": "anlegen", "text": w.eins, "ziel_reiter": hier.name], "m:neu")
+                        }
+                    }
+                } else { KapselKnopf(symbol: "plus", titel: "Neuer Satz") { ablage.texte["m:neu"] = .init() } }
                 if liste.isEmpty { Text("In diesem Reiter sind noch keine Sätze.").font(.jarvis(14)).foregroundStyle(Farbe.text2) }
             }
             ForEach(Array(liste.enumerated()), id: \.element.id) { i, s in zeile(s, i, liste.count, hier) }
         }
         .task { await tools.ladeDaten() }
-        .onDisappear { tools.meldung = ""; spieler.hinweis = "" }
+        .onDisappear { tools.melde(""); spieler.hinweis = "" }
         .alert("Satz löschen?", isPresented: Binding(get: { loeschen != nil }, set: { if !$0 { loeschen = nil } }), presenting: loeschen) { s in
             Button("Löschen", role: .destructive) { satz(s, ["aktion": "loeschen"]) }
             Button("Abbrechen", role: .cancel) {}
         } message: { s in Text("„\(s.text)“ verschwindet auch auf Handy und Tablet.") }
         .alert("Reiter löschen?", isPresented: $reiterLoeschen) {
-            Button("Löschen", role: .destructive) { if let hier { aendere("mentalitaet_reiter", ["aktion": "loeschen", "name": hier.name]) { reiter = nil } } }
+            Button("Löschen", role: .destructive) { if let hier { aendere("mentalitaet_reiter", ["aktion": "loeschen", "name": hier.name]) { if reiter == hier.id { reiter = nil } } } }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text(liste.isEmpty ? "„\(hier?.name ?? "")“ ist leer." : "„\(hier?.name ?? "")“ verschwindet samt \(liste.count) \(liste.count == 1 ? "Satz" : "Sätzen"), auch auf Handy und Tablet.") }
     }
 
     @ViewBuilder private func zeile(_ s: MentalSatz, _ i: Int, _ anzahl: Int, _ hier: MentalReiter?) -> some View {
-        let aktiv = spieler.quelle != nil && spieler.schritt?.satz == s.id
+        let form = "m:\(s.id)", aktiv = spieler.quelle != nil && spieler.schritt?.satz == s.id
         ToolZeile {
-            if bearbeite == s.id {
-                formular("Speichern") {
-                    if knapp(text) == s.text { bearbeite = nil } else { satz(s, ["aktion": "aendern", "text": knapp(text)]) { bearbeite = nil } }
-                } abbrechen: { bearbeite = nil }
+            if ablage.texte[form] != nil {
+                ToolFormular(schluessel: form, eins: "Mentaler Satz …", einsMehrzeilig: true, speichern: "Speichern") { w in
+                    if w.eins == s.text { ablage.texte[form] = nil } else { satz(s, ["aktion": "aendern", "text": w.eins], form) }
+                }
             } else {
                 Text(s.text).font(.jarvis(16, aktiv ? .semibold : .medium)).foregroundStyle(Farbe.text).lineSpacing(3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
@@ -485,7 +549,7 @@ private struct MentalitaetSeite: View {
                     HStack(spacing: 8) {
                         RundKnopf(symbol: "arrow.up", hilfe: "Nach oben", groesse: 32) { satz(s, ["aktion": "position", "position": "\(i)"]) }.disabled(i == 0)
                         RundKnopf(symbol: "arrow.down", hilfe: "Nach unten", groesse: 32) { satz(s, ["aktion": "position", "position": "\(i + 2)"]) }.disabled(i == anzahl - 1)
-                        RundKnopf(symbol: "pencil", hilfe: "Bearbeiten", groesse: 32) { neu = false; text = s.text; bearbeite = s.id }
+                        RundKnopf(symbol: "pencil", hilfe: "Bearbeiten", groesse: 32) { ablage.texte[form] = .init(eins: s.text) }
                         RundKnopf(symbol: "trash", hilfe: "Löschen", groesse: 32) { loeschen = s }
                     }
                 }
@@ -526,16 +590,9 @@ private struct MentalitaetSeite: View {
         }
     }
 
-    private func satz(_ s: MentalSatz, _ a: JSONObjekt, _ fertig: @escaping () -> Void = {}) { aendere("mentalitaet_satz", a.merging(["satz_id": "\(s.id)"]) { x, _ in x }, fertig) }
-    private func aendere(_ werkzeug: String, _ a: JSONObjekt, _ fertig: @escaping () -> Void = {}) {
-        Task { if await tools.aendere(werkzeug, a, danach: { await tools.ladeDaten() }) { fertig() } }
-    }
-    @ViewBuilder private func formular(_ speichern: String, _ tun: @escaping () -> Void, abbrechen: @escaping () -> Void) -> some View {
-        ToolFeld(titel: "Mentaler Satz …", text: $text, mehrzeilig: true)
-        HStack(spacing: 10) {
-            KapselKnopf(symbol: "xmark", titel: "Abbrechen", aktion: abbrechen)
-            KapselKnopf(symbol: "checkmark", titel: tools.arbeitet ? "Wird gespeichert …" : speichern, hervorgehoben: true, aktion: tun).disabled(tools.arbeitet || knapp(text).isEmpty)
-        }
+    private func satz(_ s: MentalSatz, _ a: JSONObjekt, _ formular: String? = nil) { aendere("mentalitaet_satz", a.merging(["satz_id": "\(s.id)"]) { x, _ in x }, formular) }
+    private func aendere(_ werkzeug: String, _ a: JSONObjekt, _ formular: String? = nil, _ fertig: @escaping () -> Void = {}) {
+        ablage.aendere(werkzeug, a, formular, danach: { await tools.ladeDaten() }, fertig: fertig)
     }
 }
 
@@ -544,11 +601,9 @@ private struct MentalitaetSeite: View {
 private struct VeraenderungenSeite: View {
     @State private var tools = HandyTools.shared
     @State private var reiter = Veraenderung.Reiter.aktuell
-    @State private var neu = false
-    @State private var bearbeite: String?
-    @State private var titel = ""
-    @State private var text = ""
+    @State private var ablage = ToolEntwuerfe.shared
     @State private var loeschen: Veraenderung?
+    private static let felder = ("Kurz, höchstens sieben Wörter", "Was genau ändert sich und warum?")
 
     var body: some View {
         let alle = tools.veraenderungen ?? []
@@ -556,16 +611,29 @@ private struct VeraenderungenSeite: View {
             HStack(spacing: 8) {
                 ForEach(Veraenderung.Reiter.allCases) { r in WahlKapsel(titel: "\(r.rawValue) (\(alle.filter { $0.reiter == r }.count))", aktiv: reiter == r) { reiter = r } }
                 Spacer()
-                if !neu, bearbeite == nil { KapselKnopf(symbol: "plus", titel: "Neue Veränderung") { titel = ""; text = ""; neu = true } }
+                if ablage.texte["v:neu"] == nil { KapselKnopf(symbol: "plus", titel: "Neue Veränderung") { ablage.texte["v:neu"] = .init() } }
             }
-            ToolStatus(geladen: tools.veraenderungen != nil) { await tools.ladeVeraenderungen() }
-            if neu { ToolZeile { formular(speichern: "Festhalten") { aendere(["aktion": "anlegen", "titel": knapp(titel), "beschreibung": knapp(text)]) { neu = false; reiter = .offen } } abbrechen: { neu = false } } }
+            ToolStatus(geladen: tools.veraenderungen != nil, werkzeug: "veraenderung") { await tools.ladeVeraenderungen() }
+            if ablage.texte["v:neu"] != nil {
+                ToolZeile {
+                    ToolFormular(schluessel: "v:neu", eins: Self.felder.0, zwei: Self.felder.1, speichern: "Festhalten") { w in
+                        let vorher = reiter
+                        aendere(["aktion": "anlegen", "titel": w.eins, "beschreibung": w.zwei], "v:neu") { if reiter == vorher { reiter = .offen } }
+                    }
+                }
+            }
             let hier = alle.filter { $0.reiter == reiter }
             if tools.veraenderungen != nil, hier.isEmpty { Text(leer).font(.jarvis(14)).foregroundStyle(Farbe.text2).padding(.vertical, 8) }
             ForEach(hier) { v in
+                let form = "v:\(v.id)"
                 ToolZeile {
-                    if bearbeite == v.id {
-                        formular(speichern: "Speichern") { aendere(["aktion": "aendern", "veraenderung": v.id, "titel": knapp(titel), "beschreibung": knapp(text)]) { bearbeite = nil } } abbrechen: { bearbeite = nil }
+                    if ablage.texte[form] != nil {
+                        ToolFormular(schluessel: form, eins: Self.felder.0, zwei: Self.felder.1, speichern: "Speichern") { w in
+                            var a: JSONObjekt = ["aktion": "aendern", "veraenderung": v.id, "titel": w.eins]
+                            // Ein leerer Text gilt am Handy als „nicht angegeben“: Das Leeren braucht den eigenen Schalter.
+                            if !w.zwei.isEmpty { a["beschreibung"] = w.zwei } else if !v.beschreibung.isEmpty { a["beschreibung_leeren"] = true }
+                            aendere(a, form)
+                        }
                     } else {
                         HStack(alignment: .firstTextBaseline) {
                             Text(v.titel).font(.jarvis(16, .semibold)).textSelection(.enabled)
@@ -582,7 +650,7 @@ private struct VeraenderungenSeite: View {
                             case .erledigt: KapselKnopf(symbol: "arrow.uturn.left", titel: "Zurückholen") { aktion("zurueck", v) }
                             }
                             Spacer()
-                            RundKnopf(symbol: "pencil", hilfe: "Bearbeiten", groesse: 32) { neu = false; titel = v.titel; text = v.beschreibung; bearbeite = v.id }
+                            RundKnopf(symbol: "pencil", hilfe: "Bearbeiten", groesse: 32) { ablage.texte[form] = .init(eins: v.titel, zwei: v.beschreibung) }
                             RundKnopf(symbol: "trash", hilfe: "Löschen", groesse: 32) { loeschen = v }
                         }
                         .disabled(tools.arbeitet)
@@ -591,7 +659,7 @@ private struct VeraenderungenSeite: View {
             }
         }
         .task { await tools.ladeVeraenderungen() }
-        .onDisappear { tools.meldung = "" }
+        .onDisappear { tools.melde("") }
         .alert("Veränderung löschen?", isPresented: Binding(get: { loeschen != nil }, set: { if !$0 { loeschen = nil } }), presenting: loeschen) { v in
             Button("Löschen", role: .destructive) { aktion("loeschen", v) }
             Button("Abbrechen", role: .cancel) {}
@@ -605,17 +673,9 @@ private struct VeraenderungenSeite: View {
         case .erledigt: return "Noch nichts erledigt."
         }
     }
-    private func aktion(_ a: String, _ v: Veraenderung) { aendere(["aktion": a, "veraenderung": v.id]) {} }
-    private func aendere(_ a: JSONObjekt, _ fertig: @escaping () -> Void) {
-        Task { if await tools.aendere("veraenderung", a, danach: { await tools.ladeVeraenderungen() }) { fertig() } }
-    }
-    @ViewBuilder private func formular(speichern: String, _ tun: @escaping () -> Void, abbrechen: @escaping () -> Void) -> some View {
-        ToolFeld(titel: "Kurz, höchstens sieben Wörter", text: $titel)
-        ToolFeld(titel: "Was genau ändert sich und warum?", text: $text, mehrzeilig: true)
-        HStack(spacing: 10) {
-            KapselKnopf(symbol: "xmark", titel: "Abbrechen", aktion: abbrechen)
-            KapselKnopf(symbol: "checkmark", titel: tools.arbeitet ? "Wird gespeichert …" : speichern, hervorgehoben: true, aktion: tun).disabled(tools.arbeitet || knapp(titel).isEmpty)
-        }
+    private func aktion(_ a: String, _ v: Veraenderung) { aendere(["aktion": a, "veraenderung": v.id]) }
+    private func aendere(_ a: JSONObjekt, _ formular: String? = nil, _ fertig: @escaping () -> Void = {}) {
+        ablage.aendere("veraenderung", a, formular, danach: { await tools.ladeVeraenderungen() }, fertig: fertig)
     }
 }
 
@@ -624,15 +684,10 @@ private struct VeraenderungenSeite: View {
 private struct EntscheidungenSeite: View {
     @State private var tools = HandyTools.shared
     @State private var reiter: String?
-    @State private var neu = false
-    @State private var bearbeite: String?
-    @State private var satz = ""
-    @State private var grund = ""
+    @State private var ablage = ToolEntwuerfe.shared
     @State private var loeschen: EntscheidungEintrag?
     @State private var reiterLoeschen = false
-    /// "neu" oder "umbenennen": Dann steht das Namensfeld offen.
-    @State private var reiterForm = ""
-    @State private var reiterName = ""
+    private static let felder = ("Ich …", "Warum? Hintergründe, Abwägungen")
 
     var body: some View {
         let hier = reiter.flatMap { tools.reiter.contains($0) ? $0 : nil } ?? tools.reiter.first ?? ""
@@ -642,24 +697,32 @@ private struct EntscheidungenSeite: View {
             FlussLayout(abstand: 8) {
                 ForEach(tools.reiter, id: \.self) { r in WahlKapsel(titel: "\(r) (\(alle.filter { $0.reiter == r }.count))", aktiv: r == hier) { reiter = r } }
                 Menu {
-                    Button("Neuer Reiter …") { reiterName = ""; reiterForm = "neu" }
+                    Button("Neuer Reiter …") { if ablage.texte["e:reiter"] == nil { ablage.texte["e:reiter"] = .init() } }
                     if !hier.isEmpty {
-                        Button("„\(hier)“ umbenennen …") { reiterName = hier; reiterForm = "umbenennen" }
+                        Button("„\(hier)“ umbenennen …") { ablage.texte["e:reiter:" + hier] = .init(eins: hier) }
                         Button("„\(hier)“ löschen …", role: .destructive) { reiterLoeschen = true }.disabled(tools.reiter.count < 2)
                     }
                 } label: { Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundStyle(Farbe.text2) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Reiter verwalten")
             }
-            ToolStatus(geladen: tools.entscheidungen != nil) { await tools.ladeEntscheidungen() }
-            if !reiterForm.isEmpty { reiterZeile(hier) }
-            if neu {
-                ToolZeile { formular("Festhalten") { var a: JSONObjekt = ["satz": knapp(satz), "begruendung": knapp(grund)]; if !hier.isEmpty { a["reiter"] = hier }; aendere("entscheidung_anlegen", a) { neu = false } } abbrechen: { neu = false } }
-            } else if bearbeite == nil { KapselKnopf(symbol: "plus", titel: "Neue Entscheidung") { satz = ""; grund = ""; neu = true } }
+            ToolStatus(geladen: tools.entscheidungen != nil, werkzeug: "entscheidung") { await tools.ladeEntscheidungen() }
+            if ablage.texte["e:reiter"] != nil { reiterZeile("e:reiter", nil) }
+            if ablage.texte["e:reiter:" + hier] != nil { reiterZeile("e:reiter:" + hier, hier) }
+            if ablage.texte["e:neu"] != nil {
+                ToolZeile {
+                    ToolFormular(schluessel: "e:neu", eins: Self.felder.0, zwei: Self.felder.1, einsMehrzeilig: true, speichern: "Festhalten") { w in
+                        var a: JSONObjekt = ["satz": w.eins, "begruendung": w.zwei]
+                        if !hier.isEmpty { a["reiter"] = hier }
+                        aendere("entscheidung_anlegen", a, "e:neu")
+                    }
+                }
+            } else { KapselKnopf(symbol: "plus", titel: "Neue Entscheidung") { ablage.texte["e:neu"] = .init() } }
             if tools.entscheidungen != nil, liste.isEmpty { Text("Hier steht noch keine Entscheidung. Sag Jarvis „Ich habe mich entschieden, …“ oder leg eine an.").font(.jarvis(14)).foregroundStyle(Farbe.text2) }
             ForEach(Array(liste.enumerated()), id: \.element.id) { i, e in
+                let form = "e:\(e.id)"
                 ToolZeile {
-                    if bearbeite == e.id {
-                        formular("Speichern") { speichere(e) } abbrechen: { bearbeite = nil }
+                    if ablage.texte[form] != nil {
+                        ToolFormular(schluessel: form, eins: Self.felder.0, zwei: Self.felder.1, einsMehrzeilig: true, speichern: "Speichern") { speichere(e, $0, form) }
                     } else {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(e.satz.isEmpty ? "Noch ohne Satz" : e.satz).font(.jarvis(16, .semibold)).foregroundStyle(e.satz.isEmpty ? Farbe.text3 : Farbe.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -675,7 +738,7 @@ private struct EntscheidungenSeite: View {
                             Spacer()
                             RundKnopf(symbol: "arrow.up", hilfe: "Nach oben", groesse: 32) { aendere("entscheidung_aendern", ["id": e.id, "platz": "\(i)"]) }.disabled(i == 0)
                             RundKnopf(symbol: "arrow.down", hilfe: "Nach unten", groesse: 32) { aendere("entscheidung_aendern", ["id": e.id, "platz": "\(i + 2)"]) }.disabled(i == liste.count - 1)
-                            RundKnopf(symbol: "pencil", hilfe: "Bearbeiten", groesse: 32) { neu = false; satz = e.satz; grund = e.begruendung; bearbeite = e.id }
+                            RundKnopf(symbol: "pencil", hilfe: "Bearbeiten", groesse: 32) { ablage.texte[form] = .init(eins: e.satz, zwei: e.begruendung) }
                             RundKnopf(symbol: "trash", hilfe: "Löschen", groesse: 32) { loeschen = e }
                         }
                         .disabled(tools.arbeitet)
@@ -684,45 +747,35 @@ private struct EntscheidungenSeite: View {
             }
         }
         .task { await tools.ladeEntscheidungen() }
-        .onDisappear { tools.meldung = "" }
+        .onDisappear { tools.melde("") }
         .alert("Entscheidung löschen?", isPresented: Binding(get: { loeschen != nil }, set: { if !$0 { loeschen = nil } }), presenting: loeschen) { e in
             Button("Löschen", role: .destructive) { aendere("entscheidung_aendern", ["id": e.id, "loeschen": "ja"]) }
             Button("Abbrechen", role: .cancel) {}
         } message: { e in Text("„\(e.satz)“ verschwindet samt Begründung, auch auf Handy und Tablet.") }
         .alert("Reiter löschen?", isPresented: $reiterLoeschen) {
-            Button("Löschen", role: .destructive) { aendere("entscheidung_reiter_loeschen", ["reiter": hier]) { reiter = nil } }
+            Button("Löschen", role: .destructive) { aendere("entscheidung_reiter_loeschen", ["reiter": hier]) { if reiter == hier { reiter = nil } } }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text(liste.isEmpty ? "„\(hier)“ ist leer." : "„\(hier)“ verschwindet samt \(liste.count) \(liste.count == 1 ? "Entscheidung" : "Entscheidungen") darin.") }
     }
 
-    private func aendere(_ werkzeug: String, _ a: JSONObjekt, _ fertig: @escaping () -> Void = {}) {
-        Task { if await tools.aendere(werkzeug, a, danach: { await tools.ladeEntscheidungen() }) { fertig() } }
+    private func aendere(_ werkzeug: String, _ a: JSONObjekt, _ formular: String? = nil, _ fertig: @escaping () -> Void = {}) {
+        ablage.aendere(werkzeug, a, formular, danach: { await tools.ladeEntscheidungen() }, fertig: fertig)
     }
     /// Nur Geändertes geht hin: Eine geleerte Begründung braucht eine eigene Angabe.
-    private func speichere(_ e: EntscheidungEintrag) {
+    private func speichere(_ e: EntscheidungEintrag, _ w: ToolEntwuerfe.Eingabe, _ form: String) {
         var a: JSONObjekt = ["id": e.id]
-        if knapp(satz) != e.satz { a["satz"] = knapp(satz) }
-        if knapp(grund) != e.begruendung { if knapp(grund).isEmpty { a["leeren"] = "begruendung" } else { a["begruendung"] = knapp(grund) } }
-        guard a.count > 1 else { bearbeite = nil; return }
-        aendere("entscheidung_aendern", a) { bearbeite = nil }
+        if w.eins != e.satz { a["satz"] = w.eins }
+        if w.zwei != e.begruendung { if w.zwei.isEmpty { a["leeren"] = "begruendung" } else { a["begruendung"] = w.zwei } }
+        guard a.count > 1 else { ablage.texte[form] = nil; return }
+        aendere("entscheidung_aendern", a, form)
     }
-    private func reiterZeile(_ hier: String) -> some View {
-        HStack(spacing: 10) {
-            ToolFeld(titel: "Name des Reiters", text: $reiterName).frame(maxWidth: 300)
-            KapselKnopf(symbol: "checkmark", titel: reiterForm == "neu" ? "Anlegen" : "Umbenennen", hervorgehoben: true) {
-                let n = knapp(reiterName)
-                if reiterForm == "neu" { aendere("entscheidung_reiter_anlegen", ["name": n]) { reiterForm = ""; reiter = n } } else { aendere("entscheidung_reiter_umbenennen", ["reiter": hier, "neuer_name": n]) { reiterForm = ""; reiter = n } }
+    /// `alt` = nil legt einen Reiter an, sonst bekommt dieser einen neuen Namen.
+    private func reiterZeile(_ form: String, _ alt: String?) -> some View {
+        ToolZeile {
+            ToolFormular(schluessel: form, eins: "Name des Reiters", speichern: alt == nil ? "Anlegen" : "Umbenennen") { w in
+                let vorher = reiter
+                aendere(alt == nil ? "entscheidung_reiter_anlegen" : "entscheidung_reiter_umbenennen", alt.map { ["reiter": $0, "neuer_name": w.eins] } ?? ["name": w.eins], form) { if reiter == vorher { reiter = w.eins } }
             }
-            .disabled(tools.arbeitet || knapp(reiterName).isEmpty)
-            KapselKnopf(symbol: "xmark", titel: "Abbrechen") { reiterForm = "" }
-        }
-    }
-    @ViewBuilder private func formular(_ speichern: String, _ tun: @escaping () -> Void, abbrechen: @escaping () -> Void) -> some View {
-        ToolFeld(titel: "Ich …", text: $satz, mehrzeilig: true)
-        ToolFeld(titel: "Warum? Hintergründe, Abwägungen", text: $grund, mehrzeilig: true)
-        HStack(spacing: 10) {
-            KapselKnopf(symbol: "xmark", titel: "Abbrechen", aktion: abbrechen)
-            KapselKnopf(symbol: "checkmark", titel: tools.arbeitet ? "Wird gespeichert …" : speichern, hervorgehoben: true, aktion: tun).disabled(tools.arbeitet || knapp(satz).isEmpty)
         }
     }
 }
