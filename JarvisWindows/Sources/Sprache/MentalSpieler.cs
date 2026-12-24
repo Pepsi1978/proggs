@@ -115,8 +115,10 @@ public sealed class MentalSpieler : Beobachtbar
     }
 
     public void Pause() { if (!Laeuft || Pausiert) return; Neu(() => Pausiert = true); WachHalter.Setze(this, false); }
-    public void Weiter() { if (!Laeuft || !Pausiert) return; Neu(() => Pausiert = false); WachHalter.Setze(this, true); }
+    public void Weiter() { if (!Laeuft || !Pausiert) return; AtemUebung.Shared.Pause(); Neu(() => Pausiert = false); WachHalter.Setze(this, true); }
     public void Stopp() => Ende("");
+    /// <summary>„Beende das nach 20 Minuten“ während des Vorlesens zählt ab jetzt, nicht ab dem Start.</summary>
+    public void SleepAbJetzt() => start = Takt.Jetzt;
 
     private void Ende(string hinweis)
     {

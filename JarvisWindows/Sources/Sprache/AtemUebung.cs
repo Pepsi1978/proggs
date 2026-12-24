@@ -32,7 +32,13 @@ public sealed class AtemUebung : Beobachtbar
 
     // Ansage und Geräusch beginnen, wie das Profil sie vorsieht, und lassen sich während der Übung umschalten.
     private bool _vorlesen = true, _geraeusch = true;
-    public bool Vorlesen { get => _vorlesen; set { if (Setze(ref _vorlesen, value) && !value) stimme?.Leeren(); } }
+    public bool Vorlesen { get => _vorlesen; set
+        {
+            if (!Setze(ref _vorlesen, value)) return;
+            if (!value) stimme?.Leeren();
+            // Ohne Ansage gestartet: Was dafür fehlt, entsteht jetzt nebenher und spricht ab dem nächsten Einsatz mit.
+            else if (Profil is { } p && lauf is { } l) { var t = AnsagenLaden(p, l.Token); if (p.SaetzeAn) _ = SaetzeVorbereiten(p, t, l.Token); }
+        } }
     public bool Geraeusch { get => _geraeusch; set { if (Setze(ref _geraeusch, value)) Laut(); } }
     public double Pegel
     {
@@ -57,6 +63,7 @@ public sealed class AtemUebung : Beobachtbar
     public Abschnitt? Jetzt(double t) => plan.FirstOrDefault(a => t < a.Ende);
 
     /// <summary>Läuft oder wartet nur auf das Ende eines Gesprächs; von Frank angehalten zählt nicht.</summary>
+    public bool WartetAufGespraech => Pausiert ? pauseDurchGespraech : Bereitet && MentalSpieler.GespraechLaeuft;
     public bool WillLaufen => Profil != null && !Fertig && (!Pausiert || pauseDurchGespraech);
 
     public static List<Abschnitt> Plan(AtemProfil p, double intro, double ausklang)
@@ -89,11 +96,7 @@ public sealed class AtemUebung : Beobachtbar
         atem = a; stimme = s;
         Laut();
         // Ansagen vorab, höchstens zehn Sekunden; was später kommt, spricht ab dem nächsten Einsatz mit. Die Sätze entstehen nebenher.
-        var worte = new List<string> { "Einatmen", "Ausatmen" };
-        if (p.Halt1 > 0 || p.Halt2 > 0) worte.Add("Halten");
-        if (p.Intro) worte.Add(Intro);
-        if (p.Outro) worte.Add(Outro);
-        var ansagen = p.Vorlesen ? Task.WhenAll(worte.Select(w => Clip(w, ct))) : Task.CompletedTask;
+        var ansagen = p.Vorlesen ? AnsagenLaden(p, ct) : Task.CompletedTask;
         if (p.Vorlesen && p.SaetzeAn) _ = SaetzeVorbereiten(p, ansagen, ct);
         var geraete = Task.Run(() =>
         {
@@ -126,6 +129,14 @@ public sealed class AtemUebung : Beobachtbar
         if (Clips.Count > 80) Clips.Clear();
         Clips[k] = ton;
     }
+    private static Task AnsagenLaden(AtemProfil p, CancellationToken ct)
+    {
+        var worte = new List<string> { "Einatmen", "Ausatmen" };
+        if (p.Halt1 > 0 || p.Halt2 > 0) worte.Add("Halten");
+        if (p.Intro) worte.Add(Intro);
+        if (p.Outro) worte.Add(Outro);
+        return Task.WhenAll(worte.Select(w => Clip(w, ct)));
+    }
     private static async Task SaetzeVorbereiten(AtemProfil p, Task ansagen, CancellationToken ct)
     {
         try { await ansagen; } catch { }
@@ -141,14 +152,25 @@ public sealed class AtemUebung : Beobachtbar
         if (Pausiert) return;
         var t = Zeit;
         var i = plan.FindIndex(a => t < a.Ende);
+        // Spricht der Abschluss noch, ihn ausreden lassen.
+        if (i < 0 && stimme is { Spielt: true } && t < Gesamt + 20) return;
         if (i < 0) { uhr?.Stop(); TonZu(); WachHalter.Setze(this, false); Fertig = true; return; }
         if (i == zuletzt) return;
         zuletzt = i;
+        GeraetPruefen();
         var x = plan[i];
         if (x.Phase is AtemPhase.Ein or AtemPhase.Aus) { if (toene.TryGetValue(x.Phase == AtemPhase.Ein, out var ton)) atem?.Spiele(ton); }
         else atem?.Leeren();
         Sage(x);
     }
+
+    /// <summary>Kopfhörer gezogen, Ausgabe gewechselt: Vor jedem Einsatz geht der Ton auf das Gerät, das gerade gilt.</summary>
+    private void GeraetPruefen()
+    {
+        if (atem is not { } a || stimme is not { } s) return;
+        _ = Task.Run(() => { try { a.Oeffne(); s.Oeffne(); } catch (Exception ex) { if (!ohneTon) { ohneTon = true; Log("sprache", "Atemübung ohne Ton: " + ex.Message, wo: "Tools"); } } });
+    }
+    private bool ohneTon;
 
     private void Sage(Abschnitt a)
     {
@@ -180,6 +202,7 @@ public sealed class AtemUebung : Beobachtbar
     {
         pauseDurchGespraech = false;
         if (!Pausiert || Fertig) return;
+        MentalSpieler.Shared.Pause();
         if (!Bereitet) pausen += Takt.Jetzt - pauseSeit;
         Pausiert = false;
         Steht(false);

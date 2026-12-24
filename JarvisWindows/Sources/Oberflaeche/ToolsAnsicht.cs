@@ -18,7 +18,7 @@ public sealed class ToolsAnsicht : Decorator
         Unloaded += (_, _) => stand.PropertyChanged -= Geaendert;
     }
 
-    private void Geaendert(object? s, PropertyChangedEventArgs e) => Bauen();
+    private void Geaendert(object? s, PropertyChangedEventArgs e) { Bauen(); if (e.PropertyName == nameof(ToolsStand.Frisch)) (Child as ToolSeite)?.VonVorn(); }
 
     /// <summary>Eine Ebene zurück (Esc); false = es ist schon die Übersicht.</summary>
     public bool Zurueck()
@@ -91,6 +91,9 @@ public abstract class ToolSeite : UserControl
     /// <summary>true = innerhalb der Seite ging es eine Ebene zurück.</summary>
     public virtual bool EbeneZurueck() => false;
     protected virtual string Untertitel => "";
+    /// <summary>Nichts mehr ausgewählt oder aufgeklappt; angefangene Texte und eine laufende Übung bleiben.</summary>
+    protected abstract void AuswahlWeg();
+    public void VonVorn() { AuswahlWeg(); Daten.MeldungWeg(); Neu(); Starte(Laden); }
 
     protected void Neu()
     {
@@ -149,6 +152,7 @@ public sealed class VeraenderungenSeite : ToolSeite
     public VeraenderungenSeite() : base("Veränderungen") { }
     protected override string Untertitel => "Was du gerade umstellst und was noch ansteht";
     protected override Task Laden() => Daten.VeraenderungenLaden();
+    protected override void AuswahlWeg() { offen = ""; neuAuf = false; reiter = VeraenderungStand.Aktuell; }
     public override bool EbeneZurueck() { if (offen.Length == 0) return false; offen = ""; Daten.MeldungWeg(); Neu(); return true; }
 
     private void Tu(JSONObjekt args, string erfolg, Action? danach = null) => Starte(async () =>
@@ -211,7 +215,8 @@ public sealed class VeraenderungenSeite : ToolSeite
         {
             var a = Args("aendern", v.Id);
             if (Geaendert(kt, v.Titel) && Entwurf(kt).Length > 0) a["titel"] = Entwurf(kt);
-            if (Geaendert(kb, v.Beschreibung)) a["beschreibung"] = Entwurf(kb);
+            // Ein leerer Text gilt am Handy als „keine Angabe“; Leeren braucht seinen eigenen Schalter. Die Rückfrage des Löschschutzes beantwortet Aendere: Der Klick auf „Speichern“ ist das Ja.
+            if (Geaendert(kb, v.Beschreibung)) { if (Entwurf(kb).Length > 0) a["beschreibung"] = Entwurf(kb); else a["beschreibung_leeren"] = true; }
             Tu(a, "Gespeichert.", () => Verwerfen(kt, kb));
         }, true);
         Zeig();
@@ -235,6 +240,7 @@ public sealed class EntscheidungenSeite : ToolSeite
     public EntscheidungenSeite() : base("Entscheidungen") { }
     protected override string Untertitel => "Was du beschlossen hast und warum";
     protected override Task Laden() => Daten.EntscheidungenLaden();
+    protected override void AuswahlWeg() { offen = reiterFeld = ""; neuAuf = false; }
     public override bool EbeneZurueck()
     {
         if (reiterFeld.Length > 0) { reiterFeld = ""; Neu(); return true; }
@@ -323,6 +329,13 @@ public sealed class EntscheidungenSeite : ToolSeite
 
     private void Einzeln(EntscheidungEintrag e)
     {
+        if (!e.Sicher)
+        {
+            Seite.Children.Add(V(10, new WaehlbarerText { Text = e.Satz, FontSize = 18, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Schrift, Foreground = Farbe.Text, TextWrapping = TextWrapping.Wrap },
+                new WaehlbarerText { Text = e.Begruendung, FontSize = 14, FontFamily = Ui.Schrift, Foreground = Farbe.Text2, TextWrapping = TextWrapping.Wrap },
+                Tx("Diese Entscheidung enthält eine Aufzählung mit Anführungszeichen, deren Anfang und Ende sich von hier nicht sicher erkennen lassen. Ändern geht am Handy.", 13, null, Farbe.Warnung)));
+            return;
+        }
         string ks = $"e:{e.Id}:satz", kg = $"e:{e.Id}:grund";
         FrameworkElement speichern = null!;
         void Zeig() => speichern.Sichtbar(Geaendert(ks, e.Satz) && Entwurf(ks, e.Satz).Length > 0 || Geaendert(kg, e.Begruendung));
@@ -363,10 +376,19 @@ public sealed class AtemSeite : ToolSeite
 
     public AtemSeite() : base("Atemübungen")
     {
-        Loaded += (_, _) => uebung.PropertyChanged += Uebung;
-        // Wer weggeht, atmet nicht mit: Die Übung wartet, bis Frank zurück ist.
-        Unloaded += (_, _) => { uebung.PropertyChanged -= Uebung; uebung.Pause(); };
+        Loaded += (_, _) => { if (!da) { da = true; sichtbar++; uebung.PropertyChanged += Uebung; } };
+        // Wer weggeht, atmet nicht mit: Die Übung wartet, bis Frank zurück ist. Erst nachsehen, wenn alles aufgebaut ist: Nach einem Neubau
+        // (Hell/Dunkel, per Sprache geöffnet) steht längst die nächste Atemseite da.
+        Unloaded += (_, _) =>
+        {
+            if (!da) return;
+            da = false; sichtbar--; uebung.PropertyChanged -= Uebung;
+            Spaeter(() => { if (sichtbar == 0) uebung.Pause(); }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        };
     }
+    private static int sichtbar;
+    private bool da;
+    protected override void AuswahlWeg() => offen = "";
 
     private void Uebung(object? s, PropertyChangedEventArgs e) { if (e.PropertyName == nameof(AtemUebung.Profil)) Neu(); else laufAnsicht.Abgleichen(); }
     protected override string Untertitel => uebung.Profil is { } p ? p.Name : "Profile vom Handy, die Übung läuft hier am PC";
@@ -482,7 +504,7 @@ public sealed class AtemLauf : Border
         if (u.Profil is not { } p) return;
         if (u.Bereitet)
         {
-            wort.Text = u.Pausiert ? "Pausiert" : "Gleich geht es los"; rest.Text = zug.Text = satz.Text = ""; dauer.Text = "Stimme und Atemgeräusch entstehen gerade …";
+            wort.Text = u.Pausiert ? "Pausiert" : u.WartetAufGespraech ? "Wartet …" : "Gleich geht es los"; rest.Text = zug.Text = satz.Text = ""; dauer.Text = "Stimme und Atemgeräusch entstehen gerade …";
             Faerbe(AtemPhase.Intro); Gross(0.45);
             return;
         }
@@ -501,7 +523,7 @@ public sealed class AtemLauf : Border
             _ => 0.45 + 0.03 * Math.Sin((t - a.Start) * 1.6),
         });
         Faerbe(a.Phase);
-        Setz(wort, u.Pausiert ? "Pausiert" : AtemUebung.Wort(a.Phase));
+        Setz(wort, u.WartetAufGespraech ? "Wartet …" : u.Pausiert ? "Pausiert" : AtemUebung.Wort(a.Phase));
         Setz(rest, a.Zyklus > 0 ? Math.Ceiling(a.Ende - t).ToString("0") : "");
         Setz(zug, a.Zyklus > 0 ? $"Zug {a.Zyklus} von {p.Zyklen}" : "");
         Setz(satz, u.Satz(a) ?? "");
@@ -525,6 +547,9 @@ public sealed class AtemLauf : Border
 public sealed class MentalSeite : ToolSeite
 {
     private static string gewaehlt = "";
+    /// <summary>Per Sprache gestartet: Die Seite zeigt den Reiter, aus dem gelesen wird.</summary>
+    public static void Waehle(string reiterId) => gewaehlt = reiterId;
+    protected override void AuswahlWeg() { offen = ""; neuAuf = reiterAuf = stellenAuf = false; }
     private readonly MentalSpieler spieler = MentalSpieler.Shared;
     private string offen = "";
     private bool neuAuf, reiterAuf, stellenAuf;

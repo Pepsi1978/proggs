@@ -4,7 +4,7 @@ namespace JarvisWindows;
 
 public enum VeraenderungStand { Aktuell, Offen, Erledigt }
 public sealed record Veraenderung(string Id, string Titel, string Seit, string ErledigtAm, string Beschreibung, VeraenderungStand Stand);
-public sealed record EntscheidungEintrag(string Id, string Satz, string Reiter, string Datum, string Begruendung);
+public sealed record EntscheidungEintrag(string Id, string Satz, string Reiter, string Datum, string Begruendung, bool Sicher = true);
 
 public sealed record MentalSatz(string Id, string Text, int Wiederholungen, string Reiter);
 public sealed record MentalReiter(string Id, string Name);
@@ -196,8 +196,12 @@ public sealed class HandyTools : Beobachtbar
         return l.Count == Regex.Matches(t, @" \[id \d+\]\s*$", RegexOptions.Multiline).Count ? l : null;
     }
 
-    private static readonly Regex EMarke = new(@"^- „(.*?)“ \[id (\d+), Reiter „(.*?)“, ([^\]]*)\] — ", RegexOptions.Multiline);
+    // Ende eines Entscheidungssatzes samt Angaben; danach folgt die Begründung bis zum nächsten Eintrag.
+    private static readonly Regex EMarke = new(@"“ \[id (\d+), Reiter „([^\n]*?)“, ([^\]\n]*)\] — ");
+    private const string EAnfang = "- „", EGrund = "Begründung: ", EOhne = "ohne Begründung";
 
+    /// <summary>Satz und Begründung dürfen beide über viele Zeilen gehen. Wo der nächste Eintrag beginnt, ist nur dann nicht sicher, wenn eine Begründung selbst Zeilen mit „- „…“ enthält:
+    /// Diese Einträge sind dann nicht `Sicher` und lassen sich hier nur ansehen, damit nie Text des einen beim anderen gespeichert wird.</summary>
     public static (List<string> Reiter, List<EntscheidungEintrag> Liste)? EntscheidungenAus(string t)
     {
         t = t.Replace("\r", "");
@@ -205,15 +209,34 @@ public sealed class HandyTools : Beobachtbar
         var ab = kopf.IndexOf("Reiter: „", StringComparison.Ordinal);
         if (ab < 0) return null;
         var reiter = Regex.Matches(kopf[ab..], @"„(.*?)“(?=, „|\.|$)").Select(m => m.Groups[1].Value).ToList();
-        // Eine Begründung kann über viele Zeilen gehen: Sie reicht bis zum nächsten Eintrag.
         var marken = EMarke.Matches(t).ToList();
-        if (marken.Count != Regex.Matches(t, @"“ \[id \d+, Reiter „").Count) return null;      // sonst geriete ein Eintrag in die Begründung davor
-        var liste = marken.Select((m, i) =>
+        var liste = new List<EntscheidungEintrag>();
+        var pos = kopf.Length;                                  // Ende des vorigen Eintrags, soweit es feststeht
+        for (var i = 0; i < marken.Count; i++)
         {
-            var rest = t[(m.Index + m.Length)..(i + 1 < marken.Count ? marken[i + 1].Index : t.Length)].Trim();
-            var satz = m.Groups[1].Value;
-            return new EntscheidungEintrag(m.Groups[2].Value, satz == "(noch ohne Satz)" ? "" : satz, m.Groups[3].Value, m.Groups[4].Value, rest.StartsWith("Begründung: ", StringComparison.Ordinal) ? rest[12..] : "");
-        }).ToList();
+            var m = marken[i];
+            var anfaenge = new List<int>();
+            for (var x = t.IndexOf("\n" + EAnfang, pos, m.Index - pos, StringComparison.Ordinal); x >= 0; x = x + 1 < m.Index ? t.IndexOf("\n" + EAnfang, x + 1, m.Index - x - 1, StringComparison.Ordinal) : -1) anfaenge.Add(x);
+            if (anfaenge.Count == 0) return null;
+            // Nach der Kopfzeile und nach „ohne Begründung“ beginnt der Eintrag sofort; nach einer Begründung am ehesten bei der letzten passenden Zeile.
+            var fest = anfaenge[0] == pos;
+            var anfang = fest ? pos : anfaenge[^1];
+            var sicher = fest || anfaenge.Count == 1;
+            if (i > 0)
+            {
+                var grund = t[(marken[i - 1].Index + marken[i - 1].Length)..anfang].Trim();
+                liste[^1] = liste[^1] with { Begruendung = grund.StartsWith(EGrund, StringComparison.Ordinal) ? grund[EGrund.Length..] : "", Sicher = liste[^1].Sicher && sicher };
+            }
+            var satz = t[(anfang + 1 + EAnfang.Length)..m.Index];
+            liste.Add(new EntscheidungEintrag(m.Groups[1].Value, satz == "(noch ohne Satz)" ? "" : satz, m.Groups[2].Value, m.Groups[3].Value, "", sicher));
+            pos = m.Index + m.Length;
+            if (string.CompareOrdinal(t, pos, EOhne, 0, EOhne.Length) == 0) pos += EOhne.Length; else pos = Math.Min(t.Length, pos + EGrund.Length);
+        }
+        if (marken.Count > 0)
+        {
+            var rest = t[(marken[^1].Index + marken[^1].Length)..].Trim();
+            liste[^1] = liste[^1] with { Begruendung = rest.StartsWith(EGrund, StringComparison.Ordinal) ? rest[EGrund.Length..] : "" };
+        }
         return (reiter, liste);
     }
 }
@@ -225,4 +248,7 @@ public sealed class ToolsStand : Beobachtbar
     public static ToolsStand Shared { get; } = new();
     private string _tool = "";
     public string Tool { get => _tool; set => Setze(ref _tool, value); }
+    /// <summary>Zählt hoch, wenn Jarvis ein Tool öffnet: Auch die schon offene Seite beginnt dann oben, statt eine alte Auswahl zu zeigen.</summary>
+    public int Frisch { get; private set; }
+    public void Oeffne(string tool) { Tool = tool; Frisch++; Melde(nameof(Frisch)); }
 }

@@ -283,7 +283,7 @@ public sealed class HauptFenster : Window
             Key.D3 or Key.NumPad3 => () => s.Bereich = Bereich.Ablage,
             Key.D4 or Key.NumPad4 => () => s.Bereich = Bereich.Listen,
             Key.D5 or Key.NumPad5 => () => s.Bereich = Bereich.Langzeit,
-            Key.D6 or Key.NumPad6 => () => s.Bereich = Bereich.Tools,
+            Key.D6 or Key.NumPad6 => () => { ToolsStand.Shared.Tool = ""; s.Bereich = Bereich.Tools; },
             // Zoom der Kategorien im Langzeitgedächtnis, wie Strg + Mausrad.
             Key.OemPlus or Key.Add when s.Bereich == Bereich.Langzeit => () => LangzeitStand.Shared.Zoom += 0.05,
             Key.OemMinus or Key.Subtract when s.Bereich == Bereich.Langzeit => () => LangzeitStand.Shared.Zoom -= 0.05,
@@ -356,7 +356,7 @@ public sealed class Seitenleiste : Decorator
         {
             var v = V(2, startKnopf.Parent == null ? startKnopf : Abgeloest(startKnopf));
             foreach (var b in new[] { Bereich.Zentrale, Bereich.Biomarker, Bereich.Ablage, Bereich.Listen, Bereich.Langzeit, Bereich.Tools, Bereich.Cad, Bereich.Einstellungen })
-                v.Children.Add(new LeistenEintrag(b.Symbol, b.Titel, steuerung.Bereich == b, () => steuerung.Bereich = b));
+                v.Children.Add(new LeistenEintrag(b.Symbol, b.Titel, steuerung.Bereich == b, () => { if (b == Bereich.Tools) ToolsStand.Shared.Tool = ""; steuerung.Bereich = b; }));
             return v;
         }, new[] { nameof(AppSteuerung.Bereich) }, steuerung);
 

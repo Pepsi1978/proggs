@@ -102,7 +102,7 @@ public sealed class LangzeitAnsicht : UserControl
 
     private readonly LangzeitSpeicher speicher = LangzeitSpeicher.Shared;
     private readonly LangzeitStand stand = LangzeitStand.Shared;
-    private readonly Decorator reiterPlatz = new(), inhaltPlatz = new();
+    private readonly Decorator reiterPlatz = new(), meldungPlatz = new(), inhaltPlatz = new();
 
     // Kopf der Eintragsliste: bleibt bestehen, nur seine Teile werden neu gebaut.
     private readonly VirtuelleListe liste;
@@ -132,7 +132,9 @@ public sealed class LangzeitAnsicht : UserControl
         // Unter der Titelleiste des Fensters: Dort oben gehört jeder Klick dem Verschieben.
         reiterPlatz.Margin = new Thickness(24, 34, 24, 12);
         reiterPlatz.MaxWidth = MaxBreite;
-        raster.Children.Add(reiterPlatz);
+        meldungPlatz.Margin = new Thickness(24, 0, 24, 12);
+        meldungPlatz.MaxWidth = MaxBreite;
+        raster.Children.Add(new StackPanel { Children = { reiterPlatz, meldungPlatz } });
         Grid.SetRow(inhaltPlatz, 1);
         raster.Children.Add(inhaltPlatz);
         Content = raster;
@@ -145,6 +147,7 @@ public sealed class LangzeitAnsicht : UserControl
             speicher.PropertyChanged += SpeicherGeaendert;
             stand.PropertyChanged += StandGeaendert;
             speicher.Geoeffnet();
+            MeldungBauen();
             Abgleichen();
         };
         Unloaded += (_, _) =>
@@ -182,10 +185,14 @@ public sealed class LangzeitAnsicht : UserControl
             case nameof(LangzeitStand.Reiter) or nameof(LangzeitStand.Eintrag): Abgleichen(); break;
             case nameof(LangzeitStand.Suche): versatz = 0; suchFeld.Text = stand.Suche; ZeilenBauen(); break;
             case nameof(LangzeitStand.Zoom): KategorienBauen(); break;
+            case nameof(LangzeitStand.Meldung): MeldungBauen(); break;
             case nameof(LangzeitStand.Pfad): versatz = 0; SpektrumBauen(); liste.NachOben(); break;
             default: SpektrumBauen(); break;
         }
     }
+
+    private void MeldungBauen() => meldungPlatz.Child = stand.Meldung.Length == 0 ? null
+        : Box(H(10, Tx(stand.Meldung, 13, null, Farbe.Text2).Fuell(), new RundKnopf("xmark", () => stand.Meldung = "", groesse: 22)), Farbe.Glas(0.06), 12, 14, 9);
 
     /// <summary>Mehrere Meldungen einer Auffrischung ergeben einen Aufbau.</summary>
     private void Vormerken()

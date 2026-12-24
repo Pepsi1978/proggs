@@ -16,6 +16,7 @@ public sealed class TonAusgabe : IDisposable
     private readonly object schloss = new();
     private WasapiOut? ausgabe;
     private volatile bool laeuft, zu;
+    private string? geraetId;
 
     public TonAusgabe() => regler = new VolumeSampleProvider(quelle);
 
@@ -24,15 +25,16 @@ public sealed class TonAusgabe : IDisposable
     /// <summary>Es ist noch etwas zu spielen und das Gerät läuft.</summary>
     public bool Spielt => laeuft && quelle.Offen;
 
-    /// <summary>Öffnet das Standardgerät, auch neu nach einem Gerätewechsel. Nie auf dem Hauptfaden; wirft, wenn es keine Ausgabe gibt.</summary>
+    /// <summary>Öffnet das Standardgerät; nach einem Gerätewechsel oder Abbruch neu, sonst ohne Wirkung. Nie auf dem Hauptfaden; wirft, wenn es keine Ausgabe gibt.</summary>
     public void Oeffne()
     {
         lock (schloss)
         {
-            if (zu || laeuft) return;
-            Schliesse();
+            if (zu) return;
             using var en = new MMDeviceEnumerator();
             var geraet = en.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+            if (laeuft && geraetId == geraet.ID) { geraet.Dispose(); return; }
+            Schliesse();
             WaveFormat misch;
             using (var client = geraet.AudioClient) misch = client.MixFormat;
             ISampleProvider q = regler;
@@ -42,7 +44,7 @@ public sealed class TonAusgabe : IDisposable
             w.PlaybackStopped += (_, _) => { if (ReferenceEquals(ausgabe, w)) laeuft = false; };
             w.Init(new SampleToWaveProvider(q));
             w.Play();
-            ausgabe = w; laeuft = true;
+            ausgabe = w; geraetId = geraet.ID; laeuft = true;
         }
     }
 

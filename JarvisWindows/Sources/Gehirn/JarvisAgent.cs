@@ -942,8 +942,11 @@ public sealed class JarvisAgent
             {
                 e = new WerkzeugErgebnis($"Das Werkzeug ist gescheitert: {ex.Message}", true);
             }
-            Log("werkzeug", $"Windows-Werkzeug {name}: {(e.Fehler ? "Fehler" : "ok")}", wo: AppInfo.Kurz, werkzeug: name, eingabe: JSON.Text(args),
-                ergebnis: e.Fehler || name == "windows_logbuch" ? null : e.Text, fehler: e.Fehler ? e.Text : null, dauerMs: (int)(DateTime.Now - start).TotalMilliseconds);
+            // Persönliche Inhalte (Titel, Kategorien, Suchworte) nur als Länge, auch in einer Fehlermeldung.
+            var privat = McpKlient.PrivateWerkzeuge.Contains(name);
+            var fuersLog = privat ? $"({e.Text.Length} Zeichen)" : e.Text;
+            Log("werkzeug", $"Windows-Werkzeug {name}: {(e.Fehler ? "Fehler" : "ok")}", wo: AppInfo.Kurz, werkzeug: name, eingabe: privat ? null : JSON.Text(args),
+                ergebnis: e.Fehler || name == "windows_logbuch" ? null : fuersLog, fehler: e.Fehler ? fuersLog : null, dauerMs: (int)(DateTime.Now - start).TotalMilliseconds);
         }
         else
         {

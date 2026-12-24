@@ -60,7 +60,7 @@ public sealed class LangzeitEintragAnsicht : UserControl
         if (!weg) strahlPlatz.Child = Strahl();
     }
 
-    private void Melde(string text, bool gut) { meldung = text; meldungGut = gut; meldungPlatz.Child = Meldung(); }
+    private void Melde(string text, bool gut) { if (weg) { stand.Meldung = text; return; } meldung = text; meldungGut = gut; meldungPlatz.Child = Meldung(); }
     private UIElement? Meldung() => meldung.Length == 0 ? null
         : Box(H(10, Tx(meldung, 13, null, meldungGut ? Farbe.Gruen : Farbe.Warnung).Fuell(), new RundKnopf("xmark", () => { meldung = ""; meldungPlatz.Child = null; }, groesse: 22)), Farbe.Glas(0.06), 12, 14, 9).Rand(0, 0, 0, 12);
 
@@ -102,17 +102,19 @@ public sealed class LangzeitEintragAnsicht : UserControl
     {
         if (arbeitet) return;
         var titel = GedaechtnisEintrag.AnzeigeTitel(eintrag?.Titel ?? speicher.Finde(id)?.Titel ?? "");
-        Dialog.Zeige("Diesen Eintrag wirklich löschen?", $"„{titel}“ kommt in den Papierkorb. Zurückholen lässt er sich unter „Zuletzt geändert“.",
+        Dialog.Zeige("Diesen Eintrag wirklich löschen?", $"„{titel}“ verschwindet aus dem Langzeitgedächtnis{(eintrag?.Fest.Count > 0 ? " und aus Entropie Reductor" : "")}. Zurückholen kannst du ihn unter „Zuletzt geändert“.",
             new DialogKnopf("Abbrechen", null, Abbruch: true),
             new DialogKnopf("Löschen", () => Los(async () =>
             {
-                var (geloescht, nicht, offen) = await Cortex.Loesche(new[] { id });
+                var (geloescht, nicht, offen, hinweise) = await Cortex.Loesche(new[] { id });
                 if (geloescht.Count == 0) { Melde(string.Join(" ", nicht.Concat(offen)) is { Length: > 0 } t ? t : "Der Eintrag ist nicht gelöscht.", false); return; }
                 Log("gedaechtnis", "Eintrag im Langzeitgedächtnis gelöscht", wo: "Langzeitgedächtnis");
                 stand.Entwuerfe.Remove(id);
                 await speicher.Auffrischen();                  // erst mit dem neuen Bestand zurück zur Liste
+                stand.Meldung = string.Join(" ", new[] { $"„{titel}“ ist gelöscht." }.Concat(hinweise).Concat(nicht).Concat(offen));
+                // Hat Frank inzwischen einen anderen Eintrag geöffnet, bleibt der stehen.
+                if (stand.Eintrag == id) stand.Eintrag = null;
                 weg = true;
-                stand.Eintrag = null;
             }), Destruktiv: true));
     }
 
@@ -126,7 +128,12 @@ public sealed class LangzeitEintragAnsicht : UserControl
         {
             var (n, hinweise) = await Cortex.Bearbeite(id, fremd ? x.Geaendert : w.Grundlage, fest ? x.Titel : w.Titel, w.Text);
             stand.Entwuerfe.Remove(id);
-            if (n.Id != id) { id = n.Id; umbenannt(id); stand.Eintrag = id; }
+            if (n.Id != id)
+            {
+                var offen = stand.Eintrag == id;              // sonst hat Frank inzwischen etwas anderes geöffnet
+                id = n.Id;
+                if (offen) { umbenannt(id); stand.Eintrag = id; }
+            }
             eintrag = n;
             Melde(hinweise.Count > 0 ? string.Join(" ", hinweise) : "Gespeichert. Der alte Stand bleibt im Zeitstrahl.", hinweise.Count == 0);
             Log("gedaechtnis", $"Eintrag im Langzeitgedächtnis bearbeitet ({n.Text.Length} Zeichen)", wo: "Langzeitgedächtnis");

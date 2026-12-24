@@ -211,10 +211,10 @@ public static class Cortex
     }
 
     /// <summary>Ganze Einträge in den Papierkorb; gemeldet wird nur, was nachweislich weg ist. Offen: das Nachsehen ging nicht.</summary>
-    public static async Task<(List<string> Geloescht, List<string> Nicht, List<string> Offen)> Loesche(IEnumerable<string> ids)
+    public static async Task<(List<string> Geloescht, List<string> Nicht, List<string> Offen, List<string> Hinweise)> Loesche(IEnumerable<string> ids)
     {
         var j = await Schreibe("loeschen", new JSONObjekt { ["ids"] = ids.ToList() }).ConfigureAwait(false);
-        return (j.Texte("geloescht"), j.Texte("nicht"), j.Texte("offen"));
+        return (j.Texte("geloescht"), j.Texte("nicht"), j.Texte("offen"), j.Texte("hinweise"));
     }
 
     public static async Task<List<Wahl>> Kategorien() => (await Lies("kategorien", null).ConfigureAwait(false)).Objekte("kategorien")

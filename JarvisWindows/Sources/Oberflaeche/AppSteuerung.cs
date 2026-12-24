@@ -34,7 +34,6 @@ public sealed class AppSteuerung : Beobachtbar
         set
         {
             if (value == Bereich.Langzeit && _bereich != value) LangzeitStand.Shared.Zuruecksetzen();      // jedes Öffnen beginnt nach Aktualität
-            if (value == Bereich.Tools) ToolsStand.Shared.Tool = "";      // in der Leiste geklickt: immer die Übersicht
             if (!Setze(ref _bereich, value)) return;
             Log("oberflaeche", $"Bereich geöffnet: {value.Titel}", wo: "Seitenleiste");
             Anhang = null;

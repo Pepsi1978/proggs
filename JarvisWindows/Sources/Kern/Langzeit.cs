@@ -269,8 +269,12 @@ public sealed class LangzeitStand : Beobachtbar
     private double _zoom = 1.0;
     public double Zoom { get => _zoom; set => Setze(ref _zoom, Math.Round(Math.Clamp(value, ZoomMin, ZoomMax), 2)); }
 
+    private string _meldung = "";
+    /// <summary>Ergebnis einer Änderung, deren Eintrag nicht mehr offen ist (gelöscht oder schon verlassen); steht über dem Inhalt.</summary>
+    public string Meldung { get => _meldung; set => Setze(ref _meldung, value); }
+
     /// <summary>Jedes Öffnen beginnt bei allen Einträgen nach Aktualität. Entwürfe bleiben.</summary>
-    public void Zuruecksetzen() { Reiter = "eintraege"; Sortierung = Langzeit.Aktualitaet; Pfad = ""; Suche = ""; Eintrag = null; }
+    public void Zuruecksetzen() { Reiter = "eintraege"; Sortierung = Langzeit.Aktualitaet; Pfad = ""; Suche = ""; Eintrag = null; Meldung = ""; }
 
     /// <summary>Angefangene Änderungen je Eintrag, solange Jarvis läuft. Grundlage = Fassung, auf der der Entwurf beruht, Vorlage = ihr Text.</summary>
     public sealed record Entwurf(string Titel, string Text, string Grundlage, string Vorlage);

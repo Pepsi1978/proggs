@@ -47,7 +47,10 @@ public static class GedaechtnisWerkzeuge
         AppSteuerung.Shared.Bereich = Bereich.Langzeit;
         await speicher.Auffrischen();
         if (speicher.Zeit == null) return new WerkzeugErgebnis($"Der Bereich ist offen, aber Cortex ist gerade nicht erreichbar: {speicher.Fehler ?? "keine Verbindung"}.", true);
-        if (a.Wahr("zuruecksetzen") == true) stand.Zuruecksetzen();
+        // Ohne Angaben alle Einträge, die neuesten oben, statt der Auswahl von vorhin; nur sortiert oder gezoomt zeigt die Liste, nicht einen offenen Eintrag.
+        var gezielt = new[] { "sortierung", "kategorie", "suche", "eintrag", "reiter" }.Any(k => T(k).Length > 0) || a.Zahl("zoom") != null;
+        if (a.Wahr("zuruecksetzen") == true || !gezielt) stand.Zuruecksetzen();
+        else if (T("reiter").Length == 0 && T("eintrag").Length == 0) { stand.Reiter = "eintraege"; stand.Eintrag = null; }
         if (Langzeit.Sortierungen.Any(s => s.Wert == T("sortierung"))) stand.Sortierung = T("sortierung");
         if (a.Zahl("zoom") is { } z) stand.Zoom = z;
         if (T("reiter") is "eintraege" or "fragen" or "verlauf") { stand.Reiter = T("reiter"); if (stand.Reiter == "eintraege") stand.Eintrag = null; }

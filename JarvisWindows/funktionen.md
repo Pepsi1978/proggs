@@ -1,4 +1,4 @@
-<!-- stand: JarvisWindows 1.0.91 -->
+<!-- stand: JarvisWindows 1.0.92 -->
 Was Jarvis Windows kann (geprüft am Code). Drei Identitäten aus demselben Code: Jarvis Windows HP (Laptop, Standard), Jarvis Windows ROG Strix (ASUS-Gaming-Laptop, `publish.ps1 -Geraet strix`) und Jarvis Windows Power-PC (`publish.ps1 -Geraet power`, `geraet.json` neben der EXE). „Laptop“ unten heißt je nach Identität HP-Laptop oder Power-PC; Persona, Kanaltexte und Geschwister-Angabe (Jarvis Mac OS und die jeweils andere Windows-Fassung) kommen aus der Identität (`AppInfo.Kurz`, `AppInfo.Geschwister`).
 
 ## Gehirn und Gedächtnis
@@ -67,7 +67,7 @@ Was Jarvis Windows kann (geprüft am Code). Drei Identitäten aus demselben Code
 - Unter jeder Antwort: Kopieren, Vorlesen, Daumen hoch/runter (daraus lernt die Stil-Datei), Teilen, in neuem Gespräch fortsetzen, erneut fragen. Anthropic-Restguthaben vor dem Claude-Modellnamen.
 - Tools (Leiste, Strg+6), Daten und Änderungen über das Handy, das dafür erreichbar sein muss; gelöscht wird nach Klick auf „Löschen“ in der Rückfrage:
   - Atemübungen: Profile vom Handy starten, anlegen, ändern, löschen. Die Übung läuft am PC mit Animation, Ansage und eigenen Sätzen in der Vorlesestimme und Atemgeräusch; Verlassen der Seite pausiert sie. Eigene Sätze, Begrüßung und Farbe eines Profils ändert man am Handy.
-  - Entscheidungen: Reiter anlegen, umbenennen, löschen; Entscheidungen mit Begründung anlegen, ändern, umsortieren, verschieben, löschen. Vorlesen und „Mit KI verbessern“ gibt es nur am Handy.
+  - Entscheidungen: Reiter anlegen, umbenennen, löschen; Entscheidungen mit Begründung anlegen, ändern, umsortieren, verschieben, löschen. Vorlesen und „Mit KI verbessern“ gibt es nur am Handy; ist in einer Begründung mit Aufzählung in Anführungszeichen der Anfang des nächsten Eintrags nicht eindeutig, lassen sich beide am PC nur ansehen.
   - Mentalität: Reiter anlegen und löschen; Sätze anlegen, ändern, umsortieren, verschieben, kopieren, 1 bis 10 Wiederholungen, löschen. Vorlesen am PC in Endlosschleife, ein Reiter oder Zufall aus allen, mit Pause, Lautstärke und Sleep-Timer (gelten auch am Handy); der gelesene Satz ist hervorgehoben.
   - Veränderungen: Aktuell, Offen und Erledigt; anlegen, annehmen, abhaken, zurückholen, ändern, löschen.
   - Übung und Vorlesen ruhen während eines Sprachgesprächs und laufen danach weiter. Per Sprache: `windows_tools_ansicht`, `windows_atemuebung`, `windows_mentalitaet`.

@@ -26,7 +26,7 @@ public static class ToolsWerkzeuge
         new LokalesWerkzeug(new WerkzeugDefinition(
             "windows_atemuebung",
             "PC: startet und steuert eine Atemübung hier am PC mit Animation, Ansage und Atemgeräusch; die Profile kommen vom Handy. Während eines Sprachgesprächs wartet die Übung und läuft danach von selbst los. " +
-            "Für eine Übung am Handy und zum Anlegen, Ändern oder Löschen von Profilen atemuebung. Beispiele: „Starte die Atemübung Schlaf am PC“, „Mach mit der Atemübung weiter“, „Atemübung ohne Geräusch“ → geraeusch aus.",
+            "Für eine Übung am Handy und zum Anlegen, Ändern oder Löschen von Profilen atemuebung. Beispiele: „Starte die Atemübung Schlaf am PC“, „Mach mit der Atemübung weiter“, „Doch keine Übung“ → beenden (geht auch, solange sie noch wartet), „Atemübung ohne Geräusch“ → geraeusch aus.",
             new JSONObjekt
             {
                 ["type"] = "object",
@@ -92,11 +92,13 @@ public static class ToolsWerkzeuge
             if (minuten is < 0 or > 120) return new WerkzeugErgebnis("Nichts geändert: Der Sleep-Timer geht von 1 bis 120 Minuten.", true);
             if (a.Ganz("pause_sekunden") != null || a.Ganz("lautstaerke") != null || minuten != null)
                 d.MentalStellen((int?)a.Ganz("pause_sekunden"), (int?)a.Ganz("lautstaerke"), minuten == null ? null : minuten > 0, minuten > 0 ? (int)minuten : null);
+            if (minuten > 0) s.SleepAbJetzt();
         }
         var wie = $"Lautstärke {d.MentalLautstaerke} Prozent, {d.MentalPause} s Pause, " + (d.MentalSleep ? $"Sleep-Timer {d.MentalSleepMinuten} Minuten" : "ohne Sleep-Timer");
         switch (aktion)
         {
             case "starten":
+                if (modus != MentalSpieler.Zufall) MentalSeite.Waehle(modus!);
                 Oeffne(ToolsStand.MentalTool);
                 s.Starten(modus!);
                 return s.Laeuft ? new WerkzeugErgebnis($"Das Vorlesen am PC {(MentalSpieler.GespraechLaeuft ? "beginnt, sobald das Gespräch zu Ende ist" : "läuft")} ({wie}).") : new WerkzeugErgebnis(s.Hinweis, true);
@@ -120,7 +122,7 @@ public static class ToolsWerkzeuge
         }
         s.Bereich = Bereich.Tools;
         var bekannt = tool is ToolsStand.VeraenderungenTool or ToolsStand.EntscheidungenTool or ToolsStand.AtemTool or ToolsStand.MentalTool;
-        ToolsStand.Shared.Tool = bekannt ? tool : "";
+        ToolsStand.Shared.Oeffne(bekannt ? tool : "");
         return new WerkzeugErgebnis(tool switch
         {
             ToolsStand.VeraenderungenTool => "Offen am Bildschirm: Veränderungen.", ToolsStand.EntscheidungenTool => "Offen am Bildschirm: Entscheidungen.", ToolsStand.AtemTool => "Offen am Bildschirm: Atemübungen.", ToolsStand.MentalTool => "Offen am Bildschirm: Mentalität.",
@@ -134,6 +136,8 @@ public static class ToolsWerkzeuge
         var aktion = a.Text("aktion") ?? "";
         if (aktion is "ansagen" or "geraeusch")
         {
+            // Jede Übung beginnt so, wie ihr Profil es vorsieht: Ohne laufende Übung gäbe es nichts umzuschalten.
+            if (u.Profil == null || u.Fertig) return new WerkzeugErgebnis("Nichts umgeschaltet: Am PC läuft gerade keine Atemübung. Erst starten, dann umschalten; dauerhaft steht es im Profil am Handy.", true);
             var an = a.Text("schalter") != "aus";
             if (aktion == "ansagen") u.Vorlesen = an; else u.Geraeusch = an;
             return new WerkzeugErgebnis($"{(aktion == "ansagen" ? "Ansagen" : "Atemgeräusch")} der Atemübung am PC: {(an ? "an" : "aus")}.");

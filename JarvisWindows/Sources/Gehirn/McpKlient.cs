@@ -31,11 +31,12 @@ public sealed class McpKlient
     public static readonly IReadOnlySet<string> PrivateWerkzeuge = new HashSet<string>
     {
         "kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
-        "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_lesen", "langzeitgedaechtnis_speichern", "langzeitgedaechtnis_aendern", "langzeitgedaechtnis_einordnen", "langzeitgedaechtnis_loeschen", "langzeitgedaechtnis_eintraege", "langzeitgedaechtnis_zahlen", "langzeitgedaechtnis_fragen", "langzeitgedaechtnis_verlauf", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
+        "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_lesen", "langzeitgedaechtnis_speichern", "langzeitgedaechtnis_aendern", "langzeitgedaechtnis_einordnen", "langzeitgedaechtnis_loeschen", "langzeitgedaechtnis_eintraege", "langzeitgedaechtnis_zahlen", "langzeitgedaechtnis_fragen", "langzeitgedaechtnis_verlauf", "langzeitgedaechtnis_zeitstrahl", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
         "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
         "drucker_auftrag_lesen", // enthält die geheimen Adressen der Artefakte
         // Franks Tools: Entscheidungen, Veränderungen und mentale Sätze sind persönlich.
         "rechner_tools", "veraenderungen_lesen", "veraenderung", "entscheidungen_lesen", "entscheidung_anlegen", "entscheidung_aendern", "mentalitaet_satz", "mentalitaet_reiter",
+        "windows_gedaechtnis_ansicht", "windows_tools_ansicht", "windows_atemuebung", "windows_mentalitaet",
         "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen",
     };
 
@@ -321,7 +322,8 @@ public sealed class McpKlient
 
     /// <summary>Was nur liest, ändert das Gedächtnis nicht. Alles andere kann es ändern, etwa jarvis_merken: Dann gilt der Vorrat nicht mehr.</summary>
     private static bool NurLesend(string name)
-        => name.EndsWith("_lesen", StringComparison.Ordinal) || name is "jarvis_kontext" or "gedaechtnis_suchen" or "langzeitgedaechtnis_suchen" or "web_suche" or "ablage_datei" or "ablage_struktur" or "vorgaenge" or "rechner_tools";
+        => name.EndsWith("_lesen", StringComparison.Ordinal) || name is "jarvis_kontext" or "gedaechtnis_suchen" or "langzeitgedaechtnis_suchen" or "web_suche" or "ablage_datei" or "ablage_struktur" or "vorgaenge" or "rechner_tools"
+            or "langzeitgedaechtnis_eintraege" or "langzeitgedaechtnis_zahlen" or "langzeitgedaechtnis_zeitstrahl";
 
     private static readonly HashSet<string> AendertVorgaben = new() { "jarvis_merken", "jarvis_vergessen", "jarvis_gemerktes_verdichten", "jarvis_langzeitkontext_ersetzen" };
 
