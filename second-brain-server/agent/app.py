@@ -99,6 +99,7 @@ VERSION = "0.85.2 (18.11.2026, 08:45 Uhr)"  # 0.85.2: GPT-6.2 Sol und GPT-6.2 As
 VERSION = "0.85.3 (22.12.2026, 17:18 Uhr)"  # 0.85.3: GPT-6.3 Astra und GPT-6.1 Terra statt der Vorgaenger. Alt: 0.85.2.
 VERSION = "0.85.4 (23.12.2026, 00:25 Uhr)"  # 0.85.4: Quittung nach dem Ersetzen nennt alle erhaltenen Kategorien. Alt: 0.85.3.
 VERSION = "0.86.0 (24.12.2026, 11:15 Uhr)"  # 0.86.0: Treffer nennen dem Modell Alter und Entwicklung (Zeitstrahl der brain-api), Änderungen tragen ihre Herkunft. Alt: 0.85.4.
+VERSION = "0.86.1 (24.12.2026, 12:10 Uhr)"  # 0.86.1 (Review: Grund einer Ablehnung steht in der Antwort). Alt: 0.86.0.
 
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
 # ---------------------------------------------------------------------------
@@ -4452,7 +4453,13 @@ def _update_memory_final(memory: dict, text: str, title: str, categories: list[s
         updated = brain_update_entry(doc_id, stored_text, clean_title, cats)
     except Exception as e:  # noqa: BLE001
         _log(logging.ERROR, "Nachbearbeitung eines Speichereintrags fehlgeschlagen", exc_info=True)
-        return {"reply": f"Die Änderung hat gerade nicht geklappt ({type(e).__name__}). Der bisherige Eintrag bleibt erhalten.",
+        grund = type(e).__name__
+        if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 409:
+            try:
+                grund = str(e.response.json().get("detail") or grund)
+            except ValueError:
+                pass
+        return {"reply": f"Die Änderung hat gerade nicht geklappt ({grund}). Der bisherige Eintrag bleibt erhalten.",
                 "action": "error", "pending": None}
     new_doc_id = (updated.get("doc_id") or "").strip()
     if not new_doc_id:

@@ -94,6 +94,7 @@ VERSION = "0.92.0 (22.12.2026, 18:19 Uhr)"  # 0.92.0: Gesamtzaehler fuer librari
 VERSION = "0.92.1 (22.12.2026, 18:26 Uhr)"  # 0.92.1: Gesamtzaehler fuer librarian 0.19.1 und brain-api 1.40.2. Alt: 0.92.0.
 VERSION = "0.94.1 (23.12.2026, 13:32 Uhr)"  # 0.94.1: Gesamtzaehler fuer librarian 0.21.1 (Eintraege und Kategorien aus Jarvis loeschen). Alt: 0.93.1.
 VERSION = "0.95.0 (24.12.2026, 11:15 Uhr)"  # 0.95.0: Gesamtzaehler fuer brain-api 1.43.0, librarian 0.22.0, mcp 1.6.0, agent 0.86.0 (Zeitstrahl).
+VERSION = "0.95.1 (24.12.2026, 12:10 Uhr)"  # 0.95.1 (Review: Grund einer Ablehnung wird angezeigt; Gesamtzähler für brain-api 1.43.1, librarian 0.22.1, agent 0.86.1). Alt: 0.95.0.
 BRAIN_URL = os.getenv("BRAIN_URL", "http://brain-api:8000").rstrip("/")
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")
 SB_API_KEY = os.getenv("SB_API_KEY", "")
@@ -1309,6 +1310,11 @@ async def api_put_entry(request: Request) -> dict:
         return await asyncio.to_thread(_bput, "/entry", payload)
     except Exception as e:  # noqa: BLE001
         _log(logging.WARNING, "Eintrag-Ersatz fehlgeschlagen", err=str(e))
+        if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 409:      # der Grund ist für Frank, etwa „Den Titel … gibt es schon“
+            try:
+                return JSONResponse(status_code=409, content={"ok": False, "detail": str(e.response.json().get("detail"))})
+            except ValueError:
+                pass
         return JSONResponse(status_code=502, content={"ok": False, "detail": f"Speichern fehlgeschlagen: {type(e).__name__}"})
 
 

@@ -508,7 +508,7 @@ def _hole_zurueck(o: dict) -> None:
             return
         raise HTTPException(status_code=409, detail=f"Unter „{o['titel']}“ gibt es inzwischen einen neuen Eintrag. Er bleibt, wie er ist.")
     try:
-        _brain("POST", "/trash/restore", daten={"doc_id": o["doc_id"], "user_id": L.USER_ID})
+        _brain("POST", "/trash/restore", daten={"doc_id": o["doc_id"], "user_id": L.USER_ID, "text": o["text"]})
     except L.httpx.HTTPStatusError as e:
         if e.response.status_code != 404:
             raise
@@ -589,6 +589,10 @@ def _nimm_fremdes_zurueck(vid: str) -> str:
         return "Das ist schon zurückgenommen."
     art, spaeter = e["art"], HTTPException(status_code=409, detail="Der Eintrag wurde seitdem noch einmal geändert.")
     jetzt = _eintrag(e["doc_id_heute"]) if e["doc_id_heute"] and not e["geloescht"] else None
+    kats = [*e["kategorien"], *e["kategorien_vorher"], *((jetzt or {}).get("kategorien") or [])]
+    if _geschuetzt(kats) or any(_app_bereich(k) for k in kats) or any("EntropieReductor:" in t for t in (e["titel"], e["titel_vorher"], (jetzt or {}).get("titel") or "")):
+        # Was hier verschwindet oder anders heißt, löscht oder überschreibt Entropie Reductor beim nächsten Abgleich auch in der App.
+        raise HTTPException(status_code=409, detail="Diesen Eintrag gleicht Entropie Reductor ab. Bitte dort ändern, sonst ginge er in der App verloren.")
     if art == "geloescht":
         if e["text_vorher"] is None:
             raise HTTPException(status_code=409, detail="Der Papierkorb ist geleert, der Text ist endgültig weg.")
@@ -608,8 +612,12 @@ def _nimm_fremdes_zurueck(vid: str) -> str:
     alt_titel = e["titel_vorher"] if e["titel_vorher"] != e["titel"] else ""
     if alt_titel and jetzt["titel"] != e["titel"]:
         raise spaeter
-    neu = _aktualisiere(jetzt, e["text_vorher"], alt_titel if alt_titel and _titel_frei(alt_titel, jetzt["doc_id"]) else None).get("doc_id") or jetzt["doc_id"]
+    if alt_titel and not _titel_frei(alt_titel, jetzt["doc_id"]):
+        raise HTTPException(status_code=409, detail=f"„{alt_titel}“ heißt inzwischen ein anderer Eintrag. Es bleibt alles, wie es ist; benenne einen der beiden um und versuch es noch einmal.")
+    neu = _aktualisiere(jetzt, e["text_vorher"], alt_titel or None).get("doc_id") or jetzt["doc_id"]
     _id_nachziehen(jetzt["doc_id"], neu)
+    if e["kategorien_vorher"] and {_kat_schluessel(k) for k in e["kategorien_vorher"]} != {_kat_schluessel(k) for k in e["kategorien"]} and (n := _eintrag(neu)):
+        _nimm_kategorien_zurueck(n, e["kategorien_vorher"], e["kategorien"])
     return f"Wieder der alte Stand: „{alt_titel or jetzt['titel']}“."
 
 

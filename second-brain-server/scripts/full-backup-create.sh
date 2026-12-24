@@ -80,7 +80,12 @@ if [ "$qdrant_ok" -eq 0 ] && [ -d "$APP_DIR/qdrant-data" ]; then
 fi
 
 # ── 2) /opt/second-brain ohne regenerierbare/grosse Teile ───────────────────────────────────────
-if tar czf "$WORK/opt-second-brain.tar.gz" -C "$APP_DIR" \
+# Den Zeitstrahl nie als laufende Datei einpacken: Datenbank und WAL passten nach dem Zurückspielen nicht zusammen. Die SQLite-Backup-API liefert einen ganzen Stand.
+if [ -f "$APP_DIR/brain-data/zeitstrahl.db" ]; then
+  python3 -c "import sqlite3,sys; q=sqlite3.connect('file:$APP_DIR/brain-data/zeitstrahl.db?mode=ro',uri=True); z=sqlite3.connect('$WORK/zeitstrahl.db'); q.backup(z)" \
+    && log "zeitstrahl.db OK (zurück nach brain-data/zeitstrahl.db, uid 10001)" || log "WARN: zeitstrahl.db nicht gesichert"
+fi
+if tar czf "$WORK/opt-second-brain.tar.gz" -C "$APP_DIR" --exclude='./brain-data/zeitstrahl.db*' \
       --exclude='./qdrant-data' --exclude='./backups' --exclude='./.git' \
       --exclude='./brain-logs' --exclude='./agent-logs' --exclude='./ollama-data' \
       --exclude='*/__pycache__' . 2>/dev/null; then

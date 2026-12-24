@@ -88,6 +88,24 @@ class Zeitstrahl:
     def __init__(self, pfad: str):
         os.makedirs(os.path.dirname(pfad) or ".", exist_ok=True)
         self._lock = threading.RLock()
+        self.beschaedigt = ""              # Name der beiseitegelegten Datei, für /health und das Protokoll
+        try:
+            self._oeffne(pfad)
+            if (r := self._db.execute("PRAGMA quick_check").fetchone()[0]) != "ok":
+                raise sqlite3.DatabaseError(r)
+        except sqlite3.DatabaseError:
+            # Ohne Geschichte läuft Cortex weiter, ohne Cortex läuft nichts: beiseitelegen und neu beginnen. Wiederherstellen aus cortex-daten-*.tar.gz.
+            try:
+                self._db.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self.beschaedigt = f"{pfad}.beschaedigt-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}"
+            for endung in ("", "-wal", "-shm"):
+                if os.path.exists(pfad + endung):
+                    os.replace(pfad + endung, self.beschaedigt + endung)
+            self._oeffne(pfad)
+
+    def _oeffne(self, pfad: str) -> None:
         self._db = sqlite3.connect(pfad, check_same_thread=False, isolation_level=None, timeout=20)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
@@ -191,6 +209,12 @@ class Zeitstrahl:
             z = self._db.execute("SELECT * FROM ereignis WHERE doc_id = ? AND art = 'geloescht' AND stand = 1 AND (? = '' OR lauf = ?) ORDER BY id DESC LIMIT 1", (doc_id, lauf, lauf)).fetchone()
         return dict(z) if z else None
 
+    def loeschung_mit_text(self, doc_id: str, text: str) -> "dict | None":
+        """Die jüngste Löschung unter dieser doc_id, bei der genau dieser Text verschwand: Unter einem Titel können nacheinander mehrere Einträge gelegen haben."""
+        with self._lock:
+            z = self._db.execute("SELECT * FROM ereignis WHERE doc_id = ? AND art = 'geloescht' AND stand = 1 AND text_vorher = ? ORDER BY id DESC LIMIT 1", (doc_id, text)).fetchone()
+        return dict(z) if z else None
+
     def vergiss_texte(self, doc_ids: list[str]) -> int:
         """Papierkorb geleert: Die Texte dieser gelöschten Einträge gehen endgültig, die Tatsache der Löschung mit Titel und Zeit bleibt."""
         n = 0
@@ -261,18 +285,24 @@ class Zeitstrahl:
     def uebernimm(self, e: dict) -> bool:
         """Ein Ereignis aus dem früheren Verlauf des Librarians, mit seinem damaligen Zeitpunkt. Schon Übernommenes wird übergangen."""
         with self._lock:
-            if self._db.execute("SELECT 1 FROM ereignis WHERE vorgang = ? AND art = ? AND doc_id = ? AND zeit = ?", (e["vorgang"], e["art"], e["doc_id"], e["zeit"])).fetchone():
+            z = self._db.execute("SELECT lauf, geloescht FROM zuordnung WHERE doc_id = ?", (e["doc_id"],)).fetchone()
+            # Live aufgezeichnet steht derselbe Vorgang mit Millisekunden da, nach einer Umbenennung auch unter der früheren doc_id.
+            if self._db.execute("SELECT 1 FROM ereignis WHERE vorgang = ? AND (doc_id = ? OR lauf = ?) AND abs(julianday(zeit) - julianday(?)) * 86400 < 5",
+                                (e["vorgang"], e["doc_id"], z["lauf"] if z else "", e["zeit"])).fetchone():
                 return False
-            z = self._db.execute("SELECT lauf FROM zuordnung WHERE doc_id = ?", (e["doc_id"],)).fetchone()
-            lauf = z["lauf"] if z else uuid.uuid4().hex
+            # Nach einer Löschung unter demselben Titel neu angelegt: ein neuer Eintrag mit eigener Geschichte.
+            fortgesetzt = z is not None and not (e["art"] == "angelegt" and z["geloescht"] and e["zeit"] > z["geloescht"])
+            lauf = z["lauf"] if fortgesetzt else uuid.uuid4().hex
+            neueste = self._db.execute("SELECT MAX(zeit) FROM ereignis WHERE lauf = ?", (lauf,)).fetchone()[0] or ""
             weg, dazu = unterschied(e["text_vorher"], e["text"]) if e.get("text_vorher") and e.get("text") else ("", "")
             self._db.execute("""INSERT INTO ereignis(lauf, doc_id, zeit, art, quelle, anlass, vorgang, titel_vorher, titel, text_vorher, text, kategorien_vorher, kategorien, weg, dazu, angelegt, vorher_seit, stand)
                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
                              (lauf, e["doc_id"], e["zeit"], e["art"], e.get("quelle") or "", e.get("anlass") or "", e["vorgang"], e.get("titel_vorher") or "", e.get("titel") or "", e.get("text_vorher"),
                               e.get("text"), json.dumps(e.get("kategorien_vorher") or [], ensure_ascii=False), json.dumps(e.get("kategorien") or [], ensure_ascii=False),
                               weg[:STELLE_HOECHSTENS], dazu[:STELLE_HOECHSTENS], e.get("angelegt") or "", e.get("vorher_seit") or ""))
-            self._db.execute("INSERT INTO zuordnung(doc_id, lauf, geloescht) VALUES (?, ?, ?) ON CONFLICT(doc_id) DO UPDATE SET geloescht = excluded.geloescht",
-                             (e["doc_id"], lauf, e["zeit"] if e["art"] == "geloescht" else ""))
+            if e["zeit"] >= neueste:            # ein nachgetragenes älteres Ereignis sagt nichts über heute
+                self._db.execute("INSERT INTO zuordnung(doc_id, lauf, geloescht) VALUES (?, ?, ?) ON CONFLICT(doc_id) DO UPDATE SET lauf = excluded.lauf, geloescht = excluded.geloescht",
+                                 (e["doc_id"], lauf, e["zeit"] if e["art"] == "geloescht" else ""))
             return True
 
 

@@ -318,7 +318,8 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             if (a.gesetzt("suche")) { st.suche = a.optString("suche").trim(); st.offen = null }
             if (a.optInt("zoom") > 0) st.zoom = (a.optInt("zoom") / 100f).coerceIn(de.frank.jarvis.ui.ZOOM_MIN, de.frank.jarvis.ui.ZOOM_MAX)
             if (sortierung != null || kategorie != null || a.gesetzt("suche")) st.liste.requestScrollToItem(0)
-            st.offen = eintrag?.id ?: if (reiter != 2) null else st.offen
+            // Ohne genannten Eintrag schließt ein offener: Sonst verdeckte er genau das, was Jarvis gleich als sichtbar meldet.
+            st.offen = eintrag?.id
             de.frank.jarvis.ui.GedaechtnisAnsicht.offen = false; de.frank.jarvis.ui.FunktionenAnsicht.offen = false
             vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ListenAnsicht.schliessen(); de.frank.jarvis.ui.ToolsAnsicht.tool = "langzeitgedaechtnis"
             de.frank.jarvis.ui.LangzeitAnsicht.wunsch = reiter

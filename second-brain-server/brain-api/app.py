@@ -544,6 +544,7 @@ VERSION = "1.40.1 (22.12.2026, 18:13 Uhr)"  # 1.40.1 (Review): erwartet_stand ve
 VERSION = "1.40.2 (22.12.2026, 18:26 Uhr)"  # 1.40.2: /kontext/merken liefert die doc_id mit. Alt: 1.40.1.
 VERSION = "1.42.1 (23.12.2026, 00:25 Uhr)"  # 1.42.1 (Review): Kategorien überstehen auch das Umbenennen in Entropie Reductor ohne Kennung, /store nennt die gespeicherten. 1.42.0: /store behält beim Ersetzen alle Kategorien, /kontext/merken mit mehreren Kategorien, /kontext/eintraege, /entry/categories mit erwartet. 1.41.0: /kontext/stand zählt exakt in Qdrant und liefert die Anzahl je Kategorie, Technik getrennt. Alt: 1.40.2.
 VERSION = "1.43.0 (24.12.2026, 11:01 Uhr)"  # 1.43.0: Zeitstrahl. Jede Änderung wird mit Zeitpunkt, Herkunft und Unterschied dauerhaft festgehalten (zeitstrahl.py), Aktualität zählt nur Inhaltliches (inhalt_am), /by-title löscht in den Papierkorb, Umbenennen überschreibt keinen fremden Eintrag. NEU /kontext/bestand, /kontext/zeitstrahl, /kontext/ereignisse.
+VERSION = "1.43.1 (24.12.2026, 12:10 Uhr)"  # 1.43.1 (Review: Zeitstrahl übersteht eine beschädigte Datei und einen späten Qdrant, Wiederherstellen trifft die gemeinte Fassung, Reihenfolge der Kategorien zählt, neuer Text erbt keine abgelaufene Gültigkeit). Alt: 1.43.0.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -1276,6 +1277,9 @@ def _require_store() -> None:
             try:
                 _init_store()
                 _log(logging.INFO, "Speicher-Init nachgeholt (Self-Healing)")
+                t = threading.Timer(1.0, _zeitstrahl_nachholen)      # sonst bliebe liegen, was ein Absturz offen ließ
+                t.daemon = True
+                t.start()
             except Exception as e:  # noqa: BLE001 — naechster Request versucht es erneut (gedrosselt)
                 init_error = f"{type(e).__name__}: {e}"
                 log.error("Speicher-Re-Init fehlgeschlagen", exc_info=True)
@@ -1385,6 +1389,7 @@ class TrashEditReq(BaseModel):
 class RestoreReq(BaseModel):
     doc_id: str = Field(..., min_length=1, description="ID des wiederherzustellenden Papierkorb-Eintrags")
     user_id: str = Field(default="frank")
+    text: str | None = Field(default=None, description="Nur die Fassung mit genau diesem Text; liegt im Papierkorb eine andere, kommt sie aus dem Zeitstrahl")
 
 
 # max_length 120 (statt 60): Der Agent (POST /categories, CategoryReq) erlaubt Kategorienamen
@@ -1593,6 +1598,7 @@ def health() -> dict:
         "embed_model": EMBED_MODEL,
         "embed_dims": EMBED_DIMS,
         "embed_calls_today": _embed_calls["count"],
+        "zeitstrahl": f"beschädigt, neu begonnen; alte Datei: {ZS.beschaedigt}" if ZS.beschaedigt else "ok",
     }
 
 
@@ -1723,7 +1729,7 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
             bisher = cats_from_payload(da[0].payload or {})
             gelesen = {category_key(c) for c in bisher}
             # Genau dieser Stand steht schon da: nichts schreiben, nichts neu einbetten und vor allem keine Aktualität vortäuschen.
-            if (da[0].payload.get("full_text") == req.text and (da[0].payload.get("title") or "") == req.title.strip() and {category_key(c) for c in cats} <= gelesen
+            if (da[0].payload.get("full_text") == req.text and (da[0].payload.get("title") or "") == req.title.strip() and _dedup(cats + bisher)[:12] == bisher
                     and len(_scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), with_payload=False)) == int(da[0].payload.get("chunk_count") or 0)):
                 checkpoint("store", "Unverändert, nichts geschrieben", ok=True, title=req.title, chars=len(req.text), source=req.source)
                 return {"ok": True, "doc_id": doc_id, "title": req.title, "category": req.category or None, "chunks": int(da[0].payload.get("chunk_count") or 0),
@@ -1762,6 +1768,9 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
                 pl = existing[0].payload
                 created_at = pl.get("created_at", now)  # Erstellungsdatum erhalten, nur updated_at neu
                 alt, erhalten, layer = _stand_von(pl), _erhalten(pl), payload_layer(pl) if req.layer is None else layer
+                if pl.get("full_text") != req.text and (pl.get("valid_until") or "9999")[:10] < datetime.now(_LOCAL_TZ).strftime("%Y-%m-%d"):
+                    # Der alte Text galt bis zu einem Tag, der vorbei ist. Der neue ist kein abgelaufener: Sonst fände Jarvis ihn nie.
+                    erhalten = {k: v for k, v in erhalten.items() if k not in ("valid_from", "valid_until")}
             elif not nur_neu and (marke := _APP_SPIEGEL_RE.search(req.title.strip())) and (g := ZS.zuletzt_geloescht(marke.group(0))):
                 # Entropie Reductor ändert und benennt um, indem es löscht und neu speichert: derselbe Eintrag, seine Geschichte geht weiter.
                 lauf, created_at = g["lauf"], g["angelegt"] or now
@@ -1769,7 +1778,7 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
                        "inhalt_am": g["vorher_seit"] or created_at}
                 technisch = g["id"] if time.time() - datetime.fromisoformat(g["zeit"].replace("Z", "+00:00")).timestamp() < SPIEGEL_TECHNISCH_S else 0
         neu = {"doc_id": doc_id, "titel": (req.title or "").strip(), "text": req.text, "kategorien": cats, "angelegt": created_at, "inhalt_am": now,
-               "gueltig": (alt or {}).get("gueltig") or ""}
+               "gueltig": f"{erhalten.get('valid_from') or ''}|{erhalten.get('valid_until') or ''}".strip("|")}
         art = art_von(alt, neu) or ("wiederhergestellt" if lauf else "")
         aktuell_seit = now if art in INHALT else (alt or {}).get("inhalt_am") or now
         points = []
@@ -3052,7 +3061,7 @@ def update_entry(req: UpdateReq) -> dict:
         alt = _stand_von(pl)
         neu = {**alt, "doc_id": target_doc_id, "titel": title, "text": req.text, "kategorien": cats}
         art = art_von(alt, neu)
-        if not art and req.text == pl.get("full_text"):
+        if not art and req.text == pl.get("full_text") and cats == cats_from_payload(pl):      # Reihenfolge und Schreibweise zählen: die erste ist die Hauptkategorie
             return {"ok": True, "doc_id": req.doc_id, "title": title or None, "category": category or None, "updated_at": base_updated_at, "title_changed": False,
                     "chunks": int(pl.get("chunk_count") or 0), "chars": len(req.text), "replaced": True, "unveraendert": True}
         validity = {**_erhalten(pl), "inhalt_am": now if art in INHALT else inhalt_am(pl)}
@@ -3217,6 +3226,13 @@ def trash_restore(req: RestoreReq) -> dict:
     _require_store()
     with _trash_lock:
         entry = next((t for t in _trash_load() if t.get("doc_id") == req.doc_id), None)
+    aus_papierkorb = True
+    if req.text is not None and (entry is None or entry.get("text") != req.text):
+        # Unter diesem Titel lagen nacheinander mehrere Einträge, der Papierkorb kennt nur den letzten: Der gemeinte steht im Zeitstrahl.
+        aus_papierkorb = False
+        e = ZS.loeschung_mit_text(req.doc_id, req.text)
+        entry = {"doc_id": e["doc_id"], "user_id": req.user_id, "title": e["titel_vorher"], "categories": json.loads(e["kategorien_vorher"]), "text": e["text_vorher"],
+                 "created_at": e["angelegt"], "inhalt_am": e["vorher_seit"] or e["angelegt"], "lauf": e["lauf"]} if e else None
     if entry is None:
         raise HTTPException(status_code=404, detail="Eintrag nicht im Papierkorb")
     text = entry.get("text") or ""
@@ -3278,8 +3294,10 @@ def trash_restore(req: RestoreReq) -> dict:
                 raise
 
     with _trash_lock:  # erst NACH erfolgreichem Upsert aus dem Papierkorb nehmen
-        items = [t for t in _trash_load() if t.get("doc_id") != req.doc_id]
-        _trash_save(items + ([verdraengt] if verdraengt else []))
+        items = [t for t in _trash_load() if t.get("doc_id") != req.doc_id or not aus_papierkorb]
+        if verdraengt:
+            items = [t for t in items if t.get("doc_id") != req.doc_id] + [verdraengt]
+        _trash_save(items)
 
     restored_ok = bool(points) and points[0].payload["full_text"] == text
     checkpoint("trash_restore", "Papierkorb-Eintrag wiederhergestellt (frisch embedded, doc_id/created_at erhalten)",
@@ -3913,7 +3931,8 @@ def kontext_zeitstrahl(req: KontextZeitstrahlReq) -> dict:
         raise HTTPException(status_code=404, detail=f"Zu „{req.titel or req.id}“ gibt es keinen Eintrag und keinen Zeitstrahl.")
     pl = da[0].payload if da else {}
     angelegt = pl.get("created_at") or next((e["angelegt"] for e in ereignisse if e["angelegt"]), "")
-    alle = geschichte(angelegt, inhalt_am(pl) or ereignisse[-1]["zeit"], ereignisse)
+    zuletzt = inhalt_am(pl) or next((e["vorher_seit"] for e in reversed(ereignisse) if e["art"] == "geloescht"), "") or angelegt
+    alle = geschichte(angelegt, zuletzt, ereignisse)
     for e in alle:
         e["wann"], e["wort"] = zeit_text(e["zeit"]), wort(e)
     return {"ok": True, "id": doc_id, "titel": pl.get("title") or ereignisse[-1]["titel"], "geloescht": not da, "angelegt": angelegt, "geaendert": inhalt_am(pl), "text": pl.get("full_text") or "",

@@ -53,6 +53,11 @@ log "Stelle $APP_DIR wieder her…"
 mkdir -p "$APP_DIR"
 if [ -f "$WORK/opt-second-brain.tar.gz" ]; then
   tar xzf "$WORK/opt-second-brain.tar.gz" -C "$APP_DIR"
+  # Der Zeitstrahl liegt als eigener, in sich geschlossener Stand im Archiv.
+  if [ -f "$WORK/zeitstrahl.db" ]; then
+    mkdir -p "$APP_DIR/brain-data"; rm -f "$APP_DIR"/brain-data/zeitstrahl.db-wal "$APP_DIR"/brain-data/zeitstrahl.db-shm
+    cp "$WORK/zeitstrahl.db" "$APP_DIR/brain-data/zeitstrahl.db" && chown 10001:10001 "$APP_DIR/brain-data/zeitstrahl.db"
+  fi
   log "Anwendungsdateien + .env + agent-data wiederhergestellt"
 else
   log "WARN: opt-second-brain.tar.gz fehlt im Archiv — bitte Repo manuell nach $APP_DIR klonen + .env ergaenzen"

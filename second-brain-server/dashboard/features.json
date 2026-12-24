@@ -6,7 +6,7 @@
 			"id": "zeitstrahl",
 			"name": "Zeitstrahl: Cortex weiß, was wann galt",
 			"eingebaut": "24.12.2026, 11:15 Uhr",
-			"dienst": "brain-api 1.43.0 + librarian 0.22.0 + mcp 1.6.0 + Jarvis",
+			"dienst": "brain-api 1.43.1 + librarian 0.22.1 + mcp 1.6.0 + Jarvis",
 			"kurz": "Jede Änderung an einem Eintrag bleibt mit Zeitpunkt, App und Unterschied dauerhaft nachlesbar, gleich durch welche App sie kam.",
 			"erklaerung": "Alle Apps schreiben durch die brain-api. Dort hält der Zeitstrahl (Datei zeitstrahl.db, SQLite, neben dem Papierkorb) jede Änderung fest: angelegt, ergänzt, geändert, ersetzt, umbenannt, Kategorien, gelöscht, wiederhergestellt. Was davon zutrifft, bestimmt der Vergleich der Texte, nicht die App; das gilt also auch, wenn Claude einen ganzen Eintrag neu schreibt. Die Herkunft kommt aus der Kopfzeile X-Quelle. Das Feld inhalt_am sagt, wann sich der Inhalt zuletzt änderte, und bestimmt die Aktualität; updated_at ist nur noch die technische Fassung (Kategorien, Umbau). Jede Suche (/kontext, /search) und jeder Abruf liefert Erstellung, Stand und Entwicklung mit. /kontext/zeitstrahl zeigt die Geschichte eines Eintrags, /kontext/ereignisse einen Zeitraum, /kontext/bestand den ganzen Bestand für den Zwischenspeicher der Jarvis-Apps. Löschen geht auf jedem Weg in den Papierkorb, auch über Claude Code (forget); Umbenennen überschreibt keinen fremden Eintrag mehr. „Papierkorb leeren“ entfernt die Texte auch aus dem Zeitstrahl. Aus dem Nachtdienst entfernt, weil ohne Ergebnis oder von Jarvis übernommen: Beförderung (Kurzzeit/Langzeit), Kategorien-Gärtner, Lücken-Detektor, Episoden-Destillation, Meta-Auswertung, Logbuch-Verdichtung, Reibungs-Detektor."
 		},

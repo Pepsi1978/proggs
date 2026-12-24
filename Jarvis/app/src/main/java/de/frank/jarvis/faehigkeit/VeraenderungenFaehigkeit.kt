@@ -62,11 +62,12 @@ class VeraenderungenFaehigkeit(private val context: Context) : Faehigkeit {
                 "titel (Einzeile, höchstens 7 Wörter, etwa „Mit dem Sonnenaufgang aufstehen“) und beschreibung (genau, was sich ändert und warum, in ganzen Sätzen über Frank in der dritten Person, nur aus Franks Worten, nichts erfinden). " +
                 "Neue landen unter „Offen“. „Nimm die Veränderung … an“ oder „setze … ab jetzt um“ → annehmen (nach „Aktuell“). „Leg … zurück nach Offen“ → offen. " +
                 "„Die Veränderung … ist umgesetzt“ oder „verfolge ich nicht mehr“ → erledigt. „Hol … zurück“ → zurueck. „Lösch die Veränderung …“ → loeschen (nur auf ausdrücklichen Wunsch). " +
-                "aendern: neuer titel oder beschreibung.",
+                "aendern: neuer titel oder beschreibung; „Nimm die Beschreibung raus“ → aendern mit beschreibung_leeren.",
             schema = schema(
                 "aktion" to text("anlegen, annehmen, offen, erledigt, zurueck, aendern oder loeschen.", listOf("anlegen", "annehmen", "offen", "erledigt", "zurueck", "aendern", "loeschen")),
                 "titel" to text("Beim Anlegen und Ändern: kurze Einzeile, höchstens 7 Wörter."),
                 "beschreibung" to text("Beim Anlegen und Ändern: genaue Beschreibung der Veränderung samt Grund."),
+                "beschreibung_leeren" to schalter("Nur bei aendern: true = die Beschreibung ganz entfernen."),
                 "veraenderung" to text("Bei annehmen, offen, erledigt, zurueck, aendern, loeschen: die vorhandene Veränderung (Titel oder id)."),
                 pflicht = listOf("aktion"),
             ),
@@ -91,9 +92,9 @@ class VeraenderungenFaehigkeit(private val context: Context) : Faehigkeit {
                         "erledigt" -> Veraenderungen.erledigt(context, v!!.id, true)?.let { Ergebnis("„${it.titel}“ ist erledigt und liegt unter „Erledigt“.") } ?: nichtDa
                         "zurueck" -> Veraenderungen.erledigt(context, v!!.id, false)?.let { Ergebnis("„${it.titel}“ ist zurückgeholt und steht wieder unter „${if (it.angenommen) "Aktuell" else "Offen"}“.") } ?: nichtDa
                         "loeschen" -> Veraenderungen.loeschen(context, v!!.id)?.let { Ergebnis("„${it.titel}“ ist gelöscht.") } ?: nichtDa
-                        else -> if (a.feld("titel").isEmpty() && a.feld("beschreibung").isEmpty()) Ergebnis("Zum Ändern einen neuen titel oder eine neue beschreibung mitgeben.", fehler = true)
+                        else -> if (a.feld("titel").isEmpty() && a.feld("beschreibung").isEmpty() && !a.optBoolean("beschreibung_leeren")) Ergebnis("Zum Ändern einen neuen titel oder eine neue beschreibung mitgeben.", fehler = true)
                         else Veraenderungen.aendern(context, v!!.id) {
-                            it.copy(titel = a.feld("titel").ifEmpty { it.titel }, beschreibung = a.feld("beschreibung").ifEmpty { it.beschreibung })
+                            it.copy(titel = a.feld("titel").ifEmpty { it.titel }, beschreibung = a.feld("beschreibung").ifEmpty { if (a.optBoolean("beschreibung_leeren")) "" else it.beschreibung })
                         }?.let { Ergebnis("„${it.titel}“ ist geändert.") } ?: nichtDa
                     }
                 }
