@@ -83,6 +83,7 @@ VERSION = "0.21.1 (23.12.2026, 13:32 Uhr)"  # 0.21.1 (Review): Löschen meldet U
 VERSION = "0.22.0 (24.12.2026, 11:01 Uhr)"  # 0.22.0: Zeitbezug aus dem Zeitstrahl der brain-api (Aktualität = Inhalt, nicht Kategorien), Änderungen aller Apps im Verlauf und zurücknehmbar, Löschen nach Kennung. Entfernt, weil seit Monaten ohne Ergebnis oder vom Autopiloten immer verworfen: Beförderung, Kategorien-Gärtner, Lücken, Destillation, Meta, Verdichtung, Reibung.
 VERSION = "0.22.1 (24.12.2026, 12:10 Uhr)"  # 0.22.1 (Review: Zurücknehmen schützt Einträge aus Entropie Reductor, stellt auch Kategorien her und meldet belegte Titel). Alt: 0.22.0.
 VERSION = "0.23.0 (24.12.2026, 15:18 Uhr)"  # 0.23.0: Herkunft beim Merken, Ändern und Auslesen von Gesprächen; ein reiner Herkunftssatz wird vermerkt statt als „bekannt“ abgelehnt.
+VERSION = "0.23.1 (24.12.2026, 15:30 Uhr)"  # 0.23.1 (Review): Ein Herkunftssatz findet den Eintrag über den Titel und wird nie zum eigenen Eintrag; auch ausgelesene Gespräche vermerken ihren Chat bei Bekanntem.
 _VERSION_ALT = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")   # LLM-Durchgriff fuer Codex/GPT (agent 0.52.0)
 # Stille Notbremse gegen Endlosschleifen, wenn 'Ohne Begrenzung' aktiv ist (Almanach ai-agent §2.1:

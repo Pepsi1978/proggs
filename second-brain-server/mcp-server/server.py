@@ -38,6 +38,7 @@ VERSION = "1.4.3 (14.07.2026, 13:08 Uhr)"  # 1.4.3 TRACEBACK-FIX: _log() versenk
 VERSION = "1.5.0 (22.12.2026, 17:52 Uhr)"  # 1.5.0: Neues Werkzeug edit_memory(title, old_text, new_text): ändert genau eine Textstelle eines bestehenden Eintrags (über den Librarian, mit Verlauf und Nachlesen). Alt: 1.4.3.
 VERSION = "1.6.0 (24.12.2026, 11:01 Uhr)"  # 1.6.0: Zeitstrahl. Alle Treffer nennen Erstellung, Stand und Entwicklung, NEU memory_timeline, forget löscht in den Papierkorb. Alt: 1.5.0.
 VERSION = "1.7.0 (24.12.2026, 15:18 Uhr)"  # 1.7.0: remember und edit_memory nehmen die Herkunft an (quelle, chat_titel, chat_kennung), alle Treffer zeigen sie.
+VERSION = "1.7.1 (24.12.2026, 15:30 Uhr)"  # 1.7.1 (Review): Quelle begrenzt, eigene App nicht als fremd.
 
 # ---------------------------------------------------------------------------
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
@@ -137,7 +138,7 @@ mcp = _build_mcp()
 def _kopf(quelle: str, chat_titel: str, chat_kennung: str) -> dict:
     """Kopfzeilen mit der Herkunft. Ohne Angabe steht dort dieser Zugang (Claude Code); nennt der Aufrufer eine fremde App, bleibt sichtbar, wer das gemeldet hat."""
     q = " ".join(quelle.split())
-    q = "Claude Code" if not q else q if "claude code" in q.casefold() else f"{q[:45]} (gemeldet von Claude Code)"
+    q = "Claude Code" if q.casefold() in "claude code" else q[:80] if "claude code" in q.casefold() else f"{q[:45]} (gemeldet von Claude Code)"
     return {**HEADERS, **{f"X-{n}": quote(" ".join(w.split())[:300]) for n, w in (("Quelle", q), ("Gespraech", chat_titel), ("Kennung", chat_kennung)) if w.strip()}}
 
 

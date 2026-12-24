@@ -31,6 +31,7 @@ INHALT = ("angelegt", "ergaenzt", "geaendert", "ersetzt")
 WORT = {"angelegt": "angelegt", "ergaenzt": "ergänzt", "geaendert": "geändert", "ersetzt": "ersetzt", "umbenannt": "umbenannt", "kategorien": "Kategorien geändert",
         "gueltigkeit": "Gültigkeit geändert", "geloescht": "gelöscht", "wiederhergestellt": "wiederhergestellt",
         "herkunft": "Herkunft vermerkt"}
+SATZ_HOECHSTENS = 2000                # Franks Satz über eine Herkunft steht nirgends sonst
 STELLE_HOECHSTENS = 2000              # so viel vom Unterschied wird je Seite festgehalten; die vollen Texte stehen daneben
 
 
@@ -124,7 +125,10 @@ class Zeitstrahl:
         da = {z["name"] for z in self._db.execute("PRAGMA table_info(ereignis)")}
         for feld in ("gespraech", "kennung"):                  # seit 1.44.0, bei älteren Dateien nachgerüstet
             if feld not in da:
-                self._db.execute(f"ALTER TABLE ereignis ADD COLUMN {feld} TEXT NOT NULL DEFAULT ''")
+                try:
+                    self._db.execute(f"ALTER TABLE ereignis ADD COLUMN {feld} TEXT NOT NULL DEFAULT ''")
+                except sqlite3.OperationalError as x:          # Platte voll, gesperrt: Die Datei ist heil und darf nicht als beschädigt beiseitegelegt werden
+                    raise RuntimeError(f"Zeitstrahl nicht erweiterbar: {x}") from x
         # Welcher Lauf gehört zur doc_id von heute? Bei Gelöschtem bleibt die Zeile, damit ein Wiederherstellen ihn fortsetzt.
         self._db.execute("CREATE TABLE IF NOT EXISTS zuordnung(doc_id TEXT PRIMARY KEY, lauf TEXT NOT NULL, geloescht TEXT NOT NULL DEFAULT '')")
 
@@ -147,7 +151,7 @@ class Zeitstrahl:
             return int(self._db.execute(
                 """INSERT INTO ereignis(lauf, doc_id, zeit, art, quelle, anlass, vorgang, titel_vorher, titel, text_vorher, text, kategorien_vorher, kategorien, weg, dazu, angelegt, vorher_seit, gespraech, kennung, stand)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                (lauf, da["doc_id"], zeit or jetzt(), art, quelle[:80], anlass[:300], vorgang[:40], (alt or {}).get("titel") or "", (neu or alt or {}).get("titel") or "",
+                (lauf, da["doc_id"], zeit or jetzt(), art, quelle[:80], anlass[:SATZ_HOECHSTENS if art == "herkunft" else 300], vorgang[:40], (alt or {}).get("titel") or "", (neu or alt or {}).get("titel") or "",
                  (alt or {}).get("text"), (neu or {}).get("text"), json.dumps((alt or {}).get("kategorien") or [], ensure_ascii=False),
                  json.dumps((neu or alt or {}).get("kategorien") or [], ensure_ascii=False), weg[:STELLE_HOECHSTENS], dazu[:STELLE_HOECHSTENS],
                  da.get("angelegt") or "", (alt or {}).get("inhalt_am") or "", gespraech[:300], kennung[:300])).lastrowid or 0)
@@ -189,6 +193,11 @@ class Zeitstrahl:
             with self._lock:
                 self._db.execute("UPDATE zuordnung SET geloescht = '' WHERE lauf = (SELECT lauf FROM ereignis WHERE id = ?)", (nr,))
                 self.technisch(nr)
+
+    def vergiss_herkunft(self, vorgang: str) -> int:
+        """Ein Zusammenlegen ist zurückgenommen: Die dabei übernommenen Herkünfte gehören wieder nur zum anderen Eintrag."""
+        with self._lock:
+            return self._db.execute("UPDATE ereignis SET stand = 2 WHERE vorgang = ? AND vorgang <> '' AND art = 'herkunft' AND stand = 1", (vorgang,)).rowcount
 
     def lauf(self, nr: int) -> str:
         with self._lock:
@@ -234,7 +243,7 @@ class Zeitstrahl:
                 for lauf in laeufe:
                     if self._db.execute("SELECT 1 FROM zuordnung WHERE lauf = ? AND geloescht = ''", (lauf,)).fetchone():
                         continue                                  # der Eintrag lebt wieder
-                    n += self._db.execute("UPDATE ereignis SET text = NULL, text_vorher = NULL, weg = '', dazu = '' WHERE lauf = ?", (lauf,)).rowcount
+                    n += self._db.execute("UPDATE ereignis SET text = NULL, text_vorher = NULL, weg = '', dazu = '', gespraech = '', kennung = '', anlass = CASE art WHEN 'herkunft' THEN '' ELSE anlass END WHERE lauf = ?", (lauf,)).rowcount
         return n
 
     # ------------------------------------------------------------------ lesen
@@ -344,10 +353,14 @@ def herkunft(e: dict) -> str:
     return ", ".join(teile)
 
 
+# Zu diesen Ereignissen gehört eine Herkunft, die Frank sieht.
+MIT_HERKUNFT = (*INHALT, "wiederhergestellt", "herkunft")
+
+
 def herkunft_satz(g: list[dict], zeit_text: Any, hoechstens: int = 6) -> str:
     """Zu jeder Fassung, woher sie kam, älteste zuerst: die Anlage immer, dazu die letzten Ergänzungen."""
     zeilen = [f"{wort(e)} {zeit_text(e['zeit'])}: {herkunft(e)}" + (f" („{e['anlass']}“)" if e["art"] == "herkunft" and e.get("anlass") else "")
-              for e in g if e["art"] in (*INHALT, "wiederhergestellt", "herkunft")]
+              for e in g if e["art"] in MIT_HERKUNFT]
     mitte = len(zeilen) - hoechstens
     return "; ".join(zeilen if mitte <= 0 else [zeilen[0], f"{mitte} weitere dazwischen", *zeilen[mitte + 1:]])
 

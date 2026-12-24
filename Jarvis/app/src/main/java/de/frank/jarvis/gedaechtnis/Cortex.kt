@@ -44,8 +44,12 @@ object Cortex {
         /** Mit dem, was das Modell selbst über die Herkunft weiß. Nennt es eine andere App als die, die wirklich ruft, bleibt beides sichtbar und deren Chat zählt nicht. */
         fun mit(app: String, titel: String, id: String): Quelle {
             val a = app.trim().take(45)
-            val fremd = a.isNotEmpty() && name.isNotEmpty() && name != "Plugin" && !a.contains(name, ignoreCase = true)
-            return Quelle(if (a.isEmpty()) name else if (fremd) "$a (gemeldet von $name)" else a, titel.trim().ifEmpty { if (fremd) "" else gespraech }, id.trim().ifEmpty { if (fremd) "" else kennung })
+            // „Jarvis“ auf dem „Jarvis Tablet“ ist keine fremde App, nur ungenauer.
+            val eigen = name.contains(a, ignoreCase = true)
+            val fremd = !eigen && name.isNotEmpty() && name != "Plugin" && !a.contains(name, ignoreCase = true)
+            val bezeichnung = if (eigen) name else if (fremd) "$a (gemeldet von $name)" else a
+            // Kennt Jarvis das Gespräch selbst, gilt dessen echter Titel, nicht das „Thema: …“ des Modells.
+            return if (!fremd && gespraech.isNotBlank()) Quelle(bezeichnung, gespraech, kennung) else Quelle(bezeichnung, titel.trim(), id.trim().ifEmpty { if (fremd) "" else kennung })
         }
     }
 
@@ -194,7 +198,7 @@ object Cortex {
             throw if (e.message?.contains("connect", ignoreCase = true) == true) e else AusgangOffen()
         }
         LangzeitSpeicher.geaendert(context)
-        return Gemerkt(j.optString("titel"), j.optString("kategorie"), j.optString("art").ifBlank { if (j.optBoolean("neu", true)) "neu" else "bekannt" },
+        return Gemerkt(j.optString("titel"), j.optString("kategorie"), (if (j.optBoolean("herkunft")) "herkunft" else j.optString("art")).ifBlank { if (j.optBoolean("neu", true)) "neu" else "bekannt" },
             j.optString("titel_vorher").ifBlank { j.optString("titel") }, texte(j, "kategorien_dazu"), texte(j, "hinweise"))
     }
 

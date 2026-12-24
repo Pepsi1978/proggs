@@ -494,8 +494,10 @@ def _lege_zusammen(aktion: dict, anlass: str) -> str:
         with L.herkunft(vorgang=_letzte_id(did), anlass=f"Zusammengelegt mit „{titel}“"):
             if kats:
                 L.brain_set_categories(did, kats[:12])
-            if weg.get("herkunft"):                            # sonst wüsste am gemeinsamen Eintrag niemand mehr, woher der zweite Teil stammt
-                _vermerke(did, f"„{weg['titel']}“, {weg['herkunft']}")
+            try:                                               # sonst wüsste am gemeinsamen Eintrag niemand mehr, woher der zweite Teil stammt
+                _vermerke(did, von=weg["doc_id"])
+            except Exception:  # noqa: BLE001 — darf das Löschen des zweiten nie aufhalten
+                L._log(logging.WARNING, "Zusammenlegen: Herkunft nicht übernommen", doc_id=weg["doc_id"], exc_info=True)
             L.brain_delete(weg["doc_id"])
     except Exception:  # noqa: BLE001
         L._log(logging.WARNING, "Zusammenlegen: Nacharbeit", doc_id=weg["doc_id"], exc_info=True)
@@ -705,6 +707,11 @@ def _nimm_eigenes_zurueck(vid: str) -> str:
             _hole_zurueck(o)
         did = _aktualisiere(jetzt, e["vorher"], alt_titel if alt_titel != jetzt["titel"] and _titel_frei(alt_titel, jetzt["doc_id"]) else None).get("doc_id") or e["doc_id"]
         _id_nachziehen(e["doc_id"], did)
+        if x.get("originale"):
+            try:
+                _brain("POST", "/zeitstrahl/herkunft/weg", daten={"vorgang": vid})
+            except Exception:  # noqa: BLE001 — der alte Stand ist schon wieder da
+                L._log(logging.WARNING, "Zurücknehmen: übernommene Herkunft steht noch", vorgang=vid, exc_info=True)
         if x.get("originale") and x.get("kategorien"):
             L.brain_set_categories(did, x["kategorien"])
         elif x.get("dazu") and (n := _eintrag(did)):
@@ -941,7 +948,7 @@ def beantworte(fid: str, option: "int | None", text: str, spaeter: bool, ohne_en
             raise HTTPException(status_code=422, detail="Das habe ich nicht eindeutig verstanden. Die Frage bleibt offen, sag es bitte noch einmal anders.")
         if aktion["typ"] == "entfernen" and ohne_entfernen:
             return {"ok": False, "entfernen": True, "ergebnis": "Dafür müsste ich den Eintrag in den Papierkorb legen. Die Frage bleibt offen, bis Frank das ausdrücklich bestätigt."}
-        with L.herkunft(**(f.get("herkunft") or {}) if not text and aktion.get("typ") in ("einarbeiten", "neu") else {}):
+        with L.herkunft(**(f.get("herkunft") or {}) if aktion.get("typ") in ("einarbeiten", "neu") and any(aktion == o["aktion"] for o in f["optionen"]) else {}):
             erg = _fuehre_aus(aktion, f"Deine Antwort: {antwort[:200]}")
         merke(stand="beantwortet", beantwortet=_jetzt(), antwort=antwort, ergebnis=erg)
         L._log(logging.INFO, "Frage beantwortet", art=f["art"], frei=bool(text))
@@ -1015,6 +1022,16 @@ def _neu_oder_bekannt(d: dict) -> tuple[str, str]:
     return ("neu" if d.get("neu") else "bekannt"), d["titel"]
 
 
+def _genannter(titel: str) -> "dict | None":
+    """Der Eintrag, der genau so heißt, wenn ihn das Merken überhaupt ändern dürfte."""
+    try:
+        d = _brain("GET", "/by-title", params={"title": titel, "user_id": L.USER_ID})
+        e = _eintrag(d["doc_id"]) if d.get("found") and d.get("doc_id") and _titel_gleich(d.get("title") or "", titel) else None
+    except Exception:  # noqa: BLE001 — dann eben nur die ähnlichen
+        return None
+    return None if e is None or _geschuetzt(e["kategorien"]) or _technisch(e["kategorien"]) or _betrieb(e["kategorien"]) or "EntropieReductor:" in e["titel"] else e
+
+
 def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklich: bool = False) -> tuple[str, str]:
     """Eine Tatsache einarbeiten. [zeit] = wann Frank es gesagt hat. Liefert (neu | bekannt | ersetzt | ergaenzt | gefragt, Titel des Eintrags).
     [ausdruecklich]: Frank hat das Merken oder Korrigieren selbst verlangt, dann wird nicht zurückgefragt."""
@@ -1027,6 +1044,9 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
     # Beim ausdrücklichen Merken hat merke_ausdruecklich schon gewählt; eine zweite Auswahl ließe Kategorien still wegfallen.
     kategorie = (list(roh) if ausdruecklich else _waehle_kategorien([k for k in roh if isinstance(k, str)], aehnlich=True, technik=False)[0][:KATEGORIEN_VON_SELBST]) or ["Persönlich"]
     aehnlich = _aehnliche(f"{titel}. {text}")
+    genannt = _genannter(titel) if ausdruecklich else None     # „Die Idee kam aus dem Chat …“ ähnelt dem Eintrag oft kaum, der Titel nennt ihn aber
+    if genannt and not any(x["doc_id"] == genannt["doc_id"] for x in aehnlich):
+        aehnlich.append(genannt)
     if not aehnlich:
         return _neu_oder_bekannt(_lege_an(titel, text, kategorie, anlass))
     u = _frag(ABGLEICH_SYSTEM + (AUSDRUECKLICH if ausdruecklich else ""), f"HEUTE: {datetime.now(L.TZ):%d.%m.%Y}\nNEUE ANGABE vom {L.wann(zeit)} ({titel}):\n{text}\n\n" + "\n\n".join(
@@ -1034,13 +1054,19 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
     urteil = u.get("urteil")
     i = _buchstabe(u.get("eintrag"), len(aehnlich))
     e = aehnlich[i] if i is not None else None
-    if urteil == "herkunft" and e and ausdruecklich:
+    if urteil == "herkunft" and ausdruecklich:
+        e = e or genannt or (aehnlich[0] if len(aehnlich) == 1 else None)
+        if e is None:
+            raise HerkunftOffen(status_code=422, detail="Zu welchem Eintrag gehört diese Herkunft? Gespeichert ist nichts. Bitte mit dem genauen Titel des Eintrags noch einmal.")
         g = u.get("herkunft") if isinstance(u.get("herkunft"), dict) else {}
         h = {k: str(g.get(k) or "").strip()[:300] for k in ("quelle", "gespraech", "kennung")}
         # Genannt ist die Herkunft des Gedankens, nicht der Chat, in dem Frank sie gerade nachreicht. Ohne genannte App bleibt die aufrufende stehen.
         with L.herkunft(**{**h, "quelle": h["quelle"][:80] or L.HERKUNFT.get().get("quelle") or "Jarvis"}):
-            _vermerke(e["doc_id"], text)
-        return "herkunft", e["titel"]
+            try:
+                neu = _vermerke(e["doc_id"], text)
+            except L.httpx.HTTPStatusError as x:
+                raise HerkunftOffen(status_code=409, detail=f"Die Herkunft ließ sich an „{e['titel']}“ gerade nicht vermerken. Geändert ist nichts; bitte gleich noch einmal.") from x
+        return "herkunft" if neu else "herkunft_da", e["titel"]
     if urteil == "bekannt" and (e or not ausdruecklich):       # „steht schon da“ ohne erkennbaren Eintrag: Ausdrückliches lieber anlegen als verlieren
         return "bekannt", e["titel"] if e else titel
     neu_text = (u.get("text") or "").strip()
@@ -1085,7 +1111,8 @@ def _bearbeite_gespraech(g: dict) -> dict:
         marke = _abdruck(f"{f.get('titel')}|{f.get('text')}")
         if marke in (g.get("fertig") or []):
             continue
-        art, _ = uebernimm(f, f"Gespräch am {z[8:10]}.{z[5:7]}.{z[:4]} ({g['quelle']})", modell, z)
+        art, t = uebernimm(f, f"Gespräch am {z[8:10]}.{z[5:7]}.{z[:4]} ({g['quelle']})", modell, z)
+        _mit_herkunft({"art": art, "titel": t})                # auch hier: Bekanntes aus einem anderen Gespräch vermerkt wenigstens das Gespräch
         g.setdefault("fertig", []).append(marke)
         zahl[art] = zahl.get(art, 0) + 1
     L.checkpoint("gespraech", "Gespräch ins Langzeitgedächtnis übernommen", ok=True, zeichen=len(g["text"]), **zahl)
@@ -1395,15 +1422,19 @@ class MerkenReq(BaseModel):
     neu_erzwingen: bool = Field(default=False, description="Ohne Abgleich immer als eigenen Eintrag anlegen")
 
 
-def _vermerke(doc_id: str, satz: str = "") -> bool:
+class HerkunftOffen(HTTPException):
+    """Eine reine Herkunftsangabe ließ sich nicht zuordnen oder vermerken. Sie wird nie stattdessen als eigener Eintrag angelegt."""
+
+
+def _vermerke(doc_id: str, satz: str = "", von: str = "") -> bool:
     """Hält die Herkunft des laufenden Aufrufs an einem Eintrag fest, dessen Text sich nicht ändert. False = genau diese steht schon da."""
-    return bool(_brain("POST", "/zeitstrahl/herkunft", daten={"doc_id": doc_id, "satz": satz[:2000]}).get("vermerkt"))
+    return bool(_brain("POST", "/zeitstrahl/herkunft", daten={"doc_id": doc_id, "satz": satz[:2000], "von": von}).get("vermerkt"))
 
 
 def _mit_herkunft(d: dict) -> dict:
     """Stand die Angabe schon da, geht wenigstens nicht verloren, dass sie noch einmal aus einem anderen Chat kam."""
     h = L.HERKUNFT.get()
-    if d.get("art") == "bekannt" and (h.get("gespraech") or h.get("kennung")):
+    if d.get("art") == "bekannt" and "herkunft" not in d and (h.get("gespraech") or h.get("kennung")):
         try:
             did = _brain("GET", "/by-title", params={"title": d["titel"], "user_id": L.USER_ID}).get("doc_id") or ""
             if did and _vermerke(did):
@@ -1455,6 +1486,8 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
             except HTTPException as x:
                 if x.status_code != 409:
                     raise
+                if isinstance(x, HerkunftOffen):
+                    raise
                 art, t = abgleich()                            # gerade von anderer Stelle geändert: noch einmal auf dem neuen Stand, nie daneben ein zweiter Eintrag
             try:
                 e = _brain("GET", "/by-title", params={"title": t, "user_id": L.USER_ID})
@@ -1462,13 +1495,18 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
                 e = {}
             kats = e.get("categories") or [k for k in [e.get("category")] if k] or kategorien
             # Nur ausdrücklich genannte Kategorien kommen zu einem bestehenden Eintrag dazu; seine bisherigen bleiben immer.
-            dazu, mehr = _ergaenze_kategorien(e.get("doc_id") or "", kategorien, "Du hast es Jarvis gesagt", ausdruecklich=True, zur_aenderung=art in ("ersetzt", "ergaenzt")) if art != "neu" and req.kategorien else ([], [])
+            dazu, mehr = _ergaenze_kategorien(e.get("doc_id") or "", kategorien, "Du hast es Jarvis gesagt", ausdruecklich=True, zur_aenderung=art in ("ersetzt", "ergaenzt")) if art not in ("neu", "herkunft", "herkunft_da") and req.kategorien else ([], [])
+            # Nach außen „bekannt“ mit Zusatz: Der Text bleibt wirklich, und ältere Apps, die „herkunft“ nicht kennen, melden sonst „Neu angelegt“.
+            zusatz = {"herkunft": art == "herkunft"} if art in ("herkunft", "herkunft_da") else {}
+            if zusatz:
+                hinweise = [*hinweise, "Die Herkunft ist dazu vermerkt." if art == "herkunft" else "Genau diese Herkunft stand schon dabei."]
+                art = "bekannt"
             kats, hinweise = [*kats, *dazu], [*hinweise, *mehr]
             # Unter welchem Titel der geänderte Eintrag vorher stand: Der Abgleich darf ihn umbenennen, Jarvis soll trotzdem sagen können, wo es gelandet ist.
             vorher = next((v["vorher_titel"] for v in reversed(_lies("verlauf.json")) if v["art"] == art and v["titel"] == t), "") if art in ("ersetzt", "ergaenzt") else ""
-            return {"ok": True, "neu": art not in ("bekannt", "herkunft"), "art": art, "titel": t, "titel_vorher": vorher or t, "kategorie": ", ".join(kats), "kategorien": kats, "kategorien_dazu": dazu, "hinweise": hinweise}
+            return {"ok": True, "neu": art != "bekannt", "art": art, **zusatz, "titel": t, "titel_vorher": vorher or t, "kategorie": ", ".join(kats), "kategorien": kats, "kategorien_dazu": dazu, "hinweise": hinweise}
         except HTTPException as x:
-            if x.status_code == 409:
+            if x.status_code == 409 or isinstance(x, HerkunftOffen):
                 raise
             L._log(logging.WARNING, "Merken ohne Abgleich", fehler=repr(x)[:300])
         except L.httpx.TransportError:

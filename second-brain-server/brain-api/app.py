@@ -64,7 +64,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from zeitstrahl import INHALT, Zeitstrahl, als_satz, art_von, geschichte, herkunft, herkunft_satz, wort
+from zeitstrahl import INHALT, MIT_HERKUNFT, SATZ_HOECHSTENS, Zeitstrahl, als_satz, art_von, geschichte, herkunft, herkunft_satz, wort
 
 VERSION = "1.17.0"  # 1.17.0: NARRENSICHERES SEQUENTIELLES KATEGORIE-EINLESEN (Frank-Wunsch 2026-06-27, fuer GANZ schwache Modelle). NEU: GET /category-item?category=&index=N -> EIN Eintrag per 1-basiertem Index + 'total'. Der Client iteriert index=1..total, OHNE einen Titel raten oder die Liste parsen zu muessen (eine Zahl kann kein Modell vermasseln). Stabile Titel-Sortierung (konsistent ueber Aufrufe), OOM-sicher (Metadaten fuer die Liste, Volltext nur fuer den einen Eintrag). Loest den OpenCode/DeepSeek-Fehler an der Wurzel (Poka-Yoke Stufe 3), ohne eine Namensstruktur/einen Titel zu aendern. Rein additiv. 1.16.0: TOLERANTER TITEL-ABRUF (Frank-Bug 2026-06-27, OpenCode/DeepSeek). /by-title hasht den Titel exakt -> schwache LLMs klebten dem Titel die Listen-Dekoration ' [Kategorie]' (auch ' — N Zeichen' / fuehrende '92.') aus der list_memories-Zeile an -> Eintrag wurde NIE gefunden (reproduziert: 'Versionszaehler... [Programmierung/Rules]' -> Miss). Fix: resolve_title() macht /by-title UND DELETE /by-title tolerant in 3 Stufen (exakter Hash unveraendert -> Dekoration abstreifen+exakt -> Scroll-Fallback nur 'title'-Feld, eindeutiger normalisierter Vergleich). Rein additiv (schneller Hauptpfad unveraendert), funktionserhaltend, Eindeutigkeits-Pflicht (lieber 'nicht gefunden' als falscher Eintrag). 1.15.0: LADEFENSTER-SCHUTZ (Frank-Wunsch 2026-06-26, Direktive #3). Direkt nach Container-Neustart laedt Qdrant die Collection -> points_count/scroll liefern kurz UNVOLLSTAENDIG OHNE Fehler (Vorfall: brain_health zeigte 193 statt 1224, /list 175 statt 264 -> 'nur die Haelfte angezeigt'). Fix: /health + /list geben jetzt 'collection_status' (Qdrant green/yellow/grey/red) + 'ready' (green/yellow = Daten geladen+abfragbar) zurueck. REIN ADDITIV - kein bestehendes Feld, kein 'status', kein Lese-/Schreibpfad veraendert (0 Regressionsrisiko). MCP list_memories warnt bei ready=false ('Gehirn laedt noch') statt eine halbe Liste als vollstaendig auszugeben. qdrant.md §2c (Status green abwarten). 1.14.0: VOLLSTAENDIGER + SICHERER ABRUF, auch SEHR grosser Dokumente (Frank-Wunsch 2026-06-26, Direktive #3 — 'MCP perfekt, Daten vollstaendig abrufen, auch sehr grosse Dateien'). (a) by-title (= get_by_title im MCP) lud ALLE Chunks eines Docs mit je voller full_text-Kopie -> ein 1,4-Mio-Zeichen-Doc stuerzte brain-api beim Abruf per OOM ab (reproduziert). Jetzt limit=1 (1 Chunk genuegt, full_text 1:1 in jedem Chunk) -> grosse Docs abrufbar. (b) _scroll PAGINIERT jetzt (next_page_offset) -> laedt wirklich ALLE Punkte, auch >10.000 (vorher still abgeschnitten). limit=None=alle, limit=N=hoechstens N. (c) text_len ZENTRAL in _upsert_batched: Dokumentgroesse als kleines Feld -> /list (= list_memories 'X Zeichen') zeigt wieder die echte Groesse OHNE full_text zu laden (behebt die '0 Zeichen'-Regression aus 1.13.2). (d) by-category/by-parent laden nur chunk_index=0 je Doc -> kein N-Chunks-OOM bei grossen Docs. Backfill setzt text_len auf den Bestand. search/recall (begrenzte overfetch) folgt separat. 1.13.2: OOM-LOOP-FIX Teil 2 (Frank-Bug 2026-06-26) — der eigentliche PERIODISCHE Trigger war /list: das Dashboard pollt /api/overview ALLE 20s (index.html setInterval), das brain-api /list ruft; /list lud per _scroll(with_payload=True) ALLE Volltexte in den RAM, nur fuer die im Frontend UNGENUTZTE 'chars'-Laenge. Jetzt /list metadaten-only (with_payload=['doc_id','title','category','created_at','updated_at'], chars=0). Zusammen mit dem category-counts-Fix (1.13.1) ist der OOM-Loop an der WURZEL behoben (Direktive #3). by_category/by_parent geben weiter full_text (Drawer-Anzeige) -> on-demand-Absicherung folgt separat. 1.13.1: OOM-LOOP-FIX (Frank-Bug 2026-06-26) — category-counts lud per _scroll(with_payload=True) ALLE Punkte MIT full_text (1:1 in JEDEM Chunk) in den RAM, nur um Kategorien zu ZAEHLEN. Bei 60-70 grossen Almanachen >2 GB -> Container-OOM -> Neustart-Loop alle ~20s (brain-api war staendig kurz nicht erreichbar -> Dashboard zeigte '0 Eintraege'/'Server nicht erreichbar'). Fix: _scroll bekommt with_payload-Parameter; category-counts laedt NUR ['doc_id','categories','category'] (Zaehl-Felder, KEIN full_text) -> Speicher winzig, funktionserhaltend (zaehlt identisch). fastapi §8/§9 (nicht alles gleichzeitig in den RAM). Daten unberuehrt (990 points). 1.13.0: SEHR grosse Dokumente speichern OHNE Qdrant-32MB-Crash (Frank-Bug 2026-06-25, vom Regressionstest gefunden). Root Cause 2: full_text haengt 1:1 in JEDEM Chunk -> ein 600k-Zeichen-Doc (~150 Chunks) ergab ~102 MB in EINEM Upsert -> Qdrant lehnt > 32 MB ab (400). Fix: _upsert_batched() splittet jeden Upsert in Batches unter UPSERT_MAX_BYTES (Default 24 MB) — funktionserhaltend (dieselben Punkte/Payloads, nur mehrere Requests), kein Lesepfad veraendert. Gilt fuer ALLE Schreibwege (store/entry-category/entry-categories/update/trash_restore/reembed-all). 1.12.0: SEHR grosse Dokumente zuverlaessig (Frank-Wunsch 2026-06-25, Direktive-#3-Debugging). Edit-/Papierkorb-Text-Cap 200_000 -> 1_000_000 (deckt Franks 20-30x-Almanache); StoreReq.text bleibt bewusst UNGECAPPT (= der eigentliche Speicherpfad, chunkt selbst). Diese Caps sind reine OOM-Backstops (fastapi §8), nie stille Kuerzung. Hintergrund: der urspruengliche 'halbe Datei'-Bug sass NICHT hier — full_text wird in jedem Chunk 1:1 gespeichert (Z. 528, Sonde Z. 535) und by_title/by_category/by_parent/search geben full_text 1:1 zurueck; die Kuerzung war ein STILLER text[:8000]-Slice im dashboard VOR der Speicherung (#47233). Regressionstest: tests/large_doc_roundtrip.py. 1.11.0: MEHRFACH-KATEGORIEN pro Eintrag (Multi-Category, Frank-Wunsch 2026-06-25, Etappe 1). Payload-Arrays 'categories'/'parents' (Keyword-Index) zusaetzlich zu primaer 'category'/'parent' (abwaertskompatibel). embed_input() nimmt die Kategorie-LISTE -> ALLE Kategorien + Hierarchie-Ebenen ('A/B/C' -> 'A > B > C') praegen den Vektor (Eintrag in allen Kategorien semantisch auffindbar). Filter by-category/by-parent/search matchen das Array ODER das alte Einzelfeld (nested should, keine Uebergangsluecke). category-counts zaehlt pro Kategorie (Eintrag in jeder seiner) + total_distinct (Eintraege gesamt = doc_id-dedupliziert, Frank: Gesamt zaehlt 1x). NEU POST /entry/categories (volle Liste setzen + re-embed). /reembed-all backfillt categories/parents (= Migration + Re-Embed in einem). Schreibwege store/update/entry-category/trash_restore reichen die Liste durch. 1.10.0: TITEL praegt jetzt das EMBEDDING mit (Frank-Wunsch 2026-06-25). embed_input() stellt '[Titel: T | Kategorie: K]' dem Embed-Input voran (full_text/chunk_text bleiben 1:1); identifizierende Titel sind starke Diskriminatoren (rag-retrieval §4). Alle Speicher-Wege (store/update_entry/entry-category/trash_restore) reichen den Titel ins Embedding durch -> jede Aenderung fuehrt zum neuen Vektor MIT Titel. NEU: POST /reembed-all bettet den Bestand mit dem aktuellen Titel+Kategorie-Schema neu ein (Vektor neu, Payload 1:1, idempotent, 100er-Batches). 1.9.0: Unterkategorien-Fundament (Frank-Wunsch 2026-06-25, Phase 1). (a) 2-Ebenen-Kategorie 'Haupt/Unter' -> zusaetzliches Payload-Feld 'parent' (Teil vor '/') + keyword-Index, weil Qdrant KEINEN Praefix-Operator hat (bugs/server/qdrant.md §7); GET /by-parent (alles unter Haupt), POST /backfill-parent (parent auf Altbestand via set_payload, kein Re-Embed). (b) Kategorie praegt jetzt das EMBEDDING mit: embed_input() stellt '[Kategorie: X]' dem Embed-Input voran (full_text/chunk_text bleiben 1:1) -> bessere Treffer (rag-retrieval §4). Folge: Kategorie-Wechsel (POST /entry/category) embeddet jetzt FRISCH statt set_payload. store/update_entry/trash_restore setzen parent + Kategorie-Praefix. /search um parent-Filter erweitert. 1.8.0: Eintrag-Bearbeitung im Drawer (Frank-Wunsch 2026-06-25). (a) PUT /entry kann jetzt auch den TITEL aendern — UpdateReq.title (optional); bei echter Titel-Aenderung wandert der Eintrag auf die neue (titel-basierte) doc_id (alte doc_id wird geloescht, Ziel-Titel-Kollision wird ersetzt wie /store), created_at/category bleiben; Antwort gibt die neue doc_id + title_changed; Sonde stellt sicher dass keine Geist-doc_id zurueckbleibt. (b) POST /entry/category — Kategorie EINES Eintrags per set_payload aendern (Vektor unangetastet, KEIN Re-Embed), fuer das Kategorie-Dropdown im Drawer; mit Intent-Sonde. 1.7.0: POST /purge {user_id} — HARTES Loeschen ALLER Eintraege eines TEST-Nutzers (qc.delete, kein Papierkorb), fuer die Eval-Aufraeumung. Schutz: nur 'eval*'-Nutzer, NIEMALS 'frank' (403). 1.6.0: Kategorie-Verwaltung — POST /rename-category (set_payload auf allen Chunks, Vektor bleibt; bei existierendem Ziel = Merge), POST /detach-category (Kategorie-Etikett entfernen, Eintraege bleiben 1:1 erhalten — loescht NIE einen Eintrag), GET /category-counts (Payload-Kategorien mit Eintragszahl auf doc_id-Ebene). 1.5.0: Eintraege nach Aktualitaet sortiert — /by-category + /list geben das NEUESTE zuerst zurueck (Frank-Wunsch 2026-06-24: Kategorie-Ansicht war unsortiert), via _sort_recent (updated_at, sonst created_at); created_at jetzt in beiden Listen-Antworten. 1.4.0: Papierkorb (Soft-Delete) — DELETE /entry verschiebt jetzt in den Papierkorb (trash.json, persistentes /app/data-Volume) statt endgueltig zu loeschen; GET /trash (neueste zuerst), PUT /trash (Text im Papierkorb editieren, ohne Re-Embed), POST /trash/restore (frisch embedden + unter doc_id zurueck ins Gehirn, created_at erhalten). 1.3.0: DELETE /entry — Eintrag dauerhaft per doc_id loeschen (alle Chunks), fuer den Papierkorb-Button im Dashboard-Drawer (Frank-Wunsch). 1.2.0: PUT /entry — Eintrag per doc_id 1:1 ersetzen (alte Vektoren loeschen, neuen Text frisch embedden, Titel/Kategorie/created_at erhalten); doc_id jetzt in allen Listen-/Abruf-Antworten (Frontend-Editor). 1.1.0: /search um Payload-Filter (Kategorie + Datum/Bereich). 1.0.0: mem0 raus -> direkter 1:1-Speicher.
 
@@ -546,6 +546,7 @@ VERSION = "1.42.1 (23.12.2026, 00:25 Uhr)"  # 1.42.1 (Review): Kategorien übers
 VERSION = "1.43.0 (24.12.2026, 11:01 Uhr)"  # 1.43.0: Zeitstrahl. Jede Änderung wird mit Zeitpunkt, Herkunft und Unterschied dauerhaft festgehalten (zeitstrahl.py), Aktualität zählt nur Inhaltliches (inhalt_am), /by-title löscht in den Papierkorb, Umbenennen überschreibt keinen fremden Eintrag. NEU /kontext/bestand, /kontext/zeitstrahl, /kontext/ereignisse.
 VERSION = "1.43.1 (24.12.2026, 12:10 Uhr)"  # 1.43.1 (Review: Zeitstrahl übersteht eine beschädigte Datei und einen späten Qdrant, Wiederherstellen trifft die gemeinte Fassung, Reihenfolge der Kategorien zählt, neuer Text erbt keine abgelaufene Gültigkeit). Alt: 1.43.0.
 VERSION = "1.44.0 (24.12.2026, 15:18 Uhr)"  # 1.44.0: Herkunft. Jede Fassung trägt App oder Oberfläche, Zeit, Chat-Titel und Kennung (X-Quelle, X-Gespraech, X-Kennung); /kontext, /search, /by-title, /by-id liefern „herkunft“, NEU /zeitstrahl/herkunft.
+VERSION = "1.44.1 (24.12.2026, 15:30 Uhr)"  # 1.44.1 (Review): Zusammenlegen übernimmt jede Herkunft einzeln, Zurücknehmen löst sie wieder, volle Platte legt den Zeitstrahl nicht beiseite, geleerter Papierkorb vergisst auch Chat und Herkunftssatz.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -1537,12 +1538,27 @@ def _zeitstrahl_nachholen() -> None:
 def _vermerke_herkunft(pl: dict, satz: str = "") -> bool:
     """Eine weitere Herkunft für einen Eintrag, an dem sich sonst nichts ändert: Frank hat dasselbe noch einmal erzählt oder nachträglich gesagt, woher es stammt ([satz]).
     False = genau diese Herkunft steht schon da."""
-    h = {k: (_HERKUNFT.get().get(k) or "") for k in ("quelle", "gespraech", "kennung")}
-    alt = _stand_von(pl)
-    if any(all(e[k] == h[k] for k in h) and (not satz or e["anlass"] == satz[:300]) for e in ZS.verlauf(alt["doc_id"])):
+    h = {k: (_HERKUNFT.get().get(k) or "")[:n] for k, n in (("quelle", 80), ("gespraech", 300), ("kennung", 300))}      # so lang, wie der Zeitstrahl sie speichert
+    alt, satz = _stand_von(pl), satz[:SATZ_HOECHSTENS]
+    da = [e for e in ZS.verlauf(alt["doc_id"]) if e["art"] in MIT_HERKUNFT]
+    # Dieselbe Kennung ist derselbe Chat, auch wenn ihn das Handy einmal „Jarvis“ und der Nachtdienst „Gespräch mit Jarvis“ nennt.
+    if any(e["anlass"] == satz and all(e[k] == h[k] for k in h) if satz else (h["kennung"] and e["kennung"] == h["kennung"]) or all(e[k] == h[k] for k in h) for e in da):
         return False
     with _aufzeichnen(alt, alt, pl.get("user_id") or "frank", art="herkunft", anlass=satz or "noch einmal erwähnt"):
         return True
+
+
+def _uebernimm_herkunft(pl: dict, von: dict) -> int:
+    """Zwei Einträge werden einer: Jede bekannte Herkunft des anderen kommt einzeln und ungekürzt mit."""
+    n, marke = 0, _HERKUNFT.set(_HERKUNFT.get())
+    try:
+        for e in _geschichte_von(von):
+            if e["art"] in MIT_HERKUNFT and e.get("quelle"):
+                _HERKUNFT.set({**_HERKUNFT.get(), **{k: e.get(k) or "" for k in ("quelle", "gespraech", "kennung")}})
+                n += _vermerke_herkunft(pl, f"aus „{von.get('title') or ''}“, {wort(e)} {zeit_text(e['zeit'])}" + (f": {e['anlass']}" if e["art"] == "herkunft" and e.get("anlass") else ""))
+    finally:
+        _HERKUNFT.reset(marke)
+    return n
 
 
 def _geschichte_von(pl: dict) -> list[dict]:
@@ -1552,7 +1568,7 @@ def _geschichte_von(pl: dict) -> list[dict]:
 def _zeitfelder(pl: dict) -> dict:
     """Entwicklung und Herkunft eines Eintrags für jeden Abruf."""
     g = _geschichte_von(pl)
-    return {"verlauf": _verlauf_satz(pl, g=g), "herkunft": herkunft_satz(g, zeit_text)}
+    return {"verlauf": _verlauf_satz(pl, g=g), "herkunft": herkunft_satz(g, zeit_text), "herkunft_zuletzt": herkunft([e for e in g if e["art"] in MIT_HERKUNFT][-1])}
 
 
 def _verlauf_satz(pl: dict, aenderungen: int = 3, zeichen: int = 160, g: "list[dict] | None" = None) -> str:
@@ -1754,8 +1770,12 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
             if (da[0].payload.get("full_text") == req.text and (da[0].payload.get("title") or "") == req.title.strip() and _dedup(cats + bisher)[:12] == bisher
                     and len(_scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), with_payload=False)) == int(da[0].payload.get("chunk_count") or 0)):
                 if _HERKUNFT.get().get("gespraech") or _HERKUNFT.get().get("kennung"):      # aus welchem Chat es noch einmal kam, geht trotzdem nicht verloren
-                    with _entry_write_guard():
-                        _vermerke_herkunft(da[0].payload)
+                    try:
+                        with _entry_write_guard():             # neu lesen: Vor der Sperre kann der Eintrag gelöscht worden sein
+                            if frisch := _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1):
+                                _vermerke_herkunft(frisch[0].payload)
+                    except Exception:  # noqa: BLE001 — der Text steht ja da, das Speichern ist gelungen
+                        _log(logging.WARNING, "Herkunft nicht vermerkt", doc_id=doc_id, exc_info=True)
                 checkpoint("store", "Unverändert, nichts geschrieben", ok=True, title=req.title, chars=len(req.text), source=req.source)
                 return {"ok": True, "doc_id": doc_id, "title": req.title, "category": req.category or None, "chunks": int(da[0].payload.get("chunk_count") or 0),
                         "chars": len(req.text), "source": req.source, "replaced": True, "unveraendert": True, "categories": bisher}
@@ -2076,7 +2096,7 @@ def category_item(category: str, index: int = 1, user_id: str = "frank") -> dict
             "layer": payload_layer(pts[0].payload) if pts else None,
             "trust": source_trust(pts[0].payload.get("source")) if pts else None,
             "created_at": pts[0].payload.get("created_at") if pts else None, "inhalt_am": inhalt_am(pts[0].payload) if pts else None,
-            **(_zeitfelder(pts[0].payload) if pts else {"verlauf": "", "herkunft": ""}), "text": full}
+            **(_zeitfelder(pts[0].payload) if pts else {"verlauf": "", "herkunft": "", "herkunft_zuletzt": ""}), "text": full}
 
 
 @app.get("/by-parent", dependencies=[Depends(require_auth)])
@@ -3997,6 +4017,7 @@ def zeitstrahl_ereignis(nr: int) -> dict:
 class HerkunftReq(BaseModel):
     doc_id: str = Field(..., min_length=1, max_length=80)
     satz: str = Field(default="", max_length=2000, description="Was Frank über die Herkunft gesagt hat; leer = er hat dasselbe noch einmal erzählt")
+    von: str = Field(default="", max_length=80, description="doc_id eines Eintrags, der in diesem aufgeht: Seine Herkünfte kommen mit")
 
 
 @app.post("/zeitstrahl/herkunft", dependencies=[Depends(require_auth)])
@@ -4004,10 +4025,25 @@ class HerkunftReq(BaseModel):
 def zeitstrahl_herkunft(req: HerkunftReq) -> dict:
     """Vermerkt eine weitere Herkunft (Kopfzeilen X-Quelle, X-Gespraech, X-Kennung) an einem Eintrag. Text, Kategorien und Aktualität bleiben."""
     _require_store()
-    da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=req.doc_id)), FieldCondition(key="user_id", match=MatchValue(value="frank"))]), limit=1)
-    if not da:
-        raise HTTPException(status_code=404, detail="Diesen Eintrag gibt es nicht mehr.")
-    return {"ok": True, "vermerkt": _vermerke_herkunft(da[0].payload, " ".join(req.satz.split()))}
+    def lies(doc_id: str) -> dict:
+        da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id)), FieldCondition(key="user_id", match=MatchValue(value="frank"))]), limit=1)
+        if not da:
+            raise HTTPException(status_code=404, detail="Diesen Eintrag gibt es nicht mehr.")
+        return da[0].payload
+    if req.von:
+        return {"ok": True, "vermerkt": bool(_uebernimm_herkunft(lies(req.doc_id), lies(req.von)))}
+    return {"ok": True, "vermerkt": _vermerke_herkunft(lies(req.doc_id), " ".join(req.satz.split()))}
+
+
+class HerkunftWegReq(BaseModel):
+    vorgang: str = Field(..., min_length=1, max_length=40)
+
+
+@app.post("/zeitstrahl/herkunft/weg", dependencies=[Depends(require_auth)])
+@serialized_entry_write
+def zeitstrahl_herkunft_weg(req: HerkunftWegReq) -> dict:
+    """Beim Zurücknehmen eines Zusammenlegens: die dabei übernommenen Herkünfte zählen nicht mehr."""
+    return {"ok": True, "weg": ZS.vergiss_herkunft(req.vorgang)}
 
 
 class ZeitstrahlUebernahmeReq(BaseModel):

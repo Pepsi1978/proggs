@@ -101,11 +101,11 @@ class Wiederholschutz(private val fensterMs: Long = 180_000L, private val uhr: (
     fun vergiss(bereich: String) = synchronized(this) { zuletzt.keys.removeAll { bereich(it) == bereich }; Unit }
 
     companion object {
-        /** Name und Angaben in fester Reihenfolge der Schlüssel, damit gleiche Aufrufe gleich aussehen. */
+        /** Name und Angaben in fester Reihenfolge der Schlüssel, damit gleiche Aufrufe gleich aussehen. Die frei formulierte Herkunft („herkunft_…“) zählt nicht mit. */
         fun schluessel(name: String, argumente: JSONObject): String = name + "|" + kanonisch(argumente)
 
         private fun kanonisch(wert: Any?): String = when (wert) {
-            is JSONObject -> wert.keys().asSequence().toList().sorted().joinToString(",", "{", "}") { k -> JSONObject.quote(k) + ":" + kanonisch(wert.opt(k)) }
+            is JSONObject -> wert.keys().asSequence().filter { !it.startsWith("herkunft_") }.sorted().joinToString(",", "{", "}") { k -> JSONObject.quote(k) + ":" + kanonisch(wert.opt(k)) }
             is JSONArray -> (0 until wert.length()).joinToString(",", "[", "]") { kanonisch(wert.opt(it)) }
             is String -> JSONObject.quote(wert.trim())
             null, JSONObject.NULL -> "null"

@@ -384,7 +384,7 @@ private fun speicherMeldung(gewuenscht: String, g: Cortex.Gemerkt, erzwungen: Bo
     return kategorien.let { k -> when (g.art) {
         "bekannt" -> "Der Text bleibt, das steht schon so im Langzeitgedächtnis: „${g.titel}“." +
             if (woanders && !erzwungen) " Soll es trotzdem ein eigener Eintrag „$gewuenscht“ werden: mit neu_erzwingen true noch einmal speichern." else ""
-        "herkunft" -> "Die Herkunft ist am Eintrag „${g.titel}“ im Langzeitgedächtnis vermerkt, der Text bleibt."
+        "herkunft" -> "Eintrag „${g.titel}“ im Langzeitgedächtnis, der Text bleibt."
         "ersetzt" -> "Ersetzt im Langzeitgedächtnis: „${g.titelVorher}“ ist auf dem neuen Stand$umbenannt." + if (woanders) zurueck else ""
         "ergaenzt" -> "Ergänzt im Langzeitgedächtnis, angehängt an „${g.titelVorher}“$umbenannt." + if (woanders) zurueck else ""
         else -> "Neu angelegt im Langzeitgedächtnis: „${g.titel}“ (${if (", " in g.kategorie) "Kategorien" else "Kategorie"} ${g.kategorie})." +

@@ -322,12 +322,34 @@ stand = j("/jarvis/eintrag", {"titel": "Schlaflabor Idee"})
 URTEIL.append({"urteil": "herkunft", "eintrag": "A", "text": "", "herkunft": {"quelle": "Claude-Chat", "gespraech": "Kellerausbau", "kennung": ""}})
 r = aus_chat("/jarvis/merken", {"text": "Die Idee zum Schlaflabor stammt aus dem Claude-Chat „Kellerausbau“ vom 3. Mai.", "titel": "Schlaflabor Idee"}, "ChatGPT", "Anderes Thema"); weiter()
 n = j("/jarvis/eintrag", {"titel": "Schlaflabor Idee"})
-pruef(r["art"] == "herkunft" and not r["neu"] and "Claude-Chat, Chat „Kellerausbau“ („Die Idee zum Schlaflabor" in n["herkunft"] and "Anderes Thema" not in n["herkunft"], (r, n["herkunft"]))
+pruef(r["art"] == "bekannt" and r["herkunft"] is True and not r["neu"] and "Claude-Chat, Chat „Kellerausbau“ („Die Idee zum Schlaflabor" in n["herkunft"] and "Anderes Thema" not in n["herkunft"], (r, n["herkunft"]))
 pruef((n["text"], n["inhalt_am"], n["kategorien"]) == (stand["text"], stand["inhalt_am"], stand["kategorien"]), "reine Herkunft lässt Text und Aktualität in Ruhe")
 for zahl in (1, 1):                                              # dieselbe Angabe zweimal aus demselben Chat: einmal vermerkt
     URTEIL.append({"urteil": "bekannt", "eintrag": "A"})
     aus_chat("/jarvis/merken", {"text": "Frank möchte ein Schlaflabor im Keller bauen.", "titel": "Schlaflabor Idee"}, "ChatGPT", "Neujahr")
     pruef(sum(x["gespraech"] == "Neujahr" for x in strahl("Schlaflabor Idee")["ereignisse"]) == zahl, "bekannt vermerkt den Chat genau einmal")
+URTEIL.append({"urteil": "bekannt", "eintrag": "A"})
+aus_chat("/jarvis/merken", {"text": "Frank möchte ein Schlaflabor im Keller bauen.", "titel": "Schlaflabor Idee", "kategorien": ["Persönlich", "Kellerbau"]}, "ChatGPT", "Mit Kategorie")
+pruef("Chat „Mit Kategorie“" in j("/jarvis/eintrag", {"titel": "Schlaflabor Idee"})["herkunft"], "neue Kategorie im selben Aufruf verdeckt den Chat nicht")
+aehnlich_vorher, G._aehnliche = G._aehnliche, lambda text, hoechstens=5: []
+vorher = liste(); lang = "Die Idee kam aus dem Claude-Chat über Schlaf. " + "Sehr genau erzählt. " * 20 + "Am 3. Mai."
+URTEIL.append({"urteil": "herkunft", "eintrag": "", "herkunft": {"quelle": "Claude-Chat"}})
+r = aus_chat("/jarvis/merken", {"text": lang, "titel": "Schlaflabor Idee", "kategorien": ["Falsch"]}, "ChatGPT", "Y")
+e = j("/jarvis/eintrag", {"titel": "Schlaflabor Idee"})
+pruef(r["herkunft"] is True and "Am 3. Mai." in e["herkunft"] and "Falsch" not in e["kategorien"] and liste() == vorher, "unähnlicher Satz findet den Eintrag über den Titel, ungekürzt, ohne Kategorie und ohne neuen Eintrag")
+G._aehnliche = aehnlich_vorher; echt_vermerke = G._vermerke
+def kaputt(*a, **k): raise L.httpx.HTTPStatusError("503", request=L.httpx.Request("POST", "http://x"), response=L.httpx.Response(503))
+G._vermerke = kaputt; URTEIL.append({"urteil": "herkunft", "eintrag": "A", "herkunft": {}})
+j("/jarvis/merken", {"text": "Die Idee kam aus einem ganz anderen Chat.", "titel": "Schlaflabor Idee"}, 409)
+pruef(liste() == vorher, "scheitert der Vermerk, entsteht kein eigener Eintrag"); G._vermerke = echt_vermerke
+for t, app, chat in (("Tee A", "Claude", "Tee eins"), ("Tee B", "ChatGPT", "Tee zwei")):
+    aus_chat("/jarvis/merken", {"text": f"Frank trinkt morgens gern grünen Tee, Sorte {t}.", "titel": t, "neu_erzwingen": True}, app, chat, "k-" + t); weiter()
+ids = [strahl(t)["id"] for t in ("Tee A", "Tee B")]
+G._lege_zusammen({"doc_ids": ids, "titel": "Tee A", "text": "Frank trinkt morgens gern grünen Tee, Sorte Tee A und Sorte Tee B."}, "Test")
+h = j("/jarvis/eintrag", {"titel": "Tee A"})["herkunft"]
+pruef("Chat „Tee eins“, Kennung k-Tee A" in h and "Chat „Tee zwei“, Kennung k-Tee B" in h and "Tee B" not in liste(), h); weiter()
+j("/jarvis/zurueck", {"id": next(x for x in j("/jarvis/verlauf")["verlauf"] if x["art"] == "zusammengelegt")["id"]})
+pruef("Tee zwei" not in j("/jarvis/eintrag", {"titel": "Tee A"})["herkunft"] and "Tee zwei" in j("/jarvis/eintrag", {"titel": "Tee B"})["herkunft"], "zurückgenommen: jede Herkunft wieder an ihrem Eintrag")
 b("POST", "/store", json={"text": "Ohne jede Angabe.", "title": "Nackt", "category": "Tests"})
 pruef(b("GET", "/by-title", params={"title": "Nackt"})["herkunft"].endswith("Uhr: Cortex"), "ohne Angabe trägt Cortex selbst etwas ein")
 d = strahl("Nackt")["id"]; B.ZS._db.execute("DELETE FROM ereignis WHERE doc_id = ?", (d,)); B.ZS._db.execute("DELETE FROM zuordnung WHERE doc_id = ?", (d,))

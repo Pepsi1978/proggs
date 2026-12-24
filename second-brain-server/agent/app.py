@@ -101,6 +101,7 @@ VERSION = "0.85.4 (23.12.2026, 00:25 Uhr)"  # 0.85.4: Quittung nach dem Ersetzen
 VERSION = "0.86.0 (24.12.2026, 11:15 Uhr)"  # 0.86.0: Treffer nennen dem Modell Alter und Entwicklung (Zeitstrahl der brain-api), Änderungen tragen ihre Herkunft. Alt: 0.85.4.
 VERSION = "0.86.1 (24.12.2026, 12:10 Uhr)"  # 0.86.1 (Review: Grund einer Ablehnung steht in der Antwort). Alt: 0.86.0.
 VERSION = "0.86.2 (24.12.2026, 15:18 Uhr)"  # 0.86.2: Treffer nennen dem Modell die Herkunft jeder Fassung.
+VERSION = "0.86.3 (24.12.2026, 15:30 Uhr)"  # 0.86.3 (Review): Trefferlisten nennen nur die jüngste Herkunft, der einzelne Eintrag alle.
 
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
 # ---------------------------------------------------------------------------
@@ -4635,7 +4636,7 @@ def hauptagent_answer_smalltalk(session: dict, question: str, context_prompt: st
                         json_mode=False, max_tokens=ANSWER_MAX_TOKENS, temperature=0.5, on_delta=on_delta))
 
 
-def _zeitbezug(h: dict) -> str:
+def _zeitbezug(h: dict, ganz: bool = False) -> str:
     """Wie alt ein Treffer ist und wie er sich entwickelt hat: Bei Widersprüchen gilt der neuere Inhalt."""
     def wann(iso: "str | None") -> str:
         try:
@@ -4643,7 +4644,7 @@ def _zeitbezug(h: dict) -> str:
         except ValueError:
             return "unbekannt"
     seit = h.get("inhalt_am") or h.get("created_at")
-    return f"Inhalt vom {wann(seit)}" + (f", Verlauf: {h['verlauf']}" if h.get("verlauf") and seit != h.get("created_at") else "") + (f", Herkunft: {h['herkunft']}" if h.get("herkunft") else "")
+    return f"Inhalt vom {wann(seit)}" + (f", Verlauf: {h['verlauf']}" if h.get("verlauf") and seit != h.get("created_at") else "") + (f", Herkunft: {h['herkunft' if ganz else 'herkunft_zuletzt']}" if h.get("herkunft_zuletzt") else "")      # in Trefferlisten nur die jüngste, sonst fallen hinten Treffer weg
 
 
 def _format_memory_hits_for_prompt(selected: list[dict]) -> str:
@@ -5698,7 +5699,7 @@ def build_agent_tools(user_id: str = USER_ID, session: "dict | None" = None,
         if did not in state["geladen"]:
             state["geladen"].append(did)   # fuer praezise Quellen-Chips: was der Agent WIRKLICH geoeffnet hat
         text = (h.get("text") or "").strip()
-        return json.dumps({"id": did, "titel": h.get("title"), "kategorie": h.get("category"), "zeit": _zeitbezug(h),
+        return json.dumps({"id": did, "titel": h.get("title"), "kategorie": h.get("category"), "zeit": _zeitbezug(h, ganz=True),
                            "volltext": text[:LESE_TOOL_OUT_CAP]}, ensure_ascii=False)
 
     def _kategorien(args: dict) -> str:

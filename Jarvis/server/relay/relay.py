@@ -872,7 +872,7 @@ def aufrufer(agent: str) -> str:
 def herkunft_quelle(gemeldet: str, rufer: str) -> str:
     """„Claude-Sprachmodus“ sagt mehr als „Claude“. Nennt das Modell eine andere App als die, die wirklich ruft, bleibt beides sichtbar. Gleich in Cortex.kt (Quelle.mit)."""
     g = " ".join(gemeldet.split())[:45]
-    return rufer if not g else g if rufer in ("", "Plugin") or rufer.lower() in g.lower() else f"{g} (gemeldet von {rufer})"
+    return rufer if g.lower() in rufer.lower() else g if rufer in ("", "Plugin") or rufer.lower() in g.lower() else f"{g} (gemeldet von {rufer})"
 
 
 class Tagebuch:
@@ -3444,7 +3444,7 @@ class Cortex:
             return web.json_response({"ok": False, "fehler": "Cortex ist im Relay nicht eingerichtet"}, status=503)
         methode, pfad, grenze = weg
         rumpf = await request.read() if methode == "POST" else None
-        herkunft = {n: re.sub(r"[^A-Za-z0-9%._ ~/-]", "", request.headers.get(n, ""))[:3000] for n in ("X-Quelle", "X-Gespraech", "X-Kennung") if request.headers.get(n)}      # prozentkodiert
+        herkunft = {n: re.sub(r"[^A-Za-z0-9%._ ~*/-]", "", request.headers.get(n, ""))[:3000] for n in ("X-Quelle", "X-Gespraech", "X-Kennung") if request.headers.get(n)}      # prozentkodiert
         for versuch in (1, 2):
             try:
                 async with self.sitzung.request(methode, (self.pflege if pfad.startswith("/jarvis/") else self.basis) + pfad, data=rumpf or None,
@@ -3494,10 +3494,13 @@ class Cortex:
                     return "\n".join(zeilen) + (f"\n\nHeute gilt: {d['text'][:8000]}" if titel and not d["geloescht"] else "\n\nDer Eintrag ist gelöscht." if titel else "") or "Nichts geschehen.", False
             elif name == "langzeitgedaechtnis_speichern" and len(text("text")) >= 3:
                 kategorien = [str(k).strip()[:120] for k in (a.get("kategorien") if isinstance(a.get("kategorien"), list) else [a.get("kategorie") or ""]) if str(k).strip()][:12]
+                von = herkunft_quelle(text("herkunft_quelle"), quelle)
+                # Nennt das Modell eine fremde App, gehört die Kennung dieses Gesprächs nicht zu ihr.
+                kennung = text("herkunft_kennung") or ("" if von.endswith(f"(gemeldet von {quelle})") else text("_kennung"))
                 status, d = await self._frage("merken", {"text": text("text"), "titel": titel[:180], **({"kategorien": kategorien, "kategorie": kategorien[0]} if kategorien else {}), "neu_erzwingen": bool(a.get("neu_erzwingen"))},
-                                              herkunft_quelle(text("herkunft_quelle"), quelle), text("herkunft_titel"), text("herkunft_kennung") or text("_kennung"))
+                                              von, text("herkunft_titel"), kennung)
                 if status == 200:
-                    wort = {"neu": "Neu angelegt", "ersetzt": "Ersetzt", "ergaenzt": "Ergänzt", "bekannt": "Das stand schon so da", "herkunft": "Die Herkunft ist vermerkt"}.get(d["art"], d["art"])
+                    wort = {"neu": "Neu angelegt", "ersetzt": "Ersetzt", "ergaenzt": "Ergänzt", "bekannt": "Das stand schon so da"}.get(d["art"], d["art"])
                     return f"{wort} im Langzeitgedächtnis: „{d['titel']}“ ({d['kategorie']}). " + " ".join(d.get("hinweise") or []), False
             else:
                 return None
