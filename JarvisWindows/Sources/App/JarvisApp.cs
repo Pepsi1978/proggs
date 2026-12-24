@@ -136,6 +136,7 @@ public static class JarvisApp
         Task.Run(() => AblageLader.Aufraeumen());
         AblageAbgleich.Shared.Hochfahren();
         ListenSpeicher.Shared.Hochfahren();
+        LangzeitSpeicher.Shared.Hochfahren();
         ErinnerungPlaner.Shared.Starten();
         BotschaftenAnlegen();
         SymbolAnlegen();

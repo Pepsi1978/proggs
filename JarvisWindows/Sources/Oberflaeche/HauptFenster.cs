@@ -235,6 +235,8 @@ public sealed class HauptFenster : Window
             Bereich.Biomarker => new BiomarkerAnsicht(),
             Bereich.Ablage => new AblageAnsicht(),
             Bereich.Listen => new ListenReiter(),
+            Bereich.Langzeit => new LangzeitAnsicht(),
+            Bereich.Tools => new ToolsAnsicht(),
             Bereich.Cad => new CadBildschirm(),
             Bereich.Gespraech => s.Gespraech is { } g ? new ChatAnsicht(g) : new StartAnsicht(),
             _ => new EinstellungenAnsicht(),
@@ -262,10 +264,11 @@ public sealed class HauptFenster : Window
         if (p != null) promptEbene.Children.Add(new PromptEditorVollbild(p));
     }
 
-    /// <summary>Fenster-Tastenkürzel: Strg+N und Strg+1 Start mit neuem Gespräch, Strg+L Live, Strg+D Sprechen, Strg+, Einstellungen, Strg+2 Zentrale, Strg+3 Ablage.</summary>
+    /// <summary>Fenster-Tastenkürzel: Strg+N und Strg+1 Start mit neuem Gespräch, Strg+L Live, Strg+D Sprechen, Strg+, Einstellungen, Strg+2 Zentrale, Strg+3 Ablage, Strg+4 Listen, Strg+5 Langzeitgedächtnis, Strg+6 Tools.</summary>
     private void TasteGedrueckt(object sender, KeyEventArgs e)
     {
         if (dialogEbene.Visibility == Visibility.Visible && e.Key == Key.Escape) { obersterAbbruch?.Invoke(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && AppSteuerung.Shared.PromptBearbeiten == null && (bereichPlatz.Child is LangzeitAnsicht l && l.Zurueck() || bereichPlatz.Child is ToolsAnsicht w && w.Zurueck())) { e.Handled = true; return; }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         // Im Prompt-Editor würden sie den Bereich unsichtbar darunter wechseln.
         if (AppSteuerung.Shared.PromptBearbeiten != null) return;
@@ -279,6 +282,12 @@ public sealed class HauptFenster : Window
             Key.D2 or Key.NumPad2 => () => s.Bereich = Bereich.Zentrale,
             Key.D3 or Key.NumPad3 => () => s.Bereich = Bereich.Ablage,
             Key.D4 or Key.NumPad4 => () => s.Bereich = Bereich.Listen,
+            Key.D5 or Key.NumPad5 => () => s.Bereich = Bereich.Langzeit,
+            Key.D6 or Key.NumPad6 => () => s.Bereich = Bereich.Tools,
+            // Zoom der Kategorien im Langzeitgedächtnis, wie Strg + Mausrad.
+            Key.OemPlus or Key.Add when s.Bereich == Bereich.Langzeit => () => LangzeitStand.Shared.Zoom += 0.05,
+            Key.OemMinus or Key.Subtract when s.Bereich == Bereich.Langzeit => () => LangzeitStand.Shared.Zoom -= 0.05,
+            Key.D0 or Key.NumPad0 when s.Bereich == Bereich.Langzeit => () => LangzeitStand.Shared.Zoom = 1,
             _ => null,
         };
         if (a == null) return;
@@ -346,7 +355,7 @@ public sealed class Seitenleiste : Decorator
         var bereiche = new Reaktiv(() =>
         {
             var v = V(2, startKnopf.Parent == null ? startKnopf : Abgeloest(startKnopf));
-            foreach (var b in new[] { Bereich.Zentrale, Bereich.Biomarker, Bereich.Ablage, Bereich.Listen, Bereich.Cad, Bereich.Einstellungen })
+            foreach (var b in new[] { Bereich.Zentrale, Bereich.Biomarker, Bereich.Ablage, Bereich.Listen, Bereich.Langzeit, Bereich.Tools, Bereich.Cad, Bereich.Einstellungen })
                 v.Children.Add(new LeistenEintrag(b.Symbol, b.Titel, steuerung.Bereich == b, () => steuerung.Bereich = b));
             return v;
         }, new[] { nameof(AppSteuerung.Bereich) }, steuerung);

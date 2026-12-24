@@ -463,7 +463,7 @@ public sealed class Stimme : Beobachtbar
 
     // MARK: Systemstimme
 
-    private static void WaehleBesteDeutscheStimme(SpeechSynthesizer s)
+    internal static void WaehleBesteDeutscheStimme(SpeechSynthesizer s)
     {
         var deutsch = s.GetInstalledVoices().Where(v => v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("de", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(v => v.VoiceInfo.Culture.Name == "de-DE" ? 1 : 0).FirstOrDefault();
@@ -1410,6 +1410,8 @@ public sealed class SprachSchleife : Beobachtbar
                 }
                 var letzte = g.Nachrichten.LastOrDefault(n => n.Rolle.ToString() == "Jarvis");
                 if (letzte != null && letzte.Schritte.Any(s => s.Werkzeug == "sprachsession_beenden")) break;
+                // Atemübung oder mentale Sätze am PC gestartet: Das Mikrofon bleibt zu, sonst hörte Jarvis dem eigenen Vorlesen zu (wie am Handy).
+                if (letzte != null && letzte.Schritte.Any(s => s.Werkzeug is "windows_atemuebung" or "windows_mentalitaet") && (AtemUebung.Shared.WillLaufen || MentalSpieler.Shared is { Laeuft: true, Pausiert: false })) break;
                 runde++;
             }
         }

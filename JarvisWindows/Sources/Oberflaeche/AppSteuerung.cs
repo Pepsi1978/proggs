@@ -5,7 +5,7 @@ using System.Windows.Interop;
 
 namespace JarvisWindows;
 
-public enum Bereich { Start, Zentrale, Biomarker, Ablage, Listen, Cad, Gespraech, Einstellungen }
+public enum Bereich { Start, Zentrale, Biomarker, Ablage, Listen, Langzeit, Tools, Cad, Gespraech, Einstellungen }
 
 public static class BereichInfo
 {
@@ -13,11 +13,11 @@ public static class BereichInfo
     {
         public string Titel => b switch
         {
-            Bereich.Start => "Start", Bereich.Zentrale => "Zentrale", Bereich.Biomarker => "Biomarker", Bereich.Ablage => "Ablage", Bereich.Listen => "Listen", Bereich.Cad => "Drucker-Skill", Bereich.Gespraech => "Gespräch", _ => "Einstellungen",
+            Bereich.Start => "Start", Bereich.Zentrale => "Zentrale", Bereich.Biomarker => "Biomarker", Bereich.Ablage => "Ablage", Bereich.Listen => "Listen", Bereich.Langzeit => "Langzeitgedächtnis", Bereich.Tools => "Tools", Bereich.Cad => "Drucker-Skill", Bereich.Gespraech => "Gespräch", _ => "Einstellungen",
         };
         public string Symbol => b switch
         {
-            Bereich.Start => "house.fill", Bereich.Zentrale => "sparkles", Bereich.Biomarker => "bolt.heart.fill", Bereich.Ablage => "tray.full.fill", Bereich.Listen => "checklist", Bereich.Cad => "square.stack.3d.up.fill", Bereich.Gespraech => "bubble.left.and.text.bubble.right.fill", _ => "gearshape.fill",
+            Bereich.Start => "house.fill", Bereich.Zentrale => "sparkles", Bereich.Biomarker => "bolt.heart.fill", Bereich.Ablage => "tray.full.fill", Bereich.Listen => "checklist", Bereich.Langzeit => "brain.head.profile.fill", Bereich.Tools => "square.grid.2x2.fill", Bereich.Cad => "square.stack.3d.up.fill", Bereich.Gespraech => "bubble.left.and.text.bubble.right.fill", _ => "gearshape.fill",
         };
     }
 }
@@ -33,6 +33,8 @@ public sealed class AppSteuerung : Beobachtbar
         get => _bereich;
         set
         {
+            if (value == Bereich.Langzeit && _bereich != value) LangzeitStand.Shared.Zuruecksetzen();      // jedes Öffnen beginnt nach Aktualität
+            if (value == Bereich.Tools) ToolsStand.Shared.Tool = "";      // in der Leiste geklickt: immer die Übersicht
             if (!Setze(ref _bereich, value)) return;
             Log("oberflaeche", $"Bereich geöffnet: {value.Titel}", wo: "Seitenleiste");
             Anhang = null;
