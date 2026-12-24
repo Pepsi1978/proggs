@@ -4,6 +4,7 @@ und Mac, simulierte Installation (Versionsdatei), simulierter Live-Zustand und s
 Portierungssitzungen spielt der Test selbst nach (Commit mit Trailer, Push, melden).
 
 Aufruf: python3 Werkzeuge/jarvis-verteilung/test_jarvis_verteilung.py   (Ausgabe je Schritt, Exit 0 = alles grün)
+Dauert unter Windows über 60 s: im Hintergrund starten, nie mit `timeout` (ein Abbruch mitten im fetch sieht wie ein KeyError aus).
 """
 import json
 import os
