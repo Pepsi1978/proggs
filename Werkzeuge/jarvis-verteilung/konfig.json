@@ -1,10 +1,16 @@
 {
-  "hinweis": "Regeln der Jarvis-Verteilung (jarvis_verteilung.py). basis: ältester Commit, ab dem Portierungen verbucht werden. quellen: Ordner je Ursprungsplattform. nichtPortieren: Dateimuster (fnmatch, * passt auch über /), die nie eine Portierung brauchen; besteht ein Commit nur aus solchen Dateien, wird er ohne CLI mit Grund übersprungen. rhythmusTage: Portierungssitzungen starten automatisch höchstens alle so viele Tage je Plattform und prüfen dann alle offenen Commits gesammelt; „Manuell starten“ (pruefen --manuell) startet sofort.",
+  "hinweis": "Regeln der Jarvis-Verteilung (jarvis_verteilung.py). basis: ältester Commit, ab dem Portierungen verbucht werden. quellen: Ordner je Ursprungsplattform. nichtPortieren: Dateimuster (fnmatch, * passt auch über /), die nie eine Portierung brauchen; besteht ein Commit nur aus solchen Dateien, wird er ohne CLI mit Grund übersprungen. rhythmusTage: Portierungssitzungen starten automatisch höchstens alle so viele Tage je Plattform und prüfen dann alle offenen Commits gesammelt; „Manuell starten“ (pruefen --manuell) startet sofort. trailerKorrektur: richtige Quell-Commits für Port-Commits, deren Trailer keine Kennungen enthält (Commit: Quellen, je 12 Zeichen).",
   "basis": "eea21dd4bec83624186918b1020fac4eded736b5",
   "quellen": {
     "mobil": ["Jarvis/app/"],
     "windows": ["JarvisWindows/"],
     "mac": ["JarvisMac/"]
+  },
+  "trailerKorrektur": {
+    "b5c16158dbbf": ["d399a11d943d", "cc39b69dc8c3", "259f2ceebc9d"],
+    "338b927e22a6": ["ddcf4c8b2485"],
+    "f6d2b7f1e00f": ["d399a11d943d", "cc39b69dc8c3", "259f2ceebc9d"],
+    "8bd997fc0ba7": ["ddcf4c8b2485"]
   },
   "plattformen": {
     "windows": { "name": "Windows", "ordner": "JarvisWindows/", "ziele": ["hp", "power", "strix"] },

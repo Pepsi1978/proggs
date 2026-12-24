@@ -298,6 +298,8 @@ def commits() -> list[dict]:
         for zeile in text.splitlines():
             if zeile.strip().startswith(TRAILER):
                 roh_trailer += [s.strip() for s in zeile.split(":", 1)[1].replace(";", ",").split(",") if len(s.strip()) >= 7]
+        # Falsch geschriebene Trailer (Text statt Kennungen) stehen fest in der Historie und ließen sich nie freigeben: Die richtigen Quellen stehen in der konfig.json.
+        roh_trailer = K.get("trailerKorrektur", {}).get(sha.strip()[:12], roh_trailer)
         eintrag = {"sha": sha.strip(), "zeit": zeit.strip(), "titel": titel.strip(), "portiert": [], "trailer": roh_trailer, "dateien": []}
         liste.append(eintrag)
         nach_sha[eintrag["sha"]] = eintrag
