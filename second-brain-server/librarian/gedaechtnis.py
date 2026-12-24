@@ -1014,7 +1014,7 @@ AUSDRUECKLICH = """
 Frank hat ausdrücklich verlangt, das zu merken oder zu berichtigen. "fragen" ist deshalb nicht erlaubt: Widerspricht es einem Eintrag, gilt die neue Angabe (ersetzen).
 Berichtigt er eine einzelne Stelle, änderst du nur diese Stelle, der übrige Text bleibt Wort für Wort.
 Sagt die neue Angabe NUR, woher ein Eintrag oder Gedanke stammt (aus welcher App, welchem Chat oder Gespräch, von wann), ist das weder "bekannt" noch eine Ergänzung des Textes: urteil "herkunft",
-"eintrag" = der gemeinte Eintrag, "text" leer, dazu "herkunft":{"quelle":"App oder Oberfläche, z. B. Claude-Sprachmodus","gespraech":"Titel des Chats","kennung":"Link oder Kennung"}; was nicht genannt ist, bleibt leer.
+"eintrag" = der gemeinte Eintrag, "text" leer, dazu "herkunft":{"quelle":"App oder Oberfläche, z. B. Claude-Sprachmodus","gespraech":"Titel des Chats","kennung":"nur ein Link oder eine technische Kennung, nie ein Datum"}; was nicht genannt ist, bleibt leer.
 Enthält sie auch Inhaltliches, urteilst du wie sonst nach dem Inhalt."""
 
 

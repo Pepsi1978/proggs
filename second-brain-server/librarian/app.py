@@ -84,6 +84,7 @@ VERSION = "0.22.0 (24.12.2026, 11:01 Uhr)"  # 0.22.0: Zeitbezug aus dem Zeitstra
 VERSION = "0.22.1 (24.12.2026, 12:10 Uhr)"  # 0.22.1 (Review: Zurücknehmen schützt Einträge aus Entropie Reductor, stellt auch Kategorien her und meldet belegte Titel). Alt: 0.22.0.
 VERSION = "0.23.0 (24.12.2026, 15:18 Uhr)"  # 0.23.0: Herkunft beim Merken, Ändern und Auslesen von Gesprächen; ein reiner Herkunftssatz wird vermerkt statt als „bekannt“ abgelehnt.
 VERSION = "0.23.1 (24.12.2026, 15:30 Uhr)"  # 0.23.1 (Review): Ein Herkunftssatz findet den Eintrag über den Titel und wird nie zum eigenen Eintrag; auch ausgelesene Gespräche vermerken ihren Chat bei Bekanntem.
+VERSION = "0.23.2 (24.12.2026, 15:34 Uhr)"  # 0.23.2: Ein genanntes Datum landet nicht mehr als Kennung des Chats.
 _VERSION_ALT = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")   # LLM-Durchgriff fuer Codex/GPT (agent 0.52.0)
 # Stille Notbremse gegen Endlosschleifen, wenn 'Ohne Begrenzung' aktiv ist (Almanach ai-agent §2.1:
