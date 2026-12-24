@@ -1,0 +1,13 @@
+{
+ "quelle": "bd38b5358dcb20f6433e198664b3b4a701af6d05",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde behoben, wartende rechner-sitzungen als wartend zeigen, offenen dialog schützen, frist auf dem server (1.8.1184)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "MacBook-Air-von-Frank.local",
+ "zeit": "2026-12-24T10:20:25+01:00"
+}
