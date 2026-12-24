@@ -314,6 +314,23 @@ public sealed partial class ProgrammViewModel : ObservableObject
         return false;
     }
 
+    /// <summary>
+    /// The hand-over's one re-check: waits until no other operation holds the coordination (a
+    /// refused start would lose the failure). False if it never got its turn within 30 minutes.
+    /// </summary>
+    internal async Task<bool> NachpruefenAsync()
+    {
+        var ende = DateTime.Now.AddMinutes(30);
+        while (_koordination.Belegt || IstBeschaeftigt)
+        {
+            if (DateTime.Now > ende) return false;
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+        // UI thread: nothing can take the coordination between the check above and Erwerben.
+        await PruefenAsync();
+        return StatusText != BelegtText;
+    }
+
     /// <summary>A refused or doubled start is recorded, with the program and what was refused.</summary>
     private void Abgewiesen(string art, string grund)
     {
@@ -1484,7 +1501,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
                     if (Zustand != UpdateZustand.Fehler || IstBeschaeftigt || StatusText != angezeigt) return;
                     StatusText = text;
                     angezeigt = text;
-                }, PruefenAsync), _einstellungen);
+                }, NachpruefenAsync), _einstellungen);
         }
         catch (Exception diagAusnahme)
         {

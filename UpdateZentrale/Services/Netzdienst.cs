@@ -318,11 +318,10 @@ public static class Netzdienst
     private static readonly IPAddress[] Anker =
         [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("8.8.8.8"), IPAddress.Parse("9.9.9.9")];
 
-    private static readonly string[] AnkerNamen = ["www.msftconnecttest.com", "github.com"];
-
     /// <summary>
-    /// Replaceable in tests. True as soon as one anchor accepts a TCP connection or one well-known
-    /// name resolves. NetworkInterface.GetIsNetworkAvailable() is no substitute: it is true as soon as
+    /// Replaceable in tests. True as soon as one anchor accepts a TCP connection. A name lookup is no
+    /// proof: the DNS cache or a router's forwarder answers without an uplink.
+    /// NetworkInterface.GetIsNetworkAvailable() is no substitute either: it is true as soon as
     /// any adapter is up, also on a WLAN without internet (24.12.2026: 13 cards red, all DNS failures).
     /// </summary>
     internal static Func<CancellationToken, Task<bool>> InternetPruefer { get; set; } = InternetDirektAsync;
@@ -378,13 +377,7 @@ public static class Netzdienst
             catch (Exception) { return false; }
         }
 
-        async Task<bool> Name(string host)
-        {
-            try { return (await Dns.GetHostAddressesAsync(host, rest.Token)).Length > 0; }
-            catch (Exception) { return false; }
-        }
-
-        var offen = Anker.Select(Tcp).Concat(AnkerNamen.Select(Name)).ToList();
+        var offen = Anker.Select(Tcp).ToList();
         try
         {
             while (offen.Count > 0)

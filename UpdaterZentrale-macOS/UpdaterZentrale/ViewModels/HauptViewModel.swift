@@ -55,7 +55,15 @@ final class HauptViewModel {
             self?.programme.first { $0.eintrag.id == id }.map { !$0.istBeschaeftigt && $0.zustand == .fehler }
         },
         neuPruefen: { [weak self] id in
-            await self?.programme.first { $0.eintrag.id == id }?.pruefen()
+            // Wait for the coordination (30 min at most): a refused start would lose the failure.
+            for _ in 0..<900 {
+                guard let self else { return false }
+                if !self.belegt { break }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            guard let self, !self.belegt, let karte = self.programme.first(where: { $0.eintrag.id == id }) else { return false }
+            await karte.pruefen()
+            return true
         })
 
     /// Zweite Fusszeile waehrend eines Sammellaufs: was gerade laeuft, an welcher Position, seit wann.

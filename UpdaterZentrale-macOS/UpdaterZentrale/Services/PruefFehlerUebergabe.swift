@@ -46,7 +46,8 @@ final class PruefFehlerUebergabe {
     private let karteMelden: (String, String) -> Void
     private let protokollLesen: (String) -> String?
     private let karteHatFehler: (String) -> Bool?
-    private let neuPruefen: (String) async -> Void
+    /// Checks the card of this id again once it gets its turn; false if the check never ran.
+    private let neuPruefen: (String) async -> Bool
 
     /// Programs whose failure was already checked once more while the internet answered: their next
     /// failure is real and goes to the session. Without the mark a re-check could re-queue itself forever.
@@ -69,7 +70,7 @@ final class PruefFehlerUebergabe {
     ///   - karteHatFehler: does the card of this id still show a failure (nil if the card no longer exists)?
     init(einstellungen: Einstellungen, sammelLaeuft: @escaping () -> Bool,
          karteMelden: @escaping (String, String) -> Void, protokollLesen: @escaping (String) -> String?,
-         karteHatFehler: @escaping (String) -> Bool?, neuPruefen: @escaping (String) async -> Void) {
+         karteHatFehler: @escaping (String) -> Bool?, neuPruefen: @escaping (String) async -> Bool) {
         self.einstellungen = einstellungen
         self.sammelLaeuft = sammelLaeuft
         self.karteMelden = karteMelden
@@ -145,19 +146,22 @@ final class PruefFehlerUebergabe {
             Diagnose.ereignis(.warnung, "uebergabe", "prueffehler.ohneNetz",
                               "Kein Internet – Prüffehler gehen nicht an Claude Code, Nachprüfung sobald es zurück ist.",
                               ["programme": ids])
-            guard await Internetsonde.warten(hoechstens: Self.netzfrist, taktSekunden: 30) else {
-                Diagnose.ereignis(.warnung, "uebergabe", "prueffehler.ohneNetz",
-                                  "Internet nach 2 h nicht zurück – Prüffehler verworfen.", ["programme": ids])
-                return
+            // Waits in its own task: inside `startLaeuft` it would hold back every other failure for hours.
+            Task {
+                guard await Internetsonde.warten(hoechstens: Self.netzfrist, taktSekunden: 30) else {
+                    Diagnose.ereignis(.warnung, "uebergabe", "prueffehler.ohneNetz",
+                                      "Internet nach 2 h nicht zurück – Prüffehler verworfen.", ["programme": ids])
+                    return
+                }
+                await self.nachpruefen(faelle, nanos: 5_000_000_000)
             }
-            for fall in faelle { nachgeprueft.insert(fall.eintrag.id) }
-            await nachpruefen(faelle, nanos: 5_000_000_000)
             return
         }
 
         // Every failure gets one re-check while the internet answers (timeouts, 5xx, rate limits and a
-        // DNS hiccup are gone by then); only a failure that comes back goes to the session.
-        let erstmals = faelle.filter { nachgeprueft.insert($0.eintrag.id).inserted }
+        // DNS hiccup are gone by then); only a failure that comes back goes to the session. The mark is
+        // set in `nachpruefen`, right before the check really runs.
+        let erstmals = faelle.filter { !nachgeprueft.contains($0.eintrag.id) }
         if !erstmals.isEmpty {
             Diagnose.ereignis(.info, "uebergabe", "prueffehler.nachpruefung", "Prüffehler werden einmal nachgeprüft",
                               ["programme": erstmals.map(\.eintrag.id).joined(separator: ",")])
@@ -299,12 +303,31 @@ extension PruefFehlerUebergabe {
     /// refused and the failure lost). Failures come back through `melden`.
     fileprivate func nachpruefen(_ faelle: [Fall], nanos: UInt64) async {
         do { try await Task.sleep(nanoseconds: nanos) } catch { return }
-        while sammelLaeuft() {
-            do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+        for fall in faelle {
+            // Read before every card: a batch may start while the loop runs.
+            while sammelLaeuft() {
+                do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+            }
+            let id = fall.eintrag.id
+            switch karteHatFehler(id) {
+            case .some(false):
+                continue   // fixed meanwhile: no mark
+            case .none:
+                // The card is gone (catalog reload): nothing to re-check, the case goes on as it is.
+                nachgeprueft.insert(id)
+                wiederEinreihen(fall)
+            case .some(true):
+                nachgeprueft.insert(id)
+                // Never got its turn: the failure must not get lost -- with the mark set it goes on as it is.
+                if !(await neuPruefen(id)) { wiederEinreihen(fall) }
+            }
         }
-        for fall in faelle where karteHatFehler(fall.eintrag.id) ?? false {
-            await neuPruefen(fall.eintrag.id)
-        }
+    }
+
+    private func wiederEinreihen(_ fall: Fall) {
+        warteschlange.removeAll { $0.eintrag.id == fall.eintrag.id }
+        warteschlange.append(fall)
+        weckerStellen()
     }
 }
 

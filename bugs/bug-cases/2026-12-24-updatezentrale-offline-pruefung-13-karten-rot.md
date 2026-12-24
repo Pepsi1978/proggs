@@ -1,6 +1,6 @@
 # UpdateZentrale: Internet weg, 13 Karten rot, Prüffehler trotzdem an Claude Code übergeben
 
-**Stand:** 24.12.2026 · Windows 11 · UpdateZentrale 1.3.173 · macOS UpdaterZentrale 1.0.111
+**Stand:** 24.12.2026 · Windows 11 · UpdateZentrale 1.3.175 · macOS UpdaterZentrale 1.0.113
 
 ## Symptom
 - Eine Sammelprüfung färbt auf einen Schlag 13 Karten rot (Claude/Codex/OpenCode/Bun/Firebase über
@@ -19,7 +19,7 @@ meldet `.satisfied` auch dann, wenn DNS und Routing dahinter tot sind. Die 600-m
 
 ## Vorbeugung (für die ganze Fehlerart, nicht nur DNS)
 - `Netzdienst.InternetErreichbarAsync()`: echte Sonde – TCP auf 443 zu 1.1.1.1, 8.8.8.8, 9.9.9.9 per IP
-  plus DNS von zwei bekannten Namen, parallel, 5 s, Ergebnis 5 s für alle Karten geteilt; in Tests über
+  parallel (keine Namensauflösung: DNS-Cache oder Router-Forwarder antworten auch ohne Uplink), 5 s, Ergebnis 5 s für alle Karten geteilt; in Tests über
   `Netzdienst.InternetPruefer` ersetzbar. macOS: `Internetsonde` (NWConnection zu denselben IPs).
 - Sammelprüfung (Windows) wartet bis 90 s auf das Internet, bevor sie startet.
 - Übergabe ohne Internet: nichts starten, bis 2 h aufs Netz warten, dann die Karten nachprüfen; nur was
@@ -28,7 +28,7 @@ meldet `.satisfied` auch dann, wenn DNS und Routing dahinter tot sind. Die 600-m
   Ratenlimit, DNS-Schluckauf). Erst ein zweiter Fehler geht an Claude Code. Die Marke `Nachgeprueft`
   verhindert, dass sich die Nachprüfung endlos selbst einreiht; eine fehlerfreie Prüfung löscht sie.
 - Nachprüfungen warten, bis kein Sammellauf die Karten hält (sonst würde die Prüfung abgewiesen und
-  der Fehler ginge verloren).
+  der Fehler ginge verloren). Bekommt die Nachprüfung 30 min keinen Lauf, geht der Fehler markiert weiter; die Marke wird erst direkt vor dem echten Nachprüfen gesetzt.
 
 ## Merksatz
 „Adapter verbunden“ ist nicht „Internet da“. Vor jeder Fehler-Übergabe eine echte Verbindung prüfen

@@ -16,9 +16,12 @@ public static class PruefFehlerUebergabe
 {
     /// <param name="NochAktuell">True while the card still shows exactly this failure.</param>
     /// <param name="Melden">Tells the card what happened to its failure (text, started).</param>
-    /// <param name="Erneut">Checks the card again; a new failure comes back through <see cref="Melden(Fall, Einstellungen)"/>.</param>
+    /// <param name="Erneut">
+    /// Checks the card again once it gets its turn; a new failure comes back through
+    /// <see cref="Melden(Fall, Einstellungen)"/>. False if the check never got to run.
+    /// </param>
     public sealed record Fall(ProgrammEintrag Eintrag, string Meldung, string Protokoll, DateTime Zeit,
-                              Func<bool> NochAktuell, Action<string, bool> Melden, Func<Task>? Erneut = null);
+                              Func<bool> NochAktuell, Action<string, bool> Melden, Func<Task<bool>>? Erneut = null);
 
     /// <summary>Pause before the one re-check: a dropped WLAN or a short server hiccup is over by then.</summary>
     internal static TimeSpan Nachpruefpause { get; set; } = TimeSpan.FromSeconds(30);
@@ -63,6 +66,7 @@ public static class PruefFehlerUebergabe
         {
             Diagnose.Ereignis(Schwere.Info, "uebergabe", "pruefung.gesperrt", "Sperrfrist läuft", null,
                               new Dictionary<string, object?> { ["programm"] = fall.Eintrag.Id });
+            Nachgeprueft.Remove(fall.Eintrag.Id);   // this failure was not handed over: its re-check mark is void
             return;
         }
         Offen[fall.Eintrag.Id] = fall;
@@ -117,20 +121,19 @@ public static class PruefFehlerUebergabe
                 return;
             }
             // This re-check runs with the internet back, so it is the one re-check of these cards.
-            foreach (var f in faelle) Nachgeprueft.Add(f.Eintrag.Id);
-            await NachpruefenAsync(faelle, TimeSpan.FromSeconds(5));
+            await NachpruefenAsync(faelle, TimeSpan.FromSeconds(5), einstellungen);
             return;
         }
 
         // Every failure gets one re-check while the internet answers (timeouts, 5xx, rate limits and
         // a DNS hiccup are gone by then); only a failure that comes back goes to the session.
-        var erstmals = faelle.Where(f => f.Erneut is not null && Nachgeprueft.Add(f.Eintrag.Id)).ToList();
+        var erstmals = faelle.Where(f => f.Erneut is not null && !Nachgeprueft.Contains(f.Eintrag.Id)).ToList();
         if (erstmals.Count > 0)
         {
             Diagnose.Ereignis(Schwere.Info, "uebergabe", "pruefung.nachpruefung", "Prüffehler werden einmal nachgeprüft", null,
                               new Dictionary<string, object?> { ["programme"] = string.Join(",", erstmals.Select(f => f.Eintrag.Id)) });
             faelle = faelle.Except(erstmals).ToList();
-            _ = NachpruefenAsync(erstmals, Nachpruefpause);
+            _ = NachpruefenAsync(erstmals, Nachpruefpause, einstellungen);
             if (faelle.Count == 0) return;
         }
         foreach (var f in faelle) Nachgeprueft.Remove(f.Eintrag.Id);
@@ -181,18 +184,23 @@ public static class PruefFehlerUebergabe
     /// Checks the cards again after <paramref name="pause"/>, once no batch holds them (a check during
     /// a batch would be refused and the failure lost). Failures come back through <see cref="Melden"/>.
     /// </summary>
-    private static async Task NachpruefenAsync(List<Fall> faelle, TimeSpan pause)
+    private static async Task NachpruefenAsync(List<Fall> faelle, TimeSpan pause, Einstellungen einstellungen)
     {
         try
         {
             await Task.Delay(pause);
-            while (SammelpruefungLaeuft || SammelLaeuft?.Invoke() == true)
-                await Task.Delay(TimeSpan.FromSeconds(2));
             foreach (var f in faelle)
             {
-                if (f.Erneut is null || !f.NochAktuell()) continue;
-                try { await f.Erneut(); }
+                // Read before every card: a batch may start while the loop runs.
+                while (SammelpruefungLaeuft || SammelLaeuft?.Invoke() == true)
+                    await Task.Delay(TimeSpan.FromSeconds(2));
+                if (f.Erneut is null || !f.NochAktuell()) continue;   // fixed or replaced meanwhile: no mark
+                Nachgeprueft.Add(f.Eintrag.Id);
+                var lief = false;
+                try { lief = await f.Erneut(); }
                 catch (Exception diagAusnahme) { Diagnose.Gefangen(diagAusnahme, "uebergabe", Schwere.Warnung); }
+                // Never got its turn: the failure must not get lost -- with the mark set it goes on as it is.
+                if (!lief) Melden(f, einstellungen);
             }
         }
         catch (Exception diagAusnahme)
