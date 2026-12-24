@@ -46,6 +46,17 @@ final class PruefFehlerUebergabe {
     private let karteMelden: (String, String) -> Void
     private let protokollLesen: (String) -> String?
     private let karteHatFehler: (String) -> Bool?
+    private let neuPruefen: (String) async -> Void
+
+    /// Programs whose failure was already checked once more while the internet answered: their next
+    /// failure is real and goes to the session. Without the mark a re-check could re-queue itself forever.
+    private var nachgeprueft: Set<String> = []
+
+    /// Pause before the one re-check: a dropped WLAN or a short server hiccup is over by then.
+    private static let nachpruefNanos: UInt64 = 30_000_000_000
+
+    /// How long the hand-over waits for a lost internet connection before it drops the failures.
+    private static let netzfrist: TimeInterval = 2 * 3600
 
     private var warteschlange: [Fall] = []
     private var wecker: Task<Void, Never>?
@@ -58,12 +69,13 @@ final class PruefFehlerUebergabe {
     ///   - karteHatFehler: does the card of this id still show a failure (nil if the card no longer exists)?
     init(einstellungen: Einstellungen, sammelLaeuft: @escaping () -> Bool,
          karteMelden: @escaping (String, String) -> Void, protokollLesen: @escaping (String) -> String?,
-         karteHatFehler: @escaping (String) -> Bool?) {
+         karteHatFehler: @escaping (String) -> Bool?, neuPruefen: @escaping (String) async -> Void) {
         self.einstellungen = einstellungen
         self.sammelLaeuft = sammelLaeuft
         self.karteMelden = karteMelden
         self.protokollLesen = protokollLesen
         self.karteHatFehler = karteHatFehler
+        self.neuPruefen = neuPruefen
     }
 
     /// Queues a failed check and resets the timer.
@@ -82,6 +94,7 @@ final class PruefFehlerUebergabe {
 
     /// A later check of this program ended without a failure: the queued failure is gone.
     func erledigt(_ id: String) {
+        nachgeprueft.remove(id)
         let vorher = warteschlange.count
         warteschlange.removeAll { $0.eintrag.id == id }
         guard warteschlange.count != vorher else { return }
@@ -123,12 +136,37 @@ final class PruefFehlerUebergabe {
     }
 
     private func starten(_ faelle: [Fall]) async {
+        var faelle = faelle
         let ids = faelle.map(\.eintrag.id).joined(separator: ",")
-        guard Netzwaechter.shared.verbunden else {
+        // No internet (NWPath can be .satisfied on a WLAN without it -- 24.12.2026 on Windows: 13
+        // cards red, all DNS failures): wait for it, then check those cards again; only what fails
+        // then comes back here.
+        if !(await Internetsonde.erreichbar()) {
             Diagnose.ereignis(.warnung, "uebergabe", "prueffehler.ohneNetz",
-                              "Keine Netzverbindung – Prüffehler gehen nicht an Claude Code.", ["programme": ids])
+                              "Kein Internet – Prüffehler gehen nicht an Claude Code, Nachprüfung sobald es zurück ist.",
+                              ["programme": ids])
+            guard await Internetsonde.warten(hoechstens: Self.netzfrist, taktSekunden: 30) else {
+                Diagnose.ereignis(.warnung, "uebergabe", "prueffehler.ohneNetz",
+                                  "Internet nach 2 h nicht zurück – Prüffehler verworfen.", ["programme": ids])
+                return
+            }
+            for fall in faelle { nachgeprueft.insert(fall.eintrag.id) }
+            await nachpruefen(faelle, nanos: 5_000_000_000)
             return
         }
+
+        // Every failure gets one re-check while the internet answers (timeouts, 5xx, rate limits and a
+        // DNS hiccup are gone by then); only a failure that comes back goes to the session.
+        let erstmals = faelle.filter { nachgeprueft.insert($0.eintrag.id).inserted }
+        if !erstmals.isEmpty {
+            Diagnose.ereignis(.info, "uebergabe", "prueffehler.nachpruefung", "Prüffehler werden einmal nachgeprüft",
+                              ["programme": erstmals.map(\.eintrag.id).joined(separator: ",")])
+            let erstIds = Set(erstmals.map(\.eintrag.id))
+            faelle.removeAll { erstIds.contains($0.eintrag.id) }
+            Task { await self.nachpruefen(erstmals, nanos: Self.nachpruefNanos) }
+            if faelle.isEmpty { return }
+        }
+        for fall in faelle { nachgeprueft.remove(fall.eintrag.id) }
 
         // Same queue as the update failures: launcher starts run one after another.
         while ClaudeUebergabe.automatischLaeuft {
@@ -253,6 +291,75 @@ final class PruefFehlerUebergabe {
             return "… " + String(rest[rest.index(after: umbruch)...])
         }
         return "… " + rest
+    }
+}
+
+extension PruefFehlerUebergabe {
+    /// Checks the cards again after the pause, once no batch holds them (a check during a batch would be
+    /// refused and the failure lost). Failures come back through `melden`.
+    fileprivate func nachpruefen(_ faelle: [Fall], nanos: UInt64) async {
+        do { try await Task.sleep(nanoseconds: nanos) } catch { return }
+        while sammelLaeuft() {
+            do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+        }
+        for fall in faelle where karteHatFehler(fall.eintrag.id) ?? false {
+            await neuPruefen(fall.eintrag.id)
+        }
+    }
+}
+
+/// Is the internet reachable? A TCP connect to well-known anycast resolvers by IP (independent of the
+/// DNS it judges); the first success wins, 5 s at most. `.unsatisfied` from NWPath answers no at once.
+enum Internetsonde {
+    private static let anker = ["1.1.1.1", "8.8.8.8", "9.9.9.9"]
+
+    static func erreichbar() async -> Bool {
+        Netzwaechter.shared.beobachten()
+        if !Netzwaechter.shared.verbunden { return false }
+        return await withTaskGroup(of: Bool.self) { gruppe in
+            for adresse in anker { gruppe.addTask { await verbinden(adresse) } }
+            for await erfolg in gruppe where erfolg {
+                gruppe.cancelAll()
+                return true
+            }
+            return false
+        }
+    }
+
+    /// Waits until the internet answers, probing every `taktSekunden`; false if still gone after `hoechstens`.
+    static func warten(hoechstens: TimeInterval, taktSekunden: UInt64) async -> Bool {
+        let ende = Date().addingTimeInterval(hoechstens)
+        while true {
+            if await erreichbar() { return true }
+            if Date().addingTimeInterval(TimeInterval(taktSekunden)) > ende { return false }
+            do { try await Task.sleep(nanoseconds: taktSekunden * 1_000_000_000) } catch { return false }
+        }
+    }
+
+    private static func verbinden(_ adresse: String) async -> Bool {
+        await withCheckedContinuation { (fortsetzung: CheckedContinuation<Bool, Never>) in
+            let verbindung = NWConnection(host: NWEndpoint.Host(adresse), port: 443, using: .tcp)
+            let schloss = NSLock()
+            var fertig = false
+            let queue = DispatchQueue(label: "UpdaterZentrale.internetsonde")
+            func ende(_ erfolg: Bool) {
+                schloss.lock()
+                defer { schloss.unlock() }
+                guard !fertig else { return }
+                fertig = true
+                verbindung.cancel()
+                fortsetzung.resume(returning: erfolg)
+            }
+            verbindung.stateUpdateHandler = { zustand in
+                switch zustand {
+                case .ready: ende(true)
+                case .failed, .cancelled: ende(false)
+                default: break
+                }
+            }
+            verbindung.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 5) { ende(false) }
+        }
     }
 }
 

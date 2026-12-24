@@ -53,6 +53,9 @@ final class HauptViewModel {
         protokollLesen: { [weak self] id in self?.programme.first { $0.eintrag.id == id }?.protokoll },
         karteHatFehler: { [weak self] id in
             self?.programme.first { $0.eintrag.id == id }.map { !$0.istBeschaeftigt && $0.zustand == .fehler }
+        },
+        neuPruefen: { [weak self] id in
+            await self?.programme.first { $0.eintrag.id == id }?.pruefen()
         })
 
     /// Zweite Fusszeile waehrend eines Sammellaufs: was gerade laeuft, an welcher Position, seit wann.

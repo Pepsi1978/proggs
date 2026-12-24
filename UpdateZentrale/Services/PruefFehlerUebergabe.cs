@@ -1,5 +1,4 @@
 using System.IO;
-using System.Net.NetworkInformation;
 using System.Text;
 using UpdateZentrale.Models;
 
@@ -17,8 +16,22 @@ public static class PruefFehlerUebergabe
 {
     /// <param name="NochAktuell">True while the card still shows exactly this failure.</param>
     /// <param name="Melden">Tells the card what happened to its failure (text, started).</param>
+    /// <param name="Erneut">Checks the card again; a new failure comes back through <see cref="Melden(Fall, Einstellungen)"/>.</param>
     public sealed record Fall(ProgrammEintrag Eintrag, string Meldung, string Protokoll, DateTime Zeit,
-                              Func<bool> NochAktuell, Action<string, bool> Melden);
+                              Func<bool> NochAktuell, Action<string, bool> Melden, Func<Task>? Erneut = null);
+
+    /// <summary>Pause before the one re-check: a dropped WLAN or a short server hiccup is over by then.</summary>
+    internal static TimeSpan Nachpruefpause { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long the hand-over waits for a lost internet connection before it drops the failures.</summary>
+    internal static TimeSpan Netzfrist { get; set; } = TimeSpan.FromHours(2);
+
+    /// <summary>
+    /// Programs whose failure has already been checked once more while the internet answered: their
+    /// next failure is real and goes to the session. Without this mark a re-check could re-queue
+    /// itself forever.
+    /// </summary>
+    private static readonly HashSet<string> Nachgeprueft = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Quiet time after the last new failure before the session starts.</summary>
     internal static TimeSpan Ruhezeit { get; set; } = TimeSpan.FromSeconds(20);
@@ -58,7 +71,11 @@ public static class PruefFehlerUebergabe
     }
 
     /// <summary>A later check of the same program did not fail: its queued failure is void.</summary>
-    public static void Erledigt(string programmId) => Offen.Remove(programmId);
+    public static void Erledigt(string programmId)
+    {
+        Offen.Remove(programmId);
+        Nachgeprueft.Remove(programmId);
+    }
 
     private static bool Gesperrt(string id, Einstellungen einstellungen)
         => einstellungen.Fuer(id).PruefFehlerUebergebenAm is { } zuletzt && DateTime.Now - zuletzt < ClaudeUebergabe.Sperrfrist;
@@ -86,11 +103,37 @@ public static class PruefFehlerUebergabe
         // A fresh check may have fixed it meanwhile, or another failure replaced it on the card.
         faelle = faelle.Where(f => f.NochAktuell() && !Gesperrt(f.Eintrag.Id, einstellungen)).ToList();
         if (faelle.Count == 0) return;
-        if (!NetworkInterface.GetIsNetworkAvailable())
+
+        // No internet (an adapter may well be up): no session can repair that. Wait for it to come
+        // back, then check those cards again; only what fails then comes back here.
+        if (!await Netzdienst.InternetErreichbarAsync())
         {
-            Diagnose.Ereignis(Schwere.Info, "uebergabe", "pruefung.offline", "Kein Netz – Prüffehler nicht übergeben");
+            Diagnose.Ereignis(Schwere.Info, "uebergabe", "pruefung.offline",
+                              "Kein Internet – Prüffehler nicht übergeben, Nachprüfung sobald es zurück ist", null,
+                              new Dictionary<string, object?> { ["programme"] = string.Join(",", faelle.Select(f => f.Eintrag.Id)) });
+            if (!await Netzdienst.AufInternetWartenAsync(Netzfrist, TimeSpan.FromSeconds(30)))
+            {
+                Diagnose.Ereignis(Schwere.Warnung, "uebergabe", "pruefung.offline", "Internet nach " + Netzfrist.TotalHours + " h nicht zurück – Prüffehler verworfen");
+                return;
+            }
+            // This re-check runs with the internet back, so it is the one re-check of these cards.
+            foreach (var f in faelle) Nachgeprueft.Add(f.Eintrag.Id);
+            await NachpruefenAsync(faelle, TimeSpan.FromSeconds(5));
             return;
         }
+
+        // Every failure gets one re-check while the internet answers (timeouts, 5xx, rate limits and
+        // a DNS hiccup are gone by then); only a failure that comes back goes to the session.
+        var erstmals = faelle.Where(f => f.Erneut is not null && Nachgeprueft.Add(f.Eintrag.Id)).ToList();
+        if (erstmals.Count > 0)
+        {
+            Diagnose.Ereignis(Schwere.Info, "uebergabe", "pruefung.nachpruefung", "Prüffehler werden einmal nachgeprüft", null,
+                              new Dictionary<string, object?> { ["programme"] = string.Join(",", erstmals.Select(f => f.Eintrag.Id)) });
+            faelle = faelle.Except(erstmals).ToList();
+            _ = NachpruefenAsync(erstmals, Nachpruefpause);
+            if (faelle.Count == 0) return;
+        }
+        foreach (var f in faelle) Nachgeprueft.Remove(f.Eintrag.Id);
 
         // Same gate as the update failures: launcher starts run one after the other.
         await ClaudeUebergabe.AutomatischSchleuse.WaitAsync();
@@ -131,6 +174,30 @@ public static class PruefFehlerUebergabe
                     : "Prüffehler konnte nicht an Claude Code übergeben werden: " + problem + " Meldung: " + f.Meldung, gestartet);
             }
             catch (Exception diagAusnahme) { Diagnose.Gefangen(diagAusnahme, "uebergabe", Schwere.Debug); }
+        }
+    }
+
+    /// <summary>
+    /// Checks the cards again after <paramref name="pause"/>, once no batch holds them (a check during
+    /// a batch would be refused and the failure lost). Failures come back through <see cref="Melden"/>.
+    /// </summary>
+    private static async Task NachpruefenAsync(List<Fall> faelle, TimeSpan pause)
+    {
+        try
+        {
+            await Task.Delay(pause);
+            while (SammelpruefungLaeuft || SammelLaeuft?.Invoke() == true)
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            foreach (var f in faelle)
+            {
+                if (f.Erneut is null || !f.NochAktuell()) continue;
+                try { await f.Erneut(); }
+                catch (Exception diagAusnahme) { Diagnose.Gefangen(diagAusnahme, "uebergabe", Schwere.Warnung); }
+            }
+        }
+        catch (Exception diagAusnahme)
+        {
+            Diagnose.Gefangen(diagAusnahme, "uebergabe", Schwere.Warnung);
         }
     }
 

@@ -1484,7 +1484,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
                     if (Zustand != UpdateZustand.Fehler || IstBeschaeftigt || StatusText != angezeigt) return;
                     StatusText = text;
                     angezeigt = text;
-                }), _einstellungen);
+                }, PruefenAsync), _einstellungen);
         }
         catch (Exception diagAusnahme)
         {

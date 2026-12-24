@@ -312,6 +312,96 @@ public static class Netzdienst
     }
 
     /// <summary>
+    /// Anchors of the internet probe: well-known anycast resolvers, reached by IP so the probe does
+    /// not depend on the DNS it judges. Port 443 is open on all of them.
+    /// </summary>
+    private static readonly IPAddress[] Anker =
+        [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("8.8.8.8"), IPAddress.Parse("9.9.9.9")];
+
+    private static readonly string[] AnkerNamen = ["www.msftconnecttest.com", "github.com"];
+
+    /// <summary>
+    /// Replaceable in tests. True as soon as one anchor accepts a TCP connection or one well-known
+    /// name resolves. NetworkInterface.GetIsNetworkAvailable() is no substitute: it is true as soon as
+    /// any adapter is up, also on a WLAN without internet (24.12.2026: 13 cards red, all DNS failures).
+    /// </summary>
+    internal static Func<CancellationToken, Task<bool>> InternetPruefer { get; set; } = InternetDirektAsync;
+
+    private static readonly object SondeSchloss = new();
+    private static (DateTime Zeit, Task<bool> Ergebnis)? _letzteSonde;
+
+    /// <summary>One shared probe result for a few seconds: many cards ask at the same moment.</summary>
+    public static Task<bool> InternetErreichbarAsync()
+    {
+        lock (SondeSchloss)
+        {
+            if (_letzteSonde is { } s && DateTime.UtcNow - s.Zeit < TimeSpan.FromSeconds(5)) return s.Ergebnis;
+            var neu = Sicher(InternetPruefer(CancellationToken.None));
+            _letzteSonde = (DateTime.UtcNow, neu);
+            return neu;
+        }
+
+        static async Task<bool> Sicher(Task<bool> sonde)
+        {
+            try { return await sonde; }
+            catch (Exception) { return false; }
+        }
+    }
+
+    /// <summary>
+    /// Waits until the internet answers, probing every <paramref name="takt"/>; false if it is still
+    /// gone after <paramref name="hoechstens"/>.
+    /// </summary>
+    public static async Task<bool> AufInternetWartenAsync(TimeSpan hoechstens, TimeSpan takt, CancellationToken abbruch = default)
+    {
+        var ende = DateTime.UtcNow + hoechstens;
+        while (true)
+        {
+            if (await InternetErreichbarAsync()) return true;
+            if (DateTime.UtcNow + takt > ende) return false;
+            await Task.Delay(takt, abbruch);
+        }
+    }
+
+    private static async Task<bool> InternetDirektAsync(CancellationToken abbruch)
+    {
+        using var rest = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
+        rest.CancelAfter(TimeSpan.FromSeconds(5));
+
+        async Task<bool> Tcp(IPAddress adresse)
+        {
+            try
+            {
+                using var socket = await SocketVerbindenAsync(adresse, 443, rest.Token);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        async Task<bool> Name(string host)
+        {
+            try { return (await Dns.GetHostAddressesAsync(host, rest.Token)).Length > 0; }
+            catch (Exception) { return false; }
+        }
+
+        var offen = Anker.Select(Tcp).Concat(AnkerNamen.Select(Name)).ToList();
+        try
+        {
+            while (offen.Count > 0)
+            {
+                var fertig = await Task.WhenAny(offen);
+                offen.Remove(fertig);
+                if (fertig.Result) return true;
+            }
+            return false;
+        }
+        finally
+        {
+            rest.Cancel();
+        }
+    }
+
+    /// <summary>
     /// One repeat for a GET that failed on the transport: a single dropped connection must not
     /// turn a card red. An HTTP status is an answer and is returned as it is.
     /// </summary>

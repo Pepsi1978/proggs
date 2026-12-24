@@ -39,6 +39,8 @@ internal static class TestUmgebung
         Directory.CreateDirectory(LogOrdner);
         Protokollierung.Ordner = LogOrdner;
         PruefFehlerUebergabe.Aktiv = false;
+        // The batch check must not wait for a real internet probe in the test run.
+        Netzdienst.InternetPruefer = _ => Task.FromResult(true);
 
         // The folder lives only as long as the test run: removed when the test host ends.
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>

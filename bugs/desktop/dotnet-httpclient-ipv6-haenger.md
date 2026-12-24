@@ -54,3 +54,8 @@ Systemänderung mit Nebenwirkungen. Das Programm muss mit einem halben IPv6 umge
   `Providers/WingetAktualisierer.cs`, `Services/Kommandozeile.cs` (v1.3.17)
 - Protokoll des Vorfalls: `%LOCALAPPDATA%\UpdateZentrale\logs\updates-2026-10-08.log`, 12:50–12:55
 - Fremdprozess (Go, `agy update`): Download bricht über IPv6 ab, Zentrale lädt per `curl -4` aus dem Manifest nach — `bugs/bug-cases/2026-11-06-updatezentrale-agy-download-ipv6-abbruch.md`.
+
+## Verwandt: Internet ganz weg, Adapter verbunden (24.12.2026)
+GetIsNetworkAvailable() bzw. NWPath `.satisfied` sagen nichts über das Internet. Siehe
+`bug-cases/2026-12-24-updatezentrale-offline-pruefung-13-karten-rot.md`: echte Sonde (TCP 443 per IP),
+vor der Fehler-Übergabe aufs Netz warten und jeden Prüffehler einmal nachprüfen.

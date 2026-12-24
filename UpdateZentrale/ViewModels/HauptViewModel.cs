@@ -552,6 +552,14 @@ public sealed partial class HauptViewModel : ObservableObject
         PruefFehlerUebergabe.SammelpruefungLaeuft = true;
         try
         {
+            // Without internet every card would turn red with a DNS error (24.12.2026: 13 at once).
+            // Give a waking or reconnecting WLAN a moment; after that check anyway -- the hand-over
+            // waits for the internet itself and re-checks before anything goes to a session.
+            if (!await Netzdienst.InternetErreichbarAsync())
+            {
+                Diagnose.Ereignis(Schwere.Info, "netz", "netz.offline", "Kein Internet – Sammelprüfung wartet bis 90 s darauf.");
+                await Netzdienst.AufInternetWartenAsync(TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(10));
+            }
             await AllePruefenKernAsync(besitz);
         }
         finally
