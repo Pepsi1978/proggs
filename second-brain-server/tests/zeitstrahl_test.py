@@ -222,6 +222,9 @@ b("POST", "/store", json={"text": "Ein Baumhaus bauen. Mit Rutsche.", "title": "
 s = strahl("Großes Baumhaus · EntropieReductor:ideas · 42")
 pruef([x["art"] for x in s["ereignisse"]] == ["angelegt", "ergaenzt"] and s["angelegt"] == erst and not any("Baumhaus" in x["title"] for x in b("GET", "/trash")["items"]), s)
 
+r = BRAIN.put("/entry", headers={**V, "User-Agent": "okhttp/5.1"}, json={"doc_id": strahl("Auto")["id"], "text": strahl("Auto")["text"] + " Das Auto steht in der Garage."})
+pruef(r.status_code == 200 and strahl("Auto")["ereignisse"][-1]["quelle"] == "Cortex-App", "Quelle ohne Kopfzeile")
+
 # 13 Papierkorb leeren nimmt die Texte auch aus dem Zeitstrahl, Lebendes bleibt unberührt
 b("DELETE", "/trash/all")
 pruef(not B.ZS._db.execute("SELECT 1 FROM ereignis WHERE text LIKE '%Elektroauto%'").fetchone() and strahl("Auto")["ereignisse"][0]["text"], "endgültig weg")

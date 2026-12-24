@@ -1456,6 +1456,9 @@ async def _herkunft_merken(request: Request, call_next):
     k = request.headers
     if any(n in k for n in ("x-quelle", "x-anlass", "x-vorgang")):
         _HERKUNFT.set({n: unquote(k.get(f"x-{n}", "")) for n in ("quelle", "anlass", "vorgang")})
+    elif k.get("user-agent", "").startswith("okhttp"):
+        # Zwei Apps rufen direkt vom Handy: Entropie Reductor legt an und löscht über den Titel, alles andere ist die Cortex-App.
+        _HERKUNFT.set({"quelle": "Entropie Reductor" if request.url.path in ("/store", "/by-title") else "Cortex-App"})
     return await call_next(request)
 
 
@@ -3091,7 +3094,7 @@ def update_entry(req: UpdateReq) -> dict:
                     # Bis 1.42 überschrieb ein Umbenennen den fremden Eintrag dieses Titels spurlos.
                     raise HTTPException(status_code=409, detail=f"Den Titel „{title}“ gibt es schon")
                 expected_ids = {p.id for p in points}
-                with _aufzeichnen(alt, neu, req.user_id, art=art, source=source):
+                with _aufzeichnen(alt, neu, req.user_id, art=art):
                     try:
                         _upsert_batched(points, wait=True)
                         # Verifikation OHNE N full_text-Kopien im RAM: text_len je Chunk + Chunk 0 wortwoertlich.
