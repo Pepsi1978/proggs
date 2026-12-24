@@ -40,6 +40,7 @@ VERSION = "1.6.0 (24.12.2026, 11:01 Uhr)"  # 1.6.0: Zeitstrahl. Alle Treffer nen
 VERSION = "1.7.0 (24.12.2026, 15:18 Uhr)"  # 1.7.0: remember und edit_memory nehmen die Herkunft an (quelle, chat_titel, chat_kennung), alle Treffer zeigen sie.
 VERSION = "1.7.1 (24.12.2026, 15:30 Uhr)"  # 1.7.1 (Review): Quelle begrenzt, eigene App nicht als fremd.
 VERSION = "1.8.0 (24.12.2026, 19:44 Uhr)"  # 1.8.0: get_by_title findet Einträge auch ohne den „Stand …“ im Titel und unter einem früheren Titel.
+VERSION = "1.8.1 (24.12.2026, 19:51 Uhr)"  # 1.8.1 (Review): get_by_title sagt, wenn der Eintrag anders heißt als angefragt.
 
 # ---------------------------------------------------------------------------
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
@@ -281,7 +282,7 @@ def recall(query: str, limit: int = 5, category: str = "", date: str = "",
 
 @mcp.tool()
 def get_by_title(title: str) -> str:
-    """Hole einen Eintrag EXAKT per Titel — liefert das GANZE Dokument 1:1 (unveraendert) zurueck."""
+    """Hole einen Eintrag per Titel — liefert das GANZE Dokument 1:1 (unveraendert) zurueck. Der Titel in der Antwort ist der gueltige; ihn beim Aendern oder Speichern verwenden."""
     t0 = time.monotonic()
     try:
         data = _get("/by-title", {"title": title, "user_id": USER_ID, "gemeint": True})
@@ -300,7 +301,8 @@ def get_by_title(title: str) -> str:
     text = data.get("text", "")
     _log(logging.INFO, "get_by_title ok", title=shown, found=True, chars=len(text),
          ms=int((time.monotonic() - t0) * 1000))
-    return f"{shown}{cat}\n({_zeiten(data)})\n\n{text}"
+    anders = "" if shown.strip().lower() == title.strip().lower() else "(Der Eintrag heißt so, nicht wie angefragt. Zum Ändern oder Speichern diesen Titel nehmen.)\n"
+    return f"{shown}{cat}\n{anders}({_zeiten(data)})\n\n{text}"
 
 
 @mcp.tool()

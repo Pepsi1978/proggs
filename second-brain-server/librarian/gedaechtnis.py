@@ -727,10 +727,13 @@ _stelle_sperre = threading.Lock()
 WIEDERHOLT_S = 600                    # so lange gilt derselbe Auftrag auf demselben Stand als Wiederholung
 
 
-def _per_titel(titel: str) -> dict:
-    """Der Eintrag zu diesem Titel, auch ohne dessen „Stand …“ oder unter einem früheren Titel, wenn das eindeutig ist."""
+def _per_titel(titel: str, aendern: bool = False) -> dict:
+    """Der Eintrag zu diesem Titel, auch ohne dessen „Stand …“ oder unter einem früheren Titel, wenn das eindeutig ist. [aendern]: nur mit abweichendem Stand;
+    einem Eintrag, der heute anders heißt, hat Frank unter diesem Titel nicht zugestimmt."""
     d = _brain("GET", "/by-title", params={"title": titel.strip(), "user_id": L.USER_ID, "gemeint": True})
     e = _eintrag(d["doc_id"]) if d.get("found") and d.get("doc_id") else None
+    if e and aendern and not d.get("nur_stand", True):
+        raise HTTPException(status_code=404, detail=f"Es gibt keinen Eintrag mit dem Titel „{titel.strip()}“ mehr, er heißt jetzt „{e['titel']}“. Nichts geändert; ist er gemeint, diesen Titel nehmen.")
     if e is None:
         nah = ", ".join(f"„{t}“" for t in d.get("aehnlich") or [])
         raise HTTPException(status_code=404, detail=f"Es gibt keinen Eintrag mit dem Titel „{titel.strip()}“. " + (f"Infrage kommen: {nah}. Den gemeinten Titel genau übernehmen." if nah else "Erst suchen und den Titel genau übernehmen."))
@@ -768,7 +771,7 @@ def aendere_stelle(titel: str, alt: str, neu: str, nur_pruefen: bool = False) ->
     if alt == neu:
         raise HTTPException(status_code=422, detail="Alte und neue Fassung sind gleich.")
     with _stelle_sperre:
-        e = _per_titel(titel)
+        e = _per_titel(titel, aendern=True)
         aus = {"ok": True, "titel": e["titel"], "kategorie": ", ".join(e["kategorien"])}
         # Kam nur die Antwort nicht an, darf ein zweiter Versuch nicht noch einmal ersetzen („Lilly“ → „Lilly, die Katze“).
         with _sperre:
@@ -1520,14 +1523,14 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
 
 # ------------------------------------------------------------------ Einträge ansehen, bearbeiten und einordnen (Reiter „Einträge“ in Jarvis, Sprache, MCP)
 
-def _finde(doc_id: str, titel: str) -> dict:
+def _finde(doc_id: str, titel: str, aendern: bool = False) -> dict:
     if doc_id:
         if (e := _eintrag(doc_id)) is None:
             raise HTTPException(status_code=404, detail="Diesen Eintrag gibt es so nicht mehr. Bitte die Liste neu laden.")
         return e
     if not titel.strip():
         raise HTTPException(status_code=422, detail="Welcher Eintrag? Der Titel fehlt.")
-    return _per_titel(titel)
+    return _per_titel(titel, aendern)
 
 
 def _als_antwort(e: dict) -> dict:
@@ -1581,7 +1584,7 @@ def bearbeite(doc_id: str, stand: str, titel: str, text: str) -> dict:
 def ordne_ein(req: "EinordnenReq") -> dict:
     """Kategorien hinzufügen, wegnehmen oder ganz neu setzen und auf Wunsch umbenennen. Der Eintrag bleibt genau einer, sein Text unverändert."""
     with _stelle_sperre:
-        e = _finde(req.id, req.titel)
+        e = _finde(req.id, req.titel, aendern=True)
         neu_titel = _pruefe_titel(e, req.neuer_titel)
         hinweise: list[str] = []
         for versuch in range(3):
@@ -1706,7 +1709,8 @@ def _loeschplan(req: "LoeschenReq") -> dict:
             if d.get("found") and d.get("doc_id") and _titel_gleich(d.get("title") or "", roh):
                 e = {"id": d["doc_id"], "titel": d["title"], "kategorien": [k for k in (d.get("categories") or [d.get("category")]) if k]}
             else:
-                nicht.append(f"Einen Eintrag mit dem genauen Titel „{roh}“ gibt es nicht." + (f" Ähnlich heißt „{d['title']}“." if d.get("found") and d.get("title") else ""))
+                nicht.append(f"Einen Eintrag mit dem genauen Titel „{roh}“ gibt es nicht." + (f" Ähnlich heißt „{d['title']}“." if d.get("found") and d.get("title") else
+                                                                                                          f" Ähnlich heißen: {', '.join(f'„{t}“' for t in d['aehnlich'])}." if d.get("aehnlich") else ""))
                 continue
         nimm(e)
     for roh in dict.fromkeys(k.strip() for k in req.alle_aus if k.strip()):

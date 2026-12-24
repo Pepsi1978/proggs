@@ -86,6 +86,7 @@ VERSION = "0.23.0 (24.12.2026, 15:18 Uhr)"  # 0.23.0: Herkunft beim Merken, Änd
 VERSION = "0.23.1 (24.12.2026, 15:30 Uhr)"  # 0.23.1 (Review): Ein Herkunftssatz findet den Eintrag über den Titel und wird nie zum eigenen Eintrag; auch ausgelesene Gespräche vermerken ihren Chat bei Bekanntem.
 VERSION = "0.23.2 (24.12.2026, 15:34 Uhr)"  # 0.23.2: Ein genanntes Datum landet nicht mehr als Kennung des Chats.
 VERSION = "0.24.0 (24.12.2026, 19:44 Uhr)"  # 0.24.0: Lesen und gezieltes Ändern finden den Eintrag auch ohne den „Stand …“ im Titel; kommen mehrere infrage, nennt die Absage sie.
+VERSION = "0.24.1 (24.12.2026, 19:51 Uhr)"  # 0.24.1 (Review): Ändern und Einordnen treffen nie einen Eintrag, der heute anders heißt; die Absage nennt ihn.
 _VERSION_ALT = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")   # LLM-Durchgriff fuer Codex/GPT (agent 0.52.0)
 # Stille Notbremse gegen Endlosschleifen, wenn 'Ohne Begrenzung' aktiv ist (Almanach ai-agent §2.1:

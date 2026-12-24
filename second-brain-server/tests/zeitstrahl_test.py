@@ -379,9 +379,24 @@ pruef(lies(LIVE)["titel"] == NEU and lies(kurz)["titel"] == NEU, "nach dem Umben
 r = j("/jarvis/aendern", {"titel": LIVE, "alt": "ergänzt", "neu": "erweitert"}); pruef(r["titel"] == NEU and lies(NEU)["text"].endswith("erweitert."), "gezieltes Ändern trifft ihn auch")
 b("POST", "/store", json={"text": "Zweiter Stand.", "title": kurz + " (Stand Mai 2026)", "category": "Wünsche"})
 r = JARVIS.post("/jarvis/eintrag", headers=J, json={"titel": kurz}); pruef(r.status_code == 404 and NEU in r.json()["detail"] and "Mai 2026" in r.json()["detail"], r.text)
-for t in ("Evidenzstandard 2026", "Bericht, Stand der Technik", "Stand 2026"):
-    pruef(B._STAND_SUFFIX.sub("", t) == t, t)
-for t in ("Desktop-PC, Stand 2026-12-23", "Desktop-PC – Stand Dezember 2026", "Desktop-PC (Stand: 3.1.2026)", "Desktop-PC · Stand 24. Dezember 2026, 9:05 Uhr"):
-    pruef(B._STAND_SUFFIX.sub("", t) == "Desktop-PC", t)
+for t in ("Konto-Stand 24.12.2026", "Ist-Stand 2026", "Evidenzstandard 2026", "Bericht, Stand der Technik", "Stand 2026"):
+    pruef(B._ohne_stand(t) == t.lower(), t)
+for t in ("Desktop-PC, Stand 2026-12-23", "Desktop-PC – Stand Dezember 2026", "Desktop-PC (Stand: 3.1.2026)", "Desktop-PC · Stand 24. Dezember 2026, 9:05 Uhr", "Desktop-PC - Stand Dez. 2026", "Desktop-PC, Stand 12/2026",
+          "Desktop-PC, Stand 24.12.2026 - 13:17:05 Uhr"):
+    pruef(B._ohne_stand(t) == "desktop-pc", t)
+# Befunde aus dem Review: nie still zwischen mehreren wählen, nie einen anders heißenden Eintrag ändern
+def neu(t): return b("POST", "/store", json={"text": f"Text zu {t}.", "title": t, "category": "Tests"})
+def tauf(alt, n): e = lies(alt); j("/jarvis/bearbeiten", {"id": e["id"], "stand": e["geaendert"], "titel": n, "text": e["text"]})
+def nein(t, *nennt): r = JARVIS.post("/jarvis/eintrag", headers=J, json={"titel": t}); pruef(r.status_code == 404 and all(n in r.json()["detail"] for n in nennt), (t, r.text))
+neu("Rad"); tauf("Rad", "Altes Rad verkauft"); neu("Rad, Stand Mai 2026"); neu("Rad, Stand Juni 2026"); nein("Rad", "Altes Rad verkauft", "Mai", "Juni")
+neu("Boot"); tauf("Boot", "Schlauchboot"); neu("Boot, Stand Mai 2026"); nein("Boot", "Schlauchboot", "Boot, Stand Mai 2026")
+neu("Zelt"); tauf("Zelt", "Zelt von Papa"); pruef(lies("Zelt")["titel"] == "Zelt von Papa", "früherer Titel führt beim Lesen hin")
+for weg, d in (("/jarvis/einordnen", {"titel": "Zelt", "neuer_titel": "Zeltplatz"}), ("/jarvis/aendern", {"titel": "Zelt", "alt": "Text", "neu": "Wort"})):
+    r = JARVIS.post(weg, headers=J, json=d); pruef(r.status_code == 404 and "Zelt von Papa" in r.json()["detail"] and lies("Zelt von Papa")["text"] == "Text zu Zelt.", r.text)
+neu("Zelt"); b("DELETE", "/by-title", params={"title": "Zelt"}); nein("Zelt", "Zelt von Papa")
+neu("Konto-Stand 24.12.2026"); nein("Konto", "Erst suchen")
+neu("Dach, Stand Mai 2026"); pruef(j("/jarvis/einordnen", {"titel": "Dach", "hinzu": ["Haus"]})["titel"] == "Dach, Stand Mai 2026", "ohne Stand darf eingeordnet werden")
+neu("Dach, Stand Juni 2026"); r = JARVIS.post("/jarvis/loeschen", headers=J, json={"titel": ["Dach"], "nur_pruefen": True}); pruef(r.status_code == 404 and "Mai" in r.text and "Juni" in r.text, r.text)
+r = BRAIN.post("/kontext/zeitstrahl", headers=J, json={"titel": "Dach"}); pruef(r.status_code == 404 and "Mai" in r.text and "Juni" in r.text, r.text)
 print(f"zeitstrahl_test: {OK} Prüfungen bestanden", flush=True)
 os._exit(0)

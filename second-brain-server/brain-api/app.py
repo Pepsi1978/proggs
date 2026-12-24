@@ -548,6 +548,7 @@ VERSION = "1.43.1 (24.12.2026, 12:10 Uhr)"  # 1.43.1 (Review: Zeitstrahl überst
 VERSION = "1.44.0 (24.12.2026, 15:18 Uhr)"  # 1.44.0: Herkunft. Jede Fassung trägt App oder Oberfläche, Zeit, Chat-Titel und Kennung (X-Quelle, X-Gespraech, X-Kennung); /kontext, /search, /by-title, /by-id liefern „herkunft“, NEU /zeitstrahl/herkunft.
 VERSION = "1.44.1 (24.12.2026, 15:30 Uhr)"  # 1.44.1 (Review): Zusammenlegen übernimmt jede Herkunft einzeln, Zurücknehmen löst sie wieder, volle Platte legt den Zeitstrahl nicht beiseite, geleerter Papierkorb vergisst auch Chat und Herkunftssatz.
 VERSION = "1.45.0 (24.12.2026, 19:44 Uhr)"  # 1.45.0: Lesen findet Einträge auch ohne den „Stand …“ im Titel und unter einem früheren Titel (/by-title mit gemeint, /kontext/zeitstrahl).
+VERSION = "1.45.1 (24.12.2026, 19:51 Uhr)"  # 1.45.1 (Review): Aufgelöst wird nur bei genau einem Kandidaten, ein später gelöschter Namensvetter verhindert es, „Konto-Stand“ ist kein Zeitstempel, die Antwort nennt nur_stand.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -843,30 +844,38 @@ def resolve_title(user_id: str, title: str) -> "tuple[str, str] | None":
 
 
 # Titel tragen oft ihren Stand („…, Stand 24.12.2026, 13:17 Uhr“); er wechselt mit jedem Nachtrag, und Modelle lassen ihn beim zweiten Zugriff weg.
-_MONAT = r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)"
-_STAND_SUFFIX = re.compile(r"\s*[,;:·|(–—-]\s*Stand:?\s+(?:vom\s+)?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{2,4})?|(?:\d{1,2}\.\s?)?" + _MONAT + r"(?:\s+\d{4})?|\d{4})"
-                           r"(?:,?\s+(?:um\s+)?\d{1,2}[:.]\d{2}(?:\s*Uhr)?)?\s*\)?\s*$", re.IGNORECASE)
+# Ein Bindestrich trennt nur nach einem Leerzeichen: „Konto-Stand 2026“ ist ein Wort, kein Zeitstempel.
+_MONAT = r"(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zä]*\.?"
+_STAND_SUFFIX = re.compile(r"(?:\s*[,;:·|(–—]|\s+-)\s*Stand:?\s+(?:vom\s+)?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{2,4})?|\d{1,2}/\d{4}|(?:\d{1,2}\.\s?)?" + _MONAT + r"(?:\s+\d{4})?|\d{4})"
+                           r"(?:\s*[,–—-]?\s+(?:um\s+)?\d{1,2}[:.]\d{2}(?::\d{2})?(?:\s*Uhr)?)?\s*\)?\s*$", re.IGNORECASE)
+
+
+def _ohne_stand(title: str) -> str:
+    """Vergleichsnormalform ohne den Stand: Gleich heißt, die Titel nennen denselben Eintrag, höchstens mit anderem Stand."""
+    return _STAND_SUFFIX.sub("", _norm_cmp(title))
 
 
 def finde_gemeinten(user_id: str, title: str) -> "tuple[tuple[str, str] | None, list[str]]":
     """Für Titel, die es genau so nicht (mehr) gibt: der eine Eintrag, der gemeint ist, als (Titel, doc_id), sonst None und die Titel, die infrage kommen.
-    Zuerst der Titel ohne oder mit gekürztem Stand, dann ein früherer Titel desselben Eintrags. Ein anderer Stand allein genügt nie."""
+    Infrage kommt, wer ohne oder mit gekürztem Stand so heißt oder früher so hieß; aufgelöst wird nur, wenn das zusammen genau einer ist.
+    Ein anderer Stand, den der Eintrag nie trug, genügt nie."""
     gesucht = _norm_cmp(title)
     if not gesucht:
         return None, []
-    ohne = _STAND_SUFFIX.sub("", gesucht)
+    ohne = _ohne_stand(title)
     da = {p.payload.get("doc_id"): (p.payload.get("title") or "").strip() for p in _scroll(Filter(must=[
         FieldCondition(key="user_id", match=MatchValue(value=user_id)), FieldCondition(key="chunk_index", match=MatchValue(value=0))]), with_payload=["doc_id", "title"])}
-    nah = {d: t for d, t in da.items() if t and (n := _norm_cmp(t)).startswith(gesucht) and _STAND_SUFFIX.sub("", n) == ohne}
-    if len(nah) != 1:
-        frueher = {d: da[d] for d, t in ZS.titel_je_eintrag() if da.get(d) and _norm_cmp(t) == gesucht}
-        nah = frueher if len(frueher) == 1 else {**nah, **frueher}
-    if len(nah) == 1:
-        d, t = next(iter(nah.items()))
+    nah = {d: t for d, t in da.items() if t and _norm_cmp(t).startswith(gesucht) and _ohne_stand(t) == ohne}
+    frueher = {d: da[d] for d, t in ZS.titel_je_eintrag() if d not in nah and da.get(d) and _norm_cmp(t) == gesucht}
+    alle = {**nah, **frueher}
+    if len(alle) == 1:
+        d, t = next(iter(alle.items()))
         klammer = _stripped_bracket(title)                       # wie in resolve_title: „Plan [2026]“ ist nicht „Plan“
-        if klammer is None or _stripped_bracket(t) == klammer or _entry_has_category(d, klammer):
+        # Hieß nach ihm noch ein anderer, inzwischen gelöschter Eintrag so, ist eher der gemeint: dann nur vorschlagen.
+        spaeter = ZS.lauf_von(make_doc_id(user_id, title)) if d in frueher else ""
+        if (klammer is None or _stripped_bracket(t) == klammer or _entry_has_category(d, klammer)) and (not spaeter or spaeter == ZS.lauf_von(d)):
             return (t, d), []
-    return None, sorted(nah.values())[:5]
+    return None, sorted(alle.values())[:5]
 
 
 def category_parent(category: str | None) -> str:
@@ -1945,7 +1954,8 @@ def _sort_recent(items) -> list[dict]:
 @app.get("/by-title", dependencies=[Depends(require_auth)])
 def by_title(title: str, user_id: str = "frank", gemeint: bool = False) -> dict:
     """Exakter Abruf per Titel -> liefert das GANZE Dokument 1:1. [gemeint]: auch ohne den Stand im Titel und unter einem früheren Titel, wenn das eindeutig ist
-    (finde_gemeinten). Nur zum Lesen: Wer damit prüft, ob ein Titel frei ist, lässt es weg."""
+    (finde_gemeinten). Wer prüft, ob ein Titel frei ist, lässt es weg. „nur_stand“ in der Antwort: Der Eintrag heißt bis auf den Stand wie angefragt; nur dann darf
+    darüber auch geändert werden."""
     _require_store()
     doc_id = make_doc_id(user_id, title)
     real_title = title
@@ -1964,10 +1974,12 @@ def by_title(title: str, user_id: str = "frank", gemeint: bool = False) -> dict:
             checkpoint("by_title", "Toleranter Fallback hat verschmutzten Titel aufgeloest", ok=True,
                        angefragt=title, aufgeloest=real_title)
     aehnlich: list[str] = []
+    nur_stand = True
     if not points and gemeint:
         treffer, aehnlich = finde_gemeinten(user_id, title)
         if treffer:
             real_title, doc_id = treffer
+            nur_stand = _ohne_stand(real_title) == _ohne_stand(title)
             points = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1)
             checkpoint("by_title", "Titel ohne Stand oder früherer Titel aufgelöst", ok=True, angefragt=title, aufgeloest=real_title)
     if not points:
@@ -1976,7 +1988,7 @@ def by_title(title: str, user_id: str = "frank", gemeint: bool = False) -> dict:
     full = points[0].payload.get("full_text", "")
     checkpoint("by_title", "Abruf per Titel gibt das GANZE Dokument 1:1 zurueck", ok=bool(full),
                title=real_title, chars=len(full))
-    return {"ok": True, "found": True, "title": real_title, "doc_id": doc_id,
+    return {"ok": True, "found": True, "title": real_title, "doc_id": doc_id, "nur_stand": nur_stand,
             "category": points[0].payload.get("category") or None,
             "categories": cats_from_payload(points[0].payload),
             "source": points[0].payload.get("source") or None,
@@ -4008,8 +4020,12 @@ def kontext_zeitstrahl(req: KontextZeitstrahlReq) -> dict:
             raise HTTPException(status_code=422, detail="Welcher Eintrag? Der Titel fehlt.")
         gefunden = resolve_title("frank", req.titel.strip())
         doc_id = gefunden[1] if gefunden else make_doc_id("frank", req.titel)
-        if not gefunden and not ZS.verlauf(doc_id) and (treffer := finde_gemeinten("frank", req.titel)[0]):
-            doc_id = treffer[1]
+        if not gefunden and not ZS.verlauf(doc_id):
+            treffer, nah = finde_gemeinten("frank", req.titel)
+            if treffer:
+                doc_id = treffer[1]
+            elif nah:
+                raise HTTPException(status_code=404, detail=f"Zu „{req.titel}“ gibt es keinen Eintrag. Infrage kommen: {', '.join(f'„{t}“' for t in nah)}.")
     da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id)), FieldCondition(key="user_id", match=MatchValue(value="frank"))]), limit=1)
     ereignisse = ZS.verlauf(doc_id, req.voll)
     if not da and not ereignisse:
