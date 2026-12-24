@@ -1326,27 +1326,17 @@ def registriere(transkript: str) -> bool:
         return True
 
 
-def merke_freie_frage() -> None:
-    """Freie Rückfrage am Zugende einer lokalen Sitzung, nur im Zustand am Rechner: Das CLI-Aufräumen (jarvis_cli_aufraeumen.py)
-    schließt die Sitzung nicht, solange Frank sie nicht beantwortet hat (prompt)."""
-    try:
-        with Sperre():
-            z = lies_zustand()
-            z["frei_offen"] = [NUR_RECHNER + uuid.uuid4().hex[:12]]
-            schreib_zustand(z)
-    except SperreBelegt as fehler:
-        schreib(f"merke_freie_frage: {fehler}")
-
-
 def prompt(eingabe: dict) -> None:
     """UserPromptSubmit (lokal, async): Was Frank am Rechner eingibt, steht auch in Jarvis."""
     text = lesbar(str(eingabe.get("prompt") or ""))
-    if not text or text.startswith(WARTER_PRAEFIXE):
+    if not text or text.startswith(WARTER_PRAEFIXE) or text.startswith("<task-notification"):
+        # Meldung eines Hintergrundlaufs: keine Eingabe von Frank.
         # Vom Frage-Warter getippt: Das meldet er selbst, und es ist keine Antwort auf andere offene Rückfragen.
         return
     with Sperre():
         z = lies_zustand()
         z.pop("frei_offen", None)   # Franks Eingabe beantwortet die freie Rückfrage
+        offene_am_pc(z)             # und nach Esc am Dialog (dann kommt kein Stop) ist auch der zu
         erster = not z.get("auftrag_gemeldet")
         z["auftrag_gemeldet"] = True
         schreib_zustand(z)
@@ -1828,7 +1818,7 @@ def post(eingabe: dict) -> None:
         if werkzeug == "AskUserQuestion":
             erledigt = [(v["frage_id"], "beantwortet_am_pc", antwort_text(aus)) for _, v in offene_am_pc(z, str(eingabe.get("tool_use_id") or ""))]
         else:
-            erledigt = [(v["frage_id"], v.get("ausgang") or "erledigt", v.get("text", "")) for _, v in offene_am_pc(z)]
+            erledigt = [(v["frage_id"], v.get("ausgang") or "erledigt", v.get("text", "")) for _, v in offene_am_pc(z, nur_rechner=False)]
         # Im Hintergrund gestartete Installationen, deren Ergebnis inzwischen in ihrer Ausgabedatei steht: sofort melden.
         nachgereicht = hintergrund_ergebnisse(z)
         z["offen"] += nachgereicht
@@ -1884,12 +1874,14 @@ def merke_frage(tool_use_id: str, frage_id: str, status: str, ausgang: str = "",
         return False
 
 
-def offene_am_pc(z: dict, tool_use_id: str | None = None) -> list[tuple[str, dict]]:
+def offene_am_pc(z: dict, tool_use_id: str | None = None, nur_rechner: bool = True) -> list[tuple[str, dict]]:
     """Fragen, die am Rechner offen sind; mit [tool_use_id] nur diese (auch eine, die noch in Jarvis wartete). Nimmt sie aus
-    dem Zustand (einmal melden). Ohne [tool_use_id] nie eine, auf die der Frage-Hook oder der Frage-Warter gerade noch wartet."""
+    dem Zustand (einmal melden). Ohne [tool_use_id] nie eine, auf die der Frage-Hook oder der Frage-Warter gerade noch wartet.
+    [nur_rechner] False lässt lokale Rückfragen stehen: Ihr Dialog ist noch offen, während ein Hintergrundagent weiterarbeitet."""
     fragen = z.get("fragen") or {}
     erlaubt = ("am_pc", "jarvis", "warter") if tool_use_id else ("am_pc",)
-    treffer = [(k, v) for k, v in fragen.items() if v.get("status") in erlaubt and (tool_use_id is None or k == tool_use_id)]
+    treffer = [(k, v) for k, v in fragen.items() if v.get("status") in erlaubt and (tool_use_id is None or k == tool_use_id)
+               and (nur_rechner or not str(v.get("frage_id", "")).startswith(NUR_RECHNER))]
     for k, _ in treffer:
         fragen.pop(k, None)
     return treffer
@@ -1967,7 +1959,8 @@ def frage_ziel() -> dict:
     "bereich", "pid"} (macOS/Linux in tmux), sonst {}. Ohne Ziel (Server, OpenCode, Terminal.app ohne tmux: „do script“ kann
     kein einzelnes ESC senden) wartet der Hook selbst."""
     # Nur die Terminal-CLI liest Tastenereignisse (nicht IDE, Desktop-App, SDK).
-    if FREMDE_CLI or os.environ.get("JARVIS_SERVER") or os.environ.get("CLAUDE_CODE_ENTRYPOINT", "cli") != "cli":
+    # Server: Jarvis-Aufträge warten im Hook; eine dort von Hand gestartete Sitzung läuft in tmux und bekommt so ihre Frist.
+    if FREMDE_CLI or (os.environ.get("JARVIS_SERVER") and not LOKAL) or os.environ.get("CLAUDE_CODE_ENTRYPOINT", "cli") != "cli":
         return {}
     pid = claude_pid()
     if not pid:
@@ -2219,7 +2212,10 @@ def frage_warter(pfad: str) -> int:
         # Der Dialog steht weiter: In Jarvis als „am Rechner beantworten“ zeigen, nie als beantwortet.
         merke_frage(schluessel, frage_id, "am_pc")
         frage_status(frage_id, "am_pc", grund="tippen_fehlgeschlagen")
-        melde_still("laeuft", "⚠️ Die Antwort ließ sich nicht in die Sitzung tippen: Die Rückfrage wartet am Rechner.")
+        if nur_rechner:
+            melde_still_leer("⏸️ Wartet am PC weiter auf eine Eingabe.")
+        else:
+            melde_still("laeuft", "⚠️ Die Antwort ließ sich nicht in die Sitzung tippen: Die Rückfrage wartet am Rechner.")
         return 0
     # Der Dialog ist jetzt zu: Die Eingabe muss ankommen, sonst stünde die Sitzung. Darum ein zweiter Versuch.
     ok = False
@@ -2235,10 +2231,13 @@ def frage_warter(pfad: str) -> int:
     merke_frage(schluessel, frage_id, "beantwortet")
     if not ok:
         frage_status(frage_id, "erledigt", antwort=text, grund="tippen_fehlgeschlagen")
+        warnung = ("⚠️ Der Rückfrage-Dialog ist geschlossen, aber die Antwort kam nicht in der Sitzung an: Sie wartet am Rechner "
+                   "auf eine Eingabe. " + text[:300])
         # Bei einer Rückfrage nur am Rechner still, eine Störung käme als Benachrichtigung aufs Handy.
-        (melde_still if nur_rechner else melde)("laeuft" if nur_rechner else "stoerung",
-                                                "⚠️ Der Rückfrage-Dialog ist geschlossen, aber die Antwort kam nicht in der Sitzung "
-                                                "an: Sie wartet am Rechner auf eine Eingabe. " + text[:300])
+        if nur_rechner:
+            melde_still_leer(warnung)
+        else:
+            melde("stoerung", warnung)
         return 0
     if antwort:
         frage_status(frage_id, "beantwortet", antwort=text)
@@ -2294,6 +2293,9 @@ def frage(eingabe: dict) -> None:
     # Mit Frist (Sekunden seit 1970): Jarvis zeigt, wie lange die Frage dort noch beantwortbar ist.
     daten = {"frage_id": frage_id, "fragen": fragen, "bis": int(time.time() + FRAGE_WARTEN_S), "tool_use_id": tool_use_id}
     # Franks Vorgabe vom 24.12.2026 (ersetzt 24.10.2026): Eine am Rechner gestartete Sitzung fragt nur dort, nie am Handy.
+    # Jarvis erfährt nur still, dass sie nicht arbeitet, ohne die Frage.
+    if LOKAL:
+        melde_still_leer("⏸️ Wartet am PC auf eine Eingabe.")
     if not LOKAL and not melde_sicher("frage", "❓ " + kurz, daten):
         # Ohne Jarvis wartete der Dialog am Rechner ohne Ende, und die Sitzung stünde (Franks Vorgabe vom 23.10.2026: nie).
         schreib("Rückfrage nicht an Jarvis zugestellt: Sitzung entscheidet selbst")
@@ -2381,12 +2383,17 @@ def frage(eingabe: dict) -> None:
 def stop(eingabe: dict) -> None:
     # Ohne das Zitat eines Nachtrags, genau wie neue_texte: sonst ginge der Rest einmal als 💬 und einmal im 🏁-Bericht an Jarvis.
     letzte = ohne_zitat(lesbar(str(eingabe.get("last_assistant_message") or "")))
+    ende = letzte.rstrip().rstrip("*_ )\"“”").strip()
+    optionen, auswahl = optionen_im_text(letzte)
     raus = []
     erledigt = []
     sperr = []
     try:
         with Sperre():
             z = lies_zustand()
+            if LOKAL:
+                # Nur am Rechner vermerkt: Das CLI-Aufräumen schließt die Sitzung nicht, solange ihre freie Frage offen ist.
+                z["frei_offen"] = [NUR_RECHNER + "frei"] if ende.endswith("?") or auswahl else []
             # Stop kommt nur nach einem gelungenen Zug (sonst StopFailure): Beweis, dass die Anmeldung wieder gilt.
             sperr = pruefe_transkript(eingabe, z)
             if nach_fehler_begonnen(z):
@@ -2419,12 +2426,8 @@ def stop(eingabe: dict) -> None:
         return
     # Eine echte Rückfrage steht am Ende der Nachricht (Fragezeichen oder eine wörtlich aufgezählte Auswahl A/B/C … bzw.
     # 1/2/3 nach einer Frage, etwa Frage 1 des Research-Skills ohne AskUserQuestion); nur dann wartet der Hook (nie zweimal).
-    ende = letzte.rstrip().rstrip("*_ )\"“”").strip()
-    optionen, auswahl = optionen_im_text(letzte)
     # Am Rechner gestartet: Die Frage steht dort im Terminal und geht nie als Rückfrage an Jarvis (Franks Vorgabe vom 24.12.2026);
-    # sie steht nur am Ende des stillen Berichts unten.
-    if LOKAL and (ende.endswith("?") or auswahl):
-        merke_freie_frage()
+    # sie steht nur am Ende des stillen Berichts unten (und als frei_offen im Zustand, siehe oben).
     if (ende.endswith("?") or auswahl) and not eingabe.get("stop_hook_active") and not LOKAL:
         frage_id = uuid.uuid4().hex[:12]
         daten = {"frage_id": frage_id, "frei": True, "bis": int(time.time() + FRAGE_WARTEN_S),
@@ -2482,6 +2485,8 @@ def puls(eingabe: dict) -> None:
     """
     werkzeug = str(eingabe.get("tool_name", ""))
     ein = eingabe.get("tool_input") or {}
+    if LOKAL and werkzeug == "AskUserQuestion":
+        return   # frage meldet Zwischentexte und Leerlauf selbst; ein Puls danach zeigte die Sitzung wieder als arbeitend
     with Sperre():
         z = lies_zustand()
         sperr = pruefe_transkript(eingabe, z)

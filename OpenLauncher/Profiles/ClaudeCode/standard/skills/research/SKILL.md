@@ -62,7 +62,7 @@ NUR, was Engine C bedeutet (Tabelle in Schritt 3).
 Zuerst `echo $JARVIS_SERVER` prüfen. Steht dort `1`, läuft die Sitzung auf Franks Hostinger-Server. Dort liegen bewusst keine Firecrawl-, Tavily- oder OpenRouter-Schlüssel, und Frank hat entschieden (31.10.2026): nur der eingebaute Weg.
 
 - **Frage 1 entfällt.** Engine A und B gibt es hier nicht, `mm-research.py`, `or-research.py` und `research-swarm.py` nicht starten.
-- **Claude Code:** immer Engine C, also der Sonnet-5.5-Schwarm wie in Schritt 3 beschrieben (Agent-Tool mit `model:"sonnet"`, bis zu 7 parallel). Sonst wie an den Rechnern; Rückfragen mit `AskUserQuestion` kommen auf Franks Handy.
+- **Claude Code:** immer Engine C, also der Sonnet-5.5-Schwarm wie in Schritt 3 beschrieben (Agent-Tool mit `model:"sonnet"`, bis zu 7 parallel). Sonst wie an den Rechnern; Rückfragen mit `AskUserQuestion` kommen bei Jarvis-Aufträgen auf Franks Handy, bei von Hand gestarteten Sitzungen nur in deren Konsole.
 - **Alle anderen (Codex CLI, OpenCode, Kimi Code, Antigravity):** Sonnet gibt es dort nicht. Recherchiere mit der Websuche, die das Modell oder CLI selbst anbietet; Codex startet hier mit `--search`. Teile die Unterthemen auf mehrere Unteragenten auf, wenn das CLI sie anbietet, sonst arbeite sie nacheinander ab. Hat die Sitzung gar keine Websuche, melde das, statt zu raten. Kann das CLI nicht zurückfragen (Codex, Kimi, Antigravity): Entscheide selbst und nenne das im Bericht.
 - **Unverändert:** Ablauf, Frage 2 (Schritt 6, wo das CLI fragen kann), Persistenz in `best-practices/` und `bugs/` (Schritt 8) und die Hook-Registrierung (Schritt 9).
 

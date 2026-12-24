@@ -81,6 +81,8 @@ def lies_mit(basis: Path, eintrag: dict) -> None:
     marke = h.ORDNER / f"lokal-{h.AUFTRAG}.hook"
     if marke.exists() and time.time() - marke.stat().st_mtime < HOOK_FRISCH_S:
         return
+    if marke.exists() and h.frage_offen():
+        return   # Sitzung mit Hooks, die am offenen Rückfrage-Dialog steht: Dort läuft kein Hook, der die Marke frisch hielte
     pfad = transkript(basis, sitzung)
     if not h.ZUSTAND.exists() and von_jarvis(pfad):
         # Von Jarvis gestartet, bevor deren Hooks die Marke setzten: nie als lokale Sitzung zeigen (sonst doppelt).
