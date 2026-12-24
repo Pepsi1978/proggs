@@ -119,6 +119,9 @@ class GedaechtnisFaehigkeit(private val context: Context) : Faehigkeit {
         if (will("gemerkt")) {
             val treffer = merkKontext(context).lines().filter { it.startsWith("[") && passt(it) }.take(n)
             if (treffer.isNotEmpty()) bloecke += "GEMERKT (Regeln, Ziele, Wissen über Frank):\n" + treffer.joinToString("\n") { "- $it" }
+            val frueher = runCatching { File(context.filesDir, Merkdatei.VERLAUF).readLines() }.getOrDefault(emptyList()).asReversed().asSequence()
+                .mapNotNull { Merkdatei.verlaufsTreffer(it) }.filter { (zeit, text) -> imZeitraum(tag(zeit)) && passt(text) }.take(n).toList()
+            if (frueher.isNotEmpty()) bloecke += "FRÜHERE FASSUNGEN VON GEMERKTEM (ersetzt, gelten nicht mehr):\n" + frueher.joinToString("\n") { (zeit, text) -> "- ${zeit(zeit)}: $text" }
         }
         if (will("ideen")) {
             val lesen = alle.flatMap { it.werkzeuge }.firstOrNull { it.name == "ideen_lesen" }

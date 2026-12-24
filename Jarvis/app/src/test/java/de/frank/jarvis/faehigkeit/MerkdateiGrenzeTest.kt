@@ -31,5 +31,26 @@ class MerkdateiGrenzeTest {
         assertTrue(Regeln.istVoll(eintraege(grenze, bis = "24.12.2026"), heute))
     }
 
+    @Test fun verlaufHaeltDieGanzeAlteFassungFest() {
+        val alt = Regel(7, "Nie nachts anrufen", "01.12.2026", "Gespräch", geltung = "nur Papa", bis = "31.12.2026", anlass = "Telefonat")
+        val j = Merkdatei.verlaufsEintrag("regeln.json", alt, alt.copy(text = "Nie nach 22 Uhr anrufen"), "jarvis_merken", 5L)
+        assertEquals("regeln", j.getString("datei"))
+        assertEquals("Nie nachts anrufen", j.getString("alt"))
+        assertEquals("jarvis_merken", j.getString("quelle"))
+        assertEquals(listOf("01.12.2026", "Gespräch", "nur Papa", "31.12.2026", "Telefonat"), listOf("stand", "quelle", "geltung", "bis", "anlass").map { j.getString("alt_$it") })
+        val (zeit, text) = Merkdatei.verlaufsTreffer(j.toString())!!
+        assertEquals(5L, zeit)
+        assertEquals("regeln [7] früher: „Nie nachts anrufen“ (galt nur: nur Papa; bis: 31.12.2026) → danach: „Nie nach 22 Uhr anrufen“", text)
+        assertEquals(null, Merkdatei.verlaufsTreffer("kaputt"))
+        // Zeilen der Lernläufe ohne die neuen Felder bleiben lesbar.
+        assertEquals("ziele [3] früher: „Alt“ → entfernt oder zusammengelegt", Merkdatei.verlaufsTreffer("""{"zeit":1,"datei":"ziele","id":3,"alt":"Alt","neu":"","quelle":"Lernlauf"}""")?.second)
+    }
+
+    @Test fun auchNurGeaenderteGeltungZaehltAlsAenderung() {
+        val alt = Regel(7, "Nie nachts anrufen", "01.12.2026", geltung = "nur Papa")
+        assertTrue(Merkdatei.inhaltGeaendert(alt, alt.copy(geltung = "")))
+        assertFalse(Merkdatei.inhaltGeaendert(alt, alt.copy(stand = "24.12.2026")))
+    }
+
     @Test fun symbioseBleibtUnveraendert() = assertEquals(30, Symbiose.hoechstens)
 }

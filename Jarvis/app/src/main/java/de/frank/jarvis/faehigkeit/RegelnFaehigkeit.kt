@@ -229,6 +229,16 @@ open class Merkdatei(
         return true
     }
 
+    /**
+     * Hält eine ersetzte oder zusammengelegte Fassung ([neu] null = weggefallen) in `merk_verlauf.jsonl` fest. Nur aus den gesperrten
+     * Schreibwegen nach dem gelungenen Schreiben und ohne Abbruchpunkt, damit genau die wirklich ersetzte Fassung dort steht.
+     */
+    private fun inVerlauf(context: Context, alt: Regel, neu: Regel?, schreiber: String) {
+        if (neu != null && !inhaltGeaendert(alt, neu)) return
+        de.frank.jarvis.gedaechtnis.Gespraechsgedaechtnis.haengeAn(File(context.applicationContext.filesDir, VERLAUF), verlaufsEintrag(dateiname, alt, neu, schreiber).toString())
+            .onFailure { Logbuch.gedaechtnis("Merkverlauf nicht geschrieben", "$dateiname [${alt.id}]: ${it.message}") }
+    }
+
     private fun heute(): String = LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
 
     /** Leerraum glätten; nur über der harten Grenze an der letzten Satzgrenze kürzen (und das festhalten). */
@@ -246,10 +256,11 @@ open class Merkdatei(
      * [quelle] = Lernlauf, der ihn anlegt („Gespräch“, „Tagebuch“); leer = Frank selbst. Ersetzt ein Lernlauf einen Eintrag
      * von Frank, bleibt er Franks Eintrag; ersetzt Frank einen gelernten, gilt er als von Frank bestätigt.
      * [geltung], [bis] und [anlass]: null = beim Ersetzen die bisherigen behalten (bei neuen leer), sonst setzen.
+     * [verlauf] = wer ersetzt: Dann kommt die ersetzte Fassung in den Verlauf ([inVerlauf]); null = der Aufrufer führt ihn selbst.
      * null = diese id gibt es nicht, die Datei ist voll oder defekt (siehe [defekt]).
      */
     @Synchronized
-    fun speichere(context: Context, text: String, id: Int? = null, quelle: String = "", geltung: String? = null, bis: String? = null, anlass: String? = null): Regel? {
+    fun speichere(context: Context, text: String, id: Int? = null, quelle: String = "", geltung: String? = null, bis: String? = null, anlass: String? = null, verlauf: String? = null): Regel? {
         val vorher = lies(context)
         if (vorher.defekt != null) return null
         val bisher = vorher.eintraege
@@ -264,7 +275,9 @@ open class Merkdatei(
             Regel(vorher.naechsteId, sauber, heute(), quelle, geltung?.trim().orEmpty(), bis?.trim().orEmpty(), anlass?.trim().orEmpty())
         }
         val neu = if (nummer != null) bisher.map { if (it.id == nummer) eintrag else it } else bisher + eintrag
-        return if (schreibe(context, vorher, neu)) eintrag else null
+        if (!schreibe(context, vorher, neu)) return null
+        if (verlauf != null && nummer != null) bisher.firstOrNull { it.id == nummer }?.let { inVerlauf(context, it, eintrag, verlauf) }
+        return eintrag
     }
 
     /**
@@ -343,7 +356,10 @@ open class Merkdatei(
             val t = texte[r.id] ?: return@map r
             r.copy(text = saeubere(t), stand = heute(), quelle = if (r.id in vonFrank) "" else r.quelle)
         }
-        return if (schreibe(context, vorher, neu)) null else "Die Datei ließ sich nicht schreiben."
+        if (!schreibe(context, vorher, neu)) return "Die Datei ließ sich nicht schreiben."
+        val danach = neu.associateBy { it.id }
+        vorher.eintraege.filter { it.id in texte || it.id in weg }.forEach { inVerlauf(context, it, danach[it.id], "jarvis_gemerktes_verdichten") }
+        return null
     }
 
     /** Stellt einen früheren Stand wieder her (Rückgängig in der App). Der id-Zähler sinkt dabei nie. */
@@ -379,6 +395,30 @@ open class Merkdatei(
     }
 
     companion object {
+        /** Verlauf ersetzter Fassungen unter filesDir (nur Anhängen); `gedaechtnis_suchen` findet sie unter „gemerkt“. */
+        internal const val VERLAUF = "merk_verlauf.jsonl"
+
+        /** true = mehr als nur der Tag der letzten Änderung ist anders (auch Geltung, Frist, Anlass oder Herkunft). */
+        internal fun inhaltGeaendert(alt: Regel, neu: Regel): Boolean = alt.copy(stand = "") != neu.copy(stand = "")
+
+        /** Eine Verlaufszeile mit allen Angaben der alten Fassung; `quelle` = wer ersetzt hat, `alt_quelle` = Herkunft des alten Eintrags. */
+        internal fun verlaufsEintrag(dateiname: String, alt: Regel, neu: Regel?, schreiber: String, zeit: Long = System.currentTimeMillis()): JSONObject =
+            JSONObject().put("zeit", zeit).put("datei", dateiname.removeSuffix(".json")).put("id", alt.id).put("alt", alt.text).put("neu", neu?.text.orEmpty())
+                .put("quelle", schreiber).put("alt_stand", alt.stand).apply {
+                    if (alt.quelle.isNotEmpty()) put("alt_quelle", alt.quelle)
+                    if (alt.geltung.isNotEmpty()) put("alt_geltung", alt.geltung)
+                    if (alt.bis.isNotEmpty()) put("alt_bis", alt.bis)
+                    if (alt.anlass.isNotEmpty()) put("alt_anlass", alt.anlass)
+                }
+
+        /** Eine Verlaufszeile als Suchtreffer; null = unlesbar. */
+        internal fun verlaufsTreffer(zeile: String): Pair<Long, String>? = runCatching {
+            val j = JSONObject(zeile)
+            val zusatz = listOf("alt_geltung" to "galt nur", "alt_bis" to "bis").mapNotNull { (feld, wort) -> j.optString(feld).takeIf { it.isNotEmpty() }?.let { "$wort: $it" } }
+            j.getLong("zeit") to "${j.getString("datei")} [${j.getInt("id")}] früher: „${j.getString("alt")}“" + (if (zusatz.isEmpty()) "" else zusatz.joinToString("; ", " (", ")")) +
+                (j.optString("neu").takeIf { it.isNotEmpty() }?.let { " → danach: „$it“" } ?: " → entfernt oder zusammengelegt")
+        }.getOrNull()
+
         /** Höchstlänge über das Werkzeug; längere Texte meldet jarvis_merken zurück, statt sie still zu kürzen. */
         const val LAENGSTENS = 600
 
@@ -821,13 +861,13 @@ class RegelnFaehigkeit(private val context: Context) : Faehigkeit {
                         "Ist es wirklich etwas anderes, rufe es noch einmal mit neu_erzwingen true auf.", fehler = true,
                 )
             }
-            val alt = nummer?.let { n -> art.datei.alle(context).firstOrNull { it.id == n } }
             val eintrag = art.datei.speichere(
                 context, inhalt, nummer,
                 // Leer = unverändert; „allgemein“ und „unbefristet“ heben Geltung und Frist ausdrücklich auf.
                 geltung = a.optString("geltung").trim().takeIf { a.gesetzt("geltung") }?.let { if (it.equals(GELTUNG_AUFHEBEN, true)) "" else it },
                 bis = a.optString("bis").trim().takeIf { a.gesetzt("bis") }?.let { if (it.equals(BIS_AUFHEBEN, true)) "" else Merkdatei.tag(it)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) },
                 anlass = a.optString("anlass").takeIf { a.gesetzt("anlass") },
+                verlauf = "jarvis_merken",
             )
                 ?: return@Werkzeug Ergebnis(
                     art.datei.defekt(context)?.let { "Nicht gemerkt. $it Sag Frank das." } ?: when {
@@ -838,14 +878,9 @@ class RegelnFaehigkeit(private val context: Context) : Faehigkeit {
                     },
                     fehler = true,
                 )
-            // Die ersetzte Fassung bleibt im Verlauf nachlesbar, wie bei den Lernläufen: Ein irrtümliches Ersetzen verliert Franks Text nicht.
-            if (alt != null && alt.text != eintrag.text) withContext(Dispatchers.IO) {
-                de.frank.jarvis.gedaechtnis.Gespraechsgedaechtnis.haengeAn(File(context.applicationContext.filesDir, "merk_verlauf.jsonl"), JSONObject().put("zeit", System.currentTimeMillis())
-                    .put("datei", art.datei.name.removeSuffix(".json")).put("id", alt.id).put("alt", alt.text).put("neu", eintrag.text).put("quelle", "jarvis_merken").toString())
-            }
             Ergebnis("${art.wort} ${if (nummer != null) "geändert" else "gemerkt"}: [${eintrag.id}] ${eintrag.text}${eintrag.zusatz()}\n" +
                 "BESTÄTIGE ES FRANK JETZT: ${art.bestaetigung} So kann er sofort berichtigen. Berichtigt er, rufe jarvis_merken mit art ${art.kennung}, id ${eintrag.id} und dem vollständigen neuen Text auf.\n" +
-                "Alle Einträge dieser Art jetzt:\n" + art.datei.listeRoh(art.datei.alle(context)) + "\nSagt ein älterer Eintrag dasselbe oder widerspricht er dem neuen, lösche ihn mit jarvis_vergessen.")
+                "Alle gültigen Einträge dieser Art jetzt:\n" + art.datei.listeRoh(art.datei.alle(context).filter { !it.abgelaufen() }) + "\nSagt ein älterer Eintrag dasselbe oder widerspricht er dem neuen, lösche ihn mit jarvis_vergessen.")
         },
         Werkzeug(
             name = "jarvis_vergessen",
@@ -969,10 +1004,11 @@ class RegelnFaehigkeit(private val context: Context) : Faehigkeit {
             beschreibung = "Jarvis: liest alles, was Jarvis sich über Frank gemerkt hat: seine Regeln, seine Ziele, die Notizen über ihn und seine Programmierregeln, jeweils mit id. " +
                 "Die Programmierregeln stehen nicht im Plugin-Kontext: Lies sie hier, bevor du einen Programmierauftrag formulierst, und richte den Auftrag danach aus, ohne ihren Text mitzuschicken. " +
                 "Nutze es für „Welche Regeln hast du dir gemerkt?“, „Welche Ziele habe ich?“, „Was weißt du über mich?“ und bevor du etwas änderst oder löschst, wenn du die ids nicht vor dir hast.",
-            schema = schema(),
+            schema = schema("art" to text("Nur diese Art (Vorgabe: alle): " + arten.joinToString(", ") + ".", arten)),
             nurLesen = true,
-        ) { _ ->
-            Ergebnis(Merkart.entries.joinToString("\n\n") { art ->
+        ) { a ->
+            val nur = if (a.gesetzt("art")) Merkart.von(a.optString("art")) ?: return@Werkzeug Ergebnis("Diese Art gibt es nicht. Möglich: " + arten.joinToString(", ") + ".", fehler = true) else null
+            Ergebnis((nur?.let { listOf(it) } ?: Merkart.entries).joinToString("\n\n") { art ->
                 art.datei.alle(context).takeIf { it.isNotEmpty() }?.let { "${art.wort} (art ${art.kennung}):\n" + art.datei.liste(it) } ?: "${art.wort} (art ${art.kennung}): noch nichts gemerkt."
             })
         },

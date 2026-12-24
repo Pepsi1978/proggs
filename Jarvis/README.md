@@ -226,7 +226,8 @@ ohne Löschfrist). Lokal, deshalb schnell.
 - Höchstzahl je Merkdatei (nur Sicherung gegen Wildwuchs, gültige Einträge): 150, Infos und Entscheidungen 300. Vorfall
   24.12.2026: `regeln.json` stand bei genau 40 von 40, `jarvis_merken` lehnte elf neue Regeln ab und ChatGPT überschrieb
   danach vorhandene. Deshalb höhere Grenzen, klare Meldung ohne Aufforderung zum Überschreiben, und jede über
-  `jarvis_merken` ersetzte Fassung steht in `merk_verlauf.jsonl`. Tests: `MerkdateiGrenzeTest`.
+  `jarvis_merken` oder `jarvis_gemerktes_verdichten` ersetzte Fassung steht vollständig in `merk_verlauf.jsonl`
+  (auffindbar mit `gedaechtnis_suchen`, Quelle gemerkt; bewusst Gelöschtes nicht). Tests: `MerkdateiGrenzeTest`.
 - Aus dem Tagebuch (`Lernen.laufe`, nach jeder Auswertung, abschaltbar): einmal am Tag bis zu drei Ziele oder
   Tatsachen aus den Einträgen seit dem zuletzt verarbeiteten Tag (Ziele werden nur angelegt, nie ersetzt; ersetzte
   Infos stehen mit alter Fassung in `merk_verlauf.jsonl`), danach Tages-Stichpunkte, danach ein Monat verdichten.

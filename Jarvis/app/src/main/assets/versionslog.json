@@ -1206,6 +1206,7 @@
     {"versionCode": 1197, "versionName": "1.8.1186", "stand": "24.12.2026, 11:15 Uhr", "notiz": "Jarvis am Mac und unter Windows bekommt Zugriff auf Atemprofile und mentale Sätze, damit alle Tools auch dort nutzbar sind."},
     {"versionCode": 1198, "versionName": "1.8.1187", "stand": "24.12.2026, 11:19 Uhr", "notiz": "Zeitstrahl nennt bei Änderungen aus der Cortex-App und Entropie Reductor die richtige App."},
     {"versionCode": 1199, "versionName": "1.8.1188", "stand": "24.12.2026, 12:10 Uhr", "notiz": "Langzeitgedächtnis: Zurücknehmen schützt Einträge aus Entropie Reductor und stellt immer die richtige Fassung her, Sprachbefehle zeigen wirklich die genannte Ansicht."},
-    {"versionCode": 1200, "versionName": "1.8.1189", "stand": "24.12.2026, 13:26 Uhr", "notiz": "Gedächtnis: Neue Regeln, Ziele, Infos, Entscheidungen und Stilregeln lassen sich wieder merken (Platz für 150 bis 300 statt 40 bis 120 Einträge), ersetzte Fassungen bleiben im Verlauf erhalten."}
+    {"versionCode": 1200, "versionName": "1.8.1189", "stand": "24.12.2026, 13:26 Uhr", "notiz": "Gedächtnis: Neue Regeln, Ziele, Infos, Entscheidungen und Stilregeln lassen sich wieder merken (Platz für 150 bis 300 statt 40 bis 120 Einträge), ersetzte Fassungen bleiben im Verlauf erhalten."},
+    {"versionCode": 1201, "versionName": "1.8.1190", "stand": "24.12.2026, 13:33 Uhr", "notiz": "Gedächtnis: Frühere Fassungen geänderter oder verdichteter Einträge bleiben samt Geltung und Frist erhalten und lassen sich über die Gedächtnissuche wiederfinden."}
 ]
 }
