@@ -98,4 +98,39 @@ class AktivitaetsAuftragTest {
         assertNull(AktivitaetsAuftrag.uhrzeit("Wetter"))
         assertFalse(HandyUse.nurRechner(AktivitaetsAuftrag.daten("nutze Handy Use, mit handyuse")))
     }
+
+    @Test fun sammelauftragTrenntGenauZwischenDenFehlern() {
+        val ds = listOf(diagnose("erster ; Teil\n;\nEnde"), diagnose("zweiter"), diagnose("dritter"))
+        val s = AktivitaetsAuftrag.sammeltext(ds, listOf(null, "Eigene Beschreibung ; der KI", null))
+        assertNull(s.anhang)
+        val teile = s.auftrag.split(" ; ")
+        assertEquals(3, teile.size)
+        assertEquals(3, DiktatTrenner.abschnitte(s.auftrag).size)
+        teile.forEachIndexed { i, t -> assertTrue(t.contains("FEHLER ${i + 1} von 3") && t.contains("<<<ENDE FEHLERDATEN>>>")) }
+        assertEquals(s.auftrag, DiktatTrenner.auftrag(s.auftrag))
+    }
+
+    @Test fun vieleFehlerBleibenVollzaehligMitAnhang() {
+        val ds = (1..100).map { diagnose("Meldung $it " + "x ".repeat(4_000)) }
+        val s = AktivitaetsAuftrag.sammeltext(ds, ds.map { null })
+        assertTrue("${s.auftrag.length}", s.auftrag.length < 27_000)
+        assertEquals(100, s.auftrag.split(" ; ").size)
+        ds.forEachIndexed { i, d -> assertTrue(s.anhang!!.contains("## FEHLER ${i + 1}\n") && s.anhang!!.contains(d.meldung.trim())) }
+    }
+
+    @Test fun nurOffeneGehenGemeinsamHinaus() {
+        val p = AktivitaetsAuftrag.Phase.GESCHEITERT
+        assertTrue(AktivitaetsAuftrag.sammelbar(fehler, null))
+        assertTrue(AktivitaetsAuftrag.sammelbar(fehler, AktivitaetsAuftrag.Stand(p, grund = "x")))
+        assertFalse(AktivitaetsAuftrag.sammelbar(fehler, AktivitaetsAuftrag.Stand(p, "ABCDE", unklar = true)))
+        assertFalse(AktivitaetsAuftrag.sammelbar(fehler.copy(ok = true), null))
+        (AktivitaetsAuftrag.Phase.entries - p).forEach { assertFalse(AktivitaetsAuftrag.sammelbar(fehler, AktivitaetsAuftrag.Stand(it, "ABCDE"))) }
+    }
+
+    @Test fun sammelauftragFuehrtJedenFehlerEinzeln() {
+        val fertig = lage(fertig = true).copy(meldung = "Vier Fehler sind behoben. Nicht behoben: Fehler 2, 5 und 11. Version 1.8.7")
+        fun nach(teil: Int) = AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = teil), fertig).reparatur
+        listOf(2, 5, 11).forEach { assertEquals(AktivitaetsAuftrag.Reparatur.GESCHEITERT, nach(it)) }
+        listOf(0, 1, 7, 8).forEach { assertEquals(AktivitaetsAuftrag.Reparatur.BEHOBEN, nach(it)) }
+    }
 }

@@ -464,7 +464,7 @@ fun Abschnitt(titel: String, modifier: Modifier = Modifier) {
 
 /** Hauptknopf (plastisch, gefüllt) oder Nebenknopf (Glas). */
 @Composable
-fun Knopf(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, haupt: Boolean = true, farbe: Color? = null, unterdruecken: (() -> Boolean)? = null, aktion: () -> Unit) {
+fun Knopf(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, haupt: Boolean = true, farbe: Color? = null, unterdruecken: (() -> Boolean)? = null, zeilen: Int = 1, aktion: () -> Unit) {
     val f = LocalFarben.current
     val c = farbe ?: f.primaer
     val grund = if (haupt) Modifier.knopf3d(c, if (farbe == null) f.tertiaer else c.copy(alpha = 0.8f), 16.dp, f.dunkel) else Modifier.glas(f, 16.dp, erhoeht = 0.5f)
@@ -474,7 +474,8 @@ fun Knopf(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, tint = if (haupt) f.aufPrimaer else c, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-        Text(text, color = if (haupt) f.aufPrimaer else f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = if (haupt) f.aufPrimaer else f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = zeilen, overflow = TextOverflow.Ellipsis,
+            textAlign = if (zeilen > 1) androidx.compose.ui.text.style.TextAlign.Center else null)
     }
 }
 

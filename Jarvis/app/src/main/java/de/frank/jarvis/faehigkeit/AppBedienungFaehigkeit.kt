@@ -157,6 +157,8 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 "claude_stimmprofil_loeschen (Claude-Aktivierungswort: „Lern mein Claude-Weckwort an“ → claude_stimme_anlernen), offline_modell_herunterladen, offline_modell_loeschen, cloud_sicherung_jetzt, " +
                 "fehler_an_programmierer (Fehler aus der Aktivität sofort als Reparaturauftrag senden, ohne Rückfrage; fehler: Wort aus dem Eintrag, ohne = der neueste Fehler: " +
                 "„Schick den letzten Fehler an den Programmierer“, „Lass den Fehler bei der Tagesauswertung reparieren“), " +
+                "alle_fehler_an_programmierer (alle offenen, noch nicht übergebenen Fehler zusammen in einem Auftrag und einer Session, ohne Rückfrage: " +
+                "„Schick alle Fehler an den Programmierer“, „Lass alle offenen Fehler reparieren“), " +
                 "fehler_bearbeitet (einen Fehler nur abhaken, ohne Auftrag; fehler wie eben: „Markier den letzten Fehler als bearbeitet“), " +
                 "meldung_probe (meldung: Name der Benachrichtigung), entscheidungen_vorlesen (reiter, oder ohne reiter alle zufällig), schnellstart_hinzufuegen / schnellstart_entfernen (app).",
             schema = schema(
@@ -164,7 +166,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                     "tagesauswertung_jetzt", "lernlauf_starten", "lernberichte", "lernbericht_antworten", "notiz_loeschen", "aktivitaeten_loeschen", "logbuch_exportieren",
                     "funktionen_einarbeiten", "funktionen_rueckgaengig", "abmelden", "suno_neu_lesen", "stimme_anlernen", "stimme_anlernen_abbrechen", "stimmprofil_loeschen",
                     "claude_stimme_anlernen", "claude_stimme_anlernen_abbrechen", "claude_stimmprofil_loeschen",
-                    "offline_modell_herunterladen", "offline_modell_loeschen", "cloud_sicherung_jetzt", "fehler_an_programmierer", "fehler_bearbeitet", "meldung_probe", "entscheidungen_vorlesen", "schnellstart_hinzufuegen", "schnellstart_entfernen",
+                    "offline_modell_herunterladen", "offline_modell_loeschen", "cloud_sicherung_jetzt", "fehler_an_programmierer", "alle_fehler_an_programmierer", "fehler_bearbeitet", "meldung_probe", "entscheidungen_vorlesen", "schnellstart_hinzufuegen", "schnellstart_entfernen",
                 )),
                 "dienst" to text("Nur abmelden.", listOf("claude_console", "google", "claude_ai", "kimi", "chatgpt", "suno")),
                 "bericht_id" to text("Nur lernbericht_antworten: id des Lernberichts."),
@@ -629,6 +631,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             }
             "aktivitaeten_loeschen" -> { de.frank.jarvis.data.Protokoll.leere(); Ergebnis("Alle Einträge unter Aktivität gelöscht.") }
             "fehler_an_programmierer" -> AktivitaetsAuftrag.perSprache(app, a.optString("fehler").trim())
+            "alle_fehler_an_programmierer" -> AktivitaetsAuftrag.allePerSprache(app)
             "fehler_bearbeitet" -> withContext(Dispatchers.IO) { AktivitaetsAuftrag.perSprache(app, a.optString("fehler").trim(), markieren = true) }
             "logbuch_exportieren" -> withContext(Dispatchers.IO) {
                 val f = de.frank.jarvis.observability.Logbuch.export(app)

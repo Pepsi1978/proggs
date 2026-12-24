@@ -3817,14 +3817,17 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         private const val OFFEN_HOECHSTENS_MS = 12 * 3_600_000L
 
         /** Stand eines übergebenen Auftrags für den Knopf unter Aktivität; [wiederholbar] = gescheitert, abgebrochen oder nie bestätigt. */
-        data class UebergabeLage(val unbestaetigt: Boolean, val fertig: Boolean, val wiederholbar: Boolean, val gespraech: String)
+        data class UebergabeLage(val unbestaetigt: Boolean, val fertig: Boolean, val wiederholbar: Boolean, val gespraech: String, val meldung: String = "")
 
         /** null = Auftrag [id] steht nicht (mehr) im Auftragsbuch. */
         fun uebergabeLage(context: Context, id: String): UebergabeLage? {
             val e = Auftragsbuch.finde(context.applicationContext, id) ?: return null
             val stand = e.optString("stand")
             val wiederholbar = stand == "fehler" || (stand in listOf("laeuft", "frage", STAND_UNKLAR) + GESPERRT && !auftragOffen(context, id))
-            return UebergabeLage(stand == STAND_UNKLAR, stand == "fertig", wiederholbar, e.optString("gespraech"))
+            // Die letzte Fertig-Meldung, nicht „schritt“: Den überschreibt der Abschlussbericht am Zugende.
+            val schritte = e.optJSONArray("schritte")
+            val meldung = if (stand != "fertig") "" else (0 until (schritte?.length() ?: 0)).mapNotNull { schritte?.optJSONObject(it) }.lastOrNull { it.optString("stand") == "fertig" }?.optString("text").orEmpty()
+            return UebergabeLage(stand == STAND_UNKLAR, stand == "fertig", wiederholbar, e.optString("gespraech"), meldung)
         }
 
         /** Die Session (Gespräch) des Auftrags [id] in Jarvis; null = keine. */

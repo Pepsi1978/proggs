@@ -103,7 +103,7 @@ object HelferKatalog {
     fun werkzeugGesperrt(name: String) = GESPERRTE_WERKZEUGE.matches(name)
 
     /** Einzelne Aktionen erlaubter Werkzeuge: Programmieraufträge startet ein Helfer auch nicht über die Wartung. */
-    fun aktionGesperrt(name: String, a: JSONObject) = name == "jarvis_wartung" && a.optString("aktion") == "fehler_an_programmierer"
+    fun aktionGesperrt(name: String, a: JSONObject) = name == "jarvis_wartung" && a.optString("aktion") in listOf("fehler_an_programmierer", "alle_fehler_an_programmierer")
 
     private fun lies(d: File): JSONArray = runCatching { JSONArray(d.readText()) }.getOrDefault(JSONArray())
 

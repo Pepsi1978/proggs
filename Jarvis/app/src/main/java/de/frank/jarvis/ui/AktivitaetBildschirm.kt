@@ -124,6 +124,20 @@ fun AktivitaetBildschirm(vm: AppViewModel) {
                         Text(if (fehler.size == 1) "1 fehlgeschlagene Aktivität" else "${fehler.size} fehlgeschlagene Aktivitäten", Modifier.padding(start = 10.dp), color = f.gefahr, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                item {
+                    val offene = fehler.count { AktivitaetsAuftrag.sammelbar(it, staende?.get(AktivitaetsAuftrag.schluessel(it))) }
+                    val unterwegs = fehler.count { staende?.get(AktivitaetsAuftrag.schluessel(it))?.phase in listOf(AktivitaetsAuftrag.Phase.VORBEREITEN, AktivitaetsAuftrag.Phase.SENDEN) }
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (unterwegs > 0) Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), color = f.primaer, strokeWidth = 2.dp)
+                            Text(if (unterwegs == 1) "1 Fehler wird an den Programmierer übergeben …" else "$unterwegs Fehler werden an den Programmierer übergeben …", color = f.textLeise, fontSize = 14.sp)
+                        }
+                        // Nur wenn es etwas zu senden gibt; auf schmalem Bildschirm bricht die Beschriftung um.
+                        if (offene > 0) Knopf("Alle Fehler direkt an den Programmierer schicken", Modifier.widthIn(max = 640.dp).fillMaxWidth(), icon = Icons.Rounded.Code, zeilen = 3) {
+                            AktivitaetsAuftrag.alleStartenImHintergrund(app)
+                        }
+                    }
+                }
                 items(fehler) { e -> FehlerKarte(e, staende?.get(AktivitaetsAuftrag.schluessel(e))) { offen = AktivitaetsAuftrag.schluessel(e) } }
             }
             if (inBearbeitung.isNotEmpty()) {
