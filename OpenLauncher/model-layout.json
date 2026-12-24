@@ -52,7 +52,7 @@
         "Name": "Claude Sonnet 5.5",
         "EigenerName": true,
         "Eigen": true,
-        "Ausgeblendet": false
+        "Ausgeblendet": true
       }
     ],
     "openai": [
