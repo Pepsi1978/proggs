@@ -69,18 +69,30 @@ struct RepoSkriptAktualisierer: Aktualisierer {
     /// basis: der Commit, aus dem gebaut wurde (gebauterCommit), sonst HEAD. Ein Bau von origin/main an einem
     /// blockierten Checkout vorbei laesst HEAD zurueck; ab HEAD gezaehlt boete die Karte dasselbe Update endlos an.
     static func hinterstand(_ ordner: String?, _ protokoll: Fortschritt, basis: String? = nil) async -> Int? {
-        guard let ordner, !ordner.istLeer else { return 0 }
+        await hinterstandMitBasis(ordner, protokoll, basis: basis).anzahl
+    }
+
+    /// Die Zahl und ob ab einem gemerkten Baucommit vor HEAD gezaehlt wurde.
+    static func hinterstandMitBasis(_ ordner: String?, _ protokoll: Fortschritt,
+                                    basis: String? = nil) async -> (anzahl: Int?, gebautVoraus: Bool) {
+        guard let ordner, !ordner.istLeer else { return (0, false) }
         // Ein gemeinsamer Abgleich fuer alle Karten: fetch plus Vorspulen, hoechstens alle zwei
         // Minuten -- parallele Karten stuenden sich sonst mit eigenen fetches im Weg.
         let abgleich = await RepoAbgleich.shared.abgleichen()
         if !abgleich.geholtOk {
             protokoll.berichte(abgleich.meldung + " – Remote-Stand unbekannt.")
-            return nil
+            return (nil, false)
         }
         if !abgleich.gezogenOk { protokoll.berichte(abgleich.meldung) }
         let sauber = ordner.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let muster = bauQuellen.map { ":(glob)\(sauber)/**/\($0)" }
-        var von = (basis?.istLeer ?? true) ? "HEAD" : basis!
+        // Der gemerkte Commit zaehlt nur, solange er zwischen HEAD und origin/main liegt. Sonst ist er veraltet
+        // (spaeter von Hand gebautes HEAD, umgeschriebener Push), und HEAD ist wieder die Basis.
+        var von = "HEAD"
+        if let basis, !basis.istLeer,
+           await istVorfahr("HEAD", basis), await istVorfahr(basis, "origin/main"), !(await istVorfahr(basis, "HEAD")) {
+            von = basis
+        }
         var zaehl = await Kommandozeile.ausfuehren("/usr/bin/git",
                                                    ["rev-list", "--count", "\(von)..origin/main", "--"] + muster,
                                                    zeitlimit: 120, arbeitsverzeichnis: Pfade.repoWurzel)
@@ -93,7 +105,14 @@ struct RepoSkriptAktualisierer: Aktualisierer {
         let anzahl = !zaehl.abgelaufen && zaehl.exitCode == 0 ? Int(zaehl.ausgabe.trimmed) : nil
         protokoll.berichte("git rev-list \(von == "HEAD" ? "HEAD" : String(von.prefix(9)))..origin/main -- \(ordner) (Quellcode) -> "
                            + (anzahl.map(String.init) ?? "FEHLER Code \(zaehl.exitCode): \(zaehl.ausgabe)"))
-        return anzahl
+        return (anzahl, von != "HEAD" && anzahl != nil)
+    }
+
+    /// git merge-base --is-ancestor: true nur, wenn git ja sagt (Exit 0).
+    static func istVorfahr(_ vorfahr: String, _ nachfahr: String) async -> Bool {
+        let lauf = await Kommandozeile.ausfuehren("/usr/bin/git", ["merge-base", "--is-ancestor", vorfahr, nachfahr],
+                                                  zeitlimit: 30, arbeitsverzeichnis: Pfade.repoWurzel)
+        return !lauf.abgelaufen && lauf.exitCode == 0
     }
 
     /// Vom Selbstupdate-Helfer nach dem Einspielen abgelegt: der volle Commit, aus dem gebaut wurde.
@@ -144,8 +163,13 @@ struct RepoSkriptAktualisierer: Aktualisierer {
         // "bereits aktuell", die naechste Pruefung faende dieselben Commits wieder, und die Karte
         // boete dasselbe Update endlos an. Nur Fast-Forward, wie der Launcher selbst.
         var quellArgumente: [String] = []
-        if let ordner = eintrag.repoOrdner, !ordner.istLeer,
-           let neu = await Self.hinterstand(ordner, protokoll, basis: Self.gebauterCommit(eintrag)), neu > 0 {
+        let stand = await Self.hinterstandMitBasis(eintrag.repoOrdner, protokoll, basis: Self.gebauterCommit(eintrag))
+        // origin/main an HEAD vorbei zu bauen ist nur richtig, solange HEAD nichts Eigenes traegt: ungepushte
+        // lokale Commits (abweichender Verlauf) fielen sonst still aus dem Bau.
+        let option = eintrag.quellArgument?.trimmed ?? ""
+        var ausGitMoeglich = false
+        if !option.isEmpty { ausGitMoeglich = await Self.istVorfahr("HEAD", "origin/main") }
+        if let ordner = eintrag.repoOrdner, !ordner.istLeer, let neu = stand.anzahl, neu > 0 {
             // hinterstand hat gerade geholt, ein pull taete nur noch dieses Vorspulen; anders als ein
             // pull haengt es nicht an der pull.rebase-Einstellung des Rechners.
             protokoll.berichte("git merge --ff-only (\(neu) neue Commit(s) für \(ordner))")
@@ -156,8 +180,8 @@ struct RepoSkriptAktualisierer: Aktualisierer {
                 // Vorspulen tagelang und damit jedes Update (Windows 20.–24.12.2026). Ein Skript, das einen Commit direkt
                 // aus Git bauen kann, baut dann origin/main; der Arbeitsbaum bleibt unberuehrt.
                 var gefunden: String? = nil
-                if !zug.abgelaufen && !(eintrag.quellArgument?.istLeer ?? true) { gefunden = await Self.upstreamCommit() }
-                guard let ziel = gefunden, let option = eintrag.quellArgument?.trimmed else {
+                if !zug.abgelaufen && ausGitMoeglich { gefunden = await Self.upstreamCommit() }
+                guard let ziel = gefunden else {
                     return PruefErgebnis(zustand: .fehler,
                                          meldung: "Das Repo ließ sich nicht vorspulen (\(RepoAbgleich.vorspulGrund(zug))). "
                                                 + "Das Update-Skript wurde nicht gestartet.",
@@ -167,6 +191,12 @@ struct RepoSkriptAktualisierer: Aktualisierer {
                                    + String(ziel.prefix(9)) + " direkt aus Git, der Arbeitsbaum bleibt unberührt.")
                 quellArgumente = [option, ziel]
             }
+        }
+        // Gebaut wurde ein Commit vor dem blockierten HEAD: ein schlichter Lauf baute das aeltere HEAD.
+        if quellArgumente.isEmpty && stand.gebautVoraus && ausGitMoeglich, let oben = await Self.upstreamCommit() {
+            protokoll.berichte("Der gebaute Stand liegt vor HEAD (Checkout blockiert) – das Skript baut origin/main "
+                               + String(oben.prefix(9)) + " direkt aus Git statt des älteren HEAD.")
+            quellArgumente = [option, oben]
         }
 
         let exeVorher = await fingerabdruck(eintrag)

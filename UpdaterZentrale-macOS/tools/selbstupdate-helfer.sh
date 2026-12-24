@@ -64,6 +64,9 @@ if [ "$EINGESPIELT" = 1 ]; then
     if [ -f "$(dirname "$NEU")/quelle-commit.txt" ]; then
         mkdir -p "$HOME/Library/Application Support/UpdaterZentrale"
         cp "$(dirname "$NEU")/quelle-commit.txt" "$HOME/Library/Application Support/UpdaterZentrale/quelle-commit.txt" || true
+    else
+        # Ohne Abzug gebaut: ein alter Eintrag waere veraltet.
+        rm -f "$HOME/Library/Application Support/UpdaterZentrale/quelle-commit.txt"
     fi
     rm -rf "$ALT_ZIEL" "$(dirname "$NEU")"
 else

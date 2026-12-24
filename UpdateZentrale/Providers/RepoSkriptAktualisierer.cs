@@ -77,9 +77,13 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         // folder, but the scripts only build what is on disk. Without pulling first they answer
         // "already current", the next check finds the same commits again, and the card asks for
         // the same update over and over. Same fast-forward-only pull the launcher itself does.
-        var hinterstand = await HinterstandAsync(Pfade.RepoWurzel, eintrag.RepoOrdner, protokoll, abbruch,
+        var (hinterstand, gebautVoraus) = await HinterstandMitBasisAsync(Pfade.RepoWurzel, eintrag.RepoOrdner, protokoll, abbruch,
             basis: GebauterCommit(eintrag));
         var quellArg = "";
+        // Building origin/main past the checkout is only right while HEAD carries nothing of its own: with
+        // unpushed local commits (diverged history) that build would silently leave them out.
+        var ausGitMoeglich = !string.IsNullOrWhiteSpace(eintrag.QuellArgument)
+                             && await IstVorfahrAsync(Pfade.RepoWurzel, "HEAD", "origin/main", abbruch);
         // Off the UI thread: the folder of the launcher carries thousands of profile files.
         var lokalNeuer = await Task.Run(() => LokaleQuelleNeuer(eintrag, protokoll), abbruch);
         if (!DarfSkriptStarten(hinterstand, !string.IsNullOrWhiteSpace(eintrag.RepoOrdner), lokalNeuer))
@@ -102,7 +106,7 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
                 // Foreign work in the shared checkout (a collided stash pop, overlapping changes) blocked the
                 // fast-forward for days and with it every update (20.–24.12.2026). A script that can build a
                 // commit straight from git builds origin/main instead; the working tree stays untouched.
-                var ziel = string.IsNullOrWhiteSpace(eintrag.QuellArgument) ? null : await UpstreamCommitAsync(Pfade.RepoWurzel, abbruch);
+                var ziel = ausGitMoeglich ? await UpstreamCommitAsync(Pfade.RepoWurzel, abbruch) : null;
                 if (ziel is null)
                     return new PruefErgebnis(UpdateZustand.Fehler,
                         Meldung: "Das Repo ließ sich nicht vorspulen (" + RepoAbgleich.VorspulGrund(zug) + "). "
@@ -112,6 +116,14 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
                                  + ziel[..Math.Min(9, ziel.Length)] + " direkt aus Git, der Arbeitsbaum bleibt unberührt.");
                 quellArg = " " + eintrag.QuellArgument!.Trim() + " " + ziel;
             }
+        }
+        // The exe was built from a commit ahead of the still-blocked HEAD: a plain run would build HEAD and
+        // install an older version than the one running. Build origin/main from git again instead.
+        if (quellArg.Length == 0 && gebautVoraus && ausGitMoeglich && await UpstreamCommitAsync(Pfade.RepoWurzel, abbruch) is { } oben)
+        {
+            protokoll.Report("Der gebaute Stand liegt vor HEAD (Checkout blockiert) – das Skript baut origin/main "
+                             + oben[..9] + " direkt aus Git statt des älteren HEAD.");
+            quellArg = " " + eintrag.QuellArgument!.Trim() + " " + oben;
         }
 
         var args = ("-NoProfile -ExecutionPolicy Bypass -File \"" + skript + "\" " + eintrag.SkriptArgumente).TrimEnd() + quellArg;
@@ -277,8 +289,13 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
     internal static async Task<int?> HinterstandAsync(string repoWurzel, string? ordner,
                                                       IProgress<string>? protokoll, CancellationToken abbruch,
                                                       bool bereitsGeholt = false, string? basis = null)
+        => (await HinterstandMitBasisAsync(repoWurzel, ordner, protokoll, abbruch, bereitsGeholt, basis)).Anzahl;
+
+    /// <returns>The count, and whether it was counted from a recorded build commit ahead of HEAD.</returns>
+    internal static async Task<(int? Anzahl, bool GebautVoraus)> HinterstandMitBasisAsync(string repoWurzel, string? ordner,
+        IProgress<string>? protokoll, CancellationToken abbruch, bool bereitsGeholt = false, string? basis = null)
     {
-        if (string.IsNullOrWhiteSpace(ordner)) return 0;
+        if (string.IsNullOrWhiteSpace(ordner)) return (0, false);
 
         var holen = bereitsGeholt
             ? new BefehlErgebnis(0, "", false)
@@ -289,8 +306,16 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
             // would read as "current". Without a fresh fetch the state is unknown, full stop.
             protokoll?.Report("git fetch fehlgeschlagen (" + (holen.Abgelaufen ? "Zeitlimit" : "Code " + holen.ExitCode)
                               + ") – Remote-Stand unbekannt: " + holen.Ausgabe);
-            return null;
+            return (null, false);
         }
+
+        // The recorded commit only counts while it lies between HEAD and origin/main. Anything else is stale: a
+        // later build of HEAD by hand or a working-copy build left it behind (HEAD not its ancestor), or a rebased
+        // push rewrote it (not an ancestor of origin/main). Then HEAD is the basis again.
+        if (!string.IsNullOrWhiteSpace(basis)
+            && !(await IstVorfahrAsync(repoWurzel, "HEAD", basis, abbruch) && await IstVorfahrAsync(repoWurzel, basis, "origin/main", abbruch)
+                 && !await IstVorfahrAsync(repoWurzel, basis, "HEAD", abbruch)))
+            basis = null;
 
         var muster = string.Join(" ", BauQuellen.Select(m => "\":(glob)" + ordner.Trim('/', '\\') + "/**/" + m + "\""));
         var von = string.IsNullOrWhiteSpace(basis) ? "HEAD" : basis;
@@ -308,7 +333,15 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         int? anzahl = !zaehl.Abgelaufen && zaehl.ExitCode == 0 && int.TryParse(zaehl.Ausgabe.Trim(), out var z) ? z : null;
         protokoll?.Report("git rev-list " + (von == "HEAD" ? "HEAD" : von[..9]) + "..origin/main -- " + ordner + " (Quellcode) -> "
                           + (anzahl?.ToString() ?? "FEHLER Code " + zaehl.ExitCode + ": " + zaehl.Ausgabe));
-        return anzahl;
+        return (anzahl, von != "HEAD" && anzahl is not null);
+    }
+
+    /// <summary>git merge-base --is-ancestor: true only when git answers yes (exit 0).</summary>
+    private static async Task<bool> IstVorfahrAsync(string repoWurzel, string vorfahr, string nachfahr, CancellationToken abbruch)
+    {
+        var lauf = await Kommandozeile.AusfuehrenAsync("git", "merge-base --is-ancestor " + vorfahr + " " + nachfahr,
+            TimeSpan.FromSeconds(30), repoWurzel, abbruch);
+        return !lauf.Abgelaufen && !lauf.Abgebrochen && lauf.ExitCode == 0;
     }
 
     /// <summary>Written by a script with <see cref="ProgrammEintrag.QuellArgument"/> next to the exe: the full commit it built.</summary>

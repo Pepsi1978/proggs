@@ -14,7 +14,8 @@ param(
     [Parameter(Mandatory)][string]$Ziel,
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string]$Log,
-    [int]$AppPid = 0
+    [int]$AppPid = 0,
+    [string]$QuellCommit = ''
 )
 
 function L([string]$Text) {
@@ -58,5 +59,11 @@ if ($code -ge 8) {
 }
 
 L "Kopiert (robocopy Code $code)."
+# Erst nach erfolgreichem Kopieren: der gebaute Commit, ab dem die App neue Commits zaehlt (update-zentrale.ps1 -Quelle).
+$commitDatei = Join-Path $Ziel 'quelle-commit.txt'
+try {
+    if ($QuellCommit -match '^[0-9a-fA-F]{40}$') { [IO.File]::WriteAllText($commitDatei, $QuellCommit); L "Gebauter Commit: $QuellCommit" }
+    elseif (Test-Path -LiteralPath $commitDatei) { Remove-Item -LiteralPath $commitDatei -Force; L 'Ohne Abzug gebaut: quelle-commit.txt entfernt.' }
+} catch { L ('quelle-commit.txt nicht geschrieben: ' + $_) }
 Start-Process -FilePath $Exe
 L ('Neue Fassung gestartet: ' + (Get-Item -LiteralPath $Exe).VersionInfo.FileVersion + ' (' + [int]((Get-Date) - $start).TotalSeconds + ' s nach dem Helferstart).')

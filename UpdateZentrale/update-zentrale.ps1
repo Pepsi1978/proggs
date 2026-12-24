@@ -53,9 +53,12 @@ try {
     $repoDir = git -C $projektDir rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $repoDir) { throw 'kein Git-Repo gefunden' }
     $relativ = (git -C $projektDir rev-parse --show-prefix).TrimEnd('/')
+    # Erst die offenen Aenderungen, dann den Commit: scheitert die Aufloesung, darf der catch-Zweig nie eine
+    # Arbeitskopie mit fremden Aenderungen fuer sauber halten.
+    $offen = @(git -C $repoDir status --porcelain -- $relativ)
+    if ($LASTEXITCODE -ne 0) { $offen = @('?? git status fehlgeschlagen') }
     $quellSha = git -C $repoDir rev-parse --verify --quiet "$Quelle^{commit}" 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $quellSha) { $quellSha = ''; throw "Quelle '$Quelle' ist kein Commit" }
-    $offen = @(git -C $repoDir status --porcelain -- $relativ)
     if ($offen.Count -gt 0) {
         Write-Output "Nicht committete Aenderungen in $relativ werden fuer den Bau ignoriert (gebaut wird $Quelle):"
         $offen | ForEach-Object { Write-Output "  $_" }
@@ -88,9 +91,6 @@ dotnet build $csproj -c Release -o $zwischen
 $buildExit = $LASTEXITCODE
 if (Test-Path $snapshot) { Remove-Item $snapshot -Recurse -Force -ErrorAction SilentlyContinue }
 if ($buildExit -ne 0) { Write-Error "Build fehlgeschlagen (Exit $buildExit)."; exit 1 }
-# Der Helfer kopiert den Zwischenordner samt dieser Datei neben die exe: die App zaehlt neue Commits ab
-# dem gebauten Stand, nicht ab HEAD (der nach einem Bau an blockiertem Checkout vorbei zurueckbleibt).
-if ($abzugOk) { [IO.File]::WriteAllText((Join-Path $zwischen 'quelle-commit.txt'), $quellSha) }
 
 New-Item -ItemType Directory -Path (Split-Path $helferLog) -Force | Out-Null
 # Als Datei mit -File statt als langer -Command-Text: ein erhoehter Start (RunAs) reicht so nur kurze,
@@ -98,6 +98,9 @@ New-Item -ItemType Directory -Path (Split-Path $helferLog) -Force | Out-Null
 $argumente = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helferSkript`"",
                '-Zwischen', "`"$zwischen`"", '-Ziel', "`"$zielDir`"", '-Exe', "`"$exe`"", '-Log', "`"$helferLog`"",
                '-AppPid', "$AppPid")
+# Der Helfer legt den gebauten Commit erst nach erfolgreichem Kopieren neben die exe (quelle-commit.txt): die App
+# zaehlt neue Commits ab dem gebauten Stand, nicht ab HEAD. Ohne Abzug loescht er die Datei, sie waere veraltet.
+if ($abzugOk) { $argumente += @('-QuellCommit', $quellSha) }
 $shell = (Get-Process -Id $PID).Path
 $helferArgs = @{ FilePath = $shell; WindowStyle = 'Hidden'; ArgumentList = $argumente }
 
