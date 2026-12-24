@@ -39,6 +39,20 @@
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
+      },
+      {
+        "Slug": "claude-opus-5-5[1m]",
+        "Name": "Claude Opus 5.5",
+        "EigenerName": true,
+        "Eigen": true,
+        "Ausgeblendet": true
+      },
+      {
+        "Slug": "claude-sonnet-5-5[1m]",
+        "Name": "Claude Sonnet 5.5",
+        "EigenerName": true,
+        "Eigen": true,
+        "Ausgeblendet": false
       }
     ],
     "openai": [
@@ -175,6 +189,41 @@
     ],
     "opencode-zen-free": [
       {
+        "Slug": "nemotron-3-ultra-free",
+        "Name": "Nemotron 3 Ultra Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "gpt-5-nano",
+        "Name": "GPT-5 Nano",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "deepseek-v4-flash-free",
+        "Name": "DeepSeek V4 Flash Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "mimo-v2.5-free",
+        "Name": "MiMo V2.5 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "north-mini-code-free",
+        "Name": "North Mini Code Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
         "Slug": "big-pickle",
         "Name": "Big Pickle",
         "EigenerName": false,
@@ -229,13 +278,6 @@
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
-      },
-      {
-        "Slug": "nemotron-3-ultra-free",
-        "Name": "Nemotron 3 Ultra Free",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": false
       }
     ],
     "openrouter-free": [
@@ -275,20 +317,6 @@
         "Ausgeblendet": false
       },
       {
-        "Slug": "poolside/laguna-s-2.1:free",
-        "Name": "Poolside Laguna S 2.1 Free",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": true
-      },
-      {
-        "Slug": "minimax/minimax-m2.7:free",
-        "Name": "MiniMax MiniMax M2.7 Free",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": true
-      },
-      {
         "Slug": "stealth/space-bunny-alpha",
         "Name": "Space Bunny Alpha",
         "EigenerName": false,
@@ -305,13 +333,6 @@
       {
         "Slug": "liquid/lfm-3-1.7b:free",
         "Name": "LiquidAI LFM3-1.7B Free",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": false
-      },
-      {
-        "Slug": "meta/muse-ember-1.1:free",
-        "Name": "Meta Muse Ember 1.1 Free",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
@@ -338,6 +359,69 @@
         "Ausgeblendet": false
       },
       {
+        "Slug": "particle-ai/particle-1:free",
+        "Name": "Particle AI Particle-1 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "Name": "NVIDIA Nemotron 3 Nano Omni Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "google/gemma-4-26b-a4b-it:free",
+        "Name": "Google Gemma 4 26B A4B Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "prime-intellect/intellect-4:free",
+        "Name": "Prime Intellect INTELLECT-4 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "z-ai/glm-5.3:free",
+        "Name": "Z.ai GLM 5.3 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "~z-ai/glm-latest:free",
+        "Name": "Z.ai GLM Latest Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
+        "Slug": "poolside/laguna-s-2.1:free",
+        "Name": "Poolside Laguna S 2.1 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": true
+      },
+      {
+        "Slug": "minimax/minimax-m2.7:free",
+        "Name": "MiniMax MiniMax M2.7 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": true
+      },
+      {
+        "Slug": "meta/muse-ember-1.1:free",
+        "Name": "Meta Muse Ember 1.1 Free",
+        "EigenerName": false,
+        "Eigen": false,
+        "Ausgeblendet": false
+      },
+      {
         "Slug": "recursive/flint-v1.0:free",
         "Name": "Recursive Flint Free",
         "EigenerName": false,
@@ -354,13 +438,6 @@
       {
         "Slug": "inclusionai/ling-3.2-flash:free",
         "Name": "inclusionAI Ling 3.2 Flash Free",
-        "EigenerName": false,
-        "Eigen": false,
-        "Ausgeblendet": false
-      },
-      {
-        "Slug": "particle-ai/particle-1:free",
-        "Name": "Particle AI Particle-1 Free",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
@@ -390,49 +467,49 @@
       },
       {
         "Slug": "z-ai/glm-5.2",
-        "Name": "Z.ai: GLM 5.2",
+        "Name": "GLM 5.2",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
       },
       {
         "Slug": "minimax/minimax-m3",
-        "Name": "MiniMax: MiniMax M3",
+        "Name": "MiniMax M3",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
       },
       {
         "Slug": "qwen/qwen3.7-max",
-        "Name": "Qwen: Qwen3.7 Max",
+        "Name": "Qwen 3.7 Max",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
       },
       {
         "Slug": "xiaomi/mimo-v2.5-pro",
-        "Name": "Xiaomi: MiMo-V2.5-Pro",
+        "Name": "MiMo V2.5 Pro",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
       },
       {
         "Slug": "deepseek/deepseek-v4-pro",
-        "Name": "DeepSeek: DeepSeek V4 Pro 0423",
+        "Name": "DeepSeek V4 Pro",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
       },
       {
         "Slug": "deepseek/deepseek-v4-flash",
-        "Name": "DeepSeek: DeepSeek V4 Flash 0423",
+        "Name": "DeepSeek V4 Flash",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
       },
       {
         "Slug": "xiaomi/mimo-v2.5",
-        "Name": "Xiaomi: MiMo-V2.5",
+        "Name": "MiMo V2.5",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
