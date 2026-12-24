@@ -1,0 +1,14 @@
+{
+ "quelle": "d399a11d943d9241a57e6b02884c0515453d8a3e",
+ "plattform": "windows",
+ "titel": "Jarvis: einträge im langzeitgedächtnis als gedächtnis-spektrum wie in der cortex-app, zeitstrahl hält jede änderung aller apps mit zeitpunkt fest, nachtdienst von cortex verschlankt (1.8.1185, brain-api 1.43.0, librarian 0.22.0, mcp 1.6.0)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "freigegeben",
+ "grund": "",
+ "review": "ok",
+ "tests": "ok",
+ "host": "Mac.lan",
+ "zeit": "2026-12-24T12:27:00+01:00"
+}

@@ -1,0 +1,14 @@
+{
+ "quelle": "ddcf4c8b24859048173b117f48b0799f96267dc1",
+ "plattform": "windows",
+ "titel": "Jarvis: review-befunde behoben, zurücknehmen schützt einträge aus entropie reductor und trifft die richtige fassung, zeitstrahl übersteht defekte datei, ansicht per sprache zeigt das genannte (1.8.1188, brain-api 1.43.1, librarian 0.22.1)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "freigegeben",
+ "grund": "",
+ "review": "ok",
+ "tests": "ok",
+ "host": "Mac.lan",
+ "zeit": "2026-12-24T12:27:00+01:00"
+}
