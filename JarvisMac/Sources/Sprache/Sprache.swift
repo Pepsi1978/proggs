@@ -246,7 +246,7 @@ import Observation
 
     // MARK: Systemstimme
 
-    private static func besteDeutscheStimme() -> AVSpeechSynthesisVoice? {
+    static func besteDeutscheStimme() -> AVSpeechSynthesisVoice? {
         let deutsch = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("de") }
         return deutsch.max { a, b in
             if a.quality.rawValue != b.quality.rawValue { return a.quality.rawValue < b.quality.rawValue }

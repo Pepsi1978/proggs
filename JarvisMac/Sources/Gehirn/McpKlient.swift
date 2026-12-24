@@ -38,12 +38,12 @@ actor McpKlient {
                                                   "drucker_auftrag_lesen", "drucker_teil_anlegen", "drucker_modell_senden", "drucker_masse_lesen", "drucker_masse_setzen",
                                                   "drucker_bild_lesen", "drucker_abschicken"]
     static let privateWerkzeuge: Set<String> = ["kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
-                                                "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_lesen", "langzeitgedaechtnis_speichern", "langzeitgedaechtnis_aendern", "langzeitgedaechtnis_einordnen", "langzeitgedaechtnis_loeschen", "langzeitgedaechtnis_eintraege", "langzeitgedaechtnis_zahlen", "langzeitgedaechtnis_fragen", "langzeitgedaechtnis_verlauf",
+                                                "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_lesen", "langzeitgedaechtnis_speichern", "langzeitgedaechtnis_aendern", "langzeitgedaechtnis_einordnen", "langzeitgedaechtnis_loeschen", "langzeitgedaechtnis_eintraege", "langzeitgedaechtnis_zahlen", "langzeitgedaechtnis_fragen", "langzeitgedaechtnis_verlauf", "langzeitgedaechtnis_zeitstrahl",
                                                 "stacks_lesen", "stack_speichern", "stack_mittel_setzen", "stack_protokoll_lesen", "stack_wirkung", "stack_einnahme_setzen",
                                                 "erinnerungen_lesen", "entscheidungen_lesen", "epigenetik_lesen", "ziele_lesen", "wichtige_mails", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
                                                 "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
                                                 "drucker_auftrag_lesen", // enthält die geheimen Adressen der Artefakte
-                                                "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen"]
+                                                "rechner_tools", "mentalitaet_satz", "mentalitaet_reiter", "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen"]
 
     private var werkzeugCache: [WerkzeugDefinition] = []
     private(set) var anweisungen = ""
@@ -225,7 +225,7 @@ actor McpKlient {
 
     /// Was nur liest, ändert das Gedächtnis nicht. Alles andere kann es ändern, etwa jarvis_merken: Dann gilt der Vorrat nicht mehr.
     private static func nurLesend(_ name: String) -> Bool {
-        name.hasSuffix("_lesen") || ["jarvis_kontext", "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "web_suche", "ablage_datei", "ablage_struktur", "vorgaenge"].contains(name)
+        name.hasSuffix("_lesen") || ["jarvis_kontext", "rechner_tools", "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_eintraege", "langzeitgedaechtnis_zahlen", "langzeitgedaechtnis_zeitstrahl", "web_suche", "ablage_datei", "ablage_struktur", "vorgaenge"].contains(name)
     }
 
     private static let aendertVorgaben: Set<String> = ["jarvis_merken", "jarvis_vergessen", "jarvis_gemerktes_verdichten", "jarvis_langzeitkontext_ersetzen"]
@@ -253,6 +253,8 @@ actor McpKlient {
         if !Self.nurLesend(name) { kontextVorrat = ""; kontextZeit = .distantPast }
         // Am Mac geänderte Regeln stehen auch in den Vorgaben: Der nächste Lauf holt sie frisch. Auch nach einem Fehler: Vielleicht ging nur die Antwort verloren.
         if Self.aendertVorgaben.contains(name) { anweisungenZeit = .distantPast }
+        // Per Sprache oder Chat geändert: Die Ansicht „Langzeitgedächtnis“ zeigt es sofort. Unverändert kostet die Nachfrage nur Millisekunden.
+        if name.hasPrefix("langzeitgedaechtnis_"), !Self.nurLesend(name) { Task { @MainActor in await GedaechtnisBestand.shared.nachAenderung() } }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
         // Das Logbuch soll die App verbessern, nicht das Leben mitschreiben: Private Inhalte nur als Länge, Dateiabrufe nur bei Fehlern.
         if name != "ablage_datei" || e.fehler {

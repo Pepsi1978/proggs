@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task.detached(priority: .utility) { AblageLader.aufraeumen() }
         AblageAbgleich.shared.hochfahren()
         ListenSpeicher.shared.hochfahren()
+        GedaechtnisBestand.shared.hochfahren()
         ErinnerungPlaner.shared.starten()
         Task { _ = await McpKlient.shared.werkzeuge(frisch: true) }
         AppSteuerung.shared.hochfahren()

@@ -16,6 +16,8 @@ struct HauptFenster: View {
                 case .zentrale: ZentraleAnsicht()
                 case .ablage: AblageAnsicht()
                 case .listen: ListenReiter()
+                case .gedaechtnis: LangzeitAnsicht()
+                case .tools: ToolsAnsicht()
                 case .cad: CadBildschirm()
                 case .gespraech:
                     if let g = steuerung.gespraech { ChatAnsicht(gespraech: g).id(g.id) } else { StartAnsicht() }
@@ -62,7 +64,7 @@ struct HauptFenster: View {
     }
 }
 
-/// Fenster-Tastenkürzel: ⌘N und ⌘1 Start mit neuem Gespräch, ⌘L Live-Modus, ⌘D Sprechen, ⌘, Einstellungen, ⌘2 Zentrale, ⌘3 Ablage, ⌘4 Listen.
+/// Fenster-Tastenkürzel: ⌘N und ⌘1 Start mit neuem Gespräch, ⌘L Live-Modus, ⌘D Sprechen, ⌘, Einstellungen, ⌘2 Zentrale, ⌘3 Ablage, ⌘4 Listen, ⌘5 Langzeitgedächtnis, ⌘6 Tools.
 private struct TastenKuerzel: View {
     @State private var steuerung = AppSteuerung.shared
     var body: some View {
@@ -75,6 +77,8 @@ private struct TastenKuerzel: View {
             Button("") { AppSteuerung.shared.bereich = .zentrale }.keyboardShortcut("2", modifiers: .command)
             Button("") { AppSteuerung.shared.bereich = .ablage }.keyboardShortcut("3", modifiers: .command)
             Button("") { AppSteuerung.shared.bereich = .listen }.keyboardShortcut("4", modifiers: .command)
+            Button("") { AppSteuerung.shared.bereich = .gedaechtnis }.keyboardShortcut("5", modifiers: .command)
+            Button("") { AppSteuerung.shared.bereich = .tools }.keyboardShortcut("6", modifiers: .command)
         }
         // Im Prompt-Editor würden sie den Bereich unsichtbar darunter wechseln.
         .disabled(steuerung.promptBearbeiten != nil || steuerung.erinnerungOffen != nil || steuerung.erinnerungEntwurf != nil)
@@ -143,7 +147,7 @@ struct Seitenleiste: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.bottom, 4)
-                ForEach([Bereich.zentrale, .biomarker, .ablage, .listen, .cad, .einstellungen]) { b in
+                ForEach([Bereich.zentrale, .biomarker, .ablage, .listen, .gedaechtnis, .tools, .cad, .einstellungen]) { b in
                     LeistenEintrag(symbol: b.symbol, titel: b.titel, aktiv: steuerung.bereich == b) { steuerung.bereich = b }
                 }
             }

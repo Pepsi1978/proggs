@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import SwiftUI
 
 enum Bereich: String, CaseIterable, Identifiable {
-    case start, zentrale, biomarker, ablage, listen, cad, gespraech, einstellungen
+    case start, zentrale, biomarker, ablage, listen, gedaechtnis, tools, cad, gespraech, einstellungen
     var id: String { rawValue }
     var titel: String {
         switch self {
@@ -11,6 +11,8 @@ enum Bereich: String, CaseIterable, Identifiable {
         case .zentrale: return "Zentrale"
         case .ablage: return "Ablage"
         case .listen: return "Listen"
+        case .gedaechtnis: return "Langzeitgedächtnis"
+        case .tools: return "Tools"
         case .cad: return "Drucker-Skill"
         case .gespraech: return "Gespräch"
         case .biomarker: return "Biomarker"
@@ -23,6 +25,8 @@ enum Bereich: String, CaseIterable, Identifiable {
         case .zentrale: return "sparkles"
         case .ablage: return "tray.full.fill"
         case .listen: return "checklist"
+        case .gedaechtnis: return "brain"
+        case .tools: return "square.grid.2x2.fill"
         case .cad: return "square.stack.3d.up.fill"
         case .gespraech: return "bubble.left.and.text.bubble.right.fill"
         case .biomarker: return "bolt.heart.fill"

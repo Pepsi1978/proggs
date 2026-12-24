@@ -523,12 +523,22 @@ enum VorleseSynthese {
         let datei = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-vorlesen-\(UUID().uuidString).\(ton.endung)")
         defer { try? FileManager.default.removeItem(at: datei) }
         guard (try? ton.daten.write(to: datei)) != nil,
-              let f = try? AVAudioFile(forReading: datei),
-              let quelle = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
-              (try? f.read(into: quelle)) != nil, quelle.frameLength > 0 else { return nil }
+              let f = try? AVAudioFile(forReading: datei), let quelle = ganz(f) else { return nil }
         guard var aus = wandle(quelle, nach: ziel) else { return nil }
         if abs(strecken - 1) >= 0.02, let gestreckt = strecke(aus, rate: strecken) { aus = gestreckt }
         return aus
+    }
+
+    /// Liest die Datei bis zum letzten Bild. Ein einzelnes read(into:) hört an einer Blockgrenze auf und verschluckt so bis zu 1023 Bilder am Ende.
+    static func ganz(_ f: AVAudioFile) -> AVAudioPCMBuffer? {
+        guard f.length > 0, let alles = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)), let ziel = alles.floatChannelData else { return nil }
+        while alles.frameLength < alles.frameCapacity {
+            guard let teil = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: alles.frameCapacity - alles.frameLength),
+                  (try? f.read(into: teil)) != nil, teil.frameLength > 0, let von = teil.floatChannelData else { break }
+            for k in 0..<Int(f.processingFormat.channelCount) { ziel[k].advanced(by: Int(alles.frameLength)).update(from: von[k], count: Int(teil.frameLength)) }
+            alles.frameLength += teil.frameLength
+        }
+        return alles.frameLength > 0 ? alles : nil
     }
 
     private static func wandle(_ q: AVAudioPCMBuffer, nach ziel: AVAudioFormat) -> AVAudioPCMBuffer? {
