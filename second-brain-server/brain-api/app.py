@@ -52,15 +52,19 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+
+from zeitstrahl import INHALT, Zeitstrahl, als_satz, art_von, geschichte, wort
 
 VERSION = "1.17.0"  # 1.17.0: NARRENSICHERES SEQUENTIELLES KATEGORIE-EINLESEN (Frank-Wunsch 2026-06-27, fuer GANZ schwache Modelle). NEU: GET /category-item?category=&index=N -> EIN Eintrag per 1-basiertem Index + 'total'. Der Client iteriert index=1..total, OHNE einen Titel raten oder die Liste parsen zu muessen (eine Zahl kann kein Modell vermasseln). Stabile Titel-Sortierung (konsistent ueber Aufrufe), OOM-sicher (Metadaten fuer die Liste, Volltext nur fuer den einen Eintrag). Loest den OpenCode/DeepSeek-Fehler an der Wurzel (Poka-Yoke Stufe 3), ohne eine Namensstruktur/einen Titel zu aendern. Rein additiv. 1.16.0: TOLERANTER TITEL-ABRUF (Frank-Bug 2026-06-27, OpenCode/DeepSeek). /by-title hasht den Titel exakt -> schwache LLMs klebten dem Titel die Listen-Dekoration ' [Kategorie]' (auch ' — N Zeichen' / fuehrende '92.') aus der list_memories-Zeile an -> Eintrag wurde NIE gefunden (reproduziert: 'Versionszaehler... [Programmierung/Rules]' -> Miss). Fix: resolve_title() macht /by-title UND DELETE /by-title tolerant in 3 Stufen (exakter Hash unveraendert -> Dekoration abstreifen+exakt -> Scroll-Fallback nur 'title'-Feld, eindeutiger normalisierter Vergleich). Rein additiv (schneller Hauptpfad unveraendert), funktionserhaltend, Eindeutigkeits-Pflicht (lieber 'nicht gefunden' als falscher Eintrag). 1.15.0: LADEFENSTER-SCHUTZ (Frank-Wunsch 2026-06-26, Direktive #3). Direkt nach Container-Neustart laedt Qdrant die Collection -> points_count/scroll liefern kurz UNVOLLSTAENDIG OHNE Fehler (Vorfall: brain_health zeigte 193 statt 1224, /list 175 statt 264 -> 'nur die Haelfte angezeigt'). Fix: /health + /list geben jetzt 'collection_status' (Qdrant green/yellow/grey/red) + 'ready' (green/yellow = Daten geladen+abfragbar) zurueck. REIN ADDITIV - kein bestehendes Feld, kein 'status', kein Lese-/Schreibpfad veraendert (0 Regressionsrisiko). MCP list_memories warnt bei ready=false ('Gehirn laedt noch') statt eine halbe Liste als vollstaendig auszugeben. qdrant.md §2c (Status green abwarten). 1.14.0: VOLLSTAENDIGER + SICHERER ABRUF, auch SEHR grosser Dokumente (Frank-Wunsch 2026-06-26, Direktive #3 — 'MCP perfekt, Daten vollstaendig abrufen, auch sehr grosse Dateien'). (a) by-title (= get_by_title im MCP) lud ALLE Chunks eines Docs mit je voller full_text-Kopie -> ein 1,4-Mio-Zeichen-Doc stuerzte brain-api beim Abruf per OOM ab (reproduziert). Jetzt limit=1 (1 Chunk genuegt, full_text 1:1 in jedem Chunk) -> grosse Docs abrufbar. (b) _scroll PAGINIERT jetzt (next_page_offset) -> laedt wirklich ALLE Punkte, auch >10.000 (vorher still abgeschnitten). limit=None=alle, limit=N=hoechstens N. (c) text_len ZENTRAL in _upsert_batched: Dokumentgroesse als kleines Feld -> /list (= list_memories 'X Zeichen') zeigt wieder die echte Groesse OHNE full_text zu laden (behebt die '0 Zeichen'-Regression aus 1.13.2). (d) by-category/by-parent laden nur chunk_index=0 je Doc -> kein N-Chunks-OOM bei grossen Docs. Backfill setzt text_len auf den Bestand. search/recall (begrenzte overfetch) folgt separat. 1.13.2: OOM-LOOP-FIX Teil 2 (Frank-Bug 2026-06-26) — der eigentliche PERIODISCHE Trigger war /list: das Dashboard pollt /api/overview ALLE 20s (index.html setInterval), das brain-api /list ruft; /list lud per _scroll(with_payload=True) ALLE Volltexte in den RAM, nur fuer die im Frontend UNGENUTZTE 'chars'-Laenge. Jetzt /list metadaten-only (with_payload=['doc_id','title','category','created_at','updated_at'], chars=0). Zusammen mit dem category-counts-Fix (1.13.1) ist der OOM-Loop an der WURZEL behoben (Direktive #3). by_category/by_parent geben weiter full_text (Drawer-Anzeige) -> on-demand-Absicherung folgt separat. 1.13.1: OOM-LOOP-FIX (Frank-Bug 2026-06-26) — category-counts lud per _scroll(with_payload=True) ALLE Punkte MIT full_text (1:1 in JEDEM Chunk) in den RAM, nur um Kategorien zu ZAEHLEN. Bei 60-70 grossen Almanachen >2 GB -> Container-OOM -> Neustart-Loop alle ~20s (brain-api war staendig kurz nicht erreichbar -> Dashboard zeigte '0 Eintraege'/'Server nicht erreichbar'). Fix: _scroll bekommt with_payload-Parameter; category-counts laedt NUR ['doc_id','categories','category'] (Zaehl-Felder, KEIN full_text) -> Speicher winzig, funktionserhaltend (zaehlt identisch). fastapi §8/§9 (nicht alles gleichzeitig in den RAM). Daten unberuehrt (990 points). 1.13.0: SEHR grosse Dokumente speichern OHNE Qdrant-32MB-Crash (Frank-Bug 2026-06-25, vom Regressionstest gefunden). Root Cause 2: full_text haengt 1:1 in JEDEM Chunk -> ein 600k-Zeichen-Doc (~150 Chunks) ergab ~102 MB in EINEM Upsert -> Qdrant lehnt > 32 MB ab (400). Fix: _upsert_batched() splittet jeden Upsert in Batches unter UPSERT_MAX_BYTES (Default 24 MB) — funktionserhaltend (dieselben Punkte/Payloads, nur mehrere Requests), kein Lesepfad veraendert. Gilt fuer ALLE Schreibwege (store/entry-category/entry-categories/update/trash_restore/reembed-all). 1.12.0: SEHR grosse Dokumente zuverlaessig (Frank-Wunsch 2026-06-25, Direktive-#3-Debugging). Edit-/Papierkorb-Text-Cap 200_000 -> 1_000_000 (deckt Franks 20-30x-Almanache); StoreReq.text bleibt bewusst UNGECAPPT (= der eigentliche Speicherpfad, chunkt selbst). Diese Caps sind reine OOM-Backstops (fastapi §8), nie stille Kuerzung. Hintergrund: der urspruengliche 'halbe Datei'-Bug sass NICHT hier — full_text wird in jedem Chunk 1:1 gespeichert (Z. 528, Sonde Z. 535) und by_title/by_category/by_parent/search geben full_text 1:1 zurueck; die Kuerzung war ein STILLER text[:8000]-Slice im dashboard VOR der Speicherung (#47233). Regressionstest: tests/large_doc_roundtrip.py. 1.11.0: MEHRFACH-KATEGORIEN pro Eintrag (Multi-Category, Frank-Wunsch 2026-06-25, Etappe 1). Payload-Arrays 'categories'/'parents' (Keyword-Index) zusaetzlich zu primaer 'category'/'parent' (abwaertskompatibel). embed_input() nimmt die Kategorie-LISTE -> ALLE Kategorien + Hierarchie-Ebenen ('A/B/C' -> 'A > B > C') praegen den Vektor (Eintrag in allen Kategorien semantisch auffindbar). Filter by-category/by-parent/search matchen das Array ODER das alte Einzelfeld (nested should, keine Uebergangsluecke). category-counts zaehlt pro Kategorie (Eintrag in jeder seiner) + total_distinct (Eintraege gesamt = doc_id-dedupliziert, Frank: Gesamt zaehlt 1x). NEU POST /entry/categories (volle Liste setzen + re-embed). /reembed-all backfillt categories/parents (= Migration + Re-Embed in einem). Schreibwege store/update/entry-category/trash_restore reichen die Liste durch. 1.10.0: TITEL praegt jetzt das EMBEDDING mit (Frank-Wunsch 2026-06-25). embed_input() stellt '[Titel: T | Kategorie: K]' dem Embed-Input voran (full_text/chunk_text bleiben 1:1); identifizierende Titel sind starke Diskriminatoren (rag-retrieval §4). Alle Speicher-Wege (store/update_entry/entry-category/trash_restore) reichen den Titel ins Embedding durch -> jede Aenderung fuehrt zum neuen Vektor MIT Titel. NEU: POST /reembed-all bettet den Bestand mit dem aktuellen Titel+Kategorie-Schema neu ein (Vektor neu, Payload 1:1, idempotent, 100er-Batches). 1.9.0: Unterkategorien-Fundament (Frank-Wunsch 2026-06-25, Phase 1). (a) 2-Ebenen-Kategorie 'Haupt/Unter' -> zusaetzliches Payload-Feld 'parent' (Teil vor '/') + keyword-Index, weil Qdrant KEINEN Praefix-Operator hat (bugs/server/qdrant.md §7); GET /by-parent (alles unter Haupt), POST /backfill-parent (parent auf Altbestand via set_payload, kein Re-Embed). (b) Kategorie praegt jetzt das EMBEDDING mit: embed_input() stellt '[Kategorie: X]' dem Embed-Input voran (full_text/chunk_text bleiben 1:1) -> bessere Treffer (rag-retrieval §4). Folge: Kategorie-Wechsel (POST /entry/category) embeddet jetzt FRISCH statt set_payload. store/update_entry/trash_restore setzen parent + Kategorie-Praefix. /search um parent-Filter erweitert. 1.8.0: Eintrag-Bearbeitung im Drawer (Frank-Wunsch 2026-06-25). (a) PUT /entry kann jetzt auch den TITEL aendern — UpdateReq.title (optional); bei echter Titel-Aenderung wandert der Eintrag auf die neue (titel-basierte) doc_id (alte doc_id wird geloescht, Ziel-Titel-Kollision wird ersetzt wie /store), created_at/category bleiben; Antwort gibt die neue doc_id + title_changed; Sonde stellt sicher dass keine Geist-doc_id zurueckbleibt. (b) POST /entry/category — Kategorie EINES Eintrags per set_payload aendern (Vektor unangetastet, KEIN Re-Embed), fuer das Kategorie-Dropdown im Drawer; mit Intent-Sonde. 1.7.0: POST /purge {user_id} — HARTES Loeschen ALLER Eintraege eines TEST-Nutzers (qc.delete, kein Papierkorb), fuer die Eval-Aufraeumung. Schutz: nur 'eval*'-Nutzer, NIEMALS 'frank' (403). 1.6.0: Kategorie-Verwaltung — POST /rename-category (set_payload auf allen Chunks, Vektor bleibt; bei existierendem Ziel = Merge), POST /detach-category (Kategorie-Etikett entfernen, Eintraege bleiben 1:1 erhalten — loescht NIE einen Eintrag), GET /category-counts (Payload-Kategorien mit Eintragszahl auf doc_id-Ebene). 1.5.0: Eintraege nach Aktualitaet sortiert — /by-category + /list geben das NEUESTE zuerst zurueck (Frank-Wunsch 2026-06-24: Kategorie-Ansicht war unsortiert), via _sort_recent (updated_at, sonst created_at); created_at jetzt in beiden Listen-Antworten. 1.4.0: Papierkorb (Soft-Delete) — DELETE /entry verschiebt jetzt in den Papierkorb (trash.json, persistentes /app/data-Volume) statt endgueltig zu loeschen; GET /trash (neueste zuerst), PUT /trash (Text im Papierkorb editieren, ohne Re-Embed), POST /trash/restore (frisch embedden + unter doc_id zurueck ins Gehirn, created_at erhalten). 1.3.0: DELETE /entry — Eintrag dauerhaft per doc_id loeschen (alle Chunks), fuer den Papierkorb-Button im Dashboard-Drawer (Frank-Wunsch). 1.2.0: PUT /entry — Eintrag per doc_id 1:1 ersetzen (alte Vektoren loeschen, neuen Text frisch embedden, Titel/Kategorie/created_at erhalten); doc_id jetzt in allen Listen-/Abruf-Antworten (Frontend-Editor). 1.1.0: /search um Payload-Filter (Kategorie + Datum/Bereich). 1.0.0: mem0 raus -> direkter 1:1-Speicher.
 
@@ -241,6 +245,11 @@ def iso_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def inhalt_am(pl: dict) -> str:
+    """Wann sich zuletzt geändert hat, was der Eintrag sagt. updated_at ist nur die technische Fassung (Kategorien, Umbau) und zählt nie als Aktualität."""
+    return pl.get("inhalt_am") or pl.get("updated_at") or pl.get("created_at") or ""
+
+
 # created_at wird als UTC gespeichert, Frank fragt aber nach LOKALEN Tagen (Europe/Berlin).
 # Ohne Umrechnung landete alles zwischen 00:00 und 02:00 Lokalzeit am Vortag (UTC-Tagesgrenze).
 try:
@@ -248,6 +257,16 @@ try:
     _LOCAL_TZ = ZoneInfo(os.getenv("SB_TZ", "Europe/Berlin"))
 except Exception:  # noqa: BLE001 — ohne tzdata degradiert sauber auf UTC (altes Verhalten)
     _LOCAL_TZ = timezone.utc
+
+
+
+def zeit_text(iso: "str | None") -> str:
+    """„24.12.2026, 10:43 Uhr“ in Franks Zeitzone, so wie ein Modell und Frank es lesen."""
+    try:
+        return datetime.fromisoformat((iso or "").replace("Z", "+00:00")).astimezone(_LOCAL_TZ).strftime("%d.%m.%Y, %H:%M Uhr")
+    except ValueError:
+        return (iso or "")[:16]
+
 
 _DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -406,6 +425,7 @@ def _init_store() -> None:
     if HAS_DATETIME_RANGE:
         try:
             qc.create_payload_index(collection_name=COLLECTION, field_name="created_at", field_schema="datetime")
+            qc.create_payload_index(collection_name=COLLECTION, field_name="inhalt_am", field_schema="datetime")
         except Exception:  # noqa: BLE001 — Index existiert bereits / nicht kritisch
             pass
     # Entity-Register (Level-2 Nr. 36, Hub-and-Spoke): zweite, KLEINE Collection — eine Entitaet
@@ -523,6 +543,7 @@ VERSION = "1.40.0 (22.12.2026, 17:52 Uhr)"  # 1.40.0: PUT /entry nimmt optional 
 VERSION = "1.40.1 (22.12.2026, 18:13 Uhr)"  # 1.40.1 (Review): erwartet_stand vergleicht unter der Schreibsperre auch den Text, zwei Änderungen in derselben Sekunde überschreiben sich nicht. Alt: 1.40.0.
 VERSION = "1.40.2 (22.12.2026, 18:26 Uhr)"  # 1.40.2: /kontext/merken liefert die doc_id mit. Alt: 1.40.1.
 VERSION = "1.42.1 (23.12.2026, 00:25 Uhr)"  # 1.42.1 (Review): Kategorien überstehen auch das Umbenennen in Entropie Reductor ohne Kennung, /store nennt die gespeicherten. 1.42.0: /store behält beim Ersetzen alle Kategorien, /kontext/merken mit mehreren Kategorien, /kontext/eintraege, /entry/categories mit erwartet. 1.41.0: /kontext/stand zählt exakt in Qdrant und liefert die Anzahl je Kategorie, Technik getrennt. Alt: 1.40.2.
+VERSION = "1.43.0 (24.12.2026, 11:01 Uhr)"  # 1.43.0: Zeitstrahl. Jede Änderung wird mit Zeitpunkt, Herkunft und Unterschied dauerhaft festgehalten (zeitstrahl.py), Aktualität zählt nur Inhaltliches (inhalt_am), /by-title löscht in den Papierkorb, Umbenennen überschreibt keinen fremden Eintrag. NEU /kontext/bestand, /kontext/zeitstrahl, /kontext/ereignisse.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -1183,14 +1204,14 @@ def _bm25_bauen(user_id: str, gen: int, ev: threading.Event) -> "_Bm25Index":
         # Build AUSSERHALB des Locks (Scroll/Bau nicht serialisieren, fastapi §2-Prinzip)
         pts = _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=user_id))]),
                       with_payload=["doc_id", "title", "category", "categories", "parent", "parents",
-                                    "created_at", "updated_at", "chunk_text", "valid_until"])
+                                    "created_at", "updated_at", "inhalt_am", "chunk_text", "valid_until"])
         bereit = bereit and _qdrant_bereit()
         chunks = [{
             "pid": str(p.id),
             "doc_id": p.payload.get("doc_id"), "title": p.payload.get("title") or "",
             "category": p.payload.get("category") or "", "categories": cats_from_payload(p.payload),
             "parent": p.payload.get("parent") or "", "parents": p.payload.get("parents") or [],
-            "created_at": p.payload.get("created_at") or "", "updated_at": p.payload.get("updated_at"),
+            "created_at": p.payload.get("created_at") or "", "updated_at": p.payload.get("updated_at"), "inhalt_am": inhalt_am(p.payload),
             "text": p.payload.get("chunk_text") or "", "valid_until": p.payload.get("valid_until"),
         } for p in pts]
         idx = _Bm25Index(chunks, _bm25_letzter.get(user_id))
@@ -1265,9 +1286,8 @@ def _require_store() -> None:
 # ---------------------------------------------------------------------------
 # Gedaechtnis-Ebene (layer) + Vertrauens-Level (trust) — Level-2 Gruppe A, #1 + #10
 # ---------------------------------------------------------------------------
-# layer: 'kurzzeit' (Arbeitsgedaechtnis, neue Eintraege) oder 'langzeit' (bewaehrt).
-# Bestand OHNE layer-Feld gilt als 'langzeit' (keine Migration noetig — verlustfrei).
-# Die SUCHE filtert NIE nach layer (reines Organisations-Metadatum, kein Recall-Verlust).
+# layer: Bis 1.42 gab es Kurzzeit und Langzeit mit naechtlicher Befoerderung. Suche und Antworten fragten nie danach, befoerdert wurde
+# monatelang nichts. Seit 1.43 gilt alles als Langzeitgedaechtnis; ein altes Feld bleibt lesbar.
 LAYERS = ("kurzzeit", "langzeit")
 
 # trust wird NICHT gespeichert, sondern deterministisch aus der Herkunft (source)
@@ -1278,7 +1298,7 @@ _TRUST_HIGH_SOURCES = {"manual", "chat", "app", "dashboard"}
 
 def norm_layer(value) -> str:
     v = (str(value or "").strip().lower())
-    return v if v in LAYERS else "kurzzeit"
+    return v if v in LAYERS else "langzeit"
 
 
 def payload_layer(pl: dict) -> str:
@@ -1301,7 +1321,7 @@ class StoreReq(BaseModel):
     category: str | None = Field(default=None, description="Optionale Kategorie (Abwaertskompat: einzelne Kategorie)")
     categories: list[str] | None = Field(default=None, max_length=12, description="Optional MEHRERE Kategorien (Multi-Category); hat Vorrang vor 'category'. Erste = primaer.")
     source: str | None = Field(default="manual", max_length=40, description="Herkunft des Schreibers, z.B. manual, entropyreductor oder librarian")
-    layer: str | None = Field(default=None, max_length=16, description="Gedaechtnis-Ebene: 'kurzzeit' (Default fuer Neues) oder 'langzeit'")
+    layer: str | None = Field(default=None, max_length=16, description="Veraltet; alles ist Langzeitgedaechtnis")
     user_id: str = Field(default="frank", description="Besitzer (aktuell immer 'frank')")
 
 
@@ -1425,6 +1445,94 @@ def serialized_entry_write(func):
     return wrapped
 
 
+# Wer gerade schreibt und warum: Jeder Dienst schickt es als Kopfzeile mit, der Zeitstrahl hält es fest.
+_HERKUNFT: ContextVar[dict] = ContextVar("herkunft", default={})
+ZS = Zeitstrahl(os.getenv("SB_ZEITSTRAHL", os.path.join(DATA_DIR, "zeitstrahl.db")))
+_QUELLEN = {"chat": "Cortex-Gespräch", "librarian": "Selbstpflege", "jarvis": "Jarvis", "entropyreductor": "Entropie Reductor", "mcp": "Claude Code"}
+
+
+@app.middleware("http")
+async def _herkunft_merken(request: Request, call_next):
+    k = request.headers
+    if any(n in k for n in ("x-quelle", "x-anlass", "x-vorgang")):
+        _HERKUNFT.set({n: unquote(k.get(f"x-{n}", "")) for n in ("quelle", "anlass", "vorgang")})
+    return await call_next(request)
+
+
+def _erhalten(pl: dict) -> dict:
+    """Was jeder Neuaufbau eines Eintrags mitnimmt, ohne es zu kennen: Gültigkeit und Abrufzähler."""
+    return {k: pl[k] for k in ("valid_from", "valid_until", "access_count", "last_accessed_at") if pl.get(k)}
+
+
+def _stand_von(pl: dict, **neu: Any) -> dict:
+    """Ein Stand für den Zeitstrahl, aus dem gespeicherten Payload oder mit den Werten, die gleich gelten."""
+    return {"doc_id": pl.get("doc_id") or "", "titel": (pl.get("title") or "").strip(), "text": pl.get("full_text"), "kategorien": cats_from_payload(pl),
+            "angelegt": pl.get("created_at") or "", "inhalt_am": inhalt_am(pl), "gueltig": f"{pl.get('valid_from') or ''}|{pl.get('valid_until') or ''}".strip("|"), **neu}
+
+
+def _klaere(e: dict) -> None:
+    """Ein nicht bestätigtes Ereignis: Es gilt, wenn der Eintrag jetzt wirklich so dasteht, sonst fällt es weg."""
+    da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=e["doc_id"]))]), limit=1)
+    if e["art"] == "geloescht":
+        gilt = not da
+    elif not da:
+        gilt = False
+    elif e["art"] == "kategorien":
+        gilt = {category_key(k) for k in cats_from_payload(da[0].payload)} == {category_key(k) for k in json.loads(e["kategorien"])}
+    else:
+        gilt = da[0].payload.get("full_text") == e["text"] and (da[0].payload.get("title") or "").strip() == e["titel"]
+    if gilt:
+        ZS.bestaetige(e["id"])
+    else:
+        ZS.verwerfe(e["id"])
+
+
+@contextmanager
+def _aufzeichnen(alt: "dict | None", neu: "dict | None", user_id: str, *, art: str = "", lauf: str = "", source: str = "", anlass: str = ""):
+    """Hält die Änderung im Zeitstrahl fest, bevor sie geschieht, und bestätigt sie danach. Testnutzer („eval…“) haben keinen Zeitstrahl."""
+    h = _HERKUNFT.get()
+    nr = 0 if (user_id or "").startswith("eval") else ZS.beginne(alt, neu, art=art, lauf=lauf, quelle=h.get("quelle") or _QUELLEN.get(source, "Cortex"),
+                                                                 anlass=anlass or h.get("anlass") or "", vorgang=h.get("vorgang") or "")
+    try:
+        yield nr
+    except BaseException:
+        if nr:
+            try:
+                for e in ZS.offene():
+                    if e["id"] == nr:
+                        _klaere(e)
+            except Exception:  # noqa: BLE001 — bleibt offen, der nächste Start klärt es
+                _log(logging.WARNING, "Zeitstrahl: Ereignis bleibt offen", nr=nr)
+        raise
+    ZS.bestaetige(nr, (alt or {}).get("doc_id") or "")
+
+
+def _zeitstrahl_nachholen() -> None:
+    """Beim Start: Was ein Abbruch mitten in einer Änderung offen ließ, am wirklichen Bestand klären. Lädt Qdrant noch, später."""
+    try:
+        if not ZS.offene():
+            return
+        if not _qdrant_bereit():
+            t = threading.Timer(10.0, _zeitstrahl_nachholen)
+            t.daemon = True
+            t.start()
+            return
+        with _entry_write_guard():
+            for e in ZS.offene():
+                _klaere(e)
+    except Exception:  # noqa: BLE001
+        _log(logging.ERROR, "Zeitstrahl: offene Ereignisse nicht geklärt", exc_info=True)
+
+
+def _verlauf_satz(pl: dict, aenderungen: int = 3, zeichen: int = 160) -> str:
+    """Die Entwicklung eines Eintrags in einer Zeile: angelegt, dann die letzten inhaltlichen Änderungen mit dem, was sich änderte."""
+    doc_id = pl.get("doc_id") or ""
+    g = [e for e in geschichte(pl.get("created_at") or "", inhalt_am(pl), ZS.verlauf(doc_id)) if e["art"] not in ("kategorien", "gueltigkeit")]
+    kopf, rest = g[:1], g[1:]
+    gezeigt = rest[-aenderungen:] if aenderungen else []
+    return "; ".join([als_satz(e, zeit_text, zeichen) for e in kopf] + ([f"{len(rest) - len(gezeigt)} weitere {'Änderung' if len(rest) - len(gezeigt) == 1 else 'Änderungen'} dazwischen"] if len(rest) > len(gezeigt) else []) + [als_satz(e, zeit_text, zeichen) for e in gezeigt])
+
+
 def _dedup_snapshot_full_text(snapshot: list) -> list:
     """RAM-Schutz fuer Rollback-Snapshots: full_text haengt 1:1 in JEDEM Chunk — nach dem Scroll
     liegen N unabhaengige String-Kopien im Speicher (bei 1,4-Mio-Zeichen-Docs ~170 MB). Identische
@@ -1511,6 +1619,7 @@ _APP_SPIEGEL_RE = re.compile(r"\s*·\s*(?:EntropieReductor:\w+|Lernen)\s*·\s*\S
 SPIEGEL_BEREICHE = {"ideen", "lernen", "gewohnheiten", "mental", "entropie", "thesen", "tagebuch", "tagebucheinträge"}   # gleicht Entropie Reductor ab
 SPIEGEL_KATEGORIEN_PATH = os.path.join(DATA_DIR, "spiegel_kategorien.json")
 SPIEGEL_TITEL_S = 86_400          # so lange findet ein Eintrag ohne Kennung über seinen Titel zurück
+SPIEGEL_TECHNISCH_S = 600         # Löschen und Neuanlegen mit derselben Kennung innerhalb dieser Zeit ist eine Änderung, keine Löschung
 SPIEGEL_EBEN_S = 120              # so kurz nach dem Löschen gilt der nächste Eintrag desselben Bereichs als der umbenannte
 _spiegel_lock = threading.Lock()
 
@@ -1606,10 +1715,16 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
     gelesen: "set[str] | None" = None     # Kategorien des ersetzten Eintrags beim Lesen; None = gab es nicht
     spiegel = ""
     if req.title and req.title.strip() and not nur_neu:
-        da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1, with_payload=["category", "categories"])
+        da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1)
         if da:
             bisher = cats_from_payload(da[0].payload or {})
             gelesen = {category_key(c) for c in bisher}
+            # Genau dieser Stand steht schon da: nichts schreiben, nichts neu einbetten und vor allem keine Aktualität vortäuschen.
+            if (da[0].payload.get("full_text") == req.text and (da[0].payload.get("title") or "") == req.title.strip() and {category_key(c) for c in cats} <= gelesen
+                    and len(_scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), with_payload=False)) == int(da[0].payload.get("chunk_count") or 0)):
+                checkpoint("store", "Unverändert, nichts geschrieben", ok=True, title=req.title, chars=len(req.text), source=req.source)
+                return {"ok": True, "doc_id": doc_id, "title": req.title, "category": req.category or None, "chunks": int(da[0].payload.get("chunk_count") or 0),
+                        "chars": len(req.text), "source": req.source, "replaced": True, "unveraendert": True, "categories": bisher}
         else:
             spiegel, bisher = _spiegel_hole(req.title, cats)
         cats = _dedup(cats + bisher)[:12]
@@ -1617,7 +1732,7 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
     parents = category_parents(cats)
     parent = parents[0] if parents else ""    # primaerer Haupt-Teil (Abwaertskompat)
     source = (req.source or "manual").strip().lower() or "manual"
-    layer = norm_layer(req.layer)   # Neues landet standardmaessig im Kurzzeitgedaechtnis (Level-2 #1)
+    layer = norm_layer(req.layer)
     chunks = chunk_text(req.text)
     _guard_embed_budget(len(chunks))
     t0 = time.time()
@@ -1630,18 +1745,30 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
         now = iso_now()
         created_at = now
         replaced = False
+        alt: "dict | None" = None          # der Stand davor, für den Zeitstrahl
+        erhalten: dict = {}
+        lauf, technisch = "", 0
         if req.title and req.title.strip():
-            # Nur created_at laden (Performance 2026-07-02): der volle Payload (inkl. full_text des
-            # ALTEN Dokuments) wurde hier nur fuer das Erstellungsdatum in den RAM gezogen.
-            existing = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]),
-                               limit=1, with_payload=["created_at", "category", "categories"])
+            existing = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1)
             replaced = bool(existing)
             if replaced and nur_neu:
                 raise TitelVergeben(req.title)
             if not nur_neu and ({category_key(c) for c in cats_from_payload(existing[0].payload or {})} if existing else None) != gelesen:
                 raise _CategoryConflict()     # während des Einbettens kam eine Kategorie dazu oder fiel weg: neu ableiten
             if replaced:
-                created_at = existing[0].payload.get("created_at", now)  # Erstellungsdatum erhalten, nur updated_at neu
+                pl = existing[0].payload
+                created_at = pl.get("created_at", now)  # Erstellungsdatum erhalten, nur updated_at neu
+                alt, erhalten, layer = _stand_von(pl), _erhalten(pl), payload_layer(pl) if req.layer is None else layer
+            elif not nur_neu and (marke := _APP_SPIEGEL_RE.search(req.title.strip())) and (g := ZS.zuletzt_geloescht(marke.group(0))):
+                # Entropie Reductor ändert und benennt um, indem es löscht und neu speichert: derselbe Eintrag, seine Geschichte geht weiter.
+                lauf, created_at = g["lauf"], g["angelegt"] or now
+                alt = {"doc_id": g["doc_id"], "titel": g["titel"], "text": g["text_vorher"] or "", "kategorien": json.loads(g["kategorien"]), "angelegt": created_at,
+                       "inhalt_am": g["vorher_seit"] or created_at}
+                technisch = g["id"] if time.time() - datetime.fromisoformat(g["zeit"].replace("Z", "+00:00")).timestamp() < SPIEGEL_TECHNISCH_S else 0
+        neu = {"doc_id": doc_id, "titel": (req.title or "").strip(), "text": req.text, "kategorien": cats, "angelegt": created_at, "inhalt_am": now,
+               "gueltig": (alt or {}).get("gueltig") or ""}
+        art = art_von(alt, neu) or ("wiederhergestellt" if lauf else "")
+        aktuell_seit = now if art in INHALT else (alt or {}).get("inhalt_am") or now
         points = []
         for i, (ch, vec) in enumerate(zip(chunks, vecs)):
             points.append(PointStruct(id=point_id(doc_id, i), vector=vec, payload={
@@ -1658,8 +1785,10 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
                 "full_text": req.text,   # 1:1 — exakt die Eingabe, in jedem Chunk gehalten
                 "created_at": created_at,
                 "updated_at": now,
+                "inhalt_am": aktuell_seit,
                 "source": source,
                 "layer": layer,
+                **erhalten,
             }))
         # Replace ohne Datenverlust: Embeddings und Points existieren bereits vollständig, bevor der
         # aktive Stand berührt wird. Deterministische IDs überschreiben gemeinsame Chunks; alte
@@ -1668,42 +1797,48 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
         doc_filter = Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))])
         snapshot = _dedup_snapshot_full_text(_scroll(doc_filter, with_vectors=True)) if replaced else []
         expected_ids = {p.id for p in points}
-        try:
-            _upsert_batched(points, wait=True)
-            # Verifikation OHNE N full_text-Kopien im RAM (OOM-Klasse 1.13.x/1.14): text_len je
-            # Chunk pruefen (wird von _upsert_batched zentral gesetzt) + Chunk 0 wortwoertlich.
-            current = _scroll(doc_filter, with_payload=["chunk_index", "chunk_count", "text_len"])
-            current_by_id = {p.id: p for p in current}
-            expected_ok = expected_ids.issubset(current_by_id) and all(
-                (current_by_id[p.id].payload or {}).get("chunk_index") == i
-                and (current_by_id[p.id].payload or {}).get("chunk_count") == len(chunks)
-                and (current_by_id[p.id].payload or {}).get("text_len") == len(req.text)
-                for i, p in enumerate(points)
-            )
-            if expected_ok:
-                head = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id)),
-                                            FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
-                               limit=1, with_payload=["full_text"])
-                expected_ok = bool(head) and (head[0].payload or {}).get("full_text") == req.text
-            if not expected_ok:
-                raise RuntimeError("nicht alle neuen Chunks wurden verifiziert")
-            stale_ids = [p.id for p in current if p.id not in expected_ids]
-            if stale_ids:
-                qc.delete(collection_name=COLLECTION, points_selector=stale_ids, wait=True)
-            final_points = _scroll(doc_filter, with_payload=["chunk_index", "chunk_count", "text_len"])
-            if ({p.id for p in final_points} != expected_ids or len(final_points) != len(chunks)
-                    or any((p.payload or {}).get("text_len") != len(req.text) for p in final_points)):
-                raise RuntimeError("finale Chunk-Menge stimmt nicht")
-            _bm25_invalidate()
-        except Exception as store_exc:  # noqa: BLE001 — jeder Teilfehler stellt den alten Stand wieder her
+        with _aufzeichnen(alt, neu, req.user_id, art=art, lauf=lauf, source=source):
             try:
-                _restore_doc_snapshot(doc_id, snapshot)
-            except Exception as rollback_exc:  # noqa: BLE001
-                raise RuntimeError(
-                    f"Store fehlgeschlagen ({type(store_exc).__name__}); Rollback fehlgeschlagen "
-                    f"({type(rollback_exc).__name__})"
-                ) from store_exc
-            raise
+                _upsert_batched(points, wait=True)
+                # Verifikation OHNE N full_text-Kopien im RAM (OOM-Klasse 1.13.x/1.14): text_len je
+                # Chunk pruefen (wird von _upsert_batched zentral gesetzt) + Chunk 0 wortwoertlich.
+                current = _scroll(doc_filter, with_payload=["chunk_index", "chunk_count", "text_len"])
+                current_by_id = {p.id: p for p in current}
+                expected_ok = expected_ids.issubset(current_by_id) and all(
+                    (current_by_id[p.id].payload or {}).get("chunk_index") == i
+                    and (current_by_id[p.id].payload or {}).get("chunk_count") == len(chunks)
+                    and (current_by_id[p.id].payload or {}).get("text_len") == len(req.text)
+                    for i, p in enumerate(points)
+                )
+                if expected_ok:
+                    head = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id)),
+                                                FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
+                                   limit=1, with_payload=["full_text"])
+                    expected_ok = bool(head) and (head[0].payload or {}).get("full_text") == req.text
+                if not expected_ok:
+                    raise RuntimeError("nicht alle neuen Chunks wurden verifiziert")
+                stale_ids = [p.id for p in current if p.id not in expected_ids]
+                if stale_ids:
+                    qc.delete(collection_name=COLLECTION, points_selector=stale_ids, wait=True)
+                final_points = _scroll(doc_filter, with_payload=["chunk_index", "chunk_count", "text_len"])
+                if ({p.id for p in final_points} != expected_ids or len(final_points) != len(chunks)
+                        or any((p.payload or {}).get("text_len") != len(req.text) for p in final_points)):
+                    raise RuntimeError("finale Chunk-Menge stimmt nicht")
+                _bm25_invalidate()
+            except Exception as store_exc:  # noqa: BLE001 — jeder Teilfehler stellt den alten Stand wieder her
+                try:
+                    _restore_doc_snapshot(doc_id, snapshot)
+                except Exception as rollback_exc:  # noqa: BLE001
+                    raise RuntimeError(
+                        f"Store fehlgeschlagen ({type(store_exc).__name__}); Rollback fehlgeschlagen "
+                        f"({type(rollback_exc).__name__})"
+                    ) from store_exc
+                raise
+        if technisch:
+            # Das Löschen eben war nur der halbe Schritt einer Änderung: aus dem Zeitstrahl und aus dem Papierkorb nehmen, dort läge sonst jede alte Fassung.
+            ZS.technisch(technisch)
+            with _trash_lock:
+                _trash_save([t for t in _trash_load() if t.get("doc_id") != alt["doc_id"]])
 
     # Intent-Checkpoint: beweist, dass der gespeicherte Volltext EXAKT die Eingabe ist (1:1)
     stored_ok = bool(points) and points[0].payload["full_text"] == req.text
@@ -1713,14 +1848,13 @@ def _speichere_einmal(req: StoreReq, nur_neu: bool = False) -> dict:
                chars=len(req.text), replaced=replaced, source=source, ms=int((time.time() - t0) * 1000))
     return {"ok": True, "doc_id": doc_id, "title": req.title or None,
             "category": req.category or None, "chunks": len(chunks), "chars": len(req.text),
-            "source": source, "replaced": replaced, "categories": cats}
+            "source": source, "replaced": replaced, "categories": cats, "angelegt": created_at, "art": art}
 
 
 def _sort_recent(items) -> list[dict]:
     """Eintraege nach Aktualitaet sortieren — das NEUESTE zuerst (Frank-Wunsch 2026-06-24).
-    Schluessel: updated_at, sonst created_at. ISO-8601-Strings sortieren lexikalisch = chronologisch;
-    fehlende Daten ('') landen hinten."""
-    return sorted(items, key=lambda it: (it.get("updated_at") or it.get("created_at") or ""), reverse=True)
+    Es zaehlt, wann sich der INHALT zuletzt aenderte (inhalt_am); Kategorien, Umbau und Abrufe zaehlen nicht."""
+    return sorted(items, key=inhalt_am, reverse=True)
 
 
 @app.get("/by-title", dependencies=[Depends(require_auth)])
@@ -1757,7 +1891,7 @@ def by_title(title: str, user_id: str = "frank") -> dict:
             "trust": source_trust(points[0].payload.get("source")),
             "valid_from": points[0].payload.get("valid_from") or None,
             "valid_until": points[0].payload.get("valid_until") or None,
-            "created_at": points[0].payload.get("created_at"),
+            "created_at": points[0].payload.get("created_at"), "inhalt_am": inhalt_am(points[0].payload), "verlauf": _verlauf_satz(points[0].payload),
             "updated_at": points[0].payload.get("updated_at"), "text": full}
 
 
@@ -1788,7 +1922,7 @@ def by_id(doc_id: str, user_id: str = "frank") -> dict:
             "trust": source_trust(payload.get("source")),
             "valid_from": payload.get("valid_from") or None,
             "valid_until": payload.get("valid_until") or None,
-            "created_at": payload.get("created_at"),
+            "created_at": payload.get("created_at"), "inhalt_am": inhalt_am(payload), "verlauf": _verlauf_satz(payload),
             "updated_at": payload.get("updated_at"), "text": full}
 
 
@@ -1831,7 +1965,7 @@ def by_category(category: str, user_id: str = "frank", limit: int = 0,
     # gezielt fuer die Top-N. Bei limit=0 wie bisher alles inkl. Volltext in einem Scroll.
     meta_only = limit > 0 or not include_text
     payload_fields = ["doc_id", "title", "category", "categories", "source", "layer",
-                      "created_at", "updated_at"] + (["chunk_text"] if not include_text else []) if meta_only else True
+                      "created_at", "updated_at", "inhalt_am"] + (["chunk_text"] if not include_text else []) if meta_only else True
     points = _scroll(flt, with_payload=payload_fields)
     seen: dict[str, dict] = {}
     for p in points:
@@ -1845,7 +1979,7 @@ def by_category(category: str, user_id: str = "frank", limit: int = 0,
                           "source": p.payload.get("source") or None,
                           "layer": payload_layer(p.payload),
                           "trust": source_trust(p.payload.get("source")),
-                          "created_at": p.payload.get("created_at"),
+                          "created_at": p.payload.get("created_at"), "inhalt_am": inhalt_am(p.payload),
                           "updated_at": p.payload.get("updated_at")}
     items = _sort_recent(seen.values())   # Neueste zuerst (nach Aktualitaet)
     total = len(items)
@@ -1903,7 +2037,9 @@ def category_item(category: str, index: int = 1, user_id: str = "frank") -> dict
             "categories": cats_from_payload(pts[0].payload) if pts else [],
             "source": (pts[0].payload.get("source") or None) if pts else None,
             "layer": payload_layer(pts[0].payload) if pts else None,
-            "trust": source_trust(pts[0].payload.get("source")) if pts else None, "text": full}
+            "trust": source_trust(pts[0].payload.get("source")) if pts else None,
+            "created_at": pts[0].payload.get("created_at") if pts else None, "inhalt_am": inhalt_am(pts[0].payload) if pts else None,
+            "verlauf": _verlauf_satz(pts[0].payload) if pts else "", "text": full}
 
 
 @app.get("/by-parent", dependencies=[Depends(require_auth)])
@@ -1926,7 +2062,7 @@ def by_parent(parent: str, user_id: str = "frank", limit: int = 0,
         return {"ok": True, "ready": False, "parent": par, "count": 0, "total": 0, "items": []}
     meta_only = limit > 0 or not include_text
     payload_fields = ["doc_id", "title", "category", "categories", "parent", "source", "layer",
-                      "created_at", "updated_at"] + (["chunk_text"] if not include_text else []) if meta_only else True
+                      "created_at", "updated_at", "inhalt_am"] + (["chunk_text"] if not include_text else []) if meta_only else True
     points = _scroll(Filter(must=[
         FieldCondition(key="user_id", match=MatchValue(value=user_id)),
         # NUR Chunk 0 je Dokument (full_text 1:1 in jedem Chunk) -> OOM-Schutz bei grossen Docs (s. by_category).
@@ -1947,7 +2083,7 @@ def by_parent(parent: str, user_id: str = "frank", limit: int = 0,
                           "source": p.payload.get("source") or None,
                           "layer": payload_layer(p.payload),
                           "trust": source_trust(p.payload.get("source")),
-                          "created_at": p.payload.get("created_at"), "updated_at": p.payload.get("updated_at")}
+                          "created_at": p.payload.get("created_at"), "inhalt_am": inhalt_am(p.payload), "updated_at": p.payload.get("updated_at")}
     items = _sort_recent(seen.values())
     total = len(items)
     if limit > 0:
@@ -2020,20 +2156,21 @@ def entry_validity(req: ValidityReq) -> dict:
     if vf and vu and vu < vf:
         raise HTTPException(status_code=422, detail="valid_until liegt vor valid_from.")
     pts = _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=req.user_id)),
-                               FieldCondition(key="doc_id", match=MatchValue(value=req.doc_id))]),
-                  with_payload=False)
+                               FieldCondition(key="doc_id", match=MatchValue(value=req.doc_id))]))
     if not pts:
         raise HTTPException(status_code=404, detail="Eintrag nicht gefunden.")
     ids = [p.id for p in pts]
     to_set = {k: v for k, v in (("valid_from", vf), ("valid_until", vu)) if v}
     to_clear = [k for k, v in (("valid_from", vf), ("valid_until", vu)) if not v]
-    if to_set:
-        qc.set_payload(collection_name=COLLECTION, payload=to_set, points=ids, wait=True)
-    if to_clear:
-        try:
-            qc.delete_payload(collection_name=COLLECTION, keys=to_clear, points=ids, wait=True)
-        except Exception:  # noqa: BLE001 — Felder existierten evtl. nie; Loeschen ist dann ein No-Op
-            pass
+    alt = _stand_von(pts[0].payload)
+    with _aufzeichnen(alt, {**alt, "gueltig": f"{vf}|{vu}".strip("|")}, req.user_id, anlass=f"gültig {'ab ' + vf if vf else ''}{' bis ' + vu if vu else ''}".strip() if vf or vu else "gilt wieder unbegrenzt"):
+        if to_set:
+            qc.set_payload(collection_name=COLLECTION, payload=to_set, points=ids, wait=True)
+        if to_clear:
+            try:
+                qc.delete_payload(collection_name=COLLECTION, keys=to_clear, points=ids, wait=True)
+            except Exception:  # noqa: BLE001 — Felder existierten evtl. nie; Loeschen ist dann ein No-Op
+                pass
     _bm25_invalidate()
     checkpoint("entry_validity", "Gueltigkeit (bi-temporal) manuell gesetzt — Eintrag bleibt voll erhalten",
                ok=True, doc_id=req.doc_id, valid_from=vf or None, valid_until=vu or None)
@@ -2071,40 +2208,6 @@ def entries_touch(req: TouchReq) -> dict:
     return {"ok": True, "touched": touched}
 
 
-class PromoteLayerReq(BaseModel):
-    min_age_days: int = Field(default=14, ge=1, le=365, description="Mindestalter (Tage), ab dem ein Kurzzeit-Eintrag befoerdert wird")
-    user_id: str = Field(default="frank")
-
-
-@app.post("/layer/promote", dependencies=[Depends(require_auth)])
-@serialized_entry_write
-def promote_layer(req: PromoteLayerReq) -> dict:
-    """Befoerdert bewaehrte Kurzzeit-Eintraege ins Langzeitgedaechtnis (Level-2 #1, Nacht-Task).
-
-    Aendert AUSSCHLIESSLICH das layer-Flag per set_payload — Text, Vektor, Kategorien,
-    Titel und Zeitstempel bleiben unberuehrt (rein additive Organisations-Ebene).
-    Befoerdert wird nur kurzzeit -> langzeit, nie zurueck. Idempotent."""
-    _require_store()
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=req.min_age_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    flt = Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=req.user_id)),
-                       FieldCondition(key="layer", match=MatchValue(value="kurzzeit"))])
-    # ALLE Chunks laden (set_payload muss jeden Chunk des Dokuments treffen — Feld-Drift-Schutz,
-    # qdrant.md §9); nur die kleinen Zaehl-Felder, kein full_text (qdrant.md §8/§15).
-    pts = _scroll(flt, with_payload=["doc_id", "title", "created_at"])
-    ids, docs = [], {}
-    for p in pts:
-        created = (p.payload.get("created_at") or "")
-        if created and created <= cutoff:
-            ids.append(p.id)
-            docs[p.payload.get("doc_id")] = (p.payload.get("title") or "").strip()
-    if ids:
-        qc.set_payload(collection_name=COLLECTION, payload={"layer": "langzeit"}, points=ids, wait=True)
-    checkpoint("layer_promote", "Kurzzeit-Eintraege ins Langzeitgedaechtnis befoerdert (nur layer-Flag)",
-               ok=True, candidates=len(docs), points=len(ids), min_age_days=req.min_age_days)
-    return {"ok": True, "promoted": len(docs), "points": len(ids),
-            "titles": sorted(t for t in docs.values() if t)[:50], "min_age_days": req.min_age_days}
-
-
 @app.get("/category-counts", dependencies=[Depends(require_auth)])
 def category_counts(user_id: str = "frank") -> dict:
     """Alle BEFUELLTEN Kategorien mit Anzahl EINTRAEGE (auf doc_id dedupliziert, nicht Chunks).
@@ -2136,6 +2239,14 @@ def category_counts(user_id: str = "frank") -> dict:
     return {"ok": True, "counts": counts, "total_distinct": len(countable_docs)}
 
 
+def _halte_kategorien_fest(docs: "set[str]", vorher: dict[str, dict], kategorien: list[str], user_id: str, anlass: str) -> None:
+    """Umbenennen und Lösen einer Kategorie trifft viele Einträge auf einmal: je Eintrag ein Ereignis, ohne Text (er blieb gleich)."""
+    for d in docs:
+        alt = {**vorher[d], "text": None}
+        with _aufzeichnen(alt, {**alt, "kategorien": kategorien}, user_id, art="kategorien", anlass=anlass):
+            pass
+
+
 @app.post("/rename-category", dependencies=[Depends(require_auth)])
 @serialized_entry_write
 def rename_category(req: RenameCategoryReq) -> dict:
@@ -2154,8 +2265,9 @@ def rename_category(req: RenameCategoryReq) -> dict:
         _category_match_filter(old),
     ])
     # OOM-sicher: NUR die Kategorie-Felder laden, KEIN full_text (qdrant §8 / Frank-Bug 2026-06-26)
-    pts = _scroll(flt, with_payload=["doc_id", "category", "categories"])
+    pts = _scroll(flt, with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "inhalt_am"])
     docs = {p.payload.get("doc_id") for p in pts}
+    vorher = {p.payload.get("doc_id"): _stand_von(p.payload) for p in pts}
     if (old_raw != new or old != new) and pts:
         # KERN-FIX (Tiefen-Debugging 2026-07-02): das komplette Kategorie-Feld-Set je Punkt neu
         # ableiten — primaeres 'category', das Array 'categories' UND 'parent'/'parents'. Vorher
@@ -2175,9 +2287,11 @@ def rename_category(req: RenameCategoryReq) -> dict:
                        "parents": parents}
             key = json.dumps(payload, sort_keys=True, ensure_ascii=False)
             groups.setdefault(key, (payload, []))[1].append(p.id)
+        von = {p.id: p.payload.get("doc_id") for p in pts}
         for payload, ids in groups.values():
             # wait=True: Operation abgeschlossen bevor das Dashboard neu laedt (sonst alte Werte sichtbar)
             qc.set_payload(collection_name=COLLECTION, payload=payload, points=ids, wait=True)
+            _halte_kategorien_fest({von[i] for i in ids}, vorher, payload["categories"], req.user_id, f"Kategorie „{old}“ heißt jetzt „{new}“")
     _bm25_invalidate()
     checkpoint("rename_category", "Kategorie in allen Payloads umbenannt (inkl. categories-Array + parent/parents; Vektor unangetastet, kein Re-Embed)",
                ok=True, old=old, new=new, points=len(pts), entries=len(docs))
@@ -2200,8 +2314,9 @@ def detach_category(req: DetachCategoryReq) -> dict:
         _category_match_filter(name),
     ])
     # OOM-sicher: NUR die Kategorie-Felder laden, KEIN full_text (qdrant §8)
-    pts = _scroll(flt, with_payload=["doc_id", "category", "categories"])
+    pts = _scroll(flt, with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "inhalt_am"])
     docs = {p.payload.get("doc_id") for p in pts}
+    vorher = {p.payload.get("doc_id"): _stand_von(p.payload) for p in pts}
     if pts:
         # KERN-FIX (Tiefen-Debugging 2026-07-02): das Etikett auch aus dem Array 'categories'
         # entfernen + 'parent'/'parents' neu ableiten. Vorher wurde nur 'category' geleert;
@@ -2221,8 +2336,10 @@ def detach_category(req: DetachCategoryReq) -> dict:
                        "parents": parents}
             key = json.dumps(payload, sort_keys=True, ensure_ascii=False)
             groups.setdefault(key, (payload, []))[1].append(p.id)
+        von = {p.id: p.payload.get("doc_id") for p in pts}
         for payload, ids in groups.values():
             qc.set_payload(collection_name=COLLECTION, payload=payload, points=ids, wait=True)
+            _halte_kategorien_fest({von[i] for i in ids}, vorher, payload["categories"], req.user_id, f"Kategorie „{name}“ gelöst")
     _bm25_invalidate()
     checkpoint("detach_category", "Kategorie-Etikett entfernt (auch aus dem categories-Array) — Eintraege bleiben 1:1 erhalten",
                ok=True, name=name, points=len(pts), entries=len(docs))
@@ -2260,7 +2377,7 @@ def set_entry_category(req: EntryCategoryReq) -> dict:
         created_at = pl.get("created_at", iso_now())
         source = (pl.get("source") or "manual").strip().lower() or "manual"
         layer = payload_layer(pl)   # Ebene beim Rebuild erhalten (Feld-Drift-Schutz, qdrant.md §9)
-        validity = {k: pl.get(k) for k in ("valid_from", "valid_until") if pl.get(k)}   # bi-temporal erhalten (#4)
+        validity = {**_erhalten(pl), "inhalt_am": inhalt_am(pl)}   # eine andere Kategorie macht den Inhalt nicht neuer
         now = iso_now()
 
         chunks = chunk_text(full_text)
@@ -2289,12 +2406,14 @@ def set_entry_category(req: EntryCategoryReq) -> dict:
                     raise HTTPException(status_code=409, detail="Eintrag wurde nebenlaeufig geloescht")
                 if (fresh[0].payload or {}).get("updated_at") != base_updated_at:
                     raise _WriteConflict()
-                old_ids = [p.id for p in _scroll(doc_filter, with_payload=False)]
-                _upsert_batched(points, wait=True)   # deterministische IDs ueberschreiben gemeinsame Chunks
-                stale_ids = [i for i in old_ids if i not in expected_ids]
-                if stale_ids:   # Rest-Chunks eines frueher laengeren Textes erst NACH dem Upsert entfernen
-                    qc.delete(collection_name=COLLECTION, points_selector=stale_ids, wait=True)
-                    _bm25_invalidate()   # Rest-Chunk-Loeschung ist der letzte Schreibvorgang -> Index frisch
+                alt = _stand_von(pl)
+                with _aufzeichnen(alt, {**alt, "kategorien": new_cats}, req.user_id):
+                    old_ids = [p.id for p in _scroll(doc_filter, with_payload=False)]
+                    _upsert_batched(points, wait=True)   # deterministische IDs ueberschreiben gemeinsame Chunks
+                    stale_ids = [i for i in old_ids if i not in expected_ids]
+                    if stale_ids:   # Rest-Chunks eines frueher laengeren Textes erst NACH dem Upsert entfernen
+                        qc.delete(collection_name=COLLECTION, points_selector=stale_ids, wait=True)
+                        _bm25_invalidate()   # Rest-Chunk-Loeschung ist der letzte Schreibvorgang -> Index frisch
         except _WriteConflict:
             continue   # Eintrag wurde parallel ersetzt -> frisch neu lesen + neu embedden + neu versuchen
         break
@@ -2375,7 +2494,7 @@ def _set_entry_categories_impl(doc_id: str, user_id: str, categories: list[str],
     created_at = pl.get("created_at", iso_now())
     source = (pl.get("source") or "manual").strip().lower() or "manual"
     layer = payload_layer(pl)   # Ebene beim Rebuild erhalten (Feld-Drift-Schutz, qdrant.md §9)
-    validity = {k: pl.get(k) for k in ("valid_from", "valid_until") if pl.get(k)}   # bi-temporal erhalten (#4)
+    validity = {**_erhalten(pl), "inhalt_am": inhalt_am(pl)}   # andere Kategorien machen den Inhalt nicht neuer
     now = iso_now()
 
     chunks = chunk_text(full_text)
@@ -2416,12 +2535,14 @@ def _set_entry_categories_impl(doc_id: str, user_id: str, categories: list[str],
             fresh_keys = {category_key(c) for c in cats_from_payload(fresh[0].payload or {})}
             if fresh_keys != require_current_keys:
                 raise _CategoryConflict()
-        old_ids = [p.id for p in _scroll(doc_filter, with_payload=False)]
-        _upsert_batched(points, wait=True)   # deterministische IDs ueberschreiben gemeinsame Chunks
-        stale_ids = [i for i in old_ids if i not in expected_ids]
-        if stale_ids:   # Rest-Chunks eines frueher laengeren Textes erst NACH dem Upsert entfernen
-            qc.delete(collection_name=COLLECTION, points_selector=stale_ids, wait=True)
-            _bm25_invalidate()   # Rest-Chunk-Loeschung ist der letzte Schreibvorgang -> Index frisch
+        alt = _stand_von(pl)
+        with _aufzeichnen(alt, {**alt, "kategorien": cats}, user_id):
+            old_ids = [p.id for p in _scroll(doc_filter, with_payload=False)]
+            _upsert_batched(points, wait=True)   # deterministische IDs ueberschreiben gemeinsame Chunks
+            stale_ids = [i for i in old_ids if i not in expected_ids]
+            if stale_ids:   # Rest-Chunks eines frueher laengeren Textes erst NACH dem Upsert entfernen
+                qc.delete(collection_name=COLLECTION, points_selector=stale_ids, wait=True)
+                _bm25_invalidate()   # Rest-Chunk-Loeschung ist der letzte Schreibvorgang -> Index frisch
     after = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1)
     applied = bool(after) and set(cats_from_payload(after[0].payload)) == set(cats)
     probe(applied, "Kategorie-Liste nicht angekommen", doc_id=doc_id, want=cats)
@@ -2534,7 +2655,7 @@ def purge_user(req: PurgeReq) -> dict:
 @app.get("/by-date", dependencies=[Depends(require_auth)])
 def by_date(date: str, user_id: str = "frank") -> dict:
     """Alle Eintraege, die an einem bestimmten LOKALEN Tag (SB_TZ, Default Europe/Berlin)
-    gespeichert wurden (Datum YYYY-MM-DD). Auf Dokument-Ebene dedupliziert. created_at ist UTC —
+    angelegt (neu=true) oder zuletzt inhaltlich geaendert wurden (Datum YYYY-MM-DD). Auf Dokument-Ebene dedupliziert. created_at ist UTC —
     die Tagesgrenzen werden umgerechnet, sonst landet alles zwischen 00:00 und 02:00 Lokalzeit
     am Vortag."""
     _require_store()
@@ -2553,19 +2674,19 @@ def by_date(date: str, user_id: str = "frank") -> dict:
     must = [FieldCondition(key="user_id", match=MatchValue(value=user_id)),
             FieldCondition(key="chunk_index", match=MatchValue(value=0))]
     if HAS_DATETIME_RANGE:
-        must.append(FieldCondition(key="created_at", range=DatetimeRange(gte=gte, lte=lte)))
+        must.append(Filter(should=[FieldCondition(key=k, range=DatetimeRange(gte=gte, lte=lte)) for k in ("created_at", "inhalt_am")]))
     points = _scroll(Filter(must=must))
     seen: dict[str, dict] = {}
     for p in points:
         created = p.payload.get("created_at", "") or ""   # or "": Key koennte explizit None sein
-        if not _created_in_bounds(created, gte, lte):
+        if not any(_created_in_bounds(z, gte, lte) for z in (created, inhalt_am(p.payload))):
             continue
         did = p.payload.get("doc_id")
         if did not in seen:
             seen[did] = {"doc_id": did, "title": p.payload.get("title") or None,
                          "category": canonical_category(p.payload.get("category")) or None,
-                         "created_at": created, "updated_at": p.payload.get("updated_at"),
-                         "text": p.payload.get("full_text", "")}
+                         "created_at": created, "updated_at": p.payload.get("updated_at"), "inhalt_am": inhalt_am(p.payload),
+                         "neu": _created_in_bounds(created, gte, lte), "text": p.payload.get("full_text", "")}
     items = list(seen.values())
     checkpoint("by_date", "Abruf nach Speicherdatum", ok=True, date=date, hits=len(items))
     return {"ok": True, "date": date, "count": len(items), "items": items}
@@ -2617,7 +2738,8 @@ def search(req: SearchReq) -> dict:
     py_date_filter = False  # Fallback, falls DatetimeRange in der Client-Version fehlt (Funktionserhalt)
     if gte or lte:
         if HAS_DATETIME_RANGE:
-            must.append(FieldCondition(key="created_at", range=DatetimeRange(gte=gte, lte=lte)))
+            # „Was war im Dezember?“ meint auch, was im Dezember dazukam: angelegt ODER zuletzt inhaltlich geändert.
+            must.append(Filter(should=[FieldCondition(key=k, range=DatetimeRange(gte=gte, lte=lte)) for k in ("created_at", "inhalt_am")]))
         else:
             py_date_filter = True
 
@@ -2646,7 +2768,7 @@ def search(req: SearchReq) -> dict:
         collection_name=COLLECTION, query=qvec,
         query_filter=Filter(must=must),
         limit=overfetch,
-        with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "chunk_text",
+        with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "inhalt_am", "chunk_text",
                       "access_count", "valid_from", "valid_until"],
     ).points
 
@@ -2664,7 +2786,7 @@ def search(req: SearchReq) -> dict:
                          "categories": cats_from_payload(h.payload),
                          "score": float(h.score), "match": h.payload.get("chunk_text", ""),
                          "created_at": h.payload.get("created_at"),
-                         "updated_at": h.payload.get("updated_at"),
+                         "updated_at": h.payload.get("updated_at"), "inhalt_am": inhalt_am(h.payload),
                          "text": "",
                          "access_count": int(h.payload.get("access_count") or 0),
                          "valid_from": h.payload.get("valid_from") or None,
@@ -2710,7 +2832,7 @@ def search(req: SearchReq) -> dict:
                     c_par_keys.add(category_key(c.get("parent")))
                 if not _cat and _par and not (_par_keys & c_par_keys):
                     return False
-                if (gte or lte) and not _created_in_bounds(c.get("created_at") or "", gte, lte):
+                if (gte or lte) and not any(_created_in_bounds(z or "", gte, lte) for z in (c.get("created_at"), c.get("inhalt_am"))):
                     return False
                 return True
 
@@ -2738,7 +2860,7 @@ def search(req: SearchReq) -> dict:
                           "category": c.get("category") or None,
                           "categories": [x for x in (c.get("categories") or []) if isinstance(x, str)],
                           "score": 0.0, "dense_score": None, "match": c.get("text") or "",
-                          "created_at": c.get("created_at") or None, "updated_at": c.get("updated_at"),
+                          "created_at": c.get("created_at") or None, "updated_at": c.get("updated_at"), "inhalt_am": c.get("inhalt_am"),
                           "text": full, "matched_by": ["bm25"], "bm25_rank": rank}
                 elif did in bm_meta:
                     it["matched_by"] = ["dense", "bm25"]
@@ -2755,6 +2877,9 @@ def search(req: SearchReq) -> dict:
             pts = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=it["doc_id"]))]), limit=1)
             if pts:
                 it["text"] = pts[0].payload.get("full_text", "")
+
+    for it in items:
+        it["verlauf"] = _verlauf_satz({**it, "doc_id": it["doc_id"]})
 
     applied = {"category": req.category or None, "parent": req.parent or None, "date": req.date or None,
                "date_from": req.date_from or None, "date_to": req.date_to or None}
@@ -2782,7 +2907,7 @@ def list_docs(user_id: str = "frank", limit: int = 500) -> dict:
     # Ergebnis (doc_id-dedupliziert) exakt gleich, Scan ~5x kleiner.
     points = _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=user_id)),
                                   FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
-                     with_payload=["doc_id", "title", "category", "created_at", "updated_at", "text_len"])
+                     with_payload=["doc_id", "title", "category", "created_at", "updated_at", "inhalt_am", "text_len"])
     seen: dict[str, dict] = {}
     for p in points:
         did = p.payload.get("doc_id")
@@ -2790,7 +2915,7 @@ def list_docs(user_id: str = "frank", limit: int = 500) -> dict:
             seen[did] = {"doc_id": did, "title": p.payload.get("title") or None,
                          "category": p.payload.get("category") or None,
                          "chars": int(p.payload.get("text_len") or 0),   # Dokumentgroesse aus kleinem Feld (KEIN full_text-Laden -> kein OOM)
-                         "created_at": p.payload.get("created_at"),
+                         "created_at": p.payload.get("created_at"), "inhalt_am": inhalt_am(p.payload),
                          "updated_at": p.payload.get("updated_at")}
     items = _sort_recent(seen.values())[:limit]   # Neueste zuerst (nach Aktualitaet)
     # Ladefenster-Schutz (Frank-Bug 2026-06-26): nach Container-Neustart laedt Qdrant die Collection ->
@@ -2809,7 +2934,7 @@ def list_docs(user_id: str = "frank", limit: int = 500) -> dict:
 @app.delete("/by-title", dependencies=[Depends(require_auth)])
 @serialized_entry_write
 def forget(title: str, user_id: str = "frank") -> dict:
-    """Loescht den Eintrag mit diesem Titel komplett."""
+    """Verschiebt den Eintrag mit diesem Titel in den Papierkorb."""
     _require_store()
     # Toleranter Resolver: gleicher '[Kategorie]'/'— N Zeichen'/'92.'-Schutz wie bei /by-title, damit
     # 'forget' nicht still ins Leere laeuft, wenn das LLM den Titel aus der Liste verschmutzt hat.
@@ -2820,8 +2945,12 @@ def forget(title: str, user_id: str = "frank") -> dict:
     da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1, with_payload=["category", "categories"])
     if da:
         _spiegel_merke(real_title, cats_from_payload(da[0].payload or {}))
-    _delete_doc(doc_id)
-    checkpoint("forget", "Eintrag per Titel geloescht", ok=True, title=real_title, angefragt=title)
+    # Bis 1.42 löschte dieser Weg (Claude Code, Entropie Reductor) hart, am Papierkorb vorbei. Testnutzer räumen weiter ohne Spuren auf.
+    if user_id.startswith("eval"):
+        _delete_doc(doc_id)
+    else:
+        _in_den_papierkorb(doc_id, user_id)
+    checkpoint("forget", "Eintrag per Titel in den Papierkorb", ok=True, title=real_title, angefragt=title)
     return {"ok": True, "deleted": True, "title": real_title}
 
 
@@ -2833,34 +2962,45 @@ def delete_entry(doc_id: str, user_id: str = "frank") -> dict:
     wiederherstellbar/editierbar. Sync def -> Threadpool (fastapi §1). Idempotent: nicht vorhanden
     -> deleted:false (kein 404, damit der Button nie ins Leere laeuft)."""
     _require_store()
-    existing = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1)
-    if not existing:
+    entry = _in_den_papierkorb(doc_id, user_id)
+    if entry is None:
         return {"ok": True, "deleted": False, "doc_id": doc_id}
-    pl = existing[0].payload
-    entry = {
-        "doc_id": doc_id,
-        "user_id": pl.get("user_id") or user_id,
-        "title": (pl.get("title") or "").strip(),
-        "category": (pl.get("category") or "").strip(),
-        # Multi-Category mit in den Papierkorb (Tiefen-Debugging 2026-07-02): vorher ging beim
-        # Restore jede sekundaere Kategorie verloren (trash_restore liest via cats_from_payload).
-        "categories": cats_from_payload(pl),
-        "source": (pl.get("source") or "manual").strip().lower() or "manual",
-        "layer": payload_layer(pl),   # Ebene mit in den Papierkorb (Restore stellt sie wieder her)
-        **{k: pl.get(k) for k in ("valid_from", "valid_until") if pl.get(k)},   # bi-temporal mitnehmen (#4)
-        "text": pl.get("full_text", ""),
-        "created_at": pl.get("created_at") or iso_now(),
-        "deleted_at": iso_now(),
-    }
-    with _trash_lock:
-        items = [t for t in _trash_load() if t.get("doc_id") != doc_id]  # alten Trash gleicher doc_id ersetzen
-        items.append(entry)
-        _trash_save(items)        # ERST sichern ...
-        _delete_doc(doc_id)       # ... DANN aus dem aktiven Gehirn entfernen (kein Datenverlust)
     checkpoint("delete_entry", "Eintrag in den Papierkorb verschoben (Soft-Delete) + aus Qdrant entfernt",
                ok=True, doc_id=doc_id, title=entry["title"] or None)
     return {"ok": True, "deleted": True, "doc_id": doc_id, "title": entry["title"] or None,
             "category": entry["category"] or None}
+
+
+def _papierkorb_eintrag(pl: dict, user_id: str, lauf: str) -> dict:
+    """Alles, was ein Wiederherstellen braucht: Text, alle Kategorien, Ebene, Gültigkeit und die echten Zeiten; [lauf] verbindet ihn mit seinem Zeitstrahl."""
+    return {
+        "doc_id": pl.get("doc_id") or "",
+        "user_id": pl.get("user_id") or user_id,
+        "title": (pl.get("title") or "").strip(),
+        "category": (pl.get("category") or "").strip(),
+        "categories": cats_from_payload(pl),
+        "source": (pl.get("source") or "manual").strip().lower() or "manual",
+        "layer": payload_layer(pl),
+        **_erhalten(pl),
+        "text": pl.get("full_text", ""),
+        "created_at": pl.get("created_at") or iso_now(),
+        "inhalt_am": inhalt_am(pl),
+        "deleted_at": iso_now(),
+        "lauf": lauf,
+    }
+
+
+def _in_den_papierkorb(doc_id: str, user_id: str) -> "dict | None":
+    """Kern von DELETE /entry und DELETE /by-title. Der Aufrufer hält die Schreibsperre. None = gab es nicht."""
+    da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]), limit=1)
+    if not da:
+        return None
+    pl = da[0].payload
+    with _aufzeichnen(_stand_von(pl), None, user_id) as nr, _trash_lock:
+        entry = _papierkorb_eintrag(pl, user_id, ZS.lauf(nr))
+        _trash_save([t for t in _trash_load() if t.get("doc_id") != doc_id] + [entry])        # ERST sichern ...
+        _delete_doc(doc_id)       # ... DANN aus dem aktiven Gehirn entfernen (kein Datenverlust)
+    return entry
 
 
 @app.put("/entry", dependencies=[Depends(require_auth)])
@@ -2893,7 +3033,6 @@ def update_entry(req: UpdateReq) -> dict:
         created_at = pl.get("created_at", iso_now())
         source = (pl.get("source") or "manual").strip().lower() or "manual"
         layer = payload_layer(pl)   # Ebene beim Rebuild erhalten (Feld-Drift-Schutz, qdrant.md §9)
-        validity = {k: pl.get(k) for k in ("valid_from", "valid_until") if pl.get(k)}   # bi-temporal erhalten (#4)
         now = iso_now()
 
         # Titel-Aenderung (Frank-Wunsch): req.title=None -> alter Titel bleibt. Sonst neuer Titel.
@@ -2906,6 +3045,14 @@ def update_entry(req: UpdateReq) -> dict:
         target_doc_id = req.doc_id
         if title_changed and title:
             target_doc_id = make_doc_id(req.user_id, title)
+
+        alt = _stand_von(pl)
+        neu = {**alt, "doc_id": target_doc_id, "titel": title, "text": req.text, "kategorien": cats}
+        art = art_von(alt, neu)
+        if not art and req.text == pl.get("full_text"):
+            return {"ok": True, "doc_id": req.doc_id, "title": title or None, "category": category or None, "updated_at": base_updated_at, "title_changed": False,
+                    "chunks": int(pl.get("chunk_count") or 0), "chars": len(req.text), "replaced": True, "unveraendert": True}
+        validity = {**_erhalten(pl), "inhalt_am": now if art in INHALT else inhalt_am(pl)}
 
         parents = category_parents(cats)
         parent = parents[0] if parents else ""
@@ -2940,56 +3087,60 @@ def update_entry(req: UpdateReq) -> dict:
                     raise _WriteConflict()
                 target_snapshot = source_snapshot if target_doc_id == req.doc_id \
                     else _dedup_snapshot_full_text(_scroll(target_filter, with_vectors=True))
+                if target_doc_id != req.doc_id and target_snapshot:
+                    # Bis 1.42 überschrieb ein Umbenennen den fremden Eintrag dieses Titels spurlos.
+                    raise HTTPException(status_code=409, detail=f"Den Titel „{title}“ gibt es schon")
                 expected_ids = {p.id for p in points}
-                try:
-                    _upsert_batched(points, wait=True)
-                    # Verifikation OHNE N full_text-Kopien im RAM: text_len je Chunk + Chunk 0 wortwoertlich.
-                    current = _scroll(target_filter, with_payload=["chunk_index", "chunk_count", "text_len"])
-                    current_by_id = {p.id: p for p in current}
-                    expected_ok = expected_ids.issubset(current_by_id) and all(
-                        (current_by_id[p.id].payload or {}).get("chunk_index") == i
-                        and (current_by_id[p.id].payload or {}).get("chunk_count") == len(chunks)
-                        and (current_by_id[p.id].payload or {}).get("text_len") == len(req.text)
-                        for i, p in enumerate(points)
-                    )
-                    if expected_ok:
-                        head = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=target_doc_id)),
-                                                    FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
-                                       limit=1, with_payload=["full_text"])
-                        expected_ok = bool(head) and (head[0].payload or {}).get("full_text") == req.text
-                    if not expected_ok:
-                        raise RuntimeError("nicht alle neuen Chunks wurden verifiziert")
-
-                    stale_ids = [p.id for p in current if p.id not in expected_ids]
-                    if stale_ids:
-                        qc.delete(collection_name=COLLECTION, points_selector=stale_ids, wait=True)
-                    final_points = _scroll(target_filter, with_payload=["chunk_index", "chunk_count", "text_len"])
-                    replaced_ok = ({p.id for p in final_points} == expected_ids and len(final_points) == len(chunks)
-                                   and all((p.payload or {}).get("text_len") == len(req.text) for p in final_points))
-                    if not replaced_ok:
-                        raise RuntimeError("finale Chunk-Menge stimmt nicht")
-
-                    if target_doc_id != req.doc_id:
-                        _delete_doc(req.doc_id)
-                        if _scroll(source_filter, limit=1, with_payload=False):
-                            raise RuntimeError("alte doc_id nach Titelmigration noch vorhanden")
-                    _bm25_invalidate()
-                except Exception as update_exc:  # noqa: BLE001 — jeder Teilfehler stellt beide Dokumente wieder her
-                    rollback_errors = []
+                with _aufzeichnen(alt, neu, req.user_id, art=art, source=source):
                     try:
-                        _restore_doc_snapshot(target_doc_id, target_snapshot)
-                    except Exception as rollback_exc:  # noqa: BLE001
-                        rollback_errors.append(f"Ziel: {type(rollback_exc).__name__}")
-                    if target_doc_id != req.doc_id:
+                        _upsert_batched(points, wait=True)
+                        # Verifikation OHNE N full_text-Kopien im RAM: text_len je Chunk + Chunk 0 wortwoertlich.
+                        current = _scroll(target_filter, with_payload=["chunk_index", "chunk_count", "text_len"])
+                        current_by_id = {p.id: p for p in current}
+                        expected_ok = expected_ids.issubset(current_by_id) and all(
+                            (current_by_id[p.id].payload or {}).get("chunk_index") == i
+                            and (current_by_id[p.id].payload or {}).get("chunk_count") == len(chunks)
+                            and (current_by_id[p.id].payload or {}).get("text_len") == len(req.text)
+                            for i, p in enumerate(points)
+                        )
+                        if expected_ok:
+                            head = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=target_doc_id)),
+                                                        FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
+                                           limit=1, with_payload=["full_text"])
+                            expected_ok = bool(head) and (head[0].payload or {}).get("full_text") == req.text
+                        if not expected_ok:
+                            raise RuntimeError("nicht alle neuen Chunks wurden verifiziert")
+
+                        stale_ids = [p.id for p in current if p.id not in expected_ids]
+                        if stale_ids:
+                            qc.delete(collection_name=COLLECTION, points_selector=stale_ids, wait=True)
+                        final_points = _scroll(target_filter, with_payload=["chunk_index", "chunk_count", "text_len"])
+                        replaced_ok = ({p.id for p in final_points} == expected_ids and len(final_points) == len(chunks)
+                                       and all((p.payload or {}).get("text_len") == len(req.text) for p in final_points))
+                        if not replaced_ok:
+                            raise RuntimeError("finale Chunk-Menge stimmt nicht")
+
+                        if target_doc_id != req.doc_id:
+                            _delete_doc(req.doc_id)
+                            if _scroll(source_filter, limit=1, with_payload=False):
+                                raise RuntimeError("alte doc_id nach Titelmigration noch vorhanden")
+                        _bm25_invalidate()
+                    except Exception as update_exc:  # noqa: BLE001 — jeder Teilfehler stellt beide Dokumente wieder her
+                        rollback_errors = []
                         try:
-                            _restore_doc_snapshot(req.doc_id, source_snapshot)
+                            _restore_doc_snapshot(target_doc_id, target_snapshot)
                         except Exception as rollback_exc:  # noqa: BLE001
-                            rollback_errors.append(f"Quelle: {type(rollback_exc).__name__}")
-                    _log(logging.ERROR, "PUT /entry fehlgeschlagen; Rollback ausgeführt",
-                         error=type(update_exc).__name__, rollback_errors=rollback_errors, exc_info=True)
-                    if rollback_errors:
-                        raise HTTPException(status_code=500, detail="Aktualisierung und Rollback fehlgeschlagen; Serverprotokoll prüfen") from update_exc
-                    raise HTTPException(status_code=503, detail="Aktualisierung nicht verifiziert; bisheriger Eintrag wurde wiederhergestellt") from update_exc
+                            rollback_errors.append(f"Ziel: {type(rollback_exc).__name__}")
+                        if target_doc_id != req.doc_id:
+                            try:
+                                _restore_doc_snapshot(req.doc_id, source_snapshot)
+                            except Exception as rollback_exc:  # noqa: BLE001
+                                rollback_errors.append(f"Quelle: {type(rollback_exc).__name__}")
+                        _log(logging.ERROR, "PUT /entry fehlgeschlagen; Rollback ausgeführt",
+                             error=type(update_exc).__name__, rollback_errors=rollback_errors, exc_info=True)
+                        if rollback_errors:
+                            raise HTTPException(status_code=500, detail="Aktualisierung und Rollback fehlgeschlagen; Serverprotokoll prüfen") from update_exc
+                        raise HTTPException(status_code=503, detail="Aktualisierung nicht verifiziert; bisheriger Eintrag wurde wiederhergestellt") from update_exc
         except _WriteConflict:
             continue   # Quell-Eintrag wurde parallel ersetzt -> frisch neu ableiten + neu embedden + neu versuchen
         break
@@ -3001,7 +3152,7 @@ def update_entry(req: UpdateReq) -> dict:
                chars=len(req.text), ms=int((time.time() - t0) * 1000))
     return {"ok": True, "doc_id": target_doc_id, "title": title or None, "category": category or None,
             "updated_at": now, "title_changed": title_changed, "chunks": len(chunks),
-            "chars": len(req.text), "replaced": True}
+            "chars": len(req.text), "replaced": True, "art": art}
 
 
 @app.get("/trash", dependencies=[Depends(require_auth)])
@@ -3049,6 +3200,7 @@ def trash_empty(user_id: str = "frank") -> dict:
         remaining = [t for t in items if (t.get("user_id") or "frank") != user_id]
         _trash_save(remaining)
     removed = before - len(remaining)
+    ZS.vergiss_texte([t["doc_id"] for t in items if t not in remaining and t.get("doc_id")])   # unwiderruflich heißt auch: nicht mehr im Zeitstrahl nachlesbar
     checkpoint("trash_empty", "Papierkorb komplett geleert (unwiderruflich)", ok=True, removed=removed)
     return {"ok": True, "removed": removed}
 
@@ -3071,7 +3223,8 @@ def trash_restore(req: RestoreReq) -> dict:
     created_at = entry.get("created_at") or iso_now()
     source = (entry.get("source") or "manual").strip().lower() or "manual"
     layer = payload_layer(entry)   # Ebene ueberlebt den Papierkorb-Roundtrip
-    validity = {k: entry.get(k) for k in ("valid_from", "valid_until") if entry.get(k)}   # bi-temporal erhalten (#4)
+    # Zurückgeholtes ist so alt wie vor dem Löschen. Nur wer den Text im Papierkorb geändert hat, hat etwas Neues gesagt.
+    validity = {**_erhalten(entry), "inhalt_am": entry.get("edited_at") or inhalt_am(entry)}
     if not text.strip():
         raise HTTPException(status_code=400, detail="Eintrag hat keinen Text")
 
@@ -3097,22 +3250,33 @@ def trash_restore(req: RestoreReq) -> dict:
         # angelegt) VOR dem Delete sichern; schlaegt der Upsert danach fehl, wird der exakte
         # Payload+Vektor-Snapshot zurueckgerollt (Muster wie /store) — sonst waere er unwiederbringlich weg.
         snapshot = _dedup_snapshot_full_text(_scroll(doc_filter, with_vectors=True))
-        try:
-            _delete_doc(req.doc_id)  # eventuelle Reste gleicher doc_id raus, dann frisch
-            _upsert_batched(points, wait=True)
-        except Exception as mutate_exc:  # noqa: BLE001 — jeder Teilfehler stellt den alten Stand wieder her
+        verdraengt, verdraengt_nr = None, 0
+        if snapshot:
+            # Unter diesem Titel gibt es inzwischen einen neuen Eintrag: Er tauscht den Platz mit dem Wiederhergestellten, statt spurlos zu verschwinden.
+            with _aufzeichnen(_stand_von(snapshot[0].payload), None, req.user_id, anlass="Verdrängt: Eine frühere Fassung wurde wiederhergestellt") as nr:
+                verdraengt, verdraengt_nr = _papierkorb_eintrag(snapshot[0].payload, req.user_id, ZS.lauf(nr)), nr
+                _delete_doc(req.doc_id)
+        neu = {"doc_id": req.doc_id, "titel": title, "text": text, "kategorien": cats, "angelegt": created_at, "inhalt_am": validity["inhalt_am"]}
+        z = ZS.ereignis_loeschung(req.doc_id, entry.get("lauf") or "")
+        alt = {**neu, "text": z["text_vorher"] if z and z["text_vorher"] else text, "inhalt_am": inhalt_am(entry)}
+        with _aufzeichnen(alt, neu, req.user_id, art="wiederhergestellt", lauf=entry.get("lauf") or (z["lauf"] if z else "")):
             try:
-                _restore_doc_snapshot(req.doc_id, snapshot)
-            except Exception as rollback_exc:  # noqa: BLE001
-                raise RuntimeError(
-                    f"Restore fehlgeschlagen ({type(mutate_exc).__name__}); Rollback fehlgeschlagen "
-                    f"({type(rollback_exc).__name__})"
-                ) from mutate_exc
-            raise
+                _delete_doc(req.doc_id)  # eventuelle Reste gleicher doc_id raus, dann frisch
+                _upsert_batched(points, wait=True)
+            except Exception as mutate_exc:  # noqa: BLE001 — jeder Teilfehler stellt den alten Stand wieder her
+                try:
+                    _restore_doc_snapshot(req.doc_id, snapshot)
+                    ZS.belebe(verdraengt_nr)
+                except Exception as rollback_exc:  # noqa: BLE001
+                    raise RuntimeError(
+                        f"Restore fehlgeschlagen ({type(mutate_exc).__name__}); Rollback fehlgeschlagen "
+                        f"({type(rollback_exc).__name__})"
+                    ) from mutate_exc
+                raise
 
     with _trash_lock:  # erst NACH erfolgreichem Upsert aus dem Papierkorb nehmen
         items = [t for t in _trash_load() if t.get("doc_id") != req.doc_id]
-        _trash_save(items)
+        _trash_save(items + ([verdraengt] if verdraengt else []))
 
     restored_ok = bool(points) and points[0].payload["full_text"] == text
     checkpoint("trash_restore", "Papierkorb-Eintrag wiederhergestellt (frisch embedded, doc_id/created_at erhalten)",
@@ -3369,7 +3533,7 @@ def entities_docs(name: str, user_id: str = "frank", limit: int = 10) -> dict:
         # fuer eine Top-10-Antwort.
         for p in _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchAny(any=doc_ids)),
                                       FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
-                         with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at"]):
+                         with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "inhalt_am"]):
             ppl = p.payload or {}
             did = ppl.get("doc_id")
             if not did or did in alive_set:
@@ -3377,7 +3541,7 @@ def entities_docs(name: str, user_id: str = "frank", limit: int = 10) -> dict:
             alive_set.add(did)
             items.append({"doc_id": did, "title": ppl.get("title") or None,
                           "category": ppl.get("category") or None, "categories": cats_from_payload(ppl),
-                          "created_at": ppl.get("created_at"), "updated_at": ppl.get("updated_at"),
+                          "created_at": ppl.get("created_at"), "updated_at": ppl.get("updated_at"), "inhalt_am": inhalt_am(ppl),
                           "text": ""})
     dead = [d for d in doc_ids if d not in alive_set]
     if dead:   # Self-Healing: tote doc_ids austragen — unter dem Schreib-Guard mit FRISCHEM Re-Read,
@@ -3478,6 +3642,8 @@ class KontextMerkenReq(BaseModel):
 
 class KontextEintraegeReq(BaseModel):
     suche: str = Field(default="", max_length=200, description="Nur Einträge, in deren Titel, Kategorien oder Volltext alle Wörter vorkommen")
+    von: str = Field(default="", max_length=10, description="Ab diesem Tag angelegt oder geändert (JJJJ-MM-TT, Berliner Zeit)")
+    bis: str = Field(default="", max_length=10)
 
 
 def _ist_technik(kategorien: list[str]) -> bool:
@@ -3529,6 +3695,13 @@ def _auszug(text: str, begriffe: dict[str, float], zeichen: int) -> str:
     return ("… " if bester > 0 else "") + aus[:zeichen].rstrip() + " …"
 
 
+def _verlauf_kurz(pl: dict, zeichen: int) -> str:
+    """Für Suchtreffer: leer, wenn sich seit dem Anlegen nichts geändert hat. Bei der automatischen Suche knapp, bei gezielter ausführlicher."""
+    if inhalt_am(pl)[:19] <= (pl.get("created_at") or "")[:19]:
+        return ""
+    return _verlauf_satz(pl, 2, 110) if zeichen <= 600 else _verlauf_satz(pl, 6, 300)
+
+
 @app.post("/kontext", dependencies=[Depends(require_jarvis)])
 def kontext(req: KontextReq) -> dict:
     """Was Franks Langzeitgedächtnis zu dieser Frage weiß. Leere Trefferliste = nichts Passendes (der Normalfall)."""
@@ -3575,7 +3748,7 @@ def kontext(req: KontextReq) -> dict:
     def suche(qvec: list[float], begriffe: dict[str, float]) -> list[dict]:
         aus: dict[str, dict] = {}
         for p in qc.query_points(collection_name=COLLECTION, query=qvec, query_filter=Filter(must=filt), limit=max(40, req.anzahl * 8),
-                                 with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "chunk_text", "valid_until"]).points:
+                                 with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "inhalt_am", "chunk_text", "valid_until"]).points:
             d = p.payload.get("doc_id")
             if d and gueltig(p.payload) and (d not in aus or p.score > aus[d]["roh"]):
                 aus[d] = {"roh": float(p.score), "pl": p.payload}
@@ -3615,7 +3788,8 @@ def kontext(req: KontextReq) -> dict:
         gesehen.add(text[:200])
         kats = cats_from_payload(pl)
         treffer.append({"titel": _SPIEGEL_RE.sub("", pl.get("title") or ""), "kategorie": ", ".join(kats[:3]),
-                        "stand": (pl.get("updated_at") or pl.get("created_at") or "")[:10], "text": text, "wert": round(k["wert"], 3)})
+                        "stand": zeit_text(inhalt_am(pl)), "angelegt": zeit_text(pl.get("created_at")), "text": text, "wert": round(k["wert"], 3),
+                        "id": pl.get("doc_id"), "verlauf": _verlauf_kurz(pl, req.zeichen)})
     ms = {"gesamt": int((time.time() - t0) * 1000), "vektor_und_suche": int((t2 - t0) * 1000)}
     checkpoint("kontext", "Jarvis fragt das Langzeitgedächtnis", ok=True, query_len=len(frage), hits=len(treffer),
                bester=round(bester, 3) if bester else None, nur_stichworte=qvec is None, fassungen=len(fassungen), **ms)
@@ -3647,43 +3821,158 @@ def kontext_merken(req: KontextMerkenReq) -> dict:
     return {"ok": True, "neu": True, "titel": titel, "kategorie": kategorie, "doc_id": make_doc_id("frank", titel)}
 
 
-def _bestand(felder: list[str]) -> dict[str, dict]:
-    """Alle Einträge, jeder einmal. Lädt Qdrant nach einem Neustart noch, käme still nur ein Teil: dann lieber ein Fehler als falsche Zahlen."""
+_bestand_lock = threading.Lock()
+_bestand_stand: dict[str, Any] = {"marke": "", "docs": {}}
+_STARTMARKE = uuid.uuid4().hex[:8]
+
+
+def _bestand() -> tuple[str, dict[str, dict]]:
+    """Alle Einträge, jeder einmal, samt einer Marke, die sich mit jeder Änderung ändert. Bis dahin kommt alles aus dem Speicher (bei Franks Bestand
+    unter einem halben Megabyte Text). Lädt Qdrant nach einem Neustart noch, käme still nur ein Teil: dann lieber ein Fehler als falsche Zahlen."""
     _require_store()
-    if not _qdrant_bereit():
-        raise HTTPException(status_code=503, detail="Cortex startet gerade, gleich ist alles wieder da")
-    docs: dict[str, dict] = {}
-    for p in _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value="frank")), FieldCondition(key="chunk_index", match=MatchValue(value=0))]), with_payload=felder):
-        kats = cats_from_payload(p.payload)
-        if kats and all(is_overview_total_excluded(k) for k in kats):
-            continue          # Gesprächsprotokolle und Fehlerakten zählt auch die Cortex-Übersicht nicht als Einträge
-        docs.setdefault(p.payload.get("doc_id"), p.payload)
-    return docs
+    with _bestand_lock:
+        with _bm25_lock:
+            marke = f"{_STARTMARKE}-{_bm25_generation}"
+        if _bestand_stand["marke"] == marke:
+            return marke, _bestand_stand["docs"]
+        if not _qdrant_bereit():
+            raise HTTPException(status_code=503, detail="Cortex startet gerade, gleich ist alles wieder da")
+        docs: dict[str, dict] = {}
+        for p in _scroll(Filter(must=[FieldCondition(key="user_id", match=MatchValue(value="frank")), FieldCondition(key="chunk_index", match=MatchValue(value=0))]),
+                         with_payload=["doc_id", "title", "category", "categories", "created_at", "updated_at", "inhalt_am", "source", "full_text"]):
+            kats = cats_from_payload(p.payload)
+            if kats and all(is_overview_total_excluded(k) for k in kats):
+                continue          # Gesprächsprotokolle und Fehlerakten zählt auch die Cortex-Übersicht nicht als Einträge
+            docs.setdefault(p.payload.get("doc_id"), p.payload)
+        _bestand_stand.update(marke=marke, docs=docs)
+        return marke, docs
 
 
 @app.post("/kontext/eintraege", dependencies=[Depends(require_jarvis)])
 def kontext_eintraege(req: KontextEintraegeReq) -> dict:
-    """Alle Einträge für den Reiter „Einträge“ in Jarvis, die neuesten zuerst: Titel, Kategorien, Stand und Anfang des Textes. Nur lesend."""
+    """Alle Einträge, die neuesten zuerst: Titel, Kategorien, Zeiten und Anfang des Textes. Mit [suche] nur die, in denen alle Wörter vorkommen,
+    mit [von]/[bis] nur die, die in diesen Tagen angelegt oder zuletzt geändert wurden. Nur lesend."""
     worte = unicodedata.normalize("NFC", req.suche).casefold().split()
-    felder = ["doc_id", "title", "category", "categories", "created_at", "updated_at", "chunk_text"] + (["full_text"] if worte else [])
+    gte, lte = local_day_bounds(req.von.strip() or None, req.bis.strip() or None)
+    if (req.von.strip() and gte is None) or (req.bis.strip() and lte is None):
+        raise HTTPException(status_code=422, detail="Der Tag muss als JJJJ-MM-TT kommen und es muss ihn geben.")
     aus = []
-    for did, pl in _bestand(felder).items():
+    for did, pl in _bestand()[1].items():
         kats, titel = cats_from_payload(pl), pl.get("title") or ""
         if worte:
             heu = unicodedata.normalize("NFC", " ".join([titel, *kats, pl.get("full_text") or ""])).casefold()
             if not all(w in heu for w in worte):
                 continue
-        aus.append({"id": did, "titel": titel, "kategorien": kats, "technik": _ist_technik(kats),
-                    "stand": pl.get("updated_at") or pl.get("created_at") or "", "auszug": " ".join((pl.get("chunk_text") or "")[:400].split())[:160]})
+        if (gte or lte) and not any(_created_in_bounds(z, gte, lte) for z in (pl.get("created_at") or "", inhalt_am(pl))):
+            continue
+        aus.append({"id": did, "titel": titel, "kategorien": kats, "technik": _ist_technik(kats), "stand": inhalt_am(pl), "angelegt": pl.get("created_at") or "",
+                    "auszug": " ".join((pl.get("full_text") or "")[:400].split())[:160]})
     aus.sort(key=lambda e: e["stand"], reverse=True)
     return {"ok": True, "eintraege": aus}
+
+
+class KontextBestandReq(BaseModel):
+    marke: str = Field(default="", max_length=60, description="Marke des letzten Abrufs; ist sie noch aktuell, kommt nur gleich=true")
+
+
+@app.post("/kontext/bestand", dependencies=[Depends(require_jarvis)])
+def kontext_bestand(req: KontextBestandReq) -> dict:
+    """Der ganze Bestand samt Text für den Zwischenspeicher der Jarvis-Apps, die neuesten zuerst. Ohne Änderung seit [marke] antwortet er in Millisekunden."""
+    marke, docs = _bestand()
+    if req.marke == marke:
+        return {"ok": True, "marke": marke, "gleich": True}
+    zahl = ZS.zahlen()
+    aus = [{"id": did, "titel": pl.get("title") or "", "kategorien": cats_from_payload(pl), "technik": _ist_technik(cats_from_payload(pl)), "angelegt": pl.get("created_at") or "",
+            "geaendert": inhalt_am(pl), "fassung": pl.get("updated_at") or "", "aenderungen": zahl.get(did, 0), "text": pl.get("full_text") or ""} for did, pl in docs.items()]
+    aus.sort(key=lambda e: e["geaendert"], reverse=True)
+    return {"ok": True, "marke": marke, "gleich": False, "eintraege": aus}
+
+
+class KontextZeitstrahlReq(BaseModel):
+    id: str = Field(default="", max_length=80)
+    titel: str = Field(default="", max_length=400)
+    voll: bool = Field(default=False, description="true = zu jedem Ereignis auch die vollen Texte davor und danach")
+
+
+@app.post("/kontext/zeitstrahl", dependencies=[Depends(require_jarvis)])
+def kontext_zeitstrahl(req: KontextZeitstrahlReq) -> dict:
+    """Die ganze Geschichte eines Eintrags: angelegt, was wann dazukam, sich änderte oder ersetzt wurde, und was heute gilt. Auch für Gelöschtes."""
+    _require_store()
+    doc_id = req.id.strip()
+    if not doc_id:
+        if not req.titel.strip():
+            raise HTTPException(status_code=422, detail="Welcher Eintrag? Der Titel fehlt.")
+        gefunden = resolve_title("frank", req.titel.strip())
+        doc_id = gefunden[1] if gefunden else make_doc_id("frank", req.titel)
+    da = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id)), FieldCondition(key="user_id", match=MatchValue(value="frank"))]), limit=1)
+    ereignisse = ZS.verlauf(doc_id, req.voll)
+    if not da and not ereignisse:
+        raise HTTPException(status_code=404, detail=f"Zu „{req.titel or req.id}“ gibt es keinen Eintrag und keinen Zeitstrahl.")
+    pl = da[0].payload if da else {}
+    angelegt = pl.get("created_at") or next((e["angelegt"] for e in ereignisse if e["angelegt"]), "")
+    alle = geschichte(angelegt, inhalt_am(pl) or ereignisse[-1]["zeit"], ereignisse)
+    for e in alle:
+        e["wann"], e["wort"] = zeit_text(e["zeit"]), wort(e)
+    return {"ok": True, "id": doc_id, "titel": pl.get("title") or ereignisse[-1]["titel"], "geloescht": not da, "angelegt": angelegt, "geaendert": inhalt_am(pl), "text": pl.get("full_text") or "",
+            "ereignisse": alle, "fruehere": ZS.fruehere(doc_id)}
+
+
+class KontextEreignisseReq(BaseModel):
+    von: str = Field(default="", max_length=10, description="Ab diesem Tag (JJJJ-MM-TT, Berliner Zeit)")
+    bis: str = Field(default="", max_length=10)
+    anzahl: int = Field(default=50, ge=1, le=300)
+    mit_kategorien: bool = False
+
+
+@app.post("/kontext/ereignisse", dependencies=[Depends(require_jarvis)])
+def kontext_ereignisse(req: KontextEreignisseReq) -> dict:
+    """Was in Cortex in einem Zeitraum geschah, über alle Apps hinweg, das Neueste zuerst."""
+    gte, lte = local_day_bounds(req.von.strip() or None, req.bis.strip() or None)
+    if (req.von.strip() and gte is None) or (req.bis.strip() and lte is None):
+        raise HTTPException(status_code=422, detail="Der Tag muss als JJJJ-MM-TT kommen und es muss ihn geben.")
+    aus = ZS.ereignisse(gte or "", (lte or "").replace("Z", ".999Z"), req.anzahl, not req.mit_kategorien)
+    for e in aus:
+        e["wann"], e["wort"] = zeit_text(e["zeit"]), wort(e)
+    return {"ok": True, "ereignisse": aus}
+
+
+@app.get("/zeitstrahl/ereignis", dependencies=[Depends(require_auth)])
+def zeitstrahl_ereignis(nr: int) -> dict:
+    """Ein Ereignis mit den vollen Texten, damit der Librarian es zurücknehmen kann."""
+    e = ZS.ereignis(nr)
+    if e is None:
+        raise HTTPException(status_code=404, detail="Diese Änderung gibt es nicht.")
+    return {"ok": True, "ereignis": e}
+
+
+class ZeitstrahlUebernahmeReq(BaseModel):
+    ereignisse: list[dict] = Field(default_factory=list, max_length=5000, description="Frühere Aufzeichnungen des Librarians")
+    inhalt_am: dict[str, str] = Field(default_factory=dict, description="doc_id → belegter Zeitpunkt der letzten inhaltlichen Änderung")
+
+
+@app.post("/zeitstrahl/uebernehmen", dependencies=[Depends(require_auth)])
+@serialized_entry_write
+def zeitstrahl_uebernehmen(req: ZeitstrahlUebernahmeReq) -> dict:
+    """Einmalige Übernahme (scripts/zeitstrahl-uebernehmen.py): der bisherige Verlauf und die belegten Zeitpunkte. Beliebig oft wiederholbar; ändert
+    weder Text noch Kategorien und überschreibt nie einen schon gesetzten Zeitpunkt."""
+    _require_store()
+    neu = sum(ZS.uebernimm(e) for e in sorted(req.ereignisse, key=lambda e: e["zeit"]))
+    gesetzt = 0
+    for did, zeit in req.inhalt_am.items():
+        pts = _scroll(Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=did))]), with_payload=["inhalt_am"])
+        if pts and not pts[0].payload.get("inhalt_am"):
+            qc.set_payload(collection_name=COLLECTION, payload={"inhalt_am": zeit}, points=[p.id for p in pts], wait=True)
+            gesetzt += 1
+    _bm25_invalidate()
+    checkpoint("zeitstrahl_uebernehmen", "Früherer Verlauf und belegte Zeitpunkte übernommen", ok=True, ereignisse=neu, zeitpunkte=gesetzt)
+    return {"ok": True, "ereignisse": neu, "zeitpunkte": gesetzt}
 
 
 @app.get("/kontext/stand", dependencies=[Depends(require_jarvis)])
 def kontext_stand() -> dict:
     """Bestand für Jarvis: Gesamtzahl, Anzahl je Kategorie und neuester Eintrag. Zählt in Qdrant statt im Suchindex, der direkt nach
     einem Schreibweg noch den alten Stand zeigen kann. Nur Teil 0 je Eintrag und nur Zählfelder (wie /category-counts), rein lesend."""
-    docs = _bestand(["doc_id", "title", "category", "categories", "created_at"])
+    docs = _bestand()[1]
     persoenlich, je_kategorie, je_technik = 0, {}, {}
     for pl in docs.values():
         kats = cats_from_payload(pl)
@@ -3732,3 +4021,4 @@ def root() -> dict:
 # Nach dem Start den Stichwort-Index gleich bauen: Sonst zahlte die erste Frage nach einem Neustart den vollen Aufbau.
 if init_error is None:
     threading.Timer(1.0, _bm25_warm, args=([_BM25_DEFAULT_USER],)).start()
+    threading.Timer(2.0, _zeitstrahl_nachholen).start()

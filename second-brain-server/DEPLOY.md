@@ -170,7 +170,11 @@ Hat sich die `compose.yaml` selbst geaendert: die compose.yaml ebenfalls hochlad
    geaenderten Code-Dateien, nie die `.env`.
 7. **Reihenfolge der Quelle der Wahrheit**: erst lokal im Repo aendern → committen + pushen → DANN
    deployen. Code im Repo allein ist noch nicht live; live wird er erst durch den scp + `--build`.
-8. **WireGuard PersistentKeepalive = 25 s (server-seitig, seit 2026-07-12):** beide Peers in
+8. **Zeitstrahl (seit brain-api 1.43.0):** `/opt/second-brain/brain-data/zeitstrahl.db` (SQLite, WAL) ist die dauerhafte Geschichte aller Einträge.
+   Nie löschen oder im laufenden Betrieb kopieren (`brain-backup.sh` sichert sie täglich). Neue Schreibwege in der brain-api immer mit `_aufzeichnen(...)` umschließen und `inhalt_am`
+   mitführen; `updated_at` ist nur die technische Fassung. Schreibende Dienste schicken `X-Quelle`. Test: `tests/zeitstrahl_test.py`
+   (`uv run -q --with fastapi --with pydantic --with httpx --with qdrant-client --with google-genai --with tzdata python tests/zeitstrahl_test.py`).
+9. **WireGuard PersistentKeepalive = 25 s (server-seitig, seit 2026-07-12):** beide Peers in
    `/etc/wireguard/wg0.conf` tragen `PersistentKeepalive = 25`. Grund: Franks Clients haengen hinter
    Mobilfunk-CGNAT — ohne Keepalive stirbt der NAT-Eintrag bei Inaktivitaet, der Browser reused dann
    tote Verbindungen und das Cockpit "haengt" beim Neuladen. Bei neuen Peers den Eintrag mitgeben

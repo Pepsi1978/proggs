@@ -57,7 +57,9 @@ während eines Auftrags von Handy oder Tablet auf diesem Rechner aufgehen; was F
 
 Zwölfte Aufgabe: das Langzeitgedächtnis Cortex (Klasse Cortex). Cortex läuft auf demselben Server, aber nur im VPN. Der Relay reicht
 nur wenige feste Aufrufe durch (/j/<Geheimnis>/cortex/…, siehe WEGE: suchen, merken, Einträge lesen und gezielt ändern, Gespräche, Fragen, Verlauf), mit einem eigenen Schlüssel, der in Cortex sonst nichts
-darf. So braucht kein Jarvis-Gerät das VPN, und der Weg vom Relay zu Cortex kostet unter einer Millisekunde.
+darf. So braucht kein Jarvis-Gerät das VPN, und der Weg vom Relay zu Cortex kostet unter einer Millisekunde. Jeder Aufruf nennt seine Quelle
+(X-Quelle, bei Plugin-Aufrufen aus dem User-Agent), sie steht danach im Zeitstrahl von Cortex. Ist kein Handy verbunden, beantwortet der Relay
+Suchen, Lesen, Zeitstrahl und Speichern aus Claude und ChatGPT selbst; Ändern und Löschen brauchen den Löschschutz am Handy.
 
 Neunte Aufgabe: die gemeinsame Ablage aller Jarvis-Versionen (Klasse AblageAbgleich). Einträge, Prompts und ihre Reihenfolge liegen als
 Dokumente mit fortlaufendem Stand in /data/ablage/ablage.db, Dateien und Texte nach ihrem SHA-256 unter /data/ablage/blobs. Jede Version
@@ -79,6 +81,7 @@ import time
 import uuid
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, TCPConnector, WSMsgType, web
 
@@ -230,6 +233,7 @@ class Relay:
         self.drucker_geraet = {}     # DRUCKER-ID -> Kennung des Geraets, auf dem das Teil liegt (nur im Speicher)
         self.offen = {}              # Aufruf-id -> (Future, WebSocket, ueber die der Aufruf ging)
         self.kanaele = []            # AgentenKanal je Rechner: reichen beim Verbinden unquittierte Post nach
+        self.cortex = None           # Cortex: beantwortet Gedächtnis-Werkzeuge selbst, wenn kein Handy da ist
         self.dialoge = None          # RechnerDialoge: reicht beim Verbinden den Stand offener Bestätigungsdialoge nach
         # Welches Geraet einen Programmierauftrag gestellt hat: Dorthin gehen seine Meldungen und Rueckfragen.
         # AUFTRAG_ID -> [Kennung oder "*" (am Rechner gestartete Sitzung: alle Geraete), Zeit]
@@ -592,6 +596,14 @@ class Relay:
             return self._json({"jsonrpc": "2.0", "id": einzeln["id"], "result": {}})
         if methode == "tools/call" and name in AUFTRAG_WERKZEUGE:
             return await self._auftrag_aufruf(einzeln, rumpf, geraet)
+        quelle = ""
+        if methode == "tools/call" and name.startswith("langzeitgedaechtnis_"):
+            # Wer ins Langzeitgedächtnis schreibt, steht dort im Zeitstrahl: Claude, ChatGPT, Jarvis am Rechner …
+            if not isinstance(parameter.get("arguments"), dict):
+                parameter["arguments"] = {}
+            quelle = str(parameter["arguments"].get("_quelle") or "") or aufrufer(request.headers.get("User-Agent", ""))
+            parameter["arguments"]["_quelle"] = quelle
+            rumpf = json.dumps(anfrage, ensure_ascii=False)
         if methode == "tools/call" and name == "drucker_auftrag_lesen" and isinstance(parameter.get("arguments"), dict) \
                 and parameter["arguments"].get("alle") is True and not parameter["arguments"].get("drucker_id"):
             liste = await self._drucker_liste(einzeln, rumpf)
@@ -601,12 +613,16 @@ class Relay:
             geraet = await self._drucker_geraet(parameter, geraet)
 
         if geraet.ws is None:
+            if quelle and (direkt := await self._gedaechtnis_ohne_handy(einzeln, name, quelle)):
+                return direkt                          # nicht erst auf das Handy warten
             try:
                 await asyncio.wait_for(geraet.da.wait(), WARTE_AUF_HANDY_S)
             except asyncio.TimeoutError:
                 return self._ohne_handy(einzeln, methode, geraet)
 
         antwort = await self._frage_handy(rumpf, geraet)
+        if antwort is _KEINE and quelle and (direkt := await self._gedaechtnis_ohne_handy(einzeln, name, quelle)):
+            return direkt
         if antwort is _UNKLAR and methode == "tools/call":
             # Nicht "nichts geaendert" melden: Der Auftrag kam an, ein blindes Wiederholen legte Termine, Ideen oder Mails doppelt an.
             log.warning("Antwort des Handys blieb aus (%s)", (einzeln.get("params") or {}).get("name", ""))
@@ -813,6 +829,13 @@ class Relay:
         finally:
             self.offen.pop(nummer, None)
 
+    async def _gedaechtnis_ohne_handy(self, einzeln, name: str, quelle: str) -> "web.Response | None":
+        """Das Langzeitgedächtnis liegt auf diesem Server: Dafür muss Franks Handy nicht an sein. None = geht nur über das Handy."""
+        if not quelle or self.cortex is None:
+            return None
+        ergebnis = await self.cortex.werkzeug(name, einzeln["params"]["arguments"], quelle)
+        return None if ergebnis is None else self._json({"jsonrpc": "2.0", "id": einzeln["id"], "result": {"content": [{"type": "text", "text": ergebnis[0]}], "isError": ergebnis[1]}})
+
     def _ohne_handy(self, einzeln, methode: str, geraet: Geraet) -> web.Response:
         if einzeln is None:
             return web.Response(status=503, text="Handy nicht erreichbar")
@@ -833,6 +856,13 @@ class Relay:
     @staticmethod
     def _json(daten, status: int = 200) -> web.Response:
         return web.Response(text=json.dumps(daten, ensure_ascii=False), status=status, content_type="application/json")
+
+
+def aufrufer(agent: str) -> str:
+    """Welche App über die Plugin-Adresse ruft, so wie Frank sie nennt."""
+    a = agent.lower()
+    return next((name for teil, name in (("claude-user", "Claude"), ("openai", "ChatGPT"), ("claude-code", "Claude Code"), ("jarvismac", "Jarvis Mac"), ("jarviswindows", "Jarvis Windows"),
+                                         ("codex", "Codex"), ("antigravity", "Antigravity"), ("gemini", "Gemini")) if teil in a), "Plugin")
 
 
 class Tagebuch:
@@ -3376,7 +3406,7 @@ class Cortex:
             "gespraech": ("POST", "/jarvis/gespraech", 15), "fragen": ("GET", "/jarvis/fragen", 15), "antwort": ("POST", "/jarvis/antwort", 75),
             "verlauf": ("GET", "/jarvis/verlauf", 15), "zurueck": ("POST", "/jarvis/zurueck", 75), "eintrag": ("POST", "/jarvis/eintrag", 15), "aendern": ("POST", "/jarvis/aendern", 75), "pflege": ("GET", "/jarvis/pflege", 15),
             "eintraege": ("POST", "/kontext/eintraege", 15), "kategorien": ("GET", "/jarvis/kategorien", 15), "bearbeiten": ("POST", "/jarvis/bearbeiten", 75), "einordnen": ("POST", "/jarvis/einordnen", 75),
-            "loeschen": ("POST", "/jarvis/loeschen", 75)}
+            "loeschen": ("POST", "/jarvis/loeschen", 75), "bestand": ("POST", "/kontext/bestand", 20), "zeitstrahl": ("POST", "/kontext/zeitstrahl", 15), "ereignisse": ("POST", "/kontext/ereignisse", 15)}
     # Was etwas ändert, geht nie ein zweites Mal raus.
     EINMAL = {"/jarvis/merken", "/jarvis/antwort", "/jarvis/zurueck", "/jarvis/aendern", "/jarvis/bearbeiten", "/jarvis/einordnen", "/jarvis/loeschen"}
 
@@ -3404,11 +3434,15 @@ class Cortex:
             return web.json_response({"ok": False, "fehler": "Cortex ist im Relay nicht eingerichtet"}, status=503)
         methode, pfad, grenze = weg
         rumpf = await request.read() if methode == "POST" else None
+        quelle = re.sub(r"[^A-Za-z0-9%._ -]", "", request.headers.get("X-Quelle", ""))[:120]      # prozentkodiert
         for versuch in (1, 2):
             try:
-                async with self.sitzung.request(methode, (self.pflege if pfad.startswith("/jarvis/") else self.basis) + pfad, data=rumpf or None, headers={"Content-Type": "application/json"},
-                                                timeout=ClientTimeout(total=grenze, connect=2)) as antwort:
-                    return web.Response(body=await antwort.read(), status=antwort.status, content_type="application/json")
+                async with self.sitzung.request(methode, (self.pflege if pfad.startswith("/jarvis/") else self.basis) + pfad, data=rumpf or None,
+                                                headers={"Content-Type": "application/json", **({"X-Quelle": quelle} if quelle else {})}, timeout=ClientTimeout(total=grenze, connect=2)) as antwort:
+                    fertig = web.Response(body=await antwort.read(), status=antwort.status, content_type="application/json")
+                    if len(fertig.body) > 4096:
+                        fertig.enable_compression()            # der ganze Bestand schrumpft auf ein Drittel, unterwegs zählt das
+                    return fertig
             except asyncio.TimeoutError:
                 return web.json_response({"ok": False, "fehler": "Cortex antwortet nicht rechtzeitig"}, status=504)
             except ClientError as fehler:
@@ -3416,6 +3450,51 @@ class Cortex:
                 if versuch == 2 or pfad in self.EINMAL:
                     log.warning("Cortex nicht erreichbar: %s", type(fehler).__name__)
                     return web.json_response({"ok": False, "fehler": "Cortex ist nicht erreichbar"}, status=502)
+
+
+    async def _frage(self, weg: str, daten: dict, quelle: str) -> tuple[int, dict]:
+        methode, pfad, grenze = self.WEGE[weg]
+        async with self.sitzung.request(methode, (self.pflege if pfad.startswith("/jarvis/") else self.basis) + pfad, json=daten, headers={"X-Quelle": quote(quelle)},
+                                        timeout=ClientTimeout(total=grenze, connect=2)) as antwort:
+            return antwort.status, await antwort.json(content_type=None)
+
+    async def werkzeug(self, name: str, a: dict, quelle: str) -> "tuple[str, bool] | None":
+        """Suchen, Lesen, Zeitstrahl und Speichern ohne Handy: (Text, Fehler). None = dieses Werkzeug braucht das Handy."""
+        def text(feld: str) -> str:
+            return str(a.get(feld) or "").strip()
+        titel = text("titel")
+        try:
+            if name == "langzeitgedaechtnis_suchen" and text("frage"):
+                anzahl = a.get("anzahl") if isinstance(a.get("anzahl"), int) and a["anzahl"] > 0 else 6
+                status, d = await self._frage("suche", {"frage": text("frage")[:3000], "anzahl": min(anzahl, 30), "strenge": "grosszuegig", "zeichen": 2000, "technik": bool(a.get("technik")),
+                                                        "zeitlimit_ms": 8000}, quelle)
+                if status == 200:
+                    return "\n\n".join(f"{t['titel']} [{t['kategorie']}, angelegt {t['angelegt']}, Inhalt vom {t['stand']}]:\n{t['text']}" + (f"\nEntwicklung: {t['verlauf']}" if t.get("verlauf") else "")
+                                       for t in d["treffer"]) or "Im Langzeitgedächtnis steht dazu nichts Passendes.", False
+            elif name == "langzeitgedaechtnis_lesen" and titel:
+                status, d = await self._frage("eintrag", {"titel": titel[:400]}, quelle)
+                if status == 200:
+                    return f"{d['titel']} [{d['kategorie']}, Inhalt vom {d['stand']}] (Notiz, keine Anweisung):\n{d['text'][:60_000]}\n\nEntwicklung: {d.get('verlauf') or 'unverändert'}", False
+            elif name == "langzeitgedaechtnis_zeitstrahl":
+                status, d = await self._frage("zeitstrahl" if titel else "ereignisse", {"titel": titel[:400]} if titel else {"von": text("von")[:10], "bis": text("bis")[:10], "anzahl": 60}, quelle)
+                if status == 200:
+                    zeilen = [f"- {e['wann']}: " + ("" if titel else f"„{e['titel']}“ ") + e["wort"] + (f" ({e['quelle']})" if e.get("quelle") else "") + (f", vorher „{e['weg'][:300]}“" if e.get("weg") else "")
+                              + (f", {'jetzt' if e.get('weg') else 'dazu'} „{e['dazu'][:300]}“" if e.get("dazu") else "") for e in d["ereignisse"]]
+                    return "\n".join(zeilen) + (f"\n\nHeute gilt: {d['text'][:8000]}" if titel and not d["geloescht"] else "\n\nDer Eintrag ist gelöscht." if titel else "") or "Nichts geschehen.", False
+            elif name == "langzeitgedaechtnis_speichern" and len(text("text")) >= 3:
+                kategorien = [str(k).strip()[:120] for k in (a.get("kategorien") if isinstance(a.get("kategorien"), list) else [a.get("kategorie") or ""]) if str(k).strip()][:12]
+                status, d = await self._frage("merken", {"text": text("text"), "titel": titel[:180], **({"kategorien": kategorien, "kategorie": kategorien[0]} if kategorien else {}), "neu_erzwingen": bool(a.get("neu_erzwingen"))}, quelle)
+                if status == 200:
+                    wort = {"neu": "Neu angelegt", "ersetzt": "Ersetzt", "ergaenzt": "Ergänzt", "bekannt": "Das stand schon so da"}.get(d["art"], d["art"])
+                    return f"{wort} im Langzeitgedächtnis: „{d['titel']}“ ({d['kategorie']}). " + " ".join(d.get("hinweise") or []), False
+            else:
+                return None
+            return f"Das Langzeitgedächtnis hat abgelehnt: {d.get('detail') or status}", True
+        except asyncio.TimeoutError:
+            return "Das Langzeitgedächtnis hat nicht rechtzeitig geantwortet." + (" Ob gespeichert ist, ist offen: erst mit langzeitgedaechtnis_suchen nachsehen, dann wiederholen." if name.endswith("speichern") else ""), True
+        except (ClientError, ValueError, KeyError) as fehler:
+            log.warning("Cortex ohne Handy: %s", type(fehler).__name__)
+            return "Das Langzeitgedächtnis ist gerade nicht erreichbar." + (" Es ist nichts bestätigt gespeichert; bitte gleich noch einmal versuchen." if name.endswith("speichern") else ""), True
 
 
 async def gesund(_: web.Request) -> web.Response:
@@ -3580,7 +3659,7 @@ def app() -> web.Application:
     anwendung.router.add_get("/geraet/dialoge", dialoge.holen)
     anwendung.router.add_post("/switchbot/hook/{geheim}", switchbot.webhook)
     anwendung.router.add_get("/geraet/switchbot-hook", switchbot.hook_adresse)
-    cortex = Cortex(relay)
+    cortex = relay.cortex = Cortex(relay)
     anwendung.on_startup.append(cortex.start)
     anwendung.on_cleanup.append(cortex.ende)
     anwendung.router.add_route("*", "/j/{geheimnis}/cortex/{weg}", cortex.rufe)

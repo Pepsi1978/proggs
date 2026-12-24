@@ -83,6 +83,19 @@ snapshot_one() {
 snapshot_one "$COLLECTION" "brain"
 snapshot_one "$ENTITY_COLLECTION" "brain-entities"
 
+# Was nicht in Qdrant liegt: Zeitstrahl (SQLite, über die Backup-API, nie als laufende Datei kopieren), Papierkorb, Verlauf, Fragen.
+# Nach einem Restore kommt zeitstrahl.db nach brain-data/ (uid 10001), die übrigen Dateien an ihren Platz zurück.
+stand="$DEST/cortex-daten-$(date '+%Y-%m-%d').tar.gz"; tmp=$(mktemp -d)
+python3 - "$tmp" <<'PY' || fail "Zeitstrahl nicht gesichert"
+import sqlite3, sys
+q = sqlite3.connect("file:/opt/second-brain/brain-data/zeitstrahl.db?mode=ro", uri=True); z = sqlite3.connect(sys.argv[1] + "/zeitstrahl.db"); q.backup(z)
+assert z.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+PY
+cp /opt/second-brain/brain-data/{trash,spiegel_kategorien}.json /opt/second-brain/librarian-data/{verlauf,fragen,eigen,lernregeln,config}.json "$tmp/" 2>/dev/null || true
+tar czf "$stand" -C "$tmp" . && rm -rf "$tmp" && chown "$OWNER_UID:$OWNER_UID" "$stand" || fail "Cortex-Daten nicht gesichert"
+ls -1t "$DEST"/cortex-daten-????-??-??.tar.gz | tail -n +$((KEEP+1)) | while IFS= read -r f; do rm -f "$f"; done
+log "OK: $(basename "$stand") ($(stat -c%s "$stand") bytes)"
+
 # Frisch erstellte Snapshots sofort ins Google-Drive-Backup spiegeln (best effort; eigenes Logging/Status)
 /opt/second-brain/scripts/gedanken-gdrive-backup.sh >/dev/null 2>&1 || true
 

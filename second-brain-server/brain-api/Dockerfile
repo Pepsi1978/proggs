@@ -12,7 +12,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
-COPY app.py .
+COPY app.py zeitstrahl.py ./
 
 # Log- + Daten-Verzeichnis (per Volume gemountet): logs fuer Live-Tail, data fuer den Papierkorb (trash.json)
 RUN mkdir -p /app/logs /app/data && chown -R appuser:appuser /app

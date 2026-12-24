@@ -53,10 +53,10 @@ import de.frank.jarvis.ui.theme.glas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Öffnet per Sprache den Reiter „Einträge“; der Wert ist die Kategorie, leer = alle. */
+/** Öffnet per Sprache einen Reiter (0 Fragen, 1 Zuletzt geändert, 2 Einträge). Was unter „Einträge“ zu sehen ist, steht in [LangzeitStand]. */
 object LangzeitAnsicht {
-    var wunsch by mutableStateOf<String?>(null)
-    fun zeigeEintraege(kategorie: String) { wunsch = kategorie }
+    var wunsch by mutableStateOf<Int?>(null)
+    fun zeigeEintraege(kategorie: String) { LangzeitStand.zuruecksetzen(); LangzeitStand.waehle(kategorie); wunsch = 2 }
 
     /** Angefangene Änderungen je Eintrag, solange Jarvis läuft: Ein Sprung per Sprache oder ein anderer Reiter verwirft nichts. Nicht im gespeicherten
      *  Zustand der Ansicht, dort sprengte ein sehr langer Text die Grenze von Android. */
@@ -67,49 +67,6 @@ object LangzeitAnsicht {
 internal data class EintragEntwurf(val titel: String, val text: String, val grundlage: String, val vorlage: String)
 
 private fun zeitText(iso: String): String = runCatching { zeitKurz(java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()) }.getOrDefault(iso.take(10))
-
-/** Reiter „Einträge“: alles, was Cortex gespeichert hat, die neuesten zuerst, nach Kategorie gefiltert und durchsuchbar. Antippen öffnet den Eintrag. */
-@Composable
-internal fun EintraegeAnsicht(
-    liste: List<Cortex.Kurz>?, fehler: String, bestand: Cortex.Stand?, suche: String, sucheSetzen: (String) -> Unit,
-    filter: String, filterTechnik: Boolean, filtern: (String, Boolean) -> Unit, nochmal: () -> Unit, oeffne: (String) -> Unit,
-) {
-    val f = LocalFarben.current
-    // Per Sprache kommt die Kategorie ohne Angabe, ob sie zum Programmierwissen gehört.
-    val technik = filterTechnik || (filter.isNotEmpty() && bestand != null && bestand.kategorien.none { it.name.equals(filter, true) } && bestand.technik.any { it.name.equals(filter, true) })
-    val gezeigt = remember(liste, filter, technik) { if (filter.isEmpty()) liste else liste?.filter { it.unter(filter, technik) } }
-    Column(Modifier.fillMaxSize()) {
-        Eingabe(suche, sucheSetzen, "Einträge durchsuchen", Modifier.fillMaxWidth())
-        LazyRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "alle") { Chip("Alle", aktiv = filter.isEmpty()) { filtern("", false) } }
-            // Die gewählte Kategorie steht vorn, damit sie auch nach dem Sprung aus der Übersicht sichtbar ist.
-            if (filter.isNotEmpty()) item(key = "gewaehlt") { Chip(filter, aktiv = true, icon = Icons.Rounded.Close) { filtern("", false) } }
-            items(bestand?.kategorien.orEmpty().filter { technik || !it.name.equals(filter, true) }, key = { "k:" + it.name }) { k -> Chip("${k.name} ${zahl(k.anzahl)}", aktiv = false) { filtern(k.name, false) } }
-            items(bestand?.technik.orEmpty().filter { !technik || !it.name.equals(filter, true) }, key = { "t:" + it.name }) { k -> Chip("${k.name} ${zahl(k.anzahl)}", aktiv = false, farbe = f.textSchwach) { filtern(k.name, true) } }
-        }
-        when {
-            gezeigt == null && fehler.isNotEmpty() -> {
-                Text("Cortex ist gerade nicht erreichbar: $fehler", color = f.textLeise, fontSize = 15.sp)
-                Knopf("Erneut versuchen", Modifier.padding(top = 12.dp).fillMaxWidth(), haupt = false) { nochmal() }
-            }
-            gezeigt == null -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = LANGZEIT_GRUEN, strokeWidth = 3.dp) }
-            gezeigt.isEmpty() -> Text("Nichts gefunden.", color = f.textLeise, fontSize = 15.sp)
-            else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item(key = "zahl") { Text(if (gezeigt.size == 1) "1 Eintrag" else "${zahl(gezeigt.size)} Einträge", color = f.textSchwach, fontSize = 13.sp) }
-                items(gezeigt, key = { it.id }) { e ->
-                    Column(Modifier.fillMaxWidth().glas(f, 18.dp, erhoeht = 0.4f).antippen(haptik = false) { oeffne(e.id) }.padding(horizontal = 16.dp, vertical = 13.dp)) {
-                        Row(verticalAlignment = Alignment.Top) {
-                            Text(Cortex.anzeigeTitel(e.titel), Modifier.weight(1f).padding(end = 10.dp), color = f.text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(zeitText(e.stand), color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
-                        }
-                        Text(e.kategorien.joinToString(" · ").ifEmpty { Cortex.OHNE_KATEGORIE }, color = f.erfolg, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 3.dp))
-                        if (e.auszug.isNotBlank()) Text(e.auszug, color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** Ein Eintrag ganz: Kategorien dazu und weg wirken sofort, Titel und Text nach „Bearbeiten“ und „Speichern“. */
 @Composable
@@ -128,6 +85,7 @@ internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, zu
     var arbeitet by remember(id) { mutableStateOf(false) }
     var waehlen by remember(id) { mutableStateOf(false) }
     var verwerfen by remember(id) { mutableStateOf(false) }
+    var loeschen by remember(id) { mutableStateOf(false) }
     var abgleichFrage by remember(id) { mutableStateOf<String?>(null) }
     /** Neuer Stand vom Server. Ist der Text derselbe wie die Vorlage des Entwurfs (nur Kategorien geändert), bleibt der Entwurf ohne Nachfrage speicherbar. */
     fun stand(n: Cortex.Eintrag) {
@@ -183,7 +141,7 @@ internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, zu
     Column(modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 28.dp)) {
         if (entwurf != null && !titelFest) Feld(entwurf.titel, { LangzeitAnsicht.entwuerfe[kennung] = entwurf.copy(titel = it.replace("\n", " ")) }, 20, 56, arbeitet, FontWeight.SemiBold)
         else SelectionContainer { Text(Cortex.anzeigeTitel(x.titel), color = f.text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold) }
-        Text("Stand ${zeitText(x.geaendert.ifEmpty { x.stand })}", color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Angelegt ${zeitText(x.angelegt)}" + (if (x.inhaltAm.take(19) > x.angelegt.take(19)) ", geändert ${zeitText(x.inhaltAm)}" else ""), color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             x.kategorien.forEach { k ->
                 val weg = x.kategorien.size > 1 && k !in x.fest
@@ -217,8 +175,24 @@ internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, zu
             }
         }
         if (entwurf != null) Feld(entwurf.text, { LangzeitAnsicht.entwuerfe[kennung] = entwurf.copy(text = it) }, 16, 220, arbeitet)
-        else SelectionContainer { Text(x.text, Modifier.fillMaxWidth().glas(f, 18.dp, erhoeht = 0.3f).padding(16.dp), color = f.text, fontSize = 16.sp, lineHeight = 24.sp) }
+        else {
+            SelectionContainer { Text(x.text, Modifier.fillMaxWidth().glas(f, 18.dp, erhoeht = 0.3f).padding(16.dp), color = f.text, fontSize = 16.sp, lineHeight = 24.sp) }
+            ZeitstrahlBlock(kennung, x.geaendert)
+            if (!x.ausApp) Knopf(if (arbeitet) "Einen Moment …" else "Eintrag löschen", Modifier.padding(top = 18.dp).fillMaxWidth(), haupt = false, farbe = f.gefahr, unterdruecken = { arbeitet }) { loeschen = true }
+        }
     }
+    if (loeschen) AlertDialog(
+        onDismissRequest = { loeschen = false },
+        containerColor = f.hgOben,
+        title = { Text("Eintrag löschen?", color = f.text) },
+        text = { Text("„${Cortex.anzeigeTitel(x.titel)}“ verschwindet aus dem Langzeitgedächtnis" + (if (x.fest.isEmpty()) "" else " und aus Entropie Reductor") + ". Zurückholen kannst du ihn unter „Zuletzt geändert“.", color = f.textLeise) },
+        confirmButton = { TextButton({ loeschen = false; los {
+            val l = Cortex.loesche(app, emptyList(), emptyList(), emptyList(), false, ids = listOf(kennung))
+            vm.meldung = if (l.eintraege.isNotEmpty()) "Gelöscht. Zurückholen geht unter „Zuletzt geändert“." else (l.offen + l.nicht).joinToString(" ").ifEmpty { "Der Eintrag ließ sich nicht löschen." }
+            if (l.eintraege.isNotEmpty()) schliessen()
+        } }) { Text("Löschen", color = f.gefahr) } },
+        dismissButton = { TextButton({ loeschen = false }) { Text("Abbrechen", color = f.text) } },
+    )
 
     if (waehlen) KategorieWahl(x.kategorien, { waehlen = false }) { k, abgleich -> waehlen = false; if (abgleich) abgleichFrage = k else ordne(hinzu = listOf(k)) }
     abgleichFrage?.let { k ->
@@ -239,6 +213,32 @@ internal fun EintragAnsicht(vm: AppViewModel, id: String, modifier: Modifier, zu
         confirmButton = { TextButton({ verwerfen = false; LangzeitAnsicht.entwuerfe.remove(kennung) }) { Text("Verwerfen", color = f.gefahr) } },
         dismissButton = { TextButton({ verwerfen = false }) { Text("Weiter bearbeiten", color = f.text) } },
     )
+}
+
+/** Wie sich der Eintrag entwickelt hat: angelegt, jede Änderung mit Zeit und App, was wegfiel und was dazukam. Die neueste oben. */
+@Composable
+private fun ZeitstrahlBlock(id: String, fassung: String) {
+    val f = LocalFarben.current
+    val app = LocalContext.current.applicationContext
+    var z by remember(id) { mutableStateOf<Cortex.Zeitstrahl?>(null) }
+    LaunchedEffect(id, fassung) { try { z = Cortex.zeitstrahl(app, id) } catch (x: CancellationException) { throw x } catch (_: Exception) { } }
+    val s = z ?: return
+    Text("Zeitstrahl", Modifier.padding(top = 20.dp, bottom = 8.dp), color = f.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Column(Modifier.fillMaxWidth().glas(f, 18.dp, erhoeht = 0.3f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        s.ereignisse.asReversed().forEach { e ->
+            Column {
+                Text("${e.wort.replaceFirstChar { it.titlecase() }} · ${e.wann}", color = if (e.art == "geloescht") f.gefahr else f.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                val von = listOf(e.quelle, if (e.anlass == e.quelle) "" else e.anlass).filter { it.isNotBlank() }.joinToString(" · ")
+                if (von.isNotEmpty()) Text(von, color = f.textSchwach, fontSize = 12.sp, lineHeight = 17.sp)
+                if (e.hinweis.isNotBlank()) Text(e.hinweis.replaceFirstChar { it.titlecase() }, color = f.textSchwach, fontSize = 13.sp, lineHeight = 18.sp)
+                if (e.art == "umbenannt") Text("Vorher „${Cortex.anzeigeTitel(e.titelVorher)}“", color = f.textLeise, fontSize = 13.sp, lineHeight = 18.sp)
+                if (e.art == "kategorien") Text((e.kategorien - e.kategorienVorher.toSet()).joinToString("") { "+ $it  " } + (e.kategorienVorher - e.kategorien.toSet()).joinToString("") { "− $it  " }, color = f.textLeise, fontSize = 13.sp, lineHeight = 18.sp)
+                if (e.weg.isNotBlank()) Text("− ${e.weg}", Modifier.padding(top = 3.dp), color = f.textSchwach, fontSize = 13.sp, lineHeight = 18.sp)
+                if (e.dazu.isNotBlank()) Text("+ ${e.dazu}", Modifier.padding(top = 3.dp), color = f.erfolg, fontSize = 13.sp, lineHeight = 18.sp)
+            }
+        }
+        s.fruehere.forEach { (an, weg) -> Text("Davor gab es unter diesem Titel einen anderen Eintrag (${zeitText(an)} bis ${zeitText(weg)}).", color = f.textSchwach, fontSize = 13.sp, lineHeight = 18.sp) }
+    }
 }
 
 /** Mehrzeiliges Feld ohne Höhengrenze: Die ganze Seite scrollt, nicht ein kleines Fenster darin. */

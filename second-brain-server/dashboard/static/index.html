@@ -2250,7 +2250,8 @@ button{font-family:inherit;cursor:pointer}
     entriesCache.set(cacheKey,data);
     renderEntries(data,state);
   }
-  function entryStamp(it){ return (it && (it.updated_at || it.created_at || it.when)) || ""; }
+  // Wann sich der Inhalt zuletzt änderte; updated_at bewegt sich auch bei bloßen Kategorien.
+  function entryStamp(it){ return (it && (it.inhalt_am || it.updated_at || it.created_at || it.when)) || ""; }
   function hasClock(s){ return /T\d{2}:\d{2}/.test(s||"") || /\b\d{1,2}:\d{2}(?::\d{2})?\b/.test(s||""); }
   function fmtDate(s){
     const d = new Date(s); if(isNaN(d)) return s;
@@ -2401,10 +2402,9 @@ button{font-family:inherit;cursor:pointer}
                         entropyreductor:"Entropie Reductor"};
   function renderDrawerProv(it){
     const el=document.getElementById("drawerProv"); if(!el) return;
-    if(!it || (!it.source && !it.layer)){ el.textContent=""; return; }
+    if(!it || !it.source){ el.textContent=""; return; }
     const parts=[];
     if(it.source) parts.push("Quelle: "+(PROV_SOURCES[String(it.source).toLowerCase()]||it.source));
-    if(it.layer) parts.push("Ebene: "+(it.layer==="kurzzeit"?"Kurzzeitgedächtnis":"Langzeitgedächtnis"));
     if(it.trust) parts.push("Vertrauen: "+(it.trust==="hoch"?"hoch (direkt von dir)":"mittel (automatisch erzeugt)"));
     if(it.valid_until) parts.push("galt bis "+it.valid_until);
     else if(it.valid_from) parts.push("gültig ab "+it.valid_from);

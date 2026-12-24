@@ -48,6 +48,8 @@ class JarvisApplication : Application(), ViewModelStoreOwner {
         JarvisDienst.abgleichen(this)
         // Gespräche, die vor einem Neustart nicht mehr ans Langzeitgedächtnis gingen.
         runCatching { de.frank.jarvis.gedaechtnis.CortexLernen.nachholen(this) }
+        // Bestand des Langzeitgedächtnisses bereithalten, damit Tools → Langzeitgedächtnis → Einträge sofort da ist.
+        de.frank.jarvis.gedaechtnis.LangzeitSpeicher.starten(this)
         // Tablet: Kommt Jarvis nach vorn (keine Activity sichtbar → eine sichtbar), sofort nach einem neuen Biomarker-Stand vom
         // Handy schauen, unabhängig davon, welcher Bildschirm oder welche Startkarte gerade gezeigt wird.
         if (de.frank.jarvis.data.Geraet.istTablet) registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

@@ -9,6 +9,10 @@ Drei Teile, alle über den Agenten und damit über die kostenlose ChatGPT-Anmeld
 2. Autopilot   Nach jedem Nachtlauf (und auf Zuruf) geht er alle offenen Vorschläge durch: Eindeutiges umsetzen, Erledigtes und Hinweise
                schließen, den Rest in höchstens FRAGEN_OFFEN Auswahlfragen verwandeln. So wächst nie wieder ein Berg heran.
 3. Verlauf     Jede eigene Änderung steht mit dem Text davor im Verlauf (geschrieben VOR der Änderung) und lässt sich zurücknehmen.
+               Was andere Apps ändern (Claude Code, Cortex-App, Entropie Reductor), kommt aus dem Zeitstrahl der brain-api dazu, ebenso zurücknehmbar.
+
+Zeit: Wie alt eine Angabe ist, sagt allein „inhalt_am“ (letzte inhaltliche Änderung). „geaendert“ ist nur die technische Fassung gegen
+gleichzeitiges Schreiben; sie bewegt sich auch bei Kategorien.
 
 Regeln gegen Datenverlust (Review 22.12.2026):
 - Umgeschrieben wird ein Eintrag nur, wenn das Modell ihn ganz gesehen hat und der neue Text nicht stark schrumpft (_darf_umschreiben).
@@ -20,6 +24,7 @@ Geschützt bleiben Entropie, Thesen, Tagebuch, Mental und Gewohnheiten (_PHONE_O
 """
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import hmac
 import json
@@ -33,6 +38,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any
+from urllib.parse import unquote
 
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -103,7 +109,7 @@ def _frag(system: str, user: str, *, modell: str, denken: str, tokens: int = 300
 # ------------------------------------------------------------------ Zugriffe auf die Brain-API
 
 def _brain(methode: str, weg: str, *, daten: "dict | None" = None, params: "dict | None" = None) -> dict:
-    r = L._HTTP.request(methode, f"{L.BRAIN_URL}{weg}", json=daten, params=params, headers=L.HEADERS, timeout=120.0)
+    r = L._HTTP.request(methode, f"{L.BRAIN_URL}{weg}", json=daten, params=params, headers=L.kopf(), timeout=120.0)
     r.raise_for_status()
     return r.json()
 
@@ -119,7 +125,7 @@ def _eintrag(doc_id: str) -> "dict | None":
         return None
     kats = [k for k in (d.get("categories") or [d.get("category")]) if k]
     return {"doc_id": doc_id, "titel": d.get("title") or "", "text": d.get("text") or "", "kategorien": kats,
-            "stand": (d.get("updated_at") or d.get("created_at") or "")[:10], "geaendert": d.get("updated_at") or ""}
+            "stand": L.wann(L.inhalt_am(d)), "inhalt_am": L.inhalt_am(d), "angelegt": d.get("created_at") or "", "verlauf": d.get("verlauf") or "", "geaendert": d.get("updated_at") or ""}
 
 
 def _kopf(k: str) -> str:
@@ -215,14 +221,16 @@ def _waehle_kategorien(roh: "list[str]", *, aehnlich: bool, technik: bool) -> tu
 def _setze_kategorien(e: dict, ziel: list[str], anlass: str, art: str = "kategorien") -> None:
     """Setzt die Kategorien auf dem Stand, den e zeigt (sonst 409), und schreibt den alten in den Verlauf. [art] „eingeordnet“: von Frank veranlasst,
     steht unter „Zuletzt geändert“; „kategorien“: von selbst ergänzt, bleibt dort ausgeblendet. Leer: kein Verlauf (Zurücknehmen)."""
+    vid = uuid.uuid4().hex[:12] if art else ""
     try:
-        _brain("POST", "/entry/categories", daten={"doc_id": e["doc_id"], "categories": ziel, "erwartet": e["kategorien"], "user_id": L.USER_ID})
+        with L.herkunft(vorgang=vid, anlass=anlass):
+            _brain("POST", "/entry/categories", daten={"doc_id": e["doc_id"], "categories": ziel, "erwartet": e["kategorien"], "user_id": L.USER_ID})
     except L.httpx.HTTPStatusError as x:
         if x.response.status_code in (404, 409):
             raise HTTPException(status_code=409, detail="Der Eintrag wurde im selben Moment von anderer Stelle geändert. Bitte noch einmal versuchen.") from x
         raise
     if art:
-        _verlauf(art, e["titel"], doc_id=e["doc_id"], vorher=", ".join(e["kategorien"]), nachher=", ".join(ziel), anlass=anlass, extra={"kategorien": e["kategorien"], "danach": ziel})
+        _verlauf(art, e["titel"], vid=vid, doc_id=e["doc_id"], vorher=", ".join(e["kategorien"]), nachher=", ".join(ziel), anlass=anlass, extra={"kategorien": e["kategorien"], "danach": ziel})
 
 
 def _nimm_kategorien_zurueck(e: dict, vorher: list[str], danach: list[str]) -> None:
@@ -313,25 +321,30 @@ def _aehnliche(text: str, hoechstens: int = 5) -> list[dict]:
         if float(h.get("dense_score") or 0) < AEHNLICH or _geschuetzt(kats) or _technisch(kats) or _betrieb(kats) or "EntropieReductor:" in (h.get("title") or ""):
             continue
         aus.append({"doc_id": h["doc_id"], "titel": h.get("title") or "", "text": h.get("text") or h.get("match") or "", "kategorien": kats,
-                    "stand": (h.get("updated_at") or h.get("created_at") or "")[:10]})
+                    "stand": L.wann(L.inhalt_am(h)), "inhalt_am": L.inhalt_am(h)})
     return aus[:hoechstens]
 
 
 # ------------------------------------------------------------------ Verlauf
 
 def _verlauf(art: str, titel: str, *, doc_id: str = "", vorher: str = "", vorher_titel: str = "", nachher: str = "", anlass: str = "",
-             extra: "dict | None" = None) -> str:
+             extra: "dict | None" = None, vid: str = "") -> str:
     """Schreibt den Eintrag, bevor etwas geändert wird: Scheitert ein Folgeschritt, ist der alte Text trotzdem da."""
-    vid = uuid.uuid4().hex[:12]
+    vid = vid or uuid.uuid4().hex[:12]
     with _sperre:
         v = _lies("verlauf.json")
         v.append({"id": vid, "zeit": _jetzt(), "art": art, "titel": titel, "doc_id": doc_id, "vorher": vorher, "vorher_titel": vorher_titel,
-                  "nachher": nachher, "anlass": anlass, "extra": extra or {}, "zurueck": ""})
+                  "nachher": nachher, "anlass": anlass, "quelle": L.HERKUNFT.get().get("quelle") or "Selbstpflege", "extra": extra or {}, "zurueck": ""})
         kat = [e["id"] for e in v if e["art"] == "kategorien"][:-VERLAUF_KATEGORIEN]
         rest = [e["id"] for e in v if e["art"] != "kategorien"][:-VERLAUF_HOECHSTENS]
         weg = set(kat) | set(rest)
         _schreib("verlauf.json", [e for e in v if e["id"] not in weg])
     return vid
+
+
+def _letzte_id(doc_id: str) -> str:
+    with _sperre:
+        return next((v["id"] for v in reversed(_lies("verlauf.json")) if v["doc_id"] == doc_id), "")
 
 
 def _verlauf_setze(vid: str, **werte: Any) -> None:
@@ -373,14 +386,16 @@ def _id_nachziehen(alt: str, neu: str) -> None:
 
 def _lege_an(titel: str, text: str, kategorie: "str | list[str]", anlass: str) -> dict:
     kats = [k for k in ([kategorie] if isinstance(kategorie, str) else kategorie) if k] or ["Persönlich"]
-    d = _brain("POST", "/kontext/merken", daten={"text": text, "titel": titel[:180], "kategorie": kats[0], "kategorien": kats[:KATEGORIEN_HOECHSTENS]})
+    vid = uuid.uuid4().hex[:12]
+    with L.herkunft(vorgang=vid, anlass=anlass):
+        d = _brain("POST", "/kontext/merken", daten={"text": text, "titel": titel[:180], "kategorie": kats[0], "kategorien": kats[:KATEGORIEN_HOECHSTENS]})
     if not d.get("doc_id"):                                    # ältere brain-api: nachschlagen. Scheitert das, ist der Eintrag trotzdem gespeichert.
         try:
             d["doc_id"] = _brain("GET", "/by-title", params={"title": d["titel"], "user_id": L.USER_ID}).get("doc_id") or ""
         except Exception:  # noqa: BLE001
             d["doc_id"] = ""
     if d.get("neu"):
-        _verlauf("neu", d["titel"], doc_id=d["doc_id"], nachher=text, anlass=anlass)
+        _verlauf("neu", d["titel"], vid=vid, doc_id=d["doc_id"], nachher=text, anlass=anlass)
     return d
 
 
@@ -418,7 +433,8 @@ def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict
     neu_titel = titel if titel and titel != e["titel"] and _titel_frei(titel, e["doc_id"]) else None
     vid = _verlauf(art, neu_titel or e["titel"], doc_id=e["doc_id"], vorher=e["text"], vorher_titel=e["titel"], nachher=text, anlass=anlass, extra=extra)
     try:
-        r = _aktualisiere(e, text, neu_titel)
+        with L.herkunft(vorgang=vid, anlass=anlass):
+            r = _aktualisiere(e, text, neu_titel)
     except HTTPException:
         _verlauf_weg(vid)                                      # abgelehnt, nichts geschrieben
         raise
@@ -437,15 +453,16 @@ def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict
     return did
 
 
-def _haenge_an(e: dict, angabe: str, anlass: str) -> str:
-    """Zu lang zum sicheren Umschreiben: Die neue Angabe kommt mit Datum dazu, nichts geht verloren."""
-    return _aendere(e, f"{e['text'].rstrip()}\n\nStand {datetime.now(L.TZ):%d.%m.%Y}: {angabe.strip()}", "", "ergaenzt", anlass)
+def _haenge_an(e: dict, angabe: str, anlass: str, zeit: str = "") -> str:
+    """Zu lang zum sicheren Umschreiben: Die neue Angabe kommt mit dem Datum dazu, an dem Frank sie gemacht hat ([zeit], sonst heute). Nichts geht verloren."""
+    return _aendere(e, f"{e['text'].rstrip()}\n\nStand {L.wann(zeit or _jetzt())[:10]}: {angabe.strip()}", "", "ergaenzt", anlass)
 
 
 def _entferne(e: dict, anlass: str) -> None:
     vid = _verlauf("entfernt", e["titel"], doc_id=e["doc_id"], vorher=e["text"], anlass=anlass, extra={"kategorien": e["kategorien"]})
     try:
-        L.brain_delete(e["doc_id"])
+        with L.herkunft(vorgang=vid, anlass=anlass):
+            L.brain_delete(e["doc_id"])
     except Exception:
         _verlauf_weg(vid)
         raise
@@ -474,9 +491,10 @@ def _lege_zusammen(aktion: dict, anlass: str) -> str:
     did = _aendere(haupt, text, titel, "zusammengelegt", anlass, extra={"kategorien": haupt["kategorien"], "originale": [weg]})
     # Ab hier ist nichts mehr verloren, wenn ein Schritt scheitert: Dann steht der zweite Eintrag eben noch doppelt da.
     try:
-        if kats:
-            L.brain_set_categories(did, kats[:12])
-        L.brain_delete(weg["doc_id"])
+        with L.herkunft(vorgang=_letzte_id(did), anlass=f"Zusammengelegt mit „{titel}“"):
+            if kats:
+                L.brain_set_categories(did, kats[:12])
+            L.brain_delete(weg["doc_id"])
     except Exception:  # noqa: BLE001
         L._log(logging.WARNING, "Zusammenlegen: Nacharbeit", doc_id=weg["doc_id"], exc_info=True)
     return f"Zusammengelegt zu „{titel}“."
@@ -520,7 +538,7 @@ def _hole_loeschung_zurueck(x: dict) -> str:
             return f"„{o['titel']}“ ließ sich gerade nicht wiederherstellen."
     alle, namen = x.get("geloescht") or [], x.get("kategorien_weg") or []
     with ThreadPoolExecutor(max_workers=4) as pool:            # jeder Eintrag wird neu eingebettet, nacheinander dauerten viele zu lange
-        fehler = [f for f in pool.map(einer, alle) if f]
+        fehler = [f for f in [x.result() for x in [pool.submit(contextvars.copy_context().run, einer, o) for o in alle]] if f]
     zurueck = len(alle) - len(fehler)
     for k in namen:
         try:
@@ -549,6 +567,94 @@ def zuruecknehmen(vid: str) -> str:
 
 
 def _nimm_zurueck(vid: str) -> str:
+    with L.herkunft(vorgang=vid, anlass="Zurückgenommen"):
+        return _nimm_fremdes_zurueck(vid) if vid.startswith("z") else _nimm_eigenes_zurueck(vid)
+
+
+# So heißt ein Ereignis aus dem Zeitstrahl im Verlauf von Jarvis.
+ART_IM_VERLAUF = {"angelegt": "neu", "ergaenzt": "ergaenzt", "geaendert": "geaendert", "ersetzt": "ersetzt", "umbenannt": "umbenannt", "geloescht": "entfernt", "wiederhergestellt": "wiederhergestellt"}
+
+
+def _nimm_fremdes_zurueck(vid: str) -> str:
+    """Eine Änderung, die eine andere App gemacht hat (Claude Code, Cortex-App, Dashboard …), nach denselben Regeln: nie über eine spätere hinweg."""
+    if not vid[1:].isdigit():
+        raise HTTPException(status_code=404, detail="Diese Änderung steht nicht im Verlauf.")
+    try:
+        e = _brain("GET", "/zeitstrahl/ereignis", params={"nr": int(vid[1:])})["ereignis"]
+    except L.httpx.HTTPStatusError as x:
+        if x.response.status_code == 404:
+            raise HTTPException(status_code=404, detail="Diese Änderung steht nicht mehr im Verlauf.") from None
+        raise
+    if vid in _zurueckgenommene(_ereignisse(300)):
+        return "Das ist schon zurückgenommen."
+    art, spaeter = e["art"], HTTPException(status_code=409, detail="Der Eintrag wurde seitdem noch einmal geändert.")
+    jetzt = _eintrag(e["doc_id_heute"]) if e["doc_id_heute"] and not e["geloescht"] else None
+    if art == "geloescht":
+        if e["text_vorher"] is None:
+            raise HTTPException(status_code=409, detail="Der Papierkorb ist geleert, der Text ist endgültig weg.")
+        _hole_zurueck({"doc_id": e["doc_id"], "titel": e["titel_vorher"], "text": e["text_vorher"], "kategorien": e["kategorien_vorher"]})
+        return f"Wiederhergestellt: „{e['titel_vorher']}“."
+    if art in ("angelegt", "wiederhergestellt"):
+        if jetzt is None:
+            return "Den Eintrag gibt es schon nicht mehr."
+        if _abdruck(jetzt["text"]) != _abdruck(e["text"]):
+            raise spaeter
+        L.brain_delete(jetzt["doc_id"])
+        return f"Entfernt: „{jetzt['titel']}“ (liegt im Papierkorb)."
+    if jetzt is None:
+        raise HTTPException(status_code=409, detail="Den Eintrag gibt es nicht mehr.")
+    if _abdruck(jetzt["text"]) != _abdruck(e["text"]) or e["text_vorher"] is None:
+        raise spaeter
+    alt_titel = e["titel_vorher"] if e["titel_vorher"] != e["titel"] else ""
+    if alt_titel and jetzt["titel"] != e["titel"]:
+        raise spaeter
+    neu = _aktualisiere(jetzt, e["text_vorher"], alt_titel if alt_titel and _titel_frei(alt_titel, jetzt["doc_id"]) else None).get("doc_id") or jetzt["doc_id"]
+    _id_nachziehen(jetzt["doc_id"], neu)
+    return f"Wieder der alte Stand: „{alt_titel or jetzt['titel']}“."
+
+
+def _ereignisse(anzahl: int) -> list[dict]:
+    return _brain("POST", "/kontext/ereignisse", daten={"anzahl": anzahl}).get("ereignisse") or []
+
+
+def _zurueckgenommene(ereignisse: list[dict]) -> set[str]:
+    return {x["vorgang"] for x in ereignisse if x["vorgang"].startswith("z")}
+
+
+def _verlauf_gesamt(hoechstens: int = 80) -> list[dict]:
+    """Alles, was sich zuletzt geändert hat, gleich durch welche App: der eigene Verlauf und aus dem Zeitstrahl, was darin fehlt."""
+    with _sperre:
+        eigen = _lies("verlauf.json")
+    def text(e: dict, name: str) -> str:
+        # Bei einer gezielten Änderung die Stelle mit Umfeld: Die ersten 600 Zeichen eines langen Eintrags sähen vorher und nachher gleich aus.
+        x = e.get("extra") or {}
+        return (x.get(name) if x.get("stelle") else e[name] or "")[:600]
+    aus = [{"id": e["id"], "zeit": e["zeit"], "art": e["art"], "titel": e["titel"], "vorher": text(e, "vorher"), "nachher": text(e, "nachher"), "anlass": e["anlass"],
+            "quelle": e.get("quelle") or "", "zurueck": bool(e["zurueck"])} for e in eigen if e["art"] != "kategorien"][-hoechstens:]
+    try:
+        alle = _ereignisse(300)
+        bekannt, weg = {e["id"] for e in eigen}, _zurueckgenommene(alle)
+        for e in alle:
+            if e["vorgang"] in bekannt or e["vorgang"].startswith("z") or e["art"] not in ART_IM_VERLAUF:
+                continue
+            vid = f"z{e['id']}"
+            aus.append({"id": vid, "zeit": e["zeit"], "art": ART_IM_VERLAUF[e["art"]], "titel": e["titel"], "vorher": e["weg"][:600] or (e["titel_vorher"] if e["art"] == "umbenannt" else ""),
+                        "nachher": e["dazu"][:600] or (e["titel"] if e["art"] == "umbenannt" else ""), "anlass": e["anlass"] or e["quelle"], "quelle": e["quelle"], "zurueck": vid in weg})
+    except Exception as x:  # noqa: BLE001 — der eigene Verlauf ist auch allein etwas wert
+        L._log(logging.WARNING, "Verlauf ohne die Änderungen anderer Apps", fehler=repr(x)[:200])
+    aus.sort(key=lambda e: _als_zeit(e["zeit"]), reverse=True)
+    return aus[:hoechstens]
+
+
+def _als_zeit(iso: str) -> float:
+    try:
+        z = datetime.fromisoformat((iso or "").replace("Z", "+00:00"))
+        return (z if z.tzinfo else z.replace(tzinfo=L.TZ)).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _nimm_eigenes_zurueck(vid: str) -> str:
     with _sperre:
         e = next((x for x in _lies("verlauf.json") if x["id"] == vid), None)
     if e is None:
@@ -907,8 +1013,8 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
     aehnlich = _aehnliche(f"{titel}. {text}")
     if not aehnlich:
         return _neu_oder_bekannt(_lege_an(titel, text, kategorie, anlass))
-    u = _frag(ABGLEICH_SYSTEM + (AUSDRUECKLICH if ausdruecklich else ""), f"HEUTE: {datetime.now(L.TZ):%d.%m.%Y}\nNEUE ANGABE vom {zeit[8:10]}.{zeit[5:7]}.{zeit[:4]} ({titel}):\n{text}\n\n" + "\n\n".join(
-        f"EINTRAG {chr(65 + i)} (Titel: {e['titel']}, Stand {e['stand']}):\n{e['text'][:GESEHEN]}" for i, e in enumerate(aehnlich)), modell=modell, denken="medium", tokens=6000)
+    u = _frag(ABGLEICH_SYSTEM + (AUSDRUECKLICH if ausdruecklich else ""), f"HEUTE: {datetime.now(L.TZ):%d.%m.%Y}\nNEUE ANGABE vom {L.wann(zeit)} ({titel}):\n{text}\n\n" + "\n\n".join(
+        f"EINTRAG {chr(65 + i)} (Titel: {e['titel']}, Stand {e['stand']}):\n{e['text'][:GESEHEN]}" for i, e in enumerate(aehnlich)), modell=modell, denken="low" if ausdruecklich else "medium", tokens=6000)   # „low“: gleich treffsicher (24.12.2026: 10 von 10), ohne Ausreißer bis 8 s
     urteil = u.get("urteil")
     i = _buchstabe(u.get("eintrag"), len(aehnlich))
     e = aehnlich[i] if i is not None else None
@@ -929,7 +1035,7 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
                 _ergaenze_kategorien(did, kategorie, anlass, zur_aenderung=True)
             return art, (_eintrag(did) or frisch)["titel"]
         if frisch and len(frisch["text"]) > GESEHEN:
-            did = _haenge_an(frisch, text, anlass)
+            did = _haenge_an(frisch, text, anlass, zeit)
             if not ausdruecklich:
                 _ergaenze_kategorien(did, kategorie, anlass, zur_aenderung=True)
             return "ergaenzt", frisch["titel"]
@@ -975,7 +1081,8 @@ def _arbeiter() -> None:
                     break
                 g, fehler = faellig[0], None
                 try:
-                    _bearbeite_gespraech(g)
+                    with L.herkunft(quelle=f"Gespräch mit {g['quelle']}"):
+                        _bearbeite_gespraech(g)
                 except Exception as e:  # noqa: BLE001 — ein Gespräch darf die übrigen nicht aufhalten
                     fehler = e
                     L._log(logging.WARNING, "Gespräch nicht übernommen", versuch=g.get("versuche", 0) + 1, exc_info=True)
@@ -1009,7 +1116,7 @@ Antworte NUR mit JSON:
 
 def _seitdem_geaendert(eintrag: dict, item: dict) -> bool:
     """Wurde der Eintrag nach dem Vorschlag noch geändert? Dann beruht der Vorschlag auf einem alten Text."""
-    return _spaeter(eintrag.get("updated_at") or "", item.get("erstellt") or "")
+    return _spaeter(L.inhalt_am(eintrag), item.get("erstellt") or "")
 
 
 class _Lauf:
@@ -1343,7 +1450,7 @@ def _finde(doc_id: str, titel: str) -> dict:
 def _als_antwort(e: dict) -> dict:
     fest = [k for k in e["kategorien"] if _app_bereich(k)]
     return {"ok": True, "id": e["doc_id"], "titel": e["titel"], "kategorie": ", ".join(e["kategorien"]), "kategorien": e["kategorien"], "stand": e["stand"], "geaendert": e["geaendert"],
-            "text": e["text"], "fest": fest, "aus_app": _geschuetzt(e["kategorien"]) or "EntropieReductor:" in e["titel"]}
+            "angelegt": e["angelegt"], "inhalt_am": e["inhalt_am"], "verlauf": e["verlauf"], "text": e["text"], "fest": fest, "aus_app": _geschuetzt(e["kategorien"]) or "EntropieReductor:" in e["titel"]}
 
 
 def _pruefe_titel(e: dict, titel: str) -> str:
@@ -1498,6 +1605,14 @@ def _loeschplan(req: "LoeschenReq") -> dict:
         s = {_kat_schluessel(k) for k in namen}
         return [e for e in bestand if s & {_kat_schluessel(k) for k in e["kategorien"]}]
 
+    for kennung in dict.fromkeys(i.strip() for i in req.ids if i.strip()):
+        e = next((e for e in bestand if e["id"] == kennung), None)
+        if e is None and (d := _eintrag(kennung)):
+            e = {"id": d["doc_id"], "titel": d["titel"], "kategorien": d["kategorien"]}
+        if e is None:
+            nicht.append("Diesen Eintrag gibt es nicht mehr.")
+        else:
+            nimm(e)
     for roh in dict.fromkeys(t.strip() for t in req.titel if t.strip()):
         formen = (roh, roh.strip("„“”\"").strip())
         e = next((e for f in formen for e in bestand if f and _titel_gleich(e["titel"], f)), None) or next(
@@ -1576,7 +1691,7 @@ def _schliesse_fragen(doc_ids: list[str]) -> list[str]:
 def loesche_auf_wunsch(req: "LoeschenReq") -> dict:
     """Ganze Einträge (in den Papierkorb) und Kategorien löschen. Der Verlauf bekommt eine einzige Zeile je Auftrag, geschrieben vor dem Löschen;
     sie nimmt alles zusammen zurück. Gemeldet wird nur, was beim Nachsehen wirklich weg ist."""
-    if not any(x.strip() for x in [*req.titel, *req.alle_aus, *req.kategorien]):
+    if not any(x.strip() for x in [*req.ids, *req.titel, *req.alle_aus, *req.kategorien]):
         raise HTTPException(status_code=422, detail="Was soll weg? Titel oder Kategorie fehlen.")
     ende = time.monotonic() + LOESCHEN_ZEIT_S
     with _stelle_sperre:
@@ -1618,7 +1733,8 @@ def loesche_auf_wunsch(req: "LoeschenReq") -> dict:
                 continue
             geloescht = None
             try:
-                geloescht = L.brain_delete(o["doc_id"]).get("deleted")
+                with L.herkunft(vorgang=vid, anlass="Gelöscht auf Franks Wunsch"):
+                    geloescht = L.brain_delete(o["doc_id"]).get("deleted")
             except Exception as x:  # noqa: BLE001 — was wirklich gilt, zeigt das Nachsehen
                 L._log(logging.WARNING, "Löschen auf Wunsch: Fehler", doc_id=o["doc_id"], fehler=repr(x)[:200])
             if geloescht is False:
@@ -1674,6 +1790,7 @@ def loesche_auf_wunsch(req: "LoeschenReq") -> dict:
 
 
 class LoeschenReq(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=300, description="Kennungen ganzer Einträge aus der Liste")
     titel: list[str] = Field(default_factory=list, max_length=300, description="Genaue Titel ganzer Einträge")
     alle_aus: list[str] = Field(default_factory=list, max_length=40, description="Alle Einträge dieser Kategorien")
     kategorien: list[str] = Field(default_factory=list, max_length=40, description="Diese Kategorien selbst; mit Einträgen darin nur zusammen mit mit_eintraegen")
@@ -1723,6 +1840,11 @@ class AendernReq(BaseModel):
     nur_pruefen: bool = Field(default=False, description="true = nur zeigen, was sich ändern würde")
 
 
+def _quelle(x_quelle: str = Header(default="")) -> str:
+    """Welche App gerade schreibt („Jarvis Handy“, „Claude über Jarvis“ …), aus der Kopfzeile des Relays oder des MCP-Servers."""
+    return unquote(x_quelle).strip()[:60] or "Jarvis"
+
+
 def require_jarvis(authorization: str = Header(default="")) -> None:
     """Der eingeschränkte Schlüssel des Jarvis-Relays (nur /jarvis/*) oder der normale."""
     for s in (SB_JARVIS_KEY, L.SB_API_KEY):
@@ -1769,42 +1891,42 @@ def einrichten(modul: Any) -> None:
                                         "optionen": [x["text"] for x in f["optionen"]], "wirkungen": [_wirkung(x["aktion"]) for x in f["optionen"]]} for f in o]}
 
     @app.post("/jarvis/merken", dependencies=nur)
-    def merken(req: MerkenReq) -> dict:
-        return merke_ausdruecklich(req)
+    def merken(req: MerkenReq, quelle: str = Depends(_quelle)) -> dict:
+        with L.herkunft(quelle=quelle):
+            return merke_ausdruecklich(req)
 
     @app.post("/jarvis/antwort", dependencies=nur)
-    def antwort(req: AntwortReq) -> dict:
-        return beantworte(req.id, req.option, req.text, req.spaeter, req.ohne_entfernen)
+    def antwort(req: AntwortReq, quelle: str = Depends(_quelle)) -> dict:
+        with L.herkunft(quelle=quelle):
+            return beantworte(req.id, req.option, req.text, req.spaeter, req.ohne_entfernen)
 
     @app.get("/jarvis/verlauf", dependencies=nur)
     def verlauf() -> dict:
-        v = [e for e in _lies("verlauf.json") if e["art"] != "kategorien"][-80:][::-1]
-        def text(e: dict, name: str) -> str:
-            # Bei einer gezielten Änderung die Stelle mit Umfeld: Die ersten 600 Zeichen eines langen Eintrags sähen vorher und nachher gleich aus.
-            x = e.get("extra") or {}
-            return (x.get(name) if x.get("stelle") else e[name] or "")[:600]
-        return {"ok": True, "verlauf": [{"id": e["id"], "zeit": e["zeit"], "art": e["art"], "titel": e["titel"], "vorher": text(e, "vorher"), "nachher": text(e, "nachher"),
-                                         "anlass": e["anlass"], "zurueck": bool(e["zurueck"])} for e in v]}
+        return {"ok": True, "verlauf": _verlauf_gesamt()}
 
     @app.post("/jarvis/zurueck", dependencies=nur)
-    def zurueck(req: ZurueckReq) -> dict:
-        return {"ok": True, "ergebnis": zuruecknehmen(req.id)}
+    def zurueck(req: ZurueckReq, quelle: str = Depends(_quelle)) -> dict:
+        with L.herkunft(quelle=quelle):
+            return {"ok": True, "ergebnis": zuruecknehmen(req.id)}
 
     @app.post("/jarvis/eintrag", dependencies=nur)
     def eintrag(req: EintragReq) -> dict:
         return _als_antwort(_finde(req.id, req.titel))
 
     @app.post("/jarvis/bearbeiten", dependencies=nur)
-    def bearbeiten(req: BearbeitenReq) -> dict:
-        return bearbeite(req.id, req.stand, req.titel, req.text)
+    def bearbeiten(req: BearbeitenReq, quelle: str = Depends(_quelle)) -> dict:
+        with L.herkunft(quelle=quelle):
+            return bearbeite(req.id, req.stand, req.titel, req.text)
 
     @app.post("/jarvis/einordnen", dependencies=nur)
-    def einordnen(req: EinordnenReq) -> dict:
-        return ordne_ein(req)
+    def einordnen(req: EinordnenReq, quelle: str = Depends(_quelle)) -> dict:
+        with L.herkunft(quelle=quelle):
+            return ordne_ein(req)
 
     @app.post("/jarvis/loeschen", dependencies=nur)
-    def loeschen(req: LoeschenReq) -> dict:
-        return loesche_auf_wunsch(req)
+    def loeschen(req: LoeschenReq, quelle: str = Depends(_quelle)) -> dict:
+        with L.herkunft(quelle=quelle):
+            return loesche_auf_wunsch(req)
 
     @app.get("/jarvis/kategorien", dependencies=nur)
     def kategorien() -> dict:
@@ -1813,8 +1935,9 @@ def einrichten(modul: Any) -> None:
                                            for k in sorted(alle, key=lambda k: (-alle[k], k.casefold()))]}
 
     @app.post("/jarvis/aendern", dependencies=nur)
-    def aendern(req: AendernReq) -> dict:
-        return aendere_stelle(req.titel, req.alt, req.neu, req.nur_pruefen)
+    def aendern(req: AendernReq, quelle: str = Depends(_quelle)) -> dict:
+        with L.herkunft(quelle=quelle):
+            return aendere_stelle(req.titel, req.alt, req.neu, req.nur_pruefen)
 
     @app.get("/jarvis/pflege", dependencies=nur)
     def pflege() -> dict:

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.frank.jarvis.gedaechtnis.Cortex
+import de.frank.jarvis.gedaechtnis.LangzeitSpeicher
 import de.frank.jarvis.ui.theme.Chip
 import de.frank.jarvis.ui.theme.LocalBewegung
 import de.frank.jarvis.ui.theme.LocalFarben
@@ -75,8 +76,8 @@ internal fun LangzeitZahl(modifier: Modifier = Modifier) {
 }
 
 /**
- * Tools → Langzeitgedächtnis: Cortex pflegt sich selbst und fragt nur bei Unklarem. Immer eine Frage auf einmal, antippen genügt;
- * daneben, was es sich zuletzt gemerkt oder geändert hat, jede Änderung mit „Zurücknehmen“, und wie viele Einträge es je Kategorie gibt.
+ * Tools → Langzeitgedächtnis: „Einträge“ ist das Dashboard der Cortex-App ([SpektrumAnsicht]). Daneben die Fragen von Cortex, immer eine auf
+ * einmal, und was sich zuletzt durch welche App geändert hat, jede Änderung mit „Zurücknehmen“.
  */
 @Composable
 fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
@@ -92,39 +93,33 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     var arbeitet by remember { mutableStateOf("") }
     var zuletzt by remember { mutableStateOf("") }
     var neuLaden by remember { mutableIntStateOf(0) }
-    var bestand by remember { mutableStateOf<Cortex.Stand?>(null) }
-    var bestandFehler by remember { mutableStateOf("") }
+    val bestand by LangzeitSpeicher.bestand.collectAsState()
+    val bestandFehler by LangzeitSpeicher.fehler.collectAsState()
     var zaehlen by remember { mutableIntStateOf(0) }
-    var eintraege by remember { mutableStateOf<List<Cortex.Kurz>?>(null) }
-    var eintraegeFehler by remember { mutableStateOf("") }
-    var suche by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("") }
-    var filterTechnik by rememberSaveable { mutableStateOf(false) }
-    var offen by rememberSaveable { mutableStateOf<String?>(null) }
+    var sichtbar by remember { mutableStateOf(false) }
+    val offen = LangzeitStand.offen
     var zurueckGetippt by remember { mutableIntStateOf(0) }
-    BackHandler { ToolsAnsicht.tool = null }
-    // Per Sprache geöffnet: gleich der Reiter „Einträge“, auf Wunsch mit Kategorie.
+    // Beim Öffnen immer nach Aktualität und ohne Auswahl; nur ein Wunsch per Sprache (oder eine Bildschirmdrehung) bringt etwas anderes mit.
+    var begonnen by rememberSaveable { mutableStateOf(false) }
     val wunsch = LangzeitAnsicht.wunsch
-    LaunchedEffect(wunsch) { if (wunsch != null) { reiter = 2; filter = wunsch; filterTechnik = false; suche = ""; offen = null; LangzeitAnsicht.wunsch = null } }
-    // Beim Öffnen, bei der Rückkehr in die App und nach jeder Änderung neu gezählt. Scheitert das, verschwindet die alte Zahl.
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { zaehlen++; onPauseOrDispose { } }
-    LaunchedEffect(zaehlen, neuLaden) {
-        if (zaehlen == 0) return@LaunchedEffect
-        try { bestand = Cortex.stand(app); bestandFehler = "" }
-        catch (e: CancellationException) { throw e }
-        catch (e: Exception) { bestand = null; bestandFehler = if (e is Cortex.AusgangOffen) "Der Server antwortet nicht rechtzeitig" else e.message ?: "keine Verbindung" }
+    LaunchedEffect(wunsch) {
+        if (wunsch != null) { reiter = wunsch; LangzeitAnsicht.wunsch = null }
+        else if (!begonnen) { LangzeitStand.zuruecksetzen(); if (Cortex.fragenOffen.value == 0) reiter = 2 }
+        begonnen = true
     }
+    // Zurück führt erst aus der Auswahl, dann aus der Ansicht.
+    BackHandler {
+        val st = LangzeitStand
+        if (reiter == 2 && st.suche.isNotEmpty()) st.suche = ""
+        else if (reiter == 2 && st.pfad.isNotEmpty()) st.pfad = st.pfad.substringBeforeLast('/', "")
+        else ToolsAnsicht.tool = null
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { zaehlen++; sichtbar = true; LangzeitSpeicher.ansichtOffen = true; onPauseOrDispose { sichtbar = false; LangzeitSpeicher.ansichtOffen = false } }
+    // Sofort beim Öffnen und nach jeder Änderung, danach alle paar Sekunden: Was Claude, ChatGPT oder ein Rechner speichert, erscheint von selbst.
+    LaunchedEffect(zaehlen, neuLaden, sichtbar) { while (sichtbar) { LangzeitSpeicher.auffrischen(app); kotlinx.coroutines.delay(12_000) } }
     LaunchedEffect(neuLaden) {
         try { fehler = ""; fragen = Cortex.fragen(app); pflege = Cortex.pflege(app); verlauf = Cortex.verlauf(app) }
         catch (e: CancellationException) { throw e } catch (e: Exception) { fehler = e.message ?: "keine Verbindung" }
-    }
-
-    LaunchedEffect(zaehlen, neuLaden, suche, reiter == 2) {
-        if (reiter != 2 || zaehlen == 0) return@LaunchedEffect
-        if (suche.isNotBlank()) kotlinx.coroutines.delay(350)
-        try { eintraege = Cortex.eintraege(app, suche); eintraegeFehler = "" }
-        catch (e: CancellationException) { throw e }
-        catch (e: Exception) { eintraege = null; eintraegeFehler = if (e is Cortex.AusgangOffen) "Der Server antwortet nicht rechtzeitig" else e.message ?: "keine Verbindung" }
     }
 
     /** Führt [tun] aus; eine Frage verschwindet erst, wenn der Server die Antwort bestätigt hat. */
@@ -148,20 +143,24 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(bewegt) { if (bewegt) { var vorher = 0L; while (true) withFrameMillis { j -> if (vorher != 0L) uhr.longValue += (j - vorher).coerceIn(0L, 100L); vorher = j } } }
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Eine schmale Zeile zum Wechseln, sonst nichts über dem Inhalt: Unter „Einträge“ beginnt die Seite gleich mit dem Spektrum.
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             // In einem geöffneten Eintrag führt der Pfeil wie die Zurück-Geste zur Liste, mit Nachfrage bei Ungespeichertem.
-            Box(Modifier.size(46.dp).antippen { if (offen != null) zurueckGetippt++ else ToolsAnsicht.tool = null }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(46.dp).antippen { if (LangzeitStand.offen != null) zurueckGetippt++ else ToolsAnsicht.tool = null }, contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück", tint = f.text, modifier = Modifier.size(24.dp))
             }
-            Text("Langzeitgedächtnis", Modifier.weight(1f).padding(start = 2.dp), color = f.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (offen == null) androidx.compose.foundation.lazy.LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                item { Chip("Einträge", aktiv = reiter == 2) { reiter = 2 } }
+                item { Chip("Fragen" + (fragen?.size?.takeIf { it > 0 }?.let { " ($it)" } ?: ""), aktiv = reiter == 0) { reiter = 0 } }
+                item { Chip("Zuletzt geändert", aktiv = reiter == 1) { reiter = 1 } }
+            }
         }
         offen?.let { id ->
-            EintragAnsicht(vm, id, Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp), zurueckGetippt, geaendert = { zaehlen++ }, schliessen = { offen = null })
+            EintragAnsicht(vm, id, Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp), zurueckGetippt, geaendert = { zaehlen++ }, schliessen = { LangzeitStand.offen = null })
             return@Column
         }
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-            // Bei den Einträgen gehört der Platz der Liste.
-            if (reiter != 2) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (reiter != 2) Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 ToolKarten3DBuehne("langzeitgedaechtnis", uhr, Modifier.size(104.dp), eckenRadius = 18.dp)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     val p = pflege
@@ -175,15 +174,7 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
                     }, color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            BestandKarte(bestand, bestandFehler) { if (bestand == null) { bestandFehler = ""; zaehlen++ } else reiter = 3 }
-            FlowRow(Modifier.padding(top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Fragen" + (fragen?.size?.takeIf { it > 0 }?.let { " ($it)" } ?: ""), aktiv = reiter == 0) { reiter = 0 }
-                Chip("Zuletzt geändert", aktiv = reiter == 1) { reiter = 1 }
-                Chip("Einträge", aktiv = reiter == 2) { reiter = 2 }
-                Chip("Kategorien", aktiv = reiter == 3) { reiter = 3 }
-            }
-            if (reiter == 2) EintraegeAnsicht(eintraege, eintraegeFehler, bestand, suche, { suche = it }, filter, filterTechnik, { k, t -> filter = k; filterTechnik = t }, nochmal = { eintraegeFehler = ""; zaehlen++ }) { offen = it }
-            else if (reiter == 3) KategorienAnsicht(bestand, bestandFehler) { k, t -> filter = k; filterTechnik = t; suche = ""; reiter = 2 }
+            if (reiter == 2) SpektrumAnsicht(bestand, bestandFehler) { zaehlen++ }
             else if (fehler.isNotEmpty() && fragen == null) {
                 Text("Cortex ist gerade nicht erreichbar: $fehler", color = f.textLeise, fontSize = 15.sp)
                 Knopf("Erneut versuchen", Modifier.padding(top = 12.dp).fillMaxWidth(), haupt = false) { neuLaden++ }
@@ -197,54 +188,6 @@ fun LangzeitBildschirm(vm: AppViewModel, modifier: Modifier = Modifier) {
 }
 
 internal fun zahl(n: Int): String = String.format(java.util.Locale.GERMAN, "%,d", n)
-
-/** Wie viele Einträge Cortex enthält, mit Datenstand. Antippen zeigt alle Kategorien, bei einem Fehler zählt es neu. */
-@Composable
-private fun BestandKarte(s: Cortex.Stand?, fehler: String, tippen: () -> Unit) {
-    val f = LocalFarben.current
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp).glas(f, 18.dp, erhoeht = 0.4f, toenung = LANGZEIT_GRUEN).antippen(haptik = false) { tippen() }.padding(horizontal = 16.dp, vertical = 13.dp)) {
-        if (s == null) {
-            Text(if (fehler.isEmpty()) "Einträge werden gezählt …" else "Anzahl gerade nicht abrufbar", color = f.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (fehler.isNotEmpty()) Text("Cortex ist nicht erreichbar: $fehler. Antippen versucht es erneut.", color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 3.dp))
-            return@Column
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (s.eintraege == 1) "1 Eintrag" else "${zahl(s.eintraege)} Einträge", Modifier.weight(1f), color = f.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("Stand ${zeitKurz(s.zeit)} Uhr", color = f.textSchwach, fontSize = 13.sp)
-        }
-        Text("${zahl(s.persoenlich)} persönlich, ${zahl(s.technisch)} Programmierwissen", color = f.textLeise, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
-        if (s.kategorien.isNotEmpty()) Text(s.kategorien.take(3).joinToString(" · ") { "${it.name} ${zahl(it.anzahl)}" } + (s.kategorien.size - 3).let { if (it > 0) " · $it weitere" else "" },
-            color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 2.dp))
-    }
-}
-
-/** Alle Kategorien mit Anzahl; Programmierwissen steht für sich. Antippen zeigt die Einträge darunter. */
-@Composable
-private fun KategorienAnsicht(s: Cortex.Stand?, fehler: String, zeige: (String, Boolean) -> Unit) {
-    val f = LocalFarben.current
-    if (s == null) {
-        if (fehler.isEmpty()) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = LANGZEIT_GRUEN, strokeWidth = 3.dp) }
-        else Text("Ohne Verbindung zu Cortex gibt es hier keine Zahlen.", color = f.textLeise, fontSize = 15.sp)
-        return
-    }
-    @Composable fun gruppe(titel: String, anzahl: Int, liste: List<Cortex.Kategorie>, technik: Boolean) {
-        Text("$titel (${zahl(anzahl)})", Modifier.padding(top = 6.dp, bottom = 6.dp), color = f.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).glas(f, 18.dp, erhoeht = 0.4f).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (liste.isEmpty()) Text("Keine Einträge", Modifier.padding(vertical = 5.dp), color = f.textLeise, fontSize = 15.sp)
-            liste.forEach { k ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).antippen(haptik = false) { zeige(k.name, technik) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(k.name, Modifier.weight(1f).padding(end = 12.dp), color = f.text, fontSize = 15.sp)
-                    Text(zahl(k.anzahl), color = f.textLeise, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        gruppe("Persönliche Einträge", s.persoenlich, s.kategorien, false)
-        gruppe("Programmierwissen", s.technisch, s.technik, true)
-        Text("Ein Eintrag kann in mehreren Kategorien stehen. Zusammengezählt ergeben sie deshalb mehr als die Gesamtzahl.", color = f.textSchwach, fontSize = 13.sp, lineHeight = 18.sp)
-    }
-}
 
 @Composable
 private fun FragenAnsicht(
@@ -285,7 +228,7 @@ private fun FragenAnsicht(
     }
 }
 
-private val ART = mapOf("neu" to "Neu gemerkt", "ersetzt" to "Auf neuem Stand", "ergaenzt" to "Ergänzt", "zusammengelegt" to "Zusammengelegt", "entfernt" to "Entfernt", "eingeordnet" to "Kategorien geändert", "kategorien" to "Kategorien")
+private val ART = mapOf("neu" to "Neu gemerkt", "ersetzt" to "Auf neuem Stand", "ergaenzt" to "Ergänzt", "zusammengelegt" to "Zusammengelegt", "entfernt" to "Entfernt", "geaendert" to "Geändert", "umbenannt" to "Umbenannt", "wiederhergestellt" to "Wiederhergestellt", "eingeordnet" to "Kategorien geändert", "kategorien" to "Kategorien")
 
 @Composable
 private fun VerlaufAnsicht(verlauf: List<Cortex.Aenderung>?, arbeitet: String, zurueck: (Cortex.Aenderung) -> Unit) {
@@ -305,7 +248,7 @@ private fun VerlaufAnsicht(verlauf: List<Cortex.Aenderung>?, arbeitet: String, z
                 val text = a.nachher.ifEmpty { a.vorher }
                 if (text.isNotBlank()) Text(text, color = f.textLeise, fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (auf) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 if (auf && a.vorher.isNotBlank() && a.nachher.isNotBlank()) Text("Vorher: ${a.vorher}", color = f.textSchwach, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-                if (auf && a.anlass.isNotBlank()) Text(a.anlass, color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                if (auf && (a.anlass.isNotBlank() || a.quelle.isNotBlank())) Text(listOf(a.anlass, a.quelle).filter { it.isNotBlank() }.distinct().joinToString(" · "), color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 if (auf && !a.zurueck) Knopf(if (arbeitet == a.id) "Wird zurückgenommen …" else "Zurücknehmen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false, unterdruecken = { arbeitet.isNotEmpty() }) { zurueck(a) }
             }
         }

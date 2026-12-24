@@ -98,6 +98,7 @@ VERSION = "0.85.1 (22.10.2026, 22:03 Uhr)"  # Aktuelle Codex-Modellfamilien mit 
 VERSION = "0.85.2 (18.11.2026, 08:45 Uhr)"  # 0.85.2: GPT-6.2 Sol und GPT-6.2 Astra ersetzen GPT-6.1 Sol und GPT-6 Astra.
 VERSION = "0.85.3 (22.12.2026, 17:18 Uhr)"  # 0.85.3: GPT-6.3 Astra und GPT-6.1 Terra statt der Vorgaenger. Alt: 0.85.2.
 VERSION = "0.85.4 (23.12.2026, 00:25 Uhr)"  # 0.85.4: Quittung nach dem Ersetzen nennt alle erhaltenen Kategorien. Alt: 0.85.3.
+VERSION = "0.86.0 (24.12.2026, 11:15 Uhr)"  # 0.86.0: Treffer nennen dem Modell Alter und Entwicklung (Zeitstrahl der brain-api), Änderungen tragen ihre Herkunft. Alt: 0.85.4.
 
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
 # ---------------------------------------------------------------------------
@@ -755,7 +756,7 @@ except Exception as e:  # noqa: BLE001
 _log(logging.INFO, "sb-agent startet", version=VERSION, models=ROLE_MODELS, brain_url=BRAIN_URL,
      log_path=LOG_PATH, logbook_dir=LOGBOOK_DIR, tz=str(TZ), session_timeout_s=SESSION_TIMEOUT_S)
 
-HEADERS = {"Authorization": f"Bearer {SB_API_KEY}", "Content-Type": "application/json"}
+HEADERS = {"Authorization": f"Bearer {SB_API_KEY}", "Content-Type": "application/json", "X-Quelle": "Cortex-Gespr%C3%A4ch"}   # so steht es im Zeitstrahl der brain-api
 
 # Ein modul-globaler httpx.Client (Performance 2026-07-02, BP fastapi §3 Client-Reuse): Connection-
 # Pool + Keep-Alive statt neuem TCP/TLS-Handshake pro Call (brain-api, Tavily, OpenCode, Codex —
@@ -2569,7 +2570,7 @@ def smart_recall(user_text: str, query: str, user_id: str = USER_ID) -> "tuple[l
                     ent_hits.append({"doc_id": it.get("doc_id"), "title": it.get("title"),
                                      "category": it.get("category"), "score": 0.0, "dense_score": None,
                                      "match": (it.get("text") or "")[:400], "text": it.get("text") or "",
-                                     "created_at": it.get("created_at"), "updated_at": it.get("updated_at"),
+                                     "created_at": it.get("created_at"), "updated_at": it.get("updated_at"), "inhalt_am": it.get("inhalt_am"),
                                      "matched_by": ["entity"], "bm25_rank": None})
                 hits = ent_hits + hits
     if _wants_exhaustive_recall(user_text):
@@ -4626,6 +4627,17 @@ def hauptagent_answer_smalltalk(session: dict, question: str, context_prompt: st
                         json_mode=False, max_tokens=ANSWER_MAX_TOKENS, temperature=0.5, on_delta=on_delta))
 
 
+def _zeitbezug(h: dict) -> str:
+    """Wie alt ein Treffer ist und wie er sich entwickelt hat: Bei Widersprüchen gilt der neuere Inhalt."""
+    def wann(iso: "str | None") -> str:
+        try:
+            return datetime.fromisoformat((iso or "").replace("Z", "+00:00")).astimezone(_now_local().tzinfo).strftime("%d.%m.%Y, %H:%M Uhr")
+        except ValueError:
+            return "unbekannt"
+    seit = h.get("inhalt_am") or h.get("created_at")
+    return f"Inhalt vom {wann(seit)}" + (f", Verlauf: {h['verlauf']}" if h.get("verlauf") and seit != h.get("created_at") else "")
+
+
 def _format_memory_hits_for_prompt(selected: list[dict]) -> str:
     """Ausgewählte Gedächtnistreffer für Antwort-Prompts deckeln, ohne Treffer-Metadaten zu verlieren."""
     if not selected:
@@ -4639,7 +4651,7 @@ def _format_memory_hits_for_prompt(selected: list[dict]) -> str:
         else:
             shown = full[:cap].rstrip() + f" … [hier gekürzt — dieser Eintrag hat {len(full)} Zeichen, vollständig im Eintrag/Drawer lesbar]"
         budget -= len(shown)
-        parts.append(f"[{i + 1}] Titel: {h.get('title') or '(ohne Titel)'} | Kategorie: {h.get('category') or '-'}\n{shown}")
+        parts.append(f"[{i + 1}] Titel: {h.get('title') or '(ohne Titel)'} | Kategorie: {h.get('category') or '-'} | {_zeitbezug(h)}\n{shown}")
         if budget <= 0 and i + 1 < len(selected):
             parts.append(f"… (weitere {len(selected) - i - 1} Treffer wegen Gesamtlänge ausgelassen — frag gezielter nach, um sie zu sehen)")
             break
@@ -5654,7 +5666,7 @@ def build_agent_tools(user_id: str = USER_ID, session: "dict | None" = None,
             item = {"id": did, "titel": h.get("title") or "(ohne Titel)",
                     "kategorie": h.get("category"),
                     "score": round(score, 3) if isinstance(score, (int, float)) else None,
-                    "schnipsel": snippet}
+                    "zeit": _zeitbezug(h), "schnipsel": snippet}
             # Bi-temporal (Level-2 #4): abgelaufene/befristete Fakten KENNZEICHNEN, nie verstecken.
             if h.get("valid_until"):
                 item["gueltig_bis"] = h.get("valid_until")
@@ -5678,7 +5690,7 @@ def build_agent_tools(user_id: str = USER_ID, session: "dict | None" = None,
         if did not in state["geladen"]:
             state["geladen"].append(did)   # fuer praezise Quellen-Chips: was der Agent WIRKLICH geoeffnet hat
         text = (h.get("text") or "").strip()
-        return json.dumps({"id": did, "titel": h.get("title"), "kategorie": h.get("category"),
+        return json.dumps({"id": did, "titel": h.get("title"), "kategorie": h.get("category"), "zeit": _zeitbezug(h),
                            "volltext": text[:LESE_TOOL_OUT_CAP]}, ensure_ascii=False)
 
     def _kategorien(args: dict) -> str:

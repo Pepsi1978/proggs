@@ -2,7 +2,7 @@
 
 Aufruf: python -X utf8 tests/selbstpflege_test.py   (braucht fastapi, pydantic, httpx; kein Netz, kein Modell)
 """
-import hashlib, json, logging, sys, tempfile, types
+import contextlib, contextvars, hashlib, json, logging, sys, tempfile, types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -47,6 +47,7 @@ def brain(m, w, daten=None, params=None):
         if daten["doc_id"] not in PAPIER: raise fehler404()
         E[daten["doc_id"]] = PAPIER.pop(daten["doc_id"]); return {"ok": True}
     if w == "/kontext/eintraege": return {"eintraege": [{"id": e["doc_id"], "titel": e["title"], "kategorien": list(e["categories"])} for e in E.values()]}
+    if w == "/kontext/ereignisse": return {"ereignisse": []}
     raise AssertionError(w)
 
 
@@ -67,7 +68,11 @@ def kategorien(d, k):
 
 tmp = Path(tempfile.mkdtemp()); ST = {"finding_keys": {}}; REPS = {}
 PHONE = {"tagebuch", "entropie", "mental"}
+@contextlib.contextmanager
+def herkunft(**k): yield
 L = types.SimpleNamespace(
+    HERKUNFT=contextvars.ContextVar("h", default={}), herkunft=herkunft, kopf=lambda: {}, wann=lambda iso: (iso or "")[8:10] + "." + (iso or "")[5:7] + "." + (iso or "")[:4],
+    inhalt_am=lambda e: e.get("inhalt_am") or e.get("updated_at") or e.get("created_at") or "",
     DATA_DIR=tmp, TZ=timezone(timedelta(hours=1)), USER_ID="frank", httpx=httpx,
     _read_json=lambda p, d: json.loads(p.read_text("utf-8")) if p.exists() else d, _write_json=lambda p, d: p.write_text(json.dumps(d, ensure_ascii=False), "utf-8"),
     load_config=lambda: {"model": "gpt-x", "gespraech_model": "gpt-x"}, _extract_json=lambda s: s, llm=lambda *a, **k: json.dumps(KORB.pop(0)),

@@ -24,6 +24,9 @@ import time
 import traceback
 from typing import Any
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import httpx
 from mcp.server.fastmcp import FastMCP
 
@@ -32,6 +35,7 @@ VERSION = "1.4.1 (10.07.2026, 20:55 Uhr)"  # 1.4.1 HALF-OPEN-KEEP-ALIVE-FIX (Fra
 VERSION = "1.4.2 (13.07.2026, 13:24 Uhr)"  # 1.4.2: remember blockiert die entfernte Kategorie bugfixes samt Unterpfaden deterministisch. Alt: 1.4.1.
 VERSION = "1.4.3 (14.07.2026, 13:08 Uhr)"  # 1.4.3 TRACEBACK-FIX: _log() versenkte exc_info im **ctx (ging nie an log.log) -> der 'trace'-Zweig im JsonFormatter blieb tot, Fehler-Logs (remember/recall/... except mit exc_info=True) hatten NIE einen Stacktrace. Jetzt exc_info=ctx.pop('exc_info', None) und an log.log durchgereicht. Alt: 1.4.2.
 VERSION = "1.5.0 (22.12.2026, 17:52 Uhr)"  # 1.5.0: Neues Werkzeug edit_memory(title, old_text, new_text): ändert genau eine Textstelle eines bestehenden Eintrags (über den Librarian, mit Verlauf und Nachlesen). Alt: 1.4.3.
+VERSION = "1.6.0 (24.12.2026, 11:01 Uhr)"  # 1.6.0: Zeitstrahl. Alle Treffer nennen Erstellung, Stand und Entwicklung, NEU memory_timeline, forget löscht in den Papierkorb. Alt: 1.5.0.
 
 # ---------------------------------------------------------------------------
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
@@ -91,7 +95,8 @@ def probe(condition: bool, msg: str, **ctx: Any) -> bool:
 
 probe(bool(SB_API_KEY) and len(SB_API_KEY) >= 32, "SB_API_KEY fehlt/zu kurz")
 
-HEADERS = {"Authorization": f"Bearer {SB_API_KEY}", "Content-Type": "application/json"}
+# X-Quelle: So steht jede Änderung von hier im Zeitstrahl der brain-api und in Jarvis unter „Zuletzt geändert“.
+HEADERS = {"Authorization": f"Bearer {SB_API_KEY}", "Content-Type": "application/json", "X-Quelle": "Claude%20Code"}
 
 # Ein modul-globaler httpx.Client (Performance 2026-07-02, BP fastapi §3 Client-Reuse):
 # Connection-Pool + Keep-Alive statt neuem TCP-Handshake pro Tool-Aufruf. transport retries=1
@@ -145,6 +150,19 @@ def _delete(path: str, params: dict | None = None) -> dict:
     return r.json()
 
 
+def _wann(iso: "str | None") -> str:
+    """Zeitpunkte so, wie Frank sie liest: Berliner Zeit."""
+    try:
+        return datetime.fromisoformat((iso or "").replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y, %H:%M Uhr")
+    except ValueError:
+        return "unbekannt"
+
+
+def _zeiten(it: dict) -> str:
+    """Seit wann es den Eintrag gibt, wie alt sein Inhalt ist und wie er sich entwickelt hat."""
+    return f"Angelegt {_wann(it.get('created_at'))}, Inhalt vom {_wann(it.get('inhalt_am') or it.get('created_at'))}." + (f" Verlauf: {it['verlauf']}." if it.get("verlauf") and it.get("inhalt_am") != it.get("created_at") else "")
+
+
 # ---------------------------------------------------------------------------
 # MCP-Werkzeuge (was Claude Code / OpenCode aufrufen koennen)
 # Wenige klare Workflow-Tools, snake_case (Best Practice B6/C1). Speicher ist 1:1 — kein Extrahieren.
@@ -158,12 +176,14 @@ def _is_bugfix_category(category: str) -> bool:
 def remember(text: str, title: str = "", category: str = "") -> str:
     """Speichere einen Text WORTWOERTLICH 1:1 im zweiten Gehirn. Der Text wird unveraendert abgelegt,
     keine KI bearbeitet ihn. Optional ein Titel (gleicher Titel ERSETZT den alten Eintrag — so
-    aktualisierst du z.B. 'Direktive 1') und eine Kategorie (z.B. 'mentals', 'direktiven')."""
+    aktualisierst du z.B. 'Direktive 1') und eine Kategorie (z.B. 'mentals', 'direktiven'). Datum und Uhrzeit setzt der Server
+    selbst; beim Ersetzen bleiben Erstellungszeit und jede fruehere Fassung im Zeitstrahl (memory_timeline). Deshalb kein Datum
+    des Speicherns in den Text schreiben."""
     if _is_bugfix_category(category):
         _log(logging.WARNING, "remember blockiert", category=category, reason="bugfixes-Kategorie entfernt")
         return ("Speichern abgelehnt: Bugfixes werden ausschließlich lokal in bug-cases.jsonl, bugs/ "
                 "und best-practices/ dokumentiert; die Second-Brain-Kategorie bugfixes ist gesperrt.")
-    payload = {"text": text, "user_id": USER_ID}
+    payload = {"text": text, "user_id": USER_ID, "source": "mcp"}
     if title.strip():
         payload["title"] = title.strip()
     if category.strip():
@@ -181,7 +201,7 @@ def remember(text: str, title: str = "", category: str = "") -> str:
     if data.get("category"):
         bits.append(f"Kategorie '{data['category']}'")
     bits.append(f"{data.get('chars', '?')} Zeichen")
-    suffix = " (alte Version ersetzt)" if data.get("replaced") else ""
+    suffix = " (stand genau so schon da, nichts geändert)" if data.get("unveraendert") else f" (bestehender Eintrag aktualisiert, angelegt {_wann(data.get('angelegt'))})" if data.get("replaced") else ""
     return f"Gespeichert 1:1: {', '.join(bits)}{suffix}."
 
 
@@ -211,9 +231,10 @@ def edit_memory(title: str, old_text: str, new_text: str = "") -> str:
 def recall(query: str, limit: int = 5, category: str = "", date: str = "",
            date_from: str = "", date_to: str = "") -> str:
     """Finde per Themensuche relevante Eintraege im zweiten Gehirn. Zeigt die passendsten Treffer
-    mit Titel, Relevanz und dem Treffer-Abschnitt. Das GANZE Dokument holst du mit get_by_title.
-    Optional erst eingrenzen, dann suchen: category (nur diese Kategorie), date (nur dieser Tag,
-    YYYY-MM-DD) ODER date_from/date_to (Zeitraum, YYYY-MM-DD)."""
+    mit Titel, Relevanz, Zeitangaben (angelegt, Stand des Inhalts, letzte Aenderungen) und dem Treffer-Abschnitt.
+    Das GANZE Dokument holst du mit get_by_title. Optional erst eingrenzen, dann suchen: category (nur diese
+    Kategorie), date (nur dieser Tag, YYYY-MM-DD) ODER date_from/date_to (Zeitraum, YYYY-MM-DD). Ein Zeitraum
+    trifft, was darin angelegt oder zuletzt inhaltlich geaendert wurde."""
     limit = max(1, min(limit, 50))
     payload: dict[str, Any] = {"query": query, "user_id": USER_ID, "limit": limit}
     if category.strip():
@@ -240,8 +261,8 @@ def recall(query: str, limit: int = 5, category: str = "", date: str = "",
         rel = f"  (Relevanz {score:.2f})" if isinstance(score, (int, float)) else ""
         cat = f" [{it['category']}]" if it.get("category") else ""
         snippet = (it.get("match") or it.get("text") or "").strip()
-        lines.append(f"{i}. {title}{cat}{rel}\n   {snippet}")
-    return "\n".join(lines) + "\n\n(Das ganze Dokument: get_by_title mit dem Titel.)"
+        lines.append(f"{i}. {title}{cat}{rel}\n   {_zeiten(it)}\n   {snippet}")
+    return "\n".join(lines) + "\n\n(Das ganze Dokument: get_by_title mit dem Titel. Widerspricht sich etwas, gilt der neuere Inhalt; die ganze Entwicklung: memory_timeline.)"
 
 
 @mcp.tool()
@@ -264,7 +285,7 @@ def get_by_title(title: str) -> str:
     text = data.get("text", "")
     _log(logging.INFO, "get_by_title ok", title=shown, found=True, chars=len(text),
          ms=int((time.monotonic() - t0) * 1000))
-    return f"{shown}{cat}:\n\n{text}"
+    return f"{shown}{cat}\n({_zeiten(data)})\n\n{text}"
 
 
 @mcp.tool()
@@ -281,7 +302,7 @@ def get_by_category(category: str) -> str:
     blocks = []
     for it in items:
         title = it.get("title") or "(ohne Titel)"
-        blocks.append(f"### {title}\n{it.get('text', '')}")
+        blocks.append(f"### {title}\n({_zeiten(it)})\n{it.get('text', '')}")
     return f"{len(items)} Eintrag(e) in '{category}':\n\n" + "\n\n".join(blocks)
 
 
@@ -338,13 +359,13 @@ def get_category_item(category: str, index: int = 1) -> str:
     else:
         nxt = f"\n\n✓ LETZTER Eintrag ({total} von {total}) — Kategorie '{category}' vollstaendig eingelesen."
     _log(logging.INFO, "get_category_item ok", category=category, index=idx, total=total)
-    return f"Eintrag {idx} von {total} — '{title}' [{category}]:\n\n{text}{nxt}"
+    return f"Eintrag {idx} von {total} — '{title}' [{category}] ({_zeiten(data)}):\n\n{text}{nxt}"
 
 
 @mcp.tool()
 def get_by_date(date: str) -> str:
-    """Liste alle Eintraege, die an einem bestimmten Tag gespeichert wurden. Datum als JJJJ-MM-TT
-    (z.B. 2026-06-23). Zeigt Titel + Kategorie der an dem Tag abgelegten Eintraege."""
+    """Liste alle Eintraege, die an einem bestimmten Tag angelegt oder zuletzt inhaltlich geaendert wurden. Datum als JJJJ-MM-TT
+    (z.B. 2026-06-23). Was an dem Tag sonst geschah (auch Loeschungen und Zwischenstaende): memory_timeline mit date_from/date_to."""
     try:
         data = _get("/by-date", {"date": date, "user_id": USER_ID})
     except Exception as e:  # noqa: BLE001
@@ -352,13 +373,36 @@ def get_by_date(date: str) -> str:
         return f"Fehler beim Abrufen: {type(e).__name__}: {e}"
     items = data.get("items", [])
     if not items:
-        return f"Keine Eintraege am {date} gespeichert."
+        return f"Keine Eintraege am {date} angelegt oder geaendert."
     lines = []
     for i, it in enumerate(items, 1):
         title = it.get("title") or "(ohne Titel)"
         cat = f" [{it['category']}]" if it.get("category") else ""
-        lines.append(f"{i}. {title}{cat}")
-    return f"{len(items)} Eintrag(e) am {date} gespeichert:\n" + "\n".join(lines)
+        lines.append(f"{i}. {title}{cat} — {'neu angelegt ' + _wann(it.get('created_at')) if it.get('neu') else 'geändert ' + _wann(it.get('inhalt_am'))}")
+    return f"{len(items)} Eintrag(e) am {date}:\n" + "\n".join(lines)
+
+
+@mcp.tool()
+def memory_timeline(title: str = "", date_from: str = "", date_to: str = "") -> str:
+    """Zeitstrahl des Gedaechtnisses. Mit title: die ganze Entwicklung EINES Eintrags (wann angelegt, was wann dazukam, geaendert oder
+    ersetzt wurde, durch welche App) und was heute gilt, auch fuer geloeschte. Ohne title: alles, was im Zeitraum date_from bis date_to
+    (JJJJ-MM-TT) geschah; ohne Zeitraum das Neueste. Nur lesend."""
+    try:
+        if title.strip():
+            d = _post("/kontext/zeitstrahl", {"titel": title.strip()})
+            zeilen = [f"- {e['wann']}: {e['wort']}" + (f" ({e['quelle']})" if e.get("quelle") else "") + (f", vorher: „{e['weg']}“" if e.get("weg") else "")
+                      + (f", {'jetzt' if e.get('weg') else 'dazu'}: „{e['dazu']}“" if e.get("dazu") else "") + (f", hieß vorher „{e['titel_vorher']}“" if e["art"] == "umbenannt" else "")
+                      + (f" [{e['hinweis']}]" if e.get("hinweis") else "") for e in d["ereignisse"]]
+            frueher = "".join(f"\nFrüher gab es unter diesem Titel einen anderen Eintrag: angelegt {_wann(f['angelegt'])}, gelöscht {_wann(f['geloescht'])}." for f in d.get("fruehere") or [])
+            heute = "Der Eintrag ist gelöscht." if d["geloescht"] else f"Heute gilt (Stand {_wann(d['geaendert'])}):\n{d['text']}"
+            return f"Zeitstrahl „{d['titel']}“:\n" + "\n".join(zeilen) + frueher + "\n\n" + heute
+        d = _post("/kontext/ereignisse", {"von": date_from.strip(), "bis": date_to.strip(), "anzahl": 80})
+    except httpx.HTTPStatusError as e:
+        return str((e.response.json() if "json" in e.response.headers.get("content-type", "") else {}).get("detail") or f"HTTP {e.response.status_code}")
+    except Exception as e:  # noqa: BLE001
+        _log(logging.ERROR, "memory_timeline fehlgeschlagen", exc_info=True)
+        return f"Fehler beim Abrufen: {type(e).__name__}: {e}"
+    return "\n".join(f"- {e['wann']}: „{e['titel']}“ {e['wort']} ({e['quelle']})" + (f": {(e['dazu'] or e['weg'])[:200]}" if e["dazu"] or e["weg"] else "") for e in d["ereignisse"]) or "In diesem Zeitraum hat sich nichts geändert."
 
 
 @mcp.tool()
@@ -386,21 +430,22 @@ def list_memories(limit: int = 200) -> str:
     for i, it in enumerate(items, 1):
         title = it.get("title") or "(ohne Titel)"
         cat = f" [{it['category']}]" if it.get("category") else ""
-        lines.append(f"{i}. {title}{cat} — {it.get('chars', '?')} Zeichen")
+        lines.append(f"{i}. {title}{cat} — {it.get('chars', '?')} Zeichen, Inhalt vom {_wann(it.get('inhalt_am') or it.get('created_at'))}")
     head = f"{total} Eintrag(e)" + (f" (zeige {len(items)})" if total > len(items) else "") + ":"
     return warn + head + "\n" + "\n".join(lines)
 
 
 @mcp.tool()
 def forget(title: str) -> str:
-    """Loesche den Eintrag mit diesem Titel KOMPLETT aus dem zweiten Gehirn."""
+    """Loesche den Eintrag mit diesem Titel aus dem zweiten Gehirn, nur nach ausdruecklichem Ja des Nutzers. Er liegt danach im Papierkorb
+    und laesst sich in Jarvis unter „Zuletzt geändert“ zurueckholen."""
     try:
         data = _delete("/by-title", {"title": title, "user_id": USER_ID})
     except Exception as e:  # noqa: BLE001
         _log(logging.ERROR, "forget fehlgeschlagen", exc_info=True)
         return f"Fehler beim Loeschen: {type(e).__name__}: {e}"
     if data.get("deleted"):
-        return f"Geloescht: '{title}'."
+        return f"Geloescht: '{data.get('title') or title}' (liegt im Papierkorb, in Jarvis wiederherstellbar)."
     return f"Kein Eintrag mit Titel '{title}' (nichts geloescht)."
 
 

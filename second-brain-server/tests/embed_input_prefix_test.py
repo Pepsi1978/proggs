@@ -16,6 +16,9 @@ import os
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "brain-api"))     # app.py lädt zeitstrahl.py von dort
+os.environ.setdefault("SB_ZEITSTRAHL", ":memory:")
+
 # Stdout/Streams auf UTF-8 (Windows-Konsole ist sonst cp1252 -> Crash bei '·'/Umlauten in Fehlermeldungen;
 # python-windows Kurzcheck #7). Auf Linux/Container ohnehin no-op.
 for _stream in (sys.stdout, sys.stderr):

@@ -1,0 +1,266 @@
+"""Zeitgedächtnis Ende zu Ende: die echte brain-api (Qdrant im Arbeitsspeicher) und darüber der echte Librarian, wie Jarvis, Claude und das Dashboard sie rufen.
+
+Aufruf: uv run -q --with fastapi --with pydantic --with httpx --with qdrant-client --with google-genai --with tzdata python tests/zeitstrahl_test.py
+Kein Netz, kein Modell, keine echten Einträge.
+"""
+import hashlib, json, os, re, sys, tempfile, time, types, warnings
+from pathlib import Path
+
+warnings.filterwarnings("ignore")
+WURZEL = Path(__file__).resolve().parents[1]
+ORDNER = tempfile.mkdtemp()
+os.environ.update(SB_API_KEY="k" * 40, SB_JARVIS_KEY="j" * 40, GEMINI_API_KEY="x", QDRANT_API_KEY="x", SB_DATA_DIR=ORDNER + "/brain", SB_LOG_PATH=ORDNER + "/b.jsonl", SB_LOG_LEVEL="CRITICAL",
+                  SB_EMBED_DIMS="768", QDRANT_URL="http://127.0.0.1:9", LIB_DATA_DIR=ORDNER + "/lib", LIB_LOG_PATH=ORDNER + "/l.jsonl", LIB_LOG_LEVEL="CRITICAL",
+                  BRAIN_URL="http://brain-api:8000", AGENT_URL="http://agent:8002")
+os.makedirs(ORDNER + "/lib", exist_ok=True)
+from fastapi.testclient import TestClient
+from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, VectorParams
+
+sys.path.insert(0, str(WURZEL / "brain-api"))
+import app as B                                                  # noqa: E402
+
+B.qc, B.gclient, B.init_error = QdrantClient(":memory:"), object(), None
+for c in (B.COLLECTION, B.ENTITY_COLLECTION):
+    B.qc.create_collection(c, vectors_config=VectorParams(size=768, distance=Distance.COSINE))
+
+
+def vektor(text):
+    v = [0.001] * 768
+    for w in re.findall(r"\w+", text.casefold()):
+        v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 768] += 1.0
+    return v
+
+
+B.embed_many = lambda texte, art: [vektor(t) for t in texte]
+B.embed = lambda t, art: vektor(t)
+B._frage_vektor_schnell = vektor
+UHR = [0]                                                        # Sekunden, um die die Uhr des Servers vorgeht
+echt = B.datetime
+
+
+class Uhr(echt):
+    @classmethod
+    def now(cls, tz=None):
+        return echt.fromtimestamp(time.time() + UHR[0], tz)
+
+
+B.datetime = Uhr
+import zeitstrahl as Z                                           # noqa: E402
+Z.datetime = Uhr
+BRAIN = TestClient(B.app, raise_server_exceptions=False)
+sys.modules.pop("app")
+sys.path.insert(0, str(WURZEL / "librarian"))
+import app as L                                                  # noqa: E402
+G = L.gedaechtnis
+G.datetime = Uhr
+L.datetime = Uhr
+
+
+class Weiche:
+    """Statt des Netzes: brain-api im selben Prozess, vom Agenten nur die Kategorienliste."""
+    def request(self, m, url, **k):
+        k.pop("timeout", None)
+        if url.startswith("http://brain-api:8000"):
+            r = BRAIN.request(m, url[len("http://brain-api:8000"):], **k)
+            return L.httpx.Response(r.status_code, content=r.content, headers={"content-type": "application/json"}, request=L.httpx.Request(m, url))
+        return L.httpx.Response(200, json={"categories": []}, request=L.httpx.Request(m, url))
+    def __getattr__(self, m):
+        return lambda url, **k: self.request(m.upper(), url, **k)
+
+
+L._HTTP = Weiche()
+URTEIL = []
+G._frag = lambda system, user, **k: URTEIL.pop(0)
+JARVIS = TestClient(L.app, raise_server_exceptions=False)
+V, J = {"Authorization": "Bearer " + "k" * 40}, {"Authorization": "Bearer " + "j" * 40}
+
+
+def b(m, weg, erwartet=200, quelle="", **k):
+    r = BRAIN.request(m, weg, headers={**V, **({"X-Quelle": quelle} if quelle else {})}, **k)
+    assert r.status_code == erwartet, (weg, r.status_code, r.text[:300])
+    return r.json()
+
+
+def j(weg, daten=None, erwartet=200, quelle="Jarvis%20Handy"):
+    ziel, m = (BRAIN if weg.startswith("/kontext") else JARVIS), ("GET" if daten is None else "POST")
+    r = ziel.request(m, weg, headers={**J, "X-Quelle": quelle}, **({} if daten is None else {"json": daten}))
+    assert r.status_code == erwartet, (weg, r.status_code, r.text[:300])
+    return r.json()
+
+
+def strahl(titel): return j("/kontext/zeitstrahl", {"titel": titel, "voll": True})
+def arten(titel): return [e["art"] for e in strahl(titel)["ereignisse"]]
+def liste(): return [e["titel"] for e in j("/kontext/bestand", {})["eintraege"]]
+def weiter(s=60): UHR[0] += s
+
+
+OK = 0
+
+
+def pruef(bedingung, was):
+    global OK
+    assert bedingung, was
+    OK += 1
+
+
+# 1 Anlegen: echter Zeitpunkt, Herkunft
+URTEIL[:] = []
+r = j("/jarvis/merken", {"text": "Frank fährt einen roten Toyota RAV4.", "titel": "Auto", "kategorien": ["Auto"]})
+pruef(r["art"] == "neu", "neu")
+s = strahl("Auto")
+pruef([e["art"] for e in s["ereignisse"]] == ["angelegt"] and s["ereignisse"][0]["quelle"] == "Jarvis Handy", s)
+angelegt = s["angelegt"]
+weiter()
+j("/jarvis/merken", {"text": "Frank hat zwei Katzen namens Lilli und Momo in Neuenhagen.", "titel": "Katzen", "kategorien": ["Katzen", "Persönlich"]})
+pruef(liste() == ["Katzen", "Auto"], liste())
+
+# 2 Nachtrag über eine andere App, die den GANZEN Eintrag neu schreibt (Claude Code: remember)
+weiter()
+r = b("POST", "/store", json={"text": "Frank fährt einen roten Toyota RAV4. Er hat ihn im Mai 2026 gekauft.", "title": "Auto", "category": "Auto", "source": "mcp"}, quelle="Claude%20Code")
+pruef(r["replaced"] and r["art"] == "ergaenzt" and r["angelegt"] == angelegt, r)
+s = strahl("Auto")
+pruef([e["art"] for e in s["ereignisse"]] == ["angelegt", "ergaenzt"] and s["ereignisse"][1]["quelle"] == "Claude Code" and s["ereignisse"][1]["dazu"] == "Er hat ihn im Mai 2026 gekauft.", s)
+pruef(s["angelegt"] == angelegt and s["geaendert"] > angelegt and liste()[0] == "Auto", "Nachtrag macht aktuell, Erstellung bleibt")
+
+# 3 Bearbeiten von Hand, vollständig ersetzen
+weiter()
+e = j("/jarvis/eintrag", {"titel": "Auto"})
+pruef("ergänzt" in e["verlauf"], e["verlauf"])
+n = j("/jarvis/bearbeiten", {"id": e["id"], "stand": e["geaendert"], "titel": "Auto", "text": "Frank fährt einen blauen Toyota RAV4. Er hat ihn im Mai 2026 gekauft."}, quelle="Jarvis%20Mac")
+weiter()
+b("PUT", "/entry", json={"doc_id": n["id"], "text": "Das Auto ist verkauft, er nutzt jetzt nur noch Fahrrad und Bahn."}, quelle="Cortex-App")
+s = strahl("Auto")
+pruef([x["art"] for x in s["ereignisse"]] == ["angelegt", "ergaenzt", "geaendert", "ersetzt"], [x["art"] for x in s["ereignisse"]])
+pruef("roten" in s["ereignisse"][2]["weg"] and "blauen" in s["ereignisse"][2]["dazu"] and s["ereignisse"][3]["text_vorher"].startswith("Frank fährt einen blauen"), "Unterschied")
+pruef(s["angelegt"] == angelegt and s["text"].startswith("Das Auto ist verkauft"), "was heute gilt")
+
+# 4 Technisches verfälscht die Aktualität nicht: Kategorien, Umbenennen einer Kategorie, Abruf, gleicher Text noch einmal, Suche
+vor = strahl("Katzen")["geaendert"]
+weiter()
+j("/jarvis/einordnen", {"titel": "Katzen", "hinzu": ["Manu"]})
+b("POST", "/rename-category", json={"old": "Manu", "new": "Familie Manu"})
+b("POST", "/entries/touch", json={"doc_ids": [strahl("Katzen")["id"]]})
+b("POST", "/search", json={"query": "Katzen"}); j("/kontext", {"frage": "Wie heißen die Katzen?"})
+r = b("POST", "/store", json={"text": "Frank hat zwei Katzen namens Lilli und Momo in Neuenhagen.", "title": "Katzen", "category": "Katzen"})
+pruef(r.get("unveraendert") is True, r)
+pruef(strahl("Katzen")["geaendert"] == vor and liste() == ["Auto", "Katzen"], "Kategorien zählen nicht als Aktualität")
+pruef(arten("Katzen") == ["angelegt", "kategorien", "kategorien"], arten("Katzen"))
+pruef(BRAIN.get("/by-title", params={"title": "Katzen"}, headers=V).json()["categories"] == ["Katzen", "Persönlich", "Familie Manu"], "Kategorien bleiben")
+
+# 5 Gezielt ändern, Wiederholung, Umbenennen, belegter Titel
+weiter()
+j("/jarvis/aendern", {"titel": "Katzen", "alt": "Lilli", "neu": "Lilly"})
+pruef(j("/jarvis/aendern", {"titel": "Katzen", "alt": "Lilli", "neu": "Lilly"})["schon"], "Wiederholung")
+j("/jarvis/einordnen", {"titel": "Katzen", "neuer_titel": "Manus Katzen"})
+s = strahl("Manus Katzen")
+pruef([x["art"] for x in s["ereignisse"]] == ["angelegt", "kategorien", "kategorien", "geaendert", "umbenannt"], [x["art"] for x in s["ereignisse"]])
+b("PUT", "/entry", 409, json={"doc_id": s["id"], "text": "x y z", "title": "Auto"})
+pruef("verkauft" in strahl("Auto")["text"] and strahl("Manus Katzen")["text"].startswith("Frank hat zwei"), "Umbenennen überschreibt keinen fremden Eintrag")
+
+# 6 Ausdrücklich merken mit Abgleich durch das Modell: ersetzt und ergänzt denselben Eintrag
+weiter()
+URTEIL[:] = [{"urteil": "ergaenzen", "eintrag": "A", "titel": "Manus Katzen", "text": "Frank hat zwei Katzen namens Lilly und Momo in Neuenhagen. Lilly ist 2020 geboren."}]
+r = j("/jarvis/merken", {"text": "Frank hat zwei Katzen namens Lilly und Momo in Neuenhagen, Lilly ist 2020 geboren.", "titel": "Manus Katzen", "kategorien": ["Katzen"]}, quelle="ChatGPT")
+pruef(r["art"] == "ergaenzt" and strahl("Manus Katzen")["ereignisse"][-1]["quelle"] == "ChatGPT", r)
+
+# 7 Suche und automatischer Kontext liefern die Zeit mit
+t = j("/kontext", {"frage": "Frank Katzen Lilly Momo Neuenhagen", "strenge": "grosszuegig"})["treffer"][0]
+pruef("Uhr" in t["stand"] and "Uhr" in t["angelegt"] and "2020 geboren" in t["verlauf"] and "angelegt" in t["verlauf"], t)
+t = b("POST", "/search", json={"query": "Lilly Momo", "limit": 1})["items"][0]
+pruef(t["verlauf"] and t["inhalt_am"] > t["created_at"], t)
+tag = echt.fromtimestamp(time.time() + UHR[0], B._LOCAL_TZ).strftime("%Y-%m-%d")
+pruef(len(b("GET", "/by-date", params={"date": tag})["items"]) >= 1 and j("/kontext/ereignisse", {"von": tag})["ereignisse"], "nach Tag")
+pruef(b("POST", "/search", json={"query": "Lilly", "date_from": tag})["count"] >= 1, "Suche im Zeitraum")
+
+# 8 Löschen ist keine Ersetzung: Papierkorb auf jedem Weg, Neuanlage unter demselben Titel beginnt neu
+weiter()
+b("DELETE", "/by-title", params={"title": "Auto"}, quelle="Claude%20Code")
+pruef(any(x["title"] == "Auto" and x["created_at"] == angelegt for x in b("GET", "/trash")["items"]), "auch Claude löscht in den Papierkorb")
+pruef(strahl("Auto")["geloescht"] and arten("Auto")[-1] == "geloescht", "Gelöschtes bleibt nachlesbar")
+weiter()
+URTEIL[:] = []
+j("/jarvis/merken", {"text": "Frank möchte 2028 ein Elektroauto kaufen, am liebsten gebraucht.", "titel": "Auto", "neu_erzwingen": True})
+s = strahl("Auto")
+pruef([x["art"] for x in s["ereignisse"]] == ["angelegt"] and s["angelegt"] > angelegt and s["fruehere"][0]["angelegt"] == angelegt, s)
+
+# 9 Wiederherstellen neben einer Neuanlage: beide bleiben erhalten, die alte Zeit gilt wieder
+weiter()
+altid = s["id"]
+b("POST", "/trash/restore", json={"doc_id": altid})
+s = strahl("Auto")
+pruef(s["angelegt"] == angelegt and arten("Auto") == ["angelegt", "ergaenzt", "geaendert", "ersetzt", "geloescht", "wiederhergestellt"], arten("Auto"))
+pruef(any("Elektroauto" in x["text"] for x in b("GET", "/trash")["items"]), "Verdrängtes liegt im Papierkorb")
+pruef(liste()[0] == "Manus Katzen", "Wiederhergestelltes ist so alt wie vorher")
+
+# 10 Verlauf über alle Apps, Zurücknehmen auch fremder Änderungen
+v = j("/jarvis/verlauf")["verlauf"]
+pruef(v == sorted(v, key=lambda x: G._als_zeit(x["zeit"]), reverse=True) and any(x["quelle"] == "Cortex-App" for x in v) and any(x["quelle"] == "Claude Code" for x in v), "alle Apps")
+pruef(len({(x["zeit"][:16], x["titel"], x["art"]) for x in v}) == len(v), "nichts doppelt")
+fremd = next(x for x in v if x["quelle"] == "Cortex-App")
+pruef(fremd["id"].startswith("z"), fremd)
+j("/jarvis/zurueck", {"id": fremd["id"]})
+pruef("blauen" in strahl("Auto")["text"] and next(x for x in j("/jarvis/verlauf")["verlauf"] if x["id"] == fremd["id"])["zurueck"], "fremde Änderung zurück")
+pruef(j("/jarvis/zurueck", {"id": fremd["id"]})["ergebnis"].startswith("Das ist schon"), "kein zweites Mal")
+j("/jarvis/zurueck", {"id": next(x for x in v if x["quelle"] == "Claude Code" and x["art"] == "ergaenzt")["id"]}, 409)
+
+# 11 Löschen nach Kennung aus der Liste, eine Verlaufszeile, ganz zurück
+weiter()
+k = strahl("Manus Katzen")["id"]
+r = j("/jarvis/loeschen", {"ids": [k], "nur_pruefen": True}); pruef(r["eintraege"] == ["Manus Katzen"], r)
+r = j("/jarvis/loeschen", {"ids": [k]}); pruef(r["geloescht"] == ["Manus Katzen"] and "Manus Katzen" not in liste(), r)
+j("/jarvis/zurueck", {"id": r["verlauf"]})
+s = strahl("Manus Katzen")
+pruef(s["ereignisse"][-1]["art"] == "wiederhergestellt" and "2020 geboren" in s["text"] and s["ereignisse"][0]["art"] == "angelegt" and "Manus Katzen" in liste(), arten("Manus Katzen"))
+
+# 12 Entropie Reductor ändert durch Löschen und Neuanlegen: ein Eintrag, eine Geschichte, kein Müll im Papierkorb
+b("POST", "/store", json={"text": "Ein Baumhaus bauen.", "title": "Baumhaus · EntropieReductor:ideas · 42", "category": "Ideen", "source": "entropyreductor"})
+erst = strahl("Baumhaus · EntropieReductor:ideas · 42")["angelegt"]
+weiter(5)
+b("DELETE", "/by-title", params={"title": "Baumhaus · EntropieReductor:ideas · 42"})
+b("POST", "/store", json={"text": "Ein Baumhaus bauen. Mit Rutsche.", "title": "Großes Baumhaus · EntropieReductor:ideas · 42", "category": "Ideen", "source": "entropyreductor"})
+s = strahl("Großes Baumhaus · EntropieReductor:ideas · 42")
+pruef([x["art"] for x in s["ereignisse"]] == ["angelegt", "ergaenzt"] and s["angelegt"] == erst and not any("Baumhaus" in x["title"] for x in b("GET", "/trash")["items"]), s)
+
+# 13 Papierkorb leeren nimmt die Texte auch aus dem Zeitstrahl, Lebendes bleibt unberührt
+b("DELETE", "/trash/all")
+pruef(not B.ZS._db.execute("SELECT 1 FROM ereignis WHERE text LIKE '%Elektroauto%'").fetchone() and strahl("Auto")["ereignisse"][0]["text"], "endgültig weg")
+
+# 14 Abbruch mitten in der Änderung: Der Rücklauf hinterlässt keine Spur, ein offenes Ereignis klärt der nächste Start
+vorher = arten("Auto"); echt_upsert, n = B._upsert_batched, [0]
+
+
+def kaputt(p, wait=True):
+    n[0] += 1
+    if n[0] == 1: raise RuntimeError("Qdrant weg")
+    return echt_upsert(p, wait)
+
+
+B._upsert_batched = kaputt
+b("PUT", "/entry", 503, json={"doc_id": altid, "text": "Kommt nie an, weil Qdrant ausfällt."})
+B._upsert_batched = echt_upsert
+pruef(arten("Auto") == vorher and not B.ZS.offene(), arten("Auto"))
+pl = B._scroll(B.Filter(must=[B.FieldCondition(key="doc_id", match=B.MatchValue(value=altid))]), limit=1)[0].payload
+B.ZS.beginne(B._stand_von(pl), {**B._stand_von(pl), "text": "nie geschrieben"}); B._qdrant_bereit = lambda: True
+B._zeitstrahl_nachholen(); pruef(not B.ZS.offene() and arten("Auto") == vorher, "offenes Ereignis geklärt")
+
+# 15 Zwischenspeicher: gleiche Marke antwortet leer, jede Änderung macht sie ungültig
+m = j("/kontext/bestand", {})["marke"]
+pruef(j("/kontext/bestand", {"marke": m})["gleich"], "gleich")
+j("/jarvis/einordnen", {"titel": "Auto", "hinzu": ["Fahrzeuge"]})
+r = j("/kontext/bestand", {"marke": m}); pruef(not r["gleich"] and len({e["id"] for e in r["eintraege"]}) == len(r["eintraege"]), "neu und ohne Doppelte")
+pruef(next(e for e in r["eintraege"] if e["titel"] == "Auto")["kategorien"][-1] == "Fahrzeuge" and j("/kontext/stand")["eintraege"] == len(r["eintraege"]), "Zahl stimmt")
+
+# 16 Viele wechselnde Änderungen aus verschiedenen Apps: nichts geht verloren, die Reihenfolge stimmt
+text = "Protokoll."
+b("POST", "/store", json={"text": text, "title": "Dauerlauf", "category": "Tests"})
+for i in range(12):
+    weiter(); text += f" Nachtrag Nummer {i} von heute."
+    if i % 3 == 0: b("POST", "/store", json={"text": text, "title": "Dauerlauf", "category": "Tests"}, quelle="Claude%20Code")
+    elif i % 3 == 1: e = j("/jarvis/eintrag", {"titel": "Dauerlauf"}); j("/jarvis/bearbeiten", {"id": e["id"], "stand": e["geaendert"], "titel": "Dauerlauf", "text": text})
+    else: b("PUT", "/entry", json={"doc_id": strahl("Dauerlauf")["id"], "text": text}, quelle="Cortex-App")
+s = strahl("Dauerlauf")
+pruef([x["art"] for x in s["ereignisse"]] == ["angelegt"] + ["ergaenzt"] * 12 and all(f"Nummer {i} " in s["ereignisse"][i + 1]["dazu"] for i in range(12)), arten("Dauerlauf"))
+pruef([x["zeit"] for x in s["ereignisse"]] == sorted(x["zeit"] for x in s["ereignisse"]) and all(s["ereignisse"][i]["text"] == s["ereignisse"][i + 1]["text_vorher"] for i in range(12)), "lückenlos")
+print(f"zeitstrahl_test: {OK} Prüfungen bestanden", flush=True)
+os._exit(0)

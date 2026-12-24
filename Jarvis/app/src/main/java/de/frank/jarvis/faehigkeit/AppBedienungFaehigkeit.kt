@@ -62,6 +62,24 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             taetigkeit = "öffnet eine Ansicht in Jarvis",
         ) { a -> ansicht(a) },
         Werkzeug(
+            name = "langzeitgedaechtnis_ansicht",
+            titel = "Gedächtnis-Spektrum bedienen",
+            beschreibung = "Jarvis: bedient auf dem Handy die Ansicht Tools → Langzeitgedächtnis → Einträge (Gedächtnis-Spektrum) und öffnet sie dabei. Nur das Genannte ändert sich, mehreres auf einmal geht. " +
+                "Beispiele: „Zeig mir alles unter 3D-Druck“ → kategorie. „Sortier das Gedächtnis nach Menge“ → sortierung. „Such im Gedächtnis nach Schweden“ → suche. „Öffne den Eintrag über Manus Katzen“ → eintrag. " +
+                "„Zeig wieder alle Einträge“ → zuruecksetzen. „Mach die Kategorien größer“ → zoom 135. „Zeig mir die offenen Fragen“ → reiter fragen. Inhalte vorlesen, ändern oder löschen: die übrigen langzeitgedaechtnis_-Werkzeuge.",
+            schema = schema(
+                "sortierung" to text("Reihenfolge.", listOf("aktualitaet", "menge", "alphabet")),
+                "kategorie" to text("Nur diese Kategorie zeigen, z. B. Katzen oder KI/Arbeitsweise."),
+                "suche" to text("Nur Einträge mit diesen Wörtern zeigen."),
+                "eintrag" to text("Diesen Eintrag öffnen: sein Titel oder ein eindeutiger Teil davon."),
+                "reiter" to text("Welcher Reiter; Weglassen = Einträge.", listOf("eintraege", "fragen", "zuletzt_geaendert")),
+                "zoom" to zahl("Größe der Kategorienliste in Prozent, 100 bis 135."),
+                "zuruecksetzen" to schalter("true = Auswahl und Suche aufheben und wieder alle Einträge nach Aktualität zeigen."),
+            ),
+            nurLesen = false,
+            taetigkeit = "bedient das Gedächtnis-Spektrum",
+        ) { a -> gedaechtnisAnsicht(a) },
+        Werkzeug(
             name = "jarvis_gespraeche",
             titel = "Gespräche und Projekte verwalten",
             beschreibung = "Jarvis: die Gespräche (Sessions) und Projekte der Seitenleiste. aktion liste (die letzten Gespräche mit id, Titel, Stern, Projekt), oeffnen, neu " +
@@ -267,6 +285,52 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
         val vorn = nachVorn()
         val was = ZIEL_NAMEN[ziel] + (bereich?.let { " → ${EINSTELLUNGS_BEREICHE[it]}" } ?: "")
         return Ergebnis(if (vorn) "Geöffnet: $was. Bestätige kurz." else "Eingestellt: $was. Jarvis ist gerade nicht vorn und durfte sich nicht nach vorn holen; beim Öffnen der App ist es dort.")
+    }
+
+    /** Dieselben Zustände wie die Knöpfe der Ansicht ([de.frank.jarvis.ui.LangzeitStand]). Kategorie und Eintrag werden vorher aufgelöst: Findet sich nichts, ändert sich nichts. */
+    private suspend fun gedaechtnisAnsicht(a: JSONObject): Ergebnis {
+        val speicher = de.frank.jarvis.gedaechtnis.LangzeitSpeicher
+        if (speicher.bestand.value == null) withTimeoutOrNull(8_000) { speicher.auffrischen(app) }
+        val zeilen = speicher.bestand.value?.zeilen ?: return Ergebnis("Das Langzeitgedächtnis ist gerade nicht erreichbar.", fehler = true)
+        val kategorie = a.optString("kategorie").trim().takeIf { it.isNotEmpty() }?.let { k ->
+            // Auch Oberbegriffe gelten: „KI“ meint alles unter „KI/…“.
+            val alle = zeilen.flatMap { it.kategorien }.flatMap { v -> v.split('/').let { t -> t.indices.map { i -> t.take(i + 1).joinToString("/") } } }.distinctBy { it.lowercase() } + de.frank.jarvis.gedaechtnis.Cortex.OHNE_KATEGORIE
+            de.frank.jarvis.gedaechtnis.Cortex.meint(k, alle) ?: return Ergebnis("Eine Kategorie „$k“ gibt es im Langzeitgedächtnis nicht.", fehler = true)
+        }
+        val eintrag = a.optString("eintrag").trim().takeIf { it.isNotEmpty() }?.let { t ->
+            fun titel(z: de.frank.jarvis.gedaechtnis.LangzeitSpeicher.Zeile) = de.frank.jarvis.gedaechtnis.Cortex.anzeigeTitel(z.titel)
+            val worte = t.lowercase().split(Regex("\\s+"))
+            zeilen.firstOrNull { titel(it).equals(t, true) } ?: zeilen.filter { z -> titel(z).contains(t, true) }.ifEmpty { zeilen.filter { z -> worte.all { it in titel(z).lowercase() } } }.let { passend ->
+                passend.singleOrNull() ?: return Ergebnis(if (passend.isEmpty()) "Einen Eintrag „$t“ finde ich nicht." else "Mehrere passen: ${passend.take(6).joinToString(", ") { "„${titel(it)}“" }}. Frag Frank, welchen er meint.", fehler = true)
+            }
+        }
+        val sortierung = a.optString("sortierung").trim().takeIf { it.isNotEmpty() }?.let { s ->
+            de.frank.jarvis.ui.LangzeitSortierung.entries.firstOrNull { it.name.equals(s, true) || it.wort.equals(s, true) } ?: return Ergebnis("Sortieren geht nach Aktualität, Menge oder Alphabet.", fehler = true)
+        }
+        val reiter = when (a.optString("reiter").trim().lowercase()) { "", "eintraege" -> 2; "fragen" -> 0; "zuletzt_geaendert" -> 1; else -> return Ergebnis("Die Reiter heißen Einträge, Fragen und Zuletzt geändert.", fehler = true) }
+        withContext(Dispatchers.Main) {
+            val vm = AppViewModel.hole(app)
+            val st = de.frank.jarvis.ui.LangzeitStand
+            val offenSchon = vm.reiter == Reiter.TOOLS && de.frank.jarvis.ui.ToolsAnsicht.tool == "langzeitgedaechtnis"
+            if (!offenSchon || a.optBoolean("zuruecksetzen")) st.zuruecksetzen()
+            sortierung?.let { st.sortierung = it }
+            kategorie?.let { st.waehle(it) }
+            if (a.gesetzt("suche")) { st.suche = a.optString("suche").trim(); st.offen = null }
+            if (a.optInt("zoom") > 0) st.zoom = (a.optInt("zoom") / 100f).coerceIn(de.frank.jarvis.ui.ZOOM_MIN, de.frank.jarvis.ui.ZOOM_MAX)
+            if (sortierung != null || kategorie != null || a.gesetzt("suche")) st.liste.requestScrollToItem(0)
+            st.offen = eintrag?.id ?: if (reiter != 2) null else st.offen
+            de.frank.jarvis.ui.GedaechtnisAnsicht.offen = false; de.frank.jarvis.ui.FunktionenAnsicht.offen = false
+            vm.reiter = Reiter.TOOLS; de.frank.jarvis.ui.ListenAnsicht.schliessen(); de.frank.jarvis.ui.ToolsAnsicht.tool = "langzeitgedaechtnis"
+            de.frank.jarvis.ui.LangzeitAnsicht.wunsch = reiter
+        }
+        val vorn = nachVorn()
+        val st = de.frank.jarvis.ui.LangzeitStand
+        val was = when {
+            eintrag != null -> "der Eintrag „${de.frank.jarvis.gedaechtnis.Cortex.anzeigeTitel(eintrag.titel)}“"
+            reiter == 0 -> "die offenen Fragen"; reiter == 1 -> "die letzten Änderungen"
+            else -> (if (st.pfad.isEmpty()) "alle ${zeilen.size} Einträge" else "die Kategorie ${st.pfad}") + (if (st.suche.isEmpty()) "" else ", gefiltert nach „${st.suche}“") + ", sortiert nach ${st.sortierung.wort}"
+        }
+        return Ergebnis("Zu sehen: $was." + if (vorn) " Bestätige kurz." else " Jarvis ist gerade nicht vorn und durfte sich nicht nach vorn holen; beim Öffnen der App ist es dort.")
     }
 
     /** Holt die App nach vorn, wenn sie es nicht schon ist. true = sie ist (jetzt) sichtbar. */

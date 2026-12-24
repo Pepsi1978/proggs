@@ -93,6 +93,7 @@ VERSION = "0.91.1 (22.12.2026, 18:13 Uhr)"  # 0.91.1: Gesamtzaehler fuer brain-a
 VERSION = "0.92.0 (22.12.2026, 18:19 Uhr)"  # 0.92.0: Gesamtzaehler fuer librarian 0.19.0 (neu_erzwingen beim Merken). Alt: 0.91.1.
 VERSION = "0.92.1 (22.12.2026, 18:26 Uhr)"  # 0.92.1: Gesamtzaehler fuer librarian 0.19.1 und brain-api 1.40.2. Alt: 0.92.0.
 VERSION = "0.94.1 (23.12.2026, 13:32 Uhr)"  # 0.94.1: Gesamtzaehler fuer librarian 0.21.1 (Eintraege und Kategorien aus Jarvis loeschen). Alt: 0.93.1.
+VERSION = "0.95.0 (24.12.2026, 11:15 Uhr)"  # 0.95.0: Gesamtzaehler fuer brain-api 1.43.0, librarian 0.22.0, mcp 1.6.0, agent 0.86.0 (Zeitstrahl).
 BRAIN_URL = os.getenv("BRAIN_URL", "http://brain-api:8000").rstrip("/")
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")
 SB_API_KEY = os.getenv("SB_API_KEY", "")
@@ -163,7 +164,7 @@ TTS_VOICES = [
 ]
 TTS_VOICE_NAMES = {v["name"] for v in TTS_VOICES}
 STATIC = Path(__file__).parent / "static"
-HEADERS = {"Authorization": f"Bearer {SB_API_KEY}", "Content-Type": "application/json"}
+HEADERS = {"Authorization": f"Bearer {SB_API_KEY}", "Content-Type": "application/json", "X-Quelle": "Cortex-Dashboard"}   # so steht es im Zeitstrahl der brain-api
 
 # Ein modul-globaler httpx.Client (Performance 2026-07-02, BP fastapi §3 Client-Reuse): Connection-
 # Pool + Keep-Alive statt neuem TCP/TLS-Handshake pro Call. Spuerbar v.a. bei den TLS-Zielen
@@ -684,7 +685,7 @@ def logbook(year: str = "", month: str = "") -> dict:
             d = _bget("/by-category", category=CONV_CATEGORY, user_id=USER_ID)
             for it in d.get("items", []):
                 items.append({"title": it.get("title") or "Gespraech",
-                              "when": it.get("updated_at") or "", "text": it.get("text") or ""})
+                              "when": it.get("inhalt_am") or it.get("updated_at") or "", "text": it.get("text") or ""})
         except Exception as e:  # noqa: BLE001
             _log(logging.WARNING, "Logbuch-Gehirn-Fallback fehlgeschlagen", err=str(e))
     _log(logging.INFO, "Logbuch geladen", count=len(items), year=year or None, month=mm or None)

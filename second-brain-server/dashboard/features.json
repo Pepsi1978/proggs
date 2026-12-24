@@ -1,7 +1,15 @@
 {
-	"stand": "23.12.2026, 13:20 Uhr",
+	"stand": "24.12.2026, 11:15 Uhr",
 	"hinweis": "PFLEGE-PFLICHT: Bei JEDEM Deploy, der ein neues System/Feature einbaut, hier einen Eintrag ERGÄNZEN (neueste zuerst). SCHREIBWEISE (Dauer-Regel): leichtes, verständliches Deutsch, kurze Sätze; ALLE Fachbegriffe, Namen und Zahlen (z.B. BM25, RRF, Qdrant, ENV-Variablen, Endpunkt-Namen) BEHALTEN, aber jeden in einem kurzen Halbsatz erklären — NIE durch Weglassen vereinfachen; kompakt halten (der Hauptagent liest über das Werkzeug 'was_kann_cortex' ALLE Einträge auf einmal ein), aber vollständig genug, dass man erkennt WAS eingebaut wurde; einfache Überschrift. Ähnliche/redundante Einträge dürfen zusammengefasst werden — Datum sekundär, entscheidend ist WAS Cortex kann. Quelle des Info-Bereichs in den Dashboard-Einstellungen (GET /api/features). Verankert in DEPLOY.md.",
 	"features": [
+		{
+			"id": "zeitstrahl",
+			"name": "Zeitstrahl: Cortex weiß, was wann galt",
+			"eingebaut": "24.12.2026, 11:15 Uhr",
+			"dienst": "brain-api 1.43.0 + librarian 0.22.0 + mcp 1.6.0 + Jarvis",
+			"kurz": "Jede Änderung an einem Eintrag bleibt mit Zeitpunkt, App und Unterschied dauerhaft nachlesbar, gleich durch welche App sie kam.",
+			"erklaerung": "Alle Apps schreiben durch die brain-api. Dort hält der Zeitstrahl (Datei zeitstrahl.db, SQLite, neben dem Papierkorb) jede Änderung fest: angelegt, ergänzt, geändert, ersetzt, umbenannt, Kategorien, gelöscht, wiederhergestellt. Was davon zutrifft, bestimmt der Vergleich der Texte, nicht die App; das gilt also auch, wenn Claude einen ganzen Eintrag neu schreibt. Die Herkunft kommt aus der Kopfzeile X-Quelle. Das Feld inhalt_am sagt, wann sich der Inhalt zuletzt änderte, und bestimmt die Aktualität; updated_at ist nur noch die technische Fassung (Kategorien, Umbau). Jede Suche (/kontext, /search) und jeder Abruf liefert Erstellung, Stand und Entwicklung mit. /kontext/zeitstrahl zeigt die Geschichte eines Eintrags, /kontext/ereignisse einen Zeitraum, /kontext/bestand den ganzen Bestand für den Zwischenspeicher der Jarvis-Apps. Löschen geht auf jedem Weg in den Papierkorb, auch über Claude Code (forget); Umbenennen überschreibt keinen fremden Eintrag mehr. „Papierkorb leeren“ entfernt die Texte auch aus dem Zeitstrahl. Aus dem Nachtdienst entfernt, weil ohne Ergebnis oder von Jarvis übernommen: Beförderung (Kurzzeit/Langzeit), Kategorien-Gärtner, Lücken-Detektor, Episoden-Destillation, Meta-Auswertung, Logbuch-Verdichtung, Reibungs-Detektor."
+		},
 		{
 			"id": "loeschen-aus-jarvis",
 			"eingebaut": "23.12.2026, 13:20 Uhr",
@@ -33,6 +41,14 @@
 			"name": "Cortex ist das Langzeitgedächtnis von Jarvis",
 			"kurz": "Jarvis (Handy, Tablet, Windows, Mac) prüft bei jeder Frage in etwa 0,3 Sekunden, ob Cortex etwas Passendes weiß, und kann neue Angaben hier ablegen.",
 			"erklaerung": "Neuer Endpunkt POST /kontext: Er sucht mit dem Suchvektor (gemini-embedding-2) und hebt Treffer an, in denen die Fragewörter wörtlich stehen (BM25-Index). Anders als /search hat er eine Relevanzschwelle: Passt nichts, kommt nichts zurück. Programmier-Almanache und Cortex-Interna bleiben außen vor, wenn Jarvis sie nicht ausdrücklich verlangt. POST /kontext/merken legt neue Einträge an (source = jarvis) und überschreibt nie einen vorhandenen. Der Weg läuft über das Jarvis-Relay auf demselben Server, deshalb braucht Jarvis kein VPN; der Schlüssel SB_JARVIS_KEY darf nur /kontext*, nichts löschen oder ändern. Beschleunigt wurde auch die normale Suche: Der BM25-Index lief früher nach 60 Sekunden ab, und die nächste Suche wartete rund 5 Sekunden auf den Neubau. Jetzt antwortet der vorhandene Index sofort und erneuert sich im Hintergrund; Füllwörter wie „ich“ und „mein“ zählen in der Stichwortsuche nicht mehr."
+		},
+		{
+			"id": "https-vertrauen-cortex-ca",
+			"eingebaut": "26.08.2026, 17:07 Uhr",
+			"dienst": "caddy 2.11.4 + Client-Setup (macOS/Windows)",
+			"name": "Cockpit ist im Browser echt sicher (Schloss statt „Nicht sicher“)",
+			"kurz": "Das Cockpit läuft unter https://10.8.0.1 mit einem Zertifikat, dem Chrome jetzt wirklich vertraut; wer nur „10.8.0.1“ tippt, wird automatisch auf die sichere Adresse umgeleitet.",
+			"erklaerung": "Caddy stellt das Zertifikat für das Cockpit mit seiner EIGENEN internen CA aus (tls internal) — bewusst kein Let’s Encrypt, weil es keinen öffentlichen DNS-Namen und keine offenen Ports 80/443 nach außen gibt. So eine eigene CA kennt kein Browser ab Werk, deshalb schrieb Chrome „Nicht sicher“, obwohl die Verbindung bereits verschlüsselt war. Die Lösung hat drei Teile. Erstens wird die Wurzel-Bescheinigung der CA (root.crt aus dem caddy_data-Volume, gültig bis 2036) einmal pro Gerät in den Zertifikatspeicher importiert — dafür gibt es zwei idempotente Skripte: macos/install-cortex-ca.sh (Login-Schlüsselbund, kein sudo nötig) und windows/install-cortex-ca.ps1 (Cert:\\CurrentUser\\Root, kein Admin nötig). Beide holen die CA frisch vom Server, entfernen alte Kopien und prüfen zum Schluss mit einem echten HTTPS-Aufruf, ob es geklappt hat. Zweitens hört Caddy jetzt zusätzlich auf Port 80 an der WireGuard-IP und leitet jeden HTTP-Aufruf per 301 auf https://10.8.0.1 um — vorher lief man dort in „Verbindung fehlgeschlagen“. Drittens setzt das Cockpit den Kopfzeilen-Eintrag Strict-Transport-Security mit max-age=31536000 (ein Jahr): der Browser merkt sich, dass diese Adresse nur per HTTPS angefasst wird. Alles bleibt VPN-intern — Port 80 und 443 sind wie alle anderen Dienste nur an 10.8.0.1 gebunden, nicht öffentlich."
 		},
 		{
 			"id": "chat-antwort-quellenstatus",
@@ -127,16 +143,8 @@
 			"eingebaut": "10.07.2026, 22:34 Uhr",
 			"dienst": "agent 0.73.0 + librarian 0.14.0 + dashboard 0.73.0",
 			"name": "Meta-Gedächtnis: Daumen hoch/runter + Muster-Lernen",
-			"kurz": "Unter jeder echten Chat-Antwort gibt es jetzt Daumen hoch/runter (bei runter mit optionalem Kurz-Kommentar). Der Nachtschicht-Bibliothekar erkennt wiederkehrende Daumen-runter-Muster und schlägt daraus Selbst-Regeln vor — aktiviert wird eine Regel nur nach Franks Bestätigung.",
-			"erklaerung": "Cortex lernt jetzt, WIE Frank Antworten mag — getrennt vom Inhalts-Gehirn. Im Dashboard-Chat stehen unter jeder echten Antwort (Gedächtnis- oder Smalltalk-Antwort, nicht unter Rückfragen) zwei kleine Daumen-Knöpfe. Daumen hoch heißt 'gute Antwort'; bei Daumen runter kann Frank optional in einem kleinen Eingabefeld kurz sagen, was schlecht war. Jedes Feedback landet mit Frage- und Antwort-Vorschau als Zeile in der Datei Z:\\Logbuch\\Feedback\\feedback.jsonl (agent-Endpunkt POST /feedback; bewusst KEIN Eintrag im Qdrant-Wissensspeicher — Meta-Wissen bleibt vom Inhalts-Wissen getrennt). Die neue Nachtaufgabe 'Meta-Gedächtnis-Auswertung' des Bibliothekars liest das Daumen-runter-Feedback der letzten 14 Tage (agent GET /feedback) und sucht WIEDERKEHRENDE Muster — mindestens 2 ähnliche Fälle, Einzelfälle zählen nicht (z.B. 'Antworten zu lang'). Je Muster erscheint im Morgen-Report eine Karte mit einem fertig formulierten Selbst-Regel-Vorschlag. Wichtig: Es wird NIE automatisch eine Regel aktiviert — Frank übernimmt einen Vorschlag ausschließlich über R und bestätigt den dort erzeugten Regelentwurf separat."
-		},
-		{
-			"id": "episoden-destillation",
-			"eingebaut": "10.07.2026, 22:12 Uhr",
-			"dienst": "librarian 0.13.0 + dashboard 0.72.0",
-			"name": "Episoden-Destillation: aus Gesprächen werden Fakten-Vorschläge",
-			"kurz": "Der Nachtschicht-Bibliothekar destilliert aus den letzten Gesprächen dauerhafte Fakten über Frank und legt sie als Ja/Nein-Vorschläge in den Morgen-Report. Gespeichert wird ERST nach Franks Ja — die Original-Gespräche bleiben unverändert.",
-			"erklaerung": "Das Gehirn hat zwei Spuren: die episodische (wortgetreue Gespräche/Logbücher) und die semantische (dauerhafte Fakten). Die neue Standard-Nachtaufgabe 'Episoden-Destillation' baut die Brücke — wie die Schlaf-Konsolidierung beim Menschen: Der Bibliothekar liest die Gespräche der letzten 14 Tage und destilliert maximal 3 dauerhafte Fakten-Kandidaten (Vorlieben, Besitz, Personen, Gewohnheiten, Entscheidungen). Strenge Regeln: nur wörtlich von Frank Gesagtes, mit wörtlichem Kurz-Beleg aus dem Gespräch, keine flüchtigen Tageszustände, lieber 0 Funde als ein wackliger. Jeder Kandidat wird per semantischer Suche gegen den Bestand geprüft (ab 66 Prozent Ähnlichkeit zu einem bestehenden Fakten-Eintrag: kein Vorschlag — keine Dubletten). Die Kandidaten erscheinen als Funde im Morgen-Report mit den Knöpfen 'Fakt speichern' / 'Nicht speichern' — NIE wird automatisch gespeichert (Franks Vorgabe). Sagt Frank Ja, wird der Fakt als neuer Eintrag angelegt (Herkunft librarian, Ebene Kurzzeitgedächtnis) und trägt den Beleg im Text; die Original-Gespräche bleiben 1:1 erhalten."
+			"kurz": "Unter jeder echten Chat-Antwort gibt es Daumen hoch/runter (bei runter mit optionalem Kurz-Kommentar). Die nächtliche Muster-Auswertung ist seit 24.12.2026 entfernt: Sie fand monatelang nichts.",
+			"erklaerung": "Cortex lernt jetzt, WIE Frank Antworten mag — getrennt vom Inhalts-Gehirn. Im Dashboard-Chat stehen unter jeder echten Antwort (Gedächtnis- oder Smalltalk-Antwort, nicht unter Rückfragen) zwei kleine Daumen-Knöpfe. Daumen hoch heißt 'gute Antwort'; bei Daumen runter kann Frank optional in einem kleinen Eingabefeld kurz sagen, was schlecht war. Jedes Feedback landet mit Frage- und Antwort-Vorschau als Zeile in der Datei Z:\\Logbuch\\Feedback\\feedback.jsonl (agent-Endpunkt POST /feedback; bewusst KEIN Eintrag im Qdrant-Wissensspeicher — Meta-Wissen bleibt vom Inhalts-Wissen getrennt). Eine nächtliche Auswertung gibt es seit librarian 0.22.0 nicht mehr."
 		},
 		{
 			"id": "bi-temporale-fakten",
@@ -158,9 +166,9 @@
 			"id": "gedaechtnis-ebenen-provenance",
 			"eingebaut": "10.07.2026, 21:17 Uhr",
 			"dienst": "brain-api 1.29.0 + agent 0.70.1 + librarian 0.12.0 + dashboard 0.69.0",
-			"name": "Gedächtnis-Ebenen (Kurzzeit/Langzeit) + Herkunftsnachweis",
-			"kurz": "Jeder Eintrag hat jetzt eine Gedächtnis-Ebene (Kurzzeit oder Langzeit) und einen sichtbaren Herkunftsnachweis (Quelle + Vertrauens-Level). Der Bibliothekar befördert bewährte Kurzzeit-Einträge nachts automatisch ins Langzeitgedächtnis — nur das Etikett, nie der Inhalt.",
-			"erklaerung": "Das Gehirn arbeitet jetzt wie ein echtes Gedächtnis in zwei Ebenen: Neues landet zuerst im KURZZEIT-Gedächtnis (Payload-Feld layer=kurzzeit in Qdrant, der Vektordatenbank). Der Nachtschicht-Bibliothekar hat eine neue automatische Aufgabe 'Gedächtnis-Beförderung': Kurzzeit-Einträge, die älter als die Mindestreife sind (Einstellung befoerderung_min_age_days, Standard 14 Tage), werden über den neuen brain-api-Endpunkt POST /layer/promote ins LANGZEIT-Gedächtnis befördert. Dabei wird ausschließlich das Ebenen-Etikett gesetzt (set_payload) — Text, Vektor, Titel und Kategorien bleiben unangetastet, und die Suche filtert NIE nach der Ebene (kein Eintrag wird dadurch schlechter auffindbar). Der gesamte Altbestand gilt automatisch als Langzeit — ganz ohne Migration. Zusätzlich zeigt der Eintrags-Drawer jetzt eine Herkunfts-Zeile: die Quelle (z.B. Chat/Gespräch, Android-App, Bibliothekar, Entropie Reductor — das source-Feld gab es schon, der Chat-Agent meldet sich jetzt korrekt als 'chat'), die Gedächtnis-Ebene und ein abgeleitetes Vertrauens-Level (hoch = direkt von Frank eingegeben, mittel = automatisch erzeugt; wird nicht gespeichert, sondern aus der Quelle berechnet — Funktion source_trust). Die Beförderung erscheint mit eigener Zeile in der Nacht-Bilanz des Morgen-Reports."
+			"name": "Herkunftsnachweis: Quelle und Vertrauens-Level",
+			"kurz": "Jeder Eintrag zeigt, woher er stammt (Quelle) und wie vertrauenswürdig sie ist. Die Ebenen Kurzzeit/Langzeit sind seit 24.12.2026 entfernt.",
+			"erklaerung": "Jeder Eintrag trägt seine Herkunft (Payload-Feld source, zum Beispiel jarvis, chat, manual, mcp, entropyreductor). Daraus leitet die brain-api ein Vertrauens-Level ab: „hoch“ für alles, was Frank selbst eingegeben hat, sonst „mittel“. Wer einen Eintrag wann geändert hat, zeigt der Zeitstrahl. Die frühere Ebene Kurzzeit/Langzeit (Feld layer) änderte weder Suche noch Antworten; die nächtliche Beförderung hatte monatelang nichts zu tun. Beides ist entfernt, alle Einträge gelten als Langzeitgedächtnis."
 		},
 		{
 			"id": "kern-wissen-bloecke",
@@ -321,14 +329,6 @@
 			"name": "Cortex Wissen speichern: Feature-Chronik als eigene Gehirn-Einträge ablegen",
 			"kurz": "Der Button 'Cortex Wissen speichern' (Einstellungen -> System-Info) legt jeden Punkt aus 'Was Cortex kann' als eigenen Eintrag in der Kategorie 'Cortex' ab, mit Titelpräfix 'Cortex Wissen:'.",
 			"erklaerung": "Der Button liest dieselbe Feature-Chronik wie das aufklappbare Akkordeon und speichert jeden Punkt als eigenen Gehirn-Eintrag. Titel: 'Cortex Wissen: <Überschrift>'; Text: Dienst, Einbauzeit, Kurzbeschreibung und Erklärung. Jeder Text beginnt mit einer Mini-Beschreibung, dass dies Cortex-Wissen ist und wie Cortex funktioniert — damit die Bedeutungssuche Fragen wie 'Was kann Cortex schon?' sicher trifft. Gespeichert wird über den Dashboard-Proxy POST /api/store, damit der Browser den geheimen Serverschlüssel SB_API_KEY nie sieht. Gleiche Titel ersetzen alte Versionen sauber statt Dubletten anzulegen."
-		},
-		{
-			"id": "reibungs-detektor",
-			"eingebaut": "05.07.2026, 14.47 Uhr",
-			"dienst": "librarian 0.8.0 (Gruppe D Plan-Nr. 33) — 8. Standard-Nachtaufgabe",
-			"name": "Reibungs-Detektor: der Bibliothekar findet nachts wiederkehrende Fehler-Muster",
-			"kurz": "Der Nachtschicht-Bibliothekar liest die Session-Protokolle der letzten 7 Tage, erkennt wiederkehrende Reibung (gleicher Fehlertyp, wiederholte Korrekturen, vergessene Pflichtschritte) und schlägt eine Verbesserung vor.",
-			"erklaerung": "Früher gingen wiederkehrende Fehlversuche und Korrekturen verloren (Recherche-Befund: 'Korrekturen fließen nie zurück'). Jetzt liest der Bibliothekar jede Nacht die automatischen Session-Protokolle unter Programmierung/Sessions (letzte 7 Tage) und sucht nur echte MUSTER: ein Problem zählt erst ab dem zweiten Auftreten, Einzelfälle werden ignoriert, maximal 3 Funde pro Nacht. Jeder Fund steht im Morgen-Report mit Beleg ('wo und wie oft') plus konkretem Vorschlag. Ein Ja legt einen Merkzettel unter Programmierung/Verbesserungen an, ein Nein sperrt den Fund 120 Tage. Über den Lernen-Knopf wird daraus eine gelernte Regel. Die Aufgabe hat einen eigenen An/Aus-Schalter und meldet ehrlich in der Bilanz-Zeile, auch wenn nichts gefunden wurde."
 		},
 		{
 			"id": "bibliothekar-lernen-regeln",
