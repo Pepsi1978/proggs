@@ -1985,6 +1985,20 @@
       "ruecknahme": "In DEPLOY.md den Satz ab „Danach Rechte prüfen:“ entfernen",
       "kosten": "2 Zeilen in einer Bedarfsdatei",
       "status": "aktiv"
+    },
+    {
+      "id": "M105",
+      "titel": "Cortex-Deploy abgekoppelt starten: ssh -f mit < /dev/null",
+      "datum": "2026-12-24T15:34",
+      "beleg": "Mac, Sitzung 65ce8d2e, 24.12.2026: ssh mit nohup … & hing über 60 s bis zum Bauende, derselbe Weg mit ssh -f und < /dev/null kam sofort zurück",
+      "ort": [
+        "second-brain-server/DEPLOY.md"
+      ],
+      "messbar": false,
+      "pruefung": "ssh -f-Aufruf aus DEPLOY.md kehrt sofort zurück, /tmp/deploy.log endet mit ENDE 0",
+      "ruecknahme": "In DEPLOY.md die Zeile ab „Abgekoppelt starten:“ entfernen",
+      "kosten": "1 Zeile in einer Bedarfsdatei",
+      "status": "aktiv"
     }
   ]
 }

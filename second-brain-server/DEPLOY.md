@@ -153,6 +153,7 @@ Hat sich die `compose.yaml` selbst geaendert: die compose.yaml ebenfalls hochlad
 1. **KEIN `git pull` auf dem VPS** — `/opt/second-brain` ist kein git-Repo. Immer scp + `--build`.
    Danach Rechte prüfen: `ls -l /opt/second-brain/scripts/*backup*.sh` muss `x` zeigen (sonst fällt das Backup um 4 Uhr still aus), bei `tar` vom Mac
    `COPYFILE_DISABLE=1` setzen und mit `--no-same-owner` entpacken. Mehrere Dienste: `docker compose build <a> <b>` in einem Aufruf (~2 min), dann starten.
+   Abgekoppelt starten: `ssh -f … '(docker compose build … && docker compose up -d --no-deps …; echo ENDE $?) > /tmp/deploy.log 2>&1 < /dev/null'`; mit `nohup … &` ohne `< /dev/null` hält ssh bis zum Ende.
 2. **`--build --no-deps` ist Pflicht fuer Einzelservice-Deploys** — der Code ist ins Image gebacken;
    ohne `--build` bleibt der alte Code aktiv, ohne `--no-deps` werden unveraenderte Abhaengigkeiten
    wie `brain-api` unnoetig mitgestartet oder recreated.
