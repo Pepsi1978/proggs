@@ -72,7 +72,8 @@ data class Regel(
  */
 open class Merkdatei(
     private val dateiname: String,
-    private val hoechstens: Int,
+    /** Sicherung gegen ungebremstes Wachstum, kein Alltagslimit: Sie muss weit über dem liegen, was Frank wirklich sammelt. */
+    internal val hoechstens: Int,
     private val kopf: String,
     /** Einträge, mit denen die Datei beim allerersten Lesen angelegt wird. Eine vorhandene (auch leere) Datei bleibt unberührt. */
     private val vorgabe: List<String> = emptyList(),
@@ -193,7 +194,10 @@ open class Merkdatei(
     fun defekt(context: Context): String? = lies(context).defekt
 
     /** true = die Datei hat die Höchstzahl an Einträgen erreicht; nur dann ist „voll“ der Grund für ein gescheitertes Anlegen. */
-    fun voll(context: Context): Boolean = lies(context).eintraege.size >= hoechstens
+    fun voll(context: Context): Boolean = istVoll(lies(context).eintraege)
+
+    /** Abgelaufene Einträge zählen nicht mit: Sie gelten nicht mehr und dürfen Neues nicht blockieren. Rein, ohne Dateizugriff. */
+    internal fun istVoll(eintraege: List<Regel>, heute: LocalDate = LocalDate.now()): Boolean = eintraege.count { !it.abgelaufen(heute) } >= hoechstens
 
     /** Schreibt atomar. false = nicht geschrieben (Grund im Logbuch). */
     private fun schreibe(context: Context, vorher: Stand, eintraege: List<Regel>): Boolean {
@@ -256,7 +260,7 @@ open class Merkdatei(
             val alt = bisher.firstOrNull { it.id == nummer } ?: return null
             Regel(nummer, sauber, heute(), if (alt.gelernt) quelle else "", geltung?.trim() ?: alt.geltung, bis?.trim() ?: alt.bis, anlass?.trim() ?: alt.anlass)
         } else {
-            if (bisher.size >= hoechstens) return null
+            if (istVoll(bisher)) return null
             Regel(vorher.naechsteId, sauber, heute(), quelle, geltung?.trim().orEmpty(), bis?.trim().orEmpty(), anlass?.trim().orEmpty())
         }
         val neu = if (nummer != null) bisher.map { if (it.id == nummer) eintrag else it } else bisher + eintrag
@@ -292,7 +296,7 @@ open class Merkdatei(
         vorher.eintraege.firstOrNull { it.id != regel.id && it.text.equals(regel.text, ignoreCase = true) }?.let { return it }
         val belegt = vorher.eintraege.firstOrNull { it.id == regel.id }
         val gleich = belegt != null && belegt.text == regel.text
-        if (!gleich && vorher.eintraege.size >= hoechstens) return null
+        if (!gleich && istVoll(vorher.eintraege)) return null
         val eintrag = if (belegt != null && !gleich) regel.copy(id = vorher.naechsteId) else regel
         val neu = if (gleich) vorher.eintraege.map { if (it.id == regel.id) regel else it } else vorher.eintraege + eintrag
         return if (schreibe(context, vorher, neu)) eintrag else null
@@ -475,7 +479,7 @@ fun merkdateien(): List<Merkdatei> = listOf(Regeln, Ziele, UeberFrank, Programmi
 
 /** Die Regeldatei: was Frank dauerhaft vorgibt („in Zukunft immer …“). */
 object Regeln : Merkdatei(
-    "regeln.json", 40,
+    "regeln.json", 150,
     "FRANKS REGELN (von Frank; einhalten, nicht vorlesen; gehen allgemeinen Vorgaben vor; „gilt nur“/„bis“ begrenzt eine Regel; " +
         "Erlaubnis ohne Rückfrage nur im genannten Geltungsbereich, nie pauschal oder für andere Apps):",
 )
@@ -485,13 +489,13 @@ private const val KEINE_RECHTE = "; keine Erlaubnis daraus ableiten"
 
 /** Die Ziele-Datei: was Frank erreichen will. Eigener Bereich, damit Jarvis Vorschläge und Deutungen daran messen kann. */
 object Ziele : Merkdatei(
-    "ziele.json", 40,
+    "ziele.json", 150,
     "FRANKS ZIELE (Vorschläge daran messen; nicht ungefragt aufzählen$KEINE_RECHTE):",
 )
 
 /** Die Datei über Frank: was Jarvis über ihn erfahren hat (Vorlieben, Besitz, Daten, was ihm wichtig ist). */
 object UeberFrank : Merkdatei(
-    "ueber_frank.json", 120,
+    "ueber_frank.json", 300,
     "WAS JARVIS ÜBER FRANK WEISS (Franks Angaben; von dir aus einbeziehen, wo es passt; nicht ungefragt aufzählen$KEINE_RECHTE):",
 )
 
@@ -504,7 +508,7 @@ object UeberFrank : Merkdatei(
  * Kein Lernlauf legt hier etwas an; Einträge kommen nur von Frank (Einstellungen oder jarvis_merken).
  */
 object Programmierregeln : Merkdatei(
-    "programmierregeln.json", 40,
+    "programmierregeln.json", 150,
     "FRANKS PROGRAMMIERREGELN (nur für dich: so steuerst und formulierst du Programmieraufträge; Regeltext nie an Programmierer, " +
         "Programmier-Sitzungen oder PC/Mac mitschicken; nicht vorlesen):",
 )
@@ -514,7 +518,7 @@ object Programmierregeln : Merkdatei(
  * Daumen-Bewertungen ([de.frank.jarvis.data.Stil]) und aus seinen eigenen Angaben; Frank bearbeitet ihn in den Einstellungen.
  */
 object StilRegeln : Merkdatei(
-    "stil.json", 40,
+    "stil.json", 150,
     "FRANKS ANTWORT-STIL (teils aus Daumen-Bewertungen gelernt; Form, Länge, Gliederung, Ton deiner Antworten; geht allgemeinen Formatvorgaben vor; nicht vorlesen$KEINE_RECHTE):",
 )
 
@@ -523,7 +527,7 @@ object StilRegeln : Merkdatei(
  * nicht wieder bei null anfängt. Nur was Frank selbst beschlossen hat; Vorschläge und offene Überlegungen gehören nicht hierher.
  */
 object Entscheidungen : Merkdatei(
-    "entscheidungen.json", 80,
+    "entscheidungen.json", 300,
     "FRANKS ENTSCHEIDUNGEN (gelten, bis Frank sie ändert; Ältere mit gedaechtnis_suchen; nicht ungefragt aufzählen$KEINE_RECHTE):",
 )
 
@@ -817,6 +821,7 @@ class RegelnFaehigkeit(private val context: Context) : Faehigkeit {
                         "Ist es wirklich etwas anderes, rufe es noch einmal mit neu_erzwingen true auf.", fehler = true,
                 )
             }
+            val alt = nummer?.let { n -> art.datei.alle(context).firstOrNull { it.id == n } }
             val eintrag = art.datei.speichere(
                 context, inhalt, nummer,
                 // Leer = unverändert; „allgemein“ und „unbefristet“ heben Geltung und Frist ausdrücklich auf.
@@ -827,11 +832,17 @@ class RegelnFaehigkeit(private val context: Context) : Faehigkeit {
                 ?: return@Werkzeug Ergebnis(
                     art.datei.defekt(context)?.let { "Nicht gemerkt. $it Sag Frank das." } ?: when {
                         nummer != null && art.datei.alle(context).none { it.id == nummer } -> "Einen Eintrag der Art ${art.kennung} mit der id $nummer gibt es nicht. Lies nach mit jarvis_gemerktes_lesen."
-                        nummer == null && art.datei.voll(context) -> "Diese Datei ist voll. Fasse ähnliche Einträge zusammen oder lösche überholte, dann noch einmal."
+                        nummer == null && art.datei.voll(context) -> "Diese Datei ist voll (${art.datei.hoechstens} Einträge), nichts gemerkt. Nicht wiederholen und keinen anderen Eintrag dafür überschreiben. " +
+                            "Sag Frank das und schlag ihm vor, welche ähnlichen Einträge du zusammenfassen oder welche überholten du löschen könntest; erst nach seinem Ja."
                         else -> "Nicht gemerkt: Die Datei ließ sich gerade nicht schreiben (Grund im Protokoll). Versuche es noch einmal; klappt es wieder nicht, sag Frank das."
                     },
                     fehler = true,
                 )
+            // Die ersetzte Fassung bleibt im Verlauf nachlesbar, wie bei den Lernläufen: Ein irrtümliches Ersetzen verliert Franks Text nicht.
+            if (alt != null && alt.text != eintrag.text) withContext(Dispatchers.IO) {
+                de.frank.jarvis.gedaechtnis.Gespraechsgedaechtnis.haengeAn(File(context.applicationContext.filesDir, "merk_verlauf.jsonl"), JSONObject().put("zeit", System.currentTimeMillis())
+                    .put("datei", art.datei.name.removeSuffix(".json")).put("id", alt.id).put("alt", alt.text).put("neu", eintrag.text).put("quelle", "jarvis_merken").toString())
+            }
             Ergebnis("${art.wort} ${if (nummer != null) "geändert" else "gemerkt"}: [${eintrag.id}] ${eintrag.text}${eintrag.zusatz()}\n" +
                 "BESTÄTIGE ES FRANK JETZT: ${art.bestaetigung} So kann er sofort berichtigen. Berichtigt er, rufe jarvis_merken mit art ${art.kennung}, id ${eintrag.id} und dem vollständigen neuen Text auf.\n" +
                 "Alle Einträge dieser Art jetzt:\n" + art.datei.listeRoh(art.datei.alle(context)) + "\nSagt ein älterer Eintrag dasselbe oder widerspricht er dem neuen, lösche ihn mit jarvis_vergessen.")
