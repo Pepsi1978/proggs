@@ -45,21 +45,40 @@ class AktivitaetsAuftragTest {
     private fun lage(unbestaetigt: Boolean = false, fertig: Boolean = false, wiederholbar: Boolean = false) = ProgrammierFaehigkeit.Companion.UebergabeLage(unbestaetigt, fertig, wiederholbar, "g")
     private val gesendet = AktivitaetsAuftrag.Stand(AktivitaetsAuftrag.Phase.UEBERGEBEN, "ABCDE")
 
-    @Test fun obenBisZurBestaetigtenUebergabe() {
-        assertTrue(AktivitaetsAuftrag.oben(fehler, null))
-        assertTrue(AktivitaetsAuftrag.oben(fehler, AktivitaetsAuftrag.fortgeschrieben(gesendet, lage(unbestaetigt = true))))
+    private fun platz(s: AktivitaetsAuftrag.Stand?, e: de.frank.jarvis.data.Eintrag = fehler) = AktivitaetsAuftrag.platz(e, s)
+    private fun oben(e: de.frank.jarvis.data.Eintrag, s: AktivitaetsAuftrag.Stand?) = platz(s, e) == AktivitaetsAuftrag.Platz.OFFEN
+
+    @Test fun gelbNurSolangeDerAuftragLaeuft() {
         val laeuft = AktivitaetsAuftrag.fortgeschrieben(gesendet, lage())
-        assertFalse(AktivitaetsAuftrag.oben(fehler, laeuft))
+        assertEquals(AktivitaetsAuftrag.Platz.IN_BEARBEITUNG, platz(laeuft))
+        listOf(lage(fertig = true), lage(wiederholbar = true), null).forEach { assertEquals(AktivitaetsAuftrag.Platz.VERLAUF, platz(AktivitaetsAuftrag.fortgeschrieben(laeuft, it))) }
+        // Meldet sich die Session nach einem Nachtrag wieder, läuft die Bearbeitung erneut.
+        assertEquals(laeuft, AktivitaetsAuftrag.fortgeschrieben(AktivitaetsAuftrag.fortgeschrieben(laeuft, null), lage()))
+    }
+
+    @Test fun abgehaktIstWederUebergabeNochBehebung() {
+        val s = AktivitaetsAuftrag.Stand(AktivitaetsAuftrag.Phase.BEARBEITET, "ABCDE")
+        assertEquals(AktivitaetsAuftrag.Platz.VERLAUF, platz(s))
+        assertFalse(s.sendbar)
+        listOf(AktivitaetsAuftrag.kartenText(s), AktivitaetsAuftrag.standText(s)).forEach { t -> listOf("ABCDE", "Programmierer", "Behebung", "behoben").forEach { assertFalse(t, t.contains(it)) } }
+        listOf(lage(), lage(fertig = true), null).forEach { assertEquals(s, AktivitaetsAuftrag.fortgeschrieben(s, it)) }
+    }
+
+    @Test fun obenBisZurBestaetigtenUebergabe() {
+        assertTrue(oben(fehler, null))
+        assertTrue(oben(fehler, AktivitaetsAuftrag.fortgeschrieben(gesendet, lage(unbestaetigt = true))))
+        val laeuft = AktivitaetsAuftrag.fortgeschrieben(gesendet, lage())
+        assertFalse(oben(fehler, laeuft))
         assertFalse(laeuft.sendbar)
         assertFalse(AktivitaetsAuftrag.kartenText(laeuft).contains("Behebung"))
-        assertFalse(AktivitaetsAuftrag.oben(fehler.copy(ok = true), null))
-        assertFalse(AktivitaetsAuftrag.oben(fehler.copy(hinweis = true), null))
+        assertFalse(oben(fehler.copy(ok = true), null))
+        assertFalse(oben(fehler.copy(hinweis = true), null))
     }
 
     @Test fun nieGestartetBleibtObenUndSendbar() {
         listOf(lage(wiederholbar = true), null).forEach {
             val s = AktivitaetsAuftrag.fortgeschrieben(gesendet, it)
-            assertTrue(AktivitaetsAuftrag.oben(fehler, s) && s.sendbar)
+            assertTrue(oben(fehler, s) && s.sendbar)
         }
     }
 
@@ -69,7 +88,7 @@ class AktivitaetsAuftragTest {
         assertTrue(AktivitaetsAuftrag.kartenText(behoben).contains("Behebung bestätigt"))
         assertEquals(behoben, AktivitaetsAuftrag.fortgeschrieben(behoben, null))
         val gescheitert = AktivitaetsAuftrag.fortgeschrieben(laeuft, lage(wiederholbar = true))
-        assertTrue(gescheitert.sendbar && !AktivitaetsAuftrag.oben(fehler, gescheitert))
+        assertTrue(gescheitert.sendbar && !oben(fehler, gescheitert))
         assertEquals(gescheitert, AktivitaetsAuftrag.fortgeschrieben(gescheitert, null))
     }
 

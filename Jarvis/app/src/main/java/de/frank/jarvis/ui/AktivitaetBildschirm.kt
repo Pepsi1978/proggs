@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.Icon
@@ -99,10 +100,13 @@ fun AktivitaetBildschirm(vm: AppViewModel) {
             }
             return
         }
-        // Fehler unabhängig von ihrem Alter gesammelt ganz oben, bis sie erfolgreich übergeben sind; danach stehen sie gekennzeichnet wieder an
-        // ihrem zeitlichen Platz (Nachträge vom 24.12.2026).
+        // Offene Fehler unabhängig von ihrem Alter rot ganz oben, darunter gelb die gerade beim Programmierer laufenden, dann alles Übrige zeitlich;
+        // dort auch behobene, gescheiterte und von Frank abgehakte Fehler (Nachträge vom 24.12.2026).
         val staende by AktivitaetsAuftrag.staende.collectAsState()
-        val (fehler, normale) = remember(eintraege, staende) { eintraege.partition { AktivitaetsAuftrag.oben(it, staende?.get(AktivitaetsAuftrag.schluessel(it))) } }
+        val plaetze = remember(eintraege, staende) { eintraege.groupBy { AktivitaetsAuftrag.platz(it, staende?.get(AktivitaetsAuftrag.schluessel(it))) } }
+        val fehler = plaetze[AktivitaetsAuftrag.Platz.OFFEN].orEmpty()
+        val inBearbeitung = plaetze[AktivitaetsAuftrag.Platz.IN_BEARBEITUNG].orEmpty()
+        val normale = plaetze[AktivitaetsAuftrag.Platz.VERLAUF].orEmpty()
         val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
         androidx.compose.runtime.LaunchedEffect(Unit) {
             while (true) {
@@ -121,11 +125,23 @@ fun AktivitaetBildschirm(vm: AppViewModel) {
                     }
                 }
                 items(fehler) { e -> FehlerKarte(e, staende?.get(AktivitaetsAuftrag.schluessel(e))) { offen = AktivitaetsAuftrag.schluessel(e) } }
-                if (normale.isNotEmpty()) item { Text("Weitere Aktivitäten", Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), color = f.textLeise, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
+            if (inBearbeitung.isNotEmpty()) {
+                item {
+                    Row(Modifier.padding(start = 4.dp, top = if (fehler.isEmpty()) 2.dp else 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).background(gelb(f), CircleShape))
+                        Text("In Bearbeitung (${inBearbeitung.size})", Modifier.padding(start = 10.dp), color = gelb(f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                items(inBearbeitung) { e -> FehlerKarte(e, staende?.get(AktivitaetsAuftrag.schluessel(e)), inBearbeitung = true) { offen = AktivitaetsAuftrag.schluessel(e) } }
+            }
+            if (normale.isNotEmpty() && (fehler.isNotEmpty() || inBearbeitung.isNotEmpty()))
+                item { Text("Weitere Aktivitäten", Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), color = f.textLeise, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             items(normale) { e ->
                 val stand = staende?.get(AktivitaetsAuftrag.schluessel(e))
+                val abgehakt = stand?.phase == AktivitaetsAuftrag.Phase.BEARBEITET
                 val farbe = when {
+                    abgehakt -> f.erfolg
                     !e.ok -> f.gefahr
                     e.quelle == Quelle.CHATGPT -> f.erfolg
                     else -> f.primaer
@@ -138,9 +154,9 @@ fun AktivitaetBildschirm(vm: AppViewModel) {
                     }
                     if (e.istFehler && stand != null) Text(
                         AktivitaetsAuftrag.kartenText(stand), Modifier.padding(top = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        color = when (stand.reparatur) { AktivitaetsAuftrag.Reparatur.BEHOBEN -> f.erfolg; AktivitaetsAuftrag.Reparatur.GESCHEITERT -> f.gefahr; else -> f.primaer },
+                        color = when { abgehakt || stand.reparatur == AktivitaetsAuftrag.Reparatur.BEHOBEN -> f.erfolg; stand.reparatur == AktivitaetsAuftrag.Reparatur.GESCHEITERT -> f.gefahr; else -> f.primaer },
                     )
-                    Text(e.text, color = if (e.ok) f.textLeise else f.gefahr, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Text(e.text, color = if (e.ok || abgehakt) f.textLeise else f.gefahr, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -155,21 +171,25 @@ private fun Blinkpunkt(groesse: androidx.compose.ui.unit.Dp) {
     Box(Modifier.size(groesse).graphicsLayer { alpha = deckkraft.value }.background(f.gefahr, CircleShape))
 }
 
-/** Fehlgeschlagene, noch nicht erfolgreich übergebene Aktivität: roter Rahmen, blinkender Punkt und was als Nächstes ansteht. */
+/** Gelb für „In Bearbeitung“; auf hellem Grund dunkler, damit Schrift lesbar bleibt. */
+private fun gelb(f: de.frank.jarvis.ui.theme.Farben) = if (f.dunkel) androidx.compose.ui.graphics.Color(0xFFFFD54A) else androidx.compose.ui.graphics.Color(0xFF9A6B00)
+
+/** Offener Fehler: roter Rahmen, blinkender Punkt und was als Nächstes ansteht. [inBearbeitung]: gelb und ohne Blinken, der Auftrag läuft. */
 @Composable
-private fun FehlerKarte(e: Eintrag, stand: AktivitaetsAuftrag.Stand?, oeffnen: () -> Unit) {
+private fun FehlerKarte(e: Eintrag, stand: AktivitaetsAuftrag.Stand?, inBearbeitung: Boolean = false, oeffnen: () -> Unit) {
     val f = LocalFarben.current
+    val farbe = if (inBearbeitung) gelb(f) else f.gefahr
     Column(
-        Modifier.fillMaxWidth().glas(f, erhoeht = 0.9f, toenung = f.gefahr).background(f.gefahr.copy(alpha = 0.10f), RoundedCornerShape(f.radius))
-            .border(2.dp, f.gefahr, RoundedCornerShape(f.radius)).antippen { oeffnen() }.padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().glas(f, erhoeht = 0.9f, toenung = farbe).background(farbe.copy(alpha = 0.10f), RoundedCornerShape(f.radius))
+            .border(2.dp, farbe, RoundedCornerShape(f.radius)).antippen { oeffnen() }.padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Blinkpunkt(10.dp)
-            Text(AktivitaetsAuftrag.kartenText(stand), Modifier.weight(1f).padding(start = 8.dp), color = f.gefahr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            if (inBearbeitung) Box(Modifier.size(10.dp).background(farbe, CircleShape)) else Blinkpunkt(10.dp)
+            Text(AktivitaetsAuftrag.kartenText(stand), Modifier.weight(1f).padding(start = 8.dp), color = farbe, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text(e.quelle.anzeige + " · " + zeitKurz(e.zeit), color = f.textSchwach, fontSize = 12.sp)
         }
         Text(e.werkzeug, Modifier.padding(top = 4.dp), color = f.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(e.text, Modifier.padding(top = 2.dp), color = f.gefahr, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        Text(e.text, Modifier.padding(top = 2.dp), color = if (inBearbeitung) f.textLeise else f.gefahr, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -177,18 +197,22 @@ private fun FehlerKarte(e: Eintrag, stand: AktivitaetsAuftrag.Stand?, oeffnen: (
 @Composable
 private fun EintragVollbild(vm: AppViewModel, e: Eintrag, zurueck: () -> Unit) {
     val f = LocalFarben.current
+    val staende by AktivitaetsAuftrag.staende.collectAsState()
+    val stand = staende?.get(AktivitaetsAuftrag.schluessel(e))
+    val abgehakt = stand?.phase == AktivitaetsAuftrag.Phase.BEARBEITET
+    val rot = when { e.ok || abgehakt -> null; AktivitaetsAuftrag.platz(e, stand) == AktivitaetsAuftrag.Platz.IN_BEARBEITUNG -> gelb(f); else -> f.gefahr }
     Dialog(zurueck, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(f.hgOben, f.hgUnten))).systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Rundknopf(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück", aktion = zurueck)
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text(e.werkzeug, color = f.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(e.quelle.anzeige + " · " + zeitLang(e.zeit) + if (e.istFehler) " · Fehler" else "", color = if (e.ok) f.textSchwach else f.gefahr, fontSize = 13.sp)
+                    Text(e.quelle.anzeige + " · " + zeitLang(e.zeit) + if (e.istFehler && !abgehakt) " · Fehler" else "", color = rot ?: f.textSchwach, fontSize = 13.sp)
                 }
             }
             SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
                 Text(
-                    e.text, color = if (e.ok) f.text else f.gefahr, fontSize = 16.sp, lineHeight = 23.sp,
+                    e.text, color = if (rot == f.gefahr) f.gefahr else f.text, fontSize = 16.sp, lineHeight = 23.sp,
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
                 )
             }
@@ -214,18 +238,29 @@ private fun androidx.compose.foundation.layout.ColumnScope.FehlerSenden(vm: AppV
     val laeuft = stand?.phase == AktivitaetsAuftrag.Phase.VORBEREITEN || stand?.phase == AktivitaetsAuftrag.Phase.SENDEN
     val uebergeben = stand?.phase == AktivitaetsAuftrag.Phase.UEBERGEBEN
     Column(
-        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (stand != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             if (laeuft) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), color = f.primaer, strokeWidth = 2.dp)
-            Text(AktivitaetsAuftrag.standText(stand), color = when { stand.sendbar -> f.gefahr; stand.reparatur == AktivitaetsAuftrag.Reparatur.BEHOBEN -> f.erfolg; stand.erledigt -> f.primaer; else -> f.textLeise }, fontSize = 14.sp, lineHeight = 19.sp)
+            Text(AktivitaetsAuftrag.standText(stand), color = when {
+                stand.sendbar -> f.gefahr
+                stand.phase == AktivitaetsAuftrag.Phase.BEARBEITET || stand.reparatur == AktivitaetsAuftrag.Reparatur.BEHOBEN -> f.erfolg
+                AktivitaetsAuftrag.platz(e, stand) == AktivitaetsAuftrag.Platz.IN_BEARBEITUNG -> gelb(f)
+                else -> f.textLeise
+            }, fontSize = 14.sp, lineHeight = 19.sp)
         }
         if (uebergeben && gespraech.isNotEmpty())
             Knopf("Auftrag ansehen", Modifier.fillMaxWidth(), haupt = false) { zurueck(); vm.aktivitaetAuftragOeffnen(stand!!.nummer) }
         // Erst nach dem Laden der gemerkten Übergaben, sonst böte ein schon gesendeter Fehler den Knopf kurz noch einmal an.
-        if (staende != null && (stand == null || stand.sendbar))
-            Knopf(if (stand == null) "Fehler an Programmierer senden" else "Erneut an Programmierer senden", Modifier.fillMaxWidth(), icon = Icons.Rounded.Code) { AktivitaetsAuftrag.starten(app, e) }
+        if (staende != null && (stand == null || stand.sendbar)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val senden: @Composable (Modifier) -> Unit = { m -> Knopf(if (stand == null) "Fehler an Programmierer senden" else "Erneut an Programmierer senden", m, icon = Icons.Rounded.Code) { AktivitaetsAuftrag.starten(app, e) } }
+            // Abhaken ohne Auftrag, etwa für Folgefehler; danach gleich zurück zur Liste für den nächsten.
+            val abhaken: @Composable (Modifier) -> Unit = { m -> Knopf("Als bearbeitet markieren", m, icon = Icons.Rounded.Check, haupt = false) { if (AktivitaetsAuftrag.markieren(app, e) == null) zurueck() } }
+            // Nebeneinander, wo beide Beschriftungen ganz hineinpassen (Tablet, aufgeklappt); auf schmalem Bildschirm untereinander.
+            if (maxWidth >= 560.dp) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { senden(Modifier.weight(1.15f)); abhaken(Modifier.weight(1f)) }
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { senden(Modifier.fillMaxWidth()); abhaken(Modifier.fillMaxWidth()) }
+        }
     }
 }
 

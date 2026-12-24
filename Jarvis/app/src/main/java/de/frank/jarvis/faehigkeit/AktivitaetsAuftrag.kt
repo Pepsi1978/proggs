@@ -32,10 +32,14 @@ import org.json.JSONObject
  * Text und Auswertung rein und ohne Android (AktivitaetsAuftragTest).
  */
 object AktivitaetsAuftrag {
-    enum class Phase { VORBEREITEN, SENDEN, UEBERGEBEN, GESCHEITERT }
+    /** BEARBEITET = Frank hat den Fehler selbst abgehakt (etwa einen Folgefehler), ohne Auftrag und ohne Aussage über eine Behebung. */
+    enum class Phase { VORBEREITEN, SENDEN, UEBERGEBEN, GESCHEITERT, BEARBEITET }
 
-    /** Was aus dem übergebenen Auftrag wurde: BEHOBEN erst, wenn die Programmier-Session ihn fertig gemeldet hat. */
-    enum class Reparatur { OFFEN, BEHOBEN, GESCHEITERT }
+    /** Was aus dem übergebenen Auftrag wurde: BEHOBEN erst, wenn die Programmier-Session ihn fertig gemeldet hat; UNBEKANNT, wenn Jarvis ihn nicht mehr kennt. */
+    enum class Reparatur { OFFEN, BEHOBEN, GESCHEITERT, UNBEKANNT }
+
+    /** Wo ein Eintrag unter Aktivität steht: rote Fehlerliste, gelbe Liste „In Bearbeitung“ oder der zeitliche Verlauf. */
+    enum class Platz { OFFEN, IN_BEARBEITUNG, VERLAUF }
 
     /**
      * [grund] = warum die Übergabe scheiterte. [ohneKi] = die Beschreibung stammt nicht von der KI. [bestaetigt] = der Rechner hat den Start
@@ -43,14 +47,17 @@ object AktivitaetsAuftrag {
      */
     data class Stand(val phase: Phase, val nummer: String = "", val grund: String = "", val ohneKi: Boolean = false,
                      val bestaetigt: Boolean = false, val reparatur: Reparatur = Reparatur.OFFEN) {
-        /** Erfolgreich übergeben: Der Eintrag steht wieder an seinem zeitlichen Platz statt oben bei den Fehlern. */
-        val erledigt: Boolean get() = phase == Phase.UEBERGEBEN && bestaetigt
-        /** Darf Frank (noch einmal) senden? */
-        val sendbar: Boolean get() = phase == Phase.GESCHEITERT || (phase == Phase.UEBERGEBEN && reparatur == Reparatur.GESCHEITERT)
+        /** Darf Frank (noch einmal) senden oder den Fehler abhaken? */
+        val sendbar: Boolean get() = phase == Phase.GESCHEITERT || (phase == Phase.UEBERGEBEN && reparatur in listOf(Reparatur.GESCHEITERT, Reparatur.UNBEKANNT))
     }
 
-    /** Gehört der Eintrag nach oben in die Fehlerliste? Ja, bis er erfolgreich übergeben ist, egal wie alt. */
-    fun oben(e: Eintrag, stand: Stand?): Boolean = e.istFehler && stand?.erledigt != true
+    /** Offen bleibt ein Fehler, bis er erfolgreich übergeben oder abgehakt ist, egal wie alt; „in Bearbeitung“ nur, solange der Auftrag läuft. */
+    fun platz(e: Eintrag, stand: Stand?): Platz = when {
+        !e.istFehler || stand?.phase == Phase.BEARBEITET -> Platz.VERLAUF
+        stand?.phase != Phase.UEBERGEBEN || !stand.bestaetigt -> Platz.OFFEN
+        stand.reparatur == Reparatur.OFFEN -> Platz.IN_BEARBEITUNG
+        else -> Platz.VERLAUF
+    }
 
     /** Der Stand [s] nach dem, was das Auftragsbuch jetzt sagt; [lage] null = der Auftrag steht dort nicht (mehr). */
     fun fortgeschrieben(s: Stand, lage: ProgrammierFaehigkeit.Companion.UebergabeLage?): Stand {
@@ -65,6 +72,8 @@ object AktivitaetsAuftrag {
             // Nie bestätigt: Die Übergabe selbst ist gescheitert. Lief er schon, scheiterte die Reparatur; ohne Auskunft bleibt der letzte Stand.
             !s.bestaetigt -> Stand(Phase.GESCHEITERT, s.nummer, "Der Auftrag ${s.nummer} ist nicht gestartet, der Rechner hat ihn nie bestätigt.")
             lage != null -> s.copy(reparatur = Reparatur.GESCHEITERT)
+            // Lief zuletzt noch, steht aber nicht mehr im Auftragsbuch (Session gelöscht oder zu alt): nicht für immer „in Bearbeitung“.
+            s.reparatur == Reparatur.OFFEN -> s.copy(reparatur = Reparatur.UNBEKANNT)
             else -> s
         }
     }
@@ -178,9 +187,11 @@ object AktivitaetsAuftrag {
         Phase.VORBEREITEN -> "Der Reparaturauftrag wird vorbereitet …"
         Phase.SENDEN -> "Der Reparaturauftrag ${s.nummer} wird an den Programmierer übergeben …"
         Phase.GESCHEITERT -> "Nicht übergeben: ${s.grund}"
+        Phase.BEARBEITET -> "Von dir als bearbeitet markiert."
         Phase.UEBERGEBEN -> when {
             !s.bestaetigt -> "Der Auftrag ${s.nummer} ist unterwegs, die Startbestätigung steht noch aus. Bitte nicht noch einmal senden."
             s.reparatur == Reparatur.GESCHEITERT -> "Der Auftrag ${s.nummer} wurde übergeben, die Reparatur ist aber gescheitert oder abgebrochen."
+            s.reparatur == Reparatur.UNBEKANNT -> "Der Auftrag ${s.nummer} wurde übergeben, Jarvis kennt seine Session aber nicht mehr. Der Ausgang ist unbekannt."
             s.reparatur == Reparatur.BEHOBEN -> "Behebung bestätigt: Der Programmierer hat Auftrag ${s.nummer} fertig gemeldet."
             else -> "Erfolgreich übergeben: Auftrag ${s.nummer}, Fortschritt unter Programmierung. Behoben ist der Fehler damit noch nicht."
         } + if (s.ohneKi) " Die KI war nicht erreichbar, der Auftrag enthält deshalb eine feste Beschreibung mit allen Fehlerdaten." else ""
@@ -189,11 +200,13 @@ object AktivitaetsAuftrag {
     /** Kurz auf der Karte in der Liste; der Zusatz „bestätigt“ nur, wenn der Programmierer fertig gemeldet hat. */
     fun kartenText(s: Stand?): String = when {
         s == null -> "Fehlgeschlagen · antippen"
+        s.phase == Phase.BEARBEITET -> "✓ Als bearbeitet markiert"
         s.phase == Phase.GESCHEITERT -> "Übergabe gescheitert · erneut senden"
         s.phase != Phase.UEBERGEBEN -> "Fehlgeschlagen · wird gerade übergeben"
         !s.bestaetigt -> "Fehlgeschlagen · Übergabe noch nicht bestätigt"
         s.reparatur == Reparatur.BEHOBEN -> "✓ Behebung bestätigt · Auftrag ${s.nummer}"
         s.reparatur == Reparatur.GESCHEITERT -> "Reparatur gescheitert · Auftrag ${s.nummer}"
+        s.reparatur == Reparatur.UNBEKANNT -> "An Programmierer übermittelt, Ausgang unbekannt · Auftrag ${s.nummer}"
         else -> "An Programmierer übermittelt · Auftrag ${s.nummer}"
     }
 
@@ -268,7 +281,8 @@ object AktivitaetsAuftrag {
         val e = Protokoll.eintraege.value.filter { it.istFehler && kotlin.math.abs(it.zeit - zeit) < 3_000 }.minByOrNull { kotlin.math.abs(it.zeit - zeit) } ?: return
         val k = schluessel(e)
         val s = _staende.value?.get(k)
-        if (s == null || (s.sendbar && s.nummer != nummer)) setze(app, k, Stand(Phase.UEBERGEBEN, nummer))
+        // Abgehakt zählt nur für den damals bekannten Auftrag: Erst ein neuer, von Frank abgeschickter ersetzt die Markierung.
+        if (s == null || ((s.sendbar || s.phase == Phase.BEARBEITET) && s.nummer != nummer)) setze(app, k, Stand(Phase.UEBERGEBEN, nummer))
     }
 
     @Synchronized
@@ -293,10 +307,25 @@ object AktivitaetsAuftrag {
         val k = schluessel(e)
         _staende.value?.get(k)?.let { s ->
             if (s.phase == Phase.VORBEREITEN || s.phase == Phase.SENDEN) return "Dieser Fehler wird gerade schon an den Programmierer übergeben."
+            if (s.phase == Phase.BEARBEITET) return "Diesen Fehler hast du schon als bearbeitet markiert."
             if (!s.sendbar) return "Dieser Fehler ist schon als Auftrag ${s.nummer} an den Programmierer übergeben. " + standText(s)
         }
         setze(app, k, Stand(Phase.VORBEREITEN))
         bereich.launch { uebergeben(app, k, e) }
+        return null
+    }
+
+    /** Knopf „Als bearbeitet markieren“: hakt den Fehler dauerhaft ab, ohne Auftrag. null = erledigt, sonst der Grund, warum nicht. */
+    @Synchronized
+    fun markieren(context: Context, e: Eintrag): String? {
+        if (!e.istFehler) return "Der Eintrag „${e.werkzeug}“ ist kein Fehler."
+        val app = context.applicationContext
+        abgleichen(app)
+        val s = _staende.value?.get(schluessel(e))
+        if (s != null && !s.sendbar) return if (s.phase == Phase.BEARBEITET) standText(s) else "Dieser Fehler ist gerade beim Programmierer. " + standText(s)
+        // Die Nummer eines früheren, gescheiterten Auftrags bleibt nur intern: Seine späten Meldungen heben die Markierung nicht auf.
+        setze(app, schluessel(e), Stand(Phase.BEARBEITET, s?.nummer.orEmpty()))
+        Logbuch.aktion("Aktivität: Fehler als bearbeitet markiert", e.werkzeug)
         return null
     }
 
@@ -330,21 +359,27 @@ object AktivitaetsAuftrag {
         }
     }
 
-    /** Sprachweg des Knopfs: der neueste Fehler oder der zu [suche] (Wort oder Uhrzeit), mit kurzem Warten auf den Ausgang. */
-    suspend fun perSprache(context: Context, suche: String): Ergebnis {
+    /**
+     * Sprachweg der beiden Knöpfe: der neueste Fehler oder der zu [suche] (Wort oder Uhrzeit), senden mit kurzem Warten auf den Ausgang
+     * oder ([markieren]) nur abhaken. Abgehakte zählen nicht mehr mit, beim Abhaken auch keine, die beim Programmierer sind.
+     */
+    suspend fun perSprache(context: Context, suche: String, markieren: Boolean = false): Ergebnis {
+        abgleichen(context)
         val uhr = DateTimeFormatter.ofPattern("d.M. HH:mm", Locale.GERMAN)
         fun zeit(e: Eintrag) = uhr.format(Instant.ofEpochMilli(e.zeit).atZone(ZoneId.systemDefault()))
         val uhrzeit = uhrzeit(suche)
-        val treffer = Protokoll.eintraege.value.filter { it.istFehler && when {
+        fun waehlbar(e: Eintrag) = e.istFehler && _staende.value?.get(schluessel(e)).let { s -> if (markieren) s == null || s.sendbar else s?.phase != Phase.BEARBEITET }
+        val treffer = Protokoll.eintraege.value.filter { waehlbar(it) && when {
             suche.isEmpty() -> true
             uhrzeit != null -> Instant.ofEpochMilli(it.zeit).atZone(ZoneId.systemDefault()).let { z -> z.hour == uhrzeit.first && z.minute == uhrzeit.second }
             else -> it.werkzeug.contains(suche, true) || it.text.contains(suche, true)
         } }
-        val e = treffer.firstOrNull() ?: return Ergebnis(if (suche.isEmpty()) "Unter Aktivität steht kein Fehler." else "Unter Aktivität steht kein Fehler zu „$suche“.", keineAenderung = true)
+        val e = treffer.firstOrNull() ?: return Ergebnis(if (suche.isEmpty()) "Unter Aktivität steht kein offener Fehler." else "Unter Aktivität steht kein offener Fehler zu „$suche“.", keineAenderung = true)
         // Mehrere verschiedene Funktionen oder dieselbe Uhrzeit an mehreren Tagen passen: nicht raten.
         val verschieden = if (uhrzeit != null) treffer else treffer.distinctBy { it.werkzeug }
         if (suche.isNotEmpty() && verschieden.size > 1)
-            return Ergebnis("Mehrere Fehler passen, nichts wurde gesendet. Frag Frank, welchen er meint: " + verschieden.take(6).joinToString(", ") { "${it.werkzeug} (${zeit(it)})" } + ".", keineAenderung = true)
+            return Ergebnis("Mehrere Fehler passen, nichts ist geschehen. Frag Frank, welchen er meint: " + verschieden.take(6).joinToString(", ") { "${it.werkzeug} (${zeit(it)})" } + ".", keineAenderung = true)
+        if (markieren) return Ergebnis(markieren(context, e) ?: "Fehler „${e.werkzeug}“ vom ${zeit(e)} ist als bearbeitet markiert. Es ging kein Auftrag an den Programmierer.")
         starten(context, e)?.let { return Ergebnis(it, keineAenderung = true) }
         val k = schluessel(e)
         val ende = withTimeoutOrNull(60_000) { staende.first { m -> m?.get(k)?.phase in listOf(Phase.UEBERGEBEN, Phase.GESCHEITERT) }?.get(k) }
