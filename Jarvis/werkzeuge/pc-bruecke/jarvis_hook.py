@@ -43,9 +43,10 @@ Lokale Sitzungen (am Rechner direkt gestartet, nicht über Jarvis): Die Claude-C
 Sitzung python jarvis_hook.py lokal <art> auf. In Jarvis-Sitzungen (JARVIS_AUFTRAG_ID gesetzt) und ohne interaktive CLI
 (claude -p, SDK) endet das sofort. Sonst bekommt die Sitzung eine feste Nummer aus ihrer session_id (lokale_nummer, gleich
 auch nach --resume) und meldet wie ein Jarvis-Auftrag, mit dem Feld „lokal“ (Name, Ordner, Rechner, Claude-App-Link).
-Abweichungen: Eine Auswahlfrage (frage) steht zugleich am Rechner und in Jarvis (siehe frage); nach Ablauf entscheidet
-die Sitzung selbst, auch lokal (Vorgabe vom 07.11.2026). Stop läuft
-async: Eine freie Rückfrage am Zugende wartet nicht, Franks Antwort in Jarvis kommt als Nachtrag über den Warter. prompt
+Abweichungen (Franks Vorgabe vom 24.12.2026, ersetzt die vom 24.10.2026): Rückfragen einer am Rechner gestarteten Sitzung
+bleiben am Rechner und gehen nie an Jarvis, weder Auswahlfragen (frage: nur der Dialog dort, mit Frist, wo der Frage-Warter
+tippen kann) noch freie Fragen am Zugende (stop: nur der stille Bericht). Rückfragen am Handy gibt es allein für Aufträge, die
+Jarvis gestartet hat. Stop läuft async. prompt
 (UserPromptSubmit) zeigt in Jarvis, was am Rechner eingegeben wurde. Entfernt Frank die Sitzung in Jarvis, antwortet der
 Relay „entfernt“: Die Marke entfernt-<Nummer> lässt danach jeden Hook still enden; die Sitzung selbst läuft weiter.
 Sitzungen ohne diese Hooks (vor dem Update gestartet) liest jarvis_lokal.py über das Sitzungsregister nur mit.
@@ -265,8 +266,14 @@ def melde_sicher(stand: str, schritt: str, frage: dict | None = None, versuche: 
     return False
 
 
+# Kennung einer Rückfrage, die nur am Rechner steht (lokale Sitzung): Jarvis erfährt weder von ihr noch von ihrem Ausgang.
+NUR_RECHNER = "lokal-"
+
+
 def frage_status(frage_id: str, status: str, antwort: str = "", grund: str = "", versuche: int = 3) -> bool:
     """Ausgang einer Rückfrage an Relay und Jarvis: beantwortet (in Jarvis), am_pc (Dialog am Rechner), erledigt."""
+    if frage_id.startswith(NUR_RECHNER):
+        return True   # Jarvis kennt diese Rückfrage nicht
     return melde_sicher("frage_status", "", {"frage_id": frage_id, "status": status, "antwort": antwort[:2000], "grund": grund}, versuche=versuche)
 
 
@@ -1216,9 +1223,6 @@ def warte(eingabe: dict) -> int:
 # ---------------------------------------------------------------- Lokale Sitzungen (siehe Kopf)
 
 ZEICHEN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # wie Auftragsbuch.neueNummer in der App
-# So lange ist eine freie Rückfrage einer lokalen Sitzung in Jarvis beantwortbar: fünf Minuten wie jede Rückfrage (Franks Vorgabe
-# vom 15.11.2026; vorher 24 Stunden, Jarvis zeigte dann „noch 1.440 min“). Danach beantwortet Frank sie am Rechner.
-FRAGE_HALTEN_LOKAL_S = 300
 
 
 def setze_auftrag(nummer: str) -> None:
@@ -1322,34 +1326,33 @@ def registriere(transkript: str) -> bool:
         return True
 
 
-def merke_freie_frage(frage_id: str) -> None:
-    """Offene freie Rückfrage einer lokalen Sitzung: Tippt Frank am Rechner weiter, gilt sie dort als beantwortet (prompt)."""
+def merke_freie_frage() -> None:
+    """Freie Rückfrage am Zugende einer lokalen Sitzung, nur im Zustand am Rechner: Das CLI-Aufräumen (jarvis_cli_aufraeumen.py)
+    schließt die Sitzung nicht, solange Frank sie nicht beantwortet hat (prompt)."""
     try:
         with Sperre():
             z = lies_zustand()
-            z["frei_offen"] = (z.get("frei_offen") or [])[-9:] + [frage_id]
+            z["frei_offen"] = [NUR_RECHNER + uuid.uuid4().hex[:12]]
             schreib_zustand(z)
     except SperreBelegt as fehler:
         schreib(f"merke_freie_frage: {fehler}")
 
 
 def prompt(eingabe: dict) -> None:
-    """UserPromptSubmit (lokal, async): Was Frank am Rechner eingibt, steht auch in Jarvis; offene freie Rückfragen sind damit beantwortet."""
+    """UserPromptSubmit (lokal, async): Was Frank am Rechner eingibt, steht auch in Jarvis."""
     text = lesbar(str(eingabe.get("prompt") or ""))
     if not text or text.startswith(WARTER_PRAEFIXE):
         # Vom Frage-Warter getippt: Das meldet er selbst, und es ist keine Antwort auf andere offene Rückfragen.
         return
     with Sperre():
         z = lies_zustand()
-        offen = z.pop("frei_offen", [])
+        z.pop("frei_offen", None)   # Franks Eingabe beantwortet die freie Rückfrage
         erster = not z.get("auftrag_gemeldet")
         z["auftrag_gemeldet"] = True
         schreib_zustand(z)
     # Die erste Eingabe ist der Auftrag der Sitzung (Jarvis zeigt ihn über Rückfragen, wie bei eigenen Aufträgen).
     if erster:
         LOKAL_INFO["auftrag"] = text[:1500]
-    for frage_id in offen:
-        frage_status(frage_id, "beantwortet_am_pc", antwort=text, versuche=2)
     melde_still("laeuft", "👤 Frank am PC: " + kuerze(text, 1500))
 
 
@@ -1391,7 +1394,7 @@ def lokal(art: str) -> int:
     LOKAL_INFO.update(lokal_angaben(sitzung, str(eingabe.get("cwd") or os.getcwd()), True))
     try:
         if registriere(str(eingabe.get("transcript_path") or "")):
-            melde_still_leer(f"💻 Gestartet auf dem PC ({rechner()}): Jarvis begleitet diese Sitzung. Rückfragen beantwortest du hier, "
+            melde_still_leer(f"💻 Gestartet auf dem PC ({rechner()}): Jarvis begleitet diese Sitzung. Rückfragen stellt sie nur am PC, "
                              "Nachträge gehen direkt in die Sitzung. Löschen entfernt sie nur aus Jarvis, am PC läuft sie weiter.")
         return {"post": post, "frage": frage, "stop": stop, "puls": puls, "warte": warte, "fehlschlag": fehlschlag,
                 "prompt": prompt, "ende": ende}.get(art, lambda _: None)(eingabe) or 0
@@ -2145,7 +2148,8 @@ def frage_warter(pfad: str) -> int:
     # Die Frist zählt nach der lokalen Uhr: Auch ohne Relay schließt der Dialog nach fünf Minuten.
     ende = time.monotonic() + max(0.0, float(d["frist"]) - time.time())
     zuletzt_neu = time.monotonic()
-    jarvis_zu = False
+    nur_rechner = frage_id.startswith(NUR_RECHNER)
+    jarvis_zu = nur_rechner   # nie in Jarvis: nur die Frist am Rechner überwachen
     antwort = None
     leer = False
     while time.monotonic() < ende:
@@ -2194,7 +2198,7 @@ def frage_warter(pfad: str) -> int:
     else:
         jarvis_selbst = False
         grund = ("Frank hat in Jarvis ohne Auswahl geantwortet" if leer
-                 else f"Frank hat in {minuten} Minuten weder am Rechner noch in Jarvis geantwortet")
+                 else f"Frank hat in {minuten} Minuten " + ("am Rechner nicht geantwortet" if nur_rechner else "weder am Rechner noch in Jarvis geantwortet"))
         antworten = ohne_antwort(ein, fragen, grund)["hookSpecificOutput"]["updatedInput"]["answers"]
         text = "; ".join(antworten.values())
         eingabe = WARTER_PRAEFIXE[2] + " " + " | ".join(f"„{k}“ → {v}" for k, v in antworten.items())
@@ -2231,8 +2235,10 @@ def frage_warter(pfad: str) -> int:
     merke_frage(schluessel, frage_id, "beantwortet")
     if not ok:
         frage_status(frage_id, "erledigt", antwort=text, grund="tippen_fehlgeschlagen")
-        melde("stoerung", "⚠️ Der Rückfrage-Dialog ist geschlossen, aber die Antwort kam nicht in der Sitzung an: Sie wartet am Rechner "
-                          "auf eine Eingabe. " + text[:300])
+        # Bei einer Rückfrage nur am Rechner still, eine Störung käme als Benachrichtigung aufs Handy.
+        (melde_still if nur_rechner else melde)("laeuft" if nur_rechner else "stoerung",
+                                                "⚠️ Der Rückfrage-Dialog ist geschlossen, aber die Antwort kam nicht in der Sitzung "
+                                                "an: Sie wartet am Rechner auf eine Eingabe. " + text[:300])
         return 0
     if antwort:
         frage_status(frage_id, "beantwortet", antwort=text)
@@ -2283,18 +2289,12 @@ def frage(eingabe: dict) -> None:
     sende_sperre(sperr)
     sende(raus)
     tool_use_id = str(eingabe.get("tool_use_id") or "")
-    frage_id = uuid.uuid4().hex[:12]
+    frage_id = (NUR_RECHNER if LOKAL else "") + uuid.uuid4().hex[:12]
     kurz = " / ".join(str(f.get("question", "")) for f in fragen)
     # Mit Frist (Sekunden seit 1970): Jarvis zeigt, wie lange die Frage dort noch beantwortbar ist.
     daten = {"frage_id": frage_id, "fragen": fragen, "bis": int(time.time() + FRAGE_WARTEN_S), "tool_use_id": tool_use_id}
-    # Franks Vorgabe vom 24.10.2026: Auch eine am Rechner gestartete Sitzung schickt ihre Rückfrage immer als Ja/Nein-Fenster an
-    # Jarvis, wie ein Jarvis-Auftrag (früher nur eine stille Zeile „Rückfrage am PC“, sobald er in den letzten fünf Minuten am
-    # Rechner etwas getippt hatte).
-    if not melde_sicher("frage", "❓ " + kurz, daten) or (LOKAL and ist_entfernt()):
-        if LOKAL:
-            # Eine am Rechner gestartete Sitzung entscheidet nie an Franks Stelle: Der Dialog erscheint dort.
-            schreib("Rückfrage nicht an Jarvis zugestellt: Dialog am Rechner")
-            return
+    # Franks Vorgabe vom 24.12.2026 (ersetzt 24.10.2026): Eine am Rechner gestartete Sitzung fragt nur dort, nie am Handy.
+    if not LOKAL and not melde_sicher("frage", "❓ " + kurz, daten):
         # Ohne Jarvis wartete der Dialog am Rechner ohne Ende, und die Sitzung stünde (Franks Vorgabe vom 23.10.2026: nie).
         schreib("Rückfrage nicht an Jarvis zugestellt: Sitzung entscheidet selbst")
         sys.stdout.write(json.dumps(ohne_antwort(ein, fragen, "Jarvis war nicht erreichbar")))
@@ -2310,28 +2310,29 @@ def frage(eingabe: dict) -> None:
                                 "claude_start": startzeit(pid) or "", "ziel": ziel,
                                 "fragen": fragen, "ein": ein, "kurz": kurz, "melde_daten": daten, "auftrag": AUFTRAG, "lokal": LOKAL,
                                 "lokal_info": LOKAL_INFO, "transkript": str(eingabe.get("transcript_path") or "")}):
-            schreib(f"Rückfrage am Rechner und in Jarvis offen bis {time.strftime('%H:%M:%S', time.localtime(daten['bis']))}, Frage-Warter läuft")
+            schreib(f"Rückfrage {'nur am Rechner' if LOKAL else 'am Rechner und in Jarvis'} offen bis {time.strftime('%H:%M:%S', time.localtime(daten['bis']))}, Frage-Warter läuft")
             bis = time.strftime("%H:%M", time.localtime(daten["bis"]))
-            neu = [{**f, "question": f"{f.get('question', '')} (⏱️ Antwort hier oder in Jarvis bis {bis} Uhr, danach entscheidet die Sitzung selbst)"}
+            neu = [{**f, "question": f"{f.get('question', '')} (⏱️ Antwort hier{'' if LOKAL else ' oder in Jarvis'} bis {bis} Uhr, danach entscheidet die Sitzung selbst)"}
                    if isinstance(f, dict) else f for f in fragen]
             # ask + updatedInput: Der normale Dialog erscheint, nur mit der Frist im Fragetext.
             sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
-                                                                "permissionDecisionReason": "Rückfrage an Frank (auch in Jarvis)",
+                                                                "permissionDecisionReason": "Rückfrage an Frank" if LOKAL else "Rückfrage an Frank (auch in Jarvis)",
                                                                 "updatedInput": {**ein, "questions": neu}}}))
             return
+    if LOKAL:
+        # Ohne Ziel zum Tippen (Terminal.app ohne tmux): der normale Dialog, er wartet ohne Frist auf Frank.
+        merke_frage(tool_use_id, frage_id, "am_pc")
+        schreib("Rückfrage nur am Rechner (Dialog ohne Frist)")
+        return
     merke_frage(tool_use_id, frage_id, "jarvis")
-    # Ohne Ziel zum Tippen wartet der Hook selbst. Seit 07.11.2026 schließt eine Eingabe am Rechner die Frage in Jarvis nicht mehr
-    # vorzeitig (sie bleibt die vollen fünf Minuten), und nach Ablauf entscheidet auch eine lokale Sitzung selbst.
-    antwort = warte_auf_antwort(frage_id, lambda: melde("frage", "❓ " + kurz, daten), am_pc=(lambda: False) if LOKAL else None)
+    # Ohne Ziel zum Tippen wartet der Hook selbst; nach Ablauf entscheidet die Sitzung selbst.
+    antwort = warte_auf_antwort(frage_id, lambda: melde("frage", "❓ " + kurz, daten))
     geschlossen = bool(antwort and antwort.get("geschlossen"))
     if geschlossen:
         antwort = None
         grund = "Die Rückfrage wurde in Jarvis ohne Antwort geschlossen"
     else:
         grund = f"Frank hat in {FRAGE_WARTEN_S // 60} Minuten nicht geantwortet"
-    if LOKAL and geschlossen:
-        # In Jarvis geschlossen: Frank antwortet lieber am Rechner, dort steht dann der Dialog.
-        antwort = {"freigeben": True, "abgelaufen": True}
     if antwort and antwort.get("freigeben"):
         # Frank hat in Jarvis „In der Claude-App beantworten“ getippt (oder sitzt wieder am Rechner): der normale Dialog erscheint.
         warum = "am_rechner" if antwort.get("am_pc") else "abgelaufen" if antwort.get("abgelaufen") else "freigegeben"
@@ -2420,17 +2421,10 @@ def stop(eingabe: dict) -> None:
     # 1/2/3 nach einer Frage, etwa Frage 1 des Research-Skills ohne AskUserQuestion); nur dann wartet der Hook (nie zweimal).
     ende = letzte.rstrip().rstrip("*_ )\"“”").strip()
     optionen, auswahl = optionen_im_text(letzte)
-    # Am Rechner gestartet: nie warten, am Rechner kann Frank sofort tippen. Die Rückfrage geht trotzdem immer an Jarvis wie bei
-    # einem Jarvis-Auftrag (Franks Vorgabe vom 24.10.2026); antwortet er dort, macht der Relay daraus einen Nachtrag
-    # (als_nachtrag), und der Warter weckt die Sitzung damit.
+    # Am Rechner gestartet: Die Frage steht dort im Terminal und geht nie als Rückfrage an Jarvis (Franks Vorgabe vom 24.12.2026);
+    # sie steht nur am Ende des stillen Berichts unten.
     if LOKAL and (ende.endswith("?") or auswahl):
-        frage_id = uuid.uuid4().hex[:12]
-        daten = {"frage_id": frage_id, "frei": True, "als_nachtrag": True, "bis": int(time.time() + FRAGE_HALTEN_LOKAL_S),
-                 "fragen": [{"question": letzte[-3000:], "options": optionen}]}
-        schritt = "❓ " + (letzte if len(letzte) <= MAX_TEXT - 2 else "[… Anfang gekürzt] " + letzte[-(MAX_TEXT - 40):])
-        if melde_sicher("frage", schritt, daten, versuche=2):
-            merke_freie_frage(frage_id)
-        return
+        merke_freie_frage()
     if (ende.endswith("?") or auswahl) and not eingabe.get("stop_hook_active") and not LOKAL:
         frage_id = uuid.uuid4().hex[:12]
         daten = {"frage_id": frage_id, "frei": True, "bis": int(time.time() + FRAGE_WARTEN_S),

@@ -90,7 +90,7 @@ def lies_mit(basis: Path, eintrag: dict) -> None:
     neu = h.registriere(pfad)
     if neu:
         h.melde_still_leer(f"💻 Läuft auf dem PC ({h.rechner()}), schon vor dem Jarvis-Update gestartet: Jarvis liest nur mit. "
-                           "Rückfragen und Nachträge gehen erst, wenn die Sitzung dort neu gestartet wird (claude --resume). "
+                           "Rückfragen stellt sie nur am PC, Nachträge gehen erst, wenn die Sitzung dort neu gestartet wird (claude --resume). "
                            "Löschen entfernt sie nur aus Jarvis.")
     if not pfad:
         return
