@@ -484,6 +484,8 @@ object Meldungen {
             if (frei != true) return
             val p = profil(context, art)
             if (!ausdruecklich && (!an(context, art) || inRuhe(context, art) || (art.vorlesen && !p.vorlesen))) return
+            // Nur ein Hinweis: Er nimmt einem laufenden oder pausierten Vorlesen auch nach langem Warten nie die Stelle.
+            if (art === Meldungsarten.FEHLER && de.frank.jarvis.observability.FehlerMelder.vorleserBelegt()) return
             if (!warten) {
                 beginnt()
                 Ansage.sprich(context, art.id, titel, text, p.lautstaerke, p.stimmWahl)

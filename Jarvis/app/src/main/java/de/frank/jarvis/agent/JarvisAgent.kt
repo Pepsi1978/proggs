@@ -502,7 +502,7 @@ class JarvisAgent(context: Context) {
         if (!abschluss || schritte == 0) {
             beiAbbruch(grund)
             // Ein Modellfehler wurde oben schon mit Ursache eingeordnet gemeldet: hier nur eintragen.
-            Protokoll.melde(Quelle.JARVIS, "Abbruch", grund, ok = false, ursache = modellFehler, melden = modellFehler == null)
+            Protokoll.melde(Quelle.JARVIS, "Abbruch", grund, ok = false, ursache = modellFehler, melden = modellFehler == null, ersetzt = modellFehler?.let { "Antwort: Modellschritt" })
             return null
         }
         // Nach einem Modellfehler (oft die Kontextlänge) alle Ergebnisse knapp halten, damit der Zwischenstand überhaupt durchgeht.
@@ -517,7 +517,7 @@ class JarvisAgent(context: Context) {
             ?.let { WerkzeugMarkup.entferne(it).ifBlank { null } }
         val endgrund = if (antwort != null) "$grund; Zwischenstand geschrieben" else "$grund; auch der Zwischenstand kam nicht zustande"
         beiAbbruch(endgrund)
-        Protokoll.melde(Quelle.JARVIS, "Abbruch", endgrund, ok = false, ursache = modellFehler, melden = modellFehler == null)
+        Protokoll.melde(Quelle.JARVIS, "Abbruch", endgrund, ok = false, ursache = modellFehler, melden = modellFehler == null, ersetzt = modellFehler?.let { "Antwort: Modellschritt" })
         return antwort
     }
 
@@ -614,7 +614,7 @@ class JarvisAgent(context: Context) {
         }
         (pruefung as? de.frank.jarvis.faehigkeit.LoeschSchutz.Entscheidung.Frei)?.code?.let { de.frank.jarvis.faehigkeit.LoeschSchutz.erledigt(it, r.text) }
         Logbuch.dauer("Werkzeug: $name", System.currentTimeMillis() - werkzeugBeginn, if (r.fehler) "Fehler: " + r.text.take(160) else "${r.text.length} Zeichen")
-        Protokoll.melde(Quelle.JARVIS, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache, melden = !r.rueckfrage)
+        Protokoll.melde(Quelle.JARVIS, werkzeug.titel, r.text, !r.fehler, ursache = r.ursache, hinweis = r.rueckfrage)
         if (!werkzeug.nurLesen && !r.fehler && !r.keineAenderung) {
             // Was Jarvis selbst geändert hat, steht sofort im Live-Gedächtnis.
             Lagebild.nachAktion(app, name, "Jarvis")

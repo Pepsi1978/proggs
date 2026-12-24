@@ -219,7 +219,7 @@ object Agenten {
             return r.also { ende = (when { r.abgebrochen -> Vorgang.ABGEBROCHEN; r.titel == null -> Vorgang.FEHLGESCHLAGEN; else -> Vorgang.FERTIG }) to r }
         } catch (e: kotlinx.coroutines.CancellationException) {
             ende = Vorgang.ABGEBROCHEN to AgentenErgebnis(null, e.message ?: "abgebrochen")
-            Protokoll.melde(Quelle.JARVIS, "Agent ${plan.name}", "Abgebrochen: ${auftrag.take(120)}", ok = false)
+            Protokoll.melde(Quelle.JARVIS, "Agent ${plan.name}", "Abgebrochen: ${auftrag.take(120)}", ok = false, hinweis = true)
             throw e
         } finally {
             if (vorgang != null) {

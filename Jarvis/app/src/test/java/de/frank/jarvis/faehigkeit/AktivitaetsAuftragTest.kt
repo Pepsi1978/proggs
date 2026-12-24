@@ -40,4 +40,43 @@ class AktivitaetsAuftragTest {
         assertNull(AktivitaetsAuftrag.auswerten(null))
         assertNotNull(AktivitaetsAuftrag.text(diagnose(), gut).takeIf { it.contains(gut) })
     }
+
+    private val fehler = de.frank.jarvis.data.Eintrag(1L, de.frank.jarvis.data.Quelle.JARVIS, "Wetter", "kaputt", ok = false)
+    private fun lage(unbestaetigt: Boolean = false, fertig: Boolean = false, wiederholbar: Boolean = false) = ProgrammierFaehigkeit.Companion.UebergabeLage(unbestaetigt, fertig, wiederholbar, "g")
+    private val gesendet = AktivitaetsAuftrag.Stand(AktivitaetsAuftrag.Phase.UEBERGEBEN, "ABCDE")
+
+    @Test fun obenBisZurBestaetigtenUebergabe() {
+        assertTrue(AktivitaetsAuftrag.oben(fehler, null))
+        assertTrue(AktivitaetsAuftrag.oben(fehler, AktivitaetsAuftrag.fortgeschrieben(gesendet, lage(unbestaetigt = true))))
+        val laeuft = AktivitaetsAuftrag.fortgeschrieben(gesendet, lage())
+        assertFalse(AktivitaetsAuftrag.oben(fehler, laeuft))
+        assertFalse(laeuft.sendbar)
+        assertFalse(AktivitaetsAuftrag.kartenText(laeuft).contains("Behebung"))
+        assertFalse(AktivitaetsAuftrag.oben(fehler.copy(ok = true), null))
+        assertFalse(AktivitaetsAuftrag.oben(fehler.copy(hinweis = true), null))
+    }
+
+    @Test fun nieGestartetBleibtObenUndSendbar() {
+        listOf(lage(wiederholbar = true), null).forEach {
+            val s = AktivitaetsAuftrag.fortgeschrieben(gesendet, it)
+            assertTrue(AktivitaetsAuftrag.oben(fehler, s) && s.sendbar)
+        }
+    }
+
+    @Test fun ausgangBleibtOhneAuftragsbuchErhalten() {
+        val laeuft = AktivitaetsAuftrag.fortgeschrieben(gesendet, lage())
+        val behoben = AktivitaetsAuftrag.fortgeschrieben(laeuft, lage(fertig = true))
+        assertTrue(AktivitaetsAuftrag.kartenText(behoben).contains("Behebung bestätigt"))
+        assertEquals(behoben, AktivitaetsAuftrag.fortgeschrieben(behoben, null))
+        val gescheitert = AktivitaetsAuftrag.fortgeschrieben(laeuft, lage(wiederholbar = true))
+        assertTrue(gescheitert.sendbar && !AktivitaetsAuftrag.oben(fehler, gescheitert))
+        assertEquals(gescheitert, AktivitaetsAuftrag.fortgeschrieben(gescheitert, null))
+    }
+
+    @Test fun uhrzeitUndHandyUse() {
+        assertEquals(9 to 5, AktivitaetsAuftrag.uhrzeit("9:05"))
+        assertEquals(19 to 5, AktivitaetsAuftrag.uhrzeit("19.05 Uhr"))
+        assertNull(AktivitaetsAuftrag.uhrzeit("Wetter"))
+        assertFalse(HandyUse.nurRechner(AktivitaetsAuftrag.daten("nutze Handy Use, mit handyuse")))
+    }
 }

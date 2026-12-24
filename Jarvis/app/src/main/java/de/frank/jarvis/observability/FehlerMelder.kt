@@ -44,6 +44,9 @@ object FehlerMelder {
     // Auf [faden] benutzt (beim Absturz einmalig vom abstürzenden Faden), darum synchronisiert.
     private val zuletzt = HashMap<String, Long>()
     private val stunde = HashMap<Boolean, ArrayDeque<Long>>()
+    /** Bei erschöpftem Kontingent ohne Meldung, aber unter Aktivität eingetragen (je Fehlerart wieder nach [SPERRE_MS]). */
+    private val nurEingetragen = HashMap<String, Long>()
+    private enum class Faellig { NEIN, NUR_EINTRAG, JA }
 
     fun starte(context: Context) { if (app == null) app = context.applicationContext }
 
@@ -77,16 +80,19 @@ object FehlerMelder {
 
     /** Sperre und Stundenkontingent; nur dieser kurze Teil ist synchronisiert (der Absturz wartet so nie auf das Lesen des Logbuchs). */
     @Synchronized
-    private fun faellig(schluessel: String, vorrang: Boolean): Boolean {
+    private fun faellig(schluessel: String, vorrang: Boolean): Faellig {
         val jetzt = SystemClock.elapsedRealtime()
         zuletzt.entries.removeAll { it.value <= jetzt - SPERRE_MS }
-        if (zuletzt.containsKey(schluessel)) return false
+        if (zuletzt.containsKey(schluessel)) return Faellig.NEIN
         val liste = stunde.getOrPut(vorrang) { ArrayDeque() }
         while (liste.isNotEmpty() && liste.first() <= jetzt - STUNDE_MS) liste.removeFirst()
-        if (liste.size >= HOECHSTENS_JE_STUNDE) return false
+        if (liste.size >= HOECHSTENS_JE_STUNDE) {
+            nurEingetragen.entries.removeAll { it.value <= jetzt - SPERRE_MS }
+            return if (nurEingetragen.put(schluessel, nurEingetragen[schluessel] ?: jetzt) != null) Faellig.NEIN else Faellig.NUR_EINTRAG
+        }
         liste.addLast(jetzt)
         zuletzt[schluessel] = jetzt
-        return true
+        return Faellig.JA
     }
 
     /** [gruendlich] = false beim Absturz: kein Logbuch-Lesen und kein Entschlüsseln der Helfer-Zugänge auf dem abstürzenden Faden. */
@@ -96,14 +102,16 @@ object FehlerMelder {
     ) {
         try {
             val schluessel = funktion.take(60) + "|" + art(fehler) + "|" + art(rueckfall.orEmpty())
-            if (!faellig(schluessel, vorrang)) return
+            val faellig = faellig(schluessel, vorrang)
+            if (faellig == Faellig.NEIN) return
             // Vor der Meldung: Sie schickt Frank zur Aktivität, dort muss der Fehler stehen.
-            Protokoll.fehlerErgaenzen(funktion, fehler, buildString {
+            Protokoll.fehlerErgaenzen(ctx, funktion, fehler, buildString {
                 if (stimme != null) append("Stimme: ").append(stimme).append('\n')
                 append(fehler).append("\nUrsache: ").append(ursache(fehler))
                 if (rueckfall != null) append("\nRückfallebene: ").append(rueckfall)
                 if (stelle != null) append("\nStelle im Code:\n").append(stelle)
             }, zeit, sofort = !gruendlich)
+            if (faellig == Faellig.NUR_EINTRAG) return
             // Ohne Erlaubnis erscheint keine Meldung: dann auch keinen Auftrag bauen.
             val kennung = if (!erlaubt(ctx)) null else runCatching {
                 val auftrag = reparaturAuftrag(ctx, funktion, fehler, rueckfall, stimme, stelle, zeit, gruendlich)
@@ -133,9 +141,16 @@ object FehlerMelder {
             if (angesagt > 0 && jetzt - angesagt < ANSAGE_ABSTAND_MS) return
             angesagt = jetzt
         }
-        Meldungen.vorlesenSpaeter(ctx, Meldungsarten.FEHLER, TITEL, Meldungen.profil(ctx, Meldungsarten.FEHLER).sprechtext(""), "hinweis", ausdruecklich = probe, solange = {
-            de.frank.jarvis.speech.Vorleser.aktuell()?.stand?.value?.zustand.let { it != null && it != de.frank.jarvis.speech.VorleseZustand.AUS && it != de.frank.jarvis.speech.VorleseZustand.PAUSIERT }
-        })
+        Meldungen.vorlesenSpaeter(ctx, Meldungsarten.FEHLER, TITEL, Meldungen.profil(ctx, Meldungsarten.FEHLER).sprechtext(""), "hinweis", ausdruecklich = probe, solange = ::vorleserBelegt)
+    }
+
+    /** Läuft oder pausiert gerade ein Vorlesen? */
+    fun vorleserBelegt(): Boolean = de.frank.jarvis.speech.Vorleser.aktuell()?.stand?.value?.zustand.let { it != null && it != de.frank.jarvis.speech.VorleseZustand.AUS }
+
+    /** Frank hat auf die Meldung getippt: Ihre Ansage ist erledigt und hält die Vorbereitung des Reparaturauftrags nicht auf. Nur auf dem Hauptfaden. */
+    fun verstummen() {
+        Meldungen.vorlesenAbbrechen(Meldungsarten.FEHLER)
+        de.frank.jarvis.speech.Vorleser.aktuell()?.let { if (it.stand.value.quelle?.startsWith("${Meldungsarten.FEHLER.id}:") == true) it.stopp() }
     }
 
     /** Probe aus Einstellungen → Benachrichtigungen: der Hinweis ohne Reparaturauftrag. */
@@ -180,7 +195,7 @@ object FehlerMelder {
             .format(java.time.Instant.ofEpochMilli(zeit).atZone(java.time.ZoneId.systemDefault()))
         // Nur die letzten Fehler dieses Funktionsbereichs; der Absturz liest keine Dateien.
         val verlauf = if (gruendlich) runCatching { Logbuch.letzteFehler(funktion, 8) }.getOrDefault(emptyList()) else emptyList()
-        val roh = FehlerAuftrag.text(FehlerAuftrag.Diagnose(funktion, fehler, ursache(fehler), rueckfall, stimme, uhr, version, geraet, stelle, verlauf))
+        val roh = FehlerAuftrag.text(FehlerAuftrag.Diagnose(funktion, fehler, ursache(fehler), rueckfall, stimme, uhr, version, geraet, stelle, verlauf, "F$zeit"))
         return if (!gruendlich) roh else runCatching { de.frank.jarvis.helfer.KontenRegister.schwaerzen(ctx, roh) }.getOrDefault(roh)
     }
 

@@ -321,7 +321,7 @@ object Tagesauswertung {
             ), "neue Tagesauswertung")
             // Der Modellfehler ist oben schon mit Ursache eingeordnet gemeldet: hier nur eintragen.
             Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "$anlass: " + (if (fertig.mitKi) "erstellt mit ${fertig.modell}" else if (ohneNetz) "nur Datenbericht, Deutung wartet auf Internet" else if (deuten) "nur Datenbericht, Modell nicht erreichbar" else "nur Datenbericht, Deutung ausgeschaltet"),
-                fertig.mitKi || !deuten, melden = !modellFehlerGemeldet && !ohneNetz)
+                fertig.mitKi || !deuten, melden = !modellFehlerGemeldet && !ohneNetz, ersetzt = if (modellFehlerGemeldet) "Tagesauswertung: Modell fehlgeschlagen" else null)
             Logbuch.dauer("Tagesauswertung", System.currentTimeMillis() - beginn, "$anlass, " + if (fertig.mitKi) "mit Deutung" else "nur Datenbericht")
             return fertig
         } catch (e: CancellationException) {
@@ -332,7 +332,7 @@ object Tagesauswertung {
         } catch (e: Exception) {
             Log.e(TAG, "Auswertung fehlgeschlagen", e)
             Logbuch.fehler("Tagesauswertung fehlgeschlagen", e, anlass)
-            Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "Fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}", ok = false, ursache = e, melden = false)
+            Protokoll.melde(Quelle.JARVIS, "Tagesauswertung", "Fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}", ok = false, ursache = e, melden = false, ersetzt = "Tagesauswertung fehlgeschlagen")
             _stand.value = _stand.value.copy(laeuft = false, schritt = "")
             return null
         } finally {

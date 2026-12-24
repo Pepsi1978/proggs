@@ -2578,6 +2578,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     private fun verteile(eintrag: JSONObject, frage: JSONObject?, benachrichtigen: Boolean = true, von: String = ProgrammierChat.VON_PROGRAMMIERER) {
         // Ende eines Auftrags melden (etwa für die Einrichtung, die danach frisch prüft).
         if (eintrag.optString("stand") in listOf("fertig", "fehler")) beendet.tryEmit(eintrag.optString("id"))
+        AktivitaetsAuftrag.auftragGemeldet(app, eintrag.optString("id"), eintrag.optString("auftrag"))
         if (de.frank.jarvis.helfer.HelferAblauf.istBau(eintrag.optString("id"))) {
             de.frank.jarvis.helfer.HelferAblauf.sitzungsMeldung(app, eintrag)
             // Werkzeugbau: Routine beantwortet Jarvis selbst; nur was übrig bleibt, geht als Vollbild an Frank.

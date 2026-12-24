@@ -102,6 +102,9 @@ object HelferKatalog {
     private val GESPERRTE_WERKZEUGE = Regex("^(helfer_.*|programm.*|agent_starten|agenten|vorgang_.*|mail_senden|einstellungen|jarvis_merken|jarvis_vergessen|jarvis_gemerktes_verdichten|jarvis_langzeitkontext_ersetzen|langzeitgedaechtnis_(?:speichern|aendern|einordnen|fragen|verlauf)|mac_.*|windows_.*|power_pc_.*|strix_.*|jarvis_mac_.*|jarvis_windows_hp_.*|jarvis_windows_power_.*|jarvis_windows_strix_.*|suno_.*|.*_loeschen)$")
     fun werkzeugGesperrt(name: String) = GESPERRTE_WERKZEUGE.matches(name)
 
+    /** Einzelne Aktionen erlaubter Werkzeuge: Programmieraufträge startet ein Helfer auch nicht über die Wartung. */
+    fun aktionGesperrt(name: String, a: JSONObject) = name == "jarvis_wartung" && a.optString("aktion") == "fehler_an_programmierer"
+
     private fun lies(d: File): JSONArray = runCatching { JSONArray(d.readText()) }.getOrDefault(JSONArray())
 
     private fun schreib(c: Context, a: JSONArray, d: File = katalogDatei(c)) {

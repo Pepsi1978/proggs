@@ -2038,6 +2038,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun fehlerAuftragOeffnen(kennung: String) {
         val app = getApplication<Application>()
+        de.frank.jarvis.observability.FehlerMelder.verstummen()
         if (de.frank.jarvis.observability.FehlerAuftrag.holen(app, kennung) == null) return
         val wartend = de.frank.jarvis.observability.FehlerAuftrag.wartende(app)
         if (kennung !in wartend) de.frank.jarvis.observability.FehlerAuftrag.wartendeSetzen(app, wartend + kennung)
@@ -2087,9 +2088,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private fun fehlerAuftragEinsetzen(auftrag: String, neueAnhaenge: List<de.frank.jarvis.data.Anhang> = emptyList(), anlass: String = "Reparaturauftrag aus Fehlerbenachrichtigung") {
-        // Erst jetzt, nicht schon beim Tipp: Startbildschirm, alle Ansichten darüber zu.
-        reiter = Reiter.JARVIS
+    /** Schließt alles, was vor den Reitern liegt, damit der gewählte Reiter wirklich zu sehen ist. */
+    private fun ansichtenSchliessen() {
         if (merkOffen != null) merkSchliessen()
         GedaechtnisAnsicht.offen = false
         FunktionenAnsicht.offen = false
@@ -2097,6 +2097,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (de.frank.jarvis.bio.presentation.BioAnsicht.offen) de.frank.jarvis.bio.presentation.BioAnsicht.schliessen()
         if (de.frank.jarvis.cad.CadAnsicht.offen) de.frank.jarvis.cad.CadAnsicht.schliessen()
         if (openLauncherWahlOffen) { openLauncherWahlOffen = false; favoritPlatz = null }
+    }
+
+    /** Knopf „Aktivitäten öffnen“ der Fehlerbenachrichtigung. */
+    fun aktivitaetZeigen() {
+        de.frank.jarvis.observability.FehlerMelder.verstummen()
+        ansichtenSchliessen()
+        reiter = Reiter.AKTIVITAET
+    }
+
+    private fun fehlerAuftragEinsetzen(auftrag: String, neueAnhaenge: List<de.frank.jarvis.data.Anhang> = emptyList(), anlass: String = "Reparaturauftrag aus Fehlerbenachrichtigung") {
+        // Erst jetzt, nicht schon beim Tipp: Startbildschirm, alle Ansichten darüber zu.
+        reiter = Reiter.JARVIS
+        ansichtenSchliessen()
         // Vorhandene Eingabe geht nie verloren, auch kein früherer Reparaturauftrag: zurücklegen, mit ihrem Gespräch.
         if (entwurf.isNotBlank() || anhaenge.isNotEmpty()) {
             zurueckgelegt += Zurueckgelegt(sitzungId, entwurf, entwurfDiktiert, anhaenge.toList(), entwurfErledigt)

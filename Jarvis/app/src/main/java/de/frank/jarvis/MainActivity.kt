@@ -214,7 +214,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) biomarkerPruefen(intent)
         if (savedInstanceState == null) { listePruefen(intent); druckerTeilPruefen(intent) }
         // Auch nach einem Neuaufbau aus gesichertem Zustand: Die Kennung sorgt dafür, dass derselbe Tipp nur einmal vorbereitet wird.
-        fehlerAuftragPruefen(intent)
+        fehlerAuftragPruefen(intent, neuaufbau = savedInstanceState != null)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -233,16 +233,15 @@ class MainActivity : FragmentActivity() {
      * Tipp auf eine Fehlerbenachrichtigung: Startbildschirm mit dem Reparaturauftrag genau dieser Meldung in der Eingabeblase.
      * Nie beim Öffnen aus der Übersicht der letzten Apps (dort hinge noch der alte Intent); gesendet wird nur mit dem Pfeil.
      */
-    private fun fehlerAuftragPruefen(intent: Intent?) {
+    private fun fehlerAuftragPruefen(intent: Intent?, neuaufbau: Boolean = false) {
         // Knopf „Aktivitäten öffnen“ derselben Meldung: nur dorthin, ohne Reparaturauftrag.
         if (intent?.hasExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AKTIVITAET) == true) {
             val id = intent.getIntExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AKTIVITAET, 0)
             intent.removeExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_AKTIVITAET)
-            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+            // Nach dem Prozessende baut Android die Activity mit dem alten Intent neu auf: dann nicht noch einmal hinspringen.
+            if (neuaufbau || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
             de.frank.jarvis.observability.FehlerMelder.entfernen(this, id)
-            de.frank.jarvis.ui.GedaechtnisAnsicht.offen = false
-            de.frank.jarvis.ui.FunktionenAnsicht.offen = false
-            vm.reiter = de.frank.jarvis.ui.Reiter.AKTIVITAET
+            vm.aktivitaetZeigen()
             return
         }
         val kennung = intent?.getStringExtra(de.frank.jarvis.observability.FehlerMelder.EXTRA_KENNUNG) ?: return

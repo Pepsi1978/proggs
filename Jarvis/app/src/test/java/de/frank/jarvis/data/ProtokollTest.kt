@@ -22,4 +22,12 @@ class ProtokollTest {
         assertFalse(Protokoll.verzeichnet(liste, "Sprachausgabe", "IOException: Schlüssel ungültig", 10_000))
         assertFalse(Protokoll.verzeichnet(liste, "Jarvis: Tagesauswertung", "IOException: x", 60_000))
     }
+
+    @Test fun ergaenzterFehlerGehtImEigenenEintragAuf() {
+        val ergaenzt = Eintrag(9_000, Quelle.SYSTEM, "Antwort: Modellschritt", "HTTP 400", false)
+        val liste = Protokoll.mitErsatz(listOf(ergaenzt, e(1_000, true)), e(10_000, false, "Abbruch", "Modellfehler"), "Antwort: Modellschritt")
+        assertEquals(2, liste.size)
+        assertTrue(liste.first().text.contains("Modellfehler") && liste.first().text.contains("HTTP 400"))
+        assertEquals(3, Protokoll.mitErsatz(listOf(ergaenzt, e(1_000, true)), e(10_000, false), null).size)
+    }
 }

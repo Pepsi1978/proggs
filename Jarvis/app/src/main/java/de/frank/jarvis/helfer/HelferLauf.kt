@@ -125,6 +125,7 @@ object HelferLauf {
 
         fun werkzeug(name: String, argumente: String): String {
             check(name in h.rechte.werkzeuge && !HelferKatalog.werkzeugGesperrt(name)) { "Das Werkzeug $name ist für diesen Helfer nicht erlaubt." }
+            check(!HelferKatalog.aktionGesperrt(name, JSONObject(argumente))) { "Programmieraufträge sind für Helfer nicht erlaubt." }
             val w = Register.werkzeuge(c).firstOrNull { it.name == name } ?: error("Dieses Werkzeug gibt es nicht: $name")
             check(w.nurLesen || !probe) { "In der Prüfung laufen nur lesende Werkzeuge." }
             // Vor der Freigabe dürfen gelesene Daten nicht zusammen mit Netz in einem Testlauf stecken.
