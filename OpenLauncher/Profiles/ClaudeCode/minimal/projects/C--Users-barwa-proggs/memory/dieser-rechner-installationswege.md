@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 0ba21f96-de3c-4b6f-afd4-d0826569f8d6
-  modified: 2026-12-24T15:47:22.477Z
+  modified: 2026-12-24T15:57:04.702Z
 ---
 
 Dieser Rechner (barwa, Windows 11) weicht bei den Werkzeug-Installationen vom anderen PC ab:
@@ -22,9 +22,7 @@ winget steht nicht im PATH (WindowsApps fehlt im User-PATH); Aufruf über
 fehlte dabei auf diesem Rechner, rclone hat hier also noch keine Drive-Konfiguration.
 Node.js gibt es seit 23.10.2026 nur noch einmal: winget `OpenJS.NodeJS.LTS` unter `C:\Program Files\nodejs`, globale npm-Werkzeuge unter `%APPDATA%\npm` (dort auch Firebase CLI). fnm ist deinstalliert; die beiden PowerShell-Profile, die es aktivierten, liegen als `Documents\PowerShell\profile.ps1.fnm-sicherung` bzw. `Documents\WindowsPowerShell\profile.ps1.fnm-sicherung`. Die winget-Kopie `Google.PlatformTools` ist entfernt, adb kommt nur aus dem SDK. Gemini CLI (npm) ist entfernt.
 Stream Deck ist seit 21.10.2026 installiert (7.6.0.23012 per winget `Elgato.StreamDeck`, Updates über `winget upgrade`).
-Stand 15.10.2026: `JAVA_HOME` zeigt auf das gelöschte `jdk-21.0.11.10-hotspot`; Gradle bricht dann sofort ab.
-Gültig ist `C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot` – bis Frank die Variable korrigiert,
-pro Aufruf `$env:JAVA_HOME=...` setzen (nach einem JDK-Update erneut prüfen).
+`JAVA_HOME` zeigt auf ein gültiges JDK 21.0.13 (Adoptium); nicht überschreiben, nur nach einem JDK-Update prüfen.
 
 **Warum:** Die geteilte `UpdateZentrale/programs.json` gilt für beide Rechner; ohne dieses Wissen
 wirken die Karten fälschlich als „Nicht installiert".
