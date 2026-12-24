@@ -24,7 +24,7 @@ struct RepoSkriptAktualisierer: Aktualisierer {
 
         // Merkmal 1: liegen auf der Gegenstelle Commits mit Quellcode fuer diesen Ordner, die hier fehlen?
         // Zuerst: der Abgleich darin spult das Repo vor, erst danach steht die wartende Version fest.
-        let hinterstand = await Self.hinterstand(eintrag.repoOrdner, protokoll)
+        let hinterstand = await Self.hinterstand(eintrag.repoOrdner, protokoll, basis: Self.gebauterCommit(eintrag))
         let quelle = quellVersion(eintrag)
         let hatRepoOrdner = !(eintrag.repoOrdner?.istLeer ?? true)
 
@@ -66,7 +66,9 @@ struct RepoSkriptAktualisierer: Aktualisierer {
 
     /// Commits auf origin/main, die Build-Quellen des Ordners beruehren; 0 ohne Ordner; nil, wenn
     /// git nicht antworten konnte -- nie eine stille 0, die als "aktuell" gelesen wuerde.
-    static func hinterstand(_ ordner: String?, _ protokoll: Fortschritt) async -> Int? {
+    /// basis: der Commit, aus dem gebaut wurde (gebauterCommit), sonst HEAD. Ein Bau von origin/main an einem
+    /// blockierten Checkout vorbei laesst HEAD zurueck; ab HEAD gezaehlt boete die Karte dasselbe Update endlos an.
+    static func hinterstand(_ ordner: String?, _ protokoll: Fortschritt, basis: String? = nil) async -> Int? {
         guard let ordner, !ordner.istLeer else { return 0 }
         // Ein gemeinsamer Abgleich fuer alle Karten: fetch plus Vorspulen, hoechstens alle zwei
         // Minuten -- parallele Karten stuenden sich sonst mit eigenen fetches im Weg.
@@ -78,13 +80,39 @@ struct RepoSkriptAktualisierer: Aktualisierer {
         if !abgleich.gezogenOk { protokoll.berichte(abgleich.meldung) }
         let sauber = ordner.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let muster = bauQuellen.map { ":(glob)\(sauber)/**/\($0)" }
-        let zaehl = await Kommandozeile.ausfuehren("/usr/bin/git",
-                                                   ["rev-list", "--count", "HEAD..origin/main", "--"] + muster,
+        var von = (basis?.istLeer ?? true) ? "HEAD" : basis!
+        var zaehl = await Kommandozeile.ausfuehren("/usr/bin/git",
+                                                   ["rev-list", "--count", "\(von)..origin/main", "--"] + muster,
                                                    zeitlimit: 120, arbeitsverzeichnis: Pfade.repoWurzel)
+        // Ein unbekannter gemerkter Commit (Verlauf umgeschrieben) faellt auf HEAD zurueck, nie auf "unbekannt".
+        if von != "HEAD" && !zaehl.abgelaufen && zaehl.exitCode != 0 {
+            von = "HEAD"
+            zaehl = await Kommandozeile.ausfuehren("/usr/bin/git", ["rev-list", "--count", "HEAD..origin/main", "--"] + muster,
+                                                   zeitlimit: 120, arbeitsverzeichnis: Pfade.repoWurzel)
+        }
         let anzahl = !zaehl.abgelaufen && zaehl.exitCode == 0 ? Int(zaehl.ausgabe.trimmed) : nil
-        protokoll.berichte("git rev-list HEAD..origin/main -- \(ordner) (Quellcode) -> "
+        protokoll.berichte("git rev-list \(von == "HEAD" ? "HEAD" : String(von.prefix(9)))..origin/main -- \(ordner) (Quellcode) -> "
                            + (anzahl.map(String.init) ?? "FEHLER Code \(zaehl.exitCode): \(zaehl.ausgabe)"))
         return anzahl
+    }
+
+    /// Vom Selbstupdate-Helfer nach dem Einspielen abgelegt: der volle Commit, aus dem gebaut wurde.
+    static var gebautAusDatei: String { (Pfade.benutzerOrdner as NSString).appendingPathComponent("quelle-commit.txt") }
+
+    /// Der gemerkte Commit, oder nil (keine Datei, kein voller Hash, andere Werkzeuge).
+    static func gebauterCommit(_ eintrag: ProgrammEintrag) -> String? {
+        guard !(eintrag.quellArgument?.istLeer ?? true),
+              let text = try? String(contentsOfFile: gebautAusDatei, encoding: .utf8) else { return nil }
+        let sha = text.trimmed.lowercased()
+        return sha.count == 40 && sha.allSatisfy({ $0.isHexDigit }) ? sha : nil
+    }
+
+    /// Der volle Hash von origin/main (gerade von hinterstand geholt), oder nil.
+    private static func upstreamCommit() async -> String? {
+        let lauf = await Kommandozeile.ausfuehren("/usr/bin/git", ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"],
+                                                  zeitlimit: 30, arbeitsverzeichnis: Pfade.repoWurzel)
+        let sha = lauf.ausgabe.trimmed
+        return !lauf.abgelaufen && lauf.exitCode == 0 && sha.count == 40 && sha.allSatisfy({ $0.isHexDigit }) ? sha : nil
     }
 
     // MARK: - Aktualisieren
@@ -115,18 +143,29 @@ struct RepoSkriptAktualisierer: Aktualisierer {
         // Skripte bauen aber nur, was auf der Platte liegt. Ohne vorheriges Ziehen antworteten sie
         // "bereits aktuell", die naechste Pruefung faende dieselben Commits wieder, und die Karte
         // boete dasselbe Update endlos an. Nur Fast-Forward, wie der Launcher selbst.
+        var quellArgumente: [String] = []
         if let ordner = eintrag.repoOrdner, !ordner.istLeer,
-           let neu = await Self.hinterstand(ordner, protokoll), neu > 0 {
+           let neu = await Self.hinterstand(ordner, protokoll, basis: Self.gebauterCommit(eintrag)), neu > 0 {
             // hinterstand hat gerade geholt, ein pull taete nur noch dieses Vorspulen; anders als ein
             // pull haengt es nicht an der pull.rebase-Einstellung des Rechners.
             protokoll.berichte("git merge --ff-only (\(neu) neue Commit(s) für \(ordner))")
             let zug = await RepoAbgleich.vorspulen(Pfade.repoWurzel, nutzerStart: true, protokoll: protokoll)
             protokoll.berichte(zug.ausgabe)
             if zug.abgelaufen || zug.exitCode != 0 {
-                return PruefErgebnis(zustand: .fehler,
-                                     meldung: "Das Repo ließ sich nicht vorspulen (\(RepoAbgleich.vorspulGrund(zug))). "
-                                            + "Das Update-Skript wurde nicht gestartet.",
-                                     protokoll: zug.ausgabe)
+                // Fremde Arbeit im geteilten Checkout (kollidiertes stash pop, ueberlappende Aenderungen) blockierte das
+                // Vorspulen tagelang und damit jedes Update (Windows 20.–24.12.2026). Ein Skript, das einen Commit direkt
+                // aus Git bauen kann, baut dann origin/main; der Arbeitsbaum bleibt unberuehrt.
+                var gefunden: String? = nil
+                if !zug.abgelaufen && !(eintrag.quellArgument?.istLeer ?? true) { gefunden = await Self.upstreamCommit() }
+                guard let ziel = gefunden, let option = eintrag.quellArgument?.trimmed else {
+                    return PruefErgebnis(zustand: .fehler,
+                                         meldung: "Das Repo ließ sich nicht vorspulen (\(RepoAbgleich.vorspulGrund(zug))). "
+                                                + "Das Update-Skript wurde nicht gestartet.",
+                                         protokoll: zug.ausgabe)
+                }
+                protokoll.berichte("Arbeitsbaum blockiert das Vorspulen (\(RepoAbgleich.vorspulGrund(zug))) – das Skript baut origin/main "
+                                   + String(ziel.prefix(9)) + " direkt aus Git, der Arbeitsbaum bleibt unberührt.")
+                quellArgumente = [option, ziel]
             }
         }
 
@@ -135,6 +174,7 @@ struct RepoSkriptAktualisierer: Aktualisierer {
         if let skriptArgumente = eintrag.skriptArgumente, !skriptArgumente.istLeer {
             argumente.append(contentsOf: Kommandozeile.zerlegen(skriptArgumente))
         }
+        argumente += quellArgumente
         // Die Updater-Zentrale selbst: der Helfer des Skripts wartet auf das Ende GENAU dieses
         // Prozesses (die App beendet sich, sobald ihr Bericht geschrieben ist) und legt erst dann
         // die neue Fassung nach /Applications -- statt die App nach festen Sekunden von aussen zu schliessen.

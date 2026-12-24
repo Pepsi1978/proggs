@@ -436,6 +436,7 @@
       "repoOrdner": "UpdateZentrale",
       "skript": "UpdateZentrale/update-zentrale.ps1",
       "skriptArgumente": "",
+      "quellArgument": "-Quelle",
       "statusPraefix": "UPDATEZENTRALE_UPDATE_STATUS=",
       "projektDatei": "UpdateZentrale/UpdateZentrale.csproj",
       "exePfad": "%USERPROFILE%/proggs/UpdateZentrale/bin/Release/net8.0-windows10.0.19041.0/win-x64/UpdateZentrale.exe",

@@ -18,7 +18,12 @@
 # Von aussen gestartet wartet das Skript auf den Helfer: "started" heisst dann, dass die neue Fassung
 # eingespielt ist und laeuft. Aus der App heisst es nur, dass der Helfer uebernommen hat.
 #
-# Aufruf:  bash ~/proggs/UpdaterZentrale-macOS/update-zentrale.sh [--app-pid <PID>]
+# --quelle: der zu bauende Commit (Vorgabe HEAD). Die App gibt origin/main mit, wenn fremde Arbeit im
+# geteilten Checkout das Vorspulen blockiert (ungeloeste Konflikte, ueberlappende Aenderungen): gebaut wird
+# dann direkt aus Git, der Arbeitsbaum bleibt unberuehrt. Der Helfer legt den gebauten Commit nach
+# ~/Library/Application Support/UpdaterZentrale/quelle-commit.txt (Windows 1.3.173).
+#
+# Aufruf:  bash ~/proggs/UpdaterZentrale-macOS/update-zentrale.sh [--app-pid <PID>] [--quelle <commit>]
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -29,9 +34,11 @@ PROZESS="UpdaterZentrale"   # genauer Name (pgrep -x): pgrep -f traefe auch jede
 LOG="$HOME/Library/Logs/UpdaterZentrale-selbstupdate.log"
 
 APP_PID=""
+QUELLE="HEAD"
 while [ $# -gt 0 ]; do
     case "$1" in
         --app-pid) APP_PID="${2:-}"; shift 2 ;;
+        --quelle) QUELLE="${2:-HEAD}"; shift 2 ;;
         *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
     esac
 done
@@ -54,23 +61,28 @@ fi
 # Almanach: bugs/bug-cases/2026-12-08-updatezentrale-selbstupdate-baut-fremde-arbeitskopie.md. Scheitert der Abzug, wird die Arbeitskopie gebaut.
 BAU_DIR="$PROJECT_DIR"
 SNAPSHOT=""
+QUELL_SHA=""
+ABZUG_OK=0
 if REPO_DIR="$(git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null)"; then
     RELATIV="$(git -C "$PROJECT_DIR" rev-parse --show-prefix)"; RELATIV="${RELATIV%/}"
+    QUELL_SHA="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$QUELLE^{commit}" || true)"
     OFFEN="$(git -C "$REPO_DIR" status --porcelain -- "$RELATIV" || true)"
     if [ -n "$OFFEN" ]; then
-        echo "Nicht committete Aenderungen in $RELATIV werden fuer den Bau ignoriert (gebaut wird HEAD):"
+        echo "Nicht committete Aenderungen in $RELATIV werden fuer den Bau ignoriert (gebaut wird $QUELLE):"
         echo "$OFFEN" | sed 's/^/  /'
     fi
     SNAPSHOT="$(mktemp -d "${TMPDIR:-/tmp}/updaterzentrale-quelle.XXXXXX")"
     # Auch bei einem fehlgeschlagenen Bau (set -e) den Abzug wieder entfernen.
     trap 'if [ -n "$SNAPSHOT" ]; then rm -rf "$SNAPSHOT"; fi' EXIT
-    if git -C "$REPO_DIR" archive --format=tar HEAD -- "$RELATIV" | tar -xf - -C "$SNAPSHOT" \
+    if [ -n "$QUELL_SHA" ] && git -C "$REPO_DIR" archive --format=tar "$QUELL_SHA" -- "$RELATIV" | tar -xf - -C "$SNAPSHOT" \
         && [ -f "$SNAPSHOT/$RELATIV/build.sh" ]; then
         BAU_DIR="$SNAPSHOT/$RELATIV"
-        echo "Baue den committeten Stand $(git -C "$REPO_DIR" rev-parse --short HEAD)."
-    elif [ -n "$OFFEN" ]; then
-        # Mit offenen Aenderungen waere die Arbeitskopie genau der Fehler, den der Abzug verhindert.
-        echo "Abzug von HEAD fehlgeschlagen, und die Arbeitskopie hat nicht committete Aenderungen -- kein Bau." >&2
+        echo "Baue den committeten Stand ${QUELL_SHA:0:9} ($QUELLE)."
+        ABZUG_OK=1
+    elif [ -n "$OFFEN" ] || [ "$QUELLE" != "HEAD" ]; then
+        # Mit offenen Aenderungen waere die Arbeitskopie genau der Fehler, den der Abzug verhindert; ein
+        # ausdruecklich verlangter Commit darf nie still durch die Arbeitskopie ersetzt werden.
+        echo "Abzug von $QUELLE fehlgeschlagen, und die Arbeitskopie ist nicht dieser Stand -- kein Bau." >&2
         exit 1
     else
         echo "Abzug von HEAD fehlgeschlagen -- die Arbeitskopie ist sauber und wird gebaut."
@@ -85,6 +97,9 @@ VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$BUILD
 # Zwischenkopie: build/ wird beim naechsten Bau geloescht, der Helfer braucht sie aber noch.
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/updaterzentrale-neu.XXXXXX")"
 ditto "$BUILD_APP" "$STAGE/$APP_NAME.app"
+# Der Helfer legt den gebauten Commit erst nach dem Einspielen ab: die App zaehlt neue Commits ab dem
+# gebauten Stand, nicht ab HEAD (der nach einem Bau an blockiertem Checkout vorbei zurueckbleibt).
+[ "${ABZUG_OK:-0}" = 1 ] && printf '%s' "$QUELL_SHA" > "$STAGE/quelle-commit.txt"
 [ -n "$SNAPSHOT" ] && rm -rf "$SNAPSHOT"
 SNAPSHOT=""
 echo "Gebaut: $VERSION ($STAGE)"

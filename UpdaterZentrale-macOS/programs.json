@@ -416,6 +416,7 @@
       "repoOrdner": "UpdaterZentrale-macOS",
       "skript": "UpdaterZentrale-macOS/update-zentrale.sh",
       "skriptArgumente": "",
+      "quellArgument": "--quelle",
       "statusPraefix": "",
       "projektDatei": "UpdaterZentrale-macOS/UpdaterZentrale/Info.plist",
       "appPfad": "/Applications/Updater-Zentrale macOS.app",

@@ -211,6 +211,13 @@ public sealed class ProgrammEintrag
     public string? RepoOrdner { get; set; }
     public string? Skript { get; set; }
     public string? SkriptArgumente { get; set; }
+    /// <summary>
+    /// Script option that builds a given commit straight from git (git archive), e.g. "-Quelle". Used when
+    /// foreign work in the shared checkout (conflicts, overlapping changes) blocks the fast-forward: the
+    /// script then builds origin/main without touching the working tree. The script records the built
+    /// commit next to the exe (<see cref="Providers.RepoSkriptAktualisierer.GebautAusDatei"/>).
+    /// </summary>
+    public string? QuellArgument { get; set; }
     public string? StatusPraefix { get; set; }
     public string? ProjektDatei { get; set; }
     public int DialogWartezeitSekunden { get; set; } = 300;

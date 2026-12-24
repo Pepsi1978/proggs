@@ -90,6 +90,9 @@ struct ProgrammEintrag: Codable {
     var repoOrdner: String?
     var skript: String?
     var skriptArgumente: String?
+    /// Option des Skripts, die einen Commit direkt aus Git baut (z. B. "--quelle"): genutzt, wenn fremde Arbeit im
+    /// geteilten Checkout das Vorspulen blockiert -- dann wird origin/main gebaut, der Arbeitsbaum bleibt unberuehrt.
+    var quellArgument: String?
 
     /// Praefix der Statuszeile des Skripts, z. B. "LAUNCHER_UPDATE_STATUS=".
     /// LEER lassen, wenn das Skript keine solche Zeile ausgibt (rebuild-overlay.sh auf dem Mac):
@@ -228,7 +231,7 @@ struct ProgrammEintrag: Codable {
         case versionsArgumente, updateArgumente, pruefArgumente, npmPaket,
              pruefExitCodes, pruefAbschnitt, pruefZeilenMuster, updateExePfad, versionsUrl, startArgumente
         case pfeilZaehlen, zeitlimitMinuten
-        case repoOrdner, skript, skriptArgumente, statusPraefix, projektDatei, dialogWartezeitSekunden
+        case repoOrdner, skript, skriptArgumente, quellArgument, statusPraefix, projektDatei, dialogWartezeitSekunden
         case prozesse, helferProzesse, beendenVorUpdate, neuStartenNachUpdate
         case hinweis, akzent
         case uebernahmeText, hauptversionNurPerKlick, dauerSchaetzungSekunden, zuletzt, parallel, nach,
@@ -267,6 +270,7 @@ struct ProgrammEintrag: Codable {
         repoOrdner = try? c.decode(String.self, forKey: .repoOrdner)
         skript = try? c.decode(String.self, forKey: .skript)
         skriptArgumente = try? c.decode(String.self, forKey: .skriptArgumente)
+        quellArgument = try? c.decode(String.self, forKey: .quellArgument)
         statusPraefix = try? c.decode(String.self, forKey: .statusPraefix)
         projektDatei = try? c.decode(String.self, forKey: .projektDatei)
         dialogWartezeitSekunden = (try? c.decode(Int.self, forKey: .dialogWartezeitSekunden)) ?? 300

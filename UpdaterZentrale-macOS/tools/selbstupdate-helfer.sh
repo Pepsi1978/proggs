@@ -60,6 +60,11 @@ if ditto "$NEU" "$TMP_ZIEL" && { [ ! -e "$ZIEL" ] || mv "$ZIEL" "$ALT_ZIEL"; }; 
 fi
 if [ "$EINGESPIELT" = 1 ]; then
     log "Eingespielt: $ZIEL ($(version "$ZIEL"))"
+    # Gebauten Commit fuer die Pruefung ablegen (update-zentrale.sh --quelle), erst jetzt: vorher liefe noch die alte Fassung.
+    if [ -f "$(dirname "$NEU")/quelle-commit.txt" ]; then
+        mkdir -p "$HOME/Library/Application Support/UpdaterZentrale"
+        cp "$(dirname "$NEU")/quelle-commit.txt" "$HOME/Library/Application Support/UpdaterZentrale/quelle-commit.txt" || true
+    fi
     rm -rf "$ALT_ZIEL" "$(dirname "$NEU")"
 else
     log "FEHLER: Die neue Fassung ließ sich nicht nach /Applications legen – die bisherige Fassung startet wieder."

@@ -29,7 +29,7 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         // Signal 1: does the remote carry commits for this folder's build sources that are not here yet?
         // After a successful pull this is 0; it stays the safety net when the pull was refused.
         var hinterstand = await HinterstandAsync(Pfade.RepoWurzel, eintrag.RepoOrdner, protokoll, abbruch,
-            bereitsGeholt: abgleich is { GeholtOk: true });
+            bereitsGeholt: abgleich is { GeholtOk: true }, basis: GebauterCommit(eintrag));
 
         // Signal 2: is the source version newer than the built exe? Compared numerically --
         // a prefix test called "1.24.5" current for an exe built from "1.24.50".
@@ -77,7 +77,9 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         // folder, but the scripts only build what is on disk. Without pulling first they answer
         // "already current", the next check finds the same commits again, and the card asks for
         // the same update over and over. Same fast-forward-only pull the launcher itself does.
-        var hinterstand = await HinterstandAsync(Pfade.RepoWurzel, eintrag.RepoOrdner, protokoll, abbruch);
+        var hinterstand = await HinterstandAsync(Pfade.RepoWurzel, eintrag.RepoOrdner, protokoll, abbruch,
+            basis: GebauterCommit(eintrag));
+        var quellArg = "";
         // Off the UI thread: the folder of the launcher carries thousands of profile files.
         var lokalNeuer = await Task.Run(() => LokaleQuelleNeuer(eintrag, protokoll), abbruch);
         if (!DarfSkriptStarten(hinterstand, !string.IsNullOrWhiteSpace(eintrag.RepoOrdner), lokalNeuer))
@@ -96,13 +98,23 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
             protokoll.Report(zug.Ausgabe);
             if (Kommandozeile.UnsauberesEnde(zug) is { } unsauber) return unsauber;
             if (zug.ExitCode != 0)
-                return new PruefErgebnis(UpdateZustand.Fehler,
-                    Meldung: "Das Repo ließ sich nicht vorspulen (" + RepoAbgleich.VorspulGrund(zug) + "). "
-                             + "Das Update-Skript wurde nicht gestartet.",
-                    Protokoll: zug.Ausgabe);
+            {
+                // Foreign work in the shared checkout (a collided stash pop, overlapping changes) blocked the
+                // fast-forward for days and with it every update (20.–24.12.2026). A script that can build a
+                // commit straight from git builds origin/main instead; the working tree stays untouched.
+                var ziel = string.IsNullOrWhiteSpace(eintrag.QuellArgument) ? null : await UpstreamCommitAsync(Pfade.RepoWurzel, abbruch);
+                if (ziel is null)
+                    return new PruefErgebnis(UpdateZustand.Fehler,
+                        Meldung: "Das Repo ließ sich nicht vorspulen (" + RepoAbgleich.VorspulGrund(zug) + "). "
+                                 + "Das Update-Skript wurde nicht gestartet.",
+                        Protokoll: zug.Ausgabe);
+                protokoll.Report("Arbeitsbaum blockiert das Vorspulen (" + RepoAbgleich.VorspulGrund(zug) + ") – das Skript baut origin/main "
+                                 + ziel[..Math.Min(9, ziel.Length)] + " direkt aus Git, der Arbeitsbaum bleibt unberührt.");
+                quellArg = " " + eintrag.QuellArgument!.Trim() + " " + ziel;
+            }
         }
 
-        var args = ("-NoProfile -ExecutionPolicy Bypass -File \"" + skript + "\" " + eintrag.SkriptArgumente).TrimEnd();
+        var args = ("-NoProfile -ExecutionPolicy Bypass -File \"" + skript + "\" " + eintrag.SkriptArgumente).TrimEnd() + quellArg;
         protokoll.Report("pwsh " + args);
         protokoll.Report("Das Skript zeigt gleich ein Ja/Nein-Fenster, sofern seine Vorprüfung nichts beanstandet. Ohne Klick auf 'Ja' passiert nichts.");
 
@@ -258,9 +270,13 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
     /// when git could not answer -- never a silent 0, which would read as "current".
     /// </returns>
     /// <param name="bereitsGeholt">A fetch that just succeeded (RepoAbgleich) is not repeated per card.</param>
+    /// <param name="basis">
+    /// The commit the exe was built from (<see cref="GebauterCommit"/>), else HEAD. A build of origin/main
+    /// past a blocked checkout leaves HEAD behind; counted from HEAD, the card would ask for the same update forever.
+    /// </param>
     internal static async Task<int?> HinterstandAsync(string repoWurzel, string? ordner,
                                                       IProgress<string>? protokoll, CancellationToken abbruch,
-                                                      bool bereitsGeholt = false)
+                                                      bool bereitsGeholt = false, string? basis = null)
     {
         if (string.IsNullOrWhiteSpace(ordner)) return 0;
 
@@ -277,14 +293,59 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         }
 
         var muster = string.Join(" ", BauQuellen.Select(m => "\":(glob)" + ordner.Trim('/', '\\') + "/**/" + m + "\""));
+        var von = string.IsNullOrWhiteSpace(basis) ? "HEAD" : basis;
         var zaehl = await Kommandozeile.AusfuehrenAsync("git",
-            "rev-list --count HEAD..origin/main -- " + muster,
+            "rev-list --count " + von + "..origin/main -- " + muster,
             TimeSpan.FromMinutes(2), repoWurzel, abbruch);
+        // An unknown recorded commit (history rewritten, shallow clone) falls back to HEAD, never to "unknown".
+        if (von != "HEAD" && !zaehl.Abgelaufen && !zaehl.Abgebrochen && zaehl.ExitCode != 0)
+        {
+            von = "HEAD";
+            zaehl = await Kommandozeile.AusfuehrenAsync("git", "rev-list --count HEAD..origin/main -- " + muster,
+                TimeSpan.FromMinutes(2), repoWurzel, abbruch);
+        }
 
         int? anzahl = !zaehl.Abgelaufen && zaehl.ExitCode == 0 && int.TryParse(zaehl.Ausgabe.Trim(), out var z) ? z : null;
-        protokoll?.Report("git rev-list HEAD..origin/main -- " + ordner + " (Quellcode) -> "
+        protokoll?.Report("git rev-list " + (von == "HEAD" ? "HEAD" : von[..9]) + "..origin/main -- " + ordner + " (Quellcode) -> "
                           + (anzahl?.ToString() ?? "FEHLER Code " + zaehl.ExitCode + ": " + zaehl.Ausgabe));
         return anzahl;
+    }
+
+    /// <summary>Written by a script with <see cref="ProgrammEintrag.QuellArgument"/> next to the exe: the full commit it built.</summary>
+    internal const string GebautAusDatei = "quelle-commit.txt";
+
+    /// <summary>The commit recorded next to the exe, or null (no file, not a full hash, other tools).</summary>
+    internal static string? GebauterCommit(ProgrammEintrag eintrag)
+    {
+        if (string.IsNullOrWhiteSpace(eintrag.QuellArgument)) return null;
+        try
+        {
+            var exe = Pfade.Aufloesen(eintrag.ExePfadWirksam);
+            if (string.IsNullOrWhiteSpace(exe)) return null;
+            var datei = Path.Combine(Path.GetDirectoryName(exe) ?? "", GebautAusDatei);
+            return LiesCommit(datei);
+        }
+        catch (Exception diagAusnahme)
+        {
+            Diagnose.Gefangen(diagAusnahme, "provider", Schwere.Debug);
+            return null;
+        }
+    }
+
+    internal static string? LiesCommit(string datei)
+    {
+        if (!File.Exists(datei)) return null;
+        var text = File.ReadAllText(datei).Trim();
+        return Regex.IsMatch(text, "^[0-9a-fA-F]{40}$") ? text.ToLowerInvariant() : null;
+    }
+
+    /// <summary>The full hash of origin/main (just fetched by <see cref="HinterstandAsync"/>), or null.</summary>
+    private static async Task<string?> UpstreamCommitAsync(string repoWurzel, CancellationToken abbruch)
+    {
+        var lauf = await Kommandozeile.AusfuehrenAsync("git", "rev-parse --verify --quiet origin/main^{commit}",
+            TimeSpan.FromSeconds(30), repoWurzel, abbruch);
+        var sha = lauf.Ausgabe.Trim();
+        return !lauf.Abgelaufen && lauf.ExitCode == 0 && Regex.IsMatch(sha, "^[0-9a-fA-F]{40}$") ? sha : null;
     }
 
     /// <summary>rebuild-overlay.ps1 requires PowerShell 7; fall back only if pwsh is missing.</summary>

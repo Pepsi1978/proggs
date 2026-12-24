@@ -13,8 +13,13 @@
 # schliesst der Helfer die App nach einer Sekunde.
 #
 # Statuszeile fuer die App: UPDATEZENTRALE_UPDATE_STATUS=started|cancelled|no-answer
-# Aufruf:  pwsh -File "$env:USERPROFILE\proggs\UpdateZentrale\update-zentrale.ps1" [-AppPid <pid>]
-param([int]$AppPid = 0)
+# -Quelle: der zu bauende Commit (Vorgabe HEAD). Die App gibt origin/main mit, wenn fremde Arbeit im
+# geteilten Checkout das Vorspulen blockiert (ungeloeste Konflikte, ueberlappende Aenderungen): gebaut wird
+# dann direkt aus Git, der Arbeitsbaum bleibt unberuehrt. Der gebaute Commit steht danach in
+# quelle-commit.txt neben der exe. Almanach: bugs/bug-cases/2026-12-24-updatezentrale-fremder-stash-pop-blockiert-selbstupdate.md.
+#
+# Aufruf:  pwsh -File "$env:USERPROFILE\proggs\UpdateZentrale\update-zentrale.ps1" [-AppPid <pid>] [-Quelle <commit>]
+param([int]$AppPid = 0, [string]$Quelle = 'HEAD')
 
 $ErrorActionPreference = 'Stop'
 
@@ -43,19 +48,22 @@ $snapshot = Join-Path $projektDir 'obj\selbstupdate-quelle'
 $csproj   = Join-Path $projektDir 'UpdateZentrale.csproj'
 $offen    = @()
 $abzugOk  = $false
+$quellSha = ''
 try {
     $repoDir = git -C $projektDir rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $repoDir) { throw 'kein Git-Repo gefunden' }
     $relativ = (git -C $projektDir rev-parse --show-prefix).TrimEnd('/')
+    $quellSha = git -C $repoDir rev-parse --verify --quiet "$Quelle^{commit}" 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $quellSha) { $quellSha = ''; throw "Quelle '$Quelle' ist kein Commit" }
     $offen = @(git -C $repoDir status --porcelain -- $relativ)
     if ($offen.Count -gt 0) {
-        Write-Output "Nicht committete Aenderungen in $relativ werden fuer den Bau ignoriert (gebaut wird HEAD):"
+        Write-Output "Nicht committete Aenderungen in $relativ werden fuer den Bau ignoriert (gebaut wird $Quelle):"
         $offen | ForEach-Object { Write-Output "  $_" }
     }
     if (Test-Path $snapshot) { Remove-Item $snapshot -Recurse -Force }
     New-Item -ItemType Directory -Path $snapshot -Force | Out-Null
     $archiv = Join-Path $snapshot 'quelle.tar'
-    git -C $repoDir archive --format=tar -o $archiv HEAD -- $relativ
+    git -C $repoDir archive --format=tar -o $archiv $quellSha -- $relativ
     if ($LASTEXITCODE -ne 0) { throw "git archive Exit $LASTEXITCODE" }
     $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
     if (-not (Test-Path $tar)) { throw 'System32\tar.exe fehlt' }
@@ -65,12 +73,13 @@ try {
     if (-not (Test-Path $snapCsproj)) { throw 'csproj fehlt im Abzug' }
     $csproj = $snapCsproj
     $abzugOk = $true
-    Write-Output "Baue den committeten Stand $(git -C $repoDir rev-parse --short HEAD)."
+    Write-Output "Baue den committeten Stand $($quellSha.Substring(0, 9)) ($Quelle)."
 } catch {
     # Ohne offene Aenderungen ist die Arbeitskopie gleich HEAD: dann darf sie gebaut werden. Mit
     # offenen Aenderungen waere das genau der Fehler, den der Abzug verhindern soll.
-    if ($offen.Count -gt 0) {
-        Write-Error "Abzug von HEAD fehlgeschlagen ($_), und die Arbeitskopie hat nicht committete Aenderungen -- kein Bau."
+    # Ein ausdruecklich verlangter Commit darf nie still durch die Arbeitskopie ersetzt werden.
+    if ($offen.Count -gt 0 -or $Quelle -ne 'HEAD') {
+        Write-Error "Abzug von $Quelle fehlgeschlagen ($_), und die Arbeitskopie ist nicht dieser Stand -- kein Bau."
         exit 1
     }
     Write-Output "Abzug von HEAD fehlgeschlagen ($_) -- die Arbeitskopie ist sauber und wird gebaut."
@@ -79,6 +88,9 @@ dotnet build $csproj -c Release -o $zwischen
 $buildExit = $LASTEXITCODE
 if (Test-Path $snapshot) { Remove-Item $snapshot -Recurse -Force -ErrorAction SilentlyContinue }
 if ($buildExit -ne 0) { Write-Error "Build fehlgeschlagen (Exit $buildExit)."; exit 1 }
+# Der Helfer kopiert den Zwischenordner samt dieser Datei neben die exe: die App zaehlt neue Commits ab
+# dem gebauten Stand, nicht ab HEAD (der nach einem Bau an blockiertem Checkout vorbei zurueckbleibt).
+if ($abzugOk) { [IO.File]::WriteAllText((Join-Path $zwischen 'quelle-commit.txt'), $quellSha) }
 
 New-Item -ItemType Directory -Path (Split-Path $helferLog) -Force | Out-Null
 # Als Datei mit -File statt als langer -Command-Text: ein erhoehter Start (RunAs) reicht so nur kurze,
