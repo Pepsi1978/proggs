@@ -275,7 +275,8 @@ def buch_schreiben(aenderungen: dict[str, dict | None], nachricht: str, bedingun
         if r.returncode == 0:
             git("fetch", "--quiet", "origin", "main", pruefen=False)
             return True, "ok"
-        log(f"Push ins Verteil-Buch abgelehnt (Versuch {versuch + 1}): {(r.stderr or '').strip()[:200]}")
+        # Ausgabe des pre-push-Hooks mitnehmen: stderr allein nennt nur „failed to push some refs“.
+        log(f"Push ins Verteil-Buch abgelehnt (Versuch {versuch + 1}): {' | '.join(((r.stderr or '') + (r.stdout or '')).split(chr(10)))[:500]}")
     if verschollen and holen(BUCH_SEKUNDEN) and any(angekommen(c) for c in verschollen):
         return True, "ok"
     return False, "Push ins Verteil-Buch fünfmal gescheitert"
@@ -644,6 +645,34 @@ def uebergabe_schreiben(datei: Path, ohne_installation: bool, ohne_sitzung: bool
         manuell = manuell or bool(alt.get("manuell"))
     datei.write_text(json.dumps({"zeit": jetzt(), "ohne_installation": ohne_installation, "ohne_sitzung": ohne_sitzung, "manuell": manuell}),
                      encoding="utf-8")
+
+
+def ergebnis_schreiben(beginn: float, kurz: str, meldungen: list[str]) -> None:
+    """Outcome of a handed-over run for the elevated caller, which waits for it (ergebnis_abwarten)."""
+    ziel = zustand_ordner() / "ergebnis.json"
+    try:
+        neu = ziel.with_suffix(".neu")
+        neu.write_text(json.dumps({"beginn": beginn, "kurz": kurz, "meldungen": meldungen}, ensure_ascii=False), encoding="utf-8")
+        os.replace(neu, ziel)
+    except OSError as e:
+        log(f"Ergebnis nicht gespeichert: {e}")
+
+
+def ergebnis_abwarten(uebergeben: float, sekunden: float) -> dict | None:
+    """The outcome of the run that consumed the hand-over written at `uebergeben`; None if it is not there in time or the
+    task does not pick the hand-over up within two minutes although no run holds the lock."""
+    ordner = zustand_ordner()
+    while (vergangen := time.time() - uebergeben) < sekunden:
+        try:
+            d = json.loads((ordner / "ergebnis.json").read_text(encoding="utf-8"))
+            if d.get("beginn", 0) >= uebergeben:
+                return d
+        except (OSError, ValueError):
+            pass
+        if vergangen > 120 and (ordner / "uebergabe").exists() and not (ordner / "lauf.lock").exists():
+            return None
+        time.sleep(1)
+    return None
 
 
 def ist_erhoeht() -> bool:
@@ -1108,6 +1137,7 @@ def ausgeben(daten: dict, als_json: bool, kurz: str) -> None:
 # ---------------------------------------------------------------- Befehle
 
 def befehl_auto(args) -> int:
+    global ANSPRUCH_SPAETESTENS
     ziel = eigenes_ziel()
     if ziel not in K["ziele"]:
         print("JARVIS_VERTEILUNG_STATUS=fehler Unbekannter Rechner")
@@ -1142,13 +1172,20 @@ def befehl_auto(args) -> int:
             args.ohne_sitzung = bool(modus.get("ohne_sitzung"))
             args.manuell = bool(modus.get("manuell"))
             beginn = time.time()
-            ergebnis = auto_lauf(args, ziel, sperre)
+            # No card waits with a time limit here, so a slow start must not give up the porting session.
+            ANSPRUCH_SPAETESTENS = 900
+            try:
+                ergebnis = auto_lauf(args, ziel, sperre, beginn)
+            except Exception as e:
+                ergebnis_schreiben(beginn, "fehlgeschlagen", [f"Hintergrundlauf abgebrochen: {e}"[:400]])
+                raise
             # A hand-over written while this run worked counts however long the run took (a build: up to 35 minutes).
             if uebergabe_lesen(uebergabe, time.time() - beginn + UEBERGABE_FRIST) is None:
                 break
         return ergebnis
     if ist_erhoeht():
         # Erhöht gestartet (Update-Zentrale als Administrator): Sitzungen und Jarvis sollen nicht erhöht laufen.
+        uebergeben = time.time()
         try:
             uebergabe_schreiben(uebergabe, args.ohne_installation, args.ohne_sitzung, getattr(args, "manuell", False))
             r = subprocess.run(["schtasks", "/Run", "/TN", "JarvisVerteilung"], capture_output=True, text=True,
@@ -1160,11 +1197,19 @@ def befehl_auto(args) -> int:
                 uebergabe.unlink(missing_ok=True)
             except OSError:
                 pass
-        lokal = {"meldungen": ["an die Hintergrundaufgabe übergeben" if r.returncode == 0 else "Hintergrundaufgabe fehlt, bitte einrichten"]}
+        # Wait for the real outcome: "handed over" alone hid for days that the background run never got anywhere. The card
+        # allows 10 minutes for a check and 35 for an installation.
+        fertig = ergebnis_abwarten(uebergeben, 120 if args.ohne_installation else 30 * 60) if r.returncode == 0 else None
+        if fertig:
+            lokal, kurz = {"meldungen": fertig.get("meldungen", [])}, fertig.get("kurz", "uebergeben")
+        elif r.returncode == 0:
+            lokal, kurz = {"meldungen": [f"an die Hintergrundaufgabe übergeben, noch kein Ergebnis (Protokoll: {zustand_ordner() / 'verlauf.log'})"]}, "uebergeben"
+        else:
+            lokal, kurz = {"meldungen": ["Hintergrundaufgabe fehlt, bitte einrichten"]}, "uebergeben"
         holen()
         alle, buch = commits(), buch_lesen()
-        ausgeben(status(buch, alle, lokal), args.json, "uebergeben")
-        return 0
+        ausgeben(status(buch, alle, lokal), args.json, kurz)
+        return 0 if kurz != "fehlgeschlagen" else 1
     sperre = lauf_sperre()
     if sperre is None:
         # Ein anderer Lauf (meist der Hintergrund) arbeitet gerade: den Stand trotzdem zeigen, statt die Karte rot zu färben.
@@ -1175,8 +1220,9 @@ def befehl_auto(args) -> int:
     return auto_lauf(args, ziel, sperre)
 
 
-def auto_lauf(args, ziel: str, sperre: Path) -> int:
-    """One run under the held run lock; releases it."""
+def auto_lauf(args, ziel: str, sperre: Path, uebergeben: float | None = None) -> int:
+    """One run under the held run lock; releases it. `uebergeben`: start of a handed-over background run, whose outcome
+    goes to the log and to the waiting caller (it has no console)."""
     global BEGINN
     BEGINN = time.monotonic()
     try:
@@ -1197,6 +1243,9 @@ def auto_lauf(args, ziel: str, sperre: Path) -> int:
             lokal["meldungen"].append(f"Installation hier: {inst['ergebnis']} – {inst['grund']}")
             kurz = inst["ergebnis"]
             buch = buch_lesen()
+        if uebergeben is not None:
+            log(f"Hintergrundlauf {kurz}: " + " | ".join(lokal["meldungen"]))
+            ergebnis_schreiben(uebergeben, kurz, lokal["meldungen"])
         ausgeben(status(buch, alle, lokal), args.json, kurz)
         return 0 if kurz != "fehlgeschlagen" else 1
     finally:
@@ -1271,8 +1320,10 @@ def befehl_einrichten(args) -> int:
         try:
             r = pwsh(
                 utf8 + f"$a=New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(chr(34) + skript + chr(34) + ' auto')};"
+                # Priority 4 (normal): the default 7 runs below normal with low I/O priority; on battery git then stood still for
+                # minutes, ran into its time limits and Jarvis was neither installed nor a porting session started (24.12.2026).
                 # Queue: a hand-over while the task still runs starts it again afterwards (IgnoreNew dropped it).
-                "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3) -MultipleInstances Queue;"
+                "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3) -MultipleInstances Queue -Priority 4;"
                 "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited;"
                 "Register-ScheduledTask -TaskName JarvisVerteilung -Action $a -Settings $s -Principal $p -Force -ErrorAction Stop | Out-Null", zeit=120)
             print("Aufgabe JarvisVerteilung: ohne Auslöser (nur Übergabe aus der Update-Zentrale)" if r.returncode == 0
@@ -1344,6 +1395,7 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as fehler:  # noqa: BLE001 – die Karte braucht immer eine Statuszeile
+        log(f"Abbruch ({' '.join(sys.argv[1:])}): {type(fehler).__name__}: {fehler}")  # the background task has no console
         print(f"Fehler: {fehler}")
         print("JARVIS_VERTEILUNG_STATUS=fehler")
         sys.exit(1)

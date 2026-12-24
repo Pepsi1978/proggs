@@ -23,6 +23,27 @@ param([int]$AppPid = 0, [string]$Quelle = 'HEAD')
 
 $ErrorActionPreference = 'Stop'
 
+# Nur der Haupt-Checkout darf die sichtbare App stellen: sie leitet ihren Repo-Pfad aus dem Ort der exe ab. Aus einem
+# Neben-Arbeitsbaum (git worktree) oder einem Klon im Temp-Ordner gestartet, lief sie dort weiter; nach dem Aufraeumen
+# fand sie weder OpenLauncher noch das Jarvis-Skript, und jede Uebergabe an die CLI scheiterte (24.12.2026). Darum
+# baut dann der Haupt-Checkout denselben Commit.
+$orte = @(git -C $PSScriptRoot rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>$null)
+if ($LASTEXITCODE -eq 0 -and $orte.Count -eq 2) {
+    $hier  = [IO.Path]::GetFullPath($orte[0])
+    $haupt = [IO.Path]::GetFullPath((Split-Path $orte[1]))
+    if ($haupt -eq $hier -and $hier.StartsWith([IO.Path]::GetFullPath([IO.Path]::GetTempPath()), [StringComparison]::OrdinalIgnoreCase)) {
+        $haupt = Join-Path $env:USERPROFILE 'proggs'
+    }
+    $hauptSkript = Join-Path $haupt 'UpdateZentrale\update-zentrale.ps1'
+    if ($haupt -ne $hier -and (Test-Path $hauptSkript)) {
+        $sha = git -C $PSScriptRoot rev-parse --verify --quiet "$Quelle^{commit}"
+        if (-not $sha) { Write-Error "Quelle '$Quelle' ist kein Commit."; exit 1 }
+        Write-Output "Neben-Arbeitsbaum $hier -- gebaut wird $($sha.Substring(0, 9)) im Haupt-Checkout $haupt."
+        & $hauptSkript -AppPid $AppPid -Quelle $sha
+        exit $LASTEXITCODE
+    }
+}
+
 $projektDir = $PSScriptRoot
 $zielDir    = Join-Path $projektDir 'bin\Release\net8.0-windows10.0.19041.0\win-x64'
 $zwischen   = Join-Path $projektDir 'obj\selbstupdate'
