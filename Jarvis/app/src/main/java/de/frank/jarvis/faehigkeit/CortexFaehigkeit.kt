@@ -49,7 +49,7 @@ class CortexFaehigkeit(private val context: Context) : Faehigkeit {
             taetigkeit = "liest im Langzeitgedächtnis nach",
         ) { a ->
             if (a.optString("titel").isBlank()) Ergebnis("Welcher Eintrag? Der Titel fehlt.", fehler = true)
-            else versuche("Der Eintrag ist nicht lesbar") {
+            else versuche("Der Eintrag ist nicht lesbar", nurLesen = true) {
                 val e = Cortex.lies(context, a.optString("titel"))
                 val ab = a.optInt("ab").coerceIn(0, e.text.length)
                 val bis = (ab + EINTRAG_ZEICHEN).coerceAtMost(e.text.length)
@@ -126,7 +126,7 @@ class CortexFaehigkeit(private val context: Context) : Faehigkeit {
             taetigkeit = "sieht nach, wie sich das Langzeitgedächtnis entwickelt hat",
         ) { a ->
             val titel = a.optString("titel").trim()
-            versuche("Der Zeitstrahl ist gerade nicht erreichbar") {
+            versuche("Der Zeitstrahl ist gerade nicht erreichbar", nurLesen = true) {
                 fun zeile(e: Cortex.Ereignis, mitTitel: Boolean) = "- ${e.wann}: " + (if (mitTitel) "„${Cortex.anzeigeTitel(e.titel)}“ " else "") + e.wort + " (${e.herkunft.ifBlank { e.quelle.ifBlank { "Herkunft unbekannt" } }})" +
                     (if (e.hinweis.isBlank()) "" else ", ${e.hinweis}") + (if (e.art == "umbenannt") ", hieß vorher „${e.titelVorher}“" else "") +
                     (if (e.weg.isBlank()) "" else ", vorher „${e.weg.take(400)}“") + (if (e.dazu.isBlank()) "" else ", ${if (e.weg.isBlank()) "dazu" else "dann"} „${e.dazu.take(400)}“") +
@@ -449,11 +449,18 @@ private val HERKUNFT_FELDER = arrayOf(
 private suspend fun <T> mitHerkunft(context: Context, a: org.json.JSONObject, lauf: suspend () -> T): T =
     kotlinx.coroutines.withContext(Cortex.herkunft(context).mit(a.optString("herkunft_quelle"), a.optString("herkunft_titel"), a.optString("herkunft_kennung"))) { lauf() }
 
-private suspend fun versuche(vorn: String, lauf: suspend () -> Ergebnis): Ergebnis =
+/** Grund hinter einem Fehlersatz, immer mit genau einem Satzzeichen am Ende: Die Meldungen von Cortex sind oft schon ganze Sätze. */
+internal fun mitGrund(vorn: String, grund: String): String = "$vorn: ${grund.trim()}".let { if (it.last() in ".!?") it else "$it." }
+
+/** [nurLesen]: Gibt es den verlangten Eintrag nicht, ist das eine Auskunft und kein Fehler im Aktivitätsprotokoll. Beim Ändern bleibt es einer: Dort ist etwas nicht geschehen. */
+internal suspend fun versuche(vorn: String, nurLesen: Boolean = false, lauf: suspend () -> Ergebnis): Ergebnis =
     try { lauf() } catch (e: CancellationException) { throw e } catch (e: Cortex.AusgangOffen) {
         Ergebnis(if (vorn == "Nicht geändert") "Cortex hat die Änderung nicht bestätigt. Ob sie angekommen ist, ist offen: Lies den Eintrag mit langzeitgedaechtnis_lesen, bevor du sie wiederholst, und sag Frank das so."
             else if (vorn == "Nicht zurückgenommen") "Der Server hat nicht rechtzeitig geantwortet. Ob es zurückgenommen ist, ist offen: Sieh gleich im Verlauf nach, bevor du es wiederholst, und sag Frank das so."
             else if (vorn == "Nicht gelöscht") "Cortex hat das Löschen nicht rechtzeitig bestätigt. Ob es angekommen ist, ist offen: Sieh mit langzeitgedaechtnis_eintraege nach, was noch da ist, bevor du es wiederholst, und sag Frank das so."
             else if (vorn.startsWith("Nicht gespeichert")) "Der Server hat nicht rechtzeitig geantwortet. Ob der Eintrag gespeichert ist, ist offen: Such in einer Minute mit langzeitgedaechtnis_suchen danach, bevor du ihn erneut speicherst, und sag Frank das so."
             else "$vorn: Der Server hat nicht rechtzeitig geantwortet.", fehler = true, ursache = e)
-    } catch (e: Exception) { Ergebnis("$vorn: ${e.message ?: e.javaClass.simpleName}.", fehler = true, ursache = e) }
+    } catch (e: Exception) {
+        if (nurLesen && e is Cortex.NichtGefunden) Ergebnis(mitGrund("Nicht gefunden", e.message.orEmpty()), keineAenderung = true)
+        else Ergebnis(mitGrund(vorn, e.message ?: e.javaClass.simpleName), fehler = true, ursache = e)
+    }

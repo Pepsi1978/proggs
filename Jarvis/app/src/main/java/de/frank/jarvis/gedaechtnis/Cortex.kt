@@ -78,7 +78,21 @@ object Cortex {
     class AusgangOffen : IOException("Ausgang offen")
 
     /** Cortex hat den Auftrag abgelehnt (4xx): Es ist sicher nichts geändert, die Meldung nennt den Grund. */
-    class Abgelehnt(text: String) : IOException(text)
+    open class Abgelehnt(text: String) : IOException(text)
+
+    /** Den verlangten Eintrag gibt es nicht (404 mit Begründung von Cortex): beim Lesen eine normale Auskunft, kein Funktionsfehler. */
+    class NichtGefunden(text: String) : Abgelehnt(text)
+
+    /** Die Ausnahme zu einer nicht erfolgreichen Antwort. Ein 404 ohne eigene Begründung („Not Found“) heißt: Weg unbekannt oder Gerät abgelehnt, das bleibt ein Fehler. */
+    internal fun ausnahme(code: Int, grund: String): IOException {
+        val g = grund.trim().takeUnless { code == 404 && it.equals("Not Found", ignoreCase = true) }.orEmpty()
+        return when {
+            code == 404 && g.isEmpty() -> Abgelehnt("Der Server kennt diesen Weg noch nicht oder lehnt das Gerät ab")
+            code == 404 -> NichtGefunden(g)
+            code in 400..499 -> Abgelehnt(g.ifEmpty { "Cortex antwortet mit $code" })
+            else -> IOException(g.ifEmpty { "Cortex antwortet mit $code" })
+        }
+    }
 
     private const val PAUSE_MS = 2 * 60_000L
     private val JSON = "application/json".toMediaType()
@@ -125,8 +139,7 @@ object Cortex {
                     response.use { r ->
                         val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
                         if (r.code == 504) throw AusgangOffen()
-                        if (!r.isSuccessful) (j.optString("fehler").ifBlank { j.optString("detail") }.ifBlank { if (r.code == 404) "Der Server kennt diesen Weg noch nicht oder lehnt das Gerät ab" else "Cortex antwortet mit ${r.code}" })
-                            .let { throw if (r.code in 400..499) Abgelehnt(it) else IOException(it) }
+                        if (!r.isSuccessful) throw ausnahme(r.code, j.optString("fehler").ifBlank { j.optString("detail") })
                         j
                     }
                 }
