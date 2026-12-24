@@ -95,7 +95,9 @@ object AktivitaetsAuftrag {
     /** Ausgang eines Fehlers im Sammelauftrag nach der letzten Fertig-Meldung, die „Nicht behoben“ nennt. */
     private fun imSammelBehoben(s: Stand, lage: ProgrammierFaehigkeit.Companion.UebergabeLage): Stand {
         val offen = nichtBehoben(lage.meldung)
-        return s.copy(bestaetigt = true, reparatur = when { offen == null -> Reparatur.UNBEKANNT; s.teil in offen -> Reparatur.GESCHEITERT; else -> Reparatur.BEHOBEN })
+        val reparatur = when { offen == null -> Reparatur.UNBEKANNT; s.teil in offen -> Reparatur.GESCHEITERT; else -> Reparatur.BEHOBEN }
+        // An einem ungelösten Fehler arbeitet die Session in einem Nachtrag womöglich gerade weiter: bis zu dessen Ende nicht noch einmal sendbar.
+        return s.copy(bestaetigt = true, reparatur = if (reparatur != Reparatur.BEHOBEN && lage.nachtrag) Reparatur.OFFEN else reparatur)
     }
 
     /** Der Stand [s] nach dem, was das Auftragsbuch jetzt sagt; [lage] null = der Auftrag steht dort nicht (mehr). */
@@ -105,9 +107,11 @@ object AktivitaetsAuftrag {
             // Schon als gescheitert gemerkt, meldet sich aber doch noch.
             s.phase == Phase.GESCHEITERT -> if (s.nummer.isEmpty() || !laeuft) s else fortgeschrieben(Stand(Phase.UEBERGEBEN, s.nummer, ohneKi = s.ohneKi, teil = s.teil), lage)
             s.phase != Phase.UEBERGEBEN -> s
+            // Fertig gemeldet bleibt fertig: Nach der Fertig-Meldung schickt die Session noch Zwischenschritte (Abschlusstext, Auswertung) und arbeitet
+            // Nachträge ab, beides steht im Auftragsbuch wieder als „läuft“ (24.12.2026: alle Fehler sprangen eine Sekunde später zurück auf gelb).
             // Auch wenn erst ein späterer Nachtrag scheiterte: Was der Sammelauftrag schon behoben hatte, bleibt behoben.
-            s.teil > 0 && lage != null && (lage.fertig || (lage.wiederholbar && lage.warFertig)) -> imSammelBehoben(s, lage)
-            lage?.fertig == true -> s.copy(bestaetigt = true, reparatur = Reparatur.BEHOBEN)
+            s.teil > 0 && lage != null && (lage.fertig || lage.warFertig) -> imSammelBehoben(s, lage)
+            lage != null && (lage.fertig || lage.zuletztFertig) -> s.copy(bestaetigt = true, reparatur = Reparatur.BEHOBEN)
             laeuft -> s.copy(bestaetigt = true, reparatur = Reparatur.OFFEN)
             lage?.unbestaetigt == true && !lage.wiederholbar -> s
             // Nie bestätigt: Die Übergabe selbst ist gescheitert. Lief er schon, scheiterte die Reparatur; ohne Auskunft bleibt der letzte Stand.

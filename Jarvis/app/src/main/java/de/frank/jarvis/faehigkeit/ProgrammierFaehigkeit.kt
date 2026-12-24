@@ -3020,9 +3020,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             // Ungelöste Fehler eines Sammelauftrags ([AktivitaetsAuftrag]) eigens merken: Die nächste Fertig-Meldung nach einem Nachtrag nennt sie
             // womöglich nicht, und von den Schritten bleiben nur die letzten 30.
             if (gueltig == "fertig") {
-                eintrag.put("warFertig", true)
+                eintrag.put("warFertig", true).put("zuletztFertig", true)
                 if (schritt.contains("nicht behoben", ignoreCase = true)) eintrag.put("nichtBehoben", schritt)
             }
+            if (gueltig == "fehler") eintrag.put("zuletztFertig", false)
             // Seit wann gesperrt (Sekunden seit 1970, Zeit des Fehlers): nur was danach begann, hebt die Sperre auf.
             if (sperrSeit > 0) eintrag.put("gesperrtSeit", sperrSeit)
             // Gespeichert gekürzt (das Auftragsbuch wird bei jedem Lebenszeichen gelesen und geschrieben); der volle Text geht
@@ -3828,9 +3829,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         private const val OFFEN_HOECHSTENS_MS = 12 * 3_600_000L
 
         /** Stand eines übergebenen Auftrags für den Knopf unter Aktivität; [wiederholbar] = gescheitert, abgebrochen oder nie bestätigt. [meldung] = letzte
-         * Fertig-Meldung, die „nicht behoben“ nennt; [warFertig] = schon einmal fertig gemeldet; [sicherNicht] = der Rechner hat den Start ausdrücklich verneint. */
+         * Fertig-Meldung, die „nicht behoben“ nennt; [warFertig] = schon einmal fertig gemeldet; [sicherNicht] = der Rechner hat den Start ausdrücklich verneint;
+         * [zuletztFertig] = der letzte Abschluss war „fertig“, auch wenn die Session danach noch Zwischenschritte meldet; [nachtrag] = ein Nachtrag ist gerade in Arbeit. */
         data class UebergabeLage(val unbestaetigt: Boolean, val fertig: Boolean, val wiederholbar: Boolean, val gespraech: String, val meldung: String = "",
-                                 val warFertig: Boolean = false, val sicherNicht: Boolean = false)
+                                 val warFertig: Boolean = false, val sicherNicht: Boolean = false, val zuletztFertig: Boolean = false, val nachtrag: Boolean = false)
 
         /** null = Auftrag [id] steht nicht (mehr) im Auftragsbuch. */
         fun uebergabeLage(context: Context, id: String): UebergabeLage? {
@@ -3838,7 +3840,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             val stand = e.optString("stand")
             val wiederholbar = stand == "fehler" || (stand in listOf("laeuft", "frage", STAND_UNKLAR) + GESPERRT && !auftragOffen(context, id))
             return UebergabeLage(stand == STAND_UNKLAR, stand == "fertig", wiederholbar, e.optString("gespraech"), e.optString("nichtBehoben"), e.optBoolean("warFertig"),
-                sicherNicht = stand == "fehler" && e.optString("schritt").startsWith("Doch nicht gestartet"))
+                sicherNicht = stand == "fehler" && e.optString("schritt").startsWith("Doch nicht gestartet"),
+                zuletztFertig = stand != "fehler" && e.optBoolean("zuletztFertig", e.optBoolean("warFertig")),
+                nachtrag = !wiederholbar && stand != "fertig" && Auftragsbuch.nachtragOffen(e))
         }
 
         /** Die Session (Gespräch) des Auftrags [id] in Jarvis; null = keine. */

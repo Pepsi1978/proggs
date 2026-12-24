@@ -139,6 +139,33 @@ class AktivitaetsAuftragTest {
         assertEquals(AktivitaetsAuftrag.Reparatur.UNBEKANNT, AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = 1), lage(fertig = true).copy(meldung = "Einiges ist nicht behoben.")).reparatur)
     }
 
+    /** Vorfall vom 24.12.2026 (LMTYV): Eine Sekunde nach „fertig“ kam ein Zwischenschritt, alle zehn Fehler standen wieder als „In Bearbeitung“. */
+    @Test fun zwischenschrittNachFertigMachtNichtsWiederGelb() {
+        val danach = lage().copy(warFertig = true, zuletztFertig = true, meldung = "Nicht behoben: keine.")
+        for (teil in 0..10) for (vorher in listOf(AktivitaetsAuftrag.Reparatur.OFFEN, AktivitaetsAuftrag.Reparatur.BEHOBEN)) {
+            val s = AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = teil, bestaetigt = true, reparatur = vorher), danach)
+            assertEquals(AktivitaetsAuftrag.Reparatur.BEHOBEN, s.reparatur)
+            assertEquals(AktivitaetsAuftrag.Platz.VERLAUF, platz(s))
+            // Auch mit laufendem Nachtrag und nachdem die Session danach geschlossen wurde.
+            assertEquals(s, AktivitaetsAuftrag.fortgeschrieben(s, danach.copy(nachtrag = true)))
+            assertEquals(s, AktivitaetsAuftrag.fortgeschrieben(s, danach.copy(wiederholbar = true)))
+        }
+    }
+
+    @Test fun ungeloesterFehlerIstNurImNachtragWiederInArbeit() {
+        val danach = lage().copy(warFertig = true, zuletztFertig = true, meldung = "Nicht behoben: Fehler 2.")
+        fun nach(teil: Int, l: ProgrammierFaehigkeit.Companion.UebergabeLage) = AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = teil, bestaetigt = true), l).reparatur
+        assertEquals(AktivitaetsAuftrag.Reparatur.GESCHEITERT, nach(2, danach))
+        assertEquals(AktivitaetsAuftrag.Reparatur.OFFEN, nach(2, danach.copy(nachtrag = true)))
+        assertEquals(AktivitaetsAuftrag.Reparatur.BEHOBEN, nach(1, danach.copy(nachtrag = true)))
+    }
+
+    @Test fun nochNieFertigBleibtGelbUndFehlerBleibtGescheitert() {
+        assertEquals(AktivitaetsAuftrag.Platz.IN_BEARBEITUNG, platz(AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = 1), lage())))
+        // Einzelauftrag: nach „fertig“ ausdrücklich „fehler“ gemeldet.
+        assertEquals(AktivitaetsAuftrag.Reparatur.GESCHEITERT, AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(bestaetigt = true), lage(wiederholbar = true).copy(warFertig = true)).reparatur)
+    }
+
     @Test fun liestNichtBehobenAuchInAbweichenderForm() {
         mapOf(
             "Nicht behoben: keine. Version 1.8.7" to emptySet(), "Alles repariert." to emptySet(),
