@@ -1977,10 +1977,15 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
     /**
      * Startet [auftrag] unter der vorab vergebenen [nummer] ([neueNummerFuerHelfer]) wie einen Reparaturauftrag der Einrichtung: sofort, Opus 5.6 in
-     * Claude Code, eigene Session, ohne Modellfrage. Für den Knopf „Fehler an Programmierer senden“ unter Aktivität ([AktivitaetsAuftrag]).
+     * Claude Code, eigene Session, ohne Modellfrage. [vorStart] läuft unmittelbar vor dem Start. Für den Knopf „Fehler an Programmierer senden“ unter Aktivität ([AktivitaetsAuftrag]).
      */
-    suspend fun direktauftrag(appName: String, auftrag: String, nummer: String): Ergebnis {
+    suspend fun direktauftrag(appName: String, auftrag: String, nummer: String, vorStart: () -> Unit = {}): Ergebnis {
         if (zieleFuerAuftrag(auftrag, "", MODELL_OPUS).isEmpty()) return Ergebnis(fehltFuerAuftrag(auftrag, MODELL_OPUS), fehler = true)
+        // Anhänge schon hier hochladen (der Start findet sie dann beim Relay vor): Ab [vorStart] kann der Auftrag wirklich hinausgehen.
+        try { anhaengeHochladen() } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
+            return Ergebnis("Der Auftrag ist nicht gestartet: ${fehler.message}", fehler = true, ursache = fehler)
+        }
+        vorStart()
         return einrichtungsReparatur(appName, auftrag, nummer).second
     }
 
@@ -3012,6 +3017,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             val gueltig = if (stand in listOf("laeuft", "frage", "fertig", "fehler", "info", STAND_ANMELDUNG, STAND_STOERUNG)) stand else "laeuft"
             // „info“ (Zwischenstand am Zugende) ändert den Stand nicht: Ein fertiger Auftrag bleibt fertig.
             if (gueltig != "info") eintrag.put("stand", gueltig)
+            // Ungelöste Fehler eines Sammelauftrags ([AktivitaetsAuftrag]) eigens merken: Die nächste Fertig-Meldung nach einem Nachtrag nennt sie
+            // womöglich nicht, und von den Schritten bleiben nur die letzten 30.
+            if (gueltig == "fertig") {
+                eintrag.put("warFertig", true)
+                if (schritt.contains("nicht behoben", ignoreCase = true)) eintrag.put("nichtBehoben", schritt)
+            }
             // Seit wann gesperrt (Sekunden seit 1970, Zeit des Fehlers): nur was danach begann, hebt die Sperre auf.
             if (sperrSeit > 0) eintrag.put("gesperrtSeit", sperrSeit)
             // Gespeichert gekürzt (das Auftragsbuch wird bei jedem Lebenszeichen gelesen und geschrieben); der volle Text geht
@@ -3816,18 +3827,18 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         }
         private const val OFFEN_HOECHSTENS_MS = 12 * 3_600_000L
 
-        /** Stand eines übergebenen Auftrags für den Knopf unter Aktivität; [wiederholbar] = gescheitert, abgebrochen oder nie bestätigt. */
-        data class UebergabeLage(val unbestaetigt: Boolean, val fertig: Boolean, val wiederholbar: Boolean, val gespraech: String, val meldung: String = "")
+        /** Stand eines übergebenen Auftrags für den Knopf unter Aktivität; [wiederholbar] = gescheitert, abgebrochen oder nie bestätigt. [meldung] = letzte
+         * Fertig-Meldung, die „nicht behoben“ nennt; [warFertig] = schon einmal fertig gemeldet; [sicherNicht] = der Rechner hat den Start ausdrücklich verneint. */
+        data class UebergabeLage(val unbestaetigt: Boolean, val fertig: Boolean, val wiederholbar: Boolean, val gespraech: String, val meldung: String = "",
+                                 val warFertig: Boolean = false, val sicherNicht: Boolean = false)
 
         /** null = Auftrag [id] steht nicht (mehr) im Auftragsbuch. */
         fun uebergabeLage(context: Context, id: String): UebergabeLage? {
             val e = Auftragsbuch.finde(context.applicationContext, id) ?: return null
             val stand = e.optString("stand")
             val wiederholbar = stand == "fehler" || (stand in listOf("laeuft", "frage", STAND_UNKLAR) + GESPERRT && !auftragOffen(context, id))
-            // Die letzte Fertig-Meldung, nicht „schritt“: Den überschreibt der Abschlussbericht am Zugende.
-            val schritte = e.optJSONArray("schritte")
-            val meldung = if (stand != "fertig") "" else (0 until (schritte?.length() ?: 0)).mapNotNull { schritte?.optJSONObject(it) }.lastOrNull { it.optString("stand") == "fertig" }?.optString("text").orEmpty()
-            return UebergabeLage(stand == STAND_UNKLAR, stand == "fertig", wiederholbar, e.optString("gespraech"), meldung)
+            return UebergabeLage(stand == STAND_UNKLAR, stand == "fertig", wiederholbar, e.optString("gespraech"), e.optString("nichtBehoben"), e.optBoolean("warFertig"),
+                sicherNicht = stand == "fehler" && e.optString("schritt").startsWith("Doch nicht gestartet"))
         }
 
         /** Die Session (Gespräch) des Auftrags [id] in Jarvis; null = keine. */

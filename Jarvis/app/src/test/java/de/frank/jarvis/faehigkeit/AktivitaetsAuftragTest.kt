@@ -111,9 +111,9 @@ class AktivitaetsAuftragTest {
     }
 
     @Test fun vieleFehlerBleibenVollzaehligMitAnhang() {
-        val ds = (1..100).map { diagnose("Meldung $it " + "x ".repeat(4_000)) }
+        val ds = (1..100).map { diagnose("Meldung $it " + "x ".repeat(4_000)).copy(funktion = "Aktion mit einem sehr langen Namen ".repeat(4)) }
         val s = AktivitaetsAuftrag.sammeltext(ds, ds.map { null })
-        assertTrue("${s.auftrag.length}", s.auftrag.length < 27_000)
+        assertTrue("${s.auftrag.length}", s.auftrag.length <= 22_100)
         assertEquals(100, s.auftrag.split(" ; ").size)
         ds.forEachIndexed { i, d -> assertTrue(s.anhang!!.contains("## FEHLER ${i + 1}\n") && s.anhang!!.contains(d.meldung.trim())) }
     }
@@ -132,5 +132,27 @@ class AktivitaetsAuftragTest {
         fun nach(teil: Int) = AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = teil), fertig).reparatur
         listOf(2, 5, 11).forEach { assertEquals(AktivitaetsAuftrag.Reparatur.GESCHEITERT, nach(it)) }
         listOf(0, 1, 7, 8).forEach { assertEquals(AktivitaetsAuftrag.Reparatur.BEHOBEN, nach(it)) }
+        // Ein gescheiterter Nachtrag nimmt Behobenes nicht zurück; ohne lesbare Nummern ist der Ausgang unbekannt.
+        val nachtrag = fertig.copy(fertig = false, wiederholbar = true, warFertig = true)
+        assertEquals(AktivitaetsAuftrag.Reparatur.BEHOBEN, AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = 1, bestaetigt = true), nachtrag).reparatur)
+        assertEquals(AktivitaetsAuftrag.Reparatur.GESCHEITERT, AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = 2, bestaetigt = true), nachtrag).reparatur)
+        assertEquals(AktivitaetsAuftrag.Reparatur.UNBEKANNT, AktivitaetsAuftrag.fortgeschrieben(gesendet.copy(teil = 1), lage(fertig = true).copy(meldung = "Einiges ist nicht behoben.")).reparatur)
+    }
+
+    @Test fun liestNichtBehobenAuchInAbweichenderForm() {
+        mapOf(
+            "Nicht behoben: keine. Version 1.8.7" to emptySet(), "Alles repariert." to emptySet(),
+            "**Nicht behoben:** Fehler 2" to setOf(2), "Nicht behoben: Fehler 2 (Server 9 aus), 5. Rest gut" to setOf(2, 5),
+            "Nicht behoben: Fehler 2-5." to setOf(2, 3, 4, 5), "Nicht behoben: Fehler Nr. 2 und Nr. 4" to setOf(2, 4),
+            "Nicht behoben: Fehler 2, 5\n3 Tests ergänzt" to setOf(2, 5), "Nicht behoben: Fehler 2 wegen Ausfall, Fehler 5. Fehler 3 ist gut" to setOf(2, 5),
+        ).forEach { (t, soll) -> assertEquals(t, soll, AktivitaetsAuftrag.nichtBehoben(t)) }
+        assertNull(AktivitaetsAuftrag.nichtBehoben("Nicht behoben: der zweite."))
+    }
+
+    @Test fun nieBestaetigtGehtNurNachAusdruecklichemNeinWiederMit() {
+        val still = AktivitaetsAuftrag.fortgeschrieben(gesendet, lage(wiederholbar = true))
+        assertTrue(still.sendbar && !AktivitaetsAuftrag.sammelbar(fehler, still))
+        assertFalse(AktivitaetsAuftrag.sammelbar(fehler, AktivitaetsAuftrag.fortgeschrieben(gesendet, null)))
+        assertTrue(AktivitaetsAuftrag.sammelbar(fehler, AktivitaetsAuftrag.fortgeschrieben(gesendet, lage(wiederholbar = true).copy(sicherNicht = true))))
     }
 }
