@@ -174,7 +174,7 @@ Hat sich die `compose.yaml` selbst geaendert: die compose.yaml ebenfalls hochlad
    deployen. Code im Repo allein ist noch nicht live; live wird er erst durch den scp + `--build`.
 8. **Zeitstrahl (seit brain-api 1.43.0):** `/opt/second-brain/brain-data/zeitstrahl.db` (SQLite, WAL) ist die dauerhafte Geschichte aller Einträge.
    Nie löschen oder im laufenden Betrieb kopieren (`brain-backup.sh` sichert sie täglich). Neue Schreibwege in der brain-api immer mit `_aufzeichnen(...)` umschließen und `inhalt_am`
-   mitführen; `updated_at` ist nur die technische Fassung. Schreibende Dienste schicken `X-Quelle`. Test: `tests/zeitstrahl_test.py`
+   mitführen; `updated_at` ist nur die technische Fassung. Schreibende Dienste schicken `X-Quelle`, wenn bekannt auch `X-Gespraech` (Chat-Titel) und `X-Kennung`. Test: `tests/zeitstrahl_test.py`
    (`uv run -q --with fastapi --with pydantic --with httpx --with qdrant-client --with google-genai --with tzdata python tests/zeitstrahl_test.py`).
 9. **WireGuard PersistentKeepalive = 25 s (server-seitig, seit 2026-07-12):** beide Peers in
    `/etc/wireguard/wg0.conf` tragen `PersistentKeepalive = 25`. Grund: Franks Clients haengen hinter

@@ -228,7 +228,7 @@ private fun ZeitstrahlBlock(id: String, fassung: String) {
         s.ereignisse.asReversed().forEach { e ->
             Column {
                 Text("${e.wort.replaceFirstChar { it.titlecase() }} · ${e.wann}", color = if (e.art == "geloescht") f.gefahr else f.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                val von = listOf(e.quelle, if (e.anlass == e.quelle) "" else e.anlass).filter { it.isNotBlank() }.joinToString(" · ")
+                val von = listOf(e.herkunft.ifBlank { e.quelle }, if (e.anlass == e.quelle) "" else e.anlass).filter { it.isNotBlank() }.joinToString(" · ")
                 if (von.isNotEmpty()) Text(von, color = f.textSchwach, fontSize = 12.sp, lineHeight = 17.sp)
                 if (e.hinweis.isNotBlank()) Text(e.hinweis.replaceFirstChar { it.titlecase() }, color = f.textSchwach, fontSize = 13.sp, lineHeight = 18.sp)
                 if (e.art == "umbenannt") Text("Vorher „${Cortex.anzeigeTitel(e.titelVorher)}“", color = f.textLeise, fontSize = 13.sp, lineHeight = 18.sp)

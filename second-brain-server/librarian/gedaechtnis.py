@@ -125,7 +125,7 @@ def _eintrag(doc_id: str) -> "dict | None":
         return None
     kats = [k for k in (d.get("categories") or [d.get("category")]) if k]
     return {"doc_id": doc_id, "titel": d.get("title") or "", "text": d.get("text") or "", "kategorien": kats,
-            "stand": L.wann(L.inhalt_am(d)), "inhalt_am": L.inhalt_am(d), "angelegt": d.get("created_at") or "", "verlauf": d.get("verlauf") or "", "geaendert": d.get("updated_at") or ""}
+            "stand": L.wann(L.inhalt_am(d)), "inhalt_am": L.inhalt_am(d), "angelegt": d.get("created_at") or "", "verlauf": d.get("verlauf") or "", "herkunft": d.get("herkunft") or "", "geaendert": d.get("updated_at") or ""}
 
 
 def _kopf(k: str) -> str:
@@ -494,6 +494,8 @@ def _lege_zusammen(aktion: dict, anlass: str) -> str:
         with L.herkunft(vorgang=_letzte_id(did), anlass=f"Zusammengelegt mit „{titel}“"):
             if kats:
                 L.brain_set_categories(did, kats[:12])
+            if weg.get("herkunft"):                            # sonst wüsste am gemeinsamen Eintrag niemand mehr, woher der zweite Teil stammt
+                _vermerke(did, f"„{weg['titel']}“, {weg['herkunft']}")
             L.brain_delete(weg["doc_id"])
     except Exception:  # noqa: BLE001
         L._log(logging.WARNING, "Zusammenlegen: Nacharbeit", doc_id=weg["doc_id"], exc_info=True)
@@ -810,7 +812,9 @@ def _stelle_frage(key: str, frage: str, hintergrund: str, optionen: list[dict], 
             return False
         f = _lies("fragen.json")
         f.append({"id": uuid.uuid4().hex[:10], "key": key, "art": art, "frage": frage.strip()[:400], "hintergrund": hintergrund.strip()[:900],
-                  "optionen": optionen[:4], "doc_ids": doc_ids, "basis": basis, "erstellt": _jetzt(), "stand": "offen", "beantwortet": "", "antwort": "", "ergebnis": ""})
+                  "optionen": optionen[:4], "doc_ids": doc_ids, "basis": basis, "erstellt": _jetzt(),
+                  # Woher die Angabe kam, um die es geht: Wird sie nach der Antwort übernommen, ist das ihre Herkunft, nicht die App, in der Frank antwortet.
+                  "herkunft": {k: v for k, v in L.HERKUNFT.get().items() if k in ("quelle", "gespraech", "kennung") and v}, "stand": "offen", "beantwortet": "", "antwort": "", "ergebnis": ""})
         _schreib("fragen.json", [x for x in f if x["stand"] in ("offen", "spaeter") or _alter_tage(x.get("beantwortet") or "") < NICHT_ERNEUT_TAGE])
         return True
 
@@ -937,7 +941,8 @@ def beantworte(fid: str, option: "int | None", text: str, spaeter: bool, ohne_en
             raise HTTPException(status_code=422, detail="Das habe ich nicht eindeutig verstanden. Die Frage bleibt offen, sag es bitte noch einmal anders.")
         if aktion["typ"] == "entfernen" and ohne_entfernen:
             return {"ok": False, "entfernen": True, "ergebnis": "Dafür müsste ich den Eintrag in den Papierkorb legen. Die Frage bleibt offen, bis Frank das ausdrücklich bestätigt."}
-        erg = _fuehre_aus(aktion, f"Deine Antwort: {antwort[:200]}")
+        with L.herkunft(**(f.get("herkunft") or {}) if not text and aktion.get("typ") in ("einarbeiten", "neu") else {}):
+            erg = _fuehre_aus(aktion, f"Deine Antwort: {antwort[:200]}")
         merke(stand="beantwortet", beantwortet=_jetzt(), antwort=antwort, ergebnis=erg)
         L._log(logging.INFO, "Frage beantwortet", art=f["art"], frei=bool(text))
         return {"ok": True, "ergebnis": erg}
@@ -1000,7 +1005,10 @@ def _spaeter(a: str, b: str) -> bool:
 
 AUSDRUECKLICH = """
 Frank hat ausdrücklich verlangt, das zu merken oder zu berichtigen. "fragen" ist deshalb nicht erlaubt: Widerspricht es einem Eintrag, gilt die neue Angabe (ersetzen).
-Berichtigt er eine einzelne Stelle, änderst du nur diese Stelle, der übrige Text bleibt Wort für Wort."""
+Berichtigt er eine einzelne Stelle, änderst du nur diese Stelle, der übrige Text bleibt Wort für Wort.
+Sagt die neue Angabe NUR, woher ein Eintrag oder Gedanke stammt (aus welcher App, welchem Chat oder Gespräch, von wann), ist das weder "bekannt" noch eine Ergänzung des Textes: urteil "herkunft",
+"eintrag" = der gemeinte Eintrag, "text" leer, dazu "herkunft":{"quelle":"App oder Oberfläche, z. B. Claude-Sprachmodus","gespraech":"Titel des Chats","kennung":"Link oder Kennung"}; was nicht genannt ist, bleibt leer.
+Enthält sie auch Inhaltliches, urteilst du wie sonst nach dem Inhalt."""
 
 
 def _neu_oder_bekannt(d: dict) -> tuple[str, str]:
@@ -1026,6 +1034,13 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
     urteil = u.get("urteil")
     i = _buchstabe(u.get("eintrag"), len(aehnlich))
     e = aehnlich[i] if i is not None else None
+    if urteil == "herkunft" and e and ausdruecklich:
+        g = u.get("herkunft") if isinstance(u.get("herkunft"), dict) else {}
+        h = {k: str(g.get(k) or "").strip()[:300] for k in ("quelle", "gespraech", "kennung")}
+        # Genannt ist die Herkunft des Gedankens, nicht der Chat, in dem Frank sie gerade nachreicht. Ohne genannte App bleibt die aufrufende stehen.
+        with L.herkunft(**{**h, "quelle": h["quelle"][:80] or L.HERKUNFT.get().get("quelle") or "Jarvis"}):
+            _vermerke(e["doc_id"], text)
+        return "herkunft", e["titel"]
     if urteil == "bekannt" and (e or not ausdruecklich):       # „steht schon da“ ohne erkennbaren Eintrag: Ausdrückliches lieber anlegen als verlieren
         return "bekannt", e["titel"] if e else titel
     neu_text = (u.get("text") or "").strip()
@@ -1089,7 +1104,7 @@ def _arbeiter() -> None:
                     break
                 g, fehler = faellig[0], None
                 try:
-                    with L.herkunft(quelle=f"Gespräch mit {g['quelle']}"):
+                    with L.herkunft(quelle=f"Gespräch mit {g['quelle']}", gespraech=g.get("titel") or "", kennung=g.get("gespraech") or ""):
                         _bearbeite_gespraech(g)
                 except Exception as e:  # noqa: BLE001 — ein Gespräch darf die übrigen nicht aufhalten
                     fehler = e
@@ -1369,6 +1384,7 @@ class GespraechReq(BaseModel):
     quelle: str = Field(default="Jarvis", max_length=40)
     text: str = Field(..., min_length=10, max_length=200_000)
     zeit: str = Field(default="", max_length=40, description="Wann das Gespräch stattfand (ISO); leer = jetzt")
+    titel: str = Field(default="", max_length=300, description="Titel des Gesprächs, für die Herkunft")
 
 
 class MerkenReq(BaseModel):
@@ -1377,6 +1393,25 @@ class MerkenReq(BaseModel):
     kategorie: str = Field(default="Persönlich", max_length=120)
     kategorien: "list[str] | None" = Field(default=None, max_length=KATEGORIEN_HOECHSTENS, description="Mehrere Kategorien, die wichtigste zuerst; geht vor kategorie")
     neu_erzwingen: bool = Field(default=False, description="Ohne Abgleich immer als eigenen Eintrag anlegen")
+
+
+def _vermerke(doc_id: str, satz: str = "") -> bool:
+    """Hält die Herkunft des laufenden Aufrufs an einem Eintrag fest, dessen Text sich nicht ändert. False = genau diese steht schon da."""
+    return bool(_brain("POST", "/zeitstrahl/herkunft", daten={"doc_id": doc_id, "satz": satz[:2000]}).get("vermerkt"))
+
+
+def _mit_herkunft(d: dict) -> dict:
+    """Stand die Angabe schon da, geht wenigstens nicht verloren, dass sie noch einmal aus einem anderen Chat kam."""
+    h = L.HERKUNFT.get()
+    if d.get("art") == "bekannt" and (h.get("gespraech") or h.get("kennung")):
+        try:
+            did = _brain("GET", "/by-title", params={"title": d["titel"], "user_id": L.USER_ID}).get("doc_id") or ""
+            if did and _vermerke(did):
+                d["hinweise"] = [*(d.get("hinweise") or []), "Die Herkunft aus diesem Chat ist dazu vermerkt."]
+        except Exception as x:  # noqa: BLE001 — die Angabe selbst steht ja da
+            L._log(logging.WARNING, "Herkunft nicht vermerkt", fehler=repr(x)[:200])
+            d["hinweise"] = [*(d.get("hinweise") or []), "Die Herkunft aus diesem Chat ließ sich gerade nicht vermerken."]
+    return d
 
 
 def _merke_eigen(titel: str, text: str, kategorien: list[str], hinweise: list[str], ergaenzen: bool) -> dict:
@@ -1431,7 +1466,7 @@ def merke_ausdruecklich(req: MerkenReq) -> dict:
             kats, hinweise = [*kats, *dazu], [*hinweise, *mehr]
             # Unter welchem Titel der geänderte Eintrag vorher stand: Der Abgleich darf ihn umbenennen, Jarvis soll trotzdem sagen können, wo es gelandet ist.
             vorher = next((v["vorher_titel"] for v in reversed(_lies("verlauf.json")) if v["art"] == art and v["titel"] == t), "") if art in ("ersetzt", "ergaenzt") else ""
-            return {"ok": True, "neu": art != "bekannt", "art": art, "titel": t, "titel_vorher": vorher or t, "kategorie": ", ".join(kats), "kategorien": kats, "kategorien_dazu": dazu, "hinweise": hinweise}
+            return {"ok": True, "neu": art not in ("bekannt", "herkunft"), "art": art, "titel": t, "titel_vorher": vorher or t, "kategorie": ", ".join(kats), "kategorien": kats, "kategorien_dazu": dazu, "hinweise": hinweise}
         except HTTPException as x:
             if x.status_code == 409:
                 raise
@@ -1458,7 +1493,7 @@ def _finde(doc_id: str, titel: str) -> dict:
 def _als_antwort(e: dict) -> dict:
     fest = [k for k in e["kategorien"] if _app_bereich(k)]
     return {"ok": True, "id": e["doc_id"], "titel": e["titel"], "kategorie": ", ".join(e["kategorien"]), "kategorien": e["kategorien"], "stand": e["stand"], "geaendert": e["geaendert"],
-            "angelegt": e["angelegt"], "inhalt_am": e["inhalt_am"], "verlauf": e["verlauf"], "text": e["text"], "fest": fest, "aus_app": _geschuetzt(e["kategorien"]) or "EntropieReductor:" in e["titel"]}
+            "angelegt": e["angelegt"], "inhalt_am": e["inhalt_am"], "verlauf": e["verlauf"], "herkunft": e["herkunft"], "text": e["text"], "fest": fest, "aus_app": _geschuetzt(e["kategorien"]) or "EntropieReductor:" in e["titel"]}
 
 
 def _pruefe_titel(e: dict, titel: str) -> str:
@@ -1848,9 +1883,9 @@ class AendernReq(BaseModel):
     nur_pruefen: bool = Field(default=False, description="true = nur zeigen, was sich ändern würde")
 
 
-def _quelle(x_quelle: str = Header(default="")) -> str:
-    """Welche App gerade schreibt („Jarvis Handy“, „Claude über Jarvis“ …), aus der Kopfzeile des Relays oder des MCP-Servers."""
-    return unquote(x_quelle).strip()[:60] or "Jarvis"
+def _herkunft(x_quelle: str = Header(default=""), x_gespraech: str = Header(default=""), x_kennung: str = Header(default="")) -> dict:
+    """Woher gerade geschrieben wird: App oder Oberfläche („Claude-Sprachmodus“, „Jarvis“ …), Chat-Titel und Kennung, aus den Kopfzeilen des Relays oder des MCP-Servers."""
+    return {"quelle": unquote(x_quelle).strip()[:80] or "Jarvis", "gespraech": unquote(x_gespraech).strip()[:300], "kennung": unquote(x_kennung).strip()[:300]}
 
 
 def require_jarvis(authorization: str = Header(default="")) -> None:
@@ -1885,7 +1920,7 @@ def einrichten(modul: Any) -> None:
             for t in teile:
                 kennung = hashlib.sha1(f"{req.id}|{t}".encode()).hexdigest()[:16]
                 if t.strip() and not any(g["id"] == kennung for g in liste):
-                    liste.append({"id": kennung, "quelle": req.quelle, "text": t.strip(), "zeit": zeit, "versuche": 0, "ab": 0})
+                    liste.append({"id": kennung, "quelle": req.quelle, "titel": req.titel.strip(), "gespraech": req.id, "text": t.strip(), "zeit": zeit, "versuche": 0, "ab": 0})
             if len(liste) > 2000:
                 L._log(logging.ERROR, "Warteschlange der Gespräche übervoll, älteste fallen weg", zahl=len(liste))
             _schreib("gespraeche.json", liste[-2000:])
@@ -1899,13 +1934,13 @@ def einrichten(modul: Any) -> None:
                                         "optionen": [x["text"] for x in f["optionen"]], "wirkungen": [_wirkung(x["aktion"]) for x in f["optionen"]]} for f in o]}
 
     @app.post("/jarvis/merken", dependencies=nur)
-    def merken(req: MerkenReq, quelle: str = Depends(_quelle)) -> dict:
-        with L.herkunft(quelle=quelle):
-            return merke_ausdruecklich(req)
+    def merken(req: MerkenReq, h: dict = Depends(_herkunft)) -> dict:
+        with L.herkunft(**h):
+            return _mit_herkunft(merke_ausdruecklich(req))
 
     @app.post("/jarvis/antwort", dependencies=nur)
-    def antwort(req: AntwortReq, quelle: str = Depends(_quelle)) -> dict:
-        with L.herkunft(quelle=quelle):
+    def antwort(req: AntwortReq, h: dict = Depends(_herkunft)) -> dict:
+        with L.herkunft(**h):
             return beantworte(req.id, req.option, req.text, req.spaeter, req.ohne_entfernen)
 
     @app.get("/jarvis/verlauf", dependencies=nur)
@@ -1913,8 +1948,8 @@ def einrichten(modul: Any) -> None:
         return {"ok": True, "verlauf": _verlauf_gesamt()}
 
     @app.post("/jarvis/zurueck", dependencies=nur)
-    def zurueck(req: ZurueckReq, quelle: str = Depends(_quelle)) -> dict:
-        with L.herkunft(quelle=quelle):
+    def zurueck(req: ZurueckReq, h: dict = Depends(_herkunft)) -> dict:
+        with L.herkunft(**h):
             return {"ok": True, "ergebnis": zuruecknehmen(req.id)}
 
     @app.post("/jarvis/eintrag", dependencies=nur)
@@ -1922,18 +1957,18 @@ def einrichten(modul: Any) -> None:
         return _als_antwort(_finde(req.id, req.titel))
 
     @app.post("/jarvis/bearbeiten", dependencies=nur)
-    def bearbeiten(req: BearbeitenReq, quelle: str = Depends(_quelle)) -> dict:
-        with L.herkunft(quelle=quelle):
+    def bearbeiten(req: BearbeitenReq, h: dict = Depends(_herkunft)) -> dict:
+        with L.herkunft(**h):
             return bearbeite(req.id, req.stand, req.titel, req.text)
 
     @app.post("/jarvis/einordnen", dependencies=nur)
-    def einordnen(req: EinordnenReq, quelle: str = Depends(_quelle)) -> dict:
-        with L.herkunft(quelle=quelle):
+    def einordnen(req: EinordnenReq, h: dict = Depends(_herkunft)) -> dict:
+        with L.herkunft(**h):
             return ordne_ein(req)
 
     @app.post("/jarvis/loeschen", dependencies=nur)
-    def loeschen(req: LoeschenReq, quelle: str = Depends(_quelle)) -> dict:
-        with L.herkunft(quelle=quelle):
+    def loeschen(req: LoeschenReq, h: dict = Depends(_herkunft)) -> dict:
+        with L.herkunft(**h):
             return loesche_auf_wunsch(req)
 
     @app.get("/jarvis/kategorien", dependencies=nur)
@@ -1943,8 +1978,8 @@ def einrichten(modul: Any) -> None:
                                            for k in sorted(alle, key=lambda k: (-alle[k], k.casefold()))]}
 
     @app.post("/jarvis/aendern", dependencies=nur)
-    def aendern(req: AendernReq, quelle: str = Depends(_quelle)) -> dict:
-        with L.herkunft(quelle=quelle):
+    def aendern(req: AendernReq, h: dict = Depends(_herkunft)) -> dict:
+        with L.herkunft(**h):
             return aendere_stelle(req.titel, req.alt, req.neu, req.nur_pruefen)
 
     @app.get("/jarvis/pflege", dependencies=nur)

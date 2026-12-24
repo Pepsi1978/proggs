@@ -82,6 +82,7 @@ VERSION = "0.19.1 (22.12.2026, 18:26 Uhr)"  # 0.19.1 (Review): Schutz erzwungene
 VERSION = "0.21.1 (23.12.2026, 13:32 Uhr)"  # 0.21.1 (Review): Löschen meldet Ungewisses getrennt, nennt bleibende Unterkategorien, schließt Fragen zu Gelöschtem; Zurücknehmen mit Zeitgrenze und Sperre. 0.21.0: POST /jarvis/loeschen löscht ganze Einträge und Kategorien auf Franks Wunsch. Alt: 0.20.1.
 VERSION = "0.22.0 (24.12.2026, 11:01 Uhr)"  # 0.22.0: Zeitbezug aus dem Zeitstrahl der brain-api (Aktualität = Inhalt, nicht Kategorien), Änderungen aller Apps im Verlauf und zurücknehmbar, Löschen nach Kennung. Entfernt, weil seit Monaten ohne Ergebnis oder vom Autopiloten immer verworfen: Beförderung, Kategorien-Gärtner, Lücken, Destillation, Meta, Verdichtung, Reibung.
 VERSION = "0.22.1 (24.12.2026, 12:10 Uhr)"  # 0.22.1 (Review: Zurücknehmen schützt Einträge aus Entropie Reductor, stellt auch Kategorien her und meldet belegte Titel). Alt: 0.22.0.
+VERSION = "0.23.0 (24.12.2026, 15:18 Uhr)"  # 0.23.0: Herkunft beim Merken, Ändern und Auslesen von Gesprächen; ein reiner Herkunftssatz wird vermerkt statt als „bekannt“ abgelehnt.
 _VERSION_ALT = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")   # LLM-Durchgriff fuer Codex/GPT (agent 0.52.0)
 # Stille Notbremse gegen Endlosschleifen, wenn 'Ohne Begrenzung' aktiv ist (Almanach ai-agent §2.1:
@@ -176,7 +177,7 @@ HERKUNFT: ContextVar[dict] = ContextVar("herkunft", default={})
 
 
 def kopf() -> dict:
-    """Kopfzeilen für schreibende Aufrufe: Der Zeitstrahl in der brain-api hält fest, wer (quelle), warum (anlass) und zu welcher Verlaufszeile (vorgang)."""
+    """Kopfzeilen für schreibende Aufrufe: Der Zeitstrahl in der brain-api hält fest, wer (quelle, gespraech, kennung), warum (anlass) und zu welcher Verlaufszeile (vorgang)."""
     h = {"quelle": "Selbstpflege", **{k: v for k, v in HERKUNFT.get().items() if v}}
     return {**HEADERS, **{f"X-{k.capitalize()}": quote(str(v)[:300]) for k, v in h.items()}}
 
@@ -184,7 +185,9 @@ def kopf() -> dict:
 @contextmanager
 def herkunft(**werte: str):
     """Was innerhalb geschrieben wird, trägt diese Angaben; verschachtelt ergänzen sie sich."""
-    marke = HERKUNFT.set({**HERKUNFT.get(), **{k: v for k, v in werte.items() if v}})
+    # Eine neue Quelle bringt ihren eigenen Chat mit: Der des äußeren Aufrufs gehört nicht zu ihr.
+    bisher = {k: v for k, v in HERKUNFT.get().items() if not (werte.get("quelle") and k in ("gespraech", "kennung"))}
+    marke = HERKUNFT.set({**bisher, **{k: v for k, v in werte.items() if v}})
     try:
         yield
     finally:

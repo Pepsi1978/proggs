@@ -22,6 +22,7 @@ import os
 import sys
 import time
 import traceback
+from urllib.parse import quote
 from typing import Any
 
 from datetime import datetime
@@ -36,6 +37,7 @@ VERSION = "1.4.2 (13.07.2026, 13:24 Uhr)"  # 1.4.2: remember blockiert die entfe
 VERSION = "1.4.3 (14.07.2026, 13:08 Uhr)"  # 1.4.3 TRACEBACK-FIX: _log() versenkte exc_info im **ctx (ging nie an log.log) -> der 'trace'-Zweig im JsonFormatter blieb tot, Fehler-Logs (remember/recall/... except mit exc_info=True) hatten NIE einen Stacktrace. Jetzt exc_info=ctx.pop('exc_info', None) und an log.log durchgereicht. Alt: 1.4.2.
 VERSION = "1.5.0 (22.12.2026, 17:52 Uhr)"  # 1.5.0: Neues Werkzeug edit_memory(title, old_text, new_text): ändert genau eine Textstelle eines bestehenden Eintrags (über den Librarian, mit Verlauf und Nachlesen). Alt: 1.4.3.
 VERSION = "1.6.0 (24.12.2026, 11:01 Uhr)"  # 1.6.0: Zeitstrahl. Alle Treffer nennen Erstellung, Stand und Entwicklung, NEU memory_timeline, forget löscht in den Papierkorb. Alt: 1.5.0.
+VERSION = "1.7.0 (24.12.2026, 15:18 Uhr)"  # 1.7.0: remember und edit_memory nehmen die Herkunft an (quelle, chat_titel, chat_kennung), alle Treffer zeigen sie.
 
 # ---------------------------------------------------------------------------
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
@@ -132,8 +134,15 @@ mcp = _build_mcp()
 # ---------------------------------------------------------------------------
 # HTTP-Helfer gegen die brain-api (Fehler werden geloggt, NICHT verschluckt)
 # ---------------------------------------------------------------------------
-def _post(path: str, payload: dict) -> dict:
-    r = _HTTP.post(f"{BRAIN_URL}{path}", json=payload, headers=HEADERS, timeout=120.0)
+def _kopf(quelle: str, chat_titel: str, chat_kennung: str) -> dict:
+    """Kopfzeilen mit der Herkunft. Ohne Angabe steht dort dieser Zugang (Claude Code); nennt der Aufrufer eine fremde App, bleibt sichtbar, wer das gemeldet hat."""
+    q = " ".join(quelle.split())
+    q = "Claude Code" if not q else q if "claude code" in q.casefold() else f"{q[:45]} (gemeldet von Claude Code)"
+    return {**HEADERS, **{f"X-{n}": quote(" ".join(w.split())[:300]) for n, w in (("Quelle", q), ("Gespraech", chat_titel), ("Kennung", chat_kennung)) if w.strip()}}
+
+
+def _post(path: str, payload: dict, kopf: "dict | None" = None) -> dict:
+    r = _HTTP.post(f"{BRAIN_URL}{path}", json=payload, headers=kopf or HEADERS, timeout=120.0)
     r.raise_for_status()
     return r.json()
 
@@ -160,7 +169,7 @@ def _wann(iso: "str | None") -> str:
 
 def _zeiten(it: dict) -> str:
     """Seit wann es den Eintrag gibt, wie alt sein Inhalt ist und wie er sich entwickelt hat."""
-    return f"Angelegt {_wann(it.get('created_at'))}, Inhalt vom {_wann(it.get('inhalt_am') or it.get('created_at'))}." + (f" Verlauf: {it['verlauf']}." if it.get("verlauf") and it.get("inhalt_am") != it.get("created_at") else "")
+    return f"Angelegt {_wann(it.get('created_at'))}, Inhalt vom {_wann(it.get('inhalt_am') or it.get('created_at'))}." + (f" Verlauf: {it['verlauf']}." if it.get("verlauf") and it.get("inhalt_am") != it.get("created_at") else "") + (f" Herkunft: {it['herkunft']}." if it.get("herkunft") else "")
 
 
 # ---------------------------------------------------------------------------
@@ -173,12 +182,14 @@ def _is_bugfix_category(category: str) -> bool:
 
 
 @mcp.tool()
-def remember(text: str, title: str = "", category: str = "") -> str:
+def remember(text: str, title: str = "", category: str = "",
+             quelle: str = "", chat_titel: str = "", chat_kennung: str = "") -> str:
     """Speichere einen Text WORTWOERTLICH 1:1 im zweiten Gehirn. Der Text wird unveraendert abgelegt,
     keine KI bearbeitet ihn. Optional ein Titel (gleicher Titel ERSETZT den alten Eintrag — so
     aktualisierst du z.B. 'Direktive 1') und eine Kategorie (z.B. 'mentals', 'direktiven'). Datum und Uhrzeit setzt der Server
     selbst; beim Ersetzen bleiben Erstellungszeit und jede fruehere Fassung im Zeitstrahl (memory_timeline). Deshalb kein Datum
-    des Speicherns in den Text schreiben."""
+    des Speicherns in den Text schreiben. Herkunft (nicht in den Text): quelle = App oder Oberflaeche, in der es gesagt wurde (leer =
+    Claude Code), chat_titel = Titel des Gespraechs (unbekannt: 'Thema: …' in wenigen Worten), chat_kennung = Link oder Kennung, nie erfunden."""
     if _is_bugfix_category(category):
         _log(logging.WARNING, "remember blockiert", category=category, reason="bugfixes-Kategorie entfernt")
         return ("Speichern abgelehnt: Bugfixes werden ausschließlich lokal in bug-cases.jsonl, bugs/ "
@@ -189,7 +200,7 @@ def remember(text: str, title: str = "", category: str = "") -> str:
     if category.strip():
         payload["category"] = category.strip()
     try:
-        data = _post("/store", payload)
+        data = _post("/store", payload, _kopf(quelle, chat_titel, chat_kennung))
     except Exception as e:  # noqa: BLE001 — dem Aufrufer eine klare Meldung geben
         _log(logging.ERROR, "remember fehlgeschlagen", exc_info=True)
         return f"Fehler beim Speichern: {type(e).__name__}: {e}"
@@ -206,14 +217,15 @@ def remember(text: str, title: str = "", category: str = "") -> str:
 
 
 @mcp.tool()
-def edit_memory(title: str, old_text: str, new_text: str = "") -> str:
+def edit_memory(title: str, old_text: str, new_text: str = "",
+                quelle: str = "", chat_titel: str = "", chat_kennung: str = "") -> str:
     """Aendere gezielt EINE Textstelle eines bestehenden Eintrags, statt ihn mit remember neu zu schreiben: old_text wird durch
     new_text ersetzt (new_text leer = Stelle entfernen). Nur Stellen, die der Nutzer ausdruecklich genannt oder bestaetigt hat.
     Vorher mit get_by_title lesen und old_text Zeichen fuer Zeichen uebernehmen; es muss genau einmal vorkommen (beim Entfernen ein
     angrenzendes Leerzeichen mitnehmen). Titel, Kategorien und uebriger Text bleiben, es entsteht kein neuer Eintrag. Der Server
-    liest danach nach; der alte Stand bleibt im Verlauf und laesst sich in Jarvis zuruecknehmen."""
+    liest danach nach; der alte Stand bleibt im Verlauf und laesst sich in Jarvis zuruecknehmen. quelle, chat_titel, chat_kennung: Herkunft wie bei remember."""
     try:
-        r = _HTTP.post(f"{LIBRARIAN_URL}/jarvis/aendern", json={"titel": title, "alt": old_text, "neu": new_text}, headers=HEADERS, timeout=200.0)
+        r = _HTTP.post(f"{LIBRARIAN_URL}/jarvis/aendern", json={"titel": title, "alt": old_text, "neu": new_text}, headers=_kopf(quelle, chat_titel, chat_kennung), timeout=200.0)
         data = r.json() if "json" in r.headers.get("content-type", "") else {}
         if r.status_code >= 400:
             _log(logging.WARNING, "edit_memory abgelehnt", title=title, status=r.status_code)
@@ -390,7 +402,7 @@ def memory_timeline(title: str = "", date_from: str = "", date_to: str = "") -> 
     try:
         if title.strip():
             d = _post("/kontext/zeitstrahl", {"titel": title.strip()})
-            zeilen = [f"- {e['wann']}: {e['wort']}" + (f" ({e['quelle']})" if e.get("quelle") else "") + (f", vorher: „{e['weg']}“" if e.get("weg") else "")
+            zeilen = [f"- {e['wann']}: {e['wort']}" + f" ({e['herkunft']})" + (f", vorher: „{e['weg']}“" if e.get("weg") else "")
                       + (f", {'jetzt' if e.get('weg') else 'dazu'}: „{e['dazu']}“" if e.get("dazu") else "") + (f", hieß vorher „{e['titel_vorher']}“" if e["art"] == "umbenannt" else "")
                       + (f" [{e['hinweis']}]" if e.get("hinweis") else "") for e in d["ereignisse"]]
             frueher = "".join(f"\nFrüher gab es unter diesem Titel einen anderen Eintrag: angelegt {_wann(f['angelegt'])}, gelöscht {_wann(f['geloescht'])}." for f in d.get("fruehere") or [])
@@ -402,7 +414,7 @@ def memory_timeline(title: str = "", date_from: str = "", date_to: str = "") -> 
     except Exception as e:  # noqa: BLE001
         _log(logging.ERROR, "memory_timeline fehlgeschlagen", exc_info=True)
         return f"Fehler beim Abrufen: {type(e).__name__}: {e}"
-    return "\n".join(f"- {e['wann']}: „{e['titel']}“ {e['wort']} ({e['quelle']})" + (f": {(e['dazu'] or e['weg'])[:200]}" if e["dazu"] or e["weg"] else "") for e in d["ereignisse"]) or "In diesem Zeitraum hat sich nichts geändert."
+    return "\n".join(f"- {e['wann']}: „{e['titel']}“ {e['wort']} ({e['herkunft']})" + (f": {(e['dazu'] or e['weg'])[:200]}" if e["dazu"] or e["weg"] else "") for e in d["ereignisse"]) or "In diesem Zeitraum hat sich nichts geändert."
 
 
 @mcp.tool()

@@ -302,5 +302,41 @@ r = b("POST", "/zeitstrahl/uebernehmen", json={"ereignisse": uebernahme + [{"zei
 pruef(r["ereignisse"] == 1 and not strahl("Manus Katzen")["geloescht"] and B.ZS.lauf_von(strahl("Manus Katzen")["id"], auch_geloescht=False), "zweite Übernahme verdoppelt nichts, Lebendes bleibt lebend")
 kaputt_pfad = ORDNER + "/kaputt.db"; open(kaputt_pfad, "wb").write(b"SQLite format 3\0" + b"x" * 5000)
 k = B.Zeitstrahl(kaputt_pfad); pruef(k.beschaedigt and os.path.exists(k.beschaedigt) and k.beginne(None, {"doc_id": "t_1", "titel": "a", "text": "b", "kategorien": []}) == 1, "beschädigte Datei legt nichts lahm")
+# ---- Herkunft: App, Zeit, Chat und Kennung zu jeder Fassung
+from urllib.parse import quote as q                              # noqa: E402
+def aus_chat(weg, daten, app, chat="", kennung=""):
+    r = JARVIS.request("POST", weg, headers={**J, "X-Quelle": q(app), **({"X-Gespraech": q(chat)} if chat else {}), **({"X-Kennung": q(kennung)} if kennung else {})}, json=daten)
+    assert r.status_code == 200, r.text[:300]
+    return r.json()
+def suche(frage): return next(t for t in j("/kontext", {"frage": frage, "strenge": "grosszuegig", "zeichen": 2000})["treffer"] if t["titel"] == "Schlaflabor Idee")
+aus_chat("/jarvis/merken", {"text": "Frank möchte ein Schlaflabor im Keller bauen.", "titel": "Schlaflabor Idee", "neu_erzwingen": True}, "Claude-Sprachmodus", "Bessere Nächte „Teil 2“", "chat-1"); weiter()
+h = j("/jarvis/eintrag", {"titel": "Schlaflabor Idee"})["herkunft"]
+pruef(h.startswith("angelegt ") and "Uhr: Claude-Sprachmodus, Chat „Bessere Nächte „Teil 2““, Kennung chat-1" in h, h)
+pruef(suche("Frank möchte ein Schlaflabor im Keller bauen")["herkunft"] == h, "Suche zeigt dieselbe Herkunft")
+G._aehnliche = lambda text, hoechstens=5: [G._eintrag(strahl("Schlaflabor Idee")["id"])]      # der gemeinte Eintrag, unabhängig von den Ersatzvektoren
+URTEIL.append({"urteil": "ergaenzen", "eintrag": "A", "titel": "Schlaflabor Idee", "text": "Frank möchte ein Schlaflabor im Keller bauen. Es soll 18 Grad haben."})
+pruef(aus_chat("/jarvis/merken", {"text": "Das Schlaflabor im Keller soll 18 Grad haben.", "titel": "Schlaflabor Idee"}, "ChatGPT", "Raumklima")["art"] == "ergaenzt", "ergänzt"); weiter()
+e = strahl("Schlaflabor Idee")["ereignisse"]
+pruef([(x["quelle"], x["gespraech"]) for x in e if x["art"] in ("angelegt", "ergaenzt")] == [("Claude-Sprachmodus", "Bessere Nächte „Teil 2“"), ("ChatGPT", "Raumklima")], e)
+stand = j("/jarvis/eintrag", {"titel": "Schlaflabor Idee"})
+URTEIL.append({"urteil": "herkunft", "eintrag": "A", "text": "", "herkunft": {"quelle": "Claude-Chat", "gespraech": "Kellerausbau", "kennung": ""}})
+r = aus_chat("/jarvis/merken", {"text": "Die Idee zum Schlaflabor stammt aus dem Claude-Chat „Kellerausbau“ vom 3. Mai.", "titel": "Schlaflabor Idee"}, "ChatGPT", "Anderes Thema"); weiter()
+n = j("/jarvis/eintrag", {"titel": "Schlaflabor Idee"})
+pruef(r["art"] == "herkunft" and not r["neu"] and "Claude-Chat, Chat „Kellerausbau“ („Die Idee zum Schlaflabor" in n["herkunft"] and "Anderes Thema" not in n["herkunft"], (r, n["herkunft"]))
+pruef((n["text"], n["inhalt_am"], n["kategorien"]) == (stand["text"], stand["inhalt_am"], stand["kategorien"]), "reine Herkunft lässt Text und Aktualität in Ruhe")
+for zahl in (1, 1):                                              # dieselbe Angabe zweimal aus demselben Chat: einmal vermerkt
+    URTEIL.append({"urteil": "bekannt", "eintrag": "A"})
+    aus_chat("/jarvis/merken", {"text": "Frank möchte ein Schlaflabor im Keller bauen.", "titel": "Schlaflabor Idee"}, "ChatGPT", "Neujahr")
+    pruef(sum(x["gespraech"] == "Neujahr" for x in strahl("Schlaflabor Idee")["ereignisse"]) == zahl, "bekannt vermerkt den Chat genau einmal")
+b("POST", "/store", json={"text": "Ohne jede Angabe.", "title": "Nackt", "category": "Tests"})
+pruef(b("GET", "/by-title", params={"title": "Nackt"})["herkunft"].endswith("Uhr: Cortex"), "ohne Angabe trägt Cortex selbst etwas ein")
+d = strahl("Nackt")["id"]; B.ZS._db.execute("DELETE FROM ereignis WHERE doc_id = ?", (d,)); B.ZS._db.execute("DELETE FROM zuordnung WHERE doc_id = ?", (d,))
+pruef(b("GET", "/by-title", params={"title": "Nackt"})["herkunft"].endswith("Uhr: Herkunft unbekannt"), "Altbestand: unbekannt mit bekanntem Zeitpunkt")
+import sqlite3                                                   # noqa: E402
+alt_db = sqlite3.connect(ORDNER + "/alt.db"); alt_db.execute("""CREATE TABLE ereignis(id INTEGER PRIMARY KEY AUTOINCREMENT, lauf TEXT NOT NULL, doc_id TEXT NOT NULL, zeit TEXT NOT NULL, art TEXT NOT NULL, quelle TEXT NOT NULL DEFAULT '',
+    anlass TEXT NOT NULL DEFAULT '', vorgang TEXT NOT NULL DEFAULT '', titel_vorher TEXT NOT NULL DEFAULT '', titel TEXT NOT NULL DEFAULT '', text_vorher TEXT, text TEXT, kategorien_vorher TEXT NOT NULL DEFAULT '[]',
+    kategorien TEXT NOT NULL DEFAULT '[]', weg TEXT NOT NULL DEFAULT '', dazu TEXT NOT NULL DEFAULT '', angelegt TEXT NOT NULL DEFAULT '', vorher_seit TEXT NOT NULL DEFAULT '', stand INTEGER NOT NULL DEFAULT 1)""")
+alt_db.execute("INSERT INTO ereignis(lauf, doc_id, zeit, art, quelle) VALUES ('l', 'd', '2026-12-24T10:00:00.000Z', 'angelegt', 'Claude')"); alt_db.commit(); alt_db.close()
+z = B.Zeitstrahl(ORDNER + "/alt.db"); pruef(not z.beschaedigt and z.ereignisse()[0]["quelle"] == "Claude" and z.ereignisse()[0]["gespraech"] == "", "Datei von vor 1.44 wird ohne Verlust erweitert")
 print(f"zeitstrahl_test: {OK} Prüfungen bestanden", flush=True)
 os._exit(0)

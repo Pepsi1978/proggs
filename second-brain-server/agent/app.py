@@ -100,6 +100,7 @@ VERSION = "0.85.3 (22.12.2026, 17:18 Uhr)"  # 0.85.3: GPT-6.3 Astra und GPT-6.1 
 VERSION = "0.85.4 (23.12.2026, 00:25 Uhr)"  # 0.85.4: Quittung nach dem Ersetzen nennt alle erhaltenen Kategorien. Alt: 0.85.3.
 VERSION = "0.86.0 (24.12.2026, 11:15 Uhr)"  # 0.86.0: Treffer nennen dem Modell Alter und Entwicklung (Zeitstrahl der brain-api), Änderungen tragen ihre Herkunft. Alt: 0.85.4.
 VERSION = "0.86.1 (24.12.2026, 12:10 Uhr)"  # 0.86.1 (Review: Grund einer Ablehnung steht in der Antwort). Alt: 0.86.0.
+VERSION = "0.86.2 (24.12.2026, 15:18 Uhr)"  # 0.86.2: Treffer nennen dem Modell die Herkunft jeder Fassung.
 
 # Konfiguration (alles aus Umgebungsvariablen — Secrets nie im Code)
 # ---------------------------------------------------------------------------
@@ -4642,7 +4643,7 @@ def _zeitbezug(h: dict) -> str:
         except ValueError:
             return "unbekannt"
     seit = h.get("inhalt_am") or h.get("created_at")
-    return f"Inhalt vom {wann(seit)}" + (f", Verlauf: {h['verlauf']}" if h.get("verlauf") and seit != h.get("created_at") else "")
+    return f"Inhalt vom {wann(seit)}" + (f", Verlauf: {h['verlauf']}" if h.get("verlauf") and seit != h.get("created_at") else "") + (f", Herkunft: {h['herkunft']}" if h.get("herkunft") else "")
 
 
 def _format_memory_hits_for_prompt(selected: list[dict]) -> str:

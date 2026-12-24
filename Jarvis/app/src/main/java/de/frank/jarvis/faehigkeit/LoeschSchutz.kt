@@ -134,7 +134,7 @@ object LoeschSchutz {
     /** Die Angaben ohne Code und ohne die eigene Bestätigung des Werkzeugs, sortiert: gleich, wenn derselbe Wunsch erneut kommt. */
     private fun schluessel(a: JSONObject): String {
         fun norm(v: Any?): Any? = when (v) {
-            is JSONObject -> v.keys().asSequence().filter { it != FELD && it != "bestaetigt" && it != "anzahl" && !it.startsWith("_") }.sorted()
+            is JSONObject -> v.keys().asSequence().filter { it != FELD && it != "bestaetigt" && it != "anzahl" && !it.startsWith("_") && !it.startsWith("herkunft_") }.sorted()
                 .joinToString(",", "{", "}") { "$it=${norm(v.opt(it))}" }
             is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { norm(v.opt(it)).toString() }
             is String -> v.trim().lowercase()

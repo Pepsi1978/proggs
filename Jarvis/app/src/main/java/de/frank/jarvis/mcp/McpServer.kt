@@ -260,6 +260,8 @@ class McpServer(context: Context) {
         val sauber = argumente.ohneNull()
         // Wer ruft: Jarvis am Rechner nennt seine Quelle selbst, bei Claude und ChatGPT trägt sie der Relay ein. Für die Ablage und für den Zeitstrahl von Cortex.
         val quelle = sauber.optString("_quelle").trim().take(40)
+        val chatKennung = sauber.optString("_kennung").trim()
+        sauber.remove("_kennung")
         if (name.startsWith("langzeitgedaechtnis_")) sauber.remove("_quelle")
         sauber.optString("_quelle").takeIf { it.isNotBlank() }?.let { q ->
             listOf("titel", "eintrag", "neuer_titel").forEach { k -> sauber.optString(k).takeIf { it.isNotBlank() }?.let { de.frank.jarvis.ablage.AblageQuellen.merke(it, q) } }
@@ -292,7 +294,7 @@ class McpServer(context: Context) {
         // AusChatGpt: Werkzeuge erkennen daran den Weg (ein Programmierauftrag bekommt dann seine eigene Session).
         // Abgekoppelt mit Zeitlimit: Der Faden des Tunnels kommt spätestens nach [WERKZEUG_MS] frei, auch wenn das Werkzeug hängt;
         // es läuft dann im Hintergrund weiter (eine Wiederholung wartet im Wiederholschutz auf genau diesen Lauf).
-        val lauf = nebenher.async(ProgrammierChat.AusChatGpt() + de.frank.jarvis.gedaechtnis.Cortex.Quelle(quelle.ifEmpty { "Plugin" })) {
+        val lauf = nebenher.async(ProgrammierChat.AusChatGpt() + de.frank.jarvis.gedaechtnis.Cortex.Quelle(quelle.ifEmpty { "Plugin" }, kennung = chatKennung)) {
             try { if (name in GESCHUETZT) schutz.fuehreAus(Wiederholschutz.schluessel(name, sauber), ausfuehren) else ausfuehren() to false }
             finally { platz.release() }
         }

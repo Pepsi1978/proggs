@@ -76,7 +76,7 @@ object CortexLernen {
         if (neu.none { it.vonMir && it.text.trim().length >= 12 }) { merker(app).edit().putInt(id, nachrichten.size).apply(); return }
         val text = (if (davor.isEmpty()) "" else "(Schon verarbeitet, nur zum Verständnis:)\n" + davor.joinToString("\n") { zeile(it) } + "\n(Neu:)\n") + neu.joinToString("\n") { zeile(it) }
         try {
-            Cortex.gespraech(app, id, if (Geraet.istTablet) "Jarvis Tablet" else "Jarvis Handy", text, sitzung.geaendert)
+            Cortex.gespraech(app, id, if (Geraet.istTablet) "Jarvis Tablet" else "Jarvis Handy", text, sitzung.geaendert, sitzung.titel)
             merker(app).edit().putInt(id, nachrichten.size).apply()
             Logbuch.gedaechtnis("Gespräch ans Langzeitgedächtnis übergeben", "${neu.size} Nachrichten, ${text.length} Zeichen")
         } catch (e: CancellationException) { throw e } catch (e: Exception) {

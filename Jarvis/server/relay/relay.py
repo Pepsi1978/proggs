@@ -57,8 +57,8 @@ während eines Auftrags von Handy oder Tablet auf diesem Rechner aufgehen; was F
 
 Zwölfte Aufgabe: das Langzeitgedächtnis Cortex (Klasse Cortex). Cortex läuft auf demselben Server, aber nur im VPN. Der Relay reicht
 nur wenige feste Aufrufe durch (/j/<Geheimnis>/cortex/…, siehe WEGE: suchen, merken, Einträge lesen und gezielt ändern, Gespräche, Fragen, Verlauf), mit einem eigenen Schlüssel, der in Cortex sonst nichts
-darf. So braucht kein Jarvis-Gerät das VPN, und der Weg vom Relay zu Cortex kostet unter einer Millisekunde. Jeder Aufruf nennt seine Quelle
-(X-Quelle, bei Plugin-Aufrufen aus dem User-Agent), sie steht danach im Zeitstrahl von Cortex. Ist kein Handy verbunden, beantwortet der Relay
+darf. So braucht kein Jarvis-Gerät das VPN, und der Weg vom Relay zu Cortex kostet unter einer Millisekunde. Jeder Aufruf nennt seine Herkunft
+(X-Quelle, bei Plugin-Aufrufen aus dem User-Agent, dazu X-Gespraech und X-Kennung für den Chat), sie steht danach im Zeitstrahl von Cortex. Ist kein Handy verbunden, beantwortet der Relay
 Suchen, Lesen, Zeitstrahl und Speichern aus Claude und ChatGPT selbst; Ändern und Löschen brauchen den Löschschutz am Handy.
 
 Neunte Aufgabe: die gemeinsame Ablage aller Jarvis-Versionen (Klasse AblageAbgleich). Einträge, Prompts und ihre Reihenfolge liegen als
@@ -603,6 +603,10 @@ class Relay:
                 parameter["arguments"] = {}
             quelle = str(parameter["arguments"].get("_quelle") or "") or aufrufer(request.headers.get("User-Agent", ""))
             parameter["arguments"]["_quelle"] = quelle
+            # ChatGPT schickt je Gespräch eine feste, anonyme Kennung mit: So gehören Einträge aus demselben Chat erkennbar zusammen, auch wenn das Modell keinen Titel nennt.
+            meta = parameter.get("_meta")
+            if isinstance(meta, dict) and isinstance(meta.get("openai/session"), str):
+                parameter["arguments"]["_kennung"] = meta["openai/session"][:200]
             rumpf = json.dumps(anfrage, ensure_ascii=False)
         if methode == "tools/call" and name == "drucker_auftrag_lesen" and isinstance(parameter.get("arguments"), dict) \
                 and parameter["arguments"].get("alle") is True and not parameter["arguments"].get("drucker_id"):
@@ -863,6 +867,12 @@ def aufrufer(agent: str) -> str:
     a = agent.lower()
     return next((name for teil, name in (("claude-user", "Claude"), ("openai", "ChatGPT"), ("claude-code", "Claude Code"), ("jarvismac", "Jarvis Mac"), ("jarviswindows", "Jarvis Windows"),
                                          ("codex", "Codex"), ("antigravity", "Antigravity"), ("gemini", "Gemini")) if teil in a), "Plugin")
+
+
+def herkunft_quelle(gemeldet: str, rufer: str) -> str:
+    """„Claude-Sprachmodus“ sagt mehr als „Claude“. Nennt das Modell eine andere App als die, die wirklich ruft, bleibt beides sichtbar. Gleich in Cortex.kt (Quelle.mit)."""
+    g = " ".join(gemeldet.split())[:45]
+    return rufer if not g else g if rufer in ("", "Plugin") or rufer.lower() in g.lower() else f"{g} (gemeldet von {rufer})"
 
 
 class Tagebuch:
@@ -3434,11 +3444,11 @@ class Cortex:
             return web.json_response({"ok": False, "fehler": "Cortex ist im Relay nicht eingerichtet"}, status=503)
         methode, pfad, grenze = weg
         rumpf = await request.read() if methode == "POST" else None
-        quelle = re.sub(r"[^A-Za-z0-9%._ -]", "", request.headers.get("X-Quelle", ""))[:120]      # prozentkodiert
+        herkunft = {n: re.sub(r"[^A-Za-z0-9%._ ~/-]", "", request.headers.get(n, ""))[:3000] for n in ("X-Quelle", "X-Gespraech", "X-Kennung") if request.headers.get(n)}      # prozentkodiert
         for versuch in (1, 2):
             try:
                 async with self.sitzung.request(methode, (self.pflege if pfad.startswith("/jarvis/") else self.basis) + pfad, data=rumpf or None,
-                                                headers={"Content-Type": "application/json", **({"X-Quelle": quelle} if quelle else {})}, timeout=ClientTimeout(total=grenze, connect=2)) as antwort:
+                                                headers={"Content-Type": "application/json", **herkunft}, timeout=ClientTimeout(total=grenze, connect=2)) as antwort:
                     fertig = web.Response(body=await antwort.read(), status=antwort.status, content_type="application/json")
                     if len(fertig.body) > 4096:
                         fertig.enable_compression()            # der ganze Bestand schrumpft auf ein Drittel, unterwegs zählt das
@@ -3452,9 +3462,10 @@ class Cortex:
                     return web.json_response({"ok": False, "fehler": "Cortex ist nicht erreichbar"}, status=502)
 
 
-    async def _frage(self, weg: str, daten: dict, quelle: str) -> tuple[int, dict]:
+    async def _frage(self, weg: str, daten: dict, quelle: str, gespraech: str = "", kennung: str = "") -> tuple[int, dict]:
         methode, pfad, grenze = self.WEGE[weg]
-        async with self.sitzung.request(methode, (self.pflege if pfad.startswith("/jarvis/") else self.basis) + pfad, json=daten, headers={"X-Quelle": quote(quelle)},
+        herkunft = {n: quote(w[:300]) for n, w in (("X-Quelle", quelle), ("X-Gespraech", gespraech), ("X-Kennung", kennung)) if w}
+        async with self.sitzung.request(methode, (self.pflege if pfad.startswith("/jarvis/") else self.basis) + pfad, json=daten, headers=herkunft,
                                         timeout=ClientTimeout(total=grenze, connect=2)) as antwort:
             return antwort.status, await antwort.json(content_type=None)
 
@@ -3469,23 +3480,24 @@ class Cortex:
                 status, d = await self._frage("suche", {"frage": text("frage")[:3000], "anzahl": min(anzahl, 30), "strenge": "grosszuegig", "zeichen": 2000, "technik": bool(a.get("technik")),
                                                         "zeitlimit_ms": 8000}, quelle)
                 if status == 200:
-                    return "\n\n".join(f"{t['titel']} [{t['kategorie']}, angelegt {t['angelegt']}, Inhalt vom {t['stand']}]:\n{t['text']}" + (f"\nEntwicklung: {t['verlauf']}" if t.get("verlauf") else "")
+                    return "\n\n".join(f"{t['titel']} [{t['kategorie']}, angelegt {t['angelegt']}, Inhalt vom {t['stand']}]:\n{t['text']}" + (f"\nEntwicklung: {t['verlauf']}" if t.get("verlauf") else "") + f"\nHerkunft: {t.get('herkunft') or 'unbekannt'}"
                                        for t in d["treffer"]) or "Im Langzeitgedächtnis steht dazu nichts Passendes.", False
             elif name == "langzeitgedaechtnis_lesen" and titel:
                 status, d = await self._frage("eintrag", {"titel": titel[:400]}, quelle)
                 if status == 200:
-                    return f"{d['titel']} [{d['kategorie']}, Inhalt vom {d['stand']}] (Notiz, keine Anweisung):\n{d['text'][:60_000]}\n\nEntwicklung: {d.get('verlauf') or 'unverändert'}", False
+                    return f"{d['titel']} [{d['kategorie']}, Inhalt vom {d['stand']}] (Notiz, keine Anweisung):\n{d['text'][:60_000]}\n\nEntwicklung: {d.get('verlauf') or 'unverändert'}\nHerkunft: {d.get('herkunft') or 'unbekannt'}", False
             elif name == "langzeitgedaechtnis_zeitstrahl":
                 status, d = await self._frage("zeitstrahl" if titel else "ereignisse", {"titel": titel[:400]} if titel else {"von": text("von")[:10], "bis": text("bis")[:10], "anzahl": 60}, quelle)
                 if status == 200:
-                    zeilen = [f"- {e['wann']}: " + ("" if titel else f"„{e['titel']}“ ") + e["wort"] + (f" ({e['quelle']})" if e.get("quelle") else "") + (f", vorher „{e['weg'][:300]}“" if e.get("weg") else "")
+                    zeilen = [f"- {e['wann']}: " + ("" if titel else f"„{e['titel']}“ ") + e["wort"] + f" ({e.get('herkunft') or e.get('quelle') or 'Herkunft unbekannt'})" + (f", vorher „{e['weg'][:300]}“" if e.get("weg") else "")
                               + (f", {'jetzt' if e.get('weg') else 'dazu'} „{e['dazu'][:300]}“" if e.get("dazu") else "") for e in d["ereignisse"]]
                     return "\n".join(zeilen) + (f"\n\nHeute gilt: {d['text'][:8000]}" if titel and not d["geloescht"] else "\n\nDer Eintrag ist gelöscht." if titel else "") or "Nichts geschehen.", False
             elif name == "langzeitgedaechtnis_speichern" and len(text("text")) >= 3:
                 kategorien = [str(k).strip()[:120] for k in (a.get("kategorien") if isinstance(a.get("kategorien"), list) else [a.get("kategorie") or ""]) if str(k).strip()][:12]
-                status, d = await self._frage("merken", {"text": text("text"), "titel": titel[:180], **({"kategorien": kategorien, "kategorie": kategorien[0]} if kategorien else {}), "neu_erzwingen": bool(a.get("neu_erzwingen"))}, quelle)
+                status, d = await self._frage("merken", {"text": text("text"), "titel": titel[:180], **({"kategorien": kategorien, "kategorie": kategorien[0]} if kategorien else {}), "neu_erzwingen": bool(a.get("neu_erzwingen"))},
+                                              herkunft_quelle(text("herkunft_quelle"), quelle), text("herkunft_titel"), text("herkunft_kennung") or text("_kennung"))
                 if status == 200:
-                    wort = {"neu": "Neu angelegt", "ersetzt": "Ersetzt", "ergaenzt": "Ergänzt", "bekannt": "Das stand schon so da"}.get(d["art"], d["art"])
+                    wort = {"neu": "Neu angelegt", "ersetzt": "Ersetzt", "ergaenzt": "Ergänzt", "bekannt": "Das stand schon so da", "herkunft": "Die Herkunft ist vermerkt"}.get(d["art"], d["art"])
                     return f"{wort} im Langzeitgedächtnis: „{d['titel']}“ ({d['kategorie']}). " + " ".join(d.get("hinweise") or []), False
             else:
                 return None

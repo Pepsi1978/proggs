@@ -33,11 +33,30 @@ import org.json.JSONObject
  * und nach zwei Ausfällen in Folge fragt Jarvis [PAUSE_MS] lang gar nicht erst.
  */
 object Cortex {
-    /** [stand]: wann sich der Inhalt zuletzt änderte, [angelegt]: seit wann es ihn gibt (beides lesbar), [verlauf]: was sich seitdem änderte (leer = nichts). */
-    data class Treffer(val titel: String, val kategorie: String, val stand: String, val text: String, val angelegt: String = "", val verlauf: String = "")
+    /** [stand]: wann sich der Inhalt zuletzt änderte, [angelegt]: seit wann es ihn gibt (beides lesbar), [verlauf]: was sich seitdem änderte (leer = nichts), [herkunft]: woher jede Fassung kam (nur bei der gezielten Suche). */
+    data class Treffer(val titel: String, val kategorie: String, val stand: String, val text: String, val angelegt: String = "", val verlauf: String = "", val herkunft: String = "")
 
-    /** Welche App gerade über das Plugin ruft („Claude“, „ChatGPT“): steht dann im Zeitstrahl von Cortex. Ohne Angabe ist es dieses Gerät. */
-    class Quelle(val name: String) : kotlin.coroutines.AbstractCoroutineContextElement(Quelle) { companion object Key : kotlin.coroutines.CoroutineContext.Key<Quelle> }
+    /** Woher gerade geschrieben wird, für den Zeitstrahl von Cortex: die App ([name], „Claude“, „ChatGPT“), der Chat ([gespraech]) und seine [kennung].
+     *  Ohne Angabe ist es dieses Gerät mit dem laufenden Jarvis-Gespräch ([eigene]). */
+    class Quelle(val name: String, val gespraech: String = "", val kennung: String = "") : kotlin.coroutines.AbstractCoroutineContextElement(Quelle) {
+        companion object Key : kotlin.coroutines.CoroutineContext.Key<Quelle>
+
+        /** Mit dem, was das Modell selbst über die Herkunft weiß. Nennt es eine andere App als die, die wirklich ruft, bleibt beides sichtbar und deren Chat zählt nicht. */
+        fun mit(app: String, titel: String, id: String): Quelle {
+            val a = app.trim().take(45)
+            val fremd = a.isNotEmpty() && name.isNotEmpty() && name != "Plugin" && !a.contains(name, ignoreCase = true)
+            return Quelle(if (a.isEmpty()) name else if (fremd) "$a (gemeldet von $name)" else a, titel.trim().ifEmpty { if (fremd) "" else gespraech }, id.trim().ifEmpty { if (fremd) "" else kennung })
+        }
+    }
+
+    /** Die Herkunft des laufenden Aufrufs: vom Plugin mitgegeben, sonst dieses Jarvis samt Titel und Kennung des Gesprächs, in dem Frank gerade spricht. */
+    suspend fun herkunft(context: Context): Quelle {
+        val ctx = kotlin.coroutines.coroutineContext
+        ctx[Quelle]?.let { return it }
+        val id = ctx[de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung]?.id.orEmpty()
+        val titel = if (id.isEmpty()) "" else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { de.frank.jarvis.data.Gespraeche.laden(context, id)?.first?.titel.orEmpty() }
+        return Quelle(de.frank.jarvis.data.Geraet.name, titel, id)
+    }
 
     /** Ergebnis einer Suche. [fehler] = warum nichts kam (null = Suche lief, auch wenn [treffer] leer ist). */
     data class Fund(val treffer: List<Treffer>, val ms: Long, val fehler: String? = null, val zeit: Long = System.currentTimeMillis())
@@ -85,8 +104,11 @@ object Cortex {
 
     /** Führt [anfrage] aus; ein Abbruch der Coroutine (Zeitlimit) bricht auch die Übertragung ab. Fehler kommen als Ausnahme. */
     private suspend fun rufe(anfrage: Request, mit: OkHttpClient = client): JSONObject {
-        val q = kotlin.coroutines.coroutineContext[Quelle]?.name ?: return sende(anfrage, mit)
-        return sende(anfrage.newBuilder().header("X-Quelle", java.net.URLEncoder.encode(q.take(40), "UTF-8").replace("+", "%20")).build(), mit)
+        val q = kotlin.coroutines.coroutineContext[Quelle] ?: return sende(anfrage, mit)
+        val b = anfrage.newBuilder()
+        for ((kopf, wert) in listOf("X-Quelle" to q.name.take(80), "X-Gespraech" to q.gespraech.take(200), "X-Kennung" to q.kennung.take(300)))
+            if (wert.isNotBlank()) b.header(kopf, java.net.URLEncoder.encode(wert, "UTF-8").replace("+", "%20"))
+        return sende(b.build(), mit)
     }
 
     private suspend fun sende(anfrage: Request, mit: OkHttpClient): JSONObject = suspendCancellableCoroutine<Result<JSONObject>> { weiter ->
@@ -110,7 +132,7 @@ object Cortex {
     }.getOrThrow()
 
     private fun treffer(j: JSONObject): List<Treffer> = j.optJSONArray("treffer")?.let { a ->
-        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Treffer(it.optString("titel"), it.optString("kategorie"), it.optString("stand"), it.optString("text"), it.optString("angelegt"), it.optString("verlauf")) }
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Treffer(it.optString("titel"), it.optString("kategorie"), it.optString("stand"), it.optString("text"), it.optString("angelegt"), it.optString("verlauf"), it.optString("herkunft")) }
     }.orEmpty()
 
     /** Zeitangaben hinter der Kategorie, die Entwicklung hinter dem Text: Daran sieht das Modell, was ursprünglich galt und was heute gilt. */
@@ -157,7 +179,7 @@ object Cortex {
         treffer(rufe(anfrage(context, "suche", JSONObject().put("frage", frage.take(3_000)).put("anzahl", anzahl.coerceIn(1, 30)).put("strenge", "grosszuegig")
             .put("zeichen", 2_000).put("technik", technik).put("zeitlimit_ms", 8_000)))).also { ausfaelle = 0; pauseBis = 0L }
 
-    /** [art]: neu, ersetzt, ergaenzt (bestehender Eintrag auf den neuen Stand gebracht) oder bekannt (stand schon da). [titelVorher]: so hieß der geänderte Eintrag davor. */
+    /** [art]: neu, ersetzt, ergaenzt (bestehender Eintrag auf den neuen Stand gebracht), bekannt (stand schon da) oder herkunft (nur vermerkt, woher ein Eintrag stammt). [titelVorher]: so hieß der geänderte Eintrag davor. */
     data class Gemerkt(val titel: String, val kategorie: String, val art: String, val titelVorher: String, val dazu: List<String> = emptyList(), val hinweise: List<String> = emptyList())
 
     /** Merkt oder berichtigt eine Angabe ([AusgangOffen] = womöglich trotzdem gespeichert). Cortex gleicht sie mit dem Bestand ab: Überholtes wird ersetzt, nicht daneben gelegt.
@@ -181,10 +203,10 @@ object Cortex {
     /** Ein Eintrag mit vollem Text, Zeichen für Zeichen. [geaendert] = Fassung, auf der eine Änderung beruht. [fest]: Kategorien, die Entropie Reductor abgleicht;
      *  sie bleiben, sonst löscht die App ihr Gegenstück, und auch der Titel bleibt dann. [ausApp]: Der Text kommt von dort und kann von dort überschrieben werden. */
     data class Eintrag(val titel: String, val kategorie: String, val stand: String, val text: String, val id: String = "", val kategorien: List<String> = emptyList(),
-        val geaendert: String = "", val fest: List<String> = emptyList(), val ausApp: Boolean = false, val angelegt: String = "", val inhaltAm: String = "", val verlauf: String = "")
+        val geaendert: String = "", val fest: List<String> = emptyList(), val ausApp: Boolean = false, val angelegt: String = "", val inhaltAm: String = "", val verlauf: String = "", val herkunft: String = "")
 
     private fun eintrag(j: JSONObject) = Eintrag(j.optString("titel"), j.optString("kategorie"), j.optString("stand"), j.optString("text"), j.optString("id"), texte(j, "kategorien"),
-        j.optString("geaendert"), texte(j, "fest"), j.optBoolean("aus_app"), j.optString("angelegt"), j.optString("inhalt_am"), j.optString("verlauf"))
+        j.optString("geaendert"), texte(j, "fest"), j.optBoolean("aus_app"), j.optString("angelegt"), j.optString("inhalt_am"), j.optString("verlauf"), j.optString("herkunft"))
 
     /** Eine Zeile der Eintragsliste. [technik] = Programmierwissen, steht nur unter seinen technischen Bereichen. */
     data class Kurz(val id: String, val titel: String, val kategorien: List<String>, val technik: Boolean, val stand: String, val auszug: String, val angelegt: String = "") {
@@ -231,13 +253,13 @@ object Cortex {
 
     /** Ein Schritt im Zeitstrahl. [weg] fiel weg, [dazu] kam dazu, [hinweis]: was vor der Aufzeichnung geschah und deshalb fehlt. */
     data class Ereignis(val zeit: String, val wann: String, val wort: String, val art: String, val quelle: String, val anlass: String, val titel: String, val titelVorher: String,
-        val weg: String, val dazu: String, val hinweis: String, val kategorien: List<String>, val kategorienVorher: List<String>)
+        val weg: String, val dazu: String, val hinweis: String, val kategorien: List<String>, val kategorienVorher: List<String>, val herkunft: String = "")
 
     data class Zeitstrahl(val titel: String, val geloescht: Boolean, val angelegt: String, val geaendert: String, val text: String, val ereignisse: List<Ereignis>, val fruehere: List<Pair<String, String>>)
 
     private fun ereignisse(j: JSONObject): List<Ereignis> = j.optJSONArray("ereignisse")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty().map {
         Ereignis(it.optString("zeit"), it.optString("wann"), it.optString("wort"), it.optString("art"), it.optString("quelle"), it.optString("anlass"), it.optString("titel"), it.optString("titel_vorher"),
-            it.optString("weg"), it.optString("dazu"), it.optString("hinweis"), texte(it, "kategorien"), texte(it, "kategorien_vorher"))
+            it.optString("weg"), it.optString("dazu"), it.optString("hinweis"), texte(it, "kategorien"), texte(it, "kategorien_vorher"), it.optString("herkunft"))
     }
 
     /** Die ganze Geschichte eines Eintrags, auch eines gelöschten. */
@@ -339,8 +361,8 @@ object Cortex {
     @Volatile var bekannteFragen: Map<String, Frage> = emptyMap(); private set
     @Volatile var bekannteAenderungen: Map<String, Aenderung> = emptyMap(); private set
 
-    suspend fun gespraech(context: Context, id: String, quelle: String, text: String, zeit: Long) {
-        rufe(anfrage(context, "gespraech", JSONObject().put("id", id.take(80)).put("quelle", quelle).put("text", text.takeLast(190_000)).put("zeit", java.time.Instant.ofEpochMilli(zeit).toString())))
+    suspend fun gespraech(context: Context, id: String, quelle: String, text: String, zeit: Long, titel: String = "") {
+        rufe(anfrage(context, "gespraech", JSONObject().put("id", id.take(80)).put("quelle", quelle).put("titel", titel.take(300)).put("text", text.takeLast(190_000)).put("zeit", java.time.Instant.ofEpochMilli(zeit).toString())))
     }
 
     suspend fun fragen(context: Context): List<Frage> {

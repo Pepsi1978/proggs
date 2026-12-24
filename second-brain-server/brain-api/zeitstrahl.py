@@ -9,6 +9,8 @@ sitzt die Aufzeichnung hier, an der einzigen Stelle, durch die alle schreiben, u
 - Die Art einer Änderung bestimmt der Vergleich der Texte, nie die Behauptung des Aufrufers.
 - Jedes Ereignis wird VOR der Änderung geschrieben (stand 0) und danach bestätigt (stand 1). Bricht der Dienst dazwischen ab, klärt
   `offene()` beim nächsten Start, was wirklich gilt.
+- Jedes Ereignis trägt seine Herkunft: die App oder Oberfläche (quelle), den Chat (gespraech) und dessen Kennung. Die Art „herkunft“ hält eine weitere Herkunft fest,
+  ohne dass sich am Eintrag etwas ändert.
 - Erfunden wird nichts: Was vor der Aufzeichnung geschah, steht als „nicht aufgezeichnet“ da.
 """
 from __future__ import annotations
@@ -27,7 +29,8 @@ from typing import Any
 # Diese Arten ändern, was der Eintrag sagt. Nur sie zählen für die Aktualität.
 INHALT = ("angelegt", "ergaenzt", "geaendert", "ersetzt")
 WORT = {"angelegt": "angelegt", "ergaenzt": "ergänzt", "geaendert": "geändert", "ersetzt": "ersetzt", "umbenannt": "umbenannt", "kategorien": "Kategorien geändert",
-        "gueltigkeit": "Gültigkeit geändert", "geloescht": "gelöscht", "wiederhergestellt": "wiederhergestellt"}
+        "gueltigkeit": "Gültigkeit geändert", "geloescht": "gelöscht", "wiederhergestellt": "wiederhergestellt",
+        "herkunft": "Herkunft vermerkt"}
 STELLE_HOECHSTENS = 2000              # so viel vom Unterschied wird je Seite festgehalten; die vollen Texte stehen daneben
 
 
@@ -118,12 +121,17 @@ class Zeitstrahl:
             angelegt TEXT NOT NULL DEFAULT '', vorher_seit TEXT NOT NULL DEFAULT '', stand INTEGER NOT NULL DEFAULT 1)""")
         for name, felder in (("e_lauf", "lauf, id"), ("e_doc", "doc_id, id"), ("e_zeit", "zeit"), ("e_vorgang", "vorgang")):
             self._db.execute(f"CREATE INDEX IF NOT EXISTS {name} ON ereignis({felder})")
+        da = {z["name"] for z in self._db.execute("PRAGMA table_info(ereignis)")}
+        for feld in ("gespraech", "kennung"):                  # seit 1.44.0, bei älteren Dateien nachgerüstet
+            if feld not in da:
+                self._db.execute(f"ALTER TABLE ereignis ADD COLUMN {feld} TEXT NOT NULL DEFAULT ''")
         # Welcher Lauf gehört zur doc_id von heute? Bei Gelöschtem bleibt die Zeile, damit ein Wiederherstellen ihn fortsetzt.
         self._db.execute("CREATE TABLE IF NOT EXISTS zuordnung(doc_id TEXT PRIMARY KEY, lauf TEXT NOT NULL, geloescht TEXT NOT NULL DEFAULT '')")
 
     # ------------------------------------------------------------------ schreiben
 
-    def beginne(self, alt: "dict | None", neu: "dict | None", *, art: str = "", quelle: str = "", anlass: str = "", vorgang: str = "", lauf: str = "", zeit: str = "") -> int:
+    def beginne(self, alt: "dict | None", neu: "dict | None", *, art: str = "", quelle: str = "", anlass: str = "", vorgang: str = "", lauf: str = "", zeit: str = "",
+                gespraech: str = "", kennung: str = "") -> int:
         """Hält eine bevorstehende Änderung fest und liefert ihre Nummer (0 = nichts festzuhalten). Stände: {doc_id, titel, text, kategorien, angelegt,
         inhalt_am, gueltig}; text None = unbekannt. [lauf] setzt eine frühere Geschichte fort (Wiederherstellen, Umbenennen per Löschen und Neuanlegen)."""
         art = art or art_von(alt, neu)
@@ -137,12 +145,12 @@ class Zeitstrahl:
                 lauf = z["lauf"] if z else ""
             lauf = lauf or uuid.uuid4().hex
             return int(self._db.execute(
-                """INSERT INTO ereignis(lauf, doc_id, zeit, art, quelle, anlass, vorgang, titel_vorher, titel, text_vorher, text, kategorien_vorher, kategorien, weg, dazu, angelegt, vorher_seit, stand)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                (lauf, da["doc_id"], zeit or jetzt(), art, quelle[:60], anlass[:300], vorgang[:40], (alt or {}).get("titel") or "", (neu or alt or {}).get("titel") or "",
+                """INSERT INTO ereignis(lauf, doc_id, zeit, art, quelle, anlass, vorgang, titel_vorher, titel, text_vorher, text, kategorien_vorher, kategorien, weg, dazu, angelegt, vorher_seit, gespraech, kennung, stand)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                (lauf, da["doc_id"], zeit or jetzt(), art, quelle[:80], anlass[:300], vorgang[:40], (alt or {}).get("titel") or "", (neu or alt or {}).get("titel") or "",
                  (alt or {}).get("text"), (neu or {}).get("text"), json.dumps((alt or {}).get("kategorien") or [], ensure_ascii=False),
                  json.dumps((neu or alt or {}).get("kategorien") or [], ensure_ascii=False), weg[:STELLE_HOECHSTENS], dazu[:STELLE_HOECHSTENS],
-                 da.get("angelegt") or "", (alt or {}).get("inhalt_am") or "")).lastrowid or 0)
+                 da.get("angelegt") or "", (alt or {}).get("inhalt_am") or "", gespraech[:300], kennung[:300])).lastrowid or 0)
 
     def bestaetige(self, nr: int, alt_doc_id: str = "") -> None:
         """Die Änderung steht. Ab jetzt gehört die neue doc_id zum Lauf."""
@@ -233,7 +241,7 @@ class Zeitstrahl:
 
     @staticmethod
     def _aus(e: sqlite3.Row, voll: bool) -> dict:
-        d = {k: e[k] for k in ("id", "zeit", "art", "quelle", "anlass", "vorgang", "titel", "titel_vorher", "weg", "dazu", "angelegt", "vorher_seit", "doc_id")}
+        d = {k: e[k] for k in ("id", "zeit", "art", "quelle", "anlass", "vorgang", "titel", "titel_vorher", "weg", "dazu", "angelegt", "vorher_seit", "doc_id", "gespraech", "kennung")}
         d["kategorien"], d["kategorien_vorher"] = json.loads(e["kategorien"]), json.loads(e["kategorien_vorher"])
         if voll:
             d["text"], d["text_vorher"] = e["text"], e["text_vorher"]
@@ -324,6 +332,24 @@ def geschichte(angelegt: str, inhalt_am: str, ereignisse: list[dict]) -> list[di
 
 def wort(e: dict) -> str:
     return "zurückgenommen" if e.get("anlass") == "Zurückgenommen" and e["art"] in INHALT else WORT.get(e["art"], e["art"])
+
+
+def herkunft(e: dict) -> str:
+    """Woher diese Angabe kam: „Claude-Sprachmodus, Chat „Ideen für die App“, Kennung 68f…“."""
+    teile = [e.get("quelle") or "Herkunft unbekannt"]
+    if e.get("gespraech"):
+        teile.append(f"Chat „{e['gespraech']}“")
+    if e.get("kennung"):
+        teile.append(f"Kennung {e['kennung']}")
+    return ", ".join(teile)
+
+
+def herkunft_satz(g: list[dict], zeit_text: Any, hoechstens: int = 6) -> str:
+    """Zu jeder Fassung, woher sie kam, älteste zuerst: die Anlage immer, dazu die letzten Ergänzungen."""
+    zeilen = [f"{wort(e)} {zeit_text(e['zeit'])}: {herkunft(e)}" + (f" („{e['anlass']}“)" if e["art"] == "herkunft" and e.get("anlass") else "")
+              for e in g if e["art"] in (*INHALT, "wiederhergestellt", "herkunft")]
+    mitte = len(zeilen) - hoechstens
+    return "; ".join(zeilen if mitte <= 0 else [zeilen[0], f"{mitte} weitere dazwischen", *zeilen[mitte + 1:]])
 
 
 def als_satz(e: dict, zeit_text: Any, zeichen: int) -> str:
