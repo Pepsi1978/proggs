@@ -253,6 +253,7 @@ class McpServer(context: Context) {
     private fun rufe(name: String, argumente: JSONObject): JSONObject {
         val werkzeug = alleWerkzeuge().firstOrNull { it.name == name }
             ?: Register.alle(app).filterIsInstance<AblageFaehigkeit>().flatMap { it.oberflaechenWerkzeuge }.firstOrNull { it.name == name }
+            ?: de.frank.jarvis.faehigkeit.RechnerTools.fuer(app).firstOrNull { it.name == name }
             ?: return inhalt("Das Werkzeug $name gibt es nicht.", fehler = true)
         val beginn = System.currentTimeMillis()
         // JSON-null zählt als nicht angegeben (sonst läse das Werkzeug den Text „null“).
@@ -433,7 +434,7 @@ class McpServer(context: Context) {
         /** Die Werkzeuge des Gedächtnisses geben ihre Einträge selbst zurück; ihnen liegt der Kontext nicht noch einmal bei. */
         private val GEDAECHTNIS = setOf("jarvis_merken", "jarvis_vergessen", "jarvis_gemerktes_verdichten", "jarvis_gemerktes_lesen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen")
         /** Technische Werkzeuge der Mac-Oberfläche: in keiner Werkzeugliste, nicht im Protokoll, ohne Nachträge. */
-        private val TECHNISCH = setOf("ablage_struktur", "ablage_datei")
+        private val TECHNISCH = setOf("ablage_struktur", "ablage_datei", "rechner_tools")
         /**
          * Schreibende Werkzeuge, bei denen eine Wiederholung nach Verbindungsabbruch Schaden anrichtet (doppelt angelegt,
          * doppelt verschickt, doppelt gestartet). Nicht hierher: Werkzeuge, die zum Nachfragen bewusst wiederholt werden

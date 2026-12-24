@@ -1202,6 +1202,7 @@
     {"versionCode": 1193, "versionName": "1.8.1182", "stand": "23.12.2026, 13:32 Uhr", "notiz": "Löschen im Langzeitgedächtnis sicherer: Ungewisses wird getrennt gemeldet, bleibende Unterkategorien werden genannt, Fragen zu gelöschten Einträgen entfallen, und „Lösch das nicht“ gilt überall als Nein."},
     {"versionCode": 1194, "versionName": "1.8.1183", "stand": "24.12.2026, 09:59 Uhr", "notiz": "Sitzungen, die du direkt am Mac oder PC startest, stellen ihre Rückfragen nur noch dort und nicht mehr auf dem Handy; Rückfragen am Handy kommen nur von Programmieraufträgen, die du über Jarvis gestartet hast."},
     {"versionCode": 1195, "versionName": "1.8.1184", "stand": "24.12.2026, 10:08 Uhr", "notiz": "Wartet eine am Mac oder PC gestartete Sitzung dort auf deine Antwort, zeigt Jarvis sie als wartend statt als arbeitend, und Nachträge vom Handy lösen keine Auswahl am Rechner aus."},
-    {"versionCode": 1196, "versionName": "1.8.1185", "stand": "24.12.2026, 11:08 Uhr", "notiz": "Langzeitgedächtnis: Einträge als Gedächtnis-Spektrum wie in der Cortex-App, dazu ein Zeitstrahl, der jede Änderung mit Zeitpunkt und App festhält."}
+    {"versionCode": 1196, "versionName": "1.8.1185", "stand": "24.12.2026, 11:08 Uhr", "notiz": "Langzeitgedächtnis: Einträge als Gedächtnis-Spektrum wie in der Cortex-App, dazu ein Zeitstrahl, der jede Änderung mit Zeitpunkt und App festhält."},
+    {"versionCode": 1197, "versionName": "1.8.1186", "stand": "24.12.2026, 11:15 Uhr", "notiz": "Jarvis am Mac und unter Windows bekommt Zugriff auf Atemprofile und mentale Sätze, damit alle Tools auch dort nutzbar sind."}
 ]
 }
