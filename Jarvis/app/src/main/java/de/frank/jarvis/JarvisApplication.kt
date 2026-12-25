@@ -29,6 +29,7 @@ class JarvisApplication : Application(), ViewModelStoreOwner {
         JarvisDienst.kanalAnlegen(this)
         de.frank.jarvis.weckwort.WeckwortDienst.kanaeleAnlegen(this)
         Protokoll.lade(this)
+        de.frank.jarvis.observability.FehlerMelder.schalterNachziehen(this)
         // Laufende Timer nach einem Neustart wieder scharf stellen.
         de.frank.jarvis.timer.Timer.starte(this)
         de.frank.jarvis.timer.Stoppuhr.starte(this)

@@ -534,8 +534,7 @@ object Meldungen {
             Meldungsarten.BEREITSCHAFT -> de.frank.jarvis.dienst.JarvisDienst.hinweisErneuern(app)
             Meldungsarten.WECKWORT_HOERT -> de.frank.jarvis.weckwort.WeckwortDienst.hinweisErneuern(app)
             Meldungsarten.ABFAHRT -> { Einstellungen.get(app).abfahrtZustand = ""; de.frank.jarvis.fahrt.Abfahrt.stelle(app) }
-            // Eine schon laufende Ansage verstummt mit; der Vorleser gehört auf den Hauptfaden.
-            Meldungsarten.FEHLER -> if (!profil(app, art).an) nebenher.launch(Dispatchers.Main) { de.frank.jarvis.observability.FehlerMelder.verstummen() }
+            Meldungsarten.FEHLER -> de.frank.jarvis.observability.FehlerMelder.schalterNachziehen(app)
             else -> {}
         }
         if (art.schaltbar && !profil(app, art).an) { vorlesenAbbrechen(art); WeckerTon.stoppArt(art.id) }

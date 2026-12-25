@@ -103,9 +103,7 @@ object FehlerMelder {
     ) {
         try {
             val schluessel = funktion.take(60) + "|" + art(fehler) + "|" + art(rueckfall.orEmpty())
-            // Sind die Einstellungen nicht lesbar, gilt die Vorgabe (an): Der Fehler soll trotzdem erfasst werden.
-            val an = runCatching { Meldungen.an(ctx, Meldungsarten.FEHLER) }.getOrDefault(true)
-            val faellig = faellig(schluessel, vorrang, an)
+            val faellig = faellig(schluessel, vorrang, eingeschaltet(ctx, gruendlich))
             if (faellig == Faellig.NEIN) return
             // Vor der Meldung: Sie schickt Frank zur Aktivität, dort muss der Fehler stehen.
             Protokoll.fehlerErgaenzen(ctx, funktion, fehler, buildString {
@@ -120,6 +118,8 @@ object FehlerMelder {
                 val auftrag = reparaturAuftrag(ctx, funktion, fehler, rueckfall, stimme, stelle, zeit, gruendlich)
                 java.util.UUID.randomUUID().toString().also { FehlerAuftrag.ablegen(ctx, it, auftrag) }
             }.onFailure { Log.w(TAG, "Reparaturauftrag nicht möglich", it) }.getOrNull()
+            // Der Auftrag liest das Logbuch und dauert: Hat Frank inzwischen ausgeschaltet, erscheint nichts mehr.
+            if (gruendlich && !eingeschaltet(ctx, true)) return
             // Scheitert der Auftrag, bleibt die Meldung wie bisher (Tipp öffnet nur Jarvis).
             zeige(ctx, schluessel.hashCode(), kennung)
             // Beim Absturz endet der Prozess gleich: keine Stimme mehr.
@@ -127,6 +127,33 @@ object FehlerMelder {
             Logbuch.system("Fehlermeldung angezeigt", "$funktion | ${fehler.take(120)} | ${rueckfall ?: "-"}")
         } catch (t: Throwable) {
             Log.w(TAG, "Fehlermeldung nicht möglich", t)
+        }
+    }
+
+    /**
+     * Franks Schalter. Der Absturz ([gruendlich] = false) liest nur die Merkdatei: Die Einstellungen zu öffnen hieße Keystore, Sperre und
+     * Schreibzugriffe auf dem abstürzenden Faden, womöglich mitten in einer Wiederherstellung. Nicht lesbar heißt an, wie die Vorgabe.
+     */
+    private fun eingeschaltet(ctx: Context, gruendlich: Boolean): Boolean =
+        runCatching { if (gruendlich) Meldungen.an(ctx, Meldungsarten.FEHLER) else !ausDatei(ctx).exists() }.getOrDefault(true)
+
+    private fun ausDatei(ctx: Context) = java.io.File(ctx.noBackupFilesDir, "fehlermeldungen_aus")
+
+    /**
+     * Nach dem Umschalten und beim Start (Wiederherstellung, Umzug): zieht die Merkdatei nach. Ausgeschaltet verschwinden auch schon
+     * angezeigte Meldungen, und eine laufende Ansage verstummt; die Fehler stehen weiter unter Aktivität. Auf [faden], also nach einer gerade entstehenden Meldung.
+     */
+    fun schalterNachziehen(context: Context) {
+        val ctx = context.applicationContext
+        runCatching {
+            faden.execute {
+                runCatching {
+                    if (Meldungen.an(ctx, Meldungsarten.FEHLER)) { ausDatei(ctx).delete(); return@execute }
+                    ausDatei(ctx).createNewFile()
+                    ctx.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.tag == MELDE_TAG }.forEach { entfernen(ctx, it.id) }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { verstummen() }
+                }.onFailure { Log.w(TAG, "Schalter der Fehlermeldungen nicht nachgezogen", it) }
+            }
         }
     }
 
