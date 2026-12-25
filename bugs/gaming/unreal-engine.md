@@ -233,6 +233,19 @@ Symptom: Ein geändertes Hilfsmodul wirkt nicht, das Bauskript rechnet mit alten
 **Bauskripte in voller Welt sind 20-mal langsamer.**
 Symptom: `update_material_instance` oder ein Boden-Material-Tausch dauert Minuten. Ursache: Alle Komponenten der geladenen Karte werden neu angemeldet. Fix: Importe und Materialinstanzen in einer leeren Karte ausführen, danach die Welt laden.
 
+## 12. Teile der Welt fehlen nach dem Start, Nanite lässt Bäume weg, Autoglas (5.9.0, 25.12.2026 20:40)
+
+**Nach dem Neustart fehlen ganze Weltteile, obwohl ihre Dateien auf der Platte liegen (selbst erlebt).**
+Symptom: Nach Bauläufen mit vielen neuen Akteuren (One File Per Actor) lädt Unreal die Karte unvollständig: hier 57 Waldabschnitte und 150.000 Bäume, dazu alte Fassungen gelöschter Dinge. Im Protokoll nur harmlose Zeilen `LogLinker: Error opening file` für längst gelöschte Dateien. Ursache: Der Editor vertraut seinem gespeicherten Dateiverzeichnis (`Intermediate/CachedAssetRegistryDiscovery.bin`) statt neu nachzusehen; das Projekt lag hinter einer Verzeichnisverbindung auf ein anderes Laufwerk. Fix: mit `-NoAssetRegistryCache` starten (Editor und `-game`). Danach Plan gegen Welt zählen (Abschnittsnamen und Instanzzahl), nicht dem Augenschein trauen.
+
+**Ferne Bäume verschwinden und tauchen wieder auf.**
+Symptom: `Nanite visible assembly part buffer overflow detected. New high-water mark is 344130 / 262144`. Ursache: Nanite-Bäume aus Baugruppen (Megaplants) füllen den Zwischenspeicher sichtbarer Teile. Fix: `r.Nanite.MaxVisibleAssemblyParts=2097152` (rund 100 MB) unter `[SystemSettings]`.
+
+**Rote Schrift „RAY TRACING GEOMETRY - ALWAYS RESIDENT MEMORY EXCEEDS“ im Spielbild.**
+Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreScreenMessagesEnabled = false`.
+
+**Aus Recherche, nicht selbst bestätigt:** Flitter im Lack macht Spiegelungen grieselig, solange `r.ClearCoatNormal` aus ist (`DeferredShadingRenderer.cpp:244`). Autoscheiben spiegeln matt, weil Front-Layer-Spiegelungen ab Werk aus sind (`FrontLayerTranslucency.cpp:34`). Nanite-Verschiebung auf Landschaft mit ungleicher Z-Skalierung streift an Hängen (UE-367789). Dunkle Linien auf der Landschaft in 5.9 (UE-423064), keine Abhilfe bekannt. CommonUI wechselt in 5.6 bis 5.8 beim Menüöffnen per Gamepad auf Maus.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

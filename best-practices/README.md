@@ -136,6 +136,9 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [Spuren, lose Dinge, Stoßklang](gaming/naturwelt-spuren-lose-dinge-stossklang.md): Fußspuren auf Nanite-Boden, Steine heben und stapeln, Stofftafel, Aufprallgeräusche.
 - [Lagerfeuer und Kochen](gaming/naturwelt-lagerfeuer-und-kochen.md): Abbrand je Scheit, Flamme als Raumkasten, Licht, Glut, Garzeiten; C++-Kerne in [`code/kerne/`](gaming/code/kerne/).
 - [Auto, Rallye, Staub, Spiegel](gaming/unreal-fahrzeug-rallye-und-staub.md): eigenes Fahrwerk, Reifen auf Schotter, stehende Staubfahne, Rückspiegel, Kameras, Beifahreransagen.
+- [Autos, Rallye-Gefühl, Schotterstraßen](gaming/unreal-fahrzeug-rallye-realismus.md): Lack, Spiegelungen, Klangschichten, Werte für Tastatur und Gamepad, Körnung und 3D-Steine einer Schotterdecke.
+- [Spieloberfläche und Bedienung](gaming/unreal-spieloberflaeche.md): Slate gegen CommonUI, Menüs, Hinweise am Ding, Schriftgrößen, Kontraste, Einstellungen, Barrierefreiheit.
+- [Ferne, Kameraeffekte, Grafikschalter](gaming/unreal-fernsicht-und-kameraeffekte.md): Luftperspektive, Fernwald, Hänge, Häuser in der Ferne, Effektwerte, Liste der Menüschalter.
 - [Häuser in Westschweden](gaming/gebaeude-westschweden-blender-unreal.md): Bauweise, Maße, Farben, Häuser in Blender rechnen lassen.
 - [Ruhiges, scharfes Bild](gaming/unreal-bildqualitaet.md): TSR, Renderanteil, Wasserfilter, Wolkenkorn, Schattenspeicher, DLSS-Stand, Messen.
 - [3D-Boden, Streu, Massenwald](gaming/unreal-boden-streu-und-wald.md): Nanite-Verschiebung, Landscape Grass, Megaplants.
