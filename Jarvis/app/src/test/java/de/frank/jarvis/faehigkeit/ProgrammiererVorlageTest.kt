@@ -66,6 +66,16 @@ class ProgrammiererVorlageTest {
         }
     }
 
+    @Test fun nurEinGenannterOrtLenktDenRechnerUm() {
+        listOf("mac" to "nimm den Mac", "power" to "Dann lieber auf dem PowerPC", "power" to "Power-PC bitte", "windows" to "nimm den HP", "windows" to "auf dem Windows-PC",
+            "server" to "schick es an die Konsole", "automatisch" to "egal welcher Rechner", "automatisch" to "nimm einen anderen Rechner").forEach { (ziel, worte) ->
+            assertEquals(worte, ziel, ProgrammiererVorlage.umlenkung(ziel, worte))
+            if (ziel != "automatisch") assertEquals(worte, "", ModellGehoert.modell(worte))
+        }
+        listOf("windows" to "die Windows-Version", "windows" to "für die Windows-App", "mac" to "in der Mac-App", "mac" to "nimm den Power-PC", "" to "nimm den Mac",
+            "automatisch" to "nimm den Mac").forEach { (ziel, worte) -> assertNull("$ziel: $worte", ProgrammiererVorlage.umlenkung(ziel, worte)) }
+    }
+
     @Test fun leererEntwurfBekommtGenauDenVorspann() = assertEquals("$VORSPANN ", ProgrammiererVorlage.einsetzen(""))
 
     @Test fun getipptesBleibtAlsAufgabeDahinter() =

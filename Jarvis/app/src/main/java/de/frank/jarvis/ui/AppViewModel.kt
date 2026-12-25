@@ -1813,10 +1813,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Rechnerwahl vor dem Absenden, nur nach ausdrücklicher Modellwahl: [einstieg] = der Einstieg, zu dem der Rechner noch offen ist,
-     * [rechner] = Knöpfe (null = noch nicht geprüft), [sendenIn] = Frank hat schon auf Senden getippt, bei diesem [ansichtStand].
+     * [rechner] = Knöpfe (null = noch nicht geprüft), [senden] = Frank hat schon auf Senden getippt, mit genau diesem Entwurf.
      * Bleibt auch bei geschlossener Vorwahl vorgemerkt: Der Auftrag geht nie vor der Wahl raus (siehe [entwurfSenden]).
      */
-    data class ZielVorwahl(val einstieg: String, val rechner: List<Pair<String, String>>? = null, val sendenIn: Int? = null)
+    data class ZielVorwahl(val einstieg: String, val rechner: List<Pair<String, String>>? = null, val senden: Sendewunsch? = null)
+    data class Sendewunsch(val ansicht: Int, val text: String, val anhaenge: List<de.frank.jarvis.data.Anhang>)
+    private fun sendewunsch() = Sendewunsch(ansichtStand, entwurf, anhaenge.toList())
     var programmierZielFrage by mutableStateOf<ZielVorwahl?>(null); private set
     private var zielPruefung: kotlinx.coroutines.Job? = null
 
@@ -1829,12 +1831,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Modell und CLI stehen fest: prüft, welche Rechner den Auftrag gerade nehmen. Ab zwei stehen ihre Knöpfe da (ohne Minutenfrist);
      * bei einem oder keinem gilt ohne Frage die eingestellte Reihenfolge samt Ausweichweg.
      */
-    private fun zielFragen(einstieg: String, sendenIn: Int? = null) {
+    private fun zielFragen(einstieg: String, senden: Sendewunsch? = null) {
         vorwahlFrist?.cancel()
         zielPruefung?.cancel()
         programmierVorwahlModell = null
         programmierReviewFrage = null
-        programmierZielFrage = ZielVorwahl(einstieg, sendenIn = sendenIn)
+        programmierZielFrage = ZielVorwahl(einstieg, senden = senden)
         programmierVorwahlOffen = true
         vorwahlEinstieg = einstieg
         zielPruefung = viewModelScope.launch {
@@ -1842,14 +1844,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val frage = programmierZielFrage ?: return@launch
             if (rechner != null && rechner.size > 1) {
                 programmierZielFrage = frage.copy(rechner = rechner)
-                if (frage.sendenIn != null) meldung = ZIEL_FEHLT
+                if (frage.senden != null) meldung = ZIEL_FEHLT
                 return@launch
             }
             // Server gerade nicht erreichbar: vorgemerkt lassen, beim Senden wird noch einmal geprüft.
-            if (rechner != null || frage.sendenIn != null) programmierZielFrage = null
+            if (rechner != null || frage.senden != null) programmierZielFrage = null
             programmierVorwahlOffen = false
             vorwahlEinstieg = null; vorwahlVorher = null
-            nachZielSenden(frage)
+            if (unveraendert(frage.senden)) entwurfSenden()
         }
     }
 
@@ -1860,14 +1862,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         programmierVorwahlOffen = false
         vorwahlEinstieg = null; vorwahlVorher = null
         if (ProgrammiererVorlage.vorspannIn(entwurf) != frage.einstieg) return
+        val gleichSenden = unveraendert(frage.senden)
         einstiegSetzen(ProgrammiererVorlage.mitRechner(frage.einstieg, kennung))
         tastaturWeg++
-        nachZielSenden(frage)
+        if (gleichSenden) entwurfSenden()
     }
 
-    /** Nur im selben Gespräch und ohne laufendes Diktat; sonst sendet Frank selbst. */
-    private fun nachZielSenden(frage: ZielVorwahl) {
-        if (frage.sendenIn == ansichtStand && !nimmtAuf && !schreibtMit) entwurfSenden()
+    /** Darf der Auftrag nach der Rechnerwahl von selbst raus? Nur derselbe Entwurf im selben Gespräch, ohne laufendes Diktat; sonst sendet Frank selbst und erfährt das. */
+    private fun unveraendert(w: Sendewunsch?): Boolean {
+        if (w == null) return false
+        if (w == sendewunsch() && !nimmtAuf && !schreibtMit) return true
+        meldung = "Noch nicht gesendet, weil sich inzwischen etwas geändert hat. Zum Abschicken noch einmal auf Senden tippen."
+        return false
     }
 
     /** Die Vollbildauswahl hinter dem Knopf „OpenLauncher“. */
@@ -2076,7 +2082,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Eingabe, die vor einem Reparaturauftrag im Feld stand, mit ihrem Gespräch ([sitzung], null = neues Gespräch). Sie kommt zurück,
      * sobald Frank wieder in diesem Gespräch ist und das Feld leer ist (nach Senden oder Verwerfen des Auftrags); jüngste zuerst.
      */
-    private class Zurueckgelegt(val sitzung: String?, val text: String, val diktiert: Boolean, val anhaenge: List<de.frank.jarvis.data.Anhang>, val erledigt: EntwurfNotiz?)
+    private class Zurueckgelegt(val sitzung: String?, val text: String, val diktiert: Boolean, val anhaenge: List<de.frank.jarvis.data.Anhang>, val erledigt: EntwurfNotiz?,
+                                /** Einstieg mit noch offener Rechnerwahl; beim Zurückholen wieder vorgemerkt. */
+                                val zielOffen: String?)
     private val zurueckgelegt = mutableListOf<Zurueckgelegt>()
     private var fehlerAuftragWarten: kotlinx.coroutines.Job? = null
     /** Während des Einsetzens: Der Wechsel ins neue Gespräch holt dabei nichts Zurückgelegtes zurück. */
@@ -2164,7 +2172,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ansichtenSchliessen()
         // Vorhandene Eingabe geht nie verloren, auch kein früherer Reparaturauftrag: zurücklegen, mit ihrem Gespräch.
         if (entwurf.isNotBlank() || anhaenge.isNotEmpty()) {
-            zurueckgelegt += Zurueckgelegt(sitzungId, entwurf, entwurfDiktiert, anhaenge.toList(), entwurfErledigt)
+            zurueckgelegt += Zurueckgelegt(sitzungId, entwurf, entwurfDiktiert, anhaenge.toList(), entwurfErledigt, programmierZielFrage?.einstieg?.takeIf { it == ProgrammiererVorlage.vorspannIn(entwurf) })
         }
         anhaenge.clear()
         fehlerAuftragSetzt = true
@@ -2196,6 +2204,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val z = zurueckgelegt.lastOrNull { it.sitzung == sitzungId } ?: return
         zurueckgelegt.remove(z)
         entwurf = z.text
+        zielVormerken(z.zielOffen)
         entwurfDiktiert = z.diktiert
         anhaenge.addAll(z.anhaenge.filterNot { it in anhaenge })
         if (z.erledigt != null && z.erledigt.sitzung == sitzungId) entwurfErledigt = z.erledigt
@@ -2316,8 +2325,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (denkt) return
         // Modell ausdrücklich gewählt, Rechner noch offen: erst die Rechnerwahl, danach geht der Auftrag von selbst raus.
         programmierZielFrage?.takeIf { ProgrammiererVorlage.vorspannIn(text) == it.einstieg && (anh.isNotEmpty() || !ProgrammiererVorlage.ohneAufgabe(text)) }?.let { frage ->
-            if (frage.rechner == null && zielPruefung?.isActive == true) programmierZielFrage = frage.copy(sendenIn = ansichtStand)
-            else zielFragen(frage.einstieg, ansichtStand)
+            if (frage.rechner == null && zielPruefung?.isActive == true) programmierZielFrage = frage.copy(senden = sendewunsch())
+            else zielFragen(frage.einstieg, sendewunsch())
             return
         }
         // Kam Text ins Feld über das Diktier-Mikrofon, wird die erste Antwort darauf vorgelesen (Einstellung).

@@ -165,6 +165,21 @@ object ProgrammiererVorlage {
     /** Der im Einstieg gewählte Rechner (mac, windows, power, server); null ohne Wahl. */
     fun rechner(text: String): String? = mitRechnerIn(text)?.second
 
+    private val RECHNER_WORTE = mapOf(
+        "mac" to "(?:mac(?:book)?)", "windows" to "(?:windows(?:[- ]?(?:pc|laptop|rechner))?|laptop|hp(?:[- ]?laptop)?)",
+        "power" to "(?:power(?:[- ]?(?:pc|rechner))?)", "server" to "(?:(?:hostinger[- ]?)?server|hostinger|konsole)", "cloud" to "(?:cloud)",
+        "pc" to "(?:pc|rechner|computer)",
+    ).mapValues { (_, name) ->
+        // Als Ort genannt („nimm den Mac“, „auf dem Power-PC“, nur „Mac“), nicht als Gegenstand der Aufgabe („die Windows-Version“, „in der Mac-App“).
+        Regex("(?i)(?:^|(?<!\\p{L})(?:nimm|nutze|auf|am|an|beim|zum|mit|doch|lieber|dann|statt\\p{L}*)\\s+)(?:(?:dem|den|der|die|das|meine[mnr]?|eine[mn])\\s+)?" + name +
+            "(?![\\p{L}\\d])(?!\\s*-?\\s*(?:version|app|fassung|variante|ausgabe|programm|seite|teil))")
+    }
+    private val EGAL_WO = Regex("(?i)(?<!\\p{L})(?:egal|irgendein\\p{L}*|automatisch|beliebig\\p{L}*|ander(?:e[nrsm]?)\\s+(?:rechner|pc|computer))(?!\\p{L})")
+
+    /** Lenkt Frank mit [worte] selbst auf [ziel] um (vom Modell gelesen: Rechner, server, cloud, pc oder automatisch)? Dann [ziel], sonst null. */
+    fun umlenkung(ziel: String, worte: String): String? =
+        ziel.takeIf { if (it == "automatisch") EGAL_WO.containsMatchIn(worte) else RECHNER_WORTE[it]?.containsMatchIn(worte.trim()) == true }
+
     /** [einstieg] mit dem gewählten Rechner [kennung]. */
     fun mitRechner(einstieg: String, kennung: String): String = einstieg.removeSuffix(":") + ", Rechner " + RECHNER_NAMEN.getValue(kennung) + ":"
 

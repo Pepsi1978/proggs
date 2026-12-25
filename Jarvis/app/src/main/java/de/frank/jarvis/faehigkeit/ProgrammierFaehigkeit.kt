@@ -324,7 +324,11 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         return e.rechnerReihenfolge.filter { id ->
             val r = bereit[id]
             r != null && (!sol || id == "windows" || id == "server" || r.optBoolean("sol")) && !(id == "server" && HandyUse.druckerAuftrag(text))
-        }.map { it to if (it == "server") "Konsole (Server)" else de.frank.jarvis.data.RECHNER_NAMEN.getValue(it) }
+        }.map { id ->
+            // „abgelaufen“ ist nur der letzte bekannte Stand (nach einem neuen Login meldet ihn erst die nächste Sitzung ab): kennzeichnen, nicht ausblenden.
+            val fraglich = claude && bereit[id]?.optJSONObject("anmeldung_sitzung")?.optString("stand") == "abgelaufen"
+            id to (if (id == "server") "Konsole (Server)" else de.frank.jarvis.data.RECHNER_NAMEN.getValue(id)) + (if (fraglich) " ⚠" else "")
+        }
     }
 
     /** Kennt der Relay das Feld reihenfolge (faehigkeiten.reihenfolge)? Aus der letzten erfolgreichen Statusabfrage; null = noch unbekannt. */
@@ -597,10 +601,21 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 val karteZurRunde = offeneWahlen.values.any { it.gespraech == gespraech && (it.runde == runde?.text || it.runde == aktuell) }
                 val vorwahl = runde?.takeIf { it.start == null && !karteZurRunde }
                 val knopfModell = vorwahl?.modell
-                // Per Knopf gewählter Rechner aus dem Einstieg: verbindlich, gegen jede Angabe des Modells. Nur wenn Frank danach selbst einen
-                // anderen nennt (etwa nach einem Fehlstart „nimm den Power-PC“), gilt sein Wort.
-                val knopfZiel = runde?.let { r -> ProgrammiererVorlage.rechner(r.text)?.takeIf { r.text == aktuell || !RECHNER_GENANNT.containsMatchIn(aktuell) } }
+                // Per Knopf gewählter Rechner aus dem Einstieg: verbindlich, gegen jede Angabe des Modells, bis der Auftrag gestartet ist. Nur wenn
+                // Frank danach selbst einen anderen nennt (etwa nach einem Fehlstart „nimm den Power-PC“), gilt sein Wort.
+                val umgelenkt = if (ProgrammiererVorlage.aktiv(aktuell)) null else ProgrammiererVorlage.umlenkung(a.optString("ziel").trim().lowercase(), aktuell)
+                val zielRunde = if (ausChatGpt || gespraech.isEmpty()) null else vorwahlRunden[gespraech]?.takeIf {
+                    it.start == null && System.currentTimeMillis() - it.seit < VORWAHL_FOLGE_MS &&
+                        (it.text == aktuell || it === runde || !ProgrammiererVorlage.aktiv(aktuell) && !a.optBoolean("neu"))
+                }
+                if (umgelenkt != null) zielRunde?.ziel = umgelenkt
+                val knopfZiel = zielRunde?.let { it.ziel ?: ProgrammiererVorlage.rechner(it.text) }
                 if (knopfZiel != null) a.put("ziel", knopfZiel)
+                // „Nimm den Mac“ zu einer noch offenen Karte, gleich welche Frage sie stellt: nur ihr Rechner ändert sich, Modell und CLI bleiben.
+                val umlenkKarte = if (umgelenkt == null || ausChatGpt || gespraech.isEmpty() || aktuell.length > 60 || modellGenannt(aktuell) ||
+                    festesModellAusAntwort(aktuell).isNotEmpty()) null
+                    else offeneWahlen.entries.filter { it.value.gespraech == gespraech && System.currentTimeMillis() - (karten[it.key]?.zeit ?: 0L) < VORWAHL_FOLGE_MS }
+                        .maxByOrNull { karten[it.key]?.zeit ?: 0L }?.toPair()
                 // Aus der OpenLauncher-Vollbildauswahl: Alle Angaben stehen im Einstieg und gelten verbindlich, das Modell (LLM) ändert daran nichts.
                 val freieAngabe = vorwahl?.let { ProgrammiererVorlage.freieWahl(it.text) }
                 // Per Knopf gewähltes CLI aus dem Einstieg.
@@ -716,8 +731,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 // Scheitert ein Start mit vorgewähltem Modell, steht der Grund im Gespräch und die Knöpfe Opus/Sol sind der Ausweg, ohne den Auftrag neu zu sagen.
                 suspend fun ausweg(f: Ergebnis): Ergebnis {
                     if (vorwahl == null) return f
-                    ProgrammierChat.poste(app, gespraech, "⚠️ " + f.text + (if (knopfZiel == null) "" else " Die Knöpfe starten wieder auf dem gewählten Rechner; " +
-                        "für einen anderen sag zuerst zum Beispiel „nimm den Power-PC“."), ProgrammierChat.ART_STATUS)
+                    ProgrammierChat.poste(app, gespraech, "⚠️ " + f.text + umlenkHinweis(ziel), ProgrammierChat.ART_STATUS)
                     return modellWahlAnbieten(appName, auftrag, a.optBoolean("review"), neu, ziel, aktuell)
                 }
                 // Mit Vorwahl schon vor dem Start gemerkt: Das Modell ruft manchmal doppelt auf.
@@ -763,6 +777,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     if (r == REVIEW_NEIN) a.remove("review_umfang") else a.put("review_umfang", r)
                 }
                 when {
+                    umlenkKarte != null && umgelenkt != null -> karteUmlenken(umlenkKarte.first, umlenkKarte.second, umgelenkt)
                     reviewSprache != null -> {
                         val (karteId, wert) = reviewSprache
                         if (wert == REVIEW_JA && offeneWahlen[karteId]?.stufe == STUFE_REVIEW_UMFANG)
@@ -953,12 +968,35 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         else -> ziele
     }.filter { it.bereit() }
 
-    /** Warum der im Drucker-Skill gewählte Rechner den Auftrag nicht nahm; null, wenn keiner gewählt war. */
-    private fun gewaehlterFehlt(auftrag: String, grund: String?): String? = HandyUse.zielrechner(auftrag).ifEmpty { null }?.let { z ->
+    /** Nach einem Fehlstart am gewählten Rechner: Die Knöpfe zielen weiter auf ihn, so kommt Frank zu einem anderen. */
+    private fun umlenkHinweis(ziel: String): String {
+        val name = de.frank.jarvis.data.RECHNER_NAMEN[ziel] ?: return ""
+        return " Die Knöpfe starten wieder nur dort ($name); für einen anderen Rechner sag zuerst zum Beispiel „nimm den ${if (ziel == "mac") "Power-PC" else "Mac"}“."
+    }
+
+    private suspend fun zielGeaendert(gespraech: String, ziel: String) = ProgrammierChat.poste(app, gespraech,
+        "Rechner für diesen Auftrag geändert: ${de.frank.jarvis.data.RECHNER_NAMEN[ziel] ?: if (ziel == "cloud") "Cloud" else "nach der eingestellten Reihenfolge"}.", ProgrammierChat.ART_STATUS)
+
+    /** Die offene Karte [id] startet auf [ziel]; Auftrag, Modell und die Frage selbst bleiben. */
+    private suspend fun karteUmlenken(id: String, alt: OffeneWahl, ziel: String): Ergebnis {
+        if (HandyUse.nurRechner(alt.auftrag) && ziel == "cloud") return Ergebnis(HandyUse.nichtInCloud(alt.auftrag), fehler = true)
+        if (HandyUse.druckerAuftrag(alt.auftrag) && ziel == "server") return Ergebnis("Nichts geändert: Der CAD Skill braucht PrusaSlicer und läuft nicht auf dem Hostinger-Server.", fehler = true)
+        val neu = alt.copy(ziel = ziel, auftrag = HandyUse.umgelenkt(alt.auftrag, ziel))
+        if (!offeneWahlen.replace(id, alt, neu)) return Ergebnis("Die Auswahl ist schon beantwortet. Starte nichts selbst; programmierauftraege nennt den Stand.")
+        karten[id]?.let { karten[id] = it.copy(frage = frageUndKnoepfe(neu).first, zeit = System.currentTimeMillis(), ausRunde = true) }
+        frischeWahlen.update { it + id }
+        wahlenSichern(app)
+        zielGeaendert(alt.gespraech, ziel)
+        return Ergebnis("Noch nicht gestartet: Der Rechner ist geändert, die offene Auswahl im Chat gilt weiter. $KARTE_FRAGT Der Tipp startet den Auftrag; starte nichts selbst.")
+    }
+
+    /** Warum der gewählte Rechner (Drucker-Skill, Programmierbutton oder Sprache) den Auftrag nicht nahm; null, wenn keiner gewählt war. */
+    private suspend fun gewaehlterFehlt(auftrag: String, grund: String?): String? = HandyUse.zielrechner(auftrag)
+        .ifEmpty { kotlinx.coroutines.currentCoroutineContext()[ServerWahl]?.ziel?.takeIf { it in de.frank.jarvis.data.RECHNER_NAMEN } }?.let { z ->
         val name = de.frank.jarvis.data.RECHNER_NAMEN[z] ?: z
         // Die Cloud, die manche Meldung empfiehlt, hat keinen PrusaSlicer.
         val warum = grund?.replace(Regex("[^.]*ziel=cloud[^.]*\\."), "")?.trim().orEmpty().ifEmpty { "Der $name nimmt gerade nicht an oder ist nicht erreichbar." }
-        "Der Auftrag an den CAD Skill ist am gewählten Rechner ($name) nicht gestartet: $warum Nennt Frank einen anderen Rechner, ruf programmieren mit demselben Auftragstext und ziel = mac, windows oder power auf."
+        (if (HandyUse.verlangt(auftrag) || !HandyUse.druckerAuftrag(auftrag)) "Der Handy-Use-Auftrag" else "Der Auftrag an den CAD Skill") + " ist am gewählten Rechner ($name) nicht gestartet: $warum Nennt Frank einen anderen Rechner, ruf programmieren mit demselben Auftragstext und ziel = mac, windows oder power auf."
     }
 
     /** Wie [zieleFuer]; ein Handy-Use-Auftrag bleibt bei den Rechnern, weil die Cloud das Handy nicht erreicht. */
@@ -1027,6 +1065,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     /** Eine mit Modelleinstieg gesendete Nachricht: [text] kennzeichnet die Runde, [start] den schon laufenden Auftrag. Nur im Speicher, nach einem Neustart wird nichts geerbt. */
     private class VorwahlRunde(val text: String, val modell: String, val seit: Long = System.currentTimeMillis()) {
         @Volatile var start: KnopfStart? = null
+        /** Von Frank nach dem Absenden genannter anderer Rechner; geht dem im Einstieg vor. */
+        @Volatile var ziel: String? = null
     }
 
     private class KnopfStart(val nummer: String, val app: String, val modell: String, val cli: String, val runde: String = "", val zeit: Long = System.currentTimeMillis())
@@ -1135,7 +1175,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         offeneWahlen.entries.firstOrNull { it.value.gespraech == gespraech && System.currentTimeMillis() - it.value.seit < KNOPF_FRIST_MS &&
             (runde.isEmpty() || it.value.runde == runde || (it.value.stufe == STUFE_MODELL && runde.length <= 60)) }?.let { (id, alt) ->
             // Nennt Frank jetzt einen anderen Rechner, startet der Tipp dort; sonst bleibt der bisher gewählte.
-            val neuesZiel = ziel.takeIf { it in EINZELRECHNER + listOf("pc", "server", "cloud") && RECHNER_GENANNT.containsMatchIn(runde) } ?: alt.ziel
+            val neuesZiel = ProgrammiererVorlage.umlenkung(ziel, runde) ?: alt.ziel
+            if (neuesZiel != alt.ziel) zielGeaendert(gespraech, neuesZiel)
             val neuGefasst = alt.copy(app = appName, auftrag = auftrag, ziel = neuesZiel, anhaenge = anhangPfade().ifEmpty { alt.anhaenge })
             offeneWahlen[id] = neuGefasst
             // Gilt als Karte dieser Runde: Am Ende fragt sie (bzw. „Übernommen: …“) statt einer freien Antwort des Modells.
@@ -1267,13 +1308,13 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     /** Fester Fragetext und Knöpfe einer Karte je Stufe. */
     private fun frageUndKnoepfe(w: OffeneWahl): Pair<String, List<Pair<String, String>>> = when (w.stufe) {
         STUFE_CLI -> if (w.modell == ProgrammiererVorlage.MODELL_NEON)
-            "Programmierauftrag${fuer(w.app)}: Gemini 4 Neon läuft im Antigravity CLI." to listOf(CLI_ANTIGRAVITY to "Antigravity CLI")
-            else "Programmierauftrag${fuer(w.app)}: Sol 6.2 mit Codex CLI oder OpenCode CLI?" to listOf(CLI_CODEX to "Codex CLI", CLI_OPENCODE to "OpenCode CLI")
-        STUFE_REVIEW_UMFANG -> "Programmierauftrag${fuer(w.app)}: Review Standard, gründlich mit bis zu 35 oder maximal mit bis zu 50 Befunden?" to listOf(REVIEW_STANDARD to "Standard", REVIEW_GRUENDLICH to "Gründlich", REVIEW_SEHR_AUSFUEHRLICH to "Maximal")
-        STUFE_REVIEW -> "Programmierauftrag${fuer(w.app)}: " + (if (w.cli == CLI_ANTIGRAVITY) "Review: Ja oder Nein?"
+            "Programmierauftrag${fuer(w.app)}${aufRechner(w.ziel)}: Gemini 4 Neon läuft im Antigravity CLI." to listOf(CLI_ANTIGRAVITY to "Antigravity CLI")
+            else "Programmierauftrag${fuer(w.app)}${aufRechner(w.ziel)}: Sol 6.2 mit Codex CLI oder OpenCode CLI?" to listOf(CLI_CODEX to "Codex CLI", CLI_OPENCODE to "OpenCode CLI")
+        STUFE_REVIEW_UMFANG -> "Programmierauftrag${fuer(w.app)}${aufRechner(w.ziel)}: Review Standard, gründlich mit bis zu 35 oder maximal mit bis zu 50 Befunden?" to listOf(REVIEW_STANDARD to "Standard", REVIEW_GRUENDLICH to "Gründlich", REVIEW_SEHR_AUSFUEHRLICH to "Maximal")
+        STUFE_REVIEW -> "Programmierauftrag${fuer(w.app)}${aufRechner(w.ziel)}: " + (if (w.cli == CLI_ANTIGRAVITY) "Review: Ja oder Nein?"
             else "Soll ${ProgrammiererVorlage.katalogName(w.modell) ?: w.modell.takeIf { w.gewaehlt.isNotEmpty() } ?: "Codex"} nach Commit und Push ein Review machen, bevor die App gebaut und installiert wird?") to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
-        STUFE_TABLET -> "Programmierauftrag${fuer(w.app)}: Soll die fertige Version zusätzlich aufs Tablet?" to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
-        else -> "Programmierauftrag${fuer(w.app)}: Opus 5.6, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?" to ProgrammiererVorlage.MODELL_OPTIONEN
+        STUFE_TABLET -> "Programmierauftrag${fuer(w.app)}${aufRechner(w.ziel)}: Soll die fertige Version zusätzlich aufs Tablet?" to listOf(REVIEW_JA to "Ja", REVIEW_NEIN to "Nein")
+        else -> "Programmierauftrag${fuer(w.app)}${aufRechner(w.ziel)}: Opus 5.6, Sol 6.2, Kimi K3.1 Pro oder Gemini 4 Neon?" to ProgrammiererVorlage.MODELL_OPTIONEN
     }
 
     /** Die offenen Modellwahl-Knöpfe eines Gesprächs gelten nicht mehr (Frank hat per Sprache gewählt). */
@@ -1381,7 +1422,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             vorwahlRunden[w.gespraech]?.let { if (it.start == null) it.start = start }
         }
         if (!ergebnis.fehler) return
-        ProgrammierChat.poste(app, w.gespraech, "⚠️ " + ergebnis.text, ProgrammierChat.ART_STATUS)
+        ProgrammierChat.poste(app, w.gespraech, "⚠️ " + ergebnis.text + (if (ergebnis.text.startsWith("Unklar")) "" else umlenkHinweis(w.ziel)), ProgrammierChat.ART_STATUS)
         if (!ergebnis.text.startsWith("Unklar")) {
             offeneWahlen[wahlId] = w
             wahlStand.update { it + (wahlId to WAHL_OFFEN) }
@@ -3997,6 +4038,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
          * „APP: ohne App“ und klärt die App nach seinem Ablauf selbst, bei Bedarf per Rückfrage.
          */
         const val APP_OHNE = "ohne App"
+        /** Zusatz der Auswahlkarten, wenn der Rechner schon feststeht. */
+        private fun aufRechner(ziel: String) = de.frank.jarvis.data.RECHNER_NAMEN[ziel]?.let { " ($it)" }.orEmpty()
         private fun fuer(app: String) = if (app == APP_OHNE) "" else " für $app"
 
         /** So lang darf der ganze Text an ein Programmier-Ziel höchstens werden. */
