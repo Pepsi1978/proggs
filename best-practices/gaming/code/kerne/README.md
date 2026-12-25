@@ -13,6 +13,8 @@ Stand 25.12.2026. Mit MSVC geprüft (`cl /Zs /std:c++20 /EHsc /utf-8 *.cpp`). In
 | `BootKern`, `BootUmfeld` | Schlauchboot mit sechs Freiheitsgraden, Paddel, Abdrift, Kentern, Wasser im Boot | Tiefgang 7,5 cm bei 95 kg, Rollzeit 1,23 s (IMO-Formel 1,24), 4 km/h |
 | `AngelKern` | Rute als Biegelinie, Wurf, Lauftiefe, Bremse, Drill, Schnur | Wurfweiten 33 bis 38 m |
 | `FischKern` | neun Arten, Standorte, Beißlaune | Kuparinen 2010, Netzfänge, Wassertemperaturen |
+| `FeuerKern` | Lagerfeuer je Scheit: Masse, Feuchte, Glut, Flammenhöhe, Licht, Rauch, Funken, Holz sägen und trocknen | 38 Prüfungen, davon 18 im Bereich der Quelle (Tabelle in `naturwelt-lagerfeuer-und-kochen.md`) |
+| `KochKern` | Garen in elf Schichten, Pfanne, Topf, Spirituskocher | Garzeiten und Kocherangaben |
 
 Wichtige Lehren:
 - **Mitbewegtes Wasser auf Weltachsen rechnen,** nicht auf gekippten Bootsachsen: sonst wird jede Hebebewegung zu Vortrieb.

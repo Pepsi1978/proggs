@@ -55,7 +55,7 @@ best-practices/
 | `web/` | 6 | Chrome-Erweiterungen, TypeScript, 3D Web, Webseitenbau/Webdesign/Effekte, Lottie/Rive/SVG-Animationen, Terminal-Farbschemata | `bugs/web/` |
 | `apis/` | 17 | LLM-/HTTP-APIs + OAuth (16 gepaart + `multi-provider` ungepaart; neu: `stt-provider`) | `bugs/apis/` |
 | `peripherie/` | 1 | Elgato Stream-Deck | `bugs/peripherie/` |
-| `gaming/` | 22 | NVIDIA DLSS Override (App/Profile Inspector, Anti-Cheat), DLSS-5-Mod inoffiziell (OptiScaler-DLSSNR), Unreal Engine 5.9 (`gaming/unreal-engine.md`), 17 Vertiefungen zu Unreal und Naturwelten (Liste unten), Rechenprogramme in `gaming/code/` | `bugs/gaming/` (Naturwelten ungepaart) |
+| `gaming/` | 26 | NVIDIA DLSS Override (App/Profile Inspector, Anti-Cheat), DLSS-5-Mod inoffiziell (OptiScaler-DLSSNR), Unreal Engine 5.9 (`gaming/unreal-engine.md`), 21 Vertiefungen zu Unreal und Naturwelten (Liste unten), Rechenprogramme in `gaming/code/` | `bugs/gaming/` (Naturwelten ungepaart) |
 | `assets/` | 2 | Icon-Building, 3D-Optik | `bugs/assets/` |
 | `agents/` | 4 | Orchestrator-Agent, Loop Engineering, Anti-Halluzinations-Regeln (konzeptionell, ungepaart), KI-Agenten selbst bauen (`agenten-bauen.md`, Stand 04.10.2026) | `bugs/agents/` |
 | `second-brain/` | 9 | Selbstgehostetes persönliches Memory („zweites Gehirn") — Architektur/Best-Practices (konzeptionell) | — (ungepaart) |
@@ -133,6 +133,10 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [Geräusche](gaming/naturwelt-geraeusche.md): freie Klangquellen mit Lizenz, Schritte je Untergrund, Stimmenplanung.
 - [Klangsynthese](gaming/naturwelt-klangsynthese.md): Wind, Regen, Wasser, Feuer, Donner und Schritte rechnen, Klangprofil je Wetterlage; Programme in [`code/klaenge/`](gaming/code/klaenge/).
 - [Spielfigur](gaming/spielfigur-unreal.md): MetaHuman, Animationen, Bewegung, Schwimmen, Kollisionsteppich.
+- [Spuren, lose Dinge, Stoßklang](gaming/naturwelt-spuren-lose-dinge-stossklang.md): Fußspuren auf Nanite-Boden, Steine heben und stapeln, Stofftafel, Aufprallgeräusche.
+- [Lagerfeuer und Kochen](gaming/naturwelt-lagerfeuer-und-kochen.md): Abbrand je Scheit, Flamme als Raumkasten, Licht, Glut, Garzeiten; C++-Kerne in [`code/kerne/`](gaming/code/kerne/).
+- [Auto, Rallye, Staub, Spiegel](gaming/unreal-fahrzeug-rallye-und-staub.md): eigenes Fahrwerk, Reifen auf Schotter, stehende Staubfahne, Rückspiegel, Kameras, Beifahreransagen.
+- [Häuser in Westschweden](gaming/gebaeude-westschweden-blender-unreal.md): Bauweise, Maße, Farben, Häuser in Blender rechnen lassen.
 - [Ruhiges, scharfes Bild](gaming/unreal-bildqualitaet.md): TSR, Renderanteil, Wasserfilter, Wolkenkorn, Schattenspeicher, DLSS-Stand, Messen.
 - [3D-Boden, Streu, Massenwald](gaming/unreal-boden-streu-und-wald.md): Nanite-Verschiebung, Landscape Grass, Megaplants.
 - [Weltbau, Leistung, Stabilität](gaming/unreal-weltbau-leistung-und-stabilitaet.md): Phasen, Bildbudget, Rechnereinstellungen, Absturzschutz.

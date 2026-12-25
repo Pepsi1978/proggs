@@ -190,6 +190,16 @@ Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine
 - **Import eigener Modelle dauert eine Minute je Modell:** Jede neue Materialinstanz mit eigenem Static Switch übersetzt rund 10 s. Fix: wenige Fassungen anlegen, Werte statt Schalter benutzen.
 
 **Aus dem Quelltext 5.9.0, nicht nachgestellt**
+- **Schwere Körper sind viel zu leicht** (Chaos): Unreal potenziert die Masse aus der Dichte mit 0,75 (`RaiseMassToPower`, `BodyUtils.cpp:56-70`); aus 60 kg werden 21,6 kg, aus einem Auto von 1 380 kg rund 226 kg. Fix: `RaiseMassToPower = 1.0` im Physikmaterial oder Masse direkt setzen.
+- **Runde Körper rollen endlos:** Chaos hat keine Rollreibung. Fix: Winkeldämpfung bei Bodenkontakt hochsetzen, kantige Hüllen.
+- **Physikkörper fallen durch die Welt,** wenn die Kollision nur als Kacheln um die Figur existiert. Fix: vorher zurückwandeln oder einfrieren.
+- **Schatten veralten bei Displacement, das per Textur geändert wird** (Fußspuren auf Nanite-Landschaft): Virtuelle Schattenkarten verwerfen Seiten nur bei Bewegung oder WPO (`VirtualShadowMapPageCacheCommon.ush:12-22`).
+- **Fußspur wird abgeschnitten:** Das Displacement ist auf den Bereich aus Magnitude und Center begrenzt. Fix: Bereich vergrößern.
+- **Instanz-Indizes verrutschen** nach dem Entfernen einer Instanz. Fix: Kennungen (`AddInstanceById`).
+- **Chaos Wheeled Vehicle:** Der begrenzte Schräglaufwinkel wird berechnet, aber nicht benutzt (`WheelSystem.cpp:157-159`); ohne eigene Kurve wächst die Querkraft linear bis zum Reibkreis.
+- **Chaos-Fahrzeug fährt auf ausgeblendeter Landschaft:** Die Radstrahlen laufen auf `ECC_WorldDynamic`. Fix: auch diesen Kanal abschalten.
+- **Staub oder Nebel fehlt nah oder fern:** `r.LocalFogVolume.GlobalStartDistance` steht auf 10 m, `VolumetricFogDistance` auf 60 m.
+- **Rückspiegel ohne Licht, Nebel oder Glättung:** `bRenderInMainRenderer` schaltet Licht und Schatten ab; ohne `bAlwaysPersistRenderingState` fehlen Volumetric Fog und zeitliche Glättung in der Szenenaufnahme.
 - Netz steht trotz Winddaten still: `is_enabled` der `DynamicWindSkeletalData` ist ab Werk falsch (`DynamicWindSkeletalData.h:674`).
 - Muster im Wasser springt bei Windwechsel (`Zeit × Tempo`): feste Drift nehmen oder Weg aufsummieren.
 - Displacement viel zu stark: Es wird mit der Landscape-Skalierung multipliziert (`NaniteVertexFactory.ush:374-378`). `r.Nanite.AllowTessellation` gibt es in 5.9 nicht.
