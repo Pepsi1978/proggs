@@ -447,8 +447,12 @@ object HelferAblauf {
         val rolle = "Der Programmierer baut für Frank einen Helfer und fragt zurück. Du antwortest nur, wenn sich die Antwort aus dem Auftrag oder als technische Routineentscheidung ergibt. " +
             "Erfinde nie persönliche Angaben, entscheide nichts zu Kosten, Konten, Zugriffen oder Unwiderruflichem. Antworte ausschließlich mit JSON: " +
             "{\"selbst\":true,\"antworten\":[\"genaues label je Frage\"],\"grund\":\"ein Satz\"} oder {\"selbst\":false}. Im Zweifel selbst=false."
+        // Ohne die Review-Empfehlung der Sitzung: Sie ist nur für Frank und darf hier keine Antwort vorgeben.
+        val fragen = JSONArray(frage.optJSONArray("fragen")?.toString() ?: "[]").also { l ->
+            for (i in 0 until l.length()) l.optJSONObject(i)?.let { q -> q.put("question", de.frank.jarvis.faehigkeit.ReviewEmpfehlung.ohne(q.optString("question"))) }
+        }
         val text = runCatching {
-            agent.versuche("AUFTRAG: ${eintrag.optString("auftrag").take(4000)}\n\nFRAGE: ${frage.optJSONArray("fragen")}", zeitlimitMs = 25_000L, maxSchritte = 2, rolle = rolle)
+            agent.versuche("AUFTRAG: ${eintrag.optString("auftrag").take(4000)}\n\nFRAGE: $fragen", zeitlimitMs = 25_000L, maxSchritte = 2, rolle = rolle)
         }.getOrNull() ?: return false
         val j = runCatching { JSONObject(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1)) }.getOrNull() ?: return false
         if (!j.optBoolean("selbst")) return false

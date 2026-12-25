@@ -1894,11 +1894,21 @@ def ist_tablet_frage(text: str) -> bool:
     return bool(re.search(r"(?i)tablet", text)) and bool(re.search(r"(?i)install|aufs\s+tablet|auch\s+auf\s+(?:das|dem)\s+tablet", text))
 
 
+def tablet_fragen(fragen: list) -> set[str]:
+    """Die Texte der Tablet-Fragen einer Runde; das Review-Angebot („Ja, Standard“) zählt nie dazu."""
+    import jarvis_review_max
+    return {str(f.get("question", "")) for f in fragen if isinstance(f, dict) and ist_tablet_frage(str(f.get("question", "")))
+            and not jarvis_review_max.bietet_standard(f)}
+
+
 def ist_review_frage(f: dict) -> bool:
     """Die Code-Review-Frage am Ende (Text oder Überschrift), nicht eine Frage nach Befunden oder Fixes."""
     import jarvis_review_max
     frage_text = jarvis_review_max.ohne_empfehlung(f.get("question", ""))
     text = frage_text + " " + str(f.get("header", ""))
+    # Das Angebot mit „Ja, Standard“ ist immer die Review-Frage, gleich was im Grund der Empfehlung steht.
+    if jarvis_review_max.bietet_standard(f) and re.search(r"(?i)review", text):
+        return True
     return bool(re.search(r"(?i)review", text)) and not re.search(r"(?i)befund\w*\s+(?:beheb|fix)|beheben|fixen", frage_text)
 
 
@@ -1949,7 +1959,7 @@ def ohne_antwort(ein: dict, fragen: list, grund: str) -> dict:
                                      "nenne den kleinsten nötigen nächsten Schritt und erledige die übrigen sicheren Teile.")
             continue
         # Franks Vorgabe vom 21.11.2026: Aufs Tablet nur nach ausdrücklichem Ja; Schweigen heißt Nein, ohne Verbindungsversuch.
-        if ist_tablet_frage(frage_text):
+        if frage_text in tablet_fragen([f]):
             antworten[frage_text] = (f"Nein (keine Antwort von Frank, {grund}). Die App NICHT aufs Tablet installieren, keinen "
                                      "Verbindungs- oder Installationsversuch am Tablet.")
             continue
@@ -2089,13 +2099,14 @@ def antwort_aus_jarvis(antwort: dict, fragen: list) -> dict:
         # nicht als Ja zum Tablet zählen.
         if len(antworten) > 1:
             for frage_text in antworten:
-                if ist_tablet_frage(frage_text):
+                if frage_text in tablet_fragen(fragen):
                     antworten[frage_text] = (f"Frank sagte per Sprache für die ganze Runde: „{zusatz}“. Nur wenn er darin das Tablet "
                                              "ausdrücklich bejaht, gilt Ja; sonst Nein, ohne Tablet-Versuch.")
         return review_max(antworten, fragen)
     # Auch eine Auswahl gilt fürs Tablet nur als ausdrückliches Ja (etwa falsch zugeordnet: „Ja, Standard“ war fürs Review).
+    bekannt = {str(f.get("question", "")) for f in fragen if isinstance(f, dict)}
     for frage_text in list(antworten):
-        if ist_tablet_frage(frage_text):
+        if frage_text in tablet_fragen(fragen) or (frage_text not in bekannt and ist_tablet_frage(frage_text)):
             antworten[frage_text] = tablet_antwort(antworten[frage_text])
     return review_max(antworten, fragen)
 
@@ -2281,13 +2292,13 @@ def frage(eingabe: dict) -> None:
         return
     # Franks Vorgabe vom 21.11.2026: Die Tablet-Frage kommt nur im selben Block wie die Code-Review-Frage, nie allein.
     gueltig = [f for f in fragen if isinstance(f, dict)]
-    if any(ist_tablet_frage(str(f.get("question", ""))) for f in gueltig) and not any(ist_review_frage(f) for f in gueltig):
+    if tablet_fragen(gueltig) and not any(ist_review_frage(f) for f in gueltig):
         warum = ("Die Tablet-Frage nie allein stellen: nur im selben Fragenblock wie die Code-Review-Frage (zuerst Tablet, dann "
                  "Review), genau dann, wenn die Review-Frage dran ist. Entfällt die Review-Frage, entfallen Tablet-Frage und "
                  "Tablet-Installation.")
         if FREMDE_CLI:
             # Das OpenCode-Plugin wertet nur answers aus; ein deny ließe den Dialog dort ohne Ende offen.
-            antworten = {str(f.get("question", "")): ("Nein. " + warum if ist_tablet_frage(str(f.get("question", "")))
+            antworten = {str(f.get("question", "")): ("Nein. " + warum if str(f.get("question", "")) in tablet_fragen(gueltig)
                          else "Nicht beantwortet: Diese Runde enthielt die Tablet-Frage ohne Review-Frage. Stelle diese Frage ohne sie erneut.")
                          for f in gueltig}
             sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
@@ -2421,8 +2432,10 @@ def frage(eingabe: dict) -> None:
 def stop(eingabe: dict) -> None:
     # Ohne das Zitat eines Nachtrags, genau wie neue_texte: sonst ginge der Rest einmal als 💬 und einmal im 🏁-Bericht an Jarvis.
     letzte = ohne_zitat(lesbar(str(eingabe.get("last_assistant_message") or "")))
-    ende = letzte.rstrip().rstrip("*_ )\"“”").strip()
-    optionen, auswahl = optionen_im_text(letzte)
+    # Die Empfehlungszeile steht hinter der Review-Frage: Ohne sie endet der Text wieder auf „?“ und gilt als Rückfrage.
+    import jarvis_review_max
+    ende = jarvis_review_max.ohne_empfehlung(letzte).rstrip().rstrip("*_ )\"“”").strip()
+    optionen, auswahl = optionen_im_text(jarvis_review_max.ohne_empfehlung(letzte, nur_zeile=True))
     raus = []
     erledigt = []
     sperr = []

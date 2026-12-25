@@ -10,7 +10,8 @@ data class ReviewEmpfehlung(val ja: Boolean, val grund: String) {
     val titel: String get() = "Empfehlung: Code-Review " + if (ja) "JA" else "NEIN"
 
     companion object {
-        private val ZEILE = Regex("\\s*\\**Empfehlung\\**\\s*:\\s*\\**\\s*Code[- ]?Review\\s*:?\\s*\\**\\s*(JA|NEIN)\\b([^\\n]*)", RegexOption.IGNORE_CASE)
+        /** Bis zum Ende des Grundes: auch Folgezeilen, solange sie keine Frage enthalten. */
+        private val ZEILE = Regex("\\s*\\**Empfehlung\\**\\s*:\\s*\\**\\s*Code[- ]?Review\\s*:?\\s*\\**\\s*(JA|NEIN)\\b([^\\n]*(?:\\n(?![^\\n]*\\?)[^\\n]*)*)", RegexOption.IGNORE_CASE)
 
         fun aus(frage: String): ReviewEmpfehlung? = ZEILE.find(frage)?.let { m ->
             val roh = m.groupValues[2].trim().trimStart('*', ' ', '–', '—', '-', ':', '.', ',')
@@ -19,7 +20,7 @@ data class ReviewEmpfehlung(val ja: Boolean, val grund: String) {
             ReviewEmpfehlung(m.groupValues[1].equals("JA", ignoreCase = true), grund.trim().trimEnd('*').trim())
         }
 
-        /** Der Fragetext ohne die Empfehlung: für die Anzeige und damit ihr Grund nie bestimmt, welche Frage es ist. */
-        fun ohne(frage: String): String = ZEILE.replace(frage, "").trim()
+        /** Der Fragetext ohne die Empfehlung: für die Anzeige und damit ihr Grund nie bestimmt, welche Frage es ist. Bliebe nichts übrig, der ganze Text. */
+        fun ohne(frage: String): String = ZEILE.replace(frage, "").trim().ifEmpty { frage.trim() }
     }
 }

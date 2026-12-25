@@ -461,7 +461,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 beschreibung = "Jarvis: gibt die Antwort auf eine Rückfrage einer laufenden Programmier-Sitzung weiter (die Rückfrage steht im Gespräch mit ❓ oder in " +
                     "programmierauftraege, mit frage_id und Optionen). Die frage_id bestimmt Auftrag und Sitzung; die Sitzung wartet darauf und arbeitet danach weiter. " +
                     "Beantworte die Rückfrage selbst aus dem Gesprächskontext, dem ursprünglichen Auftrag (Kurzfassung in programmierauftraege) und den verfügbaren Informationen, " +
-                    "wenn die Antwort ableitbar ist oder eine Routineentscheidung betrifft, und beschreib die Anforderung dabei bei Bedarf genauer (nie die Frage, ob aufs Tablet installiert wird: die nur mit Franks ausdrücklicher Antwort). Frag Frank nur kurz, wenn " +
+                    "wenn die Antwort ableitbar ist oder eine Routineentscheidung betrifft, und beschreib die Anforderung dabei bei Bedarf genauer (nie die Frage, ob aufs Tablet installiert wird, und nie die Code-Review-Frage, auch nicht nach der dort genannten Empfehlung: beide nur mit Franks ausdrücklicher Antwort). Frag Frank nur kurz, wenn " +
                     "eine notwendige Angabe oder eine echte Entscheidung von ihm fehlt und sich nicht ableiten lässt; erfinde nie eine Antwort. Ordne die Antwort der passenden " +
                     "Option zu und gib genau deren label an; passt keine, gib sie als Freitext weiter. Für einen Wunsch ohne offene Rückfrage gibt es programmier_nachtrag.",
                 schema = schema(
@@ -2759,7 +2759,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // Franks Vorgabe vom 21.11.2026: Fehlen Antworten (etwa per Sprache nur „Ja, Standard“ zum angesagten Review), bleibt die
         // Tablet-Frage offen (= Nein), statt dass die erste Antwort nach Position auf ihr landet.
         val alle = (0 until fragen.length()).map { fragen.optJSONObject(it)?.optString("question").orEmpty() }
-        val ziele = if (antworten.size < alle.size) alle.filterNot { val kern = ReviewEmpfehlung.ohne(it); Regex("(?i)tablet").containsMatchIn(kern) && Regex("(?i)install").containsMatchIn(kern) } else alle
+        val ziele = if (antworten.size < alle.size) alle.filterIndexed { i, q ->
+            // Das Review-Angebot („Ja, Standard“) ist nie die Tablet-Frage, gleich was im Grund der Empfehlung steht.
+            val kern = ReviewEmpfehlung.ohne(q)
+            val angebot = fragen.optJSONObject(i)?.optJSONArray("options")?.let { o -> (0 until o.length()).any { o.optJSONObject(it)?.optString("label").orEmpty().startsWith("Ja, Standard") } } == true
+            angebot || !(Regex("(?i)tablet").containsMatchIn(kern) && Regex("(?i)install").containsMatchIn(kern))
+        } else alle
         antworten.forEachIndexed { i, antwort ->
             val frage = ziele.getOrNull(i).orEmpty()
             if (frage.isNotEmpty() && antwort.isNotEmpty()) zuordnung.put(frage, antwort)
@@ -3440,7 +3445,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             val fragen = frage.optJSONArray("fragen") ?: return ""
             return (0 until fragen.length()).mapNotNull { fragen.optJSONObject(it) }.joinToString(" / ") { f ->
                 val optionen = f.optJSONArray("options")?.let { o -> (0 until o.length()).mapNotNull { o.optJSONObject(it)?.optString("label")?.takeIf { l -> l.isNotEmpty() } } }.orEmpty()
-                f.optString("question").replace('\n', ' ').take(600) + (if (optionen.isEmpty()) " (freie Antwort)" else " — Optionen: " + optionen.joinToString(" | "))
+                f.optString("question").replace('\n', ' ').take(600) +
+                    (if (ReviewEmpfehlung.aus(f.optString("question")) != null) " [Nur Frank entscheidet über das Review: nie selbst beantworten, die Empfehlung ist keine Antwort.]" else "") + (if (optionen.isEmpty()) " (freie Antwort)" else " — Optionen: " + optionen.joinToString(" | "))
             }
         }
 

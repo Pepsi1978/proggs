@@ -125,6 +125,26 @@ class ReviewMax(unittest.TestCase):
         self.assertIn("high --max-findings 20", a[ja])
         self.assertIn("Entscheide selbst", jarvis_hook.ohne_antwort({}, fragen, "x")["hookSpecificOutput"]["updatedInput"]["answers"][ja])
 
+    def test_empfehlung_mehrzeilig_und_vor_der_frage(self):
+        for grund in ("\nGrund: Tablet-Abgleich und Installationsskript geändert", "\n- Fehler beheben im Abgleich"):
+            q = REVIEW + "\nEmpfehlung: Code-Review JA" + grund
+            fragen = [FRAGEN[0], {**FRAGEN[1], "question": q}]
+            self.assertEqual(rm.ohne_empfehlung(q), REVIEW)
+            self.assertEqual(jarvis_hook.tablet_fragen(fragen), {TABLET})
+            self.assertTrue(jarvis_hook.ist_review_frage(fragen[1]))
+            self.assertIn("high --max-findings 20", jarvis_hook.antwort_aus_jarvis({"antworten": {TABLET: "Nein", q: "Ja, Standard"}}, fragen)[q])
+        vorn = "Empfehlung: Code-Review NEIN – nur Text, Tablet-Installation. " + REVIEW
+        self.assertEqual(rm.ohne_empfehlung(vorn), vorn)
+        self.assertEqual(jarvis_hook.tablet_fragen([{**FRAGEN[1], "question": vorn}]), set())
+        self.assertEqual(rm.ohne_empfehlung("Empfehlung: Code-Review JA\n" + REVIEW).strip(), REVIEW)
+
+    def test_freie_review_frage_bleibt_rueckfrage(self):
+        frei = "Fertig.\n\nZusätzliches Code-Review?\nEmpfehlung: Code-Review JA – mehrere Abläufe"
+        self.assertTrue(rm.ohne_empfehlung(frei).rstrip().endswith("?"))
+        optionen, auswahl = jarvis_hook.optionen_im_text(rm.ohne_empfehlung(frei + "\nA) Nein\nB) Ja, Standard", nur_zeile=True))
+        self.assertTrue(auswahl)
+        self.assertEqual([o["label"] for o in optionen], ["Nein", "Ja, Standard"])
+
     def test_empfehlung_einmal_verlangt(self):
         with tempfile.TemporaryDirectory() as ordner, mock.patch.object(jarvis_hook, "ZUSTAND", pathlib.Path(ordner) / "z.json"):
             mit = [FRAGEN[0], {**FRAGEN[1], "question": REVIEW + "\nEmpfehlung: Code-Review NEIN"}]

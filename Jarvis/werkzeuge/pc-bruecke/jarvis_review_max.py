@@ -122,6 +122,8 @@ def bietet_standard(frage: dict) -> bool:
 # Franks Vorgabe vom 25.12.2026: Die Sitzung, die den Auftrag umgesetzt hat, hängt ihre Einschätzung als eigene Zeile an die Review-Frage.
 # Gegenstück in der App: ReviewEmpfehlung.kt.
 _EMPFEHLUNG = re.compile(r"(?i)\s*\**Empfehlung\**\s*:\s*\**\s*Code[- ]?Review\s*:?\s*\**\s*(JA|NEIN)\b[^\n]*")
+# Dazu die Folgezeilen ohne Fragezeichen: Ein mehrzeiliger Grund gehört noch zur Empfehlung.
+_EMPFEHLUNG_GANZ = re.compile(_EMPFEHLUNG.pattern + r"(?:\n(?![^\n]*\?)[^\n]*)*")
 
 EMPFEHLUNG_FEHLT = (
     "In der Code-Review-Frage fehlt deine Empfehlung. Stelle dieselbe Fragerunde sofort noch einmal, Optionen unverändert, und hänge an den "
@@ -142,9 +144,13 @@ def empfehlung(text: str) -> str:
     return m.group(1).upper() if m else ""
 
 
-def ohne_empfehlung(text: str) -> str:
-    """Der Fragetext ohne Empfehlungszeile: Ihr Grund („Tablet-Installation“, „Fehler behoben“) darf nie bestimmen, welche Frage es ist."""
-    return _EMPFEHLUNG.sub("", str(text or ""))
+def ohne_empfehlung(text: str, nur_zeile: bool = False) -> str:
+    """Der Fragetext ohne die Empfehlung und ihren auch mehrzeiligen Grund: Er („Tablet-Installation“, „Fehler beheben“) darf nie bestimmen,
+    welche Frage es ist. [nur_zeile] lässt Folgezeilen stehen (freie Rückfrage, dort folgt oft die Auswahl). Bliebe nichts übrig
+    (Empfehlung vor der Frage in derselben Zeile), kommt der ganze Text zurück."""
+    text = str(text or "")
+    rest = (_EMPFEHLUNG if nur_zeile else _EMPFEHLUNG_GANZ).sub("", text)
+    return rest if rest.strip() else text
 
 
 def nur_antwort(text: str) -> str:
