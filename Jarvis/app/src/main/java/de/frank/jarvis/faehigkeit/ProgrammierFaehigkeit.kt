@@ -2718,7 +2718,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // Franks Vorgabe vom 21.11.2026: Fehlen Antworten (etwa per Sprache nur „Ja, Standard“ zum angesagten Review), bleibt die
         // Tablet-Frage offen (= Nein), statt dass die erste Antwort nach Position auf ihr landet.
         val alle = (0 until fragen.length()).map { fragen.optJSONObject(it)?.optString("question").orEmpty() }
-        val ziele = if (antworten.size < alle.size) alle.filterNot { Regex("(?i)tablet").containsMatchIn(it) && Regex("(?i)install").containsMatchIn(it) } else alle
+        val ziele = if (antworten.size < alle.size) alle.filterNot { val kern = ReviewEmpfehlung.ohne(it); Regex("(?i)tablet").containsMatchIn(kern) && Regex("(?i)install").containsMatchIn(kern) } else alle
         antworten.forEachIndexed { i, antwort ->
             val frage = ziele.getOrNull(i).orEmpty()
             if (frage.isNotEmpty() && antwort.isNotEmpty()) zuordnung.put(frage, antwort)
@@ -2916,7 +2916,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         }
         // Eine freie Rückfrage trägt die ganze letzte Nachricht der Sitzung: Die eigentliche Frage steht an ihrem Ende.
         val frageText = if (frage.optBoolean("frei")) kurz.lines().map { it.trim() }.filter { it.isNotEmpty() }.takeLast(2).joinToString(" ").takeLast(300)
-            else kurz.take(300)
+            else ReviewEmpfehlung.ohne(kurz).take(300)
         // „bis 50 Befunde“ gehört zur Antwortmöglichkeit „Ja, maximales Review“ der Review-Frage, nicht zu einer Frage nach Befunden.
         val ohneUmfang = frageText.replace(Regex("(?i)(?:bis(?:\\s+zu)?|max\\.?|maximal|höchstens)\\s+\\d+\\s+befund\\w*"), "")
         val review = Regex("(?i)code[- ]?review").containsMatchIn(ohneUmfang) && !Regex("(?i)\\b(?:befund|beheb|fix)").containsMatchIn(ohneUmfang)

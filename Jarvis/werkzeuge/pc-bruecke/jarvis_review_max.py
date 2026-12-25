@@ -119,6 +119,29 @@ def bietet_standard(frage: dict) -> bool:
     return any(re.match(r"(?i)^ja\b.*\bstandard", str(o.get("label", "") if isinstance(o, dict) else o).strip()) for o in frage.get("options") or [])
 
 
+# Franks Vorgabe vom 25.12.2026: Die Sitzung, die den Auftrag umgesetzt hat, hängt ihre Einschätzung als eigene Zeile an die Review-Frage.
+# Gegenstück in der App: ReviewEmpfehlung.kt.
+_EMPFEHLUNG = re.compile(r"(?i)\s*\**Empfehlung\**\s*:\s*\**\s*Code[- ]?Review\s*:?\s*\**\s*(JA|NEIN)\b[^\n]*")
+
+EMPFEHLUNG_FEHLT = (
+    "In der Code-Review-Frage fehlt deine Empfehlung. Stelle dieselbe Fragerunde sofort noch einmal, Optionen unverändert, und hänge an den "
+    "Text der Review-Frage eine neue Zeile an: „Empfehlung: Code-Review JA – <kurzer Grund>“ oder „Empfehlung: Code-Review NEIN – <kurzer Grund>“. "
+    "Schätze das selbst anhand deiner tatsächlichen Änderungen ein, ohne dafür ein Review zu machen. NEIN nur, wenn die Änderung wirklich sehr klein, "
+    "einfach, eng begrenzt, mit sehr hoher Sicherheit korrekt und kaum riskant ist; wenige geänderte Zeilen allein genügen nicht. Sonst und bei "
+    "Unsicherheit JA. Frank entscheidet: nie aufgrund der Empfehlung ein Review starten oder auslassen.")
+
+
+def empfehlung(text: str) -> str:
+    """JA oder NEIN aus der Empfehlungszeile der Review-Frage, sonst leer."""
+    m = _EMPFEHLUNG.search(str(text or ""))
+    return m.group(1).upper() if m else ""
+
+
+def ohne_empfehlung(text: str) -> str:
+    """Der Fragetext ohne Empfehlungszeile: Ihr Grund („Tablet-Installation“, „Fehler behoben“) darf nie bestimmen, welche Frage es ist."""
+    return _EMPFEHLUNG.sub("", str(text or ""))
+
+
 def nur_antwort(text: str) -> str:
     """Franks Antwort ohne die angehängte Anweisung, für die Anzeige in Jarvis."""
     return re.split(r" → (?=Standard-Review mit genau|Starte jetzt hier in der Sitzung|In dieser CLI \()", str(text), maxsplit=1)[0]

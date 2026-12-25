@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import de.frank.jarvis.faehigkeit.ReviewEmpfehlung
 import de.frank.jarvis.faehigkeit.RueckfrageStand
 import de.frank.jarvis.observability.Logbuch
 import de.frank.jarvis.ui.theme.LocalFarben
@@ -95,6 +96,9 @@ private class Frage(val kopf: String, val text: String, val mehrfach: Boolean, v
     val eigeneKennung: String = optionen.lastOrNull()?.kennung?.let { k ->
         k.toIntOrNull()?.let { (it + 1).toString() } ?: k.singleOrNull()?.let { (it + 1).toString() }
     } ?: "A"
+    /** Einschätzung der Sitzung in der Code-Review-Frage, steht als eigenes Feld unter der Frage; wählt nichts vor. */
+    val empfehlung: ReviewEmpfehlung? = ReviewEmpfehlung.aus(text)
+    val anzeige: String = if (empfehlung == null) text else ReviewEmpfehlung.ohne(text)
 }
 
 private class Rueckfrage(val k: JSONObject) {
@@ -246,7 +250,8 @@ fun RueckfrageKarte(vm: AppViewModel, n: Nachricht) {
             if (ganz.length > 500) ProgrammierText(if (offen) ganz else "…" + ganz.takeLast(500), Modifier.padding(top = 6.dp).aufklappbar(offen) { offen = !offen }, farbe = f.text)
             else ProgrammierText(ganz, Modifier.padding(top = 6.dp), farbe = f.text)
         } else r.fragen.forEachIndexed { i, q ->
-            AufklappText(q.text, "${r.id}:frage:$i", Modifier.padding(top = 6.dp), zeilen = 6, farbe = f.text, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            AufklappText(q.anzeige, "${r.id}:frage:$i", Modifier.padding(top = 6.dp), zeilen = 6, farbe = f.text, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            q.empfehlung?.let { EmpfehlungsFeld(it) }
             AufklappText(
                 q.optionen.joinToString("  ·  ") { "${it.kennung} ${it.label}" } + "  ·  ${q.eigeneKennung} Eigene Antwort",
                 "${r.id}:optionen:$i", Modifier.padding(top = 2.dp), zeilen = 3, farbe = f.textLeise, fontSize = 13.sp, lineHeight = 18.sp,
@@ -518,8 +523,9 @@ private fun FrageBlock(
         if (ueber.isNotEmpty()) Text(ueber, color = if (fehlt) f.gefahr else f.primaer, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
         androidx.compose.foundation.text.selection.SelectionContainer {
             if (r.frei) ProgrammierText(q.text, Modifier.padding(top = 6.dp), farbe = f.text)
-            else Text(q.text, Modifier.padding(top = 6.dp), color = f.text, fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+            else Text(q.anzeige, Modifier.padding(top = 6.dp), color = f.text, fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
         }
+        if (!r.frei) q.empfehlung?.let { EmpfehlungsFeld(it) }
         q.optionen.forEach { o ->
             val gewaehlt = o.label in wahl
             OptionFlaeche(o.kennung, o.label, o.beschreibung, gewaehlt, q.mehrfach, aktiv) { waehlen(o.label) }
@@ -535,6 +541,21 @@ private fun FrageBlock(
             OptionFlaeche(q.eigeneKennung, "Eigene Antwort", "Freitext, geht genau so an die Sitzung", eigen, q.mehrfach, aktiv) { eigeneWaehlen() }
             if (eigen) { Textfeld(text, textAendern, "Deine Antwort", autofokus = true, aktiv = aktiv); SprachLeiste(vm, "${r.id}:$i", text, textAendern, aktiv, sichern) }
         }
+    }
+}
+
+/** „Empfehlung: Code-Review JA/NEIN“ mit kurzem Grund, farbig hervorgehoben, nicht antippbar: Frank entscheidet über die Optionen darunter. */
+@Composable
+private fun EmpfehlungsFeld(e: ReviewEmpfehlung) {
+    val f = LocalFarben.current
+    val farbe = if (e.ja) f.primaer else f.erfolg
+    val form = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).background(farbe.copy(alpha = 0.14f), form).border(1.5.dp, farbe, form)
+            .padding(horizontal = 14.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
+    ) {
+        Text(e.titel, color = farbe, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+        if (e.grund.isNotEmpty()) Text(e.grund, Modifier.padding(top = 2.dp), color = f.text, fontSize = 14.sp, lineHeight = 19.sp)
     }
 }
 

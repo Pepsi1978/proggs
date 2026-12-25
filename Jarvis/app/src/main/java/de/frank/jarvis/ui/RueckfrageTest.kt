@@ -41,7 +41,7 @@ class RueckfrageTest : BroadcastReceiver() {
                     val frageId = "HFTEST" + System.currentTimeMillis().toString(36) + i
                     val fragen = JSONArray()
                         .put(frage("Soll Jarvis auch auf dem Tablet installiert werden? (Test ${i + 1})", "Tablet", "Ja", "Nein"))
-                        .put(frage("Zusätzliches Code-Review? (Test ${i + 1})", "Review", "Nein", "Ja, Standard", "Ja, gründliches Review (bis 35 Befunde)", "Ja, maximales Review (bis 50 Befunde)"))
+                        .put(frage("Zusätzliches Code-Review? (Test ${i + 1})\nEmpfehlung: Code-Review " + (if (i % 2 == 0) "NEIN – nur ein Textfehler an einer Stelle" else "JA – mehrere Abläufe betroffen"), "Review", "Nein", "Ja, Standard", "Ja, gründliches Review (bis 35 Befunde)", "Ja, maximales Review (bis 50 Befunde)"))
                     val frage = JSONObject().put("frage_id", frageId).put("fragen", fragen).put("bis", 0).put("lokal", true)
                     val bau = JSONObject().put("id", "TEST").put("name", "Rückfrage-Test").put("gespraech", gespraech).put("aufgabe", "Gerätetest: Rückfragen während eines Diktats")
                     prog.helferFrageAnzeigen(frageId, bau, frage, JSONObject())

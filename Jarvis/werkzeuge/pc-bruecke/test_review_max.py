@@ -2,8 +2,11 @@
 /geraet/antwort -> /pc/antwort, ohne Gerätezweig) kommt in der Sitzung als Anweisung an, das gewohnte /code-review mit Stufe max,
 --max-findings 50 und allen Zusatzvorgaben zu starten; „Ja, Standard“ als Anweisung für zwei Agenten (high, 20 Befunde); Nein bleibt unverändert."""
 import os
+import pathlib
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("JARVIS_AUFTRAG_ID", "TEST")
@@ -109,6 +112,27 @@ class ReviewMax(unittest.TestCase):
         antworten = jarvis_hook.ohne_antwort({"questions": FRAGEN}, FRAGEN, "abgelaufen")["hookSpecificOutput"]["updatedInput"]["answers"]
         self.assertNotIn("max --max-findings", antworten[REVIEW])
         self.assertFalse(rm.ist_sehr_ausfuehrlich("Ja, sehr ausführlich (automatisch von Jarvis entschieden)"))
+
+    def test_empfehlung(self):
+        ja = REVIEW + "\nEmpfehlung: Code-Review JA – Tablet-Installation betroffen, Befunde beheben"
+        self.assertEqual((rm.empfehlung(ja), rm.empfehlung(REVIEW + "\nEmpfehlung: Code-Review NEIN"), rm.empfehlung(REVIEW)), ("JA", "NEIN", ""))
+        self.assertEqual(rm.ohne_empfehlung(ja), REVIEW)
+        # Der Grund bestimmt nie, welche Frage es ist.
+        self.assertFalse(jarvis_hook.ist_tablet_frage(ja))
+        fragen = [FRAGEN[0], {**FRAGEN[1], "question": ja}]
+        self.assertTrue(jarvis_hook.ist_review_frage(fragen[1]))
+        a = jarvis_hook.antwort_aus_jarvis({"antworten": {TABLET: "Nein", ja: "Ja, Standard"}}, fragen)
+        self.assertIn("high --max-findings 20", a[ja])
+        self.assertIn("Entscheide selbst", jarvis_hook.ohne_antwort({}, fragen, "x")["hookSpecificOutput"]["updatedInput"]["answers"][ja])
+
+    def test_empfehlung_einmal_verlangt(self):
+        with tempfile.TemporaryDirectory() as ordner, mock.patch.object(jarvis_hook, "ZUSTAND", pathlib.Path(ordner) / "z.json"):
+            mit = [FRAGEN[0], {**FRAGEN[1], "question": REVIEW + "\nEmpfehlung: Code-Review NEIN"}]
+            self.assertFalse(jarvis_hook.empfehlung_verlangen([{"question": "Welche App?", "options": []}]))
+            self.assertTrue(jarvis_hook.empfehlung_verlangen(FRAGEN))
+            self.assertFalse(jarvis_hook.empfehlung_verlangen(FRAGEN))
+            self.assertTrue(jarvis_hook.empfehlung_verlangen(FRAGEN))
+            self.assertFalse(jarvis_hook.empfehlung_verlangen(mit))
 
 
 if __name__ == "__main__":

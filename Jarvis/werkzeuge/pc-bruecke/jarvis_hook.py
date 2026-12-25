@@ -1889,13 +1889,37 @@ def offene_am_pc(z: dict, tool_use_id: str | None = None, nur_rechner: bool = Tr
 
 def ist_tablet_frage(text: str) -> bool:
     """Die Frage, ob eine App zusätzlich aufs Tablet installiert werden soll (nicht: Fragen zum Tablet-Layout)."""
+    import jarvis_review_max
+    text = jarvis_review_max.ohne_empfehlung(text)
     return bool(re.search(r"(?i)tablet", text)) and bool(re.search(r"(?i)install|aufs\s+tablet|auch\s+auf\s+(?:das|dem)\s+tablet", text))
 
 
 def ist_review_frage(f: dict) -> bool:
     """Die Code-Review-Frage am Ende (Text oder Überschrift), nicht eine Frage nach Befunden oder Fixes."""
-    text = str(f.get("question", "")) + " " + str(f.get("header", ""))
-    return bool(re.search(r"(?i)review", text)) and not re.search(r"(?i)befund\w*\s+(?:beheb|fix)|beheben|fixen", str(f.get("question", "")))
+    import jarvis_review_max
+    frage_text = jarvis_review_max.ohne_empfehlung(f.get("question", ""))
+    text = frage_text + " " + str(f.get("header", ""))
+    return bool(re.search(r"(?i)review", text)) and not re.search(r"(?i)befund\w*\s+(?:beheb|fix)|beheben|fixen", frage_text)
+
+
+def empfehlung_verlangen(fragen: list) -> bool:
+    """Fehlt im Review-Angebot die Zeile „Empfehlung: Code-Review JA/NEIN“, geht die Runde einmal an die Sitzung zurück (Franks Vorgabe
+    vom 25.12.2026). Nur einmal je Runde: Kommt sie wieder ohne, erscheint die Frage trotzdem, statt dass die Sitzung daran hängt."""
+    import jarvis_review_max
+    angebote = [f for f in fragen if ist_review_frage(f) and jarvis_review_max.bietet_standard(f)]
+    if not angebote:
+        return False
+    fehlt = not all(jarvis_review_max.empfehlung(f.get("question", "")) for f in angebote)
+    try:
+        with Sperre():
+            z = lies_zustand()
+            verlangen = fehlt and not z.get("empfehlung_verlangt")
+            z["empfehlung_verlangt"] = verlangen
+            schreib_zustand(z)
+    except SperreBelegt as fehler:
+        schreib(f"Empfehlung nicht geprüft: {fehler}")
+        return False
+    return verlangen
 
 
 def tablet_antwort(antwort: str) -> str:
@@ -1913,9 +1937,11 @@ def ohne_antwort(ein: dict, fragen: list, grund: str) -> dict:
     23.10.2026). Jede Frage bekommt die Anweisung, selbst zu entscheiden und weiterzuarbeiten, die Review-Frage seit 07.11.2026 auch.
     Als updatedInput, damit es auch das OpenCode-Plugin übernimmt (das wertet nur answers aus).
     """
+    import jarvis_review_max
     antworten = {}
     for f in fragen:
         frage_text = str(f.get("question", ""))
+        kern = jarvis_review_max.ohne_empfehlung(frage_text)
         labels = [str(o.get("label", "")) for o in f.get("options") or [] if isinstance(o, dict)]
         # Werkzeugbau: Eine Freigabe (Kosten, Zugriff, Konto, Löschen, Installation) wird nie durch Schweigen erteilt.
         if AUFTRAG.startswith("W0") and (str(f.get("header", "")).lower().startswith("freigabe") or frage_text.upper().startswith("FREIGABE")):
@@ -1928,7 +1954,7 @@ def ohne_antwort(ein: dict, fragen: list, grund: str) -> dict:
                                      "Verbindungs- oder Installationsversuch am Tablet.")
             continue
         # Franks Vorgabe vom 07.11.2026: Auch beim Angebot eines Code-Reviews entscheidet die Sitzung nach Ablauf selbst (früher Nein).
-        if re.search(r"(?i)code[- ]?review", frage_text) and not re.search(r"(?i)befund|beheb|fix", frage_text):
+        if re.search(r"(?i)code[- ]?review", kern) and not re.search(r"(?i)befund|beheb|fix", kern):
             antworten[frage_text] = (f"Keine Antwort von Frank ({grund}). Nicht erneut fragen und nicht warten: Entscheide selbst, ob ein "
                                      "Code-Review hier sinnvoll ist (bei kleinen, risikoarmen Änderungen Nein, bei größeren oder heiklen "
                                      "„Ja, Standard“), führe es gegebenenfalls aus und nenne die Entscheidung in der Abschlussmeldung.")
@@ -2270,6 +2296,18 @@ def frage(eingabe: dict) -> None:
         else:
             sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                                 "permissionDecisionReason": warum}}, ensure_ascii=False))
+        return
+    if empfehlung_verlangen(gueltig):
+        import jarvis_review_max
+        warum = jarvis_review_max.EMPFEHLUNG_FEHLT
+        schreib("Review-Frage ohne Empfehlung: geht an die Sitzung zurück")
+        ergebnis = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": warum}
+        if FREMDE_CLI:
+            # Wie oben: Das OpenCode-Plugin wertet nur answers aus.
+            ergebnis = {"hookEventName": "PreToolUse", "permissionDecision": "allow", "permissionDecisionReason": warum,
+                        "updatedInput": {**ein, "answers": {str(f.get("question", "")): "Nicht beantwortet, Frank hat die Frage noch nicht gesehen. " + warum
+                                                            for f in gueltig}}}
+        sys.stdout.write(json.dumps({"hookSpecificOutput": ergebnis}, ensure_ascii=False))
         return
     raus = []
     sperr = []
