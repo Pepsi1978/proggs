@@ -1,0 +1,109 @@
+# Natur bauen: Regelwerk aus einem ganzen Projekt (Unreal Engine 5.9)
+
+**Stand:** 26.12.2026 00:37 · **Gültig für:** Unreal Engine 5.9.0 unter Windows 11, fotorealistische Natur- und Seenlandschaft (rund 9 × 13 km, 490.000 Bäume), Bau per Editor-Python.
+**Zweck:** Der Einstieg vor jedem neuen Naturbereich. Hier steht, was funktioniert hat, was schiefging und wie man es gleich richtig macht. Einzelthemen stehen in den Vertiefungen (Abschnitt 11).
+**Kennzeichen:** [E] erprobt und im Bild bestätigt · [M] gemessen · [V] Vorgabe aus einer Abnahme, Umsetzung noch nicht bestätigt.
+
+## Kurzcheck
+
+- **Leitsatz:** Natur ist nie gleichmäßig. Abwechslung in Nestern, Lücken und Abschnitten planen, nie gleichmäßig streuen, nie im Raster enden.
+- **Reihenfolge:** Vorlagen auswerten → Gelände samt Felsformen → Wege und Bauplätze → Uferkante → Bodenmaterial → Wald mit Aussparungen → Unterwuchs → Dinge → Licht und Wetter. Späteres zwingt sonst zum Neusetzen des Früheren.
+- **Ein Fund gilt weltweit:** Regel hinter dem Fehler suchen, dann die ganze Karte prüfen und beheben.
+- **Nichts schwebt, nichts wächst durch:** Boden = Höhenmodell plus Wölbung des Materials (Moos rund 15 cm). Unterkante und Pflanzen im Umriss für jedes Ding prüfen.
+- **Textur nie strecken:** Projektion nur bis rund 35 Grad Schräge, sonst dreiseitig in Weltkoordinaten.
+- **Fels:** gegliedert mit Klüften, Stufen, Blockfuß. Keine großen Bäume aus massivem Fels, jeder Stamm steht in Boden.
+- **Ufer:** meist erst Stein, dann Grün, Kante nie gerade.
+- **Menschliche Logik:** Tür erreichbar, Treppe bis zum Boden, Weg zur Straße, saubere Terrasse, freier Seeblick, benutzte Pfade, gealtertes Holz.
+- **Sonne nie laufend um Tausendstel Grad drehen:** Jede Drehung verwirft alle Schatten. In Schritten oder in jedem Bild, nie dazwischen.
+- **Nie `Zeit * veränderlicher Wert`** in Wolken, Fahnen, Wellen: springt. Weg aufsummieren.
+- **Obergrenzen (`r.Nanite.Max…`) nicht auf Verdacht erhöhen:** blitzende Bodenkacheln.
+- **Messen nur bei ruhender Kamera,** mit fester Ansicht und Zahl vorher/nachher; danach selbst im Bild ansehen.
+
+Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
+
+## 1. Arbeitsweise
+
+- Erst Vorlagen (Fotos, Videobilder) nach **einem** Thema durchsehen, zum Beispiel nur Fels: Formen, Größen, Häufigkeit je 100 m, Abstände. Dann bauen. [E: Felswand aus Drohnenvideo]
+- Bei Bildfehlern zuerst Ursache nachschlagen (Doku, Engine-Quelltext), dann in einem Durchgang einstellen. Durchprobieren kostet mehr Zeit und erzeugt neue Fehler. [E]
+- Außerhalb des Editors planen und als Probebild rechnen (Python, Blender), dann in einem Rutsch einbauen. [E: Inseln, Ufer, Felswand, Wegränder]
+- Neue Materialien, Importe und Instanzen in einer **leeren** Karte anlegen: 8 s statt über 400 s in der großen Welt. [M]
+- Gelöschte Akteure zählen erst nach dem Speichern. Einmal kamen entfernte Platzhalter und doppelte Akteure nach dem Laden zurück. Nach dem nächsten Start nachzählen. [E]
+- Werte, die im laufenden Editor per Konsole gesetzt wurden, notieren und entweder in die ini übernehmen oder zurücknehmen. Vergessene Laufzeitwerte waren zweimal selbst die Fehlerursache. [E]
+
+## 2. Abwechslung
+
+- Nicht mehrere Arten gleichmäßig mischen, sondern **Abschnitte** bilden (8 bis 80 m), deren Art aus Licht, Feuchte, Hang, Fels und Nachbarschaft folgt; Nachbarn nie gleich, Übergänge rund 8 m weich. [E im Probebild]
+- Auch „normale“ Wiese fleckig und kurz halten: Ein langer gleicher Abschnitt macht den ganzen Eindruck zunichte. [E im Probebild]
+- Dinge in Nestern, Einzelstücken und leeren Strecken setzen (Steine, Büsche, Seerosen, Totholz). [V]
+- Setzraster dürfen am Rand nicht sichtbar enden: Umriss aus Wassertiefe oder Rauschen, Dichte nach außen abnehmend, einzelne Vorposten. Ein quadratisches Suchfenster ergab eine rechteckige Schilfinsel. [E: Fehler gesehen]
+- Seltene Besonderheiten selten lassen: Ein einzelner weißer Quarzbrocken wurde gelobt, gerade weil er auffällt. [E]
+- Vorbild eines guten Ufers auf 30 m: Grün, Stein, etwas Schlamm, etwas Schilf, ein paar Seerosen, Moos, dahinter Fels. [E: gelobt]
+
+## 3. Boden und Dinge
+
+- Das Bodenmaterial verschiebt die Oberfläche: Moos liegt rund 15 cm über dem Höhenmodell. Alles, was auf dem Boden steht, dagegen rechnen. [M]
+- Unter flachen Dingen (Teller, Zeltboden, Boote, Terrassen) Wölbung ausschalten und Pflanzen aussparen. [E: Lager]
+- Kleinteile **nie** in Hausmodelle einbauen (Regentonne, Holzstapel, Bank): Am Hang schweben sie. Einzeln setzen und auf den Boden stellen. [E: Fehler gesehen]
+- Abschlussprüfung für jede Welt: Abstand Unterkante zu Boden, Boden innerhalb des Rauminhalts, Pflanzen im Umriss. [V]
+- Graskarten haben rund 2 m Raster. Schmale Streifen (Mahd, Pfade) je Halm im Material über den Abstand lösen. [Rechnung]
+
+## 4. Fels
+
+- Steile Landschaft allein sieht wie Putz aus. Sichtbare Felsen brauchen Form: Klüfte, Stufen, Rinnen, Blöcke am Fuß, Bewuchs in Spalten. [E: Granitküste gelobt]
+- Farbe aus einem Video zu projizieren wirkt echt, solange die Fläche zur Kamera zeigt. Schräge und abgewandte Flächen bekommen Streifen: nach Winkel auf dreiseitigen Granit überblenden, auch die feine Struktur. [E: Fehler gesehen]
+- Risse in Granit sind lang, eher gerade und annähernd parallel. Netzförmige Risse lesen sich als getrockneter Schlamm. [V]
+- Flechten nicht weiß malen: Landkartenflechte gelbgrün mit dunklen Linien, Krustenflechten hellgrau mit Rand, Rentierflechte graugrün in Mulden. [V]
+- Kiefern wachsen nicht aus massivem Stein. Nur klein und krumm aus breiten Spalten, sonst Nadeln, Erde und Wurzeln um den Stammfuß. [V]
+- Fertig gesetzte Instanzen lassen sich nach dem Laden nicht einzeln entfernen: Weglass-Listen gehören in den Wald-Bauschritt. [E]
+
+## 5. Ufer und Wasser
+
+- An nordischen Seen beginnt die Kante meist mit Fels, Blöcken oder Kies, das Grün erst dahinter; Breite 0 bis 4 m wechselnd. [V]
+- Wellenhöhe mit der Wassertiefe abnehmen lassen, sonst fällt der Grund in Wellentälern trocken und blitzt dunkel. [E]
+- Gleich lange Wellen aus einer Richtung ergeben ein sichtbares Tapetenmuster, besonders aus der Höhe. Böenfelder über hunderte Quadratmeter und glatte Streifen dazwischen vorsehen. [V]
+- Alles Schwimmende (Boje, Boot, Treibholz) bewegt sich mit denselben Wellen, auch in der Editoransicht. [V]
+- Boote im Wasser brauchen eine Aussparung der Wasserfläche: Der Innenboden liegt unter der Wasserlinie. [V]
+- Schilf ungleich dicht: Kerne, Lücken mit Wasser, Rand locker. [V]
+
+## 6. Häuser und Spuren der Menschen
+
+- Prüffragen je Gebäude: Steckt es im Boden? Kommt man hin, hinauf und hinein? Geht die Tür ganz auf? Ist die Terrasse frei? Führt ein sichtbarer Weg zur Straße? [V]
+- Treppen mit fester Stufenzahl passen am Hang nicht. Baukasten mit 1 bis 10 Stufen, gegen das fertige Gelände gerechnet. [V]
+- Gelände unter Haus, Terrasse und Eingang mit eigener Höhenebene ebnen, bevor Pflanzen gesetzt werden. [V]
+- Wer am See wohnt, hält den Blick frei: Waldstreifen zwischen Haus und Wasser lichten. [V]
+- Benutztes sieht benutzt aus: Pfade, blank gelaufene Dielen, verwittertes Holz, gemähter Rasen am Haus. Frisch gesägte Dielen an einem alten Steg fallen sofort auf. [V]
+- Brennholz ist gespalten: runde Rindenseite, faserige Spaltfläche, ungleiche Stücke; keine Prismen. [V]
+
+## 7. Licht und Schatten
+
+- **Sonne:** Jede Drehung verwirft den Schattenspeicher. Zwei winzige Drehungen je Sekunde ließen alle Schatten im Sekundentakt springen (13 Sprungbilder in 9 s). Mit Schritten von 0,25 Grad: 0 in 204 Bildern. [M]
+- Nach einer Drehung zeichnet Unreal ein Bild ohne Speicher und schaltet nach einem ruhigen Bild zurück. Deshalb entweder ganz ruhig oder in jedem Bild bewegen. Letzteres ist noch zu messen. [Quelltext]
+- Bäume im Wind: `shadow_cache_invalidation_behavior = AUTO`, `animation_min_screen_size` 0,03 bis 0,04. `RIGID` nur für Unbewegtes. [E]
+- `r.Shadow.Virtual.UseReceiverMaskDirectional 0` und `r.Shadow.Virtual.Clipmap.ZRangeScale 100` verringerten einzelne Aussetzer. [M]
+- Mond bei Tag ohne Schatten: halbiert die Zahl der Schattenansichten. [E]
+
+## 8. Himmel, Wolken, Wetter
+
+- Wolkenort nie als `Wind * Zeit` rechnen, wenn der Wind sich ändert: Die ganze Decke springt. Zurückgelegten Weg aufsummieren. [E: Fehler zweimal gesehen, auch bei Fahnen]
+- `ViewSampleCountScale 8` kostete 30 von 57 ms je Bild in 4K. Zielwert für Wolken rund 3 ms. [M]
+- Dünne, ruhige Schönwetterwolken wirken besser als schlechte voluminöse. Neue Wolken erst außerhalb des Spiels als Bild abnehmen. [E]
+- Wetter auch im Editor vorführbar machen, sonst sieht man bei der Abnahme immer nur eine Lage. [V]
+
+## 9. Leistung und Stabilität
+
+- Editor in 4K mit voller Auflösung ist langsamer als das Spiel: Bildrate immer im Spiel beurteilen. [M]
+- `r.Nanite.MaxVisibleClusters` nicht über 4 Mio. und Flicken nur bei Überlaufmeldung erhöhen: sonst blitzen Bodenkacheln im grauen Karomuster. [M]
+- Instanzen zu großen Kacheln (rund 1000 m) mit wenigen Netzen bündeln: 7.600 statt 49.565 Bauteile. [Rechnung]
+- Erst mit `ProfileGPU` messen, dann an der teuersten Stelle drehen. [E]
+
+## 10. Prüfen und Messen
+
+- Flackern mit einer Bildserie belegen: Fenster je Bild auslesen, Helligkeit eines Flecks auftragen. Zwei feste Werte im Takt = Neuzeichnen; einzelne Bilder daneben = Aussetzer; ganze Kachel grau = Materialzuordnung. [E]
+- Feine Ferne in voller Auflösung auswerten. Ein grobes Raster meldete „ruhig“, obwohl das ferne Ufer sprang. [E]
+- Vor und nach jeder Messung die Kamera auslesen. Bewegte Kamera macht jede Zahl wertlos. [E]
+- Eine 0 von einer Konsolenabfrage kann auch heißen, dass es die Einstellung nicht gibt. [E]
+- Checkliste vor „fertig“: selbst im Bild angesehen (Blickwinkel der Meldung, nah, fern, von oben), weltweit gezählt, gespeichert, nach Neustart noch da, Bildrate geprüft.
+
+## 11. Vertiefungen
+
+Weltbau und Leistung: `unreal-weltbau-leistung-und-stabilitaet.md` · Bildruhe: `unreal-bildqualitaet.md` · Boden und Wald: `unreal-boden-streu-und-wald.md`, `naturwelt-waldboden-und-vegetation-schweden.md` · Wasser: `naturwelt-see-wasser-und-wellen.md`, `naturwelt-seegrund.md`, `naturwelt-schaum-und-gischt.md` · Wolken und Wetter: `unreal-wolken.md`, `naturwelt-wetter-licht-himmel.md`, `naturwelt-wettersystem.md` · Wind: `naturwelt-wind-und-bewegung.md` · Häuser: `gebaeude-westschweden-blender-unreal.md` · Ferne: `unreal-fernsicht-und-kameraeffekte.md`.
