@@ -29,17 +29,29 @@ class ErinnerungenFaehigkeit(private val context: Context) : Faehigkeit {
 
     override fun stoerung(): String? = null
 
+    /** Genau eine Erinnerung zum Ändern; bei mehreren Treffern nie raten. */
     private fun finde(a: JSONObject): Pair<Erinnerung?, String?> {
-        val alle = Erinnerungen.alle(context)
-        if (a.gesetzt("id")) return (alle.firstOrNull { it.id == a.optString("id") } to "Diese Erinnerung gibt es nicht.").let { (e, f) -> e to (if (e == null) f else null) }
-        val wort = a.optString("suche").trim().lowercase()
-        if (wort.isEmpty()) return null to "Es fehlt id oder suche."
-        val treffer = alle.filter { wort in it.zeile.lowercase() || wort in it.kurz.lowercase() || wort in it.text.lowercase() }
-        return when {
-            treffer.size == 1 -> treffer[0] to null
-            treffer.isEmpty() -> null to "Keine Erinnerung passt zu „$wort“."
-            else -> null to "Mehrere passen, bitte genauer: " + treffer.take(8).joinToString("; ") { it.zeile }
+        if (a.gesetzt("id")) return mitId(a).let { e -> e to (if (e == null) GIBT_ES_NICHT else null) }
+        val suche = a.optString("suche")
+        if (suche.isBlank()) return null to "Es fehlt id oder suche."
+        val treffer = ErinnerungSuche.treffer(Erinnerungen.alle(context), suche, System.currentTimeMillis())
+        return when (treffer.size) {
+            1 -> treffer[0] to null
+            0 -> null to ErinnerungSuche.keine(suche)
+            else -> null to ErinnerungSuche.rueckfrage(suche, treffer)
         }
+    }
+
+    private fun mitId(a: JSONObject): Erinnerung? = Erinnerungen.alle(context).firstOrNull { it.id == a.optString("id") }
+
+    /** Lesen mit Suchwort: Kein oder mehrere Treffer sind eine Auskunft, kein Fehler. */
+    private fun suchen(suche: String): Ergebnis {
+        val treffer = ErinnerungSuche.treffer(Erinnerungen.alle(context), suche, System.currentTimeMillis())
+        return Ergebnis(when (treffer.size) {
+            1 -> voll(treffer[0])
+            0 -> ErinnerungSuche.keine(suche)
+            else -> ErinnerungSuche.auswahl(suche, treffer)
+        })
     }
 
     private fun datumAus(t: String): LocalDate? {
@@ -55,7 +67,7 @@ class ErinnerungenFaehigkeit(private val context: Context) : Faehigkeit {
 
     private fun vorabAus(t: String) = t.split(',', ';').mapNotNull { it.trim().toIntOrNull()?.takeIf { m -> m >= 0 } }.distinct()
 
-    private fun kopf(e: Erinnerung) = "${e.datumAnzeige()}: ${e.zeile} [id ${e.id}]" + (if (e.wecker) " (Wecker)" else "") + (if (e.ort != null && e.ortAusgeloest > 0) " (zuletzt ausgelöst ${Erinnerungen.zeitText(e.ortAusgeloest)})" else "") + (if (e.erledigt != 0L) " (erledigt)" else "")
+    private fun kopf(e: Erinnerung) = ErinnerungSuche.kopf(e)
 
     private fun stand(f: Faellig, jetzt: Long): String {
         val q = Erinnerungen.quittung(context, f.quittung)
@@ -157,7 +169,7 @@ class ErinnerungenFaehigkeit(private val context: Context) : Faehigkeit {
         Werkzeug(
             name = "erinnerungen_lesen",
             titel = "Erinnerungen lesen",
-            beschreibung = "Jarvis: liest den Reiter „Erinnerung“. Ohne id und suche die Liste (nächste zuerst). Mit id oder suche eine vollständig, mit Kurzfassung und jedem Zeitpunkt samt Bestätigungsstand. [id …] nicht vorlesen.",
+            beschreibung = "Jarvis: liest den Reiter „Erinnerung“. Ohne id und suche die Liste (nächste zuerst). Mit id oder suche eine vollständig, mit Kurzfassung und jedem Zeitpunkt samt Bestätigungsstand; passen zur suche mehrere, alle Treffer mit Datum und id. [id …] nicht vorlesen.",
             schema = schema(
                 "id" to text("Kennung."),
                 "suche" to text("Wortteil."),
@@ -167,10 +179,8 @@ class ErinnerungenFaehigkeit(private val context: Context) : Faehigkeit {
             nurLesen = true,
         ) { a ->
             if (Erinnerungen.defekt(context)) return@Werkzeug Ergebnis("Die Erinnerungsdatei ist beschädigt und wurde gesichert; Details unter Aktivität.", fehler = true)
-            if (a.gesetzt("id") || a.gesetzt("suche")) {
-                val (e, f) = finde(a)
-                return@Werkzeug if (e != null) Ergebnis(voll(e)) else Ergebnis(f.orEmpty(), fehler = true)
-            }
+            if (a.gesetzt("id")) return@Werkzeug mitId(a)?.let { Ergebnis(voll(it)) } ?: Ergebnis(GIBT_ES_NICHT, fehler = true)
+            if (a.gesetzt("suche")) return@Werkzeug suchen(a.optString("suche"))
             val art = a.optString("art", "alle")
             val jetzt = System.currentTimeMillis()
             val mit = a.optBoolean("mit_erledigten")
@@ -297,5 +307,9 @@ class ErinnerungenFaehigkeit(private val context: Context) : Faehigkeit {
             "erwaehnt" -> if (Erinnerungen.aendere(context, e.id) { it.copy(zuletztErwaehnt = System.currentTimeMillis()) } != null) Ergebnis("Vermerkt.") else Ergebnis("Nicht gespeichert.", fehler = true)
             else -> Ergebnis("Unbekannte aktion „$aktion“.", fehler = true)
         }
+    }
+
+    private companion object {
+        const val GIBT_ES_NICHT = "Diese Erinnerung gibt es nicht."
     }
 }
