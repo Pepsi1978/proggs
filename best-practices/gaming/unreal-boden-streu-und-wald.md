@@ -578,6 +578,17 @@ n
 
 Quellen dazu: https://forums.polycount.com/discussion/239439/ue5-landscape-grass-has-large-view-dependent-bald-patches, https://forums.unrealengine.com/t/deadlock-between-gamethread-and-flandscapegrassweightexporter-renderthread/2720996, https://forums.unrealengine.com/t/pcg-runtime-gpu-hsls-grassmaps-grass-not-appearing-in-packaged-build/2658386, https://forums.unrealengine.com/t/regression-in-generatelandscapetextures-node-in-5-8-pcg-only-working-in-editor/2837052, https://forums.unrealengine.com/t/5-8-2-hotfix-released/2746335
 
+## Gelegte Dinge wirklich aufliegen lassen (erprobt 25.12.2026)
+
+Fertiges Programm: `code/steinring_physik.py` (Steinring einer Feuerstelle, übertragbar auf Mauern, Haufen, Holzstapel).
+
+- **Einfach fallen lassen reicht nicht:** Obere Steine rutschen fast immer ab (0 bis 2 von 9 blieben liegen).
+- **Untere Lage geometrisch anlegen:** Ruhelage je Stein aus einem kurzen Falltest auf ebenem Boden, an die Bodenneigung angepasst, 0,8 bis 1,8 cm eingesunken. Winkel per Halbierung, bis sich die echten Netze gerade berühren; Größe des Schlusssteins ebenso.
+- **Obere Lage einzeln mit Starrkörperphysik:** bis zu acht Versuche je Stein, behalten nur bei Restbewegung unter 3 mm, Abstand zum Boden und mindestens zwei Berührungen. Aktive Körper als konvexe Hülle (rund 100 Stützpunkte, 1 % kleiner), liegende als echtes Netz.
+- **Mehrere Würfe, dann bewerten:** Lücke in Grad, schwebende Steine, Nachbarn, getragene obere Steine, Höhe. Zwölf Würfe in unter zwei Minuten.
+- **Boden mit Verschiebung:** Höhen samt 3D-Relief auf einem 4-cm-Raster ausgeben, nicht nur die Landschaftskollision.
+- **Abziehbilder:** Landschaftsmaterial mit Decal-Antwort „None“ nimmt sie nicht an; für Asche ein flaches Netz, das dem Boden folgt und am Rand darin verschwindet.
+
 ## 6. Widersprüche und offene Punkte
 
 - **WPO-Abschaltweite:** Trägt das Streumaterial das Relief per WPO nach, darf die Weite nicht greifen, bevor das Teil ausgeblendet ist (sonst sackt es ab). Der Windbericht empfiehlt aus Kostengründen 25 bis 50 m. Lösung: WPO-Weite gleich oder größer als End Cull.
