@@ -100,6 +100,27 @@ Aus eigener Arbeit in 5.9.0 und drei Quellcode-Recherchen. „ungemessen“ hei�
 - **Braunes, klares Seewasser:** eigene Fläche mit Single Layer Water, Koeffizienten in 1/cm (3 m Sichttiefe: Absorption 0,0060/0,0090/0,034, Streuung um 0,0003), Fläche aus Lumen-Strahlen nehmen, `r.Water.SingleLayer.Reflection.Denoising 1`.
 - **Referenzvideo systematisch auswerten:** mehrere Agenten je Bildbereich, Ergebnis als Lageplan mit Himmelsrichtungen, Stückzahlen und gemessenen Farben. Das trifft deutlich besser als freies Verteilen.
 
+## 9. Rechner ausreizen und richtige Reihenfolge beim Weltbau (25.12.2026 13:45)
+
+Gemessen auf RTX 5090, i9-13900K, 128 GB RAM, UE 5.9.0; [ABL] = Ableitung, Budgets ungemessen.
+
+**Tempo und Speicher**
+- MCP-Python-Skripte mit `await asyncio.sleep(0)` direkt nach den Importen beginnen: Synchrone Skripte laufen sonst als eine Undo-Transaktion, der Editor wächst von 7 auf über 90 GB. Quelle: `python_scripting.py:814-824`.
+- Datenträger prüfen (`Get-PhysicalDisk`), DDC und Zen auf NVMe legen, nie auf SATA-QLC. Umgebungsvariablen `UE-ZenDataPath`, `UE-LocalDataCachePath`, auch als Benutzervariablen.
+- Autosave aus (`bAutoSaveEnable=False`, `[/Script/UnrealEd.EditorLoadingSavingSettings]`), Skripte speichern gezielt: sparte rund 10 Minuten an einem Vormittag.
+- Shader-Worker: `PercentageUnusedShaderCompilingThreads=12.5` unter `[DevOptions.Shaders]` (Vorgabe 50 lässt die Hälfte der Threads ungenutzt).
+- `landscape.Nanite.MaxSimultaneousMultithreadBuilds` auf 2 bis 3; vor dem Bau Editor frisch starten; reservierten Speicher überwachen. Formen mit `nanite_lod_index=1` [ABL].
+- Alles Rechenbare aus dem Editor heraus: Relief, Masken und Baumplanung in numpy/numba. Ein Relief mit 67 Mio. Punkten dauerte mit numba 6 s statt 170 s mit numpy. Offline-Rechnung und Editor-Bau gleichzeitig laufen lassen.
+- Massen als Instanzen mit gemeinsamem Transform Provider setzen: 166.000 Bäume in 7 s statt über einer Minute.
+- Material nach dem Bau mit `MaterialEditingLibrary.get_statistics` prüfen (0 Anweisungen = nicht übersetzt), sonst bleibt das graue Ersatzmuster unbemerkt.
+- Dichteregler über vorbereitete Stufen (`_s0` bis `_s5`) mit Sichtbarkeit statt Neubau: wirkt in Sekundenbruchteilen und lässt sich exakt zurücknehmen.
+
+**Reihenfolge:** Messen und Sichern → Grobform → Referenzabgleich bei neutralem Licht → Musterstück bis zur Abnahme → Skalieren → Licht und Wetter → Leistung laufend → Inhalt. Teure Fehler: Massenbepflanzung vor abgenommenem Musterstück, Licht vor Materialabgleich, Straßen erst nach dem Wald.
+
+**Startwerte [ABL]:** 95 % der Bilder unter 16,7 ms; GPU je Bild für 60/100 fps: Nanite 4,5/2,8, Schatten 3,0/1,7, Lumen 3,5/2,0, Wasser 1,0/0,6 ms. Raytracing-Szene klein halten, Gras ausschließen. Foto gegen Render je Fläche ΔE2000 höchstens 5 bis 8. 8K bringt gegenüber 4K (Kachel 2 bis 2,5 m) erst unter etwa 1,5 m Abstand sichtbar mehr: `3840 / (2 d tan(FOV/2))` Pixel je Meter.
+
+Quellen: https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine, https://dev.epicgames.com/documentation/unreal-engine/nanite-foliage, https://www.guerrilla-games.com/media/News/Files/GDC2017_VanMuijden_GPUBasedProceduralPlacementInHorizonZeroDawn.pdf, https://jcgt.org/published/0011/03/05/paper.pdf, Engine-Quellcode 5.9.0.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

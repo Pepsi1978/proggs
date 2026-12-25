@@ -119,6 +119,15 @@ Forenberichte von Nutzern, nicht selbst geprüft, nur aus Suchauszügen:
 - **`GrassDensity` zählt je 100 m²**, nicht je 10 m² wie im Kommentar (`LandscapeGrass.cpp:2085`).
 - **Landscape Grass und Kollision kennen Nanite-Displacement nicht:** Teile schweben oder versinken. Fix: Hub klein halten, dieselbe Höhe beim Aufsetzen mitrechnen oder per WPO nachführen.
 
+- **Editor-Speicher wächst mit jedem Python-Lauf (bestätigte Ursache im Quellcode):** Das Werkzeug `execute_python` kapselt synchrone Skripte in eine Undo-Transaktion (`python_scripting.py:823`). Fix: erste Anweisung `await asyncio.sleep(0)`; Nebenwirkung: kein Strg+Z für dieses Skript, eigenes Rückgängig vorsehen.
+- **Custom-HLSL: „missing input N (XY)“, obwohl alles verbunden ist:** Zwei Eingänge heißen gleich (hier Schicht S + Normalkarte = „SN“ und die Karte „SN“). Folge: graues Schachbrett statt Material, Python meldet nichts. Fix: Namen auf Eindeutigkeit prüfen, `get_statistics` auswerten.
+- **Unscharfer, streifiger Boden bei Nanite-Displacement:** Ableitungen aus `Parameters.WorldPosition_DDX/DDY` enthalten die verschobenen Mikroflächen. Fix: Pixelgröße analytisch aus Kameraabstand und Blickwinkel für `SampleGrad` rechnen.
+- **Texturen in eigenem HLSL bleiben unscharf:** Das Streaming kennt die Kachelgröße nicht. Fix: `never_stream` für Bodentexturen (Speicher einplanen) .
+- **Seen an der Landesgrenze:** Amtliche Uferpolygone enden an der Grenze mitten im See, der Rest wurde Land (227 ha). Fix: OSM-Fläche mit Höhengleichheit ergänzen, Ergebnis als Karte ansehen.
+- **ZenLocal „Operation too slow“** während großer Bauten: Cache auf SATA-QLC-SSD. Fix: NVMe.
+- **Nur 16 Shader-Worker auf 32 Threads:** Vorgabe `PercentageUnusedShaderCompilingThreads=50` (`BaseEngine.ini:2194`).
+- **Unbestätigt, beobachten:** Game Thread 180 bis 550 ms mit sehr vielen Megaplants-Bauteilen (5.7.2, 5.8.1), https://forums.unrealengine.com/t/severe-game-thread-slowdown-with-megaplants-nanite-foliage-at-scale-ue-5-7-2/2698484.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

@@ -6,6 +6,8 @@
 - Hügel in eigenen Edit Layer, Stärke über Layer-Alpha. Heightmap UInt16, Z-Scale = Spanne (m) × 100 / 512.
 - Rücknahme über Parameterdatei mit Verlauf, nicht allein über Editor-Undo. Level Snapshots erfassen kein Landscape.
 - Fab nur über Unreal MCP oder Agent API, NoAI-Kennzeichen prüfen, Rohdateien nie in ein öffentliches Repo.
+- Python über MCP: erste Anweisung `await asyncio.sleep(0)` (sonst Undo-Speicher über 90 GB); Autosave aus; DDC/Zen auf NVMe; Shader-Worker auf 28 (Volltext Abschnitt 9).
+- Erst Musterstück abnehmen, dann skalieren; schwere Rechnung mit numba außerhalb des Editors.
 Volltext: `unreal-engine.md`
 - Naturboden: eine durchgehende Fläche mit Nanite-Displacement statt aneinandergelegter Scans; Relief beim Aufsetzen mitrechnen (Volltext Abschnitt 8).
 - Megaplants in Massen: gemeinsames `DynamicWindData`, große Zellen. Weltweite Streu: Landscape Grass Types.

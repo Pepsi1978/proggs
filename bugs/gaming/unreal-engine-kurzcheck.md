@@ -14,4 +14,6 @@
 - Nanite am großen Landscape stürzt mit vollem Speicher ab → `landscape.Nanite.MaxSimultaneousMultithreadBuilds` begrenzen, reservierten Speicher überwachen.
 - Skinning-Puffer voll bei Massenbäumen → gemeinsamer Transform Provider (`DynamicWindData`).
 - `GrassDensity` ist je 100 m²; Grass und Kollision kennen Nanite-Displacement nicht.
+- Graues Schachbrett statt Material → Übersetzungsfehler, oft doppelte Eingangsnamen; mit `get_statistics` prüfen.
+- Boden streifig bei Displacement → Ableitungen analytisch rechnen, Bodentexturen `never_stream`.
 Volltext: `unreal-engine.md`
