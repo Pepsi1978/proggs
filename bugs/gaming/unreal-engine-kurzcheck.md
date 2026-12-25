@@ -6,4 +6,9 @@
 - PVE/Megaplants: Absturz im gepackten Build (5.8.x), Stand in 5.9 offen → früh paketieren und testen.
 - Heightmap treppig → PNG war 8 Bit (`-ot UInt16`). Seen sind im Geländemodell flach, Grund selbst erzeugen.
 - Epic-Plugin 3.1.1: SessionStart-Hook läuft unter Windows außerhalb von UE-Projekten ins Timeout.
+- Rechteckige Bodenflächen im Material → frac-Hash im Rauschen, ganzzahligen Hash nehmen (selbst erlebt).
+- Objekte schweben → Bodenstrahl trifft eigene Felsen; ignorieren und über die Grundfläche messen.
+- Zeitlimit beim MCP-Aufruf bricht den Lauf im Editor nicht ab → nie blind wiederholen, sonst doppelte Instanzen.
+- Fab-Importe erst nach `save_dirty_packages` auf der Platte.
+- Megaplants in Massen → `InstancedSkinnedMeshComponent.add_instances`, nicht Foliage.
 Volltext: `unreal-engine.md`

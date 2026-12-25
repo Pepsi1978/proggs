@@ -1,6 +1,6 @@
 # Unreal Engine 5.8/5.9: Bugs und Fallen
 
-**Stand:** 25.12.2026 10:22 · **Anker:** Unreal Engine 5.9.0 (10.12.2026), 5.8.4 (20.10.2026), RealityScan 2.2 · Webrecherche, im Editor noch nicht selbst geprüft. [ABL] = eigene Ableitung.
+**Stand:** 25.12.2026 12:34 · **Anker:** Unreal Engine 5.9.0 (10.12.2026), 5.8.4 (20.10.2026), RealityScan 2.2 · Webrecherche, Abschnitt 8 im Editor selbst erlebt, übrige Abschnitte nicht. [ABL] = eigene Ableitung.
 
 Gegenstück: `best-practices/gaming/unreal-engine.md`
 
@@ -97,6 +97,19 @@ Forenberichte von Nutzern, nicht selbst geprüft, nur aus Suchauszügen:
 5. **Symptom:** Porcupine-Aktivierungswort startet nicht mehr. **Ursache:** Free-Tier-AccessKeys deaktiviert. **Versionen:** ab 30.06.2026. **Fix:** bezahlter Schlüssel oder andere Engine. **URL:** https://community.home-assistant.io/t/fyi-picovoice-confirmed-free-tier-accesskeys-will-stop-working-after-june-30-2026/1012744
 6. **Symptom:** Globale Halte-Taste reagiert plötzlich nicht mehr, ohne Fehler. **Ursache:** Low-Level-Hook überschreitet `LowLevelHooksTimeout` und wird still entfernt. **Versionen:** Windows 7 und neuer. **Fix:** eigener Thread, sofort zurückkehren, oder Raw Input. **URL:** https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc
 7. **Symptom:** `claude --bare -p` meldet sich nicht mit dem Abo an / `-p` rechnet unerwartet über API ab. **Ursache:** `--bare` ignoriert Abo-Login; gesetzter `ANTHROPIC_API_KEY` hat in `-p` Vorrang. **Versionen:** aktuelle Doku. **Fix:** ohne `--bare`, Variable entfernen. **URL:** https://code.claude.com/docs/en/headless , https://code.claude.com/docs/en/authentication
+
+## 8. Selbst im Editor erlebt (5.9.0, Projekt Schwedischer See, 25.12.2026)
+
+- **Rechteckige Flächen im Landscape-Material.** Symptom: Böden wechseln an geraden Kanten im 1- bis 2-m-Raster. Ursache: Value Noise im Custom-Knoten mit `frac(p*123.34)…`-Hash; der Compiler rundet `h(i+1)` und `h(i')` verschieden, an Zellgrenzen springt der Wert. Wirkt wie eine Texturnaht, ist aber keine. Fix: ganzzahliger Hash (pcg2d auf `int2(round(i))`).
+- **Texturen mit echter Naht oder sichtbarer Kachelung.** Einzelne Megascans-„Surfaces“ sind nicht nahtlos. Vorher messen: Randdifferenz geteilt durch mittlere Nachbardifferenz, um 1,0 ist gut, ab 1,4 sichtbar. Gegen Wiederholung: Hex-Mischung mit drei versetzten Proben und `SampleGrad`; `ddx/ddy` nur unter `#if PIXELSHADER`.
+- **Schwebende Objekte.** Ursache: Bodenstrahl traf bereits gesetzte Felsen. Fix: alle eigenen Mesh-Akteure in `actors_to_ignore`, Auflage als Minimum über die ganze Grundfläche, danach automatische Prüfung.
+- **Doppelt gesetzte Instanzen.** Ein Python-Lauf, dessen HTTP-Antwort ins Zeitlimit läuft, läuft im Editor trotzdem zu Ende. Wiederholen verdoppelt. Fix: Schritte mehrfach ausführbar machen (eigenen Ordner oder Namen vorher räumen), danach zählen.
+- **Fab-Importe liegen nur im Arbeitsspeicher**, bis `save_dirty_packages` lief. Nach jedem Ladeblock speichern.
+- **„Not run: … slow task“ minutenlang bei fast unbelasteter CPU:** Editor speichert automatisch und erzeugt Vorschaubilder. Warten, kein Hänger; vorher auf ein offenes Dialogfenster prüfen.
+- **World Partition nach Neustart leer:** Regionen sind ungeladen, erst alle Akteure laden, sonst findet auch die Suche nichts.
+- **Rote Meldung „Cached lighting … clipped“** bei fester Belichtung über EV 12: `r.EyeAdaptation.CachedLightingPreExposure` anheben (Projekteinstellung).
+- **Massenbäume:** Megaplants sind SkeletalMeshes, klassisches Foliage nimmt sie nicht. `InstancedSkinnedMeshComponent.add_instances` je Zelle und Baumart setzt rund 50.000 Bäume in 20 bis 40 s.
+- **Uneinheitliche Höhen am Grenzsee:** Das schwedische Modell hatte den Spiegel bei 141,19 m, mein Wasser lag 0,31 m zu hoch, ein Drittel einer kleinen Insel fehlte. Seespiegel immer aus dem Raster selbst messen (häufigster Wert).
 
 ## Quellenschlüssel zu Abschnitt 2
 
