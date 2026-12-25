@@ -454,6 +454,15 @@ Kaustik: weich ab etwa 1,5 m Tiefe, nur bei Sonne. Ein Baustein für oben und un
 - `SceneDepthWithoutWater` und die Koeffizientenkorrektur sind im Editor nicht nachgemessen. Leistung mit `stat gpu` prüfen; Hit Lighting gegen Surface Cache vergleichen.
 - Schaum und Gischt im Einzelnen (Zeitablauf, Textur, HLSL): `naturwelt-schaum-und-gischt.md`.
 
+## Wellen wirken gleichförmig: was hilft (selbst gebaut, Unreal 5.9.0, 25.12.2026 20:17)
+
+Eine Summe weniger Sinuswellen mit enger Richtungsstreuung (hier 12 Wellen, höchstens ±26°) sieht nach kurzer Zeit wie ein wanderndes Muster aus. Vier Änderungen, alle auch in der Schwimm- und Bootsrechnung nötig, damit das Boot auf der sichtbaren Welle liegt [A]:
+1. Mehr Wellen (18), Längen ungleichmäßig gestuft, Streuung mit der Kürze wachsend: lange ±22°, kurze bis ±70°.
+2. Phase je Welle mit langsamem Rauschen verbiegen (Zelle = 6 Wellenlängen, Ausschlag ±1,5 rad): Kämme krümmen sich und enden, statt schnurgerade über den See zu laufen.
+3. Höhe je Welle in Gruppen (Rauschzelle 2,4 Wellenlängen, zieht mit halber Phasengeschwindigkeit).
+4. Kurze Wellen (unter 5,5 m) zusätzlich in großen Flecken von rund 58 m mal kräftig, mal fast glatt: das Bild von Böen und glatten Bahnen.
+Prüfung: dieselben 4000 Zufallspunkte in Material- und C++-Fassung rechnen, Abweichung hier höchstens 0,13 cm.
+
 ## Quellen
 
 - Coastal Engineering Manual II-2: https://coastalengineeringmanual.tpub.com/Part-II-Chap2/Part-II-Chap20049.htm

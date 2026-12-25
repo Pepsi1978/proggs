@@ -216,6 +216,23 @@ Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine
 - `load_map` bricht mit „World Memory Leaks“ ab, wenn Python noch Weltobjekte hält (`EditorServer.cpp:1951, 2579`).
 - Speichern während des Landscape-Nanite-Baus löst eine Prüfung aus (siehe Abschnitt 9).
 
+## 11. Gelöschte Akteure kehren zurück, Gras verschwindet, Schließen wird abgelehnt (selbst erlebt, 5.9.0, 25.12.2026 20:17)
+
+**Gelöschte Akteure sind nach dem Neustart wieder da (World Partition, One File Per Actor).**
+Symptom: Nach mehreren Bauläufen per Python stehen Dinge doppelt oder dreifach an derselben Stelle (Topf mit drei Griffen, zwei Reisetaschen), aber erst nach dem nächsten Start. Ursache: `EditorActorSubsystem.destroy_actor` entfernt den Akteur nur aus dem Speicher; `save_dirty_packages` löscht seine Datei unter `Content/__ExternalActors__/…` nicht. Fix: Vor dem Entfernen `actor.get_package().get_name()` merken und die `.uasset` mitlöschen. Solange die Karte offen ist, kann Unreal die Datei festhalten (`PermissionError: [WinError 32]`): dann in eine Liste schreiben und nach dem Schließen des Editors löschen. Nur Dateien unterhalb von `__ExternalActors__` anfassen. Aufräumen im Bestand: Akteure nach Bezeichnung, Netz und Ort gruppieren, alles bis auf die neueste Fassung entfernen (hier 263 alte Fassungen).
+
+**Landscape-Gras verschwindet vollständig, sobald man die Dichte erhöht.**
+Symptom: Nach einer kleinen Erhöhung wächst gar kein Gras mehr, keine Fehlermeldung. Ursache: Obergrenze `foliage.MaxTrianglesToRender` (Vorgabe 100.000.000), gerechnet mit den vollen Dreiecken der Nanite-Netze. Fix: `foliage.MaxTrianglesToRender=2000000000` unter `[SystemSettings]`; bei Nanite zählt die wirkliche Bildlast, nicht diese Zahl.
+
+**Editor lässt sich per Befehl nicht schließen.**
+Symptom: `quit_editor()` bzw. WM_CLOSE wird angenommen, der Editor bleibt offen und eine wartende Kette hängt. Ursache: Während Shader übersetzt oder Netze gebaut werden, lehnt der Editor das Schließen ab. Fix: Befehl alle paar Sekunden wiederholen, bis der Prozess weg ist; nie den Prozess abschießen, solange gespeichert wird.
+
+**Python-Module bleiben im Editor im Speicher.**
+Symptom: Ein geändertes Hilfsmodul wirkt nicht, das Bauskript rechnet mit alten Werten. Fix: `importlib.reload(modul)` am Skriptanfang.
+
+**Bauskripte in voller Welt sind 20-mal langsamer.**
+Symptom: `update_material_instance` oder ein Boden-Material-Tausch dauert Minuten. Ursache: Alle Komponenten der geladenen Karte werden neu angemeldet. Fix: Importe und Materialinstanzen in einer leeren Karte ausführen, danach die Welt laden.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

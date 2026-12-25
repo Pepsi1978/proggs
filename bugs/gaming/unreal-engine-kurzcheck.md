@@ -1,4 +1,4 @@
-# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 25.12.2026 14:38)
+# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 25.12.2026 20:17)
 - Nur Core Components installiert → Launcher zu alt (< 0.132.0), Komponenten nachwählen.
 - MCP ohne Werkzeuge → All Toolsets aktivieren, neu starten. HTTP 502 → Editor abgestürzt. Nach Editorneustart neu verbinden, Port kann kurz belegt sein.
 - `save_assets` meldet Erfolg, speichert aber nichts → PIE läuft oder Paket nicht dirty; stoppen, speichern, zurücklesen.
@@ -21,3 +21,4 @@ Volltext: `unreal-engine.md`
 - `ScopedSlowTask` nur als `with`, sonst nimmt der Editor keine Befehle mehr an. Speichern nie während des Nanite-Baus.
 - Single Layer Water schwarz → Opacity 0; keine Brechung → `RM_PIXEL_NORMAL_OFFSET`; Sonne nie auf 0 lx.
 - Stämme biegen sich nicht → `DynamicWind.Trunk.StiffnessCompensation=0`; Editor läuft mit 3 Bildern/s → Hintergrunddrosselung aus; HLSL vor dem Einbau mit dxc prüfen (Volltext Abschnitt 10).
+- Gelöschte Akteure sind nach dem Neustart wieder da → Datei unter `__ExternalActors__` mitlöschen; Gras ganz weg nach höherer Dichte → `foliage.MaxTrianglesToRender` anheben; Schließen abgelehnt → Befehl wiederholen (Volltext Abschnitt 11).

@@ -13,3 +13,4 @@
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-seegrund.md`, `naturwelt-unterwasser-schwimmen-boot-fische.md`, `naturwelt-wind-und-bewegung.md`, `naturwelt-wetter-licht-himmel.md` (Regenringe).
 Volltext: `naturwelt-see-wasser-und-wellen.md`
+- Wellen gleichförmig → mehr Wellen, Streuung mit der Kürze wachsend, Kämme durch Phasenrauschen krümmen, raue und glatte Flecken; Bootsrechnung identisch halten.
