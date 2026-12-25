@@ -7,3 +7,5 @@
 - Rücknahme über Parameterdatei mit Verlauf, nicht allein über Editor-Undo. Level Snapshots erfassen kein Landscape.
 - Fab nur über Unreal MCP oder Agent API, NoAI-Kennzeichen prüfen, Rohdateien nie in ein öffentliches Repo.
 Volltext: `unreal-engine.md`
+- Naturboden: eine durchgehende Fläche mit Nanite-Displacement statt aneinandergelegter Scans; Relief beim Aufsetzen mitrechnen (Volltext Abschnitt 8).
+- Megaplants in Massen: gemeinsames `DynamicWindData`, große Zellen. Weltweite Streu: Landscape Grass Types.

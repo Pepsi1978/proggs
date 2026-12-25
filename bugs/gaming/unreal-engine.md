@@ -101,7 +101,7 @@ Forenberichte von Nutzern, nicht selbst geprüft, nur aus Suchauszügen:
 ## 8. Selbst im Editor erlebt (5.9.0, Projekt Schwedischer See, 25.12.2026)
 
 - **Rechteckige Flächen im Landscape-Material.** Symptom: Böden wechseln an geraden Kanten im 1- bis 2-m-Raster. Ursache: Value Noise im Custom-Knoten mit `frac(p*123.34)…`-Hash; der Compiler rundet `h(i+1)` und `h(i')` verschieden, an Zellgrenzen springt der Wert. Wirkt wie eine Texturnaht, ist aber keine. Fix: ganzzahliger Hash (pcg2d auf `int2(round(i))`).
-- **Texturen mit echter Naht oder sichtbarer Kachelung.** Einzelne Megascans-„Surfaces“ sind nicht nahtlos. Vorher messen: Randdifferenz geteilt durch mittlere Nachbardifferenz, um 1,0 ist gut, ab 1,4 sichtbar. Gegen Wiederholung: Hex-Mischung mit drei versetzten Proben und `SampleGrad`; `ddx/ddy` nur unter `#if PIXELSHADER`.
+- **Texturen mit echter Naht oder sichtbarer Kachelung.** Einzelne Megascans-„Surfaces“ sind nicht nahtlos. Vorher messen: Randdifferenz geteilt durch mittlere Nachbardifferenz, um 1,0 ist gut, ab 1,4 sichtbar. Gegen Wiederholung: Hex-Mischung mit drei versetzten Proben und `SampleGrad`; `ddx/ddy` unter `#if PIXELSHADER || COMPUTE_SHADED`: Im Nanite-Base-Pass ist `PIXELSHADER` 0, sonst greift der Ersatzgradient und der Boden wird matschig.
 - **Schwebende Objekte.** Ursache: Bodenstrahl traf bereits gesetzte Felsen. Fix: alle eigenen Mesh-Akteure in `actors_to_ignore`, Auflage als Minimum über die ganze Grundfläche, danach automatische Prüfung.
 - **Doppelt gesetzte Instanzen.** Ein Python-Lauf, dessen HTTP-Antwort ins Zeitlimit läuft, läuft im Editor trotzdem zu Ende. Wiederholen verdoppelt. Fix: Schritte mehrfach ausführbar machen (eigenen Ordner oder Namen vorher räumen), danach zählen.
 - **Fab-Importe liegen nur im Arbeitsspeicher**, bis `save_dirty_packages` lief. Nach jedem Ladeblock speichern.
@@ -110,6 +110,14 @@ Forenberichte von Nutzern, nicht selbst geprüft, nur aus Suchauszügen:
 - **Rote Meldung „Cached lighting … clipped“** bei fester Belichtung über EV 12: `r.EyeAdaptation.CachedLightingPreExposure` anheben (Projekteinstellung).
 - **Massenbäume:** Megaplants sind SkeletalMeshes, klassisches Foliage nimmt sie nicht. `InstancedSkinnedMeshComponent.add_instances` je Zelle und Baumart setzt rund 50.000 Bäume in 20 bis 40 s.
 - **Uneinheitliche Höhen am Grenzsee:** Das schwedische Modell hatte den Spiegel bei 141,19 m, mein Wasser lag 0,31 m zu hoch, ein Drittel einer kleinen Insel fehlte. Seespiegel immer aus dem Raster selbst messen (häufigster Wert).
+
+- **Absturz beim Einschalten von Nanite am großen Landscape (9 × 13 km, 2-m-Raster).** Log: „Ran out of memory … Auslagerungsdatei ist zu klein“, andere Programme melden 0xc000012d, sogar `dwm.exe` startet neu. Ursache: Alle Streaming-Proxys bauen gleichzeitig, je Stück (1 Mio. Dreiecke) zeitweise rund 30 GB. Fix: `landscape.Nanite.MaxSimultaneousMultithreadBuilds` begrenzen (Vorgabe -1 = unbegrenzt), hier 3; reservierten Speicher überwachen (Commit), nicht nur belegten RAM. Fertige Stücke bleiben im DDC.
+- **Editor belegt nach vielen Python-Läufen über 90 GB**, frisch gestartet 7 GB (vermutlich Undo-Verlauf mit großen Instanzlisten). Fix: speichern und neu starten, bevor speicherhungrige Bauten laufen.
+- **Material löschen und neu anlegen dauert in großer Welt über eine Minute** (Verweissuche). Fix: `delete_all_material_expressions` und wiederverwenden.
+- **„Object-space skinning buffer reached max capacity“** bei vielen InstancedSkinnedMeshComponents: 22-Bit-Grenze, keine Konsolenvariable. Fix: allen Komponenten dasselbe `DynamicWindData` als Transform Provider geben und größere Zellen. Quelle: `SkinningDefinitions.h:97`, `SkinningSceneExtension.cpp:1582`.
+- **Schwarzer Streifen an der Uferlinie bei Single Layer Water:** Engine blendet die Reflexion unter 50 cm Tiefe aus (`SingleLayerWaterComposite.usf:251`), ein auch unter Wasser wirkender Nässefaktor macht den Grund schwarz. Fix: Nässe nur über der Wasserlinie.
+- **`GrassDensity` zählt je 100 m²**, nicht je 10 m² wie im Kommentar (`LandscapeGrass.cpp:2085`).
+- **Landscape Grass und Kollision kennen Nanite-Displacement nicht:** Teile schweben oder versinken. Fix: Hub klein halten, dieselbe Höhe beim Aufsetzen mitrechnen oder per WPO nachführen.
 
 ## Quellenschlüssel zu Abschnitt 2
 

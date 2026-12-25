@@ -86,6 +86,20 @@ Gegenstück: `bugs/gaming/unreal-engine.md`
 6. Kurze Befehle deterministisch lokal ausführen, nur Komplexes an das Modell. **[Vorschlag]**
 7. Globale Taste mit `RegisterHotKey` + `MOD_NOREPEAT`; Hook nur bei echtem Halten, auf eigenem Thread. https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc
 
+## 8. Fotorealistischer Naturboden, Wald und Seewasser (Projekt Schwedischer See, 25.12.2026 13:13)
+
+Aus eigener Arbeit in 5.9.0 und drei Quellcode-Recherchen. „ungemessen“ heißt: Kosten auf der RTX 5090 noch nicht geprüft.
+
+- **Boden als eine durchgehende Fläche statt aneinandergelegter Scans:** Nanite-Landscape mit Displacement (`used_with_nanite`, `enable_tessellation`, `displacement_scaling`, Eingang `MP_DISPLACEMENT`). Die Magnitude wird mit der Landscape-Z-Skalierung multipliziert (hier 64), also teilen. Kollision und Raytracing bleiben auf der Grundfläche, deshalb Hub klein und überwiegend nach oben.
+- **Alles exakt aufsetzen:** Reliefformel zusätzlich in numpy nachrechnen (gleicher ganzzahliger Hash), als Raster speichern und beim Python-Aufsetzen zur Strahlmessung addieren. Unreals Python 3.13 nimmt per `pip install --target` numpy auf.
+- **Farbe und Relief aus der unverschobenen Weltposition:** `GetWorldPosition_NoMaterialOffsets(Parameters)` unter `#if IS_NANITE_PASS`; Ableitungen aus `Parameters.WorldPosition_DDX/DDY`; im Displacement nur `SampleLevel`.
+- **Streu nach echten Ursachen verteilen:** Karte aus Baumpositionen (Nadeln unter Nadelbäumen, Laub unter Birken), Lageplan-Zonen aus Referenzbildern, Mengen je m² aus Beobachtung.
+- **Stammfuß:** Scan eines Stamms mit Wurzelanlauf so skalieren, dass sein Stamm im Baumstamm verschwindet; sichtbar bleiben nur die Wurzeln. Radien per GeometryScript messen. Dazu Bodenwölbung im Relief.
+- **Weltweite Bodenstreu:** Landscape Grass Types statt gespeicherter Instanzen, vier Entfernungsringe, Kleinteile nur mit Contact Shadow, `grass.MaxInstancesPerComponent` bei großen Komponenten senken (ungemessen).
+- **Megaplants-Wald:** `InstancedSkinnedMeshComponent` je Art und großer Zelle mit gemeinsamem `DynamicWindData`; das Plugin bietet auch Windkräfte und eine Kapsel, die Pflanzen beim Durchgehen wegdrückt.
+- **Braunes, klares Seewasser:** eigene Fläche mit Single Layer Water, Koeffizienten in 1/cm (3 m Sichttiefe: Absorption 0,0060/0,0090/0,034, Streuung um 0,0003), Fläche aus Lumen-Strahlen nehmen, `r.Water.SingleLayer.Reflection.Denoising 1`.
+- **Referenzvideo systematisch auswerten:** mehrere Agenten je Bildbereich, Ergebnis als Lageplan mit Himmelsrichtungen, Stückzahlen und gemessenen Farben. Das trifft deutlich besser als freies Verteilen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

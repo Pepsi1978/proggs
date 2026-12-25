@@ -11,4 +11,7 @@
 - Zeitlimit beim MCP-Aufruf bricht den Lauf im Editor nicht ab → nie blind wiederholen, sonst doppelte Instanzen.
 - Fab-Importe erst nach `save_dirty_packages` auf der Platte.
 - Megaplants in Massen → `InstancedSkinnedMeshComponent.add_instances`, nicht Foliage.
+- Nanite am großen Landscape stürzt mit vollem Speicher ab → `landscape.Nanite.MaxSimultaneousMultithreadBuilds` begrenzen, reservierten Speicher überwachen.
+- Skinning-Puffer voll bei Massenbäumen → gemeinsamer Transform Provider (`DynamicWindData`).
+- `GrassDensity` ist je 100 m²; Grass und Kollision kennen Nanite-Displacement nicht.
 Volltext: `unreal-engine.md`
