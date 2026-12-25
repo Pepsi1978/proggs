@@ -133,6 +133,7 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [Geräusche](gaming/naturwelt-geraeusche.md): freie Klangquellen mit Lizenz, Schritte je Untergrund, Stimmenplanung.
 - [Klangsynthese](gaming/naturwelt-klangsynthese.md): Wind, Regen, Wasser, Feuer, Donner und Schritte rechnen, Klangprofil je Wetterlage; Programme in [`code/klaenge/`](gaming/code/klaenge/).
 - [Spielfigur](gaming/spielfigur-unreal.md): MetaHuman, Animationen, Bewegung, Schwimmen, Kollisionsteppich.
+- [Ruhiges, scharfes Bild](gaming/unreal-bildqualitaet.md): TSR, Renderanteil, Wasserfilter, Wolkenkorn, Schattenspeicher, DLSS-Stand, Messen.
 - [3D-Boden, Streu, Massenwald](gaming/unreal-boden-streu-und-wald.md): Nanite-Verschiebung, Landscape Grass, Megaplants.
 - [Weltbau, Leistung, Stabilität](gaming/unreal-weltbau-leistung-und-stabilitaet.md): Phasen, Bildbudget, Rechnereinstellungen, Absturzschutz.
 - [Regelbare Welt](gaming/unreal-regelbare-welt.md): PCG, Edit Layers, Rücknahme.

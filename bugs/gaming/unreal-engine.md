@@ -182,6 +182,9 @@ Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine
 - **Löchrige Schatten im Wald, Protokoll „Virtual Shadow Map Page Pool overflow“:** `r.Shadow.Virtual.MaxPhysicalPages` 4096 reicht in 4K nicht. Fix: 8192 bis 12288 (Grafikspeicher beachten).
 - **`PhysicalSurface.SURFACE_TYPE1` fehlt in Python:** Die Namen gibt es erst nach `+PhysicalSurfaces=(Type=SurfaceType1,Name="…")` in DefaultEngine.ini und Neustart. `PhysicalMaterialFactoryNew` braucht `physical_material_class`.
 
+- **Zebrastreifen auf fernem Wasser:** gerechnete Wellennormalen mit festem Pixelwinkel und zu niedrigem Rauheitsdeckel. Fix: Fußabdruck mit `ddx`/`ddy` längs der Wellenrichtung, Deckel um 0,48.
+- **Editor-Aufnahme nach Kamerasprung hart und körnig,** obwohl das laufende Bild gut ist: ein einzelnes Bild ohne Verlauf (`SceneCaptureToolsetEditor.cpp`). Fix: Kamera setzen, warten, ohne Vorgabe aufnehmen.
+
 **Aus dem Quelltext 5.9.0, nicht nachgestellt**
 - Netz steht trotz Winddaten still: `is_enabled` der `DynamicWindSkeletalData` ist ab Werk falsch (`DynamicWindSkeletalData.h:674`).
 - Muster im Wasser springt bei Windwechsel (`Zeit × Tempo`): feste Drift nehmen oder Weg aufsummieren.
