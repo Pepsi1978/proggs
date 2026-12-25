@@ -111,7 +111,9 @@ def auftragstext(auftrag: dict, cli: str) -> str:
     unklar2 = "2. Wesentliche Unklarheiten mit AskUserQuestion klären, Kleinigkeiten selbst entscheiden."
     review = ""
     abschluss = ("die Abschlussrunde: Review-Frage, bei Jarvis im selben Fragenblock zuerst die Tablet-Frage; das gewählte Review "
-                 "samt Fix-Commit und Push")
+                 "samt Fix-Commit und Push (an den Text der Review-Frage gehört deine Zeile „Empfehlung: Code-Review JA“ oder „Empfehlung: Code-Review NEIN“ "
+                 "mit kurzem, konkretem Grund; Maßstab ist vor allem das Risiko unentdeckter Logikfehler im Zusammenspiel mit der bestehenden Software, "
+                 "nicht allein der Umfang)")
     if cli == "opencode":
         unklar1 = "Nicht eindeutig: Frank mit dem Werkzeug question fragen und die Kandidaten nennen."
         unklar2 = "2. Wesentliche Unklarheiten mit dem Werkzeug question klären, Kleinigkeiten selbst entscheiden."
