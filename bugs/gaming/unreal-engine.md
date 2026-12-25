@@ -258,6 +258,9 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Nanite-Netze mit weichen großen Flächen zeigen Facetten:** Normalen werden mit 8 Bit gespeichert, im Netz die Normalengenauigkeit erhöhen.
 - **Bildschirmaufnahme über den Editor-Viewport verschiebt die Kamera des Menschen am Rechner.** Für Prüfbilder die Aufnahme mit eigener Transformation (`captureTransform`) nutzen.
 
+- **Volumenwolken sehen aus wie Klötze oder flache Fladen.** Sichtschritt 156 m und erster Schattenschritt 150 m bei Vorgabewerten (aus dem 5.9-Quelltext gerechnet), dazu Masken, die senkrecht hochgezogen werden. Lösung und Zahlen: best-practices/gaming/unreal-wolken.md.
+- **Wolken nach dem Kartenneuladen zu senkrechten Vorhängen verschmiert.** Die Wetterwerte (Parametersammlung, Schichthöhe) waren nach dem Laden nicht gesetzt. Nach jedem Laden das Wetter neu anwenden.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
