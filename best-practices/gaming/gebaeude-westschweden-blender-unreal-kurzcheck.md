@@ -11,3 +11,4 @@
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `gelaende-geodaten-und-photogrammetrie.md`, `unreal-weltbau-leistung-und-stabilitaet.md`, `fab-megascans-und-freie-inhalte.md`.
 Volltext: `gebaeude-westschweden-blender-unreal.md`
+- Haus wirkt wie Spielzeug → Kleinkram (Lampe, Antenne, Dachleiter, Töpfe, Stauden, Bank), Fenster mit Laibung, Vorhängen und je Scheibe gekippt (0,3 Grad); Unreal spiegelt V beim FBX-Einlesen.
