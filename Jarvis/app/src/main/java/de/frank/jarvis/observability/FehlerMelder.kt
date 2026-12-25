@@ -19,7 +19,7 @@ import de.frank.jarvis.meldung.Meldungsarten
 import java.util.concurrent.Executors
 
 /**
- * Meldet Frank jeden Fehler von Jarvis dauerhaft auf Handy und Tablet, seit 24.12.2026 (Nachtrag NL6R59) nur noch mit dem allgemeinen
+ * Meldet Frank jeden Fehler von Jarvis auf Handy und Tablet, abschaltbar unter Einstellungen → Benachrichtigungen (dann nur Logbuch und Aktivität), seit 24.12.2026 (Nachtrag NL6R59) nur noch mit dem allgemeinen
  * Hinweis, dass ein Fehler auftrat: als Benachrichtigung ohne Ton (Kanal „Jarvis-Fehler“) und vorgelesen ([Meldungsarten.FEHLER], mit Ruhezeit).
  * Funktion, Fehler, Ursache und Rückfallebene stehen unter Aktivität ([Protokoll.fehlerErgaenzen]). Gespeist aus [Logbuch.fehler] und gezielt
  * aus der Sprachausgabe (auch wenn der Rückfall gelang). Vorgelesen wird höchstens alle [ANSAGE_ABSTAND_MS], damit ein Fehler der
@@ -44,7 +44,7 @@ object FehlerMelder {
     // Auf [faden] benutzt (beim Absturz einmalig vom abstürzenden Faden), darum synchronisiert.
     private val zuletzt = HashMap<String, Long>()
     private val stunde = HashMap<Boolean, ArrayDeque<Long>>()
-    /** Bei erschöpftem Kontingent ohne Meldung, aber unter Aktivität eingetragen (je Fehlerart wieder nach [SPERRE_MS]). */
+    /** Bei erschöpftem Kontingent oder ausgeschalteter Meldung ohne Anzeige, aber unter Aktivität eingetragen (je Fehlerart wieder nach [SPERRE_MS]). */
     private val nurEingetragen = HashMap<String, Long>()
     private enum class Faellig { NEIN, NUR_EINTRAG, JA }
 
@@ -80,13 +80,14 @@ object FehlerMelder {
 
     /** Sperre und Stundenkontingent; nur dieser kurze Teil ist synchronisiert (der Absturz wartet so nie auf das Lesen des Logbuchs). */
     @Synchronized
-    private fun faellig(schluessel: String, vorrang: Boolean): Faellig {
+    private fun faellig(schluessel: String, vorrang: Boolean, an: Boolean): Faellig {
         val jetzt = SystemClock.elapsedRealtime()
         zuletzt.entries.removeAll { it.value <= jetzt - SPERRE_MS }
         if (zuletzt.containsKey(schluessel)) return Faellig.NEIN
         val liste = stunde.getOrPut(vorrang) { ArrayDeque() }
         while (liste.isNotEmpty() && liste.first() <= jetzt - STUNDE_MS) liste.removeFirst()
-        if (liste.size >= HOECHSTENS_JE_STUNDE) {
+        // Ausgeschaltet: weder Sperre noch Kontingent verbrauchen, damit nach dem Einschalten der nächste Fehler sofort meldet.
+        if (!an || liste.size >= HOECHSTENS_JE_STUNDE) {
             nurEingetragen.entries.removeAll { it.value <= jetzt - SPERRE_MS }
             return if (nurEingetragen.put(schluessel, nurEingetragen[schluessel] ?: jetzt) != null) Faellig.NEIN else Faellig.NUR_EINTRAG
         }
@@ -102,7 +103,9 @@ object FehlerMelder {
     ) {
         try {
             val schluessel = funktion.take(60) + "|" + art(fehler) + "|" + art(rueckfall.orEmpty())
-            val faellig = faellig(schluessel, vorrang)
+            // Sind die Einstellungen nicht lesbar, gilt die Vorgabe (an): Der Fehler soll trotzdem erfasst werden.
+            val an = runCatching { Meldungen.an(ctx, Meldungsarten.FEHLER) }.getOrDefault(true)
+            val faellig = faellig(schluessel, vorrang, an)
             if (faellig == Faellig.NEIN) return
             // Vor der Meldung: Sie schickt Frank zur Aktivität, dort muss der Fehler stehen.
             Protokoll.fehlerErgaenzen(ctx, funktion, fehler, buildString {

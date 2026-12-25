@@ -39,6 +39,7 @@ class EinstellungenFaehigkeit(private val context: Context) : Faehigkeit {
                 "Wetter-Ort, Losfahr-Meldung, Tagesauswertung, Timer, Atemübungen, Mentalität, Modell, Darstellung, System). aktion lesen ohne bereich = alle Bereiche mit ihren Schaltern, Stand und möglichen Werten; " +
                 "mit bereich nur diesen. aktion aendern setzt einen Schalter: kennung aus der Liste, wert wie dort angegeben (an/aus, Zahl oder eine der Auswahlen). " +
                 "Mehrere Änderungen auf einmal über aenderungen. Beispiele: „Schalte die Update-Ansagen aus“ → aendern, kennung ansage_vorlesen, wert aus. " +
+                "„Schalte die Fehlerbenachrichtigungen aus“ oder „Melde mir Fehler wieder“ → aendern, kennung meldung_fehler_an, wert aus bzw. an. " +
                 "„Was hast du beim Vorlesen für Einstellungen?“ → lesen, bereich Vorlesen. „Lies schneller vor“ → aendern, kennung vorlese_tempo_<Anbieter>, wert Zügig. " +
                 "„Stelle die Pause bei Mentalität auf 10 Sekunden“ → aendern, kennung mentalitaet_pause_sekunden, wert 10. " +
                 "„Sleep-Timer bei Mentalität auf 20 Minuten“ → aenderungen mentalitaet_sleep_timer an und mentalitaet_sleep_minuten 20. " +

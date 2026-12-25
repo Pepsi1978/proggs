@@ -1216,6 +1216,7 @@
     {"versionCode": 1207, "versionName": "1.8.1196", "stand": "24.12.2026, 20:00 Uhr", "notiz": "Aktivität: „Alle Fehler direkt an den Programmierer schicken“ übergibt alle offenen Fehler mit einem Tipp oder per Sprache gemeinsam in einem Auftrag, jeder behält seinen eigenen Stand."},
     {"versionCode": 1208, "versionName": "1.8.1197", "stand": "24.12.2026, 20:10 Uhr", "notiz": "Aktivität: Der Sammelauftrag schickt Fehler mit unklarem Start nie doppelt mit, und ungelöste Fehler bleiben auch nach einem Nachtrag als „Reparatur gescheitert“ stehen."},
     {"versionCode": 1209, "versionName": "1.8.1198", "stand": "24.12.2026, 20:39 Uhr", "notiz": "Langzeitgedächtnis: Gibt es einen Eintrag unter dem genannten Titel nicht, steht das in der Aktivität als normale Auskunft „Nicht gefunden“ statt als Fehler, und Meldungen enden nicht mehr mit zwei Punkten."},
-    {"versionCode": 1210, "versionName": "1.8.1199", "stand": "24.12.2026, 20:48 Uhr", "notiz": "Aktivität: Behobene Fehler verschwinden zuverlässig aus „In Bearbeitung“, sobald der Programmierer fertig gemeldet hat, auch wenn die Sitzung danach noch Zwischenschritte meldet oder einen Nachtrag bearbeitet."}
+    {"versionCode": 1210, "versionName": "1.8.1199", "stand": "24.12.2026, 20:48 Uhr", "notiz": "Aktivität: Behobene Fehler verschwinden zuverlässig aus „In Bearbeitung“, sobald der Programmierer fertig gemeldet hat, auch wenn die Sitzung danach noch Zwischenschritte meldet oder einen Nachtrag bearbeitet."},
+    {"versionCode": 1211, "versionName": "1.8.1200", "stand": "25.12.2026, 09:22 Uhr", "notiz": "Fehlerbenachrichtigungen lassen sich unter Einstellungen, Benachrichtigungen, „Fehler in Jarvis“ oder per Sprache aus- und einschalten; Fehler stehen weiter unter Aktivität."}
 ]
 }

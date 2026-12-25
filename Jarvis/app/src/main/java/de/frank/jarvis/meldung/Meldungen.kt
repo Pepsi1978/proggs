@@ -214,12 +214,13 @@ object Meldungsarten {
     )
     /**
      * Franks Nachtrag vom 24.12.2026: Jarvis nennt den Fehler nicht mehr, sondern sagt nur, dass es einen gibt; alles Weitere steht unter Aktivität.
-     * Anzeige und Takt regelt der [de.frank.jarvis.observability.FehlerMelder] (eigener stummer Kanal), hier stehen nur Vorlesen, Text und Stimme.
+     * Anzeige und Takt regelt der [de.frank.jarvis.observability.FehlerMelder] (eigener stummer Kanal), hier stehen An/Aus, Vorlesen, Text und Stimme.
+     * Seit 25.12.2026 abschaltbar: Aus heißt keine Anzeige und keine Ansage, Logbuch und Aktivität erfassen jeden Fehler weiter.
      */
     val FEHLER = Meldungsart(
-        "fehler", "Fehler in Jarvis", "Sagt nur, dass ein Fehler aufgetreten ist; der Fehler selbst steht unter Aktivität ganz oben.",
+        "fehler", "Fehler in Jarvis", "Fehlerbenachrichtigungen: sagen nur, dass ein Fehler aufgetreten ist. Der Fehler selbst steht unter Aktivität ganz oben, auch wenn sie aus sind.",
         "Bei jedem neuen Fehler, vorgelesen höchstens alle fünf Minuten.", ERGEBNISSE, "jarvis_fehler",
-        schaltbar = false, ton = false, wecker = false, vorlesen = true, vorlesenStandard = true, ruhezeit = true,
+        ton = false, wecker = false, vorlesen = true, vorlesenStandard = true, ruhezeit = true,
         eigenerTextStandard = "In Jarvis auf dem {geraet} ist ein Fehler aufgetreten. Bitte öffne die Aktivitäten, um ihn zu bearbeiten.",
     )
     val WECKWORT_HOERT = Meldungsart(
@@ -533,6 +534,8 @@ object Meldungen {
             Meldungsarten.BEREITSCHAFT -> de.frank.jarvis.dienst.JarvisDienst.hinweisErneuern(app)
             Meldungsarten.WECKWORT_HOERT -> de.frank.jarvis.weckwort.WeckwortDienst.hinweisErneuern(app)
             Meldungsarten.ABFAHRT -> { Einstellungen.get(app).abfahrtZustand = ""; de.frank.jarvis.fahrt.Abfahrt.stelle(app) }
+            // Eine schon laufende Ansage verstummt mit; der Vorleser gehört auf den Hauptfaden.
+            Meldungsarten.FEHLER -> if (!profil(app, art).an) nebenher.launch(Dispatchers.Main) { de.frank.jarvis.observability.FehlerMelder.verstummen() }
             else -> {}
         }
         if (art.schaltbar && !profil(app, art).an) { vorlesenAbbrechen(art); WeckerTon.stoppArt(art.id) }
