@@ -185,6 +185,10 @@ Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine
 - **Zebrastreifen auf fernem Wasser:** gerechnete Wellennormalen mit festem Pixelwinkel und zu niedrigem Rauheitsdeckel. Fix: Fußabdruck mit `ddx`/`ddy` längs der Wellenrichtung, Deckel um 0,48.
 - **Editor-Aufnahme nach Kamerasprung hart und körnig,** obwohl das laufende Bild gut ist: ein einzelnes Bild ohne Verlauf (`SceneCaptureToolsetEditor.cpp`). Fix: Kamera setzen, warten, ohne Vorgabe aufnehmen.
 
+- **Editor stürzt beim FBX-Import eigener Modelle ab** (Zugriffsfehler in `FMeshDescription::ComputeBoundingBox`, gerufen aus `AddSimpleCollisions`), davor im Protokoll „Bad MeshDescription“ und „Polygonkanten, denen keine Dreiecke zugeordnet sind“: Interchange scheitert an bestimmten Vielecken und legt ein leeres Netz an. Fix: vor der Ausgabe in Blender alles in Dreiecke wandeln; im Import `get_static_mesh_description(0)` und `get_num_triangles(0)` prüfen, bevor Kollisionen berechnet werden.
+- **Jeder Start dauert plötzlich vier Minuten länger** („LandscapeNaniteMesh wird erstellt“ beim Laden): Nach einer Höhenänderung wurde das Nanite-Gelände nicht neu gebaut und gespeichert. Fix: nach jeder Höhenänderung Nanite bauen und die Geländeteile speichern.
+- **Import eigener Modelle dauert eine Minute je Modell:** Jede neue Materialinstanz mit eigenem Static Switch übersetzt rund 10 s. Fix: wenige Fassungen anlegen, Werte statt Schalter benutzen.
+
 **Aus dem Quelltext 5.9.0, nicht nachgestellt**
 - Netz steht trotz Winddaten still: `is_enabled` der `DynamicWindSkeletalData` ist ab Werk falsch (`DynamicWindSkeletalData.h:674`).
 - Muster im Wasser springt bei Windwechsel (`Zeit × Tempo`): feste Drift nehmen oder Weg aufsummieren.
