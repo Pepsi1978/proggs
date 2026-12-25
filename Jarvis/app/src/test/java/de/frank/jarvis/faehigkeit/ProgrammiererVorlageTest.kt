@@ -44,6 +44,28 @@ class ProgrammiererVorlageTest {
         ProgrammiererVorlage.vorspannFuer("fable")
     }
 
+    @Test fun gewaehlterRechnerStehtVerbindlichImEinstieg() {
+        val frei = ProgrammiererVorlage.vorspannFrei(ProgrammiererVorlage.FreieWahl("GPT-6.3 Astra", "OpenAI", "gpt-6.3-astra:x", "High", "Minimal", "Schnellmodus", "Codex CLI"))
+        val neon = ProgrammiererVorlage.vorspannFuer(ProgrammiererVorlage.MODELL_NEON, "antigravity", ProgrammiererVorlage.REVIEW_STANDARD)
+        listOf(ProgrammiererVorlage.STANDARD_EINSTIEG, ProgrammiererVorlage.VORSPANN_SOL, frei, neon).forEach { ohne ->
+            listOf("mac", "windows", "power", "server").forEach { kennung ->
+                val mit = ProgrammiererVorlage.mitRechner(ohne, kennung)
+                val text = "$mit Aufgabe A ; Aufgabe B: C"
+                assertEquals(mit, ProgrammiererVorlage.vorspannIn(text))
+                assertEquals(kennung, ProgrammiererVorlage.rechner(text))
+                assertEquals("Aufgabe A ; Aufgabe B: C", ProgrammiererVorlage.aufgabe(text))
+                assertEquals(ProgrammiererVorlage.modell(ohne), ProgrammiererVorlage.modell(text))
+                assertEquals(ProgrammiererVorlage.cli(ohne), ProgrammiererVorlage.cli(text))
+                assertEquals(ProgrammiererVorlage.review(ohne), ProgrammiererVorlage.review(text))
+                assertEquals(ProgrammiererVorlage.freieWahl(ohne), ProgrammiererVorlage.freieWahl(text))
+                assertTrue(ProgrammiererVorlage.hinweis(text).contains("ziel=$kennung"))
+                assertEquals("$ohne Aufgabe A ; Aufgabe B: C", ProgrammiererVorlage.einsetzen(text, ohne))
+            }
+            assertNull(ProgrammiererVorlage.rechner("$ohne baue ein, Rechner Mac: zeigen"))
+            assertEquals(ohne, ProgrammiererVorlage.vorspannIn("$ohne baue ein, Rechner Mac: zeigen"))
+        }
+    }
+
     @Test fun leererEntwurfBekommtGenauDenVorspann() = assertEquals("$VORSPANN ", ProgrammiererVorlage.einsetzen(""))
 
     @Test fun getipptesBleibtAlsAufgabeDahinter() =

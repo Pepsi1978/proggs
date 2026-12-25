@@ -1,5 +1,7 @@
 package de.frank.jarvis.faehigkeit
 
+import de.frank.jarvis.data.RECHNER_NAMEN
+
 /**
  * Auftragseinstieg in der Eingabeblase; Frank ergänzt die Aufgabe und sendet selbst. Über den Programmierbutton wählt er vorher
  * das Modell ([VORSPANN_OPUS], [VORSPANN_SOL]), das dann für diesen Auftrag verbindlich gilt ([modell]); der Senden-Knopf eines
@@ -95,7 +97,7 @@ object ProgrammiererVorlage {
     fun vorspannFuer(modell: String, cli: String, review: String): String = mitReview(vorspannFuer(modell, cli), review)
 
     /** Die im Einstieg per Knopf gewählte Review-Wahl (nein, standard, gruendlich, sehr_ausfuehrlich); null ohne. */
-    fun review(text: String): String? = vorspannIn(text)?.let { v ->
+    fun review(text: String): String? = einstiegOhneRechner(text)?.let { v ->
         REVIEW_EINSTIEGE[v]?.third ?: FREI.find(v)?.groupValues?.get(8)?.let { z -> REVIEW_ZUSATZ.entries.firstOrNull { it.value == z }?.key ?: REVIEW_SEHR_AUSFUEHRLICH.takeIf { z == REVIEW_ZUSATZ_ALT } }
     }
 
@@ -117,10 +119,10 @@ object ProgrammiererVorlage {
         (review?.let { REVIEW_ZUSATZ.getValue(it) }.orEmpty()) + ":"
 
     /** Die Angaben aus dem Einstieg der Vollbildauswahl; null bei jedem anderen Text. */
-    fun freieWahl(text: String): FreieWahl? = FREI.find(text.trimStart())?.groupValues?.let { FreieWahl(it[1], it[2], it[3], it[4], it[5], it[6], it[7]) }
+    fun freieWahl(text: String): FreieWahl? = einstiegOhneRechner(text)?.let { FREI.find(it) }?.groupValues?.let { FreieWahl(it[1], it[2], it[3], it[4], it[5], it[6], it[7]) }
 
     /** Das im Einstieg gewählte CLI eines Modellknopfs; null ohne CLI im Einstieg. */
-    fun cli(text: String): String? = vorspannIn(text)?.let { CLI_EINSTIEGE[it]?.second }
+    fun cli(text: String): String? = einstiegOhneRechner(text)?.let { CLI_EINSTIEGE[it]?.second }
 
     fun katalogName(modell: String): String? = KNOPF_MODELLE.firstOrNull { it.wert == modell }?.katalogName
     fun katalogCli(modell: String): String? = KNOPF_MODELLE.firstOrNull { it.wert == modell }?.cli
@@ -147,8 +149,27 @@ object ProgrammiererVorlage {
         else -> t
     }
 
-    /** Der Einstieg, mit dem [text] beginnt; null, wenn keiner. */
-    fun vorspannIn(text: String): String? = altSol(text.trimStart()).let { t -> ALLE.firstOrNull { t.startsWith(it) } ?: FREI.find(t)?.value }
+    private fun einstiegIn(t: String): String? = ALLE.firstOrNull { t.startsWith(it) } ?: FREI.find(t)?.value
+
+    /** Vor dem Absenden gewählter Rechner, zuletzt vor dem Doppelpunkt des Einstiegs („…, Rechner Power-PC:“); er gilt nur für diesen Auftrag. */
+    private val RECHNER = Regex("^(" + Regex.escape(EINSTIEG_MODELL) + "[^\\n]*?), Rechner (" + RECHNER_NAMEN.values.joinToString("|") { Regex.escape(it) } + "):")
+
+    /** Einstieg ohne den Rechner und die Kennung des Rechners; null, wenn [text] keinen Einstieg mit Rechner hat (auch wenn die Aufgabe selbst so klingt). */
+    private fun mitRechnerIn(text: String): Pair<String, String>? = RECHNER.find(altSol(text.trimStart()))?.let { m ->
+        val einstieg = m.groupValues[1] + ":"
+        if (einstiegIn(einstieg) == einstieg) einstieg to RECHNER_NAMEN.entries.first { it.value == m.groupValues[2] }.key else null
+    }
+
+    private fun einstiegOhneRechner(text: String): String? = mitRechnerIn(text)?.first ?: einstiegIn(altSol(text.trimStart()))
+
+    /** Der im Einstieg gewählte Rechner (mac, windows, power, server); null ohne Wahl. */
+    fun rechner(text: String): String? = mitRechnerIn(text)?.second
+
+    /** [einstieg] mit dem gewählten Rechner [kennung]. */
+    fun mitRechner(einstieg: String, kennung: String): String = einstieg.removeSuffix(":") + ", Rechner " + RECHNER_NAMEN.getValue(kennung) + ":"
+
+    /** Der Einstieg samt Rechner, mit dem [text] beginnt; null, wenn keiner. */
+    fun vorspannIn(text: String): String? = mitRechnerIn(text)?.let { (einstieg, rechner) -> mitRechner(einstieg, rechner) } ?: einstiegIn(altSol(text.trimStart()))
 
     /** Beginnt [text] mit einem Auftragseinstieg? */
     fun aktiv(text: String): Boolean = vorspannIn(text) != null
@@ -158,7 +179,7 @@ object ProgrammiererVorlage {
         KNOPF_MODELLE.firstOrNull { it.wert == modell }?.vorspann ?: throw IllegalArgumentException("Unbekanntes Modell: $modell")
 
     /** Das verbindlich gewählte Modell aus dem Einstieg von [text]; null ohne Modell im Einstieg. */
-    fun modell(text: String): String? = vorspannIn(text).let { v ->
+    fun modell(text: String): String? = einstiegOhneRechner(text).let { v ->
         KNOPF_MODELLE.firstOrNull { it.vorspann == v }?.wert ?: CLI_EINSTIEGE[v]?.first ?: freieWahl(text)?.modell
     }
 
@@ -203,5 +224,7 @@ object ProgrammiererVorlage {
     }.orEmpty()) + review(text)?.let {
         "\n\n(Auch das Code-Review hat Frank schon per Knopf gewählt: " + (if (it == REVIEW_NEIN) "review=false" else "review=true, review_umfang=$it") +
             ". Jarvis übernimmt es selbst aus dem Einstieg; frag Frank nicht nach dem Review oder dessen Umfang, sondern rufe programmieren sofort auf.)"
+    }.orEmpty() + rechner(text)?.let {
+        "\n\n(Auch den Rechner hat Frank schon per Knopf gewählt, er gilt verbindlich für diesen Auftrag: ziel=$it. Frag nicht danach und nimm keinen anderen.)"
     }.orEmpty()
 }

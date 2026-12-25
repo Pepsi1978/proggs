@@ -1811,6 +1811,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     data class ReviewVorwahl(val modell: String? = null, val cli: String? = null, val frei: ProgrammiererVorlage.FreieWahl? = null, val umfang: Boolean = false)
     var programmierReviewFrage by mutableStateOf<ReviewVorwahl?>(null); private set
 
+    /**
+     * Rechnerwahl vor dem Absenden, nur nach ausdrücklicher Modellwahl: [einstieg] = der Einstieg, zu dem der Rechner noch offen ist,
+     * [rechner] = Knöpfe (null = noch nicht geprüft), [sendenIn] = Frank hat schon auf Senden getippt, bei diesem [ansichtStand].
+     * Bleibt auch bei geschlossener Vorwahl vorgemerkt: Der Auftrag geht nie vor der Wahl raus (siehe [entwurfSenden]).
+     */
+    data class ZielVorwahl(val einstieg: String, val rechner: List<Pair<String, String>>? = null, val sendenIn: Int? = null)
+    var programmierZielFrage by mutableStateOf<ZielVorwahl?>(null); private set
+    private var zielPruefung: kotlinx.coroutines.Job? = null
+
+    private fun zielVormerken(einstieg: String?) {
+        zielPruefung?.cancel()
+        programmierZielFrage = einstieg?.let { ZielVorwahl(it) }
+    }
+
+    /**
+     * Modell und CLI stehen fest: prüft, welche Rechner den Auftrag gerade nehmen. Ab zwei stehen ihre Knöpfe da (ohne Minutenfrist);
+     * bei einem oder keinem gilt ohne Frage die eingestellte Reihenfolge samt Ausweichweg.
+     */
+    private fun zielFragen(einstieg: String, sendenIn: Int? = null) {
+        vorwahlFrist?.cancel()
+        zielPruefung?.cancel()
+        programmierVorwahlModell = null
+        programmierReviewFrage = null
+        programmierZielFrage = ZielVorwahl(einstieg, sendenIn = sendenIn)
+        programmierVorwahlOffen = true
+        vorwahlEinstieg = einstieg
+        zielPruefung = viewModelScope.launch {
+            val rechner = Register.alle(getApplication()).filterIsInstance<de.frank.jarvis.faehigkeit.ProgrammierFaehigkeit>().firstOrNull()?.zielRechner(entwurf)
+            val frage = programmierZielFrage ?: return@launch
+            if (rechner != null && rechner.size > 1) {
+                programmierZielFrage = frage.copy(rechner = rechner)
+                if (frage.sendenIn != null) meldung = ZIEL_FEHLT
+                return@launch
+            }
+            // Server gerade nicht erreichbar: vorgemerkt lassen, beim Senden wird noch einmal geprüft.
+            if (rechner != null || frage.sendenIn != null) programmierZielFrage = null
+            programmierVorwahlOffen = false
+            vorwahlEinstieg = null; vorwahlVorher = null
+            nachZielSenden(frage)
+        }
+    }
+
+    /** Knopf der Rechnerwahl: Der Rechner steht verbindlich im Einstieg, nur für diesen Auftrag. Hatte Frank schon gesendet, geht der Auftrag jetzt raus. */
+    fun programmierVorwahlZiel(kennung: String) {
+        val frage = programmierZielFrage ?: return
+        zielVormerken(null)
+        programmierVorwahlOffen = false
+        vorwahlEinstieg = null; vorwahlVorher = null
+        if (ProgrammiererVorlage.vorspannIn(entwurf) != frage.einstieg) return
+        einstiegSetzen(ProgrammiererVorlage.mitRechner(frage.einstieg, kennung))
+        tastaturWeg++
+        nachZielSenden(frage)
+    }
+
+    /** Nur im selben Gespräch und ohne laufendes Diktat; sonst sendet Frank selbst. */
+    private fun nachZielSenden(frage: ZielVorwahl) {
+        if (frage.sendenIn == ansichtStand && !nimmtAuf && !schreibtMit) entwurfSenden()
+    }
+
     /** Die Vollbildauswahl hinter dem Knopf „OpenLauncher“. */
     var openLauncherWahlOffen by mutableStateOf(false); private set
 
@@ -1868,16 +1927,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             favoritenBelegung = favoritenBelegung + (platz to wahl)
             favoritenPrefs().edit().putString(favoritSchluessel(platz), org.json.JSONObject().put("modell", wahl.modell).put("anbieter", wahl.anbieter)
                 .put("slug", wahl.slug).put("effort", wahl.effort).put("profil", wahl.profil).put("modus", wahl.modus).put("cli", wahl.cli).toString()).apply()
-            if (platz == 0 && vorwahlEinstieg != null && ProgrammiererVorlage.vorspannIn(entwurf) == vorwahlEinstieg) {
-                standardEinstieg().also { einstiegSetzen(it); vorwahlEinstieg = it }
-            }
             if (programmierVorwahlOffen) vorwahlFristNeu()
             return
         }
         if (ProgrammiererVorlage.reviewVorwahl(wahl.cli)) { reviewFrageOeffnen(ReviewVorwahl(frei = wahl), ProgrammiererVorlage.vorspannFrei(wahl)); return }
-        vorwahlEinstieg = null; vorwahlVorher = null
         einstiegSetzen(ProgrammiererVorlage.vorspannFrei(wahl))
         tastaturWeg++
+        zielFragen(ProgrammiererVorlage.vorspannFrei(wahl))
     }
 
     /** Antigravity: Einstieg ohne Review ins Feld, die Knöpfe fragen „Ja“/„Nein“; sie bleiben bis zur Wahl offen (keine Minutenfrist). */
@@ -1888,20 +1944,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         programmierVorwahlOffen = true
         einstiegSetzen(einstieg)
         vorwahlEinstieg = einstieg
+        zielVormerken(einstieg)
         tastaturWeg++
     }
 
-    /** Knopf der Review-Frage: „Ja“ öffnet die Frage nach dem Umfang, „Nein“, „Standard“, „Gründlich“ oder „Maximal“ setzen den fertigen Einstieg. */
+    /** Knopf der Review-Frage: „Ja“ öffnet die Frage nach dem Umfang, „Nein“, „Standard“, „Gründlich“ oder „Maximal“ setzen den fertigen Einstieg, danach kommt die Rechnerwahl. */
     fun programmierVorwahlReview(wert: String) {
         val frage = programmierReviewFrage ?: return
         if (wert == "ja") { programmierReviewFrage = frage.copy(umfang = true); return }
-        programmierVorwahlOffen = false
-        programmierReviewFrage = null
-        vorwahlEinstieg = null; vorwahlVorher = null
         val frei = frage.frei
-        einstiegSetzen(if (frei != null) ProgrammiererVorlage.vorspannFrei(frei, wert)
-            else ProgrammiererVorlage.vorspannFuer(frage.modell.orEmpty(), frage.cli.orEmpty(), wert))
+        val einstieg = if (frei != null) ProgrammiererVorlage.vorspannFrei(frei, wert)
+            else ProgrammiererVorlage.vorspannFuer(frage.modell.orEmpty(), frage.cli.orEmpty(), wert)
+        einstiegSetzen(einstieg)
         tastaturWeg++
+        zielFragen(einstieg)
     }
 
     private fun vorwahlFristNeu() {
@@ -1942,9 +1998,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Programmierbutton (Schwebesymbol und Plus-Menü): öffnet die Modellwahl und setzt gleich den Einstieg mit Opus 5.6 ein; wählt Frank
-     * nichts, gilt Opus 5.6 (Frank, 21.11.2026), ein Knopf ersetzt den Einstieg. Erneutes Antippen schließt die Wahl bzw. nimmt den Einstieg heraus.
+     * nichts, gilt immer Opus 5.6 in Claude Code nach der eingestellten Rechnerreihenfolge, ohne Rechnerfrage (Frank, 25.12.2026), ein Knopf ersetzt den Einstieg. Erneutes Antippen schließt die Wahl bzw. nimmt den Einstieg heraus.
      */
     fun programmiererTippen() {
+        zielVormerken(null)
         if (programmierVorwahlOffen) {
             vorwahlFrist?.cancel()
             programmierVorwahlOffen = false
@@ -1960,7 +2017,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             programmierReviewFrage = null
             // Vergessene Modellwahl: Sie soll nicht dauerhaft stehen bleiben, auch nicht über ein Live-Gespräch hinweg; der Opus-Einstieg bleibt.
             vorwahlVorher = entwurf to geleert
-            val standard = standardEinstieg()
+            val standard = ProgrammiererVorlage.STANDARD_EINSTIEG
             einstiegSetzen(standard)
             vorwahlEinstieg = standard
             vorwahlFristNeu()
@@ -1970,13 +2027,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (sitzungId == null) sitzungProgrammierung = false
     }
 
-    /** Einstieg ohne Wahl: der erste Favorit (hervorgehoben); unbelegt Opus 5.6 in Claude Code. */
-    // Antigravity braucht die Review-Wahl vor dem Absenden (nur per Knopf): Ein solcher erster Favorit gilt deshalb nicht still, es bleibt Opus 5.6.
-    private fun standardEinstieg() = favoritenBelegung[0]?.takeUnless { ProgrammiererVorlage.reviewVorwahl(it.cli) }
-        ?.let { ProgrammiererVorlage.vorspannFrei(it) } ?: ProgrammiererVorlage.STANDARD_EINSTIEG
-
     /** Knopf der Modellwahl: Bei mehreren CLIs kommen deren Knöpfe, bei einem steht der Einstieg sofort im Feld; „OpenLauncher“ öffnet die Vollbildauswahl. */
     fun programmierVorwahl(modell: String) {
+        zielVormerken(null)
         if (modell.startsWith(FAVORIT)) {
             val wahl = favoritenBelegung[modell.removePrefix(FAVORIT).toIntOrNull()] ?: return
             vorwahlFrist?.cancel()
@@ -1997,18 +2050,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Schon das Modell gilt (mit seinem Standard-CLI), falls Frank kein CLI mehr antippt.
             einstiegSetzen(ProgrammiererVorlage.vorspannFuer(modell))
             vorwahlEinstieg = ProgrammiererVorlage.vorspannFuer(modell)
+            zielVormerken(ProgrammiererVorlage.vorspannFuer(modell))
             vorwahlFristNeu()
         } else programmierVorwahlCli(modell, clis.single().first)
     }
 
-    /** Modell und CLI stehen fest: Einstieg ins Feld. Frank spricht den Auftrag ein, deshalb kommt die Tastatur nicht und geht zu, falls sie offen ist. */
+    /** Modell und CLI stehen fest: Einstieg ins Feld, danach die Rechnerwahl. Frank spricht den Auftrag ein, deshalb kommt die Tastatur nicht und geht zu, falls sie offen ist. */
     fun programmierVorwahlCli(modell: String, cli: String) {
         if (ProgrammiererVorlage.reviewVorwahl(cli)) { reviewFrageOeffnen(ReviewVorwahl(modell, cli), ProgrammiererVorlage.vorspannFuer(modell, cli)); return }
-        programmierVorwahlOffen = false
-        programmierVorwahlModell = null
-        vorwahlEinstieg = null; vorwahlVorher = null
         einstiegSetzen(ProgrammiererVorlage.vorspannFuer(modell, cli))
         tastaturWeg++
+        zielFragen(ProgrammiererVorlage.vorspannFuer(modell, cli))
     }
 
     /** [vorspann] in den Entwurf, Getipptes bleibt dahinter; gesendet wird erst mit dem Pfeil. Ein „Nachtrag:“ vorn weicht ihm. Die Blase klappt mit dem Text von selbst auf. */
@@ -2125,6 +2177,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             programmierVorwahlOffen = false
             programmierVorwahlModell = null
             programmierReviewFrage = null
+            zielVormerken(null)
             vorwahlEinstieg = null
             vorwahlVorher = null
             sitzungProgrammierung = true
@@ -2261,6 +2314,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Mit „Nachtrag:“ vorn (Plus-Menü „+ Nachtrag“) im Programmiergespräch: direkt als Nachtrag in die Sitzung.
         if (nachtragMoeglich && text.startsWith(NACHTRAG_VORSPANN)) { nachtragSenden(); return }
         if (denkt) return
+        // Modell ausdrücklich gewählt, Rechner noch offen: erst die Rechnerwahl, danach geht der Auftrag von selbst raus.
+        programmierZielFrage?.takeIf { ProgrammiererVorlage.vorspannIn(text) == it.einstieg && (anh.isNotEmpty() || !ProgrammiererVorlage.ohneAufgabe(text)) }?.let { frage ->
+            if (frage.rechner == null && zielPruefung?.isActive == true) programmierZielFrage = frage.copy(sendenIn = ansichtStand)
+            else zielFragen(frage.einstieg, ansichtStand)
+            return
+        }
         // Kam Text ins Feld über das Diktier-Mikrofon, wird die erste Antwort darauf vorgelesen (Einstellung).
         val diktiert = entwurfDiktiert
         entwurf = ""
@@ -2269,7 +2328,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!sende(text, anh, diktiert)) {
             if (entwurf.isEmpty()) { entwurf = roh; entwurfDiktiert = diktiert }
             anhaenge.addAll(0, anh)
-        } else { entwurfDiktiert = false; knoepfeAus(); eingabeKompakt = true; zurueckgelegtPruefen() }
+        } else { entwurfDiktiert = false; zielVormerken(null); knoepfeAus(); eingabeKompakt = true; zurueckgelegtPruefen() }
     }
 
     /** Der aktuelle Entwurf enthält Text vom Diktier-Mikrofon; gilt nur für das nächste Absenden. */
@@ -3105,6 +3164,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Alte Anhänge gehören nicht zum Prompt und gingen sonst unbemerkt mit in die neue Session.
         anhaenge.toList().forEach { anhangWeg(it) }
         entwurf = p.text.trim()
+        zielVormerken(null)
         // Beginnt der Prompt schon mit einem Einstieg (auch mit Modell), bleibt dieser stehen.
         einstiegSetzen(ProgrammiererVorlage.vorspannIn(entwurf) ?: ProgrammiererVorlage.VORSPANN)
         reiter = Reiter.JARVIS
@@ -5780,6 +5840,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 
 /** Text einer Frage, die nur aus Anhängen besteht. */
+private const val ZIEL_FEHLT = "Wähle noch den Rechner, dann geht der Auftrag raus."
 private const val ANHANG_PLATZHALTER = "Schau dir den Anhang an."
 /** Worte, an denen eine gesprochene Anschlussfrage als Frage zum Video erkennbar ist (Video, Szene, Zeitangaben …). */
 private val VIDEO_BEZUG = Regex("""\b(video|clip|film|aufnahme|szene|bild|ton|geräusch|hört|sieht|sekunde|minute|anfang|ende|danach|davor)\w*|\d+:\d{2}""", RegexOption.IGNORE_CASE)

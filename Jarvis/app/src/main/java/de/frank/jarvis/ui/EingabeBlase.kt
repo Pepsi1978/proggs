@@ -695,17 +695,20 @@ private fun WahlKnoepfe(vm: AppViewModel, karte: Nachricht) {
 private fun OffeneAuswahl(vm: AppViewModel, karte: Nachricht?) {
     val vorwahlModell = vm.programmierVorwahlModell
     val reviewFrage = vm.programmierReviewFrage
+    val zielFrage = vm.programmierZielFrage
     if (vm.programmierVorwahlOffen && reviewFrage != null) {
         // Antigravity: Review-Frage vor dem Absenden, nur per Knopf; die Frage steht über den Knöpfen, weil es keine Karte im Chat gibt.
-        val f = LocalFarben.current
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (reviewFrage.umfang) de.frank.jarvis.faehigkeit.ProgrammiererVorlage.REVIEW_UMFANG_FRAGE else de.frank.jarvis.faehigkeit.ProgrammiererVorlage.REVIEW_FRAGE,
-                color = auswahlSchrift(f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.widthIn(max = 240.dp).clip(RoundedCornerShape(12.dp)).background(auswahlGrund(f)).padding(horizontal = 12.dp, vertical = 8.dp))
+            AuswahlFrage(if (reviewFrage.umfang) de.frank.jarvis.faehigkeit.ProgrammiererVorlage.REVIEW_UMFANG_FRAGE else de.frank.jarvis.faehigkeit.ProgrammiererVorlage.REVIEW_FRAGE)
             AuswahlKnoepfe(if (reviewFrage.umfang) de.frank.jarvis.faehigkeit.ProgrammiererVorlage.REVIEW_UMFANG_OPTIONEN else de.frank.jarvis.faehigkeit.ProgrammiererVorlage.REVIEW_OPTIONEN) { vm.programmierVorwahlReview(it) }
         }
     }
     else if (vm.programmierVorwahlOffen && vorwahlModell != null) AuswahlKnoepfe(de.frank.jarvis.faehigkeit.ProgrammiererVorlage.cliOptionen(vorwahlModell)) { vm.programmierVorwahlCli(vorwahlModell, it) }
+    // Nach ausdrücklicher Modellwahl: nur die Rechner, die den Auftrag gerade nehmen (Frank, 25.12.2026).
+    else if (vm.programmierVorwahlOffen && zielFrage != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AuswahlFrage(if (zielFrage.rechner == null) "Rechner werden geprüft …" else "Auf welchem Rechner?")
+        zielFrage.rechner?.let { AuswahlKnoepfe(it) { kennung -> vm.programmierVorwahlZiel(kennung) } }
+    }
     // Langer Druck auf einen Modellfavoriten belegt ihn über die OpenLauncher-Auswahl neu (Frank, 24.11.2026).
     else if (vm.programmierVorwahlOffen) AuswahlKnoepfe(vm.vorwahlOptionen, lange = { vm.programmierFavoritAendern(it) }) { vm.programmierVorwahl(it) }
     else karte?.let { WahlKnoepfe(vm, it) }
@@ -717,6 +720,14 @@ private fun OffeneAuswahl(vm: AppViewModel, karte: Nachricht?) {
  */
 private fun auswahlGrund(f: de.frank.jarvis.ui.theme.Farben) = if (f.dunkel) f.flaeche.compositeOver(f.hgUnten).copy(alpha = 1f) else f.tertiaer
 private fun auswahlSchrift(f: de.frank.jarvis.ui.theme.Farben) = if (f.dunkel) f.text else f.aufPrimaer
+
+/** Frage über den Knöpfen, wenn es dazu keine Karte im Chat gibt. */
+@Composable
+private fun AuswahlFrage(text: String) {
+    val f = LocalFarben.current
+    Text(text, color = auswahlSchrift(f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.widthIn(max = 240.dp).clip(RoundedCornerShape(12.dp)).background(auswahlGrund(f)).padding(horizontal = 12.dp, vertical = 8.dp))
+}
 
 @Composable
 private fun AuswahlKnoepfe(optionen: List<Pair<String, String>>, lange: ((String) -> Unit)? = null, aktion: (String) -> Unit) {

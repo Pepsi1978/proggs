@@ -306,6 +306,27 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         return DruckLage(da, heimat)
     }
 
+    /**
+     * Rechnerwahl des Programmierbuttons: Kennung und Knopf jedes Rechners, der den Auftrag mit dem Einstieg in [text] gerade annimmt, in
+     * Franks Reihenfolge (dieselben Regeln wie im Relay). Leer, wenn es nichts zu wählen gibt; null = Jarvis-Server nicht erreichbar.
+     */
+    suspend fun zielRechner(text: String): List<Pair<String, String>>? {
+        // Im Drucker-Skill ist der Rechner schon gewählt.
+        if (HandyUse.zielrechner(text).isNotEmpty()) return emptyList()
+        val alle = pcLage()?.optJSONArray("rechner_alle") ?: return null
+        // Ein alter Relay kann keinen einzelnen Rechner ansteuern.
+        if (relayKenntReihenfolge != true) return emptyList()
+        val sol = ProgrammiererVorlage.modell(text) == MODELL_SOL
+        val claude = (ProgrammiererVorlage.cli(text) ?: ProgrammiererVorlage.freieWahl(text)?.let { OpenLauncherKatalog.cliAus(it.cli) }) == CLI_CLAUDE
+        val bereit = (0 until alle.length()).mapNotNull { alle.optJSONObject(it) }.filter { r ->
+            r.optBoolean("da") && !r.optBoolean("belegt") && !(claude && r.optJSONObject("anmeldung_bruecke")?.optString("stand") == "abgemeldet")
+        }.associateBy { it.optString("kennung").ifEmpty { KENNUNG_VON_PLATZ[it.optString("rang")].orEmpty() } }
+        return e.rechnerReihenfolge.filter { id ->
+            val r = bereit[id]
+            r != null && (!sol || id == "windows" || id == "server" || r.optBoolean("sol")) && !(id == "server" && HandyUse.druckerAuftrag(text))
+        }.map { it to if (it == "server") "Konsole (Server)" else de.frank.jarvis.data.RECHNER_NAMEN.getValue(it) }
+    }
+
     /** Kennt der Relay das Feld reihenfolge (faehigkeiten.reihenfolge)? Aus der letzten erfolgreichen Statusabfrage; null = noch unbekannt. */
     @Volatile private var relayKenntReihenfolge: Boolean? = null
 
@@ -529,7 +550,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "tablet" to schalter("Nur für die App Jarvis im Codex CLI, Kimi Code CLI oder Antigravity CLI: Franks ausdrückliche Antwort, ob die fertige Version (nach dem Review) zusätzlich aufs Tablet soll. " +
                         "Nie raten; fehlt sie, fragt Jarvis. Sonst weglassen: Opus und OpenCode fragen das nach Commit und Push selbst."),
                     "ziel" to text("Nur wenn Frank es ausdrücklich sagt: mac, windows (HP-Laptop) oder power (Power-PC) für genau diesen Rechner, pc (erster erreichbarer davon nach Franks Reihenfolge), " +
-                        "server (Hostinger-Server) oder cloud. Vorgabe automatisch (Reihenfolge aus den Einstellungen, zuletzt die Cloud).", listOf("automatisch", "mac", "windows", "power", "pc", "server", "cloud")),
+                        "server (Hostinger-Server, auch „Konsole“) oder cloud; etwa „programmiere das auf dem Power-PC“, „schick das an die Konsole“. Gilt nur für diesen Auftrag. Vorgabe automatisch (Reihenfolge aus den Einstellungen, zuletzt die Cloud).", listOf("automatisch", "mac", "windows", "power", "pc", "server", "cloud")),
                     "vorschlag" to schalter("true nur, wenn du (Jarvis) diesen Programmierauftrag selbst vorgeschlagen hast (etwa „Soll ich das an den Programmierer übergeben?“) " +
                         "und Frank gerade zugestimmt hat. Dann startet er mit dem neuesten Claude Opus und den Standardvorgaben (modell, cli, effort, profil, modus weglassen). " +
                         "Bei Franks eigenem, direktem Auftrag weglassen. Nennt Frank selbst ein Modell, gilt seines."),
@@ -576,6 +597,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 val karteZurRunde = offeneWahlen.values.any { it.gespraech == gespraech && (it.runde == runde?.text || it.runde == aktuell) }
                 val vorwahl = runde?.takeIf { it.start == null && !karteZurRunde }
                 val knopfModell = vorwahl?.modell
+                // Per Knopf gewählter Rechner aus dem Einstieg: verbindlich, gegen jede Angabe des Modells. Nur wenn Frank danach selbst einen
+                // anderen nennt (etwa nach einem Fehlstart „nimm den Power-PC“), gilt sein Wort.
+                val knopfZiel = runde?.let { r -> ProgrammiererVorlage.rechner(r.text)?.takeIf { r.text == aktuell || !RECHNER_GENANNT.containsMatchIn(aktuell) } }
+                if (knopfZiel != null) a.put("ziel", knopfZiel)
                 // Aus der OpenLauncher-Vollbildauswahl: Alle Angaben stehen im Einstieg und gelten verbindlich, das Modell (LLM) ändert daran nichts.
                 val freieAngabe = vorwahl?.let { ProgrammiererVorlage.freieWahl(it.text) }
                 // Per Knopf gewähltes CLI aus dem Einstieg.
@@ -625,7 +650,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     a.put("modell", MODELL_OPUS)
                     listOf("cli", "effort", "profil", "modus", "review", "review_umfang", "tablet").forEach { a.remove(it) }
                     // Auch der Rechner nur, wenn Frank ihn selbst nennt; sonst Franks Reihenfolge.
-                    if (!ausChatGpt && !Regex("(?i)\\b(mac|windows|laptop|power|server|cloud|rechner|pc)\\b").containsMatchIn(worte?.text.orEmpty())) a.remove("ziel")
+                    if (!ausChatGpt && !RECHNER_GENANNT.containsMatchIn(worte?.text.orEmpty())) a.remove("ziel")
                     Logbuch.aktion("Programmierauftrag: Jarvis-Vorschlag bestätigt", "startet ohne Modellwahl mit Opus 5.6")
                 }
                 val offeneModellKarte = offeneWahlen.values.any { it.gespraech == gespraech && it.stufe == STUFE_MODELL }
@@ -691,7 +716,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 // Scheitert ein Start mit vorgewähltem Modell, steht der Grund im Gespräch und die Knöpfe Opus/Sol sind der Ausweg, ohne den Auftrag neu zu sagen.
                 suspend fun ausweg(f: Ergebnis): Ergebnis {
                     if (vorwahl == null) return f
-                    ProgrammierChat.poste(app, gespraech, "⚠️ " + f.text, ProgrammierChat.ART_STATUS)
+                    ProgrammierChat.poste(app, gespraech, "⚠️ " + f.text + (if (knopfZiel == null) "" else " Die Knöpfe starten wieder auf dem gewählten Rechner; " +
+                        "für einen anderen sag zuerst zum Beispiel „nimm den Power-PC“."), ProgrammierChat.ART_STATUS)
                     return modellWahlAnbieten(appName, auftrag, a.optBoolean("review"), neu, ziel, aktuell)
                 }
                 // Mit Vorwahl schon vor dem Start gemerkt: Das Modell ruft manchmal doppelt auf.
@@ -1108,7 +1134,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // Eine kurze Antwort, die nach keinem Modell klingt (Mitschrift unklar), ist keine neue Runde: die offene Modellfrage bleibt, keine zweite gleiche.
         offeneWahlen.entries.firstOrNull { it.value.gespraech == gespraech && System.currentTimeMillis() - it.value.seit < KNOPF_FRIST_MS &&
             (runde.isEmpty() || it.value.runde == runde || (it.value.stufe == STUFE_MODELL && runde.length <= 60)) }?.let { (id, alt) ->
-            val neuGefasst = alt.copy(app = appName, auftrag = auftrag, anhaenge = anhangPfade().ifEmpty { alt.anhaenge })
+            // Nennt Frank jetzt einen anderen Rechner, startet der Tipp dort; sonst bleibt der bisher gewählte.
+            val neuesZiel = ziel.takeIf { it in EINZELRECHNER + listOf("pc", "server", "cloud") && RECHNER_GENANNT.containsMatchIn(runde) } ?: alt.ziel
+            val neuGefasst = alt.copy(app = appName, auftrag = auftrag, ziel = neuesZiel, anhaenge = anhangPfade().ifEmpty { alt.anhaenge })
             offeneWahlen[id] = neuGefasst
             // Gilt als Karte dieser Runde: Am Ende fragt sie (bzw. „Übernommen: …“) statt einer freien Antwort des Modells.
             karten[id]?.let { karten[id] = it.copy(frage = frageUndKnoepfe(neuGefasst).first, zeit = System.currentTimeMillis(), ausRunde = true) }
@@ -4030,6 +4058,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
         /** Rechner, die Frank als genaues Ziel nennen kann (ziel=mac, windows, power): nur dieser, kein Ersatz. */
         private val EINZELRECHNER = setOf("mac", "windows", "power")
+        /** Nennt Frank selbst einen Rechner oder die Cloud? */
+        private val RECHNER_GENANNT = Regex("(?i)\\b(mac|macbook|windows|laptop|power|server|hostinger|konsole|cloud|rechner|pc)\\b")
         /** Relay-Platz → Kennung in den Einstellungen (alte Relays melden nur den Platz als rang). */
         private val KENNUNG_VON_PLATZ = mapOf("haupt" to "windows", "ersatz" to "mac", "power" to "power", "server" to "server")
 
