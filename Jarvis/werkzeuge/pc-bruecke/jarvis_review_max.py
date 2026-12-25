@@ -126,9 +126,14 @@ _EMPFEHLUNG = re.compile(r"(?i)\s*\**Empfehlung\**\s*:\s*\**\s*Code[- ]?Review\s
 EMPFEHLUNG_FEHLT = (
     "In der Code-Review-Frage fehlt deine Empfehlung. Stelle dieselbe Fragerunde sofort noch einmal, Optionen unverändert, und hänge an den "
     "Text der Review-Frage eine neue Zeile an: „Empfehlung: Code-Review JA – <kurzer Grund>“ oder „Empfehlung: Code-Review NEIN – <kurzer Grund>“. "
-    "Schätze das selbst anhand deiner tatsächlichen Änderungen ein, ohne dafür ein Review zu machen. NEIN nur, wenn die Änderung wirklich sehr klein, "
+    "Schätze das selbst anhand deiner tatsächlichen Änderungen ein, ohne dafür ein Review zu machen. Wichtigster Maßstab ist die logische "
+    "und funktionale Korrektheit im Zusammenspiel mit der bestehenden Software, also das tatsächliche Risiko unentdeckter Logikfehler, nicht allein "
+    "der Umfang: Komplexität der betroffenen Entscheidungslogik, Abhängigkeiten und Wechselwirkungen zwischen Funktionen, Zustandsübergänge, "
+    "Sonderfälle, mögliche Widersprüche, unbeabsichtigte Auswirkungen auf bestehende Abläufe. Auch eine kleine Änderung in komplexer Logik ist JA, "
+    "wenn sie schwer sicher zu beurteilen ist; einfache, unkritische Änderungen weiter differenziert beurteilen. NEIN nur, wenn die Änderung wirklich sehr klein, "
     "einfach, eng begrenzt, mit sehr hoher Sicherheit korrekt und kaum riskant ist; wenige geänderte Zeilen allein genügen nicht. Sonst und bei "
-    "Unsicherheit JA. Frank entscheidet: nie aufgrund der Empfehlung ein Review starten oder auslassen.")
+    "Unsicherheit JA. Der Grund nennt konkret, was das Risiko ausmacht (betroffener Ablauf, Zustand oder Wechselwirkung) oder warum es gering ist. "
+    "Frank entscheidet: nie aufgrund der Empfehlung ein Review starten oder auslassen.")
 
 
 def empfehlung(text: str) -> str:

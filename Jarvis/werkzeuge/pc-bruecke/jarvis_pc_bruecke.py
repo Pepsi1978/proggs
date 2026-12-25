@@ -363,7 +363,8 @@ def auftragstext(auftrag: dict) -> str:
     review = ""
     abschluss = ("die Abschlussrunde: Review-Frage, bei Jarvis im selben Fragenblock zuerst die Tablet-Frage; das gewählte Review "
                  "samt Fix-Commit und Push (an den Text der Review-Frage gehört deine Zeile „Empfehlung: Code-Review JA“ oder „Empfehlung: Code-Review NEIN“ "
-                 "mit kurzem Grund)")
+                 "mit kurzem, konkretem Grund; Maßstab ist vor allem das Risiko unentdeckter Logikfehler im Zusammenspiel mit der bestehenden Software, "
+                 "nicht allein der Umfang)")
     if cli == "opencode":
         # OpenCode: Rückfragen über das Werkzeug question; das Plugin jarvis-auftrag.js bringt sie aufs Handy und die Antwort zurück.
         kopf = "Programmierauftrag von Frank über Jarvis (Sprachassistent auf seinem Handy); Frank verfolgt die Schritte in Jarvis."
