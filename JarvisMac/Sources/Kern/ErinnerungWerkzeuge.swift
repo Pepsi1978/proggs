@@ -19,9 +19,10 @@ enum ErinnerungWerkzeuge {
     /// Für die Löschrückfrage (LoeschSchutz): die Erinnerung, die gelöscht würde oder deren Zeitpunkt entfernt würde; nil = nicht eindeutig.
     static func loeschVorschau(_ a: JSONObjekt) -> String? {
         guard let e = finde(a).0 else { return nil }
-        return "die Erinnerung „\(e.zeile)“"
+        return "die Erinnerung „\(e.zeile)“ (\(e.datumAnzeige))"
     }
 
+    /// Genau eine Erinnerung zum Ändern; bei mehreren Treffern nie raten.
     private static func finde(_ a: JSONObjekt) -> (Erinnerung?, String?) {
         let alle = abgleich.erinnerungen
         if gesetzt(a, "id") {
@@ -29,12 +30,11 @@ enum ErinnerungWerkzeuge {
             if let e = alle.first(where: { $0.id == k }) { return (e, nil) }
             return (nil, "Diese Erinnerung gibt es nicht.")
         }
-        let wort = sauber(a, "suche").lowercased()
-        if wort.isEmpty { return (nil, "Es fehlt id oder suche.") }
-        let treffer = alle.filter { $0.zeile.lowercased().contains(wort) || $0.kurz.lowercased().contains(wort) || $0.text.lowercased().contains(wort) }
+        let suche = sauber(a, "suche")
+        if suche.isEmpty { return (nil, "Es fehlt id oder suche.") }
+        let treffer = ErinnerungSuche.treffer(alle, suche, jetzt: jetzt())
         if treffer.count == 1 { return (treffer[0], nil) }
-        if treffer.isEmpty { return (nil, "Keine Erinnerung passt zu „\(wort)“.") }
-        return (nil, "Mehrere passen, bitte genauer: " + treffer.prefix(8).map(\.zeile).joined(separator: "; "))
+        return (nil, treffer.isEmpty ? ErinnerungSuche.keine(suche) : ErinnerungSuche.rueckfrage(suche, treffer))
     }
 
     private static let datumMuster = try? NSRegularExpression(pattern: "(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2,4})")
@@ -69,9 +69,7 @@ enum ErinnerungWerkzeuge {
         return r
     }
 
-    private static func kopf(_ e: Erinnerung) -> String {
-        "\(e.datumAnzeige): \(e.zeile) [id \(e.id)]" + (e.wecker ? " (Wecker)" : "") + (e.erledigt != 0 ? " (erledigt)" : "")
-    }
+    private static func kopf(_ e: Erinnerung) -> String { ErinnerungSuche.kopf(e) }
 
     private static func stand(_ f: Faellig, _ jetzt: Int64) -> String {
         let s: String
@@ -100,10 +98,17 @@ enum ErinnerungWerkzeuge {
     }
 
     private static func lesen(_ a: JSONObjekt) -> WerkzeugErgebnis {
-        if gesetzt(a, "id") || gesetzt(a, "suche") {
+        if gesetzt(a, "id") {
             let (e, f) = finde(a)
             if let e { return WerkzeugErgebnis(text: voll(e)) }
             return fehler(f ?? "")
+        }
+        if gesetzt(a, "suche") {
+            // Kein oder mehrere Treffer sind beim Lesen eine Auskunft, kein Fehler.
+            let suche = sauber(a, "suche")
+            let treffer = ErinnerungSuche.treffer(abgleich.erinnerungen, suche, jetzt: Self.jetzt())
+            if treffer.count == 1 { return WerkzeugErgebnis(text: voll(treffer[0])) }
+            return WerkzeugErgebnis(text: treffer.isEmpty ? ErinnerungSuche.keine(suche) : ErinnerungSuche.auswahl(suche, treffer))
         }
         let art = gesetzt(a, "art") ? wert(a, "art") : "alle"
         let jetzt = Self.jetzt()
