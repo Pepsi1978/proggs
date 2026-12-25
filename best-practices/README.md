@@ -36,7 +36,7 @@ best-practices/
 ├── web/              Chrome-Erweiterungen, TypeScript/Node, 3D (Three.js/WebGPU), Webseitenbau/Webdesign/Effekte, Lottie/Rive/SVG-Animationen
 ├── apis/             LLM-/HTTP-API-Integration + OAuth/Auth (OpenAI, OpenAI Live/Realtime, Anthropic, Gemini, Groq, OpenRouter, xAI, Mistral, DeepSeek, lokal, OAuth, TTS, STT, …)
 ├── peripherie/       Elgato Stream-Deck-Plugin
-├── gaming/           PC-Gaming-Tuning (NVIDIA DLSS Override, DLSS-5-Mod inoffiziell)
+├── gaming/           PC-Gaming-Tuning (NVIDIA DLSS Override, DLSS-5-Mod inoffiziell), Unreal Engine, Naturwelten (Wind, Wasser, Wetter, Wald, Klang)
 ├── assets/           App-Icon-Building, 3D-Visuelle-Qualität (PBR/Licht/PostFX)
 ├── agents/           Boss-/Orchestrator-Agent im Multi-Agenten-System + Loop Engineering (autonome Agenten-Schleifen) + Anti-Halluzinations-Regeln (Modelle/Agenten zum Nicht-Erfinden bewegen)
 ├── second-brain/     Selbstgehostetes persönliches Memory-System („zweites Gehirn"/PKM): VPS, Memory-Backends, Datenmodell, Orchestrator+Suche, Schreibpfad, Multi-Client, Sicherheit, Qualität, Referenz-Architekturen
@@ -55,7 +55,7 @@ best-practices/
 | `web/` | 6 | Chrome-Erweiterungen, TypeScript, 3D Web, Webseitenbau/Webdesign/Effekte, Lottie/Rive/SVG-Animationen, Terminal-Farbschemata | `bugs/web/` |
 | `apis/` | 17 | LLM-/HTTP-APIs + OAuth (16 gepaart + `multi-provider` ungepaart; neu: `stt-provider`) | `bugs/apis/` |
 | `peripherie/` | 1 | Elgato Stream-Deck | `bugs/peripherie/` |
-| `gaming/` | 2 | NVIDIA DLSS Override (App/Profile Inspector, Anti-Cheat), DLSS-5-Mod inoffiziell (OptiScaler-DLSSNR), Unreal Engine 5.9 (`gaming/unreal-engine.md`) | `bugs/gaming/` |
+| `gaming/` | 19 | NVIDIA DLSS Override (App/Profile Inspector, Anti-Cheat), DLSS-5-Mod inoffiziell (OptiScaler-DLSSNR), Unreal Engine 5.9 (`gaming/unreal-engine.md`), 14 Vertiefungen zu Unreal und Naturwelten (Liste unten) | `bugs/gaming/` (Naturwelten ungepaart) |
 | `assets/` | 2 | Icon-Building, 3D-Optik | `bugs/assets/` |
 | `agents/` | 4 | Orchestrator-Agent, Loop Engineering, Anti-Halluzinations-Regeln (konzeptionell, ungepaart), KI-Agenten selbst bauen (`agenten-bauen.md`, Stand 04.10.2026) | `bugs/agents/` |
 | `second-brain/` | 9 | Selbstgehostetes persönliches Memory („zweites Gehirn") — Architektur/Best-Practices (konzeptionell) | — (ungepaart) |
@@ -117,6 +117,25 @@ best-practices/
 ## Windows-CLIs über WSL/tmux (22.09.2026)
 
 [WSL/tmux: Volltext](desktop/openlauncher-windows-tmux.md) · [Kurzcheck](desktop/openlauncher-windows-tmux-kurzcheck.md). Getrennte Argumente, Instanz-Interop für Panes, Halteprozess, CIM-Bestätigung, kontrollierte Wiederholung.
+
+## Unreal Engine und Naturwelten für Spiele und Animationen (25.12.2026)
+
+Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`. Einstieg: [`unreal-engine.md`](gaming/unreal-engine.md).
+
+- [Wind und Bewegung](gaming/naturwelt-wind-und-bewegung.md): Schwingfrequenz und Ausschlag von Bäumen, Gras, Schilf je Windstufe, Böen, DynamicWind.
+- [Seewasser und Wellen](gaming/naturwelt-see-wasser-und-wellen.md): Wellenhöhe nach Wind und freier Strecke, Schaum, braunes Wasser, Spiegelung, Uferlinie.
+- [Unter Wasser, Schwimmen, Boot, Fische](gaming/naturwelt-unterwasser-schwimmen-boot-fische.md): Unterwasserbild, Auftrieb, Abdrift, Fischschwärme.
+- [Seegrund](gaming/naturwelt-seegrund.md): Uferprofile, Tiefenanteile, Steine je m² nach Tiefe, Bewuchs.
+- [Waldboden und Vegetation Schweden](gaming/naturwelt-waldboden-und-vegetation-schweden.md): Streu je m², Totholz, Moose, Baumfuß, Uferzonen, Farbwerte.
+- [Wetter, Licht, Himmel](gaming/naturwelt-wetter-licht-himmel.md): Lux und EV nach Sonnenstand, zehn Wetterzustände, Wolken, Nebel, Regen, Sonne und Mond.
+- [Geräusche](gaming/naturwelt-geraeusche.md): freie Klangquellen mit Lizenz, Schritte je Untergrund, Stimmenplanung.
+- [Spielfigur](gaming/spielfigur-unreal.md): MetaHuman, Animationen, Bewegung, Schwimmen, Kollisionsteppich.
+- [3D-Boden, Streu, Massenwald](gaming/unreal-boden-streu-und-wald.md): Nanite-Verschiebung, Landscape Grass, Megaplants.
+- [Weltbau, Leistung, Stabilität](gaming/unreal-weltbau-leistung-und-stabilitaet.md): Phasen, Bildbudget, Rechnereinstellungen, Absturzschutz.
+- [Regelbare Welt](gaming/unreal-regelbare-welt.md): PCG, Edit Layers, Rücknahme.
+- [Fernsteuerung](gaming/unreal-fernsteuerung-mcp-python-sprache.md): Installation, MCP, Python, Spracheingabe.
+- [Geodaten und Photogrammetrie](gaming/gelaende-geodaten-und-photogrammetrie.md): schwedische Höhendaten, Lizenzen, Weg nach Unreal.
+- [Fab, Megascans, freie Inhalte](gaming/fab-megascans-und-freie-inhalte.md): Lizenz, NoAI, Assetliste Nordwald und See.
 
 ## Einmalige Recherchebelege
 

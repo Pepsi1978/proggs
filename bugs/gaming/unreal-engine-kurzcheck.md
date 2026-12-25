@@ -20,3 +20,4 @@ Volltext: `unreal-engine.md`
 - Absturz „Window Creation Failed 1158“ → gestaute Mausdaten bei blockiertem Editor: `WindowsApplication.UseWorkerThreadForRawInput=1`, Editor in den Hintergrund (Volltext Abschnitt 9).
 - `ScopedSlowTask` nur als `with`, sonst nimmt der Editor keine Befehle mehr an. Speichern nie während des Nanite-Baus.
 - Single Layer Water schwarz → Opacity 0; keine Brechung → `RM_PIXEL_NORMAL_OFFSET`; Sonne nie auf 0 lx.
+- Stämme biegen sich nicht → `DynamicWind.Trunk.StiffnessCompensation=0`; Editor läuft mit 3 Bildern/s → Hintergrunddrosselung aus; HLSL vor dem Einbau mit dxc prüfen (Volltext Abschnitt 10).

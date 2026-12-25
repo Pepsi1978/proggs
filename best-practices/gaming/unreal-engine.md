@@ -143,6 +143,10 @@ Quellen: https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-perfo
 
 **Figur [ABL]:** Zuerst mit dem Vorlagen-Mannequin lauffähig machen, dann Animationen und MetaHuman. Bei sichtbarer Nanite-Verschiebung einen mitwandernden Kollisionsteppich aus derselben Höhenrechnung erzeugen.
 
+## 11. Weiterführende Themendateien
+
+Naturwelt: `naturwelt-wind-und-bewegung`, `-see-wasser-und-wellen`, `-seegrund`, `-unterwasser-schwimmen-boot-fische`, `-waldboden-und-vegetation-schweden`, `-wetter-licht-himmel`, `-geraeusche`. Unreal: `spielfigur-unreal`, `unreal-boden-streu-und-wald`, `unreal-weltbau-leistung-und-stabilitaet`, `unreal-regelbare-welt`, `unreal-fernsteuerung-mcp-python-sprache`. Dazu `gelaende-geodaten-und-photogrammetrie`, `fab-megascans-und-freie-inhalte`. Je Thema gibt es eine `-kurzcheck.md`.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

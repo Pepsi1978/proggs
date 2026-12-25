@@ -109,7 +109,7 @@ Forenberichte von Nutzern, nicht selbst geprüft, nur aus Suchauszügen:
 - **World Partition nach Neustart leer:** Regionen sind ungeladen, erst alle Akteure laden, sonst findet auch die Suche nichts.
 - **Rote Meldung „Cached lighting … clipped“** bei fester Belichtung über EV 12: `r.EyeAdaptation.CachedLightingPreExposure` anheben (Projekteinstellung).
 - **Massenbäume:** Megaplants sind SkeletalMeshes, klassisches Foliage nimmt sie nicht. `InstancedSkinnedMeshComponent.add_instances` je Zelle und Baumart setzt rund 50.000 Bäume in 20 bis 40 s.
-- **Uneinheitliche Höhen am Grenzsee:** Das schwedische Modell hatte den Spiegel bei 141,19 m, mein Wasser lag 0,31 m zu hoch, ein Drittel einer kleinen Insel fehlte. Seespiegel immer aus dem Raster selbst messen (häufigster Wert).
+- **Uneinheitliche Höhen bei Geodaten aus zwei Ländern:** Der Seespiegel im Modell weicht um einige Dezimeter vom Tabellenwert ab; bei mir lag das Wasser 0,31 m zu hoch, ein Drittel einer kleinen Insel fehlte. Seespiegel immer aus dem Raster selbst messen (häufigster Wert).
 
 - **Absturz beim Einschalten von Nanite am großen Landscape (9 × 13 km, 2-m-Raster).** Log: „Ran out of memory … Auslagerungsdatei ist zu klein“, andere Programme melden 0xc000012d, sogar `dwm.exe` startet neu. Ursache: Alle Streaming-Proxys bauen gleichzeitig, je Stück (1 Mio. Dreiecke) zeitweise rund 30 GB. Fix: `landscape.Nanite.MaxSimultaneousMultithreadBuilds` begrenzen (Vorgabe -1 = unbegrenzt), hier 3; reservierten Speicher überwachen (Commit), nicht nur belegten RAM. Fertige Stücke bleiben im DDC.
 - **Editor belegt nach vielen Python-Läufen über 90 GB**, frisch gestartet 7 GB (vermutlich Undo-Verlauf mit großen Instanzlisten). Fix: speichern und neu starten, bevor speicherhungrige Bauten laufen.
@@ -157,6 +157,29 @@ Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine
 **Wind und Figur (Quelltext)**
 - DynamicWind ist nach Laden, Neustart und im Spiel wieder auf 5 m/s +X (`DynamicWindSubsystem.cpp:665-686`); ohne Rauschtextur fester Querschub; Bäume ab rund 150 m starr (`animation_min_screen_size` 0,1 auf 0,03 bis 0,04); Stärke 0 schaltet auch das Ausweichen ab.
 - Figur läuft durch instanzierte Skelettbäume (Körper nur aus einem PhysicsAsset); Foot Placement kennt Nanite-Verschiebung nicht; `PhysSwimming` braucht ein Wasservolumen.
+
+## 10. Wind, Material, Editor: weitere Fallen (25.12.2026 15:37)
+
+**Selbst erlebt (5.9.0)**
+- **Bäume biegen sich im Sturm kaum, nur Äste und Blätter wackeln.** `DynamicWind.Trunk.StiffnessCompensation` steht auf 0,5 und lässt nur rund ein Zehntel der Stammbiegung zu; `MaxBend`, `WindResponseScale` und `Modal.Compress*` ändern daran nichts (`Modal.*` wirkt nur auf Äste). Fix: auf 0 setzen, `DynamicWind.Trunk.MaxSettlingTime` von 6 auf 16. Gemessen: Wipfel einer 12- bis 15-m-Kiefer im 17-m/s-Sturm 6 statt 25 Bildpunkte Schwingbreite (`DynamicWindProvider.cpp:425, 2066-2107`).
+- **Bildrate im Editor fällt auf genau 3 Bilder/s**, Aufnahmen sind verwischt, Skripte wirken träge: Editor liegt im Hintergrund („Use Less CPU when in Background“). Fix: `[/Script/UnrealEd.EditorPerformanceSettings] bThrottleCPUWhenNotForeground=False` in `%LOCALAPPDATA%/UnrealEngine/5.9/Saved/Config/WindowsEditor/EditorSettings.ini`. Bildraten nie im Hintergrund messen, dabei hielt ich die Drosselung für ein langsames Material.
+- **4K-Ansicht wirkt pixelig:** Der Editor rechnet bei hoher Bildschirmauflösung intern kleiner. Fix: `r.Editor.Viewport.ScreenPercentageMode.RealTime=0`, `r.Editor.Viewport.ScreenPercentage=100`.
+- **Graues Schachbrett nach Materialumbau:** ein `//`-Kommentar mitten in einer HLSL-Zeile verschluckte die Startwerte, dxc meldet „Instructions should not read uninitialized value“. Fix: HLSL vorab außerhalb von Unreal prüfen (Bauskript gegen ein nachgebautes `unreal`-Modul laufen lassen, jeden Custom-Block mit `dxc -T ps_6_6` übersetzen): 1 s statt 1 min und kein kaputtes Material in der Welt.
+- **Wetterwechsel ruckelt sekundenlang:** `set_editor_property` meldet Lichter und Wolken jedes Mal komplett neu an. Fix: Setzer der Komponente (`set_intensity`, `set_fog_density` …) und nur bei Änderung.
+- **See leuchtet bei tiefer Sonne orange:** Single Layer Water rechnet das Streulicht ohne Einfallswinkel. Fix: Streuung mit `sin(Sonnenhöhe) · (1 - Fresnel)` multiplizieren.
+- **Neustart-Skript meldet „läuft schon“, danach ist der Editor zu:** alter Prozess war noch nicht ganz beendet. Fix: vor dem Start warten, bis der Prozess weg ist, danach prüfen, ob der neue da ist.
+
+**Aus dem Quelltext 5.9.0, nicht nachgestellt**
+- Netz steht trotz Winddaten still: `is_enabled` der `DynamicWindSkeletalData` ist ab Werk falsch (`DynamicWindSkeletalData.h:674`).
+- Muster im Wasser springt bei Windwechsel (`Zeit × Tempo`): feste Drift nehmen oder Weg aufsummieren.
+- Displacement viel zu stark: Es wird mit der Landscape-Skalierung multipliziert (`NaniteVertexFactory.ush:374-378`). `r.Nanite.AllowTessellation` gibt es in 5.9 nicht.
+- Rauschen im Displacement: `ddx/ddy` sind dort 0, `SampleGrad` liest Mip 0; `SampleLevel` mit fester Mip nehmen (`MaterialTemplate.ush:167-177`).
+- Decals fehlen auf Single Layer Water (`BasePassPixelShader.usf:1141`); `SceneTextureLookup` im Custom-Knoten ist vorbelichtet (`MaterialTemplate.ush:3198`).
+- Würfelaufnahme hat anderes Licht: Lumen ist dort aus (`SceneCaptureRendering.cpp:822`).
+- Landscape liefert kein Physikmaterial ohne `LandscapePhysicalMaterialOutput`.
+- Klänge fehlen still: Vorgabe 32 Stimmen, 64 bis 96 setzen (`AudioSettings.h:94`); m4a lässt sich nicht importieren (`SoundFactory.cpp:170`).
+- `load_map` bricht mit „World Memory Leaks“ ab, wenn Python noch Weltobjekte hält (`EditorServer.cpp:1951, 2579`).
+- Speichern während des Landscape-Nanite-Baus löst eine Prüfung aus (siehe Abschnitt 9).
 
 ## Quellenschlüssel zu Abschnitt 2
 
