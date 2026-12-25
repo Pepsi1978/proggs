@@ -23,6 +23,7 @@ public static class ErinnerungWerkzeuge
     private static WerkzeugErgebnis Ok(string t) => new(t);
     private static WerkzeugErgebnis Fehler(string t) => new(t, true);
 
+    /// <summary>Genau eine Erinnerung zum Ändern; bei mehreren Treffern nie raten.</summary>
     private static (Erinnerung? E, string? Fehler) Finde(JSONObjekt a)
     {
         var alle = Abgleich.Erinnerungen;
@@ -31,17 +32,16 @@ public static class ErinnerungWerkzeuge
             var e = alle.FirstOrDefault(x => x.Id == S(a, "id"));
             return (e, e == null ? "Diese Erinnerung gibt es nicht." : null);
         }
-        var wort = S(a, "suche").Trim().ToLowerInvariant();
-        if (wort.Length == 0) return (null, "Es fehlt id oder suche.");
-        var treffer = alle.Where(x => x.Zeile.ToLowerInvariant().Contains(wort) || x.Kurz.ToLowerInvariant().Contains(wort) || x.Text.ToLowerInvariant().Contains(wort)).ToList();
+        if (!Gesetzt(a, "suche")) return (null, "Es fehlt id oder suche.");
+        var suche = S(a, "suche");
+        var treffer = ErinnerungSuche.Treffer(alle, suche, ErinnerungZeit.Jetzt);
         if (treffer.Count == 1) return (treffer[0], null);
-        if (treffer.Count == 0) return (null, $"Keine Erinnerung passt zu „{wort}“.");
-        return (null, "Mehrere passen, bitte genauer: " + string.Join("; ", treffer.Take(8).Select(x => x.Zeile)));
+        return (null, treffer.Count == 0 ? ErinnerungSuche.Keine(suche) : ErinnerungSuche.Rueckfrage(suche, treffer));
     }
 
     private static List<int> VorabAus(string t) => t.Split(',', ';').Select(x => int.TryParse(x.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var m) && m >= 0 ? (int?)m : null).Where(x => x != null).Select(x => x!.Value).Distinct().ToList();
 
-    private static string Kopf(Erinnerung e) => $"{e.DatumAnzeige()}: {e.Zeile} [id {e.Id}]" + (e.Wecker ? " (Wecker)" : "") + (e.Erledigt != 0 ? " (erledigt)" : "");
+    private static string Kopf(Erinnerung e) => ErinnerungSuche.Kopf(e);
 
     private static string StandZeile(Faellig f, long jetzt)
     {
@@ -69,10 +69,17 @@ public static class ErinnerungWerkzeuge
 
     public static WerkzeugErgebnis Lesen(JSONObjekt a)
     {
-        if (Gesetzt(a, "id") || Gesetzt(a, "suche"))
+        if (Gesetzt(a, "id"))
         {
             var (e, f) = Finde(a);
             return e != null ? Ok(Voll(e)) : Fehler(f ?? "");
+        }
+        if (Gesetzt(a, "suche"))
+        {
+            // Kein oder mehrere Treffer sind beim Lesen eine Auskunft, kein Fehler.
+            var suche = S(a, "suche");
+            var treffer = ErinnerungSuche.Treffer(Abgleich.Erinnerungen, suche, ErinnerungZeit.Jetzt);
+            return Ok(treffer.Count == 1 ? Voll(treffer[0]) : treffer.Count == 0 ? ErinnerungSuche.Keine(suche) : ErinnerungSuche.Auswahl(suche, treffer));
         }
         var art = Gesetzt(a, "art") ? S(a, "art") : "alle";
         var jetzt = ErinnerungZeit.Jetzt;
