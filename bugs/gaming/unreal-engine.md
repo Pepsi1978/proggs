@@ -261,6 +261,13 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Volumenwolken sehen aus wie Klötze oder flache Fladen.** Sichtschritt 156 m und erster Schattenschritt 150 m bei Vorgabewerten (aus dem 5.9-Quelltext gerechnet), dazu Masken, die senkrecht hochgezogen werden. Lösung und Zahlen: best-practices/gaming/unreal-wolken.md.
 - **Wolken nach dem Kartenneuladen zu senkrechten Vorhängen verschmiert.** Die Wetterwerte (Parametersammlung, Schichthöhe) waren nach dem Laden nicht gesetzt. Nach jedem Laden das Wetter neu anwenden.
 
+- **Boden blitzt für ein einzelnes Bild im grauen Karomuster (unter Wasser schwarz), ganze Kacheln.** Ursache: `r.Nanite.MaxVisibleClusters` (16 Mio.) und `r.Nanite.MaxVisiblePatches` (8 Mio.) zusammen zu hoch gesetzt; bei verformtem Nanite-Gelände werden Bildpunkte dem falschen Material zugeordnet. Mit 4 Mio. Clustern und 2 bis 4 Mio. Flicken 0 Ausfälle in 234 Bildern. Obergrenzen nie auf Verdacht erhöhen, nur bei Überlaufmeldung im Protokoll und einzeln.
+- **Einzelne Zweigschatten fehlen für ein Bild (bewegter Nanite-Wald, VSM).** Verdacht aus dem 5.9-Quelltext: `r.Shadow.Virtual.UseReceiverMaskDirectional` (ab Werk an) zeichnet nur Teilfelder. 0 setzen, dazu `r.Shadow.Virtual.Clipmap.ZRangeScale 100`; Aussetzer wurden seltener, nicht null.
+- **Schatten springen zwischen zwei Lagen.** `shadow_cache_invalidation_behavior = RIGID` bei Bäumen, die sich im Wind bewegen, oder eine zu nahe Animationsgrenze (`animation_min_screen_size`, Vorgabe 0,1). `AUTO` und 0,03 bis 0,04 setzen.
+- **Volumenwolken fressen die halbe Bildzeit.** `ViewSampleCountScale 8` kostete 30 von 57 ms in 4K. Erst mit `ProfileGPU` messen, dann an Schatten drehen.
+- **Flachwasser blitzt dunkel.** Wellenhöhe muss mit der Wassertiefe abnehmen (Tiefenkarte in der Seemaske), sonst fällt der Grund in jedem Wellental trocken.
+- **Sprachsteuerung führt Klagen als Befehl aus** („jetzt fehlen alle Bäume“ stellte den Regler Bäume auf 0). Nur kurze Befehlssätze direkt ausführen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
