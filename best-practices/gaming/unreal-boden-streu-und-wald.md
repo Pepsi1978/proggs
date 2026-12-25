@@ -589,6 +589,16 @@ Fertiges Programm: `code/steinring_physik.py` (Steinring einer Feuerstelle, übe
 - **Boden mit Verschiebung:** Höhen samt 3D-Relief auf einem 4-cm-Raster ausgeben, nicht nur die Landschaftskollision.
 - **Abziehbilder:** Landschaftsmaterial mit Decal-Antwort „None“ nimmt sie nicht an; für Asche ein flaches Netz, das dem Boden folgt und am Rand darin verschwindet.
 
+## Inseln, Ufer, Fahnen und Feuerstellen glaubwürdig (erprobt und beobachtet, 5.9, 25.12.2026 22:12)
+
+- **Ufersteine nie als geschlossenen Kranz streuen.** Das liest jeder sofort als „von Hand gelegt“. Natürlich: wenige Gruppen aus großen Blöcken mit kleinen drumherum, lange freie Strecken (Fels, Kies, Seggen, Gagel bis ans Wasser), Größen nach Potenzgesetz, einzelne Steine im flachen Wasser, und dieselben Gesteine bemoost und eingewachsen im Inneren.
+- **Kleine Inseln brauchen Unterwuchs wie die große:** Heide, Beerenkraut, Farn, Gagel, Wacholder, Totholz. Bäume auf blankem Boden wirken wie eine Modellplatte. Einzelne Grasbüschel gleichmäßig verteilt sind das zweite Warnzeichen.
+- **Angespültes Schilf liegt.** Gebogene Pflanzenblätter umzukippen lässt sie in der Luft hängen. Eigene flache Halme und Blattstücke (höchstens 1 cm hoch), Lage aus fünf Bodenpunkten, Stellen mit mehr als 0,9 cm Unebenheit verwerfen.
+- **Feuerstelle:** keine Kuppel. Asche ist flach bis leicht hohl, flockig hell in der Mitte, dunkle Krümel und Kohlestücke (1 bis 5 cm) zum Rand, ein rissig verkohltes Scheit mit weißen Kanten, ein Ast schräg über dem Ring.
+- **Fahnen und Wimpel** [extern]: Wellen laufen vom Mast zur Spitze und wachsen dabei. Zusammenhang Phasentempo/Wind = (Wellenlänge/Länge) x (Frequenz x Länge/Wind), https://arxiv.org/html/2602.06237v1 ; längenbezogene Strouhalzahlen von 0,40 und 0,59 dort nach Eloy 2008. Für einen Wimpel von 3,6 m ergeben sich [A] rund 0,3 bis 0,5 Schläge je Sekunde bei 4 m/s und 1 bis 2 bei 10 m/s. Schwedischer Wimpel: Länge rund ein Drittel der Mastlänge, Blau oben, Handelsmaße 300 bis 500 x 50 cm, https://www.hornbach.se/p/vimpel-sverige-flagmore-500x50cm-polyester/5127621/ .
+- **Säulenwacholder ohne eigenes Modell:** aus Zweigen eines Wacholder-Pakets zusammensetzen (goldener Winkel, Zweige steil nach oben, Radius rund 11 % der Höhe, rund 1000 Zweige je Pflanze als Instanzen).
+- **Steilufer aus 2-m-Höhendaten werden zu Hängen.** Wände mit gescannten Klippen auf die echte Kante setzen, Fuß mindestens 1 m unter Wasser.
+
 ## 6. Widersprüche und offene Punkte
 
 - **WPO-Abschaltweite:** Trägt das Streumaterial das Relief per WPO nach, darf die Weite nicht greifen, bevor das Teil ausgeblendet ist (sonst sackt es ab). Der Windbericht empfiehlt aus Kostengründen 25 bis 50 m. Lösung: WPO-Weite gleich oder größer als End Cull.

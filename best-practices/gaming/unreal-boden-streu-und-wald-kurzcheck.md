@@ -13,3 +13,5 @@
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-waldboden-und-vegetation-schweden.md` (Mengen je m²), `unreal-weltbau-leistung-und-stabilitaet.md`, `spielfigur-unreal.md` (Kollisionsteppich).
 Volltext: `unreal-boden-streu-und-wald.md`
+- Ufersteine in Gruppen mit langen Lücken, nie als Kranz; gleiche Steine auch im Inneren. Kleine Inseln brauchen denselben Unterwuchs wie große.
+- Angespültes liegt flach (eigene Modelle, 5 Bodenpunkte). Asche ist flach und flockig, keine Kuppel. Wimpel: Wellen wandern zur Spitze, Blau oben.

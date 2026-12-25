@@ -23,3 +23,7 @@ Volltext: `unreal-engine.md`
 - Stämme biegen sich nicht → `DynamicWind.Trunk.StiffnessCompensation=0`; Editor läuft mit 3 Bildern/s → Hintergrunddrosselung aus; HLSL vor dem Einbau mit dxc prüfen (Volltext Abschnitt 10).
 - Gelöschte Akteure sind nach dem Neustart wieder da → Datei unter `__ExternalActors__` mitlöschen; Gras ganz weg nach höherer Dichte → `foliage.MaxTrianglesToRender` anheben; Schließen abgelehnt → Befehl wiederholen (Volltext Abschnitt 11).
 - Weltteile fehlen nach dem Start, Dateien sind aber da → mit `-NoAssetRegistryCache` starten; ferne Bäume verschwinden → `r.Nanite.MaxVisibleAssemblyParts=2097152` (Volltext Abschnitt 12).
+- Fahne/Pflanze zittert immer schneller → `Time * f(Wind)` im Material; feste Takte, nur Amplituden vom Wind abhängig.
+- Boden sticht durch flache Dinge → Displacement; Relief dort glätten, auf 98-%-Quantil setzen, im Spiel eindrücken.
+- Netz grau trotz vorhandener Materialien → leere Steckplätze, nach jedem Import prüfen. Prüfung mit 0 Teilen ist kein Erfolg.
+- Spiegel flau → `SCS_FinalColorHDR` durch `SCS_SceneColorHDR` ersetzen. Ferne Streifen → Streaming aus.

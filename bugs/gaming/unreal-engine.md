@@ -246,6 +246,18 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 
 **Aus Recherche, nicht selbst bestätigt:** Flitter im Lack macht Spiegelungen grieselig, solange `r.ClearCoatNormal` aus ist (`DeferredShadingRenderer.cpp:244`). Autoscheiben spiegeln matt, weil Front-Layer-Spiegelungen ab Werk aus sind (`FrontLayerTranslucency.cpp:34`). Nanite-Verschiebung auf Landschaft mit ungleicher Z-Skalierung streift an Hängen (UE-367789). Dunkle Linien auf der Landschaft in 5.9 (UE-423064), keine Abhilfe bekannt. CommonUI wechselt in 5.6 bis 5.8 beim Menüöffnen per Gamepad auf Maus.
 
+## 13. Zitternde Fahnen, Boden sticht durch Dinge, Spiegel, Bau (selbst erlebt, 5.9.0, 25.12.2026 22:12)
+
+- **Fahne, Plane oder Pflanze zittert, und zwar immer schneller, je länger Unreal läuft.** Ursache: Im Material steht `sin(Time * f(Wind))`. Schwankt der Wind, ändert sich die Phase um `Time * df`, bei großer Laufzeit also riesig. Lösung: feste Takte, nur die Amplituden hängen vom Wind ab (mehrere Wellen überblenden), oder die Phase im Programm aufsummieren und als Parameter übergeben. Nie Zeit mal veränderlichen Wert.
+- **Nadelboden und Moos stechen durch Pfanne, Teller, Zeltboden („Löcher im Metall“).** Ursache: verschobene Nanite-Landschaft (Displacement) ragt über die berechnete Auflage, die Kollision ist geglättet. Lösung in drei Teilen: Relief unter den Standplätzen glätten (feine Unebenheit auf ein Achtel), flache Dinge auf das 98-%-Quantil der dicht abgetasteten Oberfläche setzen, im Spiel den Boden unter liegenden Dingen über die Spurtextur 2 cm eindrücken und beim Aufheben zurückfedern lassen.
+- **Importierte Netze grau, obwohl die Materialien da sind.** Der Steckplatz im Netz war leer (Neuimport nach dem Materiallauf). Lösung: Prüfskript über alle Netze, das leere oder `WorldGridMaterial`-Plätze nach Slotnamen neu verbindet; nach jedem Import laufen lassen.
+- **Ein Setzskript räumt mehr als seinen Ordner.** Teilstrecken eines Bauablaufs einzeln zu starten kann alle späteren Schritte löschen (hier Totholz, Streu, Schilf). Prüfskripte müssen warnen, wenn sie zu wenige Teile finden, „0 Fehler bei 0 Teilen“ ist kein Erfolg.
+- **Spiegelbild über SceneCapture ist flau und endet bei rund 44.** `SCS_FinalColorHDR` läuft durch die Farbtafel des Tonemappers. Für Spiegel `SCS_SceneColorHDR` (ohne Nachbearbeitung) nehmen und im Material selbst belichten.
+- **Unity-Build verschmilzt gleichnamige Hilfsfunktionen** (`Pi`, `Klemme`, `Grad` in namenlosen Namensräumen mehrerer .cpp) zu Fehlern. Lösung: `bUseUnity = false` in der Build.cs oder eindeutige Namen.
+- **Helle Streifen auf fernem Gelände.** Nicht geladene World-Partition-Kacheln zeigen nur das grobe HLOD-Gelände. Bei Welten, die in den Speicher passen: `is_spatially_loaded = False` für alle Akteure.
+- **Nanite-Netze mit weichen großen Flächen zeigen Facetten:** Normalen werden mit 8 Bit gespeichert, im Netz die Normalengenauigkeit erhöhen.
+- **Bildschirmaufnahme über den Editor-Viewport verschiebt die Kamera des Menschen am Rechner.** Für Prüfbilder die Aufnahme mit eigener Transformation (`captureTransform`) nutzen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
