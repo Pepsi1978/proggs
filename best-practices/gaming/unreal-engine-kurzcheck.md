@@ -1,0 +1,9 @@
+# Kurzcheck: Unreal Engine 5.9 (Stand 25.12.2026 10:22)
+- Vor der Installation Launcher ≥ 0.132.0, sonst fehlen Komponenten. C++: VS 2026 mit MSVC 14.50, nicht 14.51.
+- MCP: All Toolsets an, Editor zuerst, dann Claude Code; Aufrufe nacheinander; kein PIE beim Ändern und Speichern; nur 127.0.0.1.
+- PCG aus Python nur über `ExecuteGraphInstance`, asynchron abwarten, `Error`/`Value` prüfen. Je Thema ein PCG-Volume.
+- Stabile Dichte [ABL]: fest sampeln, dann nach Positions-Zufallswert filtern.
+- Hügel in eigenen Edit Layer, Stärke über Layer-Alpha. Heightmap UInt16, Z-Scale = Spanne (m) × 100 / 512.
+- Rücknahme über Parameterdatei mit Verlauf, nicht allein über Editor-Undo. Level Snapshots erfassen kein Landscape.
+- Fab nur über Unreal MCP oder Agent API, NoAI-Kennzeichen prüfen, Rohdateien nie in ein öffentliches Repo.
+Volltext: `unreal-engine.md`

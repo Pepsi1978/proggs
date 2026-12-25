@@ -1,0 +1,120 @@
+# Unreal Engine 5.9: Best Practices
+
+**Stand:** 25.12.2026 10:22 · **Anker:** Unreal Engine 5.9.0 (10.12.2026), 5.8.4 (20.10.2026), RealityScan 2.2 · Webrecherche, im Editor noch nicht selbst geprüft. [ABL] = eigene Ableitung.
+
+## Kernfakten
+- UE 5.9 ist die neueste stabile Version. Installation nur über den Epic Games Launcher (Konto, Anmeldung und EULA macht ein Mensch).
+- Royalty: 5 % erst ab 1 Mio. USD Umsatz je Produkt. Lizenzseiten waren nur in Auszügen lesbar, vor einem Verkauf prüfen.
+- Unreal MCP ist in 5.9 experimentell, startet mit dem Editor, `http://127.0.0.1:8000/mcp`, ohne Authentifizierung. All Toolsets muss aktiv sein.
+- Kein belegtes Toolset für Landscape, Wasser oder Nebel: `execute_python` bzw. eigene Python-Toolsets nutzen.
+- Python 5.9 für Gelände: `LandscapeEditorSubsystem.set_heightmap_data`, `Landscape.create_edit_layer`, `LandscapeEditLayerBase.set_alpha_for_target_type`.
+- Megascans und Megaplants sind seit 05.11.2026 wieder komplett gratis (ohne genanntes Enddatum), Rohdateien nie in ein öffentliches Repo.
+- Lantmäteriet: Geländemodell 1 m, CC BY 4.0, seit Februar 2025 gratis; Download nur mit Geotorget-Konto.
+- Unreal Canvas: generative Arbeitsfläche mit Anbieterkosten, kein Levelbau-Werkzeug.
+
+Gegenstück: `bugs/gaming/unreal-engine.md`
+
+## 1. Version und Installation
+
+- Vor der Engine-Installation den Epic Games Launcher auf mindestens 0.132.0 aktualisieren. https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274
+- Für C++ unter 5.9: VS 2026 mit MSVC-14.50-Toolset und Windows SDK 10.0.26100; nicht 14.51. https://dev.epicgames.com/documentation/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine
+- Nur benötigte Komponenten wählen; alles ist nachrüstbar ohne Neu-Download der Engine. https://dev.epicgames.com/documentation/unreal-engine/install-unreal-engine
+- Experimentelle Features (Nanite Foliage) nicht ungeprüft ausliefern; gepackten Build früh testen. https://dev.epicgames.com/documentation/unreal-engine/nanite-foliage
+- Neue Hauptversion in neues Verzeichnis, Hotfixes dürfen ins selbe (Aussage der Offline-Installer-Seite). https://dev.epicgames.com/documentation/unreal-engine/offline-installer-of-unreal-engine
+
+## 2. MCP-Steuerung und Unreal Canvas
+
+1. Vor jeder MCP-Sitzung committen/Source Control; vor und nach Massenänderungen speichern [PLUG], [UEFN-PY].
+2. All Toolsets prüfen; nach Verbindung zuerst `list_toolsets` und `AgentSkillToolset.ListSkills` [PLUG], [PREV].
+3. Aufrufe seriell; große Serien als ein `execute_python`-Skript, Prüfen/Screenshots einzeln [MCP59], [PY].
+4. Skripte in `ScopedEditorTransaction` kapseln (Imports ausgenommen) [PYED].
+5. Vor Änderungen PIE-Zustand prüfen; nach Speichern zurücklesen [PLUG], [FB], [SK59].
+6. Claude Code in externem Terminal starten, wenn der Editor zum Kompilieren neu startet: https://forums.unrealengine.com/t/critical-issue-with-new-mcp-workflow/2731256
+7. Projektregeln als "Instructions" in Project Settings (landet in DefaultGame.ini) [MCP59].
+8. PCG: Skill lesen lassen, Beispielgraphen referenzieren, inkrementell ausführen [PCG].
+9. Screenshots: kleine Ausschnitte, feste Kameraposen (Ergebnis ist sehr groß) [FB].
+
+## 3. Fab, Megascans, Lizenzen
+
+1. Gratis-Assets früh zur Fab-Bibliothek hinzufügen (Bedingungen werden beim Erwerb festgeschrieben, EULA 7a) und lokal sichern.
+2. Fab-Rohassets nie in ein öffentliches Git-Repo; nur privat mit Mitwirkenden (EULA 5a). Asset-Ordner per .gitignore ausschließen.
+3. Als Agent nur Unreal MCP (Fab-Toolset) oder /p/agents-API nutzen, nie die Website scrapen (ToS 1.8). Limits und Retry-After beachten.
+4. Vor KI-Nutzung je Asset isAiForbidden prüfen; bei Epic-Inhalten besonders (139/198 NoAI).
+5. Megaplants wegen "Experimental" nicht ungeprüft in ein Verkaufsspiel; vorab paketierten Build testen.
+6. Preisangaben zu Megascans immer live prüfen (mehrfach geändert; quixel.com/ai-info ist veraltet).
+7. Lizenzzustimmung nie durch den Agenten selbst setzen (user_accepted_eula nur nach Ja des Nutzers).
+
+## 4. RealityScan / Photogrammetrie
+
+- Video nicht blind importieren: extern Frames ziehen oder mit kurzem Abstand importieren und unscharfe sowie reine Wasserbilder vor der Ausrichtung entfernen. https://forums.unrealengine.com/t/video-frames-import-2026/2845444
+- SRT vor der Verarbeitung sichern und als Flight Log (CSV) nutzen; Projekt-Koordinatensystem vorher setzen. https://rshelp.capturingreality.com/en-US/tools/flightlogimport.htm
+- Überlappung mindestens 60 %, besser ca. 70 bis 80 %. https://rshelp.capturingreality.com/en-US/appbasics/alignsettings.htm
+- Über Wasser höher fliegen, in jedem Bild Land zeigen (Esri: ca. 25 %). https://www.esri.com/arcgis-blog/products/drone2map/3d-gis/generating-high-quality-outputs-from-drone-imagery
+- DTM erst nach Klassifizierung exportieren. https://rshelp.capturingreality.com/en-US/tutorials/aerialimport.htm
+- Bei ODM `--video-limit` bewusst setzen (Standard 500). https://docs.opendronemap.org/arguments/video-limit/
+- Wenn nur die Form zählt: zuerst offenes DGM1 prüfen. https://sg.geodatenzentrum.de/public/gdz/dokumentation/deu/dgm1.pdf
+- Unreal-Z-Scale = Höhenumfang (m) × 100 × 0,001953125. https://dev.epicgames.com/documentation/unreal-engine/importing-and-exporting-landscape-heightmaps-in-unreal-engine
+
+## 5. Höhen- und Geodaten (Schweden)
+
+1. Höhendaten aus `dtm-cog` (CC BY 4.0) nehmen; Kacheln anonym per STAC suchen, erst zum Download anmelden. Laserdata meiden, solange das DTM reicht.
+2. Die `_brytgeometri.gpkg` der Kachel als Uferlinie nutzen: passt zur Höhe im DTM und liefert die konstante Seehöhe.
+3. Bis zum letzten Schritt in Float32 und SWEREF 99 TM bleiben; erst beim Export nach UInt16.
+4. zmin, zmax, Pixelabstand, Z-Scale und Actor-Z neben die PNG schreiben; bei Kacheln überall dieselben zmin/zmax verwenden (sonst Stufen an den Nähten).
+5. zmin unter den tiefsten Seegrund legen, nicht unter den Wasserspiegel des DTM.
+6. Credits von Anfang an führen: Lantmäteriet (Produktname, ©, bearbeitet, CC BY 4.0), SMHI, ggf. OSM/Copernicus; NMD und Skogsstyrelsen freiwillig.
+7. Vor Nutzung von Tiefendaten die Nutzungsbeschränkung des einzelnen Datensatzes lesen.
+
+## 6. Regelbare Welt: PCG, Landscape, Vegetation
+
+1. PCG aus Python nur über `ExecuteGraphInstance`, asynchron abwarten, `Error` und `Value` prüfen. https://dev.epicgames.com/documentation/unreal-engine/scripting-the-unreal-editor-using-python
+2. PCG-Parameter über `PCGGraphParametersHelpers` bzw. `SetGraphInstanceParams`, nicht über verschachteltes `set_editor_property`. [ABL] https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/PCGGraphParametersHelpers?application_version=5.7
+3. Geländeänderungen per Skript in eigene Edit Layers; Stärke über Layer-Alpha. https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/LandscapeEditLayerBase?application_version=5.9
+4. Stabile Dichte: fest sampeln, dann nach Positions-Zufallswert filtern. [ABL]
+5. Level Snapshots nicht als Landscape-Sicherung verwenden. https://dev.epicgames.com/documentation/en-us/unreal-engine/level-snapshots-in-unreal-engine
+6. GPU-PCG nicht für Inhalte mit Kollision, Ray Tracing oder Speicherbedarf. https://dev.epicgames.com/documentation/en-us/unreal-engine/using-pcg-with-gpu-processing-in-unreal-engine
+7. Parameterdatei mit Verlauf statt Verlass auf Editor-Undo. [ABL]
+8. MegaLights: kein Wasser/keine Wolken, Sonne über VSM. https://dev.epicgames.com/documentation/en-us/unreal-engine/megalights-in-unreal-engine
+
+## 7. Spracheingabe zum Editor
+
+1. Für `/voice` auf Deutsch `language` setzen, sonst wird Englisch erkannt. https://code.claude.com/docs/en/voice-dictation
+2. Skriptsteuerung mit Abo: kein `--bare`, `ANTHROPIC_API_KEY` entfernen, mit `/status` prüfen. https://code.claude.com/docs/en/authentication
+3. Für schnelle Reaktion eine offene Streaming-Sitzung statt Neustart je Befehl; bei TypeScript `startup()` zum Vorwärmen. https://code.claude.com/docs/en/agent-sdk/typescript
+4. In `-p` Berechtigungen ausdrücklich setzen (`--allowedTools`/`--permission-mode`). https://code.claude.com/docs/en/headless
+5. Unreal-Schnittstellen (30010, 8000) nur auf 127.0.0.1 belassen; `generateTransaction` für Rückgängig setzen. https://dev.epicgames.com/documentation/unreal-engine/remote-control-quick-start-for-unreal-engine
+6. Kurze Befehle deterministisch lokal ausführen, nur Komplexes an das Modell. **[Vorschlag]**
+7. Globale Taste mit `RegisterHotKey` + `MOD_NOREPEAT`; Hook nur bei echtem Halten, auf eigenem Thread. https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc
+
+## Quellenschlüssel zu Abschnitt 2
+
+Epic, direkt gelesen:
+- [MCP59] https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?lang=en-US
+- [MCP58] https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?application_version=5.8
+- [RN59] https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes?lang=en-US
+- [PY] https://dev.epicgames.com/documentation/unreal-engine/using-python-with-ai-agents-in-unreal-engine?lang=en-US
+- [PYED] https://dev.epicgames.com/documentation/unreal-engine/scripting-the-unreal-editor-using-python?lang=en-US
+- [PCG] https://dev.epicgames.com/documentation/unreal-engine/working-with-pcg-and-llms-using-unreal-mcp-in-unreal-engine
+- [ACP] https://dev.epicgames.com/documentation/unreal-engine/run-external-ai-agents-in-the-unreal-assistant-panel-in-unreal-engine?lang=en-US
+- [CAN-O] https://dev.epicgames.com/documentation/unreal-engine/unreal-canvas-overview-in-unreal-engine
+- [CAN-S] https://dev.epicgames.com/documentation/unreal-engine/getting-started-with-unreal-canvas-in-unreal-engine
+- [UEFN-PY] https://dev.epicgames.com/documentation/fortnite/python-scripting-with-uefn-mcp (UEFN, nicht Standard-UE)
+- [UEFN44] https://dev.epicgames.com/documentation/fortnite/44-00-fortnite-ecosystem-updates-and-release-notes (UEFN)
+
+Epic, über Zusammenfassungsdienst gelesen:
+- [F59] https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274
+- [PREV] https://forums.unrealengine.com/t/unreal-engine-5-9-megajam-preview/2852840
+- [QFE] https://forums.unrealengine.com/t/current-available-quick-fix-solutions/2829
+- [FAB] https://www.fab.com/o/news/fab-meets-your-ai-agent-search-and-install-assets-through-unreal-mcp
+- [PYSET] https://dev.epicgames.com/documentation/unreal-engine/python-settings-in-the-unreal-engine-project-settings?lang=en-US
+- [RC] https://dev.epicgames.com/documentation/en-us/unreal-engine/remote-control-quick-start-for-unreal-engine
+- [RCWS] https://dev.epicgames.com/documentation/unreal-engine/remote-control-api-websocket-reference-for-unreal-engine?lang=en-US (nur Suchausschnitt)
+- [EUW] https://dev.epicgames.com/documentation/unreal-engine/editor-utility-widgets-in-unreal-engine?lang=en-US
+
+Epics Claude-Code-Plugin (lokale Kopie, Version 3.1.1, gelesen; Repo https://github.com/EpicGames/unreal-engine-skills-for-claude-code-plugin):
+- [PLUG] README.md, skills/unreal-mcp/SKILL.md, references/setup.md, references/operations.md
+
+Community (nicht von Epic bestätigt):
+- [CAT] https://tc-imba.github.io/ue-official-mcp/references/toolsets/ (Toolset-Katalog, 5.8.0)
+- [FB] https://forums.unrealengine.com/t/feedback-after-using-modelcontextprotocol-toolsets-agentically/2731505
+- [SK59] https://github.com/chongdashu/unreal-5.9-skill/blob/main/.claude/skills/unreal-5-9/SKILL.md (5.9.0, unter macOS erprobt)

@@ -55,7 +55,7 @@ best-practices/
 | `web/` | 6 | Chrome-Erweiterungen, TypeScript, 3D Web, Webseitenbau/Webdesign/Effekte, Lottie/Rive/SVG-Animationen, Terminal-Farbschemata | `bugs/web/` |
 | `apis/` | 17 | LLM-/HTTP-APIs + OAuth (16 gepaart + `multi-provider` ungepaart; neu: `stt-provider`) | `bugs/apis/` |
 | `peripherie/` | 1 | Elgato Stream-Deck | `bugs/peripherie/` |
-| `gaming/` | 2 | NVIDIA DLSS Override (App/Profile Inspector, Anti-Cheat), DLSS-5-Mod inoffiziell (OptiScaler-DLSSNR) | `bugs/gaming/` |
+| `gaming/` | 2 | NVIDIA DLSS Override (App/Profile Inspector, Anti-Cheat), DLSS-5-Mod inoffiziell (OptiScaler-DLSSNR), Unreal Engine 5.9 (`gaming/unreal-engine.md`) | `bugs/gaming/` |
 | `assets/` | 2 | Icon-Building, 3D-Optik | `bugs/assets/` |
 | `agents/` | 4 | Orchestrator-Agent, Loop Engineering, Anti-Halluzinations-Regeln (konzeptionell, ungepaart), KI-Agenten selbst bauen (`agenten-bauen.md`, Stand 04.10.2026) | `bugs/agents/` |
 | `second-brain/` | 9 | Selbstgehostetes persönliches Memory („zweites Gehirn") — Architektur/Best-Practices (konzeptionell) | — (ungepaart) |

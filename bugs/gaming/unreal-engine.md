@@ -1,0 +1,132 @@
+# Unreal Engine 5.8/5.9: Bugs und Fallen
+
+**Stand:** 25.12.2026 10:22 · **Anker:** Unreal Engine 5.9.0 (10.12.2026), 5.8.4 (20.10.2026), RealityScan 2.2 · Webrecherche, im Editor noch nicht selbst geprüft. [ABL] = eigene Ableitung.
+
+Gegenstück: `best-practices/gaming/unreal-engine.md`
+
+## 1. Version und Installation
+
+1. Symptom: 5.8/5.9 installiert nur Core Components. Ursache: Launcher älter als 0.132.0. Versionen: 5.8, 5.9. Fix: "Manage modules and plugins" und Komponenten nachwählen. URL: https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274
+2. Symptom: C++-Build mit neuer VS-2026-Version scheitert bzw. nicht unterstützt. Ursache: MSVC 14.51 wird nicht unterstützt. Versionen: 5.9. Fix: 14.50-LTSC-Toolset installieren. URL: https://dev.epicgames.com/documentation/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine (das Symptom "scheitert" ist abgeleitet, die Seite sagt nur "nicht unterstützt")
+3. Symptom: Gepacktes Projekt stürzt beim Laden von PVE/Nanite-Foliage-Meshes ab (RawIndexBuffer.h Assert). Ursache: ungeklärt. Versionen: 5.8, 5.8.1. Fix: keiner bestätigt; Nanite am Mesh abschalten (Darstellung leidet). URL: https://forums.unrealengine.com/t/procedural-vegetation-nanite-foliage-meshes-crash-packaged-project/2730886
+4. Symptom: VRAM wächst je Öffnen des MetaHuman Creator um etwa 1 GiB. Ursache: unbekannt. Versionen: 5.9.0. Fix: keiner. URL: https://forums.unrealengine.com/t/ue-5-9-0-metahuman-creator-retains-about-1-gib-of-additional-dedicated-gpu-memory-per-reopen/2885142
+5. Symptom: Web-Export ohne UI auf iOS 26.0.1. Ursache: fehlendes WebGPU-Vertexformat in WebKit. Versionen: 5.9.0. Fix: iOS aktualisieren; 5.9.1 angekündigt. URL: https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274
+6. Symptom: PCG-Paint-Tool aktualisiert nicht live. Ursache: unbekannt. Versionen: 5.8.4 (UE-401568). Fix: beliebige andere Aktion ausführen. URL: https://forums.unrealengine.com/t/5-8-4-hotfix-released/2842775
+
+## 2. MCP-Steuerung und Unreal Canvas
+
+1. **Symptom:** Neue Projekte, Agent hat keine Level-/Actor-/Asset-Werkzeuge. **Ursache:** Toolset-Plugins aus, MCP an (UE-412135). **Versionen:** 5.9 Preview 1. **Fix:** All Toolsets aktivieren, neu starten; QFE schaltet es standardmäßig ein. **URL:** [PREV], [QFE]
+2. **Symptom:** Server läuft, nur `AgentSkillToolset` sichtbar. **Ursache:** Toolset-Plugins nicht aktiviert (Ursache im Thread nicht bestätigt). **Versionen:** 5.8. **Fix:** AllToolsets (und EditorToolset) aktivieren, Neustart. **URL:** https://forums.unrealengine.com/t/5-8-stable-mcp-is-not-initializing-exposing-tools-was-no-an-issue-in-5-8-preview/2729455
+3. **Symptom:** `CaptureViewport` mit leeren Argumenten: `input param "captureTransform" needs a default value`. **Ursache:** optionale Structs ohne Default. **Versionen:** 5.8.3. **Fix:** `{"captureTransform":null,"annotations":null}`. **URL:** https://github.com/EpicGames/unreal-engine-skills-for-claude-code-plugin/issues/7
+4. **Symptom:** `save_assets` meldet Erfolg, nichts gespeichert. **Ursache:** PIE läuft bzw. Paket nicht dirty. **Versionen:** 5.8.x. **Fix:** PIE stoppen, speichern, zurücklesen; in Python `only_if_is_dirty=False`. **URL:** [FB], [SK59]
+5. **Symptom:** StringTable-Änderungen verschwinden; `import_file` kann vorhandenes Asset gelöscht zurücklassen. **Ursache:** Paket nicht dirty / Create-Konflikt. **Versionen:** 5.8.x. **Fix:** `string_table.modify()` vor Import; vorher sichern. **URL:** [FB]
+6. **Symptom:** `set_properties` auf `UInputMappingContext.Mappings` meldet Erfolg, `get_properties` bestätigt, Asset bleibt leer. **Ursache:** vermutet Reflection-Setter. **Versionen:** 5.8.0. **Fix:** Mappings im Editor anlegen. **URL:** https://forums.unrealengine.com/t/unreal-mcp-modelcontextprotocol-objecttools-set-properties-on-uinputmappingcontext-mappings-silently-fails-to-persist-get-properties-returns-phantom-values/2732377
+7. **Symptom:** Fehlschläge kommen als OK mit Fehlertext; `list_toolsets` direkt nach Start unvollständig. **Ursache:** unstrukturierte Fehler, späte Registrierung (Autor-Vermutung). **Versionen:** 5.8. **Fix:** Antworttext prüfen, vollständige Liste abwarten. **URL:** https://forums.unrealengine.com/t/unreal-mcp-codex-issue-analysis-report/2730883
+8. **Symptom:** Tool-Antwort besteht aus tausenden Blueprint-Fehlerzeilen, Schreibvorgang lief trotzdem. **Ursache:** vermutet Spawner-Vorschauactors. **Versionen:** UEFN 42.20. **Fix:** keiner; vor Wiederholung Zustand lesen. **URL:** https://forums.unrealengine.com/t/mcp-tool-calls-return-blueprint-runtime-errors-instead-of-the-tools-return-value/2833175
+9. **Symptom:** Nach Editorneustart veraltete Sitzung/Werkzeuge weg. **Ursache:** Server lebt im Editorprozess; Agent im eingebauten Terminal stirbt mit. **Versionen:** 5.8. **Fix:** `/mcp` neu verbinden, externes Terminal oder Proxy. **URL:** [FB], [PLUG], https://forums.unrealengine.com/t/critical-issue-with-new-mcp-workflow/2731256
+10. **Symptom:** Windows: SessionStart-Hook des Epic-Plugins läuft außerhalb eines UE-Projekts ins 5-s-Timeout. **Ursache:** Git Bash liest `//*.uproject` als UNC-Netzwerkpfad. **Versionen:** Plugin 3.1.1. **Fix (vorgeschlagen, nicht gemergt):** in `find_project_root` `local directory="${1%/}"`. Die lokale Kopie enthält den Fix nicht. **URL:** https://github.com/EpicGames/unreal-engine-skills-for-claude-code-plugin/issues/12
+11. **Symptom:** Nach Editorende bleibt Port bis ca. 23 s belegt; neuer Editor bindet nicht und versucht es nicht erneut. **Ursache:** nicht genannt. **Versionen:** 5.9.0 (macOS). **Fix:** warten bzw. `ModelContextProtocol.StartServer`. **URL:** [SK59]
+
+## 3. Fab, Megascans, Lizenzen
+
+Forenberichte von Nutzern, nicht selbst geprüft, nur aus Suchauszügen:
+1. UE 5.8: Absturz/GPU-Crash mit Megaplants im paketierten Build bzw. Offline-Render; gemeldeter Workaround: Skeletal Meshes aus der PVE-Datei neu exportieren (hilft nicht allen). https://forums.unrealengine.com/t/ue-5-8-megaplants-error-crash/2730113
+2. Hohe Game-Thread-Zeiten bei vielen instanzierten Megaplants (5.7.2, laut Thread auch 5.8.1). https://forums.unrealengine.com/t/severe-game-thread-slowdown-with-megaplants-nanite-foliage-at-scale-ue-5-7-2/2698484
+3. Eigene Beobachtung 25.12.2026: Fab Agent API liefert bei is_free=false trotzdem Gratis-Listings (Filter scheint wirkungslos). Zum Zählen is_free=true mit aggregate_on verwenden.
+
+## 4. RealityScan / Photogrammetrie
+
+1. RealityScan, falsche Höhen beim Ortho-Export
+   - Symptom: Höhen im World-File falsch (Beispiel 34,12 m statt 29,000 m), in der App korrekt.
+   - Ursache: nicht genannt. Von Epic-Mitarbeiter am 18.03.2026 als Bug bestätigt.
+   - Versionen: nicht genannt; ob in 2.2 behoben: offen.
+   - Fix: kein offizieller; Nutzer korrigiert per Skript anhand der .rsortho-Datei.
+   - URL: https://forums.unrealengine.com/t/wrong-hight-after-export-of-an-orthofoto-bug/2706982
+
+2. RealityScan 2.2, Absturz auf AMD (für die RTX 5090 nicht relevant) [Forum]
+   - Symptom: Absturz beim Start von Normal Detail oder höher sowie beim Einfärben des Preview-Modells (RX 7800 XT).
+   - Ursache: Zugriffsfehler in amdhip64_7.dll (Nutzeranalyse).
+   - Versionen: RealityScan 2.2, Treiber 26.8.1.
+   - Fix: Rückkehr auf Adrenalin 26.6.4 (Nutzermeldung).
+   - URL: https://forums.unrealengine.com/t/realityscan-2-2-crashes-as-soon-as-i-hit-normal-detail-or-higher-mesh-on-amd-gpu-rx7800-xt-16gb-vram-with-26-8-1-drivers-also-crashes-when-colorizing-preview-model/2818690
+
+3. COLMAP, leere Tiefenkarten auf Blackwell-GPUs
+   - Symptom: leere PatchMatch-Ergebnisse.
+   - Ursache: nicht genannt; betrifft sm_100+. [Ableitung] RTX 5090 ist eine Blackwell-Karte.
+   - Versionen: vor 4.1.0.
+   - Fix: COLMAP 4.1.0 (26.06.2026) oder neuer.
+   - URL: https://colmap.github.io/changelog.html
+
+4. OpenDroneMap, Abbruch bei neuen DJI-SRT
+   - Symptom: Videoverarbeitung bricht ab, wenn die SRT nur `rel_alt`/`abs_alt` statt `altitude` enthält.
+   - Ursache: Parser setzte den Schlüssel `altitude` voraus.
+   - Versionen: nicht genannt.
+   - Fix: laut Maintainer Commit 9fd3bf3, Issue am 17.07.2024 geschlossen.
+   - URL: https://github.com/OpenDroneMap/ODM/issues/1698
+
+## 5. Höhen- und Geodaten (Schweden)
+
+1. **PNG wird still 8-bittig:** Der GDAL-PNG-Treiber schreibt alles außer UInt16 als 8 Bit. Folge: Treppenstufen. Abhilfe: `-ot UInt16`. [P] https://gdal.org/en/stable/drivers/raster/png.html
+2. **Treppenstufen durch Export als Bild** (gerendertes Kartenbild aus QGIS statt Datenexport) oder 8-Bit-Quelle. [S] https://forums.unrealengine.com/t/hiressattalitedata-landscape-stair-steping-effect/157623
+3. **Vertauschte Achsen:** EPSG:3006 ist amtlich Nord/Ost; Kachelnamen sind ebenfalls Nord_Ost (`m643_44`). Abhilfe: Achsreihenfolge im Code festlegen, an bekanntem Punkt prüfen.
+4. **Flache Seefläche ohne Grund:** kein Datenfehler, sondern Eigenschaft des DTM; Grund selbst erzeugen.
+5. **NoData −9999 in die Skalierung geraten:** zerstört zmin und erzeugt Löcher. Vorher füllen. [A]
+6. **Falsche Z-Skala:** Faktor 1/512 (0,001953125), nicht 1/128, bezogen auf die Spanne der vollen 16 Bit. [P]
+7. **Oberflächen- statt Geländemodell:** GLO-30 enthält Bäume und Gebäude; Uferwald erscheint als Wall. [P/A]
+8. **Baumhöhe zehnfach zu groß:** Raster der Skogsstyrelsen ist in Dezimetern. [P]
+9. **Veraltete Anleitungen:** „grid 1+“, 2,5-km-Kacheln, FTP-/Link-Downloads und EU-DEM sind abgelöst oder eingestellt.
+
+## 6. Regelbare Welt: PCG, Landscape, Vegetation
+
+1. Symptom: Undo nach Umbenennen/Löschen eines platzierten Blueprint-Actors leert die Graph-Parameter je Instanz seiner PCG-Komponente. Ursache (Vermutung des Melders): Undo setzt ein in der Transaktion erzeugtes Graph-Instanz-Duplikat zurück. Versionen: 5.8.4 (macOS und Windows 11). Fix: laut Antwort in 5.9 Preview behoben; Umgehung: Overrides in Component Instance Data sichern, in OnConstruction wiederherstellen. https://forums.unrealengine.com/t/ue-5-8-4-editor-undoing-an-edit-to-a-placed-blueprint-actor-empties-its-pcg-components-per-instance-graph-parameters/2848715
+2. Symptom: Strg+Z nach Löschen eines PCG-Actors: Graph-Parameterbereich fehlt, keine Erzeugung. Ursache: offen (UE-351823). Version: nicht genannt (Okt. 2025). Fix: keiner; Komponente deaktivieren/aktivieren half nur im Repro. https://forums.unrealengine.com/t/pcg-undo-a-pcg-actor-delete-remove-graph/2680386
+3. Symptom: GPU-Spawner ignoriert `StaticMeshComponentPropertyOverride`. Ursache: Bug laut Epic-Antwort (UE-364378). Version: nicht genannt (Feb. 2026). Fix: keiner; Umgehung Template Descriptor (nicht je Punkt) oder CPU. https://forums.unrealengine.com/t/pcg-static-mesh-spawner-silently-ignores-static-mesh-component-property-overrides-when-execute-on-the-gpu-is-enabled/2704990
+4. Symptom: Python `set_editor_property("Density", ...)` auf PCG-Parameter: "Failed to find property". Ursache: offen. Version: nicht genannt (Okt. 2024). Fix: unbeantwortet; vermutlich Helper-Funktionen [ABL]. https://forums.unrealengine.com/t/how-to-change-pcg-graph-parameters-from-python/2060532
+5. Symptom: zur Laufzeit per Blueprint gesetzter Graph-Parameter wirkt trotz Cleanup/Generate nicht. Ursache: offen. Version: nicht genannt (Juli 2026). Fix: keiner. https://forums.unrealengine.com/t/pcg-graph-instance-parameters-set-via-blueprint-at-runtime-dont-affect-generation-only-editing-them-in-the-details-panel-works/2736745
+6. Symptom: Nanite Voxel Foliage wird auf manchen Plattformen nicht gerendert. Versionen: vor 5.8.2. Fix: 5.8.2. https://forums.unrealengine.com/t/5-8-2-hotfix-released/2746335
+7. Symptom: "Reinitialize Height/Weights" von Landscape Patches wirkt beim ersten Mal nicht. Versionen: vor 5.8.3. Fix: 5.8.3. https://forums.unrealengine.com/t/5-8-3-hotfix-released/2833315
+8. Symptom: seltener Landscape-Absturz nach Undo. Versionen: vor 5.8.4. Fix: 5.8.4. https://forums.unrealengine.com/t/5-8-4-hotfix-released/2842775
+9. Symptom: PCG Editor Mode Paint Tool aktualisiert nicht live (UE-401568). Version: 5.8.4. Fix: offen; beliebige andere Aktion zeigt die Meshes. https://forums.unrealengine.com/t/5-8-4-hotfix-released/2842775
+
+## 7. Spracheingabe zum Editor
+
+1. **Symptom:** `/voice` unter Windows: Leertaste schreibt Leerzeichen, keine Transkription. **Ursache:** Regression in der Halte-Erkennung. **Versionen:** 2.1.83 (auch 2.1.81 bzw. 2.1.84 gemeldet). **Fix:** laut Anthropic-Mitarbeiter in 2.1.84 behoben; Einzelmeldung: `/voice` zweimal aus/an. **URL:** https://github.com/anthropics/claude-code/issues/38682 , https://github.com/anthropics/claude-code/issues/38968
+2. **Symptom:** Halte-Modus: erneutes Halten zum Weiterdiktieren sendet den halben Prompt. **Ursache (laut Meldung):** Tasten-Autowiederholung zählt als Doppeltipp innerhalb 300 ms. **Versionen:** im gelesenen Ausschnitt nicht genannt. **Fix:** keiner (als „not planned“ geschlossen, 15.10.2026); Antipp-Modus als Ausweich ist eine Folgerung. **URL:** https://github.com/anthropics/claude-code/issues/88717
+3. **Symptom:** faster-whisper/Windows: „Library cublas64_12.dll is not found or cannot be loaded“. **Ursache:** CUDA-DLLs nicht im Suchpfad. **Versionen:** getestet mit faster-whisper 1.2.1, ctranslate2 4.9.1. **Fix:** `pip install nvidia-cublas-cu12`, `nvidia/cublas/bin` vor dem Modellladen in PATH; alternativ Purfview-Bibliotheken. **URL:** https://github.com/SYSTRAN/faster-whisper/issues/1726 , https://github.com/SYSTRAN/faster-whisper/issues/1276
+4. **Symptom:** „Could not locate cudnn_ops64_9.dll“. **Ursache:** cuDNN 9 fehlt bzw. Unterordner nicht im PATH. **Versionen:** u. a. CUDA 12.8, cuDNN 9.7, Python 3.12. **Fix:** cuDNN installieren, `…\CUDNN\v9.x\bin\12.x` in PATH. **URL:** https://github.com/SYSTRAN/faster-whisper/issues/1230
+5. **Symptom:** Porcupine-Aktivierungswort startet nicht mehr. **Ursache:** Free-Tier-AccessKeys deaktiviert. **Versionen:** ab 30.06.2026. **Fix:** bezahlter Schlüssel oder andere Engine. **URL:** https://community.home-assistant.io/t/fyi-picovoice-confirmed-free-tier-accesskeys-will-stop-working-after-june-30-2026/1012744
+6. **Symptom:** Globale Halte-Taste reagiert plötzlich nicht mehr, ohne Fehler. **Ursache:** Low-Level-Hook überschreitet `LowLevelHooksTimeout` und wird still entfernt. **Versionen:** Windows 7 und neuer. **Fix:** eigener Thread, sofort zurückkehren, oder Raw Input. **URL:** https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc
+7. **Symptom:** `claude --bare -p` meldet sich nicht mit dem Abo an / `-p` rechnet unerwartet über API ab. **Ursache:** `--bare` ignoriert Abo-Login; gesetzter `ANTHROPIC_API_KEY` hat in `-p` Vorrang. **Versionen:** aktuelle Doku. **Fix:** ohne `--bare`, Variable entfernen. **URL:** https://code.claude.com/docs/en/headless , https://code.claude.com/docs/en/authentication
+
+## Quellenschlüssel zu Abschnitt 2
+
+Epic, direkt gelesen:
+- [MCP59] https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?lang=en-US
+- [MCP58] https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?application_version=5.8
+- [RN59] https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes?lang=en-US
+- [PY] https://dev.epicgames.com/documentation/unreal-engine/using-python-with-ai-agents-in-unreal-engine?lang=en-US
+- [PYED] https://dev.epicgames.com/documentation/unreal-engine/scripting-the-unreal-editor-using-python?lang=en-US
+- [PCG] https://dev.epicgames.com/documentation/unreal-engine/working-with-pcg-and-llms-using-unreal-mcp-in-unreal-engine
+- [ACP] https://dev.epicgames.com/documentation/unreal-engine/run-external-ai-agents-in-the-unreal-assistant-panel-in-unreal-engine?lang=en-US
+- [CAN-O] https://dev.epicgames.com/documentation/unreal-engine/unreal-canvas-overview-in-unreal-engine
+- [CAN-S] https://dev.epicgames.com/documentation/unreal-engine/getting-started-with-unreal-canvas-in-unreal-engine
+- [UEFN-PY] https://dev.epicgames.com/documentation/fortnite/python-scripting-with-uefn-mcp (UEFN, nicht Standard-UE)
+- [UEFN44] https://dev.epicgames.com/documentation/fortnite/44-00-fortnite-ecosystem-updates-and-release-notes (UEFN)
+
+Epic, über Zusammenfassungsdienst gelesen:
+- [F59] https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274
+- [PREV] https://forums.unrealengine.com/t/unreal-engine-5-9-megajam-preview/2852840
+- [QFE] https://forums.unrealengine.com/t/current-available-quick-fix-solutions/2829
+- [FAB] https://www.fab.com/o/news/fab-meets-your-ai-agent-search-and-install-assets-through-unreal-mcp
+- [PYSET] https://dev.epicgames.com/documentation/unreal-engine/python-settings-in-the-unreal-engine-project-settings?lang=en-US
+- [RC] https://dev.epicgames.com/documentation/en-us/unreal-engine/remote-control-quick-start-for-unreal-engine
+- [RCWS] https://dev.epicgames.com/documentation/unreal-engine/remote-control-api-websocket-reference-for-unreal-engine?lang=en-US (nur Suchausschnitt)
+- [EUW] https://dev.epicgames.com/documentation/unreal-engine/editor-utility-widgets-in-unreal-engine?lang=en-US
+
+Epics Claude-Code-Plugin (lokale Kopie, Version 3.1.1, gelesen; Repo https://github.com/EpicGames/unreal-engine-skills-for-claude-code-plugin):
+- [PLUG] README.md, skills/unreal-mcp/SKILL.md, references/setup.md, references/operations.md
+
+Community (nicht von Epic bestätigt):
+- [CAT] https://tc-imba.github.io/ue-official-mcp/references/toolsets/ (Toolset-Katalog, 5.8.0)
+- [FB] https://forums.unrealengine.com/t/feedback-after-using-modelcontextprotocol-toolsets-agentically/2731505
+- [SK59] https://github.com/chongdashu/unreal-5.9-skill/blob/main/.claude/skills/unreal-5-9/SKILL.md (5.9.0, unter macOS erprobt)
