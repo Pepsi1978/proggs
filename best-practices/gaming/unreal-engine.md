@@ -121,6 +121,28 @@ Gemessen auf RTX 5090, i9-13900K, 128 GB RAM, UE 5.9.0; [ABL] = Ableitung, Budge
 
 Quellen: https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine, https://dev.epicgames.com/documentation/unreal-engine/nanite-foliage, https://www.guerrilla-games.com/media/News/Files/GDC2017_VanMuijden_GPUBasedProceduralPlacementInHorizonZeroDawn.pdf, https://jcgt.org/published/0011/03/05/paper.pdf, Engine-Quellcode 5.9.0.
 
+## 10. Absturzsicher bauen, Himmel, Wind, Wasser (25.12.2026 14:38)
+
+**Absturzsicher (gemessen, wenn nicht anders markiert)**
+- Dauerwächter für USER-/GDI-Objekte und reservierten Speicher mitlaufen lassen; Warnung ab 3000 bzw. 70 %, Neustart ab 6000 bzw. 80 %. Bei jedem Anstieg die letzte Protokollzeile und „Editor vorn/hinten“ mitschreiben: So war die Ursache in Minuten gefunden.
+- `WindowsApplication.UseWorkerThreadForRawInput=1` (Projekteinstellung) gegen gestaute Mausdaten; lange Schritte bei Editor im Hintergrund.
+- Materialien per Python: erst alle Knoten, dann Ausgänge und Shading Model, einmal `recompile_material`. Knoten mit `notify_mode=unreal.PropertyAccessChangeNotifyMode.NEVER` setzen (Quelltext, `MaterialExpressions.cpp:1614`).
+- Große Karten nur neu einlesen, wenn die Quelldatei neuer ist als das Asset: 8K-BC7 kostet je Bild 30 bis 90 s.
+- Ein Schritt = ein wiederholbares Skript; nach jedem Schritt speichern und zählen; `Ensure` ist kein Absturz.
+- Nie gleichzeitig: Speichern und Nanite-Bau, Nanite-Bau und große Shader-Übersetzung, zwei Editoren an einem Projekt.
+- Unbeaufsichtigt [ABL]: `-unattended`, `TdrDelay`/`TdrDdiDelay` 60 (https://dev.epicgames.com/documentation/unreal-engine/dealing-with-a-gpu-crash-when-using-unreal-engine), Grafikkarte ohne Übertaktung, Overlays aus, C: mindestens 40 GB frei.
+- Vor Leistungsmessungen `nvidia-smi --query-gpu=pcie.link.width.current` prüfen: Eine RTX 5090 lief hier unbemerkt mit x4 statt x16.
+
+**Regler mit exaktem Zurücknehmen:** Nach jedem Neubau die sichtbaren Dichtestufen einmal zwangsweise an die Reglerwerte angleichen, sonst weicht „rückgängig“ um einige Teile ab. Prüfen durch Zählen aller sichtbaren Instanzen vorher und nachher.
+
+**Himmel und Wetter:** Sonne konstant 120.000 lx, Stand aus Datum, Uhrzeit und Ort rechnen; Wetter dämpft nur über Wolken und Nebel. Prüfziel `EV100 = log2(E/π)`. Belichtung -3 bis 16 EV mit Ausgleichskurve „Auge“. Höhennebel `FogDensity = 43,2 / Sichtweite[m]`. Eine Zustandstabelle und eine `MaterialParameterCollection` für alles Wetterabhängige.
+
+**Wind:** Eine einzige Windquelle schreibt Bäume (`DynamicWindSubsystem.update_wind_parameters`), Quixel-Pflanzen, Wasser und Wolken; ferne Bäume mit Schattenverhalten `Rigid`; Amplitude nie 0; immer eine Rauschtextur setzen.
+
+**Wasser:** Opacity 0, `RM_PIXEL_NORMAL_OFFSET` mit 1,333, Netz aus der Wassermaske, dieselben Absorptionswerte für Oberseite, Unterseite und Unterwasserbild.
+
+**Figur [ABL]:** Zuerst mit dem Vorlagen-Mannequin lauffähig machen, dann Animationen und MetaHuman. Bei sichtbarer Nanite-Verschiebung einen mitwandernden Kollisionsteppich aus derselben Höhenrechnung erzeugen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

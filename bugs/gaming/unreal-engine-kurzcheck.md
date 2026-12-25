@@ -1,4 +1,4 @@
-# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 25.12.2026 10:22)
+# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 25.12.2026 14:38)
 - Nur Core Components installiert → Launcher zu alt (< 0.132.0), Komponenten nachwählen.
 - MCP ohne Werkzeuge → All Toolsets aktivieren, neu starten. HTTP 502 → Editor abgestürzt. Nach Editorneustart neu verbinden, Port kann kurz belegt sein.
 - `save_assets` meldet Erfolg, speichert aber nichts → PIE läuft oder Paket nicht dirty; stoppen, speichern, zurücklesen.
@@ -17,3 +17,6 @@
 - Graues Schachbrett statt Material → Übersetzungsfehler, oft doppelte Eingangsnamen; mit `get_statistics` prüfen.
 - Boden streifig bei Displacement → Ableitungen analytisch rechnen, Bodentexturen `never_stream`.
 Volltext: `unreal-engine.md`
+- Absturz „Window Creation Failed 1158“ → gestaute Mausdaten bei blockiertem Editor: `WindowsApplication.UseWorkerThreadForRawInput=1`, Editor in den Hintergrund (Volltext Abschnitt 9).
+- `ScopedSlowTask` nur als `with`, sonst nimmt der Editor keine Befehle mehr an. Speichern nie während des Nanite-Baus.
+- Single Layer Water schwarz → Opacity 0; keine Brechung → `RM_PIXEL_NORMAL_OFFSET`; Sonne nie auf 0 lx.

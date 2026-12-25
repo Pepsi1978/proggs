@@ -128,6 +128,36 @@ Forenberichte von Nutzern, nicht selbst geprüft, nur aus Suchauszügen:
 - **Nur 16 Shader-Worker auf 32 Threads:** Vorgabe `PercentageUnusedShaderCompilingThreads=50` (`BaseEngine.ini:2194`).
 - **Unbestätigt, beobachten:** Game Thread 180 bis 550 ms mit sehr vielen Megaplants-Bauteilen (5.7.2, 5.8.1), https://forums.unrealengine.com/t/severe-game-thread-slowdown-with-megaplants-nanite-foliage-at-scale-ue-5-7-2/2698484.
 
+## 9. Abstürze beim Bauen, Himmel, Wind, Wasser, Figur (25.12.2026 14:38)
+
+Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine 5.9 gelesen, nicht nachgestellt.
+
+**Abstürze**
+- **„Window Creation Failed (Error Code 1158)“, User Objects 10000 (selbst erlebt).** Symptom: Absturz mitten in einem langen Python-Schritt, meist in `ImportAssetTasks`/`FSlowTask::MakeDialog`. Ursache: Der Game-Thread ist blockiert, währenddessen stauen sich Maus-Rohdaten (`WM_INPUT`); jede hält ein USER-Objekt (Eigentest: 165 Nachrichten = 165 Objekte). Eine 1000-Hz-Maus füllt die 10.000 in rund 12 s. Nur wenn der Editor im Vordergrund ist und die Mausansicht aktiv war; nach dem Skript fällt der Wert sofort auf rund 60. Fix: `WindowsApplication.UseWorkerThreadForRawInput=1` unter `[ConsoleVariables]` in `DefaultEngine.ini` (Vorgabe 0, `WindowsApplication.cpp:934`), Editor bei langen Schritten im Hintergrund lassen, USER-Objekte mit `GetGuiResources` überwachen (ab 6000 neu starten). Den Schalter seitdem ohne Rückfall in Betrieb, Langzeitbeweis steht aus.
+- **MCP meldet dauerhaft „running a slow task“ (selbst erlebt).** Ursache: `unreal.ScopedSlowTask(...).__enter__()` ohne `__exit__`, hinterlässt sogar einen hängenden Zeiger (`PyCore.cpp:522-542`). Fix: nur als `with`; Editor neu starten. Ein äußerer Rahmen **ohne** `make_dialog()` verhindert innere Fortschrittsfenster nicht (`SlowTask.cpp:257-271`).
+- **„Ensure condition failed … still being compiled“ beim Speichern** während des Landscape-Nanite-Baus (`AssetCompilingManager.cpp:710`). Der Ordner in `Saved/Crashes` ist dann kein Absturz (`CrashType Ensure`). Fix: vorher `Editor.AsyncAssetCompilationFinishAll`.
+- **Editor-Python aus 5.8.3 kann in der Bereinigung abstürzen**, in 5.9 behoben: https://forums.unrealengine.com/t/ue5-8-pythonscriptplugin-crash-during-gc-fpycfunctionwithclosureobject-layout-omits-weakref-vectorcall-fields/2776052
+- **NVIDIA-Treiber 621.47:** Nutzerberichte über schwarze Bilder und UE5-Abstürze auf RTX 4090/5090, unbestätigt: https://www.techpowerup.com/355522/geforce-621-47-users-report-black-screens-and-unreal-engine-5-crashes
+- **Unter Windows startet Pythons `subprocess.run(['bash', …])` die WSL-Bash (selbst erlebt)**, auch wenn das Skript aus Git Bash kommt. Fix: vollen Pfad `C:/Program Files/Git/bin/bash.exe` nehmen.
+
+**Wasser (Single Layer Water)**
+- **Wasser schwarz oder deckend (selbst erlebt):** `Opacity` hat die Vorgabe 1 = deckende Oberfläche (`BasePassPixelShader.usf:1172`). Fix: Konstante 0 an `MP_OPACITY`.
+- **Keine Lichtbrechung:** neue Materialien haben `RM_None`. Fix: `RM_PIXEL_NORMAL_OFFSET`, IOR 1,333 (`Material.cpp:1240`).
+- **22 Übersetzungsfehler je Lauf (selbst erlebt):** Shading Model „Water“ gesetzt, bevor der Ausgabeknoten existiert; Unreal übersetzt nach jeder Änderung neu. Fix: Shading Model und Ausgänge ganz am Ende setzen.
+- **Orangeroter Streifen im fernen Wasser bei tiefer Sonne (selbst erlebt):** Bäume jenseits von `r.RayTracing.Culling.Radius` (300 m) fehlen in der Raytracing-Szene, es spiegelt sich der grelle Horizont. Lösung im Projekt: Höhenkarte der Baumkronen im Wassermaterial entlang des Spiegelstrahls abtasten und `Specular` absenken.
+- **Eine Wasserebene über die ganze Karte flutet jede Senke** (hier 393 ha). Fix: Netz nur aus der Wassermaske.
+- **Keine Unterwassersicht:** `CameraIsUnderWater` ist fest `false` (`BasePassPixelShader.usf:1730`).
+
+**Licht und Wetter**
+- **Sonne unter dem Horizont auf 0 Lux macht die Dämmerung schwarz.** Die Atmosphäre braucht die Lichtstärke. Fix: konstant 120.000 lx.
+- **Wolken ohne Schatten:** `cast_cloud_shadows` ist aus (`DirectionalLightComponent.cpp:347`); für Wasser zusätzlich `r.Water.SingleLayerWater.SupportCloudShadow=1` (nur beim Start).
+- **Fransige Wolkenränder (selbst erlebt):** `r.VolumetricRenderTarget.Mode` 0; mit 1 sauber, 3 noch feiner und teurer.
+- **`CachedLightingPreExposure`** hat zwei Grenzen: sicher ist `[Wert-12, Wert+8]`. 11 beschneidet die Nacht, 8 deckt -4 bis 16 EV (`PostProcessEyeAdaptation.cpp:248-290`).
+
+**Wind und Figur (Quelltext)**
+- DynamicWind ist nach Laden, Neustart und im Spiel wieder auf 5 m/s +X (`DynamicWindSubsystem.cpp:665-686`); ohne Rauschtextur fester Querschub; Bäume ab rund 150 m starr (`animation_min_screen_size` 0,1 auf 0,03 bis 0,04); Stärke 0 schaltet auch das Ausweichen ab.
+- Figur läuft durch instanzierte Skelettbäume (Körper nur aus einem PhysicsAsset); Foot Placement kennt Nanite-Verschiebung nicht; `PhysSwimming` braucht ein Wasservolumen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

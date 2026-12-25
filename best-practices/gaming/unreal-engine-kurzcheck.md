@@ -1,4 +1,4 @@
-# Kurzcheck: Unreal Engine 5.9 (Stand 25.12.2026 10:22)
+# Kurzcheck: Unreal Engine 5.9 (Stand 25.12.2026 14:38)
 - Vor der Installation Launcher ≥ 0.132.0, sonst fehlen Komponenten. C++: VS 2026 mit MSVC 14.50, nicht 14.51.
 - MCP: All Toolsets an, Editor zuerst, dann Claude Code; Aufrufe nacheinander; kein PIE beim Ändern und Speichern; nur 127.0.0.1.
 - PCG aus Python nur über `ExecuteGraphInstance`, asynchron abwarten, `Error`/`Value` prüfen. Je Thema ein PCG-Volume.
@@ -11,3 +11,5 @@
 Volltext: `unreal-engine.md`
 - Naturboden: eine durchgehende Fläche mit Nanite-Displacement statt aneinandergelegter Scans; Relief beim Aufsetzen mitrechnen (Volltext Abschnitt 8).
 - Megaplants in Massen: gemeinsames `DynamicWindData`, große Zellen. Weltweite Streu: Landscape Grass Types.
+- Absturzsicher bauen: Wächter für USER-Objekte und Speicher, Ausgänge und Shading Model im Material zuletzt, unveränderte Karten nicht neu einlesen (Volltext Abschnitt 10).
+- Himmel: Sonne konstant 120.000 lx, Wetter nur über Wolken und Nebel; eine Windquelle für alles.
