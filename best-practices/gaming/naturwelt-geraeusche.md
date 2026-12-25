@@ -322,7 +322,7 @@ Feste Quellen: rund **22**. Gleichzeitig hörbar samt Schritten und Rufen: etwa 
 - Landscape-Physikmaterial gilt in Foren als unzuverlässig (UE-149381, UE-62830, Forum 734897), der Quelltext liest sich eindeutig. Nach dem Bau mit Stichproben prüfen und am Landscape ein Ersatz-Physikmaterial setzen.
 - Mückenrufe setzen wenig Wind voraus (unter etwa 1,5 m/s); die Wettertabelle senkt sie zusätzlich je Zustand. Beide Regeln nicht doppelt anwenden.
 - Vogelfenster sind Annahmen. Aufnahmen von iNaturalist schwanken stark in der Qualität.
-- Ein weiterer Bericht zu heruntergeladenen Klängen ist in Arbeit und hier nicht enthalten.
+- Gerechnete statt aufgenommene Klänge und Klangprofile je Wetterlage: `naturwelt-klangsynthese.md`.
 
 ## 6. Reihenfolge
 

@@ -19,7 +19,7 @@
 - **Übergänge versetzt:** erst Wind, dann Wolken, dann Nebel, zuletzt Regen; beim Aufklaren umgekehrt. 10 bis 20 Spielminuten je Wechsel.
 - **Eine Zustandstabelle und eine Parametersammlung** für alles Wetterabhängige, von Material bis Ton.
 
-Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-wind-und-bewegung.md`, `naturwelt-see-wasser-und-wellen.md`, `naturwelt-geraeusche.md`. Ein weiterer Bericht zum Wettersystem mit Klimadaten ist noch in Arbeit und hier nicht enthalten.
+Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-wind-und-bewegung.md`, `naturwelt-see-wasser-und-wellen.md`, `naturwelt-geraeusche.md`. Wettersystem mit Klimadaten, Fronten, Gewitterverläufen und Böen: `naturwelt-wettersystem.md`.
 
 ## 1. Licht
 

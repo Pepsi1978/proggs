@@ -55,7 +55,7 @@ best-practices/
 | `web/` | 6 | Chrome-Erweiterungen, TypeScript, 3D Web, Webseitenbau/Webdesign/Effekte, Lottie/Rive/SVG-Animationen, Terminal-Farbschemata | `bugs/web/` |
 | `apis/` | 17 | LLM-/HTTP-APIs + OAuth (16 gepaart + `multi-provider` ungepaart; neu: `stt-provider`) | `bugs/apis/` |
 | `peripherie/` | 1 | Elgato Stream-Deck | `bugs/peripherie/` |
-| `gaming/` | 19 | NVIDIA DLSS Override (App/Profile Inspector, Anti-Cheat), DLSS-5-Mod inoffiziell (OptiScaler-DLSSNR), Unreal Engine 5.9 (`gaming/unreal-engine.md`), 14 Vertiefungen zu Unreal und Naturwelten (Liste unten) | `bugs/gaming/` (Naturwelten ungepaart) |
+| `gaming/` | 22 | NVIDIA DLSS Override (App/Profile Inspector, Anti-Cheat), DLSS-5-Mod inoffiziell (OptiScaler-DLSSNR), Unreal Engine 5.9 (`gaming/unreal-engine.md`), 17 Vertiefungen zu Unreal und Naturwelten (Liste unten), Rechenprogramme in `gaming/code/` | `bugs/gaming/` (Naturwelten ungepaart) |
 | `assets/` | 2 | Icon-Building, 3D-Optik | `bugs/assets/` |
 | `agents/` | 4 | Orchestrator-Agent, Loop Engineering, Anti-Halluzinations-Regeln (konzeptionell, ungepaart), KI-Agenten selbst bauen (`agenten-bauen.md`, Stand 04.10.2026) | `bugs/agents/` |
 | `second-brain/` | 9 | Selbstgehostetes persönliches Memory („zweites Gehirn") — Architektur/Best-Practices (konzeptionell) | — (ungepaart) |
@@ -124,11 +124,14 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 
 - [Wind und Bewegung](gaming/naturwelt-wind-und-bewegung.md): Schwingfrequenz und Ausschlag von Bäumen, Gras, Schilf je Windstufe, Böen, DynamicWind.
 - [Seewasser und Wellen](gaming/naturwelt-see-wasser-und-wellen.md): Wellenhöhe nach Wind und freier Strecke, Schaum, braunes Wasser, Spiegelung, Uferlinie.
+- [Schaum und Gischt](gaming/naturwelt-schaum-und-gischt.md): Lebenslauf eines Brechers, Flächenanteil nach Wind, Schaumtextur in Python, HLSL ohne Render Target, Spritzer am Fels.
 - [Unter Wasser, Schwimmen, Boot, Fische](gaming/naturwelt-unterwasser-schwimmen-boot-fische.md): Unterwasserbild, Auftrieb, Abdrift, Fischschwärme.
 - [Seegrund](gaming/naturwelt-seegrund.md): Uferprofile, Tiefenanteile, Steine je m² nach Tiefe, Bewuchs.
 - [Waldboden und Vegetation Schweden](gaming/naturwelt-waldboden-und-vegetation-schweden.md): Streu je m², Totholz, Moose, Baumfuß, Uferzonen, Farbwerte.
 - [Wetter, Licht, Himmel](gaming/naturwelt-wetter-licht-himmel.md): Lux und EV nach Sonnenstand, zehn Wetterzustände, Wolken, Nebel, Regen, Sonne und Mond.
+- [Wettersystem](gaming/naturwelt-wettersystem.md): Großwetterlagen, Fronten, Lebensläufe von Gewitter bis Nebel, Böen, Klimawerte Südwestschweden, Prüfverfahren; Programm [`wettermodell.py`](gaming/code/wettermodell.py).
 - [Geräusche](gaming/naturwelt-geraeusche.md): freie Klangquellen mit Lizenz, Schritte je Untergrund, Stimmenplanung.
+- [Klangsynthese](gaming/naturwelt-klangsynthese.md): Wind, Regen, Wasser, Feuer, Donner und Schritte rechnen, Klangprofil je Wetterlage; Programme in [`code/klaenge/`](gaming/code/klaenge/).
 - [Spielfigur](gaming/spielfigur-unreal.md): MetaHuman, Animationen, Bewegung, Schwimmen, Kollisionsteppich.
 - [3D-Boden, Streu, Massenwald](gaming/unreal-boden-streu-und-wald.md): Nanite-Verschiebung, Landscape Grass, Megaplants.
 - [Weltbau, Leistung, Stabilität](gaming/unreal-weltbau-leistung-und-stabilitaet.md): Phasen, Bildbudget, Rechnereinstellungen, Absturzschutz.

@@ -169,6 +169,13 @@ Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine
 - **See leuchtet bei tiefer Sonne orange:** Single Layer Water rechnet das Streulicht ohne Einfallswinkel. Fix: Streuung mit `sin(Sonnenhöhe) · (1 - Fresnel)` multiplizieren.
 - **Neustart-Skript meldet „läuft schon“, danach ist der Editor zu:** alter Prozess war noch nicht ganz beendet. Fix: vor dem Start warten, bis der Prozess weg ist, danach prüfen, ob der neue da ist.
 
+- **Editor und C++-Bau stehen beide still (0 % CPU), Shader-Helfer warten:** Unreal Build Accelerator (UBA) wird gleichzeitig vom laufenden Editor (Shader, Plugin UbaController) und von UnrealBuildTool benutzt und blockiert sich gegenseitig; nebenbei öffnet der UbaServer (Port 1345) ein Firewall-Fenster für „.NET Host“. Fix: C++ bei laufendem Editor mit `-NoUBA` übersetzen (`bAllowUBAExecutor=false`). Nach dem Beenden des UBT-Laufs arbeitet der Editor sofort weiter.
+
+- **Nach dem Neustart ist ein Netzwechsel wieder weg:** `set_static_mesh()` aus Python merkt den Akteur nicht zum Speichern vor. Fix: `actor.modify()` und `set_editor_property('static_mesh', …)`, danach das Paket gezielt speichern.
+- **Editor bleibt bei jeder Wetteränderung über 10 s stehen:** `update_material_instance` auf eine Instanz eines sehr großen Materials (6.300 Anweisungen). Fix: laufend geänderte Werte über `create_dynamic_material_instance` oder eine Parameter Collection setzen; vor dem Speichern der Karte die gespeicherte Instanz zurücksetzen.
+- **Ferner Schaum oder Streumuster kippt auf alles oder nichts:** Mips mitteln Schwellwert-Texturen zu 0,5. Fix: ab 0,15 bis 0,6 m Pixelgröße auf die mittlere Deckung überblenden.
+- **Weiße Linie um jeden Uferstein:** Ufersaum hängt nur an der Wassertiefe. Fix: mit Wellenankunft und Windoffenheit multiplizieren.
+
 **Aus dem Quelltext 5.9.0, nicht nachgestellt**
 - Netz steht trotz Winddaten still: `is_enabled` der `DynamicWindSkeletalData` ist ab Werk falsch (`DynamicWindSkeletalData.h:674`).
 - Muster im Wasser springt bei Windwechsel (`Zeit × Tempo`): feste Drift nehmen oder Weg aufsummieren.
@@ -177,6 +184,8 @@ Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine
 - Decals fehlen auf Single Layer Water (`BasePassPixelShader.usf:1141`); `SceneTextureLookup` im Custom-Knoten ist vorbelichtet (`MaterialTemplate.ush:3198`).
 - Würfelaufnahme hat anderes Licht: Lumen ist dort aus (`SceneCaptureRendering.cpp:822`).
 - Landscape liefert kein Physikmaterial ohne `LandscapePhysicalMaterialOutput`.
+- Stumme Schleifen belegen trotzdem eine Stimme bei `PlayWhenSilent` (`SoundBase.h:63`); `VirtualizationMode.RESTART` nehmen.
+- Doppelte Böen: DynamicWind hat eine eigene Böenhülle; ihm nur den langsamen Wind geben oder die eigenen Böen klein halten.
 - Klänge fehlen still: Vorgabe 32 Stimmen, 64 bis 96 setzen (`AudioSettings.h:94`); m4a lässt sich nicht importieren (`SoundFactory.cpp:170`).
 - `load_map` bricht mit „World Memory Leaks“ ab, wenn Python noch Weltobjekte hält (`EditorServer.cpp:1951, 2579`).
 - Speichern während des Landscape-Nanite-Baus löst eine Prüfung aus (siehe Abschnitt 9).

@@ -452,7 +452,7 @@ Kaustik: weich ab etwa 1,5 m Tiefe, nur bei Sonne. Ein Baustein für oben und un
 - **Wellenhöhe:** Der erste Bericht ging von „wenigen Zentimetern“ aus und hielt eine ebene Fläche für Auftrieb für ausreichend. Das gilt nur bis etwa 3 m/s. Darüber die Tabelle in 1.1 verwenden.
 - **Schaumbeginn:** Ozeanwerte nennen 3,7 m/s, auf kleinen Seen beschreiben SMHI und BGN Schaumkronen erst bei 8 bis 11 m/s.
 - `SceneDepthWithoutWater` und die Koeffizientenkorrektur sind im Editor nicht nachgemessen. Leistung mit `stat gpu` prüfen; Hit Lighting gegen Surface Cache vergleichen.
-- Ein eigener Bericht zu Schaum ist noch in Arbeit und hier nicht enthalten.
+- Schaum und Gischt im Einzelnen (Zeitablauf, Textur, HLSL): `naturwelt-schaum-und-gischt.md`.
 
 ## Quellen
 
