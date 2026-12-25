@@ -357,6 +357,16 @@ Tage (Projektlauf): 24 % sonnig, 48 % wechselnd, 28 % trüb, 8 % wolkenlos; 7,6 
 - **Zwischenspeicher ohne alle Schlüssel:** Startwert, Eingriffe (mit Nummer) und Ort gehören in den Schlüssel oder leeren den Speicher.
 - **Sekundenböe an die Wellen gegeben:** Der See pumpt. Wellen brauchen Minuten.
 
+## Erprobt im Editor (25.12.2026, Unreal 5.9.0)
+
+- **„Sofort“ heißt Höhepunkt:** Eine Lage mit Zeitraffer 90 in die Vergangenheit zu legen, zeigt einen Sturm, der schon durchgezogen ist. Für den Sofort-Einstieg Zeitraffer 1 nehmen und den Zeitpunkt mit stärkstem Wind, Regen oder Nebel suchen (43 Stützstellen, 0,5 s).
+- **Laufende Werte nie über `update_material_instance`:** am großen Wassermaterial über 10 s je Aufruf. Mit Laufzeitkopien (MID) 1 s statt 45 s je Wetterbefehl. Vor dem Speichern der Karte die gespeicherten Instanzen zurücksetzen.
+- **Grauer Dunst unter geschlossener Decke:** Unreal färbt fernen Dunst auch bei Sturm blau. `AerialPespectiveViewDistanceScale` bis 0,25 senken und die Umgebungsfarbe des Höhennebels auf rund (1,5 / 1,03 / 0,68) ziehen, beides mit smoothstep(0,6 bis 0,95) der Bewölkung.
+- **Wellenrichtung träge nachdrehen** (rund 0,2 rad je Minute), sonst springen die Phasen.
+- **Zurückgelegten Weg statt Wind mal Zeit** für Wolkenzug und Windfelder.
+- **Nasser Uferfels** bis zur Auflaufhöhe: Nassgrenze = 5 cm + 0,6 x Wellenhöhe, weich bis 22 cm + 1,25 x Wellenhöhe, mit Rauschen.
+- **Kräuselwellen im Sturm überall:** Glatte Flecken zwischen Böenfeldern gibt es nur unter etwa 5 m/s.
+
 ## 11. Widersprüche und offene Punkte
 
 - **Zustandsfolge:** `plan()`, `FOLGE` und `blitze()` in `naturwelt-wetter-licht-himmel.md` (7.2) würfeln Zustände in 2-Stunden-Blöcken. Dieses Modell ersetzt sie. Die Zustandstabelle selbst bleibt als Anzeige- und Abbildungsschicht gültig.

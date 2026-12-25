@@ -273,6 +273,14 @@ Offen:
 - Unreal-Version des Ziels: Unreal MCP (Seite ohne Mindestversion); Drittquellen nennen 5.8.
 - Deutsches Aktivierungswort kostenlos und zuverlässig: keine belegte fertige Lösung.
 
+## Spieltest und Sprachtest ohne Mensch (erprobt 25.12.2026, 5.9.0)
+
+- **Figur ohne Tastatur steuern:** `code/spieltest_unreal.py`. `StartPIE` über das EditorAppToolset, dann je Bild `add_movement_input` in einem `register_slate_post_tick_callback`; Spur aus Zeit, Ort, Fußhöhe, Tempo und Bewegungsart mitschreiben. Bilder über `SceneCaptureToolset.CaptureGameViewport` mit der Welt vom Typ PIE.
+- `GameplayStatics.get_player_pawn` mit der Spielwelt aus `UnrealEditorSubsystem.get_game_world()`; versetzen mit `set_actor_location(ort, False, True)`, `teleport_to` gibt es in Python nicht.
+- **Spracherkennung prüfen:** Windows-Stimme (System.Speech, 16 kHz, mono) spricht typische Sätze in WAV-Dateien, die echte Erkennung und der echte Satzversteher werten sie aus. 14 von 14 Sätzen richtig, 0,6 s je Satz, Laden 3 s (Parakeet v3, int8, CPU).
+- **HLSL vorab prüfen:** Bauskript mit einem Ersatz für `unreal` ausführen, Custom-Knoten einsammeln und mit `dxc` übersetzen. Findet Tippfehler in Sekunden statt nach Minuten im Editor. Knotentypen, Ausgabearten und View-Felder im Ersatz mitpflegen.
+- **Parameter Collection nur setzen, wenn Werte dazukommen:** `set_editor_property('scalar_parameters', …)` übersetzt jedes Material neu, das sie benutzt (hier 50 bis 100 s).
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

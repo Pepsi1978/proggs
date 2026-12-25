@@ -176,6 +176,12 @@ Selbst erlebt = im Editor 5.9.0 passiert und behoben. Quelltext = aus der Engine
 - **Ferner Schaum oder Streumuster kippt auf alles oder nichts:** Mips mitteln Schwellwert-Texturen zu 0,5. Fix: ab 0,15 bis 0,6 m Pixelgröße auf die mittlere Deckung überblenden.
 - **Weiße Linie um jeden Uferstein:** Ufersaum hängt nur an der Wassertiefe. Fix: mit Wellenankunft und Windoffenheit multiplizieren.
 
+- **Volumenwolken körnig wie Sand, vor allem fast senkrecht über der Kamera:** `r.VolumetricCloud.DistanceToSampleMaxCount` steht auf 15 km, eine 700 m dicke Schicht bekommt nur alle rund 80 m eine Probe. Fix: 4 km, dazu `view_sample_count_scale` 2.
+- **Tageswolken violett statt weiß:** Phase 0,8 und nur eine Streuordnung. Fix: Phase 0,75 / -0,15 mit 0,35, zwei Ordnungen, Beitrag 0,55, Verdeckung 0,42. Zu viel Beitrag (0,85 bei 0,22) macht sie flach wie Papier.
+- **Wolken als Klötze:** gleiche Oberkante für die ganze Schicht. Fix: Oberkante aus dem Überschuss des Deckungsrauschens wölben, Unterseite flach lassen.
+- **Löchrige Schatten im Wald, Protokoll „Virtual Shadow Map Page Pool overflow“:** `r.Shadow.Virtual.MaxPhysicalPages` 4096 reicht in 4K nicht. Fix: 8192 bis 12288 (Grafikspeicher beachten).
+- **`PhysicalSurface.SURFACE_TYPE1` fehlt in Python:** Die Namen gibt es erst nach `+PhysicalSurfaces=(Type=SurfaceType1,Name="…")` in DefaultEngine.ini und Neustart. `PhysicalMaterialFactoryNew` braucht `physical_material_class`.
+
 **Aus dem Quelltext 5.9.0, nicht nachgestellt**
 - Netz steht trotz Winddaten still: `is_enabled` der `DynamicWindSkeletalData` ist ab Werk falsch (`DynamicWindSkeletalData.h:674`).
 - Muster im Wasser springt bei Windwechsel (`Zeit × Tempo`): feste Drift nehmen oder Weg aufsummieren.

@@ -175,6 +175,16 @@ Ruckelt die Aufnahme: Größe 512, `max_view_distance_override` 30000, seltener 
 | 9 | Spiellogik 1.3, Schwimmen | Tauchen nach Blickrichtung, Tropfen klingen ab |
 | 10 | Boot | Tiefgang wie in 3.1 |
 
+## 6b. Erprobte schlanke Fassung (25.12.2026, Unreal 5.9.0)
+
+Fertiges Bauskript: `code/unterwasser_unreal.py`. Ergebnis angesehen: Himmelsfenster mit Baumkante, Totalreflexion, braune Trübung, Strahlen, Schwebteilchen, Wasserlinie. Unterseite 976, Nachbearbeitung 1.479 Anweisungen, Netz 110.000 Dreiecke.
+
+- **Keine Würfelaufnahme nötig:** Der Knoten `SkyLightEnvMapSample` liefert den Himmel in der gebrochenen Richtung aus dem laufenden Himmelslicht (nur Domäne Surface). Bäume im Fenster über eine Karte der Kronenhöhen entlang des Strahls. Kosten nur unter Wasser, kein Ruckeln durch sechs Zusatzansichten.
+- **Keine Spiellogik nötig:** Nachbearbeitung und Unterseite rechnen die Wellenhöhe an der Kamera selbst, mit derselben Wellenfunktion wie die Oberfläche. Wind und Wellenrichtung kommen aus der Parameter Collection.
+- **Unterseite als eigenes Netz mit umgekehrtem Umlaufsinn,** 0,6 cm unter der Oberfläche; ist die Kamera höher als 2,6 m, zieht der Vertex-Shader alles in einen Punkt.
+- **Farbe von Moorwasser:** Absorption (0,0061 / 0,0080 / 0,0160) und Streuung (0,000115 / 0,000121 / 0,000098) je cm, unter Wasser mal 1,5, Mehrfachstreuung 1,05. Fast gleiche Streuung in Rot und Grün wirkt gelbgrün, zu wenig Grün wirkt orange. Zielverhältnis Rot zu Grün des gestreuten Lichts rund 1,25.
+- Editor-Gitter für Aufnahmen mit `ShowFlag.Grid 0` ausblenden.
+
 ## 7. Codebausteine (Unreal-Python und HLSL, ungeprüfte Entwürfe)
 
 Fehlt in Python ein Aufzählungsname (`SceneTextureId`, `RefractionMode`, `MaterialPositionTransformSource`), mit `dir(unreal.…)` nachsehen. Zufall im HLSL nur mit ganzzahligem Hash, Eingangsnamen auf Doppelte prüfen.
