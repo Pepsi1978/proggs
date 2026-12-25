@@ -1999,6 +1999,24 @@
       "ruecknahme": "In DEPLOY.md die Zeile ab „Abgekoppelt starten:“ entfernen",
       "kosten": "1 Zeile in einer Bedarfsdatei",
       "status": "aktiv"
+    },
+    {
+      "id": "M106",
+      "titel": "adb-wlan.sh: adbzeit wartet nicht mehr das volle Zeitlimit ab und liest nie aus der Geräteliste, zweites Gerät wird erkannt",
+      "datum": "2026-12-25T09:45",
+      "beleg": "Mac, Sitzung 66c27c13, 25.12.2026: Tablet verbunden, trotzdem „nicht gefunden“ und 62 s je Lauf; im Log 130 solche Meldungen. Nachgestellt: ohne Umleitung liefert die Schleife 1 von 2 Geräten, mit Umleitung beide; Zeitwächter: 6 s statt 0 s je Aufruf, weil sein sleep $(…) offen hielt",
+      "ort": [
+        "Werkzeuge/adb-wlan/adb-wlan.sh"
+      ],
+      "messbar": false,
+      "pruefung": "Handy und Tablet verbunden: adb-wlan.sh --geraet tablet endet in wenigen Sekunden mit Exit 0",
+      "ruecknahme": "In adbzeit() „</dev/null“, beim Zeitwächter „>/dev/null 2>&1“ und die zwei Kommentarzeilen vom 25.12.2026 entfernen",
+      "kosten": "keine",
+      "plattform": [
+        "mac",
+        "linux"
+      ],
+      "status": "aktiv"
     }
   ]
 }

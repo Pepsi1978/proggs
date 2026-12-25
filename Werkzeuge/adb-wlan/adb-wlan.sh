@@ -76,8 +76,10 @@ melde() {
 adbzeit() {
   local s=$1; shift
   local f; f=$(mktemp)
-  adb "$@" >"$f" 2>&1 & local pid=$!
-  ( sleep "$s"; kill "$pid" 2>/dev/null ) & local wd=$!
+  # </dev/null: Sonst verschluckt „adb shell“ in den while-read-Schleifen die restliche Geräteliste, und nur das erste Gerät zählt (25.12.2026).
+  adb "$@" >"$f" 2>&1 </dev/null & local pid=$!
+  # Ausgabe des Zeitwächters weg: Sein „sleep“ hielt sonst $(adbzeit …) offen, jeder Aufruf dauerte das volle Zeitlimit (25.12.2026).
+  ( sleep "$s"; kill "$pid" 2>/dev/null ) >/dev/null 2>&1 & local wd=$!
   if wait "$pid" 2>/dev/null; then kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; tr -d '\r' <"$f"; rm -f "$f"; return 0; fi
   kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; tr -d '\r' <"$f"; rm -f "$f"; return 1
 }
