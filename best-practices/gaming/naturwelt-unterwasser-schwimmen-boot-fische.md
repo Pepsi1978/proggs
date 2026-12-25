@@ -175,6 +175,10 @@ Ruckelt die Aufnahme: Größe 512, `max_view_distance_override` 30000, seltener 
 | 9 | Spiellogik 1.3, Schwimmen | Tauchen nach Blickrichtung, Tropfen klingen ab |
 | 10 | Boot | Tiefgang wie in 3.1 |
 
+## 6a. Geprüfte Rechenkerne für Boot, Angel und Fische
+
+Fertiges C++ ohne Unreal: `code/kerne/` (Übersicht und Prüfwerte in der README dort). Kennwerte: Tiefgang 7,5 cm bei 95 kg, Rollzeit 1,23 s, Reisetempo 4,0 km/h, Abdrift 0,12 / 0,46 / 0,89 m/s bei 3 / 9 / 17 m/s Wind, Kentern breitseits erst um 17 m/s und nur ohne Paddelstütze. Hecht beißt in der Dämmerung 1,7-mal so gut wie mittags und bei 7 statt 3 m/s Wind 1,9-mal so gut (Kuparinen u. a. 2010).
+
 ## 6b. Erprobte schlanke Fassung (25.12.2026, Unreal 5.9.0)
 
 Fertiges Bauskript: `code/unterwasser_unreal.py`. Ergebnis angesehen: Himmelsfenster mit Baumkante, Totalreflexion, braune Trübung, Strahlen, Schwebteilchen, Wasserlinie. Unterseite 976, Nachbearbeitung 1.479 Anweisungen, Netz 110.000 Dreiecke.

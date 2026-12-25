@@ -1,0 +1,87 @@
+// ERZEUGT von Werkzeug/wetter_klang_tafel.py aus klaenge/klangprofile.py und Material/Klaenge/verzeichnis.json. Nicht von Hand ändern.
+
+static const FProfilTafel ProfilTafel[] = {
+	{ "klar", { -1.0, 2.0, 1.0, -3.0, 0.0, -3.0, 0.0, 0.0, 0.0, 1.0, 1.0, 16000.0, 9.0, 0.0, 0.0, 0.0 }, "Warmer Sommertag: feines Laubrascheln vor leisem Kiefernsäuseln, Glucksen am Fels, Hummeln" },
+	{ "heiter", { 0.0, 1.0, 1.0, -2.0, 0.0, -2.0, 0.0, 0.0, 0.0, 1.0, 1.0, 16000.0, 9.0, 0.0, 0.0, 0.0 }, "Leichte Brise, Laub und Schilf wechseln sich ab, kleine Wellen" },
+	{ "wechselnd", { 0.0, 0.0, 0.0, -1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 15000.0, 8.5, 0.02, 0.0, 0.5 }, "Wind kommt und geht, das Rauschen wandert durch den Wald" },
+	{ "abend_video", { -3.0, 1.0, 0.0, -5.0, 2.0, -4.0, 0.0, 0.0, 0.0, 0.3, 1.3, 15000.0, 9.0, 0.0, 0.0, 0.0 }, "Stiller Abend: jedes Plätschern ist zu hören, Mücken am Ohr, Rufe tragen weit über den See" },
+	{ "bedeckt", { 0.0, -1.0, 0.0, -1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.3, 0.9, 12000.0, 9.0, 0.01, 0.0, 0.0 }, "Gedämpfter grauer Tag, gleichmäßiges tiefes Rauschen" },
+	{ "niesel", { -2.0, -4.0, -2.0, -3.0, 0.0, -2.0, 0.0, 0.0, 0.5, 0.0, 0.7, 8000.0, 10.0, 0.0, 0.0, 0.0 }, "Feines Zischeln auf Blättern und Zelt, einzelne Tropfen aus den Kronen, sonst fast still" },
+	{ "schauer", { 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.4, 0.0, 0.6, 9000.0, 8.0, 0.05, 0.0, 0.7 }, "Böe voraus, dann prasselt es los und reißt ebenso plötzlich ab" },
+	{ "gewitter", { 2.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 0.4, 0.0, 0.6, 8000.0, 7.5, 0.2, 0.02, 1.0 }, "Fallwind, schwerer Regen, Donner aus wechselnder Entfernung, erste brechende Äste" },
+	{ "leicht_bewoelkt", { 0.0, 1.0, 1.0, -2.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.9, 1.0, 16000.0, 9.0, 0.0, 0.0, 0.0 }, "Wie heiter, etwas ruhiger" },
+	{ "stark_bewoelkt", { 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 0.9, 12000.0, 8.5, 0.03, 0.0, 0.6 }, "Frischer Wind, dunkleres Waldrauschen, Wellen klatschen" },
+	{ "tiefe_wolken", { -1.0, -2.0, -1.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.0, 0.7, 7000.0, 9.5, 0.0, 0.0, 0.0 }, "Schwere, feuchte Luft: Nahes klar, Fernes dumpf" },
+	{ "windig", { 1.0, 1.0, 2.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.7, 13000.0, 7.5, 0.1, 0.0, 1.0 }, "Kräftige Böen, Stämme knarren beim Zurückschwingen, Schilf rauscht, Zelt schlägt" },
+	{ "landregen", { -1.0, -3.0, -2.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.6, 8000.0, 9.0, 0.01, 0.0, 0.3 }, "Gleichmäßiges Rauschen auf Laub und Wasser, dazu dicke Tropfen aus den Kronen" },
+	{ "starkregen", { 0.0, -3.0, -3.0, 0.0, -2.0, -2.0, 1.0, 1.0, 0.6, 0.0, 0.4, 6000.0, 8.0, 0.05, 0.0, 0.6 }, "Wolkenbruch: der Regen deckt Wald und Ufer fast zu, das Zelt dröhnt" },
+	{ "sturm", { 2.0, 0.0, 1.0, 2.0, 1.0, 3.0, 0.0, 3.0, 0.2, 0.0, 0.4, 12000.0, 7.0, 0.6, 0.1, 1.3 }, "Tiefes Brausen, Brandung an Fels und fern rings um den See, ächzende Stämme, Äste brechen" },
+	{ "gewittersturm", { 3.0, 0.0, 0.0, 3.0, 1.0, 3.0, 1.0, 4.0, 0.2, 0.0, 0.3, 9000.0, 6.5, 0.9, 0.22, 1.6 }, "Alles zugleich: Orkanböen, Regenwände, Donner in schneller Folge, splitternde Äste" },
+	{ "dichter_nebel", { -6.0, -6.0, -4.0, -8.0, -1.0, -6.0, 0.0, 0.0, 0.45, 0.0, 0.5, 3500.0, 12.0, 0.0, 0.0, 0.0 }, "Gedämpfte Stille: kein Wind, nur Nebeltropfen und ein Glucksen, alles Ferne wie in Watte" },
+	{ "dunstig", { -3.0, 0.0, 0.0, -5.0, 0.0, -5.0, 0.0, 0.0, 0.0, 1.0, 0.9, 9000.0, 9.0, 0.0, 0.0, 0.0 }, "Schwüle Ruhe, Insekten summen, Wasser kaum hörbar" },
+	{ "gluehender_abend", { -3.0, 0.0, 0.0, -5.0, 2.0, -4.0, 0.0, 0.0, 0.0, 0.4, 1.3, 14000.0, 9.0, 0.0, 0.0, 0.0 }, "Windarmer Abend, Mückenschwarm am Ufer, weit tragende Rufe" },
+	{ "nach_regen", { -3.0, -4.0, -3.0, -6.0, 1.0, -4.0, 0.0, 0.0, 1.0, 0.3, 1.1, 11000.0, 9.0, 0.0, 0.0, 0.0 }, "Es tropft von allen Ästen, bei jedem Windhauch ein kleiner Schauer aus den Kronen, Vögel setzen ein" },
+	{ "morgennebel", { -6.0, -5.0, -4.0, -8.0, 2.0, -5.0, 0.0, 0.0, 0.25, 0.0, 1.4, 7000.0, 12.0, 0.0, 0.0, 0.0 }, "Windstille: kalte Luft über dem Wasser trägt Rufe kilometerweit, sonst nur Glucksen" },
+	{ "windstille", { -5.0, -6.0, -5.0, -10.0, 1.0, -6.0, 0.0, 0.0, 0.0, 1.0, 1.4, 16000.0, 12.0, 0.0, 0.0, 0.0 }, "Kein Hauch: man hört Insekten, das eigene Gehen und das Glucksen unter dem Fels" },
+	{ "saeuseln", { 0.0, 2.0, 1.0, -4.0, 0.0, -4.0, 0.0, 0.0, 0.0, 1.0, 1.1, 16000.0, 10.0, 0.0, 0.0, 0.0 }, "Die Birke flüstert vor den Kiefern" },
+	{ "brise", { 0.0, 1.0, 1.0, -1.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.6, 1.0, 15000.0, 9.0, 0.01, 0.0, 0.5 }, "Kiefern rauschen auf und ab, kleine Wellen schlagen an" },
+	{ "stuermisch", { 2.0, 1.0, 2.0, 2.0, 1.0, 1.0, 0.0, 2.0, 0.0, 0.0, 0.6, 13000.0, 7.2, 0.3, 0.03, 1.1 }, "Lautes Sausen, Stämme knarren bei jeder Böe, Gischt am Anlegefels" },
+	{ "orkan", { 3.0, 0.0, 0.0, 4.0, 2.0, 4.0, 0.0, 5.0, 0.1, 0.0, 0.2, 10000.0, 6.5, 1.6, 0.45, 1.8 }, "Dröhnender Wald, Wind reißt an den Ohren, Bäume brechen, Brandung wie am Meer" },
+};
+static const int ProfilAnzahl = 26;
+static const FSchichtTafel SchichtTafel[] = {
+	{ "Bett_Kiefern_Windstille", "Bett_Kiefern", "Bett_Kiefern_Windstille", -30.0, 0 },
+	{ "Kiefer_Windstille", "Schleife_Kiefer", "Kiefer_Windstille", -30.0, 0 },
+	{ "Bett_Kiefern_Saeuseln", "Bett_Kiefern", "Bett_Kiefern_Saeuseln", -25.0, 0 },
+	{ "Kiefer_Saeuseln", "Schleife_Kiefer", "Kiefer_Saeuseln", -25.0, 0 },
+	{ "Bett_Kiefern_Brise", "Bett_Kiefern", "Bett_Kiefern_Brise", -23.0, 0 },
+	{ "Kiefer_Brise", "Schleife_Kiefer", "Kiefer_Brise", -23.0, 0 },
+	{ "Bett_Kiefern_Stark", "Bett_Kiefern", "Bett_Kiefern_Stark", -21.0, 0 },
+	{ "Kiefer_Stark", "Schleife_Kiefer", "Kiefer_Stark", -21.0, 0 },
+	{ "Bett_Kiefern_Sturm", "Bett_Kiefern", "Bett_Kiefern_Sturm", -19.0, 0 },
+	{ "Kiefer_Sturm", "Schleife_Kiefer", "Kiefer_Sturm", -19.0, 0 },
+	{ "Bett_Kiefern_Orkan", "Bett_Kiefern", "Bett_Kiefern_Orkan", -17.0, 0 },
+	{ "Kiefer_Orkan", "Schleife_Kiefer", "Kiefer_Orkan", -17.0, 0 },
+	{ "Birke_Saeuseln", "Schleife_Birke", "Birke_Saeuseln", -26.0, 0 },
+	{ "Birke_Brise", "Schleife_Birke", "Birke_Brise", -23.0, 0 },
+	{ "Birke_Stark", "Schleife_Birke", "Birke_Stark", -21.0, 0 },
+	{ "Birke_Sturm", "Schleife_Birke", "Birke_Sturm", -19.0, 0 },
+	{ "Schilf_Saeuseln", "Schleife_Schilf", "Schilf_Saeuseln", -26.0, 0 },
+	{ "Schilf_Brise", "Schleife_Schilf", "Schilf_Brise", -24.0, 0 },
+	{ "Schilf_Sturm", "Schleife_Schilf", "Schilf_Sturm", -20.0, 0 },
+	{ "Ohrwind_Brise", "Bett_Ohrwind", "Ohrwind_Brise", -27.0, 0 },
+	{ "Ohrwind_Stark", "Bett_Ohrwind", "Ohrwind_Stark", -24.0, 0 },
+	{ "Ohrwind_Sturm", "Bett_Ohrwind", "Ohrwind_Sturm", -21.0, 0 },
+	{ "Ohrwind_Orkan", "Bett_Ohrwind", "Ohrwind_Orkan", -18.0, 0 },
+	{ "Fels_Plaetschern", "Schleife_Fels", "Fels_Plaetschern_01", -25.0, 1 },
+	{ "Glucksen", "Schleife_Glucksen", "Glucksen", -27.0, 1 },
+	{ "Kleine_Wellen", "Schleife_Ufer", "Kleine_Wellen_01", -24.0, 1 },
+	{ "Brandung_Stark", "Schleife_Brandung", "Brandung_Stark", -21.0, 1 },
+	{ "Brandung_Sturm", "Schleife_Brandung", "Brandung_Sturm", -19.2, 1 },
+	{ "Brandung_Orkan", "Schleife_Brandung", "Brandung_Orkan", -18.1, 1 },
+	{ "Ferne_Brandung", "Bett_Ferne_Brandung", "Ferne_Brandung", -24.0, 1 },
+	{ "Regen_Laub_Niesel", "Bett_Regen_Laub", "Regen_Laub_Niesel", -30.0, 2 },
+	{ "Regen_Fels_Niesel", "Bett_Regen_Fels", "Regen_Fels_Niesel", -30.0, 2 },
+	{ "Regen_Wasser_Niesel", "Bett_Regen_Wasser", "Regen_Wasser_Niesel", -30.0, 2 },
+	{ "Regen_Zelt_Niesel", "Schleife_Regen_Zelt", "Regen_Zelt_Niesel", -30.0, 2 },
+	{ "Regen_Laub_Landregen", "Bett_Regen_Laub", "Regen_Laub_Landregen", -25.0, 2 },
+	{ "Regen_Fels_Landregen", "Bett_Regen_Fels", "Regen_Fels_Landregen", -25.0, 2 },
+	{ "Regen_Wasser_Landregen", "Bett_Regen_Wasser", "Regen_Wasser_Landregen", -25.0, 2 },
+	{ "Regen_Zelt_Landregen", "Schleife_Regen_Zelt", "Regen_Zelt_Landregen", -25.0, 2 },
+	{ "Regen_Laub_Starkregen", "Bett_Regen_Laub", "Regen_Laub_Starkregen", -20.0, 2 },
+	{ "Regen_Fels_Starkregen", "Bett_Regen_Fels", "Regen_Fels_Starkregen", -20.0, 2 },
+	{ "Regen_Wasser_Starkregen", "Bett_Regen_Wasser", "Regen_Wasser_Starkregen", -20.0, 2 },
+	{ "Regen_Zelt_Starkregen", "Schleife_Regen_Zelt", "Regen_Zelt_Starkregen", -20.0, 2 },
+	{ "Nachtropfen", "Bett_Nachtropfen", "Nachtropfen", -30.7, 2 },
+	{ "Zelt_Flattern", "Schleife_Zeltflattern", "Zelt_Flattern", -23.5, 6 },
+	{ "Mueckenschwarm", "Schleife_Muecken", "Mueckenschwarm", -32.0, 4 },
+};
+static const int SchichtAnzahl = 45;
+
+static const double StufenKiefer[] = { 0.9, 2.2, 5.0, 9.5, 17.0, 28.0 };
+static const double StufenBirke[] = { 2.7, 5.0, 9.5, 18.0 };
+static const double StufenSchilf[] = { 2.7, 5.0, 13.0 };
+static const double StufenOhrwind[] = { 5.0, 10.0, 18.0, 28.0 };
+static const double StufenRegen[] = { 0.6, 4.0, 32.0 };
+static const double KurveP[][2] = { { 0.0, 0.0 }, { 0.4, 0.05 }, { 1.5, 0.16 }, { 2.0, 0.25 }, { 3.0, 0.35 }, { 4.0, 0.45 }, { 5.0, 0.56 }, { 6.0, 0.68 }, { 9.0, 0.82 }, { 17.0, 1.0 }, { 28.0, 1.17 }, { 40.0, 1.27 } };
+static const int KurveN = 12;
