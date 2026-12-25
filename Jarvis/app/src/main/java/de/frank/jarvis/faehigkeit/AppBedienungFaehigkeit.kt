@@ -47,10 +47,10 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
         Werkzeug(
             name = "jarvis_ansicht",
             titel = "Ansicht in Jarvis öffnen",
-            beschreibung = "Jarvis: öffnet einen Bildschirm der Jarvis-App auf dem Handy und holt die App nach vorn. ziel: start (Gesprächsbildschirm), ablage, tools, aktivitaet, " +
+            beschreibung = "Jarvis: öffnet einen Bildschirm der Jarvis-App auf dem Handy und holt die App nach vorn. ziel: start (Gesprächsbildschirm), ablage, tools, aktivitaet (das Logbuch, Knopf „Logbuch“ in den Einstellungen), " +
                 "einstellungen, atem, mentalitaet, listen, veraenderungen, entscheidungen, langzeitgedaechtnis (Fragen, Verlauf und Anzahl der Einträge von Cortex), langzeitgedaechtnis_eintraege (alle Einträge zum Ansehen und Bearbeiten, optional kategorie), gedaechtnis (Live-Gedächtnis), funktionen (Funktionsübersicht). " +
                 "Bei einstellungen optional bereich: ui, jarvis, tools, meldungen, stimme, alltag, biomarker, konten, guthaben, kontingente, archiv, system, faehigkeiten. " +
-                "Bei listen optional liste (Name). Beispiele: „Zeig mir die Ablage“ → ziel ablage. „Geh in die Einstellungen zu den Benachrichtigungen“ → ziel einstellungen, bereich meldungen.",
+                "Bei listen optional liste (Name). Beispiele: „Zeig mir die Ablage“ → ziel ablage. „Öffne das Logbuch“ → ziel aktivitaet. „Geh in die Einstellungen zu den Benachrichtigungen“ → ziel einstellungen, bereich meldungen.",
             schema = schema(
                 "ziel" to text("Welcher Bildschirm.", ZIELE),
                 "bereich" to text("Nur bei einstellungen: welcher Bereich.", EINSTELLUNGS_BEREICHE.keys.toList()),
@@ -762,7 +762,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
     private companion object {
         val ZIELE = listOf("start", "ablage", "tools", "aktivitaet", "einstellungen", "atem", "mentalitaet", "listen", "veraenderungen", "entscheidungen", "langzeitgedaechtnis", "langzeitgedaechtnis_eintraege", "gedaechtnis", "funktionen")
         val ZIEL_NAMEN = mapOf(
-            "start" to "Gesprächsbildschirm", "ablage" to "Ablage", "tools" to "Tools", "aktivitaet" to "Aktivität", "einstellungen" to "Einstellungen", "atem" to "Atemübungen",
+            "start" to "Gesprächsbildschirm", "ablage" to "Ablage", "tools" to "Tools", "aktivitaet" to "Logbuch (Aktivität)", "einstellungen" to "Einstellungen", "atem" to "Atemübungen",
             "mentalitaet" to "Mentalität", "listen" to "Listen", "veraenderungen" to "Veränderungen", "entscheidungen" to "Entscheidungen", "langzeitgedaechtnis" to "Langzeitgedächtnis", "langzeitgedaechtnis_eintraege" to "Langzeitgedächtnis → Einträge", "gedaechtnis" to "Live-Gedächtnis",
             "funktionen" to "Funktionsübersicht",
         )

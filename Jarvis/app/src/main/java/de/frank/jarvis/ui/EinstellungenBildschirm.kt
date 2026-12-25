@@ -115,9 +115,11 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
         }
         FlowRow(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // „UI“ (Antwortdesign) steht fest vorn, damit Frank es sofort findet; die übrigen alphabetisch.
-            (listOf("ui" to "UI") + listOf("jarvis" to "Jarvis", "tools" to "Eigene Tools", "meldungen" to "Benachrichtigungen", "stimme" to "Stimme", "alltag" to "Alltag und Timer", "biomarker" to "Biomarker", "konten" to "Konten und APIs", "guthaben" to "Guthaben", "kontingente" to "Kontingente", "archiv" to "Archiv", "system" to "System", "faehigkeiten" to "Fähigkeiten").sortedWith { x, y -> java.text.Collator.getInstance(java.util.Locale.GERMAN).compare(x.second, y.second) }).forEach { (id, name) ->
+            (listOf("ui" to "UI") + listOf("jarvis" to "Jarvis", "tools" to "Eigene Tools", "meldungen" to "Benachrichtigungen", "stimme" to "Stimme", "alltag" to "Alltag und Timer", "biomarker" to "Biomarker", "konten" to "Konten und APIs", "guthaben" to "Guthaben", "kontingente" to "Kontingente", "archiv" to "Archiv", "system" to "System", "faehigkeiten" to "Fähigkeiten", "logbuch" to "Logbuch").sortedWith { x, y -> java.text.Collator.getInstance(java.util.Locale.GERMAN).compare(x.second, y.second) }).forEach { (id, name) ->
                 Chip(name, aktiv = reiter == id) {
-                    if (id != reiter) { verlauf = if (id == "jarvis") emptyList() else (verlauf - id) + reiter; reiter = id }
+                    // „Logbuch“ ist kein Bereich, sondern öffnet direkt die Aktivitätsansicht; zurück führt wieder in den Bereich, der offen war.
+                    if (id == "logbuch") vm.reiter = Reiter.AKTIVITAET
+                    else if (id != reiter) { verlauf = if (id == "jarvis") emptyList() else (verlauf - id) + reiter; reiter = id }
                 }
             }
         }
@@ -141,9 +143,6 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
             }
             if (claudeReiter) ClaudeEinstellungen(vm, activity) else StillezeitKarte(vm)
         }
-
-        // Die vollständige Aktivitätsansicht (früher eigener Reiter unten); zurück führt wieder hierher.
-        if (reiter == "jarvis") Knopf("Aktivität ansehen", Modifier.fillMaxWidth(), haupt = false) { vm.reiter = Reiter.AKTIVITAET }
 
         if (reiter == "jarvis") {
             // ---------------------------------------------------------------- Kopf
