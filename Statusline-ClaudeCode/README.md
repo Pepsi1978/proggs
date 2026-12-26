@@ -1,12 +1,12 @@
 # Status Line Claude Code
 
-Version 0.1.0 – 10.09.2026 12:00 Uhr.
+Version 0.1.1 – 26.12.2026 13:48 Uhr.
 
 Gesicherte Statuszeile aus dem aktuell verwendeten OpenLauncher-Claude-Code-Profil, damit sie auf jedem anderen Windows-Rechner genauso aussieht. Gegenstück zu [Statusline-Codex](../Statusline-Codex/README.md).
 
 | Datei | Zweck |
 | --- | --- |
-| [statusline.sh](statusline.sh) | Das Statuszeilen-Skript (Stand von `claude-code-setup/hooks/statusline.sh` am 10.09.2026) |
+| [statusline.sh](statusline.sh) | Das Statuszeilen-Skript (Stand von `claude-code-setup/hooks/statusline.sh` am 26.12.2026) |
 | [statusline-settings.json](statusline-settings.json) | Der `statusLine`-Block für `settings.json` |
 | [install-statusline.ps1](install-statusline.ps1) | Richtet alles auf einem Windows-Rechner ein |
 | `.gitattributes` | Hält das Bash-Skript bei Unix-Zeilenenden, sonst bricht es unter Windows ab |
@@ -20,7 +20,7 @@ Gesicherte Statuszeile aus dem aktuell verwendeten OpenLauncher-Claude-Code-Prof
 | 🧠 ctx | Kontextverbrauch als Balken und Prozent. Ab 80 % blinkt der Bereich rot. |
 | 🤖 Modell | Modellname, „(1M context)“ gekürzt zu „(1M)“ |
 | ⚡ Effort | Aktueller Effort (LOW, MEDIUM, HIGH, XHIGH), farbig je Stufe |
-| ⏱ 5h | 5-Stunden-Limit als Balken, Prozent und Restzeit bis zum Reset |
+| ⏱ 5h | 5-Stunden-Limit als Balken, Prozent und Restzeit bis zum Reset. Erscheint nur, wenn das Abo eines hat (Claude Max 20x hat keines) |
 | slow ─●┃── fast | 5h-Tempo: Liegt der Punkt links vom Strich, ist Reserve da. Liegt er rechts, läuft das Limit vor Fensterende voll. |
 | 📅 7d | Wochenlimit als Balken, Prozent und Restzeit (Tage und Stunden) |
 | slow ─●┃── fast | 7d-Tempo, gleiche Logik |
@@ -28,7 +28,7 @@ Gesicherte Statuszeile aus dem aktuell verwendeten OpenLauncher-Claude-Code-Prof
 
 **Zeile 2:** 📁 Arbeitsordner, 💰 Sitzungskosten, ✏️ geänderte Zeilen (+/−), ⏳ Sitzungsdauer, 🏷️ Claude-Code-Version.
 
-Farben: grün unter 50 %, gelb 50–79 %, rot ab 80 %. Die Limits werden über alle parallel laufenden Sitzungen desselben Kontos zusammengeführt (höchster Wert gewinnt). Die Daten dazu liegen in `~/.claude/state/`.
+Farben: grün unter 50 %, gelb 50–79 %, rot ab 80 %. Die Limits holt ein Hintergrundlauf höchstens alle 60 Sekunden direkt bei Anthropic (`/api/oauth/usage`, mit der Anmeldung von Claude Code); alle Sitzungen teilen sich das Ergebnis. Nur ohne diese Abfrage (offline, abgemeldet) gelten die Werte aus den Sitzungen. Die Daten dazu liegen in `~/.claude/state/`.
 
 ## Auf einem anderen Windows-Rechner einrichten
 

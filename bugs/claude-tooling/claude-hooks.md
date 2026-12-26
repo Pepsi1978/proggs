@@ -683,6 +683,14 @@ beendete Session erfüllt deshalb beide Lebend-Kriterien und gewinnt das 7d-MAX.
 `statusline.{sh,ps1}`: 5h- und 7d-MAX nur über Sessions aus dem neuesten `five_h_resets` bilden
 (Obergrenze `ts_seen` + 5h10m gegen Anomalie-Timestamps; frischeste Session ohne Reset geht vor; Antigravity je `quota_grp` getrennt).
 
+**Variante: Abo ohne 5h-Limit (2026-12-26, eigener Vorfall, am Endpunkt nachgemessen):** Nach dem Wechsel auf Max 20x
+blieb die Leiste bei `7d 90%` statt `0%`. `/api/oauth/usage` liefert dort `"five_hour": null`, `rate_limits.five_hour`
+fehlt im stdin. Die Leiste speicherte aber nur mit gültigem 5h-Wert, neue Sitzungen schrieben also nie und die alte
+gewann. Dazu trägt `rate_limits` im stdin nur den Stand der letzten Antwort DIESER Sitzung: Ruhende Sitzungen frischen
+`ts_seen` auf, nicht den Wert. Fix in `statusline.sh`: Hintergrundabruf von `/api/oauth/usage` höchstens alle 60 s
+(nach Fehler 5 min Pause, Token per `curl -K -`, nie selbst erneuern), 5h nur zeigen, wenn der Anbieter eines meldet.
+Dieselbe Falle in Jarvis: Ein fehlendes Limit heißt „gibt es nicht“, nicht „nicht lesbar“.
+
 ### 13.9 `timeout` fehlt auf macOS — `|| true` macht daraus einen STILLEN Totalausfall  ⭐ KRITISCH
 
 **Symptom:** Ein Hook laeuft scheinbar fehlerfrei (rc=0, kein stderr, kein Log-Eintrag), tut

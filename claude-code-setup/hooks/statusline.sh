@@ -264,6 +264,74 @@ if [ "$product_name" = "antigravity" ]; then
     fi
 fi
 
+# Claude: Limits live direkt von Anthropic (Frank 26.12.2026). Die rate_limits im stdin sind
+# nur der Stand der letzten Antwort DIESER Sitzung; ruhende Sitzungen schrieben so stundenlang
+# alte Werte fort (Leiste 7d 90 %, echt 0 % nach Planwechsel). Deshalb fragt ein Hintergrundlauf
+# hoechstens alle 60 s /api/oauth/usage ab (nach einem Fehler erst nach 5 min wieder), alle
+# Sitzungen desselben Logins teilen sich das Ergebnis; die Leiste liest nur und wartet nie.
+# Cache je Konfigordner = je Login. Zeile 1: Abrufzeit, danach "7d|Prozent|Reset" und "5h|..."
+# (nur wenn das Abo ueberhaupt ein 5h-Limit hat: Max 20x liefert five_hour = null).
+cu_five=""; cu_five_r=""; cu_week=""; cu_week_r=""
+if [ "$product_name" != "antigravity" ]; then
+    _cu_cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    _cu_cache="$state_dir/claude-usage-${_cu_cfg//[^A-Za-z0-9]/_}"
+    _cu_next=0
+    [ -s "$_cu_cache.next" ] && _cu_next=$(< "$_cu_cache.next")
+    case "$_cu_next" in ''|*[!0-9]*) _cu_next=0 ;; esac
+    if [ "$now_ts" -ge "$_cu_next" ]; then
+        printf '%s' "$((now_ts + 60))" > "$_cu_cache.next" 2>/dev/null
+        (
+            _jq_tok='.claudeAiOauth | select((.expiresAt // 0) / 1000 > $now) | .accessToken // empty'
+            _tok=""
+            if [ -f "$_cu_cfg/.credentials.json" ]; then
+                _tok=$(jq -r --argjson now "$now_ts" "$_jq_tok" "$_cu_cfg/.credentials.json")
+            elif command -v security >/dev/null 2>&1; then
+                # macOS: Schluesselbund; eigener Konfigordner = Dienstname mit Hash-Anhang
+                _svc="Claude Code-credentials"
+                [ -n "$CLAUDE_CONFIG_DIR" ] && _svc="$_svc-$(printf '%s' "$CLAUDE_CONFIG_DIR" | shasum -a 256 | cut -c1-8)"
+                _tok=$(security find-generic-password -s "$_svc" -w | jq -r --argjson now "$now_ts" "$_jq_tok")
+            fi
+            _tok="${_tok%$'\r'}"
+            # Kein gueltiges Token: Claude Code erneuert es selbst, hier nie anfassen
+            [ -n "$_tok" ] || exit 0
+            # Token per stdin (-K -), damit es nie in der Prozessliste steht
+            if printf 'header = "Authorization: Bearer %s"\n' "$_tok" \
+                | curl -sf -m 10 -K - -H "anthropic-beta: oauth-2025-04-20" \
+                    https://api.anthropic.com/api/oauth/usage \
+                | jq -r --argjson now "$now_ts" '
+                    def z(n; b): if (b.utilization? // null) == null then empty else
+                        "\(n)|\(b.utilization)|\((b.resets_at // "" | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601)? // 0)" end;
+                    select(.seven_day != null) | $now, z("7d"; .seven_day), z("5h"; .five_hour)' > "$_cu_cache.$$" \
+                && [ -s "$_cu_cache.$$" ]; then
+                mv -f "$_cu_cache.$$" "$_cu_cache"
+            else
+                rm -f "$_cu_cache.$$"
+                printf '%s' "$((now_ts + 300))" > "$_cu_cache.next"
+            fi
+        ) </dev/null >/dev/null 2>&1 &
+        disown 2>/dev/null
+    fi
+    if [ -s "$_cu_cache" ]; then
+        {
+            IFS= read -r _cu_ts; _cu_ts="${_cu_ts%$'\r'}"
+            case "$_cu_ts" in ''|*[!0-9]*) _cu_ts=0 ;; esac
+            # Aelter als 15 min (offline, abgemeldet): wieder die Werte aus dem stdin nehmen
+            if [ $((now_ts - _cu_ts)) -lt 900 ]; then
+                while IFS='|' read -r _a _u _r; do
+                    _r="${_r%$'\r'}"
+                    case "$_r" in ''|*[!0-9]*) _r=0 ;; esac
+                    # Reset schon vorbei -> 0 %, bis der naechste Abruf kommt
+                    [ "$_r" -gt 0 ] && [ "$_r" -le "$now_ts" ] && { _u=0; _r=0; }
+                    case "$_a" in
+                        7d) cu_week="$_u"; cu_week_r="$_r" ;;
+                        5h) cu_five="$_u"; cu_five_r="$_r" ;;
+                    esac
+                done
+            fi
+        } < "$_cu_cache"
+    fi
+fi
+
 # Defekte Datei mit leerer session_id IMMER entfernen (Self-Healing, Schicht 2)
 [ -f "$state_dir/rate-limits-.json" ] && rm -f "$state_dir/rate-limits-.json" 2>/dev/null
 
@@ -400,7 +468,13 @@ is_valid_sid() {
 
 # 1. SCHREIBEN — nur wenn ALLE Werte plausibel sind (Schicht 1: Praeventiv).
 #    NIEMALS bei leerer/ungueltiger session_id schreiben (kein rate-limits-.json mehr).
+#    Abos ohne 5h-Limit (Max 20x) liefern nur den 7d-Wert: dann 5h als 0 ohne Reset ablegen.
+#    Frueher wurde in dem Fall gar nicht geschrieben und ein alter 7d-Wert blieb stehen.
 my_state="$state_dir/rate-limits-$session_id.json"
+no_five=""
+if [ -z "$five_h_used_raw" ] && [ -n "$week_used_raw" ]; then
+    no_five="1"; five_h_used_raw=0; five_h_resets_raw=0
+fi
 if is_valid_sid "$session_id" \
    && is_valid_pct "$five_h_used_raw" \
    && { [ -z "$week_used_raw" ] || [ "$week_used_raw" = "null" ] || is_valid_pct "$week_used_raw"; } \
@@ -577,7 +651,7 @@ fi
 
 # 4. Wenn Cross-Session-Werte vorhanden sind: diese verwenden statt Input.
 from_other_session=""
-if [ -n "$fresh_five" ] && [ "$fresh_five" != "null" ] && [ "$fresh_five" != "0" ]; then
+if [ -n "$fresh_five" ] && [ "$fresh_five" != "null" ] && { [ "$fresh_five" != "0" ] || [ -n "$no_five" ]; }; then
     five_h_used="$fresh_five"
     week_used="$fresh_seven"
     five_h_resets="$fresh_resets"
@@ -592,6 +666,15 @@ else
     week_used="$week_used_raw"
     five_h_resets="$five_h_resets_raw"
     week_resets="$week_resets_raw"
+fi
+
+# Claude: der Live-Stand von Anthropic geht immer vor. Das 5h-Limit erscheint nur, wenn
+# Anthropic fuer dieses Abo eines meldet (Max 20x hat keines mehr, Stand 26.12.2026).
+if [ "$product_name" != "antigravity" ]; then
+    if [ -n "$cu_week" ]; then
+        week_used="$cu_week"; week_resets="$cu_week_r"
+    fi
+    five_h_used="$cu_five"; five_h_resets="$cu_five_r"
 fi
 
 # Prozent runden — robust OHNE printf "%.0f".
@@ -917,7 +1000,7 @@ if [ -n "$five_h_used" ]; then
     else
         printf "${SEP}${col}${ICON_5H} 5h${R} ${bar} ${col}${five_h_used}%%${R}"
     fi
-else
+elif [ "$product_name" = "antigravity" ]; then
     printf "${SEP}${DIM}${ICON_5H} 5h${R} ${EMPTY_BAR} ${DIM}--${R}"
 fi
 

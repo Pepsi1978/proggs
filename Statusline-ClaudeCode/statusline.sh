@@ -40,30 +40,54 @@ fi
 # Whitespace-IFS-Zeichen zu EINEM Trenner, was bei leeren rate_limits-Feldern alle
 # folgenden Felder verschoben hat. session_id landete dann in five_h_used,
 # transcript_path war leer, fresh-session-Erkennung schlug fehl.
-parsed=$(echo "$input" | jq -r '[
-    .effort.level // "",
-    .model.display_name // .model.id // "?",
-    .workspace.current_dir // "",
-    .context_window.remaining_percentage // "",
-    .rate_limits.five_hour.used_percentage // "",
-    .rate_limits.five_hour.resets_at // "",
-    .rate_limits.seven_day.used_percentage // "",
-    .rate_limits.seven_day.resets_at // "",
-    .session_id // "unknown",
-    .transcript_path // "",
-    .context_window.used_percentage // "",
-    (if (.cost.total_cost_usd // null) != null then ((.cost.total_cost_usd * 100) | round | tostring) else "" end),
-    (if (.cost.total_lines_added // null) != null then (.cost.total_lines_added | tostring) else "" end),
-    (if (.cost.total_lines_removed // null) != null then (.cost.total_lines_removed | tostring) else "" end),
-    (if (.cost.total_duration_ms // null) != null then ((.cost.total_duration_ms / 1000) | floor | tostring) else "" end),
-    .version // ""
-] | join("")' 2>/dev/null)
-IFS=$'\x1f' read -r effort model cwd_raw ctx_remaining five_h_used_raw five_h_resets_raw week_used_raw week_resets_raw session_id transcript_path ctx_used_pct cost_cents lines_added lines_removed duration_s cli_version <<< "$parsed"
+parsed=$(echo "$input" | jq -r '
+    ((.model.id // .model.display_name // "") | test("gemini"; "i") | not) as $is_3p |
+    ((.model.id // .model.display_name // "") | test("argon"; "i")) as $is_argon |
+    def q_5h: ((.quota // {}) | (if $is_3p then (."3p-5h" // ."gemini-5h") else (."gemini-5h" // ."3p-5h") end // ."5h" // (to_entries | map(select(.key | test("5h|five|hour|short|daily"; "i"))) | .[0].value) // null));
+    def q_d7: ((.quota // {}) | (if $is_3p then (."3p-weekly" // ."gemini-weekly") else (if $is_argon then (."gemini-argon-wtu-weekly" // ."gemini-weekly") else (."gemini-weekly" // ."gemini-argon-wtu-weekly") end // ."3p-weekly") end // ."weekly" // (to_entries | map(select(.key | test("week|7d|seven"; "i"))) | .[0].value) // null));
+    def q_used(b): if b == null then "" elif (b.used_percentage // null) != null then (b.used_percentage | tostring) elif (b.remaining_fraction // null) != null then (((1.0 - b.remaining_fraction) * 100) | tostring) elif (b.remaining_percentage // null) != null then ((100.0 - b.remaining_percentage) | tostring) else "" end;
+    def q_resets(b): if b == null then "" elif (b.resets_at // null) != null then (b.resets_at | tostring) elif (b.reset_in_seconds // null) != null then ("+" + (b.reset_in_seconds | floor | tostring)) elif (b.reset_time // "") != "" then ((try (b.reset_time | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 | tostring) catch "") // "") else "" end;
+    [
+        (.effort.level // .model.effort // ""),
+        (.model.display_name // .model.id // "?"),
+        (.workspace.current_dir // .cwd // ""),
+        (.context_window.remaining_percentage // ""),
+        (if (.rate_limits.five_hour.used_percentage // null) != null then (.rate_limits.five_hour.used_percentage | tostring) else q_used(q_5h) end),
+        (if (.rate_limits.five_hour.resets_at // null) != null then (.rate_limits.five_hour.resets_at | tostring) else q_resets(q_5h) end),
+        (if (.rate_limits.seven_day.used_percentage // null) != null then (.rate_limits.seven_day.used_percentage | tostring) else q_used(q_d7) end),
+        (if (.rate_limits.seven_day.resets_at // null) != null then (.rate_limits.seven_day.resets_at | tostring) else q_resets(q_d7) end),
+        (.session_id // .conversation_id // "unknown"),
+        (.transcript_path // ""),
+        (.context_window.used_percentage // ""),
+        (if (.cost.total_cost_usd // .cost.total_usd // null) != null then (((.cost.total_cost_usd // .cost.total_usd) * 100) | round | tostring) else "" end),
+        (if (.cost.total_lines_added // null) != null then (.cost.total_lines_added | tostring) else "" end),
+        (if (.cost.total_lines_removed // null) != null then (.cost.total_lines_removed | tostring) else "" end),
+        (if (.cost.total_duration_ms // null) != null then ((.cost.total_duration_ms / 1000) | floor | tostring) else "" end),
+        (.version // ""),
+        (.permission_mode // .cycle_mode // ""),
+        (.product // ""),
+        (.email // "")
+    ] | join("\u001f")' 2>/dev/null)
+IFS=$'\x1f' read -r effort model cwd_raw ctx_remaining five_h_used_raw five_h_resets_raw week_used_raw week_resets_raw session_id transcript_path ctx_used_pct cost_cents lines_added lines_removed duration_s cli_version perm_mode product_name agy_email <<< "$parsed"
+
+# Modellname kuerzen: "(1M context)" -> "(1M)" — spart Platz in der Leiste (Frank 2026-05-24)
+model="${model/ context)/)}"
+model="${model/ Context)/)}"
+model="${model/ Kontext)/)}"
+# Antigravity-Modellname enthaelt Effort oft schon in Klammern, z.B. "Gemini 4 Argon (Medium)" -> Effort extrahieren (falls leer) und kuerzen
+for _esuf in " (Low)" " (Medium)" " (High)" " (XHigh)" " (Max)" " (low)" " (medium)" " (high)" " (xhigh)" " (max)"; do
+    if [ "${model%$_esuf}" != "$model" ]; then
+        if [ -z "$effort" ]; then
+            _e="${_esuf# (}"
+            effort="${_e%)}"
+        fi
+        model="${model%$_esuf}"
+    fi
+done
 
 if [ -z "$effort" ]; then
-    settings="$HOME/.claude/settings.json"
-    if [ -f "$settings" ]; then
-        effort=$(jq -r '.effortLevel // "?"' "$settings" 2>/dev/null)
+    if [ "$product_name" != "antigravity" ] && [ -f "$HOME/.claude/settings.json" ]; then
+        effort=$(jq -r '.effortLevel // "?"' "$HOME/.claude/settings.json" 2>/dev/null)
     else
         effort="?"
     fi
@@ -72,11 +96,6 @@ fi
 # dort wirft ${v^^} "bad substitution" → effort_upper blieb leer → Statusline
 # zeigte nur das ⚡-Symbol ohne Wert (Frank-Bug-Report 2026-06-11).
 effort_upper=$(printf '%s' "$effort" | tr '[:lower:]' '[:upper:]')
-
-# Modellname kuerzen: "(1M context)" -> "(1M)" — spart Platz in der Leiste (Frank 2026-05-24)
-model="${model/ context)/)}"
-model="${model/ Context)/)}"
-model="${model/ Kontext)/)}"
 
 # Windows-Pfad-Normalisierung (Frank-Bug 2026-07-08): cwd kommt auf Windows mit
 # BACKSLASHES (C:\Users\barwa\proggs). Der Pfad wird weiter unten in einen printf-
@@ -148,7 +167,11 @@ cwd=$(shorten_path "$cwd_raw" 100)
 #   2. LESE-VALIDIERUNG: kaputte Files automatisch entfernt, jq filtert
 #      ungueltige Eintraege beim MAX-Pass
 #   3. ATOMIC WRITE: tmp + mv verhindert Half-Read
-state_dir="$HOME/.claude/state"
+if [ "$product_name" = "antigravity" ]; then
+    state_dir="$HOME/.gemini/antigravity-cli/state"
+else
+    state_dir="$HOME/.claude/state"
+fi
 [ -d "$state_dir" ] || mkdir -p "$state_dir" 2>/dev/null
 # date statt printf '%(%s)T' — letzteres ist bash 4.2+, faellt auf macOS bash 3.2
 # still aus (now_ts leer → alle Zeit-/Countdown-Berechnungen kaputt). Frank 2026-06-11.
@@ -158,6 +181,156 @@ state_dir="$HOME/.claude/state"
 _dt=$(date '+%s|%H:%M')
 now_ts=${_dt%%|*}
 time=${_dt#*|}
+
+# Antigravity liefert im quota-Objekt oft reset_in_seconds (als "+<sekunden>" markiert) -> in Unix-Timestamp umrechnen
+case "$five_h_resets_raw" in
+    +*[0-9]*)
+        _rel="${five_h_resets_raw#+}"
+        case "$_rel" in ''|*[!0-9]*) five_h_resets_raw="" ;; *) five_h_resets_raw=$((now_ts + _rel)) ;; esac
+        ;;
+esac
+case "$week_resets_raw" in
+    +*[0-9]*)
+        _rel="${week_resets_raw#+}"
+        case "$_rel" in ''|*[!0-9]*) week_resets_raw="" ;; *) week_resets_raw=$((now_ts + _rel)) ;; esac
+        ;;
+esac
+
+# Antigravity: frische Limits direkt vom Anbieter (Frank-Bug-Report 23.11.2026).
+# Das quota-Objekt im stdin ist ein Stand vom Sitzungsstart bzw. der letzten Antwort und
+# laeuft dem echten Verbrauch hinterher (Leiste 40 %/11 %, Anbieter 44 %/13 % verbraucht).
+# Deshalb holt ein Hintergrundlauf hoechstens alle 60 s `agy -p /usage` (gut 2 s, legt keine
+# Sitzung an) in einen gemeinsamen Cache; die Leiste liest nur den Cache und wartet nie.
+# Der Anbieter meldet "Remaining" -> Verbrauch = 100 - Rest. Liegt der Reset des Cache-Werts
+# schon in der Vergangenheit, ist das Fenster zurueckgesetzt -> 0 %, bis der naechste Lauf kommt.
+if [ "$product_name" = "antigravity" ]; then
+    # mtime portabel: GNU stat -c zuerst (GNU stat -f gibt trotz Fehler Text aus), dann BSD; nur Ziffern gelten
+    _agy_mt() { local m; m=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null); case "$m" in ''|*[!0-9]*) m=0 ;; esac; echo "$m"; }
+    _agy_dir="$HOME/.gemini/antigravity-cli/state"
+    # Cache je Konto: nach einem Kontowechsel nie die Zahlen des alten Kontos zeigen
+    _agy_acct=$(printf '%s' "${agy_email:-default}" | tr -c 'A-Za-z0-9' '_')
+    _agy_cache="$_agy_dir/usage-cache-$_agy_acct.tsv"
+    _agy_try="$_agy_dir/usage-cache-$_agy_acct.attempt"
+    _agy_lock="$_agy_dir/usage-cache-$_agy_acct.lock"
+    mkdir -p "$_agy_dir" 2>/dev/null
+    _agy_mtime=$(_agy_mt "$_agy_cache")
+    # Abstand am letzten VERSUCH messen, nicht am letzten Erfolg: scheitert agy (offline,
+    # abgemeldet), startet sonst bei jedem Neuzeichnen ein neuer Lauf.
+    if [ $((now_ts - $(_agy_mt "$_agy_try"))) -ge 60 ]; then
+        [ -d "$_agy_lock" ] && [ $((now_ts - $(_agy_mt "$_agy_lock"))) -ge 120 ] && rmdir "$_agy_lock" 2>/dev/null
+        if mkdir "$_agy_lock" 2>/dev/null; then
+            : > "$_agy_try" 2>/dev/null
+            _agy_bin=$(command -v agy 2>/dev/null)
+            [ -z "$_agy_bin" ] && for _p in "$HOME/.local/bin/agy" /opt/homebrew/bin/agy /usr/local/bin/agy; do [ -x "$_p" ] && { _agy_bin="$_p"; break; }; done
+            if [ -n "$_agy_bin" ]; then
+                (
+                    # Waechter statt timeout (fehlt auf macOS): haengt agy, nach 25 s beenden
+                    env -u GEMINI_API_KEY "$_agy_bin" -p /usage </dev/null >"$_agy_cache.raw" 2>/dev/null &
+                    _ap=$!
+                    ( sleep 25; kill "$_ap" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+                    _wp=$!
+                    wait "$_ap" 2>/dev/null
+                    kill "$_wp" 2>/dev/null
+                    jq -Rr 'gsub("\u001b\\[[0-9;?]*[A-Za-z]"; "") | split("\t") | map(gsub("^\\s+|\\s+$"; ""))
+                        | select(length == 4 and (.[2] | endswith("%")))
+                        | (if (.[1] | test("(five|5)[ -]?hour"; "i")) then "5h" elif (.[1] | test("week"; "i")) then "7d" else empty end) as $art
+                        | ((.[2] | rtrimstr("%") | tonumber)? // empty) as $rest
+                        | [.[0], $art, ((100 - $rest) | tostring),
+                           ((.[3] | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 | tostring)? // "0")] | join("\t")' \
+                        <"$_agy_cache.raw" >"$_agy_cache.tmp" 2>/dev/null
+                    [ -s "$_agy_cache.tmp" ] && mv -f "$_agy_cache.tmp" "$_agy_cache" || rm -f "$_agy_cache.tmp"
+                    rm -f "$_agy_cache.raw"
+                    rmdir "$_agy_lock" 2>/dev/null
+                ) </dev/null >/dev/null 2>&1 &
+                disown 2>/dev/null
+            else
+                rmdir "$_agy_lock" 2>/dev/null
+            fi
+        fi
+    fi
+    # Cache lesen (hoechstens 5 min alt, sonst gilt wieder das stdin-quota): Gruppe passend zum Modell.
+    # Bewusst "Gemini Models" auch fuer Argon: das ist das Wochenlimit, das Antigravity unter /usage
+    # als Gemini-Kontingent zeigt und an dem Frank vergleicht.
+    if [ -s "$_agy_cache" ] && [ $((now_ts - _agy_mtime)) -lt 300 ]; then
+        case "$model" in *[Gg]emini*) _agy_grp="Gemini Models" ;; *) _agy_grp="Claude and GPT models" ;; esac
+        while IFS=$'\t' read -r _g _a _u _r; do
+            [ "$_g" = "$_agy_grp" ] || continue
+            case "$_r" in ''|*[!0-9]*) _r=0 ;; esac
+            # Reset schon vorbei -> Fenster zurueckgesetzt -> 0 %, bis der naechste Lauf kommt
+            [ "$_r" -gt 0 ] && [ "$_r" -le "$now_ts" ] && _u=0
+            if [ "$_a" = "5h" ]; then five_h_used_raw="$_u"; five_h_resets_raw="$_r"
+            elif [ "$_a" = "7d" ]; then week_used_raw="$_u"; week_resets_raw="$_r"; fi
+        done < "$_agy_cache"
+    fi
+fi
+
+# Claude: Limits live direkt von Anthropic (Frank 26.12.2026). Die rate_limits im stdin sind
+# nur der Stand der letzten Antwort DIESER Sitzung; ruhende Sitzungen schrieben so stundenlang
+# alte Werte fort (Leiste 7d 90 %, echt 0 % nach Planwechsel). Deshalb fragt ein Hintergrundlauf
+# hoechstens alle 60 s /api/oauth/usage ab (nach einem Fehler erst nach 5 min wieder), alle
+# Sitzungen desselben Logins teilen sich das Ergebnis; die Leiste liest nur und wartet nie.
+# Cache je Konfigordner = je Login. Zeile 1: Abrufzeit, danach "7d|Prozent|Reset" und "5h|..."
+# (nur wenn das Abo ueberhaupt ein 5h-Limit hat: Max 20x liefert five_hour = null).
+cu_five=""; cu_five_r=""; cu_week=""; cu_week_r=""
+if [ "$product_name" != "antigravity" ]; then
+    _cu_cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    _cu_cache="$state_dir/claude-usage-${_cu_cfg//[^A-Za-z0-9]/_}"
+    _cu_next=0
+    [ -s "$_cu_cache.next" ] && _cu_next=$(< "$_cu_cache.next")
+    case "$_cu_next" in ''|*[!0-9]*) _cu_next=0 ;; esac
+    if [ "$now_ts" -ge "$_cu_next" ]; then
+        printf '%s' "$((now_ts + 60))" > "$_cu_cache.next" 2>/dev/null
+        (
+            _jq_tok='.claudeAiOauth | select((.expiresAt // 0) / 1000 > $now) | .accessToken // empty'
+            _tok=""
+            if [ -f "$_cu_cfg/.credentials.json" ]; then
+                _tok=$(jq -r --argjson now "$now_ts" "$_jq_tok" "$_cu_cfg/.credentials.json")
+            elif command -v security >/dev/null 2>&1; then
+                # macOS: Schluesselbund; eigener Konfigordner = Dienstname mit Hash-Anhang
+                _svc="Claude Code-credentials"
+                [ -n "$CLAUDE_CONFIG_DIR" ] && _svc="$_svc-$(printf '%s' "$CLAUDE_CONFIG_DIR" | shasum -a 256 | cut -c1-8)"
+                _tok=$(security find-generic-password -s "$_svc" -w | jq -r --argjson now "$now_ts" "$_jq_tok")
+            fi
+            _tok="${_tok%$'\r'}"
+            # Kein gueltiges Token: Claude Code erneuert es selbst, hier nie anfassen
+            [ -n "$_tok" ] || exit 0
+            # Token per stdin (-K -), damit es nie in der Prozessliste steht
+            if printf 'header = "Authorization: Bearer %s"\n' "$_tok" \
+                | curl -sf -m 10 -K - -H "anthropic-beta: oauth-2025-04-20" \
+                    https://api.anthropic.com/api/oauth/usage \
+                | jq -r --argjson now "$now_ts" '
+                    def z(n; b): if (b.utilization? // null) == null then empty else
+                        "\(n)|\(b.utilization)|\((b.resets_at // "" | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601)? // 0)" end;
+                    select(.seven_day != null) | $now, z("7d"; .seven_day), z("5h"; .five_hour)' > "$_cu_cache.$$" \
+                && [ -s "$_cu_cache.$$" ]; then
+                mv -f "$_cu_cache.$$" "$_cu_cache"
+            else
+                rm -f "$_cu_cache.$$"
+                printf '%s' "$((now_ts + 300))" > "$_cu_cache.next"
+            fi
+        ) </dev/null >/dev/null 2>&1 &
+        disown 2>/dev/null
+    fi
+    if [ -s "$_cu_cache" ]; then
+        {
+            IFS= read -r _cu_ts; _cu_ts="${_cu_ts%$'\r'}"
+            case "$_cu_ts" in ''|*[!0-9]*) _cu_ts=0 ;; esac
+            # Aelter als 15 min (offline, abgemeldet): wieder die Werte aus dem stdin nehmen
+            if [ $((now_ts - _cu_ts)) -lt 900 ]; then
+                while IFS='|' read -r _a _u _r; do
+                    _r="${_r%$'\r'}"
+                    case "$_r" in ''|*[!0-9]*) _r=0 ;; esac
+                    # Reset schon vorbei -> 0 %, bis der naechste Abruf kommt
+                    [ "$_r" -gt 0 ] && [ "$_r" -le "$now_ts" ] && { _u=0; _r=0; }
+                    case "$_a" in
+                        7d) cu_week="$_u"; cu_week_r="$_r" ;;
+                        5h) cu_five="$_u"; cu_five_r="$_r" ;;
+                    esac
+                done
+            fi
+        } < "$_cu_cache"
+    fi
+fi
 
 # Defekte Datei mit leerer session_id IMMER entfernen (Self-Healing, Schicht 2)
 [ -f "$state_dir/rate-limits-.json" ] && rm -f "$state_dir/rate-limits-.json" 2>/dev/null
@@ -206,7 +379,11 @@ if [ -s "$fp_cache" ]; then
         _fp_from_cache=1
     fi
 fi
-[ -f "$claude_json" ] && [ -z "$_fp_from_cache" ] && acct_uuid=$(jq -r '.oauthAccount.accountUuid // .userID // empty' "$claude_json" 2>/dev/null)
+if [ "$product_name" = "antigravity" ]; then
+    acct_uuid="$agy_email"
+elif [ -f "$claude_json" ] && [ -z "$_fp_from_cache" ]; then
+    acct_uuid=$(jq -r '.oauthAccount.accountUuid // .userID // empty' "$claude_json" 2>/dev/null)
+fi
 if [ -n "$_fp_from_cache" ]; then
     : # account_fp bereits aus Cache — keine Berechnung noetig
 elif [ -n "$acct_uuid" ]; then
@@ -218,7 +395,7 @@ elif [ -n "$acct_uuid" ]; then
         account_fp=$(printf '%s' "$acct_uuid" | shasum -a 256 2>/dev/null | cut -c1-16)
     fi
     [ -z "$account_fp" ] && account_fp="default"
-else
+elif [ "$product_name" != "antigravity" ]; then
     # Fallback: credentials.json-Datei direkt hashen (wie bisher; unveraendert fuer
     # Windows, wo die Datei existiert) — Datei-Hash statt String-Hash beibehalten,
     # damit bestehende Windows-State-Files nicht invalidiert werden.
@@ -237,6 +414,13 @@ fi
 if [ -z "$_fp_from_cache" ]; then
     printf '%s|%s' "$account_fp" "$now_ts" > "$fp_cache.tmp" 2>/dev/null \
         && mv -f "$fp_cache.tmp" "$fp_cache" 2>/dev/null
+fi
+
+# Antigravity: Gemini und Claude/GPT haben getrennte Kontingente mit eigenen Resets.
+# Eigenes Feld statt Fingerprint-Zusatz, weil der Konto-Cleanup fremde Fingerprints loescht.
+quota_grp=""
+if [ "$product_name" = "antigravity" ]; then
+    case "$model" in *[Gg]emini*) quota_grp="gemini" ;; *) quota_grp="3p" ;; esac
 fi
 
 # Plausibilitaet: Prozent muss 0..100 sein (nur Ziffern + optional . — keine UUIDs)
@@ -284,7 +468,13 @@ is_valid_sid() {
 
 # 1. SCHREIBEN — nur wenn ALLE Werte plausibel sind (Schicht 1: Praeventiv).
 #    NIEMALS bei leerer/ungueltiger session_id schreiben (kein rate-limits-.json mehr).
+#    Abos ohne 5h-Limit (Max 20x) liefern nur den 7d-Wert: dann 5h als 0 ohne Reset ablegen.
+#    Frueher wurde in dem Fall gar nicht geschrieben und ein alter 7d-Wert blieb stehen.
 my_state="$state_dir/rate-limits-$session_id.json"
+no_five=""
+if [ -z "$five_h_used_raw" ] && [ -n "$week_used_raw" ]; then
+    no_five="1"; five_h_used_raw=0; five_h_resets_raw=0
+fi
 if is_valid_sid "$session_id" \
    && is_valid_pct "$five_h_used_raw" \
    && { [ -z "$week_used_raw" ] || [ "$week_used_raw" = "null" ] || is_valid_pct "$week_used_raw"; } \
@@ -319,8 +509,8 @@ if is_valid_sid "$session_id" \
     fi
     # Atomic write: tmp + mv (Schicht 3: Eliminierung von Half-Read)
     tmp_state="$my_state.tmp"
-    printf '{"ts_seen":%s,"session_id":"%s","account_fp":"%s","five_h":%s,"five_h_resets":%s,"seven_d":%s,"seven_d_resets":%s}\n' \
-        "$now_ts" "$session_id" "$account_fp" "$five_h_used_raw" "$resets_safe" "$seven_d_safe" "$week_resets_safe" \
+    printf '{"ts_seen":%s,"session_id":"%s","account_fp":"%s","quota_grp":"%s","five_h":%s,"five_h_resets":%s,"seven_d":%s,"seven_d_resets":%s}\n' \
+        "$now_ts" "$session_id" "$account_fp" "$quota_grp" "$five_h_used_raw" "$resets_safe" "$seven_d_safe" "$week_resets_safe" \
         > "$tmp_state" 2>/dev/null \
         && mv -f "$tmp_state" "$my_state" 2>/dev/null
 fi
@@ -342,7 +532,8 @@ do_cleanup=0
 if [ ! -f "$cleanup_marker" ]; then
     do_cleanup=1
 else
-    _cm=$(stat -f %m "$cleanup_marker" 2>/dev/null || stat -c %Y "$cleanup_marker" 2>/dev/null || echo 0)
+    # stat -c zuerst: GNU stat -f gibt trotz Fehler Text aus, der Riegel griffe unter Linux nie.
+    _cm=$(stat -c %Y "$cleanup_marker" 2>/dev/null || stat -f %m "$cleanup_marker" 2>/dev/null || echo 0)
     case "$_cm" in ''|*[!0-9]*) _cm=0 ;; esac
     [ "$((now_ts - _cm))" -ge 600 ] && do_cleanup=1
 fi
@@ -373,13 +564,14 @@ fi
 #    werden sie hier verworfen statt blind angezeigt zu werden.
 #    Account-Filter: wenn account_fp im File leer ist (alte Files vor dem Fix),
 #    wird er akzeptiert — sonst muss er exakt zum aktuellen passen.
-fresh=$(jq -sr --arg fp "$account_fp" --argjson nowTs "$now_ts" '
+fresh=$(jq -sr --arg fp "$account_fp" --arg grp "$quota_grp" --argjson nowTs "$now_ts" '
     map(select(
         (.session_id // "" | tostring) != ""
         and (.session_id | tostring | test("^[A-Za-z0-9_-]+$"))
         and (.five_h | type == "number") and .five_h >= 0 and .five_h <= 100
         and ((.seven_d == null) or ((.seven_d | type == "number") and .seven_d >= 0 and .seven_d <= 100))
         and ((.account_fp // "") == "" or (.account_fp // "") == $fp)
+        and (.quota_grp // "") == $grp
         # TOTES-FENSTER-FILTER (Frank-Bug-Report 2026-08-26): Ein State-File dessen
         # 5h-Fenster nachweislich ABGELAUFEN ist beschreibt ein abgeschlossenes Fenster —
         # sein Verbrauchswert ist fuer die aktuelle Anzeige per Definition wertlos.
@@ -406,10 +598,24 @@ fresh=$(jq -sr --arg fp "$account_fp" --argjson nowTs "$now_ts" '
         # Test-/Anomalie-Datei mit kuenstlich grossem Timestamp den Countdown kapern
         # (zeigte 3D10H statt echter 1D23H). Die frischeste API-Antwort hat per
         # Definition den korrekten aktuellen Reset. Verbrauch bleibt max (zaehlt hoch).
-        ($valid | max_by(.ts_seen // 0)) as $freshest |
+        #
+        # NEUESTES 5h-FENSTER ZUERST (Frank-Bug-Report 2026-12-22): Beim manuellen
+        # Zuruecksetzen der Limits bleibt seven_d_resets gleich, nur das 5h-Fenster beginnt
+        # neu. Eine vorher beendete Session (7d 68%) galt darum weiter als gueltig und gewann
+        # das 7d-MAX gegen die echten 2%. Deshalb zaehlen fuer 5h UND 7d nur Sessions aus dem
+        # neuesten 5h-Fenster. Obergrenze now+5h10m haelt Anomalie-Timestamps draussen.
+        # Die Obergrenze gilt ab ts_seen, nicht ab jetzt: sonst rutscht eine Anomalie spaeter
+        # doch darunter. Hat die frischeste Session keinen Reset (0, direkt nach dem
+        # Zuruecksetzen), bestimmt sie das Fenster, nicht ein aelterer Reset.
+        (if (($valid | max_by(.ts_seen // 0)) | .five_h_resets // 0) == 0 then 0
+         else (($valid | map(select((.five_h_resets // 0) <= ((.ts_seen // 0) + 18600)) | .five_h_resets // 0) | max) // 0) end) as $newR |
+        ($valid | map(select(((.five_h_resets // 0) - $newR) | fabs <= 60))) as $inWin |
+        (if ($inWin | length) > 0 then $inWin else $valid end) as $win |
+        ($win | max_by(.ts_seen // 0)) as $freshest |
         ($freshest.ts_seen // 0) as $freshTs |
         ($freshest.five_h_resets // 0) as $freshR |
-        ($valid | map(select((.five_h_resets // 0) == $freshR)) | max_by(.five_h // 0)) as $bestF |
+        # Fenster mit 60 s Toleranz: agy /usage und stdin-Quota liefern denselben Reset ~1 s versetzt (Review 23.11.2026)
+        ($win | map(select(((.five_h_resets // 0) - $freshR) | fabs <= 60)) | max_by(.five_h // 0)) as $bestF |
         ($freshest.seven_d_resets // 0) as $maxSR |
         # 7d-Verbrauch NUR aus dem AKTUELLEN 7d-Fenster (gleiches seven_d_resets wie die
         # frischeste Session) — analog zur 5h-Fenster-Logik. Verhindert dass eine idle Session
@@ -425,8 +631,9 @@ fresh=$(jq -sr --arg fp "$account_fp" --argjson nowTs "$now_ts" '
         # von 5h (18000s) der frischesten Session. Parallele Live-Sessions refreshen sekuendlich
         # (immer frisch, bleiben drin); tote Vortags-Sessions eines alten Kontos fallen raus.
         # Lossless: kein echter aktueller Wert wird verworfen, nur veraltete Fremdkonto-Reste.
-        ($valid | (if $maxSR > 0 then map(select((.seven_d_resets // 0) == $maxSR)) else . end)
-                | map(select((.ts_seen // 0) >= ($freshTs - 18000))) | map(.seven_d // 0) | max) as $bestS |
+        # Abgelaufenes 7d-Fenster zaehlt nicht mehr (sonst holt das MAX nach dem Wochenreset den Altwert zurueck)
+        ($win | (if $maxSR > 0 then map(select((((.seven_d_resets // 0) - $maxSR) | fabs <= 60) and (.seven_d_resets // 0) > $nowTs)) else . end)
+                | map(select((.ts_seen // 0) >= ($freshTs - 18000))) | map(.seven_d // 0) | (max // 0)) as $bestS |
         "\($bestF.five_h // 0)|\($freshR)|\($bestS)|\($bestF.session_id // "")|\($maxSR)"
     end
 ' "$state_dir"/rate-limits-*.json 2>/dev/null)
@@ -444,7 +651,7 @@ fi
 
 # 4. Wenn Cross-Session-Werte vorhanden sind: diese verwenden statt Input.
 from_other_session=""
-if [ -n "$fresh_five" ] && [ "$fresh_five" != "null" ] && [ "$fresh_five" != "0" ]; then
+if [ -n "$fresh_five" ] && [ "$fresh_five" != "null" ] && { [ "$fresh_five" != "0" ] || [ -n "$no_five" ]; }; then
     five_h_used="$fresh_five"
     week_used="$fresh_seven"
     five_h_resets="$fresh_resets"
@@ -459,6 +666,15 @@ else
     week_used="$week_used_raw"
     five_h_resets="$five_h_resets_raw"
     week_resets="$week_resets_raw"
+fi
+
+# Claude: der Live-Stand von Anthropic geht immer vor. Das 5h-Limit erscheint nur, wenn
+# Anthropic fuer dieses Abo eines meldet (Max 20x hat keines mehr, Stand 26.12.2026).
+if [ "$product_name" != "antigravity" ]; then
+    if [ -n "$cu_week" ]; then
+        week_used="$cu_week"; week_resets="$cu_week_r"
+    fi
+    five_h_used="$cu_five"; five_h_resets="$cu_five_r"
 fi
 
 # Prozent runden — robust OHNE printf "%.0f".
@@ -784,7 +1000,7 @@ if [ -n "$five_h_used" ]; then
     else
         printf "${SEP}${col}${ICON_5H} 5h${R} ${bar} ${col}${five_h_used}%%${R}"
     fi
-else
+elif [ "$product_name" = "antigravity" ]; then
     printf "${SEP}${DIM}${ICON_5H} 5h${R} ${EMPTY_BAR} ${DIM}--${R}"
 fi
 
@@ -870,9 +1086,31 @@ case "$duration_s" in
         ;;
 esac
 
-# 🏷 CLI-Version — macht sofort sichtbar wenn Claude Code veraltet ist (Ausloeser:
+# 🏷 CLI-Version — macht sofort sichtbar wenn Claude Code / Antigravity veraltet ist (Ausloeser:
 # 2026-08-26 lief 2.1.196 statt 2.1.246, ohne dass es irgendwo auffiel)
 [ -n "$cli_version" ] && line2="${line2}   $(printf "${DIM}${ICON_VER} v%s${R}" "$cli_version")"
+
+# ⏵⏵ Berechtigungs-Modus (Bypass Permissions / Yolo-Mode) — in Claude Code steht das in einer
+# eigenen TUI-Zeile, in Antigravity ersetzt die eigene Statusline die Standardzeile, daher hier anzeigen.
+if [ "$product_name" = "antigravity" ] && { [ -z "$perm_mode" ] || [ "$perm_mode" = "default" ]; }; then
+    if [ -f "$HOME/.gemini/antigravity-cli/settings.json" ]; then
+        perm_mode=$(jq -r '.toolPermission // "default"' "$HOME/.gemini/antigravity-cli/settings.json" 2>/dev/null)
+    fi
+fi
+if [ -n "$perm_mode" ]; then
+    case "$perm_mode" in
+        bypassPermissions|always-proceed|turbo)
+            line2="${line2}   $(printf "${RED}⏵⏵ bypass permissions on${R}")" ;;
+        auto)
+            line2="${line2}   $(printf "${YELLOW}⏵⏵ auto mode${R}")" ;;
+        accept-edits|acceptEdits)
+            line2="${line2}   $(printf "${B}⏵⏵ accept edits${R}")" ;;
+        plan)
+            line2="${line2}   $(printf "${M}⏸ plan mode${R}")" ;;
+        request-review|strict)
+            line2="${line2}   $(printf "${DIM}⏵⏵ %s${R}" "$perm_mode")" ;;
+    esac
+fi
 
 [ -n "$line2" ] && printf "%s\n" "$line2"
 
