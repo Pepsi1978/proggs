@@ -127,6 +127,11 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Vergleichsbilder mit eingeschwungener Kamera aufnehmen (2 bis 5 s warten). Sofortbilder zeigen frisch geladene Nanite-Netze ohne feine Teile: fehlende Dachziegel, schwarze Streifen. Das ist kein Fehler der Welt. [E]
 - Wellenhöhe gegen Naturformeln prüfen (JONSWAP mit der freien Strecke des Sees): 1 bis 1,5 km und 5 m/s Wind ergeben rund 9 cm Höhe und 2 m Länge. Doppelt so lange Wellen wirken von oben wie Wellblech. [E]
 
+- **Querprüfung ist Pflicht, sobald mehrere Pakete getrennt entstehen** (Straßen, Höfe, Zäune, Felsen, Wald). Jedes Paket für sich war sauber, zusammen ergaben sie 18.772 Treffer: Zäune quer über Wegen, Felsen in Blumentöpfen, Bäume in Zufahrten, Schilf in zu tiefem Wasser. Mit einer zentralen Weglass- und Verschiebeliste, die alle Setzskripte lesen, blieben 220. [E]
+- Dieselbe Querprüfung für den Spielcode: Zwei Pakete bewegten dieselbe Ladentür, Menschen waren für Autos unsichtbar, der Verkehr suchte Hindernisse unter einem anderen Kennzeichen. Solche Fehler sieht kein Einzelhelfer. [E]
+- Jeden Wunsch des Auftraggebers regelmäßig gegen Code und Daten abgleichen (Tabelle mit Beleg und Stand). Im ersten Abgleich waren von 192 Wünschen 16 offen und einer durch ein späteres Paket wieder zunichtegemacht. [E]
+- Schwere Materialien und Importe nur in einer leeren Karte bauen: Bodenmaterial 80 s statt 9 min, Autostoffe Sekunden statt 4 bis 5 min je Stoff. In der großen Karte meldet jede Änderung alle Bauteile neu an. Eine Sperre im Startskript verhindert den Fehler. [E]
+
 ### Prüfliste für Logikfehler in Landschaften
 
 Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].

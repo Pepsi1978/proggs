@@ -286,6 +286,12 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Unreal steht minutenlang, obwohl viel Speicher frei ist (89 GB → 1 GB im Arbeitsspeicher, 1 GB/s Auslagerung):** Aus einer Hintergrundaufgabe von Claude Code gestartete Programme erben den niedrigen Speichervorrang (2 statt 5). Wird der Speicher einmal knapp, lagert Windows zuerst Unreal komplett aus und holt es nur tröpfelnd zurück. Prüfen mit `GetProcessInformation(…, ProcessMemoryPriority)`; Fix direkt nach dem Start: `SetProcessInformation` mit Wert 5 und EcoQoS (`ProcessPowerThrottling`) aus. Danach lief derselbe Schritt in Sekunden weiter.
 - **Zweites Bauskript füllt weggelassene Bäume wieder auf:** Zwei Skripte, die dieselben Instanzen setzen (hier Wald und Straßen-Freihaltung), brauchen eine gemeinsame Weglass-Liste. Sonst stehen nach dem zweiten Lauf Tausende Bäume wieder in Felsen, Gärten und Sichtachsen.
 
+- **Pillow verkleinert RGBA-Karten mit vormultipliziertem Alpha:** Wo der vierte Kanal 0 ist, werden auch R, G und B gelöscht. In einer Bodenmaske (R Nadeln, A Wiese) fehlten so im ganzen Wald außerhalb des Startgebiets die Nadelflächen samt Zapfen und Zweigen. Fix: Kanäle einzeln verkleinern (`Image.split`, `merge`).
+- **Zeichenwerte in Karten schützen:** Bedeutet ein Grauwert etwas Besonderes (hier 254 = „ganz frei“), darf er beim Weichzeichnen oder Vergrößern nie zufällig entstehen, sonst schaltet er Folgeschritte um. Nach jedem Skalieren prüfen und verschieben.
+- **`'StaticMesh' object has no attribute 'get_num_uv_channels'`:** In 5.9 liegt der Aufruf im `StaticMeshEditorSubsystem` (`get_num_uv_channels(netz, lod)`).
+- **Hilfsmodule mit numpy scheitern im Python von Unreal,** wenn nur das Bauskript den Paketordner einträgt. Den Pfad im Modul selbst nachziehen (`except ModuleNotFoundError`).
+- **Unreal öffnet beim Start die zuletzt eingestellte Karte.** Wer eine leere Karte braucht, muss nach dem Start ausdrücklich wechseln und die offene Karte vor jedem schweren Skript abfragen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
