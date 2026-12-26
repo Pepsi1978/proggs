@@ -199,6 +199,28 @@ Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].
 - **Moospolster als Netz auf den Stein legen**, nicht als Kugel darauf setzen; Moosteppiche flach halten und mehrere Arten mischen. (S)
 - **Nach jedem großen Einbau dieselben festen Blickpunkte fotografieren** und neben das alte Bild legen. Bildwartezeit 30 bis 85 s je Ort, sonst fehlen Gras und feine Schatten. Der Vorher-nachher-Vergleich zeigte die kahle Wiese sofort, das Bauprotokoll meldete lauter Erfolge. (S)
 
-## 11. Vertiefungen
+## 11. Aus dem großen Rundflug (26.12.2026, abends)
+
+**Was beim Betrachter, der die Gegend kennt, sofort gut ankam (E):**
+- Stille Bucht: heller Grund, der weich ins Dunkle abfällt, lockere Seerosenfelder in Gruppen, einzelne Halme davor, dunkle Steine unter Wasser, in der Mitte ein Fels mit wenigen Bäumen.
+- Nasser Granitblock halb im Wasser: oben trocken und hell, unten dunkel, Risse laufen durch beides.
+- Abfallendes Ufer mit Wechsel aus Block, Schilf, Farn und Lücke; umgestürzter Baum im Wasser; einzelner Block, der aus dem Hang ragt; schiefrige Platten an einer Wand.
+- Unterstand mit Feuerstelle, Bank und Holz am Waldsee. Häufigkeit laut Ortskenntnis: großer See drei bis vier, mittlerer einer, kleiner meist keiner.
+- Lichter Wald und kahle Kuppen gelten als echt. Dann muss aber der Boden die Zeichnung liefern.
+
+**Was sofort als falsch auffiel (E):**
+- **Scan aus der falschen Umgebung:** ein roter Nadelteppich mit Kiefernästen am Seeufer. Jeder gescannte Bodenausschnitt braucht eine Standortregel (hier: Kiefernstamm bis 4,5 m, Wasser mindestens 5 m entfernt). 2.681 von 3.154 lagen falsch.
+- **Drei gleiche Stämme hintereinander.** Bei auffälligen Einzelstücken nie dasselbe Modell unter 60 m, notfalls mehr Modelle besorgen.
+- **Zu glatte Fels- und Bodenflächen aus 50 bis 500 m:** Nah stimmt der Scan, in der Ferne bleiben drei Farbtöne. Es fehlt die mittlere Größe von 1 bis 15 m (Rinnspuren, Bänke, Risse, Flechtenfelder, Heideteppiche).
+- **Moos auf Kante am Wasser.** Übergang in Stufen: blanker Kies, Flechte, einzelne Polster, geschlossener Teppich.
+- **Selbst gebaute Hecke** neben gescannten Rosen: wirkt sofort wie aus dem 3D-Drucker.
+
+**Regeln daraus (S):**
+- Bei jedem neuen Plan die alten Listen gegenrechnen: Was stand vorher hier und fehlt jetzt? Ein Seerosengürtel war beim Wechsel des Uferplans still verschwunden (250 auf 112 Pflanzen in der Bucht) und wurde vermisst.
+- Liegendes Holz nach dem Setzen auf Auflage prüfen: mindestens ein Berührpunkt links und rechts der Mitte. 4 % von 32.000 Stücken schwebten.
+- Wasserwege zwischen Inseln auf Befahrbarkeit prüfen: Engstellen mit weniger als 55 cm Tiefe zwischen zwei tiefen Seeteilen suchen (26 gefunden). Ortskenntnis geht vor Kartenmaterial.
+- Lob mit Ort und Bild als unantastbar eintragen und in allen Skripten als Ausnahmeliste führen.
+
+## 12. Vertiefungen
 
 Weltbau und Leistung: `unreal-weltbau-leistung-und-stabilitaet.md` · Bildruhe: `unreal-bildqualitaet.md` · Boden und Wald: `unreal-boden-streu-und-wald.md`, `naturwelt-waldboden-und-vegetation-schweden.md` · Wasser: `naturwelt-see-wasser-und-wellen.md`, `naturwelt-seegrund.md`, `naturwelt-schaum-und-gischt.md` · Wolken und Wetter: `unreal-wolken.md`, `naturwelt-wetter-licht-himmel.md`, `naturwelt-wettersystem.md` · Wind: `naturwelt-wind-und-bewegung.md` · Häuser: `gebaeude-westschweden-blender-unreal.md` · Ferne: `unreal-fernsicht-und-kameraeffekte.md`.

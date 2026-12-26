@@ -379,6 +379,19 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 
 **Fehlersuche am laufenden Spiel ohne Eingriff:** Bilderserie vom Bildschirm aufnehmen und den Versatz je Bildbereich über Phasenkorrelation messen. Springt Nahes stärker als Fernes, wackelt die Kamera, nicht das Bild.
 
+## 20. Rundflug durch die fertige Welt: Nähte, Löcher, Schweben (selbst erlebt, 5.9.0, 26.12.2026, 21:20 bis 21:58)
+
+| Symptom | Ursache | Abhilfe |
+|---|---|---|
+| Schnurgerader schwarzer Streifen quer über einen Hang, dort scheint der Boden „zu hoch“ | Nanite-Landschaft mit Saum: Unreal verlängert jedes Geländestück um ein Feld unter den Nachbarn, mit dem Gefälle der eigenen Randkante minus `NaniteSkirtDepth` (`LandscapeEdit.cpp`, `GetVertex`). Wird der Hang jenseits der Naht steiler, liegt der Saum bis zu einem halben Meter ÜBER dem Nachbarn und wirft Schatten | `nanite_skirt_depth` von 0,1 auf etwa 2,0 (Höheneinheiten der Landschaft), danach alle Nanite-Netze der Landschaft neu bauen. Im Quelltext belegt; Bild nach dem Umbau noch zu prüfen |
+| Große Fläche zwischen gescannten Felsen einfarbig grau | Setzskript legte die Teile neu an, das zweite Skript mit der Stoffzuordnung lief danach nicht: Netz zeigt `WorldGridMaterial` | Stoff zusätzlich fest am Netz setzen, Zuordnung in denselben Ablauf; nach jedem Durchgang alle Bauteile auf `WorldGridMaterial`/`DefaultMaterial` prüfen (7.500 Akteure in 0,9 s) |
+| Eckiger, dunkler Graben im flachen Wasser vor einer Felswand | Eigene Höhenebene senkte den Boden mit wachsendem Abstand weiter ab und endete hart bei 14 m; im 2-m-Raster zackig | Absenkung nur unter dem Felsnetz, davor weich in den natürlichen Grund auslaufen. Knicke (zweite Ableitung) im sichtbaren Wasser weltweit suchen |
+| Gerade Striche und rechte Winkel im Boden | Kanten einer Bodenkarte mit 1,6-m-Feldern | Abtastort im Stoff mit Rauschen um mehr als eine Feldbreite verziehen, für Farbe, Verschiebung und Gras gleich |
+| Gras wächst durch Bretterböden und Feuerstellen | Landschaftsgras kennt gesetzte Dinge nicht | `ALandscapeProxy::AddExclusionBox`; je Besitzer nur EIN Kasten, also ein kleines UObject je Aussparung (Bau noch ungeprüft) |
+| Zaunfelder mit Versatz an jedem Stoß | Modelle nur in 8-Prozent-Neigungsstufen, jedes Feld einzeln auf den Boden gesetzt | Jedem Stoß EINE Höhe geben, Feld genau dazwischen legen, Restneigung als kleine Drehung |
+| Editor ruckelt beim Umsehen, Grafikkarte kaum ausgelastet | Ein Skript setzt nebenher Tausende Bauteile: alles im Spielfaden, die Karte wartet | Nicht setzen, während jemand fliegt; Prüfskripte mit `await asyncio.sleep(0)` alle 12 ms unterbrechen, dann merkt man nichts (32.000 Hölzer in 13 s) |
+| Editor zeigt nur 5 Bilder/s, sobald man in einem anderen Fenster tippt | Eigener Sparbetrieb fragte nur nach dem aktiven Fenster | Prüfen, ob das Fenster zu SEHEN ist (`WindowFromPoint` auf einem Raster) und ob jemand am Rechner sitzt |
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
