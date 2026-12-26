@@ -1,6 +1,6 @@
 # Unreal Engine 5.8/5.9: Bugs und Fallen
 
-**Stand:** 25.12.2026 12:34 · **Anker:** Unreal Engine 5.9.0 (10.12.2026), 5.8.4 (20.10.2026), RealityScan 2.2 · Webrecherche, Abschnitt 8 im Editor selbst erlebt, übrige Abschnitte nicht. [ABL] = eigene Ableitung.
+**Stand:** 26.12.2026 08:56 · **Anker:** Unreal Engine 5.9.0 (10.12.2026), 5.8.4 (20.10.2026), RealityScan 2.2 · Webrecherche, Abschnitt 8 im Editor selbst erlebt, übrige Abschnitte nicht. [ABL] = eigene Ableitung.
 
 Gegenstück: `best-practices/gaming/unreal-engine.md`
 
@@ -323,6 +323,18 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Selbst geschriebene FBX-Dateien liest Blender, das FBX SDK von Unreal aber nicht** („Importtyp nicht erkannt. Kein Mesh oder kein Animationstrack gefunden“). Blender als Prüfung genügt nicht; mit Blenders eigenem Exporter ausgeben.
 - **Nach jeder Geländeänderung rechnet der nächste Start alle 35 Geländestücke neu** (3 bis 4 min, einmal für den Editor, einmal für `-game`). Vor einer Vorführung das Spiel deshalb einmal vorstarten.
 - **Verwaiste `python -`-Läufe:** Bricht ein Zeitlimit die Shell ab, läuft das Skript weiter und belegt stundenlang einen Kern. Gelegentlich die Prozesse nach verbrauchter Prozessorzeit ansehen.
+
+## 17. Zweiter Zwischenspeicher-Dienst, Landschaftsmitte, Raytracing-Material, Stoffplätze (selbst erlebt, 5.9.0, 26.12.2026, 08:00 bis 08:56)
+
+1. **Symptom:** Im laufenden Spiel fehlt plötzlich das Gelände, Protokoll voller `Nanite DDC request failed … Giving up and marking resource invalid`. **Ursache:** Ein zweiter Unreal-Prozess (auch `-run=pythonscript`, auch in einer Projektkopie) startete ohne `UE-ZenDataPath` und `UE-LocalDataCachePath`. Er hält den laufenden `zenserver` auf Port 8558 für falsch eingestellt, beendet ihn und startet einen eigenen mit leerem Standardordner. **Fix:** Beide Umgebungsvariablen in JEDEM Startskript setzen, auch in denen der Helfer; danach steht im Protokoll „Found existing instance … matching our settings“. Zum Reparieren alle Unreal-Prozesse und den falschen `zenserver` beenden, dann neu starten. Welcher Dienst läuft, zeigt `--data-dir` in seiner Befehlszeile.
+2. **Symptom:** Eigene Landschaft liegt um die halbe Kantenlänge daneben (hier 504 m): Hügel in Straßen, Wasserlöcher neben Häusern. **Ursache:** `LandscapeEditorSubsystem.create_landscape` nimmt als Ort die MITTE, nicht die Ecke. `get_actor_location()` der fertigen Landschaft nennt dagegen die Ecke. **Fix:** Mitte übergeben, danach per Strahlen ein Raster messen und gegen die Höhendatei halten (Soll 0 cm). `get_actor_bounds` liefert bei geteilten Karten 0 und taugt nicht als Prüfung.
+3. **Symptom:** Nach `load_level` einer geteilten Karte (World Partition) treffen Strahlen nichts, nur wenige Akteure sind da. **Ursache:** Die Kartenteile sind nicht geladen. **Fix:** `WorldPartitionBlueprintLibrary.get_actor_descs()` und `load_actors(guids)`.
+4. **Symptom:** Material wird durch graues Karo ersetzt, Protokoll: `Opcode Sample not valid in shader model lib_6_6(closesthit)`. **Ursache:** Custom-Knoten mit `Tex.Sample(TexSampler, uv)`; im Raytracing-Durchgang gibt es keine Bildableitungen. **Fix:** `Texture2DSample(Tex, TexSampler, uv)` benutzen, das wählt je Durchgang die richtige Funktion.
+5. **Symptom:** Figuren tragen nur im Spiel graues Karo, im Editor-Skript sah alles gut aus. **Ursache:** Stoffplätze eines SkeletalMesh nach dem Einlesen leer; geänderte Einträge aus `get_editor_property('materials')` sind Kopien. **Fix:** Liste aus neuen `unreal.SkeletalMaterial()` aufbauen, setzen, speichern und zurücklesen. In der Prüfung alle Netze zählen, nicht eines ansehen.
+6. **Symptom:** FBX aus Blender 5.x wird abgelehnt oder unvollständig gelesen. **Ursache:** Wahrheitswerte stehen als Typ `B`, das Unreal-SDK erwartet `C`. **Fix:** Im Schreiber den Typ ersetzen.
+7. **Symptom:** `LoadPackage can't find package C:/Program Files/Git/Game/…`, das Spiel steht schwarz in `Untitled`. **Ursache:** Git Bash verwandelt `/Game/…` in einen Windows-Pfad. **Fix:** Im aufrufenden Programm den Teil ab `/Game` herausschneiden oder `MSYS_NO_PATHCONV=1` setzen.
+8. **Symptom:** Kopf der Spielfigur fehlt im Startbild. **Ursache:** Für die Ich-Sicht ausgeblendete Knochen bleiben auch bei fremder Kamera weg. **Fix:** Nur ausblenden, wenn das Blickziel des Spielers die eigene Figur ist.
+9. **Tempo:** Neben rechnenden Helfern läuft der Editor mit Prozessorvorrang „Hoch“ rund dreimal so schnell. Für Importe direkt in `/Engine/Maps/Entry` starten (40 s statt mehrerer Minuten).
 
 ## Quellenschlüssel zu Abschnitt 2
 
