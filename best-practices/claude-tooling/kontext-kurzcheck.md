@@ -18,3 +18,4 @@
 | 5 | grosse Daten | Subagents / File-as-Memory statt Hot-Context (lossless) | Subagents fuer Kontext-Schutz |
 | 6 | MCP/Skills | deferred / on-demand laden statt Session-Start-Aufblaehung | MCP Tool Definitions |
 | 7 | Compact Instructions | in CLAUDE.md pflegen — steuert was die Zusammenfassung behaelt | Compact Instructions |
+| 8 | großes Projekt über mehrere Kontextfenster | ab 85 bis 90 % ausführliches Protokoll in eine Datei, direkt nach der Komprimierung einlesen; messen mit `Werkzeuge/kontext/kontext.py` | Große Projekte über mehrere Kontextfenster |

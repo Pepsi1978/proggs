@@ -74,6 +74,25 @@
 
 ---
 
+## Große Projekte über mehrere Kontextfenster: vorher aufschreiben, danach einlesen (Stand 26.12.2026 23:27, selbst erprobt)
+
+**Grundregel für jedes große Projekt.** Die automatische Zusammenfassung behält den roten Faden, verliert aber feine Einzelheiten: Zahlenwerte, Fallen einzelner Skripte, halb geprüfte Beobachtungen, Wortlaut des Auftraggebers. Diese gehören vorher in eine Datei und danach wieder in den Kontext, zusätzlich zur Zusammenfassung.
+
+1. **Messen:** `python -X utf8 ~/proggs/Werkzeuge/kontext/kontext.py` zeigt Token, Zahl der Komprimierungen und den Abstand zur nächsten. Quelle ist das Sitzungsprotokoll, gelesen werden nur Zahlen. Vor der ersten Komprimierung ist die Grenze unbekannt, dann zählen nur die Token.
+2. **Ab 85 %, spätestens bei 90 %: ausführliches Protokoll schreiben.** Hinein gehören:
+   - laufende Vorgänge mit Kennung, Protokolldatei und nächstem Schritt
+   - Wünsche und Entscheidungen im Wortlaut, mit Uhrzeit
+   - Abgenommenes, das unverändert bleiben muss
+   - Werte, die funktionieren, und Meldungen, die normal sind
+   - Fallen und eigene Fehler samt Ursache
+   - eigene Beobachtungen, die noch niemand gemeldet hat
+   - offene Fragen und Zusagen
+3. **Direkt nach der Komprimierung lesen,** bevor gearbeitet wird. Die Leseanweisung steht ganz oben in der Datei, denn die Zusammenfassung nennt meist nur den Dateinamen.
+4. **Laufend führen statt nur am Ende.** Nach jeder Etappe zwei Minuten nachtragen. Kommt die Komprimierung überraschend, fehlt dann nur wenig.
+5. **Nichts Geheimes hineinschreiben,** die Datei liegt offen auf der Platte.
+
+Erfahrung: Projekt über 37 Stunden mit 15 Komprimierungen, jede bei rund 968.000 Token (Fenster mit 1 Million). Ausgelöst wurde also erst bei etwa 97 %, nicht bei den weiter oben genannten 83,5 %.
+
 ## Compact Instructions in CLAUDE.md — Steuern was erhalten bleibt
 
 - **Was:** Eine dedizierte Sektion `## Compact Instructions` (oder ähnliche Überschrift) in CLAUDE.md gibt Claude Code Anweisungen, was bei der Komprimierung bevorzugt erhalten werden soll. Wird von der offiziellen Doku explizit empfohlen.
