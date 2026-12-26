@@ -392,6 +392,14 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 | Editor ruckelt beim Umsehen, Grafikkarte kaum ausgelastet | Ein Skript setzt nebenher Tausende Bauteile: alles im Spielfaden, die Karte wartet | Nicht setzen, während jemand fliegt; Prüfskripte mit `await asyncio.sleep(0)` alle 12 ms unterbrechen, dann merkt man nichts (32.000 Hölzer in 13 s) |
 | Editor zeigt nur 5 Bilder/s, sobald man in einem anderen Fenster tippt | Eigener Sparbetrieb fragte nur nach dem aktiven Fenster | Prüfen, ob das Fenster zu SEHEN ist (`WindowFromPoint` auf einem Raster) und ob jemand am Rechner sitzt |
 
+## 21. Raster, gestreckte Teile, gespiegelte Achse (selbst erlebt, 5.9.0, 26.12.2026, 22:20 bis 22:46)
+
+- **Feine, gerade Striche im Boden, genau auf ganzen Metern, teils farbig:** kein Fehler der Welt, sondern das Hilfsraster des Editors. Es scheint durch, wenn die Kamera nah am Boden ist. Aus mit `ShowFlag.Grid 0` (nach jedem Kartenwechsel neu setzen); im Spiel gibt es das Raster nicht. Zum Unterscheiden die Bildpunkte auf den Boden zurückrechnen: Liegen sie auf runden Koordinaten, ist es das Raster.
+- **Hängedrähte so dick wie Pfosten:** Ein 1-m-Stück Fahrdraht wurde auf 50 m gestreckt; damit wachsen auch alle senkrechten Drähte quer auf das Fünfzigfache. Lange Teile in mehreren echten Längen bauen und höchstens um 15 % dehnen.
+- **Ausleger zeigt in die falsche Richtung:** Beim FBX-Import dreht Unreal die Y-Achse um. Ein in Blender nach +Y gebauter Arm liegt in Unreal bei -Y. Winkelformeln deshalb gegen die Maße des Netzes in Unreal (`get_bounding_box`) prüfen, nicht gegen das Blender-Modell.
+- **`InstancedSkinnedMeshComponent` hat andere Aufrufe als die statische Fassung:** `get_instance_transform` und `set_instance_transform` erwarten eine Kennung aus `get_instance_id(index)`, nicht den Index. Mit dem Index gibt es eine Ausnahme, die man in einem `try` leicht übersieht.
+- **Bildtafel mit vorgetäuschter Tiefe als Schaufenster:** verzerrt schon bei mäßig schrägem Blick zu Schlieren. Nur für Fenster nutzen, an die niemand herankommt; sonst echte Auslage hinter Glas.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

@@ -221,6 +221,19 @@ Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].
 - Wasserwege zwischen Inseln auf Befahrbarkeit prüfen: Engstellen mit weniger als 55 cm Tiefe zwischen zwei tiefen Seeteilen suchen (26 gefunden). Ortskenntnis geht vor Kartenmaterial.
 - Lob mit Ort und Bild als unantastbar eintragen und in allen Skripten als Ausnahmeliste führen.
 
+### Nachtrag 26.12.2026, 22:46: weicher Boden, Sonderkarten, abhängige Listen
+
+- **Weicher Boden ist glatt, Fels ist rau.** Unter Moos und Nadelstreu darf die Höhenkarte kein feines Rauschen von Punkt zu Punkt tragen. Gemessen am beanstandeten Boden: mittlere Neigung 27 bis 31 Grad, aus 17 cm Augenhöhe lauter Zacken. Gut sind 4 bis 9 Grad im Mittel und 1,5 bis 3,5 cm Unterschied auf einem halben Meter. Prüfen mit Neigung je Bildpunkt, getrennt nach Bodenart, nicht mit der Höhenspanne allein.
+- **Verbogene Nadeln oder Halme in der Bodentextur** kommen von derselben Ursache: Jede Verschiebung des Abtastorts nach der Bodenneigung zieht feine Muster krumm. Auf weichem Boden abschalten, nur an Felsspalten nutzen.
+- **Nadeln brauchen echte Länge** (Fichte 1 bis 2,5 cm, Kiefer 3 bis 8 cm). Die Kachelgröße eines Streu-Scans danach wählen, nicht nach dem Kachelmuster.
+- **Orte mit eigener Karte bekommen jede Verbesserung extra.** Der Startplatz hatte eine feinere Höhenkarte als die Welt; als die Welt beruhigt wurde, blieb er vergessen. Zu jeder globalen Änderung eine Liste der Sonderkarten führen und abhaken.
+- **Nach einer neuen Höhenkarte wandert alles mit.** Jedes Ding um den Unterschied alt/neu an seinem Ort verschieben (kleine genau dort, große im Mittel ihres Umkreises) und eine Marke setzen, damit es nicht zweimal geschieht.
+- **„Unter Seehöhe“ heißt nicht „Wasser“.** Täler außerhalb des Sees können tiefer liegen als der Seespiegel. Eine Glättung des Seegrunds nach der Höhe allein verbog 33 Hektar trockenes Land samt Straßen. Immer die Wassermaske nehmen.
+- **Aus Listen, auf deren Zeilennummern andere verweisen, nie Zeilen löschen.** Weglassen über eine Auslassliste oder Größe null.
+- **Keine aufgemalten Haarrisse** im Fels: Sie laufen über Farbgrenzen und Wasserlinien hinweg und wirken wie Nähte zwischen Platten. Spalten gehören in die Höhenkarte.
+- **Wege bleiben frei von großen Teilen.** Umgestürzte Stämme liegen neben dem Pfad, längs dazu. Nach dem Setzen alle Teile über 20 cm Höhe gegen die Weglinie prüfen.
+- **Technische Teile mit Richtung** (Mast mit Ausleger, Schild, Leitplanke, Lampe) nach dem Setzen messen: Wo endet der Arm? 226 von 227 Fahrleitungsmasten zeigten vom Gleis weg, und keine Prüfung auf Abstand oder Schweben hatte es gemerkt.
+
 ## 12. Vertiefungen
 
 Weltbau und Leistung: `unreal-weltbau-leistung-und-stabilitaet.md` · Bildruhe: `unreal-bildqualitaet.md` · Boden und Wald: `unreal-boden-streu-und-wald.md`, `naturwelt-waldboden-und-vegetation-schweden.md` · Wasser: `naturwelt-see-wasser-und-wellen.md`, `naturwelt-seegrund.md`, `naturwelt-schaum-und-gischt.md` · Wolken und Wetter: `unreal-wolken.md`, `naturwelt-wetter-licht-himmel.md`, `naturwelt-wettersystem.md` · Wind: `naturwelt-wind-und-bewegung.md` · Häuser: `gebaeude-westschweden-blender-unreal.md` · Ferne: `unreal-fernsicht-und-kameraeffekte.md`.
