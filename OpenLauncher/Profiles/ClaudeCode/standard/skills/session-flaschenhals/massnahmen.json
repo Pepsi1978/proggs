@@ -1655,7 +1655,7 @@
         "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23, verweist auf Nr. 16)",
         "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Vor dem Bauen ebenso')"
       ],
-      "fehler_regex": "was modified during the build",
+      "fehler_regex": "input file .{0,300}was modified during the build",
       "werkzeug": "Bash|PowerShell",
       "auch_ohne_fehlerstatus": true,
       "pruefung": "Nachher keine Sitzung mit zwei oder mehr Bauabbrüchen 'was modified during the build'",
