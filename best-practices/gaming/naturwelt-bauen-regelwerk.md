@@ -190,6 +190,15 @@ Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].
 - **Landschaft nach dem Anlegen nachmessen:** Raster aus Strahlen gegen die Höhendatei, Soll 0 cm. Eine um 504 m verschobene Landschaft fiel sonst nur als „komische Hügel“ auf. (S)
 - **Ein zweiter, unbeteiligter Blick lohnt:** Ein Helfer, der nur vorhandene Spielbilder kritisiert, fand in zwölf Minuten 25 Mängel, die beim Bauen niemand mehr sah. (S)
 
+### Nachtrag 26.12.2026, 14:47
+
+- **Auflichten nur an EINER Stelle.** Zwei Helfer lichteten dieselbe Wiese unabhängig auf (Gräsermischung und Bewuchskarte); beide Faktoren werden malgenommen, übrig blieb rund ein Fünftel des Grases auf brauner Erde. Vor dem Einbau alle Faktoren einer Art multiplizieren und je Quadratmeter ausrechnen. (S)
+- **Eine Sommerwiese ist geschlossen.** Abwechslung entsteht durch Art und Höhe der Gräser und kleine lichte Flecken, nicht durch offene Erde. Rund 20 Büschel je m² in dichten, 5 bis 8 in lichten Stellen. (S)
+- **Gräser mischen statt eine Sorte streuen:** sechs Arten mit eigener Höhe, Farbe und Sichtweite, führende Art wechselt in Flecken von rund 5 m, Abschnitte von rund 20 m; am Fahrbahnrand niedrig, dahinter hoch. (S)
+- **Wind muss man am Boden sehen:** Biegung wächst mit dem Quadrat der Höhe, Böen laufen als Bahnen durch die Wiese, jeder Halm schwingt für sich. Einzeln gesetzte Pflanzen haben eigene Abschaltgrenzen und stehen sonst still. (S)
+- **Moospolster als Netz auf den Stein legen**, nicht als Kugel darauf setzen; Moosteppiche flach halten und mehrere Arten mischen. (S)
+- **Nach jedem großen Einbau dieselben festen Blickpunkte fotografieren** und neben das alte Bild legen. Bildwartezeit 30 bis 85 s je Ort, sonst fehlen Gras und feine Schatten. Der Vorher-nachher-Vergleich zeigte die kahle Wiese sofort, das Bauprotokoll meldete lauter Erfolge. (S)
+
 ## 11. Vertiefungen
 
 Weltbau und Leistung: `unreal-weltbau-leistung-und-stabilitaet.md` · Bildruhe: `unreal-bildqualitaet.md` · Boden und Wald: `unreal-boden-streu-und-wald.md`, `naturwelt-waldboden-und-vegetation-schweden.md` · Wasser: `naturwelt-see-wasser-und-wellen.md`, `naturwelt-seegrund.md`, `naturwelt-schaum-und-gischt.md` · Wolken und Wetter: `unreal-wolken.md`, `naturwelt-wetter-licht-himmel.md`, `naturwelt-wettersystem.md` · Wind: `naturwelt-wind-und-bewegung.md` · Häuser: `gebaeude-westschweden-blender-unreal.md` · Ferne: `unreal-fernsicht-und-kameraeffekte.md`.

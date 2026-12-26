@@ -27,3 +27,4 @@ Volltext: `unreal-engine.md`
 - Boden sticht durch flache Dinge → Displacement; Relief dort glätten, auf 98-%-Quantil setzen, im Spiel eindrücken.
 - Netz grau trotz vorhandener Materialien → leere Steckplätze, nach jedem Import prüfen. Prüfung mit 0 Teilen ist kein Erfolg.
 - Spiegel flau → `SCS_FinalColorHDR` durch `SCS_SceneColorHDR` ersetzen. Ferne Streifen → Streaming aus.
+- „too many SRVs: 65 (only 64)“ → Karten in gemeinsame Bildkanäle legen; Assets nach Start nicht gefunden → `wait_for_completion()` + `scan_paths_synchronous`; `get_instance_count()` meldet bei Landschaftsgras immer 0 (Volltext Abschnitt 18).

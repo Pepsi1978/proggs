@@ -346,6 +346,19 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 19. **Symptom:** Absturz „No object initializer found during construction“. **Ursache:** `CreateDefaultSubobject` außerhalb des Konstruktors (Hilfsfunktion, die auch zur Laufzeit benutzt wird). **Fix:** Zur Laufzeit `NewObject`, `SetupAttachment`, `RegisterComponent`.
 9. **Tempo:** Neben rechnenden Helfern läuft der Editor mit Prozessorvorrang „Hoch“ rund dreimal so schnell. Für Importe direkt in `/Engine/Maps/Entry` starten (40 s statt mehrerer Minuten).
 
+## 18. Bildgrenze im Stoff, Verzeichnis, Fernsteuerung, Speicher (selbst erlebt, 5.9.0, 26.12.2026, 14:47)
+
+- **„Shader is using too many SRVs: 65 (only 64 supported)“:** Ein Landschaftsstoff darf höchstens 64 Bilder je Shader binden, geteilte Sampler ändern daran nichts. Der Stoff fällt still auf den Ersatzstoff zurück, das Bauskript meldet trotzdem Erfolg. *Fix:* Karten mit gleichem Raster in die freien Kanäle eines gemeinsamen Bildes legen (hier Bewuchsdichte R, G und Waldwasser B). Nach jedem Bau das Protokoll nach „too many“ und „Failed to compile Material“ durchsuchen.
+- **`load_asset` findet Fab-Inhalte nach frischem Start nicht** (mit `-NoAssetRegistryCache`): Das Verzeichnis wird noch gelesen. *Fix:* zuerst `get_asset_registry().wait_for_completion()` und `scan_paths_synchronous(['/Game'], True)`.
+- **`CollectionParameter has invalid parameter`:** Der Name muss buchstabengenau in der Sammlung stehen („Pfuetzen“, nicht „Pfuetze“). Der ganze Stoff schlägt fehl, nicht nur der eine Wert.
+- **`AutomationLibrary.take_high_res_screenshot` blockierte den Editor rund 2,5 Minuten**, wenn es über die Fernsteuerung kam. *Fix:* Konsolenbefehl `HighResShot 1920x1080` und auf die Datei warten.
+- **`import` in einem Block oder einer Funktion lehnt die Fernsteuerung ab** („imports must be at the top level“). Alle Importe an den Skriptanfang; `scipy` gibt es in Unreals Python nicht.
+- **Instanzen von Landschaftsgras lassen sich in Python nicht zählen:** `get_instance_count()` meldet am `GrassInstancedStaticMeshComponent` immer 0, obwohl Gras zu sehen ist. Nur die Zahl der Bauteile und deren Größe sind brauchbar.
+- **Skript hält das laufende Spiel für den Editor:** Beide heißen `UnrealEditor.exe`. Vor dem Beenden die Befehlszeile auf `-game` prüfen, sonst schließt der Neustart das Spiel des Nutzers.
+- **Ein Rechenlauf belegte 130 GB, vier andere starben an Speichermangel.** *Fix:* jeden Lauf in ein Windows-Job-Objekt mit fester Speichergrenze legen und eine Warteschlange davor.
+- **`bash` aus einem Python-Prozess startet unter Windows WSL statt Git Bash.** Immer den vollen Pfad `C:/Program Files/Git/bin/bash.exe` angeben.
+- **`os.replace` scheitert an der eigenen, noch offenen `np.load`-Datei** (Zugriff verweigert): vorher mit `with np.load(...)` schließen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
