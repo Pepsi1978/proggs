@@ -307,6 +307,11 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Speicher:** Beim Speichern packt Unreal die Rohnetze der Landschaft aus und behält sie (gemessen 19 GB in 5 s). Höhen nur einspielen, wenn sich die Karte geändert hat; nach echten Geländeänderungen einmal neu starten.
 - **Wolken:** Ein Mond als zweites Himmelslicht rechnet auch am Tag einen vollen zweiten Schattenweg durch die Wolken, fast die Hälfte der Wolkenzeit ohne Wirkung aufs Bild. Am Tag für die Wolken abschalten.
 
+- **Skripte, die Material und Akteure mischen, trennen.** Unterwasser- und Gischtmaterial brauchten in der leeren Karte je 7 s, in der großen (rund 1 Mio. Bäume) nach über 5 min noch kein Ergebnis, weil jede Eigenschaft am Material alle Bauteile neu anmeldet. Bestehende Akteure zeigen auf dieselben Dateien, sie müssen gar nicht neu gesetzt werden.
+- **Ein zweites Unreal auf demselben Inhaltsordner (auch über eine Verknüpfung) sperrt Dateien.** Der Editor meldet beim Speichern „MoveFile was unable to move … Error Code 32“, versucht es hundertfach erneut und lässt die Änderung am Ende weg. Für Testläufe Karte, `__ExternalActors__` und `__ExternalObjects__` echt kopieren. Nach dem Sichern im Protokoll nach „Error saving“ suchen, der Rückgabewert allein sagt nichts.
+- **Unreal und das Spiel mit `-game` hängen beim Start, solange irgendwo ein Bau läuft:** Sie rufen selbst `Build.bat -Mode=ValidatePlatforms` auf und warten auf dieselbe Sperrdatei. Mit eigenem `TMP`/`TEMP` für den Start entfällt das (Start samt Karte 80 s statt über 4 min).
+- **Unsichtbarer Spiellauf (`-game -nullrhi`) braucht viel Speicher:** 50 GB, davon 11 GB allein für 282.567 Grasbauteile. Für Tests Gras und Landschafts-Nanite abschalten.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
