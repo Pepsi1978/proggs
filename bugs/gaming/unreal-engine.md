@@ -410,6 +410,14 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Stoff trotz geänderter Rechnung unverändert, Schritt meldet nach einer Sekunde „fertig“:** Die Fassungskennung stand fest im Skript. Kennung aus der Prüfsumme der Rechenquellen bilden.
 - **Scan ohne Oberfläche:** Megascans liegen je nach Güte unter `High/<id>_tier_1` oder `Raw/<id>_tier_0`. Beide Orte prüfen und fehlende Bilder als Fehler melden, nicht als Hinweis.
 
+## 23. Flackernde Kästchen auf fernem Wasser (selbst erlebt und gemessen, 5.9.0, 27.12.2026)
+
+- **Symptom:** Auf flach gesehenem Wasser bauen sich ständig kleine viereckige Flecken auf. Direkt über dem Wasser am stärksten, von oben gar nicht. Betroffen ist nur die Spiegelung des fernen Waldes; Himmel und Wolken spiegeln sauber.
+- **Ursache:** Lumen sucht das Spiegelbild im sichtbaren Bild. Die Tiefentoleranz `r.Lumen.Reflections.HierarchicalScreenTraces.RelativeDepthThickness` steht auf 0.005. Bei wenigen Grad Blickwinkel verfehlt der Strahl den fernen Wald blockweise und springt auf die Ersatzszene, die dort Himmel zeigt.
+- **Abhilfe:** Wert auf **0.015**. Gemessen am Testblick: ab 0.010 geschlossene Spiegelung, Bildsprünge 0,33 auf 0,13 %; bei 0.05 entstehen neue Blöcke. Blick von oben unverändert.
+- **Falsche Wege:** `DistantScreenTraces 0` und `ScreenTraces 0` (statt Wald spiegelt sich Himmel), `r.Water.SingleLayer.TiledComposite 0` (Wasser wird weiß).
+- **So findet man es:** feste Kamera, Bildserie nur vom betroffenen Streifen, Schalter einzeln umlegen, die Streifen untereinander ansehen. Die Zahl allein reicht nicht, der falsche Weg kann ruhiger messen als der richtige.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
