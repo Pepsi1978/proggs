@@ -593,3 +593,10 @@ Zweitquellen und Foren:
 - Microsoft, Auslagerungsdatei: https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows
 - Epic, DDC: https://dev.epicgames.com/documentation/unreal-engine/using-derived-data-cache-in-unreal-engine
 - Handle-Typen: https://www.geoffchappell.com/studies/windows/win32/user32/structs/handleentry.htm
+
+## Gemessen am 26.12.2026 (5.9.0, 4K, RTX mit 32 GB, voller Grasbewuchs)
+
+- **Scan-Gräser auf Nanite umstellen:** 53 Netze, Bild gleich, Grafikzeit des Grases auf einer dichten Wiese 7,2 → 3,6 ms (Grundbild und Bewegungsvektoren fallen fast weg, Schatten bleiben der größte Posten). Vorher und nachher messen, bei dünnem Gras bringt es kaum etwas. (S)
+- **DLSS 8.9.1 (Zusatzprogramm von Nvidia) in 5.9.0:** Die fertigen Dateien passen nicht zur Verkaufsfassung der Engine, aus den mitgelieferten Quellen im Projektordner `Plugins` neu bauen (3,5 Minuten). Gleiche Rechengröße wie TSR: 0,3 ms schneller. Mit 50 statt 66,7 %: 2,5 bis 3,8 ms schneller, Halme sichtbar schärfer als mit TSR. Start mit `-ngxdisableota`, damit nichts nachgeladen wird. (S)
+- **`r.VolumetricRenderTarget.PreferAsyncCompute 1`:** Wolken nebenher während der Schatten, rund 1 ms, gleiches Bild. (S)
+- **Mit laufenden Hintergrundrechnungen messen verfälscht den Prozessoranteil**, der Grafikanteil bleibt brauchbar. Immer abwechselnd an/aus/an messen. (S)
