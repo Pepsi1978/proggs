@@ -334,6 +334,8 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 6. **Symptom:** FBX aus Blender 5.x wird abgelehnt oder unvollständig gelesen. **Ursache:** Wahrheitswerte stehen als Typ `B`, das Unreal-SDK erwartet `C`. **Fix:** Im Schreiber den Typ ersetzen.
 7. **Symptom:** `LoadPackage can't find package C:/Program Files/Git/Game/…`, das Spiel steht schwarz in `Untitled`. **Ursache:** Git Bash verwandelt `/Game/…` in einen Windows-Pfad. **Fix:** Im aufrufenden Programm den Teil ab `/Game` herausschneiden oder `MSYS_NO_PATHCONV=1` setzen.
 8. **Symptom:** Kopf der Spielfigur fehlt im Startbild. **Ursache:** Für die Ich-Sicht ausgeblendete Knochen bleiben auch bei fremder Kamera weg. **Fix:** Nur ausblenden, wenn das Blickziel des Spielers die eigene Figur ist.
+10. **Symptom:** Flacher Wassergrund sieht aus wie Achat oder Marmor. **Ursache:** Refraction als Festwert bei „Pixel Normal Offset“ (`DistortionCommon.ush`: Versatz = Neigung x 0,333 im Bild, unabhängig von Tiefe und Entfernung; `SingleLayerWaterShading.ush` blendet nur unter 30 cm Weglänge aus). **Fix:** Formel nach Tiefe, siehe `best-practices/gaming/naturwelt-bauen-regelwerk.md`, Abschnitt 5.
+11. **Symptom:** Bash-Kette bricht mit `syntax error near unexpected token` ab, obwohl die Datei fehlerfrei ist. **Ursache:** Das Skript wurde geändert, während es lief; Bash liest es stückweise nach. **Fix:** Laufende Skripte nie überschreiben, Änderungen in eine neue Datei schreiben und umbenennen.
 9. **Tempo:** Neben rechnenden Helfern läuft der Editor mit Prozessorvorrang „Hoch“ rund dreimal so schnell. Für Importe direkt in `/Engine/Maps/Entry` starten (40 s statt mehrerer Minuten).
 
 ## Quellenschlüssel zu Abschnitt 2

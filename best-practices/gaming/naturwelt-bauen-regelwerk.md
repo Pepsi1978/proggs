@@ -69,6 +69,7 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Alles Schwimmende (Boje, Boot, Treibholz) bewegt sich mit denselben Wellen, auch in der Editoransicht. [V]
 - Boote im Wasser brauchen eine Aussparung der Wasserfläche: Der Innenboden liegt unter der Wasserlinie. [V]
 - Schilf ungleich dicht: Kerne, Lücken mit Wasser, Rand locker. [V]
+- **Brechung am Gewässergrund folgt der Tiefe.** Seitlicher Versatz am Grund = rund 0,3 x Tiefe x Wellenneigung, im Bild geteilt durch die Entfernung. Unreals Festwert (Refraction 1,333 bei „Pixel Normal Offset“) verschiebt immer um denselben Bildanteil: Bei 20 cm Tiefe rund 25-mal zu viel, der Kies sieht aus wie geschliffener Achat. Im Single-Layer-Wasser geht es mit `SceneDepthWithoutWater` und einem Custom-Knoten: `1+min(.15*Tiefe*ViewToClip[0][0]/Entfernung,.333)`. [Rechnung, Quelltext 5.9]
 
 ## 6. Häuser und Spuren der Menschen
 
@@ -114,6 +115,8 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - World-Partition-Nachladen spart bei Nanite Speicher und CPU, kaum GPU. Pool-Größen nie fest in die ini schreiben, wenn es Grafikstufen geben soll. [Quelltext]
 - Laut Laborstudie wirken weiche Schatten und raue Oberflächen echter, die bloße Zahl der Dinge nicht. Abwechslung vor Menge. [Recherche]
 - Erst mit `ProfileGPU` messen, dann an der teuersten Stelle drehen. [E]
+- **Zwei Fassungen führen, sobald jemand spielen will:** Baustelle und eine eingefrorene, geprüfte Kopie (Content, Binaries, Config, Source; 28 GB in 28 s). Die Verknüpfung startet nur die Kopie, Spielstände liegen dort getrennt, Anschlüsse des Editors sind in der Kopie aus. Skripte, die Unreal beenden, müssen die Kopie ausnehmen. (S)
+- **Gescannte Pflanzen sind der teuerste Posten der Wiese:** Quixel-Sträucher laufen als gewöhnliche Netze (Blaubeere im Mittel 83.000 Dreiecke). Gemessen in 4K, RTX 5090: 4,3 ms im Wald, 7 ms auf der Wiese, davon die Hälfte im Schatten. Regler für kleine Schatten brachten nichts Messbares, frühere Fernstufen 1,4 bis 1,9 ms. (S)
 
 ## 10. Prüfen und Messen
 
@@ -183,6 +186,9 @@ Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].
 - **Die Oberseite gerechneter Körper gehört nach außen:** Rauminhalt mit Vorzeichen in jede Modellprüfung. (S)
 - **Erst Rechenprüfung, dann unsichtbarer Spiellauf, dann Bild.** Jede Stufe findet andere Fehler: Zahlenlücken, Abstürze, Hässliches. (S)
 - **Rindenmulch-Ringe um jeden Baum wirken wie Stadtpark.** Im Wald nur vereinzelt Rindenstücke, sonst Nadeln, Moos und Wurzeln. (S)
+- **Bildrate nur mit fertigem Gras messen:** Nach einem Ortswechsel wächst es erst nach. Ohne diese Wartezeit kamen im Wald 59 statt 49 Bilder je Sekunde heraus. Vor der Messung mehrere Durchgänge am selben Ort stehen, Auflösung fest einstellen, Ausgangslage am Ende wiederholen. (S)
+- **Landschaft nach dem Anlegen nachmessen:** Raster aus Strahlen gegen die Höhendatei, Soll 0 cm. Eine um 504 m verschobene Landschaft fiel sonst nur als „komische Hügel“ auf. (S)
+- **Ein zweiter, unbeteiligter Blick lohnt:** Ein Helfer, der nur vorhandene Spielbilder kritisiert, fand in zwölf Minuten 25 Mängel, die beim Bauen niemand mehr sah. (S)
 
 ## 11. Vertiefungen
 
