@@ -292,6 +292,21 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Hilfsmodule mit numpy scheitern im Python von Unreal,** wenn nur das Bauskript den Paketordner einträgt. Den Pfad im Modul selbst nachziehen (`except ModuleNotFoundError`).
 - **Unreal öffnet beim Start die zuletzt eingestellte Karte.** Wer eine leere Karte braucht, muss nach dem Start ausdrücklich wechseln und die offene Karte vor jedem schweren Skript abfragen.
 
+## 15. Erster Spielstart, Gras, Lack, Bauzeiten (selbst erlebt, 5.9.0, 26.12.2026, 05:30 bis 06:00)
+
+- **Eingänge eines Custom-Knotens, die sich nur in Groß/Klein unterscheiden (`C` und `c`), sind für Unreal derselbe Name.** Symptom: „Custom missing input 5 (c)“, das Material fällt auf das graue Karomuster zurück, im Bild sind alle Autos grau. Abhilfe: Namen, die sich auch kleingeschrieben unterscheiden. Beim Bauen gibt es keinen Fehler, deshalb danach `get_statistics` abfragen: Das übersetzt wirklich und wirft bei Fehlern.
+- **Versionsmarke per Suchmuster erhöht, falsche getroffen:** `FASSUNG='(\d+)'` passt auch auf `NETZFASSUNG='4'`. Das Material galt weiter als aktuell und wurde nie neu gebaut. Abhilfe: Wortgrenze davor und die Änderung ausgeben lassen.
+- **Gras „fehlt überall“ ist oft nur nicht fertig.** Der Aufbau läuft in Hintergrundaufgaben, rund 1 s Rechenzeit je Feld. Bei 1.000 Feldern vergeht über eine Minute, und Bilder nach 4 s zeigen kahlen Boden. `grass.MaxAsyncTasks` und `grass.MaxCreatePerFrame` änderten daran nichts (Rechenzeit ist die Grenze). `get_instance_count()` liefert bei Gras immer 0; stattdessen die Ausdehnung prüfen: `SystemLibrary.get_component_bounds(c)[2] > 1`.
+- **Graskarten verwerfen ohne den Boden neu zu übersetzen:** `grass.GrassMap.EvictAll 1`, 4 s warten, `0`, `grass.FlushCache`. Vorher alle Texturen des Bodens voll laden.
+- **Absturz beim ersten Spielstart (Zugriff auf Adresse 0xffffffffffffffff):** Personen aus Ort B schlugen ihre Hausnummer in der Hausliste von Ort A nach. Die Prüfung außerhalb der Engine lief trotzdem 80 von 83 gut durch, weil der Zugriff dort zufällig lesbar war. Abhilfe: Listennummern immer zusammen mit dem Ort auflösen und Rechenkerne zusätzlich mit `/fsanitize=address` prüfen.
+- **Bildrate im Editor-Spiel (PIE) täuscht:** Hauptfaden 31 ms, davon 11 ms Editor-Oberfläche und 4 ms Landschaftswerkzeuge, Grafik nur 22 ms. Für Aussagen zur Bildrate das Spiel mit `-game` ohne Editor messen, am besten mit einer eingebauten Messfahrt, die sich selbst beendet.
+- **`ProfileGPU` öffnet im Editor ein eigenes Fenster**, das danach selbst rund 1 ms kostet. Vor weiteren Messungen schließen.
+- **`Build.bat` lässt je Anmeldung nur einen Bau zugleich zu** (Sperrdatei im Temp-Ordner), auch bei verschiedenen Projekten. Eigener `TMP`/`TEMP`-Ordner und `-NoMutex` statt `-WaitMutex`: 23 s statt über 4 Minuten Warten. Nur für verschiedene Projektordner, nie zweimal dasselbe Projekt.
+- **Feldsteine sahen hohl aus:** Alle Flächen der gerechneten Mauern zeigten nach innen. Prüfung: Rauminhalt je geschlossenem Körper über Vorzeichen (negativ = gestülpt), danach `bmesh.ops.reverse_faces`. Vor jedem Export laufen lassen.
+- **`SubsystemBlueprintLibrary` gibt es in Python nicht mehr.** Welt-Subsysteme findet man mit `[q for q in unreal.ObjectIterator(unreal.MeinSubsystem) if q.get_world() == welt][0]`.
+- **Speicher:** Beim Speichern packt Unreal die Rohnetze der Landschaft aus und behält sie (gemessen 19 GB in 5 s). Höhen nur einspielen, wenn sich die Karte geändert hat; nach echten Geländeänderungen einmal neu starten.
+- **Wolken:** Ein Mond als zweites Himmelslicht rechnet auch am Tag einen vollen zweiten Schattenweg durch die Wolken, fast die Hälfte der Wolkenzeit ohne Wirkung aufs Bild. Am Tag für die Wolken abschalten.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

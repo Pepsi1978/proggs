@@ -175,6 +175,15 @@ Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].
 26. Keine sichtbaren Kachel-, Zell- oder Kartenränder; Weltrand nie im Blick. (B)
 27. Aus Augenhöhe, vom Wasser und von oben prüfen. (B)
 
+### Nachtrag 26.12.2026, 06:00
+
+- **Vor dem Urteil „fehlt“ warten und zählen.** Gras, Nanite-Laub und Schatten laden nach; ein Bild gilt erst nach 20 s am Ort oder wenn die Zahl der gefüllten Bauteile steht. (S)
+- **Verteilung je Quadratkilometer auszählen, bevor man sich über Bilder freut.** Der Wald endete unbemerkt in einem Kreis von 4 km um den Startpunkt; Straßen und Häuser reichten 8 km weit. (S)
+- **Nähte zwischen altem und neuem Bewuchs über die Dichte prüfen** (Bäume je Hektar beiderseits der Linie), getrennt für Wegnähe und Waldinneres. (S)
+- **Die Oberseite gerechneter Körper gehört nach außen:** Rauminhalt mit Vorzeichen in jede Modellprüfung. (S)
+- **Erst Rechenprüfung, dann unsichtbarer Spiellauf, dann Bild.** Jede Stufe findet andere Fehler: Zahlenlücken, Abstürze, Hässliches. (S)
+- **Rindenmulch-Ringe um jeden Baum wirken wie Stadtpark.** Im Wald nur vereinzelt Rindenstücke, sonst Nadeln, Moos und Wurzeln. (S)
+
 ## 11. Vertiefungen
 
 Weltbau und Leistung: `unreal-weltbau-leistung-und-stabilitaet.md` · Bildruhe: `unreal-bildqualitaet.md` · Boden und Wald: `unreal-boden-streu-und-wald.md`, `naturwelt-waldboden-und-vegetation-schweden.md` · Wasser: `naturwelt-see-wasser-und-wellen.md`, `naturwelt-seegrund.md`, `naturwelt-schaum-und-gischt.md` · Wolken und Wetter: `unreal-wolken.md`, `naturwelt-wetter-licht-himmel.md`, `naturwelt-wettersystem.md` · Wind: `naturwelt-wind-und-bewegung.md` · Häuser: `gebaeude-westschweden-blender-unreal.md` · Ferne: `unreal-fernsicht-und-kameraeffekte.md`.
