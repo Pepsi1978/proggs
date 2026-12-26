@@ -102,6 +102,7 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 
 - Wolkenort nie als `Wind * Zeit` rechnen, wenn der Wind sich ändert: Die ganze Decke springt. Zurückgelegten Weg aufsummieren. [E: Fehler zweimal gesehen, auch bei Fahnen]
 - `ViewSampleCountScale 8` kostete 30 von 57 ms je Bild in 4K. Zielwert für Wolken rund 3 ms. [M]
+- Körnige Wolkenränder bei jeder Auflösung: nicht DLSS, sondern `ShadowSampleDistance` im Knoten Conservative Density. Lösung und gültige Werte: `unreal-wolken.md`, erster Abschnitt. [E, abgenommen]
 - **Wandernde Muster mit drehbarer Achse:** Den aufsummierten Weg mitdrehen, wenn der Wind dreht. Sonst schiebt jede kleine Drehung das Muster mit Weg mal Winkel über die Karte. [Fehler gesehen]
 - Dünne, ruhige Schönwetterwolken wirken besser als schlechte voluminöse. Neue Wolken erst außerhalb des Spiels als Bild abnehmen. [E]
 - Wetter auch im Editor vorführbar machen, sonst sieht man bei der Abnahme immer nur eine Lage. [V]
@@ -230,10 +231,13 @@ Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].
 - **Nach einer neuen Höhenkarte wandert alles mit.** Jedes Ding um den Unterschied alt/neu an seinem Ort verschieben (kleine genau dort, große im Mittel ihres Umkreises) und eine Marke setzen, damit es nicht zweimal geschieht.
 - **„Unter Seehöhe“ heißt nicht „Wasser“.** Täler außerhalb des Sees können tiefer liegen als der Seespiegel. Eine Glättung des Seegrunds nach der Höhe allein verbog 33 Hektar trockenes Land samt Straßen. Immer die Wassermaske nehmen.
 - **Aus Listen, auf deren Zeilennummern andere verweisen, nie Zeilen löschen.** Weglassen über eine Auslassliste oder Größe null.
+- **Baummodell nach der Höhe wählen.** Ein 8-m-Baum auf ein Fünftel verkleinert hat Miniaturnadeln und einen Bonsai-Stamm. Je Höhe das passende Modell nehmen, Maßstab 0,7 bis 1,35; fehlt ein Jungbaum, Wipfel oder Triebe derselben Art in echter Größe. Gerechnet: Bäume außerhalb dieses Maßstabs 52 auf 7 %. [Rechnung, Abnahme steht aus]
 - **Keine aufgemalten Haarrisse** im Fels: Sie laufen über Farbgrenzen und Wasserlinien hinweg und wirken wie Nähte zwischen Platten. Spalten gehören in die Höhenkarte.
 - **Wege bleiben frei von großen Teilen.** Umgestürzte Stämme liegen neben dem Pfad, längs dazu. Nach dem Setzen alle Teile über 20 cm Höhe gegen die Weglinie prüfen.
 - **Technische Teile mit Richtung** (Mast mit Ausleger, Schild, Leitplanke, Lampe) nach dem Setzen messen: Wo endet der Arm? 226 von 227 Fahrleitungsmasten zeigten vom Gleis weg, und keine Prüfung auf Abstand oder Schweben hatte es gemerkt.
 
 ## 12. Vertiefungen
+
+**Schneller Einstieg für ein neues Projekt:** `unreal-3d-welt-lernmomente.md` (erst so, dann so).
 
 Weltbau und Leistung: `unreal-weltbau-leistung-und-stabilitaet.md` · Bildruhe: `unreal-bildqualitaet.md` · Boden und Wald: `unreal-boden-streu-und-wald.md`, `naturwelt-waldboden-und-vegetation-schweden.md` · Wasser: `naturwelt-see-wasser-und-wellen.md`, `naturwelt-seegrund.md`, `naturwelt-schaum-und-gischt.md` · Wolken und Wetter: `unreal-wolken.md`, `naturwelt-wetter-licht-himmel.md`, `naturwelt-wettersystem.md` · Wind: `naturwelt-wind-und-bewegung.md` · Häuser: `gebaeude-westschweden-blender-unreal.md` · Ferne: `unreal-fernsicht-und-kameraeffekte.md`.

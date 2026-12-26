@@ -2,6 +2,42 @@
 
 > Stand 25.12.2026 22:55. Teil A: Technik in Unreal (Quelltext der installierten 5.9 plus Webquellen). Teil B: wie echte Wolken aussehen (Maße, Form, Licht). Kennzeichnung im Text: [B] belegt mit URL, [A] abgeleitet, (S) geschätzt.
 
+# So sehen Wolken am Ende gut aus (erprobt und abgenommen, Stand 26.12.2026 22:58)
+
+Dieser Abschnitt geht allem darunter vor. Weiter unten stehen Startwerte von vor der ersten Erprobung, manche davon haben sich als falsch herausgestellt.
+
+**Der Lernweg in Kürze**
+1. Erste Fassung: zu wenige Sichtproben (Standard-Schritt 156 m). Ergebnis klotzig und glatt.
+2. Danach `ViewSampleCountScale 8`: feiner, aber 30 von 57 ms je Bild in 4K.
+3. Neue Dichte und sparsamere Abtastung: Form stimmte, an den Rändern blieben „krisselige Punkte“. Auflösung, DLSS und Probenzahl wurden verdächtigt, alle drei waren unschuldig.
+4. Die wahre Ursache lag in der Reihenfolge in der Engine. Danach waren die Ränder glatt, und die Rechnung wurde sogar billiger.
+
+**Ursache der Körnung.** Unreal wertet den Knoten *Conservative Density* aus, BEVOR `ShadowSampleDistance` für die neue Probe gesetzt ist (`UpdateMaterialCloudParam` in `VolumetricCloudMaterialPixelCommon.ush`). Der Knoten sieht den Sonnenabstand der vorigen Probe. Wer dort einen Zufallsversatz „nur für Schattenproben“ einbaut, verschiebt damit auch Sehproben, hier bis zu 110 m.
+
+**Regeln**
+- In Conservative Density nie `ShadowSampleDistance` benutzen. Ob eine Probe Sehprobe oder Schattenprobe ist, aus der Lage bestimmen: Liegt der Punkt auf dem Sehstrahl?
+- Zufallsversatz auf dem Weg zur Sonne klein halten (ein Viertel des Probenabstands) und jede Sonnenprobe über ihren Abschnitt mitteln. Das ist ruhiger als mehr Proben: 10 statt 16 Sonnenproben genügten.
+- **Eingrenzen, bevor man dreht:** dasselbe Bild bei 50 und 100 % Auflösung vergleichen. Wird das Korn nur kleiner, aber nicht schwächer, liegt es nicht an der Auflösung und nicht am Hochrechner.
+- Wolken außerhalb des Spiels nachrechnen und Korn in Zahlen messen (Streuung am Rand), dann erst einbauen.
+- Form, Farbe und Verteilung nach der Abnahme einfrieren. Danach nur noch am Rauschen arbeiten und die Fläche und Helligkeit gegen das alte Bild prüfen (hier meist höchstens 1 % Abweichung).
+
+**Gemessen:** Deckungskorn am Rand 0,126 auf 0,007, Lichtkorn 29,6 auf 1,7 %. Gleich ruhig bei DLSS 33 bis 100 %.
+
+**Gültige Werte (Unreal 5.9.0, RTX 5090, 4K, Spielprofil hoch bis extrem)**
+
+| Einstellung | Wert | Hinweis |
+|---|---|---|
+| `r.VolumetricRenderTarget.Mode` | 0 | rechnet ein Viertel der Bildpunkte von 1; nach der Heilung ohne sichtbaren Nachteil |
+| `r.VolumetricRenderTarget.PreferAsyncCompute` | 1 | gemessen 1,1 ms weniger in 4K, gleiches Bild |
+| `r.VolumetricCloud.DistanceToSampleMaxCount` | 6 (sparsam 8) | größer ist billiger |
+| `r.VolumetricCloud.ViewRaySampleMaxCount` | 768 (sparsam 256 bis 512) | |
+| `r.VolumetricCloud.SampleMinCount` | 16 (sparsam 8 bis 12) | |
+| `r.VolumetricCloud.StepSizeOnZeroConservativeDensity` | 3 | Saum der Hülle breiter machen als dieser Sprung (hier 120 m) |
+| Sichtproben-Faktor der Wolke | 4 (sparsam 2 bis 2,5) | 8 nur für Standbilder |
+| `sg.EffectsQuality` | nie 0 oder 1 | dort fehlen Wolken, oder alle Oberflächen werden neu übersetzt |
+
+**Noch offen:** Bei 6 km dicken Gewitterwolken bleibt an der Unterseite Restkorn, weil sich die Proben auf den langen Weg verteilen.
+
 # Teil A: Technik in Unreal
 
 ## Fotorealistische Volumenwolken in Unreal Engine 5.9
