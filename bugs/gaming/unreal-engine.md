@@ -359,6 +359,24 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **`bash` aus einem Python-Prozess startet unter Windows WSL statt Git Bash.** Immer den vollen Pfad `C:/Program Files/Git/bin/bash.exe` angeben.
 - **`os.replace` scheitert an der eigenen, noch offenen `np.load`-Datei** (Zugriff verweigert): vorher mit `with np.load(...)` schließen.
 
+## 19. Erster Spieltest mit Zuruf: DLSS, Wolken, Spiegelkästen, Wetter (selbst erlebt, 5.9.0, 26.12.2026, 18:54 bis 20:15)
+
+| Symptom | Ursache | Abhilfe |
+|---|---|---|
+| Nach einem Geländeeinbau liegen Seegrundsteine auf Straßen und Wiesen, Gras fehlt; im Editor sieht nach dem Neurechnen alles richtig aus, im Spiel bleibt es falsch | Das Spiel liest die GESPEICHERTEN Graskarten der Landschaft. `grass.GrassMap.EvictAll` und `grass.FlushCache` rechnen sie nur im Arbeitsspeicher des Editors neu und merken die Geländeteile nicht zum Speichern vor | `ULandscapeSubsystem::BuildGrassMaps(EBuildFlags::WriteFinalLog)` aufrufen (Kopfdateien `LandscapeSubsystem.h`, `LandscapeEditTypes.h`; per Python nicht erreichbar, also eigener Konsolenbefehl) und jeden `ALandscapeProxy` mit `MarkPackageDirty()` vormerken, dann sichern. Beleg ist die Zahl gespeicherter Geländeteile. Immer im echten Spiel gegenprüfen, nie nur im Editor |
+| Eigene Wasserwellen verschwimmen in halber Entfernung, vor allem mit DLSS oder TSR | Eigene HLSL-Knoten filtern mit `ddx/ddy` nach GERECHNETEN Bildpunkten; bei 50 % sind die doppelt so breit. Unreals eigener Ausgleich gilt nur für TextureSample-Knoten | Ableitungen mit `View.MaterialTextureDerivativeMultiply` malnehmen (bei 50 % rund 0,41). Betrifft jede eigene Filterung über `ddx`, `ddy` |
+| Wolken körnig am Rand und über die ganze Gewitterdecke, bei jeder Auflösung | Reihenfolge in `VolumetricCloudMaterialPixelCommon.ush` (`UpdateMaterialCloudParam`): Der Knoten Conservative Density wird ausgewertet, BEVOR `ShadowSampleDistance` für die neue Probe gesetzt ist. Er sieht den Sonnenabstand der vorigen Probe. Wer dort „Schattenprobe ja/nein“ abfragt und dann zufällig versetzt, verschiebt auch Sehproben | In Conservative Density nie `ShadowSampleDistance` auswerten. Körnung bei halber und voller Auflösung vergleichen: Ändert sich nur die Korngröße, nicht die Stärke, liegt es nicht an der Auflösung |
+| Ohne Raytracing spiegeln sich braune, kastige Klötze unter Schilfbüscheln im Wasser, mit Raytracing nicht | UNGEKLÄRT. `affect_distance_field_lighting` war an den Büscheln schon aus und hat nicht geholfen | Bis zur Klärung Raytracing anlassen |
+| Dünne Regentropfen sind mit DLSS unsichtbar | Durchscheinende Dünnlinien werden vor dem Hochrechnen gezeichnet und gehen verloren | Stoff auf „After Motion Blur“ stellen, dann entstehen sie in voller Auflösung |
+| F5 oder F1 im Spiel zeigt Falschfarben oder Drahtgitter | `DebugExecBindings` aus `BaseInput.ini` gelten auch mit `-game` | `[/Script/Engine.PlayerInput]` mit `!DebugExecBindings=ClearArray` in `DefaultInput.ini`; zurück mit F3 |
+| Cockpit richtig, Welt draußen überstrahlt | Die Belichtungsmessung trifft vor allem das dunkle Cockpit | Belichtung nur nach dem Scheibenanteil führen, Anzeigen passend aufhellen |
+| Haut leuchtet in der Sonne rot wie Wachs | Hautprofil (Subsurface Profile) mit Klassenvorgaben: Streuweite 3,3-fach zu groß, durchscheinendes Licht 100 % | Gemessene Werte setzen: freie Weglänge 3,7/1,4/0,7 mm, Durchlicht rund 6/2,5/1,5 % |
+| Geladene Spiel-DLL ist gesperrt, solange das Spiel läuft | Windows erlaubt trotzdem das Umbenennen | Alte DLL umbenennen, neu bauen; bei Fehlschlag zurückbenennen (Umbenennen und Zurückholen geprüft, der Bau wurde vor dem Binden abgebrochen). Nur, wenn gerade niemand spielt oder es ausdrücklich gewünscht ist: Der Bau nimmt Rechenzeit |
+
+**Wetter fürs Spielen:** Ein naturgetreues Gewitter ist zum Zusehen zu kurz und zu still. Drei von vier Blitzen bleiben in der Wolke, die übrigen fallen rundum; am Tag hellen sie das Bild um rund 1 % auf; die „Stille vor der Böenfront“ dauert im gerafften Tag die halbe Spielzeit des Gewitters. Gewählte Lagen brauchen eine Haltephase auf dem Höhepunkt, Blitze einen Anteil in Blickrichtung und ein Mindestmaß an Aufhellung.
+
+**Fehlersuche am laufenden Spiel ohne Eingriff:** Bilderserie vom Bildschirm aufnehmen und den Versatz je Bildbereich über Phasenkorrelation messen. Springt Nahes stärker als Fernes, wackelt die Kamera, nicht das Bild.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

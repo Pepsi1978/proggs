@@ -1,4 +1,4 @@
-# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 25.12.2026 20:40)
+# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 26.12.2026 20:10)
 - Nur Core Components installiert → Launcher zu alt (< 0.132.0), Komponenten nachwählen.
 - MCP ohne Werkzeuge → All Toolsets aktivieren, neu starten. HTTP 502 → Editor abgestürzt. Nach Editorneustart neu verbinden, Port kann kurz belegt sein.
 - `save_assets` meldet Erfolg, speichert aber nichts → PIE läuft oder Paket nicht dirty; stoppen, speichern, zurücklesen.
@@ -28,3 +28,4 @@ Volltext: `unreal-engine.md`
 - Netz grau trotz vorhandener Materialien → leere Steckplätze, nach jedem Import prüfen. Prüfung mit 0 Teilen ist kein Erfolg.
 - Spiegel flau → `SCS_FinalColorHDR` durch `SCS_SceneColorHDR` ersetzen. Ferne Streifen → Streaming aus.
 - „too many SRVs: 65 (only 64)“ → Karten in gemeinsame Bildkanäle legen; Assets nach Start nicht gefunden → `wait_for_completion()` + `scan_paths_synchronous`; `get_instance_count()` meldet bei Landschaftsgras immer 0 (Volltext Abschnitt 18).
+- Steine und Gras am falschen Ort nach Geländeänderung → Graskarten der Landschaft neu rechnen UND speichern (`BuildGrassMaps` + `MarkPackageDirty`), im echten Spiel prüfen, der Editor täuscht. Eigene HLSL-Filter mit `ddx/ddy` verschwimmen bei DLSS/TSR → mal `View.MaterialTextureDerivativeMultiply`. Wolken körnig bei jeder Auflösung → in Conservative Density nie `ShadowSampleDistance` abfragen. Regen mit DLSS unsichtbar → Stoff „After Motion Blur“. F1/F5 im Spiel → `!DebugExecBindings=ClearArray` (Volltext Abschnitt 19).
