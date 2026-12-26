@@ -400,6 +400,16 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **`InstancedSkinnedMeshComponent` hat andere Aufrufe als die statische Fassung:** `get_instance_transform` und `set_instance_transform` erwarten eine Kennung aus `get_instance_id(index)`, nicht den Index. Mit dem Index gibt es eine Ausnahme, die man in einem `try` leicht übersieht.
 - **Bildtafel mit vorgetäuschter Tiefe als Schaufenster:** verzerrt schon bei mäßig schrägem Blick zu Schlieren. Nur für Fenster nutzen, an die niemand herankommt; sonst echte Auslage hinter Glas.
 
+## 22. Kontrollfahrt im echten Spiel: Splitter, Randlinien, Abdrücke (selbst erlebt, 5.9.0, 26.12.2026, 23:44 bis 23:54)
+
+- **Tiere oder Menschen erscheinen als schwarze, zackige Splitter,** im Editor ist an der Stelle nichts. Im Protokoll steht `Transform skinning buffer reached max capacity`. Ursache: Unreal verwaltet höchstens 4.194.302 Knochenplätze (22 Bit, `SkinningDefinitions.h`). Jedes Baummodell mit Dynamic Wind belegt (8 geteilte + eigene Bewegungen) x Knochen x 2, und die Vorgabe `DynamicWind.MaxActiveInstances` erlaubt 256 eigene Bewegungen je Modell. Eine Birke mit 8.678 Knochen sprengt die Grenze allein; 131 Modelle bräuchten 42 Millionen. Wer danach geladen wird, bekommt keine Haltung.
+  - **Abhilfe:** je Modell einen Anteil festlegen, so dass die Summe rund 600.000 Plätze freilässt. Die Werte `bOverrideMaxActiveInstances` und `MaxActiveInstances` liegen in den `asset_user_data` des Skelettnetzes (`DynamicWindSkeletalData`). Die Klasse ist in Python nicht freigegeben, ihre Eigenschaften sind über `get_editor_property` und `set_editor_property` mit dem C++-Namen trotzdem erreichbar. [gerechnet; Bestätigung im Spiel steht aus]
+- **Dünne, schnurgerade Linie mit runden Ecken im Boden, genau auf dem Kartenraster:** Eine Karte speichert „kein Wert“ als Zahl am Ende des Bereichs (hier 250 für „kein Wasser“). Zwischen einem Feld mit 250 und einem mit 24 liefert die Filterung alle Zwischenwerte, und ein schmaler Streifen bekommt eine völlig falsche Höhe. **Abhilfe:** die vier Nachbarfelder mit `Gather` einzeln lesen, „kein Wert“ durch den echten Wert ersetzen, erst dann mischen. Nie einen Sonderwert und echte Werte im selben Kanal bilinear filtern.
+- **Finden statt raten:** Bildpunkt auf den Boden zurückrechnen, Koordinaten gegen die Raster aller Karten halten (hier 2,00 m gegen 2,24 und 4,48 m), dann jede Karte links und rechts der Linie auslesen. Nur eine springt.
+- **Eckige Rille neben einem runden Gegenstand:** Der Abdruck im Boden wurde aus dem umschließenden Kasten gerechnet. Weiche, runde Dinge liegen nur auf rund zwei Dritteln davon auf. Fiel erst auf, als der Boden darunter glatt war.
+- **Stoff trotz geänderter Rechnung unverändert, Schritt meldet nach einer Sekunde „fertig“:** Die Fassungskennung stand fest im Skript. Kennung aus der Prüfsumme der Rechenquellen bilden.
+- **Scan ohne Oberfläche:** Megascans liegen je nach Güte unter `High/<id>_tier_1` oder `Raw/<id>_tier_0`. Beide Orte prüfen und fehlende Bilder als Fehler melden, nicht als Hinweis.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

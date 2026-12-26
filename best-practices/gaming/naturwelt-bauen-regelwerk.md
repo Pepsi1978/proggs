@@ -125,6 +125,8 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Feine Ferne in voller Auflösung auswerten. Ein grobes Raster meldete „ruhig“, obwohl das ferne Ufer sprang. [E]
 - Vor und nach jeder Messung die Kamera auslesen. Bewegte Kamera macht jede Zahl wertlos. [E]
 - Eine 0 von einer Konsolenabfrage kann auch heißen, dass es die Einstellung nicht gibt. [E]
+- **Nach jedem großen Durchgang eine Kontrollfahrt im echten Spiel** mit rund 40 festen Blicken, darunter jede gemeldete Stelle aus genau dem gemeldeten Blickwinkel. Die Bilder in voller Auflösung ansehen, nicht nur als Übersicht. Fünf Fehler fanden sich nur so; im Editor war keiner davon zu sehen. [E]
+- **Haltende Fahrzeuge brauchen eine Platzprüfung.** Wer neben der Fahrbahn hält, steht sonst hinter der Leitplanke oder im Graben. Ab dem dritten Fahrzeug am Fahrbahnrand halten lassen. [E, Abnahme steht aus]
 - Checkliste vor „fertig“: selbst im Bild angesehen (Blickwinkel der Meldung, nah, fern, von oben), weltweit gezählt, gespeichert, nach Neustart noch da, Bildrate geprüft.
 
 - Reihenfolge der Planer festschreiben, weil sie voneinander lesen: Straßen und Kuppen → Garten → Hausplätze und Treppen → Hauswege → Garten (Wände, Treppen ausgespart) → Hof → Wegrand → Wald. Fertige Listen (Felsen, Uferpflanzen) neben geänderten Straßen in der Höhe nachziehen, nicht neu würfeln. [E]
