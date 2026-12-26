@@ -240,6 +240,14 @@ Anmeldungen; den erwarteten Namen liefert
 `python3 -c "import hashlib;print(hashlib.sha256(b'<configdir>').hexdigest()[:8])"`.
 **Quelle:** eigener Vorfall 2026-08-27 (OpenLauncher-Profile, macOS 2.1.247).
 
+**Nachtrag 26.12.2026 – `security -i` schneidet Zeilen bei 4096 Byte still ab (Rueckgabe 0):** Im selben
+Schluesselbund-Eintrag liegen neben `claudeAiOauth` auch alle MCP-Anmeldungen (`mcpOAuth`), hier 25 KB. Der
+Abgleich schrieb den ganzen Eintrag und hinterliess in allen anderen Profilen abgeschnittenes JSON (rund 4018
+Zeichen): keine Anmeldung, die Statuszeile fand kein Token und fiel auf alte Limits zurueck.
+**Erkennen:** `security find-generic-password -s "<dienst>" -w | jq keys` meldet "Unfinished JSON term".
+**FIX:** nur `claudeAiOauth` spiegeln, Laenge vor dem Schreiben pruefen, danach zuruecklesen und vergleichen.
+Ausserdem ist `<profil>.lock` der Sperrordner von Claude Code, kein Profil: nie hineinschreiben.
+
 ---
 
 ## 4. Skills (`SKILL.md`)

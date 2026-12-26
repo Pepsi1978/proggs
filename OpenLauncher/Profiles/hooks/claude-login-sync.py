@@ -55,6 +55,8 @@ IS_WINDOWS = os.name == "nt"
 HOME = Path.home()
 LOG_PATH = HOME / ".claude" / "logs" / "claude-login-sync.jsonl"
 KEYCHAIN_BASE_SERVICE = "Claude Code-credentials"
+# ``security -i`` liest höchstens 4096 Byte je Zeile und schneidet den Rest STILL ab (Rückgabe 0).
+SECURITY_ZEILE_MAX = 4000
 
 # Felder aus .claude.json, die die Kontoidentität tragen. Ohne sie zeigt Claude Code
 # den Onboarding-/Anmeldebildschirm, selbst wenn der Token im Schlüsselbund liegt.
@@ -113,7 +115,9 @@ def config_dirs() -> list[Path]:
             continue
         for eintrag in sorted(wurzel.iterdir()):
             # "sources" enthält Regeltexte, "hooks" die Skripte -- beides keine Konfiguration.
-            if eintrag.is_dir() and eintrag.name not in ("sources", "hooks"):
+            # "<profil>.lock" ist der Sperrordner von Claude Code, kein Profil: Eine Datei darin
+            # verhindert, dass er wieder freigegeben wird.
+            if eintrag.is_dir() and eintrag.name not in ("sources", "hooks") and eintrag.suffix != ".lock":
                 dazu(eintrag)
 
     for weiterer in entdeckte_config_dirs():
@@ -185,19 +189,29 @@ def token_lesen(config_dir: Path) -> dict | None:
 
 def token_schreiben(config_dir: Path, daten: dict) -> bool:
     """Login hinterlegen. Der Token geht NIE über argv (sichtbar in der Prozessliste)."""
-    roh = json.dumps(daten, separators=(",", ":"))
     try:
         if IS_WINDOWS:
+            roh = json.dumps(daten, separators=(",", ":"))
             config_dir.mkdir(parents=True, exist_ok=True)
             return atomar_schreiben(config_dir / ".credentials.json", roh)
 
+        # Nur den Login spiegeln, nicht die MCP-Anmeldungen (mcpOAuth) daneben: Die machten den
+        # Eintrag 25 KB groß, security -i schnitt ihn ab, und alle anderen Profile hatten danach
+        # kaputtes JSON statt eines Logins (26.12.2026).
+        if isinstance(daten.get("claudeAiOauth"), dict):
+            daten = {"claudeAiOauth": daten["claudeAiOauth"]}
+        roh = json.dumps(daten, separators=(",", ":"))
         if "'" in roh:  # security -i trennt Argumente shell-artig; einfache Anführungszeichen
             return False  # kämen aus dem Tritt. Token enthalten sie nicht -- Sicherheitsnetz.
         befehl = 'add-generic-password -U -s "{s}" -a "{a}" -w \'{w}\'\n'.format(
             s=keychain_service(config_dir), a=keychain_konto(), w=roh)
+        if len(befehl.encode("utf-8")) > SECURITY_ZEILE_MAX:
+            log("Login zu lang für security -i -- nicht geschrieben", ordner=str(config_dir))
+            return False
         ergebnis = subprocess.run(["security", "-i"], input=befehl,
                                   capture_output=True, text=True, timeout=20)
-        return ergebnis.returncode == 0
+        # Der Rückgabewert allein genügt nicht: Leseprobe, ob der Eintrag vollständig ankam.
+        return ergebnis.returncode == 0 and token_lesen(config_dir) == daten
     except Exception:
         return False
 
