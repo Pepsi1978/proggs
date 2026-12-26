@@ -1062,6 +1062,31 @@ def tenda_faden() -> None:
         time.sleep(max(30, 3600 - (time.time() - beginn)))
 
 
+def dialogwaechter_faden() -> None:
+    """Dialogwächter nach einem git pull selbst neu bauen (Windows startet seine .py ohnehin neu): Er ist kompiliert, eine neue Fassung
+    kam sonst erst beim nächsten Handbau an. Nur wenn er schon eingerichtet ist; je Quellstand ein Versuch, scheitert er, bleibt der alte."""
+    ordner = Path(__file__).resolve().parent.parent / "mac-fernsteuerung"
+    quelle, skript = ordner / "dialogwaechter.swift", ordner / "bauen-dialogwaechter.sh"
+    programm = HOME / "Library/Application Support/JarvisFernsteuerung/jarvis-dialogwaechter"
+    versucht = 0.0
+    while True:
+        try:
+            stand = quelle.stat().st_mtime
+            if programm.exists() and stand > programm.stat().st_mtime and stand != versucht:
+                versucht = stand
+                # Zweiter Versuch mit den Command Line Tools: Xcode verweigert swiftc nach einem Update bis zur Lizenzbestätigung.
+                for umgebung in ({}, {"DEVELOPER_DIR": "/Library/Developer/CommandLineTools"}):
+                    lauf = subprocess.run(["/bin/zsh", str(skript)], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                          timeout=300, env={**os.environ, **umgebung})
+                    if lauf.returncode == 0:
+                        schreib("Dialogwächter neu gebaut")
+                        break
+                    schreib(f"Dialogwächter nicht gebaut: {(lauf.stderr or lauf.stdout).strip()[-400:]}")
+        except Exception as fehler:
+            schreib(f"Dialogwächter: {type(fehler).__name__}: {fehler}")
+        time.sleep(120)
+
+
 class AnmeldungFehlt(Exception):
     pass
 
@@ -1082,6 +1107,7 @@ def main() -> int:
     threading.Thread(target=tenda_faden, daemon=True).start()
     threading.Thread(target=uz_faden, daemon=True).start()
     threading.Thread(target=cli_faden, daemon=True).start()
+    threading.Thread(target=dialogwaechter_faden, daemon=True).start()
     pause = 2
     # Am Mac direkt gestartete Claude-Code-Sitzungen ohne Hooks liest jarvis_lokal.py für Jarvis mit (eigener Prozess).
     scanner = Path(__file__).resolve().with_name("jarvis_lokal.py")

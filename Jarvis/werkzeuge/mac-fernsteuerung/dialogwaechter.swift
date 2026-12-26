@@ -13,6 +13,11 @@
 //  - jedes Programm mit Fenstern: Dialoge und Sheets mit mindestens einer echten Schaltfläche, ohne Datei-Browser (Sichern/Öffnen).
 //  Gemeldet wird ein Dialog erst, wenn er seit VERWEIL_S ununterbrochen offen ist (keine Fehlalarme bei kurzen Rückfragen).
 //  Text: Titel und höchstens 160 Zeichen Hinweistext, nie bei Passwortfeld oder vertraulich klingendem Inhalt.
+// Gemeldet wird nur, was einen Programmierauftrag aufhält (Franks Vorgabe vom 26.12.2026, Gegenstück: windows-fernsteuerung/dialogwaechter.py):
+//  - Herkunft: Das Programm wurde von einer Programmier-CLI oder der Update-Zentrale gestartet (Prozesskette, herkunftNachfuehren) oder ist
+//    ein Skript-Dialog über System Events; geschützte Systemabfragen haben keine erkennbare Herkunft und zählen immer;
+//  - es gibt etwas zu entscheiden: nicht nur Abbrechen/Schließen;
+//  - niemand sitzt am Mac: seit RUHE_S keine Eingabe. Einmal gemeldet, bleibt ein Dialog gemeldet, bis er schließt.
 // Gesendet wird bei jeder Änderung und als Lebenszeichen alle PULS_S; bleibt es aus, gilt der Stand beim Relay als unbekannt.
 // Protokoll: ~/Library/Logs/JarvisFernsteuerung/dialogwaechter.log (über starten.command).
 
@@ -23,6 +28,7 @@ import Foundation
 
 let ABSTAND_S: Double = 2
 let VERWEIL_S: Double = 10  // Terminal- und Programmrückfragen, die sich selbst erledigen, stehen 4–8 s (gemessen 09.12.2026)
+let RUHE_S: Double = 60  // so lange ohne Maus und Tastatur, dann gilt der Mac als unbesetzt
 let PULS_S: Double = 30
 let HINWEIS_MAX = 160
 /// So viele Durchgänge darf ein gemeldeter Dialog fehlen, bevor er als geschlossen gilt: Ein Programm, das einmal nicht binnen 0,4 s
@@ -85,6 +91,53 @@ func gesperrt() -> Bool {
     return (d["CGSSessionScreenIsLocked"] as? Int ?? 0) == 1
 }
 
+/// Sekunden seit der letzten Eingabe an Maus oder Tastatur.
+func ohneEingabeS() -> Double {
+    guard let alle = CGEventType(rawValue: ~0) else { return RUHE_S }
+    return CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: alle)
+}
+
+// MARK: - Herkunft
+
+/// Was eines dieser Programme startet, gehört zu einem Programmierauftrag (Claude liegt als …/claude/versions/<Nummer>).
+let CLIS: Set<String> = ["claude", "codex", "opencode", "kimi", "UpdaterZentrale", "Updater-Zentrale"]
+/// Franks Dauerprogramme nie, auch wenn ein Updateskript aus einer Sitzung sie neu gestartet hat.
+let EIGENSTAENDIG: Set<String> = ["Finder", "OpenLauncher", "OpenLauncherMac", "Terminal", "TerminalVoiceOverlay", "ClaudeVoiceOverlay",
+    "JarvisMac", "Jarvis", "UpdaterZentrale", "Updater-Zentrale", "Google Chrome", "Safari"]
+
+struct Herkunft { var eltern: pid_t; var start: UInt64; var name: String; var cli: Bool; var auftrag: Bool }
+var herkunft: [pid_t: Herkunft] = [:]
+
+/// Jeden Prozess einmal beim ersten Sehen einordnen und das behalten: Die startende Shell ist oft schon fort, wenn der Dialog aufgeht.
+func herkunftNachfuehren() {
+    var pids = [pid_t](repeating: 0, count: 8192)
+    let anzahl = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
+    guard anzahl > 0 else { return }
+    var neu: [pid_t: Herkunft] = [:]
+    var offen: [pid_t] = []
+    for pid in pids.prefix(anzahl) where pid > 1 {
+        var info = proc_bsdinfo()
+        let groesse = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, groesse) == groesse else { continue }
+        let start = info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+        // Gleiche Startzeit = derselbe Prozess; ein frisch gestarteter kann sein Programm noch wechseln (fork, dann exec).
+        if let alt = herkunft[pid], alt.start == start, Date().timeIntervalSince1970 - Double(info.pbi_start_tvsec) > 10 { neu[pid] = alt; continue }
+        var puffer = [CChar](repeating: 0, count: 4096)
+        let pfad = proc_pidpath(pid, &puffer, UInt32(puffer.count)) > 0 ? String(cString: puffer) : ""
+        let name = (pfad as NSString).lastPathComponent
+        let warAuftrag = herkunft[pid].map { $0.start == start && $0.auftrag } ?? false
+        neu[pid] = Herkunft(eltern: pid_t(info.pbi_ppid), start: start, name: name, cli: CLIS.contains(name) || pfad.contains("/claude/versions/"),
+                            auftrag: warAuftrag && !EIGENSTAENDIG.contains(name))
+        offen.append(pid)
+    }
+    // Eltern starten vor ihren Kindern: in dieser Reihenfolge genügt ein Blick auf die direkten Eltern.
+    for pid in offen.sorted(by: { neu[$0]!.start < neu[$1]!.start }) {
+        guard let h = neu[pid], !h.auftrag, !EIGENSTAENDIG.contains(h.name), let e = neu[h.eltern], e.start <= h.start else { continue }
+        neu[pid]!.auftrag = e.cli || e.auftrag
+    }
+    herkunft = neu
+}
+
 // MARK: - Erkennung
 
 struct Dialog: Equatable {
@@ -118,6 +171,9 @@ let UEBERGEHEN: Set<String> = ["Window Server", "Dock", "Control Center", "Kontr
 
 let SKRIPT_PROGRAMME: Set<String> = ["System Events", "System-Events", "osascript", "Script Editor", "Skripteditor", "Skript-Editor", "Script Menu", "AppleScript Utility"]
 let SKRIPT_KENNUNGEN: Set<String> = ["com.apple.systemevents", "com.apple.ScriptEditor2", "com.apple.osascript"]
+
+/// Schaltflächen, die nichts entscheiden: Ein Fenster, das nur solche hat (Fortschritt, Auskunft), wartet auf niemanden.
+let KEINE_WAHL: Set<String> = ["abbrechen", "cancel", "schließen", "close", "hilfe", "help", "übernehmen", "apply", "details", "weitere informationen"]
 
 let VERTRAULICH = try! NSRegularExpression(pattern: "(?i)passw|kennwort|\\bpin\\b|token|geheim|secret|api[- ]?key|zugangsdaten|anmeldedaten|code\\s*:|tan\\b|iban")
 
@@ -181,7 +237,7 @@ func pruefen(_ k: AXUIElement, pid: pid_t, programm: String, skript: Bool, fenst
     var inhalt = Inhalt(); var zaehler = 0
     for kind in axKinder(k) { durchsuchen(kind, 1, &inhalt, &zaehler) }
     // Sichern/Öffnen-Fenster, Dialoge ohne echte Schaltfläche (Info-Fenster, Werkzeugpaletten) zählen nicht.
-    guard !inhalt.browser, !inhalt.knoepfe.isEmpty else { return nil }
+    guard !inhalt.browser, inhalt.knoepfe.contains(where: { !KEINE_WAHL.contains($0.lowercased()) }) else { return nil }
     let titel = axText(k, kAXTitleAttribute).isEmpty ? fensterTitel : axText(k, kAXTitleAttribute)
     // NSAlert: der Fenstertitel ist leer, die Frage steht im ersten Text.
     let ersterText = inhalt.texte.first ?? ""
@@ -222,10 +278,15 @@ func erkennen() -> [Dialog] {
     var gesehen = Set<String>()
     ergebnis = ergebnis.filter { gesehen.insert(String($0.id.split(separator: "-").first ?? "")).inserted }
     guard AXIsProcessTrusted() else { return ergebnis }
+    herkunftNachfuehren()
     for (pid, besitzer) in pids {
         let laufend = NSRunningApplication(processIdentifier: pid)
         let programm = laufend?.localizedName ?? besitzer
         let skript = SKRIPT_PROGRAMME.contains(programm) || SKRIPT_PROGRAMME.contains(besitzer) || SKRIPT_KENNUNGEN.contains(laufend?.bundleIdentifier ?? "")
+        // Nur was zu einem Programmierauftrag gehört (siehe Kopf); was Frank selbst öffnet, geht das Handy nichts an.
+        let systemEvents = besitzer == "System Events" || besitzer == "System-Events" || laufend?.bundleIdentifier == "com.apple.systemevents"
+        let ausAuftrag = systemEvents || herkunft[pid]?.auftrag == true
+        guard ausAuftrag || skript else { continue }
         let app = AXUIElementCreateApplication(pid)
         // Ein hängendes Programm darf den Durchgang nicht aufhalten.
         AXUIElementSetMessagingTimeout(app, 0.4)
@@ -234,6 +295,7 @@ func erkennen() -> [Dialog] {
             let unter = axText(fenster, kAXSubroleAttribute)
             let modal = (ax(fenster, kAXModalAttribute) as? Bool) == true
             let fensterTitel = axText(fenster, kAXTitleAttribute)
+            guard ausAuftrag || fensterTitel.hasSuffix(" aktualisieren") || fensterTitel.hasSuffix(" installieren") else { continue }
             if unter == "AXDialog" || unter == "AXSystemDialog" || modal {
                 if let d = pruefen(fenster, pid: pid, programm: programm, skript: skript, fensterTitel: fensterTitel, art: unter) { ergebnis.append(d) }
             }
@@ -270,7 +332,8 @@ func senden(_ zugang: (host: String, token: String), _ rumpf: [String: Any]) -> 
 // Prüfmodus: einmal erkennen und ausgeben, nichts senden (`jarvis-dialogwaechter --einmal`).
 if CommandLine.arguments.contains("--einmal") {
     let d = erkennen()
-    print("Bedienungshilfen: \(AXIsProcessTrusted()), gesperrt: \(gesperrt()), Tunnel: \(tunnelAdresse())")
+    print("Bedienungshilfen: \(AXIsProcessTrusted()), gesperrt: \(gesperrt()), Tunnel: \(tunnelAdresse()), ohne Eingabe seit \(Int(ohneEingabeS())) s")
+    print("aus Programmieraufträgen: " + Set(herkunft.values.filter { $0.auftrag }.map { $0.name }).sorted().joined(separator: ", "))
     for x in d { print(String(data: try! JSONSerialization.data(withJSONObject: x.json), encoding: .utf8)!) }
     exit(0)
 }
@@ -281,6 +344,8 @@ let eigenerStand = (try? FileManager.default.attributesOfItem(atPath: eigeneDate
 log("Gestartet, Bedienungshilfen: \(AXIsProcessTrusted() ? "ja" : "nein"), Tunnel: \(tunnelAdresse())")
 
 var ersteSicht: [String: Date] = [:]
+/// Kennungen, die gemeldet werden: lange genug offen, während niemand am Mac saß.
+var freigegeben = Set<String>()
 /// Zuletzt gesehener Dialog und wie viele Durchgänge er seither fehlt (Karenz).
 var bekannt: [String: (dialog: Dialog, fehlt: Int)] = [:]
 var zuletztZeit = Date.distantPast
@@ -308,7 +373,11 @@ while true {
         ersteSicht = ersteSicht.filter { bekannt[$0.key] != nil }
         for id in bekannt.keys where ersteSicht[id] == nil { ersteSicht[id] = jetzt }
         // Verweildauer: erst melden, wenn ein Dialog seit VERWEIL_S offen ist.
-        let gemeldet = bekannt.values.map { $0.dialog }.filter { jetzt.timeIntervalSince(ersteSicht[$0.id]!) >= VERWEIL_S }.sorted { $0.id < $1.id }
+        freigegeben = freigegeben.filter { bekannt[$0] != nil }
+        if ohneEingabeS() >= RUHE_S {
+            freigegeben.formUnion(bekannt.keys.filter { jetzt.timeIntervalSince(ersteSicht[$0]!) >= VERWEIL_S })
+        }
+        let gemeldet = freigegeben.compactMap { bekannt[$0]?.dialog }.sorted { $0.id < $1.id }
         let istGesperrt = gesperrt()
         let stand = gemeldet.map { "\($0.id)|\($0.titel)|\($0.hinweis)" }.joined(separator: "\n") + "|\(istGesperrt)"
         let adresse = tunnelAdresse()

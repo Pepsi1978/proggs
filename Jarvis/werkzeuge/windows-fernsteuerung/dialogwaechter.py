@@ -11,6 +11,12 @@
 #    und modale Fenster (Besitzerfenster gesperrt, z. B. WPF-Dialoge der Update-Zentrale), ohne Sichern/Öffnen-Fenster;
 #  - Benutzerkontensteuerung (consent.exe auf dem sicheren Desktop): nur direkt am Rechner bestätigbar, ohne Text;
 #  - Windows-Anmeldedialog (CredentialUIBroker.exe): Kennwortabfrage, ohne Text.
+# Gemeldet wird nur, was einen Programmierauftrag aufhält (Franks Vorgabe vom 26.12.2026: Die Ordner-Eigenschaften im Explorer lösten am
+# Handy eine Rückfrage aus, weil nebenher ein Handy-Auftrag lief; der Relay prüft nur, OB einer läuft, nicht was zu ihm gehört):
+#  - Herkunft: Das Programm wurde von einer Programmier-CLI gestartet (Prozesskette, HERKUNFT) oder ist ein Update-Skript („… aktualisieren“);
+#    Benutzerkontensteuerung, Anmeldung und Windows Installer haben keine erkennbare Herkunft und zählen immer;
+#  - es gibt etwas zu entscheiden: keine Eigenschaftenfenster (Registerkarten), nicht nur Abbrechen/Schließen;
+#  - niemand sitzt am Rechner: seit RUHE_S keine Eingabe. Einmal gemeldet, bleibt ein Dialog gemeldet, bis er schließt.
 # Text: Titel und höchstens 160 Zeichen Hinweis, nie bei Kennwortfeld oder vertraulich klingendem Inhalt.
 
 import ctypes
@@ -26,6 +32,7 @@ import urllib.request
 
 ABSTAND_S = 2
 VERWEIL_S = 10  # Rückfragen, die sich selbst erledigen, stehen 4–8 s (gemessen am Mac, 09.12.2026)
+RUHE_S = 60  # so lange ohne Maus und Tastatur, dann gilt der Rechner als unbesetzt
 PULS_S = 30
 KARENZ_DURCHGAENGE = 3  # so oft darf ein gemeldeter Dialog fehlen, bevor er als geschlossen gilt
 HINWEIS_MAX = 160
@@ -124,14 +131,30 @@ class PROCESSENTRY32W(ctypes.Structure):
                 ("dwFlags", wt.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
 
 
+class LASTINPUTINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
+
+
+user32.GetLastInputInfo.argtypes = [ctypes.POINTER(LASTINPUTINFO)]
+kernel32.GetTickCount.restype = wt.DWORD
+kernel32.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(wt.FILETIME)] * 4
 kernel32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
 kernel32.CreateToolhelp32Snapshot.restype = wt.HANDLE
 kernel32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
 kernel32.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
 
 
-def prozesse() -> set:
-    namen = set()
+def ohne_eingabe_s() -> float:
+    """Sekunden seit der letzten Eingabe an Maus oder Tastatur (auch über die Fernwartung: Dann sieht Frank den Dialog selbst)."""
+    e = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
+    if not user32.GetLastInputInfo(ctypes.byref(e)):
+        return RUHE_S  # unbekannt: lieber melden
+    return ((kernel32.GetTickCount() - e.dwTime) & 0xFFFFFFFF) / 1000
+
+
+def prozesse() -> dict:
+    """pid -> (Dateiname klein, Eltern-pid)."""
+    namen = {}
     snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
     if not snap or snap == wt.HANDLE(-1).value:
         return namen
@@ -140,7 +163,7 @@ def prozesse() -> set:
         e.dwSize = ctypes.sizeof(PROCESSENTRY32W)
         ok = kernel32.Process32FirstW(snap, ctypes.byref(e))
         while ok:
-            namen.add(e.szExeFile.lower())
+            namen[e.th32ProcessID] = (e.szExeFile.lower(), e.th32ParentProcessID)
             ok = kernel32.Process32NextW(snap, ctypes.byref(e))
     finally:
         kernel32.CloseHandle(snap)
@@ -184,11 +207,61 @@ def programm_von(hwnd) -> tuple:
     return pid.value, name
 
 
+def startzeit(pid: int) -> int:
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return 0
+    try:
+        beginn, *rest = (wt.FILETIME() for _ in range(4))
+        if not kernel32.GetProcessTimes(h, ctypes.byref(beginn), *(ctypes.byref(r) for r in rest)):
+            return 0
+        return beginn.dwHighDateTime << 32 | beginn.dwLowDateTime
+    finally:
+        kernel32.CloseHandle(h)
+
+
+# Was eine dieser CLIs startet, gehört zu einem Programmierauftrag. Franks Dauerprogramme zählen nie dazu, auch wenn ein Updateskript
+# aus einer Sitzung sie neu gestartet hat: Was er darin öffnet, öffnet er selbst.
+CLIS = {"claude.exe", "codex.exe", "opencode.exe", "kimi.exe"}
+EIGENSTAENDIG = {"explorer.exe", "openlauncher.exe", "windowsterminal.exe", "terminalvoiceoverlay.exe", "claudevoiceoverlay.exe",
+                 "jarviswindows.exe", "jarvis.exe", "updaterzentrale.exe", "chrome.exe", "msedge.exe"}
+HERKUNFT = {}  # pid -> (Dateiname, Eltern-pid, gehört zu einem Programmierauftrag)
+
+
+def herkunft_nachfuehren(laufend: dict) -> None:
+    """Jeden Prozess einmal beim ersten Sehen einordnen und das behalten: Die startende Shell ist oft schon fort, wenn der Dialog aufgeht."""
+    global HERKUNFT
+    neu = {}
+
+    def auftrag(pid: int) -> bool:
+        if pid in neu:
+            return neu[pid][2]
+        name, eltern = laufend[pid]
+        alt = HERKUNFT.get(pid)
+        if alt and alt[:2] == (name, eltern):
+            neu[pid] = alt
+            return alt[2]
+        neu[pid] = (name, eltern, False)  # auch Schutz vor Ringen in der Kette
+        ja = False
+        if name not in EIGENSTAENDIG and eltern in laufend and (laufend[eltern][0] in CLIS or auftrag(eltern)):
+            # Windows vergibt Nummern neu: Eltern nur, wenn sie früher gestartet sind als das Kind.
+            ja = 0 < startzeit(eltern) <= startzeit(pid)
+        neu[pid] = (name, eltern, ja)
+        return ja
+
+    for pid in laufend:
+        auftrag(pid)
+    HERKUNFT = neu
+
+
 # ---------------------------------------------------------------- Erkennung
 
 SKRIPTE = {"powershell", "pwsh", "wscript", "cscript", "cmd", "conhost", "mshta", "python", "pythonw"}
 PROGRAMMNAMEN = {"msiexec": "Windows Installer", "explorer": "Explorer", "UpdaterZentrale": "Update-Zentrale", "OpenLauncher": "OpenLauncher"}
 UEBERGEHEN = {"ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "TextInputHost", "LockApp"}
+OHNE_HERKUNFT = {"msiexec"}  # der Installationsdienst startet das Fenster, nicht der Auftrag
+# Schaltflächen, die nichts entscheiden: Ein Fenster, das nur solche hat (Fortschritt, Auskunft), wartet auf niemanden.
+KEINE_WAHL = re.compile(r"(?i)^(abbrechen|cancel|schließen|close|hilfe|help|übernehmen|apply|details?.*|(mehr|weitere) (details|informationen).*)$")
 DATEIDIALOG = {"DirectUIHWND", "SHELLDLL_DefView", "ComboBoxEx32", "SysTreeView32", "ToolbarWindow32"}
 VERTRAULICH = re.compile(r"(?i)passw|kennwort|\bpin\b|token|geheim|secret|api[- ]?key|zugangsdaten|anmeldedaten|code\s*:|\btan\b|iban")
 
@@ -217,7 +290,7 @@ def beschreibung(programm: str, skript: bool, titel: str, hinweis: str) -> tuple
 
 def inhalt(hwnd) -> dict:
     """Schaltflächen, Texte, Kennwortfeld und Dateiansicht eines klassischen Dialogs (#32770)."""
-    werte = {"knoepfe": [], "texte": [], "geheim": False, "datei": False}
+    werte = {"knoepfe": [], "texte": [], "geheim": False, "datei": False, "register": False}
 
     def kind(h, _):
         k = klasse(h)
@@ -233,6 +306,8 @@ def inhalt(hwnd) -> dict:
                 werte["texte"].append(t)
         elif k == "Edit" and user32.GetWindowLongW(h, GWL_STYLE) & ES_PASSWORD:
             werte["geheim"] = True
+        elif k == "SysTabControl32":
+            werte["register"] = True
         elif k in DATEIDIALOG:
             werte["datei"] = True
         return True
@@ -243,8 +318,10 @@ def inhalt(hwnd) -> dict:
 
 def erkennen() -> tuple:
     laufend = prozesse()
+    herkunft_nachfuehren(laufend)
+    namen = {name for name, _ in laufend.values()}
     ergebnis = []
-    if "consent.exe" in laufend:
+    if "consent.exe" in namen:
         ergebnis.append({"id": "uac", "programm": "Windows", "titel": "", "hinweis": "", "schutz": "uac",
                          "beschreibung": "eine Sicherheitsabfrage der Benutzerkontensteuerung"})
     fenster = []
@@ -277,9 +354,14 @@ def erkennen() -> tuple:
             if k != "#32770" and not modal:
                 continue
             titel = text(h)
-            w = inhalt(h) if k == "#32770" else {"knoepfe": [], "texte": [], "geheim": False, "datei": False}
-            # Sichern/Öffnen-Fenster und klassische Dialoge ohne Schaltfläche zählen nicht.
-            if w["datei"] or (k == "#32770" and not w["knoepfe"]):
+            skript = exe.lower() in SKRIPTE
+            # Nur was zu einem Programmierauftrag gehört (siehe Kopf); was Frank selbst öffnet, geht das Handy nichts an.
+            if not (HERKUNFT.get(pid, ("", 0, False))[2] or exe.lower() in OHNE_HERKUNFT
+                    or (skript and titel.endswith((" aktualisieren", " installieren")))):
+                continue
+            w = inhalt(h) if k == "#32770" else {"knoepfe": [], "texte": [], "geheim": False, "datei": False, "register": False}
+            # Sichern/Öffnen-Fenster, Eigenschaftenfenster und klassische Dialoge ohne etwas zu entscheiden zählen nicht.
+            if w["datei"] or w["register"] or (k == "#32770" and all(KEINE_WAHL.match(t) for t in w["knoepfe"])):
                 continue
             ueberschrift = titel or (w["texte"][0] if w["texte"] else "")
             if not ueberschrift and not modal:
@@ -288,14 +370,13 @@ def erkennen() -> tuple:
             vertraulich = w["geheim"] or bool(VERTRAULICH.search(f"{ueberschrift} {rest}"))
             hinweis = "" if vertraulich else (rest if len(rest) <= HINWEIS_MAX else rest[: HINWEIS_MAX - 1] + "…")
             zeig_titel = "" if (w["geheim"] or VERTRAULICH.search(ueberschrift)) else ueberschrift[:120]
-            skript = exe.lower() in SKRIPTE
             programm = PROGRAMMNAMEN.get(exe, exe or "ein Programm")
             programm, satz = beschreibung(programm, skript, zeig_titel, hinweis)
             ergebnis.append({"id": f"w{h:x}-" + fnv(f"{pid}|{ueberschrift}"), "programm": programm, "titel": zeig_titel, "hinweis": hinweis,
                              "beschreibung": satz, "schutz": "kennwort_app" if w["geheim"] else ""})
         except Exception as fehler:
             log(f"Fenster übersprungen: {type(fehler).__name__}: {fehler}")
-    return ergebnis, "logonui.exe" in laufend
+    return ergebnis, "logonui.exe" in namen
 
 
 # ---------------------------------------------------------------- Senden und Schleife
@@ -315,7 +396,8 @@ def senden(host: str, token: str, rumpf: dict, still: bool = False) -> bool:
 def main() -> None:
     if "--einmal" in sys.argv:
         dialoge, gesperrt = erkennen()
-        print(f"gesperrt: {gesperrt}, Tunnel: {tunnel_adresse()}")
+        print(f"gesperrt: {gesperrt}, Tunnel: {tunnel_adresse()}, ohne Eingabe seit {ohne_eingabe_s():.0f} s")
+        print("aus Programmieraufträgen: " + ", ".join(sorted({n for n, _, ja in HERKUNFT.values() if ja})))
         for d in dialoge:
             print(json.dumps(d, ensure_ascii=False))
         return
@@ -328,6 +410,7 @@ def main() -> None:
     log(f"Gestartet, Tunnel: {tunnel_adresse()}")
     erste_sicht, zuletzt_stand, zuletzt_zeit = {}, None, 0.0
     bekannt = {}  # id -> [Dialog, Durchgänge ohne Sicht] (Karenz gegen kurze Lücken)
+    freigegeben = set()  # ids, die gemeldet werden: lange genug offen, während niemand am Rechner saß
     gesperrt = False
     gestartet, naechster_versuch, pause, fehler_gemeldet = time.time(), 0.0, 5, False
     while True:
@@ -348,7 +431,10 @@ def main() -> None:
         erste_sicht = {i: t for i, t in erste_sicht.items() if i in bekannt}
         for i in bekannt:
             erste_sicht.setdefault(i, jetzt)
-        gemeldet = sorted((e[0] for e in bekannt.values() if jetzt - erste_sicht[e[0]["id"]] >= VERWEIL_S), key=lambda d: d["id"])
+        freigegeben &= set(bekannt)
+        if ohne_eingabe_s() >= RUHE_S:
+            freigegeben |= {i for i in bekannt if jetzt - erste_sicht[i] >= VERWEIL_S}
+        gemeldet = sorted((bekannt[i][0] for i in freigegeben), key=lambda d: d["id"])
         stand = json.dumps([gemeldet, gesperrt], sort_keys=True, ensure_ascii=False)
         adresse = tunnel_adresse()
         # Nach dem Start erst senden, wenn offene Dialoge ihre Verweildauer erreicht haben (kein leerer Erststand).
