@@ -28,6 +28,7 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Außerhalb des Editors planen und als Probebild rechnen (Python, Blender), dann in einem Rutsch einbauen. [E: Inseln, Ufer, Felswand, Wegränder]
 - Neue Materialien, Importe und Instanzen in einer **leeren** Karte anlegen: 8 s statt über 400 s in der großen Welt. [M]
 - Gelöschte Akteure zählen erst nach dem Speichern. Einmal kamen entfernte Platzhalter und doppelte Akteure nach dem Laden zurück. Nach dem nächsten Start nachzählen. [E]
+- **World Partition lagert frisch gesetzte Akteure beim Speichern aus**, wenn keine Region geladen ist: Sie sind dann unsichtbar, fehlen in jeder Zählung, und der nächste Lauf setzt sie doppelt. Nach jedem Speichern fehlende Akteure per `get_actor_descs` und `load_actors` nachladen und auf Doppelte prüfen (gleiche Bezeichnung, gleiche Grenzen). [M: 24 Waldabschnitte dreifach]
 - Werte, die im laufenden Editor per Konsole gesetzt wurden, notieren und entweder in die ini übernehmen oder zurücknehmen. Vergessene Laufzeitwerte waren zweimal selbst die Fehlerursache. [E]
 
 ## 2. Abwechslung
@@ -60,6 +61,7 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 
 - An nordischen Seen beginnt die Kante meist mit Fels, Blöcken oder Kies, das Grün erst dahinter; Breite 0 bis 4 m wechselnd. [V]
 - Wellenhöhe mit der Wassertiefe abnehmen lassen, sonst fällt der Grund in Wellentälern trocken und blitzt dunkel. [E]
+- **Wellenrichtung nie laufend nachdrehen.** Die Phase ist Richtung mal Ort: 0,0006 rad versetzen eine 2-m-Welle in 500 m Entfernung um fast ein Sechstel ihrer Länge. Zweimal je Sekunde nachgedreht flackert die ganze Ferne, während es vor der Kamera ruhig bleibt. Richtung nur wechseln, wenn die jeweilige Teilwelle gerade Höhe 0 hat. [Rechnung, Ursache im eigenen Code gefunden]
 - Gleich lange Wellen aus einer Richtung ergeben ein sichtbares Tapetenmuster, besonders aus der Höhe. Böenfelder über hunderte Quadratmeter und glatte Streifen dazwischen vorsehen. [V]
 - Alles Schwimmende (Boje, Boot, Treibholz) bewegt sich mit denselben Wellen, auch in der Editoransicht. [V]
 - Boote im Wasser brauchen eine Aussparung der Wasserfläche: Der Innenboden liegt unter der Wasserlinie. [V]

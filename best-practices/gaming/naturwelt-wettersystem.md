@@ -384,3 +384,14 @@ Tage (Projektlauf): 24 % sonnig, 48 % wechselnd, 28 % trüb, 8 % wolkenlos; 7,6 
 ## Quellen
 
 Links stehen an den Werten. Aus dem Gedächtnis und nicht nachgeprüft: Stull (Grenzschicht), Rakov und Uman (Teilentladungen). Für die Klimanormalwerte in Abschnitt 1 wurde der Name der Station und der Landschaft bewusst weggelassen; für den eigenen Ort die nächste Station des Wetterdienstes nehmen.
+
+## Nachtrag 26.12.2026: Ortswind, Umweltreaktion, Sonnenlauf (Unreal 5.9)
+
+Kennzeichen: [B] belegt, [Q] Engine-Quelltext, [S] Suchauszug, [A] abgeleitet.
+
+- **Ortswind = langsamer Wind × Windschatten × Böenfeld**, eine Funktion für Wasser, Pflanzen, Boot, Rauch, Fahne und Klang, im Spielcode und im Material gleich. Große Spiele: grobe Strömungssimulation (God of War, AC Shadows) oder globaler Wind plus Rauschen (Ghost of Tsushima, [Game Developer](https://gamedeveloper.com/design/using-vorticles-to-simulate-wind-in-i-ghost-of-tsushima-i-) [B]). Für ein vorhersagbares Lagenmodell reicht der zweite Weg.
+- **DynamicWind (5.9) kennt nur einen globalen Wind.** Örtlich wirken höchstens 15 Kräfte je Baum und vier 3D-Texturen (ab 3 m/s), beides nur auf 256 hochgestufte Instanzen je Netz. [Q]
+- **Wandernde Sonne mit virtuellen Schattenkarten:** Eine Stufe kostet zwei volle Neuzeichnungen und ist sichtbar (0,25° = 17 cm bei 40 m Abstand). Dreht das Licht in jedem Bild, nimmt die Engine von selbst den Weg ohne Speicher. [Q] Winkel je Sekunde = 5,5 / Tageslänge in Minuten.
+- **Nässe als getrennte Wassermengen** führen: Film 0,5 mm, Boden 4 mm, Pfütze 8 mm, Kronen; gemeinsame Verdunstung `0,06 + 0,40·Sonne + 0,03·Wind` mm/h. Pfützen müssen länger halten als der nasse Film. [A]
+- **Nebel nach Regen:** Regen am Tag, abends klar, schwacher Wind ergibt sehr wahrscheinlich Nebel; Wind löst ihn auf [S]. Mit Ortswind bleibt er von selbst in windstillen Buchten liegen. [A]
+- **Zufälliger Spielbeginn:** Startwert, Tag und Stunde in den Spielstand, nicht in die Einstellungen; nie mit Blitz oder Gefahr beginnen. [A]

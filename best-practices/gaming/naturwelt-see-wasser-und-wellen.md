@@ -473,3 +473,16 @@ Prüfung: dieselben 4000 Zufallspunkte in Material- und C++-Fassung rechnen, Abw
 - Epic, Single Layer Water: https://dev.epicgames.com/documentation/unreal-engine/single-layer-water-shading-model-in-unreal-engine [S]
 - Forum, weiche Uferlinie: https://forums.unrealengine.com/t/how-do-i-soften-single-layer-water-shoreline/2507619 (Hinweis: Nebel unter der Wasserfläche kann sich doppelt auftragen)
 - Engine-Quelltext 5.9.0: `SingleLayerWaterShading.ush`, `SingleLayerWaterComposite.usf`, `SingleLayerWaterRendering.cpp`, `BasePassPixelShader.usf`, `StaticMeshSceneProxy.cpp:449`, `RayTracingInstanceMask.cpp:199-211`.
+
+## Nachtrag 26.12.2026: Flackern, Wiederholung, Windschatten (Unreal 5.9)
+
+Kennzeichen: [B] belegt, [Q] Engine-Quelltext, [S] Suchauszug, [A] abgeleitet.
+
+- **Große Wellen je Wellenrichtung filtern**, nicht nur nach Entfernung: `f = saturate(L / (2·(|ddx(p)·d| + |ddy(p)·d|)) − 1)`. Die Neigungsvarianz der weggefilterten Wellen (`0,5·a²·k²·(1 − f²)`) gehört in die Rauheit: `Rauheit = (α0⁴ + Varianz)^0,25`. Sonst flimmert die Ferne. [A, LEADR-Prinzip]
+- **`Has Pixel Animation` am Wasser schaltet den Flimmerschutz von TSR ab.** `Normal Curvature to Roughness` hilft nicht gegen Normalen aus dem Material. [Q]
+- **Wellenrichtung nie laufend drehen.** Phase = Richtung mal Ort. Lösung: Richtung je Teilwelle in Stufen (0,22 rad), jede Teilwelle versetzt, mit Hüllkurve, die beim Stufenwechsel 0 ist. Kommt ohne Zeit und ohne zusätzliche Parameter aus, Material und Spielcode rechnen gleich. [erprobt gegen Nachrechnung: 0,01 cm im Mittel]
+- **Windschatten auf Waldseen ist riesig:** hinter Wald rund 3 Baumhöhen fast glatt, volle Kräuselung erst nach 50 bis 80 Baumhöhen ([Markfort](https://ams.confex.com/ams/20BLT18AirSea/webprogram/Manuscript/Paper209465/Wakes_extended_abstract_070912_CMarkfort.pdf)) [B]. Als Atlas vorrechnen: 16 Richtungen, 512² Punkte zu 8 m, 4 MB; quer zum Wind über Nachbarrichtungen mitteln.
+- **Böenfeld:** Rauschflecken 170/48/15 m, 1,7-fach längs gestreckt, um den aufsummierten Windweg verschoben, Faktor 0,45 bis 1,5. Unter rund 1 bis 1,5 m/s Ortswind ist Wasser spiegelglatt [S]; bei schwachem Wind glatte Streifen längs zum Wind.
+- **Wenige Teilwellen mit Energie ergeben Tapetenmuster.** Bei 2 m/s trugen nur 6 von 18 Wellen. Wellenlängen dichter um die Hauptwelle legen, Spektrum etwas breiter. [A]
+- **Zu teuer:** Wellen je Pixel rechnen. Nächster Schritt: vorberechnete, nahtlos schleifende FFT-Lagen (37 / 11,3 / 3,7 m Kachel) mit Mipmaps und Varianz. [A, nicht erprobt]
+- Das Water-Plugin ist auch in 5.9 experimentell. [Q]
