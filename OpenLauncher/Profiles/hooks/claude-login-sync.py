@@ -55,7 +55,8 @@ IS_WINDOWS = os.name == "nt"
 HOME = Path.home()
 LOG_PATH = HOME / ".claude" / "logs" / "claude-login-sync.jsonl"
 KEYCHAIN_BASE_SERVICE = "Claude Code-credentials"
-# ``security -i`` liest höchstens 4096 Byte je Zeile und schneidet den Rest STILL ab (Rückgabe 0).
+# ``security -i`` liest höchstens 4096 Byte je Zeile, legt den abgeschnittenen Eintrag trotzdem an
+# und deutet den Rest als eigenen Befehl.
 SECURITY_ZEILE_MAX = 4000
 
 # Felder aus .claude.json, die die Kontoidentität tragen. Ohne sie zeigt Claude Code
@@ -187,6 +188,28 @@ def token_lesen(config_dir: Path) -> dict | None:
         return None
 
 
+def ziel_eintrag(config_dir: Path) -> dict | None:
+    """Vorhandener Schlüsselbund-Eintrag des Ziels: ``{}`` = fehlt oder kaputt (darf ersetzt werden),
+    ``None`` = nicht lesbar (gesperrt, Zeitlimit) -- dann ist unklar, was verloren ginge."""
+    try:
+        ergebnis = subprocess.run(
+            ["security", "find-generic-password", "-w",
+             "-s", keychain_service(config_dir), "-a", keychain_konto()],
+            capture_output=True, text=True, timeout=15,
+        )
+    except Exception:
+        return None
+    if ergebnis.returncode == 44:  # errSecItemNotFound
+        return {}
+    if ergebnis.returncode != 0:
+        return None
+    try:
+        inhalt = json.loads(ergebnis.stdout.strip())
+    except ValueError:
+        return {}
+    return inhalt if isinstance(inhalt, dict) else {}
+
+
 def token_schreiben(config_dir: Path, daten: dict) -> bool:
     """Login hinterlegen. Der Token geht NIE über argv (sichtbar in der Prozessliste)."""
     try:
@@ -198,8 +221,14 @@ def token_schreiben(config_dir: Path, daten: dict) -> bool:
         # Nur den Login spiegeln, nicht die MCP-Anmeldungen (mcpOAuth) daneben: Die machten den
         # Eintrag 25 KB groß, security -i schnitt ihn ab, und alle anderen Profile hatten danach
         # kaputtes JSON statt eines Logins (26.12.2026).
+        # Eigene MCP-Anmeldungen des Ziels bleiben erhalten; passt beides zusammen nicht in die
+        # Zeile, bleibt der Eintrag unangetastet (dort dann einmal selbst anmelden).
         if isinstance(daten.get("claudeAiOauth"), dict):
-            daten = {"claudeAiOauth": daten["claudeAiOauth"]}
+            vorhanden = ziel_eintrag(config_dir)
+            if vorhanden is None:
+                log("Zieleintrag nicht lesbar -- nicht geschrieben", ordner=str(config_dir))
+                return False
+            daten = {**vorhanden, "claudeAiOauth": daten["claudeAiOauth"]}
         roh = json.dumps(daten, separators=(",", ":"))
         if "'" in roh:  # security -i trennt Argumente shell-artig; einfache Anführungszeichen
             return False  # kämen aus dem Tritt. Token enthalten sie nicht -- Sicherheitsnetz.
