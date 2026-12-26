@@ -52,6 +52,9 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 
 - Steile Landschaft allein sieht wie Putz aus. Sichtbare Felsen brauchen Form: Klüfte, Stufen, Rinnen, Blöcke am Fuß, Bewuchs in Spalten. [E: Granitküste gelobt]
 - Farbe aus einem Video zu projizieren wirkt echt, solange die Fläche zur Kamera zeigt. Schräge und abgewandte Flächen bekommen Streifen: nach Winkel auf dreiseitigen Granit überblenden, auch die feine Struktur. [E: Fehler gesehen]
+- **Teile einpassen:** den offenen Netzrand gegen das Gelände prüfen (mindestens 96 % der Randpunkte im Boden), nicht nur die Mitte versenken. [Rechnung]
+- **Ein Material dreiseitig in Weltkoordinaten** macht aus sechs Netzen über tausend verschiedene Uferfelsen, weil jedes an jedem Ort anders aussieht. [Rechnung]
+- Quarzadern und Risse als Abstand zu leicht verrauschten Ebenen rechnen. „Rauschen nahe 0,5“ ergibt Höhenlinien, Voronoi-Zellen sehen wie getrockneter Schlamm aus. [Fehler gesehen]
 - Risse in Granit sind lang, eher gerade und annähernd parallel. Netzförmige Risse lesen sich als getrockneter Schlamm. [V]
 - Flechten nicht weiß malen: Landkartenflechte gelbgrün mit dunklen Linien, Krustenflechten hellgrau mit Rand, Rentierflechte graugrün in Mulden. [V]
 - Kiefern wachsen nicht aus massivem Stein. Nur klein und krumm aus breiten Spalten, sonst Nadeln, Erde und Wurzeln um den Stammfuß. [V]
@@ -76,6 +79,12 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Benutztes sieht benutzt aus: Pfade, blank gelaufene Dielen, verwittertes Holz, gemähter Rasen am Haus. Frisch gesägte Dielen an einem alten Steg fallen sofort auf. [V]
 - Brennholz ist gespalten: runde Rindenseite, faserige Spaltfläche, ungleiche Stücke; keine Prismen. [V]
 
+### Orte und Verkehr
+
+- Erst freie Karten (Overpass, `building=retail`), dann Seiten des Dorfvereins fragen; allgemeine Suche liefert zu kleinen Orten wenig und Widersprüchliches. [Recherche]
+- Verkehrsdichte aus echten Zählungen nehmen: Norwegen bietet Stundenwerte mit Fahrzeuglängen frei an (`trafikkdata-api.atlas.vegvesen.no`). Eine Hauptstraße auf dem Land hat mittags im Juli rund 110 Fahrzeuge je Stunde, davon rund 6 % Gespanne und Wohnmobile, eine Schotterstraße rund 60 am Tag. [Recherche, Behörde]
+- Für unter 40 Menschen genügen sparsame Einzelfiguren mit Tagesablauf; Massensysteme lohnen erst darüber. [Recherche]
+
 ## 7. Licht und Schatten
 
 - **Sonne:** Jede Drehung verwirft den Schattenspeicher. Zwei winzige Drehungen je Sekunde ließen alle Schatten im Sekundentakt springen (13 Sprungbilder in 9 s). Mit Schritten von 0,25 Grad: 0 in 204 Bildern. [M]
@@ -88,6 +97,7 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 
 - Wolkenort nie als `Wind * Zeit` rechnen, wenn der Wind sich ändert: Die ganze Decke springt. Zurückgelegten Weg aufsummieren. [E: Fehler zweimal gesehen, auch bei Fahnen]
 - `ViewSampleCountScale 8` kostete 30 von 57 ms je Bild in 4K. Zielwert für Wolken rund 3 ms. [M]
+- **Wandernde Muster mit drehbarer Achse:** Den aufsummierten Weg mitdrehen, wenn der Wind dreht. Sonst schiebt jede kleine Drehung das Muster mit Weg mal Winkel über die Karte. [Fehler gesehen]
 - Dünne, ruhige Schönwetterwolken wirken besser als schlechte voluminöse. Neue Wolken erst außerhalb des Spiels als Bild abnehmen. [E]
 - Wetter auch im Editor vorführbar machen, sonst sieht man bei der Abnahme immer nur eine Lage. [V]
 
