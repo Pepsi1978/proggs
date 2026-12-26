@@ -1,0 +1,13 @@
+{
+ "quelle": "14d37d4d0a21432ca8470bb8e89c33d278f474ca",
+ "plattform": "mac",
+ "titel": "Jarvis: nenne beim Lesen von Erinnerungen mehrere gleichnamige Treffer mit Datum und Kennung statt eines Fehlers, auch die Rückfrage beim Ändern ist unterscheidbar (1.8.1206)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Mac.lan",
+ "ziel": "mac",
+ "zeit": "2026-12-27T00:31:33+01:00",
+ "versuch": 1
+}
