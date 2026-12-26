@@ -276,6 +276,13 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Flachwasser blitzt dunkel.** Wellenhöhe muss mit der Wassertiefe abnehmen (Tiefenkarte in der Seemaske), sonst fällt der Grund in jedem Wellental trocken.
 - **Sprachsteuerung führt Klagen als Befehl aus** („jetzt fehlen alle Bäume“ stellte den Regler Bäume auf 0). Nur kurze Befehlssätze direkt ausführen.
 
+## 14. Nachtbau: Aufnahmen, Sammlungen, Importe (selbst erlebt, 5.9.0, 26.12.2026)
+
+- **„CollectionParameter has invalid Collection!“ beim Übersetzen:** `load_asset` mit falschem Pfad liefert still `None`, der Knoten wird trotzdem angelegt. Fix: nach jedem `load_asset` für Parametersammlungen auf `None` prüfen und abbrechen.
+- **Häuser in der Aufnahme kaputt (Ziegel fehlen, schwarze Streifen), im Editor aber heil:** Aufnahme mit eigener Kamera (`captureTransform`) ohne Wartezeit, Nanite hat die feinen Cluster noch nicht geladen. Fix: echte Ansichtskamera setzen, 2 bis 5 s warten, dann aufnehmen.
+- **Importe von FBX dauern bei großen Netzen Minuten („Warten auf statische meshs 0/1“):** kein Hänger, Unreal rechnet Abstandsfelder und Nanite. Zwei Python-Skripte mit `await` laufen dabei abwechselnd weiter; ein vergessener Schritt lässt sich so dazwischenschieben.
+- **Eigene Vermerke nie als zusätzliches Feld in eine `.npz` legen,** die ein anderes Skript spaltenweise filtert (`Q[k][wahl]`): abweichende Länge bricht den Lauf ab. Vermerke gehören in eine eigene Datei.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

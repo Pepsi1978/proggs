@@ -79,6 +79,10 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Benutztes sieht benutzt aus: Pfade, blank gelaufene Dielen, verwittertes Holz, gemähter Rasen am Haus. Frisch gesägte Dielen an einem alten Steg fallen sofort auf. [V]
 - Brennholz ist gespalten: runde Rindenseite, faserige Spaltfläche, ungleiche Stücke; keine Prismen. [V]
 
+- Garten am bewohnten Haus: die Moos- und Waldbodenwölbung (hier bis 20 cm) auf ±2 cm abflachen, dann Wiese statt Moos und kurzes Gras. Alle, die Bodenhöhen rechnen (Material, Spielcode, Treppen- und Hofplaner), brauchen dieselbe Karte, sonst schweben danach die Trittsteine. [E]
+- Mehrläufige Treppen: Fundamentsteine und Mittelpfosten gehören nur an den untersten Lauf. Über dem Zwischenpodest hängen sie in der Luft. [E]
+- Straßenzustand als Karte entlang der Straße (Weg modulo 512 m) speichern: Risse, Flicken und Linien folgen dann der Kurve ohne Dehnung. Bewährt hat sich je ein Drittel guter, mittlerer und schlechter Asphalt; Schlaglöcher bis 8 cm, Kuppen bis 80 cm aus dem echten Höhenmodell. [E, Fahrgefühl noch offen]
+
 ### Orte und Verkehr
 
 - Erst freie Karten (Overpass, `building=retail`), dann Seiten des Dorfvereins fragen; allgemeine Suche liefert zu kleinen Orten wenig und Widersprüchliches. [Recherche]
@@ -118,6 +122,10 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Vor und nach jeder Messung die Kamera auslesen. Bewegte Kamera macht jede Zahl wertlos. [E]
 - Eine 0 von einer Konsolenabfrage kann auch heißen, dass es die Einstellung nicht gibt. [E]
 - Checkliste vor „fertig“: selbst im Bild angesehen (Blickwinkel der Meldung, nah, fern, von oben), weltweit gezählt, gespeichert, nach Neustart noch da, Bildrate geprüft.
+
+- Reihenfolge der Planer festschreiben, weil sie voneinander lesen: Straßen und Kuppen → Garten → Hausplätze und Treppen → Hauswege → Garten (Wände, Treppen ausgespart) → Hof → Wegrand → Wald. Fertige Listen (Felsen, Uferpflanzen) neben geänderten Straßen in der Höhe nachziehen, nicht neu würfeln. [E]
+- Vergleichsbilder mit eingeschwungener Kamera aufnehmen (2 bis 5 s warten). Sofortbilder zeigen frisch geladene Nanite-Netze ohne feine Teile: fehlende Dachziegel, schwarze Streifen. Das ist kein Fehler der Welt. [E]
+- Wellenhöhe gegen Naturformeln prüfen (JONSWAP mit der freien Strecke des Sees): 1 bis 1,5 km und 5 m/s Wind ergeben rund 9 cm Höhe und 2 m Länge. Doppelt so lange Wellen wirken von oben wie Wellblech. [E]
 
 ### Prüfliste für Logikfehler in Landschaften
 
