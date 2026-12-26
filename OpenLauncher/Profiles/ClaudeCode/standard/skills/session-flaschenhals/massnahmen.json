@@ -668,7 +668,7 @@
       "ruecknahme": "Die Fassung vor dem 22.12.2026 steht in Commit 48fabd584^ (.ps1, .sh und die Hook-Zeile in .claude/settings.json): diese drei Dateien von dort zurückholen und die .py löschen.",
       "kosten": "kein Kontext; ~60 ms je Shell-Aufruf ohne OpenLauncher-Bezug, ~140 ms mit (parallel zu den anderen Hooks)",
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
@@ -1536,7 +1536,7 @@
       "titel": "jarvis-install: WLAN vor Tunnel wählen und Sperre während langer Uploads minütlich frisch halten",
       "datum": "2026-12-16T17:30",
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
