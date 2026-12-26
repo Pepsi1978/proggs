@@ -20,11 +20,11 @@ struct Config {
     let geminiThinkingLevel: String
 
     // Gemini Transcribe (Sprache-zu-Text, Alternative zu Groq Whisper).
-    // Eigener Schluessel, weil der Free-Tier-Key fuer die Transkription ein
-    // anderer sein darf als der Key fuer die Textkorrektur. Fehlt er, faellt
-    // geminiTranscribeApiKey auf GEMINI_API_KEY zurueck.
+    // GEMINI_TRANSCRIBE_API_KEY ist der Schluessel des Gratis-Projekts,
+    // GEMINI_API_KEY der des Bezahl-Projekts. Reihenfolge: GeminiKeyOrderSetting.
+    // Das Modell waehlt der Einstellungsdialog, nicht mehr die .env
+    // (GEMINI_TRANSCRIBE_MODEL / _BATCH_MODEL werden ignoriert).
     let geminiTranscribeApiKey: String?
-    let geminiTranscribeBatchModel: String
 
     // Audio
     let audioSampleRate: Int
@@ -36,7 +36,7 @@ struct Config {
     let extraTerminalBundleIDs: [String]
 
     var geminiAvailable: Bool { !(geminiApiKey?.isEmpty ?? true) }
-    var geminiTranscribeAvailable: Bool { !(geminiTranscribeApiKey?.isEmpty ?? true) }
+    var geminiTranscribeAvailable: Bool { geminiAvailable || !(geminiTranscribeApiKey?.isEmpty ?? true) }
 
     /// Die zuletzt geladene Konfiguration. Damit kommen auch Stellen an die
     /// Werte, die keine Instanz durchgereicht bekommen (AudioRecorder,
@@ -72,9 +72,8 @@ struct Config {
             geminiThinkingLevel: get(env, "GEMINI_THINKING_LEVEL", "MEDIUM"),
             geminiTranscribeApiKey: {
                 let k = env["GEMINI_TRANSCRIBE_API_KEY"]
-                return (k?.isEmpty ?? true) ? ((geminiKey?.isEmpty ?? true) ? nil : geminiKey) : k
+                return (k?.isEmpty ?? true) ? nil : k
             }(),
-            geminiTranscribeBatchModel: get(env, "GEMINI_TRANSCRIBE_BATCH_MODEL", "gemini-3.5-transcribe"),
             audioSampleRate: getInt(env, "AUDIO_SAMPLE_RATE", 16000),
             audioChannels: getInt(env, "AUDIO_CHANNELS", 1),
             extraTerminalBundleIDs: processNames

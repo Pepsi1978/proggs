@@ -12,10 +12,12 @@ final class SettingsDialog: NSWindow {
     private let groqKeyField     = NSTextField()
     private let geminiKeyField   = NSSecureTextField()
     private let separatorField   = NSTextField()
-    /// Groq Whisper oder Gemini Transcribe. Liegt nicht in den UserDefaults,
+    /// Groq Whisper, Gemini Transcribe 1, Gemini 3.5 oder Parakeet. Liegt nicht in den UserDefaults,
     /// sondern als geteilte SK-Datei (TranscriptionEngineSetting) — damit
     /// wirkt die Umschaltung sofort und gilt fuer beide Overlays.
     private let transcriptionEnginePopup = NSPopUpButton()
+    /// Kostenloser oder bezahlter Gemini-Schluessel zuerst (GeminiKeyOrderSetting).
+    private let geminiKeyOrderPopup = NSPopUpButton()
     /// Wortgetreu oder aufgeraeumt — ebenfalls als geteilte SK-Datei
     /// (TranscriptionModeSetting), gilt nur fuer die Gemini-Modelle.
     private let transcriptionModePopup = NSPopUpButton()
@@ -50,7 +52,7 @@ final class SettingsDialog: NSWindow {
     // MARK: - Setup
 
     init() {
-        let frame = NSRect(x: 0, y: 0, width: 620, height: 640)
+        let frame = NSRect(x: 0, y: 0, width: 620, height: 790)
         super.init(contentRect: frame,
                    styleMask: [.titled, .closable],
                    backing: .buffered,
@@ -67,8 +69,8 @@ final class SettingsDialog: NSWindow {
     /// Werte aus UserDefaults vorbefuellen.
     func loadFromDefaults() {
         let d = UserDefaults.standard
-        transcriptionEnginePopup.selectItem(at: TranscriptionEngineSetting.useParakeet ? 2
-                                            : TranscriptionEngineSetting.useGemini ? 1 : 0)
+        transcriptionEnginePopup.selectItem(at: TranscriptionEngineSetting.currentIndex)
+        geminiKeyOrderPopup.selectItem(at: GeminiKeyOrderSetting.paidFirst ? 1 : 0)
         updateParakeetButton()
         transcriptionModePopup.selectItem(at: TranscriptionModeSetting.useSmart ? 1 : 0)
         groqKeyField.stringValue    = d.string(forKey: "GROQ_API_KEY") ?? ""
@@ -94,7 +96,7 @@ final class SettingsDialog: NSWindow {
     private func buildLayout() {
         guard let cv = self.contentView else { return }
         let pad: CGFloat = 20
-        var y: CGFloat = 600
+        var y: CGFloat = 750
 
         func addLabel(_ text: String, atY: CGFloat) {
             let lbl = NSTextField(labelWithString: text)
@@ -113,11 +115,7 @@ final class SettingsDialog: NSWindow {
 
         addLabel("Transkriptions-Modell", atY: y); y -= 24
         transcriptionEnginePopup.removeAllItems()
-        transcriptionEnginePopup.addItems(withTitles: [
-            "Groq Whisper — schnell, mit Stille-Schutz",
-            "Gemini Transcribe — genauer, kostenlos (empfohlen)",
-            "Parakeet primeline — offline auf diesem Mac, Deutsch"
-        ])
+        transcriptionEnginePopup.addItems(withTitles: TranscriptionEngineSetting.choices.map { $0.title })
         transcriptionEnginePopup.frame = NSRect(x: pad, y: y, width: 370, height: 26)
         cv.addSubview(transcriptionEnginePopup)
         parakeetButton.bezelStyle = .rounded
@@ -128,17 +126,29 @@ final class SettingsDialog: NSWindow {
         updateParakeetButton(); y -= 34
 
         let engineHint = NSTextField(wrappingLabelWithString:
-            "Gemini Transcribe ist der von Google fuer fertige Aufnahmen vorgesehene Weg: "
-            + "gemessen 4,4 s statt 15,1 s gegenueber der Streaming-Variante, Wortfehlerrate "
-            + "2,6 % gegenueber 4,6 % bei Groq, und dein Woerterbuch geht direkt in die Erkennung. "
-            + "Der Stille-Schutz gegen Whisper-Halluzinationen greift nur bei Groq. Faellt Gemini "
-            + "aus (Kontingent erschoepft, Netz weg), springt automatisch Groq ein. Parakeet laeuft "
-            + "ohne Netz und Schluessel auf der CPU (Modell einmal laden, rund 640 MB), ohne Rueckfall.")
+            "Transcribe 1 ist etwa eine Sekunde schneller als 3.5 (2,9 s gegen 4,05 s) und trifft "
+            + "Eigennamen besser; dein Wörterbuch geht direkt in die Erkennung. Ist das gewählte Modell am "
+            + "Limit oder gestört, springt erst der andere Schlüssel, dann das andere Gemini-Modell und "
+            + "zuletzt Groq ein. Parakeet läuft ohne Netz und Schlüssel auf der CPU (Modell einmal laden, "
+            + "rund 640 MB), ohne Rückfall.")
         engineHint.frame = NSRect(x: pad, y: y - 34, width: 580, height: 48)
         engineHint.textColor = NSColor(white: 0.6, alpha: 1)
         engineHint.font = .systemFont(ofSize: 10)
         engineHint.drawsBackground = false
         cv.addSubview(engineHint); y -= 56
+
+        addLabel("Welcher Gemini-Schlüssel zuerst?", atY: y); y -= 24
+        geminiKeyOrderPopup.removeAllItems()
+        geminiKeyOrderPopup.addItems(withTitles: GeminiKeyOrderSetting.titles)
+        geminiKeyOrderPopup.frame = NSRect(x: pad, y: y, width: 580, height: 26)
+        cv.addSubview(geminiKeyOrderPopup); y -= 34
+
+        let keyOrderHint = NSTextField(wrappingLabelWithString: GeminiKeyOrderSetting.hint)
+        keyOrderHint.frame = NSRect(x: pad, y: y - 22, width: 580, height: 36)
+        keyOrderHint.textColor = NSColor(white: 0.6, alpha: 1)
+        keyOrderHint.font = .systemFont(ofSize: 10)
+        keyOrderHint.drawsBackground = false
+        cv.addSubview(keyOrderHint); y -= 44
 
         addLabel("Transkriptions-Modus (nur Gemini)", atY: y); y -= 24
         transcriptionModePopup.removeAllItems()
@@ -153,7 +163,7 @@ final class SettingsDialog: NSWindow {
             "Beide sind gleich schnell. \"Aufgeraeumt\" setzt Absaetze und wirft Fuellwoerter raus, "
             + "formuliert dabei aber um und liess in JEDEM Messdurchgang ein Wort weg "
             + "(aus \"Ich frage mich\" wurde \"Frage mich\"). Fuellwoerter raeumt die "
-            + "Gemini-Korrektur ohnehin weg.")
+            + "Gemini-Korrektur ohnehin weg. Aufnahmen über einer Minute schreibt Transcribe 1 immer wortgetreu.")
         modeHint.frame = NSRect(x: pad, y: y - 22, width: 580, height: 36)
         modeHint.textColor = NSColor(white: 0.6, alpha: 1)
         modeHint.font = .systemFont(ofSize: 10)
@@ -257,12 +267,10 @@ final class SettingsDialog: NSWindow {
         )
         // Modellauswahl in die geteilte SK-Datei (nicht in die UserDefaults),
         // damit sie sofort wirkt und sich beide Overlays teilen.
-        TranscriptionEngineSetting.save(transcriptionEnginePopup.indexOfSelectedItem == 2
-                                        ? TranscriptionEngineSetting.parakeet
-                                        : transcriptionEnginePopup.indexOfSelectedItem == 1
-                                        ? TranscriptionEngineSetting.gemini
-                                        : TranscriptionEngineSetting.groq)
-        if transcriptionEnginePopup.indexOfSelectedItem == 2 { ParakeetLocalClient.shared.preload() }
+        let engine = TranscriptionEngineSetting.engine(at: transcriptionEnginePopup.indexOfSelectedItem)
+        TranscriptionEngineSetting.save(engine)
+        if engine == TranscriptionEngineSetting.parakeet { ParakeetLocalClient.shared.preload() }
+        GeminiKeyOrderSetting.save(paidFirst: geminiKeyOrderPopup.indexOfSelectedItem == 1)
         TranscriptionModeSetting.save(transcriptionModePopup.indexOfSelectedItem == 1
                                       ? TranscriptionModeSetting.smart
                                       : TranscriptionModeSetting.verbatim)

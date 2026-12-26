@@ -1026,8 +1026,10 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
     private let preambleTextView = NSTextView()
     private let preambleScroll = NSScrollView()
     // Transkriptions-Modell (geteilte SK-Datei transcription-engine.txt, gilt fuer TVO und CVO):
-    // Groq Whisper, Gemini Transcribe oder Parakeet primeline offline. Dazu der Download des Offline-Modells.
+    // Groq Whisper, Gemini Transcribe 1, Gemini 3.5 oder Parakeet primeline offline. Dazu der Download des Offline-Modells.
     private let enginePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    // Welcher Gemini-Schluessel zuerst (geteilte SK-Datei gemini-key-order.txt, GeminiKeyOrderSetting).
+    private let geminiKeyOrderPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private var parakeetButton: NSButton!
     private let parakeetStatus = NSTextField(wrappingLabelWithString: "")
     /// Laeuft der Download gerade? Gilt ueber das Schliessen des Dialogs hinaus.
@@ -1195,14 +1197,27 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
             return box
         }
 
-        enginePopup.addItems(withTitles: [
-            "Groq Whisper (online)",
-            "Gemini Transcribe (online)",
-            "Parakeet primeline (offline auf diesem Mac, Deutsch)",
-        ])
-        enginePopup.selectItem(at: TranscriptionEngineSetting.useParakeet ? 2
-                               : TranscriptionEngineSetting.useGemini ? 1 : 0)
+        func hint(_ text: String) -> NSTextField {
+            let l = NSTextField(wrappingLabelWithString: text)
+            PBDarkTheme.styleLabel(l)
+            l.textColor = NSColor(white: 0.65, alpha: 1)
+            l.font = .systemFont(ofSize: 11)
+            l.preferredMaxLayoutWidth = 560
+            return l
+        }
+
+        enginePopup.addItems(withTitles: TranscriptionEngineSetting.choices.map { $0.title })
+        enginePopup.selectItem(at: TranscriptionEngineSetting.currentIndex)
         PBDarkTheme.stylePopup(enginePopup)
+        let engineHint = hint("Transcribe 1 ist im eigenen deutschen Test etwa eine Sekunde schneller als 3.5 "
+            + "(2,9 s gegen 4,05 s) und trifft Eigennamen besser, sonst sind beide gleichauf. Ist das gewählte "
+            + "Gemini-Modell am Limit oder gestört, springt erst der andere Schlüssel, dann das andere Gemini-Modell "
+            + "und zuletzt Groq ein. Aufnahmen über einer Minute schreibt Transcribe 1 immer wortgetreu, weil nur so "
+            + "auch nach langen Denkpausen kein Text fehlt.")
+        geminiKeyOrderPopup.addItems(withTitles: GeminiKeyOrderSetting.titles)
+        geminiKeyOrderPopup.selectItem(at: GeminiKeyOrderSetting.paidFirst ? 1 : 0)
+        PBDarkTheme.stylePopup(geminiKeyOrderPopup)
+        let keyOrderHint = hint(GeminiKeyOrderSetting.hint)
         parakeetButton = PBDarkTheme.makeSecondaryButton(title: "", target: self, action: #selector(downloadParakeet))
         PBDarkTheme.styleLabel(parakeetStatus)
         parakeetStatus.textColor = NSColor(white: 0.65, alpha: 1)
@@ -1213,14 +1228,15 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
         enginePopup.action = #selector(engineChanged)
         buildParakeetVocabPanel()
         let engineCard = card("Transkription", [
-            label("Transkriptions-Modell"), enginePopup,
+            label("Transkriptions-Modell"), enginePopup, engineHint,
+            label("Welcher Gemini-Schlüssel zuerst?"), geminiKeyOrderPopup, keyOrderHint,
             parakeetButton, parakeetStatus,
             parakeetVocabPanel,
-        ], fullWidth: [enginePopup, parakeetStatus, parakeetVocabPanel])
+        ], fullWidth: [enginePopup, engineHint, geminiKeyOrderPopup, keyOrderHint, parakeetStatus, parakeetVocabPanel])
 
         let apiCard = card("API-Schlüssel", [
             label("Groq API Key (Whisper-Transkription)"), groqField,
-            label("Gemini API Key (optional)"), geminiField,
+            label("Gemini API Key (optional, Bezahlschlüssel für Text-Korrektur)"), geminiField,
         ], fullWidth: [groqField, geminiField])
 
         let vocabCard = card("Persönliches Wörterbuch", [
@@ -1363,7 +1379,7 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
     }
 
     private func updateParakeetVocabVisibility() {
-        let show = enginePopup.indexOfSelectedItem == 2
+        let show = TranscriptionEngineSetting.engine(at: enginePopup.indexOfSelectedItem) == TranscriptionEngineSetting.parakeet
         for v in [parakeetVocabCheck, parakeetVocabScroll, parakeetVocabHint] as [NSView] { v.isHidden = !show }
         parakeetVocabCollapsed.isActive = !show
         parakeetVocabExpanded.isActive = show
@@ -1482,9 +1498,9 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
         // Persoenliches Vokabular zusaetzlich in die SK-Datei schreiben (wird von
         // GeminiClient direkt gelesen, nicht ueber die DB-Settings).
         // Transkriptions-Modell in die geteilte SK-Datei: wirkt sofort und gilt fuer beide Overlays.
-        let engine = [TranscriptionEngineSetting.groq, TranscriptionEngineSetting.gemini,
-                      TranscriptionEngineSetting.parakeet][max(0, enginePopup.indexOfSelectedItem)]
+        let engine = TranscriptionEngineSetting.engine(at: enginePopup.indexOfSelectedItem)
         TranscriptionEngineSetting.save(engine)
+        GeminiKeyOrderSetting.save(paidFirst: geminiKeyOrderPopup.indexOfSelectedItem == 1)
         if engine == TranscriptionEngineSetting.parakeet { ParakeetLocalClient.shared.preload() }
         PBSettingsDialog.savePersonalVocabulary(vocabularyTextView.string)
         PBSettingsDialog.saveVocabularyEnabled(vocabularyEnabledCheck.state == .on)

@@ -5,18 +5,38 @@ import Foundation
 /// sofort wirkt, keinen Neustart braucht und sich die Overlays auf einem
 /// Rechner teilen.
 ///
-/// Inhalt: "groq", "gemini" oder "parakeet" (offline, ParakeetLocalClient). Fehlende/kaputte Datei = groq.
+/// Inhalt: "groq", "gemini" (Transcribe 1), "gemini-3.5" oder "parakeet" (offline, ParakeetLocalClient).
+/// Fehlende/kaputte Datei = groq. Wer frueher "gemini" oder "gemini-live" gewaehlt hatte,
+/// bekommt automatisch Transcribe 1.
 ///
 /// Portierung von TerminalVoiceOverlay-Windows/Services/TranscriptionEngineSetting.cs.
-/// Der dortige dritte Wert "gemini-live" (Streaming ueber WebSocket) wird hier
-/// bewusst wie "gemini" behandelt: die Live-Variante ist nachweislich langsamer
-/// (15,1 s gegen 4,4 s an derselben Aufnahme) und ungenauer (4,0 % gegen 2,6 %
-/// Wortfehlerrate), sie existiert unter Windows nur zum Vergleich.
 enum TranscriptionEngineSetting {
 
     static let groq   = "groq"
+    /// gemini-transcribe-1.
     static let gemini = "gemini"
+    /// gemini-3.5-transcribe — der Vorgaenger, waehlbar und Rueckfall fuer Transcribe 1.
+    static let gemini35 = "gemini-3.5"
     static let parakeet = "parakeet"
+
+    /// Auswahl in beiden Einstellungsfenstern, in Anzeigereihenfolge.
+    static let choices: [(engine: String, title: String)] = [
+        (groq,     "Groq Whisper — schnell, mit Stille-Schutz"),
+        (gemini,   "Gemini Transcribe 1 — neu, schneller (empfohlen)"),
+        (gemini35, "Gemini 3.5 Transcribe — der Vorgänger"),
+        (parakeet, "Parakeet primeline — offline auf diesem Mac, Deutsch"),
+    ]
+
+    /// Position des eingestellten Modells in `choices`.
+    static var currentIndex: Int {
+        let engine = current
+        return choices.firstIndex { $0.engine == engine } ?? 0
+    }
+
+    /// Modell an einer Position von `choices`; ohne Auswahl (-1) Groq.
+    static func engine(at index: Int) -> String {
+        choices.indices.contains(index) ? choices[index].engine : groq
+    }
 
     private static var path: String {
         (NSHomeDirectory() as NSString)
@@ -41,18 +61,19 @@ enum TranscriptionEngineSetting {
             let raw = (try? String(contentsOfFile: p, encoding: .utf8))?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased() ?? ""
-            // "gemini-live" faellt hier bewusst auf den Batch-Weg (siehe oben).
-            cached = raw.hasPrefix(gemini) ? gemini : raw.hasPrefix(parakeet) ? parakeet : groq
+            // Auch das fruehere "gemini-live" wird Transcribe 1.
+            cached = raw == gemini35 ? gemini35
+                : raw.hasPrefix(gemini) ? gemini
+                : raw.hasPrefix(parakeet) ? parakeet : groq
             cachedStamp = stamp
         }
         return cached
     }
 
-    static var useGemini: Bool { current == gemini }
     static var useParakeet: Bool { current == parakeet }
 
     static func save(_ engine: String) {
-        let value = (engine == gemini || engine == parakeet) ? engine : groq
+        let value = choices.contains { $0.engine == engine } ? engine : groq
         let p = path
         let dir = (p as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(atPath: dir,

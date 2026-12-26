@@ -192,8 +192,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         stt = SpeechToTextRouter(
             groq: groqClient,
             gemini: config.geminiTranscribeAvailable
-                ? GeminiBatchTranscribeClient(apiKey: config.geminiTranscribeApiKey!,
-                                              model: config.geminiTranscribeBatchModel)
+                ? GeminiBatchTranscribeClient(freeKey: config.geminiTranscribeApiKey,
+                                              paidKey: config.geminiApiKey)
                 : nil)
         if let geminiKey = config.geminiApiKey, !geminiKey.isEmpty {
             geminiClient = GeminiClient(apiKey: geminiKey)

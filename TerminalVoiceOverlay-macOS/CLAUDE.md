@@ -22,11 +22,12 @@ Direct `swiftc` results in ad-hoc signing → macOS revokes accessibility permis
 | `Config.swift` | API keys from .env, configuration |
 | `AudioRecorder.swift` | AVAudioEngine microphone recording |
 | `GroqWhisperClient.swift` | Groq Whisper API for speech-to-text |
-| `GeminiBatchTranscribeClient.swift` | **Gemini speech-to-text.** `gemini-3.5-transcribe` via the Interactions API (`POST /v1beta/interactions`), audio inline as base64. Measured on Windows: 4,4 s vs 15,1 s for the live variant; WER 2,6 % vs 4,6 % (Groq). Mode `verbatim`, because `smart` drops words |
+| `GeminiBatchTranscribeClient.swift` | Gemini speech-to-text via the Interactions API (`POST /v1beta/interactions`), audio inline as base64. Models `gemini-transcribe-1` (default) and `gemini-3.5-transcribe`; model names in `.env` are ignored. Fallback chain per recording: chosen model with both keys (second key only on 429/401/403 or a 400 "API key"), then the other model, then Groq; network loss or an exhausted time budget (30 s + 5 s per audio minute, whole chain) goes straight to Groq. Recordings over 60 s on Transcribe 1 MUST send `mode.timestamp_granularities: ["word"]` (only valid with `verbatim`), else text around long pauses vanishes silently |
+| `GeminiKeyOrderSetting.swift` | Which Gemini key goes first: `free` (`GEMINI_TRANSCRIBE_API_KEY`, default) or `paid` (`GEMINI_API_KEY`), stored as `SK/VoiceOverlays/gemini-key-order.txt` |
 | `PersonalVocabulary.swift` | Shared word list from `SK/VoiceOverlays/personal-vocabulary.txt`, fed to Gemini as `customVocabulary` |
 | `ParakeetVocabularySetting.swift` | Dictionary for offline speech-to-text, separate from the Gemini one: switch `SK/VoiceOverlays/parakeet-vocabulary-enabled.txt` (missing = on), terms `SK/VoiceOverlays/parakeet-vocabulary.txt` (missing = starter list), shared by TVO/CVO, in the Drive bundle. Passed per recording as sherpa-onnx hotwords (`A/B/C`); `bpe.vocab` comes from `../Jarvis/app/src/main/assets/parakeet/` via `build.sh` into `Contents/Resources` |
-| `SpeechToTextRouter.swift` | Picks Groq or Gemini per recording; falls back to Groq on technical Gemini failure (quota, network) but NOT on `noSpeech` |
-| `TranscriptionEngineSetting.swift` | Engine switch (`groq` / `gemini` / `parakeet`), stored as `SK/VoiceOverlays/transcription-engine.txt` |
+| `SpeechToTextRouter.swift` | Picks Groq / Gemini / Parakeet per recording; falls back to Groq on technical Gemini failure (quota, network) but NOT on `noSpeech`, which becomes an empty success so nothing is typed |
+| `TranscriptionEngineSetting.swift` | Engine switch (`groq` / `gemini` = Transcribe 1 / `gemini-3.5` / `parakeet`), stored as `SK/VoiceOverlays/transcription-engine.txt`. `choices` is the single list behind the popups of both settings windows (`PBSettingsDialog`, `SettingsDialog`) |
 | `ParakeetLocalClient.swift` | **Offline speech-to-text** (`parakeet`): parakeet-primeline (German fine-tune of Parakeet TDT 0.6B v3, int8) via sherpa-onnx C API, CPU, 4 threads. Model (~640 MB, pinned revision of `flozen1981/parakeet-primeline-onnx`, same as winidi/dictate) in `~/Library/Application Support/VoiceOverlays/`, shared by TVO/CVO, downloaded from Settings. Never falls back to Groq/Gemini. dylibs come from `../voice-overlay-sherpa.sh` (cache `~/Library/Caches/sherpa-onnx`) into `Contents/Frameworks` |
 | `build.sh` | **Fixed source list** — every new `.swift` file must be added there, otherwise it is silently not compiled |
 | `GeminiClient.swift` | Gemini API for text correction/formatting |
@@ -83,5 +84,6 @@ AppDelegate.swift, AppWatcher.swift, OverlayPanel.swift, ErrorDescriptions.swift
 
 - macOS 13.0+, Apple Silicon (arm64)
 - Xcode Command Line Tools (`xcode-select --install`)
-- .env file with GROQ_API_KEY (required) and GEMINI_API_KEY (optional)
+- .env file with GROQ_API_KEY (required), GEMINI_API_KEY (optional, text correction)
+  and GEMINI_TRANSCRIBE_API_KEY (optional, free-tier key for Gemini speech-to-text)
 - Accessibility permission in System Settings → Privacy & Security
