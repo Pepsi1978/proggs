@@ -283,6 +283,9 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Importe von FBX dauern bei großen Netzen Minuten („Warten auf statische meshs 0/1“):** kein Hänger, Unreal rechnet Abstandsfelder und Nanite. Zwei Python-Skripte mit `await` laufen dabei abwechselnd weiter; ein vergessener Schritt lässt sich so dazwischenschieben.
 - **Eigene Vermerke nie als zusätzliches Feld in eine `.npz` legen,** die ein anderes Skript spaltenweise filtert (`Q[k][wahl]`): abweichende Länge bricht den Lauf ab. Vermerke gehören in eine eigene Datei.
 
+- **Unreal steht minutenlang, obwohl viel Speicher frei ist (89 GB → 1 GB im Arbeitsspeicher, 1 GB/s Auslagerung):** Aus einer Hintergrundaufgabe von Claude Code gestartete Programme erben den niedrigen Speichervorrang (2 statt 5). Wird der Speicher einmal knapp, lagert Windows zuerst Unreal komplett aus und holt es nur tröpfelnd zurück. Prüfen mit `GetProcessInformation(…, ProcessMemoryPriority)`; Fix direkt nach dem Start: `SetProcessInformation` mit Wert 5 und EcoQoS (`ProcessPowerThrottling`) aus. Danach lief derselbe Schritt in Sekunden weiter.
+- **Zweites Bauskript füllt weggelassene Bäume wieder auf:** Zwei Skripte, die dieselben Instanzen setzen (hier Wald und Straßen-Freihaltung), brauchen eine gemeinsame Weglass-Liste. Sonst stehen nach dem zweiten Lauf Tausende Bäume wieder in Felsen, Gärten und Sichtachsen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
