@@ -26,3 +26,4 @@ Stand: 21.10.2026, ergänzt 22.10.2026 10:01, ergänzt 26.12.2026 23:04 · Quell
 | 14 | Wartezeit für ein Diktat abschätzen | AA-Speed-Factor ist nur Untergrenze; Netz dominiert → selbst messen (Groq ≈ 0,5 s, Gemini 2–4 s je 30 Wörter) | §11 |
 | 15 | Startguthaben statt Dauer-Gratis | Deepgram 200 $, Speechmatics 100 $, AssemblyAI 50 $, Gladia 50 €, Alibaba 10 h/90 Tage (nur Singapur, nur Echtzeit) | §11 |
 | 16 | Gemini als STT wählen | `gemini-transcribe-1` statt 3.5: gleicher Aufruf, 0,19 statt 0,31 $/h, gratis 30/Min. und 300/Tag, Eigennamen besser, 1 s schneller | §12 |
+| 17 | Gemini-Transkription ausfallsicher machen | Kette: Modell mit Schlüssel 1 → bei 429/401/403 Schlüssel 2 → anderes Modell → Groq; `store:false`; ab 60 s Wort-Zeitstempel | §12 |

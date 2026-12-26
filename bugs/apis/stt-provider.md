@@ -92,10 +92,18 @@ Verwandt: `bugs/desktop/groq-transkription.md`, `bugs/desktop/whisper-stt-lokal.
 - **Fix:** Hauptweg `gemini-transcribe-1` (300/Tag gratis), Groq als Rückfall behalten oder Developer-Tarif. Bei „requests per day“ nicht wiederholen, sondern sofort ausweichen.
 - **Quelle:** TVO `diag.log`; https://console.groq.com/docs/rate-limits; `Recherchen/stt-vergleich/recherche-3/r4-konkurrenz.md`.
 
-## S17 — Gemini Transcribe 1: fehlende Abschnitte ohne Fehlermeldung (unbestätigt)
-- **Symptom:** Text nach rund 60 s Stille fehlt; sehr lange Aufnahmen kommen still gekürzt zurück.
-- **Ursache:** unbekannt, zwei Forenmeldungen, nicht nachgestellt.
-- **Betroffen:** `gemini-transcribe-1`, Dezember 2026.
-- **Fix:** laut Meldung hilft `timestamp_granularities: word`; vor dem Einbau mit einer langen Denkpause testen.
-- **Quelle:** https://discuss.ai.google.dev/t/gemini-transcribe-1-omits-a-speech-segment-across-a-60s-silence-gap-unless-timestamp-granularities-word-is-set/212511 und `Recherchen/stt-vergleich/recherche-3/r1-gemini-transcribe-1.md`.
+## S17 — Gemini Transcribe: Text verschwindet still nach langen Pausen
+- **Symptom:** HTTP 200 und „completed“, aber ein ganzer Abschnitt vor oder nach der Pause fehlt.
+- **Gemessen 26.12.2026 23:24:** 130 s völlige Stille zwischen zwei Sätzen: `gemini-transcribe-1` verlor in 2 von 2 Läufen den ersten Teil, `gemini-3.5-transcribe` in 2 von 2 den zweiten. 20 und 75 s Pause blieben vollständig, ebenso 350 s durchgehende Sprache.
+- **Fix:** bei `gemini-transcribe-1` `transcription_config.mode = {"type":"verbatim","timestamp_granularities":["word"]}` (7 von 7 Läufen vollständig, etwa 0,5 s langsamer, mit `custom_vocabulary` kombinierbar). Mit `smart` kommt HTTP 400 „Unknown parameter“. TVO setzt es ab 60 s Aufnahmelänge.
+- **Quelle:** eigene Messung; https://discuss.ai.google.dev/t/gemini-transcribe-1-omits-a-speech-segment-across-a-60s-silence-gap-unless-timestamp-granularities-word-is-set/212511.
 
+## S18 — Gemini Interactions API speichert Aufnahmen, wenn `store` fehlt
+- **Symptom:** keines; Aufnahme und Text liegen bei Google (55 Tage bezahlt, 1 Tag gratis).
+- **Ursache:** Vorgabe `store: true`, auch bei inline gesendetem Audio.
+- **Fix:** `"store": false` in jede Anfrage; beide Transcribe-Modelle nehmen es an (gemessen 26.12.2026 23:24).
+- **Quelle:** https://aistudio.google.com/docs/interactions-overview.
+
+## S19 — Gemini Transcribe: stille Aufnahme liefert „completed“ ohne `steps`
+- **Symptom:** Der Parser meldet eine unbekannte Antwortstruktur.
+- **Fix:** „completed“ ohne `steps` als „keine Sprache“ werten (gemessen 26.12.2026 23:24, `gemini-transcribe-1`).

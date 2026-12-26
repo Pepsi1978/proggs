@@ -26,4 +26,6 @@ Stand: 21.10.2026, ergänzt 22.10.2026 10:01, ergänzt 26.12.2026 23:04
 | 14 | Alibaba rechnet trotz Gratis-Stunden ab | Nur Singapur, nur Echtzeit, Modell einzeln freischalten, 90 Tage | S14 |
 | 15 | Modell „gemini-3.8-flash-lite-transcribe“ nicht gefunden | Gibt es nicht (nur TTS) → gemini-3.5-transcribe | S15 |
 | 16 | Groq Whisper 429 „requests per day: Limit 100“ | Gratis-Tarif gekürzt → nicht wiederholen, Hauptweg `gemini-transcribe-1` | S16 |
-| 17 | Gemini Transcribe 1 lässt nach langer Stille Text weg (unbestätigt) | Mit langer Denkpause testen, Wort-Zeitstempel einschalten | S17 |
+| 17 | Gemini Transcribe verliert nach langer Pause still Text | Transcribe 1 ab 60 s Aufnahme mit `verbatim` + `timestamp_granularities:["word"]` | S17 |
+| 18 | Interactions API behält Aufnahmen bis 55 Tage | `"store": false` mitsenden | S18 |
+| 19 | „completed“ ohne `steps` | Stille Aufnahme, kein Fehler | S19 |
