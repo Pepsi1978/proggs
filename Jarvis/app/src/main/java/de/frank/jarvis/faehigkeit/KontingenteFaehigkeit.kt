@@ -404,8 +404,9 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
             return try {
                 val (konto, limits) = withTimeout(ANBIETER_FRIST_MS) { abfrage() }
                 // Fehlt nur ein Limit, bleibt dessen letzter Stand: Es darf nicht ohne Hinweis verschwinden.
-                // Gemini liefert alles auf einmal: Ein fehlender Name ist dort umbenannt oder entfallen, nicht ungelesen.
-                val fehlen = if (id == "gemini") emptyList() else vorher?.limits.orEmpty().filter { alt -> limits.none { it.name == alt.name } }
+                // Gemini und Claude liefern alles auf einmal: Ein fehlender Name ist dort umbenannt oder entfallen, nicht ungelesen
+                // (Claude Max 20x hat seit Dezember 2026 kein 5-Stunden-Limit mehr, five_hour ist dann null).
+                val fehlen = if (id == "gemini" || id == "claude") emptyList() else vorher?.limits.orEmpty().filter { alt -> limits.none { it.name == alt.name } }
                 val erwartet = if (id == "kimi") 2 else 1
                 val hinweis = if (fehlen.isNotEmpty() || limits.size < erwartet) "Ein Limit ließ sich gerade nicht lesen" + (if (fehlen.isNotEmpty()) ", dort steht der letzte Stand." else ".") else null
                 Anbieter(id, titel, konto, limits + fehlen, hinweis, false, System.currentTimeMillis())
