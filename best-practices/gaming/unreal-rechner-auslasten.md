@@ -13,5 +13,5 @@
 8. **PCIe:** 5.0 x4 kostet in Unreal rund 1 %, 4.0 x4 rund 7 %, 3.0 x4 rund 10 % (Puget Systems, extern). Zum Streaming großer Welten fehlt eine Messung.
 
 ## Offen
-- Umzug der Engine von SATA auf NVMe: Wirkung auf Start und Bau nicht gemessen (geplant mit neuer Platte Ende Dezember 2026).
+- **Vor jedem Umzugsrat die Verknüpfung prüfen:** Ein Ordner auf einem langsamen Laufwerk kann ein Verweis (Junction) auf ein schnelles sein. Der Laufwerksbuchstabe sagt nichts; `(Get-Item <Ordner>).LinkType` und ein ungepuffertes Lesemaß schon (selbst erlebt, 26.12.2026: 4489 MB/s auf einer vermeintlichen SATA-Platte).
 - UBA für Shader auf einem einzelnen Rechner: Nutzen nicht belegt.
