@@ -206,7 +206,7 @@ def normalize_clock(screen):
     pattern = r'^(  📁 .+   💰 \$[0-9.]+   ⏳ )([0-9]+[hms])+(   🏷️ v[0-9.]+) *$'
     for i in range(bottom + 1, len(rows)):
         rows[i] = re.sub(pattern, r'\1<Laufzeit>\3', rows[i])
-        ctx = re.fullmatch(r'(  🧠 ctx [^┃]+┃ 🤖 [^┃]+┃ ⚡ [^┃]+┃ ⏱ 5h .+┃ 📅 7d .+┃ 🕐 )([0-2]\d:[0-5]\d)( *(?:/rc)? *)', rows[i])
+        ctx = re.fullmatch(r'(  🧠 ctx [^┃]+┃ 🤖 [^┃]+┃ ⚡ [^┃]+┃ (?:⏱ 5h .+┃ )?📅 7d .+┃ 🕐 )([0-2]\d:[0-5]\d)( *(?:/rc)? *)', rows[i])
         if ctx:
             row = ctx[1] + '<Uhrzeit>' + ctx[3]
             for label in ('⏱ 5h', '📅 7d'):

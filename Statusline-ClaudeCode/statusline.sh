@@ -285,7 +285,9 @@ if [ "$product_name" != "antigravity" ]; then
             _tok=""
             if [ -f "$_cu_cfg/.credentials.json" ]; then
                 _tok=$(jq -r --argjson now "$now_ts" "$_jq_tok" "$_cu_cfg/.credentials.json")
-            elif command -v security >/dev/null 2>&1; then
+            fi
+            # Auch bei abgelaufener Datei: OpenLauncherMac kopiert sie nur einmal, aktuell ist der Schluesselbund
+            if [ -z "${_tok%$'\r'}" ] && command -v security >/dev/null 2>&1; then
                 # macOS: Schluesselbund; eigener Konfigordner = Dienstname mit Hash-Anhang
                 _svc="Claude Code-credentials"
                 [ -n "$CLAUDE_CONFIG_DIR" ] && _svc="$_svc-$(printf '%s' "$CLAUDE_CONFIG_DIR" | shasum -a 256 | cut -c1-8)"
@@ -315,8 +317,9 @@ if [ "$product_name" != "antigravity" ]; then
         {
             IFS= read -r _cu_ts; _cu_ts="${_cu_ts%$'\r'}"
             case "$_cu_ts" in ''|*[!0-9]*) _cu_ts=0 ;; esac
-            # Aelter als 15 min (offline, abgemeldet): wieder die Werte aus dem stdin nehmen
-            if [ $((now_ts - _cu_ts)) -lt 900 ]; then
+            # Bis 24 h alt gilt der letzte Live-Stand (offline, Token ueber Nacht abgelaufen): Das stdin
+            # ruhender Sitzungen ist noch aelter und braechte den falschen Wert zurueck.
+            if [ $((now_ts - _cu_ts)) -lt 86400 ]; then
                 while IFS='|' read -r _a _u _r; do
                     _r="${_r%$'\r'}"
                     case "$_r" in ''|*[!0-9]*) _r=0 ;; esac
@@ -468,13 +471,11 @@ is_valid_sid() {
 
 # 1. SCHREIBEN — nur wenn ALLE Werte plausibel sind (Schicht 1: Praeventiv).
 #    NIEMALS bei leerer/ungueltiger session_id schreiben (kein rate-limits-.json mehr).
-#    Abos ohne 5h-Limit (Max 20x) liefern nur den 7d-Wert: dann 5h als 0 ohne Reset ablegen.
-#    Frueher wurde in dem Fall gar nicht geschrieben und ein alter 7d-Wert blieb stehen.
+#    Abos ohne 5h-Limit (Max 20x) liefern nur den 7d-Wert: dann nichts ablegen und unten den
+#    eigenen 7d-Wert nehmen, nie den einer frueheren Sitzung (deren Alter waere nicht erkennbar).
 my_state="$state_dir/rate-limits-$session_id.json"
 no_five=""
-if [ -z "$five_h_used_raw" ] && [ -n "$week_used_raw" ]; then
-    no_five="1"; five_h_used_raw=0; five_h_resets_raw=0
-fi
+[ "$product_name" != "antigravity" ] && [ -z "$five_h_used_raw" ] && [ -n "$week_used_raw" ] && no_five="1"
 if is_valid_sid "$session_id" \
    && is_valid_pct "$five_h_used_raw" \
    && { [ -z "$week_used_raw" ] || [ "$week_used_raw" = "null" ] || is_valid_pct "$week_used_raw"; } \
@@ -541,6 +542,7 @@ if [ "$do_cleanup" = "1" ]; then
     : > "$cleanup_marker" 2>/dev/null
     find "$state_dir" -name "rate-limits-*.json" -mmin +1440 -delete 2>/dev/null
     find "$state_dir" -name "ctx-*" -mmin +1440 -delete 2>/dev/null
+    find "$state_dir" -name "claude-usage-*.[0-9]*" -mmin +60 -delete 2>/dev/null   # abgebrochene Abrufe
     # Zusaetzlich: Files von fremden Accounts (anderer Fingerprint) sofort weg —
     # nicht erst nach 24h. Sonst zeigt nach Account-Wechsel die alte Anzeige.
     if [ "$account_fp" != "default" ]; then
@@ -651,7 +653,7 @@ fi
 
 # 4. Wenn Cross-Session-Werte vorhanden sind: diese verwenden statt Input.
 from_other_session=""
-if [ -n "$fresh_five" ] && [ "$fresh_five" != "null" ] && { [ "$fresh_five" != "0" ] || [ -n "$no_five" ]; }; then
+if [ -n "$fresh_five" ] && [ "$fresh_five" != "null" ] && [ "$fresh_five" != "0" ] && [ -z "$no_five" ]; then
     five_h_used="$fresh_five"
     week_used="$fresh_seven"
     five_h_resets="$fresh_resets"
@@ -668,12 +670,10 @@ else
     week_resets="$week_resets_raw"
 fi
 
-# Claude: der Live-Stand von Anthropic geht immer vor. Das 5h-Limit erscheint nur, wenn
-# Anthropic fuer dieses Abo eines meldet (Max 20x hat keines mehr, Stand 26.12.2026).
-if [ "$product_name" != "antigravity" ]; then
-    if [ -n "$cu_week" ]; then
-        week_used="$cu_week"; week_resets="$cu_week_r"
-    fi
+# Claude: der Live-Stand von Anthropic geht immer vor, auch wenn er KEIN 5h-Limit nennt
+# (Max 20x hat keines mehr, Stand 26.12.2026). Ohne Live-Stand bleiben die Werte von oben.
+if [ -n "$cu_week" ]; then
+    week_used="$cu_week"; week_resets="$cu_week_r"
     five_h_used="$cu_five"; five_h_resets="$cu_five_r"
 fi
 

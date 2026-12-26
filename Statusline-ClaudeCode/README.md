@@ -1,6 +1,6 @@
 # Status Line Claude Code
 
-Version 0.1.1 – 26.12.2026 13:48 Uhr.
+Version 0.1.2 – 26.12.2026 13:56 Uhr.
 
 Gesicherte Statuszeile aus dem aktuell verwendeten OpenLauncher-Claude-Code-Profil, damit sie auf jedem anderen Windows-Rechner genauso aussieht. Gegenstück zu [Statusline-Codex](../Statusline-Codex/README.md).
 

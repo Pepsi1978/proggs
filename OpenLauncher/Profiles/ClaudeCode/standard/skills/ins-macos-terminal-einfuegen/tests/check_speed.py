@@ -1,4 +1,5 @@
 """Regression tests for wrapped submission and positional compact reads; isolated tmux."""
+import re
 import hashlib
 import importlib.util
 import json
@@ -33,6 +34,11 @@ assert module.normalize_clock(screen) == module.normalize_clock(new_clock)
 assert 'Antwort 22:17 (3h52m)' in module.normalize_clock(screen)
 for replacement in [('15%', '16%'), ('38%', '39%'), ('Opus 5', 'Anderes Modell'), ('HIGH', 'LOW')]:
     assert module.normalize_clock(screen.replace(*replacement)) != module.normalize_clock(screen)
+# Abo ohne 5-Stunden-Limit (Max 20x): Fußzeile ohne 5h-Abschnitt
+ohne_5h = re.sub(r'⏱ 5h .+┃ 📅', '📅', screen)
+assert '⏱' not in ohne_5h
+assert module.normalize_clock(ohne_5h) == module.normalize_clock(ohne_5h.replace('🕐 22:17', '🕐 22:18').replace('(1D14H)', '(1D13H)'))
+assert module.normalize_clock(ohne_5h.replace('38%', '39%')) != module.normalize_clock(ohne_5h)
 for old_rows, new_rows in [
     (['alt', 'gleich', 'gleich', 'Ende'], ['gleich', 'gleich', 'Ende', 'neu']),
     (['A', 'B', 'A'], ['A', 'A', 'B', 'A']),
