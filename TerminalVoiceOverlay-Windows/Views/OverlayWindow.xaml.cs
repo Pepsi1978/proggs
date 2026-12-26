@@ -174,6 +174,25 @@ namespace TerminalVoiceOverlay.Views
         /// <summary>Drive-Sync des persoenlichen Vokabular-Woerterbuchs. Lazy wie _slotSync.</summary>
         private PromptVocabularyDriveSync? _vocabSync;
 
+        /// <summary>Bezahlschluessel fuer die Transkription: wie bei der Textkorrektur zuerst
+        /// der aus dem Einstellungsdialog (Datenbank), sonst der aus der .env.</summary>
+        private static async Task<string?> GetPaidGeminiKeyAsync(string? envKey)
+        {
+            try
+            {
+                using var scope = PromptBoardHost.Services.CreateScope();
+                var settings = await scope.ServiceProvider
+                    .GetRequiredService<PromptBoard.Core.Repositories.IAppSettingsRepository>()
+                    .GetAsync().ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(settings.GeminiApiKey)) return settings.GeminiApiKey.Trim();
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Warn("STT", "paid_key_from_db_failed", ("error", ex.Message));
+            }
+            return envKey;
+        }
+
         /// <summary>
         /// Liefert den AKTIVEN GeminiClient — der Key kommt bevorzugt aus
         /// dem PromptBoard-Settings-Dialog (zentrale Quelle der Wahrheit).
@@ -522,9 +541,8 @@ namespace TerminalVoiceOverlay.Views
             _groqClient      = new GroqWhisperClient(config.GroqApiKey, config.WhisperModel, config.WhisperLang, config.WhisperUrl);
             _stt             = new SpeechToTextRouter(
                 _groqClient,
-                config.GeminiTranscribeAvailable
-                    ? new GeminiBatchTranscribeClient(config.GeminiTranscribeApiKey, config.GeminiApiKey)
-                    : null);
+                new GeminiBatchTranscribeClient(config.GeminiTranscribeApiKey,
+                    () => GetPaidGeminiKeyAsync(config.GeminiApiKey)));
             _terminalWatcher = new TerminalWatcher(config.TerminalProcessNames);
 
             if (config.GeminiAvailable)

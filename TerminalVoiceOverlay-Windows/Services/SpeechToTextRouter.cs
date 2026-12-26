@@ -61,9 +61,11 @@ namespace TerminalVoiceOverlay.Services
             }
             catch (NoSpeechException)
             {
-                // Stille Aufnahme ist ein gueltiges Ergebnis, kein Ausfall —
-                // durchreichen, damit nichts getippt wird.
-                throw;
+                // Gemini fand keinen Text. Damit leise Gesprochenes nicht verloren
+                // geht, entscheidet Groq: dessen lokaler Vorfilter verwirft echte
+                // Stille vor dem Senden (wieder NoSpeechException).
+                DiagLog.Warn("STT", "gemini_no_speech_check_groq", ("engine", engine));
+                return await _groq.TranscribeAsync(wavFilePath).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

@@ -24,7 +24,6 @@ namespace TerminalVoiceOverlay.Services
         // Das Modell waehlt der Einstellungsdialog, nicht mehr die .env
         // (GEMINI_TRANSCRIBE_MODEL / _BATCH_MODEL werden ignoriert).
         public string? GeminiTranscribeApiKey { get; }
-        public bool GeminiTranscribeAvailable => GeminiAvailable || !string.IsNullOrEmpty(GeminiTranscribeApiKey);
 
         // Audio
         public int AudioSampleRate { get; }

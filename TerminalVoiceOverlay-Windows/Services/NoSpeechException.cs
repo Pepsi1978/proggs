@@ -3,12 +3,10 @@ using System;
 namespace TerminalVoiceOverlay.Services
 {
     /// <summary>
-    /// Die Aufnahme enthielt keinen erkennbaren Sprachinhalt. Bewusst eine
-    /// eigene Ausnahme statt einer allgemeinen: der Router darf bei einem
-    /// TECHNISCHEN Fehler (Kontingent erschoepft, Netz weg) auf den anderen
-    /// Dienst ausweichen, aber NICHT bei einer stillen Aufnahme — sonst wuerde
-    /// eine versehentlich leere Aufnahme zweimal verschickt und am Ende doch
-    /// eine halluzinierte Floskel getippt.
+    /// Die Aufnahme enthielt keinen erkennbaren Sprachinhalt. Eigene
+    /// Ausnahme statt einer allgemeinen: es ist kein technischer Fehler. Meldet
+    /// Gemini sie, fragt der Router noch Groq; dessen lokaler Vorfilter haelt
+    /// echte Stille zurueck, damit keine halluzinierte Floskel getippt wird.
     /// </summary>
     public sealed class NoSpeechException : Exception
     {

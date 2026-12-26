@@ -91,7 +91,7 @@
                             <TextBlock Style="{StaticResource CardHeader}" Text="API-Schlüssel"/>
                             <TextBlock Style="{StaticResource FieldLabel}" Text="Groq API Key (für Whisper-Transkription)"/>
                             <TextBox x:Name="GroqKeyBox" Style="{StaticResource DarkBox}" Margin="0,0,0,10"/>
-                            <TextBlock Style="{StaticResource FieldLabel}" Text="Gemini API Key (optional, Bezahlschlüssel für Text-Korrektur)"/>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Gemini API Key (optional, Bezahlschlüssel für Text-Korrektur und Transkription)"/>
                             <TextBox x:Name="GeminiKeyBox" Style="{StaticResource DarkBox}"/>
                         </StackPanel>
                     </Border>
@@ -144,7 +144,7 @@
                                 <ComboBoxItem Content="Bezahlschlüssel, bei Limit der kostenlose"/>
                             </ComboBox>
                             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
-                                       Text="Kostenlos sind am Tag 300 Diktate mit Transcribe 1 und 25 mit 3.5 Transcribe. Mit dem Bezahlschlüssel kostet eine Stunde Sprache rund 0,19 $ (Transcribe 1) oder 0,31 $ (3.5). Beide Schlüssel stehen in SK/VoiceOverlays/.env: GEMINI_TRANSCRIBE_API_KEY ist der kostenlose, GEMINI_API_KEY der bezahlte."/>
+                                       Text="Kostenlos sind am Tag 300 Diktate mit Transcribe 1 und 25 mit 3.5 Transcribe. Mit dem Bezahlschlüssel kostet eine Stunde Sprache rund 0,19 $ (Transcribe 1) oder 0,31 $ (3.5). Der kostenlose Schlüssel steht in SK/VoiceOverlays/.env (GEMINI_TRANSCRIBE_API_KEY), der bezahlte oben im Feld oder dort als GEMINI_API_KEY."/>
                             <TextBlock Style="{StaticResource FieldLabel}" Margin="0,14,0,4" Text="Wie wörtlich soll Gemini transkribieren?"/>
                             <ComboBox x:Name="TranscriptionModeBox"
                                       Background="#FF1B1B1B" Foreground="Black"

@@ -31,7 +31,7 @@ namespace TerminalVoiceOverlay.Services
     /// Stille: der Text davor fehlte in 2 von 2 Laeufen). Mit Wort-Zeitstempeln
     /// blieb er in 7 von 7 Laeufen erhalten. Sie gibt es nur in "verbatim" und
     /// nur bei Transcribe 1; deshalb laufen dort Aufnahmen ueber
-    /// <see cref="LongRecordingBytes"/> immer wortgetreu mit Zeitstempeln.
+    /// <see cref="LongRecordingSeconds"/> immer wortgetreu mit Zeitstempeln.
     ///
     /// VERBATIM ODER SMART: umschaltbar in den Einstellungen, siehe
     /// <see cref="TranscriptionModeSetting"/>. Voreinstellung ist verbatim,
@@ -57,11 +57,10 @@ namespace TerminalVoiceOverlay.Services
         private const string Transcribe1 = "gemini-transcribe-1";
         private const string Transcribe35 = "gemini-3.5-transcribe";
 
-        /// <summary>Eine Minute bei 16 kHz, 16 Bit, mono.</summary>
-        private const int LongRecordingBytes = 60 * 32_000;
+        private const double LongRecordingSeconds = 60;
 
         private readonly string? _freeKey;
-        private readonly string? _paidKey;
+        private readonly Func<Task<string?>> _paidKey;
 
         private const string Endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
 
@@ -76,8 +75,9 @@ namespace TerminalVoiceOverlay.Services
         };
 
         /// <param name="freeKey">Schluessel des Gratis-Projekts</param>
-        /// <param name="paidKey">Schluessel des Bezahl-Projekts</param>
-        public GeminiBatchTranscribeClient(string? freeKey, string? paidKey)
+        /// <param name="paidKey">Liefert je Aufnahme den Schluessel des Bezahl-Projekts, damit eine
+        /// Aenderung im Einstellungsdialog sofort gilt</param>
+        public GeminiBatchTranscribeClient(string? freeKey, Func<Task<string?>> paidKey)
         {
             _freeKey = freeKey;
             _paidKey = paidKey;
@@ -89,14 +89,25 @@ namespace TerminalVoiceOverlay.Services
         /// 30.08.2026: 120 s Limit, Knopf zwei Minuten orange). Lange Aufnahmen
         /// brauchen mehr (5 min: 17 s, 10 min: 30 s), daher 5 s je Audiominute dazu.
         /// </summary>
-        private static TimeSpan Budget(int wavBytes) =>
-            TimeSpan.FromSeconds(30 + 5.0 * wavBytes / LongRecordingBytes);
+        private static TimeSpan Budget(double audioSeconds) =>
+            TimeSpan.FromSeconds(30 + 5.0 * audioSeconds / 60);
 
-        /// <summary>Fehler des Dienstes; <see cref="KeyProblem"/> = der andere Schluessel kann helfen.</summary>
-        private sealed class GeminiHttpException : Exception
+        /// <summary>Laenge aus der Byterate im WAV-Kopf (Offset 28); ohne brauchbaren Kopf 16 kHz/16 Bit/mono.</summary>
+        private static double AudioSeconds(byte[] wav)
+        {
+            int byteRate = wav.Length > 44 ? BitConverter.ToInt32(wav, 28) : 0;
+            return wav.Length / (double)(byteRate > 0 ? byteRate : 32_000);
+        }
+
+        /// <summary>
+        /// Google hat geantwortet, aber ohne brauchbares Ergebnis: weiter in der Kette.
+        /// <see cref="KeyProblem"/> = der andere Schluessel kann helfen, sonst gleich das andere Modell.
+        /// </summary>
+        private sealed class GeminiServiceException : Exception
         {
             public bool KeyProblem { get; }
-            public GeminiHttpException(int status, string body)
+            public GeminiServiceException(string message) : base(message) { }
+            public GeminiServiceException(int status, string body)
                 : base(status == 429
                     ? "Gemini-Kontingent erschoepft (429)"
                     : $"Gemini-Transkription Fehler {status}: {body}")
@@ -111,8 +122,9 @@ namespace TerminalVoiceOverlay.Services
             var wav = await File.ReadAllBytesAsync(wavFilePath).ConfigureAwait(false);
             var audio = Convert.ToBase64String(wav);
             var vocabulary = PersonalVocabulary.Load();
-            var keys = OrderedKeys();
-            using var budget = new CancellationTokenSource(Budget(wav.Length));
+            var keys = OrderedKeys(_freeKey, await _paidKey().ConfigureAwait(false));
+            var seconds = AudioSeconds(wav);
+            using var budget = new CancellationTokenSource(Budget(seconds));
 
             Exception? last = null;
             foreach (var model in prefer35 ? new[] { Transcribe35, Transcribe1 } : new[] { Transcribe1, Transcribe35 })
@@ -121,14 +133,15 @@ namespace TerminalVoiceOverlay.Services
                 {
                     try
                     {
-                        return await SendAsync(model, name, key, wav.Length, audio, vocabulary, budget.Token)
+                        return await SendAsync(model, name, key, seconds, audio, vocabulary, budget.Token)
                             .ConfigureAwait(false);
                     }
-                    catch (GeminiHttpException ex)
+                    catch (GeminiServiceException ex)
                     {
                         last = ex;
                         DiagLog.Warn("GeminiBatch", "attempt_failed",
-                            ("model", model), ("key", name), ("keyProblem", ex.KeyProblem));
+                            ("model", model), ("key", name), ("keyProblem", ex.KeyProblem),
+                            ("error", ex.Message.Length > 200 ? ex.Message.Substring(0, 200) : ex.Message));
                         if (!ex.KeyProblem) break;   // der andere Schluessel trifft denselben Serverfehler
                     }
                 }
@@ -137,22 +150,22 @@ namespace TerminalVoiceOverlay.Services
         }
 
         /// <summary>Vorhandene Schluessel in der eingestellten Reihenfolge, doppelte nur einmal.</summary>
-        private List<(string Name, string Key)> OrderedKeys()
+        private static List<(string Name, string Key)> OrderedKeys(string? freeKey, string? paidKey)
         {
             var keys = new List<(string Name, string Key)>();
-            if (!string.IsNullOrEmpty(_freeKey)) keys.Add((GeminiKeyOrderSetting.Free, _freeKey));
-            if (!string.IsNullOrEmpty(_paidKey) && _paidKey != _freeKey) keys.Add((GeminiKeyOrderSetting.Paid, _paidKey));
+            if (!string.IsNullOrEmpty(freeKey)) keys.Add((GeminiKeyOrderSetting.Free, freeKey));
+            if (!string.IsNullOrEmpty(paidKey) && paidKey != freeKey) keys.Add((GeminiKeyOrderSetting.Paid, paidKey));
             if (GeminiKeyOrderSetting.PaidFirst) keys.Reverse();
             return keys;
         }
 
-        private static async Task<string> SendAsync(string model, string keyName, string apiKey, int wavBytes,
+        private static async Task<string> SendAsync(string model, string keyName, string apiKey, double audioSeconds,
             string audio, string[] vocabulary, CancellationToken token)
         {
             var sw = Stopwatch.StartNew();
-            bool wordTimestamps = model == Transcribe1 && wavBytes > LongRecordingBytes;
+            bool wordTimestamps = model == Transcribe1 && audioSeconds > LongRecordingSeconds;
             var mode = wordTimestamps ? TranscriptionModeSetting.Verbatim : TranscriptionModeSetting.Current;
-            DiagLog.Write("GeminiBatch", "start", ("model", model), ("key", keyName), ("wavBytes", wavBytes),
+            DiagLog.Write("GeminiBatch", "start", ("model", model), ("key", keyName), ("audioSec", (int)audioSeconds),
                 ("vocabWords", vocabulary.Length), ("mode", mode), ("wordTimestamps", wordTimestamps));
 
             // Verbatim (Standard) = wortgetreu; smart = aufgeraeumt, aber laesst
@@ -166,6 +179,8 @@ namespace TerminalVoiceOverlay.Services
             var payload = new
             {
                 model,
+                // Vorgabe waere true: Google behielte Aufnahme und Text bis zu 55 Tage.
+                store = false,
                 input = new object[]
                 {
                     new
@@ -198,11 +213,11 @@ namespace TerminalVoiceOverlay.Services
             {
                 DiagLog.Warn("GeminiBatch", "http_error", ("status", status),
                     ("body", body.Length > 500 ? body.Substring(0, 500) + "…" : body));
-                throw new GeminiHttpException(status, body);
+                throw new GeminiServiceException(status, body);
             }
 
-            // ExtractText throws a plain Exception for an unexpected response shape
-            // (-> Groq fallback in SpeechToTextRouter). NoSpeech only when the
+            // ExtractText throws GeminiServiceException for an unexpected response shape
+            // (-> other Gemini model, then Groq). NoSpeech only when the
             // structure is valid but carries no text.
             var text = ExtractText(body);
             if (string.IsNullOrWhiteSpace(text))
@@ -220,8 +235,8 @@ namespace TerminalVoiceOverlay.Services
         /// <c>output_text</c>-Feld gibt es nur in den SDKs, nicht in der
         /// REST-Antwort — dort muss der Baum selbst durchlaufen werden.
         /// Tolerant also accepts an <c>outputs[]</c> array (older/alternative
-        /// Interactions response shape). Throws a plain Exception (technical
-        /// failure -> Groq fallback) when the interaction did not complete or the
+        /// Interactions response shape). Throws GeminiServiceException (technical
+        /// failure -> next step of the chain) when the interaction did not complete or the
         /// structure is unknown; returns an empty string only for a completed but
         /// text-less response (= no speech).
         /// </summary>
@@ -231,24 +246,24 @@ namespace TerminalVoiceOverlay.Services
             try { doc = JsonDocument.Parse(responseJson); }
             catch (JsonException ex)
             {
-                throw new Exception("Gemini-Transkription: Antwort ist kein gueltiges JSON — " + ex.Message);
+                throw new GeminiServiceException("Gemini-Transkription: Antwort ist kein gueltiges JSON — " + ex.Message);
             }
 
             using (doc)
             {
                 var root = doc.RootElement;
                 if (root.ValueKind != JsonValueKind.Object)
-                    throw new Exception("Gemini-Transkription: unerwartete Antwortstruktur (kein JSON-Objekt)");
+                    throw new GeminiServiceException("Gemini-Transkription: unerwartete Antwortstruktur (kein JSON-Objekt)");
 
                 if (root.TryGetProperty("error", out var error))
-                    throw new Exception("Gemini-Transkription: " + error);
+                    throw new GeminiServiceException("Gemini-Transkription: " + error);
 
                 if (root.TryGetProperty("status", out var status) &&
                     status.ValueKind == JsonValueKind.String &&
                     !string.Equals(status.GetString(), "completed", StringComparison.OrdinalIgnoreCase))
                 {
                     DiagLog.Warn("GeminiBatch", "unexpected_status", ("status", status.GetString() ?? ""));
-                    throw new Exception($"Gemini-Transkription nicht abgeschlossen (status: {status.GetString()})");
+                    throw new GeminiServiceException($"Gemini-Transkription nicht abgeschlossen (status: {status.GetString()})");
                 }
 
                 bool hasSteps = root.TryGetProperty("steps", out var steps) && steps.ValueKind == JsonValueKind.Array;
@@ -260,7 +275,7 @@ namespace TerminalVoiceOverlay.Services
                         return string.Empty;
                     DiagLog.Warn("GeminiBatch", "unexpected_structure",
                         ("preview", responseJson.Length > 300 ? responseJson.Substring(0, 300) + "…" : responseJson));
-                    throw new Exception("Gemini-Transkription: unerwartete Antwortstruktur (weder steps noch outputs)");
+                    throw new GeminiServiceException("Gemini-Transkription: unerwartete Antwortstruktur (weder steps noch outputs)");
                 }
 
                 var result = new StringBuilder();
