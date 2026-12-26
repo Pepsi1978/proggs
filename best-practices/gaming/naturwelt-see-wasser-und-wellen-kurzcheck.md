@@ -1,4 +1,5 @@
 # Kurzcheck: Naturwelt: Seewasser, Wellen, Schaum, Spiegelung und Uferlinie (Stand 25.12.2026 15:35)
+- **Abgenommene Farbe brauner Waldseen:** Absorption 0,0060 / 0,0078 / 0,0155 je cm, Streuung 0,00011 / 0,00014 / 0,00013, Weg mit Brechung und Streuung nach Sonnenhöhe korrigiert (Volltext, erster Abschnitt).
 - **Wellen eines kleinen Sees (3 km freie Strecke):** 3 m/s: Hs 0,08 m, L 1,5 m · 6 m/s: 0,16 m, 2,4 m · 9 m/s: 0,25 m, 3,2 m · 13 m/s: 0,37 m, 4,2 m · 17 m/s: 0,51 m, 5,2 m. Größte Welle etwa 1,8 × Hs. Näherung: `Hs = 0,022·U^1,11`, `L = 0,72·U^0,74`.
 - **Freie Strecke entscheidet:** Hs wächst mit der Wurzel der Strecke. Eine Bucht mit 1 km hat gut die halbe Höhe von 3 km.
 - **Überhöhung fürs Spiel:** Höhe × 1,4, Länge × 1,3 wirkt lebendig, Steilheit Hs/L unter 0,12 halten.

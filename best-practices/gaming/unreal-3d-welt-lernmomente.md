@@ -25,6 +25,7 @@
 | Fels | glatte steile Landschaft, aufgemalte Haarrisse | Spalten in der Höhenkarte, breit und geschwungen; keine gemalten Linien | Regelwerk 4 und 11 |
 | Moos am Ufer | Kante wie mit dem Lineal | Kies, Flechte, Polster, Teppich in Stufen; Kartenrand im Stoff mit Rauschen verzogen | Regelwerk 11, Bugs 20 |
 | Seegrund | im 2-m-Raster kantig, dann beim Glätten Täler verbogen | nur innerhalb der Wassermaske glätten | Regelwerk 11, Nachtrag |
+| Wasserfarbe brauner Waldseen | abends orange, flach gesehen zu dunkel | Absorption 0,0060 / 0,0078 / 0,0155, Weg mit Brechung, Streuung nach Sonnenhöhe: „eins zu eins realistisch“ | `naturwelt-see-wasser-und-wellen.md`, erster Abschnitt |
 | Wellen | gleichmäßiges Tapetenmuster, springende Phasen | mehrere Richtungen, Weg aufsummieren, Richtung nie laufend nachdrehen | Regelwerk 5 |
 | Bäume | ein großes Modell auf 0,2 verkleinert | für jede Höhe das passende Modell, Maßstab 0,7 bis 1,35 (gerechnet, Abnahme steht aus) | Regelwerk 11, Nachtrag |
 | Nadelteppich, Totholz | Scan an jedem beliebigen Ort, dreimal derselbe Stamm | Standortregel je Scan, gleiche Stücke mindestens 60 m auseinander | Regelwerk 11 |

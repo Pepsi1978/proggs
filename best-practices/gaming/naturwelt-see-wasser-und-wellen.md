@@ -6,6 +6,21 @@
 **Kennzeichen:** [B] belegt, Quelle selbst gelesen · [S] nur Suchauszug · [Q] Engine-Quelltext 5.9.0 · [A] abgeleitet oder gerechnet, im Bild prüfen.
 `U` = mittleres Windtempo in 10 m Höhe. `Hs` = kennzeichnende Wellenhöhe (Mittel des höchsten Drittels), `Tp` = Periode, `L` = Wellenlänge.
 
+## Abgenommene Wasserfarbe (Stand 26.12.2026 23:03)
+
+Von jemandem, der die Seen aus eigener Anschauung kennt, mehrfach bestätigt: „eins zu eins realistisch“, besonders das Bräunliche im Flachen. Gilt für klare, humusbraune Waldseen in Westschweden, Unreal 5.9.0, Single Layer Water.
+
+| Wert | Rot | Grün | Blau |
+|---|---|---|---|
+| Absorption (1/cm) | 0,0060 | 0,0078 | 0,0155 |
+| Streuung (1/cm) | 0,00011 | 0,00014 | 0,00013 |
+
+Die Farbe entsteht erst im Zusammenspiel:
+- **Weg durchs Wasser mit Brechung rechnen.** Unreal nimmt den ungebrochenen Weg, flach gesehen wird das Wasser dadurch zu dunkel. Beide Koeffizienten mit `(1/ct + 1) / (1/z + 1)` malnehmen, mindestens 0,12; `z` = senkrechter Anteil der Blickrichtung (mindestens 0,02), `ct = sqrt(1 - (1 - z²)/1,777)`.
+- **Streuung mit der Sonnenhöhe verringern.** Unreal rechnet, als fiele die Sonne immer senkrecht ein; abends glüht der See dann orange. Faktor: Sinus der Sonnenhöhe mal durchgelassener Anteil (Fresnel), plus 0,015.
+- **Heller Grund nur im Flachen,** nach unten dunkler. Die Farbe kommt vom Grund durch braunes Wasser, nicht aus gefärbtem Wasser.
+- Nach der Abnahme nicht mehr anfassen. Änderungen am Grund gegen dieselbe Ansicht prüfen.
+
 ## Kurzcheck
 
 - **Wellen eines kleinen Sees (3 km freie Strecke):** 3 m/s: Hs 0,08 m, L 1,5 m · 6 m/s: 0,16 m, 2,4 m · 9 m/s: 0,25 m, 3,2 m · 13 m/s: 0,37 m, 4,2 m · 17 m/s: 0,51 m, 5,2 m. Größte Welle etwa 1,8 × Hs. Näherung: `Hs = 0,022·U^1,11`, `L = 0,72·U^0,74`.
