@@ -1,0 +1,13 @@
+{
+ "quelle": "62df195bb2687a1f31e54acea3b73c39fdffad63",
+ "plattform": "mac",
+ "titel": "Jarvis: review-befunde der dialogwächter behoben, herkunft über sudo, kurzlebige shells und neustarts hinweg, relay ordnet dialoge nur schon laufenden handy-aufträgen zu (1.8.1212)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Mac.lan",
+ "zeit": "2026-12-27T00:31:27+01:00"
+}
