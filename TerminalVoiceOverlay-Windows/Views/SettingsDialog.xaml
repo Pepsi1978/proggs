@@ -91,7 +91,7 @@
                             <TextBlock Style="{StaticResource CardHeader}" Text="API-Schlüssel"/>
                             <TextBlock Style="{StaticResource FieldLabel}" Text="Groq API Key (für Whisper-Transkription)"/>
                             <TextBox x:Name="GroqKeyBox" Style="{StaticResource DarkBox}" Margin="0,0,0,10"/>
-                            <TextBlock Style="{StaticResource FieldLabel}" Text="Gemini API Key (optional, für Text-Korrektur)"/>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Gemini API Key (optional, Bezahlschlüssel für Text-Korrektur)"/>
                             <TextBox x:Name="GeminiKeyBox" Style="{StaticResource DarkBox}"/>
                         </StackPanel>
                     </Border>
@@ -106,8 +106,8 @@
                                       BorderBrush="#FF454545" BorderThickness="1"
                                       Padding="8,6" FontSize="13" Margin="0,0,0,8">
                                 <ComboBoxItem Content="Groq Whisper — schnell, mit Stille-Schutz"/>
-                                <ComboBoxItem Content="Gemini Transcribe — genauer, kostenlos (empfohlen)"/>
-                                <ComboBoxItem Content="Gemini Transcribe Live — Streaming-Variante"/>
+                                <ComboBoxItem Content="Gemini Transcribe 1 — neu, schneller, beste Eigennamen (empfohlen)"/>
+                                <ComboBoxItem Content="Gemini 3.5 Transcribe — der Vorgänger"/>
                                 <ComboBoxItem Content="Parakeet primeline — offline auf diesem Rechner, Deutsch"/>
                             </ComboBox>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
@@ -135,6 +135,16 @@
                             </ComboBox>
                             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
                                        Text="large-v3 macht auf Deutsch deutlich weniger Fehler (Alltagssätze 4,8 % statt 8,6 %), ist etwas langsamer und kostet im Gratis-Kontingent nichts extra. Groq sperrt es aber zunächst: einmalig unter console.groq.com/settings/limits für deine Organisation freischalten. Solange es gesperrt ist, nimmt das Overlay automatisch Turbo, kein Diktat geht verloren. Gilt auch als Rückfall, wenn Gemini ausfällt."/>
+                            <TextBlock Style="{StaticResource FieldLabel}" Margin="0,14,0,4" Text="Welcher Gemini-Schlüssel zuerst?"/>
+                            <ComboBox x:Name="GeminiKeyOrderBox"
+                                      Background="#FF1B1B1B" Foreground="Black"
+                                      BorderBrush="#FF454545" BorderThickness="1"
+                                      Padding="8,6" FontSize="13" Margin="0,0,0,8">
+                                <ComboBoxItem Content="Kostenloser Schlüssel, bei Limit der Bezahlschlüssel"/>
+                                <ComboBoxItem Content="Bezahlschlüssel, bei Limit der kostenlose"/>
+                            </ComboBox>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                                       Text="Kostenlos sind am Tag 300 Diktate mit Transcribe 1 und 25 mit 3.5 Transcribe. Mit dem Bezahlschlüssel kostet eine Stunde Sprache rund 0,19 $ (Transcribe 1) oder 0,31 $ (3.5). Beide Schlüssel stehen in SK/VoiceOverlays/.env: GEMINI_TRANSCRIBE_API_KEY ist der kostenlose, GEMINI_API_KEY der bezahlte."/>
                             <TextBlock Style="{StaticResource FieldLabel}" Margin="0,14,0,4" Text="Wie wörtlich soll Gemini transkribieren?"/>
                             <ComboBox x:Name="TranscriptionModeBox"
                                       Background="#FF1B1B1B" Foreground="Black"
@@ -144,9 +154,9 @@
                                 <ComboBoxItem Content="Aufgeräumt — Absätze, Füllwörter raus"/>
                             </ComboBox>
                             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
-                                       Text="Gemessen sind beide gleich schnell (Median 4,6 s gegen 6,1 s — der Unterschied liegt im Rauschen der Serverlast). Aufgeräumt setzt Absätze und wirft Füllwörter raus, formuliert dabei aber um und ließ in JEDEM Messdurchgang ein Wort weg (aus &quot;Ich frage mich&quot; wurde &quot;Frage mich&quot;). Bei einer Zahl, einem Dateinamen oder einem &quot;nicht&quot; wäre das teuer — deshalb ist wortgetreu voreingestellt. Füllwörter räumt die Gemini-Korrektur ohnehin weg. Gilt nur für die Gemini-Modelle, nicht für Groq."/>
+                                       Text="Gemessen sind beide gleich schnell (Median 4,6 s gegen 6,1 s — der Unterschied liegt im Rauschen der Serverlast). Aufgeräumt setzt Absätze und wirft Füllwörter raus, formuliert dabei aber um und ließ in JEDEM Messdurchgang ein Wort weg (aus &quot;Ich frage mich&quot; wurde &quot;Frage mich&quot;). Bei einer Zahl, einem Dateinamen oder einem &quot;nicht&quot; wäre das teuer — deshalb ist wortgetreu voreingestellt. Füllwörter räumt die Gemini-Korrektur ohnehin weg. Gilt nur für die Gemini-Modelle, nicht für Groq. Aufnahmen über einer Minute schreibt Transcribe 1 immer wortgetreu, weil nur so auch nach langen Denkpausen kein Text fehlt."/>
                             <TextBlock Style="{StaticResource Hint}"
-                                       Text="Gemini Transcribe ist der von Google für fertige Aufnahmen vorgesehene Weg: gemessen 4,4 s statt 15,1 s gegenüber der Live-Variante, Wortfehlerrate 2,6 % gegenüber 4,0 % (Groq: 4,6 %), und dein Wörterbuch geht direkt in die Erkennung. Die Live-Variante ist für Echtzeit-Streaming gebaut und hier nur zum Vergleich drin. Der Stille-Schutz gegen Whisper-Halluzinationen (&quot;Vielen Dank&quot;, &quot;Untertitel&quot;) greift nur bei Groq — er hängt an Whisper-Messwerten, die Gemini nicht liefert. Fällt Gemini aus (Kontingent erschöpft, Netz weg), springt automatisch Groq ein, damit kein Diktat verloren geht. Die Umschaltung wirkt sofort, ohne Neustart."/>
+                                       Text="Transcribe 1 ist im eigenen deutschen Test etwa eine Sekunde schneller als 3.5 (2,9 s gegen 4,05 s) und trifft Eigennamen besser (0 % gegen 2,4 % Fehler), sonst sind beide gleichauf. Groq Turbo lag bei rund 10 % Fehlern. Dein Wörterbuch geht bei Gemini direkt in die Erkennung. Ist das gewählte Modell am Limit oder gestört, springt erst der andere Schlüssel, dann das andere Gemini-Modell und zuletzt Groq ein, damit kein Diktat verloren geht. Der Stille-Schutz gegen Whisper-Halluzinationen (&quot;Vielen Dank&quot;, &quot;Untertitel&quot;) greift nur bei Groq. Die Umschaltung wirkt sofort, ohne Neustart."/>
                         </StackPanel>
                     </Border>
 

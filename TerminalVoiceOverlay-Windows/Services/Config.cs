@@ -19,13 +19,12 @@ namespace TerminalVoiceOverlay.Services
         public bool GeminiAvailable => !string.IsNullOrEmpty(GeminiApiKey);
 
         // Gemini Transcribe (Sprache-zu-Text, Alternative zu Groq Whisper).
-        // Eigener Schluessel, weil der Free-Tier-Key fuer die Transkription ein
-        // anderer sein darf als der Key fuer die Textkorrektur. Fehlt er, faellt
-        // GeminiTranscribeApiKey auf GEMINI_API_KEY zurueck.
+        // GEMINI_TRANSCRIBE_API_KEY ist der Schluessel des Gratis-Projekts,
+        // GEMINI_API_KEY der des Bezahl-Projekts. Reihenfolge: GeminiKeyOrderSetting.
+        // Das Modell waehlt der Einstellungsdialog, nicht mehr die .env
+        // (GEMINI_TRANSCRIBE_MODEL / _BATCH_MODEL werden ignoriert).
         public string? GeminiTranscribeApiKey { get; }
-        public string GeminiTranscribeModel { get; }
-        public string GeminiTranscribeBatchModel { get; }
-        public bool GeminiTranscribeAvailable => !string.IsNullOrEmpty(GeminiTranscribeApiKey);
+        public bool GeminiTranscribeAvailable => GeminiAvailable || !string.IsNullOrEmpty(GeminiTranscribeApiKey);
 
         // Audio
         public int AudioSampleRate { get; }
@@ -50,9 +49,7 @@ namespace TerminalVoiceOverlay.Services
 
             // Gemini Transcribe (optional)
             env.TryGetValue("GEMINI_TRANSCRIBE_API_KEY", out var transcribeKey);
-            GeminiTranscribeApiKey = string.IsNullOrEmpty(transcribeKey) ? GeminiApiKey : transcribeKey;
-            GeminiTranscribeModel = Get(env, "GEMINI_TRANSCRIBE_MODEL", "gemini-3.5-transcribe-live");
-            GeminiTranscribeBatchModel = Get(env, "GEMINI_TRANSCRIBE_BATCH_MODEL", "gemini-3.5-transcribe");
+            GeminiTranscribeApiKey = string.IsNullOrEmpty(transcribeKey) ? null : transcribeKey;
 
             // Audio
             AudioSampleRate = GetInt(env, "AUDIO_SAMPLE_RATE", 16000);

@@ -9,19 +9,17 @@ namespace TerminalVoiceOverlay.Services
     /// sie sofort wirkt, keinen Neustart braucht und sich TVO/CVO auf einem
     /// Rechner teilen.
     ///
-    /// Inhalt: "groq", "gemini", "gemini-live" oder "parakeet" (offline, ParakeetLocalClient). Fehlende/kaputte Datei = groq.
-    /// "gemini" ist bewusst der schnellere, genauere Batch-Weg
-    /// (gemini-3.5-transcribe): wer die Auswahl frueher auf Gemini gestellt
-    /// hatte, bekommt damit automatisch den besseren Weg statt der
-    /// Streaming-Variante.
+    /// Inhalt: "groq", "gemini" (Transcribe 1), "gemini-3.5" oder "parakeet" (offline, ParakeetLocalClient). Fehlende/kaputte Datei = groq.
+    /// Wer frueher "gemini" oder "gemini-live" gewaehlt hatte, bekommt
+    /// automatisch Transcribe 1.
     /// </summary>
     public static class TranscriptionEngineSetting
     {
         public const string Groq = "groq";
-        /// <summary>gemini-3.5-transcribe — fertige Aufnahme, ein HTTPS-Aufruf.</summary>
+        /// <summary>gemini-transcribe-1.</summary>
         public const string Gemini = "gemini";
-        /// <summary>gemini-3.5-transcribe-live — Streaming ueber WebSocket.</summary>
-        public const string GeminiLive = "gemini-live";
+        /// <summary>gemini-3.5-transcribe — der Vorgaenger, waehlbar und Rueckfall fuer Transcribe 1.</summary>
+        public const string Gemini35 = "gemini-3.5";
         /// <summary>parakeet-primeline — offline auf diesem Rechner (sherpa-onnx, CPU).</summary>
         public const string Parakeet = "parakeet";
 
@@ -51,8 +49,8 @@ namespace TerminalVoiceOverlay.Services
                             var raw = File.ReadAllText(path).Trim().ToLowerInvariant();
                             _cached = raw switch
                             {
-                                Gemini => Gemini,
-                                GeminiLive => GeminiLive,
+                                Gemini or "gemini-live" => Gemini,
+                                Gemini35 => Gemini35,
                                 Parakeet => Parakeet,
                                 _ => Groq,
                             };
@@ -65,11 +63,9 @@ namespace TerminalVoiceOverlay.Services
             }
         }
 
-        public static bool UseGemini => Current == Gemini;
-        public static bool UseGeminiLive => Current == GeminiLive;
         public static bool UseParakeet => Current == Parakeet;
-        /// <summary>Irgendeine der beiden Gemini-Varianten.</summary>
-        public static bool UseAnyGemini => Current is Gemini or GeminiLive;
+        /// <summary>Eines der beiden Gemini-Modelle.</summary>
+        public static bool UseAnyGemini => Current is Gemini or Gemini35;
 
         public static void Save(string engine)
         {
@@ -80,7 +76,7 @@ namespace TerminalVoiceOverlay.Services
                 var value = engine switch
                 {
                     Gemini => Gemini,
-                    GeminiLive => GeminiLive,
+                    Gemini35 => Gemini35,
                     Parakeet => Parakeet,
                     _ => Groq,
                 };

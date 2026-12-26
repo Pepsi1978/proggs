@@ -523,10 +523,7 @@ namespace TerminalVoiceOverlay.Views
             _stt             = new SpeechToTextRouter(
                 _groqClient,
                 config.GeminiTranscribeAvailable
-                    ? new GeminiBatchTranscribeClient(config.GeminiTranscribeApiKey!, config.GeminiTranscribeBatchModel)
-                    : null,
-                config.GeminiTranscribeAvailable
-                    ? new GeminiTranscribeClient(config.GeminiTranscribeApiKey!, config.GeminiTranscribeModel, config.WhisperLang)
+                    ? new GeminiBatchTranscribeClient(config.GeminiTranscribeApiKey, config.GeminiApiKey)
                     : null);
             _terminalWatcher = new TerminalWatcher(config.TerminalProcessNames);
 

@@ -54,12 +54,12 @@ and its timestamp derive from it at build time.
 | `Services/AudioRecorder.cs` | NAudio microphone recording |
 | `Services/GroqWhisperClient.cs` | Groq Whisper API for speech-to-text |
 | `Services/GeminiClient.cs` | Gemini API for text correction/formatting |
-| `Services/GeminiTranscribeClient.cs` | Gemini Live API (WebSocket) speech-to-text — `gemini-3.5-transcribe-live` only supports `bidiGenerateContent`. VAD MUST be disabled (`automaticActivityDetection.disabled` + manual `activityStart`/`activityEnd`), else it cuts off at the first pause. Language and vocabulary go into `inputAudioTranscription.languageCodes` (array!) / `.customVocabulary` — `speechConfig` does not exist on this model |
-| `Services/GeminiBatchTranscribeClient.cs` | **Default Gemini path.** `gemini-3.5-transcribe` via the Interactions API (`POST /v1beta/interactions`), audio inline as base64 — no WebSocket, no VAD, no file upload. Measured 4,4 s vs 15,1 s for the live variant; WER 2,6 % vs 4,0 % (Groq 4,6 %). Mode `verbatim`, because `smart` drops words |
+| `Services/GeminiBatchTranscribeClient.cs` | Gemini speech-to-text via the Interactions API (`POST /v1beta/interactions`), audio inline as base64. Models `gemini-transcribe-1` (default) and `gemini-3.5-transcribe`. Fallback chain per recording: chosen model with both keys (second key only on 429/401/403), then the other model, then Groq. Recordings over 60 s on Transcribe 1 MUST send `mode.timestamp_granularities: ["word"]` (only valid with `verbatim`), else text around long pauses vanishes silently |
+| `Services/GeminiKeyOrderSetting.cs` | Which Gemini key goes first: `free` (`GEMINI_TRANSCRIBE_API_KEY`, default) or `paid` (`GEMINI_API_KEY`), stored as `SK/VoiceOverlays/gemini-key-order.txt` |
 | `Services/PersonalVocabulary.cs` | Shared word list from `SK/VoiceOverlays/personal-vocabulary.txt`, fed to both Gemini paths as `customVocabulary` |
 | `Services/ParakeetVocabularySetting.cs` | Dictionary for offline speech-to-text, separate from the Gemini one: switch `SK/VoiceOverlays/parakeet-vocabulary-enabled.txt` (missing = on), terms `SK/VoiceOverlays/parakeet-vocabulary.txt` (missing = starter list), shared by TVO/CVO, in the Drive bundle. Passed per recording as sherpa-onnx hotwords (`A/B/C`) via own P/Invoke in `ParakeetLocalClient` (the NuGet binding has no such stream); `bpe.vocab` is linked in the csproj from `../Jarvis/app/src/main/assets/parakeet/` and lands next to the .exe |
-| `Services/SpeechToTextRouter.cs` | Picks Groq / Gemini / Gemini-Live per recording; falls back to Groq on any technical Gemini failure (quota, network) but NOT on `NoSpeechException`; Whisper hallucination guard stays Groq-only |
-| `Services/TranscriptionEngineSetting.cs` | Engine switch (`groq` / `gemini` / `gemini-live` / `parakeet`), stored as `SK/VoiceOverlays/transcription-engine.txt` |
+| `Services/SpeechToTextRouter.cs` | Picks Groq / Gemini / Parakeet per recording; falls back to Groq on any technical Gemini failure (quota, network) but NOT on `NoSpeechException`; Whisper hallucination guard stays Groq-only |
+| `Services/TranscriptionEngineSetting.cs` | Engine switch (`groq` / `gemini` = Transcribe 1 / `gemini-3.5` / `parakeet`), stored as `SK/VoiceOverlays/transcription-engine.txt` |
 | `Services/ParakeetLocalClient.cs` | **Offline speech-to-text** (`parakeet`): parakeet-primeline via NuGet `org.k2fsa.sherpa.onnx`, CPU, 4 threads. Model (~640 MB, pinned revision of `flozen1981/parakeet-primeline-onnx`, same as winidi/dictate) in `%LOCALAPPDATA%\VoiceOverlays\`, shared by TVO/CVO, downloaded from Settings. Never falls back to Groq/Gemini |
 | `Services/TerminalController.cs` | Win32 keyboard simulation for terminals (keybd_event) |
 | `Services/TerminalWatcher.cs` | SetWinEventHook for target app detection |
@@ -129,4 +129,4 @@ App.xaml.cs, Views/, Models/, NativeMethods/
 - .NET 10.0 SDK (`dotnet --version`)
 - NAudio NuGet package (restored automatically)
 - .env file with GROQ_API_KEY (required), GEMINI_API_KEY (optional, text correction)
-  and GEMINI_TRANSCRIBE_API_KEY / GEMINI_TRANSCRIBE_MODEL (optional, Gemini speech-to-text)
+  and GEMINI_TRANSCRIBE_API_KEY (optional, free-tier key for Gemini speech-to-text)

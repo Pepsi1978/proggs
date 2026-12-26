@@ -5,27 +5,33 @@ using System.IO;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace TerminalVoiceOverlay.Services
 {
     /// <summary>
-    /// Sprache-zu-Text ueber Gemini 3.5 Transcribe (Modell
-    /// <c>gemini-3.5-transcribe</c>) — der von Google fuer FERTIGE Aufnahmen
-    /// vorgesehene Weg, im Gegensatz zur Streaming-Schwester
-    /// <see cref="GeminiTranscribeClient"/>.
+    /// Sprache-zu-Text ueber Gemini fuer FERTIGE Aufnahmen (Interactions API, ein
+    /// HTTPS-Aufruf). Zwei Modelle, in den Einstellungen waehlbar:
+    /// <c>gemini-transcribe-1</c> (Standard) und <c>gemini-3.5-transcribe</c>.
     ///
-    /// WARUM DIESER WEG DER BESSERE IST (recherchiert und nachgemessen):
-    ///   - Google verweist im Live-Guide ausdruecklich hierher: "Read the
-    ///     Gemini Transcribe documentation for non-streaming audio files."
-    ///     Das Overlay hat beim Transkribieren immer eine fertige Datei.
-    ///   - Genauer: 2,6 % Wortfehlerrate gegenueber 4,0 % bei der
-    ///     Live-Variante (und 4,6 % bei Groq Whisper large-v3-turbo).
-    ///   - Schneller: an derselben 64,5-s-Aufnahme gemessen 4,4 s statt 15,1 s.
-    ///   - Einfacher: ein HTTPS-Aufruf statt WebSocket, damit entfallen
-    ///     Sprechpausen-Erkennung, Aktivitaets-Markierungen und das
-    ///     Zusammensetzen von Teilstuecken — genau die Stellen, an denen die
-    ///     Live-Variante Text verschluckt hat.
+    /// GEMESSEN 26.12.2026 (deutscher Messplatz, Recherchen/stt-vergleich):
+    /// Transcribe 1 ist etwa eine Sekunde schneller (2,9 s gegen 4,05 s) und
+    /// trifft Eigennamen besser (0 % gegen 2,4 % Fehler), sonst gleichauf.
+    /// Gratis 300 statt 25 Anfragen am Tag.
+    ///
+    /// RUECKFALL-KETTE je Aufnahme:
+    ///   1. gewaehltes Modell, erster Schluessel (<see cref="GeminiKeyOrderSetting"/>)
+    ///   2. gewaehltes Modell, zweiter Schluessel — nur bei Limit oder abgelehntem Schluessel
+    ///   3. das andere Gemini-Modell, gleiche Schluesselfolge — bei Limit oder Serverfehler
+    ///   4. Groq (im <see cref="SpeechToTextRouter"/>)
+    /// Ist das Netz weg oder das Zeitbudget verbraucht, geht es sofort zu 4.
+    ///
+    /// LANGE PAUSEN: Transcribe 1 verliert sonst still ganze Abschnitte (130 s
+    /// Stille: der Text davor fehlte in 2 von 2 Laeufen). Mit Wort-Zeitstempeln
+    /// blieb er in 7 von 7 Laeufen erhalten. Sie gibt es nur in "verbatim" und
+    /// nur bei Transcribe 1; deshalb laufen dort Aufnahmen ueber
+    /// <see cref="LongRecordingBytes"/> immer wortgetreu mit Zeitstempeln.
     ///
     /// VERBATIM ODER SMART: umschaltbar in den Einstellungen, siehe
     /// <see cref="TranscriptionModeSetting"/>. Voreinstellung ist verbatim,
@@ -48,8 +54,14 @@ namespace TerminalVoiceOverlay.Services
     /// </summary>
     public sealed class GeminiBatchTranscribeClient
     {
-        private readonly string _apiKey;
-        private readonly string _model;
+        private const string Transcribe1 = "gemini-transcribe-1";
+        private const string Transcribe35 = "gemini-3.5-transcribe";
+
+        /// <summary>Eine Minute bei 16 kHz, 16 Bit, mono.</summary>
+        private const int LongRecordingBytes = 60 * 32_000;
+
+        private readonly string? _freeKey;
+        private readonly string? _paidKey;
 
         private const string Endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
 
@@ -59,53 +71,108 @@ namespace TerminalVoiceOverlay.Services
         private static readonly HttpClient SharedHttp = new HttpClient(
             ResilientHttp.CreateHandler(TimeSpan.FromMinutes(5)))
         {
-            // WARUM 30 s UND NICHT MEHR (Vorfall 30.08.2026): gemessen
-            // braucht dieser Aufruf 3,5-4,7 s, auch bei 1,75 MB Audio — die
-            // Antwortzeit haengt am Modell, kaum an der Laenge der Aufnahme.
-            // Die frueheren 120 s waren daher kein Puffer, sondern eine
-            // Wartehalle: bei einer haengenden Verbindung stand der Knopf zwei
-            // Minuten auf orange, bevor der Groq-Weg ueberhaupt anlief. 30 s
-            // sind das Sechsfache der Messung und lassen echten Serverstau
-            // durch, brechen aber eine tote Verbindung fruehzeitig ab —
-            // zusammen mit dem Groq-Fallback (~1 s) ist der schlimmste Fall
-            // damit halbe Minute statt zwei Minuten.
-            Timeout = TimeSpan.FromSeconds(30)
+            // Das Zeitlimit setzt TranscribeAsync je Aufnahme (siehe Budget).
+            Timeout = Timeout.InfiniteTimeSpan
         };
 
-        public GeminiBatchTranscribeClient(string apiKey, string model)
+        /// <param name="freeKey">Schluessel des Gratis-Projekts</param>
+        /// <param name="paidKey">Schluessel des Bezahl-Projekts</param>
+        public GeminiBatchTranscribeClient(string? freeKey, string? paidKey)
         {
-            _apiKey = apiKey;
-            _model = string.IsNullOrWhiteSpace(model) ? "gemini-3.5-transcribe" : model;
+            _freeKey = freeKey;
+            _paidKey = paidKey;
         }
 
-        public async Task<string> TranscribeAsync(string wavFilePath)
+        /// <summary>
+        /// Zeitbudget fuer die ganze Kette. 30 s Sockel: normale Diktate brauchen
+        /// 3-5 s, laenger zu warten haelt nur den Groq-Rueckfall auf (Vorfall
+        /// 30.08.2026: 120 s Limit, Knopf zwei Minuten orange). Lange Aufnahmen
+        /// brauchen mehr (5 min: 17 s, 10 min: 30 s), daher 5 s je Audiominute dazu.
+        /// </summary>
+        private static TimeSpan Budget(int wavBytes) =>
+            TimeSpan.FromSeconds(30 + 5.0 * wavBytes / LongRecordingBytes);
+
+        /// <summary>Fehler des Dienstes; <see cref="KeyProblem"/> = der andere Schluessel kann helfen.</summary>
+        private sealed class GeminiHttpException : Exception
+        {
+            public bool KeyProblem { get; }
+            public GeminiHttpException(int status, string body)
+                : base(status == 429
+                    ? "Gemini-Kontingent erschoepft (429)"
+                    : $"Gemini-Transkription Fehler {status}: {body}")
+            {
+                KeyProblem = status is 401 or 403 or 429 ||
+                             (status == 400 && body.Contains("API key", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        public async Task<string> TranscribeAsync(string wavFilePath, bool prefer35)
+        {
+            var wav = await File.ReadAllBytesAsync(wavFilePath).ConfigureAwait(false);
+            var audio = Convert.ToBase64String(wav);
+            var vocabulary = PersonalVocabulary.Load();
+            var keys = OrderedKeys();
+            using var budget = new CancellationTokenSource(Budget(wav.Length));
+
+            Exception? last = null;
+            foreach (var model in prefer35 ? new[] { Transcribe35, Transcribe1 } : new[] { Transcribe1, Transcribe35 })
+            {
+                foreach (var (name, key) in keys)
+                {
+                    try
+                    {
+                        return await SendAsync(model, name, key, wav.Length, audio, vocabulary, budget.Token)
+                            .ConfigureAwait(false);
+                    }
+                    catch (GeminiHttpException ex)
+                    {
+                        last = ex;
+                        DiagLog.Warn("GeminiBatch", "attempt_failed",
+                            ("model", model), ("key", name), ("keyProblem", ex.KeyProblem));
+                        if (!ex.KeyProblem) break;   // der andere Schluessel trifft denselben Serverfehler
+                    }
+                }
+            }
+            throw last ?? new Exception("Gemini-Transkription: kein Schluessel hinterlegt");
+        }
+
+        /// <summary>Vorhandene Schluessel in der eingestellten Reihenfolge, doppelte nur einmal.</summary>
+        private List<(string Name, string Key)> OrderedKeys()
+        {
+            var keys = new List<(string Name, string Key)>();
+            if (!string.IsNullOrEmpty(_freeKey)) keys.Add((GeminiKeyOrderSetting.Free, _freeKey));
+            if (!string.IsNullOrEmpty(_paidKey) && _paidKey != _freeKey) keys.Add((GeminiKeyOrderSetting.Paid, _paidKey));
+            if (GeminiKeyOrderSetting.PaidFirst) keys.Reverse();
+            return keys;
+        }
+
+        private static async Task<string> SendAsync(string model, string keyName, string apiKey, int wavBytes,
+            string audio, string[] vocabulary, CancellationToken token)
         {
             var sw = Stopwatch.StartNew();
-            var wav = await File.ReadAllBytesAsync(wavFilePath).ConfigureAwait(false);
-            var vocabulary = PersonalVocabulary.Load();
-            DiagLog.Write("GeminiBatch", "start", ("model", _model), ("wavBytes", wav.Length),
-                ("vocabWords", vocabulary.Length), ("mode", TranscriptionModeSetting.Current));
+            bool wordTimestamps = model == Transcribe1 && wavBytes > LongRecordingBytes;
+            var mode = wordTimestamps ? TranscriptionModeSetting.Verbatim : TranscriptionModeSetting.Current;
+            DiagLog.Write("GeminiBatch", "start", ("model", model), ("key", keyName), ("wavBytes", wavBytes),
+                ("vocabWords", vocabulary.Length), ("mode", mode), ("wordTimestamps", wordTimestamps));
 
-            var mode = TranscriptionModeSetting.Current;
-            var transcriptionConfig = new Dictionary<string, object>
-            {
-                // Verbatim (Standard) = wortgetreu; smart = aufgeraeumt, aber
-                // laesst Woerter weg. Umschaltbar in den Einstellungen.
-                ["mode"] = new { type = mode },
-            };
+            // Verbatim (Standard) = wortgetreu; smart = aufgeraeumt, aber laesst
+            // Woerter weg. Umschaltbar in den Einstellungen.
+            var modeConfig = new Dictionary<string, object> { ["type"] = mode };
+            if (wordTimestamps) modeConfig["timestamp_granularities"] = new[] { "word" };
+            var transcriptionConfig = new Dictionary<string, object> { ["mode"] = modeConfig };
             if (vocabulary.Length > 0)
                 transcriptionConfig["custom_vocabulary"] = vocabulary;
 
             var payload = new
             {
-                model = _model,
+                model,
                 input = new object[]
                 {
                     new
                     {
                         type = "audio",
                         mime_type = "audio/wav",
-                        data = Convert.ToBase64String(wav),
+                        data = audio,
                     }
                 },
                 generation_config = new { transcription_config = transcriptionConfig },
@@ -116,14 +183,14 @@ namespace TerminalVoiceOverlay.Services
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
             };
-            request.Headers.Add("x-goog-api-key", _apiKey);
+            request.Headers.Add("x-goog-api-key", apiKey);
 
             int status;
             string body;
-            using (var response = await SharedHttp.SendAsync(request).ConfigureAwait(false))
+            using (var response = await SharedHttp.SendAsync(request, token).ConfigureAwait(false))
             {
                 status = (int)response.StatusCode;
-                body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
             }
             DiagLog.Perf("GeminiBatch", "http_response", sw, ("status", status));
 
@@ -131,10 +198,7 @@ namespace TerminalVoiceOverlay.Services
             {
                 DiagLog.Warn("GeminiBatch", "http_error", ("status", status),
                     ("body", body.Length > 500 ? body.Substring(0, 500) + "…" : body));
-                if (status == 429)
-                    throw new Exception(
-                        "Gemini-Kontingent erschoepft (429) — das Overlay weicht auf Groq Whisper aus.");
-                throw new Exception($"Gemini-Transkription Fehler {status}: {body}");
+                throw new GeminiHttpException(status, body);
             }
 
             // ExtractText throws a plain Exception for an unexpected response shape
@@ -157,9 +221,9 @@ namespace TerminalVoiceOverlay.Services
         /// REST-Antwort — dort muss der Baum selbst durchlaufen werden.
         /// Tolerant also accepts an <c>outputs[]</c> array (older/alternative
         /// Interactions response shape). Throws a plain Exception (technical
-        /// failure -> Groq fallback) when the interaction did not complete or
-        /// neither <c>steps</c> nor <c>outputs</c> is present; returns an empty
-        /// string only for a valid but text-less response (= no speech).
+        /// failure -> Groq fallback) when the interaction did not complete or the
+        /// structure is unknown; returns an empty string only for a completed but
+        /// text-less response (= no speech).
         /// </summary>
         private static string ExtractText(string responseJson)
         {
@@ -191,6 +255,9 @@ namespace TerminalVoiceOverlay.Services
                 bool hasOutputs = root.TryGetProperty("outputs", out var outputs) && outputs.ValueKind == JsonValueKind.Array;
                 if (!hasSteps && !hasOutputs)
                 {
+                    // Stille Aufnahme: "completed" ganz ohne steps (gemessen 26.12.2026) = keine Sprache.
+                    if (root.TryGetProperty("status", out var done) && done.ValueKind == JsonValueKind.String)
+                        return string.Empty;
                     DiagLog.Warn("GeminiBatch", "unexpected_structure",
                         ("preview", responseJson.Length > 300 ? responseJson.Substring(0, 300) + "…" : responseJson));
                     throw new Exception("Gemini-Transkription: unerwartete Antwortstruktur (weder steps noch outputs)");

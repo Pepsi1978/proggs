@@ -39,12 +39,12 @@ public partial class SettingsDialog : Window
         try { fileConfig = Config.Load(); } catch { }
         _groqEnvPrefill = PrefillFromEnv(GroqKeyBox, current.GroqApiKey, fileConfig?.GroqApiKey);
         _geminiEnvPrefill = PrefillFromEnv(GeminiKeyBox, current.GeminiApiKey, fileConfig?.GeminiApiKey);
-        // Transkriptions-Modell: Groq (0), Gemini Transcribe (1), Gemini Live (2).
+        // Transkriptions-Modell: Groq (0), Gemini Transcribe 1 (1), Gemini 3.5 (2), Parakeet (3).
         // Lebt als SK-Datei, deshalb ausserhalb des SettingsEditResult.
         TranscriptionEngineBox.SelectedIndex = TranscriptionEngineSetting.Current switch
         {
             TranscriptionEngineSetting.Gemini => 1,
-            TranscriptionEngineSetting.GeminiLive => 2,
+            TranscriptionEngineSetting.Gemini35 => 2,
             TranscriptionEngineSetting.Parakeet => 3,
             _ => 0,
         };
@@ -80,6 +80,7 @@ public partial class SettingsDialog : Window
         };
         var groqModelInitial = (GroqModelSetting.Current ?? fileConfig?.WhisperModel) == GroqModelSetting.LargeV3 ? 1 : 0;
         GroqModelBox.SelectedIndex = groqModelInitial;
+        GeminiKeyOrderBox.SelectedIndex = GeminiKeyOrderSetting.PaidFirst ? 1 : 0;
         TranscriptionModeBox.SelectedIndex = TranscriptionModeSetting.UseSmart ? 1 : 0;
         VocabularyBox.Text = LoadPersonalVocabulary();
         UseVocabularyCheck.IsChecked = LoadVocabularyEnabled();
@@ -104,7 +105,7 @@ public partial class SettingsDialog : Window
             TranscriptionEngineSetting.Save(TranscriptionEngineBox.SelectedIndex switch
             {
                 1 => TranscriptionEngineSetting.Gemini,
-                2 => TranscriptionEngineSetting.GeminiLive,
+                2 => TranscriptionEngineSetting.Gemini35,
                 3 => TranscriptionEngineSetting.Parakeet,
                 _ => TranscriptionEngineSetting.Groq,
             });
@@ -114,6 +115,7 @@ public partial class SettingsDialog : Window
                 GroqModelSetting.Save(GroqModelBox.SelectedIndex == 1
                     ? GroqModelSetting.LargeV3
                     : GroqModelSetting.Turbo);
+            GeminiKeyOrderSetting.Save(paidFirst: GeminiKeyOrderBox.SelectedIndex == 1);
             TranscriptionModeSetting.Save(TranscriptionModeBox.SelectedIndex == 1
                 ? TranscriptionModeSetting.Smart
                 : TranscriptionModeSetting.Verbatim);
