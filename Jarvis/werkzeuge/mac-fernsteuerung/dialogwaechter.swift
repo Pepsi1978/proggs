@@ -123,13 +123,24 @@ func prozessInfo(_ pid: pid_t) -> (eltern: pid_t, start: UInt64)? {
     return (k.kp_eproc.e_ppid, UInt64(t.tv_sec) * 1_000_000 + UInt64(t.tv_usec))
 }
 
-/// Kimi läuft bei npm-Installation als node: Nur die Befehlszeile verrät es.
-func istKimi(_ pid: pid_t) -> Bool {
-    var puffer = [UInt8](repeating: 0, count: 65536)
-    var groesse = puffer.count
+/// Befehlszeile und Umgebung eines eigenen Prozesses (KERN_PROCARGS2). Der Puffer ist so groß wie das Höchstmaß: Bei einem kleineren
+/// liefert der Kern nur das Ende.
+var argumentPuffer = [UInt8](repeating: 0, count: 1_048_576)
+func argumente(_ pid: pid_t) -> String {
+    var groesse = argumentPuffer.count
     var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-    guard sysctl(&mib, 3, &puffer, &groesse, nil, 0) == 0, groesse > 0 else { return false }
-    return String(decoding: puffer.prefix(min(groesse, 4096)), as: UTF8.self).contains("kimi-code")
+    guard sysctl(&mib, 3, &argumentPuffer, &groesse, nil, 0) == 0, groesse > 0 else { return "" }
+    return String(decoding: argumentPuffer.prefix(groesse), as: UTF8.self)
+}
+
+/// Kimi läuft bei npm-Installation als node: Nur die Befehlszeile verrät es.
+func istKimi(_ pid: pid_t) -> Bool { String(argumente(pid).prefix(2048)).contains("kimi-code") }
+
+/// Trägt die Umgebung ein Kennzeichen, das eine Sitzung an alles vererbt, was sie startet (jeder Auftrag vom Handy, jede Sitzung von
+/// Claude Code)? Für Programme, deren startende Shell sofort wieder endete: Ihr Elternprozess ist dann schon launchd.
+func ausSitzung(_ pid: pid_t) -> Bool {
+    let a = argumente(pid)
+    return a.contains("\0JARVIS_AUFTRAG_ID=") || a.contains("\0CLAUDECODE=")
 }
 
 /// Jeden Prozess einmal beim ersten Sehen einordnen und das behalten: Die startende Shell ist oft schon fort, wenn der Dialog aufgeht.
@@ -155,8 +166,8 @@ func herkunftNachfuehren() {
     }
     // Eltern starten vor ihren Kindern: in dieser Reihenfolge genügt ein Blick auf die direkten Eltern.
     for pid in offen.sorted(by: { neu[$0]!.start < neu[$1]!.start }) {
-        guard let h = neu[pid], !h.auftrag, !EIGENSTAENDIG.contains(h.name), let e = neu[h.eltern], e.start <= h.start else { continue }
-        neu[pid]!.auftrag = e.cli || e.auftrag
+        guard let h = neu[pid], !h.auftrag, !EIGENSTAENDIG.contains(h.name) else { continue }
+        if let e = neu[h.eltern], e.start <= h.start { neu[pid]!.auftrag = e.cli || e.auftrag } else { neu[pid]!.auftrag = ausSitzung(pid) }
     }
     herkunft = neu
 }

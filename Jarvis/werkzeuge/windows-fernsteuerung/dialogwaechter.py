@@ -115,6 +115,7 @@ kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
 kernel32.OpenProcess.restype = wt.HANDLE
 kernel32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
 kernel32.CloseHandle.argtypes = [wt.HANDLE]
+kernel32.ReadProcessMemory.argtypes = [wt.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
 ntdll.NtQueryInformationProcess.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.ULONG, ctypes.POINTER(wt.ULONG)]
 kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wt.BOOL, wt.LPCWSTR]
 kernel32.CreateMutexW.restype = wt.HANDLE
@@ -125,6 +126,7 @@ GWL_STYLE = -16
 ES_PASSWORD = 0x20
 DWMWA_CLOAKED = 14
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+PROCESS_VM_READ = 0x10
 TH32CS_SNAPPROCESS = 0x2
 
 
@@ -244,6 +246,37 @@ def befehlszeile(pid: int) -> str:
         kernel32.CloseHandle(h)
 
 
+# Diese Namen vererbt eine Sitzung an alles, was sie startet: jeder Auftrag vom Handy (alle CLIs) und jede Sitzung von Claude Code.
+KENNZEICHEN = ("JARVIS_AUFTRAG_ID=", "CLAUDECODE=")
+
+
+def aus_sitzung(pid: int) -> bool:
+    """Trägt die Umgebung des Prozesses ein Kennzeichen einer Sitzung? Für Programme, deren startende Shell sofort wieder endete: Die
+    Prozesskette ist dann schon beim ersten Sehen zerrissen. Prüft nur die Namen, behält und protokolliert nichts."""
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, False, pid)
+    if not h:
+        return False
+
+    def lies(adresse: int, laenge: int) -> bytes:
+        puffer = ctypes.create_string_buffer(laenge)
+        if not kernel32.ReadProcessMemory(h, adresse, puffer, laenge, None):
+            raise OSError("nicht lesbar")
+        return puffer.raw
+
+    try:
+        basis = (ctypes.c_size_t * 6)()  # PROCESS_BASIC_INFORMATION, [1] = PEB
+        if ntdll.NtQueryInformationProcess(h, 0, basis, ctypes.sizeof(basis), None) != 0:
+            return False
+        parameter = int.from_bytes(lies(basis[1] + 0x20, 8), "little")
+        umgebung = int.from_bytes(lies(parameter + 0x80, 8), "little")
+        groesse = min(int.from_bytes(lies(parameter + 0x3F0, 8), "little"), 262144)
+        return any(z.startswith(KENNZEICHEN) for z in lies(umgebung, groesse).decode("utf-16-le", "ignore").split("\0"))
+    except (OSError, ValueError, OverflowError):
+        return False
+    finally:
+        kernel32.CloseHandle(h)
+
+
 # Was eine dieser CLIs startet, gehört zu einem Programmierauftrag. Kimi läuft bei npm-Installation als node.exe (Befehlszeile).
 # Franks Dauerprogramme zählen nie dazu, auch wenn eine Sitzung sie gestartet hat: Was er darin öffnet, öffnet er selbst (der
 # Unreal-Editor bleibt für ihn offen und zeigt modale Fortschrittsfenster, die niemand bestätigen muss).
@@ -284,9 +317,11 @@ def herkunft_nachfuehren(laufend: dict) -> None:
         if name not in EIGENSTAENDIG:
             if str(pid) in GEMERKT:
                 ja = GEMERKT[str(pid)] == startzeit(pid)
-            if not ja and eltern in laufend and any(einordnen(eltern)[2:]):
-                # Windows vergibt Nummern neu: Eltern nur, wenn sie früher gestartet sind als das Kind.
-                ja = 0 < startzeit(eltern) <= startzeit(pid)
+            # Windows vergibt Nummern neu: Eltern nur, wenn sie früher gestartet sind als das Kind.
+            if not ja and eltern in laufend and 0 < startzeit(eltern) <= startzeit(pid):
+                ja = any(einordnen(eltern)[2:])
+            elif not ja:
+                ja = aus_sitzung(pid)
         neu[pid] = (name, eltern, ja, cli)
         return neu[pid]
 
