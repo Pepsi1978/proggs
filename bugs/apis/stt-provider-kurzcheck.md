@@ -4,13 +4,13 @@
 > diesem Bereich ein Fehler auf — dann lies den ENTSCHEIDENDEN Abschnitt im VOLLTEXT (gleicher
 > Titel ohne "Kurzcheck"), nicht nur diese Kurzfassung.
 
-Stand: 21.10.2026, ergänzt 22.10.2026 10:01
+Stand: 21.10.2026, ergänzt 22.10.2026 10:01, ergänzt 26.12.2026 23:04
 
 ## ⚡ Kurzcheck (Stufe A — vor der Arbeit lesen)
 
 | # | Signal / Situation | Sofort-Regel | Volltext |
 |---|--------------------|--------------|----------|
-| 1 | Gemini Transcribe 429 „25 requests per day on Free Tier“ | Free Tier ist 3 RPM/25 RPD → Rückfall Groq oder bezahlter Schlüssel | S1 |
+| 1 | Gemini Transcribe 429 „25 requests per day on Free Tier“ | Free Tier ist 3 RPM/25 RPD → auf `gemini-transcribe-1` wechseln (30/300) | S1 |
 | 2 | Groq 403 `model_permission_blocked_org` | Modell in der Groq-Konsole (Settings › Limits) für die Org freischalten | S2 |
 | 3 | Groq 403 aus Python/urllib | Standard-User-Agent wird geblockt → eigenen UA setzen | S3 |
 | 4 | Whisper gibt bei Stille den Prompt aus | VAD-Sperre vor Upload; Ausgabe = Prompt-Text verwerfen | S4 |
@@ -25,3 +25,5 @@ Stand: 21.10.2026, ergänzt 22.10.2026 10:01
 | 13 | Azure MAI-Transcribe kostet trotz F0 / F0-Fehler | F0 gilt nur für Echtzeit; MAI braucht S0 in einer der 6 Regionen | S13 |
 | 14 | Alibaba rechnet trotz Gratis-Stunden ab | Nur Singapur, nur Echtzeit, Modell einzeln freischalten, 90 Tage | S14 |
 | 15 | Modell „gemini-3.8-flash-lite-transcribe“ nicht gefunden | Gibt es nicht (nur TTS) → gemini-3.5-transcribe | S15 |
+| 16 | Groq Whisper 429 „requests per day: Limit 100“ | Gratis-Tarif gekürzt → nicht wiederholen, Hauptweg `gemini-transcribe-1` | S16 |
+| 17 | Gemini Transcribe 1 lässt nach langer Stille Text weg (unbestätigt) | Mit langer Denkpause testen, Wort-Zeitstempel einschalten | S17 |

@@ -1,6 +1,6 @@
 # STT-Provider (Speech-to-Text, Deutsch)
 
-Stand: 21.10.2026, ergänzt 22.10.2026 10:01 (Systemzeit 22:20) · Versions-Anker: Groq `whisper-large-v3-turbo`/`whisper-large-v3`, Gemini `gemini-3.5-transcribe`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`, OpenAI `gpt-transcribe` (29.07.2026), AssemblyAI Universal-3.5 Pro, ElevenLabs Scribe v2, Mistral Voxtral (3 seit 20.10.2026), Parakeet TDT 0.6B v3, Canary-1B-v2.
+Stand: 21.10.2026, ergänzt 22.10.2026 10:01, ergänzt 26.12.2026 23:04 (Systemzeit 22:20) · Versions-Anker: Groq `whisper-large-v3-turbo`/`whisper-large-v3`, Gemini `gemini-3.5-transcribe`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`, OpenAI `gpt-transcribe` (29.07.2026), AssemblyAI Universal-3.5 Pro, ElevenLabs Scribe v2, Mistral Voxtral (3 seit 20.10.2026), Parakeet TDT 0.6B v3, Canary-1B-v2.
 Herkunft: Studie `Recherchen/stt-vergleich` (Berichte r1–r10 mit Quelle je Aussage, Seite `index.html`, Messplatz `messung/`). Markierung: **[offiziell]** Herstellerdoku, **[extern]** Dritte, **[gemessen]** eigener Messplatz.
 
 Verwandt: `best-practices/desktop/groq-transkription.md`, `best-practices/desktop/whisper-stt-lokal.md`, `best-practices/apis/tts-provider.md`, `bugs/apis/stt-provider.md`.
@@ -75,3 +75,14 @@ Quelle: `Recherchen/stt-vergleich/recherche-2/r1–r7` (Sonnet-Schwarm, URL je A
 - **Gratis-Startguthaben (bestätigt):** Deepgram 200 $, Speechmatics 100 $ (12 Monate), AssemblyAI 50 $ ohne Karte, Gladia 50 € (1 Jahr), Alibaba 10 h/Modell; ElevenLabs Free ≈ 30 Min./Monat; kein STT-Gratisteil bei OpenAI, xAI, MAI.
 - **Google:** Es gibt kein „Gemini 3.8 Flash-Lite Transcribe“; 3.8 Flash-Lite existiert nur als TTS (`gemini-3.8-flash-lite-tts`). Transkription: `gemini-3.5-transcribe` (0,30 $/h) bzw. `-live` (0,54 $/h, 10 Min./Sitzung).
 - Vergleichsseite (Karten, 30-Wörter-Zeit, Kosten je Diktatmenge): `Recherchen/stt-vergleich/index.html`, Artefakt https://claude.ai/artifact/UjX4TdLRuSkLMxwNLGW9QF.
+
+## §12 Gemini Transcribe 1, Groq-Kürzung, neue Ranglisten (Nachrecherche 26.12.2026 23:04)
+Quelle: `Recherchen/stt-vergleich/recherche-3/r1–r4` (Sonnet-Schwarm, URL je Aussage) und eigener Messplatz.
+- **`gemini-transcribe-1`** (10.12.2026) löst `gemini-3.5-transcribe` ab: gleicher Aufruf über `/v1beta/interactions`, nur die Modell-ID tauschen **[gemessen]**. Live-Variante heißt `gemini-transcribe-live-1`, nicht `…-1-live` **[offiziell]** https://aistudio.google.com/docs/changelog.
+- Preis je Audiostunde (25 Tokens/s, 10.500 Ausgabe-Tokens): transcribe-1 0,19 $, live-1 0,38 $, 3.5 0,31 $, 3.5-live 0,54 $ **[offiziell, gerechnet]** https://aistudio.google.com/docs/pricing.
+- Free Tier: transcribe-1 **30/Min., 300/Tag** (3.5: 3/25), Grenzen je Projekt **[offiziell; 30/Min. gemessen]** https://aistudio.google.com/docs/rate-limits. EWR: keine Trainingsnutzung; Apps für Dritte im EWR nur Paid **[offiziell]** https://aistudio.google.com/docs/terms.
+- Messplatz mit Vokabular (WER sauber / Eigennamen / Rauschen, Median): transcribe-1 3,9 / 0,0 / 1,6 %, 2,9 s; 3.5 3,5 / 2,4 / 1,6 %, 4,05 s; Groq Turbo+Prompt 10,1 / 4,8 / 4,9 % **[gemessen, synthetische Stimmen, wenige Aufnahmen]**.
+- HF-Rangliste Deutsch (Release 23.12.2026, Schnitt FLEURS/MCV): Azure 09-2026 1,78 · AssemblyAI STT 3.7 2,00 · Cohere Transcribe 2.0 2,03 · Scribe v2 2,28 · Gemini Transcribe 1 2,60 (Platz 8) · gpt-transcribe 2,84 · large-v3 4,00 · Turbo 6,12 (Platz 49) **[extern]** https://huggingface.co/spaces/hf-audio/open_asr_leaderboard. Die alte Rohdatei `multilingual_de.csv` liefert 401, Werte jetzt über den Space.
+- **Groq gratis seit 14.12.2026 nur noch 10/Min., 100/Tag, 2 Std./Tag je Modell** (vorher 20/2.000/8 Std.) **[offiziell; 429 „Limit 100“ gemessen]** https://console.groq.com/docs/rate-limits. §2 und §3 sind dort überholt. Groq taugt damit nur noch als Rückfall.
+- Weitere Preise je Stunde: Scribe v3 0,20 $ (4,5 Std. gratis), AssemblyAI STT-3.7 0,21 $ (Sync 0,30 $), Voxtral 3.1 Small/Mini 0,24/0,21 $, MAI-Transcribe-2.5 0,10 $, Deepgram Nova-3 deutsch 0,258 $ **[offiziell]**, Quellen in r4.
+

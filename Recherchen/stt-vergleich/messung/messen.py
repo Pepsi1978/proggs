@@ -75,14 +75,14 @@ def groq(modell, mit_prompt):
     return lauf
 
 
-def gemini_transcribe(mit_vokabular):
+def gemini_transcribe(mit_vokabular, modell="gemini-3.5-transcribe"):
     # Free Tier: 3 Anfragen/Min. und 25/Tag (429-Meldung vom 21.10.2026); erster Lauf mit dem Transcribe-Schlüssel,
     # Rest nach Tageslimit mit dem zweiten Schlüssel
     def lauf(wav, k):
         konfig = {"mode": {"type": "verbatim"}}
         if mit_vokabular:
             konfig["custom_vocabulary"] = VOKABULAR
-        nutzlast = {"model": "gemini-3.5-transcribe",
+        nutzlast = {"model": modell,
                     "input": [{"type": "audio", "mime_type": "audio/wav", "data": base64.b64encode(wav).decode()}],
                     "generation_config": {"transcription_config": konfig}}
         antwort = post("https://generativelanguage.googleapis.com/v1beta/interactions", json.dumps(nutzlast).encode(),
@@ -126,6 +126,8 @@ ANBIETER = {
     "groq-large-v3+prompt": groq("whisper-large-v3", True),
     "gemini-3.5-transcribe": gemini_transcribe(False),
     "gemini-3.5-transcribe+vokabular": gemini_transcribe(True),
+    "gemini-transcribe-1": gemini_transcribe(False, "gemini-transcribe-1"),
+    "gemini-transcribe-1+vokabular": gemini_transcribe(True, "gemini-transcribe-1"),
     "gemini-3.8-flash": gemini_llm("gemini-3.8-flash", False),
     "gemini-3.8-flash+vokabular": gemini_llm("gemini-3.8-flash", True),
     "gemini-3.5-flash-lite": gemini_llm("gemini-3.5-flash-lite", False),

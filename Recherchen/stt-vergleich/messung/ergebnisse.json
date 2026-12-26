@@ -768,5 +768,219 @@
    "sekunden": 2.52,
    "fehler": "HTTP 403: {\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Requests to this API speech.googleapis.com method google.cloud.speech.v1.Speech.Recognize are blocked.\",\n    \"status\": \"PERMISSION_DENIED\",\n    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.rpc.ErrorInfo\",\n        \"reason\": \"API_KEY"
   }
+ },
+ "gemini-transcribe-1+vokabular": {
+  "edge-de-DE-ConradNeural.mp3": {
+   "text": "Guten Abend Frank Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1.249,99 Euro ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 3.58,
+   "fehler": null
+  },
+  "edge-de-DE-FlorianMultilingualNeural.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.47,
+   "fehler": null
+  },
+  "edge-de-DE-KatjaNeural.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 3.21,
+   "fehler": null
+  },
+  "edge-de-DE-SeraphinaMultilingualNeural.mp3": {
+   "text": "Guten Abend Frank Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 $ ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang. Bei 14 °C Dr. Müller empfiehlt z.B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.63,
+   "fehler": null
+  },
+  "gemini-gemini-2.5-flash-preview-tts-Leda-a.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 € ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Dr. Müller empfiehlt z.B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.83,
+   "fehler": null
+  },
+  "gemini-gemini-2.5-pro-preview-tts-Leda-a.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch, dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Dr. Müller empfiehlt z.B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.8,
+   "fehler": null
+  },
+  "gemini-gemini-3.1-flash-tts-preview-Leda-a.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249 Euro ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang bei 14 Grad Celsius. Dr. Müller empfiehlt z.B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.83,
+   "fehler": null
+  },
+  "gemini-gemini-3.8-flash-lite-tts-Leda-a.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 € ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Dr. Müller empfiehlt z.B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.82,
+   "fehler": null
+  },
+  "gemini-gemini-3.8-flash-tts-Leda-a.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 € ist bis zum 3. November fällig. Die Strecke ist circa 12,5 km lang bei 14 °C. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 3.51,
+   "fehler": null
+  },
+  "google-de-DE-Chirp3-HD-Charon.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.9,
+   "fehler": null
+  },
+  "google-de-DE-Chirp3-HD-Kore.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. noch fällig. Die Strecke ist ca. 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.34,
+   "fehler": null
+  },
+  "google-de-DE-Chirp3-HD-Leda.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. fällig. Die Strecke ist ca. 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 2.94,
+   "fehler": null
+  },
+  "lokal-piper-de_DE-thorsten-high.mp3": {
+   "text": "Guten Abend Frank! Am Mittwoch dem 21.10.2026 um 18:47 Uhr lag dein HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 € ist bis zum 3. nofällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Dr. Müller empfiehlt z.B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gekankelt? Ja, das war's.",
+   "sekunden": 3.25,
+   "fehler": null
+  },
+  "lokal-supertonic-3-M1.mp3": {
+   "text": "Guten Abend, Frank. Am Mittwoch, dem 21.05.2027 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 149,99 € ist bis zum 3. Juni fällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Dr. Müller empfiehlt, sie beenden Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.62,
+   "fehler": null
+  },
+  "qwen-qwen3-tts-flash-Cherry.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1.249,99 € ist bis zum 3.11. fällig. Die Strecke ist ca. 12,5 km lang bei 14 Grad. Dr. Müller empfiehlt z.B. ein Update per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.7,
+   "fehler": null
+  },
+  "qwen-qwen3-tts-flash-Ethan.mp3": {
+   "text": "Guten Abend, Frank. Am Mittwoch, dem 21.05.2026 um 18:47 Uhr lag deine HRV bei 30.5 ms. Das sind 2-3 % weniger als am Vortag. Die Rechnung über 1.249,99 Euro ist bis zum 3. fällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.94,
+   "fehler": null
+  },
+  "eigennamen-chirp3-Charon.mp3": {
+   "text": "Jarvis, starte bitte eine neue OpenLauncher-Session und nutze dafür einen Sonnet-Schwarm. Groq Whisper macht bei Logcat Harness und dem Bug-Almanach immer noch Fehler. Danach kommt das APK-Update über UpdateStation per WLAN aufs Galaxy Fold 8 und meine HRV lag heute bei 30 Millisekunden.",
+   "sekunden": 2.55,
+   "fehler": null
+  },
+  "eigennamen-chirp3-Leda.mp3": {
+   "text": "Jarvis, starte bitte eine neue OpenLauncher-Session und nutze dafür einen Sonnet-Schwarm. Groq Whisper macht bei Logcat Harness und dem Bug-Almanach immer noch Fehler. Danach kommt das APK-Update über UpdateStation per WLAN aufs Galaxy Fold 8 und meine HRV lag heute bei 30 Millisekunden.",
+   "sekunden": 4.59,
+   "fehler": null
+  },
+  "rauschen-edge-de-DE-ConradNeural.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 km lang bei 14 °C. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 3.26,
+   "fehler": null
+  },
+  "rauschen-google-de-DE-Chirp3-HD-Leda.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. noch fällig. Die Strecke ist ca. 12,5 km lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.74,
+   "fehler": null
+  },
+  "stille-leises-rauschen.wav": {
+   "text": "",
+   "sekunden": 2.2,
+   "fehler": null
+  }
+ },
+ "gemini-transcribe-1": {
+  "edge-de-DE-ConradNeural.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 2.98,
+   "fehler": null
+  },
+  "edge-de-DE-FlorianMultilingualNeural.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.62,
+   "fehler": null
+  },
+  "edge-de-DE-KatjaNeural.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 3.3,
+   "fehler": null
+  },
+  "edge-de-DE-SeraphinaMultilingualNeural.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 km lang. Bei 14 Grad Celsius Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.04,
+   "fehler": null
+  },
+  "gemini-gemini-2.5-flash-preview-tts-Leda-a.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 € ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang bei 14 Grad Celsius. Dr. Müller empfiehlt z.B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.35,
+   "fehler": null
+  },
+  "gemini-gemini-2.5-pro-preview-tts-Leda-a.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch, dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang bei 14 Grad Celsius. Dr. Müller empfiehlt z.B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.17,
+   "fehler": null
+  },
+  "gemini-gemini-3.1-flash-tts-preview-Leda-a.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch, dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.81,
+   "fehler": null
+  },
+  "gemini-gemini-3.8-flash-lite-tts-Leda-a.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch, dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 € ist bis zum 3. November fällig. Die Strecke ist circa 12,5 km lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.75,
+   "fehler": null
+  },
+  "gemini-gemini-3.8-flash-tts-Leda-a.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 km lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 3.02,
+   "fehler": null
+  },
+  "google-de-DE-Chirp3-HD-Charon.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 2.86,
+   "fehler": null
+  },
+  "google-de-DE-Chirp3-HD-Kore.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. noch fällig. Die Strecke ist ca. 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 2.88,
+   "fehler": null
+  },
+  "google-de-DE-Chirp3-HD-Leda.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 Millisekunden. Das sind 2 3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. noch fällig. Die Strecke ist circa 12,5 Kilometer lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.19,
+   "fehler": null
+  },
+  "lokal-piper-de_DE-thorsten-high.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch dem 21.10.2026 um 18:47 Uhr lag dein HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 € ist bis zum 3. November fällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Dr. Müller empfiehlt z. B. ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gekancelt? Ja, das war's.",
+   "sekunden": 3.42,
+   "fehler": null
+  },
+  "lokal-supertonic-3-M1.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch dem 21.2027 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 23 % weniger als am Vortag. Die Rechnung über 1299,99 ist bis zum 3. fällig. Die Strecke ist ca. 12,5 km lang bei 14 °C. Dr. Müller empfiehlt sie beenden Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.67,
+   "fehler": null
+  },
+  "qwen-qwen3-tts-flash-Cherry.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch dem 21.10.2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2 3 % weniger als am Vortag. Die Rechnung über 1.249,99 € ist bis zum 3.11. fällig. Die Strecke ist ca. 12,5 km lang bei 14 Grad. Dr. Müller empfiehlt z.B. ein updated App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.71,
+   "fehler": null
+  },
+  "qwen-qwen3-tts-flash-Ethan.mp3": {
+   "text": "Guten Abend Frank, am Mittwoch dem 21.05.2026 um 18:47 Uhr lag deine ARO bei 30,5 Müsli. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1.249,99 Euro ist bis zum 3. fällig. Die Strecke ist ca. 12,5 km lang bei 14 Grad. Ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 3.23,
+   "fehler": null
+  },
+  "eigennamen-chirp3-Charon.mp3": {
+   "text": "Jarvis, starte bitte eine neue Open-Launcher-Session und nutze dafür einen Sonnet-Schwarm. Grok-Whisper macht bei LogCat-Harness und dem Bug-Almanach immer noch Fehler. Danach kommt das APK-Update über UpdateStation per WLAN aufs Galaxy Fold 8 und meine HRV lag heute bei 30 Millisekunden.",
+   "sekunden": 2.4,
+   "fehler": null
+  },
+  "eigennamen-chirp3-Leda.mp3": {
+   "text": "Jarvis, starte bitte eine neue Open Launcher Session und nutze dafür einen Sonetschwarm. Grok Whisper macht bei Lockhead Harness und dem Bug Almanac immer noch Fehler. Danach kommt das APK Update über Update Station per WLAN aufs Galaxy Fold 8 und meine HRV lag heute bei 30 Millisekunden.",
+   "sekunden": 2.84,
+   "fehler": null
+  },
+  "rauschen-edge-de-DE-ConradNeural.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 ms, das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. November fällig. Die Strecke ist circa 12,5 km lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja. Das war's.",
+   "sekunden": 2.95,
+   "fehler": null
+  },
+  "rauschen-google-de-DE-Chirp3-HD-Leda.mp3": {
+   "text": "Guten Abend Frank. Am Mittwoch, dem 21. Oktober 2026 um 18:47 Uhr lag deine HRV bei 30,5 ms. Das sind 2,3 % weniger als am Vortag. Die Rechnung über 1249,99 Euro ist bis zum 3. noch fällig. Die Strecke ist ca. 12,5 km lang bei 14 Grad Celsius. Dr. Müller empfiehlt zum Beispiel ein Update der App per WLAN, nicht per USB. Hast du das Meeting im Office gecancelt? Ja, das war's.",
+   "sekunden": 4.57,
+   "fehler": null
+  },
+  "stille-leises-rauschen.wav": {
+   "text": "",
+   "sekunden": 2.42,
+   "fehler": null
+  }
  }
 }

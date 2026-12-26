@@ -1,6 +1,6 @@
 # STT-Provider (Speech-to-Text, Deutsch) — Bug-Almanach
 
-Stand: 21.10.2026, ergänzt 22.10.2026 10:01 (Systemzeit 22:20) · Quelle: Studie `Recherchen/stt-vergleich` (Berichte r1–r10, Messplatz `messung/`).
+Stand: 21.10.2026, ergänzt 22.10.2026 10:01, ergänzt 26.12.2026 23:04 (Systemzeit 22:20) · Quelle: Studie `Recherchen/stt-vergleich` (Berichte r1–r10, Messplatz `messung/`).
 Verwandt: `bugs/desktop/groq-transkription.md`, `bugs/desktop/whisper-stt-lokal.md`, `best-practices/apis/stt-provider.md`.
 
 ## S1 — Gemini 3.5 Transcribe: Free Tier nur 25 Anfragen/Tag
@@ -9,6 +9,7 @@ Verwandt: `bugs/desktop/groq-transkription.md`, `bugs/desktop/whisper-stt-lokal.
 - **Betroffen:** `gemini-3.5-transcribe`, Interactions API, Stand 21.10.2026. TVO/CVO mit Engine `gemini` fallen nach 25 Diktaten still auf Groq zurück.
 - **Fix:** bezahlter Schlüssel mit Prepay + Limit, oder bewusst als Erstversuch mit Groq-Rückfall; Limits unter https://aistudio.google.com/rate-limit prüfen.
 - **Quelle:** eigener Messplatz 21.10.2026 (`messung/grenzen.json`).
+- **Nachtrag 26.12.2026 23:04:** Nachfolger `gemini-transcribe-1` hat gratis 30/Min. und 300/Tag, gleicher Aufruf.
 
 ## S2 — Groq: Modell auf Organisationsebene gesperrt
 - **Symptom:** 403 `The model whisper-large-v3 is blocked at the organization level … code: model_permission_blocked_org`.
@@ -83,3 +84,18 @@ Verwandt: `bugs/desktop/groq-transkription.md`, `bugs/desktop/whisper-stt-lokal.
 - **Ursache:** 3.8 Flash-Lite gibt es nur als TTS (`gemini-3.8-flash-lite-tts`).
 - **Fix:** `gemini-3.5-transcribe` bzw. `gemini-3.5-flash-lite` mit Audio-Prompt.
 - **Quelle:** `recherche-2/r6-google.md` (Modellliste 21.10.2026).
+
+## S16 — Groq Whisper: 429 nach 100 Anfragen am Tag
+- **Symptom:** `Rate limit reached for model whisper-large-v3-turbo … on requests per day (RPD): Limit 100, Used 100`. In TVO scheitern Diktate nach drei Versuchen und rund 6 s Wartezeit; beide Whisper-Modelle haben ein eigenes 100er-Kontingent.
+- **Ursache:** Gratis-Tarif gekürzt (vorher 2.000/Tag), laut Drittquelle ab 14.12.2026.
+- **Betroffen:** alle Apps auf dem Groq-Gratis-Schlüssel, auch als Rückfall für Gemini; gesehen am 26.12.2026.
+- **Fix:** Hauptweg `gemini-transcribe-1` (300/Tag gratis), Groq als Rückfall behalten oder Developer-Tarif. Bei „requests per day“ nicht wiederholen, sondern sofort ausweichen.
+- **Quelle:** TVO `diag.log`; https://console.groq.com/docs/rate-limits; `Recherchen/stt-vergleich/recherche-3/r4-konkurrenz.md`.
+
+## S17 — Gemini Transcribe 1: fehlende Abschnitte ohne Fehlermeldung (unbestätigt)
+- **Symptom:** Text nach rund 60 s Stille fehlt; sehr lange Aufnahmen kommen still gekürzt zurück.
+- **Ursache:** unbekannt, zwei Forenmeldungen, nicht nachgestellt.
+- **Betroffen:** `gemini-transcribe-1`, Dezember 2026.
+- **Fix:** laut Meldung hilft `timestamp_granularities: word`; vor dem Einbau mit einer langen Denkpause testen.
+- **Quelle:** https://discuss.ai.google.dev/t/gemini-transcribe-1-omits-a-speech-segment-across-a-60s-silence-gap-unless-timestamp-granularities-word-is-set/212511 und `Recherchen/stt-vergleich/recherche-3/r1-gemini-transcribe-1.md`.
+
