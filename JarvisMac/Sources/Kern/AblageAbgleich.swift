@@ -125,6 +125,12 @@ final class AblageAbgleich {
         }
     }
 
+    /// Wartet, bis die Dauerabfrage eine am Handy gespeicherte Änderung gebracht hat, höchstens so lange.
+    func neuenStandAbwarten(nach alt: Int, sekunden: Double) async {
+        let ende = Date().addingTimeInterval(sekunden)
+        while aufbauStand == alt, Date() < ende, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
     /// Einmal sofort abgleichen (Knopf „Neu laden“).
     func jetztAbgleichen() async {
         do { try await holen(warten: 0); fehler = nil } catch { fehler = "Server nicht erreichbar, du siehst den letzten Stand: \(error.localizedDescription)" }
@@ -613,6 +619,9 @@ final class AblageAbgleich {
             for i in neu.ausloesungen.indices { neu.ausloesungen[i].angelegt = zeit }
             if wiederOffen { neu.hinweisUm = 0 }
         }
+        // Wieder offen: erst die nächste Ankunft zählt. Ohne Ort bleibt keine alte Auslösung stehen.
+        if neu.ort != nil && wiederOffen { neu.ort?.scharfSeit = zeit; neu.ortAusgeloest = 0 }
+        if neu.ort == nil { neu.ortAusgeloest = 0 }
         try await senden(art: "erinnerung", id: id, daten: neu.alsJson(), geaendert: zeit)
         return neu
     }

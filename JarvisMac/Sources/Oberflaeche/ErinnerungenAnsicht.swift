@@ -18,10 +18,14 @@ struct ErinnerungEntwurf: Identifiable, Equatable {
     var datum: String?
     var uhrzeit: String?
     var form = Erinnerung.formMeldung
+    /// Nicht nil = Standort-Erinnerung: „Papa“, „Zuhause“, „Arbeit“ oder eine Adresse.
+    var ort: String?
+    var minuten = OrtBedingung.minutenStandard
 
-    init(allgemein: Bool) {
+    init(allgemein: Bool, standort: Bool = false) {
         id = UUID()
         self.allgemein = allgemein
+        if standort { ort = "" }
     }
 
     init(_ e: Erinnerung) {
@@ -30,6 +34,7 @@ struct ErinnerungEntwurf: Identifiable, Equatable {
         allgemein = e.allgemein
         text = e.text; kurz = e.kurz; zeile = e.zeile
         datum = e.datum; uhrzeit = e.uhrzeit; form = e.form
+        if let o = e.ort { ort = o.name; minuten = o.minuten ?? OrtBedingung.minutenAlt }
     }
 }
 
@@ -52,24 +57,28 @@ private struct WahlChip: View {
 
 // MARK: - Liste
 
-/// Bereich „Erinnerung“ der Ablage: Unterreiter „Mit Datum“ (das Nächste oben, das Älteste unten) und „Allgemein“.
+/// Bereich „Erinnerung“ der Ablage: Unterreiter „Mit Datum“ (das Nächste oben, das Älteste unten), „Standort“ und „Allgemein“.
 struct ErinnerungenAnsicht: View {
     @State private var abgleich = AblageAbgleich.shared
     @State private var steuerung = AppSteuerung.shared
-    @State private var allgemein = false
+    private enum Reiter { case datum, ort, allgemein }
+    @State private var reiter = Reiter.datum
+    private var allgemein: Bool { reiter == .allgemein }
+    private var standort: Bool { reiter == .ort }
 
     var body: some View {
         let jetzt = Int64(Date().timeIntervalSince1970 * 1000)
-        let liste = allgemein ? Erinnerung.allgemeine(abgleich.erinnerungen) : Erinnerung.datiert(abgleich.erinnerungen, jetzt: jetzt)
+        let liste = allgemein ? Erinnerung.allgemeine(abgleich.erinnerungen) : standort ? Erinnerung.ortsgebundene(abgleich.erinnerungen) : Erinnerung.datiert(abgleich.erinnerungen, jetzt: jetzt)
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
-                WahlChip(titel: "Mit Datum", aktiv: !allgemein) { allgemein = false }
-                WahlChip(titel: "Allgemein", aktiv: allgemein) { allgemein = true }
+                WahlChip(titel: "Mit Datum", aktiv: reiter == .datum) { reiter = .datum }
+                WahlChip(titel: "Standort", aktiv: standort) { reiter = .ort }
+                WahlChip(titel: "Allgemein", aktiv: allgemein) { reiter = .allgemein }
                 Spacer()
-                RundKnopf(symbol: "plus", hilfe: "Neue Erinnerung", aktiv: true) { steuerung.erinnerungEntwurf = ErinnerungEntwurf(allgemein: allgemein) }
+                RundKnopf(symbol: "plus", hilfe: "Neue Erinnerung", aktiv: true) { steuerung.erinnerungEntwurf = ErinnerungEntwurf(allgemein: allgemein, standort: standort) }
             }
             if liste.isEmpty {
-                Text(allgemein ? "Keine allgemeinen Erinnerungen. Sag Jarvis: „Erinnere mich später an …“" : "Keine Erinnerungen mit Datum. Klick auf +, oder sag Jarvis: „Erinnere mich am 12. August daran, …“")
+                Text(standort ? "Keine Standort-Erinnerungen. Klick auf +, oder sag Jarvis: „Erinnere mich, wenn ich bei Papa bin, daran, …“" : allgemein ? "Keine allgemeinen Erinnerungen. Sag Jarvis: „Erinnere mich später an …“" : "Keine Erinnerungen mit Datum. Klick auf +, oder sag Jarvis: „Erinnere mich am 12. August daran, …“")
                     .font(.jarvis(14)).foregroundStyle(Farbe.text2)
             }
             LazyVStack(alignment: .leading, spacing: 10) {
@@ -79,8 +88,9 @@ struct ErinnerungenAnsicht: View {
     }
 
     private func zeile(_ e: Erinnerung, jetzt: Int64) -> some View {
-        let vorbei = !allgemein && (e.erledigt != 0 || (e.termin ?? 0) < jetzt)
-        let oben = allgemein ? (e.erledigt != 0 ? "Erledigt" : "Ohne festen Termin") : e.datumAnzeige + " · " + (e.wecker ? "Wecker" : "Erinnerung") + (e.erledigt != 0 ? " · erledigt" : "")
+        let vorbei = standort ? e.erledigt != 0 : !allgemein && (e.erledigt != 0 || (e.termin ?? 0) < jetzt)
+        let oben = allgemein ? (e.erledigt != 0 ? "Erledigt" : "Ohne festen Termin") : e.datumAnzeige + " · " + (e.wecker ? "Wecker" : standort ? "Benachrichtigung" : "Erinnerung")
+            + (e.erledigt != 0 ? " · erledigt" : standort && e.ortAusgeloest > 0 ? " · ausgelöst" : "")
         return Button { steuerung.erinnerungOffen = e.id } label: {
             GlasKarte(abstand: 14) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -165,7 +175,7 @@ private struct ErinnerungDetailEbene: View {
     private func inhalt(_ e: Erinnerung) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Text(e.allgemein ? "Ohne festen Termin" : e.datumAnzeige + " · " + (e.wecker ? "Wecker" : "Erinnerung")).font(.jarvis(15, .semibold)).foregroundStyle(Farbe.haupt)
+                Text(e.allgemein ? "Ohne festen Termin" : e.datumAnzeige + " · " + (e.wecker ? "Wecker" : e.ort != nil ? "Benachrichtigung" : "Erinnerung")).font(.jarvis(15, .semibold)).foregroundStyle(Farbe.haupt)
                 Spacer()
                 KapselKnopf(symbol: "xmark", titel: "Schließen") { schliessen() }
             }
@@ -183,7 +193,12 @@ private struct ErinnerungDetailEbene: View {
                             WahlChip(titel: "Wecker", aktiv: e.wecker) { aendern(e.id) { $0.form = Erinnerung.formWecker } }
                         }
                     }
-                    ueberschrift(e.allgemein ? "Hinweise" : "Erinnerungszeitpunkte")
+                    if let o = e.ort {
+                        ueberschrift("Ort")
+                        Text(o.name + (o.adresse.isEmpty || o.adresse == o.name ? "" : " · \(o.adresse)")).font(.jarvis(15)).textSelection(.enabled)
+                        Text(ortStand(e, o)).font(.jarvis(13)).foregroundStyle(Farbe.text2)
+                    }
+                    ueberschrift(e.allgemein ? "Hinweise" : e.ort != nil ? "Auslösungen" : "Erinnerungszeitpunkte")
                     if e.allgemein && e.hinweisUm == 0 {
                         Text("Jarvis meldet sich von selbst, wenn es zu Dienst, Schlaf und Tag passt.").font(.jarvis(13)).foregroundStyle(Farbe.text2)
                     }
@@ -191,7 +206,7 @@ private struct ErinnerungDetailEbene: View {
                     TimelineView(.periodic(from: Date(), by: 20)) { kontext in
                         zeitpunkte(e, jetzt: Int64(kontext.date.timeIntervalSince1970 * 1000))
                     }
-                    if !e.allgemein {
+                    if !e.allgemein && e.ort == nil {
                         RundKnopf(symbol: "plus", hilfe: "Erinnerungszeitpunkt hinzufügen", aktiv: true) { plusOffen = true }
                     }
                     Text("Von \(e.quelle.isEmpty ? "Jarvis Handy" : e.quelle)\(ErinnerungZeit.gespeichert(e.erstellt))").font(.jarvis(11)).foregroundStyle(Farbe.text3).padding(.top, 8)
@@ -226,6 +241,12 @@ private struct ErinnerungDetailEbene: View {
                 return nil
             }
         }
+    }
+
+    private func ortStand(_ e: Erinnerung, _ o: OrtBedingung) -> String {
+        if e.erledigt != 0 { return "Erledigt, löst nicht mehr aus." }
+        if e.ortAusgeloest > 0 { return "Zuletzt ausgelöst \(ErinnerungZeit.zeitText(e.ortAusgeloest)). Löst am Handy bei der nächsten Ankunft wieder aus, bis du „Erledigt“ klickst." }
+        return "Löst am Handy \(o.verzoegerungText) aus." + ((o.minuten ?? OrtBedingung.minutenAlt) > 0 ? " Vorbeifahren oder kürzere Aufenthalte lösen nichts aus." : "")
     }
 
     private func ueberschrift(_ t: String) -> some View {
@@ -359,6 +380,8 @@ private struct ErinnerungEditorVollbild: View {
     @State private var fehler = ""
     @State private var meldung = ""
     @State private var speichert = false
+    /// Gescheitertes Anlegen übers Handy: Vielleicht ging nur die Antwort verloren.
+    @State private var versuch: (seit: Int64, text: String)?
     @State private var arbeitet = false
     @State private var frageVerwerfen = false
     @State private var vollbildGeschaltet = false
@@ -399,11 +422,13 @@ private struct ErinnerungEditorVollbild: View {
                     .keyboardShortcut("s", modifiers: .command)
             }
             HStack(spacing: 8) {
-                WahlChip(titel: "Mit Datum", aktiv: !d.allgemein) { d.allgemein = false }
-                WahlChip(titel: "Allgemein", aktiv: d.allgemein) { d.allgemein = true }
-                if !d.allgemein { terminFelder }
+                WahlChip(titel: "Mit Datum", aktiv: !d.allgemein && d.ort == nil) { d.allgemein = false; d.ort = nil }
+                WahlChip(titel: "Standort", aktiv: d.ort != nil) { d.allgemein = false; d.ort = d.ort ?? "" }
+                WahlChip(titel: "Allgemein", aktiv: d.allgemein) { d.allgemein = true; d.ort = nil }
+                if d.ort != nil { ortFelder } else if !d.allgemein { terminFelder }
                 Spacer()
             }
+            .disabled(speichert)
             HStack(spacing: 10) {
                 DiktatKnopf(text: diktatZiel)
                 KapselKnopf(symbol: "sparkles", titel: arbeitet ? "Jarvis verbessert …" : "Mit KI verbessern") { verbessern() }
@@ -413,8 +438,9 @@ private struct ErinnerungEditorVollbild: View {
                 }
                 if !meldung.isEmpty { Text(meldung).font(.jarvis(12)).foregroundStyle(Farbe.warnung) }
             }
+            .disabled(speichert)
             if !fehler.isEmpty { Text(fehler).font(.jarvis(13)).foregroundStyle(Farbe.warnung) }
-            TextEditor(text: $d.text).font(.jarvis(17)).scrollContentBackground(.hidden).focused($fokus)
+            TextEditor(text: $d.text).font(.jarvis(17)).scrollContentBackground(.hidden).focused($fokus).disabled(speichert)
                 .padding(14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 16).fill(Farbe.glas(0.05)))
@@ -455,18 +481,37 @@ private struct ErinnerungEditorVollbild: View {
             .padding(12)
         }
         if d.uhrzeit != nil { KleinKnopf(symbol: "xmark", hilfe: "Uhrzeit entfernen") { d.uhrzeit = nil } }
+        formWahl
+    }
+
+    /// Ort und ganze Minuten nach der erkannten Ankunft (0 bis 20).
+    @ViewBuilder private var ortFelder: some View {
+        TextField("Ort: Papa, Zuhause, Arbeit oder Adresse", text: Binding(get: { d.ort ?? "" }, set: { if d.ort != nil { d.ort = $0 } })).textFieldStyle(.plain).font(.jarvis(14))
+            .padding(.horizontal, 12).padding(.vertical, 7).frame(maxWidth: 360)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Farbe.glas(0.05)))
+        Stepper(value: $d.minuten, in: 0...OrtBedingung.minutenHoechstens) {
+            Text("Minuten nach Ankunft: \(d.minuten)" + (d.minuten == 0 ? " (sofort)" : "")).font(.jarvis(13)).foregroundStyle(Farbe.text2)
+        }
+        .fixedSize()
+        formWahl
+    }
+
+    private var formWahl: some View {
         WahlChip(titel: d.form == Erinnerung.formWecker ? "Wecker" : "Benachrichtigung", aktiv: d.form == Erinnerung.formWecker) {
             d.form = d.form == Erinnerung.formWecker ? Erinnerung.formMeldung : Erinnerung.formWecker
         }
     }
 
     private func feld(_ hinweis: String, _ text: Binding<String>, zeilen: Int) -> some View {
-        TextField(hinweis, text: text, axis: .vertical).textFieldStyle(.plain).font(.jarvis(14)).lineLimit(1...zeilen)
+        TextField(hinweis, text: text, axis: .vertical).textFieldStyle(.plain).font(.jarvis(14)).lineLimit(1...zeilen).disabled(speichert)
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 12).fill(Farbe.glas(0.05)))
     }
 
     private func schliessen() { steuerung.erinnerungEntwurf = nil }
+
+    /// Nach dem Speichern: Inzwischen kann ein anderer Editor offen sein, der bleibt stehen.
+    private func fertig() { if steuerung.erinnerungEntwurf?.id == ausgang.id { schliessen() } }
 
     private func verbessern() {
         let alt = d
@@ -496,30 +541,65 @@ private struct ErinnerungEditorVollbild: View {
         let e = d
         let text = e.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { fehler = AblageFehler.leer.localizedDescription; return }
-        guard e.allgemein || e.datum != nil else { fehler = "Bitte ein Datum wählen."; return }
-        let datum = e.allgemein ? nil : e.datum, uhrzeit = e.allgemein ? nil : e.uhrzeit
+        let ort = e.ort?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if ort?.isEmpty == true { fehler = "Bitte einen Ort angeben: Papa, Zuhause, Arbeit oder eine Adresse."; return }
+        guard e.allgemein || ort != nil || e.datum != nil else { fehler = "Bitte ein Datum wählen."; return }
+        let ohneTermin = e.allgemein || ort != nil
+        let datum = ohneTermin ? nil : e.datum, uhrzeit = ohneTermin ? nil : e.uhrzeit
         let kurz = e.kurz.trimmingCharacters(in: .whitespacesAndNewlines), zeile = e.zeile.trimmingCharacters(in: .whitespacesAndNewlines)
         speichert = true; fehler = ""
         Task {
             defer { speichert = false }
             let abgleich = AblageAbgleich.shared
+            var kennung = e.kennung
+            if kennung == nil, let v = versuch {
+                // Erst nachsehen, ob der vorige Versuch doch angekommen ist: Dann diese ändern statt eine zweite anlegen.
+                let stand = abgleich.aufbauStand
+                await abgleich.jetztAbgleichen()
+                await abgleich.neuenStandAbwarten(nach: stand, sekunden: 0.5)
+                kennung = abgleich.erinnerungen.first { $0.ort != nil && $0.text == v.text && $0.erstellt >= v.seit - 120_000 }?.id
+            }
+            // Ein neuer oder anderer Ort: Das Handy kennt Franks Adressen, löst ihn auf und speichert. Unveränderter Name behält den gespeicherten Ort.
+            let bisher = kennung.flatMap { k in abgleich.erinnerungen.first { $0.id == k }?.ort }
+            if let ort, bisher?.name.lowercased() != ort.lowercased() {
+                var a: JSONObjekt = ["aktion": kennung == nil ? "anlegen" : "aendern", "text": text, "kurz": kurz.isEmpty ? Erinnerung.kurzAus(text) : kurz, "zeile": zeile.isEmpty ? Erinnerung.zeileAus(text) : zeile,
+                                     "form": e.form, "ort": ort, "minuten_nach_ankunft": e.minuten]
+                if let kennung { a["id"] = kennung }
+                let beginn = Int64(Date().timeIntervalSince1970 * 1000)
+                let r = await McpKlient.shared.rufe("erinnerung_speichern", a, sekunden: 80)
+                guard !r.fehler else {
+                    if kennung == nil { versuch = (versuch?.seit ?? beginn, text) }
+                    let t = McpKlient.ohneKontextHinweis(r.text)
+                    fehler = t.hasPrefix("Jarvis hat den Auftrag erhalten") ? "Das Handy hat nicht rechtzeitig geantwortet. „Speichern“ sieht zuerst nach, ob die Erinnerung schon angekommen ist."
+                        : t.range(of: " Frag Frank").map { String(t[..<$0.lowerBound]) + " Bitte den Ort genauer angeben." } ?? t
+                    return
+                }
+                // Fehlt am Handy die Standortfreigabe, löst sie nicht aus: Das darf mit dem Editor nicht verschwinden.
+                if let h = r.text.range(of: "ACHTUNG, sag Frank: ") {
+                    _ = await Shell.mitteilung("Standort-Erinnerung", String(r.text[h.upperBound...].prefix { $0 != "\n" }))
+                }
+                fertig()
+                return
+            }
             do {
-                if let kennung = e.kennung {
+                if let kennung {
                     try await abgleich.erinnerungAendern(kennung) { alt in
                         var n = alt
                         n.text = text
                         n.kurz = kurz.isEmpty ? Erinnerung.kurzAus(text) : kurz
                         n.zeile = zeile.isEmpty ? Erinnerung.zeileAus(text) : zeile
                         n.datum = datum; n.uhrzeit = uhrzeit; n.form = e.form; n.allgemein = e.allgemein
-                        // Nur beim Wechsel von allgemein zu datiert: Bewusst entfernte Zeitpunkte bleiben entfernt.
-                        if !e.allgemein && alt.allgemein { n.ausloesungen = [Erinnerung.neueAusloesung(0)] }
+                        // Unveränderter Ort: der aktuelle Stand (Scharfstellung nach einer Auslösung), nur die Minuten neu.
+                        if ort == nil { n.ort = nil } else if n.ort?.minuten != nil || e.minuten != OrtBedingung.minutenAlt { n.ort?.minuten = e.minuten }
+                        // Nur beim Wechsel von allgemein oder Ort zu datiert: Bewusst entfernte Zeitpunkte bleiben entfernt.
+                        if !ohneTermin && (alt.allgemein || alt.ort != nil) { n.ausloesungen = [Erinnerung.neueAusloesung(0)] }
                         return n
                     }
                 } else {
                     try await abgleich.erinnerungAnlegen(text: text, zeile: zeile, kurz: kurz, datum: datum, uhrzeit: uhrzeit, form: e.form, vorab: [])
                 }
             } catch { fehler = error.localizedDescription; return }
-            schliessen()
+            fertig()
         }
     }
 

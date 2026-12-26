@@ -1,6 +1,7 @@
 import Foundation
 
 /// erinnerung_speichern und erinnerungen_lesen laufen am Mac direkt auf der gemeinsamen Ablage, mit denselben Aktionen und Antworten wie ErinnerungenFaehigkeit am Handy. Die Schemata kommen vom Handy.
+/// Nur ein neuer oder geänderter Ort (ort, minuten_nach_ankunft) geht ans Handy: Dort liegen Franks Adressen und die Adresssuche.
 @MainActor
 enum ErinnerungWerkzeuge {
     private static var abgleich: AblageAbgleich { AblageAbgleich.shared }
@@ -83,6 +84,11 @@ enum ErinnerungWerkzeuge {
     private static func voll(_ e: Erinnerung) -> String {
         let jetzt = Self.jetzt()
         var t = kopf(e) + "\nKurzfassung: \(e.kurz)\n\n\(e.text)"
+        if let o = e.ort {
+            t += "\n\nStandort-Erinnerung: löst \(o.verzoegerungText) bei \(o.name) aus (\(o.adresse)). "
+            t += e.erledigt != 0 ? "Erledigt, löst nicht mehr aus."
+                : e.ortAusgeloest > 0 ? "Zuletzt ausgelöst \(ErinnerungZeit.zeitText(e.ortAusgeloest)); löst bei der nächsten Ankunft wieder aus, bis sie erledigt ist." : "Wartet auf die Ankunft."
+        }
         if e.allgemein {
             t += "\n\nAllgemeine Erinnerung ohne Termin."
             if e.zuletztErwaehnt > 0 { t += " Zuletzt erwähnt: \(ErinnerungZeit.zeitText(e.zuletztErwaehnt))." }
@@ -92,8 +98,10 @@ enum ErinnerungWerkzeuge {
         return t
     }
 
-    static func ausfuehren(_ name: String, _ a: JSONObjekt) async throws -> WerkzeugErgebnis {
+    /// nil = das Handy führt es aus.
+    static func ausfuehren(_ name: String, _ a: JSONObjekt) async throws -> WerkzeugErgebnis? {
         if name == "erinnerungen_lesen" { return lesen(a) }
+        if ["anlegen", "aendern"].contains(wert(a, "aktion")), gesetzt(a, "ort") || gesetzt(a, "minuten_nach_ankunft") { return nil }
         return try await speichern(a)
     }
 
@@ -114,13 +122,15 @@ enum ErinnerungWerkzeuge {
         let jetzt = Self.jetzt()
         let mit = a["mit_erledigten"] as? Bool == true || wert(a, "mit_erledigten") == "true"
         let alle = abgleich.erinnerungen
-        let datiert = art == "allgemein" ? [] : Erinnerung.datiert(alle, jetzt: jetzt).filter { e in
+        let orte = art == "alle" || art == "ort" ? Erinnerung.ortsgebundene(alle).filter { mit || $0.erledigt == 0 } : []
+        let datiert = art == "allgemein" || art == "ort" ? [] : Erinnerung.datiert(alle, jetzt: jetzt).filter { e in
             mit || (e.erledigt == 0 && (e.termin ?? 0) >= jetzt) || e.termine().contains { t in planer.quittung(t.quittung) == nil && t.zeit <= jetzt && t.meldbar(jetzt) }
         }
-        let allgemein = art == "datiert" ? [] : Erinnerung.allgemeine(alle).filter { mit || $0.erledigt == 0 }
-        if datiert.isEmpty && allgemein.isEmpty { return WerkzeugErgebnis(text: "Keine Erinnerungen.") }
+        let allgemein = art == "datiert" || art == "ort" ? [] : Erinnerung.allgemeine(alle).filter { mit || $0.erledigt == 0 }
+        if datiert.isEmpty && allgemein.isEmpty && orte.isEmpty { return WerkzeugErgebnis(text: "Keine Erinnerungen.") }
         var t = ""
         if !datiert.isEmpty { t += "Mit Datum:\n" + datiert.map { "- " + kopf($0) }.joined(separator: "\n") + "\n" }
+        if !orte.isEmpty { t += "Standort:\n" + orte.map { "- " + kopf($0) }.joined(separator: "\n") + "\n" }
         if !allgemein.isEmpty { t += "Allgemein:\n" + allgemein.map { "- \($0.zeile) [id \($0.id)]" + ($0.erledigt != 0 ? " (erledigt)" : "") }.joined(separator: "\n") }
         return WerkzeugErgebnis(text: t.trimmingCharacters(in: .whitespacesAndNewlines))
     }
@@ -151,16 +161,20 @@ enum ErinnerungWerkzeuge {
                 if !text.isEmpty { n.text = text }
                 if !kurz.isEmpty { n.kurz = kurz }
                 if !zeile.isEmpty { n.zeile = zeile }
-                n.datum = datum; n.uhrzeit = uhrzeit; n.form = form; n.allgemein = datum == nil
-                // Nur beim Wechsel von allgemein zu datiert: Bewusst entfernte Zeitpunkte bleiben entfernt.
-                if datum != nil && alt.allgemein { n.ausloesungen = [Erinnerung.neueAusloesung(0)] }
+                // Eine Standort-Erinnerung bleibt eine, solange kein Datum genannt ist. Nie „allgemein“ aus einem fehlenden Ort schließen:
+                // Hat Windows ihn gerade nicht mitgeschrieben, ergänzt ihn das Handy nur, wenn sie nicht als allgemein gilt.
+                if datum != nil { n.ort = nil }
+                n.datum = datum; n.uhrzeit = n.ort == nil ? uhrzeit : nil; n.form = form; n.allgemein = alt.allgemein && datum == nil
+                // Nur beim Wechsel von allgemein oder Ort zu datiert: Bewusst entfernte Zeitpunkte bleiben entfernt.
+                if datum != nil && (alt.allgemein || alt.ort != nil) { n.ausloesungen = [Erinnerung.neueAusloesung(0)] }
                 return n
             }
-            return WerkzeugErgebnis(text: "Geändert: \(neu.datumAnzeige), \(neu.zeile), Form \(neu.wecker ? "Wecker" : "Benachrichtigung"). Das ist keine Bestätigung." + (neu.ausloesungen.isEmpty ? "" : vorbeiHinweis(neu)))
+            return WerkzeugErgebnis(text: "Geändert: \(neu.datumAnzeige), \(neu.zeile), Form \(neu.wecker ? "Wecker" : "Benachrichtigung"). Das ist keine Bestätigung." + (neu.ort.map { " Ort: \($0.adresse), \($0.verzoegerungText)." } ?? (neu.ausloesungen.isEmpty ? "" : vorbeiHinweis(neu))))
         case "loeschen":
             try await abgleich.erinnerungLoeschen(e.id)
             return WerkzeugErgebnis(text: "Gelöscht: \(e.zeile).")
         case "ausloesung_hinzufuegen":
+            if e.ort != nil { return fehler("Das ist eine Standort-Erinnerung: Sie löst bei Ankunft am Ort aus, nie zu einer Uhrzeit. Für einen Zeitpunkt gib ihr ein Datum (aendern).") }
             if e.allgemein { return fehler("Das ist eine allgemeine Erinnerung ohne Termin; dafür gibt es keine Zeitpunkte. Gib ihr erst ein Datum (aendern).") }
             var u: String?
             if gesetzt(a, "ausloesung_uhrzeit") {

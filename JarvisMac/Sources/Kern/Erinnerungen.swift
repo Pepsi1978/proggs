@@ -129,6 +129,38 @@ struct Ausloesung: Identifiable, Hashable, Sendable {
     var angelegt: Int64 = 0
 }
 
+/// Auslösebedingung einer Standort-Erinnerung, wie OrtBedingung am Handy: Nur das Handy löst Orte auf und überwacht sie, der Mac führt sie unverändert mit.
+/// minuten nil: Das Dokument nennt keine (älteres Jarvis); dann entscheidet das Handy.
+struct OrtBedingung: Hashable, Sendable {
+    static let minutenStandard = 5, minutenHoechstens = 20, minutenAlt = 3
+
+    let name: String
+    let adresse: String
+    let breite: Double
+    let laenge: Double
+    let radius: Int
+    var scharfSeit: Int64
+    var minuten: Int?
+
+    /// „sofort bei der Ankunft“ bzw. „10 Minuten nach der Ankunft“.
+    var verzoegerungText: String {
+        let m = minuten ?? Self.minutenAlt
+        return m <= 0 ? "sofort bei der Ankunft" : m == 1 ? "eine Minute nach der Ankunft" : "\(m) Minuten nach der Ankunft"
+    }
+
+    func alsJson() -> JSONObjekt {
+        var o: JSONObjekt = ["name": name, "adresse": adresse, "breite": breite, "laenge": laenge, "radius": radius, "scharf_seit": scharfSeit]
+        if let minuten { o["verzoegerung_min"] = minuten }
+        return o
+    }
+
+    static func aus(_ x: Any?) -> OrtBedingung? {
+        guard let o = x as? JSONObjekt, let b = (o["breite"] as? NSNumber)?.doubleValue, let l = (o["laenge"] as? NSNumber)?.doubleValue else { return nil }
+        return OrtBedingung(name: o["name"] as? String ?? "", adresse: o["adresse"] as? String ?? "", breite: b, laenge: l, radius: (o["radius"] as? NSNumber)?.intValue ?? 150,
+                            scharfSeit: AblageAbgleich.zahl(o["scharf_seit"]), minuten: (o["verzoegerung_min"] as? NSNumber).map { min(max($0.intValue, 0), minutenHoechstens) })
+    }
+}
+
 /// Wie Erinnerung am Handy (Erinnerungen.kt): zeile = Listenzeile, kurz = Vorlesefassung, text = voller Inhalt.
 /// uhrzeit nil: Frank hat keine genannt; sie löst um ohneUhrzeitUm aus, angezeigt wird nur das Datum.
 struct Erinnerung: Identifiable, Hashable, Sendable {
@@ -153,6 +185,10 @@ struct Erinnerung: Identifiable, Hashable, Sendable {
     var quelle = ""
     var erstellt: Int64 = 0
     var geaendert: Int64 = 0
+    /// Standort-Erinnerung: löst nur am Handy bei Ankunft an diesem Ort aus, nie zu einer Uhrzeit.
+    var ort: OrtBedingung? = nil
+    /// Letzte Auslösung am Ort; 0 = noch nie.
+    var ortAusgeloest: Int64 = 0
 
     var wecker: Bool { form == Self.formWecker }
     var tag: ErinnerungZeit.Tag? { datum.flatMap { ErinnerungZeit.tag($0) } }
@@ -172,6 +208,9 @@ struct Erinnerung: Identifiable, Hashable, Sendable {
 
     /// Alle Auslösungen. Die Kennung trägt die Zeit: Wird der Termin verschoben, ist es eine neue Auslösung; bloßes Bearbeiten des Textes lässt Bestätigtes bestätigt.
     func termine() -> [Faellig] {
+        if let ort {
+            return ortAusgeloest > 0 ? [Faellig(erinnerung: self, quittung: "\(id)_o_\(ortAusgeloest / 60_000)", zeit: ortAusgeloest, ausloesung: nil, anzeige: "Bei Ankunft: \(ort.name)")] : []
+        }
         if allgemein {
             return hinweisUm > 0 ? [Faellig(erinnerung: self, quittung: "\(id)_h_\(hinweisUm / 60_000)", zeit: hinweisUm, ausloesung: nil, anzeige: "Hinweis von Jarvis")] : []
         }
@@ -191,7 +230,7 @@ struct Erinnerung: Identifiable, Hashable, Sendable {
     }
 
     /// Meldet sich diese Erinnerung noch von selbst? Sonst sagt das Werkzeug es, statt still nichts zu tun.
-    func meldetSichNoch(_ jetzt: Int64) -> Bool { allgemein || termine().contains { $0.zeit > jetzt } }
+    func meldetSichNoch(_ jetzt: Int64) -> Bool { allgemein || (ort != nil && erledigt == 0) || termine().contains { $0.zeit > jetzt } }
 
     /// Fällt dieser Zeitpunkt auf einen schon eingestellten? Dann gäbe es zwei Meldungen in derselben Minute.
     func doppelt(_ a: Ausloesung) -> Bool {
@@ -199,8 +238,9 @@ struct Erinnerung: Identifiable, Hashable, Sendable {
         return ausloesungen.contains { zeitVon($0) == z }
     }
 
-    /// Erste Zeile des Eintrags: Datum und nur eine ausdrücklich genannte Uhrzeit.
+    /// Erste Zeile des Eintrags: der Ort oder das Datum und nur eine ausdrücklich genannte Uhrzeit.
     var datumAnzeige: String {
+        if let ort { return "Bei \(ort.name)" }
         guard let t = tag else { return "Ohne festen Termin" }
         return ErinnerungZeit.anzeige(t) + (uhrzeit.map { " · \($0) Uhr" } ?? "")
     }
@@ -212,7 +252,8 @@ struct Erinnerung: Identifiable, Hashable, Sendable {
         let liste: [JSONObjekt] = ausloesungen.map { ["id": $0.id, "minuten": $0.minuten, "uhrzeit": nullbar($0.uhrzeit), "angelegt": $0.angelegt] }
         return ["allgemein": allgemein, "zeile": zeile, "kurz": kurz, "text": text, "datum": nullbar(datum), "uhrzeit": nullbar(uhrzeit), "ohne_uhrzeit_um": ohneUhrzeitUm,
                 "form": form, "ausloesungen": liste, "erledigt": erledigt, "hinweis_um": hinweisUm, "zuletzt_erwaehnt": zuletztErwaehnt,
-                "quelle": quelle.isEmpty ? "Jarvis Handy" : quelle, "erstellt": erstellt]
+                "quelle": quelle.isEmpty ? "Jarvis Handy" : quelle, "erstellt": erstellt,
+                "ort": ort.map { $0.alsJson() as Any } ?? NSNull(), "ort_ausgeloest": ortAusgeloest]
     }
 
     static func aus(id: String, _ w: JSONObjekt, geaendert: Int64) -> Erinnerung {
@@ -224,7 +265,8 @@ struct Erinnerung: Identifiable, Hashable, Sendable {
         return Erinnerung(id: id, allgemein: w["allgemein"] as? Bool ?? false, zeile: w["zeile"] as? String ?? "", kurz: w["kurz"] as? String ?? "", text: w["text"] as? String ?? "",
                           datum: nullbar(w["datum"]), uhrzeit: nullbar(w["uhrzeit"]), ohneUhrzeitUm: w["ohne_uhrzeit_um"] as? String ?? "10:00", form: w["form"] as? String ?? formMeldung,
                           ausloesungen: liste, erledigt: AblageAbgleich.zahl(w["erledigt"]), hinweisUm: AblageAbgleich.zahl(w["hinweis_um"]), zuletztErwaehnt: AblageAbgleich.zahl(w["zuletzt_erwaehnt"]),
-                          quelle: w["quelle"] as? String ?? "", erstellt: AblageAbgleich.zahl(w["erstellt"]), geaendert: geaendert)
+                          quelle: w["quelle"] as? String ?? "", erstellt: AblageAbgleich.zahl(w["erstellt"]), geaendert: geaendert,
+                          ort: OrtBedingung.aus(w["ort"]), ortAusgeloest: AblageAbgleich.zahl(w["ort_ausgeloest"]))
     }
 
     // MARK: Helfer
@@ -249,10 +291,16 @@ struct Erinnerung: Identifiable, Hashable, Sendable {
 
     /// Datierte: das als Nächstes Kommende oben, danach das Vergangene, das Älteste ganz unten. Maßgeblich ist der Termin selbst.
     static func datiert(_ alle: [Erinnerung], jetzt: Int64) -> [Erinnerung] {
-        let d = alle.filter { !$0.allgemein }
+        let d = alle.filter { !$0.allgemein && $0.ort == nil }
         let kommend = d.filter { ($0.termin ?? 0) >= jetzt && $0.erledigt == 0 }
         let vorbei = d.filter { !(($0.termin ?? 0) >= jetzt && $0.erledigt == 0) }
         return kommend.sorted { ($0.termin ?? 0) < ($1.termin ?? 0) } + vorbei.sorted { ($0.termin ?? 0) > ($1.termin ?? 0) }
+    }
+
+    /// Standort-Erinnerungen: offene oben, dann ausgelöste, erledigte unten.
+    static func ortsgebundene(_ alle: [Erinnerung]) -> [Erinnerung] {
+        func rang(_ e: Erinnerung) -> Int { e.erledigt != 0 ? 2 : e.ortAusgeloest != 0 ? 1 : 0 }
+        return alle.filter { $0.ort != nil }.sorted { rang($0) != rang($1) ? rang($0) < rang($1) : $0.erstellt > $1.erstellt }
     }
 
     static func allgemeine(_ alle: [Erinnerung]) -> [Erinnerung] {

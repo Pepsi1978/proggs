@@ -6,7 +6,8 @@ enum ErinnerungSuche {
     private static let hoechstens = 40
 
     static func kopf(_ e: Erinnerung) -> String {
-        "\(e.datumAnzeige): \(e.zeile) [id \(e.id)]" + (e.wecker ? " (Wecker)" : "") + (e.erledigt != 0 ? " (erledigt)" : "")
+        "\(e.datumAnzeige): \(e.zeile) [id \(e.id)]" + (e.wecker ? " (Wecker)" : "")
+            + (e.ort != nil && e.ortAusgeloest > 0 ? " (zuletzt ausgelöst \(ErinnerungZeit.zeitText(e.ortAusgeloest)))" : "") + (e.erledigt != 0 ? " (erledigt)" : "")
     }
 
     /// Wortteil in Listenzeile, Kurzfassung oder Inhalt; das Nächste zuerst, dann ohne Termin, dann Vergangenes und Erledigtes (Jüngstes zuerst).

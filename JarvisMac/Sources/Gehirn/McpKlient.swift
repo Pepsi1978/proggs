@@ -40,7 +40,7 @@ actor McpKlient {
     static let privateWerkzeuge: Set<String> = ["kontingente_lesen", "jarvis_kontext", "jarvis_gemerktes_lesen", "jarvis_gemerktes_verdichten", "jarvis_merken", "jarvis_vergessen", "jarvis_langzeitkontext_lesen", "jarvis_langzeitkontext_ersetzen",
                                                 "gedaechtnis_suchen", "langzeitgedaechtnis_suchen", "langzeitgedaechtnis_lesen", "langzeitgedaechtnis_speichern", "langzeitgedaechtnis_aendern", "langzeitgedaechtnis_einordnen", "langzeitgedaechtnis_loeschen", "langzeitgedaechtnis_eintraege", "langzeitgedaechtnis_zahlen", "langzeitgedaechtnis_fragen", "langzeitgedaechtnis_verlauf", "langzeitgedaechtnis_zeitstrahl",
                                                 "stacks_lesen", "stack_speichern", "stack_mittel_setzen", "stack_protokoll_lesen", "stack_wirkung", "stack_einnahme_setzen",
-                                                "erinnerungen_lesen", "entscheidungen_lesen", "epigenetik_lesen", "ziele_lesen", "wichtige_mails", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
+                                                "erinnerungen_lesen", "erinnerung_speichern", "entscheidungen_lesen", "epigenetik_lesen", "ziele_lesen", "wichtige_mails", "mail_lesen", "mail_senden", "tagebuch_lesen", "tagesauswertung_lesen", "tagesdaten_lesen",
                                                 "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
                                                 "drucker_auftrag_lesen", // enthält die geheimen Adressen der Artefakte
                                                 "rechner_tools", "mentalitaet_satz", "mentalitaet_reiter", "veraenderungen_lesen", "veraenderung", "entscheidung_anlegen", "entscheidung_aendern",
@@ -249,7 +249,18 @@ actor McpKlient {
         var argumente = argumente
         if Self.legtInAblage.contains(name) { argumente["_quelle"] = AblageAbgleich.quelle }
         let nurListe = name == "ablage_lesen"
+        let erinnerung = name == "erinnerung_speichern"
+        let aufbau = erinnerung ? await AblageAbgleich.shared.aufbauStand : 0
         var e = await rufeOhneLog(name, argumente, sekunden: nurListe ? 3 : sekunden)
+        if erinnerung {
+            // Gerade erst am Mac angelegt: Das Handy bekommt sie ein, zwei Sekunden später.
+            if e.fehler, e.text.hasPrefix("Diese Erinnerung gibt es nicht") || e.text.hasPrefix("Keine Erinnerung passt") {
+                try? await Task.sleep(for: .seconds(2))
+                e = await rufeOhneLog(name, argumente, sekunden: sekunden)
+            }
+            // Bis der neue Stand hier ist, schriebe eine Änderung am Mac den alten Ort zurück.
+            if !e.fehler { await AblageAbgleich.shared.neuenStandAbwarten(nach: aufbau, sekunden: 3) }
+        }
         // Die Liste kommt vom Handy, weil sie auch Vorläufiges zeigt. Ist es aus, reicht die eigene Kopie der Ablage.
         if nurListe && (argumente["titel"] as? String ?? "").trimmingCharacters(in: .whitespaces).isEmpty { e = await AblageAbgleich.shared.listeMit(e) }
         if !Self.nurLesend(name) { kontextVorrat = ""; kontextZeit = .distantPast }
