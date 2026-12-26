@@ -312,6 +312,18 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Unreal und das Spiel mit `-game` hängen beim Start, solange irgendwo ein Bau läuft:** Sie rufen selbst `Build.bat -Mode=ValidatePlatforms` auf und warten auf dieselbe Sperrdatei. Mit eigenem `TMP`/`TEMP` für den Start entfällt das (Start samt Karte 80 s statt über 4 min).
 - **Unsichtbarer Spiellauf (`-game -nullrhi`) braucht viel Speicher:** 50 GB, davon 11 GB allein für 282.567 Grasbauteile. Für Tests Gras und Landschafts-Nanite abschalten.
 
+## 16. Echtes Spiel, zweites Unreal, FBX und Schatten (selbst erlebt, 5.9.0, 26.12.2026, 06:45 bis 07:40)
+
+- **Das Spiel lief auf einem 4K-Bildschirm nur in 1920x1080.** Ohne `[/Script/Engine.UserInterfaceSettings] bAllowHighDPIInGameMode=True` meldet Windows bei 200 % Vergrößerung die halbe Auflösung und zieht das Bild hoch; `-ResX/-ResY` ändern daran nichts. Zusätzlich gespeicherte Auflösung beim Start auf `GetDesktopResolution()` setzen. Prüfen: Größe eines `FScreenshotRequest`-Bilds.
+- **Virtuelle Schatten sind der größte Posten im Wald:** 14,7 von 32 ms bei `r.Shadow.Virtual.ResolutionLodBiasDirectional=-1.5`. Mit -0,5 sind es 6,7 ms, im Bildvergleich ohne sichtbaren Unterschied. 5 ms davon kostete die Bodenverschiebung im Schatten (SW Rasterize Patches); eine gröbere `r.Nanite.DicingRate` (4 bis 6 statt 2) drückt sie auf 1,3 bis 1,9 ms.
+- **Vergleichsreihen im selben Lauf driften:** Das Gras baut sich noch auf, die Bildzeit stieg bei gleichen Einstellungen von 25,0 auf 30,5 ms. Immer am Ende die Ausgangseinstellung wiederholen und nur mit den Nachbarwerten vergleichen.
+- **Zweites Unreal belegt den MCP-Port 8000.** Das Plugin ModelContextProtocol startet auch mit `-game`; danach gehen Editorbefehle an den falschen Prozess („Toolset … not found“). In Testkopien das Plugin abschalten oder `-ModelContextProtocolPort=` setzen.
+- **`StaticMeshDescription` in Python hat nur einen UV-Kanal.** `set_vertex_instance_uv(…, uv_index=1)` beendet den Editor hart („Array index out of bounds: 1 into an array of size 1“). Mehrere UV-Lagen über FBX einlesen; dabei y spiegeln und v als 1-v schreiben.
+- **`combine_static_meshes` ist in 5.9 veraltet und wirft in Skripten einen Fehler:** `combine_static_meshes_behavior = InterchangeCombineStaticMeshesBehavior.DO_NOT_COMBINE`. Damit lassen sich 307 Netze aus einer FBX in einem Zug einlesen (rund 60 s).
+- **Selbst geschriebene FBX-Dateien liest Blender, das FBX SDK von Unreal aber nicht** („Importtyp nicht erkannt. Kein Mesh oder kein Animationstrack gefunden“). Blender als Prüfung genügt nicht; mit Blenders eigenem Exporter ausgeben.
+- **Nach jeder Geländeänderung rechnet der nächste Start alle 35 Geländestücke neu** (3 bis 4 min, einmal für den Editor, einmal für `-game`). Vor einer Vorführung das Spiel deshalb einmal vorstarten.
+- **Verwaiste `python -`-Läufe:** Bricht ein Zeitlimit die Shell ab, läuft das Skript weiter und belegt stundenlang einen Kern. Gelegentlich die Prozesse nach verbrauchter Prozessorzeit ansehen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
