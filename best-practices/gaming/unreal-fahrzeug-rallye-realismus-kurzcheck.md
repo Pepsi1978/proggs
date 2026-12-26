@@ -8,3 +8,5 @@
 - Loser Belag: größte Seitenkraft erst um 16 Grad Schräglauf, danach kaum Abfall; Schotter zu Asphalt 0,67.
 - Klang: Rollgeräusch v^1,5, Wind v^3, Steintreffer im Radkasten als eigene Schicht (0,5 × m/s × Steine je Sekunde), außen Echo vom Waldrand 40 bis 60 ms bei −20 dB.
 Volltext: `unreal-fahrzeug-rallye-realismus.md`
+- Motorklang-Quellen: Sonniss GDC (frei, ohne Nennung, nie ins öffentliche Git), Freesound nur CC0/BY; BBC und REV nicht frei kommerziell.
+- Vierzylinder: f = U/min ÷ 30; Schalten als eigene Schicht, nicht in den Drehzahlrampen.

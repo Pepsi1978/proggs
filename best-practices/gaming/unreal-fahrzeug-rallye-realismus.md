@@ -325,3 +325,9 @@ Alles UE 5.9.0.
 3. **Nanite-Displacement auf Landschaft mit ungleicher Z-Skalierung streift an Hängen** (UE-367789, bis mindestens 5.8). Quelle: Forum 2845653.
 4. **Dunkle Linien auf der Landschaft in 5.9** (UE-423064), ohne bekannte Abhilfe. Quelle: Forum 2881553.
 5. **Schotterweg sieht nach grobem Schotter aus:** prozedurale Steine größer als die Deckschichtkörnung. Fix: Raster an die Sieblinie binden.
+
+## Motorklang: Quellen, Lizenzen und Aufbau (Stand 26.12.2026 15:45)
+- Sonniss GameAudioGDC (extern, Lizenz v2.0 ab 27.08.2026): kommerziell ohne Nennung, Rohklänge nie weitergeben (auch nicht ins öffentliche Git), kein KI-Training. Rallye-Turbo-Vierzylinder in GDC 2024 (C3 R5, Fiesta WRC2, DS3, Xsara) und 2021–23 (Fabia R5). Spiegel sind nicht autorisiert. https://sonniss.com/gdc-bundle-license/
+- BBC RemArc: nicht kommerziell. REV: kostenpflichtig je Titel. engine-sim: Code MIT, Impulsantworten ungeklärt (Issue 466) – eigene IR verwenden. https://sound-effects.bbcrewind.co.uk/licensing
+- Vierzylinder: f = U/min ÷ 30. Schleifen alle 500 U/min (unten 250), wahre Drehzahl messen; granular braucht Hoch-, Runter-Rampe und Leerlauf. https://www.boomlibrary.com/blog/the-car-engine-sound-primer-mike-caviezel/
+- Forza Horizon 5 schneidet Schaltkracher aus den Rampen und spielt Schalten als eigene Schicht. https://www.asoundeffect.com/forza-5-game-audio/
