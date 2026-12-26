@@ -308,7 +308,7 @@ public static class KontingentQuellen
                 _ => throw new InvalidOperationException("Unbekannter Dienst."),
             };
             // Fehlt nur ein Limit, bleibt dessen letzter Stand. Gemini liefert alles auf einmal: Dort ist ein fehlender Name umbenannt oder entfallen.
-            var fehlen = id == "gemini" ? new List<Roh>() : altLimits.Where(a => neu.All(n => n.Name != a.Name)).ToList();
+            var fehlen = id is "gemini" or "claude" ? new List<Roh>() : altLimits.Where(a => neu.All(n => n.Name != a.Name)).ToList();
             var alle = neu.Concat(fehlen).ToList();
             var geholt = Jetzt;
             var o = Gespeichert();
