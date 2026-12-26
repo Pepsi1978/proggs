@@ -1072,7 +1072,8 @@ def dialogwaechter_faden() -> None:
     while True:
         try:
             stand = quelle.stat().st_mtime
-            if programm.exists() and stand > programm.stat().st_mtime and stand != versucht:
+            # Nach einem eigenen Bau zählt nur der Quellstand: Kam während des Baus ein Pull, ist das Programm jünger und trotzdem alt.
+            if programm.exists() and stand != versucht and (versucht or stand > programm.stat().st_mtime):
                 versucht = stand
                 # Zweiter Versuch mit den Command Line Tools: Xcode verweigert swiftc nach einem Update bis zur Lizenzbestätigung.
                 for umgebung in ({}, {"DEVELOPER_DIR": "/Library/Developer/CommandLineTools"}):

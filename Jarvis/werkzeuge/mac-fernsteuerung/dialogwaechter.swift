@@ -27,6 +27,7 @@ import CoreGraphics
 import Foundation
 
 let ABSTAND_S: Double = 2
+let HERKUNFT_S: Double = 0.5
 let VERWEIL_S: Double = 10  // Terminal- und Programmrückfragen, die sich selbst erledigen, stehen 4–8 s (gemessen 09.12.2026)
 let RUHE_S: Double = 60  // so lange ohne Maus und Tastatur, dann gilt der Mac als unbesetzt
 let PULS_S: Double = 30
@@ -100,13 +101,36 @@ func ohneEingabeS() -> Double {
 // MARK: - Herkunft
 
 /// Was eines dieser Programme startet, gehört zu einem Programmierauftrag (Claude liegt als …/claude/versions/<Nummer>).
-let CLIS: Set<String> = ["claude", "codex", "opencode", "kimi", "UpdaterZentrale", "Updater-Zentrale"]
-/// Franks Dauerprogramme nie, auch wenn ein Updateskript aus einer Sitzung sie neu gestartet hat.
+/// Die Update-Zentrale zählt mit ihren eigenen Fenstern dazu (Lauf vom Handy, siehe erkennen); der Relay prüft, ob so ein Lauf läuft.
+let CLIS: Set<String> = ["claude", "codex", "opencode", "kimi", "agy", "UpdaterZentrale"]
+/// Franks Dauerprogramme nie, auch wenn eine Sitzung sie gestartet hat: Was er darin öffnet, öffnet er selbst.
 let EIGENSTAENDIG: Set<String> = ["Finder", "OpenLauncher", "OpenLauncherMac", "Terminal", "TerminalVoiceOverlay", "ClaudeVoiceOverlay",
-    "JarvisMac", "Jarvis", "UpdaterZentrale", "Updater-Zentrale", "Google Chrome", "Safari"]
+    "JarvisMac", "Jarvis", "UpdaterZentrale", "Google Chrome", "Safari", "UnrealEditor", "PrusaSlicer", "Blender"]
 
 struct Herkunft { var eltern: pid_t; var start: UInt64; var name: String; var cli: Bool; var auftrag: Bool }
 var herkunft: [pid_t: Herkunft] = [:]
+/// Auftragsprogramme (pid -> Startzeit) von vor dem Neustart des Wächters, siehe standLesen.
+var gemerkt: [String: UInt64] = [:]
+
+/// Eltern und Startzeit (µs) über sysctl: proc_pidinfo verweigert die Startzeit fremder Benutzer, und die Kette zum Kennwortdialog von
+/// Homebrew läuft über sudo (root).
+func prozessInfo(_ pid: pid_t) -> (eltern: pid_t, start: UInt64)? {
+    var k = kinfo_proc()
+    var groesse = MemoryLayout<kinfo_proc>.stride
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    guard sysctl(&mib, 4, &k, &groesse, nil, 0) == 0, groesse > 0 else { return nil }
+    let t = k.kp_proc.p_un.__p_starttime
+    return (k.kp_eproc.e_ppid, UInt64(t.tv_sec) * 1_000_000 + UInt64(t.tv_usec))
+}
+
+/// Kimi läuft bei npm-Installation als node: Nur die Befehlszeile verrät es.
+func istKimi(_ pid: pid_t) -> Bool {
+    var puffer = [UInt8](repeating: 0, count: 65536)
+    var groesse = puffer.count
+    var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+    guard sysctl(&mib, 3, &puffer, &groesse, nil, 0) == 0, groesse > 0 else { return false }
+    return String(decoding: puffer.prefix(min(groesse, 4096)), as: UTF8.self).contains("kimi-code")
+}
 
 /// Jeden Prozess einmal beim ersten Sehen einordnen und das behalten: Die startende Shell ist oft schon fort, wenn der Dialog aufgeht.
 func herkunftNachfuehren() {
@@ -116,17 +140,16 @@ func herkunftNachfuehren() {
     var neu: [pid_t: Herkunft] = [:]
     var offen: [pid_t] = []
     for pid in pids.prefix(anzahl) where pid > 1 {
-        var info = proc_bsdinfo()
-        let groesse = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, groesse) == groesse else { continue }
-        let start = info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+        guard let info = prozessInfo(pid) else { continue }
+        let start = info.start
         // Gleiche Startzeit = derselbe Prozess; ein frisch gestarteter kann sein Programm noch wechseln (fork, dann exec).
-        if let alt = herkunft[pid], alt.start == start, Date().timeIntervalSince1970 - Double(info.pbi_start_tvsec) > 10 { neu[pid] = alt; continue }
+        if let alt = herkunft[pid], alt.start == start, Date().timeIntervalSince1970 - Double(start) / 1_000_000 > 10 { neu[pid] = alt; continue }
         var puffer = [CChar](repeating: 0, count: 4096)
         let pfad = proc_pidpath(pid, &puffer, UInt32(puffer.count)) > 0 ? String(cString: puffer) : ""
         let name = (pfad as NSString).lastPathComponent
-        let warAuftrag = herkunft[pid].map { $0.start == start && $0.auftrag } ?? false
-        neu[pid] = Herkunft(eltern: pid_t(info.pbi_ppid), start: start, name: name, cli: CLIS.contains(name) || pfad.contains("/claude/versions/"),
+        let warAuftrag = herkunft[pid].map { $0.start == start && $0.auftrag } ?? (gemerkt[String(pid)] == start)
+        neu[pid] = Herkunft(eltern: info.eltern, start: start, name: name,
+                            cli: CLIS.contains(name) || pfad.contains("/claude/versions/") || (name == "node" && istKimi(pid)),
                             auftrag: warAuftrag && !EIGENSTAENDIG.contains(name))
         offen.append(pid)
     }
@@ -136,6 +159,22 @@ func herkunftNachfuehren() {
         neu[pid]!.auftrag = e.cli || e.auftrag
     }
     herkunft = neu
+}
+
+/// Freigegebene Kennungen und Auftragsprogramme überstehen einen Neustart (neue Fassung): Sonst ginge ein leerer Stand hinaus, und
+/// Franks Antwort fiele weg.
+let STAND_DATEI = NSHomeDirectory() + "/Library/Application Support/JarvisFernsteuerung/dialogwaechter-stand.json"
+struct Merkstand: Codable, Equatable { var freigegeben: [String]; var auftrag: [String: UInt64] }
+
+func standLesen() -> Set<String> {
+    guard let daten = FileManager.default.contents(atPath: STAND_DATEI), let d = try? JSONDecoder().decode(Merkstand.self, from: daten) else { return [] }
+    gemerkt = d.auftrag
+    return Set(d.freigegeben)
+}
+
+func standSchreiben(_ d: Merkstand) {
+    guard let daten = try? JSONEncoder().encode(d) else { return }
+    try? daten.write(to: URL(fileURLWithPath: STAND_DATEI), options: .atomic)
 }
 
 // MARK: - Erkennung
@@ -285,7 +324,7 @@ func erkennen() -> [Dialog] {
         let skript = SKRIPT_PROGRAMME.contains(programm) || SKRIPT_PROGRAMME.contains(besitzer) || SKRIPT_KENNUNGEN.contains(laufend?.bundleIdentifier ?? "")
         // Nur was zu einem Programmierauftrag gehört (siehe Kopf); was Frank selbst öffnet, geht das Handy nichts an.
         let systemEvents = besitzer == "System Events" || besitzer == "System-Events" || laufend?.bundleIdentifier == "com.apple.systemevents"
-        let ausAuftrag = systemEvents || herkunft[pid]?.auftrag == true
+        let ausAuftrag = systemEvents || herkunft[pid]?.auftrag == true || herkunft[pid]?.name == "UpdaterZentrale"
         guard ausAuftrag || skript else { continue }
         let app = AXUIElementCreateApplication(pid)
         // Ein hängendes Programm darf den Durchgang nicht aufhalten.
@@ -345,7 +384,8 @@ log("Gestartet, Bedienungshilfen: \(AXIsProcessTrusted() ? "ja" : "nein"), Tunne
 
 var ersteSicht: [String: Date] = [:]
 /// Kennungen, die gemeldet werden: lange genug offen, während niemand am Mac saß.
-var freigegeben = Set<String>()
+var freigegeben = standLesen()
+var gesichert: Merkstand?
 /// Zuletzt gesehener Dialog und wie viele Durchgänge er seither fehlt (Karenz).
 var bekannt: [String: (dialog: Dialog, fehlt: Int)] = [:]
 var zuletztZeit = Date.distantPast
@@ -378,6 +418,10 @@ while true {
             freigegeben.formUnion(bekannt.keys.filter { jetzt.timeIntervalSince(ersteSicht[$0]!) >= VERWEIL_S })
         }
         let gemeldet = freigegeben.compactMap { bekannt[$0]?.dialog }.sorted { $0.id < $1.id }
+        var auftragsprogramme: [String: UInt64] = [:]
+        for (pid, h) in herkunft where h.auftrag { auftragsprogramme[String(pid)] = h.start }
+        let merk = Merkstand(freigegeben: freigegeben.sorted(), auftrag: auftragsprogramme)
+        if merk != gesichert { gesichert = merk; standSchreiben(merk) }
         let istGesperrt = gesperrt()
         let stand = gemeldet.map { "\($0.id)|\($0.titel)|\($0.hinweis)" }.joined(separator: "\n") + "|\(istGesperrt)"
         let adresse = tunnelAdresse()
@@ -385,8 +429,14 @@ while true {
         // nähme beim Relay Franks Antworten weg, und dieselben Dialoge würden neu angesagt.
         let eingeschwungen = jetzt.timeIntervalSince(gestartet) >= VERWEIL_S + ABSTAND_S * Double(KARENZ_DURCHGAENGE)
         if eingeschwungen, !adresse.isEmpty, jetzt >= naechsterVersuch, stand != zuletztStand || jetzt.timeIntervalSince(zuletztZeit) >= PULS_S {
+            // Alter nur in der Meldung, nicht im Stand: Der Relay prüft damit, ob der Auftrag beim Aufgehen schon lief.
+            let mitAlter = gemeldet.map { d -> [String: Any] in
+                var j = d.json
+                j["alter_s"] = Int(jetzt.timeIntervalSince(ersteSicht[d.id] ?? jetzt))
+                return j
+            }
             let rumpf: [String: Any] = ["adresse": adresse, "name": rechnerName(), "system": "mac", "gesperrt": istGesperrt,
-                                        "ax": AXIsProcessTrusted(), "puls_s": Int(PULS_S), "dialoge": gemeldet.map { $0.json }]
+                                        "ax": AXIsProcessTrusted(), "puls_s": Int(PULS_S), "dialoge": mitAlter]
             if senden(zugang, rumpf) {
                 if stand != zuletztStand { log("Stand: \(gemeldet.count) Dialog(e)\(gemeldet.isEmpty ? "" : ": " + gemeldet.map { "\($0.programm) [\($0.schutz)]" }.joined(separator: ", "))") }
                 if letzterFehlerGemeldet { log("Relay wieder erreichbar") }
@@ -404,5 +454,9 @@ while true {
             log("Neue Fassung, Neustart"); exit(0)
         }
     }
-    Thread.sleep(forTimeInterval: ABSTAND_S)
+    // Prozesse öfter ansehen als Fenster: Eine startende Shell lebt oft nur Bruchteile einer Sekunde.
+    for _ in 0..<Int(ABSTAND_S / HERKUNFT_S) {
+        Thread.sleep(forTimeInterval: HERKUNFT_S)
+        autoreleasepool { herkunftNachfuehren() }
+    }
 }

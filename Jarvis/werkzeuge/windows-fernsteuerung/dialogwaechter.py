@@ -31,6 +31,7 @@ import urllib.error
 import urllib.request
 
 ABSTAND_S = 2
+HERKUNFT_S = 0.5  # Prozesse öfter ansehen als Fenster: Eine startende Shell lebt oft nur Bruchteile einer Sekunde
 VERWEIL_S = 10  # Rückfragen, die sich selbst erledigen, stehen 4–8 s (gemessen am Mac, 09.12.2026)
 RUHE_S = 60  # so lange ohne Maus und Tastatur, dann gilt der Rechner als unbesetzt
 PULS_S = 30
@@ -41,6 +42,7 @@ DATEI = os.path.abspath(__file__)
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 dwmapi = ctypes.WinDLL("dwmapi")
+ntdll = ctypes.WinDLL("ntdll")
 
 LOG = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "JarvisFernsteuerung", "dialogwaechter.log")
 
@@ -113,6 +115,7 @@ kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
 kernel32.OpenProcess.restype = wt.HANDLE
 kernel32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
 kernel32.CloseHandle.argtypes = [wt.HANDLE]
+ntdll.NtQueryInformationProcess.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.ULONG, ctypes.POINTER(wt.ULONG)]
 kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wt.BOOL, wt.LPCWSTR]
 kernel32.CreateMutexW.restype = wt.HANDLE
 dwmapi.DwmGetWindowAttribute.argtypes = [wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD]
@@ -191,20 +194,22 @@ def verdeckt(hwnd) -> bool:
     return wert.value != 0
 
 
+def programmpfad(pid: int) -> str:
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return ""
+    try:
+        puffer = ctypes.create_unicode_buffer(1024)
+        groesse = wt.DWORD(1024)
+        return puffer.value if kernel32.QueryFullProcessImageNameW(h, 0, puffer, ctypes.byref(groesse)) else ""
+    finally:
+        kernel32.CloseHandle(h)
+
+
 def programm_von(hwnd) -> tuple:
     pid = wt.DWORD(0)
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    name = ""
-    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
-    if h:
-        try:
-            puffer = ctypes.create_unicode_buffer(1024)
-            groesse = wt.DWORD(1024)
-            if kernel32.QueryFullProcessImageNameW(h, 0, puffer, ctypes.byref(groesse)):
-                name = os.path.splitext(os.path.basename(puffer.value))[0]
-        finally:
-            kernel32.CloseHandle(h)
-    return pid.value, name
+    return pid.value, os.path.splitext(os.path.basename(programmpfad(pid.value)))[0]
 
 
 def startzeit(pid: int) -> int:
@@ -220,44 +225,100 @@ def startzeit(pid: int) -> int:
         kernel32.CloseHandle(h)
 
 
-# Was eine dieser CLIs startet, gehört zu einem Programmierauftrag. Franks Dauerprogramme zählen nie dazu, auch wenn ein Updateskript
-# aus einer Sitzung sie neu gestartet hat: Was er darin öffnet, öffnet er selbst.
-CLIS = {"claude.exe", "codex.exe", "opencode.exe", "kimi.exe"}
+class UNICODE_STRING(ctypes.Structure):
+    _fields_ = [("Length", wt.USHORT), ("MaximumLength", wt.USHORT), ("Buffer", ctypes.c_void_p)]
+
+
+def befehlszeile(pid: int) -> str:
+    """Befehlszeile eines eigenen Prozesses (ProcessCommandLineInformation), "" wenn nicht lesbar."""
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return ""
+    try:
+        puffer = ctypes.create_string_buffer(65536 + ctypes.sizeof(UNICODE_STRING))
+        if ntdll.NtQueryInformationProcess(h, 60, puffer, len(puffer), None) != 0:
+            return ""
+        u = UNICODE_STRING.from_buffer(puffer)
+        return ctypes.wstring_at(u.Buffer, u.Length // 2) if u.Buffer else ""
+    finally:
+        kernel32.CloseHandle(h)
+
+
+# Was eine dieser CLIs startet, gehört zu einem Programmierauftrag. Kimi läuft bei npm-Installation als node.exe (Befehlszeile).
+# Franks Dauerprogramme zählen nie dazu, auch wenn eine Sitzung sie gestartet hat: Was er darin öffnet, öffnet er selbst (der
+# Unreal-Editor bleibt für ihn offen und zeigt modale Fortschrittsfenster, die niemand bestätigen muss).
+CLIS = {"claude.exe", "codex.exe", "opencode.exe", "kimi.exe", "agy.exe"}
 EIGENSTAENDIG = {"explorer.exe", "openlauncher.exe", "windowsterminal.exe", "terminalvoiceoverlay.exe", "claudevoiceoverlay.exe",
-                 "jarviswindows.exe", "jarvis.exe", "updaterzentrale.exe", "chrome.exe", "msedge.exe"}
-HERKUNFT = {}  # pid -> (Dateiname, Eltern-pid, gehört zu einem Programmierauftrag)
+                 "jarviswindows.exe", "jarvis.exe", "updatezentrale.exe", "chrome.exe", "msedge.exe", "unrealeditor.exe",
+                 "prusa-slicer.exe", "blender.exe"}
+HERKUNFT = {}  # pid -> (Dateiname, Eltern-pid, gehört zu einem Programmierauftrag, ist selbst eine Programmier-CLI)
+GEMERKT = {}   # str(pid) -> Startzeit: Auftragsprogramme von vor dem Neustart des Wächters (STAND)
+STAND = os.path.join(os.path.dirname(LOG), "dialogwaechter-stand.json")
+
+
+def ist_cli(pid: int, name: str) -> bool:
+    if name == "node.exe":
+        return "kimi-code" in befehlszeile(pid).lower()
+    # Claude Desktop und Codex Desktop (Store-Apps) heißen wie ihre CLI: Was Frank daraus öffnet, ist kein Auftrag.
+    return name in CLIS and "\\windowsapps\\" not in programmpfad(pid).lower()
 
 
 def herkunft_nachfuehren(laufend: dict) -> None:
     """Jeden Prozess einmal beim ersten Sehen einordnen und das behalten: Die startende Shell ist oft schon fort, wenn der Dialog aufgeht."""
     global HERKUNFT
+    if not laufend:
+        raise OSError("kein Prozess-Schnappschuss")  # der bisherige Stand gilt weiter
     neu = {}
 
-    def auftrag(pid: int) -> bool:
+    def einordnen(pid: int) -> tuple:
         if pid in neu:
-            return neu[pid][2]
+            return neu[pid]
         name, eltern = laufend[pid]
         alt = HERKUNFT.get(pid)
         if alt and alt[:2] == (name, eltern):
             neu[pid] = alt
-            return alt[2]
-        neu[pid] = (name, eltern, False)  # auch Schutz vor Ringen in der Kette
+            return alt
+        cli = ist_cli(pid, name)
+        neu[pid] = (name, eltern, False, cli)  # auch Schutz vor Ringen in der Kette
         ja = False
-        if name not in EIGENSTAENDIG and eltern in laufend and (laufend[eltern][0] in CLIS or auftrag(eltern)):
-            # Windows vergibt Nummern neu: Eltern nur, wenn sie früher gestartet sind als das Kind.
-            ja = 0 < startzeit(eltern) <= startzeit(pid)
-        neu[pid] = (name, eltern, ja)
-        return ja
+        if name not in EIGENSTAENDIG:
+            if str(pid) in GEMERKT:
+                ja = GEMERKT[str(pid)] == startzeit(pid)
+            if not ja and eltern in laufend and any(einordnen(eltern)[2:]):
+                # Windows vergibt Nummern neu: Eltern nur, wenn sie früher gestartet sind als das Kind.
+                ja = 0 < startzeit(eltern) <= startzeit(pid)
+        neu[pid] = (name, eltern, ja, cli)
+        return neu[pid]
 
     for pid in laufend:
-        auftrag(pid)
+        einordnen(pid)
     HERKUNFT = neu
+
+
+def stand_lesen() -> set:
+    """Übersteht einen Neustart (neue Fassung): Sonst ginge ein leerer Stand hinaus, und Franks Antwort fiele weg."""
+    try:
+        with open(STAND, encoding="utf-8") as f:
+            d = json.load(f)
+        GEMERKT.update(d["auftrag"])
+        return set(d["freigegeben"])
+    except Exception:
+        return set()
+
+
+def stand_schreiben(freigegeben: set) -> None:
+    try:
+        with open(STAND + ".neu", "w", encoding="utf-8") as f:
+            json.dump({"freigegeben": sorted(freigegeben), "auftrag": {str(p): startzeit(p) for p, h in HERKUNFT.items() if h[2]}}, f)
+        os.replace(STAND + ".neu", STAND)
+    except Exception as fehler:
+        log(f"Stand nicht gesichert: {fehler}")
 
 
 # ---------------------------------------------------------------- Erkennung
 
 SKRIPTE = {"powershell", "pwsh", "wscript", "cscript", "cmd", "conhost", "mshta", "python", "pythonw"}
-PROGRAMMNAMEN = {"msiexec": "Windows Installer", "explorer": "Explorer", "UpdaterZentrale": "Update-Zentrale", "OpenLauncher": "OpenLauncher"}
+PROGRAMMNAMEN = {"msiexec": "Windows Installer", "explorer": "Explorer", "UpdateZentrale": "Update-Zentrale", "OpenLauncher": "OpenLauncher"}
 UEBERGEHEN = {"ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "TextInputHost", "LockApp"}
 OHNE_HERKUNFT = {"msiexec"}  # der Installationsdienst startet das Fenster, nicht der Auftrag
 # Schaltflächen, die nichts entscheiden: Ein Fenster, das nur solche hat (Fortschritt, Auskunft), wartet auf niemanden.
@@ -296,7 +357,8 @@ def inhalt(hwnd) -> dict:
         k = klasse(h)
         if not user32.IsWindowVisible(h):
             return True
-        if k == "Button":
+        # Nur echte Schaltflächen: Kontrollkästchen, Optionsfelder und Gruppenrahmen sind auch „Button“.
+        if k == "Button" and user32.GetWindowLongW(h, GWL_STYLE) & 0xF not in (2, 3, 4, 5, 6, 7, 9):
             t = text(h).replace("&", "")
             if t:
                 werte["knoepfe"].append(t)
@@ -356,7 +418,7 @@ def erkennen() -> tuple:
             titel = text(h)
             skript = exe.lower() in SKRIPTE
             # Nur was zu einem Programmierauftrag gehört (siehe Kopf); was Frank selbst öffnet, geht das Handy nichts an.
-            if not (HERKUNFT.get(pid, ("", 0, False))[2] or exe.lower() in OHNE_HERKUNFT
+            if not (HERKUNFT.get(pid, ("", 0, False, False))[2] or exe.lower() in OHNE_HERKUNFT
                     or (skript and titel.endswith((" aktualisieren", " installieren")))):
                 continue
             w = inhalt(h) if k == "#32770" else {"knoepfe": [], "texte": [], "geheim": False, "datei": False, "register": False}
@@ -397,7 +459,7 @@ def main() -> None:
     if "--einmal" in sys.argv:
         dialoge, gesperrt = erkennen()
         print(f"gesperrt: {gesperrt}, Tunnel: {tunnel_adresse()}, ohne Eingabe seit {ohne_eingabe_s():.0f} s")
-        print("aus Programmieraufträgen: " + ", ".join(sorted({n for n, _, ja in HERKUNFT.values() if ja})))
+        print("aus Programmieraufträgen: " + ", ".join(sorted({n for n, _, ja, _ in HERKUNFT.values() if ja})))
         for d in dialoge:
             print(json.dumps(d, ensure_ascii=False))
         return
@@ -410,7 +472,8 @@ def main() -> None:
     log(f"Gestartet, Tunnel: {tunnel_adresse()}")
     erste_sicht, zuletzt_stand, zuletzt_zeit = {}, None, 0.0
     bekannt = {}  # id -> [Dialog, Durchgänge ohne Sicht] (Karenz gegen kurze Lücken)
-    freigegeben = set()  # ids, die gemeldet werden: lange genug offen, während niemand am Rechner saß
+    freigegeben = stand_lesen()  # ids, die gemeldet werden: lange genug offen, während niemand am Rechner saß
+    gesichert = None
     gesperrt = False
     gestartet, naechster_versuch, pause, fehler_gemeldet = time.time(), 0.0, 5, False
     while True:
@@ -434,13 +497,19 @@ def main() -> None:
         freigegeben &= set(bekannt)
         if ohne_eingabe_s() >= RUHE_S:
             freigegeben |= {i for i in bekannt if jetzt - erste_sicht[i] >= VERWEIL_S}
+        # Alter außerhalb von „stand“ (sonst wäre jeder Durchgang eine Änderung): Der Relay prüft, ob der Auftrag da schon lief.
         gemeldet = sorted((bekannt[i][0] for i in freigegeben), key=lambda d: d["id"])
+        sichern = (frozenset(freigegeben), frozenset(p for p, h in HERKUNFT.items() if h[2]))
+        if sichern != gesichert:
+            gesichert = sichern
+            stand_schreiben(freigegeben)
         stand = json.dumps([gemeldet, gesperrt], sort_keys=True, ensure_ascii=False)
         adresse = tunnel_adresse()
         # Nach dem Start erst senden, wenn offene Dialoge ihre Verweildauer erreicht haben (kein leerer Erststand).
         eingeschwungen = jetzt - gestartet >= VERWEIL_S + ABSTAND_S * KARENZ_DURCHGAENGE
         if eingeschwungen and adresse and jetzt >= naechster_versuch and (stand != zuletzt_stand or jetzt - zuletzt_zeit >= PULS_S):
-            rumpf = {"adresse": adresse, "name": name, "system": "windows", "gesperrt": gesperrt, "ax": True, "puls_s": PULS_S, "dialoge": gemeldet}
+            rumpf = {"adresse": adresse, "name": name, "system": "windows", "gesperrt": gesperrt, "ax": True, "puls_s": PULS_S,
+                     "dialoge": [{**d, "alter_s": int(jetzt - erste_sicht[d["id"]])} for d in gemeldet]}
             if senden(host, token, rumpf, still=fehler_gemeldet):
                 if stand != zuletzt_stand:
                     log(f"Stand: {len(gemeldet)} Dialog(e) " + ", ".join(f"{d['programm']} [{d['schutz']}]" for d in gemeldet))
@@ -453,7 +522,12 @@ def main() -> None:
                 return
         except OSError:
             pass
-        time.sleep(ABSTAND_S)
+        for _ in range(int(ABSTAND_S / HERKUNFT_S)):
+            time.sleep(HERKUNFT_S)
+            try:
+                herkunft_nachfuehren(prozesse())
+            except Exception:
+                pass  # meldet der nächste Durchgang
 
 
 if __name__ == "__main__":

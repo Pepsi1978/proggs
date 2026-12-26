@@ -1250,7 +1250,7 @@ class PcBruecke:
             # das seit Tagen offen steht, 20 Minuten lang jeden Dialog, den Frank am Rechner selbst öffnet.
             ruht = 0.0 if abholung or stand in FERN_WIEDER else jetzt - FERN_NACHLAUF_S
             e = self.fern[auftrag_id] = {"rechner": "", "system": "", "kontakt": jetzt, "ruht": ruht, "ruht_beginn": beginn,
-                                         "hook": not abholung}
+                                         "hook": not abholung, "beginn": jetzt}
         elif abholung:
             e["ruht"], e["kontakt"] = 0.0, jetzt
         elif stand in FERN_ENDE:
@@ -1287,12 +1287,15 @@ class PcBruecke:
         kurz, lang = sorted((a, b), key=len)
         return a == b or (len(kurz) == 15 and lang.startswith(kurz))
 
-    def fern_aktiv(self, name: str, system: str) -> bool:
+    def fern_aktiv(self, name: str, system: str, seit: float | None = None) -> bool:
         """Läuft gerade ein Auftrag von Handy oder Tablet auf diesem Rechner? Zugeordnet nach dem Rechnernamen (Brücke und
         Dialogwächter: ComputerName am Mac, COMPUTERNAME bzw. Hostname am Windows-PC); nach dem Platz der Brücke nur, wenn ein
-        Name fehlt (mehrere Windows-PCs teilen sich das System)."""
+        Name fehlt (mehrere Windows-PCs teilen sich das System). seit: Der Auftrag muss da schon begonnen haben (der Dialogwächter
+        meldet erst, wenn niemand am Rechner sitzt; ein inzwischen gestarteter Auftrag hat mit dem Dialog nichts zu tun)."""
         jetzt = time.time()
         for e in self.fern.values():
+            if seit is not None and float(e.get("beginn") or 0) > seit:
+                continue
             if e["ruht"]:
                 aktiv = jetzt - e["ruht"] < FERN_NACHLAUF_S
             else:
@@ -2888,13 +2891,13 @@ class RechnerDialoge:
         gesehen = dict(self.gesehen.get(adresse) or {})
         frei = dict(self.freigabe.get(adresse) or {})
         vorher = (set(gesehen), set(frei))
-        neu = [i for i in offen if i not in gesehen]
+        neu = [d for d in r.get("dialoge") or [] if d["id"] not in gesehen]
+        durch = [d["id"] for d in neu if r.get("system") == "server" or (self.pc is not None and self.pc.fern_aktiv(
+            str(r.get("name") or ""), str(r.get("system") or ""), jetzt - d["alter_s"] if "alter_s" in d else None))]
         if neu:
-            if r.get("system") == "server" or (self.pc is not None and self.pc.fern_aktiv(str(r.get("name") or ""), str(r.get("system") or ""))):
-                frei.update(dict.fromkeys(neu, jetzt))
-                log.info("Dialoge %s (%s): %d neu während eines Handy-Auftrags, gehen an die Geräte", adresse, r.get("name"), len(neu))
-            else:
-                log.info("Dialoge %s (%s): %d neu ohne laufenden Handy-Auftrag, bleiben still", adresse, r.get("name"), len(neu))
+            frei.update(dict.fromkeys(durch, jetzt))
+            log.info("Dialoge %s (%s): %d neu, davon %d während eines Handy-Auftrags aufgegangen (gehen an die Geräte)",
+                     adresse, r.get("name"), len(neu), len(durch))
         for i in offen:
             gesehen[i] = jetzt
             if i in frei:
@@ -2945,7 +2948,8 @@ class RechnerDialoge:
                 schutz = str(d.get("schutz") or "")
                 dialoge.append({"id": self._text(d["id"], 80), "programm": self._text(d.get("programm"), 80),
                                 "titel": self._text(d.get("titel"), 120), "hinweis": self._text(d.get("hinweis"), 200),
-                                "beschreibung": self._text(d.get("beschreibung"), 160), "schutz": schutz if schutz in DIALOG_SCHUTZ else "system"})
+                                "beschreibung": self._text(d.get("beschreibung"), 160), "schutz": schutz if schutz in DIALOG_SCHUTZ else "system",
+                                **({"alter_s": max(0, int(d["alter_s"]))} if d.get("alter_s") is not None else {})})
             puls_s = min(300, max(10, int(daten.get("puls_s") or 30)))
         except Exception:
             return web.Response(status=400, text="ungueltig")
@@ -2956,6 +2960,9 @@ class RechnerDialoge:
         vorher = ({k: v for k, v in alt.items() if k not in ("zeit", "dialoge")}, self._sichtbar(adresse))
         self.rechner[adresse] = {**neu, "zeit": time.time()}
         listen_neu = self._bewerten(adresse, neu)
+        # Das Alter zählt nur für die Bewertung: Im Stand wäre es mit jedem Lebenszeichen eine Änderung.
+        for d in dialoge:
+            d.pop("alter_s", None)
         # Verteilt wird nur, was die Geräte sehen: Ein still übergangener Dialog löst kein Signal aus.
         geaendert = vorher != ({k: v for k, v in neu.items() if k != "dialoge"}, self._sichtbar(adresse)) or not self.erreichbar.get(adresse, False)
         # Antworten nur für Dialoge behalten, die noch offen sind: Ein neu geöffnetes Fenster wird wieder gemeldet.
