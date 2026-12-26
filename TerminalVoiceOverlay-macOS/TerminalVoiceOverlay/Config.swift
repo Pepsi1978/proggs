@@ -36,7 +36,6 @@ struct Config {
     let extraTerminalBundleIDs: [String]
 
     var geminiAvailable: Bool { !(geminiApiKey?.isEmpty ?? true) }
-    var geminiTranscribeAvailable: Bool { geminiAvailable || !(geminiTranscribeApiKey?.isEmpty ?? true) }
 
     /// Die zuletzt geladene Konfiguration. Damit kommen auch Stellen an die
     /// Werte, die keine Instanz durchgereicht bekommen (AudioRecorder,

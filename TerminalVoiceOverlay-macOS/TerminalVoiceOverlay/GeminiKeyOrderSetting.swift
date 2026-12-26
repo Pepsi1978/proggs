@@ -3,7 +3,7 @@ import Foundation
 /// Welcher Gemini-Schluessel bei der Transkription zuerst gefragt wird. Der
 /// jeweils andere springt ein, wenn der erste am Limit ist oder abgelehnt wird.
 ///   "free" — GEMINI_TRANSCRIBE_API_KEY (Gratis-Projekt), Voreinstellung
-///   "paid" — GEMINI_API_KEY (Bezahl-Projekt)
+///   "paid" — Schluessel aus dem Einstellungsdialog, sonst GEMINI_API_KEY (Bezahl-Projekt)
 /// Liegt wie der Modell-Schalter als Datei im SK-Ordner und wirkt sofort.
 /// Wird nur einmal je Aufnahme gelesen, deshalb ohne Zwischenspeicher.
 ///
@@ -21,8 +21,8 @@ enum GeminiKeyOrderSetting {
 
     static let hint = "Kostenlos sind am Tag 300 Diktate mit Transcribe 1 und 25 mit 3.5 Transcribe. "
         + "Mit dem Bezahlschlüssel kostet eine Stunde Sprache rund 0,19 $ (Transcribe 1) oder 0,31 $ (3.5). "
-        + "Beide Schlüssel stehen in SK/VoiceOverlays/.env: GEMINI_TRANSCRIBE_API_KEY ist der kostenlose, "
-        + "GEMINI_API_KEY der bezahlte."
+        + "Der kostenlose Schlüssel steht in SK/VoiceOverlays/.env (GEMINI_TRANSCRIBE_API_KEY), "
+        + "der bezahlte im Feld „Gemini API Key“ oder dort als GEMINI_API_KEY."
 
     private static var path: String {
         (NSHomeDirectory() as NSString)

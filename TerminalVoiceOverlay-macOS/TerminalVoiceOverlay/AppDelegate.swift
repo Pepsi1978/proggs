@@ -191,10 +191,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         groqClient = GroqWhisperClient(apiKey: config.groqApiKey)
         stt = SpeechToTextRouter(
             groq: groqClient,
-            gemini: config.geminiTranscribeAvailable
-                ? GeminiBatchTranscribeClient(freeKey: config.geminiTranscribeApiKey,
-                                              paidKey: config.geminiApiKey)
-                : nil)
+            gemini: GeminiBatchTranscribeClient(
+                freeKey: config.geminiTranscribeApiKey,
+                paidKey: { [envKey = config.geminiApiKey] in await Self.paidGeminiKey(envKey: envKey) }))
         if let geminiKey = config.geminiApiKey, !geminiKey.isEmpty {
             geminiClient = GeminiClient(apiKey: geminiKey)
         } else {
@@ -760,6 +759,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.pasteError(ErrorDescriptions.describeTranscriptionError(error), wasBtw: false)
                 }
                 // Die Datei bleibt im Archiv liegen — eine Wiederholung darf beliebig oft laufen.
+            }
+        }
+    }
+
+    /// Bezahlschluessel fuer die Transkription: zuerst der aus dem Einstellungsdialog
+    /// (Datenbank), sonst der aus der .env. Je Aufnahme gelesen, wirkt also sofort.
+    /// Der Store ist nur auf dem Main-Thread sicher; `onMainCommon` kommt auch bei
+    /// offenem modalem Dialog dran.
+    private static func paidGeminiKey(envKey: String?) async -> String? {
+        await withCheckedContinuation { continuation in
+            onMainCommon {
+                let stored = (try? PromptBoardStore.shared.settings())?.geminiApiKey?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                continuation.resume(returning: stored.isEmpty ? envKey : stored)
             }
         }
     }

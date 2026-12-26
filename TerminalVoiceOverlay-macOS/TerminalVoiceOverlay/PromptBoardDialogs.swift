@@ -18,7 +18,7 @@ import AppKit
 /// at which point `[weak self]` resolved to nil. Using `.common` makes
 /// the callback fire as soon as the network response arrives, regardless
 /// of whether a modal is up.
-private func onMainCommon(_ work: @escaping () -> Void) {
+func onMainCommon(_ work: @escaping () -> Void) {
     RunLoop.main.perform(inModes: [.common], block: work)
     // perform() weckt den schlafenden Main-Loop nicht — ohne Weckruf blieb
     // z. B. das Drive-Login-Ergebnis liegen, bis zufaellig ein Ereignis kam.
@@ -1236,7 +1236,7 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
 
         let apiCard = card("API-Schlüssel", [
             label("Groq API Key (Whisper-Transkription)"), groqField,
-            label("Gemini API Key (optional, Bezahlschlüssel für Text-Korrektur)"), geminiField,
+            label("Gemini API Key (optional, Bezahlschlüssel für die Transkription)"), geminiField,
         ], fullWidth: [groqField, geminiField])
 
         let vocabCard = card("Persönliches Wörterbuch", [

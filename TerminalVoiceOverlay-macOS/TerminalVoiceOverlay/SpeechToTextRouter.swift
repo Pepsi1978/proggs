@@ -54,10 +54,11 @@ final class SpeechToTextRouter {
                 completion(result)
 
             case .failure(GeminiBatchTranscribeClient.TranscribeError.noSpeech):
-                // Stille Aufnahme ist ein gueltiges Ergebnis, kein Ausfall. Leerer
-                // Erfolg wie beim Stille-Schutz im GroqWhisperClient: ein .failure
-                // wuerde eine Fehlermeldung ins Terminal tippen.
-                completion(.success(""))
+                // Gemini fand keinen Text. Damit leise Gesprochenes nicht verloren geht,
+                // entscheidet Groq: dessen lokaler Vorfilter verwirft echte Stille vor
+                // dem Senden und meldet leeren Erfolg, es wird also nichts getippt.
+                DiagLog.warn("STT", "gemini_no_speech_check_groq", [("engine", engine)])
+                groq.transcribe(fileURL: fileURL, completion: completion)
 
             case .failure(let error):
                 // Beide Schluessel am Limit, Netz weg, API-Aenderung: das Diktat ist

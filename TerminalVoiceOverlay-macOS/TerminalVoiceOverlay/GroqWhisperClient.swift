@@ -297,6 +297,11 @@ final class GroqWhisperClient {
         return out
     }
 
+    /// Tatsaechliche Aufnahmedauer in Sekunden aus dem WAV-Kopf; nil, wenn er nicht lesbar ist.
+    static func wavDuration(_ wav: Data) -> Double? {
+        readWavFormat(wav).map { Double($0.dataLength) / Double($0.byteRate) }
+    }
+
     /// Liest fmt- und data-Chunk einer RIFF/WAVE-Datei. Laeuft die Chunk-Kette echt durch, statt
     /// den 44-Byte-Standardheader anzunehmen — Aufnahmen mit LIST/fact-Chunk werden sonst falsch
     /// geschnitten. nil bei allem, was nicht als 16-bit-PCM lesbar ist.
