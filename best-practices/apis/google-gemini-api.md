@@ -70,8 +70,8 @@
 
 | Aufgabe | Modell | Weg |
 |---|---|---|
-| Fertige Aufnahme (Datei liegt vor) | `gemini-3.5-transcribe` | `POST /v1beta/interactions` |
-| Echtzeit ab Mikrofon, Live-Untertitel | `gemini-3.5-transcribe-live` | WebSocket `bidiGenerateContent` |
+| Fertige Aufnahme (Datei liegt vor) | `gemini-transcribe-1` (seit 10.12.2026, Vorgaenger `gemini-3.5-transcribe`; Details `stt-provider.md` §12) | `POST /v1beta/interactions` |
+| Echtzeit ab Mikrofon, Live-Untertitel | `gemini-transcribe-live-1` | WebSocket `bidiGenerateContent` |
 
 Google verweist im Live-Guide selbst weg vom Streaming: *"Read the Gemini Transcribe documentation
 for non-streaming audio files."* Gemessen an derselben 64,5-s-Aufnahme: **4,4 s gegen 15,1 s**,
