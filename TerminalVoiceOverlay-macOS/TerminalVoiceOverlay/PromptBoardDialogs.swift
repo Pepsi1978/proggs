@@ -1047,9 +1047,21 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
 
     private var settings: PBAppSettings
     private var result: PBSettingsResult?
+    /// Schluessel aus der .env. Steht er unveraendert im Feld, wird er nicht gespeichert,
+    /// sonst verdeckte die Kopie in der Datenbank jede spaetere Aenderung der .env.
+    private let envGeminiKey: String?
+
+    /// Ursprung oben, damit das Fenster beim Oeffnen den Anfang zeigt und nicht das Ende.
+    private final class TopAlignedView: NSView {
+        override var isFlipped: Bool { true }
+    }
 
     init(settings: PBAppSettings) {
         self.settings = settings
+        // The active voice clients may read their keys from the central SK
+        // .env while the PromptBoard DB is empty. Display those effective keys.
+        let fileConfig = try? Config.load()
+        envGeminiKey = fileConfig?.geminiApiKey
         // Wunschhoehe 860 — auf kleinen Bildschirmen (MacBook Air, externe
         // Zweitmonitore) passt das nicht, und der untere Teil des Dialogs war
         // schlicht nicht erreichbar. Deshalb: Hoehe auf den sichtbaren Bereich
@@ -1077,9 +1089,6 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
             PBDarkTheme.styleField(field)
         }
 
-        // The active voice clients may read their keys from the central SK
-        // .env while the PromptBoard DB is empty. Display those effective keys.
-        let fileConfig = try? Config.load()
         groqField.stringValue = settings.groqApiKey.flatMap { $0.isEmpty ? nil : $0 }
             ?? fileConfig?.groqApiKey ?? ""
         geminiField.stringValue = settings.geminiApiKey.flatMap { $0.isEmpty ? nil : $0 }
@@ -1278,7 +1287,7 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
         // Standardvariante kaum zu sehen.
         contentScroll.scrollerKnobStyle = .light
 
-        let documentView = NSView()
+        let documentView = TopAlignedView()
         documentView.translatesAutoresizingMaskIntoConstraints = false
         documentView.addSubview(stack)
         contentScroll.documentView = documentView
@@ -1488,7 +1497,7 @@ final class PBSettingsDialog: NSWindowController, NSWindowDelegate {
     @objc private func save() {
         result = PBSettingsResult(
             groqApiKey: nullIfBlank(groqField.stringValue),
-            geminiApiKey: nullIfBlank(geminiField.stringValue),
+            geminiApiKey: nullIfBlank(geminiField.stringValue).flatMap { $0 == envGeminiKey ? nil : $0 },
             separatorTemplate: separatorField.stringValue.isEmpty ? "\n\n;\n\n" : separatorField.stringValue,
             googleClientId: nullIfBlank(clientIdField.stringValue),
             googleClientSecret: nullIfBlank(clientSecretField.stringValue),

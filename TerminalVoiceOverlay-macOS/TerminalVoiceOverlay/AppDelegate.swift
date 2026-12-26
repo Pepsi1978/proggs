@@ -193,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             groq: groqClient,
             gemini: GeminiBatchTranscribeClient(
                 freeKey: config.geminiTranscribeApiKey,
-                paidKey: { [envKey = config.geminiApiKey] in await Self.paidGeminiKey(envKey: envKey) }))
+                paidKey: { @Sendable in await VoiceServiceProvider.fetchPaidGeminiKey() }))
         if let geminiKey = config.geminiApiKey, !geminiKey.isEmpty {
             geminiClient = GeminiClient(apiKey: geminiKey)
         } else {
@@ -763,20 +763,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Bezahlschluessel fuer die Transkription: zuerst der aus dem Einstellungsdialog
-    /// (Datenbank), sonst der aus der .env. Je Aufnahme gelesen, wirkt also sofort.
-    /// Der Store ist nur auf dem Main-Thread sicher; `onMainCommon` kommt auch bei
-    /// offenem modalem Dialog dran.
-    private static func paidGeminiKey(envKey: String?) async -> String? {
-        await withCheckedContinuation { continuation in
-            onMainCommon {
-                let stored = (try? PromptBoardStore.shared.settings())?.geminiApiKey?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                continuation.resume(returning: stored.isEmpty ? envKey : stored)
-            }
-        }
-    }
-
     private func handleTranscript(_ transcript: String, wasBtw: Bool) {
         if geminiEnabled, let geminiClient = geminiClient {
             geminiClient.correctText(transcript, profile: 1) { [weak self] result in
@@ -1181,10 +1167,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Pfade ziehen am selben Strang. Faellt der .env-Key (Voice-
             // Overlay) aus, ist die Historie davon nicht betroffen.
             guard let self = self else { return }
-            guard let pbKey = (try? PromptBoardStore.shared.settings().geminiApiKey)
-                                ?? nil,
-                  !pbKey.isEmpty else {
-                tvoDebug("[App] history title: no Gemini key in PromptBoardStore")
+            guard let pbKey = VoiceServiceProvider.paidGeminiKey, !pbKey.isEmpty else {
+                tvoDebug("[App] history title: no Gemini key in PromptBoardStore or .env")
                 return
             }
             let titleClient = GeminiClient(apiKey: pbKey)

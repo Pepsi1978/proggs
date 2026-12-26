@@ -22,6 +22,23 @@ enum VoiceServiceProvider {
     static var recorderAvailable: Bool { recorder != nil && groq != nil }
     static var geminiAvailable: Bool { gemini != nil }
 
+    /// Bezahlschluessel: zuerst der aus dem Einstellungsdialog (Datenbank), sonst
+    /// der aus der .env. Nur auf dem Main-Thread lesen, der Store ist nicht threadsicher.
+    static var paidGeminiKey: String? {
+        let stored = (try? PromptBoardStore.shared.settings())?.geminiApiKey?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return stored.isEmpty ? Config.current?.geminiApiKey : stored
+    }
+
+    /// Dasselbe von jedem Thread aus, je Aufnahme gelesen (wirkt also sofort).
+    /// Bewusst ohne MainActor: der wartet auf die Main-Queue, die ein offener
+    /// modaler Dialog blockieren kann; `onMainCommon` kommt auch dann dran.
+    static func fetchPaidGeminiKey() async -> String? {
+        await withCheckedContinuation { continuation in
+            onMainCommon { continuation.resume(returning: paidGeminiKey) }
+        }
+    }
+
     static func initialize(recorder: AudioRecorder,
                            groq: GroqWhisperClient,
                            gemini: GeminiClient?,
