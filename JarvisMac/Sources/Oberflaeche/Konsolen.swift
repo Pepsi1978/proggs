@@ -275,7 +275,7 @@ enum KontingentQuellen {
             let konto = abruf.0
             let neu = abruf.1
             // Fehlt nur ein Limit, bleibt dessen letzter Stand. Gemini liefert alles auf einmal: Dort ist ein fehlender Name umbenannt oder entfallen.
-            let fehlen = id == "gemini" ? [] : altLimits.filter { a in !neu.contains { $0.name == a.name } }
+            let fehlen = id == "gemini" || id == "claude" ? [] : altLimits.filter { a in !neu.contains { $0.name == a.name } }
             let alle = neu + fehlen
             let geholt = jetzt
             var o = gespeichert()
