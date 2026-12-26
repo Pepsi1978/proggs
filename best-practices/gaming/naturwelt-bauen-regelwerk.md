@@ -96,6 +96,9 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Editor in 4K mit voller Auflösung ist langsamer als das Spiel: Bildrate immer im Spiel beurteilen. [M]
 - `r.Nanite.MaxVisibleClusters` nicht über 4 Mio. und Flicken nur bei Überlaufmeldung erhöhen: sonst blitzen Bodenkacheln im grauen Karomuster. [M]
 - Instanzen zu großen Kacheln (rund 1000 m) mit wenigen Netzen bündeln: 7.600 statt 49.565 Bauteile. [Rechnung]
+- `animation_min_screen_size` in Metern denken: Entfernung = 1,78 · Hüllradius / Grenze. Werte unter 0,07 lassen Bäume bis über 400 m jedes Bild ihre Schatten neu zeichnen. [Quelltext]
+- World-Partition-Nachladen spart bei Nanite Speicher und CPU, kaum GPU. Pool-Größen nie fest in die ini schreiben, wenn es Grafikstufen geben soll. [Quelltext]
+- Laut Laborstudie wirken weiche Schatten und raue Oberflächen echter, die bloße Zahl der Dinge nicht. Abwechslung vor Menge. [Recherche]
 - Erst mit `ProfileGPU` messen, dann an der teuersten Stelle drehen. [E]
 
 ## 10. Prüfen und Messen
@@ -105,6 +108,49 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Vor und nach jeder Messung die Kamera auslesen. Bewegte Kamera macht jede Zahl wertlos. [E]
 - Eine 0 von einer Konsolenabfrage kann auch heißen, dass es die Einstellung nicht gibt. [E]
 - Checkliste vor „fertig“: selbst im Bild angesehen (Blickwinkel der Meldung, nah, fern, von oben), weltweit gezählt, gespeichert, nach Neustart noch da, Bildrate geprüft.
+
+### Prüfliste für Logikfehler in Landschaften
+
+Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].
+
+**Schwerkraft und Boden**
+1. Nichts schwebt: Unterkante höchstens 2 cm über dem sichtbaren Boden samt Verschiebung. (S)
+2. Nichts steckt unsinnig: Stamm, Stein, Haus nicht mehr als vorgesehen im Boden; Äste nicht durch Dächer und Wände. (S)
+3. Große Steine liegen mit breiter Seite, nicht auf der Spitze; lose Blöcke nicht an Hängen über 40°. (S)
+4. Blockschutt unter Felswänden, große Blöcke weiter unten. (B)
+
+**Wasser**
+5. Seespiegel überall gleich hoch und waagerecht. (S)
+6. Bäche laufen nie bergauf und enden im See, in einem Moor oder sichtbar im Boden. (S)
+7. Kein Landbaum und kein Gras im offenen Wasser; Schilf nur bis rund 1,5 m Tiefe, Seerosen 0,5 bis 3 m, nicht an windoffenen Steilufern. (S)
+8. Nasser Saum am Ufer; Schaum nur, wo Wellen auf Widerstand treffen; im Windschatten glattes Wasser. (B)
+9. Spiegelbild passt zum Ufer; kein Wasser in Booten, Kellern, unter Stegen auf Land. (B)
+
+**Wachstum**
+10. Bäume stehen lotrecht, auch am Hang (Ausnahme: Kriechhänge, Windformen). (S)
+11. Keine Bäume aus massivem Fels, auf Wegen, in Häusern. (S)
+12. Art passt zum Standort: Erle und Birke am Ufer, Kiefer auf trockenem Fels, Fichte in Senken. (S)
+13. Am Fels und an windigen Kuppen kleiner und krummer. (B)
+14. Moos an schattigen, feuchten Seiten, nicht gleichmäßig rundum. (B)
+15. Unter dichten Fichten wenig Gras, viel Nadelstreu. (S)
+16. Totholz, Stümpfe und liegende Stämme vorhanden; Stumpf und gefällter Stamm passen zusammen. (B)
+
+**Menschen**
+17. Jeder Weg führt irgendwohin, keine Sackgasse ohne Grund, Steigung zu Fuß höchstens 30 %, Fahrweg 12 %. (S)
+18. Jede Tür erreichbar, Treppe bis zum Boden, Steg beginnt an Land. (S)
+19. Boote liegen im Wasser oder auf Stützen; Zaun hat einen Zweck; Feuerstelle mit Abstand zu Zelt und Ästen. (B)
+20. Pfade und Abnutzung dort, wo man geht. (B)
+
+**Licht, Wetter, Zeit**
+21. Schattenrichtung passt zur sichtbaren Sonne; kein zweiter Sonnenschatten durch den Mond bei Tag. (B)
+22. Wind gleich für Rauch, Fahne, Wellen, Gras, Wolken. (B)
+23. Regen nicht unter Dächern; danach bleibt es nass und trocknet. (B)
+24. Spiegelungen, Fenster und Laternen passen zur Tageszeit. (B)
+
+**Kamera und Technik (was als „unecht“ auffällt)**
+25. Kein Aufploppen, kein Schattensprung, kein Flimmern beim Gehen und mit 100 km/h. (B)
+26. Keine sichtbaren Kachel-, Zell- oder Kartenränder; Weltrand nie im Blick. (B)
+27. Aus Augenhöhe, vom Wasser und von oben prüfen. (B)
 
 ## 11. Vertiefungen
 
