@@ -1163,6 +1163,12 @@ Nuetzlich fuer kleine Tools/Skripte (ersetzt teils Python-Helfer auf Windows).
   immer verschieden sind.
 - **Versionen numerisch vergleichen:** `"1.24.50.0".StartsWith("1.24.5")` ist true, also Praefixtest verboten.
 
+### 17.8 Speichern beim Abmelden: `SystemEvents` und App-Ende schreiben gleichzeitig (eigener Fund, JarvisWindows 2026-12-27)
+- **Symptom:** beim Abmelden oder Herunterfahren einmalig „The process cannot access the file … because it is being used by another process“ zur eigenen Zwischendatei (`….teil`), kein fremdes Programm beteiligt.
+- **Ursache:** `SystemEvents.SessionEnding`/`SessionEnded` laufen auf einem eigenen Faden, `Application.Exit` und verzögerte Speicheruhren auf anderen. Beide sichern dieselbe Datei über denselben festen Namen der Zwischendatei.
+- **Abhilfe:** Schreiben und Umbenennen gemeinsam unter eine Sperre stellen (`JarvisWindows/Sources/Kern/Tresor.cs`, `Sichere`, ab 1.0.95).
+- **Vorbeugung:** Jede „atomar über Zwischendatei“-Funktion braucht eine Sperre je Datei oder einen eindeutigen Zwischennamen, sobald sie aus Abmelde-, Uhr- oder Hintergrundfäden erreichbar ist.
+
 ## Pflicht-Checkliste vor C#/.NET-Arbeit
 
 - [ ] Diese Datei gelesen, Stand-Datum gegen `dotnet --version` + TargetFramework abgeglichen?
