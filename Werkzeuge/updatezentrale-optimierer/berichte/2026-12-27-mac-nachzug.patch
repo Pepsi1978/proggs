@@ -1,0 +1,660 @@
+diff --git a/UpdaterZentrale-macOS/README.md b/UpdaterZentrale-macOS/README.md
+index 3b7d5ed..1f9b6a3 100644
+--- a/UpdaterZentrale-macOS/README.md
++++ b/UpdaterZentrale-macOS/README.md
+@@ -158,6 +158,7 @@ Weitere optionale Felder:
+ | `formel` | Nur `brew`: Homebrew-Formel statt Cask (git, node, go, `oven-sh/bun/bun` …). Installierte und verfügbare Version kommen aus `brew info --json=v2`, Update über `brew upgrade`. |
+ | `pruefExitCodes` | Nur `cli`: Exit-Codes der Prüfung, die eine gültige Antwort sind (Standard `[0]`). `rustup check` endet mit 100, sobald Updates anstehen. |
+ | `pruefAbschnitt` | Nur `cli`: erst Zeilen nach der ersten Zeile mit diesem Text zählen (sdkmanager: `Available Updates`). Fehlt der Abschnitt, ist nichts offen. |
++| `pruefNachweis` | Nur `cli`: Text, der in einer vollständigen Prüfausgabe immer steht (sdkmanager: `Available Packages`). Fehlt er, meldet die Karte einen Prüffehler statt „aktuell“: Ohne Netz endet `sdkmanager --list` mit Code 0 und listet nur das Installierte. |
+ | `pruefZeilenMuster` | Nur `cli`: regulärer Ausdruck für eine geplante Update-Zeile statt des Pfeils – für Werkzeuge mit Tabellenausgabe. |
+ | `vorhandenPfad` | Merkmal „vorhanden“ ohne startbare Programmdatei (Homebrew-Formeln: `/opt/homebrew/bin/fd`, OpenCode: `current.json`) – für `ausblendenWennFehlt` |
+ | `cliRisiko` | Grund, warum dieses Update laufende CLI-Sitzungen beenden kann. Die Karte zeigt ⚠ neben dem Namen (Grund im Tooltip), der Einzelknopf fragt nach, und das Update läuft nur über „⚠ CLI-kritische Updates installieren“. |
+diff --git a/UpdaterZentrale-macOS/Tests/main.swift b/UpdaterZentrale-macOS/Tests/main.swift
+index 06eea79..5ee9bfb 100644
+--- a/UpdaterZentrale-macOS/Tests/main.swift
++++ b/UpdaterZentrale-macOS/Tests/main.swift
+@@ -55,6 +55,12 @@ Task { @MainActor in
+     var cli = studio; cli.art = "cli"; cli.appPfad = nil; cli.exePfad = "/usr/bin/false"; cli.versionsArgumente = "--version"; cli.npmPaket = "npm"; cli.pruefArgumente = nil
+     let c = await CliAktualisierer().pruefen(cli, still)
+     pruefe(c.zustand == .fehler && c.verfuegbareVersion.isEmpty, "gescheitertes --version kündigt kein Update an: \(c.meldung)")
++    // Netzfehler und unvollständige Prüfung
++    pruefe(CliAktualisierer.istNetzfehler(BefehlErgebnis(exitCode: 1, ausgabe: "Unable to fetch latest version from npm registry", abgelaufen: false)), "Netzfehler eines CLI wird erkannt")
++    pruefe(!CliAktualisierer.istNetzfehler(BefehlErgebnis(exitCode: 1, ausgabe: "permission denied", abgelaufen: false)), "anderer Fehler gilt nicht als Netzfehler")
++    var sdk = studio; sdk.pruefNachweis = "Available Packages"
++    pruefe(!CliAktualisierer.pruefungVollstaendig(sdk, "Warning: Failed to download any source lists!\nInstalled packages:"), "sdkmanager ohne Netz heißt nicht aktuell")
++    pruefe(CliAktualisierer.pruefungVollstaendig(sdk, "Installed packages:\nAvailable Packages:"), "vollständige sdkmanager-Liste zählt")
+     // Aufräumen
+     let tmp = NSTemporaryDirectory() + "uz-logs-\(UUID().uuidString)"; Pfade.ordnerAnlegen(tmp)
+     let alt = Date().addingTimeInterval(-40 * 86400)
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/Models/Models.swift b/UpdaterZentrale-macOS/UpdaterZentrale/Models/Models.swift
+index f89dedb..ea24a43 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/Models/Models.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/Models/Models.swift
+@@ -67,6 +67,10 @@ struct ProgrammEintrag: Codable {
+     /// Erst Zeilen nach der ersten Zeile mit diesem Text zaehlen als geplante Updates.
+     var pruefAbschnitt: String?
+ 
++    /// Text, der in einer vollstaendigen Pruefausgabe immer steht (sdkmanager: "Available Packages"). Fehlt er, ist der
++    /// Stand unbekannt: ohne Netz endet sdkmanager mit Code 0 und listet nur das Installierte.
++    var pruefNachweis: String?
++
+     /// Regulaerer Ausdruck fuer eine geplante Update-Zeile statt des Pfeils -- fuer Werkzeuge mit
+     /// Tabellenausgabe (sdkmanager: "emulator | 36.4.10 | 37.2.12").
+     var pruefZeilenMuster: String?
+@@ -229,7 +233,7 @@ struct ProgrammEintrag: Codable {
+         case cask, formel, appPfad, bundleId
+         case exePfad, exePfadAlternativen, ausblendenWennFehlt, vorhandenPfad
+         case versionsArgumente, updateArgumente, pruefArgumente, npmPaket,
+-             pruefExitCodes, pruefAbschnitt, pruefZeilenMuster, updateExePfad, versionsUrl, startArgumente
++             pruefExitCodes, pruefAbschnitt, pruefNachweis, pruefZeilenMuster, updateExePfad, versionsUrl, startArgumente
+         case pfeilZaehlen, zeitlimitMinuten
+         case repoOrdner, skript, skriptArgumente, quellArgument, statusPraefix, projektDatei, dialogWartezeitSekunden
+         case prozesse, helferProzesse, beendenVorUpdate, neuStartenNachUpdate
+@@ -262,6 +266,7 @@ struct ProgrammEintrag: Codable {
+         npmPaket = try? c.decode(String.self, forKey: .npmPaket)
+         pruefExitCodes = (try? c.decode([Int].self, forKey: .pruefExitCodes)) ?? [0]
+         pruefAbschnitt = try? c.decode(String.self, forKey: .pruefAbschnitt)
++        pruefNachweis = try? c.decode(String.self, forKey: .pruefNachweis)
+         pruefZeilenMuster = try? c.decode(String.self, forKey: .pruefZeilenMuster)
+         updateExePfad = try? c.decode(String.self, forKey: .updateExePfad)
+         startArgumente = try? c.decode(String.self, forKey: .startArgumente)
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/CliAktualisierer.swift b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/CliAktualisierer.swift
+index 71b90ab..e834e41 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/CliAktualisierer.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/CliAktualisierer.swift
+@@ -49,6 +49,12 @@ struct CliAktualisierer: Aktualisierer {
+                                         : "Die Prüfung endete mit Code \(lauf.exitCode) – der Stand ist unbekannt.",
+                                      protokoll: lauf.ausgabe)
+             }
++            // sdkmanager endet ohne Netz mit Code 0 und listet nur das Installierte: ohne Nachweis kein "aktuell".
++            guard Self.pruefungVollstaendig(eintrag, lauf.ausgabe) else {
++                return PruefErgebnis(zustand: .fehler, installierteVersion: installiert,
++                                     meldung: "Die Prüfung blieb unvollständig („\(eintrag.pruefNachweis ?? "")“ fehlt in der Ausgabe, meist ohne Netz) – der Stand ist unbekannt.",
++                                     protokoll: lauf.ausgabe)
++            }
+ 
+             let geplant = Self.geplanteZeilen(lauf.ausgabe, eintrag)
+             if !geplant.isEmpty {
+@@ -109,24 +115,37 @@ struct CliAktualisierer: Aktualisierer {
+         // npm sucht seine Module relativ zum Arbeitsverzeichnis (MODULE_NOT_FOUND); der eigene
+         // Ordner des Programms ist immer richtig und fuer jedes andere Werkzeug harmlos.
+         // npm-Werkzeuge: Ruhezeit statt festem Limit, falls der Lauf doch selbst laden muss.
+-        var lauf = await Kommandozeile.ausfuehren(exe, Kommandozeile.zerlegen(argumente),
+-                                                  zeitlimit: TimeInterval(eintrag.zeitlimitMinuten * 60),
+-                                                  arbeitsverzeichnis: (exe as NSString).deletingLastPathComponent,
+-                                                  lebenszeichen: npmGlobal ? NpmGlobal.downloadGroesse : nil)
++        func starten() async -> BefehlErgebnis {
++            await Kommandozeile.ausfuehren(exe, Kommandozeile.zerlegen(argumente),
++                                           zeitlimit: TimeInterval(eintrag.zeitlimitMinuten * 60),
++                                           arbeitsverzeichnis: (exe as NSString).deletingLastPathComponent,
++                                           lebenszeichen: npmGlobal ? NpmGlobal.downloadGroesse : nil)
++        }
++        var lauf = await starten()
+         protokoll.berichte(lauf.ausgabe)
+ 
++        // Die Werkzeuge holen ihre Versionsliste selbst. Reisst genau diese Abfrage ab, ist noch nichts geaendert, und ein
++        // zweiter Versuch nach ein paar Sekunden geht meist durch (Windows 1.3.17). Mit Manifest-Ersatzweg wird der eigene
++        // Download nicht wiederholt: er blieb auf der Route haengen, die das Werkzeug selbst waehlt.
++        var versuch = 2
++        while versuch <= 3, Self.istNetzfehler(lauf), !(eintrag.ersatzDownload && Self.istDownloadAbbruch(lauf)) {
++            protokoll.berichte("Netzfehler beim Abruf – Versuch \(versuch) von 3 …")
++            try? await Task.sleep(nanoseconds: 3_000_000_000)
++            if AbbruchMarke.aktuell?.istAbgebrochen == true { break }
++            lauf = await starten()
++            protokoll.berichte(lauf.ausgabe)
++            versuch += 1
++        }
++
+         // Das Werkzeug meldet, dass noch ein anderes Update laeuft. Nur fuer Werkzeuge, die sich
+         // selbst aktualisieren: ihre verwaisten Reste sind ein haengengebliebener frueherer Lauf.
+         var sperreZuJung = false
+         if Self.istUpdateSperre(lauf), Self.gleicheDatei(exe, Pfade.aufloesen(eintrag.exePfadWirksam)) {
+             let reste = await Self.verwaisteBeenden(exe, protokoll)
+-            sperreZuJung = reste.beendet == 0 && reste.zuJung > 0
++            sperreZuJung = reste.zuJung > 0   // auch nach dem neuen Versuch: ein junger Halter kann den beendeten alten ueberdauern (Windows 1.3.138)
+             if reste.beendet > 0 {
+                 protokoll.berichte("Neuer Versuch nach dem Beenden des hängengebliebenen Laufs …")
+-                lauf = await Kommandozeile.ausfuehren(exe, Kommandozeile.zerlegen(argumente),
+-                                                      zeitlimit: TimeInterval(eintrag.zeitlimitMinuten * 60),
+-                                                      arbeitsverzeichnis: (exe as NSString).deletingLastPathComponent,
+-                                                      lebenszeichen: npmGlobal ? NpmGlobal.downloadGroesse : nil)
++                lauf = await starten()
+                 protokoll.berichte(lauf.ausgabe)
+             }
+         }
+@@ -203,7 +222,8 @@ struct CliAktualisierer: Aktualisierer {
+ 
+         if let pruefArgumente = eintrag.pruefArgumente, !pruefArgumente.istLeer {
+             let lauf = await Kommandozeile.ausfuehren(exe, pruefArgumente, zeitlimit: 480)
+-            if lauf.abgelaufen || !Self.pruefCodeGueltig(eintrag, lauf.exitCode) { return "" }
++            if lauf.abgelaufen || !Self.pruefCodeGueltig(eintrag, lauf.exitCode)
++                || !Self.pruefungVollstaendig(eintrag, lauf.ausgabe) { return "" }
+             let geplant = Self.geplanteZeilen(lauf.ausgabe, eintrag)
+             return geplant.isEmpty ? "nichts offen" : geplant.joined(separator: " | ")
+         }
+@@ -297,6 +317,12 @@ struct CliAktualisierer: Aktualisierer {
+         exitCode == 0 || eintrag.pruefExitCodes.contains(exitCode)
+     }
+ 
++    /// Enthaelt die Ausgabe den Text, der eine vollstaendige Antwort beweist (`pruefNachweis`)? Ohne das Feld: ja.
++    static func pruefungVollstaendig(_ eintrag: ProgrammEintrag, _ ausgabe: String) -> Bool {
++        guard let nachweis = eintrag.pruefNachweis, !nachweis.istLeer else { return true }
++        return ausgabe.localizedCaseInsensitiveContains(nachweis)
++    }
++
+     /// Die geplanten Updates einer Pruefung: standardmaessig Zeilen mit Pfeil ("alt → neu"), oder --
+     /// wenn der Katalog sie nennt -- Zeilen nach einer Abschnittsmarke, die einem Muster folgen.
+     static func geplanteZeilen(_ ausgabe: String, _ eintrag: ProgrammEintrag) -> [String] {
+@@ -354,6 +380,18 @@ struct CliAktualisierer: Aktualisierer {
+                 || lauf.ausgabe.localizedCaseInsensitiveContains("Download timed out"))
+     }
+ 
++    /// Hinweise auf ein gestoertes Netz in der Ausgabe eines Werkzeugs (wie CliAktualisierer.cs, NetzHinweise).
++    static let netzHinweise = ["unable to fetch", "failed to check for updates", "network", "etimedout", "econnreset", "enotfound",
++                               "eai_again", "timed out", "timeout", "fetch failed", "socket hang up", "connection",
++                               "download interrupted", "while reading body", "could not resolve host"]
++
++    /// Ein gescheiterter Lauf, der von selbst endete und das Netz als Grund nennt.
++    static func istNetzfehler(_ lauf: BefehlErgebnis) -> Bool {
++        guard !lauf.abgelaufen, lauf.exitCode != 0, !istDownloadFrist(lauf), !istUpdateSperre(lauf) else { return false }
++        let text = lauf.ausgabe.lowercased()
++        return netzHinweise.contains { text.contains($0) }
++    }
++
+     static func istDownloadAbbruch(_ lauf: BefehlErgebnis) -> Bool {
+         lauf.exitCode != 0 && downloadAbbruchHinweise.contains { lauf.ausgabe.lowercased().contains($0) }
+     }
+@@ -400,7 +438,7 @@ struct CliAktualisierer: Aktualisierer {
+         // Nur echt Neueres: ein gecachtes Manifest darf nie eine aeltere Version einsetzen.
+         if !neuinstallation {
+         let vorher = await Kommandozeile.ausfuehren(exe, eintrag.versionsArgumente ?? "--version", zeitlimit: 120)
+-        let installiert = versionAus(vorher.ausgabe, eintrag.versionsMuster)
++        let installiert = vorher.abgelaufen || vorher.exitCode != 0 ? "" : versionAus(vorher.ausgabe, eintrag.versionsMuster)
+         guard !installiert.istLeer, Versionen.istNeuer(m.version, als: installiert) else {
+             protokoll.berichte("Manifest nennt \(m.version), installiert ist \(installiert.istLeer ? "unbekannt" : installiert) – kein Ersatzdownload.")
+             return nil
+@@ -423,7 +461,8 @@ struct CliAktualisierer: Aktualisierer {
+         }
+         guard laden.exitCode == 0, !laden.abgelaufen, fm.fileExists(atPath: neu) else {
+             return PruefErgebnis(zustand: .fehler,
+-                                 meldung: "Auch der Ersatzdownload per IPv4 scheiterte (curl Code \(laden.exitCode)).",
++                                 meldung: BrewAktualisierer.netzGestoertMeldung
++                                    + "Auch der Ersatzdownload per IPv4 scheiterte (curl Code \(laden.exitCode)).",
+                                  protokoll: laden.ausgabe)
+         }
+ 
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/FlaschenhalsAktualisierer.swift b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/FlaschenhalsAktualisierer.swift
+index aac928f..9a59f62 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/FlaschenhalsAktualisierer.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/FlaschenhalsAktualisierer.swift
+@@ -5,7 +5,7 @@ import Foundation
+ /// genau einem Rechner (Power-PC, HP-Laptop oder Mac), prueft und konsolidiert eine Sitzung alle Regeln, die der Skill
+ /// session-flaschenhals aufgestellt hat, damit sie das Programmieren beschleunigen statt bremsen. Pruefen liest das Buch
+ /// auf origin/main (letzter Lauf, naechster Termin); Aktualisieren beansprucht die Woche atomar (Push ins Buch) und
+-/// startet eine OpenLauncher-Sitzung (neuestes Opus aus models.json, Profil minimal, Schnellmodus, Effort xhigh).
++/// startet eine OpenLauncher-Sitzung (neuestes Opus aus models.json, Profil minimal, Schnellmodus, Effort high).
+ ///
+ /// Der Knopf beansprucht und startet; genau das bestaetigt die Kette sofort: Der Fingerabdruck enthaelt den Anspruch und
+ /// bewegt sich damit beim Beanspruchen, eine laufende Sitzung (hier oder anderswo) gilt als "aktuell". Kein
+@@ -18,7 +18,7 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
+     }
+ 
+     static let befehlsbeschreibung = "python3 Werkzeuge/flaschenhals-konsolidierer/konsolidierer.py starten → OpenLauncher --jarvis-auftrag <auftrag> "
+-        + "--profil minimal --modus schnell --modell <neuestes Opus> --effort xhigh"
++        + "--profil minimal --modus schnell --modell <neuestes Opus> --effort high"
+ 
+     private static func lauf(_ befehl: [String], zeit: TimeInterval) async -> (BefehlErgebnis, [String: Any]?) {
+         let json = (NSTemporaryDirectory() as NSString).appendingPathComponent("flaschenhals-\(UUID().uuidString).json")
+@@ -67,9 +67,11 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
+             _ = await Self.lauf(["freigeben", "--grund", "OpenLauncher fehlt"], zeit: 660)
+             return PruefErgebnis(zustand: .fehler, meldung: "OpenLauncher nicht gefunden: " + OpenCodeSitzungAktualisierer.launcherExe)
+         }
++        // konfig.json bestimmt die Stufe; der Ersatzwert zaehlt nur, wenn das Skript keine nennt.
++        let effort = g["effort"] as? String ?? "high"
+         let argumente = ["--jarvis-auftrag", auftrag, "--name", name,
+                          "--profil", g["profil"] as? String ?? "minimal", "--modus", g["modus"] as? String ?? "schnell",
+-                         "--modell", modell, "--effort", g["effort"] as? String ?? "xhigh", "--ordner", Pfade.repoWurzel]
++                         "--modell", modell, "--effort", effort, "--ordner", Pfade.repoWurzel]
+         protokoll.berichte("OpenLauncher " + argumente.joined(separator: " "))
+         guard let code = await OpenCodeSitzungAktualisierer.launcherStarten(argumente) else {
+             return PruefErgebnis(zustand: .fertig,
+@@ -83,7 +85,7 @@ struct FlaschenhalsAktualisierer: Aktualisierer {
+         }
+         protokoll.berichte("Sitzung gestartet, Auftrag: " + auftrag)
+         return PruefErgebnis(zustand: .fertig, installierteVersion: daten?["eingebaut"] as? String ?? "",
+-                             meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort xhigh): prüft und konsolidiert alle "
++                             meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort \(effort)): prüft und konsolidiert alle "
+                                     + "Session-Flaschenhals-Regeln, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). Danach meldet sie "
+                                     + "sich als erledigt, und die Karte ist eine Woche lang aktuell.",
+                              protokoll: erg.ausgabe)
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/NpmGlobal.swift b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/NpmGlobal.swift
+index a47b612..4db8012 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/NpmGlobal.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/NpmGlobal.swift
+@@ -45,19 +45,40 @@ enum NpmGlobal {
+         defer { try? FileManager.default.removeItem(atPath: ziel) }
+ 
+         protokoll.berichte("Lädt \(paket) vorab in den npm-Cache, die installierte Version bleibt dabei unberührt …")
+-        let lauf = await Kommandozeile.ausfuehren(
+-            npm,
+-            ["install", "--prefix", ziel, paket + "@latest", "--ignore-scripts", "--no-audit", "--no-fund",
+-             "--no-package-lock", "--no-bin-links", "--loglevel=error"],
+-            zeitlimit: TimeInterval(eintrag.zeitlimitMinuten * 60),
+-            arbeitsverzeichnis: (npm as NSString).deletingLastPathComponent,
+-            lebenszeichen: downloadGroesse)
++        func starten() async -> BefehlErgebnis {
++            await Kommandozeile.ausfuehren(
++                npm,
++                ["install", "--prefix", ziel, paket + "@latest", "--ignore-scripts", "--no-audit", "--no-fund",
++                 "--no-package-lock", "--no-bin-links", "--loglevel=error"],
++                zeitlimit: TimeInterval(eintrag.zeitlimitMinuten * 60),
++                arbeitsverzeichnis: (npm as NSString).deletingLastPathComponent,
++                lebenszeichen: downloadGroesse)
++        }
++        var lauf = await starten()
++        // Wie beim Update selbst: ein kurzer Netzfehler geht beim naechsten Versuch meist durch.
++        var versuch = 2
++        while versuch <= 3, CliAktualisierer.istNetzfehler(lauf) {
++            protokoll.berichte("Netzfehler beim Vorab-Download – Versuch \(versuch) von 3 …")
++            try? await Task.sleep(nanoseconds: 3_000_000_000)
++            if AbbruchMarke.aktuell?.istAbgebrochen == true { break }
++            lauf = await starten()
++            versuch += 1
++        }
+ 
+-        if lauf.abgelaufen {
++        if AbbruchMarke.aktuell?.istAbgebrochen == true {
+             protokoll.berichte(lauf.ausgabe)
+-            let was = AbbruchMarke.aktuell?.istAbgebrochen == true ? "Abgebrochen" : "Der Download kommt nicht voran"
+             return PruefErgebnis(zustand: .fehler,
+-                                 meldung: "\(was) – \(eintrag.name) wurde nicht angefasst und bleibt unverändert nutzbar.",
++                                 meldung: "Abgebrochen – \(eintrag.name) wurde nicht angefasst und bleibt unverändert nutzbar.",
++                                 protokoll: lauf.ausgabe)
++        }
++        // Mit gestoertem Netz nicht weiter: `npm install -g` raeumte das alte Paket weg und koennte das neue nicht laden. Der
++        // Anfang der Meldung haelt den Fall aus der automatischen Claude-Uebergabe (wie NpmGlobal.cs).
++        if lauf.abgelaufen || CliAktualisierer.istNetzfehler(lauf) {
++            protokoll.berichte(lauf.ausgabe)
++            return PruefErgebnis(zustand: .fehler,
++                                 meldung: CliAktualisierer.langsamesNetzMeldung + "\(eintrag.name) ließ sich nicht vorab laden. "
++                                    + "Die Verbindung ist gerade zu langsam oder gestört – später erneut versuchen. "
++                                    + "Die installierte Version bleibt unverändert nutzbar.",
+                                  protokoll: lauf.ausgabe)
+         }
+         if lauf.exitCode != 0 {
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/RepoSkriptAktualisierer.swift b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/RepoSkriptAktualisierer.swift
+index ca6446e..756853e 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/RepoSkriptAktualisierer.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/RepoSkriptAktualisierer.swift
+@@ -164,6 +164,16 @@ struct RepoSkriptAktualisierer: Aktualisierer {
+         // boete dasselbe Update endlos an. Nur Fast-Forward, wie der Launcher selbst.
+         var quellArgumente: [String] = []
+         let stand = await Self.hinterstandMitBasis(eintrag.repoOrdner, protokoll, basis: Self.gebauterCommit(eintrag))
++        // Ohne Antwort von git baute das Skript nur, was schon auf der Platte liegt. Das lohnt nur, wenn dort nachweislich
++        // neuerer Quellcode liegt als im gebauten Programm -- sonst entsteht derselbe Stand noch einmal und gaelte wegen der
++        // neuen Schreibzeit als Update (Windows: DarfSkriptStarten).
++        if stand.anzahl == nil,
++           !Self.lokaleQuelleNeuer(eintrag, quelle: quellVersion(eintrag), installiert: installierteVersion(eintrag)) {
++            return PruefErgebnis(zustand: .fehler,
++                                 meldung: BrewAktualisierer.netzGestoertMeldung + "Der Git-Stand ließ sich nicht abfragen, und lokal liegt kein "
++                                        + "neuerer Quellcode als im gebauten Programm. Das Update-Skript wurde nicht gestartet – es würde nur "
++                                        + "den unveränderten Stand bauen. Netz und Repo prüfen, dann erneut versuchen.")
++        }
+         // origin/main an HEAD vorbei zu bauen ist nur richtig, solange HEAD nichts Eigenes traegt: ungepushte
+         // lokale Commits (abweichender Verlauf) fielen sonst still aus dem Bau.
+         let option = eintrag.quellArgument?.trimmed ?? ""
+@@ -353,6 +363,27 @@ struct RepoSkriptAktualisierer: Aktualisierer {
+         return Pfade.appVersion(buendel)
+     }
+ 
++    /// Unabhaengig von git: Ist die Quellversion neuer als das gebaute Programm, oder liegt eine Build-Quelle auf der Platte,
++    /// die juenger ist als die Programmdatei? Noch nie gebaut heisst ja. Port von LokaleQuelleNeuer.
++    private static func lokaleQuelleNeuer(_ eintrag: ProgrammEintrag, quelle: String, installiert: String) -> Bool {
++        if installiert.istLeer { return true }
++        if !quelle.istLeer, Versionen.istNeuer(quelle, als: installiert) { return true }
++        let fm = FileManager.default
++        let exe = Pfade.aufloesen(eintrag.exePfadWirksam)
++        guard let ordner = eintrag.repoOrdner, !ordner.istLeer,
++              let gebaut = (try? fm.attributesOfItem(atPath: exe))?[.modificationDate] as? Date else { return false }
++        let endungen = Set(bauQuellen.map { String($0.dropFirst(2)) })   // "*.swift" → "swift"
++        let wurzel = (Pfade.repoWurzel as NSString).appendingPathComponent(ordner)
++        guard let liste = fm.enumerator(atPath: wurzel) else { return false }
++        for case let name as String in liste {
++            if name.hasPrefix("build/") || name.contains("/build/") || name.contains(".build/") { continue }
++            guard endungen.contains((name as NSString).pathExtension.lowercased()) else { continue }
++            let datei = (wurzel as NSString).appendingPathComponent(name)
++            if let zeit = (try? fm.attributesOfItem(atPath: datei))?[.modificationDate] as? Date, zeit > gebaut { return true }
++        }
++        return false
++    }
++
+     /// Der Soll-Stand aus der Quelle. Unter Windows das `<Version>`-Element der csproj, auf dem
+     /// Mac das CFBundleShortVersionString der Info.plist im Quellordner.
+     ///
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/UzOptimiererAktualisierer.swift b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/UzOptimiererAktualisierer.swift
+index fc79c02..945c2a8 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/UzOptimiererAktualisierer.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/UzOptimiererAktualisierer.swift
+@@ -5,7 +5,7 @@ import Foundation
+ /// genau einem Rechner (Power-PC, HP-Laptop oder Mac), prueft eine Sitzung die Update-Zentrale selbst (Windows und Mac,
+ /// alle Karten, auch Jarvis, OpenLauncher und die Zentrale) auf Fehler, Logikfehler und Flaschenhaelse und verbessert sie. Pruefen liest das Buch
+ /// auf origin/main (letzter Lauf, naechster Termin); Aktualisieren beansprucht den Lauf atomar (Push ins Buch) und
+-/// startet eine OpenLauncher-Sitzung (neuestes Opus aus models.json, Profil minimal, Schnellmodus, Effort max).
++/// startet eine OpenLauncher-Sitzung (neuestes Opus aus models.json, Profil minimal, Schnellmodus, Effort xhigh).
+ ///
+ /// Der Knopf beansprucht und startet; genau das bestaetigt die Kette sofort: Der Fingerabdruck enthaelt den Anspruch und
+ /// bewegt sich damit beim Beanspruchen, eine laufende Sitzung (hier oder anderswo) gilt als "aktuell". Kein
+@@ -18,7 +18,7 @@ struct UzOptimiererAktualisierer: Aktualisierer {
+     }
+ 
+     static let befehlsbeschreibung = "python3 Werkzeuge/updatezentrale-optimierer/optimierer.py starten → OpenLauncher --jarvis-auftrag <auftrag> "
+-        + "--profil minimal --modus schnell --modell <neuestes Opus> --effort max"
++        + "--profil minimal --modus schnell --modell <neuestes Opus> --effort xhigh"
+ 
+     private static func lauf(_ befehl: [String], zeit: TimeInterval) async -> (BefehlErgebnis, [String: Any]?) {
+         let json = (NSTemporaryDirectory() as NSString).appendingPathComponent("uzoptimierer-\(UUID().uuidString).json")
+@@ -67,9 +67,11 @@ struct UzOptimiererAktualisierer: Aktualisierer {
+             _ = await Self.lauf(["freigeben", "--grund", "OpenLauncher fehlt"], zeit: 660)
+             return PruefErgebnis(zustand: .fehler, meldung: "OpenLauncher nicht gefunden: " + OpenCodeSitzungAktualisierer.launcherExe)
+         }
++        // konfig.json bestimmt die Stufe; der Ersatzwert zaehlt nur, wenn das Skript keine nennt.
++        let effort = g["effort"] as? String ?? "xhigh"
+         let argumente = ["--jarvis-auftrag", auftrag, "--name", name,
+                          "--profil", g["profil"] as? String ?? "minimal", "--modus", g["modus"] as? String ?? "schnell",
+-                         "--modell", modell, "--effort", g["effort"] as? String ?? "max", "--ordner", Pfade.repoWurzel]
++                         "--modell", modell, "--effort", effort, "--ordner", Pfade.repoWurzel]
+         protokoll.berichte("OpenLauncher " + argumente.joined(separator: " "))
+         guard let code = await OpenCodeSitzungAktualisierer.launcherStarten(argumente) else {
+             return PruefErgebnis(zustand: .fertig,
+@@ -83,7 +85,7 @@ struct UzOptimiererAktualisierer: Aktualisierer {
+         }
+         protokoll.berichte("Sitzung gestartet, Auftrag: " + auftrag)
+         return PruefErgebnis(zustand: .fertig, installierteVersion: daten?["eingebaut"] as? String ?? "",
+-                             meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort max): prüft die Update-Zentrale auf "
++                             meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort \(effort)): prüft die Update-Zentrale auf "
+                                     + "Fehler, Logikfehler und Flaschenhälse und verbessert sie, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). "
+                                     + "Danach meldet sie sich als erledigt, und die Karte ist 8 Tage lang aktuell.",
+                              protokoll: erg.ausgabe)
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/UzPortiererAktualisierer.swift b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/UzPortiererAktualisierer.swift
+index baed899..10fbd88 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/Providers/UzPortiererAktualisierer.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/Providers/UzPortiererAktualisierer.swift
+@@ -85,9 +85,11 @@ struct UzPortiererAktualisierer: Aktualisierer {
+             return PruefErgebnis(zustand: .fehler, meldung: "OpenLauncher nicht gefunden: " + OpenCodeSitzungAktualisierer.launcherExe
+                                                            + " – Anspruch zurückgegeben.")
+         }
++        // konfig.json bestimmt die Stufe; der Ersatzwert zaehlt nur, wenn das Skript keine nennt.
++        let effort = g["effort"] as? String ?? "high"
+         let argumente = ["--jarvis-auftrag", auftrag, "--name", name,
+                          "--profil", g["profil"] as? String ?? "minimal", "--modus", g["modus"] as? String ?? "schnell",
+-                         "--modell", modell, "--effort", g["effort"] as? String ?? "high", "--ordner", Pfade.repoWurzel]
++                         "--modell", modell, "--effort", effort, "--ordner", Pfade.repoWurzel]
+         protokoll.berichte("OpenLauncher " + argumente.joined(separator: " "))
+         guard let code = await OpenCodeSitzungAktualisierer.launcherStarten(argumente) else {
+             return PruefErgebnis(zustand: .fertig,
+@@ -101,7 +103,7 @@ struct UzPortiererAktualisierer: Aktualisierer {
+         }
+         protokoll.berichte("Sitzung gestartet, Auftrag: " + auftrag)
+         return PruefErgebnis(zustand: .fertig, installierteVersion: daten?["eingebaut"] as? String ?? "",
+-                             meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort high): portiert die neuen, portierbaren "
++                             meldung: "OpenLauncher-Sitzung gestartet (\(modell), minimal, Schnellmodus, Effort \(effort)): portiert die neuen, portierbaren "
+                                     + "Funktionen der Windows-UpdateZentrale in die macOS-UpdaterZentrale, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). "
+                                     + "Danach meldet sie sich als erledigt, und die Karte ist aktuell, bis unter Windows wieder etwas Neues dazukommt.",
+                              protokoll: erg.ausgabe)
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/Services/PruefFehlerUebergabe.swift b/UpdaterZentrale-macOS/UpdaterZentrale/Services/PruefFehlerUebergabe.swift
+index bfc08fb..861c082 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/Services/PruefFehlerUebergabe.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/Services/PruefFehlerUebergabe.swift
+@@ -147,13 +147,14 @@ final class PruefFehlerUebergabe {
+                               "Kein Internet – Prüffehler gehen nicht an Claude Code, Nachprüfung sobald es zurück ist.",
+                               ["programme": ids])
+             // Waits in its own task: inside `startLaeuft` it would hold back every other failure for hours.
++            let betroffen = faelle   // the task must not capture the variable
+             Task {
+                 guard await Internetsonde.warten(hoechstens: Self.netzfrist, taktSekunden: 30) else {
+                     Diagnose.ereignis(.warnung, "uebergabe", "prueffehler.ohneNetz",
+                                       "Internet nach 2 h nicht zurück – Prüffehler verworfen.", ["programme": ids])
+                     return
+                 }
+-                await self.nachpruefen(faelle, nanos: 5_000_000_000)
++                await self.nachpruefen(betroffen, nanos: 5_000_000_000)
+             }
+             return
+         }
+@@ -360,28 +361,34 @@ enum Internetsonde {
+     }
+ 
+     private static func verbinden(_ adresse: String) async -> Bool {
+-        await withCheckedContinuation { (fortsetzung: CheckedContinuation<Bool, Never>) in
+-            let verbindung = NWConnection(host: NWEndpoint.Host(adresse), port: 443, using: .tcp)
+-            let schloss = NSLock()
+-            var fertig = false
+-            let queue = DispatchQueue(label: "UpdaterZentrale.internetsonde")
+-            func ende(_ erfolg: Bool) {
+-                schloss.lock()
+-                defer { schloss.unlock() }
+-                guard !fertig else { return }
+-                fertig = true
+-                verbindung.cancel()
+-                fortsetzung.resume(returning: erfolg)
+-            }
+-            verbindung.stateUpdateHandler = { zustand in
+-                switch zustand {
+-                case .ready: ende(true)
+-                case .failed, .cancelled: ende(false)
+-                default: break
++        let verbindung = NWConnection(host: NWEndpoint.Host(adresse), port: 443, using: .tcp)
++        // A task group waits for every child: without the cancel handler one blocked resolver cost its full 5 s
++        // although another had already answered.
++        return await withTaskCancellationHandler {
++            await withCheckedContinuation { (fortsetzung: CheckedContinuation<Bool, Never>) in
++                let schloss = NSLock()
++                var fertig = false
++                let queue = DispatchQueue(label: "UpdaterZentrale.internetsonde")
++                func ende(_ erfolg: Bool) {
++                    schloss.lock()
++                    defer { schloss.unlock() }
++                    guard !fertig else { return }
++                    fertig = true
++                    verbindung.cancel()
++                    fortsetzung.resume(returning: erfolg)
+                 }
++                verbindung.stateUpdateHandler = { zustand in
++                    switch zustand {
++                    case .ready: ende(true)
++                    case .failed, .cancelled: ende(false)
++                    default: break
++                    }
++                }
++                verbindung.start(queue: queue)
++                queue.asyncAfter(deadline: .now() + 5) { ende(false) }
+             }
+-            verbindung.start(queue: queue)
+-            queue.asyncAfter(deadline: .now() + 5) { ende(false) }
++        } onCancel: {
++            verbindung.cancel()
+         }
+     }
+ }
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/ViewModels/HauptViewModel.swift b/UpdaterZentrale-macOS/UpdaterZentrale/ViewModels/HauptViewModel.swift
+index 3c25792..aaba908 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/ViewModels/HauptViewModel.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/ViewModels/HauptViewModel.swift
+@@ -467,6 +467,14 @@ final class HauptViewModel {
+     }
+ 
+     private func allePruefenMitBesitz(_ besitz: Laufbesitz) async {
++        // Ohne Internet wuerde jede Karte mit einem DNS-Fehler rot (Windows 24.12.2026: 13 auf einmal). Einem aufwachenden WLAN
++        // kurz Zeit geben, danach trotzdem pruefen: die Fehler-Uebergabe wartet selbst auf das Netz und prueft nach.
++        if !(await Internetsonde.erreichbar()) {
++            kopfStatus = "Kein Internet – die Prüfung wartet bis zu 90 s darauf …"
++            Diagnose.ereignis(.info, "netz", "netz.offline", "Kein Internet – Sammelprüfung wartet bis 90 s darauf.")
++            _ = await Internetsonde.warten(hoechstens: 90, taktSekunden: 10)
++        }
++
+         // Eine Momentaufnahme: die Liste darf sich unter dem Lauf nicht verschieben.
+         let liste = programme
+ 
+@@ -486,7 +494,7 @@ final class HauptViewModel {
+             let abgleich = await RepoAbgleich.shared.abgleichen(erzwingen: true)
+             if !abgleich.gezogenOk { repoHinweis = abgleich.meldung }
+         }
+-        let brewStand = await brewBereit
++        let (brewStand, brewHinweis) = await brewBereit
+ 
+         // Alle gleichzeitig: die Pruefungen warten auf verschiedene Dinge (brew, die Registries,
+         // git). Nacheinander dauerte derselbe Durchgang Minuten; jetzt bestimmt die
+@@ -515,16 +523,23 @@ final class HauptViewModel {
+             }
+         } }
+ 
+-        kopfStatus = "Prüfung abgeschlossen – " + updateZusammenfassung + "."
+-                   + (repoHinweis.map { "  ·  " + $0 } ?? "") + updateNamen
++        let hinweise = [repoHinweis, brewHinweis].compactMap { $0 }.map { "  ·  " + $0 }.joined()
++        kopfStatus = "Prüfung abgeschlossen – " + updateZusammenfassung + "." + hinweise + updateNamen
+         pruefungEnde = Date()
+     }
+ 
+     /// Katalog auffrischen, danach EINE Abfrage fuer alle brew-Karten (`BrewSammelstand`). nil, wenn es keine gibt.
+-    private nonisolated static func brewVorbereiten(_ eintraege: [ProgrammEintrag]) async -> BrewSammelstand? {
+-        guard !eintraege.isEmpty else { return nil }
+-        _ = await Kommandozeile.ausfuehren(Pfade.brew, ["update", "--quiet"], zeitlimit: 300)
+-        return await BrewSammelstand.laden(eintraege)
++    /// `hinweis`: Das Auffrischen scheiterte -- "aktuell" heisst dann nur aktuell laut altem Katalog, das gehoert in die Kopfzeile.
++    private nonisolated static func brewVorbereiten(_ eintraege: [ProgrammEintrag]) async -> (stand: BrewSammelstand?, hinweis: String?) {
++        guard !eintraege.isEmpty else { return (nil, nil) }
++        let auffrischen = await Kommandozeile.ausfuehren(Pfade.brew, ["update", "--quiet"], zeitlimit: 300)
++        var hinweis: String?
++        if auffrischen.abgelaufen || auffrischen.exitCode != 0 {
++            hinweis = "Homebrew-Katalog nicht aufgefrischt – die Homebrew-Karten vergleichen mit dem alten Stand"
++            Diagnose.ereignis(.warnung, "brew", "brew.auffrischen", String(auffrischen.ausgabe.prefix(400)),
++                              ["exitCode": auffrischen.exitCode, "abgelaufen": auffrischen.abgelaufen])
++        }
++        return (await BrewSammelstand.laden(eintraege), hinweis)
+     }
+ 
+     /// Zwei unabhaengige Knoepfe: alles, was keine CLI-Sitzung beruehren kann, und die
+@@ -737,7 +752,11 @@ final class HauptViewModel {
+         var probleme: [String] = []   // "Name: Grund" jedes Updates, das nicht bestaetigt installiert wurde
+         // Fehler gehen sofort an eine Sitzung. Nur solange die eigenen Werkzeuge und die CLI-kritischen
+         // Updates noch ausstehen, warten sie: diese Schritte wollen alle Terminals zu und beendeten die Sitzung.
+-        var fehlerHalten = plan.contains { $0.phase <= Sammelplan.phaseCli }
++        // Im Lauf des CLI-Knopfs haelt sie jeder CLI-kritische Schritt, egal in welcher Phase (Windows 1.3.138).
++        func haelt(_ s: Sammelplan.Schritt) -> Bool {
++            s.phase <= Sammelplan.phaseCli || (cliBestaetigt && s.programm.eintrag.istCliKritisch)
++        }
++        var fehlerHalten = plan.contains { haelt($0) }
+         var uebergabeLaeuft = false   // was waehrend eines Launcher-Starts scheitert, kommt in die naechste gemeinsame Sitzung
+         var abschlussStatus: String?
+         fortschrittGesamt = max(plan.count, 1)
+@@ -882,7 +901,7 @@ final class HauptViewModel {
+ 
+         let phasen = Array(Set(rest.map(\.phase))).sorted()
+         func halteSchrittFertig(_ erledigt: Int) {
+-            if !rest.contains(where: { $0.phase > erledigt && $0.phase <= Sammelplan.phaseCli }) { fehlerFreigeben() }
++            if !rest.contains(where: { $0.phase > erledigt && haelt($0) }) { fehlerFreigeben() }
+         }
+ 
+         halteSchrittFertig(0)   // nichts Kritisches, oder nur das gerade gelaufene Selbst-Update
+@@ -935,7 +954,8 @@ final class HauptViewModel {
+                 }
+             }
+ 
+-            if phase == Sammelplan.phaseCli && rest.contains(where: { $0.phase > Sammelplan.phaseCli }) {
++            let folgende = rest.filter { $0.phase > Sammelplan.phaseCli }
++            if phase == Sammelplan.phaseCli && !folgende.isEmpty && !folgende.contains(where: { $0.programm.eintrag.istCliKritisch }) {
+                 cliHinweis = "  ✔ CLI-kritische Updates sind durch – du kannst im CLI weiterarbeiten."
+                 anzeigen()
+                 Diagnose.ereignis(.info, "sammel", "sammel.cli_fertig", kopfStatus)
+diff --git a/UpdaterZentrale-macOS/UpdaterZentrale/ViewModels/ProgrammViewModel.swift b/UpdaterZentrale-macOS/UpdaterZentrale/ViewModels/ProgrammViewModel.swift
+index cb909c7..a9e5622 100644
+--- a/UpdaterZentrale-macOS/UpdaterZentrale/ViewModels/ProgrammViewModel.swift
++++ b/UpdaterZentrale-macOS/UpdaterZentrale/ViewModels/ProgrammViewModel.swift
+@@ -156,7 +156,8 @@ final class ProgrammViewModel {
+ 
+     /// Uebernimmt die gemerkte Antwort der letzten Pruefung, damit die Liste sofort etwas zeigt.
+     func standUebernehmen(_ stand: PruefstandEintrag) {
+-        guard let gemerkt = Pruefstand.zustand(stand.zustand) else { return }
++        // Eine unbekannte Update-Art zeigt weiter ihren Fehler: sie wird nie geprueft, der gemerkte Stand bliebe fuer immer stehen.
++        guard aktualisierer != nil, let gemerkt = Pruefstand.zustand(stand.zustand) else { return }
+         zustand = gemerkt
+         installierteVersion = stand.installiert
+         verfuegbareVersion = stand.verfuegbar
+@@ -513,9 +514,16 @@ final class ProgrammViewModel {
+         guard let eigen = erwerben(sammel, "pruefung") else { return }
+         defer { eigen.freigeben() }
+         await lauf("pruefung") { fortschritt in
+-            self.statusText = "Wird geprüft …"
+             self.zustand = .pruefe
+-            return await aktualisierer.pruefen(self.eintrag, fortschritt)
++            // Die Sammelpruefung hat den Homebrew-Katalog schon einmal fuer alle aufgefrischt.
++            var katalogFrisch = true
++            if sammel == nil { katalogFrisch = await self.brewKatalogAuffrischen(fortschritt) }
++            self.statusText = "Wird geprüft …"
++            var ergebnis = await aktualisierer.pruefen(self.eintrag, fortschritt)
++            if !katalogFrisch && ergebnis.zustand == .aktuell {
++                ergebnis.meldung += " Der Homebrew-Katalog ließ sich nicht auffrischen – verglichen wurde mit dem alten Stand."
++            }
++            return ergebnis
+         }
+ 
+         // Ein abgelegtes Update (die OpenCode-Sitzung) bestaetigt schon die Pruefung, die es
+@@ -525,6 +533,18 @@ final class ProgrammViewModel {
+         }
+     }
+ 
++    /// `brew info` liest nur den lokalen Katalog (HOMEBREW_NO_AUTO_UPDATE), und der kann Tage alt sein: vor einer einzelnen
++    /// Abfrage auffrischen, sonst meldete sie faelschlich "aktuell".
++    /// - Returns: false, wenn das Auffrischen scheiterte; true auch fuer Karten ohne Homebrew.
++    private func brewKatalogAuffrischen(_ fortschritt: Fortschritt) async -> Bool {
++        guard eintrag.art.lowercased() == "brew" else { return true }
++        statusText = "Homebrew-Katalog wird aufgefrischt …"
++        let lauf = await Kommandozeile.ausfuehren(Pfade.brew, ["update", "--quiet"], zeitlimit: 300)
++        if !lauf.abgelaufen && lauf.exitCode == 0 { return true }
++        fortschritt.berichte("⚠ brew update ist gescheitert – geprüft wird gegen den vorhandenen Katalog.")
++        return false
++    }
++
+     /// Die Antwort der gerade gelaufenen Pruefung (nil nach einem Update).
+     private var letztePruefung: PruefErgebnis?
+ 
+@@ -695,13 +715,7 @@ final class ProgrammViewModel {
+             let angebotVorher = self.verfuegbareVersion
+             let pfadVorLauf = self.eintrag.zielPfad
+             let kette = UpdateKette(aktualisierer, self.eintrag, fortschritt) { self.statusText = $0 }
+-            if Laufart.frischerKatalog && self.eintrag.art.lowercased() == "brew" {
+-                self.statusText = "Homebrew-Katalog wird aufgefrischt …"
+-                let frisch = await Kommandozeile.ausfuehren(Pfade.brew, ["update", "--quiet"], zeitlimit: 300)
+-                if frisch.abgelaufen || frisch.exitCode != 0 {
+-                    fortschritt.berichte("⚠ brew update ist gescheitert – geprüft wird gegen den vorhandenen Katalog.")
+-                }
+-            }
++            if Laufart.frischerKatalog { _ = await self.brewKatalogAuffrischen(fortschritt) }
+             let (vorher, vorPruefung) = await kette.vorpruefen()
+             Protokollierung.laufBeginnen(self.eintrag, befehl: self.befehlsBeschreibung(),
+                                          fingerabdruckVorher: vorher)
+@@ -836,7 +850,10 @@ final class ProgrammViewModel {
+             }
+             // Manueller Start ohne offenes Update, bei dem nichts zu tun war oder Frank „Nein“ sagte: Die Karte bleibt beim Befund
+             // der Vorpruefung. Als „abgebrochen“ boete die Update-Zentrale sonst ein gescheitertes Update an, das es nie gab.
+-            if Laufart.manuell && !nutzerAbbruch && ende.ergebnis == .abgebrochen && vorPruefung.zustand == .aktuell {
++            // Nur wenn wirklich nichts geaendert wurde (wie `HauptViewModel.manuellErgebnis`): Hat ein Aufruf schon etwas ersetzt,
++            // bleibt der Abbruch sichtbar und "Erneut versuchen" angeboten (Windows 1.3.164).
++            if Laufart.manuell && !nutzerAbbruch && ende.ergebnis == .abgebrochen && vorPruefung.zustand == .aktuell
++                && (ende.updateAufrufe == 0 || ende.fingerabdruckVorher == ende.fingerabdruckNachher) {
+                 return vorPruefung
+             }
+             return ende.fuerKarte
+diff --git a/UpdaterZentrale-macOS/programs.json b/UpdaterZentrale-macOS/programs.json
+index 824406f..c18ba69 100644
+--- a/UpdaterZentrale-macOS/programs.json
++++ b/UpdaterZentrale-macOS/programs.json
+@@ -783,6 +783,7 @@
+       "exePfad": "/opt/homebrew/bin/sdkmanager",
+       "pruefArgumente": "--list",
+       "pruefAbschnitt": "Available Updates",
++      "pruefNachweis": "Available Packages",
+       "pruefZeilenMuster": "^\\s*[A-Za-z][^|\\s]*\\s*\\|\\s*\\d[^|]*\\|\\s*\\d",
+       "updateArgumente": "--update",
+       "zeitlimitMinuten": 30,
