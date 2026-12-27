@@ -64,11 +64,14 @@ public sealed class ErinnerungPlaner : Beobachtbar
     /// <summary>Datierte: das als Nächstes Kommende oben, danach das Vergangene, das Älteste ganz unten. Maßgeblich ist der Termin selbst.</summary>
     public static List<Erinnerung> Datiert(long jetzt)
     {
-        var d = Abgleich.Erinnerungen.Where(e => !e.Allgemein).ToList();
+        var d = Abgleich.Erinnerungen.Where(e => !e.Allgemein && e.Ort == null).ToList();
         var kommend = d.Where(e => (e.Termin() ?? 0) >= jetzt && e.Erledigt == 0).OrderBy(e => e.Termin());
         var vorbei = d.Where(e => !((e.Termin() ?? 0) >= jetzt && e.Erledigt == 0)).OrderByDescending(e => e.Termin());
         return kommend.Concat(vorbei).ToList();
     }
+
+    /// <summary>Standort-Erinnerungen: offene oben, dann ausgelöste, erledigte unten.</summary>
+    public static List<Erinnerung> Ortsgebundene() => Abgleich.Erinnerungen.Where(e => e.Ort != null).OrderBy(e => e.Erledigt != 0 ? 2 : e.OrtAusgeloest != 0 ? 1 : 0).ThenByDescending(e => e.Erstellt).ToList();
 
     public static List<Erinnerung> Allgemeine() => Abgleich.Erinnerungen.Where(e => e.Allgemein).OrderBy(e => e.Erledigt != 0).ThenByDescending(e => e.Erstellt).ToList();
 
@@ -312,7 +315,7 @@ public sealed class ErinnerungPlaner : Beobachtbar
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
 
-    private static double LetzteEingabeSekunden()
+    public static double LetzteEingabeSekunden()
     {
         var i = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
         if (!GetLastInputInfo(ref i)) return double.MaxValue;

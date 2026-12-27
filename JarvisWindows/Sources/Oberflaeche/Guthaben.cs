@@ -60,13 +60,21 @@ public sealed class Guthaben : Beobachtbar
 
     private void SetzeAbgelehnt(DateTime? d) { pcAbgelehntAm = d; Melde(nameof(PcAbgelaufen)); Melde(nameof(KonsoleGetrennt)); }
 
-    public async Task Laden(bool frisch = false)
+    /// <summary>Die letzte Hintergrundabfrage beim Handy wurde zurückgestellt, weil niemand am Laptop war; sie folgt, sobald wieder jemand da ist.</summary>
+    public bool GoogleVerschoben { get; private set; }
+    /// <summary>Zuletzt lief ein Sprachgespräch: Wer spricht, ist da, auch ohne Tastatur und Maus.</summary>
+    public DateTime LetztesGespraech { get; set; } = DateTime.MinValue;
+    /// <summary>Seit 15 Minuten weder eine Eingabe an diesem Rechner (auch keine über die Fernsteuerung) noch ein Sprachgespräch: Niemand sieht die Anzeige.</summary>
+    public bool Unbeobachtet => ErinnerungPlaner.LetzteEingabeSekunden() > 900 && (DateTime.Now - LetztesGespraech).TotalSeconds > 900;
+
+    /// <summary>[hintergrund]: die regelmäßige Abfrage. Nur sie darf Google zurückstellen; wer eine Ansicht öffnet, bekommt den Stand immer.</summary>
+    public async Task Laden(bool frisch = false, bool hintergrund = false)
     {
         // Ein ausdrücklicher Wunsch wartet die laufende Abfrage ab, statt verloren zu gehen.
         if (Laedt && !frisch) return;
         while (Laedt) await Task.Delay(300);
         Laedt = true;
-        try { await Task.WhenAll(AnthropicLaden(frisch), GoogleLaden(frisch)); }
+        try { await Task.WhenAll(AnthropicLaden(frisch), GoogleLaden(frisch, hintergrund)); }
         finally { Laedt = false; }
     }
 
@@ -146,8 +154,9 @@ public sealed class Guthaben : Beobachtbar
     public bool GoogleAbgelaufen { get => _googleAbgelaufen; private set => Setze(ref _googleAbgelaufen, value); }
     private bool _googleAbgelaufen;
 
-    private async Task GoogleLaden(bool frisch)
+    private async Task GoogleLaden(bool frisch, bool hintergrund)
     {
+        GoogleVerschoben = false;
         if (WebSitzungen.Angemeldet("google"))
         {
             try
@@ -167,6 +176,14 @@ public sealed class Guthaben : Beobachtbar
             }
         }
         else GoogleAbgelaufen = false;
+        // Das Handy braucht für den frischen Stand rund 11, manchmal 34 Sekunden. Der Rechner läuft oft, ohne dass jemand davor sitzt:
+        // dann nicht alle 15 Minuten danach fragen, sondern erst wieder, wenn Frank da ist (Nachholen in AppSteuerung).
+        if (hintergrund && !frisch && Unbeobachtet)
+        {
+            GoogleVerschoben = true;
+            GoogleHinweis = $"Jarvis fragt neu ab, sobald wieder jemand am {AppInfo.Kurz} ist.";
+            return;
+        }
         var r = await McpKlient.Shared.Rufe("google_guthaben", frisch ? new JSONObjekt { ["frisch"] = true } : new JSONObjekt(), 60);
         var t = McpKlient.OhneKontextHinweis(r.Text);
         if (r.Fehler) { GoogleHinweis = t; return; }

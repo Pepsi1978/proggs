@@ -37,7 +37,7 @@ public sealed class McpKlient
         // Franks Tools: Entscheidungen, Veränderungen und mentale Sätze sind persönlich.
         "rechner_tools", "veraenderungen_lesen", "veraenderung", "entscheidungen_lesen", "entscheidung_anlegen", "entscheidung_aendern", "mentalitaet_satz", "mentalitaet_reiter",
         "windows_gedaechtnis_ansicht", "windows_tools_ansicht", "windows_atemuebung", "windows_mentalitaet",
-        "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen",
+        "erinnerungen_lesen", "erinnerung_speichern", "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen",
     };
 
     private readonly object schloss = new();
@@ -340,11 +340,11 @@ public sealed class McpKlient
     public async Task<WerkzeugErgebnis> Rufe(string name, JSONObjekt argumente, double sekunden = 150, CancellationToken ct = default)
         => (await RufeMitStruktur(name, argumente, sekunden, ct)).Ergebnis;
 
-    /// <summary>Werkzeuge, die am Handy selbst lange rechnen (KI-Aufbereitung des Nachtrags): nie nur kurz probieren, auch wenn das Handy als weg gilt.</summary>
-    private static readonly HashSet<string> OhneKurzprobe = new() { "programmier_nachtrag", "drucker_abschicken" };
+    /// <summary>Werkzeuge, die am Handy selbst lange rechnen (KI-Aufbereitung des Nachtrags, Adresssuche einer Standort-Erinnerung): nie nur kurz probieren, auch wenn das Handy als weg gilt.</summary>
+    private static readonly HashSet<string> OhneKurzprobe = new() { "programmier_nachtrag", "drucker_abschicken", "erinnerung_speichern" };
 
     /// <summary>Anfang der Relay-Meldung, wenn der Aufruf beim Handy war, die Antwort aber ausblieb (relay.py, _UNKLAR).</summary>
-    private const string RelayAntwortAusgeblieben = "Jarvis hat den Auftrag erhalten, aber die Antwort kam nicht an.";
+    public const string RelayAntwortAusgeblieben = "Jarvis hat den Auftrag erhalten, aber die Antwort kam nicht an.";
 
     /// <summary>
     /// Wie <see cref="Rufe"/>, dazu das strukturierte Ergebnis des Handys (structuredContent, auch bei einem Fehler, z. B. rueckfrage von
@@ -372,7 +372,28 @@ public sealed class McpKlient
         // Das Handy gilt als weg: kurz probieren, ob es zurück ist, statt die Wartezeit des Relays abzusitzen.
         bool weg;
         lock (schloss) weg = handyWeg;
-        var (e, struktur, abbruch) = await RufeOhneLog(name, args, nurListe ? 3 : weg && !OhneKurzprobe.Contains(name) ? Math.Min(sekunden, 2.5) : sekunden, ct);
+        var frist = nurListe ? 3 : weg && !OhneKurzprobe.Contains(name) ? Math.Min(sekunden, 2.5) : sekunden;
+        var erinnerung = name == "erinnerung_speichern";
+        Func<bool>? neuerStand = null;
+        if (erinnerung)
+        {
+            // Eine eben am Laptop gespeicherte Fassung braucht ein, zwei Sekunden bis zum Handy: Es änderte sonst die alte und überschriebe sie.
+            await AblageAbgleich.Shared.EigeneErinnerungAnkommenLassen();
+            neuerStand = AblageAbgleich.Shared.ErinnerungNeu(args);
+        }
+        var (e, struktur, abbruch) = await RufeOhneLog(name, args, frist, ct);
+        if (erinnerung)
+        {
+            // Gerade erst am Laptop angelegt: Das Handy bekommt sie ein, zwei Sekunden später.
+            if (e.Fehler && (e.Text.StartsWith("Diese Erinnerung gibt es nicht", StringComparison.Ordinal) || e.Text.StartsWith("Keine Erinnerung passt", StringComparison.Ordinal)))
+            {
+                // Ohne ct: Der Aufruf wirft nie, sonst fehlte dem Gespräch das Ergebnis zu seinem Werkzeugaufruf.
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                if (!ct.IsCancellationRequested) (e, struktur, abbruch) = await RufeOhneLog(name, args, frist, ct);
+            }
+            // Bis der neue Stand hier ist, schriebe eine Änderung am Laptop den alten Ort zurück.
+            if (!e.Fehler && neuerStand != null) await AblageAbgleich.Abwarten(neuerStand, 3);
+        }
         var offen = abbruch || (e.Fehler && e.Text.StartsWith(RelayAntwortAusgeblieben, StringComparison.Ordinal));
         if (weg && e.Fehler && !NurLesend(name)) e = e with { Text = e.Text + " Ob der Aufruf das Handy noch erreicht, ist offen: Vor einer Wiederholung prüfen." };
         // Die Liste kommt vom Handy, weil sie auch Vorläufiges zeigt. Ist es aus, reicht die eigene Kopie der Ablage.
@@ -389,7 +410,8 @@ public sealed class McpKlient
             var privat = PrivateWerkzeuge.Contains(name);
             Log("werkzeug", $"Handy-Werkzeug {name}: {(e.Fehler ? "Fehler" : "ok")}", wo: "Handy über MCP", werkzeug: name,
                 eingabe: privat ? null : JSON.Text(args), ergebnis: e.Fehler ? null : (privat ? $"({e.Text.Length} Zeichen)" : e.Text),
-                fehler: e.Fehler ? e.Text : null, dauerMs: ms);
+                // Die Antwort des Handys zu einer Erinnerung kann Adressen nennen („Mehrere Orte passen: …“); Verbindungsfehler bleiben lesbar.
+                fehler: !e.Fehler ? null : erinnerung && !offen ? $"({e.Text.Length} Zeichen)" : e.Text, dauerMs: ms);
         }
         return (e, struktur, offen);
     }

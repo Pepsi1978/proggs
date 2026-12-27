@@ -14,6 +14,35 @@ public sealed record Faellig(Erinnerung Erinnerung, string Kennung, long Zeit, A
 /// <summary>Bestätigungen stehen als eigene Dokumente neben den Erinnerungen und kommen nur dazu: Keine Bearbeitung auf einem anderen Gerät kann sie überschreiben.</summary>
 public sealed record Quittung(string Id, long Zeit, string Von, string Erinnerung);
 
+/// <summary>Auslösebedingung einer Standort-Erinnerung, wie OrtBedingung am Handy: Nur das Handy löst Orte auf und überwacht sie, der Laptop führt sie unverändert mit.
+/// Minuten null: Das Dokument nennt keine (älteres Jarvis); dann entscheidet das Handy.</summary>
+public sealed record OrtBedingung(string Name, string Adresse, double Breite, double Laenge, int Radius, long ScharfSeit, int? Minuten)
+{
+    public const int MinutenStandard = 5, MinutenHoechstens = 20, MinutenAlt = 3;
+
+    /// <summary>„sofort bei der Ankunft“ bzw. „10 Minuten nach der Ankunft“.</summary>
+    public string VerzoegerungText => (Minuten ?? MinutenAlt) switch
+    {
+        <= 0 => "sofort bei der Ankunft",
+        1 => "eine Minute nach der Ankunft",
+        var m => $"{m} Minuten nach der Ankunft",
+    };
+
+    public JSONObjekt AlsJson()
+    {
+        var o = new JSONObjekt { ["name"] = Name, ["adresse"] = Adresse, ["breite"] = Breite, ["laenge"] = Laenge, ["radius"] = Radius, ["scharf_seit"] = ScharfSeit };
+        if (Minuten is { } m) o["verzoegerung_min"] = m;
+        return o;
+    }
+
+    public static OrtBedingung? Aus(JSONObjekt? o)
+    {
+        if (o?.Zahl("breite") is not { } b || o.Zahl("laenge") is not { } l) return null;
+        return new OrtBedingung(o.Text("name") ?? "", o.Text("adresse") ?? "", b, l, (int)(o.Ganz("radius") ?? 150), AblageAbgleich.Zahl(o.GetValueOrDefault("scharf_seit")),
+            o.Ganz("verzoegerung_min") is { } m ? (int)Math.Clamp(m, 0, MinutenHoechstens) : null);
+    }
+}
+
 /// <summary>Eine Erinnerung. Zeile = Listenzeile (etwa sechs Wörter), Kurz = Kurzfassung zum Vorlesen, Text = ausführlicher Inhalt.
 /// Uhrzeit null = Frank hat keine genannt; dann löst sie um OhneUhrzeitUm aus, angezeigt wird aber nur das Datum.</summary>
 public sealed record Erinnerung
@@ -37,6 +66,10 @@ public sealed record Erinnerung
     public string Quelle { get; init; } = "";
     public long Erstellt { get; init; }
     public long Geaendert { get; init; }
+    /// <summary>Standort-Erinnerung: löst nur am Handy bei Ankunft an diesem Ort aus, nie zu einer Uhrzeit.</summary>
+    public OrtBedingung? Ort { get; init; }
+    /// <summary>Letzte Auslösung am Ort; 0 = noch nie.</summary>
+    public long OrtAusgeloest { get; init; }
 
     public bool Wecker => Form == FormWecker;
 
@@ -55,6 +88,8 @@ public sealed record Erinnerung
     /// <summary>Alle Auslösungen, aufsteigend. Rechnet auf allen Geräten gleich: Die Kennung ist Teil des Abgleichs.</summary>
     public List<Faellig> Termine()
     {
+        if (Ort != null)
+            return OrtAusgeloest > 0 ? new List<Faellig> { new(this, $"{Id}_o_{OrtAusgeloest / 60_000}", OrtAusgeloest, null, $"Bei Ankunft: {Ort.Name}") } : new List<Faellig>();
         if (Allgemein)
             return HinweisUm > 0 ? new List<Faellig> { new(this, $"{Id}_h_{HinweisUm / 60_000}", HinweisUm, null, "Hinweis von Jarvis") } : new List<Faellig>();
         var r = new List<Faellig>();
@@ -75,12 +110,14 @@ public sealed record Erinnerung
         return a.Minuten == 1 ? "1 Minute vorher" : $"{a.Minuten} Minuten vorher";
     }
 
-    /// <summary>Verschobener Termin oder wieder geöffnet: Was jetzt schon vorbei ist, meldet sich nicht nachträglich; Künftiges bleibt.</summary>
+    /// <summary>Verschobener Termin oder wieder geöffnet: Was jetzt schon vorbei ist, meldet sich nicht nachträglich; Künftiges bleibt.
+    /// Standort wieder offen: Erst die nächste Ankunft zählt. Ohne Ort bleibt keine alte Auslösung stehen.</summary>
     public Erinnerung NachAenderung(Erinnerung alt, long zeit)
     {
         var wiederOffen = alt.Erledigt != 0 && Erledigt == 0;
-        if (alt.Termin() == Termin() && !wiederOffen) return this;
-        return this with { Ausloesungen = Ausloesungen.Select(a => a with { Angelegt = zeit }).ToList(), HinweisUm = wiederOffen ? 0 : HinweisUm };
+        var neu = Ort == null ? this with { OrtAusgeloest = 0 } : wiederOffen ? this with { Ort = Ort with { ScharfSeit = zeit }, OrtAusgeloest = 0 } : this;
+        if (alt.Termin() == Termin() && !wiederOffen) return neu;
+        return neu with { Ausloesungen = Ausloesungen.Select(a => a with { Angelegt = zeit }).ToList(), HinweisUm = wiederOffen ? 0 : HinweisUm };
     }
 
     /// <summary>Fällt dieser Zeitpunkt auf einen schon eingestellten? Dann gäbe es zwei Meldungen in derselben Minute.</summary>
@@ -91,16 +128,17 @@ public sealed record Erinnerung
     }
 
     /// <summary>Meldet sich diese Erinnerung noch von selbst? Sonst sagt das Werkzeug es, statt still nichts zu tun.</summary>
-    public bool MeldetSichNoch(long jetzt) => Allgemein || Termine().Any(t => t.Zeit > jetzt);
+    public bool MeldetSichNoch(long jetzt) => Allgemein || (Ort != null && Erledigt == 0) || Termine().Any(t => t.Zeit > jetzt);
 
-    /// <summary>Erste Zeile des Eintrags: Datum und nur eine ausdrücklich genannte Uhrzeit.</summary>
-    public string DatumAnzeige() => Tag() is { } d ? ErinnerungZeit.TagText(d) + (Uhrzeit != null ? $" · {Uhrzeit} Uhr" : "") : "Ohne festen Termin";
+    /// <summary>Erste Zeile des Eintrags: der Ort oder das Datum und nur eine ausdrücklich genannte Uhrzeit.</summary>
+    public string DatumAnzeige() => Ort != null ? $"Bei {Ort.Name}" : Tag() is { } d ? ErinnerungZeit.TagText(d) + (Uhrzeit != null ? $" · {Uhrzeit} Uhr" : "") : "Ohne festen Termin";
 
     public JSONObjekt AlsJson() => new()
     {
         ["allgemein"] = Allgemein, ["zeile"] = Zeile, ["kurz"] = Kurz, ["text"] = Text, ["datum"] = Datum, ["uhrzeit"] = Uhrzeit, ["ohne_uhrzeit_um"] = OhneUhrzeitUm, ["form"] = Form,
         ["ausloesungen"] = Ausloesungen.Select(a => new JSONObjekt { ["id"] = a.Id, ["minuten"] = a.Minuten, ["uhrzeit"] = a.Uhrzeit, ["angelegt"] = a.Angelegt }).ToList(),
         ["erledigt"] = Erledigt, ["hinweis_um"] = HinweisUm, ["zuletzt_erwaehnt"] = ZuletztErwaehnt, ["quelle"] = Quelle.Trim().Length == 0 ? "Jarvis Handy" : Quelle, ["erstellt"] = Erstellt,
+        ["ort"] = Ort?.AlsJson(), ["ort_ausgeloest"] = OrtAusgeloest,
     };
 
     public static Erinnerung Aus(string id, JSONObjekt w, long geaendert)
@@ -116,6 +154,7 @@ public sealed record Erinnerung
             OhneUhrzeitUm = w.Text("ohne_uhrzeit_um") ?? "10:00", Form = w.Text("form") ?? FormMeldung, Ausloesungen = ausl,
             Erledigt = AblageAbgleich.Zahl(w.GetValueOrDefault("erledigt")), HinweisUm = AblageAbgleich.Zahl(w.GetValueOrDefault("hinweis_um")), ZuletztErwaehnt = AblageAbgleich.Zahl(w.GetValueOrDefault("zuletzt_erwaehnt")),
             Quelle = w.Text("quelle") ?? "", Erstellt = AblageAbgleich.Zahl(w.GetValueOrDefault("erstellt")), Geaendert = geaendert,
+            Ort = OrtBedingung.Aus(w.Obj("ort")), OrtAusgeloest = AblageAbgleich.Zahl(w.GetValueOrDefault("ort_ausgeloest")),
         };
     }
 }

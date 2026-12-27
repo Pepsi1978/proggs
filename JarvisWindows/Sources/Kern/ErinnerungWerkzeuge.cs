@@ -3,6 +3,7 @@ using System.Globalization;
 namespace JarvisWindows;
 
 // MARK: - Werkzeuge des Modells (gleiche Parameter, Aktionen und Antworttexte wie ErinnerungenFaehigkeit am Handy)
+// Nur ein neuer oder geänderter Ort (ort, minuten_nach_ankunft) geht ans Handy: Dort liegen Franks Adressen und die Adresssuche.
 
 public static class ErinnerungWerkzeuge
 {
@@ -57,6 +58,12 @@ public static class ErinnerungWerkzeuge
     {
         var jetzt = ErinnerungZeit.Jetzt;
         var t = $"{Kopf(e)}\nKurzfassung: {e.Kurz}\n\n{e.Text}";
+        if (e.Ort is { } o)
+        {
+            t += $"\n\nStandort-Erinnerung: löst {o.VerzoegerungText} bei {o.Name} aus ({o.Adresse}). ";
+            t += e.Erledigt != 0 ? "Erledigt, löst nicht mehr aus."
+                : e.OrtAusgeloest > 0 ? $"Zuletzt ausgelöst {ErinnerungZeit.ZeitText(e.OrtAusgeloest)}; löst bei der nächsten Ankunft wieder aus, bis sie erledigt ist." : "Wartet auf die Ankunft.";
+        }
         if (e.Allgemein)
         {
             t += "\n\nAllgemeine Erinnerung ohne Termin.";
@@ -84,19 +91,23 @@ public static class ErinnerungWerkzeuge
         var art = Gesetzt(a, "art") ? S(a, "art") : "alle";
         var jetzt = ErinnerungZeit.Jetzt;
         var mit = a.Wahr("mit_erledigten") == true || S(a, "mit_erledigten") == "true";
-        var datiert = art == "allgemein" ? new List<Erinnerung>() : ErinnerungPlaner.Datiert(jetzt).Where(e =>
+        var orte = art is "alle" or "ort" ? ErinnerungPlaner.Ortsgebundene().Where(e => mit || e.Erledigt == 0).ToList() : new List<Erinnerung>();
+        var datiert = art is "allgemein" or "ort" ? new List<Erinnerung>() : ErinnerungPlaner.Datiert(jetzt).Where(e =>
             mit || (e.Erledigt == 0 && (e.Termin() ?? 0) >= jetzt) || e.Termine().Any(t => Planer.QuittungZu(t.Kennung) == null && t.Zeit <= jetzt && ErinnerungPlaner.Meldbar(t, jetzt))).ToList();
-        var allgemein = art == "datiert" ? new List<Erinnerung>() : ErinnerungPlaner.Allgemeine().Where(e => mit || e.Erledigt == 0).ToList();
-        if (datiert.Count == 0 && allgemein.Count == 0) return Ok("Keine Erinnerungen.");
+        var allgemein = art is "datiert" or "ort" ? new List<Erinnerung>() : ErinnerungPlaner.Allgemeine().Where(e => mit || e.Erledigt == 0).ToList();
+        if (datiert.Count == 0 && allgemein.Count == 0 && orte.Count == 0) return Ok("Keine Erinnerungen.");
         var teile = new List<string>();
         if (datiert.Count > 0) teile.Add("Mit Datum:\n" + string.Join("\n", datiert.Select(e => "- " + Kopf(e))));
+        if (orte.Count > 0) teile.Add("Standort:\n" + string.Join("\n", orte.Select(e => "- " + Kopf(e))));
         if (allgemein.Count > 0) teile.Add("Allgemein:\n" + string.Join("\n", allgemein.Select(e => $"- {e.Zeile} [id {e.Id}]" + (e.Erledigt != 0 ? " (erledigt)" : ""))));
         return Ok(string.Join("\n", teile));
     }
 
-    public static async Task<WerkzeugErgebnis> Speichern(JSONObjekt a)
+    /// <summary>null = das Handy führt es aus.</summary>
+    public static async Task<WerkzeugErgebnis?> Speichern(JSONObjekt a)
     {
         var aktion = S(a, "aktion");
+        if (aktion is "anlegen" or "aendern" && (Gesetzt(a, "ort") || Gesetzt(a, "minuten_nach_ankunft"))) return null;
         if (aktion == "anlegen") return await Anlegen(a);
         var (e, f) = Finde(a);
         if (e == null) return Fehler(f ?? "");
@@ -121,23 +132,28 @@ public static class ErinnerungWerkzeuge
                     }
                 }
                 var form = S(a, "form") is Erinnerung.FormWecker or Erinnerung.FormMeldung ? S(a, "form") : e.Form;
+                // Eine Standort-Erinnerung bleibt eine, solange kein Datum genannt ist. Nie „allgemein“ aus einem fehlenden Ort schließen:
+                // Hat eine ältere Fassung ihn nicht mitgeschrieben, ergänzt ihn das Handy nur, wenn sie nicht als allgemein gilt.
+                var ort = datum == null ? e.Ort : null;
                 var neu = e with
                 {
                     Text = S(a, "text").Trim() is { Length: > 0 } t ? t : e.Text,
                     Kurz = S(a, "kurz").Trim() is { Length: > 0 } k ? k : e.Kurz,
                     Zeile = S(a, "zeile").Trim() is { Length: > 0 } z ? z : e.Zeile,
-                    Datum = datum?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Uhrzeit = uhrzeit, Form = form, Allgemein = datum == null,
-                    // Nur beim Wechsel von allgemein zu datiert: Bewusst entfernte Zeitpunkte bleiben entfernt.
-                    Ausloesungen = datum != null && e.Allgemein ? new List<Ausloesung> { ErinnerungZeit.NeueAusloesung(0) } : e.Ausloesungen,
+                    Datum = datum?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Uhrzeit = ort == null ? uhrzeit : null, Form = form, Ort = ort, Allgemein = e.Allgemein && datum == null,
+                    // Nur beim Wechsel von allgemein oder Ort zu datiert: Bewusst entfernte Zeitpunkte bleiben entfernt.
+                    Ausloesungen = datum != null && (e.Allgemein || e.Ort != null) ? new List<Ausloesung> { ErinnerungZeit.NeueAusloesung(0) } : e.Ausloesungen,
                 };
                 await Abgleich.ErinnerungSpeichern(neu);
-                return Ok($"Geändert: {neu.DatumAnzeige()}, {neu.Zeile}, Form {(neu.Wecker ? "Wecker" : "Benachrichtigung")}. Das ist keine Bestätigung." + (neu.Ausloesungen.Count > 0 && !neu.MeldetSichNoch(ErinnerungZeit.Jetzt) ? VorbeiHinweis : ""));
+                return Ok($"Geändert: {neu.DatumAnzeige()}, {neu.Zeile}, Form {(neu.Wecker ? "Wecker" : "Benachrichtigung")}. Das ist keine Bestätigung."
+                    + (neu.Ort is { } no ? $" Ort: {no.Adresse}, {no.VerzoegerungText}." : neu.Ausloesungen.Count > 0 && !neu.MeldetSichNoch(ErinnerungZeit.Jetzt) ? VorbeiHinweis : ""));
             }
             case "loeschen":
                 await Abgleich.ErinnerungLoeschen(e.Id);
                 return Ok($"Gelöscht: {e.Zeile}.");
             case "ausloesung_hinzufuegen":
             {
+                if (e.Ort != null) return Fehler("Das ist eine Standort-Erinnerung: Sie löst bei Ankunft am Ort aus, nie zu einer Uhrzeit. Für einen Zeitpunkt gib ihr ein Datum (aendern).");
                 if (e.Allgemein) return Fehler("Das ist eine allgemeine Erinnerung ohne Termin; dafür gibt es keine Zeitpunkte. Gib ihr erst ein Datum (aendern).");
                 string? u = null;
                 if (Gesetzt(a, "ausloesung_uhrzeit"))

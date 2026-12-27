@@ -10,7 +10,7 @@ namespace JarvisWindows;
 
 // MARK: - Liste
 
-/// <summary>Bereich „Erinnerung“ der Ablage: Unterreiter „Mit Datum“ (das Nächste oben, das Älteste unten) und „Allgemein“.</summary>
+/// <summary>Bereich „Erinnerung“ der Ablage: Unterreiter „Mit Datum“ (das Nächste oben, das Älteste unten), „Standort“ und „Allgemein“.</summary>
 public sealed class ErinnerungenAnsicht : LebendeAnsicht
 {
     private readonly AblageAbgleich abgleich = AblageAbgleich.Shared;
@@ -25,21 +25,24 @@ public sealed class ErinnerungenAnsicht : LebendeAnsicht
     protected override UIElement Baue()
     {
         var allgemein = reiter == "allgemein";
-        var wahl = Segment(new[] { ("datum", "Mit Datum"), ("allgemein", "Allgemein") }, () => reiter, w => { reiter = w; Neu(); }, 240);
-        ((FrameworkElement)wahl).Width = 240;
-        var s = V(14, H(10, wahl, Spacer(), Kapsel("plus", "Neue Erinnerung", () => ErinnerungEditor.Zeige(null, reiter == "allgemein"), hervorgehoben: true)));
+        var standort = reiter == "ort";
+        var wahl = Segment(new[] { ("datum", "Mit Datum"), ("ort", "Standort"), ("allgemein", "Allgemein") }, () => reiter, w => { reiter = w; Neu(); }, 360);
+        ((FrameworkElement)wahl).Width = 360;
+        var s = V(14, H(10, wahl, Spacer(), Kapsel("plus", "Neue Erinnerung", () => ErinnerungEditor.Zeige(null, reiter), hervorgehoben: true)));
         var jetzt = ErinnerungZeit.Jetzt;
-        var liste = allgemein ? ErinnerungPlaner.Allgemeine() : ErinnerungPlaner.Datiert(jetzt);
+        var liste = allgemein ? ErinnerungPlaner.Allgemeine() : standort ? ErinnerungPlaner.Ortsgebundene() : ErinnerungPlaner.Datiert(jetzt);
         if (liste.Count == 0)
-            VAnfuegen(s, T(allgemein ? "Keine allgemeinen Erinnerungen. Sag Jarvis: „Erinnere mich später an …“" : "Keine Erinnerungen mit Datum. Klicke auf „Neue Erinnerung“, oder sag Jarvis: „Erinnere mich am 12. August daran, …“", 14, null, Farbe.Text2), 14);
+            VAnfuegen(s, T(standort ? "Keine Standort-Erinnerungen. Klicke auf „Neue Erinnerung“, oder sag Jarvis: „Erinnere mich, wenn ich bei Papa bin, daran, …“" : allgemein ? "Keine allgemeinen Erinnerungen. Sag Jarvis: „Erinnere mich später an …“" : "Keine Erinnerungen mit Datum. Klicke auf „Neue Erinnerung“, oder sag Jarvis: „Erinnere mich am 12. August daran, …“", 14, null, Farbe.Text2), 14);
         foreach (var e in liste) VAnfuegen(s, Zeile(e, allgemein, jetzt), 10);
         return s;
     }
 
     private static UIElement Zeile(Erinnerung e, bool allgemein, long jetzt)
     {
-        var vorbei = !allgemein && (e.Erledigt != 0 || (e.Termin() ?? 0) < jetzt);
-        var oben = allgemein ? (e.Erledigt != 0 ? "Erledigt" : "Ohne festen Termin") : e.DatumAnzeige() + " · " + (e.Wecker ? "Wecker" : "Erinnerung") + (e.Erledigt != 0 ? " · erledigt" : "");
+        var standort = e.Ort != null;
+        var vorbei = standort ? e.Erledigt != 0 : !allgemein && (e.Erledigt != 0 || (e.Termin() ?? 0) < jetzt);
+        var oben = allgemein ? (e.Erledigt != 0 ? "Erledigt" : "Ohne festen Termin") : e.DatumAnzeige() + " · " + (e.Wecker ? "Wecker" : standort ? "Benachrichtigung" : "Erinnerung")
+            + (e.Erledigt != 0 ? " · erledigt" : standort && e.OrtAusgeloest > 0 ? " · ausgelöst" : "");
         return Klick(Karte(V(3,
             T(oben, 12, FontWeights.SemiBold, vorbei ? Farbe.Text3 : Farbe.Haupt, 1),
             T(e.Zeile, 15, FontWeights.Medium, vorbei ? Farbe.Text3 : Farbe.Text, 2)), 14), () => ErinnerungDetail.Zeige(e.Id));
@@ -122,7 +125,7 @@ public sealed class ErinnerungDetail : LebendeAnsicht
         g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var kopf = H(10, Fuell(T(e.Allgemein ? "Ohne festen Termin" : e.DatumAnzeige() + " · " + (e.Wecker ? "Wecker" : "Erinnerung"), 14, FontWeights.SemiBold, Farbe.Haupt, 1)), Rund("xmark", Schliessen, "Schließen", groesse: 30));
+        var kopf = H(10, Fuell(T(e.Allgemein ? "Ohne festen Termin" : e.DatumAnzeige() + " · " + (e.Wecker ? "Wecker" : e.Ort != null ? "Benachrichtigung" : "Erinnerung"), 14, FontWeights.SemiBold, Farbe.Haupt, 1)), Rund("xmark", Schliessen, "Schließen", groesse: 30));
         g.Children.Add(kopf);
 
         var inhalt = V(4,
@@ -139,10 +142,16 @@ public sealed class ErinnerungDetail : LebendeAnsicht
             ((FrameworkElement)form).HorizontalAlignment = HorizontalAlignment.Left;
             VAnfuegen(inhalt, form, 4);
         }
-        VAnfuegen(inhalt, Rand(T(e.Allgemein ? "Hinweise" : "Erinnerungszeitpunkte", 12, null, Farbe.Text3), o: 12), 4);
+        if (e.Ort is { } o)
+        {
+            VAnfuegen(inhalt, Rand(T("Ort", 12, null, Farbe.Text3), o: 12), 4);
+            VAnfuegen(inhalt, T(o.Name + (o.Adresse.Length == 0 || o.Adresse == o.Name ? "" : $" · {o.Adresse}"), 14), 4);
+            VAnfuegen(inhalt, T(OrtStand(e, o), 13, null, Farbe.Text2), 4);
+        }
+        VAnfuegen(inhalt, Rand(T(e.Allgemein ? "Hinweise" : e.Ort != null ? "Auslösungen" : "Erinnerungszeitpunkte", 12, null, Farbe.Text3), o: 12), 4);
         if (e.Allgemein && e.HinweisUm == 0) VAnfuegen(inhalt, T("Jarvis meldet sich von selbst, wenn es zu Dienst, Schlaf und Tag passt.", 13, null, Farbe.Text2), 4);
         foreach (var t in termine) VAnfuegen(inhalt, ZeitZeile(t, jetzt), 6);
-        if (!e.Allgemein)
+        if (!e.Allgemein && e.Ort == null)
         {
             if (plusOffen) VAnfuegen(inhalt, PlusWahl(e), 8);
             else VAnfuegen(inhalt, H(0, Rund("plus", () => { fehler = ""; plusOffen = true; plusInStunden = e.Uhrzeit != null; anzahl = ""; plusUhr = ""; Neu(); }, "Erinnerungszeitpunkt hinzufügen"), Spacer()), 8);
@@ -156,11 +165,18 @@ public sealed class ErinnerungDetail : LebendeAnsicht
             Kapsel("trash", "Löschen", Loeschen),
             Spacer(),
             Kapsel("checkmark", e.Erledigt != 0 ? "Wieder offen" : "Erledigt", () => { var neu = e.Erledigt != 0 ? 0 : ErinnerungZeit.Jetzt; Aendere(x => x with { Erledigt = neu }); }),
-            Kapsel("square.and.pencil", "Bearbeiten", () => ErinnerungEditor.Zeige(e, e.Allgemein), hervorgehoben: true)));
+            Kapsel("square.and.pencil", "Bearbeiten", () => ErinnerungEditor.Zeige(e), hervorgehoben: true)));
         Grid.SetRow(fuss, 2);
         g.Children.Add(fuss);
         letzterBau = g;
         return g;
+    }
+
+    private static string OrtStand(Erinnerung e, OrtBedingung o)
+    {
+        if (e.Erledigt != 0) return "Erledigt, löst nicht mehr aus.";
+        if (e.OrtAusgeloest > 0) return $"Zuletzt ausgelöst {ErinnerungZeit.ZeitText(e.OrtAusgeloest)}. Löst am Handy bei der nächsten Ankunft wieder aus, bis du „Erledigt“ klickst.";
+        return $"Löst am Handy {o.VerzoegerungText} aus." + ((o.Minuten ?? OrtBedingung.MinutenAlt) > 0 ? " Vorbeifahren oder kürzere Aufenthalte lösen nichts aus." : "");
     }
 
     private UIElement ZeitZeile(Faellig t, long jetzt)
@@ -255,21 +271,28 @@ public sealed class ErinnerungEditor : UserControl
     private static Window? offen;
 
     private readonly string? id;
-    private readonly (string, string, string, string, string, string, bool) ausgang;
-    private string text, kurz, zeile, datum, uhrzeit, form;
-    private bool allgemein, speichert, arbeitet, diktatLaeuft;
+    private readonly (string, string, string, string, string, string, string, string, int) ausgang;
+    /// <summary>art: „datum“, „ort“ (ort = „Papa“, „Zuhause“, „Arbeit“ oder eine Adresse) oder „allgemein“.</summary>
+    private string text, kurz, zeile, datum, uhrzeit, form, art, ort;
+    private int minuten;
+    private bool speichert, arbeitet, diktatLaeuft;
+    /// <summary>Anlegen übers Handy mit offenem Ausgang (vielleicht ging nur die Antwort verloren): seit wann, mit welchen Texten und was es vorher schon gab.</summary>
+    private (long Seit, HashSet<string> Texte, HashSet<string> Vorher)? versuch;
+    private IInputElement? fokusVorher;
     private (string, string, string)? vorKi, nachKi;
     private string meldung = "";
-    private readonly TextBindung textB, kurzB, zeileB, datumB, uhrzeitB, diktatB;
+    private readonly TextBindung textB, kurzB, zeileB, datumB, uhrzeitB, ortB, diktatB;
     private readonly ContentControl kiPlatz = new();
     private readonly TextBlock meldungText = T("", 13, null, Farbe.Warnung);
-    private readonly FrameworkElement terminZeile;
+    private readonly FrameworkElement terminZeile, ortZeile;
+    /// <summary>Alles Bearbeitbare: gesperrt, solange gespeichert wird (das Handy sucht die Adresse bis zu 80 Sekunden).</summary>
+    private readonly UIElement[] felder;
     private TextBox? feld;
 
-    public static void Zeige(Erinnerung? e, bool allgemein)
+    public static void Zeige(Erinnerung? e, string artVorgabe = "datum")
     {
         if (offen != null) { offen.Activate(); return; }
-        var w = new Window { Content = new ErinnerungEditor(e, allgemein), Title = "Erinnerung", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, WindowState = WindowState.Maximized, Background = B(Farbe.Grund) };
+        var w = new Window { Content = new ErinnerungEditor(e, artVorgabe), Title = "Erinnerung", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, WindowState = WindowState.Maximized, Background = B(Farbe.Grund) };
         ErinnerungFenster.NichtHauptfenster(w);
         w.Closed += (_, _) => offen = null;
         offen = w;
@@ -277,7 +300,7 @@ public sealed class ErinnerungEditor : UserControl
         w.Activate();
     }
 
-    private ErinnerungEditor(Erinnerung? e, bool allgemeinVorgabe)
+    private ErinnerungEditor(Erinnerung? e, string artVorgabe)
     {
         id = e?.Id;
         text = e?.Text ?? "";
@@ -286,15 +309,22 @@ public sealed class ErinnerungEditor : UserControl
         datum = e?.Tag()?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) ?? "";
         uhrzeit = e?.Uhrzeit ?? "";
         form = e?.Form ?? Erinnerung.FormMeldung;
-        allgemein = e?.Allgemein ?? allgemeinVorgabe;
+        art = e == null ? artVorgabe : e.Ort != null ? "ort" : e.Allgemein ? "allgemein" : "datum";
+        ort = e?.Ort?.Name ?? "";
+        minuten = e?.Ort is { } o ? o.Minuten ?? OrtBedingung.MinutenAlt : OrtBedingung.MinutenStandard;
         ausgang = Stand;
         Background = B(Farbe.Grund);
+        // Sind beim Speichern alle Felder gesperrt, hält der Editor selbst den Fokus: Sonst wirkten Strg+S und Esc nicht mehr.
+        Focusable = true;
+        IsTabStop = false;
+        FocusVisualStyle = null;
 
         textB = new TextBindung(() => text, v => { text = v; KiPruefen(); });
         kurzB = new TextBindung(() => kurz, v => { kurz = v; KiPruefen(); });
         zeileB = new TextBindung(() => zeile, v => { zeile = v; KiPruefen(); });
         datumB = new TextBindung(() => datum, v => datum = v);
         uhrzeitB = new TextBindung(() => uhrzeit, v => uhrzeit = v);
+        ortB = new TextBindung(() => ort, v => ort = v);
         // Das Diktat hängt für Prompts den Aufgabentrenner an; eine Erinnerung ist ein zusammenhängender Text.
         diktatB = new TextBindung(() => text, v => textB.Wert = OhneTrenner(v));
 
@@ -302,10 +332,13 @@ public sealed class ErinnerungEditor : UserControl
         kalender = Klick(Flaeche(Sy("calendar", 15, Farbe.Haupt), Farbe.Glas(0.07), 8, 9, 6, Farbe.Glas(0.10)),
             () => MonatsWahl.Oeffne(kalender!, ErinnerungZeit.DatumAus(datum) ?? DateOnly.FromDateTime(DateTime.Today), d => datumB.Wert = d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)), "Datum wählen");
         terminZeile = H(8, Feld(datumB, "Datum (TT.MM.JJJJ)", 14, breite: 170), kalender, Feld(uhrzeitB, "Uhrzeit (optional)", 14, breite: 170), Spacer());
-        terminZeile.Visibility = allgemein ? Visibility.Collapsed : Visibility.Visible;
+        // Ort und ganze Minuten nach der erkannten Ankunft (0 bis 20).
+        ortZeile = H(8, Feld(ortB, "Ort: Papa, Zuhause, Arbeit oder Adresse", 14, breite: 360), T("Minuten nach Ankunft (0 = sofort):", 13, null, Farbe.Text2),
+            Stepper(() => minuten, v => minuten = v, 0, OrtBedingung.MinutenHoechstens, 1), Spacer());
+        ArtZeigen();
 
-        var art = Segment(new[] { ("datum", "Mit Datum"), ("allgemein", "Allgemein") }, () => allgemein ? "allgemein" : "datum", w => { allgemein = w == "allgemein"; terminZeile.Visibility = allgemein ? Visibility.Collapsed : Visibility.Visible; }, 240);
-        ((FrameworkElement)art).Width = 240;
+        var artWahl = Segment(new[] { ("datum", "Mit Datum"), ("ort", "Standort"), ("allgemein", "Allgemein") }, () => art, w => { art = w; ArtZeigen(); }, 360);
+        ((FrameworkElement)artWahl).Width = 360;
         var formWahl = Segment(new[] { (Erinnerung.FormMeldung, "Benachrichtigung"), (Erinnerung.FormWecker, "Wecker") }, () => form, w => form = w, 300);
         ((FrameworkElement)formWahl).Width = 300;
 
@@ -316,13 +349,15 @@ public sealed class ErinnerungEditor : UserControl
         var werkzeuge = H(10, new DiktatKnopf(diktatB, meldeLaeuft: l => diktatLaeuft = l), kiPlatz, Spacer());
         meldungText.Visibility = Visibility.Collapsed;
         var inhaltFeld = Feld(textB, "Woran soll ich dich erinnern? Eintippen oder einsprechen", 17, mehrzeilig: true, fertig: b => feld = b);
-        var oben = V(12, kopf, werkzeuge, meldungText, H(16, art, formWahl, Spacer()), terminZeile);
+        var wahlZeile = H(16, artWahl, formWahl, Spacer());
+        var oben = V(12, kopf, werkzeuge, meldungText, wahlZeile, terminZeile, ortZeile);
         var rahmen = Rand(Flaeche(inhaltFeld, Farbe.Glas(0.05), 16, 14, 14), o: 14);
         var kurzFeld = Flaeche(Feld(kurzB, "Kurzfassung zum Vorlesen (etwa 35 Wörter)", 14, mehrzeilig: true), Farbe.Glas(0.05), 12, 12, 8);
         kurzFeld.MinHeight = 64;
         kurzFeld.MaxHeight = 110;
         var zeileFeld = Feld(zeileB, "Listenzeile (etwa sechs Wörter)", 14);
         var unten = V(10, Rand(kurzFeld, o: 12), zeileFeld);
+        felder = new UIElement[] { werkzeuge, wahlZeile, terminZeile, ortZeile, rahmen, unten };
 
         var g = new Grid { Margin = new Thickness(36, 40, 36, 28) };
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -342,7 +377,21 @@ public sealed class ErinnerungEditor : UserControl
         Loaded += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () => feld?.Focus());
     }
 
-    private (string, string, string, string, string, string, bool) Stand => (text, kurz, zeile, datum, uhrzeit, form, allgemein);
+    private (string, string, string, string, string, string, string, string, int) Stand => (text, kurz, zeile, datum, uhrzeit, form, art, ort, minuten);
+
+    private void ArtZeigen()
+    {
+        terminZeile.Visibility = art == "datum" ? Visibility.Visible : Visibility.Collapsed;
+        ortZeile.Visibility = art == "ort" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Speichert(bool an)
+    {
+        speichert = an;
+        if (an) { fokusVorher = IsKeyboardFocusWithin ? Keyboard.FocusedElement : null; Focus(); }
+        foreach (var f in felder) f.IsEnabled = !an;
+        if (!an && IsKeyboardFocused) (fokusVorher ?? feld)?.Focus();
+    }
 
     private string OhneTrenner(string v)
     {
@@ -363,6 +412,8 @@ public sealed class ErinnerungEditor : UserControl
     private void Schliessen() => Window.GetWindow(this)?.Close();
     private void Versuchen()
     {
+        // Das Handy speichert auch ohne dieses Fenster zu Ende: nie „verwerfen“ versprechen.
+        if (speichert) { if (Bestaetigen("Die Erinnerung wird gerade gespeichert. Fenster schließen?", "Das Speichern läuft weiter; das Ergebnis kommt als Mitteilung.", "Schließen", "Warten")) Schliessen(); return; }
         if (Stand == ausgang || Bestaetigen("Deine Änderungen an dieser Erinnerung verwerfen?", "", "Verwerfen")) Schliessen();
     }
 
@@ -387,7 +438,7 @@ public sealed class ErinnerungEditor : UserControl
 
     private async void Verbessern()
     {
-        if (arbeitet || text.Trim().Length == 0) return;
+        if (arbeitet || speichert || text.Trim().Length == 0) return;
         var alt = (text, kurz, zeile);
         arbeitet = true; Zeige(""); BaueKi();
         var roh = await Kurzauftrag.Frage(text, system: ErinnerungKi);
@@ -420,7 +471,9 @@ public sealed class ErinnerungEditor : UserControl
         if (sauber.Length == 0) { Zeige("Der Inhalt fehlt."); return; }
         DateOnly? tag = null;
         string? uhr = null;
-        if (!allgemein)
+        var ortText = ort.Trim();
+        if (art == "ort" && ortText.Length == 0) { Zeige("Bitte einen Ort angeben: Papa, Zuhause, Arbeit oder eine Adresse."); return; }
+        if (art == "datum")
         {
             if (datum.Trim().Length == 0) { Zeige("Bitte ein Datum wählen."); return; }
             tag = ErinnerungZeit.DatumAus(datum);
@@ -431,28 +484,81 @@ public sealed class ErinnerungEditor : UserControl
                 if (uhr == null) { Zeige($"„{uhrzeit}“ ist keine Uhrzeit."); return; }
             }
         }
-        speichert = true; Zeige("");
+        Speichert(true); Zeige("");
         try
         {
             var abgleich = AblageAbgleich.Shared;
+            var neuKurz = kurz.Trim().Length > 0 ? kurz.Trim() : ErinnerungZeit.KurzAus(sauber);
+            var neuZeile = zeile.Trim().Length > 0 ? zeile.Trim() : ErinnerungZeit.ZeileAus(sauber);
+            var kennung = id;
+            if (kennung == null && versuch is { } v)
+            {
+                // Erst nachsehen, ob der vorige Versuch doch angekommen ist: Dann diese ändern statt eine zweite anlegen.
+                Erinnerung? Angekommen() => abgleich.Erinnerungen.FirstOrDefault(x => x.Ort != null && v.Texte.Contains(x.Text) && !v.Vorher.Contains(x.Id) && x.Erstellt >= v.Seit - 120_000);
+                await abgleich.JetztAbgleichen();
+                await AblageAbgleich.Abwarten(() => Angekommen() != null, 4);
+                kennung = Angekommen()?.Id;
+                if (kennung == null && abgleich.Fehler != null) { Zeige("Der Server ist gerade nicht erreichbar. Ob die Erinnerung schon angekommen ist, lässt sich noch nicht prüfen; bitte gleich noch einmal speichern."); return; }
+            }
+            // Ein neuer oder anderer Ort: Das Handy kennt Franks Adressen, löst ihn auf und speichert. Unveränderter Name behält den gespeicherten Ort.
+            var bisher = kennung == null ? null : abgleich.Erinnerungen.FirstOrDefault(x => x.Id == kennung)?.Ort;
+            if (art == "ort" && !string.Equals(bisher?.Name, ortText, StringComparison.CurrentCultureIgnoreCase))
+            {
+                if (!await UebersHandy(kennung, sauber, neuKurz, neuZeile, ortText)) return;
+                if (!IsVisible) _ = Shell.Mitteilung("Standort-Erinnerung", $"Gespeichert: {neuZeile}");
+                Schliessen();
+                return;
+            }
             Erinnerung e;
-            if (id == null) e = ErinnerungWerkzeuge.Neu(sauber, zeile, kurz, tag, uhr, form);
+            if (kennung == null) e = ErinnerungWerkzeuge.Neu(sauber, zeile, kurz, tag, uhr, form);
             else
             {
-                var alt = abgleich.Erinnerungen.FirstOrDefault(x => x.Id == id) ?? throw AblageFehler.NichtMehrDa;
+                var alt = abgleich.Erinnerungen.FirstOrDefault(x => x.Id == kennung) ?? throw AblageFehler.NichtMehrDa;
                 e = alt with
                 {
-                    Text = sauber, Kurz = kurz.Trim().Length > 0 ? kurz.Trim() : ErinnerungZeit.KurzAus(sauber), Zeile = zeile.Trim().Length > 0 ? zeile.Trim() : ErinnerungZeit.ZeileAus(sauber),
-                    Datum = tag?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Uhrzeit = uhr, Form = form, Allgemein = allgemein,
-                    // Nur beim Wechsel von allgemein zu datiert: Bewusst entfernte Zeitpunkte bleiben entfernt.
-                    Ausloesungen = !allgemein && alt.Allgemein ? new List<Ausloesung> { ErinnerungZeit.NeueAusloesung(0) } : alt.Ausloesungen,
+                    Text = sauber, Kurz = neuKurz, Zeile = neuZeile,
+                    Datum = tag?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Uhrzeit = uhr, Form = form, Allgemein = art == "allgemein",
+                    // Unveränderter Ort: der aktuelle Stand (Scharfstellung nach einer Auslösung), nur die Minuten neu.
+                    Ort = art != "ort" ? null : alt.Ort is { } ao && (ao.Minuten != null || minuten != OrtBedingung.MinutenAlt) ? ao with { Minuten = minuten } : alt.Ort,
+                    // Nur beim Wechsel von allgemein oder Ort zu datiert: Bewusst entfernte Zeitpunkte bleiben entfernt.
+                    Ausloesungen = art == "datum" && (alt.Allgemein || alt.Ort != null) ? new List<Ausloesung> { ErinnerungZeit.NeueAusloesung(0) } : alt.Ausloesungen,
                 };
             }
             await abgleich.ErinnerungSpeichern(e);
             Schliessen();
         }
         catch (Exception ex) { Zeige(ex.Message); }
-        finally { speichert = false; }
+        finally { Speichert(false); }
+    }
+
+    /// <summary>Anlegen oder Ändern mit neuem Ort über das Handy; true = gespeichert. Ohne Handy bleibt der Entwurf offen, nie wird ersatzweise eine allgemeine daraus.</summary>
+    private async Task<bool> UebersHandy(string? kennung, string sauber, string neuKurz, string neuZeile, string ortText)
+    {
+        var a = new JSONObjekt { ["aktion"] = kennung == null ? "anlegen" : "aendern", ["text"] = sauber, ["kurz"] = neuKurz, ["zeile"] = neuZeile, ["form"] = form, ["ort"] = ortText, ["minuten_nach_ankunft"] = minuten };
+        if (kennung != null) a["id"] = kennung;
+        var beginn = ErinnerungZeit.Jetzt;
+        var vorher = AblageAbgleich.Shared.Erinnerungen.Select(x => x.Id).ToHashSet();
+        var (r, _, offenerAusgang) = await McpKlient.Shared.RufeMitStruktur("erinnerung_speichern", a, 80);
+        var t = McpKlient.OhneKontextHinweis(r.Text);
+        if (r.Fehler)
+        {
+            // Nur bei offenem Ausgang: Nach „Nicht eindeutig, nichts gespeichert“ ist nichts zu suchen.
+            if (kennung == null && (offenerAusgang || t.Contains("im Hintergrund weiter")))
+            {
+                versuch ??= (beginn, new HashSet<string>(), vorher);
+                versuch.Value.Texte.Add(sauber);
+            }
+            var frag = t.IndexOf(" Frag Frank", StringComparison.Ordinal);
+            Zeige(t.StartsWith(McpKlient.RelayAntwortAusgeblieben, StringComparison.Ordinal) ? "Das Handy hat nicht rechtzeitig geantwortet. " + (kennung == null ? "„Speichern“ sieht zuerst nach, ob die Erinnerung schon angekommen ist." : "Ob die Änderung angekommen ist, ist offen; „Speichern“ schickt sie noch einmal.")
+                : frag >= 0 ? t[..frag] + " Bitte den Ort genauer angeben." : t);
+            // Das Fenster wurde inzwischen geschlossen: Der Fehler darf nicht mit ihm verschwinden.
+            if (!IsVisible) _ = Shell.Mitteilung("Standort-Erinnerung nicht gespeichert", meldung);
+            return false;
+        }
+        // Fehlt am Handy die Standortfreigabe, löst sie nicht aus: Das darf mit dem Editor nicht verschwinden.
+        const string achtung = "ACHTUNG, sag Frank: ";
+        if (t.IndexOf(achtung, StringComparison.Ordinal) is >= 0 and var i) _ = Shell.Mitteilung("Standort-Erinnerung", t[(i + achtung.Length)..].Split('\n')[0]);
+        return true;
     }
 }
 

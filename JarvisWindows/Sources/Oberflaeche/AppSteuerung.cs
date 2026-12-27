@@ -246,9 +246,17 @@ public sealed class AppSteuerung : Beobachtbar
         {
             while (true)
             {
-                if (!(HandyVerbunden || ConsoleSitzung.Angemeldet) || SprachSchleife.Shared.Zustand != SprachZustand.Aus) { await Task.Delay(TimeSpan.FromSeconds(30)); continue; }
-                await Guthaben.Shared.Laden();
-                await Task.Delay(TimeSpan.FromSeconds(900));
+                var spricht = SprachSchleife.Shared.Zustand != SprachZustand.Aus;
+                if (spricht) Guthaben.Shared.LetztesGespraech = DateTime.Now;
+                if (!(HandyVerbunden || ConsoleSitzung.Angemeldet) || spricht) { await Task.Delay(TimeSpan.FromSeconds(30)); continue; }
+                await Guthaben.Shared.Laden(hintergrund: true);
+                // Wurde Google zurückgestellt (niemand am Rechner), holt die nächste Eingabe oder das Ende des nächsten Gesprächs es binnen 30 Sekunden nach.
+                for (var i = 0; i < 30; i++)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(30));
+                    if (SprachSchleife.Shared.Zustand != SprachZustand.Aus) Guthaben.Shared.LetztesGespraech = DateTime.Now;
+                    if (Guthaben.Shared.GoogleVerschoben && !Guthaben.Shared.Unbeobachtet) break;
+                }
             }
         });
     }

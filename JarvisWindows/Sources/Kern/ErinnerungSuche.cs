@@ -8,7 +8,8 @@ public static class ErinnerungSuche
 {
     private const int Hoechstens = 40;
 
-    public static string Kopf(Erinnerung e) => $"{e.DatumAnzeige()}: {e.Zeile} [id {e.Id}]" + (e.Wecker ? " (Wecker)" : "") + (e.Erledigt != 0 ? " (erledigt)" : "");
+    public static string Kopf(Erinnerung e) => $"{e.DatumAnzeige()}: {e.Zeile} [id {e.Id}]" + (e.Wecker ? " (Wecker)" : "")
+        + (e.Ort != null && e.OrtAusgeloest > 0 ? $" (zuletzt ausgelöst {ErinnerungZeit.ZeitText(e.OrtAusgeloest)})" : "") + (e.Erledigt != 0 ? " (erledigt)" : "");
 
     /// <summary>Wortteil in Listenzeile, Kurzfassung oder Inhalt; das Nächste zuerst, dann ohne Termin, dann Vergangenes und Erledigtes (Jüngstes zuerst).</summary>
     public static List<Erinnerung> Treffer(IEnumerable<Erinnerung> alle, string suche, long jetzt)

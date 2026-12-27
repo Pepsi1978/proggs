@@ -160,6 +160,34 @@ public sealed class AblageAbgleich : Beobachtbar
         catch (Exception ex) { Fehler = $"Server nicht erreichbar, du siehst den letzten Stand: {ex.Message}"; }
     });
 
+    /// <summary>Wartet, bis die Dauerabfrage eine am Handy gespeicherte Änderung gebracht hat, höchstens so lange.</summary>
+    public static async Task Abwarten(Func<bool> da, double sekunden)
+    {
+        var ende = DateTime.UtcNow.AddSeconds(sekunden);
+        while (!da() && DateTime.UtcNow < ende) await Task.Delay(100);
+    }
+
+    /// <summary>Woran ein folgender Handy-Aufruf von erinnerung_speichern hier zu erkennen ist: beim Ändern an der neuen Fassung genau dieser Erinnerung
+    /// (jede andere Änderung baut die Liste auch neu auf), sonst am nächsten Neuaufbau.</summary>
+    public Func<bool> ErinnerungNeu(JSONObjekt a)
+    {
+        var id = (a.Text("id") ?? "").Trim();
+        if (id.Length == 0 && a.Text("aktion") != "anlegen" && ErinnerungSuche.Treffer(Erinnerungen, a.Text("suche") ?? "", Jetzt()) is { Count: 1 } t) id = t[0].Id;
+        if (id.Length > 0 && Erinnerungen.FirstOrDefault(x => x.Id == id) is { } alt)
+            return () => Erinnerungen.FirstOrDefault(x => x.Id == id)?.Geaendert != alt.Geaendert;
+        var stand = AufbauStand;
+        return () => AufbauStand != stand;
+    }
+
+    private DateTime erinnerungGespeichert = DateTime.MinValue;
+
+    /// <summary>Höchstens drei Sekunden nach dem letzten eigenen Speichern einer Erinnerung: So lange holt das Handy sie sich.</summary>
+    public Task EigeneErinnerungAnkommenLassen()
+    {
+        var rest = TimeSpan.FromSeconds(3) - (DateTime.UtcNow - erinnerungGespeichert);
+        return rest > TimeSpan.Zero && rest <= TimeSpan.FromSeconds(3) ? Task.Delay(rest) : Task.CompletedTask;
+    }
+
     private async Task<int> Holen(int warten, CancellationToken ct)
     {
         var basis = Basis ?? throw new IOException("Keine Relay-Adresse eingetragen.");
@@ -749,11 +777,12 @@ public sealed class AblageAbgleich : Beobachtbar
     // MARK: Erinnerungen
 
     /// <summary>Neu oder geändert; gilt erst, wenn der Server es angenommen hat.</summary>
-    public Task ErinnerungSpeichern(Erinnerung e) => Haupt.Auf(() =>
+    public Task ErinnerungSpeichern(Erinnerung e) => Haupt.Auf(async () =>
     {
         var zeit = Zeit("erinnerung", e.Id);
         var alt = Erinnerungen.FirstOrDefault(x => x.Id == e.Id);
-        return Senden("erinnerung", e.Id, (alt == null ? e : e.NachAenderung(alt, zeit)).AlsJson(), zeit);
+        await Senden("erinnerung", e.Id, (alt == null ? e : e.NachAenderung(alt, zeit)).AlsJson(), zeit);
+        erinnerungGespeichert = DateTime.UtcNow;
     });
 
     /// <summary>Wann eine neue Erinnerung ohne Uhrzeit auslöst; das Handy pflegt den Wert.</summary>

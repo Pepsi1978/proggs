@@ -13,6 +13,7 @@ public static class Tresor
     private static readonly byte[] Entropie = Encoding.UTF8.GetBytes("JarvisWindows-Tresor-1");
     private static readonly string Ordner = Path.Combine(Pfade.Unterstuetzung, "Tresor");
     private static readonly object Schloss = new();
+    private static readonly object Schreiben = new();
     private static readonly HashSet<string> Unlesbar = new();
 
     private static string Datei(string name) { Directory.CreateDirectory(Ordner); return Path.Combine(Ordner, name + ".enc"); }
@@ -54,8 +55,12 @@ public static class Tresor
         {
             var pfad = Datei(name);
             var teil = pfad + ".teil";
-            File.WriteAllBytes(teil, Versiegeln(JsonSerializer.SerializeToUtf8Bytes(wert)));
-            File.Move(teil, pfad, true);
+            // Nacheinander: Beim Abmelden sichern der Windows-Abschluss und das Ende der App gleichzeitig dieselbe Datei („used by another process“, 27.12.2026).
+            lock (Schreiben)
+            {
+                File.WriteAllBytes(teil, Versiegeln(JsonSerializer.SerializeToUtf8Bytes(wert)));
+                File.Move(teil, pfad, true);
+            }
         }
         catch (Exception ex)
         {
