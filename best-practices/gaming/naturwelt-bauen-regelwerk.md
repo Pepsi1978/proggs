@@ -252,6 +252,9 @@ Bestätigt an rund 80 Bildern aus dem echten Spiel in 4K (60 bis 74 Bilder je Se
 - **Reihenfolge der Bauschritte:** Wege und Plätze, Uferform, Höhen aller Listen nachziehen, Bodenrechnung prüfen und Listen berichtigen, dann erst Büschel und Waldboden planen, dann setzen. Wählt ein Planer nach geänderten Höhen andere Orte, müssen auch dessen Karten (Pfade) neu gestempelt werden.
 - **Alte Hilfsschritte stilllegen.** Ein Reparaturschritt vom Vorabend rechnete mit einer inzwischen veralteten Karte und verschob 5.400 richtige Steine. Jede Reparatur prüft zuerst, ob ihre Grundlage noch gilt, sonst bricht sie ab.
 
+- **Scans immer erst als Bogen ansehen, dann einbauen (27.12.2026, 06:23).** Von 43 neu geladenen „Stämmen, Stubben und Ästen“ taugten nur 18: Elf hießen „Tree Trunk“, waren aber hohle, glatt abgeschnittene Rohre (Unterteile zum Zusammensetzen, von oben sieht man hinein), sieben waren ausgeschnittene Bodenplatten mit etwas Holz darauf, sechs Äste standen senkrecht auf der Spitze, ein Stein war beiger Sandstein statt Granit. Maße und Namen verraten das nicht, ein gemeinsames Vorschaubild in einer Minute schon.
+- **Ufer mit Saum statt Kante.** Zwischen Wasser und Moos fehlt im Rohzustand fast immer der Bewuchs, es bleibt ein heller Streifen aus Fels oder Sand. In Schweden wachsen Heide, Gagel, Blaubeere, Segge und Weiden bis an die Wasserlinie und neigen sich darüber, dunkler Torf reicht bis unter Wasser. Stücke von 20 bis 120 m mit verschiedener Stimmung, dazwischen bewusst blanker Fels und Sandbuchten, Zugänge zu Stegen und Rastplätzen frei.
+
 ## 12. Vertiefungen
 
 **Schneller Einstieg für ein neues Projekt:** `unreal-3d-welt-lernmomente.md` (erst so, dann so).

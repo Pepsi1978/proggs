@@ -434,6 +434,12 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Fab-Import meldet „handed-to-editor“, aber nichts kommt an.** Die Meldung heißt nur „angestoßen“. Fertig ist ein Inhalt erst mit `LogFab: Fab workflow completed for asset <Nummer>`. Die Warteschlange arbeitet nacheinander: Zwei Pflanzenpakete mit mehreren Gigabyte blockierten bei 2,5 MB/s 57 kleine Modelle. **Abhilfe:** auf die Fertigmeldung warten, große Pakete zuletzt laden, Bildratenbremse (`t.MaxFPS 5`) während des Imports aufheben.
 - **Der Zwischenspeicher wächst still.** Nach einem Tag mit vielen Gelände- und Netzbauten lag Zen bei 331 GB. Freien Platz des Laufwerks beim Planen mitprüfen.
 
+## 26. Frisch geladene Fab-Modelle nur im Speicher, schwarze Löcher im Bodenstoff, unsichtbares Original (selbst erlebt, 5.9.0, 27.12.2026, 06:23)
+
+1. **Symptom:** Fab meldet „workflow completed“, der Ordner fehlt trotzdem auf der Platte, ein Werkzeug von außen findet die Modelle nicht. **Ursache:** Der Import legt die Inhalte nur in den Speicher des Editors, gespeichert wird nichts. Beim nächsten Neustart oder Absturz sind sie weg. **Fix:** nach jedem Ladelauf gezielt sichern: `get_dirty_content_packages()`, auf `/Game/Fab/` filtern, einzeln mit `save_packages([p], True)` (289 Pakete in 46 s, die Karte bleibt unberührt).
+2. **Symptom:** Tiefschwarze, spiegelnde Flecken im Gelände, oft mit schnurgerader Kante, in denen trotzdem Gras steht. **Ursache:** Der gemischte Bodenstoff nimmt neben Wegen eine Schicht weg, ohne dass eine andere nachrückt. Summe aller Gewichte 0, damit Farbe 0 und Rauheit 0. Die gerade Kante ist die Zellgrenze zwischen „nächster Weg ist ein Pfad“ und „nächster Weg ist eine Straße“. **Fix:** Lückenfüller: fällt die Summe unter 0,3, kommen Gras und Erde dazu. **Prüfen:** Stoff außerhalb des Editors für Millionen Zufallspunkte rechnen und Punkte mit Summe unter 0,3 zählen (hier rund 330 Stellen, danach 0). Pfützen, Regen und Gegenstände vorher auszuschließen kostete unnötig Zeit: zuerst die Schichtsumme ansehen.
+3. **Symptom:** Ein Skript versetzt eine Pflanze und meldet Erfolg, im Bild steht sie unverändert. **Ursache:** Das Original war nur ausgeblendet; sichtbar ist die Ersatzpflanze in einem anderen Bauteiltyp (InstancedSkinnedMeshComponent statt InstancedStaticMeshComponent). **Fix:** beide Typen durchsuchen und nur sichtbare Teile gelten lassen, danach im Bild prüfen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
