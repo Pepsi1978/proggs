@@ -66,8 +66,15 @@
         "%APPDATA%/npm/kimi.cmd"
       ],
       "versionsArgumente": "--version",
-      "updateExePfad": "C:/Windows/System32/cmd.exe",
-      "updateArgumente": "/d /c %USERPROFILE%\\.kimi-code\\bin\\kimi.exe update --yes || %APPDATA%\\npm\\npm.cmd install -g --allow-scripts=@moonshot-ai/kimi-code,node-pty @moonshot-ai/kimi-code@latest",
+      "updateArgumente": "update --yes",
+      "pfadWege": [
+        {
+          "pfad": "%APPDATA%/npm/kimi.cmd",
+          "npmPaket": "@moonshot-ai/kimi-code",
+          "updateExePfad": "C:/Program Files/nodejs/npm.cmd",
+          "updateArgumente": "install -g --allow-scripts=@moonshot-ai/kimi-code,node-pty @moonshot-ai/kimi-code@latest"
+        }
+      ],
       "versionsUrl": "https://code.kimi.ai/kimi-code/latest",
       "installExePfad": "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
       "installArgumente": "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"$ProgressPreference='SilentlyContinue'; iex (irm https://code.kimi.ai/kimi-code/install.ps1)\"",
@@ -925,6 +932,7 @@
       "exePfad": "%LOCALAPPDATA%/Android/Sdk/cmdline-tools/latest/bin/sdkmanager.bat",
       "pruefArgumente": "--list",
       "pruefAbschnitt": "Available Updates",
+      "pruefNachweis": "Available Packages",
       "pruefZeilenMuster": "^\\s*[A-Za-z][^|\\s]*\\s*\\|\\s*\\d[^|]*\\|\\s*\\d",
       "updateExePfad": "C:/Windows/System32/cmd.exe",
       "updateArgumente": "/d /c %LOCALAPPDATA%\\Android\\Sdk\\platform-tools\\adb.exe kill-server & %LOCALAPPDATA%\\Android\\Sdk\\cmdline-tools\\latest\\bin\\sdkmanager.bat --update",

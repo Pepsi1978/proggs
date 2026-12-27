@@ -216,6 +216,8 @@ Weitere optionale Felder:
 | `wingetInstallerTyp` | Nur `winget`: Installer-Typ des Updates festlegen (`wix` = MSI). Ohne ihn nimmt winget den bevorzugten Typ des Manifests – bei PowerShell das MSIX-Paket, das sich **neben** die MSI-Installation legt statt sie zu ersetzen. Bietet `winget list` eine Version ohne diesen Typ an (PowerShell 7.7.0 gibt es nur als MSIX), sucht die Prüfung per `winget show --version … --installer-type …` die neueste Version mit diesem Typ und zeigt diese als Angebot; ist das die installierte, steht die Karte auf „aktuell“. |
 | `pruefExitCodes` | Nur `cli`: Exit-Codes der Prüfung, die eine gültige Antwort sind (Standard `[0]`). `rustup check` endet mit 100, sobald Updates anstehen. |
 | `pruefAbschnitt` | Nur `cli`: erst Zeilen nach der ersten Zeile mit diesem Text zählen (sdkmanager: `Available Updates`). Fehlt der Abschnitt, ist nichts offen. |
+| `pruefNachweis` | Nur `cli`: Text, den nur eine vollständige Prüfausgabe enthält (sdkmanager: `Available Packages`). Fehlt er und ist kein Update gelistet, ist der Stand unbekannt statt „aktuell“: Ohne Netz endet `sdkmanager --list` trotzdem mit Code 0. |
+| `pfadWege` | Nur `cli`: Updateweg je installierter Kopie (`pfad`, dazu `npmPaket`, `updateExePfad`, `updateArgumente`). Kimi: nativ aktualisiert `kimi update`, die npm-Kopie `npm install -g`, mit dem Schutz der npm-Karten. |
 | `pruefZeilenMuster` | Nur `cli`: regulärer Ausdruck für eine geplante Update-Zeile statt des Pfeils – für Werkzeuge mit Tabellenausgabe. |
 | `uebernahmeText` | Text des Bandes „wird übernommen" statt des Standards „nach dem Neustart des Programms" (OpenCode-Sitzung). |
 | `hauptversionNurPerKlick` | Veraltet, ohne Wirkung (seit 1.3.94): Hauptversionssprünge laufen mit den Sammelknöpfen mit. |

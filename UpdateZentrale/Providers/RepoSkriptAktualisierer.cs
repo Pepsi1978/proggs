@@ -88,7 +88,9 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         var lokalNeuer = await Task.Run(() => LokaleQuelleNeuer(eintrag, protokoll), abbruch);
         if (!DarfSkriptStarten(hinterstand, !string.IsNullOrWhiteSpace(eintrag.RepoOrdner), lokalNeuer))
             return new PruefErgebnis(UpdateZustand.Fehler,
-                Meldung: "Der Git-Stand ließ sich nicht abfragen, und lokal liegt kein neuerer Quellcode als im "
+                // Offline is no defect of the tool: with the prefix no repair session starts for it.
+                Meldung: (await Netzdienst.InternetErreichbarAsync() ? "" : CliAktualisierer.NetzGestoertMeldung)
+                         + "Der Git-Stand ließ sich nicht abfragen, und lokal liegt kein neuerer Quellcode als im "
                          + "gebauten Programm. Das Update-Skript wurde nicht gestartet – es würde nur den "
                          + "unveränderten Stand bauen. Netz und Repo prüfen, dann erneut versuchen.");
         if (hinterstand is null && !string.IsNullOrWhiteSpace(eintrag.RepoOrdner))

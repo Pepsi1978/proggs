@@ -12,7 +12,8 @@ public static class Dateien
     public static void Austauschen(string pfad, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(pfad)!);
-        var vorlaeufig = pfad + ".tmp";
+        // A name per thread: two writers at the same moment (window closing, a finished check) must not share the side file.
+        var vorlaeufig = pfad + "." + Environment.CurrentManagedThreadId + ".tmp";
         File.WriteAllText(vorlaeufig, text);
         for (var versuch = 0; versuch < 5; versuch++)
         {

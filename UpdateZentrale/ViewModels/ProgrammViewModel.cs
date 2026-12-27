@@ -653,9 +653,10 @@ public sealed partial class ProgrammViewModel : ObservableObject
     }
 
     /// <summary>Checks once whether the elevated logon task for this program exists.</summary>
-    public async Task AufgabenZustandLesenAsync()
+    /// <param name="vorhanden">All tasks of the app from one query; null = ask for this one alone.</param>
+    public async Task AufgabenZustandLesenAsync(HashSet<string>? vorhanden = null)
     {
-        AutostartAlsAufgabe = await Aufgabenplanung.ExistiertAsync(Eintrag.Id);
+        AutostartAlsAufgabe = vorhanden?.Contains(Aufgabenplanung.AufgabenName(Eintrag.Id)) ?? await Aufgabenplanung.ExistiertAsync(Eintrag.Id);
         ZustandAktualisieren();
     }
 
@@ -1341,8 +1342,9 @@ public sealed partial class ProgrammViewModel : ObservableObject
     {
         "winget" => "winget " + Providers.WingetAktualisierer.UpdateBefehl(Eintrag) + " --silent",
         "store" or "msstore" => "winget upgrade --id " + Eintrag.StoreProduktId + " --source msstore --silent",
-        "cli" => Pfade.Aufloesen(string.IsNullOrWhiteSpace(Eintrag.UpdateExePfad) ? Eintrag.ExePfadWirksam : Eintrag.UpdateExePfad)
-                 + " " + (Eintrag.UpdateArgumente ?? "update"),
+        "cli" => Eintrag.FuerWirksamenPfad() is { } e
+                 ? Pfade.Aufloesen(string.IsNullOrWhiteSpace(e.UpdateExePfad) ? e.ExePfadWirksam : e.UpdateExePfad) + " " + (e.UpdateArgumente ?? "update")
+                 : "",
         "reposkript" => "pwsh -File " + Eintrag.Skript + " " + Eintrag.SkriptArgumente,
         "opencodefix" => Providers.OpenCodeFixAktualisierer.Befehlsbeschreibung,
         "opencodesitzung" => Providers.OpenCodeSitzungAktualisierer.Befehlsbeschreibung,

@@ -185,6 +185,12 @@ public sealed class ProgrammEintrag
     public string? PruefZeilenMuster { get; set; }
 
     /// <summary>
+    /// Text that only a complete answer of the check contains (sdkmanager: "Available Packages"). Without it an empty list
+    /// is "unknown", never "nothing pending".
+    /// </summary>
+    public string? PruefNachweis { get; set; }
+
+    /// <summary>
     /// A different program for the update run than for the version query: the npm packages report
     /// their version themselves (firebase.cmd --version) but are updated through npm.cmd.
     /// </summary>
@@ -385,6 +391,27 @@ public sealed class ProgrammEintrag
     public IEnumerable<string> AlleProzesse => Prozesse.Concat(HelferProzesse);
 
     /// <summary>
+    /// The way to update depends on which copy is installed here: Kimi updates itself when installed natively, the npm copy
+    /// through npm. One command with "native || npm" turned a network error of the first into a second installation.
+    /// </summary>
+    public List<PfadWeg> PfadWege { get; set; } = new();
+
+    /// <summary>This entry with the fields of the matching <see cref="PfadWege"/>; the entry itself when none matches.</summary>
+    public ProgrammEintrag FuerWirksamenPfad()
+    {
+        if (PfadWege.Count == 0) return this;
+        var wirksam = Services.Pfade.Aufloesen(ExePfadWirksam);
+        var weg = PfadWege.FirstOrDefault(w => string.Equals(Services.Pfade.Aufloesen(w.Pfad), wirksam, StringComparison.OrdinalIgnoreCase));
+        if (weg is null) return this;
+        var kopie = (ProgrammEintrag)MemberwiseClone();
+        kopie.PfadWege = new();
+        kopie.NpmPaket = weg.NpmPaket ?? NpmPaket;
+        kopie.UpdateExePfad = weg.UpdateExePfad ?? UpdateExePfad;
+        kopie.UpdateArgumente = weg.UpdateArgumente ?? UpdateArgumente;
+        return kopie;
+    }
+
+    /// <summary>
     /// Takes every catalog value of <paramref name="frisch"/> in place, so all holders of this entry
     /// see it. Id and Art stay: they pick the card and its provider.
     /// </summary>
@@ -396,6 +423,15 @@ public sealed class ProgrammEintrag
                 p.SetValue(this, p.GetValue(frisch));
         }
     }
+}
+
+/// <summary>Update way of one installed copy, see <see cref="ProgrammEintrag.PfadWege"/>; empty fields keep the entry's value.</summary>
+public sealed class PfadWeg
+{
+    public string Pfad { get; set; } = "";
+    public string? NpmPaket { get; set; }
+    public string? UpdateExePfad { get; set; }
+    public string? UpdateArgumente { get; set; }
 }
 
 public sealed class ProgrammKatalog

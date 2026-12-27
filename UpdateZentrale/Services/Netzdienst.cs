@@ -22,6 +22,8 @@ public static class Netzdienst
 {
     private static readonly TimeSpan JeAdresse = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan Staffel = TimeSpan.FromMilliseconds(250);
+    /// <summary>No connection after this long: ask DNS-over-HTTPS beside the running attempts.</summary>
+    private static readonly TimeSpan DohNach = TimeSpan.FromSeconds(1);
     /// <summary>Generous: the Windows DNS client itself retries for several seconds on a lossy WLAN.</summary>
     private static readonly TimeSpan DnsFrist = TimeSpan.FromSeconds(8);
 
@@ -68,33 +70,76 @@ public static class Netzdienst
     {
         var ziel = kontext.DnsEndPoint;
         var adressen = await AdressenAsync(ziel.Host, abbruch);
+        var versucht = new List<IPAddress>(adressen);
+        Task<Socket> Wettlauf(IReadOnlyList<IPAddress> wohin, CancellationToken t)
+            => WettlaufAsync(wohin, (a, t2) => SocketVerbindenAsync(a, ziel.Port, t2), JeAdresse, Staffel, t);
+
+        // The system resolver's addresses may all be dead (or there may be none): then DoH answers. Also on "host not found" --
+        // a filtering resolver may block a name that way, too. Only hosts of the catalog's version URLs come through here,
+        // and TLS still checks the certificate.
+        async Task<Socket> UeberDoh(CancellationToken t)
+        {
+            var ausweich = (await DohAsync(ziel.Host, t)).Except(adressen).Take(HoechstensAdressen).ToList();
+            if (ausweich.Count == 0) throw new HttpRequestException("DNS-over-HTTPS kennt keine weitere Adresse für " + ziel.Host + ".");
+            Diagnose.Ereignis(Schwere.Info, "netz", "netz.doh",
+                ziel.Host + ": Systemadressen antworten nicht (" + string.Join(", ", adressen)
+                + "), Ausweichweg DNS-over-HTTPS liefert " + string.Join(", ", ausweich) + ".");
+            lock (versucht) versucht.AddRange(ausweich);
+            return await Wettlauf(ausweich, t);
+        }
+
         Socket socket;
         try
         {
-            socket = await WettlaufAsync(adressen, (a, t) => SocketVerbindenAsync(a, ziel.Port, t), JeAdresse, Staffel, abbruch);
+            socket = await MitAusweichAsync(t => Wettlauf(adressen, t), UeberDoh, DohNach, abbruch);
         }
         catch (Exception ex) when (!abbruch.IsCancellationRequested)
         {
-            // Every address the system resolver gave is dead (or there were none): ask DoH. Also on
-            // "host not found" -- a filtering resolver may block a name that way, too. Only hosts of
-            // the catalog's version URLs come through here, and TLS still checks the certificate.
-            var ausweich = (await DohAsync(ziel.Host, abbruch)).Except(adressen).Take(HoechstensAdressen).ToList();
-            if (ausweich.Count == 0)
-                throw new HttpRequestException(KeineVerbindung(ziel.Host, adressen), ex);
-            Diagnose.Ereignis(Schwere.Info, "netz", "netz.doh",
-                ziel.Host + ": keine Systemadresse erreichbar (" + string.Join(", ", adressen)
-                + "), Ausweichweg DNS-over-HTTPS liefert " + string.Join(", ", ausweich) + ".");
-            try
-            {
-                socket = await WettlaufAsync(ausweich, (a, t) => SocketVerbindenAsync(a, ziel.Port, t), JeAdresse, Staffel, abbruch);
-            }
-            catch (Exception ex2) when (!abbruch.IsCancellationRequested)
-            {
-                throw new HttpRequestException(KeineVerbindung(ziel.Host, adressen.Concat(ausweich).ToList()), ex2);
-            }
+            lock (versucht) throw new HttpRequestException(KeineVerbindung(ziel.Host, versucht), ex);
         }
         return new NetworkStream(socket, ownsSocket: true);
     }
+
+    /// <summary>
+    /// The main way, and from <paramref name="nach"/> on -- or as soon as it failed -- a second one beside it; the first
+    /// success wins. Waiting for every dead address first cost each affected check four seconds (deno, 12 of 94 checks).
+    /// </summary>
+    internal static async Task<T> MitAusweichAsync<T>(Func<CancellationToken, Task<T>> haupt, Func<CancellationToken, Task<T>> ausweich,
+                                                      TimeSpan nach, CancellationToken abbruch) where T : class, IDisposable
+    {
+        using var rest = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
+        var laufend = new List<Task<T>> { haupt(rest.Token) };
+        Exception? grund = null;
+        try
+        {
+            await Task.WhenAny(laufend[0], Task.Delay(nach, rest.Token));
+            abbruch.ThrowIfCancellationRequested();
+            if (laufend[0].Status == TaskStatus.RanToCompletion) return laufend[0].Result;
+            laufend.Add(ausweich(rest.Token));
+            while (laufend.Count > 0)
+            {
+                var fertig = await Task.WhenAny(laufend);
+                abbruch.ThrowIfCancellationRequested();
+                laufend.Remove(fertig);
+                if (fertig.Status == TaskStatus.RanToCompletion) return fertig.Result;
+                grund ??= fertig.Exception?.GetBaseException();
+            }
+            throw grund ?? new HttpRequestException("Keine Verbindung.");
+        }
+        finally
+        {
+            rest.Cancel();
+            foreach (var verlierer in laufend) Verwerfen(verlierer);
+        }
+    }
+
+    /// <summary>Disposes a late winner and observes a late failure (else it surfaces as an unobserved exception).</summary>
+    private static void Verwerfen<T>(Task<T> verlierer) where T : class, IDisposable
+        => _ = verlierer.ContinueWith(t =>
+        {
+            if (t.Status == TaskStatus.RanToCompletion) t.Result.Dispose();
+            else _ = t.Exception;
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
     private static string KeineVerbindung(string host, IReadOnlyCollection<IPAddress> versucht)
         => versucht.Count == 0
@@ -223,12 +268,7 @@ public static class Netzdienst
         {
             rest.Cancel();
             // Dispose late winners and observe late failures (else they surface as unobserved exceptions).
-            foreach (var verlierer in laufend)
-                _ = verlierer.ContinueWith(t =>
-                {
-                    if (t.Status == TaskStatus.RanToCompletion) t.Result.Dispose();
-                    else _ = t.Exception;
-                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            foreach (var verlierer in laufend) Verwerfen(verlierer);
         }
 
         abbruch.ThrowIfCancellationRequested();

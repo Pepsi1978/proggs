@@ -19,6 +19,7 @@ public sealed class CliAktualisierer : IAktualisierer
 
     public async Task<PruefErgebnis> PruefenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll, CancellationToken abbruch)
     {
+        eintrag = eintrag.FuerWirksamenPfad();
         var exe = Pfade.Aufloesen(eintrag.ExePfadWirksam);
         if (!File.Exists(exe))
             return new PruefErgebnis(UpdateZustand.NichtInstalliert, Meldung: $"Nicht gefunden: {exe}");
@@ -75,6 +76,9 @@ public sealed class CliAktualisierer : IAktualisierer
                     geplant.Count == 1 ? geplant[0] : $"{geplant.Count} Aktualisierungen geplant.",
                     lauf.Ausgabe);
             }
+            if (NachweisFehlt(eintrag, lauf.Ausgabe))
+                return new PruefErgebnis(UpdateZustand.Fehler, installiert, "",
+                    "Die Update-Liste ließ sich nicht vollständig laden – der Stand ist unbekannt.", lauf.Ausgabe);
             return new PruefErgebnis(UpdateZustand.Aktuell, installiert, "", "Alles auf dem neuesten Stand.", lauf.Ausgabe);
         }
 
@@ -124,6 +128,7 @@ public sealed class CliAktualisierer : IAktualisierer
 
     public async Task<PruefErgebnis> AktualisierenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll, CancellationToken abbruch)
     {
+        eintrag = eintrag.FuerWirksamenPfad();
         var exe = Pfade.Aufloesen(string.IsNullOrWhiteSpace(eintrag.UpdateExePfad)
             ? eintrag.ExePfadWirksam
             : eintrag.UpdateExePfad);
@@ -146,11 +151,12 @@ public sealed class CliAktualisierer : IAktualisierer
         // A stub left by an earlier npm run: "claude update" would only start the stub.
         if (npmGlobal && await NpmGlobal.PlatzhalterReparierenAsync(eintrag, programmDatei, protokoll, abbruch) is { Fehler: { } vorFehler } vorReparatur)
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: vorFehler, Protokoll: vorReparatur.Ausgabe);
-        if (npmGlobal && await NpmGlobal.VorabLadenAsync(eintrag, protokoll, abbruch) is { } vorab) return vorab;
 
         PruefErgebnis ergebnis;
+        var vorabOrdner = NpmGlobal.VorabOrdner();
         try
         {
+            if (npmGlobal && await NpmGlobal.VorabLadenAsync(eintrag, vorabOrdner, protokoll, abbruch) is { } vorab) return vorab;
             ergebnis = await UpdateLaufenAsync(eintrag, exe, programmDatei, npmGlobal, protokoll, abbruch);
         }
         catch (OperationCanceledException) when (npmGlobal)
@@ -160,6 +166,10 @@ public sealed class CliAktualisierer : IAktualisierer
                 await NpmGlobal.WiederherstellenAsync(eintrag, programmDatei, protokoll);
             await NpmGlobal.PlatzhalterReparierenAsync(eintrag, programmDatei, protokoll, CancellationToken.None);
             throw;
+        }
+        finally
+        {
+            if (npmGlobal) _ = NpmGlobal.VorabAufraeumen(vorabOrdner);
         }
         if (!npmGlobal) return ergebnis;
 
@@ -264,6 +274,11 @@ public sealed class CliAktualisierer : IAktualisierer
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: langsamMeldung, Protokoll: lauf.Ausgabe);
 
         if (Kommandozeile.UnsauberesEnde(lauf) is { } unsauber) return unsauber;
+        // Still the network after three attempts: a repair session could not do anything about it.
+        if (!zerstoert && IstSichererNetzfehler(lauf))
+            return new PruefErgebnis(UpdateZustand.Fehler,
+                Meldung: NetzGestoertMeldung + eintrag.Name + " ließ sich nicht laden (Code " + lauf.ExitCode + ", 3 Versuche). "
+                         + "Die installierte Version bleibt unverändert – später erneut versuchen.", Protokoll: lauf.Ausgabe);
         if (lauf.ExitCode != 0)
             return new PruefErgebnis(UpdateZustand.Fehler, Meldung: $"Endete mit Code {lauf.ExitCode}.", Protokoll: lauf.Ausgabe);
 
@@ -276,6 +291,7 @@ public sealed class CliAktualisierer : IAktualisierer
     /// </summary>
     public async Task<string> FingerabdruckAsync(ProgrammEintrag eintrag, CancellationToken abbruch)
     {
+        eintrag = eintrag.FuerWirksamenPfad();
         var exe = Pfade.Aufloesen(eintrag.ExePfadWirksam);
         if (!File.Exists(exe)) return "";
 
@@ -323,6 +339,7 @@ public sealed class CliAktualisierer : IAktualisierer
             if (planLauf.Abgelaufen) return ("", "Dry-Run hat das Zeitlimit überschritten.");
             if (!PruefCodeGueltig(eintrag, planLauf.ExitCode)) return ("", "Dry-Run endete mit Code " + planLauf.ExitCode + ".");
             var geplant = GeplanteZeilen(planLauf.Ausgabe, eintrag);
+            if (geplant.Count == 0 && NachweisFehlt(eintrag, planLauf.Ausgabe)) return ("", "Update-Liste nicht vollständig geladen.");
             return (geplant.Count == 0 ? "nichts offen" : string.Join(" | ", geplant), null);
         }
 
@@ -332,6 +349,14 @@ public sealed class CliAktualisierer : IAktualisierer
     /// <summary>Exit codes that still carry a valid answer (rustup check: 100 = updates pending).</summary>
     internal static bool PruefCodeGueltig(ProgrammEintrag? eintrag, int exitCode)
         => exitCode == 0 || (eintrag?.PruefExitCodes.Contains(exitCode) ?? false);
+
+    /// <summary>
+    /// The check answered without the text that only a complete answer carries (catalog: pruefNachweis). Without a network
+    /// "sdkmanager --list" ends with code 0 and simply leaves the remote packages out -- "nothing pending" was then read
+    /// from an empty list (6 of 94 checks in December 2026).
+    /// </summary>
+    internal static bool NachweisFehlt(ProgrammEintrag? eintrag, string ausgabe)
+        => !string.IsNullOrWhiteSpace(eintrag?.PruefNachweis) && !ausgabe.Contains(eintrag.PruefNachweis, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The planned updates in a check run: lines with an arrow by default, or -- when the catalog
@@ -469,6 +494,20 @@ public sealed class CliAktualisierer : IAktualisierer
         // Verbindungsversuch ist fehlgeschlagen" matched none of the English words above.
         "download interrupted", "wsarecv", "wsasend", "while reading body", "verbindungsversuch"
     };
+
+    /// <summary>
+    /// Narrower than <see cref="NetzHinweise"/>, which only decides about a retry: words that nothing but a dead connection
+    /// produces. "connection" or "timeout" alone may belong to a real defect, and that one has to reach a session.
+    /// </summary>
+    private static readonly string[] SichereNetzHinweise =
+    {
+        "etimedout", "econnreset", "enotfound", "eai_again", "econnrefused", "getaddrinfo", "fetch failed", "socket hang up",
+        "unable to fetch", "error sending request", "could not resolve host", "network is unreachable", "no such host",
+        "wsarecv", "wsasend", "verbindungsversuch"
+    };
+
+    internal static bool IstSichererNetzfehler(BefehlErgebnis lauf)
+        => IstNetzfehler(lauf) && SichereNetzHinweise.Any(h => lauf.Ausgabe.Contains(h, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The tool's own download broke off mid-transfer (Go: agy). Only then the manifest fallback pays off.</summary>
     internal static bool IstDownloadAbbruch(BefehlErgebnis lauf)

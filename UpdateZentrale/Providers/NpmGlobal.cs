@@ -87,52 +87,58 @@ internal static class NpmGlobal
     /// Laedt die neue Version in den npm-Cache, solange die alte noch unangetastet ist.
     /// Null = weiter mit dem Update; sonst das Ergebnis, das den Lauf beendet.
     /// </summary>
-    internal static async Task<PruefErgebnis?> VorabLadenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll, CancellationToken abbruch)
+    internal static async Task<PruefErgebnis?> VorabLadenAsync(ProgrammEintrag eintrag, string ziel, IProgress<string> protokoll, CancellationToken abbruch)
     {
         var npm = NpmDatei();
         if (npm is null) return null;
 
-        var ziel = Path.Combine(Path.GetTempPath(), "uz-npmvorab-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(ziel);
-        try
-        {
-            protokoll.Report("Lädt " + eintrag.NpmPaket + " vorab in den npm-Cache, die installierte Version bleibt dabei unberührt …");
-            Task<BefehlErgebnis> Starten() => Kommandozeile.AusfuehrenAsync(npm, VorabArgumente(eintrag.NpmPaket!, ziel),
-                TimeSpan.FromMinutes(eintrag.ZeitlimitMinuten), Path.GetDirectoryName(npm), abbruch: abbruch, alsAufrufer: true,
-                lebenszeichen: DownloadLebenszeichen());
+        protokoll.Report("Lädt " + eintrag.NpmPaket + " vorab in den npm-Cache, die installierte Version bleibt dabei unberührt …");
+        Task<BefehlErgebnis> Starten() => Kommandozeile.AusfuehrenAsync(npm, VorabArgumente(eintrag.NpmPaket!, ziel),
+            TimeSpan.FromMinutes(eintrag.ZeitlimitMinuten), Path.GetDirectoryName(npm), abbruch: abbruch, alsAufrufer: true,
+            lebenszeichen: DownloadLebenszeichen());
 
-            var lauf = await Starten();
-            // Wie beim Update selbst: ein kurzer Netzfehler geht beim naechsten Versuch meist durch.
-            for (var versuch = 2; versuch <= 3 && CliAktualisierer.IstNetzfehler(lauf); versuch++)
-            {
-                protokoll.Report("Netzfehler beim Vorab-Download – Versuch " + versuch + " von 3 …");
-                await Task.Delay(TimeSpan.FromSeconds(3), abbruch);
-                lauf = await Starten();
-            }
-
-            if (lauf.Abgebrochen || lauf.BeendenProblem is not null) return Kommandozeile.UnsauberesEnde(lauf);
-            if (lauf.Abgelaufen || CliAktualisierer.IstNetzfehler(lauf))
-            {
-                protokoll.Report(lauf.Ausgabe);
-                return new PruefErgebnis(UpdateZustand.Fehler,
-                    Meldung: CliAktualisierer.LangsamesNetzMeldung + eintrag.Name + " ließ sich nicht vorab laden. "
-                             + "Die Verbindung ist gerade zu langsam oder gestört – später erneut versuchen. "
-                             + "Die installierte Version bleibt unverändert nutzbar.",
-                    Protokoll: lauf.Ausgabe);
-            }
-            if (lauf.ExitCode != 0)
-                protokoll.Report("Vorab-Download endete mit Code " + lauf.ExitCode + ", das Update läuft ohne ihn weiter: " + lauf.Ausgabe);
-            return null;
-        }
-        finally
+        var lauf = await Starten();
+        // Wie beim Update selbst: ein kurzer Netzfehler geht beim naechsten Versuch meist durch.
+        for (var versuch = 2; versuch <= 3 && CliAktualisierer.IstNetzfehler(lauf); versuch++)
         {
-            try { await Task.Run(() => Directory.Delete(ziel, recursive: true)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Diagnose.Gefangen(ex, "provider", Schwere.Info);
-            }
+            protokoll.Report("Netzfehler beim Vorab-Download – Versuch " + versuch + " von 3 …");
+            await Task.Delay(TimeSpan.FromSeconds(3), abbruch);
+            lauf = await Starten();
         }
+
+        if (lauf.Abgebrochen || lauf.BeendenProblem is not null) return Kommandozeile.UnsauberesEnde(lauf);
+        if (lauf.Abgelaufen || CliAktualisierer.IstNetzfehler(lauf))
+        {
+            protokoll.Report(lauf.Ausgabe);
+            return new PruefErgebnis(UpdateZustand.Fehler,
+                Meldung: CliAktualisierer.LangsamesNetzMeldung + eintrag.Name + " ließ sich nicht vorab laden. "
+                         + "Die Verbindung ist gerade zu langsam oder gestört – später erneut versuchen. "
+                         + "Die installierte Version bleibt unverändert nutzbar.",
+                Protokoll: lauf.Ausgabe);
+        }
+        if (lauf.ExitCode != 0)
+            protokoll.Report("Vorab-Download endete mit Code " + lauf.ExitCode + ", das Update läuft ohne ihn weiter: " + lauf.Ausgabe);
+        return null;
     }
+
+    internal static string VorabOrdner() => Path.Combine(Path.GetTempPath(), VorabPraefix + Guid.NewGuid().ToString("N")[..8]);
+    private const string VorabPraefix = "uz-npmvorab-";
+
+    /// <summary>
+    /// Raeumt den Vorab-Ordner nach dem Update weg, ohne darauf zu warten: Tausende kleine Dateien brauchten bis zu
+    /// 28 Sekunden, und so lange begann die Installation nicht. Reste abgebrochener Laeufe gehen nach einem Tag mit.
+    /// </summary>
+    internal static Task VorabAufraeumen(string ziel) => Task.Run(() =>
+    {
+        var alte = Directory.EnumerateDirectories(Path.GetTempPath(), VorabPraefix + "*")
+            .Where(o => Directory.GetCreationTimeUtc(o) < DateTime.UtcNow.AddDays(-1));
+        foreach (var ordner in alte.Prepend(ziel).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            try { if (Directory.Exists(ordner)) Directory.Delete(ordner, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnose.Gefangen(ex, "provider", Schwere.Info); }
+        }
+    });
 
     /// <summary>
     /// Stellt ein vom abgebrochenen Update zerstoertes Werkzeug wieder her. Laeuft auch nach einem

@@ -379,8 +379,9 @@ public sealed partial class HauptViewModel : ObservableObject
         // external command of the start runs without correlation.
         using var vorgang = Diagnose.VorgangBeginnen("startpruefung", null, "Anfangsprüfung aller Programme");
 
-        // Which programs already start elevated through a scheduled task? Independent queries.
-        await Task.WhenAll(Programme.Select(p => p.AufgabenZustandLesenAsync()));
+        // Which programs already start elevated through a scheduled task?
+        var aufgaben = await Aufgabenplanung.VorhandeneAsync();
+        await Task.WhenAll(Programme.Select(p => p.AufgabenZustandLesenAsync(aufgaben)));
 
         // The startup pass queries winget, git and the Appx registry just like a batch run, so it
         // holds the same exclusive ownership -- a click during it waits instead of running beside it.
