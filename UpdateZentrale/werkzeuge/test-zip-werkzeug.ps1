@@ -22,6 +22,9 @@ try {
     Erwarte $gescheitert 'True' 'gesperrte Datei'
     Erwarte (Get-Content (Join-Path $ziel 'uv.exe')) 'alt' 'uv.exe nach dem Rückbau'
     $null = DateienTauschen $von $ziel
+    # Zweites Update, während die Sicherung des ersten noch von einem laufenden Programm gesperrt ist.
+    $sperren = @(Get-ChildItem $ziel -Filter '*.alt-*' | ForEach-Object { [IO.File]::Open($_.FullName, 'Open', 'Read', 'Read') })
+    try { $null = DateienTauschen $von $ziel } finally { $sperren | ForEach-Object { $_.Dispose() } }
     Erwarte ((Get-ChildItem $ziel -Filter '*.exe' | ForEach-Object { "$($_.Name)=$(Get-Content $_.FullName)" }) -join ' ') 'claude.exe=alt uv.exe=neu uvx.exe=neu' 'Austausch'
     'PASS'
 }

@@ -302,6 +302,14 @@ public sealed class UpdateKette
                 return Ende(LaufErgebnis.NichtVerifiziert,
                     "Der Stand ließ sich nach dem Update nicht ermitteln – es ist nicht überprüfbar.", KarteAus(letztePruefung));
 
+            // The check asks the outside world (catalog, GitHub), the state is read here: if the offered version has arrived, an
+            // outage right after the install does not turn it into a failure. Whether there is something newer is a later check's job.
+            if (letztePruefung.Zustand is UpdateZustand.Fehler or UpdateZustand.Unbekannt
+                && Fortschritt(fingerabdruckStart, standNach) && ZielErreicht(standNach, angebot))
+                return Ende(LaufErgebnis.Erfolgreich,
+                    "Verifiziert: " + Anzeigen(fingerabdruckStart) + " → " + Anzeigen(standNach) + ". Ob es inzwischen etwas Neueres gibt, ließ sich nicht prüfen.",
+                    letztePruefung with { Zustand = UpdateZustand.Aktuell, InstallierteVersion = VersionsTeil.Match(standNach).Value, VerfuegbareVersion = "" });
+
             if (letztePruefung.Zustand is UpdateZustand.Fehler or UpdateZustand.Unbekannt or UpdateZustand.NichtInstalliert)
                 return Ende(LaufErgebnis.NichtVerifiziert,
                     "Die Nachprüfung ergab keinen belastbaren Stand (" + Beschreibe(letztePruefung) + ") – nicht als Erfolg gewertet.",
@@ -492,6 +500,18 @@ public sealed class UpdateKette
                                                    + (string.IsNullOrWhiteSpace(jetzt) ? "Stand unbekannt" : "Stand " + jetzt)
                                                    + ", Prüfung: " + Beschreibe(pruefung) + ").");
         return null;
+    }
+
+    /// <summary>
+    /// The read state BEGINS with a version at or above the target ("0.77.0", "1.3.186 vom …"). A plan or a list of packages
+    /// (sdkmanager, rustup) names versions somewhere inside and proves nothing.
+    /// </summary>
+    internal static bool ZielErreicht(string stand, string ziel)
+    {
+        var ist = VersionsTeil.Match(stand);
+        var soll = VersionsTeil.Match(ziel ?? "");
+        return ist.Success && soll.Success && stand[..ist.Index].Trim() is "" or "v"
+               && CliAktualisierer.Vergleiche(ist.Value, soll.Value) >= 0;
     }
 
     private static string Text(string meldung, string ersatz) => string.IsNullOrWhiteSpace(meldung) ? ersatz : meldung;

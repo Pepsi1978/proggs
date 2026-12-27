@@ -78,7 +78,7 @@ public sealed class CliAktualisierer : IAktualisierer
             }
             if (NachweisFehlt(eintrag, lauf.Ausgabe))
                 return new PruefErgebnis(UpdateZustand.Fehler, installiert, "",
-                    "Die Update-Liste ließ sich nicht vollständig laden – der Stand ist unbekannt.", lauf.Ausgabe);
+                    NetzGestoertMeldung + "Die Update-Liste ließ sich nicht vollständig laden – der Stand ist unbekannt.", lauf.Ausgabe);
             return new PruefErgebnis(UpdateZustand.Aktuell, installiert, "", "Alles auf dem neuesten Stand.", lauf.Ausgabe);
         }
 

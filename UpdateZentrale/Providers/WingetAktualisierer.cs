@@ -49,7 +49,7 @@ public sealed class WingetAktualisierer : IAktualisierer
         var lauf = await ListeAsync(eintrag, protokoll, abbruch);
         var dateiVersion = DateiVersion(eintrag);
         var ergebnis = MitVersionsdatei(eintrag, ListeAuswerten(lauf, eintrag.WingetId ?? "", HierVorhanden(eintrag), dateiVersion), dateiVersion);
-        var veraltet = QuelleVeraltet(lauf.Ausgabe) && !await QuelleFrischGenugAsync(protokoll, abbruch);
+        var veraltet = QuelleVeraltet(lauf.Ausgabe) ? await KatalogProblemAsync(protokoll, abbruch) : null;
         if (ArpZustaendig(eintrag, ergebnis))
             return NurMitFrischemKatalog(await ArpPruefenAsync(eintrag, ergebnis, protokoll, abbruch), veraltet);
         if (ergebnis.Zustand == UpdateZustand.UpdateVerfuegbar && !string.IsNullOrWhiteSpace(eintrag.ArpName))
@@ -57,7 +57,7 @@ public sealed class WingetAktualisierer : IAktualisierer
         if (ergebnis.Zustand != UpdateZustand.UpdateVerfuegbar || string.IsNullOrWhiteSpace(eintrag.WingetInstallerTyp))
             return NurMitFrischemKatalog(ergebnis, veraltet);
         // The type search asks winget up to three more times, and each call tries the broken source again (64 s on 24.12.2026).
-        return veraltet
+        return veraltet is not null
             ? NurMitFrischemKatalog(ergebnis with { Zustand = UpdateZustand.Aktuell }, veraltet)
             : await AngebotMitInstallerTypAsync(eintrag, ergebnis, protokoll, abbruch);
     }
@@ -75,16 +75,25 @@ public sealed class WingetAktualisierer : IAktualisierer
     /// <summary>Up to this age a catalog still counts: one short hiccup must not turn every winget card red.</summary>
     internal static readonly TimeSpan QuelleHoechstalter = TimeSpan.FromHours(6);
 
+    /// <summary>Older than this it is no outage any more but a broken source, and that a repair session can fix.</summary>
+    internal static readonly TimeSpan QuelleDefektNach = TimeSpan.FromDays(3);
+
     /// <summary>"current" from a stale catalog is unknown; an update it does show is real and stays.</summary>
-    internal static PruefErgebnis NurMitFrischemKatalog(PruefErgebnis ergebnis, bool veraltet)
-        => veraltet && ergebnis.Zustand == UpdateZustand.Aktuell
-            ? ergebnis with
-            {
-                Zustand = UpdateZustand.Fehler,
-                VerfuegbareVersion = "",
-                Meldung = "winget konnte seinen Katalog nicht auffrischen – ob es ein Update gibt, ist unbekannt."
-            }
+    /// <param name="problem">What <see cref="KatalogProblem"/> says about the catalog; null = fresh enough.</param>
+    internal static PruefErgebnis NurMitFrischemKatalog(PruefErgebnis ergebnis, string? problem)
+        => problem is not null && ergebnis.Zustand == UpdateZustand.Aktuell
+            ? ergebnis with { Zustand = UpdateZustand.Fehler, VerfuegbareVersion = "", Meldung = problem }
             : ergebnis;
+
+    /// <summary>Null while the catalog is young enough. An outage carries the network prefix: no session starts for it.</summary>
+    internal static string? KatalogProblem(DateTime? stand, DateTime jetzt)
+    {
+        const string text = "winget konnte seinen Katalog nicht auffrischen – ob es ein Update gibt, ist unbekannt";
+        if (stand is { } z && jetzt - z < QuelleHoechstalter) return null;
+        return stand is { } alt && jetzt - alt < QuelleDefektNach
+            ? CliAktualisierer.NetzGestoertMeldung + text + " (Stand " + alt.ToString("dd.MM. HH:mm") + ")."
+            : text + " (letzter Stand: " + (stand?.ToString("dd.MM.yyyy HH:mm") ?? "unbekannt") + "). Die winget-Quelle ist wahrscheinlich defekt.";
+    }
 
     /// <summary>The last successful refresh in "winget source list --name winget": the only line that is a timestamp.</summary>
     internal static DateTime? QuelleStand(string ausgabe)
@@ -92,23 +101,23 @@ public sealed class WingetAktualisierer : IAktualisierer
            && DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
                                      System.Globalization.DateTimeStyles.None, out var zeit) ? zeit : null;
 
-    private static (int Generation, bool Frisch)? _quelleFrisch;
+    private static (int Generation, string? Problem)? _katalog;
 
     /// <summary>Asked once per shared list: every card of the pass gets the same answer.</summary>
-    private static async Task<bool> QuelleFrischGenugAsync(IProgress<string> protokoll, CancellationToken abbruch)
+    private static async Task<string?> KatalogProblemAsync(IProgress<string> protokoll, CancellationToken abbruch)
     {
         await Reihe.WaitAsync(abbruch);
         try
         {
             var generation = Volatile.Read(ref _sammelLauf);
-            if (_quelleFrisch is { } schon && schon.Generation == generation) return schon.Frisch;
+            if (_katalog is { } schon && schon.Generation == generation) return schon.Problem;
             var lauf = await WingetAsync("source list --name winget --disable-interactivity", TimeSpan.FromMinutes(1), abbruch);
             var stand = lauf.Abgelaufen || lauf.ExitCode != 0 ? null : QuelleStand(lauf.Ausgabe);
-            var frisch = stand is { } z && DateTime.Now - z < QuelleHoechstalter;
+            var problem = KatalogProblem(stand, DateTime.Now);
             protokoll.Report("winget-Katalog nicht aufgefrischt, letzter Stand: " + (stand?.ToString("dd.MM.yyyy HH:mm") ?? "unbekannt")
-                             + (frisch ? " – jung genug." : " – zu alt."));
-            _quelleFrisch = (generation, frisch);
-            return frisch;
+                             + (problem is null ? " – jung genug." : " – zu alt."));
+            _katalog = (generation, problem);
+            return problem;
         }
         finally
         {
@@ -333,28 +342,29 @@ public sealed class WingetAktualisierer : IAktualisierer
     }
 
     /// <summary>
-    /// "Version V of the package has an installer of type T", kept for a week across app starts: the memory cache died with
-    /// every start, and the PowerShell card asked the same two questions each time.
+    /// "Version V of the package has an installer of type T", kept across app starts: the memory cache died with every start,
+    /// and the PowerShell card asked the same two questions each time. A yes stays true for a week; a no only as long as in
+    /// memory (<see cref="TypCacheGueltig"/>), because a manifest may be republished with the installer added.
     /// </summary>
     internal static class TypAntworten
     {
         internal sealed record Antwort(bool Hat, DateTime Zeit);
-        private static readonly TimeSpan Gueltig = TimeSpan.FromDays(7);
+        private static bool Gilt(Antwort a, DateTime jetzt) => jetzt - a.Zeit < (a.Hat ? TimeSpan.FromDays(7) : TypCacheGueltig);
         private static Dictionary<string, Antwort>? _alle;
         private static string Datei => Path.Combine(Pfade.BenutzerOrdner, "winget-typen.json");
 
         internal static bool? Lesen(string schluessel)
         {
-            lock (Gueltigkeit) return Alle().TryGetValue(schluessel, out var a) && DateTime.UtcNow - a.Zeit < Gueltig ? a.Hat : null;
+            lock (Gueltigkeit) return Alle().TryGetValue(schluessel, out var a) && Gilt(a, DateTime.UtcNow) ? a.Hat : null;
         }
 
-        internal static void Merken(string schluessel, bool hat)
+        internal static void Merken(string schluessel, bool hat, DateTime? zeit = null)
         {
             lock (Gueltigkeit)
             {
                 var alle = Alle();
-                foreach (var alt in alle.Where(p => DateTime.UtcNow - p.Value.Zeit >= Gueltig).Select(p => p.Key).ToList()) alle.Remove(alt);
-                alle[schluessel] = new Antwort(hat, DateTime.UtcNow);
+                foreach (var alt in alle.Where(p => !Gilt(p.Value, DateTime.UtcNow)).Select(p => p.Key).ToList()) alle.Remove(alt);
+                alle[schluessel] = new Antwort(hat, zeit ?? DateTime.UtcNow);
                 try { Dateien.Austauschen(Datei, System.Text.Json.JsonSerializer.Serialize(alle)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnose.Gefangen(ex, "winget", Schwere.Debug); }
             }

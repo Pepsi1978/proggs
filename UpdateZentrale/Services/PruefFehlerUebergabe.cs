@@ -149,6 +149,17 @@ public static class PruefFehlerUebergabe
         }
         foreach (var f in faelle) Nachgeprueft.Remove(f.Eintrag.Id);
 
+        // One vendor (GitHub, winget, Google) still does not answer although the internet does: an outage, nothing a session
+        // could repair here. Same rule as for updates (ClaudeUebergabe.AutomatischRelevant); the card stays red until the next check.
+        var ausfaelle = faelle.Where(f => f.Meldung.StartsWith(Providers.CliAktualisierer.NetzGestoertMeldung, StringComparison.Ordinal)).ToList();
+        if (ausfaelle.Count > 0)
+        {
+            Diagnose.Ereignis(Schwere.Warnung, "uebergabe", "pruefung.ausfall", "Gegenstelle nicht erreichbar – keine Reparatursitzung", null,
+                              new Dictionary<string, object?> { ["programme"] = string.Join(",", ausfaelle.Select(f => f.Eintrag.Id)) });
+            faelle = faelle.Except(ausfaelle).ToList();
+            if (faelle.Count == 0) return;
+        }
+
         // Same gate as the update failures: launcher starts run one after the other.
         await ClaudeUebergabe.AutomatischSchleuse.WaitAsync();
         string? problem;

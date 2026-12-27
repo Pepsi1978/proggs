@@ -132,21 +132,26 @@ function PaketLaden($neu, [string]$tmp) {
     return $entpackt
 }
 
+function DateienZurueck($getauscht) {
+    foreach ($g in $getauscht) { Move-Item -LiteralPath $g.Alt -Destination $g.Platz -Force -ErrorAction SilentlyContinue }
+}
+
 # Ersetzt in $ziel die Programmdateien, die es dort schon gibt. Eine laufende exe lässt sich umbenennen, aber nicht
 # überschreiben. Scheitert eine, kommen alle zurück: uv.exe und uvx.exe müssen dieselbe Fassung sein.
 function DateienTauschen([string]$von, [string]$ziel) {
+    # Je Lauf ein eigener Name: Ein MCP-Server, der seit Tagen aus der vorletzten Fassung läuft, sperrt deren Sicherung noch.
+    $endung = ".alt-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
     $getauscht = @()
     try {
         foreach ($datei in Get-ChildItem -LiteralPath $von -Filter '*.exe' | Where-Object { Test-Path -LiteralPath (Join-Path $ziel $_.Name) }) {
             $platz = Join-Path $ziel $datei.Name
-            Remove-Item -LiteralPath "$platz.alt" -Force -ErrorAction SilentlyContinue
-            Move-Item -LiteralPath $platz -Destination "$platz.alt" -Force
-            $getauscht += $platz
+            Move-Item -LiteralPath $platz -Destination "$platz$endung"
+            $getauscht += @{ Platz = $platz; Alt = "$platz$endung" }
             Copy-Item -LiteralPath $datei.FullName -Destination $platz
         }
     }
     catch {
-        foreach ($platz in $getauscht) { Move-Item -LiteralPath "$platz.alt" -Destination $platz -Force -ErrorAction SilentlyContinue }
+        DateienZurueck $getauscht
         throw
     }
     return $getauscht
@@ -169,10 +174,11 @@ try {
             $getauscht = @(DateienTauschen $quelle $ziel)
             $aktiv = VersionVon $ziel
             if ($aktiv -ne $neu.Version) {
-                foreach ($platz in $getauscht) { Move-Item -LiteralPath "$platz.alt" -Destination $platz -Force -ErrorAction SilentlyContinue }
+                DateienZurueck $getauscht
                 throw "Nach dem Tausch meldet uv '$aktiv' statt $($neu.Version) -- die bisherige Fassung ist zurück."
             }
-            foreach ($platz in $getauscht) { Remove-Item -LiteralPath "$platz.alt" -Force -ErrorAction SilentlyContinue }   # noch laufend: räumt der nächste Lauf weg
+            # Auch ältere Sicherungen; was noch läuft, bleibt gesperrt liegen und geht beim nächsten Lauf.
+            Get-ChildItem -LiteralPath $ziel -Filter 'uv*.exe.alt-*' | Remove-Item -Force -ErrorAction SilentlyContinue
         }
         TerminalHinweis $ziel
         Write-Output "ZIPWERKZEUG_STATUS=$(if ($installiert -eq $neu.Version) { 'current' } else { 'installed' }) $($neu.Version)"

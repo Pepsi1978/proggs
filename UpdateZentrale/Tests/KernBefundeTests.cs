@@ -112,6 +112,82 @@ public sealed class KernBefundeTests
         Assert.True(p.ExitCode == 0 && ausgabe.Contains("PASS"), ausgabe + fehler.Result);
     }
 
+    // ---------------- Review of 27.12.2026 ----------------
+
+    [Fact]
+    public void Ein_Ausfall_der_Gegenstelle_startet_nach_der_Nachpruefung_keine_Sitzung()
+    {
+        var alt = (PruefFehlerUebergabe.Aktiv, PruefFehlerUebergabe.Ruhezeit, PruefFehlerUebergabe.Nachpruefpause, PruefFehlerUebergabe.Takt, PruefFehlerUebergabe.SitzungStarten);
+        var auftraege = new List<string>();
+        var nachgeprueft = 0;
+        try
+        {
+            PruefFehlerUebergabe.Aktiv = true;
+            PruefFehlerUebergabe.Ruhezeit = PruefFehlerUebergabe.Nachpruefpause = PruefFehlerUebergabe.Takt = TimeSpan.FromMilliseconds(20);
+            PruefFehlerUebergabe.SitzungStarten = (_, _, auftrag) =>
+            {
+                auftraege.Add(auftrag());
+                return Task.FromResult<(string?, bool)>((null, false));
+            };
+            ImUiFaden(async () =>
+            {
+                var einstellungen = new Einstellungen();
+                foreach (var (id, meldung) in new[] { ("ausfall-github", CliAktualisierer.NetzGestoertMeldung + "GitHub nicht erreichbar"), ("ausfall-defekt", "Muster passt nicht") })
+                {
+                    PruefFehlerUebergabe.Fall? f = null;
+                    f = new PruefFehlerUebergabe.Fall(new ProgrammEintrag { Id = id, Name = id, Art = "cli" }, meldung, "", DateTime.Now, () => true, (_, _) => { },
+                        () => { nachgeprueft++; PruefFehlerUebergabe.Melden(f!, einstellungen); return Task.FromResult(true); });
+                    PruefFehlerUebergabe.Melden(f, einstellungen);
+                }
+                for (var i = 0; i < 100 && auftraege.Count == 0; i++) await Task.Delay(50);
+                await Task.Delay(200);
+            });
+        }
+        finally
+        {
+            (PruefFehlerUebergabe.Aktiv, PruefFehlerUebergabe.Ruhezeit, PruefFehlerUebergabe.Nachpruefpause, PruefFehlerUebergabe.Takt, PruefFehlerUebergabe.SitzungStarten) = alt;
+        }
+        Assert.Equal(2, nachgeprueft);
+        Assert.Contains(auftraege, t => t.Contains("ausfall-defekt"));
+        Assert.DoesNotContain(auftraege, t => t.Contains("ausfall-github"));
+    }
+
+    [Fact]
+    public void Ein_alter_winget_Katalog_ist_erst_ein_Ausfall_und_nach_Tagen_ein_Defekt()
+    {
+        var jetzt = new DateTime(2026, 12, 27, 18, 0, 0);
+        Assert.Null(WingetAktualisierer.KatalogProblem(jetzt.AddHours(-2), jetzt));
+        Assert.StartsWith(CliAktualisierer.NetzGestoertMeldung, WingetAktualisierer.KatalogProblem(jetzt.AddHours(-15), jetzt));
+        foreach (var stand in new DateTime?[] { jetzt.AddDays(-4), null })
+            Assert.DoesNotContain(CliAktualisierer.NetzGestoertMeldung, WingetAktualisierer.KatalogProblem(stand, jetzt)!);
+    }
+
+    [Fact]
+    public void Ein_fehlender_Installertyp_gilt_nur_Stunden_ein_vorhandener_eine_Woche()
+    {
+        WingetAktualisierer.TypAntworten.Merken("kern|A|1|wix", false, DateTime.UtcNow.AddHours(-7));
+        WingetAktualisierer.TypAntworten.Merken("kern|B|1|wix", true, DateTime.UtcNow.AddHours(-7));
+        WingetAktualisierer.TypAntworten.Merken("kern|C|1|wix", false, DateTime.UtcNow.AddHours(-5));
+        Assert.Null(WingetAktualisierer.TypAntworten.Lesen("kern|A|1|wix"));
+        Assert.True(WingetAktualisierer.TypAntworten.Lesen("kern|B|1|wix"));
+        Assert.False(WingetAktualisierer.TypAntworten.Lesen("kern|C|1|wix"));
+    }
+
+    [Theory]
+    [InlineData("0.77.0", LaufErgebnis.Erfolgreich)]
+    [InlineData("0.77.1 vom 2026-12-27 18:00:00", LaufErgebnis.Erfolgreich)]
+    [InlineData("0.76.9", LaufErgebnis.NichtVerifiziert)]                 // moved, but not to the offered version
+    [InlineData("platform-tools 0.77.0", LaufErgebnis.NichtVerifiziert)]   // a list proves nothing
+    [InlineData("0.76.0", LaufErgebnis.NichtVerifiziert)]                 // unchanged
+    public async Task Angekommenes_Update_bleibt_ein_Erfolg_wenn_der_Katalog_danach_ausfaellt(string danach, LaufErgebnis erwartet)
+    {
+        var p = new SkriptProvider(new[] { danach }, new[] { new PruefErgebnis(UpdateZustand.Fehler, Meldung: CliAktualisierer.NetzGestoertMeldung + "Katalog alt") });
+        var kette = new UpdateKette(p, new ProgrammEintrag { Id = "fzf" }, new Progress<string>(), warten: (_, _) => Task.CompletedTask);
+        var u = await kette.AusfuehrenAsync("0.76.0", new PruefErgebnis(UpdateZustand.UpdateVerfuegbar, "0.76.0", "0.77.0"), CancellationToken.None);
+        Assert.Equal(erwartet, u.Ergebnis);
+        Assert.Equal(erwartet == LaufErgebnis.Erfolgreich ? UpdateZustand.Aktuell : UpdateZustand.Fehler, u.FuerKarte.Zustand);
+    }
+
     [Fact]
     public void Voraussetzung_und_Wartender_laufen_beide_in_der_seriellen_Bahn()
     {
