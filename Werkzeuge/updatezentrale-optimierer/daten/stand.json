@@ -1,15 +1,15 @@
 {
- "status": "in_arbeit",
+ "status": "erledigt",
  "host": "Power-PC",
- "zeit": "2026-12-27T16:41:18+01:00",
- "versuch": 1,
+ "zeit": "2026-12-27T17:43:12+01:00",
+ "versuch": 0,
  "modell": "claude-opus-5-6[1m]",
  "grund": "",
- "gemeldetVon": "MacBook-Air-von-Frank",
+ "gemeldetVon": "Power-PC",
  "letztePruefung": {
-  "zeit": "2026-12-17T14:38:29+01:00",
-  "host": "MacBook-Air-von-Frank",
-  "zusammenfassung": "Alle Karten der Mac-Zentrale und die Sonder-Updater geprüft: 11 Befundgruppen behoben (u. a. dauerhaft gesperrte Jarvis-Freigabe, unsicheres Selbst-Update am Mac, falsch bestätigte KI-Sitzungen, TVO mit zwei Fenstern), dazu 8 Review-Befunde; Prüflauf am Mac rund 9 s → 4,5 s; Windows-Tests und Installation von 1.0.103/1.3.161 stehen aus",
-  "commit": "f5b18cb39"
+  "zeit": "2026-12-27T17:43:12+01:00",
+  "host": "Power-PC",
+  "zusammenfassung": "63 Windows- und 53 Mac-Karten geprüft: rund 40 Fehler gefunden und unter Windows behoben (falsches „aktuell“ bei altem winget-Katalog, SDK, Jarvis und KI-Modellen, alter Push-Hook, unsicherer Tausch beim Selbst-Update, Bau halbfertiger Dateien), KI-Modell- und Jarvis-Prüfung rund doppelt so schnell; Mac-Nachzug liegt als Patch beim Bericht",
+  "commit": "2d1366a89"
  }
 }
