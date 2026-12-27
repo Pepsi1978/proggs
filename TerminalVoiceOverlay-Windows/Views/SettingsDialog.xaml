@@ -195,7 +195,7 @@
                                       BorderBrush="#FF454545" BorderThickness="1"
                                       Padding="8,6" FontSize="13" Margin="0,0,0,8"/>
                             <TextBlock Style="{StaticResource Hint}"
-                                       Text="Mit Häkchen schreibt das Modell jedes Diktat um, bevor es eingefügt und abgeschickt wird: ohne Füllwörter, in vollständigen Sätzen mit richtigen Satzzeichen, Umständliches einfacher erklärt, aber genauso ausführlich. Es ersetzt dann die Gemini-Korrektur, egal ob G oder W gewählt ist. Das läuft über dein ChatGPT-Abo und dauert je Diktat etwas länger, mit mehr Nachdenken deutlich länger. Klappt es einmal nicht, wird der Text wie bisher eingefügt und du bekommst einen Hinweis."/>
+                                       Text="Mit Häkchen schreibt das Modell jedes Diktat fürs Terminal um, bevor es eingefügt und abgeschickt wird: ohne Füllwörter, in vollständigen Sätzen mit richtigen Satzzeichen, Umständliches einfacher erklärt, aber genauso ausführlich. Es ersetzt dann die Gemini-Korrektur, egal ob G oder W gewählt ist. Das läuft über dein ChatGPT-Abo und dauert je Diktat etwas länger, mit mehr Nachdenken deutlich länger. Klappt es einmal nicht, wird der Text wie bisher eingefügt und du bekommst einen Hinweis."/>
                         </StackPanel>
                     </Border>
 

@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -60,7 +62,7 @@ Vorgehen:
 7. Behebe offensichtliche Hörfehler der Spracherkennung aus dem Zusammenhang, besonders bei englischen Fachbegriffen. Fachbegriffe, Namen, Dateinamen, Befehle und Code bleiben unübersetzt. Bist du bei einem Begriff unsicher, lass ihn stehen.
 8. Behalte Perspektive, Anrede und Ton bei: aus ""ich möchte"" bleibt ""ich möchte"", eine Frage bleibt eine Frage. Natürliches Deutsch, kein Behördenstil.
 
-Gib ausschließlich den fertigen Text aus: ohne Einleitung, Kommentar, Anführungszeichen, Überschriften, Markdown und ohne die diktat-Markierungen. Absätze nur, wenn der Text wirklich mehrere Themen hat.";
+Gib ausschließlich den fertigen Text aus: ohne Einleitung, Kommentar, Anführungszeichen, Überschriften, Markdown und ohne die diktat-Markierungen. Schreibe alles als einen fortlaufenden Absatz ohne Zeilenumbrüche.";
 
         public static async Task<string> RewriteAsync(string transcript, Settings settings)
         {
@@ -74,14 +76,29 @@ Gib ausschließlich den fertigen Text aus: ohne Einleitung, Kommentar, Anführun
             string answer;
             try
             {
-                answer = await CodexAccount.AskAsync(settings.Model, settings.Effort, instructions,
-                    "<diktat>\n" + transcript + "\n</diktat>", limit.Token).ConfigureAwait(false);
+                var input = "<diktat>\n" + transcript + "\n</diktat>";
+                try
+                {
+                    answer = await CodexAccount.AskAsync(settings.Model, settings.Effort, instructions, input, limit.Token).ConfigureAwait(false);
+                }
+                catch (CodexException ex) when (ex.StatusCode is 400 or 404)
+                {
+                    // Vermutlich hat OpenAI das Modell abgeloest: einmal den Nachfolger nehmen und merken.
+                    var next = CodexAccount.PickModel(await CodexAccount.GetModelsAsync(limit.Token).ConfigureAwait(false), settings.Model);
+                    if (next.Id == settings.Model) throw;
+                    var effort = next.Efforts.Count == 0 || next.Efforts.Contains(settings.Effort) ? settings.Effort : DefaultEffort;
+                    answer = await CodexAccount.AskAsync(next.Id, effort, instructions, input, limit.Token).ConfigureAwait(false);
+                    DiagLog.Info("GermanRewrite", "model_replaced", ("old", settings.Model), ("new", next.Id));
+                    Save(Load() with { Model = next.Id, Effort = effort });
+                }
             }
             catch (OperationCanceledException)
             {
                 throw new CodexException("Das Modell hat nicht rechtzeitig geantwortet.");
             }
             answer = answer.Replace("<diktat>", "").Replace("</diktat>", "").Trim();
+            // Einzeilig: der W-Knopf loescht nur eine Zeile, und CMD fuehrt bei einem Umbruch sofort aus.
+            answer = Regex.Replace(answer, @"\s*[\r\n]+\s*", " ");
             if (answer.Length == 0) throw new CodexException("Das Modell hat keinen Text geliefert.");
             return answer;
         }

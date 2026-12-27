@@ -185,6 +185,16 @@ namespace TerminalVoiceOverlay.Services
                 : (id, new Version(0, 0));
         }
 
+        /// <summary>Das gewuenschte Modell, sonst sein Nachfolger aus derselben Reihe, sonst das erste der Liste.</summary>
+        public static CodexModelInfo PickModel(List<CodexModelInfo> models, string wanted)
+        {
+            var family = SplitId(wanted).Family;
+            return models.FirstOrDefault(m => m.Id == wanted)
+                ?? models.FirstOrDefault(m => SplitId(m.Id).Family == family)
+                ?? models.FirstOrDefault()
+                ?? throw new CodexException("Für dieses Konto liefert OpenAI keine Modelle.");
+        }
+
         // ── Textanfrage ──
 
         /// <summary>Eine einzelne Anfrage ohne Werkzeuge. Liefert nur vollstaendige Antworten, sonst Ausnahme.</summary>
@@ -227,6 +237,8 @@ namespace TerminalVoiceOverlay.Services
             using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             var answer = new StringBuilder();
+            // Zwischenbemerkungen des Modells (phase "commentary") gehoeren nicht zum Ergebnis.
+            var commentary = new HashSet<string>();
             while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
             {
                 if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
@@ -236,7 +248,12 @@ namespace TerminalVoiceOverlay.Services
                 var root = json.RootElement;
                 switch (Text(root, "type"))
                 {
+                    case "response.output_item.added":
+                        if (root.TryGetProperty("item", out var item) && Text(item, "phase") == "commentary" && Text(item, "id") is { } id)
+                            commentary.Add(id);
+                        break;
                     case "response.output_text.delta":
+                        if (Text(root, "item_id") is { } itemId && commentary.Contains(itemId)) break;
                         answer.Append(Text(root, "delta", keepBlank: true));
                         break;
                     case "response.completed":
@@ -268,7 +285,7 @@ namespace TerminalVoiceOverlay.Services
                 request.Headers.Add("version", CodexVersion);
                 request.Headers.UserAgent.ParseAdd($"codex_cli_rs/{CodexVersion} (TerminalVoiceOverlay)");
                 var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                if (response.StatusCode != HttpStatusCode.Unauthorized || rejected != null) return response;
+                if (response.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) || rejected != null) return response;
                 response.Dispose();
                 rejected = tokens.Access;
             }
@@ -293,9 +310,8 @@ namespace TerminalVoiceOverlay.Services
         /// <summary>Holt Tokens und speichert sie. Nur unter <see cref="TokenGate"/> aufrufen.</summary>
         private static async Task<Tokens> RequestTokensAsync(Dictionary<string, string> form, Tokens? previous)
         {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             using var content = new FormUrlEncodedContent(form);
-            var (status, text) = await PostAsync(AuthBase + "oauth/token", content, limit.Token).ConfigureAwait(false);
+            var (status, text) = await PostAsync(AuthBase + "oauth/token", content, CancellationToken.None).ConfigureAwait(false);
             if (status != 200)
             {
                 if (previous != null && (status == 401 || text.Contains("invalid_grant") || text.Contains("refresh_token_reused")))
@@ -368,8 +384,17 @@ namespace TerminalVoiceOverlay.Services
 
         private static async Task<(int Status, string Text)> PostAsync(string url, HttpContent content, CancellationToken ct)
         {
-            using var response = await Http.PostAsync(url, content, ct).ConfigureAwait(false);
-            return ((int)response.StatusCode, await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(25));
+            try
+            {
+                using var response = await Http.PostAsync(url, content, limit.Token).ConfigureAwait(false);
+                return ((int)response.StatusCode, await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false));
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new CodexException("OpenAI antwortet gerade nicht.");
+            }
         }
 
         private static async Task ThrowIfFailedAsync(HttpResponseMessage response, CancellationToken ct)

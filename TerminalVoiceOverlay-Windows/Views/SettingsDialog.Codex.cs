@@ -25,6 +25,8 @@ public partial class SettingsDialog
     private List<CodexModelInfo> _codexModels = new();
     private string _codexEffort = GermanRewrite.DefaultEffort;
     private bool _codexFilling;
+    /// <summary>Waehrend der Anmeldung darf ein spaet fertiges Laden der Modelle den Status nicht ueberschreiben.</summary>
+    private bool _codexLoggingIn;
 
     private void InitGermanRewrite()
     {
@@ -71,7 +73,8 @@ public partial class SettingsDialog
             ok: connected && problem == null);
         BtnCodexLogin.Content = connected ? "Neu anmelden" : "Mit ChatGPT anmelden";
         BtnCodexLogout.IsEnabled = connected;
-        GermanRewriteCheck.IsEnabled = connected;
+        // Ein gesetztes Haekchen muss auch ohne gueltige Anmeldung wieder wegzunehmen sein.
+        GermanRewriteCheck.IsEnabled = connected || GermanRewriteCheck.IsChecked == true;
         CodexModelBox.IsEnabled = connected;
         CodexEffortBox.IsEnabled = connected;
     }
@@ -90,22 +93,15 @@ public partial class SettingsDialog
             limit.CancelAfter(TimeSpan.FromSeconds(30));
             var models = await CodexAccount.GetModelsAsync(limit.Token);
             if (_codexClosed.IsCancellationRequested) return;
-            if (models.Count == 0) throw new CodexException("Für dieses Konto liefert OpenAI keine Modelle.");
-
             var wanted = (CodexModelBox.SelectedItem as Choice)?.Id ?? GermanRewrite.DefaultModel;
-            // Ist das gewaehlte Modell abgeloest, rueckt der Nachfolger derselben Reihe nach.
-            var family = CodexAccount.SplitId(wanted).Family;
-            var match = models.FirstOrDefault(m => m.Id == wanted)
-                ?? models.FirstOrDefault(m => CodexAccount.SplitId(m.Id).Family == family)
-                ?? models[0];
-            FillCodexModels(models, match.Id);
-            UpdateCodexState();
+            FillCodexModels(models, CodexAccount.PickModel(models, wanted).Id);
+            if (!_codexLoggingIn) UpdateCodexState();
         }
         catch (Exception ex)
         {
             if (_codexClosed.IsCancellationRequested) return;
             DiagLog.Warn("Settings", "codex_models_failed", ("error", ex.Message));
-            UpdateCodexState("Modelle nicht geladen: " +
+            if (!_codexLoggingIn) UpdateCodexState("Modelle nicht geladen: " +
                 (ex is OperationCanceledException ? "OpenAI antwortet nicht." : ex.Message));
         }
     }
@@ -161,6 +157,7 @@ public partial class SettingsDialog
 
     private async Task LoginCodexAsync()
     {
+        _codexLoggingIn = true;
         BtnCodexLogin.IsEnabled = false;
         BtnCodexLogout.IsEnabled = false;
         string? problem = null;
@@ -184,6 +181,7 @@ public partial class SettingsDialog
             problem = "Anmeldung fehlgeschlagen: " + ex.Message;
         }
         if (_codexClosed.IsCancellationRequested) return;
+        _codexLoggingIn = false;
         CodexCodePanel.Visibility = Visibility.Collapsed;
         BtnCodexLogin.IsEnabled = true;
         UpdateCodexState(problem);
