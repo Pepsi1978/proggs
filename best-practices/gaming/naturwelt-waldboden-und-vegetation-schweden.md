@@ -361,6 +361,19 @@ RGB-Mittel kleiner Ausschnitte aus Fotos bei tiefer Abendsonne oder weichem Lich
 7. Einzelne Landmarken setzen: Findling im Schilf, Pfahl im offenen See, schräge Birke, breite Einzelfichte.
 8. Referenzbilder systematisch auswerten: Bildbereiche aufteilen, Ergebnis als Lageplan mit Himmelsrichtungen, Stückzahlen und gemessenen Farben. Das trifft deutlich besser als freies Verteilen.
 
+## 12a. Baumzahlen, Arten und Datenquellen (Recherche 27.12.2026, Südwestschweden und Ost-Norwegen)
+**Offizielle Inventurzahlen** (schwedische Reichswaldinventur SLU, Tabellen 3.12a, 3.14a, 3.18a, 3.24; Norwegen SSB Tabelle 14589):
+- **Alter Wald ist nach Stückzahl dünn:** über 80 Jahre 2.220 Stämme je Hektar, davon 1.710 unter 10 cm. Stämme ab 10 cm stehen im Mittel 4,4 m auseinander, ab 25 cm 6,8 m (ganz Götaland). Wer nur große Bäume setzt, bekommt einen Park.
+- **Jungwald bis 20 Jahre:** 5.940 Stämme je Hektar, rund 60 % Birke, auch wo später Nadelholz steht.
+- **Holzvorrat Västra Götaland:** Fichte 52 %, Kiefer 27 %, Birke 12 %, Espe 2,6 %, Eiche 2,2 %. Bei Stämmen ab 45 cm: Eiche 8 %, Espe 6 %. Dicke Charakterbäume also nicht nur als Nadelholz setzen.
+- **Moose:** Rotstängel- und Etagenmoos kommen auf 84 bis 95 % der Waldflächen vor. Wiesen-Wachtelweizen auf 32 bis 57 %, Dornfarn (31 bis 32 %) ist weiter verbreitet als Adlerfarn (12 bis 21 %).
+
+**Daten abfragen statt schätzen:** SLU-PxWeb ohne Anmeldung, `https://skogsstatistik.slu.se/api/v1/sv/OffStat/…` (nicht `…/pxweb/api/…`, das liefert eine Fehlerseite). Norwegen `https://data.ssb.no/api/pxwebapi/v2/tables/14589/data` (`curl -g` wegen der eckigen Klammern). Belegfotos je Art und Monat: iNaturalist-Schnittstelle mit Rechteck und `month=8`.
+
+**Kostenlose, artgenaue 3D-Scans fehlen** (Stand 27.12.2026, Suche ohne Anspruch auf Vollständigkeit) für Schafgarbe, Rainfarn, Mädesüß, Gagel, Flatterbinse, Hornklee, Draht- und Rasenschmiele, Rotes Straußgras, Knäuelgras, Lieschgras, Rotschwingel. Modelle mit dem Kennzeichen NoAI meiden, wenn mit KI-Hilfe gebaut wird.
+
+**Fallen:** Wikimedia Commons sperrt bei parallelen Suchen mit HTTP 429 und verlangt bis 600 s Pause, also einzeln und langsam abfragen, `Retry-After` beachten. Store norske leksikon liefert zum lateinischen Namen oft die Schwesterart, Titel prüfen.
+
 ## 13. Widersprüche und offene Punkte
 
 - **Schilf über Wasser:** Recherche 1,0 bis 2,0 m, Bildauswertung 0,4 bis 1,2 m. Nährstoffarme Seen haben im Juni eher die niedrigen Werte.

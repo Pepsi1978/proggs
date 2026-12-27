@@ -10,6 +10,7 @@
 - **Schilf:** 20 bis 80 Halme je m², 0,4 bis 2 m über Wasser, nie als geschlossene Wand, 20 bis 40 % strohgelbe Vorjahreshalme.
 - **Baumarten:** Kiefern auf Fels und Landzungen, Fichten geschlossen dahinter, Birken als heller Saum an Wiese, Straße und Wasser.
 - **Fels hat ein Wasserstandsband:** unten glatt und hell rosabeige oder dunkel nass, darüber Flechten, dann Moos.
+- **Alter Wald ist nach Stückzahl dünn:** drei von vier Stämmen unter 10 cm, Stämme ab 25 cm im Mittel 6,8 m auseinander; Jungwald rund 60 % Birke; dicke Bäume auch Eiche und Espe (Volltext 12a, Inventurzahlen).
 
 Verwandt: `unreal-boden-streu-und-wald.md` (Umsetzung), `naturwelt-seegrund.md`, `naturwelt-wind-und-bewegung.md`, `fab-megascans-und-freie-inhalte.md` (passende Scans).
 Volltext: `naturwelt-waldboden-und-vegetation-schweden.md`
