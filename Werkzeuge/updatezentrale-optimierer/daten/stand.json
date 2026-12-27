@@ -1,9 +1,9 @@
 {
- "status": "erledigt",
- "host": "Mac.lan",
- "zeit": "2026-12-17T14:38:29+01:00",
- "versuch": 0,
- "modell": "claude-opus-5-5[1m]",
+ "status": "in_arbeit",
+ "host": "Power-PC",
+ "zeit": "2026-12-27T16:41:18+01:00",
+ "versuch": 1,
+ "modell": "claude-opus-5-6[1m]",
  "grund": "",
  "gemeldetVon": "MacBook-Air-von-Frank",
  "letztePruefung": {
