@@ -44,6 +44,7 @@ public partial class SettingsDialog
         BtnCodexLogin.Click += async (_, _) => await LoginCodexAsync();
         BtnCodexLogout.Click += async (_, _) => await LogoutCodexAsync();
         Closed += (_, _) => _codexClosed.Cancel();
+        InitProjects(saved);
 
         UpdateCodexState();
         if (CodexAccount.IsConnected) _ = LoadCodexModelsAsync();
@@ -53,16 +54,92 @@ public partial class SettingsDialog
     {
         try
         {
-            GermanRewrite.Save(new GermanRewrite.Settings(
-                GermanRewriteCheck.IsChecked == true,
-                (CodexModelBox.SelectedItem as Choice)?.Id ?? GermanRewrite.DefaultModel,
-                _codexEffort));
+            var settings = new GermanRewrite.Settings(GermanRewriteCheck.IsChecked == true,
+                SelectedModel, _codexEffort, SelectedProject, _projectFolders.ToArray());
+            GermanRewrite.Save(settings);
+            // Neu gewaehltes Projekt gleich einlesen, nicht erst beim ersten Diktat.
+            if (settings.Enabled && CodexAccount.IsConnected)
+                ProjectKnowledge.RefreshInBackground(settings.Project, settings.Model);
         }
         catch (Exception ex)
         {
             MessageBox.Show($"Die Einstellung für gutes Deutsch konnte nicht gespeichert werden: {ex.Message}",
                 "Hinweis", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private string SelectedModel => (CodexModelBox.SelectedItem as Choice)?.Id ?? GermanRewrite.DefaultModel;
+
+    // ── Projekt ──
+
+    private List<string> _projectFolders = new();
+    private List<string> _repoProjects = new();
+
+    private string SelectedProject => (ProjectBox.SelectedItem as Choice)?.Id ?? "";
+
+    private void InitProjects(GermanRewrite.Settings saved)
+    {
+        _projectFolders = ProjectKnowledge.OwnFolders(saved.Folders);
+        FillProjects(saved.Project);
+        ProjectBox.SelectionChanged += (_, _) => UpdateProjectState();
+        BtnProjectRead.Click += (_, _) =>
+        {
+            var (project, model) = (SelectedProject, SelectedModel);
+            _ = Task.Run(() => ProjectKnowledge.ReadAsync(project, model));
+        };
+        BtnProjectFolder.Click += (_, _) => AddProjectFolder();
+
+        void OnChanged() => Dispatcher.BeginInvoke(UpdateProjectState);
+        ProjectKnowledge.Changed += OnChanged;
+        Closed += (_, _) => ProjectKnowledge.Changed -= OnChanged;
+        _ = LoadRepoProjectsAsync();
+    }
+
+    private async Task LoadRepoProjectsAsync()
+    {
+        var projects = await Task.Run(ProjectKnowledge.RepoProjects);
+        if (_codexClosed.IsCancellationRequested) return;
+        _repoProjects = projects;
+        FillProjects(SelectedProject);
+    }
+
+    private void FillProjects(string selected)
+    {
+        // Das gewaehlte Projekt bleibt immer in der Liste, auch bevor die Repo-Projekte geladen sind.
+        var paths = _projectFolders.Concat(_repoProjects).ToList();
+        if (selected.Length > 0 && !paths.Contains(selected, StringComparer.OrdinalIgnoreCase)) paths.Insert(0, selected);
+        ProjectBox.Items.Clear();
+        ProjectBox.Items.Add(new Choice("", "Kein Projekt — nur gutes Deutsch"));
+        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            ProjectBox.Items.Add(new Choice(path, _projectFolders.Contains(path, StringComparer.OrdinalIgnoreCase)
+                ? $"{ProjectKnowledge.NameOf(path)}  ({path})" : ProjectKnowledge.NameOf(path)));
+        ProjectBox.SelectedItem = ProjectBox.Items.Cast<Choice>()
+            .First(c => string.Equals(c.Id, selected, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void UpdateProjectState()
+    {
+        var project = SelectedProject;
+        var connected = CodexAccount.IsConnected;
+        ProjectBox.IsEnabled = connected;
+        BtnProjectFolder.IsEnabled = connected;
+        BtnProjectRead.IsEnabled = connected && project.Length > 0;
+        ProjectStatus.Visibility = project.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (project.Length == 0) return;
+        var (text, ok) = ProjectKnowledge.Status(project);
+        ProjectStatus.Text = text;
+        ProjectStatus.Foreground = new SolidColorBrush(ok ? Color.FromRgb(0x16, 0xA3, 0x4A) : Color.FromRgb(0xE5, 0x39, 0x35));
+    }
+
+    private void AddProjectFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Projektordner auswählen" };
+        if (dialog.ShowDialog(this) != true) return;
+        var folder = dialog.FolderName;
+        // Ein ganzes Laufwerk waere kein Projekt und hat keinen Namen.
+        if (ProjectKnowledge.NameOf(folder).Length == 0 || System.IO.Path.GetPathRoot(folder) == folder) return;
+        if (!_projectFolders.Concat(_repoProjects).Contains(folder, StringComparer.OrdinalIgnoreCase)) _projectFolders.Add(folder);
+        FillProjects(folder);
     }
 
     private void UpdateCodexState(string? problem = null)
@@ -77,6 +154,7 @@ public partial class SettingsDialog
         GermanRewriteCheck.IsEnabled = connected || GermanRewriteCheck.IsChecked == true;
         CodexModelBox.IsEnabled = connected;
         CodexEffortBox.IsEnabled = connected;
+        UpdateProjectState();
     }
 
     private void SetCodexStatus(string text, bool ok)

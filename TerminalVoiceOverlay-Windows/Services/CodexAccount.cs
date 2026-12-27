@@ -198,19 +198,22 @@ namespace TerminalVoiceOverlay.Services
         // ── Textanfrage ──
 
         /// <summary>Eine einzelne Anfrage ohne Werkzeuge. Liefert nur vollstaendige Antworten, sonst Ausnahme.</summary>
-        public static async Task<string> AskAsync(string model, string effort, string instructions, string input, CancellationToken ct)
+        public static async Task<string> AskAsync(string model, string effort, string instructions,
+            IReadOnlyList<(string Role, string Text)> messages, string? cacheKey, CancellationToken ct)
         {
             for (var attempt = 0; ; attempt++)
             {
                 var body = new Dictionary<string, object>
                 {
                     ["model"] = model, ["stream"] = true, ["store"] = false, ["instructions"] = instructions,
-                    ["input"] = new[]
+                    ["input"] = messages.Select(m => new
                     {
-                        new { type = "message", role = "user", content = new[] { new { type = "input_text", text = input } } }
-                    },
+                        type = "message", role = m.Role,
+                        content = new[] { new { type = m.Role == "assistant" ? "output_text" : "input_text", text = m.Text } }
+                    }).ToArray(),
                     ["reasoning"] = new { effort },
                 };
+                if (cacheKey != null) body["prompt_cache_key"] = cacheKey;
                 // Erster Versuch ueber die schnelle Spur wie in Jarvis, die Wiederholung ohne.
                 if (attempt == 0) body["service_tier"] = "priority";
                 try
