@@ -3,7 +3,7 @@
 Stand: 27.12.2026 22:05. Anker: Unreal Engine 5.9.0, Blender 5.3.1, Claude Code mit Unteragenten, Windows 11, i9-13900K, 128 GB, RTX 5090.
 Quelle: eigene Erfahrung und Messungen im Projekt „Schwedischer See“, 25. bis 27.12.2026. [M] gemessen, [E] selbst erlebt, [A] abgeleitet.
 
-**Geltungsbereich (Vorgabe von Frank, 27.12.2026):** nur für Unreal-Projekte mit 3D-Welten, höchstens zehn (das erste ist „Schwedischer See“). Nicht für andere Projekte einschalten.
+**Geltungsbereich (Vorgabe von Frank, 27.12.2026):** für alle Projekte, in denen mit Unreal Engine 3D-Welten entstehen, ohne Obergrenze und über alle Versionen (5.9, 6 und Nachfolger). Nicht für andere Projekte einschalten.
 **Oberste Regel:** Jede Beschleunigung muss die Qualität zu 100 Prozent erhalten und das durch Vergleich belegen (Bild, Prüfsumme, Zahl).
 
 ## 1. Warum es das braucht

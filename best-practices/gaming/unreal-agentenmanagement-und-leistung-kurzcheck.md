@@ -1,5 +1,5 @@
 # Kurzcheck: Agentenmanagement und Rechnerleistung für Unreal-Projekte (Stand 27.12.2026 22:05)
-- **Nur** für Unreal-Projekte mit 3D-Welten (höchstens zehn), nicht allgemein. Qualität bleibt bei jeder Beschleunigung zu 100 % erhalten, mit Vergleich belegt.
+- **Für alle** Unreal-Projekte mit 3D-Welten (5.9, 6 und Nachfolger, keine Obergrenze), nicht für andere Projekte. Qualität bleibt bei jeder Beschleunigung zu 100 % erhalten, mit Vergleich belegt.
 - **Erster Schritt bei Start, Resume, Neustart, nach Komprimierung:** startpruefung.py; TUN-Liste abarbeiten, bis „ALLES AKTIV“.
 - **Verwaiste Helfer:** gestartete Läufe minus Fertigmeldungen, dazu der Prozess mit passender Startzeit; fehlt er, wartet der Helfer auf Totes. Nach einem Rechnerneustart immer prüfen.
 - **Wächter als eigener Prozess**, nicht nur als Zeitplan der Sitzung; Alarm über einen Monitor, beide starten sich gegenseitig neu.
