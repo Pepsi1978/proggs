@@ -129,6 +129,7 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [Unter Wasser, Schwimmen, Boot, Fische](gaming/naturwelt-unterwasser-schwimmen-boot-fische.md): Unterwasserbild, Auftrieb, Abdrift, Fischschwärme.
 - [Seegrund](gaming/naturwelt-seegrund.md): Uferprofile, Tiefenanteile, Steine je m² nach Tiefe, Bewuchs.
 - [Waldboden und Vegetation Schweden](gaming/naturwelt-waldboden-und-vegetation-schweden.md): Streu je m², Totholz, Moose, Baumfuß, Uferzonen, Farbwerte.
+- [Entscheidungsseite](gaming/code/entscheidungsseite/LIESMICH.md): Vorher und Nachher im Browser, zustimmen oder einsprechen, direkt an die Sitzung; Vorlage für alle 3D-Projekte.
 - [Realismus um 59° Nord](gaming/naturwelt-realismus-suedskandinavien.md): Vergleich mit echten Fotos, Noten, zehn Regeln, Zahlen nach Herkunft, Pflanzen je Standort.
 - [Wetter, Licht, Himmel](gaming/naturwelt-wetter-licht-himmel.md): Lux und EV nach Sonnenstand, zehn Wetterzustände, Wolken, Nebel, Regen, Sonne und Mond.
 - [Wettersystem](gaming/naturwelt-wettersystem.md): Großwetterlagen, Fronten, Lebensläufe von Gewitter bis Nebel, Böen, Klimawerte Südwestschweden, Prüfverfahren; Programm [`wettermodell.py`](gaming/code/wettermodell.py).
